@@ -178,8 +178,8 @@ export function territoryCloudIdleColumns(
         else buckets.set(bucket, [index]);
     }
     // 桶号是相对 minX 的非负整数 ⇒ 按数值升序 = 屏幕上从左到右。
-    const ordered = [...buckets.keys()].sort((a, b) => a - b);
-    return ordered.map((bucket, column) => ({ column, indexes: buckets.get(bucket)! }));
+    const ordered = Array.from(buckets.entries()).sort((a, b) => a[0] - b[0]);
+    return ordered.map(([, indexes], column) => ({ column, indexes }));
 }
 
 /**

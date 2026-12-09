@@ -36,6 +36,14 @@ function fixture(hasSnapshot = true, cachedHeroes: unknown = null, artConfig: Pr
         } },
         BigMapEntry: { BigMapEntry: { shared: () => ({ isOpen: false, close() {} }) } },
         GameNet: { GameNet: { instance: { removeCaller() {} } } },
+        // 回城 / 快速寻敌那条链订阅「领地页已挂载」；本文件只关心切页预取。
+        TerritoryEvents: {
+            TerritoryViewEvent: { Presented: 'presented' },
+            TerritoryUiEvent: { Intent: 'territory-intent' },
+            TerritoryIntent: { FocusLevel: 'focusLevel' },
+        },
+        // 底栏功能锁：表没热 ⇒ 锁态不更新（本文件不测解锁，只要桩可调用）。
+        MainFeatureAccess: { watchBattleLevel: () => () => {}, queryFeatureLocksSync: () => null, FEATURE_OPEN_TABLE: 'open' },
     };
     const moduleExports: Record<string, unknown> = {};
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/bootstrap/main/MainTabsComposition.ts', 'utf8'), {

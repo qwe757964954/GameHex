@@ -53,7 +53,7 @@ import {
     territoryChestTailFade,
     type ITerritoryChestSpec,
 } from '../assets/script/app/territory/view/TerritoryChestAnimation';
-import { TERRITORY_CHEST_TIER, type TerritoryChestTier } from '../assets/script/app/territory/model/TerritoryChestTier';
+import { TERRITORY_CHEST_TIER } from '../assets/script/app/territory/model/TerritoryChestTier';
 
 const WEAK = TERRITORY_CHEST_SPECS[TERRITORY_CHEST_TIER.Weak];
 const MEDIUM = TERRITORY_CHEST_SPECS[TERRITORY_CHEST_TIER.Medium];
@@ -89,7 +89,7 @@ test('三者时长严格递增（弱 < 中 < 强）', () => {
 
 test('参数表的 tier 字段与键一致（防止复制粘贴改漏）', () => {
     for (const tier of Object.values(TERRITORY_CHEST_TIER)) {
-        assert.equal(TERRITORY_CHEST_SPECS[tier as TerritoryChestTier].tier, tier);
+        assert.equal(TERRITORY_CHEST_SPECS[tier as TERRITORY_CHEST_TIER].tier, tier);
     }
 });
 
@@ -636,7 +636,7 @@ test('收尾紧跟最后一枚奖励落袋：空转恒为 settleSeconds，不再
 
 test('回归护栏：老口径的总时长会留下空转（数值留档，防有人改回去）', () => {
     // 2026-10-22 之前：弱 3.0 / 中 2.6 / 强 4.0，收尾起点 = total - fadeOut
-    const legacy: readonly [TerritoryChestTier, number, number][] = [
+    const legacy: readonly [TERRITORY_CHEST_TIER, number, number][] = [
         [TERRITORY_CHEST_TIER.Weak, 3.0, 0.55],
         [TERRITORY_CHEST_TIER.Medium, 2.6, 0.40],
         [TERRITORY_CHEST_TIER.Strong, 4.0, 0.50],
@@ -769,7 +769,9 @@ test('页面接线：起播失败也要交棒（表演不能吞奖励）', () =>
     // 判据钉「统一收尾」，别钉某一条分支的写法。
     assert.match(tail, /this\.mapView\.playChestOpen\(cellId, tier, entries, heroEntries, handOff[,)]/,
         '要真的播 chest_seq 开箱表演');
-    assert.match(tail, /if \(started\) return;\s*publishRewards\(\);?/,
+    // 起播失败那一拍允许先演「救援跳出箱」（`playRescueHeroPop`）再发奖 —— 顺序是
+    // 「先让表现让路，再补演出，最后发奖」，判据只钉 `publishRewards()` 紧跟在这个分支里。
+    assert.match(tail, /if \(started\) return;[\s\S]{0,200}?publishRewards\(\);?/,
         '`playChestOpen` 返回 false（格子挪出视口 / 覆盖层没建）时立刻交接奖励');
     assert.match(tail, /catch \(error\)[\s\S]{0,200}?if \(!this\.isValid\) \{/,
         '取图异常不拦路，但要判页面是否还在');
@@ -843,12 +845,14 @@ test('地图视图接线：镜头那一半真的动了 `MapLayer`，且在解锁
         '建覆盖层时要把地图侧的出口接上');
     assert.match(body, /private applyChestCamera\(scale: number, focus: number, origin\?: Vec3\): void/,
         '要有地图侧实现（第三参是对焦点覆盖：云层散场用它把对焦点换成地图中心，宝箱不传）');
-    // ② 两件事：地图按同一倍数放大 + 格心挪到 focus 对应的位置
-    assert.match(body, /node\.setScale\(base\.baseScale\.x \* k/, '地图要按同一倍数放大（倍率乘在 prefab 的基准缩放上）');
-    assert.match(body, /ox \* \(1 - f\) - k \* lx/, '格心要落到 origin×(1-focus)，与宝箱同一个屏幕点');
+    // ② 两件事：地图按同一倍数放大 + 格心挪到 focus 对应的位置（2026-12 起在 `TerritoryCameraRig`）
+    const rig = readFileSync('assets/script/app/territory/view/TerritoryCameraRig.ts', 'utf8');
+    assert.match(rig, /layer\.setScale\(base\.baseScale\.x \* k/, '地图要按同一倍数放大（倍率乘在 prefab 的基准缩放上）');
+    assert.match(rig, /ox \* \(1 - f\) - k \* lx/, '格心要落到 origin×(1-focus)，与宝箱同一个屏幕点');
     // ③ 基准只量一次，且必须在地图被动过之前
     assert.match(body, /captureChestCamera\(point\)/, '开演前要量一次基准');
-    assert.match(body, /private captureChestCamera\(origin: Vec3\): void/, '基准 = 格心 + MapLayer 原点 + 原始 position');
+    assert.match(body, /this\.cameraRig\.capture\(this\.node, this\.overlayTransform, origin\)/,
+        '基准 = 格心 + MapLayer 原点 + 原始 position');
     // ④ 还原必须发生在「解锁滚动」之前：带着 2.3× 的 content 去开 ScrollView，拖拽边界会算错
     const from = body.indexOf('stopChestPlay(): void {');
     assert.ok(from > 0, '找不到 stopChestPlay');
@@ -882,7 +886,8 @@ test('视图接线：飞行粒子 59.4 与数量文字位置只存在 prefab（�
     // 代码只实例化模板；这里同时钉 prefab 真源与「代码不许再写一遍」。
     const src = readFileSync('assets/script/app/territory/view/TerritoryChestView.ts', 'utf8');
     const body = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-    const items = JSON.parse(readFileSync('assets/resources/ui/territory/TerritoryChest.prefab', 'utf8')) as any[];
+    const slotSrc = readFileSync('assets/script/app/territory/view/TerritoryChestSlotView.ts', 'utf8');
+    const items = JSON.parse(readFileSync('assets/resources/ui/main/MainTerritoryMap.prefab', 'utf8')) as any[];
     const nodeOf = (name: string) => items.find((item) => item.__type__ === 'cc.Node' && item._name === name);
     const compOf = (node: any, type: string) => node._components
         .map((ref: any) => items[ref.__id__])
@@ -912,8 +917,9 @@ test('视图接线：飞行粒子 59.4 与数量文字位置只存在 prefab（�
     assert.doesNotMatch(body, /FLY_ICON_BASE_SIZE|FLY_ICON_SCALE/, '旧的 44 / 1.35 常量必须删');
     assert.doesNotMatch(body, /setContentSize\(size, size\)/, '不许再写 FlySlot 尺寸');
     assert.doesNotMatch(body, /labelNode\.setPosition\(0, -\(size \/ 2 \+ 12\), 0\)/, '不许再写 Amount 位置');
-    // ⚠️ 飞行过程的收小（`fx.scale`：到终点前收到 0.3）是另一件事，必须保持原样。
-    assert.match(body, /setScale\(fx\.scale, fx\.scale, 1\)/, '飞行缩放保持原样');
+    // ⚠️ 飞行过程的收小（`fx.scale`：到终点前收到 0.3）交由 TerritoryChestSlotView.renderFly 写入。
+    assert.match(body, /slot\.renderFly\(x, y, fx\.scale, alpha, text\)/, '飞行缩放参数必须传给 SlotView');
+    assert.match(slotSrc, /this\.node\.setScale\(scale, scale, 1\)/, 'SlotView 内部写飞行缩放');
 });
 
 test('视图接线：巡逻读条的静态表现只在 prefab（代码不再搭节点 / 不再写尺寸与字号）', () => {
@@ -932,7 +938,7 @@ test('视图接线：巡逻读条的静态表现只在 prefab（代码不再搭�
     assert.doesNotMatch(body, /fontSize = 18|outlineWidth = 2/, '字号 / 描边只在 prefab');
     // 开箱视图不再自己算镜头反补（那是读条组件的事），只把同一帧的 `origin` / `stage.scale.x` 转过去。
     assert.doesNotMatch(body, /settleBaseScale|settleBaseOffsetY|settleFillWidth/, '基准数归读条组件，视图不再存一份');
-    assert.match(body, /this\.settleBar\.render\(/, '每帧必须把 readout / t / 收尾系数 / origin / 缩放交给读条');
+    assert.match(body, /settleBar\.render\(/, '每帧必须把 readout / t / 收尾系数 / origin / 缩放交给读条');
 });
 
 test('视图接线：读条组件的基准数从 prefab 取一次，逐帧只做反向补偿', () => {
@@ -953,7 +959,7 @@ test('视图接线：开箱视图的读条引用是实例根节点，组件在 m
     // 所以属性是 `settleBarNode: Node`，`mount()` 里 `getComponent(TerritoryChestSettleBarView)`。
     const src = readFileSync('assets/script/app/territory/view/TerritoryChestView.ts', 'utf8');
     assert.match(src, /@property\(\{\s*type:\s*Node,[^}]*\}\)\s*\n\s*settleBarNode:\s*Node/, '引用必须是 Node');
-    assert.match(src, /this\.settleBarNode\.getComponent\(TerritoryChestSettleBarView\)/, 'mount 里解出组件');
+    assert.match(src, /this\.settleBarNode\?\.getComponent\(TerritoryChestSettleBarView\)/, '解出读条组件');
 });
 
 // ── 2026-10-26「图标落进资源栏」的到达时刻 ────────────────────────────────

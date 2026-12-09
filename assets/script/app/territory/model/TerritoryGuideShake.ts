@@ -4,6 +4,7 @@ import {
 } from './TerritoryChestHint';
 import {
     TERRITORY_HOME_FOCUS_TIER,
+    isTerritoryActivatableChestCell,
     territoryHomeFocusCell,
     territoryHomeFocusTierOf,
     type ITerritoryHomeFocusInput,
@@ -86,6 +87,20 @@ export enum TERRITORY_GUIDE_SHAKE_MODE {
      * 地块 + 银币 icon + 数字这一整组 ⇒ 只能整块抖；拿气泡那条曲线会抖一颗不存在的节点。
      */
     ActivatableTile = 4,
+    /**
+     * 待激活的宝箱格（第 154 批）：前置满足、还没花银币的宝箱格。
+     *
+     * 用户原话：「前置宝箱可激活时 UI 也跳动提示（伴随镜头移动）」。
+     * 这一族格身上**没有实心建筑**（`stationRenderOf` 未解锁分支 `icon: null`），
+     * 界面上能指的就是「宝箱图 + 银币 icon + 数字」那块条件标注 ⇒ 只能整块位移；
+     * 但形态走宝箱那一支的语言：**只跳不抖**（X 恒 0），曲线直接复用
+     * {@link territoryGuideOffsetY}（与「宝箱还没点我」同一条 3 跳）。
+     *
+     * 与 {@link Chest} 的区别：那个跳的是**已解锁**宝箱的 `Icon`（`setGuideChestOffsetY`），
+     * 这个挪的是整个站点节点（`setGuideShift`，条件标注跟着走）。前者写 `Icon` 的偏移字段，
+     * 后者写格根的偏移字段 —— 两条通道互不覆盖。
+     */
+    ActivatableChest = 5,
 }
 
 /**
@@ -171,6 +186,10 @@ export const TERRITORY_GUIDE_OFFSET_Y_PEAK = territoryChestHintBounceOffset(
  * 还没花银币的关卡承载格）⇒ 整块抖。判据全在 `TerritoryHomeFocus` 那一处，
  * 这里只做「档位 → 形态」的翻译，不自己看 `isPrerequisitePending`。
  *
+ * 第 154 批再加一档 {@link TERRITORY_HOME_FOCUS_TIER.ActivatableChest}（前置满足、
+ * 还没花银币的宝箱格）⇒ {@link TERRITORY_GUIDE_SHAKE_MODE.ActivatableChest}（只跳不抖）。
+ * 同样只在 `TerritoryHomeFocus` 判，这里照样只翻译。
+ *
  * 档位判据与「进领地镜头落点」完全同源（`territoryHomeFocusTierOf`），
  * 所以「镜头停哪一格」与「哪一格在抖」永远不会分叉。
  */
@@ -189,8 +208,14 @@ export function territoryGuideShakeModeOf(
         case TERRITORY_HOME_FOCUS_TIER.FixedChest:
             return TERRITORY_GUIDE_SHAKE_MODE.Chest;
         default:
-            return null;
+            break;
     }
+    // 待激活宝箱（第 154 批）：**不在七档里**（用户那张优先级表不插新档），
+    // 只有"前置满足、还没付钱"这一种状态额外给一支「原地跳」。
+    // 判据在 `TerritoryHomeFocus.isTerritoryActivatableChest`，这里照样只翻译。
+    return isTerritoryActivatableChestCell(input, cellId)
+        ? TERRITORY_GUIDE_SHAKE_MODE.ActivatableChest
+        : null;
 }
 
 /**

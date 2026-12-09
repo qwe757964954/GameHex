@@ -8,8 +8,7 @@ export const TERRITORY_SILVER_RES_ID = 7;
 export const TERRITORY_STAMINA_RES_ID = 9;
 
 /**
- * 挂机奖励去向（**唯一事实源**：`TerritoryIdleRewardDestination` 由它推导，禁止写
- * `'wallet.silver'` 这类裸字面量）。
+ * 挂机奖励去向（禁止写 `'wallet.silver'` 这类裸字面量）。
  *
  * **键是合法标识符，值是存档里的真实路径**（`save.wallet.silver` / `save.wallet.stamina`）——
  * `TerritorySaveStore` 的 switch 按**值**匹配，存档路径由值携带，改名只动键。
@@ -20,10 +19,8 @@ export enum TERRITORY_IDLE_REWARD_DESTINATION {
     Inventory = 'inventory',
 }
 
-export type TerritoryIdleRewardDestination = TERRITORY_IDLE_REWARD_DESTINATION;
-
 /** 银币 / 体力直接进钱包，其余资源进领地背包。 */
-export function idleRewardDestinationOf(resId: number): TerritoryIdleRewardDestination {
+export function idleRewardDestinationOf(resId: number): TERRITORY_IDLE_REWARD_DESTINATION {
     if (resId === TERRITORY_SILVER_RES_ID) return TERRITORY_IDLE_REWARD_DESTINATION.WalletSilver;
     if (resId === TERRITORY_STAMINA_RES_ID) return TERRITORY_IDLE_REWARD_DESTINATION.WalletStamina;
     return TERRITORY_IDLE_REWARD_DESTINATION.Inventory;

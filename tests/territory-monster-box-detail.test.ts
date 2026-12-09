@@ -38,6 +38,7 @@ function patrolChestSite(cellId = 42): TerritorySite {
 
 /** 照真实 monsterBox 表（1002 组）造一组配置：grade 1 是初始态，2~4 才带消耗与成功率。 */
 const GROUP: ITerritoryMonsterBoxGroup = {
+    name: '怪物宝箱1-2',
     grades: [
         { grade: 1, levelId: 60003, upCostCoins: 0, upCostDiamond: 0, upPro: 0, maxFailTimes: 0,
           rewards: [{ resId: 10010, amount: 100, pro: 10000 }, { resId: 7, amount: 50, pro: 500 }] },

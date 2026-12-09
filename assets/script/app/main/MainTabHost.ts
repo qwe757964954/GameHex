@@ -4,23 +4,25 @@ import {
     Button,
     Component,
     Node,
+    UIOpacity,
     UITransform,
     Vec3,
 } from 'cc';
 import { TabButton } from '../common/TabButton';
 import { mainTabItem } from './MainTabItems';
-import { isMainTabLocked, MainTab } from './MainTabModel';
+import { isMainTabLocked, MainTab, mainTabFeatureUrl } from './MainTabModel';
 import { MainTabEvent } from './MainTabEvents';
 import { EventMgr } from '../../framework/event/EventMgr';
+import { FW } from '../../framework/FW';
+import { FEATURE_LOCKED_TIP } from './MainFeatureKeys';
+import type { FeatureLockState } from './FeatureUnlock';
 export { MainTab } from './MainTabModel';
+export { mainTabFeatureUrl, isMainTabLocked } from './MainTabModel';
 
 const { ccclass, property } = _decorator;
 
 /** 兜底：首屏 ready 信号丢失（章节加载失败等）时，最多等待此时长后强制结束，避免 onPreload 永久卡死。 */
 const FIRST_SCREEN_FALLBACK_SECONDS = 8;
-
-/** 底栏红点层：挂在 `BottomNav` 的最后一位，保证红点画在七格页签之上。 */
-const RED_DOT_LAYER_NAME = 'RedDotLayer';
 
 /** 主界面节点宿主；导航决策与资源归属由 MainTabController 管理。 */
 @ccclass('MainTabHost')
@@ -28,8 +30,17 @@ export class MainTabHost extends Component {
     @property({ type: Node, tooltip: 'BottomNav：底部七格导航容器' })
     navBar: Node = null!;
 
+    @property({ type: Node, tooltip: 'BottomNav/RedDotLayer：红点置顶容器' })
+    redDotLayer: Node = null!;
+
     @property({ type: UITransform, tooltip: 'BottomNav 的 UITransform：提供底栏高度' })
     private navBarTransform: UITransform = null!;
+
+    @property({ type: UIOpacity, tooltip: 'BottomNav 的 UIOpacity：进战斗过场推出淡出' })
+    navBarOpacity: UIOpacity = null!;
+
+    @property({ type: TabButton, tooltip: 'BottomNav/Hero：英雄页签（过场及飞入奖励定位）' })
+    heroTabButton: TabButton = null!;
 
     @property({ type: Node, tooltip: 'Content：页面容器，切 tab 时把子页实例挂到这里' })
     content: Node = null!;
@@ -48,6 +59,9 @@ export class MainTabHost extends Component {
 
     /** 七格视图，按 x 从左到右排好。 */
     private readonly navItems: TabButton[] = [];
+
+    /** `open` 表算出的底栏锁态（页签 → 锁 / 提示）；空 = 表还没到，回落静态名单。 */
+    private featureLocks: ReadonlyMap<number, FeatureLockState> = new Map();
 
     /**
      * 首屏（默认页）真实渲染就绪的 Promise：MainRoot 在登录预加载阶段提前挂载、在登录图下完成渲染后 resolve。
@@ -74,13 +88,43 @@ export class MainTabHost extends Component {
             .sort((a, b) => a.node.position.x - b.node.position.x));
 
         for (const button of this.navItems) {
-            const type = button.tabType;
-            // 未开放的格子（挑战）保持可见但压暗 + 挂锁；事件照派发，由 controller 拦下不切页。
-            button.setEnabled(!isMainTabLocked(type));
-            button.node.on(Button.EventType.CLICK, () => {
-                EventMgr.instance.emit(MainTabEvent.Select, { tab: type });
-            });
+            const tab = button.tabType;
+            // 未开放的格子保持可见但压暗 + 挂锁；点击照接，锁格弹提示、不派发切页。
+            button.setEnabled(!this.isTabLocked(tab));
+            button.node.on(Button.EventType.CLICK, () => { this.onTabClicked(tab); });
         }
+    }
+
+    /**
+     * 底栏点击：锁着的格子**不派发切页**，改弹「解锁条件」提示。
+     *
+     * 为什么绑 `node` 而不走 `TabButton.bindSelect`：后者在禁用态直接 return，
+     * 锁格点了会毫无反应 —— 玩家只会以为界面卡了。
+     */
+    private onTabClicked(tab: number): void {
+        if (tab < 0) return;
+        const lock = this.featureLocks.get(tab);
+        if (lock?.locked) {
+            FW.showTip(lock.tip || FEATURE_LOCKED_TIP);
+            return;
+        }
+        // 静态名单锁着、表明确放开（联盟第 30 关）⇒ 放行；其余静态锁直接吞掉。
+        if (isMainTabLocked(tab) && lock?.locked !== false) return;
+        EventMgr.instance.emit(MainTabEvent.Select, { tab });
+    }
+
+    /**
+     * `open` 表算出的底栏锁态（组合层读表后灌进来）。
+     * 表没到 / 某格没配 ⇒ 回落静态名单 `isMainTabLocked`，不做「全放开」的乐观假设。
+     */
+    renderFeatureLocks(locks: ReadonlyMap<number, FeatureLockState>): void {
+        this.featureLocks = locks;
+        for (const button of this.navItems) button.setEnabled(!this.isTabLocked(button.tabType));
+    }
+
+    private isTabLocked(tab: number): boolean {
+        const lock = this.featureLocks.get(tab);
+        return lock ? lock.locked : isMainTabLocked(tab);
     }
 
     /**
@@ -99,13 +143,8 @@ export class MainTabHost extends Component {
      * setParent(layer, true) 保留世界坐标，TabButton / RdExprBinding 持有组件引用不受影响；本层须排最后。
      */
     private hoistRedDotsAboveTabs(): void {
-        let layer = this.navBar.getChildByName(RED_DOT_LAYER_NAME);
-        if (!layer) {
-            layer = new Node(RED_DOT_LAYER_NAME);
-            layer.layer = this.navBar.layer;
-            layer.addComponent(UITransform);
-            layer.setParent(this.navBar);
-        }
+        const layer = this.redDotLayer;
+        if (!layer?.isValid) return;
         layer.setSiblingIndex(this.navBar.children.length - 1);
         for (const button of this.navItems) {
             const dot = button.redDot;
@@ -187,6 +226,25 @@ export class MainTabHost extends Component {
 
     getGuideTabNode(tab: MainTab): Node | null {
         return this.navItems.find(item => item.tabType === tab)?.node ?? null;
+    }
+
+    get heroTab(): TabButton | null {
+        if (this.heroTabButton?.isValid) return this.heroTabButton;
+        return this.navItems.find(item => item?.isValid && item.tabType === MainTab.Hero) ?? null;
+    }
+
+    get hudTerritoryRefs(): {
+        readonly navBar: Node | null;
+        readonly navBarOpacity: UIOpacity | null;
+        readonly rewardFxRoot: Node | null;
+        readonly heroTab: TabButton | null;
+    } {
+        return {
+            navBar: this.navBar,
+            navBarOpacity: this.navBarOpacity,
+            rewardFxRoot: this.node,
+            heroTab: this.heroTab,
+        };
     }
 
     private renderNavItem(item: TabButton, type: number, selected: boolean): void {

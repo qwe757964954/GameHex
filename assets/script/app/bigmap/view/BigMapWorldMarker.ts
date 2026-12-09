@@ -38,7 +38,7 @@ export class BigMapWorldMarker extends Component {
     /**
      *`render()` 算出的原始命中框（不含头像外扩）。
      *
-     *头像会把命中框往上撑 120px（`setPortrait`）。撑的动作必须以这份基框为输入而不是
+     *建筑上方的头像会把命中框往上撑 120px（`setPortrait`）。撑的动作必须以这份基框为输入而不是
      *拿 `markerLayout` 就地累加 —— 否则「只换头像、不重跑 `render()`」的调用（换装 / 玩家改名
      *之类）每调一次就再撑 120px，命中框和头像偏移量一起漂走，且从界面上看不出根因。
      */
@@ -64,6 +64,7 @@ export class BigMapWorldMarker extends Component {
         tint: Color,
         width: number,
     ): void {
+        this.node.setScale(1, 1, 1);
         this.icon.spriteFrame = frame;
         this.icon.node.active = !!frame;
         const scale = frame ? width / frame.rect.width : 1;
@@ -137,33 +138,36 @@ export class BigMapWorldMarker extends Component {
         this.occupantFlag.node.setScale(scale, scale, 1);
     }
 
-    /**
-     *把「占据者」那一行改成状态行（名单玩家标记用它显示血量）。
-     *
-     *复用同一个 Label 而不是新增节点：玩家标记没有建筑图，`iconY + height/2` 落点会跟名条撞，
-     *所以 y 由调用方给。旗帜一律隐藏 —— 玩家不是"占据这座建筑"的人，挂旗会读成据点归属。
-     */
-    setStatusLine(text: string, y: number): void {
+    /** 复用「占据者」的文本显示驻守玩家血量，避开相邻格的名条。 */
+    setStatusLine(text: string): void {
         this.occupantRoot.active = text !== '';
         this.occupantFlag.node.active = false;
         this.occupantLabel.string = text;
-        this.occupantRoot.setPosition(0, y, 0);
+        this.occupantRoot.setPosition(0, this.baseLayout.height > 0 ? this.baseLayout.iconY ?? 0 : 132, 0);
     }
 
-    setPortrait(frame: SpriteFrame | null): void {
+    setPortrait(frame: SpriteFrame | null, maxHeight?: number): void {
         this.portrait.spriteFrame = frame;
         this.portraitRoot.active = frame !== null;
-        //撤掉头像：命中框退回 `render()` 的原始值，别把上一次撑过的框留着（撤回 / 换号都走这里）。
-        if (!frame) { this.markerLayout = this.baseLayout; return; }
-        //头像挂在建筑上方（名条已经挪到下方，两者不能再抢同一个位置）。
-        const iconTop = (this.baseLayout.iconY ?? 0) + this.baseLayout.height / 2;
-        this.portraitRoot.setPosition(0, iconTop + 60, 0);
-        //点击范围把头像一起框住：把建筑命中矩形往上扩到头顶（`height` 与 `iconY` 同比长）。
-        //从 `baseLayout` 派生 ⇒ 重复调用是幂等的，撑出来的框恒等于「基框 + 120」，不会逐次累加。
-        this.markerLayout = {
-            ...this.baseLayout,
-            height: this.baseLayout.height + 120,
-            iconY: (this.baseLayout.iconY ?? 0) + 60,
+        const base = this.baseLayout;
+        const iconY = base.iconY ?? 0;
+        const iconTop = iconY + base.height / 2;
+        const portraitSpace = 120;
+        if (frame) {
+            this.portraitRoot.setPosition(0, iconTop + portraitSpace / 2, 0);
+        }
+        const layout = frame ? { ...base, height: base.height + portraitSpace, iconY: iconY + portraitSpace / 2 } : base;
+        const badgeBottom = (base.badgeY ?? 0) - (base.badgeHeight ?? 0) / 2;
+        // 驻守格上下相邻时整组缩放，预留头像高度，避免头像加载后布局跳动。
+        const scale = maxHeight === undefined ? 1 : Math.min(1, maxHeight / (iconTop + portraitSpace - badgeBottom));
+        this.node.setScale(scale, scale, 1);
+        this.markerLayout = scale === 1 ? layout : {
+            width: layout.width * scale,
+            height: layout.height * scale,
+            iconY: (layout.iconY ?? 0) * scale,
+            badgeY: (layout.badgeY ?? 0) * scale,
+            badgeHeight: (layout.badgeHeight ?? 0) * scale,
+            badgeWidth: (layout.badgeWidth ?? 0) * scale,
         };
     }
 }

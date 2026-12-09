@@ -1,9 +1,9 @@
 /**
  * ZCGuideItem —— 战斗指南列表的单个条目视图（挂在 ZCGuideItem.prefab 根节点上）。
  *
- * 结构：zd_list 卡片底图；TitleLab 标题；HexIcon 绿色六边形；CostIcon/CostLab
- * 左下角消耗；icon_question 六边形图标槽位；zd_line_02 竖分隔线；
- * Reward0~3 奖励文字栅格（2 列，行优先）。
+ * 结构：list_01 条目底图（含标题栏与竖分隔线）；TitleLab 标题；HexIcon 绿色六边形
+ * （img_land_01）；CostIcon/CostLab 左下角消耗；icon_question 六边形图标槽位；
+ * Reward0~3 奖励文字栅格（2 列，行优先）。旧版 zd_line_02 分隔线节点已停用、资源已删除，线条由底图提供。
  *
  * 静态布局以 prefab 为唯一真源：列位、行距、整块中心在 onLoad 从 4 个槽位的
  * 预摆坐标读取一次，代码不再保存设计值副本；奖励行数超过预摆行数时才按 Label

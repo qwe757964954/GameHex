@@ -672,21 +672,28 @@ test('D11 详情弹窗节点默认显示，仅预置奖励槽位与概率标签�
     assert.deepEqual(off, [], `这些节点被烘成了隐藏（除多余奖励槽与倍率，本 prefab 一个都不该有）：\n  ${off.join('\n  ')}`);
 });
 
-test('D12 入口 HUD：根 113×96、锚点 (0.5,0.5)、`_active = true`、挂 MainTaskEntry', () => {
+test('D12 入口 HUD：根 221×66、锚点 (0.5,0.5)、`_active = true`、挂 MainTaskEntry', () => {
     const root = entry[1];
     assert.equal(root._name, 'MainTaskEntry');
     const uit = compOf(entry, 1, 'cc.UITransform');
-    assert.equal(uit._contentSize.width, 113, '实例尺寸 231（本体 225，被 `组件_战斗_章节选择` 覆写）');
-    assert.equal(uit._contentSize.height, 96);
+    // 2026-12-08：换成「左绿块 + 右深灰条」的横版皮肤（221×66），宽度吃掉图标与两行文字，
+    // 高度比旧的三段竖版（113×96）矮一半 —— 领地视口底部留白按这个上沿实时量。
+    assert.equal(uit._contentSize.width, 221);
+    assert.equal(uit._contentSize.height, 66);
     assert.deepEqual(uit._anchorPoint, { __type__: 'cc.Vec2', x: 0.5, y: 0.5 });
     // 规则 86：`_active` 必须烘 true —— `onLoad` 只在激活时跑，而 `refresh()` 就在 `onLoad` 里
     assert.equal(root._active, true, '烘成 false = 永不刷新的死锁，且一条错都不报');
     assert.equal(scriptTypes(entry, 1).length, 1);
 });
 
-test('D13 入口 HUD：根子序 = Bg → Icon → RedDot → Label，且红点烘隐藏', () => {
+test('D13 入口 HUD：根子序 = Bg → Icon → Label → RedDot（红点在最上层），且红点烘隐藏', () => {
     const names = (entry[1]._children ?? []).map((c: any) => byId(entry, c.__id__)._name);
-    assert.deepEqual(names, ['Bg', 'Icon', 'RedDot', 'Label']);
+    // 🔴 `RedDot` 必须是**最后一个**子节点（第 155 批：「红点的图层应该在最上方」）。
+    // 子节点数组顺序 = 渲染顺序。红点摆在 (91,16)，而 `Label`(145×44) 的上、下两行文字
+    // 正好压在同一块区域 ⇒ 红点排在文字之前时，字的深色描边会把徽标的下半截吃掉一半
+    // （屏上是「红点被面板切掉」，不起眼但不报错）。排在 `Label` 之后就没这个问题了。
+    assert.deepEqual(names, ['Bg', 'Icon', 'Label', 'RedDot']);
+    assert.equal(names[names.length - 1], 'RedDot', '红点必须压在最上层（底图 / 图标 / 文字都在它下面）');
     const rects = collectRects(entry);
     const redDot = rects.get('RedDot')!;
     assert.equal(entry[redDot.id]._active, false, '红点初始必须隐藏（老端由 OnRDUpdate 驱动，规则 82 每趟无条件写）');
@@ -698,26 +705,55 @@ test('D13 入口 HUD：根子序 = Bg → Icon → RedDot → Label，且红点�
     }
 });
 
-test("D14 任务入口使用三段皮肤，图标与文字不横向溢出", () => {
+test("D14 任务入口：底图/图标/文字三段横向排布，图标落在左绿块里", () => {
     const rects = collectRects(entry);
     const root = rects.get('MainTaskEntry')!;
-    for (const [name, width, height] of [['Bg',111,79], ['Icon',79,71], ['Label',80,36]] as const) {
+    for (const [name, width, height] of [['Bg',221,66], ['Icon',48,44], ['Label',145,44]] as const) {
         const box = rects.get(name)!;
         assert.equal(Math.round(box.r-box.l), width, name);
         assert.equal(Math.round(box.t-box.b), height, name);
-        assert.ok(box.l >= root.l-32 && box.r <= root.r+32, name);
+        assert.ok(box.l >= root.l-2 && box.r <= root.r+2, `${name} 溢出了根节点`);
     }
+    // 底图 221 宽里绿块占 x 2..65（美术给的 `mt_entry_tab`），图标整块落在绿块内、文字在深灰条内。
+    const bg = rects.get('Bg')!;
+    const icon = rects.get('Icon')!;
+    const label = rects.get('Label')!;
+    const greenRight = bg.l + 65 * ((bg.r - bg.l) / 221);
+    assert.ok(icon.l >= bg.l && icon.r <= greenRight, `图标必须整个落在左绿块内（绿块右沿 ${greenRight}）`);
+    assert.ok(label.l > greenRight, '文字必须在右侧深灰条里，别压在绿块上');
 });
 
-test("D15 任务入口使用单行任务文字，22号粗体描边", () => {
+test("D15 任务入口文字：两行（名称 + 进度）、20 号粗体描边、可换行", () => {
     const rects = collectRects(entry);
     const label = compOf(entry, rects.get('Label')!.id, 'cc.Label');
-    assert.equal(label._fontSize,22);
-    assert.equal(label._overflow,2);
-    assert.equal(label._enableWrapText,false);
-    assert.equal(label._string,'任务');
+    assert.equal(label._fontSize,20);
+    assert.equal(label._overflow,2, 'SHRINK：长任务名按框宽自动缩，不溢出深灰条');
+    assert.equal(label._enableWrapText,true, '两行文案靠 `\\n` 换行，必须开 wrap');
+    assert.equal(label._string,'任务', 'prefab 只是占位；运行期一律写 `entryLabel`');
     assert.equal(label._isBold,true);
     assert.equal(label._enableOutline,true);
+});
+
+test('D15b 入口文案取任务名称字段（`snapshot.entryLabel`），不再写死「任务」', () => {
+    const body = methodBody(ENTRY_SRC, 'applySnapshot');
+    assert.ok(body.includes('snapshot.entryLabel'), '入口必须暴露任务名（taskMain.name + 进度），不是固定短标题');
+    assert.ok(!body.includes('MAIN_TASK_TEXTS.entryLabel'), '旧固定短标题已退场');
+    // 名称的拼装仍然只在模型侧：`taskEntryLabelOf` 是唯一出口。
+    const row = rowOf({ resId: 1, name: '通关完第{count}关', maxCount: 6 });
+    assert.equal(taskEntryLabelOf(row, stateOf(5, CMD_COMMON_STATE.UNDONE)), '通关完第6关\n(5/6)');
+});
+
+test('D15c 入口两张图是 maintask 新资源，且都不是九宫（border 全 0）', () => {
+    const frameOf = (id: number): string => compOf(entry, id, 'cc.Sprite')._spriteFrame.__uuid__;
+    const uuidOf = (rel: string): string => JSON.parse(
+        readFileSync(assetPath(`image/${rel}.png.meta`), 'utf8'),
+    ).uuid;
+    const rects = collectRects(entry);
+    assert.equal(frameOf(rects.get('Bg')!.id), `${uuidOf(MT_ART_NAMES.entryBg)}@f9941`);
+    assert.equal(frameOf(rects.get('Icon')!.id), `${uuidOf(MT_ART_NAMES.entryIcon)}@f9941`);
+    for (const key of ['entryBg', 'entryIcon']) {
+        assert.ok(!MT_ART_SLICED.has(key), `${key} 不是九宫图，别登记进 MT_ART_SLICED`);
+    }
 });
 
 // ============================================================
@@ -740,12 +776,10 @@ test('E2 详情弹窗：已挂 Button 的关闭与前往按钮只绑定 CLICK', 
     assert.ok(!body.includes('TOUCH_END'));
 });
 
-test('E3 详情弹窗：点「前往」只提示、**不关窗**（老端是跳转后 unload）', () => {
+test('E3 详情弹窗把前往和关窗时机交给公共导航', () => {
     const body = methodBody(DETAIL_SRC, 'onGoClick');
-    assert.ok(body.includes('Toast.show'), 'onGoClick 应当只弹提示');
-    assert.ok(!body.includes('this.close('),
-        '不能照抄老端的 unload() —— 本工程没接跳转链路，关掉就是「什么都没发生」');
-    assert.ok(!body.includes('this.unload('), '老端的 unload 在本工程不存在');
+    assert.match(body, /requestMainJump\(this, \{ mainTaskType: task\.targetType, goto: task\.goto \}\)/);
+    assert.doesNotMatch(body, /this\.(?:close|unload)\(/);
 });
 
 test('E4 详情弹窗：奖励格与结算页共用 RewardItemView，不再手动加载图或持有点击回调', () => {
@@ -788,7 +822,10 @@ test('E7 入口：`applySnapshot` 每处都**无条件写**（规则 82，`_acti
     const body = methodBody(ENTRY_SRC, 'applySnapshot');
     assert.ok(body.includes('this.node.active = snapshot.visible'), 'visible 必须无条件写');
     assert.ok(body.includes('this.label.string ='), 'label 必须无条件写');
-    assert.ok(body.includes('this.redDot.setRedDot(snapshot.showRedDot)'), '红点必须无条件写（布尔交给通用 RedDot 归一化）');
+    // 第 166 批（2026-12-09）：入口那颗「感叹号」红点隐藏 —— 可领取只由 `MainTaskClaimFx` 的
+    // 边缘呼吸光 + 刷光表达。仍然每趟无条件写，不能挪到「只在翻转时写」的短路里。
+    assert.ok(body.includes('this.redDot.hide()'), '红点必须每趟无条件收起（隐藏 ≠ 不写，漏写会留残影）');
+    assert.ok(!body.includes('setRedDot(snapshot.showRedDot)'), '红点提示已按需求隐藏，别把驱动加回来');
     assert.ok(!/if\s*\([^)]*!==\s*this\.\w+/.test(body), '不该出现「只在翻转时写」的短路');
 });
 
@@ -876,11 +913,6 @@ test('F3 prefab 里烘的文案与 MainTaskTexts 一致（标题 / 前往按钮�
     assert.equal(go._string, MAIN_TASK_TEXTS.goBtn);
 });
 
-test('F4 「前往」提示语存在且不是空串（点了必须有反馈）', () => {
-    assert.ok(MAIN_TASK_TEXTS.jumpNotWired.length > 0);
-    assert.ok(DETAIL_SRC.includes('jumpNotWired'), 'onGoClick 必须用这条文案');
-});
-
 test('F5 两条 console 日志存在（选不出任务 / 缓存没到，都是静默场景）', () => {
     assert.ok(MAIN_TASK_TEXTS.noTaskWarn.includes('[MainTask]'));
     assert.ok(MAIN_TASK_TEXTS.noCmdWarn.includes('[MainTask]'));
@@ -928,7 +960,9 @@ test("G2 任务入口归属 BottomHud，使用实例位置并关闭源Widget", (
     const parent=arena[arena[found.nodeId]._parent.__id__];
     assert.equal(parent._name,'BottomHud');
     const resolved=applyInstanceOverrides(entry,arena,found.inst);
-    assert.deepEqual(resolved[1]._lpos,{__type__:'cc.Vec3',x:-288.5,y:295,z:0});
+    // 2026-12-08：皮肤从 113 宽变 221 宽，实例中心同步右移 54 —— 左边缘保持在原位（距屏幕左 15px），
+    // 否则变宽会把条目左半截推出屏幕外。
+    assert.deepEqual(resolved[1]._lpos,{__type__:'cc.Vec3',x:-234.5,y:295,z:0});
     assert.equal(compOf(resolved,1,'cc.Widget')._enabled,false,'宿主位置不应被源Widget覆盖');
 });
 

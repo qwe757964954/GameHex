@@ -36,6 +36,11 @@
 
 ⚠️ 重跑会**整段重写** `buildingIds`（不是增量补），所以同一 `--seed` 结果可复现，
 换 `--seed` 就是换一套摆法。
+
+🔴 唯一例外是**手工点名**的建筑：值不在 `--building-ids` 池里的格子原位保留、不参与抽签
+（见 `pinned_buildings`）。2026-12-09 的"三棵树回魂"就是重跑把 `chapter_01` 的
+`351→69023`（推土机）/ `349→69024`（添加门）/ `307→69025`（放大门）冲成了随机装饰，
+连点击文案也一起没了。
 """
 
 from __future__ import annotations
@@ -68,14 +73,44 @@ def parse_id_range(text: str) -> list[str]:
     return [str(value) for value in range(start, end + 1)]
 
 
+def pinned_buildings(data: dict, ids: list[str]) -> dict[int, str]:
+    """历史上**手工指定**的逐格建筑：值不在本次抽取池里的那些格（如推土机 / 两道门）。
+
+    🔴 本脚本是**整段重写** `buildingIds`，不区分「随机撒的装饰」与「策划点名的建筑」——
+    2026-12-09 就是重跑一次把 `chapter_01` 的 `351→69023`（推土机）/ `349→69024`（添加门）/
+    `307→69025`（放大门）冲成了随机树，表现为"那三个位置又变回树了、点击也不弹文案"。
+    判据只能是「值不在 `--building-ids` 池里」：池里的都是脚本自己撒的，可以重撒；
+    池外的一律当手工点名，原位保留（想改就先把新 id 写进地图，再跑脚本）。
+    """
+    random_sites = data.get("randomSites") or {}
+    candidates = {int(cell) for cell in random_sites.get("candidateCells") or []}
+    pool = {str(building) for building in ids}
+    pinned: dict[int, str] = {}
+    for raw_cell, building in (random_sites.get("buildingIds") or {}).items():
+        if not isinstance(raw_cell, str) or not raw_cell.isdigit():
+            continue
+        cell = int(raw_cell)
+        # 不在候选格里的映射校验会直接报错，这里不接管，交给 `validate_territory_map`。
+        if cell in candidates and str(building) not in pool:
+            pinned[cell] = str(building)
+    return pinned
+
+
 def assign(data: dict, ids: list[str], ratio: float, seed: int, name: str) -> dict[str, str]:
-    """按候选格定名额抽格，返回 `{cellId: buildingId}`（按 cellId 升序，与校验侧输出一致）。"""
+    """按候选格定名额抽格，返回 `{cellId: buildingId}`（按 cellId 升序，与校验侧输出一致）。
+
+    `pinned_buildings` 里的格子**不参与抽签**（也不占名额），抽完原样并回去。
+    """
     random_sites = data.get("randomSites") or {}
     candidates = sorted({int(cell) for cell in random_sites.get("candidateCells") or []})
+    pinned = pinned_buildings(data, ids)
+    free = [cell for cell in candidates if cell not in pinned]
     rng = random.Random(f"{seed}:{name}")
-    quota = min(len(candidates), max(0, round(len(candidates) * ratio)))
-    chosen = sorted(rng.sample(candidates, quota))
-    return {str(cell): rng.choice(ids) for cell in chosen}
+    quota = min(len(free), max(0, round(len(free) * ratio)))
+    chosen = sorted(rng.sample(free, quota))
+    assigned = {str(cell): rng.choice(ids) for cell in chosen}
+    merged = {**{str(cell): pinned[cell] for cell in sorted(pinned)}, **assigned}
+    return {key: merged[key] for key in sorted(merged, key=int)}
 
 
 def write_preset(path: Path, data: dict, dry_run: bool) -> None:
@@ -120,9 +155,13 @@ def main() -> int:
             print(f"{path.stem:<14}  （没有 randomSites，跳过）")
             continue
         name = path.stem
+        pinned = pinned_buildings(data, ids)
         building_ids = assign(data, ids, args.ratio, args.seed, name)
         candidates = data["randomSites"].get("candidateCells") or []
         data["randomSites"]["buildingIds"] = dict(building_ids)
+        if pinned:
+            detail = ", ".join(f"{cell}→{build}" for cell, build in sorted(pinned.items()))
+            print(f"{name:<14}保留手工建筑 {len(pinned)} 格（{detail}）")
 
         # 先过校验再动盘：一份坏档写进去，编辑器打开就会红，比报错更难查。
         try:

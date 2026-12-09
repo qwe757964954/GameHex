@@ -1,3 +1,4 @@
+import * as territoryViewUtilSandbox from '../assets/script/app/territory/view/TerritoryViewUtil';
 import { loadTerritoryStationPresentation } from './helpers/territory-map-view-sandbox';
 import * as territoryMapZoomModule from '../assets/script/app/territory/model/TerritoryMapZoom';
 import { isTerritoryBattleSite, isTerritoryChestSite } from '../assets/script/app/territory/model/TerritoryMapConfig';
@@ -74,8 +75,10 @@ interface ICellState {
     readonly areaPassed: ReadonlySet<number>;
 }
 
-/** 格子节点 + 它的视觉组件（桩里 `getComponent` 恒返回同一个对象，同时充当 Sprite 与 UITransform）。 */
-function makeHexCell() {
+let cachedHexItemClass: any = null;
+
+/** 格子节点 + 挂接真 `TerritoryHexItem` 组件（地皮与格面框统一由组件方法写入）。 */
+function makeHexCell(frameSprite?: ReturnType<typeof makeFrameSprite>) {
     const component = {
         spriteFrame: null as unknown,
         enabled: false,
@@ -85,7 +88,19 @@ function makeHexCell() {
             this.contentSize = { width: w, height: h };
         },
     };
-    const node = { active: false, getComponent: () => component };
+    const item = new cachedHexItemClass();
+    const node = {
+        active: false,
+        getComponent: (Type?: unknown) => (Type === cachedHexItemClass ? item : component),
+    };
+    item.node = node;
+    item.groundSprite = component;
+    item.groundTransform = component;
+    if (frameSprite) {
+        item.frameNode = frameSprite.node;
+        item.frameSprite = frameSprite;
+        item.frameTransform = frameSprite;
+    }
     return { node, component };
 }
 
@@ -114,16 +129,45 @@ function loadMapView() {
         target: ts.ScriptTarget.ES2020,
     } }).outputText;
     const moduleExports: Record<string, unknown> = {};
-    runInNewContext(code, {
-        exports: moduleExports,
-        require: (id: string) => {
+    const ccStub = {
+        _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
+        Component: class {},
+        // `paintHexes` 把地皮色写回绝对白 ⇒ 桩要提供 `Color.WHITE`。
+        Color: { WHITE: { r: 255, g: 255, b: 255, a: 255 } },
+        Material: class {},
+        Sprite: class { static SizeMode = { CUSTOM: 0, TRIMMED: 1, RAW: 2 }; static Type = { SIMPLE: 0 }; },
+        UITransform: class {},
+        UIOpacity: class {},
+        Node: class {},
+        Prefab: class {},
+        instantiate: () => null,
+    };
+    const siblingCache = new Map<string, Record<string, unknown>>();
+    const loadSibling = (name: string): Record<string, unknown> => {
+        const cached = siblingCache.get(name);
+        if (cached) return cached;
+        const out: Record<string, unknown> = {};
+        siblingCache.set(name, out);
+        const raw = readFileSync(`assets/script/app/territory/view/${name}.ts`, 'utf8');
+        const transpiled = ts.transpileModule(raw, { compilerOptions: {
+            experimentalDecorators: true,
+            module: ts.ModuleKind.CommonJS,
+            target: ts.ScriptTarget.ES2020,
+        } }).outputText;
+        runInNewContext(transpiled, { exports: out, require: requireId });
+        return out;
+    };
+    const requireId = (id: string): unknown => {
             if (id === './TerritoryStationPresentation') return loadTerritoryStationPresentation();
-            if (id === 'cc') return {
-                _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
-                Component: class {},
-                // `paintHexes` 把地皮色写回绝对白 ⇒ 桩要提供 `Color.WHITE`。
-                Color: { WHITE: { r: 255, g: 255, b: 255, a: 255 } },
-            };
+            if (id === './TerritoryHexGridPool') return loadSibling('TerritoryHexGridPool');
+            if (id === './TerritoryGhostLayer') return loadSibling('TerritoryGhostLayer');
+            if (id === './TerritoryRewardFxCoordinator') return loadSibling('TerritoryRewardFxCoordinator');
+            if (id === './TerritoryHexItem') {
+                const mod = loadSibling('TerritoryHexItem');
+                cachedHexItemClass = mod.TerritoryHexItem;
+                return mod;
+            }
+            if (id === 'cc') return ccStub;
             if (id.endsWith('/HexGridLayout')) {
                 // 给**真模块**：视图新增 `HEX_GRID_FACE_CENTER_LIFT`（格面框落点 15.5）后，
                 // 手写桩少了它就会写成 `setPosition(0, undefined, 0)` ⇒ 静默 NaN。
@@ -139,6 +183,10 @@ function loadMapView() {
             }
             if (id === './TerritoryResourceGainView') return { TerritoryResourceGainView: class {} };
             if (id === './TerritoryMonsterPatrolView') return { TerritoryMonsterPatrolView: class {} };
+            if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class { sync() {} clear() {} } };
+
+            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { sync() {} clear() {} } };
+            if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class { sync() {} step() {} clear() {} } };
             // 喷发粒子（2026-10-16 row17）：夹具只关心地皮 / 格面框，给个空壳即可。
             if (id === './TerritoryGainBurst') return {
                 TerritoryGainBurst: class {},
@@ -325,8 +373,18 @@ function loadMapView() {
             // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：本夹具不演这段，给个空壳即可。
             if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
         if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
+                        if (id === './TerritoryCameraRig') {
+                return { TerritoryCameraRig: class { isActive = false; capture() { this.isActive = true; } apply() {} restore() { this.isActive = false; } } };
+            }
+            if (id === './TerritoryViewUtil') return territoryViewUtilSandbox;
+            if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
+            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class {} };
+            if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class { sync() {} step() {} clear() {} } };
             throw new Error(`Unexpected dependency: ${id}`);
-        },
+    };
+    runInNewContext(code, {
+        exports: moduleExports,
+        require: requireId,
     });
     return moduleExports.TerritoryMapView as new () => Record<string, unknown>;
 }
@@ -466,13 +524,12 @@ function paintSampleMap(options: {
     const cells = new Map<number, ReturnType<typeof makeHexCell>>();
     const frames = new Map<number, ReturnType<typeof makeFrameSprite>>();
     for (const cellId of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) {
-        cells.set(cellId, makeHexCell());
-        frames.set(cellId, makeFrameSprite());
+        const frame = makeFrameSprite();
+        frames.set(cellId, frame);
+        cells.set(cellId, makeHexCell(frame));
     }
     (mapView as { hexNodes: Map<number, unknown> }).hexNodes =
         new Map(Array.from(cells, ([id, cell]) => [id, cell.node]));
-    (mapView as { hexFrames: Map<number, unknown> }).hexFrames =
-        new Map(Array.from(frames, ([id, frame]) => [id, frame]));
 
     const state: ICellState = {
         // 2=首领已解锁 / 5=普通关卡已解锁 / 6=异步已解锁 / 7=宝箱已解锁未领 / 9=奖励据点已解锁 / 10=随机格已开启
@@ -670,13 +727,13 @@ test('★★★格面框挂在「新台面中心」15.5，不是建筑那档 12.
         '台面中心常量丢了 ⇒ 框又会退回 12.5');
     assert.match(layoutSrc, /export const HEX_GRID_CONTENT_LIFT = 12\.5;/,
         '建筑 / 气泡那档不许跟着改（对局共用，动了会把对局一起抬 3px）');
-    const code = stripComments(readFileSync(MAP_VIEW_PATH, 'utf8'));
-    // 两条创建路径都要写：prefab 实例化（createHex，池化复用也走这句）与代码兜底（buildHexNode）。
-    assert.match(code, /frame\.node\.setPosition\(0, HEX_GRID_FACE_CENTER_LIFT, 0\)/,
-        'createHex 必须覆写预制体里那颗 Frame 的位置（预制体记的是旧口径）');
+    const code = stripComments(readFileSync('assets/script/app/territory/view/TerritoryHexItem.ts', 'utf8'));
+    // 两条路径都在 TerritoryHexItem 收口：复位（resetForPool，prefab 实例化与池复用共用）与兜底构建（createFallback）。
+    assert.match(code, /this\.frameNode\.setPosition\(0, HEX_GRID_FACE_CENTER_LIFT, 0\)/,
+        'resetForPool 必须对齐 Frame 的台面中心位置');
     assert.match(code, /frameNode\.setPosition\(0, HEX_GRID_FACE_CENTER_LIFT, 0\)/,
         '代码兜底模板同口径');
-    assert.doesNotMatch(code, /(?:frame|frameNode)\.setPosition\(0, HEX_GRID_CONTENT_LIFT, 0\)/,
+    assert.doesNotMatch(code, /frameNode\.setPosition\(0, HEX_GRID_CONTENT_LIFT, 0\)/,
         '格面框不许退回建筑口径（12.5）');
     // 预制体与常量同值：编辑器里看到的落点要和运行时一致（否则改一次 prefab 就白改）。
     const prefabNodes = JSON.parse(readFileSync('assets/resources/ui/territory/TerritoryHex.prefab', 'utf8'));
@@ -777,13 +834,12 @@ function paintLevelNodeMap(options: {
     const cells = new Map<number, ReturnType<typeof makeHexCell>>();
     const frames = new Map<number, ReturnType<typeof makeFrameSprite>>();
     for (const cellId of [327, 328, 329, 900]) {
-        cells.set(cellId, makeHexCell());
-        frames.set(cellId, makeFrameSprite());
+        const frame = makeFrameSprite();
+        frames.set(cellId, frame);
+        cells.set(cellId, makeHexCell(frame));
     }
     (mapView as { hexNodes: Map<number, unknown> }).hexNodes =
         new Map(Array.from(cells, ([id, cell]) => [id, cell.node]));
-    (mapView as { hexFrames: Map<number, unknown> }).hexFrames =
-        new Map(Array.from(frames, ([id, frame]) => [id, frame]));
     const unlocked = new Set(options.unlocked ?? []);
     const owned = new Set(options.owned ?? []);
     const areaPassed = new Set(options.areaPassed ?? []);
@@ -927,13 +983,12 @@ function paintPatrolMap(options: {
     const cells = new Map<number, ReturnType<typeof makeHexCell>>();
     const frames = new Map<number, ReturnType<typeof makeFrameSprite>>();
     for (const id of PATROL_CELL_IDS) {
-        cells.set(id, makeHexCell());
-        frames.set(id, makeFrameSprite());
+        const frame = makeFrameSprite();
+        frames.set(id, frame);
+        cells.set(id, makeHexCell(frame));
     }
     (mapView as { hexNodes: Map<number, unknown> }).hexNodes =
         new Map(Array.from(cells, ([id, cell]) => [id, cell.node]));
-    (mapView as { hexFrames: Map<number, unknown> }).hexFrames =
-        new Map(Array.from(frames, ([id, frame]) => [id, frame]));
     const unlocked = new Set(options.unlocked ?? []);
     const owned = new Set(options.owned ?? []);
     (mapView as { paintHexes: (input: unknown) => void }).paintHexes({

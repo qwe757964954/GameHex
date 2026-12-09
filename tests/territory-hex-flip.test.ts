@@ -311,10 +311,11 @@ test('领地的曲线 / 时长 / 碎块参数都由 core 提供，领地侧不�
         assert.ok(!flip.includes(`'${gone}'`), `方案1 删除后不该再写材质参数 ${gone}`);
     }
     // 半尺寸必须由**格子实际尺寸**派生（帧到位后是 126×117，与设计常量 130×119 差一圈），
-    // 取不到才退回整图常量。
-    assert.match(flip, /readTileHalfSize/, 'flipHalfHeight / flipHalfWidth 要由格子的实际尺寸派生');
-    assert.match(flip, /HEX_GRID_IMAGE_HEIGHT/, '取不到实际尺寸时要退回整图常量');
-    assert.match(flip, /getComponent\(UITransform\)/, '实际尺寸要从 UITransform 读');
+    // 取不到才退回整图常量（收口在 `TerritoryHexItem.readWorldHalfSize`）。
+    const item = stripComments(read('assets/script/app/territory/view/TerritoryHexItem.ts'));
+    assert.match(flip, /item\.readWorldHalfSize\(\)/, 'flipHalfHeight / flipHalfWidth 要经 TerritoryHexItem 派生');
+    assert.match(item, /HEX_GRID_IMAGE_HEIGHT/, '取不到实际尺寸时要退回整图常量');
+    assert.match(item, /getComponent\(UITransform\)/, '实际尺寸要从 UITransform 读');
 });
 
 test('对局的脉冲 + 缩没曲线都来自 core（两边共用模块），且对局不掺领地的碎裂方案', () => {
@@ -363,34 +364,37 @@ test('领地不再建 GroundGlow：碎裂全程不抬起 ⇒ 恒灭的节点与�
 
 test('「新地皮」写在子节点上；400 格不预建，首次翻格按需挂并池化收口', () => {
     const flip = stripComments(read('assets/script/app/territory/view/TerritoryHexFlip.ts'));
-    // 放大写 Reveal 子节点、**不动格根**（格根缩放归对局的缩没段）。
-    assert.match(flip, /TERRITORY_HEX_REVEAL_NODE = 'Reveal'/, '子节点名只留一处真源');
-    const reveal = /private applyReveal[\s\S]*?\n    \}/.exec(flip);
-    assert.ok(reveal, '没读到 applyReveal');
+    const item = stripComments(read('assets/script/app/territory/view/TerritoryHexItem.ts'));
+    // 放大写 Reveal 子节点、**不动格根**（收口在 TerritoryHexItem 内）。
+    assert.match(item, /HEX_REVEAL_NODE_NAME = 'Reveal'/, '子节点名只留一处真源');
+    const reveal = /applyRevealVisual[\s\S]*?\n    \}/.exec(item);
+    assert.ok(reveal, '没读到 TerritoryHexItem.applyRevealVisual');
     assert.match(reveal![0], /reveal\.node\.setScale\(/, '放大要写在 Reveal 子节点上');
     assert.match(reveal![0], /reveal\.node\.active !== visible/, '倍率 0 时整个节点要收起');
-    assert.doesNotMatch(reveal![0], /(?<![.\w])node\.setScale\(/, 'applyReveal 不许动格根缩放');
+    assert.doesNotMatch(reveal![0], /this\.node\.setScale\(/, 'applyRevealVisual 不许动格根缩放');
     // 复位路径必须把缩放还原（否则下一次播放会从「半个格子」开始）。
-    const hide = /private hideReveal[\s\S]*?\n    \}/.exec(flip);
-    assert.ok(hide, '没读到 hideReveal');
+    const hide = /hideRevealVisual\(\): void \{[\s\S]*?\n    \}/.exec(item);
+    assert.ok(hide, '没读到 TerritoryHexItem.hideRevealVisual');
     assert.match(hide![0], /reveal\.node\.setScale\(1, 1, 1\)/, '收起时要还原缩放');
 
     // 首次播放才建：一张图 400 格，每格预建一个只在点开时用一次的 Sprite 是纯浪费。
-    const ensure = /private ensureReveal[\s\S]*?\n    \}/.exec(flip);
-    assert.ok(ensure, '没读到 ensureReveal（按需挂 Reveal 的唯一入口）');
-    assert.match(ensure![0], /new Node\(TERRITORY_HEX_REVEAL_NODE\)/, '首次翻格才建 Reveal');
-    assert.match(ensure![0], /child\.layer = node\.layer/, '子节点层要跟随格节点（否则摄像机看不到）');
+    const ensure = /private ensureOverlaySprite[\s\S]*?\n    \}/.exec(item);
+    assert.ok(ensure, '没读到 TerritoryHexItem.ensureOverlaySprite');
+    assert.match(ensure![0], /new Node\(name\)/, '首次翻格才建叠加层');
+    assert.match(ensure![0], /child\.layer = this\.node\.layer/, '子节点层要跟随格节点（否则摄像机看不到）');
     assert.match(ensure![0], /addComponent\(UITransform\)/, '脚本造节点必须有 UITransform');
     assert.match(ensure![0], /trim = false/, 'RAW 也要关裁剪，避免帧内偏移');
     assert.match(ensure![0], /SizeMode\.RAW/, '尺寸跟帧走');
-    assert.match(flip, /reveal: this\.ensureReveal\(node\)/, 'play 时才建，之后复用');
+    assert.match(flip, /item\.prepareReveal\(\)/, 'play 时才委托 TerritoryHexItem 按需挂 Reveal');
+    assert.match(flip, /item\.applyRevealVisual\(/, '每帧委托 TerritoryHexItem 写 Reveal');
 
     const mapView = stripComments(read('assets/script/app/territory/view/TerritoryMapView.ts'));
-    assert.doesNotMatch(mapView, /TERRITORY_HEX_REVEAL_NODE/, 'createHex 不该再给 400 格预建 Reveal');
+    assert.doesNotMatch(mapView, /TERRITORY_HEX_REVEAL_NODE|HEX_REVEAL_NODE_NAME/, 'createHex 不该再给 400 格预建 Reveal');
 });
 
 test('碎裂的接线：一个时长 + 一个换脸点，每帧重写旧 / 新地皮，播完落回新地皮', () => {
     const flip = stripComments(read('assets/script/app/territory/view/TerritoryHexFlip.ts'));
+    const item = stripComments(read('assets/script/app/territory/view/TerritoryHexItem.ts'));
     // 只有一条曲线 ⇒ 播完判据与进度归一化都直接取 core 的时长。
     assert.match(flip, /elapsed >= HEX_SHATTER_SECONDS/, '播完判据按 core 的时长');
     assert.match(flip, /hexShatterFx\(elapsed \/ HEX_SHATTER_SECONDS, easing\.cubicInOut\)/, '进度按 core 的时长归一化');
@@ -402,12 +406,14 @@ test('碎裂的接线：一个时长 + 一个换脸点，每帧重写旧 / 新�
     assert.ok(face, '没读到 applyFace');
     assert.match(face![0], /active\.elapsed \/ HEX_SHATTER_SECONDS >= HEX_SHATTER_ERODE_END/,
         '换脸点要落在「旧地皮已碎没」那一帧');
-    assert.match(face![0], /sprite\.spriteFrame !== frame/, '每帧比对引用（自愈被 paintHexes 顶掉的帧）');
+    assert.match(face![0], /item\.setGroundSpriteFrame\(/, '每帧经 TerritoryHexItem 写地皮帧');
+    assert.match(item, /sprite\.spriteFrame !== frame/, '每帧比对引用（自愈被 paintHexes 顶掉的帧）');
     // 打断时落回**新地皮**（否则永远停在泥巴块）。
     const settle = /private settle[\s\S]*?\n    \}/.exec(flip);
     assert.ok(settle, '没读到 settle');
-    assert.match(settle![0], /sprite\.spriteFrame !== active\.toFrame/, 'settle 要落回新地皮');
-    assert.match(settle![0], /sprite\.customMaterial = null/, '必须摘回内置材质（否则永久退出合批）');
+    assert.match(settle![0], /item\.settleFlip\(/, 'settle 要委托 TerritoryHexItem 收口');
+    assert.match(item, /if \(toFrame\) this\.setGroundSpriteFrame\(toFrame\)/, 'settleFlip 要落回新地皮');
+    assert.match(item, /sprite\.customMaterial = null/, '必须摘回内置材质（否则永久退出合批）');
     // 「原地」⇒ 不许再动画家排序（早先那套翻整圈才需要「抬起期间提到同层末位」）。
     assert.doesNotMatch(flip, /reindex|raised|homeIndex|setSiblingIndex/, '原地碎裂不该再动画家排序');
 });

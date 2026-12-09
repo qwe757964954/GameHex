@@ -1,0 +1,209 @@
+
+ChongDXF_AnNiu.png
+size: 300,300
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+An_Niu_10YuanB
+  rotate: false
+  xy: 2, 197
+  size: 274, 101
+  orig: 297, 121
+  offset: 12, 15
+  index: -1
+XL/anniu_lg_00
+  rotate: false
+  xy: 239, 164
+  size: 45, 31
+  orig: 116, 42
+  offset: 2, 1
+  index: -1
+XL/anniu_lg_01
+  rotate: false
+  xy: 231, 85
+  size: 35, 39
+  orig: 116, 42
+  offset: 2, 2
+  index: -1
+XL/anniu_lg_02
+  rotate: false
+  xy: 188, 89
+  size: 41, 35
+  orig: 116, 42
+  offset: 2, 6
+  index: -1
+XL/anniu_lg_03
+  rotate: false
+  xy: 130, 88
+  size: 56, 36
+  orig: 116, 42
+  offset: 3, 5
+  index: -1
+XL/anniu_lg_04
+  rotate: false
+  xy: 2, 54
+  size: 65, 36
+  orig: 116, 42
+  offset: 8, 5
+  index: -1
+XL/anniu_lg_05
+  rotate: false
+  xy: 2, 92
+  size: 67, 37
+  orig: 116, 42
+  offset: 28, 4
+  index: -1
+XL/anniu_lg_06
+  rotate: false
+  xy: 89, 126
+  size: 64, 36
+  orig: 116, 42
+  offset: 47, 5
+  index: -1
+XL/anniu_lg_07
+  rotate: true
+  xy: 74, 2
+  size: 51, 35
+  orig: 116, 42
+  offset: 63, 6
+  index: -1
+XL/anniu_lg_08
+  rotate: false
+  xy: 215, 126
+  size: 44, 36
+  orig: 116, 42
+  offset: 71, 5
+  index: -1
+XL/anniu_lg_09
+  rotate: false
+  xy: 152, 9
+  size: 31, 39
+  orig: 116, 42
+  offset: 84, 2
+  index: -1
+XL/anniu_lg_10
+  rotate: false
+  xy: 111, 12
+  size: 39, 36
+  orig: 116, 42
+  offset: 76, 1
+  index: -1
+XL/anniu_lg_11
+  rotate: false
+  xy: 126, 50
+  size: 52, 36
+  orig: 116, 42
+  offset: 62, 1
+  index: -1
+XL/anniu_lg_12
+  rotate: false
+  xy: 71, 88
+  size: 57, 36
+  orig: 116, 42
+  offset: 43, 1
+  index: -1
+XL/anniu_lg_13
+  rotate: true
+  xy: 278, 241
+  size: 57, 10
+  orig: 116, 42
+  offset: 25, 1
+  index: -1
+XL/anniu_lg_14
+  rotate: false
+  xy: 155, 126
+  size: 58, 36
+  orig: 116, 42
+  offset: 8, 1
+  index: -1
+XL/anniu_lg_15
+  rotate: true
+  xy: 35, 4
+  size: 48, 37
+  orig: 116, 42
+  offset: 3, 1
+  index: -1
+XL/queding_anniu_Lg_01
+  rotate: true
+  xy: 231, 61
+  size: 22, 31
+  orig: 104, 31
+  offset: 0, 0
+  index: -1
+XL/queding_anniu_Lg_02
+  rotate: true
+  xy: 2, 2
+  size: 50, 31
+  orig: 104, 31
+  offset: 0, 0
+  index: -1
+XL/queding_anniu_Lg_03
+  rotate: false
+  xy: 96, 164
+  size: 76, 31
+  orig: 104, 31
+  offset: 0, 0
+  index: -1
+XL/queding_anniu_Lg_04
+  rotate: false
+  xy: 2, 164
+  size: 92, 31
+  orig: 104, 31
+  offset: 3, 0
+  index: -1
+XL/queding_anniu_Lg_05
+  rotate: false
+  xy: 2, 131
+  size: 85, 31
+  orig: 104, 31
+  offset: 19, 0
+  index: -1
+XL/queding_anniu_Lg_06
+  rotate: false
+  xy: 174, 164
+  size: 63, 31
+  orig: 104, 31
+  offset: 41, 0
+  index: -1
+XL/queding_anniu_Lg_07
+  rotate: false
+  xy: 69, 55
+  size: 55, 31
+  orig: 104, 31
+  offset: 49, 0
+  index: -1
+XL/queding_anniu_Lg_08
+  rotate: false
+  xy: 188, 56
+  size: 41, 31
+  orig: 104, 31
+  offset: 63, 0
+  index: -1
+XL/queding_anniu_Lg_09
+  rotate: true
+  xy: 261, 130
+  size: 32, 31
+  orig: 104, 31
+  offset: 72, 0
+  index: -1
+XL/queding_anniu_Lg_10
+  rotate: false
+  xy: 268, 97
+  size: 24, 31
+  orig: 104, 31
+  offset: 80, 0
+  index: -1
+XL/queding_anniu_Lg_11
+  rotate: false
+  xy: 185, 23
+  size: 21, 31
+  orig: 104, 31
+  offset: 83, 0
+  index: -1
+XL/queding_anniu_Lg_12
+  rotate: false
+  xy: 185, 2
+  size: 9, 19
+  orig: 104, 31
+  offset: 95, 12
+  index: -1

@@ -8,6 +8,7 @@ import { HEX_GRID_FACE_CENTER_LIFT } from '../assets/script/core/hex/HexGridLayo
 const PREFAB = assetPath('ui/territory/TerritoryHex.prefab');
 const MAP_PREFAB = assetPath('ui/main/MainTerritoryMap.prefab');
 const MAP_VIEW = 'assets/script/app/territory/view/TerritoryMapView.ts';
+const HEX_POOL = 'assets/script/app/territory/view/TerritoryHexGridPool.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = Record<string, any>;
@@ -61,27 +62,34 @@ test('TerritoryHex.prefab：常驻只有地皮 + Frame，尺寸/层/尺寸模式
         '常驻节点只留地皮 + 框；Reveal / Recolor 由表现层按需补建');
 });
 
-test('TerritoryMapView：createHex 从池里取，淘汰回池不再 destroy', () => {
+test('TerritoryMapView 与 TerritoryHexGridPool：createHex 从池里取，淘汰回池不再 destroy', () => {
     const code = read(MAP_VIEW);
+    const poolCode = read(HEX_POOL);
     assert.match(code, /hexPrefab: Prefab = null;/, '必须暴露 hexPrefab 供 Inspector 绑定');
-    assert.match(code, /private readonly hexPool: Node\[\] = \[\];/, '必须有对象池');
-    assert.match(code, /const TERRITORY_HEX_POOL_MAX = 400;/, '池上限按 20×20 章节');
+    assert.match(poolCode, /readonly pool: TerritoryHexItem\[\] = \[\];/, '必须有对象池');
+    assert.match(poolCode, /const TERRITORY_HEX_POOL_MAX = 400;/, '池上限按 20×20 章节');
 
-    const createAt = code.indexOf('private createHex(');
+    const createAt = poolCode.indexOf('createHex(');
     assert.ok(createAt > 0, '找不到 createHex');
-    const createBody = code.slice(createAt, code.indexOf('\n    private ', createAt + 10));
-    assert.match(createBody, /this\.acquireHexNode\(\)/, 'createHex 必须走池借节点');
+    const createBody = poolCode.slice(createAt, poolCode.indexOf('\n    applyTileFrame(', createAt + 10));
+    assert.match(createBody, /this\.acquireHexItem\(/, 'createHex 必须走池借节点');
     assert.doesNotMatch(createBody, /new Node\(/, 'createHex 不许再手搓节点');
+    assert.doesNotMatch(poolCode, /private resetNode\(/, '单格复位必须收口到 TerritoryHexItem，不留在对象池');
 
-    assert.match(code, /const node = instantiate\(prefab\);/, '池没命中时按 prefab 实例化');
+    assert.match(poolCode, /const node = instantiate\(hexPrefab\);/, '池没命中时按 prefab 实例化');
 
     const syncAt = code.indexOf('private syncGrid(');
     assert.ok(syncAt > 0, '找不到 syncGrid');
     const syncBody = code.slice(syncAt, code.indexOf('\n    private ', syncAt + 10));
-    assert.match(syncBody, /this\.releaseHexNode\(node\)/, '换章淘汰必须回池');
-    const hexRemoval = syncBody.slice(
-        syncBody.indexOf('for (const [cellId, node] of this.hexNodes)'),
-        syncBody.indexOf('// 锁标住在独立的'),
+    assert.match(syncBody, /this\.hexGrid\.syncLayout\(/, 'syncGrid 必须委托给 TerritoryHexGridPool');
+
+    const layoutAt = poolCode.indexOf('syncLayout(');
+    assert.ok(layoutAt > 0, '找不到 syncLayout');
+    const layoutBody = poolCode.slice(layoutAt, poolCode.indexOf('\n    createHex(', layoutAt + 10));
+    assert.match(layoutBody, /this\.releaseHexNode\(node,/, '换章淘汰必须回池');
+    const hexRemoval = layoutBody.slice(
+        layoutBody.indexOf('for (const [cellId, node] of this.nodes)'),
+        layoutBody.indexOf('for (const [cellId, point] of points)'),
     );
     assert.ok(hexRemoval.length > 0, '找不到格子淘汰段');
     assert.doesNotMatch(hexRemoval, /node\.destroy\(\)/, '格子淘汰不许直接销毁');

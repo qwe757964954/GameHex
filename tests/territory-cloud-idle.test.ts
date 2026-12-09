@@ -382,8 +382,8 @@ test('⑤ 退场 / 退完期间停摆（两个时间轴不许抢同一个节点�
     assert.equal(idleBody.includes('this.idleElapsed'), false, '时钟收在调度对象里，不再散成字段');
     // 收一波要真的把坐标 / 缩放批回基准（一波末尾留了抖动尾巴，p 不一定到 1）。
     const endBody = sliceMethod(body(VIEW), 'private endIdleWave(');
-    assert.ok(endBody.includes('this.writeScale(body, TERRITORY_CLOUD_SCALE)'));
-    assert.ok(endBody.includes('this.writeScale(shadow, TERRITORY_CLOUD_SCALE)'));
+    assert.ok(endBody.includes('body.setUniformScale(TERRITORY_CLOUD_SCALE, TERRITORY_CLOUD_SCALE)'));
+    assert.ok(endBody.includes('shadow.setUniformScale(TERRITORY_CLOUD_SCALE, TERRITORY_CLOUD_SCALE)'));
 });
 
 test('⑤ 重建 / 差量同步铺满层：时钟不归零（否则每解锁一格那道波就从头再来）', () => {

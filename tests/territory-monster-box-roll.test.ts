@@ -39,6 +39,8 @@ import {
     monsterBoxShakeScaleAt,
     monsterBoxShakeXAt,
     monsterBoxShakeYAt,
+    monsterBoxSuccessBounceScaleAt,
+    TERRITORY_MONSTER_BOX_BOUNCE_SECONDS,
 } from '../assets/script/app/territory/view/TerritoryMonsterBoxRoll';
 
 const {
@@ -341,4 +343,16 @@ test('脏输入不炸也不越界（NaN / 负数时间）', () => {
     assert.equal(monsterBoxPulsePhaseAt(-1), 0);
     assert.equal(monsterBoxShakeXAt(Number.NaN), 0);
     assert.equal(monsterBoxShakeScaleAt(-1), 1);
+});
+
+test('成功弹跳纯时间轴：起止归一到 1 且提供摇奖等待超时上限', () => {
+    assert.ok(TERRITORY_MONSTER_BOX_ROLL.maxWaitSeconds >= 5, '等待上限需覆盖写请求超时');
+    assert.deepEqual(monsterBoxSuccessBounceScaleAt(0), { x: 1, y: 1, finished: false });
+    const mid = monsterBoxSuccessBounceScaleAt(0.2);
+    assert.equal(mid.finished, false);
+    assert.ok(mid.x > 1 && mid.y > 1, '弹跳中段应有过冲放大');
+    assert.deepEqual(
+        monsterBoxSuccessBounceScaleAt(TERRITORY_MONSTER_BOX_BOUNCE_SECONDS),
+        { x: 1, y: 1, finished: true },
+    );
 });

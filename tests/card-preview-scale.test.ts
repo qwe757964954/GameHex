@@ -253,10 +253,10 @@ test('B5 换 prefab（不同兵种）重建节点，体型按新卡重算', () =
     const preview = new Preview(heroSprite(), 120);
     preview.show(spinePrefab(Kinds.Skeleton, 1527), 1.5);
     const lily = preview.visual.scale.y;
-    // 魔术师 canvas 976、体型 0.85 —— 两个维度都变了，不能残留上一张的系数
-    preview.show(spinePrefab(Kinds.Skeleton, 976), 0.85);
+    // 魔术师 canvas 1044、体型 0.85 —— 两个维度都变了，不能残留上一张的系数
+    preview.show(spinePrefab(Kinds.Skeleton, 1044), 0.85);
     const magician = preview.visual.scale.y;
-    assert.ok(Math.abs(magician / lily - (0.85 / 1.5) * (1527 / 976)) < 1e-9,
+    assert.ok(Math.abs(magician / lily - (0.85 / 1.5) * (1527 / 1044)) < 1e-9,
         `换卡后应按新 canvas + 新体型重算，实际比值 ${magician / lily}`);
 });
 

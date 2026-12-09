@@ -22,7 +22,11 @@ function buildBase() {
     }
     class Graphics {
         fillCount = 0;
-        clear() { this.fillCount = 0; } rect() {} fill() { this.fillCount++; }
+        /** 每次 `rect(x, y, w, h)` 的实参：进度条几何断言要靠它（只记形状，不记颜色）。 */
+        rects: number[][] = [];
+        clear() { this.fillCount = 0; this.rects = []; }
+        rect(x: number, y: number, w: number, h: number) { this.rects.push([x, y, w, h]); }
+        fill() { this.fillCount++; }
         ellipse() {} moveTo() {} lineTo() {} close() {} stroke() {}
     }
     class Sprite { static SizeMode = { RAW: 2, CUSTOM: 0 }; static Type = { SLICED: 1 }; }
@@ -125,7 +129,7 @@ function buildBase() {
     return { view, art, ground, cells, render, select, Transform };
 }
 
-test('建筑图标按「格高」撑满、水平居中、scale=1：换一张图不会变小也不会偏出格子', () => {
+test('建筑图标按格高撑满、主城放大 3 倍：换一张图不会变小也不会偏出格子', () => {
     const h = buildBase();
     // 212×212 的新美术图：正方形，内容四周留白。
     const building = { rect: { width: 212, height: 212 }, originalSize: { width: 212, height: 212 }, offset: { x: 0, y: 0 } };
@@ -136,14 +140,36 @@ test('建筑图标按「格高」撑满、水平居中、scale=1：换一张图�
         scale: { x: number }; position: { x: number };
     };
     const transform = iconNode.getComponent(h.Transform);
-    // 主城在代码里是 `格高 * 1.06`；其它建筑恰好等于格高。
-    const expected = h.view.layout.tileHeight * 1.06;
+    // 主城 2026-12-08 起按 `格高 * 3` 放大（占 3 格）；其它建筑恰好等于格高。
+    const expected = h.view.layout.tileHeight * 3;
     assert.ok(Math.abs(transform.height - expected) < 0.5,
         `图标高 ${transform.height} 应 ≈ ${expected}（格子高 ${h.view.layout.tileHeight}）`);
     assert.ok(Math.abs(transform.width - expected) < 0.5, '正方形图：宽应等于高');
     // 关键：尺寸走 contentSize，不靠 scale —— 靠 scale 时换图（212 / 279）就会漂。
     assert.equal(iconNode.scale.x, 1, '不应再用 setScale 缩放图标');
     assert.equal(iconNode.position.x, 0, '必须水平居中');
+});
+
+test('建造倒计时画成建筑下方的横条：条顶距建筑图底边 2px，宽度按足迹', () => {
+    const h = buildBase();
+    const building = { rect: { width: 212, height: 212 }, originalSize: { width: 212, height: 212 }, offset: { x: 0, y: 0 } };
+    h.view.setArt({ ...h.art, buildings: new Map([[71001, building]]) });
+    // 主城那格进入在建：进度 40%、还剩 30s。
+    const constructing = h.cells.map((cell: Record<string, unknown>) => (
+        cell.hexId === 4 ? { ...cell, slot: 'constructing', progress: 0.4, remainSeconds: 30 } : cell
+    ));
+    h.render({ plots: constructing });
+    const slot = h.view.slots.get(4) as unknown as { progressRing: InstanceType<typeof h.Graphics>; icon: { node: { position: { y: number }; getComponent: (t: unknown) => { height: number } } } };
+    const rects = slot.progressRing.rects;
+    assert.equal(rects.length, 2, '底槽 + 已完成段，两条矩形');
+    const [under, filled] = rects;
+    assert.ok(Math.abs(filled[2] - under[2] * 0.4) < 0.01, '已完成段宽度 = 底槽 × 进度');
+    const iconNode = slot.icon.node;
+    const iconHeight = iconNode.getComponent(h.Transform).height;
+    const iconBottom = iconNode.position.y - iconHeight / 2;
+    assert.ok(Math.abs((under[1] + under[3]) - (iconBottom - 2)) < 0.01,
+        `条顶应距建筑图底边 2px（条顶 ${under[1] + under[3]} / 图底 ${iconBottom}）`);
+    assert.ok(Math.abs(under[2] - h.view.layout.tileWidth * 0.7) < 0.01, '单格建筑按格宽 70% 出条');
 });
 
 test('基地使用一张连续背景，选择和调整窗口不恢复旧地面贴片', () => {

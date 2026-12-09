@@ -300,7 +300,7 @@ function procedures(loadTips: () => Promise<readonly string[]> = async () => [])
         // 抛掉，整个文件的所有用例一起红（这正是"新增 import 不补依赖"那个坑）。
         // 返回空表即可：那两处只用于日志与"没推送就留空占位"。
         '../net/CacheMgr': { CacheMgr: { instance: { getTlCmdArtifact: () => [], getTlCmdRole: () => [] } } },
-        '../../framework/procedure/ProcedureManager': { ProcedureManager: { instance: null, navigate: (route: string, params: unknown) => navigations.push({ route, params }) } },
+        '../../framework/procedure/ProcedureManager': { ProcedureManager: { instance: null, navigate: (route: string, params: unknown) => navigations.push({ route, params }), onSwitchSettled: () => () => undefined } },
         '../zcds/ZCGame': { MAP_DIRECTORY: 'config/maps', ZCGame: class ZCGame {} },
         '../zcds/application/ZCGameLoader': { ZCGameLoader: Loader },
         '../../framework/controller/ComponentController': componentControllerModule(),
@@ -318,15 +318,14 @@ function procedures(loadTips: () => Promise<readonly string[]> = async () => [])
                 count = 0;
                 size = { width: 0, height: 0 };
                 frameStep = -1;
-                constructor(_host: unknown, _frames: readonly unknown[]) {}
+                constructor(_host: unknown, _frames: readonly unknown[], _prefabs?: unknown) {}
                 build() { return false; }
                 setBaseStep() {}
                 apply() {}
-                startRelease() { return 0.27; }
-                tick() {}
                 step() {}
                 clear() {}
                 destroy() {}
+                dispose() {}
             },
         },
         // 云层的跨流程宿主（"先切战场、再散云"那条路的接管者）。同上：只需在白名单里。

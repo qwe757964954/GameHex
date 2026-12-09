@@ -47,6 +47,11 @@ export const GuideEvent = {
     Advance: 'guide:advance',
     /** 控制器输出状态与失败事件，由组合层订阅并驱动视图与 HUD。 */
     Output: 'guide:output',
+    /**
+     * 业务侧请求播一个**旁支步**（`guideStep.triggerType = event`）。
+     * payload = `IGuideEventStepRequest`；按台词组反查步骤，业务侧不用知道步骤号。
+     */
+    PlayEventStep: 'guide:play-event-step',
 } as const;
 /** GuideOutput 的 kind 取值。 */
 export enum GuideOutput {
@@ -57,11 +62,28 @@ export enum GuideOutput {
 
 
 export type GuideOutputEvent =
-    | { readonly kind: GuideOutput.Render; readonly state: IGuideViewState; readonly completedStepId?: string }
+    | {
+        readonly kind: GuideOutput.Render;
+        readonly state: IGuideViewState;
+        readonly completedStepId?: string;
+        /**
+         * 这一步是**旁支步播完**（`triggerType=event`）。
+         *
+         * 组合层据此只收层、不重画：旁支收尾后主链游标原地不动，照着 state 重画会把
+         * 玩家正在看的主链那一步台词再弹一遍。
+         */
+        readonly detachedEnded?: boolean;
+    }
     | { readonly kind: GuideOutput.Failed; readonly error: unknown };
 
 export interface IGuideAdvancePayload {
     readonly stepId: string;
+}
+
+/** 请求播旁支步：只给台词组，步骤号由组合层按 `guideStep.dialogId` 反查。 */
+export interface IGuideEventStepRequest {
+    /** `guideDialog.group`，如 `D14`。 */
+    readonly dialogId: string;
 }
 
 export const GuideDebugEvent = {
@@ -79,6 +101,43 @@ export interface IGuideCompletePayload {
 export function reportGuideComplete(cond: string, arg?: string | number): void {
     const payload: IGuideCompletePayload = arg === undefined ? { cond } : { cond, arg };
     EventMgr.instance.emit(GuideEvent.Complete, payload);
+}
+
+/**
+ * 业务侧请求播一个旁支步（如巡逻宝箱救援的 D14）。
+ *
+ * 只传台词组：谁是旁支步、遮罩多强、焦点在哪、点几下推进，全在 `guideStep` 表里；
+ * 业务侧负责的是「什么时候该播」（点了哪一格、演出结束了没）。
+ * 播过一次就不再播，判据在 `GuideProgress.playedEvents`。
+ */
+export function requestGuideEventStep(dialogId: string): void {
+    const group = (dialogId ?? '').trim();
+    if (!group) return;
+    EventMgr.instance.emit(GuideEvent.PlayEventStep, { dialogId: group } satisfies IGuideEventStepRequest);
+}
+
+/**
+ * 「这一组旁支步播过没有」的同步查询口。
+ *
+ * 业务侧必须**在动镜头之前**就知道答案。已经播过还照着原样推镜，就只能等请求被
+ * `enterEvent`（`playedEvents` 命中）挡回来再回位 —— 玩家看到的是「镜头被拽到 BOSS 格
+ * 晃一下又弹回来」，而且每次登录都来一次（用户 12-09）。
+ *
+ * 由 `GuideComposition` 在引导启动成功后绑定；未绑定时一律 `false`，宁可照常尝试播，
+ * 也不要凭空把第一次抑制掉。
+ */
+let eventStepPlayedQuery: ((dialogId: string) => boolean) | null = null;
+
+/** 绑定查询实现；传 `null` 解绑（组合层 dispose 时用）。 */
+export function bindGuideEventPlayedQuery(query: ((dialogId: string) => boolean) | null): void {
+    eventStepPlayedQuery = query;
+}
+
+/** 这一组旁支步是否已经播过（未绑定 / 查不到都按「没播过」）。 */
+export function isGuideEventStepPlayed(dialogId: string): boolean {
+    const group = (dialogId ?? '').trim();
+    if (!group || !eventStepPlayedQuery) return false;
+    return eventStepPlayedQuery(group);
 }
 
 /**

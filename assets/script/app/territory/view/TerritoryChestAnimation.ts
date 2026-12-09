@@ -1,32 +1,14 @@
-/**
- * 章节宝箱开箱的时间轴（纯函数采样），三档共用一套骨架。
- *
- * 按 `docs/章节地图动画实现规格.md` §3 将逐帧拆解落成时间轴与参数表，视图只负责每帧写节点。
- * 节点池化复用，因此不用 tween；节点回收时把 elapsed 置 -1。
- *
- * 三档差异：镜头倍率按奖励总量计算（弱 1.08、中 1.35、强 2.3），
- * 中档有全屏光柱，强档改为彩虹光束并带暗角，粒子数量逐档增加。
- * 白光爆点已移除，开箱亮度由放射光条、箱口光晕与星光承担。
- */
+/** 章节宝箱开箱的时间轴（纯函数采样），三档共用一套骨架。 */
 
 import { easing } from 'cc';
-import { TERRITORY_CHEST_TIER, type TerritoryChestTier } from '../model/TerritoryChestTier';
+import { TERRITORY_CHEST_TIER } from '../model/TerritoryChestTier';
 import { hashNoise01 as chestNoise } from '../../../core/math/DeterministicNoise';
 import { clamp01Finite as clamp01 } from '../../../core/math/Scalar';
 
-/**
- * 开盖补帧数，对应美术目录中的 `chest_seq_0…N-1`。
- *
- * 三档共用同一套帧，仅切帧速度不同；修改时需同步 `tools/gen_chest_open_frames.py`。
- */
+/** 开盖补帧数，对应美术目录中的 `chest_seq_0…N-1`。 */
 export const TERRITORY_CHEST_OPEN_FRAMES = 6;
 
-/**
- * 补帧美术的几何参数，对应 chest_seq_0 到 chest_seq_5。
- *
- * 补帧图按 trimType none 导入，运行时拿不到可见区，因此把闭合态的 alpha 包围盒
- * 与画布中心差写在这里。换美术需重新测量，测试会解析 PNG 校验这些数字。
- */
+/** 补帧美术的几何参数，对应 chest_seq_0 到 chest_seq_5。 */
 export interface ITerritoryChestArtMetrics {
     readonly canvasWidth: number;
     readonly canvasHeight: number;
@@ -57,21 +39,7 @@ export interface ITerritoryChestPlacement {
     readonly offsetY: number;
 }
 
-/**
- * 把「闭合态可见宽 = `targetWidth`」翻译成**缩放 + 落位补偿**。
- *
- * 推一遍就明白：画布中心与可见区中心差 `(dx, dy)` 画布像素，乘上缩放就是屏幕像素；
- * 节点摆在 `原点 + (dx, dy) × scale`，可见区中心才回到原点。
- * （`dy = canvasHeight/2 - (closedBottom + closedHeight/2)`，闭合态是 `78 - 57 = 21`，
- * 即**节点要比原点高 21×scale**，把箱子从画布中心"提"回视觉中心。）
- *
- * @param targetWidth 目标可见宽（像素）。表演里取**地图上静止宝箱的可见宽**
- * （`TerritoryStationView` 的 `BUILDING_VISIBLE_WIDTH`），这样两边严丝合缝。
- * @param canvasWidth 实际帧的画布宽（`frame.rect.width`，运行期真值）。
- * @param canvasHeight 同上，高。
- * 画布尺寸从帧里读而不是直接用表里的值：换图改了画布，宽度归一依然算得对，
- * 只是表要跟着重测（测试会红，不会静默跑偏）。
- */
+/** 把「闭合态可见宽 = `targetWidth`」翻译成缩放 + 落位补偿。 */
 export function territoryChestPlacement(
     metrics: ITerritoryChestArtMetrics,
     targetWidth: number,
@@ -91,7 +59,7 @@ export function territoryChestPlacement(
 
 /** 三档的全部可调参数（一个档一份，视图不写任何时间常量）。 */
 export interface ITerritoryChestSpec {
-    readonly tier: TerritoryChestTier;
+    readonly tier: TERRITORY_CHEST_TIER;
     /** 整段表现的总时长（秒）；到点强制收尾。 */
     readonly totalSeconds: number;
 
@@ -109,19 +77,10 @@ export interface ITerritoryChestSpec {
     /** 箱盖弹开的起点 / 时长 / **补帧张数**。 */
     readonly lidStart: number;
     readonly lidSeconds: number;
-    /**
-     * 「开盖」这段用几张图（≥2）。
-     *
-     * 箱盖不再靠**旋转分片**演，而是**换帧**：手上同时有「闭合」与「开盖」
-     * 两张美术（同一只箱子、同一视角），中间帧由 `tools/gen_chest_open_frames.py` 烘焙好
-     * （箱盖绕接缝纵向长出 + 闭合盖淡出），视图按 `territoryChestOpenFrame` 取第几张。
-     * 只在 `lidStart ~ lidStart + lidSeconds` 这段换帧，之后恒停最后一张（全开）。
-     */
+    /** 「开盖」这段用几张图（≥2）。 */
     readonly openFrames: number;
 
     // ── 开箱光效 ──────────────────────────────────────────
-    // 这里**没有** `flashStart / flashSeconds / flashPeak`：
-    // 白光爆点（12 层同心圆的径向白闪）已按用户要求整层移除，别再加回来。
     /** 金色放射光条的起点 / 时长 / 条数。 */
     readonly rayStart: number;
     readonly raySeconds: number;
@@ -138,46 +97,12 @@ export interface ITerritoryChestSpec {
     readonly rainbowEnd: number;
     /** 彩虹整体转速（度/秒）。 */
     readonly rainbowSpinDegPerSecond: number;
-    /**
-     * 镜头推近倍率的**上限 / 兜底**；`1` ⇒ 不推镜。
-     *
-     * 运行时倍率不取这个字段，取 `territoryChestCameraZoomOf(奖励总量)`
-     *
-     * 最终口径：「推进的倍率根据奖励资源的数量区分弱中强三档，
-     * 弱小于 50、中 51-500、强 1000+；强推进倍率 = 2.3、中推近 = 1.35、弱推进 = 1.08」。
-     *
-     * | 这一批奖励总量 | 运行时倍率 |
-     * | --- | --- |
-     * | `≤ 50` | **1.08** |
-     * | `51 ~ 500` | **1.35** |
-     * | `≥ 501` | **2.3** |
-     *
-     * ⇒ 本字段只剩两个用途：
-     * ① 调用方不传倍率时（单测 / 离线预览 / 没有奖励总量的场合）的默认值；
-     * ② 给后来的人一个"最多推到 2.3"的天花板。
-     *
-     * **别再按档位把它改成 1.08 / 1.35**（同日更早的写法）：倍率与档位已经是两件事 ——
-     * 档位管"演多大"（光柱 / 彩虹 / 粒子雨 / 暗角），倍率管"拿了多少"。
-     *
-     * 起手时刻 / 推近时长**仍按档位走**（弱 / 中跟开盖同长 0.42s、强档 0.30s），
-     * 暗角**仍只有强档** —— 推得近不等于要压暗。
-     */
+    /** 镜头推近倍率的上限 / 兜底；`1` ⇒ 不推镜。 */
     readonly cameraZoom: number;
-    /**
-     * 推近的起点 / 时长（秒）。
-     *
-     * 弱 / 中档取 `lidStart` 起、与 `lidSeconds` 同长 ⇒ **箱盖张开的同时镜头跟上**，
-     * 开盖读完也就推到位（不是"点一下就怼上来"）。
-     */
+    /** 推近的起点 / 时长（秒）。 */
     readonly cameraInStart: number;
     readonly cameraInSeconds: number;
-    /**
-     * 拉回的起点 / 时长（秒）。
-     *
-     * 一律与**收尾起点**对齐（`cameraOutStart = territoryChestFadeStart`、
-     * `cameraOutSeconds = fadeOutSeconds`）⇒ 镜头回到 1.0 的那一帧宝箱正好淡完，
-     * 不会出现「镜头还怼着、箱子已经没了」或者「箱子淡完了还在原地推拉」。
-     */
+    /** 拉回的起点 / 时长（秒）。 */
     readonly cameraOutStart: number;
     readonly cameraOutSeconds: number;
     /** 暗角峰值不透明度；`0` ⇒ 不压暗。 */
@@ -201,53 +126,15 @@ export interface ITerritoryChestSpec {
     readonly flyCount: number;
 
     // ── 收尾 ──────────────────────────────────────────────
-    /**
-     * **收尾淡出**的时长（秒），从 {@link territoryChestFadeStart} 开始（不是手填的
-     * `totalSeconds - fadeOutSeconds`——那个算式正是 「停太久」的来源）。
-     *
-     * 这段时间里**宝箱本体与它周围的光效一起**淡到 0（§2
-     * 「奖励光效和宝箱消失同步关闭」）。
-     *
-     * 放射光条 / 光柱 / 光晕 / 喷泉的窗口长短不一，宝箱却要留到最后 ——
-     * 不统一收尾就会出现「光都没了，一只宝箱还杵在那儿」或者相反的「宝箱先没了、光还在」。
-     * 一个乘子把两者钉在同一条时间线上。
-     */
+    /** 收尾淡出**的时长（秒），从 {@link territoryChestFadeStart} 开始 */
     readonly fadeOutSeconds: number;
 
-    /**
-     * **最后一枚奖励落袋之后，再停留多久开始收尾**（秒）。
-     *
-     * 「宝箱打开后，获取奖励后快速消失，现在停止的时间太长了」。
-     *
-     * 老口径把收尾钉在 `totalSeconds - fadeOutSeconds`：那个数**与奖励飞完的时刻无关**，
-     * 于是两者的差就是一段纯空转 —— 实机实测「开着的空箱子」静置：
-     *
-     * | 档 | 末枚落袋 | 老收尾起点 | 空转 |
-     * | --- | --- | --- | --- |
-     * | 弱 | 1.78s | 2.45s | **0.67s** |
-     * | 中 | 1.90s | 2.20s | 0.30s |
-     * | 强 | 2.67s | 3.50s | **0.83s** |
-     *
-     * 现在收尾起点 = 末枚落袋 + 本字段 ⇒ 空转**永远是这么一个常数**，
-     * 无论以后把奖励改成几枚、飞多快，都不会再"飘"出一段静止。
-     * 想让它多喘一口 / 更催人，只调这一个数（`0.10` 极快 · `0.25` 明显停留）。
-     */
+    /** 最后一枚奖励落袋之后，再停留多久开始收尾**（秒）。 */
     readonly settleSeconds: number;
 }
 
-/**
- * 三档参数表。
- *
- * 改这里等于改动画本身：`totalSeconds` 与各 `*Start` 必须仍在区间内，
- * 否则会出现「开盖发生在收尾之后」这种不报错但明显穿帮的时序
- * （单测 `territory-chest-animation` 有一条时序单调性用例挡着）。
- *
- * `totalSeconds` 不是随手填的整数，它等于
- * `末枚奖励落袋 + settleSeconds + fadeOutSeconds`（见 {@link territoryChestEndSeconds}）。
- * 单测会逐档比对这三者，填歪了直接红 —— 因为这三个数一旦不同步，
- * 屏幕上就多出一段「开着的空箱子静置」「停止的时间太长了」。
- */
-export const TERRITORY_CHEST_SPECS: Readonly<Record<TerritoryChestTier, ITerritoryChestSpec>> = Object.freeze({
+/** 三档参数表。 */
+export const TERRITORY_CHEST_SPECS: Readonly<Record<TERRITORY_CHEST_TIER, ITerritoryChestSpec>> = Object.freeze({
     /** 弱档：地块原位完成，≈2.3s，镜头 2.3× 推近（**无全屏遮罩 / 无粒子雨**）。 */
     [TERRITORY_CHEST_TIER.Weak]: {
         tier: TERRITORY_CHEST_TIER.Weak,
@@ -259,8 +146,7 @@ export const TERRITORY_CHEST_SPECS: Readonly<Record<TerritoryChestTier, ITerrito
         chargeSeconds: 0.10,
         chargeFloatPx: 0,
         chargeSquashY: 0.96,
-        // 0.15s → 0.42s。6 张补帧平摊 70ms/张才读得出「闭合 → 半开 → 全开」，
-        // 原来的 25ms/张 等价于 40fps 闪过，肉眼看就是「箱子直接变成开盖图」。
+        // 15s → 0.42s。6 张补帧平摊 70ms/张才读得出「闭合 → 半开 → 全开」
         lidStart: 0.35,
         lidSeconds: 0.42,
         openFrames: TERRITORY_CHEST_OPEN_FRAMES,
@@ -274,9 +160,7 @@ export const TERRITORY_CHEST_SPECS: Readonly<Record<TerritoryChestTier, ITerrito
         rainbowStart: 0,
         rainbowEnd: 0,
         rainbowSpinDegPerSecond: 0,
-        // 上限 2.3；**运行时倍率按奖励总量给 1.08 / 1.35 / 2.3**（`territoryChestCameraZoomOf`）。
-        // 起手与开盖同步、0.42s 推到位。
-        // 暗角仍为 0 —— 弱档不许全屏遮罩，压暗是强档的独占项（推得近 ≠ 要压暗）。
+        // 上限 2.3；运行时倍率按奖励总量给 1.08 / 1.35 / 2.3（`territoryChestCameraZoomOf`）。
         cameraZoom: 2.3,
         cameraInStart: 0.35,
         cameraInSeconds: 0.42,
@@ -322,7 +206,6 @@ export const TERRITORY_CHEST_SPECS: Readonly<Record<TerritoryChestTier, ITerrito
         rainbowEnd: 0,
         rainbowSpinDegPerSecond: 0,
         // 与弱档同口径：表中的 2.3 是上限，实际倍数看拿到的量（1.08 / 1.35 / 2.3）。
-        // 中档有光柱，镜头跟上会让光柱更"打下来"。仍然没有暗角 —— 全屏压暗是强档的独占项。
         cameraZoom: 2.3,
         cameraInStart: 0.45,
         cameraInSeconds: 0.42,
@@ -330,8 +213,7 @@ export const TERRITORY_CHEST_SPECS: Readonly<Record<TerritoryChestTier, ITerrito
         cameraOutSeconds: 0.30,
         vignetteAlpha: 0,
         vignetteSeconds: 0,
-        // 粒子与开盖**同一时刻**起（§1「同时播放奖励生成动画」）：
-        // 原来 1.20s 起，箱盖 0.80s 就开完了 ⇒ 有 0.4s 是「开着的空箱子」，读作延迟。
+        // 粒子与开盖同一时刻起（§1「同时播放奖励生成动画」）
         fountainStart: 0.45,
         fountainSeconds: 1.30,
         fountainCount: 30,
@@ -339,7 +221,6 @@ export const TERRITORY_CHEST_SPECS: Readonly<Record<TerritoryChestTier, ITerrito
         starSeconds: 1.40,
         starCount: 40,
         // 末枚必须落在收尾之前：`flyStart + 0.06×(count-1) + flySeconds ≤ fadeStart`
-        // （原来是 2.0/0.6，末枚到 2.9s —— 会被总时长硬切，最后两枚「飞一半消失」）。
         flyStart: 1.05,
         flySeconds: 0.55,
         flyCount: 6,
@@ -394,58 +275,21 @@ export const TERRITORY_CHEST_SPECS: Readonly<Record<TerritoryChestTier, ITerrito
     },
 });
 
-// ============================================================
-// 收尾时序（末尾这段**全部由「最后一枚奖励落袋」推出来**，不再手填）
-// ============================================================
+// ── 收尾时序（末尾这段**全部由「最后一枚奖励落袋」推出来**，不再手填） ──
 
-/**
- * 奖励飞行的错峰间隔（秒）：第 `i` 枚比第 0 枚晚 `i × 这个值` 起飞。
- *
- * 这是**标准错峰**，不是每枚实际用的值 —— 枚数多时会被 {@link territoryChestFlyStagger}
- * 压小（见那里的说明）。需要用"第 i 枚何时起飞"的地方一律走那个函数，别再直接乘本常量。
- */
+/** 奖励飞行的错峰间隔（秒）：第 `i` 枚比第 0 枚晚 `i × 这个值` 起飞。 */
 export const TERRITORY_CHEST_FLY_STAGGER = 0.06;
 
-/**
- * **起飞窗口上限**（秒）：不管飞多少枚，最后一枚都要在 `flyStart` 之后这么久之内起飞。
- *
- * 取 `0.42` = 强档标准排布（8 枚 × 0.06 错峰）的跨度 —— 也就是说
- * 「标准档位下的手感一个像素都没动」，只有枚数超过 8 时才开始压缩。
- *
- * 30 枚 × 0.06 = 1.74s，加上 `flySeconds` 与收尾，弱档总时长会从 2.26s 涨到 3.8s ——
- * 用户上一轮刚说过「停止的时间太长了」。**多给粒子应该是"更密"，不是"更久"**。
- */
+/** 起飞窗口上限**（秒）：不管飞多少枚，最后一枚都要在 `flyStart` 之后这么久之内起飞。 */
 export const TERRITORY_CHEST_FLY_SPREAD = 0.42;
 
-/**
- * 本次实际用的**起飞错峰**（秒）。
- *
- * `min(标准 0.06, 窗口上限 ÷ (枚数 - 1))`：
- * · ≤ 8 枚 ⇒ 就是 0.06（弱 4 / 中 6 / 强 8 三档手感与改动前完全一致）；
- * · 15 枚 ⇒ 0.030s；30 枚 ⇒ 0.0145s —— 挤在 0.42s 里形成一道"流"。
- */
+/** 本次实际用的起飞错峰（秒）。 */
 export function territoryChestFlyStagger(flyCount: number): number {
     if (!(flyCount > 1)) return 0;
     return Math.min(TERRITORY_CHEST_FLY_STAGGER, TERRITORY_CHEST_FLY_SPREAD / (flyCount - 1));
 }
 
-/**
- * **奖励总量 → 飞向资源栏的粒子数**（三档口径）。
- *
- * > 「根据奖励数量匹配对应的粒子数量，分成三档：资源数量 50 以下的播放 5 个粒子飞行，
- * > 51-500 的播放 15 个，501 以上的播放 30 个」
- *
- * | 总量 | 粒子数 |
- * | --- | --- |
- * | `0`（没有奖励） | **0**（不飞，别凭空飞出一串没有意义的图标） |
- * | `≤ 50` | **5** |
- * | `51 ~ 500` | **15** |
- * | `≥ 501` | **30** |
- *
- * 粒子数只由**这一批奖励的总量**决定，与档位（弱 / 中 / 强）无关：
- * 档位管的是"演多大"（光柱 / 彩虹 / 粒子雨），粒子数管的是"拿了多少"。
- * 参数表里的 `flyCount`（4 / 6 / 8）现在只是**没有总量时的兜底**（各函数的默认参数）。
- */
+/** 奖励总量 → 飞向资源栏的粒子数**（三档口径）。 */
 export function territoryChestFlyCount(totalAmount: number): number {
     if (!Number.isFinite(totalAmount) || totalAmount <= 0) return 0;
     if (totalAmount <= 50) return 5;
@@ -453,25 +297,12 @@ export function territoryChestFlyCount(totalAmount: number): number {
     return 30;
 }
 
-/**
- * 镜头推近倍率的**三档取值**（最终口径）。
- *
- * > 「强推进倍率 = 2.3、中推近 = 1.35、弱推进 = 1.08」
- *
- * 这是**幅度**，与档位（弱 / 中 / 强，管光柱 / 彩虹 / 暗角）不是同一个东西 ——
- * {@link territoryChestTierOf} 的边界是 100 / 1000，而这里是 50 / 500，
- * **两套阈值不能互相复用**，所以宁可各写一份。
- */
+/** 镜头推近倍率的三档取值（最终口径）。 */
 export const TERRITORY_CHEST_CAMERA_ZOOM_WEAK = 1.08;
 export const TERRITORY_CHEST_CAMERA_ZOOM_MEDIUM = 1.35;
 export const TERRITORY_CHEST_CAMERA_ZOOM_STRONG = 2.3;
 
-/**
- * 奖励总量对应的镜头推近倍率。
- *
- * 0 到 50 用 1.08，51 到 500 用 1.35，500 以上用 2.3。
- * 非有限值或负数按弱档处理；该阈值与飞出的粒子数独立判定。
- */
+/** 奖励总量对应的镜头推近倍率。 */
 export function territoryChestCameraZoomOf(totalAmount: number): number {
     if (!Number.isFinite(totalAmount) || totalAmount <= 0) return TERRITORY_CHEST_CAMERA_ZOOM_WEAK;
     if (totalAmount <= 50) return TERRITORY_CHEST_CAMERA_ZOOM_WEAK;
@@ -479,18 +310,7 @@ export function territoryChestCameraZoomOf(totalAmount: number): number {
     return TERRITORY_CHEST_CAMERA_ZOOM_STRONG;
 }
 
-/**
- * **最后一枚奖励落袋的时刻**（秒）。
- *
- * 这就是「获取奖励」这个事件在时间轴上的位置，也是收尾唯一的锚点：
- * 玩家看到最后一枚图标飞走之后，屏幕上还能留多久，全部由它决定。
- *
- * @param flyCount 本次实际飞行粒子数（由 {@link territoryChestFlyCount} 按奖励总量算）。
- * 缺省用参数表的 `spec.flyCount` —— 兼容「只看标准档」的调用与单测。
- *
- * 没有奖励飞行（`flyCount = 0` / 飞行为 0 时长）时退化成「总时长减去尾巴」：
- * 那种档位没有"落袋"这一刻，收尾只能照旧从末尾倒推。
- */
+/** 最后一枚奖励落袋的时刻**（秒）。 */
 export function territoryChestLastRewardAt(spec: ITerritoryChestSpec, flyCount = spec.flyCount): number {
     if (!(flyCount > 0) || !(spec.flySeconds > 0)) {
         return Math.max(0, spec.totalSeconds - spec.fadeOutSeconds - spec.settleSeconds);
@@ -499,21 +319,7 @@ export function territoryChestLastRewardAt(spec: ITerritoryChestSpec, flyCount =
     return spec.flyStart + territoryChestFlyStagger(flyCount) * (flyCount - 1) + spec.flySeconds;
 }
 
-/**
- * **收尾淡出的起点**（秒）—— `最后一枚奖励落袋 + settleSeconds`。
- *
- * 与 `totalSeconds` 取小是**保险**不是主逻辑：参数表若被人把 `totalSeconds` 调大
- * （想"多演一会"），收尾仍然会贴着奖励走 —— 多出来的那段时间没人看见，
- * 因为 {@link territoryChestEndSeconds} 也跟着缩了。想真的拖长，调 `settleSeconds`。
- *
- * 但**运行时粒子数超过档位标准值**时（按奖励总量给 5 / 15 / 30），
- * 这个上限必须让路：否则 30 枚图标里后面的会被收尾硬切掉。此时 `totalSeconds`
- * 只是"标准档"的时长，真实结束时刻按 `末枚落袋 + settle + fade` 算。
- *
- * 让路后并不会拖长多少 —— 起飞窗口被 {@link TERRITORY_CHEST_FLY_SPREAD} 封在 0.42s 内
- * （30 枚 = 更密，不是更久）：实测 30 枚时弱档 +0.24s、中档 +0.12s、强档 ±0
- * （强档标准排布本来就是 8 枚 × 0.06 = 0.42s 的跨度）。
- */
+/** 收尾淡出的起点**（秒）—— `最后一枚奖励落袋 + settleSeconds`。 */
 export function territoryChestFadeStart(spec: ITerritoryChestSpec, flyCount = spec.flyCount): number {
     if (!(spec.fadeOutSeconds > 0)) return spec.totalSeconds;
     const want = territoryChestLastRewardAt(spec, flyCount) + Math.max(0, spec.settleSeconds);
@@ -522,14 +328,7 @@ export function territoryChestFadeStart(spec: ITerritoryChestSpec, flyCount = sp
     return Number.isFinite(start) ? Math.max(0, start) : 0;
 }
 
-/**
- * **整段表演真正的结束时刻**（秒）—— 视图按它停播（不是 `totalSeconds`）。
- *
- * 正常参数下三者相等：`totalSeconds = 末枚落袋 + settleSeconds + fadeOutSeconds`
- * （单测逐档比对，填歪直接红）。
- * 等式的意义在于：**屏幕上永远不会有「奖励已经拿完、箱子还开着杵在那儿」的空白**，
- * 反馈的「停止的时间太长了」就是这段空白（老弱档 0.67s / 强档 0.83s）。
- */
+/** 整段表演真正的结束时刻**（秒）—— 视图按它停播（不是 `totalSeconds`）。 */
 export function territoryChestEndSeconds(spec: ITerritoryChestSpec, flyCount = spec.flyCount): number {
     if (!(spec.fadeOutSeconds > 0)) return spec.totalSeconds;
     const end = territoryChestFadeStart(spec, flyCount) + spec.fadeOutSeconds;
@@ -538,19 +337,9 @@ export function territoryChestEndSeconds(spec: ITerritoryChestSpec, flyCount = s
     return flyCount > spec.flyCount ? end : Math.min(spec.totalSeconds, end);
 }
 
-// ============================================================
-// 缓动
-// ============================================================
+// ── 缓动 ──
 
-/**
- * 窗口端点的浮点容差。
- *
- * `0.47 - 0.37` 在 IEEE754 下是 `0.09999999999999998`，除以 0.1 得 `0.9999999999999998` ——
- * 于是「窗口最后一帧」会落在区间**内**，收尾值变成 `2e-16` 而不是 0：
- * 放射光条会留一丝亮、飞行图标会多播一帧、`stop()` 前多写一次位置。
- * 这类残值肉眼看不见，但单测没法钉（`assert.equal(x, 0)` 直接挂），
- * 所以端点判定统一走这个容差 —— 窗口末尾一律当成 `1` / 已结束。
- */
+/** 窗口端点的浮点容差。 */
 const PHASE_EPSILON = 1e-9;
 
 /** 区间进度：`t` 在 `[start, start+seconds)` 内返回 `0..1`，区间外 `null`。 */
@@ -562,14 +351,7 @@ function phase(t: number, start: number, seconds: number): number | null {
     return local < 0 ? 0 : local;
 }
 
-/**
- * `SpringPop` —— `0 → overshoot → 1`（规格 §0.1「scale 0→1.15→1.0，0.25s」）。
- *
- * 不用 `Back.easeOut` 的解析式：那条曲线的**峰值由 s 隐式决定**（s 是"过冲强度"而不是
- * "峰值倍率"），写 `1.15` 进去实际只冲到 1.02 —— 视觉上"弹"不出来。
- * 这里改成**两段显式曲线**：前 65% 从 0 涨到 `overshoot`（`EaseOutCubic`），
- * 后 35% 从 `overshoot` 落回 1。峰值**恒等于参数**，写 1.15 就是 1.15，改参所见即所得。
- */
+/** `SpringPop` —— `0 → overshoot → 1`（规格 §0.1「scale 0→1.15→1.0，0.25s」）。 */
 function springPop(p: number, overshoot: number): number {
     const x = clamp01(p);
     const rise = 0.65;
@@ -577,9 +359,7 @@ function springPop(p: number, overshoot: number): number {
     return overshoot + (1 - overshoot) * easing.cubicOut((x - rise) / (1 - rise));
 }
 
-// ============================================================
-// 宝箱本体
-// ============================================================
+// ── 宝箱本体 ──
 
 /** 宝箱本体某一帧的姿态（全部相对「落位后的基准」）。 */
 export interface ITerritoryChestBodyFx {
@@ -596,14 +376,7 @@ export interface ITerritoryChestBodyFx {
 /** 弹出动画的**峰值缩放**（规格 §0.1 `SpringPop`：`0 → 1.15 → 1`）。 */
 export const TERRITORY_CHEST_POP_OVERSHOOT = 1.15;
 
-/**
- * 宝箱本体在 `t` 秒时的姿态。
- *
- * 阶段：`popStart` 弹出（SpringPop）→ `chargeStart` 蓄力（弱档下压 / 中强档浮动）。
- *
- * 箱盖的「张开」不在这里 —— 它走**换帧**（见 {@link territoryChestOpenFrame}）：
- * 两张美术（闭合 / 开盖）之间没有可插值的姿态参数，只有一张张成品图。
- */
+/** 宝箱本体在 `t` 秒时的姿态。 */
 export function territoryChestBodyFx(spec: ITerritoryChestSpec, t: number): ITerritoryChestBodyFx {
     if (!Number.isFinite(t) || t < spec.popStart) {
         return { scale: 0, scaleY: 1, offsetY: 0, visible: false };
@@ -623,16 +396,7 @@ export function territoryChestBodyFx(spec: ITerritoryChestSpec, t: number): ITer
     return { scale: Math.max(0, popScale), scaleY, offsetY, visible: true };
 }
 
-/**
- * 「开盖」这一段该显示第几张补帧图（`0` = 完全闭合，`openFrames - 1` = 完全开盖）。
- *
- * · `lidStart` 之前 → `0`（闭合，与地图格子上那张宝箱图一致，接得上）；
- * · `lidStart ~ lidStart + lidSeconds` 内 → 按进度线性切帧；
- * · 之后 → 恒停最后一张（全开）。
- *
- * 时间线外**不返回 `null`**：宝箱始终得有一张图在屏幕上，
- * 「不显示」这件事由 `territoryChestBodyFx().visible` 表达。两者分工不同，别混。
- */
+/** 「开盖」这一段该显示第几张补帧图（`0` = 完全闭合，`openFrames - 1` = 完全开盖）。 */
 export function territoryChestOpenFrame(spec: ITerritoryChestSpec, t: number): number {
     const total = Math.max(1, Math.floor(spec.openFrames) || 1);
     if (!Number.isFinite(t) || t < spec.lidStart) return 0;
@@ -642,21 +406,7 @@ export function territoryChestOpenFrame(spec: ITerritoryChestSpec, t: number): n
     return index < 0 ? 0 : index > total - 1 ? total - 1 : index;
 }
 
-/**
- * **收尾淡出系数**（`1` = 不淡，`0` = 完全消失）。
- *
- * 窗口是 `[fadeStart, fadeStart + fadeOutSeconds)`，`fadeStart` 由
- * {@link territoryChestFadeStart} 从「最后一枚奖励落袋」推出来 —— **不是**
- * `totalSeconds - fadeOutSeconds`。以前那样写，奖励飞完到收尾之间会留下一段
- * 「开着的空箱子静置」，读作「停止的时间太长了」。
- *
- * 宝箱本体、光柱、彩虹、放射光条、箱口光晕、喷泉 / 星光、飞出图标**全部**乘这个系数
- * —— 这样整段表演只可能「一起亮、一起灭」，不会出现
- * 「光效窗口走完了、宝箱还杵着」（§2「奖励光效和宝箱消失同步关闭」）。
- *
- * 系数走 `EaseInCubic` 的**反向**（前段慢、越到后面灭得越快）：
- * 收尾要让"最后一下"干净，慢慢淡会拖出一个灰印子。
- */
+/** 收尾淡出系数**（`1` = 不淡，`0` = 完全消失）。 */
 export function territoryChestTailFade(spec: ITerritoryChestSpec, t: number): number {
     const seconds = spec.fadeOutSeconds;
     if (!(seconds > 0)) return 1;
@@ -669,13 +419,9 @@ export function territoryChestTailFade(spec: ITerritoryChestSpec, t: number): nu
     return 1 - easing.cubicIn(p);
 }
 
-// ============================================================
-// 开箱光效
-// ============================================================
+// ── 开箱光效 ──
 
 // 原来这里有一个 `territoryChestFlashAlpha`（白光爆点的时间轴）。
-// 「移除宝箱打开的圆形闪光特效」⇒ 连同参数表里的三个字段一起删掉。
-// 留一个恒 0 的曲线等于留一个"以后被人顺手改回来"的口子，所以整段移除。
 
 /** 金色放射光条的缩放与不透明度；`null` = 这一帧不画。 */
 export interface ITerritoryChestRayFx {
@@ -690,11 +436,7 @@ export function territoryChestRayFx(spec: ITerritoryChestSpec, t: number): ITerr
     return { scale: 0.5 + 0.9 * eased, alpha: 0.9 * (1 - eased) };
 }
 
-/**
- * 光柱的强度（`0` = 不画）；**只有中档有**（`beamSeconds = 0` ⇒ 恒 `null`）。
- *
- * 三段：劈下（`0 → 0.9`，`quadIn`）→ 持续照射（±15% 呼吸）→ 快速淡出。
- */
+/** 光柱的强度（`0` = 不画）；只有中档有（`beamSeconds = 0` ⇒ 恒 `null`）。 */
 export function territoryChestBeamAlpha(spec: ITerritoryChestSpec, t: number): number | null {
     if (!(spec.beamDownSeconds > 0)) return null;
     if (t < spec.beamStart) return 0;
@@ -732,9 +474,7 @@ export function territoryChestRainbowFx(spec: ITerritoryChestSpec, t: number): I
     };
 }
 
-// ============================================================
-// 镜头 / 暗角
-// ============================================================
+// ── 镜头 / 暗角 ──
 
 /** 镜头与暗角的当前值。 */
 export interface ITerritoryChestCameraFx {
@@ -742,34 +482,11 @@ export interface ITerritoryChestCameraFx {
     readonly scale: number;
     /** 全屏暗角不透明度（`0` = 不压暗）。 */
     readonly vignette: number;
-    /**
-     * **对焦进度**（`0` = 宝箱在原格上，`1` = 宝箱已移到屏幕中央）。
-     *
-     * 「相机推进的实际效果应该是地块和宝箱同时放大……且放大的同时需要保证
-     * 宝箱的坐标点在屏幕的中央」。镜头推近的同时要把**视角中心**从格心挪到屏幕中心，
-     * 于是宝箱在屏幕上的位置按下式走：
-     *
-     * ```
-     * 宝箱页面坐标 = 格心页面坐标 × (1 - focus) // focus 0 → 格心原处，1 → 屏幕中心
-     * ```
-     *
-     * 直接由 `scale` 归一化得到（`(scale - 1) / (本次倍率 - 1)`），不另起一条曲线 ——
-     * 两条曲线稍有相位差，观感就是「地图像被拽了一下才追上宝箱」。
-     *
-     * 分母是**本次真正推到的倍率**（`1.08 / 1.35 / 2.3`），不是参数表里的 2.3：
-     * 否则弱档推到头也只有 0.06，宝箱挪不到屏幕中央。
-     */
+    /** 对焦进度**（`0` = 宝箱在原格上，`1` = 宝箱已移到屏幕中央）。 */
     readonly focus: number;
 }
 
-/**
- * 镜头推拉与暗角。
- *
- * 倍率由奖励总量决定：弱 1.08、中 1.35、强 2.3；cameraZoom 参数缺省取档位值。
- * 弱中档在开盖期间推近，强档前 0.3 秒推到位并压暗；
- * 三档都在收尾起点用 fadeOutSeconds 拉回 1。
- * focus 以本次实际倍率归一化，推近必须从 1 开始，避免点击瞬间跳变。
- */
+/** 镜头推拉与暗角。 */
 export function territoryChestCameraFx(
     spec: ITerritoryChestSpec,
     t: number,
@@ -795,7 +512,6 @@ export function territoryChestCameraFx(
     }
 
     // 对焦进度 = 推镜进度的归一化（分母 = 本次倍率，见函数注释）。
-    // `zoom = 1`（不推镜）时恒 0：没有放大就不该挪视角，否则宝箱会"自己飘到屏幕中央"再飘回去。
     const span = zoom - 1;
     const focus = span > 1e-6 ? clamp01((scale - 1) / span) : 0;
 
@@ -810,17 +526,9 @@ export function territoryChestCameraFx(
     return { scale, vignette: Math.max(0, Math.min(1, vignette)), focus };
 }
 
-// ============================================================
-// 粒子（确定性抖动：同 seed 同索引恒等，便于单测与复现）
-// ============================================================
+// ── 粒子（确定性抖动：同 seed 同索引恒等，便于单测与复现） ──
 
-/**
- * 确定性哈希 → `[0, 1)`。
- *
- * 与 `TerritoryResourceGain.burstNoise` 同一套路：**不用 `Math.random()`**，
- * 同一 `(seed, index, salt)` 必须给出同一个偏移，否则单测无法验证判据、池化复用无法复现。
- * 视觉上的「每次不一样」由调用方每次开箱换一个 seed 提供。
- */
+/** 确定性哈希 → `[0, 1)`。 */
 /** 同一 `(seed, index, salt)` 的确定性噪声由 `core/math/DeterministicNoise` 提供。 */
 
 /** 喷泉粒子的重力（px/s²）与出射档位（规格「60°~100° 扇形、初速 600~900」）。 */
@@ -845,12 +553,7 @@ export interface ITerritoryChestParticle {
     readonly opacity: number;
 }
 
-/**
- * 第 `index` 颗喷泉粒子在 `t` 秒时的状态；`null` = 还没出发 / 已消失。
- *
- * 出射角取 `60° ~ 100°`（相对屏幕水平轴向上），初速 `600~900`，只受重力 ⇒ 抛物线；
- * 落回箱口（`y <= 0`）即淡出，**不穿进宝箱**（与 `territoryBurstParticle` 同一口径）。
- */
+/** 第 `index` 颗喷泉粒子在 `t` 秒时的状态；`null` = 还没出发 / 已消失。 */
 export function territoryChestFountainFx(
     spec: ITerritoryChestSpec,
     seed: number,
@@ -890,11 +593,7 @@ export function territoryChestFountainFx(
     };
 }
 
-/**
- * 第 `index` 颗星光在 `t` 秒时的状态；`null` = 还没出现 / 已消失。
- *
- * 与喷泉的区别：**无重力**，径向扩散后匀速漂、自转、末段淡出（规格 §3.2 彩色星光）。
- */
+/** 第 `index` 颗星光在 `t` 秒时的状态；`null` = 还没出现 / 已消失。 */
 export function territoryChestStarFx(
     spec: ITerritoryChestSpec,
     seed: number,
@@ -925,9 +624,7 @@ export function territoryChestStarFx(
     };
 }
 
-// ============================================================
-// 奖励飞向栏位（二次贝塞尔，规格 §0.3 的 FlyArc）
-// ============================================================
+// ── 奖励飞向栏位（二次贝塞尔，规格 §0.3 的 FlyArc） ──
 
 /** 一枚飞行的进度与外观；`null` = 这一帧不画。 */
 export interface ITerritoryChestFlyFx {
@@ -942,13 +639,7 @@ export interface ITerritoryChestFlyFx {
 /** 飞行段的拱高比例（规格「控制点向上偏移屏幕高的 18%~25%」，这里按起终点距离的 0.55 取）。 */
 const TERRITORY_CHEST_FLY_ARC_RATIO = 0.55;
 
-/**
- * 第 `index` 枚奖励图标在 `t` 秒时的飞行状态。
- *
- * 错峰走 {@link territoryChestFlyStagger}（≤8 枚时是 0.06s，30 枚时压到 0.0145s）；
- * 飞行 `EaseOutCubic`；到终点前 `12%` 做「被吸入」的缩放收小
- * （规格 §0.3「到达：图标在终点处 scale 1→0.3」）。
- */
+/** 第 `index` 枚奖励图标在 `t` 秒时的飞行状态。 */
 export function territoryChestFlyFx(
     spec: ITerritoryChestSpec,
     index: number,
@@ -970,18 +661,7 @@ export function territoryChestFlyFx(
     };
 }
 
-/**
- * 第 `index` 枚奖励图标**落进资源栏**的时刻（秒）。
- *
- * 开箱以后「资源栏那一格的图标和数字跳一下」是**按枚**触发的（口径：
- * 「宝箱打开的体力或银币 icon 飞到对应的资源栏中，资源栏的 icon 和数字有跳动增加的反馈」），
- * 而 `territoryChestFlyFx` 到终点就返回 `null` —— 从「返回 null」反推到达时刻需要记住上一帧，
- * 那就变成逐帧累加了。这里直接把 {@link territoryChestFlyFx} 的隐式窗口写出来：
- * **起飞时刻 = `flyStart + index × stagger`，飞满 `flySeconds` 即到达**。
- *
- * 到达时刻必须落在 `territoryChestEndSeconds` 之内，否则最后一枚图标还没飞到、
- * 表演就被 `stop()` 收掉了（单测 `territory-chest-animation` 盯着这条）。
- */
+/** 第 `index` 枚奖励图标落进资源栏的时刻（秒）。 */
 export function territoryChestFlyArriveAt(
     spec: ITerritoryChestSpec,
     index: number,

@@ -31,6 +31,7 @@ import * as chapterSwitch from '../assets/script/app/territory/view/TerritoryCha
 import * as battleIntro from '../assets/script/app/territory/view/TerritoryBattleIntro';
 import * as territoryHomeFocus from '../assets/script/app/territory/model/TerritoryHomeFocus';
 import * as territoryGuideShake from '../assets/script/app/territory/model/TerritoryGuideShake';
+import * as territoryNodeUI from '../assets/script/app/territory/model/TerritoryNodeUI';
 import * as territoryEvents from '../assets/script/app/territory/application/TerritoryEvents';
 
 const PAGE = 'assets/script/app/main/MainTerritoryMap.ts';
@@ -64,6 +65,7 @@ function loadPageClass(): any {
             // 两条零 `cc` 的纯模型必须给**真模块**：沙盒把未登记的 require 退成 `() => {}`，
             // 页面里那句 `.cellId` / `.keepShaking` 会立刻炸「undefined 的属性」。
             if (name === '../territory/model/TerritoryHomeFocus') return territoryHomeFocus;
+            if (name === '../territory/model/TerritoryNodeUI') return territoryNodeUI;
             if (name === '../territory/model/TerritoryGuideShake') return territoryGuideShake;
             // 命令枚举也得给真模块：沙盒把未登记的 require 退成 `() => {}` 之后，
             // `case TerritoryViewCommand.FocusCell` 变成「字符串 === 函数」⇒ 整条 `onCommand`
@@ -360,4 +362,77 @@ test('★没打赢（victoryBattleCells 不含这一格）⇒ 停在原地，不
     for (let i = 0; i < 120; i++) h.frame();
     assert.deepEqual(h.moves, [10], '没有战果边沿 ⇒ 排队都不该有，镜头留在原地');
     assert.equal(h.page.guidePendingCell, null);
+});
+
+// ============================================================
+// 五、前置宝箱刚变可激活（第 154 批）
+// 「前置宝箱可激活时 UI 也跳动提示（伴随镜头移动）」
+// ============================================================
+
+/** 30 号是固定宝箱（`fixedResource`），`unlock` 里不给它 = 还没花银币。 */
+function chestState(h: IHarness, locked: boolean): any {
+    const value = h.state(1, [], [10, 20]);
+    value.revealedCells = [30];
+    // `locked` = 前置还没满足（界面上是锁，不是价）。
+    value.progress.isPrerequisitePending = (cellId: number) => locked && cellId === 30;
+    return value;
+}
+
+test('★前置宝箱刚变可激活 ⇒ 镜头带过去 + 挂「宝箱跳动」形态', () => {
+    const h = harness();
+    // 进页面：30 还锁着（前置没满足）⇒ 镜头落在第 1 关（10），一根手指都不许指向 30。
+    h.render(chestState(h, true));
+    h.frame();
+    assert.ok(!h.moves.includes(30), '还锁着的地块指过去只会弹「先打通 XX」');
+
+    h.moves.length = 0;
+    h.targets.length = 0;
+    // 前置满足 ⇒ 这一格变成「摆着宝箱图 + 银币价」的可激活状态。
+    h.render(chestState(h, false));
+    assert.deepEqual(h.moves, [], '状态刷新只排队，当帧不许挪（开箱 / 云散可能正在写同一批节点）');
+    assert.equal(h.page.guidePendingCell, 30, '发现新目标就排上队');
+
+    h.frame();
+    assert.deepEqual(h.moves, [30], '演出空下来 ⇒ 镜头带过去');
+    assert.deepEqual(h.targets, [[30, territoryGuideShake.TERRITORY_GUIDE_SHAKE_MODE.ActivatableChest]],
+        '到位就挂上形态（那一段「跳 1.5s → 歇 4s」由视图自己循环）');
+    assert.equal(h.page.guideCell, 30);
+});
+
+test('★进页面时宝箱已经是可激活 ⇒ 只建基线，镜头不许乱飞', () => {
+    const h = harness();
+    h.render(chestState(h, false));
+    h.frame();
+    h.frame();
+    assert.ok(!h.moves.includes(30), '第一次看到的地图里，每个待激活宝箱都是"新出现"，报了就是镜头乱飞');
+    assert.equal(h.page.guidePendingCell, null);
+    assert.deepEqual(h.moves, [10], '照样落在七档挑出的第 1 关');
+});
+
+test('★买下来 / 领掉的宝箱不再报「刚变可激活」', () => {
+    const h = harness();
+    h.render(chestState(h, true));
+    h.frame();
+    // 花银币买下 30（变成「已解锁未打开」）⇒ 它不再属于"待激活"，只是原有的固定宝箱档。
+    const bought = h.state(1, [], [10, 20, 30]);
+    bought.revealedCells = [30];
+    h.moves.length = 0;
+    h.targets.length = 0;
+    h.render(bought);
+    h.frame();
+    assert.ok(!h.moves.includes(30), '已经付过钱的格不该被当成"刚可激活"再指一次');
+    assert.equal(h.page.guidePendingCell, null);
+});
+
+test('★前置没满足（还锁着）的宝箱永远不进这份边沿表', () => {
+    const h = harness();
+    h.render(chestState(h, true));
+    h.frame();
+    h.moves.length = 0;
+    // 再刷一次、仍然锁着：状态没变，什么都不该发生。
+    h.render(chestState(h, true));
+    h.frame();
+    assert.deepEqual(h.moves, []);
+    assert.equal(h.page.guidePendingCell, null);
+    assert.equal(h.page.activatableChests.size, 0, '锁着的格一条都不许进基线');
 });

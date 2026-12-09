@@ -24,7 +24,7 @@ export interface IShowRewardParams {
 }
 
 /**
- * 「获得奖励」弹窗（老端 LayerShowReward）：底框 + 标题 + 4×3 网格 + 底部提示。
+ * 「获得奖励」弹窗（老端 LayerShowReward）：底框 + 标题 + 4 列×2 行可视网格 + 屏幕底部提示。
  * 奖励明细由调用方经 userData.goods 传入，本类不发请求，查 item / roleProperty 两张表换展示数据。
  * 空奖励直接关窗（老端 log+unload；空弹窗比不弹糟）。
  * 有意偏离：不做关闭时「奖励飞向背包」动画，本工程无该全局系统，待统一补。
@@ -36,19 +36,16 @@ export class ShowRewardPage extends PopupBase {
      */
     static prefabPath = 'ui/ShowReward/ShowReward';
 
-    @property({ type: Node, tooltip: 'PanelBg：弹窗底（FGUI n1，入场纵向弹入）' })
+    @property({ type: Node, tooltip: 'PanelBg：弹窗底（720×374 柔边底图，入场纵向弹入）' })
     panelBg: Node = null!;
 
-    @property({ type: Node, tooltip: 'TitleImage：标题图（FGUI n2，延迟 3 帧弹入）' })
-    titleImage: Node = null!;
+    @property({ type: Node, tooltip: 'TitleRibbon：标题红绶带（延迟 3 帧弹入）' })
+    titleRibbon: Node = null!;
 
-    @property({ type: VirtualScrollView, tooltip: 'RewardGrid：奖励网格（FGUI list，视口 468×330）' })
+    @property({ type: VirtualScrollView, tooltip: 'RewardGrid：奖励网格（FGUI list，视口 720×237）' })
     grid: VirtualScrollView = null!;
 
-    @property({ type: Node, tooltip: 'HintBg：底部提示条底（FGUI n10，延迟 4 帧显示）' })
-    hintBg: Node = null;
-
-    @property({ type: Label, tooltip: 'HintLabel：底部提示文案（FGUI n11）' })
+    @property({ type: Label, tooltip: 'HintLabel：屏幕底部提示文案（FGUI n11）' })
     hintLabel: Label = null!;
 
     /** 本次奖励（已排序）。 */
@@ -174,7 +171,7 @@ export class ShowRewardPage extends PopupBase {
     }
 
     /**
-     * 入场起手态（幂等）：面板 (1,0.3)、标题隐藏 (1,0.46)、提示条隐藏，并停掉上一轮残留补间。
+     * 入场起手态（幂等）：面板 (1,0.3)、标题隐藏 (1,0.46)、底部提示隐藏，并停掉上一轮残留补间。
      *
      * 🔴 必须在 `onOpen` 的**第一个 await 之前**调用：弹窗节点在 onOpen 前已经 active，
      * 等查表 / 加载图再缩会先露出一帧全尺寸面板 + 标题，再弹回去 —— 看起来就是「飘 / 抖」。
@@ -182,19 +179,19 @@ export class ShowRewardPage extends PopupBase {
     private prepareEnterAnimation(): void {
         Tween.stopAllByTarget(this.panelBg);
         this.panelBg.setScale(1, 0.3, 1);
-        Tween.stopAllByTarget(this.titleImage);
-        this.titleImage.active = false;
-        this.titleImage.setScale(1, 0.46, 1);
-        for (const node of [this.hintBg, this.hintLabel.node ?? null]) {
-            if (!node) continue;
-            Tween.stopAllByTarget(node);
-            node.active = false;
+        Tween.stopAllByTarget(this.titleRibbon);
+        this.titleRibbon.active = false;
+        this.titleRibbon.setScale(1, 0.46, 1);
+        const hint = this.hintLabel.node ?? null;
+        if (hint) {
+            Tween.stopAllByTarget(hint);
+            hint.active = false;
         }
     }
 
     /**
      * 入场动画（FGUI t0，帧/60fps）：底框 0 帧 scale(1,0.3)、5 帧弹入；
-     * 标题 3 帧、提示条 4 帧出现。
+     * 标题 3 帧、底部提示 4 帧出现。
      * 引擎坑：inactive 节点首次起 tween 会被 ActionManager 永久 paused，而激活动作写在
      * 同一 tween 的 call 里 ⇒ 死锁。正解：延迟用 scheduleOnce，先 active=true 再起 tween。
      */
@@ -207,20 +204,19 @@ export class ShowRewardPage extends PopupBase {
 
         // 隐藏 + 延迟不能写成同一 tween 的 delay+call（见上方引擎坑）；scheduleOnce 到点先激活再起 tween。
         this.scheduleOnce(() => {
-            if (!this.alive || !this.titleImage) return;
-            this.titleImage.active = true;
-            tween(this.titleImage)
+            if (!this.alive || !this.titleRibbon) return;
+            this.titleRibbon.active = true;
+            tween(this.titleRibbon)
                 .to(framesToSeconds(5), { scale: new Vec3(1, 1, 1) }, { easing: 'quadOut' })
                 .start();
         }, framesToSeconds(3));
 
-        // n10 / n11 在 time=4 仅显示（无缩放），同样用 scheduleOnce。
-        const late = [this.hintBg, this.hintLabel.node ?? null];
-        for (const node of late) {
-            if (!node) continue;
-            node.active = false;
+        // n11 在 time=4 仅显示（无缩放），同样用 scheduleOnce。
+        const hint = this.hintLabel.node ?? null;
+        if (hint) {
+            hint.active = false;
             this.scheduleOnce(() => {
-                if (this.alive && node.isValid) node.active = true;
+                if (this.alive && hint.isValid) hint.active = true;
             }, framesToSeconds(4));
         }
     }

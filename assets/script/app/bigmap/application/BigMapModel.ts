@@ -22,6 +22,7 @@ import {
     bigMapMissingResList,
     bigMapMove,
     bigMapPendingHarvest,
+    bigMapPlotFootprints,
     bigMapProducePerHour,
     bigMapQueueUnlockCheck,
     bigMapResCap,
@@ -29,6 +30,8 @@ import {
     bigMapStartUpgrade,
     bigMapTick,
     bigMapUnlockQueue,
+    bigMapUnlockedPlotHexIds,
+    type IBigMapPlotFootprint,
 } from '../model/BigMapBase';
 import {
     BIGMAP_BATTLE_TEXT,
@@ -187,7 +190,12 @@ export interface IBigMapPlotCellView {
     readonly hexId: number;
     readonly row: number;
     readonly column: number;
+    /** 该格所属建筑实例（覆盖格与锚点格同一实例，点击覆盖格也能选中那栋）；空格为 0。 */
     readonly instanceId: number;
+    /** 该格所属建筑实例的锚点格；空格为 -1（覆盖格也指向同一锚点）。 */
+    readonly anchorHexId: number;
+    /** 这栋建筑占的全部格（覆盖格与锚点格拿到的都是同一份）；空格为空数组。 */
+    readonly footprintHexIds: readonly number[];
     readonly buildingId: number;
     readonly name: string;
     /**
@@ -795,22 +803,30 @@ export class BigMapModel {
     plotCells(): readonly IBigMapPlotCellView[] {
         const rows = this.config.queue.plotRows;
         const cols = this.config.queue.plotCols;
+        const footprints = this.plotFootprints();
         const views: IBigMapPlotCellView[] = [];
         for (let row = 0; row < rows; row += 1) {
             for (let column = 0; column < cols; column += 1) {
                 const hexId = row * cols + column;
-                const instance = this.data.base.buildings.find((item) => item.hexId === hexId);
-                const queue = this.data.base.queues.find((slot) => (
-                    slot.state === BigMapQueueState.Building
-                    && (instance ? slot.instanceId === instance.instanceId : slot.anchorHexId === hexId)
-                ));
+                const footprint = footprints.get(hexId);
+                const anchorHexId = footprint?.anchorHexId ?? -1;
+                //覆盖格也指向锚点那栋建筑：地皮要画、图标 / 名字牌 / 进度条只在锚点格出。
+                const instance = footprint && footprint.instanceId !== 0
+                    ? this.data.base.buildings.find((item) => item.instanceId === footprint.instanceId)
+                    : undefined;
+                const queue = footprint && hexId === anchorHexId
+                    ? this.data.base.queues.find((slot) => slot.state === BigMapQueueState.Building
+                        && (instance ? slot.instanceId === instance.instanceId : slot.anchorHexId === anchorHexId))
+                    : undefined;
                 //在建格也要带出建筑身份：否则视图层每格要再走一遍 `plotDetail` / 队列反查。
-                const buildingId = instance?.buildingId ?? queue?.buildingId ?? 0;
+                const buildingId = footprint?.buildingId ?? 0;
                 views.push({
                     hexId,
                     row,
                     column,
                     instanceId: instance?.instanceId ?? 0,
+                    anchorHexId,
+                    footprintHexIds: footprint ? this.footprintCellsOf(footprints, anchorHexId) : [],
                     buildingId,
                     name: this.config.buildings.get(buildingId)?.name ?? '',
                     resType: instance
@@ -818,7 +834,7 @@ export class BigMapModel {
                         : null,
                     level: instance?.level ?? 0,
                     stored: Math.floor(instance?.stored ?? 0),
-                    slot: queue && !instance ? 'constructing' : instance ? 'building' : 'empty',
+                    slot: queue && !instance ? 'constructing' : footprint ? 'building' : 'empty',
                     remainSeconds: queue ? Math.max(0, Math.ceil(queue.finishAt - this.deps.now())) : 0,
                     //进度环直接读格子（不读 `plotDetails`）：详情是"选中才有"，
                     //而进度环要在一屏所有在建格子上同时画。
@@ -830,6 +846,46 @@ export class BigMapModel {
             }
         }
         return views;
+    }
+
+    /** 某一锚点对应的完整足迹（覆盖格与锚点格共用同一份，避免每格重算 BFS）。 */
+    private footprintCellsOf(
+        footprints: ReadonlyMap<number, { readonly anchorHexId: number }>,
+        anchorHexId: number,
+    ): readonly number[] {
+        const cells: number[] = [];
+        for (const [hexId, footprint] of footprints) {
+            if (footprint.anchorHexId === anchorHexId) cells.push(hexId);
+        }
+        return cells;
+    }
+
+    private plotFootprints(): ReadonlyMap<number, IBigMapPlotFootprint> {
+        return bigMapPlotFootprints(this.config, this.data.base);
+    }
+
+    /** 点击覆盖格也归一到锚点：建筑卡、长按移动都按那一栋建筑算。 */
+    plotAnchorHexId(hexId: number): number {
+        return this.plotFootprints().get(hexId)?.anchorHexId ?? hexId;
+    }
+
+    /** 当前开放的建造格（建造区随已建建筑数量逐格开放）。 */
+    unlockedPlotHexIds(): readonly number[] {
+        return bigMapUnlockedPlotHexIds(this.config, this.data.base);
+    }
+
+    /** 建造区行列：视图按锚点展开多格足迹时用（不自己猜网格尺寸）。 */
+    plotGrid(): { readonly rows: number; readonly cols: number } {
+        return { rows: this.config.queue.plotRows, cols: this.config.queue.plotCols };
+    }
+
+    /** 还没有主城（也没有在造的主城）：第一次进基地要走「自选基地」放置流程。 */
+    needsMainPlacement(): boolean {
+        const main = this.config.mainBuildingId;
+        if (this.data.base.buildings.some((item) => item.buildingId === main)) return false;
+        return !this.data.base.queues.some((slot) => (
+            slot.state === BigMapQueueState.Building && slot.buildingId === main
+        ));
     }
 
     /**
@@ -874,9 +930,11 @@ export class BigMapModel {
     }
 
     plotDetail(hexId: number): IBigMapPlotDetailView | null {
-        const instance = this.data.base.buildings.find((building) => building.hexId === hexId);
+        //覆盖格也归一到锚点：点三格主城的任意一格都应拿到同一栋建筑。
+        const anchor = this.plotAnchorHexId(hexId);
+        const instance = this.data.base.buildings.find((building) => building.hexId === anchor);
         const queue = this.data.base.queues.find((slot) => slot.state === BigMapQueueState.Building
-            && (instance ? slot.instanceId === instance.instanceId : slot.anchorHexId === hexId));
+            && (instance ? slot.instanceId === instance.instanceId : slot.anchorHexId === anchor));
         const buildingId = instance?.buildingId ?? queue?.buildingId;
         if (buildingId === undefined) return null;
         const level = instance?.level ?? 0;

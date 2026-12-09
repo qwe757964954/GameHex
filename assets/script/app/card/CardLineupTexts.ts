@@ -24,6 +24,9 @@ export const CARD_LINEUP_TEXTS = {
     upgradeSuccess: '升级成功',
     /** 等级 0 → 1 是解锁，按钮改叫「解锁」。 */
     upgradeUnlock: '解锁',
+    /** 0 → 1 解锁成功后的独立展示页（`CardUnlockedPage`）：标题 + 立绘 + 名字 + 点击关闭。 */
+    unlockedTitle: '恭喜解锁新角色',
+    unlockedHint: '点击任意地方关闭',
     upgradeUnlocking: COMMON_TEXTS.upgradeUnlocking,
     /** 技能解锁演出的通用提示后缀：`<技能名>` + 这句。 */
     skillUnlocked: '已解锁',

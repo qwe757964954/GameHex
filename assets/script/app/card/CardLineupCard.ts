@@ -2,12 +2,23 @@ import { _decorator, Component, Label, Node, ProgressBar, Sprite, SpriteFrame } 
 import type { ZCCardFragmentProgress, ZCDeckCard } from './CardLineupTypes';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 import { CARD_THEME_COLORS } from './CardTheme';
+import { uiIdleFloatFactor } from '../../framework/ui/IdleFloat';
 import { GuideFocusAnchor } from '../guide/ui/GuideFocusAnchor';
 
 const { ccclass, property } = _decorator;
 
 /** 已解锁：乘算白 = 原色。 */
 const COLOR_NORMAL = CARD_THEME_COLORS.normal;
+
+/**
+ * 可升级箭头上下浮动的**位移量**（设计像素，原位 → 最高点）。
+ * 15 是需求给的量级（2026-12-07），2026-12-08 只调节奏，量级不变。
+ *
+ * 曲线本身只返回 `[0, 1]`（见 `framework/ui/IdleFloat`），即只**往上**抬：
+ * 卡框半高 115、箭头在 y=−88、半高 16，往下 15 会让箭头底边探出卡框 4px
+ * （−119 < −115），往上是 −57，稳在框内。
+ */
+export const CARD_UPGRADE_ARROW_FLOAT_PX = 15;
 
 /** 卡牌一次渲染要的三张图。 */
 export interface ZCCardFrames {
@@ -87,6 +98,18 @@ export class CardLineupCard extends Component {
     private lastFrames: ZCCardFrames | null = null;
 
     /**
+     * 可升级箭头浮动的相位与位移。时间轴走 `framework/ui/IdleFloat`
+     * （一轮 2.4s，**无静止段**，一直上下浮动），这里只决定写哪条通道（**y 位移**）。
+     *
+     * `arrowHomeY` 是箭头的原位：第一次显形时从 prefab 位置抓一次，之后一直当基准。
+     * 每次都读 `upgradeArrow.position.y` 当基准会「越浮越偏」——浮动写的就是这个 y。
+     */
+    private arrowFloatActive = false;
+    private arrowFloatClock = 0;
+    private arrowFloatOffsetY = 0;
+    private arrowHomeY: number | null = null;
+
+    /**
      * @param frames 已备好的图；传 null 表示还没到，先清空占位。
      * @param loader 条目自己的取图入口。页面不等全部卡库图，只让可见槽位按需加载。
      * @param progress 不传就用占位值。
@@ -130,7 +153,9 @@ export class CardLineupCard extends Component {
         // 箭头只认「升级按钮是否激活」—— 碎片与种族经验同时够，与升级弹窗同一份判定。
         // 别在这里另算 `owned >= need`：那正是「箭头亮着、点进去按钮是灰的」的来源。
         // 未解锁（0 级）仍然不提示：整卡压暗挂着锁，这张卡上的按钮是「解锁」不是「升级」。
-        this.upgradeArrow.active = normalizedLevel > 0 && upgradeable;
+        const showUpgradeArrow = normalizedLevel > 0 && upgradeable;
+        this.upgradeArrow.active = showUpgradeArrow;
+        this.applyUpgradeArrowFloat(showUpgradeArrow);
 
         // 满级或没有需求时进度走满，文案显示“已满级”，别出现 12/0。
         this.cardFragmentLabel.string = maxed
@@ -156,6 +181,45 @@ export class CardLineupCard extends Component {
         this.lock.active = dimmed;
         this.unlockReadyLabel.string = CARD_LINEUP_TEXTS.unlockReady;
         this.unlockReadyLabel.node.active = unlockReady;
+    }
+
+    /**
+     * 可升级箭头的**常驻上下浮动**（一轮 2.4s，无静止段，一直弹）。
+     *
+     * 三条口径与领地体力气泡那段一致：
+     * ① 只在显形时推进 / 写节点：偏移没变就 return（`dt=0`、或一帧内重复调用时不白写）；
+     * ② 只动 **y**：x 由 prefab 定位（67.5，贴着卡右缘），其它动画不碰这条通道；
+     * ③ 显隐翻面时相位与位移一起归零 —— 槽位复用不会把上一张卡的半截相位带走。
+     *
+     * 曲线直接返回 `[0, 1]`（`IdleFloat` 只往上），不再需要 `Math.abs`。
+     */
+    update(deltaTime: number): void {
+        if (!this.arrowFloatActive) return;
+        const step = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0;
+        this.arrowFloatClock += step;
+        const offset = uiIdleFloatFactor(this.arrowFloatClock) * CARD_UPGRADE_ARROW_FLOAT_PX;
+        if (offset === this.arrowFloatOffsetY) return;
+        this.arrowFloatOffsetY = offset;
+        this.writeUpgradeArrowPosition();
+    }
+
+    /** 箭头显隐翻面：归零相位并把节点放回原位（隐藏期间不留半截位移）。 */
+    private applyUpgradeArrowFloat(active: boolean): void {
+        if (active === this.arrowFloatActive) return;
+        this.arrowFloatActive = active;
+        this.arrowFloatClock = 0;
+        this.arrowFloatOffsetY = 0;
+        // 原位只在第一次显形时抓：浮动写的就是 y，每拍重读会把误差叠起来。
+        if (active && this.arrowHomeY === null) this.arrowHomeY = this.upgradeArrow.position.y;
+        this.writeUpgradeArrowPosition();
+    }
+
+    /** 位置 = 原位 + 浮动位移；还没抓到原位（理论上不会发生）就什么都不写。 */
+    private writeUpgradeArrowPosition(): void {
+        const homeY = this.arrowHomeY;
+        if (homeY === null) return;
+        const current = this.upgradeArrow.position;
+        this.upgradeArrow.setPosition(current.x, homeY + this.arrowFloatOffsetY, current.z);
     }
 
     /**

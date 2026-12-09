@@ -33,10 +33,19 @@ export function formatZCDefenceWaveText(progress: Readonly<ZCDefenceWaveProgress
     };
 }
 
-/** 血量倍率 → `X4`（整数不带小数点，与设计稿一致）；非法值退回 `X1`。*/
-export function formatZCDefenceHpRate(hpRate: number): string {
-    if (!Number.isFinite(hpRate) || hpRate <= 0) return 'X1';
-    return `X${Number.isInteger(hpRate) ? hpRate : Number(hpRate.toFixed(2))}`;
+/**
+ * 本波剩余血量 → `591189/900000`（整数、四舍五入）。
+ *
+ * 用户 2026-12-09：「boss 的血条显示的是具体的血量数字，不是加成倍率」——
+ * 原来这里写 `X0.84`（关卡级倍率 × 本波系数），玩家读不出「还要打多少」。
+ * 上限还没记下来（这一波一个都没生成，`maxHp` 是 0）时给空串：那时血条本身也是空的，
+ * 写「0/0」反而像首领已经躺了。
+ */
+export function formatZCDefenceHpText(hp: number, maxHp: number): string {
+    const max = Number.isFinite(maxHp) ? Math.max(0, Math.round(maxHp)) : 0;
+    if (max <= 0) return '';
+    const current = Number.isFinite(hp) ? Math.max(0, Math.min(max, Math.round(hp))) : 0;
+    return `${current}/${max}`;
 }
 
 /**
@@ -60,10 +69,12 @@ export function bossHpDrainRatio(from: number, to: number, elapsed: number): num
 }
 
 /**
- * 波次怪守城（塔防）模式左上角的首领条：骷髅 + `第4/8波` + 头像框 + 名字 + 红血条 + `X4`。
+ * 波次怪守城（塔防）模式左上角的首领条：骷髅 + `第4/8波` + 头像框 + 名字 + 红血条 + 血量数字。
  * 几何、尺寸与全部美术都在 `ZCBossPanel.prefab` 里（蓝湖「BOSS」稿，720×1610），代码只按数据刷「文案 / 头像 / 血量比例」；面板由 `ZCGame` 在守城局实例化并注入数据。
- * 数据口径：血条 = 本波剩余总血量 / 本波总血量（按波聚合）；`X{n}` = 关卡级倍率 × 本波系数（`ZCDefenceWaveProgress.currentWaveHpRate`）；头像与名字 = 当前波那波的怪。
- * 🔴 头像框 / 名字 / 血条 / 倍率整组只在 **BOSS 波** 显示；非 BOSS 波只留骷髅 + `第N/M波` 徽标。两块文案格式化只服务这块面板，就放在本文件。
+ * 数据口径：血条 = 本波剩余总血量 / 本波总血量（按波聚合），条上 `Bar/HpText` 写的就是这两个数（`591189/900000`）。
+ * 🔴 条上**不再显示倍率**（原 `X4` = 关卡级倍率 × 本波系数）：玩家要的是「还要打多少」，倍率读不出血量（2026-12-09）。
+ * 头像与名字 = 当前波那波的怪。
+ * 🔴 头像框 / 名字 / 血条 / 血量数字整组只在 **BOSS 波** 显示；非 BOSS 波只留骷髅 + `第N/M波` 徽标。两块文案格式化只服务这块面板，就放在本文件。
  */
 @ccclass('ZCHudBossPanel')
 export class ZCHudBossPanel extends Component {
@@ -79,8 +90,8 @@ export class ZCHudBossPanel extends Component {
     @property({ type: Sprite, group: '节点引用', tooltip: 'Bar/Fill：本波血条填充（FILLED 横条）' })
     hpFill: Sprite = null;
 
-    @property({ type: Label, group: '节点引用', tooltip: 'Bar/Rate：血量倍率 X4' })
-    rateLabel: Label = null;
+    @property({ type: Label, group: '节点引用', tooltip: 'Bar/HpText：本波剩余血量 / 总血量（591189/900000）' })
+    hpLabel: Label = null;
 
     /** 上一次真正写进 `hpFill.fillRange` 的比例（= 结算扣血动画的起点，也是「没演动画时」的唯一真源）。*/
     private displayedRatio = 1;
@@ -92,6 +103,8 @@ export class ZCHudBossPanel extends Component {
     private draining = false;
     /** 血条组是否可见（`setBossBarVisible` 的最近一次入参）：藏着时不做扣血演出。*/
     private barVisible = true;
+    /** 最近一次渲染拿到的本波总血量（`currentWaveMaxHp`）：条上的数字由「当前显示比例 × 它」算，才能和条同步。*/
+    private hpMax = 0;
 
     /**
      * 当前波的头像 / 名字 / 总血条显隐（「大血条」整组）。
@@ -122,11 +135,13 @@ export class ZCHudBossPanel extends Component {
         this.waveLabel.outlineWidth = wave.outlineWidth;
 
         this.nameLabel.string = name;
-        this.rateLabel.string = formatZCDefenceHpRate(progress.currentWaveHpRate);
         this.portraitIcon.spriteFrame = portrait;
 
         // 分母取「生成那一刻记下的总血量」，分母为 0（该波没生成出单位）时条画空。
-        const ratio = progress.currentWaveMaxHp > 0 ? progress.currentWaveHp / progress.currentWaveMaxHp : 0;
+        // 条上数字在 `applyHpRatio` 里按**当前显示比例**算 ⇒ 结算扣血那 0.5s 里数字跟着条一起降，
+        // 不会出现「条还在降、数字已经是 0」。
+        this.hpMax = progress.currentWaveMaxHp > 0 ? progress.currentWaveMaxHp : 0;
+        const ratio = this.hpMax > 0 ? progress.currentWaveHp / this.hpMax : 0;
         this.targetRatio = Math.max(0, Math.min(1, ratio));
         if (!this.draining) this.applyHpRatio(this.targetRatio);
     }
@@ -168,5 +183,7 @@ export class ZCHudBossPanel extends Component {
     private applyHpRatio(ratio: number): void {
         this.displayedRatio = ratio;
         this.hpFill.fillRange = ratio;
+        // 数字与条同一个比例：条降多少、数字就降多少（结算扣血期间也是逐帧一起走）。
+        this.hpLabel.string = formatZCDefenceHpText(ratio * this.hpMax, this.hpMax);
     }
 }

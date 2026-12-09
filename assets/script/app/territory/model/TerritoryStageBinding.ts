@@ -1,5 +1,5 @@
 import type { TerritoryCampaignStage } from './TerritoryCampaignConfig';
-import { type TerritoryMapConfig, type TerritorySite, type TerritorySiteType, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
+import { type TerritoryMapConfig, type TerritorySite, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
 import { territoryPatrolBattleByCell } from './TerritoryMonsterPatrol';
 import type { TerritoryProgress } from './TerritoryProgress';
 
@@ -201,7 +201,7 @@ export function bindTerritoryPatrolStages(
 function bindStagesForSiteTypes(
     sites: readonly TerritorySite[],
     stages: readonly TerritoryCampaignStage[],
-    siteTypes: readonly TerritorySiteType[],
+    siteTypes: readonly TERRITORY_SITE_TYPE[],
 ): TerritoryStageBinding[] {
     const stageById = new Map<number, TerritoryCampaignStage>();
     for (let i = 0; i < stages.length; i++) {

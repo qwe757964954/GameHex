@@ -142,6 +142,8 @@ export class TerritoryHeroProgressSource implements ITerritoryHeroProgressSource
                 cardOwned: entry.cardOwned,
                 cardNeed: entry.cardNeed,
                 iconResId: entry.iconResId,
+                // 品级只影响小卡牌用哪张品级框（`territoryHeroBadgeFrameName`），缺值按绿框兜底。
+                rarity: Number(entry.card.rarity) || 0,
                 canUpgradeBefore: entry.before.canUpgrade,
                 canUpgradeAfter: after.canUpgrade,
                 touched: entry.touched,

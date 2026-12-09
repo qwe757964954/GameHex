@@ -23,5 +23,4 @@ export const SEVEN_DAY_TEXTS = {
     empty: '暂无活动配置',
     offline: '未连接游戏服',
     failed: COMMON_TEXTS.requestFailed,
-    gotoMissing: '该功能暂未开放',
 } as const;

@@ -122,8 +122,6 @@ test('A1 面板文案：标题 / 两颗按钮 / 百分比模板 / 跳转缺省�
     assert.equal(LEAGUE_TEXTS.task.btnGo, '前往');
     // 行内百分比的模板（老端 `Math.floor(now / max * 100) + "%"`）
     assert.equal(LEAGUE_TEXTS.task.percentTemplate, '{0}%');
-    // 措辞逐字取自 `SevenDayTexts.gotoMissing`（跳转路由没迁，全工程同一条提示）
-    assert.equal(LEAGUE_TEXTS.task.gotoMissing, '该功能暂未开放');
 });
 
 test('A2 ⚠️ 广告行模板：FGUI 静态串带半角冒号、代码模板不带（运行时以表为准）', () => {
@@ -1119,8 +1117,7 @@ test('E5 宝箱点击三支 + 浮框定位（`reward.y = box.y + 105`）+ 「前
         '浮框要贴在「被点的那个宝箱」正上方（x 不变、y 加间距）');
     assert.ok(/rewardNode\.active = true/.test(code) && code.includes('hideReward()'), '浮框显隐要成套');
 
-    // 「前往」：已接联盟任务专用跳转路由（已知目标直接开、其余兜底、**不关面板**）
-    assert.ok(code.includes('gotoLeagueTask'), '「前往」要走联盟任务跳转路由');
+    assert.match(code, /requestMainJump\(this, \{ goto: view\.goto \}\)/);
     const jump = code.slice(code.indexOf('private jump('), code.indexOf('private async onBoxClick('));
     assert.ok(!jump.includes('this.close('), '「前往」不该顺手关掉面板');
 

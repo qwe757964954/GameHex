@@ -1,22 +1,6 @@
-/**
- * 「领地宝箱开启」奖励页的美术选图（零 `cc`，测试可直接 import）。
- *
- * 设计稿只出 4 张卡框（橙 / 紫 / 绿 / 蓝），工程品质序有 8 档
- * （`ItemDetailTable`：1 白 / 2 绿 / 3 蓝 / 4 紫 / 5 橙 / 6 红 / 7 金 / 8 将）。
- * 映射按「档次归并」：
- *
- * ```
- * q ≥ 5（橙 / 红 / 金 / 将）→ frameOrange
- * q = 4（紫） → framePurple
- * q = 3（蓝） → frameBlue
- * q ≤ 2（白 / 绿） → frameGreen ← 白色没有对应切图，降级绿框
- * ```
- *
- * 白档降级到绿框是**有意的**：白框切图不存在，退回最低档的绿比「不画框」稳
- * （奖励表里 `quality` 解析不出时也会落到 1，同样走绿框）。
- */
 import {
     COMMON_ART_ROOT,
+    SHOW_REWARD_ART_ROOT,
     TERRITORY_CHEST_OPEN_ARTS,
     TERRITORY_CHEST_OPEN_BG_ART_ROOT,
     TERRITORY_CHEST_OPEN_ART_ROOT,
@@ -28,7 +12,7 @@ export const CHEST_OPEN_FRAME_PURPLE = TERRITORY_CHEST_OPEN_ARTS.framePurple;
 export const CHEST_OPEN_FRAME_GREEN = TERRITORY_CHEST_OPEN_ARTS.frameGreen;
 export const CHEST_OPEN_FRAME_BLUE = TERRITORY_CHEST_OPEN_ARTS.frameBlue;
 
-/** 品质 → 卡框切图名（不透明档都归并到最近的一档）。 */
+/** 品质 → 卡框切图名（q <= 2 无独立白框，归并绿框）。 */
 export function chestOpenCardFrameNameOf(quality: number): string {
     if (quality >= 5) return CHEST_OPEN_FRAME_ORANGE;
     if (quality === 4) return CHEST_OPEN_FRAME_PURPLE;
@@ -36,11 +20,7 @@ export function chestOpenCardFrameNameOf(quality: number): string {
     return CHEST_OPEN_FRAME_GREEN;
 }
 
-/**
- * 切图名 → 可 load 的 SpriteFrame 装配路径（`<root>/<name>/spriteFrame`）。
- *
- * 底图单独在 `image/` 根（大图不进图集），其余 6 张在 `image/territory/chest_open/`。
- */
+/** 切图名 → SpriteFrame 加载路径（大图单独放 image 根）。 */
 export function chestOpenArtPathOf(name: string): string {
     const root = name === TERRITORY_CHEST_OPEN_ARTS.bg
         ? TERRITORY_CHEST_OPEN_BG_ART_ROOT
@@ -49,12 +29,26 @@ export function chestOpenArtPathOf(name: string): string {
 }
 
 /**
- * 入场光效的贴图：`image/common/cu_star_01`（100×100 白色柔光点）。
+ * 卡后柔光贴图（2026-12-08 第 159 批）。
  *
- * 复用「获得奖励」弹窗里当星点用的那张公共图 —— 它中心亮、四周全透明，
- * 撑大就是柔光、缩小就是闪点，一张图能同时供卡后柔光和四颗飞散闪点。
- * 不引 `showReward/sr_glow`：那张在 `main-pages` 包里，本弹窗在 `resources`，跨包引用拿不到就整段没有光。
+ * 用户原话：「宝箱打开界面的卡牌也需要有和奖励弹窗一样的光效，并且光效大小要适配卡牌大小同步放大」。
+ * 「获得奖励」弹窗（`ShowRewardItem`）那张卡后柔光是 `sr_glow`（200×200 径向、加色混合、染 #ffd077）——
+ * 这里**复用同一张图**，不另画、不复制一份纹理（`BundleCatalog` 里 `sr_glow` 与刷光条 `shine`
+ * 同图集，重复一张会把合批拆开）。
+ *
+ * ⚠️ 它在 **main-pages 分包**：加载必须带 `bundleForPath(path)` 路由（照
+ * `TerritoryMonsterBoxPanel` 的刷光条那一支）；prefab 里**不能**直接引用它的 uuid
+ * （跨包 uuid 在真机上解析不到 ⇒ 整格没有光）。
  */
 export function chestOpenGlowPathOf(): string {
+    return spriteFramePath(SHOW_REWARD_ART_ROOT, 'sr_glow');
+}
+
+/**
+ * 柔光拿不到时的降级贴图：首包公共柔光点（`common/cu_star_01`，100×100）。
+ *
+ * 与 `sr_glow` 同色可染、只是光斑更小更"点"—— 宁可小一号的光点，也不要整格没有光。
+ */
+export function chestOpenGlowFallbackPathOf(): string {
     return spriteFramePath(COMMON_ART_ROOT, 'cu_star_01');
 }

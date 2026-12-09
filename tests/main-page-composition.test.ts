@@ -15,6 +15,7 @@ import { RoleController } from '../assets/script/app/role/RoleController';
 import { RoleEvent, RoleIntent, RoleOutput } from '../assets/script/app/role/RoleEvents';
 import { RoleSkinEvent } from '../assets/script/app/role/RoleSkinEvents';
 import { NetRequestStatus } from '../assets/script/core/types/NetResult';
+import { NetRequestStatus as RequestGuardStatus, toCount, toIdString } from '../assets/script/app/net/RequestGuard';
 import { LeagueTabController } from '../assets/script/app/league/LeagueTabController';
 import { LeagueTabEvent } from '../assets/script/app/league/LeagueTabEvents';
 import { LeagueJoinController } from '../assets/script/app/league/LeagueJoinController';
@@ -40,6 +41,8 @@ function fixture() {
         renders = 0;
         async renderSnapshot() { this.renders++; }
         selectBag() {} async showBag() {} async finishDecompose() {}
+        /** 左侧导航功能锁（组合层读 `open` 表后灌进来），页面只负责落锁态。 */
+        applyNavLocks() {}
     }
     class LeagueTabPage {}
     class MainPage {}
@@ -102,8 +105,13 @@ function fixture() {
         ResourceScope: { ResourceScope },
         EventMgr: { EventMgr },
         NetResult: { NetRequestStatus },
+        // MainPageComposition 的真实 import 走 `net/RequestGuard`（不是 `core/types/NetResult`），
+        // 少这一个桩会让 `NetRequestStatus.Ok` / `toCount` 全是 undefined。
+        RequestGuard: { NetRequestStatus: RequestGuardStatus, toCount, toIdString },
         TerritoryEvents: { TerritoryViewEvent },
         StorePage: { StorePage }, CardLineupPage: { CardLineupPage }, RolePage: { RolePage },
+        // 挑战页（组合层 mountAdventure）：桩类只用来让 `getComponent(AdventurePage)` 不抛。
+        AdventurePage: { AdventurePage: class AdventurePage {} },
         LeagueTabPage: { LeagueTabPage }, MainPage: { MainPage }, MainTerritoryMap: { MainTerritoryMap },
         StoreController: { StoreController }, CardLineupController: { CardLineupController },
         RoleController: { RoleController }, LeagueTabController: { LeagueTabController },
@@ -154,7 +162,45 @@ function fixture() {
             },
         } },
         FW: { FW: { showTip() {}, ShowReward() {} } },
-        GameNet: { GameNet: { instance: { removeCaller: (caller: object) => removedCallers.push(caller) } } },
+        // 角色页导航的功能锁会订阅关卡缓存（`CmdBattleLevel`），组合层在 mountRole 时就挂监听。
+        CacheMgr: { CacheMgr: { instance: { setEventUpdate() {}, removeEventUpdate() {} } } },
+        MainFeatureKeys: {
+            ROLE_NAV_FEATURE_URL: {},
+            // 挑战页五张卡片的表 url（顺序即 prefab 卡片顺序）；桩给空表，组合层就不去判锁。
+            ADVENTURE_CARD_FEATURE_URLS: [],
+            FEATURE_LOCKED_TIP: '功能暂未解锁',
+        },
+        FeatureUnlock: {
+            findOpenRowByUrl: () => null,
+            resolveFeatureLock: () => ({ locked: false, tip: '' }),
+            // 提示里的「第 N 关」→「第 C-S 关」；桩原样返回，格式另有单测。
+            formatStageLevelTip: (tip: string) => tip,
+            isLevelPassedAnywhere: (level: number, main: (n: number) => boolean, territory: (id: number) => boolean) =>
+                main(level) || territory(10000 + level),
+        },
+        // 关卡进度统一走 `featurePlayerState()`（主线 ∪ 领地存档）；桩只要形状一致即可。
+        MainFeatureAccess: {
+            // 章节-关卡换算表：桩返回 null 即「表没热」，提示保持原格式。
+            featureLevelStageLookup: () => null,
+            featurePlayerState: () => ({
+                hasRole: false, roleLevel: 0, createdDays: 0, rechargeCount: 0, firstRechargeId: 0,
+                firstRechargeNextExists: false, audit: false, guardExists: false, lotteryOpenIds: [],
+                miningShow: false, dailyShareShow: false, osRankShow: false,
+                isLevelPassed: () => false, isTerritoryLevelPassed: () => false, isTerritoryLevelActivated: () => false,
+            }),
+        },
+        MainRoleRow: { readRoleRow: () => null },
+        MainEntranceVisible: {
+            EMPTY_ENTRANCE_PLAYER_STATE: {
+                hasRole: false, roleLevel: 0, createdDays: 0, rechargeCount: 0, firstRechargeId: 0,
+                firstRechargeNextExists: false, audit: false, guardExists: false, lotteryOpenIds: [],
+                miningShow: false, dailyShareShow: false, osRankShow: false,
+                isLevelPassed: () => false, isTerritoryLevelPassed: () => false, isTerritoryLevelActivated: () => false,
+            },
+            indexOpenRowsByRefId: () => new Map(),
+            findBlockingEntranceCondition: () => undefined,
+        },
+        GameNet: { GameNet: { instance: { addEvent() {}, removeCaller: (caller: object) => removedCallers.push(caller) } } },
         GuideComposition: { GuideComposition: class { dispose() { guideDisposes++; } } },
     };
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/bootstrap/main/MainPageComposition.ts', 'utf8'), {
@@ -240,7 +286,10 @@ test('role disable and destruction cancel late data while a later enable can ref
         setRoleActive(true); binding.dispose(); f.pendingRoles.shift()({});
         await tick(); assert.equal(page.renders, 1); assert.equal(binding.isDisposed, true);
         assert.equal(f.removedCallers.includes(page), false, 'RolePage 视图不再充当网络请求 caller');
-        assert.equal(f.removedCallers.length, 0, '不冗余对 RoleController 调用 GameNet.removeCaller');
+        // 组合层自己登记了 `GameNet.removeCaller(this)`（退出时必须解除归属），所以这里不是 0 条；
+        // 断言的重点是「不被移除的是 RoleController」——它由 `ControllerBase` 统一摘，不重复调。
+        assert.equal(f.removedCallers.includes(f.roleCallers[0] as unknown as object), false,
+            '不冗余对 RoleController 调用 GameNet.removeCaller');
         assert.equal(f.contextRemovedCallers.filter(caller => caller === f.roleCallers[0]).length, 2, '失活与销毁均由基类移除 RoleController caller');
     } finally { binding.dispose(); }
 });

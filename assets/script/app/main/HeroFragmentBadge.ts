@@ -9,17 +9,16 @@ import {
     UIOpacity,
     UITransform,
     Vec3,
-    type SpriteFrame,
+    type SpriteFrame
 } from 'cc';
-import type { TabButton } from '../common/TabButton';
 import { COMMON_THEME_COLORS } from '../common/CommonTheme';
+import type { TabButton } from '../common/TabButton';
 import {
-    TERRITORY_HERO_BADGE_TOTAL_SECONDS,
     sortTerritoryHeroBadges,
     territoryHeroBadgeFrame,
     territoryHeroBadgeShineFrame,
     type ITerritoryHeroBadgeItem,
-    type ITerritoryHeroBadgeShineFrame,
+    type ITerritoryHeroBadgeShineFrame
 } from '../territory/view/TerritoryHeroReward';
 
 /**
@@ -30,6 +29,16 @@ import {
  * 的卡同时可升级，全弹一遍太吵。
  * 由 MainTerritoryMap 惰性创建并随其 update 推进，不做 Component（避免 active=false 不跑 update）；
  * 填充用 Graphics 每帧重画，不用 ProgressBar（会被 Sprite 尺寸回写覆盖）。
+ *
+ * ## 版面（2026-12-08 用户口径：换成战斗里「点地块翻出来的小卡牌」）
+ *
+ * 需求原文：「碎片 icon + 进度的表达 换成战斗中点击地块翻出的小卡牌，把名字部分换成进度即可，
+ * 位置还是在卡牌 icon 的上方，居中对齐，小卡牌 icon 底部和导航栏的卡牌 icon 平齐」。
+ *
+ * · **卡框**就是战斗 `ZCGameCardReveal` 那张（`image/frame/common_img_pzk_0N`，103×126，按品级换色），
+ *   碎片图标当**卡面**填进框里 ⇒ 与战斗里翻出来的牌长得一模一样；
+ * · **卡名那条 26px 深色横带换成进度**：深灰槽 + 绿色填充 + 白色 `NN%`，依旧长满刷光；
+ * · 卡牌**底边**贴在底栏「卡牌」图标的**顶边**（`LiftAnchor.y = 0`，旧口径是再上抬 10px），水平居中。
  */
 
 /** 徽标 prefab 的 resources 路径。 */
@@ -41,20 +50,21 @@ const BAR_FILL_COLOR = COMMON_THEME_COLORS.heroBadgeFill;
 /** 刷光带宽度（逻辑 px），比槽高略窄地横扫，避免硬直角溢出圆角。 */
 const BADGE_SHINE_WIDTH = 26;
 
-/**
- * 碎片图案**可见右缘**到进度条左缘的间距（逻辑 px）。2 → **1**（2026-12-04 用户口径：
- * 「碎片和进度中间的间距只保留 1」）。判的是「看得见的图案」到条，不是节点边界 ——
- * 碎片图是 `CUSTOM + trim = false`，原图自带的透明边也铺在 44 槽里，按节点算会凭空多出几像素。
- */
-export const HERO_FRAGMENT_BADGE_ICON_GAP = 1;
+/** 一张徽标要用的两张图。缺图只降级（空卡面 / 保留 prefab 默认框），不阻断表演。 */
+export interface IHeroFragmentBadgeArt {
+    /** 卡面 = 碎片道具图标（页面用 `ensureRewardIcon` 那套加载），缺图时卡框空着。 */
+    readonly icon: SpriteFrame | null;
+    /** 品级卡框（`common_img_pzk_0N`），由 `territoryHeroBadgeFrameName(rarity)` 决定。 */
+    readonly card: SpriteFrame | null;
+}
 
 interface IHeroBadgeQueued {
     readonly item: ITerritoryHeroBadgeItem;
-    readonly frame: SpriteFrame | null;
+    readonly art: IHeroFragmentBadgeArt;
 }
 
-/** 页面异步把碎片图备好后按 `cardId` 传进来；没有图只是空图标，不阻断进度条。 */
-export type HeroFragmentBadgeFrames = ReadonlyMap<string, SpriteFrame | null>;
+/** 页面异步把碎片图 / 卡框图备好后按 `cardId` 传进来；缺图只是空卡面，不阻断进度。 */
+export type HeroFragmentBadgeFrames = ReadonlyMap<string, IHeroFragmentBadgeArt>;
 
 export class HeroFragmentBadge {
     readonly node: Node;
@@ -67,13 +77,10 @@ export class HeroFragmentBadge {
     private readonly percentLabel: Label | null;
     /** 每帧只改 `.a`，不在 step 里 new Color。 */
     private readonly shineColor = new Color(255, 255, 255, 0);
-    /** 全部版面值来自 prefab：根尺寸、进度条宽/高、距图标顶边的间隔。 */
-    private readonly barNode: Node;
-    private readonly fillNode: Node;
+    /** 全部版面值来自 prefab：卡框（软取）、进度条宽/高、抬升。 */
+    private readonly cardSprite: Sprite | null;
     private readonly iconNode: Node;
     private readonly percentNode: Node | null;
-    /** prefab 里图标槽的出厂边长 —— 碎片图按 `CUSTOM` 铺满它，可见内容宽从这里折算。 */
-    private readonly iconWidth: number;
     private readonly barWidth: number;
     private readonly barHeight: number;
     private readonly lift: number;
@@ -94,11 +101,13 @@ export class HeroFragmentBadge {
         this.node.active = false;
 
         const rootTransform = this.node.getComponent(UITransform);
+        // 卡框与百分比都走**软取**：prefab 被外部进程回滚到旧版时不许抛错（发奖不能被打断）。
+        const cardNode = this.node.getChildByName('BadgeCard');
+        this.cardSprite = cardNode ? cardNode.getComponent(Sprite) : null;
+
         const barNode = this.childNode('BadgeBarBg');
-        this.barNode = barNode;
         this.barBg = barNode.getComponent(Graphics);
         const fillNode = this.childNode('BadgeBarFill');
-        this.fillNode = fillNode;
         this.barFill = fillNode.getComponent(Graphics);
         const barTransform = barNode.getComponent(UITransform);
         this.barWidth = barTransform.width;
@@ -109,7 +118,6 @@ export class HeroFragmentBadge {
         this.iconSprite = iconNode.getComponent(Sprite);
         this.iconSprite.trim = false;
         this.iconSprite.sizeMode = Sprite.SizeMode.CUSTOM;
-        this.iconWidth = iconNode.getComponent(UITransform).width;
         this.lift = this.childNode('LiftAnchor').position.y;
         const percentNode = this.node.getChildByName('BadgePercent');
         this.percentNode = percentNode;
@@ -124,63 +132,13 @@ export class HeroFragmentBadge {
         return found;
     }
 
-    /** 进度条左缘：跟着 `barNode` 的 x 走（没有碎片图时整条会挪到 0 居中）。 */
-    private get barLeft(): number {
-        return this.barNode.position.x - this.barWidth / 2;
-    }
-
-    /**
-     * 碎片图在图标槽里的**可见内容宽**（逻辑 px）。
-     *
-     * 图标是 `CUSTOM + trim = false`：引擎把**整张原图**（`originalSize`）铺满 44 槽，
-     * 图自带的透明边也一起铺进去。`rect` 是导入时按 alpha 算出的内容框
-     * （`.meta` 的 `width/height` vs `rawWidth/rawHeight`），两者之比就是内容在原图里的占比。
-     * 拿它折算，才能让「看得见的图案右缘」贴着进度条，而不是「节点右缘」贴着。
-     *
-     * 量不出来（帧是运行时拼的 / 没有 meta）时按满槽算 —— 宁可保守占位，也不把有图的图标藏掉。
-     */
-    private iconContentWidth(frame: SpriteFrame | null): number {
-        if (!frame) return 0;
-        const raw = frame.originalSize?.width ?? 0;
-        const kept = frame.rect?.width ?? 0;
-        if (!(raw > 0) || !(kept > 0)) return this.iconWidth;
-        return this.iconWidth * Math.min(1, kept / raw);
-    }
-
-    /**
-     * 按「碎片图案 + 1px + 进度条」整组居中排一次版。
-     *
-     * 真源是 `frames.get(cardId)`：奖励图标没解析到就是 `null`（缺图只降级、不报错）。
-     * 没图时**槽位不留**：图标关掉、进度条（与百分比）挪到根中心 —— 否则那个 44px 空槽
-     * 会让「碎片和进度条离得老远」（2026-11-30 截图，红框里的空档就是这 44px）。
-     * 有图时按**可见内容宽**占位（见 `iconContentWidth`），图案右缘到条左缘恒为
-     * `HERO_FRAGMENT_BADGE_ICON_GAP`；只按节点 44 算会把图的透明边算成间距（2026-12-04 截图）。
-     *
-     * 三个节点都要一起挪：`apply` 里的 `barLeft` 是从 `barNode.position.x` 现算的。
-     */
-    private applyIconLayout(frame: SpriteFrame | null): void {
-        const contentWidth = this.iconContentWidth(frame);
-        const hasArt = contentWidth > 0;
-        if (this.iconNode.active !== hasArt) this.iconNode.active = hasArt;
-        const gap = hasArt ? HERO_FRAGMENT_BADGE_ICON_GAP : 0;
-        const groupWidth = contentWidth + gap + this.barWidth;
-        const left = -groupWidth / 2;
-        const barX = left + contentWidth + gap + this.barWidth / 2;
-        const iconX = hasArt ? left + contentWidth / 2 : 0;
-        this.iconNode.setPosition(iconX, this.iconNode.position.y, 0);
-        if (this.barNode.position.x === barX) return;
-        this.barNode.setPosition(barX, this.barNode.position.y, 0);
-        this.fillNode.setPosition(barX, this.fillNode.position.y, 0);
-        this.percentNode?.setPosition(barX, this.percentNode.position.y, 0);
-    }
-
     /**
      * 入队一批「本次新达成」的英雄；已排好优先级的真源是 `sortTerritoryHeroBadges`。
      * 空闲时立刻起播第一个，播完才在 `step` 里出下一个 —— 绝不叠着一起演。
      */
     enqueue(items: readonly ITerritoryHeroBadgeItem[], frames: HeroFragmentBadgeFrames): void {
         for (const item of sortTerritoryHeroBadges(items)) {
-            this.queue.push({ item, frame: frames.get(item.cardId) ?? null });
+            this.queue.push({ item, art: frames.get(item.cardId) ?? { icon: null, card: null } });
         }
         if (!this.current && this.elapsed < 0) this.startNext();
     }
@@ -226,25 +184,41 @@ export class HeroFragmentBadge {
         this.current = next;
         this.elapsed = 0;
         this.node.active = true;
-        if (this.iconSprite.spriteFrame !== next.frame) this.iconSprite.spriteFrame = next.frame;
-        // 「有 frame 但画不出来」是最难查的一种（占了位却看不见，看着就像间距没改）：
-        // 纹理缺了 / 内容框是空的，就在这里留一条 warn，别再让人去量截图。
-        if (next.frame && (!next.frame.texture || (next.frame.rect?.width ?? 0) <= 0)) {
-            console.warn(`[HeroFragmentBadge] 碎片图不可渲染（cardId ${next.item.cardId}）`
-                + ' —— spriteFrame 有对象但纹理 / 内容框是空的，检查图有没有真正进包');
-        }
-        // 先定「图案占多宽、条摆在哪」，再写这一帧 —— `apply` 里的 `barLeft` 是从节点位置现算的。
-        this.applyIconLayout(next.frame);
+        this.applyArt(next.art);
         this.apply(territoryHeroBadgeFrame(next.item.from, 0)?.progress ?? 0, 1, null);
+    }
+
+    /**
+     * 卡面 / 卡框只在换卡时写一次（每帧只动进度与透明度）。
+     *
+     * · 卡面为空 ⇒ 关掉 `BadgeIcon`，但**卡框留着**：卡框是容器，藏了会剩一条凭空浮着的进度条；
+     * · 卡框图为空（加载失败）⇒ 保留 prefab 的默认框（绿），不把 Sprite 清成透明。
+     */
+    private applyArt(art: IHeroFragmentBadgeArt): void {
+        if (this.iconSprite.spriteFrame !== art.icon) this.iconSprite.spriteFrame = art.icon;
+        const hasIcon = art.icon !== null;
+        if (this.iconNode.active !== hasIcon) this.iconNode.active = hasIcon;
+        if (this.cardSprite && art.card && this.cardSprite.spriteFrame !== art.card) {
+            this.cardSprite.spriteFrame = art.card;
+        }
+        // 「有 frame 但画不出来」是最难查的一种（占了位却看不见）：纹理缺了 / 内容框是空的，
+        // 就在这里留一条 warn，别再让人去量截图。
+        if (art.icon && (!art.icon.texture || (art.icon.rect?.width ?? 0) <= 0)) {
+            console.warn('[HeroFragmentBadge] 碎片图不可渲染 —— spriteFrame 有对象但纹理 / 内容框是空的，'
+                + '检查图有没有真正进包');
+        }
     }
 
     /**
      * 全量写这一帧：两条 Graphics 清掉重画，百分比读写 Label，整体透明度交给根 UIOpacity。
      * 刷光复用同一支 Graphics（位置 / 透明度来自 territoryHeroBadgeShineFrame），只在长满后横扫。
+     *
+     * 🔴 一律按**节点原点**居中画（`left = -width / 2`）：Graphics 用的是自己节点的局部坐标，
+     *    再叠一次节点 x 会把整条推歪半个条宽（旧版把条摆在 `x = 23` 上又减半宽，视觉上差 23px）。
      */
     private apply(progress: number, alpha: number, shine: ITerritoryHeroBadgeShineFrame | null): void {
-        const left = this.barLeft;
         const width = this.barWidth;
+        const left = -width / 2;
         const half = this.barHeight / 2;
         const radius = half;
         const ratio = Math.max(0, Math.min(1, progress));
@@ -281,8 +255,11 @@ export class HeroFragmentBadge {
     }
 
     /**
-     * 摆在英雄按钮图标正上方 10px。必须按图标顶边的世界坐标算，不能用「图标中心 + 固定偏移」：
-     * 图标是 RAW Sprite、尺寸由 spriteFrame 回写，固定偏移会把徽标压在卡片中间。
+     * 卡牌**底边**贴在英雄按钮图标的**顶边**（`LiftAnchor.y = 0`；用户 2026-12-08：
+     * 「小卡牌 icon 底部和导航栏的卡牌 icon 平齐」），水平居中在图标中心。
+     *
+     * 必须按图标顶边的世界坐标算，不能用「图标中心 + 固定偏移」：图标是 RAW Sprite、
+     * 尺寸由 spriteFrame 回写，固定偏移会把徽标压在卡片中间。
      * 顶边 / 中心都走 convertToWorldSpaceAR，把节点 scale 一起算进去；徽标根 scale 恒为 1。
      */
     private placeAboveHeroButton(navBar: Node, heroButton: TabButton, rootTransform: UITransform): void {

@@ -3,8 +3,8 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { RewardItemView, type IRewardItemData } from '../common/RewardItemView';
-import { TerritoryUiEvent, TerritoryIntent } from '../territory/application/TerritoryEvents';
 import { GuideFocusAnchor } from '../guide/ui/GuideFocusAnchor';
+import { TerritoryIntent, TerritoryUiEvent } from '../territory/application/TerritoryEvents';
 
 const { ccclass, property } = _decorator;
 

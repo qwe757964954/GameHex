@@ -127,14 +127,41 @@ test('打城墙：城墙没有卡身份 ⇒ 只有输出进卡账本，没有承
         '墙不是卡牌兵 ⇒ 不给敌方卡记承伤');
 });
 
-test('逐卡账本可以直接喂 `buildSettlementMvp`：赢家阵营输出最高的卡当选', () => {
+test('逐卡账本可以直接喂 `buildSettlementMvp`：玩家自己阵营输出最高的卡当选', () => {
     const model = shoot('player', Math.max(500, Math.round(definition.maxHp * 5)));
     const cards = model.damageCards.map(card => ({
-        ...card, name: card.cardId, prefabPath: `units/${card.cardId}`, prefabSize: 1, level: 0,
+        ...card, name: card.cardId, prefabPath: `units/${card.cardId}`, prefabSize: 1, rarity: 1, level: 0,
     }));
-    const mvp = buildSettlementMvp(cards, 'player');
+    const mvp = buildSettlementMvp(cards);
     assert.ok(mvp, '本局有输出 ⇒ 必须出 MVP');
     assert.equal(mvp.cardId, 'player-card');
     assert.equal(mvp.owner, 'player');
     assert.equal(mvp.dealtRateText, '100%');
 });
+
+/**
+ * `playedCards` 是「翻出即算」的宽名单：账本只在出伤/承伤时建桶，
+ * 一张牌翻出来但整局 0 伤害 0 承伤就不在 `damageCards` 里，MVP 的无战绩兜底要靠这份名单认出它。
+ */
+test('playedCards：翻出但 0 伤害的卡也在名单里，按首次落地顺序去重', () => {
+    // 打墙那一局：`enemy-card` 既没出伤也没承伤 ⇒ 账本里没有它
+    const noDamage = shoot('enemy', Math.max(500, Math.round(definition.maxHp * 5)));
+    assert.equal(noDamage.damageCards.some(card => card.cardId === 'enemy-card'), false,
+        '前提：这张卡确实不进逐卡账本');
+    assert.deepEqual(noDamage.playedCards.map(card => card.cardId), ['player-card', 'enemy-card'],
+        '上过场的都要列出，顺序＝首次落地先后');
+
+    // 同一张卡两只兵 ⇒ 只算一行（按 owner:cardId 去重）
+    const home = config.map.hexes[config.map.playerHomeId];
+    const snapshot = ZCGameModel.createInitialState(() => 0.1, config);
+    snapshot.units = [
+        makeUnit(1, 'player', 'player-card', home.x, home.y),
+        makeUnit(2, 'player', 'player-card', home.x + 10, home.y),
+        makeUnit(3, 'player', 'other-card', home.x, home.y + 10),
+    ];
+    snapshot.nextUnitId = 4;
+    const model = new ZCGameModel(snapshot, () => 0.1, config);
+    assert.deepEqual(model.playedCards.map(card => card.cardId), ['player-card', 'other-card']);
+    assert.equal(model.playedCards[0].owner, 'player');
+});
+

@@ -200,3 +200,28 @@ test('已激活关卡按角色/区服隔离，脏数据不炸也不放行', () =
     assert.deepEqual([...dirty.create('activated-b').loadActivatedLevels()], [10004],
         '只认正整数关卡号，别让字符串/小数混进条件判定');
 });
+
+test('beginBattle 校验银币余额，余额不足时拒绝开战且不扣成负数', () => {
+    const h = harness();
+    const store = h.create('silver-guard');
+    store.load(1, { silver: 5, stamina: 20 });
+    const rejected = store.beginBattle(1, { cellId: 1, levelId: 1001, silverCost: 10, staminaCost: 5 });
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.save.wallet.silver, 5);
+    assert.equal(rejected.save.wallet.stamina, 20);
+    assert.equal(store.load(1).battle, undefined);
+});
+
+test('怪箱失败计数随章节存档按账号与章节隔离，并优先读取真实 storage 变更', () => {
+    const h = harness();
+    const a = h.create('box-a');
+    const ch1 = a.load(1, { silver: 10, stamina: 10 });
+    a.saveMonsterBoxFailCounts(1, { '42': 2 }, ch1);
+    assert.equal(h.create('box-a').load(1).monsterBoxFailCounts?.['42'], 2);
+    assert.equal(h.create('box-a').load(2).monsterBoxFailCounts, undefined, '不同章节互不串计数');
+    assert.equal(h.create('box-b').load(1).monsterBoxFailCounts, undefined, '不同账号互不串计数');
+
+    // 外部清空 storage 后不再被进程静态内存兜底遮蔽。
+    h.memory.clear();
+    assert.equal(h.create('box-a').load(1, { silver: 7, stamina: 3 }).wallet.silver, 7);
+});

@@ -61,11 +61,30 @@ const ARTIFACT_ICON_TARGET_SIZE = 58;
 export const ARTIFACT_GLOW_WIDTH_PX = 3;
 /** 呼吸一轮的时长（秒）。1.8s 比心跳慢、比待机快，读作「可以点了」而不是「在闪警报」。*/
 export const ARTIFACT_GLOW_PERIOD_SECONDS = 1.8;
-/** 最暗 / 最亮的不透明度（0~255）。最暗不给 0：整圈消失再出现读作「闪烁」，不是呼吸。*/
-export const ARTIFACT_GLOW_MIN_OPACITY = 46;
-export const ARTIFACT_GLOW_MAX_OPACITY = 235;
+/**
+ * 最暗 / 最亮的不透明度（0~255）。最暗不给 0：整圈消失再出现读作「闪烁」，不是呼吸。
+ *
+ * 12-07 提亮（46→120、235→255）：3px 的环在黄沙底图上、最暗那半圈几乎看不见，
+ * 用户反馈「神器激活特效没有展示」。最暗抬到半透明以上，整圈始终可见、呼吸仍有 2 倍幅度。
+ */
+export const ARTIFACT_GLOW_MIN_OPACITY = 120;
+export const ARTIFACT_GLOW_MAX_OPACITY = 255;
 /** 暖金，与按钮里的黄绿进度环同一色系（纯白会在浅色地图上被吃掉）。*/
 const ARTIFACT_GLOW_RGB = { r: 255, g: 226, b: 120 };
+
+/**
+ * 「神器获得一次」（×N 上涨）那一下的按钮爆发（2026-12-07 用户第 2 条）。
+ *
+ * 呼吸光只说明「现在能放」，说不清「刚刚到货」；×N 从 0 变 1 时补一圈从边缘外扩并淡出的黄环
+ * （独立节点 `GlowBurst`，靠节点 scale 扩散、不重画路径）。时长 0.45s：比呼吸一圈短一半，
+ * 读作一次「叮」，不与呼吸抢戏。
+ */
+export const ARTIFACT_BURST_SECONDS = 0.45;
+/** 扩散终点倍率（1 = 与主光同半径，1.55 ≈ 按钮 119 扩到 184 的观感）。*/
+export const ARTIFACT_BURST_SCALE = 1.55;
+/** 爆发线宽（px，随节点 scale 一起放大，读作冲击波变粗变淡）。*/
+export const ARTIFACT_BURST_WIDTH_PX = 5;
+export const ARTIFACT_BURST_START_OPACITY = 235;
 
 /**
  * 呼吸相位 → 不透明度（0~255，取整）。
@@ -77,6 +96,24 @@ export function zcArtifactGlowOpacity(elapsed: number): number {
     const phase = (elapsed % ARTIFACT_GLOW_PERIOD_SECONDS) / ARTIFACT_GLOW_PERIOD_SECONDS;
     const wave = 0.5 - 0.5 * Math.cos(Math.PI * 2 * phase);
     return Math.round(ARTIFACT_GLOW_MIN_OPACITY + (ARTIFACT_GLOW_MAX_OPACITY - ARTIFACT_GLOW_MIN_OPACITY) * wave);
+}
+
+/**
+ * 爆发进度 → 不透明度（0~255，取整）。二次衰减：前 1/3 段还亮着，收尾干净落地。
+ * 越界 / 负数一律 0（没在爆发 ⇒ 不亮），NaN 同理 —— 否则整圈光会卡在常量值上。
+ */
+export function zcArtifactBurstOpacity(elapsed: number): number {
+    if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= ARTIFACT_BURST_SECONDS) return 0;
+    const progress = elapsed / ARTIFACT_BURST_SECONDS;
+    return Math.round(ARTIFACT_BURST_START_OPACITY * (1 - progress) * (1 - progress));
+}
+
+/** 爆发进度 → 节点缩放倍率。ease-out：起手快、末端几乎不动，读作一圈冲击波推开。 */
+export function zcArtifactBurstScale(elapsed: number): number {
+    if (!Number.isFinite(elapsed) || elapsed < 0) return 1;
+    const progress = Math.min(1, elapsed / ARTIFACT_BURST_SECONDS);
+    const eased = 1 - (1 - progress) * (1 - progress);
+    return 1 + (ARTIFACT_BURST_SCALE - 1) * eased;
 }
 
 /**
@@ -207,6 +244,10 @@ export class ZCGameHUDView extends Component {
     artifactGlow: Graphics = null!;
     @property({ type: UIOpacity, group: '底部信息', tooltip: 'ArtifactButton/Glow 的 UIOpacity：呼吸只改它' })
     artifactGlowOpacity: UIOpacity = null!;
+    @property({ type: Graphics, group: '底部信息', tooltip: 'ArtifactButton/GlowBurst：拿到一次次数时的扩散光环（运行时画圆环）' })
+    artifactBurst: Graphics = null!;
+    @property({ type: UIOpacity, group: '底部信息', tooltip: 'ArtifactButton/GlowBurst 的 UIOpacity：爆发淡出只改它' })
+    artifactBurstOpacity: UIOpacity = null!;
 
     @property({ type: Button, group: '左侧功能', tooltip: 'leftPanel/RankBtn' })
     rankButton: Button = null!;
@@ -336,6 +377,15 @@ export class ZCGameHUDView extends Component {
     private artifactGlowApplied = -1;
     /** 已经画过的那圈环的「半径 + 线宽」签名；按钮尺寸不变就只画一次。*/
     private artifactGlowDrawnKey = '';
+    /**
+     * 神器「拿到一次」的爆发（×N 上涨那一拍）：累计时钟（update 一直推进）、起演时刻、上次写进 UIOpacity 的值。
+     * 时钟独立于 `artifactGlowClock` —— 呼吸在不可释放时是停的，爆发不能被它带着一起停。
+     */
+    private artifactClock = 0;
+    private artifactBurstStartedAt: number | null = null;
+    private artifactBurstApplied = -1;
+    /** 上一拍看到的 ×N（`null` = 还没写过）；只在「这次比上次多」时播爆发，不是每帧都播。*/
+    private artifactUsesApplied: number | null = null;
     private playing = true;
     /** 金币栏「钱不够」反馈的句柄与静止态快照（首次触发时抓一次，见 `flashInsufficientGold`）。*/
     private goldDenyBounceTween: Tween<Node> | null = null;
@@ -654,22 +704,92 @@ private fillPlayerRow(node: Node, index: number): void {
                 : Math.min(1, Math.max(0, state.artifactCharge / chargeFull));
         this.artifactProgress.grayscale = !this.playing || cooling;
         this.artifactCountLabel.string = `×${readyUses}`;
+        // ×N 上涨（0 → 1、1 → 2）那一拍补一圈扩散光环：呼吸只说「现在能放」，说不清「刚到货」。
+        // 只比上一拍的数：`render` 每 0.15s 一次，同一档要连看若干帧，不能每帧都放。
+        const usesBefore = this.artifactUsesApplied;
+        this.artifactUsesApplied = readyUses;
+        if (usesBefore !== null && readyUses > usesBefore) this.startArtifactBurst();
         // 边缘光与图标去灰同一个判据：亮就一起亮，灭就一起灭。
         this.applyArtifactGlow(this.artifactReady);
     }
 
     /**
-     * 神器按钮边缘光的呼吸。
+     * 神器按钮边缘光的呼吸 + 「拿到一次」的爆发推进。
      *
-     * 只在 `artifactReady` 期间跑，每帧只写一个 `UIOpacity.opacity`
+     * 呼吸只在 `artifactReady` 期间跑，每帧只写一个 `UIOpacity.opacity`
      * （环的路径在启动时画一次，之后不动 —— 每帧重画 Graphics 会把整层标脏）。
      * 不用 tween：呼吸是无限循环，tween 要自己接下一段，反而不如一个取模的纯函数清楚。
+     *
+     * 爆发时钟 `artifactClock` **无条件推进**：不可释放时也要能把上一发的扩散收干净。
      */
     protected update(dt: number): void {
-        if (!this.artifactGlowActive) return;
         const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+        this.artifactClock += step;
+        this.advanceArtifactBurst();
+        if (!this.artifactGlowActive) return;
         this.artifactGlowClock += step;
         this.writeArtifactGlowOpacity(zcArtifactGlowOpacity(this.artifactGlowClock));
+    }
+
+    /** 播一次扩散光环：路径只画一次（半径同主光），之后靠节点 scale + UIOpacity 走完 0.45s。*/
+    private startArtifactBurst(): void {
+        const burst = this.artifactBurst;
+        if (!burst || !burst.isValid) return;
+        this.drawArtifactBurst();
+        this.artifactBurstStartedAt = this.artifactClock;
+        burst.node.setScale(1, 1, 1);
+        this.writeArtifactBurstOpacity(ARTIFACT_BURST_START_OPACITY);
+    }
+
+    /** 爆发推进；走完就收干净（缩放回 1、透明度 0），下一发不用先清场。*/
+    private advanceArtifactBurst(): void {
+        const startedAt = this.artifactBurstStartedAt;
+        if (startedAt === null) return;
+        const elapsed = this.artifactClock - startedAt;
+        const burst = this.artifactBurst;
+        if (!burst || !burst.isValid || elapsed >= ARTIFACT_BURST_SECONDS) {
+            this.artifactBurstStartedAt = null;
+            this.writeArtifactBurstOpacity(0);
+            if (burst && burst.isValid) burst.node.setScale(1, 1, 1);
+            return;
+        }
+        const scale = zcArtifactBurstScale(elapsed);
+        burst.node.setScale(scale, scale, 1);
+        this.writeArtifactBurstOpacity(zcArtifactBurstOpacity(elapsed));
+    }
+
+    /**
+     * 画爆发环。半径与主光同一个口径（贴按钮外缘），只在线宽与是否描边不同 ——
+     * 这样「呼吸圈」与「爆发圈」起手同一个位置，视觉上是一圈光被推出去，而不是凭空多一圈。
+     */
+    private drawArtifactBurst(): void {
+        const burst = this.artifactBurst;
+        if (!burst || !burst.isValid) return;
+        const radius = this.artifactGlowRadius();
+        const transform = burst.node.getComponent(UITransform);
+        if (transform) {
+            const size = (radius + ARTIFACT_BURST_WIDTH_PX) * 2 + 2;
+            transform.setContentSize(size, size);
+        }
+        burst.clear();
+        burst.lineWidth = ARTIFACT_BURST_WIDTH_PX;
+        burst.strokeColor = new Color(ARTIFACT_GLOW_RGB.r, ARTIFACT_GLOW_RGB.g, ARTIFACT_GLOW_RGB.b, 255);
+        burst.circle(0, 0, radius);
+        burst.stroke();
+    }
+
+    private writeArtifactBurstOpacity(opacity: number): void {
+        if (opacity === this.artifactBurstApplied) return;
+        this.artifactBurstApplied = opacity;
+        const target = this.artifactBurstOpacity;
+        if (target && target.isValid) target.opacity = opacity;
+    }
+
+    /** 环心半径：贴按钮外缘（按钮宽/2 + 半个线宽）。拿不到尺寸就退回蓝湖稿的 119。*/
+    private artifactGlowRadius(): number {
+        const buttonTransform = this.artifactButton ? this.artifactButton.node.getComponent(UITransform) : null;
+        const buttonWidth = buttonTransform ? buttonTransform.width : 0;
+        return (buttonWidth > 0 ? buttonWidth : 119) / 2 + ARTIFACT_GLOW_WIDTH_PX / 2;
     }
 
     /**
@@ -696,10 +816,8 @@ private fillPlayerRow(node: Node, index: number): void {
     private drawArtifactGlow(): void {
         const glow = this.artifactGlow;
         if (!glow || !glow.isValid) return;
-        const buttonTransform = this.artifactButton ? this.artifactButton.node.getComponent(UITransform) : null;
-        const buttonWidth = buttonTransform ? buttonTransform.width : 0;
         // 拿不到按钮尺寸就退回蓝湖稿的 119：宁可画准，也别画一圈 0 半径的点。
-        const radius = (buttonWidth > 0 ? buttonWidth : 119) / 2 + ARTIFACT_GLOW_WIDTH_PX / 2;
+        const radius = this.artifactGlowRadius();
         const key = `${radius}|${ARTIFACT_GLOW_WIDTH_PX}`;
         if (key === this.artifactGlowDrawnKey) return;
         this.artifactGlowDrawnKey = key;
@@ -886,6 +1004,17 @@ private fillPlayerRow(node: Node, index: number): void {
         if (!(longest > 0)) return;
         const scale = Math.min(1, ARTIFACT_ICON_TARGET_SIZE / longest);
         this.artifactIcon.node.setScale(scale, scale, 1);
+    }
+
+    /**
+     * 神器按钮整颗显隐：功能没开放 / 本局没带神器时**连按钮都不出现**（不是置灰，也不是点了提示）。
+     *
+     * 判据由 `ZCGame.createGame` 合成（`open` 表解锁 ∩ 服务端下发的本方神器 id），
+     * HUD 只负责写 `active`，不做第二套判定。
+     */
+    setArtifactVisible(visible: boolean): void {
+        if (!this.artifactButton.isValid) return;
+        this.artifactButton.node.active = visible;
     }
 
     /**

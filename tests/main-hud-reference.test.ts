@@ -23,17 +23,21 @@ test('主城顶栏玩家信息在 ArenaRoot 中默认显示', () => {
     assert.equal(nodes[0]._active, true, '顶部玩家头像、名称与经验条不能被 prefab 默认隐藏');
 });
 
-test("挑战与联盟页签保持锁定；世界页签解锁并改为大地图（大世界）入口", () => {
-    for (const tab of [MainTab.Shop, MainTab.Hero, MainTab.Role, MainTab.Territory, MainTab.World]) assert.equal(isMainTabLocked(tab), false);
-    assert.equal(isMainTabLocked(MainTab.Challenge), true);
+test('挑战页签开放为冒险入口，联盟默认锁定，世界为大地图入口', () => {
+    for (const tab of [MainTab.Shop, MainTab.Hero, MainTab.Role, MainTab.Territory, MainTab.Challenge, MainTab.World]) {
+        assert.equal(isMainTabLocked(tab), false);
+    }
     assert.equal(isMainTabLocked(MainTab.Alliance), true);
-    assert.deepEqual(mainTabTarget(MainTab.Challenge), { kind: 'locked' });
+    assert.equal(mainTabTarget(MainTab.Challenge)?.kind, 'page');
     assert.deepEqual(mainTabTarget(MainTab.Alliance), { kind: 'locked' });
     assert.deepEqual(mainTabTarget(MainTab.World), { kind: 'overlay' });
-    assert.match(mainTabHost, /button\.setEnabled\(!isMainTabLocked\(type\)\)/);
+    // 锁态由 `this.isTabLocked(tab)` 单一入口给出：静态名单兜底 + `open` 表「解锁条件」覆盖。
+    // 宿主里不许自己判某一格（挑战 / 联盟）—— 表放开联盟（第 30 关）时，代码不用改。
+    assert.match(mainTabHost, /button\.setEnabled\(!this\.isTabLocked\(tab\)\)/);
     assert.match(mainTabHost, /EventMgr\.instance\.emit\(MainTabEvent\.Select/);
     const controller = readFileSync('assets/script/app/main/MainTabController.ts', 'utf8');
-    assert.match(controller, /mainTabTarget/);
+    assert.match(controller, /mainTabTarget\(event\.tab, this\.model\.unlockedTabs\)/,
+        '控制器必须把表判出的已解锁格子带给路由，否则静态名单锁住的联盟点不进去');
     assert.match(controller, /openWorld/);
     assert.equal(existsSync('assets/script/app/bigmap/view/BigMapEntryButton.ts'), false);
 });

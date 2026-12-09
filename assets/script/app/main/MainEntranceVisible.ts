@@ -8,6 +8,11 @@ export interface EntranceCondition {
     /** 缺失/空串 = 整条跳过（不构成约束）。 */
     readonly type?: string;
     readonly param?: { readonly resId?: number; readonly value?: number };
+    /**
+     * 该条件不满足时的提示文案（`open` 表的 `condition#tip` 列）。
+     * 只有「解锁条件」用得上：显示条件不满足时入口整颗不出现，没有可点的东西。
+     */
+    readonly tip?: string;
 }
 
 export interface EntranceVisibleRow {

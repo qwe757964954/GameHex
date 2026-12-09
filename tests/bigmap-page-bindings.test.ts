@@ -46,7 +46,9 @@ class Button { static EventType = { CLICK: 'click' }; interactable = true; }
 class Label { static Overflow = { NONE: 0 }; string = ''; lineHeight = 21; color = { r: 238, g: 235, b: 214, a: 255 }; }
 class Sprite { static SizeMode = { CUSTOM: 0 }; }
 class Widget { bottom = 0; alignmentUpdates = 0; updateAlignment() { this.alignmentUpdates++; } }
-class Graphics { clear() {} roundRect() {} fill() {} stroke() {} }
+// `circle / moveTo / lineTo` 是放置确认按钮（纯 Graphics 画的圆底白勾）要用的：
+// 桩缺这几个方法时，一进摆放态渲染就崩，而平时不摆放态根本跑不到。
+class Graphics { clear() {} roundRect() {} circle() {} moveTo() {} lineTo() {} fill() {} stroke() {} }
 class BaseView { node!: Node; build() {} render() {} setArt() {} setMapOffset() {} }
 class Color { static WHITE = new Color(); }
 const modules = new Map<string, any>();
@@ -389,6 +391,68 @@ test('Layout控件引用私有，宿主只调用展示接口，不持有控件�
         if (!lines[index].includes('@property(')) continue;
         assert.ok(/\)\s+private\s/.test(lines[index]) || /^\s*private\s/.test(lines[index + 1] ?? ''),
             lines[index]);
+    }
+});
+
+test('放置确认按钮只在摆放/移建态出现：落点非法压暗禁点，点了才发 placeConfirm', () => {
+    const { BigMapPageLayout } = load('BigMapPageLayout');
+    const { BigMapTopHud } = load('BigMapTopHud');
+    const { BigMapButton } = load('BigMapButton');
+    const { BigMapBuildRow } = load('BigMapBuildRow');
+    class MainResBarStub {
+        node: Node | null = null;
+        setPortraitFrame(): void {}
+    }
+    const fixture = bigMapPrefabFixture({ 'cc.Node': Node, 'cc.UITransform': Transform, 'cc.Label': Label,
+        'cc.Button': Button, 'cc.Sprite': Sprite, 'cc.Graphics': Graphics, 'cc.Widget': Widget, BigMapPageLayout,
+        BigMapButton, BigMapBuildRow, BigMapTopHud, MainResBar: MainResBarStub, BigMapBaseView: BaseView });
+    instantiate = fixture.instantiate;
+    const layout = fixture.root.getComponent(BigMapPageLayout);
+    layout.onLoad();
+    layout.topHud.onLoad();
+    // 基地态空快照：不摆放/不移建时这颗按钮必须整个不出现。
+    const idle = bigMapViewStateFixture({ ui: { mode: 'base' } });
+    layout.initialize(idle, 0);
+    layout.setArt({ resources: new Map(), hud: new Map(), buildings: new Map() });
+    const intents: mvcEvents.BigMapIntent[] = [];
+    const owner = {};
+    EventMgr.instance.on(mvcEvents.BigMapUiEvent.Intent, (event: mvcEvents.IBigMapIntentEvent) => intents.push(event.intent), owner);
+    try {
+        assert.equal(layout.placeConfirmButton.node.active, false, '什么都不摆时不该出现第二颗按钮');
+
+        // 开始摆放但还没点格子：按钮出现但压暗禁点（没有落点）。
+        const placing = (extra: Record<string, any> = {}) => ({
+            ...idle, ui: { ...idle.ui, pendingBuildingId: 71001, ...extra },
+        });
+        layout.render(placing());
+        assert.equal(layout.placeConfirmButton.node.active, true, '摆放态必须给一颗确认按钮');
+        assert.equal(layout.placeConfirmButton.interactable, false, '没有落点就不能点');
+
+        // 落点在图鉴外（controller 判定放不下）：同样禁点，别让玩家点了才吃 Toast。
+        layout.render(placing({ aimPlotHexId: 11 }));
+        assert.equal(layout.placeConfirmButton.interactable, false, '落点不在 placeableHexIds 里就该禁点');
+        layout.render({ ...placing({ aimPlotHexId: 11 }), placeableHexIds: [8, 11] });
+        assert.equal(layout.placeConfirmButton.interactable, true, '落点合法才可点');
+
+        // 移建态用 `moveableHexIds` 判：两套集合不能混用。
+        const moving = { ...idle, ui: { ...idle.ui, pendingMoveInstanceId: 99, aimPlotHexId: 11 }, moveableHexIds: [11] };
+        layout.render(moving);
+        assert.equal(layout.placeConfirmButton.interactable, true, '移建态按 moveableHexIds 放行');
+        layout.render({ ...moving, moveableHexIds: [8] });
+        assert.equal(layout.placeConfirmButton.interactable, false, '移建态不能拿 placeableHexIds 蒙对');
+
+        // 要进战斗 / 输入锁死时整颗按钮收起，避免和「开战」抢点击。
+        layout.render({ ...placing({ aimPlotHexId: 11 }), placeableHexIds: [11],
+            ui: { ...idle.ui, pendingBuildingId: 71001, aimPlotHexId: 11, enteringBattle: true } });
+        assert.equal(layout.placeConfirmButton.node.active, false, '进战斗时要收起确认按钮');
+
+        // 点击才派发落位意图：拖动过程只改落点，不落位。
+        layout.render({ ...placing({ aimPlotHexId: 11 }), placeableHexIds: [11] });
+        assert.deepEqual(JSON.parse(JSON.stringify(intents)), [], '渲染本身不许发落位意图');
+        layout.placeConfirmButton.node.events.get('click')();
+        assert.deepEqual(JSON.parse(JSON.stringify(intents)), [{ kind: 'placeConfirm' }], '点 ✓ 才发 placeConfirm');
+    } finally {
+        EventMgr.instance.offTarget(owner);
     }
 });
 

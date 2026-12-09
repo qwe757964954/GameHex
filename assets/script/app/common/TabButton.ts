@@ -1,4 +1,4 @@
-import { _decorator, Button, CCFloat, CCInteger, Color, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Button, CCFloat, CCInteger, Color, Component, Label, Node, Sprite, SpriteFrame, UITransform } from 'cc';
 import { RdExprBinding } from '../rd/RedDotBinding';
 import { RedDot } from './RedDot';
 import {
@@ -38,6 +38,9 @@ export class TabButton extends Component {
 
     @property({ type: Sprite, tooltip: '图标：子节点 Icon（选中 / 未选中两态见下面两个字段）' })
     icon: Sprite = null!;
+
+    @property({ type: UITransform, tooltip: 'Icon 的 UITransform：供飞入奖励粒子定位终点' })
+    iconTransform: UITransform = null!;
 
     @property({
         type: Label,
@@ -87,6 +90,8 @@ export class TabButton extends Component {
     /** 未选中态图标的 y（惰性读 prefab 现值，只读一次）。 */
     private baseIconY: number | null = null;
     private rdBinding: RdExprBinding | null = null;
+    /** 最近一次 `setRedDot` 的原始值（`setEnabled` 翻转时用它恢复）。 */
+    private rdCount: number | boolean | null | undefined = 0;
     private onSelect: (() => void) | null = null;
     private isEnabled = true;
     private isSelected = false;
@@ -132,6 +137,27 @@ export class TabButton extends Component {
         this.icon.color = tint;
         this.bg.color = tint;
         this.nameLabel.color = this.isEnabled ? (this.isSelected ? this.onLabelColor : this.offLabelColor) : tint;
+        this.syncRedDotLock();
+    }
+
+    /**
+     * 锁 / 红点互斥：未解锁的格子右上角只留锁图标，红点一律收起（两个角标叠在同一点看不清）。
+     *
+     * 表达式通路不能靠 `setEnabled` 里写一次 0 解决 —— 引擎下一次推送就把红点又点亮了，
+     * 所以真正挡住值的是 `RdExprBinding` 的值闸（见 `gateRedDot`），这里只负责「闸门条件变了」后重写一遍。
+     */
+    private syncRedDotLock(): void {
+        if (!this.redDot || !this.redDot.isValid) return;
+        if (this.rdBinding) {
+            this.rdBinding.refresh();
+            return;
+        }
+        this.redDot.setRedDot(this.isEnabled ? this.rdCount : 0);
+    }
+
+    /** 值闸：锁着恒 0，解锁后放行表达式原值。 */
+    private gateRedDot(value: number): number {
+        return this.isEnabled ? value : 0;
     }
 
     /**
@@ -211,9 +237,11 @@ export class TabButton extends Component {
     /**
      * 直接喂红点计数（`<= 0` 收起）。
      * 与 `bindRedDotExpr` 二选一：需要后端推送自动亮灭的用表达式入口，同步算出来的值用这个。
+     * 未解锁的格子同样不亮（锁与红点互斥，与表达式通路同一口径）。
      */
     setRedDot(count: number | boolean | null | undefined): void {
-        this.redDot.setRedDot(count);
+        this.rdCount = count;
+        this.redDot.setRedDot(this.isEnabled ? count : 0);
     }
 
     /**
@@ -221,10 +249,14 @@ export class TabButton extends Component {
      *
      * - `expr` 为空 / `null` ⇒ 收起红点（与老端 `AddRdExpr` 的 else 分支一致）；
      * - 可反复调用，`RdExprBinding.bind` 会先解绑上一次；
-     * - 表达式第一次 bind 时才进表达式引擎，没配红点的格子零开销。
+     * - 表达式第一次 bind 时才进表达式引擎，没配红点的格子零开销；
+     * - 装的值闸让**未解锁**的格子不亮红点（见 `setEnabled` / `gateRedDot`）。
      */
     bindRedDotExpr(expr: string | null | undefined): void {
-        if (!this.rdBinding) this.rdBinding = new RdExprBinding(this.redDot);
+        if (!this.rdBinding) {
+            this.rdBinding = new RdExprBinding(this.redDot);
+            this.rdBinding.setGate((value) => this.gateRedDot(value));
+        }
         this.rdBinding.bind(expr);
     }
 

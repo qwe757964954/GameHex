@@ -1,4 +1,6 @@
 import { sys } from 'cc';
+import { readRoleRow } from '../../main/MainRoleRow';
+import { toIdString } from '../../net/RequestGuard';
 import type { ITerritoryChapterStore } from './TerritoryModel';
 import type { TerritoryProgressData } from '../model/TerritoryProgress';
 import {
@@ -33,6 +35,14 @@ export class TerritorySaveStoreAdapter implements ITerritoryChapterStore {
 
     saveWallet(chapterId: number, wallet: TerritoryWallet, source: TerritoryChapterSave): TerritoryChapterSave {
         return this.store.saveWallet(chapterId, wallet, source);
+    }
+
+    saveMonsterBoxFailCounts(
+        chapterId: number,
+        counts: Readonly<Record<string, number>>,
+        source: TerritoryChapterSave,
+    ): TerritoryChapterSave {
+        return this.store.saveMonsterBoxFailCounts(chapterId, counts, source);
     }
 
     settleIdleRewards(
@@ -70,4 +80,18 @@ export function createTerritorySaveStore(owner: ITerritorySaveOwner | null): Ter
         getItem: (key) => sys.localStorage.getItem(key),
         setItem: (key, value) => sys.localStorage.setItem(key, value),
     });
+}
+
+/**
+ * 存档 owner（`server:…:role:…` 那个命名空间）。
+ *
+ * 放在这里而不是页面里：领地章节存档与「账号级已通关关卡」必须同一个 owner，
+ * 两处各拼一份迟早会飘（切章后进度就分成两套了）。`ChapterSelectLoader` 原样转出，
+ * 保持既有导入点不变。
+ */
+export function readTerritorySaveOwner(): ITerritorySaveOwner | null {
+    const role = readRoleRow();
+    return role
+        ? { roleId: toIdString(role.id), serverId: toIdString(role.selectServerId) }
+        : null;
 }

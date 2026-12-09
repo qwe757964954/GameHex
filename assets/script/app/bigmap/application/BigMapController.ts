@@ -46,11 +46,14 @@ export class BigMapController extends ControllerBase {
     private visibleCampRefreshPending = false;
     /** 上一轮可见据点查询的时间戳（限速用；`-Infinity` = 还没发过，首轮立即发）。 */
     private lastVisibleRefreshAt = -Infinity;
+    /** 首次进基地的「放主城」提示只发一次，免得玩家关掉后每 500ms 又被塞回来。 */
+    private mainPlacementPrompted = false;
     /** 最近一次发布对应的数据版本与秒刻度：500ms 时钟按它去重。 */
     private lastPublishedVersion = -1;
     private lastPublishedSecond = -Infinity;
     private ui: { -readonly [K in keyof IBigMapUiState]: IBigMapUiState[K] } = {
-        mode: BigMapMode.World, selectedCityId: 0, selectedMonsterId: 0, selectedPlotHexId: -1, selectedBaseHexId: -1,
+        //2026-12-08 用户口径：进大地图默认落在基地界面，世界地图从「探索」进。
+        mode: BigMapMode.Base, selectedCityId: 0, selectedMonsterId: 0, selectedPlotHexId: -1, aimPlotHexId: -1, selectedBaseHexId: -1,
         pendingBuildingId: 0, pendingMoveInstanceId: 0, baseActionPending: false,
         enteringBattle: false, buildMenuVisible: false,
         campRolesVisible: false, campRoleIndex: 0, pendingCampMoveId: 0,
@@ -108,6 +111,7 @@ export class BigMapController extends ControllerBase {
         this.publish();
     }
     private publish(): void {
+        this.ensureMainPlacement();
         this.lastPublishedVersion = this.model.refreshVersion;
         this.lastPublishedSecond = Math.floor((this.options.now ?? Date.now)() / 1000);
         EventMgr.instance.emit(BigMapViewEvent.Render, { state: this.snapshot });
@@ -162,6 +166,7 @@ export class BigMapController extends ControllerBase {
         switch (intent.kind) {
             case BigMapIntent.WorldTap: this.selectWorld(intent.hexId); break;
             case BigMapIntent.PlotTap: this.selectPlot(intent.hexId); break;
+            case BigMapIntent.PlaceConfirm: this.confirmPlacement(); break;
             case BigMapIntent.Build: this.chooseBuilding(intent.buildingKind); break;
             case BigMapIntent.Harvest: void this.runAction(() => this.model.requestHarvest(intent.instanceId)); break;
             case BigMapIntent.MoveBegin: this.beginMove(intent.instanceId); break;
@@ -189,6 +194,24 @@ export class BigMapController extends ControllerBase {
         }
     }
 
+    /**
+     * 首次进基地：还没有主城（联机新号服务端为空）就直接进「自选基地」放置态。
+     *
+     *离线档 `createBigMapBaseState` 会自动落主城，所以只有服务端基地会走到这里；
+     *不这么做的话，空基地上没有任何建筑可点，玩家连「在哪建」都无从下手。
+     */
+    private ensureMainPlacement(): void {
+        if (this.mainPlacementPrompted || this.isDisposed) return;
+        if (this.ui.mode !== BigMapMode.Base) return;
+        //联机基地要等第一次回包：初始化前 `buildings` 天然是空的，那时候判「没有主城」会误进放置态。
+        if (!this.model.serverBaseReady) return;
+        if (this.ui.pendingBuildingId !== 0 || this.ui.pendingMoveInstanceId !== 0) return;
+        if (!this.model.needsMainPlacement()) return;
+        this.mainPlacementPrompted = true;
+        this.ui.pendingBuildingId = this.model.mainBuildingId;
+        this.feedback({ ok: true, message: '选择一片空地放置主城' });
+    }
+
     private switchMode(mode: BigMapMode): void {
         if (mode === this.ui.mode) return;
         this.ui.mode = mode;
@@ -197,7 +220,11 @@ export class BigMapController extends ControllerBase {
         this.clearSelection();
         //进基地只把镜头对准主城，不选中它：`selectedPlotHexId` 一旦有值，
         //`refreshInfoContent` 会立刻弹详情，玩家还没看清布局就被一张模态糊住。
-        const main = mode === BigMapMode.Base ? this.model.plotCells().find((plot) => plot.buildingId === this.model.mainBuildingId) : null;
+        //多格主城占 3 格，覆盖格也带 `buildingId` —— 只认锚点格，否则镜头会飘到足迹边缘。
+        const main = mode === BigMapMode.Base
+            ? this.model.plotCells().find((plot) => plot.buildingId === this.model.mainBuildingId
+                && plot.hexId === plot.anchorHexId)
+            : null;
         this.publish();
         if (main) this.command({ kind: BigMapViewCommand.FocusBase, hexId: main.hexId });
     }
@@ -206,6 +233,7 @@ export class BigMapController extends ControllerBase {
         this.ui.campRoleIndex = 0;
         this.ui.pendingCampMoveId = 0;
         this.ui.pendingMoveInstanceId = 0;
+        this.ui.aimPlotHexId = -1;
         this.ui.selectedCityId = 0;
         this.ui.selectedMonsterId = 0;
         this.ui.selectedPlotHexId = -1;
@@ -246,24 +274,53 @@ export class BigMapController extends ControllerBase {
         this.publish();
     }
     private selectPlot(hexId: number): void {
-        //排查用：能确认「点了格子」有没有真的进到控制器，以及当前是不是摆放态。
-        //只有 `pendingBuildingId !== 0` 才会发 `CmdSlgBuildReqMsg`，这行日志是最后一段盲区。
-        console.log(`[BigMap] plotTap ${hexId} pendingBuilding=${this.ui.pendingBuildingId}`
-            + ` pendingMove=${this.ui.pendingMoveInstanceId}`);
-        const moveId = this.ui.pendingMoveInstanceId;
-        if (moveId !== 0) {
-            if (hexId === this.ui.selectedPlotHexId) { this.ui.pendingMoveInstanceId = 0; this.publish(); return; }
-            void this.runAction(() => this.model.requestMove(moveId, hexId), () => { this.ui.pendingMoveInstanceId = 0; });
+        //2026-12-08 用户口径（自选基地 UE）：拖动只负责「选落点」，落位必须点那颗 ✓。
+        //所以摆放 / 搬移态在这里只记落点（`aimPlotHexId`），真正的写请求走 {@link confirmPlacement}。
+        if (this.ui.pendingMoveInstanceId !== 0) {
+            //点原格 = 放弃这次搬移：`selectedPlotHexId` 在拖拽期间一直是原格，所以这条判定和以前一致。
+            if (hexId === this.ui.selectedPlotHexId) {
+                this.ui.pendingMoveInstanceId = 0;
+                this.ui.aimPlotHexId = -1;
+                this.publish();
+                return;
+            }
+            this.ui.aimPlotHexId = hexId;
+            this.publish();
+            return;
+        }
+        if (this.ui.pendingBuildingId !== 0) {
+            this.ui.aimPlotHexId = hexId;
+            this.publish();
             return;
         }
         this.ui.selectedPlotHexId = hexId;
-        if (this.ui.pendingBuildingId !== 0) {
-            const id = this.ui.pendingBuildingId;
-            void this.runAction(() => this.model.requestBuild(hexId, id), () => { this.ui.pendingBuildingId = 0; });
-            return;
-        }
         this.ui.buildMenuVisible = this.model.plotDetail(hexId) === null;
         this.publish();
+    }
+
+    /**
+     * 点 ✓ 落位：建造 / 搬移共用唯一入口。
+     *
+     *落点是松手时吸附的 `aimPlotHexId`；没吸到格（点在场外）就不发写请求，
+     *免得「什么都没选就点确认」直接报一条服务端错误。
+     */
+    private confirmPlacement(): void {
+        const hexId = this.ui.aimPlotHexId;
+        if (hexId < 0) return;
+        const moveId = this.ui.pendingMoveInstanceId;
+        if (moveId !== 0) {
+            void this.runAction(() => this.model.requestMove(moveId, hexId), () => {
+                this.ui.pendingMoveInstanceId = 0;
+                this.ui.aimPlotHexId = -1;
+            });
+            return;
+        }
+        const id = this.ui.pendingBuildingId;
+        if (id === 0) return;
+        void this.runAction(() => this.model.requestBuild(hexId, id), () => {
+            this.ui.pendingBuildingId = 0;
+            this.ui.aimPlotHexId = -1;
+        });
     }
 
     /**

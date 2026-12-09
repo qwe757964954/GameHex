@@ -13,6 +13,8 @@ export interface IMainTabSelectEvent {
 export enum MainTabOutput {
     ShowPage = 'showPage',
     RenderNav = 'renderNav',
+    /** `open` 表算出新的底栏锁态（与 `RenderNav` 分开：锁态变化不需要重画页面）。 */
+    FeatureLocks = 'featureLocks',
     Failed = 'failed',
 }
 
@@ -21,4 +23,8 @@ export enum MainTabOutput {
 export type MainTabOutputEvent<T = unknown> =
     | { readonly kind: MainTabOutput.ShowPage; readonly tab: number; readonly page: T }
     | { readonly kind: MainTabOutput.RenderNav; readonly tab: number }
+    | {
+        readonly kind: MainTabOutput.FeatureLocks;
+        readonly locks: ReadonlyMap<number, import('./FeatureUnlock').FeatureLockState>;
+    }
     | { readonly kind: MainTabOutput.Failed; readonly tab: number; readonly error: unknown };

@@ -115405,6 +115405,7 @@ $root.com = (function() {
                      * @property {number} defenseHp SlgGameCameRoleInfo defenseHp
                      * @property {number} pos SlgGameCameRoleInfo pos
                      * @property {number} buildLevel SlgGameCameRoleInfo buildLevel
+                     * @property {number|null} [buildSkin] SlgGameCameRoleInfo buildSkin
                      */
 
                     /**
@@ -115479,6 +115480,14 @@ $root.com = (function() {
                     SlgGameCameRoleInfo.prototype.buildLevel = 0;
 
                     /**
+                     * SlgGameCameRoleInfo buildSkin.
+                     * @member {number} buildSkin
+                     * @memberof com.xkhy.tafang.cmd.SlgGameCameRoleInfo
+                     * @instance
+                     */
+                    SlgGameCameRoleInfo.prototype.buildSkin = 0;
+
+                    /**
                      * Creates a new SlgGameCameRoleInfo instance using the specified properties.
                      * @function create
                      * @memberof com.xkhy.tafang.cmd.SlgGameCameRoleInfo
@@ -115513,6 +115522,8 @@ $root.com = (function() {
                         writer.uint32(/* id 5, wireType 0 =*/40).uint32(message.defenseHp);
                         writer.uint32(/* id 6, wireType 0 =*/48).uint32(message.pos);
                         writer.uint32(/* id 7, wireType 0 =*/56).uint32(message.buildLevel);
+                        if (message.buildSkin != null && Object.hasOwnProperty.call(message, "buildSkin"))
+                            writer.uint32(/* id 8, wireType 0 =*/64).uint32(message.buildSkin);
                         return writer;
                     };
 
@@ -115566,6 +115577,10 @@ $root.com = (function() {
                                 }
                             case 7: {
                                     message.buildLevel = reader.uint32();
+                                    break;
+                                }
+                            case 8: {
+                                    message.buildSkin = reader.uint32();
                                     break;
                                 }
                             default:
@@ -126208,6 +126223,3742 @@ $root.com = (function() {
                 })();
 
                 /**
+                 * CmdRankMatchTargetType enum.
+                 * @name com.xkhy.tafang.cmd.CmdRankMatchTargetType
+                 * @enum {number}
+                 * @property {number} RANK_MATCH_TARGET_REAL=1 RANK_MATCH_TARGET_REAL value
+                 * @property {number} RANK_MATCH_TARGET_NPC=2 RANK_MATCH_TARGET_NPC value
+                 */
+                cmd.CmdRankMatchTargetType = (function() {
+                    var valuesById = {}, values = Object.create(valuesById);
+                    values[valuesById[1] = "RANK_MATCH_TARGET_REAL"] = 1;
+                    values[valuesById[2] = "RANK_MATCH_TARGET_NPC"] = 2;
+                    return values;
+                })();
+
+                /**
+                 * CmdRankMatchReportType enum.
+                 * @name com.xkhy.tafang.cmd.CmdRankMatchReportType
+                 * @enum {number}
+                 * @property {number} RANK_MATCH_REPORT_ATTACK=1 RANK_MATCH_REPORT_ATTACK value
+                 * @property {number} RANK_MATCH_REPORT_DEFEND=2 RANK_MATCH_REPORT_DEFEND value
+                 */
+                cmd.CmdRankMatchReportType = (function() {
+                    var valuesById = {}, values = Object.create(valuesById);
+                    values[valuesById[1] = "RANK_MATCH_REPORT_ATTACK"] = 1;
+                    values[valuesById[2] = "RANK_MATCH_REPORT_DEFEND"] = 2;
+                    return values;
+                })();
+
+                cmd.CmdRankMatchDefenseInfo = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchDefenseInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchDefenseInfo
+                     * @property {Array.<number>|null} [heroIds] CmdRankMatchDefenseInfo heroIds
+                     * @property {number|null} [artifactId] CmdRankMatchDefenseInfo artifactId
+                     * @property {number|null} [artifactLevel] CmdRankMatchDefenseInfo artifactLevel
+                     * @property {number|null} [wallLevel] CmdRankMatchDefenseInfo wallLevel
+                     * @property {Long|null} [power] CmdRankMatchDefenseInfo power
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchDefenseInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchDefenseInfo.
+                     * @implements ICmdRankMatchDefenseInfo
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchDefenseInfo=} [properties] Properties to set
+                     */
+                    function CmdRankMatchDefenseInfo(properties) {
+                        this.heroIds = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchDefenseInfo heroIds.
+                     * @member {Array.<number>} heroIds
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo
+                     * @instance
+                     */
+                    CmdRankMatchDefenseInfo.prototype.heroIds = $util.emptyArray;
+
+                    /**
+                     * CmdRankMatchDefenseInfo artifactId.
+                     * @member {number} artifactId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo
+                     * @instance
+                     */
+                    CmdRankMatchDefenseInfo.prototype.artifactId = 0;
+
+                    /**
+                     * CmdRankMatchDefenseInfo artifactLevel.
+                     * @member {number} artifactLevel
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo
+                     * @instance
+                     */
+                    CmdRankMatchDefenseInfo.prototype.artifactLevel = 0;
+
+                    /**
+                     * CmdRankMatchDefenseInfo wallLevel.
+                     * @member {number} wallLevel
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo
+                     * @instance
+                     */
+                    CmdRankMatchDefenseInfo.prototype.wallLevel = 0;
+
+                    /**
+                     * CmdRankMatchDefenseInfo power.
+                     * @member {Long} power
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo
+                     * @instance
+                     */
+                    CmdRankMatchDefenseInfo.prototype.power = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * Creates a new CmdRankMatchDefenseInfo instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchDefenseInfo=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo} CmdRankMatchDefenseInfo instance
+                     */
+                    CmdRankMatchDefenseInfo.create = function create(properties) {
+                        return new CmdRankMatchDefenseInfo(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchDefenseInfo message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo} message CmdRankMatchDefenseInfo message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchDefenseInfo.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.heroIds != null && message.heroIds.length)
+                            for (var i = 0; i < message.heroIds.length; ++i)
+                                writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.heroIds[i]);
+                        if (message.artifactId != null && Object.hasOwnProperty.call(message, "artifactId"))
+                            writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.artifactId);
+                        if (message.artifactLevel != null && Object.hasOwnProperty.call(message, "artifactLevel"))
+                            writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.artifactLevel);
+                        if (message.wallLevel != null && Object.hasOwnProperty.call(message, "wallLevel"))
+                            writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.wallLevel);
+                        if (message.power != null && Object.hasOwnProperty.call(message, "power"))
+                            writer.uint32(/* id 5, wireType 0 =*/40).uint64(message.power);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchDefenseInfo message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo} CmdRankMatchDefenseInfo
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchDefenseInfo.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    if (!(message.heroIds && message.heroIds.length))
+                                        message.heroIds = [];
+                                    if ((tag & 7) === 2) {
+                                        var end2 = reader.uint32() + reader.pos;
+                                        while (reader.pos < end2)
+                                            message.heroIds.push(reader.uint32());
+                                    } else
+                                        message.heroIds.push(reader.uint32());
+                                    break;
+                                }
+                            case 2: {
+                                    message.artifactId = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.artifactLevel = reader.uint32();
+                                    break;
+                                }
+                            case 4: {
+                                    message.wallLevel = reader.uint32();
+                                    break;
+                                }
+                            case 5: {
+                                    message.power = reader.uint64();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchDefenseInfo
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchDefenseInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo";
+                    };
+
+                    return CmdRankMatchDefenseInfo;
+                })();
+
+                cmd.CmdRankMatchData = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchData.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchData
+                     * @property {number} point CmdRankMatchData point
+                     * @property {number} rank CmdRankMatchData rank
+                     * @property {number} gradeId CmdRankMatchData gradeId
+                     * @property {number} titleId CmdRankMatchData titleId
+                     * @property {number} seasonId CmdRankMatchData seasonId
+                     * @property {Long} seasonEndTime CmdRankMatchData seasonEndTime
+                     * @property {number} bestRank CmdRankMatchData bestRank
+                     * @property {boolean} unlocked CmdRankMatchData unlocked
+                     * @property {number} winCount CmdRankMatchData winCount
+                     * @property {number} loseCount CmdRankMatchData loseCount
+                     * @property {number} challengeLeft CmdRankMatchData challengeLeft
+                     * @property {com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo|null} [defense] CmdRankMatchData defense
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchData.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchData.
+                     * @implements ICmdRankMatchData
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchData=} [properties] Properties to set
+                     */
+                    function CmdRankMatchData(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchData point.
+                     * @member {number} point
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @instance
+                     */
+                    CmdRankMatchData.prototype.point = 0;
+
+                    /**
+                     * CmdRankMatchData rank.
+                     * @member {number} rank
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @instance
+                     */
+                    CmdRankMatchData.prototype.rank = 0;
+
+                    /**
+                     * CmdRankMatchData gradeId.
+                     * @member {number} gradeId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @instance
+                     */
+                    CmdRankMatchData.prototype.gradeId = 0;
+
+                    /**
+                     * CmdRankMatchData titleId.
+                     * @member {number} titleId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @instance
+                     */
+                    CmdRankMatchData.prototype.titleId = 0;
+
+                    /**
+                     * CmdRankMatchData seasonId.
+                     * @member {number} seasonId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @instance
+                     */
+                    CmdRankMatchData.prototype.seasonId = 0;
+
+                    /**
+                     * CmdRankMatchData seasonEndTime.
+                     * @member {Long} seasonEndTime
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @instance
+                     */
+                    CmdRankMatchData.prototype.seasonEndTime = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * CmdRankMatchData bestRank.
+                     * @member {number} bestRank
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @instance
+                     */
+                    CmdRankMatchData.prototype.bestRank = 0;
+
+                    /**
+                     * CmdRankMatchData unlocked.
+                     * @member {boolean} unlocked
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @instance
+                     */
+                    CmdRankMatchData.prototype.unlocked = false;
+
+                    /**
+                     * CmdRankMatchData winCount.
+                     * @member {number} winCount
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @instance
+                     */
+                    CmdRankMatchData.prototype.winCount = 0;
+
+                    /**
+                     * CmdRankMatchData loseCount.
+                     * @member {number} loseCount
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @instance
+                     */
+                    CmdRankMatchData.prototype.loseCount = 0;
+
+                    /**
+                     * CmdRankMatchData challengeLeft.
+                     * @member {number} challengeLeft
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @instance
+                     */
+                    CmdRankMatchData.prototype.challengeLeft = 0;
+
+                    /**
+                     * CmdRankMatchData defense.
+                     * @member {com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo|null|undefined} defense
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @instance
+                     */
+                    CmdRankMatchData.prototype.defense = null;
+
+                    /**
+                     * Creates a new CmdRankMatchData instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchData=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchData} CmdRankMatchData instance
+                     */
+                    CmdRankMatchData.create = function create(properties) {
+                        return new CmdRankMatchData(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchData message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchData.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchData} message CmdRankMatchData message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchData.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.point);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.rank);
+                        writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.gradeId);
+                        writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.titleId);
+                        writer.uint32(/* id 5, wireType 0 =*/40).uint32(message.seasonId);
+                        writer.uint32(/* id 6, wireType 0 =*/48).uint64(message.seasonEndTime);
+                        writer.uint32(/* id 7, wireType 0 =*/56).uint32(message.bestRank);
+                        writer.uint32(/* id 8, wireType 0 =*/64).bool(message.unlocked);
+                        writer.uint32(/* id 9, wireType 0 =*/72).uint32(message.winCount);
+                        writer.uint32(/* id 10, wireType 0 =*/80).uint32(message.loseCount);
+                        writer.uint32(/* id 11, wireType 0 =*/88).uint32(message.challengeLeft);
+                        if (message.defense != null && Object.hasOwnProperty.call(message, "defense"))
+                            $root.com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo.encode(message.defense, writer.uint32(/* id 12, wireType 2 =*/98).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchData message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchData} CmdRankMatchData
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchData.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchData();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.point = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.rank = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.gradeId = reader.uint32();
+                                    break;
+                                }
+                            case 4: {
+                                    message.titleId = reader.uint32();
+                                    break;
+                                }
+                            case 5: {
+                                    message.seasonId = reader.uint32();
+                                    break;
+                                }
+                            case 6: {
+                                    message.seasonEndTime = reader.uint64();
+                                    break;
+                                }
+                            case 7: {
+                                    message.bestRank = reader.uint32();
+                                    break;
+                                }
+                            case 8: {
+                                    message.unlocked = reader.bool();
+                                    break;
+                                }
+                            case 9: {
+                                    message.winCount = reader.uint32();
+                                    break;
+                                }
+                            case 10: {
+                                    message.loseCount = reader.uint32();
+                                    break;
+                                }
+                            case 11: {
+                                    message.challengeLeft = reader.uint32();
+                                    break;
+                                }
+                            case 12: {
+                                    message.defense = $root.com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("point"))
+                            throw $util.ProtocolError("missing required 'point'", { instance: message });
+                        if (!message.hasOwnProperty("rank"))
+                            throw $util.ProtocolError("missing required 'rank'", { instance: message });
+                        if (!message.hasOwnProperty("gradeId"))
+                            throw $util.ProtocolError("missing required 'gradeId'", { instance: message });
+                        if (!message.hasOwnProperty("titleId"))
+                            throw $util.ProtocolError("missing required 'titleId'", { instance: message });
+                        if (!message.hasOwnProperty("seasonId"))
+                            throw $util.ProtocolError("missing required 'seasonId'", { instance: message });
+                        if (!message.hasOwnProperty("seasonEndTime"))
+                            throw $util.ProtocolError("missing required 'seasonEndTime'", { instance: message });
+                        if (!message.hasOwnProperty("bestRank"))
+                            throw $util.ProtocolError("missing required 'bestRank'", { instance: message });
+                        if (!message.hasOwnProperty("unlocked"))
+                            throw $util.ProtocolError("missing required 'unlocked'", { instance: message });
+                        if (!message.hasOwnProperty("winCount"))
+                            throw $util.ProtocolError("missing required 'winCount'", { instance: message });
+                        if (!message.hasOwnProperty("loseCount"))
+                            throw $util.ProtocolError("missing required 'loseCount'", { instance: message });
+                        if (!message.hasOwnProperty("challengeLeft"))
+                            throw $util.ProtocolError("missing required 'challengeLeft'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchData
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchData.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchData";
+                    };
+
+                    return CmdRankMatchData;
+                })();
+
+                cmd.CmdRankMatchTarget = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchTarget.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchTarget
+                     * @property {number} slot CmdRankMatchTarget slot
+                     * @property {number} type CmdRankMatchTarget type
+                     * @property {string|null} [uid] CmdRankMatchTarget uid
+                     * @property {string} name CmdRankMatchTarget name
+                     * @property {Long|null} [avatar] CmdRankMatchTarget avatar
+                     * @property {Long|null} [headFrame] CmdRankMatchTarget headFrame
+                     * @property {number} gradeId CmdRankMatchTarget gradeId
+                     * @property {number} point CmdRankMatchTarget point
+                     * @property {Long} attack CmdRankMatchTarget attack
+                     * @property {Long} power CmdRankMatchTarget power
+                     * @property {number} expectScore CmdRankMatchTarget expectScore
+                     * @property {boolean} canChallenge CmdRankMatchTarget canChallenge
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchTarget.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchTarget.
+                     * @implements ICmdRankMatchTarget
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchTarget=} [properties] Properties to set
+                     */
+                    function CmdRankMatchTarget(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchTarget slot.
+                     * @member {number} slot
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @instance
+                     */
+                    CmdRankMatchTarget.prototype.slot = 0;
+
+                    /**
+                     * CmdRankMatchTarget type.
+                     * @member {number} type
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @instance
+                     */
+                    CmdRankMatchTarget.prototype.type = 0;
+
+                    /**
+                     * CmdRankMatchTarget uid.
+                     * @member {string} uid
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @instance
+                     */
+                    CmdRankMatchTarget.prototype.uid = "";
+
+                    /**
+                     * CmdRankMatchTarget name.
+                     * @member {string} name
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @instance
+                     */
+                    CmdRankMatchTarget.prototype.name = "";
+
+                    /**
+                     * CmdRankMatchTarget avatar.
+                     * @member {Long} avatar
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @instance
+                     */
+                    CmdRankMatchTarget.prototype.avatar = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * CmdRankMatchTarget headFrame.
+                     * @member {Long} headFrame
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @instance
+                     */
+                    CmdRankMatchTarget.prototype.headFrame = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * CmdRankMatchTarget gradeId.
+                     * @member {number} gradeId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @instance
+                     */
+                    CmdRankMatchTarget.prototype.gradeId = 0;
+
+                    /**
+                     * CmdRankMatchTarget point.
+                     * @member {number} point
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @instance
+                     */
+                    CmdRankMatchTarget.prototype.point = 0;
+
+                    /**
+                     * CmdRankMatchTarget attack.
+                     * @member {Long} attack
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @instance
+                     */
+                    CmdRankMatchTarget.prototype.attack = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * CmdRankMatchTarget power.
+                     * @member {Long} power
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @instance
+                     */
+                    CmdRankMatchTarget.prototype.power = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * CmdRankMatchTarget expectScore.
+                     * @member {number} expectScore
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @instance
+                     */
+                    CmdRankMatchTarget.prototype.expectScore = 0;
+
+                    /**
+                     * CmdRankMatchTarget canChallenge.
+                     * @member {boolean} canChallenge
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @instance
+                     */
+                    CmdRankMatchTarget.prototype.canChallenge = false;
+
+                    /**
+                     * Creates a new CmdRankMatchTarget instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchTarget=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchTarget} CmdRankMatchTarget instance
+                     */
+                    CmdRankMatchTarget.create = function create(properties) {
+                        return new CmdRankMatchTarget(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchTarget message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchTarget.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchTarget} message CmdRankMatchTarget message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchTarget.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.slot);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.type);
+                        if (message.uid != null && Object.hasOwnProperty.call(message, "uid"))
+                            writer.uint32(/* id 3, wireType 2 =*/26).string(message.uid);
+                        writer.uint32(/* id 4, wireType 2 =*/34).string(message.name);
+                        if (message.avatar != null && Object.hasOwnProperty.call(message, "avatar"))
+                            writer.uint32(/* id 5, wireType 0 =*/40).uint64(message.avatar);
+                        if (message.headFrame != null && Object.hasOwnProperty.call(message, "headFrame"))
+                            writer.uint32(/* id 6, wireType 0 =*/48).uint64(message.headFrame);
+                        writer.uint32(/* id 7, wireType 0 =*/56).uint32(message.gradeId);
+                        writer.uint32(/* id 8, wireType 0 =*/64).uint32(message.point);
+                        writer.uint32(/* id 9, wireType 0 =*/72).uint64(message.attack);
+                        writer.uint32(/* id 10, wireType 0 =*/80).uint64(message.power);
+                        writer.uint32(/* id 11, wireType 0 =*/88).uint32(message.expectScore);
+                        writer.uint32(/* id 12, wireType 0 =*/96).bool(message.canChallenge);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchTarget message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchTarget} CmdRankMatchTarget
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchTarget.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchTarget();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.slot = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.type = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.uid = reader.string();
+                                    break;
+                                }
+                            case 4: {
+                                    message.name = reader.string();
+                                    break;
+                                }
+                            case 5: {
+                                    message.avatar = reader.uint64();
+                                    break;
+                                }
+                            case 6: {
+                                    message.headFrame = reader.uint64();
+                                    break;
+                                }
+                            case 7: {
+                                    message.gradeId = reader.uint32();
+                                    break;
+                                }
+                            case 8: {
+                                    message.point = reader.uint32();
+                                    break;
+                                }
+                            case 9: {
+                                    message.attack = reader.uint64();
+                                    break;
+                                }
+                            case 10: {
+                                    message.power = reader.uint64();
+                                    break;
+                                }
+                            case 11: {
+                                    message.expectScore = reader.uint32();
+                                    break;
+                                }
+                            case 12: {
+                                    message.canChallenge = reader.bool();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("slot"))
+                            throw $util.ProtocolError("missing required 'slot'", { instance: message });
+                        if (!message.hasOwnProperty("type"))
+                            throw $util.ProtocolError("missing required 'type'", { instance: message });
+                        if (!message.hasOwnProperty("name"))
+                            throw $util.ProtocolError("missing required 'name'", { instance: message });
+                        if (!message.hasOwnProperty("gradeId"))
+                            throw $util.ProtocolError("missing required 'gradeId'", { instance: message });
+                        if (!message.hasOwnProperty("point"))
+                            throw $util.ProtocolError("missing required 'point'", { instance: message });
+                        if (!message.hasOwnProperty("attack"))
+                            throw $util.ProtocolError("missing required 'attack'", { instance: message });
+                        if (!message.hasOwnProperty("power"))
+                            throw $util.ProtocolError("missing required 'power'", { instance: message });
+                        if (!message.hasOwnProperty("expectScore"))
+                            throw $util.ProtocolError("missing required 'expectScore'", { instance: message });
+                        if (!message.hasOwnProperty("canChallenge"))
+                            throw $util.ProtocolError("missing required 'canChallenge'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchTarget
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchTarget
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchTarget.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchTarget";
+                    };
+
+                    return CmdRankMatchTarget;
+                })();
+
+                cmd.CmdRankMatchRankItem = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchRankItem.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchRankItem
+                     * @property {Long} uid CmdRankMatchRankItem uid
+                     * @property {string} name CmdRankMatchRankItem name
+                     * @property {Long|null} [avatar] CmdRankMatchRankItem avatar
+                     * @property {number} gradeId CmdRankMatchRankItem gradeId
+                     * @property {number} point CmdRankMatchRankItem point
+                     * @property {number} rank CmdRankMatchRankItem rank
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchRankItem.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchRankItem.
+                     * @implements ICmdRankMatchRankItem
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchRankItem=} [properties] Properties to set
+                     */
+                    function CmdRankMatchRankItem(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchRankItem uid.
+                     * @member {Long} uid
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankItem
+                     * @instance
+                     */
+                    CmdRankMatchRankItem.prototype.uid = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * CmdRankMatchRankItem name.
+                     * @member {string} name
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankItem
+                     * @instance
+                     */
+                    CmdRankMatchRankItem.prototype.name = "";
+
+                    /**
+                     * CmdRankMatchRankItem avatar.
+                     * @member {Long} avatar
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankItem
+                     * @instance
+                     */
+                    CmdRankMatchRankItem.prototype.avatar = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * CmdRankMatchRankItem gradeId.
+                     * @member {number} gradeId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankItem
+                     * @instance
+                     */
+                    CmdRankMatchRankItem.prototype.gradeId = 0;
+
+                    /**
+                     * CmdRankMatchRankItem point.
+                     * @member {number} point
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankItem
+                     * @instance
+                     */
+                    CmdRankMatchRankItem.prototype.point = 0;
+
+                    /**
+                     * CmdRankMatchRankItem rank.
+                     * @member {number} rank
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankItem
+                     * @instance
+                     */
+                    CmdRankMatchRankItem.prototype.rank = 0;
+
+                    /**
+                     * Creates a new CmdRankMatchRankItem instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankItem
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchRankItem=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchRankItem} CmdRankMatchRankItem instance
+                     */
+                    CmdRankMatchRankItem.create = function create(properties) {
+                        return new CmdRankMatchRankItem(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchRankItem message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchRankItem.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankItem
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchRankItem} message CmdRankMatchRankItem message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchRankItem.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.uid);
+                        writer.uint32(/* id 2, wireType 2 =*/18).string(message.name);
+                        if (message.avatar != null && Object.hasOwnProperty.call(message, "avatar"))
+                            writer.uint32(/* id 3, wireType 0 =*/24).uint64(message.avatar);
+                        writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.gradeId);
+                        writer.uint32(/* id 5, wireType 0 =*/40).uint32(message.point);
+                        writer.uint32(/* id 6, wireType 0 =*/48).uint32(message.rank);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchRankItem message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankItem
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchRankItem} CmdRankMatchRankItem
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchRankItem.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchRankItem();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.uid = reader.uint64();
+                                    break;
+                                }
+                            case 2: {
+                                    message.name = reader.string();
+                                    break;
+                                }
+                            case 3: {
+                                    message.avatar = reader.uint64();
+                                    break;
+                                }
+                            case 4: {
+                                    message.gradeId = reader.uint32();
+                                    break;
+                                }
+                            case 5: {
+                                    message.point = reader.uint32();
+                                    break;
+                                }
+                            case 6: {
+                                    message.rank = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("uid"))
+                            throw $util.ProtocolError("missing required 'uid'", { instance: message });
+                        if (!message.hasOwnProperty("name"))
+                            throw $util.ProtocolError("missing required 'name'", { instance: message });
+                        if (!message.hasOwnProperty("gradeId"))
+                            throw $util.ProtocolError("missing required 'gradeId'", { instance: message });
+                        if (!message.hasOwnProperty("point"))
+                            throw $util.ProtocolError("missing required 'point'", { instance: message });
+                        if (!message.hasOwnProperty("rank"))
+                            throw $util.ProtocolError("missing required 'rank'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchRankItem
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankItem
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchRankItem.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchRankItem";
+                    };
+
+                    return CmdRankMatchRankItem;
+                })();
+
+                cmd.CmdRankMatchBattleResultInfo = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchBattleResultInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchBattleResultInfo
+                     * @property {number} scoreDelta CmdRankMatchBattleResultInfo scoreDelta
+                     * @property {number} basePoint CmdRankMatchBattleResultInfo basePoint
+                     * @property {number} targetType CmdRankMatchBattleResultInfo targetType
+                     * @property {number} newPoint CmdRankMatchBattleResultInfo newPoint
+                     * @property {number} newRank CmdRankMatchBattleResultInfo newRank
+                     * @property {number} rankChange CmdRankMatchBattleResultInfo rankChange
+                     * @property {number} newGradeId CmdRankMatchBattleResultInfo newGradeId
+                     * @property {boolean} isPromote CmdRankMatchBattleResultInfo isPromote
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdGoods>|null} [firstReward] CmdRankMatchBattleResultInfo firstReward
+                     * @property {boolean} isUnlockFormal CmdRankMatchBattleResultInfo isUnlockFormal
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchBattleResultInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchBattleResultInfo.
+                     * @implements ICmdRankMatchBattleResultInfo
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchBattleResultInfo=} [properties] Properties to set
+                     */
+                    function CmdRankMatchBattleResultInfo(properties) {
+                        this.firstReward = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchBattleResultInfo scoreDelta.
+                     * @member {number} scoreDelta
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @instance
+                     */
+                    CmdRankMatchBattleResultInfo.prototype.scoreDelta = 0;
+
+                    /**
+                     * CmdRankMatchBattleResultInfo basePoint.
+                     * @member {number} basePoint
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @instance
+                     */
+                    CmdRankMatchBattleResultInfo.prototype.basePoint = 0;
+
+                    /**
+                     * CmdRankMatchBattleResultInfo targetType.
+                     * @member {number} targetType
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @instance
+                     */
+                    CmdRankMatchBattleResultInfo.prototype.targetType = 0;
+
+                    /**
+                     * CmdRankMatchBattleResultInfo newPoint.
+                     * @member {number} newPoint
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @instance
+                     */
+                    CmdRankMatchBattleResultInfo.prototype.newPoint = 0;
+
+                    /**
+                     * CmdRankMatchBattleResultInfo newRank.
+                     * @member {number} newRank
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @instance
+                     */
+                    CmdRankMatchBattleResultInfo.prototype.newRank = 0;
+
+                    /**
+                     * CmdRankMatchBattleResultInfo rankChange.
+                     * @member {number} rankChange
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @instance
+                     */
+                    CmdRankMatchBattleResultInfo.prototype.rankChange = 0;
+
+                    /**
+                     * CmdRankMatchBattleResultInfo newGradeId.
+                     * @member {number} newGradeId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @instance
+                     */
+                    CmdRankMatchBattleResultInfo.prototype.newGradeId = 0;
+
+                    /**
+                     * CmdRankMatchBattleResultInfo isPromote.
+                     * @member {boolean} isPromote
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @instance
+                     */
+                    CmdRankMatchBattleResultInfo.prototype.isPromote = false;
+
+                    /**
+                     * CmdRankMatchBattleResultInfo firstReward.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdGoods>} firstReward
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @instance
+                     */
+                    CmdRankMatchBattleResultInfo.prototype.firstReward = $util.emptyArray;
+
+                    /**
+                     * CmdRankMatchBattleResultInfo isUnlockFormal.
+                     * @member {boolean} isUnlockFormal
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @instance
+                     */
+                    CmdRankMatchBattleResultInfo.prototype.isUnlockFormal = false;
+
+                    /**
+                     * Creates a new CmdRankMatchBattleResultInfo instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchBattleResultInfo=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo} CmdRankMatchBattleResultInfo instance
+                     */
+                    CmdRankMatchBattleResultInfo.create = function create(properties) {
+                        return new CmdRankMatchBattleResultInfo(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchBattleResultInfo message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo} message CmdRankMatchBattleResultInfo message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchBattleResultInfo.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).sint32(message.scoreDelta);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.basePoint);
+                        writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.targetType);
+                        writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.newPoint);
+                        writer.uint32(/* id 5, wireType 0 =*/40).uint32(message.newRank);
+                        writer.uint32(/* id 6, wireType 0 =*/48).sint32(message.rankChange);
+                        writer.uint32(/* id 7, wireType 0 =*/56).uint32(message.newGradeId);
+                        writer.uint32(/* id 8, wireType 0 =*/64).bool(message.isPromote);
+                        if (message.firstReward != null && message.firstReward.length)
+                            for (var i = 0; i < message.firstReward.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdGoods.encode(message.firstReward[i], writer.uint32(/* id 9, wireType 2 =*/74).fork(), q + 1).ldelim();
+                        writer.uint32(/* id 10, wireType 0 =*/80).bool(message.isUnlockFormal);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchBattleResultInfo message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo} CmdRankMatchBattleResultInfo
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchBattleResultInfo.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.scoreDelta = reader.sint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.basePoint = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.targetType = reader.uint32();
+                                    break;
+                                }
+                            case 4: {
+                                    message.newPoint = reader.uint32();
+                                    break;
+                                }
+                            case 5: {
+                                    message.newRank = reader.uint32();
+                                    break;
+                                }
+                            case 6: {
+                                    message.rankChange = reader.sint32();
+                                    break;
+                                }
+                            case 7: {
+                                    message.newGradeId = reader.uint32();
+                                    break;
+                                }
+                            case 8: {
+                                    message.isPromote = reader.bool();
+                                    break;
+                                }
+                            case 9: {
+                                    if (!(message.firstReward && message.firstReward.length))
+                                        message.firstReward = [];
+                                    message.firstReward.push($root.com.xkhy.tafang.cmd.CmdGoods.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            case 10: {
+                                    message.isUnlockFormal = reader.bool();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("scoreDelta"))
+                            throw $util.ProtocolError("missing required 'scoreDelta'", { instance: message });
+                        if (!message.hasOwnProperty("basePoint"))
+                            throw $util.ProtocolError("missing required 'basePoint'", { instance: message });
+                        if (!message.hasOwnProperty("targetType"))
+                            throw $util.ProtocolError("missing required 'targetType'", { instance: message });
+                        if (!message.hasOwnProperty("newPoint"))
+                            throw $util.ProtocolError("missing required 'newPoint'", { instance: message });
+                        if (!message.hasOwnProperty("newRank"))
+                            throw $util.ProtocolError("missing required 'newRank'", { instance: message });
+                        if (!message.hasOwnProperty("rankChange"))
+                            throw $util.ProtocolError("missing required 'rankChange'", { instance: message });
+                        if (!message.hasOwnProperty("newGradeId"))
+                            throw $util.ProtocolError("missing required 'newGradeId'", { instance: message });
+                        if (!message.hasOwnProperty("isPromote"))
+                            throw $util.ProtocolError("missing required 'isPromote'", { instance: message });
+                        if (!message.hasOwnProperty("isUnlockFormal"))
+                            throw $util.ProtocolError("missing required 'isUnlockFormal'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchBattleResultInfo
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchBattleResultInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo";
+                    };
+
+                    return CmdRankMatchBattleResultInfo;
+                })();
+
+                cmd.CmdRankMatchReport = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchReport.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchReport
+                     * @property {string} reportId CmdRankMatchReport reportId
+                     * @property {number} type CmdRankMatchReport type
+                     * @property {string|null} [oppUid] CmdRankMatchReport oppUid
+                     * @property {string} oppName CmdRankMatchReport oppName
+                     * @property {Long|null} [oppAvatar] CmdRankMatchReport oppAvatar
+                     * @property {number} oppGradeId CmdRankMatchReport oppGradeId
+                     * @property {Long} oppAttack CmdRankMatchReport oppAttack
+                     * @property {number} result CmdRankMatchReport result
+                     * @property {number} scoreDelta CmdRankMatchReport scoreDelta
+                     * @property {number} rankBefore CmdRankMatchReport rankBefore
+                     * @property {number} rankAfter CmdRankMatchReport rankAfter
+                     * @property {string|null} [replayId] CmdRankMatchReport replayId
+                     * @property {Long} createTime CmdRankMatchReport createTime
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchReport.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchReport.
+                     * @implements ICmdRankMatchReport
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchReport=} [properties] Properties to set
+                     */
+                    function CmdRankMatchReport(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchReport reportId.
+                     * @member {string} reportId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @instance
+                     */
+                    CmdRankMatchReport.prototype.reportId = "";
+
+                    /**
+                     * CmdRankMatchReport type.
+                     * @member {number} type
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @instance
+                     */
+                    CmdRankMatchReport.prototype.type = 0;
+
+                    /**
+                     * CmdRankMatchReport oppUid.
+                     * @member {string} oppUid
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @instance
+                     */
+                    CmdRankMatchReport.prototype.oppUid = "";
+
+                    /**
+                     * CmdRankMatchReport oppName.
+                     * @member {string} oppName
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @instance
+                     */
+                    CmdRankMatchReport.prototype.oppName = "";
+
+                    /**
+                     * CmdRankMatchReport oppAvatar.
+                     * @member {Long} oppAvatar
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @instance
+                     */
+                    CmdRankMatchReport.prototype.oppAvatar = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * CmdRankMatchReport oppGradeId.
+                     * @member {number} oppGradeId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @instance
+                     */
+                    CmdRankMatchReport.prototype.oppGradeId = 0;
+
+                    /**
+                     * CmdRankMatchReport oppAttack.
+                     * @member {Long} oppAttack
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @instance
+                     */
+                    CmdRankMatchReport.prototype.oppAttack = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * CmdRankMatchReport result.
+                     * @member {number} result
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @instance
+                     */
+                    CmdRankMatchReport.prototype.result = 0;
+
+                    /**
+                     * CmdRankMatchReport scoreDelta.
+                     * @member {number} scoreDelta
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @instance
+                     */
+                    CmdRankMatchReport.prototype.scoreDelta = 0;
+
+                    /**
+                     * CmdRankMatchReport rankBefore.
+                     * @member {number} rankBefore
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @instance
+                     */
+                    CmdRankMatchReport.prototype.rankBefore = 0;
+
+                    /**
+                     * CmdRankMatchReport rankAfter.
+                     * @member {number} rankAfter
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @instance
+                     */
+                    CmdRankMatchReport.prototype.rankAfter = 0;
+
+                    /**
+                     * CmdRankMatchReport replayId.
+                     * @member {string} replayId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @instance
+                     */
+                    CmdRankMatchReport.prototype.replayId = "";
+
+                    /**
+                     * CmdRankMatchReport createTime.
+                     * @member {Long} createTime
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @instance
+                     */
+                    CmdRankMatchReport.prototype.createTime = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * Creates a new CmdRankMatchReport instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchReport=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchReport} CmdRankMatchReport instance
+                     */
+                    CmdRankMatchReport.create = function create(properties) {
+                        return new CmdRankMatchReport(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchReport message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchReport.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchReport} message CmdRankMatchReport message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchReport.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 2 =*/10).string(message.reportId);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.type);
+                        if (message.oppUid != null && Object.hasOwnProperty.call(message, "oppUid"))
+                            writer.uint32(/* id 3, wireType 2 =*/26).string(message.oppUid);
+                        writer.uint32(/* id 4, wireType 2 =*/34).string(message.oppName);
+                        if (message.oppAvatar != null && Object.hasOwnProperty.call(message, "oppAvatar"))
+                            writer.uint32(/* id 5, wireType 0 =*/40).uint64(message.oppAvatar);
+                        writer.uint32(/* id 6, wireType 0 =*/48).uint32(message.oppGradeId);
+                        writer.uint32(/* id 7, wireType 0 =*/56).uint64(message.oppAttack);
+                        writer.uint32(/* id 8, wireType 0 =*/64).uint32(message.result);
+                        writer.uint32(/* id 9, wireType 0 =*/72).sint32(message.scoreDelta);
+                        writer.uint32(/* id 10, wireType 0 =*/80).uint32(message.rankBefore);
+                        writer.uint32(/* id 11, wireType 0 =*/88).uint32(message.rankAfter);
+                        if (message.replayId != null && Object.hasOwnProperty.call(message, "replayId"))
+                            writer.uint32(/* id 12, wireType 2 =*/98).string(message.replayId);
+                        writer.uint32(/* id 13, wireType 0 =*/104).uint64(message.createTime);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchReport message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchReport} CmdRankMatchReport
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchReport.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchReport();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.reportId = reader.string();
+                                    break;
+                                }
+                            case 2: {
+                                    message.type = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.oppUid = reader.string();
+                                    break;
+                                }
+                            case 4: {
+                                    message.oppName = reader.string();
+                                    break;
+                                }
+                            case 5: {
+                                    message.oppAvatar = reader.uint64();
+                                    break;
+                                }
+                            case 6: {
+                                    message.oppGradeId = reader.uint32();
+                                    break;
+                                }
+                            case 7: {
+                                    message.oppAttack = reader.uint64();
+                                    break;
+                                }
+                            case 8: {
+                                    message.result = reader.uint32();
+                                    break;
+                                }
+                            case 9: {
+                                    message.scoreDelta = reader.sint32();
+                                    break;
+                                }
+                            case 10: {
+                                    message.rankBefore = reader.uint32();
+                                    break;
+                                }
+                            case 11: {
+                                    message.rankAfter = reader.uint32();
+                                    break;
+                                }
+                            case 12: {
+                                    message.replayId = reader.string();
+                                    break;
+                                }
+                            case 13: {
+                                    message.createTime = reader.uint64();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("reportId"))
+                            throw $util.ProtocolError("missing required 'reportId'", { instance: message });
+                        if (!message.hasOwnProperty("type"))
+                            throw $util.ProtocolError("missing required 'type'", { instance: message });
+                        if (!message.hasOwnProperty("oppName"))
+                            throw $util.ProtocolError("missing required 'oppName'", { instance: message });
+                        if (!message.hasOwnProperty("oppGradeId"))
+                            throw $util.ProtocolError("missing required 'oppGradeId'", { instance: message });
+                        if (!message.hasOwnProperty("oppAttack"))
+                            throw $util.ProtocolError("missing required 'oppAttack'", { instance: message });
+                        if (!message.hasOwnProperty("result"))
+                            throw $util.ProtocolError("missing required 'result'", { instance: message });
+                        if (!message.hasOwnProperty("scoreDelta"))
+                            throw $util.ProtocolError("missing required 'scoreDelta'", { instance: message });
+                        if (!message.hasOwnProperty("rankBefore"))
+                            throw $util.ProtocolError("missing required 'rankBefore'", { instance: message });
+                        if (!message.hasOwnProperty("rankAfter"))
+                            throw $util.ProtocolError("missing required 'rankAfter'", { instance: message });
+                        if (!message.hasOwnProperty("createTime"))
+                            throw $util.ProtocolError("missing required 'createTime'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchReport
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReport
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchReport.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchReport";
+                    };
+
+                    return CmdRankMatchReport;
+                })();
+
+                cmd.CmdRankMatchSeasonInfo = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchSeasonInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchSeasonInfo
+                     * @property {number} seasonId CmdRankMatchSeasonInfo seasonId
+                     * @property {Long} seasonEndTime CmdRankMatchSeasonInfo seasonEndTime
+                     * @property {number} lastSeasonRank CmdRankMatchSeasonInfo lastSeasonRank
+                     * @property {number} lastSeasonGradeId CmdRankMatchSeasonInfo lastSeasonGradeId
+                     * @property {Long} nextDailySettleTime CmdRankMatchSeasonInfo nextDailySettleTime
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchSeasonInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchSeasonInfo.
+                     * @implements ICmdRankMatchSeasonInfo
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchSeasonInfo=} [properties] Properties to set
+                     */
+                    function CmdRankMatchSeasonInfo(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchSeasonInfo seasonId.
+                     * @member {number} seasonId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo
+                     * @instance
+                     */
+                    CmdRankMatchSeasonInfo.prototype.seasonId = 0;
+
+                    /**
+                     * CmdRankMatchSeasonInfo seasonEndTime.
+                     * @member {Long} seasonEndTime
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo
+                     * @instance
+                     */
+                    CmdRankMatchSeasonInfo.prototype.seasonEndTime = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * CmdRankMatchSeasonInfo lastSeasonRank.
+                     * @member {number} lastSeasonRank
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo
+                     * @instance
+                     */
+                    CmdRankMatchSeasonInfo.prototype.lastSeasonRank = 0;
+
+                    /**
+                     * CmdRankMatchSeasonInfo lastSeasonGradeId.
+                     * @member {number} lastSeasonGradeId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo
+                     * @instance
+                     */
+                    CmdRankMatchSeasonInfo.prototype.lastSeasonGradeId = 0;
+
+                    /**
+                     * CmdRankMatchSeasonInfo nextDailySettleTime.
+                     * @member {Long} nextDailySettleTime
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo
+                     * @instance
+                     */
+                    CmdRankMatchSeasonInfo.prototype.nextDailySettleTime = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * Creates a new CmdRankMatchSeasonInfo instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchSeasonInfo=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo} CmdRankMatchSeasonInfo instance
+                     */
+                    CmdRankMatchSeasonInfo.create = function create(properties) {
+                        return new CmdRankMatchSeasonInfo(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchSeasonInfo message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo} message CmdRankMatchSeasonInfo message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchSeasonInfo.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.seasonId);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint64(message.seasonEndTime);
+                        writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.lastSeasonRank);
+                        writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.lastSeasonGradeId);
+                        writer.uint32(/* id 5, wireType 0 =*/40).uint64(message.nextDailySettleTime);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchSeasonInfo message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo} CmdRankMatchSeasonInfo
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchSeasonInfo.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.seasonId = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.seasonEndTime = reader.uint64();
+                                    break;
+                                }
+                            case 3: {
+                                    message.lastSeasonRank = reader.uint32();
+                                    break;
+                                }
+                            case 4: {
+                                    message.lastSeasonGradeId = reader.uint32();
+                                    break;
+                                }
+                            case 5: {
+                                    message.nextDailySettleTime = reader.uint64();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("seasonId"))
+                            throw $util.ProtocolError("missing required 'seasonId'", { instance: message });
+                        if (!message.hasOwnProperty("seasonEndTime"))
+                            throw $util.ProtocolError("missing required 'seasonEndTime'", { instance: message });
+                        if (!message.hasOwnProperty("lastSeasonRank"))
+                            throw $util.ProtocolError("missing required 'lastSeasonRank'", { instance: message });
+                        if (!message.hasOwnProperty("lastSeasonGradeId"))
+                            throw $util.ProtocolError("missing required 'lastSeasonGradeId'", { instance: message });
+                        if (!message.hasOwnProperty("nextDailySettleTime"))
+                            throw $util.ProtocolError("missing required 'nextDailySettleTime'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchSeasonInfo
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchSeasonInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo";
+                    };
+
+                    return CmdRankMatchSeasonInfo;
+                })();
+
+                cmd.CmdRankMatchSlotTarget = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchSlotTarget.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchSlotTarget
+                     * @property {number} slot CmdRankMatchSlotTarget slot
+                     * @property {com.xkhy.tafang.cmd.CmdRankMatchTarget|null} [target] CmdRankMatchSlotTarget target
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchSlotTarget.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchSlotTarget.
+                     * @implements ICmdRankMatchSlotTarget
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchSlotTarget=} [properties] Properties to set
+                     */
+                    function CmdRankMatchSlotTarget(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchSlotTarget slot.
+                     * @member {number} slot
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSlotTarget
+                     * @instance
+                     */
+                    CmdRankMatchSlotTarget.prototype.slot = 0;
+
+                    /**
+                     * CmdRankMatchSlotTarget target.
+                     * @member {com.xkhy.tafang.cmd.CmdRankMatchTarget|null|undefined} target
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSlotTarget
+                     * @instance
+                     */
+                    CmdRankMatchSlotTarget.prototype.target = null;
+
+                    /**
+                     * Creates a new CmdRankMatchSlotTarget instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSlotTarget
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchSlotTarget=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchSlotTarget} CmdRankMatchSlotTarget instance
+                     */
+                    CmdRankMatchSlotTarget.create = function create(properties) {
+                        return new CmdRankMatchSlotTarget(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchSlotTarget message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchSlotTarget.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSlotTarget
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchSlotTarget} message CmdRankMatchSlotTarget message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchSlotTarget.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.slot);
+                        if (message.target != null && Object.hasOwnProperty.call(message, "target"))
+                            $root.com.xkhy.tafang.cmd.CmdRankMatchTarget.encode(message.target, writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchSlotTarget message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSlotTarget
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchSlotTarget} CmdRankMatchSlotTarget
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchSlotTarget.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchSlotTarget();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.slot = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.target = $root.com.xkhy.tafang.cmd.CmdRankMatchTarget.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("slot"))
+                            throw $util.ProtocolError("missing required 'slot'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchSlotTarget
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSlotTarget
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchSlotTarget.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchSlotTarget";
+                    };
+
+                    return CmdRankMatchSlotTarget;
+                })();
+
+                cmd.CmdRankMatchInfoReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchInfoReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchInfoReqMsg
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchInfoReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchInfoReqMsg.
+                     * @implements ICmdRankMatchInfoReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchInfoReqMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchInfoReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * Creates a new CmdRankMatchInfoReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchInfoReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchInfoReqMsg} CmdRankMatchInfoReqMsg instance
+                     */
+                    CmdRankMatchInfoReqMsg.create = function create(properties) {
+                        return new CmdRankMatchInfoReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchInfoReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchInfoReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchInfoReqMsg} message CmdRankMatchInfoReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchInfoReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchInfoReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchInfoReqMsg} CmdRankMatchInfoReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchInfoReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchInfoReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchInfoReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchInfoReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchInfoReqMsg";
+                    };
+
+                    return CmdRankMatchInfoReqMsg;
+                })();
+
+                cmd.CmdRankMatchInfoRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchInfoRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchInfoRspMsg
+                     * @property {com.xkhy.tafang.cmd.CmdRankMatchData} info CmdRankMatchInfoRspMsg info
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchInfoRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchInfoRspMsg.
+                     * @implements ICmdRankMatchInfoRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchInfoRspMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchInfoRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchInfoRspMsg info.
+                     * @member {com.xkhy.tafang.cmd.CmdRankMatchData} info
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoRspMsg
+                     * @instance
+                     */
+                    CmdRankMatchInfoRspMsg.prototype.info = null;
+
+                    /**
+                     * Creates a new CmdRankMatchInfoRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchInfoRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchInfoRspMsg} CmdRankMatchInfoRspMsg instance
+                     */
+                    CmdRankMatchInfoRspMsg.create = function create(properties) {
+                        return new CmdRankMatchInfoRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchInfoRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchInfoRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchInfoRspMsg} message CmdRankMatchInfoRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchInfoRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        $root.com.xkhy.tafang.cmd.CmdRankMatchData.encode(message.info, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchInfoRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchInfoRspMsg} CmdRankMatchInfoRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchInfoRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchInfoRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.info = $root.com.xkhy.tafang.cmd.CmdRankMatchData.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("info"))
+                            throw $util.ProtocolError("missing required 'info'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchInfoRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchInfoRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchInfoRspMsg";
+                    };
+
+                    return CmdRankMatchInfoRspMsg;
+                })();
+
+                cmd.CmdRankMatchRankListReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchRankListReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchRankListReqMsg
+                     * @property {number} page CmdRankMatchRankListReqMsg page
+                     * @property {number} size CmdRankMatchRankListReqMsg size
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchRankListReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchRankListReqMsg.
+                     * @implements ICmdRankMatchRankListReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchRankListReqMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchRankListReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchRankListReqMsg page.
+                     * @member {number} page
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg
+                     * @instance
+                     */
+                    CmdRankMatchRankListReqMsg.prototype.page = 0;
+
+                    /**
+                     * CmdRankMatchRankListReqMsg size.
+                     * @member {number} size
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg
+                     * @instance
+                     */
+                    CmdRankMatchRankListReqMsg.prototype.size = 0;
+
+                    /**
+                     * Creates a new CmdRankMatchRankListReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchRankListReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg} CmdRankMatchRankListReqMsg instance
+                     */
+                    CmdRankMatchRankListReqMsg.create = function create(properties) {
+                        return new CmdRankMatchRankListReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchRankListReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg} message CmdRankMatchRankListReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchRankListReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.page);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.size);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchRankListReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg} CmdRankMatchRankListReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchRankListReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.page = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.size = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("page"))
+                            throw $util.ProtocolError("missing required 'page'", { instance: message });
+                        if (!message.hasOwnProperty("size"))
+                            throw $util.ProtocolError("missing required 'size'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchRankListReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchRankListReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg";
+                    };
+
+                    return CmdRankMatchRankListReqMsg;
+                })();
+
+                cmd.CmdRankMatchRankListRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchRankListRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchRankListRspMsg
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdRankMatchRankItem>|null} [rankList] CmdRankMatchRankListRspMsg rankList
+                     * @property {com.xkhy.tafang.cmd.CmdRankMatchRankItem} myRank CmdRankMatchRankListRspMsg myRank
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchRankListRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchRankListRspMsg.
+                     * @implements ICmdRankMatchRankListRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchRankListRspMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchRankListRspMsg(properties) {
+                        this.rankList = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchRankListRspMsg rankList.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdRankMatchRankItem>} rankList
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg
+                     * @instance
+                     */
+                    CmdRankMatchRankListRspMsg.prototype.rankList = $util.emptyArray;
+
+                    /**
+                     * CmdRankMatchRankListRspMsg myRank.
+                     * @member {com.xkhy.tafang.cmd.CmdRankMatchRankItem} myRank
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg
+                     * @instance
+                     */
+                    CmdRankMatchRankListRspMsg.prototype.myRank = null;
+
+                    /**
+                     * Creates a new CmdRankMatchRankListRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchRankListRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg} CmdRankMatchRankListRspMsg instance
+                     */
+                    CmdRankMatchRankListRspMsg.create = function create(properties) {
+                        return new CmdRankMatchRankListRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchRankListRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg} message CmdRankMatchRankListRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchRankListRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.rankList != null && message.rankList.length)
+                            for (var i = 0; i < message.rankList.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdRankMatchRankItem.encode(message.rankList[i], writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        $root.com.xkhy.tafang.cmd.CmdRankMatchRankItem.encode(message.myRank, writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchRankListRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg} CmdRankMatchRankListRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchRankListRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    if (!(message.rankList && message.rankList.length))
+                                        message.rankList = [];
+                                    message.rankList.push($root.com.xkhy.tafang.cmd.CmdRankMatchRankItem.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            case 2: {
+                                    message.myRank = $root.com.xkhy.tafang.cmd.CmdRankMatchRankItem.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("myRank"))
+                            throw $util.ProtocolError("missing required 'myRank'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchRankListRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchRankListRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg";
+                    };
+
+                    return CmdRankMatchRankListRspMsg;
+                })();
+
+                cmd.CmdRankMatchListReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchListReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchListReqMsg
+                     * @property {boolean|null} [refresh] CmdRankMatchListReqMsg refresh
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchListReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchListReqMsg.
+                     * @implements ICmdRankMatchListReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchListReqMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchListReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchListReqMsg refresh.
+                     * @member {boolean} refresh
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListReqMsg
+                     * @instance
+                     */
+                    CmdRankMatchListReqMsg.prototype.refresh = false;
+
+                    /**
+                     * Creates a new CmdRankMatchListReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchListReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchListReqMsg} CmdRankMatchListReqMsg instance
+                     */
+                    CmdRankMatchListReqMsg.create = function create(properties) {
+                        return new CmdRankMatchListReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchListReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchListReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchListReqMsg} message CmdRankMatchListReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchListReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.refresh != null && Object.hasOwnProperty.call(message, "refresh"))
+                            writer.uint32(/* id 1, wireType 0 =*/8).bool(message.refresh);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchListReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchListReqMsg} CmdRankMatchListReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchListReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchListReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.refresh = reader.bool();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchListReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchListReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchListReqMsg";
+                    };
+
+                    return CmdRankMatchListReqMsg;
+                })();
+
+                cmd.CmdRankMatchListRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchListRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchListRspMsg
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdRankMatchTarget>|null} [targets] CmdRankMatchListRspMsg targets
+                     * @property {number} batchVersion CmdRankMatchListRspMsg batchVersion
+                     * @property {number} freeRefreshLeft CmdRankMatchListRspMsg freeRefreshLeft
+                     * @property {number} costRefresh CmdRankMatchListRspMsg costRefresh
+                     * @property {number} challengeLeft CmdRankMatchListRspMsg challengeLeft
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchListRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchListRspMsg.
+                     * @implements ICmdRankMatchListRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchListRspMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchListRspMsg(properties) {
+                        this.targets = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchListRspMsg targets.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdRankMatchTarget>} targets
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListRspMsg
+                     * @instance
+                     */
+                    CmdRankMatchListRspMsg.prototype.targets = $util.emptyArray;
+
+                    /**
+                     * CmdRankMatchListRspMsg batchVersion.
+                     * @member {number} batchVersion
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListRspMsg
+                     * @instance
+                     */
+                    CmdRankMatchListRspMsg.prototype.batchVersion = 0;
+
+                    /**
+                     * CmdRankMatchListRspMsg freeRefreshLeft.
+                     * @member {number} freeRefreshLeft
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListRspMsg
+                     * @instance
+                     */
+                    CmdRankMatchListRspMsg.prototype.freeRefreshLeft = 0;
+
+                    /**
+                     * CmdRankMatchListRspMsg costRefresh.
+                     * @member {number} costRefresh
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListRspMsg
+                     * @instance
+                     */
+                    CmdRankMatchListRspMsg.prototype.costRefresh = 0;
+
+                    /**
+                     * CmdRankMatchListRspMsg challengeLeft.
+                     * @member {number} challengeLeft
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListRspMsg
+                     * @instance
+                     */
+                    CmdRankMatchListRspMsg.prototype.challengeLeft = 0;
+
+                    /**
+                     * Creates a new CmdRankMatchListRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchListRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchListRspMsg} CmdRankMatchListRspMsg instance
+                     */
+                    CmdRankMatchListRspMsg.create = function create(properties) {
+                        return new CmdRankMatchListRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchListRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchListRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchListRspMsg} message CmdRankMatchListRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchListRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.targets != null && message.targets.length)
+                            for (var i = 0; i < message.targets.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdRankMatchTarget.encode(message.targets[i], writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.batchVersion);
+                        writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.freeRefreshLeft);
+                        writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.costRefresh);
+                        writer.uint32(/* id 5, wireType 0 =*/40).uint32(message.challengeLeft);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchListRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchListRspMsg} CmdRankMatchListRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchListRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchListRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    if (!(message.targets && message.targets.length))
+                                        message.targets = [];
+                                    message.targets.push($root.com.xkhy.tafang.cmd.CmdRankMatchTarget.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            case 2: {
+                                    message.batchVersion = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.freeRefreshLeft = reader.uint32();
+                                    break;
+                                }
+                            case 4: {
+                                    message.costRefresh = reader.uint32();
+                                    break;
+                                }
+                            case 5: {
+                                    message.challengeLeft = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("batchVersion"))
+                            throw $util.ProtocolError("missing required 'batchVersion'", { instance: message });
+                        if (!message.hasOwnProperty("freeRefreshLeft"))
+                            throw $util.ProtocolError("missing required 'freeRefreshLeft'", { instance: message });
+                        if (!message.hasOwnProperty("costRefresh"))
+                            throw $util.ProtocolError("missing required 'costRefresh'", { instance: message });
+                        if (!message.hasOwnProperty("challengeLeft"))
+                            throw $util.ProtocolError("missing required 'challengeLeft'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchListRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchListRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchListRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchListRspMsg";
+                    };
+
+                    return CmdRankMatchListRspMsg;
+                })();
+
+                cmd.CmdRankMatchReportReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchReportReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchReportReqMsg
+                     * @property {number} type CmdRankMatchReportReqMsg type
+                     * @property {number} page CmdRankMatchReportReqMsg page
+                     * @property {number} size CmdRankMatchReportReqMsg size
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchReportReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchReportReqMsg.
+                     * @implements ICmdRankMatchReportReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchReportReqMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchReportReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchReportReqMsg type.
+                     * @member {number} type
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg
+                     * @instance
+                     */
+                    CmdRankMatchReportReqMsg.prototype.type = 0;
+
+                    /**
+                     * CmdRankMatchReportReqMsg page.
+                     * @member {number} page
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg
+                     * @instance
+                     */
+                    CmdRankMatchReportReqMsg.prototype.page = 0;
+
+                    /**
+                     * CmdRankMatchReportReqMsg size.
+                     * @member {number} size
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg
+                     * @instance
+                     */
+                    CmdRankMatchReportReqMsg.prototype.size = 0;
+
+                    /**
+                     * Creates a new CmdRankMatchReportReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchReportReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg} CmdRankMatchReportReqMsg instance
+                     */
+                    CmdRankMatchReportReqMsg.create = function create(properties) {
+                        return new CmdRankMatchReportReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchReportReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg} message CmdRankMatchReportReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchReportReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.type);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.page);
+                        writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.size);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchReportReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg} CmdRankMatchReportReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchReportReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.type = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.page = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.size = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("type"))
+                            throw $util.ProtocolError("missing required 'type'", { instance: message });
+                        if (!message.hasOwnProperty("page"))
+                            throw $util.ProtocolError("missing required 'page'", { instance: message });
+                        if (!message.hasOwnProperty("size"))
+                            throw $util.ProtocolError("missing required 'size'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchReportReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchReportReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg";
+                    };
+
+                    return CmdRankMatchReportReqMsg;
+                })();
+
+                cmd.CmdRankMatchReportRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchReportRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchReportRspMsg
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdRankMatchReport>|null} [reports] CmdRankMatchReportRspMsg reports
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchReportRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchReportRspMsg.
+                     * @implements ICmdRankMatchReportRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchReportRspMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchReportRspMsg(properties) {
+                        this.reports = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchReportRspMsg reports.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdRankMatchReport>} reports
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReportRspMsg
+                     * @instance
+                     */
+                    CmdRankMatchReportRspMsg.prototype.reports = $util.emptyArray;
+
+                    /**
+                     * Creates a new CmdRankMatchReportRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReportRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchReportRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchReportRspMsg} CmdRankMatchReportRspMsg instance
+                     */
+                    CmdRankMatchReportRspMsg.create = function create(properties) {
+                        return new CmdRankMatchReportRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchReportRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchReportRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReportRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchReportRspMsg} message CmdRankMatchReportRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchReportRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.reports != null && message.reports.length)
+                            for (var i = 0; i < message.reports.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdRankMatchReport.encode(message.reports[i], writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchReportRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReportRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchReportRspMsg} CmdRankMatchReportRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchReportRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchReportRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    if (!(message.reports && message.reports.length))
+                                        message.reports = [];
+                                    message.reports.push($root.com.xkhy.tafang.cmd.CmdRankMatchReport.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchReportRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchReportRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchReportRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchReportRspMsg";
+                    };
+
+                    return CmdRankMatchReportRspMsg;
+                })();
+
+                cmd.CmdRankMatchSeasonInfoReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchSeasonInfoReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchSeasonInfoReqMsg
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchSeasonInfoReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchSeasonInfoReqMsg.
+                     * @implements ICmdRankMatchSeasonInfoReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchSeasonInfoReqMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchSeasonInfoReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * Creates a new CmdRankMatchSeasonInfoReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchSeasonInfoReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoReqMsg} CmdRankMatchSeasonInfoReqMsg instance
+                     */
+                    CmdRankMatchSeasonInfoReqMsg.create = function create(properties) {
+                        return new CmdRankMatchSeasonInfoReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchSeasonInfoReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoReqMsg} message CmdRankMatchSeasonInfoReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchSeasonInfoReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchSeasonInfoReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoReqMsg} CmdRankMatchSeasonInfoReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchSeasonInfoReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchSeasonInfoReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchSeasonInfoReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoReqMsg";
+                    };
+
+                    return CmdRankMatchSeasonInfoReqMsg;
+                })();
+
+                cmd.CmdRankMatchSeasonInfoRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchSeasonInfoRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchSeasonInfoRspMsg
+                     * @property {com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo} info CmdRankMatchSeasonInfoRspMsg info
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchSeasonInfoRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchSeasonInfoRspMsg.
+                     * @implements ICmdRankMatchSeasonInfoRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchSeasonInfoRspMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchSeasonInfoRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchSeasonInfoRspMsg info.
+                     * @member {com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo} info
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoRspMsg
+                     * @instance
+                     */
+                    CmdRankMatchSeasonInfoRspMsg.prototype.info = null;
+
+                    /**
+                     * Creates a new CmdRankMatchSeasonInfoRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchSeasonInfoRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoRspMsg} CmdRankMatchSeasonInfoRspMsg instance
+                     */
+                    CmdRankMatchSeasonInfoRspMsg.create = function create(properties) {
+                        return new CmdRankMatchSeasonInfoRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchSeasonInfoRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoRspMsg} message CmdRankMatchSeasonInfoRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchSeasonInfoRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        $root.com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo.encode(message.info, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchSeasonInfoRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoRspMsg} CmdRankMatchSeasonInfoRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchSeasonInfoRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.info = $root.com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("info"))
+                            throw $util.ProtocolError("missing required 'info'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchSeasonInfoRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchSeasonInfoRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoRspMsg";
+                    };
+
+                    return CmdRankMatchSeasonInfoRspMsg;
+                })();
+
+                cmd.CmdRankMatchGradeUpBroMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchGradeUpBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchGradeUpBroMsg
+                     * @property {number} oldGradeId CmdRankMatchGradeUpBroMsg oldGradeId
+                     * @property {number} newGradeId CmdRankMatchGradeUpBroMsg newGradeId
+                     * @property {boolean} isGroupUp CmdRankMatchGradeUpBroMsg isGroupUp
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchGradeUpBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchGradeUpBroMsg.
+                     * @implements ICmdRankMatchGradeUpBroMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchGradeUpBroMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchGradeUpBroMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchGradeUpBroMsg oldGradeId.
+                     * @member {number} oldGradeId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg
+                     * @instance
+                     */
+                    CmdRankMatchGradeUpBroMsg.prototype.oldGradeId = 0;
+
+                    /**
+                     * CmdRankMatchGradeUpBroMsg newGradeId.
+                     * @member {number} newGradeId
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg
+                     * @instance
+                     */
+                    CmdRankMatchGradeUpBroMsg.prototype.newGradeId = 0;
+
+                    /**
+                     * CmdRankMatchGradeUpBroMsg isGroupUp.
+                     * @member {boolean} isGroupUp
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg
+                     * @instance
+                     */
+                    CmdRankMatchGradeUpBroMsg.prototype.isGroupUp = false;
+
+                    /**
+                     * Creates a new CmdRankMatchGradeUpBroMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchGradeUpBroMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg} CmdRankMatchGradeUpBroMsg instance
+                     */
+                    CmdRankMatchGradeUpBroMsg.create = function create(properties) {
+                        return new CmdRankMatchGradeUpBroMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchGradeUpBroMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg} message CmdRankMatchGradeUpBroMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchGradeUpBroMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.oldGradeId);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.newGradeId);
+                        writer.uint32(/* id 3, wireType 0 =*/24).bool(message.isGroupUp);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchGradeUpBroMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg} CmdRankMatchGradeUpBroMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchGradeUpBroMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.oldGradeId = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.newGradeId = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.isGroupUp = reader.bool();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("oldGradeId"))
+                            throw $util.ProtocolError("missing required 'oldGradeId'", { instance: message });
+                        if (!message.hasOwnProperty("newGradeId"))
+                            throw $util.ProtocolError("missing required 'newGradeId'", { instance: message });
+                        if (!message.hasOwnProperty("isGroupUp"))
+                            throw $util.ProtocolError("missing required 'isGroupUp'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchGradeUpBroMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchGradeUpBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg";
+                    };
+
+                    return CmdRankMatchGradeUpBroMsg;
+                })();
+
+                cmd.CmdRankMatchFormalUnlockBroMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchFormalUnlockBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchFormalUnlockBroMsg
+                     * @property {number} rank CmdRankMatchFormalUnlockBroMsg rank
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchFormalUnlockBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchFormalUnlockBroMsg.
+                     * @implements ICmdRankMatchFormalUnlockBroMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchFormalUnlockBroMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchFormalUnlockBroMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchFormalUnlockBroMsg rank.
+                     * @member {number} rank
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchFormalUnlockBroMsg
+                     * @instance
+                     */
+                    CmdRankMatchFormalUnlockBroMsg.prototype.rank = 0;
+
+                    /**
+                     * Creates a new CmdRankMatchFormalUnlockBroMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchFormalUnlockBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchFormalUnlockBroMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchFormalUnlockBroMsg} CmdRankMatchFormalUnlockBroMsg instance
+                     */
+                    CmdRankMatchFormalUnlockBroMsg.create = function create(properties) {
+                        return new CmdRankMatchFormalUnlockBroMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchFormalUnlockBroMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchFormalUnlockBroMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchFormalUnlockBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchFormalUnlockBroMsg} message CmdRankMatchFormalUnlockBroMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchFormalUnlockBroMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.rank);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchFormalUnlockBroMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchFormalUnlockBroMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchFormalUnlockBroMsg} CmdRankMatchFormalUnlockBroMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchFormalUnlockBroMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchFormalUnlockBroMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.rank = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("rank"))
+                            throw $util.ProtocolError("missing required 'rank'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchFormalUnlockBroMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchFormalUnlockBroMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchFormalUnlockBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchFormalUnlockBroMsg";
+                    };
+
+                    return CmdRankMatchFormalUnlockBroMsg;
+                })();
+
+                cmd.CmdRankMatchRefreshBroMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchRefreshBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchRefreshBroMsg
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdRankMatchSlotTarget>|null} [changed] CmdRankMatchRefreshBroMsg changed
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdRankMatchSlotTarget>|null} [npcTargets] CmdRankMatchRefreshBroMsg npcTargets
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchRefreshBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchRefreshBroMsg.
+                     * @implements ICmdRankMatchRefreshBroMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchRefreshBroMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchRefreshBroMsg(properties) {
+                        this.changed = [];
+                        this.npcTargets = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchRefreshBroMsg changed.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdRankMatchSlotTarget>} changed
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg
+                     * @instance
+                     */
+                    CmdRankMatchRefreshBroMsg.prototype.changed = $util.emptyArray;
+
+                    /**
+                     * CmdRankMatchRefreshBroMsg npcTargets.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdRankMatchSlotTarget>} npcTargets
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg
+                     * @instance
+                     */
+                    CmdRankMatchRefreshBroMsg.prototype.npcTargets = $util.emptyArray;
+
+                    /**
+                     * Creates a new CmdRankMatchRefreshBroMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchRefreshBroMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg} CmdRankMatchRefreshBroMsg instance
+                     */
+                    CmdRankMatchRefreshBroMsg.create = function create(properties) {
+                        return new CmdRankMatchRefreshBroMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchRefreshBroMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg} message CmdRankMatchRefreshBroMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchRefreshBroMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.changed != null && message.changed.length)
+                            for (var i = 0; i < message.changed.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdRankMatchSlotTarget.encode(message.changed[i], writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        if (message.npcTargets != null && message.npcTargets.length)
+                            for (var i = 0; i < message.npcTargets.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdRankMatchSlotTarget.encode(message.npcTargets[i], writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchRefreshBroMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg} CmdRankMatchRefreshBroMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchRefreshBroMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    if (!(message.changed && message.changed.length))
+                                        message.changed = [];
+                                    message.changed.push($root.com.xkhy.tafang.cmd.CmdRankMatchSlotTarget.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            case 2: {
+                                    if (!(message.npcTargets && message.npcTargets.length))
+                                        message.npcTargets = [];
+                                    message.npcTargets.push($root.com.xkhy.tafang.cmd.CmdRankMatchSlotTarget.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchRefreshBroMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchRefreshBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg";
+                    };
+
+                    return CmdRankMatchRefreshBroMsg;
+                })();
+
+                cmd.CmdRankMatchInvalidateBroMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchInvalidateBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchInvalidateBroMsg
+                     * @property {number} batchVersion CmdRankMatchInvalidateBroMsg batchVersion
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchInvalidateBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchInvalidateBroMsg.
+                     * @implements ICmdRankMatchInvalidateBroMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchInvalidateBroMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchInvalidateBroMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchInvalidateBroMsg batchVersion.
+                     * @member {number} batchVersion
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInvalidateBroMsg
+                     * @instance
+                     */
+                    CmdRankMatchInvalidateBroMsg.prototype.batchVersion = 0;
+
+                    /**
+                     * Creates a new CmdRankMatchInvalidateBroMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInvalidateBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchInvalidateBroMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchInvalidateBroMsg} CmdRankMatchInvalidateBroMsg instance
+                     */
+                    CmdRankMatchInvalidateBroMsg.create = function create(properties) {
+                        return new CmdRankMatchInvalidateBroMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchInvalidateBroMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchInvalidateBroMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInvalidateBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchInvalidateBroMsg} message CmdRankMatchInvalidateBroMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchInvalidateBroMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.batchVersion);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchInvalidateBroMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInvalidateBroMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchInvalidateBroMsg} CmdRankMatchInvalidateBroMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchInvalidateBroMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchInvalidateBroMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.batchVersion = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("batchVersion"))
+                            throw $util.ProtocolError("missing required 'batchVersion'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchInvalidateBroMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInvalidateBroMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchInvalidateBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchInvalidateBroMsg";
+                    };
+
+                    return CmdRankMatchInvalidateBroMsg;
+                })();
+
+                /**
                  * MessageId enum.
                  * @name com.xkhy.tafang.cmd.MessageId
                  * @enum {number}
@@ -126402,6 +130153,11 @@ $root.com = (function() {
                  * @property {number} CmdPvpTreasureInfoListRspMsg=1161786350 CmdPvpTreasureInfoListRspMsg value
                  * @property {number} CmdPvpTreasureUpLevelRspMsg=256551731 CmdPvpTreasureUpLevelRspMsg value
                  * @property {number} CmdPvpTreasureUpStarRspMsg=1135289359 CmdPvpTreasureUpStarRspMsg value
+                 * @property {number} CmdRankMatchInfoRspMsg=1010837840 CmdRankMatchInfoRspMsg value
+                 * @property {number} CmdRankMatchRankListRspMsg=1716844436 CmdRankMatchRankListRspMsg value
+                 * @property {number} CmdRankMatchListRspMsg=171208352 CmdRankMatchListRspMsg value
+                 * @property {number} CmdRankMatchReportRspMsg=1229303542 CmdRankMatchReportRspMsg value
+                 * @property {number} CmdRankMatchSeasonInfoRspMsg=2097571149 CmdRankMatchSeasonInfoRspMsg value
                  * @property {number} CmdGetRankRspMsg=345265589 CmdGetRankRspMsg value
                  * @property {number} CmdGetChapterFirstPassListRspMsg=518424945 CmdGetChapterFirstPassListRspMsg value
                  * @property {number} CmdGetChapterFirstPassRewardRspMsg=1035774786 CmdGetChapterFirstPassRewardRspMsg value
@@ -126754,6 +130510,11 @@ $root.com = (function() {
                     values[valuesById[1161786350] = "CmdPvpTreasureInfoListRspMsg"] = 1161786350;
                     values[valuesById[256551731] = "CmdPvpTreasureUpLevelRspMsg"] = 256551731;
                     values[valuesById[1135289359] = "CmdPvpTreasureUpStarRspMsg"] = 1135289359;
+                    values[valuesById[1010837840] = "CmdRankMatchInfoRspMsg"] = 1010837840;
+                    values[valuesById[1716844436] = "CmdRankMatchRankListRspMsg"] = 1716844436;
+                    values[valuesById[171208352] = "CmdRankMatchListRspMsg"] = 171208352;
+                    values[valuesById[1229303542] = "CmdRankMatchReportRspMsg"] = 1229303542;
+                    values[valuesById[2097571149] = "CmdRankMatchSeasonInfoRspMsg"] = 2097571149;
                     values[valuesById[345265589] = "CmdGetRankRspMsg"] = 345265589;
                     values[valuesById[518424945] = "CmdGetChapterFirstPassListRspMsg"] = 518424945;
                     values[valuesById[1035774786] = "CmdGetChapterFirstPassRewardRspMsg"] = 1035774786;

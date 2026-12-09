@@ -2,9 +2,10 @@ import { formatDamageStatsValue } from '../assets/script/core/math/CompactNumber
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-    buildDamageStatsColumns, damageStatsBarRatio, damageValueOf, defaultEnemyOwner, enemyOwnersOf,
+    buildDamageStatsColumns, buildEnemySeatOrder, damageStatsBarRatio, damageValueOf, defaultEnemyOwner, enemyOwnersOf,
     isDeckStatsUnit, type IZCDamageStatsUnit,
 } from '../assets/script/app/zcds/model/ZCDamageStats';
+import type { ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
 
 const units: readonly IZCDamageStatsUnit[] = [
     { owner: 'player', unitId: '68001', cardId: '68001', name: '豌豆游侠', iconKey: 'cardHead/68001', rarity: 1, damage: 1200, damageTaken: 300 },
@@ -84,6 +85,38 @@ test('敌方列只收当前选中的那一方，默认选席位序最小的敌�
 
     assert.equal(defaultEnemyOwner([units[0]]), null, '单机局没有敌方 ⇒ 不选中任何一方');
     assert.deepEqual(enemyOwnersOf([]), []);
+});
+
+/**
+ * 2026-12-09（第 167 批）：「查看完整队伍」敌方玩家排序 —— 先按结算名次，死亡顺序只做并列。
+ */
+test('敌方玩家顺序：名次高的在前，名次并列时先被拆光的在前，最后才用席位序收口', () => {
+    const enemies = ['enemy', 'enemy2', 'enemy3'] as const;
+    // 名次：enemy2 第 2、enemy3 第 3、enemy 第 4（玩家第 1，不参与）
+    const ranks = new Map<ZCOwner, number>([['enemy2', 2], ['enemy3', 3], ['enemy', 4]]);
+    assert.deepEqual(buildEnemySeatOrder(enemies, ranks), ['enemy2', 'enemy3', 'enemy'],
+        '按名次升序（席位 id 顺序完全不影响）');
+
+    // enemy 与 enemy3 名次并列（都第 3）：enemy 先被拆光 ⇒ 排前面
+    const tied = new Map<ZCOwner, number>([['enemy2', 2], ['enemy3', 3], ['enemy', 3]]);
+    assert.deepEqual(buildEnemySeatOrder(enemies, tied, ['enemy', 'enemy3']), ['enemy2', 'enemy', 'enemy3'],
+        '并列时按死亡先后（先死的在前）');
+    assert.deepEqual(buildEnemySeatOrder(enemies, tied), ['enemy2', 'enemy', 'enemy3'],
+        '没有死亡记录时并列退回席位序（稳定，不每帧换位）');
+
+    // 2 人局 / 比赛中没有名次表：全按 MAX 并列 ⇒ 只靠死亡顺序与席位序
+    assert.deepEqual(buildEnemySeatOrder(enemies, new Map(), ['enemy3', 'enemy2']), ['enemy3', 'enemy2', 'enemy'],
+        '没有名次（比赛中 / 2 人局）⇒ 按死亡先后，剩下的按席位序');
+});
+
+test('敌方头像栏按传入顺序排，order 里没有的席位追加到末尾', () => {
+    assert.deepEqual(enemyOwnersOf(units, ['player', 'enemy', 'enemy2'], ['enemy2', 'enemy']), ['enemy2', 'enemy'],
+        '席位表仍是权威来源，顺序跟 order 走');
+    assert.deepEqual(enemyOwnersOf(units, ['player', 'enemy', 'enemy2'], ['enemy2']), ['enemy2', 'enemy'],
+        'order 缺的席位按席位序补在后面（不会丢）');
+    assert.equal(defaultEnemyOwner(units, ['player', 'enemy', 'enemy2'], ['enemy2', 'enemy']), 'enemy2',
+        '默认选中 = 展示顺序第一个 = 名次最高的敌方');
+    assert.deepEqual(enemyOwnersOf(units), ['enemy', 'enemy2'], '不传 order 时保持原行为');
 });
 
 test('战斗统计数值按设计稿口径格式化，异常值收敛为 0', () => {

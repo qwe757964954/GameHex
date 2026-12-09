@@ -1,0 +1,109 @@
+{
+  "id": "duo_beginner",
+  "name": "双人新手图",
+  "version": 3,
+  "rows": 11,
+  "columns": 9,
+  "playerCount": 2,
+  "cityMode": "fixed",
+  "mirrorVertical": false,
+  "mirrorHorizontal": false,
+  "mirror180": false,
+  "ascii": [
+    ".........",
+    "..00200..",
+    ".0022200.",
+    ".0022200.",
+    ".0000000.",
+    ".0000000.",
+    ".0000000.",
+    ".0001000.",
+    ".0011100.",
+    ".0011100.",
+    "...0.0..."
+  ],
+  "homes": [
+    {
+      "row": 8,
+      "column": 4
+    },
+    {
+      "row": 2,
+      "column": 4
+    }
+  ],
+  "art": {
+    "freeDecor": [
+      {
+        "id": 1,
+        "art": "image/decor/wasteland/cao2",
+        "x": -369.0,
+        "y": 337.5,
+        "width": 71,
+        "height": 50,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 2,
+        "art": "image/decor/wasteland/cao2",
+        "x": 369.0,
+        "y": -382.5,
+        "width": 71,
+        "height": 50,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 3,
+        "art": "image/decor/wasteland/cao2",
+        "x": -369.0,
+        "y": -382.5,
+        "width": 71,
+        "height": 50,
+        "rotation": 0,
+        "flipX": false,
+        "flipY": false,
+        "locked": false
+      },
+      {
+        "id": 4,
+        "art": "image/decor/wasteland/cao2",
+        "x": 369.0,
+        "y": 337.5,
+        "width": 71,
+        "height": 50,
+        "rotation": 0,
+        "flipX": true,
+        "flipY": false,
+        "locked": false
+      }
+    ]
+  },
+  "resourcePoints": [
+    {
+      "row": 8,
+      "column": 2,
+      "groupId": 13001
+    },
+    {
+      "row": 2,
+      "column": 6,
+      "groupId": 13001
+    },
+    {
+      "row": 5,
+      "column": 2,
+      "groupId": 13004
+    },
+    {
+      "row": 5,
+      "column": 6,
+      "groupId": 13004
+    }
+  ]
+}

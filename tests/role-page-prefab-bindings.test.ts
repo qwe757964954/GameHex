@@ -191,7 +191,8 @@ test('背包页签组挂在 Role 根上，三个 RoleBagTabItem 由组持有（p
 });
 
 test('navItems：navId 1-7 与七格导航一一对应（改名/换序都不会静默错位）', () => {
-    assertItemArray(findComponent(ROLE_PAGE_CID, 'RolePage'), 'RolePage', 'navItems', 'navId', NAV_ITEM_CID, [
+    const page = findComponent(ROLE_PAGE_CID, 'RolePage');
+    assertItemArray(page, 'RolePage', 'navItems', 'navId', NAV_ITEM_CID, [
         [1, 'Role/NavHero'],
         [2, 'Role/NavMilitia'],
         [3, 'Role/NavGongMing'],
@@ -202,8 +203,95 @@ test('navItems：navId 1-7 与七格导航一一对应（改名/换序都不会�
     ]);
 });
 
+/**
+ * 七格的锁：底栏 `TabButton.lockIcon` 用的同一张图（`image/main/chest/chest_lock.png`）。
+ * 换成别的图 = 主界面两处的锁长得不一样；漏绑 = 未解锁只剩压暗，玩家看不出为什么点不动。
+ */
+const LOCK_FRAME = '94b007e5-77ea-433b-8ca8-8027d6d48d74@f9941';
+/** 锁节点的 UITransform 尺寸（`tools/add_role_nav_lock.py` 的 LOCK_W / LOCK_H）。 */
+const NAV_LOCK_SIZE = { width: 16, height: 20 };
+const NAV_LOCK_PATHS: Readonly<Record<number, string>> = {
+    1: 'Role/NavHero/LockIcon',
+    2: 'Role/NavMilitia/LockIcon',
+    3: 'Role/NavGongMing/LockIcon',
+    4: 'Role/NavGuards/LockIcon',
+    5: 'Role/NavPreview/LockIcon',
+    6: 'Role/NavArtifact/LockIcon',
+    7: 'Role/NavLeaderSkill/LockIcon',
+};
+
+function componentsOf(node: IPrefabObject): IPrefabObject[] {
+    return ((node._components as Array<{ __id__: number }> | undefined) ?? []).map(
+        (entry) => objects[refId(entry)],
+    );
+}
+
+test('navItems 七格的 LockIcon 各挂在自己格下、且用底栏同一张锁图', () => {
+    const items = objects.filter((object) => object.__type__ === NAV_ITEM_CID);
+    assert.equal(items.length, 7, `RoleNavItem 组件 ${items.length} 个，期望 7`);
+    for (const item of items) {
+        const navId = Number(item.navId);
+        assertBound(item, 'lockIcon', 'cc.Node', NAV_LOCK_PATHS[navId]);
+        const lock = objects[refId(item.lockIcon)];
+        // 默认关：解锁态不该亮锁（判定结果由 `RoleNavItem.setFeatureLock` 灌进来）。
+        assert.equal(lock._active, false, `navId ${navId} 的 LockIcon 默认必须是关的（解锁态）`);
+        const sprite = componentsOf(lock).find((comp) => comp.__type__ === 'cc.Sprite');
+        assert.ok(sprite, `navId ${navId} 的 LockIcon 上没有 Sprite（锁图不会显示）`);
+        assert.equal(
+            (sprite._spriteFrame as { __uuid__: string }).__uuid__,
+            LOCK_FRAME,
+            `navId ${navId} 的锁图与底栏不是同一张（视觉会不统一）`,
+        );
+    }
+});
+
+test('RoleNavItem 上锁 = 压暗 + 亮锁，两件事走同一个入口', () => {
+    const source = readFileSync(path.join(ROOT, 'assets/script/app/role/RoleNavItem.ts'), 'utf8');
+    // 压暗色必须是底栏同一份常量，不要另调一个灰。
+    assert.match(source, /COMMON_THEME_COLORS\.tabDisabledTint/, '压暗色没复用底栏的 tabDisabledTint');
+    assert.match(source, /this\.lockIcon\.active = locked/, 'setFeatureLock 没有开关锁图');
+});
+
+/**
+ * 锁必须**贴图标右上角**、与图标轻微重叠。
+ *
+ * 判据用几何不变量而不是硬编码坐标：格子 `anchor=(0,1)`（原点在左上角、y 向上为正），
+ * 图标贴格子左上角。老版把锁中心放在 `(17,43)`，等于悬在图标正上方 33px 的空中，
+ * 截图一眼就看着「飘」—— 这条守卫专门挡这种回退。
+ */
+test('navItems 七格的 LockIcon 贴在图标右上角（不悬空、轻微重叠）', () => {
+    const items = objects.filter((object) => object.__type__ === NAV_ITEM_CID);
+    for (const item of items) {
+        const navId = Number(item.navId);
+        const lock = objects[refId(item.lockIcon)];
+        const pos = lock._lpos as { x: number; y: number };
+        const nav = objects[refId(lock._parent)];
+        const navSize = componentsOf(nav).find((comp) => comp.__type__ === 'cc.UITransform')
+            ?._contentSize as { width: number; height: number };
+        const lockSize = componentsOf(lock).find((comp) => comp.__type__ === 'cc.UITransform')
+            ?._contentSize as { width: number; height: number };
+        assert.equal(lockSize.width, NAV_LOCK_SIZE.width, `navId ${navId} 的锁宽被改过`);
+        assert.equal(lockSize.height, NAV_LOCK_SIZE.height, `navId ${navId} 的锁高被改过`);
+
+        // 中心贴在格子上沿附近：允许压在图标上，但不许整只在图标上方飘着。
+        assert.ok(
+            pos.y <= 0 && pos.y >= -(NAV_LOCK_SIZE.height / 2),
+            `navId ${navId} 的锁没落在图标上沿（y=${pos.y}，应 ≈0 且不小于 -10）`,
+        );
+        // 下沿必须压进图标（图标贴格子左上、高 60）⇒ 与图标轻微重叠。
+        assert.ok(pos.y - NAV_LOCK_SIZE.height / 2 < 0, `navId ${navId} 的锁和图标没有重叠`);
+        // 右边缘贴格子右边（留白 ≤8px）：居中或偏左都是「没在右上角」。
+        const right = pos.x + NAV_LOCK_SIZE.width / 2;
+        assert.ok(
+            right <= navSize.width && right >= navSize.width - 8,
+            `navId ${navId} 的锁没贴右上角（右边缘 ${right}，格子宽 ${navSize.width}）`,
+        );
+    }
+});
+
 test('equipSlots：partId 1-6 与 Equip1-6 顺序一致（下标直接当部位号用）', () => {
-    assertItemArray(findComponent(ROLE_PAGE_CID, 'RolePage'), 'RolePage', 'equipSlots', 'partId', EQUIP_SLOT_CID, [
+    const page = findComponent(ROLE_PAGE_CID, 'RolePage');
+    assertItemArray(page, 'RolePage', 'equipSlots', 'partId', EQUIP_SLOT_CID, [
         [1, 'Role/Equip1'],
         [2, 'Role/Equip2'],
         [3, 'Role/Equip3'],
@@ -214,6 +302,7 @@ test('equipSlots：partId 1-6 与 Equip1-6 顺序一致（下标直接当部位�
 });
 
 test('RoleBagTabItem 的 hl / title / com_rd 各自绑在自己那格下（同名 title 极易串门）', () => {
+    // 页签数组由 `RoleBagTabGroup` 持有，页面只持有组（见上一条）—— 这里从组里取。
     const group = findComponent(TAB_GROUP_CID, 'RoleBagTabGroup');
     const tabs = group.items as Array<{ __id__: number }>;
     const nodes = ['BagTabGem', 'BagTabEquip', 'BagTabItem'];

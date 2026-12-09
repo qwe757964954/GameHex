@@ -51,6 +51,9 @@ test('面板字段按组件类型绑定：Button / Label / Sprite 不能退化�
         header: HEADER_TYPE,
         levelLabel: 'cc.Label',
         chestSprite: 'cc.Sprite',
+        // 2026-12-08：守护怪属性浮层绑的是**组件**（指向节点会让面板点卡时抛
+        // 「Cannot set properties of undefined」）。
+        monsterInfo: '0d6c8K/YZ9IZJ4t8UCioGHf',
     };
     for (const panel of componentsOf(PANEL_TYPE)) {
         for (const [key, type] of Object.entries(expected)) {
@@ -76,11 +79,26 @@ test('巡逻宝箱与宝箱详情共用奖励卡片，拖动时取消物品点�
     const list = targetOf(panel, 'rewardList');
     const sharedCard = JSON.parse(readFileSync('assets/resources/ui/main/ChestDetailRewardItem.prefab.meta', 'utf8'));
     assert.deepEqual(list.itemPrefab, { __uuid__: sharedCard.uuid, __expectedType__: 'cc.Prefab' });
-    assert.equal(list.gridCount, 4);
+    // 2026-12-07：奖励排改成**横向单行**（救援宝箱那一格多一条主角碎片，四列会挤掉第五格）。
+    // 判据从「四列网格」换成「横向 1 行」：`direction` 1 = HORIZONTAL，`gridCount` 是**行数**，
+    // 想排成一行就是 1（纵向模式下它才是列数，改回纵向时必须一起改回 4）。
+    assert.equal(list.direction, 1, '奖励排必须是横向滚动');
+    assert.equal(list.gridCount, 1, '横向列表的 gridCount 是行数，单行写 1');
     const scroll = targetOf(list, 'nativeScrollView');
     assert.equal(scroll.__type__, 'cc.ScrollView');
     assert.deepEqual(scroll._content, list.content);
     assert.equal(scroll.cancelInnerEvents, true);
+    // 2026-12-08：横向模式必须把底层 ScrollView 的轴一起翻过来，否则手势按纵向判、滚动失效。
+    assert.equal(scroll.horizontal, true, '横向列表的 ScrollView 必须 horizontal');
+    assert.equal(scroll.vertical, false, '横向列表的 ScrollView 不许再吃纵向');
+    // content 锚点必须贴左边（x=0）：留在 0.5 会把整排往右推半个视口（≈265px）——
+    // 用户看到的「奖励栏漂移、左边空一格」就是这一条。纵向列表的 (0.5,1) 不能带过来。
+    const contentTf = ((objects[(list.content as { __id__: number }).__id__]._components || []) as { __id__: number }[])
+        .map((ref) => objects[ref.__id__])
+        .find((component) => component.__type__ === 'cc.UITransform') as
+        { _anchorPoint?: { x?: number; y?: number } } | undefined;
+    assert.equal(contentTf?._anchorPoint?.x, 0, '横向 content 锚点 x 必须为 0（从左边起排）');
+    assert.equal(contentTf?._anchorPoint?.y, 0.5, '单行内容垂直居中');
 });
 
 test('★旧进度条（2026-11-22 的摇奖方案）已整块从 prefab 移除', () => {
@@ -146,14 +164,27 @@ test('★未解锁样式：锁标居中压在头像上，解锁文案与「数�
     assert.ok(!names.includes('LockBg'), '深棕纯色锁底必须已删除');
 });
 
-test('奖励列表按顶部锚点定位：RewardRow 的 y 必须落在奖励框内，不能压住失败次数与按钮', () => {
+test('奖励列表落在奖励框内：上下沿 -119.5 / -270.5，左右居中（锚点怎么摆都认）', () => {
     const row = objects.find((object) => object.__type__ === 'cc.Node' && object._name === 'RewardRow');
     assert.ok(row, '缺少 RewardRow');
-    const transform = (row!._components || [])
+    const transform = ((row!._components || []) as { __id__: number }[])
         .map((ref) => objects[ref.__id__])
-        .find((component) => component.__type__ === 'cc.UITransform');
-    assert.equal(transform?._anchorPoint && (transform._anchorPoint as { y?: number }).y, 1,
-        'RewardRow 是顶部锚点，position.y 表示列表上边缘');
-    assert.equal((row!._lpos as { y?: number }).y, -119.5,
-        '顶部锚点 -119.5 ⇒ 列表中心 -195，和奖励框同中心');
+        .find((component) => component.__type__ === 'cc.UITransform') as
+        { _contentSize?: { width?: number; height?: number }; _anchorPoint?: { x?: number; y?: number } } | undefined;
+    assert.ok(transform?._contentSize, 'RewardRow 缺少 UITransform 尺寸');
+    const width = transform!._contentSize!.width as number;
+    const height = transform!._contentSize!.height as number;
+    const anchorX = transform!._anchorPoint?.x as number;
+    const anchorY = transform!._anchorPoint?.y as number;
+    const pos = row!._lpos as { x?: number; y?: number };
+    // 只钉「矩形落在哪」：2026-12-08 横向列表把锚点从 (0.5,1) 换成 (0,0.5)、位置同步挪了，
+    // 但**肉眼可见的框**必须一动不动（否则奖励栏会整体上移/右移）。
+    const top = (pos.y as number) + height * (1 - anchorY);
+    const bottom = top - height;
+    const left = (pos.x as number) - width * anchorX;
+    const right = left + width;
+    assert.ok(Math.abs(top + 119.5) < 0.01, `奖励列表上沿应在 -119.5，实际 ${top}`);
+    assert.ok(Math.abs(bottom + 270.5) < 0.01, `奖励列表下沿应在 -270.5，实际 ${bottom}`);
+    assert.ok(Math.abs(left + 265.5) < 0.01 && Math.abs(right - 265.5) < 0.01,
+        `奖励列表应左右居中（-265.5~265.5），实际 ${left}~${right}`);
 });

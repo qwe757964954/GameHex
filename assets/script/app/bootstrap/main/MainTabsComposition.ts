@@ -1,4 +1,5 @@
 import { director, Director, instantiate, Node, Prefab } from 'cc';
+import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { MainTabController } from '../../main/MainTabController';
 import { MainTab, MainTabHost } from '../../main/MainTabHost';
@@ -13,8 +14,54 @@ import { deployableLineupCards, visibleIconTallies } from '../../card/CardLineup
 import { checkFirstRechargeOnEnterMain } from '../../firstRecharge/FirstRechargeAutoOpen';
 import { GAME_VIEW_MARK, reportGameViewClick } from '../../main/GameViewClickService';
 import { GameNet } from '../../net/GameNet';
+import { EventMgr } from '../../../framework/event/EventMgr';
+import { FW } from '../../../framework/FW';
+import { PopupBase } from '../../../framework/ui/PopupBase';
+import { PopupManager } from '../../../framework/ui/PopupManager';
+import { MAIN_JUMP_EVENT, MAIN_JUMP_TEXTS, MainJumpKind, resolveMainJump, type MainJumpIntent } from '../../main/MainJump';
+import { mainTabFeatureUrl, mainTabTarget, MainTabTarget } from '../../main/MainTabModel';
+import { FEATURE_OPEN_TABLE, queryFeatureLocksSync, watchBattleLevel } from '../../main/MainFeatureAccess';
+import type { FeatureLockState } from '../../main/FeatureUnlock';
+import { TerritoryIntent, TerritoryUiEvent, TerritoryViewEvent } from '../../territory/application/TerritoryEvents';
+import { LayerActivityPage } from '../../activity/LayerActivityPage';
+import { BattleTokenPage } from '../../battletoken/BattleTokenPage';
+import { FirstRechargePage } from '../../firstRecharge/FirstRechargePage';
+import { GiftPage } from '../../gift/GiftPage';
+import { HangPage } from '../../hang/HangPage';
+import { LeagueDonatePage } from '../../league/LeagueDonatePage';
+import { LeagueStorePage } from '../../league/LeagueStorePage';
+import { EquipDecomposePopup } from '../../role/EquipDecomposePopup';
+import { MilitiaTalentPage } from '../../role/MilitiaTalentPage';
 
 type TabPage = { readonly composition: MainPageComposition | null; readonly node: Node };
+
+/**
+ * 受 `open` 表控制「解锁条件」的页签（表里各有一行同 `url` 的记录）。
+ * 挑战（激活第 1-7 关地块开放）已纳入本轮；召唤页签在底栏没有承载格，所以只列这五个。
+ */
+const LOCKABLE_TABS: readonly number[] = [
+    MainTab.Shop, MainTab.Role, MainTab.Challenge, MainTab.Alliance, MainTab.World,
+];
+
+/**
+ * 领地渲染驱动的锁态重算最小间隔（毫秒）。
+ *
+ * 领地每帧 `Render`，但「刚通关」落盘只在打通那一帧发生，晚 1 秒解开玩家察觉不到；
+ * 不节流则变成每帧读存档 + 重算七格。
+ */
+const LOCK_REFRESH_INTERVAL_MS = 1000;
+
+const JUMP_POPUPS = {
+    activity: LayerActivityPage,
+    battleToken: BattleTokenPage,
+    equipDestroy: EquipDecomposePopup,
+    firstRecharge: FirstRechargePage,
+    gift: GiftPage,
+    hang: HangPage,
+    leagueDonate: LeagueDonatePage,
+    leagueShop: LeagueStorePage,
+    militiaTalent: MilitiaTalentPage,
+} as const;
 
 /** ProcedureMain owns this object; no view holds a controller or its teardown callback. */
 export class MainTabsComposition extends ControllerBase {
@@ -24,6 +71,14 @@ export class MainTabsComposition extends ControllerBase {
     private page: TabPage | null = null;
     private backgroundWarmupActive = false;
     private afterDrawWarmup: (() => void) | null = null;
+    private jumpInProgress = false;
+    private territoryPresented = false;
+    /** 上一次由领地渲染触发的锁态重算时刻（毫秒），见 `onTerritoryRenderForLocks`。 */
+    private lockRefreshAt = 0;
+    /** 上一次锁态签名字串；只用于「变化时打一行日志」，不参与判定。 */
+    private lockSignature = '';
+    /** 切到领地后待补发的一次聚焦（快速寻敌 / 翻开地块），见 `applyTerritoryFocus`。 */
+    private pendingFocus: { readonly intent: TerritoryIntent; readonly revision: number } | null = null;
 
     constructor(private readonly context: IControllerContext, private readonly host: MainTabHost) {
         super(context, 'main-tabs-composition');
@@ -38,6 +93,11 @@ export class MainTabsComposition extends ControllerBase {
         this.own(() => this.cancelBackgroundWarmup());
         this.listen(MainTabEvent.Warmup, this.onWarmup);
         this.listen(MainTabEvent.Output, this.onTabOutput);
+        this.listen(MAIN_JUMP_EVENT, this.onJump);
+        this.listen(TerritoryViewEvent.Presented, this.onTerritoryPresented);
+        this.listen(TerritoryViewEvent.Render, this.onTerritoryRenderForLocks);
+        // 关卡进度一变，底栏可能有页签刚开放（先看见锁、打通后当场放开）。
+        this.own(watchBattleLevel(this, this.onBattleLevelChanged));
     }
     private createChestRewards(): MainChestRewardCoordinator | null {
         if (typeof MainChestRewardCoordinator !== 'function') {
@@ -82,6 +142,9 @@ export class MainTabsComposition extends ControllerBase {
             case MainTabOutput.Failed:
                 console.warn(`[MainTabsComposition] 页面加载失败：${output.tab}`, output.error);
                 return;
+            case MainTabOutput.FeatureLocks:
+                this.host.renderFeatureLocks(output.locks);
+                return;
         }
     }
     /** 与页面 prefab 加载重叠；请求与图片复用既有会话缓存，不等待模型或网络才备图。 */
@@ -106,6 +169,7 @@ export class MainTabsComposition extends ControllerBase {
     }
     start(): void {
         this.tabs.start();
+        void this.refreshFeatureLocks();
         const ready = this.tabs.switchTab(this.host.defaultTab);
         const revision = this.tabs.snapshot.revision;
         void ready.then(() => {
@@ -113,12 +177,173 @@ export class MainTabsComposition extends ControllerBase {
             void checkFirstRechargeOnEnterMain(this.host);
         });
     }
+
+    private readonly onBattleLevelChanged = (): void => {
+        void this.refreshFeatureLocks();
+    };
+
+    /**
+     * 领地地图每帧都会 `Render`，而「刚打通的那一关」正是在这一帧被 `MainPage` 落进存档的
+     * （`rememberPassedTerritoryLevels`）—— 锁态要跟着它走，不能只等 `CmdBattleLevel`。
+     *
+     * 按 1 秒节流：不节流就是每帧读一次 localStorage + 重算七格；而打通后晚一秒解开无感。
+     */
+    private readonly onTerritoryRenderForLocks = (): void => {
+        const now = Date.now();
+        if (now - this.lockRefreshAt < LOCK_REFRESH_INTERVAL_MS) return;
+        this.lockRefreshAt = now;
+        void this.refreshFeatureLocks();
+    };
+
+    /**
+     * 读 `open` 表「解锁条件」→ 底栏锁态（点锁格弹提示由 `MainTabHost` 负责）。
+     *
+     * 先 await 一次取表：首帧 `open` 表可能还没进缓存，直接同步查会读到「没有表」。
+     * 表读不到就**不动**：宁可少锁（保持上一份 / 全开），也别把页签全锁死。
+     */
+    private async refreshFeatureLocks(): Promise<void> {
+        const urls: Record<string, string> = {};
+        const tabOfKey = new Map<string, number>();
+        try {
+            for (const tab of LOCKABLE_TABS) {
+                const url = mainTabFeatureUrl(tab);
+                if (!url) continue;
+                const key = String(tab);
+                urls[key] = url;
+                tabOfKey.set(key, tab);
+            }
+            // 先 await 一次取表：首帧 `open` 表可能还没进缓存，直接同步查会读到「没有表」。
+            await this.context.configs.getTable(FEATURE_OPEN_TABLE);
+        } catch (error) {
+            console.warn('[MainTabsComposition] 读 open 表失败，底栏锁态不更新', error);
+            return;
+        }
+        if (this.isDisposed) return;
+        const byKey = queryFeatureLocksSync(urls);
+        if (!byKey) return;
+        const locks = new Map<number, FeatureLockState>();
+        for (const [key, lock] of byKey) {
+            const tab = tabOfKey.get(key);
+            if (tab !== undefined) locks.set(tab, lock);
+        }
+        // 只在锁态**真的变了**时打一行：排障要能看出「是没算，还是算成锁」。
+        const signature = Array.from(locks, ([tab, lock]) => `${tab}:${lock.locked ? '锁' : '开'}`).join(' ');
+        if (signature !== this.lockSignature) {
+            this.lockSignature = signature;
+            console.log(`[MainTabsComposition] 底栏锁态：${signature}（tab 下标:锁/开）`);
+        }
+        this.tabs.applyFeatureLocks(locks);
+    }
     private showPage(prefab: Prefab): void {
         const previous = this.page;
         const node = instantiate(prefab);
-        const composition = this.createPage(node);
-        this.page = { composition, node };
+        const wasTerritoryPresented = this.territoryPresented;
+        this.territoryPresented = false;
+        try {
+            this.page = { composition: this.createPage(node), node };
+        } catch (error) {
+            this.territoryPresented = wasTerritoryPresented;
+            throw error;
+        }
         this.releasePage(previous);
+    }
+
+    private onJump(intent: MainJumpIntent, source?: object): void {
+        if (this.jumpInProgress || !(source instanceof PopupBase) || !source.isPopupOpen) return;
+        void this.jump(intent, source);
+    }
+
+    private async jump(intent: MainJumpIntent, source: PopupBase): Promise<void> {
+        const target = resolveMainJump(intent);
+        // 静态名单锁着、但 `open` 表已判解锁的页签要放行，否则「配了表还是跳不过去」。
+        if (!target || (target.kind === MainJumpKind.Tab && mainTabTarget(target.tab, this.tabs.unlockedTabs)?.kind !== MainTabTarget.Page)) {
+            FW.showTip(MAIN_JUMP_TEXTS.unavailable);
+            return;
+        }
+
+        const scope = source.resourceScope;
+        const isCurrent = () => !this.isDisposed && source.isPopupOpen && source.resourceScope === scope && !scope.disposed;
+        this.jumpInProgress = true;
+        try {
+            switch (target.kind) {
+                case MainJumpKind.Popup: {
+                    const params = { scope, layer: source.popupLayer };
+                    let opened: PopupBase | null | undefined;
+                    if (target.target === 'wall') {
+                        opened = await this.page?.composition?.openRoleWall(isCurrent, params);
+                    } else {
+                        const popup: typeof PopupBase = JUMP_POPUPS[target.target];
+                        if (source instanceof popup) return;
+                        opened = await popup.open(params);
+                    }
+                    if (!isCurrent()) return;
+                    if (opened === null) FW.showTip(MAIN_JUMP_TEXTS.failed);
+                    else if (opened && opened.depth < source.depth) {
+                        this.dismissJumpStack(this.jumpStack(source, opened.depth));
+                    }
+                    return;
+                }
+                case MainJumpKind.Tab: {
+                    const stack = this.jumpStack(source);
+                    const loading = this.tabs.switchTab(target.tab);
+                    const revision = this.tabs.snapshot.revision;
+                    await loading;
+                    if (this.isDisposed || revision !== this.tabs.snapshot.revision) return;
+                    if (this.tabs.snapshot.currentTab !== target.tab) {
+                        if (isCurrent()) FW.showTip(MAIN_JUMP_TEXTS.failed);
+                        return;
+                    }
+                    this.dismissJumpStack(stack);
+                    if (target.focusLevel || target.focusUnlock) {
+                        this.pendingFocus = {
+                            intent: target.focusLevel ? TerritoryIntent.FocusLevel : TerritoryIntent.FocusNextUnlock,
+                            revision,
+                        };
+                        this.applyTerritoryFocus();
+                    }
+                }
+            }
+        } catch (error) {
+            console.warn('[MainTabsComposition] 前往失败', error);
+            if (isCurrent()) FW.showTip(MAIN_JUMP_TEXTS.failed);
+        } finally {
+            this.jumpInProgress = false;
+        }
+    }
+
+    private jumpStack(source: PopupBase, aboveDepth = -1): readonly (readonly [PopupBase, ResourceScope])[] {
+        // 道具详情等入口可能叠在任务弹窗上，切到主界面时需揭开同一条弹窗路径。
+        const stack = PopupManager.inst.openedPopups;
+        const index = stack.indexOf(source);
+        return (index < 0 ? [source] : stack.slice(aboveDepth + 1, index + 1).reverse())
+            .map(popup => [popup, popup.resourceScope] as const);
+    }
+
+    private dismissJumpStack(stack: readonly (readonly [PopupBase, ResourceScope])[]): void {
+        for (const [popup, scope] of stack) {
+            if (popup.isPopupOpen && popup.resourceScope === scope) popup.close();
+        }
+    }
+
+    private onTerritoryPresented(): void {
+        this.territoryPresented = true;
+        void Promise.resolve().then(() => this.applyTerritoryFocus());
+    }
+
+    /**
+     * 补发「切到领地后要补的那一次聚焦」。
+     *
+     * 两条时机：① 同页签切页（`switchTab` 当场 resolve、不会重建页面 ⇒ 等不到 `Presented`）；
+     * ② 新页面首次呈现（`territoryPresented` 由 `showPage` 复位，等 `Presented` 才发）。
+     * `revision` 对不上 = 期间又切过页，这一次聚焦作废，免得镜头被上一跳拽走。
+     */
+    private applyTerritoryFocus(): void {
+        const pending = this.pendingFocus;
+        if (this.isDisposed || !pending || !this.territoryPresented) return;
+        this.pendingFocus = null;
+        if (pending.revision === this.tabs.snapshot.revision) {
+            EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: pending.intent } });
+        }
     }
     /** 构造 → 焦点 → 挂载 → 启动；任一步失败都回收半成品，包括本组合实例化的页面节点。 */
     private createPage(node: Node): MainPageComposition {

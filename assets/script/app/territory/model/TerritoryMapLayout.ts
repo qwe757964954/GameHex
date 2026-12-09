@@ -122,7 +122,24 @@ export function territoryMapOffsetForCell(
     viewport: Readonly<{ width: number; height: number }>,
     options?: Readonly<{ lift?: number; paddingBottom?: number; paddingTop?: number; zoom?: number }>,
 ): ITerritoryMapPoint {
-    const point = layout.points.get(cellId);
+    return territoryMapOffsetForPoint(layout, layout.points.get(cellId), viewport, options);
+}
+
+/**
+ * 同一套推导，但目标可以是**任意内容层坐标**（不限于格心）。
+ *
+ * 关卡预告要用「章节建筑 ↔ BOSS 格连线的中点」当落点（用户 12-09），那不是任何一个格心；
+ * 居中公式必须与 {@link territoryMapOffsetForCell} 共用一份，否则两条路径的可滚上限、
+ * 留白与倍率迟早对不上（差一截的表现就是"停在半路"）。
+ *
+ * `point` 传空 ⇒ `{0,0}`（与原口径一致：缺格就当原点，不抛）。
+ */
+export function territoryMapOffsetForPoint(
+    layout: ITerritoryMapLayout,
+    point: Readonly<{ x: number; y: number }> | undefined | null,
+    viewport: Readonly<{ width: number; height: number }>,
+    options?: Readonly<{ lift?: number; paddingBottom?: number; paddingTop?: number; zoom?: number }>,
+): ITerritoryMapPoint {
     if (!point) return { x: 0, y: 0 };
 
     const lift = options?.lift ?? TERRITORY_MAP_VIEW_LIFT;

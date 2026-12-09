@@ -210,7 +210,9 @@ export class PopupBase extends Component {
     private _assets: AssetService | null = null;
 
     /** 动态展示资源归本次打开所有；子类无需另外持有资源控制器。 */
-    protected get resourceScope(): ResourceScope { return this._resourceScope; }
+    get resourceScope(): ResourceScope {
+        return this._resourceScope;
+    }
 
     protected get assets(): AssetService {
         if (!this._assets) {

@@ -9,6 +9,7 @@ import ts from 'typescript';
 import { bigMapPrefabFixture } from './helpers/bigmap-prefab-fixture';
 import * as geometry from '../assets/script/app/bigmap/view/BigMapBasePresentation';
 import * as presentationText from '../assets/script/app/bigmap/view/BigMapPresentationText';
+import { bigMapFootprintHexIds } from '../assets/script/app/bigmap/model/BigMapBase';
 
 class Vec { constructor(public x = 0, public y = 0, public z = 0) {} }
 class MockNode {
@@ -85,6 +86,8 @@ function harness(options: {
         if (id === 'cc') return { _decorator: { ccclass: () => (c: unknown) => c, property: () => () => {} }, instantiate: (template: object) => instantiate(template), Color, Component: class {}, EventTouch: class {}, EventMouse: class {},
             Graphics, Label, Mask, Node: MockNode, Sprite, UITransform: Transform, Vec2: Vec, Vec3: Vec };
         if (id.endsWith('/BigMapBasePlot')) return { BigMapBasePlot: Plot };
+        // 足迹展开是零引擎依赖的纯函数：用真实实现，别在桩里再抄一份。
+        if (id.endsWith('/model/BigMapBase')) return { bigMapFootprintHexIds };
         if (id.endsWith('/BigMapBasePresentation')) return geometry;
         if (id.endsWith('/BigMapSkin')) return {
             // 选中双环 / 底光 / 进度环用到的色值都要给，否则 `strokeColor` 被赋成 undefined，
@@ -93,6 +96,7 @@ function harness(options: {
                 text: {}, muted: {}, gold: {}, dark: {}, cyan: {},
                 selectOuter: {}, selectInner: {}, placeOk: {}, placeBad: {},
                 glowFill: {}, ringUnder: {}, ringDone: {}, ringUrgent: {},
+                plotArea: {}, plotFootprint: {},
             },
             requireBigMapTransform: (n: MockNode) => n.getComponent(Transform),
             createBigMapSprite: (name: string, parent: MockNode) => createNode(name, parent, 80, 80).addComponent(Sprite),
@@ -128,7 +132,8 @@ function harness(options: {
         buildingConfigs: options.buildingConfigs ?? new Map(),
         moveableHexIds: options.moveableHexIds ?? [] }), 720, 900);
     const frame = { rect: { width: 100, height: 100 }, originalSize: { width: 2048, height: 2048 }, offset: { x: 0, y: 0 } };
-    view.setArt({ baseBackground: frame, buildings: new Map([[1, frame]]), resources: new Map([['coin', frame]]), ui: new Map([['badge', frame]]) });
+    view.setArt({ baseBackground: frame, baseTileGrass: frame, buildings: new Map([[1, frame]]),
+        resources: new Map([['coin', frame]]), ui: new Map([['badge', frame]]) });
     const taps: number[] = []; const harvests: number[] = []; const moveBegins: number[] = [];
     EventMgr.instance.on(mvcEvents.BigMapUiEvent.Intent, (event: mvcEvents.IBigMapIntentEvent) => {
         if (event.intent.kind === 'plotTap') taps.push(event.intent.hexId);
@@ -155,20 +160,55 @@ test('400格基地使用同一背景内容层，空格平时隐藏，屏外建�
     assert.equal(view.slots.get(209)!.name.node.active, false);
 });
 
-test('建造或搬移时才提示空格，退出模式后恢复干净场景', () => {
+test('平时整片格子隐藏：只有建造 / 搬移态才点亮可放置区域，退出后恢复干净场景', () => {
     const { view, render } = harness();
     const empty = view.slots.get(209)!;
-    assert.equal(empty.selection.strokes, 0);
-    render({ ui: { pendingBuildingId: 2 } });
-    assert.equal(empty.selection.strokes, 1);
-    assert.equal(empty.name.node.active, true);
-    render({ ui: { pendingBuildingId: 0 } });
-    assert.equal(empty.selection.strokes, 0);
-    render({ ui: { pendingMoveInstanceId: 7 } });
-    assert.equal(empty.selection.strokes, 1);
-    render({ ui: { pendingMoveInstanceId: 0 } });
+    const terrainOf = (hexId: number) => (view as unknown as {
+        terrainByHex: Map<number, { node: { active: boolean } }>;
+    }).terrainByHex.get(hexId)!;
+    // 平时：不描边、不挂名字牌、地皮整片隐藏（2026-12-08 用户口径）。
     assert.equal(empty.selection.strokes, 0);
     assert.equal(empty.name.node.active, false);
+    assert.equal(terrainOf(209).node.active, false);
+    render({ ui: { pendingBuildingId: 2 } });
+    assert.equal(empty.selection.strokes, 1, '建造态给已开放的空格描可放性边');
+    assert.equal(terrainOf(209).node.active, true, '建造态点亮可放置区域');
+    assert.equal(empty.name.node.active, false, '空地不再挂「空地」名字牌');
+    render({ ui: { pendingBuildingId: 0 } });
+    assert.equal(empty.selection.strokes, 0);
+    assert.equal(terrainOf(209).node.active, false);
+    render({ ui: { pendingMoveInstanceId: 7 } });
+    assert.equal(empty.selection.strokes, 1);
+    assert.equal(terrainOf(209).node.active, true);
+    render({ ui: { pendingMoveInstanceId: 0 } });
+    assert.equal(empty.selection.strokes, 0);
+    assert.equal(terrainOf(209).node.active, false);
+    assert.equal(empty.name.node.active, false);
+});
+
+test('可放置区与 ghost 足迹分成两档颜色：一块浅、一块浅绿，退出建造整片收回', () => {
+    // 主城占 3 格：ghost 足迹必须把三格都染成第二档色，否则玩家看不出「这块地占多大」。
+    const { view, render } = harness({ buildingConfigs: new Map([[2, { occupyHex: 3, canMove: true }]]) });
+    const spriteOf = (hexId: number) => (view as unknown as {
+        terrainByHex: Map<number, { node: { active: boolean }; color: unknown }>;
+    }).terrainByHex.get(hexId)!;
+    // 夹具不下发 `plotRows / plotCols`：视图按格号反推成 20×20（这批格子的真实形状）。
+    render({ ui: { pendingBuildingId: 2, aimPlotHexId: 210 } });
+    const footprint = bigMapFootprintHexIds(20, 20, 3, 210);
+    assert.equal(footprint.length, 3, '主城足迹必须是 3 格');
+    const footprintColor = spriteOf(footprint[0]).color;
+    for (const hexId of footprint) {
+        assert.equal(spriteOf(hexId).node.active, true, `足迹格 ${hexId} 要点亮`);
+        assert.equal(spriteOf(hexId).color, footprintColor, `足迹格 ${hexId} 要同一档色`);
+    }
+    // 0 号格在建造区里、是空地、也不在这次足迹内 ⇒ 走「可放置区域」那一档。
+    assert.equal(footprint.includes(0), false);
+    assert.equal(spriteOf(0).node.active, true, '可放置区域同样要点亮');
+    assert.notEqual(spriteOf(0).color, footprintColor, '可放置区与足迹必须能被一眼分开');
+    // 退出摆放态：两档色都不许留在场上（用户口径「平时隐藏格子」）。
+    render({ ui: { pendingBuildingId: 0 } });
+    assert.equal(spriteOf(footprint[0]).node.active, false);
+    assert.equal(spriteOf(0).node.active, false);
 });
 
 test('缩放后点击资源图标仍能收取，拖动到图标松手不误收取', () => {
@@ -251,8 +291,9 @@ test('按住可移动建筑不动 0.4s 触发移建，原格松手不移动', ()
     assert.deepEqual(h.moveBegins, [7]);
     const ghost = (h.view as unknown as { plotGhost: Sprite }).plotGhost;
     assert.equal(ghost.node.active, true, '触发后应显示跟手 ghost');
+    // 松手只把落点交给控制器（`aimPlotHexId`）；「拖回原格 = 取消」由控制器判，视图不再自己拦。
     h.view.onTouchEnd(touch(p.x, p.y));
-    assert.deepEqual(h.taps, [], '拖回原格（不在 moveable）不发移动');
+    assert.deepEqual(h.taps, [210], '拖回原格只上报落点，不自己发起 / 拦下落位');
 });
 
 test('0.4s 内移动超 12px 仲裁为平移镜头，不触发移建', () => {

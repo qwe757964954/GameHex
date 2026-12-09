@@ -5,7 +5,7 @@
  *
  * | 组 | 内容 | 错了会怎样 |
  * |---|---|---|
- * | A | `ShowRewardTable` 的纯口径（网格几何 / 排序 / 图标分流 / 帧换算 / **虚拟窗口公式**） | 静默 —— 4×3 算成 3×4、货币格只剩品质框、错峰时间算错、滚动后空白 + 数据错行 |
+ * | A | `ShowRewardTable` 的纯口径（网格几何 / 排序 / 图标分流 / 帧换算 / **虚拟窗口公式**） | 静默 —— 4×2 算成 2×4、货币格只剩品质框、错峰时间算错、滚动后空白 + 数据错行 |
  * | B | 美术映射 ↔ 磁盘 ↔ `.meta` border 双向对账 | 静默留白 / 九宫图按 SIMPLE 画 ⇒ 拉伸变形 |
  * | C | prefab 结构 + 几何（奖励模板与虚拟列表接线 ↔ `slotLocalCenterOf`、5 星静置位 ↔ `SR_STAR_TRACKS.from`、加色混合、`HintLabel` 的 `overflow`） | 静默 —— 整块偏心 / 星点飞散起点错 / 闪光不发光 / 提示文案被压字号 |
  * | D | 视图脚本的**生命周期与账本**（源码文本） | 静默 —— 滑一次重播一遍动画、槽位复用后播放上一格的轨迹、音效不播 |
@@ -164,14 +164,16 @@ function genConst(name: string): number {
 // A. 纯口径
 // ============================================================
 
-test('A1｜网格几何：4 列 × 3 行 = 12 格，且是 flow_hz 的「放得下就放」口径', () => {
-    // 468 宽放得下 4×100 + 3×20 = 460，放不下第 5 个 ⇒ 4 列
-    assert.equal(columnsOf(SR_VIEW_W), 4);
-    // 330 高放得下 3×100 + 2×12 = 324，放不下第 4 行 ⇒ 3 行
-    assert.equal(rowsOf(SR_VIEW_H), 3);
+test('A1｜网格几何：设计稿固定 4 列 × 2 行可视 = 8 格，格距 137', () => {
+    // 720 宽按「放得下就放」本可放 5 个，但设计稿显式钉 4 列（`gridCount = 4`）。
+    assert.equal(columnsOf(SR_VIEW_W), 5);
     assert.equal(SR_COLUMNS, 4);
-    assert.equal(SR_ROWS, 3);
-    assert.equal(SR_SLOT_COUNT, 12);
+    // 237 高放得下 2×100 + 37 = 237，放不下第 3 行
+    assert.equal(rowsOf(SR_VIEW_H), 2);
+    assert.equal(SR_ROWS, 2);
+    assert.equal(SR_SLOT_COUNT, 8);
+    assert.equal(SR_STEP_X, 137);
+    assert.equal(SR_STEP_Y, 137);
     assert.equal(SR_ITEM_SIZE + SR_COL_GAP, SR_STEP_X);
     assert.equal(SR_ITEM_SIZE + SR_ROW_GAP, SR_STEP_Y);
 
@@ -183,16 +185,16 @@ test('A1｜网格几何：4 列 × 3 行 = 12 格，且是 flow_hz 的「放得�
 });
 
 test('A2｜槽位中心：每行各自水平居中 + 整块垂直居中（不是整块左上对齐）', () => {
-    // 12 格（满 3 行）：行内块宽 460 ⇒ 左边距 (468−460)/2 = 4；块高 324 ⇒ 上边距 (330−324)/2 = 3
-    assert.deepEqual(slotLocalCenterOf(0), { x: 54, y: 53 });
-    assert.deepEqual(slotLocalCenterOf(1), { x: 174, y: 53 });
-    assert.deepEqual(slotLocalCenterOf(3), { x: 414, y: 53 });
-    assert.deepEqual(slotLocalCenterOf(4), { x: 54, y: 165 });
-    assert.deepEqual(slotLocalCenterOf(11), { x: 414, y: 277 });
+    // 8 格（满 2 行）：行内块宽 511 ⇒ 左边距 (720−511)/2 = 104.5；块高 237 ⇒ 上边距 0
+    assert.deepEqual(slotLocalCenterOf(0), { x: 154.5, y: 50 });
+    assert.deepEqual(slotLocalCenterOf(1), { x: 291.5, y: 50 });
+    assert.deepEqual(slotLocalCenterOf(3), { x: 565.5, y: 50 });
+    assert.deepEqual(slotLocalCenterOf(4), { x: 154.5, y: 187 });
+    assert.deepEqual(slotLocalCenterOf(7), { x: 565.5, y: 187 });
 
-    // 末行不满时**那一行也要居中**：5 格 ⇒ 第 2 行只有 1 格，x = (468−100)/2 + 50 = 234；
-    // 而整块高 212 ⇒ 上边距 (330−212)/2 = 59 ⇒ y = 59 + 112 + 50 = 221
-    assert.deepEqual(slotLocalCenterOf(4, 5), { x: 234, y: 221 });
+    // 末行不满时**那一行也要居中**：5 格 ⇒ 第 2 行只有 1 格，x = (720−100)/2 + 50 = 360；
+    // 整块高 237 ⇒ 上边距 0 ⇒ y = 137 + 50 = 187
+    assert.deepEqual(slotLocalCenterOf(4, 5), { x: 360, y: 187 });
     // 总数为 0 / 负数时不许炸（`Math.max(1, …)` 兜底）
     assert.ok(Number.isFinite(slotLocalCenterOf(0, 0).x));
 });
@@ -205,11 +207,11 @@ test('A3｜虚拟窗口公式 windowSlotOf：槽位位置固定、只换数据�
     // topRow = 1 时整块下移一行：槽位 0..3 → 4..7（槽位 0 **仍然可见**，这正是旧模型的病灶）
     assert.deepEqual(
         Array.from({ length: SR_SLOT_COUNT }, (_u, i) => windowSlotOf(i, 1)),
-        [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        [4, 5, 6, 7, 8, 9, 10, 11],
     );
     assert.deepEqual(
         Array.from({ length: SR_SLOT_COUNT }, (_u, i) => windowSlotOf(i, 2)),
-        [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
+        [8, 9, 10, 11, 12, 13, 14, 15],
     );
     // 行内列号在换窗口时**不变**（槽位 0 永远是最左列）
     for (let slot = 0; slot < SR_SLOT_COUNT; slot += 1) {
@@ -222,15 +224,16 @@ test('A4｜内容高 / 最大顶行：内容不够高就不可滚（maxTopRow = 
     assert.equal(contentHeightOf(4), 100);
     assert.equal(contentHeightOf(5), 100 + SR_ROW_GAP + 100);
     assert.equal(contentHeightOf(8), 2 * SR_STEP_Y - SR_ROW_GAP);
-    // 12 格（3 行）刚好填满 324 < 330 ⇒ 不可滚
-    assert.equal(contentHeightOf(12), 324);
-    assert.equal(maxTopRowOf(12), 0);
-    // 15 格（原稿预摆的 15 个 `<item/>`）= 4 行 436 ⇒ 可滚 1 行
-    assert.equal(contentHeightOf(15), 436);
-    assert.equal(maxTopRowOf(15), 1);
-    // 19 格 → 5 行 548，(548−330)/112 = 1.946 ⇒ ceil = 2
-    assert.equal(maxTopRowOf(19), 2);
-    assert.equal(maxTopRowOf(19), Math.ceil((contentHeightOf(19) - SR_VIEW_H) / SR_STEP_Y));
+    // 8 格（2 行）刚好填满 237 ⇒ 不可滚
+    assert.equal(contentHeightOf(8), 237);
+    assert.equal(maxTopRowOf(8), 0);
+    // 12 格（3 行）= 374 ⇒ 可滚 1 行
+    assert.equal(contentHeightOf(12), 374);
+    assert.equal(maxTopRowOf(12), 1);
+    // 15 格（原稿预摆的 15 个 `<item/>`）= 5 行 511 ⇒ 可滚 2 行
+    assert.equal(contentHeightOf(15), 511);
+    assert.equal(maxTopRowOf(15), 2);
+    assert.equal(maxTopRowOf(15), Math.ceil((contentHeightOf(15) - SR_VIEW_H) / SR_STEP_Y));
 });
 
 test('A5｜数量归一化：uint64 是 Long，`toCount` 必须吃 number / string / Long，且丢掉 resId<=0', () => {
@@ -363,18 +366,17 @@ test('A9｜5 星轨迹：个数、顺序、与 prefab 用的静置位三处一�
 // B. 美术 ↔ 磁盘 ↔ `.meta`
 // ============================================================
 
-test('B1｜5 张图全在磁盘上，且尺寸与 `ShowRewardArt` 注释一致', () => {
-    assert.deepEqual(Object.keys(SR_ART_NAMES).sort(), ['glow', 'hintBg', 'panelBg', 'star', 'title']);
+test('B1｜4 张图全在磁盘上，且尺寸与 `ShowRewardArt` 注释一致', () => {
+    assert.deepEqual(Object.keys(SR_ART_NAMES).sort(), ['glow', 'panelBg', 'star', 'title']);
     for (const [key, rel] of Object.entries(SR_ART_NAMES)) {
         const png = assetPath(`image/${rel}.png`);
         assert.ok(existsSync(png), `${key} → ${png} 不存在`);
         assert.ok(existsSync(`${png}.meta`), `${key} 缺 .png.meta（编辑器没导入）`);
     }
     const expectSize: Record<string, [number, number]> = {
-        panelBg: [338, 280],
-        title: [388, 97],
+        panelBg: [720, 374],
+        title: [403, 94],
         glow: [200, 200],
-        hintBg: [310, 32],
         star: [100, 100],
     };
     for (const [key, [w, h]] of Object.entries(expectSize)) {
@@ -383,16 +385,16 @@ test('B1｜5 张图全在磁盘上，且尺寸与 `ShowRewardArt` 注释一致',
     }
 });
 
-test('B2｜九宫名单 ↔ `.meta` border 双向对账（只有弹窗底是九宫）', () => {
+test('B2｜九宫名单 ↔ `.meta` border 双向对账（本弹窗全部无九宫）', () => {
     for (const key of SR_ART_SLICED) {
         assert.ok(key in SR_ART_NAMES, `SLICED 名单里的 ${key} 不在 NAMES 里`);
     }
-    assert.deepEqual([...SR_ART_SLICED], ['panelBg']);
+    assert.deepEqual([...SR_ART_SLICED], []);
     assert.equal(SR_ART_TILED.size, 0, '本模块没有平铺图（但常量必须存在：内核要 readArtSet）');
 
-    // FGUI `scale9grid="84,97,168,69"` 是 **Rectangle(x,y,w,h)（中间区域）**，不是 l,t,r,b
-    assert.deepEqual(metaOf(SR_ART_NAMES.panelBg).border, [84, 97, 86, 114]);
-    // 其余四张 border 必须全 0 —— 有一张非 0 却没进名单 = 内核自检③ 会 fail
+    // 新弹窗底是柔边暗角图，标题只剩红绶带，全部无九宫
+    assert.deepEqual(metaOf(SR_ART_NAMES.panelBg).border, [0, 0, 0, 0]);
+    // 其余图 border 必须全 0 —— 有一张非 0 却没进名单 = 内核自检③ 会 fail
     for (const [key, rel] of Object.entries(SR_ART_NAMES)) {
         const hasBorder = metaOf(rel).border.some((v) => v > 0);
         assert.equal(hasBorder, SR_ART_SLICED.has(key),
@@ -404,7 +406,7 @@ test('B2｜九宫名单 ↔ `.meta` border 双向对账（只有弹窗底是九�
 // C. prefab 结构 + 几何
 // ============================================================
 
-test('C1｜根节点与直接子序：Dim → PanelBg → TitleImage → RewardGrid → HintBg → HintLabel', () => {
+test('C1｜根节点与直接子序：Dim → PanelBg → TitleRibbon → RewardGrid → HintLabel', () => {
     const o = loadPrefab();
     const byPath = pathIndex(o);
     const root = byPath.get('ShowReward');
@@ -422,7 +424,7 @@ test('C1｜根节点与直接子序：Dim → PanelBg → TitleImage → RewardG
     // `Dim` 必须在**最底层（index 0）**：用户 2026-11-19 第 28 条 —— 奖励弹窗背后原本
     // 一点没压暗，任务面板/主界面整块露着（截图里面板外面还能看到任务详情页和底栏挂件）。
     const childNames = (o[root!]._children as any[]).map((c) => o[c.__id__]._name);
-    assert.deepEqual(childNames, ['Dim', 'PanelBg', 'TitleImage', 'RewardGrid', 'HintBg', 'HintLabel']);
+    assert.deepEqual(childNames, ['Dim', 'PanelBg', 'TitleRibbon', 'RewardGrid', 'HintLabel']);
     // `com_float`（组件_通用_浮动界面标识，跨包）/ `n13`（group）/ 15 个 `<item/>` 都不该出现
     for (const bad of ['com_float', 'n13', 'item', 'item#1']) {
         assert.equal(byPath.has(`ShowReward/${bad}`), false, `不该迁进来的节点 ${bad}`);
@@ -453,7 +455,7 @@ test('C1b｜遮罩层：全屏 720×1280 + 黑 150 + 四边 Widget（与 GuideDi
 test('C2｜全部节点的 layer 恒 33554432、`_lscale` 只允许 ±1（规则 80① / 生成器自检①）', () => {
     const o = loadPrefab();
     const nodes = o.filter((v) => v?.__type__ === 'cc.Node' && v._name);
-    assert.equal(nodes.length, 15, '公共 RewardItem 的子节点由嵌套预制体提供');
+    assert.equal(nodes.length, 14, '公共 RewardItem 的子节点由嵌套预制体提供；标题只剩红绶带；旧提示条已删除');
     for (const n of nodes) {
         assert.equal(n._layer, 33554432, `${n._name} 的 layer`);
         assert.ok((n._lscale.x === 1 || n._lscale.x === -1) && (n._lscale.y === 1 || n._lscale.y === -1),
@@ -462,7 +464,7 @@ test('C2｜全部节点的 layer 恒 33554432、`_lscale` 只允许 ±1（规则
     }
 });
 
-test('C3｜四个主元素的盒 + 锚点（锚点 = FGUI `pivot`，缩放/生长原点）', () => {
+test('C3｜主元素的盒 + 锚点（锚点 = 缩放/生长原点）', () => {
     const o = loadPrefab();
     const byPath = pathIndex(o);
     const at = (path: string) => {
@@ -476,25 +478,24 @@ test('C3｜四个主元素的盒 + 锚点（锚点 = FGUI `pivot`，缩放/生�
         };
     };
 
-    // 弹窗底 648×402（原稿 338×280 的九宫拉伸）
-    assert.equal(byPath.has('ShowReward/PanelBg'), true);
-    // 标题图 456×114（原稿 388×97 等比放大）
-    assert.equal(byPath.has('ShowReward/TitleImage'), true);
-    // 网格视口 = FGUI `list` 的 `xy="122,461" size="468,330"`
+    // 蓝湖画板 720×1610：面板 y 525..899 ⇒ 中心 (0, 93)，高 374（原尺寸柔边图，不再九宫拉伸）
+    assert.deepEqual(at('PanelBg').size, [720, 374]);
+    assert.deepEqual(at('PanelBg').lpos, [0, 93]);
+    // 标题只保留红绶带 403×94，中心 (0,282)，不再有木板底
+    assert.deepEqual(at('TitleRibbon').size, [403, 94]);
+    assert.deepEqual(at('TitleRibbon').lpos, [0, 282]);
+    // 网格视口 720×237，顶边 204 = 面板顶(280) − 76（蓝湖首行物品 top=601）
     assert.deepEqual(at('RewardGrid').size, [SR_VIEW_W, SR_VIEW_H]);
     assert.deepEqual(at('RewardGrid').anchor, [0, 1]);
-    assert.deepEqual(at('HintBg').size, [310, 32]);
+    assert.deepEqual(at('RewardGrid').lpos, [-360, 204]);
+    // 提示文案移到屏幕底部：蓝湖 y=1388..1413，中心 (0, -595)
+    assert.deepEqual(at('HintLabel').lpos, [0, -595]);
 
-    // 🔴 `PanelBg` / `TitleImage` / `HintLabel` 的锚点必须是 (0.5,0.5)：
-    //    原稿 `pivot="0.5,0.5"`，而 Cocos 的锚点**同时是缩放原点与 contentSize 生长的原点**。
-    //    留生成器默认的 (0,1) 会让 `setScale(1,0.3)` 朝上边缘塌陷（应绕中心），不报错只看图。
-    for (const name of ['PanelBg', 'TitleImage', 'HintLabel']) {
-        assert.deepEqual(at(name).anchor, [0.5, 0.5], `${name} 的锚点应等于 FGUI pivot (0.5,0.5)`);
+    // 🔴 `PanelBg` / `TitleRibbon` / `HintLabel` 的锚点必须是 (0.5,0.5)：
+    //    新稿以中心为缩放/生长原点；留生成器默认的 (0,1) 会让 `setScale(1,0.3)` 朝上边缘塌陷（应绕中心），不报错只看图。
+    for (const name of ['PanelBg', 'TitleRibbon', 'HintLabel']) {
+        assert.deepEqual(at(name).anchor, [0.5, 0.5], `${name} 的锚点应为 (0.5,0.5)`);
     }
-
-    // 视口锚点 (0,1) ⇒ 相对根中心的 `_lpos` = (l − 360, 640 − t)
-    assert.deepEqual(at('RewardGrid').lpos, [122 - CANVAS_W / 2, CANVAS_H / 2 - 461]);
-    assert.deepEqual(at('HintBg').lpos, [217 - CANVAS_W / 2, CANVAS_H / 2 - 842]);
 });
 
 test('C4｜Content 顶部居中，对齐虚拟列表坐标系，只有一个模板', () => {
@@ -520,8 +521,12 @@ test('C5｜奖励模板保留尺寸、锚点与美术子节点', () => {
         const idx = byPath.get(path);
         assert.ok(idx !== undefined, `缺槽位 ${path}`);
         const c = slotLocalCenterOf(i);
-        // Content 的锚点 = 视口左上角 ⇒ 槽位 `_lpos` = (视口内 x, −视口内 y)
-        assert.deepEqual([o[idx!]._lpos.x, o[idx!]._lpos.y], [c.x, -c.y], `Slot${i + 1} 的坐标`);
+        // Content 宽 720、锚点 (0.5,1) 且居中于视口 ⇒ 槽位 `_lpos` = (视口内 x − 360, −视口内 y)
+        assert.deepEqual(
+            [o[idx!]._lpos.x, o[idx!]._lpos.y],
+            [c.x - SR_VIEW_W / 2, -c.y],
+            `Slot${i + 1} 的坐标`,
+        );
         const ui = uitOf(o, idx!);
         assert.deepEqual([ui._contentSize.width, ui._contentSize.height], [SR_ITEM_SIZE, SR_ITEM_SIZE]);
         assert.deepEqual([ui._anchorPoint.x, ui._anchorPoint.y], [0.5, 0.5]);
@@ -588,13 +593,12 @@ test('C8｜闪光 + 5 星：尺寸 / 加色混合 / 颜色 / 静置位 = `SR_STA
     assert.deepEqual([starColor.r, starColor.g, starColor.b], [255, 223, 149]);
 });
 
-test('C9｜主元素贴图：弹窗底是九宫 SLICED(1)、另外两张 SIMPLE(0)，uuid 指向已迁的图', () => {
+test('C9｜主元素贴图：弹窗底与红绶带全部 SIMPLE(0)，uuid 指向已迁的图', () => {
     const o = loadPrefab();
     const byPath = pathIndex(o);
     const cases: Array<[string, string, number]> = [
-        ['PanelBg', 'panelBg', 1],
-        ['TitleImage', 'title', 0],
-        ['HintBg', 'hintBg', 0],
+        ['PanelBg', 'panelBg', 0],
+        ['TitleRibbon', 'title', 0],
     ];
     for (const [node, key, type] of cases) {
         const idx = byPath.get(`ShowReward/${node}`)!;
@@ -615,12 +619,12 @@ test('C10｜`HintLabel`：文案照原稿、`overflow=NONE`（SHRINK 会把 24 �
     const idx = byPath.get('ShowReward/HintLabel')!;
     const label = compOf(o, idx, 'cc.Label');
     assert.equal(label._string, SHOW_REWARD_TEXTS.hint);
-    assert.equal(label._string, '点击空白区域继续');
+    assert.equal(label._string, '点击空白处关闭');
     // 🔴 FGUI `<text>` 没写 `autoSize` ⇒ 默认 Both（按文本重算尺寸）；引擎一律给 SHRINK(2)：
-    //    当前文案「点击空白区域继续」8 个中日韩字 × 24 号 = 192px，恰好塞进 196 宽的框 ——
-    //    但文案长一个字（或换语言包）就超框，SHRINK 会静默压到 ~21.8 号（规则 76）。
-    //    下面的 [196, 34] 守的是「忠于 FGUI 原稿」：编辑器在 overflow=NONE 下保存会按文本回写
-    //    contentSize（变成 192×30.24），那是偏离原稿，要改回 196×34 而不是改这条断言。
+    //    当前文案「点击空白处关闭」7 个中日韩字 × 24 号 = 168px，塞进 196 宽的框还有余量；
+    //    但文案长一个字（或换语言包）就超框，SHRINK 会静默压字号（规则 76）。
+    //    下面的 [196, 34] 守的是「提示框留足一行高度」：编辑器在 overflow=NONE 下保存会按文本回写
+    //    contentSize（变成 168×30.24），那是编辑器行为，要改回 196×34 而不是改这条断言。
     assert.equal(label._overflow, 0, '必须 NONE(0)');
     assert.equal(label._fontSize, 24);
     assert.equal(label._enableWrapText, false);
@@ -641,7 +645,7 @@ test('C11｜脚本挂载：Page×1 / VirtualScrollView×1 / Item×1 / PanelBg×1
     assert.deepEqual(counts, [1, 1, 1, 1]);
 });
 
-test('C12｜`@property` 绑定：Page 的 5 个 + Grid 的 content + 每格的 glow/stars(5)', () => {
+test('C12｜`@property` 绑定：Page 的 4 个 + Grid 的 content + 每格的 glow/stars(5)', () => {
     const o = loadPrefab();
     const byPath = pathIndex(o);
     const scriptOf = (rel: string) => {
@@ -654,15 +658,23 @@ test('C12｜`@property` 绑定：Page 的 5 个 + Grid 的 content + 每格的 g
     };
     const nameOfRef = (ref: any) => {
         const target = o[ref.__id__];
-        // Page 的 5 个 @property 有 **两种** 引用：`Node`（panelBg/titleImage/hintBg）和
+        // Page 的 4 个 @property 有 **两种** 引用：`Node`（panelBg/titleRibbon）和
         // 组件（`VirtualScrollView` / `cc.Label`）—— 后者要顺着 `.node` 拿节点名。
         return target.__type__ === 'cc.Node' ? target._name : o[target.node.__id__]._name;
     };
 
     const page = scriptOf('.');
+    // 序列化顺序：`@property` 必须排在 `_id` 之前。Cocos 3.8 打开预制体时按这个顺序读组件字段，
+    // 把 `titleRibbon` 放到 `_id` 后面会让 Inspector 显示空槽（运行时为 null），JSON 本身仍是合法对象。
+    const pageKeys = Object.keys(page);
+    const idIndex = pageKeys.indexOf('_id');
+    for (const key of ['panelBg', 'titleRibbon', 'grid', 'hintLabel']) {
+        const keyIndex = pageKeys.indexOf(key);
+        assert.ok(keyIndex >= 0 && keyIndex < idIndex, `${key} 必须序列化在 _id 之前`);
+    }
     assert.deepEqual(
-        ['panelBg', 'titleImage', 'grid', 'hintBg', 'hintLabel'].map((k) => nameOfRef(page[k])),
-        ['PanelBg', 'TitleImage', 'RewardGrid', 'HintBg', 'HintLabel'],
+        ['panelBg', 'titleRibbon', 'grid', 'hintLabel'].map((k) => nameOfRef(page[k])),
+        ['PanelBg', 'TitleRibbon', 'RewardGrid', 'HintLabel'],
     );
     // 引用类型也要对：`grid` 必须指到组件（Page 直接调 `grid.renderItem = …`），
     // `hintLabel` 必须指到 `cc.Label`（不是节点）—— 指错类型在编辑器里表现为属性框空着。
@@ -719,7 +731,7 @@ test('C14｜`_active` 烘焙口径：带脚本的节点恒 true（规则 86）�
             assert.ok(hasScript);
         }
         // 主元素一律 true（原稿没有 `visible="false"`）
-        if (['ShowReward', 'Dim', 'PanelBg', 'TitleImage', 'RewardGrid', 'Content', 'HintBg', 'HintLabel'].includes(n._name)) {
+        if (['ShowReward', 'Dim', 'PanelBg', 'TitleRibbon', 'RewardGrid', 'Content', 'HintLabel'].includes(n._name)) {
             assert.equal(n._active, true, `${n._name} 应 _active=true`);
         }
     }
@@ -757,10 +769,10 @@ test('D2｜空奖励直接关窗，异步结果只用 alive 判定', () => {
     assert.match(PAGE_CODE, /this\.entries = sortRewardEntries\(entries\)/);
 });
 
-test('D3｜入场动效：PanelBg / TitleImage 缩放 + Hint 延迟显示，全走 `framesToSeconds`', () => {
+test('D3｜入场动效：PanelBg / TitleRibbon 缩放 + Hint 延迟显示，全走 `framesToSeconds`', () => {
     assert.ok(/private playEnterAnimation\(\)/.test(PAGE_SRC));
     assert.ok(/this\.panelBg\.setScale\(1, 0\.3, 1\)/.test(PAGE_SRC), 'PanelBg 起手 (1,0.3)');
-    assert.ok(/this\.titleImage\.setScale\(1, 0\.46, 1\)/.test(PAGE_SRC), 'TitleImage 起手 (1,0.46)');
+    assert.ok(/this\.titleRibbon\.setScale\(1, 0\.46, 1\)/.test(PAGE_SRC), 'TitleRibbon 起手 (1,0.46)');
     assert.ok(/framesToSeconds\(3\)/.test(PAGE_SRC), '标题延迟 3 帧');
     assert.ok(/framesToSeconds\(4\)/.test(PAGE_SRC), '提示条延迟 4 帧');
     assert.ok(/framesToSeconds\(5\)/.test(PAGE_SRC), '缩放时长 5 帧');
@@ -993,8 +1005,8 @@ test('D9｜错峰等待期先隐藏，虚拟列表持有槽位显隐', () => {
 // E. 文案 + 音效
 // ============================================================
 
-test('E1｜提示文案 = FGUI 原稿 `<text n11>` 字面量（`mL.json` 里没有这条 ⇒ 不许去表里找）', () => {
-    assert.equal(SHOW_REWARD_TEXTS.hint, '点击空白区域继续');
+test('E1｜提示文案 = 蓝湖设计稿 `<text n11>` 字面量（`mL.json` 里没有这条 ⇒ 不许去表里找）', () => {
+    assert.equal(SHOW_REWARD_TEXTS.hint, '点击空白处关闭');
     const ml = JSON.parse(readFileSync('assets/remoteRef/mL.json', 'utf8')) as { k: string[]; v: unknown[][] };
     assert.ok(Array.isArray(ml.v), 'mL.json 应是列式表');
     const hit = JSON.stringify(ml).includes(SHOW_REWARD_TEXTS.hint);

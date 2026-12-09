@@ -11,6 +11,7 @@ import { buildTerritoryViewState } from '../assets/script/app/territory/applicat
 import type { ITerritoryViewState } from '../assets/script/app/territory/application/TerritoryModel';
 import { loadTsModule } from './helpers/cc-sandbox';
 import * as hexLayout from '../assets/script/core/hex/HexGridLayout';
+import * as viewUtilModule from '../assets/script/app/territory/view/TerritoryViewUtil';
 
 /**
  * 2026-11-19 用户原话：
@@ -160,6 +161,8 @@ function loadPatrolView() {
         '/TerritoryMonsterBubble': monsterBubbleModule,
         '/TerritoryLevelBubble': levelBubbleModule,
         '/TerritoryTexts': { TERRITORY_TEXTS },
+        '/TerritoryViewUtil': viewUtilModule,
+        './TerritoryMonsterBubbleView': { TerritoryMonsterBubbleView: class {} },
         '/TerritoryTheme': { TERRITORY_PATROL_COLORS: { dim: new FakeColor(130, 130, 130, 255), edge: new FakeColor(251, 73, 105, 255) } },
     } });
     assert.deepEqual(loaded.unresolved, []);
@@ -310,5 +313,6 @@ test('★★ 章节加载器只在有巡逻怪时加载描边 shader，且失败
     assert.match(LOADER_SRC, /material\.initialize\(\{ effectAsset: effect \}\)/);
     assert.match(LOADER_SRC, /if \(monsterIds\.size\)/);
     assert.match(LOADER_SRC, /catch \(error\)/, 'shader 缺失不许让整章加载失败');
-    assert.match(LOADER_SRC, /monsterOutlineMaterial \}/, '材质必须挂进 art 交出去');
+    // 容忍多行写法：救援主角（`heroPrefabs`）接进同一个 art 对象后，各项会各占一行。
+    assert.match(LOADER_SRC, /art:\s*\{[\s\S]{0,300}?monsterOutlineMaterial/, '材质必须挂进 art 交出去');
 });

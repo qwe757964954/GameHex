@@ -18,19 +18,25 @@ const method = methodOf('placeFocusRing');
 // 附加节点（关卡编号气泡）的并集同理。
 const shapeMethod = methodOf('drawFocusShape');
 const unionMethod = methodOf('unionWithExtras');
+// 2026-12-09：手指落点从「光圈中心」改成「点名的那一块」（`focusHandNode`）⇒ `placeFocusRing`
+// 末尾调 `placeFocusHand`，它必须一起搬进沙箱（少搬一个方法＝这里全部用例 TypeError）。
+const handMethod = methodOf('placeFocusHand');
 // 第 19 条：整屏点击区与对话条的取舍统一走 `needsFullScreenBlock()`，`placeFocusRing` 要问它。
 const blockMethod = methodOf('needsFullScreenBlock');
 // 第 25 条：立绘挡不挡孔也在 `placeFocusRing` 末尾判（`hole` 步不再「一律藏立绘」）。
 // 判定要用到立绘的摆放公式，所以这一组方法得一起搬进来。
 // 第 27 条：对话条一关，立绘必须跟着收（`placeFocusRing` 里逐帧兜底）⇒ `hidePortrait` 也要搬。
 // 2026-11-25：`hole` 与 `holeThrough`（7-1 挖孔穿透）共用「挖孔形态」判据 ⇒ `usesFocusHole` 一起搬。
+// 2026-12-07：脚点公式里「对话条上沿」抽成了 `dialogTopY()`，一起搬进沙箱（`portraitFoot` 读它）。
 const portraitMethods = ['syncPortraitSuppression', 'usesFocusHole', 'applyPortraitPlacement', 'portraitHitsFocus',
-    'placePortrait', 'portraitFoot', 'portraitDropX', 'hidePortrait']
+    'placePortrait', 'portraitFoot', 'portraitDropX', 'dialogTopY', 'choiceAnchorY', 'hidePortrait',
+    'placeNamePlate', 'namePlateHugX']
     .map(methodOf).map(node => node.getText(source)).join(' ');
 
 // `placeFocusRing` 会把模块级常量直接读进来，沙箱里必须补上；从源码里抠真值，改口径时不会静默脱钩。
 function numberConst(name: string): number {
-    const hit = viewText.match(new RegExp(`const ${name}\\s*=\\s*([\\d.]+)`));
+    // 允许类型注解与负号：`PORTRAIT_DEFAULT_SIDE: 1 | -1 = -1` 这种也要抠得出来。
+    const hit = viewText.match(new RegExp(`const ${name}\\s*(?::[^=]+)?=\\s*(-?[\\d.]+)`));
     if (!hit) throw new Error(`GuideDialogView 里找不到常量 ${name}`);
     return Number(hit[1]);
 }
@@ -42,18 +48,22 @@ function stringArrayConst(name: string): string[] {
 
 const exports: { Cls?: { prototype: object } } = {};
 runInNewContext(ts.transpileModule(
-    `exports.Cls = class { ${method.getText(source)} ${shapeMethod.getText(source)} ${unionMethod.getText(source)} ${blockMethod.getText(source)} ${portraitMethods} };`, {
+    `exports.Cls = class { ${method.getText(source)} ${shapeMethod.getText(source)} ${unionMethod.getText(source)} ${handMethod.getText(source)} ${blockMethod.getText(source)} ${portraitMethods} };`, {
     compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
 }).outputText, {
     exports, HEX_GRID_CONTENT_LIFT: 0, GuideMaskType, guideDialogBottom, unionGuideFocusRects,
     PORTRAIT_FOCUS_GAP: numberConst('PORTRAIT_FOCUS_GAP'),
-    // 立绘摆放公式也读这两个（右对齐留白 / 脚点下沉比例）。
-    PORTRAIT_RIGHT_INSET: numberConst('PORTRAIT_RIGHT_INSET'),
+    // 立绘摆放公式也读这几个（贴边留白 / 脚点下沉比例 / 名字底板贴边内缩 / 默认站哪一侧）。
+    PORTRAIT_SIDE_INSET: numberConst('PORTRAIT_SIDE_INSET'),
     PORTRAIT_SINK_RATIO: numberConst('PORTRAIT_SINK_RATIO'),
+    NAME_PLATE_HUG_INSET_PX: numberConst('NAME_PLATE_HUG_INSET_PX'),
+    PORTRAIT_DEFAULT_SIDE: numberConst('PORTRAIT_DEFAULT_SIDE'),
     // `unionWithExtras` 会 `node.getComponent(UITransform)`；沙箱里只要一个可用的类型令牌。
     UITransform: class {},
     HINT_ABOVE_FOCUS: numberConst('HINT_ABOVE_FOCUS'),
     HINT_HIDDEN_PREFIXES: stringArrayConst('HINT_HIDDEN_PREFIXES'),
+    // `placeFocusRing` 里「没有附加孔」走的是这个共享空数组（`focusHoleNodes` 为空时的默认值）。
+    NO_FOCUS_RECTS: [],
 });
 
 /**
@@ -105,6 +115,8 @@ function fixture(x: number, y: number) {
         focusGraphics: { clear() {}, stroke() {}, moveTo() {}, lineTo() {}, close() {}, roundRect() {} },
         focusShapeHex: false, focusShapeDrawn: false, focusShapeDrawnHex: false, focusShapeWidth: 0, focusShapeHeight: 0,
         focusCorner: point(), focusWorld: point(), focusLocal: point(), focusEdgeWorld: point(), clipCenter: point(), clipCorner: point(),
+        // 手指落点（默认跟主焦点；多孔步由 `focusHandNode` 指定「要点的那个孔」）。
+        focusHandLocal: point(), focusHandNode: null as null | object,
         focusRing: node(), focusHand: node(), mapHint: node(), dimNode: node(), dialogBox: node(), blockerNode: node(),
         // 气泡显隐：真实组件由 `applyHints` 按文案是否为空写入，这里假定这一步有专用文案。
         hintTextVisible: true,
@@ -114,16 +126,20 @@ function fixture(x: number, y: number) {
         portraitSprite: { spriteFrame: {} as unknown, node: portraitHost, enabled: true },
         npcNode: null as unknown,
         focusMasks: [node(), node(), node(), node()], hintTransform: { width: 250 }, dialogTransform: { width: 660, height: 184 },
-        dialogWidget: { bottom: 168 }, defaultDialogBottom: 168, queue: [{}], currentMaskType: 'full',
+        dialogWidget: { bottom: 168 }, defaultDialogBottom: 168, beats: [{}], currentMaskType: GuideMaskType.Full,
         // 第 24 条：`placeFocusRing` 里「光圈等到了才开口」的待播标记；这里的桩默认不在等待态，
         // 需要覆盖时由用例自己置真。`playLine` 只记次数，验证「只在光圈可见那一帧放第一句」。
         narrationPending: false, narrationLines: [] as number[],
         playLine(index: number) { host.narrationLines.push(index); },
         // 第 25 条：立绘遮挡判定。默认 `portraitShown: false`（这一句没配立绘）⇒ 判定直接短路，
-        // 既有用例的节点状态不该被它改动。`portraitSide` 是「站哪一侧」（1 右 / -1 左）。
-        portraitShown: false, portraitSuppressed: false, portraitSide: 1 as 1 | -1,
+        // 既有用例的节点状态不该被它改动。`portraitSide` 是「站哪一侧」（-1 左 = 默认 / 1 右）。
+        portraitShown: false, portraitSuppressed: false, portraitSide: -1 as 1 | -1,
+        // 名字底板（`DialogBox/NamePlate`）：默认没有 ⇒ 选项按钮按对话条框体上沿排。
+        namePlateTransform: null as null | { height: number; anchorY: number; node: { position: { x: number; y: number } } },
         portraitDisplayWidth: 0, portraitDisplayHeight: 0,
         layoutFocusMasks(x: number, y: number, w: number, h: number) { masks.push([x, y, w, h]); },
+        // 孔上的透明点击区（12-08）：这一段只关心几何，点击区由 `guide-mask-click` 另测。
+        syncHoleCatchers() {},
         // `placePortrait` 用沙箱里的真实现（第 25 条要验它摆到哪一侧），桩里不能留空壳 ——
         // Proxy 优先取 host 自己的键，留个空函数会把真方法整个遮掉。
         layoutBlocker() {},
@@ -135,6 +151,8 @@ function fixture(x: number, y: number) {
         // 否则焦点一挪，对话框就把立绘一起抬走，永远测不到「挡」）。
         // 只摆立绘位置（不动对话框留白），给「避让决策」用例打底。
         layout: () => { (view as unknown as { placePortrait(): void }).placePortrait(); },
+        // 选项按钮的立足线（名字底板比对话条框体高，按钮要按前者往上排）。
+        choiceAnchor: () => (view as unknown as { choiceAnchorY(): number }).choiceAnchorY(),
         sync: (visible: boolean, halfWidth: number, halfHeight: number) => {
             (view as unknown as { syncPortraitSuppression(v: boolean, w: number, h: number): void })
                 .syncPortraitSuppression(visible, halfWidth, halfHeight);
@@ -165,6 +183,24 @@ test('横向贴边也可高亮，真实控件离屏或失活仍隐藏', () => {
     f.host.focusTarget.node.activeInHierarchy = false;
     f.place();
     assert.equal(f.host.focusHand.active, false);
+});
+
+test('多孔步：手指落在点名的那一块（要点的按钮），不是主孔中心', () => {
+    const f = fixture(0, 0);
+    // 主孔在 (0,0)（奖励栏），按钮在宿主本地 (0,-260)、300×90（升级宝箱）。
+    // 用户 12-09 第 1 条：手指该指按钮，否则看着像让玩家点奖励图标。
+    const handTransform = { width: 300, height: 90, anchorX: 0.5, anchorY: 0.5,
+        convertToWorldSpaceAR: (p: { x: number; y: number }, out: object) =>
+            Object.assign(out, { x: p.x, y: p.y - 260 }) };
+    const handNode = { isValid: true, activeInHierarchy: true, getComponent: () => handTransform };
+    f.host.focusHandNode = handNode;
+    f.place();
+    assert.equal(f.host.focusHand.active, true, '光圈与手指照旧只按主孔判可见');
+    assert.equal(f.host.focusHandLocal.y, -260, '手指必须落在按钮中心');
+    // 按钮收起 / 面板销毁 ⇒ 退回主孔中心，不能留在上一帧的按钮上。
+    handNode.activeInHierarchy = false;
+    f.place();
+    assert.equal(f.host.focusHandLocal.y, 0, '目标失活时手指退回光圈中心');
 });
 
 test('卡牌贴滚动视口边缘时忽略装饰留白，真实内容被裁剪时仍隐藏', () => {
@@ -247,9 +283,9 @@ test('焦点没就绪时「点对话条推进」的步铺满屏；等世界动�
 
 // 第 25 条：`hole` 步不再「一律藏立绘」。5-3（升级按钮）的孔在右下、立绘在对话框上方靠右，
 // 旧口径下「升级卡牌」整段的 NPC 形象都没了（用户截图：立绘位置空着，只剩气泡和手指）。
-// 新口径三级让位：右侧站得下就站右侧 → 挡住就换左侧 → 两侧都挡才收起来。
-test('hole 步的立绘三级让位：站右侧 → 换左侧 → 两侧都挡才收', () => {
-    // 对话框宽 660、立绘宽 108 ⇒ 右对齐 x = ±(330 − 54) = ±276；
+// 新口径三级让位：默认侧（左，2026-12-07 起）站得下 → 挡住就换右侧 → 两侧都挡才收起来。
+test('hole 步的立绘三级让位：站左侧 → 换右侧 → 两侧都挡才收', () => {
+    // 对话框宽 660、立绘宽 108 ⇒ 贴边 x = ±(330 − 54) = ±276；
     // 脚点 y = −468、高 160 ⇒ 立绘占 y ∈ [−468, −308]。
     // 这里直接驱动「避让决策」，绕开 `placeFocusRing` 里「对话框为焦点让位」那一层 ——
     // 否则焦点一挪，对话框连带立绘一起被抬走，永远造不出「挡」。
@@ -261,18 +297,18 @@ test('hole 步的立绘三级让位：站右侧 → 换左侧 → 两侧都挡�
     f.host.portraitNode.active = true;   // 已由 `applyPortrait` 点亮
     f.layout();                          // `applyPortrait` 会顺手摆一次位置，这里手动补上
 
-    // ① 孔在屏幕中间、立绘在右侧 ⇒ 不挡，站右侧（默认位置）。
+    // ① 孔在屏幕中间、立绘在左侧 ⇒ 不挡，站左侧（2026-12-07 起的默认位置）。
     f.host.focusLocal.x = 0;
     f.host.focusLocal.y = -400;
     f.sync(true, 54, 80);
     assert.equal(f.host.portraitNode.active, true, '不挡孔就不许藏 —— 旧口径按 maskType 一刀切会白丢立绘');
-    assert.equal(f.host.portraitNode.position.x, 276, '默认站右侧');
+    assert.equal(f.host.portraitNode.position.x, -276, '默认站左侧');
 
-    // ② 孔挪到右边（5-3 的「升级」按钮就在右下）⇒ 换到左侧，**仍然露脸**。
-    f.host.focusLocal.x = 276;
+    // ② 孔挪到左边（底栏 / 左侧卡牌那几步）⇒ 换到右侧，**仍然露脸**。
+    f.host.focusLocal.x = -276;
     f.sync(true, 54, 80);
     assert.equal(f.host.portraitNode.active, true, '换边能站下就不许收');
-    assert.equal(f.host.portraitNode.position.x, -276, '让到孔的左侧');
+    assert.equal(f.host.portraitNode.position.x, 276, '让到孔的右侧');
 
     // ③ 立绘宽到两侧都压住孔（660 宽的卡牌详情那种）⇒ 只好收起来，这时它真的没有落脚处。
     f.host.portraitDisplayWidth = 440;
@@ -284,7 +320,21 @@ test('hole 步的立绘三级让位：站右侧 → 换左侧 → 两侧都挡�
     f.host.currentMaskType = 'full';
     f.sync(true, 54, 80);
     assert.equal(f.host.portraitNode.active, true);
-    assert.equal(f.host.portraitSide, 1, '不参与判定时回到默认右侧（宽度还是上一轮的 440）');
+    assert.equal(f.host.portraitSide, -1, '不参与判定时回到默认左侧（宽度还是上一轮的 440）');
+});
+
+// 用户 2026-12-07：选项按钮不许压住说话人名字。名字底板（`DialogBox/NamePlate`）在 prefab 里
+// y=97、高 54、锚点 0.5 ⇒ 比对话条框体上沿高出 32px，按钮立足线要算上这一截。
+test('选项按钮立足线：名字底板凸出多少就抬多少，没有底板退回框体上沿', () => {
+    const f = fixture(0, -400);
+    const dialogTop = -1560 / 2 + 168 + 184;   // = -428
+    assert.equal(f.choiceAnchor(), dialogTop, '没有名字底板时按框体上沿');
+    f.host.namePlateTransform = { height: 54, anchorY: 0.5, node: { position: { x: -170, y: 97 } } };
+    // 97 + 54 × 0.5 − 184 / 2 = 32 ⇒ 立足线抬到框体上沿之上 32px。
+    assert.equal(f.choiceAnchor(), dialogTop + 32, '最下那颗按钮底边落在名字底板之上');
+    // 底板比框体还低（异常摆放）时不往下拉按钮 —— 只取「高者」。
+    f.host.namePlateTransform = { height: 54, anchorY: 0.5, node: { position: { x: -170, y: -40 } } };
+    assert.equal(f.choiceAnchor(), dialogTop, '底板没凸出就按框体上沿，不许把按钮压进对话条');
 });
 
 // 2026-11-16「手指呼吸卡顿」：焦点静止时每帧重设遮罩尺寸会让 Sprite 重建顶点缓冲。

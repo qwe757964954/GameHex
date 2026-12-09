@@ -452,10 +452,12 @@ export class TerritoryCellRepository {
         const unlock = decodeCellBitSet(record.unlockCells, maxCell);
         const pass = decodeCellBitSet(record.passCells, maxCell);
         if (!unlock.cells || !pass.cells) {
-            console.warn(
-                `[TerritoryCell] 第 ${chapter} 章格子 bitSet 解析失败：`,
-                unlock.reason ?? pass.reason,
-            );
+            if (!quiet) {
+                console.warn(
+                    `[TerritoryCell] 第 ${chapter} 章格子 bitSet 解析失败：`,
+                    unlock.reason ?? pass.reason,
+                );
+            }
             return null;
         }
         return {

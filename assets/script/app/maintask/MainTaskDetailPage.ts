@@ -2,16 +2,15 @@ import { _decorator, Button, Label, Node } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { reportGuideComplete } from '../guide/application/GuideEvents';
 import { PopupCloseReason } from '../../framework/ui/PopupDef';
-import { Toast } from '../common/Toast';
+import { requestMainJump } from '../main/MainJump';
 import { RewardItemView } from '../common/RewardItemView';
 import { mainTaskRepository, type IMainTaskRepository, type IMainTaskSnapshot } from './MainTaskRepository';
-import { MAIN_TASK_TEXTS } from './MainTaskTexts';
 
 const { ccclass, property } = _decorator;
 
 /**
  * 主线任务详情弹窗：onOpen 自己读快照（入口的快照可能已过期）。
- * 不发请求；跳转链路未接，前往只提示不关窗。奖励槽由 RewardList 的 cc.Layout 排布。
+ * 奖励槽由 RewardList 的 cc.Layout 排布。
  */
 @ccclass('MainTaskDetailPage')
 export class MainTaskDetailPage extends PopupBase {
@@ -41,15 +40,11 @@ export class MainTaskDetailPage extends PopupBase {
     protected onInit(): void {
         this.rewardSlots = this.rewardList.children.map(child => child.getComponent(RewardItemView));
         this.closeButton.on(Button.EventType.CLICK, this.handleClose, this);
-        this.btnGo.on(Button.EventType.CLICK, this.handleGo, this);
+        this.btnGo.on(Button.EventType.CLICK, this.onGoClick, this);
     }
 
     private readonly handleClose = (): void => {
         this.close(PopupCloseReason.CloseButton);
-    };
-
-    private readonly handleGo = (): void => {
-        this.onGoClick();
     };
 
     protected async onOpen(): Promise<void> {
@@ -117,8 +112,8 @@ export class MainTaskDetailPage extends PopupBase {
         }
     }
 
-    /** 「前往」：本工程未接跳转链路（同礼包 / 征收），只提示、不关窗 —— 照抄旧版 unload 会变成点了没反应。 */
     private onGoClick(): void {
-        Toast.show(MAIN_TASK_TEXTS.jumpNotWired);
+        const task = this.snapshot;
+        if (task) requestMainJump(this, { mainTaskType: task.targetType, goto: task.goto });
     }
 }

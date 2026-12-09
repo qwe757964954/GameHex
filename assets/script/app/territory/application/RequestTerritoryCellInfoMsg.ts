@@ -1,5 +1,4 @@
 import { RequestMsg } from '../../../framework/net/RequestMsg';
-import { TERRITORY_TEXTS } from './TerritoryTexts';
 
 /**
  * 占城（领地）网络请求。

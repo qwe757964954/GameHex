@@ -4,13 +4,13 @@
  *
  * 本文件锁两件事：
  * ① 触发口径回到 11-10 的 `detectTerritoryHeroBadges`（仅本次新达成，长满 100% + 刷光）；
- * ② 版面：碎片**可见图案**右缘到进度条左缘 1px（2026-12-04 由 2px 收紧，且按内容宽占位，
- *    不再按 44 节点边界算）、整组摆在底栏「英雄 / 卡牌」按钮图标上方 10px、
- *    白色 `NN%` + 深灰槽 + 满进度刷光。
+ * ② 版面（2026-12-08 用户口径）：整条换成战斗里「点地块翻出来的小卡牌」——
+ *    品级卡框 103×126 + 碎片图标当卡面，**卡名那条深色横带换成进度**（88×18 居中），
+ *    卡牌底边贴在底栏「卡牌」图标顶边（`LiftAnchor.y = 0`，旧口径是再上抬 10px）。
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
     TERRITORY_HERO_BADGE_FADE_SECONDS,
     TERRITORY_HERO_BADGE_GROW_SECONDS,
@@ -19,6 +19,7 @@ import {
     TERRITORY_HERO_BADGE_TOTAL_SECONDS,
     detectTerritoryHeroBadges,
     territoryHeroBadgeFrame,
+    territoryHeroBadgeFrameName,
     territoryHeroBadgeShineFrame,
     type ITerritoryHeroUpgradeState,
 } from '../assets/script/app/territory/view/TerritoryHeroReward';
@@ -33,18 +34,6 @@ const src = (path: string): string => readFileSync(path, 'utf8');
 const body = (path: string): string => src(path)
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\/\/[^\n]*/g, '');
-/**
- * 从视图源码读一个**数值常量**。
- * 不 `import` 视图模块：`HeroFragmentBadge` 顶层引用 `COMMON_THEME_COLORS`（`new Color(...)`），
- * 沙盒桩里没有 `Color` 类，import 会让整个夹具加载失败（§踩坑：夹具禁止 import 顶层 new Color 的 view）。
- */
-const viewNumber = (name: string): number => {
-    const found = body(VIEW).match(new RegExp(`${name}\\s*=\\s*(-?\\d+(?:\\.\\d+)?)`));
-    assert.ok(found, `HeroFragmentBadge.ts 缺数值常量 ${name}`);
-    return Number(found[1]);
-};
-/** 版面间距的真源（视图导出的 `HERO_FRAGMENT_BADGE_ICON_GAP`）。 */
-const ICON_GAP = viewNumber('HERO_FRAGMENT_BADGE_ICON_GAP');
 
 interface IPrefabObject {
     readonly __type__?: string;
@@ -176,49 +165,70 @@ test('视图：每场都长满 ⇒ 每场都刷光，白字百分比、不补挂
 });
 
 // ============================================================
-// ③ 版面：间隔 1px（2026-12-04 由 2px 收紧）+ 图标上方 10px
+// ③ 版面：战斗里那张小卡牌（品级框 103×126 + 卡面，卡名横带换成进度）
 // ============================================================
 
-test('★ prefab：碎片 icon 与进度条间隔恰好 1px，百分比压在进度条正中央', () => {
+test('★ prefab：卡框 103×126 打底、卡面 98×98 落在图案区，且卡框排在卡面之前', () => {
     const all = objects();
+    const root = all[1];
+    const card = named(all, 'BadgeCard');
+    assert.equal(card._parent?.__id__, 1, '卡框挂在根节点下');
+    assert.equal(transformOf(all, card)._contentSize?.width, 103, '与 ZCGameCardReveal 的 Frame 同尺寸');
+    assert.equal(transformOf(all, card)._contentSize?.height, 126);
+    const types = (card._components ?? []).map((ref) => all[ref.__id__]?.__type__);
+    assert.ok(types.includes('cc.Sprite'), '卡框是美术图（Sprite），不是画出来的');
+
     const icon = named(all, 'BadgeIcon');
+    assert.equal(transformOf(all, icon)._contentSize?.width, 98);
+    assert.equal(transformOf(all, icon)._contentSize?.height, 98);
+    assert.equal(icon._lpos?.x, 0, '卡面水平居中');
+    assert.equal(icon._lpos?.y, 13.5, '卡面贴着底部横带顶沿（与战斗那张卡同一条）');
+
+    const children = (root._children ?? []).map((child) => all[child.__id__]?._name);
+    assert.ok(children.indexOf('BadgeCard') < children.indexOf('BadgeIcon'),
+        '渲染序：卡框在卡面下面');
+});
+
+test('★ prefab：进度搬进卡名横带 —— 88×18 居中，百分比压在条正中且不出横带', () => {
+    const all = objects();
     const bar = named(all, 'BadgeBarBg');
     const fill = named(all, 'BadgeBarFill');
     const percent = named(all, 'BadgePercent');
-    const iconWidth = transformOf(all, icon)._contentSize?.width ?? 0;
-    const barWidth = transformOf(all, bar)._contentSize?.width ?? 0;
-    const iconRight = (icon._lpos?.x ?? 0) + iconWidth / 2;
-    const barLeft = (bar._lpos?.x ?? 0) - barWidth / 2;
-    assert.equal(iconWidth, 44);
-    assert.equal(barWidth, 100);
-    assert.equal(barLeft - iconRight, ICON_GAP,
-        `icon 右缘到进度条左缘只能有 ${ICON_GAP}px（满槽口径）`);
+    assert.equal(transformOf(all, bar)._contentSize?.width, 88);
+    assert.equal(transformOf(all, bar)._contentSize?.height, 18);
+    // 卡框底部横带：局部 y -36 ~ -61（中心 -48.5，26px 高）
+    assert.equal(bar._lpos?.x, 0, '条水平居中（旧版靠 x=23 与碎片图并排）');
+    assert.equal(bar._lpos?.y, -48.5);
     assert.equal(fill._lpos?.x, bar._lpos?.x, '填充与槽底对齐');
+    assert.equal(fill._lpos?.y, bar._lpos?.y);
     assert.equal(percent._lpos?.x, bar._lpos?.x, '百分比与进度条同一中心');
     assert.equal(percent._lpos?.y, bar._lpos?.y);
+    const half = 9;
+    assert.ok((bar._lpos?.y ?? 0) + half <= -36 && (bar._lpos?.y ?? 0) - half >= -61,
+        '进度条必须整体落在横带里（啃到卡框描边就说明横带没量对）');
 });
 
-test('★ 位置：按图标顶边世界坐标 + 10px + 徽标半高，不再用固定 58 上抬', () => {
+test('★ 位置：卡牌底边贴底栏卡牌图标顶边（LiftAnchor 0），中心再抬自身半高', () => {
     const all = objects();
     const lift = named(all, 'LiftAnchor');
-    assert.equal(lift._lpos?.y, 10, 'LiftAnchor.y 现在是「距图标顶边 10px」');
+    assert.equal(lift._lpos?.y, 0, '2026-12-08 口径：小卡牌底部与底栏卡牌 icon 平齐，不再上抬 10px');
     const view = body(VIEW);
     assert.match(view, /new Vec3\(0, iconTransform\.height \/ 2, 0\)/,
         '必须取图标顶边，不是猜一个截图高度');
     assert.match(view, /navTransform\.convertToNodeSpaceAR\(iconTop, new Vec3\(\)\)/,
         '顶边也要换回 BottomNav 局部坐标');
     assert.match(view, /top\.y \+ this\.lift \+ rootTransform\.height \/ 2/,
-        '徽标底边 = 图标顶边 + 10，中心再抬自身半高');
-    assert.doesNotMatch(view, /local\.y \+ this\.lift/, '旧的「中心 + 58」写法不许留');
+        '卡牌底边 = 图标顶边 + LiftAnchor，中心再抬自身半高');
+    assert.doesNotMatch(view, /local\.y \+ this\.lift/, '旧的「中心 + 固定偏移」写法不许留');
 });
 
-test('prefab：根节点 / BadgePercent 的 Label 版面，且四个既有节点一个不丢', () => {
+test('prefab：根节点 = 卡框尺寸，BadgePercent 的 Label 版面，五个节点一个不丢', () => {
     const all = objects();
     const root = all[1];
     assert.equal(root?._name, 'HeroFragmentBadge');
     const rootTransform = transformOf(all, root);
-    assert.equal(rootTransform._contentSize?.width, 150);
-    assert.equal(rootTransform._contentSize?.height, 44);
+    assert.equal(rootTransform._contentSize?.width, 103);
+    assert.equal(rootTransform._contentSize?.height, 126);
     const percent = named(all, 'BadgePercent');
     const index = all.indexOf(percent);
     assert.ok(root._children?.some((child) => child.__id__ === index), '必须挂在根节点下');
@@ -226,12 +236,13 @@ test('prefab：根节点 / BadgePercent 的 Label 版面，且四个既有节点
     assert.deepEqual(componentTypes, ['cc.UITransform', 'cc.Label']);
     const label = all[(percent._components ?? [])[1].__id__];
     assert.equal(label?._string, '0%');
-    assert.equal(label?._fontSize, 20);
+    assert.equal(label?._fontSize, 14, '横带只有 26px，字号跟着收');
+    assert.equal(label?._lineHeight, 18);
     assert.equal(label?._isSystemFontUsed, true);
     assert.equal(label?._font, null);
     assert.equal(label?._overflow, 0, 'SHRINK 会把字缩虚，用 NONE + 固定字号');
     assert.equal(all[percent._prefab?.__id__ ?? -1]?.__type__, 'cc.PrefabInfo');
-    for (const name of ['BadgeIcon', 'BadgeBarBg', 'BadgeBarFill', 'LiftAnchor']) {
+    for (const name of ['BadgeCard', 'BadgeIcon', 'BadgeBarBg', 'BadgeBarFill', 'LiftAnchor']) {
         assert.ok(all.some((item) => item._name === name), `${name} 还在`);
     }
 });
@@ -241,58 +252,67 @@ test('视图：prefab 被外部回滚到旧版时软降级，不抛错、进度�
     assert.match(view, /getChildByName\('BadgePercent'\)/);
     assert.match(view, /percentNode \? percentNode\.getComponent\(Label\) : null/);
     assert.match(view, /if \(this\.percentLabel && this\.percentLabel\.string !== text\)/);
+    // 卡框是新加的节点：旧 prefab 没有它也不许抛（发奖不能被打断）
+    assert.match(view, /getChildByName\('BadgeCard'\)/);
+    assert.match(view, /cardNode \? cardNode\.getComponent\(Sprite\) : null/);
 });
 
 // ============================================================
-// ④ 槽位按「看得见的图案」占位：没图不留空、有透明边也不许当间距
-//   两次用户截图：2026-11-30「离得老远」（没图仍留 44 槽）、
-//   2026-12-04「只保留 1」（有图，但按节点算，图自带透明边被算成了间距）
+// ④ 进度按「节点原点」居中画：Graphics 用的是自己节点的局部坐标
+//    （旧版条节点在 x=23 又减半宽 ⇒ 整条视觉上偏 23px，量图对不上就是这里）
 // ============================================================
 
-test('★ prefab：图标槽 44、条 100 不变，x 按 1px 契约收紧', () => {
-    const all = objects();
-    assert.equal(transformOf(all, named(all, 'BadgeIcon'))._contentSize?.width, 44);
-    assert.equal(transformOf(all, named(all, 'BadgeBarBg'))._contentSize?.width, 100);
-    assert.equal(named(all, 'BadgeIcon')._lpos?.x, -50, 'icon 右缘 = -28');
-    assert.equal(named(all, 'BadgeBarBg')._lpos?.x, 23, '条左缘 = -27 ⇒ 差 1');
-    assert.equal(named(all, 'BadgeBarFill')._lpos?.x, 23);
-    assert.equal(named(all, 'BadgePercent')._lpos?.x, 23);
-});
-
-test('★ 视图：占位宽 = 碎片图可见内容宽，图案右缘到条左缘恒为 1px', () => {
+test('★ 视图：一律 left = -width/2，不再有「碎片图 + 条」的水平排版', () => {
     const view = body(VIEW);
-    // 起播时先排版再写帧（`barLeft` 现算，顺序反了会用到旧位置）
-    const start = view.slice(view.indexOf('private startNext()'), view.indexOf('private apply('));
-    assert.match(start, /this\.applyIconLayout\(next\.frame\)/);
-    assert.ok(start.indexOf('applyIconLayout') < start.indexOf('this.apply('),
-        '先定图标占位，再写这一帧');
+    const apply = view.slice(view.indexOf('private apply('));
+    const fn = apply.slice(0, apply.indexOf('\n    }'));
+    assert.match(fn, /const left = -width \/ 2/);
+    assert.match(fn, /this\.barBg\.roundRect\(left, -half, width, this\.barHeight, radius\)/);
+    assert.match(fn, /this\.barFill\.roundRect\(left, -half, filled, this\.barHeight,/);
+    // 排版 / 占位那套整条退场：卡在横向已经不摆了
+    assert.doesNotMatch(view, /iconContentWidth/, '可见内容宽占位只对「并排」有意义');
+    assert.doesNotMatch(view, /applyIconLayout|HERO_FRAGMENT_BADGE_ICON_GAP|barNode\.setPosition/,
+        '碎片图不再与条并排，不再挪节点');
+    assert.doesNotMatch(view, /iconWidth/, '44 槽宽常量跟着退场');
+});
 
-    const method = view.slice(view.indexOf('private applyIconLayout('));
-    const fn = method.slice(0, method.indexOf('\n    }'));
-    // 占位宽来自「可见内容宽」，不是节点 44
-    assert.match(fn, /const contentWidth = this\.iconContentWidth\(frame\)/);
-    assert.match(fn, /const hasArt = contentWidth > 0/);
-    assert.match(fn, /const gap = hasArt \? HERO_FRAGMENT_BADGE_ICON_GAP : 0/);
-    assert.match(fn, /const groupWidth = contentWidth \+ gap \+ this\.barWidth/);
-    assert.match(fn, /const left = -groupWidth \/ 2/);
-    assert.match(fn, /const barX = left \+ contentWidth \+ gap \+ this\.barWidth \/ 2/);
-    // 三个节点一起挪：条 / 填充 / 百分比共用同一个中心
-    assert.match(fn, /this\.barNode\.setPosition\(barX, this\.barNode\.position\.y, 0\)/);
-    assert.match(fn, /this\.fillNode\.setPosition\(barX, this\.fillNode\.position\.y, 0\)/);
-    assert.match(fn, /this\.percentNode\?\.setPosition\(barX, this\.percentNode\.position\.y, 0\)/);
+test('★ 视图：卡框按品级换图；卡面为空只关卡面（卡框留着），卡框缺图保留默认', () => {
+    const view = body(VIEW);
+    assert.match(view, /this\.cardSprite && art\.card && this\.cardSprite\.spriteFrame !== art\.card/,
+        '卡框有图才换，缺图保留 prefab 的默认框（清成透明会剩一张空牌）');
+    assert.match(view, /this\.iconNode\.active !== hasIcon/, '卡面为空 ⇒ 只关 BadgeIcon');
+    assert.match(view, /this\.applyArt\(next\.art\)/, '起播时先贴卡面 / 卡框，再写这一帧');
+});
 
-    // 内容宽怎么来的：rect（导入期 alpha 内容框）÷ originalSize（整张原图）× 槽宽
-    const content = view.slice(view.indexOf('private iconContentWidth('));
-    const contentFn = content.slice(0, content.indexOf('\n    }'));
-    assert.match(contentFn, /frame\.originalSize\?\.width/);
-    assert.match(contentFn, /frame\.rect\?\.width/);
-    assert.match(contentFn, /this\.iconWidth \* Math\.min\(1, kept \/ raw\)/);
+// ============================================================
+// ⑤ 品级 → 品质框：卡表 1 绿 / 2 蓝 / 3 紫 / 4 金 ↔ 美术 01 金 / 02 紫 / 03 绿 / 04 蓝
+// ============================================================
 
-    // 左缘必须从节点位置现算：写死 -25 的话，挪了条还会画在旧位置
-    assert.match(view, /private get barLeft\(\): number \{[\s\S]{0,80}this\.barNode\.position\.x - this\.barWidth \/ 2/,
-        'barLeft 要跟着节点位置走');
-    assert.doesNotMatch(view, /this\.barLeft = barNode\.position\.x/,
-        'barLeft 不许再是构造时算死的常量');
-    // 没图时 contentWidth = 0 ⇒ groupWidth = 条宽 ⇒ barX = 0（整条回根中心），不留空槽
-    assert.doesNotMatch(fn, /barHomeX/, 'prefab 的原点 x 不再参与排版');
+test('★ 模型：品级映射四档齐全、越界 / 缺字段按绿框兜底，四张图真的在包里', () => {
+    assert.equal(territoryHeroBadgeFrameName(4), 'common_img_pzk_01', '金');
+    assert.equal(territoryHeroBadgeFrameName(3), 'common_img_pzk_02', '紫');
+    assert.equal(territoryHeroBadgeFrameName(2), 'common_img_pzk_04', '蓝');
+    assert.equal(territoryHeroBadgeFrameName(1), 'common_img_pzk_03', '绿');
+    for (const bad of [undefined, 0, -1, 9, NaN]) {
+        assert.equal(territoryHeroBadgeFrameName(bad), 'common_img_pzk_03', `${bad} ⇒ 绿框兜底`);
+    }
+    for (const name of ['common_img_pzk_01', 'common_img_pzk_02', 'common_img_pzk_03', 'common_img_pzk_04']) {
+        assert.ok(existsSync(`assets/resources/image/frame/${name}.png`), `${name} 缺失（改映射要同步改图）`);
+    }
+});
+
+test('★ 接线：组合层把卡牌品级带进 states，detect 原样透传给视图', () => {
+    const base: ITerritoryHeroUpgradeState = {
+        cardId: 'A', priority: 0, cardOwned: 6, cardNeed: 10, iconResId: 18003, rarity: 3, touched: false,
+        canUpgradeBefore: false, canUpgradeAfter: true, maxedOrUnconfigured: false,
+    };
+    assert.equal(detectTerritoryHeroBadges([base])[0].rarity, 3);
+    assert.match(body(SOURCE), /rarity: Number\(entry\.card\.rarity\) \|\| 0/,
+        '品级取自 pvpCard.rarity');
+    assert.match(body('assets/script/app/main/MainTerritoryMap.ts'),
+        /card: this\.heroBadgeCardFrames\.get\(territoryHeroBadgeFrameName\(item\.rarity\)\) \?\? null/,
+        '页面按品级取卡框图交给徽标');
+    assert.match(body('assets/script/app/main/MainTerritoryMap.ts'),
+        /spriteFramePath\(FRAME_ART_ROOT, name\)/,
+        '卡框图走统一的 `spriteFramePath` + `FRAME_ART_ROOT`');
 });

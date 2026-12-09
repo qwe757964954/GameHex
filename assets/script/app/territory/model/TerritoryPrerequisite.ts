@@ -1,14 +1,24 @@
 import { TERRITORY_TEXTS } from '../application/TerritoryTexts';
 import type { TerritoryCampaignStage } from './TerritoryCampaignConfig';
-import { type TerritorySite, isTerritoryChestSite } from './TerritoryMapConfig';
+import { type TerritorySite, TERRITORY_SITE_TYPE, isTerritoryChestSite } from './TerritoryMapConfig';
 import { territoryLevelBubbleText } from './TerritoryLevelBubble';
 
 /**
  * 前置未满足时的提示文案（纯函数，零 cc）。
  *
- * 关卡格提示关卡名，格式与气泡一致；宝箱格提示前置宝箱未打开。
+ * 关卡格提示关卡名，格式与气泡一致；固定资源宝箱提示「前置宝箱未打开」；
+ * 巡逻宝箱用表里的标题点名（`通过 怪物宝箱1-1 解锁`，2026-12-09）。
  * 只报配置顺序里的第一个能命名的前置，避免 toast 过长。
  */
+
+/**
+ * 巡逻宝箱组 id（= 站点 `battleId`）→ 表里的标题（`monsterBox.monsterBoxName`）。
+ *
+ * 查不到 ⇒ 叫不出名字，退回「前置宝箱未打开」。空标题由调用侧过滤（只塞非空值）。
+ */
+export type TerritoryPatrolChestNames = ReadonlyMap<number, string>;
+
+const EMPTY_PATROL_NAMES: TerritoryPatrolChestNames = new Map();
 
 /** 一个未满足前置格的画像。 */
 export interface ITerritoryPrerequisiteBlocker {
@@ -17,6 +27,18 @@ export interface ITerritoryPrerequisiteBlocker {
     readonly isChest: boolean;
     /** 这一格的气泡文案（`1-1` / `PVP`）；`undefined` = 没有编号可说（普通地块 / 装饰）。 */
     readonly label: string | undefined;
+    /** 巡逻宝箱的标题（`怪物宝箱1-1`）；`undefined` = 不是巡逻宝箱 / 表里没配。 */
+    readonly chestName?: string;
+}
+
+/**
+ * 宝箱前置那一句：巡逻宝箱有名就点名，其余（固定资源宝箱 / 没配名字）用通用那句。
+ *
+ * 🔴 只有 `patrolChest` 才查名字：固定资源宝箱在表里没有标题列，混用会拼出「通过  解锁」。
+ */
+function chestBlockerText(blocker: Pick<ITerritoryPrerequisiteBlocker, 'chestName'>): string {
+    return blocker.chestName ? TERRITORY_TEXTS.prerequisitePatrolLocked(blocker.chestName)
+        : TERRITORY_TEXTS.prerequisiteChestLocked;
 }
 
 /**
@@ -28,7 +50,7 @@ export function territoryPrerequisiteBlockText(
     blockers: readonly ITerritoryPrerequisiteBlocker[],
 ): string {
     for (const blocker of blockers) {
-        if (blocker.isChest) return TERRITORY_TEXTS.prerequisiteChestLocked;
+        if (blocker.isChest) return chestBlockerText(blocker);
         if (blocker.label) return TERRITORY_TEXTS.prerequisiteStageLocked(blocker.label);
     }
     return '';
@@ -39,6 +61,7 @@ function blockerProfileOf(
     cellId: number,
     sites: readonly TerritorySite[],
     stageByCell: ReadonlyMap<number, TerritoryCampaignStage>,
+    patrolNames: TerritoryPatrolChestNames,
 ): ITerritoryPrerequisiteBlocker {
     let site: TerritorySite | null = null;
     for (let j = 0; j < sites.length; j++) {
@@ -50,10 +73,15 @@ function blockerProfileOf(
     // 关卡绑定挂在**站点**格上；前置格可能是同一站点的另一格（`footprint`），两级都查。
     const stage = stageByCell.get(cellId)
         ?? (site ? stageByCell.get(site.cellId) : undefined);
+    // 标题按**组 id**查（`site.battleId` = `monsterBox.monsterBoxId`），不是按格子号。
+    const chestName = site && site.type === TERRITORY_SITE_TYPE.PatrolChest && site.battleId !== undefined
+        ? patrolNames.get(site.battleId)
+        : undefined;
     return {
         cellId,
         isChest: !!site && isTerritoryChestSite(site),
         label: territoryLevelBubbleText(site, stage),
+        chestName,
     };
 }
 
@@ -85,23 +113,26 @@ export interface ITerritoryPrerequisiteFocus {
     readonly text: string;
 }
 
+/** 这一格最终要显示的那句提示；宝箱分支按名字走两种口径。 */
+function focusTextOf(profile: ITerritoryPrerequisiteBlocker): string {
+    if (profile.isChest) return chestBlockerText(profile);
+    return profile.label ? TERRITORY_TEXTS.prerequisiteStageLocked(profile.label) : '';
+}
+
 export function territoryPrerequisiteFocus(
     blockerCellIds: readonly number[],
     sites: readonly TerritorySite[],
     stageByCell: ReadonlyMap<number, TerritoryCampaignStage>,
+    patrolNames: TerritoryPatrolChestNames = EMPTY_PATROL_NAMES,
 ): ITerritoryPrerequisiteFocus | null {
     let first: ITerritoryPrerequisiteFocus | null = null;
     for (let i = 0; i < blockerCellIds.length; i++) {
-        const profile = blockerProfileOf(blockerCellIds[i], sites, stageByCell);
+        const profile = blockerProfileOf(blockerCellIds[i], sites, stageByCell, patrolNames);
         if (profile.isChest) {
-            return { cellId: profile.cellId, isChest: true, text: TERRITORY_TEXTS.prerequisiteChestLocked };
+            return { cellId: profile.cellId, isChest: true, text: focusTextOf(profile) };
         }
         if (profile.label) {
-            return {
-                cellId: profile.cellId,
-                isChest: false,
-                text: TERRITORY_TEXTS.prerequisiteStageLocked(profile.label),
-            };
+            return { cellId: profile.cellId, isChest: false, text: focusTextOf(profile) };
         }
         if (!first) first = { cellId: profile.cellId, isChest: false, text: '' };
     }
@@ -121,6 +152,7 @@ export function territoryPrerequisiteText(
     blockerCellIds: readonly number[],
     sites: readonly TerritorySite[],
     stageByCell: ReadonlyMap<number, TerritoryCampaignStage>,
+    patrolNames: TerritoryPatrolChestNames = EMPTY_PATROL_NAMES,
 ): string {
-    return territoryPrerequisiteFocus(blockerCellIds, sites, stageByCell)?.text ?? '';
+    return territoryPrerequisiteFocus(blockerCellIds, sites, stageByCell, patrolNames)?.text ?? '';
 }

@@ -10,6 +10,7 @@ import { TERRITORY_IDLE_REWARD_INTERVAL_MS } from '../assets/script/app/territor
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
 import { GuideEvent, reportGuideComplete } from '../assets/script/app/guide/application/GuideEvents';
+import { guideClickTrace, guideClickTraceOnce } from '../assets/script/app/guide/application/GuideClickProbe';
 import { buildTerritoryViewState, isTerritoryChestActionable } from '../assets/script/app/territory/application/TerritoryViewState';
 import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
 import { isTerritoryBattleSite } from '../assets/script/app/territory/model/TerritoryMapConfig';
@@ -29,6 +30,8 @@ const { exports: controllerExports, unresolved: controllerUnresolved } = loadTsM
     'assets/script/app/territory/application/TerritoryController.ts', { modules: {
         '/ControllerBase': { ControllerBase },
         '/GuideEvents': { GuideEvent, reportGuideComplete },
+        // 点击链路探针（`[guide-click]`）：控制器里只在"拒收"分支打日志，桩给它真实现即可。
+        '/GuideClickProbe': { guideClickTrace, guideClickTraceOnce },
         '/GameNet': { GameNet: { instance: {
             addEvent: (name: string, caller: object, handler: (message: unknown) => void) => activeNet.addEvent(name, caller, handler),
             removeCaller: (caller: object) => activeNet.removeCaller(caller),
@@ -285,4 +288,43 @@ test('disposal balances busy feedback once and drops late model outputs', () => 
         assert.deepEqual(busy, [true, false]);
         assert.deepEqual(h.calls.slice(-3), ['dispose', 'unsub', 'resources']);
     } finally { EventMgr.instance.offTarget(owner); }
+});
+
+test('翻开地块任务的「前往」只翻成一条聚焦命令，不选点也不开详情', () => {
+    const h = harness(), owner = {};
+    const commands: string[] = [];
+    EventMgr.instance.on(TerritoryViewEvent.Command, (event: { command: { kind: string } }) => {
+        commands.push(event.command.kind);
+    }, owner);
+    try {
+        h.controller.start();
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.FocusNextUnlock } });
+        assert.deepEqual(commands, [TerritoryViewCommand.FocusNextUnlock]);
+        // 选哪一格由视图按当前渲染态现算（`territoryHomeFocusCell` 七档）⇒ 模型不该被摸。
+        assert.equal(h.calls.includes('site'), false);
+        assert.equal(h.calls.includes('close'), false);
+    } finally { EventMgr.instance.offTarget(owner); h.controller.dispose(); }
+});
+
+test('开战条件不满足时不提前派发 PrepareBattle 或上报 battleStarted 引导', () => {
+    const h = harness(), owner = {};
+    const commands: string[] = [];
+    const guides: string[] = [];
+    EventMgr.instance.on(TerritoryViewEvent.Command, (event: { command: { kind: string } }) => {
+        commands.push(event.command.kind);
+    }, owner);
+    EventMgr.instance.on(GuideEvent.Complete, (payload: { cond: string }) => {
+        guides.push(payload.cond);
+    }, owner);
+    (h.model as Record<string, unknown>).canRequestBattle = () => false;
+    h.model.requestBattle = () => {
+        h.calls.push('battle-rejected');
+    };
+    try {
+        h.controller.start();
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.Battle } });
+        assert.deepEqual(commands, []);
+        assert.deepEqual(guides, []);
+        assert.equal(h.calls.at(-1), 'battle-rejected');
+    } finally { EventMgr.instance.offTarget(owner); h.controller.dispose(); }
 });

@@ -1,9 +1,9 @@
-import { _decorator, Button, Color, Component, Label, Node, Sprite, UITransform, Widget, type SpriteFrame } from 'cc';
+import { _decorator, Button, Color, Component, Graphics, Label, Node, Sprite, UITransform, Widget, type SpriteFrame } from 'cc';
 import { type IBigMapViewState, BigMapMode } from '../application/BigMapViewState';
 import type { IBigMapArt } from '../application/BigMapArtLoader';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { BigMapUiEvent, type BigMapIntentEvent, BigMapIntent } from '../application/BigMapEvents';
-import { BIGMAP_DOCK_COLORS, fitBigMapSprite } from './BigMapSkin';
+import { BIGMAP_DOCK_COLORS, BIGMAP_SKIN_COLORS, fitBigMapSprite } from './BigMapSkin';
 import { BIGMAP_PRESENTATION_TEXT, formatBigMapDuration } from './BigMapPresentationText';
 import { BigMapBaseView } from './BigMapBaseView';
 import { type IBigMapPlotCardContent, BigMapPlotCard } from './BigMapPlotCard';
@@ -14,6 +14,10 @@ import { Toast } from '../../common/Toast';
 const { ccclass, property } = _decorator;
 
 const BASE_REFERENCE_HEIGHT = 1610;
+/** 放置确认按钮：圆底半径、白色勾线宽、离底栏上沿的距离。 */
+const PLACE_CONFIRM_RADIUS = 42;
+const PLACE_CONFIRM_LINE = 9;
+const PLACE_CONFIRM_DOCK_GAP = 108;
 const BASE_MAP_OFFSET_Y = 68;
 
 interface IBigMapDockCard {
@@ -52,6 +56,15 @@ export class BigMapPageLayout extends Component {
      *会把地图整块挡住，想连着升两座建筑必须先关再找。这里只是页面内的普通节点。
      */
     @property(BigMapPlotCard) private plotCard: BigMapPlotCard = null!;
+    /**
+     *放置确认（唯一一颗 ✓）：摆放 / 移建态才出现，点它才真正落位。
+     *
+     *2026-12-08 用户口径（自选基地 UE）：拖动 / 点格只负责选位置，落位不给"松手即建"，
+     *避免手上还在挪位置的时候建筑已经飞出去了。
+     */
+    @property(Button) private placeConfirmButton: Button = null!;
+    /** 同一节点的 Graphics：圆底 + 白色勾，绿 = 放得下，红 = 放不下。 */
+    @property(Graphics) private placeConfirmGraphics: Graphics = null!;
 
     /**
      * 顶部 HUD（玩家卡 / 5 格资源 / 基地队列卡）。
@@ -98,7 +111,7 @@ export class BigMapPageLayout extends Component {
 
     //仅保留输入所需的表现状态；初始化前不接收操作。
     private inputEnabled = false;
-    private mode: BigMapMode = BigMapMode.World;
+    private mode: BigMapMode = BigMapMode.Base;
     private art: IBigMapArt | null = null;
     protected onLoad(): void {
         this.harvestButton.node.on(Button.EventType.CLICK, this.onHarvestClick, this);
@@ -116,6 +129,7 @@ export class BigMapPageLayout extends Component {
         const queueBtn = this.topHud?.queueCardButton;
         if (queueBtn) queueBtn.node.on(Button.EventType.CLICK, this.onQueueClick, this);
         if (this.dockBlankCatcher) this.dockBlankCatcher.node.on(Button.EventType.CLICK, this.onBlankClick, this);
+        this.placeConfirmButton.node.on(Button.EventType.CLICK, this.onPlaceConfirmClick, this);
         this.seasonButton.node.on(Button.EventType.CLICK, this.onLockedNavClick, this);
         this.warButton.node.on(Button.EventType.CLICK, this.onLockedNavClick, this);
     }
@@ -138,6 +152,10 @@ export class BigMapPageLayout extends Component {
         const cardWidget = this.plotCard.node.getComponent(Widget);
         cardWidget.bottom = dockHeight + 12;
         cardWidget.updateAlignment();
+        //确认按钮贴在底栏上沿：页面是居中的节点树，位置按「页高 / 底栏高」算，不吃 Widget。
+        const dockTop = (dockHeight - pageHeight) / 2 + dockHeight / 2;
+        this.placeConfirmButton.node.setPosition(0, dockTop + PLACE_CONFIRM_DOCK_GAP, 0);
+        this.placeConfirmButton.node.active = false;
     }
 
     mountWorld(node: Node): void {
@@ -181,13 +199,49 @@ export class BigMapPageLayout extends Component {
             this.refreshQueue(data);
             this.refreshDock(data);
         }
+        this.refreshPlaceConfirm(data);
         this.baseView.render(data);
+    }
+
+    /**
+     * 放置确认按钮：只在「摆放 / 移建」时出现，落点非法就压暗并禁点。
+     *
+     * 是否放得下直接用 controller 下发的预判集合（`placeableHexIds` / `moveableHexIds`），
+     * 这里不重跑规则 —— 绿了却点不动、或者点了才报错，都是玩家最讨厌的手感。
+     */
+    private refreshPlaceConfirm(data: IBigMapViewState): void {
+        const placing = data.ui.pendingBuildingId !== 0;
+        const moving = data.ui.pendingMoveInstanceId !== 0;
+        const aim = data.ui.aimPlotHexId;
+        const ok = aim >= 0 && (placing ? data.placeableHexIds.includes(aim) : data.moveableHexIds.includes(aim));
+        const active = (placing || moving) && !data.ui.enteringBattle;
+        this.placeConfirmButton.node.active = active;
+        this.placeConfirmButton.interactable = active && this.inputEnabled && ok;
+        if (active) this.drawPlaceConfirm(ok);
+    }
+
+    /** 圆底 + 白勾：零美术资产，纯 Graphics（项目内按钮都这么画）。 */
+    private drawPlaceConfirm(enabled: boolean): void {
+        const graphics = this.placeConfirmGraphics;
+        graphics.clear();
+        graphics.fillColor = enabled ? BIGMAP_SKIN_COLORS.placeOk : BIGMAP_SKIN_COLORS.placeBad;
+        graphics.circle(0, 0, PLACE_CONFIRM_RADIUS);
+        graphics.fill();
+        graphics.strokeColor = BIGMAP_SKIN_COLORS.text;
+        graphics.lineWidth = PLACE_CONFIRM_LINE;
+        graphics.lineCap = 1;
+        graphics.lineJoin = 1;
+        graphics.moveTo(-PLACE_CONFIRM_RADIUS * 0.38, 0);
+        graphics.lineTo(-PLACE_CONFIRM_RADIUS * 0.08, -PLACE_CONFIRM_RADIUS * 0.32);
+        graphics.lineTo(PLACE_CONFIRM_RADIUS * 0.42, PLACE_CONFIRM_RADIUS * 0.34);
+        graphics.stroke();
     }
 
     private sendIntent(intent: BigMapIntentEvent): void {
         if (this.inputEnabled) EventMgr.instance.emit(BigMapUiEvent.Intent, { intent });
     }
     private onHarvestClick(): void { this.sendIntent({ kind: BigMapIntent.HarvestAll }); }
+    private onPlaceConfirmClick(): void { this.sendIntent({ kind: BigMapIntent.PlaceConfirm }); }
     private onBuildMenuClick(): void {
         // 页签只负责切页签：面板开合归锤子 / 队列卡 / 空白接收层。
         // 这里再发 `ToggleBuildMenu`，「空地打开面板」那条路径（isDockOpen=false）会被整块收掉。

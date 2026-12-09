@@ -133,17 +133,17 @@ function getCatalogRanks(lineup: ICardLineupCatalog) {
 }
 
 /**
- * 排序分组：**可升级 > 可解锁 > 已上阵 > 已解锁 > 解锁中（未解锁但有碎片）> 未获得**；
+ * 排序分组：**可解锁 > 可升级 > 已上阵 > 已解锁 > 解锁中（未解锁但有碎片）> 未获得**；
  * 同组依次比较品质、等级、职业。
  *
+ * 「可解锁」置顶（用户 2026-12-08）：「可解锁>上阵」—— 攒够碎片的 0 级卡要压过
+ * 正在出战的卡。它们本来就是「下一步就要做的事」，排在出战卡之后会被挤到第二屏。
  * 「可升级」判据必须与条目上的升级箭头同源：已解锁 + `upgradeable`
  * （碎片与种族经验同时够）。不能只看 `owned >= need` —— 差经验时是灰按钮，
- * 不该排到最前（用户 2026-11-20 口径）；可升级组必须最前来自 2026-11-17 第 16 条 ③，
- * 卡库横向列表要把目标卡排进渲染窗口，详见 docs。
+ * 不该排到最前（用户 2026-11-20 口径）；可升级组紧随可解锁、仍在已上阵之前。
  *
- * 「可解锁」= 0 级 + `unlockReady`（同一次 `canUpgrade`，只是还没升上去），
- * 与可升级并列最前、排在它之后：两张都是「点进去按钮是亮的」，玩家扫一眼就能出手。
- * 🔴 它不能借用 `upgradeable` 占第一组 —— 那一组内部按等级降序，0 级会被压到组尾。
+ * 「可解锁」= 0 级 + `unlockReady`（同一次 `canUpgrade`，只是还没升上去）。
+ * 🔴 它不能借用 `upgradeable` 占同一组 —— 那一组内部按等级降序，0 级会被压到组尾。
  */
 export interface ILineupSortOptions {
     readonly cards: readonly ZCDeckCard[];
@@ -173,10 +173,10 @@ export function sortLineupCards(options: ILineupSortOptions): ZCDeckCard[] {
         const level = heroLevels.get(card.id) ?? fallbackLevel;
         const owned = fragments.get(card.id)?.owned ?? 0;
         const upgradable = level > 0 && fragments.get(card.id)?.upgradeable === true;
-        // 「可解锁」也排进最前：它和「可升级」一样是「点它就有事发生」的卡。
-        // 原来埋在「解锁中」（有碎片）那一组，玩家要横向滚很久才找得到。
+        // 「可解锁」置顶（2026-12-08）：0 级且条件已满足的卡排在所有出战卡之前 ——
+        // 它是最该被点的那张，排在可升级之后会被上阵的可升级卡挡住（用户截图）。
         const unlockReady = level <= 0 && fragments.get(card.id)?.unlockReady === true;
-        const group = upgradable ? 0 : unlockReady ? 1
+        const group = unlockReady ? 0 : upgradable ? 1
             : deployedIds.has(card.id) ? 2 : level > 0 ? 3 : owned > 0 ? 4 : 5;
         return {
             card,

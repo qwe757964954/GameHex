@@ -3,7 +3,7 @@ import { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupCloseReason } from '../../framework/ui/PopupDef';
 import { UIResources } from '../../framework/ui/UIResources';
 import { RewardItemView } from '../common/RewardItemView';
-import { Toast } from '../common/Toast';
+import { requestMainJump } from '../main/MainJump';
 import { ItemInfoRow } from './ItemInfoRow';
 import { ITEM_DETAIL_TEXTS, formatText } from './ItemDetailTexts';
 import { itemDetailRepository, type IItemDetailRepository, type IItemDetailSnapshot } from './ItemDetailRepository';
@@ -35,7 +35,6 @@ export interface IItemInfoOpenParams {
  * 数据端口共用 itemdetail 模块，物品格用公共 `RewardItemView`，这里只做「取数 → 铺界面」。
  *
  * 入口是 `CardUpgradePage` 的 `ExpIcon`（经验材料图标），`resId` 即图标当前显示的道具。
- * 途径行点击只提示「跳转未接入」——本工程还没有 `CtrlJumpView`，不假装跳成功。
  */
 @ccclass('ItemInfoPage')
 export class ItemInfoPage extends PopupBase {
@@ -234,7 +233,6 @@ export class ItemInfoPage extends PopupBase {
         const ref = this.accessRefs[index];
         // 占位行的 resId 是 0，不跳（否则点了没反应还以为卡了）。
         if (!ref || ref.resId <= 0) return;
-        console.log(`[ItemInfo] 跳转 ${ref.resId}：${ITEM_DETAIL_TEXTS.jumpNotWired}`);
-        Toast.show(ITEM_DETAIL_TEXTS.jumpNotWired);
+        requestMainJump(this, { goto: ref.resId });
     }
 }

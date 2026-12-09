@@ -1,10 +1,4 @@
-/**
- * 关卡通过后地皮换色的时间轴（纯函数采样）。
- *
- * 旧地皮缩小变透明消失，新地皮由小放大并淡入，多格按簇心排序轻微错峰。
- * 缩放只写在格节点的临时子节点上，格根不动，建筑不受影响。
- * 格节点池化复用，因此用纯函数时间轴而不是 tween。
- */
+/** 关卡通过后地皮换色的时间轴（纯函数采样）。 */
 
 import { easing } from 'cc';
 import { territoryHexStaggerDelays } from '../model/TerritoryHexStagger';
@@ -53,21 +47,10 @@ export interface ITerritoryHexRecolorCell {
     readonly y: number;
 }
 
-/**
- * 起手慢、收尾快 —— 「化掉」的手感。
- *
- * 旧地皮**不能用** `easeOutCubic` 收尾：那样最后一段几乎不动，透明度到 0 的那一帧
- * 会读成"啪"地消失。先慢后快才是"逐渐被吸进去"。
- */
-/**
- * 已用时（秒）→ 这一帧「旧的退场 / 新的进场」两组参数。
- *
- * @param seconds 相对**本格自己的**起点（延迟已扣掉）。`<= 0` = 还没轮到它 ⇒ 起手帧
- * （旧地皮原样、新地皮 0）。视图 `play()` 时先写一遍这一帧，避免"闪一帧新地皮"。
- */
+/** 起手慢、收尾快 —— 「化掉」的手感。 */
+/** 已用时（秒）→ 这一帧「旧的退场 / 新的进场」两组参数。 */
 export function territoryHexRecolorFrame(seconds: number): ITerritoryHexRecolorFrame {
     // `!(seconds > 0)` 一次挡掉 NaN / 0 / 负数 / -Infinity（NaN 的比较恒 false，正是想要的）。
-    // +Infinity 落到下面那条 `>= 时长` ⇒ 终态，符合"已经过去很久了"的语义。
     if (!(seconds > 0)) {
         return { outScale: 1, outOpacity: 1, inScale: TERRITORY_HEX_RECOLOR_IN_FROM_SCALE, inOpacity: 0 };
     }
@@ -78,8 +61,7 @@ export function territoryHexRecolorFrame(seconds: number): ITerritoryHexRecolorF
     const outT = clamp01(t / TERRITORY_HEX_RECOLOR_OUT_END);
     const inT = clamp01((t - TERRITORY_HEX_RECOLOR_IN_START) / (1 - TERRITORY_HEX_RECOLOR_IN_START));
     return {
-        // 旧：缩放用 `cubicOut`（一上来就看得出在缩），透明度用 `quadIn`（后段加速化掉）——
-        // 两者错开，才读得出"缩小 → 变透 → 消失"三步，而不是"整体等比淡掉"。
+        // 旧：缩放用 `cubicOut`（一上来就看得出在缩），透明度用 `quadIn`（后段加速化掉）
         outScale: 1 - (1 - TERRITORY_HEX_RECOLOR_OUT_SCALE) * easing.cubicOut(outT),
         outOpacity: 1 - easing.quadIn(outT),
         // 新：与生成动画同一条曲线（`cubicOut` 长开 + 前 70% 铺满不透明度）。
@@ -89,15 +71,7 @@ export function territoryHexRecolorFrame(seconds: number): ITerritoryHexRecolorF
     };
 }
 
-/**
- * 一批换色的格子 → 每格的延迟（秒）。
- *
- * 排序按**到簇心的距离升序**：先中间换、再向外一圈 —— 与「生成」同一套观感口径
- * （按 cellId / 数组顺序排会在屏幕上变成毫无方向的乱序闪烁）。
- * 距离相同时按 `cellId` 兜底，保证同一批格子每次的先后**完全可复现**（单测 / 打日志都靠它）。
- *
- * @param stagger 相邻两格的间隔；取负值按 0 处理（不允许倒序进场）。
- */
+/** 一批换色的格子 → 每格的延迟（秒）。 */
 export function territoryHexRecolorDelays(
     cells: readonly ITerritoryHexRecolorCell[],
     stagger: number = TERRITORY_HEX_RECOLOR_STAGGER_SECONDS,
@@ -106,11 +80,7 @@ export function territoryHexRecolorDelays(
     return territoryHexStaggerDelays(cells, gap, TERRITORY_HEX_RECOLOR_STAGGER_MAX_SECONDS);
 }
 
-/**
- * 一批格子全部播完需要多久（秒）—— 页面/用例用它判断"整批是否结束"。
- *
- * 与 `territoryHexRecolorDelays` 共用同一套上限，改一处两边一起变。
- */
+/** 一批格子全部播完需要多久（秒）—— 页面/用例用它判断"整批是否结束"。 */
 export function territoryHexRecolorBatchSeconds(
     cellCount: number,
     stagger: number = TERRITORY_HEX_RECOLOR_STAGGER_SECONDS,

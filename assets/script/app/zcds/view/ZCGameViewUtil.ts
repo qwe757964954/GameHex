@@ -487,37 +487,67 @@ export function spawnBaseConfirmPoint(base: { x: number; y: number }): { x: numb
     return { x: base.x, y: base.y + spawnBaseConfirmOffsetY() };
 }
 
-// 开局「点这里」提示：给金矿那一格套一圈整体描边、一直呼吸到金矿被点（需求 改口径）。
+// 开局「点这里」提示：给金矿那一格套一圈整体描边、一直**脉冲循环**到金矿被点（2026-12-09 改口径）。
 
 /**
- * 呼吸一个完整周期的时长（秒）。 
+ * 脉冲一个完整周期的时长（秒）。
  * 由 `1.1s` 放慢到 `1.6s`：1.1s 读起来是「闪」，加快加深只会像频闪； 1.6s 一呼一吸才像提示灯。改这个值会直接改手感，别顺手调。
  */
 export const ZC_NEUTRAL_HINT_CYCLE_SECONDS = 1.6;
-/** 呼吸的下限透明度（上限恒 1）。0.15 ⇒ 几乎退干净再涨回来，"呼吸"的幅度才看得见。*/
-export const ZC_NEUTRAL_HINT_MIN_ALPHA = 0.15;
+/**
+ * 脉冲谷值的透明度（峰值恒 1）。
+ * `0.15 → 0.35`（2026-12-09）：峰值的"高亮"改由**往白偏 + 加粗**给（见下两个常量），
+ * 透明度只负责「一直框住这一格」；0.15 时线几乎退没，读成「这格没提示」。
+ */
+export const ZC_NEUTRAL_HINT_MIN_ALPHA = 0.35;
+/** 涨回峰值的那一段占一个周期的比例：0.35 ⇒ 3/4 的时间在缓落，最后一小段快速涨回峰值（脉冲感）。*/
+export const ZC_NEUTRAL_HINT_PULSE_RISE_RATIO = 0.35;
+/**
+ * 峰值时核心线往白里偏的比例 —— 与结算扫场线条脉冲**同一个数**
+ * （`ZCGameRenderWorld.SWEEP_PULSE_STYLES` 的 `0.55`）。这是「像结算那道亮线」的关键：
+ * 只提 alpha 只是变成"更实的绿线"，往白偏才发亮。
+ */
+export const ZC_NEUTRAL_HINT_PULSE_MAX_MIX = 0.55;
+/** 峰值时核心线加粗的像素数（9 → 11）：线随脉冲「胀一下」，与结算 7px 亮线同一个意思。*/
+export const ZC_NEUTRAL_HINT_PULSE_WIDTH = 2;
+
+/**
+ * 脉冲强度（纯函数，0..1）：`elapsed` 是进入对局后的秒数。
+ * `elapsed = 0` 是**峰值**（进场第一帧就最亮，不是先暗一拍）；之后 `1 / 0.65C` 的斜率缓落到谷值，
+ * 再在最后 `0.35C` 里涨回峰值 —— 上升段比下降段短，读成"脉冲"而不是匀称的呼吸灯。
+ * 两端各用 smoothstep 收口（端点斜率为 0，换向处没有折点）。
+ * 没有窗口：一直循环到金矿被点（"何时收手"只由目标还在不在决定）。负值 / NaN / Infinity 返回 0。
+ */
+export function zcNeutralHintPulse(elapsed: number): number {
+    if (!Number.isFinite(elapsed) || elapsed < 0) return 0;
+    const phase = (elapsed % ZC_NEUTRAL_HINT_CYCLE_SECONDS) / ZC_NEUTRAL_HINT_CYCLE_SECONDS;
+    const fall = 1 - ZC_NEUTRAL_HINT_PULSE_RISE_RATIO;
+    const u = phase < fall
+        ? 1 - phase / fall
+        : (phase - fall) / ZC_NEUTRAL_HINT_PULSE_RISE_RATIO;
+    return u * u * (3 - 2 * u);
+}
 
 /**
  * 提示描边的透明度（纯函数）：`elapsed` 是进入对局后的秒数。
- * 需求从「闪 4 个周期就停」改成「一直呼吸到金矿被点」⇒ 本函数没有窗口，只要 `elapsed >= 0` 就在 `[MIN, 1]` 之间，「何时收手」只由目标还在不在决定。
- * 曲线仍是 `cos` 相位（`elapsed = 0` 最亮）；负值 / NaN / Infinity 一律返回 0。
+ * 谷值 `ZC_NEUTRAL_HINT_MIN_ALPHA`、峰值 1，跟着 {@link zcNeutralHintPulse} 走；
+ * 非法时间返回 0（调用方"看到 0 就先别画"这条判定仍然安全）。
  */
 export function zcNeutralHintAlpha(elapsed: number): number {
     if (!Number.isFinite(elapsed) || elapsed < 0) return 0;
-    const phase = (elapsed % ZC_NEUTRAL_HINT_CYCLE_SECONDS) / ZC_NEUTRAL_HINT_CYCLE_SECONDS;
     return ZC_NEUTRAL_HINT_MIN_ALPHA
-        + (1 - ZC_NEUTRAL_HINT_MIN_ALPHA) * (0.5 + 0.5 * Math.cos(2 * Math.PI * phase));
+        + (1 - ZC_NEUTRAL_HINT_MIN_ALPHA) * zcNeutralHintPulse(elapsed);
 }
 
 /**
  * 提示线外发光的每一环透明度系数：由外到内，索引 0 = 最外一圈。
  * `cc.Graphics` 描边没有渐变，所以按「叠加透明度过渡到边缘」实现：同一圈六边形由粗到细描若干笔，越靠外越透明，叠出 2px 柔边。
- * 数值是每环自己的系数（还要乘呼吸值），必须严格递增（外淡内浓），否则中间会出现硬边。
+ * 数值是每环自己的系数（还要乘脉冲透明度），必须严格递增（外淡内浓），否则中间会出现硬边。
  */
 export const ZC_HINT_GLOW_RING_ALPHAS: readonly number[] = Object.freeze([0.08, 0.11, 0.15, 0.2]);
 
 // 新手引导 4-4「点击地块抽取卡牌」：把全盘可占领的地块一起套白边、呼吸到这一步被点掉。
-// 与金矿提示（绿色 9px 单格）区分开：这条是白色细边，数量按局面走（可能七八格一起亮）。
+// 与金矿提示（绿色 9px 单格脉冲）区分开：这条是白色细边，数量按局面走（可能七八格一起亮）。
 
 /**
  * 教学白边的呼吸周期（秒）。比金矿提示（1.6s）快：这一步的阅读窗口只有一两句台词，

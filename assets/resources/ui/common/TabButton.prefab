@@ -934,7 +934,10 @@
     },
     "tabType": -1,
     "iconRaiseY": 0,
-    "_id": ""
+    "_id": "",
+    "iconTransform": {
+      "__id__": 9
+    }
   },
   {
     "__type__": "cc.CompPrefabInfo",

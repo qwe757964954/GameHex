@@ -7,6 +7,7 @@ import { FW } from '../../framework/FW';
 import { Log } from '../../framework/log/Log';
 import { ProcedureManager } from '../../framework/procedure/ProcedureManager';
 import { PopupManager } from '../../framework/ui/PopupManager';
+import { MAIN_JUMP_EVENT, MAIN_JUMP_TEXTS } from '../main/MainJump';
 import { CocosAssetService } from '../../platform/cocos/CocosAssetService';
 import { RefConfigService } from '../../platform/config/RefConfigService';
 import { FetchNetworkTransport } from '../../platform/network/FetchNetworkTransport';
@@ -32,9 +33,11 @@ import { ItemInfoPage } from '../itemdetail/ItemInfoPage';
 import { RoleGemInfoPopup } from '../role/RoleGemInfoPopup';
 import { registerRdVars } from '../rd/RdRegistry';
 import { GameNet } from '../net/GameNet';
+import { applyGranaryHarvestPush } from '../adventure/application/StaminaHarvestRepository';
 import { GameSocketBridge } from '../gm/GameSocketBridge';
 import { createWallPopupComposition } from './WallPopupComposition';
 import { createMinePopupComposition } from './MinePopupComposition';
+import { createStaminaHarvestPopupComposition } from './StaminaHarvestPopupComposition';
 import { createRoleSkinPopupComposition } from './RoleSkinPopupComposition';
 import { createTreasurePopupComposition } from './TreasurePopupComposition';
 import { createTowerPopupComposition } from './TowerPopupComposition';
@@ -121,8 +124,16 @@ export class ProcedureBootstrap extends Component {
         // `CmdRechargeBroMsg`。首充、灵玉直充等所有充值入口共用这一条全局结算出口。
         GameNet.instance.addEvent('CmdRechargeBroMsg', this, this.onRechargeSettled);
         GameNet.instance.addEvent('CmdItemRewardBroMsg', this, this.onItemReward);
+        GameNet.instance.addEvent('CmdGranaryUpdateBroMsg', this, applyGranaryHarvestPush);
         EventMgr.instance.on(REWARD_ITEM_DETAIL_INTENT, this.onRewardItemDetail, this);
         EventMgr.instance.on(REWARD_GEM_DETAIL_INTENT, this.onRewardGemDetail, this);
+        EventMgr.instance.on(MAIN_JUMP_EVENT, this.onMainJumpOutsideMain, this);
+    }
+
+    private onMainJumpOutsideMain(): void {
+        if (!(ProcedureManager.instance?.currentProcedure instanceof ProcedureMain)) {
+            FW.showTip(MAIN_JUMP_TEXTS.unavailable);
+        }
     }
     private configurePayment(network: FetchNetworkTransport): void {
         const payment = CenterPaymentService.instance(network);
@@ -175,6 +186,7 @@ export class ProcedureBootstrap extends Component {
                 ?? createLeagueDonatePopupComposition(manager.context, view)
                 ?? createWallPopupComposition(manager.context, view)
                 ?? createMinePopupComposition(manager.context, view)
+                ?? createStaminaHarvestPopupComposition(manager.context, view)
                 ?? createRoleSkinPopupComposition(manager.context, view)
                 ?? createTreasurePopupComposition(manager.context, view)
                 ?? createTowerPopupComposition(manager.context, view));
@@ -192,12 +204,14 @@ export class ProcedureBootstrap extends Component {
         cardRepository.bindHeroSession(null);
         EventMgr.instance.off(REWARD_ITEM_DETAIL_INTENT, this.onRewardItemDetail, this);
         EventMgr.instance.off(REWARD_GEM_DETAIL_INTENT, this.onRewardGemDetail, this);
+        EventMgr.instance.off(MAIN_JUMP_EVENT, this.onMainJumpOutsideMain, this);
         const resourceLoads = this.resourceLoads;
         this.resourceLoads = null;
         try { resourceLoads?.dispose(); }
         finally {
             GameNet.instance.removeEvent('CmdRechargeBroMsg', this, this.onRechargeSettled);
             GameNet.instance.removeEvent('CmdItemRewardBroMsg', this, this.onItemReward);
+            GameNet.instance.removeEvent('CmdGranaryUpdateBroMsg', this, applyGranaryHarvestPush);
         }
     }
 }

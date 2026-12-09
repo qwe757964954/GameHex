@@ -58,9 +58,9 @@ test('描边配置不许回代码：TerritoryChestView 不再写 outline 属性'
         '飞向栏位粒子的描边必须在 prefab（Fly/FlySlot 模板）里配，代码只实例化 + 布局');
 });
 
-test('描边配置在预制体里：TerritoryChest.prefab 的 Fly/FlySlot/Amount Label 已开描边', () => {
+test('描边配置在预制体里：MainTerritoryMap.prefab（合入的 TerritoryChest）的 Fly/FlySlot/Amount Label 已开描边', () => {
     const prefab = JSON.parse(
-        readFileSync('assets/resources/ui/territory/TerritoryChest.prefab', 'utf8')) as Array<{
+        readFileSync('assets/resources/ui/main/MainTerritoryMap.prefab', 'utf8')) as Array<{
             __type__: string;
             _name?: string;
             _children?: Array<{ __id__: number }>;

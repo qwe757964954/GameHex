@@ -28,6 +28,9 @@
  *    `belond = 0`（固定按钮，不进左右列）⇒ 左右列那 8 条不动。同样是这条守卫逼出的显式改动。
  * ⚠️ 2026-09-26（同日第二轮）：角色主界面（`TabRoleMain`，refId=2，`role`）登记，白名单总数
  *    10→11；同样 `belond=1` 不进左右列 ⇒ 左右列 8 仍不动。
+ * ⚠️ 2026-12-02：城墙（`TabWalls`，refId=404）接线，白名单总数 11→12。它在表里是 `belond=0`
+ *    的旧项，`collectEntranceItems` 把这一条当成**左列**入口（主城上线后由左侧承载）⇒
+ *    左右列 8→9，但 `ENTRANCE_URLS`（按原始 belond 2/3 过滤）仍是 12 条不动。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -128,7 +131,10 @@ test('白名单规模受控 —— belond=2/3 的入口 url 里只有 8 个已�
     //    左右列 8 不动、白名单总数 9→10。同日角色主界面 `TabRoleMain`（refId=2，belond=1）
     //    也登记 ⇒ 白名单总数 10→11，左右列 8 仍不动。
     assert.equal(routed.length, 8, '左右列（belond 2/3）的已接线条数');
-    assert.equal(routedEntranceUrls().length, 11, '白名单总条数（含不进左右列的固定按钮 url）');
+    // ⚠️ 2026-12-02：城墙（`TabWalls`，refId=404）接线（白名单 11→12）。它是 `belond=0` 的旧表项，
+    //    由 `collectEntranceItems` 归到左列 ⇒ 左右列入口数不变（仍 12 条，见上一条断言），
+    //    但白名单总数加 1。
+    assert.equal(routedEntranceUrls().length, 12, '白名单总条数（含不进左右列的固定按钮 url）');
 });
 
 test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，refId=101 能走到 popup', () => {
@@ -226,7 +232,7 @@ test('端到端：未接线的入口（转盘 4 条）都还停在 none', () => 
     // ⚠️ 右列（belond=3）4 条**已全部接线**（活动 / 七日狂欢 / 好友 / 邮件）；
     //    左列 8 条已接线 4 条（首充 / 礼包 / 战令 / 豪华月卡）⇒ 未接线的只剩 4 条转盘战令。
     //    所以这里不能再按「每列都还剩几条」断言，改成全局收集 + 显式钉住右列构成。
-    const ROUTED_REF_IDS = new Set([101, 102, 103, 104, 202, 206, 301, 410]);
+    const ROUTED_REF_IDS = new Set([101, 102, 103, 104, 202, 206, 301, 410, 404]);
     const others = [EntranceBelond.Left, EntranceBelond.Right]
         .flatMap((belond) => collectEntranceItems(OPEN_ROWS, belond))
         .filter((entry) => !ROUTED_REF_IDS.has(entry.refId));

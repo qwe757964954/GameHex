@@ -22,6 +22,8 @@ import { assetPath } from './helpers/asset-paths';
 import { TERRITORY_MONSTER_BOX_ART_SCALE } from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
 
 const MAP_VIEW_SRC = readFileSync('assets/script/app/territory/view/TerritoryMapView.ts', 'utf8');
+const GHOST_LAYER_SRC = readFileSync('assets/script/app/territory/view/TerritoryGhostLayer.ts', 'utf8');
+const HEX_POOL_SRC = readFileSync('assets/script/app/territory/view/TerritoryHexGridPool.ts', 'utf8');
 const STATION_SRC = readFileSync('assets/script/app/territory/view/TerritoryStationView.ts', 'utf8');
 const LAYOUT_SRC = readFileSync('assets/script/core/hex/HexGridLayout.ts', 'utf8');
 
@@ -180,9 +182,9 @@ test('★★★锁标层插在气泡层之前（气泡压住锁），且仍在�
         '回到"插在命中层之前"就是又把锁压到气泡上了');
 
     // 反向：价格层 / 文字层必须仍在锁层之下（锁要挡住还没长好的价格）。
-    const captionAt = MAP_VIEW_SRC.indexOf('private ensureGhostLayer(');
-    const ghost = MAP_VIEW_SRC.slice(captionAt, MAP_VIEW_SRC.indexOf('\n    private ', captionAt + 10));
-    assert.match(ghost, /this\.stationCaptionLayer \?\? this\.stationBadgeLayer/,
+    const captionAt = GHOST_LAYER_SRC.indexOf('ensureLayer(');
+    const ghost = GHOST_LAYER_SRC.slice(captionAt, GHOST_LAYER_SRC.indexOf('\n    stepFade(', captionAt + 10));
+    assert.match(ghost, /host\.stationCaptionLayer \?\? host\.stationBadgeLayer/,
         '虚影层锚点仍是价格层 —— 别为了"都在锁下面"顺手改它');
 });
 
@@ -206,26 +208,28 @@ test('★★★cellCenter 必须上移 HEX_GRID_CONTENT_LIFT（2.5D 台面中心
 });
 
 test('★★格子节点本身的位置不许跟着偏移（那是蜂窝几何）', () => {
-    // 行距 90 / 列距 92.25 都以「节点在锚点」为前提；节点一动，整张地图的错位就全乱了。
-    const at = MAP_VIEW_SRC.indexOf('private syncGrid(');
-    assert.ok(at > 0, 'TerritoryMapView 要有 syncGrid');
-    const raw = MAP_VIEW_SRC.slice(at, MAP_VIEW_SRC.indexOf('\n    private ', at + 10));
+    const syncAt = MAP_VIEW_SRC.indexOf('private syncGrid(');
+    assert.ok(syncAt > 0, 'TerritoryMapView 要有 syncGrid');
+    const syncBody = MAP_VIEW_SRC.slice(syncAt, MAP_VIEW_SRC.indexOf('\n    private ', syncAt + 10));
+    assert.match(syncBody, /this\.hexGrid\.syncLayout\(/, 'syncGrid 必须委托给 TerritoryHexGridPool');
+
+    const at = HEX_POOL_SRC.indexOf('syncLayout(');
+    assert.ok(at > 0, 'TerritoryHexGridPool 要有 syncLayout');
+    const raw = HEX_POOL_SRC.slice(at, HEX_POOL_SRC.indexOf('\n    createHex(', at + 10));
     assert.match(raw, /node\.setPosition\(point\.x, point\.y, 0\)/,
         '格子节点必须仍摆在 layout 的格心上（偏移的只有格内内容）');
-    // ⚠️ 剥注释后再判反向：`syncGrid` 的说明注释里就写着这个常量名（解释为何不偏移）。
     assert.ok(!/HEX_GRID_CONTENT_LIFT/.test(codeOf(raw)),
-        'syncGrid 的**代码**里不许出现台面偏移 —— 格子节点偏移会破坏蜂窝几何与画家顺序');
+        'syncLayout 的代码里不许出现台面偏移 —— 格子节点偏移会破坏蜂窝几何与画家顺序');
 });
 
 test('★★落点必须覆盖起始格与全部站点类型（不能只改一处）', () => {
-    // 起始格（主城）、普通站点、随机格各有一处 setMapPosition 调用，漏一处就有格子没对齐。
-    // 🔴 2026-11-09 起是**四处**：多出来的是「虚影」（提前披露的关卡建筑）——
-    //    它必须跟实心建筑同源取格心（`cellCenter`），否则虚影 ↔ 实心切换时建筑会跳半格。
-    const calls = MAP_VIEW_SRC.match(/setMapPosition\(/g) ?? [];
-    assert.ok(calls.length >= 4,
-        `syncStations / syncGhosts 里应有起始格 + 站点 + 随机格 + 虚影四处 setMapPosition，实际 ${calls.length} 处`);
-    // 四处都吃 cellCenter 的返回值。
-    assert.equal((MAP_VIEW_SRC.match(/this\.cellCenter\(/g) ?? []).length, 4,
+    const calls = (MAP_VIEW_SRC.match(/setMapPosition\(/g) ?? []).length
+        + (GHOST_LAYER_SRC.match(/setMapPosition\(/g) ?? []).length;
+    assert.ok(calls >= 4,
+        `syncStations / TerritoryGhostLayer 里应有起始格 + 站点 + 随机格 + 虚影四处 setMapPosition，实际 ${calls} 处`);
+    const centerCalls = (MAP_VIEW_SRC.match(/this\.cellCenter\(/g) ?? []).length
+        + (GHOST_LAYER_SRC.match(/host\.cellCenter\(/g) ?? []).length;
+    assert.equal(centerCalls, 4,
         'cellCenter 必须被起始格 / 站点 / 随机格 / 虚影四处各调一次');
 });
 
@@ -242,10 +246,10 @@ test('★★落点必须覆盖起始格与全部站点类型（不能只改一�
  *    改成 `StationBadgeLayer`，于是气泡永远压得住锁，而锁仍压住银币底条与数字。
  */
 test('★★★虚影层必须插在价格层之前（= 压住建筑、被银币价格压住）', () => {
-    const at = MAP_VIEW_SRC.indexOf('private ensureGhostLayer(');
-    assert.ok(at > 0, 'TerritoryMapView 要有 ensureGhostLayer');
-    const body = MAP_VIEW_SRC.slice(at, MAP_VIEW_SRC.indexOf('\n    private ', at + 10));
-    assert.match(body, /this\.stationCaptionLayer \?\? this\.stationBadgeLayer/,
+    const at = GHOST_LAYER_SRC.indexOf('ensureLayer(');
+    assert.ok(at > 0, 'TerritoryGhostLayer 要有 ensureLayer');
+    const body = GHOST_LAYER_SRC.slice(at, GHOST_LAYER_SRC.indexOf('\n    stepFade(', at + 10));
+    assert.match(body, /host\.stationCaptionLayer \?\? host\.stationBadgeLayer/,
         '插入锚点必须是价格层（缺省退回角标层），不能再用角标层');
     assert.match(body, /setSiblingIndex\(above\.getSiblingIndex\(\)\)/,
         '虚影层要插在价格层当前下标处：建筑在下（被压住）、价格在上（压住虚影）');
@@ -442,4 +446,37 @@ test('★★★体量倍率必须在算落点之前写入（否则池化复用�
     // 倍率字段本身也要有默认 1（否则首次 render 之前就是 undefined，乘出来 NaN）。
     assert.match(STATION_SRC, /private iconSizeScale = 1;/,
         'iconSizeScale 初值必须是 1');
+});
+
+// ------------------------------------------------------------
+// 第五层（2026-12-07 第 134 批）：逐张图的体量数，从**配表**读回来对一遍
+// ------------------------------------------------------------
+//
+// 需求「帐篷建筑放大 1.2 倍」：据点帐篷 = `territory_outpost_v1` 的 `buildId 69004`，
+// 改的是 `PVP-建筑.xlsx`「装饰建筑」的 `模型大小` 列（1 → 1.2），落到 `build.json` 的 `buildSize`。
+// 这条守卫的价值不在「钉死 1.2」，而在**重导之后能立刻发现数丢了**：
+// `buildSize` 曾经整列是死字段（r2 端标记为空 ⇒ 只导了个 1），也曾在 12-03 被整份覆盖过。
+test('★★体量表：据点帐篷 69004 = 1.2（帐篷放大），首领 69003 仍 = 2', () => {
+    const raw = JSON.parse(readFileSync('assets/remoteRef/build.json', 'utf8')) as {
+        k: string[]; v: unknown[][]; c?: number;
+    };
+    assert.ok(Array.isArray(raw.k) && Array.isArray(raw.v), '`build.json` 应是 `{k,v}` 列存');
+    const sizeAt = raw.k.indexOf('buildSize');
+    const idAt = raw.k.indexOf('buildId');
+    assert.ok(sizeAt >= 0 && idAt >= 0, '`build.json` 表头要有 `buildId` / `buildSize`');
+    const sizeOf = new Map<number, number>();
+    for (const row of raw.v) sizeOf.set(Number(row[idAt]), Number(row[sizeAt]));
+    assert.equal(sizeOf.get(69004), 1.2,
+        '69004 `territory_outpost_v1` 的体量必须是 1.2（需求「帐篷建筑放大 1.2 倍」）');
+    assert.equal(sizeOf.get(69003), 2, '69003 首领建筑仍是 2 —— 别在改帐篷时顺手动了它');
+    // 换算给后来人：归一后 84 宽，×1.2 ⇒ 100.8 × 85.6，占台面高 90 的 95.1%。
+    // 越过上面那条 0.85 的功能建筑上限是**需求指定**的（只看这一张图），不是护栏写错。
+    // 再往上加（例如 1.4 ⇒ 99.8 高）就真的「顶满格子」了，请先看截图。
+    const meta = readTrim('territory_outpost_v1');
+    const placement = visiblePlacement(meta);
+    const scale = (TARGET_VISIBLE_WIDTH / placement.visibleWidth) * 1.2;
+    const height = placement.visibleHeight * scale;
+    assert.ok(Math.abs(height - 85.6) < 0.6,
+        `帐篷归一后可见高应按 85.6 复算（实得 ${height.toFixed(1)}）；改图了就同步这里的数`);
+    assert.ok(height < FACE_HEIGHT, `帐篷可见高 ${height.toFixed(1)} 已超出台面高 ${FACE_HEIGHT}，那就是「顶满格子」`);
 });

@@ -13,7 +13,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseGuideSteps } from '../assets/script/app/guide/model/GuideStepConfig';
+import { isGuideEventStep, parseGuideSteps } from '../assets/script/app/guide/model/GuideStepConfig';
 import { GuideProgress } from '../assets/script/app/guide/model/GuideProgress';
 import {
     createMemoryGuideStorage,
@@ -243,7 +243,8 @@ test('远端游标：最后一步展开为已结束', () => {
     const last = remoteCursorToData({ funcId: 1, step1: 7, step2: 1 }, STEPS);
     assert.ok(last);
     assert.equal(last.currentStepId, '');
-    assert.equal(last.completedSteps.length, STEPS.length);
+    // 已完成集只铺主链：旁支步（`event`）不进服务端游标前缀。
+    assert.equal(last.completedSteps.length, STEPS.filter((step) => !isGuideEventStep(step)).length);
     assert.equal(last.skipped, false);
 });
 
@@ -313,4 +314,61 @@ test('端到端：推进 5 步 → 存档 → 重启恢复 → 继续走到结�
     assert.equal(p2.isFinished, true);
     second.save(p2.toSave(), 2000);
     assert.equal(second.load()?.currentStepId, '');
+});
+
+/**
+ * 2026-12-09 实机：关卡预告（旁支步 `10-1` / 台词组 `D18`）**每次登录都重播**。
+ *
+ * 真因不在步骤机 —— `GuideProgress.playedEvents` 判得好好的，是**存档层整个漏了这个字段**：
+ * `GuideSaveData` 没有 `playedEventSteps`，`mergeSave` 不合并、`normalizeSave` 不解析、
+ * `restoreGuideProgress` 也不传回。于是 `toSave()` 写出去的值当场蒸发，
+ * 每次启动 `playedEvents` 都是空集 ⇒ `enterEvent` 恒 true ⇒ 播了又播。
+ */
+test('旁支步播过一次就落盘：换新 store 实例重读后不许再进入', () => {
+    const storage = createMemoryGuideStorage();
+    const first = new GuideSaveStore(owner('event-once'), storage);
+    const progress = restoreGuideProgress(first, STEPS, null);
+    assert.ok(progress, '步骤表应当能构造出步骤机');
+
+    const eventStep = STEPS.find((step) => isGuideEventStep(step));
+    assert.ok(eventStep, 'guideStep 表里必须有至少一个旁支步');
+
+    assert.equal(progress!.enterEvent(eventStep!.stepId), true, '第一次应当能进');
+    assert.ok(progress!.complete(eventStep!.stepId), '旁支步完成只记 playedEvents，不推主链');
+    first.save(progress!.toSave(), 1000);
+
+    // 重启：同一份 storage、新的 store 与步骤机实例 —— 等价于玩家重新登录。
+    const second = new GuideSaveStore(owner('event-once'), storage);
+    const reloaded = restoreGuideProgress(second, STEPS);
+    assert.deepEqual(reloaded!.toSave().playedEventSteps, [eventStep!.stepId],
+        'playedEventSteps 必须落盘 —— 漏了它，旁支步每次登录都会重播');
+    assert.equal(reloaded!.enterEvent(eventStep!.stepId), false, '重启后不许再进入这一步');
+});
+
+test('远端游标校正不会冲掉「已播过的旁支步」', () => {
+    const storage = createMemoryGuideStorage();
+    const store = new GuideSaveStore(owner('event-remote'), storage);
+    const eventStep = STEPS.find((step) => isGuideEventStep(step))!;
+    store.save({ ...dataOf({ completedSteps: ['1-1'] }), playedEventSteps: [eventStep.stepId] }, 1000);
+
+    assert.equal(store.applyRemoteCursor({ funcId: 1, step1: 1, step2: 1 }, STEPS, 2000), true);
+    assert.ok(store.load()!.playedEventSteps.includes(eventStep.stepId),
+        '远端只管主链游标；旁支「已播」是本地事实，合并时必须保留');
+});
+
+test('老档没有 playedEventSteps ⇒ 读成空数组，不报错也不升版本', () => {
+    const storage = createMemoryGuideStorage();
+    const key = `${GUIDE_SAVE_KEY_PREFIX}.server:s1:role:event-legacy`;
+    storage.setItem(key, JSON.stringify({
+        version: GUIDE_SAVE_VERSION,
+        currentStepId: '1-1',
+        completedSteps: ['1-1'],
+        grantedSteps: [],
+        skipped: false,
+        startedAt: 1,
+        updatedAt: 1,
+    }));
+    const store = new GuideSaveStore(owner('event-legacy'), storage);
+    assert.deepEqual(store.load()!.playedEventSteps, [],
+        '缺字段按「还没播过」处理，与升级前的行为一致');
 });

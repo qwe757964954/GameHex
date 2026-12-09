@@ -483,17 +483,16 @@ interface PrefabObject {
     slotRoots?: Array<{ __id__: number }>;
     glowGraphics?: Array<{ __id__: number }>;
     ringGraphics?: Array<{ __id__: number }>;
-    tapFeedbackPrefab?: { __uuid__: string; __expectedType__: string };
+    tapFeedback?: { __id__: number };
 }
 
-const TAP_PREFAB_FILE = 'assets/resources/ui/territory/TerritoryTapFeedback.prefab';
 const MAIN_MAP_PREFAB_FILE = 'assets/resources/ui/main/MainTerritoryMap.prefab';
 
-test('prefab：4 个槽位与 Glow / Ring Graphics 都在资源里，不是运行时新建', () => {
-    const objects = JSON.parse(readFileSync(TAP_PREFAB_FILE, 'utf8')) as PrefabObject[];
+test('prefab：4 个槽位与 Glow / Ring Graphics 已合入 MainTerritoryMap.prefab，不是运行时新建', () => {
+    const objects = JSON.parse(readFileSync(MAIN_MAP_PREFAB_FILE, 'utf8')) as PrefabObject[];
     const nodes = objects.filter((object) => object.__type__ === 'cc.Node');
     const root = nodes.find((node) => node._name === 'TerritoryTapFeedback');
-    assert.ok(root, 'prefab 根节点缺失');
+    assert.ok(root, 'MainTerritoryMap.prefab 中 TerritoryTapFeedback 节点缺失');
 
     for (let index = 0; index < 4; index += 1) {
         const slot = nodes.find((node) => node._name === `TapFx_${index}`);
@@ -509,16 +508,16 @@ test('prefab：4 个槽位与 Glow / Ring Graphics 都在资源里，不是运�
     }
 });
 
-test('prefab：根节点挂 TerritoryTapFeedback，4 组引用全部绑定在组件上', () => {
-    const objects = JSON.parse(readFileSync(TAP_PREFAB_FILE, 'utf8')) as PrefabObject[];
+test('prefab：TerritoryTapFeedback 挂在 TerritoryOverlay 下，4 组引用全部绑定在组件上', () => {
+    const objects = JSON.parse(readFileSync(MAIN_MAP_PREFAB_FILE, 'utf8')) as PrefabObject[];
     const nodes = objects.filter((object) => object.__type__ === 'cc.Node');
     const root = nodes.find((node) => node._name === 'TerritoryTapFeedback');
-    assert.ok(root, 'prefab 根节点缺失');
+    assert.ok(root, 'MainTerritoryMap.prefab 中 TerritoryTapFeedback 节点缺失');
 
     const components = (root._components ?? []).map((ref) => objects[ref.__id__]);
     const feedback = components.find((component) => component.slotRoots !== undefined);
-    assert.ok(feedback, '根节点没有挂 TerritoryTapFeedback 组件');
-    assert.equal(feedback.node?.__id__, objects.indexOf(root), '组件必须挂在 prefab 根节点');
+    assert.ok(feedback, 'TerritoryTapFeedback 节点没有挂 TerritoryTapFeedback 组件');
+    assert.equal(feedback.node?.__id__, objects.indexOf(root), '组件必须挂在 TerritoryTapFeedback 节点');
 
     const slotRoots = (feedback.slotRoots ?? []).map((ref) => objects[ref.__id__]);
     const glowGraphics = (feedback.glowGraphics ?? []).map((ref) => objects[ref.__id__]);
@@ -539,11 +538,10 @@ test('prefab：根节点挂 TerritoryTapFeedback，4 组引用全部绑定在组
     }
 });
 
-test('prefab：主城地图的 tapFeedbackPrefab 指向新 prefab', () => {
-    const meta = JSON.parse(readFileSync(`${TAP_PREFAB_FILE}.meta`, 'utf8')) as { uuid: string };
+test('prefab：主城地图的 TerritoryMapView.tapFeedback 直接绑定合入后的组件', () => {
     const objects = JSON.parse(readFileSync(MAIN_MAP_PREFAB_FILE, 'utf8')) as PrefabObject[];
-    const view = objects.find((object) => object.tapFeedbackPrefab !== undefined);
-    assert.ok(view, 'MainTerritoryMap 没有 tapFeedbackPrefab 字段');
-    assert.equal(view.tapFeedbackPrefab?.__uuid__, meta.uuid);
-    assert.equal(view.tapFeedbackPrefab?.__expectedType__, 'cc.Prefab');
+    const view = objects.find((object) => object.tapFeedback !== undefined);
+    assert.ok(view, 'MainTerritoryMap 没有 tapFeedback 字段');
+    const comp = objects[view.tapFeedback!.__id__];
+    assert.ok(comp?.slotRoots, 'tapFeedback 必须指向 TerritoryTapFeedback 组件');
 });

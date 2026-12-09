@@ -771,12 +771,15 @@ test('外部战斗控制器装配结算页与伤害统计，ZCGame 只保留展�
     assert.match(runtime, /this\.settlement\.confirm\(\)/);
     // 「查看完整队伍」的数据在结算开始时就冻结进请求（结算期不回读模型）
     assert.match(runtime, /mvp: this\.settlementMvp\(\)/);
-    assert.match(runtime, /units: this\.damageUnits\(\), seats: this\.damageSeats\(\)/);
+    assert.match(runtime, /units: this\.damageUnits\(\),/);
+    // 敌方玩家顺序随席位一起冻结：名次高的在前，名次并列按死亡先后（`buildEnemySeatOrder`）。
+    assert.match(runtime, /seats: \{ \.\.\.this\.damageSeats\(\), enemyOrder: this\.settlementEnemyOrder\(rankSeats\) \}/);
     assert.match(settlement, /this\.listen\(ZCGameUiEvent\.SettlementViewTeam, this\.onViewTeam\)/);
-    assert.match(settlement, /kind:\s*'openDamage',\s*phase:\s*ZCBattlePopupPhase\.Settlement,\s*units:\s*this\.units,\s*seats:\s*this\.seats/);
+    assert.match(settlement, /kind:\s*ZCBattlePopupCommand\.OpenDamage,\s*phase:\s*ZCBattlePopupPhase\.Settlement,\s*units:\s*this\.units,\s*seats:\s*this\.seats/);
     assert.match(settlement, /mvp: request\.mvp \?\? null/);
-    assert.match(settlement, /kind:\s*'closeSettlement',\s*reason:\s*'manual'/);
-    assert.ok(settlement.indexOf("kind: 'closeSettlement'") < settlement.indexOf('emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN'));
+    assert.match(settlement, /kind:\s*ZCBattlePopupCommand\.CloseSettlement,\s*reason:\s*'manual'/);
+    assert.ok(settlement.indexOf('kind: ZCBattlePopupCommand.CloseSettlement')
+        < settlement.indexOf('emit(ZC_BATTLE_EVENTS.RETURN_TO_MAIN'));
     assert.doesNotMatch(stripComments(gameSource), /ZCSettlementPage|finishBattle|ProcedureManager|settlementPopup/);
     assert.match(pageSource, /static prefabPath = 'ui\/ZCSettlement'/);
     assert.match(pageSource, /export class ZCSettlementPage extends PopupBase/);

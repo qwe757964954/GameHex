@@ -954,10 +954,10 @@ test('prefab 存在，根节点是第一个 `cc.Node` 且 `cc.Prefab.data` 指�
     assert.equal(PREFAB_NODES[0]!._name, 'Hang');
     assert.equal(PREFAB_NODES[0]!._parent as unknown, null, '根节点没有父节点');
     assert.deepEqual(transformOf('Hang'), { w: 720, h: 1280, ax: 0.5, ay: 0.5 });
-    // 56 = 弹窗底板 + 标题牌/关闭/标题 + 插画 + 进度条 3 + 产出 2×3 + 奖励框/装饰
+    // 57 = 半透明底板 `Dim` + 弹窗底板 + 标题牌/关闭/标题 + 插画 + 进度条 3 + 产出 2×3 + 奖励框/装饰
     //      + 奖励虚拟列表「RewardGrid + Content」+ 按钮 2 + 倍率角标 4 + 月卡条 7
     //      + 连接扣 2 + 文字若干（2026-11 蓝湖稿；单格由公共 ui/common/RewardItem.prefab 实例化）
-    assert.equal(PREFAB_NODES.length, 56, '节点数变了先确认结构（编辑器往返不会改数量）');
+    assert.equal(PREFAB_NODES.length, 57, '节点数变了先确认结构（编辑器往返不会改数量）');
 });
 
 test('hang › ⚠️ 所有节点的 `_layer` 都是 UI_2D（落在 DEFAULT 会让整棵子树不渲染）', () => {
@@ -1037,13 +1037,15 @@ test('prefab 无空洞、无越界 `__id__`、`fileId` 长度统一 22', () => {
     }
 });
 
-test('⚠️ 层序铁律：`PopBg` 必须排在第 0 位（弹窗底板），连接扣压在最上层', () => {
+test('⚠️ 层序铁律：`Dim` 压底、`PopBg` 紧随其后（弹窗底板），连接扣压在最上层', () => {
+    // 2026-12 按蓝湖稿补 `Dim`（全屏半透明黑底）⇒ 它必须排在最底层，`PopBg` 顺延到第 1 位。
     // 2026-11 按蓝湖稿重排：标题牌从底板里提到根层（要参与 `_fitContentCenter` 的包围盒），
     // 月卡条上沿的两个金属扣 `RopeL/R` 必须排在月卡条之后，才能盖住接缝。
     const order = ((node('Hang')._children as Array<{ __id__: number }>) ?? []).map(
         (ref) => String(PREFAB[ref.__id__]!._name),
     );
     assert.deepEqual(order, [
+        'Dim',
         'PopBg',
         'TitleBg',
         'CloseBtn',
@@ -1070,7 +1072,8 @@ test('⚠️ 层序铁律：`PopBg` 必须排在第 0 位（弹窗底板），�
         'RopeL',
         'RopeR',
     ]);
-    assert.equal(order[0], 'PopBg', '弹窗底板必须最先画');
+    assert.equal(order[0], 'Dim', '半透明底板必须最先画（压住下层界面）');
+    assert.equal(order[1], 'PopBg', '弹窗底板紧随 Dim');
     assert.equal(order[order.length - 1], 'RopeR', '连接扣要压在月卡条上沿');
     assert.ok(order.indexOf('MonthCardBar') > order.indexOf('GearSwitch'), '月卡条在按钮区之后');
     assert.ok(order.indexOf('RopeL') > order.indexOf('MonthCardBar'), '连接扣必须盖住月卡条');
@@ -1090,6 +1093,8 @@ test('⚠️ 几何逐条对蓝湖设计稿（720×1280，localY = 773.5 − des
     // 左边是节点路径，右边是设计稿 720×1610 换算到 720×1280 后的画布矩形（左上角原点、y 向下）。
     // 关键容器逐个核；叶子节点由 `canvasBox` 按 `_lpos` + `_contentSize` + `_anchorPoint` 反解。
     const boxes: ReadonlyArray<readonly [string, number, number, number, number]> = [
+        // —— 半透明底板（720×1610，超设计高、故意越界盖满屏）——
+        ['Hang/Dim', 0, -165, 720, 1610],
         // —— 底板 / 标题牌（标题牌骑在底板上沿）——
         ['Hang/PopBg', 35, 95.5, 651, 980],
         ['Hang/PopBg/Bg', 35, 95.5, 651, 980],
@@ -1183,6 +1188,25 @@ test('★ 内容块竖直居中：标题牌顶到月卡条底，中心 **0**（�
 
     // 月卡条隐藏（已购月卡）⇒ 下边界回到 PopBg 底（−435.5），中心 83.5 ⇒ 根节点要上移 83.5
     assert.equal(contentCenterOffsetY([{ bottom: popBg.bottom, top: popBg.top }, title]), 83.5);
+});
+
+test('`Dim` 半透明底板：720×1610 黑 a=160，不参与居中包围盒，且随根节点位移回正', () => {
+    const sprite = compOfType('Hang/Dim', 'cc.Sprite');
+    assert.deepEqual(sprite._color, { __type__: 'cc.Color', r: 0, g: 0, b: 0, a: 160 }, '黑底 62.7% 不透明度（与 CommonDialog / 章节面板同口径）');
+    assert.equal(
+        (sprite._spriteFrame as { __uuid__: string }).__uuid__,
+        'fbe1f245-51ca-46cb-a726-e3bda54f8dd6@f9941',
+        '用公共 white.png 的 spriteFrame + 顶点色压暗，不额外切图',
+    );
+    // 超设计高（1610 > 1280）⇒ 按 `popup-fullscreen-widget` D1 的既有口径：装饰底图故意越界，不要求 Widget
+    assert.deepEqual(transformOf('Hang/Dim'), { w: 720, h: 1610, ax: 0.5, ay: 0.5 });
+    assert.equal(hasCompType('Hang/Dim', 'cc.Widget'), false, '越界底图不挂 Widget（挂上会被拉伸回 1280 高、盖不满屏）');
+    // 运行时：全屏底图算进包围盒会把上下边界钉死，月卡条隐藏时的 83.5 位移永远算不出来
+    const page = src('HangPage.ts');
+    assert.match(page, /if \(PopupBase\.isBlankBackdrop\(child\)\) continue;/);
+    // 根节点被居中位移后，底板要反向补回来，否则边缘会露出没压暗的一条
+    assert.match(page, /this\.node\.setPosition\(0, -offset, 0\);/);
+    assert.match(page, /this\._keepDimCentered\(offset\);/);
 });
 
 test('⚠️ 奖励网格：四列虚拟列表，单格用公共 RewardItem（96×96，运行时放大到 102）', () => {
@@ -1715,9 +1739,13 @@ test('★ 居中接线：`_fitContentCenter` 必须在 `_renderMonthCard` 之后
     assert.match(page, /top: pos\.y \+ h \* \(1 - ui\.anchorPoint\.y\),/);
 
     // ⑤ 补偿取负 = 把整块**上移**（内容块中心 −128 ⇒ 根节点 +128）
-    assert.match(page, /this\.node\.setPosition\(0, -contentCenterOffsetY\(boxes\), 0\);/);
+    assert.match(page, /const offset = contentCenterOffsetY\(boxes\);/);
+    assert.match(page, /this\.node\.setPosition\(0, -offset, 0\);/);
 
-    // ⑥ 老端口径的出处要在注释里留痕（`toFullCenterParent` 是这次对齐的依据）
+    // ⑥ 半透明底板反向补回同样的量，否则整块位移时边缘会露出没压暗的一条
+    assert.match(page, /this\._keepDimCentered\(offset\);/);
+
+    // ⑦ 老端口径的出处要在注释里留痕（`toFullCenterParent` 是这次对齐的依据）
     assert.match(raw, /toFullCenterParent/, '注释里要写清「为什么该居中」的来源，别让下一个人再猜一遍');
 });
 
@@ -1824,9 +1852,10 @@ test('页面：领取 / 扫荡都发意图给领地 Controller，客户端不再
     assert.match(page, /if \(this\._lastSweepMs > 0 && now - this\._lastSweepMs < SWEEP_DEBOUNCE_MS\) return;/);
     // 🔴 倍率必须随意图带走（协议 `optional uint32 times = 3`）：
     //    只改角标文案、请求仍发 1 倍，是「界面变了但没生效」里最难发现的一种（零报错）。
-    assert.match(page, /intent: \{ kind: 'sweepChapter', times: sweepTimesOf\(this\._gearIndex\) \}/);
+    //    ⚠️ 意图 kind 统一走 `TerritoryIntent` 枚举（本文件曾按字面量 'sweepChapter' 断言，枚举化后一直红）。
+    assert.match(page, /intent: \{ kind: TerritoryIntent\.SweepChapter, times: sweepTimesOf\(this\._gearIndex\) \}/);
     // 领取：发 `claimIdleRewards`，奖励由服务端 `tlCmdGoods` 决定
-    assert.match(page, /EventMgr\.instance\.emit\(TerritoryUiEvent\.Intent, \{ intent: \{ kind: 'claimIdleRewards' \} \}\);/);
+    assert.match(page, /EventMgr\.instance\.emit\(TerritoryUiEvent\.Intent, \{ intent: \{ kind: TerritoryIntent\.ClaimIdleRewards \} \}\);/);
     // 体力校验 / 「满 1 小时」本地判据全部下线（结算口径在服务端）
     assert.equal(/_hasEnoughEnd/.test(page), false, '体力校验属主线挂机，占城扫荡由服务端扣');
     assert.equal(/canClaim\(this\._elapsed\(\)\)/.test(page), false, '本地不再拦「不满 1 小时」');

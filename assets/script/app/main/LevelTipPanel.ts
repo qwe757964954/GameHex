@@ -1,10 +1,10 @@
+import { _decorator, Label, Node, SpriteFrame } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
-import {_decorator, Label, Node, SpriteFrame} from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
+import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { EnemyCardView } from '../common/EnemyCardView';
 import { PanelHeader } from '../common/PanelHeader';
-import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { TerritoryUiEvent, TerritoryIntent } from '../territory/application/TerritoryEvents';
+import { TerritoryIntent, TerritoryUiEvent } from '../territory/application/TerritoryEvents';
 
 const { ccclass, property } = _decorator;
 

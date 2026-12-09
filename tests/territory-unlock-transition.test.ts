@@ -243,7 +243,7 @@ test('起播判据：有价可长 + 视图在才演；推进在 update 里、排
 });
 
 test('收尾把那颗锁复位成 1 再关节点，且换章清空秒表', () => {
-    const frame = slice(MAP_VIEW, 'private applyUnlockTransitionFrame(', '// 「进战斗 / 匹配」整页过场：地图那半');
+    const frame = slice(MAP_VIEW, 'private applyUnlockTransitionFrame(', 'beginBattleIntro(): boolean');
     assert.match(frame, /sprite\.node\.setScale\(1, 1, 1\);\s*\n\s*sprite\.node\.active = false;/,
         '留一个 scale = 0 的隐藏节点，下一把锁会以 0 尺寸长出来（肉眼等于丢了）');
     assert.match(frame, /setConditionSpawnScale\(territoryUnlockPriceScale\(elapsed\)\)/);

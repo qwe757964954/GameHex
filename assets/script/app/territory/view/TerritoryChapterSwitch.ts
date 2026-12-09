@@ -1,91 +1,157 @@
 /**
- * 章节切换转场的纯时间轴（按进度采样）。
- *
- * 内存中只保留一张章节地图，转场由四段拼成：相机先行、云层合拢、黑场换图、新章落位。
- * 只有玩家点章节按钮才播放，自动换章不会触发这段演出。
+ * 章节切换转场的纯时间轴与状态步进（按进度采样）。
  */
 
 import { easing } from 'cc';
 import { clamp01Finite } from '../../../core/math/Scalar';
+import {
+    territoryBattleIntroInFxAt,
+    territoryBattleIntroOutFxAt,
+    type ITerritoryBattleIntroFx,
+} from './TerritoryBattleIntro';
 
-/** 相机先行段时长（秒），云层尚未出现。 */
 export const TERRITORY_CHAPTER_SWITCH_LEAD_SECONDS = 0.1;
-
-/** 云层合拢时长（秒）。 */
 export const TERRITORY_CHAPTER_SWITCH_COVER_SECONDS = 0.32;
-
-/** 新章落回居中的时长（秒）。 */
 export const TERRITORY_CHAPTER_SWITCH_REVEAL_SECONDS = 0.58;
-
-/** 新章起点高度占视口高度的比例。 */
 export const TERRITORY_CHAPTER_SWITCH_RISE_RATIO = 0.45;
-
-/** 相机先行段地图下移距离占 rise 的比例。 */
 const TERRITORY_CHAPTER_SWITCH_SINK_RATIO = 0.25;
-
-/** 等待新章加载的上限（秒），避免云层永远盖着。 */
 export const TERRITORY_CHAPTER_SWITCH_WAIT_MAX_SECONDS = 6;
 
-/** 整段转场总时长，不含等加载。 */
+export enum TerritoryChapterSwitchPhase {
+    Lead = 'lead',
+    Cover = 'cover',
+    Wait = 'wait',
+    Reveal = 'reveal',
+    Done = 'done',
+}
+
+export interface ITerritoryChapterSwitchState {
+    readonly from: number;
+    readonly to: number;
+    phase: TerritoryChapterSwitchPhase;
+    elapsed: number;
+    readonly rise: number;
+    deferRender: boolean;
+}
+
+export interface ITerritoryChapterSwitchStepResult {
+    readonly mapOffsetY: number | null;
+    readonly coverFx: ITerritoryBattleIntroFx | null;
+    readonly coverOpacity: number;
+    readonly coverRelease: number;
+    readonly endReason: 'rendered' | 'reverted' | 'timeout' | null;
+}
+
+/** 推进章节切换状态机一帧，复用 `TerritoryBattleIntro` 云曲线计算位移与遮罩帧参数。 */
+export function stepTerritoryChapterSwitch(
+    state: ITerritoryChapterSwitchState,
+    dt: number,
+    renderedChapterId: number,
+    currentStateReady: boolean,
+    currentStateChapterId: number,
+): ITerritoryChapterSwitchStepResult {
+    const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+    state.elapsed += step;
+
+    if (state.phase === TerritoryChapterSwitchPhase.Lead) {
+        const progress = territoryChapterSwitchLeadProgress(state.elapsed);
+        const fx = territoryBattleIntroOutFxAt(0);
+        const mapOffsetY = territoryChapterSwitchSinkOffset(progress, state.rise);
+        if (progress >= 1) {
+            state.phase = TerritoryChapterSwitchPhase.Cover;
+            state.elapsed = 0;
+        }
+        return { mapOffsetY, coverFx: fx, coverOpacity: 0, coverRelease: 0, endReason: null };
+    }
+
+    if (state.phase === TerritoryChapterSwitchPhase.Cover) {
+        const progress = territoryChapterSwitchCoverProgress(state.elapsed);
+        const fx = territoryBattleIntroOutFxAt(progress);
+        const mapOffsetY = territoryChapterSwitchSinkDistance(state.rise);
+        if (progress >= 1) {
+            state.phase = TerritoryChapterSwitchPhase.Wait;
+            state.elapsed = 0;
+        }
+        return { mapOffsetY, coverFx: fx, coverOpacity: fx.coverOpacity, coverRelease: 0, endReason: null };
+    }
+
+    if (state.phase === TerritoryChapterSwitchPhase.Wait) {
+        if (territoryChapterSwitchReadyToReveal(renderedChapterId, state.to)) {
+            state.phase = TerritoryChapterSwitchPhase.Reveal;
+            state.elapsed = 0;
+            return { mapOffsetY: null, coverFx: null, coverOpacity: 1, coverRelease: 0, endReason: null };
+        }
+        if (currentStateReady && currentStateChapterId === state.from) {
+            state.phase = TerritoryChapterSwitchPhase.Done;
+            return { mapOffsetY: null, coverFx: null, coverOpacity: 1, coverRelease: 0, endReason: 'reverted' };
+        }
+        if (state.elapsed >= TERRITORY_CHAPTER_SWITCH_WAIT_MAX_SECONDS) {
+            state.phase = TerritoryChapterSwitchPhase.Done;
+            return { mapOffsetY: null, coverFx: null, coverOpacity: 1, coverRelease: 0, endReason: 'timeout' };
+        }
+        return { mapOffsetY: null, coverFx: null, coverOpacity: 1, coverRelease: 0, endReason: null };
+    }
+
+    if (state.phase === TerritoryChapterSwitchPhase.Reveal) {
+        const progress = territoryChapterSwitchRevealProgress(state.elapsed);
+        const fx = territoryBattleIntroInFxAt(progress);
+        const mapOffsetY = territoryChapterSwitchRevealOffset(progress, state.rise);
+        const finished = progress >= 1;
+        if (finished) state.phase = TerritoryChapterSwitchPhase.Done;
+        return {
+            mapOffsetY,
+            coverFx: fx,
+            coverOpacity: 1,
+            coverRelease: fx.coverRelease,
+            endReason: finished ? 'rendered' : null,
+        };
+    }
+
+    return { mapOffsetY: null, coverFx: null, coverOpacity: 0, coverRelease: 0, endReason: 'rendered' };
+}
+
 export function territoryChapterSwitchTotalSeconds(): number {
     return TERRITORY_CHAPTER_SWITCH_LEAD_SECONDS
         + TERRITORY_CHAPTER_SWITCH_COVER_SECONDS
         + TERRITORY_CHAPTER_SWITCH_REVEAL_SECONDS;
 }
 
-/** 缓出（前快后慢）。 */
-/** `cover` 段进度（0~1）；非法入参按 0。 */
 export function territoryChapterSwitchCoverProgress(elapsed: number): number {
     if (!Number.isFinite(elapsed) || elapsed <= 0) return 0;
     return clamp01Finite(elapsed / TERRITORY_CHAPTER_SWITCH_COVER_SECONDS);
 }
 
-/** `lead` 段进度；非法入参按 0。 */
 export function territoryChapterSwitchLeadProgress(elapsed: number): number {
     if (!Number.isFinite(elapsed) || elapsed <= 0) return 0;
     return clamp01Finite(elapsed / TERRITORY_CHAPTER_SWITCH_LEAD_SECONDS);
 }
 
-/** `reveal` 段进度（0~1）；非法入参按 0。 */
 export function territoryChapterSwitchRevealProgress(elapsed: number): number {
     if (!Number.isFinite(elapsed) || elapsed <= 0) return 0;
     return clamp01Finite(elapsed / TERRITORY_CHAPTER_SWITCH_REVEAL_SECONDS);
 }
 
-/**
- * 新章从上方落下的总高度（px）。
- *
- * 视口高度拿不到时返回 0，只演云层不演位移。
- */
 export function territoryChapterSwitchRise(viewportHeight: number): number {
     if (!Number.isFinite(viewportHeight) || viewportHeight <= 0) return 0;
     return viewportHeight * TERRITORY_CHAPTER_SWITCH_RISE_RATIO;
 }
 
-/**
- * `lead` 段走完时地图的总 y 偏移（负数表示下移）。
- *
- * 合拢段固定使用这个值，避免相机回弹。
- */
 export function territoryChapterSwitchSinkDistance(rise: number): number {
     const value = Number.isFinite(rise) && rise > 0 ? rise : 0;
     const offset = -value * TERRITORY_CHAPTER_SWITCH_SINK_RATIO;
     return offset === 0 ? 0 : offset;
 }
 
-/** `lead` 段地图 y 偏移，easeOut 从 0 到下沉距离。 */
 export function territoryChapterSwitchSinkOffset(progress: number, rise: number): number {
     const offset = territoryChapterSwitchSinkDistance(rise) * easing.quadOut(clamp01Finite(progress));
     return offset === 0 ? 0 : offset;
 }
 
-/** `reveal` 段地图 y 偏移，从 `rise` 落回 0。 */
 export function territoryChapterSwitchRevealOffset(progress: number, rise: number): number {
     const value = Number.isFinite(rise) && rise > 0 ? rise : 0;
     return value * (1 - easing.quadOut(clamp01Finite(progress)));
 }
 
-/** 新章已画上来才允许揭幕，避免在旧图上播落位。 */
 export function territoryChapterSwitchReadyToReveal(
     renderedChapterId: number,
     targetChapterId: number,
@@ -93,7 +159,6 @@ export function territoryChapterSwitchReadyToReveal(
     return renderedChapterId === targetChapterId;
 }
 
-/** 同章或非法章号不播转场。 */
 export function territoryChapterSwitchWanted(fromChapterId: number, toChapterId: number): boolean {
     return Number.isFinite(fromChapterId) && Number.isFinite(toChapterId)
         && fromChapterId > 0 && toChapterId > 0 && fromChapterId !== toChapterId;

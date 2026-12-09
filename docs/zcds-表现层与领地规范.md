@@ -55,11 +55,14 @@
 | **神器按钮可释放时的 3px 边缘光呼吸**（判据与图标去灰同一个 `artifactReady`；Graphics 描边线宽 3、半径 = 按钮宽/2 + 1.5；1.8s 一轮 `0.5−0.5cos`，亮度 46~235，只写 UIOpacity；路径只在启动画一次，2026-12-04，见 §117） | `ZCGameHUDView.artifactGlow` / `artifactGlowOpacity` / `zcArtifactGlowOpacity` / `ARTIFACT_GLOW_*` / `applyArtifactGlow` / `drawArtifactGlow`、`assets/bundles/battle/ui/ZCGameHUD.prefab` 的 `BottomInfoPanel/ArtifactButton/Glow`、`tools/add_artifact_button_glow.py` | `tests/zcds-hud.test.ts` |
 | **神器扣血飘字只给本机自己**（本机放 → 全场蓝字；别人放 → 只有砸到本机才红字，砸第三方只结算不出数字；血条 / 受击 / 统计照旧；2026-12-04，见 §118） | `model/ZCGameTypes.ZCDamageSource.muteFloatText`、`ZCGameModel.resolveArtifactImpact` / `damageUnit` | `tests/zcds-artifact-float-text.test.ts`、`tests/zcds-model.test.ts` |
 | **减速单位脚底蓝色脚印粒子**（判据 = 移速净值为负；每 0.11s 落一枚、左右脚 ±6px、寿命 0.34s、30×20 矩形内；整层一个 Graphics，懒建，2026-12-04，见 §119） | `model/ZCStatusEffect.isMoveSlowed`、`ZCGameRenderFrame.slowedUnitIds`、`ZCGameModel.refreshSlowedUnits`、`view/ZCSlowFootprintFx`、`ZCGameRenderWorld.slowFootprints` / `renderUnitSystem` | `tests/zcds-slow-footprint.test.ts` |
+| **神器 ×N 角标回到图标右下 + 拿到一次时的爆发光环**（`ArtifactCountLabel` 从按钮上方 `(0,82)` 改到 `(36,−30)`；×N 上涨那一拍播 0.45s 扩散环：与呼吸光同半径起手、scale 1→1.55、235→0 淡出、线宽 5；呼吸光同时由 46~235 提亮到 120~255，2026-12-07，见 §129 / §117 修订） | `view/ZCGameHUDView.zcArtifactBurstOpacity` / `zcArtifactBurstScale` / `artifactGlowRadius` / `startArtifactBurst` / `advanceArtifactBurst`、`assets/bundles/battle/ui/ZCGameHUD.prefab` 的 `ArtifactButton/GlowBurst` 与 `ArtifactCountLabel`、`tools/add_artifact_button_burst.py` | `tests/zcds-hud.test.ts` |
+| **兵营面板「被动」蓝药丸底框 + 撤掉「N 级解锁」**（文案收进 `PassiveTag`(52×25 @0,-34) → `Plate` 蓝药丸 + 白字；底图 `image/barracks/barracks_skill_kind.png` 复制自卡牌详情 `frame_s_01`，不跨 bundle；未解锁只剩「压暗图标 + 锁」，解锁等级只在卡牌详情说，2026-12-08，见 §130） | `assets/bundles/battle/ui/ZCBarracksInfo.prefab` 的 `Skill*/PassiveTag`、`view/ZCBarracksSkillItemView.passiveNode`、`view/ZCBarracksInfoView.showSkill`（气泡只讲描述；2026-12-09 起描述改 RichText、名字橙色、数字上蓝，见 §130.5）、`assets/bundles/battle/image/barracks/barracks_skill_kind.png`、`tools/add_barracks_passive_plate.py` | `tests/zcds-barracks-info-prefab.test.ts` |
+| **战斗内圆形头像必须圆裁**（HUD 玩家行 / 排行榜行的 `HeadFrame/HeadIcon` 曾漏挂 `CircleAvatar`，方图四角溢出 `zd_txk_*` 圆盘；两个 prefab 补组件，参数与三张 banner 同源，`tools/add_hud_avatar_circle.py` 幂等写入，2026-12-07，见 §128） | `assets/bundles/battle/ui/ZCGameHudPlayerRow.prefab`、`ZCGameRankRow.prefab` 的 `HeadFrame/HeadIcon`（组件 `CircleAvatar`）、`assets/script/engine/CircleAvatar.ts`、`tools/add_hud_avatar_circle.py` | `tests/zcds-hud-avatar-circle.test.ts` |
 | **防御塔点位被某一方「点亮」后的地块底色**（塔位是中立格：35s 时间闸 + 邻接才「可激活」，底色换成**点亮方**阵营色；未点亮仍铺 `lock_gride` 灰面，2026-12-07，见 §120） | `model/ZCGameModel.towerUnlockOwnerOf` / `ZCGameRenderFrame.ZCGameRenderHex.towerUnlockOwner`、`view/ZCGameViewUtil.territoryTintOwner`、`ZCHexView.renderTerrain` / `neutralInactiveTileFrame` / `contentSignature`、`ZCGameRenderWorld.territoryOwnerForHex` | `tests/zcds-tower-unlock-tint.test.ts`、`tests/zcds-batch75-neutral-inactive.test.ts` |
 | **大招通报：传说卡放主动技**（卡面图 + 技能名，白字粗体 + 黑描边 2px、每条主动技各一次、串行各 2.3s；事件路径 + **行为车道路径**，2026-11-25，见 §45 / §45.1） | `ZCGameModel.announceLegendSkillCasts` / `isActiveSkillCast` / `announceActiveCast` / `castSkill`、`ZCSkillTriggerSystem` 的 `blinkTo(…, behaviorKey)` / `announceCast`、`zcAnnounceSkillNameIndex`、`ZCBattlePresentationQueue.pushSkillAnnounce`（串行游标）、`ZCSkillAnnounceStyle`、`view/ZCSkillAnnounceFx`、`ZC_BATTLE_FX_PATHS.skillAnnounceSkeleton`、美术交付物 `units/effects/大招技能提示特效/大招技能提示特效.prefab`（§45.2，运行时**不读**它）、日志档 `ZCDC_LOG_SKILL_ANNOUNCE` | `tests/zcds-skill-announce.test.ts` |
 | **废墟地块底色按归属方混合灰**（2026-10-29） | `ZCTheme.zcRuinsFactionColor` / `ZCHexView.territoryTint`（`ZCHexView.TERRITORY_FILL_ALPHA`） | `tests/zcds-ruins-tile-color.test.ts` |
 | **废墟建筑不再产金**（主城那一路原来无条件发钱，2026-10-29） | `ZCEconomySystem.tickIncome` / `isIncomeSource`、`isBuildingOperational` | `tests/zcds-ruins-income.test.ts` |
-| 开局金矿格整圈描边呼吸（绿色 · 9px · 棋盘最上层） | `ZCGameViewUtil.zcNeutralHintAlpha` / `ZCHexView.strokeHintOutline` / `ZCGameRenderWorld.ensureHintOutlineGraphics` | `tests/zcds-neutral-hint-outline.test.ts` |
+| 开局金矿格整圈描边**脉冲循环**（绿色 · 9→11px · 峰值往白偏 0.55 · 棋盘最上层；2026-12-09 由「呼吸」改口径，见 §9.3.1） | `ZCGameViewUtil.zcNeutralHintPulse` / `zcNeutralHintAlpha` / `ZCHexView.strokeHintOutline` / `ZCGameRenderWorld.renderNeutralHint`·`ensureHintOutlineGraphics` | `tests/zcds-neutral-hint-outline.test.ts` |
 | 对局中立资源奖励**金币飞向战斗金币栏**（6 枚错峰飞行 + 金币栏读数上飘，2026-11-04 恢复） | `ZCGame` 金币栏目标装配 / `view/ZCGameRenderWorld.renderNeutralRewards` / `view/ZCNeutralRewardFx` / `ZCBattlePresentationQueue.ZC_NEUTRAL_REWARD_TOTAL_SECONDS` | `tests/zcds-neutral-reward-fx.test.ts` |
 | 领地随机资源格「翻开」（**原地碎裂**，2026-10-16 起只剩这一套） | `core/hex/HexFlipPresentation.hexShatterFx` / `TerritoryHexFlip.applyFace`、`applyReveal` | `tests/territory-hex-flip.test.ts` |
 | 领地建筑**生成抖动**（先 Y 后 X，120%）+ **展示滞后到翻转结束** | `core/hex/ShakePresentation` / `TerritoryStationView.playBuildingShake`、`TerritoryMapView.pendingBuildingReveal`、`ITerritoryStationRender.hidden` | `tests/territory-building-shake.test.ts` |
@@ -109,7 +112,7 @@
 | 🔴 **69023/69024/69025 三座装饰建筑「点一下弹一句」**（推土机 / 添加门 / 放大门：文案在 `PVP-建筑.xlsx` 新增的「气泡文案」列 → `build.json` 的 `bubbleText`，**一列一栋一条**；🔴 eSon 的列 flag 遇第一处空格就停 ⇒ 新列必须**紧挨最后一个被导出的列**，本次把「备注」挪到 F、`bubbleText` 放 E 才导得出来；flag `3` = 仅客户端；气泡复用 `LevelBubble` 子树 + 已通关蓝胶囊 `frame_03`，宽度按实测文字撑开（`[88,300]`，`overflow NONE` + `updateRenderData` 同帧量宽）；3 秒自动收起（`-1` 当哨兵、`update(dt)` 里**先停表再重画**）+ 再点提前收起（点建筑或点气泡都算）；🔴 只给装饰格（`site === null`）——站点格给了会吞掉开战/领取，且 `interactive=false` 的命中区要**单独**按 `bubbleText` 放开；2026-12-02，见 §100） | `model/TerritoryLevelBubble`（`TERRITORY_DECORATION_BUBBLE_SECONDS` / `territoryDecorationBubbleWidth` / `territoryDecorationBubbleText`）/ `TerritoryStationView.toggleDecorationBubble`·`stepTapBubble`·`applyDecorationBubbleLayout`、`ITerritoryStationRender.bubbleText` / `TerritoryPageAssets`（`ITerritoryBuildRow.bubbleText` → `buildBubbles`）/ `TerritoryMapArt.buildBubbles` / `TerritoryMapView`（随机格）/ `config/territory-maps/chapter_01.json`（`buildingIds` 351/349/307） | `tests/territory-decoration-bubble.test.ts`（20 条，另 7 条点击抖动见 §102） |
 | **装饰建筑「点一下晃两下」**（用户 12-03：「点击添加门，放大门，推土机 增加一个抖动的动画反馈」；🔴 **位移**通道、与生成抖动（缩放挤压脉冲）分开：`x(t)=4·sin(5πt)·(1−t)`，0.3s、2.5 个来回、两端恰为 0；🔴 加在 `writeIconPosition` 的基准 X 上，`writeIconScale` 里不许出现；🔴 `stepTapShake` 必须排在 `if (buildingShakeElapsed < 0) return;` **之前**；登记在 `toggleDecorationBubble` 里 ⇒ 点建筑 / 点气泡都晃；只给装饰格，站点格点击是开战/领取；见 §102） | `model/TerritoryTapShake`（`TERRITORY_TAP_SHAKE_SECONDS` / `_AMPLITUDE_PX` / `_HALF_CYCLES` / `territoryTapShakeOffsetX`）/ `TerritoryStationView.playTapShake`·`stepTapShake`·`writeIconPosition`·`toggleDecorationBubble` | `tests/territory-decoration-bubble.test.ts`（+7 条） |
 | 🔴 **建筑图逐图纵向微调 `iconLift`**（推土机 69023 **+3px**、添加门 69024 / 放大门 69025 **+15px**：`applyIconPlacement` 按「可见中心压格心」对齐，车辆 / 门的重心不在几何中心 ⇒ 只能按张挪；🔴 单位是**地图像素**，**不乘**归一系数 / `buildSize`，且加在 Y 最后一项、别塞进 `applyIconScale` 的括号；🔴 三条落点分支（含两条早退）都要带；`render` 里**每帧**写、且早于 `applyIconPlacement`；🔴 **气泡 `top` 也跟着抬**，否则 15px 一加就压顶；2026-12-03，见 §100.9） | `model/TerritoryBuildingLift`（`TERRITORY_BUILDING_LIFT_PX` / `territoryBuildingLift`）/ `TerritoryStationView.applyIconPlacement`·`applyLevelBubblePosition`、`ITerritoryStationRender.iconLift` / `TerritoryMapView`（随机格 `iconLift`，前提 `openedFrame`） | `tests/territory-building-lift.test.ts`（16 条，含「`buildSize=2` 时仍 +15」） |
-| **主城「快速寻敌」按钮常驻待机动效**（用户 12-03：① 按钮边缘黄色流光、**长度 195px**、**亮芯 15px**、**外晕 18px（单边虚化只 1.5px）**、沿边缘**顺时针**转（第 100 批「整体放粗 3 倍、长度 ×1.5」，第 103 批「虚幻变透过渡只有 1~2 个像素」）；② 内侧同色系但更亮的刷光横扫；③ 第 97 批追加**头部金色圆点粒子**——圆心 = 头部向后 **30px**、消散直径 **120px**（第 100 批「光粒只要 2 倍」）、同屏 10 颗、寿命 0.6s、圆点半径 2.8~5.6。三条独立时间轴：流光 5.6s 一圈不停 / 刷光 1.7s 扫 + 2.8s 歇 / 粒子 0.06s 生一颗；🔴 **参数化周长**（九段弧长）⇒ 匀速、顺时针、转角不跳一次解决；🔴 不用 `cc.Mask`：`quickFindRectHalfHeight(x)` 按圆角收窄竖带；🔴 **四层** `Graphics`（Rim 0 / Sheen 1 / Trail 2 / Spark 3）`insertChild` 在**文字之前**；🔴 `step` 在 `!activeInHierarchy` 时**停表也停画**；🔴 长度是用户给的数 ⇒ **不许剔尾段**（33 段的尾段 alpha 0.0035，剔了 195 变 189、零报错）；🔴 芯加到 15 后**刷光必须让位**（`sheenInsetPx` 7 → **11** ≥ `3 + 15/2`），否则边缘内侧多出一条亮线；🔴 **芯 = 线多粗、晕 = 虚化多宽，不许一起乘倍率**（晕 36 时单边虚化 10.5px ⇒ 按钮底下溢出一条淡黄带）；🔴 头部**没有 `lineCap`**（`Graphics.stroke` 端点恒为 butt）⇒ 15px 的芯走到头是一块方砖：每遍画完补一块 **corner 3 的圆角封口**（基座贴线体端面、往前伸 2r，见 §103.11）；见 §103 / §103.9 / §103.10 / §103.11；🔴 粒子圆心要用**出生那一刻**的头部（用当前头部就串成一串珠子）；见 §103.8） | `main/QuickFindIdleTimeline`（零 `cc`：`QUICK_FIND_IDLE` / `QUICK_FIND_EDGE_RGB` / `QUICK_FIND_SHEEN_RGB` / **`QUICK_FIND_SPARK` / `QUICK_FIND_SPARK_RGB`** / `quickFindRimRect` / `quickFindPerimeterPoint` / `quickFindEdgeAlphaAt` / `quickFindSheen*` / `quickFindRectHalfHeight` / **`quickFindSparkAt`**）/ `main/QuickFindIdleFx`（`step` / `dispose`）/ `MainPage.ensureQuickFindIdleFx`·`update` | `tests/main-quick-find-idle-fx.test.ts`（26 条） |
+| **主城「快速寻敌」按钮常驻待机动效**（用户 12-03：① 按钮边缘黄色流光、**长度 195px**、**亮芯 15px**、**外晕 18px（单边虚化只 1.5px）**、沿边缘**顺时针**转（第 100 批「整体放粗 3 倍、长度 ×1.5」，第 103 批「虚幻变透过渡只有 1~2 个像素」）；② 内侧同色系但更亮的刷光横扫；③ 第 97 批追加**头部金色圆点粒子**——圆心 = 头部向后 **30px**、消散直径 **120px**（第 100 批「光粒只要 2 倍」）、同屏 10 颗、寿命 0.6s、圆点半径 2.8~5.6。三条独立时间轴：流光 5.6s 一圈不停 / 刷光 1.7s 扫 + 2.8s 歇 / 粒子 0.06s 生一颗；🔴 **参数化周长**（九段弧长）⇒ 匀速、顺时针、转角不跳一次解决；🔴 不用 `cc.Mask`：`quickFindRectHalfHeight(x)` 按圆角收窄竖带；🔴 **四层** `Graphics`（Rim 0 / Sheen 1 / Trail 2 / Spark 3）`insertChild` 在**文字之前**；🔴 `step` 在 `!activeInHierarchy` 时**停表也停画**；🔴 长度是用户给的数 ⇒ **不许剔尾段**（33 段的尾段 alpha 0.0035，剔了 195 变 189、零报错）；🔴 芯加到 15 后**刷光必须让位**（`sheenInsetPx` 7 → **11** ≥ `3 + 15/2`），否则边缘内侧多出一条亮线；🔴 **芯 = 线多粗、晕 = 虚化多宽，不许一起乘倍率**（晕 36 时单边虚化 10.5px ⇒ 按钮底下溢出一条淡黄带）；🔴 头部**没有 `lineCap`**（`Graphics.stroke` 端点恒为 butt）⇒ 15px 的芯走到头是一块方砖：每遍画完补一块 **corner 3 的圆角封口**（基座贴线体端面、往前伸 2r，见 §103.11）；见 §103 / §103.9 / §103.10 / §103.11；🔴 粒子圆心要用**出生那一刻**的头部（用当前头部就串成一串珠子）；见 §103.8） | `main/QuickFindIdleTimeline`（零 `cc`：`QUICK_FIND_IDLE` / `QUICK_FIND_EDGE_RGB` / `QUICK_FIND_SHEEN_RGB` / **`QUICK_FIND_SPARK` / `QUICK_FIND_SPARK_RGB`** / `quickFindRimRect` / `quickFindPerimeterPoint` / `quickFindEdgeAlphaAt` / `quickFindSheen*` / `quickFindRectHalfHeight` / **`quickFindSparkAt`**）/ `main/QuickFindIdleFx`（`step` / `dispose`）/ `MainPage.ensureQuickFindIdleFx`·`update` | `tests/main-quick-find-idle-fx.test.ts`（26 条）·**2026-12-09 第 167 批起退役：按钮换美术自带循环光效，`MainPage` 不再挂载，见 §157** |
 | 🔴 **巡逻宝箱 3 级紫 / 4 级金序列帧光环**（等级 `≥3` 在宝箱本体**上层**循环播紫色、`≥4` 换金色；素材 `effect_pic/aura_purple`·`aura_gold` 各 **30 帧 / 320×320**，地图另有 `aura_purple_map`·`aura_gold_map` **30 帧 / 128×128** 低配副本；🔴 `trimType:none` 但 `trimThreshold:1` ⇒ **逐帧 trimX/trimY 都不同**；预制 `ui/territory/TerritoryMonsterBoxAuraLv3`·`Lv4`（弹窗高清）与 `...Lv3Map`·`...Lv4Map`（地图低配），与 `TerritoryCampfire` 同一套 9 对象结构、`sample 20` ⇒ `_duration 1.5s`、`wrapMode 2`；🔴 必须 `_isTrimmedMode:false` + `sizeMode CUSTOM` + 节点 **340**（宝箱 192）⇒ 否则逐帧胀缩；🔴 光环节点挂 `ChestModel` 之下 + 每次 sync 都 `setSiblingIndex(末位)`（`ChestWhite` 是摇奖那拍才建的，会盖住它）；🔴 三处同步（`renderContent` / 揭晓换图 / `onClose` 拆）+ 按当前等级单档懒加载（`onOpen` 不再预取两档）；`NaN`/`±Infinity` 必须不挂（`NaN < 3` 为 false ⇒ 没等级也发光）；**地图锚点格走 128 低配、详情弹窗走 320 高清**：`Icon` 之下 + 局部缩放 `128/192`，🔴 不许再乘「可见宽归一」（两层归一互相抵消 ⇒ 3/4 级光环不同大），判据「有箱子才有光」＝ `patrolIcon` 一个变量同时喂 `icon` 与 `auraPrefab`；2026-12-04，见 §104 / §104.7） | `model/TerritoryMonsterBoxAura`（`TERRITORY_MONSTER_BOX_AURA.prefabPath` / `mapPrefabPath` / `mapArtCanvas` / `_SIZE` / `_FRAMES` / `_SAMPLE` / `_SECONDS` / `_NAME` / `territoryMonsterBoxAuraKey`）/ `view/TerritoryMonsterBoxPanel`（`loadChestAura` / `syncChestAura` / `raiseChestAura` / `dropChestAura`，按当前等级单档懒加载）/ `resources/ui/territory/TerritoryMonsterBoxAuraLv3{.prefab,.anim}`、`…Lv4{…}`、`…Lv3Map{…}`、`…Lv4Map{…}` | `tests/territory-monster-box-aura.test.ts`（**28 条**） |
 | **进领地 / 换章的相机落点：七档优先级（第 117 批在最前面加「已解锁·待激活的关卡承载格」）**（用户 12-03：「进入领地默认展示最新未通过一关的地块，建筑地块/地块居中显示」；顺序 **已解锁·待激活的关卡承载格（前置满足、还没花银币，且配了 buildingId）> 已激活·未通过的关卡 > 已激活·未打开的随机格 > 已激活·未打开的固定格宝箱 > 已激活·未通过的异步据点 > 已激活·未通过的巡逻野怪 > 初始建筑（保底）**；同类多个先比「有建筑 id」再比 `cellId` 小的 —— 关卡档在最前面多一个**关卡序号**，这才是「最新未通过一关」；🔴 判据是 `isCellUnlocked`（花银币激活过），**不是** `findCurrentTerritoryLevel` 的 `isAreaPassed || isUnlockable`（那个判「能不能打」，服务端格子状态没回来时一律放行，弱网下两者答案不同）；🔴 只在「进页面 / 换章」那一拍生效，**回城 / 引导仍走 `setFocusCell`**；居中由 `territoryMapOffsetForCell` 保证（留白与内容层同源）；2026-12-03，见 §105） | `model/TerritoryHomeFocus`（`TERRITORY_HOME_FOCUS_TIER` / `ITerritoryHomeFocusQuery` / `territoryHomeFocusCell`）/ `MainTerritoryMap.renderAll`（`resetScroll` 分支）/ `model/TerritoryMapLayout.territoryMapOffsetForCell` | `tests/territory-home-focus.test.ts`（**20 条**） |
 | 🔴 **镜头居中格的引导抖动**（用户 12-03：「镜头居中时，增加引导抖动动画 … 抖动动画播放结束，间歇 4s，再次播放 … **只有居中的那个才有引导抖动动画，其他的不播**」；四形态各走一条**正交**通道（第 117 批的「待激活关卡格」与随机格共用整块那一支）：未通过关卡 ⇒ `LevelBubble` 根节点**缩放**（`1 + 0.12·(1−t)·sin(2π·5t)`）、未打开的随机格 ⇒ **整块位移**（X `4px·sin(π·20t)·(1−t)` + Y 直接复用 `territoryChestHintBounceOffset` 的三跳 14/10.5/7）、未打开的固定宝箱 ⇒ `Icon` **仅 Y** 跳；周期 **抖 1.5s + 歇 4s = 5.5s** 无限循环；🔴 触发点只有 `scrollToCell` **一处**（进页面 / 换章 / 快速寻敌 / 回城四条路径自动一致），玩家手动拖地图**不改目标**；🔴 站点侧 `mapX/mapY` 是 `applyIconPlacement` 与 `applyLevelBubblePosition` 的共同基准 ⇒ 偏移只能加在 `mapX/mapY` 上（`guideShiftX/Y`），四条摆放链自动同走；🔴 与 `chestHintOffsetY`（宝箱「还没点我」）、`tapShakeOffsetX`（点击晃两下）、`iconLift`（逐图微调）**分字段**，三条可同时播；🔴 不用 `tween` / `Animation`（同一节点已有别的曲线在写）；2026-12-03，见 §106） | `model/TerritoryGuideShake`（`TERRITORY_GUIDE_SHAKE_MODE` / `_SHAKE_SECONDS` / `_GAP_SECONDS` / `_CYCLE_SECONDS` / `territoryGuideShakeElapsed` / `territoryGuideBubbleScale` / `territoryGuideTileOffsetX` / `territoryGuideOffsetY` / `territoryGuideShakeModeOf`）/ `view/TerritoryMapView`（`setGuideShakeTarget` / `stepGuideShake` / `clearGuideShake` / `resetGuideHex`）/ `view/TerritoryStationView`（`setGuideShift` / `setGuideBubbleScale` / `setGuideChestOffsetY` / `writeStationPosition`）/ `MainTerritoryMap.scrollToCell` | `tests/territory-guide-shake.test.ts`（**12 条**）+ `tests/territory-guide-shake-view.test.ts`（**9 条**） |
@@ -117,7 +120,8 @@
 | **新手引导收起底栏 ⇒ 地图视口补到屏幕底**（底栏 `BottomNav` 被引导 `active=false` 时，`MapViewport` 的 `Widget.bottom` 168 → 0，云与地形连成一整片；2026-12-01，见 §91） | `MainTerritoryMap.syncViewportForBottomNav` / `resolveBottomNav` / `viewportBottomBase` / `viewportFullBleed`、`Widget.updateAlignment`、`ScrollView._calculateBoundary` | `tests/territory-bottom-nav-viewport.test.ts`（11 条） |
 | **塔防 BOSS 波识别**（`defenceModWave.monsterType`：`1` 普通 / `2` 精英 / `3` BOSS；客户端 JSON 必须含该列，缺列时按「每组最后一波」兜底，2026-11-07） | `model/TerritoryCampaignConfig.projectDefenceWaves`（→ `TerritoryCampaignWave.isBoss`）/ `ZCGameModel.defenceBossWaveIndex`、`isBossWave`、`ZCPveDefenceWave.isBoss` | `tests/territory-campaign-config.test.ts`、`tests/zcds-pve-defence.test.ts` |
 | **塔防胜负只认「BOSS 已被击败」**（中间波清空不算赢；拆 BOSS 建筑提前触发的跳末波逻辑保持不变，2026-11-07） | `ZCGameModel.defenceBossState`（账本空时按场上同卡单位兜底）→ `ZCOutcomeSystem.checkOutcome(state, context, nextWaveIndex, defenceBoss)` | `tests/zcds-outcome-system.test.ts`、`tests/zcds-pve-defence.test.ts` |
-| 🔴 **塔防波次徽标常驻 + 大血条只在 BOSS 波显示**（`IconBoss` + `第N/M波` 从第一波起一直挂着；头像框 / 名字 / 总血条 / `X{n}` 整组只认 `currentWaveIsBoss`，非 BOSS 怪只有头顶血条。2026-11-20 恢复 SVN 合并回退：旧判据 `currentWaveId !== null` 把「有当前波」当「有首领」，普通小怪波（截图 `第3/6波`）也挂大血条；模型 / 配置层口径从未变过。另：`setBossBarVisible` 收的是 `Portrait` 父节点，只藏 `Icon` 会留一个 86×86 空头像框；见 §4.5） | `ZCGame.renderBossPanel`（有 `defenceWaveProgress` 就建面板，按 `progress.currentWaveIsBoss` 调 `setBossBarVisible`）/ `ZCGameModel.defenceWaveProgress.currentWaveIsBoss` ← `isBossWave()` / `defenceBossWaveIndex()` / `ZCHudBossPanel.setBossBarVisible`、`formatZCDefenceWaveText` | `tests/zcds-pve-defence-hud.test.ts`、`tests/zcds-boss-panel.test.ts`、`tests/zcds-game-resources.test.ts`、`tests/zcds-pve-defence.test.ts` |
+| 🔴 **塔防波次徽标常驻 + 大血条只在 BOSS 波显示**（`IconBoss` + `第N/M波` 从第一波起一直挂着；头像框 / 名字 / 总血条 / 血量数字 `HpText` 整组只认 `currentWaveIsBoss`，非 BOSS 怪只有头顶血条。2026-11-20 恢复 SVN 合并回退：旧判据 `currentWaveId !== null` 把「有当前波」当「有首领」，普通小怪波（截图 `第3/6波`）也挂大血条；模型 / 配置层口径从未变过。另：`setBossBarVisible` 收的是 `Portrait` 父节点，只藏 `Icon` 会留一个 86×86 空头像框；见 §4.5） | `ZCGame.renderBossPanel`（有 `defenceWaveProgress` 就建面板，按 `progress.currentWaveIsBoss` 调 `setBossBarVisible`）/ `ZCGameModel.defenceWaveProgress.currentWaveIsBoss` ← `isBossWave()` / `defenceBossWaveIndex()` / `ZCHudBossPanel.setBossBarVisible`、`formatZCDefenceWaveText` | `tests/zcds-pve-defence-hud.test.ts`、`tests/zcds-boss-panel.test.ts`、`tests/zcds-game-resources.test.ts`、`tests/zcds-pve-defence.test.ts` |
+| **首领条上写血量数字，不写倍率**（用户 12-09：「boss 的血条显示的是具体的血量数字，不是加成倍率」；`Bar/Rate` 的 `X0.84`（关卡级倍率 × 本波系数）换成 `Bar/HpText` 的 `591189/900000`，口径与条同源＝本波剩余/生成时总量；标签 40×20→200×28、x −8.5→0 才不被 `SHRINK` 缩成 6px；`rateLabel`→`hpLabel`，模型字段 `currentWaveHpRate` 保留，见 §4.6） | `ZCHudBossPanel.formatZCDefenceHpText`、`render`／`ZCBossPanel.prefab` 的 `Bar/HpText` | `tests/zcds-boss-panel.test.ts`、`tests/zcds-pve-defence-hud.test.ts` |
 | 🔴 **碎片进度徽标只有「本次新达成可升级」才展示**（11-10 口径，11-22 用户再次确认：碎片 + 经验**都满**、卡牌从不可升级变成可升级的那一拍才播，领奖前已可升级 / 本次没凑齐 / 满级都不播 ⇒ **不是每次领奖都弹**。11-20 曾加 `detectTerritoryHeroBadgeProgress` 回落通道按真实增量播，实机变成「每次领奖弹 26%」，已整条撤掉；组合层只 `return detectTerritoryHeroBadges(states)`。版面：`HERO_FRAGMENT_BADGE_ICON_GAP=1`，占位按碎片图**可见内容宽**（`rect/originalSize`）而不是 44 节点（12-04 收紧，11-30 是「没图不留槽」），`LiftAnchor.y=10` 且按**图标顶边世界坐标**定位（旧「中心+58」会把徽标压在卡牌图标中间）；白色 `NN%` + 深灰槽 + 长满 100% 刷光见 §3.52） | `TerritoryHeroReward.detectTerritoryHeroBadges` / `territoryHeroBadgeShineFrame`；`TerritoryHeroProgressSource.newlyReady` / `HeroFragmentBadge.placeAboveHeroButton`、`apply` / `HeroFragmentBadge.prefab:BadgePercent` | `tests/territory-hero-badge-layout.test.ts`、`tests/territory-hero-reward.test.ts`、`tests/prefab-mounted-components.test.ts` |
 | 🔴 **塔防结算演出必须等首领条把这次扣血演完**（BOSS 被打死那一拍模型血量已归零、HUD 只在 0.15s 的 `static` 节奏刷新且结算分支不刷 HUD ⇒ 旧表现是「怪已死、血条还是死前满血」的同时扫场已经开播；改为结算起手先 `beginHpDrain` 钉住死前比例 → 把最终血量 `render` 进面板（动画期只记目标）→ 条降完（0.5s，smoothstep）才拉远镜头 + 扫场；非塔防局 / 血量没降都当帧放行，2026-11-20） | `ZCGame.advanceSettlementPresentation`（`settlementHpSettled` 起手闸）/ `ZCHudBossPanel.beginHpDrain`、`advanceHpDrain`、`bossHpDrainRatio`、`ZC_BOSS_HP_DRAIN_SECONDS` / 契约 `IZCBattleView.advanceSettlementPresentation(model, frame, dt)` | `tests/zcds-pve-defence-hud.test.ts` |
 | 🔴 **战斗伤害飘字的颜色 / 字号口径**（玩家造成的伤害一律**白字**（含克制增伤，`CRITICAL_COLOR` / `RESTRAINT_COLOR` 都指回 `NORMAL_DAMAGE_COLOR`）；暴击只放大**字号 1.7 倍**（30 → 51，颜色仍是白）；本机席位被**另一个玩家**扣血 ⇒ **红字 + 负号**（`-16`，暴击时同样 51px 且前缀仍是「暴击」）；两个**非玩家**互打 ⇒ **不推飘字**、只留血条变化；`resisted` 灰 / `execute` 橙保持原样。判「谁是玩家」的唯一真源是 `ZCMatchConfig.npcOwners`（入口 `buildZCBattleEntry` 按有无 `pve` 写入非本机席位），🔴 **不能**用 `owner !== player` 反推 —— PVP 4 人局另外三个席位也是真人；红色也只认 `defender === Player`，塔防里 NPC 打我方卡仍是白字，2026-11-20） | `ZCGameModel.floatTextToneOf`、`isPlayerSeat`、`damageUnit` / `ZCMatchConfig.npcOwners` / `ZCBattleEntryBuilder`（`ownersForPlayerCount` 去掉 player）/ `ZCFloatText.takenFromPlayer` / `ZCBattlePresentationQueue.pushFloatText` / `ZCFloatTextView.CRITICAL_FONT_SIZE`、`CRITICAL_COLOR`、`RESTRAINT_COLOR`、`PLAYER_LOSS_COLOR`、`battleText`、`applyColor` | `tests/zcds-damage-float-text.test.ts`、`tests/zcds-progress.test.ts`、`tests/zcds-battle-presentation-queue.test.ts`、`tests/zcds-client-combat-config.test.ts` |
@@ -133,9 +137,9 @@
 | **`gradeProModifier` 是「乘系数」不是「目标占比」**：某品级占比涨跌取决于它的系数 vs **其余品级的加权平均**（10003 门槛 2.6；表里 2026-11-09 已把 green 从 2 提到 3 才跨过门槛，绿 50%→53.57%、蓝 40%→42.86%、金 2%→0.71%） | 同前两行；门槛算法钉在测试里，别把「系数配了 2 倍占比却降了」当回归 bug 改公式 | `tests/zcds-npc-rarity-modifier.test.ts` |
 | **塔防关 NPC 卡组按 `npcCard` 收紧**（服务端开战回包里带英雄也不能整池上阵，2026-11-07） | `ZCBattleEntryBuilder.buildZCBattleEntry`（`clipToLevelCards = requestedEnemyCards.size > 0 && (!battle \|\| pve?.mode === 'defence')`） | `tests/zcds-client-combat-config.test.ts` |
 | 🔴 **异步据点弹窗压在最上层 + 打开期间隐藏【快速寻敌】**（`BigMapPlayerLevelPanel` 不是 `PopupBase`，挂在 `MapRoot/MainTerritoryMap.node` 下 ⇒ `open()` 的「本父排最后」盖不住 `ArenaRoot` 后画的 `BeginGame` / `TopHud` / `BottomHud` / `ChestBar` 与 `MainRoot/BottomNav`；改为打开那一拍挂 `MainRoot` 最后一位、关闭挂回本页、`onDestroy` 自己 `dispose`。按钮显隐真源 = `MainTerritoryMap.playerStageOpen`（节点 `active`，全局弹窗栈查不到），三处既有写入点后补「只写 false」遮罩，关弹窗的**一次性边沿**才按 702 + 宝箱栏的完整判据恢复；不许每帧写，否则顶掉引导层 `gateHidden`；2026-11-23，见 §3.56） | `view/BigMapPlayerLevelPanel.topLayerHost`、`open`、`close`、`restoreHomeParent`、`dispose` / `MainTerritoryMap.playerStageOpen`、`onDestroy` / `MainPage.stagePanelOpen`、`maskQuickFindForPopup`、`syncQuickFindOnPopupEdge`、`stagePopupMasked` | `tests/main-quick-find-popup-mask.test.ts`、`tests/territory-async-player-panel.test.ts`（层级对拍）、`tests/quick-find-gate.test.ts`、`tests/chest-bar.test.ts` |
-| **领地装饰建筑的说明气泡改用米白底图 + 深棕字**（用户 12-03：「点击领地装饰建筑弹出的对话使用白色的对话框」；新美术 `image/spawn-region/decor_bubble` = 94×45 米白气泡（黑描边 + 下方尖角），**与蓝胶囊同尺寸同形状** ⇒ 落点 / 宽度撑开 / 3 秒收起都不用动，换的只是「哪张图」；🔴 只给 `tapBubble`（点了才弹）那一支，关卡编号 / PVP 仍走各自的蓝 / 红胶囊；取不到白图回落蓝胶囊；🔴 奶白底上**白字等于没字** ⇒ 文字改**纯黑 16 号加粗、无描边**（与巡逻野怪白气泡**同一组常量** `TERRITORY_MONSTER_BUBBLE_FONT_SIZE/_LINE_HEIGHT`），写入口单独一支、必须排在 `themeLevelBubbleLabel` 之后（那一支每帧把颜色 / 字号整组写回白字黑描边）；🔴 字块上下居中在**白框主体**：`TERRITORY_DECORATION_BUBBLE_BODY_CENTER_LIFT_Y`（= 尾巴 8 行的一半 = 4）⇒ `applyDecorationBubbleLayout` 必须排在 `applyLevelBubbleLayout` 之后（后者会按编号胶囊的 `+5` 再摆一次）；见 §108.1） | `model/TerritoryLevelBubble`（`TERRITORY_DECORATION_BUBBLE_FRAME_PATH` / `_WIDTH` / `_HEIGHT`）/ `TerritoryPageAssets`（`decorationBubbleFrame`）/ `TerritoryMapArt` / `TerritoryMapView`（随机格）/ `TerritoryStationView.renderLevelBubble`·`themeDecorationBubbleLabel` / `bundles/battle/image/spawn-region/decor_bubble.png` | `tests/territory-decoration-bubble.test.ts`（+7 条） |
+| **领地装饰建筑的说明气泡改用米白底图 + 深棕字**（用户 12-03：「点击领地装饰建筑弹出的对话使用白色的对话框」；新美术 `image/spawn-region/decor_bubble` = 94×45 米白气泡（黑描边 + 下方尖角），**与蓝胶囊同尺寸同形状** ⇒ 落点 / 宽度撑开 / 3 秒收起都不用动，换的只是「哪张图」；🔴 只给 `tapBubble`（点了才弹）那一支，关卡编号 / PVP 仍走各自的蓝 / 红胶囊；取不到白图回落蓝胶囊；🔴 奶白底上**白字等于没字** ⇒ 文字改**纯黑 16 号加粗、无描边**（与巡逻野怪白气泡**同一组常量** `TERRITORY_MONSTER_BUBBLE_FONT_SIZE/_LINE_HEIGHT`），写入口单独一支、必须排在 `themeLevelBubbleLabel` 之后（那一支每帧把颜色 / 字号整组写回白字；描边已于 12-07 全部摘掉，见 §127）；🔴 字块上下居中在**白框主体**：`TERRITORY_DECORATION_BUBBLE_BODY_CENTER_LIFT_Y`（= 尾巴 8 行的一半 = 4）⇒ `applyDecorationBubbleLayout` 必须排在 `applyLevelBubbleLayout` 之后（后者会按编号胶囊的 `+5` 再摆一次）；见 §108.1） | `model/TerritoryLevelBubble`（`TERRITORY_DECORATION_BUBBLE_FRAME_PATH` / `_WIDTH` / `_HEIGHT`）/ `TerritoryPageAssets`（`decorationBubbleFrame`）/ `TerritoryMapArt` / `TerritoryMapView`（随机格）/ `TerritoryStationView.renderLevelBubble`·`themeDecorationBubbleLabel` / `bundles/battle/image/spawn-region/decor_bubble.png` | `tests/territory-decoration-bubble.test.ts`（+7 条） |
 | 🔴 **体力消耗气泡的常驻摇晃：晃 0.3s + 停 3s 循环**（用户 12-03：「涉及体力消耗的气泡按钮增加摇晃动画循环播放，间歇停止 3s，再接下一个循环动画」；🔴 **位移**通道、±4 地图像素，加在 `applyLevelBubblePosition` 的基准 x 上 —— 气泡每秒被重画一次，偏移长在那个出口里才不会被「拽回去」；曲线在 `framework/ui/IdleShake`（与主城宝箱共用），静止段恒 0 ⇒ 视图连节点都不写；🔴 收起 / 换格这一拍必须 `resetChestBubbleShake()`（池化复用不许带相位）；见 §108.2） | `framework/ui/IdleShake` / `model/TerritoryChestBubble`（`TERRITORY_CHEST_BUBBLE_SHAKE_PX`）/ `TerritoryStationView.stepChestBubbleShake`·`resetChestBubbleShake` | `tests/ui-idle-shake.test.ts`（5 条）、`tests/territory-chest-bubble-shake.test.ts`（6 条） |
-| 🔴 **战斗掉落宝箱入口：队列里有「可开启」宝箱就一直晃**（用户 12-03：「当战斗掉落宝箱有可打开（**不是可解锁**）的宝箱时，宝箱播放抖动动画，间歇停止 3s」；判据 `ChestTypes.chestEntryIdleShakeHinted` 只认 `Ready` —— `Locked`（可解锁）/ `Counting`（计时中）/ `Empty` 都不晃；🔴 写 **`angle`**（±5°）：`position` 被 HUD 入场占用、`scale` 被生成 / 落地受击占用，角度三条都不碰；`renderChests` 是唯一分发点，队列一变就起 / 停，停时当场回正；见 §108.3） | `ChestTypes`（`chestEntryIdleShakeHinted`）/ `ChestEntryGate`（`CHEST_ENTRY_IDLE_SHAKE_DEG`）/ `MainPage.renderChests`·`applyChestIdleShake`·`stepChestIdleShake` | `tests/chest-entry-idle-shake.test.ts`（9 条） |
+| 🔴 **战斗掉落宝箱入口：队列里有「可开启」宝箱就一直晃**（用户 12-03：「当战斗掉落宝箱有可打开（**不是可解锁**）的宝箱时，宝箱播放抖动动画，间歇停止 3s」；判据 `ChestTypes.chestEntryIdleShakeHinted` 只认 `Ready` —— `Locked`（可解锁）/ `Counting`（计时中）/ `Empty` 都不晃；**2026-12-09 第 169 批补第二条触发：空槽位 ≥ 2（`chestEntryEmptySlotsHinted`）也让 icon 晃，但金光特效只认 `Ready`**，见 §158；🔴 写 **`angle`**（±5°）：`position` 被 HUD 入场占用、`scale` 被生成 / 落地受击占用，角度三条都不碰；`renderChests` 是唯一分发点，队列一变就起 / 停，停时当场回正；见 §108.3） | `ChestTypes`（`chestEntryIdleShakeHinted`）/ `ChestEntryGate`（`CHEST_ENTRY_IDLE_SHAKE_DEG`）/ `MainPage.renderChests`·`applyChestIdleShake`·`stepChestIdleShake` | `tests/chest-entry-idle-shake.test.ts`（9 条） |
 | 🔴 **巡逻宝箱怪头顶挂一句白气泡**（用户 12-03：「怪物增加对话，白色气泡UI，文案【打赢我才能拿奖励】」；底图复用装饰气泡那张米白 `decor_bubble`，文字黑 16 号加粗无描边）；🔴 气泡**不是**怪物节点的子节点 —— 怪物每帧 `setScale(±s)` 翻面，挂进去文字会镜像、字号跟着体型缩放 ⇒ 改挂 `StationBadgeLayer`（与关卡编号气泡同层），位置由 `step` 按**同一拍**的落点算；🔴 通关片区（`patrolPassedCells`）的怪已经转原色、不再是敌人 ⇒ 气泡当场收起，进度回退能重新说；落点 = `归一后身高 × 0.78 + 4 + 半个气泡高`，真机觉得高了 / 低了只改 `HEAD_RATIO` 一个数；见 §109；🔴 同屏**不许一起弹** —— 每只的起始相位按 `(cellId, monsterId)` 确定性散开 `[0, 15)`，`startedAt` 建时就往前推，见 §109.10） | `model/TerritoryMonsterBubble` / `TerritoryMonsterPatrolView`（`createBubble`·`step`·`applyLook`）/ `TerritoryTexts.monsterTaunt` / `TerritoryMapView`（`bubbleFrame` + 徽标层） | `tests/territory-monster-bubble.test.ts`（15 条） |
 | 🔴 **地图侧巡逻宝箱光环：缩到 1.4 倍 / 横向压 8% / 可见底边贴箱底**（用户 12-03：「巡逻宝箱的特效对齐，缩小，并且轻微压缩宽度，初始位置上移和宝箱底部对齐」；原来局部 `(0,0)` + `128/192` ⇒ 可见范围 195×219 是宝箱的 2.4 × 2.9 倍、下沿比箱底低 67px）；🔴 缩放与落点都由 `territoryMonsterBoxAuraMapPose(Icon 边长)` 一次算：`scaleY = icon/192 × 0.49`、`scaleX = scaleY × 0.92`、`y` 按「光环可见底边 = 箱底（-45.28 @128）」反推（**不是写死 10px**）；🔴 尺寸真源是素材 30 帧**并集**（`alpha > 40` 量，274×308），按单帧 trim 算会逐帧胀缩；见 §110） | `model/TerritoryMonsterBoxAura`（`ART_BOX` / `MAP_SHRINK` / `MAP_SQUASH_X` / `CHEST_BOTTOM_RATIO` / `territoryMonsterBoxAuraMapPose`）/ `TerritoryStationView.applyChestAura` | `tests/territory-monster-box-aura.test.ts`（+3 条，共 24；P2 后 28） |
 
@@ -586,7 +590,7 @@ tests/zcds-neutral-reward-fx.test.ts 覆盖正式装配的金币栏目标、真�
 
 章节地图的关卡、首领和异步据点统一两步点击：未解锁且区域未通关时，点击先请求解锁；**主线关卡（stage / boss）解锁回包成功后立刻请求开战、直接进战斗**（2026-10-29 口径「只有解锁那一次直开」），异步据点与绑不到关卡的格子只解锁、不自动弹窗；再次点击**已解锁**站点才打开对应详情（异步据点为「玩家关卡」，主线为「关卡界面」）。已通关区域跳过重复解锁，保留重复挑战入口。验证见 `tests/territory-presenter.test.ts`。
 
-章节地图已解锁的关卡 / 首领 / 玩家据点在建筑上方显示短编号气泡（显示配置中的 `chapterId-stage`，例如 `1-5`，**连字符两侧不留空格**）。2026-10-28 用户指定底图 `image/spawn-region/frame_03`：使用蓝色带尖角原图，88×45、15 号白字，文字局部 y=5 对齐气泡正文；Sprite 先 CUSTOM + trim=false 再赋帧，采用 SLICED 保留边角，白色顶点色保留原图蓝色。同日按美术效果图校正文字样式：字重改**加粗**（美术稿笔画约占字高 25%，常规体只有 14%）、字距走 `spacingX = -1` 收紧（美术稿三字紧贴）、行高 20、字号 15 保持不变（实测字高/气泡高 0.50，美术稿 0.53，差的不是字号）。⚠️ 间距**不许写进字符串**：空格宽度跟字号 / 字体绑定，一旦换字号就会整体漂移；四个样式值统一从 `app/common/MapMarkerBadge` 导出（`MAP_MARKER_BADGE_FONT_SIZE` / `_LINE_HEIGHT` / `_SPACING_X` / `_BOLD` / `_TEXT_Y`），`renderLevelBubble` 必须整组覆盖 —— prefab 里的 `12 / 16 / 常规体` 是旧角标口径，只改字号会留下旧字重与旧字距。美术由 `TerritoryPageAssets` 经页面作用域的 AssetService 加载，`BundleCatalog` 路由到 battle 分包，不从视图加载。底部尖角距建筑可见顶边 3px；跟随 trim 和 `buildSize` 后的可见高度定位。大地图仍使用原有 88×30 编号牌，两边共用 `app/common/MapMarkerBadge` 的宽度、字号和定位函数。未解锁格保留银币条件，资源点及缺少有效建筑 / 气泡帧 / 关卡配置的站点不画气泡。气泡在共享角标层按需创建，`getStationLayers` 必须把角标层移至透明命中层之后，避免相邻行的 128×128 命中区抢走编号点击。点击沿用 `STATION_TAP`，隐藏 / 在途 / 生成淡入与站点同步，回收时统一销毁。判据：`tests/territory-station-batching.test.ts`、`tests/territory-tile-frames.test.ts`、`tests/territory-level-bubble-style.test.ts`（字重 / 字距 / 行高 / 抬升的常量守卫）、`tmp/territory-level-bubble-probe.mjs`（包含真实鼠标点击）。
+章节地图已解锁的关卡 / 首领 / 玩家据点在建筑上方显示短编号气泡（显示配置中的 `chapterId-stage`，例如 `1-5`，**连字符两侧不留空格**）。2026-10-28 用户指定底图 `image/spawn-region/frame_03`：使用蓝色带尖角原图，88×45、15 号白字，文字局部 y=5 对齐气泡正文；Sprite 先 CUSTOM + trim=false 再赋帧，采用 SLICED 保留边角，白色顶点色保留原图蓝色。同日按美术效果图校正文字样式：字重改**加粗**（美术稿笔画约占字高 25%，常规体只有 14%）、字距走 `spacingX = -1` 收紧（美术稿三字紧贴）、行高 20、字号 15 保持不变（实测字高/气泡高 0.50，美术稿 0.53，差的不是字号）。⚠️ 间距**不许写进字符串**：空格宽度跟字号 / 字体绑定，一旦换字号就会整体漂移；四个样式值统一从 `app/common/MapMarkerBadge` 导出（`MAP_MARKER_BADGE_FONT_SIZE` / `_LINE_HEIGHT` / `_SPACING_X` / `_BOLD` / `_TEXT_Y`），`renderLevelBubble` 必须整组覆盖 —— prefab 里的 `12 / 16 / 常规体` 是旧角标口径，只改字号会留下旧字重与旧字距。美术由 `TerritoryPageAssets` 经页面作用域的 AssetService 加载，`BundleCatalog` 路由到 battle 分包，不从视图加载。2026-12-07 用户「关卡提示文字去除黑色描边」⇒ 那 3px 黑描边摘掉（`enableOutline = false` + `outlineWidth = 0`，常量 `_OUTLINE_WIDTH` 已删），白字 + 加粗即为最终字重，见 **§127**。底部尖角距建筑可见顶边 3px；跟随 trim 和 `buildSize` 后的可见高度定位。大地图仍使用原有 88×30 编号牌，两边共用 `app/common/MapMarkerBadge` 的宽度、字号和定位函数。未解锁格保留银币条件，资源点及缺少有效建筑 / 气泡帧 / 关卡配置的站点不画气泡。气泡在共享角标层按需创建，`getStationLayers` 必须把角标层移至透明命中层之后，避免相邻行的 128×128 命中区抢走编号点击。点击沿用 `STATION_TAP`，隐藏 / 在途 / 生成淡入与站点同步，回收时统一销毁。判据：`tests/territory-station-batching.test.ts`、`tests/territory-tile-frames.test.ts`、`tests/territory-level-bubble-style.test.ts`（字重 / 字距 / 行高 / 抬升的常量守卫）、`tmp/territory-level-bubble-probe.mjs`（包含真实鼠标点击）。
 
 快速寻敌优先按当前推进顺序定位未通关 Boss；没有未通关目标时，定位当前章节关卡序号最高的已通关 Boss，同区域优先选建筑格。Boss 关卡、首领波次与异步据点允许重复挑战，区域已通关时跳过再次解锁；详情按钮与地图点击均请求服务端开战，保留在途判重与迟到回包校验。主线 Boss / 首领使用章节格子战斗参数；异步据点沿用服务端确认通关后切宝箱子类型的规则，奖励以服务端结算为准。
 
@@ -1981,7 +1985,7 @@ Sprite / Label，不再靠「借编号气泡那颗 Label 再整组覆盖样式�
 2. **定位各按自己的底图高度**：`applyLevelBubblePosition` 对两棵都调 `placeBubble(...)`，
    高度读各自 `UITransform.contentSize.height`（胶囊 45 / PVP 103 / 水滴 87）。
    只摆当前那棵的话，`setMapPosition` 先于 `renderLevelBubble` 跑，切形态那一帧会闪在上一格的位置。
-3. **文字样式一分为二**：编号 / PVP 走 `themeLevelBubbleLabel()`（白字 + 黑描边整组覆盖），
+3. **文字样式一分为二**：编号 / PVP 走 `themeLevelBubbleLabel()`（白字整组覆盖；2026-12-07 起**无描边**，见 §127），
    宝箱走 prefab（视图只写 `string` 与覆盖色）。别再让 `themeLevelBubbleLabel` 接收 `chest` 参数。
 
 #### 四、判据
@@ -3325,7 +3329,7 @@ python tools/map-editor/retarget_chapter_rewards.py             # 改预设 + �
 | 项 | 口径 |
 | --- | --- |
 | 常驻 | 骷髅 `IconBoss` + `第N/M波`（`formatZCDefenceWaveText` 把 `spawnedWaves` 钳到 1 起，2026-11-09 定案） |
-| 只在 BOSS 波 | 头像框 `Portrait` / 名字 `BossName` / 血条 `Bar`（含 `Fill` 与 `X{n}`）—— 由 `setBossBarVisible` 整组收放 |
+| 只在 BOSS 波 | 头像框 `Portrait` / 名字 `BossName` / 血条 `Bar`（含 `Fill` 与 `HpText`）—— 由 `setBossBarVisible` 整组收放 |
 | 非 BOSS 波 | 上面三者一起 `active = false`，小怪只走自己的头顶血条；面板**不销毁、不重建** |
 | 结算 | 条藏着时 `advanceHpDrain` 第一帧就放行 ⇒ 不为空动画多等 0.5s（见速查表结算那行） |
 
@@ -3340,6 +3344,38 @@ python tools/map-editor/retarget_chapter_rewards.py             # 改预设 + �
 `tests/zcds-boss-panel.test.ts`（接线源码守卫：判据必须是 `currentWaveIsBoss`）、
 `tests/zcds-game-resources.test.ts`（BOSS / 普通波两次 `renderBossPanel` 不重建面板）、
 `tests/zcds-pve-defence.test.ts`（模型侧 `currentWaveIsBoss` 逐波真值）。
+
+### 4.6 首领条上写血量数字，不写血量倍率（2026-12-09）
+
+> 用户原话（配图红框圈住首领条）：「boss 的血条显示的是具体的血量数字，不是加成倍率」
+
+条上原来那格是 `Bar/Rate`，内容是 `X0.84`（`formatZCDefenceHpRate(currentWaveHpRate)`，
+= 关卡级倍率 × 本波系数）。倍率只说明「这波比基准强多少」，玩家真正要读的是**还要打掉多少血**，
+且数字与血条长度各说一套时，条降了 20% 也换算不出剩多少。
+
+| 项 | 改前 | 改后 |
+| --- | --- | --- |
+| 文案 | `X0.84`（倍率） | `591189/900000`（`formatZCDefenceHpText(剩余, 上限)`，整数四舍五入） |
+| 节点 | `Bar/Rate` | `Bar/HpText` |
+| 绑定 | `ZCHudBossPanel.rateLabel` | `ZCHudBossPanel.hpLabel` |
+| 尺寸 | 40×20 @ `(-8.5, -2)` | 200×28 @ `(0, -2)` |
+| 为什么改尺 | `overflow = SHRINK`，40 宽会把 13 个字符缩成 6px | 28 高 == `lineHeight`，13 字符不再触发缩字；居中放 |
+
+口径与血条同源：分子 = `currentWaveHp`（本波账本里还活着的单位血量之和），分母 = `currentWaveMaxHp`
+（这波生成那一刻记下的总量）。**数字和条永远一致**，不会出现「条 50%、数字 90%」。
+
+🔴 数字写在 `applyHpRatio` 里、由**当前显示比例 × `hpMax`** 算（不是 `render` 里直接写 `currentWaveHp`）：
+结算那 0.5s 扣血演出期间 `render` 只更新目标值，条由 `advanceHpDrain` 逐帧降 ——
+若数字直接读数据侧血量，会出现「条还在降、数字已经是 0」。这条别改回去。
+
+上限还是 0（这波一个都没生成）时给空串 —— 那时条本身也是空的，写 `0/0` 像首领已经躺了。
+
+`ZCDefenceWaveProgress.currentWaveHpRate` 字段**保留**（模型照算，结算/其它消费方随时可取），
+只是首领条不再显示它 —— 撤的是展示，不是数据。
+
+**判据**：`tests/zcds-pve-defence-hud.test.ts`（`formatZCDefenceHpText` 四舍五入 / 钳上限 / 空串；
+主循环受伤后条上写 `50/100`、换波写 `900/900`）、`tests/zcds-boss-panel.test.ts`（`Bar/HpText` 的
+节点名 / 200×28 / 居中 / `hpLabel` 绑定类型）。
 
 ## 5. 自选主城（选择基地模式）：World 层表现 + 跟随基地的确认按钮
 
@@ -5047,6 +5083,9 @@ diff 只有 5 条「基线独有」（新口径用例在旧判据下的预期红
 
 ### 3.52 碎片进度徽标：仅新达成展示 + 1px 间距 / 图标上方 10px（2026-11-20 定案，2026-12-04 修订）
 
+> 🔁 2026-12-08 起**整版换成战斗里那张小卡牌**（品级框 + 卡面 + 卡名横带换进度），
+> 本节的三条版面数字（1px 间距 / 图标上方 10px / 44×44 槽）只作历史记录，现行口径见 **§137**。
+
 > 11-20 用户：「合并svn后，点击固定格/随机格领取资源提示 卡牌可升级的 碎片+进度动画丢失了，
 > 进度满了可以伴随闪光粒子，或者进度条刷光」。
 > 11-22 用户（配图 `26%` 徽标压在「英雄」卡片图标上）：「卡牌碎片icon和进度的间隔应该只有
@@ -5825,7 +5864,7 @@ MainRoot
 - 生成动画只改 `buildingLayer` 的缩放 / 透明度，**不改归属**，因此不存在「轮廓先变蓝、图标还在半透明」以外的任何错位；真要再出现割裂，先查是不是有人把延迟/按住加回来了。
 - **判据**：`tests/zcds-hex-neighbor-spawn.test.ts`（★row9 用例：视图桩故意不提供 `resolveDevelopableHold`，加回旧逻辑即炸）。
 
-### 9.3 row10 开局金矿格的整圈描边**呼吸**（2026-10-26 改口径）
+### 9.3 row10 开局金矿格的整圈描边（2026-10-26 建；2026-12-09 改「结算同款脉冲」，见 §9.3.1）
 
 - **纯函数曲线 `ZCGameViewUtil.zcNeutralHintAlpha(elapsed)`**：
   - 🔴 **没有窗口**：旧口径「`周期 1.1 × 4 次 = 4.4s` 闪完就停」已删除（连同 `ZC_NEUTRAL_HINT_CYCLES` / `ZC_NEUTRAL_HINT_SECONDS`）。现在只要 `elapsed >= 0`，就一直返回 `[MIN, 1]` 之间的呼吸值 —— 「什么时候收手」只由**目标还在不在**决定（见下一条）。用户的补充口径：**一直呼吸到金矿被点**。
@@ -5845,6 +5884,30 @@ MainRoot
   - 收手条件只有三条：**目标被开发 / 被领走**、**对局已结束**（`snapshot.status !== 'playing'`，避免压在胜利扫场上）、换局复位 ⇒ 置单向闩锁 `hintOutlineSettled = true` 并清空关闭 `Graphics`；换局在 `initialize` 里把 `hintTargetHexId` / `hintTargetKind` / `hintOutlineSettled` / `hintOutlineAlpha` 一起复位。
   - ⚠️ **「这一帧没找到目标」不许结账**：开局头几帧目标格可能还没翻成 `canDevelop`（归属扩散波未铺完）/ 资源还没落位，一收手整局就再也起不来。没找到就只是这一帧不画，下一帧继续找。
 - **判据**：`tests/zcds-neutral-hint-outline.test.ts`。
+
+### 9.3.1 2026-12-09 改口径：呼吸 → **结算同款脉冲**（用户贴图）
+
+> 用户原话：「战斗中提示玩家点击金矿的初始绿色高亮变，换成结算的这种呼吸高亮脉冲边缘效果，金矿的地块边缘循环高亮」
+
+旧版是「一条绿色描边改透明度」：整圈同时在 1 ↔ 0.15 之间淡入淡出。玩家读到的只是「这条线忽明忽暗」，
+跟结算扫场那道亮线不是一个语言。新版把「高亮」交给**亮度通道**，与结算线条脉冲同一套配方：
+
+| 通道 | 旧（呼吸） | 新（脉冲） |
+| --- | --- | --- |
+| 核心线宽 | 恒 9px | `9 + 2 × pulse`（峰值 11px，外发光整组跟着外扩） |
+| 颜色 | 恒 `#3EE36F` | `zcTowardWhite(提示绿, 0.55 × pulse)`，峰值偏到 `#A8F2BE`（与结算 `SWEEP_PULSE_STYLES` 同一个 0.55） |
+| 透明度 | `0.15 ↔ 1`（cos） | `0.35 ↔ 1`（跟随脉冲；谷值只留"框住这一格"的底线） |
+| 曲线 | `cos`，对称 | `zcNeutralHintPulse`：峰值在 `t = 0`，3/4 周期缓落 → 1/4 周期涨回（快起慢落，smoothstep 收口） |
+
+🔴 **`0` 是合法谷值，不是"关"**：`ZCHexView.strokeHintOutline` 不再自己清画布 —— 收掉只由
+`ZCGameRenderWorld.renderHintOutline(hexId = null)` 负责，渲染层的状态哨兵同步改成 `hintOutlinePulse = -1`
+（拿 `0` 当关会让脉冲每次落谷都把线抹掉，读成频闪）。这也是「谷值必须留 0.35 底线」的原因：
+线要一直在，只是明暗在走。
+
+🔴 **`elapsed = 0` 仍是峰值**：进场第一帧看得见这条要求沿用（旧版靠 cos 相位满足，新版靠 `pulse(0) = 1`）。
+
+**判据**：`tests/zcds-neutral-hint-outline.test.ts` 第 1/2 组（曲线端点与单峰、线宽 9↔11、颜色在峰值/半程/谷值三点、
+谷值仍画满 5 笔、`NaN` 按谷值处理）与第 4 组（谷值那一拍画布不许关）。
 
 ### 9.4 row11 传说牌横幅 `ZCGameLegendBanner`：从左往右扇入 + Role 下落生成
 
@@ -16690,7 +16753,7 @@ const bubbleText = typeof row.bubbleText === 'string' ? row.bubbleText.trim() : 
 
 ### 100.4 视图：气泡走 `LevelBubble` 那棵子树，但**开关是自己的**
 
-不新建气泡节点 —— 底图 / 九宫格 / 白字黑描边 / 抬到建筑头顶的落点全部复用
+不新建气泡节点 —— 底图 / 九宫格 / 白字（2026-12-07 起无描边，§127） / 抬到建筑头顶的落点全部复用
 `renderLevelBubble` + `applyLevelBubblePosition`（与关卡编号气泡同一套），
 底图用**已通关蓝胶囊** `frame_03`（地图侧按建筑 id 传 `levelBubbleFrame`，没配文案时连底图都不给）。
 
@@ -16831,6 +16894,35 @@ iconLift: openedFrame && Number.isFinite(buildingId) ? territoryBuildingLift(bui
 + `bubble-red-frame` / `building-shake` / `random-resource-render` / `resource-gain` / `theme` / `tile-frames`），
 漏一处就是整片 `Unexpected dependency: ../model/TerritoryBuildingLift`。夹具的
 `StationRenderContent` 同步加 `iconLift?: number`（站点视图**不** import 本模型，它只吃数字 ⇒ 夹具桩表不用动）。
+
+
+### 100.10 三格被随机化脚本冲回随机装饰（2026-12-09 第 161 批）
+
+> 用户原话（配图：`chapter_01` 左下角那三格又长回了树）：「检查下领地的那几个地块装饰变回树了，
+> 之前不是已经用添加门和放大门 以及推土机替换了 3 棵树的位置并且 点击有播放文案」。
+
+**真因不在代码、在配表产物**：`chapter_01.json` 的 `randomSites.buildingIds` 里
+`351 → 69023`（推土机）/ `349 → 69024`（添加门）/ `307 → 69025`（放大门）被冲成了
+`69010 / 69015 / 69013`（`territory_decor_10 / 08 / 06`，三棵随机树）。三格仍在 `candidateCells` 里、
+`build.json` 的 `bubbleText` 也没丢 ⇒ 表现恰好是「树回来了，点击还不弹文案」。
+
+🔴 **冲掉它的是 `tools/map-editor/randomize_random_sites.py`**：脚本口径是「整段重写
+`buildingIds`」（`data["randomSites"]["buildingIds"] = dict(assign(...))`），它只认
+`--building-ids` 池（默认 `69008-69015` 装饰），手工点名的三栋在池外 ⇒ 重跑一次就没了。
+预设（`tools/map-editor/presets/territory/chapter_01.json`）与产物**同时**被冲，
+所以不能只改 `assets/resources` 那份 —— 下次发布又会被预设盖回去。
+
+修法与判据（两件事必须一起做）：
+
+1. **数据**：改**预设**，再走 `copy_territory_maps.copy_one()` 发布（资源目录 + 策划
+   `doc/塔防数据配置/json/sever/territorymap`，两份按字节相同）；
+2. **脚本**：`randomize_random_sites.pinned_buildings()` —— 值**不在** `--building-ids` 池里的格子
+   判为「手工点名」，原位保留、不参与抽签（池内的照旧重撒，`--seed` 复现性不变）。
+   判据只能是「在不在池里」：池里都是脚本自己撒的装饰，池外的一律不许动。
+
+回归：`tests/territory-decoration-bubble.test.ts` 的第 5 条（三格各自对应三栋）会直接读
+`assets/resources/config/territory-maps/chapter_01.json`；产物被冲时它是**唯一**会红的一条，
+其余 35 条（配表文案 / 图存在 / 气泡逻辑）全绿 —— 别因为「测试基本都过」就当没事。
 
 
 ## 101. 巡逻宝箱：奖励数字变了「放大 1.2 再缩回」（2026-12-03 第 93 批）
@@ -18030,7 +18122,7 @@ PVP 头像 / 问号徽标 —— 按「有没有文案」全局换图会把编�
 
 #### 文字：与野怪那只白气泡**同一套字**，并且上下居中
 
-原来的 `themeLevelBubbleLabel` 是给蓝 / 红胶囊调的：`Color.WHITE` + 3px 黑描边。
+原来的 `themeLevelBubbleLabel` 是给蓝 / 红胶囊调的：`Color.WHITE` + 3px 黑描边（2026-12-07 起描边已摘，见 §127）。
 压在 `#F6F2E5` 上只剩一圈黑边、字面全是底图色。
 
 2026-12-03 二改（用户：「装饰建筑的对话使用野怪的统一文字样式字号，颜色，粗细，但是文字和气泡要上下居中对齐」）：
@@ -18046,9 +18138,9 @@ PVP 头像 / 问号徽标 —— 按「有没有文案」全局换图会把编�
 | 描边 | **关**（`enableOutline = false` + `outlineWidth = 0`） | 16 号字上那道边只会糊笔画 |
 
 * 写入口仍是单独一支 `themeDecorationBubbleLabel()`，**必须排在 `themeLevelBubbleLabel` 之后** ——
-  那一支每帧都会把颜色 / 描边 / 字号整组写回白字黑描边（它才是编号气泡的唯一写入口，不许改它）；
-* 描边要**开关 + 宽度一起关**：只关 `enableOutline` 不归零宽度，下一帧切回编号气泡时
-  `themeLevelBubbleLabel` 又写回 3px，中间那几行就带着「看不见的描边」参与排版。
+  那一支每帧都会把颜色 / 字号整组覆写一遍（白字），它才是编号气泡的唯一写入口，不许改它；
+* 描边要**开关 + 宽度一起关**：只关 `enableOutline` 不归零宽度，旧宽度会留在池化复用的 Label 上。
+  2026-12-07 起 `themeLevelBubbleLabel` 自己也关描边（见 **§127**），两边同口径，来回切换不再有残留。
 
 #### 垂直居中：抬的是尾巴的一半，不是编号胶囊的 +5
 
@@ -18112,9 +18204,20 @@ PVP 头像 / 问号徽标 —— 按「有没有文案」全局换图会把编�
 | `Ready` | **是** | 倒计时结束、点开就给奖励 —— 这是「有东西可拿」 |
 | `Locked` | 否 | 还没解锁（要花资源 / 时间）—— 那是「可以花」，不是「有东西可拿」 |
 | `Counting` | 否 | 解锁倒计时中，还没到手 |
-| `Empty` | 否 | 空槽 |
+| `Empty` | 否 | 空槽（**但空槽攒到 ≥ 2 会触发第二条判据，见下**） |
 
 需求原话特意括注「**不是可解锁**」，所以别写成 `state !== Empty`。
+
+**2026-12-09 第 169 批**加第二条触发（用户原话：「战斗宝箱的空槽位大于等于 2 时，播放抖动动画」）：
+
+| 判据 | 真源 | 触发 | 谁吃它 |
+| :-- | :-- | :-- | :-- |
+| 有东西可拿 | `chestEntryIdleShakeHinted` | 任一格 `Ready` | **摇晃 + 金光特效** |
+| 有空位可打 | `chestEntryEmptySlotsHinted`（阈值 `CHEST_ENTRY_EMPTY_SHAKE_COUNT = 2`） | `Empty` 计数 ≥ 2 | **只给摇晃** |
+
+🔴 别把两条并进 `hinted`：队列全空（4 个空槽）时根本没有可拿的箱子，金光会一直在闪。
+`renderChests` 里合成 `shakeHinted = hinted || chestEntryEmptySlotsHinted(data)`，
+`applyChestIdleShake(shakeHinted)` / `applyChestEntryFx(hinted)` 分两个参数进。
 
 🔴 写 **`angle`**，不写 `position` / `scale`：
 
@@ -18886,7 +18989,7 @@ private scrollToCell(cellId, layout, retry = 0, seconds = TERRITORY_MAP_SCROLL_S
 | :-- | :-- | :-- |
 | 周期 | `ARTIFACT_GLOW_PERIOD_SECONDS = 1.8s` | 比心跳慢、比待机快 |
 | 曲线 | `0.5 − 0.5·cos(2πt)` | 两端速度都是 0，不会在折返处「啪」一下 |
-| 亮度 | 46 ~ 235（0~255） | **最暗不给 0**：整圈消失再出现读作「闪烁」 |
+| 亮度 | **120 ~ 255**（0~255；12-07 由 46~235 提亮） | 3px 的环在黄沙底图上最暗那半圈几乎看不见，用户反馈「激活特效没展示」⇒ 最暗抬到半透明以上，幅度仍有 2 倍 |
 | 颜色 | `#FFE278`（暖金） | 与按钮里的黄绿进度环同一色系；纯白在浅色地图上会被吃掉 |
 | 推进 | `update(dt)` 累加 `artifactGlowClock` | 只有 `artifactGlowActive` 时跑，每帧只写一个 opacity |
 
@@ -19485,3 +19588,2124 @@ territoryPrerequisiteFocus(blockerCellIds, sites, stageByCell)
 
 夹具侧：`territory-tile-frames` / `territory-building-shake` 的 `HexGridLayout` 桩从手写常量
 改成**给真模块** —— 少给一个新常量就会写成 `setPosition(0, undefined, 0)`，位置静默变 NaN。
+
+## 127. 关卡编号气泡去掉黑描边（2026-12-07 第 130 批）
+
+> 「关卡提示文字去除黑色描边」（截图红圈：蓝胶囊里的 `1-1` / `1-2`）
+
+### 127.1 改什么
+
+2026-10-28 为了让 `1-1` 接近美术稿的「超粗」，走的是「`isBold` 已是系统字体上限 ⇒ 再加 3px 黑描边补笔画」。
+现按需求改口径：**白字 + 加粗 + 无描边**，描边不再承担字重。
+
+| 处 | 改动 |
+| :-- | :-- |
+| 常量 | `common/MapMarkerBadge` 删 `MAP_MARKER_BADGE_OUTLINE_WIDTH`（原 3），头注释改成「靠描边补笔画这条路已关闭」 |
+| 视图 | `TerritoryStationView.themeLevelBubbleLabel`：`enableOutline = false` + `outlineWidth = 0`，并删掉 `outlineColor = Color.BLACK` |
+| 预制体 | `TerritoryStation.prefab` 的 `BadgeLabel`：`_enableOutline false`、`_outlineWidth 0`（编辑器预览同口径） |
+
+🔴 **开关和宽度一起关**：Label 是池化复用的，只关 `enableOutline` 不归零 `outlineWidth`，
+下一格切回来时旧宽度还在 Label 上 —— 中间几行会带着「看不见的描边」参与排版。
+
+### 127.2 影响面（为什么只动这一处就够）
+
+* 同一颗 `BadgeLabel` 还画**已通关问号徽标 / PVP 头像气泡** —— 那两种形态都把 `string` 写成空串，
+  描边只作用于编号文字，摘掉不波及；
+* **宝箱气泡不经过这里**：独立 `ChestBubbleLabel`，字号 / 行高 / 颜色 / 描边全部归 prefab；
+* **装饰建筑的米白气泡**本来就写 `enableOutline = false` + `outlineWidth = 0`（§108.1）；
+  现在两个分支都关，来回切换不再有残留描边，那条「必须排在 `themeLevelBubbleLabel` 之后」的说明只剩颜色 / 字号的意义。
+
+### 127.3 判据
+
+| 文件 | 断言变化 |
+| :-- | :-- |
+| `tests/territory-level-bubble-style.test.ts` | 原「描边必须 > 2、代码必须写常量」改写为「不许描边」：`enableOutline = false` / `outlineWidth = 0` 正钉 + 不许回写 `true` |
+| `tests/territory-chest-bubble.test.ts` | `themeLevelBubbleLabel` 函数体检查：`outlineWidth = MAP_MARKER_BADGE_OUTLINE_WIDTH` → `enableOutline = false` + `outlineWidth = 0` |
+| `tests/territory-decoration-bubble.test.ts` | 「切回编号气泡」的反向断言 `outlineWidth === 3` → `0`（并补 `enableOutline === false`） |
+
+三个文件 58/58 绿；全量 `tests/territory-*.test.ts` 1754 通过 / 30 红（与上一批基线逐条相同，零新增）。
+
+## 128. 战斗内圆形头像必须圆裁（2026-12-07 第 131 批）
+
+需求原文：「战斗中的头像超出圆形框，没有适配好大小」。
+
+### 128.1 根因：不是尺寸，是漏挂组件
+
+`HeadFrame` 是 `zd_txk_01..04` 圆盘（我方 88、其余 77；排行榜行 96），`HeadIcon` 是方形玩家头像
+（88/74、77/66、96/80 —— 三档比例都是 0.84，与击杀 / 神器 / 传说三张 banner 完全一致）。
+口径本来是对的，问题是 **`HeadIcon` 上没有 `CircleAvatar`**：
+
+- 三张 banner 的 `Portrait/Head` 都挂了（`radius 0.5 / feather 0.4 / cover true`）⇒ 圆裁正常；
+- `ZCGameHudPlayerRow.prefab` 与 `ZCGameRankRow.prefab` 的 `HeadFrame/HeadIcon` 只有 `UITransform + Sprite`
+  ⇒ 方图整块铺在圆盘上，**半对角 `74/√2 ≈ 52.3` &gt; 圆盘半径 44**，四角必然探出圆环。
+
+没有 `CircleAvatar` 时 `cover` 裁切与圆形遮罩都不存在 —— 这不是「图太大要改尺寸」，改尺寸只会
+让方框变小、四角照样出框。修法是补组件，尺寸一点不动。
+
+### 128.2 落法
+
+`tools/add_hud_avatar_circle.py`（幂等）在两份 prefab 的 `HeadIcon` 上插入 `CircleAvatar` 组件
+（`radius 0.5` / `feather 0.4` / `cover true`，与 banner 同值），只新增 2 个对象 + 1 条 `_components` 引用，
+其余字节不动（备份在 `tmp/prefab-bak/`）。压缩 uuid 的映射规则**不从代码推导**，直接从
+`ZCGameKillBanner.prefab` 里读已挂好的 `__type__`（`01878nXjfNErJIegipglTTn`）。
+
+代码侧零改动：`CircleAvatar.lateUpdate` 每帧比对 `transform.width/height / rect` 后刷新 uniforms，
+所以 `ZCGameHudPlayerRow.render` 里按席位 `setContentSize` 换档时遮罩会跟着换，不需要主动 `refresh()`。
+
+### 128.3 判据（`tests/zcds-hud-avatar-circle.test.ts`，7 条）
+
+| 组 | 钉什么 |
+| :-- | :-- |
+| 组件 | 两份 prefab 的 `HeadIcon` 有 `CircleAvatar` 且 `_enabled` / `cover` / `radius` 合规 |
+| 同源 | HUD 行、排行行、三张 banner 的 `radius/feather/cover` 必须逐个相等（口径只留一处） |
+| 尺寸 | `74 ≤ 88`、`80 ≤ 96` 且头像正方形；同时留着「未圆裁时半对角 > 半径」的算术，说明只差这一个组件 |
+| 资源 | `resources/shaders/circle-avatar.effect` 在包里，且 `coverage` 乘到 alpha 上（缺了只 warn，画面静默退回方图） |
+
+## 129. BOSS 关未通过 ⇒ 承载格站 BOSS（spine 待机），通关切回建筑（2026-12-07 第 132 批）
+
+> 「每个章节的 BOSS 关卡塔防模式，在未通过前都使用关卡表内对应关卡的 boss 形象，并且播放
+> spine 动画（在建筑 id 的地块上播放待机动画），等到通关后再切换回建筑样式」
+
+### 129.1 选谁 · 落哪格 · 什么时候出 / 收
+
+| 项 | 口径 | 真源 |
+| :-- | :-- | :-- |
+| 哪一关 | `stage.isBoss`（= `levelMod === 2`，塔防关） | `TerritoryCampaignStage.isBoss` |
+| 哪一只 | BOSS 波 = `monsterType === 3` 那一波；老表没标时按**最后一波**（与 `projectDefenceWaves` 同一兜底） | `territoryBossWaveOf` |
+| 落哪格 | **只认 `buildingId` 承载格**（一关 footprint 5~10 格，每格站一只就是满屏 BOSS） | `buildTerritoryBossGuards` |
+| 什么时候出 | 该格**已解锁**（`isCellUnlocked`）：未解锁时 `stationRenderOf` 本来就不画实心建筑（只有锁 + 价格），BOSS 是「建筑替换」 | 同上 |
+| 什么时候收 | 该关**片区口径通关**（`isAreaPassed`，与编号气泡 / 绿块 / 红框同一份判据） | 同上 |
+| 资源 | `monsterCard.unitPrefabPath` + `prefabSize`（与巡逻野怪**同一条**加载口，别另开一支） | `TerritoryChapterLoader` |
+
+`TerritoryViewState` 把 `bossGuards` 和 `stationStates` 放在**同一拍**里算 ⇒ 通关那一帧
+两边一起翻，不会出现「气泡已变蓝、BOSS 还站着」或反过来的中间帧。
+
+### 129.2 视图：三条落点必须对齐同一格
+
+| 件 | 做法 |
+| :-- | :-- |
+| 站位 | `TerritoryBossGuardView` 实例化到 `StationIconLayer`，落点 = 格心 + `HEX_GRID_CONTENT_LIFT`（就是 `cellCenter`，与建筑同一条） |
+| 体型 | `HEX_GRID_FACE_HEIGHT × 0.8 / runtime.height × prefabSize × clamp(monsterSize, 1, 2)` —— 前两项与巡逻野怪同一套「先塞进格子、再按策划意图放大」，最后一项是波次的 BOSS 档位（同 `defenceMonsterScale` 的列，各自封顶 2） |
+| 动画 | 只播 `idle`（没有就用骨架第一条，一条都没有保持默认姿势）；**缺 idle 不抛** —— 地图是只读表现，战斗入口才需要硬失败 |
+| 让位 | `stationRenderOf`：`icon: bossGuardOf(input, site.cellId) ? null : stationIconOf(...)`。两处（让位 / 建节点）都以 `art.monsterPrefabs` 是否取到为兜底 ⇒ 美术缺 prefab 时**保留建筑**，绝不出现「摘了楼、BOSS 没建出来」的空格 |
+| 顺序 | BOSS 同步必须排在 `syncStations` **之前**：后者的气泡要读 BOSS 的实测骨架高（见下） |
+
+### 129.3 编号气泡：建筑让位后仍然要挂在 BOSS 头顶
+
+`icon: null` 的老口径是「没有实心建筑 ⇒ 气泡不挂」（`renderLevelBubble` 的第二道门槛），
+BOSS 格正好踩中 ⇒ 会出现「1-5 那颗气泡凭空消失」。新增一支：
+
+* `ITerritoryStationRender.levelBubbleAnchorHeight`：地图在 `syncStations` 里用
+  `bossGuardView.heightOf(cellId)` 交下去（**实测**渲染高度，不是按帧估）；
+* `visible` 放宽成 `preview || this.levelBubbleAnchorHeight > 0 || (icon && !isCondition)`；
+* `applyLevelBubblePosition` 拿它单开一条落点：`格心 + H/2` 再走 `mapMarkerBadgeY`，
+  不叠 `offsets.icon`（那是建筑图自己的局部偏移，与 BOSS 无关）；
+* 池化复位：`dispose` 里 `levelBubbleAnchorHeight = 0`（与 `levelBubbleAnchorFrame` 同一处）。
+
+### 129.4 判据
+
+* 新增 `tests/territory-boss-guard.test.ts`（14 条）：选波（`isBoss` 优先 / 老表退回最后一波 /
+  没有 `monsterId` 不建）、选格（只认承载格 / 未解锁不站 / 通关即收 / 非 BOSS 关不站）、
+  视图状态（`bossGuards` 与 `stationStates` 同拍、老夹具缺 `stageByCell` 不崩）、
+  体型与待机（`bossGuardSizeScale` 封顶 2、`bossGuardClipOf` 优先 idle）、
+  loader **真预载**（`monsterPrefabs` / `monsterPrefabSizes` 都拿到）、
+  气泡落点（`144/2 + 45/2 + 3 = 97.5`）、**真表**（每章 BOSS 关恰好一波 `monsterType=3`、
+  那只有 `unitPrefabPath`、地图里该关只有一个建筑承载格）。
+* 跟着改的既有守卫：`territory-campfire` / `territory-two-step-render` 的
+  `icon: stationIconOf(...)` 文本钉 → 新的 `bossGuardOf(...) ? null : ...`；
+  `territory-preview-bubble` 的气泡门槛 → 多一支 `levelBubbleAnchorHeight > 0`；
+  `territory-monster-patrol` 的 loader 沙盒补 `TerritoryBossGuard` / `RowParse` 真模块；
+  `territory-building-shake` / `territory-tile-frames` / 站点沙盒补 `TerritoryBossGuardView` 空壳；
+  `tests/helpers/territory-station-fixtures.ts` 的渲染入参补 `levelBubbleAnchorHeight`。
+
+## 130. 据点帐篷上移 15px：建筑图标与地块居中（2026-12-07 第 133 批）
+
+需求原文：「建筑图标上移 15px，使得整体对于地块居中」——截图圈的是 `1-2` 那一格的据点帐篷
+（`buildId 69004` → `image/territory/buildings/territory_outpost_v1`）。
+
+### 130.1 为什么是 15px，为什么用「逐图微调表」
+
+帐篷和树一样是**站在地上**的，底部还压着一圈沙地底座。它走的是默认口径
+「**可见中心**压格面中心」，于是底座整块沉到 2.5D 台面的下半，读起来像陷进格子里。
+抬 15px 后本体正好落在台面中间 —— 这个数是屏上量出来的，属于
+`TERRITORY_BUILDING_LIFT_PX` 的语义（地图像素、不乘 `scale` / `buildSize`），
+所以不新增旋钮，只加一行 `69004: 15`。
+
+三个旋钮的分工不变（见 `model/TerritoryBuildingLift` 头注释）：
+`buildSize` 改体量、`TERRITORY_BOTTOM_ANCHOR_BUILD_IDS` 是「底边抬到格心」的整档二值口径、
+本表是像素级加分项。
+
+### 130.2 补上的接线：站点格 / 虚影此前根本没读这张表
+
+微调表原先只有**随机资源格**那条路在用（推土机 69023、两道门 69024 / 69025 都是随机格建筑）。
+据点帐篷是**站点格**（`stage_*` 的 `buildingId`），走 `syncStations`，那份 `content` 从来没传
+`iconLift` ⇒ 表里加了数也不会动。本次补两处，都与随机格同表同源：
+
+| 路径 | 位置 | 写法 |
+| --- | --- | --- |
+| 实心站点 | `syncStations` 的 `content` | `iconLift: territoryBuildingLift(Number(site.buildingId))` |
+| 预告虚影 | `renderGhost` 的 `render({...})` | 同一句（虚影与实心必须同落点，否则解锁那一刻往下跳 15px） |
+
+要点：
+
+* 🔴 `site.buildingId` 在地图 JSON 里是**字符串**（`"69004"`），不 `Number(...)` 永远查不到 ⇒
+  「配了数却没挪」，零报错。
+* 气泡锚点同源：`applyLevelBubblePosition` 的 `top` 已经带 `+ this.iconLift`
+  ⇒ 建筑抬多少，编号气泡自动抬多少，不会「压住帐篷尖顶」。
+* 站点格**不加** `openedFrame` 闸（随机格那支有）：站点没有 `openedFrame` 这个中间量，
+  它的建筑图在 `stationRenderOf` 里就已经按解锁状态摘过了 —— 没图时抬一个看不见的节点，无副作用。
+* 池化复用：`render` 每帧从 `content.iconLift` 归一写入（非有限值回落 0），换格不残留。
+
+### 130.3 判据
+
+* `tests/territory-building-lift.test.ts` 新增两条：模型侧 `territoryBuildingLift(69004) === 15`；
+  接线侧 `MAP_VIEW_SRC` 里 `iconLift: territoryBuildingLift(Number(site.buildingId)),`
+  必须出现**恰好 2 处**（实心 + 虚影）。
+* 既有 18 条不变（含「15px 不乘缩放」「三条落点分支都带 lift」「气泡跟着抬」）。
+
+### 130.4 没跟着改的
+
+`69003` 首领建筑（红色反应堆 `territory_boss_v1`）、`69001` 主城 / `69002` 异步 PVP、
+以及装饰池（`69008~69019`）**保持原对齐**：需求只圈了据点帐篷，别的美术重心各不同，
+按张量过再改才能不误伤棕榈那四棵（`69010~69013` 走底边对齐 + 18px 下压）。
+
+## 131. 据点帐篷放大 1.2 倍（2026-12-07 第 134 批）
+
+需求原文：「帐篷建筑放大 1.2 倍」。改的是**配表**里的「模型大小」，不是新加一个缩放旋钮。
+
+### 131.1 改哪一处
+
+`PVP-建筑.xlsx` → 页签「装饰建筑」→ `buildId 69004` 的 `模型大小` 列：`1` → `1.2`
+（原文写的是 `build.json`，页签 A1 即表名；导出后落到 `assets/remoteRef/build.json` 的 `buildSize`）。
+
+链路：`build.json` → `TerritoryPageAssets.buildAssets.scales` → `ITerritoryMapArt.buildScales`
+→ `buildScaleOf(site, art)` → `content.iconScale` → `render` 写 `iconSizeScale`
+→ `applyIconPlacement` 的 `scale = (84 / 可见宽) × iconSizeScale`。
+
+要点：
+
+* `buildSize` 是**乘在归一系数之上**的倍率（不是替换归一）⇒ 只有 69004 变，别的建筑不受影响，对齐前提不动；
+* 站点格 / 预告虚影 / 随机格三条路都走 `buildScaleOf`，改一处三处同时生效；
+* 气泡高度按 `iconBaseScale` 算 ⇒ 帐篷变大后编号气泡自动跟着抬，不需要另给数；
+* 🔴 `buildSize` 是**死字段**风险项：它曾在 r2 端被标空、12-03 又整份覆盖过 `build.json`。
+  所以 `tests/territory-cell-center-align.test.ts` 新增一条守卫直接读 `build.json` 断言 69004 = 1.2、
+  69003 仍 = 2 —— 重导把数弄丢会当场红，而不是等截图看出来。
+
+### 131.2 量的数（供后续判断"是不是过头了"）
+
+`territory_outpost_v1` 画布 212、trim 172×146。归一到可见宽 84 ⇒ 可见高 71.3（台面 90 的 79.2%）；
+×1.2 ⇒ **100.8 × 85.6**，占台面高 **95.1%**。
+
+* 宽 100.8 < 台面宽 123，不压邻格；
+* 高 85.6 < 90，还不算「顶满格子」，但已经贴上限（上面 §126 那条 0.85 的功能建筑上限是**按图**看的，
+  这张是需求单点指定的例外）；再放大到 1.4（⇒ 99.8）就会溢出到邻格观感，届时先看截图再定。
+
+### 131.3 与上一批的关系
+
+上一批（§130）给同一张图加了 `iconLift = 15`（地图像素）。两者正交：
+`iconLift` 是**位移**、`buildSize` 是**体量**，`applyIconPlacement` 里前者加在最后、后者进 `scale` 括号，
+所以 1.2 倍不会把 15px 也放大成 18px（`tests/territory-building-lift.test.ts` 的「不乘缩放」那条钉的就是这个）。
+放大是绕可见中心缩的，底边因此往下走了约 7.1px —— 净效果仍比原始位置高 7.9px。
+
+### 131.4 判据
+
+* `tests/territory-cell-center-align.test.ts` 新增「体量表：据点帐篷 69004 = 1.2，首领 69003 仍 = 2」：
+  读 `build.json` 的 `buildId/buildSize` 两列 + 按 `.meta` 复算可见高 85.6（<台面高）。
+* 既有 `buildSize 必须乘进缩放`、`体量倍率必须在算落点之前写入` 两条不变。
+
+## 129. 神器「拿到一次」的按钮爆发光环 + ×N 角标回到图标右下（2026-12-07 第 132 批）
+
+需求原文：「战斗中的神器激活特效没有展示，X1 这个数量表示应该在 icon 右下角」。
+
+### 129.1 两件事、两条链
+
+| 现象 | 根因 | 落法 |
+| :-- | :-- | :-- |
+| 「激活特效没展示」 | 呼吸光一直在跑，但线宽只有 3px、最暗 46/255 ⇒ 黄沙底图上最暗那半圈等于没有 | ① §117 提亮到 120~255；② 新增「拿到一次」的爆发光环（`GlowBurst`），在 ×N 上涨那一拍播 0.45s |
+| `×N` 挂在按钮正上方像一枚悬浮章 | `ArtifactCountLabel._lpos` 是 `(0, 82)` —— 按钮外上方 | 改 `(36, −30)`：压在图标右下角，仍在 119 圆内（半宽/半高 59.5） |
+
+### 129.2 爆发光环的口径
+
+| 项 | 值 | 说明 |
+| :-- | :-- | :-- |
+| 判据 | `readyUses` 比上一拍**多**（`artifactUsesApplied` 记上一拍） | 只在 0→1、1→2 这些上升沿播；`render` 每 0.15s 一次，同档位连看若干帧不重播；首帧（`null`）只记基线 |
+| 起手 | 与呼吸光**同半径**（`artifactGlowRadius()`） | 视觉上是「那圈光被推出去」，不是凭空多出一圈 |
+| 扩散 | 节点 `scale 1 → 1.55`（ease-out，`zcArtifactBurstScale`） | 靠节点缩放扩散，**不重画路径**（重画会把整层标脏） |
+| 淡出 | 235 → 0，二次衰减（`zcArtifactBurstOpacity`） | 前 1/3 段还亮着，收尾干净落地 |
+| 时长 | `ARTIFACT_BURST_SECONDS = 0.45s` | 是呼吸一轮的 1/4，读作一次「叮」，不与呼吸抢戏 |
+| 线宽 | `ARTIFACT_BURST_WIDTH_PX = 5`（随 scale 放大） | 扩散时变粗变淡，读作冲击波 |
+
+🔴 两个**独立节点**（`Glow` + `GlowBurst`）各自一份 `UIOpacity`：呼吸是常驻叠加、爆发是瞬时叠加，
+混在一个 opacity 上会互相覆盖（呼吸每帧写、爆发写一次就得等下一帧被冲掉）。
+
+🔴 爆发时钟 `artifactClock` 在 `update` 里**无条件推进**：`artifactGlowActive` 为 false 时（次数用光）
+也要能把上一发的扩散收干净，否则下一次可用时会看到半截残留的环。
+
+节点由 `tools/add_artifact_button_burst.py` 幂等插入（`ArtifactButton/GlowBurst`，排在 `Glow` 之后、按钮最后），
+半径与线宽在视图里按 `ARTIFACT_BURST_WIDTH_PX` 重画 —— prefab 上预画的那圈只为编辑器可见。
+
+### 129.3 判据（`tests/zcds-hud.test.ts`）
+
+| 组 | 钉什么 |
+| :-- | :-- |
+| 纯函数 | 起手 235 / 末尾 0 / 越界与 NaN 一律 0；scale 起手 1、终点 1.55、越界夹住 |
+| 行为 | 首帧不播；×0→×1 播一次（半径 `circle:61`、线宽 5、起手 1 倍）；同档位不重播；半程开始淡且已扩出去；走完 opacity 回 0、scale 回 1 |
+| 结构 | `GlowBurst` 是 `ArtifactButton` 最后一个子节点且在 `Glow` 之后；Graphics 线宽 5；UIOpacity 初始 0；视图两个引用指向它 |
+| 角标 | `ArtifactCountLabel._lpos` 落在右下象限（x>0、y<0）且不出按钮 |
+
+## 132. 引导「多孔」：同一句同时高亮奖励栏与升级按钮（2026-12-07 第 136 批）
+
+需求原文：「点击升级，奖励更丰厚的挖孔没有对准奖励栏，应该下移 50px，同时升级按钮也要挖孔高亮」。
+
+两件事：① 那个孔本来就没对准（不是 50px，是差将近 190px）；② 一句台词要同时亮两块区域。
+
+### 132.1 为什么孔会挖在奖励栏上方
+
+引导按锚点节点的 `UITransform` 量孔（中心 + 尺寸 + 8px 留白），奖励栏那个锚点原来挂在
+`RewardSection`（面板里的**包裹容器**：559×226、`_lpos.y = 0`）上。而真正的奖励内容都在它**下面**：
+
+| 节点 | 位置 / 尺寸 | 说明 |
+| :-- | :-- | :-- |
+| `RewardSection` | y=0，559×226 | 容器，锚点在面板中心高度，孔 y ∈ [-117, 113] |
+| `RewardFrame` | y=-195，555×180 | 奖励底板，y ∈ [-285, -105] |
+| `RewardRow` | y=-119.5，531×151，`anchorY=1` | 奖励列表本体（`ScrollView`），y ∈ [-270, -119] |
+
+⇒ 孔挖在守护怪与奖励栏之间那片空白里。改成挂 **列表行本体**（`this.rewardList.node`，
+取不到才退回容器），孔按 anchorY=1 换算中心 ⇒ y ∈ [-274.5, -115.5]，正落在奖励卡上。
+
+🔴 判据不写死数字：`rewardGuideNode()` 优先 `rewardList.node`，`tests/guide-multi-hole.test.ts`
+钉住「不许退回 `rewardSection`」。
+
+### 132.2 为什么不能并成一个大孔
+
+奖励栏（y≈-195）与升级按钮（y=-388）中间隔着「开始挑战」（x=-166）。并集 = 一块 549×327 的大孔，
+把挑战按钮一起点亮 —— 读作「让玩家去打架」，与台词相反。所以引导层支持「一主孔 + 若干附加孔」。
+
+| 概念 | 字段 | 语义 |
+| :-- | :-- | :-- |
+| 附加节点并进同一孔 | `IGuideFocusTarget.extra` | 包围盒取并集（地块 + 编号气泡），一个孔 |
+| 附加孔 | `IGuideFocusTarget.holes` | 各挖各的孔、各画各的光圈，绝不合并 |
+| 谁和谁配对 | `GuideFocusAnchor.alsoKey` | 锚点自带的第二个 key；空串 = 只有一个孔 |
+
+配对关系放锚点（面板运行时挂）而不是表里：谁和谁一起亮由「这块界面长什么样」决定，
+表里仍只写「这一步高亮奖励栏」。面板侧 `TERRITORY_CHEST_RESCUE_FOCUS.upgrade = 'ChestPanel/Upgrade'`。
+
+### 132.3 遮罩怎么摊（`maskRectsAroundHoles`）
+
+把宿主按「孔的上下沿」切成横带，每条带里再把孔占掉的 x 区间挖走、剩下的补齐：
+
+- 单孔 ⇒ 正好退化回原来的四块（上 / 下 / 带内左右），**老步行为零变化**（仍走 `layoutFocusMasks`）；
+- 两孔上下排（奖励栏 + 按钮）⇒ 7 块：3 条整宽带（底 / 两孔之间 / 顶）+ 每条孔带左右各一块；
+- 同一条带里重叠的孔按并集挖（中间那道缝不许补一块压暗）；
+- 孔夹进宿主范围，完全在屏幕外的孔直接丢掉；宿主没尺寸 ⇒ 不铺。
+
+遮罩块池化：不够就 `instantiate` prefab 第一块（Sprite + Button + UITransform 一起长出来），
+排在四块之后、`FocusRing` 之前，同样绑 `onTap`（多孔时孔外点哪都还是推进台词）。
+`maskUsed` 记这一帧用了几块，多出来的清 0 尺寸并隐藏。
+
+### 132.4 光圈、气泡、对话条
+
+- 附加孔各有一个光圈（运行时克隆 `FocusRing` 的描边粗细/颜色，排在主光圈之后、`FocusHand` 之前）；
+  尺寸变了才重画 `Graphics`，逐帧只写 `scale` 与 `UIOpacity`（与主光圈同一个呼吸波）。
+- 光圈上方的黄气泡、手指仍只跟**主孔**（奖励栏），按钮那个孔只描边、不加第二套提示。
+- 对话条要让开**最低那个孔**：多孔是上下排，只按主孔算会盖住下面那个孔。
+- 立绘避让仍按主孔判（附加孔在面板里，不会与立绘重叠）。
+
+### 132.5 判据（`tests/guide-multi-hole.test.ts`）
+
+| 组 | 钉什么 |
+| :-- | :-- |
+| 几何 | 单孔 4 块；两孔 7 块；孔内一块都不许有；面积 = 宿主 − 孔（单孔/两孔/重叠孔各一次）；屏幕外的孔不算孔 |
+| 接线 | `alsoKey` → `holes`（不是 `extra`）；视图「有附加孔才走多孔，没有就照旧四块」 |
+| 面板 | 奖励栏锚点挂列表行、`alsoKey` 指向升级按钮、不许退回包裹容器 |
+
+## 133. 救援宝箱常驻「救救我！」气泡（2026-12-08 第 137 批）
+
+需求原文：「宝箱没有常驻的对话气泡 文案【救救我！】」。
+
+上一批只做了「点地块 → 强制引导」，箱子本身一声不吭：玩家看不到「里面有人」，
+那一格与别的巡逻宝箱长得一模一样。这一批补「头顶一直挂着的一句话」。
+
+### 133.1 为什么之前没有
+
+`monsterBoxRescue.bubbleText` 从建表那天就有值，但**没有任何视图读它** ——
+表里的字段要有人消费才算配上了。这次补的链路：
+
+`monsterBoxRescue.bubbleText` → `TerritoryChestRescueConfig`（`bubbleText`）
+→ `buildTerritoryChestRescueBubbles`（model）→ `TerritoryViewState.rescueBubbles`
+→ `TerritoryMapView`（`input.rescueBubbles`）→ `TerritoryChestRescueBubbleView`。
+
+### 133.2 挂哪一层、为什么
+
+| 层 | 结果 |
+| :-- | :-- |
+| `StationIconLayer`（宝箱所在） | 气泡会跟着宝箱的归一缩放 / 待机抖动 / 开箱演出一起变形 |
+| **`StationBadgeLayer`**（本次） | 与关卡编号气泡同层：压在宝箱之上，不吃箱子的任何变换 |
+
+与巡逻野怪那只白气泡（`TerritoryMonsterPatrolView.createBubble`）同层同底图
+（`art.decorationBubbleFrame` = `spawn-region/decor_bubble`，94×45 九宫格 + 下方尖角），
+字体同源（16 号、加粗、纯黑、不描边、`spacingX = 0`），宽度也走同一把尺
+（`territoryDecorationBubbleWidth`：实测文本宽 + 左右留白，最小 88）。
+
+### 133.3 与野怪气泡的三点不同
+
+| 口径 | 野怪白气泡 | 救援气泡 |
+| :-- | :-- | :-- |
+| 节奏 | 露 3s / 藏 12s（怕压住地块数字） | **常驻**（它是这一格的状态，不是顺口一句） |
+| 抖动 | `IdleShake` | 同 `IdleShake`（晃 0.3s + 停 3s），幅度复用 `TERRITORY_CHEST_BUBBLE_SHAKE_PX`（4px） |
+| 收场 | 时间到 | **片区通过**（`isAreaPassed`）即收 —— 与主角站出来互为补集 |
+
+### 133.4 落点
+
+气泡中心 = 格心 + `TERRITORY_RESCUE_BUBBLE_LIFT_PX`：
+
+```
+12.5（HEX_GRID_CONTENT_LIFT，台面中心抬升）
++ 34.4（宝箱可见半高 = 84 × 0.82 / 2，站点按可见宽归一后再乘 ART_SCALE）
++  6  （气泡下沿离箱顶的空隙，太小被铁角戳进白框）
++ 22.5（气泡半高，45 / 2）
+≈ 75.4 地图像素
+```
+
+🔴 只改这一个常量：觉得「压住箱子 / 飘太高」就调它，落点与遮挡一起走。
+宝箱半高是**估算**（视野里没有那张帧可量，也不该为抬 30px 拖一张图进来），
+真要精确得等美术给包围盒。
+
+### 133.5 重画与抖动
+
+- 抖动**只写 x**：`node.setPosition(baseX + offsetX, baseY)`；`baseX / baseY` 由 `sync` 每次重写
+  ⇒ 重画和抖动不会互相掰回去（站点体力气泡踩过这个坑）。
+- `step(dt)` 里 `offsetX` 没变就 `continue`：静止段一秒 60 次的空写会把整个徽标层标脏，
+  而这一层还挂着关卡编号气泡。
+- 换底图（含「图晚到」）或文案变了 ⇒ 整颗重建（最多 1 颗，不心疼）；
+  图没到就不建（别冒一个没底图的黑字块）。
+
+### 133.6 文案
+
+表里原来写的是「救救我」，需求是「救救我！」—— 改的是**源表**
+（`PVP-建筑.xlsx`「救援宝箱」页签的 `气泡文案` 格），走 `EsonCli` → `ref_compress_json.py --table monsterBoxRescue`
+→ `assets/remoteRef`（`c:1`）+ 镜像 `doc/塔防数据配置/json/client`，代码里不写死这七个字。
+
+> 12-08 起这张表**不再单独占一个工作簿**：页签并进 `PVP-建筑.xlsx`（与 `装饰建筑` 同簿），
+> A1 仍是 `monsterBoxRescue.json` ⇒ 表名、字段、导出产物、代码全不变，只是少一个文件。
+> 原 `X-救援宝箱.xlsx` 合并验证通过后**已删除**（不再留 `.bak`）。同一簿里多张表是既有做法
+> （`B-宝箱配置.xlsx` = `itemBox` + `itemBoxPro`）。
+
+### 133.7 判据（`tests/territory-chest-rescue-bubble.test.ts`）
+
+| 组 | 钉什么 |
+| :-- | :-- |
+| model | 空表 / 无文案不出气泡；已通过的一格不出；只出表里那一格；按格号排序 |
+| 视图 | 文案与字号写进 `Text` 子节点且不描边；落点 = 格心 + LIFT；重画跟着格心走；通过后（空集合）当场收 |
+| 抖动 | `IdleShake` 只写 x、静止段不写；幅度与体力气泡同档 |
+| 接线 | 数据链路五段齐全；`MapView` 用徽标层；两处重置都要收 |
+
+## 134. 救援主角「从宝箱里跳出来」+ 开箱后那句台词（2026-12-08 第 138 批）
+
+需求原文：「通过关卡开出宝箱后的奖励动画，主角从宝箱的位置生成（缩小放大，形成跳出来的
+动画感受），动画结束播放强制引导」。
+
+### 134.1 曲线（`model/TerritoryChestRescueHero`）
+
+`territoryRescueHeroPopScale(elapsed)` → 乘在「格子归一 × 策划体型」的基准 scale 上：
+
+| 段 | 占比 | 曲线 | 端点 |
+| :-- | :-- | :-- | :-- |
+| 长出来 | 0 ~ 62% | `easeOutQuad` 到 1.15 | `t=0` ⇒ **0**（先缩没，别先露一帧站好的人） |
+| 回落 | 62% ~ 100% | `smoothstep` 1.15 → 1 | `t≥0.46s` ⇒ **恒 1**（不留 1.0000001 的尾巴） |
+
+- 时长 `TERRITORY_RESCUE_HERO_POP_SECONDS = 0.46`：开箱收尾到奖励弹窗之间本来就有 100ms 缓冲，
+  再长读成「主角卡住了」，再短看不清是弹出来的。
+- 非法入参（NaN / 负数 / **Infinity**）一律给 0 —— 与 `uiIdleShakeFactor` 同一条口径：
+  `setScale(NaN)` 会让节点整块消失且控制台零报错。
+
+### 134.2 什么时候点名（页面侧）
+
+「点名」放在**开箱交棒**（`handOff`，也就是 `playChestOpen` 的 `onDone`）那一拍，
+**不是**起播那一拍：
+
+- 起播时开箱表演正盖着整屏、镜头还在推 —— 主角在地图上蹦，玩家根本看不见；
+- 交棒这一拍箱盖已经开完，紧接着才弹奖励窗，0.46s 的弹出正好落在两者之间。
+
+三条路径都要点名（表现失败不许把剧情吞掉）：
+
+| 路径 | 是否点名 |
+| :-- | :-- |
+| 起播成功 → `handOff` | ✅ 主路径 |
+| 起播失败（格心没算出来 / 覆盖层没建） | ✅ 补在 `publishRewards()` 之前 |
+| 换章 / 已经在演（提前 return） | ✅ 同上 |
+
+判据只认救援表：`this.state.chestRescueRules.get(cellId).afterDialogId` 非空才点名
+⇒ 同组另外三个巡逻宝箱（346 / 366 / 368）**不会**蹦人、也不会播台词。
+
+### 134.3 队列归谁
+
+页面点名时主角可能还没建出来（片区这一帧刚通过、`render` 还没跑到），所以：
+
+- `TerritoryMapView.rescueHeroPops: Set<number>` 是**唯一**一份待起播队列；
+- 每帧 `render` 同步完主角后，见到 `hasVisual(cellId)` 才 `playPop(cellId)` 并从队列删掉；
+- 视图侧 `playPop` 没节点时返回 `false`（不自己再存一份 —— 两边各存一份迟早丢一边）；
+- 两处重置（销毁 / 换章）清队列。
+
+### 134.4 「动画结束播放强制引导」
+
+弹出播完 → `TerritoryChestRescueHeroView` 回调 `cellId` → `MainTerritoryMap.playRescueAfterDialog`
+→ 取 `afterDialogId`（D15）→ `requestGuideEventStep(D15)` → 表里的旁支步 **8-2**
+（`triggerType=event` / `maskType=full` / `click` / `nextStep=end`）。
+
+- 台词组**不写死**在页面：页面只传「这一格配了哪句」；
+- 播过一次就不再播（`GuideProgress.playedEvents`）⇒ 重进页面不会再念一遍；
+- 引导层还没加载完时，`GuideComposition.pendingEventDialogId` 会攒着，加载完补放。
+
+### 134.5 判据（`tests/territory-chest-rescue-pop.test.ts`）
+
+| 组 | 钉什么 |
+| :-- | :-- |
+| 曲线 | `t=0` ⇒ 0；峰值恰为 1.15；`t≥时长` 恒 1；NaN / 负数 / Infinity ⇒ 0 |
+| 视图 | 起播第一帧缩到 0；上升段在基准与过冲之间；收尾**精确**回基准并回调一次；再推不重复；已播完 `playPop` 算受理 |
+| 视图 | 没节点 ⇒ `playPop` 返回 `false`；同组别的格点了也不冒人；换章 `clear` 后不残留 |
+| 接线 | MapView 有 `playRescueHeroPop` / `setRescueHeroPopSettledHandler` / 队列 / 每帧 `step` / 两处 `clear`；页面交棒点名、回调走 `requestGuideEventStep`、判据取 `chestRescueRules` |
+
+## 135. 主线「翻开地块」前往 ⇒ 滚到待解锁的那一格（2026-12-08 第 140 批）
+
+需求原文：「『翻开地块』类任务点前往后自动滚到 / 高亮待解锁的那一格」。
+
+`taskMain.targetType = 47`（累计翻开 N 块地块）此前只切到领地页：落点由**进页面那一拍**的七档
+决定，玩家本来就站在领地页时更是**一格都不挪** —— 「前往」看着像没反应。
+
+### 135.1 链路（两条消息名，与快速寻敌分开）
+
+| 环节 | 落点 |
+| :-- | :-- |
+| 详情页 | `MainTaskDetailPage` → `requestMainJump({ mainTaskType, goto })` |
+| 语义 | `MainJump.resolveMainJump`：47 ⇒ `{ tab: Territory, focusUnlock: true }`（`goto` 混填的 1/2/4/7 一律忽略） |
+| 组合层 | `MainTabsComposition.pendingFocus = { intent, revision }` → `applyTerritoryFocus()` |
+| 意图 | `TerritoryIntent.FocusNextUnlock` |
+| 命令 | `TerritoryViewCommand.FocusNextUnlock`（**不带格号**） |
+| 页面 | `MainTerritoryMap.focusNextUnlockCell()` → `scrollToCell` + `mapView.playCellNotice` |
+
+为什么不复用 `FocusLevel`：那条走关卡链（`findCurrentTerritoryLevel`）并会**顺带开详情**；
+「翻开地块」要的是「指着下一块能买的地」，替玩家弹面板反而是越权（翻开哪一格由玩家决定）。
+
+### 135.2 选点只许有一个真源
+
+页面在 `focusNextUnlockCell()` 里调 `territoryHomeFocusCell`，入参与「进页面 / 换章第一拍」
+**逐字段相同**（`map` / `progress` / `stageByCell` / `randomResourceOpenableCells`）。
+
+- 随机格候选不在 `map.sites` 里，只有 `buildState` 算过一份；模型不缓存第二份
+  （多一份就是多一个真源），所以选点放在拿得到渲染态的页面，而不是模型；
+- 少传 `randomResourceOpenableCells` ⇒ 「只剩随机格可翻」的章节会退到初始建筑，指错格；
+- 与 `TerritoryGuideShake` 的「挪到下一格」同一口径 ⇒「任务让我去翻的那一格」与
+  「重新进领地会停的那一格」永远是同一格。
+
+### 135.3 两个时机都要覆盖
+
+`MainTabController.switchTab` 在同一页签时**当场 resolve、不重建页面**，因此不会有第二条
+`TerritoryViewEvent.Presented`：
+
+- 新页面：`showPage` 把 `territoryPresented` 复位，等首屏 `Presented` 再发（那之前没有地图态，选了也指不到）；
+- 同页签：`territoryPresented` 已为 true ⇒ 切页一落定就发；
+- `revision` 对不上（期间又切过页）⇒ 这一次聚焦作废，免得镜头被上一跳拽走。
+
+### 135.4 只指路，不代点
+
+`scrollToCell` 的收口已经按档位挂引导抖（待激活关卡→整块、宝箱→原地跳、随机格→整块），
+`playCellNotice` 只兜「挂不上引导抖」的档（如保底的初始建筑）；页面**不** `selectSite`、
+**不**开详情、**不**发解锁请求。
+
+### 135.5 判据
+
+| 文件 | 钉什么 |
+| :-- | :-- |
+| `tests/territory-focus-unlock.test.ts` | 47 ⇒ 领地 + `focusUnlock`（`goto` 1/2/4/7 全试）；意图/命令两条名字；控制器只翻一条命令；页面选点走七档且四个入参齐全、`scrollToCell` 在 `playCellNotice` 之前、方法体不碰 `selectSite`/`closeDetail`/`openLevelTip` |
+| `tests/main-jump.test.ts` | 首屏 `Presented` 之前不发；连发两次 `Presented` 只发一条；同页签不等 `Presented` |
+| `tests/territory-controller.test.ts` | 意图 → 一条 `FocusNextUnlock` 命令，且不摸模型选点 |
+
+## 136. 救援宝箱四点收口：按钮对齐 / 奖励排首位 / 点击口径 / 气泡漏传（2026-12-08 第 141 批）
+
+需求原文四条：「1. 回答按钮没对齐，文案修改成【救救我，我是主角，我被锁在怪物的箱子里】
+2. 奖励栏的展示漂移了，只是在第一位置（最左侧）加一个 18001 的物品展示，样式也是和其他的一样的，
+只是数量固定是 10 3. 点击挖孔的部分和对话框都会继续对话，只屏蔽遮罩黑的部分的点击
+4. 宝箱的对话气泡还是没出来，只有这个宝箱有一个抖动的间歇动画」。
+
+### 136.1 ① 一叠选项按「最长那句」取同一个宽度
+
+`GuideDialogView.showChoices` 原来逐条 `guideOptionButtonWidth(choice.line.content)`，两句字数不同就一长
+一短，右对齐到对话条右边框后**左沿参差**（用户说的「没对齐」）。现在先扫一遍取 `max`，整叠同宽：
+
+```ts
+let width = 0;
+for (const choice of options) width = Math.max(width, guideOptionButtonWidth(choice.line.content));
+```
+
+右对齐基准不变（对话条右边框）；左半边仍整块留给立绘。判据 `tests/guide-dialog-choices.test.ts`
+的 `showChoices` 守卫里加了「统一宽度」断言。
+
+台词 1401 改成「救救我，我是主角，我被锁在怪物的箱子里」（表 `X-新手引导.xlsx` 台词页签 →
+`guideDialog.json` → `assets/remoteRef/guideDialog.json` + `doc/…/json/client/guideDialog.json` 三处一致）。
+改表只动了 zip 内 `xl/worksheets/sheet2.xml`（inlineStr），不走整簿保存 —— 空串会变省略字段，
+压缩后成 `null`。
+
+### 136.2 ② 18001 排第一格、数量 10、与其它奖励**同长相**
+
+三处一起改，缺一条就是用户看到的「漂移 + 特殊样式」：
+
+| 层 | 改动 |
+| :-- | :-- |
+| 表 | `PVP-建筑.xlsx`「救援宝箱」页签 `addReward` 里 `18001` 的 `number` 1 → **10** |
+| 模型 | `TerritoryMonsterBoxDetail.mergeRescueRewards`：救援追加项**前置**到当前级奖励池（`[...extra, ...base]`），只并进「当前级」这一侧 —— 下一级池子里本来没有它，差值算出 `add = 0`，正好读成纯底数 |
+| 展示 | `TerritoryDetailCoordinator` **删掉** `unlockFeature` 分支（原来写成「解锁」二字、不显示数量与概率）⇒ 18001 与其它奖励同一套：图标 + 数量 + 概率 |
+| Prefab | `TerritoryMonsterBoxPanel`：`RewardRow` 锚点 `(0.5,1)` → `(0,0.5)`、`_lpos x 0→-265.5 / y -119.5→-195`；`content` 锚点同步 `(0,0.5)`、`_lpos` 归零；`cc.ScrollView` `horizontal: true` / `vertical: false` |
+
+漂移真因是**横向列表沿用了纵向锚点** `(0.5,1)`：`VScrollView` 横排按 `nodeX = itemStart + anchorOffsetX`
+算位，`anchorX=0.5` 会把整排右移半个视口 ⇒ 第一格跑到右边、左侧空一格。`ScrollView` 的两个轴向开关
+也得一起翻，否则拖动方向与排布方向相反。矩形本身不变（上沿 -119.5 / 下沿 -270.5 / 左右 ±265.5），
+判据钉矩形而不是钉锚点 —— 锚点是为了对齐，矩形才是设计稿。
+
+### 136.3 ③ 黑区只吞、孔内与对话框都推进
+
+| 区域 | 点击行为 | 实现 |
+| :-- | :-- | :-- |
+| 压暗遮罩（黑区） | **什么都不做** | `focusMasks` 与 `ensureMaskPool` 克隆块绑 `swallowTap`（空函数） |
+| 挖孔处 | 推进下一句 | `syncHoleCatchers` 按孔位铺**透明无 Sprite** 的 Button，绑 `onTap` |
+| 对话框 / 「点击继续」 | 推进下一句 | 原样 |
+
+- `holeCatchers` 只给 `maskType === Hole` 铺；`holeThrough`（8-1 那种「要玩家真去点被高亮的按钮」）
+  一块都不铺 —— 否则点击被拦在引导层，玩家点不到底下的按钮。
+- 层序排在 `focusRing.getSiblingIndex()`：在光圈之上、对话框之下。
+- `layoutFocusMasks` / `layoutFocusHoles` 末尾各自调一次 `syncHoleCatchers`；焦点收掉
+  （`focusRing.active = false`）时清空，免得留下看不见的点击区吃掉下一句的点击。
+- 孔数变少时多余的块 `active = false`，不销毁（与遮罩池同一口径）。
+
+### 136.4 ④ 气泡「还是没出来」的真因：页面漏传一个字段
+
+`TerritoryChestRescueBubbleView` 读的是 `render` 入参的 `rescueBubbles`，而 `MainTerritoryMap`
+构造渲染入参时**只传了 `rescueHeroes`**：
+
+```ts
+rescueHeroes: state.rescueHeroes,
+rescueBubbles: state.rescueBubbles,   // ← 12-08 补：漏这一行 ⇒ 每帧走 clear()，一个气泡都不建
+```
+
+两份数据在模型里互为补集（未通过 ⇒ 气泡；已通过 ⇒ 站人），同一个 `cellId` 永远只会命中一边。
+「只有这个宝箱在抖」正是这个错象：抖动是 `playCellNotice` / 引导抖那条路，与气泡视图无关。
+
+判据 `tests/territory-chest-rescue-bubble.test.ts` 的接线组加了
+`assert.match(page, /rescueBubbles:\s*state\.rescueBubbles/)`：漏传必须报红，不再靠肉眼。
+
+### 136.5 判据
+
+| 文件 | 钉什么 |
+| :-- | :-- |
+| `tests/guide-dialog-choices.test.ts` | 选项一叠同宽（取最长那句） |
+| `tests/guide-mask-click.test.ts` | 遮罩 CLICK 只吞不推进；孔上的点击区才绑推进 |
+| `tests/guide-focus-visibility.test.ts` | 孔点击区随焦点收放 |
+| `tests/territory-monster-box-prefab-refs.test.ts` | `RewardRow` 矩形（非锚点）；`ScrollView.horizontal`；`content` 锚点 `x=0 / y=0.5` |
+| `tests/territory-chest-rescue.test.ts` | `detail.rewards` 首项必须是 18001 |
+| `tests/territory-chest-rescue-bubble.test.ts` | 页面必须把 `rescueBubbles` 传下去 |
+| `tests/territory-chest-open.test.ts` / `territory-chest-animation.test.ts` | 起播失败那一拍允许先点名「跳出箱」，但 200 字内必须到 `publishRewards()` |
+
+### 136.6 顺带对齐的三条遗留断言
+
+| 用例 | 旧断言 | 现状 / 新断言 |
+| :-- | :-- | :-- |
+| `territory-chest-animation`「起播失败也要交棒」 | `if (started) return;\s*publishRewards()` | 中间插了「点名跳出箱」⇒ 放宽成 200 字内到达 |
+| `territory-chest-open`「E2 起播失败立刻交棒」 | 同上（两条正则择一） | 同上 |
+| `territory-monster-bubble`「接线：徽标层 + prefab」 | `new TerritoryMonsterPatrolView(…, this.monsterBubblePrefab)` | prefab 路径已退役（见下）⇒ 改钉「两参构造 + 不许再出现 `monsterBubblePrefab` + 必须传 `bubbleFrame`」 |
+
+**巡逻白气泡的口径变更**（12-08，外部重构）：`monsterBubblePrefab` 已从脚本侧整体退役，改为
+`bubbleFrame: input.art.decorationBubbleFrame`（`decor_bubble`）在代码里建（`createBubble` →
+`buildFallbackBubble`）。🔴 **底图成了唯一开关**：没有 `bubbleFrame` 就一个气泡都不建 ——
+比「prefab 少传」更致命，所以判据必须钉住这一行。`MainTerritoryMap.prefab` 上残留的
+`monsterBubblePrefab` 是**孤儿序列化字段**（脚本已无此属性），按「万一重新接线也要绑同一份
+prefab」保留一条软守卫，不再要求它存在。
+
+## 137. 碎片进度徽标换成「战斗里点地块翻出来的小卡牌」（2026-12-08 第 142 批）
+
+需求原文：「碎片 icon + 进度的表达 换成战斗中点击地块翻出的小卡牌，把名字部分换成进度即可，
+位置还是在卡牌 icon 的上方，居中对齐，小卡牌 icon 底部和导航栏的卡牌 icon 平齐」。
+
+### 137.1 换成哪张牌
+
+就是战斗里 `ZCGameCardReveal.prefab` 那张：`Frame` 103×126 的**品级卡框**
+（`assets/resources/image/frame/common_img_pzk_0N.png`）+ `Icon` 98×98 的**卡面** +
+底部 26px 深的横带（原职位是卡名 `NameLabel`）。所以徽标现在长得和战斗里翻出来的牌一模一样。
+
+| 节点 | 值 | 说明 |
+| :--- | :--- | :--- |
+| 根 `HeroFragmentBadge` | 103×126 | 与卡框同尺寸，pivot 居中 |
+| `BadgeCard`（新） | 103×126 `Sprite` | 品级卡框，默认绿框；**排在卡面之前**（渲染序在下面） |
+| `BadgeIcon` | 98×98 @ `(0, 13.5)` | 卡面 = 碎片道具图标，`CUSTOM + trim=false` 铺满 |
+| `BadgeBarBg` / `BadgeBarFill` | 88×18 @ `(0, -48.5)` | 卡名横带（局部 y −36~−61）里居中 |
+| `BadgePercent` | 88×18 @ `(0, -48.5)` | 白 14 号加粗 + 2px 黑描边，`overflow=NONE`（SHRINK 会缩虚） |
+| `LiftAnchor` | `y = 0` | 卡牌**底边 = 底栏卡牌图标顶边**（旧口径是再上抬 10px） |
+
+### 137.2 品级 → 卡框：两套编号顺序不同，映射只写一份
+
+卡表 `pvpCard.rarity` 是 **1 绿 / 2 蓝 / 3 紫 / 4 金**，美术编号是 **01 金 / 02 紫 / 03 绿 / 04 蓝**
+——直接拿去当档位会金绿互换。真源是 `TerritoryHeroReward.territoryHeroBadgeFrameName(rarity)`
+（与 `CardArtProvider.LINEUP_SLOT_GLOW` 同序），缺字段 / 越界按绿框兜底。
+
+链路：`TerritoryHeroProgressSource`（`rarity: Number(entry.card.rarity) || 0`）
+→ `ITerritoryHeroUpgradeState.rarity` → `detectTerritoryHeroBadges` 透传 →
+`MainTerritoryMap.ensureHeroBadgeCard`（`spriteFramePath(FRAME_ART_ROOT, name)`，按档缓存、失败记 `null`）
+→ `HeroFragmentBadgeFrames`（按 `cardId` 给 `{ icon, card }`）→ `applyArt` 贴图。
+
+### 137.3 布局与画法（两个坑）
+
+* 🔴 **Graphics 画在自己节点的局部坐标里**。旧版条节点在 `x = 23` 又按 `barX − width/2` 画，
+  等于把整条视觉上又推了 23px（截图里 `100%` 永远偏左就是这个）。新版条节点在 `x = 0`、
+  一律 `left = -width / 2` 居中画。
+* 🔴 **卡面为空时只关 `BadgeIcon`，卡框留着**：卡框是容器，连卡框一起藏会剩下一条凭空浮着的进度条；
+  卡框图加载失败也**不清 Sprite**，保留 prefab 的默认绿框（`BadgeCard` 走软取，旧 prefab 回滚不抛错）。
+
+### 137.4 判据
+
+`tests/territory-hero-badge-layout.test.ts` 14 条（原 12 条改写 + 2 条新增）：
+卡框 103×126 且排在卡面之前 / 卡面 98×98 @13.5 / 进度 88×18 @−48.5 且整体落在横带内 /
+`LiftAnchor.y = 0` / 根 = 卡框尺寸 / Label 14 号 / 视图按节点原点居中画（`iconContentWidth`、
+`HERO_FRAGMENT_BADGE_ICON_GAP`、`applyIconLayout` 整条退场）/ 品级映射四档 + 四张图在包 /
+组合层透传 `rarity`。另有 `tests/prefab-mounted-components.test.ts` 补 `BadgeCard` 的 `cc.Sprite`。
+
+### 137.5 没跟着改的
+
+进度时间轴（`TERRITORY_HERO_BADGE_GROW/HOLD/FADE/SHINE`）、入队口径（仅本次新达成 /
+本来够且这次掉了它的碎片）、刷光曲线一律不动：这次只换皮。
+
+## 138. 守护怪小卡点开「怪物属性」（2026-12-08 第 143 批）
+
+需求原文：「点击弹窗弹出怪物卡牌的属性信息，展示形式和战斗中的兵营弹窗形式一致」。
+
+### 138.1 换成哪张面板
+
+战斗里点兵营弹的是 `ZCBarracksInfo`（`bundles/battle/ui`，664×256）：左边立绘框
+（`barracks_portrait_frame` + 头像 + 名字牌），右边六行 `barracks_info_row`（图标 + 行名 + 数值），
+下面四个技能格 + 技能说明气泡。领地里**没有兵营那种六格数据**，所以取的是它的「形」：
+
+| 区域 | 领地版取法 |
+| :--- | :--- |
+| 底图 | `barracks_info_bg`（664×256），**从 battle 包复制到领地包**（见 138.2） |
+| 立绘 | `PortraitFrame` 160×223 + `Portrait` 128×128，图 = `monsterCard.headIcon`（`icons/cardHead/*`，256×256 缩到 128） |
+| 名字 | `monsterCard.name`（如「菇八戒」） |
+| 属性 | 六行：**血量 / 攻击 / 攻击间隔 / 攻击范围 / 移动速度 / 数量**（前五行 = `monsterCard.unit*`，第六行复用「数量」） |
+| 技能 | **只有一格「普通攻击」**（第 144 批补上，见 138.7）—— 守护怪没有技能链，`monsterCard` 也没有 `skillList` |
+
+### 138.2 为什么把图复制到领地包
+
+`barracks_*` 五张图在 `assets/bundles/battle/image/barracks/`（还进了 `auto-atlas.pac`）。
+领地页面跑在 `main-pages` 包，跨 bundle 引用会 404。所以把用到的五张
+（`barracks_info_bg` / `barracks_info_row` / `barracks_portrait_frame` /
+`barracks_skill_gold` / `barracks_info_tip`）复制到
+`assets/resources/image/territory/panel/monsterinfo/`，**给新文件重新生成 uuid**
+（沿用 battle 的 uuid 会让两个资源撞车）。
+
+属性图标不复制：`icon_bzxl / icon_gjl / icon_scsj / icon_gjfw / icon_ydsd` 本来就在
+`resources/image/common`，领地包能直接加载；「数量」行用 `monsterbox/icon_shg`（守护怪图标）。
+
+### 138.3 数据链路（单一真源：`TerritoryMonsterInfo`）
+
+```
+monsterCard.json（unit* 五列）
+  → TerritoryCampaignConfig.readCard（缺列按 0，不打断整章解析）
+  → monsterGroupByLevelId[levelId][i].info = buildTerritoryMonsterInfo(...)
+  → buildTerritoryMonsterBoxDetail → guards[i].info（没配怪的格子 null）
+  → TerritoryDetailCoordinator.monsterBoxContentOf（原样转交）
+  → TerritoryMonsterBoxPanel.handleGuardTap → TerritoryMonsterInfoView.show(info, icon, countText)
+```
+
+要点：
+
+* 属性文案在**模型**里格式化成字符串（`1.80 ⇒ 1.8`、负数/NaN ⇒ `0`），视图只按下标写值 ——
+  行序是唯一真源（`TERRITORY_MONSTER_INFO_ROW_COUNT` = 5 + 数量那一格）。
+* `info` 全程「可选 / 可空」：老夹具、老 bundle、表里查不到的怪 ⇒ 点卡不弹（卡片本身照常显示），
+  绝不把上一只怪的名字留在牌上。
+* 头像复用面板已有的 `monsterBoxGuardIcons` 缓存（`headIcon` 同一个 key），不另建加载器。
+
+### 138.4 prefab 与交互
+
+`Panel/MonsterInfo`（664×256 @ y=40）是 Panel 的**最后一个**子节点（Cocos 兄弟越后越上层），
+挂在 `TerritoryMonsterInfoView` 上，根节点带 `cc.Button`（NONE、target=null）——**点浮层自身收起**。
+
+守护格三格补了 `cc.Button`（NONE、target=null）：Cocos 的 `Button.EventType.CLICK` 由 Button
+自己 emit，只挂 `node.on` 是收不到的。面板 `onInit` 里按 slot 绑 `handleGuardTap`（具名方法），
+换格与重开（`onOpen`）都走 `closeMonsterInfo()`，同格刷新（等级 / 数量变了）按 `openedGuardIndex`
+用新数据重画。
+
+### 138.5 判据
+
+`tests/territory-monster-info.test.ts` 15 条：五行格式（含 `1.80 ⇒ 1.8` 与非法值归 0）、
+真表 60001 首只怪 = 菇八戒且逐值等于 `monsterCard` 五列、详情透传（没配怪为 `null`）、
+协调器与面板接线、prefab 结构（最后一个子节点 / 664×256 / 组件绑的是 Sprite·Label·Node）、
+六行顺序与行名、图片用领地包副本（uuid 与 battle 不同）、三个守护格都有 Button，
+以及技能栏四类：文案（卡名 + 普攻、缺名走占位）、prefab 只有一格且坐标照兵营、
+金底与气泡都用领地包副本、气泡初始收起且点技能格绑具名方法。
+
+### 138.6 没跟着改的
+
+`ZCBarracksInfo`（战斗侧）一行没动；`monsterBox` / `monsterCard` 两张表也没改 —— 这次只是把
+已有列摆出来。
+
+### 138.7 技能栏只放普通攻击（第 144 批）
+
+需求原文：「monsterCard 信息弹窗的技能栏只放普通攻击，并且描述需要替换掉旧游戏的名词 用怪物卡的名字+普攻」。
+
+| 项 | 取法 |
+| :--- | :--- |
+| 格子数 | **1 格**（`Skills/Skill0`，77×87 @ `(-79.5, -65.5)`，与 `ZCBarracksInfo` 的 `Skill0` 同坐标同尺寸） |
+| 图标 | 不另铺图 —— 金底 `barracks_skill_gold` 里烘焙的那把剑就是普攻符号；`cc.Sprite` 走 CUSTOM + `trim`（与兵营一致） |
+| 标题 | `TERRITORY_MONSTER_ATTACK_NAME` = 「普通攻击」 |
+| 描述 | `territoryMonsterAttackDescription(name)` = **卡名 + 普攻**（`菇八戒普攻`）；卡名空/全空白 ⇒ `守护怪普攻` |
+| 交互 | 点 `Skill0` → `SkillTip` 气泡（217×118 @ `(252.5, -170)`，浮在面板外下方，挂 `cc.BlockInputEvents`） |
+
+要点：
+
+* **不复用旧游戏文案**：`unitSkillId` 那套描述里的技能名 / 兵种称呼在本项目对不上，守护怪又只有普攻可讲，
+  所以说明直接拼「谁的普攻」，模型侧生成、视图只写字符串。
+* **点技能格别把浮层关了**：`MonsterInfo` 根节点自己有 `cc.Button`（点自身收起），触摸从 `Skill0`
+  冒泡上来会再派发一次 CLICK。`showAttackTip` 置 `tapSuppress` 并 `scheduleOnce` 下一帧清，
+  `closeByTap` 见到标志就只清标志不收起（**0 秒的延迟即下一帧**，不要写成立即清）。
+* 换牌 / `hide()` 一律先 `tipNode.active = false`，别把上一只怪的说明留在新牌上。
+* prefab 内新增 15 个序列化对象（5 + 4 + 3 + 3），节点/组件的 `fileId` 必须唯一 —— 批量 append 时
+  容易写成同一个值，写完要用「PrefabInfo/CompPrefabInfo 的 fileId 无重复」校验一遍。
+
+## 139. 主线任务入口：横版皮肤 + 暴露任务名（2026-12-08 第 145 批）
+
+需求原文：「任务 icon 优化，更换新的美术资源，暴露出任务列表的【名称字段】」。
+
+### 139.1 皮肤换代
+
+| 项 | 改前 | 改后 |
+| :--- | :--- | :--- |
+| 根 | 113×96 | **221×66** |
+| 底图 | `main/hud/hud_task_tab`（111×79，竖版三段） | **`maintask/mt_entry_tab`（221×66，左绿块 + 右深灰条）** |
+| 图标 | `main/hud/hud_task_icon`（79×71） | **`maintask/mt_entry_icon`（48×44）**，整块落在左绿块（x 2..65）里 |
+| 文字 | 80×36 @ (-2,-25)，22 号单行「任务」 | **145×44 @ (32,0)**，20 号两行、`wrap` 开、`SHRINK` 防溢出 |
+
+* 两张新图放 `assets/resources/image/maintask/`（本模块自有图目录，C5 守卫要求）；`.meta` 的
+  `trimType` 写 `none` + 全图 rect，别拿别的图的 trim 数据套（图尺寸不同 ⇒ UV 错位）。
+* `mt_entry_tab` 不是九宫 ⇒ `MT_ART_SLICED` 里**去掉** `entryBg`（C3 会与 `.meta` border 双向对账）。
+* 旧图 `hud_task_tab` / `hud_task_icon` 被 `BigMapPage` / `GuideDialog` 共用，**不能覆盖**，所以新图另起名字。
+* 图标 `Sprite._isTrimmedMode` 要 `false`：图有透明边，`CUSTOM + trim` 会把图标内容放大到框满。
+
+### 139.2 根变宽要同步实例中心
+
+`ArenaRoot` 里 `BottomHud/MainTaskEntry` 是嵌套实例，位置由 `CCPropertyOverrideInfo` 覆写
+（`(-288.5, 295)`，左边缘距屏幕左 15px）。宽度从 113 变 221 后**中心右移 54 ⇒ `x = -234.5`**，
+否则左半截被推出屏幕外。
+
+领地视口底部留白取的是这个根 `UITransform` 的**上沿**（`MainTerritoryMap.bottomHudInset`），
+高度 96→66 会让留白自动少 30px —— 这是按实际遮挡量算的正确结果，不是要补的回归。
+
+### 139.3 「名称字段」暴露
+
+入口文案从固定的 `MAIN_TASK_TEXTS.entryLabel`（「任务」）换成快照里的 `entryLabel`：
+
+```
+taskMain.name（`{count}` 已替换）+ "\n" + "(x/y)"      // MainTaskTable.taskEntryLabelOf，唯一出口
+```
+
+两行直接显示在深灰条里（如「通关完第6关 / (5/6)」），详情弹窗仍用 `detailTitle`（单行、带空格）。
+prefab 上的静态文案「任务」只是占位，运行期一律被 `applySnapshot` 覆盖。
+
+### 139.4 判据
+
+`tests/maintask.test.ts`：D12（根 221×66）、D14（三段几何 + 图标在绿块内 / 文字在深灰条内）、
+D15（20 号两行、`wrap`、`SHRINK`）、D15b（`applySnapshot` 写 `snapshot.entryLabel`，
+且 `taskEntryLabelOf` 输出 `名\n(x/y)`）、D15c（两张图指向 maintask 新资源、都不在 SLICED）、
+G2（实例位置 -234.5、源 Widget 仍 `_enabled = false`）。
+
+## 140. 底栏「未解锁」与「红点」互斥（2026-12-08 第 146 批）
+
+需求原文：「红点提示和未解锁 icon 做互斥，有未解锁，就不会有红点」。
+
+### 140.1 症状与根因
+
+`角色` 格被 `open` 表锁住后，右上角同时画了两个角标：`TabButton.lockIcon`（白色锁，31×40 @ (35,51)）
+与 `RedDot`（`[RDTabGem]+([RDEquipLevelUp])`），落在同一点，谁也看不清。
+
+**不能只在 `setEnabled` 里写一次 `setRedDot(0)`** —— 红点由 `RdExprBinding` 的表达式回调驱动，
+引擎下一次推送（宝石可合成 / 装备可锻造任一变量变化）就把值又写回来，锁着的格子照样闪红点。
+
+### 140.2 三处收口
+
+| 位置 | 做什么 |
+| :--- | :--- |
+| `RdExprBinding` | 新增 `latest`（引擎最近一次值）、`setGate(gate)`、`refresh()`。回调不再直写红点，改走 `gate(latest)`；`unbind()` 把 `latest` 归 0（否则 `refresh()` 会把旧值写回来） |
+| `TabButton.bindRedDotExpr` | 建 binding 时 `setGate(value => this.gateRedDot(value))`，闸门口径 `isEnabled ? value : 0` |
+| `TabButton.setEnabled` | 末尾调 `syncRedDotLock()`：有 binding ⇒ `refresh()`（不丢计数，解锁即恢复）；直写路径 ⇒ 按缓存的 `rdCount` 重写 |
+
+`setRedDot` 直写通路（战令页这类同步算值的入口）同样过闸：`setRedDot(isEnabled ? count : 0)`，
+解锁后按 `rdCount` 恢复。两条通路同一口径，互斥只有一个真源（`isEnabled`）。
+
+### 140.3 为什么不用「解绑再重绑」
+
+解绑会 `RemoveScriptRef`，表达式出引擎后值就断了；解锁时必须等下一次变化才亮 —— 而「宝石可合成」
+这类状态可能长时间不变，表现为「解锁了但红点不出现」。`refresh()` 保留引擎值、只压显示值，
+解锁立刻可见。
+
+### 140.4 判据
+
+`tests/tab-lock-reddot.test.ts` 6 条：A1（绑定即回调、解锁恢复**最近一次**值而不是绑定时那次）、
+A2（缺表达式 / 解绑后 `refresh` 写 0）、B1（表达式通路：锁着推 4 不亮，解锁恢复 4，再锁立刻收）、
+B2（直写通路同口径）、B3（未挂红点的实例不抛错）、B4（源码形状：闸门与两条通路都过闸）。
+
+顺带修好 `tests/tab-button.test.ts` C4 的三条**过时断言**（`kind: 'page'` → `MainTabTarget.Page`、
+`setEnabled(!isMainTabLocked(type))` → `setEnabled(!this.isTabLocked(tab))`）—— 12-08 引入枚举与
+`open` 表两级闸后这几条一直红着，等于守卫失效。
+
+## 141. 战斗宝箱入口的「可打开」特效（2026-12-08 第 147 批）
+
+需求原文（配 `宝箱特效.mp4` 与主城截图）：
+> 参照这个宝箱视频的流光特效和粒子效果，给战斗宝箱加特效。
+> 1. 当战斗掉落宝箱有**可打开状态**时，宝箱入口播放特效。
+
+视频那一套只有三件，别再加：**整体泛光**（箱子轮廓呼吸式发亮）、**斜向流光**（一道光扫过去，
+扫完停一下）、**上升星点**（上方零星小点飘上来再散掉）。实现落在
+`assets/script/app/main/ChestEntryFx.ts`，由 `MainPage` 起停。
+
+### 141.1 零新增美术
+
+| 层 | 节点 | 怎么画 |
+| :--- | :--- | :--- |
+| 光环 | `ChestFxHalo` | 同心圆 `Graphics`，半径/alpha 见 `haloRings`（外淡内亮叠柔光） |
+| 本体发光 | `ChestFxGlow` | **复制入口那张 `hud_chest`** 再叠一层加色（同图 ⇒ 轮廓不发糊，换图只有一处要跟） |
+| 流光 | `ChestFxSweep` | 三层竖条 `rect`（宽→窄、弱→强），倾角 −18° 烘在节点上，逐帧只挪 `x` |
+| 星点 | `ChestFxSparks` | 6 颗 `circle`，按 `i/count` 错相位，逐帧 `clear` 重画 |
+
+四层顺序就是绘制顺序：`光环 → 本体发光 → 流光 → 星点`。都不新增图、都不新增 prefab 子树
+（运行期 `insertChild`），所以 `ArenaRoot.prefab` 一个字节没动。
+
+### 141.2 判据与其它三条动画的分工
+
+🔴 **起停判据必须与常驻摇晃共用** `ChestTypes.chestEntryIdleShakeHinted`（只认
+`ChestSlotState.Ready`）——`renderChests` 里算出**一个** `hinted`，同时喂给
+`applyChestIdleShake` 与 `applyChestEntryFx`。各判一次会在「只剩可解锁」时半边亮半边停。
+
+| 通道 | 谁在写 |
+| :--- | :--- |
+| 根节点 `angle` | 常驻摇晃 |
+| 根节点 `position` / `scale` | HUD 入场 / 生成 / 落地受击 |
+| **子节点** `color` / `position` / `scale` | 本特效 |
+
+特效里一旦写根节点 transform，屏上表现是「箱子抖一下又弹回去」——**不报错**，只能靠
+`tests/chest-entry-fx.test.ts` 的源码守卫抓。
+
+### 141.3 三处静默失效（改之前必看）
+
+1. **`Sprite.SizeMode.CUSTOM` 按节点 `contentSize` 画** ⇒ 发光层必须 `setContentSize(入口宽, 入口高)`
+   （100×83）。留默认框会和箱子纵向错开，读成「重影」。
+2. **`alpha` 四舍五入到 0 的星点是看不见的**：`chestFxSparkAt` 只保证 `alphaRatio > 0`（正弦只在
+   周期端点归零），`drawSparks` 必须按**整数 alpha** 再拦一道，否则每帧都在给全透明圆做三角面。
+3. **第 0 拍的流光 `alphaRatio = 0`** ⇒ `ChestFxSweep` 起播瞬间本来就该 `active = false`
+   （淡入起点在箱外，硬亮一条会像「凭空生出光带」）。「起播四层全可见」是错的期望值。
+
+### 141.4 生命周期
+
+| 时机 | 动作 |
+| :--- | :--- |
+| `renderChests` 判到 `hinted` | 首次为 `true` 才建四层（`applyChestEntryFx` 里 `if (this.chestEntryFx)` 早返回） |
+| `setReady(true)` | 相位归零、四层 `active = true`；**重复调不重置**（队列每秒刷新会一直在开头闪） |
+| `setReady(false)` | 四层 `active = false`：不跑绘制、不写颜色 |
+| `MainPage.update(dt)` | `this.chestEntryFx?.step(dt)`；入口 `activeInHierarchy` 为假 / `dt` 脏时早退（停表也停画） |
+| `MainPage.onDisable` | `applyChestEntryFx(false)` —— 留给下一场的是全灭，不是歪在一边的半截动画 |
+| `MainPage.onDestroy` | `dispose()` + 置空（节点随页面销毁，这里只清引用） |
+
+不给 `ChestFxSweep` 之外的层写 `active` 反复开关：除流光（歇段收起）外，其余三层整段常亮，
+亮度靠 `color.a` / 缩放表达。
+
+### 141.5 判据
+
+`tests/chest-entry-fx.test.ts` 22 条：时间轴 10 条（呼吸周期/错相位/脏入参、流光的「扫·歇」与两端
+淡出、星点相位按 `1/count` 均分与 `rise` 单调、配色暖金）+ 视图 10 条（四层顺序与 `contentSize`、
+起停幂等、光环只画一次、发光层复制 `hud_chest` 且 alpha 在 `[40, 132]` 内呼吸、没图时不建发光层、
+流光三层竖条与歇段收起、星点围箱三列且有半径上限、隐藏/销毁后停画、脏 `dt` 不产 NaN）
++ 接线与守卫 2 条（与摇晃同源、不许 tween / schedule / 碰根节点）。
+
+顺带修好两处**过时夹具**：`tests/chest-entry-idle-shake.test.ts` 与 `tests/chest-drop-flight.test.ts`
+的 `MainPage` 沙盒 `require` 默认返回 `{}` ⇒ `new ChestEntryFx` 抛 `not a constructor`
+（前者另有「`renderChests` 唯一分发点」的源码断言按新形状更新）。
+
+## 142. 主线任务入口的「可领取」呼吸描边 + 白色刷光（2026-12-08 第 148 批）
+
+需求原文（附主城截图，玩家用蓝框圈住整条入口）：
+> 任务已完成，可领取奖励时整个 UI 边缘呼吸光 2px 加循环间歇的白色刷光。
+
+只做两件，别再加：**边缘呼吸光**（一整圈 **2px** 的描边，亮度呼吸、不闪）与
+**白色刷光**（一道白光斜着扫过去，扫完歇一会儿再来）。实现在
+`assets/script/app/maintask/MainTaskClaimFx.ts`，由 `MainTaskEntry.update` 推进。
+
+### 142.1 两层，零新增美术
+
+| 层 | 节点 | 怎么画 | 兄弟序 |
+| :--- | :--- | :--- | :--- |
+| 白色刷光 | `TaskFxSweep` | 三层纯白竖条（26/15/7，alpha 递增），倾角 −16° 烘在节点上，逐帧只挪 `x` | **`Bg` 之后、`Icon`/`Label` 之前** |
+| 边缘呼吸光 | `TaskFxEdge` | 同一圈 `roundRect` 画两笔：6px 淡柔晕（alpha 78）+ 2px 亮边（alpha 255） | 最上 |
+
+两层都是构造时画一次、运行期 `insertChild` 进去，**`MainTaskEntry.prefab` 一个字节没动**。
+
+### 142.2 判据与通道分工
+
+起停判据就是 `IMainTaskSnapshot.canClaim`（`rewardState === FINISH`，与红点 `showRedDot` 同源），
+在 `applySnapshot` 末尾一处分发：
+
+```ts
+this.redDot.setRedDot(snapshot.showRedDot);
+this.applyClaimFx(snapshot.canClaim);   // 同源判据，别各判一次
+```
+
+| 通道 | 谁在写 |
+| :--- | :--- |
+| 根节点 `active` | `applySnapshot`（引导未解锁 / 没配任务时整颗隐藏） |
+| `Label.string` / `RedDot` | `applySnapshot` |
+| **子节点** `active` / `position` / `UIOpacity` | 本特效 |
+
+🔴 特效里读 `this.root.activeInHierarchy` 是允许的（停表要看入口在不在树上），
+但**不许写**根节点的 `active` / `position` / `scale` / `angle`。
+
+### 142.3 四处静默失效（改之前必看）
+
+1. **刷光必须压在文字与图标之下**：入口文字是白色，白光扫过白字会把字洗掉。兄弟序一旦排到
+   `Label` 之后就再也看不出来 —— 不报错，只有屏上字被冲淡。用例直接量 index。
+2. **倾斜条的包围盒是 `w·sinθ + h·cosθ`**，只算 `h·cosθ` 会少算七八像素（带宽 26 的投影），
+   屏上就是「斜带的上角戳出圆角框」。当前 `0.9 × 66` ⇒ 26·0.276 + 59.4·0.961 ≈ 64.3 < 66。
+3. **亮度不许靠重画**：`Graphics.strokeColor` 一改就重建顶点。颜色与 alpha 在构造时画死，
+   呼吸走 `UIOpacity.opacity`（整层统一 alpha，主描边 255 / 柔晕 78 的强弱差烘在两笔 stroke 里）。
+4. **`edgeAlphaMin` 取 72 不是 96**：96（约 38%）与 255 的差别在屏上读不出「呼吸」，只像「一直亮着」。
+
+### 142.4 生命周期
+
+| 时机 | 动作 |
+| :--- | :--- |
+| `applySnapshot` 判到 `canClaim` | 首次为 `true` 才建两层（`applyClaimFx` 里 `if (this.claimFx)` 早返回） |
+| `setClaimable(true)` | 相位归零；**重复调不重置**（`CmdTask` 每秒推一次，重置会让光带一直在起点闪） |
+| `setClaimable(false)` | 两层 `active = false`：留在屏上等于一直在提示 |
+| `MainTaskEntry.update(dt)` | `this.claimFx?.step(deltaTime)`；入口 `activeInHierarchy` 为假 / `dt` 脏时早退 |
+| `MainTaskEntry.onDestroy` | `dispose()` + 置空 |
+
+歇段（周期的 66%）只收 `TaskFxSweep`，`TaskFxEdge` 全程亮着靠 `opacity` 起伏 —— 这样「间歇」只体现在刷光上，
+描边不会跟着一起闪。
+
+### 142.5 判据
+
+`tests/maintask-claim-fx.test.ts` **20 条**：时间轴 8 条（呼吸周期闭合/两端平缓/脏入参、扫光的「扫·歇」比例
+与两端淡出、行程按宽度推导、倾斜包围盒不溢出、纯白配色、底图圆角实测 3~4px）+ 视图 9 条（兄弟序、
+2px 与柔晕的两笔、三层竖条、60 拍不重画且亮度能到两端、起播只见描边、幂等与停播全灭、不可见时停表、
+脏 `dt`、`dispose` 后不写）+ 接线与守卫 2 条（`canClaim` 唯一分发、只 `new` 一次、不许 tween / 碰根节点）。
+
+另附离线预览脚本 `tmp/task_claim_fx_preview.py`（PIL 复刻同一套参数，出四拍对比图
+`tmp/task_claim_fx_preview.png`）—— 改颜色 / 倾角 / 行程之前先跑它看一眼，比进编辑器快。
+
+## 143. 动画奖励图标「又变各用各的」——归一的落点回归（2026-12-08 第 149 批）
+
+需求原文（附地图截图，随机格喷出好几个不同形状的碎片与经验球）：
+> 随机格和固定格的奖励 icon 合并 svn 冲突又变成各用各的（具体的卡牌碎片和种族经验），
+> 应该是统一 种族随机经验 icon 和 随机卡牌碎片。
+
+### 143.1 根因：判据在、落点没了
+
+§122（第 125 批）把「动画只认颜色」做在 `common/RewardFxArt` 里，但**调用点被合并冲掉**：
+
+- `rewardFxIconPathOf` / `rewardFxIconQueryOf` 全工程**零调用方**（成了孤儿模块，`tsc` 不报错）；
+- `collectRewardIcons` 又回去读 `rewardIcons`（「这个 resId 自己的图」）⇒ 随机格喷具体英雄头像、
+  固定格喷另一套，正是截图里的样子。
+
+所以这次不是重写判据，而是**把落点接回去**，并对齐 §122.3 已经写下的字段名
+（`fxIcons` / `fxArtFrames` / `ensureFxIcon`）—— 名字不一致本身就是「代码被回滚过」的信号。
+
+### 143.2 一处汇聚，四条通道
+
+```
+playCellGains（随机格）┐
+                       ├→ collectRewardIcons → ensureFxIcon → rewardFxIconPathOf
+runChestOpening（固定格）┘                                      ↓
+                                                   fxIcons（归一图缓存）
+        ↓ entries[].frame                    ↓                    ↓
+   随机格喷发（setGainIcon）          开箱喷泉 fountainSlots   飞出图标 flySlots
+```
+
+| 缓存 | 口径 | 谁在用 |
+| :-- | :-- | :-- |
+| `rewardIcons` | **原样**图（resId 自己的 icon） | 碎片满级徽标 `playHeroBadges`、动画里不归一的 resId 兜底 |
+| `fxIcons` | **归一**图 | 随机格喷发、开箱喷泉、飞出图标（`entries[].frame`） |
+| `fxArtFrames` | 归一**路径** → 帧 | 四张碎片图 + 球图被几十个 resId 共用，只加载一次 |
+| `fxIconQueryPending` | `item` + `cardLevelUp` 算出的判据 | 整批奖励算一次、并发搭车 |
+
+🔴 **两份 Map 不许合并**：合并后要么徽标全变成同一张品阶图（读不出「哪个英雄满了」），
+要么动画又细分回去（就是本次的 bug）。
+
+### 143.3 三处静默失效（改这条链路必看）
+
+1. **`rewardFxIconPathOf` 返回的是图路径，`assets.load` 要帧路径** —— 必须
+   `spriteFramePathOf(fxPath)` 补 `/spriteFrame`。漏了 ⇒ 加载全失败、粒子一颗不显示，
+   只在日志留一行 warn，与「归一化根本没接上」看起来完全一样。
+2. **`playCellGains` 里不许回 `this.rewardIcons.get(...)`** —— 那是改完最容易漏的一行，
+   漏了粒子仍是具体碎片头像（飞出图标却已经归了，同一批奖励两种形状）。
+3. **`playHeroBadges` 必须留在 `ensureRewardIcon` 那一支** —— 英雄按钮上的徽标是「哪个英雄满了」，
+   要具体头像（§137 卡面 98×98）；顺手归一化会让所有徽标变成同一张品阶图。
+
+### 143.4 判据覆盖面核对（不是靠猜）
+
+`tmp/audit_reward_fx_icons.ts` 扫当前 7 张奖励表（`levelMapGrideReward` / `openGridReward` /
+`guankaReward` / `levelFirstPassReward` / `battleTokenReward` / `interactReward` / `defenceWaveReward`）
+的**全部 176 个 resId**：
+
+| 归类 | 数量 | 例 |
+| :-- | :-- | :-- |
+| 种族经验 → `种族经验球_随机` | 3 | `10010 随机种族经验值`（icon 族命中）、`16003 花果` / `16004 蘑菇`（`cardLevelUp` 命中） |
+| 卡牌碎片 → 按品阶色 | 32 | `18002…18037`（全部 `costCardID`） |
+| 其余保持原图 | 141 | 银币 7 / 体力 9 / 图纸 / 宝石 / 天赋石 `16014` / 兵书 `16001·16002` / 掉落池 `191xx·193xx` |
+
+- 掉落池（`19101/19301/19350`）**不进**归一：它们 `item.icon` 本来就画成 `卡牌碎片_颜色`，
+  归一后逐像素一样，等于没改（其中 `19102 / 19301` 的 icon 色与 `quality` 不一致，属配表问题，
+  归一反而会"改色"，所以维持原样更安全）。
+- `16000 通用兵种经验` 靠 `costGeneralLevelID` 命中（它在 `item` 表里 icon 是空的）。
+
+### 143.5 判据（`tests/reward-fx-art.test.ts` 20 条 = 13 旧 + 7 新）
+
+新增的 7 条全是**落点守卫**（源码结构，防的正是「又被合并冲掉」）：
+
+1. 随机格 `playCellGains` 与固定格 `runChestOpening` 都必须经 `collectRewardIcons`；
+2. `collectRewardIcons` 只许 `ensureFxIcon` + `fxIcons.get`，不许 `rewardIcons.get`；
+3. 随机格 `setGainIcon` 的图必须来自 `entries[].frame`；
+4. 归一路径必须过 `spriteFramePathOf`；
+5. 归一图按**路径**缓存（`fxArtFrames`），且两份 Map 必须同时存在；
+6. `playHeroBadges` / `ensureRewardIcon` 里不许出现归一化；
+7. `ensureFxIconQuery` 只读一次两张表、并且缓存 Promise。
+
+🔴 源码守卫里截方法体按 `\n    }\n`，**源码是 CRLF 时一条都截不出来** ⇒ 读文件后先
+`.replace(/\r\n/g, '\n')`（本批踩过，报错是「方法体没闭合」，容易误判成写错正则）。
+
+## 130. 兵营面板技能格：「被动」补蓝药丸底框 + 撤掉「N 级解锁」（2026-12-08 第 133 批）
+
+需求原文：
+
+1. 「战斗中兵营的信息 UI 被动描述缺少蓝色底框（同卡牌详情）」；
+2. 「删除 XX 级解锁的提示，只需要卡牌详情中有即可」。
+
+### 130.1 蓝药丸底框
+
+卡牌详情里技能名压着一枚蓝药丸（`carddetail/upgrade/frame_s_01.png`，72×35，白字）。
+兵营面板原先只有一个裸 `Passive` 文案（44×20，青色 `79,195,247`）直接压在六边形下沿，
+没有底框，字色在金色图标上也不够亮。
+
+落法：把文案收进容器 `PassiveTag`（52×25 @ `(0,-34)`），容器下先 `Plate`（Sprite）
+再 `Passive`（Label）；`ZCBarracksSkillItemView.passiveNode` 改指容器 ——
+**视图不需要多一个字段**，容器显隐就带着底框一起走。
+
+| 项 | 值 | 说明 |
+| :-- | :-- | :-- |
+| 底图 | `image/barracks/barracks_skill_kind.png`（复制自卡牌详情 `frame_s_01`） | 蓝图另存一份进战斗包，**不跨 bundle 引用** `main-pages` |
+| 尺寸 | 52×25 | 与卡牌详情同比例（药丸 72 / 六边形 103 ≈ 0.70；兵营六边形 77） |
+| 字色 | 纯白 `255,255,255` | 原青色压蓝底读不清；卡牌详情 `SkillKind` 也是白字 |
+| 绘制序 | `Plate` → `Passive` | 子节点顺序即绘制序，反过来底框会盖住字 |
+| 显隐 | `skill.passive && skill.unlocked` | 与原来一致：未解锁 / 非被动技能都不出标签 |
+
+### 130.2 撤掉「N 级解锁」
+
+兵营面板只表达「这一格点不点亮」，解锁等级由卡牌详情说。`Unlock` 节点（4 个，y=-52）
+连同 `unlockLabel` 绑定、`renderUnlockHint()`、`tools/add_barracks_skill_unlock.py` 一并删除
+（脚本留着会被误跑，重新把文案贴回去）。
+
+未解锁态现在是：**压暗图标 + 锁**，两件套。`refreshHexRenderMap` 那套「可开发」口径不受影响。
+
+### 130.3 判据（`tests/zcds-barracks-info-prefab.test.ts`）
+
+| 组 | 钉什么 |
+| :-- | :-- |
+| 结构 | `passiveNode` 指向 `PassiveTag`；组件上没有 `unlockLabel`；`Plate` 的帧 uuid 与 `barracks_skill_kind.png.meta` 同源（蓝图必须打进战斗包）；文案是白字「被动」 |
+| 布局 | `PassiveTag` 52×25、y 落在六边形内（不跑出 -43.5）；子节点序必须是 `['Plate','Passive']` |
+| 清扫 | 四个技能格都不许再有 `Unlock` 节点 |
+| 行为 | 已解锁被动 ⇒ 标签显示；未解锁 ⇒ 标签连底框一起收起；空格 ⇒ 收起；点未解锁技能的气泡文案是**描述**而不是「英雄等级 N 级解锁」 |
+
+### 130.4 技能气泡只讲描述
+
+补一句需求收尾（用户：「改成只显示技能描述」）：`ZCBarracksInfoView.showSkill` 原先对未解锁技能
+把 `tipDesc` 换成 `英雄等级 ${unlockLevel} 级解锁`，等于把 §130.2 撤掉的提示换个地方又露了一遍。
+现在删掉该分支，**点谁都是 `skill.description`**（空则「暂无技能说明」），战斗内不再出现「N 级解锁」字样。
+
+`IZCBarracksInfoPresentation.unlockLevel` 字段保留（`buildZCBarracksInfo` 仍算，卡牌详情等消费方按需取），
+只是兵营面板不再展示 —— 撤的是展示，不是数据。
+
+### 130.5 技能气泡改富文本：名字橙色 + 数字上蓝（2026-12-09）
+
+> 用户原话（附两张截图：设计稿的绿名橙数字、线上全白的气泡）：「战斗中的技能描述弹窗富文本逻辑和卡牌详情一致，
+> 技能名字橙色，涉及数字部分用蓝色」
+
+线上气泡里 `Tip/Desc` 是 `cc.Label` + `_isBold`，**整段只有一色**（白）；卡牌详情那边
+（`CardSkillTierView` / `CardDetailMilestoneRow`）早就是 `cc.RichText` + `formatSkillDescMarkup`，
+数字逐个套 `<color>`。口径对齐后：
+
+| 项 | 改前 | 改后 |
+| :-- | :-- | :-- |
+| 名字 `Tip/Title` | Label 绿色 `63,174,74` | Label 橙色 `#FFA53C`（`255,165,60`，单色 ⇒ 不用标签） |
+| 描述 `Tip/Desc` | `cc.Label` 白字 + `SHRINK`（185×72 定框） | `cc.RichText`，`_fontColor` 白 + 数字套 `#5FB0FF` |
+| 赋值 | `tipDesc.string = skill.description` | `formatSkillDescMarkup(desc, ZC_BARRACKS_TIP_DESC_COLORS, true)` |
+| 粗体 | Label `_isBold = true` | 整段包 `<b>`（RichText 没有加粗开关） |
+
+🔴 **`maxWidth` 必须在赋串之前写**：RichText 只在 `string` 赋值那一刻按 `maxWidth` 换行，
+赋完再改不会重排。视图里照卡牌详情的写法，按 `this.tipDesc.node.getComponent(UITransform).width`
+写进去（节点宽是固定点：RichText 会把自己算出来的宽写回节点）。
+
+🔴 **锚点从中心改顶边**（`0.5,0.5` → `0.5,1`，`y` 从 -20 改成 16 —— 顶边位置不变）：
+气泡底图是定高的 217×118，Label 原来是 `SHRINK` 定框，RichText 会按行数把节点撑高；
+留在中心锚点上行数一变，整块文字就上下飘。
+
+🔴 **超长描述要缩字号**：`RichText` 没有 `Label` 的 `SHRINK`（`maxWidth` 只管换行，超高的部分不会自己缩），
+而气泡底图是**整张位图 + 上方尖角**（不是九宫格，拉高会把圆角和尾巴拉变形，不能靠撑大气泡解决）。
+`一人成军` 那类 147 字的描述在 185×72 里要 12 行 —— 不缩就直接漫出气泡盖到战场上。
+`fitZCBarracksTipFontSize(desc, 185, 72)` 按「汉字 1em、半角 0.5em」估行数，从 14 往下找第一个塞得下的字号
+（下限 6，与改造前 `SHRINK` 的手感一致）。🔴 预算写成常量 `ZC_BARRACKS_TIP_DESC_WIDTH/HEIGHT`，
+**不读节点尺寸**：RichText 赋完串会把节点高度改成内容高度，拿它当预算会「点一次缩一点」。
+
+🔴 **颜色为什么不直接抄卡牌详情**：卡牌详情是浅底，普通数字用深蓝 `#1C4AA8`；气泡是深色底
+（`#3C3C3C`），同一个 `#1C4AA8` 对比度只有 1.6:1，屏上等于没有。所以保留「数字上蓝」的语义、
+把这个值提亮到 `#5FB0FF`（对比度 5:1 左右）。要精确对齐卡牌详情，改 `ZC_BARRACKS_TIP_NUMBER_COLOR` 一个常量。
+另：卡牌详情把「提高/增加/提升 + %」的增益百分比单独上绿，用户这次的口径是**所有数字同色**，
+所以 `ZC_BARRACKS_TIP_DESC_COLORS` 的 `boost` 与 `plain` 同值 —— 哪天要分色只改 `boost`。
+
+**判据**（`tests/zcds-barracks-info-prefab.test.ts` 新增 1 组、改 1 组）：
+`tipDesc` 绑定类型必须是 `cc.RichText`；`Tip/Title` 的 `_color` 是橙色；
+`Desc` 顶锚点 + 顶边 16、`_maxWidth ==` 节点宽、字号 14 / 行高 20 / 白字；
+行为侧 `300%` 与 `2` 各自套 `<color=#5FB0FF>`、没数字的描述整段只有 `<b>`、
+短描述字号 14/行高 20、147 字长描述字号落进 `[6,14)` 且 `lineHeight == fontSize + 6`；
+`fitZCBarracksTipFontSize` 另有一组纯函数用例（预算常量、空串、非法预算回 14）。
+
+## 144. 战斗宝箱刷光「只刷有像素的地方」——按箱子 alpha 裁剪（2026-12-08 第 150 批）
+
+需求原文（附主城截图，蓝圈圈住宝箱）：
+> 战斗的宝箱的刷光应该只在有像素的地方刷，透明的地方不会刷。
+
+第 147 批（§141）的流光是一根 `Graphics` 画的矩形带子，它不知道箱子长什么样 —— 于是屏上
+是一条**完整的光柱**：从箱子顶上一直伸到箱子外面，穿过 `hud_chest.png` 的透明区。
+修法是给流光套 `Mask`（`SPRITE_STENCIL`），模板就是箱子本身。
+
+### 144.1 结构变成「容器 + 本体」
+
+```
+ChestEntry
+ ├ ChestFxHalo                （同心圆光环）
+ ├ ChestFxGlow                （hud_chest 加色）
+ ├ ChestFxSweepMask  ← Mask(SPRITE_STENCIL) + Sprite(hud_chest)
+ │   └ ChestFxSweep           （三层竖条，倾角 −18° 在自己身上）
+ └ ChestFxSparks              （6 颗星点）
+```
+
+入口的直接子节点仍是四层（顺序不变），只是流光往里挪了一层。`Mask` 只罩**这棵子树** ⇒
+光环 / 星点不会被箱子轮廓裁掉（星点本来就要飘到箱外）。
+
+| 要设的东西 | 值 | 为什么 |
+| :-- | :-- | :-- |
+| `Mask.type` | `SPRITE_STENCIL` | `GRAPHICS_RECT` 是矩形遮罩，箱子圆角外的空白照样刷亮 |
+| `Mask.inverted` | `false` | 反了会变成「只刷箱子外面」 |
+| `Mask.alphaThreshold` | `0.1` | 箱子是硬边图（77% 像素 α>240、中间档仅 3.6%），抬高只会削掉边缘软像素 |
+| 模板 `Sprite.sizeMode` | `CUSTOM` + `setContentSize(100, 83)` | 按 `contentSize` 画模板，尺寸错 ⇒ 遮罩和箱子错位、啃掉一条边 |
+| 模板 `Sprite.trim` | `false` | 开着模板会比箱子小一圈，边缘一圈刷不到 |
+
+### 144.2 🔴 必须先停用容器，再 `addComponent(Mask)`
+
+这是本批唯一一个「不报错、但方案整个失效」的坑：
+
+1. `Mask` 在节点 `active` 时，`addComponent` 会**当场**跑 `onLoad`；
+2. 那一刻 `_type` 还是默认的 `GRAPHICS_RECT` ⇒ `_createGraphics()` 会给节点 `addComponent(Graphics)`，
+   并记进 `this._graphics`；
+3. `subComp` 的取值是 **`this._graphics || this._sprite`** —— **Graphics 优先**；
+4. 之后再写 `mask.type = SPRITE_STENCIL` 也只会拿到那个矩形 Graphics：不仅遮罩退化成矩形，
+   模板 Sprite 还会被当普通图**正常渲染**（屏上多一份箱子，看起来「箱子莫名变亮」）。
+
+所以 `applySweepStencil` 第一行就是 `container.active = false`，`onLoad` 延后到
+`setReady(true)` → `applyVisible(true)` 那一刻，`type` 已经设好 ⇒ 只建 Sprite、不建 Graphics。
+用例 `★★裁切：挂 Mask 之前必须先停用容器` 用源码位置守这一条（注释里也写着
+`addComponent(Mask)`，所以守卫**先剥注释**再找位置，否则永远命中注释）。
+
+### 144.3 歇段只收流光本体，不收容器
+
+`applyFrame` 里「扫完了停一下」那段只写 `this.sweepNode.active = false`，
+`ChestFxSweepMask` 全程保持可见：切它的 `active` 会走 `Mask.onEnable` → `_changeRenderType()`
+→ `updateMaterial()`，每 2.2s 一次纯属自找；容器留着只是多一次 stencil 绘制，没有子节点就不出颜色。
+
+### 144.4 没有箱子图就退化成不裁剪
+
+`applySweepStencil` 在 `frame` 为 `null` 时**不挂 `Mask`、也不挂模板 `Sprite`**，容器只剩尺寸。
+宁可不裁，也不拿一张假图去裁 —— 错位的遮罩会在箱子上啃掉一条边，比光带溢出更难查。
+
+### 144.5 判据
+
+`tests/chest-entry-fx.test.ts` 22 → **25 条**（+3）：
+
+1. `★★裁切：遮罩类型必须是 SPRITE_STENCIL，模板就是箱子那张 hud_chest`（类型 / 不反向 / 阈值区间 /
+   模板图与 `CUSTOM`·`trim=false` / 容器框 100×83）；
+2. `★★裁切：被裁的是流光，不能连带别的层`（遮罩只许有流光一个子节点、流光父节点是容器、
+   容器不跟着倾斜）；
+3. `★★裁切：挂 Mask 之前必须先停用容器`（源码顺序守卫，见 144.2）。
+
+同批更新：`childNamed` 改成**递归查找**（流光不再是入口直接子节点），新增 `TOP_LAYERS`（入口直接子节点，
+用于顺序断言）与 `LAYERS`（全部五层，用于「全灭 / 全亮」断言）；「没挂箱子图」那条也补了
+「不挂 `Mask`、不留模板 `Sprite`」。
+
+离线预览：`tmp/chest_sweep_mask_preview.py`（PIL 用同一套参数合成四拍、左右对照「不裁 / 按 alpha 裁」，
+输出 `tmp/chest_sweep_mask_preview.png`）—— 调带宽 / 倾角 / 行程之前先跑它。
+
+## 145. 角色页导航锁贴图标右上角 · 解锁提示统一「第X-X关」（2026-12-08 第 151 批）
+
+需求原文：
+
+> 未解锁 icon 的锁要在对应图标的右上角展示，轻微重叠
+> 弹出的提示文案 第xx关改成 第X-X关（章节-关卡数）统一的展示格式
+
+### 145.1 锁位置：真源是 prefab 的 `_lpos`，不是组件
+
+`RoleNavItem.setFeatureLock` 只负责开关，锁在哪儿由 `Role.prefab` 七个 `LockIcon` 的 `_lpos` 决定，
+生成源是 `tools/add_role_nav_lock.py`。老版把中心放在 `(17, 43)` —— 格子 `anchor=(0,1)`（原点在左上角、
+y **向上**为正），43 意味着锁中心在图标顶边**上方 33px**，截图里就是一只飘在空中的锁。
+
+新口径「贴图标右上角、轻微重叠」：
+
+| 格子 | 尺寸 / icon | 锁中心 | 效果 |
+| :--- | :--- | :--- | :--- |
+| 六个 60×82（皮肤/天赋/金矿/城墙/防御塔/藏品） | 60×60 贴格子左上 | `(50, -4)` | 右边缘 58（留 2px）、下沿 −14，压进图标 ≈1/4 图标高 |
+| 神器 `NavLeaderSkill` | 62.4×67.2，icon 49.92×53.76 @ (7.2,−3.6) | `(47.12, -7.6)` | 同一条「相对图标右上角 −10 / −4」的偏移 |
+
+脚本从「插过就跳过」改成**幂等对齐**：锁已存在时按 `LOCK_X/LOCK_Y`（含 `LOCK_POS_BY_NAV` 覆写）
+重写 `_lpos`，所以改常量重跑即生效；`--check` 逐格打印实测位置与期望值。
+`tests/role-page-prefab-bindings.test.ts` 用**几何不变量**钉住（`y ∈ [−10, 0]`、下沿 < 0、
+右边缘离格子右边 ≤8px），不硬编码坐标 —— 老版 `(17,43)` 会同时撞前两条。
+
+⚠️ 与红点的关系：`com_rd`（36×36 @ (38.4,0)）恰好占着图标右上角。`RoleNavItem` **没有**
+§140 那层锁/红点互斥（角色页导航的 `com_rd` 目前没有驱动方），所以两者同时亮会叠；
+真要启用导航红点，得先补同款互斥，别指望布局错开。
+
+### 145.2 提示文案：表里存全局关号，展示层换成章节-关卡
+
+`open` 表的 `condition.tip` / `tipShow` 写的是**全局关号**（「通关第3关解锁」），与 `battleLevel`
+条件的 `resId` 同源。玩家在章节地图上看到的是「第 2 章第 5 关」，全局第 15 关对不上；
+章节关数一旦从 10 改掉，`第 N 关` 还会和界面上的章节号错位。
+
+落点是一处纯函数（`FeatureUnlock.formatStageLevelTip`）：正则 `第\s*(\d+)\s*关` → 查
+`levelInfo`（`levelId = 10000 + 关号`、`levelChapter` / `chapterStage`）→ 输出 `第C-S关`。
+与领地气泡 `territoryLevelBubbleText`（`${chapterId}-${stage}`）同一口径。
+
+| 位置 | 角色 |
+| :--- | :--- |
+| `FeatureUnlock.formatStageLevelTip` | 唯一换算实现；`lookup` 为 `null` **原样返回**（表没热不编章节号） |
+| `FeatureUnlock.resolveFeatureLock(…, levelStage?)` | 第 4 个形参只影响文案，不影响判定 |
+| `MainFeatureAccess.featureLevelStageLookup()` | 从 `RefUtil.tryGetRefAll('levelInfo')` 建「关号→章节位置」表，按数组引用缓存；`levelChapter = 0` 的非主线行不进表（避免「第0-0关」） |
+| `MainFeatureAccess.queryFeatureLock(Sync)` / `MainTabsComposition` | 底栏页签 / 神器显隐走的同步入口，在这里一次性注入 lookup |
+| `MainPageComposition` | 角色页导航锁（`refreshRoleFeatureLocks`）与防御塔 `tipShow`（`openRoleTower`）两处显式传 lookup |
+
+数据侧**不动**（三写成本高，且全局关号才是策划维护的口径）；真要改文案措辞仍走配表。
+
+### 145.3 判据
+
+`tests/main-feature-unlock.test.ts` 18 → **21 条**（+3）：
+
+1. `★提示统一成「第X-X关」`（第 3 关 ⇒ `通关第1-3关解锁`、第 15 关 ⇒ `通关第2-5关解锁`）；
+2. `提示换算的边界`（带空格老写法 `第 30 关`、查不到的 `第9999关`、lookup 为 null、`5级解锁`、空串）；
+3. `★真实表 · 关卡类解锁提示全部是「第X-X关」`（真 `open` 表逐行断言没有残留的 `第\d+关`）。
+
+`tests/role-page-prefab-bindings.test.ts` 10 条（+1：「七格的 LockIcon 贴在图标右上角」）。
+`tests/main-page-composition.test.ts` 的沙盒桩同步补 `featureLevelStageLookup` / `formatStageLevelTip`
+（页面新增 import ⇒ 每个夹具各自补桩，否则 `is not a function`）。
+
+## 146. 可升级箭头「一直连续浮动 · Q 弹 · 变慢」（2026-12-08 第 152 批）
+
+需求原文：
+
+> 箭头一直连续浮动，Q弹一点，速度缓慢一点
+
+### 146.1 为什么新开一条曲线，而不是调 IdleShake
+
+箭头原来借 `framework/ui/IdleShake`（晃 0.3s + 停 3s）。那 3 秒静止是**另一个需求的原文**
+（§108.4：「涉及体力消耗的气泡按钮……间歇停止 3s」，主城宝箱入口同源）。把它改成连续，
+会让气泡和宝箱一起变成「一直在震」—— 所以曲线分家：
+
+| 曲线 | 语义 | 用在哪 |
+| :--- | :--- | :--- |
+| `framework/ui/IdleShake` | 「提醒你一下」（晃一下、停 3s） | 领地体力气泡、主城宝箱入口 |
+| `framework/ui/IdleFloat` | 「一直在动」（连续浮动） | 卡库可升级箭头 |
+
+### 146.2 形状：非对称才 Q
+
+`uiIdleFloatFactor(elapsed)` 取值 `[0, 1]`，`0` = 原位、`1` = 峰值（调用方乘 15px 加在 y 上），
+**只往上**（卡框半高 115、箭头 y=−88 半高 16，往下会探出框）。
+
+一轮 2.4s = **上升 42% + 落下 58%**：
+
+| 段 | 公式 | 读感 |
+| :--- | :--- | :--- |
+| 上升 | `1 − (1−u)³`（ease-out cubic） | 起手最快、接近顶点减速 ⇒ 「被弹上去」 |
+| 落下 | `1 − u²`（ease-in quadratic） | 顶点起步缓、越落越快 ⇒ 落到底还带速度 |
+
+顶点处两段导数同为 0（C¹ 连续，看不出接缝）；**底部速度不为 0** —— 这一轮落地的冲量
+接下一轮的起弹，就是「砸下即弹」的 Q 感。对比正弦 `sin(πt)`（上下各半、两端都缓），
+那是「匀速呼吸」，没有弹。
+
+速度：一轮 2.4s，比原来 0.3s 的摇晃段慢一个量级（需求原话「速度缓慢一点」）。
+`60fps` 下单帧最大变化约 5%（15px 幅度 ≈ 0.75px/帧），不会看出跳格。
+
+### 146.3 落点与改名
+
+| 位置 | 说明 |
+| :--- | :--- |
+| `framework/ui/IdleFloat.ts` | 新文件（`uiIdleFloatFactor` / `UI_IDLE_FLOAT_SECONDS=2.4` / `UI_IDLE_FLOAT_RISE_RATIO=0.42`）；纯函数零 `cc` |
+| `CardLineupCard.CARD_UPGRADE_ARROW_FLOAT_PX` | 原 `…_SHAKE_PX`，量级仍 15（12-07 需求），这次只调节奏 |
+| `CardLineupCard.arrowFloat{Active,Clock,OffsetY}` | 原 `arrowShake*`；注释里「抖/停 3s」全部改口径 |
+| `update()` | `uiIdleFloatFactor(clock) * FLOAT_PX`（曲线已只返回 `[0,1]`，**不再需要 `Math.abs`**） |
+
+`arrowHomeY` 仍只在第一次显形时抓一次（浮动写的就是 y，每拍重读会越浮越偏）。
+
+### 146.4 判据
+
+- 新 `tests/ui-idle-float.test.ts`（7 条）：口径 2.4s / 42%；只往上且单峰；**任意相邻采样都在变**
+  （没有停表段）；单调（上升只增、落下只减，不许回抖）；起手速度 > 落尾 1.5 倍、顶点两侧缓住；
+  60fps 单帧 ≤ 8%；循环不漂；NaN/负数兜底。
+- `tests/card-lineup-loading.test.ts`：箭头那条从「0.3s 抖动 + 停表回原位」改写为**整轮 144 帧逐帧采样**，
+  断言「最长连续不动 ≤ 1 帧」「一轮结束回原位」「下一轮 0.3s 内就抬起来」；夹具 shim 的模块名同步成 `IdleFloat`。
+- `tests/card-lineup-ui-regression.test.ts`：正则改 `uiIdleFloatFactor` + 常量名 + 字段名，并加
+  `doesNotMatch(/uiIdleShakeFactor/)` 挡住「又借回 IdleShake」。
+
+## 147. 前置宝箱「刚变可激活」⇒ 镜头带过去 + 宝箱跳动（2026-12-08 第 154 批）
+
+需求原文：
+
+> 前置宝箱可激活时 UI 也跳动提示（伴随镜头移动）
+
+### 147.1 说的是哪一种状态
+
+领地固定宝箱格有「两步」：**花银币解锁**（`unlockCell`）→ **点开领奖**（`passCell`）。
+未解锁那一档里还有一种更早的状态，就是**前置已满足、还没付钱**：界面上是
+「宝箱图压在上面、下面银币 icon + 数字」（`TerritoryStationPresentation` 的
+`conditionChestIcon` + `TerritoryConditionBadge` 的两行排版），地块染色 `gold`。
+
+这一族**不在七档里**（`TERRITORY_HOME_FOCUS_TIER` 那张表是用户逐条定过的：
+待激活关卡 → 未通过关卡 → 随机格 → 固定宝箱 → 异步据点 → 巡逻野怪 → 初始建筑），
+所以它既不会被选成镜头落点，挂不上任何引导抖 —— 玩家打赢前面那一关之后，
+"接下来该点哪一格"完全靠自己找。这一节补的就是这一段。
+
+### 147.2 判据（唯一一处）
+
+`model/TerritoryHomeFocus.isTerritoryActivatableChest(progress, site, mutedCells)`：
+
+| 条件 | 为什么 |
+| :--- | :--- |
+| `isTerritoryChestSite(site)` | 固定宝箱 / 野怪宝箱 |
+| 不在 `territoryNodeMutedCells` | 兄弟格（同 `site.id` 的非锚点巡逻格）界面上没有宝箱图，跳给空气看 |
+| `!isCellUnlocked && !isAreaPassed` | 已付钱 / 已领掉的走原来那几条通道 |
+| `!isPrerequisitePending` | 画的是锁不是价 ⇒ 点下去只会弹「先打通 XX」 |
+| `!isDisabled` | 玩家手动关掉的格不指 |
+
+**不另立一档**：插进七档会连带改掉「进领地停在哪一格」「打赢之后镜头去哪」，
+那是用户逐条定的优先级。形态壳子挂在 `TERRITORY_GUIDE_SHAKE_MODE.ActivatableChest = 5`。
+
+### 147.3 三件事分别落在哪
+
+| 事 | 落点 | 说明 |
+| :--- | :--- | :--- |
+| 哪一格 | `MainTerritoryMap.syncActivatableChests` | 每轮渲染算一份「待激活宝箱」集合，与上一轮比**边沿**：新出现的才是"刚变可激活" |
+| 镜头 | 同一处 → `guidePendingCell` | 只排队，由 `stepGuideAdvance` 等演出（开箱 / 云散 / 转场）空下来再 `scrollToCell` 平滑挪过去 |
+| 抖动 | `TerritoryMapView.stepGuideShake` 的 `ActivatableChest` 分支 | 只写站点节点的 `setGuideShift(0, y)`，纵向复用 `territoryGuideOffsetY`（3 跳、1.5s），X 恒 0 |
+
+### 147.4 几个必须钉住的口径
+
+- **只跳不抖，而且只跳 UI**：这一族格没有实心建筑（未解锁 `icon: null`），`Icon` 那条
+  `setGuideChestOffsetY` 会写空气；能指的只有「宝箱图 + 银币价」这块条件标注，
+  它挂在站点节点下（`applyCaptionPlacement` 读格根坐标）⇒ 走 `setGuideShift` 的 Y 就跟着跳。
+  六边格节点**不动**（跳的是 UI，不是地皮）。
+- **进页面 / 换章第一拍只建基线**（`resetScroll`）：那一下所有待激活宝箱都是"新出现"，
+  报了就是镜头一进页面乱飞；该落在哪一格已由七档定过。同 `stationsReady` / `chestEntryGateSettled` 口径。
+- **可以压掉已排队的"下一格"**：前置宝箱刚可激活 = 这一步不做后面推不动，比"打赢了该看下一关"更硬。
+  但**不动 `guidePendingDelay`** —— 打赢回城那条 1.2s 停留（让玩家看清战果）照旧。
+- **到位之后自己会停**：`territoryGuideAdvance` 每轮复核，付了钱 ⇒ 同格换 `Chest`（跳的还是同一只），
+  领掉 ⇒ 停播并把镜头交给七档挑的下一格 —— 这三段不需要页面额外写。
+
+### 147.5 判据
+
+- `tests/territory-guide-shake.test.ts`：形态⑤（348 空进度 = `ActivatableChest`；买下 = `Chest`；
+  领掉 / 前置卡住 / 静默兄弟格 = 不跳），形态常量 5 追加在末尾不重排。
+- `tests/territory-guide-shake-view.test.ts`：驱动⑩（`chest` 通道与气泡通道都不写、X 恒 0、地块不动）。
+- `tests/territory-guide-advance.test.ts`：四条页面级（刚变可激活 ⇒ 排队 → 下一帧挪 + 挂形态；
+  进页面即已可激活 ⇒ 只建基线；买下 / 领掉不再报；锁着的格一条都不进基线）。
+- 夹具：`territory-guide-advance` / `territory-chapter-clear-followup` 补
+  `../territory/model/TerritoryNodeUI` 的**真模块**桩（页面新增 import ⇒ 沙盒会长 `{}`，`muted.has` 当场炸）。
+
+## 148. 任务入口红点「被文字切掉一半」——红点必须在最上层（2026-12-08 第 155 批）
+
+需求原文：
+
+> 红点的图层应该在最上方
+
+### 148.1 根因：子节点数组顺序就是渲染顺序
+
+`MainTaskEntry.prefab` 根节点的 `_children` 烘成了
+`Bg → Icon → **RedDot** → Label` —— 渲染按数组下标从小到大，所以**文字排在红点之上**，
+红点根本不是最上层的那个。
+
+而两者在几何上是重叠的：
+
+| 节点 | 位置 | 尺寸 | 覆盖区间（根坐标系） |
+| :--- | :--- | :--- | :--- |
+| `RedDot` | (91, 16) | 30×30 | x 76~106，y 1~31 |
+| `Label` | (32, 0) | 145×44 | x −40.5~104.5，y −22~22 |
+
+两行 20 号字的**上一行**（中心 y≈+11、带宽约 22）正好压在徽标的 y 1~22 上，
+而 `Label` 是「白字 + 深色描边」⇒ 描边把徽标的下半截啃掉一块。屏上看着像
+「红点被深灰条切了一刀」，不报错、不报警，只能靠人眼看出来。
+
+> 一份侧证：`tests/maintask-claim-fx.test.ts` 的夹具 `EXISTING_CHILDREN` 从第 148 批起
+> 就写的是 `Bg / Icon / Label / RedDot`（设计意图本来就是「红点最后」），只有 prefab 烘反了。
+> 那次夹具与真资源对不上，却因为两边都没断言「prefab 里的顺序」而一直静默。
+
+### 148.2 修法：只把 `RedDot` 挪到数组末尾
+
+`assets/resources/ui/MainTask/MainTaskEntry.prefab` 根节点 `_children` 改为
+`Bg → Icon → Label → RedDot`。**位置、尺寸、烘隐藏标记一律不动** —— 这次只是层序问题，
+徽标本来就在右上角那个位置，只是被字压着。
+
+为什么不用 `setSiblingIndex` 在运行期兜：入口会被引导、弹窗、切页反复重建/重排，
+层序属于「prefab 长什么样」，放在资源里才有单一真源；运行期再排一次等于同一件事有两个出处。
+
+### 148.3 顺手确认的两处
+
+- **可领取特效不会顶到徽标**：`MainTaskClaimFx` 把 `TaskFxSweep` / `TaskFxEdge` 插在
+  index 1 / 2（`Bg` 之后、`Icon`/`Label` 之前）⇒ 新序下变成
+  `Bg → TaskFxSweep → TaskFxEdge → Icon → Label → RedDot`，红点仍是最后一个。
+- **兄弟 prefab 都是对的**：`GetHeroEntry.prefab`（`… → EntryLabel → ValueBg → ValueLabel → RedDot`）、
+  `ArenaRoot` 里的 `HangRewardEntry` / `OSRankEntry` 也都是红点排最后，不用动。
+
+### 148.4 改 prefab 的坑（照旧）
+
+- 最小文本替换，别 `json.load` 再 `dump` 整文件：会让 1229 行的 CRLF 与 2 空格缩进全变，
+  diff 变成「整文件重写」，评审时看不出改了什么。
+- 读写的 `newline=''` + 显式 `\r\n`（本工程 prefab 是 CRLF）。
+
+### 148.5 判据
+
+- `tests/maintask.test.ts` D13：根子序断言改为 `['Bg','Icon','Label','RedDot']`，
+  并显式钉「`RedDot` 必须是最后一个子节点」。
+- `tests/maintask-claim-fx.test.ts`：兄弟序用例补两条 —— 插完特效后红点仍是最后一个、
+  描边索引小于红点索引（特效不许压徽标）。
+- 离线对照：`tmp/reddot_layer_preview.py` → `tmp/reddot_layer_preview.png`（旧/新两张并排）。
+
+## 149. 关卡格「未通过 / 待解锁」也站 BOSS 待机形象（2026-12-08 第 156 批）
+
+需求原文（附领地截图：`1-10` 关卡格上是建筑虚影 + 锁）：
+
+> 未通过，待解锁状态都是 用boss的idle呼吸，只是模型放大对应的尺寸，现在用的还是建筑，是合并svn冲突了吗
+
+**不是 SVN 冲突**：口径 ② 从 2026-12-07 立项起就写着「只在已解锁后出现」，
+测试里也明写 `未解锁 ⇒ 一格都不站`。这次是需求变更，不是被合并冲掉。
+
+### 149.1 改的是哪一条
+
+`model/TerritoryBossGuard.buildTerritoryBossGuards` 口径 ② 由
+
+> ~~只在已解锁后出现~~（未解锁时只有锁 + 价格，BOSS 替上去会和它们抢语义）
+
+改成
+
+> **未通过就站**，跟「买没买下这一格」无关；锁 / 价格照旧画在它身上（它们住在
+> `StationCaptionLayer` / `HexLockLayer`，本来就在 `StationIconLayer` 之上）。
+> 唯一例外：**还没披露**的格不站（`revealedCells` 闸，同 `buildTerritoryChestRescueBubbles`）——
+> `syncStations` 都不画那些格，BOSS 抢先露头就是「云外面站着一只怪」。
+
+保留了其余三条：只认承载格（`buildingId`）、通关按片区口径（`isAreaPassed`）、只认塔防关（`stage.isBoss`）。
+
+### 149.2 顺带必须一起改的一处：虚影让位
+
+未解锁的关卡格上本来画的是 **建筑虚影**（`TerritoryGhostLayer`，35% 白剪影，
+只给 `previewCells` 里提前披露的格）。BOSS 站上去之后，两者会叠成
+「半透明建筑壳 + 一只怪」，所以：
+
+- `bossGuardOf` 从 `TerritoryStationPresentation` 的私有函数改成**导出**（让位判据只有一份）；
+- `TerritoryMapView.renderGhost` 首行 `if (bossGuardOf(input, site.cellId)) return false;`
+  ⇒ 这一格不进 `wanted`，已有虚影按原逻辑淡出 / 收掉。
+
+### 149.3 不用改的
+
+- **编号气泡**：`levelBubbleAnchorHeight` 在 `applyLevelBubblePosition` 里优先于锚点帧，
+  BOSS 的实测骨架高直接顶上去（第 12-07 那次已经打通）。
+- **锁 / 价格 / 红气泡**：各在自己层，位置不动。
+- **缩放**：「放大到对应尺寸」就是既有那套
+  `HEX_GRID_FACE_HEIGHT × 0.8 / 骨架高 × prefabSize × monsterSize`（`bossGuardSizeScale` 封顶 2），
+  未解锁格与已解锁格同一个公式，不会一大一小。
+
+### 149.4 判据
+
+- `tests/territory-boss-guard.test.ts`
+  - ② 组：未解锁也站（`progressOf([])` ⇒ 1 只）、未解锁 + 未披露 ⇒ 不站、
+    已解锁不受披露闸约束、未解锁但已通过 ⇒ 不站；
+  - ③ 组：`buildTerritoryViewState` 未解锁那一拍就带出 1 只，`revealedCells: []` 时为 0，通关后回到 0；
+  - ⑥ 组：新增源码守卫 —— `renderGhost` 必须以 `bossGuardOf` 早退，且 `bossGuardOf` 是导出符号。
+
+## 150. BOSS 承载格的编号气泡：按「可见顶端」抬，不再按骨架高的一半（2026-12-08 第 157 批）
+
+需求原文（附领地 `1-10` 截图：红色 `1-10` 气泡压在吞噬大嘴花的绿冠上）：
+
+> 气泡框高度重新适配 boss
+
+### 150.1 根因：`sp.Skeleton` 的原点不在骨架中心
+
+气泡落点原本是 `mapY + levelBubbleAnchorHeight / 2`，也就是**默认骨架居中**
+（顶端 = 总高的一半）。但 `sp.Skeleton` 把骨架挂在**节点原点**上，原点在哪由
+`SkeletonData.y` 决定：`_updateUITransform()` 会写
+
+```
+contentSize = (skeletonData.width, skeletonData.height)
+anchorY     = |skeletonData.y| / skeletonData.height
+```
+
+于是「可见顶端到节点」= `(1 - anchorY) × 骨架高 × scale`，**居中只是它的一个特例**。
+`吞噬大嘴花` 的真实骨架是 `y = -122.8 / height = 1022.4` ⇒ `anchorY = 0.120`，
+可见顶端在 **89.9%** 处，比旧口径（50%）高 39.9 个百分点 —— 渲染高 144 时就是
+**少抬 57px**，屏上正好压在头冠上。
+
+### 150.2 改法：把「高度」换成「可见顶端」
+
+| 层 | 改动 |
+| :--- | :--- |
+| `view/TerritoryBossGuardView` | `ITerritoryBossVisual` 加 `top`；建骨架时用 `skeleton.node.getComponent(UITransform).getBoundingBox()` 取包围盒上边 × `scale`，新增导出纯函数 `bossGuardVisibleTop(box, scale, fallback)`（缺失 / 尺寸 0 / 整体在节点下方 ⇒ 退回 `height / 2`，与改前逐像素一致）；新增 `topOf(cellId)`，`heightOf` 保留原语义 |
+| `view/TerritoryMapView` | `syncStations` 里 `levelBubbleAnchorHeight` 改喂 `topOf(cellId)`（原来喂 `heightOf`） |
+| `view/TerritoryStationView` | BOSS 分支去掉 `/ 2`：`bossTop = 格心 + levelBubbleAnchorHeight + TERRITORY_BOSS_BUBBLE_GAP_PX`（新常量 2px；`mapMarkerBadgeY` 自己还有 `+3`） |
+
+字段名 `levelBubbleAnchorHeight` 不变（跨层契约），但**语义改成「可见顶端到格心的距离」**，
+接口注释同步。
+
+### 150.3 为什么不用「骨架总高」硬减一个系数
+
+`anchorY` 逐骨架不同（脚底对齐 `0`、居中 `0.5`、本例 `0.12`），写死任何系数都会
+在下一个 BOSS 上再错一次。`UITransform` 的包围盒是引擎按 `SkeletonData` 算好的，
+和 `_updateUITransform` 同源 ⇒ 只有一处真源。
+
+### 150.4 判据
+
+- `tests/territory-boss-guard.test.ts`
+  - 新增纯函数组：脚底对齐（`box.y = 0` ⇒ 全高）、居中（`box.y = -h/2` ⇒ 半高，老资源不变）、
+    `null` / 高度 0 / 整体在节点下方 ⇒ 一律退回兜底；
+  - 视图用例期望改为 `144 + 气泡半高 + 3 + 2`（不再 `144 / 2`）。
+- `tests/helpers/territory-map-view-sandbox.ts`：BOSS 视图桩补 `topOf`（少一个 ⇒ 沙盒报
+  `this.bossGuardView.topOf is not a function`，而页面级用例会整片红）。
+
+## 151. 站位 BOSS 也叠暗 + 红描边（2026-12-08 第 158 批）
+
+需求原文（承第 149 批「未通过 / 待解锁也站 BOSS」）：
+
+> boss 也要叠暗和描边
+
+### 151.1 口径：站位 BOSS 与「没挑战成功的巡逻怪」是同一类东西
+
+巡逻宝箱怪（`TerritoryMonsterPatrolView`）站在图上的形态是「主骨架压暗 `#828282` +
+整只放大 `1.08` 的红色描边副本（`shaders/unit-outline-copy`）」，来自战斗内
+`ZCUnitView` 的**其他玩家卡牌**形式。BOSS 承载格同样站着一只**还没打穿的敌人** ——
+却一直是原色、没有边，看起来像「地图上的装饰」。第 158 批把它归到同一形式。
+
+站没站与「打没打穿」是同一件事：`buildTerritoryBossGuards` 口径 ③ 就是
+**通关即收**（`isAreaPassed` 命中 ⇒ 不站）⇒ 只要 BOSS 还在图上，它必然未通过，
+所以这里是**恒压暗、恒描边**，没有 `cleared` 分支（不留「已通过还暗着」的可能）。
+
+### 151.2 改法
+
+| 层 | 改动 |
+| :--- | :--- |
+| `view/TerritoryBossGuardView` | `sync` 加第 5 参 `outlineMaterial`（缺省 `null`）；建骨架时 `skeleton.color = TERRITORY_PATROL_COLORS.dim`；新增私有 `attachOutline`（与巡逻野怪同一形式：材质缺失整支不建、`setSiblingIndex(0)`、`customMaterial`、`premultipliedAlpha = true`、`TERRITORY_PATROL_OUTLINE_SCALE`、染 `TERRITORY_PATROL_COLORS.edge`、同一段待机）；`ITerritoryBossVisual` 加 `outline`（可空，可后补）与 `clip` |
+| `view/TerritoryMapView` | 渲染输入喂 `input.art.monsterOutlineMaterial ?? null`（**与巡逻野怪同一个字段**，不另开加载口） |
+
+- **材质比模型晚到**：`sync` 里 `if (!visual.outline) visual.outline = this.attachOutline(...)`
+  ⇒ 补挂副本，**不重建本体**（重建会让待机重新起播一下）。已挂上就幂等跳过。
+- **副本是本体子节点**：`copy.setScale(1.08)` 叠在本体缩放（六边格归一 × `prefabSize` ×
+  `monsterSize`）之上 ⇒ 整只 BOSS 一起放大；落点 / 朝向 / 呼吸都自动跟随，不需要第二套同步。
+- **只压暗 + 不描边**：shader 拿不到时 `attachOutline` 返回 `null`，绝不退化成
+  「一只放大的红 BOSS」（与巡逻野怪同一条降级口径）。
+
+### 151.3 为什么数值一个都不写在本文件
+
+暗色 / 红边 / 放大倍数分别来自 `model/TerritoryMonsterPatrol`
+（`TERRITORY_PATROL_DIM_RGB` / `TERRITORY_PATROL_EDGE_RGB` / `TERRITORY_PATROL_OUTLINE_SCALE`）
+与 `view/TerritoryTheme`（`TERRITORY_PATROL_COLORS.dim / edge`）。战斗内真源一变
+（`ZCUnitView` / `ZCTheme`），巡逻怪与 BOSS 一起走；视图里出现 `0x828282` / `1.08`
+裸数值就是漂移的开始，测试会红。
+
+### 151.4 判据
+
+- `tests/territory-boss-guard.test.ts` 新增第 ⑦ 组（5 条）：
+  本体压暗 + 副本 `parent / siblingIndex 0 / 1.08 / customMaterial / premultipliedAlpha /
+  edge 色 / 同一段 idle`；材质缺失只压暗；材质疑来迟补挂不重建（幂等）；`clear` 只销毁本体一次；
+  源码守卫（常量引用、`if (!material) return null`、地图侧把 `monsterOutlineMaterial` 喂进 `sync`）。
+- 同一文件里原有的两个纯函数沙盒补了 `/TerritoryMonsterPatrol` 与 `/TerritoryTheme` 桩：
+  视图新增两条**值 import** ⇒ 漏桩会让 `unresolved` 非空（老用例以 `assert.deepEqual(unresolved, [])` 红）。
+
+## 152. 开箱页卡后柔光换成「获得奖励」同款，并按卡牌尺寸放大（2026-12-08 第 159 批）
+
+需求原文（附两张图：左＝领地宝箱开启页 8 张卡，右＝「获得奖励」弹窗的奖励格）：
+
+> 宝箱打开界面的卡牌也需要有和奖励弹窗一样的光效，并且光效大小要适配卡牌大小同步放大
+
+### 152.1 现状对照：不是「没有光」，是「光的形状不对、大小也不对」
+
+领地开箱卡的入场**本来就有**一层柔光（`CardTemplate/UnlockGlow`），但两处都跟弹窗不一样：
+
+| | 「获得奖励」弹窗（`ShowRewardItem.Glow`） | 领地开箱卡（改前） |
+| --- | --- | --- |
+| 贴图 | `showReward/sr_glow`（200×200 径向，芯亮边淡） | `common/cu_star_01`（100×100 **紧凑光点**） |
+| 尺寸 | 200 = 格 100 × **2** | 196（≈卡高 185 × 1.06，写死的） |
+| 混合 | **加色**（`src 2 / dst 1`） | 普通混合（`2 / 4`） |
+| 染色 | `#ffd077`（255,208,119） | 纯白 |
+
+⇒ 开箱卡上只是一颗「白点」在卡面中间亮一下，卡框外没有任何光；弹窗里则是整张卡被暖黄的光包住。
+
+### 152.2 改法：同一张图、同一套比例，尺寸按卡算
+
+| 层 | 改动 |
+| :--- | :--- |
+| `ArtPaths` | 新增 `SHOW_REWARD_ART_ROOT = image/showReward`（此前只有 4 处硬编码字符串） |
+| `view/TerritoryChestOpenArt` | `chestOpenGlowPathOf()` 改指 `showReward/sr_glow`；新增 `chestOpenGlowFallbackPathOf()` → 首包 `common/cu_star_01` |
+| `view/TerritoryChestOpenLayout` | 新增 `CHEST_OPEN_GLOW_SCALE = 2`（真源：弹窗 200 光斑 ÷ 100 格）与 `chestOpenGlowSizeOf(w,h)` = **短边 × 2**，尺寸非法返回 0 |
+| `view/TerritoryChestOpenPage` | `loadGlowFrame()`：`assets.load(path, SpriteFrame, { bundle: bundleForPath(path) })` → 失败退回首包光点；与图标并行加载，结果进 `_prepared.glow`，铺卡时 `card.applyGlowFrame(glow)` |
+| `view/TerritoryChestOpenCard` | `applyGlowFrame()` 换图；`applyGlowSize()` 按本卡 `UITransform` 写光斑边长（`onLoad` + `render` 各一次，幂等） |
+| `ui/territory/TerritoryChestOpen.prefab` | `UnlockGlow`：196 → **278**、`_dstBlendFactor 4 → 1`（加色）、`_color` → (255,208,119,0)；贴图仍是首包 `cu_star_01`（跨包 uuid 不许挂） |
+
+### 152.3 三条硬口径
+
+- 🔴 **跨包只能运行时加载**：`sr_glow` 在 **main-pages** 分包，`TerritoryChestOpen` 在首包 `resources`；
+  prefab 里直接引它的 uuid 在真机上解析不到（整格没有光，且零报错）。加载必须带
+  `bundleForPath()` —— 与图标、以及 `TerritoryMonsterBoxPanel` 的刷光条 `shine` 同一条链。
+  （原 `A9` 用例此前的口径是「跨包不许用、只留首包光点」，本次按需求改成「带路由抢主图 + 首包降级」。）
+- 🔴 **不复制一份纹理**：`BundleCatalog` 里 `sr_glow` / `shine` 同图集，复用同一张才能合批。
+- **尺寸取短边**：径向光斑是圆的，按短边算两侧溢出才对称；按长边（185×2=370）会糊出半张卡宽的边。
+
+### 152.4 判据
+
+- `tests/territory-chest-open.test.ts`
+  - `A9` 重写：主路径 = `image/showReward/sr_glow/spriteFrame`、降级路径真实存在、
+    路由表认得 `main-pages`、页面必须是 `{ bundle: bundleForPath(path) }` 加载且有降级；
+  - 新增 `A10`：`CHEST_OPEN_GLOW_SCALE === 2`、`chestOpenGlowSizeOf(139,185) === 278`、
+    `(100,100) === 200`（与弹窗逐像素同尺寸）、宽扁卡取短边、尺寸非法 → 0、卡片组件不许再出现 `196`；
+  - `D3`：`UnlockGlow` 尺寸改 278（本组另有既有的其它尺寸断言在跑，与本批无关）；
+  - 新增 `D3b`：278 基准 + 加色（`_dstBlendFactor === 1`）+ `#ffd077` 染色 + 层序
+    `Frame → UnlockGlow → Icon` 不许动，并钉住四颗闪点仍是普通混合的白点；
+  - 页面流程用例补 `page.loadGlowFrame = async () => null`（新加载支路要真 `assets`，流程用例只关心开箱）。
+
+## 153. 任务入口刷光按底图像素裁剪 + BOSS 气泡按骨架 artboard 抬（2026-12-09 第 160 批）
+
+两条需求（各附截图）：
+
+> 1. 任务 UI 的刷光范围超出了 UI 的大小，空白像素的地方不能刷光
+> 2. 气泡位置还是没有匹配不同模型的高度（在模型上方大约 2~3px，通过在模型预制调整节点坐标实现？）
+
+### 153.1 刷光：几何收敛挡不住圆角，必须按 alpha 裁
+
+主线任务入口的「可领取」特效里，白色刷光是一条 `Graphics` 斜带。上一版靠三个量把带子收进
+221×66 的框（带高 0.9、倾角 −16°、行程两端 `overrun`），**几何上确实不出框**——但框不是矩形：
+`mt_entry_tab` 四角是圆角、边缘还有半透明像素，斜带扫到两端时照样画在「没有像素」的地方；
+而且行程起手/到站本来就在框外（那是为了「从外面扫进来」）。
+
+改法与 `ChestEntryFx` 的宝箱刷光同一条：给光带套一层 `Mask`（`SPRITE_STENCIL`，模板就是入口
+`Bg` 的帧），只在 `alpha > sweepAlphaThreshold`（0.1）的像素处出光。
+
+| 层 | 改动 |
+| :--- | :--- |
+| `maintask/MainTaskClaimFx` | 新增 `sweepMaskNode`（插在 `Bg` 之后、`Icon`/`Label` 之前），光带 `TaskFxSweep` 变成它的子节点；`applySweepStencil` 照 `ChestEntryFx` 的五步（先 `active=false` → `Sprite`（CUSTOM / 不 trim）→ `Mask`（SPRITE_STENCIL / 不反相 / 阈值））；常量加 `sweepAlphaThreshold: 0.1` |
+| —— 降级 | 拿不到 `Bg` 的帧 ⇒ **不挂遮罩**，退化成不裁剪（宁可溢出，也不拿假图啃掉圆角一条边） |
+
+🔴 两条静默失效：① 必须**先停用容器再 `addComponent(Mask)`** —— `Mask` 在 active 时会当场
+`onLoad`，那时类型还是 `GRAPHICS_RECT`，它建的 `Graphics` 会被 `subComp` 优先选中，之后改成
+`SPRITE_STENCIL` 也只会拿到那个矩形（遮罩退化成矩形、模板图还会被当普通图渲染）；
+② 刷光本体的 `active` 逐帧切换，**不要顺手关遮罩容器** —— 每次开关都触发 `Mask.onEnable` 重建 stencil。
+
+### 153.2 气泡：artboard 才是真源，`UITransform` 里那份是复制出来的旧框
+
+`TerritoryBossGuardView` 上一版按 `UITransform.getBoundingBox()` 的上边算「可见顶端」。实测
+模型 prefab 里这个框**大量是从别的 prefab 复制来的旧值**（`942.67×769`、anchor 0.5，与 `.skel`
+头里的 `855×1022.4` 对不上），而 `sp.Skeleton._updateUITransform` 只在 `skeletonData` 走 setter
+时才写——运行时拿到旧框 ⇒ 顶端只到半身，气泡正好压在 BOSS 身上（用户两次截图都是这一档）。
+
+现在直接读骨架 artboard（`skeletonData.getRuntimeData()` 的 `y / height`，与 `_updateUITransform`
+自己用的同一份数）：
+
+```
+可见顶端 = (artboard.y + artboard.height) × 缩放 × TERRITORY_PATROL_OUTLINE_SCALE
+```
+
+- 乘 `1.08`：红描边副本是**整只放大**，轮廓最上沿比本体还高一档，气泡不躲就被那圈边啃掉底部；
+- 空隙只留一道：BOSS 档传 `TERRITORY_BOSS_BUBBLE_GAP_PX = 2`，
+  `mapMarkerBadgeY` 的默认 `3` 被它替掉（之前两处一加是 5px）；
+- 逐模型微调的口子：模型 prefab 里加一个空节点改名 **`bubbleAnchor`**，拖到「气泡底边该在的
+  位置」即可（读 `node.position.y × 缩放`），不用改代码、不用重导表。默认不放，走 artboard 实测。
+
+### 153.3 判据
+
+- `tests/maintask-claim-fx.test.ts`
+  - 兄弟序改 `Bg / TaskFxSweepMask / TaskFxEdge / Icon / Label / RedDot`，光带必须是遮罩容器的子节点；
+  - 新增一条：`Mask.type === SPRITE_STENCIL`、不反相、阈值 = `sweepAlphaThreshold`、
+    模板帧 = `Bg` 的帧且 `CUSTOM / trim=false`；底图没有帧时**不挂遮罩**；
+  - 入口不可见 / 幂等 / 停播那几条改成量遮罩容器的 `active`。
+- `tests/territory-boss-guard.test.ts`
+  - 新增：`topOf` = `(y + height) × 缩放 × 1.08`，且必须**大于**半高（半高就是截图里压身的那一档）；
+  - 新增：prefab 里配了 `bubbleAnchor` 时以 `y × 缩放` 为准（不再乘 1.08）；
+  - 源码守卫：剥注释后不许出现 `getBoundingBox`、必须 `bossGuardVisibleTop(runtime`；
+  - 站点落点期望改 `144 + 气泡半高 + 2`（不再叠加默认 3px）。
+
+## 154. 巡逻宝箱补标题，并在解锁提示里点名（2026-12-09 第 162 批）
+
+> 用户原话：「给巡逻宝箱按照已有格式补充标题名字，并且在解锁提示上使用该标题名字
+> 【通过 怪物宝箱1-1 解锁】 怪物宝箱 【章节】- 【关卡数】的格式」。
+
+### 154.1 表：`PVP-关卡.xlsx` 的「巡逻宝箱怪」sheet（`monsterBox.json`）
+
+- 标题列是 **B「宝箱怪标题」→ `monsterBoxName`**（flag `3` = 仅客户端），**每箱 4 个等级行写同一条**。
+- 1001–1005 早已是 `怪物宝箱1-1…1-5`，**1010–1035（26 箱 / 104 行）全空** ⇒ 本次补齐 140 行。
+- 🔴 **章节口径是「章节-章内序号」，不是全局流水号**：1006–1009 原来写成 `1-6…1-9`，
+  而它们的关卡备注是 `章节2-巡逻宝箱1…4`（`levelInfo` 60011/60013/60015/60017 的 `levelChapter=2`），
+  本次按用户确认**改写为 `2-1…2-4`**。派生公式（`i = boxId - 1000`）：
+  章节 `floor((i-1)/5)+1`、章内序号 `((i-1)%5)+1`，每章 5 箱共 7 章 ⇒ 1035 = `7-5`。
+- ⚠️ `levelInfo.chapterStage` 在巡逻关全是 **0**，拿它拼「关卡数」会得到 `怪物宝箱2-0`
+  —— 章内序号只能按宝箱在章内的**第几个**算（与关卡备注 `章节N-巡逻宝箱M` 同源）。
+- 导出链（单表，别跑整目录）：`EsonCli <PVP-关卡.xlsx> <tmp>` → 只拷 `client/monsterBox.json` →
+  `ref_compress_json.py <json/client> --table monsterBox` → `ref_ref_type_all_gen.py … --table monsterBox`。
+  实测差异**只有** `monsterBoxName` 这一列（`remoteRef` +1 key / +140 值，`ref_type_all.d.ts` +2 行），
+  `sever` 侧不含该列（flag=3）。
+
+### 154.2 客户端：标题只走「前置提示」一条路
+
+| 层 | 改动 |
+| :-- | :-- |
+| `model/TerritoryMonsterBoxConfig` | `ITerritoryMonsterBoxGroup.name`（trim；同组取**先出现的非空值**；没配 = `''`） |
+| `application/TerritoryTexts` | 新增 `prerequisitePatrolLocked: (name) => `通过 ${name} 解锁`` |
+| `model/TerritoryPrerequisite` | `territoryPrerequisiteFocus/Text` 加第 4 参 `patrolNames`（`battleId → 标题`）；宝箱分支：**巡逻宝箱有名字就点名**，否则退回 `前置宝箱未打开` |
+| `application/TerritoryModel` | `patrolChestNames()` 从已加载的 `chapter.monsterBoxGroups` 拼 map，喂给同一条纯函数 |
+
+🔴 三条判据别写歪：
+1. **标题按组 id 查（`site.battleId` = `monsterBox.monsterBoxId`），不是格子号** —— 一片巡逻区多格共用一个标题。
+2. **只有 `patrolChest` 采纳名字**：固定资源宝箱表里没有标题列，混用会点名点错。
+3. **空标题必须退回通用那句**（`前置宝箱未打开`），否则玩家读到「通过  解锁」（两个空格、没有主语）。
+
+回归：`tests/territory-prerequisite-focus.test.ts`（纯函数 3 条 + 真表 1 条，真表那条直接读
+`assets/remoteRef/monsterBox.json`，**表没导出就会红**）、`tests/territory-monster-box-guards.test.ts`
+（35 组标题格式 + 解析 trim/空值）。chapter_01 里当前有 7 处 `prerequisiteBlockers` 落在巡逻宝箱上
+（都在 cell 112 → `patrolChest_174` / battleId 1004 → `通过 怪物宝箱1-4 解锁`）。
+
+## 155. 引导对话条：藏徽标 · 名字底板贴住立绘 · 立绘下移 50px（2026-12-09 第 163 批）
+
+需求原文：
+
+> 1. 新手引导对话的 UI 修改，隐藏红色框 icon
+> 2. 名字和底框 UI 紧贴着 npc 形象的边缘
+> 3. NPC 形象下移 50px，露出半身即可
+
+### 155.1 徽标：`DialogBox/GuideBadge` 直接置灰
+
+`GuideDialog.prefab` 里 `DialogBox/GuideBadge`（−292,107、66×60、`main/guide` 的剪贴板贴图）
+**没有任何脚本/`@property` 引用**（组件只绑了 `portraitNode` / `dialogBox` / `nameLabelNode` … 12 个字段），
+所以在 prefab 里把 `_active` 改 `false` 就够，不用删节点 —— 删了反而要重排 `__id__` 下标。
+
+别顺手删 `DialogBox` 的子节点：`tests/guide-wiring` 会遍历所有 `cc.Node` 校验 `UITransform` + `UI_2D` layer。
+
+### 155.2 名字底板：跟着立绘走，不写死 x
+
+`DialogBox/NamePlate`（200×54）与 `DialogBox/NameLab` 在 prefab 里同 x（−74.6），
+旧口径是**固定值**，而立绘是**每句按说话人换宽度**（`fitGuidePortrait` contain 进 149×233 的盒子）
+⇒ 底板与人物剪影之间永远留一道空档（骨骼描边 149 宽时约 33px）。
+
+口径改成「底板贴住立绘」：
+
+| 立绘站位 | 底板位置 |
+| :--- | :--- |
+| 左侧（默认，`portraitSide = -1`） | 左缘 = 立绘节点右缘 − `NAME_PLATE_HUG_INSET_PX`（20） |
+| 右侧（孔占了左边，让位） | 镜像：右缘 = 立绘节点左缘 + 20 |
+| 没有立绘 / 被孔挡住收起 | 回 prefab 原位（`namePlateHomeX`） |
+
+- **为什么要内缩 20**：立绘贴图右侧带透明留白（骨骼绑定框 149 宽，人物剪影只到 ~130、截图实测右缘 ≈−208），
+  按**节点**右缘对齐看着还是「飘在旁边的标签」，压进 20 才贴到剪影上（空档 33 → 7px）。
+- **名字文本按差值平移**：`NameLab` 与底板同 x，直接算 `homeX + (plateX - homeX)` 写给它，
+  两边各算一次必然错位。
+- **逐帧幂等**：`placePortrait` 每帧被 `placeFocusRing` 调，`placeNamePlate` 里只比 `position.x`，
+  值没变不写（引导层是逐帧跑的，空写会把整层标脏）。
+
+### 155.3 立绘下移 50px：删掉 12-07 那次「上抬 50」
+
+`portraitFoot()` 原来是 `dialogTopY() - 高×0.25 + PORTRAIT_RISE_PX(50)`，
+两相抵消后脚点几乎贴着对话条上沿（整身全露）。这次把 `PORTRAIT_RISE_PX` **整个删掉**：
+
+```ts
+return this.dialogTopY() - this.portraitDisplayHeight * PORTRAIT_SINK_RATIO;
+```
+
+给的是**像素位移**，所以「下移 50」对静图（233 高）和骨骼（208 高）都成立 ——
+改比例会随分辨率/立绘高度一起缩放，不再是同一个观感位移。
+
+实测（720×1560、对话条 `bottom=168`）：脚点 −430 → −480，被对话条挡掉 52 → 102px，
+可见部分 100% → 75%（约到膝盖）。要「正好一半」就把 `PORTRAIT_SINK_RATIO` 调到 0.5。
+
+### 155.4 判据
+
+- `tests/guide-portrait-view.test.ts`：脚点断言去掉 `+50`；新增「名字底板与名字文本贴住立绘边缘，
+  没立绘就回 prefab 原位」（左/右/无立绘三种），夹具补 `namePlateTransform` + `nameLabelNode`。
+  沙箱方法表要加 `placeNamePlate` / `namePlateHugX`（`placePortrait` 里调它们，漏了就是 `is not a function`）。
+- `tests/guide-focus-visibility.test.ts`：`portraitMethods` 同样补两个方法，常量注入把
+  `PORTRAIT_RISE_PX` 换成 `NAME_PLATE_HUG_INSET_PX`（`numberConst` 从源码抠，删了常量就抛错）。
+
+## 156. 主城任务入口：隐藏「感叹号」红点（2026-12-09 第 166 批）
+
+需求原文：
+
+> 任务完成的红点（感叹号）提示隐藏
+
+### 156.1 只关驱动，不动 prefab
+
+红点素材（`skel/reddot/reddot.png`）是一颗**红底黄感叹号的气泡**，所以用户口中的「感叹号」就是
+`MainTaskEntry.prefab` 里 `RedDot`（91,16）那颗通用 `RedDot`。改法只有一行：
+
+```ts
+// applySnapshot 里
+this.redDot.hide();   // 原来是 this.redDot.setRedDot(snapshot.showRedDot);
+```
+
+- **`redDot` 引用与 prefab 绑定都保留**：`@property` 是 `null!`，删引用而不改 prefab 会留一个
+  永远为空的必填字段；改 prefab 又要重排 `__id__` 下标，得不偿失。
+- **节点不删也不禁用**：`RedDot` 节点 `_active` 烘的就是 `false`，`RedDot.onLoad` 还会把
+  `Icon` / `Spine` / `Title` 三个子节点全收起 —— 只要没人写 `setRedDot`，它不会再亮。
+- **`showRedDot` 判据（`redDotVisibleOf`）不动**：`GetHeroEntry`（10 级领取 HUD）还在用同一个字段，
+  仓库层照旧产出。
+
+### 156.2 可领取仍然有反馈
+
+红点不是唯一提示：`MainTaskClaimFx` 的**边缘呼吸光 2px + 循环白色刷光**（第 148 批需求）本来就是
+「任务已完成、可领取」的主表达（判据同为 `snapshot.canClaim`）。所以这次只是去掉重复的第二套提示，
+不是把状态藏起来。
+
+### 156.3 两条判据坑
+
+1. **`hide()` 也必须每趟无条件写**：入口会被引导门控（`MainTaskEntry.guideUnlocked`）和切页反复翻成
+   `active=false`，只在翻转时写会回到「残影」老问题。「隐藏」= 每趟显式关，不是删掉这行。
+2. **注释里不能出现 `setRedDot(snapshot.showRedDot)` 这串原文**：`tests/maintask.test.ts` 的 E7 用
+   `body.includes(...)` 扫**方法体源码（含注释）**，写一句「恢复时改回 xxx」的示例就会把
+   「防回退」断言自己顶红。注释改成描述性写法（「按 `showRedDot` 驱动的写法」）即可。
+
+## 157. 【快速寻敌】按钮换成美术自带的 spine 循环光效（2026-12-09 第 167 批）
+
+> 用户原话：「【快速寻敌】按钮替换成新的自带特效的美术素材」，随图给了
+> `zarts/.../按钮exp/ChongDXF_AnNiu.{atlas,png,skel}`（斗地主系「空按钮」素材）。
+
+### 157.1 素材事实（读二进制头，别猜）
+
+| 项 | 值 |
+| :-- | :-- |
+| 骨架版本 | spine **3.8.99**，二进制 `.skel` |
+| artboard | x `-149.98` / y `-68.45` / **297 × 121** ⇒ 原点几乎居中（偏 -1.5, -8） |
+| fps | 30 |
+| 动画 | **只有一条**：`ChongDXF_Kong_AnNiu_Loop` |
+| 图集页 | `ChongDXF_AnNiu.png`（300×300，`An_Niu_10YuanB` 之外还有 `XL/anniu_lg_00..15`、`XL/queding_anniu_Lg_01..12`） |
+| 按钮本体 | 区域 `An_Niu_10YuanB`，`size 274×101`、`orig 297×121`、`offset 12,15` |
+
+🔴 **`An_Niu_10YuanB` 里没有字**（裁出来看过：黄橙渐变 + 斜条纹 + 圆角，无文字无数字）⇒
+「快速寻敌」四个字**必须继续由 `LoginLab` 的 `cc.Label` 画**，不能指望美术自带。
+🔴 本体 274×101 比旧 PNG 的 274×114 **矮 13px**，别按旧高度调 `scale`：节点 `UITransform` 保持
+274×114（命中区 / 顶栏布局测试都按它），骨架按 1 倍画，上下各多出来 6px 是透明的。
+
+### 157.2 导入（三件套 + 三个 meta，缺一个运行时就空）
+
+目录 `assets/resources/skel/ChongDXF_AnNiu/`：
+
+| 文件 | importer | 关键 userData |
+| :-- | :-- | :-- |
+| `ChongDXF_AnNiu.atlas` | `*`（纯文本，与 `UI金色刷光` 一致） | — |
+| `ChongDXF_AnNiu.png` | `image`，`type: "texture"`（**不是** `sprite-frame`） | `redirect` 指 `@6c48a` 纹理 |
+| `ChongDXF_AnNiu.skel` | `spine-data` | **`atlasUuid` = 图集 meta 的 uuid** |
+
+🔴 **`atlasUuid` 写错 / 落下 ⇒ 编辑器里骨架空动画、零报错**。图集页名必须与同目录 PNG 同名
+（`ChongDXF_AnNiu.png`），改文件名就得同步改 atlas 第一行。
+🔴 图集页与 PNG 同名这条也写进了测试（`main-topbar-layout`），改名忘同步会立刻红。
+
+### 157.3 prefab：`ArenaRoot.prefab` 的 `BeginGame`
+
+- 新增子节点 **`QuickFindSkeleton`**（`sp.Skeleton` + `UITransform` 297×121），
+  `_skeletonData` = 新 skel uuid、`defaultAnimation = ChongDXF_Kong_AnNiu_Loop`、`loop = true`、
+  `defaultSkin = "default"`、`_premultipliedAlpha = false`、`_enableBatch = true`。
+- **子序：`QuickFindSkeleton` → `LoginLab` → `PreviousChapter` → `NextChapter`**：骨架排第一才会被文字压住。
+- 🔴 **旧的 `cc.Sprite`（蓝湖橙金放射 `btn_quick_fight`）改成 `_enabled = false`，组件不能删**：
+  `cc.Button` 的 `_normalSprite` 与整份 prefab 的反序列化都指着它，删组件就是另一场事故。
+- 骨架节点 `_lpos = (1, 3)`：把本体（`offset 12,15`、274×101）的**几何中心**对到 `BeginGame` 原点，
+  否则字会相对底图偏 3px。
+
+### 157.4 旧的 `Graphics` 常驻动效退役
+
+`MainPage` 里 `QuickFindIdleFx` 的 import / 字段 / `ensureQuickFindIdleFx()` / `update` 里的 `step(dt)`
+/ `onDestroy` 的 `dispose()` **全部拆掉**。理由：新美术自带循环光效，再叠一套流光会抢亮度；
+而且那套几何是按旧 274×114 圆角画的，新底图更矮，流光会贴着边露在外面。
+
+- `QuickFindIdleFx` / `QuickFindIdleTimeline` **文件留着**（当「时间轴 + `Graphics` 原语」的参照，
+  宝箱入口 / 任务入口那几套都照它写的），头注释标了退役；要恢复就在 `start()` 里重新 `new`。
+- `tests/main-quick-find-idle-fx.test.ts` 的几何 / 绘制用例继续钉着；原来那条「MainPage 必须挂动效」
+  的接线守卫**反过来**：剥掉注释后 `MainPage` 里不许出现 `QuickFindIdleFx` / `quickFindIdleFx`。
+  🔴 守卫必须**先剥注释**——`start()` 里正是一句「不再挂 `QuickFindIdleFx`」的说明，不剥就自己顶红。
+
+### 157.5 回归
+
+`main-topbar-layout`（底图 = spine + 旧 Sprite 关闭 + 子序 + 图集页名 / 区域）、
+`main-quick-find-idle-fx`（退役守卫）、`main-quick-find-popup-mask`、`main-quick-find`、
+`guide-*`、`main-hud-*`、`main-tab-*` 全跑。既有红不变：`main-quick-find` 3 条、
+`main-tab-adventure-route` 2 条、`guide-gateway` 4 条、`bundle-scope` 2 条、`auto-atlas-topology` 1 条、
+`maintask` H1 1 条 —— 全在 `tmp/_fullrun_after.txt` / `tmp/after21-all-fails.txt` 里。
+
+## 157. 结算 MVP 只看自己 · 空卡兜底 · 「查看完整队伍」敌方玩家排序（2026-12-09 第 167 批）
+
+需求原文：
+
+> 1. 结算 mvp 展示只和玩家自己相关，从阵容内抽取分数最高的卡
+> 2. 特殊情况，玩家一个卡都没翻（失败结束），mvp 给阵容内第一张卡
+> 3. 查看完整阵容 敌方玩家排序优化，按照死亡顺序，优先展示排名高的敌方玩家
+
+### 157.1 选人口径：从「胜方阵营」改成「本机玩家这一席」
+
+`buildSettlementMvp(cards, winner)` 的第二个参数是**胜方**，输局的结算页会把敌方输出王摆到 MVP 位上
+（4 人局尤其明显：玩家看到的是一个不相干的人）。改成只看 `owner === ZCOwner.Player`：
+
+```ts
+export function buildSettlementMvp(
+    cards: readonly IZCSettlementMvpCard[],
+    fallbackCard?: IZCSettlementMvpCard | null,
+): IZCSettlementMvp | null
+```
+
+- **百分比分母不变**，仍是**全场所有卡**合计（设计稿「总输出 16%」的口径）。只改候选人，不改算法。
+- 平分时保留**先出现**的那位（`damageCards` 是首次出伤顺序），避免同一局每次结算换人。
+- 「分数」= 造成伤害（`damage`），与原来的「输出王」一致；承伤只进第二行进度条，不参与评选。
+
+### 157.2 「一张卡都没翻」的兜底
+
+原来 `totalDealt <= 0` 直接 `return null`（MVP 整组收起）。现在：
+
+| 逐卡统计里 | 出谁 |
+| :--- | :--- |
+| 有玩家行 | 输出最高的玩家卡（哪怕输出 0、只有承伤） |
+| 没有玩家行 | `fallbackCard` = **阵容第一张有 `unitId` 的卡**（纯建筑卡没有骨骼模型，站上去是空框） |
+| 连兜底都没有 | `null`（页面整组收起） |
+
+- 兜底卡由 `ZCBattleRuntimeController.settlementMvpFallbackCard()` 从 `ownerDecks[player] ?? playerDeck` 取，
+  骨骼 / 名字 / 立绘尺寸照 `effectiveDefinitionForUnit(Player, unitId)`，与真实行同口径（`gameEndPrefabSize`）。
+- 输出 / 承伤都按 0 ⇒ 两条进度条空、百分比 `0%`。**失败结束也要有卡站台**，别让结算页缺一块。
+
+### 157.3 敌方玩家排序：名次 → 死亡先后 → 席位序
+
+「查看完整队伍」＝ `GameRunAway`（战斗统计弹窗），右上头像栏决定敌方列看谁。原来固定按 `ZC_OWNER_ORDER`，
+现在由 `buildEnemySeatOrder(enemies, ranks, defeatOrder)` 排：
+
+| 优先级 | 键 | 来源 |
+| :--- | :--- | :--- |
+| 1 | 结算名次升序 | `buildRankSeats(...)` 的 `rank`（领地数降序；≥3 人局才有） |
+| 2 | 死亡先后（先被拆光的在前） | `ZCGameModel.defeatedOrder`（本批新增） |
+| 3 | 席位固定序 | `ZC_OWNER_ORDER`，只为不闪 |
+
+- 顺序在**结算冻结**那一拍算好（`openSettlement` 里 `enemyOrder`），随 `IZCDamageStatsSeats.enemyOrder`
+  一起交给面板；`enemyOwnersOf(units, owners, order)` 有 `order` 就按它排，缺的席位追加到末尾（不会丢人）。
+- 运行期实时统计**不传** `order`（比赛中没有最终名次）⇒ 退回席位序，行为与以前一致。
+- 默认选中 = 顺序第一个 ⇒ 结算期自然就是「排名最高的敌方」。
+- `defeatedOrder` 记录点：`ZCGameModel` 里「目标席位已开发地块归零」那一拍（`developedCount(defender) === 0`），
+  `recordDefeat()` 只记首次；`reset` 里 `defeatOrder.length = 0`。**不能在结算期现算** —— 那时候已经推不出先后。
+
+### 157.4 顺手修掉的两个「既有红」（与本次需求同文件，顺手才能验证）
+
+1. `GameRunAway.renderRow` 少了越界保护：虚拟列表复用槽位比行数多时会读 `undefined.damage` 直接抛错
+   （切页签 / 换敌方后行数变少必现）⇒ 补 `if (!unit) { item.clear(); return; }`，正好对上
+   `RunAwayUnitItem.clear()` 这个既有 API。
+2. `tests/zcds-settlement-mvp-art` 读 `pvpCard.json` 还按 **行对象数组** 解析，真表早已是 `{k,v,c}` 列存
+   ⇒ 改用 `tests/helpers/ref-kvc` 的 `readRefTable` + `rowsOf`；兵种卡张数从 `=== 35` 放宽到 `>= 35`
+   （配表已加到 38 张，锁死数字只会被下一次配表顶红）。
+
+## 158. 战斗宝箱：空槽位 ≥ 2 时入口 icon 也晃（2026-12-09 第 169 批）
+
+> 用户原话：「战斗宝箱的空槽位大于等于2时，播放抖动动画」（配图是 `BottomHud/ChestEntry` +
+> 四颗数量格 `Cell0..Cell3`）。与 §108.3 的 2026-12-03 那条同一句式，所以是**给同一条摇晃加触发**，
+> 不是另起一套动画。
+
+### 158.1 两条判据分开（一个布尔会连带把金光点亮）
+
+| 判据 | 位置 | 口径 | 消费方 |
+| :-- | :-- | :-- | :-- |
+| 有东西可拿 | `ChestTypes.chestEntryIdleShakeHinted` | 任一格 `Ready` | 摇晃 + `ChestEntryFx` 金光 |
+| 有空位可打 | `ChestTypes.chestEntryEmptySlotsHinted(slots, threshold = 2)` | `Empty` 计数 ≥ `CHEST_ENTRY_EMPTY_SHAKE_COUNT` | **只给摇晃** |
+
+`MainPage.renderChests`（唯一分发点）：
+
+```ts
+const hinted = chestEntryIdleShakeHinted(data);
+const shakeHinted = hinted || chestEntryEmptySlotsHinted(data);
+this.applyChestIdleShake(shakeHinted);
+this.applyChestEntryFx(hinted);
+```
+
+🔴 三条别写歪：
+
+1. **阈值是「大于等于 2」**，不是「有 1 个空槽」——1 个空位不催（否则只要没打满就一直在晃）。
+2. **金光不跟空槽走**：4 格全空时没有任何 `Ready`，跟着亮就是常驻金光，等于把「有东西可拿」这个信号废掉。
+3. **通道仍只有 `angle`**（±5°，`CHEST_ENTRY_IDLE_SHAKE_DEG`）：`position` 归 HUD 入场、
+   `scale` 归生成 / 落地受击，别为了「更明显」改成位移。
+
+### 158.2 数字格与判据同源
+
+`Cell0..Cell3` 的填色（`renderChests` 里 `index < visibleCount`）与空槽计数都读同一份 `data`，
+只有一处例外：**掉落飞行期间** `visibleCount` 少算一颗（最后那颗等落地才亮），空槽计数仍按
+`data` 的 `Empty` 算 —— 飞行只有零点几秒，不值得为它再分一条判据。
+
+### 158.3 回归
+
+| 文件 | 钉什么 |
+| :-- | :-- |
+| `tests/chest-entry-idle-shake.test.ts` | 空槽 0/1/2/3/4 的阈值边界；全空 ⇒ 晃但金光不亮；只剩 1 个空槽且都在计时 ⇒ 不晃；分发点源码守卫（`shakeHinted` 与 `hinted` 分开） |
+| `tests/chest-entry-fx.test.ts` | 金光只吃 `hinted`，不许出现 `applyChestEntryFx(shakeHinted)` |
+
+🔴 夹具注意：`LOCKED`（3 个可解锁 + 1 个空槽）不能再写成「1 个可解锁 + 3 个空槽」，
+那样三条空槽自己就会把「可解锁不许催」那条用例顶成红 —— 红的是判据变化，不是实现错。
+
+## 159. 结算 MVP：翻出的牌无战绩也站台（品阶 → 等级 → id）（2026-12-09 第 168 批）
+
+需求原文：
+
+> 再优化下，当玩家已翻出牌，虽然没造成伤害，但是也用翻出的牌做mvp（多个按照品阶>等级>id降序的形式筛选）
+
+### 159.1 为什么「翻出的牌」需要一份新名单
+
+`ZCGameModel.damageCards` 的桶（`cardDamage`）只在**出伤 / 承伤**时才建（`cardDamageBucket`），
+一张牌翻出来但整局 0 伤害 0 承伤 —— 被秒、只站着没碰到人、兵营刚出就被拆 —— 根本不在账本里。
+上一批的兜底是「阵容第一张卡」，结果是结算页站一张**本局没上过场**的卡。
+
+新增只读 getter（`unitCards` 本来就在记实例 → 卡身份，天然保序且退场不摘）：
+
+```ts
+get playedCards(): readonly Readonly<Omit<IZCCardDamage, 'damage' | 'damageTaken'>>[]
+// 按 owner:cardId 去重，顺序 = 首次落地先后
+```
+
+### 159.2 三级选人
+
+`buildSettlementMvp(cards, fallbackCard?)` 里的顺序：
+
+| 顺序 | 条件 | 选谁 |
+| :--- | :--- | :--- |
+| 1 | 玩家候选里有 `damage > 0` | 输出最高（并列保留先出现 ⇒ 结算不换人） |
+| 2 | 玩家候选**全 0 伤害且全 0 承伤**（只可能是补进来的翻出牌） | 品阶降序 → 等级降序 → 兵种 id **数值**降序 |
+| 3 | 玩家一张牌都没翻 | `fallbackCard`（阵容第一张有 `unitId` 的卡），输出/承伤 0 |
+
+- 🔴 **有承伤就不算「无战绩」**：0 伤害但挨过打（`damageTaken > 0`）的牌仍按「先出现」收口，
+  不被品阶更高的 0/0 牌顶掉 —— 口径是「**全 0 伤害 0 承伤**」才用品阶筛选。
+- 🔴 **id 不能按字典序**：`'9' < '81'` 但数值上 9 更小；配表 id 是 4～5 位数，比较前 `Number()` 化，
+  非数字 / 空串排最后（`unitIdWeight` 返回 `-Infinity`）。
+- 品阶取 `deckCard.rarity ?? definition.rarity ?? ZCCardRarity.Green`（金 4 / 紫 3 / 蓝 2 / 绿 1，
+  数值大＝品质高）；查不到按**最低**算，不让身份不明的卡在并列里占便宜。
+- 等级仍来自 `entry.heroLevels`（键是 `heroId`，兵种卡上 `heroId === pvpCard.id === unitId`）。
+
+### 159.3 控制器补行
+
+`ZCBattleRuntimeController.settlementMvp()`：
+
+1. `damageCards` 全场逐条翻译（分母仍要全场合计）；
+2. `model.playedCards` 里**玩家这一席**、有 `unitId`、且账本里没有的，补一行 0 伤害 0 承伤
+   （`counted` 按 `owner:cardId` 去重）。补的都是 0，**不动百分比分母**。
+
+🔴 只补玩家：敌方翻出的牌不需要进 MVP 候选，补进来只会白跑一遍翻译。
+🔴 必须有 `unitId`：纯建筑卡（主城 / 金矿）没有骨骼模型，站上去是空框 —— 与 `fallbackCard`
+的筛选口径一致。
+
+### 159.4 真源不一致的坑（本次踩到）
+
+`tests/zcds-settlement.test.ts` 里另有一条**源码守卫**（`MVP 候选：控制器把玩家翻出的牌补进候选并带品阶`）。
+它守的是「零件接线」而不是行为：控制器这层是私有方法 + 真实对局夹具，要造「翻出但 0 伤害」的局面成本高，
+规则本身在纯函数里已有行为测试。改这两处文案 / 变量名时记得同步守卫里的 `includes` 原文。

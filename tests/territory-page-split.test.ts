@@ -130,8 +130,8 @@ test('MainTerritoryMap.prefab：主城只嵌地图视图，HUD 已移除，弹�
     // 加在末尾不会打断它们的连续性 ⇒ 合批不受影响（2026-10-15 随「7/9 飘字」加）。
     assert.deepEqual(
         (objects[mapLayer]._children as Array<{ __id__: number }>).map((ref) => objects[ref.__id__]._name),
-        ['MapBackground', 'GridLayer', 'StationIconLayer', 'TerritoryCloudRoot', 'StationCaptionLayer', 'StationTextLayer', 'StationBadgeLayer', 'StationHitLayer', 'GainLayer'],
-        'MapBackground must stay first (背景在下、格子在上)，云根压在建筑层之上、价格层之下，其余同类渲染层保持连续以合批',
+        ['MapBackground', 'GridLayer', 'StationIconLayer', 'StationGhostLayer', 'TerritoryCloudRoot', 'StationCaptionLayer', 'StationTextLayer', 'HexLockLayer', 'StationBadgeLayer', 'StationHitLayer', 'GainLayer'],
+        'MapBackground must stay first，虚影层位于云根之前、锁标层位于气泡层之下，其余同类渲染层保持连续以合批',
     );
 
     // ③ 主城地图页只负责地图；章节 HUD 由 ArenaRoot 的主城顶栏负责。
@@ -144,8 +144,8 @@ test('MainTerritoryMap.prefab：主城只嵌地图视图，HUD 已移除，弹�
     false, 'MainTerritoryMap 不应有节点挂载 TerritoryHeaderView');
     assert.equal('hudView' in script, false, 'MainTerritoryMap 不应保留 HUD 引用');
 
-    // ④ 弹窗是独立 prefab（运行时 instantiate），不是页面的嵌套实例。
-    assert.ok((script.playerStagePrefab as Raw).__uuid__, 'playerStagePrefab 没绑');
+    // ④ 弹窗全部改走 PopupManager 按需加载，主城地图不再强引用废弃弹窗 prefab。
+    assert.equal('playerStagePrefab' in script, false, 'playerStagePrefab 已废弃，不应再挂在 MainTerritoryMap.prefab 上');
     assert.equal('detailPrefab' in script, false, '站点详情面板已移除，不应再绑 detailPrefab');
 
     assertUiLayers(objects, 'MainTerritoryMap');

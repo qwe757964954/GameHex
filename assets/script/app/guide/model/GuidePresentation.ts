@@ -80,6 +80,66 @@ export function unionGuideFocusRects(rects: readonly IGuideFocusRect[]): IGuideF
     return { x: (left + right) / 2, y: (bottom + top) / 2, halfWidth: (right - left) / 2, halfHeight: (top - bottom) / 2 };
 }
 
+/** 遮罩上的一块（轴对齐、左上角 + 尺寸，直接喂给 `Sprite`）。 */
+export interface IGuideMaskRect {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+/**
+ * 把「N 个孔」摊成若干块压暗矩形：宿主整块减去这些孔，剩下的每一片都返回一块。
+ *
+ * 为什么不是一个孔一个坑：引导层原先固定用四块遮罩拼出**一个**矩形孔（上 / 下 / 左 / 右），
+ * 遇到「奖励栏 + 升级按钮要同时亮」就没法表达 —— 两个孔不在一条水平线上，
+ * 四块拼不出来。这里按孔的上下边把宿主切成横带，每条带里再把孔占掉的 x 区间挖走，
+ * 剩下的补齐；单孔时正好退化回原来的四块（上一条 / 下一条 / 带内左右两条）。
+ *
+ * 孔会被夹进宿主范围；完全落在宿主外的孔直接忽略。重叠的孔按并集算。
+ */
+export function maskRectsAroundHoles(hostWidth: number, hostHeight: number,
+    holes: readonly IGuideFocusRect[]): IGuideMaskRect[] {
+    const left = -hostWidth / 2, right = hostWidth / 2;
+    const bottom = -hostHeight / 2, top = hostHeight / 2;
+    if (!(right > left) || !(top > bottom)) return [];
+    // 夹进宿主再算，免得露出「孔一半在屏幕外」时算出负尺寸的带。
+    const spans: { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number }[] = [];
+    for (const hole of holes) {
+        if (!Number.isFinite(hole.x) || !Number.isFinite(hole.y)) continue;
+        if (!(hole.halfWidth > 0) || !(hole.halfHeight > 0)) continue;
+        const x0 = Math.max(left, hole.x - hole.halfWidth), x1 = Math.min(right, hole.x + hole.halfWidth);
+        const y0 = Math.max(bottom, hole.y - hole.halfHeight), y1 = Math.min(top, hole.y + hole.halfHeight);
+        if (!(x1 > x0) || !(y1 > y0)) continue;
+        spans.push({ x0, x1, y0, y1 });
+    }
+    if (spans.length === 0) return [{ x: 0, y: 0, width: hostWidth, height: hostHeight }];
+    // 横带边界 = 宿主上下沿 + 每个孔的上下沿。
+    const edges = [bottom, top];
+    for (const span of spans) edges.push(span.y0, span.y1);
+    edges.sort((a, b) => a - b);
+    const rects: IGuideMaskRect[] = [];
+    for (let i = 0; i + 1 < edges.length; i++) {
+        const y0 = edges[i], y1 = edges[i + 1];
+        if (!(y1 > y0)) continue;
+        const mid = (y0 + y1) / 2;
+        const gaps: { x0: number; x1: number }[] = [];
+        for (const span of spans) if (mid > span.y0 && mid < span.y1) gaps.push({ x0: span.x0, x1: span.x1 });
+        gaps.sort((a, b) => a.x0 - b.x0);
+        let cursor = left;
+        for (const gap of gaps) {
+            if (gap.x0 > cursor) {
+                rects.push({ x: (cursor + gap.x0) / 2, y: (y0 + y1) / 2, width: gap.x0 - cursor, height: y1 - y0 });
+            }
+            cursor = Math.max(cursor, gap.x1);
+        }
+        if (right > cursor) {
+            rects.push({ x: (cursor + right) / 2, y: (y0 + y1) / 2, width: right - cursor, height: y1 - y0 });
+        }
+    }
+    return rects;
+}
+
 /** 对话条避开焦点及其手指、提示条，其余步骤沿用预制体位置。 */
 export function guideDialogBottom(height: number, dialogHeight: number, defaultBottom: number,
     focusY: number, halfHeight: number): number {
@@ -113,6 +173,55 @@ export function guideFocusHintText(focusNode: string, requireAction: string): st
     // 8-1：高亮底栏的任务入口，让玩家自己点开主线任务面板（不再由引导代开）。
     if (focusNode === 'Main/TaskEntry') return '点击任务入口';
     return '';
+}
+
+/** 玩家选项按钮：高度固定，宽度跟着文案长（九宫格横向拉伸），一排从对话条上沿往上叠。 */
+export const GUIDE_OPTION_BUTTON_HEIGHT = 72;
+/** 九宫格左右边框各 28 + 文字两侧留白，文字区之外的最小宽度。 */
+export const GUIDE_OPTION_BUTTON_MIN_WIDTH = 320;
+export const GUIDE_OPTION_BUTTON_MAX_WIDTH = 620;
+/** 相邻两颗按钮之间、以及最下面那颗与对话条上沿之间的空隙。 */
+export const GUIDE_OPTION_GAP = 18;
+
+/** 半角字符按半个字宽算（`a`/`?` 只有汉字一半），全角按一个字。 */
+function guideOptionTextWidth(text: string): number {
+    let halfUnits = 0;
+    for (let at = 0; at < text.length; at += 1) {
+        halfUnits += text.charCodeAt(at) < 0x2e80 ? 1 : 2;
+    }
+    return halfUnits * 13;
+}
+
+/**
+ * 选项按钮宽度：按字数估宽（**不测量** —— 视图里量文字要多等一帧布局，且首帧还没排版，
+ * 值不稳定），再夹到 `[MIN, MAX]`。字号 24 时汉字约 24px，两端各留 48 的内边距。
+ */
+export function guideOptionButtonWidth(text: string): number {
+    const wanted = guideOptionTextWidth(text) + 96;
+    return Math.round(Math.min(GUIDE_OPTION_BUTTON_MAX_WIDTH, Math.max(GUIDE_OPTION_BUTTON_MIN_WIDTH, wanted)));
+}
+
+/**
+ * 第 `index` 颗按钮的中心 y（宿主本地坐标）。
+ *
+ * `index` 0 = **最上面那颗**（表里第一个选项），整叠自对话条上沿往上排：
+ * 最下面那颗离上沿 `GUIDE_OPTION_GAP`。`dialogTop` 由调用方按对话条实际位置算 ——
+ * 注意传的是**名字底板的顶**而不是对话条框体的顶（底板凸出一截，见 `GuideDialogView.choiceAnchorY`）。
+ */
+export function guideOptionButtonY(index: number, count: number, dialogTop: number): number {
+    const bottom = dialogTop + GUIDE_OPTION_GAP + GUIDE_OPTION_BUTTON_HEIGHT / 2;
+    return bottom + (Math.max(0, count - 1 - index)) * (GUIDE_OPTION_BUTTON_HEIGHT + GUIDE_OPTION_GAP);
+}
+
+/**
+ * 第 `index` 颗按钮的中心 x（宿主本地坐标）：**右对齐**到对话条右边框。
+ *
+ * 用户 2026-12-07：NPC 立绘挪到对话框左侧站，选项按钮跟着让到右边 ——
+ * 早前按钮居中，两条选项正好横穿立绘，谁在说话、我该点哪句混在一起。
+ * 右对齐之后左半边整块留给角色，右边一列按钮读起来像「我的回答」。
+ */
+export function guideOptionButtonX(width: number, dialogWidth: number): number {
+    return dialogWidth / 2 - width / 2;
 }
 
 /**

@@ -6,7 +6,7 @@
  */
 import { _decorator, CCFloat, Color, Component, Label, Sprite, SpriteFrame, UIOpacity, UITransform } from 'cc';
 import type { IChestOpenCardVisual } from './TerritoryChestOpenLayout';
-import { chestOpenIconFitOf, chestOpenSparkOf } from './TerritoryChestOpenLayout';
+import { chestOpenGlowSizeOf, chestOpenIconFitOf, chestOpenSparkOf } from './TerritoryChestOpenLayout';
 
 const { ccclass, property } = _decorator;
 
@@ -30,16 +30,20 @@ export class TerritoryChestOpenCard extends Component {
     @property({ type: [Sprite], tooltip: '四颗飞散闪点（prefab 预置，顺序同 chestOpenSparkOf）' })
     sparks: Sprite[] = [];
 
+    @property({ type: UITransform, tooltip: '图标节点 UITransform' })
+    iconTransform: UITransform = null!;
+
     @property({ type: CCFloat, tooltip: '图标相对图标位最多放大的倍数（prefab 配置）' })
     iconMaxUpscale = 0;
 
     private readonly _base = { x: 0, y: 0 };
+    private readonly _scratchColor = Color.WHITE.clone();
     private _iconUi: UITransform | null = null;
     private _slotWidth = 0;
     private _slotHeight = 0;
 
     protected onLoad(): void {
-        this._iconUi = this.icon.node.getComponent(UITransform);
+        this._iconUi = this.iconTransform ?? null;
         if (this._iconUi) {
             this._slotWidth = this._iconUi.width;
             this._slotHeight = this._iconUi.height;
@@ -47,6 +51,38 @@ export class TerritoryChestOpenCard extends Component {
         // 静止态：光效全收（prefab 也是 inactive + alpha 0，这里兜住编辑器里被点亮的可能）。
         this.setAlpha(this.glow, 0);
         for (const spark of this.sparks) this.setAlpha(spark, 0);
+        // 光斑尺寸按本卡尺寸算（prefab 里那 196 是照卡高拍的，换成「奖励弹窗同比例」后要重算）。
+        this.applyGlowSize();
+    }
+
+    /**
+     * 卡后柔光换成「获得奖励」弹窗那张（`sr_glow`），由页面加载好传进来。
+     *
+     * @param frame `null` = 没取到跨包柔光 ⇒ 保留 prefab 里那张首包柔光点（尺寸/颜色/混合照旧），
+     *   与「宁可小一号，也不要整格没有光」同口径。
+     */
+    applyGlowFrame(frame: SpriteFrame | null): void {
+        const glow = this.glow;
+        if (!frame || !frame.isValid || !glow || !glow.isValid) return;
+        if (glow.spriteFrame !== frame) glow.spriteFrame = frame;
+    }
+
+    /**
+     * 写光斑边长（正方形径向图，CUSTOM 模式 ⇒ 直接写 `UITransform`）。
+     *
+     * 光斑是卡节点的子节点 ⇒ 卡片区整体缩放（短屏 `chestOpenGridPlanOf` 的 `scale`）与
+     * 入场缩放都自动跟着走；这里只负责**基准尺寸**与卡牌尺寸同比例（`chestOpenGlowSizeOf`）。
+     */
+    private applyGlowSize(): void {
+        const glow = this.glow;
+        if (!glow || !glow.isValid) return;
+        const card = this.getComponent(UITransform);
+        const size = chestOpenGlowSizeOf(card ? card.width : 0, card ? card.height : 0);
+        if (!(size > 0)) return;
+        const transform = glow.node.getComponent(UITransform);
+        if (!transform) return;
+        if (transform.width === size && transform.height === size) return;
+        transform.setContentSize(size, size);
     }
 
     private setAlpha(sprite: Sprite, alpha: number): void {
@@ -54,7 +90,8 @@ export class TerritoryChestOpenCard extends Component {
         const byte = Math.max(0, Math.min(255, Math.round(alpha)));
         const color = sprite.color;
         if (color.a === byte) return;
-        sprite.color = new Color(color.r, color.g, color.b, byte);
+        this._scratchColor.set(color.r, color.g, color.b, byte);
+        sprite.color = this._scratchColor;
     }
 
     /** 按本卡进度写四颗闪点的位置 / 粗细 / 亮度（`progress >= 1` 时全部收起）。 */
@@ -87,6 +124,8 @@ export class TerritoryChestOpenCard extends Component {
     render(frame: SpriteFrame | null, icon: SpriteFrame | null, countText: string): void {
         if (frame) this.frame.spriteFrame = frame;
         this.count.string = countText;
+        // 光斑基准跟着卡尺寸走：prefab 改尺寸 / 换模板时不必再手改那个 196。
+        this.applyGlowSize();
         this.icon.node.active = icon !== null;
         if (!icon || !this._iconUi) return;
         if (!(this._slotWidth > 0) || !(this._slotHeight > 0)) {

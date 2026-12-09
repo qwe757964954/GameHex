@@ -14,8 +14,7 @@ export const TERRITORY_MAP_VERSION = 1 as const;
 export const TERRITORY_SILVER_CHEST_REWARD_ID = 1023;
 
 /**
- * 站点类型命名常量。`TerritorySiteType` 与 `TERRITORY_SITE_TYPES` 都由它推导，
- * 业务判定统一使用这里的常量，不再散落字面量。
+ * 站点类型枚举；业务判定与类型标注统一使用本枚举，不再散落字面量。
  */
 export enum TERRITORY_SITE_TYPE {
     Stage = 'stage',
@@ -25,8 +24,6 @@ export enum TERRITORY_SITE_TYPE {
     Bonus = 'bonus',
     PatrolChest = 'patrolChest',
 }
-
-export type TerritorySiteType = TERRITORY_SITE_TYPE;
 
 /** 所有可发起战斗的站点，交互、区域进度与渲染共用。 */
 export function isTerritoryBattleSite(site: Pick<TerritorySite, 'type'>): boolean {
@@ -49,7 +46,7 @@ export function isTerritoryChestSite(site: Pick<TerritorySite, 'type'>): boolean
 }
 
 /** 全量类型数组（配表解析校验用，顺序与常量表一致）。 */
-const TERRITORY_SITE_TYPES: readonly TerritorySiteType[] = Object.values(TERRITORY_SITE_TYPE);
+const TERRITORY_SITE_TYPES: readonly TERRITORY_SITE_TYPE[] = Object.values(TERRITORY_SITE_TYPE);
 
 export interface TerritoryUnlock {
     requiredCells: number[];
@@ -61,7 +58,7 @@ export interface TerritoryUnlock {
 
 export interface TerritorySite {
     id: string;
-    type: TerritorySiteType;
+    type: TERRITORY_SITE_TYPE;
     cellId: number;
     footprint: number[];
     configId?: string;
@@ -308,7 +305,7 @@ function parseSite(
         && ctx.ids.get(raw.id) === TERRITORY_SITE_TYPE.PatrolChest, `duplicate site id ${raw.id}`);
     ctx.ids.set(raw.id, String(raw.type));
     assert(
-        TERRITORY_SITE_TYPES.includes(raw.type as TerritorySiteType),
+        TERRITORY_SITE_TYPES.includes(raw.type as TERRITORY_SITE_TYPE),
         `sites[${index}].type is invalid`,
     );
     const id = raw.id;
@@ -342,7 +339,7 @@ function parseSite(
 
     const site: TerritorySite = {
         id,
-        type: raw.type as TerritorySiteType,
+        type: raw.type as TERRITORY_SITE_TYPE,
         cellId,
         footprint,
         unlock,

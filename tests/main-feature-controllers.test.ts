@@ -6,6 +6,7 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { StoreController } from '../assets/script/app/store/StoreController';
 import { StoreEvent, type StoreOutput } from '../assets/script/app/store/StoreEvents';
 import { RoleController } from '../assets/script/app/role/RoleController';
+import { FEATURE_LOCKED_TIP } from '../assets/script/app/main/MainFeatureKeys';
 import { RoleEvent, type RoleOutput } from '../assets/script/app/role/RoleEvents';
 import { LeagueTabController } from '../assets/script/app/league/LeagueTabController';
 import { LeagueTabEvent, type LeagueTabOutput } from '../assets/script/app/league/LeagueTabEvents';
@@ -84,6 +85,35 @@ test('role wall button requests the wall popup through the production nav bindin
     try {
         controller.start();
         EventMgr.instance.emit(RoleEvent.Intent, { kind: 'nav', navId: nav.navId });
+        assert.deepEqual(outputs, [{ kind: 'openWall' }]);
+    } finally {
+        controller.dispose();
+        EventMgr.instance.offTarget(observer);
+    }
+});
+
+test('角色页导航：open 表判锁时只弹解锁条件，不派发入口意图', () => {
+    const controller = new RoleController(createControllerContext(), { repository: { load: async () => 0 } });
+    const observer = {};
+    const outputs: RoleOutput<number>[] = [];
+    EventMgr.instance.on(RoleEvent.Output, (output: RoleOutput<number>) => outputs.push(output), observer);
+    const navIntent = { kind: 'nav' as const, navId: 4 };
+    try {
+        controller.start();
+        controller.setNavFeatureLocks(new Map([[4, { locked: true, tip: '通关第 10 关解锁' }]]));
+        EventMgr.instance.emit(RoleEvent.Intent, navIntent);
+        assert.deepEqual(outputs, [{ kind: 'tip', text: '通关第 10 关解锁' }], '锁着的导航只弹提示，不进城墙页');
+
+        // 提示没配 ⇒ 兜底文案（点了不能毫无反应）
+        controller.setNavFeatureLocks(new Map([[4, { locked: true, tip: '' }]]));
+        outputs.length = 0;
+        EventMgr.instance.emit(RoleEvent.Intent, navIntent);
+        assert.deepEqual(outputs, [{ kind: 'tip', text: FEATURE_LOCKED_TIP }]);
+
+        // 通关后表放开 ⇒ 恢复原本的入口意图
+        controller.setNavFeatureLocks(new Map([[4, { locked: false, tip: '' }]]));
+        outputs.length = 0;
+        EventMgr.instance.emit(RoleEvent.Intent, navIntent);
         assert.deepEqual(outputs, [{ kind: 'openWall' }]);
     } finally {
         controller.dispose();

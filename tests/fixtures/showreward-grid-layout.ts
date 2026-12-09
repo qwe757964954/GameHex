@@ -1,9 +1,11 @@
 /** ShowReward 网格几何夹具：生产侧已迁到 `ShowReward.prefab` 的 Grid Layout / VirtualScrollView。 */
-export const SR_VIEW_W = 468;
-export const SR_VIEW_H = 330;
+export const SR_VIEW_W = 720;
+export const SR_VIEW_H = 237;
 export const SR_ITEM_SIZE = 100;
-export const SR_COL_GAP = 20;
-export const SR_ROW_GAP = 12;
+/** 蓝湖标注：4 列格中心距 137 = 100 + 37。 */
+export const SR_COL_GAP = 37;
+/** 蓝湖标注：2 行格中心距 137 = 100 + 37。 */
+export const SR_ROW_GAP = 37;
 export const SR_STEP_X = SR_ITEM_SIZE + SR_COL_GAP;
 export const SR_STEP_Y = SR_ITEM_SIZE + SR_ROW_GAP;
 
@@ -17,7 +19,11 @@ export function rowsOf(viewH: number, itemSize = SR_ITEM_SIZE, gap = SR_ROW_GAP)
     return Math.max(1, Math.floor((viewH + gap) / (itemSize + gap)));
 }
 
-export const SR_COLUMNS = columnsOf(SR_VIEW_W);
+/**
+ * 设计稿固定 4 列（`VirtualScrollView.gridCount = 4`），不是按视口宽度自动铺满。
+ * 720 宽按公式能放 5 个，所以这里必须用显式列数，不能拿 `columnsOf(SR_VIEW_W)` 推。
+ */
+export const SR_COLUMNS = 4;
 export const SR_ROWS = rowsOf(SR_VIEW_H);
 export const SR_SLOT_COUNT = SR_COLUMNS * SR_ROWS;
 

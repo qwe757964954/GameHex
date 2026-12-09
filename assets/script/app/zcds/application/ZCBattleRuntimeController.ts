@@ -8,11 +8,12 @@ import { GAME_AUDIO } from '../../ResConst';
 import { buildZCBarracksInfo } from '../model/ZCBarracksInfo';
 import { findCatalogCard, ZCCardRarity, type ZCDeckCard, type ZCUnitDefinition } from '../model/ZCCombatCatalog';
 import { ZCActionFailureReason, ZCBuildingType, ZCGameStatus } from '../model/ZCGameTypes';
+import { buildEnemySeatOrder } from '../model/ZCDamageStats';
 import { ZCGameModel } from '../model/ZCGameModel';
 import { ZCOwner, ZCCityMode } from '../model/ZCMapConfig';
 import { captureZCMatchConfig, type ZCMatchConfig } from '../model/ZCMatchConfig';
 import { ZC_MONSTER_FOCUS_TOAST } from '../model/ZCMonsterPresentation';
-import { buildRankSeats } from '../model/ZCRankBoard';
+import { buildRankSeats, type IRankSeat } from '../model/ZCRankBoard';
 import { createSeededRandom } from '../model/ZCSeededRandom';
 import { buildSettlementMvp, type IZCSettlementMvp, type IZCSettlementMvpCard } from '../model/ZCSettlementMvp';
 import { resolveZCMapResources, resolveZCSpawnMatchConfig, ZCSpawnSelection } from '../model/ZCSpawnSelection';
@@ -556,9 +557,11 @@ export class ZCBattleRuntimeController extends ControllerBase {
             // 入口声明的 battleType 优先（宝箱栏 1002 / PVP 1001）；只给 slgBattleType 的老入口与领地 PVE 各留退路。
             battleType: entry.battleType ?? entry.slgBattleType ?? (entry.pveContext ? ZC_BATTLE_TYPE_CHAPTER : null),
             rank: rankSeats.length >= 3 ? { seats: rankSeats, profiles } : null,
-            // MVP：赢家阵营输出最高的卡（骨骼模型 + 卡名 + 输出/承伤占比）。
+            // MVP：本机玩家自己阵容里输出最高的卡（骨骼模型 + 卡名 + 输出/承伤占比）。
             mvp: this.settlementMvp(),
-            units: this.damageUnits(), seats: this.damageSeats(),
+            units: this.damageUnits(),
+            // 「查看完整队伍」的敌方玩家顺序：名次高的在前，名次并列时先被拆光的在前。
+            seats: { ...this.damageSeats(), enemyOrder: this.settlementEnemyOrder(rankSeats) },
         });
     }
     private async onOpenGuide(): Promise<void> {
@@ -602,28 +605,79 @@ export class ZCBattleRuntimeController extends ControllerBase {
         }
     }
     /**
-     * 本局结算 MVP：赢家阵营里 `damageCards` 输出最高的那张卡。
+     * 本局结算 MVP：**本机玩家自己阵容里**输出最高的那张卡（输了也评自己的输出王，与胜方无关）。
      *
      * 名称 / 骨骼模型 / 原始尺寸取本局生效的 `ZCUnitDefinition`；等级来自 `entry.heroLevels`
-     * （本地局没有时不显示等级行）。选人规则在 `buildSettlementMvp`，这里只做卡片行翻译。
+     * （本地局没有时不显示等级行）。玩家翻出了牌但一张都没造成伤害时，用**翻出的牌**站台
+     * （多张按品阶 → 等级 → 兵种 id 降序挑）；连牌都没翻才用阵容第一张卡兜底。
+     * 选人规则在 `buildSettlementMvp`，这里只做卡片行翻译。
     */
     private settlementMvp(): IZCSettlementMvp | null {
         const model = this.model, entry = this.entry;
         if (!model || !entry) return null;
         const levels = new Map(entry.heroLevels ?? []);
-        const cards: IZCSettlementMvpCard[] = model.damageCards.map((card) => {
-            const definition = model.effectiveDefinitionForUnit(card.owner, card.unitId);
+        const config = entry.matchConfig;
+        const deckOf = (owner: ZCOwner): readonly ZCDeckCard[] => config.ownerDecks?.[owner]
+            ?? (owner === ZCOwner.Player ? config.playerDeck : config.enemyDeck);
+        const translate = (
+            owner: ZCOwner, unitId: string, cardId: string, damage: number, damageTaken: number,
+        ): IZCSettlementMvpCard => {
+            const definition = model.effectiveDefinitionForUnit(owner, unitId);
+            const deckCard = deckOf(owner).find(item => item.id === cardId) ?? findCatalogCard(cardId);
             return {
-                owner: card.owner, unitId: card.unitId, cardId: card.cardId,
-                name: definition.name, prefabPath: definition.prefabPath,
+                owner, unitId, cardId,
+                name: definition.name,
+                prefabPath: definition.prefabPath,
                 // 立绘位用收敛过的 `gameEndPrefabSize`：`prefabSize` 含补画布的虚大部分，
                 // 直接搬会成倍放大，把立绘框撑爆。
                 prefabSize: definition.gameEndPrefabSize,
-                damage: card.damage, damageTaken: card.damageTaken,
-                level: levels.get(card.owner)?.[card.unitId] ?? 0,
+                // 品阶只服务「无战绩并列筛选」：席位卡池优先，其次卡目录，查不到按最低。
+                rarity: deckCard?.rarity ?? definition.rarity ?? ZCCardRarity.Green,
+                damage, damageTaken,
+                level: levels.get(owner)?.[unitId] ?? 0,
             };
-        });
-        return buildSettlementMvp(cards, model.winner);
+        };
+        const cards: IZCSettlementMvpCard[] = model.damageCards.map(card => (
+            translate(card.owner, card.unitId, card.cardId, card.damage, card.damageTaken)
+        ));
+        // 翻出来但全场 0 伤害的牌不进账本（桶只在出伤/承伤时建）⇒ 补一行 0 数据，
+        // 让它能候选；补的伤害/承伤都是 0，不动百分比分母。
+        const counted = new Set(model.damageCards.map(card => `${card.owner}:${card.cardId}`));
+        for (const card of model.playedCards) {
+            if (card.owner !== ZCOwner.Player || !card.unitId) continue;
+            if (counted.has(`${card.owner}:${card.cardId}`)) continue;
+            cards.push(translate(card.owner, card.unitId, card.cardId, 0, 0));
+        }
+        return buildSettlementMvp(cards, this.settlementMvpFallbackCard());
+    }
+
+    /**
+     * MVP 兜底卡：玩家一张卡都没翻（逐卡统计里没有自己这一席）时站台用的**阵容第一张卡**。
+     *
+     * 取第一张有 `unitId` 的卡 —— 纯建筑卡没有骨骼模型，站上去只会是个空框；
+     * 实在一张兵卡都没配才退回 `deck[0]`（只出名字，`prefabPath` 留空由页面收起立绘位）。
+     */
+    private settlementMvpFallbackCard(): IZCSettlementMvpCard | null {
+        const model = this.model, entry = this.entry;
+        if (!model || !entry) return null;
+        const config = entry.matchConfig;
+        const deck = config.ownerDecks?.[ZCOwner.Player] ?? config.playerDeck;
+        const deckCard = deck.find(card => !!card.unitId) ?? deck[0];
+        if (!deckCard) return null;
+        const unitId = deckCard.unitId ? String(deckCard.unitId) : '';
+        const definition = unitId ? model.effectiveDefinitionForUnit(ZCOwner.Player, unitId) : null;
+        return {
+            owner: ZCOwner.Player,
+            unitId,
+            cardId: deckCard.id,
+            name: definition?.name || deckCard.name || deckCard.id,
+            prefabPath: definition?.prefabPath ?? '',
+            // 与逐卡统计同口径：立绘位按收敛过的 `gameEndPrefabSize` 摆。
+            prefabSize: definition?.gameEndPrefabSize ?? deckCard.prefabSize,
+            rarity: deckCard.rarity ?? definition?.rarity ?? ZCCardRarity.Green,
+            damage: 0, damageTaken: 0,
+            level: new Map(entry.heroLevels ?? []).get(ZCOwner.Player)?.[deckCard.id] ?? 0,
+        };
     }
     /**
      * 本局逐单位（卡）战斗数据：`damageCards` + 阵容里还没出伤害的卡 → 可展示行。
@@ -684,6 +738,20 @@ export class ZCBattleRuntimeController extends ControllerBase {
         const model = this.model, entry = this.entry;
         if (!model || !entry) return { owners: [], profiles: new Map() };
         return { owners: model.owners, profiles: new Map(entry.seatProfiles) };
+    }
+    /**
+     * 结算期「查看完整队伍」的敌方玩家展示顺序。
+     *
+     * 名次取结算前那份排行榜（≥3 人局才有，2 人局只有 1 个敌方、排不排都一样）；
+     * 名次并列时按 `defeatedOrder`（先被拆光的在前）。没有名次表就返回 `undefined`，
+     * 面板退回席位序 —— 运行期实时统计也走这条，比赛中还没有「最终名次」。
+     */
+    private settlementEnemyOrder(rankSeats: readonly IRankSeat[]): readonly ZCOwner[] | undefined {
+        const model = this.model;
+        if (!model || !rankSeats.length) return undefined;
+        const ranks = new Map(rankSeats.map(seat => [seat.owner, seat.rank] as const));
+        return buildEnemySeatOrder(
+            model.owners.filter(owner => owner !== ZCOwner.Player), ranks, model.defeatedOrder);
     }
     private refreshDamageStats(): void {
         if (!this.damageActive) return;

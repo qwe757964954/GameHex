@@ -108,7 +108,9 @@ export interface IMainTaskSnapshot {
     readonly visible: boolean;
     /** 红点亮不亮。 */
     readonly showRedDot: boolean;
-    /** 跳转 id；本工程只留接线口，见 `MAIN_TASK_TEXTS.jumpNotWired`。 */
+    /** 任务类型；领地任务按当前任务目标优先导航。 */
+    readonly targetType: number;
+    /** 配表跳转 id。 */
     readonly goto: number;
 }
 
@@ -234,6 +236,7 @@ function emptyFirstSnapshot(): IMainTaskSnapshot {
         canClaim: false,
         visible: false,
         showRedDot: false,
+        targetType: 0,
         goto: 0,
     };
 }
@@ -349,6 +352,7 @@ class MainTaskRepositoryImpl implements IMainTaskRepository {
             canClaim: canClaimOf(pick.state.rewardState),
             visible: true,
             showRedDot: redDotVisibleOf(pick.state.rewardState),
+            targetType: pick.row.targetType,
             goto: pick.row.goto,
         };
     }

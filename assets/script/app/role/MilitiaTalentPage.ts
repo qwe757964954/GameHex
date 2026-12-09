@@ -373,8 +373,8 @@ export class MilitiaTalentPage extends PopupBase {
         this.skillDesc.string = detail.effectDesc;
         const cachedIcon = this.iconFrames.get(detail.iconKey) ?? null;
         this.skillIcon.spriteFrame = cachedIcon;
-        this.goldCost.render(this.goldFrame, detail.goldOwned, detail.goldNeed);
-        this.itemCost.render(null, detail.itemOwned, detail.itemNeed);
+        this.goldCost.render(this.goldFrame, detail.goldOwned, detail.goldNeed, detail.goldEnough);
+        this.itemCost.render(null, detail.itemOwned, detail.itemNeed, detail.itemEnough);
         this.renderInfoVisibility();
 
         const [icon, itemFrame] = await Promise.all([
@@ -383,7 +383,7 @@ export class MilitiaTalentPage extends PopupBase {
         ]);
         if (!this.isValid || context.cancelled || this.detail !== detail) return;
         this.skillIcon.spriteFrame = icon;
-        this.itemCost.render(itemFrame, detail.itemOwned, detail.itemNeed);
+        this.itemCost.render(itemFrame, detail.itemOwned, detail.itemNeed, detail.itemEnough);
     }
 
     /** 关掉详情（老端 `closeInfo`）。 */

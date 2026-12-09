@@ -530,6 +530,8 @@ export enum BigMapRejectCode {
     CoinNotEnough = 15,
     /** 配表 / 存档 / 入参错误：`detail` 只进日志。 */
     Internal = 16,
+    /** 目标格还没解锁（建造区随已建建筑数量逐格开放）。 */
+    PlotLocked = 17,
 }
 
 export type IBigMapReject =
@@ -548,6 +550,7 @@ export type IBigMapReject =
     | { readonly code: BigMapRejectCode.PreBuildGate; readonly name: string; readonly level: number }
     | { readonly code: BigMapRejectCode.QueueIdle }
     | { readonly code: BigMapRejectCode.CoinNotEnough; readonly need: number }
+    | { readonly code: BigMapRejectCode.PlotLocked }
     | { readonly code: BigMapRejectCode.Internal; readonly detail: string };
 
 /** 统一的动作结果：成功可带新状态，失败给原因码，不含玩家文案。 */

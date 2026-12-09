@@ -53815,6 +53815,7 @@ SlgGameCameRoleInfo.prototype.img = $util.Long ? $util.Long.fromBits(0,0,true) :
 SlgGameCameRoleInfo.prototype.defenseHp = 0;
 SlgGameCameRoleInfo.prototype.pos = 0;
 SlgGameCameRoleInfo.prototype.buildLevel = 0;
+SlgGameCameRoleInfo.prototype.buildSkin = 0;
 SlgGameCameRoleInfo.create = function create(properties) {
 return new SlgGameCameRoleInfo(properties);
 };
@@ -53832,6 +53833,8 @@ writer.uint32(  32).uint64(message.img);
 writer.uint32(  40).uint32(message.defenseHp);
 writer.uint32(  48).uint32(message.pos);
 writer.uint32(  56).uint32(message.buildLevel);
+if (message.buildSkin != null && Object.hasOwnProperty.call(message, "buildSkin"))
+writer.uint32(  64).uint32(message.buildSkin);
 return writer;
 };
 SlgGameCameRoleInfo.decode = function decode(reader, length, error, long) {
@@ -53873,6 +53876,10 @@ break;
 }
 case 7: {
 message.buildLevel = reader.uint32();
+break;
+}
+case 8: {
+message.buildSkin = reader.uint32();
 break;
 }
 default:
@@ -58812,6 +58819,1768 @@ return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdPvpTreasureUpStarRspMsg";
 };
 return CmdPvpTreasureUpStarRspMsg;
 })();
+cmd.CmdRankMatchTargetType = (function() {
+const valuesById = {}, values = Object.create(valuesById);
+values[valuesById[1] = "RANK_MATCH_TARGET_REAL"] = 1;
+values[valuesById[2] = "RANK_MATCH_TARGET_NPC"] = 2;
+return values;
+})();
+cmd.CmdRankMatchReportType = (function() {
+const valuesById = {}, values = Object.create(valuesById);
+values[valuesById[1] = "RANK_MATCH_REPORT_ATTACK"] = 1;
+values[valuesById[2] = "RANK_MATCH_REPORT_DEFEND"] = 2;
+return values;
+})();
+cmd.CmdRankMatchDefenseInfo = (function() {
+function CmdRankMatchDefenseInfo(properties) {
+this.heroIds = [];
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchDefenseInfo.prototype.heroIds = $util.emptyArray;
+CmdRankMatchDefenseInfo.prototype.artifactId = 0;
+CmdRankMatchDefenseInfo.prototype.artifactLevel = 0;
+CmdRankMatchDefenseInfo.prototype.wallLevel = 0;
+CmdRankMatchDefenseInfo.prototype.power = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+CmdRankMatchDefenseInfo.create = function create(properties) {
+return new CmdRankMatchDefenseInfo(properties);
+};
+CmdRankMatchDefenseInfo.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.heroIds != null && message.heroIds.length)
+for (let i = 0; i < message.heroIds.length; ++i)
+writer.uint32(  8).uint32(message.heroIds[i]);
+if (message.artifactId != null && Object.hasOwnProperty.call(message, "artifactId"))
+writer.uint32(  16).uint32(message.artifactId);
+if (message.artifactLevel != null && Object.hasOwnProperty.call(message, "artifactLevel"))
+writer.uint32(  24).uint32(message.artifactLevel);
+if (message.wallLevel != null && Object.hasOwnProperty.call(message, "wallLevel"))
+writer.uint32(  32).uint32(message.wallLevel);
+if (message.power != null && Object.hasOwnProperty.call(message, "power"))
+writer.uint32(  40).uint64(message.power);
+return writer;
+};
+CmdRankMatchDefenseInfo.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+if (!(message.heroIds && message.heroIds.length))
+message.heroIds = [];
+if ((tag & 7) === 2) {
+let end2 = reader.uint32() + reader.pos;
+while (reader.pos < end2)
+message.heroIds.push(reader.uint32());
+} else
+message.heroIds.push(reader.uint32());
+break;
+}
+case 2: {
+message.artifactId = reader.uint32();
+break;
+}
+case 3: {
+message.artifactLevel = reader.uint32();
+break;
+}
+case 4: {
+message.wallLevel = reader.uint32();
+break;
+}
+case 5: {
+message.power = reader.uint64();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdRankMatchDefenseInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo";
+};
+return CmdRankMatchDefenseInfo;
+})();
+cmd.CmdRankMatchData = (function() {
+function CmdRankMatchData(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchData.prototype.point = 0;
+CmdRankMatchData.prototype.rank = 0;
+CmdRankMatchData.prototype.gradeId = 0;
+CmdRankMatchData.prototype.titleId = 0;
+CmdRankMatchData.prototype.seasonId = 0;
+CmdRankMatchData.prototype.seasonEndTime = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+CmdRankMatchData.prototype.bestRank = 0;
+CmdRankMatchData.prototype.unlocked = false;
+CmdRankMatchData.prototype.winCount = 0;
+CmdRankMatchData.prototype.loseCount = 0;
+CmdRankMatchData.prototype.challengeLeft = 0;
+CmdRankMatchData.prototype.defense = null;
+CmdRankMatchData.create = function create(properties) {
+return new CmdRankMatchData(properties);
+};
+CmdRankMatchData.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.point);
+writer.uint32(  16).uint32(message.rank);
+writer.uint32(  24).uint32(message.gradeId);
+writer.uint32(  32).uint32(message.titleId);
+writer.uint32(  40).uint32(message.seasonId);
+writer.uint32(  48).uint64(message.seasonEndTime);
+writer.uint32(  56).uint32(message.bestRank);
+writer.uint32(  64).bool(message.unlocked);
+writer.uint32(  72).uint32(message.winCount);
+writer.uint32(  80).uint32(message.loseCount);
+writer.uint32(  88).uint32(message.challengeLeft);
+if (message.defense != null && Object.hasOwnProperty.call(message, "defense"))
+$root.com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo.encode(message.defense, writer.uint32(  98).fork(), q + 1).ldelim();
+return writer;
+};
+CmdRankMatchData.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchData();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.point = reader.uint32();
+break;
+}
+case 2: {
+message.rank = reader.uint32();
+break;
+}
+case 3: {
+message.gradeId = reader.uint32();
+break;
+}
+case 4: {
+message.titleId = reader.uint32();
+break;
+}
+case 5: {
+message.seasonId = reader.uint32();
+break;
+}
+case 6: {
+message.seasonEndTime = reader.uint64();
+break;
+}
+case 7: {
+message.bestRank = reader.uint32();
+break;
+}
+case 8: {
+message.unlocked = reader.bool();
+break;
+}
+case 9: {
+message.winCount = reader.uint32();
+break;
+}
+case 10: {
+message.loseCount = reader.uint32();
+break;
+}
+case 11: {
+message.challengeLeft = reader.uint32();
+break;
+}
+case 12: {
+message.defense = $root.com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo.decode(reader, reader.uint32(), undefined, long + 1);
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("point"))
+throw $util.ProtocolError("missing required 'point'", { instance: message });
+if (!message.hasOwnProperty("rank"))
+throw $util.ProtocolError("missing required 'rank'", { instance: message });
+if (!message.hasOwnProperty("gradeId"))
+throw $util.ProtocolError("missing required 'gradeId'", { instance: message });
+if (!message.hasOwnProperty("titleId"))
+throw $util.ProtocolError("missing required 'titleId'", { instance: message });
+if (!message.hasOwnProperty("seasonId"))
+throw $util.ProtocolError("missing required 'seasonId'", { instance: message });
+if (!message.hasOwnProperty("seasonEndTime"))
+throw $util.ProtocolError("missing required 'seasonEndTime'", { instance: message });
+if (!message.hasOwnProperty("bestRank"))
+throw $util.ProtocolError("missing required 'bestRank'", { instance: message });
+if (!message.hasOwnProperty("unlocked"))
+throw $util.ProtocolError("missing required 'unlocked'", { instance: message });
+if (!message.hasOwnProperty("winCount"))
+throw $util.ProtocolError("missing required 'winCount'", { instance: message });
+if (!message.hasOwnProperty("loseCount"))
+throw $util.ProtocolError("missing required 'loseCount'", { instance: message });
+if (!message.hasOwnProperty("challengeLeft"))
+throw $util.ProtocolError("missing required 'challengeLeft'", { instance: message });
+return message;
+};
+CmdRankMatchData.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchData";
+};
+return CmdRankMatchData;
+})();
+cmd.CmdRankMatchTarget = (function() {
+function CmdRankMatchTarget(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchTarget.prototype.slot = 0;
+CmdRankMatchTarget.prototype.type = 0;
+CmdRankMatchTarget.prototype.uid = "";
+CmdRankMatchTarget.prototype.name = "";
+CmdRankMatchTarget.prototype.avatar = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+CmdRankMatchTarget.prototype.headFrame = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+CmdRankMatchTarget.prototype.gradeId = 0;
+CmdRankMatchTarget.prototype.point = 0;
+CmdRankMatchTarget.prototype.attack = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+CmdRankMatchTarget.prototype.power = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+CmdRankMatchTarget.prototype.expectScore = 0;
+CmdRankMatchTarget.prototype.canChallenge = false;
+CmdRankMatchTarget.create = function create(properties) {
+return new CmdRankMatchTarget(properties);
+};
+CmdRankMatchTarget.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.slot);
+writer.uint32(  16).uint32(message.type);
+if (message.uid != null && Object.hasOwnProperty.call(message, "uid"))
+writer.uint32(  26).string(message.uid);
+writer.uint32(  34).string(message.name);
+if (message.avatar != null && Object.hasOwnProperty.call(message, "avatar"))
+writer.uint32(  40).uint64(message.avatar);
+if (message.headFrame != null && Object.hasOwnProperty.call(message, "headFrame"))
+writer.uint32(  48).uint64(message.headFrame);
+writer.uint32(  56).uint32(message.gradeId);
+writer.uint32(  64).uint32(message.point);
+writer.uint32(  72).uint64(message.attack);
+writer.uint32(  80).uint64(message.power);
+writer.uint32(  88).uint32(message.expectScore);
+writer.uint32(  96).bool(message.canChallenge);
+return writer;
+};
+CmdRankMatchTarget.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchTarget();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.slot = reader.uint32();
+break;
+}
+case 2: {
+message.type = reader.uint32();
+break;
+}
+case 3: {
+message.uid = reader.string();
+break;
+}
+case 4: {
+message.name = reader.string();
+break;
+}
+case 5: {
+message.avatar = reader.uint64();
+break;
+}
+case 6: {
+message.headFrame = reader.uint64();
+break;
+}
+case 7: {
+message.gradeId = reader.uint32();
+break;
+}
+case 8: {
+message.point = reader.uint32();
+break;
+}
+case 9: {
+message.attack = reader.uint64();
+break;
+}
+case 10: {
+message.power = reader.uint64();
+break;
+}
+case 11: {
+message.expectScore = reader.uint32();
+break;
+}
+case 12: {
+message.canChallenge = reader.bool();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("slot"))
+throw $util.ProtocolError("missing required 'slot'", { instance: message });
+if (!message.hasOwnProperty("type"))
+throw $util.ProtocolError("missing required 'type'", { instance: message });
+if (!message.hasOwnProperty("name"))
+throw $util.ProtocolError("missing required 'name'", { instance: message });
+if (!message.hasOwnProperty("gradeId"))
+throw $util.ProtocolError("missing required 'gradeId'", { instance: message });
+if (!message.hasOwnProperty("point"))
+throw $util.ProtocolError("missing required 'point'", { instance: message });
+if (!message.hasOwnProperty("attack"))
+throw $util.ProtocolError("missing required 'attack'", { instance: message });
+if (!message.hasOwnProperty("power"))
+throw $util.ProtocolError("missing required 'power'", { instance: message });
+if (!message.hasOwnProperty("expectScore"))
+throw $util.ProtocolError("missing required 'expectScore'", { instance: message });
+if (!message.hasOwnProperty("canChallenge"))
+throw $util.ProtocolError("missing required 'canChallenge'", { instance: message });
+return message;
+};
+CmdRankMatchTarget.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchTarget";
+};
+return CmdRankMatchTarget;
+})();
+cmd.CmdRankMatchRankItem = (function() {
+function CmdRankMatchRankItem(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchRankItem.prototype.uid = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+CmdRankMatchRankItem.prototype.name = "";
+CmdRankMatchRankItem.prototype.avatar = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+CmdRankMatchRankItem.prototype.gradeId = 0;
+CmdRankMatchRankItem.prototype.point = 0;
+CmdRankMatchRankItem.prototype.rank = 0;
+CmdRankMatchRankItem.create = function create(properties) {
+return new CmdRankMatchRankItem(properties);
+};
+CmdRankMatchRankItem.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint64(message.uid);
+writer.uint32(  18).string(message.name);
+if (message.avatar != null && Object.hasOwnProperty.call(message, "avatar"))
+writer.uint32(  24).uint64(message.avatar);
+writer.uint32(  32).uint32(message.gradeId);
+writer.uint32(  40).uint32(message.point);
+writer.uint32(  48).uint32(message.rank);
+return writer;
+};
+CmdRankMatchRankItem.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchRankItem();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.uid = reader.uint64();
+break;
+}
+case 2: {
+message.name = reader.string();
+break;
+}
+case 3: {
+message.avatar = reader.uint64();
+break;
+}
+case 4: {
+message.gradeId = reader.uint32();
+break;
+}
+case 5: {
+message.point = reader.uint32();
+break;
+}
+case 6: {
+message.rank = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("uid"))
+throw $util.ProtocolError("missing required 'uid'", { instance: message });
+if (!message.hasOwnProperty("name"))
+throw $util.ProtocolError("missing required 'name'", { instance: message });
+if (!message.hasOwnProperty("gradeId"))
+throw $util.ProtocolError("missing required 'gradeId'", { instance: message });
+if (!message.hasOwnProperty("point"))
+throw $util.ProtocolError("missing required 'point'", { instance: message });
+if (!message.hasOwnProperty("rank"))
+throw $util.ProtocolError("missing required 'rank'", { instance: message });
+return message;
+};
+CmdRankMatchRankItem.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchRankItem";
+};
+return CmdRankMatchRankItem;
+})();
+cmd.CmdRankMatchBattleResultInfo = (function() {
+function CmdRankMatchBattleResultInfo(properties) {
+this.firstReward = [];
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchBattleResultInfo.prototype.scoreDelta = 0;
+CmdRankMatchBattleResultInfo.prototype.basePoint = 0;
+CmdRankMatchBattleResultInfo.prototype.targetType = 0;
+CmdRankMatchBattleResultInfo.prototype.newPoint = 0;
+CmdRankMatchBattleResultInfo.prototype.newRank = 0;
+CmdRankMatchBattleResultInfo.prototype.rankChange = 0;
+CmdRankMatchBattleResultInfo.prototype.newGradeId = 0;
+CmdRankMatchBattleResultInfo.prototype.isPromote = false;
+CmdRankMatchBattleResultInfo.prototype.firstReward = $util.emptyArray;
+CmdRankMatchBattleResultInfo.prototype.isUnlockFormal = false;
+CmdRankMatchBattleResultInfo.create = function create(properties) {
+return new CmdRankMatchBattleResultInfo(properties);
+};
+CmdRankMatchBattleResultInfo.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).sint32(message.scoreDelta);
+writer.uint32(  16).uint32(message.basePoint);
+writer.uint32(  24).uint32(message.targetType);
+writer.uint32(  32).uint32(message.newPoint);
+writer.uint32(  40).uint32(message.newRank);
+writer.uint32(  48).sint32(message.rankChange);
+writer.uint32(  56).uint32(message.newGradeId);
+writer.uint32(  64).bool(message.isPromote);
+if (message.firstReward != null && message.firstReward.length)
+for (let i = 0; i < message.firstReward.length; ++i)
+$root.com.xkhy.tafang.cmd.CmdGoods.encode(message.firstReward[i], writer.uint32(  74).fork(), q + 1).ldelim();
+writer.uint32(  80).bool(message.isUnlockFormal);
+return writer;
+};
+CmdRankMatchBattleResultInfo.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.scoreDelta = reader.sint32();
+break;
+}
+case 2: {
+message.basePoint = reader.uint32();
+break;
+}
+case 3: {
+message.targetType = reader.uint32();
+break;
+}
+case 4: {
+message.newPoint = reader.uint32();
+break;
+}
+case 5: {
+message.newRank = reader.uint32();
+break;
+}
+case 6: {
+message.rankChange = reader.sint32();
+break;
+}
+case 7: {
+message.newGradeId = reader.uint32();
+break;
+}
+case 8: {
+message.isPromote = reader.bool();
+break;
+}
+case 9: {
+if (!(message.firstReward && message.firstReward.length))
+message.firstReward = [];
+message.firstReward.push($root.com.xkhy.tafang.cmd.CmdGoods.decode(reader, reader.uint32(), undefined, long + 1));
+break;
+}
+case 10: {
+message.isUnlockFormal = reader.bool();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("scoreDelta"))
+throw $util.ProtocolError("missing required 'scoreDelta'", { instance: message });
+if (!message.hasOwnProperty("basePoint"))
+throw $util.ProtocolError("missing required 'basePoint'", { instance: message });
+if (!message.hasOwnProperty("targetType"))
+throw $util.ProtocolError("missing required 'targetType'", { instance: message });
+if (!message.hasOwnProperty("newPoint"))
+throw $util.ProtocolError("missing required 'newPoint'", { instance: message });
+if (!message.hasOwnProperty("newRank"))
+throw $util.ProtocolError("missing required 'newRank'", { instance: message });
+if (!message.hasOwnProperty("rankChange"))
+throw $util.ProtocolError("missing required 'rankChange'", { instance: message });
+if (!message.hasOwnProperty("newGradeId"))
+throw $util.ProtocolError("missing required 'newGradeId'", { instance: message });
+if (!message.hasOwnProperty("isPromote"))
+throw $util.ProtocolError("missing required 'isPromote'", { instance: message });
+if (!message.hasOwnProperty("isUnlockFormal"))
+throw $util.ProtocolError("missing required 'isUnlockFormal'", { instance: message });
+return message;
+};
+CmdRankMatchBattleResultInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchBattleResultInfo";
+};
+return CmdRankMatchBattleResultInfo;
+})();
+cmd.CmdRankMatchReport = (function() {
+function CmdRankMatchReport(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchReport.prototype.reportId = "";
+CmdRankMatchReport.prototype.type = 0;
+CmdRankMatchReport.prototype.oppUid = "";
+CmdRankMatchReport.prototype.oppName = "";
+CmdRankMatchReport.prototype.oppAvatar = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+CmdRankMatchReport.prototype.oppGradeId = 0;
+CmdRankMatchReport.prototype.oppAttack = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+CmdRankMatchReport.prototype.result = 0;
+CmdRankMatchReport.prototype.scoreDelta = 0;
+CmdRankMatchReport.prototype.rankBefore = 0;
+CmdRankMatchReport.prototype.rankAfter = 0;
+CmdRankMatchReport.prototype.replayId = "";
+CmdRankMatchReport.prototype.createTime = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+CmdRankMatchReport.create = function create(properties) {
+return new CmdRankMatchReport(properties);
+};
+CmdRankMatchReport.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  10).string(message.reportId);
+writer.uint32(  16).uint32(message.type);
+if (message.oppUid != null && Object.hasOwnProperty.call(message, "oppUid"))
+writer.uint32(  26).string(message.oppUid);
+writer.uint32(  34).string(message.oppName);
+if (message.oppAvatar != null && Object.hasOwnProperty.call(message, "oppAvatar"))
+writer.uint32(  40).uint64(message.oppAvatar);
+writer.uint32(  48).uint32(message.oppGradeId);
+writer.uint32(  56).uint64(message.oppAttack);
+writer.uint32(  64).uint32(message.result);
+writer.uint32(  72).sint32(message.scoreDelta);
+writer.uint32(  80).uint32(message.rankBefore);
+writer.uint32(  88).uint32(message.rankAfter);
+if (message.replayId != null && Object.hasOwnProperty.call(message, "replayId"))
+writer.uint32(  98).string(message.replayId);
+writer.uint32(  104).uint64(message.createTime);
+return writer;
+};
+CmdRankMatchReport.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchReport();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.reportId = reader.string();
+break;
+}
+case 2: {
+message.type = reader.uint32();
+break;
+}
+case 3: {
+message.oppUid = reader.string();
+break;
+}
+case 4: {
+message.oppName = reader.string();
+break;
+}
+case 5: {
+message.oppAvatar = reader.uint64();
+break;
+}
+case 6: {
+message.oppGradeId = reader.uint32();
+break;
+}
+case 7: {
+message.oppAttack = reader.uint64();
+break;
+}
+case 8: {
+message.result = reader.uint32();
+break;
+}
+case 9: {
+message.scoreDelta = reader.sint32();
+break;
+}
+case 10: {
+message.rankBefore = reader.uint32();
+break;
+}
+case 11: {
+message.rankAfter = reader.uint32();
+break;
+}
+case 12: {
+message.replayId = reader.string();
+break;
+}
+case 13: {
+message.createTime = reader.uint64();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("reportId"))
+throw $util.ProtocolError("missing required 'reportId'", { instance: message });
+if (!message.hasOwnProperty("type"))
+throw $util.ProtocolError("missing required 'type'", { instance: message });
+if (!message.hasOwnProperty("oppName"))
+throw $util.ProtocolError("missing required 'oppName'", { instance: message });
+if (!message.hasOwnProperty("oppGradeId"))
+throw $util.ProtocolError("missing required 'oppGradeId'", { instance: message });
+if (!message.hasOwnProperty("oppAttack"))
+throw $util.ProtocolError("missing required 'oppAttack'", { instance: message });
+if (!message.hasOwnProperty("result"))
+throw $util.ProtocolError("missing required 'result'", { instance: message });
+if (!message.hasOwnProperty("scoreDelta"))
+throw $util.ProtocolError("missing required 'scoreDelta'", { instance: message });
+if (!message.hasOwnProperty("rankBefore"))
+throw $util.ProtocolError("missing required 'rankBefore'", { instance: message });
+if (!message.hasOwnProperty("rankAfter"))
+throw $util.ProtocolError("missing required 'rankAfter'", { instance: message });
+if (!message.hasOwnProperty("createTime"))
+throw $util.ProtocolError("missing required 'createTime'", { instance: message });
+return message;
+};
+CmdRankMatchReport.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchReport";
+};
+return CmdRankMatchReport;
+})();
+cmd.CmdRankMatchSeasonInfo = (function() {
+function CmdRankMatchSeasonInfo(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchSeasonInfo.prototype.seasonId = 0;
+CmdRankMatchSeasonInfo.prototype.seasonEndTime = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+CmdRankMatchSeasonInfo.prototype.lastSeasonRank = 0;
+CmdRankMatchSeasonInfo.prototype.lastSeasonGradeId = 0;
+CmdRankMatchSeasonInfo.prototype.nextDailySettleTime = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+CmdRankMatchSeasonInfo.create = function create(properties) {
+return new CmdRankMatchSeasonInfo(properties);
+};
+CmdRankMatchSeasonInfo.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.seasonId);
+writer.uint32(  16).uint64(message.seasonEndTime);
+writer.uint32(  24).uint32(message.lastSeasonRank);
+writer.uint32(  32).uint32(message.lastSeasonGradeId);
+writer.uint32(  40).uint64(message.nextDailySettleTime);
+return writer;
+};
+CmdRankMatchSeasonInfo.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.seasonId = reader.uint32();
+break;
+}
+case 2: {
+message.seasonEndTime = reader.uint64();
+break;
+}
+case 3: {
+message.lastSeasonRank = reader.uint32();
+break;
+}
+case 4: {
+message.lastSeasonGradeId = reader.uint32();
+break;
+}
+case 5: {
+message.nextDailySettleTime = reader.uint64();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("seasonId"))
+throw $util.ProtocolError("missing required 'seasonId'", { instance: message });
+if (!message.hasOwnProperty("seasonEndTime"))
+throw $util.ProtocolError("missing required 'seasonEndTime'", { instance: message });
+if (!message.hasOwnProperty("lastSeasonRank"))
+throw $util.ProtocolError("missing required 'lastSeasonRank'", { instance: message });
+if (!message.hasOwnProperty("lastSeasonGradeId"))
+throw $util.ProtocolError("missing required 'lastSeasonGradeId'", { instance: message });
+if (!message.hasOwnProperty("nextDailySettleTime"))
+throw $util.ProtocolError("missing required 'nextDailySettleTime'", { instance: message });
+return message;
+};
+CmdRankMatchSeasonInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo";
+};
+return CmdRankMatchSeasonInfo;
+})();
+cmd.CmdRankMatchSlotTarget = (function() {
+function CmdRankMatchSlotTarget(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchSlotTarget.prototype.slot = 0;
+CmdRankMatchSlotTarget.prototype.target = null;
+CmdRankMatchSlotTarget.create = function create(properties) {
+return new CmdRankMatchSlotTarget(properties);
+};
+CmdRankMatchSlotTarget.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.slot);
+if (message.target != null && Object.hasOwnProperty.call(message, "target"))
+$root.com.xkhy.tafang.cmd.CmdRankMatchTarget.encode(message.target, writer.uint32(  18).fork(), q + 1).ldelim();
+return writer;
+};
+CmdRankMatchSlotTarget.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchSlotTarget();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.slot = reader.uint32();
+break;
+}
+case 2: {
+message.target = $root.com.xkhy.tafang.cmd.CmdRankMatchTarget.decode(reader, reader.uint32(), undefined, long + 1);
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("slot"))
+throw $util.ProtocolError("missing required 'slot'", { instance: message });
+return message;
+};
+CmdRankMatchSlotTarget.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchSlotTarget";
+};
+return CmdRankMatchSlotTarget;
+})();
+cmd.CmdRankMatchInfoReqMsg = (function() {
+function CmdRankMatchInfoReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchInfoReqMsg.create = function create(properties) {
+return new CmdRankMatchInfoReqMsg(properties);
+};
+CmdRankMatchInfoReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+return writer;
+};
+CmdRankMatchInfoReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchInfoReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdRankMatchInfoReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchInfoReqMsg";
+};
+return CmdRankMatchInfoReqMsg;
+})();
+cmd.CmdRankMatchInfoRspMsg = (function() {
+function CmdRankMatchInfoRspMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchInfoRspMsg.prototype.info = null;
+CmdRankMatchInfoRspMsg.create = function create(properties) {
+return new CmdRankMatchInfoRspMsg(properties);
+};
+CmdRankMatchInfoRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+$root.com.xkhy.tafang.cmd.CmdRankMatchData.encode(message.info, writer.uint32(  10).fork(), q + 1).ldelim();
+return writer;
+};
+CmdRankMatchInfoRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchInfoRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.info = $root.com.xkhy.tafang.cmd.CmdRankMatchData.decode(reader, reader.uint32(), undefined, long + 1);
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("info"))
+throw $util.ProtocolError("missing required 'info'", { instance: message });
+return message;
+};
+CmdRankMatchInfoRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchInfoRspMsg";
+};
+return CmdRankMatchInfoRspMsg;
+})();
+cmd.CmdRankMatchRankListReqMsg = (function() {
+function CmdRankMatchRankListReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchRankListReqMsg.prototype.page = 0;
+CmdRankMatchRankListReqMsg.prototype.size = 0;
+CmdRankMatchRankListReqMsg.create = function create(properties) {
+return new CmdRankMatchRankListReqMsg(properties);
+};
+CmdRankMatchRankListReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.page);
+writer.uint32(  16).uint32(message.size);
+return writer;
+};
+CmdRankMatchRankListReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.page = reader.uint32();
+break;
+}
+case 2: {
+message.size = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("page"))
+throw $util.ProtocolError("missing required 'page'", { instance: message });
+if (!message.hasOwnProperty("size"))
+throw $util.ProtocolError("missing required 'size'", { instance: message });
+return message;
+};
+CmdRankMatchRankListReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchRankListReqMsg";
+};
+return CmdRankMatchRankListReqMsg;
+})();
+cmd.CmdRankMatchRankListRspMsg = (function() {
+function CmdRankMatchRankListRspMsg(properties) {
+this.rankList = [];
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchRankListRspMsg.prototype.rankList = $util.emptyArray;
+CmdRankMatchRankListRspMsg.prototype.myRank = null;
+CmdRankMatchRankListRspMsg.create = function create(properties) {
+return new CmdRankMatchRankListRspMsg(properties);
+};
+CmdRankMatchRankListRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.rankList != null && message.rankList.length)
+for (let i = 0; i < message.rankList.length; ++i)
+$root.com.xkhy.tafang.cmd.CmdRankMatchRankItem.encode(message.rankList[i], writer.uint32(  10).fork(), q + 1).ldelim();
+$root.com.xkhy.tafang.cmd.CmdRankMatchRankItem.encode(message.myRank, writer.uint32(  18).fork(), q + 1).ldelim();
+return writer;
+};
+CmdRankMatchRankListRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+if (!(message.rankList && message.rankList.length))
+message.rankList = [];
+message.rankList.push($root.com.xkhy.tafang.cmd.CmdRankMatchRankItem.decode(reader, reader.uint32(), undefined, long + 1));
+break;
+}
+case 2: {
+message.myRank = $root.com.xkhy.tafang.cmd.CmdRankMatchRankItem.decode(reader, reader.uint32(), undefined, long + 1);
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("myRank"))
+throw $util.ProtocolError("missing required 'myRank'", { instance: message });
+return message;
+};
+CmdRankMatchRankListRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchRankListRspMsg";
+};
+return CmdRankMatchRankListRspMsg;
+})();
+cmd.CmdRankMatchListReqMsg = (function() {
+function CmdRankMatchListReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchListReqMsg.prototype.refresh = false;
+CmdRankMatchListReqMsg.create = function create(properties) {
+return new CmdRankMatchListReqMsg(properties);
+};
+CmdRankMatchListReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.refresh != null && Object.hasOwnProperty.call(message, "refresh"))
+writer.uint32(  8).bool(message.refresh);
+return writer;
+};
+CmdRankMatchListReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchListReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.refresh = reader.bool();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdRankMatchListReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchListReqMsg";
+};
+return CmdRankMatchListReqMsg;
+})();
+cmd.CmdRankMatchListRspMsg = (function() {
+function CmdRankMatchListRspMsg(properties) {
+this.targets = [];
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchListRspMsg.prototype.targets = $util.emptyArray;
+CmdRankMatchListRspMsg.prototype.batchVersion = 0;
+CmdRankMatchListRspMsg.prototype.freeRefreshLeft = 0;
+CmdRankMatchListRspMsg.prototype.costRefresh = 0;
+CmdRankMatchListRspMsg.prototype.challengeLeft = 0;
+CmdRankMatchListRspMsg.create = function create(properties) {
+return new CmdRankMatchListRspMsg(properties);
+};
+CmdRankMatchListRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.targets != null && message.targets.length)
+for (let i = 0; i < message.targets.length; ++i)
+$root.com.xkhy.tafang.cmd.CmdRankMatchTarget.encode(message.targets[i], writer.uint32(  10).fork(), q + 1).ldelim();
+writer.uint32(  16).uint32(message.batchVersion);
+writer.uint32(  24).uint32(message.freeRefreshLeft);
+writer.uint32(  32).uint32(message.costRefresh);
+writer.uint32(  40).uint32(message.challengeLeft);
+return writer;
+};
+CmdRankMatchListRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchListRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+if (!(message.targets && message.targets.length))
+message.targets = [];
+message.targets.push($root.com.xkhy.tafang.cmd.CmdRankMatchTarget.decode(reader, reader.uint32(), undefined, long + 1));
+break;
+}
+case 2: {
+message.batchVersion = reader.uint32();
+break;
+}
+case 3: {
+message.freeRefreshLeft = reader.uint32();
+break;
+}
+case 4: {
+message.costRefresh = reader.uint32();
+break;
+}
+case 5: {
+message.challengeLeft = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("batchVersion"))
+throw $util.ProtocolError("missing required 'batchVersion'", { instance: message });
+if (!message.hasOwnProperty("freeRefreshLeft"))
+throw $util.ProtocolError("missing required 'freeRefreshLeft'", { instance: message });
+if (!message.hasOwnProperty("costRefresh"))
+throw $util.ProtocolError("missing required 'costRefresh'", { instance: message });
+if (!message.hasOwnProperty("challengeLeft"))
+throw $util.ProtocolError("missing required 'challengeLeft'", { instance: message });
+return message;
+};
+CmdRankMatchListRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchListRspMsg";
+};
+return CmdRankMatchListRspMsg;
+})();
+cmd.CmdRankMatchReportReqMsg = (function() {
+function CmdRankMatchReportReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchReportReqMsg.prototype.type = 0;
+CmdRankMatchReportReqMsg.prototype.page = 0;
+CmdRankMatchReportReqMsg.prototype.size = 0;
+CmdRankMatchReportReqMsg.create = function create(properties) {
+return new CmdRankMatchReportReqMsg(properties);
+};
+CmdRankMatchReportReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.type);
+writer.uint32(  16).uint32(message.page);
+writer.uint32(  24).uint32(message.size);
+return writer;
+};
+CmdRankMatchReportReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.type = reader.uint32();
+break;
+}
+case 2: {
+message.page = reader.uint32();
+break;
+}
+case 3: {
+message.size = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("type"))
+throw $util.ProtocolError("missing required 'type'", { instance: message });
+if (!message.hasOwnProperty("page"))
+throw $util.ProtocolError("missing required 'page'", { instance: message });
+if (!message.hasOwnProperty("size"))
+throw $util.ProtocolError("missing required 'size'", { instance: message });
+return message;
+};
+CmdRankMatchReportReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchReportReqMsg";
+};
+return CmdRankMatchReportReqMsg;
+})();
+cmd.CmdRankMatchReportRspMsg = (function() {
+function CmdRankMatchReportRspMsg(properties) {
+this.reports = [];
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchReportRspMsg.prototype.reports = $util.emptyArray;
+CmdRankMatchReportRspMsg.create = function create(properties) {
+return new CmdRankMatchReportRspMsg(properties);
+};
+CmdRankMatchReportRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.reports != null && message.reports.length)
+for (let i = 0; i < message.reports.length; ++i)
+$root.com.xkhy.tafang.cmd.CmdRankMatchReport.encode(message.reports[i], writer.uint32(  10).fork(), q + 1).ldelim();
+return writer;
+};
+CmdRankMatchReportRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchReportRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+if (!(message.reports && message.reports.length))
+message.reports = [];
+message.reports.push($root.com.xkhy.tafang.cmd.CmdRankMatchReport.decode(reader, reader.uint32(), undefined, long + 1));
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdRankMatchReportRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchReportRspMsg";
+};
+return CmdRankMatchReportRspMsg;
+})();
+cmd.CmdRankMatchSeasonInfoReqMsg = (function() {
+function CmdRankMatchSeasonInfoReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchSeasonInfoReqMsg.create = function create(properties) {
+return new CmdRankMatchSeasonInfoReqMsg(properties);
+};
+CmdRankMatchSeasonInfoReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+return writer;
+};
+CmdRankMatchSeasonInfoReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdRankMatchSeasonInfoReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoReqMsg";
+};
+return CmdRankMatchSeasonInfoReqMsg;
+})();
+cmd.CmdRankMatchSeasonInfoRspMsg = (function() {
+function CmdRankMatchSeasonInfoRspMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchSeasonInfoRspMsg.prototype.info = null;
+CmdRankMatchSeasonInfoRspMsg.create = function create(properties) {
+return new CmdRankMatchSeasonInfoRspMsg(properties);
+};
+CmdRankMatchSeasonInfoRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+$root.com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo.encode(message.info, writer.uint32(  10).fork(), q + 1).ldelim();
+return writer;
+};
+CmdRankMatchSeasonInfoRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.info = $root.com.xkhy.tafang.cmd.CmdRankMatchSeasonInfo.decode(reader, reader.uint32(), undefined, long + 1);
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("info"))
+throw $util.ProtocolError("missing required 'info'", { instance: message });
+return message;
+};
+CmdRankMatchSeasonInfoRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchSeasonInfoRspMsg";
+};
+return CmdRankMatchSeasonInfoRspMsg;
+})();
+cmd.CmdRankMatchGradeUpBroMsg = (function() {
+function CmdRankMatchGradeUpBroMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchGradeUpBroMsg.prototype.oldGradeId = 0;
+CmdRankMatchGradeUpBroMsg.prototype.newGradeId = 0;
+CmdRankMatchGradeUpBroMsg.prototype.isGroupUp = false;
+CmdRankMatchGradeUpBroMsg.create = function create(properties) {
+return new CmdRankMatchGradeUpBroMsg(properties);
+};
+CmdRankMatchGradeUpBroMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.oldGradeId);
+writer.uint32(  16).uint32(message.newGradeId);
+writer.uint32(  24).bool(message.isGroupUp);
+return writer;
+};
+CmdRankMatchGradeUpBroMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.oldGradeId = reader.uint32();
+break;
+}
+case 2: {
+message.newGradeId = reader.uint32();
+break;
+}
+case 3: {
+message.isGroupUp = reader.bool();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("oldGradeId"))
+throw $util.ProtocolError("missing required 'oldGradeId'", { instance: message });
+if (!message.hasOwnProperty("newGradeId"))
+throw $util.ProtocolError("missing required 'newGradeId'", { instance: message });
+if (!message.hasOwnProperty("isGroupUp"))
+throw $util.ProtocolError("missing required 'isGroupUp'", { instance: message });
+return message;
+};
+CmdRankMatchGradeUpBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchGradeUpBroMsg";
+};
+return CmdRankMatchGradeUpBroMsg;
+})();
+cmd.CmdRankMatchFormalUnlockBroMsg = (function() {
+function CmdRankMatchFormalUnlockBroMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchFormalUnlockBroMsg.prototype.rank = 0;
+CmdRankMatchFormalUnlockBroMsg.create = function create(properties) {
+return new CmdRankMatchFormalUnlockBroMsg(properties);
+};
+CmdRankMatchFormalUnlockBroMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.rank);
+return writer;
+};
+CmdRankMatchFormalUnlockBroMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchFormalUnlockBroMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.rank = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("rank"))
+throw $util.ProtocolError("missing required 'rank'", { instance: message });
+return message;
+};
+CmdRankMatchFormalUnlockBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchFormalUnlockBroMsg";
+};
+return CmdRankMatchFormalUnlockBroMsg;
+})();
+cmd.CmdRankMatchRefreshBroMsg = (function() {
+function CmdRankMatchRefreshBroMsg(properties) {
+this.changed = [];
+this.npcTargets = [];
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchRefreshBroMsg.prototype.changed = $util.emptyArray;
+CmdRankMatchRefreshBroMsg.prototype.npcTargets = $util.emptyArray;
+CmdRankMatchRefreshBroMsg.create = function create(properties) {
+return new CmdRankMatchRefreshBroMsg(properties);
+};
+CmdRankMatchRefreshBroMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.changed != null && message.changed.length)
+for (let i = 0; i < message.changed.length; ++i)
+$root.com.xkhy.tafang.cmd.CmdRankMatchSlotTarget.encode(message.changed[i], writer.uint32(  10).fork(), q + 1).ldelim();
+if (message.npcTargets != null && message.npcTargets.length)
+for (let i = 0; i < message.npcTargets.length; ++i)
+$root.com.xkhy.tafang.cmd.CmdRankMatchSlotTarget.encode(message.npcTargets[i], writer.uint32(  18).fork(), q + 1).ldelim();
+return writer;
+};
+CmdRankMatchRefreshBroMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+if (!(message.changed && message.changed.length))
+message.changed = [];
+message.changed.push($root.com.xkhy.tafang.cmd.CmdRankMatchSlotTarget.decode(reader, reader.uint32(), undefined, long + 1));
+break;
+}
+case 2: {
+if (!(message.npcTargets && message.npcTargets.length))
+message.npcTargets = [];
+message.npcTargets.push($root.com.xkhy.tafang.cmd.CmdRankMatchSlotTarget.decode(reader, reader.uint32(), undefined, long + 1));
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdRankMatchRefreshBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchRefreshBroMsg";
+};
+return CmdRankMatchRefreshBroMsg;
+})();
+cmd.CmdRankMatchInvalidateBroMsg = (function() {
+function CmdRankMatchInvalidateBroMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdRankMatchInvalidateBroMsg.prototype.batchVersion = 0;
+CmdRankMatchInvalidateBroMsg.create = function create(properties) {
+return new CmdRankMatchInvalidateBroMsg(properties);
+};
+CmdRankMatchInvalidateBroMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.batchVersion);
+return writer;
+};
+CmdRankMatchInvalidateBroMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchInvalidateBroMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.batchVersion = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("batchVersion"))
+throw $util.ProtocolError("missing required 'batchVersion'", { instance: message });
+return message;
+};
+CmdRankMatchInvalidateBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchInvalidateBroMsg";
+};
+return CmdRankMatchInvalidateBroMsg;
+})();
 cmd.MessageId = (function() {
 const valuesById = {}, values = Object.create(valuesById);
 values[valuesById[1731012380] = "CmdTakeDayChallengeActRewardRspMsg"] = 1731012380;
@@ -59005,6 +60774,11 @@ values[valuesById[1676266192] = "CmdTowerDefenceInfoListRspMsg"] = 1676266192;
 values[valuesById[1161786350] = "CmdPvpTreasureInfoListRspMsg"] = 1161786350;
 values[valuesById[256551731] = "CmdPvpTreasureUpLevelRspMsg"] = 256551731;
 values[valuesById[1135289359] = "CmdPvpTreasureUpStarRspMsg"] = 1135289359;
+values[valuesById[1010837840] = "CmdRankMatchInfoRspMsg"] = 1010837840;
+values[valuesById[1716844436] = "CmdRankMatchRankListRspMsg"] = 1716844436;
+values[valuesById[171208352] = "CmdRankMatchListRspMsg"] = 171208352;
+values[valuesById[1229303542] = "CmdRankMatchReportRspMsg"] = 1229303542;
+values[valuesById[2097571149] = "CmdRankMatchSeasonInfoRspMsg"] = 2097571149;
 values[valuesById[345265589] = "CmdGetRankRspMsg"] = 345265589;
 values[valuesById[518424945] = "CmdGetChapterFirstPassListRspMsg"] = 518424945;
 values[valuesById[1035774786] = "CmdGetChapterFirstPassRewardRspMsg"] = 1035774786;

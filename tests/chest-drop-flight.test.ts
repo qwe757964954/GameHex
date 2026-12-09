@@ -1,3 +1,4 @@
+import * as territoryViewUtilSandbox from '../assets/script/app/territory/view/TerritoryViewUtil';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -243,8 +244,13 @@ test('守卫：MainPage 订阅边沿、飞行期压住绿点、落地激活 + �
     assert.match(page, /chestDropFlight\?\.step\(dt\)/);
     assert.match(page, /stepChestDropHit\(dt\)/);
     assert.match(page, /chestDropFlight\?\.dispose\(\)/);
-    assert.match(page, /getChildByName\('BottomNav'\)/, '顶层宿主必须认到 MainRoot');
-    assert.match(page, /tryStartChestDrop\(\);\s*\n\s*if \(MainPage\.chestEntryCelebrated\)/, '闸门晚到也要补起播');
+    assert.match(page, /setDropFxHost\(host:\s*Node \| null\):\s*void/);
+    assert.match(page, /if \(this\.dropFxHost\?\.isValid\) return this\.dropFxHost;/, '优先使用组合层注入的顶层宿主');
+    assert.match(readFileSync('assets/script/app/bootstrap/main/MainPageComposition.ts', 'utf8'),
+        /main\.setDropFxHost\(/, '组合层必须把顶层宿主注入 MainPage');
+    // 解锁这一拍既要补起播，也要拉战斗宝箱引导（`9-1`）—— 两者顺序固定，动画先起。
+    assert.match(page, /tryStartChestDrop\(\);\s*\n\s*this\.applyChestGuideOnUnlock\(wasUnlocked\);\s*\n\s*if \(MainPage\.chestEntryCelebrated\)/,
+        '闸门晚到也要补起播');
     assert.doesNotMatch(withoutComments(page), /cc\.tween/);
 });
 
@@ -315,6 +321,16 @@ function createPageHarness() {
             dispose(): void {}
         } };
         if (name === './MainHudIntro') return { playMainHudIntro: () => false, prepareMainHudIntro: () => false };
+        // 入口金光特效（第 147 批）与摇晃同源起停；本条只验掉落飞行，给一个只记开关的桩
+        // —— 但必须存在：`renderChests` 每次刷新都会走到它。
+        if (name === './ChestEntryFx') return { ChestEntryFx: class {
+            ready = false;
+            constructor(readonly entry: unknown) {}
+            get isPlaying(): boolean { return this.ready; }
+            setReady(active: boolean): void { this.ready = active === true; }
+            step(): void {}
+            dispose(): void { this.ready = false; }
+        } };
         if (name === '../../framework/ui/PopupManager') return { PopupManager: { inst: { get: () => null } } };
         if (name === '../net/CacheMgr') return { CacheMgr: { instance: {
             setEventUpdate: () => undefined, removeEventUpdate: () => undefined,
@@ -330,25 +346,24 @@ function createPageHarness() {
         const cells = Array.from({ length: chestTypes.CHEST_SLOT_COUNT }, () => ({
             spriteFrame: null as unknown, node: { active: true },
         }));
-        // 让 `chestDropFxRoot()` 走到「认出 MainRoot」那条分支。
-        const mainRoot = { getChildByName: (child: string) => (child === 'BottomNav' ? {} : null), parent: null };
+        const mainRoot = { isValid: true, getChildByName: (child: string) => (child === 'BottomNav' ? {} : null), parent: null };
         const content = { parent: mainRoot, getChildByName: () => null };
         const arena = { parent: content, getChildByName: () => null };
+        const toggleTransform = {
+            isValid: true,
+            convertToWorldSpaceAR: () => ({ x: 289.5, y: -335.5 }),
+        };
+        const toggleSprite = { spriteFrame: 'hud_chest' };
         const toggle = {
             active: true,
             isValid: true,
             scale: { x: 1, y: 1 },
-            getComponent: (kind: unknown) => {
-                if (kind === 'UITransform') {
-                    return { convertToWorldSpaceAR: () => ({ x: 289.5, y: -335.5 }) };
-                }
-                if (kind === 'Sprite') return { spriteFrame: 'hud_chest' };
-                return null;
-            },
             setScale(x: number, y: number) { scales.push({ x, y }); },
         };
         Object.assign(instance, {
             isValid: true, node: arena, chestToggle: toggle,
+            chestToggleTransform: toggleTransform,
+            chestToggleSprite: toggleSprite,
             chestCell0: cells[0], chestCell1: cells[1], chestCell2: cells[2], chestCell3: cells[3],
             chestCellFilled: 'green', chestCellEmpty: 'gray',
             chestEntryUnlocked: true,
@@ -356,6 +371,7 @@ function createPageHarness() {
             chestBar: { render() {}, setOpen() {} },
             schedule() {}, unschedule() {},
         });
+        instance.setDropFxHost(mainRoot);
         return {
             page: instance,
             colors: () => cells.map((cell) => cell.spriteFrame),

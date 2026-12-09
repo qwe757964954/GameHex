@@ -16,6 +16,8 @@ export interface IBigMapBattleReady {
 export enum BigMapIntent {
     WorldTap = 'worldTap',
     PlotTap = 'plotTap',
+    /** 放置确认：松手只吸附落点，点这颗 ✓ 才真正落位（建造 / 搬移共用）。 */
+    PlaceConfirm = 'placeConfirm',
     Build = 'build',
     Harvest = 'harvest',
     MoveBegin = 'moveBegin',
@@ -41,7 +43,7 @@ export type BigMapIntentEvent =
     | { readonly kind: BigMapIntent.MoveBegin; readonly instanceId: number }
     | { readonly kind: BigMapIntent.VisibleCamps; readonly campIds: readonly number[] }
     | { readonly kind: BigMapIntent.Mode; readonly mode: BigMapMode }
-    | { readonly kind: BigMapIntent.Primary | BigMapIntent.Secondary | BigMapIntent.Clear | BigMapIntent.ToggleBuildMenu | BigMapIntent.CloseBuildMenu | BigMapIntent.HarvestAll }
+    | { readonly kind: BigMapIntent.Primary | BigMapIntent.Secondary | BigMapIntent.Clear | BigMapIntent.ToggleBuildMenu | BigMapIntent.CloseBuildMenu | BigMapIntent.HarvestAll | BigMapIntent.PlaceConfirm }
     /** 「探索」：选中并定位到当前可挑战、距离玩家基地最近的野怪。 */
     | { readonly kind: BigMapIntent.SearchMonster | BigMapIntent.CampRoles };
 

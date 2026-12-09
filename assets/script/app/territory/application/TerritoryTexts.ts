@@ -88,6 +88,15 @@ export const TERRITORY_TEXTS = {
     prerequisiteStageLocked: (names: string) => `${names} 关卡通关后解锁`,
     /** 前置是固定奖励宝箱（还没解锁 / 已解锁未领取，对玩家都是"没打开"）。 */
     prerequisiteChestLocked: '前置宝箱未打开',
+    /**
+     * 前置是**巡逻宝箱**：用表里的标题点名（`怪物宝箱1-1` = `monsterBox.monsterBoxName`）。
+     *
+     * 需求原话（2026-12-09）：「在解锁提示上使用该标题名字【通过 怪物宝箱1-1 解锁】」。
+     *
+     * 🔴 只有巡逻宝箱有标题：固定资源宝箱仍用 {@link prerequisiteChestLocked}（它表里没有名字）。
+     * 标题为空（表里没配）时也退回那一句 —— 宁可笼统，不许拼出「通过  解锁」。
+     */
+    prerequisitePatrolLocked: (name: string) => `通过 ${name} 解锁`,
     combatPowerNotEnough: '战力不足',
 
     // 地图上站点角标 / 底条
@@ -145,6 +154,8 @@ export const TERRITORY_TEXTS = {
     asyncPlayerChestReward: '获得 1 个卡牌宝箱',
     /** 开战按钮文案（设计稿原文）。 */
     asyncPlayerFight: '开始战斗',
+    /** 侦查按钮文案。 */
+    asyncPlayerScout: '侦查',
     /** 侦查按钮的暂未开放提示（协议未接，先给明确反馈，别做成点了没反应）。 */
     asyncPlayerScoutUnavailable: '侦查暂未开放，后续版本上线',
 

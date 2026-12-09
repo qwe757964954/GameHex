@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox';
+import { makeStationView } from './helpers/territory-station-fixtures';
 
 test('releasing the prelude keeps the active chapter switch locked', () => {
     const view = Object.create(loadTerritoryMapViewClass().prototype);
@@ -95,4 +96,57 @@ test('map destruction stops owned presentations without updating the page scroll
     });
     view.onDestroy();
     assert.deepEqual(calls.sort(), ['chest', 'overlay', 'reward layer']);
+});
+
+test('map destruction skips already-destroyed child stations and ghosts during bottom-up teardown', () => {
+    const View = loadTerritoryMapViewClass();
+    const view = new View();
+    const disposed: string[] = [];
+    view.stationViews.set(1, {
+        isValid: false,
+        node: null,
+        dispose: () => assert.fail('must not dispose already-destroyed station'),
+    });
+    view.stationViews.set(2, {
+        isValid: true,
+        dispose: () => disposed.push('station-2'),
+    });
+    view.startView = {
+        isValid: false,
+        node: null,
+        dispose: () => assert.fail('must not dispose already-destroyed startView'),
+    };
+    view.ghosts.views.set(3, {
+        isValid: false,
+        node: null,
+        dispose: () => assert.fail('must not dispose already-destroyed ghost'),
+    });
+
+    view.onDestroy();
+
+    assert.deepEqual(disposed, ['station-2']);
+    assert.equal(view.stationViews.size, 0);
+    assert.equal(view.startView, null);
+    assert.equal(view.ghosts.views.size, 0);
+});
+
+test('TerritoryStationView.dispose tolerates bottom-up onDestroy and nulled component references', () => {
+    const destroyed = makeStationView();
+    destroyed.view.onDestroy();
+    destroyed.view.button = null;
+    destroyed.view.levelBubbleButton = null;
+    destroyed.view.chestBubbleButton = null;
+    destroyed.view.iconSprite = null;
+    destroyed.view.captionSprite = null;
+    destroyed.view.captionLabel = null;
+    assert.doesNotThrow(() => destroyed.view.dispose());
+    assert.doesNotThrow(() => destroyed.view.setSpawnOpacity(1));
+
+    const partial = makeStationView();
+    partial.view.button = null;
+    partial.view.iconSprite = null;
+    partial.view.conditionChest = { node: null };
+    assert.doesNotThrow(() => partial.view.dispose());
+    assert.equal(partial.view.levelBubbleNode.listenerCount('click'), 0);
+    assert.equal(partial.view.chestBubbleNode.listenerCount('click'), 0);
 });

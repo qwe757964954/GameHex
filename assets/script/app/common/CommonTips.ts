@@ -83,7 +83,7 @@ export class CommonTips extends PopupBase {
     @property({ type: Node, tooltip: '按钮容器 Layout（取消按钮隐藏时自动重排）' })
     buttonLayout: Node = null!;
 
-    @property({ type: Sprite, tooltip: '弹窗主背景 bg_05' })
+    @property({ type: Sprite, tooltip: '弹窗主背景 bg_01' })
     panelBg: Sprite = null!;
 
     @property({ type: Sprite, tooltip: '标题栏底图 title_01' })

@@ -234,12 +234,16 @@ function compileTypedModifiers(
     for (const modifierId of modifierIds) {
         const record = catalogs.modifiers.get(modifierId);
         if (!record) throw new Error(`[ZCModifierRuntime] 找不到修改器 ${modifierId}`);
+        //  阵营宝石全表都是纯属性词条；带「添加技能 / 添加主公技」等行为操作的记录属于技能或塔天赋，
+        //  与宝石无关，整条跳过，避免把已知的非宝石词条报成「未适配」。
+        if (campGem && record.modify.some((operation) => operation.type !== '修改属性' && operation.type !== '替换属性')) {
+            continue;
+        }
         const reportUnsupported = (key: string) => {
             unsupported.add(campGem ? `${modifierId}:${key}` : key);
         };
         for (const operation of record.modify) {
             if (operation.type !== '修改属性' && operation.type !== '替换属性') {
-                if (campGem) reportUnsupported(operation.type);
                 continue;
             }
             if (!operation.data || typeof operation.data !== 'object' || Array.isArray(operation.data)) continue;

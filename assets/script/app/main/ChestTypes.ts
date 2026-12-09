@@ -55,6 +55,31 @@ export function chestEntryIdleShakeHinted(slots: readonly { readonly state: Ches
     return slots.some((slot) => slot.state === ChestSlotState.Ready);
 }
 
+/** 空槽位到几颗才催玩家「再去打一局」（需求 2026-12-09：**大于等于 2**）。 */
+export const CHEST_ENTRY_EMPTY_SHAKE_COUNT = 2;
+
+/**
+ * 空槽位够多 ⇒ 入口 icon 也该晃 —— 催玩家「还有位置，再去打一局拿宝箱」。
+ *
+ * 需求 2026-12-09：「战斗宝箱的空槽位大于等于 2 时，播放抖动动画」。
+ * 与 {@link chestEntryIdleShakeHinted} **分开两条判据**，别并成一个布尔：
+ * · 那条是「有东西可拿」（`Ready`），金光特效也只认它；
+ * · 这条是「有空位可打」（`Empty` 计数 ≥ {@link CHEST_ENTRY_EMPTY_SHAKE_COUNT}），
+ *   箱子全空时根本没有可开的箱子，给它挂金光会一直在闪。
+ *
+ * 纯函数、零 `cc`：阈值可传，单测直接枚举 0/1/2/3/4 个空槽。
+ */
+export function chestEntryEmptySlotsHinted(
+    slots: readonly { readonly state: ChestSlotState }[],
+    threshold = CHEST_ENTRY_EMPTY_SHAKE_COUNT,
+): boolean {
+    let empties = 0;
+    for (const slot of slots) {
+        if (slot.state === ChestSlotState.Empty) empties += 1;
+    }
+    return empties >= Math.max(1, threshold);
+}
+
 export function withChestActivationAvailability(
     slots: readonly Omit<IChestSlotData, 'canActivate'>[],
 ): readonly IChestSlotData[] {

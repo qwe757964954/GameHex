@@ -99,7 +99,8 @@ test('队列上限为配置值：初始 1 个，满了就排不进去', () => {
     const unlock = makeUnlockContext({ adventureChapter: 10 });
     let state = createBigMapBaseState(config, NOW);
     state = bigMapStartBuild(config, state, unlock, GRAIN_FIELD, bigMapPlotHexId(1, 1, 5), NOW).state!;
-    const second = bigMapCanPlace(config, state, unlock, WOOD_FIELD, bigMapPlotHexId(1, 2, 5));
+    // 第二个队列：落点取 11（(2,1)）—— 7 已被主城 3 格足迹占掉。
+    const second = bigMapCanPlace(config, state, unlock, WOOD_FIELD, bigMapPlotHexId(2, 1, 5));
     assert.equal(second.ok, false);
     assert.equal(second.reject.code, BigMapRejectCode.QueueFull);
 });
@@ -198,9 +199,10 @@ test('升级功能第 3 章才解锁，且受主城等级与前置建筑限制',
     assert.match(bigMapRejectText(missing.reject), /升到 1 级/);
 
     state = { ...state, res: { ...state.res, grain: 5000, wood: 5000, iron: 5000 } };
+    // 落点取已开放的空格：6 是 (1,1)，7 已属主城足迹，改 11 (2,1)。
     state = bigMapStartBuild(config, state, unlock, WOOD_FIELD, bigMapPlotHexId(1, 1, 5), NOW).state!;
     state = bigMapTick(config, state, NOW + 20).state;
-    state = bigMapStartBuild(config, state, unlock, IRON_FIELD, bigMapPlotHexId(1, 2, 5), NOW + 20).state!;
+    state = bigMapStartBuild(config, state, unlock, IRON_FIELD, bigMapPlotHexId(2, 1, 5), NOW + 20).state!;
     state = bigMapTick(config, state, NOW + 40).state;
 
     const ok = bigMapCanUpgrade(config, state, unlock, main.instanceId);
@@ -217,7 +219,7 @@ test('升级功能第 3 章才解锁，且受主城等级与前置建筑限制',
     // 其它建筑不能超过主城等级：把粮食田建出来（1 级），主城已 2 级，升 2 级应该放行。
     // 主城升级已把钱花掉大半，这里补足资源 —— 本用例验的是规则顺序，不是经济平衡。
     state = { ...state, res: { ...state.res, grain: 5000, wood: 5000, iron: 5000 } };
-    state = bigMapStartBuild(config, state, unlock, GRAIN_FIELD, bigMapPlotHexId(1, 3, 5), NOW + 200).state!;
+    state = bigMapStartBuild(config, state, unlock, GRAIN_FIELD, bigMapPlotHexId(2, 3, 5), NOW + 200).state!;
     state = bigMapTick(config, state, NOW + 220).state;
     const field = state.buildings.find((item) => item.buildingId === GRAIN_FIELD)!;
     assert.equal(bigMapCanUpgrade(config, state, unlock, field.instanceId).ok, true);
@@ -266,14 +268,16 @@ test('每座建筑上限 1：同类不同 id 各建一座，同一个 id 不能�
     let state = createBigMapBaseState(config, NOW);
     state = { ...state, queueUnlocked: config.queue.maxBuildQueue, res: { ...state.res, grain: 99999, wood: 99999, iron: 99999 } };
     const ids = [71002, 71003, 71004];
-    const cells = [bigMapPlotHexId(0, 0, 5), bigMapPlotHexId(0, 1, 5), bigMapPlotHexId(0, 2, 5)];
+    // 落点必须在「已开放的 9 格」内（中心 BFS：12,7,17,11,16,13,18,2,6），
+    // 主城占 12/7/17 三格后，11、16、13 是仅剩的相邻可用格。
+    const cells = [bigMapPlotHexId(2, 1, 5), bigMapPlotHexId(3, 1, 5), bigMapPlotHexId(2, 3, 5)];
     for (const [index, id] of ids.entries()) {
         const result = bigMapStartBuild(config, state, unlock, id, cells[index], NOW);
         assert.equal(result.ok, true);
         state = result.state!;
     }
     // 排队中也算数量：同一个 id 再排一座立刻被上限拦住。
-    const dup = bigMapCanPlace(config, state, unlock, 71002, bigMapPlotHexId(1, 0, 5));
+    const dup = bigMapCanPlace(config, state, unlock, 71002, bigMapPlotHexId(3, 3, 5));
     assert.equal(dup.ok, false);
     assert.equal(dup.reject.code, BigMapRejectCode.CountLimit);
     assert.match(bigMapRejectText(dup.reject), /最多建造 1 个/);
@@ -316,10 +320,10 @@ test('建造队列靠货币解锁，不来自建筑（文档口径）', () => {
     assert.equal(bigMapUnlockQueue(config, state).ok, false, '已到上限');
     assert.equal(bigMapUnlockQueue(config, state).reject.code, BigMapRejectCode.QueueFull);
 
-    // 真有两条能同时开工
+    // 真有两条能同时开工（落点在已开放的 9 格内，空地 ≠ 解锁格）
     state = { ...state, res: { ...state.res, grain: 9999, wood: 9999, iron: 9999 } };
-    state = bigMapStartBuild(config, state, unlock, GRAIN_FIELD, bigMapPlotHexId(0, 0, 5), NOW + 100).state!;
-    const parallel = bigMapStartBuild(config, state, unlock, WOOD_FIELD, bigMapPlotHexId(0, 1, 5), NOW + 100);
+    state = bigMapStartBuild(config, state, unlock, GRAIN_FIELD, bigMapPlotHexId(2, 1, 5), NOW + 100).state!;
+    const parallel = bigMapStartBuild(config, state, unlock, WOOD_FIELD, bigMapPlotHexId(3, 1, 5), NOW + 100);
     assert.equal(parallel.ok, true);
 });
 

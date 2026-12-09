@@ -259,9 +259,13 @@ test('结算页「查看完整队伍」用冻结的席位统计弹面板，重�
         // 结算请求带上本局统计（MVP 卡与「查看完整队伍」共用这一份）
         const request = h.requests[0];
         assert.ok(request.units, '结算请求必须带 units');
-        // 这一局没有伤害（夹具不打仗）⇒ 不出 MVP 卡，页面整组收起
-        assert.equal(request.mvp, null);
-        assert.equal((h.pages[0] as { mvp: unknown }).mvp, null);
+        // 这一局没有伤害（夹具不打仗）⇒ 按 2026-12-09 需求用**阵容第一张卡**兜底：
+        // 玩家一张卡都没翻也要有卡站台，输出/承伤按 0 展示，不再把 MVP 整组收起。
+        const mvp = request.mvp;
+        assert.ok(mvp, '一张卡都没翻也要出 MVP（阵容第一张卡兜底）');
+        assert.equal(mvp.unitId, '68001', '兜底卡 = 阵容第一张卡（豌豆游侠）');
+        assert.equal(mvp.dealtRateText, '0%');
+        assert.equal((h.pages[0] as { mvp: { unitId: string } }).mvp.unitId, '68001');
         EventMgr.instance.emit(ZCGameUiEvent.SettlementViewTeam);
         await flushRuntime();
         const opened = h.calls.filter(call => call.startsWith('viewTeam:'));
@@ -420,4 +424,42 @@ test('战斗统计 Prefab 绑定完整：双虚拟列表、两页签与面板内
     assert.equal(fill._type, 3, '进度条填充必须用 FILLED，按比例裁切');
     assert.equal(fill._fillType, 0);
     assert.equal(fill._fillRange, 1, '预制体默认满条，运行时 render 再按数据裁切');
+});
+
+/**
+ * 「查看完整队伍」敌方排序的第二关键字：死亡先后。
+ *
+ * 名次从结算前排行榜拿，死亡先后必须由模型自己在「该席位最后一座已开发建筑被拆」那一拍记下来 ——
+ * 结算期只读快照，事后推不出来（`ZCOutcomeSystem` 只判胜负，不留时刻）。
+ */
+test('死亡顺序：席位被拆光时记录先后，重开清零', () => {
+    const model = readFileSync('assets/script/app/zcds/model/ZCGameModel.ts', 'utf8');
+    assert.match(model, /private readonly defeatOrder: ZCOwner\[\] = \[\];/, '必须有个只增的先后队列');
+    assert.match(model, /get defeatedOrder\(\): readonly ZCOwner\[\] \{/, '结算侧要能只读拿到');
+    const record = model.indexOf('this.recordDefeat(defender);');
+    assert.ok(record > 0, '拆光那一刻必须记录');
+    assert.ok(record > model.indexOf('developedCount(defender) === 0'),
+        '必须挂在「已开发地块归零」分支里，不能每次拆建筑都记');
+    assert.ok(model.includes('if (this.defeatOrder.indexOf(owner) >= 0) return;'),
+        '同一席位只记首次（多座建筑同帧倒时不能重复入列）');
+    assert.ok(model.includes('this.defeatOrder.length = 0;'), '重开一局必须清零，否则上一局的顺序会带进来');
+});
+
+/**
+ * MVP 无战绩兜底的接线：模型给「翻出即算」的宽名单，控制器把它补进候选并带上品阶，
+ * 排序规则（品阶 → 等级 → 兵种 id 降序）在 `ZCSettlementMvp` 的纯函数里。
+ *
+ * 分开守的理由：控制器这层是私有方法 + 真实对局夹具，行为测试要造「翻出但 0 伤害」的局面
+ * 成本高；规则本身已有纯函数行为测试，这里只保证两个零件确实接上了。
+ */
+test('MVP 候选：控制器把玩家翻出的牌补进候选并带品阶', () => {
+    const runtime = readFileSync('assets/script/app/zcds/application/ZCBattleRuntimeController.ts', 'utf8');
+    assert.ok(runtime.includes('for (const card of model.playedCards)'),
+        '必须读 `playedCards`（账本只收出过伤/承伤的卡，翻出来 0 伤害的不在里面）');
+    assert.ok(runtime.includes('if (card.owner !== ZCOwner.Player || !card.unitId) continue;'),
+        '只补玩家这一席，且必须有兵种 id（纯建筑卡没有骨骼模型，站上去是空框）');
+    assert.ok(runtime.includes('rarity: deckCard?.rarity ?? definition.rarity ?? ZCCardRarity.Green'),
+        '品阶缺省按最低，查不到的卡不能在并列里占便宜');
+    assert.ok(runtime.includes('counted.has(`${card.owner}:${card.cardId}`)'),
+        '账本里已有行不重复补（同一张卡会出现两次、分母也重复）');
 });

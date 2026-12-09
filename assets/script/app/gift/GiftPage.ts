@@ -1,6 +1,7 @@
 import { _decorator, Button, Label, Node, SpriteFrame } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { COMMON_THEME_COLORS } from '../common/CommonTheme';
+import { JumpType, requestMainJump } from '../main/MainJump';
 import { loadArt } from '../card/CardLineupIcons';
 import { qualityFrameName } from '../common/QualityFrameArt';
 import {
@@ -498,14 +499,8 @@ export class GiftPage extends PopupBase {
         this.setHint(result === NetRequestStatus.Offline ? GIFT_TEXTS.offline : GIFT_TEXTS.failed, true);
     }
 
-    /**
-     * 「前往 / 去充值」。
-     *
-     * 老端这两个按钮都跳**商城**（`CtrlJumpView`）；Demo3.8 还没接商城路由 ——
-     * 按既定范式**不发请求、也不假装成功**，给一条明确提示（规则：不静默失败）。
-     */
     private onGotoRecharge(): void {
-        this.setHint(RECHARGE_TEXTS.gotoMissing, true);
+        requestMainJump(this, { goto: JumpType.Shop });
     }
 
     /**

@@ -10,6 +10,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox';
 import {
     TERRITORY_PAGE_BACKGROUND_MAX_TILES,
     TERRITORY_PAGE_BACKGROUND_STAGGER_MAX,
@@ -98,7 +99,7 @@ test('A4 入参不合法 / 块数超上限 ⇒ 空数组（宁可不铺，也不
 });
 
 test('B1 地图视图：页面底图层挂**页面根第 0 个孩子**，且每帧镜像世界变换', () => {
-    assert.match(VIEW_SRC, /export const TERRITORY_PAGE_BACKGROUND_NODE = 'PageBackground'/);
+    assert.match(VIEW_SRC, /const TERRITORY_PAGE_BACKGROUND_NODE = 'PageBackground'/);
     assert.match(VIEW_SRC, /page\.insertChild\(layer, 0\)/, '必须插在页面第 0 位（否则被 MapViewport 盖住）');
     assert.match(VIEW_SRC, /layer\.setWorldPosition\(position\.x, position\.y, position\.z\)/);
     assert.match(VIEW_SRC, /layer\.setWorldScale\(scale\.x, scale\.y, scale\.z\)/);
@@ -121,4 +122,46 @@ test('B2 底部补云带已彻底拆掉（云视图 / 云模型 / 页面都不�
     }
     assert.doesNotMatch(CLOUD_MODEL_SRC, /territoryCloudBottomStripPoints/, '底部补云带格点函数应已删除');
     assert.doesNotMatch(VIEW_SRC, /setBottomCloudFillVisible/, '地图视图不再转发"底栏收起"开关');
+});
+
+test('B3 rebuildPageBackground 瓦片回池后再次扩容必须重新激活并复用 Sprite/UITransform', () => {
+    const View = loadTerritoryMapViewClass();
+    const view: any = new View();
+    const pageNode: any = {
+        layer: 33554432,
+        children: [],
+        insertChild(child: any, index: number) {
+            child.parent = this;
+            this.children.splice(index, 0, child);
+        },
+    };
+    const pageSize = { width: 1200, height: 2200 };
+    view.pageTransform = { isValid: true, node: pageNode, contentSize: pageSize };
+    view.mapBackground = {
+        node: {
+            isValid: true,
+            worldPosition: { x: 0, y: 0, z: 0 },
+            worldScale: { x: 1, y: 1, z: 1 },
+        },
+    };
+    const frame = { uuid: 'bg-frame-1' };
+
+    view.rebuildPageBackground(frame, 600, 800);
+    const expandedCount = view.pageBackgroundSprites.length;
+    assert.ok(expandedCount > 1, '首次大页面应创建多块底图瓦片');
+    const lastTile = view.pageBackgroundSprites.at(-1);
+    assert.equal(lastTile.sprite.node.active, true);
+
+    pageSize.width = 100;
+    pageSize.height = 100;
+    view.rebuildPageBackground(frame, 600, 800);
+    assert.equal(view.pageBackgroundSprites.length, expandedCount, '缩小后多余瓦片保留在池中');
+    assert.equal(lastTile.sprite.node.active, false, '多余瓦片必须收起');
+
+    pageSize.width = 1200;
+    pageSize.height = 2200;
+    view.rebuildPageBackground(frame, 600, 800);
+    assert.equal(view.pageBackgroundSprites.length, expandedCount, '再次扩容直接复用池内瓦片，不重复新建');
+    assert.equal(view.pageBackgroundSprites.at(-1), lastTile);
+    assert.equal(lastTile.sprite.node.active, true, '复用的池瓦片必须重新激活');
 });

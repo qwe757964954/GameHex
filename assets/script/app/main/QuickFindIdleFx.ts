@@ -1,6 +1,13 @@
 /**
  * 主城「快速寻敌」按钮的**常驻待机动效**（纯表现，无业务）。
  *
+ * ⚠️ **已退役（2026-12-09 第 167 批）**：按钮换成美术自带的循环动效
+ * （`ArenaRoot.prefab` 的 `BeginGame/QuickFindSkeleton`，spine `ChongDXF_Kong_AnNiu_Loop`），
+ * `MainPage` 不再挂本类 —— 两套流光叠在一起会互相抢亮度，圆角也对不上新底图。
+ * 类本身留着当「时间轴 + 绘制原语」的参照（宝箱入口 / 任务入口那几套特效都照它写的）：
+ * 要恢复旧效果，在 `MainPage.start()` 判完 `quickFindUnlocked` 之后重新
+ * `new QuickFindIdleFx(this.startButton)` 即可，几何仍按按钮 `UITransform`（274×114）推导。
+ *
  * 需求（2026-12-03）：
  * ① 按钮边缘一条**黄色流光**，长度 80px，沿按钮边缘**顺时针**转；
  * ② 按钮**内侧**一条同色系但更亮的**刷光**横扫。

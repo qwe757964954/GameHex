@@ -15,7 +15,7 @@ import {
 import { resolveRewardIconRef } from '../common/RewardIcon';
 import { activityRepository, type ActivityRequestResult, type IActivityRepository, type IActivitySnapshot, ActivityRequestExtra } from './LayerActivityRepository';
 import { loadQualityFrameMap } from '../common/QualityFrameLoader';
-import { gotoActivityTask } from './ActivityJump';
+import { requestMainJump } from '../main/MainJump';
 import { itemNumberTextOf } from '../itemdetail/ItemDetailTable';
 import { ActivityProgressBox, type IActivityBoxArt } from './ActivityProgressBox';
 import { ActivityTaskRow, type IActivityRewardSlotView, type IActivityTaskRowView } from './ActivityTaskRow';
@@ -436,12 +436,7 @@ export class LayerActivityPage extends PopupBase {
             return;
         }
         if (phase === ActivityTaskPhase.Goto) {
-            // 老端 `TabDayChallengeActTask` 的「前往」= `CtrlJumpView.JumpType(ref.goto)`。
-            // 本端按 `JUMP_TYPE` 路由到**确实存在**的页面，表里没有的一律提示
-            // 「该功能暂未开放」（规则：不静默失败）。
-            // ⚠️ 第二个参数是「关掉发起页」——只有目标是主界面 tab 页 / 另一条流程时
-            //    才用得上（不然弹窗盖在上面，切 tab 看上去毫无变化）；弹窗类目标会保留本页。
-            gotoActivityTask(row.goto, () => this.close());
+            requestMainJump(this, { goto: row.goto });
         }
         // `undone` / `taken` 的按钮本来就是 `interactable=false`
     }

@@ -1,10 +1,4 @@
-/**
- * 新地块生成的时间轴（纯函数采样）。
- *
- * 整格由透明渐显、由小变大，多格按簇心排序轻微错峰。
- * 格节点池化复用，因此用纯函数时间轴而不是 tween。
- * 与翻格同时发生时以翻格优先，避免两层淡入糊在一起。
- */
+/** 新地块生成的时间轴（纯函数采样）。 */
 
 import { easing } from 'cc';
 import { territoryHexStaggerDelays, type IHexStaggerCell } from '../model/TerritoryHexStagger';
@@ -54,28 +48,9 @@ export const TERRITORY_HEX_SPAWN_FROM_SCALE = TERRITORY_HEX_SPAWN_TIMING.fromSca
 /** 透明度在该进度前铺满，剩余时间留给继续放大。 */
 export const TERRITORY_HEX_SPAWN_OPACITY_PORTION = TERRITORY_HEX_SPAWN_TIMING.opacityPortion;
 
-// ---------------------------------------------------------------------------
 // 「胜利通过」那一批：同一套曲线，参数更重
-// ---------------------------------------------------------------------------
 
-/**
- * > 「胜利通过的地块动画节奏感需要比普通的地块生成动画更强，更明显」
- *
- * 普通生成是「云散开 / 解锁一片」这种**背景事件**，节奏要轻（0.4s、错峰 0.055、不过冲）——
- * 它常常一播十几格，重了就是挡视线。
- *
- * 「打完这一关、地盘归我」是**主动作的收尾**，玩家刚从一个弹窗/战斗里出来，视线就在这一格上。
- * 所以这一档刻意把它做成"一锤一锤"的：
- *
- * | 维度 | 普通 | 胜利 | 说明 |
- * | --- | --- | --- | --- |
- * | 单格时长 | 0.4s | 0.62s | 过冲要有时间收尾，不然读成"抖了一下" |
- * | 起手缩放 | 0.55 | 0.28 | 起手更小 ⇒ "从地里长出来"的落差更大 |
- * | 过冲峰值 | 无 | 1.14 @ 72% | 长过头再收回来，是"砸下去"的手感；只放不弹就是普通的缓出 |
- * | 错峰 | 0.055s | 0.14s | 一格一格**分得开**，才听得出节拍（普通那档几乎是同时冒头） |
- * | 错峰上限 | 0.3s | 0.62s | 一屏十几格也让它真的排完，"同时一坨"就又没有节奏了 |
- * | 透明度铺满 | 70% | 50% | 先亮起来、再长大 —— 亮的那一下正好压在过冲上 |
- */
+/** > 「胜利通过的地块动画节奏感需要比普通的地块生成动画更强，更明显」 */
 export const TERRITORY_HEX_SPAWN_VICTORY_TIMING: ITerritoryHexSpawnTiming = Object.freeze({
     seconds: 0.62,
     fromScale: 0.28,
@@ -103,20 +78,12 @@ export interface ITerritoryHexSpawnFrame {
 /** 参与错峰排序的一格：直接复用公共错峰单元定义，保持命名兼容。 */
 export type ITerritoryHexSpawnCell = IHexStaggerCell;
 
-/**
- * 已用时（秒）→ 这一帧的缩放与不透明度。
- *
- * @param seconds 相对**本格自己的**起点（延迟已扣掉）。`<= 0` = 还没轮到它 ⇒ 起手帧
- * （`fromScale` + 全透明）。视图 `play()` 时先写一遍这一帧，避免"闪一帧全尺寸"。
- * @param timing 节奏档位：默认普通生成；胜利通过那批传 `TERRITORY_HEX_SPAWN_VICTORY_TIMING`
- * （多一段"长过头再收回来"的过冲）。
- */
+/** 已用时（秒）→ 这一帧的缩放与不透明度。 */
 export function territoryHexSpawnFrame(
     seconds: number,
     timing: ITerritoryHexSpawnTiming = TERRITORY_HEX_SPAWN_TIMING,
 ): ITerritoryHexSpawnFrame {
     // `!(seconds > 0)` 一次挡掉 NaN / 0 / 负数 / -Infinity（NaN 的比较恒 false，正是想要的）。
-    // +Infinity 落到下面那条 `>= 时长` ⇒ 终态，符合「已经过去很久了」的语义。
     if (!(seconds > 0)) {
         return { scale: timing.fromScale, opacity: 0 };
     }
@@ -145,17 +112,7 @@ export function territoryHexSpawnFrame(
     };
 }
 
-/**
- * 一批新格 → 每格的延迟（秒）。
- *
- * 排序按**到簇心的距离升序**：先中间冒头，再向外一圈铺开，读起来是"从中心长开"；
- * 若按 cellId / 数组顺序排，屏幕上会变成毫无方向的乱序闪烁。
- * 距离相同时按 `cellId` 兜底，保证同一批格子每次进场的顺序**完全可复现**（打日志 / 单测都靠它）。
- *
- * @param stagger 相邻两格的间隔；取负值按 0 处理（不允许倒序进场）。
- * @param staggerMax 错峰总上限；缺省 `TERRITORY_HEX_SPAWN_STAGGER_MAX_SECONDS`
- * （胜利档传 `TERRITORY_HEX_SPAWN_VICTORY_TIMING` 的那两个值）。
- */
+/** 一批新格 → 每格的延迟（秒）。 */
 export function territoryHexSpawnDelays(
     cells: readonly ITerritoryHexSpawnCell[],
     stagger: number = TERRITORY_HEX_SPAWN_STAGGER_SECONDS,
@@ -166,11 +123,7 @@ export function territoryHexSpawnDelays(
     return territoryHexStaggerDelays(cells, gap, cap);
 }
 
-/**
- * 一批格子全部播完需要多久（秒）—— 页面/用例用它判断"整批是否结束"。
- *
- * 与 `territoryHexSpawnDelays` 共用同一套上限，改一处两边一起变。
- */
+/** 一批格子全部播完需要多久（秒）—— 页面/用例用它判断"整批是否结束"。 */
 export function territoryHexSpawnBatchSeconds(
     cellCount: number,
     timing: ITerritoryHexSpawnTiming = TERRITORY_HEX_SPAWN_TIMING,

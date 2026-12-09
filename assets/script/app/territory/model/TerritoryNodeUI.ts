@@ -1,4 +1,4 @@
-import { TERRITORY_SITE_TYPE, type TerritorySite, type TerritorySiteType } from './TerritoryMapConfig';
+import { TERRITORY_SITE_TYPE, type TerritorySite } from './TerritoryMapConfig';
 import { territoryPatrolAnchorByCell } from './TerritoryMonsterPatrol';
 
 /**
@@ -10,7 +10,7 @@ import { territoryPatrolAnchorByCell } from './TerritoryMonsterPatrol';
  */
 
 /** 会在地图上「长得像一个节点」的战斗站点类型（与 `stationRenderOf` 的三个分支同源）。 */
-const NODE_SITE_TYPES: readonly TerritorySiteType[] = [
+const NODE_SITE_TYPES: readonly TERRITORY_SITE_TYPE[] = [
     TERRITORY_SITE_TYPE.Stage,
     TERRITORY_SITE_TYPE.Boss,
     TERRITORY_SITE_TYPE.AsyncPvp,

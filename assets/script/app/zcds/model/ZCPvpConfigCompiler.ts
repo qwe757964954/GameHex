@@ -10,6 +10,7 @@ import {
     type IZCTowerPassivePlan,
 } from './ZCModifierRuntime';
 import type { ZCSkillPlanRecord } from './ZCStatSchema';
+import { ZC_WALL_MODIFIER_ATTRIBUTES, type ZCModifierRecord } from './ZCModifierEngine';
 import {
     compileZCNeutralResourceCatalog,
     type IZCNeutralResourceCatalog,
@@ -71,8 +72,25 @@ export interface IZCPvpCompiledConfig {
     readonly towerDefinitions: Readonly<Record<string, ZCTowerDefinition>>;
     /** 仅城墙技能与皮肤被动修正，装备皮肤的阵容词条仍走阵营属性通道。 */
     readonly wallModifierIds: ReadonlySet<number>;
+    /** 防御塔旧式技能词条（`towerDefence.exSkillId`）：不属于阵营宝石，构筑期直接排除。*/
+    readonly towerSkillModifierIds: ReadonlySet<number>;
     readonly lineupPowerTables: Pick<ZCPvpTables, 'pvpCard' | 'pvpUnitGrowth' | 'cardLevelUp'>;
     readonly attackSkills: Readonly<Record<string, ZCAttackProfile>>;
+}
+
+const ZC_WALL_MODIFIER_KEYS: readonly string[] = Object.values(ZC_WALL_MODIFIER_ATTRIBUTES);
+
+/**
+ * 修改器是否作用于城墙。
+ * 兼容旧表：`pvpWallSkillLevel.modify` 曾是唯一的城墙来源；新版导出删掉该列后，
+ * 只能按词条键识别，否则城墙技能会被当成阵营宝石的未适配词条。
+*/
+function isZCWallModifier(record: ZCModifierRecord): boolean {
+    return record.modify.some((operation) => {
+        const data = operation.data;
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+        return ZC_WALL_MODIFIER_KEYS.some((key) => Object.prototype.hasOwnProperty.call(data, key));
+    });
 }
 
 /** 校验并编译当前 PVP 分表；任何字段失败都不会污染运行时配置。*/
@@ -229,6 +247,15 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
     }
 
     const tileParameters = kvToObject(tables.pvpTileGenParams);
+    const wallHpByLevel: Record<number, number> = Object.fromEntries((tables.pvpWall ?? []).flatMap(row => {
+        const { level, hp } = row;
+        if (typeof level !== 'number' || !Number.isSafeInteger(level) || level < 0
+            || typeof hp !== 'number' || !Number.isSafeInteger(hp) || hp <= 0) return [];
+        return [[level, hp]];
+    }));
+    //  新版 pvpWall 导出删掉了 Lv0 行（原值与 Lv1 同为 50）。未升级城墙仍按 Lv1 的耐久算，
+    //  不能落到 rules.wallMaxHp —— 那是「没有城墙」的兜底。
+    if (wallHpByLevel[0] === undefined && wallHpByLevel[1] !== undefined) wallHpByLevel[0] = wallHpByLevel[1];
     const nextRules: ZCRuntimeRules = {
         schemaVersion,
         sourceSha256: 'remoteRef',
@@ -284,12 +311,7 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         // 主城耐久取自卡表主城行：`baseHp + 品级 × cyclePerTierValue`，主城格子开局即
         // `developed` 且品级固定为 1，所以这里直接拍下算好的值。
         wallMaxHp: globalNumber(global, 'wallMaxHp'),
-        wallHpByLevel: Object.fromEntries((tables.pvpWall ?? []).flatMap(row => {
-            const { level, hp } = row;
-            if (typeof level !== 'number' || !Number.isSafeInteger(level) || level < 0
-                || typeof hp !== 'number' || !Number.isSafeInteger(hp) || hp <= 0) return [];
-            return [[level, hp]];
-        })),
+        wallHpByLevel,
         hqMaxHp: Math.round(hqCard.baseHp + hqCard.cyclePerTierValue),
         // 主城外观同源：`pvpCard` 主城行的 `buildIcon`。
         //  主城不进卡组、主城格 cardId 恒 null ⇒ `buildingFramesByCardId` 那条链永远看不到它，
@@ -305,16 +327,26 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         hitFxSeconds: globalNumberOr(global, 'hitFxSeconds', 0.15, 0),
     };
 
+    //  城墙来源：旧表 `pvpWallSkillLevel.modify` + 皮肤收集 `modify2` 仍保留；
+    //  新版导出已删除 `modify` 列，再按修改器词条键补全，避免城墙技能漏算。
+    const wallModifierIds = new Set<number>([
+        ...(tables.pvpWallSkillLevel ?? []).map(row => row.modify),
+        ...wallSkins.map(row => row.modify2),
+    ].flatMap(ids => Array.isArray(ids) ? ids.filter(id => Number.isSafeInteger(id) && id > 0) : []));
+    for (const [id, record] of modifierCatalogs.modifiers) {
+        if (isZCWallModifier(record)) wallModifierIds.add(id);
+    }
+
     return {
         cards, monsterCards, playerDeck: fallbackDeck, enemyDeck: fallbackDeck, units, counters, bonds,
         tileConfigs, tileWeights, goldPity, modifierCatalogs, neutralResources,
         legacySkillEffects: nextLegacySkillEffects, rules: nextRules,
         mineIncomes: parseMineIncomes(tables.mineLevelUp ?? []),
         towerDefinitions,
-        wallModifierIds: new Set([
-            ...(tables.pvpWallSkillLevel ?? []).map(row => row.modify),
-            ...wallSkins.map(row => row.modify2),
-        ].flatMap(ids => Array.isArray(ids) ? ids.filter(id => Number.isSafeInteger(id) && id > 0) : [])),
+        wallModifierIds,
+        towerSkillModifierIds: new Set((tables.towerDefence ?? []).flatMap(row => (
+            Array.isArray(row.exSkillId) ? row.exSkillId.filter(id => Number.isSafeInteger(id) && id > 0) : []
+        ))),
         lineupPowerTables: { pvpCard: tables.pvpCard, pvpUnitGrowth: tables.pvpUnitGrowth, cardLevelUp: tables.cardLevelUp },
         attackSkills: Object.fromEntries(Array.from(skills, ([id, profile]) => [String(id), profile])),
     };

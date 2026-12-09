@@ -40,7 +40,8 @@ const BIGMAP_WORLD_PREFAB_PATH = 'ui/BigMapWorldView';
 export class BigMapPage extends Component {
     private data: IBigMapViewState | null = null;
     private ready = false;
-    private mode: BigMapMode = BigMapMode.World;
+    /** 页面自身只管「世界层显不显示」；初值与 controller 同步落在基地（2026-12-08 用户口径）。 */
+    private mode: BigMapMode = BigMapMode.Base;
     private navigationHeight = FOOTER_HEIGHT;
     private controllerResources: IControllerResources = null;
     //资源域由 Controller 释放，可能早于 Cocos 帧末销毁；两者都约束 await 后的结果。
@@ -183,7 +184,7 @@ export class BigMapPage extends Component {
         const insets = { top: BIGMAP_TOP_HUD_HEIGHT, bottom: this.navigationHeight };
         this.worldView.build(data, width, height, insets);
         ui.buildBase(data, width, height, (insets.bottom - insets.top) / 2);
-        this.mode = BigMapMode.World;
+        this.mode = data.ui.mode;
         this.applyMode();
     }
 

@@ -11,6 +11,14 @@ export const CHEST_EVENTS = {
     SLOT_ACTION: 'chest:slot-action',
     /** 宝箱栏收起（点折叠箭头 / 领奖后自动收）。 */
     COLLAPSE: 'chest:collapse',
+    /**
+     * 宝箱栏**展开**（点底栏宝箱 icon）。载荷无。
+     *
+     * 战场宝箱引导（`9-1` → `9-2`）靠它接续：点开 icon 说明「看过了」，这一步原地收层、
+     * 紧接着切到「点解锁」那句。放在这里而不是让页面知道台词组，是因为「下一步演什么」
+     * 属于引导的职责，页面只报「宝箱栏开了」这个事实。
+     */
+    PANEL_OPENED: 'chest:panel-opened',
     /** 翻页：-1 上一页，1 下一页。 */
     PAGE: 'chest:page',
 

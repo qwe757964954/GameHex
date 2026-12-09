@@ -15,6 +15,7 @@ import {
     type LineupBoardOutputEvent,
 } from '../../card/CardPopupEvents';
 import { CardUpgradedPage } from '../../card/CardUpgradedPage';
+import { CardUnlockedPage } from '../../card/CardUnlockedPage';
 import { loadCardUpgradedArt } from '../../card/CardUpgradedLoader';
 import { LineupBoardPage } from '../../card/LineupBoardPage';
 import { LineupBoardModel } from '../../card/LineupBoardModel';
@@ -76,6 +77,10 @@ class CardUpgradeSession extends PopupSession<CardUpgradePage, CardUpgradeContro
                 break;
             case CardUpgradeOutput.OpenUpgraded:
                 void CardUpgradedPage.open({ userData: output.data }).catch(reportCardPopupFailure);
+                break;
+            case CardUpgradeOutput.OpenUnlocked:
+                // 0 → 1 解锁：独立展示页（背景 + 立绘 + 名字 + 点击关闭），不是升级弹窗。
+                void CardUnlockedPage.open({ userData: output.data }).catch(reportCardPopupFailure);
                 break;
         }
     }

@@ -49,7 +49,7 @@ runInNewContext(ts.transpileModule(
 function fixture(lines: number, ringVisible = true) {
     signals.length = 0;
     const stub = {
-        index: 0, queue: new Array(lines).fill({}) as readonly object[], canAdvance: false, idleArmed: true,
+        index: 0, beats: new Array(lines).fill({}) as readonly object[], canAdvance: false, idleArmed: true,
         stepId: '2-1', dialogBox: { active: true }, focusRing: { active: ringVisible },
         // 第 19 条起 `dismissDialog` 会在同一帧撤掉点击区（`blockerNode.active = false`）。
         blockerNode: { active: true },
@@ -117,20 +117,20 @@ test('重复点击已收起的对话条不会重复收立绘/重排', () => {
 test('每帧对齐不得把收起的对话条又打开（placeFocusRing 必须判 dialogClosed）', () => {
     // 第 24 条在这条判断里加了一个 `awaitingNarration`（等关卡光圈），dialogClosed 仍然必须在。
     assert.match(viewSource,
-        /this\.dialogBox\.active = !waitingForBattleFocus && !awaitingNarration\s*\n?\s*&& !this\.dialogClosed && this\.queue\.length > 0/,
+        /this\.dialogBox\.active = !waitingForBattleFocus && !awaitingNarration\s*\n?\s*&& !this\.dialogClosed && this\.beats\.length > 0/,
         'placeFocusRing 每帧重设 active，漏掉 dialogClosed 就会把对话条立刻打开');
 });
 
 // 第 20 条：换步不能把还没说完的台词一起拆掉（战斗抽卡那张牌只活 1.156s）。
 const holdExports: { View?: new () => object } = {};
 runInNewContext(ts.transpileModule(
-    `exports.View = class { stepId = ''; queue = []; dialogClosed = false; focusKey = ''; ${methodText('shouldHoldForDialog')} };`,
+    `exports.View = class { stepId = ''; beats = []; dialogClosed = false; focusKey = ''; ${methodText('shouldHoldForDialog')} };`,
     { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } },
 ).outputText, { exports: holdExports });
 
 interface IHoldView {
     stepId: string;
-    queue: readonly object[];
+    beats: readonly object[];
     dialogClosed: boolean;
     focusKey: string;
     shouldHoldForDialog(state: { stepId: string; dialogId: string }): boolean;
@@ -138,7 +138,7 @@ interface IHoldView {
 
 function holdFixture(): IHoldView {
     return Object.assign(new holdExports.View!(), {
-        stepId: '4-3', queue: [{}, {}, {}], dialogClosed: false, focusKey: 'Battle/DrawnCard',
+        stepId: '4-3', beats: [{}, {}, {}], dialogClosed: false, focusKey: 'Battle/DrawnCard',
     }) as IHoldView;
 }
 

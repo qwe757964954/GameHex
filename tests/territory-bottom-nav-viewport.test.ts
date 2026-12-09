@@ -54,12 +54,14 @@ const PAGE_HEIGHT = 1280;
 class UITransformStub {
     width = 720;
     height = 1112;
+    isValid = true;
 }
 
 class WidgetStub {
     bottom = 168;
     top = 0;
     alignments = 0;
+    isValid = true;
     private readonly transform: UITransformStub;
 
     constructor(transform: UITransformStub) {
@@ -151,10 +153,13 @@ function pageFixture(
     Object.assign(page, {
         mapScrollView: scroll,
         mapView,
+        // 视口 Widget / UITransform 由 prefab 绑定注入（页面不再 `getComponent`）。
+        viewportWidget: options.noWidget ? null : widget,
+        viewportTransform: transform,
         // 两条量尺换成定值：这里考的是"视口底边"，不是 HUD 测量（那两条另有 §3.11 的用例）。
         topHudBottom: () => 120,
         bottomHudInset: () => 300,
-        findHeroTabHost: findHost,
+        hostHudRefs: { bottomNav: nav },
     });
     return { page, widget, transform, viewport, pads, boundaryCalls: () => boundary, nav, noWidget: !!options.noWidget, findHost };
 }
@@ -180,13 +185,14 @@ test('① 找不到底栏：当"在"处理，绝不把视口顶到屏幕底', ()
     assert.equal(f.boundaryCalls(), 0);
 });
 
-test('① 找不到底栏：隔一段时间才重试（不每帧遍历组件树）', () => {
+test('① 找不到底栏：直接跳过，不遍历组件树也不重试', () => {
     const f = pageFixture({ noNav: true });
     f.page.syncViewportForBottomNav();
-    assert.equal(f.page.bottomNavProbeWait > 0, true, '第一次没找到就该开始倒计时');
-    const wait = f.page.bottomNavProbeWait as number;
     f.page.syncViewportForBottomNav();
-    assert.equal(f.page.bottomNavProbeWait, wait - 1, '倒计时期间不许再去 `getComponentInChildren`');
+    assert.equal(f.widget.bottom, 168);
+    assert.equal(f.widget.alignments, 0);
+    assert.equal(f.boundaryCalls(), 0);
+    assert.equal(f.page.bottomNavProbeWait, undefined, '没有"探测倒计时"这套东西了（底栏由宿主注入）');
 });
 
 // ============================================================
@@ -259,9 +265,10 @@ test('④ `onLoad` 里排在留白注入之前（视口高度决定留白）', (
     assert.ok(nav < inset, '留白要先知道视口多高');
 });
 
-test('④ 底栏按 `MainTabHost.navBar` 找，不写魔法字符串；也不硬编码 168', () => {
+test('④ 底栏由宿主页注入 `hostHudRefs.bottomNav`，不写魔法字符串；也不硬编码 168', () => {
     const code = body();
-    assert.ok(code.includes('findHeroTabHost'), '底栏节点要从 `MainTabHost.navBar` 拿');
+    assert.ok(code.includes('this.hostHudRefs?.bottomNav'), '底栏节点必须来自宿主页注入');
+    assert.equal(code.includes('findHeroTabHost'), false, '页面不再爬层级找 TabHost');
     assert.equal(code.includes("'BottomNav'"), false, '页面里不该按名字大写字符串找底栏');
     assert.equal(code.includes('bottom = 168'), false, '基准值必须量 prefab');
     assert.ok(code.includes('_calculateBoundary'), '视口改高要请 ScrollView 重算边界');

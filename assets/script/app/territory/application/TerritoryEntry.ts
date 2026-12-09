@@ -37,13 +37,16 @@ export class TerritoryEntry {
     readonly resources: IControllerResources;
     readonly saveOwner: ITerritorySaveOwner | null;
     private readonly scope = new ResourceScope('territory-page');
+    private readonly chapterLoader: TerritoryChapterLoader;
     private battleSession: ZCBattleController<ZCGame> | null = null;
     private battlePayload: ITerritoryNavigateBattlePayload | null = null;
 
     constructor(context: IControllerContext, schedule: (callback: () => void, seconds: number) => () => void) {
         const role = readRoleRow();
         this.saveOwner = role ? { roleId: toIdString(role.id), serverId: toIdString(role.selectServerId) } : null;
-        this.resources = createScopedResources(context, this.scope);
+        const resources = createScopedResources(context, this.scope);
+        this.resources = resources;
+        this.chapterLoader = new TerritoryChapterLoader(resources.assets);
         let controller: TerritoryController;
         try {
             const repository = TerritoryChapterInfoRepository.instance;
@@ -61,6 +64,7 @@ export class TerritoryEntry {
             controller = new TerritoryController(model, this.createControllerOptions(context, schedule, cells));
         } catch (error) {
             // 装配失败时本类不会再被持有，页面 scope 必须当场释放，否则章节美术引用漏到场景卸载。
+            this.chapterLoader.dispose();
             this.scope.dispose();
             throw error;
         }
@@ -70,7 +74,7 @@ export class TerritoryEntry {
     private createModel(resources: IControllerResources, gateway: ITerritoryCellGateway,
         chapters: readonly number[], selectedChapter: number): TerritoryModel {
         return new TerritoryModel({
-            loader: new TerritoryChapterLoader(resources.assets), gateway,
+            loader: this.chapterLoader, gateway,
             store: new TerritorySaveStoreAdapter(this.saveOwner),
             availableChapters: chapters,
             selectedChapter,
@@ -136,6 +140,7 @@ export class TerritoryEntry {
     dispose(): void {
         this.controller.dispose();
         GameNet.instance.removeCaller(this);
+        this.chapterLoader.dispose();
         this.scope.dispose();
     }
 }

@@ -5,6 +5,7 @@ import {
     CARD_HEAD_ART_ROOT,
     COMMON_ART_ROOT,
     FRAME_ART_ROOT,
+    SKILL_ICON_ART_ROOT,
 } from '../ArtPaths';
 
 /** 卡牌图标归会话缓存；资源目录由本模块负责。 */
@@ -41,4 +42,19 @@ export function loadFrameArt(name: string): Promise<SpriteFrame | null> {
 /** 通用底图 / 按钮（`image/common`）：`bg_04`、`bg_05`、`title_01`、`anniu_0*`。 */
 export function loadCommonArt(name: string): Promise<SpriteFrame | null> {
     return loadArt(name, COMMON_ART_ROOT);
+}
+
+/**
+ * 六边形技能图标（首包 `icons/skillArt`）：文件名 = 技能名，卡牌详情技能链与战斗兵营面板共用。
+ *
+ * 图本身带六边形遮罩（`jineng_01.png` 同轮廓），换图即可，不用另套 `Mask`、也不改节点尺寸。
+ * 与卡牌美术同一份会话缓存 ⇒ 退出登录时 `releaseArtCache` 一并释放。
+ */
+export function loadSkillIcon(name: string): Promise<SpriteFrame | null> {
+    return loadArt(name, SKILL_ICON_ART_ROOT);
+}
+
+/** 同步查缓存：命中就当场换图，免得先闪一帧「上一格那个技能」的旧图。 */
+export function peekSkillIcon(name: string): SpriteFrame | null {
+    return name ? artCache.peek(`${SKILL_ICON_ART_ROOT}/${name}`) : null;
 }

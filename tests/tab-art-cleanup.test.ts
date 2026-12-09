@@ -267,6 +267,33 @@ test('八个业务页统一按 CardUpgrade 底部页签规范并收敛资源到 
 
     for (const spec of specs) {
         const doc = loadPrefab(spec.prefab);
+        const fileIds = new Set<string>();
+        const compPrefabs = new Set<number>();
+        doc.forEach((obj, idx) => {
+            if (obj.__type__ === 'cc.Node') {
+                for (const chRef of obj._children ?? []) {
+                    assert.equal(doc[chRef.__id__]?._parent?.__id__, idx, `${spec.prefab} node[${idx}] ${obj._name} child parent mismatch`);
+                }
+                for (const cRef of obj._components ?? []) {
+                    assert.equal(doc[cRef.__id__]?.node?.__id__, idx, `${spec.prefab} node[${idx}] ${obj._name} component node mismatch`);
+                }
+                const pi = doc[obj._prefab?.__id__];
+                assert.equal(pi?.__type__, 'cc.PrefabInfo', `${spec.prefab} node[${idx}] missing PrefabInfo`);
+                if (pi?.fileId) {
+                    assert.equal(fileIds.has(pi.fileId), false, `${spec.prefab} duplicate fileId ${pi.fileId}`);
+                    fileIds.add(pi.fileId);
+                }
+            } else if (obj?.node && obj.__prefab) {
+                assert.equal(compPrefabs.has(obj.__prefab.__id__), false, `${spec.prefab} duplicate __prefab ${obj.__prefab.__id__}`);
+                compPrefabs.add(obj.__prefab.__id__);
+                const cpi = doc[obj.__prefab.__id__];
+                assert.equal(cpi?.__type__, 'cc.CompPrefabInfo', `${spec.prefab} comp[${idx}] missing CompPrefabInfo`);
+                if (cpi?.fileId) {
+                    assert.equal(fileIds.has(cpi.fileId), false, `${spec.prefab} duplicate fileId ${cpi.fileId}`);
+                    fileIds.add(cpi.fileId);
+                }
+            }
+        });
         const bar = spec.findBar(doc);
         const barUi = prefabComp(doc, bar, 'cc.UITransform')!;
         assert.equal(barUi._contentSize.width, 720, `${spec.prefab} bar width`);

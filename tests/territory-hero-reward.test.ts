@@ -223,8 +223,9 @@ test('① 随机格领奖表现：统一地图喷发，非钱包类补飞英雄�
         '喷发之后再补一段飞向英雄按钮的动画');
     assert.doesNotMatch(page, /setRewardCatchWorldPoint|slotWorldPositionOf|bar\.playGainFeedback/,
         '旧 ResBar 落点接线已移除，不要再接回去');
-    assert.match(page, /findHeroTabHost\(\)/, '找底栏逐层往上问，不从场景根搜');
-    assert.match(page, /tabType === MainTab\.Hero/, '按 tabType 精确定位，不靠「第 2 个子节点」');
+    assert.match(page, /hostHudRefs\?\.heroTab/, '底栏页签由 MainTabHost 注入，页面不再爬树');
+    assert.match(readFileSync('assets/script/app/main/MainTabHost.ts', 'utf8'),
+        /tabType === MainTab\.Hero/, '按 tabType 精确定位，不靠「第 2 个子节点」');
 });
 
 test('① 英雄按钮抖动复用 core 真源，不建 tween、不另抄曲线', () => {

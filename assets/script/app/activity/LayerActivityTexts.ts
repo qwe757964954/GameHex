@@ -17,12 +17,6 @@ export const ACTIVITY_TEXTS = {
     empty: '暂无活动配置',
     offline: '未连接游戏服',
     failed: COMMON_TEXTS.requestFailed,
-    /**
-     * 老端 `goto` 是一个 `JUMP_TYPE` 枚举值，走 `CtrlJumpView.JumpType`。
-     * 本端由 `ActivityJump.gotoActivityTask` 路由到**确实存在**的页面；
-     * 表里没有的、或该玩法本工程还没落地 ⇒ 落到这句。
-     */
-    gotoMissing: '该功能暂未开放',
     /** 服务器上没有这个活动实例（活动没开 / 还没同步到）。 */
     notOpen: '活动暂未开启',
     /** 服务器上这个活动实例没有下发周活跃进度数据。 */

@@ -145,9 +145,10 @@ test('A1 主界面 `BottomNav` 七格全部换成 `ui/common/TabButton` 实例',
     const bottomNav = MAINROOT.find((e) => e?.__type__ === 'cc.Node' && e._name === 'BottomNav');
     assert.ok(bottomNav, 'MainRoot.prefab 里没有 BottomNav');
     const kids = ((bottomNav!._children ?? []) as unknown[]).map((r) => resolve(MAINROOT, r));
-    // 只该有「底图条 + 七格」（2026-10-19 蓝湖改版：底图条叫 NavBg，不再是 Bg03）
-    assert.equal(kids.length, 8, 'BottomNav 子节点数变了 —— 先确认是不是又多挂了一格');
-    assert.deepEqual(kids.map((k) => k?._name).filter(Boolean), ['NavBg']);
+    // 包含：底图条 NavBg + 七格实例 + 置顶红点容器 RedDotLayer（末尾绘制）
+    assert.equal(kids.length, 9, 'BottomNav 子节点数变了 —— 应为 NavBg + 7 个页签 + RedDotLayer');
+    assert.deepEqual(kids.map((k) => k?._name).filter(Boolean), ['NavBg', 'RedDotLayer']);
+    assert.equal(kids.at(-1)?._name, 'RedDotLayer', 'RedDotLayer 必须排在 BottomNav 末尾');
 
     const slots = instancesOf(MAINROOT);
     assert.equal(slots.length, 7, '七格应当是 7 个嵌套实例');
@@ -272,6 +273,7 @@ test('C1 `MainTabHost`：按 x 排序收集 `TabButton`，点击派发导航意�
 test('C1b 七格红点抬到 `BottomNav` 末尾的 RedDotLayer：保留世界坐标、渲染在选中底板之上', () => {
     class FakeNode {
         name: string;
+        isValid = true;
         parent: FakeNode | null = null;
         readonly children: FakeNode[] = [];
         readonly components: unknown[] = [];
@@ -331,7 +333,7 @@ test('C1b 七格红点抬到 `BottomNav` 末尾的 RedDotLayer：保留世界坐
         bindRedDotExpr(): void {}
     }
 
-    const exports: Record<string, new () => { navBar: FakeNode; onLoad(): void; start(): void }> = {};
+    const exports: Record<string, new () => { navBar: FakeNode; redDotLayer: FakeNode; onLoad(): void; start(): void }> = {};
     const source = readFileSync('assets/script/app/main/MainTabHost.ts', 'utf8');
     const code = ts.transpileModule(source, { compilerOptions: {
         module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true,
@@ -340,19 +342,24 @@ test('C1b 七格红点抬到 `BottomNav` 末尾的 RedDotLayer：保留世界坐
         if (name === 'cc') return {
             _decorator: { ccclass: () => (type: unknown) => type, property: () => () => {} },
             CCInteger: Number, Button: { EventType: { CLICK: 'click' } },
-            Component: FakeComponent, Node: FakeNode, UITransform: FakeUITransform, Vec3: class {},
+            Component: FakeComponent, Node: FakeNode, UIOpacity: class {}, UITransform: FakeUITransform, Vec3: class {},
         };
         if (name === '../common/TabButton') return { TabButton: FakeTabButton };
         if (name === './MainTabItems') return { mainTabItem: () => undefined };
-        if (name === './MainTabModel') return { isMainTabLocked: () => false, MainTab: { Role: 2, Territory: 3 } };
+        if (name === './MainTabModel') return { isMainTabLocked: () => false, mainTabFeatureUrl: () => null, MainTab: { Role: 2, Territory: 3 } };
         if (name === './MainTabEvents') return { MainTabEvent: { Select: 'select', Warmup: 'warmup' } };
+        if (name === './MainFeatureKeys') return { FEATURE_LOCKED_TIP: 'locked' };
+        if (name === '../../framework/FW') return { FW: { showTip: () => {} } };
         if (name === '../../framework/event/EventMgr') return { EventMgr: { instance: { emit: () => {} } } };
         throw new Error(`Unexpected import: ${name}`);
     } });
 
     const host = new exports.MainTabHost();
     const navBar = new FakeNode('BottomNav');
+    const redDotLayer = new FakeNode('RedDotLayer');
+    redDotLayer.setParent(navBar);
     host.navBar = navBar;
+    host.redDotLayer = redDotLayer;
     const xs = [-301, -200.67, -100.33, 0, 100.33, 200.67, 301];
     xs.forEach((x, index) => {
         const tabNode = new FakeNode(`Tab${index}`);
@@ -373,7 +380,6 @@ test('C1b 七格红点抬到 `BottomNav` 末尾的 RedDotLayer：保留世界坐
     const layer = navBar.getChildByName('RedDotLayer');
     assert.ok(layer, '缺少 RedDotLayer —— 红点还在页签子树里，会被右邻格选中底板盖住');
     assert.equal(navBar.children.at(-1), layer, 'RedDotLayer 必须排在七格之后（渲染序最后）');
-    assert.ok(layer.components.some((component) => component instanceof FakeUITransform), '脚本造节点要补 UITransform');
     assert.equal(layer.children.length, 7, '七格红点都该搬进 RedDotLayer');
     for (let index = 0; index < xs.length; index++) {
         const dot = layer.getChildByName(`Dot${index}`);
@@ -404,22 +410,28 @@ test('C3 红点回路：`TabButton` 持 `RdExprBinding`，销毁时**必须**解
     assert.match(code, /ensureInit\(\): void/, '初始化要幂等（宿主 active=false ⇒ onLoad 会晚跑）');
 });
 
-test('C4 挑战与联盟未开放：角色恢复可用，禁用态仍走同一份名单', () => {
+test('C4 冒险入口开放，联盟禁用态仍走统一名单', () => {
     const host = stripComments(readFileSync('assets/script/app/main/MainTabHost.ts', 'utf8'));
     const tab = stripComments(readFileSync('assets/script/app/common/TabButton.ts', 'utf8'));
     const model = stripComments(readFileSync('assets/script/app/main/MainTabModel.ts', 'utf8'));
     // 「未开放」只有一份名单（`MainTabModel.LOCKED_TABS`），宿主不许再自己写 `type !== xxx`
-    assert.match(model, /const LOCKED_TABS: ReadonlySet<number> = new Set<number>\(\[[\s\S]*MainTab\.Alliance[\s\S]*MainTab\.Challenge[\s\S]*\]\)/,
-        '挑战与联盟应在未开放名单中');
+    assert.match(model, /const LOCKED_TABS: ReadonlySet<number> = new Set<number>\(\[MainTab\.Alliance\]\)/,
+        '只有联盟应在默认未开放名单中');
     assert.doesNotMatch(model, /new Set<number>\(\[[^\]]*MainTab\.Role/,
         '角色不该还留在锁名单里');
     assert.match(model, /export function isMainTabLocked\(tab: number\): boolean/);
     // 只删名单不补路径 ⇒ `default: null` ⇒ 锁没了但点了零反应，必须同时守住两格的目标页。
-    assert.match(model, /case MainTab\.Role: return \{ kind: 'page', path: 'ui\/Role\/Role', bundle: MAIN_PAGES_BUNDLE \}/,
+    // ⚠️ 断言跟的是源码里的枚举（`MainTabTarget.Page`），不是字面量 `'page'` ——
+    //    12-08 引入枚举后旧的 `kind: 'page'` 版本一直红着，等于这条守卫失效。
+    assert.match(model, /case MainTab\.Role: return \{ kind: MainTabTarget\.Page, path: 'ui\/Role\/Role', bundle: MAIN_PAGES_BUNDLE \}/,
         '角色格恢复开放必须补回页面路径');
-    assert.match(model, /case MainTab\.Alliance: return \{ kind: 'page', path: 'ui\/League\/LeagueTab', bundle: MAIN_PAGES_BUNDLE \}/,
+    assert.match(model, /case MainTab\.Alliance: return \{ kind: MainTabTarget\.Page, path: 'ui\/League\/LeagueTab', bundle: MAIN_PAGES_BUNDLE \}/,
         '联盟页面路径保留在 switch 内部');
-    assert.match(host, /button\.setEnabled\(!isMainTabLocked\(type\)\)/);
+    // 启用态必须走统一判定：12-08 起 `open` 表可逐格覆盖静态名单，宿主改调 `isTabLocked(tab)`
+    // （表里有这格以表为准、没有才回落 `isMainTabLocked`）—— 断言仍守「启用态只来自这一处判定」。
+    assert.match(host, /button\.setEnabled\(!this\.isTabLocked\(tab\)\)/);
+    assert.match(host, /private isTabLocked\(tab: number\): boolean \{\s*const lock = this\.featureLocks\.get\(tab\);[\s\S]*?isMainTabLocked\(tab\)/,
+        '`isTabLocked` 必须「表优先、静态名单兜底」');
     assert.doesNotMatch(host, /type !== MainTab\.Challenge/, '宿主里别再单独判挑战');
     assert.match(tab, /setEnabled\(enabled: boolean\): void/);
     assert.match(tab, /if \(!this\.isEnabled\) return/);

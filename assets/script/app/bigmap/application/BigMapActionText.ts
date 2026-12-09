@@ -37,6 +37,8 @@ export function bigMapRejectText(reject: IBigMapReject | null): string {
             return '超出建造区';
         case BigMapRejectCode.PlotOccupied:
             return '该位置已有建筑';
+        case BigMapRejectCode.PlotLocked:
+            return '这块地还没解锁';
         case BigMapRejectCode.SamePosition:
             return '建筑已经在这个位置';
         case BigMapRejectCode.QueueFull:

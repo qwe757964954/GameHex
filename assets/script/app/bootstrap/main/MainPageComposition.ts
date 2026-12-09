@@ -6,6 +6,8 @@ import { EventMgr } from '../../../framework/event/EventMgr';
 import { FW } from '../../../framework/FW';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import type { IPopupOpenParams } from '../../../framework/ui/PopupDef';
+import { ADVENTURE_ENTRY_EVENT, AdventurePage } from '../../adventure/view/AdventurePage';
+import { StaminaHarvestPage } from '../../adventure/view/StaminaHarvestPage';
 import { CardLineupController } from '../../card/CardLineupController';
 import { CardLineupOutput, CardLineupUiEvent, type CardLineupOutputEvent } from '../../card/CardLineupEvents';
 import { CardLineupPage } from '../../card/CardLineupPage';
@@ -23,15 +25,18 @@ import { leagueRepository } from '../../league/LeagueRepository';
 import { LeagueTabController } from '../../league/LeagueTabController';
 import { LeagueTabEvent, type LeagueTabOutputEvent, LeagueTabOutput } from '../../league/LeagueTabEvents';
 import { LeagueTabPage } from '../../league/LeagueTabPage';
-import { isLevelPassed } from '../../main/BattleLevelPassed';
 import { WALL_ENTRANCE_URL } from '../../main/MainEntranceRoute';
 import {
-    EMPTY_ENTRANCE_PLAYER_STATE,
     indexOpenRowsByRefId,
     findBlockingEntranceCondition,
     type EntranceVisibleRow,
 } from '../../main/MainEntranceVisible';
+import { featureLevelStageLookup, featurePlayerState } from '../../main/MainFeatureAccess';
+import { findOpenRowByUrl, formatStageLevelTip, resolveFeatureLock, type FeatureLockState, type FeatureOpenRow } from '../../main/FeatureUnlock';
+import { ROLE_NAV_FEATURE_URL } from '../../main/MainFeatureKeys';
 import { MainPage } from '../../main/MainPage';
+import { MAIN_JUMP_TEXTS } from '../../main/MainJump';
+import { MainTabHost } from '../../main/MainTabHost';
 import { readRoleRow } from '../../main/MainRoleRow';
 import { MainTerritoryMap } from '../../main/MainTerritoryMap';
 import { CacheMgr } from '../../net/CacheMgr';
@@ -63,10 +68,19 @@ import { TreasurePage } from '../../treasure/TreasurePage';
 import { GuideComposition } from '../guide/GuideComposition';
 import { TerritoryHeroProgressSource } from './TerritoryHeroProgressSource';
 
+/**
+ * 领地渲染驱动的导航锁重算最小间隔（毫秒）。与底栏 `LOCK_REFRESH_INTERVAL_MS` 同量级：
+ * 晚一秒解开玩家察觉不到，不节流就是每帧读存档 + 重判七格。
+ */
+const ROLE_LOCK_REFRESH_INTERVAL_MS = 1000;
+
+const STAMINA_ENTRY_INDEX = 4;
 
 /** One mounted tab owns one composition; views receive only presentation resources. */
 export class MainPageComposition extends ControllerBase {
     private readonly pendingStarts: Array<() => void> = [];
+    /** 上一次由领地渲染触发的导航锁重算时刻（毫秒），见 `onTerritoryRenderForLocks`。 */
+    private lockRefreshAt = 0;
     private territoryView: MainTerritoryMap | null = null;
     private cardController: CardLineupController | null = null;
     private rolePage: RolePage | null = null;
@@ -84,9 +98,11 @@ export class MainPageComposition extends ControllerBase {
      * `root` 由 `MainTabsComposition` 实例化、挂载并销毁；本对象只读取组件、注入展示资源，不销毁借来的节点。
      */
     constructor(private readonly context: IControllerContext, private readonly root: Node, private readonly presented: () => void,
-        private readonly requestOwner?: object) {
+        private readonly requestOwner?: MainTabHost) {
         super(context, 'main-page');
         this.listen(TerritoryViewEvent.Presented, this.onTerritoryPresented);
+        // 领地推关不写 `CmdBattleLevel`，通关只落在领地存档里 —— 角色页导航锁要跟着它走。
+        this.listen(TerritoryViewEvent.Render, this.onTerritoryRenderForLocks);
         this.listen(CardLineupUiEvent.Output, this.onCardOutput);
         this.listen(RoleEvent.Output, this.onRoleOutput);
         this.listen(RoleSkinEvent.Equipped, this.onRoleSkinEquipped);
@@ -101,6 +117,11 @@ export class MainPageComposition extends ControllerBase {
         }
     }
     private prepareViews(root: Node): void {
+        if (root.getComponent(AdventurePage)) {
+            this.listen(ADVENTURE_ENTRY_EVENT, this.onAdventureEntry);
+            return;
+        }
+
         const card = root.getComponent(CardLineupPage);
         if (card) this.mountCard(card);
         const role = root.getComponent(RolePage);
@@ -110,18 +131,30 @@ export class MainPageComposition extends ControllerBase {
         const league = root.getComponent(LeagueTabPage);
         if (league) this.mountLeague(league);
         const main = root.getComponent(MainPage);
-        if (main) main.initialize(this.resources);
+        if (main) {
+            main.initialize(this.resources);
+            main.setDropFxHost(this.requestOwner?.hudTerritoryRefs?.rewardFxRoot ?? null);
+        }
         this.territoryView = root.getComponentInChildren(MainTerritoryMap);
         if (this.territoryView) this.mountTerritory(this.territoryView, main);
         const guide = this.createGuideComposition(main);
         this.own(() => guide.dispose());
     }
+
+    private onAdventureEntry(index: number, source: AdventurePage): void {
+        if (source.node !== this.root) return;
+        if (index === STAMINA_ENTRY_INDEX) this.openPopup(StaminaHarvestPage);
+        else FW.showTip(MAIN_JUMP_TEXTS.unavailable);
+    }
+
     private createGuideComposition(main: MainPage | null): GuideComposition {
         const hudRefs = main ? {
             topHud: main.topHud,
             bottomHud: main.bottomHud,
             beginGame: main.startButton,
             taskEntry: main.mainTaskEntry,
+            // 战斗宝箱引导 9-1 的挖孔目标（`BottomHud/ChestEntry`）。
+            chestEntry: main.chestToggle,
             topEntries: main.guideTopEntries,
         } : null;
         return new GuideComposition(this.context, this.root, 'main', this.territoryView, hudRefs);
@@ -152,12 +185,66 @@ export class MainPageComposition extends ControllerBase {
         const controller = this.createRoleController();
         this.roleController = controller;
         this.registerController(controller);
+        // 左侧导航的功能锁（天赋 / 金矿 / 城墙 / 守卫塔 / 宝物）：组合层读表，页面只收锁态。
+        void this.refreshRoleFeatureLocks();
+        CacheMgr.instance.setEventUpdate('CmdBattleLevel', this, this.onBattleLevelChanged);
+        this.own(() => CacheMgr.instance.removeEventUpdate('CmdBattleLevel', this, this.onBattleLevelChanged));
         this.pendingStarts.push(() => {
             this.listen(RoleEvent.PageActiveChanged, this.onRoleActiveChanged);
             GameNet.instance.addEvent('reconnectSuccessAndLogin', this, this.onRoleSessionRestored);
             this.own(() => GameNet.instance.removeCaller(this));
             if (role.enabledInHierarchy) void controller.refresh();
         });
+    }
+
+    /** 关卡进度一变，角色页可能有格子刚开放（先看见锁、打通后当场放开）。 */
+    private readonly onBattleLevelChanged = (): void => {
+        void this.refreshRoleFeatureLocks();
+    };
+
+    /**
+     * 领地渲染驱动的导航锁重算（每帧 `Render`，节流 1 秒）。
+     * 「刚打通那一关」由 `MainPage` 在同一帧落盘，这里随后就能读到。
+     */
+    private readonly onTerritoryRenderForLocks = (): void => {
+        const now = Date.now();
+        if (now - this.lockRefreshAt < ROLE_LOCK_REFRESH_INTERVAL_MS) return;
+        this.lockRefreshAt = now;
+        void this.refreshRoleFeatureLocks();
+    };
+
+    /**
+     * 读 `open` 表「解锁条件」→ 角色页导航锁态。
+     * 表读不到就**不动**（保持上一份锁态 / 全开），宁可少锁也别把功能全锁死。
+     */
+    private async refreshRoleFeatureLocks(): Promise<void> {
+        const page = this.rolePage;
+        const controller = this.roleController;
+        if (!page || !controller) return;
+        let rows: readonly FeatureOpenRow[] | null = null;
+        try {
+            rows = (await this.context.configs.getTable<FeatureOpenRow>(OPEN_TABLE)) ?? null;
+        } catch (error) {
+            console.warn('[MainPageComposition] 读 open 表失败，角色页导航锁态不更新', error);
+            return;
+        }
+        if (this.isDisposed || this.rolePage !== page || this.roleController !== controller) return;
+
+        const byRefId = indexOpenRowsByRefId(rows);
+        // 关卡进度走 `featurePlayerState()`：主线 `CmdBattleLevel` ∪ 领地已通关存档，
+        // 玩家在领地地图上推过去的关也算（只认主线会让导航永远解不开）。
+        const state = featurePlayerState();
+        // 提示里的「第 N 关」按 `levelInfo` 换成「第 C-S 关」，与底栏 / 神器走同一个格式。
+        const levelStage = featureLevelStageLookup();
+        const locks = new Map<number, FeatureLockState>();
+        for (const key of Object.keys(ROLE_NAV_FEATURE_URL)) {
+            const navId = Number(key);
+            const url = ROLE_NAV_FEATURE_URL[navId];
+            if (!url) continue;
+            locks.set(navId, resolveFeatureLock(findOpenRowByUrl(rows, url), byRefId, state, levelStage));
+        }
+        controller.setNavFeatureLocks(locks);
+        page.applyNavLocks(locks);
     }
     private mountStore(store: StorePage): void {
         const controller = this.createStoreController(store);
@@ -189,6 +276,15 @@ export class MainPageComposition extends ControllerBase {
             // 宝箱栏的「战斗」格使用本页地图演整页过场。
             main.territoryMap = territory;
             main.hasTerritoryMap = true;
+            // HUD 引用全部来自 prefab 绑定 + 底栏宿主，领地页不再运行期找节点。
+            const tabs = this.requestOwner?.hudTerritoryRefs;
+            territory.setHostHudRefs({
+                ...main.territoryHudRefs,
+                bottomNav: tabs?.navBar ?? null,
+                navBarOpacity: tabs?.navBarOpacity ?? null,
+                rewardFxRoot: tabs?.rewardFxRoot ?? null,
+                heroTab: tabs?.heroTab ?? null,
+            });
         }
     }
 
@@ -364,18 +460,22 @@ export class MainPageComposition extends ControllerBase {
             return;
         }
         const blocked = findBlockingEntranceCondition(row, indexOpenRowsByRefId(rows), {
-            ...EMPTY_ENTRANCE_PLAYER_STATE,
+            ...featurePlayerState(),
             hasRole: true,
             roleLevel: toCount(role.lv),
             guardExists: this.roleHasTower,
-            isLevelPassed,
         });
-        if (blocked) FW.showTip(row.tipShow || '防御塔暂未解锁');
-        else this.openPopup(TowerPage);
+        if (blocked) {
+            // 与底栏 / 角色页导航同一个格式：「第 N 关」→「第 C-S 关」。
+            FW.showTip(formatStageLevelTip(row.tipShow || '防御塔暂未解锁', featureLevelStageLookup()));
+        } else this.openPopup(TowerPage);
     }
-    private async openRoleWall(): Promise<void> {
+    async openRoleWall(
+        isOriginActive = () => this.rolePage?.enabledInHierarchy === true,
+        params: IPopupOpenParams = { scope: this.scope },
+    ): Promise<WallPage | null | undefined> {
         const rows = await this.context.configs.getTable<EntranceVisibleRow & { url?: string }>(OPEN_TABLE);
-        if (this.isDisposed || !this.rolePage?.enabledInHierarchy) return;
+        if (this.isDisposed || !isOriginActive()) return;
         const row = rows.find(entry => entry.url === WALL_ENTRANCE_URL);
         if (!row) throw new Error('open 表缺少城墙入口 TabWalls');
 
@@ -385,14 +485,14 @@ export class MainPageComposition extends ControllerBase {
             return;
         }
         const blocked = findBlockingEntranceCondition(row, indexOpenRowsByRefId(rows), {
-            ...EMPTY_ENTRANCE_PLAYER_STATE,
+            ...featurePlayerState(),
             hasRole: true,
             roleLevel: toCount(role.lv),
-            isLevelPassed,
         });
         if (!blocked) {
-            this.openPopup(WallPage);
-            return;
+            const wall = await WallPage.open(params);
+            if (!wall && !this.isDisposed && isOriginActive()) throw new Error('城墙页面加载失败');
+            return wall;
         }
         const level = blocked.param?.value;
         FW.showTip(blocked.type === 'roleLevel' && typeof level === 'number'

@@ -128,29 +128,131 @@ export function bigMapResCap(config: IBigMapConfig, state: IBigMapBaseState, res
     return levelConfig ? levelConfig.resCap : Number.POSITIVE_INFINITY;
 }
 
+/**
+ * 建造区初始解锁格数（从中心格 BFS 铺开）。
+ *
+ * 2026-12-08 需求：平时不显示格子，只有建造 / 移动时才露出「可放置区域」；
+ * 区域不是一次性 5×5 全开，而是随已建建筑数量逐格开放。
+ */
+export const BIGMAP_BASE_INIT_UNLOCKED_CELLS = 9;
+/** 每建成一座建筑新增的可放置格数（第一座建筑 = 主城，不额外加）。 */
+export const BIGMAP_BASE_UNLOCK_PER_BUILDING = 2;
+
+/**
+ * 多格建筑从锚点向外 BFS 扩张出的足迹（含锚点本身）。
+ *
+ * 只依赖建造区尺寸与占格数，不读存档 —— 视图摆 ghost、规则判占位、`plotCells`
+ * 标覆盖格都必须用同一份展开，否则会出现「看到的 3 格」和「判定的 3 格」不是一组。
+ */
+export function bigMapFootprintHexIds(
+    plotRows: number,
+    plotCols: number,
+    occupyHex: number,
+    anchorHexId: number,
+): readonly number[] {
+    const size = Math.max(1, Math.round(occupyHex) || 1);
+    const rows = Math.max(1, Math.round(plotRows) || 1);
+    const total = rows * Math.max(1, Math.round(plotCols) || 1);
+    if (size === 1) return [anchorHexId];
+    const cells: number[] = [];
+    const queue: number[] = [anchorHexId];
+    const seen = new Set<number>();
+    while (queue.length > 0 && cells.length < size) {
+        const hexId = queue.shift();
+        if (seen.has(hexId) || hexId < 0 || hexId >= total) continue;
+        seen.add(hexId);
+        cells.push(hexId);
+        for (const neighbor of bigMapPlotNeighbors(hexId, rows, plotCols)) queue.push(neighbor);
+    }
+    return cells;
+}
+
 function occupyCells(
     config: IBigMapConfig,
     buildingId: number,
     anchorHexId: number,
 ): readonly number[] {
     const configBuilding = config.buildings.get(buildingId);
-    const size = Math.max(1, configBuilding?.occupyHex ?? 1);
+    return bigMapFootprintHexIds(
+        config.queue.plotRows,
+        config.queue.plotCols,
+        configBuilding?.occupyHex ?? 1,
+        anchorHexId,
+    );
+}
+
+/**
+ * 当前开放的建造格：以建造区中心为起点 BFS，按已建建筑数量决定开几格。
+ *
+ * BFS 而不是按六边距离排序：距离排序在 5×5 的边界上会先开外圈的孤格
+ * （实测 `12,7,11,13,16,17,18,2,5`，第 2、5 格与主体不相连），露出来的
+ * 「可放置区域」就成了一块飞地。
+ */
+export function bigMapUnlockedPlotHexIds(
+    config: IBigMapConfig,
+    state: IBigMapBaseState,
+): readonly number[] {
     const rows = config.queue.plotRows;
     const cols = config.queue.plotCols;
-    if (size === 1) return [anchorHexId];
-    //多格建筑从锚点向外 BFS 扩张；越界格由调用方按建造区尺寸拦掉。
+    const total = rows * cols;
+    const built = state.buildings.length;
+    const wanted = BIGMAP_BASE_INIT_UNLOCKED_CELLS
+        + BIGMAP_BASE_UNLOCK_PER_BUILDING * Math.max(0, built - 1);
+    const count = Math.max(0, Math.min(total, wanted));
+    const center = bigMapPlotCenterHexId(rows, cols);
     const cells: number[] = [];
-    const queue: number[] = [anchorHexId];
-    const seen = new Set<number>();
-    while (queue.length > 0 && cells.length < size) {
+    const seen = new Set<number>([center]);
+    const queue: number[] = [center];
+    while (queue.length > 0 && cells.length < count) {
         const hexId = queue.shift();
-        if (seen.has(hexId) || hexId < 0 || hexId >= rows * cols) continue;
-        seen.add(hexId);
         cells.push(hexId);
-        for (const neighbor of bigMapPlotNeighbors(hexId, rows, cols)) queue.push(neighbor);
+        for (const neighbor of bigMapPlotNeighbors(hexId, rows, cols)) {
+            if (seen.has(neighbor)) continue;
+            seen.add(neighbor);
+            queue.push(neighbor);
+        }
     }
     return cells;
 }
+
+/** 一格属于哪栋建筑（覆盖格也指向同一栋），供 `plotCells` / 点击归一使用。 */
+export interface IBigMapPlotFootprint {
+    readonly hexId: number;
+    readonly anchorHexId: number;
+    readonly instanceId: number;
+    readonly buildingId: number;
+}
+
+/**
+ * 建造区「格 → 建筑」索引：已建成建筑与排队建造（`instanceId = 0`）都按完整足迹登记。
+ *
+ * 以前只登记锚点格，多格建筑的邻居格会被当成空地 —— 既能重复放置，
+ * 又会漏画地皮。占格判定与视图投影都从这里取，只有一份口径。
+ */
+export function bigMapPlotFootprints(
+    config: IBigMapConfig,
+    state: IBigMapBaseState,
+): ReadonlyMap<number, IBigMapPlotFootprint> {
+    const map = new Map<number, IBigMapPlotFootprint>();
+    for (const item of state.buildings) {
+        for (const hexId of occupyCells(config, item.buildingId, item.hexId)) {
+            map.set(hexId, {
+                hexId, anchorHexId: item.hexId, instanceId: item.instanceId, buildingId: item.buildingId,
+            });
+        }
+    }
+    for (const queue of state.queues) {
+        if (queue.state !== BigMapQueueState.Building || queue.instanceId !== 0 || queue.anchorHexId === undefined) continue;
+        for (const hexId of occupyCells(config, queue.buildingId, queue.anchorHexId)) {
+            if (map.has(hexId)) continue;
+            map.set(hexId, {
+                hexId, anchorHexId: queue.anchorHexId, instanceId: 0, buildingId: queue.buildingId,
+            });
+        }
+    }
+    return map;
+}
+
 
 /**
  *队列容量：把存档里的 `queueUnlocked` 收口到 `[initBuildQueue, maxBuildQueue]`。
@@ -235,20 +337,22 @@ export function bigMapUnlockQueue(
     };
 }
 
-/** 建造区占位检查：返回被占用的格（含自己，升级时用 `ignoreInstanceId` 排除）。 */
-function occupiedPlotCells(state: IBigMapBaseState, ignoreInstanceId = 0): Set<number> {
+/**
+ * 建造区占位检查：返回被占用的格（含自己，升级时用 `ignoreInstanceId` 排除）。
+ *
+ * 多格建筑按**完整足迹**占位：只登记锚点会让 3 格主城的两个邻居格
+ * 仍被判定为空地（能叠一座粮食田上去）。
+ */
+function occupiedPlotCells(
+    config: IBigMapConfig,
+    state: IBigMapBaseState,
+    ignoreInstanceId = 0,
+): Set<number> {
     const cells = new Set<number>();
-    for (const item of state.buildings) {
-        if (item.instanceId === ignoreInstanceId) continue;
-        cells.add(item.hexId);
+    for (const [hexId, footprint] of bigMapPlotFootprints(config, state)) {
+        if (footprint.instanceId === ignoreInstanceId && ignoreInstanceId !== 0) continue;
+        cells.add(hexId);
     }
-    //建造中的队列也占位（防止排队时同一格被摆两次）。
-    for (const queue of state.queues) {
-        if (queue.state === BigMapQueueState.Building && queue.instanceId === 0) {
-            cells.add(queue.anchorHexId ?? -1);
-        }
-    }
-    cells.delete(-1);
     return cells;
 }
 
@@ -289,7 +393,11 @@ export function bigMapCanPlace(
     if (cells.some((cell) => cell < 0 || cell >= plotSize)) {
         return { ok: false, reject: { code: BigMapRejectCode.PlotOutOfRange } };
     }
-    const taken = occupiedPlotCells(state);
+    const unlockedCells = new Set(bigMapUnlockedPlotHexIds(config, state));
+    if (cells.some((cell) => !unlockedCells.has(cell))) {
+        return { ok: false, reject: { code: BigMapRejectCode.PlotLocked } };
+    }
+    const taken = occupiedPlotCells(config, state);
     if (cells.some((cell) => taken.has(cell))) return { ok: false, reject: { code: BigMapRejectCode.PlotOccupied } };
     if (!bigMapFreeQueueSlot(state)) return { ok: false, reject: { code: BigMapRejectCode.QueueFull } };
     const cost = config.levels.get(buildingId)?.get(1);
@@ -332,7 +440,11 @@ export function bigMapCanMove(
     if (cells.some((cell) => cell < 0 || cell >= plotSize)) {
         return { ok: false, reject: { code: BigMapRejectCode.PlotOutOfRange } };
     }
-    const taken = occupiedPlotCells(state, instanceId);
+    const unlockedCells = new Set(bigMapUnlockedPlotHexIds(config, state));
+    if (cells.some((cell) => !unlockedCells.has(cell))) {
+        return { ok: false, reject: { code: BigMapRejectCode.PlotLocked } };
+    }
+    const taken = occupiedPlotCells(config, state, instanceId);
     if (cells.some((cell) => taken.has(cell))) return { ok: false, reject: { code: BigMapRejectCode.PlotOccupied } };
     return { ok: true, reject: null };
 }

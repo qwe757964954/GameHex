@@ -140,7 +140,13 @@ function createHarness(): IHarness {
         syncGhosts() {},
         ensureOverlayHost() { return null; },
         cellPointInOverlay() { return { x: 10, y: 20, z: 0 }; },
-        captureChestCamera() { (view as unknown as { chestCameraActive: boolean }).chestCameraActive = true; },
+        // 镜头在 2026-12 拆成 `TerritoryCameraRig`：靶子里直接给同形替身，`chestCameraActive` 读它的 `isActive`。
+        cameraRig: {
+            isActive: false,
+            capture() { this.isActive = true; },
+            apply() {},
+            restore() { this.isActive = false; },
+        },
         applyChestCamera() {},
         setInputLocked() {},
     });

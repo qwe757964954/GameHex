@@ -228,6 +228,9 @@
       },
       {
         "__id__": 223
+      },
+      {
+        "__id__": 378
       }
     ],
     "_active": true,
@@ -3702,7 +3705,13 @@
       "__id__": 2
     },
     "defaultTab": 3,
-    "_id": ""
+    "_id": "",
+    "navBarOpacity": {
+      "__id__": 374
+    },
+    "redDotLayer": {
+      "__id__": 378
+    }
   },
   {
     "__type__": "cc.CompPrefabInfo",
@@ -3823,6 +3832,9 @@
       },
       {
         "__id__": 371
+      },
+      {
+        "__id__": 376
       }
     ],
     "nestedPrefabInstanceRoots": [
@@ -4924,5 +4936,113 @@
   {
     "__type__": "cc.CompPrefabInfo",
     "fileId": "YNKCsInC2SX6BMlbDimxNr"
+  },
+  {
+    "__type__": "cc.TargetOverrideInfo",
+    "source": {
+      "__id__": 266
+    },
+    "sourceInfo": null,
+    "propertyPath": [
+      "heroTabButton"
+    ],
+    "target": {
+      "__id__": 49
+    },
+    "targetInfo": {
+      "__id__": 377
+    }
+  },
+  {
+    "__type__": "cc.TargetInfo",
+    "localID": [
+      "R4ksdmxfdtKOagAvszqgPS"
+    ]
+  },
+  {
+    "__type__": "cc.Node",
+    "_name": "RedDotLayer",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "_parent": {
+      "__id__": 8
+    },
+    "_children": [],
+    "_active": true,
+    "_components": [
+      {
+        "__id__": 380
+      }
+    ],
+    "_prefab": {
+      "__id__": 379
+    },
+    "_lpos": {
+      "__type__": "cc.Vec3",
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "_lrot": {
+      "__type__": "cc.Quat",
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "w": 1
+    },
+    "_lscale": {
+      "__type__": "cc.Vec3",
+      "x": 1,
+      "y": 1,
+      "z": 1
+    },
+    "_mobility": 0,
+    "_layer": 33554432,
+    "_euler": {
+      "__type__": "cc.Vec3",
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.PrefabInfo",
+    "root": {
+      "__id__": 1
+    },
+    "asset": {
+      "__id__": 0
+    },
+    "fileId": "HSe0xCwFOvZ4T4f3EY4gWH",
+    "instance": null
+  },
+  {
+    "__type__": "cc.UITransform",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "_enabled": true,
+    "_contentSize": {
+      "__type__": "cc.Size",
+      "width": 720,
+      "height": 110
+    },
+    "_anchorPoint": {
+      "__type__": "cc.Vec2",
+      "x": 0.5,
+      "y": 0.5
+    },
+    "_id": "",
+    "node": {
+      "__id__": 378
+    },
+    "__prefab": {
+      "__id__": 381
+    }
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "GOmXZsLFAaWOj0AlmAMKmi"
   }
 ]

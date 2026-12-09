@@ -13,8 +13,6 @@ export enum CHAPTER_SELECT_STATE {
     Cleared = 'cleared',
 }
 
-export type ChapterSelectState = CHAPTER_SELECT_STATE;
-
 export interface IChapterSelectRow {
     readonly chapterId: number;
     /** 1-based 序号，直接上屏（序号块里的数字）。 */
@@ -22,7 +20,7 @@ export interface IChapterSelectRow {
     readonly title: string;
     /** 已通关格子百分比 0..100；锁定行固定 0。 */
     readonly percent: number;
-    readonly state: ChapterSelectState;
+    readonly state: CHAPTER_SELECT_STATE;
     /** 是否当前章节（外侧套金色高亮环）。 */
     readonly current: boolean;
 }

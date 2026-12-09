@@ -12,6 +12,12 @@ export const ACTIVITY_TAB_TABLE = 'activityTab';
 export const MONTH_CARD_ACT_PLAN_TABLE = 'monthCardActPlan';
 export const EQUIP_TABLE = 'equip';
 export const LEVEL_TABLE = 'level';
+
+/**
+ * `levelInfo`：关卡主表。`levelId` = 10000 + 全局关号，`levelChapter` / `chapterStage`
+ * 是它在章节地图上的「第几章第几关」—— 功能解锁提示与领地气泡都按这个口径念关卡。
+ */
+export const LEVEL_INFO_TABLE = 'levelInfo';
 export const PVP_CARD_TABLE = 'pvpCard';
 export const PVP_BOND_TABLE = 'pvpBond';
 export const PVP_SKILL_TABLE = 'pvpSkill';

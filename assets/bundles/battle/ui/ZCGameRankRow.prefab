@@ -543,7 +543,7 @@
       "__id__": 21
     },
     "radius": 0.5,
-    "feather": 1,
+    "feather": 0.4,
     "cover": true,
     "_id": ""
   },

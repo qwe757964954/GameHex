@@ -63,10 +63,8 @@ export enum TERRITORY_MONSTER_BOX_SETTLE_TIER {
     Super = 'super',
 }
 
-export type TerritoryMonsterBoxSettleTier = TERRITORY_MONSTER_BOX_SETTLE_TIER;
-
 /** 三档文案（读条下方那一行）。 */
-export const TERRITORY_MONSTER_BOX_SETTLE_LABEL: Readonly<Record<TerritoryMonsterBoxSettleTier, string>> = {
+export const TERRITORY_MONSTER_BOX_SETTLE_LABEL: Readonly<Record<TERRITORY_MONSTER_BOX_SETTLE_TIER, string>> = {
     good: '不错',
     great: '大奖',
     super: '超级大奖',
@@ -80,7 +78,7 @@ export const TERRITORY_MONSTER_BOX_SETTLE_LABEL: Readonly<Record<TerritoryMonste
  * 黄 / 红是同明度的邻近色（保持饱和度与亮度一致），三档一眼能分出高低。
  * Model 不引 `cc`，所以这里给纯数组，由视图自己转 `Color`。
  */
-export const TERRITORY_MONSTER_BOX_SETTLE_RGB: Readonly<Record<TerritoryMonsterBoxSettleTier, readonly [number, number, number]>> = {
+export const TERRITORY_MONSTER_BOX_SETTLE_RGB: Readonly<Record<TERRITORY_MONSTER_BOX_SETTLE_TIER, readonly [number, number, number]>> = {
     good: [148, 240, 76],
     great: [255, 199, 61],
     super: [255, 92, 84],
@@ -95,7 +93,8 @@ export const TERRITORY_MONSTER_BOX_SETTLE_RGB: Readonly<Record<TerritoryMonsterB
  */
 export const TERRITORY_MONSTER_BOX_SETTLE_TRACK_ART = 'image/main/chest/chest_time_bg';
 
-/** 一条奖励：配置池用 `number`、发放结果用 `amount`，这里统一成 `amount`。 */export interface ITerritoryMonsterBoxSettleEntry {
+/** 一条奖励：配置池用 `number`、发放结果用 `amount`，这里统一成 `amount`。 */
+export interface ITerritoryMonsterBoxSettleEntry {
     readonly resId: number;
     readonly amount: number;
     /** 万分比权重；发放结果没有这一列时给 0。 */
@@ -212,7 +211,7 @@ export function territoryMonsterBoxSettlePercent(gained: number, baseline: numbe
 }
 
 /** 比例 → 档位（边界：100 归「大奖」、500 归「大奖」、501 起「超级大奖」）。 */
-export function territoryMonsterBoxSettleTierOf(percent: number): TerritoryMonsterBoxSettleTier {
+export function territoryMonsterBoxSettleTierOf(percent: number): TERRITORY_MONSTER_BOX_SETTLE_TIER {
     const value = Number.isFinite(percent) ? percent : 0;
     if (value > TERRITORY_MONSTER_BOX_SETTLE.superPercent) return TERRITORY_MONSTER_BOX_SETTLE_TIER.Super;
     if (value >= TERRITORY_MONSTER_BOX_SETTLE.greatPercent) return TERRITORY_MONSTER_BOX_SETTLE_TIER.Great;
@@ -225,7 +224,7 @@ export interface ITerritoryMonsterBoxSettleReadout {
     readonly percent: number;
     /** 百分比文案（`50%` / `627%`）。 */
     readonly text: string;
-    readonly tier: TerritoryMonsterBoxSettleTier;
+    readonly tier: TERRITORY_MONSTER_BOX_SETTLE_TIER;
     /** 档位文案（不错 / 大奖 / 超级大奖）。 */
     readonly label: string;
     readonly rgb: readonly [number, number, number];

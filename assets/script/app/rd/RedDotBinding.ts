@@ -43,6 +43,10 @@ export class RdExprBinding {
     private expr = '';
     private toolSet: ToolSet | null = null;
     private handler: ScriptHandler | null = null;
+    /** 表达式最近一次算出的计数（`gate` 之前）；`refresh()` 拿它重写，别丢值。 */
+    private latest = 0;
+    /** 值闸：把引擎算出的计数换成真正显示的计数；`null` = 原样显示。见 `setGate`。 */
+    private gate: ((value: number) => number) | null = null;
 
     /**
      * @param redDot 目标红点组件
@@ -64,6 +68,30 @@ export class RdExprBinding {
     }
 
     /**
+     * 装 / 换 / 拆值闸：`value => 实际写进红点的计数`。
+     *
+     * 用途是让**外部状态**压住表达式 —— 典型是 `TabButton`：页签未解锁时右上角只留锁图标，
+     * 红点必须收起（两个角标叠在一起看不清）。表达式本身还在算、值也没丢，解锁后 `refresh()`
+     * 就能原样恢复，不需要解绑再重绑。
+     *
+     * 装上时立刻按最近一次的值重写一遍，否则要等下一次表达式变化才生效。
+     */
+    setGate(gate: ((value: number) => number) | null): void {
+        this.gate = gate;
+        this.refresh();
+    }
+
+    /**
+     * 用最近一次的引擎值重写红点（闸门条件变了就调它）。
+     * 没绑表达式时 `latest` 为 0 ⇒ 写 0，与「没配表达式 = 没有红点」同口径。
+     */
+    refresh(): void {
+        const redDot = this.redDot;
+        if (!redDot || !redDot.isValid) return;
+        redDot.setRedDot(this.gate ? this.gate(this.latest) : this.latest, this.type);
+    }
+
+    /**
      * 绑定表达式。**会先解绑上一次**（幂等，可反复调用）。
      *
      * @returns 是否真的绑上了。`expr` 为空 / 红点已销毁 ⇒ 返回 `false` 并把红点收起。
@@ -79,18 +107,19 @@ export class RdExprBinding {
 
         if (!expr) {
             // 没配表达式 = 这个入口没有红点（老端 AddRdExpr 的 else 分支也是直接 OnRDUpdate(0)）
+            this.latest = 0;
             redDot.setRedDot(0);
             return false;
         }
 
         const handler = ToolSet.createToolSet();
-        const type = this.type;
         const bound = handler.AddScriptListener(
             expr,
             (value: unknown) => {
                 // 回调可能在解绑之前就被排进了事件队列，这里再判一次
                 if (!redDot.isValid) return;
-                redDot.setRedDot(normalizeRedDotCount(value as number), type);
+                this.latest = normalizeRedDotCount(value as number);
+                this.refresh();
             },
             redDot,
         );
@@ -112,5 +141,6 @@ export class RdExprBinding {
         this.toolSet = null;
         this.handler = null;
         this.expr = '';
+        this.latest = 0;
     }
 }

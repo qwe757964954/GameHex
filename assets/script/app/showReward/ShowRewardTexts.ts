@@ -5,8 +5,8 @@
 
 /** 界面固定文案。 */
 export const SHOW_REWARD_TEXTS = {
-    /** 底部提示（FGUI `n11`）。 */
-    hint: '点击空白区域继续',
+    /** 屏幕底部提示（FGUI `n11`）。 */
+    hint: '点击空白处关闭',
 } as const;
 
 /** 音效 key，与老端逐字一致（均已登记、文件存在）；播放走 `FW.playSound`。 */

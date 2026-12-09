@@ -47,6 +47,9 @@ export class MatchingComposition extends ControllerBase {
     private handoffOverlay: TerritoryBattleCoverOverlay | null = null;
     /** 与领地页共用的纯云体帧。 */
     private cloudFrames: SpriteFrame[] = [];
+    /** 给匹配页调度器用的逐帧推进（保持同一引用，避免匿名闭包）。 */
+    private readonly stepCover = (): void => { this.cover?.step(game.deltaTime); };
+    private stopLeaveWatch: (() => void) | null = null;
     constructor(context: IControllerContext, private readonly host: Node) { super(context, 'matching-composition'); }
     async preload(context: ProcedurePreloadContext, params?: IMatchingEntryParams): Promise<void> {
         this.resources.sessionAssets.pauseWarmup?.();
@@ -124,12 +127,26 @@ export class MatchingComposition extends ControllerBase {
 
     private onHandoff(): void {
         const mounted = this.mounted;
-        this.handOverCover(mounted.page.node);
+        this.handOverCover(mounted.page);
+    }
+
+    private clearLeaveWatch(): void {
+        const stop = this.stopLeaveWatch;
+        this.stopLeaveWatch = null;
+        stop?.();
     }
 
     private onLeaveMatching(event: IMatchingLeave): void {
+        this.clearLeaveWatch();
         if (event.destination === 'battle') {
             ProcedureManager.navigate(GameRoute.Battle, event.entry);
+            // 仅监听本次进战场切换；若失败回退主界面，避免匹配子节点藏空后卡死。
+            this.stopLeaveWatch = ProcedureManager.onSwitchSettled((entered) => {
+                this.clearLeaveWatch();
+                if (this.isDisposed || entered) return;
+                console.warn('[MatchingComposition] 切场失败，回退主界面');
+                ProcedureManager.navigate(GameRoute.Main);
+            });
         } else {
             console.error('[MatchingComposition]', event.error);
             ProcedureManager.navigate(GameRoute.Main);
@@ -167,9 +184,12 @@ export class MatchingComposition extends ControllerBase {
         const size = viewport && viewport.width > 0 && viewport.height > 0
             ? viewport
             : view.getVisibleSize();
-        const cover = new TerritoryBattleCover(node, this.cloudFrames);
+        const cover = new TerritoryBattleCover(node, this.cloudFrames, {
+            layerPrefab: page.battleCoverPrefab,
+            itemPrefab: page.cloudItemPrefab,
+        });
         if (!cover.build(size.width, size.height)) return;
-        cover.layerNode.setSiblingIndex(0);
+        cover.layerNode?.setSiblingIndex(0);
         // 与领地页最后一帧对齐：云已经合拢到位、整层不透明。
         cover.setBaseStep(params?.coverStep ?? 0);
         cover.apply(1, 1, 0);
@@ -180,12 +200,12 @@ export class MatchingComposition extends ControllerBase {
             cover?.dispose();
         });
         // 菜单页不会给"每帧回调"，用组件的调度器（interval=0 ⇒ 每帧）。
-        // `game.deltaTime` 而非 `director.getDeltaTime()`：后者自 3.3 起废弃（3.8 每帧刷 deprecated 告警）。
-        page.schedule(() => cover.tick(game.deltaTime), 0);
+        page.schedule(this.stepCover, 0);
     }
 
     /** 匹配 UI 即时隐藏，已建的云层交给跨流程宿主，切场时继续覆盖画面。 */
-    private handOverCover(node: Node): void {
+    private handOverCover(page: MatchingPage): void {
+        const node = page.node;
         const cover = this.cover;
         const coverNode = cover?.layerNode;
         for (const child of node.children) {
@@ -201,6 +221,7 @@ export class MatchingComposition extends ControllerBase {
     }
 
     dispose(): void {
+        this.clearLeaveWatch();
         this.releaseInputs();
         this.mounted = null;
         const overlay = this.handoffOverlay;

@@ -15,6 +15,7 @@ import {
     GAME_END_PREFAB_SIZE_LIMIT,
     parseGameEndPrefabSize,
 } from '../assets/script/app/zcds/model/ZCPvpTableParser';
+import { readRefTable, rowsOf } from './helpers/ref-kvc';
 
 function regionAttachment(width: number, height: number, vertices: readonly number[]) {
     return {
@@ -145,9 +146,11 @@ test('gameEndPrefabSize：按卡表的上限收敛，留空退回兜底 1.2，0/
 });
 
 test('真表：兵种卡都带上限，最坏情况从 520px 收到 347px', () => {
-    const rows = JSON.parse(readFileSync('assets/remoteRef/pvpCard.json', 'utf8')) as Array<Record<string, any>>;
+    const rows = rowsOf(readRefTable('pvpCard')) as Array<Record<string, any>>;
     const units = rows.filter((row) => row.prefabSize !== undefined);
-    assert.equal(units.length, 35, '兵种卡应当是 35 张（主城 / 金矿不带模型大小）');
+    // 兵种卡会随配表继续加（2026-12-09 已是 38 张），这里只保证「带模型大小的卡」都被覆盖到，
+    // 不锁具体张数 —— 锁死数字只会被下一次配表更新顶红，而建筑卡本来就没有 `prefabSize`。
+    assert.ok(units.length >= 35, `兵种卡应当至少 35 张（现有 ${units.length} 张；主城 / 金矿不带模型大小）`);
     for (const row of units) {
         const size = parseGameEndPrefabSize(row.gameEndPrefabSize, Number(row.prefabSize), `pvpCard[${row.id}]`);
         assert.ok(size <= GAME_END_PREFAB_SIZE_LIMIT + 1e-9,

@@ -533,7 +533,8 @@ test('脏存档里的非法建筑会被丢掉，主城缺失时自动补回', ()
 
 test('重置存档能回到初始状态', () => {
     const { presenter } = makeHarness(3);
-    presenter.startBuild(bigMapPlotHexId(0, 0, 5), 71002);
+    // 落点取中心 BFS 开的第 4 格（12,7,17,11…）：空地不等于已开放格。
+    presenter.startBuild(bigMapPlotHexId(2, 1, 5), 71002);
     assert.ok(presenter.base.buildings.length > 1 || presenter.queues()[0].busy);
     presenter.resetSave();
     assert.equal(presenter.base.buildings.length, 1);

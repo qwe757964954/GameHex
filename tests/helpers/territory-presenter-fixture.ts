@@ -75,6 +75,8 @@ const { exports: controllerExports, unresolved: controllerUnresolved } = loadTsM
     'assets/script/app/territory/application/TerritoryController.ts', { modules: {
         '/ControllerBase': { ControllerBase },
         '/GuideEvents': { reportGuideComplete },
+        // 点击链路探针：控制器 / 地图只打 `[guide-click]` 日志，桩成空实现即可。
+        '/GuideClickProbe': { guideClickTrace() {}, guideClickTraceOnce() {} },
         '/GameNet': { GameNet: { instance: { addEvent() {}, removeCaller() {} } } },
         '/EventMgr': { EventMgr },
         '/TerritoryEvents': territoryEvents,

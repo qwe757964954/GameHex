@@ -34,7 +34,8 @@ function prepare(playerCount: 3 | 4 = 4, includeMonsterCards = false) {
         'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
         'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
         'skillAttrModifier', 'generalStar', 'pvpAttrMap', 'pvpModifierOverride',
-        'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'mineLevelUp', 'pvpWall', 'pvpWallSkillLevel', 'pvpWallType', 'skillAttr', 'cardLevelUp',
+        'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'mineLevelUp', 'pvpWall', 'pvpWallSkillLevel', 'pvpWallType',
+        'towerDefence', 'skillAttr', 'cardLevelUp',
     ];
     if (includeMonsterCards) names.push('monsterCard');
     loadPvpTables(Object.fromEntries(names.map((name) => [name, readRows(name)])) as unknown as ZCPvpTables);
@@ -693,8 +694,9 @@ test('阵营宝石 ID 查表后独立叠加，缺失与未适配词条不丢英�
     const source = prepare(4);
     const start = battle([68001, 68002], [68001]);
     const plain = compileZCMatchRuntime(buildZCClientCombatConfig(source, start, 'self').config);
+    const towerSkillIds = [36780501, 36780502, 36780503, 36780504, 36780505, 36780506];
     const remote = { ...start, units: start.units.map((unit) => unit.roleId === 'self'
-        ? { ...unit, modifyIds: [36800122, 99999999, 36800460, 36800122] }
+        ? { ...unit, modifyIds: [36800122, 99999999, 36800460, 36800122, ...towerSkillIds, 36790101] }
         : unit) };
     const result = buildZCClientCombatConfig(source, remote, 'self');
     const runtime = compileZCMatchRuntime(result.config);
@@ -709,6 +711,9 @@ test('阵营宝石 ID 查表后独立叠加，缺失与未适配词条不丢英�
     const warningsText = JSON.stringify(warnings.mock.calls.map((call) => call.arguments));
     assert.match(warningsText, /99999999/);
     assert.match(warningsText, /36800460/);
+    //  塔防旧技能与主公技不是宝石：按来源排除，不能落进「未适配宝石词条」告警。
+    assert.doesNotMatch(warningsText, /3678050/);
+    assert.doesNotMatch(warningsText, /36790101/);
 });
 
 test('服务端英雄属性覆盖本地成长后参与战斗，建筑血量与阵营隔离且构筑幂等', () => {
@@ -1172,4 +1177,30 @@ test('开战回包百分比增量应用到最终血量和攻击', () => {
     assert.equal(enemy.get('68001')?.maxHp, 40.4);
     assert.equal(enemy.get('68001')?.attack, 15.12);
     assert.equal(result.config.playerDeck.find((card) => card.unitId === '68001')?.baseHp, 224);
+});
+
+/**
+ * 本方神器与敌方神器是两条通道：敌方进 `aiArtifactIds`（模型自动充能施放），
+ * 本方只落 `playerArtifactId` 供战斗建屏判 HUD 显隐（`ZCGame.isPlayerArtifactUsable`）。
+ * 三态（`0` / `>0` / `undefined`）含义不同，混成一个布尔值会在单机局把神器按钮关掉。
+ */
+test('本方神器按服务端席位单独下发：0 = 没带，undefined = 没有服务端数据', () => {
+    const source = prepare();
+    // 默认回包 `artifactId = 1`（pvpArtifact 里没有这件）⇒ 视为未携带
+    assert.equal(buildZCClientCombatConfig(source, battle(), 'self').config.playerArtifactId, 0,
+        '服务端给了表里不存在的 id ⇒ 0，不能当「有神器」放行');
+
+    const carried = battle().units.map((unit) => ({
+        ...unit, ...(unit.roleId === 'self' ? { artifactId: 69001 } : {}),
+    }));
+    const ok = buildZCClientCombatConfig(source, { ...battle(), units: carried }, 'self').config;
+    assert.equal(ok.playerArtifactId, 69001);
+    assert.deepEqual(ok.aiArtifactIds, {}, '本方神器不混进 AI 自动施放队列');
+
+    const unequipped = carried.map((unit) => (unit.roleId === 'self' ? { ...unit, artifactLevel: 0 } : unit));
+    assert.equal(buildZCClientCombatConfig(source, { ...battle(), units: unequipped }, 'self').config.playerArtifactId,
+        0, 'artifactLevel=0 = 服务端没装备，不是「有神器」');
+
+    // 单机 / 自选地图局没有服务端席位数据 ⇒ 保持 undefined（不参与判定），不能写 0
+    assert.equal(buildZCClientCombatConfig(source, null, 'self').config.playerArtifactId, undefined);
 });

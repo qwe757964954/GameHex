@@ -319,6 +319,24 @@ export class CardUpgradeController extends ControllerBase {
         };
         this.emitOutput({ kind: CardUpgradeOutput.OpenUpgraded, data });
     }
+    /**
+     * 0 → 1 解锁后的展示（2026-12-08）：`CardUnlockedPage`，只有背景（按品阶）+ 立绘 + 名字。
+     *
+     * 素材与升级弹窗共用同一份 `prefetchedArt`（`kpxx_bg_01..04`），背景缺失时同样不弹 ——
+     * 没背景的整屏页只剩几个字飘在黑底上，不如直接回落详情页。
+     */
+    private async openUnlocked(name: string, prefetchedArt: Promise<ICardUpgradedArtBundle>): Promise<void> {
+        const { chrome } = await prefetchedArt;
+        if (this.isDisposed) return;
+        if (!chrome.background) {
+            console.warn('[CardUpgradeController] 解锁页背景缺失，跳过展示');
+            return;
+        }
+        this.emitOutput({
+            kind: CardUpgradeOutput.OpenUnlocked,
+            data: { background: chrome.background, hero: this.art?.hero ?? null, name },
+        });
+    }
     private async submit(): Promise<void> {
         const { model, repository } = this.options;
         if (!model.canSubmit || this.submitting || this.isDisposed) {
@@ -365,7 +383,13 @@ export class CardUpgradeController extends ControllerBase {
                     }
                     // 先收起“升级中”，让成功弹窗自己承担出入场；刷新失败也不改升级结果。
                     hideLoading();
-                    if (upgradedArt) await this.openUpgraded(result.level, consumed, upgradedFrom, upgradedArt);
+                    // 0 → 1 是「解锁」：走解锁页（背景 + 立绘 + 名字），
+                    // 不摆升级弹窗那套属性框 / 进度条换档 / 技能链。
+                    if (level === 0) {
+                        if (upgradedArt) await this.openUnlocked(card.name, upgradedArt);
+                    } else if (upgradedArt) {
+                        await this.openUpgraded(result.level, consumed, upgradedFrom, upgradedArt);
+                    }
                 } else {
                     model.setPhase(result.kind === UpgradeHeroResult.Offline
                         ? CardUpgradePhase.Offline

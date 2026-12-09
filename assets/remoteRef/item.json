@@ -4369,6 +4369,42 @@
     "quality": 5
   },
   {
+    "resId": 19001,
+    "name": "普通箭塔",
+    "desc": "守卫塔的升级材料",
+    "useType": 1,
+    "type": 1,
+    "quality": 2,
+    "icon": "icons/item/tower_19001"
+  },
+  {
+    "resId": 19002,
+    "name": "电塔",
+    "desc": "守卫塔的升级材料",
+    "useType": 1,
+    "type": 1,
+    "quality": 2,
+    "icon": "icons/item/tower_19002"
+  },
+  {
+    "resId": 19003,
+    "name": "守卫塔",
+    "desc": "守卫塔的升级材料",
+    "useType": 1,
+    "type": 1,
+    "quality": 3,
+    "icon": "icons/item/tower_19003"
+  },
+  {
+    "resId": 19004,
+    "name": "机器守卫",
+    "desc": "守卫塔的升级材料",
+    "useType": 1,
+    "type": 1,
+    "quality": 3,
+    "icon": "icons/item/tower_19004"
+  },
+  {
     "resId": 19101,
     "name": "青铜-绿色掉落池一",
     "useType": 2,

@@ -39,6 +39,9 @@ export const HJ_AD_PLAYBACK_AVAILABLE = false;
 /** 快速征收连点防抖（毫秒）—— 老端 `onClickLevy` 的 500ms。 */
 const SWEEP_DEBOUNCE_MS = 500;
 
+/** 半透明底板节点名（`Hang.prefab` 根下的 `Dim`，720×1610 黑 a=160）。 */
+const DIM_NODE_NAME = 'Dim';
+
 /**
  * 公共 `RewardItem` 烘焙 96×96，蓝湖稿格位 102×102。
  * 虚拟列表按 96 的 UITransform 摆位，节点等比放大到 102，列心距 / 行心距仍保持
@@ -476,7 +479,9 @@ export class HangPage extends PopupBase {
      * 它显隐直接改变内容块高度（1054 ↔ 903）⇒ 居中位移 128 ↔ 52.5；
      * ③ 用「声明矩形」（`position + contentSize + anchorPoint`）而不是
      * `getBoundingBoxToWorld()` —— 后者含标题横幅骑出底板的 28px，与老端差 14px
-     * （口径写在 `contentCenterOffsetY` 的注释里）。
+     * （口径写在 `contentCenterOffsetY` 的注释里）；
+     * ④ 必须排除全屏装饰底图（`Dim` 半透明底板）—— 它 720×1610、恒居中，算进包围盒
+     * 会把上下边界钉死在 ±805，月卡条隐藏时的 83.5 位移就永远算不出来（看起来像"居中失效"）。
      *
      * 这里改的是**弹窗根节点自己的位置**（`PopupManager` 只在 open 时设过一次
      * `setPosition(0,0,0)`，之后不会再动它），不是各子节点的坐标 ——
@@ -486,6 +491,7 @@ export class HangPage extends PopupBase {
         const boxes: IHjLocalBox[] = [];
         for (const child of this.node.children) {
             if (child.name === POPUP_BLANK_CATCHER) continue;
+            if (PopupBase.isBlankBackdrop(child)) continue;
             if (!child.activeInHierarchy) continue;
             const ui = child.getComponent(UITransform);
             if (!ui) continue;
@@ -496,7 +502,16 @@ export class HangPage extends PopupBase {
                 top: pos.y + h * (1 - ui.anchorPoint.y),
             });
         }
-        this.node.setPosition(0, -contentCenterOffsetY(boxes), 0);
+        const offset = contentCenterOffsetY(boxes);
+        this.node.setPosition(0, -offset, 0);
+        // 底板跟着根节点一起挪就会露出一条没压暗的边（无月卡时上下各 83.5）⇒ 反向补同样的量。
+        this._keepDimCentered(offset);
+    }
+
+    /** 把半透明底板摆回屏幕中心（根节点被 `_fitContentCenter` 位移后调用）。 */
+    private _keepDimCentered(offset: number): void {
+        const dim = this.node.getChildByName(DIM_NODE_NAME);
+        if (dim) dim.setPosition(0, offset, 0);
     }
 
     // 点击

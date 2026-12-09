@@ -219,3 +219,21 @@ npx tsx --test tests/card-upgraded-animation.test.ts tests/card-upgraded-layout.
 ```powershell
 npx tsx --require ./tmp/cc-shim.cjs --test tests/card-lineup-power-feedback.test.ts tests/card-lineup-ui-regression.test.ts tests/card-lineup-loading.test.ts
 ```
+
+## 9. 卡库可升级箭头抖动（`CardLineupCard`，2026-12-07）
+
+对应需求：「能升级的箭头做个上下位移的抖动动画提示玩家，位移距离大约 15px」。
+
+- **时间轴不另写**：直接借 `framework/ui/IdleShake`（晃 0.3s ⇒ 停 3s ⇒ 再晃，无限循环），与领地体力气泡、主城宝箱入口同一份曲线。视图只决定写哪条通道 —— 这里是**节点 y**。
+- **只往上抬**：`Math.abs(uiIdleShakeFactor(...)) * CARD_UPGRADE_ARROW_SHAKE_PX`。因子有正有负，直接乘 15 会往下抖：箭头在 y=−88、半高 16、卡框半高 115，往下 15 的底边 −119 **探出卡框**；取绝对值只走 0→15→0。
+- **基准只抓一次**：`arrowHomeY` 在第一次显形时从 prefab 位置取，之后一直当基准。每拍重读 `upgradeArrow.position.y` 会把误差叠起来（抖的就是这个 y）。
+- **静止段不写节点**：曲线在 3s 静止段恒 0，`update` 里再比一次「偏移没变就 return」；卡库是虚拟列表，可见槽位全在同时跑。
+- **显隐翻面归零**：`applyUpgradeArrowShake(active)` 在 `false ↔ true` 时才重置相位并把节点放回原位；同一张卡的数据刷新（碎片数变、仍可升）**不重置**，否则列表一刷箭头就弹回原地重新抖一遍。
+
+### 验证
+
+```powershell
+npx tsx --require ./tmp/cc-shim.cjs --test tests/card-lineup-loading.test.ts tests/card-lineup-ui-regression.test.ts
+```
+
+行为守卫在 `card-lineup-loading`（峰值接近 15、绝不为负、停表回原位、刷新不重置、复亮从 0 号相位起表），几何与源码守卫在 `card-lineup-ui-regression`（常量 15、只走 y、用共用曲线、抬起不越框）。

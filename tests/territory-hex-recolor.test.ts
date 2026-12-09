@@ -4,6 +4,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 import * as model from '../assets/script/app/territory/view/TerritoryHexRecolorCurve';
+import * as viewUtil from '../assets/script/app/territory/view/TerritoryViewUtil';
 import {
     TERRITORY_HEX_RECOLOR_IN_FROM_SCALE,
     TERRITORY_HEX_RECOLOR_IN_OPACITY_PORTION,
@@ -27,8 +28,32 @@ import {
  * 外加「换色 / 翻格 / 生成」三方撞车时的让位顺序（翻格 > 生成 > 换色）。
  */
 
-/** 视图类（`view/TerritoryHexRecolor`）在 vm 里跑：`cc` 换成最小桩，模型用真模块。 */
+/** 视图类（`view/TerritoryHexRecolor` + 真 `TerritoryHexItem`）在 vm 里跑：`cc` 换成最小桩，模型用真模块。 */
+let cachedHexItemClass: any = null;
 function viewClass(): any {
+    const itemSource = readFileSync('assets/script/app/territory/view/TerritoryHexItem.ts', 'utf8');
+    const itemCode = ts.transpileModule(itemSource, {
+        compilerOptions: { experimentalDecorators: true, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText;
+    const itemExports: Record<string, any> = {};
+    runInNewContext(itemCode, {
+        exports: itemExports,
+        console,
+        require: (name: string) => {
+            if (name === 'cc') return ccStub;
+            if (name.endsWith('/HexGridLayout')) {
+                return {
+                    HEX_GRID_FACE_CENTER_LIFT: 15.5,
+                    HEX_GRID_FACE_HEIGHT: 95,
+                    HEX_GRID_FACE_WIDTH: 126,
+                    HEX_GRID_IMAGE_HEIGHT: 119,
+                    HEX_GRID_IMAGE_WIDTH: 130,
+                };
+            }
+            throw new Error(`未预期依赖 ${name}`);
+        },
+    });
+    cachedHexItemClass = itemExports.TerritoryHexItem;
     const source = readFileSync('assets/script/app/territory/view/TerritoryHexRecolor.ts', 'utf8');
     const code = ts.transpileModule(source, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -40,6 +65,8 @@ function viewClass(): any {
         require: (name: string) => {
             if (name === 'cc') return ccStub;
             if (name === '../view/TerritoryHexRecolorCurve' || name === './TerritoryHexRecolorCurve') return model;
+            if (name === './TerritoryViewUtil') return viewUtil;
+            if (name === './TerritoryHexItem') return itemExports;
             throw new Error(`未预期依赖 ${name}`);
         },
     });
@@ -114,9 +141,18 @@ class StubNode {
     }
 }
 
-const ccStub = { Node: StubNode, Sprite: StubSprite, UIOpacity: StubOpacity, UITransform: class {} };
+const ccStub = {
+    _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
+    Component: class {},
+    Color: { WHITE: { r: 255, g: 255, b: 255, a: 255 } },
+    Material: class {},
+    Node: StubNode,
+    Sprite: StubSprite,
+    UIOpacity: StubOpacity,
+    UITransform: class {},
+};
 
-/** 一格的替身：格根（地皮 Sprite）+ 两个**已补建过**的临时层（首次换色由视图按需补，这里直接给现成的）。 */
+/** 一格的替身：格根（地皮 Sprite + `TerritoryHexItem`）+ 两个已补建过的临时层。 */
 function fakeHex(): {
     node: StubNode;
     ground: StubSprite;
@@ -129,6 +165,8 @@ function fakeHex(): {
 } {
     const node = new StubNode('Hex_1');
     const ground = node.addComponent(StubSprite);
+    const item = node.addComponent(cachedHexItemClass);
+    item.groundSprite = ground;
     const oldNode = new StubNode('RecolorOld');
     oldNode.setParent(node);
     oldNode.active = false;
@@ -344,9 +382,11 @@ test('缺帧 ⇒ 不播；首次换色按需补建 RecolorNew / RecolorOld，之
     const hex = fakeHex();
     assert.equal(recolor.play(hex.node, null, CLEARED), false);
     assert.equal(recolor.play(hex.node, LOCKED, null), false);
-    // 老结构（用例手搓 / prefab 被改）不再要求预建：有地皮就补两层，静默降级成「直接换色」的旧路已不需要。
+    // 首次换色由 TerritoryHexItem 按需补两层，不要求预建 400 格。
     const bare = new StubNode('Hex_bare');
-    bare.addComponent(StubSprite);
+    const bareGround = bare.addComponent(StubSprite);
+    const bareItem = bare.addComponent(cachedHexItemClass);
+    bareItem.groundSprite = bareGround;
     assert.equal(recolor.play(bare, LOCKED, CLEARED), true, '首次换色要按需补建两层');
     assert.deepEqual(bare.children.map((child) => child.name), ['RecolorNew', 'RecolorOld'],
         '兄弟序：RecolorNew 在下、RecolorOld 在上');
@@ -445,37 +485,40 @@ test('hideGround 幂等（每秒一次的重绘后要把格根再藏回去）', 
 // ============================================================
 
 test('视图只写两个临时子节点，**不许动格根**（建筑原地不动靠的就是这条）', () => {
-    const src = readFileSync('assets/script/app/territory/view/TerritoryHexRecolor.ts', 'utf8');
-    const body = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-    // 缩放的写口只有 `applyLayer` / `hideLayer` —— 它们收到的都是临时层的节点
-    assert.doesNotMatch(body, /active\.node\.setScale/, '格根缩放必须是 1，推镜/缩放只许写在临时层上');
-    assert.doesNotMatch(body, /this\.node\.setScale/, '本类没有"格根"这个字段');
+    const recolorBody = readFileSync('assets/script/app/territory/view/TerritoryHexRecolor.ts', 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    const itemBody = readFileSync('assets/script/app/territory/view/TerritoryHexItem.ts', 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    // 换色缩放的写口收口在 TerritoryHexItem.applyOverlayPose / hideOverlayPose，绝不动格根。
+    assert.doesNotMatch(recolorBody, /active\.node\.setScale/, '格根缩放必须是 1，换色只委托 TerritoryHexItem 写临时层');
+    assert.match(recolorBody, /active\.item\.applyRecolorFrame\(/, '每帧委托 TerritoryHexItem 写临时层');
+    assert.match(recolorBody, /active\.item\.settleRecolor\(/, '收口委托 TerritoryHexItem 恢复格根');
     // 格根地皮在播期间必须被藏起来（否则满尺寸的新地皮垫在下面，读不出"从小的长起来"）
-    assert.match(body, /ground\.enabled = false/, '播期间要藏格根地皮');
-    assert.match(body, /ground\.enabled = true/, '收口要还回来');
+    assert.match(itemBody, /this\.setGroundVisible\(false\)/, '播期间要藏格根地皮');
+    assert.match(itemBody, /if \(!ground\.enabled\) ground\.enabled = true;/, '收口要还回来');
 });
 
 test('地图接线：按需建层、判定、推进、换章复位、与翻格让位', () => {
     const src = readFileSync('assets/script/app/territory/view/TerritoryMapView.ts', 'utf8');
     const body = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-    // ① 进场不预建；首次换色才补两层，且 `RecolorOld` 必须排在 `RecolorNew` 之后（画在上面）
-    assert.doesNotMatch(body, /TERRITORY_HEX_RECOLOR_(NEW|OLD)_NODE/,
+    // ① 进场不预建；首次换色由 TerritoryHexItem 补两层，且 `RecolorOld` 必须排在 `RecolorNew` 之后（画在上面）
+    assert.doesNotMatch(body, /TERRITORY_HEX_RECOLOR_(NEW|OLD)_NODE|HEX_RECOLOR_(NEW|OLD)_NODE/,
         'createHex 不该再给 400 格预建换色层');
-    const player = readFileSync('assets/script/app/territory/view/TerritoryHexRecolor.ts', 'utf8')
+    const itemSrc = readFileSync('assets/script/app/territory/view/TerritoryHexItem.ts', 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-    const newAt = player.indexOf('TERRITORY_HEX_RECOLOR_NEW_NODE, 0)');
-    const oldAt = player.indexOf('TERRITORY_HEX_RECOLOR_OLD_NODE, 1)');
-    assert.ok(newAt > 0 && oldAt > 0, '首次换色必须补建 RecolorNew / RecolorOld 两个节点');
+    const newAt = itemSrc.indexOf('HEX_RECOLOR_NEW_NODE_NAME, 0)');
+    const oldAt = itemSrc.indexOf('HEX_RECOLOR_OLD_NODE_NAME, 1)');
+    assert.ok(newAt > 0 && oldAt > 0, '首次换色必须由 TerritoryHexItem 补建 RecolorNew / RecolorOld 两个节点');
     assert.ok(oldAt > newAt, 'RecolorOld 必须排在 RecolorNew 之后（子节点顺序 = 渲染序）');
-    assert.match(player, /setSiblingIndex\(siblingIndex\)/, '补建时要把兄弟序钉死');
+    assert.match(itemSrc, /setSiblingIndex\(siblingIndex\)/, '补建时要把兄弟序钉死');
     // ② 判定：帧→帧真变化 + 上一帧就可见 + 让开翻格/生成
     assert.match(body, /this\.recolorBootstrapped/, '首帧必须只做快照');
-    assert.match(body, /ground\.spriteFrame !== nextFrame/, '判据是地皮帧真的变了');
+    assert.match(body, /fromFrame !== nextFrame/, '判据是地皮帧真的变了');
     assert.match(body, /this\.revealedSnapshot\.has\(cellId\)/, '新露出的格子归「生成动画」，不算换色');
     assert.match(body, /!this\.hexFlip\.isPlaying\(node\)/, '正在翻格的格子让给翻格');
     assert.match(body, /!this\.hexSpawn\.isPlaying\(node\)/, '正在生成的格子让给生成');
     // ③ 重绘后同帧再藏一次格根（不然每秒一次的重绘会闪一帧满尺寸新地皮）
-    assert.match(body, /if \(this\.hexRecolor\.isPlaying\(node\)\) this\.hexRecolor\.hideGround\(node\)/,
+    assert.match(body, /if \(this\.hexRecolor\.isPlaying\(node\)\)\s*\{\s*this\.hexRecolor\.hideGround\(node/,
         'paintHexes 写完帧要把格根再藏回去');
     // ④ 逐帧推进 + 换章复位 + 翻格接管
     assert.match(body, /this\.hexRecolor\.step\(dt\)/, 'update 里要推进');

@@ -8,7 +8,7 @@ import type { ZCSkillPlanRecord } from './ZCStatSchema';
 /** 兵营信息面板的一行六维属性。 */
 export interface IZCBarracksStatInfo {
     value: string;
-    /** 升到下一级时这项属性的增量（`+160`）；无成长数据或增量为 0 时为空串。*/
+    /** 升到下一级时这项属性的增量（`+160`）；无成长数据或增量为 0 时为空串。战斗 HUD 当前不展示。*/
     gain: string;
 }
 
@@ -62,21 +62,28 @@ function buildStats(
     if (current) growthRows.push(current);
     if (next) growthRows.push(next);
     const attrs = cardLevels ? resolveCardLevelAttrsPair(cardLevels, card.id, level) : null;
-    const stats = computeDetailStats({
+    const base = {
         unitMaxHp: definition.maxHp,
         unitAttack: definition.attack,
         unitMoveSpeed: definition.moveSpeed,
         unitAttackRange: definition.attackRange,
         spawnSeconds: card.cycleSeconds,
         baseHp: card.baseHp,
-    }, growthRows, unitId, level, attrs?.current, attrs?.next);
+    };
+    const stats = computeDetailStats(base, growthRows, unitId, level, attrs?.current, attrs?.next);
+    //   `cardLevelUp` 只覆盖血量/攻击/建筑血量三项，且该表某些卡在「当前等级的下一级」缺行时
+    //  `applyLevelAttrs` 会把 gain 抹成 0（满级语义）。此时若 `pvpUnitGrowth` 仍有下一级，
+    //  增量照样是真实的成长值 —— 两种口径都算，谁有值用谁。
+    //  展示口径由 `ZCBarracksInfoView` 决定（战斗 HUD 目前整体收起增量）。
+    const growthStats = attrs?.current ? computeDetailStats(base, growthRows, unitId, level) : null;
+    const gainOf = (picked: number, grown: number): number => (picked > 0 ? picked : grown);
     return [
-        { value: trimNumber(Math.round(stats.unitHp.value)), gain: gainText(stats.unitHp.gain) },
-        { value: trimNumber(Math.round(stats.unitAttack.value)), gain: gainText(stats.unitAttack.gain) },
+        { value: trimNumber(Math.round(stats.unitHp.value)), gain: gainText(gainOf(stats.unitHp.gain, growthStats?.unitHp.gain ?? 0)) },
+        { value: trimNumber(Math.round(stats.unitAttack.value)), gain: gainText(gainOf(stats.unitAttack.gain, growthStats?.unitAttack.gain ?? 0)) },
         { value: trimNumber(definition.attackInterval, 2), gain: '' },
         { value: trimNumber(stats.spawnSeconds), gain: '' },
-        { value: trimNumber(Math.round(stats.attackRange.value)), gain: gainText(stats.attackRange.gain) },
-        { value: trimNumber(Math.round(stats.moveSpeed.value)), gain: gainText(stats.moveSpeed.gain, 1) },
+        { value: trimNumber(Math.round(stats.attackRange.value)), gain: gainText(gainOf(stats.attackRange.gain, growthStats?.attackRange.gain ?? 0)) },
+        { value: trimNumber(Math.round(stats.moveSpeed.value)), gain: gainText(gainOf(stats.moveSpeed.gain, growthStats?.moveSpeed.gain ?? 0), 1) },
     ];
 }
 
@@ -136,7 +143,9 @@ export function buildZCBarracksInfo(
     return {
         cardId: card.id,
         name: displayNameOf(card),
-        stats: buildStats(card, definition, Math.max(0, Math.floor(heroLevel) || 0), catalogs, cardLevels),
+        //  `pvpUnitGrowth` 与 `cardLevelUp` 的档位都从 1 级起：0 级查不到成长行，增量必然为空。
+        //  战斗中卡牌等级缺省按 1 级显示（基础值与 0 级相同，只是补齐了「升到 1 级」的增量）。
+        stats: buildStats(card, definition, Math.max(1, Math.floor(heroLevel) || 1), catalogs, cardLevels),
         skills,
     };
 }

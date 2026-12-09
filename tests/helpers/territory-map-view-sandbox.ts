@@ -1,4 +1,5 @@
 import { isTerritoryBattleSite, isTerritoryChestSite } from '../../assets/script/app/territory/model/TerritoryMapConfig';
+import * as hexGridLayoutModule from '../../assets/script/core/hex/HexGridLayout';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
@@ -23,6 +24,7 @@ import * as territoryMapZoomModule from '../../assets/script/app/territory/model
 import * as territorySeriesBuildingModule from '../../assets/script/app/territory/model/TerritorySeriesBuilding';
 import * as territoryBuildingLiftModule from '../../assets/script/app/territory/model/TerritoryBuildingLift';
 import * as territoryMonsterBoxAuraModule from '../../assets/script/app/territory/model/TerritoryMonsterBoxAura';
+import * as territoryViewUtilModule from '../../assets/script/app/territory/view/TerritoryViewUtil';
 import { buildTerritoryStationStates } from '../../assets/script/app/territory/application/TerritoryViewState';
 
 /** 旧渲染夹具使用最小进度桩；仍由真实投影生成 Controller 提供的发布数据。 */
@@ -71,17 +73,26 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
     }
 
     const presentation = loadViewModule('TerritoryStationPresentation');
+    let hexGridPool: Record<string, unknown> | null = null;
+    let hexItem: Record<string, unknown> | null = null;
+    let ghostLayer: Record<string, unknown> | null = null;
+    let rewardFxCoordinator: Record<string, unknown> | null = null;
     function requireViewModule(id: string): unknown {
         if (id === './TerritoryStationPresentation') return presentation;
+        if (id === './TerritoryHexGridPool') return hexGridPool ??= loadViewModule('TerritoryHexGridPool');
+        if (id === './TerritoryHexItem') return hexItem ??= loadViewModule('TerritoryHexItem');
+        if (id === './TerritoryGhostLayer') return ghostLayer ??= loadViewModule('TerritoryGhostLayer');
+        if (id === './TerritoryRewardFxCoordinator') return rewardFxCoordinator ??= loadViewModule('TerritoryRewardFxCoordinator');
             if (id === 'cc') return {
                 _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
                 Component: class {},
                 // `paintHexes` 把地皮色写回绝对白（状态不再靠染色）⇒ 桩要提供 `Color.WHITE`。
                 Color: { WHITE: { r: 255, g: 255, b: 255, a: 255 } },
                 // 六边格池化：`buildHexNode` 会按 `Sprite.SizeMode.CUSTOM` 建兜底模板。
-                UITransform: class { setContentSize() {} },
-                Sprite: class { static SizeMode = { CUSTOM: 0 }; trim = true; sizeMode = 0; },
+                UITransform: class { contentSize = { width: 0, height: 0 }; setContentSize(w = 0, h = 0) { this.contentSize = { width: w, height: h }; } },
+                Sprite: class { static SizeMode = { CUSTOM: 0, TRIMMED: 1, RAW: 2 }; static Type = { SIMPLE: 0 }; trim = true; sizeMode = 0; enabled = true; spriteFrame: any = null; color: any = null; },
                 UIOpacity: class { opacity = 255; },
+                Material: class {},
                 Prefab: class {},
                 instantiate: () => null,
                 // 2026-11-11：坐标换算的行为测试会走到 `new Vec3()`（宿主局部坐标），
@@ -96,18 +107,44 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
                     siblingIndex = -1;
                     destroyed = 0;
                     active = true;
+                    position = { x: 0, y: 0, z: 0 };
+                    scale = { x: 1, y: 1, z: 1 };
+                    worldScale = { x: 1, y: 1, z: 1 };
+                    private readonly comps = new Map<unknown, any>();
                     constructor(public name = '') {}
                     setParent(parent: any) { this.parent = parent; parent.children.push(this); }
-                    setPosition() {}
-                    setScale() {}
+                    addChild(child: any) { child.setParent(this); }
+                    setPosition(x = 0, y = 0, z = 0) { this.position = { x, y, z }; }
+                    setWorldPosition() {}
+                    setScale(x = 1, y = 1, z = 1) { this.scale = { x, y, z }; }
+                    setWorldScale() {}
                     getChildByName(name: string) { return this.children.find(child => child.name === name) ?? null; }
-                    getComponent() { return null; }
-                    addComponent() { return { setContentSize() {} }; }
+                    getComponent(Type?: any) { return Type ? (this.comps.get(Type) ?? null) : null; }
+                    addComponent(Type?: any) {
+                        const comp = typeof Type === 'function' ? new Type() : { setContentSize() {} };
+                        comp.isValid = true;
+                        comp.node = this;
+                        if (Type) this.comps.set(Type, comp);
+                        return comp;
+                    }
                     setSiblingIndex(index: number) { this.siblingIndex = index; }
                     destroy() { this.destroyed += 1; this.isValid = false; }
                 },
             };
-            if (id.endsWith('/HexGridLayout')) return { HEX_GRID_IMAGE_SIZE: 128 };
+            if (id.endsWith('/HexGridLayout')) return hexGridLayoutModule;
+            // 镜头推镜控制器（从 MapView 拆出的纯类）：沙箱不验镜头轨迹，给同形桩。
+            if (id === './TerritoryCameraRig') {
+                return {
+                    TerritoryCameraRig: class {
+                        isActive = false;
+                        capture() { this.isActive = true; }
+                        apply() {}
+                        restore() { this.isActive = false; }
+                    },
+                };
+            }
+            // 视图小工具（dt 清洗 / 透明度写入 / 活跃表推进）：真实现可从 Node 直接加载。
+            if (id === './TerritoryViewUtil') return territoryViewUtilModule;
             // 2026-10-15 起 MapView 不再 import `TerritoryMapConfig` 的运行时值
             // （两步式名单连同 `isTerritoryTwoStepCell` 已删除，关卡一律按站点类型判定）
             // ⇒ 这里不需要再给 TerritoryMapConfig 打桩。
@@ -121,6 +158,12 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
                     TerritoryRandomResourceTarget: { RandomResource: 'randomResource' } };
         }
         if (id === './TerritoryResourceGainView') return { TerritoryResourceGainView: class {} };
+        // 首领关守卫 / 宝箱救援英雄（2026-12 批次）：本夹具不演这两条，给空壳。
+        if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
+        if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class {} };
+        if (id === './TerritoryChestRescueBubbleView') return {
+            TerritoryChestRescueBubbleView: class { hasVisuals = false; sync() {} step() {} clear() {} },
+        };
         // 本夹具不生成巡逻模型；真实位移和清理在 territory-monster-patrol 中验证。
         if (id === './TerritoryMonsterPatrolView') return { TerritoryMonsterPatrolView: class {} };
         // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：夹具只关心站点文案，给个空壳即可。
@@ -312,6 +355,37 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         // ⚠️ 它自己也 import 了 `TerritoryChestHint`（纵向曲线复用宝箱跳动那条），
         // 那份是真 Node 模块，与本文件上面那个"全 0 桩"互不影响。
         if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
+        // 推镜控制器（从 MapView 拆出的纯类）：沙箱不验镜头轨迹，给同形桩（本文件另一处
+        // `loadTerritoryStationPresentation` 的桩表里已有一份同样的，两处保持一致）。
+        if (id === './TerritoryCameraRig') {
+            return {
+                TerritoryCameraRig: class {
+                    isActive = false;
+                    capture() { this.isActive = true; }
+                    apply() {}
+                    restore() { this.isActive = false; }
+                },
+            };
+        }
+        // BOSS 关承载格上的待机 spine（§129）：本夹具只关心地块 / 站点 / 抖动通道，
+        // 要不要站 BOSS、站多大、气泡抬多高都在 `territory-boss-guard` 里按**真模块**测。
+        // 桩必须给全调用面：`sync`（带 4 个参数）/ `clear` / `heightOf` / `topOf`
+        // （编号气泡按「可见顶端」抬，见第 157 批）。
+        if (id === './TerritoryBossGuardView') {
+            return {
+                TERRITORY_BOSS_GUARD_SCALE_MAX: 2,
+                bossGuardVisibleTop: () => 0,
+                TerritoryBossGuardView: class {
+                    sync(): void {}
+                    clear(): void {}
+                    heightOf(): number { return 0; }
+                    topOf(): number { return 0; }
+                },
+            };
+        }
+        if (id === './TerritoryChestRescueHeroView') {
+            return { TerritoryChestRescueHeroView: class { sync(): void {} clear(): void {} } };
+        }
         throw new Error(`Unexpected dependency: ${id}`);
     }
 

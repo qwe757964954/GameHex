@@ -55,7 +55,9 @@ test('主城搬到空格：只换 hexId，等级 / 存量 / 资源一样不动',
     const main = before.buildings.find((item) => item.buildingId === MAIN)!;
     assert.equal(main.hexId, CENTER);
 
-    const target = bigMapPlotHexId(0, 0, config.queue.plotCols);
+    // 目标格必须落在已开放的 9 格内（中心 BFS：12,7,17,11,16,13,18,2,6）；
+    // 主城自己占掉 12/7/17，搬到 11 时足迹 11,12,6 全在开放区里。
+    const target = bigMapPlotHexId(2, 1, config.queue.plotCols);
     const moved = bigMapMove(config, before, main.instanceId, target);
     assert.equal(moved.ok, true);
 
@@ -76,18 +78,20 @@ test('主城搬到空格：只换 hexId，等级 / 存量 / 资源一样不动',
 test('目标格被别的建筑占住：拒绝，且原状态原样返回', () => {
     const unlock = makeUnlockContext({ adventureChapter: 6 });
     let state = newBase();
-    const fieldHex = bigMapPlotHexId(0, 4, config.queue.plotCols);
+    // 田落在 16（开放区内、只占 1 格），主城改搬去 11 —— 11 的足迹 11,6,16 撞上它。
+    const fieldHex = bigMapPlotHexId(3, 1, config.queue.plotCols);
     state = bigMapStartBuild(config, state, unlock, GRAIN_FIELD, fieldHex, NOW).state!;
     state = bigMapTick(config, state, NOW + 20).state;
     const field = state.buildings.find((item) => item.buildingId === GRAIN_FIELD)!;
     assert.equal(field.hexId, fieldHex);
 
     const main = state.buildings.find((item) => item.buildingId === MAIN)!;
-    const check = bigMapCanMove(config, state, main.instanceId, fieldHex);
+    const occupiedTarget = bigMapPlotHexId(2, 1, config.queue.plotCols);
+    const check = bigMapCanMove(config, state, main.instanceId, occupiedTarget);
     assert.equal(check.ok, false);
     assert.equal(check.reject.code, bigMapTypes.BigMapRejectCode.PlotOccupied);
 
-    const result = bigMapMove(config, state, main.instanceId, fieldHex);
+    const result = bigMapMove(config, state, main.instanceId, occupiedTarget);
     assert.equal(result.ok, false);
     // 失败时必须把原状态还回来（引用相等即可，说明没造半成品）。
     assert.equal(result.state, state);
@@ -95,13 +99,13 @@ test('目标格被别的建筑占住：拒绝，且原状态原样返回', () =>
 
 test('「在建」的格子也算占位：不能把建筑搬进正在施工的格', () => {
     const unlock = makeUnlockContext({ adventureChapter: 6 });
-    const fieldHex = bigMapPlotHexId(0, 4, config.queue.plotCols);
+    const fieldHex = bigMapPlotHexId(3, 1, config.queue.plotCols);
     const state = bigMapStartBuild(config, newBase(), unlock, GRAIN_FIELD, fieldHex, NOW).state!;
     // 20s 之前队列还在跑，建筑尚未落地。
     assert.equal(state.buildings.length, 1);
 
     const main = state.buildings.find((item) => item.buildingId === MAIN)!;
-    const check = bigMapCanMove(config, state, main.instanceId, fieldHex);
+    const check = bigMapCanMove(config, state, main.instanceId, bigMapPlotHexId(2, 1, config.queue.plotCols));
     assert.equal(check.ok, false);
     assert.equal(check.reject.code, bigMapTypes.BigMapRejectCode.PlotOccupied);
 });
@@ -133,19 +137,22 @@ test('Presenter 离线态：requestMove 走本地分支，换格后落盘', asyn
     const presenter = new BigMapModel({
         config, storage, saveKey: 'move-offline', adventureChapter: () => 6, now: () => NOW,
     });
-    const mainHexId = presenter.plotCells().find((cell) => cell.buildingId === MAIN)!.hexId;
-    const target = bigMapPlotHexId(4, 4, config.queue.plotCols);
+    // 主城占 3 格，覆盖格也带同一实例 id —— 只认锚点格（hexId === anchorHexId）。
+    const anchorOf = (model: BigMapModel) => model.plotCells()
+        .find((cell) => cell.hexId === cell.anchorHexId && cell.instanceId === 1)!.hexId;
+    const mainHexId = anchorOf(presenter);
+    const target = bigMapPlotHexId(2, 1, config.queue.plotCols);
 
     const result = await presenter.requestMove(1, target);
     assert.equal(result.ok, true, result.message);
-    assert.equal(presenter.plotCells().find((cell) => cell.buildingId === MAIN)!.hexId, target);
+    assert.equal(anchorOf(presenter), target);
     assert.notEqual(mainHexId, target);
 
     // 存档也要跟上，否则重进页面又搬回去了。
     const again = new BigMapModel({
         config, storage, saveKey: 'move-offline', adventureChapter: () => 6, now: () => NOW,
     });
-    assert.equal(again.plotCells().find((cell) => cell.buildingId === MAIN)!.hexId, target);
+    assert.equal(anchorOf(again), target);
 });
 
 test('Presenter 离线态：非法目标格拒绝且不改存档', async () => {
@@ -233,7 +240,10 @@ for (const succeeds of [true, false]) test(`Controller 搬移：${succeeds ? '�
     try {
         intent({ kind: 'mode', mode: 'base' }); intent({ kind: 'plotTap', hexId: 12 }); intent({ kind: 'secondary' });
         assert.equal(controller.snapshot.ui.pendingMoveInstanceId, 7);
+        // 松手只吸附落点，点 ✓ 才真正搬（2026-12-08 自选基地 UE）。
         intent({ kind: 'plotTap', hexId: 13 });
+        assert.deepEqual(calls, []);
+        intent({ kind: 'placeConfirm' });
         await new Promise(resolve => setImmediate(resolve));
         assert.deepEqual(calls, [[7, 13]]);
         assert.equal(controller.snapshot.ui.pendingMoveInstanceId, succeeds ? 0 : 7);

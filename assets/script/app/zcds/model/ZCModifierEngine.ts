@@ -20,6 +20,18 @@ export interface ZCGeneralStarRecord {
     impactData: readonly number[];
 }
 
+/**
+ * 城墙修正的旧表属性键（`skillAttrModifier.modify[].data`）。
+ * `pvpWallSkillLevel` 的 `modify` 列在新版导出中已移除，识别城墙来源不能再依赖该列。
+*/
+export const ZC_WALL_MODIFIER_ATTRIBUTES = {
+    hpPct: '城墙生命值提升百分比',
+    damageReductionPct: '城墙受到伤害降低',
+    burstPct: '死亡爆炸伤害百分比',
+    reflectChancePct: '城墙反伤概率',
+    reflectDamagePct: '城墙反弹伤害百分比',
+} as const;
+
 function asObject(value: unknown): Record<string, unknown> {
     return value && typeof value === 'object' && !Array.isArray(value)
         ? value as Record<string, unknown>

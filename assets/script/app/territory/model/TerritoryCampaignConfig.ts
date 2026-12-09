@@ -1,6 +1,7 @@
 import { readConfigArray, readConfigInteger, readConfigNumber, readConfigObject, readConfigText } from '../../../core/config/ConfigValue';
 import { asRow, parseRows } from '../../../core/table/RowParse';
 import { ZCCardRarity } from '../../generated/refGen/ZCConfigEnums';
+import { buildTerritoryMonsterInfo, type ITerritoryMonsterInfo } from './TerritoryMonsterInfo';
 
 /**
  * `levelInfo.gradeProModifier`：品级 → 抽卡权重**乘数**。
@@ -32,6 +33,12 @@ interface TerritoryCardRow {
     enabled: boolean;
     headIcon: string;
     description: string;
+    /** 下面五列读给「守护怪小卡详情」（`monsterCard.unit*`）；`pvpCard` 行缺列按 0。 */
+    unitMaxHp: number;
+    unitAttack: number;
+    unitAttackInterval: number;
+    unitAttackRange: number;
+    unitMoveSpeed: number;
 }
 
 interface TerritoryNpcTeamRow {
@@ -74,6 +81,13 @@ export interface TerritoryGuardMonster {
     readonly headIcon: string;
     /** `levelMonsterGroup[].number`（这批怪的数量）；缺省 / 0 ⇒ 面板不显示数量行。 */
     readonly count?: number;
+    /**
+     * 小卡详情（名字 + 五行属性）。
+     *
+     * 可选：老夹具 / 老 bundle 的 `monsterGroupByLevelId` 里没有这一项 ⇒
+     * 面板点开时按「查不到这只怪」处理（`info` 缺省 = 浮层不开，卡片本身照常显示）。
+     */
+    readonly info?: ITerritoryMonsterInfo;
 }
 
 export const TERRITORY_IDLE_REWARD_MAX_HOURS_FALLBACK = 8;
@@ -233,12 +247,22 @@ function readLevel(row: Record<string, unknown>, path: string): TerritoryLevelRo
 
 function readCard(row: Record<string, unknown>, path: string): TerritoryCardRow {
     const id = readConfigInteger(row.id, `${path}.id`, 1);
+    // 属性列只给「守护怪小卡详情」用，缺列 / 非数字一律 0（`pvpCard` 与老夹具都没有这几列，
+    // 不能为了它们把整章解析打断）。
+    const optionalNumber = (value: unknown): number => (
+        typeof value === 'number' && Number.isFinite(value) ? value : 0
+    );
     return {
         id,
         name: readConfigText(row.name, `${path}(id=${id}).name`),
         enabled: readConfigInteger(row.enabled, `${path}(id=${id}).enabled`, 0, 1) === 1,
         headIcon: typeof row.headIcon === 'string' ? row.headIcon : '',
         description: typeof row.description === 'string' ? row.description : '',
+        unitMaxHp: optionalNumber(row.unitMaxHp),
+        unitAttack: optionalNumber(row.unitAttack),
+        unitAttackInterval: optionalNumber(row.unitAttackInterval),
+        unitAttackRange: optionalNumber(row.unitAttackRange),
+        unitMoveSpeed: optionalNumber(row.unitMoveSpeed),
     };
 }
 
@@ -348,10 +372,27 @@ export function buildTerritoryCampaign(
     const monsterGroupByLevelId = new Map<number, readonly TerritoryGuardMonster[]>();
     for (const row of levelRows) {
         if (row.levelMonsterGroup.length === 0) continue;
-        monsterGroupByLevelId.set(row.levelId, row.levelMonsterGroup.map((monster) => ({
-            ...monster,
-            headIcon: monsters.get(monster.monsterId)?.headIcon ?? '',
-        })));
+        monsterGroupByLevelId.set(row.levelId, row.levelMonsterGroup.map((monster) => {
+            const card = monsters.get(monster.monsterId);
+            return {
+                ...monster,
+                headIcon: card?.headIcon ?? '',
+                // 查不到这一行（表里没这只怪）⇒ 不带 info：卡片只显示占位头像，点开也不弹面板。
+                ...(card
+                    ? {
+                        info: buildTerritoryMonsterInfo({
+                            monsterId: monster.monsterId,
+                            name: card.name,
+                            unitMaxHp: card.unitMaxHp,
+                            unitAttack: card.unitAttack,
+                            unitAttackInterval: card.unitAttackInterval,
+                            unitAttackRange: card.unitAttackRange,
+                            unitMoveSpeed: card.unitMoveSpeed,
+                        }),
+                    }
+                    : {}),
+            };
+        }));
     }
 
     const projectCard = (cardId: number, level = 1): TerritoryCampaignEnemy => {
@@ -397,9 +438,9 @@ export function buildTerritoryCampaign(
                 mode,
                 isBoss: mode === 'defence',
                 enemyTeamIds: team ? [team.npcTeamId] : [],
-                enemyTeamCardIds: team ? [[...teamCardIds]] : [],
+                enemyTeamCardIds: team ? [Array.from(teamCardIds)] : [],
                 opponentCount: 1,
-                enemies: [...enemies.values()],
+                enemies: Array.from(enemies.values()),
                 waves,
                 idleRewards: row.idleReward.map((reward) => ({
                     resId: reward.resId,

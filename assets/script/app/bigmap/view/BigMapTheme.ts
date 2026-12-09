@@ -176,6 +176,19 @@ export const BIGMAP_SKIN_COLORS = Object.freeze({
     placeOk: Object.freeze(new Color(24, 92, 40, 235)),
     placeBad: Object.freeze(new Color(122, 26, 26, 235)),
     glowFill: Object.freeze(new Color(255, 226, 150, 64)),
+    /**
+     *建造 / 移建态露出的「可放置区域」地皮。
+     *
+     *平时地皮整片隐藏（2026-12-08 用户口径：进基地默认不显示格子），只有进入建造或
+     *拖建筑时才点亮，白色低透明 —— 沙地纹理与格缝都还能透出来。
+     */
+    plotArea: Object.freeze(new Color(255, 255, 255, 80)),
+    /**
+     *被放置 / 被拖动建筑占住的格（多格建筑会同时亮好几格）。
+     *
+     *浅绿 + 比区域更高一档的透明度：一眼能分出「这栋占哪几格」和「周围还有多少空地」。
+     */
+    plotFootprint: Object.freeze(new Color(150, 233, 150, 140)),
     ringUnder: Object.freeze(new Color(28, 24, 18, 150)),
     ringDone: Object.freeze(new Color(255, 202, 92, 255)),
     ringUrgent: Object.freeze(new Color(255, 140, 90, 255)),

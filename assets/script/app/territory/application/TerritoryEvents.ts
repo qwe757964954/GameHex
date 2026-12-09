@@ -55,6 +55,14 @@ export enum TerritoryIntent {
     CloseLevelTip = 'closeLevelTip',
     Scout = 'scout',
     FocusLevel = 'focusLevel',
+    /**
+     * 「翻开地块」类主线任务点了「前往」⇒ 镜头挪到**下一格待解锁的地块**并抖一下。
+     *
+     * 与 {@link FocusLevel} 分开：那条走关卡链、会顺带开详情；这条只指路（选点口径是
+     * `territoryHomeFocusCell` 的七档，⓪「前置已满足、还没花银币的关卡承载格」优先），
+     * 不替玩家点开任何面板 —— 翻开哪一格是玩家自己决定的。
+     */
+    FocusNextUnlock = 'focusNextUnlock',
     ClaimIdleRewards = 'claimIdleRewards',
     KeepBattleRequest = 'keepBattleRequest',
     CancelBattleStart = 'cancelBattleStart',
@@ -77,6 +85,7 @@ export type TerritoryIntentEvent =
      */
     | { readonly kind: TerritoryIntent.SelectChapter; readonly chapterId: number }
     | { readonly kind: TerritoryIntent.Battle | TerritoryIntent.CloseDetail | TerritoryIntent.OpenLevelTip | TerritoryIntent.CloseLevelTip | TerritoryIntent.Scout | TerritoryIntent.FocusLevel
+        | TerritoryIntent.FocusNextUnlock
         /** 金币车征收：领取当前章节已占领据点的累计产出并展示奖励。 */
         | TerritoryIntent.ClaimIdleRewards
         /** 整页过场接手开战：此后程序关掉详情不作废在途开战请求（见 `TerritoryModel.battleHandoff`）。 */
@@ -130,6 +139,8 @@ export enum TerritoryModelOutput {
 export enum TerritoryViewCommand {
     Navigate = 'navigate',
     FocusCell = 'focusCell',
+    /** 镜头挪到「下一格待解锁的地块」（选点七档，见 `territoryHomeFocusCell`）。 */
+    FocusNextUnlock = 'focusNextUnlock',
     PrepareBattle = 'prepareBattle',
 }
 
@@ -145,6 +156,11 @@ export type TerritoryViewCommandEvent =
      * （宝箱原地跳 / 地块整块抖）。回城 / 快速寻敌那种指路不要它 —— 那里镜头过去就该安静。
      */
     | { readonly kind: TerritoryViewCommand.FocusCell; readonly cellId: number; readonly notice?: boolean }
+    /**
+     * 不带格号：选哪一格由视图按当前渲染态现算（`territoryHomeFocusCell` 七档）。
+     * 模型不缓存这份选点结果 —— 随机格候选只在 `buildState` 里算，多存一份就等于多一个真源。
+     */
+    | { readonly kind: TerritoryViewCommand.FocusNextUnlock }
     | { readonly kind: TerritoryViewCommand.PrepareBattle };
 export interface ITerritoryCommandEvent { readonly command: TerritoryViewCommandEvent }
 export interface ITerritoryRenderEvent { readonly state: ITerritoryRenderState }

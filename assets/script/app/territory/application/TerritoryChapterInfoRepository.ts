@@ -34,7 +34,7 @@ export class TerritoryChapterInfoRepository {
 
     private namespace = 'preview:';
     private snapshot: ITerritoryChapterInfo | null = null;
-    private broListener: object | null = null;
+    private broListening = false;
     /** refresh 在途标记：避免登录后并行触发两次 Req。 */
     private refreshing: Promise<void> | null = null;
     /** 账号代际：bindOwner / clear 时自增，用于丢弃上一账号的在途回包。 */
@@ -148,7 +148,7 @@ export class TerritoryChapterInfoRepository {
     private async doRefresh(generation: number): Promise<void> {
         let resolved: ITerritoryChapterInfo | null = null;
         const status = await GameNet.sendRequest(() =>
-                new RequestCityChapterInfo({}, undefined, (rsp) => {
+                new RequestCityChapterInfo({}, this, (rsp) => {
                     // Rsp 外层是 `{ info: ChapterInfo }`，必须先剥壳，否则读到的永远是外层
                     // （外层没有 idleTime/chapters ⇒ 归一化成 idleTime=0, chapters=[] 的假空快照）。
                     const info = readInfoField(rsp);
@@ -164,21 +164,19 @@ export class TerritoryChapterInfoRepository {
 
     /** 幂等挂 Bro 监听。进程级单例，挂一次即可。 */
     private ensureBroListener(): void {
-        if (this.broListener) return;
-        this.broListener = {};
-        GameNet.instance.addEvent(
-            'CmdCityChapterInfoBroMsg',
-            this.broListener,
-            (msg: unknown) => {
-                // 登出后（clear / 无主预览态）到达的旧 Bro 不能再造出账号快照。
-                if (this.namespace === 'preview:') return;
-                const info = readInfoField(msg);
-                const normalized = normalizeChapterInfo(info);
-                if (!normalized) return;
-                this.applySnapshot(normalized, true);
-            },
-        );
+        if (this.broListening) return;
+        this.broListening = true;
+        GameNet.instance.addEvent('CmdCityChapterInfoBroMsg', this, this.handleChapterInfoBro);
     }
+
+    private readonly handleChapterInfoBro = (msg: unknown): void => {
+        // 登出后（clear / 无主预览态）到达的旧 Bro 不能再造出账号快照。
+        if (this.namespace === 'preview:') return;
+        const info = readInfoField(msg);
+        const normalized = normalizeChapterInfo(info);
+        if (!normalized) return;
+        this.applySnapshot(normalized, true);
+    };
 
     private applySnapshot(info: ITerritoryChapterInfo, persist: boolean): void {
         this.snapshot = info;

@@ -4,16 +4,16 @@
  * 继承 PopupBase，由 PopupManager 统一调度（挂到常驻节点 `Popup` 下、参与深度排序、
  * 点击空白处自动关闭）。
  *
- * 结构（对齐参考图 assets/resources/image/战斗_指南.png）：
+ * 结构（对齐蓝湖设计稿「战斗-指南」）：
  * ZCGuidePanel(720×1280, 层级 UI_2D)
- * Panel          羊皮纸面板 bg_05（九宫格拉伸到 616×1109）
- * TitleBar     木质标题条 title_01 + TitleLab（「指南」）
+ * Panel          木框羊皮纸底板（复用 territory/panel/monsterbox/bg，九宫格 670×1078）
+ * TitleBar       标题栏（复用 common/ui/panel/title.png 木牌 420×122，TitleLab「指南」叠在上面）
  * ListView     虚拟列表（VirtualScrollView + Mask），条目由 ZCGuideItem 渲染
  * content    列表内容容器（锚点 0.5/1，条目按行挂到这里）
  * FooterLab    底部说明
- * CloseBtn     右上角关闭 btn_close
+ * CloseBtn     右上角关闭（复用 common/ui/close/btn_close_red，92×91）
  *
- * 列表使用 VirtualScrollView 的「等大小模式」：条目高度固定 184，仅渲染可视区
+ * 列表使用 VirtualScrollView 的「等大小模式」：条目高度固定 171、间距 8，仅渲染可视区
  * 内的槽位，滚动时复用节点 —— 后续指南条目涨到几十上百条也不会增加节点数。
  *
  * 列表几何约定（VirtualScrollView 不做锚点补偿，很容易踩）：
@@ -22,7 +22,7 @@
  * 「content 的原点 = 第一张卡的上边缘」。因此：
  * ListView（视窗）锚点必须是 (0.5, 1)，content 锚点 (0.5, 1) 且 lpos (0, 0)；
  * 若 ListView 用常见的中点锚点 (0.5, 0.5)，整条列表会下移半个视口高
- * （976 / 2 = 488px），表现为「首卡上方一大片空白 + 列表溢出视窗底部」。
+ * （887 / 2 = 443.5px），表现为「首卡上方一大片空白 + 列表溢出视窗底部」。
  *
  * 列表配置全部走 Inspector 绑定（VirtualScrollView 的「容器节点 / 启用虚拟列表 /
  * 创建模式 / 子项预制体」），脚本不再运行时覆盖：一来抢在 start() 之前用代码赋值
@@ -78,7 +78,7 @@ export class ZCGuidePanel extends PopupBase {
      */
     motionEnabled = false;
 
-    @property({ type: Sprite, group: '面板', tooltip: 'Panel：羊皮纸底 bg_05' })
+    @property({ type: Sprite, group: '面板', tooltip: 'Panel：木框羊皮纸底板（九宫格）' })
     panelBg: Sprite = null;
 
     @property({ type: Label, group: '面板', tooltip: 'TitleBar/TitleLab：面板标题' })

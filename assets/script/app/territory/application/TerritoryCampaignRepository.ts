@@ -6,18 +6,23 @@ import {
     readTerritoryIdleRewardMaxHours,
     readTerritoryLevelAutoStart,
 } from '../model/TerritoryCampaignConfig';
-import { GAME_CONFIG_TABLE, ITEM_TABLE, PVP_CARD_TABLE, ROLE_PROPERTY_TABLE } from '../../../core/config/TableNames';
+import { GAME_CONFIG_TABLE, ITEM_TABLE, LEVEL_INFO_TABLE, PVP_CARD_TABLE, ROLE_PROPERTY_TABLE } from '../../../core/config/TableNames';
 import {
     lowestGradeOf,
     readTerritoryMonsterBoxGroups,
     type ITerritoryMonsterBoxGroup,
-} from '../../territory/model/TerritoryMonsterBoxConfig';
+} from '../model/TerritoryMonsterBoxConfig';
 import { readTerritoryItemBoxItemCounts } from '../model/TerritoryMonsterBoxSettle';
 import {
     TERRITORY_PREVIEW_TABLE,
     readTerritoryPreviewRules,
     type ITerritoryPreviewRule,
 } from '../model/TerritoryPreviewConfig';
+import {
+    MONSTER_BOX_RESCUE_TABLE,
+    readTerritoryChestRescueRules,
+    type ITerritoryChestRescueRule,
+} from '../model/TerritoryChestRescueConfig';
 
 /** 拉取领地/冒险页用到的全部已发布 PVP 表。 */
 export async function loadTerritoryCampaign(chapterId: number): Promise<{
@@ -62,9 +67,16 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
      * 老章节行为不变。缺表只让预告退回推导，**不阻断**整章加载。
      */
     previewRules: readonly ITerritoryPreviewRule[];
+    /**
+     * `monsterBoxRescue`（救援宝箱表）：`cellId → 该格的救援配置`。
+     *
+     * 只描述「第一章那个带模型的宝箱」这类**单格**行为（气泡 / 引导台词 / 跳出主角 /
+     * 额外奖励）。空表 = 没有救援格，老章节行为不变，**不阻断**整章加载。
+     */
+    chestRescueRules: ReadonlyMap<number, ITerritoryChestRescueRule>;
 }> {
-    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, gameConfig, monsterBoxes, itemBoxPros, previews] = await Promise.all([
-        RefUtil.instance.getRefAllAsync('levelInfo'),
+    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, gameConfig, monsterBoxes, itemBoxPros, previews, chestRescues] = await Promise.all([
+        RefUtil.instance.getRefAllAsync(LEVEL_INFO_TABLE),
         RefUtil.instance.getRefAllAsync('monsterCard'),
         RefUtil.instance.getRefAllAsync('npcTeam'),
         RefUtil.instance.getRefAllAsync(PVP_CARD_TABLE),
@@ -78,6 +90,8 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
         RefUtil.instance.getRefAllAsync('itemBoxPro').catch(() => []),
         // 同上：缺地块预告表只让预告退回旧推导，不阻断整章加载。
         RefUtil.instance.getRefAllAsync(TERRITORY_PREVIEW_TABLE).catch(() => []),
+        // 同上：缺救援宝箱表只让「第一只箱子不特殊」，不阻断整章加载。
+        RefUtil.instance.getRefAllAsync(MONSTER_BOX_RESCUE_TABLE).catch(() => []),
     ]);
     const monsterBoxGroups = readTerritoryMonsterBoxGroups(monsterBoxes);
     return {
@@ -88,6 +102,7 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
         monsterBoxGroups,
         itemBoxItemCounts: readTerritoryItemBoxItemCounts(itemBoxPros),
         previewRules: readTerritoryPreviewRules(previews),
+        chestRescueRules: readTerritoryChestRescueRules(chestRescues),
     };
 }
 

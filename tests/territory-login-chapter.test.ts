@@ -82,6 +82,16 @@ function loadChapterInfoRepository(response: IChapterInfoShape, options: { reado
                 '/TerritoryChapterInfo': { normalizeChapterInfo, resolveSelectedChapter },
                 '/Timeouts': { READ_TIMEOUT_MS_LONG: 5000 },
                 '/NetResult': { NetRequestStatus: { Ok: 'ok', Offline: 'offline', Failed: 'failed' } },
+                // `TerritorySaveStoreAdapter` 的存档 owner 从这里拼（`server:…:role:…`）。
+                '/MainRoleRow': { readRoleRow: () => null },
+                '/RequestGuard': {
+                    toCount: (value: unknown) => {
+                        const num = Number(value);
+                        return Number.isFinite(num) && num > 0 ? num : 0;
+                    },
+                    toIdString: (value: unknown) => String(value ?? 0),
+                    NetRequestStatus: { Ok: 'ok', Offline: 'offline', Failed: 'failed' },
+                },
             },
         });
     assert.deepEqual(loaded.unresolved, [], '桩表必须完整，漏桩会在用例里变成静默 undefined');

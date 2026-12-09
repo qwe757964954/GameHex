@@ -3,7 +3,9 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { CHEST_EVENTS } from './ChestEvents';
 import { ChestSlotView } from './ChestSlotView';
 import { resolveChestPanelX } from './MainHudMotion';
-import { ChestSlotState, type IChestSlotData } from './ChestTypes';
+import { ChestSlotAction, ChestSlotState, type IChestSlotData } from './ChestTypes';
+import { GuideFocusAnchor } from '../guide/ui/GuideFocusAnchor';
+import { CHEST_GUIDE_FOCUS } from './ChestGuideConfig';
 
 const { ccclass, property } = _decorator;
 const CHEST_PANEL_SLIDE_SECONDS = 0.28;
@@ -168,6 +170,10 @@ export class ChestBar extends Component {
     render(data: readonly IChestSlotData[]): void {
         const slots = this.ensureSlots();
         let hasBattleEntry = false;
+        // 引导 9-2「点击解锁」要挖的那一格：本页第一颗**现在就能解锁**的槽位。
+        // 空槽（「开始战斗」）不算；队列里已经有别的箱子在计时时 `canActivate=false`、按钮写着
+        // 「等待解锁」，点它只会弹提示 —— 那种也不圈，宁可这一步先不指（等它轮到）。
+        let guideSlot: ChestSlotView | null = null;
         for (let index = 0; index < slots.length; index += 1) {
             const slot = slots[index];
             const item = data[index];
@@ -180,6 +186,30 @@ export class ChestBar extends Component {
             if (showBattleEntry) hasBattleEntry = true;
             slot.node.active = true;
             slot.render(item, showBattleEntry, index);
+            if (!guideSlot && item.action === ChestSlotAction.Activate && item.canActivate) guideSlot = slot;
+        }
+        this.applyUnlockGuideAnchor(guideSlot);
+    }
+
+    /**
+     * 战斗宝箱引导 `9-2` 的挖孔目标：本页第一颗「解锁」按钮。
+     *
+     * 锚点挂在**槽位自己的按钮节点**上，不挂 `ChestBar` 根：根是 720×317 的整栏，
+     * 挖出来会把「开始战斗」和翻页箭头一起点亮。每帧全量写 —— 翻页、解锁完那一拍
+     * 都要把上一格残留的 key 清掉，否则光圈会停在一颗已经变成「开启」的按钮上。
+     */
+    private applyUnlockGuideAnchor(target: ChestSlotView | null): void {
+        for (const slot of this.slots) {
+            const node = slot.guideAnchorNode();
+            if (!node?.isValid) continue;
+            const anchor = node.getComponent(GuideFocusAnchor) ?? node.addComponent(GuideFocusAnchor);
+            const key = slot === target ? CHEST_GUIDE_FOCUS.unlock : '';
+            if (anchor.key === key) continue;
+            anchor.key = key;
+            anchor.alsoKey = '';
+            // 战斗宝箱这几步都是单孔，手指跟主孔；顺手清掉别的面板留下的指向。
+            anchor.handKey = '';
+            if (key) anchor.shownAt = Date.now();
         }
     }
 

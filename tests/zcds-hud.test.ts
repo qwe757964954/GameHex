@@ -249,6 +249,19 @@ function createHud(
         stroke() { this.drawn.push('stroke'); },
     };
     hud.artifactGlowOpacity = { isValid: true, opacity: 0 };
+    // 拿到一次次数时的扩散光环（2026-12-07）：与 Glow 同款 Graphics 桩 + 自己的 UIOpacity，
+    // 外加节点 scale（爆发靠节点缩放扩散，不重画路径）。
+    hud.artifactBurst = {
+        isValid: true,
+        node: new FakeNode('GlowBurst'),
+        lineWidth: 0,
+        strokeColor: null,
+        drawn: [] as string[],
+        clear() { this.drawn.length = 0; },
+        circle(_x: number, _y: number, radius: number) { this.drawn.push(`circle:${radius}`); },
+        stroke() { this.drawn.push('stroke'); },
+    };
+    hud.artifactBurstOpacity = { isValid: true, opacity: 0 };
     // 按钮 119×119（蓝湖稿）：环半径按它的 UITransform 现算 ⇒ 61。
     // ⚠️ 本夹具的 `getComponent` 恒返回 `node.transform`（不读 `size`），尺寸要写在这里。
     hud.artifactButton.node.transform.width = 119;
@@ -562,6 +575,55 @@ test('神器按钮可释放时画一圈 3px 边缘光并呼吸；不可释放即
     );
 });
 
+test('拿到一次次数（×N 上涨）时按钮播一圈扩散光环：0.45s 扩到 1.55 倍并淡出', () => {
+    const { hud, model, hudModule } = createHud();
+    const {
+        zcArtifactBurstOpacity, zcArtifactBurstScale, ARTIFACT_BURST_SECONDS, ARTIFACT_BURST_SCALE,
+        ARTIFACT_BURST_WIDTH_PX, ARTIFACT_BURST_START_OPACITY,
+    } = hudModule;
+    // 纯函数口径：起手最亮、末尾归零、非法入参一律 0（NaN 会让 UIOpacity 卡死）。
+    assert.equal(zcArtifactBurstOpacity(0), ARTIFACT_BURST_START_OPACITY);
+    assert.equal(zcArtifactBurstOpacity(ARTIFACT_BURST_SECONDS), 0);
+    assert.equal(zcArtifactBurstOpacity(ARTIFACT_BURST_SECONDS * 2), 0, '超时之后一直是 0');
+    assert.equal(zcArtifactBurstOpacity(-1), 0);
+    assert.equal(zcArtifactBurstOpacity(Number.NaN), 0);
+    const midway = zcArtifactBurstOpacity(ARTIFACT_BURST_SECONDS / 2);
+    assert.ok(midway > 0 && midway < ARTIFACT_BURST_START_OPACITY, '半程要淡下去');
+    assert.equal(zcArtifactBurstScale(0), 1);
+    assert.equal(zcArtifactBurstScale(ARTIFACT_BURST_SECONDS), ARTIFACT_BURST_SCALE);
+    assert.equal(zcArtifactBurstScale(ARTIFACT_BURST_SECONDS * 5), ARTIFACT_BURST_SCALE, '越界夹在终点，不外抛');
+
+    hud.initialize();
+    // 首帧只记基线：一进对局就炸一圈是噪音（此时 ×N = 0）。
+    hud.render({ ...model, snapshot: { ...model.snapshot, artifactReadyUses: 0 } });
+    assert.equal(hud.artifactBurstOpacity.opacity, 0, '首帧不许播爆发');
+
+    // ×0 → ×1：播一次，环心与呼吸光同一个半径口径。
+    hud.render(model);
+    assert.ok(
+        hud.artifactBurst.drawn.includes('circle:61'),
+        `爆发环半径要与呼吸光同口径，实际命令 ${JSON.stringify(hud.artifactBurst.drawn)}`,
+    );
+    assert.equal(hud.artifactBurst.lineWidth, ARTIFACT_BURST_WIDTH_PX);
+    assert.equal(hud.artifactBurstOpacity.opacity, ARTIFACT_BURST_START_OPACITY, '起手最亮');
+    assert.equal(hud.artifactBurst.node.scale.x, 1, '起手 1 倍');
+
+    // 同一档连看若干帧：只是「和上一拍相同」，不许重播（`render` 每 0.15s 一次）。
+    hud.render(model);
+    assert.equal(
+        hud.artifactBurst.drawn.filter((command: string) => command === 'stroke').length, 1,
+        '同一档位不该重画/重播',
+    );
+
+    hud.update(ARTIFACT_BURST_SECONDS / 2);
+    assert.ok(hud.artifactBurstOpacity.opacity < ARTIFACT_BURST_START_OPACITY, '半程开始淡');
+    assert.ok(hud.artifactBurst.node.scale.x > 1, '半程已经扩出去');
+
+    hud.update(ARTIFACT_BURST_SECONDS);
+    assert.equal(hud.artifactBurstOpacity.opacity, 0, '走完收干净');
+    assert.equal(hud.artifactBurst.node.scale.x, 1, '缩放复位，下一发不用先清场');
+});
+
 test('塔防 HUD 不保留三分钟倒计时，切回普通对战恢复计时', () => {
     const { hud, model } = createHud();
     hud.initialize();
@@ -873,16 +935,37 @@ test('HUD prefab 的直接引用与嵌套组件引用完整且没有旧字段', 
     assert.equal(progressSprite._type, 3, '充能层必须使用 FILLED Sprite');
     assert.equal(progressSprite._fillType, 2, '充能层必须使用 RADIAL 填充');
     assert.ok(data.some((o: any) => o.__type__ === 'cc.Label' && data[o.node?.__id__] === artifactCountNode));
+    // ×N 角标贴在**图标右下角**（2026-12-07 用户）：原值 (0, 82) 挂在按钮正上方，像一枚悬浮章。
+    // 判据只认象限与相对图标的距离，不改字号/描边 —— 那两项是美术口径。
+    const countPos = artifactCountNode._lpos;
+    assert.ok(countPos.x > 0 && countPos.y < 0,
+        `×N 必须在图标右下象限，实际 (${countPos.x}, ${countPos.y})`);
+    assert.ok(countPos.y > -60, '角标不许跑出按钮（按钮半高 59.5）');
+    assert.ok(countPos.x < 60, '角标不许跑出按钮（半宽 59.5）');
     // 神器按钮边缘光（2026-12-04）：「激活时边缘发光呼吸，3px 循环」。
-    // Glow 必须是**最后一个**子节点（压在底盘之上，只露 119 外那 3px），
+    // Glow 必须排在三个内容节点**之后**（手画的环压在图标/进度/角标之上，只露 119 外那 3px），
     // 带 cc.Graphics（线宽 3）与自己那份 UIOpacity（初始 0）。
     const glowNode = data.find((o: any) => o.__type__ === 'cc.Node' && o._name === 'Glow');
     assert.ok(glowNode, '神器按钮缺 Glow 节点（由 tools/add_artifact_button_glow.py 生成）');
     assert.equal(data[glowNode._parent.__id__], artifactButtonNode, 'Glow 必须挂在 ArtifactButton 下');
-    assert.equal(
-        artifactButtonNode._children[artifactButtonNode._children.length - 1].__id__, data.indexOf(glowNode),
-        'Glow 必须排在子节点最后（否则被底盘 Sprite 盖住）',
-    );
+    const buttonChildNames = artifactButtonNode._children.map((ref: any) => data[ref.__id__]._name);
+    const glowIndex = buttonChildNames.indexOf('Glow');
+    for (const before of ['ArtifactIcon', 'ArtifactChargeFill', 'ArtifactCountLabel']) {
+        assert.ok(buttonChildNames.indexOf(before) < glowIndex, `Glow 必须排在 ${before} 之后`);
+    }
+    // 拿到一次次数的爆发环（2026-12-07）：排在 Glow 之后、按钮最后（压在所有内容之上）。
+    const burstNode = data.find((o: any) => o.__type__ === 'cc.Node' && o._name === 'GlowBurst');
+    assert.ok(burstNode, '神器按钮缺 GlowBurst 节点（由 tools/add_artifact_button_burst.py 生成）');
+    assert.equal(data[burstNode._parent.__id__], artifactButtonNode, 'GlowBurst 必须挂在 ArtifactButton 下');
+    assert.equal(buttonChildNames.indexOf('GlowBurst'), buttonChildNames.length - 1, 'GlowBurst 必须是最后一个子节点');
+    assert.ok(buttonChildNames.indexOf('Glow') < buttonChildNames.indexOf('GlowBurst'), '先呼吸、后爆发（爆发压在上面）');
+    const burstGraphics = data.find((o: any) => o.__type__ === 'cc.Graphics' && data[o.node?.__id__] === burstNode);
+    assert.ok(burstGraphics, 'GlowBurst 上缺 cc.Graphics');
+    assert.equal(burstGraphics._lineWidth, 5, '爆发线宽 5px（= ARTIFACT_BURST_WIDTH_PX，视图首帧会按常量重画）');
+    assert.equal(component.artifactBurst.__id__, data.indexOf(burstGraphics), '视图必须接的是 GlowBurst 的 Graphics');
+    const burstOpacity = data[component.artifactBurstOpacity.__id__];
+    assert.equal(burstOpacity.__type__, 'cc.UIOpacity', '爆发淡出只改 UIOpacity');
+    assert.equal(burstOpacity._opacity, 0, '初始必须全透明');
     const glowGraphics = data.find((o: any) => o.__type__ === 'cc.Graphics' && data[o.node?.__id__] === glowNode);
     assert.ok(glowGraphics, 'Glow 上缺 cc.Graphics');
     assert.equal(glowGraphics._lineWidth, 3, '★边缘光 3px 是描边线宽');

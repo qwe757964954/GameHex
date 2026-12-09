@@ -2,6 +2,7 @@ import { ControllerBase, type IControllerContext } from '../../framework/control
 import { EventMgr } from '../../framework/event/EventMgr';
 import { ResourceScope } from '../../core/asset/ResourceScope';
 import type { AssetType } from '../../core/asset/AssetService';
+import type { FeatureLockState } from './FeatureUnlock';
 import { MainTab, MainTabModel, mainTabTarget, MainTabTarget } from './MainTabModel';
 import { MainTabEvent, type IMainTabSelectEvent, type MainTabOutputEvent, MainTabOutput } from './MainTabEvents';
 
@@ -35,11 +36,26 @@ export class MainTabController<T> extends ControllerBase {
     }
     get snapshot() { return this.model.snapshot; }
 
+    /** 被 `open` 表判为已解锁的页签（组合层判跳转可达性时要用，与点格子同一口径）。 */
+    get unlockedTabs(): ReadonlySet<number> { return this.model.unlockedTabs; }
+
     start(): void {
         this.listen(MainTabEvent.Select, this.onSelect);
     }
+
+    /**
+     * 把 `open` 表算出的底栏锁态灌进模型并推给视图。
+     * 组合层是读表的那一层（`MainTabsComposition`），控制器只管落状态 + 广播。
+     */
+    applyFeatureLocks(locks: ReadonlyMap<number, FeatureLockState>): void {
+        if (this.isDisposed) return;
+        this.model.setFeatureLocks(locks);
+        this.emitOutput({ kind: MainTabOutput.FeatureLocks, locks: this.model.featureLockMap });
+    }
+
     private onSelect(event: IMainTabSelectEvent): void {
-        const target = mainTabTarget(event.tab);
+        if (this.model.isTabLocked(event.tab)) return;
+        const target = mainTabTarget(event.tab, this.model.unlockedTabs);
         if (!target || target.kind === MainTabTarget.Locked) return;
         if (event.source !== 'route') this.options.telemetry.reportClick(event.tab);
         void this.switchTab(event.tab);
@@ -47,7 +63,8 @@ export class MainTabController<T> extends ControllerBase {
 
     switchTab(tab: number): Promise<void> {
         if (this.isDisposed) return Promise.resolve();
-        const target = mainTabTarget(tab);
+        if (this.model.isTabLocked(tab)) return Promise.resolve();
+        const target = mainTabTarget(tab, this.model.unlockedTabs);
         if (!target || target.kind === MainTabTarget.Locked) return Promise.resolve();
         if (tab === this.snapshot.loadingTab && this.loading) return this.loading;
         if (target.kind === MainTabTarget.Overlay && this.options.world.isWorldOpen()) return Promise.resolve();

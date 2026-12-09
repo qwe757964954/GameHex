@@ -91,6 +91,9 @@ import {
     healthBarRatio,
     ZC_HINT_GLOW_RING_ALPHAS,
     ZC_LAND_TOP_CENTER_LIFT,
+    ZC_NEUTRAL_HINT_MIN_ALPHA,
+    ZC_NEUTRAL_HINT_PULSE_MAX_MIX,
+    ZC_NEUTRAL_HINT_PULSE_WIDTH,
 } from './ZCGameViewUtil';
 
 const { ccclass, property } = _decorator;
@@ -1467,39 +1470,48 @@ export class ZCHexView extends Component {
     /**
      * 开局「点击金矿」提示：把这一格的一圈整体描边画到调用方给的 `Graphics` 上（棋盘最上层
      * `CooldownOverlay` 的共享画布，不是格子的 `TerritoryOutline` —— 那份同层会被盖掉半圈）。
-     * 幂等：`alpha <= 0` 即关掉；与上一帧相差 < 2% 时不碰 `Graphics`。详见 §15。
+     *
+     * 2026-12-09 改口径（用户：「换成结算的这种呼吸高亮脉冲边缘效果」）：这条线不再是"一条绿色描边改透明度"，
+     * 而是**跟着脉冲一起亮起来**，与结算扫场那道亮线同一套配方：
+     *  · 峰值时核心线往白里偏 `ZC_NEUTRAL_HINT_PULSE_MAX_MIX`（与结算同一个 0.55）；
+     *  · 峰值时核心线加粗 `ZC_NEUTRAL_HINT_PULSE_WIDTH`（9 → 11），外发光连带外扩；
+     *  · 透明度只负责"一直框住这一格"（谷值 `ZC_NEUTRAL_HINT_MIN_ALPHA`，不再几乎退没）。
+     *
+     * `pulse` = `zcNeutralHintPulse(elapsed)`（0 = 谷值、1 = 峰值），`previousPulse` 是上一帧写进画布的值
+     * （`-1` = 画布还空着，必须重画）。幂等：与上一帧相差 < 2% 时不碰 `Graphics`（脉冲 60fps 重绘的挡板）。
+     * 「收掉这条线」由调用方负责 `clear + enabled = false`：`pulse = 0` 是合法的谷值，不是"关"。
      */
-    static strokeHintOutline(graphics: Graphics, alpha: number, previousAlpha: number): void {
-        const value = Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 0;
-        if (value <= 0) {
-            if (previousAlpha <= 0) return;
-            graphics.clear();
-            graphics.enabled = false;
-            return;
-        }
-        if (graphics.enabled && Math.abs(value - previousAlpha) < 0.02) return;
+    static strokeHintOutline(graphics: Graphics, pulse: number, previousPulse: number): void {
+        const value = Number.isFinite(pulse) ? Math.max(0, Math.min(1, pulse)) : 0;
+        if (graphics.enabled && Math.abs(value - previousPulse) < 0.02) return;
         graphics.enabled = true;
         graphics.clear();
-        const color = ZCHexView.HINT_OUTLINE_COLOR;
+        const alpha = ZC_NEUTRAL_HINT_MIN_ALPHA + (1 - ZC_NEUTRAL_HINT_MIN_ALPHA) * value;
+        // 往白里偏：与 `zcTowardWhite` 同一条公式，直接算在通道上，免得每帧多造一个 `Color`。
+        const base = ZCHexView.HINT_OUTLINE_COLOR;
+        const mix = ZC_NEUTRAL_HINT_PULSE_MAX_MIX * value;
+        const red = Math.round(base.r + (255 - base.r) * mix);
+        const green = Math.round(base.g + (255 - base.g) * mix);
+        const blue = Math.round(base.b + (255 - base.b) * mix);
         const inset = ZCHexView.HINT_OUTLINE_INSET_SCALE;
         // 圆头：六边形是 6 条独立线段，平头会在每个顶点留一个楔形缺口；共享轮廓层
         // （`flushOutlineSegments`）也是 ROUND，两条线在格角才长得一样。
         graphics.lineCap = Graphics.LineCap.ROUND;
         // 1. 外发光：由外到内叠若干笔，越靠外越透明（`Graphics` 没有渐变描边，见
-        //    `ZC_HINT_GLOW_RING_ALPHAS`）。总宽 = 核心线宽 + 2 × 2px。
-        const core = ZCHexView.HINT_OUTLINE_LINE_WIDTH;
+        //    `ZC_HINT_GLOW_RING_ALPHAS`）。总宽 = 核心线宽 + 2 × 2px；核心线随脉冲胀粗时整组一起外扩。
+        const core = ZCHexView.HINT_OUTLINE_LINE_WIDTH + ZC_NEUTRAL_HINT_PULSE_WIDTH * value;
         const glow = ZCHexView.HINT_OUTLINE_GLOW_WIDTH;
         const rings = ZC_HINT_GLOW_RING_ALPHAS;
         for (let index = 0; index < rings.length; index += 1) {
             const spread = (2 * glow * (rings.length - index)) / rings.length;
             graphics.lineWidth = core + spread;
-            graphics.strokeColor = new Color(color.r, color.g, color.b, Math.round(255 * value * rings[index]));
+            graphics.strokeColor = new Color(red, green, blue, Math.round(255 * alpha * rings[index]));
             ZCHexView.traceHexEdges(graphics, inset);
             graphics.stroke();
         }
-        // 2. 核心线：最后画，压在光晕之上（同上，透明度跟着呼吸走）。
+        // 2. 核心线：最后画，压在光晕之上（透明度和偏白都跟着脉冲走）。
         graphics.lineWidth = core;
-        graphics.strokeColor = new Color(color.r, color.g, color.b, Math.round(255 * value));
+        graphics.strokeColor = new Color(red, green, blue, Math.round(255 * alpha));
         ZCHexView.traceHexEdges(graphics, inset);
         graphics.stroke();
     }

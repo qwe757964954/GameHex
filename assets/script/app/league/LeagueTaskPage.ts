@@ -1,7 +1,7 @@
 import { EventMgr } from '../../framework/event/EventMgr';
 import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion, LeagueRewardAction } from './LeagueRewardEvents';
 /**
- * 联盟任务弹窗。任务列表和三个进度宝箱；领奖/进度奖走写请求，广告和跳转未接只提示。
+ * 联盟任务弹窗。任务列表和三个进度宝箱；领奖和进度奖走写请求。
  * 奖励图标先预取再刷列表。
  */
 
@@ -24,7 +24,7 @@ import {
 } from './LeagueRepository';
 import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
 import { LeagueRewardSlot } from './LeagueRewardSlot';
-import { gotoLeagueTask } from './LeagueJump';
+import { requestMainJump } from '../main/MainJump';
 import { playLeagueAd } from './LeagueAd';
 import { LeagueTaskBoxState, type ILeagueTaskBoxView, type ILeagueTaskRowView } from './LeagueTable';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
@@ -299,16 +299,8 @@ export class LeagueTaskPage extends PopupBase {
         EventMgr.instance.emit(LeagueRewardEvent.Task.intent, { action: { kind: LeagueRewardAction.Task, resId: view.resId } } satisfies ILeagueRewardIntent);
     }
 
-    /**
-     * 点「前往」—— 老端 `CtrlJumpView.JumpType(ref.goto)` 后 `unload()`。
-     *
-     * Demo3.8 没有全工程跳转路由，建了联盟任务专用 `gotoLeagueTask`：已知可开的页面
-     * （征收 / 联盟商店 / 联盟捐献 / 每日挑战）直接开、其余提示、**不关面板**
-     * （关了反而让玩家以为跳成功了）。`view.goto <= 0` 时同样提示 —— 老端对 0 也是交给
-     * `JumpType` 去忽略，本端不区分，一句话说清。
-     */
     private jump(view: ILeagueTaskRowView): void {
-        gotoLeagueTask(view.goto);
+        requestMainJump(this, { goto: view.goto });
     }
 
     /**

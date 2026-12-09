@@ -665,6 +665,28 @@ test('卡库条目按新版设计：169×230、底部三件套与新图', () => 
     assert.deepEqual(sizeOf(prefab, veil!), { width: 167, height: 227 });
     assert.equal(spriteOf(prefab, veil!)!._spriteFrame?.__uuid__, '10ed9e5f-3f88-4185-8549-86afd8f06e74@f9941');
 
+    // 可升级箭头的上下浮动（2026-12-07 起、2026-12-08 改成连续 + Q 弹 + 变慢）：
+    // 时间轴必须借共用曲线，只走 y 通道、只往上抬 15px。
+    // 卡框半高 115、箭头 y=−88 半高 16 ⇒ 往下 15 会探出卡框（−119 < −115），所以曲线只返回 0~1。
+    const arrow = nodeOf(prefab, 'UpgradeArrow');
+    assert.ok(arrow);
+    assert.deepEqual(sizeOf(prefab, arrow!), { width: 30, height: 32 });
+    assert.equal(arrow!._lpos.y, -88, '浮动基准 = prefab 原位，代码不另存一份数字');
+    assert.ok(arrow!._lpos.y - 16 >= -115, '原位整颗都在卡框内');
+    const floatPx = Number(/CARD_UPGRADE_ARROW_FLOAT_PX = (\d+)/.exec(cardSource)![1]);
+    assert.equal(floatPx, 15, '需求给的位移量级');
+    assert.ok(arrow!._lpos.y + floatPx + 16 <= 115, '抬到最高点也不越卡框上边界');
+    assert.match(cardSource, /uiIdleFloatFactor/,
+        '浮动必须用 `framework/ui/IdleFloat` 的共用时间轴，别在视图里另建 tween');
+    assert.doesNotMatch(cardSource, /uiIdleShakeFactor/,
+        '别再借 IdleShake：那 3 秒静止正是这次要去掉的东西');
+    assert.match(cardSource, /uiIdleFloatFactor\(this\.arrowFloatClock\) \* CARD_UPGRADE_ARROW_FLOAT_PX/,
+        '幅度乘的是浮动位移量（曲线本身只返回 0~1，不需要 Math.abs）');
+    assert.match(cardSource, /setPosition\(current\.x, homeY \+ this\.arrowFloatOffsetY, current\.z\)/,
+        '浮动只写 y；x/z 保持 prefab 位置，基准 y 只抓一次');
+    assert.match(cardSource, /this\.arrowFloatActive = active;[\s\S]{0,200}this\.arrowFloatOffsetY = 0;/,
+        '显隐翻面要把相位与位移一起归零（槽位复用不带走半截相位）');
+
     // 锁定态层级：遮罩压卡面/立绘，锁标必须压在遮罩上，锁不会被压灰。
     const cardRoot = nodeOf(prefab, 'CardLineupCard');
     assert.ok(cardRoot);

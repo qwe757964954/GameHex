@@ -1,5 +1,6 @@
 import { _decorator, Button, Color, Label, Node, SpriteFrame } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
+import { requestMainJump } from '../main/MainJump';
 import { loadArt } from '../card/CardLineupIcons';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { qualityFrameName } from '../common/QualityFrameArt';
@@ -493,9 +494,7 @@ export class SevenDayPage extends PopupBase {
                 return;
             }
             if (state === SevenDayTaskState.Goto) {
-                // 老端按 `goto` 走 `CtrlJumpView.JumpType` 跳对应玩法；本工程还没接跳转链路，
-                // 所以**明确给提示**，而不是让按钮点下去毫无反应（规则：不静默失败）。
-                this.setHint(SEVEN_DAY_TEXTS.gotoMissing, true);
+                requestMainJump(this, { goto: row.task.goto });
             }
             // `undone` / `taken` 的按钮本来就是 `interactable=false`
             return;

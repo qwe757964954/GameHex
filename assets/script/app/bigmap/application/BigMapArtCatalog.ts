@@ -34,7 +34,7 @@ export const BIGMAP_CONCEPT_ROOT = 'image/concept';
  * 2026-12-07 用户口径：「格子跟战斗格子一样，使用扁平的格子，不使用立体的格子」，
  * 随后追加「试试用游戏的白色透明格子，不是基于当前的图片去调试」——
  * 基地不再生成/使用草地派生图，改为和局内同一张 `hex_flat`：运行时染成白色、alpha 80
- * （见 `BIGMAP_BASE_TILE_FILL_ALPHA`），六边格之间保留 1px 缝，沙地底图从缝里透出来就是格线。
+ * （见 `BIGMAP_SKIN_COLORS.plotArea`），六边格之间保留 1px 缝，沙地底图从缝里透出来就是格线。
  * 领地章节页仍用 2.5D 的 `img_land_01` / `img_land_02`（`TerritoryPageAssets`），两边不要互相改回。
  * 资源位于首包 `resources/image/buildings/`，与 `BIGMAP_TILED_BG_ART` 平铺底图叠用；
  * 绘图尺寸常量见 `BigMapBasePresentation.ts`（`BIGMAP_BASE_TILE_IMAGE_WIDTH` / `HEIGHT`）。

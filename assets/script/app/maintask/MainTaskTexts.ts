@@ -30,11 +30,6 @@ export const MAIN_TASK_TEXTS = {
     /** 「前往」按钮文字（FGUI `btn_go` 的 `Button title`）。 */
     goBtn: '前往',
 
-    /**
-     * 「前往」点击后的提示。
-     * 旧版按 taskId 分派跳转；本工程未接 `CtrlJumpView`（同礼包 / 征收），只留接线口。
-     */
-    jumpNotWired: '跳转未接入',
     /** 领奖成功（`CmdTakeMainTaskRewardRspMsg` 回来）。 */
     claimed: GET_HERO_TEXTS.claimed,
     /** 领奖失败（服务端拒绝 / 网络异常）。 */

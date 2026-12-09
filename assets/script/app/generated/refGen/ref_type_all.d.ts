@@ -1636,12 +1636,18 @@ group:string
 order:number
 speaker:string
 content:string
+optionKey:string
+replyId:number
+focusNode:string
 }
 type IRefguideDialog_id=number
 type IRefguideDialog_group=string
 type IRefguideDialog_order=number
 type IRefguideDialog_speaker=string
 type IRefguideDialog_content=string
+type IRefguideDialog_optionKey=string
+type IRefguideDialog_replyId=number
+type IRefguideDialog_focusNode=string
 
 interface refGen{guideDialog:IRefguideDialog}
 

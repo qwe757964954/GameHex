@@ -1,12 +1,11 @@
 import { SpriteFrame } from 'cc';
 import type { AssetService } from '../../../core/asset/AssetService';
-import { ICON_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../../core/config/TableNames';
+import type { ResourceScope } from '../../../core/asset/ResourceScope';
+import { ICON_TABLE } from '../../../core/config/TableNames';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import { PopupManager } from '../../../framework/ui/PopupManager';
 import { spriteFramePath } from '../../ArtPaths';
 import { createIconArtResolver, type IconRow } from '../../HeadArtModel';
-import { resBarCellOfRefId, resBarIconSpritePath, type IItemRefRow, type IResPropertyRow } from '../../common/ResTypes';
-import { itemQualityFramePathOf } from '../../itemdetail/ItemDetailArtLoader';
 import { LevelInfoPanel, type ILevelInfoContent } from '../../main/LevelInfoPanel';
 import { LevelTipPanel, type ILevelTipContent, type ILevelTipEnemy } from '../../main/LevelTipPanel';
 import type {
@@ -17,9 +16,21 @@ import type {
     ITerritoryPlayerStageContent,
 } from '../application/TerritoryEvents';
 import type { ITerritoryBattleArt } from '../application/TerritoryPageAssets';
-import { monsterBoxRewardAmounts } from '../model/TerritoryMonsterBoxDetail';
-import { BigMapPlayerLevelPanel, type IBigMapPlayerLevelContent, type IBigMapPlayerLevelReward } from '../view/BigMapPlayerLevelPanel';
+import {
+    monsterBoxRewardAmounts,
+    TERRITORY_MONSTER_BOX_DIAMOND_RES_ID,
+} from '../model/TerritoryMonsterBoxDetail';
+import { BigMapPlayerLevelPanel, type IBigMapPlayerLevelContent } from '../view/BigMapPlayerLevelPanel';
 import { TerritoryMonsterBoxPanel, type ITerritoryMonsterBoxContent } from '../view/TerritoryMonsterBoxPanel';
+
+interface IContentPopup<TData> extends PopupBase {
+    applyContent(data: TData): void;
+}
+
+type ContentPopupClass<TData> = {
+    new (): IContentPopup<TData>;
+    open(params?: { userData?: unknown; scope?: ResourceScope }): Promise<IContentPopup<TData> | null>;
+};
 
 /**
  * 宿主提供给 DetailCoordinator 的上下文契约。
@@ -27,6 +38,7 @@ import { TerritoryMonsterBoxPanel, type ITerritoryMonsterBoxContent } from '../v
 export interface ITerritoryDetailHost {
     readonly isValid: boolean;
     readonly assets: AssetService;
+    readonly scope?: ResourceScope;
     readonly staminaIcon: SpriteFrame | null;
     /**
      * `art` 里带巡逻怪描边用的 `unit-outline-copy` 材质：巡逻宝箱「变白」叠层也用它
@@ -48,9 +60,7 @@ export class TerritoryDetailCoordinator {
     /** 巡逻宝箱守护怪头像缓存（key = `monsterCard.headIcon`）。 */
     readonly monsterBoxGuardIcons = new Map<string, SpriteFrame | null>();
 
-    /** 关卡掉落物与玩家关卡奖励图标/品质框缓存（key = resId）。 */
-    readonly playerStageIcons = new Map<number, IBigMapPlayerLevelReward>();
-
+    private detailRevision = 0;
     private levelTipRevision = 0;
     private levelTipVisible = false;
     readonly levelTipIcons = new Map<string, SpriteFrame>();
@@ -59,28 +69,42 @@ export class TerritoryDetailCoordinator {
 
     /**
      * 关掉据点详情类弹窗（巡逻宝箱 / 关卡信息 / 玩家关卡），支持排除当前正在打开的一个。
+     * 统一走 `closeByClass`，确保在途未完成的预制体加载也一并取消。
      */
     closeDetailPopups(except?: typeof PopupBase): void {
+        this.detailRevision += 1;
         if (except !== BigMapPlayerLevelPanel) this.closePopup(BigMapPlayerLevelPanel);
         if (except !== LevelInfoPanel) this.closePopup(LevelInfoPanel);
-        if (except !== TerritoryMonsterBoxPanel) PopupManager.inst.closeByClass(TerritoryMonsterBoxPanel);
+        if (except !== TerritoryMonsterBoxPanel) this.closePopup(TerritoryMonsterBoxPanel);
     }
 
-    /** 关掉某个 popup（没开就什么都不做；`get` 只查栈，已关的返回 `null`）。 */
+    /** 关掉某个 popup（含在途加载中的打开请求）。 */
     closePopup<T extends PopupBase>(cls: new () => T): void {
-        PopupManager.inst.get(cls)?.close();
+        PopupManager.inst.closeByClass(cls);
     }
 
     /**
-     * 已开着就换内容，没开就打开（`userData` 走 `onOpen` 渲染）。
+     * 已开着就换内容，没开就打开（`userData` 走 `onOpen` 渲染）；
+     * 若异步加载完成后宿主失效或已切换到其他详情，立即关闭防止残留孤儿弹窗。
      */
-    showPopupContent(cls: typeof PopupBase, userData: unknown): void {
+    showPopupContent<TData>(
+        cls: ContentPopupClass<TData>,
+        userData: TData,
+        isStillCurrent?: () => boolean,
+    ): void {
         const opened = PopupManager.inst.get(cls);
         if (opened) {
-            (opened as unknown as { applyContent(data: unknown): void }).applyContent(userData);
+            opened.applyContent(userData);
             return;
         }
-        void cls.open({ userData });
+        const revision = this.detailRevision;
+        const params = this.host.scope ? { userData, scope: this.host.scope } : { userData };
+        void cls.open(params).then((panel) => {
+            if (!panel?.isPopupOpen) return;
+            if (!this.host.isValid || revision !== this.detailRevision || (isStillCurrent && !isStillCurrent())) {
+                panel.close();
+            }
+        });
     }
 
     /**
@@ -135,11 +159,16 @@ export class TerritoryDetailCoordinator {
                 unlocked: guard.unlocked,
                 unlockText: guard.unlockText,
                 countText: guard.countText,
+                // 属性是模型算好的展示数据，这里原样转交（面板点开时才用）。
+                info: guard.info,
             })),
             rewards: detail.rewards.map((reward) => {
                 // 「当前值 + 增量」拆两段交给奖励格：底数白字、`+N` 绿色（各段口径收在 Model 的纯函数里，
                 // 这里只负责转交 —— 面板与其它复用 `RewardItemView` 的地方都不用知道规则）。
                 const amounts = monsterBoxRewardAmounts(reward);
+                // 救援格那格碎片（18001）与其它奖励**同一套长相**：图标 + 数量 + 概率。
+                // （12-08 之前写的是「解锁」两字、不挂概率；用户改口径：就当一个正常物品摆出来，
+                //  数量固定 10 —— 它仍然不发放，只是不再用文案区分。）
                 return {
                     resId: reward.resId,
                     amount: reward.amount,
@@ -149,7 +178,7 @@ export class TerritoryDetailCoordinator {
                 };
             }),
             upgradeCost: detail.upgradeCost,
-            costIcon: detail.costResId === 10 ? goldCost : silverCost,
+            costIcon: detail.costResId === TERRITORY_MONSTER_BOX_DIAMOND_RES_ID ? goldCost : silverCost,
             successRate: detail.successRate,
             failCount: detail.failCount,
             failLimit: detail.failLimit,
@@ -160,6 +189,8 @@ export class TerritoryDetailCoordinator {
             upgrading: detail.upgrading,
             upgradeProgress: detail.upgradeProgress,
             upgradeAttempt: detail.upgradeAttempt,
+            // 救援格才带台词组；普通格空串 ⇒ 面板不拉引导。
+            rescueDialogId: detail.rescue?.dialogId ?? '',
             // 摇奖成功时宝箱「变白 → 换下一等级图 → 褪白」用的纯白剪影材质
             whiteMaskMaterial: this.host.state?.art?.monsterOutlineMaterial ?? null,
         };
@@ -177,10 +208,16 @@ export class TerritoryDetailCoordinator {
             void this.prefillMonsterBoxGuardIcons(detail, chests, silverCost, goldCost);
             return;
         }
-        void TerritoryMonsterBoxPanel.open({ userData: this.monsterBoxContentOf(detail, chests, silverCost, goldCost) }).then((panel) => {
-            if (!this.host.isValid || !panel?.isPopupOpen) return;
+        const revision = this.detailRevision;
+        const userData = this.monsterBoxContentOf(detail, chests, silverCost, goldCost);
+        const params = this.host.scope ? { userData, scope: this.host.scope } : { userData };
+        void TerritoryMonsterBoxPanel.open(params).then((panel) => {
+            if (!panel?.isPopupOpen) return;
             const latest = this.host.state?.detail.monsterBox;
-            if (!latest) return;
+            if (!this.host.isValid || revision !== this.detailRevision || !latest) {
+                panel.close();
+                return;
+            }
             panel.applyContent(this.monsterBoxContentOf(latest, chests, silverCost, goldCost));
             void this.prefillMonsterBoxGuardIcons(latest, chests, silverCost, goldCost);
         });
@@ -209,10 +246,10 @@ export class TerritoryDetailCoordinator {
             }
             try {
                 const frame = await this.host.assets.load(spriteFramePath(target.root, target.art), SpriteFrame);
-                this.monsterBoxGuardIcons.set(key, frame?.isValid ? frame : null);
+                if (frame?.isValid) this.monsterBoxGuardIcons.set(key, frame);
             } catch (error) {
+                // 瞬态资源加载失败不写入 null 缓存，允许下次打开重试加载。
                 console.warn(`[TerritoryMonsterBoxPanel] 守护怪头像加载失败：${key}`, error);
-                this.monsterBoxGuardIcons.set(key, null);
             }
         }));
         if (!this.host.isValid) return;
@@ -243,19 +280,11 @@ export class TerritoryDetailCoordinator {
     }
 
     renderLevelInfo(content: ITerritoryLevelInfoContent): void {
-        this.showPopupContent(LevelInfoPanel, this.levelInfoContentOf(content));
-        void this.prefillLevelIcons(content);
-    }
-
-    async prefillLevelIcons(content: ITerritoryLevelInfoContent): Promise<void> {
-        const missing = content.drops.filter((drop) => !this.playerStageIcons.has(drop.resId));
-        if (missing.length === 0) return;
-        await Promise.all(missing.map((drop) => this.loadPlayerStageIcon(drop.resId)));
-        if (!this.host.isValid) return;
-        if (this.host.state?.detail.levelInfo !== content) return;
-        const opened = PopupManager.inst.get(LevelInfoPanel);
-        if (!opened) return;
-        opened.applyContent(this.levelInfoContentOf(content));
+        this.showPopupContent(
+            LevelInfoPanel,
+            this.levelInfoContentOf(content),
+            () => Boolean(this.host.state?.detail.levelInfo),
+        );
     }
 
     // =========================================================================
@@ -287,8 +316,14 @@ export class TerritoryDetailCoordinator {
             void this.prefillLevelTipIcons(content, revision);
             return;
         }
-        void LevelTipPanel.open({ userData: this.levelTipContentOf(content) }).then((panel) => {
-            if (!this.host.isValid || !panel) return;
+        const userData = this.levelTipContentOf(content);
+        const params = this.host.scope ? { userData, scope: this.host.scope } : { userData };
+        void LevelTipPanel.open(params).then((panel) => {
+            if (!panel) return;
+            if (!this.host.isValid) {
+                panel.close();
+                return;
+            }
             if (revision !== this.levelTipRevision) {
                 if (!this.levelTipVisible) panel.close();
                 return;
@@ -342,41 +377,10 @@ export class TerritoryDetailCoordinator {
     }
 
     renderPlayerStage(content: ITerritoryPlayerStageContent): void {
-        this.showPopupContent(BigMapPlayerLevelPanel, this.playerStageContentOf(content));
-        void this.prefillPlayerStageIcons(content);
-    }
-
-    async prefillPlayerStageIcons(content: ITerritoryPlayerStageContent): Promise<void> {
-        const missing = content.rewards.filter((reward) => !this.playerStageIcons.has(reward.resId));
-        if (missing.length === 0) return;
-        await Promise.all(missing.map((reward) => this.loadPlayerStageIcon(reward.resId)));
-        if (!this.host.isValid) return;
-        if (this.host.state?.detail.playerStage !== content) return;
-        const opened = PopupManager.inst.get(BigMapPlayerLevelPanel);
-        if (!opened) return;
-        opened.applyContent(this.playerStageContentOf(content));
-    }
-
-    async loadPlayerStageIcon(resId: number): Promise<void> {
-        if (this.playerStageIcons.has(resId)) return;
-        let icon: SpriteFrame | null = null;
-        let frame: SpriteFrame | null = null;
-        try {
-            const [propRows, itemRows] = await Promise.all([
-                this.host.refRows<IResPropertyRow>(ROLE_PROPERTY_TABLE),
-                this.host.refRows<IItemRefRow>(ITEM_TABLE),
-            ]);
-            const path = resBarIconSpritePath(resBarCellOfRefId(resId, propRows, itemRows));
-            if (path) icon = await this.host.assets.load(path, SpriteFrame);
-            const quality = Number(propRows.find((row) => Number(row.resId) === resId)?.quality);
-            if (Number.isFinite(quality) && quality > 0) {
-                const framePath = itemQualityFramePathOf(quality);
-                frame = await this.host.assets.load(framePath, SpriteFrame).catch(() => null);
-            }
-        } catch {
-            icon = null;
-        }
-        if (!this.host.isValid) return;
-        this.playerStageIcons.set(resId, { frame, icon, amount: 0 });
+        this.showPopupContent(
+            BigMapPlayerLevelPanel,
+            this.playerStageContentOf(content),
+            () => Boolean(this.host.state?.detail.playerStage),
+        );
     }
 }

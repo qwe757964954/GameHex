@@ -120,7 +120,7 @@ test('详情首屏数据未就绪时连点切卡无效，就绪后仍可正常�
 function upgradeFixture(upgraded = false, initialLevel = 0) {
     const owner = {}, states: any[] = [], results: any[] = [], applied: any[] = [], skills: any[] = [];
     const failures: unknown[] = [];
-    const upgradedContents: any[] = [], heroLoads: string[] = [];
+    const upgradedContents: any[] = [], unlockedContents: any[] = [], heroLoads: string[] = [];
     const heroPrefab = { name: 'unit-prefab' } as Prefab;
     let calls = 0, loads = 0, releases = 0, loading = 0, removed = 0;
     const pending = deferred<UpgradeHeroResult>();
@@ -159,6 +159,7 @@ function upgradeFixture(upgraded = false, initialLevel = 0) {
             case 'failed': failures.push(output.error); break;
             case 'openSkills': skills.push(output.data); break;
             case 'openUpgraded': upgradedContents.push(output.data); break;
+            case 'openUnlocked': unlockedContents.push(output.data); break;
             case 'loading':
                 if (output.level === null) releases++;
                 else loading++;
@@ -167,7 +168,7 @@ function upgradeFixture(upgraded = false, initialLevel = 0) {
     }, owner);
     EventMgr.instance.on(CardLineupEvent.HeroUpgraded, value => results.push(value), owner);
     const intent = (kind = 'submit') => EventMgr.instance.emit(CardPopupEvent.UpgradeIntent, { kind, skillId: 100101 });
-    return { owner, controller, repository, states, results, applied, skills, pending, intent, failures, upgradedContents, heroLoads, heroPrefab,
+    return { owner, controller, repository, states, results, applied, skills, pending, intent, failures, upgradedContents, unlockedContents, heroLoads, heroPrefab,
         finish() { controller.dispose(); EventMgr.instance.offTarget(owner); },
         get calls() { return calls; }, get loads() { return loads; }, get releases() { return releases; }, get loading() { return loading; }, get removed() { return removed; } };
 }
@@ -309,14 +310,29 @@ test('upgrade disposal releases loading immediately and ignores late response an
     assert.equal(h.loads, 1); assert.equal(h.removed, 1); h.finish();
 });
 test('升级成功弹窗加载当前兵种骨骼 prefab，交给视图播放 idle', async () => {
-    const h = upgradeFixture(true);
+    // 从 5 级升到 6 级：1 级以上才走升级成功弹窗（0 → 1 是解锁，走 `openUnlocked`）。
+    const h = upgradeFixture(true, 5);
     try {
         await h.controller.start();
         h.intent();
         assert.deepEqual(h.heroLoads, ['skel/豌豆射手/豌豆射手']);
-        h.pending.resolve({ kind: 'success', heroId: 1, level: 1 }); await tick(); await tick();
+        h.pending.resolve({ kind: 'success', heroId: 1, level: 6 }); await tick(); await tick();
         assert.equal(h.upgradedContents.length, 1);
         assert.equal(h.upgradedContents[0].heroPrefab, h.heroPrefab);
+    } finally { h.finish(); }
+});
+test('0 → 1 解锁不走升级成功弹窗，只发「背景 + 立绘 + 名字」的解锁页数据', async () => {
+    const h = upgradeFixture(true);
+    try {
+        await h.controller.start();
+        h.intent();
+        h.pending.resolve({ kind: 'success', heroId: 1, level: 1 }); await tick(); await tick();
+        assert.equal(h.upgradedContents.length, 0, '解锁不该再弹升级成功弹窗（没有旧属性可比）');
+        assert.equal(h.unlockedContents.length, 1, '解锁要发独立展示页的数据');
+        const data = h.unlockedContents[0];
+        assert.ok(data.background, '背景按品阶取升级弹窗那组图，缺图时不弹');
+        assert.equal(data.name, h.states[h.states.length - 1].cardName ?? data.name);
+        assert.equal(data.hero, null, '详情立绘为空时按 null 传，视图会收起立绘块');
     } finally { h.finish(); }
 });
 test('failed upgrade retains level and allows retry; skill navigation comes from controller data', async () => {

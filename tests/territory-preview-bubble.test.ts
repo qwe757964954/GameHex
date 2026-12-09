@@ -275,17 +275,20 @@ test('★预告判据四条同处一源，且与 syncGhosts 的「只画有 buil
     assert.match(reveal, /for \(const cellId of previewCells\) revealed\.add\(cellId\)/);
 });
 
-test('★视图只为 previewBubble 放宽两条门槛，不另起一套渲染路径', () => {
+test('★视图只为 previewBubble / BOSS 承重格的实测锚点放宽两条门槛，不另起一套渲染路径', () => {
     const at = STATION_VIEW_SRC.indexOf('private renderLevelBubble(');
     const block = STATION_VIEW_SRC.slice(at, STATION_VIEW_SRC.indexOf('private ', at + 40));
     assert.match(block, /const preview = content\.previewBubble === true/);
-    assert.match(block, /\(preview \|\| \(content\.icon !== null && !content\.isCondition\)\)/,
-        '只允许预告这一支绕过「实心建筑 + 非条件格」');
+    // 2026-12-07：BOSS 关承重格（建筑让位给 BOSS）同样 `icon: null`，
+    // 但它给了**实测骨架高** ⇒ 与预告同一条放宽，不再单开一条「有字无锚点」的路径。
+    assert.match(block, /\(preview \|\| this\.levelBubbleAnchorHeight > 0 \|\| \(content\.icon !== null && !content\.isCondition\)\)/,
+        '只允许「预告」与「BOSS 实测锚点」这两支绕过「实心建筑 + 非条件格」');
     assert.match(block, /!content\.hidden && !content\.isLoading && !this\.hintBubbleSuppressed/,
         '其余三道门槛必须原样保留');
     assert.match(STATION_VIEW_SRC, /previewAnchorScale\(\) : this\.iconBaseScale/,
         '锚点缩放必须换一套，不能继续用站点 icon 的基准缩放');
     assert.match(STATION_VIEW_SRC, /this\.levelBubbleAnchorFrame = null/, 'dispose 要复位池化字段');
+    assert.match(STATION_VIEW_SRC, /this\.levelBubbleAnchorHeight = 0/, 'BOSS 锚点高也要复位（池化复用不许留上一格）');
 });
 
 test('★异步据点并入「解锁即直开」，已解锁 / 已通关仍弹侦查面板', () => {

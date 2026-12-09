@@ -4,10 +4,23 @@ import {
     territoryPatrolPassedCells,
     type ITerritoryMonsterPatrol,
 } from '../model/TerritoryMonsterPatrol';
+import { buildTerritoryBossGuards, type ITerritoryBossGuard } from '../model/TerritoryBossGuard';
+import {
+    buildTerritoryChestRescueHeroes,
+    type ITerritoryChestRescueHero,
+} from '../model/TerritoryChestRescueHero';
+import {
+    buildTerritoryChestRescueBubbles,
+    type ITerritoryChestRescueBubble,
+} from '../model/TerritoryChestRescueBubble';
+import type { TerritoryCampaignStage } from '../model/TerritoryCampaignConfig';
 import { isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE, type TerritorySite } from '../model/TerritoryMapConfig';
 import { territoryUnlockShortfall } from '../model/TerritoryCostShortfall';
 import { territoryMonsterBoxLvByCell } from '../model/TerritoryMonsterBox';
 import type { ITerritoryViewState } from './TerritoryModel';
+
+/** 空关卡绑定表：`ITerritoryViewState.stageByCell` 缺省（沙箱 / 老夹具）时用，别每帧新建。 */
+const EMPTY_STAGE_BY_CELL: ReadonlyMap<number, TerritoryCampaignStage> = new Map();
 
 export type ITerritoryProgressView = Pick<TerritoryProgress,
     'isCellUnlocked' | 'isOwned' | 'isAreaPassed' | 'isDisabled' | 'explorationAt' | 'checkUnlock'
@@ -23,8 +36,6 @@ export enum TERRITORY_STATION_STATE {
     Locked = 'locked',
 }
 
-export type TerritorySiteState = TERRITORY_STATION_STATE;
-
 export interface ITerritoryStationState {
     readonly unlocked: boolean;
     readonly owned: boolean;
@@ -33,7 +44,7 @@ export interface ITerritoryStationState {
     readonly areaPassed: boolean;
     readonly openable: boolean;
     readonly pending: boolean;
-    readonly phase: TerritorySiteState;
+    readonly phase: TERRITORY_STATION_STATE;
     readonly silverRed: boolean;
     readonly staminaShort: boolean;
     /**
@@ -205,6 +216,30 @@ export interface ITerritoryRenderState extends Omit<ITerritoryViewState, 'progre
     readonly isInitialCellSync?: boolean;
     readonly monsterPatrols: readonly ITerritoryMonsterPatrol[];
     /**
+     * BOSS 关承载格上「未通过前」要站的 BOSS 形象（每章 0~2 只）。
+     *
+     * 与 `stationStates` 同一拍：视图拿它 ① 在格心播 spine 待机 ② 把这一格原本的建筑摘掉
+     * （`stationRenderOf` 的 `icon` 判据）。通过（片区口径）后这份集合自然变空 ⇒ 建筑长回来。
+     * 见 `model/TerritoryBossGuard`。
+     */
+    readonly bossGuards: readonly ITerritoryBossGuard[];
+    /**
+     * 救援格上「通过后」常驻的主角形象（第 1 章只有 `cellId 387` 那一格）。
+     *
+     * 与 `stationStates` 同一拍快照：视图拿它在宝箱旁站一只 spine、播待机，**层级压在宝箱之上**。
+     * 通过（片区口径）后这份集合才有内容 —— 箱盖还盖着时主角不出来。
+     * 见 `model/TerritoryChestRescueHero`。
+     */
+    readonly rescueHeroes: readonly ITerritoryChestRescueHero[];
+    /**
+     * 救援格上「通过前」常驻的「救救我！」气泡（第 1 章只有 `cellId 387` 那一格）。
+     *
+     * 与 `rescueHeroes` **互为补集**：还没通过 ⇒ 箱子喊救命；通过了 ⇒ 气泡收、主角站出来。
+     * 文案取 `monsterBoxRescue.bubbleText`（表是唯一真源）。
+     * 见 `model/TerritoryChestRescueBubble`。
+     */
+    readonly rescueBubbles: readonly ITerritoryChestRescueBubble[];
+    /**
      * 巡逻区「已挑战成功」的格子（含 footprint）。与 `monsterPatrols` 同一拍快照：
      * 视图拿它同时判「地皮绿 / 红框摘掉」和「野怪取消暗色红描边」，
      * 保证三者在同一帧一起恢复，不会出现「地块绿了、怪还灰着」。
@@ -241,6 +276,27 @@ export function buildTerritoryViewState(state: ITerritoryViewState, isInitialCel
         wallet: Object.freeze({ silver: state.wallet.silver, stamina: state.wallet.stamina }),
         progress,
         monsterPatrols: state.map && progress ? buildTerritoryMonsterPatrols(state.map, progress) : [],
+        // BOSS 守护形象与 `stationStates` 同一份 `progress` 快照：通关那一拍两处一起翻，
+        // 不会出现「编号气泡已蓝、BOSS 还站着」或反过来的中间帧。
+        // `stageByCell` 在老夹具里可能不传 ⇒ 空表兜底（没有绑定就没有 BOSS 形象），
+        // 用模块级常量，别每帧 `new Map()`。
+        bossGuards: state.map && progress
+            ? buildTerritoryBossGuards(
+                state.map.sites,
+                state.stageByCell ?? EMPTY_STAGE_BY_CELL,
+                progress,
+                // 未解锁的格也站 BOSS（2026-12-08），但要跟着「披露」这道闸：还没散云的格不站，
+                // 与 `syncStations` 的 `revealed.has` 同源。
+                state.revealedCells,
+            ) : [],
+        // 救援主角与 `stationStates` 同一份进度快照：通关那一拍「箱盖翻开 + 主角现身」不会拆到两帧。
+        rescueHeroes: progress
+            ? buildTerritoryChestRescueHeroes(state.chestRescueRules, progress) : [],
+        // 与主角同一份进度快照、同一条判据：通过那一拍「气泡收 + 人出现」不会拆到两帧。
+        // 另加一道揭示闸（`revealedCells`）：还压在云底下的格不喊「救救我」——
+        // 否则前置关卡（如 1-1）都没通，那句气泡就飘在云上（用户 12-08）。
+        rescueBubbles: progress
+            ? buildTerritoryChestRescueBubbles(state.chestRescueRules, progress, state.revealedCells) : [],
         patrolPassedCells: state.map && progress
             ? territoryPatrolPassedCells(state.map.sites, progress) : new Set<number>(),
         stationStates: buildTerritoryStationStates({ ...state, progress }),

@@ -4,18 +4,11 @@ import {
 } from 'cc';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import { TerritoryUiEvent, TerritoryIntent } from '../application/TerritoryEvents';
+import { TERRITORY_TEXTS } from '../application/TerritoryTexts';
 import { RewardItemView, type IRewardItemData } from '../../common/RewardItemView';
 import { VirtualScrollView } from '../../../vscrollview/VScrollView';
 
 const { ccclass, property } = _decorator;
-
-/** 一格占领奖励的**显示数据**（帧已按 `roleProperty` / `item` 解析好）。 */
-export interface IBigMapPlayerLevelReward {
-    /** 品质框帧（`cu_quality_0N`）；查不到品质时传 `null`，格子退化成只有图标。 */
-    readonly frame: SpriteFrame | null;
-    readonly icon: SpriteFrame | null;
-    readonly amount: number;
-}
 
 /** 弹窗内容。全部由 Controller 的纯规则算出，视图只负责写节点。 */
 export interface IBigMapPlayerLevelContent {
@@ -35,14 +28,7 @@ export interface IBigMapPlayerLevelContent {
     readonly staminaIcon?: SpriteFrame | null;
 }
 
-/**
- * 「玩家关卡」弹窗 —— 领地页点**异步据点**（`TERRITORY_SITE_TYPE.AsyncPvp`）时弹出。
- *
- * 走 `PopupBase` 处理，层级、遮罩与点击空白关闭均由 `PopupManager` / `PopupBase` 统一接管。
- *
- * 交互：只派发意图，不收回调
- * 按钮点击一律经 `EventMgr.instance.emit` 派发意图事件，由页面/控制器集中处理。
- */
+/** 「玩家关卡」弹窗 —— 领地页点异步据点（`TERRITORY_SITE_TYPE.AsyncPvp`）时弹出。 */
 @ccclass('BigMapPlayerLevelPanel')
 export class BigMapPlayerLevelPanel extends PopupBase {
     /** 预制体路径（PopupManager 统一按需加载）。 */
@@ -113,9 +99,7 @@ export class BigMapPlayerLevelPanel extends PopupBase {
         EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.CloseDetail } });
     }
 
-    /**
-     * 兼容历史接口；改用 PopupBase 后全屏适配由 PopupManager 与 Widget 统一负责。
-     */
+    /** 兼容历史接口；改用 PopupBase 后全屏适配由 PopupManager 与 Widget 统一负责。 */
     initialize(_width?: number, _height?: number, costIcon: SpriteFrame | null = null): void {
         if (costIcon !== null) this.setCostIcon(costIcon);
     }
@@ -125,11 +109,7 @@ export class BigMapPlayerLevelPanel extends PopupBase {
         item.getComponent(RewardItemView).render(this.rewards[index]);
     };
 
-    /**
-     * 费用角标的货币图标（两个按钮共用同一张，内容是**体力**）。
-     *
-     * 页面加载完体力图后单独补一次：`onLoad` 里实例化时图还在异步加载，那时只能给 `null`。
-     */
+    /** 费用角标的货币图标（两个按钮共用同一张，内容是体力）。 */
     setCostIcon(frame: SpriteFrame | null): void {
         this.scoutCostIcon.spriteFrame = frame;
         this.fightCostIcon.spriteFrame = frame;
@@ -147,7 +127,7 @@ export class BigMapPlayerLevelPanel extends PopupBase {
         this.rewards = content.rewards;
         this.dropList.setTotalCount(content.rewards.length);
 
-        this.scoutLabel.string = '侦查';
+        this.scoutLabel.string = TERRITORY_TEXTS.asyncPlayerScout;
         this.scoutButton.interactable = true;
 
         this.fightLabel.string = content.fightCaption;

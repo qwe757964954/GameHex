@@ -1,7 +1,8 @@
 import { createControllerContext } from './helpers/controller-context';
 import { MainTabController } from '../assets/script/app/main/MainTabController';
-import { MainTab, isMainTabLocked } from '../assets/script/app/main/MainTabModel';
-import { MainTabEvent } from '../assets/script/app/main/MainTabEvents';
+import { MainTab, isMainTabLocked, mainTabFeatureUrl } from '../assets/script/app/main/MainTabModel';
+import { MainTabEvent, MainTabOutput } from '../assets/script/app/main/MainTabEvents';
+import { FEATURE_LOCKED_TIP } from '../assets/script/app/main/MainFeatureKeys';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { componentControllerModule } from './helpers/controller-context';
 /**
@@ -295,8 +296,8 @@ test('底栏实际点击：世界报 2，其他可用入口报 1；初始化和�
     assert.equal(reports.length, 0, '默认页初始化不算点击');
     switches.length = 0;
 
-    // 挑战(4) 与 联盟(5) 处于未开放锁定名单。
-    for (const [tabType, mark] of [[0, 1], [1, 1], [2, 1], [3, 1], [6, 2]]) {
+    // 挑战(4) 已改成表驱动（激活第 1-7 关地块），静态锁定名单只剩 联盟(5)。
+    for (const [tabType, mark] of [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [6, 2]]) {
         const button = buttons[tabType];
         assert.equal(button.enabled, true);
         assert.ok(button.select);
@@ -309,7 +310,7 @@ test('底栏实际点击：世界报 2，其他可用入口报 1；初始化和�
         reports.length = 0;
         switches.length = 0;
     }
-    for (const lockedTab of [4, 5]) {
+    for (const lockedTab of [5]) {
         assert.equal(buttons[lockedTab].enabled, false, `未开放的 ${lockedTab} 必须压暗挂锁`);
         buttons[lockedTab].select?.();
         assert.equal(reports.length, 0, `控制器拒绝未开放的 ${lockedTab} 入口`);
@@ -318,6 +319,97 @@ test('底栏实际点击：世界报 2，其他可用入口报 1；初始化和�
     await Promise.resolve();
     assert.equal(reports.length, 0, '程序跳转不计入点击');
     EventMgr.instance.offTarget(outputOwner);
+    host.onDestroy();
+    controller.dispose();
+});
+
+test('★open 表锁态：锁格点击只弹解锁提示不切页，表放开后照常切页', async () => {
+    interface ILockButton {
+        tabType: number;
+        node: { position: { x: number }; on(event: string, handler: () => void): void };
+        enabled: boolean;
+        select: (() => void) | null;
+        setEnabled(enabled: boolean): void;
+        bindSelect(select: (() => void) | null): void;
+        bindRedDotExpr(): void;
+    }
+    interface ILockHost {
+        navBar: { getComponentsInChildren(): ILockButton[] };
+        onLoad(): void; onDestroy(): void;
+        showPage(): void; renderNav(tab: number): void;
+        renderFeatureLocks(locks: ReadonlyMap<number, { locked: boolean; tip: string }>): void;
+    }
+    const buttons: ILockButton[] = [0, 1, 2, 3, 4, 5, 6].map((tabType) => ({
+        tabType, node: { position: { x: tabType }, on(_event, handler) { buttons[tabType].select = handler; } },
+        enabled: false, select: null,
+        setEnabled(enabled) { this.enabled = enabled; },
+        bindSelect(select) { this.select = select; },
+        bindRedDotExpr() {},
+    }));
+    const tips: string[] = [];
+    const reports: number[] = [];
+    const switches: number[] = [];
+    const hostModule = loadModule('assets/script/app/main/MainTabHost.ts', (name) => {
+        if (name.endsWith('/MainTabModel')) return { MainTab, isMainTabLocked, mainTabFeatureUrl };
+        // 控制器广播锁态走 Output；宿主自己只用 Select，两者都要是枚举本体（不是单个值）。
+        if (name.endsWith('/MainTabEvents')) return { MainTabEvent, MainTabOutput };
+        if (name.endsWith('/EventMgr')) return { EventMgr };
+        if (name.endsWith('/FW')) return { FW: { showTip: (text: string) => { tips.push(text); } } };
+        if (name.endsWith('/MainFeatureKeys')) return { FEATURE_LOCKED_TIP };
+        if (name.endsWith('/MainTabItems')) return { mainTabItem: () => ({}) };
+        if (name === 'cc') return {
+            _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
+            Component: class { isValid = true; scheduleOnce() {} unschedule() {} }, Prefab: class {},
+            Button: { EventType: { CLICK: 'click' } },
+        };
+        return {};
+    });
+    const Host = hostModule.MainTabHost as new () => ILockHost;
+    const host = new Host();
+    host.navBar = { getComponentsInChildren: () => buttons };
+    host.showPage = () => {};
+    host.renderNav = (tab) => { switches.push(tab); };
+    const controller = new MainTabController(createControllerContext(), {
+        assetType: class {}, world: { openWorld: async () => {}, closeWorld() {}, isWorldOpen: () => false },
+        warmup: { beforeSwitch() {}, settled() {} }, hero: { prefetchHero() {} },
+        telemetry: { reportClick: (tab) => { reports.push(tab); } },
+    });
+    // 组合层做的事：控制器广播锁态 → 宿主逐格压暗 / 弹提示；renderNav 由宿主渲染导航。
+    const owner = {};
+    EventMgr.instance.on(MainTabEvent.Output, (output: { kind: string; tab?: number; locks?: ReadonlyMap<number, { locked: boolean; tip: string }> }) => {
+        if (output.kind === MainTabOutput.FeatureLocks && output.locks) host.renderFeatureLocks(output.locks);
+        if (output.kind === MainTabOutput.RenderNav && typeof output.tab === 'number') switches.push(output.tab);
+    }, owner);
+    controller.start();
+    host.onLoad();
+
+    controller.applyFeatureLocks(new Map([
+        [MainTab.Shop, { locked: false, tip: '' }],
+        [MainTab.Alliance, { locked: true, tip: '通关第 30 关解锁' }],
+    ]));
+    assert.equal(buttons[MainTab.Shop].enabled, true);
+    assert.equal(buttons[MainTab.Alliance].enabled, false, '表判锁 ⇒ 底栏压暗挂锁');
+    buttons[MainTab.Alliance].select?.();
+    assert.deepEqual(tips, ['通关第 30 关解锁'], '锁格点击弹的是该条 condition 的提示');
+    assert.deepEqual(reports, [], '锁格不上报点击');
+    assert.deepEqual(switches, [], '锁格不切页');
+    await controller.switchTab(MainTab.Alliance);
+    assert.deepEqual(switches, [], '控制器也拒绝锁着的页签（外部路由同一口径）');
+
+    // 提示没配 ⇒ 兜底文案，不能点了没反应。
+    controller.applyFeatureLocks(new Map([[MainTab.Alliance, { locked: true, tip: '' }]]));
+    buttons[MainTab.Alliance].select?.();
+    assert.deepEqual(tips, ['通关第 30 关解锁', FEATURE_LOCKED_TIP]);
+
+    // 通关后表放开：静态名单里的联盟被 override，点击照常上报 + 切页。
+    controller.applyFeatureLocks(new Map([[MainTab.Alliance, { locked: false, tip: '' }]]));
+    assert.equal(buttons[MainTab.Alliance].enabled, true);
+    buttons[MainTab.Alliance].select?.();
+    await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(reports, [MainTab.Alliance]);
+    assert.deepEqual(switches, [MainTab.Alliance]);
+    EventMgr.instance.offTarget(owner);
     host.onDestroy();
     controller.dispose();
 });

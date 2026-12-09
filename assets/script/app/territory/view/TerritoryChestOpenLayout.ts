@@ -1,21 +1,7 @@
 import { easing } from 'cc';
-/**
- * 「领地宝箱开启」奖励页的**纯口径**：行数、缩放兜底、图标适配、
- * 数量文案与入场时间轴。
- *
- * 卡宽、卡高、列/行间距、首行位置、卡框/图标/底条尺寸、宝箱与按钮边距、字号
- * 全部由 `TerritoryChestOpen.prefab` 配置；本文件不再保存第二份布局常量。
- *
- * 适配口径
- *
- * · `Cards` 用 Widget 贴顶、`Chest` 用 Widget 贴底、`Skip` 贴左上、`Close` 贴底居中；
- * · 卡片行列由 prefab 的 `cc.Layout`（Cards 纵向、RowTemplate 横向）排版，
- * 页面只按列数分行，不计算卡位；
- * · 短屏放不下时按 Widget 边距算出的可用高度做等比兜底，下限由 prefab 属性传入。
- */
-// ============================================================
-// 卡片栅格（只算行数，尺寸/间距交给 prefab Layout）
-// ============================================================
+import { clamp01Finite } from '../../../core/math/Scalar';
+/** 「领地宝箱开启」奖励页的纯口径：行数、缩放兜底、图标适配 */
+// ── 卡片栅格（只算行数，尺寸/间距交给 prefab Layout） ──
 
 /** 卡片行数（0 条奖励或列数非法为 0）。 */
 export function chestOpenRowsOf(total: number, columns: number): number {
@@ -43,22 +29,7 @@ export interface IChestOpenGridPlan {
     readonly contentHeight: number;
 }
 
-/**
- * 排卡方案：**先压行距、压不动才缩卡**。
- *
- * 判据来自 2026-11-30 的报障（9 个奖励 = 3 行，第 3 行压到宝箱上）：
- * 设计稿只出了 2 行（401 高），3 行要 617 —— 直接缩卡会得到 0.91 倍的「小一号图标」，
- * 而玩家要的是「icon 大小不变、间距紧一点」。
- *
- * 于是顺序是：
- *   ① 内容自然高放得下 → 行距原样、缩放 1；
- *   ② 只压行距就放得下 → 行距按可用高反算（下限 {@link CHEST_OPEN_MIN_ROW_SPACING}），缩放仍为 1；
- *   ③ 行距压到底还放不下 → 行距取下限，剩余缺口交给缩放（下限 `minScale`）。
- *
- * 🔴 **内容高必须自己算**，不能读 `cardsRoot` 的 `UITransform.height`：
- * `Layout` 的 CONTAINER 收高不保证在 `updateLayout()` 同步落盘，实测读到的还是 prefab 里
- * 写死的 401 ⇒ `scale = 564/401 > 1` 被夹成 1 ⇒ 3 行原尺寸铺出来正好压住宝箱。
- */
+/** 排卡方案：先压行距、压不动才缩卡。 */
 export function chestOpenGridPlanOf(
     rows: number,
     cardHeight: number,
@@ -104,13 +75,7 @@ export function chestOpenGridPlanOf(
     };
 }
 
-/**
- * 图标等比适配 prefab 的图标位：`scale = min(slotW/w, slotH/h, maxUpscale)`。
- *
- * 尺寸取到 0（表里没登记 / 美术缺失）时按整格返回，由视图决定隐藏。
- * 结果保留两位小数：`200×0.56` 这类会算出 `112.00000000000001`，
- * 直接塞给 `setContentSize` 是**亚像素**尺寸，缩放动画里会抖。
- */
+/** 图标等比适配 prefab 的图标位：`scale = min(slotW/w, slotH/h, maxUpscale)`。 */
 export function chestOpenIconFitOf(
     width: number,
     height: number,
@@ -129,28 +94,34 @@ export function chestOpenIconFitOf(
     };
 }
 
-/**
- * 数量文案。
- *
- * 设计稿两种形态是**两类奖励**的证件照，不是随机：
- * · 道具（碎片 / 经验 / 材料）→ `X1`（大写 X，出处是设计稿第 1/3/4/5 张卡）；
- * · 货币（银币 / 晶石）→ `+4095` / `+3`（出处是第 2 张卡的「+4095」与设计稿的「+3」）。
- *
- * `roleProperty`（resId 1~17）与 `item`（resId 10xxx）id 段不重叠，判定见视图。
- */
+/** 数量文案。 */
 export function chestOpenCountTextOf(number: number, isCurrency: boolean): string {
     const value = Math.max(0, Math.floor(number));
     return isCurrency ? `+${value}` : `X${value}`;
 }
 
-// ============================================================
-// 入场时间轴
-// ============================================================
-//
-// 设计稿是**静止态**（跳过 + 卡片 + 关闭同屏），动画只能自拟。取「底图先亮 → 宝箱弹入 →
-// 卡片逐张错峰弹出，跳过同时淡入」：结束态与设计稿像素一致，过程不额外遮挡任何内容。
-//
-// ⏱ 总时长 = cardDelay + (n-1)*stagger + card ⇒ 5 张 0.66s、4 张 0.585s。
+/**
+ * 卡后柔光相对卡牌的扩散倍数（2026-12-08 第 159 批）。
+ *
+ * 口径取自「获得奖励」弹窗：那张柔光是 200×200、垫在 100×100 的奖励格后面 ⇒ **2 倍**。
+ * 领地宝箱的卡是 139×185、奖励弹窗的格是 100×100，所以光斑不能照抄 200，
+ * 只能按同一个比例跟着卡走（用户：「光效大小要适配卡牌大小同步放大」）。
+ */
+export const CHEST_OPEN_GLOW_SCALE = 2;
+
+/**
+ * 卡后柔光的边长（正方形径向图）：卡牌**短边** × {@link CHEST_OPEN_GLOW_SCALE}。
+ *
+ * 取短边而非长边：径向光斑是圆的，按短边算才能在左右两侧溢出同样的量；
+ * 按长边算（185×2 = 370）会让两侧溢出一整张卡的宽度，看起来像糊了一大片。
+ * 尺寸非法时返回 0 —— 调用方保持 prefab 原尺寸，别把光斑写成 0。
+ */
+export function chestOpenGlowSizeOf(cardWidth: number, cardHeight: number): number {
+    if (!(cardWidth > 0) || !(cardHeight > 0)) return 0;
+    return Math.round(Math.min(cardWidth, cardHeight) * CHEST_OPEN_GLOW_SCALE);
+}
+
+// ── 入场时间轴 ──
 
 export const CHEST_OPEN_REVEAL = {
     /** 全屏底图淡入。 */
@@ -178,9 +149,9 @@ export function chestOpenRevealDoneSecondsOf(total: number): number {
     return chestOpenRevealSecondsOf(total);
 }
 
-/** 0..1 线性收敛。 */
+/** 0..1 线性收敛（脏值按 0）。 */
 export function chestOpenClamp01(value: number): number {
-    return value <= 0 ? 0 : (value >= 1 ? 1 : value);
+    return clamp01Finite(value);
 }
 
 /** 标准 backOut（末段回弹，t=0 恰为 0）。 */
@@ -272,12 +243,7 @@ export function chestOpenCardVisualOf(elapsed: number, index: number): IChestOpe
     };
 }
 
-// ============================================================
-// 闪点（2026-11-30：对齐「获得奖励」弹窗的逐个展示动画）
-// ============================================================
-//
-// 参考实现是 `ShowRewardItem`：整格 0.2→1 弹入 + 柔光淡出 + 5 颗星点飞散。
-// 这里只取「柔光 + 四角闪点」两件事 —— 卡本身已经有回弹和上落位，再叠星点会打架。
+// ── 闪点（2026-11-30：对齐「获得奖励」弹窗的逐个展示动画） ──
 
 /** 飞散闪点的数量（柔光是另一层，由 {@link IChestOpenCardVisual.flash} 驱动）。 */
 export const CHEST_OPEN_SPARK_COUNT = 4;
@@ -290,12 +256,7 @@ const CHEST_OPEN_SPARK_TRACKS: readonly (readonly [number, number])[] = [
     [64, -104],
 ];
 
-/**
- * 第 `index` 颗飞散闪点在 `progress` 时刻的样子（`x/y` 是卡节点本地坐标，`scale` 相对 prefab 尺寸）。
- *
- * 轨迹口径照 `ShowRewardItem` 的两段式：先在原地放大出现（前 22%），再边飞边缩到 0；
- * 位置用 `easeOutQuad` 收敛，落点比线性更像「被弹出去」。
- */
+/** 第 `index` 颗飞散闪点在 `progress` 时刻的样子（`x/y` 是卡节点本地坐标，`scale` 相对 prefab 尺寸）。 */
 export function chestOpenSparkOf(
     progress: number,
     index: number,
@@ -335,10 +296,7 @@ export function chestOpenChestVisualOf(elapsed: number): IChestOpenChestVisual {
 /** 橙卡（金/传说）在 `pvpCard.rarity` 里的数值；1..4 依次 绿/蓝/紫/金。 */
 const CHEST_LEGEND_CARD_RARITY = 4;
 
-/**
- * 提取奖励中的橙卡英雄 ID（按卡牌 ID 升序去重）。
- * 判据基于对应卡牌品级（pvpCard.rarity === 4 为传说卡），通过 cardLevelUp.costCardID 关联。
- */
+/** 提取奖励中的橙卡英雄 ID（按卡牌 ID 升序去重）。 */
 export function chestLegendHeroesOf(
     entries: readonly { readonly resId: number; readonly number: number }[],
     rows: readonly { readonly id: string; readonly costCardID: string }[],

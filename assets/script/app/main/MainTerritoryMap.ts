@@ -5,6 +5,7 @@ import {
     Prefab,
     ScrollView,
     SpriteFrame,
+    UIOpacity,
     UITransform,
     Vec2,
     Vec3,
@@ -13,7 +14,7 @@ import {
 } from 'cc';
 import type { EventMouse, EventTouch } from 'cc';
 import type { AssetService } from '../../core/asset/AssetService';
-import { ITEM_TABLE, ROLE_PROPERTY_TABLE, ICON_TABLE } from '../../core/config/TableNames';
+import { CARD_LEVEL_UP_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE, ICON_TABLE } from '../../core/config/TableNames';
 import { HEX_GRID_FACE_HEIGHT, HEX_GRID_FACE_WIDTH } from '../../core/hex/HexGridLayout';
 import type { GameContext } from '../../core/runtime/GameContext';
 import { GameRoute } from '../../core/runtime/GameRoute';
@@ -26,6 +27,7 @@ import { RefUtil } from '../../framework/ref/RefUtil';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupManager } from '../../framework/ui/PopupManager';
 import {
+    FRAME_ART_ROOT,
     RESOURCE_ICON_ART_ROOT,
     spriteFramePath,
     spriteFramePathOf,
@@ -45,6 +47,12 @@ import {
     type IResPropertyRow,
 } from '../common/ResTypes';
 import { TabButton } from '../common/TabButton';
+import {
+    rewardFxIconPathOf,
+    rewardFxIconQueryOf,
+    type IFxCardLevelUpRow,
+    type IRewardFxIconQuery,
+} from '../common/RewardFxArt';
 import type { IMatchingEntryParams } from '../matching/MatchTypes';
 import type {
     ITerritoryDetailState,
@@ -62,38 +70,31 @@ import {
     territoryBattlePreludeSpawnSettled,
 } from '../territory/view/TerritoryBattleApproach';
 import {
-    TERRITORY_BATTLE_INTRO_HOLD_MAX_SECONDS,
     TERRITORY_BATTLE_INTRO_READY_MAX_SECONDS,
     TERRITORY_BATTLE_INTRO_RESTORE_FALLBACK_SECONDS,
-    TERRITORY_BATTLE_INTRO_TARGETS,
-    territoryBattleIntroHoldFx,
-    territoryBattleIntroInFx,
-    territoryBattleIntroInFxAt,
-    territoryBattleIntroOutFx,
+    TerritoryBattleIntroDir,
+    TerritoryBattleIntroPhase,
+    stepTerritoryBattleIntro,
     territoryBattleIntroOutFxAt,
     territoryBattleIntroPushPx,
     type ITerritoryBattleIntroFx,
+    type ITerritoryBattleIntroTimeline,
 } from '../territory/view/TerritoryBattleIntro';
 import {
-    TERRITORY_CHAPTER_SWITCH_WAIT_MAX_SECONDS,
-    territoryChapterSwitchCoverProgress,
-    territoryChapterSwitchLeadProgress,
-    territoryChapterSwitchReadyToReveal,
-    territoryChapterSwitchRevealOffset,
-    territoryChapterSwitchRevealProgress,
+    TerritoryChapterSwitchPhase,
+    stepTerritoryChapterSwitch,
     territoryChapterSwitchRise,
-    territoryChapterSwitchSinkDistance,
-    territoryChapterSwitchSinkOffset,
     territoryChapterSwitchWanted,
+    type ITerritoryChapterSwitchState,
 } from '../territory/view/TerritoryChapterSwitch';
 import { TERRITORY_CHEST_OPEN_FRAMES } from '../territory/view/TerritoryChestAnimation';
-import { TERRITORY_CHEST_TIER, territoryChestTierOfRewards, type TerritoryChestTier } from '../territory/model/TerritoryChestTier';
+import { TERRITORY_CHEST_TIER, territoryChestTierOfRewards } from '../territory/model/TerritoryChestTier';
 import {
     TERRITORY_MONSTER_BOX_SETTLE_TRACK_ART,
     type ITerritoryMonsterBoxSettleReadout,
 } from '../territory/model/TerritoryMonsterBoxSettle';
 import type { ITerritoryGrantedReward } from '../territory/model/TerritoryGrantedReward';
-import { territoryHomeFocusCell } from '../territory/model/TerritoryHomeFocus';
+import { isTerritoryActivatableChest, territoryHomeFocusCell } from '../territory/model/TerritoryHomeFocus';
 import {
     TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS,
     type TERRITORY_GUIDE_SHAKE_MODE,
@@ -106,6 +107,7 @@ import type {
 } from '../territory/view/TerritoryHeroReward';
 import {
     isTerritoryHeroRewardResId,
+    territoryHeroBadgeFrameName,
     territoryHeroFlightCountOf,
     territoryHeroFlightTotalSeconds,
 } from '../territory/view/TerritoryHeroReward';
@@ -119,7 +121,9 @@ import {
     territoryMapContentPaddingBottom,
     territoryMapContentPaddingTop,
     territoryMapOffsetForCell,
+    territoryMapOffsetForPoint,
 } from '../territory/model/TerritoryMapLayout';
+import { TERRITORY_MAP_ZOOM_DEFAULT } from '../territory/model/TerritoryMapZoom';
 import { territoryMonsterBoxArtPath } from '../territory/model/TerritoryMonsterBoxSpec';
 import {
     splitTerritoryRewards,
@@ -154,6 +158,20 @@ import {
     type TerritoryIntentEvent
 } from '../territory/application/TerritoryEvents';
 import { guideMapFocusCells, isTerritoryChestActionable, type ITerritoryRenderState } from '../territory/application/TerritoryViewState';
+// 救援宝箱的「感谢你的解救」是**旁支引导步**（`guideStep.triggerType=event`），
+// 由业务侧点名播放；与详情弹窗里那句 D14 是同一个入口。
+import { isGuideEventStepPlayed, requestGuideEventStep } from '../guide/application/GuideEvents';
+// 点击链路探针：把「点击 → 意图 → 控制器 → 引导判定」串成一条 `[guide-click]` 日志。
+import { guideClickTrace } from '../guide/application/GuideClickProbe';
+// 关卡预告引导：1-5 的地块虚影第一次出现时，镜头拉高圈进「章节地图 ↔ BOSS 关」再播一句
+// （旁支步 10-1 / 台词组 D18）；演完推近回第一关。
+import {
+    PREVIEW_GUIDE_DIALOG,
+    PREVIEW_GUIDE_LEVEL_ID,
+    previewGuideAnchorCell,
+    previewGuideFrame,
+    previewGuideHomeCell,
+} from './TerritoryPreviewGuideConfig';
 import {
     loadTerritoryPatrolChestAura,
     loadTerritorySeriesBuilding,
@@ -161,147 +179,40 @@ import {
 } from '../territory/application/TerritoryPageAssets';
 import { territoryMonsterBoxAuraKey, type TerritoryMonsterBoxAuraKey } from '../territory/model/TerritoryMonsterBoxAura';
 import { territorySeriesBuildingPrefabPath } from '../territory/model/TerritorySeriesBuilding';
-import { type TerritoryMapConfig, type TerritorySite, TERRITORY_SITE_TYPE } from '../territory/model/TerritoryMapConfig';
+import { type TerritoryMapConfig, type TerritorySite, isTerritoryChestSite, TERRITORY_SITE_TYPE } from '../territory/model/TerritoryMapConfig';
+import { territoryNodeMutedCells } from '../territory/model/TerritoryNodeUI';
 import { CHEST_EVENTS } from './ChestEvents';
 
 import { TerritoryIntent, TerritoryModelOutput, TerritoryViewCommand } from '../territory/application/TerritoryEvents';
 const { ccclass, property } = _decorator;
-/**
- * 顶部 HUD（个人信息框 + 好友 / 邮件 / 排行榜 / 邀请）的节点名。
- *
- * `TopHud` 不在地图 prefab 里，是 `ArenaRoot` 的孩子，与地图页隔了一层 `MapRoot`，只能按名字往上找。
- * 尺寸不许抄 prefab：它挂 `Widget` + 长屏适配（`MainHudLayout` 按安全区改 `top`），底边随屏幕比例变。
- */
-const TOP_HUD_NODE_NAME = 'TopHud';
-
-/**
- * 底部挂件（任务入口 / 快速寻敌 / 宝箱栏）的节点名 —— 地图**下边界**的基准。
- *
- * 基准是挂件的**上沿**（不是顶部 HUD）；三块层级不同，只能按名字找：
- * `MainTaskEntry` 是 `BottomHud` 的孩子，`BeginGame` 与 `ChestBar` 是 `ArenaRoot` 的孩子。
- * 取它们上沿里**最高**的那个 —— 地图要让开的是咬入视口最深的那块（实测 `MainTaskEntry` 最高）。
- */
-const BOTTOM_HUD_NODE_NAMES = ['MainTaskEntry', 'BeginGame', 'ChestBar'] as const;
-
-/**
- * 找不到底栏（`BottomNav`）时，隔多少帧再试一次。
- *
- * 不每帧找：`getComponentInChildren(MainTabHost)` 是遍历子树，而底栏只会在登录装配那一下
- * 就位（找不到基本等于宿主页结构变了）。60 帧 = 1s，够自愈、也不烧帧。
- */
-const BOTTOM_NAV_PROBE_FRAMES = 60;
-
-/**
- * 领地宝箱「演出窗口」的兜底时长：超时还没等到奖励回包就把引导层放回来。
- *
- * 不能指望 `presentRewards` 一定被调用：`passCell` 回包可能失败 / 丢失，奖励流程不启动，
- * 窗口就没人关，引导层会一直藏着。8 秒 ≥ 正常往返 + 开箱表演，不会误伤。
- */
-const CHEST_PRESENTATION_WATCHDOG_MS = 8000;
-
-/**
- * 开箱粒子播完后再多等一拍才交奖励：最后一帧直接接奖励弹窗 / 台词会显得很急。
- * 只是观感缓冲，不参与判据。
- */
-const CHEST_HANDOFF_SETTLE_MS = 100;
-
-/**
- * 巡逻宝箱**回图结算**那一拍：起播失败时重试几次（次数 × 间隔 ≈ 0.9 秒）。
- *
- * 为什么这一段需要重试而点开宝箱那段不需要：这是**刚回主页**的第一帧，
- * 云还在散、地块还在生成，`TerritoryMapView.playChestOpen` 这一帧可能拿不到格心
- * （`cellPointInOverlay` 返回 null）⇒ 返回 false。玩家是"自己点出来的"开箱则在
- * 那一刻格子一定在视口里。等一拍再试，重试完仍不行就交棒发奖（**绝不吞奖励**）。
- */
-const CHEST_SETTLE_PLAY_ATTEMPTS = 6;
-const CHEST_SETTLE_PLAY_RETRY_MS = 150;
-
-/**
- * 随机资源格「喷射演出」播完后再多等一拍才收窗，理由同上：纯观感缓冲，不参与判据。
- */
-const GAIN_PRESENTATION_SETTLE_MS = 120;
-
-/**
- * 写请求 loading 的显示延迟（秒）：请求在此之前结束就一次都不弹遮罩。
- *
- * 防连点已落在 Model 的入口闸，全屏遮罩只剩「让玩家知道在等」；几十毫秒的回包立刻弹遮罩是噪音。
- */
-const TERRITORY_BUSY_SHOW_DELAY = 0.2;
-
-/** 没有附加焦点节点时的共享空数组（每帧都会被读长度，别每次 new）。 */
-const EMPTY_GUIDE_EXTRA: readonly Node[] = [];
-
-/**
- * 在 `root` 子树里按名字找节点（深度优先，含 `root` 自己）。
- * 不用 `cc.find('BottomHud/MainTaskEntry')`：绝对路径会随宿主页结构失效，挂件层级各不相同。
- */
-function findDescendantByName(root: Node, name: string): Node | null {
-    if (root.name === name) return root;
-    for (const child of root.children) {
-        const hit = findDescendantByName(child, name);
-        if (hit) return hit;
-    }
-    return null;
+/** 宿主页面与底部导航注入的 HUD 引用（全部预绑定于 prefab，避免运行时树遍历）。 */
+export interface ITerritoryHostHudRefs {
+    readonly topHudTransform: UITransform | null;
+    readonly bottomInsetTransforms: readonly (UITransform | null)[];
+    readonly introTargets: readonly { readonly opacity: UIOpacity; readonly dir: TerritoryBattleIntroDir }[];
+    readonly bottomNav: Node | null;
+    readonly navBarOpacity: UIOpacity | null;
+    readonly rewardFxRoot: Node | null;
+    readonly heroTab: TabButton | null;
 }
 
-/**
- * 整页过场「到点了要把玩家送去哪」。
- *
- * 两条路都走同一个 `commitBattleNav`（保证全项目只有一处 `ProcedureManager.navigate`）：
- * · `battle`：领地格开战，等服务器回包才有 payload，过场盖住等待；
- * · `matching`：宝箱栏「战斗」格，纯本地跳转，起演即记下（`hold` 立刻结束）。
- */
+const CHEST_PRESENTATION_WATCHDOG_MS = 8000;
+const CHEST_HANDOFF_SETTLE_MS = 100;
+const CHEST_SETTLE_PLAY_ATTEMPTS = 6;
+const CHEST_SETTLE_PLAY_RETRY_MS = 150;
+const GAIN_PRESENTATION_SETTLE_MS = 120;
+const TERRITORY_BUSY_SHOW_DELAY = 0.2;
+const EMPTY_GUIDE_EXTRA: readonly Node[] = [];
+
 type ITerritoryBattleIntroNav =
     | { readonly route: 'battle'; readonly payload: ITerritoryNavigateBattlePayload }
     | { readonly route: 'matching'; readonly entry: IMatchingEntryParams };
 
-/** 整页过场的运行时状态（时间轴在 page 里推进，曲线在 `view/TerritoryBattleIntro`）。 */
-interface IBattleIntroState {
-    phase: 'out' | 'hold' | 'in';
-    /** 当前段的进度秒数。 */
-    elapsed: number;
-    /** `hold` 段"等回包"累计多久（超 `TERRITORY_BATTLE_INTRO_HOLD_MAX_SECONDS` 就取消）。 */
-    held: number;
-    /** 要把玩家送去哪（`navigate` 到达时才填）。 */
+interface IBattleIntroState extends ITerritoryBattleIntroTimeline {
     nav: ITerritoryBattleIntroNav | null;
-    /**
-     * 目标页资源是否就绪（`true` = 可以散场）。
-     *
-     * `nav` 到达只说明知道去哪：战场首帧资源实测要 5 秒，云要盖到它好为止，
-     * 否则就是「云散 → 空屏 → 战场突然出现」。
-     */
     ready: boolean;
-    /** `nav` 到达之后又等了多久（等资源），与 `held`（等回包）分开记。 */
-    waited: number;
-    /** 已经发起过 `commitBattleNav`（`in` 段只许跳一次）。 */
-    navigated: boolean;
-    /** 推出去的 HUD 句柄（基准 / 方向 / 透明度都在 `TerritoryBattleIntroHud` 里）。 */
     hud: ITerritoryBattleIntroHud[];
-    /** 推出距离（px），开演时按视口算一次。 */
     pushPx: number;
-}
-
-/**
- * 章节切换转场的运行时状态（时间轴在 page，曲线在 `view/TerritoryChapterSwitch`）。
- * 三段：`cover`（云合拢 + 旧图下移）→ `wait`（黑场换图）→ `reveal`（新章落回居中，云散）。
- */
-interface IChapterSwitchState {
-    readonly from: number;
-    readonly to: number;
-    /**
-     * `lead` 相机先行 → `cover` 云合拢 → `wait` 换图 → `reveal` 揭幕。
-     * `lead` 段云还没出来、只有 `MapLayer` 在动，必须独立成段。
-     */
-    phase: 'lead' | 'cover' | 'wait' | 'reveal';
-    /** 当前段的进度秒数。 */
-    elapsed: number;
-    /** 新章落位的总距离（px，按视口高度算；0 = 只演云不演位移）。 */
-    readonly rise: number;
-    /**
-     * 「首通云散演完后补的切换」要等云盖满才允许换图。
-     * 自动推进时模型早把新章加载完，不像点章节按钮那条有异步加载拖时间；不压住会提前露新图。
-     */
-    deferRender: boolean;
 }
 
 /**
@@ -316,12 +227,20 @@ export class MainTerritoryMap extends Component {
     @property({ type: TerritoryMapView, group: '节点引用', tooltip: 'MapScrollView 的内容层（六边格 / 连线 / 站点）' })
     mapView: TerritoryMapView = null!;
 
-    /**
-     * @deprecated 异步据点「玩家关卡」弹窗改走 PopupBase + PopupManager 按需加载，不再运行时实例化。
-     * 保留该属性仅供 MainTerritoryMap.prefab 反序列化与已有测试断言兼容。
-     */
-    @property({ type: Prefab, group: '节点引用', tooltip: '【已废弃】异步据点弹窗改走 PopupBase，保留仅供 prefab 绑定与测试兼容' })
-    playerStagePrefab: Prefab = null;
+    @property({ type: UITransform, group: '节点引用', tooltip: 'MainTerritoryMap 根节点 UITransform' })
+    pageTransform: UITransform = null!;
+
+    @property({ type: UITransform, group: '节点引用', tooltip: 'MapViewport 的 UITransform' })
+    viewportTransform: UITransform = null!;
+
+    @property({ type: Widget, group: '节点引用', tooltip: 'MapViewport 的 Widget：引导隐藏底栏时扩展全屏底边距' })
+    viewportWidget: Widget = null!;
+
+    private hostHudRefs: ITerritoryHostHudRefs | null = null;
+
+    setHostHudRefs(refs: ITerritoryHostHudRefs | null): void {
+        this.hostHudRefs = refs;
+    }
 
     /** 「玩家关卡」弹窗是否开着，供主界面的【快速寻敌】遮罩读取。 */
     get playerStageOpen(): boolean {
@@ -408,7 +327,7 @@ export class MainTerritoryMap extends Component {
      * 章节切换转场（`null` = 没在演）：玩家点章节按钮由模型 `chapterSwitch` 起；
      * 首通自动推进由 {@link chapterClearSwitch} 在云散演完后补起。
      */
-    private chapterSwitch: IChapterSwitchState | null = null;
+    private chapterSwitch: ITerritoryChapterSwitchState | null = null;
     private focusCell: { readonly chapterId: number; readonly cellId: number } | null = null;
     /**
      * 页面视角的「正在播放引导抖动的那一格」（第 104 批）。
@@ -438,6 +357,21 @@ export class MainTerritoryMap extends Component {
      * `TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS`）：先让玩家看清这一格打下来了。
      */
     private guidePendingDelay = 0;
+    /**
+     * 上一轮渲染见过的「待激活宝箱」格（`前置满足 + 没付钱 + 有宝箱 UI`）。
+     *
+     * 只用来判**边沿**：这一轮比上一轮**多出来**的格 = 刚刚才变可激活的前置宝箱，
+     * 该把镜头带过去（第 154 批，见 {@link syncActivatableChests}）。
+     * 每轮整体换一份新的，别原地 `clear()` —— 边沿比较要读上一轮那份。
+     */
+    private activatableChests: ReadonlySet<number> = new Set<number>();
+    /**
+     * 这份边沿表是不是已经有基线（进页面 / 换章的第一拍只记不报）。
+     *
+     * 与 `stationsReady` / `chestEntryGateSettled` 同一条理由：第一次看到一片地图时
+     * 所有「待激活宝箱」都是"新出现"的，报出去就是镜头一进页面就乱飞。
+     */
+    private activatableChestsTracked = false;
     /** 首次完整绘制后报告 presented，组合层据此确认首屏就绪。 */
     private firstReadyNotified = false;
     private controllerResources: IControllerResources = null;
@@ -497,23 +431,37 @@ export class MainTerritoryMap extends Component {
      * 字段初值在**构造期**执行 ⇒ 整个页面类加载失败（几十条用例一起红）。
      */
     private zoomAnchorScratch: Vec3 | null = null;
-    /**
-     * 底栏节点（`MainTabHost.navBar`）—— {@link syncViewportForBottomNav} 用它判"引导有没有把底栏收起来"。
-     *
-     * 缓存它而不是每帧 `getComponentInChildren(MainTabHost)`：那是遍历整棵子树。
-     */
-    private bottomNavNode: Node | null = null;
-    /** 找不到底栏时还要等几帧再找（见 {@link BOTTOM_NAV_PROBE_FRAMES}）。 */
-    private bottomNavProbeWait = 0;
-    /** prefab 里 `MapViewport` 的 `Widget.bottom`（首次用到时量一次，不硬编码 168）。 */
     private viewportBottomBase = Number.NaN;
-    /** 现在视口是不是已经补到屏幕底（只对自己写的那一笔做幂等，别跟别人的布局打架）。 */
     private viewportFullBleed = false;
     /**
      * 开箱资源图标：`resId → 帧`（`null` = 查不到）。
      * 按需加载 + 永久缓存：`resId` 由服务端回，配置期无法穷举；一次开箱 3~5 种。
      */
     private readonly rewardIcons = new Map<number, SpriteFrame | null>();
+    /**
+     * **动画**用的奖励图标：`resId → 帧`，与 {@link rewardIcons} 分开两份，**不许合并**。
+     *
+     * 两份的口径不同（见 `common/RewardFxArt`）：`rewardIcons` 是「这个 resId 自己的图」
+     * （碎片满级徽标 `playHeroBadges` 要具体头像、弹窗内细分也走那条），
+     * 这里是「动画只认颜色」的归一图 —— 种族经验一律 `种族经验球_随机`、
+     * 卡牌碎片一律 `卡牌碎片_绿/蓝/紫/金`。
+     *
+     * 🔴 随机格（{@link playCellGains}）与固定格（{@link runChestOpening}）的喷发 / 飞出图标
+     * **同走这一份** —— 这正是「两边 icon 必须一致」的落点，别在任一条路上改回 `rewardIcons`。
+     */
+    private readonly fxIcons = new Map<number, SpriteFrame | null>();
+    /**
+     * 动画归一的判据（`item` + `cardLevelUp` 两张表算一次，整批奖励共用）。
+     *
+     * 存 Promise：一次开箱 3~5 种资源并发取图，只有第一次真读表；任一表取不到 ⇒ `null`，
+     * 归一化整体退化成「不改」（动画照常按各自原图播，纯表现绝不阻断发奖）。
+     */
+    private fxIconQueryPending: Promise<IRewardFxIconQuery | null> | null = null;
+    /**
+     * 归一图按**路径**缓存：多个 resId 会落到同一张（4 个种族的经验都是 `种族经验球_随机`、
+     * 同品阶碎片是同一张）—— 按 resId 缓存会让同一张图被 `assets.load` 十几次。
+     */
+    private readonly fxArtFrames = new Map<string, Promise<SpriteFrame | null>>();
     /**
      * 表名 → 取表 Promise（`roleProperty` / `item`）。只存 Promise，并发取图搭同一趟车。
      */
@@ -530,6 +478,8 @@ export class MainTerritoryMap extends Component {
     private heroProgressSource: ITerritoryHeroProgressSource | null = null;
     /** 底栏英雄按钮上方的徽标（惰性创建，页面销毁时 dispose）。 */
     private heroBadge: HeroFragmentBadge | null = null;
+    /** 品级卡框图：键 = `common_img_pzk_0N`，`null` = 这一档加载失败（记住，不反复重试）。 */
+    private readonly heroBadgeCardFrames = new Map<string, SpriteFrame | null>();
 
     /** 组合层注入英雄进度查询；纯表现能力，不接也不影响任何玩法。 */
     setHeroProgressSource(source: ITerritoryHeroProgressSource | null): void {
@@ -755,6 +705,9 @@ export class MainTerritoryMap extends Component {
         this.syncMapInsets();
         this.bindMapInsetResize();
         this.mapView.initialize();
+        // 救援主角「跳出箱」播完 ⇒ 接「感谢你的解救，我会加入你的队伍」那句旁支引导（D15）。
+        // 判据（这一格配了哪句台词）只看救援表，页面不写死台词组。
+        this.mapView.setRescueHeroPopSettledHandler((cellId) => this.playRescueAfterDialog(cellId));
         // 开箱表演挂在页面坐标上、地图是 ScrollView 的 content：播放时拖地图会让宝箱与地块错位，表演期间锁滚动。
         // 关 `ScrollView.enabled` 会一并摘掉拖拽监听，比改 `vertical/horizontal` 干净。
         // 🔴 这里只记状态、不直接写 `enabled`：开关是「演出锁 ∪ 捏合」的合成（见
@@ -824,6 +777,11 @@ export class MainTerritoryMap extends Component {
     // ============================================================
 
     private sendIntent(intent: TerritoryIntentEvent): void {
+        // 探针④：地图视图真的收到了点击并发出意图。
+        // 有 `touch` 没有这条 ⇒ 节点没吃到（被别的接收层盖住）；有这条没有 `controller` ⇒ 事件没送达。
+        if (intent.kind === TerritoryIntent.SiteTap || intent.kind === TerritoryIntent.RandomTap) {
+            guideClickTrace('intent', { kind: intent.kind, cell: intent.cellId });
+        }
         EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent });
     }
 
@@ -905,7 +863,9 @@ export class MainTerritoryMap extends Component {
             case TerritoryViewCommand.PrepareBattle: this.sessionAssets.pauseWarmup?.(); break;
             case TerritoryViewCommand.FocusCell:
                 if (this.state) {
-                    this.scrollToCell(command.cellId, this.state.layout);
+                    // 关卡预告演出期间镜头归演出所有：回城那一下先不抢（用户 12-09：
+                    // 台词刚出来，镜头就被拽回战果格）。排队与提示照旧 —— 镜头等演出结束再走。
+                    if (!this.previewGuideCameraHeld) this.scrollToCell(command.cellId, this.state.layout);
                     // 回城 / 引导指定的这一格：打赢了就接着指路下一格（第 104 批）。
                     this.queueVictoryAdvance(command.cellId);
                     // 点击被前置挡住 ⇒ 到位后再给这一格一次「就是你卡在这里」的抖动
@@ -914,9 +874,32 @@ export class MainTerritoryMap extends Component {
                     if (command.notice && this.mapView) this.mapView.playCellNotice(command.cellId);
                 }
                 break;
+            // 翻开地块类主线任务的「前往」：镜头挪到「下一格待解锁的地块」，到位后让那一格抖一下。
+            case TerritoryViewCommand.FocusNextUnlock: this.focusNextUnlockCell(); break;
             // 玩家点了章节按钮（含章节选择弹窗里回到已通过的章节）⇒ 播「镜头上移、新章居中」。
             case TerritoryModelOutput.ChapterSwitch: this.beginChapterSwitch(command.fromChapterId, command.toChapterId); break;
         }
+    }
+
+    /**
+     * 「翻开地块」类主线任务点「前往」⇒ 镜头落到七档选出的「接下来该做的那一格」。
+     *
+     * 选点与「进页面 / 换章的第一拍」同一个纯函数、同一份渲染态（含随机格候选），
+     * 所以「任务让我去翻的那一格」与「重新进领地会停在哪一格」永远是同一格。
+     * 这里**只挪镜头 + 抖一下**：`scrollToCell` 收口会按档位挂引导抖（关卡→气泡、待激活→整块），
+     * `playCellNotice` 只兜那些挂不上引导抖的档（如保底的初始建筑）。
+     */
+    private focusNextUnlockCell(): void {
+        const state = this.state;
+        if (!state?.map || !state.progress) return;
+        const { cellId } = territoryHomeFocusCell({
+            map: state.map,
+            progress: state.progress,
+            stageByCell: state.stageByCell,
+            randomResourceOpenableCells: state.randomResourceOpenableCells,
+        });
+        this.scrollToCell(cellId, state.layout);
+        this.mapView?.playCellNotice(cellId);
     }
 
     private onNavigateToBattle(payload: ITerritoryNavigateBattlePayload): void {
@@ -985,99 +968,40 @@ export class MainTerritoryMap extends Component {
             from: fromChapterId,
             to: toChapterId,
             // 先走相机（云还没出来），再合拢 ——。
-            phase: 'lead',
+            phase: TerritoryChapterSwitchPhase.Lead,
             elapsed: 0,
             rise: territoryChapterSwitchRise(height),
             deferRender,
         };
-        // 第一帧就写：`lead(0)` 是"云还在画面外、地图没动"的原样，读作无缝起手。
-        this.writeChapterSwitchLead(0);
+        // 第一帧就写：lead(0) = 云在画面外、地图未动，读作无缝起手。
+        this.stepChapterSwitch(0);
     }
 
-    /** 转场每帧推进（`update` 里调；它自己不碰 `battleIntro` / `battlePrelude` 的任何字段）。 */
+    /** 转场每帧推进（`update` 里调；时间轴在 `TerritoryChapterSwitch`，这里只执行副作用）。 */
     private stepChapterSwitch(step: number): void {
         const transition = this.chapterSwitch;
         if (!transition) return;
         // 云在等新章的那几秒也不能冻住（`cloud_idle_*` 待机循环，只换帧不动位置）。
         this.mapView.stepChapterSwitchCover(step);
-        transition.elapsed += step;
-        if (transition.phase === 'lead') {
-            const progress = territoryChapterSwitchLeadProgress(transition.elapsed);
-            this.writeChapterSwitchLead(progress);
-            if (progress >= 1) {
-                transition.phase = 'cover';
-                transition.elapsed = 0;
-            }
-            return;
+        const state = this.state;
+        const result = stepTerritoryChapterSwitch(
+            transition,
+            step,
+            this.lastRenderedChapter,
+            state?.ready === true,
+            state?.chapterId ?? 0,
+        );
+        if (result.mapOffsetY !== null) this.mapView.setChapterSwitchOffset(result.mapOffsetY);
+        if (result.coverFx) {
+            this.mapView.applyChapterSwitchCover(
+                result.coverFx.coverSpread,
+                result.coverOpacity,
+                result.coverRelease,
+            );
         }
-        if (transition.phase === 'cover') {
-            const progress = territoryChapterSwitchCoverProgress(transition.elapsed);
-            this.writeChapterSwitchFx(progress);
-            if (progress >= 1) {
-                transition.phase = 'wait';
-                transition.elapsed = 0;
-            }
-            return;
-        }
-        if (transition.phase === 'wait') {
-            // 新章**画上来了**才揭幕（判据见 `territoryChapterSwitchReadyToReveal`：
-            // 看的是 `lastRenderedChapter`，不是 `state.chapterId` —— 后者在加载一开始就改了）。
-            if (territoryChapterSwitchReadyToReveal(this.lastRenderedChapter, transition.to)) {
-                transition.phase = 'reveal';
-                transition.elapsed = 0;
-                return;
-            }
-            // 加载失败：模型把章号退回旧章 ⇒ 当这次没发生，收场（云不能永远盖着）。
-            const state = this.state;
-            if (state && state.ready && state.chapterId === transition.from) {
-                this.endChapterSwitch();
-                return;
-            }
-            if (transition.elapsed >= TERRITORY_CHAPTER_SWITCH_WAIT_MAX_SECONDS) {
-                console.warn('[ChapterSwitch] 等新章节加载超时，直接收场');
-                this.endChapterSwitch();
-            }
-            return;
-        }
-        const progress = territoryChapterSwitchRevealProgress(transition.elapsed);
-        this.writeChapterSwitchFx(1, progress);
-        if (progress >= 1) this.endChapterSwitch();
-    }
-
-    /**
-     * 写一帧「相机先行」姿态：云还在画面外，只有地图快速上移，先让玩家看到画面被带走，再让云盖上。
-     * @param progress lead 段进度 0~1
-     */
-    private writeChapterSwitchLead(progress: number): void {
-        const transition = this.chapterSwitch;
-        const mapView = this.mapView;
-        if (!transition || !mapView) return;
-        const fx = territoryBattleIntroOutFxAt(0);
-        mapView.applyChapterSwitchCover(fx.coverSpread, 0, 0);
-        mapView.setChapterSwitchOffset(territoryChapterSwitchSinkOffset(progress, transition.rise));
-    }
-
-    /**
-     * 写一帧转场姿态：合拢与揭幕共用 TerritoryBattleIntro 的云曲线（spread / opacity / release），不另做第二套美术。
-     * @param revealProgress undefined = 还在合拢段
-     */
-    private writeChapterSwitchFx(coverProgress: number, revealProgress?: number): void {
-        const transition = this.chapterSwitch;
-        const mapView = this.mapView;
-        if (!transition || !mapView) return;
-        if (revealProgress === undefined) {
-            // 合拢：云从画面外收到就位（`spread` 2.2 → 1、透明度 0 → 1）。
-            const fx = territoryBattleIntroOutFxAt(coverProgress);
-            mapView.applyChapterSwitchCover(fx.coverSpread, fx.coverOpacity, 0);
-            // 相机在 `lead` 段已经走到位了，这里**每帧写同一个常量**（停下不动）。
-            // 别换成按 `coverProgress` 再插值一次 —— 那会从 0 重新算起，画面往回弹一下。
-            mapView.setChapterSwitchOffset(territoryChapterSwitchSinkDistance(transition.rise));
-            return;
-        }
-        // 揭幕：新章从上方落回居中，云同时往四周散开 + 逐朵淡出。
-        const fx = territoryBattleIntroInFxAt(revealProgress);
-        mapView.applyChapterSwitchCover(fx.coverSpread, 1, fx.coverRelease);
-        mapView.setChapterSwitchOffset(territoryChapterSwitchRevealOffset(revealProgress, transition.rise));
+        if (!result.endReason) return;
+        if (result.endReason === 'timeout') console.warn('[ChapterSwitch] 等新章节加载超时，直接收场');
+        this.endChapterSwitch();
     }
 
     /** 转场收工（正常播完 / 加载失败 / 页面被销毁都走它，幂等）。 */
@@ -1345,7 +1269,8 @@ export class MainTerritoryMap extends Component {
             const running = this.chapterSwitch;
             // 云已经盖满（cover 走完进 wait）⇒ 把压住的那一帧新章画上来，下一帧就能揭幕。
             if (running?.deferRender && this.chapterSwapPending
-                && (running.phase === 'wait' || running.phase === 'reveal')) {
+                && (running.phase === TerritoryChapterSwitchPhase.Wait
+                    || running.phase === TerritoryChapterSwitchPhase.Reveal)) {
                 running.deferRender = false;
                 this.chapterSwapPending = false;
                 this.renderAll();
@@ -1373,65 +1298,32 @@ export class MainTerritoryMap extends Component {
         const intro = this.battleIntro;
         if (!intro) return;
         // 云盖层的待机循环**三段都要推**（尤其 `hold`：位置不动、云在呼吸）。
-        // 只换帧、不碰位置，所以放在相位判断之前没有任何副作用。
         this.mapView.stepBattleIntroCover(step);
-        if (intro.phase === 'out') {
-            intro.elapsed += step;
-            const fx = territoryBattleIntroOutFx(intro.elapsed);
-            this.writeBattleIntroFx(fx);
-            if (fx.done) {
-                intro.phase = 'hold';
-                intro.held = 0;
-                this.writeBattleIntroFx(territoryBattleIntroHoldFx());
-            }
+        const nav = intro.nav;
+        const result = stepTerritoryBattleIntro(intro, step, {
+            hasNav: nav !== null,
+            isHandover: nav !== null && this.isCoverHandover(nav),
+            ready: intro.ready,
+        });
+        if (result.fx) this.writeBattleIntroFx(result.fx);
+        if (result.handover) {
+            if (nav) this.commitBattleNav(nav);
+            this.abandonBattleIntro();
             return;
         }
-        if (intro.phase === 'hold') {
-            // 普通关（`mode = match`）：云**不散**，直接交给匹配页 —— 它在界面底下重建同一屏云
-            // （点阵确定性 + 待机步进接上），切过去那一帧画面不变，匹配成功才散开。
-            // 「先散场再跳」会让云散完到匹配页画出来之间露出裸地图和底色。
-            if (intro.nav && this.isCoverHandover(intro.nav)) {
-                this.commitBattleNav(intro.nav);
-                if (!this.isValid) return;
-                this.abandonBattleIntro();
-                return;
-            }
-            if (intro.nav) {
-                // 去向已知，但目标页可能还在加载（战场首帧实测 5 秒）⇒ 云继续盖着静止等，
-                // 这一段**不套用** `HOLD_MAX`（那是"等回包"的超时）。
-                if (intro.ready) {
-                    intro.phase = 'in';
-                    intro.elapsed = 0;
-                    return;
-                }
-                intro.waited += step;
-                if (intro.waited >= TERRITORY_BATTLE_INTRO_READY_MAX_SECONDS) {
-                    // 超时不判失败：照样散、照样跳，让战场页自己显示加载态 ——
-                    // 取消反而会把已经扣掉的资源白扣。
-                    console.warn(`[BattleIntro] 等目标页资源超过 ${TERRITORY_BATTLE_INTRO_READY_MAX_SECONDS}s，先散场`);
-                    intro.phase = 'in';
-                    intro.elapsed = 0;
-                }
-                return;
-            }
-            intro.held += step;
-            if (intro.held >= TERRITORY_BATTLE_INTRO_HOLD_MAX_SECONDS) this.finishBattleIntro();
-            return;
-        }
-        intro.elapsed += step;
-        const fx = territoryBattleIntroInFx(intro.elapsed);
-        this.writeBattleIntroFx(fx);
-        if (fx.navigate && !intro.navigated && intro.nav) {
-            intro.navigated = true;
-            this.commitBattleNav(intro.nav);
+        if (nav && result.shouldNavigate) {
+            this.commitBattleNav(nav);
             if (!this.isValid) return;
         }
-        if (fx.done) {
-            // 已经交给战斗流程 ⇒ 不把主界面弹回来（预加载可能还要几十帧），只留兜底还原。
-            // 没跳转（理论上不会有这条：`in` 只在有 payload 时才进）⇒ 立刻复位。
-            if (intro.navigated) this.abandonBattleIntro();
-            else this.finishBattleIntro();
+        if (result.timedOutReady) {
+            // 超时不判失败：照样散、照样跳，让战场页自己显示加载态 —— 取消反而会把已扣的资源白扣。
+            console.warn(`[BattleIntro] 等目标页资源超过 ${TERRITORY_BATTLE_INTRO_READY_MAX_SECONDS}s，先散场`);
         }
+        if (result.timedOutHold) this.finishBattleIntro();
+        if (!result.finished) return;
+        // 已经交给战斗流程 ⇒ 不把主界面弹回来（预加载可能还要几十帧），只留兜底还原。
+        if (intro.navigated) this.abandonBattleIntro();
+        else this.finishBattleIntro();
     }
 
     /**
@@ -1450,7 +1342,7 @@ export class MainTerritoryMap extends Component {
         // 关弹窗放在 `beginBattleIntro()` **之后**：播不了时别白关玩家正在看的弹窗。
         this.closeBattleIntroPopups();
         this.battleIntro = {
-            phase: 'out',
+            phase: TerritoryBattleIntroPhase.Out,
             elapsed: 0,
             held: 0,
             nav: null,
@@ -1460,7 +1352,7 @@ export class MainTerritoryMap extends Component {
             hud: this.collectBattleIntroHud(),
             pushPx: territoryBattleIntroPushPx(...this.battleIntroViewport()),
         };
-        this.writeBattleIntroFx(territoryBattleIntroOutFx(0));
+        this.writeBattleIntroFx(territoryBattleIntroOutFxAt(0));
         return true;
     }
 
@@ -1484,8 +1376,8 @@ export class MainTerritoryMap extends Component {
      * @returns true = 已交给过场，调用方不许再 navigate；false = 播不了，调用方直接跳转
      */
     playMatchingIntro(entry: IMatchingEntryParams): boolean {
-        // 已经在演（领地开战正在等回包）⇒ 吞掉这一下：此刻再跳一次会把两条流程撞在一起。
         if (this.battleIntro) return true;
+        if (this.chapterSwitch || this.chapterSwapPending || this.chapterClearSwitch) return false;
         if (!this.startBattleIntro()) return false;
         this.releaseBattleIntro({ route: 'matching', entry });
         return true;
@@ -1568,52 +1460,20 @@ export class MainTerritoryMap extends Component {
         if (this.mapView.isValid) this.mapView.applyBattleIntro(fx);
     }
 
-    /**
-     * 点名要推出去的 HUD（清单在 `TERRITORY_BATTLE_INTRO_TARGETS`）。
-     *
-     * 基准位置在这里**量一次**：Widget 会在布局事件里改 `position`，每帧重量会把
-     * "已经被推出去的"位置当成基准，越推越远（再也回不来）。
-     * 找不到 / 已隐藏 / 没配 `UIOpacity` 的节点直接跳过 —— 宿主页结构变了只是少推一件，不是过场失败。
-     */
+    /** 点名要推出去的 HUD（由宿主页在 prefab 里绑好，量基准后交给位移）。 */
     private collectBattleIntroHud(): ITerritoryBattleIntroHud[] {
         const out: ITerritoryBattleIntroHud[] = [];
-        // 起点同样是 `hostPageRoot()`（= `ArenaRoot`）：`TopHud` / `BottomHud` 都不是
-        // `MapRoot` 的后代，拿 `this.node.parent` 起头等于一棵一棵白找（见 `hostPageRoot`）。
-        const host = this.hostPageRoot();
-        if (!host?.isValid) return out;
-        for (const target of TERRITORY_BATTLE_INTRO_TARGETS) {
-            const node = findDescendantByName(host, target.name) ?? this.findUpwardSibling(host, target.name);
-            if (!node?.isValid || !node.activeInHierarchy) continue;
-            const handle = acquireIntroHud(node, target.dir);
-            if (handle) out.push(handle);
+        const targets = this.hostHudRefs?.introTargets;
+        if (!targets) return out;
+        for (const target of targets) {
+            if (!target.opacity.isValid || !target.opacity.node.activeInHierarchy) continue;
+            out.push(acquireIntroHud(target.opacity, target.dir));
         }
         return out;
     }
 
-    /**
-     * 再往上找几层同名节点（`BottomNav` 挂在 `MainRoot` 上，不在本页的宿主 `ArenaRoot` 里）。
-     *
-     * 只往上找 4 层并且用 `getChildByName`（不是 `cc.find` 的绝对路径）：宿主页结构一动，
-     * 这里最多是"推不出去"，不会抛错、也不会推错节点。
-     */
-    private findUpwardSibling(host: Node, name: string): Node | null {
-        let parent = host.parent;
-        for (let depth = 0; depth < 4 && parent?.isValid; depth += 1) {
-            const hit = parent.getChildByName(name);
-            if (hit) return hit;
-            parent = parent.parent;
-        }
-        return null;
-    }
-
-    /**
-     * 过场用的视口尺寸（推出距离按长边算）。
-     *
-     * 先用页面自己的 `UITransform`（HUD 的 `position` 就在这套坐标里），拿不到再退到
-     * 设计分辨率的可视尺寸 —— 绝不给 0（0 ⇒ 推出距离 0 ⇒ UI 只会淡掉、不会"被推走"）。
-     */
     private battleIntroViewport(): [number, number] {
-        const size = this.node.getComponent(UITransform)?.contentSize;
+        const size = this.pageTransform?.isValid ? this.pageTransform.contentSize : null;
         if (size && size.width > 0 && size.height > 0) return [size.width, size.height];
         const visible = view.getVisibleSize();
         return [visible?.width ?? 0, visible?.height ?? 0];
@@ -1649,7 +1509,8 @@ export class MainTerritoryMap extends Component {
         }
         // 切换转场正在合拢：新章早已加载完，云还没盖满时不许画（否则 lead 段露新图）。
         if (chapterChanged && this.chapterSwitch?.deferRender
-            && (this.chapterSwitch.phase === 'lead' || this.chapterSwitch.phase === 'cover')) {
+            && (this.chapterSwitch.phase === TerritoryChapterSwitchPhase.Lead
+                || this.chapterSwitch.phase === TerritoryChapterSwitchPhase.Cover)) {
             this.chapterSwapPending = true;
             return;
         }
@@ -1668,6 +1529,9 @@ export class MainTerritoryMap extends Component {
             this.guideMode = null;
             this.guidePendingCell = null;
             this.guidePendingDelay = 0;
+            // 换章后旧的"推过镜"标记作废：那是上一章的演出，别让它回位到新章。
+            this.previewGuideCameraPushed = false;
+            this.previewGuideCameraHeld = false;
         }
         this.lastRenderedChapter = state.chapterId;
         this.lastRenderedChapterCleared = state.chapterCleared;
@@ -1683,6 +1547,15 @@ export class MainTerritoryMap extends Component {
             playerPortrait: this.playerPortrait,
             playerLevel: this.playerProfileSource?.().level ?? 0,
             monsterPatrols: state.monsterPatrols,
+            // BOSS 关未通过 ⇒ 承载格站的是关卡表里的 BOSS（spine 待机），建筑图让位；
+            // 与 `stationStates` 同一拍，通关后两边一起切回建筑。
+            bossGuards: state.bossGuards,
+            // 救援格通过后常驻的主角（第 1 章只有 387 那一格）：站在宝箱旁播待机、压在宝箱上层。
+            // 与 `stationStates` 同一拍 —— 不是每个巡逻宝箱都有。
+            rescueHeroes: state.rescueHeroes,
+            // 还没通过时箱顶那声「救救我！」：与 `rescueHeroes` 互为补集，同一份表（cellId + bubbleText）。
+            // 漏传这一行 ⇒ 视图永远走 `clear()`，气泡一个都不建（12-08 的错象）。
+            rescueBubbles: state.rescueBubbles,
             // 巡逻宝箱怪「未挑战成功」与关卡地块同形：
             // 红框 / 地皮 / 怪物暗色红描边共用的那份「整片已通过」集合。
             patrolPassedCells: state.patrolPassedCells,
@@ -1711,6 +1584,8 @@ export class MainTerritoryMap extends Component {
             // 合并后的电平边沿兜底与模型边沿一起喂给地图（二者都只认「首次通关」）。
             chapterClearPending: clearSignal,
         });
+        // 1-5 的地块虚影**刚**出现那一拍：镜头推过去 + 播一句（旁支引导 10-1）。
+        this.armPreviewGuide(state);
         if (resetScroll) {
             const focus = this.focusCell;
             this.focusCell = null;
@@ -1747,6 +1622,10 @@ export class MainTerritoryMap extends Component {
         // 必须排在 `resetScroll` 那一段**之后**：那一拍的目标刚由 `scrollToCell` 定下，
         // 这一句只做"复核"，不会跟它抢。不刷新的帧不跑（只在状态刷新那一刻看一次）。
         if (!resetScroll) this.syncGuideAdvance(state);
+        // 前置宝箱刚变可激活 ⇒ 镜头带过去 + 挂「宝箱跳动」（第 154 批）。
+        // 排在 `syncGuideAdvance` **之后**：那一段可能刚把「下一格」排好队，这里按优先级
+        // 决定要不要压掉它（前置宝箱可激活 = 唯一能推进的那一步，见方法内注释）。
+        this.syncActivatableChests(state, resetScroll);
         // 战斗胜利回城的那一拍：把「这局打赢的格心」交给主界面去演掉落宝箱。
         // 必须排在 `scrollToCell` **之后**：回城会立刻把镜头滚到战斗格，`scrollToOffset(0)`
         // 之前量到的世界坐标是旧镜头下的，起飞点会整段漂移。
@@ -2031,7 +1910,8 @@ export class MainTerritoryMap extends Component {
         retry = 0,
         seconds = TERRITORY_MAP_SCROLL_SECONDS,
     ): void {
-        const viewport = this.mapScrollView.node.getComponent(UITransform);
+        const viewport = this.viewportTransform;
+        if (!viewport?.isValid) return;
         const size = viewport.contentSize;
         // 两份留白必须与内容层**同源**：`territoryMapOffsetForCell` 用它们算可滚上限，
         //    少传就等于按「没留白」算 —— 跳过去会停在半路（差的那截滚不到）。
@@ -2198,28 +2078,21 @@ export class MainTerritoryMap extends Component {
         return new Vec2((a.x + b.x) / 2, (a.y + b.y) / 2);
     }
 
-    /**
-     * UI 世界坐标 → 视口节点局部坐标（锚点钉住用）。
-     *
-     * 不能直接把 `getUILocation()` 当局部坐标：那是 UI 世界坐标（原点在设计分辨率左下角），
-     * 宽高比不一致的机型还带黑边偏移 ⇒ "捏哪儿缩哪儿"会偏掉一大截。
-     *
-     * 临时向量懒建：沙盒桩里没有 `Vec3`，字段初始化 `new Vec3()` 会让整个页面类加载失败。
-     */
+    /** UI 世界坐标 → 视口局部坐标（缩放锚点定位）。 */
     private mapViewportLocal(uiPoint: Readonly<{ x: number; y: number }>): Readonly<{ x: number; y: number }> | undefined {
-        const node = this.mapScrollView?.node;
-        if (!node?.isValid) return undefined;
+        const viewport = this.viewportTransform;
+        if (!viewport?.isValid) return undefined;
         const scratch = this.zoomAnchorScratch ?? (this.zoomAnchorScratch = new Vec3());
         scratch.set(uiPoint.x, uiPoint.y, 0);
-        const local = node.getComponent(UITransform)?.convertToNodeSpaceAR(scratch);
+        const local = viewport.convertToNodeSpaceAR(scratch);
         return local ? { x: local.x, y: local.y } : undefined;
     }
 
-    /** 鼠标是不是在地图视口里（滚轮在 HUD / 底栏上时不该缩放）。 */
+    /** 鼠标是否落在地图视口内。 */
     private isInsideMapViewport(event: EventMouse): boolean {
-        const node = this.mapScrollView?.node;
-        if (!node?.isValid) return false;
-        const size = node.getComponent(UITransform)?.contentSize;
+        const viewport = this.viewportTransform;
+        if (!viewport?.isValid) return false;
+        const size = viewport.contentSize;
         if (!size || size.width <= 0 || size.height <= 0) return false;
         const local = this.mapViewportLocal(event.getUILocation());
         if (!local) return false;
@@ -2310,6 +2183,72 @@ export class MainTerritoryMap extends Component {
     }
 
     /**
+     * 「前置宝箱刚变可激活」⇒ 把镜头带过去（第 154 批）。
+     *
+     * 用户原话：「前置宝箱可激活时 UI 也跳动提示（伴随镜头移动）」。
+     *
+     * ## 判据只认边沿
+     *
+     * 这一格**上一轮**还锁着（或被前置卡着 / 还没披露），**这一轮**变成
+     * 「前置满足、界面上摆着宝箱图 + 银币价、还没付钱」。判据与七档里的
+     * `ActivatableChest` 逐条同源（`isTerritoryChestSite` + 未解锁未领取 + 非前置卡住 + 有 UI），
+     * 只是这里不看档位排序 —— 那一份在镜头落点与抖动形态里各用一次。
+     *
+     * ## 为什么进页面 / 换章只记不挪
+     *
+     * 第一拍所有待激活宝箱都是"新出现"的，报出去就是镜头一进页面乱飞；而且那一拍的落点
+     * 已经由 `territoryHomeFocusCell` 定过（待激活宝箱本身就是一档），再补一次只是把镜头
+     * 从同一格上又拽一次。所以 `resetScroll` 那一拍只建基线（同 `stationsReady` 的口径）。
+     *
+     * ## 为什么只排队
+     *
+     * 发现新目标的这一帧很可能正在演开箱 / 云散 / 转场，`scrollToOffset` 会把那些演出的
+     * 落点全带走 ⇒ 交给 `stepGuideAdvance` 等演出空下来再挪（与"打赢挪下一格"同一条路）。
+     * 到位之后 `scrollToCell` 内的 `applyGuideShakeTarget` 会按档位挂上
+     * `ActivatableChest` 形态，那一段「跳 1.5s → 歇 4s」的循环不用这里再管。
+     */
+    private syncActivatableChests(state: ITerritoryRenderState, resetScroll: boolean): void {
+        const map = state.map;
+        const progress = state.progress;
+        if (!map || !progress) return;
+        const sites = map.sites ?? [];
+        const next = new Set<number>();
+        if (sites.length > 0) {
+            // 判据只有一份：`isTerritoryActivatableChest`（宝箱 + 非静默 + 未解锁 + 非前置卡住），
+            // 与下面那段「该挂哪种抖动形态」同源 —— 两边各写一份迟早出现「镜头指过去了但不跳」。
+            const muted = territoryNodeMutedCells(sites);
+            const revealed = state.revealedCells ?? [];
+            for (let i = 0; i < sites.length; i++) {
+                const site = sites[i];
+                if (!isTerritoryActivatableChest(progress, site, muted)) continue;
+                // 还没披露的格没有节点可指（提前披露的虚影除外，那是另一条通道）。
+                if (revealed.indexOf(site.cellId) < 0) continue;
+                next.add(site.cellId);
+            }
+        }
+        const previous = this.activatableChests;
+        this.activatableChests = next;
+        if (resetScroll || !this.activatableChestsTracked) {
+            // 基线：这一拍只记不报（见方法头）。
+            this.activatableChestsTracked = true;
+            return;
+        }
+        let target = -1;
+        for (const cellId of next) {
+            if (previous.has(cellId)) continue;
+            if (target < 0 || cellId < target) target = cellId;
+        }
+        if (target < 0) return;
+        // 镜头已经停在这一格 ⇒ 不重复排（再滚一次只会把玩家刚拖开的镜头拽回来）。
+        if (this.guideCell === target) return;
+        // 位置优先级：**可以压掉已排队的目标**。前置宝箱刚变可激活意味着「这一步不做，
+        // 后面一格都推进不了」，比"打完这一关该看下一关"更硬；留着旧队列会让提示永远迟到一步。
+        // 但**不动 `guidePendingDelay`**：打赢回城那条路要留 1.2s 让玩家看清战果，
+        // 这一下只改目标不改停留时长（延时为 0 时它就是 0，不会被这里续命）。
+        this.guidePendingCell = target;
+    }
+
+    /**
      * 「这一格刚打赢」⇒ 排队把镜头挪到下一个该做的地方（第 104 批）。
      *
      * 只认 `state.victoryBattleCells` 里点名的格：撤退 / 打输 / 只是点进去看一眼，都不该把镜头带走
@@ -2358,6 +2297,9 @@ export class MainTerritoryMap extends Component {
         if (this.chapterSwapPending || this.chapterSwitch || this.chapterClearSwitch) return;
         if (this.battlePrelude || this.battleIntro) return;
         if (mapView.isChestPlaying || mapView.chapterClearPlaying) return;
+        // 关卡预告演出期间镜头归演出所有：排着的「下一格」等它演完再走，否则推过去的镜头
+        // 会在 1.2s 后被这一句顶回战果格（用户 12-09：boss 关卡没居中就开始对话）。
+        if (this.previewGuideCameraHeld) return;
         // 打赢回城那条路先站住：让收地 / 换色 / 宝箱起飞演完再走（开箱那条路延迟是 0）。
         if (this.guidePendingDelay > 0) {
             const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
@@ -2370,65 +2312,26 @@ export class MainTerritoryMap extends Component {
         this.scrollToCell(cellId, state.layout);
     }
 
-    /**
-     * 宿主页里挂 HUD 的那一层（现为 ArenaRoot）：不能只认 this.node.parent（那是 MapRoot），
-     * 找不到 TopHud / BottomHud 会让顶部留白退化成 0、第一排地块被 HUD 挡住。
-     * 往上最多找 4 层，真找不到退回 this.node.parent（退化不抛错）。
-     */
-    private hostPageRoot(): Node | null {
-        const direct = this.node.parent;
-        if (!direct?.isValid) return null;
-        let node: Node | null = direct;
-        let top: Node = direct;
-        for (let depth = 0; depth < 4 && node?.isValid; depth += 1) {
-            if (node.getChildByName(TOP_HUD_NODE_NAME)) return node;
-            top = node;
-            node = node.parent;
-        }
-        // 兜底：HUD 被人塞进某层容器里（不是直接孩子）时，从能到的最高一层按子树找一次。
-        return findDescendantByName(top, TOP_HUD_NODE_NAME) ? top : direct;
-    }
-
-    /**
-     * 从**宿主页**找顶部 HUD（它不在地图 prefab 里，只按名字找，没有引用可拿）。
-     *
-     * 起点必须是 {@link hostPageRoot} 而不是 `this.node.parent`：后者是 `MapRoot`，
-     *    见那个方法里的。
-     */
-    private findTopHud(): Node | null {
-        const host = this.hostPageRoot();
-        if (!host?.isValid) return null;
-        return host.getChildByName(TOP_HUD_NODE_NAME) ?? findDescendantByName(host, TOP_HUD_NODE_NAME);
-    }
-
-    /**
-     * 顶部 HUD 底边到视口顶边的距离（世界包围盒相减，不受中间节点缩放锚点影响）。
-     * 返回 0 不是「没遮挡」：0 ⇒ padTop 只剩 120，第一排地块会落在 TopHud 后面，应当成待修 bug。
-     */
+    /** 顶部 HUD 底边到视口顶边的距离（世界包围盒相减，不受中间节点缩放锚点影响）。 */
     private topHudBottom(viewport: UITransform): number {
-        const hud = this.findTopHud();
+        const hud = this.hostHudRefs?.topHudTransform;
         if (!hud?.isValid) return 0;
-        const hudBox = hud.getComponent(UITransform)?.getBoundingBoxToWorld();
+        const hudBox = hud.getBoundingBoxToWorld();
         const viewportBox = viewport?.getBoundingBoxToWorld();
         if (!hudBox || !viewportBox) return 0;
         const distance = viewportBox.yMax - hudBox.yMin;
         return Number.isFinite(distance) ? Math.max(0, distance) : 0;
     }
 
-    /**
-     * 底部挂件上沿到视口底边的距离：与 topHudBottom 同套路、方向相反。
-     * 基准是视口底边而非屏幕底边（Viewport 距屏幕底还有 168px），起点同样要用 hostPageRoot。
-     * 挂件高度会变（红点 / 展开态 / 文案），每次都要重量；量不到返回 null，调用方退到 TERRITORY_MAP_BOTTOM_INSET。
-     */
+    /** 底部挂件上沿到视口底边的距离；量不到返回 null，调用方退到 TERRITORY_MAP_BOTTOM_INSET。 */
     private bottomHudInset(viewport: UITransform): number | null {
-        const host = this.hostPageRoot();
+        const hosts = this.hostHudRefs?.bottomInsetTransforms;
         const viewportBox = viewport?.getBoundingBoxToWorld();
-        if (!host?.isValid || !viewportBox) return null;
+        if (!hosts || !viewportBox) return null;
         let top: number | null = null;
-        for (const name of BOTTOM_HUD_NODE_NAMES) {
-            const box = findDescendantByName(host, name)
-                ?.getComponent(UITransform)?.getBoundingBoxToWorld();
-            if (!box) continue;
+        for (const transform of hosts) {
+            if (!transform?.isValid) continue;
+            const box = transform.getBoundingBoxToWorld();
             top = top === null ? box.yMax : Math.max(top, box.yMax);
         }
         if (top === null) return null;
@@ -2442,7 +2345,7 @@ export class MainTerritoryMap extends Component {
      */
     private syncMapInsets(): void {
         if (!this.mapScrollView?.isValid || !this.mapView?.isValid) return;
-        const viewport = this.mapScrollView.node.getComponent(UITransform);
+        const viewport = this.viewportTransform;
         if (!viewport) return;
         const hudBottom = this.topHudBottom(viewport);
         // `?? 兜底`：宿主页结构变了也要有一条可信的底线（0 会让底排被挂件压住）。
@@ -2453,68 +2356,29 @@ export class MainTerritoryMap extends Component {
         this.mapView.setViewportSize(viewport.width, viewport.height);
     }
 
-    /**
-     * 底栏（`BottomNav`）被引导收起时，把地图视口补到屏幕底（2026-12-01 用户口径
-     * 「隐藏了底部菜单栏时……让整个背景是连贯的」）。
-     *
-     * 新手阶段的引导会把 `BottomNav` 和 `BottomHud` 一起 `active = false`
-     * （见 `GuideComposition.syncDialogHud` / `guideLockedHudNodes`），但 `MapViewport` 还留着
-     * prefab 的 `Widget.bottom = 168`（那是给底栏让位）。于是视口是一条 1112 高的 rect `Mask`，
-     * 视口底边到屏幕底那 168px 里只剩页面级地形底图，**云在视口底边被切成一条直线**
-     * （截图：云田 → 一道白边 → 一片橙土），读成"背景断了一截"。
-     *
-     * 做法只是把视口补到屏幕底（`Widget.bottom = 0`）：云和地形都在 `MapLayer` 里，
-     * 视口一变高，多露出来的就是同一片云 —— 不换图、不补节点、不加层、不碰 prefab。
-     *
-     * 三条要点：
-     * · 基准 `bottom` **量 prefab**，不硬编码 168（prefab 改了这里跟着走）；
-     * · 改完必须显式 `updateAlignment()`：`Widget` 默认下一帧才对齐，而这一帧马上要喂视口尺寸；
-     * · 视口是 `cc.ScrollView` 的 view ⇒ 高度变了要请引擎重算可滚边界，否则底下那段拖不进去。
-     *
-     * 🔴 **不许在这里 `syncMapInsets()`**：留白一变，内容层偏移 `(bottom − top)/2` 跟着变，
-     * 地图会当场挪一百多像素。而"底栏显不显示"这件事**不该让地图挪窝**——底栏收起时
-     * `BottomHud` 也一起收着（`bottomHudInset` 量不到、退回 300 兜底），底栏回来又量得到，
-     * 一进一出就是两次跳动。视口只改高度，留白留给页面尺寸变化去重量。
-     */
+    /** 底栏隐藏时把视口扩展到屏幕底；仅改高度，不重算留白以防地图偏移跳变。 */
     private syncViewportForBottomNav(): void {
         const scroll = this.mapScrollView;
-        const node = scroll?.node;
-        if (!scroll?.isValid || !node?.isValid) return;
+        if (!scroll?.isValid) return;
         const nav = this.resolveBottomNav();
-        // 找不到底栏 ⇒ 当作"在"：宁可底边窄一点（下面还有页面底图兜着），也别把视口顶到屏幕底。
         const hidden = !!nav && !nav.activeInHierarchy;
         if (hidden === this.viewportFullBleed) return;
-        const widget = node.getComponent(Widget);
-        if (!widget) return;
+        const widget = this.viewportWidget;
+        if (!widget?.isValid) return;
         if (!Number.isFinite(this.viewportBottomBase)) this.viewportBottomBase = widget.bottom;
         const base = Number.isFinite(this.viewportBottomBase) ? this.viewportBottomBase : 0;
         this.viewportFullBleed = hidden;
         widget.bottom = hidden ? 0 : base;
         widget.updateAlignment();
-        // 只把"视口多大"喂给视图：全解锁镜头按它算「整张图入画」的倍率，不涉及布局。
-        const transform = node.getComponent(UITransform);
-        if (transform) this.mapView?.setViewportSize(transform.width, transform.height);
-        // 私有方法：取不到就算了（拿不到说明引擎自己会重算，宁可不优化也别抛）。
+        const transform = this.viewportTransform;
+        if (transform?.isValid) this.mapView?.setViewportSize(transform.width, transform.height);
         (scroll as unknown as { _calculateBoundary?: () => void })._calculateBoundary?.();
     }
 
-    /**
-     * 底栏节点（`MainTabHost.navBar`）—— 惰性找、找到就缓存。
-     *
-     * 找不到时每 {@link BOTTOM_NAV_PROBE_FRAMES} 帧重试一次（不每帧走一遍 `getComponent` 链）：
-     * 宿主页结构变了，最多是这条功能不生效，不报错、也不会把视口改坏。
-     */
+    /** 底栏节点（`MainTabHost.navBar`，由宿主页注入）。 */
     private resolveBottomNav(): Node | null {
-        if (this.bottomNavNode && !this.bottomNavNode.isValid) this.bottomNavNode = null;
-        if (this.bottomNavNode) return this.bottomNavNode;
-        if (this.bottomNavProbeWait > 0) {
-            this.bottomNavProbeWait -= 1;
-            return null;
-        }
-        this.bottomNavProbeWait = BOTTOM_NAV_PROBE_FRAMES;
-        const nav = this.findHeroTabHost()?.navBar ?? null;
-        this.bottomNavNode = nav?.isValid ? nav : null;
-        return this.bottomNavNode;
+        const nav = this.hostHudRefs?.bottomNav;
+        return nav?.isValid ? nav : null;
     }
 
     /** 订阅屏幕变化：HUD 的 Widget 与安全区都会因此改变 ⇒ 留白必须跟着重量。 */
@@ -2544,6 +2408,33 @@ export class MainTerritoryMap extends Component {
      */
     private guideFocusKey = '';
     private guideFocusCell: number | null = null;
+    /**
+     * 关卡预告引导（`10-1`）的「上一次看到 1-5 承载格」记录。
+     *
+     * `0` = 还没见过。用它认「页内从无到有」那条边沿：`previewCells` 每帧都是全量集合，
+     * 只有和前一轮比才能知道是不是**刚**披露的。
+     */
+    private previewGuideAnchor = 0;
+    /** 本会话是否已经请求过这一句。`GuideProgress.playedEvents` 才是跨会话的"只播一次"。 */
+    private previewGuideRequested = false;
+    /**
+     * 这一次预告演出是否**真的推过镜**（推过才需要回位）。
+     *
+     * 🔴 只记「推过」，不记「玩家点开前停在哪」。回位目标是**章节建筑居中**
+     * （起始格 `startCellId`，见 {@link restorePreviewGuideCamera}）：
+     * 用户 12-09「引导结束，回到初始的相机位置应该是章节建筑居中的位置」。
+     * 记旧偏移会在玩家本来就停在半路 / 贴着边时把镜头留在那个怪位置。
+     */
+    private previewGuideCameraPushed = false;
+    /**
+     * 旁支演出期间「镜头归演出所有」：为真时别的路径不许挪镜头。
+     *
+     * 用户 12-09 第三次反馈的现场：台词已经出来了，镜头却停在 1-1 —— 推镜被同一拍的
+     * `FocusCell`（回城）或 1.2s 后排队落实的「挪到下一格」顶掉了。这段窗口里镜头是演出的道具：
+     * 推镜前立起来（`armPreviewGuide`）、旁支步真正上屏时再立一次（`holdPreviewGuideCamera`）、
+     * 演出结束由 `restorePreviewGuideCamera` 还回去。
+     */
+    private previewGuideCameraHeld = false;
     /** 领地宝箱「演出窗口」的兜底计时器（回包丢了也要把引导层还回去，见 `openChestPresentation`）。 */
     private chestPresentationWatchdog: ReturnType<typeof setTimeout> | null = null;
     /** 粒子动画播完到交棒的那一拍缓冲（见 `CHEST_HANDOFF_SETTLE_MS`）。 */
@@ -2564,19 +2455,15 @@ export class MainTerritoryMap extends Component {
     getGuideFocusNode(focusNode: string): Node | null {
         const state = this.state;
         const view = this.mapView;
-        if (!state || !view || !this.mapScrollView) return null;
+        const viewport = this.viewportTransform;
+        if (!state || !view || !viewport?.isValid) return null;
         const candidates = guideMapFocusCells(focusNode, state);
         const previousCell = this.guideFocusKey === focusNode ? this.guideFocusCell : null;
         this.guideFocusKey = focusNode;
         this.guideFocusCell = null;
-        const viewport = this.mapScrollView.node.getComponent(UITransform);
-        const local = new Vec3();
         const visible = (cellId: number): Node | null => {
             const node = view.getGuideCellNode(cellId);
-            if (!node || !node.activeInHierarchy) return null;
-            viewport.convertToNodeSpaceAR(node.worldPosition, local);
-            if (Math.abs(local.x) > viewport.width / 2 - HEX_GRID_FACE_WIDTH / 2
-                || Math.abs(local.y) > viewport.height / 2 - HEX_GRID_FACE_HEIGHT / 2) return null;
+            if (!node || !this.isGuideCellVisible(cellId, node)) return null;
             return node;
         };
         // 同一焦点键内先认已选格：首帧 Widget / 初始定位还没落定时，
@@ -2596,6 +2483,201 @@ export class MainTerritoryMap extends Component {
             return node;
         }
         return null;
+    }
+
+    /**
+     * 关卡预告引导：目标关（1-5）的承载格第一次进入 `previewCells` 时，把镜头推过去并请求播一句。
+     *
+     * 时机天然对上需求 —— `territoryPreview` 表里 1-5 的前置是 1-1，所以这一格只在
+     * 「打完 1-1 回地图」那一拍才被披露，正好是玩家第一次看到它的时候。
+     *
+     * 🔴 「推镜」与「请求播」必须绑死：只要这句要播（`playedEventSteps` 里还没有），镜头就得先拉到
+     * 「章节建筑 ↔ BOSS 关」都在画面里的取景（`previewGuideFrame`）。
+     * 上一版给「进页面 / 换章第一拍」（`isInitialCellSync`）开了「只播不推」的口子，
+     * 而回城重建页面恰好就是那一拍 ⇒ 预告永远播在首页焦点格上（用户 12-09 第二次反馈的截图）。
+     * 那个口子已经删掉：跨会话只播一次由 `playedEventSteps` 保证，所以「页面自己乱动」最多一次。
+     *
+     * 跨会话的「只播一次」由 `GuideProgress.playedEventSteps` 负责（见上面的早退）；
+     * 本会话只请求一次（`previewGuideRequested`），重复调用不会重播。
+     */
+    private armPreviewGuide(state: ITerritoryRenderState): void {
+        const previewCells = state.previewCells;
+        if (!previewCells || previewCells.length === 0) return;
+        const anchor = previewGuideAnchorCell(
+            previewCells, state.stageByCell, PREVIEW_GUIDE_LEVEL_ID, state.map?.sites,
+        );
+        if (!(anchor > 0) || anchor === this.previewGuideAnchor) return;
+        // 🔴 「只播一次」的判据必须在**动镜头之前**：这句是旁支步，播过就记进存档
+        // `playedEventSteps`，但每次登录仍会走到这里。先推镜、再被 `enterEvent` 挡回来，
+        // 现场就是「镜头被拽到 BOSS 格、晃一下又弹回去」—— 用户 12-09 说的「每次登录都播」。
+        // 查询口未绑定（引导还没启动）时返回 false，照常往下走，不会误吞第一次。
+        if (isGuideEventStepPlayed(PREVIEW_GUIDE_DIALOG)) {
+            this.previewGuideAnchor = anchor;
+            this.previewGuideRequested = true;
+            return;
+        }
+        this.previewGuideAnchor = anchor;
+        if (this.previewGuideRequested) return;
+        this.previewGuideRequested = true;
+        // 记下「这次推过镜」，播完要滚回**章节建筑居中**（`restorePreviewGuideCamera`）；
+        // 同时把镜头占住，别的路径这一段别抢（见 `previewGuideCameraHeld`）。
+        this.previewGuideCameraPushed = true;
+        this.previewGuideCameraHeld = true;
+        // 🔴 推镜必须**排到下一帧**，不能当场滚 —— 同一帧稍后还有两处会写镜头：
+        //   · `resetScroll`（进页面 / 换章）先 `resetMapZoom()` 再用**新倍率**把镜头瞬时落到
+        //     首页焦点格（`scrollToCell(cellId, layout, 0, 0)`）。当场滚的话偏移是按旧倍率算的，
+        //     紧接着又被这一下顶掉，现场就是「镜头根本没动」；
+        //   · `syncGuideAdvance` / `syncActivatableChests` 排的「下一格」由 `update` 里落实。
+        // 晚一帧再做，这两条都已经落定，我们是最后一个写镜头的。
+        this.scheduleOnce(() => this.startPreviewGuideCamera(anchor), 0);
+    }
+
+    /**
+     * 预告演出的推镜那一拍：**拉高**到「章节建筑 ↔ BOSS 关」都进画面的倍率，
+     * 再把两格连线的中点摆到屏幕正中；滑到位之后才请求播那一步。
+     *
+     * 单独拆出来是因为它必须晚一帧跑（理由见 `armPreviewGuide`），而「等镜头滑到位再开口」
+     * 又要再等 `TERRITORY_MAP_SCROLL_SECONDS`：立刻播的现场就是「镜头还在滑、台词已经出来了」，
+     * 看着像没对准（用户 12-08 第 1 条）。多等的那一点点是缓动收尾：最后几帧仍在写 offset。
+     *
+     * @param cellId BOSS 关的锚点格；取景框由 `previewGuideFrame` 按「章节建筑 ↔ 它」现算。
+     */
+    private startPreviewGuideCamera(cellId: number, retry = 0): void {
+        const state = this.state;
+        const viewport = this.viewportTransform;
+        const scrollView = this.mapScrollView;
+        // 这一拍刚好换章 / 页面重画过 ⇒ 旧锚点作废，连「推过镜」的标记一起撤：
+        // 演出不会发生，不能留个「演出中」把「挪到下一格」一直挡着。
+        if (!this.previewGuideCameraPushed || !state?.layout || !state.map
+            || !viewport?.isValid || !scrollView?.isValid) {
+            this.previewGuideCameraPushed = false;
+            this.previewGuideCameraHeld = false;
+            return;
+        }
+        const size = viewport.contentSize;
+        // 首屏 Widget 还没撑开视口 ⇒ 取景框算不出来，下一帧再试（口径同 `scrollToCell`）。
+        if (size.width <= 0 || size.height <= 0) {
+            if (retry < 3) this.scheduleOnce(() => this.startPreviewGuideCamera(cellId, retry + 1), 0);
+            else {
+                this.previewGuideCameraPushed = false;
+                this.previewGuideCameraHeld = false;
+            }
+            return;
+        }
+        const frame = previewGuideFrame(state.layout, state.map.startCellId, cellId, size);
+        if (!frame) {
+            // 布局里缺这两格（换章中途 / 老夹具）⇒ 退回「滚到 BOSS 格」的老口径，至少别把镜头扔到原点。
+            this.scrollToCell(cellId, state.layout);
+        } else {
+            // 先换倍率（拉高），再按**新倍率**算偏移 —— 顺序反了会用旧倍率算可滚上限，停在半路。
+            this.mapView?.setMapZoom(frame.zoom);
+            // 里层 `setMapZoom` 已经把内容层摆了一次（钉视口中心）；这一次把它挪到两格中点。
+            const offset = territoryMapOffsetForPoint(state.layout, frame, size, {
+                // 中点就是**屏幕中心**：不加 `TERRITORY_MAP_VIEW_LIFT`（那是"停在中心偏上"）。
+                lift: 0,
+                paddingBottom: this.mapView?.contentPaddingBottom,
+                paddingTop: this.mapView?.contentPaddingTop,
+                zoom: this.mapView?.zoom ?? frame.zoom,
+            });
+            scrollView.stopAutoScroll();
+            scrollView.scrollToOffset(new Vec2(offset.x, offset.y), TERRITORY_MAP_SCROLL_SECONDS, true);
+            // BOSS 那一格照样挂上引导抖动（取景框是斜的，得让玩家知道看哪一格）。
+            this.applyGuideShakeTarget(cellId);
+        }
+        this.scheduleOnce(() => {
+            if (this.previewGuideRequested) requestGuideEventStep(PREVIEW_GUIDE_DIALOG);
+        }, TERRITORY_MAP_SCROLL_SECONDS + 0.05);
+    }
+
+    /**
+     * 旁支演出要上屏了 ⇒ 这一段镜头归演出所有（`GuideComposition` 在 `enterEvent` 成功后调）。
+     *
+     * 和 {@link restorePreviewGuideCamera} 成对：那条负责「还镜头 + 回位」，这条负责「占镜头」。
+     * 只占不推 —— 推镜仍然只在 `armPreviewGuide` 里做，别的旁支（救援 `D14`）没有推镜动作，
+     * 这里只是保证它说话的时候镜头不会被「挪到下一格」拽走。
+     */
+    holdPreviewGuideCamera(): void {
+        this.previewGuideCameraHeld = true;
+    }
+
+    /**
+     * 关卡预告演出结束：**推近**回设计倍率，把镜头送回**第一关居中**
+     * （`GuideComposition` 在旁支步播完时调）。
+     *
+     * 只对「真的拉过镜头」的那次演出生效（{@link previewGuideCameraPushed} 为假就是空操作）——
+     * 重进领地 / 换章那一拍本来就没动镜头，这里也不该把镜头从玩家当前格拽走。
+     *
+     * 🔴 回位是「第一关居中 + 推近」，不是演出前的旧偏移，也不再是章节建筑。用户 12-09 两次纠正：
+     * 先「回到初始的相机位置应该是章节建筑居中的位置」，再「对话结束再回到 第一关居中的镜头（推近）」。
+     * 记旧偏移等于把玩家点开预告前恰好停的怪位置原样还回去（截图里就是地图挤在右边）。
+     *
+     * 走 `territoryMapOffsetForCell` 现算 + `scrollToOffset` 而不是 `scrollToCell`：
+     * 算法必须与「居中」同源（缺 `padding*` / `zoom` 会停在半路），但不能顺手给这一格
+     * 挂上引导抖动 —— 第一关不是这一步的引导目标。
+     */
+    restorePreviewGuideCamera(): void {
+        // 镜头还给常规路径（排队中的「下一格」与回城落点从这一帧起可以生效）。
+        // 必须排在下面那个早退**之前**：请求被 `playedEventSteps` 挡回来时这里也会被调到，
+        // 而那时 `previewGuideCameraPushed` 可能已经被 `startPreviewGuideCamera` 撤掉了。
+        this.previewGuideCameraHeld = false;
+        if (!this.previewGuideCameraPushed) return;
+        this.previewGuideCameraPushed = false;
+        const state = this.state;
+        const viewport = this.viewportTransform;
+        const scrollView = this.mapScrollView;
+        if (!state?.map || !viewport?.isValid || !scrollView?.isValid) return;
+        const size = viewport.contentSize;
+        // 首屏 Widget 还没撑开视口 ⇒ 算不出可滚上限，这一拍不动镜头（比滚到原点好）。
+        if (size.width <= 0 || size.height <= 0) return;
+        // 推近：预告是拉高的取景，回来必须复位，否则整张图一直停在远景。
+        // 复位要排在算偏移**之前** —— 偏移里的可滚上限按倍率算。
+        this.mapView?.setMapZoom(TERRITORY_MAP_ZOOM_DEFAULT);
+        const cellId = previewGuideHomeCell(state.stageByCell, state.map.sites, state.map.startCellId);
+        const offset = territoryMapOffsetForCell(state.layout, cellId, size, {
+            paddingBottom: this.mapView?.contentPaddingBottom,
+            paddingTop: this.mapView?.contentPaddingTop,
+            zoom: this.mapView?.zoom,
+        });
+        scrollView.stopAutoScroll();
+        scrollView.scrollToOffset(new Vec2(offset.x, offset.y), TERRITORY_MAP_SCROLL_SECONDS, true);
+    }
+
+    /**
+     * 这一格是否**整个**落在视口里（`getGuideFocusNode` 与 `ensureGuideFocusVisible` 共用一份口径）。
+     *
+     * 边界按「半个格面」收：贴边的那半格光圈会被裁掉，看起来像没对准。
+     * `node` 允许由调用方传入（那里刚查过一次），省掉一次 `getGuideCellNode`。
+     */
+    private isGuideCellVisible(cellId: number, node?: Node | null): boolean {
+        const view = this.mapView;
+        const viewport = this.viewportTransform;
+        if (!view || !viewport?.isValid) return false;
+        const target = node !== undefined ? node : view.getGuideCellNode(cellId);
+        if (!target || !target.activeInHierarchy) return false;
+        const local = new Vec3();
+        viewport.convertToNodeSpaceAR(target.worldPosition, local);
+        return Math.abs(local.x) <= viewport.width / 2 - HEX_GRID_FACE_WIDTH / 2
+            && Math.abs(local.y) <= viewport.height / 2 - HEX_GRID_FACE_HEIGHT / 2;
+    }
+
+    /**
+     * 引导焦点在屏幕外 ⇒ 把镜头挪过去。
+     *
+     * 「首次看到 1-5 的地块虚影」那一步（`guideStep 4-7`）只播一句对话、不要求点格子，
+     * 但玩家得**看得见**那一格，台词才落得上。而引导自己不会滚地图：`getGuideFocusNode`
+     * 只挑「当前可见」的格，看不见就返回 null ⇒ 光圈解析不出来，只剩一句没头没尾的话。
+     *
+     * 已经在视野内就不动 —— 玩家自己拖走镜头后，不该被这一步每帧拽回来。
+     */
+    ensureGuideFocusVisible(focusNode: string): void {
+        const state = this.state;
+        if (!state?.map || !state.layout) return;
+        const candidates = guideMapFocusCells(focusNode, state);
+        if (candidates.length === 0) return;
+        for (const cellId of candidates) {
+            if (this.isGuideCellVisible(cellId)) return;
+        }
+        this.scrollToCell(candidates[0], state.layout);
     }
 
     /**
@@ -2776,15 +2858,20 @@ export class MainTerritoryMap extends Component {
         const items = await source.newlyReady(deltas);
         if (!this.isValid || !items.length) return;
         // 碎片图走页面现成的「奖励图标解析」真源（roleProperty + item 两张表 + 分包路由），
-        // 不另建一套加载器。缺图 = 空图标，进度条照常长满。
+        // 不另建一套加载器。缺图 = 空卡面，卡框与进度照常显示。
+        // 卡框（`image/frame/common_img_pzk_0N`）按品级挑，同一档只加载一次（缓存表）。
         await Promise.all(items.map((item) => item.iconResId > 0
             ? this.ensureRewardIcon(item.iconResId)
             : Promise.resolve()));
+        await Promise.all(items.map((item) => this.ensureHeroBadgeCard(item.rarity)));
         if (!this.isValid) return;
         const frames: HeroFragmentBadgeFrames = new Map(
             items.map((item) => [
                 item.cardId,
-                item.iconResId > 0 ? this.rewardIcons.get(item.iconResId) ?? null : null,
+                {
+                    icon: item.iconResId > 0 ? this.rewardIcons.get(item.iconResId) ?? null : null,
+                    card: this.heroBadgeCardFrames.get(territoryHeroBadgeFrameName(item.rarity)) ?? null,
+                },
             ]),
         );
         const badge = await this.ensureHeroBadge();
@@ -2792,26 +2879,46 @@ export class MainTerritoryMap extends Component {
         badge?.enqueue(items, frames);
     }
 
+    /**
+     * 备一张品级卡框（`image/frame/common_img_pzk_0N`）。同一档只加载一次，缺图按 `null` 记住，
+     * 下一场不再重试 —— 卡框是纯表现，读不到就退回 prefab 的默认绿框。
+     */
+    private async ensureHeroBadgeCard(rarity: number | undefined): Promise<void> {
+        const name = territoryHeroBadgeFrameName(rarity);
+        if (this.heroBadgeCardFrames.has(name)) return;
+        // 先占位，避免同一批里多张同品级的卡并发重复加载。
+        this.heroBadgeCardFrames.set(name, null);
+        let frame: SpriteFrame | null = null;
+        try {
+            frame = await this.assets.load(spriteFramePath(FRAME_ART_ROOT, name), SpriteFrame);
+        } catch {
+            frame = null;
+        }
+        if (!frame) {
+            console.warn(`[MainTerritoryMap] 品级卡框缺失：${FRAME_ART_ROOT}/${name}`);
+            return;
+        }
+        if (!this.isValid) return;
+        this.heroBadgeCardFrames.set(name, frame);
+    }
+
     /** 惰性建徽标：挂在 `BottomNav` 上，摆在英雄按钮图标正上方。 */
     private async ensureHeroBadge(): Promise<HeroFragmentBadge | null> {
         if (this.heroBadge) return this.heroBadge;
-        const host = this.findHeroTabHost();
-        if (!host) return null;
-        const button = this.findHeroTabButton();
-        if (!button) return null;
+        const refs = this.hostHudRefs;
+        const navBar = refs?.bottomNav;
+        const button = refs?.heroTab;
+        if (!navBar?.isValid || !button?.isValid) return null;
         const prefab = await this.assets.load(HERO_FRAGMENT_BADGE_PREFAB, Prefab).catch(() => null);
         if (!prefab || !this.isValid) return null;
-        this.heroBadge = new HeroFragmentBadge(host.navBar, button, prefab);
+        this.heroBadge = new HeroFragmentBadge(navBar, button, prefab);
         return this.heroBadge;
     }
 
-    /**
-     * 飞舞奖励图标的顶层根节点：只找节点，建节点 / 排兄弟序 / 坐标换算在 TerritoryMapView。
-     * 挂到 BottomNav 的父节点末尾才盖过底栏与聊天框；找不到 MainTabHost 退回 hostPageRoot，再找不到返回 null。
-     */
+    /** 飞舞奖励图标的顶层根节点（宿主页注入；建节点 / 排兄弟序在 TerritoryMapView）。 */
     private rewardFxRoot(): Node | null {
-        const navBar = this.findHeroTabHost()?.navBar ?? null;
-        return navBar?.parent ?? this.hostPageRoot();
+        const root = this.hostHudRefs?.rewardFxRoot;
+        return root?.isValid ? root : null;
     }
 
     /**
@@ -2837,8 +2944,10 @@ export class MainTerritoryMap extends Component {
             .filter((entry) => Number.isFinite(entry.resId) && entry.resId > 0 && entry.amount > 0)
             .map((entry) => ({ resId: entry.resId, amount: entry.amount }));
         if (!gains.length) return 0;
+        // 喷发粒子按**归一后**的图（`entries.frame`）—— 别回来读 `rewardIcons`，那是具体图的缓存。
+        const frameByResId = new Map(entries.map((entry) => [entry.resId, entry.frame]));
         for (const gain of gains) {
-            this.mapView.setGainIcon(gain.resId, this.rewardIcons.get(gain.resId) ?? null);
+            this.mapView.setGainIcon(gain.resId, frameByResId.get(gain.resId) ?? null);
         }
         // 读数合成一条：图标统一、数字求和；喷发粒子仍按 gains 各用各的图。
         const amount = gains.reduce((sum, gain) => sum + gain.amount, 0);
@@ -2861,7 +2970,7 @@ export class MainTerritoryMap extends Component {
             //    页面内 `TerritoryOverlay` 只在 `Content / ArenaRoot` 里靠上，跨到底栏就输了；
             //    先把 `MainRoot` 交给视图建顶层宿主，再登记终点（否则坐标还是旧宿主的）。
             this.mapView.mountRewardFxLayer(this.rewardFxRoot());
-            const heroButton = this.findHeroTabButton();
+            const heroButton = this.hostHudRefs?.heroTab ?? null;
             this.mapView.setHeroRewardTargetWorld(this.heroTabWorldPositionOf(heroButton));
             this.mapView.setHeroRewardLandedHandler(() => {
                 if (heroButton?.isValid) heroButton.playHitFeedback();
@@ -2894,7 +3003,7 @@ export class MainTerritoryMap extends Component {
     private presentChestRewards(
         rewards: readonly (TerritoryIdleRewardGain | ITerritoryGrantedReward)[],
         cellId: number,
-        tier: TerritoryChestTier,
+        tier: TERRITORY_CHEST_TIER,
         readout?: ITerritoryMonsterBoxSettleReadout | null,
     ): void {
         if (!rewards.length) return;
@@ -2907,7 +3016,7 @@ export class MainTerritoryMap extends Component {
     private async runChestOpening(
         rewards: readonly (TerritoryIdleRewardGain | ITerritoryGrantedReward)[],
         cellId: number,
-        tier: TerritoryChestTier,
+        tier: TERRITORY_CHEST_TIER,
         readout?: ITerritoryMonsterBoxSettleReadout | null,
     ): Promise<void> {
         const chapterId = this.lastRenderedChapter;
@@ -2920,6 +3029,9 @@ export class MainTerritoryMap extends Component {
                 EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
                 return;
             }
+            // 救援宝箱：箱盖已经开了 ⇒ 主角从箱子里跳出来（0.46s 弹出），播完接 D15。
+            // 放在交棒这一拍而不是起播：开箱表演期间主角会被盖层与推镜吞掉（看不见等于没演）。
+            if (this.rescueAfterDialogOf(cellId)) this.mapView.playRescueHeroPop(cellId);
             // 给开箱最后一帧留出缓冲，再切到奖励弹窗。
             this.chestHandOffTimer = setTimeout(() => {
                 this.chestHandOffTimer = null;
@@ -2942,13 +3054,15 @@ export class MainTerritoryMap extends Component {
             return;
         }
         if (chapterId !== this.lastRenderedChapter || this.mapView.isChestPlaying) {
+            // 表演让路（换章 / 已经在演）：奖励照发，但「跳出箱 + 感谢台词」不能跟着丢。
+            if (this.rescueAfterDialogOf(cellId)) this.mapView.playRescueHeroPop(cellId);
             publishRewards();
             return;
         }
         // 先挂宿主，再把卡牌按钮落点换算到该层坐标。
         const heroEntries = entries.filter((entry) => isTerritoryHeroRewardResId(entry.resId));
         this.mapView.mountRewardFxLayer(this.rewardFxRoot());
-        const heroButton = this.findHeroTabButton();
+        const heroButton = this.hostHudRefs?.heroTab ?? null;
         this.mapView.setHeroRewardTargetWorld(this.heroTabWorldPositionOf(heroButton));
         this.mapView.setHeroRewardLandedHandler(() => {
             if (heroButton?.isValid) heroButton.playHitFeedback();
@@ -2958,7 +3072,27 @@ export class MainTerritoryMap extends Component {
             ? await this.playSettleChestOpen(cellId, tier, entries, heroEntries, handOff, readout)
             : this.mapView.playChestOpen(cellId, tier, entries, heroEntries, handOff, readout);
         if (started) return;
+        // 起播失败（格心没算出来 / 覆盖层没建）⇒ 表现让路，但救援那一段照旧演。
+        if (this.rescueAfterDialogOf(cellId)) this.mapView.playRescueHeroPop(cellId);
         publishRewards();
+    }
+
+    /**
+     * 这一格「开箱之后」那句台词组（`monsterBoxRescue.afterDialogId`）；空串 = 不是救援格 / 没配。
+     *
+     * 真源只有救援表：第 1 章只有 `cellId 387` 那一行，同组另外三个宝箱拿到的永远是空串，
+     * 所以「跳出箱 + 感谢台词」天然只发生在第一个宝箱上。
+     */
+    private rescueAfterDialogOf(cellId: number): string {
+        const rule = this.state?.chestRescueRules?.get(Number(cellId)) ?? null;
+        return rule?.afterDialogId ?? '';
+    }
+
+    /** 主角跳出箱之后播那一句（旁支引导步，播过就不再播，判据在 `GuideProgress.playedEvents`）。 */
+    private playRescueAfterDialog(cellId: number): void {
+        const dialogId = this.rescueAfterDialogOf(cellId);
+        if (!dialogId) return;
+        requestGuideEventStep(dialogId);
     }
 
     /**
@@ -2969,7 +3103,7 @@ export class MainTerritoryMap extends Component {
      */
     private async playSettleChestOpen(
         cellId: number,
-        tier: TerritoryChestTier,
+        tier: TERRITORY_CHEST_TIER,
         entries: readonly ITerritoryChestIconEntry[],
         heroEntries: readonly ITerritoryChestIconEntry[],
         handOff: () => void,
@@ -2984,36 +3118,10 @@ export class MainTerritoryMap extends Component {
         return false;
     }
 
-    /**
-     * 找底栏「英雄」按钮：逐层往上问 `MainTabHost`，再按 `tabType` 精确定位。
-     *
-     * 与「找本页资源栏」同一个理由：底栏在 `MainRoot` 层、
-     *    与 `Content` 平级，逐层往上问保证拿到的是**本页那一栏**。按 `tabType` 而不是
-     *    「第 2 个子节点」—— 七格顺序是排版，不是契约。
-     */
-    private findHeroTabHost(): MainTabHost | null {
-        let scope: typeof this.node | null = this.node;
-        while (scope) {
-            const host = scope.getComponent(MainTabHost);
-            if (host?.isValid && host.navBar?.isValid) return host;
-            scope = scope.parent;
-        }
-        return null;
-    }
-
-    private findHeroTabButton(): TabButton | null {
-        const host = this.findHeroTabHost();
-        if (!host) return null;
-        return host.navBar.getComponentsInChildren(TabButton)
-            .find((item) => item?.isValid && item.tabType === MainTab.Hero) ?? null;
-    }
-
-    /** 英雄按钮**图标**中心的世界坐标（飞行终点）；拿不到变换返回 null ⇒ 回落默认落点。 */
+    /** 英雄按钮图标中心的世界坐标，供飞入奖励定位终点。 */
     private heroTabWorldPositionOf(button: TabButton | null): Vec3 | null {
-        const icon = button?.isValid ? button.icon : null;
-        if (!icon?.isValid) return null;
-        const transform = icon.node.getComponent(UITransform);
-        if (!transform) return null;
+        const transform = button?.isValid ? button.iconTransform : null;
+        if (!transform?.isValid) return null;
         return transform.convertToWorldSpaceAR(new Vec3(0, 0, 0), new Vec3());
     }
 
@@ -3024,6 +3132,13 @@ export class MainTerritoryMap extends Component {
      * 拼路径交给 `ResTypes.resBarIconSpritePath`（两支拼法不同，见那里的表）。
      * 结果按 `resId` 缓存 —— 同一批奖励里同种资源只查一次表、只加载一次图。
      */
+    /**
+     * 奖励 → **动画**图标（喷发粒子 / 飞出图标 / 开箱喷泉共用这一份）。
+     *
+     * 随机格（{@link playCellGains}）与固定格宝箱（{@link runChestOpening}）都走这里，
+     * 所以「随机格散落一堆具体碎片 + 具体种族经验、固定格又是另一种图」这种不一致
+     * 只可能从这一处漏进来 —— 口径见 {@link ensureFxIcon}。
+     */
     private async collectRewardIcons(
         rewards: readonly (TerritoryIdleRewardGain | ITerritoryGrantedReward)[],
     ): Promise<ITerritoryChestIconEntry[]> {
@@ -3033,12 +3148,72 @@ export class MainTerritoryMap extends Component {
             if (!Number.isFinite(resId) || resId <= 0) continue;
             if (!unique.includes(resId)) unique.push(resId);
         }
-        await Promise.all(unique.map((resId) => this.ensureRewardIcon(resId)));
+        await Promise.all(unique.map((resId) => this.ensureFxIcon(resId)));
         return rewards.map((reward) => ({
             resId: Number(reward.resId),
             amount: Number(reward.amount) || 0,
-            frame: this.rewardIcons.get(Number(reward.resId)) ?? null,
+            frame: this.fxIcons.get(Number(reward.resId)) ?? null,
         }));
+    }
+
+    /**
+     * 取一枚**动画**图标（`resId` 立即有值，取图异步）。
+     *
+     * 口径（`common/RewardFxArt`，2026-12-07 第 125 批需求原话）：
+     *  · 任何种族经验 ⇒ `种族经验球_随机`（不再按 花果/蘑菇/盆栽/僵尸 细分）；
+     *  · 任何卡牌碎片 ⇒ `卡牌碎片_绿/蓝/紫/金`（按 `item.quality` 取色，不用英雄头像）；
+     *  · 其它（银币 / 体力 / 装备碎片 / 钥匙…）⇒ 仍用这个 resId 自己的图。
+     *
+     * 🔴 归一化只作用于**动画**：{@link ensureRewardIcon} 那份「具体图」保持原样，
+     * 碎片满级徽标与奖励弹窗的细分都靠它。两份缓存分开，别互相复用。
+     */
+    private async ensureFxIcon(resId: number): Promise<void> {
+        if (this.fxIcons.has(resId)) return;
+        let frame: SpriteFrame | null = null;
+        try {
+            const fxPath = rewardFxIconPathOf(resId, await this.ensureFxIconQuery());
+            if (fxPath) {
+                // 🔴 `rewardFxIconPathOf` 给的是**图**路径（`icons/item/xx`），`assets.load` 要的是
+                // **帧**路径（`.../spriteFrame`）。少了这一段 ⇒ 加载全失败、粒子一颗不显示，
+                // 只在日志里留一行 warn —— 与「归一化没接上」看起来一模一样。
+                frame = await this.ensureFxArtFrame(spriteFramePathOf(fxPath));
+            } else {
+                // 不归一的资源走原口径；这里 `await` 的仍是同一个 `rewardIcons` 缓存，
+                // 顺带让「碎片满级徽标 / 弹窗」那一支少读一次表。
+                await this.ensureRewardIcon(resId);
+                frame = this.rewardIcons.get(resId) ?? null;
+            }
+        } catch {
+            frame = null;
+        }
+        this.fxIcons.set(resId, frame ?? null);
+    }
+
+    /**
+     * 动画归一判据（`item` + `cardLevelUp`）：算一次、整场共用。
+     * 任一表读不到 ⇒ `null`（归一化退化成「不改」），不抛错、不阻断发奖。
+     */
+    private ensureFxIconQuery(): Promise<IRewardFxIconQuery | null> {
+        if (!this.fxIconQueryPending) {
+            this.fxIconQueryPending = Promise.all([
+                this.refRows<IItemRefRow>(ITEM_TABLE),
+                this.refRows<IFxCardLevelUpRow>(CARD_LEVEL_UP_TABLE),
+            ]).then(
+                ([itemRows, levelRows]) => rewardFxIconQueryOf(itemRows, levelRows),
+                () => null,
+            );
+        }
+        return this.fxIconQueryPending;
+    }
+
+    /** 按路径取归一图并缓存 Promise：同一条路径（4 个种族的经验 / 同品阶碎片）只加载一次。 */
+    private ensureFxArtFrame(path: string): Promise<SpriteFrame | null> {
+        let pending = this.fxArtFrames.get(path);
+        if (!pending) {
+            pending = this.assets.load(path, SpriteFrame).catch(() => null);
+            this.fxArtFrames.set(path, pending);
+        }
+        return pending;
     }
 
     /**
@@ -3046,6 +3221,9 @@ export class MainTerritoryMap extends Component {
      * 必须同时查 roleProperty 与 item 两张表：随机格发的是道具，只传 roleProperty 会让 item 分支成死代码、图标全空。
      * item 图在 main-pages 分包，统一走 resBarIconSpritePath 让 CocosAssetService 按 bundleForPath 路由。
      * 取不到只让那一枚没图，喷发与发奖照旧，不放假图。
+     *
+     * ⚠️ 这份是「该 resId **自己的**图」（碎片满级徽标要具体头像、奖励弹窗内细分也走这条）；
+     * 动画要的颜色口径在 {@link ensureFxIcon}，别把归一化搬到这里。
      */
     private async ensureRewardIcon(resId: number): Promise<void> {
         if (this.rewardIcons.has(resId)) return;

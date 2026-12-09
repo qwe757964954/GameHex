@@ -52,7 +52,7 @@
 "RoleGongMing.prefab","Role","image\common\cu_title_brown.png","344x81","","60x60"
 "TabMilitiaTalent.prefab","Role","image\common\cu_title_brown.png","344x81","","60x60"
 "SevenDay.prefab","SevenDay","bundles\main-pages\image\sevenDay\sd_title.png","403x164","image\common\btn_close.png","54x51"
-"ShowReward.prefab","ShowReward","bundles\main-pages\image\showReward\sr_title.png","456x114","",""
+"ShowReward.prefab","ShowReward","bundles\main-pages\image\showReward\sr_title.png","403x94","",""
 "StoreGemBox.prefab","Store","bundles\main-pages\image\store\title_brown.png","665x81","",""
 "StoreGold.prefab","Store","bundles\main-pages\image\store\title_brown.png","665x81","",""
 "StoreGoods.prefab","Store","bundles\main-pages\image\store\title_brown.png","665x81","",""

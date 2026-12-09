@@ -62,7 +62,16 @@ interface IChestHandle {
 }
 
 function chestOf(view: unknown): IChestHandle | null {
-    return (view as { conditionChest: IChestHandle | null }).conditionChest;
+    const v = view as {
+        conditionChestSprite?: { node: FakeNode; spriteFrame: unknown } | null;
+        conditionChestTransform?: { contentSize: { width: number; height: number } } | null;
+    };
+    if (!v.conditionChestSprite?.node || !v.conditionChestTransform) return null;
+    return {
+        node: v.conditionChestSprite.node,
+        sprite: v.conditionChestSprite,
+        transform: v.conditionChestTransform,
+    };
 }
 
 function contentOf(extra: Partial<StationRenderContent> = {}): StationRenderContent {
@@ -191,11 +200,11 @@ test('★★★传了宝箱图 ⇒ 节点建出来、摆在价格行上方、帧
         `图标中心应在 −11.9，实际 ${view.captionSprite.node.position.x}`);
 });
 
-test('★★★不传宝箱图 ⇒ 不建 / 不显示，价格行回到格心（旧版零差异）', () => {
+test('★★★不传宝箱图 ⇒ 保持隐藏，价格行回到格心（旧版零差异）', () => {
     const { view } = makeStationView();
     view.setMapPosition(0, 0, 0);
     view.render(contentOf({ isCondition: true, conditionIcon: { name: 'silver' }, caption: '10' }));
-    assert.equal(chestOf(view), null, '没有宝箱图就不该建节点');
+    assert.equal(chestOf(view)?.node.active, false, '没有宝箱图时预置节点保持隐藏');
     assert.equal(view.captionSprite.node.position.y, 0, '价格行仍在格心');
     assert.equal(view.captionLabel.node.position.y, 0);
 });
@@ -225,7 +234,6 @@ test('★★生成缩放同时推进宝箱图标（基准 0.95），dispose 时�
     assert.equal(view.captionSprite.node.scale.x, ICON_SCALE * 0.5, '价格行仍是基准 × 系数');
     view.dispose();
     assert.equal(chest.node.isValid, false, '节点挂在共享 caption 层上，dispose 必须手动销毁');
-    assert.equal(chestOf(view), null);
 });
 
 // ============================================================

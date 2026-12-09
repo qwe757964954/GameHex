@@ -146,3 +146,11 @@ export enum CmdBattleTokenType {
         battleToken_lottery2 = 6,
         battleToken_max = 7
     }
+export enum CmdRankMatchTargetType {
+        RANK_MATCH_TARGET_REAL = 1,
+        RANK_MATCH_TARGET_NPC = 2
+    }
+export enum CmdRankMatchReportType {
+        RANK_MATCH_REPORT_ATTACK = 1,
+        RANK_MATCH_REPORT_DEFEND = 2
+    }

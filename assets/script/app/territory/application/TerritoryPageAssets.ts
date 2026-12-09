@@ -43,6 +43,15 @@ export interface ITerritoryBattleArt {
      */
     readonly monsterPrefabSizes?: ReadonlyMap<number, number>;
     /**
+     * 巡逻宝箱「救援主角」的单位 prefab（键 = `pvpCard.id`，如 1001 = 主角铁拳）。
+     *
+     * 主角形象走 `pvpCard.unitPrefabPath`（与战斗内同一个单位 prefab），不从 `monsterCard`
+     * 取 —— 那张表里没有主角卡。只有本章救援表真配了 `heroCardId` 才加载。
+     */
+    readonly heroPrefabs?: ReadonlyMap<number, Prefab>;
+    /** 主角卡的体型系数（`pvpCard.prefabSize`），口径同 {@link monsterPrefabSizes}。 */
+    readonly heroPrefabSizes?: ReadonlyMap<number, number>;
+    /**
      * 巡逻宝箱怪红色描边副本的材质（`shaders/unit-outline-copy`），由章节加载器建好挂进来。
      * `null` = shader 缺失 ⇒ 视图只压暗、不描边；不在这里 `new Material()` 是为了让
      * `loadTerritoryBattleArt` 保持「只碰美术帧」的单一职责。
@@ -416,7 +425,7 @@ export async function loadTerritoryBattleArt(
     assets: AssetService,
     backgroundPath: string,
 ): Promise<ITerritoryBattleArt> {
-    const [background, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildAssets, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestArt] = await Promise.all([
+    const [background, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildAssets, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestArt] = await Promise.all([
         // 地图 JSON 有 background 就按它走（spriteFramePathOf 对已带后缀的路径幂等），否则用默认背景。
         // 默认图 zdbg1 在 `image/` **根目录**（不在 `image/territory/`）⇒ 走 `spriteFramePath(ART_ROOT, …)`；
         // 用 `spriteFramePathOf(TERRITORY_ART_ROOT/…)` 拼会在 bundle 索引里查不到
@@ -442,12 +451,9 @@ export async function loadTerritoryBattleArt(
         loadFrame(assets, spriteFramePath(TERRITORY_ART_ROOT, 'icon_lock')),
         // 格面高亮框：126×95 的六边形描边图（正好盖住 126×95 的格面），只在「已解锁未通关」时出现。
         // 美术这批命名不统一，**逐字对照**别改：
-        // `frame_01`=首领+普通关卡(红) / `frame_02`=异步关卡(橙) / `frame_04`=锁住(灰，走 `frameLocked`) /
+        // `frame_01`=首领+普通关卡(红，两槽共用同一帧实例，避免重复加载) /
+        // `frame_02`=异步关卡(橙) / `frame_04`=锁住(灰，走 `frameLocked`) /
         // **`fram_02`=宝箱(蓝，少一个 e)**。
-        loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'frame_01')),
-        // **普通关卡也用首领那张红框**（原 `frame_03` 紫）。
-        // 槽位仍是 `frameStage`（`TERRITORY_SITE_FRAME` 不动），只是换了图 ——
-        // `frame_03` 从此不再被引用，美术目录里那张图留着不动。
         loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'frame_01')),
         // 异步据点的框：2026-12-02 起是 `frame_02`（橙，与地块同色系）。
         // 旧口径用的是 `frame_04`（金），那张现在归「锁住」用，别再换回去。
@@ -499,7 +505,7 @@ export async function loadTerritoryBattleArt(
         // 也不知道地图上会不会出现篝火 / 木马。`MainTerritoryMap` 拿到本章状态后按实际
         // `monsterBoxLv` / `buildingId` 懒加载，避免每章常驻两档光环 + 全部序列帧。
     ]);
-    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestFrames: patrolChestArt.frames, patrolChestOpenFrames: patrolChestArt.openFrames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE, patrolChestAuras: new Map<TerritoryMonsterBoxAuraKey, Prefab>(), seriesBuildings: new Map<number, Prefab>(), buildBubbles: buildAssets.bubbles };
+    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage: frameBoss, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestFrames: patrolChestArt.frames, patrolChestOpenFrames: patrolChestArt.openFrames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE, patrolChestAuras: new Map<TerritoryMonsterBoxAuraKey, Prefab>(), seriesBuildings: new Map<number, Prefab>(), buildBubbles: buildAssets.bubbles };
 }
 
 /**

@@ -6,12 +6,12 @@ import { assetPath } from './helpers/asset-paths';
 /**
  * 波次怪守城（塔防）左上角**首领条**（`ZCHudBossPanel` + `ZCBossPanel.prefab`）的结构守卫。
  *
- * 面板来自蓝湖「BOSS」稿：骷髅 + `第4/8波` + 首领头像框 + 名字 + 红血条 + `X4`（本波血量倍率）。
+ * 面板来自蓝湖「BOSS」稿：骷髅 + `第4/8波` + 首领头像框 + 名字 + 红血条 + 血量数字。
  * 与「落点选择」HUD 同一套做法 —— 节点树 / 尺寸 / 美术全在 prefab 里，代码只按数据刷文案与比例。
  *
  * 判据四层：
  *   ① 源码里不许退回「代码搭节点」；面板也不许自己算坐标（位置归 prefab 的 Widget）；
- *   ② prefab 的树形、尺寸、相对几何逐项等于**下面手抄的设计稿量测表**（独立于生成脚本）；
+ *   ② prefab 的树形、尺寸、相对几何逐项等于**下面手抄的设计稿量测表**（独立于生成脚本；`HpText` 一行按 2026-12-09 改数字后的量测）；
  *   ③ 4 张切图逐张对到 `image/gameui/<名>.png`，且 `sizeMode=CUSTOM` + `trim=false`；
  *   ④ 每个 `@property` 都能反解到正确类型的对象；三条文字**必须带描边**（面板没有深色底板）。
  */
@@ -50,7 +50,7 @@ const DESIGN = {
     name: { w: 124, h: 30, x: -37.5, y: -25.5 }, // 深渊领主（设计 265,174）
     track: { w: 373, h: 31, x: 45.5, y: -66 },   // progress_02
     fill: { w: 363, h: 21 },                     // progress_01（与轨道同心、四周内收 5）
-    rate: { w: 40, h: 20, x: -8.5, y: -2 },      // X4（设计 383,222，压在血条上；设计 y 向下 ⇒ cocos 里比条心低 2）
+    hpText: { w: 200, h: 28, x: 0, y: -2 },      // 血量数字（原 `X4` 40×20 @-8.5；2026-12-09 改 `591189/900000` 后加宽、居中、放到行高不缩字）
 };
 
 const nodes = objects.filter((o) => o.__type__ === 'cc.Node');
@@ -79,7 +79,7 @@ test('面板脚本不再自己建节点，也不自己算坐标', () => {
     assert.doesNotMatch(code, /removeAllChildren/);
     // 位置归 prefab 的 Widget：渲染层只写文案 / 头像 / 血量比例（规则 215）
     assert.doesNotMatch(code, /setPosition|setScale/);
-    for (const key of ['waveLabel', 'portraitIcon', 'nameLabel', 'hpFill', 'rateLabel']) {
+    for (const key of ['waveLabel', 'portraitIcon', 'nameLabel', 'hpFill', 'hpLabel']) {
         assert.match(code, new RegExp(`this\\.${key}\\b`), `${key} 应当被直接使用（而不是先判空）`);
     }
 });
@@ -108,10 +108,11 @@ test('ZCBossPanel.prefab：9 个节点、尺寸与相对几何按设计稿', () 
     const bar = nodeNamed('Bar', 'ZCBossPanel')!;
     assert.deepEqual(sizeOf(bar), [DESIGN.track.w, DESIGN.track.h]);
     assert.deepEqual(positionOf(bar), [DESIGN.track.x, DESIGN.track.y]);
-    assert.deepEqual(childrenOf(bar), ['Fill', 'Rate']);
+    assert.deepEqual(childrenOf(bar), ['Fill', 'HpText']);
     assert.deepEqual(sizeOf(nodeNamed('Fill', 'Bar')!), [DESIGN.fill.w, DESIGN.fill.h]);
     assert.deepEqual(positionOf(nodeNamed('Fill', 'Bar')!), [0, 0], '填充与轨道同心（四周内收 5）');
-    assert.deepEqual(positionOf(nodeNamed('Rate', 'Bar')!), [DESIGN.rate.x, DESIGN.rate.y]);
+    assert.deepEqual(positionOf(nodeNamed('HpText', 'Bar')!), [DESIGN.hpText.x, DESIGN.hpText.y]);
+    assert.deepEqual(sizeOf(nodeNamed('HpText', 'Bar')!), [DESIGN.hpText.w, DESIGN.hpText.h]);
 });
 
 test('面板钉左上：Widget = TOP + LEFT，inset 就是设计稿坐标', () => {
@@ -154,7 +155,7 @@ test('三条文字都是白字 + 黑描边（面板没有深色底板，缺描�
     for (const [name, parent, fontSize] of [
         ['WaveText', 'ZCBossPanel', 32],
         ['BossName', 'ZCBossPanel', 28],
-        ['Rate', 'Bar', 22],
+        ['HpText', 'Bar', 22],
     ] as const) {
         const label = labelOf(nodeNamed(name, parent)!)!;
         assert.equal(label._fontSize, fontSize, `${name} 字号`);
@@ -190,19 +191,19 @@ test('5 个 @property 全部绑到正确类型的对象', () => {
         portraitIcon: 'cc.Sprite',
         nameLabel: 'cc.Label',
         hpFill: 'cc.Sprite',
-        rateLabel: 'cc.Label',
+        hpLabel: 'cc.Label',
     };
     for (const [prop, type] of Object.entries(expected)) {
         const ref = script[prop];
         assert.ok(ref && typeof ref.__id__ === 'number', `${prop} 未绑定`);
         assert.equal(objects[ref.__id__].__type__, type, `${prop} 应指向 ${type}`);
     }
-    // 血条填充与倍率必须挂在 Bar 下且互为兄弟（Bar 整体不随血量变，只有填充的比例变）
+    // 血条填充与血量数字必须挂在 Bar 下且互为兄弟（Bar 整体不随血量变，只有填充的比例变）
     const barIndex = objects.indexOf(nodeNamed('Bar', 'ZCBossPanel')!);
     const fillNode = objects[script.hpFill.__id__].node.__id__;
-    const rateNode = objects[script.rateLabel.__id__].node.__id__;
+    const rateNode = objects[script.hpLabel.__id__].node.__id__;
     assert.equal(objects[fillNode]._name, 'Fill');
-    assert.equal(objects[rateNode]._name, 'Rate');
+    assert.equal(objects[rateNode]._name, 'HpText');
     assert.equal(objects[fillNode]._parent.__id__, barIndex);
     assert.equal(objects[rateNode]._parent.__id__, barIndex);
 });

@@ -209,3 +209,18 @@ test('驱动⑨：只有一条时间轴 —— 抖的时长就是 1.5s，5.5s �
     assert.deepEqual(h.target.shift, [0, 0], '1.6s 已经在间歇里');
     assert.equal(TERRITORY_GUIDE_SHAKE_CYCLE_SECONDS - TERRITORY_GUIDE_SHAKE_SECONDS, 4);
 });
+
+test('驱动⑩：待激活宝箱 ⇒ 只写站点节点的 Y（条件标注跟着走），地块节点不动', () => {
+    const h = harness();
+    h.view.setGuideShakeTarget(7, TERRITORY_GUIDE_SHAKE_MODE.ActivatableChest);
+    h.advance(0.25);
+    // 这一族格**没有 `Icon`**（未解锁不画实心建筑）⇒ 跳的是「宝箱图 + 银币价」那块条件标注，
+    // 它挂在站点节点下（`applyCaptionPlacement` 读格根坐标）⇒ 只走 `setGuideShift` 的 Y。
+    assert.deepEqual(h.target.chest, 0, '不许写 Icon 那条通道（写空气）');
+    assert.deepEqual(h.target.bubble, 1, '也不许抖编号气泡（这一族没有气泡）');
+    assert.ok(h.target.shift[0] === 0, '只跳不抖：X 恒 0');
+    assert.ok(Math.abs(h.target.shift[1] - territoryGuideOffsetY(0.25)) < 1e-6, '纵向复用宝箱那支 3 跳曲线');
+    assert.equal(h.hex.position.x, 100, '地块不动（跳的是 UI，不是地皮）');
+    assert.equal(h.hex.position.y, 200, '地块不动');
+    assert.equal(h.other.writes.length, 0);
+});

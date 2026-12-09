@@ -165,6 +165,15 @@ export interface ZCMatchConfig {
     /** 独立于英雄成长和技能参数，在单位静态属性编译完成后相乘。*/
     ownerRates?: Readonly<Partial<Record<ZCOwner, IZCBattleRates>>>;
     aiArtifactIds?: Readonly<Partial<Record<ZCOwner, number>>>;
+    /**
+     * 本方本局携带的神器 id（服务端 `CmdBattleUnitInfo.artifactId`，`artifactLevel > 0` 才算真携带）。
+     *
+     * 三态，不能合并：
+     * - `undefined`：这一局没有服务端席位数据（单机 / 自选地图）⇒ **不参与**判定，神器按钮仍只看 `open` 表；
+     * - `0`：服务端明确说没带 ⇒ `open` 已解锁也不显示按钮；
+     * - `> 0`：服务端授权本局可用（是否放行还要看客户端有没有实现这件神器的效果）。
+     */
+    playerArtifactId?: number;
     /** 逐单位倍率，按席位和运行时 unitId 冻结。*/
     unitRates?: Readonly<Partial<Record<ZCOwner, Readonly<Record<string, IZCBattleRates>>>>>;
     /** 本局冻结的技能行为绑定与状态定义，不在战斗中读取全局表。*/

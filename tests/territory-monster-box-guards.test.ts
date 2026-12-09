@@ -120,9 +120,46 @@ test('守护怪顺序照表走（面板三格按 levelMonsterGroup 的先后）'
         { id: 50014, name: 'A', type: 1, enabled: 1, headIcon: '头像A' },
         { id: 50021, name: 'B', type: 1, enabled: 1, headIcon: '头像B' },
     ];
-    assert.deepEqual(buildTerritoryCampaign(rows, monsters, [], [], 1).monsterGroupByLevelId.get(60001), [
-        { monsterId: 50014, headIcon: '头像A' },
-        { monsterId: 50021, headIcon: '头像B' },
-        { monsterId: 50022, headIcon: '头像C' },
+    const group = buildTerritoryCampaign(rows, monsters, [], [], 1).monsterGroupByLevelId.get(60001);
+    assert.ok(group);
+    // 顺序按 `levelMonsterGroup` 走（表里是 50022 在前也不许按 id 排）。
+    assert.deepEqual(group!.map((item) => item.monsterId), [50014, 50021, 50022]);
+    assert.deepEqual(group!.map((item) => item.headIcon), ['头像A', '头像B', '头像C']);
+    // 2026-12-08：装配时连带把小卡详情一起算好（点开属性面板要用）。
+    assert.equal(group![0].info?.name, 'A');
+    assert.equal(group![0].info?.monsterId, 50014);
+});
+
+// ---------------------------------------------------------------------------
+// 宝箱标题（`monsterBoxName`）：只给解锁提示用，2026-12-09 第 162 批
+// ---------------------------------------------------------------------------
+
+test('★★真表：35 个宝箱组都带标题，格式「怪物宝箱{章节}-{章内序号}」', () => {
+    const groups = readTerritoryMonsterBoxGroups(readRefRows('monsterBox'));
+    assert.equal(groups.size, 35, 'monsterBox 是 35 箱 × 4 级');
+    const pattern = /^怪物宝箱([1-7])-([1-5])$/;
+    for (const [id, group] of [...groups].sort((a, b) => a[0] - b[0])) {
+        const matched = pattern.exec(group.name);
+        assert.ok(matched, `${id} 组的标题「${group.name}」不符合「怪物宝箱N-M」`);
+        // 标题是**章节-章内序号**，不是全局流水号：每 5 箱换一章（1006 的旧写法 1-6 已按此改掉）。
+        const index = id - 1000;
+        assert.equal(Number(matched![1]), Math.floor((index - 1) / 5) + 1, `${id} 的章节算错`);
+        assert.equal(Number(matched![2]), ((index - 1) % 5) + 1, `${id} 的章内序号算错`);
+    }
+    assert.equal(groups.get(1001)?.name, '怪物宝箱1-1');
+    assert.equal(groups.get(1006)?.name, '怪物宝箱2-1');
+    assert.equal(groups.get(1035)?.name, '怪物宝箱7-5');
+});
+
+test('解析：标题缺失 / 空串 / 全空白 ⇒ 空串（提示侧退回「前置宝箱未打开」）', () => {
+    const row = (id: number, grade: number, name: unknown) => ({
+        monsterBoxId: id, monsterBoxName: name, monsterBoxGrade: grade, monsterBoxLevel: 60001,
+    });
+    const groups = readTerritoryMonsterBoxGroups([
+        // 4 个等级行写同一个标题 ⇒ 取先出现的非空值；前两行是空白也不影响。
+        row(1001, 1, '   '), row(1001, 2, ''), row(1001, 3, ' 怪物宝箱1-1 '), row(1001, 4, '怪物宝箱1-1'),
     ]);
+    assert.equal(groups.get(1001)?.name, '怪物宝箱1-1', '要 trim，空格会让提示多出空档');
+    const unnamed = readTerritoryMonsterBoxGroups([row(1002, 1, undefined), row(1002, 2, null)]);
+    assert.equal(unnamed.get(1002)?.name, '', '没配 ⇒ 空串，不是 undefined');
 });

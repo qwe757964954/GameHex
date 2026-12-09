@@ -53,10 +53,43 @@ export function isGuideClaimableHighlightStep(stepId: string): boolean {
     return GUIDE_CLAIMABLE_HIGHLIGHT_STEPS.indexOf(stepId) >= 0;
 }
 
-/** 步骤触发方式：首登进入，或上一步完成即触发。 */
+/**
+ * 这一步是不是「只在局内成立」的步：焦点在对局 / 结算页上，或者本身就是战场教学
+ * （当前 `4-3`~`4-6`：缩放教学、规则播报、看抽到的卡、结算点确定）。
+ *
+ * 用途：主界面启动引导时若还停在这些步，说明上次是**在对局里强退 / 结算页直接杀进程**，
+ * `BattleComposition.onReturnToMain` 没机会把战斗步了结。这些步的 `completeCond`
+ * （`battleZoomed` / `cardRevealFinished` / `backToMap` …）在主界面永远不会再上报，
+ * 引导会永久卡死 —— 表现就是「打完 1-1 胜利、退出重登后接不到升级卡牌的引导」
+ * （用户 2026-12-07）。判据按焦点前缀 + 教学步推出来，表里增删步骤不用改这里。
+ */
+export function isGuideBattleOnlyStep(step: GuideStep): boolean {
+    return isGuideBattleTutorialStep(step.stepId)
+        || step.focusNode.startsWith('Battle/')
+        || step.focusNode.startsWith('BattleResult/');
+}
+
+/**
+ * 步骤触发方式。
+ *
+ * · `firstLogin` —— 首登进入，整条链唯一的入口；
+ * · `prevDone` —— 上一步完成即触发，主链的常规推进方式；
+ * · `event` —— **旁支步**：不在 `nextStep` 链上，等业务侧点名播放（`requestGuideEventStep`）
+ *   才成为当前步。用于「玩家点某个地块才发生」的一次性演出（如巡逻宝箱救援 D14）。
+ *
+ * 旁支步为什么要单列一类、而不是塞进主链：主链的游标是**线性前缀**（`remoteCursorToData`
+ * 拿行下标前缀当已完成集推服务端），而旁支是条件触发、可能永远不触发、也可能在主链走到一半时
+ * 被点开。塞进链里会让服务端游标语义崩掉，也会让玩家被「必须先看到宝箱救援」卡住。
+ */
 export enum GuideTriggerType {
     FirstLogin = 'firstLogin',
     PrevDone = 'prevDone',
+    Event = 'event',
+}
+
+/** 这一步是不是旁支步（见 {@link GuideTriggerType.Event}）。 */
+export function isGuideEventStep(step: { readonly triggerType: GuideTriggerType }): boolean {
+    return step.triggerType === GuideTriggerType.Event;
 }
 
 /**
@@ -147,7 +180,7 @@ function parseStep(value: unknown): GuideStep | null {
         stepId: raw.stepId,
         guideId: toCount(raw.guideId, 1),
         flowName: typeof raw.flowName === 'string' ? raw.flowName : '',
-        triggerType: raw.triggerType === GuideTriggerType.FirstLogin ? GuideTriggerType.FirstLogin : GuideTriggerType.PrevDone,
+        triggerType: toTriggerType(raw.triggerType),
         maskType: toMaskType(raw.maskType),
         focusNode: typeof raw.focusNode === 'string' ? raw.focusNode : '',
         requireAction: toAction(raw.requireAction),
@@ -159,6 +192,16 @@ function parseStep(value: unknown): GuideStep | null {
         rewards: parseRewards(raw.rewardJson),
         nextStep: typeof raw.nextStep === 'string' && raw.nextStep ? raw.nextStep : GUIDE_STEP_END,
     };
+}
+
+/**
+ * 触发方式解析。写错 / 写了旧包不认识的值一律退回 `prevDone`（续上一步），
+ * **不能**默认成 `event` —— 那样一旦表里写错，这一步就再也不会被链推进、永久卡住。
+ */
+function toTriggerType(value: unknown): GuideTriggerType {
+    if (value === GuideTriggerType.FirstLogin) return GuideTriggerType.FirstLogin;
+    if (value === GuideTriggerType.Event) return GuideTriggerType.Event;
+    return GuideTriggerType.PrevDone;
 }
 
 /**

@@ -1,10 +1,12 @@
 import type { TerritoryCampaignStage } from './TerritoryCampaignConfig';
 import {
     isTerritoryBattleSite,
+    isTerritoryChestSite,
     type TerritoryMapConfig,
     type TerritorySite,
     TERRITORY_SITE_TYPE,
 } from './TerritoryMapConfig';
+import { territoryNodeMutedCells } from './TerritoryNodeUI';
 
 /**
  * 进入领地时镜头落点的档位（**数值越小越优先**）。
@@ -21,6 +23,11 @@ import {
  * ⑤ 已激活 · 未通过的巡逻野怪    （patrolChest）
  * ⑥ 初始建筑                     （startCellId，纯保底）
  * ```
+ *
+ * 「待激活宝箱」（前置满足、还没花银币的宝箱格）**不进这张表** —— 它是第 154 批
+ * 单独加的提示目标，判据与形态在 {@link isTerritoryActivatableChest}；混进来会改掉
+ * 上面这张用户逐条定过的优先级（「待激活的关卡 → 未通过的关卡 → 随机格 → 固定宝箱 …」），
+ * 连"进领地停在哪一格"都会跟着变。
  *
  * ⓪ 是第 117 批加的（用户原话：「引导点击动画的优先级里，加入 已解锁 待激活的关卡地块
  * （优先级最高），就只有带建筑id的那个地块播放抖动动画即可」）：
@@ -198,7 +205,8 @@ function siteTierOf(
     if (progress.isAreaPassed(site.cellId)) return null;
     if (!progress.isCellUnlocked(site.cellId)) {
         // 走到这里 = 「界面上摆着银币价」的那一族。只有关卡承载格进 ⓪ 档：
-        // · 非关卡格（随机格 / 宝箱 / 据点）各自还有专属档位与专属形态，不抢这个位置；
+        // · 非关卡格（随机格 / 宝箱 / 据点）各自还有专属档位与专属形态，不抢这个位置
+        //   （宝箱那一族「待激活」的提示走 {@link isTerritoryActivatableChest}，不进这张表）；
         // · 没配 `buildingId` 的兄弟格是纯空地（`territoryNodeMutedCells`），指过去什么都没有。
         if (tier !== TERRITORY_HOME_FOCUS_TIER.Stage) return null;
         if (hasBuildingId(site) !== 1) return null;
@@ -210,6 +218,53 @@ function siteTierOf(
         return TERRITORY_HOME_FOCUS_TIER.ActivatableStage;
     }
     return tier;
+}
+
+/**
+ * 「待激活宝箱」：前置满足、界面上摆着「宝箱图 + 银币价」、**还没花银币**（第 154 批）。
+ *
+ * 用户原话：「前置宝箱可激活时 UI 也跳动提示（伴随镜头移动）」。
+ *
+ * 这一格在界面上的样子与「待激活的关卡承载格」是同一族（金底 + 银币 icon + 数字，
+ * 固定宝箱还多一颗宝箱图压在上面），但它**不进七档**：那张优先级的每一档都是用户逐条定的，
+ * 插一档进去会连「进领地停在哪一格」「打赢之后镜头去哪」一起改（见 `TERRITORY_HOME_FOCUS_TIER`
+ * 上面那段）。所以它只回答「这一格现在是不是该跳一下」，镜头由页面在
+ * **状态刚变**的那一拍带过去（`MainTerritoryMap.syncActivatableChests`）。
+ *
+ * 判据与 `siteTierOf` 的未解锁分支逐条同源（宝箱 + 非静默格 + 未解锁未领取 + 非前置卡住），
+ * 唯一多出来的一条是「非静默格」——兄弟格（同 `site.id` 的非锚点巡逻格）界面上没有宝箱图，
+ * 对它跳等于对空气跳。
+ */
+export function isTerritoryActivatableChest(
+    progress: ITerritoryHomeFocusQuery | null | undefined,
+    site: TerritorySite,
+    mutedCells: ReadonlySet<number>,
+): boolean {
+    if (!progress) return false;
+    if (!isTerritoryChestSite(site)) return false;
+    const cellId = site.cellId;
+    // `?.`：裸对象夹具 / 沙盒里 `TerritoryNodeUI` 可能整个没桩（退成 `{}`）⇒ 按"没有静默格"处理，
+    // 不许把整页渲染带崩（与本文件其它入口对老快照的处置同一口径）。
+    if (mutedCells?.has(cellId)) return false;
+    if (progress.isDisabled(cellId)) return false;
+    // 已通过（宝箱 = 已领取）之后没什么可做的了；已解锁的走「未打开的宝箱」那几条原有通道。
+    if (progress.isAreaPassed(cellId)) return false;
+    if (progress.isCellUnlocked(cellId)) return false;
+    return !progress.isPrerequisitePending(cellId);
+}
+
+/** 按 `cellId` 问「这一格是不是待激活宝箱」（镜头刚停过去时用一次，O(站点数)）。 */
+export function isTerritoryActivatableChestCell(input: ITerritoryHomeFocusInput, cellId: number): boolean {
+    if (!Number.isInteger(cellId) || cellId < 0) return false;
+    const progress = input.progress;
+    if (!progress) return false;
+    const sites = input.map.sites ?? EMPTY_SITES;
+    // 静默集合建一次就够（下面只查一格）；`sites` 为空时上面那条早退已经兜住。
+    for (let i = 0; i < sites.length; i++) {
+        if (sites[i].cellId !== cellId) continue;
+        return isTerritoryActivatableChest(progress, sites[i], territoryNodeMutedCells(sites));
+    }
+    return false;
 }
 
 /** 这一格在随机格候选里（且模型判定"现在就能开"）。 */

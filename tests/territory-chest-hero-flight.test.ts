@@ -44,6 +44,7 @@ import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox'
 
 const PAGE = 'assets/script/app/main/MainTerritoryMap.ts';
 const VIEW = 'assets/script/app/territory/view/TerritoryMapView.ts';
+const REWARD_FX = 'assets/script/app/territory/view/TerritoryRewardFxCoordinator.ts';
 const CHEST = 'assets/script/app/territory/view/TerritoryChestView.ts';
 
 const src = (path: string): string => readFileSync(path, 'utf8');
@@ -155,6 +156,7 @@ function loadChestViewClass(): any {
             if (id === '../model/TerritoryMonsterBoxSettle') return monsterBoxSettleModule;
             // 读条是独立 prefab（`TerritoryChestSettleBar.prefab`）上的组件；本夹具只测起飞钩子，不画条。
             if (id === './TerritoryChestSettleBarView') return { TerritoryChestSettleBarView: class {} };
+            if (id === './TerritoryChestSlotView') return { TerritoryChestSlotView: class {} };
             // 建筑归一宽度只影响 `CHEST_VISIBLE_WIDTH` 常量，本夹具不画箱体。
             if (id === './TerritoryStationView') return { BUILDING_VISIBLE_WIDTH: 84 };
             if (id === './TerritoryTheme') return { TERRITORY_CHEST_FX_COLORS: { ray: {}, stars: [], rainbow: [] } };
@@ -226,6 +228,16 @@ function fakeSlot(): any {
         opacity: { opacity: 255 },
         transform: {},
         label: { string: '' },
+        hide() {
+            this.node.active = false;
+        },
+        renderFly(x: number, y: number, scale: number, alpha: number, text: string) {
+            this.node.active = true;
+            this.node.setPosition(x, y);
+            this.node.setScale(scale);
+            this.opacity.opacity = alpha;
+            this.label.string = text;
+        },
     };
 }
 
@@ -283,6 +295,7 @@ function makeMapView(): any {
     view.activeHeroFlights = [];
     view.heroFlightPool = [];
     view.overlayHost = { isValid: true };
+    view.overlayInitialized = true;
     view.cellPointInOverlay = (cellId: number) => cellId < 0 ? null : { x: 0, y: 0 };
     view.captureChestCamera = () => {};
     view.syncInputLock = () => {};
@@ -351,6 +364,9 @@ test('★ 格心缺失 / 非法格子 / 空批次不挂待飞，换层会清掉�
     assert.equal(view.playChestOpen(327, 'weak', [], []), true);
     assert.equal(view.chestHeroFlight, null);
     view.chestView.isPlaying = false;
+    assert.equal(view.playChestOpen(327, 'weak', []), true, '省略 heroEntries 不得抛 TypeError');
+    assert.equal(view.chestHeroFlight, null);
+    view.chestView.isPlaying = false;
     assert.equal(view.playChestOpen(327, 'weak', [], entries), true);
     view.resetHeroFlights();
     assert.equal(view.chestHeroFlight, null, '换章 / 顶层宿主换层时一并作废');
@@ -403,16 +419,21 @@ test('★ 进度徽标：固定格开箱也走 presentRewards 的统一触发点
 
 test('★ 视图：起飞钩子只在建开箱表演时注册一次，失败 / 打断都清待飞', () => {
     const code = body(VIEW);
+    const fxCode = body(REWARD_FX);
     assert.match(methodBody(code, 'private ensureOverlayHost()'),
-        /this\.chestView\?\.setFlyStartHook\?\.\(\(\) => this\.launchChestHeroFlight\(\)\);/,
+        /this\.chestView\.setFlyStartHook\?\.\(\(\) => this\.launchChestHeroFlight\(\)\);/,
         '空壳夹具没有这个方法 ⇒ 必须可选调用，否则 VM 用例整片红');
     assert.match(methodBody(code, 'private launchChestHeroFlight()'),
-        /this\.playHeroRewardFlight\(pending\.cellId, pending\.entries\);/,
+        /this\.rewardFx\.launchChestFlight\(\(cellId, entries\) => this\.playHeroRewardFlight\(cellId, entries\)\);/,
         '固定格与随机格必须落在同一个飞行入口');
+    assert.match(methodBody(fxCode, 'launchChestFlight('),
+        /playFlight\(pending\.cellId, pending\.entries\);/);
     assert.match(methodBody(code, 'stopChestPlay()'),
         /this\.chestHeroFlight = null;/, '打断也要作废');
     assert.match(methodBody(code, 'private resetHeroFlights()'),
-        /this\.chestHeroFlight = null;/, '换章也要作废');
+        /this\.rewardFx\.reset\(\);/, '换章委托协作者作废');
+    assert.match(methodBody(fxCode, 'reset(): void'),
+        /this\.pendingChestFlight = null;/, '换章也要作废');
 });
 
 test('★ 开箱视图：起飞钩子由 spec.flyStart 驱动，本场只发一次且不晚于停播判据', () => {

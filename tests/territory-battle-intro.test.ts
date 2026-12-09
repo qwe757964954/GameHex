@@ -37,8 +37,12 @@ import {
     territoryBattleIntroOutFx,
     territoryBattleIntroOutFxAt,
     territoryBattleIntroPushPx,
+    TerritoryBattleIntroPhase,
+    stepTerritoryBattleIntro,
     type ITerritoryBattleIntroCover,
+    type ITerritoryBattleIntroTimeline,
 } from '../assets/script/app/territory/view/TerritoryBattleIntro';
+import * as TerritoryViewUtil from '../assets/script/app/territory/view/TerritoryViewUtil';
 
 /**
  * 「进入关卡战斗 / 匹配界面」的整页过场（需求 2026-11-02）：
@@ -420,6 +424,13 @@ class FakeNode {
         siblings.splice(index, 0, this);
     }
 
+    removeFromParent(): void {
+        if (!this.parent) return;
+        const index = this.parent.children.indexOf(this);
+        if (index >= 0) this.parent.children.splice(index, 1);
+        this.parent = null;
+    }
+
     addComponent(type: new (...args: never[]) => unknown): unknown {
         const component = new (type as new () => { node?: FakeNode })();
         component.node = this;
@@ -456,6 +467,10 @@ class FakeUITransform {
     width = 0;
     height = 0;
 
+    get isValid(): boolean {
+        return !!this.node?.isValid;
+    }
+
     setContentSize(width: number, height: number): void {
         this.width = width;
         this.height = height;
@@ -465,6 +480,10 @@ class FakeUITransform {
 class FakeUIOpacity {
     node: FakeNode | null = null;
     opacity = 255;
+
+    get isValid(): boolean {
+        return !!this.node?.isValid;
+    }
 }
 
 /** 引擎 `Color` 的最小实现（只需 `a` 通道 + `equals/set`，与 `UIRenderer.color` 同语义）。 */
@@ -485,11 +504,21 @@ class FakeColor {
         return !!other && this.r === other.r && this.g === other.g && this.b === other.b && this.a === other.a;
     }
 
-    set(other: FakeColor): void {
-        this.r = other.r;
-        this.g = other.g;
-        this.b = other.b;
-        this.a = other.a;
+    /** 与引擎一致：既接受 `Color` 也接受 `(r, g, b, a)` 四个分量。 */
+    set(other: FakeColor): void;
+    set(r: number, g: number, b: number, a: number): void;
+    set(r: FakeColor | number, g?: number, b?: number, a?: number): void {
+        if (typeof r === 'number') {
+            this.r = r;
+            this.g = g ?? 255;
+            this.b = b ?? 255;
+            this.a = a ?? 255;
+            return;
+        }
+        this.r = r.r;
+        this.g = r.g;
+        this.b = r.b;
+        this.a = r.a;
     }
 }
 
@@ -501,6 +530,10 @@ class FakeSprite {
     /** 与引擎默认一致（`SizeMode.TRIMMED`）：写成 0 会让"有没有设 CUSTOM"这条判据假绿。 */
     sizeMode = 1;
     private _color = new FakeColor();
+
+    get isValid(): boolean {
+        return !!this.node?.isValid;
+    }
 
     get color(): FakeColor {
         return this._color;
@@ -527,14 +560,102 @@ const fakeFrames = (count = 5, prefix = 'cloud_idle_'): FakeFrame[] =>
 
 const FAKE_CLOUD_FRAMES = fakeFrames();
 
+/** 云盖层容器 / 云朵预制体的替身（`TerritoryBattleCover` 只认 `instantiate` 出来的节点）。 */
+class FakePrefab {
+    constructor(private readonly make: () => FakeNode) {}
+}
+
+const makeCoverPrefabs = () => ({
+    layerPrefab: new FakePrefab(() => {
+        const node = new FakeNode('BattleIntroCover');
+        const transform = node.addComponent(FakeUITransform);
+        const opacity = node.addComponent(FakeUIOpacity);
+        const layer = node.addComponent(FakeCoverLayer);
+        layer.viewTransform = transform;
+        layer.layerOpacity = opacity;
+        return node;
+    }),
+    itemPrefab: new FakePrefab(() => {
+        const node = new FakeNode('CloudItem');
+        const sprite = node.addComponent(FakeSprite);
+        const viewTransform = node.addComponent(FakeUITransform);
+        const item = node.addComponent(FakeCloudItemView);
+        item.sprite = sprite;
+        item.viewTransform = viewTransform;
+        return node;
+    }),
+});
+
+class FakeCloudItemView {
+    isValid = true;
+    node: FakeNode | null = null;
+    sprite: FakeSprite | null = null;
+    viewTransform: FakeUITransform | null = null;
+
+    configureCover(
+        width: number,
+        height: number,
+        frame: unknown,
+        scaleX: number,
+        scaleY: number,
+        x: number,
+        y: number,
+        alpha: number,
+        tint: FakeColor,
+    ): void {
+        this.sprite!.trim = false;
+        this.sprite!.sizeMode = FakeSprite.SizeMode.CUSTOM;
+        this.sprite!.spriteFrame = frame;
+        this.viewTransform!.setContentSize(width, height);
+        this.node!.setScale(scaleX, scaleY, 1);
+        this.node!.setPosition(x, y, 0);
+        TerritoryViewUtil.applySpriteAlpha(this.sprite as never, alpha, tint as never);
+    }
+
+    setFrame(frame: unknown): void {
+        if (!this.sprite?.isValid) return;
+        if (this.sprite.spriteFrame !== frame) this.sprite.spriteFrame = frame;
+    }
+
+    setAlpha(alpha: number, tint: FakeColor): void {
+        TerritoryViewUtil.applySpriteAlpha(this.sprite as never, alpha, tint as never);
+    }
+
+    setPosition(x: number, y: number): void {
+        if (!this.node?.isValid) return;
+        if (this.node.position.x !== x || this.node.position.y !== y) this.node.setPosition(x, y, 0);
+    }
+}
+
+class FakeCoverLayer {
+    isValid = true;
+    node: FakeNode | null = null;
+    viewTransform: FakeUITransform | null = null;
+    layerOpacity: FakeUIOpacity | null = null;
+
+    resize(width: number, height: number): void {
+        this.viewTransform?.setContentSize(width, height);
+    }
+
+    setOpacity(alpha: number): void {
+        TerritoryViewUtil.applyUiOpacity(this.layerOpacity as never, alpha);
+    }
+
+    setVisible(visible: boolean): void {
+        if (this.node?.isValid) this.node.active = visible;
+    }
+}
+
 /** 把 `TerritoryBattleCover.ts` 转译后塞进沙箱（真代码，只有 `cc` 是桩）。 */
-function loadCoverClass(): new (host: FakeNode, frames?: readonly unknown[]) => {
+function loadCoverClass(): new (
+    host: FakeNode,
+    frames?: readonly unknown[],
+    prefabs?: ReturnType<typeof makeCoverPrefabs>,
+) => {
     setFrames(frames: readonly unknown[]): void;
     build(width: number, height: number): boolean;
     step(dt: number): void;
-    tick(dt: number): void;
     setBaseStep(step: number): void;
-    startRelease(): number;
     apply(spread: number, opacity: number, release?: number): void;
     clear(): void;
     destroy(): void;
@@ -561,6 +682,8 @@ function loadCoverClass(): new (host: FakeNode, frames?: readonly unknown[]) => 
                     Color: FakeColor,
                     UIOpacity: FakeUIOpacity,
                     UITransform: FakeUITransform,
+                    Prefab: FakePrefab,
+                    instantiate: (prefab: FakePrefab) => (prefab as unknown as { make(): FakeNode }).make(),
                 };
             }
             // 曲线 / 云团用**真模块**：模型改了这里立刻跟着变，不抄常量。
@@ -578,6 +701,10 @@ function loadCoverClass(): new (host: FakeNode, frames?: readonly unknown[]) => 
                     territoryBattleIntroInFx,
                 };
             }
+            // 视图工具同样是真代码（只依赖纯 TS），沙箱里直接用。
+            if (id.endsWith('/TerritoryViewUtil')) return TerritoryViewUtil;
+            if (id.endsWith('/TerritoryBattleCoverLayer')) return { TerritoryBattleCoverLayer: FakeCoverLayer };
+            if (id === './TerritoryCloudItemView') return { TerritoryCloudItemView: FakeCloudItemView };
             // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：本夹具不演这段，给个空壳即可。
             if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
             throw new Error(`Unexpected dependency: ${id}`);
@@ -591,7 +718,7 @@ function makeCover(
 ): { host: FakeNode; cover: ReturnType<typeof loadCoverClass> extends new (h: FakeNode, f?: readonly unknown[]) => infer T ? T : never } {
     const CoverClass = loadCoverClass();
     const host = new FakeNode('TerritoryOverlay');
-    return { host, cover: new CoverClass(host, frames) };
+    return { host, cover: new CoverClass(host, frames, makeCoverPrefabs()) };
 }
 
 test('★★★`apply` 写出来的位置 = 云团 × spread、逐朵 alpha = 各自浓度，整层只有一个 UIOpacity', () => {
@@ -811,19 +938,22 @@ test('★★★方向表：四个方向都有意义，节点名不重复，且�
 
 test('★★★地图侧：起演必须锁输入 + 盖层用**注入的云帧**，且 `cameraBusy` 认得这套过场', () => {
     const source = stripped(MAP_VIEW);
+    const ensure = source.slice(source.indexOf('private ensureBattleCoverReady'), source.indexOf('beginBattleIntro(): boolean'));
     const begin = source.slice(source.indexOf('beginBattleIntro(): boolean'), source.indexOf('applyBattleIntro('));
     assert.ok(begin.includes('this.syncInputLock()'), '过场期间地图不许拖（拖着走格心就对不上了）');
-    assert.ok(begin.includes('this.battleCloudFrames'),
+    assert.ok(ensure.includes('this.battleCloudFrames'),
         '盖层的帧必须来自注入（`setBattleCloudFrames`）—— 页面异步加载，视图不许自己去 load');
     assert.ok(!begin.includes('clouds.') && !begin.includes('idleSpriteFrame'),
         '盖层不许借**地图**那套未解锁云（`clouds`）：那套按解锁进度一朵朵盖格子，状态全归它管');
     // 帧可能晚到（异步加载）⇒ 每次起演都重贴一次，别只信构造时那一份。
-    assert.ok(begin.includes('setFrames(this.battleCloudFrames)'), '已建过层时要补帧，否则资源晚到就永远没图');
+    assert.ok(ensure.includes('setFrames(this.battleCloudFrames)'), '已建过层时要补帧，否则资源晚到就永远没图');
+    // 舞台由 prefab 绑定注入：视图不再自己在运行期 addComponent。
+    assert.ok(ensure.includes('this.battleCoverPrefab') && ensure.includes('this.cloudItemPrefab'),
+        '云盖层 / 云朵必须来自 prefab 绑定');
+    assert.equal(source.includes('addComponent(UIOpacity)'), false, '不透明度归 prefab，视图只取');
     assert.ok(begin.includes('if (!this.chestCameraActive) this.captureChestCamera(center)'),
         '基准只量一次：已经推过镜再量会把地图停在被推过的位置');
     // 🔴 半截状态守卫：过场在演时不许 `update` 里的收尾把地图还原。
-    //    表达式活在 `cameraBusyLocked` 里（`update` 只剩一句 `const cameraBusy = this.cameraBusyLocked;`），
-    //    所以要顺着 getter 看它认不认这套过场。
     const update = source.slice(source.indexOf('update(dt: number): void'));
     assert.ok(update.includes('const cameraBusy = this.cameraBusyLocked;'),
         '`update` 必须先取那唯一一份"镜头在忙"的判据');
@@ -840,8 +970,9 @@ test('★★★地图侧：起演必须锁输入 + 盖层用**注入的云帧**�
 
 test('★★★没有云就不演：云盖层一朵都建不出来时，整页过场必须放弃（否则露一片空底色）', () => {
     const source = stripped(MAP_VIEW);
+    const ensure = source.slice(source.indexOf('private ensureBattleCoverReady'), source.indexOf('beginBattleIntro(): boolean'));
     const begin = source.slice(source.indexOf('beginBattleIntro(): boolean'), source.indexOf('applyBattleIntro('));
-    assert.ok(begin.includes('this.battleCover.count > 0'), '必须检查云盖层真的建出了云');
+    assert.ok(ensure.includes('this.battleCover.count <= 0'), '必须检查云盖层真的建出了云');
     assert.ok(begin.includes('this.restoreChestCamera()'), '放弃时要把已经量过的镜头基准清掉');
     // 放弃必须在"锁输入 / 标记在演"之前：否则会留下一个锁着、却没人推进的页面
     assert.ok(begin.indexOf('return false') < begin.indexOf('this.syncInputLock()'),
@@ -850,18 +981,20 @@ test('★★★没有云就不演：云盖层一朵都建不出来时，整页�
         '同理，也不能先把"在演"的标志立起来');
 });
 
-test('★★★页面侧：`out → hold → in` 三段真的接上了，且 `in` 段只跳一次', () => {
+test('★★★页面侧：过场交给纯状态机推进，且 `in` 段只跳一次', () => {
     const source = stripped(PAGE);
     const update = source.slice(source.indexOf('    update(dt: number): void'), source.indexOf('private startBattleIntro'));
-    assert.ok(update.includes("intro.phase === 'out'"), '缺 out 段');
-    assert.ok(update.includes("intro.phase === 'hold'"), '缺 hold 段（"云层静止等回包"就是这一段）');
-    assert.ok(update.includes('territoryBattleIntroHoldFx()'), 'hold 的定格帧要显式写一次');
-    assert.ok(update.includes('TERRITORY_BATTLE_INTRO_HOLD_MAX_SECONDS'), 'hold 必须有超时兜底，否则整页卡死');
+    assert.ok(update.includes('stepTerritoryBattleIntro(intro'), '三段时序必须交给纯状态机（可脱引擎单测）');
+    assert.ok(update.includes('result.handover'), '切场交接那条出口必须显式处理');
+    assert.ok(update.includes('result.shouldNavigate'), '`in` 段的跳转时机由状态机返回');
     assert.ok(update.includes('intro.navigated'), '跳转必须只发生一次');
-    assert.ok(update.includes('this.commitBattleNav(intro.nav)'), '`in` 段该跳的是记下来的那条去向');
+    assert.ok(update.includes('this.commitBattleNav(nav)'), '`in` 段该跳的是记下来的那条去向');
     // `out` 段到达回包时**不许**立刻切 `in`：云还没盖住就散开，等于什么也没发生
     const release = source.slice(source.indexOf('releaseBattleIntro('), source.indexOf('finishBattleIntro('));
-    assert.ok(!release.includes("phase = 'in'"), '回包到达只许记下来，切段由 update 按阶段决定');
+    assert.ok(!release.includes('TerritoryBattleIntroPhase.In'), '回包到达只许记下来，切段由状态机按阶段决定');
+    // 纯状态机本身：hold 才有超时兜底，`in` 走完只回 finished 一次。
+    assert.ok(stripped(INTRO_MODEL).includes('TERRITORY_BATTLE_INTRO_HOLD_MAX_SECONDS'),
+        'hold 必须有超时兜底，否则整页卡死');
 });
 
 test('★★★谁起演、谁收工：开战请求在途就起、被拒/超时立刻复位', () => {
@@ -900,18 +1033,18 @@ test('★★★跳转之后**不许把主界面弹回来**：预加载还没完�
         '兜底时限必须明显长于散场时长');
 });
 
-test('★★★给 HUD 的 `UIOpacity` 归 prefab：过场只取不补', () => {
+test('★★★给 HUD 的 `UIOpacity` 归 prefab：过场只收引用、不查不补', () => {
     const source = stripped(PAGE);
     // `tests/territory-page-split.test.ts` 的架构守卫：页面上出现这两个就红。
     for (const banned of ['new Node(', 'addComponent(']) {
         assert.equal(source.includes(banned), false, `页面里出现了 ${banned}（应交给视图层 / prefab）`);
     }
     const hud = readFileSync(HUD_VIEW, 'utf8');
-    assert.ok(hud.includes('node.getComponent(UIOpacity)'), '视图层只取节点上已有的 UIOpacity');
-    assert.equal(hud.includes('addComponent(UIOpacity)'), false, '挂载时不许顺手补组件（结构归 prefab）');
-    assert.ok(hud.includes('if (!opacity) return null;'), '节点没有 UIOpacity 就跳过这一件');
+    assert.equal(hud.includes('getComponent('), false, '视图层不再拿节点查组件：UIOpacity 由 prefab 绑定传入');
+    assert.equal(hud.includes('addComponent('), false, '也不许顺手补组件（结构归 prefab）');
+    assert.ok(hud.includes('opacity?.isValid'), '节点没有 UIOpacity 就跳过这一件');
     assert.ok(hud.includes('node.setPosition(handle.base)'), '收工必须回到基准位置，不是回 (0,0)');
-    assert.ok(hud.includes('handle.opacity.opacity = 255'), '收工把透明度写回 255');
+    assert.ok(hud.includes('applyUiOpacity(handle.opacity, 1)'), '收工把透明度写回 1');
 });
 
 test('★★★过场点名的 HUD 在 prefab 上都有 UIOpacity（acquire 不会再补）', () => {
@@ -1151,7 +1284,7 @@ test('★★兜底定时器只留一条死局：正常失败走落定回调，�
         '兜底窗口要长于一次 `in`，否则正常的慢切换会被它误伤');
 });
 
-test('★★★跨流程交接：`setBaseStep` 接着同一步、`startRelease` 之后自己散完并藏起来', () => {
+test('★★★跨流程交接：`setBaseStep` 接着同一步，散场由宿主按 `in` 曲线逐帧写入', () => {
     const { cover } = makeCover();
     assert.equal(cover.build(750, 1334), true);
     const layer = cover.layerNode;
@@ -1161,14 +1294,13 @@ test('★★★跨流程交接：`setBaseStep` 接着同一步、`startRelease` 
         (layer.children[index].getComponent(FakeSprite) as FakeSprite).spriteFrame;
 
     // ① 步进可以"接着走"：领地页切走时走到第几步，匹配页就从第几步开始。
-    //    不接的话，切过去那一帧每朵云的形态会同时换一次 —— 整屏"抖一下"。
     cover.setBaseStep(3);
     assert.equal(cover.frameStep, 3);
     for (let index = 0; index < puffs.length; index += 1) {
         const expected = FAKE_CLOUD_FRAMES[(3 + puffs[index].frame) % FAKE_CLOUD_FRAMES.length];
         assert.equal(frameOf(index), expected, `第 ${index} 朵没接上步进`);
     }
-    // 全域步进无浮点下溢丢步（重点覆盖 15, 27, 30, 54, 60 等易发生 2.7 / 0.18 = 14.999999999999998 截断的数值）
+    // 全域步进无浮点下溢丢步（2.7 / 0.18 = 14.999999999999998 这类截断）。
     for (const testStep of [15, 27, 30, 54, 60]) {
         cover.setBaseStep(testStep);
         assert.equal(cover.frameStep, testStep, `步进 ${testStep} 发生了浮点丢步`);
@@ -1176,16 +1308,18 @@ test('★★★跨流程交接：`setBaseStep` 接着同一步、`startRelease` 
     cover.setBaseStep(NaN);
     assert.equal(cover.frameStep, 0, '脏步进当 0');
 
-    // ② 散场自驱：返回"过多久该发起跳转"（散到 60% 切场景，最后 40% 与战场首帧重叠）
+    // ② 散场不再是盖层自驱：宿主按 `territoryBattleIntroInFx` 每帧喂 apply。
     cover.apply(1, 1, 0);
-    assert.equal(cover.startRelease(),
-        TERRITORY_BATTLE_INTRO_IN_SECONDS * TERRITORY_BATTLE_INTRO_NAVIGATE_RATIO);
-    cover.tick(TERRITORY_BATTLE_INTRO_IN_SECONDS * 0.5);
+    const half = territoryBattleIntroInFx(TERRITORY_BATTLE_INTRO_IN_SECONDS * 0.5);
+    cover.apply(half.coverSpread, half.coverOpacity, half.coverRelease);
     assert.ok(Math.abs(layer.children[0].position.x) > Math.abs(Math.round(puffs[0].x)),
         '散场时云必须往外走');
 
-    // ③ 走完必须自己藏起来：否则匹配页上会永远挂着一屏云（那时已经没有界面盖着它了）
-    for (let index = 0; index < 40; index += 1) cover.tick(1 / 60);
+    // ③ 走完由宿主 `clear()` 收掉（盖层不再自己判 finished）。
+    const done = territoryBattleIntroInFx(TERRITORY_BATTLE_INTRO_IN_SECONDS);
+    assert.equal(done.done, true);
+    cover.apply(done.coverSpread, done.coverOpacity, done.coverRelease);
+    cover.clear();
     assert.equal(layer.active, false, '散完没藏起来');
 });
 
@@ -1227,4 +1361,136 @@ test('★前奏起手必须立起 battlePrelude（迟到回包的并发判据就
     const end = source.indexOf('private stepBattlePrelude');
     assert.ok(start > 0 && end > start, '找不到 beginBattlePrelude 的实现');
     assert.ok(source.slice(start, end).includes('this.battlePrelude = {'), '前奏在跑要能挡住迟到回包');
+});
+
+test('★★★setFrames([]) 释放持有的帧引用并清空节点 spriteFrame', () => {
+    const frames = fakeFrames(3);
+    const { cover } = makeCover(frames);
+    assert.equal(cover.build(750, 1334), true);
+    const layer = cover.layerNode;
+    assert.ok(layer);
+    assert.ok(frames.every((f) => f.refs === 1), '构造后每帧都应 addRef');
+    cover.setFrames([]);
+    assert.ok(frames.every((f) => f.refs === 0), '传空帧数组后必须 decRef 归零');
+    for (const child of layer.children) {
+        const sprite = child.getComponent(FakeSprite) as FakeSprite;
+        assert.equal(sprite.spriteFrame, null, '节点上的已释放帧引用必须清空');
+    }
+    assert.equal(layer.active, false, '传空帧数组必须隐藏盖层');
+});
+
+test('★★★stepTerritoryBattleIntro 状态机：out -> hold -> handover / in -> navigate -> done', () => {
+    const makeTimeline = (): ITerritoryBattleIntroTimeline => ({
+        phase: TerritoryBattleIntroPhase.Out,
+        elapsed: 0,
+        held: 0,
+        waited: 0,
+        navigated: false,
+    });
+
+    // ① 没拿到 nav 时从 Out 进入 Hold，达到上限报错超时。
+    const tHold = makeTimeline();
+    const outEnd = stepTerritoryBattleIntro(tHold, TERRITORY_BATTLE_INTRO_OUT_SECONDS, {
+        hasNav: false,
+        isHandover: false,
+        ready: false,
+    });
+    assert.equal(outEnd.enterHold, true);
+    assert.equal(tHold.phase, TerritoryBattleIntroPhase.Hold);
+    const waitStep = stepTerritoryBattleIntro(tHold, TERRITORY_BATTLE_INTRO_HOLD_MAX_SECONDS, {
+        hasNav: false,
+        isHandover: false,
+        ready: false,
+    });
+    assert.equal(waitStep.timedOutHold, true);
+
+    // ② 拿到 handover 路由时，Hold 直接交接不进 In。
+    const tHandover = makeTimeline();
+    stepTerritoryBattleIntro(tHandover, TERRITORY_BATTLE_INTRO_OUT_SECONDS, {
+        hasNav: false,
+        isHandover: false,
+        ready: false,
+    });
+    const handed = stepTerritoryBattleIntro(tHandover, 0.016, {
+        hasNav: true,
+        isHandover: true,
+        ready: false,
+    });
+    assert.equal(handed.handover, true);
+    assert.equal(tHandover.phase, TerritoryBattleIntroPhase.Done);
+
+    // ③ 普通直进关：ready 后进 In，越过阈值触发 navigate 一次，末帧 finished。
+    const tIn = makeTimeline();
+    stepTerritoryBattleIntro(tIn, TERRITORY_BATTLE_INTRO_OUT_SECONDS, {
+        hasNav: false,
+        isHandover: false,
+        ready: false,
+    });
+    stepTerritoryBattleIntro(tIn, 0.016, { hasNav: true, isHandover: false, ready: true });
+    assert.equal(tIn.phase, TerritoryBattleIntroPhase.In);
+    const firstNav = stepTerritoryBattleIntro(tIn, TERRITORY_BATTLE_INTRO_IN_SECONDS * TERRITORY_BATTLE_INTRO_NAVIGATE_RATIO + 0.01, {
+        hasNav: true,
+        isHandover: false,
+        ready: true,
+    });
+    assert.equal(firstNav.shouldNavigate, true);
+    const secondFrame = stepTerritoryBattleIntro(tIn, 0.01, {
+        hasNav: true,
+        isHandover: false,
+        ready: true,
+    });
+    assert.equal(secondFrame.shouldNavigate, false, 'navigate 只能触发一次');
+    const finalFrame = stepTerritoryBattleIntro(tIn, TERRITORY_BATTLE_INTRO_IN_SECONDS, {
+        hasNav: true,
+        isHandover: false,
+        ready: true,
+    });
+    assert.equal(finalFrame.finished, true);
+    assert.equal(tIn.phase, TerritoryBattleIntroPhase.Done);
+});
+
+test('★★★进战过场与切章转场互斥，且宿主/UI 引用来自 prefab 绑定', () => {
+    const mapView = stripped(MAP_VIEW);
+    const beginIntro = mapView.slice(mapView.indexOf('beginBattleIntro(): boolean'), mapView.indexOf('applyBattleIntro('));
+    assert.ok(
+        beginIntro.includes('this.chapterSwitchCoverOwned || this.chapterSwitchActive'),
+        '切章转场占用期间禁止抢起进战过场',
+    );
+    const pageSource = stripped(PAGE);
+    const matchIntro = pageSource.slice(pageSource.indexOf('playMatchingIntro('), pageSource.indexOf('private shouldAbortMatchingIntro'));
+    assert.ok(matchIntro.includes('this.chapterSwitch'), '页面侧切章转场中不启匹配过场');
+
+    // 验证新抽取的 prefab 属性真实写入序列化文件，避免运行期回退 getComponent / getChildByName。
+    const tabBtn = readFileSync('assets/resources/ui/common/TabButton.prefab', 'utf8');
+    assert.ok(tabBtn.includes('"iconTransform"'), 'TabButton.prefab 必须绑定 iconTransform');
+    const taskEntry = readFileSync('assets/resources/ui/MainTask/MainTaskEntry.prefab', 'utf8');
+    assert.ok(taskEntry.includes('"viewTransform"'), 'MainTaskEntry.prefab 必须绑定 viewTransform');
+    const mainRoot = readFileSync(MAIN_ROOT_PREFAB, 'utf8');
+    assert.ok(mainRoot.includes('"navBarOpacity"') && mainRoot.includes('"heroTabButton"') && mainRoot.includes('"redDotLayer"'),
+        'MainRoot.prefab 必须绑定 navBarOpacity、heroTabButton 与 redDotLayer');
+    const arenaRoot = readFileSync(ARENA_PREFAB, 'utf8');
+    assert.ok(arenaRoot.includes('"mainTaskEntryView"') && arenaRoot.includes('"chestBlankCatcher"')
+        && arenaRoot.includes('"chestToggleTransform"') && arenaRoot.includes('"chestToggleSprite"'),
+        'ArenaRoot.prefab 必须绑定 mainTaskEntryView、chestBlankCatcher 与 chestToggle 相关引用');
+    const matchingRoot = readFileSync('assets/resources/ui/matching/MatchingRoot.prefab', 'utf8');
+    assert.ok(matchingRoot.includes('"battleCoverPrefab"'), 'MatchingRoot.prefab 必须绑定 battleCoverPrefab');
+    assert.ok(!matchingRoot.includes('"battleCoverOverlayPrefab"'), 'battleCoverOverlayPrefab 已合入 TerritoryBattleCover.prefab');
+    const battleCover = readFileSync('assets/resources/ui/main/TerritoryBattleCover.prefab', 'utf8');
+    assert.ok(battleCover.includes('"d46a2f+BslKL4VNttWyVwcT"'), 'TerritoryBattleCover.prefab 必须挂入 TerritoryBattleCoverOverlay');
+    const cloudItem = readFileSync('assets/resources/ui/main/TerritoryCloudItem.prefab', 'utf8');
+    assert.ok(cloudItem.includes('"viewTransform"') && cloudItem.includes('"sprite"'), 'TerritoryCloudItem.prefab 必须绑定 viewTransform 与 sprite');
+    const hexPrefab = readFileSync('assets/resources/ui/territory/TerritoryHex.prefab', 'utf8');
+    assert.ok(hexPrefab.includes('"groundSprite"') && hexPrefab.includes('"frameOpacity"'), 'TerritoryHex.prefab 必须绑定 TerritoryHexItem 引用');
+    const mainMapPrefab = readFileSync('assets/resources/ui/main/MainTerritoryMap.prefab', 'utf8');
+    assert.ok(mainMapPrefab.includes('"amountLabel"') && mainMapPrefab.includes('"chestView"'),
+        'MainTerritoryMap.prefab 必须内联 TerritoryChest（含 TerritoryChestSlotView.amountLabel）并绑定 chestView');
+    const chestOpenPrefab = readFileSync('assets/resources/ui/territory/TerritoryChestOpen.prefab', 'utf8');
+    assert.ok(chestOpenPrefab.includes('"rootTransform"') && chestOpenPrefab.includes('"cardsLayout"'),
+        'TerritoryChestOpen.prefab 必须绑定 TerritoryChestOpenRow 及布局/宝箱组件引用');
+    const stationPrefab = readFileSync('assets/resources/ui/territory/TerritoryStation.prefab', 'utf8');
+    assert.ok(stationPrefab.includes('"iconOpacity"') && stationPrefab.includes('"badgeLabelTransform"'),
+        'TerritoryStation.prefab 必须绑定预置透明度与 BadgeLabel 变换');
+    const boxPanelPrefab = readFileSync('assets/resources/ui/territory/TerritoryMonsterBoxPanel.prefab', 'utf8');
+    assert.ok(boxPanelPrefab.includes('"chestTransform"') && boxPanelPrefab.includes('"battleSprite"') && boxPanelPrefab.includes('"upgradeSprite"'),
+        'TerritoryMonsterBoxPanel.prefab 必须绑定 chestTransform、battleSprite 与 upgradeSprite');
 });

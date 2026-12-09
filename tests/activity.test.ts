@@ -113,15 +113,6 @@ import {
 } from '../assets/script/app/common/ResTypes';
 import { resolveRewardIconRef } from '../assets/script/app/common/RewardIcon';
 import { RESOURCE_ICON_ART_ROOT } from '../assets/script/app/ArtPaths';
-import {
-    ACTIVITY_JUMP_ROUTES,
-    JUMP_TYPE,
-    activityJumpLabel,
-    activityJumpTargetIds,
-    activityJumpTargets,
-    hasActivityJumpRoute,
-    resolveActivityJump,
-} from '../assets/script/app/activity/ActivityJumpTable';
 import { assetPath } from './helpers/asset-paths';
 
 // ============================================================
@@ -979,7 +970,7 @@ test('C. 文案常量与 FGUI 原稿一致（标题 / 周活跃 / 按钮）', ()
     assert.equal(ACTIVITY_TEXTS.taskTaken, '已领取');
     assert.equal(ACTIVITY_TEXTS.taskGoto, '前往');
     assert.equal(ACTIVITY_TEXTS.taskProgress, '({0}/{1})');
-    for (const key of ['empty', 'offline', 'failed', 'gotoMissing', 'notOpen', 'boxMissing'] as const) {
+    for (const key of ['empty', 'offline', 'failed', 'notOpen', 'boxMissing'] as const) {
         assert.ok(ACTIVITY_TEXTS[key].length > 0, `${key} 是空文案`);
     }
 });
@@ -1339,199 +1330,10 @@ test('D. ⚠️ 宝箱点击：可领取才领，否则弹预览（老端 `box.s
 
 test('D. 文案：宝箱空奖励提示', () => {
     assert.equal(ACTIVITY_TEXTS.boxRewardEmpty, '该宝箱暂无奖励');
-    assert.equal(ACTIVITY_TEXTS.gotoMissing, '该功能暂未开放');
 });
 
-// ============================================================
-// E. 前往跳转（`ActivityJumpTable` 纯表 + `ActivityJump` 执行层）
-// ============================================================
-//
-// 老端「前往」= `CtrlJumpView.JumpType(ref.goto)`（`ViewJump.ts` 的 `switch`，
-// 其中 HERO/FIGHT/ARMY/SHOP/LEAGUE 走 `default` → `LayerMainMenu` 的 `"Jump"` 事件，
-// 那五个是切**主界面底栏**页）。本端按同一张枚举路由到**确实存在**的页面，
-// 其余一律提示「该功能暂未开放」—— 不静默失败。
-
-test('E. ⚠️ JUMP_TYPE 数值与老端 ModelJump.ts 逐字一致', () => {
-    // 值是**配置表里的数字**（dayChallengeActTask.goto / taskUnion.goto），
-    // 重排会让「前往」跳到别的系统上，且不报错。
-    assert.equal(JUMP_TYPE.None, 0);
-    assert.equal(JUMP_TYPE.Hero, 1);
-    assert.equal(JUMP_TYPE.Fight, 2);
-    assert.equal(JUMP_TYPE.EquipBuild, 3);
-    assert.equal(JUMP_TYPE.MilitiaAttr, 4);
-    assert.equal(JUMP_TYPE.Army, 5);
-    assert.equal(JUMP_TYPE.EquipUplv, 6);
-    assert.equal(JUMP_TYPE.FastFight, 7);
-    assert.equal(JUMP_TYPE.Shop, 8);
-    assert.equal(JUMP_TYPE.Hang, 9);
-    assert.equal(JUMP_TYPE.League, 10);
-    assert.equal(JUMP_TYPE.LeagueShop, 11);
-    assert.equal(JUMP_TYPE.LeagueDonate, 12);
-    assert.equal(JUMP_TYPE.DayChallenge, 13);
-    assert.equal(JUMP_TYPE.ShenYuan, 14);
-    assert.equal(JUMP_TYPE.EquipDestroy, 15);
-    assert.equal(JUMP_TYPE.EquipInstance, 16);
-    assert.equal(JUMP_TYPE.CityBuild, 17);
-    assert.equal(JUMP_TYPE.General, 18);
-    assert.equal(JUMP_TYPE.Advisor, 19);
-    assert.equal(JUMP_TYPE.GuardJianGe, 20);
-    assert.equal(JUMP_TYPE.PleasGod, 21);
-    assert.equal(JUMP_TYPE.Rank, 22);
-    assert.equal(JUMP_TYPE.FirstCharge, 23);
-    assert.equal(JUMP_TYPE.BattleToken, 24);
-    assert.equal(JUMP_TYPE.Guards, 25);
-    assert.equal(JUMP_TYPE.SpinActivity, 26);
-    // 全枚举 0..26 无空洞（数值枚举的 `Object.values` 会带成员名反查，只取数字）
-    assert.deepEqual(
-        Object.values(JUMP_TYPE)
-            .filter((value): value is number => typeof value === 'number')
-            .sort((a, b) => a - b),
-        Array.from({ length: 27 }, (_v, i) => i),
-    );
-});
-
-test('E. ⚠️ 已登记目标：往哪跳 + 怎么打开（stack / switch / self）', () => {
-    // `switch` = 切 tab / 切流程 ⇒ 必须先关发起页，否则弹窗盖住新页面（看着像没反应）
-    for (const [goto, target] of [
-        [JUMP_TYPE.Hero, 'roleMain'],
-        [JUMP_TYPE.Fight, 'arenaTab'],
-        [JUMP_TYPE.EquipBuild, 'roleMain'],
-        [JUMP_TYPE.FastFight, 'matching'],
-    ] as const) {
-        const route = resolveActivityJump(goto);
-        assert.ok(route, `goto=${goto} 没登记`);
-        assert.equal(route!.kind, 'switch', `goto=${goto} 必须是 switch`);
-        assert.equal(route!.target, target, `goto=${goto} 的目标错了`);
-    }
-
-    // `stack` = 弹窗目标，叠在发起页之上（关掉目标就回到每日任务）
-    for (const [goto, target] of [
-        [JUMP_TYPE.Hang, 'hang'],
-        [JUMP_TYPE.LeagueShop, 'leagueShop'],
-        [JUMP_TYPE.LeagueDonate, 'leagueDonate'],
-        [JUMP_TYPE.BattleToken, 'battleToken'],
-    ] as const) {
-        const route = resolveActivityJump(goto);
-        assert.ok(route, `goto=${goto} 没登记`);
-        assert.equal(route!.kind, 'stack', `goto=${goto} 必须是 stack`);
-        assert.equal(route!.target, target, `goto=${goto} 的目标错了`);
-    }
-
-    // 每日挑战就是本页 ⇒ self（不关窗、不做动作）
-    const self = resolveActivityJump(JUMP_TYPE.DayChallenge);
-    assert.ok(self, 'goto=13 没登记');
-    assert.equal(self!.kind, 'self');
-    assert.equal(self!.target, 'self');
-});
-
-test('E. ⚠️ 装备强化（3）不能接 CardUpgradePage —— 它要卡牌实例', () => {
-    // `CardUpgradePage.onOpen(userData)` 必须有卡牌实例，凭空打开拿不到数据。
-    // ⇒ 本端降级成「角色主界面（领地 tab，装备栏所在页）」，
-    //    这也正是老端那个「装备进化」浮层的常规入口（`TabRoleMain.ts:224`）。
-    const route = resolveActivityJump(JUMP_TYPE.EquipBuild);
-    assert.equal(route!.target, 'roleMain');
-    const upgradePage = readFileSync('assets/script/app/card/CardUpgradeModel.ts', 'utf8');
-    assert.ok(
-        /constructor\(private data: ICardUpgradeOpenData\)/.test(upgradePage),
-        'CardUpgradeModel 构造仍需要卡牌实例 —— 若改了这条降级口径也要一起复核',
-    );
-});
-
-test('E. ⚠️ 未登记 / 0 / 非法值一律不抛出，交给兜底提示', () => {
-    for (const bad of [0, -1, 4, 5, 6, 8, 10, 14, 99, Number.NaN, Number.POSITIVE_INFINITY]) {
-        assert.equal(resolveActivityJump(bad), null, `goto=${bad} 不该有目标`);
-        assert.equal(hasActivityJumpRoute(bad), false, `goto=${bad} 不该算已登记`);
-        assert.equal(activityJumpLabel(bad), '', `goto=${bad} 不该有可读名`);
-    }
-    // 取整口径：2.9 当 2 用（表里是整数，脏数据不该炸）
-    assert.equal(resolveActivityJump(2.9)?.target, 'arenaTab');
-});
-
-test('E. ⚠️ 表宽与 target 集合被钉住（顺手扩表要过这一关）', () => {
-    assert.deepEqual(activityJumpTargets(), [1, 2, 3, 7, 9, 11, 12, 13, 24]);
-    // 按 `goto` 升序去重后的 target 序（3 与 1 同目标，去重）
-    assert.deepEqual(
-        activityJumpTargetIds(),
-        ['roleMain', 'arenaTab', 'matching', 'hang', 'leagueShop', 'leagueDonate', 'self', 'battleToken'],
-    );
-    // 每条都要有可读名（日志 / 排障用），且不重复
-    const labels = activityJumpTargets().map((goto) => activityJumpLabel(goto));
-    assert.ok(labels.every((label) => label.length > 0), '有目标缺可读名');
-    assert.equal(new Set(labels).size, labels.length, '可读名重复了');
-});
-
-test('E. ⚠️ 真实表的每个 goto 都能落地（不是「该功能暂未开放」）', () => {
-    // 5 条任务的「前往」是用户**唯一**的行动路径：任何一条落到兜底提示就是个死按钮。
-    // 表改了 goto、或本端删了目标，这条立刻红。
-    for (const row of REAL_TASKS as { name: string; goto: number }[]) {
-        const route = resolveActivityJump(row.goto);
-        assert.ok(route, `「${row.name}」的 goto=${row.goto} 落到兜底提示（死按钮）`);
-    }
-    const gotos = [...new Set((REAL_TASKS as { goto: number }[]).map((row) => row.goto))].sort((a, b) => a - b);
-    assert.deepEqual(gotos, [1, 2, 3, 7], `每日任务的 goto 集合变了：${gotos.join(',')}`);
-});
-
-test('E. ⚠️ 执行层：每个 target 都有 opener（漏一个 = 点了没反应）', () => {
-    const src = readFileSync('assets/script/app/activity/ActivityJump.ts', 'utf8');
-    const block = /const ACTIVITY_JUMP_OPENERS[\s\S]*?\{([\s\S]*?)\n\};/.exec(src);
-    assert.ok(block, '读不到 ACTIVITY_JUMP_OPENERS 表');
-    const keys = [...block![1].matchAll(/^ {4}(\w+):/gm)].map((m) => m[1]);
-    assert.ok(keys.length > 0, 'opener 表是空的');
-    for (const target of activityJumpTargetIds()) {
-        assert.ok(keys.includes(target), `opener 表缺 ${target} —— 那张表会被类型强制穷尽，这里只是双保险`);
-    }
-    // `Record<ActivityJumpTarget, () => void>` 是穷尽性保障，别被改成宽松类型
-    assert.ok(
-        /Readonly<Record<ActivityJumpTarget, \(\) => void>>/.test(src),
-        'opener 表必须声明成 Record<ActivityJumpTarget, () => void>（漏项要编译期报错）',
-    );
-});
-
-test('E. ⚠️ 执行层：只有 switch 目标才关发起页；未登记走提示', () => {
-    const src = readFileSync('assets/script/app/activity/ActivityJump.ts', 'utf8');
-    const body = /export function gotoActivityTask\([\s\S]*?\n\}/.exec(src);
-    assert.ok(body, '读不到 gotoActivityTask 的实现体');
-    assert.ok(
-        /if \(route\.kind === ActivityJumpKind\.Switch\) dismiss\?\.\(\);/.test(body![0]),
-        '只有 switch 目标该关发起页 —— stack 目标要保留每日任务页（关掉目标就回到这里）',
-    );
-    // 关窗要在 open 之前：`matching` 那条会切流程，之后 `this` 已经销毁
-    assert.ok(
-        body![0].indexOf("dismiss?.()") < body![0].indexOf('ACTIVITY_JUMP_OPENERS[route.target]()'),
-        'dismiss 必须在 open 之前调用',
-    );
-    assert.ok(
-        /FW\.showTip\(ACTIVITY_TEXTS\.gotoMissing\)/.test(body![0]),
-        '未登记目标必须提示「该功能暂未开放」，不能静默 return',
-    );
-});
-
-test('E. ⚠️ 接线：`前往`走跳转路由，且切 tab 目标要关掉本页', () => {
+test('活动任务前往使用当前虚拟列表行的跳转编号', () => {
     const page = readFileSync('assets/script/app/activity/LayerActivityPage.ts', 'utf8');
-    assert.ok(/import \{ gotoActivityTask \} from '\.\/ActivityJump';/.test(page), '没引入跳转路由');
-    const gotoBranch = /if \(phase === ActivityTaskPhase\.Goto\) \{([\s\S]*?)\n {8}\}/.exec(page);
-    assert.ok(gotoBranch, "读不到 onRowAction 的 'goto' 分支");
-    assert.ok(
-        /gotoActivityTask\(row\.goto, \(\) => this\.close\(\)\)/.test(gotoBranch![1]),
-        "'goto' 分支必须走 gotoActivityTask，并把「关掉本页」作为 dismiss 传下去",
-    );
-    assert.ok(
-        !/ACTIVITY_TEXTS\.gotoMissing/.test(gotoBranch![1]),
-        "兜底提示已搬进 ActivityJump —— 分支里不该再自己 setHint(gotoMissing)",
-    );
-    // 参数必须是**从 this.rows 现取**的当前行（虚拟列表复用节点），别写成渲染时捕获的那份
-    assert.ok(
-        /const row = this\.rows\[index\]|this\.rows\[index\]/.test(page),
-        '跳转要用当前行的 goto，不是渲染时捕获的那份',
-    );
+    assert.match(page, /requestMainJump\(this, \{ goto: row\.goto \}\)/);
+    assert.match(page, /this\.rows\[index\]/);
 });
-
-test('E. ⚠️ MainTabHost 开了按 index 切 tab 的外部入口', () => {
-    const src = readFileSync('assets/script/app/main/MainTabHost.ts', 'utf8');
-    assert.ok(/switchToTab\(index: number\): void/.test(src), 'MainTabHost 缺 switchToTab(index)');
-    assert.ok(/switchToRoleMain\(\): void \{[\s\S]*?void this\.switchTab\(MainTab\.Role\)/.test(src),
-        'switchToRoleMain 必须切角色 tab（open.json 的 TabRoleMain 依赖它）');
-    const model = readFileSync('assets/script/app/main/MainTabModel.ts', 'utf8');
-    assert.match(model, /case MainTab\.Territory: return \{ kind: MainTabTarget\.Page, path: 'ui\/main\/ArenaRoot' \}/);
-});
-

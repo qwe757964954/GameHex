@@ -131,6 +131,35 @@ test('基地建造入口等服务端确认，队列取消用服务端实例ID，
     h.presenter.dispose();
 });
 
+test('空基地 = 还没落主城：`needsMainPlacement` 走自选基地；在建主城只画一个进度环', async () => {
+    const h = harness();
+    // 新号服务端还没落主城 —— 离线档会自动补一座，联机档必须由玩家自己放。
+    h.setReply(async () => ({ info: { builds: [], queues: [], unlockQueue: 1 } }));
+    await h.presenter.initializeSlg();
+    assert.equal(h.presenter.base.buildings.length, 0);
+    assert.equal(h.presenter.needsMainPlacement(), true);
+    assert.equal(h.presenter.plotCells().every((cell) => cell.slot === 'empty'), true);
+
+    // 主城进队列（服务端 `state = 1`）后就不该再要求重放：占地 3 格、只有锚点报在建。
+    h.setReply(async () => ({
+        info: {
+            // `state = 1` 表示在建：解析要求同时给 `finishTime`，否则整包被丢弃。
+            builds: [{ ...h.home, state: 1, finishTime: 1100 }],
+            queues: [{ queueId: 1, type: 1, buildInstId: ID }],
+            unlockQueue: 1,
+        },
+    }));
+    await h.repo.refreshBuildInfo();
+    assert.equal(h.presenter.needsMainPlacement(), false);
+    const cells = h.presenter.plotCells();
+    const mainCells = cells.filter((cell) => cell.buildingId === config.mainBuildingId);
+    assert.equal(mainCells.length, 3, '在建主城同样占 3 格');
+    const constructing = mainCells.filter((cell) => cell.slot === 'constructing');
+    assert.equal(constructing.length, 1, '进度环只画在锚点格');
+    assert.equal(constructing[0].hexId, constructing[0].anchorHexId);
+    h.presenter.dispose();
+});
+
 test('基地升级、移动、收取和队列解锁都走对应SLG请求并保留实例精度', async () => {
     const h = harness();
     await h.presenter.initializeSlg();
@@ -138,7 +167,7 @@ test('基地升级、移动、收取和队列解锁都走对应SLG请求并保�
     assert.equal(localId, ID, '展示直接使用服务端uint32实例，不再创建本地编号');
     h.setReply(async (name) => name === 'CmdSlgBuildUpgradeReqMsg'
         ? { build: { ...h.home, state: 2, finishTime: 1100 }, queue: { queueId: 1, type: 2, buildInstId: ID } }
-        : name === 'CmdSlgBuildMoveReqMsg' ? { build: { ...h.home, position: 3 } }
+        : name === 'CmdSlgBuildMoveReqMsg' ? { build: { ...h.home, position: 11 } }
             : name === 'CmdSlgBuildCollectReqMsg' ? { tlCmdGoods: [{ resId: 18501, number: '7' }] } : { unlockQueue: 2 });
     // 主城升 2 级要求「木材田-1 + 铁矿田-1 各 1 级」（策划表 `preBuild` 数组），
     // 这个假号的基地只有主城 ⇒ 本地规则就拦住，一条请求都不该发。
@@ -148,9 +177,9 @@ test('基地升级、移动、收取和队列解锁都走对应SLG请求并保�
     // 用全量确认升级完成后再移动。
     h.setReply(async () => ({ info: { builds: [h.home], queues: [], unlockQueue: 1 } }));
     await h.repo.refreshBuildInfo();
-    h.setReply(async (name) => name === 'CmdSlgBuildMoveReqMsg' ? { build: { ...h.home, position: 3 } }
+    h.setReply(async (name) => name === 'CmdSlgBuildMoveReqMsg' ? { build: { ...h.home, position: 11 } }
         : name === 'CmdSlgBuildCollectReqMsg' ? { tlCmdGoods: [{ resId: 18501, number: '7' }] } : { unlockQueue: 2 });
-    assert.equal((await h.presenter.requestMove(localId, 3)).ok, true);
+    assert.equal((await h.presenter.requestMove(localId, 11)).ok, true);
     assert.equal((await h.presenter.requestHarvest(localId)).ok, true);
     assert.equal((await h.presenter.requestUnlockBuildQueue()).ok, true);
     assert.equal(h.presenter.base.queueUnlocked, 2);

@@ -403,6 +403,8 @@ test('点击据点打开城池弹窗（PopupBase），占领者进弹窗，并�
     // 基地建筑改走贴底卡（非模态）：这里只跑城池链路，卡片渲染给个空桩即可。
     page.layout = { node: { children: [] }, renderPlotCard: () => undefined };
     (page as any).ready = true;
+    // 城池弹窗只在世界页出现；页面默认落基地（2026-12-08），这条链路要显式切到世界。
+    (page as any).mode = 'world';
     (page as any).selectedCityId = 101;
     EventMgr.instance.on(mvcEvents.BigMapUiEvent.Intent, (event: mvcEvents.IBigMapIntentEvent) => {
         if (event.intent.kind === 'worldTap') calls.push(event.intent.hexId);

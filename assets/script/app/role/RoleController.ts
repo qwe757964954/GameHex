@@ -14,6 +14,8 @@ import {
     type IRoleComposeView,
 } from './RoleComposeView';
 import { NetRequestStatus } from '../net/RequestGuard';
+import { FEATURE_LOCKED_TIP } from '../main/MainFeatureKeys';
+import type { FeatureLockState } from '../main/FeatureUnlock';
 
 export interface IRoleGemDialog {
     readonly title: string;
@@ -72,6 +74,17 @@ export class RoleController<T> extends ControllerBase {
     private selectedBag: RoleBagTabId = 1;
     private selectedSocket: IRoleGemSocket | null = null;
     private gemBusy = false;
+
+    /**
+     * 左侧导航的功能锁（`navId` → 锁 / 提示）。由组合层读 `open` 表后灌进来；
+     * 空 = 表还没到 ⇒ 一律按未锁（进页面由各页面自己的门槛兜底）。
+     */
+    private navFeatureLocks: ReadonlyMap<number, FeatureLockState> = new Map();
+
+    /** 组合层是读表的那一层；控制器只落状态并据此拦导航。 */
+    setNavFeatureLocks(locks: ReadonlyMap<number, FeatureLockState>): void {
+        this.navFeatureLocks = new Map(locks);
+    }
     private gemSession = 0;
     private gemFilter: { id: number; name: string } = { id: 0, name: ROLE_TEXTS.gemFilterAll };
     constructor(context: IControllerContext | (() => IControllerContext), private readonly options: IRoleControllerOptions<T>) {
@@ -134,6 +147,12 @@ export class RoleController<T> extends ControllerBase {
             return;
         }
         if (event.kind === RoleIntent.Bag) { this.selectBag(event.tab); return; }
+        // 左侧导航：功能没开放就只弹「解锁条件」，不进页面（与底栏锁格同一套 `open` 表口径）。
+        const lock = this.navFeatureLocks.get(event.navId);
+        if (lock?.locked) {
+            this.tip(lock.tip || FEATURE_LOCKED_TIP);
+            return;
+        }
         if (event.navId === 1) { this.emitOutput({ kind: RoleOutput.OpenSkin }); return; }
         if (event.navId === 2) { this.emitOutput({ kind: RoleOutput.OpenTalent }); return; }
         if (event.navId === 3) { this.emitOutput({ kind: RoleOutput.OpenMine }); return; }

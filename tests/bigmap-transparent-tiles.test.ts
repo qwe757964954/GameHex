@@ -106,8 +106,8 @@ function playerMarkerFixture() {
                 // 与 `addMarker` 的签名一致，免得以后再加位置逻辑时又踩一遍。
                 setPosition(x: number, y: number) { this.position = { x, y }; } },
             view: { hitArea: { height: 200 }, portrait: null,
-                setPortrait(frame: unknown) { this.portrait = frame; },
-                setStatusLine(text: string, y: number) { this.status = { text, y }; } },
+                setPortrait(frame: unknown, maxHeight?: number) { this.portrait = frame; this.maxHeight = maxHeight; },
+                setStatusLine(text: string) { this.status = text; } },
         });
     };
     view.applyMarker = (marker: { appearance?: unknown }, appearance: unknown) => { marker.appearance = appearance; };
@@ -175,6 +175,15 @@ test('136条驻守信息各自落在自己的 pos 格，不生成玩家基地，
     assert.equal(roles.map((marker) => marker.hexId).sort((a, b) => a - b).join(','),
         city.campRoles.map((role) => role.pos).sort((a, b) => a - b).join(','));
     assert.ok(roles.every((marker) => marker.cityId === 101), '角色归属跟着回包的城池记，不靠 pos 反推');
+    assert.ok(roles.every((marker) => marker.appearance.frame === view.art.home
+        && marker.appearance.width === geometry.BIGMAP_MARKER_BASE_WIDTH));
+    assert.equal(roles[0].appearance.level, '8');
+    assert.equal(roles[0].appearance.name, '驻守者');
+    assert.equal(roles[0].view.status, 'HP 100');
+    const rolePortrait = { name: 'role-portrait' };
+    view.setRolePortrait('1003', rolePortrait);
+    assert.equal(roles[0].view.portrait, rolePortrait);
+    assert.equal(roles[0].view.maxHeight, geometry.BIGMAP_TILE_HEIGHT);
     const marker = view.markers.find((marker) => marker.kind === 'city' && marker.id === 101);
     const frame = { name: 'first' };
     view.setRolePortrait('1002', { name: 'second' });

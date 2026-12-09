@@ -26,6 +26,8 @@ import {
     TERRITORY_CHAPTER_SWITCH_REVEAL_SECONDS,
     TERRITORY_CHAPTER_SWITCH_RISE_RATIO,
     TERRITORY_CHAPTER_SWITCH_WAIT_MAX_SECONDS,
+    TerritoryChapterSwitchPhase,
+    stepTerritoryChapterSwitch,
     territoryChapterSwitchCoverProgress,
     territoryChapterSwitchLeadProgress,
     territoryChapterSwitchReadyToReveal,
@@ -185,7 +187,7 @@ const MAP_VIEW = 'assets/script/app/territory/view/TerritoryMapView.ts';
 const CLOUD_VIEW = 'assets/script/app/territory/view/TerritoryCloudView.ts';
 const MODEL = 'assets/script/app/territory/application/TerritoryModel.ts';
 
-test('★★★页面：命令进来就起演；四段状态机里的判据都用了纯函数', () => {
+test('★★★页面：命令进来就起演；时间轴交给纯状态机，页面只执行副作用', () => {
     const page = read(PAGE);
     assert.match(page, /case TerritoryModelOutput\.ChapterSwitch: this\.beginChapterSwitch\(command\.fromChapterId, command\.toChapterId\); break;/);
 
@@ -194,46 +196,44 @@ test('★★★页面：命令进来就起演；四段状态机里的判据都�
     assert.match(beginBody, /territoryChapterSwitchWanted\(fromChapterId, toChapterId\)/, '同章不许白合拢一次云');
     assert.match(beginBody, /beginChapterSwitch\(\)/, '起手必须让地图视图把云盖层建出来');
     assert.match(beginBody, /territoryChapterSwitchRise\(height\)/, '落位距离按视口高度算');
-    // 2026-11-05：起手是**相机先行**，不是直接合拢。
-    assert.match(beginBody, /phase: 'lead'/, '第一段必须是相机先行，不许直接开始盖云');
-    assert.match(beginBody, /this\.writeChapterSwitchLead\(0\)/, '第一帧写"云在画面外、地图没动"的原样');
+    // 起手是**相机先行**，不是直接合拢；第一帧直接喂 0 读完无缝起手。
+    assert.match(beginBody, /phase: TerritoryChapterSwitchPhase\.Lead/, '第一段必须是相机先行，不许直接开始盖云');
+    assert.match(beginBody, /this\.stepChapterSwitch\(0\)/, '第一帧要写"云在画面外、地图没动"的原样');
 
     const stepAt = page.indexOf('    private stepChapterSwitch(step: number): void {');
     const stepBody = page.slice(stepAt, page.indexOf('\n    }\n', stepAt));
-    // 段序：lead 必须在 cover 之前，且 lead 走完才切 cover。
-    const leadAt = stepBody.indexOf("if (transition.phase === 'lead')");
-    const coverAt = stepBody.indexOf("if (transition.phase === 'cover')");
-    assert.ok(leadAt > 0, '没有相机先行段 ⇒ 云和位移又挤在一起了');
-    assert.ok(leadAt < coverAt, '先行段必须排在合拢段之前');
-    assert.match(stepBody.slice(leadAt, coverAt), /territoryChapterSwitchLeadProgress\(transition\.elapsed\)/);
-    assert.match(stepBody.slice(leadAt, coverAt), /this\.writeChapterSwitchLead\(progress\)/);
-    assert.match(stepBody.slice(leadAt, coverAt), /transition\.phase = 'cover';/);
-
-    assert.match(stepBody, /territoryChapterSwitchCoverProgress\(transition\.elapsed\)/);
-    assert.match(stepBody, /territoryChapterSwitchRevealProgress\(transition\.elapsed\)/);
-    assert.match(stepBody, /territoryChapterSwitchReadyToReveal\(this\.lastRenderedChapter, transition\.to\)/,
-        '揭幕必须看"已渲染的章号"，否则会在旧图上揭幕');
-    assert.match(stepBody, /TERRITORY_CHAPTER_SWITCH_WAIT_MAX_SECONDS/, '等加载必须有超时收场');
+    assert.match(stepBody, /stepTerritoryChapterSwitch\(/, '四段时序必须交给纯状态机（可脱引擎单测）');
+    assert.match(stepBody, /result\.mapOffsetY/, '位移由状态机返回，页面只负责写');
+    assert.match(stepBody, /result\.coverFx/, '云参数由状态机返回');
+    assert.match(stepBody, /result\.endReason/, '收场原因由状态机返回');
     assert.match(stepBody, /this\.endChapterSwitch\(\)/);
     // `update` 里必须真的推进它，否则永远停在合拢第一帧。
     assert.match(page, /if \(this\.chapterSwitch\) \{\n            this\.stepChapterSwitch\(step\);/);
 });
 
-test('★★★页面：先行段只有位移（云还在画面外），合拢段相机停下不动', () => {
-    const page = read(PAGE);
-    const lead = page.slice(page.indexOf('    private writeChapterSwitchLead(progress: number): void {'));
-    const leadBody = lead.slice(0, lead.indexOf('\n    }\n'));
-    // 云：`out(0)` 的原样 + 透明度 0 —— 这一段玩家不该看见任何云。
-    assert.match(leadBody, /territoryBattleIntroOutFxAt\(0\)/);
-    assert.match(leadBody, /applyChapterSwitchCover\(fx\.coverSpread, 0, 0\)/);
-    assert.match(leadBody, /setChapterSwitchOffset\(territoryChapterSwitchSinkOffset\(progress, transition\.rise\)\)/);
+test('★★★状态机：先行段只有位移（云全透明），合拢段位移锁死不再插值', () => {
+    const rise = territoryChapterSwitchRise(1000);
+    const lead = {
+        from: 1,
+        to: 2,
+        phase: TerritoryChapterSwitchPhase.Lead,
+        elapsed: 0,
+        rise,
+        deferRender: false,
+    };
+    const leadStart = stepTerritoryChapterSwitch(lead, 0, 1, true, 1);
+    assert.equal(leadStart.coverOpacity, 0, '先行段不许露云');
+    assert.equal(leadStart.mapOffsetY, 0, '起点不该有位移');
+    const leadHalf = stepTerritoryChapterSwitch(lead, TERRITORY_CHAPTER_SWITCH_LEAD_SECONDS * 0.5, 1, true, 1);
+    assert.ok(Math.abs((leadHalf.mapOffsetY ?? 0)) > 0, '先行段必须真的在移动镜头');
+    stepTerritoryChapterSwitch(lead, TERRITORY_CHAPTER_SWITCH_LEAD_SECONDS, 1, true, 1);
+    assert.equal(lead.phase, TerritoryChapterSwitchPhase.Cover, '先行段走完必须切到合拢段');
 
-    const cover = page.slice(page.indexOf('    private writeChapterSwitchFx(coverProgress: number, revealProgress?: number): void {'));
-    const coverBody = cover.slice(0, cover.indexOf('\n    }\n'));
-    // 合拢段写**常量**位移：按进度再插值一次会从 0 重算，画面往回弹。
-    assert.match(coverBody, /setChapterSwitchOffset\(territoryChapterSwitchSinkDistance\(transition\.rise\)\)/);
-    assert.doesNotMatch(coverBody, /setChapterSwitchOffset\(territoryChapterSwitchSinkOffset\(/,
-        '合拢段不许再按 coverProgress 插值位移（相机在先行段就到位了）');
+    const cover = { ...lead, phase: TerritoryChapterSwitchPhase.Cover, elapsed: 0 };
+    const coverA = stepTerritoryChapterSwitch(cover, 0, 1, true, 1);
+    const coverB = stepTerritoryChapterSwitch(cover, TERRITORY_CHAPTER_SWITCH_COVER_SECONDS * 0.6, 1, true, 1);
+    assert.equal(coverA.mapOffsetY, coverB.mapOffsetY, '合拢段相机已经到位，不许再按进度插值（会往回弹）');
+    assert.ok((coverB.coverOpacity ?? 0) > (coverA.coverOpacity ?? 0), '合拢段云要越来越实');
 });
 
 test('★★★页面：整章云散没演完之前不许换图（否则 syncGrid 把演出掐断）', () => {
@@ -308,8 +308,8 @@ test('★★★「通过的动画只有首次通关播放」，切回已通过�
     const set = cloud.slice(cloud.indexOf('    setChapterCleared(cleared: boolean, animate: boolean): void {'));
     const setBody = set.slice(0, set.indexOf('\n    }\n'));
     assert.match(setBody, /territoryCloudClearAction\(/);
-    assert.match(setBody, /if \(action === 'animate'\) this\.startDismiss\(\);/);
-    assert.match(setBody, /else if \(action === 'instant'\) this\.dismissFillNow\(\);/);
+    assert.match(setBody, /if \(action === TerritoryCloudClearAction\.Animate\) this\.startDismiss\(\);/);
+    assert.match(setBody, /else if \(action === TerritoryCloudClearAction\.Instant\) this\.dismissFillNow\(\);/);
     assert.ok(!/clearedChapterId|clearedSeen/.test(cloud),
         '基线的活归模型（`chapterClearPending`），视图别再自己记"上一拍通没通"');
 
@@ -367,7 +367,7 @@ test('★★★地图视图：转场必须能建云、写位移、收工归位�
     const beginBody = begin.slice(0, begin.indexOf('\n    }\n'));
     assert.match(beginBody, /if \(this\.battleIntroActive \|\| this\.battleApproach !== null\) return false;/,
         '整页过场 / 推镜过场在演时不抢同一层云与同一个 MapLayer');
-    assert.match(beginBody, /this\.battleCover\.count <= 0/, '云美术没加载上 ⇒ 演不了，别盖空白');
+    assert.match(beginBody, /this\.ensureBattleCoverReady\(host\)/, '云盖层建设必须与整页过场共用同一入口');
     assert.match(beginBody, /this\.setChapterSwitchActive\(true\)/);
 
     const end = view.slice(view.indexOf('    endChapterSwitch(): void {'));

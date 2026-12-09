@@ -2,13 +2,15 @@ import { _decorator, Color, Component, EventMouse, EventTouch, Graphics, instant
 import type { IBigMapArt } from '../application/BigMapArtLoader';
 import type { IBigMapPlotCellView, IBigMapViewState } from '../application/BigMapViewState';
 import {
-    BIGMAP_BASE_CONTENT_LIFT, BIGMAP_BASE_TILE_FILL_ALPHA, BIGMAP_BASE_TILE_IMAGE_HEIGHT,
-    BIGMAP_BASE_TILE_IMAGE_WIDTH,
+    BIGMAP_BASE_CONTENT_LIFT, BIGMAP_BASE_TILE_IMAGE_HEIGHT, BIGMAP_BASE_TILE_IMAGE_WIDTH,
     bigMapNearestPlot, buildBigMapBaseLayout, clampBigMapBaseCamera, pickBigMapBasePlot, zoomBigMapBaseCamera,
     type IBigMapBaseCamera, type IBigMapBaseLayout,
 } from './BigMapBasePresentation';
-import { BIGMAP_PRESENTATION_TEXT, bigMapHexCorners, buildBigMapProgressPolyline, formatBigMapDuration } from './BigMapPresentationText';
+import { BIGMAP_PRESENTATION_TEXT, bigMapHexCorners, formatBigMapDuration } from './BigMapPresentationText';
 import { BIGMAP_SKIN_COLORS, fitBigMapSprite, requireBigMapTransform } from './BigMapSkin';
+// 多格建筑「占哪几格」只有一份展开口径（`bigMapFootprintHexIds`）：视图按 ghost 锚点
+// 临时展开待放置建筑的足迹，用的必须和规则判定同一份，否则画出来的浅绿格与真正落位的格不一致。
+import { bigMapFootprintHexIds } from '../model/BigMapBase';
 
 import { BigMapBasePlot } from './BigMapBasePlot';
 
@@ -21,6 +23,20 @@ const { ccclass, property } = _decorator;
 const LONG_PRESS_SECONDS = 0.4;
 /** 长按判定的手指移动上限（px）：与「点选 vs 平移」共用同一 12px 阈值。 */
 const LONG_PRESS_MOVE_LIMIT = 12;
+/**
+ * 主城图标相对单格的放大倍数（2026-12-08 用户口径：模型放大 3 倍、占 3 格）。
+ *
+ * 图按足迹质心摆，所以放大后仍压在它那 3 格中间，不会偏到邻格上。
+ */
+const BIGMAP_BASE_MAIN_ICON_SCALE = 3;
+/** 建造进度条：条高、与建筑图底边的间距（用户口径「下方 2px」）、宽度占足迹宽度的比例。 */
+const PROGRESS_BAR_HEIGHT = 5;
+const PROGRESS_BAR_GAP = 2;
+const PROGRESS_BAR_WIDTH_RATIO = 0.7;
+/** 倒计时文字压在进度条下方的距离。 */
+const PROGRESS_TEXT_GAP = 9;
+/** 空集合常量：地皮与足迹判空时用，避免每帧 new Set。 */
+const EMPTY_HEX_SET: ReadonlySet<number> = new Set<number>();
 
 interface IBigMapPlotArt {
     readonly root: Node;
@@ -82,9 +98,18 @@ export class BigMapBaseView extends Component {
     private currentWidth = 720;
     private currentHeight = 900;
     private selectedHexId = -1;
+    /** 摆放 / 移建态的落点（`ui.aimPlotHexId`）：松手吸附到的那一格，✓ 才落位。 */
+    private aimHexId = -1;
     private pendingBuildingId = 0;
     /** 实际地块的地皮，垫在建筑层下面。 */
     private readonly terrainTiles: Node[] = [];
+    /** 地皮索引：`hexId → Sprite`，`refresh` 逐格改显隐 / 染色（平时整片隐藏）。 */
+    private readonly terrainByHex = new Map<number, Sprite>();
+    /** 已开放的建造格：只有这些格会在建造 / 移建态点亮成「可放置区域」。 */
+    private unlocked: Set<number> = new Set();
+    /** 建造区行列（按锚点展开多格足迹时用；由 view state 下发）。 */
+    private plotRows = 5;
+    private plotCols = 5;
     /** 摆放态下放得下的格子（红绿预判；`pendingBuildingId === 0` 时恒空）。 */
     private placeable: Set<number> = new Set();
     /** 已经画过选中/摆放描边的格；refresh 只在这些格上 clear，避免每格无条件重绘。*/
@@ -166,12 +191,17 @@ export class BigMapBaseView extends Component {
         this.pressElapsed = 0;
     }
 
-    /** 拖拽松手：落点在 moveable 内才发 plotTap（controller 的 move 分支 requestMove），否则不动。 */
+    /**
+     *拖拽松手：把落点交给 controller 记为「这一手要放的位置」（`aimPlotHexId`）。
+     *
+     *合法与否由 ✓ 按钮和 ghost 颜色表达，所以这里不拦非法格 —— 拦掉的话玩家松手后
+     *连「为什么不行」都看不到，只剩一个原地不动的建筑。
+     */
     private finishDragging(screen: Vec3): void {
         const target = this.placingHexAt(screen);
         this.gesture = 'idle';
         this.dragBuildingId = 0;
-        if (target >= 0 && this.moveable.has(target)) this.tapPlot(target);
+        if (target >= 0) this.tapPlot(target);
     }
 
     build(data: IBigMapViewState, width: number, height: number): void {
@@ -180,6 +210,7 @@ export class BigMapBaseView extends Component {
         this.moveable.clear();
         for (const hexId of data.placeableHexIds) this.placeable.add(hexId);
         for (const hexId of data.moveableHexIds) this.moveable.add(hexId);
+        this.syncPlotArea(data);
         this.currentWidth = width;
         this.currentHeight = height;
         for (const slot of this.slots.values()) slot.root.destroy();
@@ -219,15 +250,43 @@ export class BigMapBaseView extends Component {
     render(data: IBigMapViewState): void {
         this.data = data;
         this.selectedHexId = data.ui.selectedPlotHexId;
+        this.aimHexId = data.ui.aimPlotHexId ?? -1;
         this.pendingBuildingId = data.ui.pendingBuildingId;
         this.moving = data.ui.pendingMoveInstanceId !== 0;
         this.placeable.clear();
         this.moveable.clear();
         for (const hexId of data.placeableHexIds) this.placeable.add(hexId);
         for (const hexId of data.moveableHexIds) this.moveable.add(hexId);
+        this.syncPlotArea(data);
         //退出摆放态就把 ghost 的"指过哪格"忘掉，否则下次选建筑会先闪一下上次的位置。
         if (this.pendingBuildingId === 0) this.ghostHexId = -1;
         this.refresh();
+    }
+
+    /** 开放格与建造区尺寸：老数据不带这两项时按「整片建造区」兜底，行为退回改版前。 */
+    private syncPlotArea(data: IBigMapViewState): void {
+        //行列缺失时按格号反推，别退成 1×1：1×1 的建造区里任何 3 格足迹都判越界，
+        //ghost 一格都染不上，看起来像「主城没有体积」（夹具 / 旧存档就会这样）。
+        let rows = Math.round(data.plotRows ?? 0);
+        let cols = Math.round(data.plotCols ?? 0);
+        if (rows <= 0 || cols <= 0) {
+            let maxRow = 0;
+            let maxColumn = 0;
+            for (const cell of data.plots) {
+                if (cell.row > maxRow) maxRow = cell.row;
+                if (cell.column > maxColumn) maxColumn = cell.column;
+            }
+            if (rows <= 0) rows = maxRow + 1;
+            if (cols <= 0) cols = maxColumn + 1;
+        }
+        this.plotRows = Math.max(1, rows);
+        this.plotCols = Math.max(1, cols);
+        this.unlocked = new Set(data.unlockedPlotHexIds ?? []);
+        //夹具 / 旧存档没有开放格信息时，把整片建造区当作已开放 —— 否则界面上一格都不亮，
+        //看起来像「建造按钮坏了」，比多亮几格糟得多。
+        if (!data.unlockedPlotHexIds) {
+            for (const cell of data.plots) this.unlocked.add(cell.hexId);
+        }
     }
 
     setArt(art: IBigMapArt): void {
@@ -282,9 +341,17 @@ export class BigMapBaseView extends Component {
         this.applyCamera(this.camera);
     }
 
+    /**
+     *铺地皮：一格一块，默认全部隐藏。
+     *
+     *2026-12-08 用户口径「进基地默认不显示格子，只有建造 / 移动时才露出可放置区域」：
+     *地皮仍然一次性铺好（resize 不用重建），显隐与染色由 `refresh` 逐格决定 ——
+     *拆掉常驻地皮会直接影响命中层与 400 格大基地的观感，没必要。
+     */
     private rebuildTerrain(): void {
         for (const tile of this.terrainTiles) tile.destroy();
         this.terrainTiles.length = 0;
+        this.terrainByHex.clear();
         const grass = this.art?.baseTileGrass;
         if (!grass) return;
         for (const [index, hexId] of this.layout.paintOrder.entries()) {
@@ -296,15 +363,53 @@ export class BigMapBaseView extends Component {
             node.setSiblingIndex(index + 2);
             const sprite = node.getComponent(Sprite);
             sprite.spriteFrame = grass;
-            // 与局内同一张白色 `hex_flat`：只染白色 + 80 alpha（白色比阵营色亮，150 太实），
+            // 与局内同一张白色 `hex_flat`：只染白色 + 低 alpha（白色比阵营色亮，150 太实），
             // 格与格之间保留 1px 缝，沙地底图从缝里透出来就是格线；不要烘描边或做 alpha 外扩。
-            sprite.color = new Color(255, 255, 255, BIGMAP_BASE_TILE_FILL_ALPHA);
+            sprite.color = BIGMAP_SKIN_COLORS.plotArea;
             sprite.sizeMode = Sprite.SizeMode.CUSTOM;
             sprite.trim = false;
             requireBigMapTransform(node).setContentSize(BIGMAP_BASE_TILE_IMAGE_WIDTH, BIGMAP_BASE_TILE_IMAGE_HEIGHT);
             node.setScale(1, 1, 1);
             node.setPosition(point.x, point.y - BIGMAP_BASE_CONTENT_LIFT, 0);
+            node.active = false;
             this.terrainTiles.push(node);
+            this.terrainByHex.set(hexId, sprite);
+        }
+    }
+
+    /** 是不是在选落点：摆放（选建筑后）或移建（长按拖建筑）。 */
+    private get editingPlot(): boolean {
+        return this.pendingBuildingId !== 0 || this.moving;
+    }
+
+    /** ghost 当前要占的格：按 ghost 锚点展开待放置 / 被拖动建筑的足迹。 */
+    private ghostFootprintSet(): ReadonlySet<number> {
+        const buildingId = this.pendingBuildingId !== 0 ? this.pendingBuildingId : this.dragBuildingId;
+        if (buildingId === 0) return EMPTY_HEX_SET;
+        const anchor = this.ghostHexId >= 0 ? this.ghostHexId
+            : this.aimHexId >= 0 ? this.aimHexId : this.selectedHexId;
+        if (anchor < 0) return EMPTY_HEX_SET;
+        const occupyHex = this.data?.buildingConfigs.get(buildingId)?.occupyHex ?? 1;
+        return new Set(bigMapFootprintHexIds(this.plotRows, this.plotCols, occupyHex, anchor));
+    }
+
+    /**
+     *地皮显隐与染色：平时整片隐藏；建造 / 移建态点亮「已开放的空格」，
+     *被 ghost 占住的格再叠一档浅绿。
+     */
+    private paintTerrain(): void {
+        const editing = this.editingPlot;
+        const footprint = editing ? this.ghostFootprintSet() : EMPTY_HEX_SET;
+        for (const cell of this.cells) {
+            const sprite = this.terrainByHex.get(cell.hexId);
+            if (!sprite) continue;
+            const inFootprint = footprint.has(cell.hexId);
+            const inArea = editing && cell.slot === 'empty' && this.unlocked.has(cell.hexId);
+            const visible = inFootprint || inArea;
+            if (sprite.node.active !== visible) sprite.node.active = visible;
+            if (!visible) continue;
+            const color = inFootprint ? BIGMAP_SKIN_COLORS.plotFootprint : BIGMAP_SKIN_COLORS.plotArea;
+            if (sprite.color !== color) sprite.color = color;
         }
     }
 
@@ -312,6 +417,8 @@ export class BigMapBaseView extends Component {
         const data = this.data;
         if (!data) return;
         this.cells = data.plots;
+        const editing = this.editingPlot;
+        this.paintTerrain();
         for (const cell of this.cells) {
             const slot = this.slots.get(cell.hexId);
             const point = this.layout.points.get(cell.hexId);
@@ -330,59 +437,112 @@ export class BigMapBaseView extends Component {
                 this.strokeHex(slot.selection, width, height, BIGMAP_SKIN_COLORS.selectOuter, 6);
                 this.strokeHex(slot.selection, width, height, BIGMAP_SKIN_COLORS.selectInner, 2);
                 painted = true;
-            } else if (isEmpty && (this.pendingBuildingId !== 0 || this.moving)) {
+            } else if (isEmpty && editing) {
                 //摆放态：逐格判「放得下 / 放不下」；移建态：逐格判 bigMapCanMove 落点。
-                //绿边 vs 红边（对沙地 3.87:1 / 5.06:1），两种模式各用各的预判集合。
-                const blocked = this.pendingBuildingId !== 0
-                    ? !this.placeable.has(cell.hexId)
-                    : !this.moveable.has(cell.hexId);
-                this.strokeHex(slot.selection, width, height,
-                    blocked ? BIGMAP_SKIN_COLORS.placeBad : BIGMAP_SKIN_COLORS.placeOk, 2);
-                painted = true;
+                //只给**已开放**的格描边 —— 没开放的格整片隐藏，画了红边等于告诉玩家"这里能放但放不下"。
+                const ok = this.pendingBuildingId !== 0
+                    ? this.placeable.has(cell.hexId)
+                    : this.moveable.has(cell.hexId);
+                if (this.unlocked.has(cell.hexId)) {
+                    this.strokeHex(slot.selection, width, height,
+                        ok ? BIGMAP_SKIN_COLORS.placeOk : BIGMAP_SKIN_COLORS.placeBad, 2);
+                    painted = true;
+                }
             }
             if (painted) this.selectionPainted.add(cell.hexId);
             else this.selectionPainted.delete(cell.hexId);
             this.renderGlow(slot.glow, isSelected, width, height);
-            this.renderProgressRing(slot.progressRing, cell, width, height);
             //建造中也要用这座建筑自己的图（2026-11-11 用户口径：那张通用脚手架概念图可以去掉）。
             //`plotCells` 已把在建格的 `buildingId` 从队列补全，视图不再反查。
             //查不到（旧存档 / 本地态）就留空 —— 2026-11-26 随 `concept/sprites` 删库去掉了脚手架兜底。
             const frame = this.art?.buildings.get(cell.buildingId)
                 ?? (cell.buildingId === data.mainBuildingId ? this.art?.home : null);
-            //建筑高度撑满一格（主城略高一点，压住视觉重心）；
-            //水平居中、底部略沉 `-height * 0.04` —— 正方图直接居中会在等距视角下发飘。
-            const iconHeight = this.fitPlotIcon(slot.icon, frame,
-                height * (cell.buildingId === data.mainBuildingId ? 1.06 : 1), -height * 0.04);
+            //多格建筑（主城占 3 格）把图按足迹质心摆，并按倍数放大；
+            //单格仍是「撑满一格、底部略沉 `-height * 0.04`」的老口径（正方图直接居中会在等距视角下发飘）。
+            const scale = this.iconScaleOf(cell.buildingId);
+            const box = this.footprintBox(cell.hexId, cell.footprintHexIds);
+            const iconCenterY = (box?.centerY ?? 0) - height * 0.04;
+            const iconHeight = this.fitPlotIcon(slot.icon, frame, height * scale, iconCenterY);
+            //进度条挂在建筑图**底边**下方 2px：横条比六边形进度环更贴近「施工进度」的读法，
+            //也不会被建筑图糊掉半圈（2026-12-08 用户口径）。
+            //底边必须按图标自己的实际摆放算（节点锚点 0.5 ⇒ 底边 = 中心 - 占高/2），
+            //不能拿足迹中心去减占高 —— 主城放大 3 倍后那两套口径差出 140px，条会飘到隔壁格。
+            const iconBottom = iconCenterY - iconHeight / 2;
+            const barWidth = (box?.width ?? width) * PROGRESS_BAR_WIDTH_RATIO;
+            const barCenterY = iconBottom - PROGRESS_BAR_GAP - PROGRESS_BAR_HEIGHT / 2;
+            this.renderProgressBar(slot.progressRing, cell, barWidth, barCenterY);
             const labelScale = Math.min(1, this.layout.scale);
             slot.name.node.setScale(labelScale, labelScale, 1);
             slot.status.node.setScale(labelScale, labelScale, 1);
-            //名字牌：只在选中时出，且不带底板。
-            //2026-11-11 用户口径（参考图）：建筑上方两行白字「科研中心 / 等级21」，
-            //平时什么都不挂；摆 / 搬移的引导态仍然要显示，否则玩家不知道点哪。
-            const showName = isSelected || this.pendingBuildingId !== 0 || this.moving;
-            slot.name.node.active = showName && (!isEmpty || this.pendingBuildingId !== 0);
+            //名字牌：只在选中 / 建造 / 搬移时出，且**空地一律不挂** ——
+            //「空地」这个词对玩家没有信息，还会在隐藏格子的场景里把整片空地全糊上字。
+            const showName = isSelected || editing;
+            slot.name.node.active = showName && !isEmpty;
             slot.name.string = isEmpty ? BIGMAP_PRESENTATION_TEXT.emptyPlot
                 : cell.slot === 'constructing' ? cell.name
                     : `${cell.name}\n${BIGMAP_PRESENTATION_TEXT.buildingLevel}${cell.level}`;
             //无底板 ⇒ 必须米白字，深棕字在沙地上直接糊成一片。
             slot.name.color = BIGMAP_SKIN_COLORS.text;
             //放到建筑头顶，而不是压在脚下（参考图就是浮在上方）。
-            slot.name.node.setPosition(0, isEmpty ? 0 : iconHeight / 2 + height * 0.16, 0);
+            slot.name.node.setPosition(0, (box?.centerY ?? 0) + iconHeight / 2 + height * 0.16, 0);
             //底板彻底停用：保留 prefab 绑定与 `badgeTransform`，但永不显示。
             slot.badge.node.active = false;
             slot.badgeTransform.setContentSize(width * 0.98, 28 * labelScale);
             slot.badge.node.setPosition(0, -height * 0.44, 0);
             //建造中也走「02:00」而不是裸 `120s`：超过一小时要玩家自己换算。
+            //施工中的倒计时跟着进度条下移（条上方/下方都别压住建筑图）。
             slot.status.string = cell.remainSeconds > 0 ? formatBigMapDuration(cell.remainSeconds)
                 : cell.stored > 0 ? `${BIGMAP_PRESENTATION_TEXT.stored} ${cell.stored}` : '';
             slot.status.node.active = slot.status.string.length > 0;
-            slot.status.node.setPosition(0, iconHeight / 2 + height * 0.08, 0);
+            slot.status.node.setPosition(0, cell.remainSeconds > 0
+                ? barCenterY - PROGRESS_BAR_HEIGHT / 2 - PROGRESS_TEXT_GAP
+                : (box?.centerY ?? 0) + iconHeight / 2 + height * 0.08, 0);
             const resourceType = cell.resType;
             fitBigMapSprite(slot.resource, cell.stored > 0 && resourceType ? this.art?.resources.get(resourceType) ?? null : null,
-                26 * this.layout.scale, 0, iconHeight / 2 + height * 0.3);
+                26 * this.layout.scale, 0, (box?.centerY ?? 0) + iconHeight / 2 + height * 0.3);
         }
         this.refreshGhost();
         this.syncVisibility();
+    }
+
+    /** 主城放大 {@link BIGMAP_BASE_MAIN_ICON_SCALE} 倍，其余建筑仍是一格高。 */
+    private iconScaleOf(buildingId: number): number {
+        return buildingId === this.data?.mainBuildingId ? BIGMAP_BASE_MAIN_ICON_SCALE : 1;
+    }
+
+    /**
+     *足迹包围盒（相对锚点格中心）：多格建筑把图标摆在质心、进度条按足迹宽度出。
+     *
+     *单格 / 空足迹返回 `null`，调用方退回「以格心为准」的老口径。
+     */
+    private footprintBox(
+        anchorHexId: number,
+        footprintHexIds: readonly number[] | undefined,
+    ): { readonly centerX: number; readonly centerY: number; readonly width: number; readonly height: number } | null {
+        //老夹具 / 老存档的格没有 `footprintHexIds`：按单格处理，退回老口径。
+        if (!footprintHexIds || footprintHexIds.length <= 1) return null;
+        const anchor = this.layout.points.get(anchorHexId);
+        if (!anchor) return null;
+        let minX = Infinity; let maxX = -Infinity; let minY = Infinity; let maxY = -Infinity;
+        let sumX = 0; let sumY = 0; let count = 0;
+        for (const hexId of footprintHexIds) {
+            const point = this.layout.points.get(hexId);
+            if (!point) continue;
+            minX = Math.min(minX, point.x);
+            maxX = Math.max(maxX, point.x);
+            minY = Math.min(minY, point.y);
+            maxY = Math.max(maxY, point.y);
+            sumX += point.x;
+            sumY += point.y;
+            count += 1;
+        }
+        if (count === 0) return null;
+        return {
+            centerX: sumX / count - anchor.x,
+            centerY: sumY / count - anchor.y,
+            width: maxX - minX + this.layout.tileWidth,
+            height: maxY - minY + this.layout.tileHeight,
+        };
     }
 
     /**
@@ -400,7 +560,9 @@ export class BigMapBaseView extends Component {
         const isDragging = this.gesture === 'dragging';
         const ghostBuildingId = isPlacing ? this.pendingBuildingId : this.dragBuildingId;
         const frame = ghostBuildingId !== 0 ? this.art?.buildings.get(ghostBuildingId) ?? null : null;
-        const hexId = this.ghostHexId >= 0 ? this.ghostHexId : this.selectedHexId;
+        //没指过格时落在「这一手的落点」，再退回选中格（点完建造目录、还没动手指的那一帧就有东西可看）。
+        const hexId = this.ghostHexId >= 0 ? this.ghostHexId
+            : this.aimHexId >= 0 ? this.aimHexId : this.selectedHexId;
         const point = hexId >= 0 ? this.layout.points.get(hexId) : undefined;
         if (!isPlacing && !isDragging) {
             this.plotGhost.node.active = false;
@@ -412,8 +574,13 @@ export class BigMapBaseView extends Component {
         }
         this.plotGhost.node.active = true;
         //与真正落位后的建筑同一套尺寸口径，否则 ghost 和建成的图对不上（看起来"放歪了"）。
-        this.fitPlotIcon(this.plotGhost, frame, this.layout.tileHeight, 0);
-        this.plotGhost.node.setPosition(point.x, point.y - this.layout.tileHeight * 0.04, 0);
+        //多格 / 主城同样按足迹质心摆并放大 —— 拖动 3 格主城时 ghost 必须和落地后一样大。
+        const footprint = bigMapFootprintHexIds(this.plotRows, this.plotCols,
+            this.data?.buildingConfigs.get(ghostBuildingId)?.occupyHex ?? 1, hexId);
+        const box = this.footprintBox(hexId, footprint);
+        this.fitPlotIcon(this.plotGhost, frame, this.layout.tileHeight * this.iconScaleOf(ghostBuildingId),
+            (box?.centerY ?? 0) - this.layout.tileHeight * 0.04);
+        this.plotGhost.node.setPosition(point.x, point.y, 0);
         //两种模式各用各的落点集合：摆放 placeable，拖拽 moveable。
         const ok = isPlacing ? this.placeable.has(hexId) : this.moveable.has(hexId);
         this.plotGhost.color = ok ? Color.WHITE : BIGMAP_SKIN_COLORS.placeBad;
@@ -421,7 +588,10 @@ export class BigMapBaseView extends Component {
     }
 
     /**
-     *把建筑图钉成「高度 = 指定高度、水平居中、底边贴 `y`」。
+     *把建筑图钉成「高度 = 指定高度、水平居中、纵向中心贴 `y`」。
+     *
+     *`Building` 节点的锚点是 (0.5, 0.5) ⇒ `y` 是**中心**而不是底边；
+     *调用方要贴底排东西（进度条）时用 `y - 返回值 / 2` 求底边，别拿格子中心当底边。
      *
      *为什么按高度而不是宽度约束：格子是扁六边形（`tileWidth : tileHeight ≈ 147 : 96`），
      *建筑图是正方形。按宽度撑（147）会让图高 147，上下各溢出相邻格 25px；
@@ -491,35 +661,34 @@ export class BigMapBaseView extends Component {
     }
 
     /**
-     *建造进度环：底圈 + 已建部分。
+     *建造进度条：底槽 + 已完成部分，横条画在建筑图底边下方 `PROGRESS_BAR_GAP` px。
      *
-     *二十几格同屏时，「哪几格在施工」原先只能靠一行 `120s` 小字找，等于没有；
-     *进度环把状态搬到格子轮廓上，扫一眼就能定位。
+     *2026-12-08 用户口径：只在点下放置按钮后展示，位置固定在建筑模型下方 2px。
+     *比原来的六边形进度环更好读 —— 环贴着格边，多格建筑放大后会被图盖掉半圈。
      */
-    private renderProgressRing(ring: Graphics, cell: IBigMapPlotCellView, width: number, height: number): void {
-        ring.clear();
+    private renderProgressBar(
+        bar: Graphics,
+        cell: IBigMapPlotCellView,
+        width: number,
+        centerY: number,
+    ): void {
+        bar.clear();
         //用 `!(x > 0)` 而不是 `x <= 0`：老夹具 / 老存档里可能没有 `progress` 字段，
-        //`undefined <= 0` 是 false，会一路走到 `points[0]` 上炸掉。
+        //`undefined <= 0` 是 false，会一路画一条零宽条。
         if (!(cell.progress > 0)) return;
-        const inner = 0.94;
-        const w = width * inner;
-        const h = height * inner;
-        //底圈：让「还剩多少」有参照，否则半圈进度看起来像满圈。
-        const corners = bigMapHexCorners(w, h);
-        ring.strokeColor = BIGMAP_SKIN_COLORS.ringUnder;
-        ring.lineWidth = 3;
-        ring.moveTo(corners[0].x, corners[0].y);
-        for (let i = 1; i < corners.length; i += 1) ring.lineTo(corners[i].x, corners[i].y);
-        ring.close();
-        ring.stroke();
-        //已建部分：剩余不足 1 分钟转暖橙，提示「马上好」。
-        const points = buildBigMapProgressPolyline(w, h, cell.progress);
-        ring.strokeColor = cell.remainSeconds > 0 && cell.remainSeconds <= 60
+        const height = PROGRESS_BAR_HEIGHT;
+        const left = -width / 2;
+        const bottom = centerY - height / 2;
+        const clamped = Math.max(0, Math.min(1, cell.progress));
+        //底槽：让「还剩多少」有参照，否则半条进度看起来像满条。
+        bar.fillColor = BIGMAP_SKIN_COLORS.ringUnder;
+        bar.rect(left, bottom, width, height);
+        bar.fill();
+        //已完成部分：剩余不足 1 分钟转暖橙，提示「马上好」。
+        bar.fillColor = cell.remainSeconds > 0 && cell.remainSeconds <= 60
             ? BIGMAP_SKIN_COLORS.ringUrgent : BIGMAP_SKIN_COLORS.ringDone;
-        ring.lineWidth = 3;
-        ring.moveTo(points[0].x, points[0].y);
-        for (let i = 1; i < points.length; i += 1) ring.lineTo(points[i].x, points[i].y);
-        ring.stroke();
+        bar.rect(left, bottom, width * clamped, height);
+        bar.fill();
     }
 
     /** 描一个六边格轮廓 —— 选中双环 / 放置候选共用同一条路径，避免两处各画一遍。 */

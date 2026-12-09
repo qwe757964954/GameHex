@@ -1,15 +1,23 @@
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { TerritoryMonsterPatrolView } from './TerritoryMonsterPatrolView';
+import { TerritoryBossGuardView } from './TerritoryBossGuardView';
+import { TerritoryChestRescueHeroView } from './TerritoryChestRescueHeroView';
+import { TerritoryChestRescueBubbleView } from './TerritoryChestRescueBubbleView';
 import type { ITerritoryMonsterPatrol } from '../model/TerritoryMonsterPatrol';
-import { _decorator, Color, Component, instantiate, Node, Prefab, Sprite, UIOpacity, UITransform, Vec3, view, type EffectAsset, type SpriteFrame } from 'cc';
+import type { ITerritoryBossGuard } from '../model/TerritoryBossGuard';
+import type { ITerritoryChestRescueHero } from '../model/TerritoryChestRescueHero';
+import type { ITerritoryChestRescueBubble } from '../model/TerritoryChestRescueBubble';
+import { _decorator, Component, instantiate, Node, Prefab, Sprite, UIOpacity, UITransform, Vec3, view, type EffectAsset, type SpriteFrame } from 'cc';
+import { TerritoryCameraRig } from './TerritoryCameraRig';
+import { applyUiOpacity, sanitizeDelta } from './TerritoryViewUtil';
+import { HEX_GRID_CONTENT_LIFT } from '../../../core/hex/HexGridLayout';
+import { TerritoryHexGridPool } from './TerritoryHexGridPool';
 import {
-    HEX_GRID_CONTENT_LIFT,
-    HEX_GRID_FACE_CENTER_LIFT,
-    HEX_GRID_FACE_HEIGHT,
-    HEX_GRID_FACE_WIDTH,
-    HEX_GRID_IMAGE_HEIGHT,
-    HEX_GRID_IMAGE_WIDTH,
-} from '../../../core/hex/HexGridLayout';
+    TERRITORY_GHOST_FADE_SECONDS,
+    TerritoryGhostLayer,
+    type ITerritoryGhostLayerHost,
+} from './TerritoryGhostLayer';
+import { TerritoryRewardFxCoordinator, type IChestHeroFlightBatch } from './TerritoryRewardFxCoordinator';
 import {
     TERRITORY_GAIN_READOUT_LIFT_PX,
     TERRITORY_GAIN_STACK_GAP_PX,
@@ -25,7 +33,7 @@ import {
 } from './TerritoryHeroFlight';
 import { TerritoryChestView, type ITerritoryChestIconEntry } from './TerritoryChestView';
 import { TerritoryTapFeedback } from './TerritoryTapFeedback';
-import type { TerritoryChestTier } from '../model/TerritoryChestTier';
+import type { TERRITORY_CHEST_TIER } from '../model/TerritoryChestTier';
 // 巡逻宝箱胜利结算的读条数据（比例 / 档位 / 文案 / 颜色在 model 里算，视图只转发给 `TerritoryChestView`）。
 import type { ITerritoryMonsterBoxSettleReadout } from '../model/TerritoryMonsterBoxSettle';
 import type { TerritoryCampaignStage } from '../model/TerritoryCampaignConfig';
@@ -39,7 +47,7 @@ import {
 // 相机缩放（第 126 批）：倍率区间 / 夹取 / 锚点钉住的纯函数都在 model 里（零 `cc`），
 // 视图只管把结果写进 `MapLayer`（缩放 + 内容层尺寸）并请页面挪滚动容器。
 import { TERRITORY_MAP_ZOOM_DEFAULT, territoryMapClampZoom, territoryMapWheelZoom, territoryMapZoomPinnedOffset } from '../model/TerritoryMapZoom';
-import { type TerritoryMapConfig, type TerritorySite, type TerritorySiteType, isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
+import { type TerritoryMapConfig, type TerritorySite, isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
 import {
     TERRITORY_CHEST_HINT_SECONDS,
     territoryChestHintBounceOffset,
@@ -108,7 +116,7 @@ import {
 import { territoryPageBackgroundTiles } from '../model/TerritoryMapBackground';
 import { TERRITORY_COLORS } from './TerritoryTheme';
 import type { ITerritoryMapArt } from './TerritoryMapArt';
-import { buildScaleOf, stationIconOf, stationRenderOf } from './TerritoryStationPresentation';
+import { bossGuardOf, buildScaleOf, stationIconOf, stationRenderOf } from './TerritoryStationPresentation';
 
 const { ccclass, property } = _decorator;
 
@@ -146,7 +154,7 @@ export { TERRITORY_ASYNC_PVP_BUBBLE_TEXT } from '../model/TerritoryLevelBubble';
  *
  * 巡逻宝箱（patrolChest）与普通关卡同样使用红色 frameStage 高亮框。
  */
-const TERRITORY_SITE_FRAME: Readonly<Partial<Record<TerritorySiteType, TerritoryFrameKey>>> = {
+const TERRITORY_SITE_FRAME: Readonly<Partial<Record<TERRITORY_SITE_TYPE, TerritoryFrameKey>>> = {
     boss: 'frameBoss',
     stage: 'frameStage',
     asyncPvp: 'frameAsyncPvp',
@@ -156,15 +164,6 @@ const TERRITORY_SITE_FRAME: Readonly<Partial<Record<TerritorySiteType, Territory
 
 /** 只允许指向 `ITerritoryMapArt` 里那四个「框」字段。 */
 type TerritoryFrameKey = 'frameBoss' | 'frameStage' | 'frameAsyncPvp' | 'frameChest';
-
-/** 格面高亮框的节点名（`createHex` 建、`applyHexFrame` 换帧）。 */
-const HEX_FRAME_NODE_NAME = 'Frame';
-
-/** 六边格对象池上限：一章最多 20×20 = 400 格，超出的淘汰节点直接销毁。 */
-const TERRITORY_HEX_POOL_MAX = 400;
-
-/** 池容器节点名（`GridLayer` 下，恒 `active = false`，不参与渲染）。 */
-const TERRITORY_HEX_POOL_NODE = 'HexPool';
 
 /**
  * 未解锁**锁标层**的节点名（运行时建、`MapLayer` 的子节点）。
@@ -176,9 +175,6 @@ const TERRITORY_HEX_POOL_NODE = 'HexPool';
  */
 const TERRITORY_HEX_LOCK_LAYER = 'HexLockLayer';
 
-/** 运行时补在 `MainRoot` 下的「飞舞奖励图标」顶层宿主（不进 prefab）。 */
-const TERRITORY_REWARD_FX_NODE = 'TerritoryRewardFx';
-
 /**
  * 页面级地形底图的节点名（运行时建、**页面根的第 0 个孩子**）。
  *
@@ -186,49 +182,6 @@ const TERRITORY_REWARD_FX_NODE = 'TerritoryRewardFx';
  * 否则会被视口的 rect `Mask` 裁掉，视口底边那条带就补不上。
  */
 export const TERRITORY_PAGE_BACKGROUND_NODE = 'PageBackground';
-
-/**
- * 建筑**虚影层**的节点名（运行时建、`MapLayer` 的子节点）。
- *
- * 层序：`… → StationIconLayer → **StationGhostLayer** → StationCaptionLayer → StationTextLayer
- * → StationBadgeLayer → HexLockLayer → StationHitLayer`。
- *
- * 用户 定「**锁 > 价格 > 虚影 > 建筑**」，追加「**气泡 > 锁**」——
- * · 建筑（`StationIconLayer`）在最下，虚影要压住它；
- * · 价格（银币图标 + 数字）住在 `StationCaptionLayer` / `StationTextLayer`，**压在虚影之上**
- * （「银币 icon + 数字 UI 的层级也是高于建筑的」—— 虚影盖在数字上时，
- * 数字会被 35% 的红棕色染成一块，读不出这一格要花多少银币）；
- * · 关卡编号气泡住在 `StationBadgeLayer`，编号不能被虚影盖住；
- * · 锁标在 `HexLockLayer`（插在 `StationBadgeLayer` 之前）⇒ 锁压在价格之上、气泡之下。
- *
- * 虚影**不能**直接用站点自己的 `Icon`：那一层（`StationIconLayer`）是所有站点元素里**最低**的，
- * 共享层是"整层一个渲染序"，没有"这一颗盖住那一颗"的粒度。
- */
-const TERRITORY_GHOST_LAYER = 'StationGhostLayer';
-
-/** 虚影壳（装 `Caption` / `Text` / `Badge` / 命中根节点的容器，恒 `active = false`）。 */
-const TERRITORY_GHOST_SHELL = 'Shell';
-
-/**
- * 虚影不透明度（**35%**）。
- *
- * 35% 是刻意压得够透：虚影要能读出「这格长的是哪栋建筑」，又要让下面那块地块的状态色
- * （可激活金 / 被锁棕 / 已通关绿）透出来 —— 太实会把地块状态盖掉。
- *
- * 价格（银币图标 + 数字）**不在**虚影之下：用户 把层序改成
- * 「锁 > 价格 > 虚影 > 建筑」—— 数字要能清清楚楚读出来（见 `TERRITORY_GHOST_LAYER`）。
- */
-const TERRITORY_GHOST_OPACITY = 0.35;
-
-/**
- * 虚影 → 实心建筑的过渡时长（**0.2s 淡入**）。
- *
- * 实现是「虚影 0.35 → 0 + 底下实心建筑 0 → 1」，两条同时走：
- * 虚影这一侧由 {@link TerritoryMapView.stepGhostFade} 扣时间，实心那一侧由
- * `hexSpawn` 的生成回调（`setSpawnOpacity`）负责 —— 合成出来就是 35% → 100%。
- * 这比"把虚影直接染到 100%"稳：那颗节点在更高层，染实了会挡住编号气泡。
- */
-const TERRITORY_GHOST_FADE_SECONDS = 0.2;
 
 /**
  * 宝箱「生成」抖动比地块那一下**晚多少秒**（§3：
@@ -264,27 +217,33 @@ interface ITerritoryHexRecolorPending {
     readonly y: number;
 }
 
-/**
- * 开箱镜头「地图那一半」的基准（只在开演前量**一次**）。
- *
- * · `origin`：被点格子的台面中心，**覆盖层坐标**；
- * · `layerOrigin`：`MapLayer` 的原点，同样换算到覆盖层坐标；
- * · `basePos` / `baseScale`：`MapLayer` 原始的 position / scale（收工要原样还回去）。
- *
- * 每帧现量会把"已经挪过的位置"当成原点 ⇒ 镜头成了一条越推越远的加速曲线。
- */
-interface ITerritoryChestCameraBase {
-    readonly origin: Vec3;
-    readonly layerOrigin: Vec3;
-    readonly basePos: Vec3;
-    readonly baseScale: Vec3;
-}
-
 /** 一次完整的地图渲染输入（纯数据 + 只读状态查询）。 */
 export interface ITerritoryMapRenderInput {
     readonly chapterId: number;
     readonly isInitialCellSync?: boolean;
     readonly monsterPatrols?: readonly ITerritoryMonsterPatrol[];
+    /**
+     * BOSS 关承载格上「未通过前」要站的 BOSS 形象（每章 0~2 只，见 `model/TerritoryBossGuard`）。
+     *
+     * 两份用途、同一判据：① 本视图在格心建 `spine` 播待机；② `stationRenderOf` 把这一格
+     * 原本的建筑图摘掉（`icon: null`）。两份都以「prefab 是否取到」为兜底 ⇒ 美术缺失时
+     * 建筑照旧显示，不会出现「摘了建筑、BOSS 却没建出来」的空格。
+     */
+    readonly bossGuards?: readonly ITerritoryBossGuard[];
+    /**
+     * 救援格上「通过后」常驻的主角形象（第 1 章只有 `cellId 387` 那一格）。
+     *
+     * 与 `monsterPatrols` 同一拍快照；本视图在宝箱旁建 `spine` 播待机，**层级压在宝箱之上**。
+     * 见 `model/TerritoryChestRescueHero` / `view/TerritoryChestRescueHeroView`。
+     */
+    readonly rescueHeroes?: readonly ITerritoryChestRescueHero[];
+    /**
+     * 救援格上「通过前」常驻的「救救我！」气泡（见 `model/TerritoryChestRescueBubble`）。
+     *
+     * 挂在 `StationBadgeLayer`（与关卡编号气泡同层）⇒ 压在宝箱之上、不被宝箱缩放带着走。
+     * 与 {@link rescueHeroes} 互为补集：通过那一刻气泡收、主角站出来。
+     */
+    readonly rescueBubbles?: readonly ITerritoryChestRescueBubble[];
     /**
      * 巡逻区「已挑战成功」的格子（含 footprint），由 `TerritoryViewState` 与
      * `monsterPatrols` 同一拍算出。视图三处共用：
@@ -407,6 +366,31 @@ export interface ITerritoryGainReadout {
 export class TerritoryMapView extends Component {
     private monsterPatrolView: TerritoryMonsterPatrolView | null = null;
     /**
+     * BOSS 关承载格上的待机 BOSS（`spine`）。
+     *
+     * 与站点建筑**互斥**：`stationRenderOf` 见到这一格有 guard 就把 `icon` 写成 `null`，
+     * 本视图负责把 BOSS 建在同一条落点（`StationIconLayer`）上；通关后 guard 从列表里消失，
+     * 两边同一帧一起换回建筑。资源未到位（prefab / 骨架缺）时**两侧同判** ⇒ 保留建筑，不留空格。
+     */
+    private bossGuardView: TerritoryBossGuardView | null = null;
+    private rescueHeroView: TerritoryChestRescueHeroView | null = null;
+    /**
+     * 待起播的「从宝箱里跳出来」（格号）。
+     *
+     * 页面在开箱交棒那一刻点名，但主角这时候可能还没建出来（片区刚通过，`render` 慢一拍），
+     * 所以队列留在这里、每帧 `render` 里见到节点再起播。换章 / 销毁时清空。
+     */
+    private readonly rescueHeroPops = new Set<number>();
+    /** 「跳出箱」播完的回调：页面拿它接「感谢你的解救」那句旁支引导。 */
+    private rescueHeroPopSettled: ((cellId: number) => void) | null = null;
+    /**
+     * 救援宝箱头顶「救救我！」的常驻白气泡。
+     *
+     * 单独挂 **`StationBadgeLayer`**（不是宝箱所在的图标层）：一方面压在宝箱与地块之上，
+     * 另一方面不会被宝箱的缩放 / 生成抖动 / 开箱演出带着放大缩小（野怪那只同理）。
+     */
+    private rescueBubbleView: TerritoryChestRescueBubbleView | null = null;
+    /**
      * `MapLayer/MapBackground`：地图底图。
      *
      * 它**必须在 `MapLayer` 里**（不能挂在页面根或 `MapViewport` 上）——
@@ -427,9 +411,14 @@ export class TerritoryMapView extends Component {
      * 必须挂在页面（`MapViewport` 的父级）上：挂在 `MapLayer` 里会被视口 Mask 裁掉，
      * 等于没铺；挂在视口上则拿不到"视口之外"那条带的位置。
      */
-    private pageBackground: Node | null = null;
+    @property({ type: Node, group: '节点引用', tooltip: 'PageBackground：页面级地形底图容器（MainTerritoryMap 首子节点）' })
+    pageBackgroundNode: Node = null;
+
+    @property({ type: Node, group: '节点引用', tooltip: 'PageBackground/PageBackgroundTileTemplate：底图铺贴块模板（默认隐藏）' })
+    pageBackgroundTileTemplate: Node = null;
+
     /** 页面底图的铺贴块（同一张图错缝重复；块数由 {@link territoryPageBackgroundTiles} 定）。 */
-    private readonly pageBackgroundSprites: Sprite[] = [];
+    private readonly pageBackgroundSprites: Array<{ sprite: Sprite; transform: UITransform | null }> = [];
     /** 页面底图指纹（帧 + 底图尺寸 + 页面尺寸）；同指纹不重建那十几块节点。 */
     private pageBackgroundKey = '';
 
@@ -472,23 +461,17 @@ export class TerritoryMapView extends Component {
     @property({ type: Prefab, group: '节点引用', tooltip: '六边格模板 prefab（ui/territory/TerritoryHex）' })
     hexPrefab: Prefab = null;
 
-    /**
-     * 开箱表演的覆盖层 prefab（`ui/territory/TerritoryChest`）。
-     *
-     * 节点树（Backdrop / Stage / 光效 / ChestArt / Fly）在 prefab 里，`TerritoryChestView`
-     * 只取引用 + 每帧重画 —— 别再退回构造函数里 `new Node` 拼层级（Inspector 里看不见、改不了）。
-     */
-    @property({ type: Prefab, group: '节点引用', tooltip: '开箱表演 prefab（ui/territory/TerritoryChest）' })
-    chestPrefab: Prefab = null;
+    @property({ type: Node, group: '节点引用', tooltip: 'MapLayer/StationGhostLayer：建筑虚影静态层（prefab 预置）' })
+    stationGhostLayer: Node = null;
 
-    /**
-     * 点击反馈 prefab（`ui/territory/TerritoryTapFeedback`）。
-     *
-     * 4 个槽位与 `Glow / Ring` 的节点层级在 prefab 里；`TerritoryTapFeedback` 只按序列化引用绑定，
-     * 逐帧重画颜色，不再在构造函数里 `new Node`。
-     */
-    @property({ type: Prefab, group: '节点引用', tooltip: '点击反馈 prefab（ui/territory/TerritoryTapFeedback）' })
-    tapFeedbackPrefab: Prefab = null;
+    @property({ type: Node, group: '节点引用', tooltip: 'StationGhostLayer/GhostShell：虚影非图标节点的隐藏壳' })
+    stationGhostShell: Node = null;
+
+    @property({ type: Node, group: '节点引用', tooltip: 'MapLayer/HexLockLayer：未解锁锁标静态层（prefab 预置，位于气泡下层）' })
+    hexLockLayer: Node = null;
+
+    @property({ type: Node, group: '节点引用', tooltip: 'HexLockLayer/HexLockTemplate：锁标模板（RAW，默认隐藏）' })
+    hexLockTemplate: Node = null;
 
     /**
      * `MapLayer/GainLayer`：飘字容器（**必须是 MapLayer 的最后一个子节点**）。
@@ -498,19 +481,20 @@ export class TerritoryMapView extends Component {
     @property({ type: Node, group: '节点引用', tooltip: 'MapLayer/GainLayer：资源飘字容器（MapLayer 最后一个子节点）' })
     gainLayer: Node = null;
 
-    /** cellId → 六边格节点。 */
-    private readonly hexNodes = new Map<number, Node>();
-    /**
-     * cellId → 格面高亮框的 Sprite（`hexNodes` 的子节点 `Frame`）。
-     *
-     * 独立缓存是为了省掉每帧 `getChildByName`；生命周期与 `hexNodes` 同进同出
-     * （见 `syncGrid` 的淘汰段）。
-     */
-    private readonly hexFrames = new Map<number, Sprite>();
-    /** 换章淘汰下来的六边格节点（prefab 实例），下一章原地复用。 */
-    private readonly hexPool: Node[] = [];
-    /** 池节点挂靠的 inactive 容器（`GridLayer` 下懒建一次）。 */
-    private hexPoolRoot: Node | null = null;
+    /** 六边格节点池与组件索引协作者。 */
+    private _hexGrid?: TerritoryHexGridPool;
+    private get hexGrid(): TerritoryHexGridPool {
+        return this._hexGrid ??= new TerritoryHexGridPool();
+    }
+    private get hexNodes(): Map<number, Node> {
+        return this.hexGrid.nodes;
+    }
+    private set hexNodes(value: Map<number, Node>) {
+        this.hexGrid.nodes = value;
+    }
+    private get hexPool(): TerritoryHexGridPool['pool'] {
+        return this.hexGrid.pool;
+    }
     /**
      * cellId → 未解锁锁标的 Sprite（住在 `HexLockLayer` 里，见 {@link TERRITORY_HEX_LOCK_LAYER}）。
      *
@@ -518,33 +502,26 @@ export class TerritoryMapView extends Component {
      * 锁层自己不持有「格子 → 节点」的映射，位置每轮由 `layout.points` 写。
      */
     private readonly hexLocks = new Map<number, Sprite>();
-    /** 锁标层（懒建一次；`MapLayer` 的子节点，排在 `StationHitLayer` 之前）。 */
-    private hexLockLayer: Node | null = null;
-    /**
-     * cellId → **虚影**视图（提前披露的关卡建筑，见 {@link TERRITORY_GHOST_LAYER}）。
-     *
-     * 与 `stationViews` **完全分开**：虚影只用 `Icon` 一颗，底条 / 文字 / 角标 / 命中根
-     * 全部塞进一个 `active = false` 的壳里（`ghostShell`），所以它既不出文案也不吃手势。
-     * 用的是同一个 `TerritoryStationView` + 同一套 `setMapPosition` / `render`
-     * ⇒ 落点、可见宽度归一、trim 补偿、底边对齐与实心建筑**逐像素相同**（
-     * 「不然大建筑会有错位」）。
-     */
-    private readonly ghostViews = new Map<number, TerritoryStationView>();
-    /**
-     * 正在淡出的虚影（cellId → 剩余秒），扣到 0 就销毁。
-     *
-     * 触发点只有一个：这一格**已激活**（花了银币）。不直接 `destroy` 的原因：
-     * 需求「0.2s 淡入」，而底下那层实心建筑由 `hexSpawn` 的生成淡入 0 → 1，
-     * 两条同时走，合成出来才是 35% → 100%。与全工程一致，不建 tween/定时器（见
-     * `chestSpawnDelay` 的注释），在 `update` 里扣时间。
-     */
-    private readonly ghostFades = new Map<number, number>();
-    /** 虚影层（懒建一次）。 */
-    private ghostLayer: Node | null = null;
-    /** 虚影壳：装虚影视图那些**不该显示**的节点，恒 `active = false`。 */
-    private ghostShell: Node | null = null;
-    /** 上一轮算虚影的地图标识；换章时整批清掉（格子都换了，虚影不能留着）。 */
-    private ghostKey = '';
+    /** 建筑虚影层协作者。 */
+    private _ghosts?: TerritoryGhostLayer;
+    private get ghosts(): TerritoryGhostLayer {
+        return this._ghosts ??= new TerritoryGhostLayer();
+    }
+    private get ghostViews(): Map<number, TerritoryStationView> {
+        return this.ghosts.views;
+    }
+    private get ghostFades(): Map<number, number> {
+        return this.ghosts.fades;
+    }
+    private get ghostFadeIn(): Map<number, number> {
+        return this.ghosts.fadeIn;
+    }
+    private get ghostKey(): string {
+        return this.ghosts.key;
+    }
+    private set ghostKey(value: string) {
+        this.ghosts.key = value;
+    }
     /** cellId → 站点视图（含「起点」以外的全部站点）。 */
     private readonly stationViews = new Map<number, TerritoryStationView>();
     /** 起始格单独一个实例：唯一、不可点、不参与池化。 */
@@ -606,6 +583,27 @@ export class TerritoryMapView extends Component {
     /** 云块 / 消散演员共用的 item prefab（`ui/main/TerritoryCloudItem.prefab`）。 */
     @property({ type: Prefab, group: '节点引用', tooltip: 'TerritoryCloudItem.prefab：云块 / 消散演员' })
     cloudItemPrefab: Prefab = null;
+
+    @property({ type: Prefab, group: '节点引用', tooltip: '地图对白气泡 prefab（ui/territory/TerritoryMonsterBubble）' })
+    monsterBubblePrefab: Prefab = null;
+
+    @property({ type: Prefab, group: '节点引用', tooltip: '过场云盖层容器 prefab（ui/territory/TerritoryBattleCover）' })
+    battleCoverPrefab: Prefab = null;
+
+    @property({ type: UIOpacity, group: '节点引用', tooltip: 'MapLayer 的 UIOpacity：整页过场时淡出地图' })
+    battleIntroOpacity: UIOpacity = null!;
+
+    @property({ type: UITransform, group: '节点引用', tooltip: 'MainTerritoryMap 根节点 UITransform：测算整页云盖尺寸' })
+    pageTransform: UITransform = null!;
+
+    @property({ type: UITransform, group: '节点引用', tooltip: 'MapViewport UITransform：测算视口与推镜边界' })
+    viewportTransform: UITransform = null!;
+
+    @property({ type: UITransform, group: '节点引用', tooltip: 'MapLayer 自身 UITransform：缩放尺寸与滚动偏移基准' })
+    contentTransform: UITransform = null!;
+
+    @property({ type: UITransform, group: '节点引用', tooltip: 'GridLayer UITransform：散场与过场对焦点定位' })
+    gridTransform: UITransform = null!;
 
     /**
      * 「未解锁云」：没露出来的格位盖一朵循环飘动的云，那一格露出的那一帧
@@ -717,9 +715,8 @@ export class TerritoryMapView extends Component {
     private readonly cachedOpenableCells = new Set<number>();
     private cachedPendingSource: readonly number[] | null = null;
     private readonly cachedPendingCells = new Set<number>();
-    /** 虚影渲染临时记录（避免 syncGhosts 每轮分配新 Set）。 */
-    private readonly ghostWanted = new Set<number>();
-    private readonly ghostPreviewSet = new Set<number>();
+    private cachedFixedPendingSource: readonly number[] | null = null;
+    private readonly cachedFixedPendingCells = new Set<number>();
 
     /** 飘字用的资源图标：`resId → 帧`（页面在资源就绪后注入，缺哪张只是那一条没图标）。 */
     private gainIcons = new Map<number, SpriteFrame | null>();
@@ -739,39 +736,68 @@ export class TerritoryMapView extends Component {
      */
     private burstSeed = 0;
 
-    /** 随机格飞行的终点（覆盖层局部坐标）；null = 没拿到英雄按钮 ⇒ 这段动画整段降级。 */
-    private heroRewardTarget: ITerritoryHeroFlightPoint | null = null;
-    /** 「随机格飞行落地」回调（页面据此让英雄按钮播受击抖动）。 */
-    private heroRewardLandedHandler: (() => void) | null = null;
-    /** 正在飞的随机格奖励组。 */
-    private readonly activeHeroFlights: TerritoryHeroFlight[] = [];
-    /** 飞完回收的奖励组（与 `burstPool` 同一套池化策略）。 */
-    private readonly heroFlightPool: TerritoryHeroFlight[] = [];
-    /**
-     * 固定格宝箱待起飞的奖励数据。
-     * 等待宝箱运镜推至中央（setFlyStartHook）后再行触发飞行，确保起点坐标准确。
-     */
-    private chestHeroFlight: {
-        readonly cellId: number;
-        readonly entries: readonly ITerritoryHeroFlightEntry[];
-    } | null = null;
-    /**
-     * 飞舞奖励图标的**顶层宿主**（页面从 `MainRoot` 注入）。
-     *
-     * 页面内 `TerritoryOverlay` 会被 `ArenaRoot/BottomHud`（聊天框）与
-     * `MainRoot/BottomNav`（底栏）压住 ⇒ 图标飞到底部就看不见了。
-     * `null` = 没注入 ⇒ {@link rewardFxLayer} 回退覆盖层（旧行为，绝不静默消失）。
-     */
-    private rewardFxHost: Node | null = null;
-    /** 本视图自己建的那一个顶层节点（页面销毁时要收，不能靠页面子节点自动销毁）。 */
-    private rewardFxOwned: Node | null = null;
+    /** 顶层奖励飞行与固定宝箱改道批次协作者。 */
+    private _rewardFx?: TerritoryRewardFxCoordinator;
+    private get rewardFx(): TerritoryRewardFxCoordinator {
+        return this._rewardFx ??= new TerritoryRewardFxCoordinator();
+    }
+    private get heroRewardTarget(): ITerritoryHeroFlightPoint | null {
+        return this.rewardFx.target;
+    }
+    private set heroRewardTarget(value: ITerritoryHeroFlightPoint | null) {
+        this.rewardFx.target = value;
+    }
+    private get heroRewardLandedHandler(): (() => void) | null {
+        return this.rewardFx.landedHandler;
+    }
+    private set heroRewardLandedHandler(value: (() => void) | null) {
+        this.rewardFx.landedHandler = value;
+    }
+    private get activeHeroFlights(): TerritoryHeroFlight[] {
+        return this.rewardFx.activeFlights;
+    }
+    private set activeHeroFlights(value: TerritoryHeroFlight[]) {
+        this.rewardFx.activeFlights = value;
+    }
+    private get heroFlightPool(): TerritoryHeroFlight[] {
+        return this.rewardFx.flightPool;
+    }
+    private set heroFlightPool(value: TerritoryHeroFlight[]) {
+        this.rewardFx.flightPool = value;
+    }
+    private get chestHeroFlight(): IChestHeroFlightBatch | null {
+        return this.rewardFx.pendingChestFlight;
+    }
+    private set chestHeroFlight(value: IChestHeroFlightBatch | null) {
+        this.rewardFx.pendingChestFlight = value;
+    }
+    private get rewardFxHost(): Node | null {
+        return this.rewardFx.host;
+    }
+    private set rewardFxHost(value: Node | null) {
+        this.rewardFx.host = value;
+    }
+    private get rewardFxOwned(): Node | null {
+        return this.rewardFx.ownedLayer;
+    }
+    private set rewardFxOwned(value: Node | null) {
+        this.rewardFx.ownedLayer = value;
+    }
 
-    /** 页面坐标系覆盖层宿主（点击反馈 + 开箱表演都挂它上面）。 */
-    private overlayHost: Node | null = null;
-    /** 开箱表演（懒建在覆盖层上；三档参数走 `view/TerritoryChestAnimation`）。 */
-    private chestView: TerritoryChestView | null = null;
-    /** 点击反馈（按压回弹 + 绿色光圈 + 蓝色圆环）。 */
-    private tapFeedback: TerritoryTapFeedback | null = null;
+    /** 页面坐标系覆盖层宿主（已合并入 MainTerritoryMap.prefab，承载开箱表演与点击反馈）。 */
+    @property({ type: Node, group: '覆盖层节点', tooltip: 'MainTerritoryMap/TerritoryOverlay：页面覆盖层宿主' })
+    overlayHost: Node = null;
+
+    @property({ type: UITransform, group: '覆盖层节点', tooltip: 'TerritoryOverlay 的 UITransform' })
+    overlayTransform: UITransform = null;
+
+    @property({ type: TerritoryChestView, group: '覆盖层节点', tooltip: 'TerritoryOverlay/TerritoryChest：开箱表演视图（合并单例）' })
+    chestView: TerritoryChestView = null;
+
+    @property({ type: TerritoryTapFeedback, group: '覆盖层节点', tooltip: 'TerritoryOverlay/TerritoryTapFeedback：点击反馈视图（合并单例）' })
+    tapFeedback: TerritoryTapFeedback = null;
+
+    private overlayInitialized = false;
     /**
      * 宝箱**补帧序列**（`image/territory/chest/chest_seq_0 … chest_seq_N-1`）。
      *
@@ -874,16 +900,11 @@ export class TerritoryMapView extends Component {
      * `null` = 还没 sync 过（此时改倍率只写节点 scale，等内容层尺寸落地时一起补上）。
      */
     private contentBaseSize: { width: number; height: number } | null = null;
-    /**
-     * 开箱镜头「地图那一半」的基准（`null` = 还没量过 / 已还原）。
-     *
-     * 只把倍率乘在覆盖层 `Stage` 上，`MapLayer` 一动不动 ⇒
-     * 观感是"宝箱凑近屏幕、地块不动"（报的问题）。视图每帧把 `(scale, focus)`
-     * 经 `setCameraHook` 递过来，这里同帧缩 `MapLayer` 并平移，让**同一个格子**落回同一屏幕点。
-     */
-    private chestCamera: ITerritoryChestCameraBase | null = null;
-    /** 镜头是否正把地图挪离基准（`false` ⇒ `applyChestCamera` 直接不写，省掉每帧的无谓标脏）。 */
-    private chestCameraActive = false;
+    /** 地图内容层推镜控制器（开箱 / 散场 / 推镜 / 战斗过场共用基准与还原）。 */
+    private readonly cameraRig = new TerritoryCameraRig();
+    private get chestCameraActive(): boolean {
+        return this.cameraRig.isActive;
+    }
     /**
      * 「首次解锁 ⇒ 自动进战斗」的镜头推进过场（`null` = 没在播）。
      *
@@ -917,8 +938,6 @@ export class TerritoryMapView extends Component {
     private previewCinemaRevealPending = false;
     /** `renderMap` 重入闸（过场放开时要在 `update` 里自己再渲染一次）。 */
     private cinemaRerendering = false;
-    /** 虚影**淡入**剩余秒数（只在过场放开那一帧建出来的虚影上生效；0.2s 从 0 到 35%）。 */
-    private readonly ghostFadeIn = new Map<number, number>();
     /** 锁标的生成弹跳剩余秒数（同上，0.2s 从 0.55 过冲到 1.12 再回 1）。 */
     private readonly lockPops = new Map<number, number>();
     /**
@@ -951,28 +970,11 @@ export class TerritoryMapView extends Component {
      */
     private readonly lockVanishedCells = new Set<number>();
 
-    /**
-     * 「进战斗 / 匹配」整页过场是否在演（`true` ⇒ 地图在缩、在淡，云盖层可能开着）。
-     *
-     * 三件事由它一个标志位代表：`applyChestCamera` 的写入权限（走 `update` 里那条
-     * 唯一 `cameraBusy` 收尾路径）、`MapLayer` 的 `UIOpacity`、云盖层。**不许**再拆成三个布尔，
-     * 否则"云散完了但地图还缩着"这种半截状态没有任何一条路径能收。
-     */
+    /** 整页过场是否在演（代表推镜写权限、`MapLayer` 透明度与云盖层归属）。 */
     private battleIntroActive = false;
-    /** 过场期间把整层 `MapLayer` 淡掉用的 `UIOpacity`（懒建，收工复位 255）。 */
-    private battleIntroOpacity: UIOpacity | null = null;
-    /** 过场的对焦点（= 地图包围盒中心，起手量一次）；`null` = 没量到，镜头那半不演。 */
     private battleIntroOrigin: Vec3 | null = null;
-    /** 过场的云盖层（懒建，收工只 `clear`，节点留着复用）。 */
     private battleCover: TerritoryBattleCover | null = null;
-    /**
-     * 云盖层用的帧 —— 就是**云体** `image/territory/cloud/cloud_body_*`（当前只有 `_0` 一张）。
-     *
-     * 不能用 `cloud_idle_*`：那是「云体 + 影子」烤在一起的合并图，盖层几百朵密铺时每朵的
-     * 黑影都会盖到邻居的白云体上 ⇒ 整屏发灰（截图；实测均值 147 vs 225）。
-     * 地图那套未解锁云也是 `cloud_body_*`，但两者**不共用节点**（盖层自己铺一层整屏）。
-     * 页面在资源就绪后调 {@link setBattleCloudFrames}。
-     */
+    /** 盖层纯云体帧（`image/territory/cloud/cloud_body_0`），由页面加载后注入。 */
     private battleCloudFrames: readonly SpriteFrame[] = [];
 
     /** 初始化共享层引用与喷发粒子层（页面在 `onLoad` 里调，只需一次）。 */
@@ -985,28 +987,47 @@ export class TerritoryMapView extends Component {
     }
 
     protected onDestroy(): void {
+        // 翻格动画持有的动态克隆材质必须在销毁时立刻收口释放，避免 GPU 材质泄漏。
+        this.hexFlip.reset();
+        this.hexRecolor.reset();
+        this.hexSpawn.reset();
         // 六边格池里的节点跟着 `GridLayer` 一起销毁，这里只丢引用（否则池会攥着已销毁的 Node）。
-        this.hexPool.length = 0;
-        this.hexPoolRoot = null;
+        this.hexGrid.clearReferences();
+        this.ghosts.clear();
+        for (const view of this.stationViews.values()) {
+            if (view.isValid !== false) view.dispose();
+        }
+        this.stationViews.clear();
+        if (this.startView && this.startView.isValid !== false) this.startView.dispose();
+        this.startView = null;
+        if (this.pageBackgroundNode?.isValid) this.pageBackgroundNode.destroy();
+        this.pageBackgroundNode = null;
+        this.pageBackgroundSprites.length = 0;
+        this.pageBackgroundKey = '';
         // 地图比页面先销毁，覆盖层却挂在地图节点之外。由持有者在这里收尾。
         this.scrollLock = null;
         this.scrollOffset = null;
         this.heroRewardLandedHandler = null;
         this.disposeRewardFxLayer();
         this.monsterPatrolView?.clear();
+        this.bossGuardView?.clear();
+        this.rescueHeroView?.clear();
+        this.rescueHeroPops.clear();
+        this.rescueBubbleView?.clear();
         // 过场云盖层自己持着帧引用（`TerritoryBattleCover.held`，跨流程交接时那几帧比页面活得久）。
         // 页面都没了就要还回去，否则这一屏云图永远掉不出引用计数。
         this.battleCover?.dispose();
         this.battleCover = null;
         if (this.overlayHost?.isValid) {
-            // 销毁时只取消开箱回调与表现，镜头和滚动容器也正在退出。
             this.chestView?.setCameraHook(null);
             this.chestView?.stop();
-            // 先把按压目标复位，再销毁它所在的节点树。
             this.tapFeedback?.stop();
             this.tapFeedback = null;
             this.overlayHost.destroy();
         }
+        this.overlayHost = null;
+        this.overlayTransform = null;
+        this.overlayInitialized = false;
     }
 
     initialize(): void {
@@ -1017,20 +1038,10 @@ export class TerritoryMapView extends Component {
             badge: this.stationBadgeLayer,
             hit: this.stationHitLayer,
         };
-        // 云层：静态层级在 prefab 里（`MapLayer/TerritoryCloudRoot`），这里只绑引用。
-        //
-        // 🔴 2026-11-27 改层序（用户：「参照这个效果图，让现在领地的云有浮起来的感受，
-        //    在地块的上层的感觉。白云在最上，影子，再到地块（建筑和装饰都在地块层），UI 是独立的一层」）。
-        //    原来插在 `GridLayer` 的后一位 ⇒ 建筑 / 装饰压在云上，读成「云在建筑背后」。
-        //    现在整组（挡云遮罩 / 影子 / 铺满层 / 云层 / 消散层）在 prefab 里排到
-        //    `StationCaptionLayer` 之前：树、石头、建筑这些装饰物全在云下面，云才有"浮在地面上"的体积感。
-        //    价格（`StationCaptionLayer` / `StationTextLayer`）、关卡编号气泡（`StationBadgeLayer`）、
-        //    锁标（`HexLockLayer`）、命中层（`StationHitLayer`）留在云之上 —— 它们是**读信息**的 UI，
-        //    不能被云盖住；页面级 UI（`TopHud` / `BottomNav`）本来就在 `MapViewport` 之外，独立一层。
-        const page = this.gridLayer?.parent?.parent?.parent ?? null;
+        const page = this.pageTransform?.node ?? null;
         let root: Node | null = this.cloudRoot?.isValid
             ? this.cloudRoot
-            : (this.gridLayer?.parent?.getChildByName(TERRITORY_CLOUD_ROOT_NODE) ?? null);
+            : (this.node?.getChildByName(TERRITORY_CLOUD_ROOT_NODE) ?? null);
         let pocket: Node | null = this.cloudPocketRoot?.isValid
             ? this.cloudPocketRoot
             : (page?.getChildByName(TERRITORY_CLOUD_POCKET_NODE) ?? null);
@@ -1127,82 +1138,41 @@ export class TerritoryMapView extends Component {
         }
     }
 
-    /**
-     * **页面坐标系覆盖层**（点击反馈 + 开箱表演）的宿主节点（懒建，幂等）。
-     *
-     * 不能挂在 `this.node`（`MapLayer`）下
-     *
-     * `MapLayer` 是 `cc.ScrollView` 的 **content**：挂在那里 ⇒ 光圈/宝箱会随地图滑动、
-     * 还会被视口 `Mask` 裁掉（镜头推近时光柱直接被裁成方块）。
-     * 规格里的光柱是「贯穿屏幕」、暗角是「全屏」的，必须活在**页面坐标系**里。
-     *
-     * 所以往上跳两级：`MapLayer` → `MapViewport`（ScrollView 节点）→ 页面根，
-     * 覆盖层挂到页面根、并 `setSiblingIndex(最后)` 保证画在地图之上。
-     * 页面根拿不到（prefab 结构被改）时退回 `MapViewport` 的父节点，仍在地图之上 ——
-     * 宁可少一层遮蔽，也不要这套表现在运行时静默消失。
-     */
+    /** 首次使用时初始化已合入 MainTerritoryMap.prefab 的覆盖层与单例表现组件（零运行时建树）。 */
     private ensureOverlayHost(): Node {
-        if (this.overlayHost?.isValid) return this.overlayHost;
-        const page = this.node.parent?.parent ?? this.node.parent ?? this.node;
-        const host = new Node('TerritoryOverlay');
-        host.layer = page.layer;
-        host.setParent(page);
-        host.addComponent(UITransform);
-        host.setSiblingIndex(page.children.length - 1);
-        this.overlayHost = host;
+        const host = this.overlayHost;
+        if (!host?.isValid) throw new Error('MainTerritoryMap.prefab 缺少 TerritoryOverlay 节点引用');
+        if (this.overlayInitialized) return host;
+        this.overlayInitialized = true;
         const size = this.readViewportSize();
-        // 层级在 prefab 里（`ui/territory/TerritoryChest`）—— 这里只负责实例化 + 挂到覆盖层。
-        const chestRoot = instantiate(this.chestPrefab);
-        chestRoot.layer = host.layer;
-        chestRoot.setParent(host);
-        const chestView = chestRoot.getComponent(TerritoryChestView);
-        if (!chestView) throw new Error('TerritoryChest.prefab 根节点缺 TerritoryChestView 组件');
-        chestView.mount(size);
-        this.chestView = chestView;
-        this.chestView.setArt({ frames: this.chestArt });
-        // 读条底槽同样要在建视图时补喂一次：页面可能在覆盖层还没建时就注入了（`setSettleBarArt` 会先存字段）。
-        this.chestView.setSettleBarArt(this.settleBarArt);
-        // 镜头**拆两半**：覆盖层那半由视图自己缩 `Stage`，地图这半在这里接上。
-        // 漏了这一句就是用户报的「只有宝箱放大、地块不动」。
-        this.chestView.setCameraHook((scale, focus) => this.applyChestCamera(scale, focus));
-        // 固定格宝箱的非钱包类奖励在「起飞时刻」改道飞向底部卡牌 icon：
-        // 时间轴归开箱表演管，飞行归本类管（顶层宿主 + 底栏落点 + 落地抖动）。
-        this.chestView?.setFlyStartHook?.(() => this.launchChestHeroFlight());
-        // 点击反馈：层级也在 prefab 里（`ui/territory/TerritoryTapFeedback`），这里只实例化并绑定。
-        if (!this.tapFeedbackPrefab) throw new Error('TerritoryMapView 未配置 TerritoryTapFeedback.prefab');
-        const tapFeedbackRoot = instantiate(this.tapFeedbackPrefab);
-        tapFeedbackRoot.layer = host.layer;
-        tapFeedbackRoot.setParent(host);
-        this.tapFeedback = tapFeedbackRoot.getComponent(TerritoryTapFeedback);
-        if (!this.tapFeedback) throw new Error('TerritoryTapFeedback.prefab 根节点缺 TerritoryTapFeedback 组件');
-        this.chestView.setCatchPoint(0, size.height / 2 - 46);
+        if (this.chestView) {
+            this.chestView.mount(size);
+            this.chestView.setArt({ frames: this.chestArt });
+            // 读条底槽同样要在首次初始化时补喂一次：页面注入可能早于首次打开覆盖层。
+            this.chestView.setSettleBarArt(this.settleBarArt);
+            // 镜头**拆两半**：覆盖层那半由视图自己缩 `Stage`，地图这半在这里接上。
+            this.chestView.setCameraHook((scale, focus) => this.applyChestCamera(scale, focus));
+            // 固定格宝箱的非钱包类奖励在「起飞时刻」改道飞向底部卡牌 icon。
+            this.chestView.setFlyStartHook?.(() => this.launchChestHeroFlight());
+            this.chestView.setCatchPoint(0, size.height / 2 - 46);
+        }
         return host;
     }
 
-    /** 视口尺寸（覆盖层 / 光柱都要按它画）；拿不到时给一个不会产出 NaN 的兜底。 */
-    /**
-     * 云盖层要铺多大 —— **整页**，不是地图视口。
-     *
-     * 「从四周移动过来填充（遮挡住地块）」。地块在地图视口里，但过场期间
-     * HUD 已经被推出去、地块也淡掉了 ⇒ 屏幕上剩下的就是整页。云只铺视口的话，上下两条
-     * 会露出页面底色；而交接给匹配页之后更是"一屏云飘在黑底上"。
-     *
-     * 层级上覆盖层挂在页节点下、原点在页中心，所以"整页尺寸"就是这一层的正确尺寸。
-     */
+    /** 云盖层覆盖整页尺寸（与 UI 推出、过场交接一致）。 */
     private readCoverSize(): { width: number; height: number } {
-        const page = this.node.parent?.parent ?? this.node.parent ?? this.node;
-        const transform = page?.getComponent(UITransform);
-        const width = transform?.contentSize.width ?? 0;
-        const height = transform?.contentSize.height ?? 0;
+        const transform = this.pageTransform;
+        const width = transform?.isValid ? transform.contentSize.width : 0;
+        const height = transform?.isValid ? transform.contentSize.height : 0;
         if (width > 0 && height > 0) return { width, height };
         const visible = view.getVisibleSize();
         return { width: visible?.width ?? 1080, height: visible?.height ?? 1920 };
     }
 
     private readViewportSize(): { width: number; height: number } {
-        const viewport = this.node.parent?.getComponent(UITransform);
-        const width = viewport?.contentSize.width ?? 0;
-        const height = viewport?.contentSize.height ?? 0;
+        const viewport = this.viewportTransform;
+        const width = viewport?.isValid ? viewport.contentSize.width : 0;
+        const height = viewport?.isValid ? viewport.contentSize.height : 0;
         return {
             width: width > 0 ? width : 1080,
             height: height > 0 ? height : 1920,
@@ -1245,9 +1215,14 @@ export class TerritoryMapView extends Component {
      */
     private cellPointInNode(cellId: number, host: Node): Vec3 | null {
         const world = this.cellWorldPoint(cellId);
-        const hostTransform = host.getComponent(UITransform);
-        if (!world || !hostTransform) return null;
+        if (!world) return null;
+        const hostTransform = this.resolveHostTransform(host);
+        if (!hostTransform || hostTransform.isValid === false) return null;
         return hostTransform.convertToNodeSpaceAR(world, new Vec3());
+    }
+
+    private resolveHostTransform(host: Node): UITransform | null {
+        return this.rewardFx.resolveTransform(host, this.overlayHost, this.overlayTransform);
     }
 
     /**
@@ -1296,9 +1271,9 @@ export class TerritoryMapView extends Component {
             this.chestView?.clearCatchPointOf(resId);
             return;
         }
-        const host = this.ensureOverlayHost();
-        const transform = host.getComponent(UITransform);
-        if (!transform) return;
+        this.ensureOverlayHost();
+        const transform = this.overlayTransform;
+        if (!transform?.isValid) return;
         const local = transform.convertToNodeSpaceAR(world, new Vec3());
         this.chestView?.setCatchPointOf(resId, local.x, local.y);
     }
@@ -1318,50 +1293,20 @@ export class TerritoryMapView extends Component {
      * `null`（页面连 `ArenaRoot` 都找不到）⇒ 不建层，`rewardFxLayer()` 回退页面内覆盖层。
      */
     mountRewardFxLayer(root: Node | null): Node | null {
-        if (this.rewardFxHost?.isValid) return this.rewardFxHost;
-        if (!root?.isValid) return null;
-        const host = new Node(TERRITORY_REWARD_FX_NODE);
-        host.layer = root.layer;
-        const size = root.getComponent(UITransform)?.contentSize;
-        host.addComponent(UITransform).setContentSize(size?.width ?? 720, size?.height ?? 1280);
-        host.setParent(root);
-        // 子节点顺序 = 渲染顺序；排最后 ⇒ 画在 `BottomNav` / `ChestBar` / `BottomHud` 之上。
-        host.setSiblingIndex(root.children.length - 1);
-        this.rewardFxOwned = host;
-        this.setRewardFxHost(host);
-        return host;
+        return this.rewardFx.mountLayer(root);
     }
 
-    /** 页面销毁时收掉运行时补的顶层节点（它不随本页子节点自动销毁）。 */
     disposeRewardFxLayer(): void {
-        const owned = this.rewardFxOwned;
-        this.setRewardFxHost(null);
-        if (owned?.isValid) owned.destroy();
-        this.rewardFxOwned = null;
+        this.rewardFx.disposeLayer();
     }
 
-    /**
-     * 注入「飞舞奖励图标」的顶层宿主（`MainRoot` 最后一层，由 `mountRewardFxLayer` 建）。
-     *
-     * 换宿主时把在飞 / 池化中的图标**全部丢弃重建**：它们的节点挂在旧宿主下，
-     * 复用就会「新层上一个图标都不出现」。同时作废 `heroRewardTarget` —— 那是旧宿主的
-     * 局部坐标，继续用会整批飞偏。
-     */
-    setRewardFxHost(host: Node | null): void {
-        const next = host?.isValid ? host : null;
-        if (this.rewardFxHost === next) return;
-        this.rewardFxHost = next;
-        this.resetHeroFlights();
-        for (const flight of this.heroFlightPool) {
-            if (flight.node.isValid) flight.node.destroy();
-        }
-        this.heroFlightPool.length = 0;
-        this.heroRewardTarget = null;
+    setRewardFxHost(host: Node | null, transform: UITransform | null = null): void {
+        this.rewardFx.setHost(host, transform);
     }
 
     /** 飞舞图标的宿主：顶层优先，没注入 / 已失效时回退页面内覆盖层（旧行为）。 */
     private rewardFxLayer(): Node {
-        return this.rewardFxHost?.isValid ? this.rewardFxHost : this.ensureOverlayHost();
+        return this.rewardFx.layer(() => this.ensureOverlayHost());
     }
 
     /**
@@ -1372,23 +1317,16 @@ export class TerritoryMapView extends Component {
      * 「底栏英雄按钮」—— 两者都在 `MainRoot` 层，页面根在 `Content` 层，只有引擎矩阵说得准。
      */
     setHeroRewardTargetWorld(world: Vec3 | null): void {
-        if (!world) {
-            this.heroRewardTarget = null;
-            return;
-        }
-        const host = this.rewardFxLayer();
-        const transform = host.getComponent(UITransform);
-        if (!transform) {
-            this.heroRewardTarget = null;
-            return;
-        }
-        const local = transform.convertToNodeSpaceAR(world, new Vec3());
-        this.heroRewardTarget = { x: local.x, y: local.y };
+        this.rewardFx.setTargetWorld(
+            world,
+            () => this.rewardFxLayer(),
+            (host) => this.resolveHostTransform(host),
+        );
     }
 
     /** 注入「随机格飞行落地」回调（页面据此让英雄按钮播受击抖动，本批只调一次）。 */
     setHeroRewardLandedHandler(handler: (() => void) | null): void {
-        this.heroRewardLandedHandler = handler;
+        this.rewardFx.landedHandler = handler;
     }
 
     /**
@@ -1402,15 +1340,12 @@ export class TerritoryMapView extends Component {
         cellId: number,
         entries: readonly ITerritoryHeroFlightEntry[],
     ): boolean {
-        if (!entries.length || !this.heroRewardTarget) return false;
-        const host = this.rewardFxLayer();
-        const origin = this.cellPointInNode(cellId, host);
-        if (!origin) return false;
-        return this.acquireHeroFlight(host).play(
-            { x: origin.x, y: origin.y },
-            this.heroRewardTarget,
+        return this.rewardFx.playHeroFlight(
+            cellId,
             entries,
-            this.heroRewardLandedHandler,
+            () => this.rewardFxLayer(),
+            (id, host) => this.cellPointInNode(id, host),
+            (host) => this.acquireHeroFlight(host),
         );
     }
 
@@ -1423,18 +1358,13 @@ export class TerritoryMapView extends Component {
      *
      * 空批次 / 非法格子 ⇒ 清空待飞，绝不让上一场的奖励在下一场里冒出来。
      */
-    private armChestHeroFlight(cellId: number, entries: readonly ITerritoryHeroFlightEntry[]): void {
-        this.chestHeroFlight = Number.isFinite(cellId) && cellId >= 0 && entries.length > 0
-            ? { cellId, entries }
-            : null;
+    private armChestHeroFlight(cellId: number, entries?: readonly ITerritoryHeroFlightEntry[]): void {
+        this.rewardFx.armChestFlight(cellId, entries ?? []);
     }
 
     /** 到 `flyStart` 那一刻起播：与随机格同一条飞行链路，只差起点取的是「这一帧」的格心。 */
     private launchChestHeroFlight(): void {
-        const pending = this.chestHeroFlight;
-        this.chestHeroFlight = null;
-        if (!pending) return;
-        this.playHeroRewardFlight(pending.cellId, pending.entries);
+        this.rewardFx.launchChestFlight((cellId, entries) => this.playHeroRewardFlight(cellId, entries));
     }
 
     /**
@@ -1480,7 +1410,7 @@ export class TerritoryMapView extends Component {
      */
     playChestOpen(
         cellId: number,
-        tier: TerritoryChestTier,
+        tier: TERRITORY_CHEST_TIER,
         rewards: readonly ITerritoryChestIconEntry[],
         heroEntries?: readonly ITerritoryHeroFlightEntry[],
         onDone?: () => void,
@@ -1502,7 +1432,6 @@ export class TerritoryMapView extends Component {
         // 开演即锁输入（§4）：表演挂在**页面坐标**上，而地图是 ScrollView content，
         // 播放期间拖动一次地图，宝箱就会和地块错位（实机 screenshot-3）。
         if (started) {
-            this.armChestHeroFlight(cellId, heroEntries);
             this.syncInputLock();
             // 摘掉地图上那只（见 `chestPlayingCell`：不摘会在收尾淡出时透出来）。
             this.chestPlayingCell = cellId;
@@ -1517,6 +1446,38 @@ export class TerritoryMapView extends Component {
     /** 开箱表演是否在播（页面据此避免同时弹奖励窗）。 */
     get isChestPlaying(): boolean {
         return this.chestView?.isPlaying === true;
+    }
+
+    /**
+     * 点名让救援格的主角「从宝箱里跳出来」（`0 → 1.15 → 1`，0.46s）。
+     *
+     * 由页面在**开箱交棒**那一拍调（那时箱盖刚开、奖励还没弹窗），播完走
+     * {@link setRescueHeroPopSettledHandler} 回调去接「感谢你的解救」那句旁支引导。
+     *
+     * 主角还没建出来（片区这一帧刚通过）⇒ 记进队列，`render` 见到节点再起播 ——
+     * 页面不需要知道"这一拍有没有渲染过"。
+     *
+     * @returns `false` = 格号非法（表现层的失败不影响奖励发放）。
+     */
+    playRescueHeroPop(cellId: number): boolean {
+        const id = Number(cellId);
+        if (!Number.isFinite(id) || id <= 0) return false;
+        const view = this.rescueHeroView;
+        if (view?.hasVisual(id)) return view.playPop(id);
+        this.rescueHeroPops.add(id);
+        return true;
+    }
+
+    /** 注册「跳出箱」播完回调（参数是格号）；传 `null` 摘掉。 */
+    setRescueHeroPopSettledHandler(handler: ((cellId: number) => void) | null): void {
+        this.rescueHeroPopSettled = handler;
+        this.rescueHeroView?.setPopSettledHandler(handler);
+    }
+
+    private createRescueHeroView(): TerritoryChestRescueHeroView {
+        const view = new TerritoryChestRescueHeroView(this.stationIconLayer);
+        view.setPopSettledHandler(this.rescueHeroPopSettled);
+        return view;
     }
 
     /** 在地图仍可用时结束表演，归位镜头并重新计算输入锁。 */
@@ -1841,208 +1802,94 @@ export class TerritoryMapView extends Component {
     // 「进战斗 / 匹配」整页过场：地图那半（地块缩小 + 变透明 + 云盖层）
     // ============================================================
 
-    /**
-     * 开演整页过场的**地图那半**（第 2 条「地块同时变透明变小隐藏，
-     * 云层往中间移动遮挡地块」）。
-     *
-     * 三件事一起起手：镜头 `k: 1 → 0.8`（缩，绕地图中心）、`MapLayer` 的 `UIOpacity`
-     * `255 → 0`（透）、云盖层从画面外收拢到就位（盖住）。曲线全在
-     * `view/TerritoryBattleIntro`，这里只负责第一帧的基准与节点。
-     *
-     * 基准（`MapLayer` 原始 position / scale）**只量一次**：`captureChestCamera` 记的是
-     * "动之前"的值，已经推过镜再量一次，收工就会把地图停在被推过的位置上（`stepCloudDolly`
-     * 同一个坑）。所以只在 `!chestCameraActive` 时量。
-     *
-     * @returns `true` = 真的开演了；`false` = 播不了（拿不到地图中心 / 覆盖层 / 云美术），
-     * 调用方据此退回推镜过场或直接跳转，**不要让云盖住一个不动的画面**。
-     */
+    /** 准备并构建整屏云盖层（整页过场与切章转场共用），缺失云帧或预制体时清空并返回 null。 */
+    private ensureBattleCoverReady(host: Node): TerritoryBattleCover | null {
+        if (!host?.isValid) return null;
+        if (!this.battleCover) {
+            this.battleCover = new TerritoryBattleCover(host, this.battleCloudFrames, {
+                layerPrefab: this.battleCoverPrefab,
+                itemPrefab: this.cloudItemPrefab,
+            });
+        } else {
+            this.battleCover.setFrames(this.battleCloudFrames);
+        }
+        const size = this.readCoverSize();
+        if (!this.battleCover.build(size.width, size.height) || this.battleCover.count <= 0) {
+            this.battleCover.clear();
+            return null;
+        }
+        return this.battleCover;
+    }
+
+    /** 起演整页过场的地图收缩/淡出与云盖层，无法起演时返回 false（不锁输入、不置标记）。 */
     beginBattleIntro(): boolean {
         if (this.battleIntroActive) return true;
-        this.ensureOverlayHost();
+        if (this.chapterSwitchCoverOwned || this.chapterSwitchActive) return false;
+        const host = this.ensureOverlayHost();
         const center = this.mapCenterInOverlay();
         if (!center) return false;
         if (!this.chestCameraActive) this.captureChestCamera(center);
         if (!this.chestCameraActive) return false;
-        // 云盖层先建/先验：**没有云就没有"盖住"**，此时宁可不演（调用方退回推镜过场），
-        // 也不要把地块缩了淡了、露一片空底色出来。
-        // 云美术 = `image/territory/cloud/cloud_body_*`（页面 `loadCloudArt` 注入）。
-        // 只取云体：合并图（`cloud_idle_*`）的影子和邻居云体叠在一起会把整屏压灰。
-        if (!this.battleCover) this.battleCover = new TerritoryBattleCover(this.ensureOverlayHost(), this.battleCloudFrames);
-        else this.battleCover.setFrames(this.battleCloudFrames);
-        const size = this.readCoverSize();
-        const covered = this.battleCover.build(size.width, size.height) && this.battleCover.count > 0;
-        if (!covered) {
-            this.battleCover.clear();
-            // 上一步已经量了基准（`chestCameraActive` 为真），不清掉会让 `update` 里的收尾
-            // 以为镜头还在偏移状态（虽然数值上没动过，留着就是个假状态）。
+        if (!this.ensureBattleCoverReady(host)) {
             this.restoreChestCamera();
             return false;
         }
-        // 推镜过场与整页过场写的是**同一个** `MapLayer`，绝不允许同时在播（互相抢 scale）。
         this.battleApproach = null;
         this.battleIntroOrigin = center;
         this.battleIntroActive = true;
-        // 过场期间地图是 ScrollView content，拖着走格心就对不上了（与开箱同一条理由）。
         this.syncInputLock();
-        if (!this.battleIntroOpacity?.node?.isValid) {
-            this.battleIntroOpacity = this.node.getComponent(UIOpacity) ?? this.node.addComponent(UIOpacity);
-        }
-        this.battleIntroOpacity.opacity = 255;
+        applyUiOpacity(this.battleIntroOpacity, 1);
         return true;
     }
 
-    /**
-     * 写一帧过场姿态（页面每帧调；`hold` 段**不用**调 —— 位置一帧不动就是不动）。
-     *
-     * 三组值分别落到：镜头倍率（`applyChestCamera`，对焦点恒为地图中心）、
-     * `MapLayer` 的不透明度、云盖层的位置倍率 + 整层不透明度 + 逐朵淡出。
-     */
+    /** 写入单帧整页过场的镜头倍率、地图透明度与云盖层姿态。 */
     applyBattleIntro(fx: ITerritoryBattleIntroFx | null): void {
         if (!this.battleIntroActive || !fx) return;
         this.applyChestCamera(fx.cellScale, 0, this.battleIntroOrigin ?? undefined);
-        if (this.battleIntroOpacity?.node?.isValid) {
-            const value = Number.isFinite(fx.cellOpacity) ? fx.cellOpacity : 0;
-            const target = Math.round((value <= 0 ? 0 : value >= 1 ? 1 : value) * 255);
-            if (this.battleIntroOpacity.opacity !== target) this.battleIntroOpacity.opacity = target;
-        }
+        applyUiOpacity(this.battleIntroOpacity, fx.cellOpacity);
         this.battleCover?.apply(fx.coverSpread, fx.coverOpacity, fx.coverRelease);
     }
 
-    /**
-     * 推进云盖层的**待机循环**（`cloud_idle_0..4`）。页面每帧调，**三段都要调**。
-     *
-     * 与 {@link applyBattleIntro} 分工：那个写"位置 + 不透明度"（`hold` 段不调），
-     * 这个只换帧（位置定住、云在呼吸）。`hold` 段动辄 5~12 秒（等战场首帧资源），
-     * 整屏一帧不动会读成"卡死了"—— 用户 的「静止等待」要的是"雾停在那儿"，
-     * 不是"画面冻住"。
-     */
+    /** 推进过场云盖层的待机帧循环。 */
     stepBattleIntroCover(dt: number): void {
         if (!this.battleIntroActive) return;
         this.battleCover?.step(dt);
     }
 
-    /**
-     * 云层待机循环走到第几步（0 = 还没推进过）。
-     *
-     * 交给匹配页用的：那边会按同一份确定性点阵把云重建一遍，步进要接着走，
-     * 否则切流程那一帧每朵云的形态会同时换一次 —— 整屏"抖一下"。
-     */
     get battleIntroCoverStep(): number {
         const step = this.battleCover?.frameStep ?? -1;
         return step > 0 ? step : 0;
     }
 
-    /**
-     * 云盖层当前的铺设尺寸（px）。交接给匹配页时**必须原样带过去**：
-     * 两边视口不同 ⇒ 点阵不同 ⇒ 切流程那一帧整屏云会整体位移。
-     */
     get battleIntroCoverSize(): { readonly width: number; readonly height: number } {
         return this.battleCover?.size ?? { width: 0, height: 0 };
     }
 
-    /**
-     * 过场收工：还原 `MapLayer`（位置 / 缩放 / 不透明度）、藏起云盖、放开输入锁。**幂等**。
-     *
-     * 跳转之后页面可能同帧就被销毁 ⇒ 云盖层只 `clear`（`active = false`）不销毁，
-     * 免得在"即将销毁的父节点"上再走一次 `destroy` 的延迟回收。
-     */
+    /** 过场收工：复原 `MapLayer`、藏起云盖层，先归位镜头再解锁输入（幂等）。 */
     endBattleIntro(): void {
         if (!this.battleIntroActive) return;
         this.battleIntroActive = false;
         this.battleCover?.clear();
-        if (this.battleIntroOpacity?.node?.isValid) this.battleIntroOpacity.opacity = 255;
+        applyUiOpacity(this.battleIntroOpacity, 1);
         this.battleIntroOrigin = null;
-        // 必须在放开输入锁**之前**还原：滚动容器要按 content 的真实尺寸算拖拽边界。
         this.restoreChestCamera();
         this.syncInputLock();
     }
 
-    /** 整页过场是否在演（页面 / 用例可读）。 */
     get isBattleIntroPlaying(): boolean {
         return this.battleIntroActive;
     }
 
-    /**
-     * 量一次「地图那一半」的基准（`playChestOpen` 里、`play()` 之前调）。
-     *
-     * 记三样东西：格心 `origin`（覆盖层坐标）、`MapLayer` 原点在同一套坐标里的 `layerOrigin`、
-     * 以及 `MapLayer` 原始的 position / scale。后两者是"收工要还回去"的东西。
-     *
-     * 覆盖层拿不到（prefab 结构被改）⇒ 基准置空，`applyChestCamera` 全程静默 ——
-     * 退化成"只有宝箱推进"，不是地图乱飞。
-     */
     private captureChestCamera(origin: Vec3): void {
-        const host = this.overlayHost;
-        const hostTransform = host?.isValid ? host.getComponent(UITransform) : null;
-        if (!hostTransform || !this.node?.isValid) {
-            this.chestCamera = null;
-            this.chestCameraActive = false;
-            return;
-        }
-        // `MapLayer` 的"原点"就是它自己的 position（子节点坐标以它为基准），换算到覆盖层坐标即可。
-        const layerOrigin = hostTransform.convertToNodeSpaceAR(this.node.getWorldPosition(), new Vec3());
-        this.chestCamera = {
-            origin: new Vec3(origin.x, origin.y, 0),
-            layerOrigin,
-            basePos: this.node.position.clone(),
-            baseScale: this.node.scale.clone(),
-        };
-        this.chestCameraActive = true;
+        this.cameraRig.capture(this.node, this.overlayTransform, origin);
     }
 
-    /**
-     * 把 `MapLayer` 摆到与覆盖层宝箱**同一帧**的位置（每帧被 `setCameraHook` 调一次）。
-     *
-     * 推导（全在覆盖层坐标系里，`L` = 格心相对 `MapLayer` 原点的偏移）：
-     *
-     * ```
-     * 格心屏幕位置 = layerOrigin' + k × L
-     * 要求 = origin × (1 - focus) // focus 0 → 原位，1 → 屏幕中心
-     * ⇒ layerOrigin' = origin × (1 - focus) - k × L
-     * 校验：focus=0 / k=1 ⇒ layerOrigin' = layerOrigin（原样）
-     * ```
-     *
-     * 这里**只吃 `(scale, focus)` 两个数** —— 不关心倍率是 1.08 还是 2.3，
-     * 换档次不用动本方法（它拿到 `focus` 就已经知道该把格心挪到哪）。
-     */
     private applyChestCamera(scale: number, focus: number, origin?: Vec3): void {
-        const base = this.chestCamera;
-        if (!base || !this.chestCameraActive || !this.node?.isValid) return;
-        // 脏值兜底：`k` 必须是正数（0 / 负数 / NaN 会让地图塌成一条线），`f` 夹到 [0, 1]。
-        const k = Number.isFinite(scale) && scale > 0 ? scale : 1;
-        const f = Number.isFinite(focus) ? Math.min(1, Math.max(0, focus)) : 0;
-        const node = this.node;
-        // 倍率乘在 **prefab 的基准缩放**上，不是直接写 k —— 地图节点本身可能带着非 1 的缩放。
-        node.setScale(base.baseScale.x * k, base.baseScale.y * k, 1);
-        // 对焦点可被覆盖（全解锁散场要把**地图中心**而不是宝箱摆到屏幕正中）；
-        // 不传就用宝箱那一次的基准点。
-        const ox = origin?.x ?? base.origin.x;
-        const oy = origin?.y ?? base.origin.y;
-        const lx = ox - base.layerOrigin.x;
-        const ly = oy - base.layerOrigin.y;
-        const targetX = ox * (1 - f) - k * lx;
-        const targetY = oy * (1 - f) - k * ly;
-        // 三数值重载：帧循环里不 new Vec3（场景节点每次推镜都要摆位）。
-        node.setPosition(
-            base.basePos.x + (targetX - base.layerOrigin.x),
-            base.basePos.y + (targetY - base.layerOrigin.y),
-            base.basePos.z,
-        );
+        this.cameraRig.apply(this.node, scale, focus, origin);
     }
 
-    /**
-     * 把 `MapLayer` 原样还回去（收工 / 换章 / 页面销毁前）。
-     *
-     * 必须在 `setInputLocked(false)` **之前**调：滚动容器要靠 content 的真实尺寸算拖拽边界。
-     * 幂等 —— 基准已经空了就直接返回（重复调不会把地图推到别处）。
-     */
     private restoreChestCamera(): void {
-        this.chestCameraActive = false;
-        const base = this.chestCamera;
-        this.chestCamera = null;
-        if (!base || !this.node?.isValid) return;
-        this.node.setScale(base.baseScale.x, base.baseScale.y, base.baseScale.z);
-        this.node.setPosition(base.basePos);
+        this.cameraRig.restore(this.node);
     }
 
     /**
@@ -2140,18 +1987,9 @@ export class TerritoryMapView extends Component {
      */
     beginChapterSwitch(): boolean {
         if (this.chapterSwitchCoverOwned) return true;
-        // 同一个 `MapLayer` / 同一层云只能被一条流程持有：整页过场、推镜过场在演时都不许插进来
-        // （推镜那条本来 1.2s 后就要跳战斗，换章插进去只会把两个去向撞在一起）。
         if (this.battleIntroActive || this.battleApproach !== null) return false;
         const host = this.ensureOverlayHost();
-        if (!host) return false;
-        if (!this.battleCover) this.battleCover = new TerritoryBattleCover(host, this.battleCloudFrames);
-        else this.battleCover.setFrames(this.battleCloudFrames);
-        const size = this.readCoverSize();
-        if (!this.battleCover.build(size.width, size.height) || this.battleCover.count <= 0) {
-            this.battleCover.clear();
-            return false;
-        }
+        if (!this.ensureBattleCoverReady(host)) return false;
         this.chapterSwitchCoverOwned = true;
         this.setChapterSwitchActive(true);
         return true;
@@ -2264,6 +2102,10 @@ export class TerritoryMapView extends Component {
         if (this.monsterPatrolView?.hasVisuals) {
             this.monsterPatrolView.step(Date.now());
         }
+        // 「救救我！」气泡的间歇抖动（晃 0.3s + 停 3s）：静止段视图自己不写节点。
+        if (this.rescueBubbleView?.hasVisuals) this.rescueBubbleView.step(dt);
+        // 救援主角「从宝箱里跳出来」：只在那 0.46s 里写 scale，播完自己按回基准。
+        if (this.rescueHeroView?.hasVisuals) this.rescueHeroView.step(dt);
         // 新地块生成：与翻格同一帧序，排在 `hexFlip.step` 之后（同格撞车时翻格先写、
         // 这里再写会把缩放掰回生成曲线 —— 所以 `syncFlip` 起播时会 `stop` 掉同格的生成动画，
         // 走到这里就不存在两套缩放抢同一格的情况）。
@@ -2499,38 +2341,17 @@ export class TerritoryMapView extends Component {
      * 代码不再 `new Node` 拼层级；挂在顶层宿主（`rewardFxLayer()`）下，与飞行终点同坐标系。
      */
     private acquireHeroFlight(layer: Node): TerritoryHeroFlight {
-        const reused = this.heroFlightPool.pop();
-        if (reused) {
-            this.activeHeroFlights.push(reused);
-            return reused;
-        }
-        const root = instantiate(this.heroFlightPrefab);
-        root.layer = layer.layer;
-        root.setParent(layer);
-        const flight = root.getComponent(TerritoryHeroFlight);
-        this.activeHeroFlights.push(flight);
-        return flight;
+        return this.rewardFx.acquireFlight(layer, this.heroFlightPrefab);
     }
 
     /** 逐帧推进随机格飞行，放完回池（与 `stepBursts` 同一套）。 */
     private stepHeroFlights(dt: number): void {
-        if (this.activeHeroFlights.length === 0) return;
-        for (let index = this.activeHeroFlights.length - 1; index >= 0; index -= 1) {
-            const flight = this.activeHeroFlights[index];
-            if (flight.step(dt)) continue;
-            this.activeHeroFlights.splice(index, 1);
-            this.heroFlightPool.push(flight);
-        }
+        this.rewardFx.step(dt);
     }
 
     /** 换章 / 格子重建前收掉全部在飞的图标，免得飘在已经不存在的格子上。 */
     private resetHeroFlights(): void {
-        for (const flight of this.activeHeroFlights) {
-            flight.stop();
-            this.heroFlightPool.push(flight);
-        }
-        this.activeHeroFlights.length = 0;
-        this.chestHeroFlight = null;
+        this.rewardFx.reset();
     }
 
     /** 逐帧推进喷发粒子，放完回池（与 `stepGains` 同一套；两者时长不同、各走各的）。 */
@@ -2583,11 +2404,23 @@ export class TerritoryMapView extends Component {
         // 未解锁云：排在格子之后（格子节点的 `active` 已定，两者互不影响，但顺序与"谁盖着谁"一致）。
         this.syncClouds(input);
         this.syncFlip(input);
+        // BOSS 待机形象：必须先于 `syncStations` —— 后者的编号气泡要读 BOSS 的**实测骨架高**
+        // 才能抬到头顶（建筑已让位、没有帧可估）；晚一拍就会先按"没有建筑"把气泡压进胸腔一帧。
+        // 建筑让位那一侧由 `stationRenderOf` 读同一份 `bossGuards`（+ prefab 是否存在）决定。
+        // 描边材质与巡逻野怪共用同一份 `art.monsterOutlineMaterial`：站在图上的 BOSS 一定还没打穿，
+        // 与「没挑战成功的巡逻怪」同一形式（压暗 + 红色放大副本，2026-12-08 第 158 批）。
+        if (input.bossGuards?.length && input.art.monsterPrefabs) {
+            this.bossGuardView ??= new TerritoryBossGuardView(this.stationIconLayer);
+            this.bossGuardView.sync(input.layout, input.bossGuards,
+                input.art.monsterPrefabs, input.art.monsterPrefabSizes,
+                input.art.monsterOutlineMaterial ?? null);
+        } else this.bossGuardView?.clear();
         this.syncStations(input);
         if (input.monsterPatrols?.length && input.art.monsterPrefabs) {
             // 气泡单独放徽标层（`StationBadgeLayer`，与关卡编号气泡同层）：它压在怪物与地块之上，
             // 而且不会被怪物节点每帧的翻面 / 缩放带着镜像。
-            this.monsterPatrolView ??= new TerritoryMonsterPatrolView(this.stationIconLayer, this.stationBadgeLayer);
+            this.monsterPatrolView ??= new TerritoryMonsterPatrolView(
+                this.stationIconLayer, this.stationBadgeLayer, this.monsterBubblePrefab);
             this.monsterPatrolView.sync(input.map, input.layout, input.monsterPatrols,
                 input.art.monsterPrefabs, Date.now(), {
                     outlineMaterial: input.art.monsterOutlineMaterial ?? null,
@@ -2601,6 +2434,29 @@ export class TerritoryMapView extends Component {
         // 虚影排在站点之后：它只往自己那一层加 `Icon`，与站点视图互不覆盖；
         // 排最后是为了「这一帧谁是已激活」已经由 `syncStations` 落定（淡出判据读同一份进度）。
         this.syncGhosts(input);
+        // 救援主角排在**整个流程最后**：`addChild` 在末尾 ⇒ 压在宝箱模型与虚影之上
+        //（用户口径「在宝箱的上层」）。只画在救援格（`monsterBoxRescue.cellId`）且该片区已通过 ——
+        // 不是每个巡逻宝箱都站人（这正是 12-07 那次错象）。
+        if (input.rescueHeroes?.length && input.art.heroPrefabs) {
+            this.rescueHeroView ??= this.createRescueHeroView();
+            this.rescueHeroView.sync(input.layout, input.rescueHeroes,
+                input.art.heroPrefabs, input.art.heroPrefabSizes);
+            // 页面在开箱交棒时点过名的「跳出箱」：等主角真的站到地图上这一拍才起播。
+            for (const cellId of this.rescueHeroPops) {
+                if (!this.rescueHeroView.hasVisual(cellId)) continue;
+                this.rescueHeroView.playPop(cellId);
+                this.rescueHeroPops.delete(cellId);
+            }
+        } else this.rescueHeroView?.clear();
+        // 「救救我！」气泡与主角**互为补集**（还没通过 ⇒ 箱子喊人；通过 ⇒ 气泡收、人站出来）。
+        // 挂徽标层（`StationBadgeLayer`）：压在宝箱之上，且不吃宝箱的缩放 / 抖动 / 开箱演出。
+        // 底图与野怪那句、装饰建筑说明气泡共用同一张米白 `decor_bubble`。
+        if (input.rescueBubbles?.length) {
+            this.rescueBubbleView ??= new TerritoryChestRescueBubbleView(
+                this.stationBadgeLayer, this.monsterBubblePrefab);
+            this.rescueBubbleView.sync(input.layout, input.rescueBubbles,
+                input.art.decorationBubbleFrame ?? null);
+        } else this.rescueBubbleView?.clear();
     }
 
     /**
@@ -2773,7 +2629,7 @@ export class TerritoryMapView extends Component {
      */
     private readScrollOffset(): Readonly<{ x: number; y: number }> {
         const node = this.node;
-        const size = node?.getComponent(UITransform)?.contentSize;
+        const size = this.contentTransform?.contentSize;
         if (!node || !size) return { x: 0, y: 0 };
         const position = node.position;
         return {
@@ -2782,17 +2638,10 @@ export class TerritoryMapView extends Component {
         };
     }
 
-    /**
-     * 把倍率写进 `MapLayer`：内容层尺寸 `base × 倍率` + 节点 scale。
-     *
-     * 尺寸必须先写：`cc.ScrollView` 的边界 / 惯性 / `scrollToOffset` 百分比全按
-     * `UITransform.contentSize` 算，scale 它是不认的（引擎源码 `getMaxScrollOffset`）。
-     * 尺寸写大了、scale 写在后面，中间那一帧的边界是旧的 —— 拖拽中的手指会看到一下回弹。
-     */
     private writeZoomTransform(): void {
         const node = this.node;
         if (!node?.isValid) return;
-        const transform = node.getComponent(UITransform);
+        const transform = this.contentTransform;
         const base = this.contentBaseSize;
         if (transform && base) {
             const width = base.width * this.mapZoom;
@@ -2800,7 +2649,6 @@ export class TerritoryMapView extends Component {
             const current = transform.contentSize;
             if (current.width !== width || current.height !== height) transform.setContentSize(width, height);
         }
-        // 镜头时间轴（开箱 / 推镜 / 过场 / 散场）正把 `baseScale × k` 写进这颗节点 ⇒ 让位。
         if (!this.chestCameraActive) node.setScale(this.mapZoom, this.mapZoom, 1);
     }
 
@@ -2838,11 +2686,11 @@ export class TerritoryMapView extends Component {
      * 取不到时返回 `null`（⇒ 只演雾散、镜头不动）。
      */
     private mapCenterInOverlay(): Vec3 | null {
-        const grid = this.gridLayer;
-        const host = this.overlayHost;
-        if (!grid.isValid || !host?.isValid) return null;
-        const world = grid.getComponent(UITransform).convertToWorldSpaceAR(Vec3.ZERO);
-        const local = host.getComponent(UITransform)?.convertToNodeSpaceAR(world);
+        const gridTransform = this.gridTransform;
+        const overlayTransform = this.overlayTransform;
+        if (!gridTransform?.isValid || !overlayTransform?.isValid) return null;
+        const world = gridTransform.convertToWorldSpaceAR(Vec3.ZERO);
+        const local = overlayTransform.convertToNodeSpaceAR(world);
         if (!local) return null;
         return new Vec3(local.x, local.y + HEX_GRID_CONTENT_LIFT, 0);
     }
@@ -2869,13 +2717,13 @@ export class TerritoryMapView extends Component {
             if (this.openedRandomCells.has(cellId) || !progress.isCellUnlocked(cellId)) continue;
             this.openedRandomCells.add(cellId);
             const node = this.hexNodes.get(cellId);
-            const sprite = node?.getComponent(Sprite) ?? null;
-            if (!node || !sprite) continue;
+            const item = node ? this.hexGrid.itemOf(node) : null;
+            if (!node || !item) continue;
             // 「旧 → 新」两张地皮一起给：点击这一帧 `paintHexes`（在本函数之前跑）已经把地皮
             // 换成新的了 —— 不传旧的就等于「从新地皮开始翻」，读不出「翻开」这件事。
             // 翻开成功才登记「建筑滞后」（row14）：没翻（没注入 effect）
             // 就不该让建筑跟着等，否则会变成「格子不动、建筑也不出来」。
-            if (this.hexFlip.play(node, sprite, { from: input.art.tileLocked, to: input.art.tileCleared })) {
+            if (this.hexFlip.play(node, item, { from: input.art.tileLocked, to: input.art.tileCleared })) {
                 // 同一格刚被判成「新生成」时，把淡入掐掉：翻格全程把格根缩放写死为 1，
                 // 两层缩放会互相掰（而且翻格自带"新地皮放大填充"，淡入是多余的）。
                 this.hexSpawn.stop(node);
@@ -2961,48 +2809,71 @@ export class TerritoryMapView extends Component {
      * 所以不用随缩放重建那十几块节点。
      */
     private rebuildPageBackground(frame: SpriteFrame, tileWidth: number, tileHeight: number): void {
-        const page = this.node?.parent?.parent;
-        const pageTransform = page?.isValid ? page.getComponent(UITransform) : null;
-        const pageSize = pageTransform?.contentSize;
+        const page = this.pageTransform?.isValid ? this.pageTransform.node : null;
+        const pageSize = this.pageTransform?.contentSize;
         if (!page || !pageSize) return;
         const pageWidth = Number.isFinite(pageSize.width) ? pageSize.width : 0;
         const pageHeight = Number.isFinite(pageSize.height) ? pageSize.height : 0;
         if (!(pageWidth > 0) || !(pageHeight > 0)) return;
         const key = `${frame.uuid}|${Math.round(tileWidth)}|${Math.round(tileHeight)}|`
             + `${Math.round(pageWidth)}|${Math.round(pageHeight)}`;
-        if (key === this.pageBackgroundKey && this.pageBackground?.isValid && this.pageBackgroundSprites.length > 0) return;
+        if (key === this.pageBackgroundKey && this.pageBackgroundNode?.isValid && this.pageBackgroundSprites.length > 0) return;
         const tiles = territoryPageBackgroundTiles(pageWidth, pageHeight, tileWidth, tileHeight);
         if (tiles.length === 0) return;
         this.pageBackgroundKey = key;
-        if (!this.pageBackground?.isValid) {
-            const layer = new Node(TERRITORY_PAGE_BACKGROUND_NODE);
-            layer.layer = page.layer;
-            page.insertChild(layer, 0);
-            this.pageBackground = layer;
+        if (!this.pageBackgroundNode?.isValid) {
+            const existing = typeof page.getChildByName === 'function'
+                ? page.getChildByName(TERRITORY_PAGE_BACKGROUND_NODE)
+                : null;
+            if (existing?.isValid) {
+                this.pageBackgroundNode = existing;
+            } else {
+                const layer = new Node(TERRITORY_PAGE_BACKGROUND_NODE);
+                layer.layer = page.layer;
+                page.insertChild(layer, 0);
+                this.pageBackgroundNode = layer;
+            }
             this.pageBackgroundSprites.length = 0;
         }
-        const layer = this.pageBackground;
+        const layer = this.pageBackgroundNode;
         if (!layer?.isValid) return;
+        const tileTemplate = this.pageBackgroundTileTemplate?.isValid ? this.pageBackgroundTileTemplate : null;
         for (let index = 0; index < tiles.length; index += 1) {
-            let sprite = this.pageBackgroundSprites[index];
-            if (!sprite?.isValid) {
-                const node = new Node('PageBackgroundTile');
-                node.layer = page.layer;
-                sprite = node.addComponent(Sprite);
-                sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-                sprite.type = Sprite.Type.SIMPLE;
-                node.getComponent(UITransform)?.setContentSize(tileWidth, tileHeight);
-                layer.addChild(node);
-                this.pageBackgroundSprites[index] = sprite;
+            let tile = this.pageBackgroundSprites[index];
+            if (!tile?.sprite?.isValid) {
+                let node: Node;
+                let transform: UITransform | null;
+                let sprite: Sprite;
+                if (tileTemplate) {
+                    node = instantiate(tileTemplate);
+                    node.name = 'PageBackgroundTile';
+                    node.layer = layer.layer;
+                    transform = node.getComponent(UITransform);
+                    sprite = node.getComponent(Sprite)!;
+                    layer.addChild(node);
+                } else {
+                    node = new Node('PageBackgroundTile');
+                    node.layer = page.layer;
+                    transform = node.addComponent(UITransform);
+                    sprite = node.addComponent(Sprite);
+                    sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+                    sprite.type = Sprite.Type.SIMPLE;
+                    sprite.trim = false;
+                    layer.addChild(node);
+                }
+                transform?.setContentSize(tileWidth, tileHeight);
+                tile = { sprite, transform };
+                this.pageBackgroundSprites[index] = tile;
             }
-            if (sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
-            sprite.node.getComponent(UITransform)?.setContentSize(tileWidth, tileHeight);
-            sprite.node.setPosition(tiles[index].x, tiles[index].y, 0);
+            if (!tile.sprite.node.active) tile.sprite.node.active = true;
+            if (tile.sprite.spriteFrame !== frame) tile.sprite.spriteFrame = frame;
+            tile.transform?.setContentSize(tileWidth, tileHeight);
+            tile.sprite.node.setPosition(tiles[index].x, tiles[index].y, 0);
         }
         // 上一轮多出来的块藏起来（换较小的底图/页面时块数会变少）。
         for (let index = tiles.length; index < this.pageBackgroundSprites.length; index += 1) {
-            const sprite = this.pageBackgroundSprites[index];
-            if (sprite?.isValid) sprite.node.active = false;
+            const tile = this.pageBackgroundSprites[index];
+            if (tile?.sprite?.isValid) tile.sprite.node.active = false;
         }
         this.stepPageBackground();
     }
@@ -3014,7 +2885,7 @@ export class TerritoryMapView extends Component {
      * 两者世界变换一致 ⇒ 视口 Mask 的那条边看不出来。滚动 / 推镜都不用单独接线。
      */
     private stepPageBackground(): void {
-        const layer = this.pageBackground;
+        const layer = this.pageBackgroundNode;
         const background = this.mapBackground;
         if (!layer?.isValid || !background?.node.isValid) return;
         const position = background.node.worldPosition;
@@ -3061,8 +2932,8 @@ export class TerritoryMapView extends Component {
         this.cachedOpenableCells.clear();
         this.cachedPendingSource = null;
         this.cachedPendingCells.clear();
-        this.ghostWanted.clear();
-        this.ghostPreviewSet.clear();
+        this.cachedFixedPendingSource = null;
+        this.cachedFixedPendingCells.clear();
         this.resetGains();
         // 「预告首领关」过场同理：被压住的格、镜头基准、已看快照都要作废，否则新图首帧会
         // 带着旧图的"压住集合"渲染（表现为新章前几格永久不出现）。
@@ -3070,6 +2941,10 @@ export class TerritoryMapView extends Component {
         this.clearGhosts();
         for (const lock of this.hexLocks.values()) lock.node.active = false;
         this.monsterPatrolView?.clear();
+        this.bossGuardView?.clear();
+        this.rescueHeroView?.clear();
+        this.rescueHeroPops.clear();
+        this.rescueBubbleView?.clear();
         // 整页过场同理（云盖层是真的盖住整屏，不作废会一直挡着新章节）。
         this.endBattleIntro();
         this.stopChestPlay();
@@ -3104,21 +2979,18 @@ export class TerritoryMapView extends Component {
             return;
         }
         this.gridLayout = input.layout;
-        const seen = new Set<number>();
-        for (const cellId of input.layout.points.keys()) seen.add(cellId);
-        // 先淘汰、再建新格：淘汰的节点直接进池，下面 `createHex` 就能原地复用，
-        // 否则同一帧里「先建 100 个新的、再扔掉 100 个旧的」，池等于没用。
-        for (const [cellId, node] of this.hexNodes) {
-            if (seen.has(cellId)) continue;
-            this.hexNodes.delete(cellId);
-            // 框的 Sprite 缓存与格子节点同进同出，漏删会让下一章复用错格子的引用。
-            this.hexFrames.delete(cellId);
-            this.releaseHexNode(node);
-        }
-        for (const [cellId, point] of input.layout.points) {
-            const node = this.hexNodes.get(cellId) ?? this.createHex(cellId);
-            node.setPosition(point.x, point.y, 0);
-        }
+        const seen = this.hexGrid.syncLayout(
+            this.gridLayer,
+            this.hexPrefab,
+            input.layout.points,
+            input.layout.paintOrder,
+            {
+                isFlipPlaying: (node) => this.hexFlip.isPlaying(node),
+                resetFlip: () => this.hexFlip.reset(),
+                stopRecolor: (node) => this.hexRecolor.stop(node),
+                stopSpawn: (node) => this.hexSpawn.stop(node),
+            },
+        );
         // 锁标住在独立的 `HexLockLayer` 里，不会跟着格子节点一起销毁 —— 单独清。
         // 本轮没露出来（`seen` 里有、只是 `active = false`）的格要留着节点，别当淘汰。
         for (const [cellId, sprite] of this.hexLocks) {
@@ -3127,12 +2999,6 @@ export class TerritoryMapView extends Component {
             // 这颗锁被淘汰 ⇒ 摇晃秒表作废（留着的会去写一个已销毁的节点）。
             this.lockShakes.delete(cellId);
             sprite.node.destroy();
-        }
-        // 共享布局把 y 小的地块排在后面，让立体侧壁被下一格顶面遮住。
-        let paintIndex = 0;
-        for (const cellId of input.layout.paintOrder) {
-            const node = this.hexNodes.get(cellId);
-            if (node) node.setSiblingIndex(paintIndex++);
         }
         this.paintHexes(input);
     }
@@ -3199,147 +3065,6 @@ export class TerritoryMapView extends Component {
         return node.worldPosition.clone();
     }
 
-    /**
-     * 取一格节点：池里有就复用，没有就按 prefab 实例化（未绑 prefab 时退回代码兜底）。
-     *
-     * 只负责「拿到一个干净节点 + 登记缓存」；位置由 `syncGrid` 写。节点名带 cellId，
-     * 池里复用回来的实例会改名，Inspector 里仍能一眼对上是哪一格。
-     */
-    private createHex(cellId: number): Node {
-        const node = this.acquireHexNode();
-        node.name = `Hex_${cellId}`;
-        node.setParent(this.gridLayer);
-        const frame = node.getChildByName(HEX_FRAME_NODE_NAME)?.getComponent(Sprite) ?? null;
-        if (frame) {
-            // 🔴 预制体里那颗 `Frame` 记的是旧台面口径（y = 12.5，130×119 时代量的）。
-            // 这里按**新台面的中心**统一覆写，prefab / 代码兜底 / 池化复用三条路都走这句 ——
-            // 少了它，格面框会比台面低 3px：上沿露一条台面、下沿压到侧壁上（边缘读成对不齐）。
-            frame.node.setPosition(0, HEX_GRID_FACE_CENTER_LIFT, 0);
-            this.hexFrames.set(cellId, frame);
-        }
-        this.hexNodes.set(cellId, node);
-        return node;
-    }
-
-    /**
-     * 借一个六边格：池 → prefab → 代码兜底。
-     *
-     * 池里的节点可能带着上一格的缩放 / 透明度 / 按需层（Reveal / Recolor / Glow），
-     * 统一在 {@link resetHexNode} 里清掉再交出去。
-     */
-    private acquireHexNode(): Node {
-        const pooled = this.hexPool.pop() ?? null;
-        const node = pooled ?? this.instantiateHexNode();
-        this.resetHexNode(node);
-        node.active = true;
-        return node;
-    }
-
-    private instantiateHexNode(): Node {
-        const prefab = this.hexPrefab;
-        if (!prefab) return this.buildHexNode();
-        const node = instantiate(prefab);
-        if (node.layer !== this.gridLayer.layer) {
-            node.layer = this.gridLayer.layer;
-            for (const child of node.children) child.layer = node.layer;
-        }
-        return node;
-    }
-
-    /**
-     * 代码兜底模板：只给「prefab 未绑定」的用例 / 资源缺失路径。
-     *
-     * 结构必须与 `TerritoryHex.prefab` 一致（根上 UITransform + CUSTOM Sprite，挂一个
-     * 收起状态的 `Frame`），否则 `applyHexFrame`、换色、翻格会在这些路径上静默缺层。
-     */
-    private buildHexNode(): Node {
-        const node = new Node('Hex');
-        node.layer = this.gridLayer.layer;
-        // 2.5D 立体地块整图（**非正方形**），CUSTOM 尺寸必须按宽高分别给，
-        // 否则图会被非等比拉伸、立体厚度变形。
-        // 这里给的是**设计画布兜底**；帧到位后 `applyTileFrame` 会按帧的 `originalSize`
-        // 覆盖（现美术是 128×126，设计值 130×119 只当兜底）。
-        node.addComponent(UITransform).setContentSize(HEX_GRID_IMAGE_WIDTH, HEX_GRID_IMAGE_HEIGHT);
-        const sprite = node.addComponent(Sprite);
-        sprite.trim = false;
-        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-        const frameNode = new Node(HEX_FRAME_NODE_NAME);
-        frameNode.layer = node.layer;
-        frameNode.setParent(node);
-        // 格面框挂**台面中心**（新地皮 95 高的那层），不是建筑/气泡用的 12.5：
-        // 差 3px 就会「上沿露台面、下沿压侧壁」，读成边缘对不齐（见常量注释）。
-        frameNode.setPosition(0, HEX_GRID_FACE_CENTER_LIFT, 0);
-        frameNode.active = false;
-        frameNode.addComponent(UITransform);
-        const frameSprite = frameNode.addComponent(Sprite);
-        frameSprite.trim = false;
-        frameSprite.sizeMode = Sprite.SizeMode.CUSTOM;
-        return node;
-    }
-
-    /**
-     * 复用复位：清掉上一格留下的状态。
-     *
-     * 常驻层（地皮 + `Frame`）逐项复位；`Frame` 之外的子节点都是按需补建的临时层
-     * （`Reveal` / `RecolorNew` / `RecolorOld`），直接销毁 —— 留着会把上一格的帧、缩放、
-     * 透明度带进新一格。
-     */
-    private resetHexNode(node: Node): void {
-        node.setScale(1, 1, 1);
-        const ground = node.getComponent(Sprite);
-        if (ground) {
-            ground.spriteFrame = null;
-            ground.customMaterial = null;
-            ground.color = Color.WHITE;
-            ground.enabled = true;
-        }
-        const opacity = node.getComponent(UIOpacity);
-        if (opacity) opacity.opacity = 255;
-        const frame = node.getChildByName(HEX_FRAME_NODE_NAME);
-        if (frame) {
-            frame.active = false;
-            frame.setScale(1, 1, 1);
-            const frameSprite = frame.getComponent(Sprite);
-            if (frameSprite) {
-                frameSprite.spriteFrame = null;
-                frameSprite.enabled = false;
-            }
-            const frameOpacity = frame.getComponent(UIOpacity);
-            if (frameOpacity) frameOpacity.opacity = 255;
-        }
-        for (let index = node.children.length - 1; index >= 0; index -= 1) {
-            const child = node.children[index];
-            if (child.name !== HEX_FRAME_NODE_NAME) child.destroy();
-        }
-    }
-
-    /** 淘汰一格：回池复用；池满或节点已失效就销毁。 */
-    private releaseHexNode(node: Node): void {
-        if (!node.isValid) return;
-        // 先把这一格在播的表现收掉，避免临时层 / 材质跟着节点进池。
-        this.hexRecolor.stop(node);
-        this.hexSpawn.stop(node);
-        if (this.hexFlip.isPlaying(node)) this.hexFlip.reset();
-        if (this.hexPool.length >= TERRITORY_HEX_POOL_MAX) {
-            node.destroy();
-            return;
-        }
-        node.active = false;
-        node.setParent(this.ensureHexPoolRoot());
-        this.hexPool.push(node);
-    }
-
-    /** 池容器：`GridLayer` 下的 inactive 节点，层与地图层一致。 */
-    private ensureHexPoolRoot(): Node {
-        if (this.hexPoolRoot?.isValid) return this.hexPoolRoot;
-        const root = new Node(TERRITORY_HEX_POOL_NODE);
-        root.layer = this.gridLayer.layer;
-        root.active = false;
-        root.setParent(this.gridLayer);
-        this.hexPoolRoot = root;
-        return root;
-    }
-
     private resolveSiteByCell(sites: readonly TerritorySite[]): Map<number, TerritorySite> {
         if (this.cachedMapSites !== sites) {
             this.cachedMapSites = sites;
@@ -3396,6 +3121,18 @@ export class TerritoryMapView extends Component {
             }
         }
         return this.cachedPendingCells;
+    }
+
+    private resolveFixedPendingCells(cells: readonly number[] | undefined): ReadonlySet<number> {
+        if (!cells || cells.length === 0) return EMPTY_CELL_SET;
+        if (this.cachedFixedPendingSource !== cells) {
+            this.cachedFixedPendingSource = cells;
+            this.cachedFixedPendingCells.clear();
+            for (let i = 0; i < cells.length; i += 1) {
+                this.cachedFixedPendingCells.add(cells[i]);
+            }
+        }
+        return this.cachedFixedPendingCells;
     }
 
     /**
@@ -3489,11 +3226,14 @@ export class TerritoryMapView extends Component {
             // 压在上面的灰面 `frameLocked` 同一帧摘掉、换成站点自己的框（红/橙/蓝）——
             // 锁标的 1s 放大-缩小（`TerritoryUnlockTransition`）负责那一拍的动感。
             const nextFrame = passed ? input.art.tileCleared : input.art.tileLocked;
-            const ground = node.getComponent(Sprite);
+            const item = this.hexGrid.itemOf(node);
             // 换色判据要的是「**写之前**那一帧」—— `applyTileFrame` 一写就没有可 diff 的东西了。
-            const fromFrame = ground?.spriteFrame ?? null;
-            const recoloring = !input.isInitialCellSync && this.shouldRecolor(cellId, node, ground, nextFrame);
+            const fromFrame = item?.groundFrame ?? null;
+            const recoloring = !input.isInitialCellSync && this.shouldRecolor(cellId, node, fromFrame, nextFrame);
             this.applyTileFrame(node, nextFrame);
+            if (this.hexRecolor.isPlaying(node)) {
+                this.hexRecolor.hideGround(node, item);
+            }
             if (recoloring) {
                 recolors.push({
                     cellId,
@@ -3558,8 +3298,10 @@ export class TerritoryMapView extends Component {
     private isStructurallyBlocked(cellId: number, input: ITerritoryMapRenderInput, passed: boolean): boolean {
         if (passed) return false;
         // `pending` 的格是在请求里（loading），不是锁着 —— 模型那一份还没被服务端确认。
-        if ((input.pendingRandomResourceCells ?? []).includes(cellId)) return false;
-        if ((input.pendingFixedResourceCells ?? []).includes(cellId)) return false;
+        if (input.pendingRandomResourceCells && this.resolvePendingCells(input.pendingRandomResourceCells).has(cellId)) {
+            return false;
+        }
+        if (this.resolveFixedPendingCells(input.pendingFixedResourceCells).has(cellId)) return false;
         return !input.progress.isCellUnlocked(cellId) && !input.progress.isOwned(cellId);
     }
 
@@ -3631,15 +3373,24 @@ export class TerritoryMapView extends Component {
         if (!layer) return;
         let createdNow = false;
         if (!sprite) {
-            const node = new Node(`Lock_${cellId}`);
-            node.layer = layer.layer;
-            node.setParent(layer);
-            node.addComponent(UITransform);
-            const created = node.addComponent(Sprite);
-            // `RAW`：31×43 按帧原样显示，别写死宽高（换图不用改代码）。
-            created.trim = false;
-            created.sizeMode = Sprite.SizeMode.RAW;
-            sprite = created;
+            const lockTemplate = this.hexLockTemplate?.isValid ? this.hexLockTemplate : null;
+            if (lockTemplate) {
+                const node = instantiate(lockTemplate);
+                node.name = `Lock_${cellId}`;
+                node.layer = layer.layer;
+                node.setParent(layer);
+                sprite = node.getComponent(Sprite)!;
+            } else {
+                const node = new Node(`Lock_${cellId}`);
+                node.layer = layer.layer;
+                node.setParent(layer);
+                node.addComponent(UITransform);
+                const created = node.addComponent(Sprite);
+                // `RAW`：31×43 按帧原样显示，别写死宽高（换图不用改代码）。
+                created.trim = false;
+                created.sizeMode = Sprite.SizeMode.RAW;
+                sprite = created;
+            }
             this.hexLocks.set(cellId, sprite);
             createdNow = true;
         }
@@ -3679,14 +3430,14 @@ export class TerritoryMapView extends Component {
     private shouldRecolor(
         cellId: number,
         node: Node,
-        ground: Sprite | null,
+        fromFrame: SpriteFrame | null,
         nextFrame: SpriteFrame | null,
     ): boolean {
         if (!this.recolorBootstrapped) return false;
         // 已经在播的格子不重入（`paintHexes` 每秒全量走一遍，而一段换色要 0.36s）。
         if (this.hexRecolor.isPlaying(node)) return false;
-        return !!ground && !!nextFrame
-            && ground.spriteFrame !== nextFrame
+        return !!fromFrame && !!nextFrame
+            && fromFrame !== nextFrame
             && this.revealedSnapshot.has(cellId)
             && !this.hexFlip.isPlaying(node)
             && !this.hexSpawn.isPlaying(node);
@@ -3702,14 +3453,20 @@ export class TerritoryMapView extends Component {
         if (pending.length === 0) return;
         const delays = territoryHexRecolorDelays(pending);
         for (const entry of pending) {
-            this.hexRecolor.play(entry.node, entry.from, entry.to, delays.get(entry.cellId) ?? 0);
+            this.hexRecolor.play(
+                entry.node,
+                entry.from,
+                entry.to,
+                delays.get(entry.cellId) ?? 0,
+                this.hexGrid.itemOf(entry.node),
+            );
         }
         // 写完帧要**同帧再藏一次**格根地皮：`applyTileFrame` 刚把满尺寸的新地皮写回格根、
         // 并把 `enabled` 置回 true，而换色正把格根地皮藏着 —— 不补这一下，每秒一次的重绘
         // 都会在"长大的新地皮"底下闪出一帧满尺寸的新地皮，读作"闪一下再长"。
         for (const entry of pending) {
             const node = entry.node;
-            if (this.hexRecolor.isPlaying(node)) this.hexRecolor.hideGround(node);
+            if (this.hexRecolor.isPlaying(node)) this.hexRecolor.hideGround(node, this.hexGrid.itemOf(node));
         }
     }
 
@@ -3781,8 +3538,13 @@ export class TerritoryMapView extends Component {
         for (const cell of fresh) {
             // 地形节点自己会淡（`UIOpacity` 挂在格节点上，子节点跟着淡）；
             // 站点那四块在别的层里，只能靠回调把同一档透明度递过去。
-            this.hexSpawn.play(cell.node, delays.get(cell.cellId) ?? 0,
-                (opacity) => this.stationViews.get(cell.cellId)?.setSpawnOpacity(opacity), timing);
+            this.hexSpawn.play(
+                cell.node,
+                delays.get(cell.cellId) ?? 0,
+                (opacity) => this.stationViews.get(cell.cellId)?.setSpawnOpacity(opacity),
+                timing,
+                this.hexGrid.itemOf(cell.node),
+            );
         }
     }
 
@@ -3854,19 +3616,7 @@ export class TerritoryMapView extends Component {
      * 也不动 `cellCenter` 的落点口径。帧缺失时退回设计值，不写 0×0（那会让整格消失且不报错）。
      */
     private applyTileFrame(node: Node, frame: SpriteFrame | null): void {
-        const sprite = node.getComponent(Sprite);
-        if (sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
-        sprite.enabled = frame !== null;
-        // 地皮恒白：状态不再靠染色，染色会把成品美术的明暗压脏。
-        if (!sprite.color.equals(Color.WHITE)) sprite.color = Color.WHITE;
-        const size = frame?.originalSize;
-        const width = size && size.width > 0 ? size.width : HEX_GRID_IMAGE_WIDTH;
-        const height = size && size.height > 0 ? size.height : HEX_GRID_IMAGE_HEIGHT;
-        const transform = node.getComponent(UITransform);
-        const current = transform.contentSize;
-        // 同值不写：`setContentSize` 会把节点标脏，而本函数每次渲染（每秒）都会走一遍。
-        if (current.width === width && current.height === height) return;
-        transform.setContentSize(width, height);
+        this.hexGrid.applyTileFrame(node, frame);
     }
 
     /**
@@ -3877,21 +3627,7 @@ export class TerritoryMapView extends Component {
      * 这张节点同时承载「被前置卡住」的灰面（`frameLocked`，同一套 126×95 图）。
      */
     private applyHexFrame(cellId: number, frame: SpriteFrame | null): void {
-        const sprite = this.hexFrames.get(cellId);
-        if (!sprite) return;
-        const visible = frame !== null;
-        if (sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
-        sprite.enabled = visible;
-        // 写**绝对** active（换章复用后不能依赖上一次状态）。
-        if (sprite.node.active !== visible) sprite.node.active = visible;
-        if (!frame) return;
-        const size = frame.originalSize;
-        const width = size && size.width > 0 ? size.width : HEX_GRID_FACE_WIDTH;
-        const height = size && size.height > 0 ? size.height : HEX_GRID_FACE_HEIGHT;
-        const transform = sprite.node.getComponent(UITransform);
-        const current = transform.contentSize;
-        if (current.width === width && current.height === height) return;
-        transform.setContentSize(width, height);
+        this.hexGrid.applyHexFrame(cellId, frame);
     }
 
     /**
@@ -3974,6 +3710,12 @@ export class TerritoryMapView extends Component {
             // `captionSprite` 与 `captionLabel` 两个节点都关掉，见 `TerritoryStationView.render`）。
             // 锁 + 价格并排会读成「交钱就能开」，与锁的语义矛盾。
             const locked = lockCells.has(site.cellId);
+            // BOSS 关承载格：建筑让位给 BOSS ⇒ 没有帧可估气泡高度，改交**实测可见顶端**
+            // （`TerritoryBossGuardView` 按骨架 artboard 的 `y / height` 算，脚底对齐 / 居中两种都覆盖；
+            // 第 157 批取代「骨架总高的一半」；第 160 批再修掉「读 prefab 里那份复制来的旧 UITransform」⇒
+            // 之前顶端只到半身，气泡压在 BOSS 身上）。
+            // 这一格以外的站点恒 0 ⇒ 视图走原来的「按建筑帧估高」，一个字节都不变。
+            const bossTop = this.bossGuardView?.topOf(site.cellId) ?? 0;
             const content = {
                 ...base,
                 interactive: base.interactive && !hasPending,
@@ -3982,8 +3724,14 @@ export class TerritoryMapView extends Component {
                 // 判据（`site.buildingId` 在地图 JSON 里是**字符串**，必须 `Number(...)`）。
                 // 判定函数从 `TerritoryStationView` 引入，白名单只留一份（这里抄 id 会口径分裂）。
                 bottomAnchor: territoryUsesBottomAnchor(Number(site.buildingId)),
+                // 逐图纵向微调（地图像素）：与随机格**同一张表**（`model/TerritoryBuildingLift`），
+                // 据点帐篷 69004 在这里要上移 15px。`buildingId` 是字符串 ⇒ 先 `Number(...)`，
+                // 不归一就永远查不到（表现为「配了数但没挪」，零报错）。
+                // 气泡锚点同源读这个字段（`applyLevelBubblePosition` 的 `top`）⇒ 建筑抬多少、编号抬多少。
+                iconLift: territoryBuildingLift(Number(site.buildingId)),
                 // 开箱表演期间摘掉地图上那只（见 `chestPlayingCell`：不摘会在收尾淡出时透出来）。
                 icon: performing ? null : base.icon,
+                ...(bossTop > 0 ? { levelBubbleAnchorHeight: bossTop } : {}),
                 isCondition: locked ? false : base.isCondition,
             };
             // 「未解锁 → 可激活」：这一帧锁刚被摘掉、价格刚长出来 ⇒ 起播 1s 过渡。
@@ -4128,189 +3876,38 @@ export class TerritoryMapView extends Component {
      * 披露的是整关 footprint「不然大建筑会有错位」，画虚影的只有这一格。
      */
     private syncGhosts(input: ITerritoryMapRenderInput): void {
-        // 换章：格子几何都换了，旧虚影一格都不能留。
-        if (input.map.id !== this.ghostKey) {
-            this.ghostKey = input.map.id;
-            this.clearGhosts();
-        }
-        const previewCells = input.previewCells;
-        if ((!previewCells || previewCells.length === 0) && this.ghostViews.size === 0) {
-            return;
-        }
-        const previewSet = this.ghostPreviewSet;
-        previewSet.clear();
-        if (previewCells) {
-            for (let i = 0; i < previewCells.length; i += 1) {
-                previewSet.add(previewCells[i]);
-            }
-        }
-        const wanted = this.ghostWanted;
-        wanted.clear();
-        for (const site of input.map.sites) {
-            if (!previewSet.has(site.cellId)) continue;
-            if (!site.buildingId) continue;
-            // 已激活 ⇒ 交给实心建筑那条路（下面按「不在 wanted 里」收尾）。
-            if (input.progress.isCellUnlocked(site.cellId) || input.progress.isOwned(site.cellId)) continue;
-            const point = input.layout.points.get(site.cellId);
-            if (!point) continue;
-            if (!this.renderGhost(site, input, point)) continue;
-            wanted.add(site.cellId);
-        }
-        for (const cellId of this.ghostViews.keys()) {
-            if (wanted.has(cellId)) continue;
-            const activated = input.progress.isCellUnlocked(cellId) || input.progress.isOwned(cellId);
-            // 只是「不再是预告目标」（换章之外几乎没有）⇒ 直接收；
-            // 已激活 ⇒ 走 0.2s 淡出（「0.2s 淡入」的那一半）。
-            if (!activated) {
-                this.dropGhost(cellId);
-                continue;
-            }
-            if (!this.ghostFades.has(cellId)) this.ghostFades.set(cellId, TERRITORY_GHOST_FADE_SECONDS);
-        }
+        this.ghosts.sync(input, (site, syncInput, point) => this.renderGhost(site, syncInput, point));
     }
 
-    /**
-     * 画 / 更新一颗虚影。返回 `false` 表示这一格画不出来（没取到建筑图），别进 `wanted`。
-     *
-     * 复用 `TerritoryStationView` 是**为了对齐**：`setMapPosition` + `render`
-     * 会走同一套「可见宽度归一 + trim 偏移补偿 + 底边对齐」，
-     * 虚影和实心建筑才会逐像素重合「不然大建筑会有错位」。
-     */
     private renderGhost(site: TerritorySite, input: ITerritoryMapRenderInput, point: ITerritoryMapPoint): boolean {
-        const frame = stationIconOf(site, input.stageByCell.get(site.cellId) ?? null, input.art);
-        if (!frame) return false;
-        const layer = this.ensureGhostLayer();
-        const shell = this.ghostShell;
-        if (!layer || !shell) return false;
-
-        let view = this.ghostViews.get(site.cellId);
-        if (view && !view.isValid) {
-            this.ghostViews.delete(site.cellId);
-            view = undefined;
-        }
-        if (!view) {
-            const node = instantiate(this.stationPrefab);
-            node.layer = layer.layer;
-            node.name = `Ghost_${site.id}`;
-            node.setParent(shell);
-            view = node.getComponent(TerritoryStationView);
-            // `clickable = false` + 根节点住在 `active = false` 的壳里 ⇒ 双保险不抢手势。
-            view.initialize({ icon: layer, caption: shell, text: shell, badge: shell, hit: shell }, false);
-            this.ghostViews.set(site.cellId, view);
-            // 「预告首领关」过场放开的那一帧：虚影要**淡入**（0 → 35%），与锁的弹跳同时起手
-            // （原文「建筑虚影和锁同时生成动画」）。其它时机（开局披露 / 换章）仍是直接 35%。
-            if (this.previewCinemaRevealPending) this.ghostFadeIn.set(site.cellId, TERRITORY_GHOST_FADE_SECONDS);
-        }
-        const center = this.cellCenter(point);
-        view.setMapPosition(center.x, center.y, 0);
-        view.render({
-            site: null,
-            icon: frame,
-            iconScale: buildScaleOf(site, input.art),
-            // 与实心建筑同一条判据（棕榈那四棵树走底边对齐），否则虚影会比实心"浮"半格。
-            bottomAnchor: territoryUsesBottomAnchor(Number(site.buildingId)),
-            caption: '',
-            // 虚影不给 `Icon` 上色（`render` 恒把建筑刷成白），这里只为满足入参。
-            tint: TERRITORY_COLORS.locked,
-            badge: '',
-            interactive: false,
-        });
-        // 正在淡出的那颗别把透明度顶回 35%（淡出是单向的，写回去会闪一下）。
-        // 正在**淡入**的那颗从 0 起（同上，写回 35% 就没有淡入了）。
-        if (this.ghostFadeIn.has(site.cellId)) view.setGhostOpacity(0);
-        else if (!this.ghostFades.has(site.cellId)) view.setGhostOpacity(TERRITORY_GHOST_OPACITY);
-        return true;
-    }
-
-    /** 懒建虚影层 + 虚影壳（照 `ensureHexLockLayer` 的写法：运行时建、按兄弟下标插位）。 */
-    private ensureGhostLayer(): Node | null {
-        if (this.ghostLayer?.isValid) return this.ghostLayer;
-        const parent = this.stationIconLayer.parent;
-        if (!parent || !this.stationIconLayer) return null;
-        let layer = parent.getChildByName(TERRITORY_GHOST_LAYER);
-        if (!layer) {
-            layer = new Node(TERRITORY_GHOST_LAYER);
-            layer.layer = this.stationIconLayer.layer;
-            layer.setPosition(0, this.gridLayer.position.y, 0);
-            layer.setParent(parent);
-            layer.addComponent(UITransform);
-            // 新节点 append 在末尾（index 最大）⇒ 挪到**价格层**当前下标就是"插在它前面"，
-            // 落位「图标层之后、价格层之前」：压住建筑、被银币价格压住（见 TERRITORY_GHOST_LAYER）。
-            // 目标从 `StationBadgeLayer` 换成 `StationCaptionLayer` ——
-            // 用户看了实机后要「银币 icon + 数字的层级高于建筑」（原来数字被 35% 的虚影染成一块，
-            // 读不出这一格要花多少银币）。价格底条在 Caption 层、数字在 Text 层，都在它上面。
-            //
-            // 🔴 锚点优先取**云层**（2026-11-27）：云层整组已挪到价格层之前，若还按价格层算下标，
-            //    虚影会落在云**上面**——虚影画的是"这格将来长成的建筑"，属于地块层，必须被云盖住。
-            // 云层整组在 2026-12-07 收进 `TerritoryCloudRoot`（静态根），所以锚点取**根**，
-            // 不能再取 `keepOutNode`（它现在在根里面，parent 不是 MapLayer）。
-            const above = this.cloudRoot?.isValid
-                ? this.cloudRoot
-                : (this.stationCaptionLayer ?? this.stationBadgeLayer);
-            if (above && above.parent === parent) layer.setSiblingIndex(above.getSiblingIndex());
-        }
-        this.ghostLayer = layer;
-        let shell = layer.getChildByName(TERRITORY_GHOST_SHELL);
-        if (!shell) {
-            shell = new Node(TERRITORY_GHOST_SHELL);
-            shell.layer = layer.layer;
-            shell.setParent(layer);
-            shell.addComponent(UITransform);
-            // 整壳关掉：虚影的底条 / 文字 / 角标 / **带 `cc.Button` 的命中根节点**都住这儿，
-            // 只写 `interactive = false` 不够 —— 活着的根节点仍然参与命中测试，会吃掉点击。
-            shell.active = false;
-        }
-        this.ghostShell = shell;
-        return layer;
+        if (bossGuardOf(input, site.cellId)) return false;
+        const host: ITerritoryGhostLayerHost = {
+            stationPrefab: this.stationPrefab,
+            stationIconLayer: this.stationIconLayer,
+            stationCaptionLayer: this.stationCaptionLayer,
+            stationBadgeLayer: this.stationBadgeLayer,
+            gridLayer: this.gridLayer,
+            cloudRoot: this.cloudRoot,
+            ghostLayer: this.stationGhostLayer,
+            ghostShell: this.stationGhostShell,
+            previewCinemaRevealPending: this.previewCinemaRevealPending,
+            cellCenter: this.cellCenter,
+        };
+        return this.ghosts.renderGhost(site, input, point, host);
     }
 
     /** 虚影淡出：0.2s 内 0.35 → 0，扣完就销毁。事件循环里扣时间，不建 tween（与全工程一致）。 */
     private stepGhostFade(dt: number): void {
-        if (this.ghostFadeIn.size === 0 && this.ghostFades.size === 0) return;
-        // 淡入（只在「预告首领关」过场放开的那一批上出现）：0 → 35%。
-        for (const [cellId, remaining] of this.ghostFadeIn) {
-            const left = remaining - (Number.isFinite(dt) && dt > 0 ? dt : 0);
-            if (left <= 0) {
-                this.ghostFadeIn.delete(cellId);
-                this.ghostViews.get(cellId)?.setGhostOpacity(TERRITORY_GHOST_OPACITY);
-                continue;
-            }
-            this.ghostFadeIn.set(cellId, left);
-            this.ghostViews.get(cellId)?.setGhostOpacity(
-                TERRITORY_GHOST_OPACITY * (1 - left / TERRITORY_GHOST_FADE_SECONDS));
-        }
-        if (this.ghostFades.size === 0) return;
-        for (const [cellId, remaining] of this.ghostFades) {
-            const left = remaining - dt;
-            if (left <= 0) {
-                this.dropGhost(cellId);
-                continue;
-            }
-            this.ghostFades.set(cellId, left);
-            this.ghostViews.get(cellId)?.setGhostOpacity(
-                TERRITORY_GHOST_OPACITY * (left / TERRITORY_GHOST_FADE_SECONDS));
-        }
+        this.ghosts.stepFade(dt);
     }
 
     /** 收掉一颗虚影（`dispose` 负责散落在外层的那几颗节点，`node.destroy()` 才是根）。 */
     private dropGhost(cellId: number): void {
-        this.ghostFades.delete(cellId);
-        this.ghostFadeIn.delete(cellId);
-        const view = this.ghostViews.get(cellId);
-        this.ghostViews.delete(cellId);
-        if (!view) return;
-        view.dispose();
-        if (view.node.isValid) view.node.destroy();
+        this.ghosts.drop(cellId);
     }
 
     private clearGhosts(): void {
-        for (const view of this.ghostViews.values()) {
-            view.dispose();
-            if (view.node.isValid) view.node.destroy();
-        }
-        this.ghostViews.clear();
-        this.ghostFades.clear();
-        this.ghostFadeIn.clear();
+        this.ghosts.clear();
     }
 
     /**
@@ -4541,6 +4138,13 @@ export class TerritoryMapView extends Component {
                 territoryGuideTileOffsetX(elapsed),
                 territoryGuideOffsetY(elapsed),
             );
+            return;
+        }
+        // `ActivatableChest`（第 154 批）：待激活宝箱只有「宝箱图 + 银币价」那块条件标注可指，
+        // 且这一族**没有 `Icon`**（未解锁不画实心建筑）⇒ 不能走下面那条 `setGuideChestOffsetY`。
+        // 只跳不抖：X 恒 0，纵向复用宝箱那支 3 跳曲线；六边格节点**不动**（跳的是 UI，不是地皮）。
+        if (mode === TERRITORY_GUIDE_SHAKE_MODE.ActivatableChest) {
+            view?.setGuideShift(0, territoryGuideOffsetY(elapsed));
             return;
         }
         // `chest`：宝箱原地跳，只走 `Icon` 的 Y。

@@ -209,15 +209,12 @@ test('玩家关卡弹窗：全部节点 UI_2D，且有 cc.UITransform（手写/�
     }
 });
 
-test('领地页 prefab 绑定了玩家关卡弹窗，世界页已不再引用搬走的旧路径', () => {
-    // ② 领地页：`playerStagePrefab` 必须指向这张 prefab（指错 = onLoad 里 instantiate(null) 直接崩）
+test('领地页 prefab 已移除废弃 playerStagePrefab（改走 PopupManager 按需加载），世界页已不再引用旧路径', () => {
     const pageObjects = JSON.parse(readFileSync(assetPath('ui/main/MainTerritoryMap.prefab'), 'utf8')) as Obj[];
     const pageScript = pageObjects.find((o) => o?.__type__ === 'db11eTDMkRLYYWMYrCVH0E9');
     assert.ok(pageScript, 'MainTerritoryMap.prefab 必须挂 MainTerritoryMap 组件');
-    const prefabUuid = (JSON.parse(readFileSync(`${PREFAB}.meta`, 'utf8')) as Obj).uuid;
-    assert.equal(pageScript.playerStagePrefab?.__uuid__, prefabUuid,
-        'playerStagePrefab 必须指向 ui/territory/BigMapPlayerLevelPanel');
-    assert.equal(pageScript.playerStagePrefab?.__expectedType__, 'cc.Prefab');
+    assert.equal('playerStagePrefab' in pageScript, false,
+        'BigMapPlayerLevelPanel 已走 PopupManager 按需加载，MainTerritoryMap.prefab 不应再强引用废弃字段');
 
     // ③ 世界页：搬走之后不能再按 `ui/bigmap/BigMapPlayerLevelPanel` 加载（那条路径已不存在，
     //    留着会让整个大世界界面在打开时抛「弹窗预制体加载失败」）
@@ -255,6 +252,7 @@ function loadPanelClass(emitted: string[]): new () => Record<string, any> {
     const EventMgr = { instance: { emit: (event: string, payload: { intent: { kind: string } }) => { assert.equal(event, TerritoryUiEvent.Intent); emitted.push(payload.intent.kind); }, on() {}, offTarget() {} } };
     const stub = (request: string) => {
         if (request === '../application/TerritoryEvents') return { TerritoryIntent, TerritoryUiEvent };
+        if (request === '../application/TerritoryTexts') return { TERRITORY_TEXTS: { asyncPlayerScout: '侦查' } };
         if (request.includes('event/EventMgr')) return { EventMgr };
         if (request === '../../common/RewardItemView') return { RewardItemView };
         if (request === '../../../vscrollview/VScrollView') return { VirtualScrollView: class {} };

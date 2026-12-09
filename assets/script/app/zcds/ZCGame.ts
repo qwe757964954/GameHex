@@ -30,6 +30,9 @@ import type { ZCSpawnSelection } from './model/ZCSpawnSelection';
 import { ZCSpawnSelectionView } from './view/ZCSpawnSelectionView';
 import { ZCHudBossPanel } from './view/ZCHudBossPanel';
 import { HeadArt } from '../HeadArt';
+import { SKILL_ICON_ART_ROOT, artKey, spriteFramePathOf } from '../ArtPaths';
+import { isArtifactFeatureUnlocked } from '../main/MainFeatureAccess';
+import { ZCArtifactEffectType } from './model/systems/ZCArtifactSystem';
 import type { IControllerResources } from '../../framework/controller/ControllerBase';
 import { bundleForPath } from '../../core/asset/BundleCatalog';
 import { ZC_BATTLE_FX_PATHS, ZC_BATTLE_SHELL_PATHS } from './model/ZCGameResourcePlan';
@@ -95,13 +98,44 @@ export class ZCGame extends Component implements IZCBattleView {
         this.barracksInfoCurrent = info;
         const view = this.barracksInfoView;
         if (!view) return;
-        view.show(info, this.legendCardArtFrames.get(info.cardId) ?? null);
+        view.show(info, this.legendCardArtFrames.get(info.cardId) ?? null, this.barracksSkillIcons(info));
+        // 图上的是首包小图，通常第一次点击就全到货；晚到就补一次同参数的 `show`（渲染幂等）。
+        void this.loadBarracksSkillIcons(info).then((icons) => {
+            if (this.leaving || this.barracksInfoCurrent !== info) return;
+            this.barracksInfoView?.show(info, this.legendCardArtFrames.get(info.cardId) ?? null, icons);
+        });
     }
 
     hideBarracksInfo(): void {
         this.barracksInfoPending = null;
         this.barracksInfoCurrent = null;
         this.barracksInfoView?.hide();
+    }
+
+    /** 已到货的技能图标（按面板技能格顺序；空占位格恒 `null`）。 */
+    private barracksSkillIcons(info: IZCBarracksInfoPresentation): (SpriteFrame | null)[] {
+        return info.skills.map(skill => (skill.empty ? null : this.skillIconFrames.get(skill.name) ?? null));
+    }
+
+    /**
+     * 补载这批技能图标（首包 `icons/skillArt`，文件名 = 技能名）。
+     *
+     * 与卡牌详情技能格同一套图：一张 ~6KB，四个技能一次取完；失败只是这一格没图标
+     * （面板照常显示名称与说明），不阻断对局。取到就进本局表，下次点开同一张卡不再重取。
+     */
+    private async loadBarracksSkillIcons(info: IZCBarracksInfoPresentation): Promise<(SpriteFrame | null)[]> {
+        const names = new Set<string>();
+        for (const skill of info.skills) {
+            if (!skill.empty && skill.name && !this.skillIconFrames.has(skill.name)) names.add(skill.name);
+        }
+        await Promise.all(Array.from(names).map(async (name) => {
+            const path = spriteFramePathOf(artKey(SKILL_ICON_ART_ROOT, name));
+            const frame = await this.artResources.assets.load(path, SpriteFrame, {
+                scope: this.artResources.scope, bundle: bundleForPath(path),
+            }).catch(() => null);
+            if (frame) this.skillIconFrames.set(name, frame);
+        }));
+        return this.barracksSkillIcons(info);
     }
 
     flashSpawn(message: string): void {
@@ -299,7 +333,8 @@ export class ZCGame extends Component implements IZCBattleView {
             const pending = this.barracksInfoPending;
             if (pending) {
                 this.barracksInfoPending = null;
-                view.show(pending, this.legendCardArtFrames.get(pending.cardId) ?? null);
+                // 走同一条展出路径：头像、技能图标该补的一起补（面板比预加载晚到很常见）。
+                this.showBarracksInfo(pending);
             }
         }).catch((error) => {
             this.barracksInfoLoading = false;
@@ -348,6 +383,38 @@ export class ZCGame extends Component implements IZCBattleView {
      * 只加载**壳**：35 帧走战斗资源后补批次（`artifactWaterFrames`），两条通道都到齐才播。
      * 神器一开局就可能可用，所以这里不和 `loadBossWarningBanner` 一样按模式过滤 —— 所有对局都带。
      */
+    /**
+     * 神器功能开没开（`open` 表 `url=FeatureArtifact` 的解锁条件，默认「激活第 40 关」）。
+     *
+     * 建屏是同步的，这里只能查 ref 缓存：**表没缓存 / 取数抛错 ⇒ 按已解锁**。
+     * 反过来会在地图还没热表的第一局里把玩家的神器藏掉，那是真事故；
+     * 多显示一个按钮最多是点一下发现「尚未解锁」。
+     */
+    private isArtifactUnlocked(): boolean {
+        try {
+            return isArtifactFeatureUnlocked();
+        } catch (error) {
+            if (ZCDC_LOG_WARNINGS) console.warn('[ZCGame] 神器解锁判定失败，按已解锁处理', error);
+            return true;
+        }
+    }
+
+    /**
+     * 本方本局到底能不能放神器 —— 服务端授权（`CmdBattleUnitInfo.artifactId`）**且**客户端实现了这件神器。
+     *
+     * 三态（与 `ZCMatchConfig.playerArtifactId` 一致）：
+     * - `undefined`：这一局没有服务端席位数据（单机 / 自选地图）⇒ 不参与判定，保持「只看 `open` 表」的老行为；
+     * - `0`：服务端明确没带 ⇒ 不出按钮；
+     * - `> 0`：还要是客户端跑得动的那一类。`ZCArtifactSystem.applyEffect` 目前只有冻结伤害一条结算路径，
+     *   放行 `MoveSpeed` / `Attack` 只会出现「图标是疾风之靴、点下去放的是冰冻」—— 宁可不显示。
+     */
+    private isPlayerArtifactUsable(): boolean {
+        const id = this.matchConfig?.playerArtifactId;
+        if (id === undefined) return true;
+        if (!(id > 0)) return false;
+        return this.matchConfig?.rules.carriedArtifacts?.[id]?.effectType === ZCArtifactEffectType.FreezeDamage;
+    }
+
     private loadArtifactWaterFx(): void {
         this.loadBattlePrefab(ZC_BATTLE_FX_PATHS.artifactWaterFx, '神器水浪全屏特效', (prefab) => {
             if (!this.hudView) return;
@@ -403,6 +470,8 @@ export class ZCGame extends Component implements IZCBattleView {
     private barracksInfoPending: IZCBarracksInfoPresentation | null = null;
     private barracksInfoCurrent: IZCBarracksInfoPresentation | null = null;
     private barracksInfoLoading = false;
+    /** 本局技能图标帧（键 = 技能名，首包 `icons/skillArt`）；随本局 ZCGame 实例一起回收。 */
+    private readonly skillIconFrames = new Map<string, SpriteFrame>();
     /**
      * 结算起手的「首领条扣血」那一段是否已经起过（见 `advanceSettlementPresentation`）。
      * 每局一个 ZCGame 实例，所以不需要额外的复位口。
@@ -635,7 +704,11 @@ export class ZCGame extends Component implements IZCBattleView {
             // 面板可能比卡面图先打开：到货后补一次头像，避免空框一直留到下次点击。
             const current = this.barracksInfoCurrent;
             if (current && this.barracksInfoView) {
-                this.barracksInfoView.show(current, this.legendCardArtFrames.get(current.cardId) ?? null);
+                this.barracksInfoView.show(
+                    current,
+                    this.legendCardArtFrames.get(current.cardId) ?? null,
+                    this.barracksSkillIcons(current),
+                );
             }
         }).catch(error => { if (ZCDC_LOG_WARNINGS) console.warn('[ZCGame] 卡牌展示图预加载失败', error); });
     }
@@ -681,6 +754,11 @@ export class ZCGame extends Component implements IZCBattleView {
         //  自选地图局不遮蔽这个按钮：它显示的是玩家自己的神器，不是地图里的随机资源
         //   （2026-10-23 首次改错成"自选局用问号"，已回退）。
         this.hudView.setArtifactFrame(prepared.artifactIconFrame);
+        // 神器功能没开放（`open` 表「解锁条件」没到，默认第 40 关）⇒ 战斗内整颗按钮不出，
+        // 与「本局带没带神器」是两件事：后者看服务端 `CmdBattleUnitInfo.artifactId`（`playerArtifactId`）。
+        // 两道闸取**与**：40 关前就算服务端发了 id 也不放行（运营发放不绕过功能解锁），
+        // 反过来没带神器时也不该出现一颗永远灰着的按钮。
+        this.hudView.setArtifactVisible(this.isArtifactUnlocked() && this.isPlayerArtifactUsable());
         //  全屏水浪的 35 帧：非后补模式下首帧前就到位；后补模式这里是空数组，
         //  等 `scheduleDeferredArt` 的 `artifactWaterFrames` 到货再补（见那里）。
         this.hudView.setArtifactWaterFrames(prepared.artifactWaterFrames);

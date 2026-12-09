@@ -17,6 +17,7 @@ import {
     territoryMapContentShiftY,
     territoryMapContentSize,
     territoryMapOffsetForCell,
+    territoryMapOffsetForPoint,
 } from '../assets/script/app/territory/model/TerritoryMapLayout';
 import { configureTerritoryMap, territoryCellCoords } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { assetPath } from './helpers/asset-paths';
@@ -223,3 +224,28 @@ function bottomMostCellId(layout: ReturnType<typeof buildTerritoryMapLayout>): n
     assert.ok(best >= 0, '布局里没有任何格子');
     return best;
 }
+
+/**
+ * 「任意内容层坐标」的落点必须与格心落点**同源**（关卡预告拿两格连线的中点当落点）。
+ *
+ * 复制一份公式的后果不是报错，是慢慢对不上：可滚上限、留白、倍率任何一处改了，
+ * 只改一边就会「停在半路」，而表现上看不出是谁算的。
+ */
+test('任意点落点：与格心落点是同一个公式（含留白 / 倍率 / 夹取）', () => {
+    const layout = buildTerritoryMapLayout(readMap());
+    const viewport = { width: 720, height: 934 };
+    const options = { paddingBottom: 350, paddingTop: 220, zoom: 0.887 };
+    for (const cellId of [366, 213, 328]) {
+        const point = layout.points.get(cellId)!;
+        assert.deepEqual(
+            territoryMapOffsetForPoint(layout, point, viewport, options),
+            territoryMapOffsetForCell(layout, cellId, viewport, options),
+        );
+    }
+    // 中点：不是任何格心，也必须算得出来（预告的取景框就是它）。
+    const a = layout.points.get(367)!;
+    const b = layout.points.get(213)!;
+    const mid = territoryMapOffsetForPoint(layout, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, viewport, options);
+    assert.ok(Number.isFinite(mid.x) && Number.isFinite(mid.y));
+    assert.deepEqual(territoryMapOffsetForPoint(layout, null, viewport), { x: 0, y: 0 }, '缺坐标按原点，不抛');
+});

@@ -52,7 +52,7 @@ export const BUNDLE_DIRECTORIES: Readonly<Record<string, readonly string[]>> = O
         'ui/Role', 'ui/League', 'ui/Store', 'ui/card', 'ui/Gift', 'ui/BattleToken', 'ui/Friend',
         'ui/Chat', 'ui/Mail', 'ui/PlayerInfo', 'ui/Hang', 'ui/Activity', 'ui/SevenDay',
         'ui/Celebration', 'ui/FirstRecharge', 'ui/LimitTimeAct', 'ui/MonthCardGift', 'ui/ShowReward',
-        'ui/ItemInfo', 'ui/gm', 'ui/vscroll', 'ui/Guide',
+        'ui/ItemInfo', 'ui/gm', 'ui/vscroll', 'ui/Guide', 'ui/adventure',
         'image/role', 'image/league', 'image/store', 'image/card', 'image/card_lineup', 'image/card_board', 'image/carddetail', 'image/carddetail_bg', 'image/gift', 'image/battletoken',
         'image/friend', 'image/chat', 'image/mail', 'image/playerinfo', 'image/hang', 'image/activity',
         'image/activityIcon', 'image/sevenDay', 'image/celebration', 'image/firstRecharge',
@@ -63,7 +63,7 @@ export const BUNDLE_DIRECTORIES: Readonly<Record<string, readonly string[]>> = O
         // 新手引导立绘：762×1107 的单张大图，刻意不进 `image/role`（那目录有 auto-atlas，会被图集缩糊）
         'image/guide',
         // 装备锻造（强化 / 升级）蓝湖切图：17 张 720 宽 ui 图，独立 2048 图集 + 背景单图。
-        'image/role_forge',
+        'image/role_forge', 'image/adventure',
     ],
 });
 

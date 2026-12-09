@@ -22,8 +22,8 @@ export const MAP_MARKER_BUBBLE_FRAME_PASSED_PATH = 'image/spawn-region/frame_03/
 export const MAP_MARKER_BUBBLE_FRAME_PENDING_PATH = 'image/spawn-region/frame_02/spriteFrame';
 
 /*
- * 文字样式按美术效果图对齐：`1-1` 在稿上是超粗、三字紧贴、白字压黑描边。
- * 系统字体只能靠 isBold + outlineWidth 逼近字重，靠 spacingX 逼近紧贴；
+ * 文字样式按美术效果图对齐：`1-1` 在稿上是超粗、三字紧贴、白字。
+ * 系统字体只能靠 isBold 逼近字重，靠 spacingX 逼近紧贴；
  * 不能往字符串里塞空格——空格宽度跟字号绑定，换字号就全乱。
  */
 /** 行高与字号同比：15 → 17 时 20 → 23，且必须 ≤ 30 */
@@ -32,20 +32,30 @@ export const MAP_MARKER_BADGE_LINE_HEIGHT = 23;
 export const MAP_MARKER_BADGE_SPACING_X = -1;
 /** 美术稿的笔画约占字高 25%，常规体只有 14%，必须加粗 */
 export const MAP_MARKER_BADGE_BOLD = true;
-/**
- * 描边宽度。系统字体只有常规 / 加粗两档，isBold 已是上限；17 号字要再厚一档，
- * 只能加厚白字压着的黑描边（描边吃掉字形外缘，视觉上等于笔画变粗）。
- * 2 → 3 再厚就会糊掉 `1-1` 的连字符，需要更粗请换 TTF 字重。
- *
- * 这个值必须由代码覆盖（`renderLevelBubble`）：prefab 里 `BadgeLabel` 的 2 是旧角标口径，
- * 只改 prefab 会在运行时被这里盖掉，两处要一起改。
+/*
+ * 2026-12-07 用户「关卡提示文字去除黑色描边」⇒ 编号气泡**不再有描边**（原
+ * `MAP_MARKER_BADGE_OUTLINE_WIDTH = 3` 已删）。`themeLevelBubbleLabel` 每次复用都写
+ * `enableOutline = false` + `outlineWidth = 0`（Label 池化，开关和宽度要一起关），
+ * prefab 里 `BadgeLabel` 也同步关掉。要再调字重只能 `isBold`，或换 TTF 字重——
+ * 靠加厚黑描边补笔画这条路已按需求关闭。
  */
-export const MAP_MARKER_BADGE_OUTLINE_WIDTH = 3;
 /** 文字相对气泡中心的抬升，给底部小尾巴让位 */
 export const MAP_MARKER_BADGE_TEXT_Y = 5;
 
-export function mapMarkerBadgeY(visibleTop: number, height = MAP_MARKER_BADGE_HEIGHT): number {
-    return visibleTop + height / 2 + 3;
+/**
+ * 气泡底边与「可见顶端」之间的空隙（像素）。
+ *
+ * 缺省 3 是三处编号气泡的既有口径；BOSS 承载格按需求改传
+ * `TERRITORY_BOSS_BUBBLE_GAP_PX`（2），所以这里开一个可选参数而不是写死。
+ */
+export const MAP_MARKER_BADGE_GAP_PX = 3;
+
+export function mapMarkerBadgeY(
+    visibleTop: number,
+    height = MAP_MARKER_BADGE_HEIGHT,
+    gap = MAP_MARKER_BADGE_GAP_PX,
+): number {
+    return visibleTop + height / 2 + gap;
 }
 
 export function paintMapMarkerBadge(

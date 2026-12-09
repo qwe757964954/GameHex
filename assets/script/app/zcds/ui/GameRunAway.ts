@@ -261,10 +261,11 @@ export class GameRunAway extends PopupBase {
      * 保证 `selectedEnemy` 落在本局敌方里。
      *
      * 打开时席位表可能还没到位（老入口只给 `units`），后续 `refresh` 才凑齐 ——
-     * 那种情况下启用头像槽；选中项一旦失效就退回「席位序最小的敌方」。
+     * 那种情况下启用头像槽；选中项一旦失效就退回**展示顺序的第一个**（结算期 = 名次最高的敌方，
+     * 见 `buildEnemySeatOrder`；运行期没有名次表，仍是席位序）。
      */
     private ensureSelectedEnemy(): void {
-        const owners = enemyOwnersOf(this.units, this.seats?.owners);
+        const owners = enemyOwnersOf(this.units, this.seats?.owners, this.seats?.enemyOrder);
         const sameSeats = owners.length === this.seatOwners.length && owners.every(owner => this.seatOwners.indexOf(owner) >= 0);
         const selected = this.selectedEnemy && owners.indexOf(this.selectedEnemy) >= 0
             ? this.selectedEnemy
@@ -379,6 +380,12 @@ export class GameRunAway extends PopupBase {
     ): void {
         const item = itemNode.getComponent(RunAwayUnitItem);
         const unit = rows[index];
+        // 复用槽位可能多于当前行数（切页签 / 换敌方后行数变少）：越界必须清空，
+        // 否则会读到 `undefined.damage` 当场抛错，或者把上一批的行残留在屏上。
+        if (!unit) {
+            item.clear();
+            return;
+        }
         item.render(
             damageValueOf(unit, this.metric), total,
             this.iconFrames.get(unit.iconKey) ?? null,

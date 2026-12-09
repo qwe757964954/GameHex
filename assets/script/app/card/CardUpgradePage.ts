@@ -9,6 +9,7 @@ import { CardDetailHexSlot, SKILL_UNLOCK_TIP_DELAY } from './CardDetailHexSlot';
 import { CardDetailMilestoneRow } from './CardDetailMilestoneRow';
 import { type CardDetailMilestone, type CardDetailPresentation, type CardDetailSkillSlot, type CardDetailStatLine, milestoneAnchorIndex } from './CardDetailPresenter';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
+import { loadSkillIcon, peekSkillIcon } from './CardLineupIcons';
 import { type ZCDeckCard, cardCampName, cardClassName, resolveCardCamp, resolveCardClass } from './CardLineupTypes';
 import { CardPopupEvent, CardUpgradeIntent } from './CardPopupEvents';
 import { CardUpgradePhase, type ICardUpgradeViewState } from './CardPresentations';
@@ -303,6 +304,13 @@ export class CardUpgradePage extends PopupBase {
     private unlockHeld = false;
     /** 被成功弹窗挡住、还没播的「刚解锁」技能，等回到详情页再认领。 */
     private readonly heldSkillUnlock = new Set<number>();
+    /**
+     * 每一格当前贴的技能名。
+     *
+     * 图标是按名异步取的：回包时用它认领 —— 虚拟列表把同一格复用给另一个技能后，
+     * 上一格的图到货了也不能贴上去（否则会看到「技能名是 B、图标还是 A」）。
+     */
+    private readonly skillIconOf = new WeakMap<CardDetailHexSlot, string>();
     /** 本次刷新里已经排了几条解锁提示（同一拍解开两个技能时错开，别叠成一条）。 */
     private skillUnlockTipCount = 0;
 
@@ -854,7 +862,8 @@ export class CardUpgradePage extends PopupBase {
         slot.badgeWidget.left = activeStyle ? this.activeBadgeLeft : normalLeft;
         slot.badgeWidget.updateAlignment();
         slot.interactable = configured;
-        // 技能图标暂时共用 skillArt 里烘焙的图，等每个技能有专属图标后再按 skillId 换图。
+        // 技能图标按技能名换图（同名图已烘好六边形遮罩，节点尺寸与位置沿用 prefab）。
+        this.renderSkillIcon(slot, configured ? data.name : '');
         slot.skillArt.node.active = true;
         slot.lockRoot.active = !unlocked;
         slot.namePlate.node.active = unlocked;
@@ -892,6 +901,32 @@ export class CardUpgradePage extends PopupBase {
         const delay = SKILL_UNLOCK_TIP_DELAY + this.skillUnlockTipCount * SKILL_UNLOCK_TIP_GAP;
         this.skillUnlockTipCount += 1;
         this.scheduleOnce(() => { FW.showTip(text); }, delay);
+    }
+
+    /**
+     * 按技能名给这一格换图标（`icons/skillArt/<技能名>`，六边形遮罩已烘进图里）。
+     *
+     * 空占位格不贴图：`skillArt` 节点照旧常开（格子底由 `hexSprite` 画），只清 `spriteFrame`，
+     * 不留同一格复用过来的旧图。同名图命中会话缓存就直接换；没命中走异步，回包按名字认领。
+     */
+    private renderSkillIcon(slot: CardDetailHexSlot, name: string): void {
+        if (!name) {
+            this.skillIconOf.delete(slot);
+            slot.skillArt.spriteFrame = null;
+            return;
+        }
+        this.skillIconOf.set(slot, name);
+        const cached = peekSkillIcon(name);
+        if (cached) {
+            slot.skillArt.spriteFrame = cached;
+            return;
+        }
+        void loadSkillIcon(name).then((frame) => {
+            if (!this.isValid) return;
+            if (this.skillIconOf.get(slot) !== name) return;
+            // 取不到就留空，别让同一格上「上一张技能」的图顶在这（同名图缺图时宁可空着）。
+            slot.skillArt.spriteFrame = frame;
+        });
     }
 
     private statValueLabels(): ReadonlyMap<StatKey, Label> {

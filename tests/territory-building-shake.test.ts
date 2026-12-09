@@ -1,3 +1,4 @@
+import * as territoryViewUtilModule from '../assets/script/app/territory/view/TerritoryViewUtil';
 import { loadTerritoryStationPresentation } from './helpers/territory-map-view-sandbox';
 import * as territoryMapZoomModule from '../assets/script/app/territory/model/TerritoryMapZoom';
 import { mapInputWithProjection } from './helpers/territory-map-view-sandbox';
@@ -59,6 +60,7 @@ import { isTerritoryChestSite } from '../assets/script/app/territory/model/Terri
 
 const STATION_SRC = readFileSync('assets/script/app/territory/view/TerritoryStationView.ts', 'utf8');
 const MAP_VIEW_SRC = readFileSync('assets/script/app/territory/view/TerritoryMapView.ts', 'utf8');
+const GHOST_LAYER_SRC = readFileSync('assets/script/app/territory/view/TerritoryGhostLayer.ts', 'utf8');
 
 const near = (actual: number, expected: number): boolean => Math.abs(actual - expected) <= 1e-9;
 
@@ -224,19 +226,44 @@ function makeMapView() {
         module: ts.ModuleKind.CommonJS,
         target: ts.ScriptTarget.ES2020,
     } }).outputText;
+    const collabCache = new Map<string, Record<string, unknown>>();
+    const loadSibling = (name: string): Record<string, unknown> => {
+        const hit = collabCache.get(name);
+        if (hit) return hit;
+        const siblingCode = ts.transpileModule(
+            readFileSync(`assets/script/app/territory/view/${name}.ts`, 'utf8'),
+            { compilerOptions: {
+                experimentalDecorators: true,
+                module: ts.ModuleKind.CommonJS,
+                target: ts.ScriptTarget.ES2020,
+            } },
+        ).outputText;
+        const siblingExports: Record<string, unknown> = {};
+        collabCache.set(name, siblingExports);
+        runInNewContext(siblingCode, { exports: siblingExports, require: requireSandbox });
+        return siblingExports;
+    };
     const moduleExports: Record<string, unknown> = {};
-    runInNewContext(code, {
-        exports: moduleExports,
-        require: (id: string) => {
-            if (id === './TerritoryStationPresentation') return loadTerritoryStationPresentation();
-            if (id === 'cc') {
-                return {
-                    _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
-                    Component: class {},
-                    Color: { WHITE: { r: 255, g: 255, b: 255, a: 255 } },
-                    Sprite: class {},
-                };
-            }
+    function requireSandbox(id: string): unknown {
+        if (id === './TerritoryStationPresentation') return loadTerritoryStationPresentation();
+        if (id === './TerritoryHexGridPool') return loadSibling('TerritoryHexGridPool');
+        if (id === './TerritoryRewardFxCoordinator') return loadSibling('TerritoryRewardFxCoordinator');
+        if (id === './TerritoryGhostLayer') return loadSibling('TerritoryGhostLayer');
+        if (id === './TerritoryHexItem') return { TerritoryHexItem: class {} };
+        if (id === 'cc') {
+            return {
+                _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
+                Component: class {},
+                Color: { WHITE: { r: 255, g: 255, b: 255, a: 255, equals: () => true } },
+                Sprite: class {},
+                Prefab: class {},
+                UITransform: class {},
+                UIOpacity: class {},
+                Node: class {},
+                Vec3: class {},
+                instantiate: () => null,
+            };
+        }
             if (id.endsWith('/HexGridLayout')) {
                 // 给**真模块**：视图新增 `HEX_GRID_FACE_CENTER_LIFT`（格面框落点）后，
                 // 手写桩少了它就会写成 `setPosition(0, undefined, 0)` ⇒ 静默 NaN。
@@ -253,6 +280,16 @@ function makeMapView() {
             }
             if (id === './TerritoryResourceGainView') return { TerritoryResourceGainView: class {} };
             if (id === './TerritoryMonsterPatrolView') return { TerritoryMonsterPatrolView: class {} };
+            if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class { sync() {} clear() {} } };
+
+            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { sync() {} clear() {} } };
+            if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class { sync() {} step() {} clear() {} } };
+            // 视图小工具（dt 清洗 / 透明度写入）：真实现零 `cc`，直接给真模块。
+            if (id === './TerritoryViewUtil') return territoryViewUtilModule;
+            // 推镜控制器（从 MapView 拆出的纯类）：本夹具只验抖动通道，不验镜头轨迹。
+            if (id === './TerritoryCameraRig') {
+                return { TerritoryCameraRig: class { isActive = false; capture() { this.isActive = true; } apply() {} restore() { this.isActive = false; } } };
+            }
             // 喷发粒子（2026-10-16 row17）：夹具只关心建筑抖动，给个空壳即可。
             if (id === './TerritoryGainBurst') return {
                 TerritoryGainBurst: class {},
@@ -442,8 +479,11 @@ function makeMapView() {
             // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：本夹具不演这段，给个空壳即可。
             if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
         if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
-            throw new Error(`Unexpected dependency: ${id}`);
-        },
+        throw new Error(`Unexpected dependency: ${id}`);
+    }
+    runInNewContext(code, {
+        exports: moduleExports,
+        require: requireSandbox,
     });
     const MapView = moduleExports.TerritoryMapView as new () => Record<string, any>;
     const mapView = new MapView();
@@ -512,7 +552,7 @@ test('领地虚影多轨道在同一帧结束时全部回收，逐帧不复制 M
     mapView.stepGhostFade(0.2);
     assert.equal(mapView.ghostFadeIn.size, 0);
     assert.ok([4, 5, 6].every(id => opacity.get(id) === opacity.get(4)));
-    const method = MAP_VIEW_SRC.slice(MAP_VIEW_SRC.indexOf('private stepGhostFade('), MAP_VIEW_SRC.indexOf('private dropGhost('));
+    const method = GHOST_LAYER_SRC.slice(GHOST_LAYER_SRC.indexOf('stepFade('), GHOST_LAYER_SRC.indexOf('drop('));
     assert.doesNotMatch(method, /Array\.from|\.\.\./);
 });
 

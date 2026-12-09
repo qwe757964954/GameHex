@@ -22,7 +22,7 @@ import ts from 'typescript';
 const PORTRAIT_HIT_EXPAND = 120;
 const PORTRAIT_HIT_LIFT = 60;
 /** `bigMapMarkerLayout` 桩的固定输出 —— 基框全靠它，断言才不依赖真实布局算法。 */
-const BASE_LAYOUT = { width: 120, height: 200, iconY: 30, badgeY: -80, badgeHeight: 40 };
+const BASE_LAYOUT = { width: 120, height: 200, iconY: 30, badgeY: -80, badgeHeight: 40, badgeWidth: 193 };
 
 class UITransform {
     node: unknown = null;
@@ -34,9 +34,10 @@ class UITransform {
 class MockNode {
     active = true;
     position = { x: 0, y: 0, z: 0 };
+    scale = { x: 1, y: 1, z: 1 };
     readonly components = new Map<unknown, unknown>();
     setPosition(x: number, y: number, z = 0): void { this.position = { x, y, z }; }
-    setScale(): void {}
+    setScale(x: number, y: number, z: number): void { this.scale = { x, y, z }; }
     getComponent<T>(Ctor: new (...args: never[]) => T): T | null {
         return (this.components.get(Ctor) as T) ?? null;
     }
@@ -75,10 +76,12 @@ class Color {
 
 interface IMarkerView {
     render(frame: unknown, plate: unknown, level: string, name: string, occupant: string, tint: unknown, width: number): void;
-    setPortrait(frame: unknown): void;
-    readonly hitArea: { width: number; height: number; iconY?: number };
+    setPortrait(frame: unknown, maxHeight?: number): void;
+    setStatusLine(text: string): void;
+    readonly hitArea: typeof BASE_LAYOUT;
 }
 interface IMarkerInternals {
+    node: MockNode;
     icon: Sprite; badge: Sprite; label: Label; nameLabel: Label; badgeBackground: Graphics;
     occupantRoot: MockNode; occupantFlag: Sprite; occupantLabel: Label;
     portraitRoot: MockNode; portrait: Sprite; portraitBackground: Graphics;
@@ -119,6 +122,7 @@ function createMarker(): { view: IMarkerView; parts: IMarkerInternals } {
     const label = (): Label => { const l = new Label(); l.node = new MockNode(); attach(l.node); return l; };
     const node = (): MockNode => { const n = new MockNode(); attach(n); return n; };
     const graphics = (): Graphics => { const g = new Graphics(); g.node = new MockNode(); attach(g.node); return g; };
+    marker.node = node();
     marker.icon = sprite();
     marker.badge = sprite();
     marker.label = label();
@@ -148,6 +152,30 @@ test('头像挂上后命中框 = 基框 + 120，头像落在建筑顶再上 60',
     assert.equal(view.hitArea.iconY, (BASE_LAYOUT.iconY ?? 0) + PORTRAIT_HIT_LIFT);
     const expectedTop = (BASE_LAYOUT.iconY ?? 0) + BASE_LAYOUT.height / 2 + 60;
     assert.equal(parts.portraitRoot.position.y, expectedTop);
+});
+
+test('驻守玩家竖排缩进一格，头像到齐时保持尺寸，名条和建筑命中框同步缩放', () => {
+    const { view, parts } = createMarker();
+    renderOnce(view);
+    const rowHeight = 153;
+    view.setPortrait(null, rowHeight);
+    const scale = parts.node.scale.x;
+    view.setPortrait(newSpriteFrame(), rowHeight);
+    assert.equal(parts.node.scale.x, scale);
+    assert.equal(parts.portraitRoot.active, true);
+    assert.equal(parts.portraitRoot.position.x, 0);
+    assert.ok(parts.portraitRoot.position.y > BASE_LAYOUT.iconY + BASE_LAYOUT.height / 2);
+    const { iconY, height, badgeY, badgeHeight, badgeWidth, width } = view.hitArea;
+    const stackHeight = iconY + height / 2 - (badgeY - badgeHeight / 2);
+    assert.ok(Math.abs(stackHeight - rowHeight) < 1e-6);
+    assert.equal(width, BASE_LAYOUT.width * scale);
+    assert.equal(badgeWidth, BASE_LAYOUT.badgeWidth * scale);
+    view.setStatusLine('HP 4400');
+    assert.equal(parts.occupantRoot.position.y, BASE_LAYOUT.iconY);
+
+    view.setPortrait(newSpriteFrame());
+    assert.equal(parts.node.scale.x, 1);
+    assert.equal(view.hitArea.height, BASE_LAYOUT.height + PORTRAIT_HIT_EXPAND);
 });
 
 test('★重复 setPortrait 命中框不累加（只换头像、不重跑 render 的路径）', () => {

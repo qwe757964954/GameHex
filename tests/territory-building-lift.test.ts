@@ -46,6 +46,11 @@ test('模型：推土机 3px、两道门 15px —— 与需求给的数一字不
     assert.equal(territoryBuildingLift(69025), 15, '69025 放大门 `gate_enlarge`：与添加门同数');
 });
 
+test('模型：据点帐篷 69004 上移 15px ——「建筑图标上移15px，使整体对地块居中」', () => {
+    assert.equal(territoryBuildingLift(69004), 15,
+        '69004 `territory_outpost_v1`：站点格（关卡营地）的帐篷，底部沙地底座压低 ⇒ 抬 15px');
+});
+
 test('模型：没配的建筑恒 0 —— 别的装饰件 / 站点建筑一个都不许被顺带挪动', () => {
     for (const id of [69006, 69009, 69010, 69011, 69022, 69001, 69020, 1001]) {
         assert.equal(territoryBuildingLift(id), 0, `${id} 没配纵向微调，必须走 0（与引入本机制之前逐像素一致）`);
@@ -123,6 +128,19 @@ test('接线：地图侧只对「已开启 + 有这张图」给数，其余 0', 
         '`TerritoryMapView` 要从模型表取数，不许在这里抄一份 id→px');
     assert.match(MAP_VIEW_SRC, /iconLift: openedFrame && Number\.isFinite\(buildingId\)\s*\? territoryBuildingLift\(buildingId\)\s*: 0,/,
         '随机格的 `iconLift` 必须以 `openedFrame` 为前提（未解锁 / 查不到图 ⇒ 0，免得锁着的格子先浮起来）');
+});
+
+test('接线：站点格与虚影也读同一张表 —— 据点帐篷 69004 就在这两条路上', () => {
+    const ghostSrc = readFileSync('assets/script/app/territory/view/TerritoryGhostLayer.ts', 'utf8');
+    // 站点格：`buildingId` 在地图 JSON 里是字符串，直接传进 `territoryBuildingLift` 会永远查不到。
+    assert.match(MAP_VIEW_SRC, /iconLift: territoryBuildingLift\(Number\(site\.buildingId\)\),/,
+        '站点格的落点必须 `territoryBuildingLift(Number(site.buildingId))`');
+    assert.match(ghostSrc, /iconLift: territoryBuildingLift\(Number\(site\.buildingId\)\),/,
+        '虚影层的落点必须 `territoryBuildingLift(Number(site.buildingId))`');
+    const stationHits = (MAP_VIEW_SRC.match(/iconLift: territoryBuildingLift\(Number\(site\.buildingId\)\),/g) ?? []).length
+        + (ghostSrc.match(/iconLift: territoryBuildingLift\(Number\(site\.buildingId\)\),/g) ?? []).length;
+    assert.equal(stationHits, 2,
+        `实心站点 + 预告虚影各一处（实得 ${stationHits} 处）；漏虚影那处 = 预告里高 15px、解锁瞬间往下跳`);
 });
 
 // ============================================================

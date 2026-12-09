@@ -288,3 +288,24 @@ test('★挑回来还是同一格 ⇒ 只停不挪（不然镜头会被拽回玩
     }, 0);
     assert.deepEqual(step, { keepShaking: false, nextCellId: null, mode: null });
 });
+
+// ---------------------------------------------------------------- ⑤ 待激活宝箱（第 154 批）
+
+test('形态⑤：前置满足、还没花银币的固定宝箱 ⇒ 原地跳（不进七档，独一份判据）', () => {
+    // 348 号格：固定宝箱，前置只有初始建筑 367 ⇒ 一格都没买时它就是「可激活」。
+    assert.equal(modeOf(348, []), TERRITORY_GUIDE_SHAKE_MODE.ActivatableChest,
+        '用户原话「前置宝箱可激活时 UI 也跳动提示」');
+    assert.equal(modeOf(348, [348]), TERRITORY_GUIDE_SHAKE_MODE.Chest,
+        '买下来之后换成「已解锁未打开的宝箱」那条，跳的仍是同一只');
+    assertEqualsNull(modeOf(348, [348], [348]), '领掉了 ⇒ 不跳');
+    assertEqualsNull(modeOf(347, []), '前置没满足（它要等 348 领掉）⇒ 还锁着，不跳');
+    assertEqualsNull(modeOf(330, []), '巡逻格的兄弟格（非锚点）界面上没有宝箱图 ⇒ 不跳');
+});
+
+test('形态⑤：已激活的宝箱不再走这一支（避免与「已解锁未打开」抢同一个目标）', () => {
+    // 未买 = 5；买了 = 3；两者都不该同时成立。
+    const activatable = modeOf(348, []);
+    const unlocked = modeOf(348, [348]);
+    assert.notEqual(activatable, unlocked);
+    assert.equal(TERRITORY_GUIDE_SHAKE_MODE.ActivatableChest, 5, '形态常量追加在末尾，不重排 1~4');
+});

@@ -256,8 +256,10 @@ test('★★★宝箱数字的样式 / 几何全归 prefab，视图只写字符�
     }
     const themeBody = methodBody('private themeLevelBubbleLabel(');
     assert.ok(!/chest/i.test(themeBody), 'themeLevelBubbleLabel 里还留着宝箱分支（两棵树已拆开，不该再整组覆盖）');
-    assert.ok(themeBody.includes('this.badgeLabel.outlineWidth = MAP_MARKER_BADGE_OUTLINE_WIDTH;'),
-        '编号气泡的描边样式丢了');
+    assert.ok(themeBody.includes('this.badgeLabel.enableOutline = false;'),
+        '编号气泡的描边没有整组关掉（池化复用的 Label 会带着上一格的描边）');
+    assert.ok(themeBody.includes('this.badgeLabel.outlineWidth = 0;'),
+        '关描边必须连宽度一起归零');
 });
 
 test('★★气泡抬升按各自底图高度：胶囊 45 / PVP 103 / 水滴 87', () => {

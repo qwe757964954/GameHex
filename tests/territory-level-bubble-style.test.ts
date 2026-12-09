@@ -6,17 +6,16 @@ import {
     MAP_MARKER_BADGE_FONT_SIZE,
     MAP_MARKER_BADGE_HEIGHT,
     MAP_MARKER_BADGE_LINE_HEIGHT,
-    MAP_MARKER_BADGE_OUTLINE_WIDTH,
     MAP_MARKER_BADGE_SPACING_X,
     MAP_MARKER_BADGE_TEXT_Y,
     MAP_MARKER_BADGE_WIDTH,
 } from '../assets/script/app/common/MapMarkerBadge';
 import { territoryLevelBubbleText } from '../assets/script/app/territory/model/TerritoryLevelBubble';
 import type { TerritoryCampaignStage } from '../assets/script/app/territory/model/TerritoryCampaignConfig';
-import type { TerritorySiteType } from '../assets/script/app/territory/model/TerritoryMapConfig';
+import type { TERRITORY_SITE_TYPE } from '../assets/script/app/territory/model/TerritoryMapConfig';
 
 /** 造一个"只需要 `type`"的站点（`territoryLevelBubbleText` 的入参就是这么窄）。 */
-const siteOf = (type: TerritorySiteType) => ({ type });
+const siteOf = (type: TERRITORY_SITE_TYPE) => ({ type });
 /** 造一个只用得上 `chapterId` / `stage` 的关卡。 */
 const stageOf = (chapterId: number, stage: number) =>
     ({ chapterId, stage } as unknown as TerritoryCampaignStage);
@@ -29,7 +28,10 @@ const stageOf = (chapterId: number, stage: number) =>
  *   ② 字距：美术稿是 `1-1` 三字紧贴，线上是 `1 - 1`（字符串里塞了空格）。
  * 字号（`MAP_MARKER_BADGE_FONT_SIZE = 17`，2026-10-28 用户「调大 15%」：15 → 17.25 取整 17），
  * 字高/气泡高 ≈ 0.57 vs 美术 0.53，略偏大但仍在 88 宽内。这里**不钉字号数值**，
- * 只钉字重、字距、描边厚度，以及「间距不许写进字符串」。
+ * 只钉字重、字距、描边关闭，以及「间距不许写进字符串」。
+ *
+ * 2026-12-07 用户「关卡提示文字去除黑色描边」：原「靠 3px 黑描边模拟超粗体」那条口径作废，
+ * 现在白字 + 加粗，描边开关与宽度一起关（Label 池化复用，见下面那条用例）。
  */
 
 const stationView = (): string =>
@@ -59,14 +61,15 @@ test('编号气泡必须加粗：美术稿笔画约占字高 25%，常规体只�
         '气泡样式必须整组覆盖，不能回落到 prefab 的旧角标口径（12/16/常规体）');
 });
 
-test('加粗到顶后靠描边补厚度：outlineWidth 必须由代码覆盖', () => {
-    // 系统字体只有常规 / 加粗两档，`isBold` 已是上限；17 号字沿用旧角标的 2px 描边仍偏细。
-    assert.ok(MAP_MARKER_BADGE_OUTLINE_WIDTH > 2, '「调粗」落在描边上，必须大于旧角标的 2');
-    assert.ok(MAP_MARKER_BADGE_OUTLINE_WIDTH <= MAP_MARKER_BADGE_FONT_SIZE / 4,
-        '描边超过字号的 1/4 会把 `1-1` 的连字符糊成一坨');
-    // prefab 里写的是旧口径，运行时被这里盖掉 ⇒ 两处一起改，且代码这行不许删。
-    assert.match(stationView(), /this\.badgeLabel\.enableOutline = true;/);
-    assert.match(stationView(), /this\.badgeLabel\.outlineWidth = MAP_MARKER_BADGE_OUTLINE_WIDTH;/);
+test('编号气泡不许有描边（2026-12-07 用户「关卡提示文字去除黑色描边」）', () => {
+    // 开关和宽度**一起关**：Label 是池化复用的，只关开关不归零宽度，
+    // 下一格切回来时旧宽度还在 Label 上，中间几行就带着看不见的描边参与排版。
+    assert.match(stationView(), /this\.badgeLabel\.enableOutline = false;/);
+    assert.match(stationView(), /this\.badgeLabel\.outlineWidth = 0;/);
+    // 反向：不许再把描边加回来补字重（原先靠 3px 黑边模拟超粗体，已被需求否掉）。
+    assert.doesNotMatch(stationView(), /this\.badgeLabel\.enableOutline = true/,
+        '描边已按需求摘掉，别再把它当字重补丁加回来');
+    assert.doesNotMatch(stationView(), /this\.badgeLabel\.outlineWidth = MAP_MARKER_BADGE_OUTLINE_WIDTH/);
 });
 
 test('字距走 spacingX，不许靠字符串里的空格凑', () => {

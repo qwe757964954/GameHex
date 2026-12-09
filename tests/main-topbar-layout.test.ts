@@ -124,11 +124,31 @@ test("银币与体力使用嵌套资源栏，背景不重叠且顺序稳定", ()
 test('快速寻敌：白字 + 加粗 + 描边 + 字号放大', () => {
     const objects = loadPrefab();
     const button = findNode(objects, 'BeginGame');
+    // 底图换成了美术自带循环光效的 spine（2026-12-09 第 167 批）：旧的橙金放射 PNG 只留下空组件，
+    // `cc.Button` 的 `_normalSprite` 与反序列化都还指着它，所以组件不能删，但**不许再画**。
     const buttonSprite = componentOf(objects, button, 'cc.Sprite');
-    assert.ok(buttonSprite, 'BeginGame 上没有快速寻敌底图');
-    const artUuid = (JSON.parse(readFileSync(assetPath('image/main/city/btn_quick_fight.png.meta'), 'utf8')) as { uuid: string }).uuid;
-    assert.equal(buttonSprite!._spriteFrame?.__uuid__, `${artUuid}@f9941`,
-        '快速寻敌要用蓝湖稿的橙金放射按钮底图');
+    assert.ok(buttonSprite, 'BeginGame 上应保留 cc.Sprite（Button 的序列化依赖）');
+    assert.equal(buttonSprite!._enabled, false, '旧橙金底图要关掉，否则会和 spine 按钮叠成两层');
+    const skelNode = findNode(objects, 'QuickFindSkeleton');
+    const beginChildren: string[] = (button._children ?? []).map(
+        (ref: { __id__: number }) => String(objects[ref.__id__]._name),
+    );
+    assert.equal(beginChildren[0], 'QuickFindSkeleton',
+        `骨架要排第一（先画、被文字压住），实测 [${beginChildren.join(', ')}]`);
+    assert.equal(beginChildren[1], 'LoginLab', '「快速寻敌」四个字仍要画在骨架之上');
+    const skeleton = componentOf(objects, skelNode, 'sp.Skeleton');
+    assert.ok(skeleton, 'QuickFindSkeleton 上没有 sp.Skeleton');
+    const skelMeta = JSON.parse(
+        readFileSync(assetPath('skel/ChongDXF_AnNiu/ChongDXF_AnNiu.skel.meta'), 'utf8'),
+    ) as { uuid: string; userData?: { atlasUuid?: string } };
+    assert.ok(skelMeta.userData?.atlasUuid, '骨架 meta 要绑图集（atlasUuid），否则运行时空动画');
+    assert.equal(skeleton!._skeletonData?.__uuid__, skelMeta.uuid,
+        '快速寻敌按钮要引用新导入的 ChongDXF_AnNiu 骨架');
+    assert.equal(skeleton!.defaultAnimation, 'ChongDXF_Kong_AnNiu_Loop', '骨架里唯一的动画是这条循环');
+    const atlasText = readFileSync(assetPath('skel/ChongDXF_AnNiu/ChongDXF_AnNiu.atlas'), 'utf8');
+    assert.match(atlasText, /^ChongDXF_AnNiu\.png$/m, '图集页名必须与同目录贴图同名，否则运行期找不到纹理');
+    assert.match(atlasText, /^An_Niu_10YuanB$/m, '按钮本体区域是 An_Niu_10YuanB（骨架里唯一的底图附件）');
+    assert.equal(skeleton!.loop, true, '按钮是常驻待机动效，必须循环播放');
     const buttonTransform = componentOf(objects, button, 'cc.UITransform');
     assert.ok(buttonTransform, 'BeginGame 没有 UITransform');
     assert.ok(buttonTransform!._contentSize.width >= 260 && buttonTransform!._contentSize.width <= 290,

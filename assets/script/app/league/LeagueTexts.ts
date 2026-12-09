@@ -155,7 +155,6 @@ export const LEAGUE_TEXTS = {
         btnGo: '前往',
         percentTemplate: '{0}%',
         adTextTemplate: '每日观看广告跳过剩余次数{0}/{1}',
-        gotoMissing: '该功能暂未开放',
     },
     north: {
         attrAttack: '攻击',

@@ -210,13 +210,18 @@ test('★★★留白是运行时值：视图两处尺寸计算都必须带上**
 });
 
 test('懒建的锁标层和预告建筑层在首次显示时继承地块层的留白偏移', () => {
-    for (const name of ['ensureHexLockLayer', 'ensureGhostLayer']) {
-        const at = MAP_VIEW_SRC.indexOf(`private ${name}(`);
-        assert.ok(at >= 0, `缺少 ${name}`);
-        const body = MAP_VIEW_SRC.slice(at, MAP_VIEW_SRC.indexOf('\n    }', at));
-        assert.match(body, /layer\.setPosition\(0, this\.gridLayer\.position\.y, 0\)/,
-            `${name} 创建图层时应与地块层在同一高度`);
-    }
+    const lockAt = MAP_VIEW_SRC.indexOf('private ensureHexLockLayer(');
+    assert.ok(lockAt >= 0, '缺少 ensureHexLockLayer');
+    const lockBody = MAP_VIEW_SRC.slice(lockAt, MAP_VIEW_SRC.indexOf('\n    }', lockAt));
+    assert.match(lockBody, /layer\.setPosition\(0, this\.gridLayer\.position\.y, 0\)/,
+        'ensureHexLockLayer 创建图层时应与地块层在同一高度');
+
+    const ghostSrc = readFileSync('assets/script/app/territory/view/TerritoryGhostLayer.ts', 'utf8');
+    const ghostAt = ghostSrc.indexOf('ensureLayer(');
+    assert.ok(ghostAt >= 0, '缺少 TerritoryGhostLayer.ensureLayer');
+    const ghostBody = ghostSrc.slice(ghostAt, ghostSrc.indexOf('\n    stepFade(', ghostAt));
+    assert.match(ghostBody, /layer\.setPosition\(0, host\.gridLayer\?\.position\.y \?\? 0, 0\)/,
+        'ensureLayer 创建虚影层时应与地块层在同一高度');
 });
 
 test('★★★改留白必须走 setter（偏移要同步重写）', () => {
@@ -245,11 +250,11 @@ test('★★★改留白必须走 setter（偏移要同步重写）', () => {
 
 test('★★★页面必须量底部挂件上沿（不是顶部 HUD）当底部基准', () => {
     const code = stripComments(PAGE_SRC);
-    // 三块挂件的位置不同（任务入口是 BottomHud 的孩子），只能按名字递归找。
-    assert.match(code, /const BOTTOM_HUD_NODE_NAMES = \['MainTaskEntry', 'BeginGame', 'ChestBar'\] as const;/,
-        '要按名字列出三块底部挂件（任务入口 / 快速寻敌 / 宝箱栏）');
-    assert.match(code, /for \(const child of root\.children\)/,
-        '要递归找 —— 任务入口挂在 BottomHud 下面，`getChildByName` 一级找不到');
+    // 三块挂件由宿主页在 prefab / Inspector 上注入，页面不再按名字递归翻层级。
+    assert.match(code, /this\.hostHudRefs\?\.bottomInsetTransforms/,
+        '底部挂件必须来自注入（任务入口 / 快速寻敌 / 宝箱栏）');
+    assert.doesNotMatch(code, /BOTTOM_HUD_NODE_NAMES|for \(const child of root\.children\)/,
+        '页面不许再按名字递归找挂件（结构归 prefab 绑定）');
     const insetAt = code.indexOf('private bottomHudInset(');
     assert.ok(insetAt > 0, '要有 bottomHudInset');
     const body = code.slice(insetAt, code.indexOf('\n    }', insetAt));
@@ -275,48 +280,35 @@ test('★★★页面必须量底部挂件上沿（不是顶部 HUD）当底部�
         'TerritoryMapView 不许知道宿主页 UI —— 基准线只有页面知道');
 });
 
-test('★★★页面必须从宿主页找 TopHud 并量世界包围盒（不抄 prefab 数字）', () => {
+test('★★★页面必须量注入的 TopHud 世界包围盒（不抄 prefab 数字）', () => {
     const code = stripComments(PAGE_SRC);
-    assert.match(code, /getChildByName\(TOP_HUD_NODE_NAME\)/,
-        'TopHud 要按名字从宿主页找（它与地图页同级，不在地图 prefab 里）');
+    assert.match(code, /this\.hostHudRefs\?\.topHudTransform/,
+        'TopHud 的 UITransform 由宿主页注入（它与地图页同级，不在地图 prefab 里）');
+    assert.doesNotMatch(code, /getChildByName\(TOP_HUD_NODE_NAME\)/,
+        '页面不再按名字找 TopHud');
     assert.match(code, /getBoundingBoxToWorld\(\)/,
         '必须量世界包围盒 —— TopHud 挂 Widget + 长屏适配，抄死尺寸在长屏上会差几十像素');
 });
 
 /**
- * 🔴 2026-11-05 回归：地图页的层级是 `ArenaRoot / MapRoot / MainTerritoryMap`，
- * 而 `TopHud` 是 `ArenaRoot` 的孩子 ⇒ 只查 `this.node.parent`（= `MapRoot`）**永远找不到**，
- * `hudBottom` 恒 0，`padTop` 只剩 120，第一排地块停在离屏幕顶 75 的位置、正好被 146 高的
- * `TopHud` 挡住 —— 用户截图「最上沿的地块还是被 UI 遮挡」。
- *
- * 判据钉两件事：
- *  1. 找 HUD 的起点必须**往上走**（`hostPageRoot`），不许直接用 `this.node.parent`；
- *  2. 底部挂件（`MainTaskEntry` / `BeginGame` / `ChestBar`）同源 —— 它们也没有一个是
- *     `MapRoot` 的后代，之前一直靠兜底 300（真实 305）蒙混过去。
+ * 🔴 2026-11-05 回归：`TopHud` 与底部挂件都不在地图 prefab 里，靠爬树找会量成 0。
+ * 现在的口径是**宿主页注入**：地图页只收 UITransform，不认节点名、也不爬层级。
  */
-test('★★★找 HUD / 挂件的起点必须往上走（不能只认 this.node.parent）', () => {
+test('★★★找 HUD / 挂件的起点必须来自注入（页面不爬层级）', () => {
     const code = stripComments(PAGE_SRC);
-    const hostAt = code.indexOf('private hostPageRoot(');
-    assert.ok(hostAt > 0, '要有 hostPageRoot —— 宿主页不是 this.node.parent');
-    const hostBody = code.slice(hostAt, code.indexOf('\n    }', hostAt));
-    assert.match(hostBody, /this\.node\.parent/,
-        '起点是本页的父节点');
-    assert.match(hostBody, /node = node\.parent;/,
-        '找不到就继续往上 —— 地图页与 TopHud 之间隔着 MapRoot');
-    assert.match(hostBody, /depth < 4/, '往上要有限深（宿主页结构再变也不至于扫到场景根）');
-
-    // 两个基准线都必须从 hostPageRoot 起步。
-    const topAt = code.indexOf('private findTopHud(');
-    assert.ok(topAt > 0, '要有 findTopHud');
-    assert.match(code.slice(topAt, code.indexOf('\n    }', topAt)), /this\.hostPageRoot\(\)/,
-        '顶部 HUD 必须从宿主页根找，否则量成 0（= 第一排永远被 HUD 压住）');
+    assert.equal(code.indexOf('private hostPageRoot('), -1, '页面不再有 hostPageRoot（结构归 prefab 注入）');
+    assert.equal(code.indexOf('private findTopHud('), -1, '页面不再有 findTopHud');
+    const topAt = code.indexOf('private topHudBottom(');
+    assert.ok(topAt > 0, '要有 topHudBottom');
+    assert.match(code.slice(topAt, code.indexOf('\n    }', topAt)), /this\.hostHudRefs\?\.topHudTransform/,
+        '顶部 HUD 必须来自注入，否则量成 0（= 第一排永远被 HUD 压住）');
     const insetAt = code.indexOf('private bottomHudInset(');
     assert.ok(insetAt > 0, '要有 bottomHudInset');
-    assert.match(code.slice(insetAt, code.indexOf('\n    }', insetAt)), /this\.hostPageRoot\(\)/,
-        '底部挂件也要从宿主页根找（MainTaskEntry 在 BottomHud 里、BeginGame/ChestBar 在 ArenaRoot 上）');
+    assert.match(code.slice(insetAt, code.indexOf('\n    }', insetAt)), /this\.hostHudRefs\?\.bottomInsetTransforms/,
+        '底部挂件同样来自注入（MainTaskEntry / BeginGame / ChestBar）');
 
     // 反证：直接拿 this.node.parent 当宿主页 = 这次 bug 的写法。
-    assert.doesNotMatch(code, /private findTopHud\(\)[^}]*return this\.node\.parent\?\.getChildByName/,
+    assert.doesNotMatch(code, /this\.node\.parent\?\.getChildByName\(TOP_HUD_NODE_NAME\)/,
         '别改回 `this.node.parent.getChildByName(TOP_HUD_NODE_NAME)` —— 那是 2026-11-05 的病根');
 });
 

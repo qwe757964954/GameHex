@@ -1,6 +1,11 @@
 /**
  * 主城「快速寻敌」按钮的**常驻待机动效**（2026-12-03）。
  *
+ * ⚠️ **2026-12-09 第 167 批起已退役**：按钮换成美术自带的循环动效
+ * （`ArenaRoot.prefab` 的 `BeginGame/QuickFindSkeleton`，spine `ChongDXF_Kong_AnNiu_Loop`），
+ * `MainPage` 不再挂本类。下面的几何 / 绘制用例仍按「时间轴与 `Graphics` 原语」钉着，
+ * 只是最后两条接线守卫反过来钉「不许再挂回去」——否则新按钮上会叠两套流光。
+ *
  * 需求原话（配三张参考图）：
  * > 快速寻敌按钮增加一个常驻待机动效
  * > 1. 按钮边缘黄色的流光，参考图的黄色高亮边，流光的长度 80px，沿着按钮边缘顺时针转动
@@ -899,16 +904,17 @@ test('★视图：按钮被隐藏（引导 / 弹窗遮罩）时停表也停画�
 // 四、接线守卫
 // ============================================================
 
-test('★★接线：MainPage 解锁后挂动效、每帧推进、销毁时收干净', () => {
-    assert.match(PAGE_SRC, /import \{ QuickFindIdleFx \} from '\.\/QuickFindIdleFx';/);
-    assert.match(PAGE_SRC, /this\.ensureQuickFindIdleFx\(\);/,
-        '`start()` 判完 `quickFindUnlocked` 之后要挂动效（那之前按钮一帧都不露）');
-    assert.match(PAGE_SRC, /this\.quickFindIdleFx\?\.step\(dt\);/,
-        '每帧推进要挂在 `MainPage.update` 里（与掉落宝箱飞行同一条口径，不用 tween）');
-    assert.match(PAGE_SRC, /this\.quickFindIdleFx\?\.dispose\(\);/);
-    // 只建一次：重复 `start()` 不许往按钮上叠第二套 Graphics
-    const ensure = PAGE_SRC.slice(PAGE_SRC.indexOf('private ensureQuickFindIdleFx'));
-    assert.match(ensure, /if \(this\.quickFindIdleFx\) return;/);
+test('★★接线（已退役）：MainPage 不再挂这套 Graphics 动效，按钮的流光交给美术动画', () => {
+    // 换美术那版（第 163 批）：底图是 `BeginGame/QuickFindSkeleton` 的 spine 循环动画，
+    // 这里再挂一套 `Graphics` 流光会叠两层、还会按旧 274×114 的圆角画到新底图外面。
+    // 注释里点名它是允许的（第 163 批就是在 `start()` 写了「为什么不再挂」），
+    // 所以先剥注释再看代码 —— 否则守卫会被自己的说明绊倒。
+    const pageCode = PAGE_SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    assert.doesNotMatch(pageCode, /QuickFindIdleFx/,
+        '`MainPage` 不许再 import / new / step 这套动效；要恢复就把判据一起加回来');
+    assert.doesNotMatch(pageCode, /ensureQuickFindIdleFx|quickFindIdleFx/);
+    // 判据仍在：按钮显隐还是那三处（`open` 702 / 弹窗遮罩 / 宝箱栏收起），别顺手删
+    assert.match(PAGE_SRC, /this\.startButton\.active = this\.quickFindUnlocked;/);
 });
 
 test('★★接线：动效里不许用 tween，也不许自己 schedule（一律由外部 step 驱动）', () => {

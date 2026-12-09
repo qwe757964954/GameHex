@@ -60,13 +60,6 @@ const MAX_ZOOM = 1.6;
  */
 const BIGMAP_FOCUSED_CITY_LIFT = 300;
 /**
- *玩家标记上「HP xxx」那行的 y（内容系坐标，标记原点 = 所在格中心）。
- *
- *没有建筑图 ⇒ 名条占 -70..-16、头像挂在 +44 附近，血量只能再往上让一层；
- *头像换尺寸时只调这一个值（`BigMapWorldMarker.setStatusLine`）。
- */
-const BIGMAP_ROLE_HP_Y = 132;
-/**
  *地形色（乘算叠在 `grounds/ground_0x.png` 上，所以只能压暗、不能提亮）。
  *
  *口径（2026-10-21 用户口径：「地块默认颜色如图 2」）：默认一律是沙地本色，
@@ -582,27 +575,19 @@ export class BigMapWorldView extends Component {
         return city.campRoles.find((role) => `${role.roleId}@${role.pos}` === marker.id) ?? null;
     }
 
-    /**
-     *玩家标记：头像 + 名条（建筑等级徽章 + 角色名）+ 血量，落在自己的 `pos` 格。
-     *
-     *复用据点标记模板（`BigMapWorldMarker`），所以没有建筑图：`icon` 隐藏，名条落在
-     *建筑位、头像挂在名条上方，血量走「占据者」那行（没有旗帜 ⇒ 只剩文字，见 `setStatusLine`）。
-     *名条颜色仍按归属四选一：己方据点里的玩家走己方绿，其余走他人灰。
-     */
     private renderRoleMarker(marker: IWorldMarker, role: IBigMapCampRoleInfo): void {
         const self = marker.cityId ? this.data?.cities.get(marker.cityId)?.territoryOwner === BigMapTerritoryOwner.Self : false;
         this.applyMarker(marker, {
-            frame: null,
+            frame: this.art?.home ?? null,
             plate: this.art?.plates.get(self ? 'self' : 'other') ?? null,
             level: role.buildLevel ? String(role.buildLevel) : '',
             name: role.roleName || role.roleId,
-            //名条下方已经是名条自己的位置，血量改走独立一行（`setStatusLine`），这里不占。
             occupant: '',
             tint: self ? BIGMAP_TERRITORY_SELF_COLOR : BIGMAP_COLORS.locked,
-            width: 0,
+            width: BIGMAP_MARKER_BASE_WIDTH,
         });
-        marker.view.setPortrait(this.rolePortraits.get(role.avatarId) ?? null);
-        marker.view.setStatusLine(BIGMAP_CAMP_ROLE_TEXT.hp(role.defenseHp), BIGMAP_ROLE_HP_Y);
+        marker.view.setPortrait(this.rolePortraits.get(role.avatarId) ?? null, BIGMAP_TILE_HEIGHT);
+        marker.view.setStatusLine(BIGMAP_CAMP_ROLE_TEXT.hp(role.defenseHp));
     }
 
     setPlayerPortrait(frame: SpriteFrame | null): void {

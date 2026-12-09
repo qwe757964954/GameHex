@@ -5,7 +5,7 @@
  */
 
 import { GuideProgress, type GuideProgressData } from './GuideProgress';
-import { GUIDE_STEP_END, type GuideStep } from './GuideStepConfig';
+import { GUIDE_STEP_END, isGuideEventStep, type GuideStep } from './GuideStepConfig';
 
 /** 存档 schema 版本。字段结构变了就 +1，并在 {@link GuideSaveStore.load} 里加迁移。 */
 export const GUIDE_SAVE_VERSION = 1;
@@ -46,6 +46,14 @@ export interface GuideSaveData {
     /** 兼容旧版字段，不作为服务端发奖或到账依据。 */
     readonly grantedSteps: readonly string[];
     readonly skipped: boolean;
+    /**
+     * 已经播过的**旁支步**（`triggerType=event`），只为「只播一次」服务。
+     *
+     * 🔴 必须落盘。少了它，`GuideProgress.playedEvents` 每次启动都是空集，
+     * 关卡预告（`10-1`）这类旁支步就会每次登录重播（用户 12-09 的现象）。
+     * 与 `completedSteps` 分开存：旁支不参与主链推进，也不进服务端游标前缀。
+     */
+    readonly playedEventSteps: readonly string[];
     /**
      * 首次进入引导的毫秒时间戳，0 表示未知。仅落盘保留；`firstRun` 以存档是否存在判定。
      */
@@ -180,6 +188,8 @@ export function restoreGuideProgress(
                 completedSteps: saved.completedSteps,
                 grantedSteps: saved.grantedSteps,
                 skipped: saved.skipped,
+                // 🔴 漏传这一个字段，旁支步的「只播一次」就退化成「每次启动都播一次」。
+                playedEventSteps: saved.playedEventSteps,
             }
             : undefined);
     } catch (error) {
@@ -207,9 +217,11 @@ export function remoteCursorToData(
     const next = steps[index].nextStep;
     if (next !== GUIDE_STEP_END && !steps.some((step) => step.stepId === next)) return null;
 
+    // 已完成集只取**主链**前缀：`event` 旁支不参与游标（表里要求排在主链之后，
+    // 这里再过滤一次是为了防策划把旁支插到中间 —— 那会让它被算成「已完成」）。
     return {
         currentStepId: next === GUIDE_STEP_END ? '' : next,
-        completedSteps: steps.slice(0, index + 1).map((step) => step.stepId),
+        completedSteps: steps.slice(0, index + 1).filter((step) => !isGuideEventStep(step)).map((step) => step.stepId),
         grantedSteps: [],
         skipped: false,
     };
@@ -255,6 +267,8 @@ function normalizeSave(value: unknown): GuideSaveData | null {
         completedSteps: toStepIds(raw.completedSteps),
         grantedSteps: toStepIds(raw.grantedSteps),
         skipped: raw.skipped === true,
+        // 老档没有这个字段 ⇒ 空数组（等价于「还没播过」，与升级前的行为一致）。
+        playedEventSteps: toStepIds(raw.playedEventSteps),
         startedAt: toTimestamp(raw.startedAt),
         updatedAt: toTimestamp(raw.updatedAt),
     };
@@ -277,6 +291,11 @@ function mergeSave(
         ...(existing?.grantedSteps ?? []),
         ...toStepIds(data.grantedSteps),
     ]);
+    // 旁支步只增不减：一旦播过就永远算播过，远端校正也不会把它冲掉。
+    const played = new Set<string>([
+        ...(existing?.playedEventSteps ?? []),
+        ...toStepIds(data.playedEventSteps),
+    ]);
 
     const incomingCursor = isStepId(data.currentStepId) ? data.currentStepId : '';
     const existingCursor = existing?.currentStepId ?? '';
@@ -291,6 +310,7 @@ function mergeSave(
         completedSteps: [...completed],
         grantedSteps: [...granted],
         skipped: (existing?.skipped ?? false) || data.skipped === true,
+        playedEventSteps: [...played],
         // 首次开始时间一旦写下就不再改；缺了才用本次时间补。
         startedAt: existing?.startedAt && existing.startedAt > 0 ? existing.startedAt : now,
         updatedAt: now,
@@ -302,7 +322,8 @@ function hasSameProgress(a: GuideSaveData, b: GuideSaveData): boolean {
     return a.currentStepId === b.currentStepId
         && a.skipped === b.skipped
         && sameIds(a.completedSteps, b.completedSteps)
-        && sameIds(a.grantedSteps, b.grantedSteps);
+        && sameIds(a.grantedSteps, b.grantedSteps)
+        && sameIds(a.playedEventSteps, b.playedEventSteps);
 }
 
 function sameIds(a: readonly string[], b: readonly string[]): boolean {

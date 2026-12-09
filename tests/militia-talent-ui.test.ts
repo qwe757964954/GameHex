@@ -326,6 +326,48 @@ test('天赋详情通过 Prefab 绑定显示节点和两行消耗组件', () => 
     }
 });
 
+test('天赋详情消耗数字：纸底上不加描边，配色跟着「够不够」走', () => {
+    // 旧配置（85,53,32 + 2px 近黑描边 24,22,20）在米色纸上会把 19px 的数字糊成黑块。
+    const prefab = prefabOf(PREFAB.page);
+    for (const costName of ['Cost1', 'Cost2']) {
+        const cost = byName(prefab, costName);
+        for (const childName of ['HasText', 'NeedText']) {
+            const label = compOf(prefab, childOf(prefab, cost, childName)!, 'cc.Label');
+            assert.equal(label._enableOutline, false, `${costName}/${childName} 不许开描边`);
+            assert.equal(label._isBold, true, `${costName}/${childName} 在纸底上要加粗`);
+        }
+    }
+
+    const theme = loadTsModule<{ ROLE_THEME_COLORS: Record<string, { r: number; g: number; b: number }> }>(
+        'assets/script/app/role/RoleTheme.ts',
+        { modules: { cc: ccStub() } },
+    );
+    assert.deepEqual(theme.unresolved, []);
+    const { exports, unresolved } = loadTsModule<{ MilitiaTalentCostItem: new () => Obj }>(
+        'assets/script/app/role/MilitiaTalentCostItem.ts',
+        { modules: { cc: ccStub(), '/RoleTheme': theme.exports } },
+    );
+    assert.deepEqual(unresolved, []);
+
+    const item = new exports.MilitiaTalentCostItem();
+    item.icon = { spriteFrame: null };
+    item.ownedLabel = { string: '', color: null };
+    item.needLabel = { string: '', color: null };
+    const rgb = (label: Obj) => [label.color.r, label.color.g, label.color.b];
+
+    item.render(null, 4700, 50, true);
+    assert.equal(item.ownedLabel.string, '4700');
+    assert.equal(item.needLabel.string, '/50');
+    const ink = theme.exports.ROLE_THEME_COLORS.equipInk;
+    assert.deepEqual(rgb(item.ownedLabel), [ink.r, ink.g, ink.b], '够：墨色');
+    assert.deepEqual(rgb(item.needLabel), [ink.r, ink.g, ink.b], '够：两段同色');
+
+    item.render(null, 0, 10, false);
+    const lack = theme.exports.ROLE_THEME_COLORS.costLack;
+    assert.deepEqual(rgb(item.ownedLabel), [lack.r, lack.g, lack.b], '不够：警示红');
+    assert.deepEqual(rgb(item.needLabel), [lack.r, lack.g, lack.b], '不够：两段同色');
+});
+
 test('天赋总览提交列表条数前已准备好行数据和空态提示', async () => {
     let overview: { attrs: string[]; descs: string[] } = { attrs: [], descs: [] };
     const { exports, unresolved } = loadTsModule<{ MilitiaTalentOverviewPage: new () => Obj }>(

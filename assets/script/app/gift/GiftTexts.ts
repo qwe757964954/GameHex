@@ -72,14 +72,6 @@ export const RECHARGE_TEXTS = {
     dailyLocked: '未解锁',
     /** 按钮：去充值（已解锁但没充够 ⇒ 老端跳商店）。 */
     dailyGoto: '去充值',
-    /**
-     * 点「前往 / 去充值」的提示。
-     *
-     * 老端这两个按钮都走 `CtrlJumpView` 跳**商城**（`TabMall`），Demo3.8 还没接商城路由
-     * ⇒ 按既定范式（`FirstRechargeRepository` / `GIFT_TEXTS.payMissing`）**不发请求、
-     * 也不假装成功**，明确给一条提示（规则：不静默失败）。
-     */
-    gotoMissing: '充值入口尚未接入',
 } as const;
 
 /** 按 `{0}` / `{1}` 占位符填参数；缺参数的位置原样保留，与历史礼包文案一致。 */

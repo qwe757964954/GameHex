@@ -14,6 +14,7 @@ import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox'
 
 const PAGE = 'assets/script/app/main/MainTerritoryMap.ts';
 const VIEW = 'assets/script/app/territory/view/TerritoryMapView.ts';
+const REWARD_FX = 'assets/script/app/territory/view/TerritoryRewardFxCoordinator.ts';
 const MAIN_ROOT = 'assets/resources/ui/main/MainRoot.prefab';
 const ARENA_ROOT = 'assets/resources/ui/main/ArenaRoot.prefab';
 const TERRITORY_PREFAB = 'assets/resources/ui/main/MainTerritoryMap.prefab';
@@ -257,6 +258,7 @@ test('★ cellPointInNode 用指定宿主的 convertToNodeSpaceAR（格心 → �
     });
     const host = {
         getComponent: () => ({
+            isValid: true,
             convertToNodeSpaceAR: (world: unknown) => { worldSeen = world; return { x: -9, y: -8, z: 0 }; },
         }),
     };
@@ -298,26 +300,30 @@ test('★ 页面找不到 MainRoot 时视图不建层，动画回落旧行为而
 test('★ 页面只交出 MainRoot 引用，绝不自己搭 UI（架构守卫）', () => {
     const code = body(PAGE);
     const fn = methodBody(code, 'private rewardFxRoot()');
-    assert.match(fn, /const navBar = this\.findHeroTabHost\(\)\?\.navBar \?\? null;/);
-    assert.match(fn, /return navBar\?\.parent \?\? this\.hostPageRoot\(\);/,
-        '拿不到 MainTabHost 时至少要退回 ArenaRoot 盖住聊天框');
+    assert.match(fn, /const root = this\.hostHudRefs\?\.rewardFxRoot;/,
+        '2026-12 起宿主由 `MainPage` 注入，页面不再逐层问底栏');
+    assert.match(fn, /return root\?\.isValid \? root : null;/,
+        '注入失效时退回视图自己的覆盖层（`rewardFxLayer()` 兜底）');
     assert.equal(code.includes('new Node('), false,
         'territory-page-split / territory-battle-intro 两条守卫都禁页面 new Node');
     assert.equal(code.includes('addComponent('), false,
         '建节点的活必须留在视图层');
 });
 
-test('★ 视图负责建层：排最后 / layer 跟随 / 幂等 / 销毁回收', () => {
+test('★ 视图与协作者负责建层：排最后 / layer 跟随 / 幂等 / 销毁回收', () => {
     const code = body(VIEW);
-    const mount = methodBody(code, 'mountRewardFxLayer(');
-    assert.match(mount, /if \(this\.rewardFxHost\?\.isValid\) return this\.rewardFxHost;/, '挂载幂等');
+    const fxCode = body(REWARD_FX);
+    assert.match(methodBody(code, '    mountRewardFxLayer('), /this\.rewardFx\.mountLayer\(root\)/);
+    assert.match(methodBody(code, '    disposeRewardFxLayer(): void'), /this\.rewardFx\.disposeLayer\(\)/);
+    const mount = methodBody(fxCode, 'mountLayer(');
+    assert.match(mount, /if \(this\.host\?\.isValid\) return this\.host;/, '挂载幂等');
     assert.match(mount, /new Node\(TERRITORY_REWARD_FX_NODE\)/);
-    assert.match(mount, /host\.layer = root\.layer;/);
-    assert.match(mount, /host\.addComponent\(UITransform\)/);
-    assert.match(mount, /host\.setParent\(root\);/);
-    assert.match(mount, /host\.setSiblingIndex\(root\.children\.length - 1\);/,
+    assert.match(mount, /node\.layer = root\.layer;/);
+    assert.match(mount, /node\.addComponent\(UITransform\)/);
+    assert.match(mount, /node\.setParent\(root\);/);
+    assert.match(mount, /node\.setSiblingIndex\(root\.children\.length - 1\);/,
         '子节点顺序 = 渲染顺序，排最后才盖得过 BottomNav');
-    assert.match(methodBody(code, '    disposeRewardFxLayer(): void'),
+    assert.match(methodBody(fxCode, '    disposeLayer(): void'),
         /if \(owned\?\.isValid\) owned\.destroy\(\);/);
 });
 
@@ -337,19 +343,24 @@ test('★ 地图视图销毁时自行释放页面外的奖励层', () => {
     assert.doesNotMatch(methodBody(body(PAGE), 'onDestroy()'), /this\.mapView\b/);
 });
 
-test('★ 视图：飞行链路四处都走 rewardFxLayer / 指定宿主', () => {
+test('★ 视图与协作者：飞行链路四处都走 rewardFxLayer / 指定宿主', () => {
     const code = body(VIEW);
+    const fxCode = body(REWARD_FX);
+    assert.match(methodBody(fxCode, 'layer('),
+        /return this\.host\?\.isValid \? this\.host : fallbackOverlay\(\);/);
     assert.match(methodBody(code, 'private rewardFxLayer()'),
-        /return this\.rewardFxHost\?\.isValid \? this\.rewardFxHost : this\.ensureOverlayHost\(\);/);
+        /return this\.rewardFx\.layer\(\(\) => this\.ensureOverlayHost\(\)\);/);
     assert.match(methodBody(code, 'setHeroRewardTargetWorld('),
-        /const host = this\.rewardFxLayer\(\);/);
-    const play = methodBody(code, 'playHeroRewardFlight(');
-    assert.match(play, /const host = this\.rewardFxLayer\(\);/);
-    assert.match(play, /const origin = this\.cellPointInNode\(cellId, host\);/);
-    assert.match(play, /this\.acquireHeroFlight\(host\)\.play\(/);
-    const acquire = methodBody(code, 'private acquireHeroFlight(');
-    assert.match(acquire, /private acquireHeroFlight\(layer: Node\)/);
-    assert.match(acquire, /const root = instantiate\(this\.heroFlightPrefab\);/);
+        /this\.rewardFx\.setTargetWorld\(/);
+    assert.match(methodBody(fxCode, 'setTargetWorld('),
+        /const host = resolveLayer\(\);/);
+    const play = methodBody(fxCode, '    playHeroFlight(');
+    assert.match(play, /const host = resolveLayer\(\);/);
+    assert.match(play, /const origin = resolveOrigin\(cellId, host\);/);
+    assert.match(play, /acquireFlight\(host\)\.play\(/);
+    const acquire = methodBody(fxCode, '    acquireFlight(');
+    assert.match(acquire, /acquireFlight\(layer: Node, prefab: Prefab \| null\)/);
+    assert.match(acquire, /const root = instantiate\(prefab\);/);
     assert.match(acquire, /const flight = root\.getComponent\(TerritoryHeroFlight\);/);
     assert.doesNotMatch(acquire, /new TerritoryHeroFlight\(/, '飞行图标已改 prefab 实例，不许再运行时 new');
     assert.doesNotMatch(acquire, /ensureOverlayHost/, '粒子父层不许再落回页面内覆盖层');

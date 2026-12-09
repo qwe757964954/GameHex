@@ -191,3 +191,89 @@ test('真表：装备碎片 / 钥匙碎片 / 掉落池 / 钱包 / 图纸都不�
         assert.equal(rewardFxIconPathOf(resId, realQuery), '', `resId ${resId}`);
     }
 });
+
+// ============================================================
+// 落点：归一化必须真的接在「随机格 + 固定格」两条动画通路上
+// ============================================================
+
+/**
+ * 用户 2026-12-08（第 149 批）：
+ *   > 「随机格和固定格的奖励 icon 合并 svn 冲突又变成各用各的（具体的卡牌碎片和种族经验），
+ *   >   应该是统一 种族随机经验 icon 和 随机卡牌碎片」
+ *
+ * 上一批（第 125 批）把判据做对了，但**落点**被合并冲掉过一次：`collectRewardIcons` 又回去读
+ * 「这个 resId 自己的图」的缓存，于是随机格喷一堆具体碎片、固定格又是另一套。
+ * 这两条路都从 `MainTerritoryMap.collectRewardIcons` 出发（`playCellGains` / `runChestOpening`），
+ * 所以只需守住那一个函数；再守一手「具体图那条支不许被顺手归一化」（碎片满级徽标要头像）。
+ */
+
+// 换行统一成 LF：方法体是按 `\n    }\n` 截的，文件是 CRLF 就一条都截不出来。
+const MAP_SRC = readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8').replace(/\r\n/g, '\n');
+
+/** 截一个方法体：从签名起，到下一个 4 空格缩进的 `}`（同级方法结束）。 */
+function methodBodyOf(source: string, signature: string): string {
+    const at = source.indexOf(signature);
+    assert.ok(at > 0, `找不到方法签名：${signature}`);
+    const end = source.indexOf('\n    }\n', at);
+    assert.ok(end > at, `方法体没闭合：${signature}`);
+    return source.slice(at, end);
+}
+
+test('★★落点：随机格与固定格的动画图标同走 `collectRewardIcons`（唯一汇聚点）', () => {
+    const cell = methodBodyOf(MAP_SRC, 'private async playCellGains(');
+    const chest = methodBodyOf(MAP_SRC, 'private async runChestOpening(');
+    assert.match(cell, /this\.collectRewardIcons\(/, '随机格喷发必须经由汇聚点取图');
+    assert.match(chest, /this\.collectRewardIcons\(/, '固定格开箱必须经由汇聚点取图');
+});
+
+test('★★`collectRewardIcons` 取的是归一图，不是「各自的原图」', () => {
+    const body = methodBodyOf(MAP_SRC, 'private async collectRewardIcons(');
+    assert.match(body, /this\.ensureFxIcon\(/, '没有走 `ensureFxIcon` ⇒ 各用各的图');
+    assert.match(body, /this\.fxIcons\.get\(/, '帧必须取自归一缓存 `fxIcons`');
+    assert.doesNotMatch(body, /this\.rewardIcons\.get\(/, '`rewardIcons` 是具体图缓存，动画不许取它');
+});
+
+test('★★随机格喷发：`setGainIcon` 用同一批 entries 的帧，不许回读具体图缓存', () => {
+    const body = methodBodyOf(MAP_SRC, 'private async playCellGains(');
+    assert.match(body, /this\.mapView\.setGainIcon\(/, '喷发要设图');
+    assert.doesNotMatch(body, /this\.rewardIcons\.get\(/, '回读 `rewardIcons` 会让粒子又显示具体碎片头像');
+    assert.match(body, /entry\.frame/, '图必须来自 entries（与飞出图标同源）');
+});
+
+test('★★归一图必须补 `/spriteFrame` 再 load（否则粒子全空、只在日志里留一行 warn）', () => {
+    const body = methodBodyOf(MAP_SRC, 'private async ensureFxIcon(');
+    assert.match(body, /spriteFramePathOf\(fxPath\)/,
+        '`rewardFxIconPathOf` 返回的是图路径，`assets.load` 要帧路径 —— 少了 `/spriteFrame` 加载全失败');
+});
+
+test('★★归一图按**路径**缓存：4 个种族的经验不该各加载一遍', () => {
+    const body = methodBodyOf(MAP_SRC, 'private ensureFxArtFrame(');
+    assert.match(body, /this\.fxArtFrames\.get\(path\)/, '键必须是路径');
+    assert.match(body, /this\.assets\.load\(path, SpriteFrame\)/);
+    assert.ok(MAP_SRC.includes('private readonly rewardIcons = new Map<number, SpriteFrame | null>();'),
+        '具体图缓存要还在（碎片满级徽标靠它）');
+    assert.ok(MAP_SRC.includes('private readonly fxIcons = new Map<number, SpriteFrame | null>();'),
+        '要有一份独立的 `fxIcons`（动画口径）');
+    assert.ok(MAP_SRC.includes('private readonly fxArtFrames = new Map<string, Promise<SpriteFrame | null>>();'),
+        '要有按路径的 Promise 缓存');
+});
+
+test('★★具体图那一支保持原样：碎片满级徽标 / 弹窗细分仍要具体头像', () => {
+    const badge = methodBodyOf(MAP_SRC, 'private async playHeroBadges(');
+    assert.match(badge, /this\.ensureRewardIcon\(/, '满级徽标要具体碎片图');
+    assert.match(badge, /this\.rewardIcons\.get\(/, '满级徽标的卡面取自具体图缓存');
+    assert.doesNotMatch(badge, /rewardFxIconPathOf|ensureFxIcon/,
+        '徽标一旦走归一 → 所有碎片都变成同一张品阶图，读不出「哪个英雄」');
+
+    const concrete = methodBodyOf(MAP_SRC, 'private async ensureRewardIcon(');
+    assert.doesNotMatch(concrete, /rewardFxIconPathOf|ensureFxIcon/,
+        '具体图口径里不许插归一化（会连带污染徽标与弹窗）');
+    assert.match(concrete, /resBarIconSpritePath\(/, '具体图仍走资源栏那条路径真源');
+});
+
+test('★★动画归一判据只读一次表（item + cardLevelUp）', () => {
+    const body = methodBodyOf(MAP_SRC, 'private ensureFxIconQuery(');
+    assert.match(body, /this\.refRows<IItemRefRow>\(ITEM_TABLE\)/);
+    assert.match(body, /this\.refRows<IFxCardLevelUpRow>\(CARD_LEVEL_UP_TABLE\)/);
+    assert.match(body, /this\.fxIconQueryPending/, '必须缓存 Promise，否则每种奖励都重读两张表');
+});

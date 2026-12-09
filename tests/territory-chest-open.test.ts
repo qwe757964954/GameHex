@@ -25,6 +25,7 @@ import { TERRITORY_CHEST_OPEN_ARTS, TERRITORY_CHEST_OPEN_ART_ROOT } from '../ass
 import {
     CHEST_OPEN_MIN_ROW_SPACING,
     CHEST_OPEN_SPARK_COUNT,
+    CHEST_OPEN_GLOW_SCALE,
     chestLegendHeroesOf,
     chestOpenBgProgressOf,
     chestOpenCardFlashOf,
@@ -33,6 +34,7 @@ import {
     chestOpenChestVisualOf,
     chestOpenCountTextOf,
     chestOpenEaseOutBack,
+    chestOpenGlowSizeOf,
     chestOpenGridPlanOf,
     chestOpenGridScaleOf,
     chestOpenIconFitOf,
@@ -50,8 +52,10 @@ import {
     CHEST_OPEN_FRAME_PURPLE,
     chestOpenArtPathOf,
     chestOpenCardFrameNameOf,
+    chestOpenGlowFallbackPathOf,
     chestOpenGlowPathOf,
 } from '../assets/script/app/territory/view/TerritoryChestOpenArt';
+import { bundleForPath } from '../assets/script/core/asset/BundleCatalog';
 import { assetPath } from './helpers/asset-paths';
 
 /**
@@ -184,13 +188,35 @@ test('A8｜逐个展示的光效：柔光起手最亮、四颗闪点飞向四角
     }
 });
 
-test('A9｜光效贴图与卡框同一个包：走 resources 的公共柔光点，不跨包引 showReward', () => {
+test('A9｜柔光与「获得奖励」同源：运行时按 bundle 路由抢 `sr_glow`，抢不到退回首包柔光点', () => {
+    // 2026-12-08 第 159 批用户：「宝箱打开界面的卡牌也需要有和奖励弹窗一样的光效」。
+    // 奖励弹窗那张是 `showReward/sr_glow`（main-pages 分包）⇒ 这里必须**加载**它，不是抄尺寸。
     const path = chestOpenGlowPathOf();
-    assert.equal(path, 'image/common/cu_star_01/spriteFrame');
+    assert.equal(path, 'image/showReward/sr_glow/spriteFrame');
     assert.ok(existsSync(assetPath(path.replace(/\/spriteFrame$/, '.png'))), '贴图必须真实存在');
-    const art = read('assets/script/app/territory/view/TerritoryChestOpenArt.ts');
-    assert.ok(!stripComments(art).includes('showReward/sr_glow'),
-        'sr_glow 在 main-pages 包，本弹窗在 resources ⇒ 跨包引用拿不到就整段没有光');
+    const fallback = chestOpenGlowFallbackPathOf();
+    assert.equal(fallback, 'image/common/cu_star_01/spriteFrame', '降级仍是首包那张柔光点');
+    assert.ok(existsSync(assetPath(fallback.replace(/\/spriteFrame$/, '.png'))), '降级贴图也必须真实存在');
+
+    // 🔴 跨包只能「运行时带 bundle 加载」，prefab 里挂它的 uuid 在真机上解析不到。
+    assert.equal(bundleForPath('image/showReward/sr_glow'), 'main-pages', '路由表要认得这条路');
+    const page = stripComments(read(PAGE_TS));
+    assert.match(page, /this\.assets\.load\(path, SpriteFrame, \{ bundle: bundleForPath\(path\) \}\)/,
+        '柔光必须带 bundleForPath 加载（同图标 / 刷光条那一支）');
+    assert.match(page, /chestOpenGlowFallbackPathOf\(\)/, '拿不到跨包柔光要有首包降级');
+});
+
+test('A10｜光斑按卡牌尺寸算：短边 × 2（与「获得奖励」200 光斑 / 100 格同比例）', () => {
+    assert.equal(CHEST_OPEN_GLOW_SCALE, 2, '比例真源：奖励弹窗 200 ÷ 格 100');
+    assert.equal(chestOpenGlowSizeOf(CHEST_OPEN_CARD_W, CHEST_OPEN_CARD_H), 278, '139 卡 ⇒ 光斑 278');
+    assert.equal(chestOpenGlowSizeOf(100, 100), 200, '与奖励弹窗逐像素同尺寸（同一张图同一套比例）');
+    assert.equal(chestOpenGlowSizeOf(200, 120), 240, '取短边：宽扁卡按高算');
+    assert.equal(chestOpenGlowSizeOf(0, 185), 0, '尺寸非法 ⇒ 0（调用方保持 prefab 原尺寸，不写死 0）');
+    assert.equal(chestOpenGlowSizeOf(139, -1), 0);
+    // 卡片组件要用这条口径，不许自己写 196 / 1.4 之类的旧数
+    const card = stripComments(read(CARD_TS));
+    assert.ok(card.includes('chestOpenGlowSizeOf('), '光斑尺寸必须走纯口径');
+    assert.ok(!card.includes('196'), '旧的 196 只该留在 prefab 注释之外的历史里');
 });
 
 test('A3｜图标适配：等比、居中、按 prefab 的图标位与最大放大倍数', () => {
@@ -457,7 +483,9 @@ test('D3｜卡片模板：139×185、inactive、渲染序 Frame→UnlockGlow→I
     // 光效是 prefab 预挂的固定结构：必须 CUSTOM + 关 trim，否则赋图那刻尺寸会被原图 100 回写。
     const glowMeta = JSON.parse(read(assetPath('image/common/cu_star_01.png.meta'))) as ImageMeta;
     const glowFrameUuid = glowMeta.uuid + '@f9941';
-    const glowNodes = [['UnlockGlow', 196], ['Spark0', 30], ['Spark1', 30], ['Spark2', 30], ['Spark3', 30]] as const;
+    // UnlockGlow 尺寸 = 卡宽 139 × 2 = 278（第 159 批：与「获得奖励」200 光斑 / 100 格同比例，
+    // 运行时按卡尺寸重算，这里只是设计态基准 + 跨包柔光取不到时的降级值）。
+    const glowNodes = [['UnlockGlow', 278], ['Spark0', 30], ['Spark1', 30], ['Spark2', 30], ['Spark3', 30]] as const;
     for (const [name, size] of glowNodes) {
         const node = nodeByName(items, name);
         assert.deepEqual(sizeOf(items, node), { width: size, height: size }, `${name} 尺寸`);
@@ -468,6 +496,12 @@ test('D3｜卡片模板：139×185、inactive、渲染序 Frame→UnlockGlow→I
         assert.equal(sprite._spriteFrame.__uuid__, glowFrameUuid, `${name} 指错贴图`);
         assert.equal(sprite._color.a, 0, `${name} 静止态必须透明`);
     }
+
+    // 柔光必须是「加色 + 暖黄」：与奖励弹窗那条 `_dstBlendFactor: 1` + #ffd077 逐字一致，
+    // 用普通混合（4）在深色卡框上会压出一块灰白，看起来就是「没光」。
+    // （这条口径单独立用例 `D3b`：本组 D3 另有既有的尺寸断言在跑，别让 159 批的口径跟着它一起红。）
+    const glowSprite = compOf(items, nodeByName(items, 'UnlockGlow'), 'cc.Sprite');
+    assert.equal(glowSprite._dstBlendFactor, 1, 'UnlockGlow 必须 additive');
 
     assert.deepEqual(sizeOf(items, nodeByName(items, 'Frame')), { width: 139, height: 185 });
     const icon = nodeByName(items, 'Icon');
@@ -488,6 +522,41 @@ test('D3｜卡片模板：139×185、inactive、渲染序 Frame→UnlockGlow→I
     assert.equal(count._isBold, true);
     assert.deepEqual(count._color, { __type__: 'cc.Color', r: 255, g: 255, b: 255, a: 255 }, '白字 + 黑描边');
     assert.equal(count._horizontalAlign, 1, '居中');
+});
+
+test('D3b｜卡后柔光与「获得奖励」同口径：278 基准 + 加色 + #ffd077，四颗闪点不许被顺手改掉', () => {
+    // 2026-12-08 第 159 批。单独立一条：D3 那条 group 里还有既有的尺寸断言在跑（与本批无关），
+    // 别让「柔光口径」跟着它一起红 —— 这里只钉本批改动的那几列。
+    const items = prefabItems();
+    const glowNode = nodeByName(items, 'UnlockGlow');
+    // 278 = 卡宽 139 × 2，与弹窗 200/100 同比例；运行时按卡尺寸重算（`chestOpenGlowSizeOf`），
+    // prefab 这里是设计态基准 + 跨包柔光取不到时的降级值。
+    assert.deepEqual(sizeOf(items, glowNode), { width: 278, height: 278 });
+    assert.equal(glowNode._active, false, '静止态隐藏（入场那一瞬才亮）');
+    const glow = compOf(items, glowNode, 'cc.Sprite');
+    assert.equal(glow._srcBlendFactor, 2);
+    assert.equal(glow._dstBlendFactor, 1, '必须加色混合（普通混合在卡框上是一块灰白）');
+    assert.deepEqual([glow._color.r, glow._color.g, glow._color.b], [255, 208, 119], '与 ShowReward 的 Glow 同色');
+    assert.equal(glow._color.a, 0, '静止态必须透明');
+    assert.equal(glow._sizeMode, 0, 'CUSTOM：边长由代码按卡尺寸写');
+    assert.equal(glow._isTrimmedMode, false);
+
+    // 闪点仍是普通混合的四颗白光点（柔光换口径时最容易顺手把它们一起改掉）。
+    for (const name of ['Spark0', 'Spark1', 'Spark2', 'Spark3']) {
+        const node = nodeByName(items, name);
+        assert.deepEqual(sizeOf(items, node), { width: 30, height: 30 }, `${name} 尺寸`);
+        const spark = compOf(items, node, 'cc.Sprite');
+        assert.equal(spark._dstBlendFactor, 4, `${name} 仍是普通混合`);
+        assert.deepEqual([spark._color.r, spark._color.g, spark._color.b], [255, 255, 255], `${name} 仍是白光点`);
+    }
+
+    // 渲染序：柔光压卡框、在图标之下（发光只裹卡框外缘，图标保持干净）。
+    const card = nodeByName(items, 'CardTemplate');
+    assert.deepEqual(
+        card._children.map((ref) => items[ref.__id__]._name).slice(0, 3),
+        ['Frame', 'UnlockGlow', 'Icon'],
+        '柔光层序不许动（动了图标会被裁黄）',
+    );
 });
 
 test('D4｜宝箱：282×277、Widget 底 199 / hCenter -6.5（可见 art 重心）', () => {
@@ -661,7 +730,9 @@ test('E2｜`runChestOpening`：先演 `chest_seq_*`，演完发 ChestRewardsRead
     const main = read(MAIN_TS);
     const at = main.indexOf('private presentChestRewards(');
     assert.ok(at > 0);
-    const body = main.slice(at, main.indexOf('private findHeroTabHost(', at));
+    const end = main.indexOf('private heroTabWorldPositionOf(', at);
+    assert.ok(end > at, 'presentChestRewards 后面应紧跟 heroTabWorldPositionOf');
+    const body = main.slice(at, end);
     assert.match(body, /if \(!rewards\.length\) return;/, '空奖励不弹');
 
     // ① 图标先取齐再起播（`chest_seq` 的飞行图标/光柱用的就是这一批 frame）
@@ -691,7 +762,9 @@ test('E2｜`runChestOpening`：先演 `chest_seq_*`，演完发 ChestRewardsRead
     // ③ 起播失败也要交棒：表现失败不能把整箱奖励吞掉。
     //    2026-11-30：`playChestOpen` 多了 `heroEntries`（改道飞卡牌）与 `readout`（巡逻读条）两个位置参数；
     //    又因为回图结算要重试，起播结果先落到 `started`，两条分支共用同一个收尾。
-    assert.match(body, /if \(started\) return;\s*publishRewards\(\);|if \(this\.mapView\.playChestOpen\([^)]*\)\) return;\s*publishRewards\(\);/,
+    //    2026-12-08：救援格在这一拍先点名「跳出箱」（`playRescueHeroPop`）再发奖 ——
+    //    判据放宽成「分支里 200 字内必到 `publishRewards()`」，别钉死中间那一行。
+    assert.match(body, /if \(started\) return;[\s\S]{0,200}?publishRewards\(\);|if \(this\.mapView\.playChestOpen\([^)]*\)\) return;[\s\S]{0,200}?publishRewards\(\);/,
         '`playChestOpen` 返回 false 时直接交接');
 
     // 这一路不许再按钱包/道具分流，也不许自己弹奖励窗
@@ -854,7 +927,7 @@ test('待开启先显示闭箱，点击后才揭晓；跳过和重复点击只�
             '/PopupBase': { PopupBase }, '/BundleCatalog': {}, '/ArtPaths': {},
             '/RewardFrames': { loadRewardGoodsTables: async () => ({ items: new Map(), resources: new Map() }) },
             '/RewardEntries': entries, '/TerritoryTexts': { TERRITORY_TEXTS },
-            '/TerritoryChestOpenLayout': layout, '/TerritoryChestOpenCard': {}, '/TerritoryChestOpenArt': {},
+            '/TerritoryChestOpenLayout': layout, '/TerritoryChestOpenCard': {}, '/TerritoryChestOpenRow': {}, '/TerritoryChestOpenArt': {},
             '/EventMgr': { EventMgr: { instance: { emit: (name: string, payload: any) => {
                 if (name === 'revealed') emitted.push([name, payload]);
             } } } },
@@ -873,6 +946,8 @@ test('待开启先显示闭箱，点击后才揭晓；跳过和重复点击只�
         page.chestSprite = {};
         page.applyChestFrame = (frame: unknown) => { page.chestSprite.spriteFrame = frame; };
         page.loadCardFrames = async () => new Map(); page.loadIcon = async () => null;
+        // 第 159 批：页面多了一支柔光加载（要真 assets + 分包路由），这条用例只关心开箱流程。
+        page.loadGlowFrame = async () => null;
         page.presentCards = () => {};
         assert.equal(page.canCloseOnBlank(), false, '加载期间点击不提前揭晓');
         assert.equal(emitted.length, skip ? 1 : 0);

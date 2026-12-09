@@ -462,6 +462,11 @@ export class ZCGameModel {
     */
     private readonly cardDamage = new Map<string, ZCCardDamageLedger>();
     /**
+     * 各席位「被清空」的先后（已开发地块归零那一刻入列，同一席位只记首次）。
+     * 结算统计面板排敌方玩家时，名次并列的用死亡先后收口；重开清零、不进快照。
+     */
+    private readonly defeatOrder: ZCOwner[] = [];
+    /**
      * 单位实例编号到卡归属信息的映射。
      * 单位阵亡后仍保留记录，确保延迟或余波伤害仍能计入对应卡牌统计。
     */
@@ -1541,6 +1546,34 @@ export class ZCGameModel {
         return Array.from(this.cardDamage.values(), card => ({ ...card }));
     }
 
+    /**
+     * 本局真正上场过的卡（按首次落地顺序去重，`unitCards` 天然保序）。
+     *
+     * 与 `damageCards` 的差别：账本只在**出伤 / 承伤**时才建桶，一张牌翻出来但全场 0 伤害
+     * 就不在账本里。结算 MVP 的「0 伤害 0 承伤也要用翻出的牌站台」需要这份更宽的名单；
+     * 单位退场不从 `unitCards` 摘除，所以打完再死也仍在名单内。
+     */
+    get playedCards(): readonly Readonly<Omit<IZCCardDamage, 'damage' | 'damageTaken'>>[] {
+        const seen = new Set<string>();
+        const cards: Omit<IZCCardDamage, 'damage' | 'damageTaken'>[] = [];
+        for (const card of this.unitCards.values()) {
+            const key = `${card.owner}:${card.cardId}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            cards.push({ ...card });
+        }
+        return cards;
+    }
+
+    /**
+     * 本局各席位被清空的先后（先被拆光的排前面，同一席位只出现一次）。
+     * 结算统计面板排敌方玩家时用它做**并列收口**（名次相同时先死的排前面，
+     * 见 `ZCDamageStats.buildEnemySeatOrder`）；重开零。
+     */
+    get defeatedOrder(): readonly ZCOwner[] {
+        return this.defeatOrder;
+    }
+
     /** 记一条卡身份；实例 id 与卡绑定后不再变。*/
     private rememberUnitCard(unit: ZCUnitState): void {
         if (!unit.unitId) return;
@@ -2118,6 +2151,7 @@ export class ZCGameModel {
             this.damageTaken[owner] = 0;
         }
         this.cardDamage.clear();
+        this.defeatOrder.length = 0;
         this.announcedActiveSkills.clear();
         this.unitCards.clear();
         this.refreshTileStates();
@@ -3037,6 +3071,8 @@ export class ZCGameModel {
         if (summonsDefenceBoss) this.spawnDueDefenceWaves(true);
         if (!this.pveDefence && this.developedCount(unit.owner) === 0) building.owner = 'neutral';
         if (!this.pveDefence && defender !== 'neutral' && this.developedCount(defender) === 0) {
+            // 这一拍就是「该席位死透了」：记下先后（结算统计面板并列时用），再做空地解除归属。
+            this.recordDefeat(defender);
             // 最后一座建筑消失后，未被攻方占领的空地解除归属；废墟保留废墟状态。
             for (const hex of this.state.hexes) {
                 if (hex.owner === defender) {
@@ -3540,6 +3576,12 @@ export class ZCGameModel {
             gold: item.gold,
             artifactCharge: item.artifactCharge,
         });
+    }
+
+    /** 记一次「该席位被清空」；同一席位只记首次（拆掉最后一座已开发建筑那一拍）。*/
+    private recordDefeat(owner: ZCOwner): void {
+        if (this.defeatOrder.indexOf(owner) >= 0) return;
+        this.defeatOrder.push(owner);
     }
 
     private checkOutcome(): void {

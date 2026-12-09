@@ -101,6 +101,9 @@ function create(campRepository?: BigMapCampRepository) {
         snapshots.push(state);
     }, recorder);
     controller.start();
+    // 2026-12-08 起控制器默认落在基地界面（进大地图默认基地）。本文件的用例基本都从世界态起手，
+    // 这里统一先切回世界，避免每条用例各写一遍；「切到基地」的断言仍按 世界 → 基地 走。
+    EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'mode', mode: 'world' } });
     return { model, network, controller, snapshots, tick: () => ticks(), stopped: () => stopped,
         advance: (ms: number) => { clock += ms; },
         intent: (intent: BigMapIntent) => EventMgr.instance.emit(BigMapUiEvent.Intent, { intent }),
@@ -649,7 +652,9 @@ test('切到基地只把镜头对准主城、不自动选中：首屏不被详�
         commands.push(event.command);
     }, recorder);
     try {
-        const main = h.model.plotCells().find((plot) => plot.buildingId === h.model.mainBuildingId);
+        // 主城占 3 格：覆盖格也带 `buildingId`，镜头 / 详情只认锚点格。
+        const main = h.model.plotCells().find((plot) => plot.buildingId === h.model.mainBuildingId
+            && plot.hexId === plot.anchorHexId);
         assert.ok(main, '新号应自动放好主城');
 
         h.intent({ kind: 'mode', mode: 'base' });
@@ -702,6 +707,76 @@ test('摆放态投影「放得下的格子」，界面据此画绿/红边而不�
         h.intent({ kind: 'build', buildingKind: 2 });
         assert.deepEqual(h.controller.snapshot.placeableHexIds, []);
     } finally { h.dispose(); }
+});
+
+test('摆放态点格只吸附落点：不落位，点 ✓ 才真正开工', async () => {
+    const h = create();
+    try {
+        h.intent({ kind: 'mode', mode: 'base' });
+        // 补足资源，否则每一格都判「放不下」，没有落点可选。
+        const holder = h.model as unknown as { data: { base: { res: Record<string, number> } } };
+        holder.data = {
+            ...holder.data,
+            base: { ...holder.data.base, res: { grain: 9999, wood: 9999, iron: 9999, coin: 9999, stamina: 9999 } },
+        };
+        h.intent({ kind: 'build', buildingKind: 2 });
+        const candidates = h.controller.snapshot.placeableHexIds;
+        assert.ok(candidates.length >= 2, '至少要两格才能验「落点跟着走」');
+        const [first, second] = candidates;
+        const occupied = () => h.controller.snapshot.plots.filter((plot) => plot.slot !== 'empty').length;
+        const before = occupied();
+
+        // 拖动 / 点格都只改落点：这两下以前会直接发 `CmdSlgBuildReqMsg`（自选基地 UE 要的是「松手 → ✓」）。
+        h.intent({ kind: 'plotTap', hexId: first });
+        assert.equal(h.controller.snapshot.ui.aimPlotHexId, first);
+        h.intent({ kind: 'plotTap', hexId: second });
+        assert.equal(h.controller.snapshot.ui.aimPlotHexId, second, '落点跟着最后一格走');
+        assert.equal(occupied(), before, '还没点 ✓，一格都不许落');
+        assert.notEqual(h.controller.snapshot.ui.pendingBuildingId, 0, '摆放态要留住，方便改主意');
+
+        // 点 ✓ 才落位：写完退出摆放态并把落点清掉，避免下一拍重复开同一块地。
+        h.intent({ kind: 'placeConfirm' });
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.ok(occupied() > before, '点 ✓ 之后才出现占位');
+        assert.equal(h.controller.snapshot.ui.aimPlotHexId, -1, '落位后清空落点');
+        assert.equal(h.controller.snapshot.ui.pendingBuildingId, 0, '落位后退出摆放态');
+
+        // 没有落点就点 ✓（点在场外）：不发请求、也不改状态。
+        const after = occupied();
+        h.intent({ kind: 'placeConfirm' });
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(occupied(), after, '空落点的 ✓ 必须是空操作');
+    } finally { h.dispose(); }
+});
+
+test('联机空基地进基地即进入「放主城」态：只提示一次，切回大地图不打扰', () => {
+    const h = create();
+    const messages: string[] = [];
+    const owner = {};
+    // Controller 在 vm 沙箱里生成对象，直接读字段即可，不必 JSON 归一。
+    EventMgr.instance.on(BigMapViewEvent.Command, (event: { command: { kind: string; message?: string } }) => {
+        if (event.command.kind === 'feedback' && event.command.message) messages.push(event.command.message);
+    }, owner);
+    try {
+        // 联机新号：服务端基地还没有任何建筑 / 队列。离线档 `createBigMapBaseState` 会自动落主城，
+        // 所以这里手动清空来模拟服务端空基地（`needsMainPlacement` 只认「没有主城实例 + 没有主城在建」）。
+        const holder = h.model as unknown as { data: { base: Record<string, unknown> } };
+        holder.data = { ...holder.data, base: { ...holder.data.base, buildings: [], queues: [] } };
+        assert.equal(h.model.needsMainPlacement(), true);
+        assert.equal(messages.filter((text) => text === '选择一片空地放置主城').length, 0,
+            '在大地图不该提示放主城');
+
+        h.intent({ kind: 'mode', mode: 'base' });
+        assert.equal(h.controller.snapshot.ui.pendingBuildingId, h.model.mainBuildingId,
+            '空基地进基地要直接进入摆放态，否则玩家连「在哪建」都无从下手');
+        assert.equal(messages.filter((text) => text === '选择一片空地放置主城').length, 1);
+
+        // 500ms 时钟会一直 publish：提示不许跟着重发。
+        h.tick();
+        h.tick();
+        assert.equal(messages.filter((text) => text === '选择一片空地放置主城').length, 1, '提示只发一次');
+        assert.equal(h.controller.snapshot.ui.pendingBuildingId, h.model.mainBuildingId, '状态仍停在摆放态');
+    } finally { EventMgr.instance.offTarget(owner); h.dispose(); }
 });
 
 test('moveBegin 长按入口：进入移建态并下发可落点，重复触发取消，不存在实例忽略', () => {
@@ -880,7 +955,9 @@ test('Controller 将 SLG 仓储结构化结果统一映射为 UI 文案与奖励
         // 未初始化前发起建造 → slgRepository.build 返回 loading，由 Controller 解析文案。
         EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'mode', mode: 'base' } });
         EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'build', buildingKind: grain.kind } });
+        // 2026-12-08 起「松手只吸附落点」，落位要点那颗 ✓。
         EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'plotTap', hexId: 2 } });
+        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'placeConfirm' } });
         await new Promise((resolve) => setImmediate(resolve));
         assert.deepEqual(JSON.parse(JSON.stringify(commands.at(-1))), {
             kind: 'feedback',

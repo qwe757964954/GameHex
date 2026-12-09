@@ -10,6 +10,7 @@ import {
     Button,
     Color,
     Component,
+    Event,
     EventTouch,
     Graphics,
     input,
@@ -32,9 +33,29 @@ import { DEBUG } from 'cc/env';
 import { GuideDebugEvent, GuideEvent } from '../application/GuideEvents';
 import type { IGuideViewState } from '../application/GuideController';
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { getGuidePortraitAsset, type GuideDialogLine } from '../model/GuideDialogConfig';
-import type { GuideMaskType } from '../model/GuideStepConfig';
-import { fitGuidePortrait, guideDialogBottom, guideFocusHintText, guideHintMotion, pinchHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects, type IGuideFocusRect } from '../model/GuidePresentation';
+import {
+    buildGuideDialogScript,
+    getGuidePortraitAsset,
+    type GuideDialogBeat,
+    type GuideDialogChoice,
+    type GuideDialogLine,
+} from '../model/GuideDialogConfig';
+import { GuideMaskType } from '../model/GuideStepConfig';
+import {
+    fitGuidePortrait,
+    GUIDE_OPTION_BUTTON_HEIGHT,
+    guideDialogBottom,
+    guideFocusHintText,
+    guideHintMotion,
+    guideOptionButtonWidth,
+    guideOptionButtonX,
+    guideOptionButtonY,
+    maskRectsAroundHoles,
+    pinchHintMotion,
+    PORTRAIT_BOX_WIDTH_RATIO,
+    unionGuideFocusRects,
+    type IGuideFocusRect,
+} from '../model/GuidePresentation';
 import { formatGuideContent } from './GuideDialogText';
 import { HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_WIDTH, HEX_GRID_FACE_HEIGHT } from '../../../core/hex/HexGridLayout';
 
@@ -54,12 +75,42 @@ export interface IGuideFocusTarget {
      * 光圈把 `1-1` 气泡一起囊括，所以焦点可以带几个附加节点，孔/光圈取整组的外接矩形。
      */
     readonly extra?: readonly Node[];
+    /**
+     * 与主焦点**同时挖孔**的其它区域（各自一个孔、各自一个光圈，绝不并成一个大孔）。
+     *
+     * 和 {@link extra} 的区别就是「并成一个孔」还是「各挖各的」：
+     * · `extra` 用于「气泡 + 地块本来就是一体」的场合，一个大孔圈住两块；
+     * · `holes` 用于两块**互不相邻**、并起来会把中间无关区域也点亮（甚至套住别的按钮）的场合 ——
+     *   救援宝箱那句「点升级，奖励更值钱」要同时高亮奖励栏与升级按钮，两者中间隔着
+     *   「开始挑战」按钮，并集等于把挑战按钮一起挖出来，只能各挖一个孔。
+     *
+     * 光圈/手指默认只跟主焦点；附加孔只画描边与挖孔（`GuideFocusAnchor.alsoKey` 负责配对）。
+     */
+    readonly holes?: readonly Node[];
+    /**
+     * **手指**要指的那一块（`GuideFocusAnchor.handKey`）；缺省 = 主焦点中心。
+     *
+     * 与 {@link holes} 的区别：孔全部会亮，手指只落一块。多孔步里主孔常是展示区
+     * （救援宝箱的奖励栏），要点的按钮是附加孔 —— 手指必须指按钮，否则看着像「让你点奖励图标」。
+     */
+    readonly hand?: Node;
 }
 
 /**
  * 单句无人点击时自动推进的秒数，对应设计案的 8s 无响应兜底。
  */
 const IDLE_ADVANCE_SECONDS = 8;
+
+/**
+ * 双指步（`4-3`）的保底时长：等满这么久起，点一下屏幕就等于点对话条（最后一句点完即推进）。
+ *
+ * 这一步的完成判据是 `battleZoomed` —— 只有玩家**真的**双指捏过才会上报，视图自己没有出口。
+ * 不捏就一直卡在这儿：台词点掉之后屏幕上连一个能点的地方都不剩（用户 2026-12-08 第 4 条：
+ * 「加一个保底，等待超过 2.5s 后可以通过点击关闭」）。
+ *
+ * ⚠️ 只认 `requireAction === pinch` 的步，别的步该等什么事件还等什么事件。
+ */
+const PINCH_SKIP_ARM_SECONDS = 2.5;
 
 /** 遮罩不透明度：设计案「全屏半透明黑 60%」= 153，取整 150；hole 步降到 40% 把注意力留给焦点区。 */
 const FULL_MASK_ALPHA = 150;
@@ -81,11 +132,32 @@ const FOCUS_RETRY_INTERVAL_MS = 150;
  * 需求（2026-11-17）：立绘置于对话框**下层**，只露上半身 —— 脚点落到对话条上沿以下
  * 1/4 处，剩下的被 `DialogBox/Bg`（不透明）真挡住。`Portrait`(42) 排在 `DialogBox`(94)
  * 之前，渲染顺序天然在下层，不用裁切/蒙版，角色比例也不变。
+ *
+ * 2026-12-09 第 2 条：又把 12-07 那次「上抬 50px」撤了 —— 角色整体下移 50px，
+ * 只留半身露在对话条上沿。下沉量回到纯 1/4，脚点比 12-07 低正好 50px（写死像素的
+ * 就是这一个位移，与立绘高度无关）。
  */
 const PORTRAIT_SINK_RATIO = 0.25;
 
-/** 立绘右边与对话框右边框的留白（px）；0 = 真右对齐。 */
-const PORTRAIT_RIGHT_INSET = 0;
+/** 立绘贴边时与对话框（左 / 右）边框的留白（px）；0 = 真贴边。 */
+const PORTRAIT_SIDE_INSET = 0;
+
+/**
+ * 名字底板贴住立绘时，从立绘**节点**右缘往里压多少（px）。
+ *
+ * 立绘贴图右侧带一截透明留白（`skel/豌豆射手` 绑定框 149 宽，人物剪影只到 ~130），
+ * 按节点右缘对齐看着还是「飘在角色旁边」；压进去 20 才贴到剪影上（用户 2026-12-09 第 2 条）。
+ */
+const NAME_PLATE_HUG_INSET_PX = 20;
+
+/**
+ * 立绘默认站哪一侧：-1 = 左侧（左对齐）。
+ *
+ * 用户 2026-12-07：NPC 挪到对话条左边、和名字底座同一侧，右边整块留给玩家选项按钮 ——
+ * 早前立绘站右侧，选项按钮（居中）正好横穿角色，两个东西叠在一起谁也读不清。
+ * 只有「孔压在左边」时才会临时换到右边（见 `syncPortraitSuppression`）。
+ */
+const PORTRAIT_DEFAULT_SIDE: 1 | -1 = -1;
 
 /**
  * 立绘与焦点孔之间至少留多少（px）。
@@ -113,6 +185,28 @@ const RING_ALPHA_MAX = 255;
 
 /** 没有附加节点时的共享空数组（别每次 new，`focusExtra` 会逐帧读长度）。 */
 const NO_FOCUS_EXTRA: readonly Node[] = [];
+
+/** 没有附加孔时的共享空数组（同上）。 */
+const NO_FOCUS_HOLES: readonly Node[] = [];
+
+/** 没有附加孔矩形时的共享空数组。 */
+const NO_FOCUS_RECTS: IGuideFocusRect[] = [];
+
+/**
+ * 附加孔的圆角半径（与 `drawFocusShape` 的矩形描边同口径）。
+ * 附加孔只会是矩形：六边形只有地图地块，而地块之间不会配对出现。
+ */
+const EXTRA_HOLE_RADIUS = 8;
+
+/** 一个附加孔的光圈（运行时克隆 `FocusRing` 造出来，第一次需要时建）。 */
+interface IExtraFocusRing {
+    readonly node: Node;
+    readonly graphics: Graphics;
+    readonly opacity: UIOpacity;
+    /** 上次描边画多大（没变就不重画，和 `drawFocusShape` 一个道理）。 */
+    width: number;
+    height: number;
+}
 
 /**
  * 这几类焦点**不出气泡文案**：结算页那颗「确定」按钮，气泡只会压住奖励格，
@@ -170,13 +264,33 @@ export class GuideDialogView extends Component {
     private frames: ReadonlyMap<string, SpriteFrame | Prefab> = new Map();
     /** 骨骼立绘实例（豌豆游侠）；首次用到时建一次，之后只切 active。 */
     private npcNode: Node | null = null;
-    /** 组 id → 台词列表；由 `initialize` 注入。 */
+    /** 组 id → 台词组；由 `initialize` 注入。 */
     private groups: ReadonlyMap<string, readonly GuideDialogLine[]> = new Map();
-    /** 当前组；空数组 = 没有可播台词。 */
-    private queue: readonly GuideDialogLine[] = [];
+    /**
+     * 当前组的**播放脚本**（台词句 + 选项屏，见 `buildGuideDialogScript`）；空 = 没有可播台词。
+     *
+     * 不再是「一句接一句的线性表」：玩家的选项行被编成一屏 `choice`，被选项引用的反馈行
+     * 从主序列里摘掉，等玩家点选之后才播。
+     */
+    private beats: readonly GuideDialogBeat[] = [];
     private index = 0;
+    /** 玩家选项层（代码创建，见 `ensureOptionLayer`）；没有分支对话的步不建。 */
+    private optionLayer: Node | null = null;
+    /** 现役按钮 → 它代表的那个选项（点引用反查，不进闭包）。 */
+    private optionButtons: { node: Node; label: Label; choice: GuideDialogChoice }[] = [];
+    /** 选项按钮的九宫格底图；由 `initialize` 注入（缺图时退回纯文字按钮，不挡流程）。 */
+    private optionFrame: SpriteFrame | null = null;
+    /** 这一步本来该不该显示「点击继续」小标（选项期间强制藏起来，选完再恢复）。 */
+    private tapHintWanted = false;
     /** 仅 click 步在台词播完后接受推进点击。 */
     private canAdvance = false;
+    /**
+     * 双指步保底：已武装的步 id（空串 = 没武装）。同一步重复 `render` 不重置倒计时，
+     * 否则每帧续命、永远到不了点。
+     */
+    private pinchSkipStep = '';
+    /** 双指步保底已到点 ⇒ 点击可以推进（`render` 每帧重算 `canAdvance`，必须并入这一位）。 */
+    private pinchSkipReady = false;
     /** 台词播完、对话条已收起（本步要靠玩家点高亮目标推进）；换步由 `render` 重置。 */
     private dialogClosed = false;
     private stepId = '';
@@ -247,8 +361,39 @@ export class GuideDialogView extends Component {
      *
      * `holeThrough` 步要**留着压暗、关掉点击**：`Button` 与 `Sprite` 是两个组件，
      * 停用前者只是不再注册触摸监听（事件随之漏到下层），半透明黑照样画。
+     *
+     * 🔴 12-08 起它们**只挡不推进**（`swallowTap`）：压暗区点一下什么都不该发生，
+     * 否则玩家想「先看看」随手一点就把台词翻过去了。
      */
     private maskButtons: (Button | null)[] = [];
+    /**
+     * 孔上的透明点击区：`hole` + `completeCond === 'click'` 的步，点孔内**等于点对话条**（推进台词）。
+     *
+     * 与遮罩互补：遮罩挡黑区（不推进）、这里接孔内（推进）。
+     * 🔴 只在 `canAdvance` 时铺 —— 要玩家点孔下控件的步（`tileFlipped` / `siteTap` / `battleEntered` …）
+     * 铺了它就会把地块 / 宝箱 / 关卡条目的点击吃掉，见 {@link syncHoleCatchers}。
+     * `holeThrough` 步一个都不铺 —— 那一步的孔是让玩家去点下面真正的入口。
+     */
+    private holeCatchers: { node: Node; transform: UITransform }[] = [];
+    /**
+     * 多孔时这一帧实际用了几块遮罩（其余池节点清成 0 尺寸并隐藏）。
+     *
+     * 单孔仍走老的 {@link layoutFocusMasks}（四块拼一个矩形孔），`maskUsed` 记 4；
+     * 多个孔（用户 12-07：奖励栏 + 升级按钮要同时亮）走 {@link layoutFocusHoles}，
+     * 遮罩按 {@link maskRectsAroundHoles} 摊成 N 块，不够就从 prefab 第一块克隆。
+     */
+    private maskUsed = 0;
+    /** 与主焦点**同时**挖孔的附加节点（`IGuideFocusTarget.holes`，`applyHints`/`resolveFocus` 逐次写入）。 */
+    private focusHoleNodes: readonly Node[] = NO_FOCUS_HOLES;
+    /**
+     * 手指要指的那一块（`IGuideFocusTarget.hand`，`GuideFocusAnchor.handKey` 解析而来）。
+     *
+     * `null` = 跟主焦点；多孔步里主孔是展示区、按钮是附加孔时，业务侧会把这块点出来，
+     * 手指落在它中心而不是主孔中心（用户 12-09：「手指应该指着按钮」）。
+     */
+    private focusHandNode: Node | null = null;
+    /** 附加孔各自的光圈（克隆 `FocusRing`，第一次需要时建）。 */
+    private extraRings: IExtraFocusRing[] = [];
     private focusKey = '';
     private focusTarget: IGuideFocusTarget | null = null;
     private focusTransform: UITransform | null = null;
@@ -275,6 +420,8 @@ export class GuideDialogView extends Component {
      */
     private hintTextVisible = true;
     private readonly focusLocal = new Vec3();
+    /** 手指落点（宿主本地坐标）：默认 = 主焦点中心，`focusHandNode` 有效时 = 那一块的中心。 */
+    private readonly focusHandLocal = new Vec3();
     private readonly focusWorld = new Vec3();
     private readonly focusEdgeWorld = new Vec3();
     private readonly focusCorner = new Vec3();
@@ -299,10 +446,62 @@ export class GuideDialogView extends Component {
     private portraitShown = false;
     /** 立绘是否正因「挡住焦点孔」被临时藏起来（两侧都站不下才会置真）。 */
     private portraitSuppressed = false;
-    /** 立绘当前站哪一侧：1 = 右侧（默认），-1 = 左侧（孔占了右边时让位）。 */
-    private portraitSide: 1 | -1 = 1;
+    /** 立绘当前站哪一侧：-1 = 左侧（默认，用户 2026-12-07 改），1 = 右侧（孔占了左边时让位）。 */
+    private portraitSide: 1 | -1 = PORTRAIT_DEFAULT_SIDE;
+    /**
+     * 名字底板（`DialogBox/NamePlate`）的 UITransform；prefab 里找不到就是 null。
+     *
+     * 它比对话条框体高出一截（2026-12-07 实测凸出 32px），选项按钮如果从框体上沿往上排，
+     * 最下面那颗会压住「卡牌系统」这行名字 —— 立足线要按它的顶算（见 {@link choiceAnchorY}）。
+     */
+    private namePlateTransform: UITransform | null = null;
+    /** 名字底板在 prefab 里的原始 x（`onLoad` 后第一次摆时抓一次；没有立绘就回这儿）。 */
+    private namePlateHomeX: number | null = null;
+    /** 名字文本节点在 prefab 里的原始 x（跟底板一起平移同样的差值）。 */
+    private nameLabelHomeX: number | null = null;
     /** 当前步的遮罩类型 —— 立绘遮挡只在「挖孔」形态（`hole` / `holeThrough`）判。 */
-    private currentMaskType: GuideMaskType = 'full';
+    private currentMaskType: GuideMaskType = GuideMaskType.Full;
+    /**
+     * 点击链路探针开关（用户 12-08：「点了没反馈，加个点击事件查问题」）。
+     *
+     * 🔴 这里刻意用**字段 + 内联 console**，不从 `GuideClickProbe` import：
+     * `onTap` / `onAnywhereTap` / `swallowTap` 会被几个单测（`guide-dialog-dismiss`、
+     * `guide-mask-click`）从源码里抽出来、塞进沙盒 class 里直接执行，那时模块级 import
+     * 并不存在，一调用就是 ReferenceError。字段（沙盒 class 里没有 ⇒ `undefined` ⇒ falsy）
+     * 让这些抽出来的方法在沙盒里静默跳过，运行时照常打日志。
+     *
+     * 日志格式与 `GuideClickProbe.guideClickTrace` 一致（`[guide-click] 阶段 · k=v`），
+     * 控制台按 `guide-click` 过滤即是一条完整的点击链路。
+     */
+    private clickProbeOn = true;
+    /** 最近一次全局触摸的 UI 坐标（`onAnywhereTap` 写；遮罩回调拿不到坐标，用它对齐）。 */
+    private clickProbeUI = '';
+
+    /** 探针公共字段：哪一步、什么遮罩、焦点是谁、台词第几拍、能不能推进。 */
+    private clickProbeFields(): string {
+        return ` · step=${this.stepId || '-'} · mask=${this.currentMaskType} · focus=${this.focusKey || '-'}`
+            + ` · beat=${this.index + 1}/${this.beats.length} · canAdvance=${this.canAdvance}`
+            + ` · closed=${this.dialogClosed}`
+            + ` · blocker=${this.blockerNode ? this.blockerNode.active : '-'}`;
+    }
+
+    /**
+     * 当前激活的孔在世界坐标下的矩形（`序号@x,y WxH`）。
+     *
+     * 有了它，「点击落点 vs 孔位置」的偏差可以直接从日志读出来 —— 孔挖偏了才会出现
+     * 「气泡指着地块、点下去被黑区吃掉」。
+     */
+    private clickProbeHoles(): string {
+        const parts: string[] = [];
+        for (let i = 0; i < this.holeCatchers.length; i++) {
+            const catcher = this.holeCatchers[i];
+            if (!catcher.node.active) continue;
+            const box = catcher.transform.getBoundingBoxToWorld();
+            parts.push(`${i}@${Math.round(box.x)},${Math.round(box.y)}`
+                + ` ${Math.round(box.width)}x${Math.round(box.height)}`);
+        }
+        return parts.length > 0 ? parts.join(' | ') : '-';
+    }
 
     protected onLoad(): void {
         this.portraitSprite = this.portraitNode.getComponent(Sprite);
@@ -315,6 +514,9 @@ export class GuideDialogView extends Component {
         this.dialogTransform = this.dialogBox.getComponent(UITransform);
         this.dialogWidget = this.dialogBox.getComponent(Widget);
         this.defaultDialogBottom = this.dialogWidget.bottom;
+        // 名字底板是对话条的子节点（`DialogBox/NamePlate`）；找不到就退回「按框体上沿排按钮」。
+        const namePlate = this.dialogBox.getChildByName('NamePlate');
+        this.namePlateTransform = namePlate ? namePlate.getComponent(UITransform) : null;
         this.node.on(Node.EventType.SIZE_CHANGED, this.onLayoutChanged, this);
         this.focusGraphics = this.focusRing.getComponent(Graphics);
         // prefab 里没有 UIOpacity 就补一个：描边呼吸只改这个值，不重建 Graphics 几何。
@@ -324,10 +526,10 @@ export class GuideDialogView extends Component {
         this.maskTransforms = this.focusMasks.map(node => node.getComponent(UITransform));
         this.schedule(this.resolveFocus, 0.25);
         this.blockerNode.on(Button.EventType.CLICK, this.onTap, this);
-        // 焦点孔外的四块遮罩同时也是「孔外点击区」：点了等于点对话条（推进台词）。
-        // Button 是 prefab 里挂好的（transition=NONE、target=null），代码只绑 CLICK；
-        // 只有焦点真的存在时它们才 active，孔内没有任何遮挡 ⇒ 地图格子 / 弹窗按钮照常收点击。
-        for (const mask of this.focusMasks) mask.on(Button.EventType.CLICK, this.onTap, this);
+        // 焦点孔外的遮罩**只挡不推进**（用户 2026-12-08 第 3 条：点黑的地方不该当点对话条）。
+        // 「孔内点一下也算推进」由 `syncHoleCatchers` 铺的那块透明点击区负责：
+        // 孔要让玩家看得见里面的东西，但这一步是强制对话，点进去不该触发下面那个按钮。
+        for (const mask of this.focusMasks) mask.on(Button.EventType.CLICK, this.swallowTap, this);
         this.debugSkipNode.active = DEBUG;
         if (DEBUG) this.debugSkipNode.on(Button.EventType.CLICK, this.onDebugSkipTap, this);
         this.createPinchHint();
@@ -358,8 +560,18 @@ export class GuideDialogView extends Component {
      */
     /** 只在弱引导步（`none`）里管「点哪都收对话条」，见 {@link onAnywhereTap}。 */
     private onAnywhereTap(event: EventTouch): void {
-        if (this.currentMaskType !== 'none' || !this.node.activeInHierarchy) return;
+        // 探针①：全局触摸。挂在 `input` 上、先于任何节点回调跑，所以**每一**次点击都会到这里
+        // —— 有这条而没有后面的 `intent`，说明这一下被引导层或别的接收层吃掉了。
+        if (this.clickProbeOn) {
+            const ui = event.getUILocation();
+            this.clickProbeUI = `${Math.round(ui.x)},${Math.round(ui.y)}`;
+            console.log(`[guide-click] touch · ui=${this.clickProbeUI}${this.clickProbeFields()}`
+                + ` · layer=${this.node.activeInHierarchy} · holes=${this.clickProbeHoles()}`);
+        }
+        if (this.currentMaskType !== GuideMaskType.None || !this.node.activeInHierarchy) return;
         if (this.dialogClosed || !this.dialogBox.active) return;
+        // 选项屏等的是按钮，点别处既不推进也不算「看完台词」（否则一碰屏幕就把选项跳过去了）。
+        if (this.choicesVisible) return;
         const box = this.dialogTransform.getBoundingBoxToWorld();
         if (box.contains(event.getUILocation())) return;
         this.idleArmed = false;
@@ -532,7 +744,8 @@ export class GuideDialogView extends Component {
     private applyMaskStyle(maskType: GuideMaskType): void {
         const dim = this.dimSprite;
         const color = dim.color.clone();
-        color.a = maskType === 'none' ? 0 : maskType === 'hole' || maskType === 'holeThrough' ? HOLE_MASK_ALPHA : FULL_MASK_ALPHA;
+        color.a = maskType === GuideMaskType.None ? 0
+            : maskType === GuideMaskType.Hole || maskType === GuideMaskType.HoleThrough ? HOLE_MASK_ALPHA : FULL_MASK_ALPHA;
         dim.color = color;
         for (const sprite of this.focusMaskSprites) sprite.color = color;
         // 🔴 挖孔穿透（8-1）：压暗照画，但孔外**不吃点击**。
@@ -541,7 +754,7 @@ export class GuideDialogView extends Component {
         // 都等于点对话条。8-1 要玩家自己去点底栏的任务入口，同时点错了也得能切到别的页
         // （用户 2026-11-25），所以这一步把 Button 停用 —— 停用后它不再注册触摸监听，
         // 命中直接漏给下层；Sprite 不动，挖孔与压暗一模一样。
-        const blocksOutside = maskType !== 'holeThrough';
+        const blocksOutside = maskType !== GuideMaskType.HoleThrough;
         for (const button of this.maskButtons) {
             if (button) button.enabled = blocksOutside;
         }
@@ -550,7 +763,7 @@ export class GuideDialogView extends Component {
 
     /** 这一步是不是「挖孔」形态（孔要参与立绘让位）。`holeThrough` 的孔与 `hole` 完全一致。 */
     private usesFocusHole(): boolean {
-        return this.currentMaskType === 'hole' || this.currentMaskType === 'holeThrough';
+        return this.currentMaskType === GuideMaskType.Hole || this.currentMaskType === GuideMaskType.HoleThrough;
     }
 
     /** 只按配置的焦点标识定位；没有焦点的对话步骤不显示操作手指。 */
@@ -560,10 +773,16 @@ export class GuideDialogView extends Component {
         this.focusTransform = null;
         // 换步 ⇒ 立刻可以再问一次（上一步的节流不该拖住这一步）。
         this.focusRetryAt = 0;
-        this.tapHint.active = state.completeCond === 'click' && !state.focusNode;
+        this.tapHintWanted = state.completeCond === 'click' && !state.focusNode;
+        this.tapHint.active = this.tapHintWanted;
         this.mapHint.active = false;
         this.focusRing.active = false;
         this.focusHand.active = false;
+        // 换步 ⇒ 上一步的附加孔与附加光圈立刻收（新的会在 `resolveFocus` 里重新解析）。
+        this.focusHoleNodes = NO_FOCUS_HOLES;
+        // 手指落点一起作废：新的一步在 `placeFocusRing` 里重新算（否则它会停在上一块上）。
+        this.focusHandNode = null;
+        for (const ring of this.extraRings) ring.node.active = false;
         // 双指演示（4-3）：这一步等的是手势，不出光圈 / 手指 / 点击气泡，只演两个圈。
         const pinchStep = state.requireAction === 'pinch';
         if (this.pinchHint) this.pinchHint.active = pinchStep;
@@ -605,6 +824,11 @@ export class GuideDialogView extends Component {
         this.focusTarget = target;
         this.focusTransform = target ? target.node.getComponent(UITransform) : null;
         this.focusExtra = target?.extra ?? NO_FOCUS_EXTRA;
+        // 附加孔逐帧重新量：面板在演出中可能换等级（列表换行高、按钮显隐），
+        // 但节点引用本身来自这次解析，换步时会被下一次 `resolveFocus` 覆盖。
+        this.focusHoleNodes = target?.holes ?? NO_FOCUS_HOLES;
+        // 手指落点同理逐帧算：那一块（升级按钮）的字数/尺寸会随等级、成功率变化。
+        this.focusHandNode = target?.hand ?? null;
         this.focusClips.length = 0;
         if (target) {
             for (let parent = target.node.parent; parent; parent = parent.parent) {
@@ -634,6 +858,8 @@ export class GuideDialogView extends Component {
         // 孔的半宽半高要带出 if 块给立绘遮挡判定用（`syncPortraitSuppression`）。
         let focusHalfWidth = 0;
         let focusHalfHeight = 0;
+        // 附加孔（宿主本地坐标）：主孔没落定时一个都不算（别单独亮一块孤零零的孔）。
+        let extraHoles: IGuideFocusRect[] = NO_FOCUS_RECTS;
         if (target && transform && target.node.isValid && target.node.activeInHierarchy) {
             // 控件的可视中心可能不在锚点；六边形还要包含格面的内容偏移。
             this.focusCorner.set((0.5 - transform.anchorX) * transform.width,
@@ -687,15 +913,36 @@ export class GuideDialogView extends Component {
                 //   光圈与手指的 transform 全部标脏重建 —— 手指的呼吸动画就会一卡一卡（用户实测反馈）。
                 // · 缩放与手指浮动**不在这里写**：它们由 `update` 的呼吸每帧统一下发，两边都写会互相覆盖。
                 if (!this.focusRing.position.equals(this.focusLocal)) this.focusRing.setPosition(this.focusLocal);
+                // 手指落点（默认主孔中心；多孔步点名的按钮另算）—— 只写坐标，浮动仍在 `update` 里加。
+                this.placeFocusHand();
                 const hintWidth = this.hintTransform.width;
                 const hintLimitX = (this.hostTransform.width - hintWidth) / 2 - 12;
                 const hintX = Math.max(-hintLimitX, Math.min(hintLimitX, this.focusLocal.x));
                 const hintY = Math.min(this.focusLocal.y + halfHeight + HINT_ABOVE_FOCUS, this.hostTransform.height / 2 - 100);
                 const hint = this.mapHint.position;
                 if (hint.x !== hintX || hint.y !== hintY) this.mapHint.setPosition(hintX, hintY, 0);
-                this.layoutFocusMasks(this.focusLocal.x, this.focusLocal.y, halfWidth, halfHeight);
+                // 附加孔：各自一个孔、各自一个光圈（并集会把两者之间的无关区域甚至别的按钮一起点亮）。
+                // 没配附加孔就整段不碰（连量都不量）—— 老口径的四块遮罩原样不动。
+                const holeNodes = this.focusHoleNodes as readonly Node[] | undefined;
+                extraHoles = holeNodes && holeNodes.length > 0 ? this.measureExtraHoles(holeNodes) : NO_FOCUS_RECTS;
+                if (extraHoles.length > 0) {
+                    this.layoutFocusHoles([{ x: this.focusLocal.x, y: this.focusLocal.y, halfWidth, halfHeight },
+                        ...extraHoles]);
+                } else {
+                    this.layoutFocusMasks(this.focusLocal.x, this.focusLocal.y, halfWidth, halfHeight);
+                }
+                // 对话条要让开**最低的那个孔**：多孔是上下排（奖励栏在上、升级按钮在下），
+                // 只按主孔算，对话框会盖住下面那个孔。
+                let dialogFocusY = this.focusLocal.y;
+                let dialogFocusHalf = halfHeight;
+                for (const hole of extraHoles) {
+                    if (hole.y - hole.halfHeight < dialogFocusY - dialogFocusHalf) {
+                        dialogFocusY = hole.y;
+                        dialogFocusHalf = hole.halfHeight;
+                    }
+                }
                 dialogBottom = guideDialogBottom(this.hostTransform.height, this.dialogTransform.height,
-                    this.defaultDialogBottom, this.focusLocal.y, halfHeight);
+                    this.defaultDialogBottom, dialogFocusY, dialogFocusHalf);
                 focusHalfWidth = halfWidth;
                 focusHalfHeight = halfHeight;
             }
@@ -705,11 +952,17 @@ export class GuideDialogView extends Component {
         // 另一档弱引导 `holeThrough`（8-1）**不在这里**：它压暗、挖孔、气泡全留（视觉同 `hole`），
         // 只把「孔外吃点击」这一项放开（见 `applyMaskStyle` 的 Button 开关）。
         // `hintTextVisible`：没有专用文案的步（泛指「点击这里」那种）干脆不弹 —— 见 `guideFocusHintText`。
-        const noMask = this.currentMaskType === 'none';
+        const noMask = this.currentMaskType === GuideMaskType.None;
         const noHint = HINT_HIDDEN_PREFIXES.some((prefix) => this.focusKey.startsWith(prefix));
         const changed = this.focusRing.active !== visible;
         this.focusRing.active = visible;
         this.focusHand.active = visible;
+        // 焦点没了（换步 / 目标未就绪）⇒ 孔上的点击区当场收，别端着上一帧的尺寸接点击。
+        if (!visible) this.syncHoleCatchers(NO_FOCUS_RECTS);
+        // 附加光圈只在「有附加孔、且主孔可见」时存在；两者都没有就别碰那套机器（老步零开销）。
+        if (extraHoles.length > 0 || (this.extraRings as IExtraFocusRing[] | undefined)?.length) {
+            this.syncExtraHoleRings(visible ? extraHoles : NO_FOCUS_RECTS);
+        }
         this.mapHint.active = visible && !noMask && !noHint && this.hintTextVisible;
         const waitingForBattleFocus = !visible && (this.focusKey.startsWith('Battle/') || this.focusKey.startsWith('BattleResult/'));
         // 「孔外点哪都算点对话条」只对**靠点击推进**的步成立（判据集中在 `needsFullScreenBlock`）。
@@ -729,7 +982,7 @@ export class GuideDialogView extends Component {
         const awaitingNarration = this.narrationPending && !visible;
         const boxWasActive = this.dialogBox.active;
         this.dialogBox.active = !waitingForBattleFocus && !awaitingNarration
-            && !this.dialogClosed && this.queue.length > 0;
+            && !this.dialogClosed && this.beats.length > 0;
         // 🔴 **对话条没了就没有立绘**：两者是同一条演出，分开显隐会在屏幕上留一个「光杆角色」。
         //
         // 收对话条的口子不止一处（点哪都收 / 空台词 / 等光圈 / 战斗焦点 / 被弹窗顶掉），
@@ -751,7 +1004,9 @@ export class GuideDialogView extends Component {
         // 现在只要有对话条就留一块点击区（尺寸见 `layoutBlocker`：不是 `fullBlock` 就只盖对话条），
         // 世界该能点的照旧能点 —— 2-2 宝箱 / 6-2 卡牌 / 7-1 地块踩过的整屏拦截不会再回来。
         this.blockerNode.active = fullBlock || this.dialogBox.active;
-        for (const mask of this.focusMasks) mask.active = !noMask && visible;
+        // 多孔时池里多出来的块要按「这一帧用了几块」显隐（否则会留一块盖在孔上）。
+        const maskCount = this.maskUsed > 0 ? Math.min(this.maskUsed, this.focusMasks.length) : this.focusMasks.length;
+        for (let i = 0; i < this.focusMasks.length; i++) this.focusMasks[i].active = i < maskCount && !noMask && visible;
         const dialogMoved = this.dialogWidget.bottom !== dialogBottom;
         // `Widget.bottom` 的 setter 无条件 `_recursiveDirty()`（引擎 widget.ts 的 442-445），
         // 值没变也写会让对话框每帧重排一次 ⇒ 只在真的位移时赋值。
@@ -762,6 +1017,30 @@ export class GuideDialogView extends Component {
         this.placePortrait();
         // 立绘让开孔：位置和孔都是这一帧刚算出来的，紧跟其后判（换步 / 地图滚动都吃得到）。
         this.syncPortraitSuppression(visible, focusHalfWidth, focusHalfHeight);
+    }
+
+    /**
+     * 手指落点（宿主本地坐标）：默认主焦点中心，{@link focusHandNode} 有效时用那一块的中心。
+     *
+     * 为什么不用 `focusRing.position` 当手指坐标：光圈一直在主孔上，多孔步里主孔是「看这里」的
+     * 奖励栏，要点的却是下面的「升级宝箱」—— 手指跟着光圈走等于指着展示区（用户 12-09 第 1 条）。
+     *
+     * 每帧重算（面板换等级/成功率会让按钮尺寸变），但**只写坐标**：手指的呼吸浮动仍由
+     * `update` 加，两边都写会互相覆盖（见 `placeFocusRing` 的说明）。
+     * 目标节点没活性（面板刚销毁 / 按钮被收起）⇒ 退回主孔中心，手指不会留在上一帧的位置。
+     */
+    private placeFocusHand(): void {
+        const node = this.focusHandNode;
+        const transform = node && node.isValid && node.activeInHierarchy ? node.getComponent(UITransform) : null;
+        if (!node || !transform) {
+            this.focusHandLocal.set(this.focusLocal.x, this.focusLocal.y, 0);
+            return;
+        }
+        // 控件的可视中心可能不在锚点：取「一半宽高 - 锚点占比」那一点（与 `placeFocusRing` 同口径）。
+        this.focusCorner.set((0.5 - transform.anchorX) * transform.width,
+            (0.5 - transform.anchorY) * transform.height, 0);
+        transform.convertToWorldSpaceAR(this.focusCorner, this.focusWorld);
+        this.hostTransform.convertToNodeSpaceAR(this.focusWorld, this.focusHandLocal);
     }
 
     /**
@@ -833,11 +1112,183 @@ export class GuideDialogView extends Component {
         this.placeMask(1, 0, (-height / 2 + bottom) / 2, width, bottom + height / 2);
         this.placeMask(2, (-width / 2 + left) / 2, y, left + width / 2, halfHeight * 2);
         this.placeMask(3, (width / 2 + right) / 2, y, width / 2 - right, halfHeight * 2);
+        // 单孔只吃 prefab 那四块：多孔留下的池节点得收干净（否则它们还端着上一帧的尺寸）。
+        for (let i = 4; i < this.focusMasks.length; i++) this.placeMask(i, 0, 0, 0, 0);
+        this.maskUsed = 4;
+        this.syncHoleCatchers([{ x, y, halfWidth, halfHeight }]);
+    }
+
+    /**
+     * 把 N 个孔摊成遮罩块（见 {@link maskRectsAroundHoles}）：孔外的每一片都压暗、都接点击。
+     *
+     * 只在「主孔 + 至少一个附加孔」时走这条；单孔仍旧是老的四块拼接，行为零变化。
+     */
+    private layoutFocusHoles(holes: readonly IGuideFocusRect[]): void {
+        const rects = maskRectsAroundHoles(this.hostTransform.width, this.hostTransform.height, holes);
+        this.ensureMaskPool(rects.length);
+        for (let i = 0; i < rects.length; i++) {
+            this.placeMask(i, rects[i].x, rects[i].y, rects[i].width, rects[i].height);
+        }
+        for (let i = rects.length; i < this.focusMasks.length; i++) this.placeMask(i, 0, 0, 0, 0);
+        this.maskUsed = rects.length;
+        this.syncHoleCatchers(holes);
+    }
+
+    /**
+     * 孔上的透明点击区：`hole` 步点孔内**等于点对话条**（推进台词），但不透给下面那个按钮。
+     *
+     * 用户 2026-12-08 第 3 条：「点击挖孔的部分和对话框都会继续对话，只屏蔽遮罩黑的部分的点击」。
+     * 于是两块互补：黑区（遮罩）挡掉不推进，孔内（这里）接住并推进。
+     *
+     * 🔴 `holeThrough` 一块都不铺 —— 那一步的孔本来就是让玩家去点下面真正的入口（8-1 的底栏）。
+     */
+    private syncHoleCatchers(holes: readonly IGuideFocusRect[]): void {
+        // 🔴 只在「点哪都算推进对话」的步（`completeCond === 'click'`，即 `canAdvance`）铺。
+        //
+        // 用户 2026-12-08 第 3 条要的是「点挖孔的部分也算继续对话」—— 那条的前提是**这一步
+        // 靠点对话条推进**。`2-1` / `2-2` / `6-1` 这类 `hole` 步恰恰相反：它们要玩家去点孔下面
+        // **真正的地块 / 宝箱**（`completeCond = tileFlipped`），铺一块 Button 上去就是 Cocos 的
+        // 「命中即止」—— 地块永远收不到 CLICK，`tileFlipped` 永不上报，表现为
+        // 「气泡指着地块、点下去只把气泡收掉，要点第二下」。12-08 实机日志（`[guide-click] overlay 吃掉
+        // · step=2-1 · canAdvance=false · holes=0@691,469 128x80` 后面没有 `intent`）就是这么确定的。
+        const count = this.currentMaskType === GuideMaskType.Hole && this.canAdvance ? holes.length : 0;
+        if (count === 0 && this.holeCatchers.length === 0) return;
+        for (let i = 0; i < count; i++) {
+            const catcher = this.ensureHoleCatcher(i);
+            const hole = holes[i];
+            catcher.node.active = true;
+            const width = Math.max(0, hole.halfWidth * 2);
+            const height = Math.max(0, hole.halfHeight * 2);
+            const size = catcher.transform.contentSize;
+            if (size.width !== width || size.height !== height) catcher.transform.setContentSize(width, height);
+            const pos = catcher.node.position;
+            if (pos.x !== hole.x || pos.y !== hole.y) catcher.node.setPosition(hole.x, hole.y, 0);
+        }
+        for (let i = count; i < this.holeCatchers.length; i++) {
+            if (this.holeCatchers[i].node.active) this.holeCatchers[i].node.active = false;
+        }
+    }
+
+    /** 点击区节点（无 Sprite，只靠 UITransform 接命中）：排在遮罩之后、`FocusRing` 之前。 */
+    private ensureHoleCatcher(index: number): { node: Node; transform: UITransform } {
+        const existing = this.holeCatchers[index];
+        if (existing) return existing;
+        const node = new Node(`FocusHoleCatcher_${index}`);
+        node.layer = this.node.layer;
+        this.node.addChild(node);
+        node.setSiblingIndex(Math.max(0, this.focusRing.getSiblingIndex()));
+        const transform = node.addComponent(UITransform);
+        const button = node.addComponent(Button);
+        button.transition = Button.Transition.NONE;
+        node.on(Button.EventType.CLICK, this.onTap, this);
+        const catcher = { node, transform };
+        this.holeCatchers[index] = catcher;
+        return catcher;
+    }
+
+    /**
+     * 量附加孔（宿主本地坐标：中心 + 半宽半高，各边留 4px，和主孔的 `+8` 同口径）。
+     *
+     * 与 `unionWithExtras` 分开算：那边的语义是「并进一个孔」，这边是「各挖各的」。
+     * 落在宿主外 / 没尺寸的附加节点直接跳过 —— 一个不合适的附加孔不该把主孔也拽掉。
+     */
+    private measureExtraHoles(nodes: readonly Node[]): IGuideFocusRect[] {
+        const holes: IGuideFocusRect[] = [];
+        for (const node of nodes) {
+            if (!node || !node.isValid || !node.activeInHierarchy) continue;
+            const transform = node.getComponent(UITransform);
+            if (!transform) continue;
+            // 控件可视中心可能不在锚点（列表视口就是 anchorY=1）。
+            this.extraWorld.set((0.5 - transform.anchorX) * transform.width,
+                (0.5 - transform.anchorY) * transform.height, 0);
+            transform.convertToWorldSpaceAR(this.extraWorld, this.extraCornerWorld);
+            this.hostTransform.convertToNodeSpaceAR(this.extraCornerWorld, this.extraCornerLocal);
+            const halfWidth = transform.width / 2 + 4;
+            const halfHeight = transform.height / 2 + 4;
+            if (!(halfWidth > 4) || !(halfHeight > 4)) continue;
+            if (!Number.isFinite(this.extraCornerLocal.x) || !Number.isFinite(this.extraCornerLocal.y)) continue;
+            holes.push({ x: this.extraCornerLocal.x, y: this.extraCornerLocal.y, halfWidth, halfHeight });
+        }
+        return holes;
+    }
+
+    /**
+     * 遮罩池不够就从 prefab 第一块克隆一块（Sprite + Button + UITransform 一起长出来）。
+     *
+     * 克隆出来的节点排在四块之后、**`Portrait` 之前** —— 压暗要盖在世界之上、光圈之下，
+     * 也不能盖住立绘（见下面的红线）。
+     * 点击口径与 prefab 那四块一致：**只挡不推进**（`swallowTap`）。
+     */
+    private ensureMaskPool(count: number): void {
+        const seed = this.focusMasks[0];
+        while (this.focusMasks.length < count && seed) {
+            const node = instantiate(seed) as Node;
+            node.name = `FocusMaskExtra_${this.focusMasks.length - 3}`;
+            node.parent = seed.parent;
+            // 🔴 追加块要插到 `Portrait` **之前**，不能按 `FocusRing` 的序号插（用户 2026-12-09：
+            // 「引导遮罩把 npc 也遮黑了」）。prefab 那四块排在 `Portrait` 前面，克隆块原来却插在
+            // `FocusRing` 前面 —— 也就是立绘之后；救援宝箱那句「点升级，奖励更值钱」是**多孔步**
+            // （奖励栏 + 升级按钮 ⇒ 7 块），多出来的三块正好盖在 NPC 立绘上：世界该暗、NPC 不该暗。
+            // 立绘宿主与遮罩同父时按它的序号插（插进去后立绘自动后移一位），不同父才退回光圈序号。
+            if (node.parent) {
+                node.setSiblingIndex(this.portraitNode?.parent === node.parent
+                    ? this.portraitNode.getSiblingIndex()
+                    : this.focusRing.getSiblingIndex());
+            }
+            node.on(Button.EventType.CLICK, this.swallowTap, this);
+            this.focusMasks.push(node);
+            const sprite = node.getComponent(Sprite);
+            if (sprite) this.focusMaskSprites.push(sprite);
+            this.maskButtons.push(node.getComponent(Button));
+            // 三个数组按下标一一对应（`placeMask` 直接拿 index 取）：尺寸组件缺了就补一个，
+            // 不能「有就 push 没有就跳过」——那样后面每次取到的都是上一块遮罩。
+            this.maskTransforms.push(node.getComponent(UITransform) ?? node.addComponent(UITransform));
+        }
+    }
+
+    /** 附加孔的描边：位置/尺寸对齐（比较后再写），描边只在尺寸变了才重画。 */
+    private syncExtraHoleRings(holes: readonly IGuideFocusRect[]): void {
+        if (holes.length === 0 && !this.extraRings.length) return;
+        this.ensureRingPool(holes.length);
+        for (let i = 0; i < this.extraRings.length; i++) {
+            const ring = this.extraRings[i];
+            const hole = holes[i];
+            if (!hole) { ring.node.active = false; continue; }
+            ring.node.active = true;
+            const pos = ring.node.position;
+            if (pos.x !== hole.x || pos.y !== hole.y) ring.node.setPosition(hole.x, hole.y, 0);
+            const width = hole.halfWidth * 2, height = hole.halfHeight * 2;
+            if (ring.width === width && ring.height === height) continue;
+            ring.width = width;
+            ring.height = height;
+            ring.graphics.clear();
+            ring.graphics.roundRect(-hole.halfWidth, -hole.halfHeight, width, height, EXTRA_HOLE_RADIUS);
+            ring.graphics.stroke();
+        }
+    }
+
+    /** 附加光圈池（克隆 `FocusRing` 的描边参数，排在主光圈之后、手指之前）。 */
+    private ensureRingPool(count: number): void {
+        while (this.extraRings.length < count) {
+            const index = this.extraRings.length;
+            const node = new Node(`FocusRingExtra_${index}`);
+            node.layer = this.focusRing.layer;
+            node.parent = this.focusRing.parent;
+            if (node.parent) node.setSiblingIndex(this.focusRing.getSiblingIndex() + 1 + index);
+            node.addComponent(UITransform);
+            const graphics = node.addComponent(Graphics);
+            // 描边粗细/颜色跟 prefab 的 `FocusRing` 走，改颜色不用改两处。
+            graphics.lineWidth = this.focusGraphics.lineWidth;
+            graphics.strokeColor = this.focusGraphics.strokeColor;
+            node.active = false;
+            this.extraRings.push({ node, graphics, opacity: node.addComponent(UIOpacity), width: 0, height: 0 });
+        }
     }
 
     private placeMask(index: number, x: number, y: number, width: number, height: number): void {
         const node = this.focusMasks[index];
         const size = this.maskTransforms[index];
+        if (!node || !size) return;
         const w = Math.max(0, width), h = Math.max(0, height);
         const pos = node.position;
         if (pos.x !== x || pos.y !== y) node.setPosition(x, y, 0);
@@ -865,12 +1316,18 @@ export class GuideDialogView extends Component {
         if (hint) hint.setScale(motion.hintScale, motion.hintScale, 1);
         if (this.pinchHint && this.pinchHint.active) this.stepPinchHint();
         if (this.focusHand.active) {
-            this.focusHand.setPosition(this.focusRing.position.x,
-                this.focusRing.position.y + motion.handLift, 0);
+            this.focusHand.setPosition(this.focusHandLocal.x,
+                this.focusHandLocal.y + motion.handLift, 0);
             this.focusRing.setScale(this.focusScaleX * motion.hintScale, this.focusScaleY * motion.hintScale, 1);
             // 描边呼吸：透明度跟着同一个波走（缩放之外再给一层「一明一暗」）。
             const alpha = Math.round(RING_ALPHA_MAX * motion.ringAlpha);
             if (this.ringOpacity.opacity !== alpha) this.ringOpacity.opacity = alpha;
+            // 附加孔的光圈跟着同一个波呼吸（缩放按各自的孔尺寸画好了，这里只乘脉动系数）。
+            for (const ring of this.extraRings) {
+                if (!ring.node.active) continue;
+                ring.node.setScale(motion.hintScale, motion.hintScale, 1);
+                if (ring.opacity.opacity !== alpha) ring.opacity.opacity = alpha;
+            }
         }
     }
 
@@ -885,7 +1342,7 @@ export class GuideDialogView extends Component {
      */
     private needsFullScreenBlock(): boolean {
         if (this.focusRing.active) return false;
-        if (!this.canAdvance || this.dialogClosed || this.queue.length === 0) return false;
+        if (!this.canAdvance || this.dialogClosed || this.beats.length === 0) return false;
         return !this.focusKey.startsWith('Battle/') && !this.focusKey.startsWith('BattleResult/');
     }
 
@@ -942,13 +1399,27 @@ export class GuideDialogView extends Component {
         this.focusProvider = provider;
     }
 
-    /** 注入台词与立绘帧。重复调用只覆盖数据，不重复绑事件。 */
+    /**
+     * 注入台词、立绘帧与选项按钮底图。重复调用只覆盖数据，不重复绑事件。
+     *
+     * `optionFrame` 可选：没打到这张图时按钮退化成纯文字（不挡住「必须选一个」这条流程）。
+     */
     initialize(
         groups: ReadonlyMap<string, readonly GuideDialogLine[]>,
         frames: ReadonlyMap<string, SpriteFrame | Prefab>,
+        optionFrame?: SpriteFrame | null,
     ): void {
         this.groups = groups;
         this.frames = frames;
+        this.optionFrame = optionFrame ?? null;
+        // 图可能比第一次 render 晚到（组合层两段并行加载），补刷一次现役按钮。
+        for (const item of this.optionButtons) {
+            const sprite = item.node.getComponent(Sprite);
+            if (!sprite || !this.optionFrame) continue;
+            sprite.spriteFrame = this.optionFrame;
+            sprite.type = Sprite.Type.SLICED;
+            sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        }
     }
 
     /**
@@ -972,36 +1443,49 @@ export class GuideDialogView extends Component {
         // 没引导时置 active=false，不遮挡主界面。
         this.node.active = true;
         this.currentMaskType = state.maskType;
+        // 🔴 同一步重画（旁支插播结束、状态重推、弹窗晚到）**不许重置台词进度**：
+        // 玩家可能已经读到第三句，重画一次跳回第一句就是「话被吞了」。
+        // 这也让「旁支播完把主链步接着画出来」变得安全 —— 组合层不再需要按 stepId 抑制渲染
+        // （那套抑制键曾把 `5-1` 卡牌升级永久吞掉，见 `GuideComposition` 的 `detachedEnded`）。
+        const stepChanged = this.stepId !== state.stepId;
         this.stepId = state.stepId;
-        this.queue = this.groups.get(state.dialogId) ?? [];
-        this.index = 0;
-        // 换步就是「重新开口」：上一步收起的对话条必须在下面按 queue 重新判一次显隐。
-        this.dialogClosed = false;
+        if (stepChanged) {
+            this.beats = buildGuideDialogScript(this.groups.get(state.dialogId) ?? []);
+            this.index = 0;
+            // 换步就是「重新开口」：上一步收起的对话条必须在下面按 beats 重新判一次显隐，
+            // 上一步没点完的选项也必须跟着消失（否则会拿着旧组的按钮去点新组）。
+            this.dialogClosed = false;
+            this.hideChoices();
+        }
 
         // 真机上唯一能证明"对话层真的出来了"的证据。组缺失是最常见的静默失败
         // （表现为黑屏没字），单独打一条 warn，别和正常路径混在一起。
         // `dialogId` 为空是表里的**纯引导步**（只出手指 + 气泡，例如「点击打开宝箱」），不是失败。
-        if (this.queue.length === 0) {
+        if (this.beats.length === 0) {
             if (state.dialogId) {
                 console.warn(`[GuideDialog] 步 ${state.stepId} 找不到台词组 ${state.dialogId}，对话条将不可见`);
             } else {
                 console.log(`[GuideDialog] 步 ${state.stepId}(${state.flowName}) · 无台词 · 遮罩 ${state.maskType}`);
             }
         } else {
-            console.log(`[GuideDialog] 步 ${state.stepId}(${state.flowName}) · 台词 ${state.dialogId} · ${this.queue.length} 句 · 遮罩 ${state.maskType}`);
+            console.log(`[GuideDialog] 步 ${state.stepId}(${state.flowName}) · 台词 ${state.dialogId} · ${this.beats.length} 拍 · 遮罩 ${state.maskType}`);
         }
+        // 双指步（4-3）的保底倒计时先武装：`canAdvance` 要把「已到点」并进去，
+        // 否则下面 `applyHints` → `placeFocusRing` 按 false 判，满屏点击区铺不出来。
+        this.armPinchSkip(state.stepId, state.requireAction === 'pinch');
         // 判据是 completeCond === 'click'，不是 requireAction。
         // requireAction 只说玩家要做一个动作，拿它当「点对话条就推进」会误推带参步。
         // ⚠️ 必须在 `applyHints` **之前**赋值：`applyHints` 内部会 `resolveFocus` → `placeFocusRing`，
         // 而后者要按它决定「这一刻该不该铺满屏点击区」；无台词的步更是只走这一次（下面直接 return）。
-        this.canAdvance = state.completeCond === 'click';
+        // 手势步的 `pinchSkipReady` 是例外：它到点后同样要「点哪都算推进」，所以并进同一个判据。
+        this.canAdvance = state.completeCond === 'click' || this.pinchSkipReady;
         // 关卡地块的步（`5-1`）：这一格能不能点由业务侧决定（要「可花银币解锁」，不能顶锁标），
         // 光圈解析不出来就先别开口 —— 判据集中在 `waitsForLevelFocus`。
         this.narrationPending = this.waitsForLevelFocus(state);
         this.applyMaskStyle(state.maskType);
         this.applyHints(state);
 
-        if (this.queue.length === 0) {
+        if (this.beats.length === 0) {
             // 没有台词（或表没打进包）：藏对话条，只留遮罩/立绘，等业务事件。
             this.dialogBox.active = false;
             this.nameText.string = '';
@@ -1020,6 +1504,12 @@ export class GuideDialogView extends Component {
             this.layoutBlocker();
             return;
         }
+        if (!stepChanged) {
+            // 同一步重画：台词、选项、对话条开合全部保持原样，只把遮罩 / 光圈那一层刷一遍。
+            this.dialogBox.active = !this.dialogClosed;
+            this.placeFocusRing();
+            return;
+        }
         this.dialogBox.active = true;
         this.playLine(0);
         this.placeFocusRing();
@@ -1028,8 +1518,10 @@ export class GuideDialogView extends Component {
     hide(): void {
         this.idleArmed = false;
         this.unschedule(this.onIdleTimeout);
+        // 整层收起时保底必须一起撤：留着到点的回调会在下次开层时误把新步设成「可点推进」。
+        this.disarmPinchSkip();
         this.node.active = false;
-        this.queue = [];
+        this.beats = [];
         this.index = 0;
         this.canAdvance = false;
         this.dialogClosed = false;
@@ -1037,6 +1529,8 @@ export class GuideDialogView extends Component {
         this.narrationPending = false;
         if (this.pinchHint) this.pinchHint.active = false;
         if (this.pinchBackdrop) this.pinchBackdrop.active = false;
+        // 选项层同理：留着上一组没点完的按钮，会在下次开层时先闪一下别人的选项。
+        if (this.optionLayer) this.optionLayer.active = false;
         // 🔴 立绘也得真收掉：这一层只是 `node.active = false`，骨骼实例（`npcNode`）是**建一次复用**的，
         // 只清标记不收节点，下次 `render` 重新开层时会先亮出一个「上一句的角色」
         // （用户 2026-11-18：对话条已经没了，角色还杵在右下角）。
@@ -1085,7 +1579,7 @@ export class GuideDialogView extends Component {
         if (state.stepId === this.stepId) return false;
         if (state.dialogId) return false;
         if (!this.focusKey.startsWith('Battle/')) return false;
-        return this.queue.length > 0 && !this.dialogClosed;
+        return this.beats.length > 0 && !this.dialogClosed;
     }
 
     /** 被挡住的换步在台词收起后补上；只重放**最新**那份状态，避免把中间态画出来。 */
@@ -1099,16 +1593,41 @@ export class GuideDialogView extends Component {
     // 内部实现
 
     /**
-     * 点击：先逐句推进；最后一句再点，click 步报告推进意图，其余步收起对话条。
+     * 点击：先逐句推进；最后一拍再点，click 步报告推进意图，其余步收起对话条。
      *
      * 最后一句必须有个去处：`completeCond` 不是 `click` 的步（翻地块 / 抽卡 / 确认按钮）
      * 早先「点了没反应」，对话条就常驻在屏幕底部，玩家以为还要继续点，
      * 实际该做的是点光圈里那个目标 —— 现在点最后一句就收起对话条，进入强制引导。
+     *
+     * 选项屏（`beat.kind === 'choice'`）**不吃这里的点击**：那一步等的是玩家挑一句，
+     * 点空白就往下走等于替玩家选了剧情，故直接返回（见 {@link chooseOption}）。
      */
+    /**
+     * 压暗区点一下：**什么都不做**，只把这次点击吞掉（不吞就会漏给下层的地块 / 按钮）。
+     *
+     * 用户 2026-12-08 第 3 条：黑的地方不该当「点对话条」。
+     */
+    private readonly swallowTap = (): void => {
+        // 探针③：点在压暗的黑区 —— 只挡不推进。这条与 `holes` 一起看，就能判断
+        // 「孔是不是挖歪了」：气泡指着地块、`ui` 却落在某块遮罩上，就是挖偏。
+        if (this.clickProbeOn) {
+            console.log(`[guide-click] mask 吃掉（黑区）${this.clickProbeFields()}`
+                + ` · ui=${this.clickProbeUI || '-'} · holes=${this.clickProbeHoles()}`);
+        }
+    };
+
     private onTap(): void {
+        if (this.choicesVisible) return;
+        // 探针②：这一下被引导层吃了（Blocker 全屏，或孔上那块透明 catcher）。
+        // `holes` 非空 ⇒ 命中的是孔上 catcher；为空 ⇒ 命中的是 Blocker。
+        // 🔴 只许打日志、不许改推进逻辑：`onTap` 的开头两行被单测按源码断言钉住。
+        if (this.clickProbeOn) {
+            console.log(`[guide-click] overlay 吃掉${this.clickProbeFields()}`
+                + ` · ui=${this.clickProbeUI || '-'} · holes=${this.clickProbeHoles()}`);
+        }
         this.idleArmed = false;
         this.unschedule(this.onIdleTimeout);
-        if (this.index + 1 < this.queue.length) {
+        if (this.index + 1 < this.beats.length) {
             this.playLine(this.index + 1);
             return;
         }
@@ -1133,6 +1652,12 @@ export class GuideDialogView extends Component {
      */
     private dismissDialog(): void {
         if (this.dialogClosed || this.canAdvance) return;
+        // 探针④：这一下只是把对话条收了 —— **不推进任何步骤**。
+        // 「第一下感觉没反应、第二下才生效」的现场就是这里：孔上的 catcher 先吃掉点击。
+        if (this.clickProbeOn) {
+            console.log(`[guide-click] overlay 收层（不推进）${this.clickProbeFields()}`
+                + ` · ui=${this.clickProbeUI || '-'}`);
+        }
         this.dialogClosed = true;
         this.dialogBox.active = false;
         // 不等下一帧 `placeFocusRing`：这块点击区刚把台词收走，再多留一帧就会白吃一次点击
@@ -1145,10 +1670,27 @@ export class GuideDialogView extends Component {
         this.flushPendingState();
     }
 
+    /**
+     * 播第 `index` 拍：一句台词，或一屏玩家选项。
+     *
+     * 名字沿用 `playLine`：`placeFocusRing`、`onTap` 都按「拍序」调它，
+     * 选项也算一拍（玩家点掉它才继续），只是表现从「换字」变成「出按钮」。
+     */
     private playLine(index: number): void {
         this.index = index;
-        const line = this.queue[index];
-        if (!line) return;
+        const beat = this.beats[index];
+        if (!beat) return;
+        if (beat.kind === 'choice') {
+            // 选项屏不换对话条内容：玩家挑之前，系统那句还留在条上（截图口径：系统说完 → 出选项）。
+            this.showChoices(beat.options);
+            return;
+        }
+        this.hideChoices();
+        this.showLine(beat.line);
+    }
+
+    /** 把一句话铺到对话条上（原「播一句」的全部动作）。 */
+    private showLine(line: GuideDialogLine): void {
         this.nameText.string = line.speaker;
         this.contentText.string = formatGuideContent(line.content);
         this.applyPortrait(line.speaker);
@@ -1156,7 +1698,224 @@ export class GuideDialogView extends Component {
         const portraitVisible = this.portraitNode.active
             && (!!this.portraitSprite.spriteFrame || this.npcNode?.active === true);
         console.log(`[GuideDialog] 播 ${line.id} · ${line.speaker} · 立绘=${portraitVisible ? '显示' : '隐藏'} · ${line.content.length} 字`);
+        this.focusOnLine(line);
         this.armIdleTimer();
+    }
+
+    /**
+     * 逐句换焦点：这一句在台词表里填了 `focusNode` 就把光圈挪过去（空串 = 沿用步骤焦点）。
+     *
+     * 三处必须一起重置，否则孔会停在上一句的位置：
+     * · `focusKey` —— `placeFocusRing` 每帧拿它判「要不要弹提示气泡」；
+     * · `focusTarget` / `focusTransform` —— 旧目标还活着时不重新解析，会一直圈着上一块；
+     * · `focusRetryAt` —— 目标可能晚几帧才出现（弹窗刚开、列表还在铺），节流要当场清零。
+     * 「点击继续」气泡同时收掉：这一句的重点是那块区域，不是「点屏幕」。
+     */
+    private focusOnLine(line: GuideDialogLine): void {
+        const key = line.focusNode;
+        if (!key || key === this.focusKey) return;
+        this.focusKey = key;
+        this.focusTarget = null;
+        this.focusTransform = null;
+        this.focusExtra = NO_FOCUS_EXTRA;
+        this.focusClips.length = 0;
+        this.focusRetryAt = 0;
+        this.tapHintWanted = false;
+        this.tapHint.active = false;
+        this.focusRing.active = false;
+        this.focusHand.active = false;
+        this.resolveFocus();
+    }
+
+    // 玩家选项（用户 2026-12-07：系统说完一句，玩家从几个选项里挑一句，系统再给反馈）
+
+    /** 选项屏正等着玩家点（这时候点空白不推进，也不自动播下一句）。 */
+    private get choicesVisible(): boolean {
+        return !!this.optionLayer && this.optionLayer.active;
+    }
+
+    /**
+     * 摆出一屏选项按钮。
+     *
+     * 三件事和普通台词不同：
+     * ① **不 arm 8s 自动推进** —— 替玩家选一句等于改剧情，宁可等；
+     * ② 「点击继续」小标先藏起来（它在说「点一下就走」，而这里该点的是按钮）；
+     * ③ 按钮层要盖在 Blocker 之上，否则全屏点击区会把按钮的点击吃掉
+     *    （`ensureOptionLayer` 建节点时排到最后一个子节点）。
+     */
+    private showChoices(options: readonly GuideDialogChoice[]): void {
+        if (!options.length) return;
+        const layer = this.ensureOptionLayer();
+        this.syncOptionButtons(options);
+        // 立足线按名字底板顶算（底板凸出框体上沿），右对齐到对话条右边框 —— 左半边整块留给立绘。
+        const anchor = this.choiceAnchorY();
+        const dialogWidth = this.dialogTransform.width;
+        // 一叠按钮取**同一个宽度**（最长那句的宽）：各按自己的字数撑宽会左右都参差
+        //（用户 2026-12-08 第 1 条「回答按钮没对齐」）。右对齐仍按对话条右边框。
+        let width = 0;
+        for (const choice of options) width = Math.max(width, guideOptionButtonWidth(choice.line.content));
+        options.forEach((choice, at) => {
+            const item = this.optionButtons[at];
+            this.setNodeSize(item.node, width, GUIDE_OPTION_BUTTON_HEIGHT);
+            // 文字区留出九宫格左右边框（各 28）的余量；`SHRINK` 靠这个尺寸收敛，写 0 会把字缩没。
+            this.setNodeSize(item.label.node, width - 72, GUIDE_OPTION_BUTTON_HEIGHT - 12);
+            item.node.setPosition(
+                guideOptionButtonX(width, dialogWidth),
+                guideOptionButtonY(at, options.length, anchor),
+                0,
+            );
+            item.label.string = choice.line.content;
+        });
+        layer.active = true;
+        this.tapHint.active = false;
+        this.idleArmed = false;
+        this.unschedule(this.onIdleTimeout);
+        console.log(`[GuideDialog] 选项 ×${options.length}（${options.map(choice => choice.key).join('/')}）`);
+    }
+
+    /** 收起选项层并恢复「点击继续」小标（选完、换步、播下一句都走这里）。 */
+    private hideChoices(): void {
+        if (this.optionLayer && this.optionLayer.active) this.optionLayer.active = false;
+        if (this.tapHint) this.tapHint.active = this.tapHintWanted;
+    }
+
+    /**
+     * 玩家点了某个选项：藏按钮 → 播它指向的系统反馈。
+     *
+     * 反馈播完后**再点一下**才继续（`index` 仍停在选项这一拍，`onTap` 走 `index + 1`），
+     * 和「系统说完一句点一下」是同一个手感。没填 `replyId` 的选项直接跳到下一拍。
+     */
+    private chooseOption(choice: GuideDialogChoice): void {
+        this.hideChoices();
+        if (choice.reply) {
+            this.showLine(choice.reply);
+            return;
+        }
+        if (this.index + 1 < this.beats.length) {
+            this.playLine(this.index + 1);
+            return;
+        }
+        if (this.canAdvance) {
+            this.canAdvance = false;
+            EventMgr.instance.emit(GuideEvent.Advance, { stepId: this.stepId });
+            return;
+        }
+        this.dismissDialog();
+    }
+
+    /** 按钮点击：从 `event.target` 反查是哪一颗（不用闭包，也不给每颗按钮各写一个 handler）。 */
+    private onOptionTap(event: Event): void {
+        const target = event.target as unknown as Node;
+        const hit = this.optionButtons.find(item => item.node === target);
+        if (hit) this.chooseOption(hit.choice);
+    }
+
+    /** 选项层（幂等）：代码建、排在最后一个子节点，保证压在 Blocker / 遮罩之上。 */
+    private ensureOptionLayer(): Node {
+        if (this.optionLayer) {
+            if (this.node.children.indexOf(this.optionLayer) !== this.node.children.length - 1) {
+                this.optionLayer.setSiblingIndex(this.node.children.length - 1);
+            }
+            return this.optionLayer;
+        }
+        const layer = new Node('OptionLayer');
+        layer.layer = Layers.Enum.UI_2D as unknown as number;
+        layer.addComponent(UITransform);
+        layer.active = false;
+        this.node.addChild(layer);
+        this.optionLayer = layer;
+        return layer;
+    }
+
+    /** 按钮数量变了才重建，否则只改文案（选项长什么样由数据决定，节点可复用）。 */
+    private syncOptionButtons(options: readonly GuideDialogChoice[]): void {
+        const layer = this.optionLayer!;
+        if (this.optionButtons.length === options.length) {
+            this.optionButtons.forEach((item, at) => { item.choice = options[at]; });
+            return;
+        }
+        for (const item of this.optionButtons) item.node.destroy();
+        this.optionButtons = options.map((choice, at) => this.createOptionButton(layer, choice, at));
+    }
+
+    /**
+     * 建一颗选项按钮：九宫格底图 + 黑字。
+     *
+     * 底图是登录页那颗亮黄主按钮（`GUIDE_OPTION_BUTTON_FRAME`），`Sprite.Type.SLICED` +
+     * `SizeMode.CUSTOM` 才按宽度拉伸而边角不变形；缺图（没打进包）时只留文字，不挡流程。
+     */
+    private createOptionButton(layer: Node, choice: GuideDialogChoice, at: number): { node: Node; label: Label; choice: GuideDialogChoice } {
+        const node = new Node(`Option_${choice.key || at}`);
+        node.layer = layer.layer;
+        layer.addChild(node);
+        node.addComponent(UITransform).setContentSize(guideOptionButtonWidth(choice.line.content), GUIDE_OPTION_BUTTON_HEIGHT);
+        if (this.optionFrame) {
+            const sprite = node.addComponent(Sprite);
+            sprite.spriteFrame = this.optionFrame;
+            // 九宫格：只重复中段，圆角与黑边保持原样。
+            sprite.type = Sprite.Type.SLICED;
+            sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        }
+        const labelNode = new Node('Label');
+        labelNode.layer = layer.layer;
+        node.addChild(labelNode);
+        labelNode.addComponent(UITransform);
+        const label = labelNode.addComponent(Label);
+        label.string = choice.line.content;
+        label.fontSize = 24;
+        label.lineHeight = 30;
+        // 深棕近黑：亮黄底上比纯黑柔和，和游戏里其它按钮文字同一档。
+        label.color = new Color(56, 32, 8, 255);
+        label.horizontalAlign = Label.HorizontalAlign.CENTER;
+        label.verticalAlign = Label.VerticalAlign.CENTER;
+        label.overflow = Label.Overflow.SHRINK;
+        const button = node.addComponent(Button);
+        button.transition = Button.Transition.SCALE;
+        button.zoomScale = 0.96;
+        node.on(Button.EventType.CLICK, this.onOptionTap, this);
+        return { node, label, choice };
+    }
+
+    /**
+     * 武装 / 撤销双指步（`4-3`）的保底出口。
+     *
+     * `wanted=false` ⇒ 立刻撤干净（换到别的步时，上一步的定时器不能再把新步设成可点推进）。
+     * `wanted=true` ⇒ 同一步**不重置**倒计时：`render` 会被同一步重复调到（弹窗晚到、
+     * 状态重推），每次都重起定时器就等于永远到不了点。
+     */
+    private armPinchSkip(stepId: string, wanted: boolean): void {
+        if (!wanted) {
+            if (this.pinchSkipStep) this.disarmPinchSkip();
+            return;
+        }
+        if (this.pinchSkipStep === stepId) return;
+        this.pinchSkipStep = stepId;
+        this.pinchSkipReady = false;
+        this.unschedule(this.onPinchSkipArmed);
+        this.scheduleOnce(this.onPinchSkipArmed, PINCH_SKIP_ARM_SECONDS);
+        console.log(`[GuideDialog] 双指步 ${stepId} 保底武装 · ${PINCH_SKIP_ARM_SECONDS}s 后点击可继续`);
+    }
+
+    /**
+     * 保底到点：把「点击 = 推进」打开，并补铺一次点击区。
+     *
+     * 这一步原本 `canAdvance=false`（等 `battleZoomed`），`needsFullScreenBlock` 判 false ⇒
+     * 对话条已收起时屏幕上没有任何东西能触发 `onTap`。到点后必须补一次 `layoutBlocker`，
+     * 否则「可以点了」只是状态上的，手上还是点不动。
+     */
+    private readonly onPinchSkipArmed = (): void => {
+        if (!this.pinchSkipStep) return;
+        this.pinchSkipReady = true;
+        // `canAdvance` 到下一次 `render` 之前不会再被重算，这里直接写，让 `onTap` 立刻生效。
+        this.canAdvance = true;
+        this.layoutBlocker();
+        console.log(`[GuideDialog] 双指步 ${this.pinchSkipStep} 保底到点 · 点击屏幕即可继续`);
+    };
+
+    private disarmPinchSkip(): void {
+        this.pinchSkipStep = '';
+        this.pinchSkipReady = false;
+        this.unschedule(this.onPinchSkipArmed);
     }
 
     /**
@@ -1175,34 +1934,105 @@ export class GuideDialogView extends Component {
     private readonly onIdleTimeout = (): void => {
         if (!this.idleArmed) return;
         this.idleArmed = false;
-        console.log(`[GuideDialog] ${IDLE_ADVANCE_SECONDS}s 无人操作，自动推进 · 句 ${this.index + 1}/${this.queue.length}`);
+        console.log(`[GuideDialog] ${IDLE_ADVANCE_SECONDS}s 无人操作，自动推进 · 拍 ${this.index + 1}/${this.beats.length}`);
         this.onTap();
     };
 
     /**
-     * 立绘右边贴住对话框右边框，脚点下沉到对话条后面；尺寸取绿框内含（见 {@link fitGuidePortrait}）。
+     * 立绘贴住对话框左（默认）或右边框，脚点下沉到对话条后面；尺寸取绿框内含（见 {@link fitGuidePortrait}）。
      *
      * 两者都用 `DialogBox` 的**实际**尺寸算，不写死 660/184 —— 对话条改了大小，立绘跟着走。
      * 每帧被 `placeFocusRing` 顺带调用，值没变就别写。
      *
-     * 左右由 {@link portraitSide} 决定：默认站右侧，孔压在右侧时改站左侧（见 `syncPortraitSuppression`）。
+     * 左右由 {@link portraitSide} 决定：默认站左侧（和名字底座同侧），孔压在左侧时改站右侧
+     * （见 `syncPortraitSuppression`）。
      */
     private placePortrait(): void {
         const x = this.portraitSide * this.portraitDropX();
         const foot = this.portraitFoot();
         const pos = this.portraitNode.position;
         if (pos.x !== x || pos.y !== foot) this.portraitNode.setPosition(x, foot, 0);
+        // 名字底板跟着立绘走（用户 2026-12-09 第 2 条：名字、底板贴住角色边缘）。
+        this.placeNamePlate();
     }
 
-    /** 立绘脚点（锚点 0.5/0）的 y：对话条上沿再往下沉 `PORTRAIT_SINK_RATIO`。 */
+    /** 对话条框体上沿（宿主本地 y）；名字底板比它更高，按钮立足线另见 {@link choiceAnchorY}。 */
+    private dialogTopY(): number {
+        return -this.hostTransform.height / 2 + this.dialogWidget.bottom + this.dialogTransform.height;
+    }
+
+    /**
+     * 选项按钮的立足线：对话条上沿与名字底板顶取**高者**。
+     *
+     * 名字底板在 prefab 里挂在对话条中心上方（2026-12-07：y=97、高 54、锚点 0.5 ⇒
+     * 比框体上沿高出 32px），按钮若从框体上沿往上排，最下面那颗正好压住说话人名字
+     * （用户截图：第二颗按钮盖住「卡牌系统」）。
+     */
+    private choiceAnchorY(): number {
+        const dialogTop = this.dialogTopY();
+        const plate = this.namePlateTransform;
+        if (!plate) return dialogTop;
+        const overhang = plate.node.position.y + plate.height * (1 - plate.anchorY)
+            - this.dialogTransform.height / 2;
+        return dialogTop + Math.max(0, overhang);
+    }
+
+    /**
+     * 立绘脚点（锚点 0.5/0）的 y：对话条上沿再往下沉 `PORTRAIT_SINK_RATIO`。
+     *
+     * 2026-12-09：12-07 那次「整体上抬 50px」撤掉了 —— 角色下移 50px，只露半身
+     * （旧公式 `… + PORTRAIT_RISE_PX`，常量已删；要再调就动这里）。
+     */
     private portraitFoot(): number {
-        const dialogTop = -this.hostTransform.height / 2 + this.dialogWidget.bottom + this.dialogTransform.height;
-        return dialogTop - this.portraitDisplayHeight * PORTRAIT_SINK_RATIO;
+        return this.dialogTopY() - this.portraitDisplayHeight * PORTRAIT_SINK_RATIO;
     }
 
-    /** 立绘右对齐时相对屏幕中线的横向距离（`portraitSide` 乘它得到实际 x）。 */
+    /** 立绘贴边时相对屏幕中线的横向距离（`portraitSide` 乘它得到实际 x）。 */
     private portraitDropX(): number {
-        return this.dialogTransform.width / 2 - this.portraitDisplayWidth / 2 - PORTRAIT_RIGHT_INSET;
+        return this.dialogTransform.width / 2 - this.portraitDisplayWidth / 2 - PORTRAIT_SIDE_INSET;
+    }
+
+    /**
+     * 名字底板 / 名字文本贴住立绘边缘（用户 2026-12-09 第 2 条）。
+     *
+     * 站位由 {@link placePortrait} 决定：立绘站左侧 ⇒ 底板左缘压到立绘右缘；让到右侧 ⇒
+     * 镜像贴左缘。这句说话人没配立绘、或立绘被孔挡住收起 ⇒ 两者回 prefab 原位。
+     *
+     * 底板与文字在 prefab 里同一个 x（-74.6），所以只算一次目标、按**差值**平移文字，
+     * 不各算各的 —— 否则改一次口径两行字就错位。
+     *
+     * 逐帧被 `placePortrait` 调，值没变就什么都不写（卡库/引导层都是逐帧跑）。
+     */
+    private placeNamePlate(): void {
+        const plate = this.namePlateTransform;
+        if (!plate) return;
+        const plateNode = plate.node;
+        if (this.namePlateHomeX === null) this.namePlateHomeX = plateNode.position.x;
+        const homeX = this.namePlateHomeX;
+        const x = this.namePlateHugX(plate.width) ?? homeX;
+        const platePos = plateNode.position;
+        if (platePos.x !== x) plateNode.setPosition(x, platePos.y, platePos.z);
+        const label = this.nameLabelNode;
+        if (!label) return;
+        if (this.nameLabelHomeX === null) this.nameLabelHomeX = label.position.x;
+        const labelX = this.nameLabelHomeX + (x - homeX);
+        const labelPos = label.position;
+        if (labelPos.x !== labelX) label.setPosition(labelX, labelPos.y, labelPos.z);
+    }
+
+    /**
+     * 名字底板中心的 x：有立绘时贴它右缘（默认左侧）/ 左缘（让到右侧），没有就 `null`（回原位）。
+     *
+     * 左右两侧的算法互为镜像，留白取同一个 `NAME_PLATE_HUG_INSET_PX`。
+     */
+    private namePlateHugX(plateWidth: number): number | null {
+        if (!this.portraitShown || this.portraitSuppressed) return null;
+        if (!(this.portraitDisplayWidth > 0)) return null;
+        const half = this.portraitDisplayWidth / 2;
+        const center = this.portraitSide * this.portraitDropX();
+        return this.portraitSide < 0
+            ? center + half - NAME_PLATE_HUG_INSET_PX + plateWidth / 2
+            : center - half + NAME_PLATE_HUG_INSET_PX - plateWidth / 2;
     }
 
     /**
@@ -1246,10 +2076,10 @@ export class GuideDialogView extends Component {
             this.portraitDisplayWidth = width;
             this.portraitDisplayHeight = height;
             this.portraitShown = true;
-            // 上一句可能正被「挡孔」压着 / 让到左边，换图后先站回右侧，这一帧末尾的
+            // 上一句可能正被「挡孔」压着 / 让到别处，换图后先站回默认侧（左），这一帧末尾的
             // `placeFocusRing` 会重判（重判之后才轮到「换边 / 收起」）。
             this.portraitSuppressed = false;
-            this.portraitSide = 1;
+            this.portraitSide = PORTRAIT_DEFAULT_SIDE;
             this.placePortrait();
             return;
         }
@@ -1262,7 +2092,7 @@ export class GuideDialogView extends Component {
         npc.active = true;
         this.portraitShown = true;
         this.portraitSuppressed = false;
-        this.portraitSide = 1;
+        this.portraitSide = PORTRAIT_DEFAULT_SIDE;
         // 骨骼节点只建一次，但宿主宽度可能变化，显示尺寸每次都要重算。
         this.fitNpc();
         this.placePortrait();
@@ -1277,15 +2107,15 @@ export class GuideDialogView extends Component {
         // 这一句本来就没有立绘 ⇒ 遮挡判定直接跳过（`syncPortraitSuppression` 看 `portraitShown`）。
         this.portraitShown = false;
         this.portraitSuppressed = false;
-        this.portraitSide = 1;
+        this.portraitSide = PORTRAIT_DEFAULT_SIDE;
     }
 
     /**
      * 立绘避让焦点孔（每帧由 `placeFocusRing` 末尾调）。
      *
      * 三级让位，**能不收就不收**（用户 2026-11-18 第 25 条：升级卡牌这段 NPC 形象整个丢了）：
-     * ① 右侧站得下就站右侧（默认位置）；
-     * ② 右侧压到孔 ⇒ 换到左侧站（6-3 的「升级」按钮就在右下，换边即可）；
+     * ① 默认侧（左，2026-12-07 起）站得下就站那儿；
+     * ② 默认侧压到孔 ⇒ 换到另一侧（5-2/5-3 的「升级」按钮在右下，换到右边即可）；
      * ③ 两侧都压 ⇒ 才收起来（此时立绘确实没有落脚处）。
      *
      * 什么时候不参与判定：
@@ -1298,12 +2128,15 @@ export class GuideDialogView extends Component {
     private syncPortraitSuppression(focusVisible: boolean, halfWidth: number, halfHeight: number): void {
         if (!this.portraitShown) return;
         if (!focusVisible || !this.usesFocusHole()) {
-            this.applyPortraitPlacement(1, false);
+            this.applyPortraitPlacement(PORTRAIT_DEFAULT_SIDE, false);
             return;
         }
-        if (!this.portraitHitsFocus(halfWidth, halfHeight, 1)) this.applyPortraitPlacement(1, false);
-        else if (!this.portraitHitsFocus(halfWidth, halfHeight, -1)) this.applyPortraitPlacement(-1, false);
-        else this.applyPortraitPlacement(this.portraitSide, true);
+        const otherSide: 1 | -1 = PORTRAIT_DEFAULT_SIDE === 1 ? -1 : 1;
+        if (!this.portraitHitsFocus(halfWidth, halfHeight, PORTRAIT_DEFAULT_SIDE)) {
+            this.applyPortraitPlacement(PORTRAIT_DEFAULT_SIDE, false);
+        } else if (!this.portraitHitsFocus(halfWidth, halfHeight, otherSide)) {
+            this.applyPortraitPlacement(otherSide, false);
+        } else this.applyPortraitPlacement(this.portraitSide, true);
     }
 
     /** 落地一次摆放决定：左右位 / 收不收，值没变就什么都不写（这个函数逐帧被调）。 */

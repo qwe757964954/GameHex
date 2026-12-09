@@ -23,8 +23,10 @@ export const MT_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     btnGo: 'maintask/mt_detail_btn',
 
     // 主线任务入口 HUD
-    /** 入口底图（九宫）。 */
-    entryBg: 'maintask/mt_entry_bg',
+    /** 入口底图（整图直铺：左绿块 + 右深灰条，不是九宫）。 */
+    entryBg: 'maintask/mt_entry_tab',
+    /** 入口图标（笔记 + 铅笔，48×44，画在左绿块里）。 */
+    entryIcon: 'maintask/mt_entry_icon',
     /** 宝箱装饰（无九宫）。 */
     chest: 'maintask/mt_chest',
 });
@@ -33,7 +35,6 @@ export const MT_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
 export const MT_ART_SLICED: ReadonlySet<string> = new Set<string>([
     'valueBg',
     'panelWindow',
-    'entryBg',
 ]);
 
 /** 平铺图：本模块没有；空集合仍要保留（生成器内核缺这个常量会 throw）。 */

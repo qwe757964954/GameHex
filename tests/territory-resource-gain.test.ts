@@ -1,3 +1,4 @@
+import * as territoryViewUtilSandbox from '../assets/script/app/territory/view/TerritoryViewUtil';
 import { strict as assert } from 'node:assert';
 import * as territoryMapZoomModule from '../assets/script/app/territory/model/TerritoryMapZoom';
 import { existsSync, readFileSync } from 'node:fs';
@@ -922,7 +923,13 @@ function loadBurstModule(): Record<string, unknown> {
             // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：本夹具不演这段，给个空壳即可。
             if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
         if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
-            throw new Error(`Unexpected dependency: ${id}`);
+                        if (id === './TerritoryCameraRig') {
+                return { TerritoryCameraRig: class { isActive = false; capture() { this.isActive = true; } apply() {} restore() { this.isActive = false; } } };
+            }
+            if (id === './TerritoryViewUtil') return territoryViewUtilSandbox;
+            if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
+            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class {} };
+            if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class {} };throw new Error(`Unexpected dependency: ${id}`);
         },
     });
     burstModule = moduleExports;

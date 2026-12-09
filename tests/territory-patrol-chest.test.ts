@@ -283,20 +283,21 @@ test('野怪宝箱不画宝箱外观：只留地块状态色 + 未解锁价格�
         '普通宝箱仍挂体力气泡（同屏唯一那只就是它）');
 });
 
-test('章节 1 起始格旁那 4 格巡逻宝箱，前置 347 一解锁就算可操作', () => {
+test('章节 1 起始格旁那 4 格巡逻宝箱，前置 327 一解锁就算可操作', () => {
     const source = JSON.parse(readFileSync('assets/resources/config/territory-maps/chapter_01.json', 'utf8'));
     const map = configureTerritoryMap(source);
     const progress = new TerritoryProgress(map);
-    // 起始格 367 → 348 → 347：巡逻组 `patrolChest_155` 的前置就是 347。
+    // 起始格 367 → 348 → 347 → 327：巡逻组 `patrolChest_155` 的前置已经挪到 327（关卡格，要先通关）。
     progress.markCellsUnlocked([367, 348, 347]);
+    progress.markCellPassed(327);
     const revealed = territoryRevealedCells(map, progress);
     const patrolCells = map.sites
-        .filter(site => site.type === 'patrolChest' && site.unlock.requiredCells.includes(347))
+        .filter(site => site.type === 'patrolChest' && site.unlock.requiredCells.includes(327))
         .map(site => site.cellId);
     assert.deepEqual(patrolCells.slice().sort((a, b) => a - b), [346, 366, 368, 387],
         '配置真源：这一片就是 346/366/368/387（截图里围着起始格的 4 个「10」）');
     for (const cellId of patrolCells) {
-        assert.ok(revealed.includes(cellId), `cell ${cellId} 应随前置 347 一起揭示`);
+        assert.ok(revealed.includes(cellId), `cell ${cellId} 应随前置 327 一起揭示`);
     }
     assert.equal(isTerritoryChestActionable({ map, progress, siteOpenableCells: patrolCells }, 346), true,
         '前置满足后点下去要能翻地，而不是静默 return');

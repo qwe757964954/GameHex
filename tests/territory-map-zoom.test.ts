@@ -275,10 +275,11 @@ test('★★放大态的全解锁散场：镜头基准取起演那一刻的节�
     // 用户 2026-12-07 口径：「1.2 倍全解锁不动」= 散场演完仍在玩家当前的倍率上，
     // **不要**复原成设计尺寸（1）。成立的两个前提都在源码里，缺一条就会漂。
     const body = VIEW.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-    assert.match(body, /baseScale: this\.node\.scale\.clone\(\)/,
+    const rig = readFileSync('assets/script/app/territory/view/TerritoryCameraRig.ts', 'utf8');
+    assert.match(rig, /baseScale: layer\.scale\.clone\(\)/,
         '基准必须记起演那一刻的 scale（里面已经含着玩家倍率），不能记 1');
-    assert.match(body, /node\.setScale\(base\.baseScale\.x \* k/, '镜头倍率乘在这份基准上，k 回到 1 就回到起演值');
-    assert.match(body, /this\.node\.setScale\(base\.baseScale\.x, base\.baseScale\.y, base\.baseScale\.z\)/,
+    assert.match(rig, /layer\.setScale\(base\.baseScale\.x \* k/, '镜头倍率乘在这份基准上，k 回到 1 就回到起演值');
+    assert.match(rig, /layer\.setScale\(base\.baseScale\.x, base\.baseScale\.y, base\.baseScale\.z\)/,
         '收工原样还回去 ⇒ 1.2 起演、1.2 收工');
     // 目标倍率不能被散场顺手清零：让位只停写 scale，不改 `mapZoom`，
     // 演完 `writeZoomTransform` 再对齐时仍写回玩家那份。

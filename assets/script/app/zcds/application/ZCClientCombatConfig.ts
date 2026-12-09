@@ -4,6 +4,7 @@ import { lineupAttackTotal } from '../../card/CardLineupPower';
 import { buildCardLevelUpTable } from '../../card/CardUpgradeCost';
 import { type IZCBattleBuildingLevels, type IZCBattleWallIds, type ZCBattleHero, type ZCBattleHeroAttrs, type ZCBattleHeroModifier, type ZCBattleStart, type ZCBattleUnit, battleBuffRatio, ZC_BATTLE_BUILDING_IDS, ZC_BATTLE_RATE_KEYS, ZC_BATTLE_UNIT_TYPE } from '../../battle/BattleStartModel';
 import { findCatalogCard, type ZCDeckCard } from '../model/ZCCombatCatalog';
+import { ZC_WALL_MODIFIER_ATTRIBUTES } from '../model/ZCModifierEngine';
 import { ownersForPlayerCount, ZCOwner, ZCPlayerCount, type ZCSection, ZCCityMode } from '../model/ZCMapConfig';
 import { captureZCMatchConfig, type IZCBattleRates, type IZCWallSkills, type ZCMatchConfig, type ZCMatchMap } from '../model/ZCMatchConfig';
 import { type ZCCompiledModifierLoadout, compileZCCampGemLoadouts, compileZCCombatBuild, getZCModifierCatalogs, selectZCSkillPlans, type ZCModifierCatalogs } from '../model/ZCModifierRuntime';
@@ -387,8 +388,11 @@ function compileOwnerLoadouts(
         }
     }
     if (unit?.modifyIds?.length) {
-        const { wallModifierIds } = ZC_RUNTIME_CONFIG.snapshot;
-        const campModifierIds = unit.modifyIds.filter(id => !wallModifierIds?.has(id));
+        const { wallModifierIds, towerSkillModifierIds } = ZC_RUNTIME_CONFIG.snapshot;
+        //  协议字段叫「宝石修改器」，实际会混入塔防技能与主公技；这两类不属于阵营宝石，不能按宝石属性编译。
+        const campModifierIds = unit.modifyIds.filter(id => (
+            !wallModifierIds?.has(id) && !towerSkillModifierIds?.has(id)
+        ));
         const targetUnitIds = new Set(heroes.map((hero) => String(hero.heroId)));
         loadouts.push(...compileZCCampGemLoadouts(campModifierIds, targetUnitIds, config.units, catalogs));
     }
@@ -465,11 +469,11 @@ function compileOwnerWallSkills(unit: ZCBattleUnit | undefined, heroes: readonly
                 const raw = attrs[key];
                 return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? raw : undefined;
             };
-            hpPct += value('城墙生命值提升百分比') ?? 0;
-            damageReductionPct += value('城墙受到伤害降低') ?? 0;
-            burstPct += value('死亡爆炸伤害百分比') ?? 0;
-            reflectChancePct += value('城墙反伤概率') ?? 0;
-            reflectDamagePct += value('城墙反弹伤害百分比') ?? 0;
+            hpPct += value(ZC_WALL_MODIFIER_ATTRIBUTES.hpPct) ?? 0;
+            damageReductionPct += value(ZC_WALL_MODIFIER_ATTRIBUTES.damageReductionPct) ?? 0;
+            burstPct += value(ZC_WALL_MODIFIER_ATTRIBUTES.burstPct) ?? 0;
+            reflectChancePct += value(ZC_WALL_MODIFIER_ATTRIBUTES.reflectChancePct) ?? 0;
+            reflectDamagePct += value(ZC_WALL_MODIFIER_ATTRIBUTES.reflectDamagePct) ?? 0;
         }
     }
     if (!(hpPct || damageReductionPct || burstPct || reflectChancePct)) return undefined;
@@ -490,7 +494,8 @@ function compileOwnerWallSkills(unit: ZCBattleUnit | undefined, heroes: readonly
                 levelAttrs: resolveCardLevelAttrs(levelUp, card.id, level),
             }];
         });
-        burstDamage = Math.round(lineupAttackTotal(inputs, parseGrowthRows((tables?.pvpUnitGrowth ?? []) as unknown as readonly IRefpvpUnitGrowth[])) * burstPct / 100);
+        const growthRows = (tables?.pvpUnitGrowth ?? []) as unknown as Parameters<typeof parseGrowthRows>[0];
+        burstDamage = Math.round(lineupAttackTotal(inputs, parseGrowthRows(growthRows)) * burstPct / 100);
     }
     const radius = runtime.legacySkillEffects?.attributes['死亡爆炸范围'];
     // skillAttr 的爆炸范围每 130 单位对应一格。
@@ -587,12 +592,22 @@ export function buildZCClientCombatConfig(
             || !(unit.artifactLevel > 0) || !config.rules.carriedArtifacts?.[unit.artifactId]) continue;
         aiArtifactIds[owner] = unit.artifactId;
     }
+    // 本方神器**不**并进 `aiArtifactIds`：那张表是「AI 自动施放队列」的输入，`ZCGameModel.aiArtifactFor`
+    // 显式把 Player 排除在外；塞进去只会被模型当敌方处理。单独一个字段，战斗建屏时判 HUD 显隐。
+    // 没有服务端席位数据（`usesServerRoster=false`）时保留原值（通常是 `undefined`）—— 不能直接写 0，
+    // 那会把单机/自选局的神器按钮一起关掉。
+    const playerUnit = rosterContext.unitsByOwner[ZCOwner.Player];
+    const playerArtifactId = rosterContext.usesServerRoster
+        ? (playerUnit && playerUnit.artifactLevel > 0 && playerUnit.artifactId > 0
+            && config.rules.carriedArtifacts?.[playerUnit.artifactId] ? playerUnit.artifactId : 0)
+        : config.playerArtifactId;
     const playerDeck = ownerDecks.player ?? config.playerDeck;
     const enemyDeck = ownerDecks.enemy ?? config.enemyDeck;
     return {
         config: captureZCMatchConfig(Object.assign({}, config, {
             map: battleMapOf(config, battle, selfRoleId), playerDeck, enemyDeck, ownerDecks, modifiers, ownerRates,
             aiArtifactIds: rosterContext.usesServerRoster ? aiArtifactIds : config.aiArtifactIds,
+            ...(playerArtifactId === undefined ? {} : { playerArtifactId }),
             ...(captainSpawnSeconds === undefined ? {} : { captainSpawnSeconds }),
             ownerBuildingLevels: Object.keys(ownerBuildingLevels).length ? ownerBuildingLevels : undefined,
             ownerWallIds: rosterContext.usesServerRoster ? ownerWallIds : config.ownerWallIds,

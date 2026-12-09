@@ -263,7 +263,10 @@ test('奖励光带在列表绑定和贴图到达时准备，逐帧原地清理',
 test('关面板 / 换格子把数字过渡态清干净（不然下次打开带着半截数字和光带）', () => {
     assert.match(PANEL_SRC, /private clearNumberFx\(\): void \{/);
     assert.match(PANEL_SRC, /this\.clearNumberFx\(\);/);
-    assert.match(PANEL_SRC, /if \(this\.content && this\.content\.cellId !== content\.cellId\) this\.clearNumberFx\(\);/);
+    // 2026-12-08：换格那支从单行 `if (...) this.clearNumberFx();` 扩成块语句
+    // （同一处还要收掉守护怪属性浮层），判据放宽成「换格判据后面紧跟清过渡」。
+    assert.match(PANEL_SRC,
+        /this\.content\.cellId !== content\.cellId\) \{[\s\S]{0,300}?this\.clearNumberFx\(\);/);
 });
 
 test('★★数字弹跳只动缩放、弹完必归 1（池化节点不许带着 1.2 去下一张卡）', () => {

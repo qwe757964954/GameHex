@@ -50,6 +50,18 @@ async function makeHost(currentTab = 3) {
             if (name.endsWith('/ComponentController')) return componentControllerModule(context);
             if (name.endsWith('/MainTabController')) return { MainTabController };
             if (name.endsWith('/MainTabModel')) return { MainTab };
+            // 回城 / 快速寻敌那条链订阅「领地页已挂载」；本文件只关心底栏切页。
+            if (name.endsWith('/TerritoryEvents')) return {
+                TerritoryViewEvent: { Presented: 'presented' },
+                TerritoryUiEvent: { Intent: 'territory-intent' },
+                TerritoryIntent: { FocusLevel: 'focusLevel' },
+            };
+            // 底栏功能锁：表没热 ⇒ 锁态不更新（本文件不测解锁，只要桩可调用）。
+            if (name.endsWith('/MainFeatureAccess')) return {
+                watchBattleLevel: () => () => {},
+                queryFeatureLocksSync: () => null,
+                FEATURE_OPEN_TABLE: 'open',
+            };
             if (name.endsWith('/CardRepository')) return { cardRepository: {
                 prefetchHeroInfos() {}, loadArtConfig: async () => ({}), loadLineupSnapshot: () => null,
             } };

@@ -6023,6 +6023,7 @@
         defenseHp: number;
         pos: number;
         buildLevel: number;
+        buildSkin?: (number|null);
     }
 
     
@@ -6562,6 +6563,214 @@
 
     
 
+    declare enum CmdRankMatchTargetType {
+        RANK_MATCH_TARGET_REAL = 1,
+        RANK_MATCH_TARGET_NPC = 2
+    }
+
+    declare enum CmdRankMatchReportType {
+        RANK_MATCH_REPORT_ATTACK = 1,
+        RANK_MATCH_REPORT_DEFEND = 2
+    }
+
+    declare class CmdRankMatchDefenseInfo {
+        heroIds?: (number[]|null);
+        artifactId?: (number|null);
+        artifactLevel?: (number|null);
+        wallLevel?: (number|null);
+        power?: (Long|null);
+    }
+
+    
+
+    declare class CmdRankMatchData {
+        point: number;
+        rank: number;
+        gradeId: number;
+        titleId: number;
+        seasonId: number;
+        seasonEndTime: Long;
+        bestRank: number;
+        unlocked: boolean;
+        winCount: number;
+        loseCount: number;
+        challengeLeft: number;
+        defense?: (CmdRankMatchDefenseInfo|null);
+    }
+
+    
+
+    declare class CmdRankMatchTarget {
+        slot: number;
+        type: number;
+        uid?: (string|null);
+        name: string;
+        avatar?: (Long|null);
+        headFrame?: (Long|null);
+        gradeId: number;
+        point: number;
+        attack: Long;
+        power: Long;
+        expectScore: number;
+        canChallenge: boolean;
+    }
+
+    
+
+    declare class CmdRankMatchRankItem {
+        uid: Long;
+        name: string;
+        avatar?: (Long|null);
+        gradeId: number;
+        point: number;
+        rank: number;
+    }
+
+    
+
+    declare class CmdRankMatchBattleResultInfo {
+        scoreDelta: number;
+        basePoint: number;
+        targetType: number;
+        newPoint: number;
+        newRank: number;
+        rankChange: number;
+        newGradeId: number;
+        isPromote: boolean;
+        firstReward?: (CmdGoods[]|null);
+        isUnlockFormal: boolean;
+    }
+
+    
+
+    declare class CmdRankMatchReport {
+        reportId: string;
+        type: number;
+        oppUid?: (string|null);
+        oppName: string;
+        oppAvatar?: (Long|null);
+        oppGradeId: number;
+        oppAttack: Long;
+        result: number;
+        scoreDelta: number;
+        rankBefore: number;
+        rankAfter: number;
+        replayId?: (string|null);
+        createTime: Long;
+    }
+
+    
+
+    declare class CmdRankMatchSeasonInfo {
+        seasonId: number;
+        seasonEndTime: Long;
+        lastSeasonRank: number;
+        lastSeasonGradeId: number;
+        nextDailySettleTime: Long;
+    }
+
+    
+
+    declare class CmdRankMatchSlotTarget {
+        slot: number;
+        target?: (CmdRankMatchTarget|null);
+    }
+
+    
+
+    declare class CmdRankMatchInfoReqMsg {
+    }
+
+    
+
+    declare class CmdRankMatchInfoRspMsg {
+        info: CmdRankMatchData;
+    }
+
+    
+
+    declare class CmdRankMatchRankListReqMsg {
+        page: number;
+        size: number;
+    }
+
+    
+
+    declare class CmdRankMatchRankListRspMsg {
+        rankList?: (CmdRankMatchRankItem[]|null);
+        myRank: CmdRankMatchRankItem;
+    }
+
+    
+
+    declare class CmdRankMatchListReqMsg {
+        refresh?: (boolean|null);
+    }
+
+    
+
+    declare class CmdRankMatchListRspMsg {
+        targets?: (CmdRankMatchTarget[]|null);
+        batchVersion: number;
+        freeRefreshLeft: number;
+        costRefresh: number;
+        challengeLeft: number;
+    }
+
+    
+
+    declare class CmdRankMatchReportReqMsg {
+        type: number;
+        page: number;
+        size: number;
+    }
+
+    
+
+    declare class CmdRankMatchReportRspMsg {
+        reports?: (CmdRankMatchReport[]|null);
+    }
+
+    
+
+    declare class CmdRankMatchSeasonInfoReqMsg {
+    }
+
+    
+
+    declare class CmdRankMatchSeasonInfoRspMsg {
+        info: CmdRankMatchSeasonInfo;
+    }
+
+    
+
+    declare class CmdRankMatchGradeUpBroMsg {
+        oldGradeId: number;
+        newGradeId: number;
+        isGroupUp: boolean;
+    }
+
+    
+
+    declare class CmdRankMatchFormalUnlockBroMsg {
+        rank: number;
+    }
+
+    
+
+    declare class CmdRankMatchRefreshBroMsg {
+        changed?: (CmdRankMatchSlotTarget[]|null);
+        npcTargets?: (CmdRankMatchSlotTarget[]|null);
+    }
+
+    
+
+    declare class CmdRankMatchInvalidateBroMsg {
+        batchVersion: number;
+    }
+
+    
+
     declare enum MessageId {
         CmdTakeDayChallengeActRewardRspMsg = 1731012380,
         CmdTakeDayActProgressRewardRspMsg = 381806326,
@@ -6754,6 +6963,11 @@
         CmdPvpTreasureInfoListRspMsg = 1161786350,
         CmdPvpTreasureUpLevelRspMsg = 256551731,
         CmdPvpTreasureUpStarRspMsg = 1135289359,
+        CmdRankMatchInfoRspMsg = 1010837840,
+        CmdRankMatchRankListRspMsg = 1716844436,
+        CmdRankMatchListRspMsg = 171208352,
+        CmdRankMatchReportRspMsg = 1229303542,
+        CmdRankMatchSeasonInfoRspMsg = 2097571149,
         CmdGetRankRspMsg = 345265589,
         CmdGetChapterFirstPassListRspMsg = 518424945,
         CmdGetChapterFirstPassRewardRspMsg = 1035774786,
@@ -7002,6 +7216,8 @@ declare type EnumProtoName =
 | "CmdUnionPosition"
 | "CmdUnionActType"
 | "CmdBattleTokenType"
+| "CmdRankMatchTargetType"
+| "CmdRankMatchReportType"
 | "MessageId"
 
 declare type MessageProtoName =
@@ -7947,6 +8163,28 @@ declare type MessageProtoName =
 | "CmdPvpTreasureUpLevelRspMsg"
 | "CmdPvpTreasureUpStarReqMsg"
 | "CmdPvpTreasureUpStarRspMsg"
+| "CmdRankMatchDefenseInfo"
+| "CmdRankMatchData"
+| "CmdRankMatchTarget"
+| "CmdRankMatchRankItem"
+| "CmdRankMatchBattleResultInfo"
+| "CmdRankMatchReport"
+| "CmdRankMatchSeasonInfo"
+| "CmdRankMatchSlotTarget"
+| "CmdRankMatchInfoReqMsg"
+| "CmdRankMatchInfoRspMsg"
+| "CmdRankMatchRankListReqMsg"
+| "CmdRankMatchRankListRspMsg"
+| "CmdRankMatchListReqMsg"
+| "CmdRankMatchListRspMsg"
+| "CmdRankMatchReportReqMsg"
+| "CmdRankMatchReportRspMsg"
+| "CmdRankMatchSeasonInfoReqMsg"
+| "CmdRankMatchSeasonInfoRspMsg"
+| "CmdRankMatchGradeUpBroMsg"
+| "CmdRankMatchFormalUnlockBroMsg"
+| "CmdRankMatchRefreshBroMsg"
+| "CmdRankMatchInvalidateBroMsg"
 | "ClientCmdData"
 | "CmdCache"
 | "CmdCacheField"
@@ -8253,6 +8491,11 @@ declare type ReqMsgProtoName =
 | "CmdPvpTreasureInfoListReqMsg"
 | "CmdPvpTreasureUpLevelReqMsg"
 | "CmdPvpTreasureUpStarReqMsg"
+| "CmdRankMatchInfoReqMsg"
+| "CmdRankMatchRankListReqMsg"
+| "CmdRankMatchListReqMsg"
+| "CmdRankMatchReportReqMsg"
+| "CmdRankMatchSeasonInfoReqMsg"
 
 declare interface protoCacheGen{CmdActivity:{c:CmdActivity, c_k:CmdActivity_Key}
 CmdRole:{c:CmdRole, c_k:CmdRole_Key}

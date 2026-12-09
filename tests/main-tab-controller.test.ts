@@ -65,10 +65,9 @@ test('tab controller merges repeats, discards stale loads, preserves old page af
     assert.equal(h.requests[1].scope.disposed, true);
 });
 
-test('challenge and alliance stay locked; invalid targets do not cancel a valid load', async () => {
+test('locked alliance and invalid targets do not cancel a valid load', async () => {
     const h = harness();
     const loading = h.controller.switchTab(MainTab.Territory);
-    await h.controller.switchTab(MainTab.Challenge);
     await h.controller.switchTab(MainTab.Alliance);
     await h.controller.switchTab(99);
     assert.equal(h.requests.length, 1, '未开放 / 无效的页签不该发起资源加载');
@@ -82,6 +81,20 @@ test('challenge and alliance stay locked; invalid targets do not cancel a valid 
     h.controller.dispose();
     EventMgr.instance.emit(MainTabEvent.Select, { tab: MainTab.Shop });
     assert.deepEqual(h.reported, [6]);
+});
+
+test('challenge click loads and selects AdventurePage through the existing main tabs', async () => {
+    const h = harness();
+    EventMgr.instance.emit(MainTabEvent.Select, { tab: MainTab.Challenge });
+    assert.equal(h.requests.length, 1);
+    assert.equal(h.requests[0].path, 'ui/adventure/AdventurePage');
+    assert.equal(h.requests[0].bundle, MAIN_PAGES_BUNDLE);
+    const page = { name: 'adventure' };
+    h.requests[0].resolve(page);
+    await h.controller.switchTab(MainTab.Challenge);
+    assert.deepEqual(h.shown, [page]);
+    assert.deepEqual(h.selected, [MainTab.Challenge]);
+    h.controller.dispose();
 });
 
 test('role is unlocked and loads its own main-pages prefab', async () => {

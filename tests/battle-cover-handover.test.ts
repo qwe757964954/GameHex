@@ -11,7 +11,7 @@
  *  ② 匹配页在**自己底下**重建同一屏云（第 0 个子节点），并把待机步进接上；
  *  ③ 匹配成功后：先瞬间关界面、等战场资源、切场景后再散云。
  *
- * 行为判据在 `territory-battle-intro.test.ts`（`setBaseStep` / `startRelease` / `tick`）与
+ * 行为判据在 `territory-battle-intro.test.ts`（`setBaseStep` / `apply` / `step` / `dispose`）与
  * `matching-controller.test.ts`（交接时序）；这里只钉"接线有没有接上"。
  */
 import assert from 'node:assert/strict';
@@ -37,18 +37,18 @@ test('★★★领地普通关不许自己散场：回包一到就把云交给�
     const handover = MAIN.slice(MAIN.indexOf('private isCoverHandover'), MAIN.indexOf('private commitBattleNav'));
     assert.ok(handover.includes("mode === 'match'"), '交接判据必须按 mode');
     assert.ok(handover.includes('battleParams'), '没有 battleParams 就没法让匹配页去发开战');
-    // `hold` 段里，交接分支必须排在"等战场资源"之前 —— 排在后面就永远轮不到（`match` 没有战场预加载）
-    const hold = MAIN.slice(MAIN.indexOf("if (intro.phase === 'hold')"), MAIN.indexOf("intro.phase === 'in'") > 0 ? MAIN.indexOf("if (intro.phase === 'in')") : undefined);
-    const handoverAt = hold.indexOf('isCoverHandover');
-    const waitAt = hold.indexOf('intro.waited');
-    assert.ok(handoverAt > 0, 'hold 段里没有交接分支');
-    assert.ok(waitAt > 0, 'hold 段里找不到等资源那段（判据本身过期了）');
+    // 交接判定交给纯状态机（`isHandover` 入参），页面只按返回值分流。
+    const step = MAIN.slice(MAIN.indexOf('stepTerritoryBattleIntro(intro'), MAIN.indexOf('private startBattleIntro'));
+    assert.ok(step.includes('isHandover:'), '没把交接判据交给状态机');
+    const handoverAt = step.indexOf('if (result.handover)');
+    const waitAt = step.indexOf('result.timedOutReady');
+    assert.ok(handoverAt > 0, '没有交接出口');
+    assert.ok(waitAt > 0, '找不到等资源那段（判据本身过期了）');
     assert.ok(handoverAt < waitAt, '交接必须排在"等目标页资源"之前');
-    const branch = hold.slice(handoverAt, hold.indexOf('this.abandonBattleIntro()'));
-    assert.ok(branch.includes('this.commitBattleNav(intro.nav)'), '交接要直接跳走去匹配');
+    const branch = step.slice(handoverAt, step.indexOf('this.abandonBattleIntro()'));
+    assert.ok(branch.includes('this.commitBattleNav(nav)'), '交接要直接跳走去匹配');
     // 交接这一段从头到尾不许碰 `phase`：进了 `in` 就是旧的"先散场再跳"。
-    // （判据取到 `abandonBattleIntro()` 为止 —— 再往后就是"等资源 → 散场"那条老路。）
-    assert.ok(!branch.includes("phase = 'in'"), '⚠️ 交接这条路**不许**进 in 段（那就是旧的"先散再跳"）');
+    assert.ok(!branch.includes('TerritoryBattleIntroPhase.In'), '⚠️ 交接这条路**不许**进 in 段');
 });
 
 test('★★★交接必须把待机步进带过去，否则切流程那一帧整屏云会换一次脸', () => {
@@ -90,7 +90,7 @@ test('★★★云必须被搬出匹配页：留在页里就活不过 navigate�
     const body = handOver.slice(0, handOver.indexOf('\n    }\n'));
     assert.ok(body.includes('TerritoryBattleCoverOverlay.create'), '没有把云交给跨流程宿主');
     assert.ok(body.includes('this.cover = null'), '所有权没转交（dispose 会把云一起销毁）');
-    assert.match(COMPOSITION, /private onHandoff\([^)]*\): void \{[\s\S]*?this\.handOverCover\(mounted\.page\.node\)/);
+    assert.match(COMPOSITION, /private onHandoff\([^)]*\): void \{[\s\S]*?this\.handOverCover\(mounted\.page\)/);
     // dispose 里那份清理也要按"还是不是自己的云"判断，否则交接完又被销毁
     assert.ok(COMPOSITION.includes('const cover = this.cover;') && COMPOSITION.includes('this.cover = null;') && COMPOSITION.includes('cover?.dispose()'),
         'dispose 会销毁已经交接出去的那层云');
@@ -101,9 +101,12 @@ test('★★★云必须被搬出匹配页：留在页里就活不过 navigate�
     const overlay = read('territory/view/TerritoryBattleCoverOverlay.ts');
     assert.ok(overlay.includes('host.parent'), '覆盖层挂错了地方（会被战场上来的 removeAllChildren 清掉）');
     assert.ok(overlay.includes('setSiblingIndex'), '覆盖层没有排到战场之上');
-    assert.ok(overlay.includes('addComponent(UITransform)'), '覆盖层容器节点必须挂载 UITransform');
+    // 跨流程宿主已与 TerritoryBattleCover.prefab 合并：切场时直接复挂现有云盖层节点并启用宿主组件，不再运行期拼节点/补组件。
+    assert.ok(overlay.includes('getComponent(TerritoryBattleCoverOverlay)'), '覆盖层宿主组件必须来自合并后的 TerritoryBattleCover.prefab');
+    assert.ok(overlay.includes('overlay.enabled = true'), '交接时必须启用宿主组件驱动散场');
+    assert.equal(overlay.includes('addComponent('), false, '运行期不许再补节点/组件');
     assert.ok(overlay.includes('onSwitchSettled'), '覆盖层没等流程切换落定就散云（会散在空屏上）');
-    assert.ok(overlay.includes('releaseFinished'), '散完没人收工');
+    assert.ok(overlay.includes('cleanup('), '散完没人收工');
 });
 
 test('★★★交接层的云**自己持有帧引用**：匹配页一散，云还要接着画', () => {
@@ -121,10 +124,34 @@ test('★★★交接层的云**自己持有帧引用**：匹配页一散，云�
     // 交接层收工 / 被兜底销毁时都要还回去，否则那几帧永远掉不出引用计数。
     const overlay = read('territory/view/TerritoryBattleCoverOverlay.ts');
     assert.ok(overlay.includes('cover?.dispose()'), '交接层收工没还帧引用');
-    assert.ok(overlay.includes('this.releaseCover()'), 'finish / onDestroy 没走同一个收尾');
+    const onDestroy = overlay.slice(overlay.indexOf('onDestroy(): void'), overlay.indexOf('private finish'));
+    const finish = overlay.slice(overlay.indexOf('private finish(): void'), overlay.indexOf('private cleanup'));
+    assert.ok(onDestroy.includes('this.cleanup()') && finish.includes('this.cleanup()'),
+        'finish / onDestroy 必须走同一个收尾');
 });
 
 test('★★★匹配流程要把入口参数传进预加载（不传就永远没有云帧）', () => {
     assert.ok(PROCEDURE.includes('preload(context, params)'), '流程没把 params 传下去');
     assert.ok(!PROCEDURE.includes('_params'), '参数被丢掉了（下划线前缀 = 没人用）');
+});
+
+test('★★★离场监听只盯 battle 且失败立即回主界面，销毁时卸载', () => {
+    const leaveStart = COMPOSITION.indexOf('private onLeaveMatching');
+    const leaveEnd = COMPOSITION.indexOf('private async loadCloudFrames');
+    const leave = COMPOSITION.slice(leaveStart, leaveEnd);
+    const battleBranch = leave.slice(leave.indexOf("event.destination === 'battle'"), leave.indexOf('} else {'));
+    assert.ok(battleBranch.includes('ProcedureManager.onSwitchSettled'), '进战场分支必须订阅切换落定');
+    assert.ok(
+        battleBranch.indexOf('ProcedureManager.navigate(GameRoute.Battle, event.entry)') < battleBranch.indexOf('ProcedureManager.onSwitchSettled'),
+        '先发起 navigate 再订阅，避免误收上一轮取消',
+    );
+    assert.ok(!leave.slice(0, leave.indexOf("event.destination === 'battle'")).includes('onSwitchSettled'), '取消回主界面不能挂 battle 失败监听');
+    assert.ok(battleBranch.includes('this.isDisposed || entered'), '销毁后迟到回调直接忽略');
+    const disposeBody = COMPOSITION.slice(COMPOSITION.indexOf('    dispose(): void {'));
+    assert.ok(disposeBody.includes('this.clearLeaveWatch()'), '销毁组合对象时必须摘掉离场监听');
+
+    const overlay = read('territory/view/TerritoryBattleCoverOverlay.ts');
+    assert.ok(overlay.includes('if (!entered)'), '切场失败分支必须立刻触发散云');
+    assert.ok(overlay.includes('this.triggerRelease()'), '失败路径直接进入散云而非干等超时');
+    assert.ok(overlay.includes('territoryBattleIntroInFx(this.releaseElapsed)'), '散云按纯曲线逐帧驱动');
 });

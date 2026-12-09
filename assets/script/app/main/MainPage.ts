@@ -1,4 +1,4 @@
-import { _decorator, Button, Component, EventTouch, Node, Sprite, SpriteFrame, UITransform, Vec2, Vec3 } from 'cc';
+import { _decorator, Button, Component, EventTouch, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Vec2, Vec3 } from 'cc';
 import type { IControllerResources } from '../../framework/controller/ControllerBase';
 import { ResourceScope } from '../../core/asset/ResourceScope';
 import { GameRoute } from '../../core/runtime/GameRoute';
@@ -18,11 +18,14 @@ import { ChestDropFlightView } from './ChestDropFlightView';
 // 「有可开启宝箱」时常驻摇晃的时间轴（晃 0.3s + 停 3s 无限循环）：与领地体力气泡共用同一份曲线。
 import { uiIdleShakeFactor } from '../../framework/ui/IdleShake';
 // 快速寻敌的常驻待机动效（边缘黄色流光 + 内侧刷光）：纯表现，不接业务。
-import { QuickFindIdleFx } from './QuickFindIdleFx';
+// 宝箱入口「可打开」特效（金色呼吸 + 斜向流光 + 上升星点）：与常驻摇晃同一判据，纯表现。
+import { ChestEntryFx } from './ChestEntryFx';
 import { chestDropHitScale, type IChestDropPoint } from './ChestDropFlight';
-import { CHEST_EMPTY_SLOT_STAMINA_COST, CHEST_SLOT_COUNT, ChestActionRoute, ChestSlotAction, ChestSlotState, chestActionCaption, chestActionRoute, chestEntryIdleShakeHinted, formatChestCountdown, type IChestDetailData, type IChestSlotData } from './ChestTypes';
+import { CHEST_EMPTY_SLOT_STAMINA_COST, CHEST_SLOT_COUNT, ChestActionRoute, ChestSlotAction, ChestSlotState, chestActionCaption, chestActionRoute, chestEntryEmptySlotsHinted, chestEntryIdleShakeHinted, formatChestCountdown, type IChestDetailData, type IChestSlotData } from './ChestTypes';
 import { NewTreasureRepository } from './NewTreasureRepository';
-import type { MainTerritoryMap } from './MainTerritoryMap';
+import { MainTaskEntry } from '../maintask/MainTaskEntry';
+import type { ITerritoryHostHudRefs, MainTerritoryMap } from './MainTerritoryMap';
+import { TerritoryBattleIntroDir } from '../territory/view/TerritoryBattleIntro';
 import { GameNet } from '../net/GameNet';
 import { ChapterSelectPanel } from './ChapterSelectPanel';
 import { loadChapterSelectRows, readTerritorySaveOwner } from '../territory/application/ChapterSelectLoader';
@@ -49,22 +52,15 @@ import {
     territoryLevelCellsInChapter,
 } from './ChestEntryGate';
 import { resolveQuickFindGate } from './QuickFindGate';
+import { requestGuideEventStep, reportGuideComplete } from '../guide/application/GuideEvents';
+import { CHEST_GUIDE_DIALOGS, CHEST_GUIDE_START_DELAY_SECONDS } from './ChestGuideConfig';
 import { EMPTY_ENTRANCE_PLAYER_STATE, type EntrancePlayerState, type EntranceVisibleRow } from './MainEntranceVisible';
 import { prepareMainHudIntro, playMainHudIntro } from './MainHudIntro';
 
 import { OPEN_TABLE } from '../../core/config/TableNames';
 const { ccclass, property } = _decorator;
 
-/**
- * 宝箱栏展开时补出的「空白接收层」节点名（运行时创建，不落 prefab）。
- * `__` 前缀同 `PopupBase.POPUP_BLANK_CATCHER`，表示引擎无关的辅助层。
- */
-const CHEST_BLANK_CATCHER = '__ChestBlankClose';
-
-/**
- * 按下 → 抬起超过这个 UI 位移就不算「点空白」（与 `POPUP_BLANK_TOLERANCE` 同口径）；
- * 留它是防将来加手势时误收。
- */
+/** 宝箱栏空白点击容差（px）。 */
 const CHEST_BLANK_TOUCH_TOLERANCE = 12;
 
 const MAIN_PAGE_TEXTS = {
@@ -130,6 +126,15 @@ export class MainPage extends Component {
     @property({ type: Node, tooltip: 'ChestEntry：打开 / 收起底部宝箱栏' })
     chestToggle: Node = null;
 
+    @property({ type: UITransform, tooltip: 'ChestEntry 的 UITransform：供宝箱掉落飞行定位' })
+    chestToggleTransform: UITransform = null!;
+
+    @property({ type: Sprite, tooltip: 'ChestEntry 的 Sprite：供宝箱掉落飞行复用贴图' })
+    chestToggleSprite: Sprite = null!;
+
+    @property({ type: Node, tooltip: '__ChestBlankClose：宝箱栏展开时用于点空白收起的全屏透明接收层' })
+    chestBlankCatcher: Node = null!;
+
     @property({ type: Sprite, tooltip: 'BottomHud/Cell0：第一个宝箱数量格' })
     chestCell0: Sprite = null!;
 
@@ -151,6 +156,27 @@ export class MainPage extends Component {
     @property({ type: ChestBar, tooltip: 'ChestBar：底部宝箱栏（4 格，蓝湖「塔防主界面-2」）' })
     chestBar: ChestBar = null!;
 
+    @property({ type: UITransform, tooltip: 'TopHud 的 UITransform：供领地视口测算顶边距' })
+    topHudTransform: UITransform = null!;
+
+    @property({ type: UITransform, tooltip: 'BeginGame 的 UITransform：供领地视口测算底边距' })
+    beginGameTransform: UITransform = null!;
+
+    @property({ type: UITransform, tooltip: 'ChestBar 的 UITransform：供领地视口测算底边距' })
+    chestBarTransform: UITransform = null!;
+
+    @property({ type: MainTaskEntry, tooltip: 'BottomHud/MainTaskEntry 组件：提供任务入口视口边界变换' })
+    mainTaskEntryView: MainTaskEntry = null!;
+
+    @property({ type: [UIOpacity], tooltip: '进战斗过场向左推出的 HUD UIOpacity（PlayerCard / LeftList）' })
+    battleIntroLeftOpacities: UIOpacity[] = [];
+
+    @property({ type: [UIOpacity], tooltip: '进战斗过场向右推出的 HUD UIOpacity（EntryBar / ResBarLayer / RightList / OSRankEntry / ChestBar）' })
+    battleIntroRightOpacities: UIOpacity[] = [];
+
+    @property({ type: [UIOpacity], tooltip: '进战斗过场向下推出的 HUD UIOpacity（BeginGame / BottomHud）' })
+    battleIntroDownOpacities: UIOpacity[] = [];
+
     hasTerritoryMap = false;
     /**
      * 领地地图页（整页过场的执行者）；`null` = 宿主没挂地图。
@@ -169,11 +195,18 @@ export class MainPage extends Component {
     private chapterSelectLoading = false;
     /** 详情弹窗当前对应的槽位（1~4）；`0` = 没开。 */
     private detailSlot = 0;
-    /** 宝箱栏展开期间的空白接收层（懒建，收起后只置 `active=false`，不反复 new）。 */
-    private chestBlankCatcher: Node | null = null;
+    private dropFxHost: Node | null = null;
     private readonly chestBlankTouchStart = new Vec2();
     /** 战斗宝箱入口开没开（`open` refId=701）；`false` = icon 不显示。 */
     private chestEntryUnlocked = false;
+    /**
+     * 701 是否已经做过一次**有效判定**（表里真有那一行、条件算得出来）。
+     *
+     * 战斗宝箱引导只在「解锁那一拍」拉：老号重登时首次判定就已经解锁，不该再念一遍
+     * 「恭喜你获得了一个战斗宝箱」。`rowMissing`（open 表还没到）不算有效判定 ——
+     * 那帧的结果是假的，若就此置位，新号真正解锁时会被当成「首次判定」吞掉。
+     */
+    private chestEntryGateSettled = false;
     /**
      * 快速寻敌开没开（`open` refId=702）；默认 `false`（fail-closed），判完之前一帧都不露。
      */
@@ -208,12 +241,13 @@ export class MainPage extends Component {
      */
     private chestDropFlight: ChestDropFlightView | null = null;
     /**
-     * 快速寻敌按钮的常驻待机动效（边缘流光 + 内侧刷光）。
+     * 宝箱入口「可打开」特效（金色呼吸 + 斜向流光 + 上升星点）。
      *
-     * 惰性创建：`onLoad` 时按钮还是 `active=false`（`open` 702 没判完之前一帧都不露），
-     * 那会儿建三层 `Graphics` 是纯浪费。`start()` 判完解锁再建，之后每帧由 `update` 推进。
+     * 惰性创建：入口闸门（`open` 701）没开时 `chestToggle` 是 `active=false`，那会儿建四层
+     * 绘制节点纯属浪费；`renderChests` 第一次判出「有可开启宝箱」再建。判据只有一处
+     * （`chestEntryIdleShakeHinted`），与常驻摇晃同源 —— 两者必须同时起、同时停。
      */
-    private quickFindIdleFx: QuickFindIdleFx | null = null;
+    private chestEntryFx: ChestEntryFx | null = null;
     /** 本页只演一次掉落动画：`DROP_FLIGHT` 可能因同一 state 重复 render 而被 emit 多次。 */
     private chestDropPlayed = false;
     /** 已经收到「这局战斗胜利回城」的边沿，但闸门 / 节点还没就绪 ⇒ 等 `tryStartChestDrop` 补起播。 */
@@ -245,6 +279,33 @@ export class MainPage extends Component {
     private readonly chestIconCache = new Map<string, SpriteFrame>();
     private presentationResources: IControllerResources = null!;
     initialize(resources: IControllerResources): void { this.presentationResources = resources; }
+    setDropFxHost(host: Node | null): void { this.dropFxHost = host; }
+
+    /** 领地视口 / 过场需要的 HUD 引用（全部来自 prefab 预绑定）。 */
+    get territoryHudRefs(): Pick<ITerritoryHostHudRefs,
+        'topHudTransform' | 'bottomInsetTransforms' | 'introTargets'> {
+        const taskTransform = this.mainTaskEntryView?.viewTransform ?? null;
+        return {
+            topHudTransform: this.topHudTransform,
+            bottomInsetTransforms: [this.beginGameTransform, this.chestBarTransform, taskTransform],
+            introTargets: [
+                ...this.introTargetsOf(this.battleIntroLeftOpacities, TerritoryBattleIntroDir.Left),
+                ...this.introTargetsOf(this.battleIntroRightOpacities, TerritoryBattleIntroDir.Right),
+                ...this.introTargetsOf(this.battleIntroDownOpacities, TerritoryBattleIntroDir.Down),
+            ],
+        };
+    }
+
+    private introTargetsOf(
+        opacities: readonly UIOpacity[],
+        dir: TerritoryBattleIntroDir,
+    ): { readonly opacity: UIOpacity; readonly dir: TerritoryBattleIntroDir }[] {
+        const out: { readonly opacity: UIOpacity; readonly dir: TerritoryBattleIntroDir }[] = [];
+        for (const opacity of opacities) {
+            if (opacity?.isValid) out.push({ opacity, dir });
+        }
+        return out;
+    }
     private get chestArtScope(): ResourceScope { return this.presentationResources.scope; }
     private readonly emptyChestSlots: readonly IChestSlotData[] = Array.from({ length: CHEST_SLOT_COUNT }, (_, index) => ({
         index: index + 1,
@@ -271,6 +332,11 @@ export class MainPage extends Component {
         // 地图首帧就绪（`presented`）才播入场：`onLoad` 时本页还在登录图下或地图数据未到，会播半截。
         EventMgr.instance.on(TerritoryViewEvent.Presented, this.onTerritoryPresented, this);
         this.chestToggle.on(Button.EventType.CLICK, this.onToggleChestPanel, this);
+        if (this.chestBlankCatcher?.isValid) {
+            this.chestBlankCatcher.active = false;
+            this.chestBlankCatcher.on(Node.EventType.TOUCH_START, this.onChestBlankTouchStart, this);
+            this.chestBlankCatcher.on(Node.EventType.TOUCH_END, this.onChestBlankTouchEnd, this);
+        }
         // 宝箱栏意图：语义见 `ChestEvents.ts`，页面只订阅、退出时统一 offTarget(this)
         EventMgr.instance.on(CHEST_EVENTS.SLOT_ACTION, this.onChestAction, this);
         EventMgr.instance.on(CHEST_EVENTS.COLLAPSE, this.onChestCollapse, this);
@@ -300,9 +366,9 @@ export class MainPage extends Component {
         this.chestBar.setOpen(false, false);
         // 不能无条件 `true`：这会把 `onLoad` 刚判完的「快速寻敌还没解锁」又亮回来。
         this.startButton.active = this.quickFindUnlocked;
-        // 解锁判完再挂常驻动效（三层 `Graphics`）；没解锁时按钮不露，也就不必建。
-        this.ensureQuickFindIdleFx();
         this.maskQuickFindForPopup();
+        // 按钮的流光已经是美术自带的循环动画（`BeginGame/QuickFindSkeleton` 的 spine），
+        // 不再挂 `QuickFindIdleFx` 那套 `Graphics` —— 两套叠在一起会互相抢亮度。
         // 队列照拉：`open` 的开启条件是客户端显示闸，服务端不看；提前焐热，icon 长出来就有数据。
         void this.loadTreasureQueue();
         // 入场分两段：有地图宿主先摆「未入场」姿态，等 `presented` 起表；
@@ -325,16 +391,9 @@ export class MainPage extends Component {
         this.chestDropFlight?.step(dt);
         this.stepChestDropHit(dt);
         this.stepChestIdleShake(dt);
-        // 快速寻敌的常驻流光：按钮被引导 / 弹窗遮罩收起时，`QuickFindIdleFx.step` 自己早退（停表也停画）。
-        this.quickFindIdleFx?.step(dt);
+        // 宝箱入口的金光 / 流光 / 星点：与摇晃同一判据起停，`step` 内部不播就早退。
+        this.chestEntryFx?.step(dt);
         this.syncQuickFindOnPopupEdge();
-    }
-
-    /** 惰性挂常驻动效；按钮被替换（换 prefab / 销毁重建）后 `isValid` 会假，这里只建一次。 */
-    private ensureQuickFindIdleFx(): void {
-        if (this.quickFindIdleFx) return;
-        if (!this.startButton || !this.startButton.isValid) return;
-        this.quickFindIdleFx = new QuickFindIdleFx(this.startButton);
     }
 
     onDisable(): void {
@@ -352,20 +411,23 @@ export class MainPage extends Component {
         if (this.chestToggle?.isValid) this.chestToggle.setScale(1, 1, 1);
         // 常驻摇晃也收：切页回来还没收到队列时，不该留一个歪着的 icon。
         this.applyChestIdleShake(false);
+        // 金光 / 流光 / 星点同理：留给下一场的子树要停在「全灭」状态，工期上也就省了每帧重画。
+        this.applyChestEntryFx(false);
     }
 
     onDestroy(): void {
         CacheMgr.instance.removeEventUpdate('CmdBattleLevel', this, this.onBattleLevelCacheUpdate);
         if (this.detailSlot > 0) PopupManager.inst.get(ChestDetailPanel)?.close();
-        // 接收层运行时补在 ArenaRoot 下，不跟本组件销毁 ⇒ 必须自己收，否则换页后还盖着地图吃点击。
-        if (this.chestBlankCatcher?.isValid) this.chestBlankCatcher.destroy();
-        this.chestBlankCatcher = null;
+        if (this.chestBlankCatcher?.isValid) {
+            this.chestBlankCatcher.off(Node.EventType.TOUCH_START, this.onChestBlankTouchStart, this);
+            this.chestBlankCatcher.off(Node.EventType.TOUCH_END, this.onChestBlankTouchEnd, this);
+        }
         this.chestIconCache.clear();
         this.chestDropFlight?.dispose();
         this.chestDropFlight = null;
-        // 常驻流光的三个子节点挂在按钮上（会随按钮一起销毁），这里只清引用，别再往已释放节点上写。
-        this.quickFindIdleFx?.dispose();
-        this.quickFindIdleFx = null;
+        // 特效四层也挂在入口节点上，随页面销毁；这里只清引用。
+        this.chestEntryFx?.dispose();
+        this.chestEntryFx = null;
         EventMgr.instance.offTarget(this);
         this.treasureRepository.dispose();
         GameNet.instance.removeCaller(this);
@@ -441,6 +503,7 @@ export class MainPage extends Component {
     private applyChestEntryGate(openRows: readonly EntranceVisibleRow[] | null): void {
         const state = this.entrancePlayerState();
         const gate = resolveChestEntryGate(openRows, state);
+        const wasUnlocked = this.chestEntryUnlocked;
         this.chestEntryUnlocked = gate.unlocked;
 
         if (!gate.unlocked) {
@@ -452,6 +515,8 @@ export class MainPage extends Component {
             this.applyChestIdleShake(false);
             // `rowMissing` 已经在 `resolveChestEntryGate` 里报过了，这里只补「行在、条件没过」的细节。
             if (!gate.rowMissing) this.warnChestEntryBlocked(openRows, state);
+            // 「行在、条件没过」是一次有效判定：记下来，之后真解锁时才算「刚解锁」。
+            if (!gate.rowMissing) this.chestEntryGateSettled = true;
             return;
         }
 
@@ -460,10 +525,32 @@ export class MainPage extends Component {
         if (!this.chestEntryPopping) this.chestToggle.setScale(1, 1, 1);
         // 掉落事件可能比 701 闸门先到（open 表是异步拉的）：解锁这一拍补一次起播。
         this.tryStartChestDrop();
+        this.applyChestGuideOnUnlock(wasUnlocked);
         if (MainPage.chestEntryCelebrated) return;
         MainPage.chestEntryCelebrated = true;
         this.startChestEntryPop();
     }
+
+    /**
+     * 战斗宝箱功能引导：只在「未解锁 → 解锁」那一拍拉，等生成动画落位再请引导。
+     *
+     * 判据用 {@link chestEntryGateSettled} 而不是「icon 从隐藏变显示」：首帧判定时老的
+     * `chestEntryUnlocked` 也是 `false`，直接比电平会让老号每次重登都被念一遍引导。
+     * 只有「之前已经有效判过、这次变成解锁」才是真正的解锁瞬间（pvp 据点刚通关那一帧）。
+     */
+    private applyChestGuideOnUnlock(wasUnlocked: boolean): void {
+        if (!this.chestEntryGateSettled) {
+            this.chestEntryGateSettled = true;
+            return;
+        }
+        if (wasUnlocked) return;
+        this.scheduleOnce(this.requestChestGuide, CHEST_GUIDE_START_DELAY_SECONDS);
+    }
+
+    private readonly requestChestGuide = (): void => {
+        if (!this.isValid) return;
+        requestGuideEventStep(CHEST_GUIDE_DIALOGS.open);
+    };
 
     /**
      * 「行在表里、条件没过」的诊断：`unlocked=false` 无法区分关卡号配错 / 表里没这关 / 0 星，
@@ -682,11 +769,15 @@ export class MainPage extends Component {
 
     /** 宝箱展开时收起快速寻敌按钮，避免两个战斗入口互相遮挡。 */
     private setChestPanelOpen(open: boolean): void {
+        const wasOpen = this.chestBar.opened;
         this.chestBar.setOpen(open);
         // 不能只写 `!open`：快速寻敌没解锁时，收起宝箱栏不该把它顺手亮出来。
         this.startButton.active = this.quickFindUnlocked && !open;
         this.maskQuickFindForPopup();
         this.applyChestBlankCatcher(open);
+        // 「点开宝箱栏」这个事实报出去，由引导决定要不要接着演下一句（战斗宝箱 9-1 → 9-2）。
+        // 只报边沿：收起 / 重复展开都不该再触发一次。
+        if (open && !wasOpen) EventMgr.instance.emit(CHEST_EVENTS.PANEL_OPENED);
     }
 
     // ========================================================
@@ -737,49 +828,8 @@ export class MainPage extends Component {
     // 宝箱栏：点空白收起
     // ========================================================
 
-    /**
-     * 显示 / 收起宝箱栏的空白接收层：展开后点空白也要能收纳。
-     * 不给地图挂点击（地块 / 活动入口自带语义，逐个派发既漏又脏），这里补一层全屏透明节点。
-     */
     private applyChestBlankCatcher(open: boolean): void {
-        // 收起且从没建过 ⇒ 什么都不用做（首次进主城就是这个路径）
-        if (!open && !this.chestBlankCatcher) return;
-        const catcher = this.ensureChestBlankCatcher();
-        if (catcher) catcher.active = open;
-    }
-
-    /**
-     * 懒建空白接收层，插在 TopHud 之前：引擎按最上层命中派发，TopHud / BottomHud / ChestBar
-     * 都比它晚、照常可点，只有地图与活动入口这一层被接住。尺寸取 ArenaRoot 全屏。
-     */
-    private ensureChestBlankCatcher(): Node | null {
-        if (this.chestBlankCatcher?.isValid) return this.chestBlankCatcher;
-        const bar = this.chestBar;
-        const arena = bar.node.parent;
-        if (!arena) return null;
-
-        const catcher = new Node(CHEST_BLANK_CATCHER);
-        catcher.layer = arena.layer;
-        const arenaUi = arena.getComponent(UITransform);
-        catcher.addComponent(UITransform).setContentSize(
-            arenaUi?.width ?? 720,
-            arenaUi?.height ?? 1280,
-        );
-
-        // 插入位置由「谁必须压在遮罩之上」决定，逐级兜底，最差也只退化到多盖一层 HUD，
-        // 绝不会插到宝箱栏之后（那会把栏内按钮全盖死 ⇒ 只能靠左箭头收）。
-        const topHud = arena.getChildByName('TopHud');
-        const bottomHud = this.chestCell0.node?.parent ?? null;
-        const index = topHud
-            ? topHud.getSiblingIndex()
-            : (bottomHud && bottomHud.parent === arena ? bottomHud.getSiblingIndex() : bar.node.getSiblingIndex());
-        arena.insertChild(catcher, index);
-
-        catcher.on(Node.EventType.TOUCH_START, this.onChestBlankTouchStart, this);
-        catcher.on(Node.EventType.TOUCH_END, this.onChestBlankTouchEnd, this);
-        catcher.active = false;
-        this.chestBlankCatcher = catcher;
-        return catcher;
+        if (this.chestBlankCatcher?.isValid) this.chestBlankCatcher.active = open;
     }
 
     private readonly onChestBlankTouchStart = (event: EventTouch): void => {
@@ -878,9 +928,9 @@ export class MainPage extends Component {
             console.warn('[ChestDrop] 待播中：宝箱入口节点不可用（未激活 / 已销毁）');
             return;
         }
-        const targetTransform = this.chestToggle.getComponent(UITransform);
-        if (!targetTransform) {
-            console.warn('[ChestDrop] 起播失败：宝箱入口节点没有 UITransform，量不到落点');
+        const targetTransform = this.chestToggleTransform;
+        if (!targetTransform?.isValid) {
+            console.warn('[ChestDrop] 起播失败：宝箱入口未绑定 UITransform，量不到落点');
             return;
         }
         const targetWorld = targetTransform.convertToWorldSpaceAR(new Vec3(), new Vec3());
@@ -888,7 +938,7 @@ export class MainPage extends Component {
         const layer = this.chestDropFxRoot();
         if (!layer) return;
         if (!this.chestDropFlight) {
-            const frame = this.chestToggle.getComponent(Sprite)?.spriteFrame ?? null;
+            const frame = this.chestToggleSprite?.spriteFrame ?? null;
             this.chestDropFlight = new ChestDropFlightView(layer, frame);
         }
         const origin = this.chestDropOrigin ?? this.defaultChestDropOrigin(target);
@@ -973,17 +1023,8 @@ export class MainPage extends Component {
         this.chestToggle.angle = angle;
     }
 
-    /**
-     * 飞行特效的顶层宿主：找得到 `BottomNav` 的那个父节点（= `MainRoot`）。
-     * 与 `MainTerritoryMap.rewardFxRoot()` 同一口径：挂 `MainRoot` 并排最后一位才盖得过
-     * `BottomNav` 与 `ArenaRoot/BottomHud`；弹窗在 `MainRoot` 之外，仍在其上。
-     */
     private chestDropFxRoot(): Node {
-        let node: Node | null = this.node;
-        for (let depth = 0; node && depth < 5; depth += 1) {
-            if (node.getChildByName('BottomNav')) return node;
-            node = node.parent;
-        }
+        if (this.dropFxHost?.isValid) return this.dropFxHost;
         return this.node.parent?.parent ?? this.node;
     }
 
@@ -1001,9 +1042,31 @@ export class MainPage extends Component {
             cells[index].spriteFrame = index < visibleCount ? this.chestCellFilled : this.chestCellEmpty;
         }
         this.chestBar.render(data);
-        // 「有可开启（不是可解锁）的宝箱」⇒ 入口 icon 常驻晃。判据在 `ChestEntryGate` 的纯函数里，
-        // 这里只是唯一的分发点（队列每次刷新都会走到，状态一变就能起 / 停）。
-        this.applyChestIdleShake(chestEntryIdleShakeHinted(data));
+        // 「有可开启（不是可解锁）的宝箱」⇒ 入口 icon 常驻晃 + 金光特效。判据只在 `ChestEntryGate`
+        // 的纯函数里，这里是唯一的分发点（队列每次刷新都会走到，状态一变就能起 / 停）；
+        // 两处各判一次会在「只剩可解锁」时半边亮半边停，必须共用同一个布尔。
+        const hinted = chestEntryIdleShakeHinted(data);
+        // 摇晃多一条触发：**空槽位 ≥ 2** 也该催（还有位置，再去打一局）。
+        // 金光不跟这条走 —— 队列全空时没有「可拿的东西」，挂金光会一直闪。
+        const shakeHinted = hinted || chestEntryEmptySlotsHinted(data);
+        this.applyChestIdleShake(shakeHinted);
+        this.applyChestEntryFx(hinted);
+    }
+
+    /**
+     * 起 / 停宝箱入口的「可打开」特效；首次起播时才建四层绘制节点。
+     *
+     * 入口整颗被藏起来（闸门未解锁）时不建：`chestToggle.active = false` 的子树画了也看不见。
+     */
+    private applyChestEntryFx(active: boolean): void {
+        if (this.chestEntryFx) {
+            this.chestEntryFx.setReady(active);
+            return;
+        }
+        if (!active) return;
+        if (!this.chestToggle?.isValid) return;
+        this.chestEntryFx = new ChestEntryFx(this.chestToggle);
+        this.chestEntryFx.setReady(true);
     }
 
     /** 宝箱栏收起（点折叠箭头 / 左箭头在展开态）。 */
@@ -1068,6 +1131,9 @@ export class MainPage extends Component {
         // 非空槽位**先弹详情**（蓝湖「宝箱详情」），让玩家看见能开出什么、立即开要花多少，
         // 再由弹窗的两颗按钮发请求。原先是点一下直接发 activate / fastOpen / open 之一，
         // 全程没有确认也没有奖励预览。
+        // 战斗宝箱引导 `9-2`「点击解锁」的完成判据就在这里：点的是那颗「解锁」按钮就算走完了
+        // （下一层详情弹窗压在引导层之下，得先把引导收掉，玩家才点得到弹窗里的确认）。
+        if (item.action === ChestSlotAction.Activate) reportGuideComplete('chestUnlockTapped');
         await this.openChestDetail(item.index);
     }
 

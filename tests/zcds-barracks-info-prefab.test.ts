@@ -11,6 +11,10 @@ import { loadViews } from './helpers/zcds-view-fixtures';
 const PREFAB = 'assets/bundles/battle/ui/ZCBarracksInfo.prefab';
 const VIEW_TYPE = 'd68ddmz25FHoIlC/YMT8UmH';
 const SKILL_ITEM_TYPE = '4274efHzMdCgqWUmebhApR4';
+/** 「被动」药丸底框：战斗包里的 `barracks_skill_kind.png`（源自卡牌详情 `frame_s_01`）。*/
+const PLATE_FRAME_UUID = (JSON.parse(
+    readFileSync('assets/bundles/battle/image/barracks/barracks_skill_kind.png.meta', 'utf8'),
+) as { subMetas: Record<string, { uuid?: string }> }).subMetas.f9941.uuid!;
 
 interface IPrefabObject {
     __type__?: string;
@@ -87,7 +91,8 @@ test('面板字段按组件类型绑定，技能格四个 Button 都在', () => 
     for (const gain of targetList(view, 'statGains')) assert.equal(gain.__type__, 'cc.Label');
     assert.equal(targetOf(view, 'tipNode').__type__, 'cc.Node', 'tipNode 必须绑定 Node');
     assert.equal(targetOf(view, 'tipTitle').__type__, 'cc.Label');
-    assert.equal(targetOf(view, 'tipDesc').__type__, 'cc.Label');
+    // 描述走富文本（2026-12-09）：数字要单独上色，Label 做不到，类型绑错就会「全白一片」却零报错。
+    assert.equal(targetOf(view, 'tipDesc').__type__, 'cc.RichText', 'tipDesc 必须绑定 RichText');
     for (const item of skillItems) {
         assert.equal(item.__type__, SKILL_ITEM_TYPE, 'skillItems 必须绑定 ZCBarracksSkillItemView');
         assert.equal(targetOf(item, 'goldSprite').__type__, 'cc.Sprite');
@@ -95,6 +100,29 @@ test('面板字段按组件类型绑定，技能格四个 Button 都在', () => 
         assert.equal(targetOf(item, 'nameLabel').__type__, 'cc.Label');
         assert.equal(targetOf(item, 'lockNode').__type__, 'cc.Node');
         assert.equal(targetOf(item, 'passiveNode').__type__, 'cc.Node');
+        // 「被动」蓝药丸标签：容器 + 底框 + 文案（同卡牌详情）。
+        // 2026-12-08 起兵营面板不再有「N 级解锁」：解锁等级只留在卡牌详情里说。
+        const passiveTag = targetOf(item, 'passiveNode');
+        assert.equal(passiveTag._name, 'PassiveTag', 'passiveNode 必须指向 PassiveTag 容器');
+        assert.equal(item.unlockLabel, undefined, '兵营面板不再绑定 unlockLabel');
+        const plate = childrenNamed(passiveTag, 'Plate')[0];
+        assert.ok(plate, 'PassiveTag 缺少 Plate 底框');
+        const plateSprite = (plate!._components ?? [])
+            .map((ref) => objects[ref.__id__])
+            .find((comp) => comp.__type__ === 'cc.Sprite');
+        assert.equal(
+            (plateSprite?._spriteFrame as { __uuid__: string } | undefined)?.__uuid__,
+            PLATE_FRAME_UUID,
+            '底框必须用卡牌详情同一张蓝药丸（打包进战斗包的那份）',
+        );
+        const passiveLabelNode = childrenNamed(passiveTag, 'Passive')[0];
+        assert.ok(passiveLabelNode, 'PassiveTag 缺少「被动」文案');
+        const passiveLabel = (passiveLabelNode!._components ?? [])
+            .map((ref) => objects[ref.__id__])
+            .find((comp) => comp.__type__ === 'cc.Label');
+        assert.equal(passiveLabel?._string, '被动');
+        // 蓝底上的字必须白（卡牌详情 `SkillKind` 同款）；原来的青色压在蓝底上几乎看不见。
+        assert.deepEqual(passiveLabel?._color, { __type__: 'cc.Color', r: 255, g: 255, b: 255, a: 255 });
         const skill = nodeOf(item);
         const buttons = (skill._components ?? []).map((ref) => objects[ref.__id__]).filter((comp) => comp.__type__ === 'cc.Button');
         assert.equal(buttons.length, 1, `${skill._name} 必须且只能挂一个 cc.Button`);
@@ -120,6 +148,21 @@ test('面板尺寸与设计稿一致，技能行与气泡不互相压住', () =>
         assert.ok(lock, `${cell._name} 缺少 Lock 节点`);
         assert.equal(lock!._lpos?.x, 0, '锁定图标必须压在六边形横向中心');
         assert.equal(lock!._lpos?.y, 0, '锁定图标必须压在六边形纵向中心');
+        // 「N 级解锁」已从兵营面板撤掉（2026-12-08）：解锁等级只在卡牌详情里说。
+        assert.equal(childrenNamed(cell, 'Unlock').length, 0, `${cell._name} 不该再有「N 级解锁」节点`);
+        // 「被动」药丸标签压在六边形下沿内侧，底框与文案同层（底框 52×25、文案 44×20）。
+        const passiveTag = childrenNamed(cell, 'PassiveTag')[0];
+        assert.ok(passiveTag, `${cell._name} 缺少 PassiveTag`);
+        assert.equal(uiOf(passiveTag!)._contentSize?.width, 52);
+        assert.equal(uiOf(passiveTag!)._contentSize?.height, 25);
+        const tagY = passiveTag!._lpos?.y ?? 0;
+        assert.ok(tagY < 0 && tagY >= -(uiOf(cell)._contentSize?.height ?? 0) / 2,
+            `${cell._name} 的被动标签跑出六边形（y=${tagY}）`);
+        assert.deepEqual(
+            (passiveTag!._children ?? []).map((ref) => objects[ref.__id__]._name),
+            ['Plate', 'Passive'],
+            '底框必须排在文案之前（否则盖住字）',
+        );
     }
 
     const tip = (root!._children ?? []).map((ref) => objects[ref.__id__]).find((child) => child?._name === 'Tip');
@@ -158,6 +201,12 @@ test('面板尺寸与设计稿一致，技能行与气泡不互相压住', () =>
         const gainLeft = (gain!._lpos?.x ?? 0) - (uiOf(gain!)._contentSize?.width ?? 0) / 2;
         assert.ok(labelLeft > iconRight, `${row._name} 的文案压住了属性图标`);
         assert.ok(gainLeft >= valueRight, `${row._name} 的绿色增量与数值重叠`);
+        // 战斗 HUD 只读当前值：Gain 在资产里就收起，且不残留「+160」占位文字（tools/hide_barracks_gain.py）。
+        assert.equal(gain._active, false, `${row._name} 的绿色增量必须收起`);
+        const gainLabel = (gain._components ?? [])
+            .map((ref) => objects[ref.__id__])
+            .find((item) => item.__type__ === 'cc.Label');
+        assert.equal(gainLabel?._string, '', `${row._name} 的增益标签不能残留占位文字`);
         // 五位数以上的血量（满级 14491 / 服务端倍率放大后 7 位）不能折行：42px 宽 + CLAMP + wrap
         // 会把 "5915044" 拆成 "5915"/"044" 两行（2026-11-26 线上截图），这里锁住不换行的配置。
         const valueLabel = (value!._components ?? [])
@@ -167,6 +216,44 @@ test('面板尺寸与设计稿一致，技能行与气泡不互相压住', () =>
         assert.equal(valueLabel!._enableWrapText, false, `${row._name} 的数值不能换行`);
         assert.notEqual(valueLabel!._overflow, 1, `${row._name} 的数值不能用 CLAMP（超宽会被截断）`);
     }
+});
+
+test('技能气泡与卡牌详情同一套富文本：名字橙色、描述数字上蓝', () => {
+    const root = objects.find((object) => object.__type__ === 'cc.Node' && object._name === 'ZCBarracksInfo');
+    const tip = (root!._children ?? []).map((ref) => objects[ref.__id__]).find((child) => child?._name === 'Tip');
+    assert.ok(tip, '缺少 Tip 气泡');
+
+    // 名字：单色 Label，橙色 #FFA53C（原来是绿色 63,174,74）。
+    const title = childrenNamed(tip!, 'Title')[0];
+    const titleLabel = (title!._components ?? [])
+        .map((ref) => objects[ref.__id__])
+        .find((item) => item.__type__ === 'cc.Label');
+    assert.deepEqual(
+        titleLabel?._color,
+        { __type__: 'cc.Color', r: 255, g: 165, b: 60, a: 255 },
+        '技能名必须是橙色',
+    );
+    assert.equal(titleLabel?._isBold, true, '名字仍是粗体');
+
+    // 描述：RichText，字号 / 行高与换之前的 Label 一致，正文颜色仍白（彩色只由标记给数字）。
+    const desc = childrenNamed(tip!, 'Desc')[0];
+    assert.ok(desc, '缺少 Desc 节点');
+    const rich = (desc!._components ?? [])
+        .map((ref) => objects[ref.__id__])
+        .find((item) => item.__type__ === 'cc.RichText');
+    assert.ok(rich, 'Desc 必须挂 RichText');
+    assert.equal(rich!._fontSize, 14);
+    assert.equal(rich!._lineHeight, 20);
+    assert.deepEqual(rich!._fontColor, { __type__: 'cc.Color', r: 255, g: 255, b: 255, a: 255 });
+    // `maxWidth` 必须在资产里就是节点宽：RichText 只在赋串那一刻按它换行，赋完再改不重排。
+    assert.equal(
+        rich!._maxWidth,
+        uiOf(desc!)._contentSize?.width,
+        'maxWidth 必须等于 Desc 节点宽，否则整段不换行、冲出气泡',
+    );
+    // 顶锚点 + 顶边钉住：气泡底图定高，文本长了只能往下长；用中心锚点会让整块随行数上下飘。
+    assert.deepEqual(uiOf(desc!)._anchorPoint, { __type__: 'cc.Vec2', x: 0.5, y: 1 });
+    assert.equal(desc!._lpos?.y, 16, 'Desc 顶边必须停在气泡内 16px（锚点改顶后 y 表示顶边而不是中心）');
 });
 
 test('面板根与外溢 Tip 气泡均在 Prefab 挂好 BlockInputEvents，代码不动态补挂', () => {
@@ -201,7 +288,11 @@ test('技能格由 ZCBarracksSkillItemView 独立渲染，onLoad 绑定 CLICK �
     view.statGains = Array.from({ length: 6 }, () => ({ string: '', node: new FakeNode() }));
     view.tipNode = new FakeNode('Tip');
     view.tipTitle = { string: '' };
-    view.tipDesc = { string: '' };
+    //  描述是 RichText：`maxWidth` 由视图按节点宽写（桩的 getComponent 回 `node.size`）。
+    //  桩的节点尺寸就是 prefab 上的 Desc（185×72）：`maxWidth` 与字号预算都按它算。
+    const descNode = new FakeNode('Desc');
+    descNode.size = { width: 185, height: 72 };
+    view.tipDesc = { string: '', maxWidth: 0, fontSize: 0, lineHeight: 0, node: descNode };
 
     const clickListeners: Array<Array<() => void>> = [];
     view.skillItems = Array.from({ length: 4 }, (_, index) => {
@@ -242,7 +333,11 @@ test('技能格由 ZCBarracksSkillItemView 独立渲染，onLoad 绑定 CLICK �
     }, null);
 
     assert.deepEqual(view.statValues.map((label: { string: string }) => label.string), stats.map(row => row.value));
-    assert.equal(view.statGains[0].string, '+2');
+    //  战斗 HUD 不展示升级增量：六个 Gain 标签整体收起、文字清空。
+    for (const gain of view.statGains) {
+        assert.equal(gain.node.active, false, '战斗面板不显示 +N');
+        assert.equal(gain.string, '');
+    }
     assert.equal(view.skillItems[0].goldSprite.enabled, true);
     assert.equal(view.skillItems[0].emptyNode.active, false);
     assert.equal(view.skillItems[0].nameLabel.node.active, false);
@@ -252,17 +347,22 @@ test('技能格由 ZCBarracksSkillItemView 独立渲染，onLoad 绑定 CLICK �
     assert.equal(view.skillItems[1].goldSprite.enabled, false);
     assert.equal(view.skillItems[1].emptyNode.active, true);
     assert.equal(view.skillItems[1].lockNode.active, true);
+    // 未解锁只给「压暗 + 锁」：被动标签连底框一起收起，「N 级解锁」不再出现在战斗面板。
     assert.equal(view.skillItems[1].passiveNode.active, false);
 
     assert.equal(view.skillItems[2].goldSprite.enabled, false);
     assert.equal(view.skillItems[2].lockNode.active, false);
+    assert.equal(view.skillItems[2].passiveNode.active, false, '空技能格不显示被动标签');
     assert.equal(view.skillItems[3].emptyNode.active, true);
 
     assert.equal(clickListeners[0].length, 1);
     clickListeners[0][0]();
     assert.equal(view.tipNode.active, true);
     assert.equal(view.tipTitle.string, '菌甲厚化');
-    assert.equal(view.tipDesc.string, '提升生命');
+    //  与卡牌详情同一个 `formatSkillDescMarkup`：没数字的描述整段包 `<b>`（原来靠 Label 的 `_isBold`），不插颜色标签。
+    assert.equal(view.tipDesc.string, '<b>提升生命</b>');
+    assert.equal(view.tipDesc.fontSize, 14, '短描述用设计稿字号');
+    assert.equal(view.tipDesc.lineHeight, 20, '行高 = 字号 + 6');
 
     const secondData = {
         cardId: '68029',
@@ -281,5 +381,66 @@ test('技能格由 ZCBarracksSkillItemView 独立渲染，onLoad 绑定 CLICK �
     assert.equal(view.statGains[0].node.active, false);
     clickListeners[1][0]();
     assert.equal(view.tipTitle.string, '狂暴冲击');
-    assert.equal(view.tipDesc.string, '英雄等级 3 级解锁');
+    //  未解锁技能的气泡也只讲描述：解锁等级只留在卡牌详情里说（2026-12-08）。
+    assert.equal(view.tipDesc.string, '<b>待解锁</b>');
+    assert.doesNotMatch(view.tipDesc.string, /级解锁/);
+
+    //  数字上蓝：`300%` 与 `2` 用同一个颜色（口径「涉及数字部分用蓝色」，不像卡牌详情那样把增益百分比另上一色）。
+    view.show({
+        cardId: '68029',
+        name: '金发老板',
+        stats: [],
+        skills: [
+            { name: '天外飞石', description: '对目标区域砸下一颗陨石，造成300%伤害并眩晕2秒', passive: false, unlocked: false, unlockLevel: 7, empty: false },
+        ],
+    }, null);
+    clickListeners[0][0]();
+    assert.equal(view.tipTitle.string, '天外飞石');
+    assert.equal(
+        view.tipDesc.string,
+        '<b>对目标区域砸下一颗陨石，造成<color=#5FB0FF>300%</color>伤害并眩晕<color=#5FB0FF>2</color>秒</b>',
+        '数字（含百分比）逐个套蓝色标签，正文其余部分原样',
+    );
+    //  `maxWidth` 由视图按 Desc 节点宽写进去，RichText 才能换行。
+    assert.ok(view.tipDesc.maxWidth > 0, 'maxWidth 必须由视图按节点宽写进去');
+
+    //  超长描述（`一人成军` 147 字）：RichText 没有 SHRINK，不缩字号就会溢出定高的气泡底图。
+    view.show({
+        cardId: '68029',
+        name: '金发老板',
+        stats: [],
+        skills: [{
+            name: '一人成军',
+            description: '累计普攻 8 次后在本体位置召唤 6 只分裂菇分身：每只继承本体 80% 攻击力与 80% 生命值，'
+                + '移动速度、攻击速度、攻击范围与本体一致；分身自己寻找敌人攻击，不计入单位上限，只有血量归零才消失'
+                + '（本体阵亡也不会散）；场上最多同时存在 12 只技能召唤的分裂菇，再召会超过上限时本次不释放该技能',
+            passive: false, unlocked: true, unlockLevel: 0, empty: false,
+        }],
+    }, null);
+    clickListeners[0][0]();
+    assert.ok(view.tipDesc.fontSize < 14, `长描述必须缩字号，实得 ${view.tipDesc.fontSize}`);
+    assert.ok(view.tipDesc.fontSize >= 6, '字号有下限，不要算出 0');
+    assert.equal(view.tipDesc.lineHeight, view.tipDesc.fontSize + 6);
+});
+
+test('气泡字号自适应：短描述保持 14px，147 字长描述降到 6~8px', () => {
+    const { load } = loadViews();
+    const { fitZCBarracksTipFontSize, ZC_BARRACKS_TIP_DESC_WIDTH, ZC_BARRACKS_TIP_DESC_HEIGHT } = load('./ZCBarracksInfoView');
+
+    //  预算常量必须与 prefab 的 Desc 尺寸同源（改 prefab 就得改这里，否则长度估算全偏）。
+    assert.equal(ZC_BARRACKS_TIP_DESC_WIDTH, 185);
+    assert.equal(ZC_BARRACKS_TIP_DESC_HEIGHT, 72);
+
+    assert.equal(fitZCBarracksTipFontSize('提升生命'), 14, '两个字当然放得下');
+    assert.equal(fitZCBarracksTipFontSize('对目标区域砸下一颗陨石，造成300%伤害并眩晕2秒'), 14, '常见描述仍是设计稿字号');
+    assert.equal(fitZCBarracksTipFontSize(''), 14);
+
+    const long = '累计普攻 8 次后在本体位置召唤 6 只分裂菇分身：每只继承本体 80% 攻击力与 80% 生命值，'
+        + '移动速度、攻击速度、攻击范围与本体一致；分身自己寻找敌人攻击，不计入单位上限，只有血量归零才消失'
+        + '（本体阵亡也不会散）；场上最多同时存在 12 只技能召唤的分裂菇，再召会超过上限时本次不释放该技能';
+    const fitted = fitZCBarracksTipFontSize(long);
+    assert.ok(fitted < 14 && fitted >= 6, `147 字要缩到下限区间，实得 ${fitted}`);
+    //  预算非法（0 / NaN）时不缩 —— 宁可按设计值画，也不要算出 0 号字。
+    assert.equal(fitZCBarracksTipFontSize(long, 0, 0), 14);
+    assert.equal(fitZCBarracksTipFontSize(long, Number.NaN, 72), 14);
 });

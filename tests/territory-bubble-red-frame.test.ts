@@ -1,3 +1,4 @@
+import * as territoryViewUtilSandbox from '../assets/script/app/territory/view/TerritoryViewUtil';
 import { stationRenderWithProjection } from './helpers/territory-map-view-sandbox';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -84,7 +85,13 @@ async function loadArt(makeAssets: (calls: { loaded: string[]; hasCalls: string[
                 spriteFramePath: (root: string, name: string) => `${root}/${name}/spriteFrame`,
                 spriteFramePathOf: (path: string) => path.endsWith('/spriteFrame') ? path : `${path}/spriteFrame`,
             };
-            throw new Error(`Unexpected dependency: ${id}`);
+                        if (id === './TerritoryCameraRig') {
+                return { TerritoryCameraRig: class { isActive = false; capture() { this.isActive = true; } apply() {} restore() { this.isActive = false; } } };
+            }
+            if (id === './TerritoryViewUtil') return territoryViewUtilSandbox;
+            if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
+            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class {} };
+            if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class {} };throw new Error(`Unexpected dependency: ${id}`);
         },
     });
     const run = moduleExports.loadTerritoryBattleArt as (a: FakeAssets, bg: string) => Promise<Record<string, any>>;

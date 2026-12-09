@@ -47,6 +47,11 @@ export interface IZCDamageStatsSeats {
     /** 本局参赛席位（`ZCGameModel.owners`，含玩家自己那一席）。*/
     readonly owners: readonly ZCOwner[];
     readonly profiles: RankSeatProfiles;
+    /**
+     * 敌方玩家的展示顺序（结算期才有，见 {@link buildEnemySeatOrder}）。
+     * 缺省 = 按席位固定序；头像栏从左到右与默认选中都跟它走。
+     */
+    readonly enemyOrder?: readonly ZCOwner[];
 }
 
 /** 进度条首位可见下限：真实占比更小时仍留一条细线，避免「有伤害但看起来是空条」。*/
@@ -122,12 +127,38 @@ export function buildDamageStatsColumns(
 }
 
 /**
- * 本局敌方席位（按席位序 id 从小到大）。头像栏顺序与默认选中都走这里：
+ * 敌方玩家的展示顺序：**结算名次升序**（领地多的在前）→ 名次并列时按死亡先后（先被拆光的在前）
+ * → 席位序收口。
+ *
+ * 名次表里没有这个席位（比赛中 / 2 人局没排榜）时给它 `MAX_SAFE_INTEGER`，排在有名次的之后，
+ * 彼此之间仍按死亡先后。各席位都只在 order 里出现一次。
+ */
+export function buildEnemySeatOrder(
+    enemies: readonly ZCOwner[],
+    ranks: ReadonlyMap<ZCOwner, number>,
+    defeatOrder: readonly ZCOwner[] = [],
+): ZCOwner[] {
+    const rankOf = (owner: ZCOwner): number => {
+        const rank = ranks.get(owner);
+        return rank !== undefined && Number.isFinite(rank) && rank > 0 ? Math.floor(rank) : Number.MAX_SAFE_INTEGER;
+    };
+    const deathOf = (owner: ZCOwner): number => {
+        const index = defeatOrder.indexOf(owner);
+        return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+    };
+    return enemies.slice().sort((a, b) =>
+        rankOf(a) - rankOf(b) || deathOf(a) - deathOf(b) || seatRankOf(a) - seatRankOf(b));
+}
+
+/**
+ * 本局敌方席位。头像栏顺序与默认选中都走这里：
  * owners 是权威来源（某方还没打出伤害也要列出、能切过去）；缺省退回 units 里出现过的非玩家席位。
+ * 传 `order`（见 {@link buildEnemySeatOrder}）时按它排，order 里没有的席位追加到末尾。
  */
 export function enemyOwnersOf(
     units: readonly IZCDamageStatsUnit[],
     owners?: readonly ZCOwner[],
+    order?: readonly ZCOwner[],
 ): ZCOwner[] {
     const source = owners && owners.length ? owners : units.map(unit => unit.owner);
     const result: ZCOwner[] = [];
@@ -135,16 +166,27 @@ export function enemyOwnersOf(
         if (owner === ZCOwner.Player || result.indexOf(owner) >= 0) continue;
         result.push(owner);
     }
+    if (order && order.length) {
+        const positions = new Map<ZCOwner, number>();
+        order.forEach((owner, index) => {
+            if (!positions.has(owner)) positions.set(owner, index);
+        });
+        const tail = order.length;
+        result.sort((a, b) =>
+            (positions.get(a) ?? tail) - (positions.get(b) ?? tail) || seatRankOf(a) - seatRankOf(b));
+        return result;
+    }
     result.sort((a, b) => seatRankOf(a) - seatRankOf(b));
     return result;
 }
 
-/** 返回席位序最小的活跃敌方作为默认选中席位，无敌方时返回 null。 */
+/** 返回展示顺序最靠前的敌方作为默认选中席位，无敌方时返回 null。 */
 export function defaultEnemyOwner(
     units: readonly IZCDamageStatsUnit[],
     owners?: readonly ZCOwner[],
+    order?: readonly ZCOwner[],
 ): ZCOwner | null {
-    return enemyOwnersOf(units, owners)[0] ?? null;
+    return enemyOwnersOf(units, owners, order)[0] ?? null;
 }
 
 function deckOrderOf(unit: IZCDamageStatsUnit): number {

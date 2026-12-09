@@ -8,12 +8,13 @@ import { ControllerBase, type IControllerContext } from '../../../framework/cont
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { CardLineupEvent } from '../../card/CardLineupEvents';
 import { GuideDebugEvent, GuideEvent, GuideUpdateResult, type GuideOutputEvent, type IGuideAdvancePayload, type IGuideCompletePayload, type IGuideViewState, GuideOutput } from './GuideEvents';
+import { guideClickTraceOnce } from './GuideClickProbe';
 import type { IGuideGateway } from './GuideGateway';
 import type { GuideProgress } from '../model/GuideProgress';
 import { type GuideSaveStore, restoreGuideProgress, remoteCursorToData } from '../model/GuideSaveStore';
 import type { GuideSyncOutbox } from '../model/GuideSyncOutbox';
 import type { GuideStep } from '../model/GuideStepConfig';
-import { GuideMaskType, GuideRequireAction } from '../model/GuideStepConfig';
+import { GuideMaskType, GuideRequireAction, isGuideEventStep } from '../model/GuideStepConfig';
 
 export type { IGuideViewState };
 
@@ -46,6 +47,16 @@ export class GuideController extends ControllerBase {
     /** 当前步 id；空串 = 未启动或已结束。调试 / 埋点用。 */
     get currentStepId(): string {
         return this.progress?.current?.stepId ?? '';
+    }
+
+    /**
+     * 主链当前步 id（旁支在播时也返回主链游标）。空串 = 主链已走完。
+     *
+     * 组合层的 HUD 门控（4-6 / 7-1）必须按主链判：旁支步 id 不在 `stepOrder` 里，
+     * `stepDistance` 会把它当成「已通过」，从而提前解锁常驻 HUD。
+     */
+    get mainStepId(): string {
+        return this.progress?.mainCursor?.stepId ?? '';
     }
 
     get isFinished(): boolean {
@@ -94,19 +105,68 @@ export class GuideController extends ControllerBase {
         const progress = this.progress;
         if (!progress) return false;
         const step = progress.current;
-        if (!step) return false;
-
         const key = arg === undefined ? cond : `${cond}:${arg}`;
-        if (step.completeCond !== key) return false;
+        if (!step) {
+            // 探针⑥：引导已经走完（或根本没启动）时业务仍在上报 —— 这一条全是落空。
+            guideClickTraceOnce('complete:no-step', 'complete 落空', { got: key, why: '引导未启动或已结束' });
+            return false;
+        }
 
+        if (step.completeCond !== key) {
+            // 探针⑥：上报了，但与当前步的判据不等。这是「业务点了、引导一动不动」最常见的断点，
+            // 原先是一行日志都没有的静默 return。按 `step|cond` 去重，避免连点刷屏。
+            guideClickTraceOnce(`complete:${step.stepId}:${key}`, 'complete 落空', {
+                got: key, step: step.stepId, expect: step.completeCond, focus: step.focusNode || '-',
+            });
+            return false;
+        }
+
+        return this.completeStep(step);
+    }
+
+    /**
+     * 完成当前步的共同收尾：推进步骤机、存档、上报（旁支步除外）、发布视图状态。
+     *
+     * `notify` 与双指步的保底放行（见 {@link onAdvance}）共用这一段 —— 两条路只是「凭什么算完成」
+     * 不同，完成之后的账必须一模一样，否则保底放的这一步会漏存档或漏上报。
+     */
+    private completeStep(step: GuideStep): boolean {
+        const progress = this.progress;
+        if (!progress) return false;
         const result = progress.complete(step.stepId);
         if (!result) return false;
 
+        const eventStep = isGuideEventStep(step);
         console.log(`[Guide] 完成 ${step.stepId}(${step.flowName}) → ${result.next?.stepId ?? '(结束)'}`);
         this.persist();
-        this.syncProgress(step.stepId);
-        this.publish(step.stepId);
+        // 旁支步不上报服务端：它不是主链进度，推上去会让「行前缀 = 已完成前缀」的游标算歪。
+        if (!eventStep) this.syncProgress(step.stepId);
+        this.publish(step.stepId, eventStep);
         return true;
+    }
+
+    /**
+     * 进入一个旁支步（`triggerType=event`），供「点某个地块才播」的一次性演出使用。
+     *
+     * @returns `true` = 已开始（或本来就在播这一步）；`false` = 不是旁支步 / 已经播过 / 未启动。
+     *   播过就永久不再播，语义是「只播第一次」，由 `GuideProgress.playedEvents` 存。
+     */
+    enterEvent(stepId: string): boolean {
+        const progress = this.progress;
+        if (!progress) return false;
+        if (!progress.enterEvent(stepId)) return false;
+        console.log(`[Guide] 旁支进入 · step=${stepId} · 主链=${this.mainStepId || '(已结束)'}`);
+        this.publish();
+        return true;
+    }
+
+    /**
+     * 这一条旁支步是否已经播过（存档里的 `playedEventSteps`，跨会话有效）。
+     *
+     * 业务侧要在推镜头 / 播前置演出**之前**问，见 `isGuideEventStepPlayed`。
+     */
+    hasPlayedEvent(stepId: string): boolean {
+        return this.progress?.hasPlayedEvent(stepId) ?? false;
     }
 
     /**
@@ -156,7 +216,7 @@ export class GuideController extends ControllerBase {
         }
     }
 
-    private publish(completedStepId?: string): void {
+    private publish(completedStepId?: string, detachedEnded?: boolean): void {
         if (this.isDisposed) return;
         const progress = this.progress;
         const step = progress?.current ?? null;
@@ -186,10 +246,12 @@ export class GuideController extends ControllerBase {
                 skipped: progress?.wasSkipped ?? false,
             };
 
-        const output: GuideOutputEvent = completedStepId
-            ? { kind: GuideOutput.Render, state, completedStepId }
-            : { kind: GuideOutput.Render, state };
-        EventMgr.instance.emit(GuideEvent.Output, output);
+        EventMgr.instance.emit(GuideEvent.Output, {
+            kind: GuideOutput.Render,
+            state,
+            completedStepId,
+            detachedEnded,
+        } satisfies GuideOutputEvent);
     }
 
     private readonly onForceSkip = (): void => {
@@ -198,7 +260,19 @@ export class GuideController extends ControllerBase {
 
     private readonly onAdvance = (payload: IGuideAdvancePayload): void => {
         if (payload.stepId !== this.currentStepId) return;
-        this.notify('click');
+        if (this.notify('click')) return;
+        // 视图侧的保底出口（`4-3` 双指步，用户 2026-12-08 第 4 条）。
+        //
+        // 那一步的判据是 `battleZoomed`，只有玩家**真的**双指捏过（对局侧上报）才推进 ——
+        // 视图发来的 `Advance` 打不中 `click`，于是不捏合就永久卡死。视图只在等满 2.5s
+        // 之后才发这个事件（见 `GuideDialogView.armPinchSkip`），能走到这儿就是
+        // 「玩家已经点掉最后一句 + 等够了」⇒ 按完成处理。
+        //
+        // 判据限定在手势步：别的步的 `Advance` 打不中就该老实等着（它们各自有业务事件）。
+        const step = this.progress?.current;
+        if (!step || step.requireAction !== GuideRequireAction.Pinch) return;
+        console.log(`[Guide] 手势步 ${step.stepId} 保底放行 · 等满 2.5s 后玩家点击`);
+        this.completeStep(step);
     };
 
     /**

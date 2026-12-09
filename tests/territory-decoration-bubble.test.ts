@@ -704,7 +704,7 @@ test('★★文字：与野怪那只白气泡**同一套字**（16 号 / 纯黑 
     assert.equal(label.enableOutline, false, '黑字不要描边：16 号字上那道边只会糊掉笔画');
     assert.equal(label.outlineWidth, 0, '关描边时宽度也要归零，别留「关不干净」的尾数');
 
-    // 反向：同一颗 Label 换成「编号气泡」时必须整组写回白字黑描边。
+    // 反向：同一颗 Label 换成「编号气泡」时必须整组写回白字（2026-12-07 起两边都不描边）。
     handle.view.render({
         site: null, icon: ICON_FRAME, caption: '', tint: handle.iconSprite.color, badge: '',
         interactive: false, levelBubble: '1-1', levelBubbleFrame: BUBBLE_FRAME,
@@ -712,7 +712,8 @@ test('★★文字：与野怪那只白气泡**同一套字**（16 号 / 纯黑 
     assert.equal(handle.view.badgeLabel.color.r, 255, '编号气泡仍是白字');
     assert.equal(handle.view.badgeLabel.color.g, 255);
     assert.equal(handle.view.badgeLabel.color.b, 255);
-    assert.equal(handle.view.badgeLabel.outlineWidth, 3, '白字靠 3px 黑描边撑住轮廓');
+    assert.equal(handle.view.badgeLabel.enableOutline, false, '编号气泡按需求摘掉黑描边，不许从这颗池化 Label 上回来');
+    assert.equal(handle.view.badgeLabel.outlineWidth, 0, '描边宽度也要归零，别留「关不干净」的尾数');
 });
 
 test('★★文字：字块上下居中在**白框主体**（尾巴不算），不是编号胶囊的 +5', async (t) => {

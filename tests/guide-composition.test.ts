@@ -10,7 +10,9 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { GuideEvent, GuideOutput, reportGuideComplete } from '../assets/script/app/guide/application/GuideEvents';
 import { COMMON_TEXTS } from '../assets/script/app/common/CommonTexts';
 import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
-import { isGuideBattleTutorialStep } from '../assets/script/app/guide/model/GuideStepConfig';
+import { isGuideBattleOnlyStep, isGuideBattleTutorialStep } from '../assets/script/app/guide/model/GuideStepConfig';
+import { CHEST_EVENTS } from '../assets/script/app/main/ChestEvents';
+import { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS } from '../assets/script/app/main/ChestGuideConfig';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -36,6 +38,8 @@ interface FixtureOptions {
     startFails?: boolean;
     resolveInRender?: boolean;
     steps?: object[];
+    /** 模拟存档恢复后主链停在哪一步（`FakeGuideController.mainStepId` 直接返回它）。 */
+    startStepId?: string;
 }
 
 function loadMainTopHudToggle() {
@@ -121,6 +125,20 @@ function fixture(
     }
     const firstReward = new ShowRewardPage();
     const openedPopups: object[] = existingReward ? [firstReward] : [];
+    // ---- GM 调试面板挡在光圈上（用户 12-08：点了没反馈、没有报错）----
+    // 夹具只用到两个能力：按 `prefabPath` 认类、按包围盒判「挡没挡住」。
+    // 真实 `UITransform` 在沙盒里没有，这里塞一个当 type 用的哨兵类。
+    class UITransformStub {}
+    let mapFocusBox = { x: 0, y: 0, width: 120, height: 120 };
+    let debugPanelBox = { x: 0, y: 0, width: 600, height: 900 };
+    const boxHolder = (getBox: () => { x: number; y: number; width: number; height: number }) => ({
+        getComponent: (type: unknown) => type === UITransformStub ? { getBoundingBoxToWorld: getBox } : null,
+    });
+    class FakeDebugPanel {
+        static prefabPath = 'ui/gm/GMPanel';
+        node = { isValid: true, ...boxHolder(() => debugPanelBox) };
+    }
+    const debugPanel = new FakeDebugPanel();
     const setPopupOpen = (popup: object, open: boolean) => {
         const index = openedPopups.indexOf(popup);
         if (open && index < 0) openedPopups.push(popup);
@@ -135,10 +153,10 @@ function fixture(
     let renderedFocus = '';
     const notifications: string[] = [];
     let controllerRef: object | null = null;
-    const render = (state: object, completedStepId?: string): void => {
-        const output = completedStepId
-            ? { kind: 'render', state, completedStepId }
-            : { kind: 'render', state };
+    const render = (state: object, completedStepId?: string, detachedEnded?: boolean): void => {
+        // `detachedEnded` 只在「旁支步播完」那一拍为真：视层据此收层，除非有下一步接上。
+        const base = completedStepId ? { kind: 'render', state, completedStepId } : { kind: 'render', state };
+        const output = detachedEnded ? { ...base, detachedEnded } : base;
         EventMgr.instance.emit(GuideEvent.Output, output);
     };
     let focus!: (key: string) => { node: object; shape: string } | null;
@@ -163,10 +181,19 @@ function fixture(
             if (opts.resolveInRender && state.focusNode) focus(state.focusNode);
         },
     };
+    // 重登兜底的计数：主界面启动时停在局内步要调一次 `reportBattleGuideSettled`。
+    let battleSettled = 0;
+    // 战斗宝箱引导 `9-1` 的完成判据（点开宝箱栏）也是走 `reportGuideComplete`。
+    let completeReports = 0;
+    /** 旁支步进入记录（战斗宝箱 `9-1` → `9-2` 的链式接续靠它验）。 */
+    const enters: string[] = [];
     class FakeGuideController {
         constructor() { controllerRef = this; }
+        /** 存档恢复后的主链游标；缺省停首步（不是局内步，不影响既有用例）。 */
+        get mainStepId() { return opts.startStepId ?? '1-1'; }
         start() { starts++; return !opts.startFails; }
         notify(name: string, arg?: string) { notifications.push(arg === undefined ? name : `${name}:${arg}`); }
+        enterEvent(stepId: string) { enters.push(stepId); return true; }
         dispose() { stops++; }
     }
     const instantiatedNode = {
@@ -176,25 +203,43 @@ function fixture(
         getComponent: () => opts.missingView ? null : view,
     };
     const imports: Record<string, object> = {
-        cc: { Prefab: class {}, instantiate: () => instantiatedNode },
+        cc: { Prefab: class {}, instantiate: () => instantiatedNode, UITransform: UITransformStub },
         ControllerBase: { ControllerBase },
         GuideController: { GuideController: FakeGuideController },
         // 门控按**表序**判「走到第几步」，桩里必须是真实 stepId 序列（第 26 条）。
         GuideLoader: {
-            loadGuideSteps: async () => opts.steps ?? GUIDE_STEP_IDS.map(stepId => ({ stepId })),
+            loadGuideSteps: async () => opts.steps ?? GUIDE_STEP_IDS.map(stepId => ({ stepId, focusNode: '' })),
             loadGuideDialog: () => dialogs,
             loadGuidePortraits: async () => new Map(),
+            // 选项按钮底图（2026-12-07 分支对话）：桩里没有美术，返回 null ⇒ 按钮退化成纯文字。
+            loadGuideOptionButton: async () => null,
         },
         GuideStorageAdapter: { createGuidePersistence: () => ({ store: {}, outbox: {} }) },
         GuideGateway: { GameNetGuideGateway: class {} },
         GuideDialogView: { GuideDialogView: class {} }, GuideFocusAnchor: { GuideFocusAnchor: class {} },
         MainTabHost: { MainTabHost: class {}, MainTab: { Hero: 'hero', Territory: 'territory' } }, FW: { FW: {} },
         CardLineupPage: { CardLineupPage },
-        CardUpgradePage: { CardUpgradePage }, GuideEvents: { GuideEvent, GuideOutput },
+        CardUpgradePage: { CardUpgradePage },
+        // 局内步了结：用真实现会 emit 事件，但这里的控制器是桩；只记调用次数就够验时序。
+        // 战斗宝箱引导的链式接续：`9-1` 点开宝箱栏后当场上报 `chestPanelOpened`。
+        GuideEvents: { GuideEvent, GuideOutput, reportGuideComplete: () => { completeReports += 1; },
+            reportBattleGuideSettled: () => { battleSettled += 1; },
+            // 「这句旁支步播过没有」的查询口：组合层启动成功后会绑定它，本文件不验这条口径。
+            bindGuideEventPlayedQuery: () => {},
+            isGuideEventStepPlayed: () => false },
+        // 宝箱栏展开事件与两处焦点 key：用真常量，避免夹具抄一份字符串。
+        ChestEvents: { CHEST_EVENTS },
+        ChestGuideConfig: { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS },
         MainTopHudToggle: { MainTopHudToggle: RealMainTopHudToggle },
         PopupDef: { PopupEvent }, PopupManager: { PopupManager: { inst: {
             openedPopups,
             get: (type: new () => object) => openedPopups.find(popup => popup instanceof type) ?? null,
+            // 调试面板的收起走这条（`dismissDebugPopupOverFocus`）：只移出栈，不再触发事件 ——
+            // 真实 `close()` 是异步淡出，夹具里不需要那层时序。
+            close(popup: object) {
+                const index = openedPopups.indexOf(popup);
+                if (index >= 0) openedPopups.splice(index, 1);
+            },
             closeByClass(type: new () => object) {
                 assert.equal(type, MainTaskDetailPage);
                 goalCancels++; goalCancelled = true;
@@ -214,7 +259,7 @@ function fixture(
         Toast: { Toast },
         // 战场教学（4-3 / 4-4）没有焦点控件，组合层要按步骤 id 把它算成「对局内」——
         // 用真函数，别在夹具里抄一份 id 表。
-        GuideStepConfig: { isGuideBattleTutorialStep },
+        GuideStepConfig: { isGuideBattleTutorialStep, isGuideBattleOnlyStep },
     };
     const exports: Record<string, any> = {};
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/bootstrap/guide/GuideComposition.ts', 'utf8'), {
@@ -315,16 +360,19 @@ function fixture(
         scene: { getChildByName: () => opts.missingCanvas ? null : canvas },
         getComponent: (type: unknown) => page === 'card' && type === CardLineupPage ? cardPage : null,
     };
-    const mapTile = { activeInHierarchy: true };
+    const mapTile = { activeInHierarchy: true, ...boxHolder(() => mapFocusBox) };
     // 关卡格子上的「1-1」编号气泡：引导要把它和地块一起圈进光圈（第 17 条）。
     const levelBubble = { activeInHierarchy: true };
     let mapFocusQueries = 0;
+    // 「焦点在屏幕外 ⇒ 把镜头挪过去」那一次调用：`4-7 关卡预告` 靠它看得到 1-5。
+    const mapFocusScrolls: string[] = [];
     const territoryView = page === 'territory' ? {
         getGuideFocusNode: (key: string) => {
             mapFocusQueries += 1;
             return key.startsWith('Map/') ? mapTile : null;
         },
         getGuideFocusExtraNodes: (key: string) => key.startsWith('Map/Level_') ? [levelBubble] : [],
+        ensureGuideFocusVisible: (key: string) => { mapFocusScrolls.push(key); },
         // 「等地图首帧」的兜底计时（第 23 条）走领地页的 `Component.scheduleOnce`；夹具什么都不做 ——
         // 真实链路里它 8s 后才补画一次，用例靠显式 `presentMap()` 推动，不靠计时。
         scheduleOnce() {},
@@ -347,6 +395,8 @@ function fixture(
         taskRefreshes: () => taskRefreshes,
         taskGuideUnlocked: () => FakeMainTaskEntry.guideUnlocked,
         mapFocusQueries: () => mapFocusQueries,
+        /** 引导为了「让焦点可见」请求过的镜头滚动（每步最多一次）。 */
+        mapFocusScrolls: () => mapFocusScrolls,
         /** 模拟「没有可展示的主线任务」：`refresh()` 会把入口关回去。 */
         setTaskConfigured: (value: boolean) => { taskConfigured = value; },
         /** 让 `refresh()` 停在未决状态，模拟「快照还在路上」那几帧。 */
@@ -362,6 +412,11 @@ function fixture(
             Object.assign(hudRefs, { topHud: null, bottomHud: null, beginGame: null, taskEntry: null, topEntries: [] });
         },
         presentMap: () => EventMgr.instance.emit(TerritoryViewEvent.Presented),
+        // GM 调试面板挡光圈：只改包围盒，用例自己决定「挡没挡住」。
+        setDebugPanelOpen: (open: boolean) => setPopupOpen(debugPanel, open),
+        debugPanelOpen: () => openedPopups.includes(debugPanel),
+        setMapFocusBox: (box: { x: number; y: number; width: number; height: number }) => { mapFocusBox = box; },
+        setDebugPanelBox: (box: { x: number; y: number; width: number; height: number }) => { debugPanelBox = box; },
         openCard(id: string) {
             const popup = new CardUpgradePage(); popup.guideCardId = id;
             setPopupOpen(popup, true);
@@ -373,7 +428,7 @@ function fixture(
         finishGoal: () => finishGoal(), goalCounts: () => ({ requests: goalRequests, cancels: goalCancels, opened: openedPopups.includes(goalPopup) }),
         reopenGoalManually: () => { openedPopups.splice(openedPopups.indexOf(goalPopup), 1, new MainTaskDetailPage()); },
         finishDialogs: () => finishDialogs({ groups: new Map() }),
-        render: (state: object, completedStepId?: string) => render(state, completedStepId),
+        render: (state: object, completedStepId?: string, detachedEnded?: boolean) => render(state, completedStepId, detachedEnded),
         focus: (key: string) => focus(key),
         renderedFocus: () => renderedFocus,
         navVisible: () => navBar.active,
@@ -385,6 +440,9 @@ function fixture(
             timers.clear();
             for (const handler of due) handler();
         },
+        battleSettled: () => battleSettled,
+        completeReports: () => completeReports,
+        enters: () => enters,
         counts: () => ({ destroys, starts, stops, hidden, rendered }) };
 }
 
@@ -844,6 +902,63 @@ test('点击关卡（4-1）把 1-1 编号气泡一起交给引导层圈住', asy
     }
 });
 
+test('4-7 关卡预告：焦点格在屏幕外时把镜头挪过去，同一步只挪一次', async () => {
+    // 需求：首次看到 1-5 的地块虚影时，镜头要挪到那一关，再播一句对话。
+    // 这一格的焦点天然在屏幕外（回图时镜头停在战果格），而 `getGuideFocusNode` 只挑「当前可见」的格
+    // ⇒ 不先把镜头挪过去，光圈就解析不出来，玩家只听到一句没头没尾的话。
+    const state = { stepId: '4-7', finished: false, focusNode: 'Map/Level_10005', completeCond: 'click', dialogId: 'D18' };
+    const f = fixture(false, false, 'territory');
+    try {
+        await tick();
+        f.render(state);
+        assert.deepEqual(f.mapFocusScrolls(), ['Map/Level_10005'], '第一次渲染就请求滚到 1-5');
+        // `renderState` 会被反复调用（焦点重算 / 弹窗栈变化）：同一步不能再滚，否则玩家拖走的镜头会被拽回来。
+        f.render(state);
+        f.render(state);
+        assert.deepEqual(f.mapFocusScrolls(), ['Map/Level_10005'], '同一步只滚一次');
+        // 非地图焦点（5-1 的卡牌入口）不碰镜头。
+        f.render({ ...state, stepId: '5-1', focusNode: 'Main/CardEntry' });
+        assert.deepEqual(f.mapFocusScrolls(), ['Map/Level_10005'], '非 Map/ 焦点不滚');
+    } finally {
+        f.composition.dispose();
+    }
+});
+
+test('GM 调试面板压在光圈上时先把它收起：全屏空白接收层会把这一下点击吃掉', async () => {
+    const f = fixture(false, false, 'territory');
+    try {
+        await tick();
+        // 地块在 (0,0)~(120,120)，面板把这一片整个盖住 ⇒ 光圈里的地块根本点不到，
+        // 而且点击被面板的空白接收层吃掉，模型一行日志都不会打（用户 12-08 现场）。
+        f.setMapFocusBox({ x: 0, y: 0, width: 120, height: 120 });
+        f.setDebugPanelBox({ x: -200, y: -200, width: 600, height: 600 });
+        f.setDebugPanelOpen(true);
+        assert.equal(f.debugPanelOpen(), true);
+        f.render({ stepId: '4-1', finished: false, focusNode: 'Map/Level_10001', completeCond: 'siteTap', dialogId: '' });
+        assert.equal(f.debugPanelOpen(), false, '压住光圈 ⇒ 收面板，别让它跟引导抢这一下点击');
+    } finally {
+        f.composition.dispose();
+    }
+});
+
+test('面板没压住光圈、或这一步不在藏宝图上：不动玩家开着的 GM 面板', async () => {
+    const f = fixture(false, false, 'territory');
+    try {
+        await tick();
+        f.setMapFocusBox({ x: 0, y: 0, width: 120, height: 120 });
+        f.setDebugPanelBox({ x: 2000, y: 2000, width: 300, height: 300 });
+        f.setDebugPanelOpen(true);
+        f.render({ stepId: '4-1', finished: false, focusNode: 'Map/Level_10001', completeCond: 'siteTap', dialogId: '' });
+        assert.equal(f.debugPanelOpen(), true, '没挡住就别动它（玩家可能正开着 GM 加资源）');
+        // 卡牌步要的是列表项，和地图无关：面板盖哪都不管。
+        f.setDebugPanelBox({ x: -200, y: -200, width: 600, height: 600 });
+        f.render({ stepId: '5-2', finished: false, focusNode: 'CardList/Card_68001', completeCond: 'cardSelected:68001', dialogId: 'D13' });
+        assert.equal(f.debugPanelOpen(), true, '非地图步不碰 GM 面板');
+    } finally {
+        f.composition.dispose();
+    }
+});
+
 test('卡牌引导同样收底栏，结束时只还回本次收起的那一条，宿主自己隐藏的不碰', async () => {
     const f = fixture(false, false, 'card');
     try {
@@ -912,6 +1027,112 @@ test('台词异步加载期间退出，不再启动引导或上报进入战斗',
 // 旧口径只靠 `syncDialogHud` 收，一遇到全屏弹窗（领奖 / 宝箱 / 卡牌升级）就
 // `view.hide()` + `restoreDialogHud()` 把它们全放回来 —— 玩家在引导第 2 关的领奖弹窗上
 // 就看见了完整主界面（用户截图：顶栏入口排、宝箱、聊天条、底部七色导航全在）。
+test('重登时存档还停在局内步，主界面启动按「对局已结束」了结，才接得上 5-1 升级卡牌', async () => {
+    // 用户 2026-12-07：1-1 打赢后没点结算「确定」就退出登录，重新登录后什么都没衔接上。
+    // 这些步的完成判据（battleZoomed / cardRevealFinished / backToMap）只在局内上报，
+    // 停在它们身上就等于永久卡死（焦点还解析不到，整层让位）。
+    for (const [stepId, focusNode] of [['4-3', ''], ['4-5', 'Battle/DrawnCard'], ['4-6', 'BattleResult/BtnOk']] as const) {
+        const f = fixture(false, false, 'card', false, true, true, {
+            startStepId: stepId,
+            steps: [{ stepId, focusNode }, { stepId: '5-1', focusNode: 'Main/CardEntry' }],
+        });
+        try {
+            await tick();
+            assert.equal(f.battleSettled(), 1, `${stepId} 停在局内步 ⇒ 主界面启动即了结`);
+        } finally {
+            f.composition.dispose();
+        }
+    }
+});
+
+test('局外的步（4-2 关卡列表 / 5-1 卡牌入口）重登时不许被当成战斗步推掉', async () => {
+    for (const [stepId, focusNode] of [['4-2', 'LevelList/Item_10001'], ['5-1', 'Main/CardEntry']] as const) {
+        const f = fixture(false, false, 'card', false, true, true, {
+            startStepId: stepId,
+            steps: [{ stepId, focusNode }],
+        });
+        try {
+            await tick();
+            assert.equal(f.battleSettled(), 0, `${stepId} 在主界面还能继续，不许当已作废`);
+        } finally {
+            f.composition.dispose();
+        }
+    }
+});
+
+test('对局内（phase=battle）启动时不做重登兜底：那几步本来就该停着等上报', async () => {
+    const f = fixture(false, false, 'battle', false, true, true, {
+        startStepId: '4-5',
+        steps: [{ stepId: '4-5', focusNode: 'Battle/DrawnCard' }],
+    });
+    try {
+        await tick();
+        assert.equal(f.battleSettled(), 0, '对局内完成判定还在路上');
+    } finally {
+        f.composition.dispose();
+    }
+});
+
+const chestState = (stepId: string, focusNode: string, dialogId = ''): object => ({
+    stepId, flowName: '战斗宝箱', maskType: 'hole', focusNode, dialogId,
+    requireAction: 'click', completeCond: 'click', isFirstRun: false, finished: false, skipped: false,
+});
+
+test('战斗宝箱：点开宝箱栏只在 9-1 等它时算数，普通步点开什么都不做', async () => {
+    const f = fixture(false, false, 'card', false, true, true, {
+        steps: [{ stepId: CHEST_GUIDE_STEPS.open, focusNode: CHEST_GUIDE_FOCUS.entry },
+            { stepId: CHEST_GUIDE_STEPS.unlock, focusNode: CHEST_GUIDE_FOCUS.unlock }],
+    });
+    try {
+        await tick();
+        // 普通步（5-1）：玩家自己点开宝箱栏是日常操作，不许当成引导推进。
+        f.render(chestState('5-1', 'Main/CardEntry', 'D09'));
+        EventMgr.instance.emit(CHEST_EVENTS.PANEL_OPENED);
+        assert.equal(f.completeReports(), 0, '不在 9-1 就不该上报完成判据');
+        assert.deepEqual(f.enters(), [], '更不该把 9-2 拉起来');
+
+        f.render(chestState(CHEST_GUIDE_STEPS.open, CHEST_GUIDE_FOCUS.entry, 'D16'));
+        EventMgr.instance.emit(CHEST_EVENTS.PANEL_OPENED);
+        assert.equal(f.completeReports(), 1, '9-1 的完成判据就是「点开宝箱栏」');
+    } finally {
+        f.composition.dispose();
+    }
+});
+
+test('战斗宝箱：9-1 收尾那一拍直接接 9-2，不中途收层（底栏不闪）', async () => {
+    const f = fixture(false, false, 'card', false, true, true, {
+        steps: [{ stepId: CHEST_GUIDE_STEPS.open, focusNode: CHEST_GUIDE_FOCUS.entry },
+            { stepId: CHEST_GUIDE_STEPS.unlock, focusNode: CHEST_GUIDE_FOCUS.unlock }],
+    });
+    try {
+        await tick();
+        f.render(chestState(CHEST_GUIDE_STEPS.open, CHEST_GUIDE_FOCUS.entry, 'D16'));
+        const hiddenBefore = f.counts().hidden;
+        // 玩家点开宝箱栏 ⇒ 控制器发布「旁支结束」；组合层应当场进 9-2，而不是先 hide 再重开。
+        EventMgr.instance.emit(CHEST_EVENTS.PANEL_OPENED);
+        assert.equal(f.completeReports(), 1, 'DEBUG 完成判据已上报');
+        f.render({ ...chestState('', ''), finished: true }, CHEST_GUIDE_STEPS.open, true);
+        assert.deepEqual(f.enters(), [CHEST_GUIDE_STEPS.unlock], '第二句要立刻接上');
+        assert.equal(f.counts().hidden, hiddenBefore, '接上了就不该收层 — 收了底栏会闪一下');
+    } finally {
+        f.composition.dispose();
+    }
+});
+
+test('战斗宝箱：没有后续步骤的旁支（8-1）照旧收层', async () => {
+    const f = fixture(false, false, 'card', false, true, true, {
+        steps: [{ stepId: '8-1', focusNode: '' }],
+    });
+    try {
+        await tick();
+        f.render({ ...chestState('', ''), finished: true }, '8-1', true);
+        assert.deepEqual(f.enters(), [], '没配下一步就不许乱进');
+        assert.equal(f.counts().hidden, 1, '8-1 播完该收层');
+    } finally {
+        f.composition.dispose();
+    }
+});
+
 test('主界面 HUD 按引导进度解锁：4-4 之前一律不显示（领奖让位也不例外），任务入口要等 7-1', async () => {
     const f = fixture(false, false, 'territory');
     try {

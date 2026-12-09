@@ -12,6 +12,12 @@
  * 判据（`ChestTypes.chestEntryIdleShakeHinted`）只认 `Ready`：
  * `Locked`（可解锁 / 还没解锁）与 `Counting`（解锁倒计时中）都**不该晃** —— 那是「可以花资源」，
  * 不是「有东西可拿」。需求原话特意括注了「不是可解锁」。
+ *
+ * 2026-12-09 加第二条触发（`ChestTypes.chestEntryEmptySlotsHinted`）：
+ * > 「战斗宝箱的空槽位大于等于 2 时，播放抖动动画」
+ *
+ * 它**只加在摇晃上**，金光特效（`applyChestEntryFx`）仍只认 `Ready` —— 箱子全空时没有可拿的东西，
+ * 一起亮金光等于一直在闪。两条判据分开，`renderChests` 合成一个 `shakeHinted` 再分发。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -60,6 +66,33 @@ test('★★判据：四格里任意一格可开启就晃（不看是不是第�
 });
 
 // ============================================================
+// 一·二、判据（第 169 批）：空槽位 ≥ 2 也催，且**只催摇晃、不亮金光**
+// ============================================================
+
+test('★★判据：空槽位 ≥ 2 才晃；0 / 1 个空槽不晃（阈值就是 2）', () => {
+    const make = (empties: number): readonly chestTypes.IChestSlotData[] =>
+        Array.from({ length: chestTypes.CHEST_SLOT_COUNT }, (_, index) => slot(
+            index < empties ? ChestSlotState.Empty : ChestSlotState.Counting,
+        ));
+    assert.equal(chestTypes.chestEntryEmptySlotsHinted(make(0)), false, '四个都在计时，没位置也没可拿的');
+    assert.equal(chestTypes.chestEntryEmptySlotsHinted(make(1)), false, '只剩 1 个空位不催（需求是「大于等于 2」）');
+    assert.equal(chestTypes.chestEntryEmptySlotsHinted(make(2)), true, '2 个空位起晃');
+    assert.equal(chestTypes.chestEntryEmptySlotsHinted(make(3)), true);
+    assert.equal(chestTypes.chestEntryEmptySlotsHinted(make(4)), true, '全空更要催：一局都没在打');
+    assert.equal(chestTypes.chestEntryEmptySlotsHinted([]), false, '没有槽位数据不催');
+    // 阈值可传：别把 2 写死在页面里，单测也用它验边界
+    assert.equal(chestTypes.chestEntryEmptySlotsHinted(make(1), 1), true);
+    assert.equal(chestTypes.CHEST_ENTRY_EMPTY_SHAKE_COUNT, 2);
+});
+
+test('★★判据：空槽位与「可开启」是两条独立判据（全空 ⇒ 该晃但没有可拿的东西）', () => {
+    const allEmpty = Array.from({ length: chestTypes.CHEST_SLOT_COUNT }, () => slot(ChestSlotState.Empty));
+    assert.equal(chestTypes.chestEntryEmptySlotsHinted(allEmpty), true);
+    assert.equal(chestTypes.chestEntryIdleShakeHinted(allEmpty), false,
+        '全空没有 `Ready` ⇒ 金光不许亮（合成一个布尔就会一直闪）');
+});
+
+// ============================================================
 // 二、行为：MainPage 按队列起 / 停，逐帧写角度，静止 3s
 // ============================================================
 
@@ -92,6 +125,16 @@ function createHarness() {
             dispose(): void {}
         } };
         if (name === './MainHudIntro') return { playMainHudIntro: () => false, prepareMainHudIntro: () => false };
+        // 金光特效（第 147 批）在**同一个** `hinted` 上起停；本用例只关心摇晃，
+        // 所以给一个只记开关的桩 —— 但必须存在，否则 `new ChestEntryFx` 会把整条渲染打断。
+        if (name === './ChestEntryFx') return { ChestEntryFx: class {
+            ready = false;
+            constructor(readonly entry: unknown) {}
+            get isPlaying(): boolean { return this.ready; }
+            setReady(active: boolean): void { this.ready = active === true; }
+            step(): void {}
+            dispose(): void { this.ready = false; }
+        } };
         if (name === '../../framework/ui/PopupManager') return { PopupManager: { inst: { get: () => null } } };
         if (name === '../net/CacheMgr') return { CacheMgr: { instance: {
             setEventUpdate: () => undefined, removeEventUpdate: () => undefined,
@@ -134,8 +177,20 @@ function createHarness() {
 const READY = Array.from({ length: chestTypes.CHEST_SLOT_COUNT }, (_, index) => ({
     ...slot(index === 0 ? ChestSlotState.Ready : ChestSlotState.Empty), index: index + 1,
 }));
+// 🔴 只留**1 个**空槽：第 169 批起「空槽 ≥ 2」本身就会催晃，夹具里塞满空槽会让
+// 「可解锁不许催」这条用例变成在验另一条规则。
 const LOCKED = Array.from({ length: chestTypes.CHEST_SLOT_COUNT }, (_, index) => ({
-    ...slot(index === 0 ? ChestSlotState.Locked : ChestSlotState.Empty), index: index + 1,
+    ...slot(index < chestTypes.CHEST_SLOT_COUNT - 1 ? ChestSlotState.Locked : ChestSlotState.Empty),
+    index: index + 1,
+}));
+// 四格全空：一局都没在打 ⇒ 该晃（催去打），但没有可拿的东西 ⇒ 不亮金光。
+const ALL_EMPTY = Array.from({ length: chestTypes.CHEST_SLOT_COUNT }, (_, index) => ({
+    ...slot(ChestSlotState.Empty), index: index + 1,
+}));
+// 只有 1 个空槽、其余都在计时（且没有 `Ready`）：两条判据都不满足 ⇒ 一点都不晃。
+const COUNTING = Array.from({ length: chestTypes.CHEST_SLOT_COUNT }, (_, index) => ({
+    ...slot(index < chestTypes.CHEST_SLOT_COUNT - 1 ? ChestSlotState.Counting : ChestSlotState.Empty),
+    index: index + 1,
 }));
 
 test('★★行为：有可开启宝箱 ⇒ 逐帧晃（角度 ≠ 0、幅度 ≤ 5°），晃完归位再停 3 秒', () => {
@@ -174,6 +229,32 @@ test('★★行为：队列里只有「可解锁」的宝箱 ⇒ 一点都不晃
     for (let i = 0; i < 10; i += 1) {
         page.update(0.02);
         assert.equal(toggle.angle, 0, '可解锁 ≠ 可打开，不许催');
+    }
+});
+
+test('★★行为：空槽位 ≥ 2 ⇒ 逐帧晃（但没有可开启的宝箱 ⇒ 金光不亮）', () => {
+    const h = createHarness();
+    const { page, toggle, render } = h.createPage();
+    render(ALL_EMPTY);
+
+    const seen: number[] = [];
+    for (let i = 0; i < 12; i += 1) {
+        page.update(0.02);
+        seen.push(toggle.angle);
+    }
+    assert.ok(seen.some((angle) => angle > 0.5), `4 个空槽要往一边晃（实测 ${seen.map((v) => v.toFixed(2)).join(',')}）`);
+    assert.ok(seen.some((angle) => angle < -0.5), '要往另一边晃');
+    const fx = (page as unknown as { chestEntryFx: { isPlaying: boolean } | null }).chestEntryFx;
+    assert.equal(fx?.isPlaying ?? false, false, '全空 = 没有可拿的东西，金光特效不许起播');
+});
+
+test('★★行为：只剩 1 个空槽且都在计时 ⇒ 不晃（阈值边界）', () => {
+    const h = createHarness();
+    const { page, toggle, render } = h.createPage();
+    render(COUNTING);
+    for (let i = 0; i < 10; i += 1) {
+        page.update(0.02);
+        assert.equal(toggle.angle, 0, `1 个空槽不该晃（需求是「大于等于 2」）`);
     }
 });
 
@@ -228,9 +309,16 @@ test('★★源码：`renderChests` 是唯一的分发点（队列每次刷新�
     const at = PAGE_SRC.indexOf('private renderChests(data: readonly IChestSlotData[]): void {');
     assert.ok(at > 0);
     const body = PAGE_SRC.slice(at, PAGE_SRC.indexOf('\n    }', at));
-    assert.match(body, /this\.applyChestIdleShake\(chestEntryIdleShakeHinted\(data\)\)/,
+    // 判定必须走领域层的纯函数，`renderChests` 只是分发点。第 169 批起摇晃有两条触发
+    // （`Ready` / 空槽 ≥ 2），金光特效**只吃 `hinted`**：合成一个布尔会让全空队列一直闪金光。
+    assert.match(body, /const hinted = chestEntryIdleShakeHinted\(data\);/,
         '判定必须走领域层的纯函数，`renderChests` 只是分发点');
+    assert.match(body, /const shakeHinted = hinted \|\| chestEntryEmptySlotsHinted\(data\);/,
+        '空槽 ≥ 2 只加在摇晃上，别写进 `hinted`');
+    assert.match(body, /this\.applyChestIdleShake\(shakeHinted\);/);
+    assert.match(body, /this\.applyChestEntryFx\(hinted\);/,
+        '金光只认「有东西可拿」；跟着空槽一起亮就会一直在闪');
     assert.match(PAGE_SRC, /this\.stepChestIdleShake\(dt\);/, '`update` 里要推进摇晃');
-    assert.match(PAGE_SRC, /this\.applyChestIdleShake\(false\);\s*\n\s*\}\s*\n[\s\S]{0,200}onDestroy/,
+    assert.match(PAGE_SRC, /this\.applyChestIdleShake\(false\);[\s\S]{0,240}onDestroy/,
         '`onDisable` 要收：切页回来还没收到队列时不该留一个歪着的 icon');
 });

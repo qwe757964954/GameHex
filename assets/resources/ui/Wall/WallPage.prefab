@@ -16936,11 +16936,11 @@
     "_objFlags": 0,
     "__editorExtras__": {},
     "node": {
-      "__id__": 681
+      "__id__": 687
     },
     "_enabled": true,
     "__prefab": {
-      "__id__": 683
+      "__id__": 689
     },
     "_contentSize": {
       "__type__": "cc.Size",
@@ -16964,11 +16964,11 @@
     "_objFlags": 0,
     "__editorExtras__": {},
     "node": {
-      "__id__": 681
+      "__id__": 687
     },
     "_enabled": true,
     "__prefab": {
-      "__id__": 685
+      "__id__": 691
     },
     "_customMaterial": null,
     "_srcBlendFactor": 2,

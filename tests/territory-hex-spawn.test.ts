@@ -5,6 +5,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox';
 import * as model from '../assets/script/app/territory/view/TerritoryHexSpawnCurve';
+import * as viewUtil from '../assets/script/app/territory/view/TerritoryViewUtil';
 import {
     TERRITORY_HEX_SPAWN_FROM_SCALE,
     TERRITORY_HEX_SPAWN_OPACITY_PORTION,
@@ -56,8 +57,42 @@ test('迟到的首份快照只更新翻格和生成基准，下一次开地照�
  * 外加视图接线守卫（`step` 顺序、比翻格先掐、换章复位）。
  */
 
-/** 视图类（`view/TerritoryHexSpawn`）在 vm 里跑：`cc` 换成最小桩，模型用真模块。 */
+/** 视图类（`view/TerritoryHexSpawn` + 真 `TerritoryHexItem`）在 vm 里跑：`cc` 换成最小桩，模型用真模块。 */
+let cachedHexItemClass: any = null;
 function viewClass(): any {
+    const ccStub = {
+        _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
+        Component: class {},
+        Color: { WHITE: { r: 255, g: 255, b: 255, a: 255 } },
+        Material: class {},
+        Node: class {},
+        Sprite: class { static SizeMode = { CUSTOM: 0, TRIMMED: 1, RAW: 2 }; },
+        UIOpacity: class { opacity = 255; isValid = true; },
+        UITransform: class {},
+    };
+    const itemSource = readFileSync('assets/script/app/territory/view/TerritoryHexItem.ts', 'utf8');
+    const itemCode = ts.transpileModule(itemSource, {
+        compilerOptions: { experimentalDecorators: true, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText;
+    const itemExports: Record<string, any> = {};
+    runInNewContext(itemCode, {
+        exports: itemExports,
+        console,
+        require: (name: string) => {
+            if (name === 'cc') return ccStub;
+            if (name.endsWith('/HexGridLayout')) {
+                return {
+                    HEX_GRID_FACE_CENTER_LIFT: 15.5,
+                    HEX_GRID_FACE_HEIGHT: 95,
+                    HEX_GRID_FACE_WIDTH: 126,
+                    HEX_GRID_IMAGE_HEIGHT: 119,
+                    HEX_GRID_IMAGE_WIDTH: 130,
+                };
+            }
+            throw new Error(`未预期依赖 ${name}`);
+        },
+    });
+    cachedHexItemClass = itemExports.TerritoryHexItem;
     const source = readFileSync('assets/script/app/territory/view/TerritoryHexSpawn.ts', 'utf8');
     const code = ts.transpileModule(source, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -67,8 +102,10 @@ function viewClass(): any {
         exports,
         console,
         require: (name: string) => {
-            if (name === 'cc') return { Node: class {}, UIOpacity: class {} };
+            if (name === 'cc') return ccStub;
+            if (name === './TerritoryHexItem') return itemExports;
             if (name === './TerritoryHexSpawnCurve' || name === '../view/TerritoryHexSpawnCurve') return model;
+            if (name === './TerritoryViewUtil') return viewUtil;
             throw new Error(`未预期依赖 ${name}`);
         },
     });
@@ -76,14 +113,22 @@ function viewClass(): any {
 }
 
 function fakeNode(name = 'Hex_1'): any {
-    return {
+    const opacity = { opacity: 255, isValid: true };
+    const node: any = {
         name,
         isValid: true,
         scale: { x: 1, y: 1, z: 1 },
         setScale(x: number, y: number, z: number) { this.scale = { x, y, z }; },
-        getComponent: () => null,
-        addComponent: () => ({ opacity: 255, isValid: true }),
+        getComponent(Type?: any) {
+            if (cachedHexItemClass && Type === cachedHexItemClass) return item;
+            return null;
+        },
+        addComponent: () => opacity,
     };
+    const item = new cachedHexItemClass();
+    item.node = node;
+    item.groundOpacity = opacity;
+    return node;
 }
 
 // ============================================================
@@ -406,21 +451,19 @@ test('站点视图：整站透明度覆盖全部视觉根，气泡背景与文�
     const start = source.indexOf('setSpawnOpacity(value: number)');
     assert.ok(start > 0, 'setSpawnOpacity 必须存在');
     const body = source.slice(start, source.indexOf('setGhostOpacity(', start));
-    // 四个固定的视觉根：Icon / 银币图标 / 数字 / 气泡（气泡是 prefab 子树，文字挂在它下面）。
+    // 六个 prefab 固定视觉根：Icon / 银币图标 / 宝箱条件图标 / 数字 / 关卡气泡 / 宝箱气泡。
     for (const root of [
-        'this.iconSprite.node',
-        'this.captionSprite.node',
-        'this.captionLabel.node',
-        'this.levelBubbleNode',
+        'this.iconOpacity',
+        'this.captionBgOpacity',
+        'this.conditionChestOpacity',
+        'this.captionLabelOpacity',
+        'this.levelBubbleOpacity',
+        'this.chestBubbleOpacity',
     ]) {
         assert.ok(body.includes(root), `${root} 必须在淡入名单里`);
     }
-    // 第五个是 2026-11-10 起才有的宝箱图标（`conditionChestIcon`），**惰性创建** ⇒
-    // 只有存在时才进名单；建节点那一步必须把 `spawnOpacities` 置空重建，否则它永远不跟着淡入。
-    assert.ok(body.includes('...(this.conditionChest ? [this.conditionChest.node] : [])'),
-        '宝箱图标要条件加入淡入名单（没有它的格不许凭空多一个 UIOpacity）');
     assert.match(source, /this\.spawnOpacities = null;/,
-        '新增视觉节点（宝箱图标）时必须重建缓存');
+        '增删按需视觉节点（序列帧/光环）时必须重建缓存');
 });
 
 test('视图：play 第 4 参把节奏档位带进每一格（同一批可能混档）', () => {
@@ -454,7 +497,7 @@ test('★★★地图视图：胜利那一批整批走重档，不混着播', ()
     //    错峰还是普通档 ⇒ 格子仍然挤在一起，用户看到的只是"变慢了"而不是"更有节奏"。
     assert.match(body, /territoryHexSpawnDelays\(fresh, timing\.stagger, timing\.staggerMax\)/,
         '错峰参数必须跟着档位走');
-    assert.match(body, /this\.hexSpawn\.play\(cell\.node,[\s\S]*?timing\);/, '`play` 必须把 timing 传下去');
+    assert.match(body, /this\.hexSpawn\.play\(\s*cell\.node,[\s\S]*?,\s*timing[\s\S]*?\);/, '`play` 必须把 timing 传下去');
 });
 
 test('★地图视图：首帧（快照建立）不播胜利档，避免进页面就放大一遍', () => {

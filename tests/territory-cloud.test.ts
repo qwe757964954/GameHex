@@ -1,3 +1,4 @@
+import * as territoryViewUtilSandbox from '../assets/script/app/territory/view/TerritoryViewUtil';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -1074,6 +1075,7 @@ class NodeStub {
 
 class SpriteStub {
     static SizeMode = { CUSTOM: 0, TRIMMED: 1, RAW: 2 };
+    isValid = true;
     node: NodeStub | null = null;
     trim = true;
     sizeMode = 0;
@@ -1144,6 +1146,14 @@ class ColorStub {
         public b = 255,
         public a = 255,
     ) {}
+
+    set(r: number, g: number, b: number, a: number): this {
+        this.r = r;
+        this.g = g;
+        this.b = b;
+        this.a = a;
+        return this;
+    }
 }
 
 class MaskStub {
@@ -1200,7 +1210,10 @@ class GraphicsStub {
     }
 }
 
+let cloudItemClassRef: any = null;
 const ccStub = {
+    _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
+    Component: class {},
     Node: NodeStub,
     Sprite: SpriteStub,
     UITransform: UITransformStub,
@@ -1212,14 +1225,34 @@ const ccStub = {
     Prefab: PrefabStub,
     instantiate: () => {
         const node = new NodeStub('TerritoryCloudItem');
-        node.addComponent(UITransformStub);
-        node.addComponent(SpriteStub);
+        const transform = node.addComponent(UITransformStub);
+        const sprite = node.addComponent(SpriteStub);
+        if (cloudItemClassRef) {
+            const item = node.addComponent(cloudItemClassRef);
+            item.viewTransform = transform;
+            item.sprite = sprite;
+        }
         return node;
     },
 };
 
-/** 视图类在 vm 里跑：`cc` 换桩，模型与几何常量用真模块。 */
+/** 视图类在 vm 里跑：`cc` 换桩，模型、几何常量与 `TerritoryCloudItemView` 用真模块。 */
 function viewClass(): any {
+    const itemSource = read('assets/script/app/territory/view/TerritoryCloudItemView.ts');
+    const itemCode = ts.transpileModule(itemSource, {
+        compilerOptions: { experimentalDecorators: true, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText;
+    const itemExports: Record<string, any> = {};
+    runInNewContext(itemCode, {
+        exports: itemExports,
+        console,
+        require: (name: string) => {
+            if (name === 'cc') return ccStub;
+            if (name === './TerritoryViewUtil') return territoryViewUtilSandbox;
+            throw new Error(`未预期依赖 ${name}`);
+        },
+    });
+    cloudItemClassRef = itemExports.TerritoryCloudItemView;
     const source = read('assets/script/app/territory/view/TerritoryCloudView.ts');
     const code = ts.transpileModule(source, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -1230,6 +1263,8 @@ function viewClass(): any {
         console,
         require: (name: string) => {
             if (name === 'cc') return ccStub;
+            if (name === './TerritoryCloudItemView') return itemExports;
+            if (name === './TerritoryTheme') return { TERRITORY_THEME_TOKENS: { maskClear: new ColorStub(255, 255, 255, 0) } };
             if (name === '../view/TerritoryCloud' || name === './TerritoryCloud') return cloud;
             // 待机波动（左边那一列云的"呼吸"）也是视图 import 的真模块。
             if (name === '../model/TerritoryCloudIdle') return cloudIdle;
@@ -1436,7 +1471,7 @@ test('prefab 层序：影子 → 挡云遮罩(逐格云) → 云块 → 炸开�
         mod.TERRITORY_CLOUD_SHADOW_NODE,
         mod.TERRITORY_CLOUD_KEEP_OUT_NODE,
         mod.TERRITORY_CLOUD_FILL_NODE,
-        mod.TERRITORY_CLOUD_BURST_NODE,
+        'CloudBurstLayer',
         mod.TERRITORY_CLOUD_DISSOLVE_NODE,
         'CloudPool',
     ]);

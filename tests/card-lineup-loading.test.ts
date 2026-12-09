@@ -10,6 +10,7 @@ import { CardLineupIntent, CardLineupUiEvent } from '../assets/script/app/card/C
 import { formatCritDamageGain } from '../assets/script/app/card/CardDetailCritDamage';
 import { formatPowerText } from '../assets/script/app/card/CardLineupPower';
 import { CARD_LINEUP_TEXTS } from '../assets/script/app/card/CardLineupTexts';
+import * as idleFloat from '../assets/script/framework/ui/IdleFloat';
 import { cardArtConfig } from './helpers/card-art-config';
 
 function deferred<T>() {
@@ -23,10 +24,24 @@ type Card = { id: string; unitId: string; unitPrefabPath: string; type: number; 
 const card = (id: string): Card => ({ id, unitId: id, unitPrefabPath: `skel/${id}`, type: ZCCardType.Barracks, rarity: 1 });
 
 /**
+ * 升级箭头节点替身：抖动的唯一通道就是节点 `position.y`，所以要能读能写。
+ * 初始值抄 prefab 真实位置（`UpgradeArrow` 在 (67.5, −88)）。
+ */
+function arrowStub() {
+    const node: Record<string, any> = {
+        active: false,
+        position: { x: 67.5, y: -88, z: 0 },
+        setPosition(x: number, y: number, z: number) { node.position = { x, y, z }; },
+    };
+    return node;
+}
+
+/**
  * 把真实 `CardLineupCard` 源码跑起来：只替换 `cc` 的基类/装饰器/`Color` 与文本常量。
  *
  * 条目是纯视图，`@property` 上的组件在测试里用可写对象顶替（`face.color` 等），
  * 这样「未解锁压暗 + 挂锁」这种状态逻辑能直接验行为，不必起引擎。
+ * 箭头浮动的曲线走 `framework/ui/IdleFloat` 的真模块 —— 位移量要跟生产同一份时间轴。
  */
 function loadCardViewClass(): new () => Record<string, any> {
     const moduleExports: Record<string, unknown> = {};
@@ -42,7 +57,9 @@ function loadCardViewClass(): new () => Record<string, any> {
             ? { Color, Component, _decorator: { ccclass: () => (target: unknown) => target, property: () => () => {} } }
             : id === './CardTheme'
                 ? { CARD_THEME_COLORS: { normal: new Color(255, 255, 255, 255) } }
-                : { CARD_LINEUP_TEXTS: { onField: '出战中', unlockReady: '可解锁', upgradeMaxed: '已满级', progressSeparator: '/' } },
+                : id === '../../framework/ui/IdleFloat'
+                    ? idleFloat
+                    : { CARD_LINEUP_TEXTS: { onField: '出战中', unlockReady: '可解锁', upgradeMaxed: '已满级', progressSeparator: '/' } },
         console: { log() {}, warn() {} },
     });
     return moduleExports.CardLineupCard as new () => Record<string, any>;
@@ -310,7 +327,7 @@ test('卡库条目迟到图不能贴到复用了槽位的另一张卡上，且�
         hero: { color: null, set spriteFrame(frame: unknown) { painted.push(frame); } },
         lock: { active: true },
         lockVeil: { active: true },
-        upgradeArrow: { active: false },
+        upgradeArrow: arrowStub(),
         unlockReadyLabel: { string: '', node: { active: false } },
         levelPlate: { active: true },
         levelLabel: { string: '' },
@@ -360,7 +377,7 @@ test('未解锁卡（0 级）整卡压暗 + 右上角挂锁，复用回已解锁
         hero: { spriteFrame: null, color: null },
         lock: { active: false },
         lockVeil: { active: false },
-        upgradeArrow: { active: false },
+        upgradeArrow: arrowStub(),
         unlockReadyLabel: { string: '', node: { active: false } },
         levelPlate: { active: true },
         levelLabel: { string: '' },
@@ -410,6 +427,102 @@ test('未解锁卡（0 级）整卡压暗 + 右上角挂锁，复用回已解锁
     assert.equal(view.upgradeArrow.active, true, '经验补够后箭头要跟着亮，不能被「输入没变」短路吃掉');
     view.render(card('maxed'), null, false, 3, { owned: 10, need: 0, maxed: true, upgradeable: false });
     assert.equal(view.upgradeArrow.active, false, '满级不再提示升级');
+});
+
+/**
+ * 浮动的位移量从源码读，测试不另抄一份数字 —— 抄了这条对账就失效。
+ * 常量在视图文件里（要 `cc`），所以只能读源码，不能 import。
+ */
+function arrowFloatPx(): number {
+    const source = readFileSync('assets/script/app/card/CardLineupCard.ts', 'utf8');
+    const match = /export const CARD_UPGRADE_ARROW_FLOAT_PX = (\d+(?:\.\d+)?);/.exec(source);
+    assert.ok(match, '`CARD_UPGRADE_ARROW_FLOAT_PX` 要能定位');
+    return Number(match![1]);
+}
+
+test('可升级箭头持续浮动：只往上抬 15px、全程不停、收起与复亮都不留半截相位', () => {
+    const FLOAT_PX = arrowFloatPx();
+    const HOME_Y = -88; // prefab 里 UpgradeArrow 的 _lpos.y
+    assert.equal(FLOAT_PX, 15, '需求给的位移量级（2026-12-07，2026-12-08 只调节奏）');
+    const View = loadCardViewClass();
+    const view = new View();
+    const arrow = arrowStub();
+    Object.assign(view, {
+        guideAnchor: { key: '' },
+        face: { spriteFrame: null, color: null },
+        badge: { spriteFrame: null, color: null },
+        hero: { spriteFrame: null, color: null },
+        lock: { active: false },
+        lockVeil: { active: false },
+        upgradeArrow: arrow,
+        unlockReadyLabel: { string: '', node: { active: false } },
+        levelPlate: { active: true },
+        levelLabel: { string: '' },
+        onField: { active: false },
+        onFieldLabel: { string: '' },
+        progressBar: { progress: 0 },
+        cardFragmentLabel: { string: '' },
+    });
+    const ready = { owned: 10, need: 10, maxed: false, upgradeable: true };
+
+    // 没到可升级：一次都不该写节点（卡库是虚拟列表，静止的槽位白写会很脏）。
+    view.update(1 / 60);
+    assert.equal(arrow.position.y, HOME_Y, '箭头不显形时 update 不碰节点');
+
+    view.render(card('ready'), null, false, 3, ready);
+    assert.equal(arrow.position.y, HOME_Y, '起手第一拍在原位：曲线 t=0 归零');
+
+    // 一整轮（2.4s ≈ 144 帧）逐帧采样：抬高量恒在 0 ~ 15，且每一帧都在动。
+    const LIFT_SECONDS = 2.4;
+    const lifts: number[] = [];
+    for (let frame = 0; frame < Math.round(LIFT_SECONDS * 60); frame++) {
+        view.update(1 / 60);
+        lifts.push(arrow.position.y - HOME_Y);
+    }
+    const peak = Math.max(...lifts);
+    assert.ok(peak > FLOAT_PX * 0.9, `要真的抬起来（峰值 ${peak.toFixed(1)}px 应接近 15px）`);
+    assert.ok(peak <= FLOAT_PX + 1e-9, `位移不得超过 15px（实测 ${peak.toFixed(1)}px）`);
+    assert.ok(lifts.every((value) => value >= 0), '只往上抬：往下 15px 会探出卡框（见常量注释）');
+    assert.ok(lifts.some((value) => value < FLOAT_PX * 0.1), '一轮里要落回低位，否则就是「停在高处」');
+    assert.equal(arrow.position.x, 67.5, '浮动只走 y，x 保持 prefab 位置');
+
+    // 「一直连续」：老曲线在 0.3s 之后恒 0，这里不允许任何一段停表。
+    // 浮点巧合最多容忍 1 帧重复值；连续两帧不动就说明又退回「晃一下停一下」。
+    let run = 0;
+    let longestStill = 0;
+    for (let index = 1; index < lifts.length; index++) {
+        if (lifts[index] === lifts[index - 1]) {
+            run += 1;
+            longestStill = Math.max(longestStill, run);
+        } else {
+            run = 0;
+        }
+    }
+    assert.ok(longestStill <= 1, `出现 ${longestStill} 帧连续不动的停表段（需求：一直连续浮动）`);
+
+    // 一轮结束回到原位，下一轮立刻接着弹（不再有「停 3 秒」）。
+    assert.ok(Math.abs(lifts[lifts.length - 1]) < 0.1, '一轮结束应回到原位');
+    view.update(0.3);
+    assert.ok(arrow.position.y > HOME_Y + 1, '下一轮 0.3s 内就该抬起来，不许先停一会儿');
+
+    // 同一张卡的数据刷新（碎片数变了但还能升）：相位继续，不许从 0 号相位重来。
+    const mid = arrow.position.y;
+    assert.ok(mid > HOME_Y, '此刻正抬在半空');
+    view.render(card('ready'), null, false, 3, { owned: 9, need: 10, maxed: false, upgradeable: true });
+    assert.equal(arrow.position.y, mid, '数据刷新不重置相位（否则列表一刷箭头就弹回原位）');
+
+    // 不再可升：收起箭头，位移一并归零 —— 槽位复用给下一张卡时从原位起表。
+    view.render(card('ready'), null, false, 3, { owned: 1, need: 10, maxed: false, upgradeable: false });
+    assert.equal(arrow.active, false);
+    assert.equal(arrow.position.y, HOME_Y, '收起时回到原位');
+    view.update(1 / 60);
+    assert.equal(arrow.position.y, HOME_Y, '收起后 update 不再动它');
+
+    // 复亮：从 0 号相位起表（第一帧的位移必须从原位开始，不能接着上一段的尾巴）。
+    view.render(card('ready'), null, false, 3, ready);
+    assert.equal(arrow.position.y, HOME_Y, '复亮第一拍在原位');
+    view.update(1 / 60);
+    assert.ok(arrow.position.y > HOME_Y, '复亮后马上开始往上抬');
 });
 
 test('权威阵容提交后，快照的迟到模型不能覆盖新阵容', async () => {

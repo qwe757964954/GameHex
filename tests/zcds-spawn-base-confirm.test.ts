@@ -325,6 +325,11 @@ function loadZCGameClass(): { ZCGame: any; Widget: unknown } {
         },
         // ZCGame.ts:44 值导入战斗统计（退出结算时构建本局伤害统计）。
         '../battle/BattleStatisticsModel': { buildDamageStatistics: () => ({}) },
+        // ZCGame.ts:34 值导入神器功能开放判定（未开放时 HUD 整个按钮不出现）。
+        // 这 4 条只走借用/归还，不跑创建流程 ⇒ 按「已开放」给最小桩。
+        '../main/MainFeatureAccess': { isArtifactFeatureUnlocked: () => true },
+        // 神器显隐还要认「客户端跑得动这件神器的效果」（`isPlayerArtifactUsable`），枚举是值导入。
+        './model/systems/ZCArtifactSystem': { ZCArtifactEffectType: { FreezeDamage: 1, MoveSpeed: 2, Attack: 3 } },
     };
     const context = { exports: {} as any, console, require: (name: string) => {
         if (name.endsWith('/ZCBattleEvents')) return { ZC_BATTLE_EVENTS };

@@ -37,7 +37,8 @@ import {
 } from './helpers/territory-presenter-fixture';
 import { readTerritoryMonsterBoxGroups } from '../assets/script/app/territory/model/TerritoryMonsterBoxConfig';
 import { emptyCellState } from '../assets/script/app/territory/model/TerritoryCellBitSet';
-import type { TerritoryStartBattleResult } from '../assets/script/app/territory/application/TerritoryCellRepository';
+import type { TerritoryCellFetchResult, TerritoryStartBattleResult } from '../assets/script/app/territory/application/TerritoryCellRepository';
+import { TerritoryModelOutput } from '../assets/script/app/territory/application/TerritoryEvents';
 import type { TerritoryCampaignStage } from '../assets/script/app/territory/model/TerritoryCampaignConfig';
 
 test('关卡按钮等有效开战回包后才收弹窗，关闭事件不能取消刚发出的请求', async () => {
@@ -124,7 +125,7 @@ test('★★★过场接手的关详情不许作废在途开战请求（否则�
     }
 });
 
-test('首次点击巡逻宝箱，解锁成功后自动弹出可升级的详情，只由挑战按钮开战', async () => {
+test('首次点击巡逻宝箱只花银币激活，再点一下才展开可升级的详情，只由挑战按钮开战', async () => {
     const monsterBoxGroups = readTerritoryMonsterBoxGroups([
         { monsterBoxId: 1001, monsterBoxGrade: 1, monsterBoxLevel: 1001 },
         { monsterBoxId: 1001, monsterBoxGrade: 2, monsterBoxLevel: 1001, monsterBoxUpCostCoins: 20 },
@@ -171,15 +172,20 @@ test('首次点击巡逻宝箱，解锁成功后自动弹出可升级的详情�
         await flush();
         assert.equal(h.gatewayCalls.unlock, 1);
         assert.equal(h.gatewayCalls.startBattle, 0);
+        // 🔴 花银币那一下**只激活地块**，面板不许自己弹出来（用户 12-09 第 2 条）。
+        assert.equal(h.presenter.state.detail.monsterBox, null, '激活不打开弹窗，要玩家再点一下地块');
+        assert.equal(h.gatewayCalls.fetch, 2, '首次解锁后补拉缺失的宝箱等级');
 
-        assert.equal(rendered?.lv, 0, '快照未到时，不能猜等级');
         finishSnapshot();
         await flush();
-        assert.equal(rendered?.lv, 1, '只收到宝箱等级变化也要刷新已打开的详情');
+        assert.equal(h.presenter.state.detail.monsterBox, null, '补齐快照也不许顺手把面板顶开');
+
+        // 第二下点同一格才展开详情：等级来自刚补拉的章节快照，不本地猜。
+        assert.equal(h.presenter.selectSite(patrol), true);
+        assert.equal(rendered?.lv, 1, '第二下展开时用章节快照里的宝箱等级');
         assert.equal(rendered?.cellId, anchor.cellId);
         assert.equal(rendered?.battleEnabled, true);
         assert.equal(rendered?.upgradeCost, 20);
-        assert.equal(h.gatewayCalls.fetch, 2, '首次解锁后补拉缺失的宝箱等级');
         assert.equal(h.gatewayCalls.startBattle, 0);
         await h.presenter.upgradeMonsterBox(rendered.cellId);
         await flush();
@@ -250,6 +256,43 @@ test('quick find stops at the unpassed ordinary level instead of skipping ahead 
     assert.equal(h.gatewayCalls.pass, 0);
     assert.equal(h.nav.length, 0);
     h.presenter.dispose();
+});
+
+test('领地首屏先看到第 8 关时，等服务端确认第 7 关再打开寻敌详情', async t => {
+    const loader = createFakeLoader({
+        ...bundle,
+        mapJson: JSON.parse(readFileSync('assets/resources/config/territory-maps/chapter_01.json', 'utf8')),
+        campaign: { ...bundle.campaign, stages: [
+            { ...stage, levelId: 10007, stage: 7 },
+            { ...stage, levelId: 10008, stage: 8 },
+        ] },
+    });
+    let settleCells: (result: TerritoryCellFetchResult) => void;
+    const cells = new Promise<TerritoryCellFetchResult>(resolve => { settleCells = resolve; });
+    const gateway = createFakeGateway();
+    gateway.gateway.fetchChapterCells = () => cells;
+    const h = createHarness({ loader, gateway });
+    t.after(() => h.presenter.dispose());
+    const focusedCells: number[] = [];
+    h.presenter.onOutput(output => {
+        if (output.kind === TerritoryModelOutput.FocusCell) focusedCells.push(output.cellId);
+    });
+    h.presenter.start();
+    await flush();
+    h.presenter.applyCellInfoState({ ...emptyCellState(1), unlockCells: [91] });
+    assert.equal(h.presenter.state.ready, true);
+    assert.equal(h.presenter.state.progress?.isUnlockable(91), true);
+    assert.equal(h.presenter.state.progress?.isUnlockable(95), false);
+    assert.equal(h.presenter.focusCurrentLevel(), null);
+    assert.equal(h.presenter.focusCurrentLevel(), null);
+    assert.equal(h.presenter.state.detail.levelInfo, null);
+
+    settleCells({ ok: true, state: { ...emptyCellState(1), unlockCells: [95] } });
+    await flush();
+    assert.deepEqual(focusedCells, [95]);
+    assert.equal(h.presenter.state.detail.levelInfo?.title, '领地关卡  7');
+    assert.equal(h.presenter.focusCurrentLevel(), 95, '同步完成后直接寻敌应选同一格');
+    assert.equal(h.gatewayCalls.startBattle, 0);
 });
 
 test('解锁状态没拉回来时快速寻敌照样敢选：详情「解锁后开战」，点头先解锁再开战', async () => {

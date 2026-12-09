@@ -987,12 +987,11 @@ test('行内按钮真的接了点击（别只画按钮不发请求）', () => {
     assert.match(page, /view\.onAction = \(\) => \{/, '页面没给行按钮设回调');
     // 回调必须**按 index 现取**，不能捕获渲染那一刻的 row（虚拟列表会复用节点到别的下标）
     assert.match(page, /const current = this\.rows\[index\];/, 'onAction 没按 index 现取当前行');
-    assert.match(page, /private async onRowAction\(row: SevenDayListRow\)/, '没有 onRowAction');
+    assert.match(page, /private async onRowAction\(row: SevenDayListRowEvent\)/, '没有 onRowAction');
     // 参数口径：领任务奖励传的是**天**（不是任务 id）
     assert.match(page, /claimTaskReward\(row\.task\.days/, '领任务奖励传的应是天（老端口径）');
     assert.match(page, /buyShop\(row\.shop\.id/, '买商品传的应是 sevenDayShop.id');
-    // 「前往」还没接跳转 ⇒ 必须给提示，不能静默
-    assert.match(page, /SEVEN_DAY_TEXTS\.gotoMissing, true/, '「前往」没给未开放提示');
+    assert.match(page, /requestMainJump\(this, \{ goto: row\.task\.goto \}\)/);
     // 宝箱与行按钮共用同一段写请求壳（别各写一份漏掉 busy 复位 / alive 判定）
     assert.match(page, /private async runWrite\(write: \(\) => Promise<SevenDayRequestResult>\)/, '没有公共写请求壳');
     assert.equal(page.match(/await this\.runWrite\(/g)?.length, 3, '三条写路径（领任务/买商品/领宝箱）应共用 runWrite');

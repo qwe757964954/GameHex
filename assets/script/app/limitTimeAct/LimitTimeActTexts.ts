@@ -29,5 +29,4 @@ export const LIMIT_TIME_TEXTS = {
     notOpen: '活动暂未开启',
     offline: '未连接游戏服',
     failed: COMMON_TEXTS.requestFailed,
-    gotoMissing: '该功能暂未开放',
 } as const;

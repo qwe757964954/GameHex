@@ -324,6 +324,8 @@ export interface StationRenderContent {
     readonly previewBubble?: boolean;
     /** 预告气泡按虚影建筑抬升用的锚点帧（与 syncGhosts 同源）。 */
     readonly levelBubbleAnchorFrame?: unknown;
+    /** 2026-12-07 BOSS 关承载格：建筑让位后气泡按实测骨架高抬（没帧可估）。 */
+    readonly levelBubbleAnchorHeight?: number;
     readonly interactive: boolean;
     readonly isLoading?: boolean;
     /** 需求 row14：建筑展示滞后期间整站不显示（见 `ITerritoryStationRender.hidden`）。 */
@@ -553,9 +555,11 @@ export function createLevelBubble(root: FakeNode): {
     iconTransform: FakeUITransform;
     levelBadgeSprite: FakeSprite;
     levelLabel: FakeLabel;
+    opacity: FakeUIOpacity;
 } {
     const bubble = withTransform(attach(new FakeNode('LevelBubble'), root, 0, 0), 94, 45);
     bubble.active = false;
+    const opacity = bubble.addComponent(FakeUIOpacity);
     const bubbleSprite = bubble.addComponent(FakeSprite);
     bubbleSprite.sizeMode = FakeSprite.SizeMode.CUSTOM;
     bubbleSprite.trim = false;
@@ -585,6 +589,7 @@ export function createLevelBubble(root: FakeNode): {
         iconTransform: levelIcon.uiTransform!,
         levelBadgeSprite,
         levelLabel,
+        opacity,
     };
 }
 
@@ -596,10 +601,12 @@ export function createChestBubble(root: FakeNode): {
     button: FakeButton;
     iconSprite: FakeSprite;
     label: FakeLabel;
+    opacity: FakeUIOpacity;
 } {
     // 77×87 竖向水滴；`SIMPLE` + CUSTOM（无九宫格切边，按节点尺寸铺满）。
     const bubble = withTransform(attach(new FakeNode('ChestBubble'), root, 0, 0), 77, 87);
     bubble.active = false;
+    const opacity = bubble.addComponent(FakeUIOpacity);
     const bubbleSprite = bubble.addComponent(FakeSprite);
     bubbleSprite.sizeMode = FakeSprite.SizeMode.CUSTOM;
     bubbleSprite.trim = false;
@@ -624,6 +631,7 @@ export function createChestBubble(root: FakeNode): {
         button: bubbleButton,
         iconSprite,
         label,
+        opacity,
     };
 }
 
@@ -636,6 +644,7 @@ export function bindChestBubble(view: object, chest: ReturnType<typeof createChe
         chestBubbleButton: chest.button,
         chestBubbleIconSprite: chest.iconSprite,
         chestBubbleLabel: chest.label,
+        chestBubbleOpacity: chest.opacity,
     });
 }
 
@@ -658,7 +667,14 @@ export function makeStationView(): {    view: StationView;
     const icon = withTransform(attach(new FakeNode('Icon'), root, 0, 0), 128, 128);
     const caption = withTransform(attach(new FakeNode('CaptionBg'), root, 0, 52), 40, 40);
     const text = withTransform(attach(new FakeNode('CaptionLabel'), root, 0, 52), 92, 28);
-    const badge = attach(new FakeNode('BadgeLabel'), root, 28, 30);
+    const badge = withTransform(attach(new FakeNode('BadgeLabel'), root, 28, 30), 92, 28);
+    const conditionChest = withTransform(attach(new FakeNode('ConditionChest'), root, 0, 0), 40, 40);
+    conditionChest.active = false;
+    const iconOpacity = icon.addComponent(FakeUIOpacity);
+    const captionBgOpacity = caption.addComponent(FakeUIOpacity);
+    const captionLabelOpacity = text.addComponent(FakeUIOpacity);
+    const badgeLabelOpacity = badge.addComponent(FakeUIOpacity);
+    const conditionChestOpacity = conditionChest.addComponent(FakeUIOpacity);
     const level = createLevelBubble(root);
     const chest = createChestBubble(root);
     const button = new FakeButton();
@@ -667,6 +683,8 @@ export function makeStationView(): {    view: StationView;
     iconSprite.node = icon;
     const captionSprite = new FakeSprite();
     captionSprite.node = caption;
+    const conditionChestSprite = new FakeSprite();
+    conditionChestSprite.node = conditionChest;
     const captionLabel = new FakeLabel();
     captionLabel.node = text;
     const badgeLabel = new FakeLabel();
@@ -676,12 +694,21 @@ export function makeStationView(): {    view: StationView;
     Object.assign(view, {
         node: root, button, iconSprite, captionSprite, captionLabel, badgeLabel,
         iconTransform: icon.uiTransform,
+        iconOpacity,
         captionIconTransform: caption.uiTransform,
+        captionBgOpacity,
         captionTextTransform: text.uiTransform,
+        captionLabelOpacity,
+        badgeLabelTransform: badge.uiTransform,
+        badgeLabelOpacity,
+        conditionChestSprite,
+        conditionChestTransform: conditionChest.uiTransform,
+        conditionChestOpacity,
         levelBubbleNode: level.node,
         levelBubbleTransform: level.transform,
         levelBubbleSprite: level.sprite,
         levelBubbleButton: level.button,
+        levelBubbleOpacity: level.opacity,
         levelBubbleAvatarFrameSprite: level.avatarFrameSprite,
         levelBubbleIconSprite: level.iconSprite,
         levelBubbleIconTransform: level.iconTransform,

@@ -14,7 +14,7 @@ import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
 import { RefUtil } from '../../../framework/ref/RefUtil';
 import { spriteFramePathOf } from '../../ArtPaths';
-import { GUIDE_PORTRAIT_ENTRIES, groupGuideDialogLines, parseGuideDialogLines, type GuideDialogLine } from '../model/GuideDialogConfig';
+import { GUIDE_PORTRAIT_ENTRIES, GUIDE_OPTION_BUTTON_FRAME, groupGuideDialogLines, parseGuideDialogLines, type GuideDialogLine } from '../model/GuideDialogConfig';
 import { parseGuideSteps, type GuideStep } from '../model/GuideStepConfig';
 
 /** 表名（对应 `assets/remoteRef/guideStep.json`，不带后缀）。 */
@@ -64,6 +64,28 @@ export async function loadGuideDialog(): Promise<{
         console.warn(`[GuideLoader] 台词表 ${GUIDE_DIALOG_TABLE} 加载失败，对话条将不可见`, error);
         return { lines: [], groups: new Map() };
     }
+}
+
+/**
+ * 玩家选项按钮的九宫格底图（用户 2026-12-07）。
+ *
+ * 与立绘同一条链（`AssetService` + 调用方的 `ResourceScope`），失败返回 `null`：
+ * 缺图时按钮退化成纯文字，玩家照样能选，不该因为一张底图卡住整条引导。
+ */
+export async function loadGuideOptionButton(
+    resources: Pick<IControllerResources, 'assets'>,
+    scope?: ResourceScope,
+): Promise<SpriteFrame | null> {
+    const path = spriteFramePathOf(GUIDE_OPTION_BUTTON_FRAME);
+    const loadOptions = scope ? { scope } : undefined;
+    try {
+        const value = await resources.assets.load(path, SpriteFrame, loadOptions);
+        if (value) return value;
+        console.warn(`[GuideLoader] 选项按钮底图为空：${path}`);
+    } catch (error) {
+        console.warn(`[GuideLoader] 选项按钮底图加载失败：${path}`, error);
+    }
+    return null;
 }
 
 /**

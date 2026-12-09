@@ -73,12 +73,13 @@ test('七日 7 个天数球与 5 个宝箱按钮都预挂 UIOpacity，渲染只�
     }
 });
 
-test('HeroFragmentBadge prefab 已带齐根 UITransform/UIOpacity 与图标、两条 Graphics', () => {
+test('HeroFragmentBadge prefab 已带齐根 UITransform/UIOpacity 与卡框、图标、两条 Graphics', () => {
     const objects = loadObjects('ui/main/HeroFragmentBadge.prefab');
     const root = objects[1];
     assert.equal(root?._name, 'HeroFragmentBadge', 'prefab 第 1 个对象不是 HeroFragmentBadge 根节点');
     assertComponent(objects, root, 'cc.UITransform', 'HeroFragmentBadge 根节点');
     assertComponent(objects, root, 'cc.UIOpacity', 'HeroFragmentBadge 根节点');
+    assertComponent(objects, nodeByName(objects, 'BadgeCard'), 'cc.Sprite', 'BadgeCard');
     assertComponent(objects, nodeByName(objects, 'BadgeIcon'), 'cc.Sprite', 'BadgeIcon');
     assertComponent(objects, nodeByName(objects, 'BadgeBarBg'), 'cc.Graphics', 'BadgeBarBg');
     assertComponent(objects, nodeByName(objects, 'BadgeBarFill'), 'cc.Graphics', 'BadgeBarFill');

@@ -58,7 +58,7 @@ import type { ZCBattlePresentationEvents, ZCCaptainRespawn, ZCGameRenderFrame } 
 import { ZCUnitView } from './ZCUnitView';
 import { ZCSlowFootprintFx } from './ZCSlowFootprintFx';
 import { ZCUnitRenderInterpolator } from './ZCUnitRenderInterpolator';
-import { zcBuildingArt, buildTerritoryBoundaryMasks, mapToViewX, mapToViewY, portalFlightProgress, portalFlightLift, spawnBaseConfirmPoint, territoryTintOwner, zcClaimableTileHighlightAlpha, zcCombatEffectEntered, zcNeutralHintAlpha, ZC_TAMED_SPAWN_FX_SCALE, ZC_VICTORY_SWEEP_PULSE_LEVELS, type ZCDecorPlacement } from './ZCGameViewUtil';
+import { zcBuildingArt, buildTerritoryBoundaryMasks, mapToViewX, mapToViewY, portalFlightProgress, portalFlightLift, spawnBaseConfirmPoint, territoryTintOwner, zcClaimableTileHighlightAlpha, zcCombatEffectEntered, zcNeutralHintPulse, ZC_TAMED_SPAWN_FX_SCALE, ZC_VICTORY_SWEEP_PULSE_LEVELS, type ZCDecorPlacement } from './ZCGameViewUtil';
 import {
     appendHexOutlineSegments,
     appendHexPulseOutlineSegments,
@@ -589,8 +589,11 @@ export class ZCGameRenderWorld {
      */
     private hintOutlineNode: Node | null = null;
     private hintOutlineGraphics: Graphics | null = null;
-    /** 上一次写进提示画布的透明度（`0` = 没开）；2% 死区靠它挡噪声，`Graphics` 上读不到。*/
-    private hintOutlineAlpha = 0;
+    /**
+     * 上一次写进提示画布的**脉冲值**（`-1` = 画布空着 / 已收掉）；2% 死区靠它挡噪声，`Graphics` 上读不到。
+     * `0` 是合法的谷值（画布仍画一圈底线），所以"收掉"必须用 `-1` 这个哨兵，不能拿 0 当关。
+     */
+    private hintOutlinePulse = -1;
     /**
      * 提示目标的 hexId（`null` = 还没找到 / 已经收手）。
      *
@@ -849,7 +852,7 @@ export class ZCGameRenderWorld {
         this.hintTargetKind = ZCHintTargetKind.Tile;
         this.hintOutlineSettled = false;
         // 换局把提示画布收干净（画布本身挂在棋盘最上层、跨局复用，只清内容不复建）。
-        this.hintOutlineAlpha = 0;
+        this.hintOutlinePulse = -1;
         if (this.hintOutlineGraphics) {
             this.hintOutlineGraphics.clear();
             this.hintOutlineGraphics.enabled = false;
@@ -1454,25 +1457,27 @@ export class ZCGameRenderWorld {
             this.hintOutlineSettled = true;
             return;
         }
-        const alpha = zcNeutralHintAlpha(this.visualTime(frame));
-        // `alpha <= 0`（时间非法）时先别画，但不结账：下一帧还能正常呼吸。
-        this.renderHintOutline(this.hintTargetHexId, alpha);
+        // 时间非法 ⇒ 脉冲落到谷值（`zcNeutralHintPulse` 返回 0）：这一帧画一圈底线，绝不结账。
+        const pulse = zcNeutralHintPulse(this.visualTime(frame));
+        this.renderHintOutline(this.hintTargetHexId, pulse);
     }
 
     /**
-     * 把提示描边推到目标格（`hexId = null` / `alpha <= 0` ⇒ 收掉）。
+     * 把提示描边推到目标格（`hexId = null` ⇒ 收掉画布）。
      *
      * 唯一写这份共享画布的入口。画布位置跟着格心走（`_lpos = 0` 时顶点口径才和领地轮廓
-     * 对齐），透明度只变 < 2% 时连 `Graphics` 都不碰。
+     * 对齐），脉冲只变 < 2% 时连 `Graphics` 都不碰。
+     * 🔴 `pulse = 0` 是**谷值**、不是"关"：收掉只认 `hexId = null`（或画布失效），
+     * 否则脉冲每次落到谷值都会把整条线抹掉，读成频闪。
     */
-    private renderHintOutline(hexId: number | null, alpha: number): void {
+    private renderHintOutline(hexId: number | null, pulse: number): void {
         const graphics = this.ensureHintOutlineGraphics();
         const node = this.hintOutlineNode;
         if (!graphics || !node) return;
         const view = hexId === null ? null : this.hexViewOf(hexId);
         if (!view) {
-            if (this.hintOutlineAlpha <= 0) return;
-            this.hintOutlineAlpha = 0;
+            if (this.hintOutlinePulse < 0) return;
+            this.hintOutlinePulse = -1;
             graphics.clear();
             graphics.enabled = false;
             return;
@@ -1482,9 +1487,9 @@ export class ZCGameRenderWorld {
         if (node.position.x !== position.x || node.position.y !== position.y) {
             node.setPosition(position.x, position.y, 0);
         }
-        const value = Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 0;
-        ZCHexView.strokeHintOutline(graphics, value, this.hintOutlineAlpha);
-        this.hintOutlineAlpha = value;
+        const value = Number.isFinite(pulse) ? Math.max(0, Math.min(1, pulse)) : 0;
+        ZCHexView.strokeHintOutline(graphics, value, this.hintOutlinePulse);
+        this.hintOutlinePulse = value;
     }
 
     /**
@@ -1499,7 +1504,7 @@ export class ZCGameRenderWorld {
         if (alive) return alive;
         this.hintOutlineNode = null;
         this.hintOutlineGraphics = null;
-        this.hintOutlineAlpha = 0;
+        this.hintOutlinePulse = -1;
         const board = this.options.board;
         if (!board || !board.isValid) return null;
         const layer = board.getChildByName('CooldownOverlay');

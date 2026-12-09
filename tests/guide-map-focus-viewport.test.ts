@@ -11,24 +11,34 @@ import { HEX_GRID_FACE_WIDTH, HEX_GRID_FACE_HEIGHT } from '../assets/script/core
 const source = ts.createSourceFile('MainTerritoryMap.ts', readFileSync(
     'assets/script/app/main/MainTerritoryMap.ts', 'utf8'), ts.ScriptTarget.Latest, true);
 const page = source.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'MainTerritoryMap') as ts.ClassDeclaration;
-const method = page.members.find(node => ts.isMethodDeclaration(node) && node.name.getText(source) === 'getGuideFocusNode')!;
-const code = ts.transpileModule(`exports.focus = class { ${method.getText(source)} }.prototype.getGuideFocusNode;`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
-}).outputText;
-const exports: { focus?: (key: string) => object | null } = {};
+const methodOf = (name: string) => page.members.find(
+    node => ts.isMethodDeclaration(node) && node.name.getText(source) === name)!.getText(source);
+// `getGuideFocusNode` 把「这一格在不在视口里」交给 `isGuideCellVisible` 了（`ensureGuideFocusVisible`
+// 也要用同一份口径），所以两个方法得一起搬进沙箱。而方法之间要互相调到，就必须真的实例化 ——
+// 只取 `prototype.getGuideFocusNode` 再 `call(host)` 的话 `this` 是 host，内部方法一个都找不到。
+const code = ts.transpileModule(
+    `exports.create = (host) => Object.assign(new (class { ${methodOf('getGuideFocusNode')} ${methodOf('isGuideCellVisible')} })(), host);`,
+    { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText;
+const exports: { create?: (host: object) => { getGuideFocusNode: (key: string) => object | null } } = {};
 runInNewContext(code, { exports, guideMapFocusCells, HEX_GRID_FACE_WIDTH, HEX_GRID_FACE_HEIGHT,
     Vec3: class {}, UITransform: class {} });
 
 test('首帧定位或视口变化让缓存格离屏时，焦点恢复到另一可翻且可见的格', () => {
     const nodes = new Map([[1, { activeInHierarchy: true, worldPosition: { x: 0, y: 0 } }],
         [2, { activeInHierarchy: true, worldPosition: { x: 150, y: 0 } }]]);
-    const viewport = { width: 720, height: 1112,
+    const viewport = { width: 720, height: 1112, isValid: true,
         convertToNodeSpaceAR: (point: object, out: object) => Object.assign(out, point) };
     const host = { state: { randomResourceOpenableCells: [1, 2] },
         mapView: { getGuideCellNode: (id: number) => nodes.get(id) },
         mapScrollView: { node: { getComponent: () => viewport } },
+        // 真实类里 `viewportTransform` 是从 `mapScrollView` 取的 getter；沙箱只搬了方法体，
+        // 这里按同一个来源补一个同名字段 —— 少了它 `isGuideCellVisible` 永远判「不在视口里」。
+        viewportTransform: viewport,
         guideFocusKey: '', guideFocusCell: null };
-    const focus = () => exports.focus!.call(host, 'Map/Tile_1');
+    // 局部状态（`guideFocusKey` / `guideFocusCell`）必须跨调用保持 —— 每次新建实例会让
+    // 「同一焦点键内不换格」永远成立，那条断言就白测了。
+    const impl = exports.create!(host);
+    const focus = () => impl.getGuideFocusNode('Map/Tile_1');
     assert.equal(focus(), nodes.get(1));
     // 更近的候选出现也保持当前可见目标，避免呼吸光圈来回跳。
     nodes.get(2)!.worldPosition.x = 0;

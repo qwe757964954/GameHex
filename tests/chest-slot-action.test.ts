@@ -85,6 +85,13 @@ function createPage() {
         if (name === '../net/GameNet') return { GameNet: { instance: { removeCaller() {} } } };
         if (name === '../net/CacheMgr') return { CacheMgr: { instance: { setEventUpdate() {}, removeEventUpdate() {} } } };
         if (name === '../../framework/FW') return { FW: { showTip: (text: string) => { tips.push(text); } } };
+        // 战斗宝箱引导：页面只上报 + 请求，不在这里验（`tests/chest-guide.test.ts` 另测）。
+        if (name === '../guide/application/GuideEvents') {
+            return { reportGuideComplete: () => {}, requestGuideEventStep: () => {} };
+        }
+        if (name === './ChestGuideConfig') {
+            return { CHEST_GUIDE_DIALOGS: { open: 'D16', unlock: 'D17' }, CHEST_GUIDE_START_DELAY_SECONDS: 0.5 };
+        }
         return {};
     } });
     const page = new exports.MainPage();

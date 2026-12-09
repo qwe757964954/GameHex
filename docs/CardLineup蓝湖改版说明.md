@@ -163,7 +163,8 @@
 | 出战中 | `OnField`（`common_label_01`）显示，文案「出战中」。 |
 | 碎片进度 | `ProgressBar.progress = owned/need`；`CardFragmentCountLabel = owned/need`。 |
 | 已满级 | 进度条 1，文案「已满级」，不显示可升级箭头。 |
-| 可升级 | 已解锁、未满级、`need > 0` 且 `owned >= need` 时显示 `UpgradeArrow`（`common_jiantou`）。 |
+| 可升级 | 等级 > 0 且 `loadUpgradeStatus().canUpgrade`（卡牌碎片 + 种族经验同时够）时显示 `UpgradeArrow`；箭头做上下抖动提示（见 §9）。不要退回 `owned >= need` —— 差经验时按钮是灰的。 |
+| 可解锁 | 等级 0 且同一个 `canUpgrade` 满足：`LockVeil` 与 `Lock` 都不显示，右上角改显绿色小字「可解锁」（`UnlockReadyLabel`）。排序进第 1 组（压过出战卡，见 §9）。 |
 
 ## 5. 验证
 
@@ -242,3 +243,49 @@
   `tests/card-lineup.test.ts`（八卡求和 / 未拥有 / 金矿 / fallback）、
   `tests/card-lineup-loading.test.ts`（标题固定 + `8.5%` + `--` 占位）。
 
+
+## 9. 可解锁态排序与「恭喜解锁新角色」页（2026-12-08）
+
+用户两条口径：
+① 「卡牌界面的排序：可解锁>上阵」；
+② 「点击【解锁按钮】不弹出升级界面，弹出的是解锁卡牌界面 —— 背景用对应品阶的颜色
+（用的是卡牌升级背景），内容只有『恭喜解锁新角色』标题、一个角色立绘、一个角色名字、
+以及点击任意地方关闭的提示」。
+
+### 9.1 排序
+
+`sortLineupCards` 组序改为 **可解锁 0 > 可升级 1 > 已上阵 2 > 已解锁 3 > 解锁中 4 > 未获得 5**。
+
+- 截图里第 4 张「可解锁」之所以没进第一屏，是因为前 3 张**出战中且可升级**（组 0）先占位；
+  可解锁原来在组 1。把可解锁提到组 0 之后，它压过所有出战卡。
+- 「可升级」判据仍是「等级 > 0 + `upgradeable`」（碎片 + 种族经验都够，与升级按钮同源）；
+  两组不能合并 —— 合并后组内按等级降序，0 级会被压到组尾。
+- 守卫：`tests/card-lineup-order.test.ts`「可解锁的 0 级卡排在最前（压过出战的可升级卡）」。
+
+### 9.2 解锁成功页 `CardUnlockedPage`（`ui/card/CardUnlocked.prefab`）
+
+**为什么拆页**：0 → 1 是「解锁」，没有「旧属性 → 新属性」可比，升级成功弹窗的属性框刷光 /
+进度条换档 / 技能链在这张卡上读不懂。
+
+**版式**（照获得英雄页，720×1610 设计稿，运行时 720×1280）：
+
+| 节点 | 规格 |
+| --- | --- |
+| `Bg` | 720×1610，Sprite，运行时按 `pvpCard.rarity` 换 `image/carddetail_bg/kpxx_bg_01..04`（与升级弹窗同一组图），prefab 默认挂 04 |
+| `Touch` | 720×1280 全屏 + `cc.Button`，`UIOpacity 0`（点击任意处关闭） |
+| `Stage` | 720×1610，锚点 (0.5,1)，挂在 805（与获得英雄页同一套坐标） |
+| `Title` | Label 44pt 粗体白 + 深棕 3px 描边，pos (0,−310) |
+| `HeroRoot/Hero` | 421×426（与升级弹窗立绘同框），无立绘时整块收起 |
+| `Plate` | 265×51，升级弹窗同款 `image/carddetail/upgrade_popup/xxk_di`（同分包，不跨包引用） |
+| `Name` | Label 30pt 粗体白 + 2px 描边，压在底板上 |
+| `Hint` | Label 28pt「点击任意地方关闭」，pos (0,−1388.5) |
+
+**接线**：`CardUpgradeController.submit` 里判「升级前等级」（快照里的 `level`）——
+`level === 0` 发 `CardUpgradeOutput.OpenUnlocked`（只有 `background` / `hero` / `name`），
+其余仍发 `OpenUpgraded`；`CardPopupComposition` 把 `OpenUnlocked` 落到 `CardUnlockedPage.open`。
+
+**两个开关**：`closeOnBlank = false`（整屏都是内容，没有空白可点，走整屏 Touch）、
+`motionEnabled = true`（独立页保留统一淡入）。
+
+**守卫**：`tests/card-unlocked-page.test.ts`（prefab 版式 + 脚本引用 + 点击绑定 + 控制器分流
++ 组合层落点）、`tests/card-popup-controllers.test.ts`「0 → 1 解锁不走升级成功弹窗」。

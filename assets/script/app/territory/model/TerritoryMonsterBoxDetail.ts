@@ -22,9 +22,15 @@
  */
 
 import type { TerritoryCampaignStage, TerritoryGuardMonster } from './TerritoryCampaignConfig';
+import type { ITerritoryMonsterInfo } from './TerritoryMonsterInfo';
 import { type TerritorySite, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
 import { gradeOf, maxGradeOf, type ITerritoryMonsterBoxGroup } from './TerritoryMonsterBoxConfig';
 import { TERRITORY_MONSTER_BOX_SPEC } from './TerritoryMonsterBoxSpec';
+import type { ITerritoryChestRescueRule } from './TerritoryChestRescueConfig';
+
+/** 怪物宝箱升级消耗资源 ID：银币（默认）与金币/幻灵玉（保底）。 */
+export const TERRITORY_MONSTER_BOX_SILVER_RES_ID = 7;
+export const TERRITORY_MONSTER_BOX_DIAMOND_RES_ID = 10;
 
 /** 一格奖励（与 `ITerritoryLevelDrop` 同形 + 概率/增量；Model 侧不引 application 层的类型）。 */
 export interface ITerritoryMonsterBoxReward {
@@ -46,6 +52,14 @@ export interface ITerritoryMonsterBoxReward {
     readonly addAmount: number;
     /** 概率（百分比，`100` ⇒ 100%）；`0` = 不显示。 */
     readonly ratePercent: number;
+    /**
+     * 非空 = 这一格是**功能解锁标识**（`hero` = 主角系统），不是掉落。
+     *
+     * 用途只是「让奖励排多一格、用某个道具图标把解锁这件事画出来」：
+     * 面板在数量位写「解锁」而不写数字，也不显示概率与 `+N`；不发放、不进背包。
+     * 只有救援表（`monsterBoxRescue.unlockFeature`）会打上它，普通宝箱永远没有这个字段。
+     */
+    readonly unlockFeature?: string;
 }
 
 /**
@@ -95,6 +109,13 @@ export interface ITerritoryMonsterBoxGuardState {
     readonly headIcon: string;
     /** 守护怪数量文案（`数量：44`）；空串 = 表里没填 / 未解锁，整行隐藏。 */
     readonly countText: string;
+    /**
+     * 点开这只怪的属性（名字 + 五行数值）；`null` = 这一格没配怪 / 表里查不到，
+     * 点它不弹浮层（卡片本身照常显示）。
+     *
+     * 面板不改写这份数据：只在点开时原样交给 `TerritoryMonsterInfoView`。
+     */
+    readonly info: ITerritoryMonsterInfo | null;
 }
 
 /**
@@ -128,6 +149,15 @@ export interface ITerritoryMonsterBoxDetailInput {
     readonly attempt?: ITerritoryMonsterBoxAttempt | null;
     /** 这一格累计升级失败次数；缺省为 0。 */
     readonly failCount?: number;
+    /** 这一格是否正有升级请求在途；缺省为 false。 */
+    readonly upgrading?: boolean;
+    /**
+     * 这一格的救援配置（`monsterBoxRescue`）；`null` / 缺省 = 普通宝箱。
+     *
+     * 只影响**展示**：`addRewards` 会并进奖励排（如主角碎片 18001），数量与概率按同一套
+     * 「当前 + 增量」口径画。真正的发放仍以服务端回包为准。
+     */
+    readonly rescue?: ITerritoryChestRescueRule | null;
 }
 
 /** 构造结果（结构对齐 `TerritoryModel.ITerritoryMonsterBoxDetail`）。 */
@@ -152,6 +182,13 @@ export interface ITerritoryMonsterBoxDetailContent {
     readonly footerText: string;
     /** 最近一次升级摇奖的结果（面板据此决定黄条停在绿区还是灰区）；`null` = 还没摇过。 */
     readonly upgradeAttempt: ITerritoryMonsterBoxAttempt | null;
+    /**
+     * 这一格的救援配置（`monsterBoxRescue`）；`null` = 普通宝箱。
+     *
+     * 面板只用它的 `dialogId` 去拉旁支引导（`triggerType=event` 那一步），
+     * 奖励侧已经在 `rewards` 里并好了，这里不再重复算。
+     */
+    readonly rescue: ITerritoryChestRescueRule | null;
 }
 
 /**
@@ -206,6 +243,26 @@ function buildRewards(
 }
 
 /**
+ * 把救援格的额外奖励并进当前级池子（`monsterBoxRescue.addReward`）。
+ *
+ * 排在**最前面**（用户 12-08：「只是在第一位置（最左侧）加一个 18001 的物品展示」）：
+ * 它是这一格的身份（解锁主角），玩家一进来就该先看到，跟在奖励池后面会被挤到屏幕外。
+ *
+ * 只并进**当前级**这一侧：它是「这一格额外给的东西」，不参与「下一级多给多少」的差值
+ * （下一级池子里本来就没有它，`buildRewards` 会算出 `add = 0`，正好读成"纯底数"）。
+ * 同 `resId` 由 {@link mergeRewardsByResId} 合并（数量取小、概率取大），不会出现两格同一个道具。
+ */
+function mergeRescueRewards(
+    pool: readonly { resId: number; amount: number; pro: number }[] | null | undefined,
+    rescue: ITerritoryChestRescueRule | null | undefined,
+): readonly { resId: number; amount: number; pro: number }[] {
+    const base = pool ?? [];
+    const extra = rescue?.addRewards ?? [];
+    if (extra.length === 0) return base;
+    return [...extra.map((item) => ({ resId: item.resId, amount: item.amount, pro: item.pro })), ...base];
+}
+
+/**
  * 构造「巡逻宝箱」详情；选中的不是巡逻宝箱格时返回 `null`。
  *
  * 三档收口（都按「宁可少显示，不显示假数据」）：
@@ -239,7 +296,7 @@ export function buildTerritoryMonsterBoxDetail(
         useDiamond ? true : (!reachedFailLimit && nextGrade.upCostCoins > 0)
     );
     const upgradeCost = canUpgrade ? (useDiamond ? nextGrade.upCostDiamond : nextGrade.upCostCoins) : 0;
-    const costResId = useDiamond ? 10 : 7;
+    const costResId = useDiamond ? TERRITORY_MONSTER_BOX_DIAMOND_RES_ID : TERRITORY_MONSTER_BOX_SILVER_RES_ID;
 
     // 守护怪头像按「当前等级那一关」的 `levelMonsterGroup` 取：
     // 等级行的 `monsterBoxLevel` 会随等级换关（如 1002 组 grade 4 → 60004），
@@ -258,10 +315,23 @@ export function buildTerritoryMonsterBoxDetail(
             unlockText: unlocked ? '' : `${requiredLv} 级解锁`,
             headIcon: guard?.headIcon ?? '',
             countText: unlocked && guardCount > 0 ? `数量：${guardCount}` : '',
+            info: guard?.info ?? null,
         });
     }
 
-    const rewards = buildRewards(currentGrade?.rewards, nextGrade?.rewards);
+    const rewards = buildRewards(mergeRescueRewards(currentGrade?.rewards, input.rescue), nextGrade?.rewards);
+    // 「解锁标识」不是掉落（用户 12-07 口径：18001 只表示解锁了角色功能）：
+    // 只有救援表追加、且组奖励池里本来没有的那几条才打标 —— 池子里本来有的仍是真掉落。
+    const unlockFeature = input.rescue?.unlockFeature ?? '';
+    const baseResIds = new Set((currentGrade?.rewards ?? []).map((item) => item.resId));
+    const unlockResIds = unlockFeature
+        ? new Set((input.rescue?.addRewards ?? [])
+            .map((item) => item.resId)
+            .filter((resId) => !baseResIds.has(resId)))
+        : null;
+    const rewardsWithUnlock = unlockResIds
+        ? rewards.map((reward) => (unlockResIds.has(reward.resId) ? { ...reward, unlockFeature } : reward))
+        : rewards;
 
     const battleEnabled = stage !== null;
     let footerText: string = spec.footerText;
@@ -277,15 +347,16 @@ export function buildTerritoryMonsterBoxDetail(
         successRate: canUpgrade ? nextGrade.upPro : 0,
         failCount,
         failLimit: canUpgrade ? nextGrade.maxFailTimes : 0,
-        upgrading: false,
+        upgrading: input.upgrading === true,
         upgradeProgress: 0,
         guards,
-        rewards,
+        rewards: rewardsWithUnlock,
         title: spec.title,
         battleCaption: spec.battleCaption,
         battleEnabled,
         upgradeCaption: canUpgrade ? spec.upgradeCaption : '',
         footerText,
         upgradeAttempt: input.attempt ?? null,
+        rescue: input.rescue ?? null,
     };
 }

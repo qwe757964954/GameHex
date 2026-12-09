@@ -10,9 +10,13 @@ import type { ITerritoryViewState } from '../assets/script/app/territory/applica
 import { loadTsModule } from './helpers/cc-sandbox';
 import * as hexLayout from '../assets/script/core/hex/HexGridLayout';
 import * as patrolModule from '../assets/script/app/territory/model/TerritoryMonsterPatrol';
+import * as bossGuardModule from '../assets/script/app/territory/model/TerritoryBossGuard';
+import * as rowParseModule from '../assets/script/core/table/RowParse';
+import * as tableNamesModule from '../assets/script/core/config/TableNames';
 import * as mapConfigModule from '../assets/script/app/territory/model/TerritoryMapConfig';
 import * as monsterBubbleModule from '../assets/script/app/territory/model/TerritoryMonsterBubble';
 import * as levelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
+import * as viewUtilModule from '../assets/script/app/territory/view/TerritoryViewUtil';
 import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
 import * as tableParserModule from '../assets/script/app/zcds/model/ZCPvpTableParser';
 // @ts-ignore 编辑器与客户端使用同一组输入验证契约。
@@ -51,8 +55,13 @@ test('章节加载按 monsterCard.id 预载巡逻模型，重复 ID 只加载一
         '/TerritoryCampaignRepository': { loadTerritoryCampaign: async () => ({ stages: [], playerCardCount: 0 }) },
         '/TerritoryMapConfig': mapConfigModule,
         '/TerritoryMonsterPatrol': patrolModule,
+        // BOSS 待机形象（2026-12-07）：loader 也会把 BOSS 波的怪物 id 并进预载，
+        // 判据里要读 `territoryBossWaveOf` ⇒ 给真模块。
+        '/TerritoryBossGuard': bossGuardModule,
         // 体型系数必须走 `ZCPvpTableParser` 的同一个解析入口，不许在领地侧另写一份。
         '/ZCPvpTableParser': tableParserModule,
+        '/RowParse': rowParseModule,
+        '/TableNames': tableNamesModule,
         '/RefUtil': { RefUtil: { instance: { getRefAllAsync: async () => [monsterRow] } } },
     } });
     assert.deepEqual(loaded.unresolved, []);
@@ -266,6 +275,8 @@ function createPatrolSandbox(): { view: IPatrolViewLike; nodes: IPatrolFakeNode[
             '/TerritoryMonsterBubble': monsterBubbleModule,
             '/TerritoryLevelBubble': levelBubbleModule,
             '/TerritoryTexts': { TERRITORY_TEXTS },
+            '/TerritoryViewUtil': viewUtilModule,
+            './TerritoryMonsterBubbleView': { TerritoryMonsterBubbleView: class {} },
             '/TerritoryTheme': { TERRITORY_PATROL_COLORS: { dim: new FakeColor(130, 130, 130, 255), edge: new FakeColor(251, 73, 105, 255) } },
         } });
     assert.deepEqual(loaded.unresolved, []);

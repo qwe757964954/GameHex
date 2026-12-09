@@ -32,8 +32,6 @@ export const ITEM_DETAIL_TEXTS = {
     noDesc: '暂无描述',
     /** `access` 为空（或 viewtype 全查不到）时的占位行。 */
     noAccess: '暂无获取途径',
-    /** 「前往」目标没接线时的宿主提示（跳转链路本工程未接）。 */
-    jumpNotWired: '跳转未接入',
     /** 合成按钮的提示（本工程只做入口，未接合成弹窗）。 */
     composNotWired: '合成未接入',
 

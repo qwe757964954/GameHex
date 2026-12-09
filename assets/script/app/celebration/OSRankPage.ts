@@ -3,6 +3,7 @@ import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { RedDot } from '../common/RedDot';
 import { Toast } from '../common/Toast';
+import { requestMainJump } from '../main/MainJump';
 import { CelebrationFrames } from './CelebrationFrames';
 import { OSTabButton } from './OSTabButton';
 import { OSTargetItem } from './OSTargetItem';
@@ -304,9 +305,8 @@ export class OSRankPage extends PopupBase {
         Toast.show(CL_TEXTS.helpUnavailable);
     }
 
-    /** `前往提升>` ⇒ 老端 `CtrlJumpView.JumpType(config.goto)`；本工程未接跳转链路。 */
     private _onGoBuild(): void {
-        Toast.show(CL_TEXTS.gotoUnavailable);
+        requestMainJump(this, { goto: this._snapshot?.config?.goto ?? 0 });
     }
 
     /** 领一档庆典目标奖励（老端 `RequestCelebrationGetTargetReward(data.id, data.subId)`）。 */

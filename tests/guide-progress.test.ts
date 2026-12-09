@@ -12,7 +12,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GUIDE_STEP_END, parseGuideSteps } from '../assets/script/app/guide/model/GuideStepConfig';
+import { GUIDE_STEP_END, isGuideEventStep, parseGuideSteps } from '../assets/script/app/guide/model/GuideStepConfig';
 import type { GuideStep } from '../assets/script/app/guide/model/GuideStepConfig';
 import { GuideProgress } from '../assets/script/app/guide/model/GuideProgress';
 
@@ -44,13 +44,16 @@ function walkTo(progress: GuideProgress, stopAt: string): string[] {
     return walked;
 }
 
-test('真实表：从首登入口走到 end，全表步数全覆盖且顺序与行序一致', () => {
+test('真实表：从首登入口走到 end，主链步数全覆盖且顺序与行序一致', () => {
     const progress = new GuideProgress(STEPS);
     assert.equal(progress.current?.stepId, '1-1');
 
+    // 旁支步（`triggerType=event`，如巡逻宝箱救援 8-1/8-2）不在 nextStep 链上，
+    // 走主链不该把它们算进已完成 —— 算法「全覆盖」只对主链成立。
+    const main = STEPS.filter((step: GuideStep) => !isGuideEventStep(step));
     const walked = walkTo(progress, '__never__');
-    assert.deepEqual(walked, STEPS.map((step: GuideStep) => step.stepId));
-    assert.equal(walked.length, STEPS.length);
+    assert.deepEqual(walked, main.map((step: GuideStep) => step.stepId));
+    assert.equal(walked.length, main.length);
     assert.equal(progress.isFinished, true);
     assert.equal(progress.current, null);
     assert.equal(progress.wasSkipped, false);

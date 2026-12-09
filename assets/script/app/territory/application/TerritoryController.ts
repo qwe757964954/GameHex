@@ -1,5 +1,6 @@
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { reportGuideComplete } from '../../guide/application/GuideEvents';
+import { guideClickTrace } from '../../guide/application/GuideClickProbe';
 import { GameNet } from '../../net/GameNet';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
@@ -111,6 +112,13 @@ export class TerritoryController extends ControllerBase {
                 if (site && this.model.selectSite(site)) {
                     if (canFlip) reportGuideComplete('tileFlipped');
                     else if (isTerritoryBattleSite(site)) reportGuideComplete('siteTap');
+                } else {
+                    // 探针⑤：站点命中、但模型拒收（银币不足 / 锁定 / 这一步本来就不能翻）。
+                    // 🔴 不能把上报改成 `accepted` 变量：上面两行被 `guide-wiring` 按源码钉死
+                    // （上报必须与 `selectSite` 的返回值同表达式），所以探针只能挂在 else 里。
+                    guideClickTrace('controller 拒收', {
+                        kind: intent.kind, cell: intent.cellId, site: Boolean(site), canFlip,
+                    });
                 }
                 break;
             }
@@ -132,13 +140,14 @@ export class TerritoryController extends ControllerBase {
                 this.options.battle.enter(intent.payload);
                 break;
             }
-            case TerritoryIntent.Battle:
-                this.command({ kind: TerritoryViewCommand.PrepareBattle });
+            case TerritoryIntent.Battle: {
+                const canStart = this.model.canRequestBattle ? this.model.canRequestBattle() : true;
+                if (canStart) this.command({ kind: TerritoryViewCommand.PrepareBattle });
                 this.model.requestBattle();
-                // 新手引导 5-2「进入战斗」：开战请求发出即上报。精确到「战斗场景加载完成」
-                // 需要 Procedure* 侧配合，这里先用请求时机（与 5-1 的点击相隔一屏，不会连点穿过）。
-                reportGuideComplete('battleStarted');
+                // 新手引导 5-2「进入战斗」：仅在开战流程真正受理时上报。
+                if (canStart) reportGuideComplete('battleStarted');
                 break;
+            }
             case TerritoryIntent.CloseDetail: this.model.closeDetail(); break;
             case TerritoryIntent.KeepBattleRequest: this.model.keepBattleRequest(); break;
             case TerritoryIntent.CancelBattleStart: this.model.cancelBattleStart(); break;
@@ -150,6 +159,8 @@ export class TerritoryController extends ControllerBase {
                 if (cellId !== null) this.command({ kind: TerritoryViewCommand.FocusCell, cellId });
                 break;
             }
+            // 翻开地块类任务的「前往」：只指路，不选点、不开详情。
+            case TerritoryIntent.FocusNextUnlock: this.command({ kind: TerritoryViewCommand.FocusNextUnlock }); break;
         }
     }
     private onOutput(output: TerritoryModelOutputEvent): void {

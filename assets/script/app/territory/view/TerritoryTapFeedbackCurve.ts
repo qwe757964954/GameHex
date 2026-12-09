@@ -1,12 +1,6 @@
-/**
- * 地块 / 站点点击反馈的时间轴（纯函数采样）。
- *
- * 规格来自 `docs/章节地图动画实现规格.md` §1：地块按压 0.18s 回弹，
- * 绿色光圈与蓝色圆环各 0.3s。曲线独立成纯函数，视图只负责写入节点。
- */
+/** 地块 / 站点点击反馈的时间轴（纯函数采样）。 */
 
 import { easing } from 'cc';
-
 
 /** 按压回弹总时长（秒，规格 0.18）。 */
 export const TERRITORY_TAP_PRESS_SECONDS = 0.18;
@@ -34,11 +28,7 @@ const GLOW_PEAK_ALPHA = 0.85;
 /** 径向衰减指数：越大越集中在中心，越小越平。 */
 const GLOW_FALLOFF = 1.35;
 
-/**
- * 按压缩放倍率；`elapsed` 超出时长返回 `null`（调用方复位成 1）。
- *
- * 三段线性加缓动：压到 0.94、弹到 1.02、落回 1，三个关键值可精确断言。
- */
+/** 按压缩放倍率；`elapsed` 超出时长返回 `null`（调用方复位成 1）。 */
 export function territoryTapPressScale(elapsed: number): number | null {
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= TERRITORY_TAP_PRESS_SECONDS) return null;
     const p = elapsed / TERRITORY_TAP_PRESS_SECONDS;
@@ -62,16 +52,7 @@ export interface ITerritoryTapGlowBand {
     readonly alpha: number;
 }
 
-/**
- * 绿色径向光圈的静态梯度（外圈 → 内圈）。
- *
- * `Graphics` 没有渐变填充，只能用同心实心圆叠。外圈先画、内圈后画：
- * 半径落在 `(r[i], r[i-1]]` 的环带只被第 `0..i` 圈覆盖。记 `T[i]` 为该环带
- * 中点处的目标覆盖率，从外往内补 `a[i] = (T[i] - C) / (1 - C)`，`C` 是外一圈
- * 叠完的覆盖率（最外圈 `C = 0`），叠完正好等于 `peak * (1 - f)^falloff`。
- *
- * 视图把半径换算到基准尺寸上、用节点缩放推进扩散；重画时只按当前 alpha 改颜色。
- */
+/** 绿色径向光圈的静态梯度（外圈 → 内圈）。 */
 export function territoryTapGlowBands(): readonly ITerritoryTapGlowBand[] {
     const bands: ITerritoryTapGlowBand[] = [];
     let innerCoverage = 0;
@@ -90,11 +71,7 @@ export function territoryTapGlowBands(): readonly ITerritoryTapGlowBand[] {
     return Object.freeze(bands);
 }
 
-/**
- * 绿色径向光圈：半径 10 → 62 缓出，不透明度 1 → 0。
- *
- * @param out 可选复用对象；视图逐帧调用时传入，避免每次生成临时对象。
- */
+/** 绿色径向光圈：半径 10 → 62 缓出，不透明度 1 → 0。 */
 export function territoryTapGlowFx(
     elapsed: number,
     out: ITerritoryTapGlowFx = { radius: 0, alpha: 0 },
@@ -112,11 +89,7 @@ export interface ITerritoryTapRingFx {
     alpha: number;
 }
 
-/**
- * 蓝色小圆环：`scale 0.4 → 1.4`、`alpha 1 → 0`，0.3s。
- *
- * @param out 可选复用对象；视图逐帧调用时传入，避免每次生成临时对象。
- */
+/** 蓝色小圆环：`scale 0.4 → 1.4`、`alpha 1 → 0`，0.3s。 */
 export function territoryTapRingFx(
     elapsed: number,
     out: ITerritoryTapRingFx = { scale: 0, alpha: 0 },

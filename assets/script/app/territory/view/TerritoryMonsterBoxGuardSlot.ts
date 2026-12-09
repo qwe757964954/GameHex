@@ -13,10 +13,11 @@
  *   （两者互斥：解锁后显示数量、未解锁显示解锁条件，所以共用同一行不会打架）。
  */
 import { _decorator, Component, Label, Node, Sprite, type SpriteFrame } from 'cc';
+import type { ITerritoryMonsterInfo } from '../model/TerritoryMonsterInfo';
 
 const { ccclass, property } = _decorator;
 
-/** 一个守护怪格：头像 + 是否已解锁 + 解锁条件 / 数量文案。 */
+/** 一个守护怪格：头像 + 是否已解锁 + 解锁条件 / 数量文案 + 点开后的属性。 */
 export interface ITerritoryMonsterBoxGuard {
     readonly icon: SpriteFrame | null;
     readonly unlocked: boolean;
@@ -24,6 +25,8 @@ export interface ITerritoryMonsterBoxGuard {
     readonly unlockText: string;
     /** 数量文案（如「数量：44」）；空串 = 整行隐藏。 */
     readonly countText: string;
+    /** 点开的属性（名字 + 五行数值）；`null` = 这一格没配怪，点它不弹浮层。 */
+    readonly info: ITerritoryMonsterInfo | null;
 }
 
 @ccclass('TerritoryMonsterBoxGuardSlot')

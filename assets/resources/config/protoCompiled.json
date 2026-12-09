@@ -10985,6 +10985,10 @@
                           "rule": "required",
                           "type": "uint32",
                           "id": 7
+                        },
+                        "buildSkin": {
+                          "type": "uint32",
+                          "id": 8
                         }
                       }
                     },
@@ -11898,6 +11902,530 @@
                         }
                       }
                     },
+                    "CmdRankMatchTargetType": {
+                      "values": {
+                        "RANK_MATCH_TARGET_REAL": 1,
+                        "RANK_MATCH_TARGET_NPC": 2
+                      }
+                    },
+                    "CmdRankMatchReportType": {
+                      "values": {
+                        "RANK_MATCH_REPORT_ATTACK": 1,
+                        "RANK_MATCH_REPORT_DEFEND": 2
+                      }
+                    },
+                    "CmdRankMatchDefenseInfo": {
+                      "fields": {
+                        "heroIds": {
+                          "rule": "repeated",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "artifactId": {
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "artifactLevel": {
+                          "type": "uint32",
+                          "id": 3
+                        },
+                        "wallLevel": {
+                          "type": "uint32",
+                          "id": 4
+                        },
+                        "power": {
+                          "type": "uint64",
+                          "id": 5
+                        }
+                      }
+                    },
+                    "CmdRankMatchData": {
+                      "fields": {
+                        "point": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "rank": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "gradeId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 3
+                        },
+                        "titleId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 4
+                        },
+                        "seasonId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 5
+                        },
+                        "seasonEndTime": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 6
+                        },
+                        "bestRank": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 7
+                        },
+                        "unlocked": {
+                          "rule": "required",
+                          "type": "bool",
+                          "id": 8
+                        },
+                        "winCount": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 9
+                        },
+                        "loseCount": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 10
+                        },
+                        "challengeLeft": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 11
+                        },
+                        "defense": {
+                          "type": "CmdRankMatchDefenseInfo",
+                          "id": 12
+                        }
+                      }
+                    },
+                    "CmdRankMatchTarget": {
+                      "fields": {
+                        "slot": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "type": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "uid": {
+                          "type": "string",
+                          "id": 3
+                        },
+                        "name": {
+                          "rule": "required",
+                          "type": "string",
+                          "id": 4
+                        },
+                        "avatar": {
+                          "type": "uint64",
+                          "id": 5
+                        },
+                        "headFrame": {
+                          "type": "uint64",
+                          "id": 6
+                        },
+                        "gradeId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 7
+                        },
+                        "point": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 8
+                        },
+                        "attack": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 9
+                        },
+                        "power": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 10
+                        },
+                        "expectScore": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 11
+                        },
+                        "canChallenge": {
+                          "rule": "required",
+                          "type": "bool",
+                          "id": 12
+                        }
+                      }
+                    },
+                    "CmdRankMatchRankItem": {
+                      "fields": {
+                        "uid": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 1
+                        },
+                        "name": {
+                          "rule": "required",
+                          "type": "string",
+                          "id": 2
+                        },
+                        "avatar": {
+                          "type": "uint64",
+                          "id": 3
+                        },
+                        "gradeId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 4
+                        },
+                        "point": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 5
+                        },
+                        "rank": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 6
+                        }
+                      }
+                    },
+                    "CmdRankMatchBattleResultInfo": {
+                      "fields": {
+                        "scoreDelta": {
+                          "rule": "required",
+                          "type": "sint32",
+                          "id": 1
+                        },
+                        "basePoint": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "targetType": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 3
+                        },
+                        "newPoint": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 4
+                        },
+                        "newRank": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 5
+                        },
+                        "rankChange": {
+                          "rule": "required",
+                          "type": "sint32",
+                          "id": 6
+                        },
+                        "newGradeId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 7
+                        },
+                        "isPromote": {
+                          "rule": "required",
+                          "type": "bool",
+                          "id": 8
+                        },
+                        "firstReward": {
+                          "rule": "repeated",
+                          "type": "CmdGoods",
+                          "id": 9
+                        },
+                        "isUnlockFormal": {
+                          "rule": "required",
+                          "type": "bool",
+                          "id": 10
+                        }
+                      }
+                    },
+                    "CmdRankMatchReport": {
+                      "fields": {
+                        "reportId": {
+                          "rule": "required",
+                          "type": "string",
+                          "id": 1
+                        },
+                        "type": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "oppUid": {
+                          "type": "string",
+                          "id": 3
+                        },
+                        "oppName": {
+                          "rule": "required",
+                          "type": "string",
+                          "id": 4
+                        },
+                        "oppAvatar": {
+                          "type": "uint64",
+                          "id": 5
+                        },
+                        "oppGradeId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 6
+                        },
+                        "oppAttack": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 7
+                        },
+                        "result": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 8
+                        },
+                        "scoreDelta": {
+                          "rule": "required",
+                          "type": "sint32",
+                          "id": 9
+                        },
+                        "rankBefore": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 10
+                        },
+                        "rankAfter": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 11
+                        },
+                        "replayId": {
+                          "type": "string",
+                          "id": 12
+                        },
+                        "createTime": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 13
+                        }
+                      }
+                    },
+                    "CmdRankMatchSeasonInfo": {
+                      "fields": {
+                        "seasonId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "seasonEndTime": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 2
+                        },
+                        "lastSeasonRank": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 3
+                        },
+                        "lastSeasonGradeId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 4
+                        },
+                        "nextDailySettleTime": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 5
+                        }
+                      }
+                    },
+                    "CmdRankMatchSlotTarget": {
+                      "fields": {
+                        "slot": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "target": {
+                          "type": "CmdRankMatchTarget",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdRankMatchInfoReqMsg": {
+                      "fields": {}
+                    },
+                    "CmdRankMatchInfoRspMsg": {
+                      "fields": {
+                        "info": {
+                          "rule": "required",
+                          "type": "CmdRankMatchData",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRankMatchRankListReqMsg": {
+                      "fields": {
+                        "page": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "size": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdRankMatchRankListRspMsg": {
+                      "fields": {
+                        "rankList": {
+                          "rule": "repeated",
+                          "type": "CmdRankMatchRankItem",
+                          "id": 1
+                        },
+                        "myRank": {
+                          "rule": "required",
+                          "type": "CmdRankMatchRankItem",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdRankMatchListReqMsg": {
+                      "fields": {
+                        "refresh": {
+                          "type": "bool",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRankMatchListRspMsg": {
+                      "fields": {
+                        "targets": {
+                          "rule": "repeated",
+                          "type": "CmdRankMatchTarget",
+                          "id": 1
+                        },
+                        "batchVersion": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "freeRefreshLeft": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 3
+                        },
+                        "costRefresh": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 4
+                        },
+                        "challengeLeft": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 5
+                        }
+                      }
+                    },
+                    "CmdRankMatchReportReqMsg": {
+                      "fields": {
+                        "type": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "page": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "size": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 3
+                        }
+                      }
+                    },
+                    "CmdRankMatchReportRspMsg": {
+                      "fields": {
+                        "reports": {
+                          "rule": "repeated",
+                          "type": "CmdRankMatchReport",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRankMatchSeasonInfoReqMsg": {
+                      "fields": {}
+                    },
+                    "CmdRankMatchSeasonInfoRspMsg": {
+                      "fields": {
+                        "info": {
+                          "rule": "required",
+                          "type": "CmdRankMatchSeasonInfo",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRankMatchGradeUpBroMsg": {
+                      "fields": {
+                        "oldGradeId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "newGradeId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "isGroupUp": {
+                          "rule": "required",
+                          "type": "bool",
+                          "id": 3
+                        }
+                      }
+                    },
+                    "CmdRankMatchFormalUnlockBroMsg": {
+                      "fields": {
+                        "rank": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRankMatchRefreshBroMsg": {
+                      "fields": {
+                        "changed": {
+                          "rule": "repeated",
+                          "type": "CmdRankMatchSlotTarget",
+                          "id": 1
+                        },
+                        "npcTargets": {
+                          "rule": "repeated",
+                          "type": "CmdRankMatchSlotTarget",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdRankMatchInvalidateBroMsg": {
+                      "fields": {
+                        "batchVersion": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
                     "MessageId": {
                       "values": {
                         "CmdTakeDayChallengeActRewardRspMsg": 1731012380,
@@ -12091,6 +12619,11 @@
                         "CmdPvpTreasureInfoListRspMsg": 1161786350,
                         "CmdPvpTreasureUpLevelRspMsg": 256551731,
                         "CmdPvpTreasureUpStarRspMsg": 1135289359,
+                        "CmdRankMatchInfoRspMsg": 1010837840,
+                        "CmdRankMatchRankListRspMsg": 1716844436,
+                        "CmdRankMatchListRspMsg": 171208352,
+                        "CmdRankMatchReportRspMsg": 1229303542,
+                        "CmdRankMatchSeasonInfoRspMsg": 2097571149,
                         "CmdGetRankRspMsg": 345265589,
                         "CmdGetChapterFirstPassListRspMsg": 518424945,
                         "CmdGetChapterFirstPassRewardRspMsg": 1035774786,

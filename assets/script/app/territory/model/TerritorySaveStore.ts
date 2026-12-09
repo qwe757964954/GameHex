@@ -4,7 +4,7 @@ import {
     TERRITORY_STORAGE_PREFIX,
     TERRITORY_TEXTS,
 } from '../application/TerritoryTexts';
-import { TERRITORY_BATTLE_STATUS, type TerritoryBattleStatus } from './TerritoryBattleStatus';
+import { TERRITORY_BATTLE_STATUS } from './TerritoryBattleStatus';
 import { type TerritoryIdleRewardGain, type TerritoryIdleRewardSource, idleRewardDestinationOf, settleTerritoryIdleRewards, TERRITORY_IDLE_REWARD_DESTINATION } from './TerritoryIdleReward';
 import type { TerritoryProgressData } from './TerritoryProgress';
 
@@ -27,7 +27,7 @@ export interface TerritoryBattleRecord {
     chapterId: number;
     cellId: number;
     levelId: number;
-    status: TerritoryBattleStatus;
+    status: TERRITORY_BATTLE_STATUS;
     startedAt: number;
     resolvedAt?: number;
     /**
@@ -50,6 +50,8 @@ export interface TerritoryChapterSave {
     idleRewardAtByLevel: Record<string, number>;
     /** 本地生成的随机资源位置；服务端发布该状态后由快照接管。 */
     randomResourceCells?: number[];
+    /** 巡逻宝箱升级连续失败计数（cellId → 失败次数），按账号与章节作用域隔离保存。 */
+    monsterBoxFailCounts?: Record<string, number>;
     battle?: TerritoryBattleRecord;
 }
 
@@ -209,6 +211,7 @@ export class TerritorySaveStore {
         if (raw) {
             try {
                 const parsed = JSON.parse(raw) as Partial<TerritoryChapterSave>;
+                const failCounts = countRecord(parsed.monsterBoxFailCounts);
                 return {
                     version: 1,
                     progress: parsed.progress && typeof parsed.progress === 'object' ? parsed.progress : {},
@@ -221,6 +224,7 @@ export class TerritorySaveStore {
                     ...(Array.isArray(parsed.randomResourceCells)
                         ? { randomResourceCells: filterValidNonNegativeIntegers(parsed.randomResourceCells) }
                         : {}),
+                    ...(Object.keys(failCounts).length > 0 ? { monsterBoxFailCounts: failCounts } : {}),
                     ...(parsed.battle ? { battle: parsed.battle } : {}),
                 };
             } catch (error) {
@@ -259,6 +263,19 @@ export class TerritorySaveStore {
     ): TerritoryChapterSave {
         const save = clone(source);
         save.wallet = { silver: amount(wallet.silver), stamina: amount(wallet.stamina) };
+        this.save(chapterId, save);
+        return save;
+    }
+
+    saveMonsterBoxFailCounts(
+        chapterId: number,
+        counts: Readonly<Record<string, number>>,
+        source?: TerritoryChapterSave,
+    ): TerritoryChapterSave {
+        const save = source ? clone(source) : this.load(chapterId);
+        const normalized = countRecord(counts);
+        if (Object.keys(normalized).length > 0) save.monsterBoxFailCounts = normalized;
+        else delete save.monsterBoxFailCounts;
         this.save(chapterId, save);
         return save;
     }
@@ -307,6 +324,9 @@ export class TerritorySaveStore {
         const save = source ? clone(source) : this.load(chapterId);
         const silverCost = amount(request.silverCost);
         const staminaCost = amount(request.staminaCost);
+        if (save.wallet.silver < silverCost) {
+            return { ok: false, reason: TERRITORY_TEXTS.silverNotEnough, save };
+        }
         if (save.wallet.stamina < staminaCost) {
             return { ok: false, reason: TERRITORY_TEXTS.staminaNotEnough, save };
         }
@@ -410,13 +430,16 @@ export class TerritorySaveStore {
         return `${TERRITORY_ACTIVATED_LEVELS_KEY}.${this.namespace}`;
     }
 
-    /** 读原始串：先看内存兜底（storage 不可用时 `save` 只写了内存）。 */
+    /** 读原始串：优先读真实 storage，仅在无 storage 或读写异常时回退内存兜底。 */
     private readRaw(key: string): string | null {
-        try {
-            return TerritorySaveStore.memoryFallback.get(key) ?? this.storage?.getItem(key) ?? null;
-        } catch {
-            return TerritorySaveStore.memoryFallback.get(key) ?? null;
+        if (this.storage) {
+            try {
+                return this.storage.getItem(key);
+            } catch {
+                return TerritorySaveStore.memoryFallback.get(key) ?? null;
+            }
         }
+        return TerritorySaveStore.memoryFallback.get(key) ?? null;
     }
 
     private readJson(key: string): unknown {
@@ -430,12 +453,16 @@ export class TerritorySaveStore {
     }
 
     private writeRaw(key: string, raw: string): void {
-        TerritorySaveStore.memoryFallback.set(key, raw);
-        try {
-            this.storage?.setItem(key, raw);
-        } catch (error) {
-            console.warn('[TerritorySaveStore] localStorage 不可用，本次会话改用内存存档', error);
+        if (this.storage) {
+            try {
+                this.storage.setItem(key, raw);
+                TerritorySaveStore.memoryFallback.delete(key);
+                return;
+            } catch (error) {
+                console.warn('[TerritorySaveStore] localStorage 不可用，本次会话改用内存存档', error);
+            }
         }
+        TerritorySaveStore.memoryFallback.set(key, raw);
     }
 
     private key(chapterId: number): string {

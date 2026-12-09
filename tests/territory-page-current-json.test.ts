@@ -14,6 +14,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const page = read('../assets/script/app/main/MainTerritoryMap.ts');
 const presenter = read('../assets/script/app/territory/application/TerritoryModel.ts');
 const mapView = read('../assets/script/app/territory/view/TerritoryMapView.ts');
+const hexGridPool = read('../assets/script/app/territory/view/TerritoryHexGridPool.ts');
 const assets = read('../assets/script/app/territory/application/TerritoryPageAssets.ts');
 const texts = read('../assets/script/app/territory/application/TerritoryTexts.ts');
 const prefab = JSON.parse(read('../assets/resources/ui/main/MainTerritoryMap.prefab')) as Array<Record<string, unknown>>;
@@ -50,7 +51,7 @@ test('territory map keeps battle-scale cells and supports two-axis drag within i
     assert.deepEqual(transform._contentSize, { __type__: 'cc.Size', width: 128, height: 128 });
     // 🔴 2026-10-12 换成 2.5D 立体地块：地块图是 **130×119（非正方形）**，
     // 必须按宽高分别 setContentSize —— 用同一个 `SIZE` 会把图非等比拉伸。
-    assert.match(mapView, /setContentSize\(HEX_GRID_IMAGE_WIDTH, HEX_GRID_IMAGE_HEIGHT\)/);
+    assert.match(hexGridPool, /setContentSize\(HEX_GRID_IMAGE_WIDTH, HEX_GRID_IMAGE_HEIGHT\)/);
     // 视口内双向拖拽：交给 `cc.ScrollView`（原来是手写 TOUCH_MOVE + 累加 delta）。
     const viewport = prefabNode(prefab, 'MapViewport');
     const scroll = componentOf(prefab, viewport, 'cc.ScrollView');

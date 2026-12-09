@@ -1,6 +1,7 @@
-import { _decorator, Button, Component, Label } from 'cc';
+import { _decorator, Button, Component, Label, UITransform } from 'cc';
 import { RedDot } from '../common/RedDot';
 import { Toast } from '../common/Toast';
+import { MainTaskClaimFx } from './MainTaskClaimFx';
 import { MainTaskDetailPage } from './MainTaskDetailPage';
 import { mainTaskRepository, subscribeMainTaskChange, type IMainTaskRepository, type IMainTaskSnapshot } from './MainTaskRepository';
 import { MAIN_TASK_TEXTS } from './MainTaskTexts';
@@ -24,6 +25,9 @@ export class MainTaskEntry extends Component {
     @property({ type: RedDot, tooltip: 'RedDot：可领取红点（只有 FINISH 才亮）' })
     redDot: RedDot = null!;
 
+    @property({ type: UITransform, tooltip: '根节点 UITransform：供领地视口测算底边距' })
+    viewTransform: UITransform = null!;
+
     /** 数据端口；测试可替换。 */
     private repo: IMainTaskRepository = mainTaskRepository;
     /** 当前快照。 */
@@ -34,11 +38,20 @@ export class MainTaskEntry extends Component {
     private unsubscribe: (() => void) | null = null;
     /** 领奖请求进行中（防连点）。 */
     private busy = false;
+    /** 「可领取」时的边缘呼吸光 + 白色刷光；第一次可领取才建，之后只切开关。 */
+    private claimFx: MainTaskClaimFx | null = null;
 
     protected onDestroy(): void {
+        this.claimFx?.dispose();
+        this.claimFx = null;
         this.unsubscribe?.();
         this.unsubscribe = null;
         GameNet.instance.removeCaller(this);
+    }
+
+    protected update(deltaTime: number): void {
+        // 只在可领取时真有节点；不可领取时这里是一次 null 判断。
+        this.claimFx?.step(deltaTime);
     }
 
     protected onLoad(): void {
@@ -71,10 +84,30 @@ export class MainTaskEntry extends Component {
     applySnapshot(snapshot: IMainTaskSnapshot): void {
         // 引导没走到「任务」那一步之前一律藏着（见 `guideUnlocked`）。
         this.node.active = snapshot.visible && MainTaskEntry.guideUnlocked;
-        // 入口固定显示短标题，任务名与进度由详情弹窗展示。
-        this.label.string = snapshot.configured ? MAIN_TASK_TEXTS.entryLabel : '';
-        // 红点走通用 RedDot，布尔交给组件归一化。
-        this.redDot.setRedDot(snapshot.showRedDot);
+        // 两行：任务名（`taskMain.name`，`{count}` 已替换）+ 进度 `(x/y)` —— 列表上的名称字段直接可见，
+        // 不再用「任务」这种固定短标题（详情弹窗仍给完整标题）。
+        this.label.string = snapshot.configured ? snapshot.entryLabel : '';
+        // 入口右上角那颗「感叹号」红点已隐藏（2026-12-09 需求：任务完成时只留边缘呼吸光 + 白色刷光）。
+        // 仍然**每趟无条件写**：入口会被引导门控、切页反复翻成 `active=false`，只在翻转时写会留残影。
+        // 恢复红点就把这一行换回「按 `showRedDot` 驱动」的写法 —— `redDot` 引用与 prefab 绑定都还在，
+        // `showRedDot` 的判据（`redDotVisibleOf`）也没动。
+        this.redDot.hide();
+        // 「已完成待领取」才播边缘呼吸光 + 刷光 —— 红点藏起来之后，这是可领取唯一的提示。
+        this.applyClaimFx(snapshot.canClaim);
+    }
+
+    /**
+     * 可领取特效的开关：第一次 `true` 才建两层，之后只切开关（入口每秒被 `CmdTask` 刷新，
+     * 每刷新一次就重建一遍节点会看到光带一直在起点闪）。
+     */
+    private applyClaimFx(claimable: boolean): void {
+        if (this.claimFx) {
+            this.claimFx.setClaimable(claimable);
+            return;
+        }
+        if (!claimable) return;
+        this.claimFx = new MainTaskClaimFx(this.node);
+        this.claimFx.setClaimable(true);
     }
 
     /** 节点还活着吗；先判 `this.isValid` 再摸 `node`（销毁后 `_node` 为 null）。 */

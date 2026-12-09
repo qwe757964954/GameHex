@@ -5214,6 +5214,198 @@ message CmdPvpTreasureUpStarRspMsg {
    required CmdPvpTreasureInfo info = 1;//宝物藏品
 }
 
+// ==================== 排位赛(竞技场) 数据协议 ====================
+
+// 排位赛对手类型
+enum CmdRankMatchTargetType {
+  RANK_MATCH_TARGET_REAL = 1; // 真人玩家
+  RANK_MATCH_TARGET_NPC = 2;  // 机器人(NPC)
+}
+
+// 排位赛战报类型
+enum CmdRankMatchReportType {
+  RANK_MATCH_REPORT_ATTACK = 1; // 主动挑战
+  RANK_MATCH_REPORT_DEFEND = 2; // 被挑战
+}
+
+// 排位赛防守阵容摘要
+message CmdRankMatchDefenseInfo {
+  repeated uint32 heroIds = 1; // 上阵英雄id集合
+  optional uint32 artifactId = 2; // 上阵神器id
+  optional uint32 artifactLevel = 3; // 上阵神器等级
+  optional uint32 wallLevel = 4; // 城墙等级
+  optional uint64 power = 5; // 防守战力
+}
+
+// 玩家排位赛信息
+message CmdRankMatchData {
+  required uint32 point = 1; // 积分(0~999999)
+  required uint32 rank = 2; // 全服排名(名次)
+  required uint32 gradeId = 3; // 段位id(1001~1021)
+  required uint32 titleId = 4; // 称号id
+  required uint32 seasonId = 5; // 赛季id
+  required uint64 seasonEndTime = 6; // 赛季结束时间戳(秒)
+  required uint32 bestRank = 7; // 历史最高名次(数值最小)
+  required bool unlocked = 8; // 是否已解锁正式匹配(可匹配真人)
+  required uint32 winCount = 9; // 胜场数
+  required uint32 loseCount = 10; // 负场数
+  required uint32 challengeLeft = 11; // 今日剩余挑战次数
+  optional CmdRankMatchDefenseInfo defense = 12; // 防守阵容摘要
+}
+
+// 排位赛对手(匹配目标)
+message CmdRankMatchTarget {
+  required uint32 slot = 1; // 槽位(1~5)
+  required uint32 type = 2; // 对手类型(见 CmdRankMatchTargetType)
+  optional string uid = 3; // 真人对手玩家id(NPC为空)
+  required string name = 4; // 对手名(NPC由客户端随机名字库生成)
+  optional uint64 avatar = 5; // 对手头像id
+  optional uint64 headFrame = 6; // 对手头像框id
+  required uint32 gradeId = 7; // 对手段位id
+  required uint32 point = 8; // 对手积分
+  required uint64 attack = 9; // 对手攻击力(开战快照)
+  required uint64 power = 10; // 对手战力
+  required uint32 expectScore = 11; // 预计战胜得分(服务端预算)
+  required bool canChallenge = 12; // 是否可挑战(挑战次数不足时为false)
+}
+
+// 排位赛排行榜项
+message CmdRankMatchRankItem {
+  required uint64 uid = 1; // 玩家id
+  required string name = 2; // 玩家名
+  optional uint64 avatar = 3; // 头像id
+  required uint32 gradeId = 4; // 段位id
+  required uint32 point = 5; // 积分
+  required uint32 rank = 6; // 排名
+}
+
+// 排位赛战斗结算数据(battleType=1006, CmdBattleResultBroMsg.dataBytes)
+message CmdRankMatchBattleResultInfo {
+  required sint32 scoreDelta = 1; // 本次积分变化(失败为0)
+  required uint32 basePoint = 2; // 基础分(真人/机器人基础分)
+  required uint32 targetType = 3; // 对手类型(1真人 2机器人)
+  required uint32 newPoint = 4; // 新积分
+  required uint32 newRank = 5; // 新排名
+  required sint32 rankChange = 6; // 排名变化(正数=名次上升)
+  required uint32 newGradeId = 7; // 新段位id
+  required bool isPromote = 8; // 是否晋级(跨阶或跨段)
+  repeated CmdGoods firstReward = 9; // 首次达到奖励(仅首次晋级时下发)
+  required bool isUnlockFormal = 10; // 是否本次解锁正式匹配
+}
+
+// 排位赛战报
+message CmdRankMatchReport {
+  required string reportId = 1; // 战报id(UUID)
+  required uint32 type = 2; // 战报类型(见 CmdRankMatchReportType)
+  optional string oppUid = 3; // 对手玩家id(NPC为空)
+  required string oppName = 4; // 对手名
+  optional uint64 oppAvatar = 5; // 对手头像id
+  required uint32 oppGradeId = 6; // 结算时对手段位id
+  required uint64 oppAttack = 7; // 结算时对手攻击力
+  required uint32 result = 8; // 结果(1胜 0负)
+  required sint32 scoreDelta = 9; // 我方积分变化(被挑战恒0)
+  required uint32 rankBefore = 10; // 名次(前)
+  required uint32 rankAfter = 11; // 名次(后)
+  optional string replayId = 12; // 回放入口(无回放为空)
+  required uint64 createTime = 13; // 时间戳(秒)
+}
+
+// 排位赛赛季信息
+message CmdRankMatchSeasonInfo {
+  required uint32 seasonId = 1; // 赛季id
+  required uint64 seasonEndTime = 2; // 赛季结束时间戳(秒)
+  required uint32 lastSeasonRank = 3; // 上赛季最终名次
+  required uint32 lastSeasonGradeId = 4; // 上赛季最终段位id
+  required uint64 nextDailySettleTime = 5; // 下次每日结算时间戳(秒)
+}
+
+// 排位赛槽位与对手(用于局部刷新推送)
+message CmdRankMatchSlotTarget {
+  required uint32 slot = 1; // 槽位
+  optional CmdRankMatchTarget target = 2; // 对手信息(未设置表示删除该卡)
+}
+
+
+// ==================== 排位赛(竞技场) 请求/响应/广播协议 ====================
+
+// 请求排位赛信息
+message CmdRankMatchInfoReqMsg {
+}
+
+// 响应排位赛信息
+message CmdRankMatchInfoRspMsg {
+  required CmdRankMatchData info = 1; // 排位赛信息
+}
+
+// 请求排位赛排行榜
+message CmdRankMatchRankListReqMsg {
+  required uint32 page = 1; // 页码(从1开始)
+  required uint32 size = 2; // 每页数量
+}
+
+// 响应排位赛排行榜
+message CmdRankMatchRankListRspMsg {
+  repeated CmdRankMatchRankItem rankList = 1; // 排行榜列表
+  required CmdRankMatchRankItem myRank = 2; // 我的排名信息
+}
+
+// 请求匹配对手(拉取对手列表)
+message CmdRankMatchListReqMsg {
+  optional bool refresh = 1; // true=手动换一批(扣免费次数或金币)
+}
+
+// 响应匹配对手
+message CmdRankMatchListRspMsg {
+  repeated CmdRankMatchTarget targets = 1; // 对手列表(1~5)
+  required uint32 batchVersion = 2; // 批次版本(变化说明真人批次整体重置)
+  required uint32 freeRefreshLeft = 3; // 剩余免费换批次数
+  required uint32 costRefresh = 4; // 换批消耗(免费次数用尽后,金币)
+  required uint32 challengeLeft = 5; // 今日剩余挑战次数
+}
+
+// 请求排位赛战报
+message CmdRankMatchReportReqMsg {
+  required uint32 type = 1; // 战报类型(1主动 2被挑战)
+  required uint32 page = 2; // 页码(从1开始)
+  required uint32 size = 3; // 每页数量(默认20)
+}
+
+// 响应排位赛战报
+message CmdRankMatchReportRspMsg {
+  repeated CmdRankMatchReport reports = 1; // 战报列表
+}
+
+// 请求排位赛赛季信息
+message CmdRankMatchSeasonInfoReqMsg {
+}
+
+// 响应排位赛赛季信息
+message CmdRankMatchSeasonInfoRspMsg {
+  required CmdRankMatchSeasonInfo info = 1; // 赛季信息
+}
+
+// 推送 段位晋级
+message CmdRankMatchGradeUpBroMsg {
+  required uint32 oldGradeId = 1; // 旧段位id
+  required uint32 newGradeId = 2; // 新段位id
+  required bool isGroupUp = 3; // 是否大段晋级
+}
+
+// 推送 解锁正式匹配
+message CmdRankMatchFormalUnlockBroMsg {
+  required uint32 rank = 1; // 当前名次
+}
+
+// 推送 匹配局部刷新(结算后)
+message CmdRankMatchRefreshBroMsg {
+  repeated CmdRankMatchSlotTarget changed = 1; // 变化的真人坑(多为被打中的1个)
+  repeated CmdRankMatchSlotTarget npcTargets = 2; // 实时重抽的NPC全量
+}
+
+// 推送 匹配整体失效(手动换批或赛季重置)
+message CmdRankMatchInvalidateBroMsg {
+  required uint32 batchVersion = 1; // 批次版本
+}
 
 // 游戏接口ID类型枚举
 enum MessageId {
@@ -5408,6 +5600,11 @@ enum MessageId {
     CmdPvpTreasureInfoListRspMsg = 1161786350; //请求pvp宝物藏品列表
     CmdPvpTreasureUpLevelRspMsg = 256551731; //请求升级pvp宝物藏品
     CmdPvpTreasureUpStarRspMsg = 1135289359; //请求升星pvp宝物藏品	
+    CmdRankMatchInfoRspMsg = 1010837840; //==================== 排位赛(竞技场) 请求/响应/广播协议 ====================请求排位赛信息
+    CmdRankMatchRankListRspMsg = 1716844436; //请求排位赛排行榜
+    CmdRankMatchListRspMsg = 171208352; //请求匹配对手(拉取对手列表)
+    CmdRankMatchReportRspMsg = 1229303542; //请求排位赛战报
+    CmdRankMatchSeasonInfoRspMsg = 2097571149; //请求排位赛赛季信息	
 	CmdGetRankRspMsg = 345265589; //获取排行榜
 	CmdGetChapterFirstPassListRspMsg = 518424945; //获取章节首次通关信息列表
 	CmdGetChapterFirstPassRewardRspMsg = 1035774786; //获取章节首次通关排行奖励

@@ -29,28 +29,14 @@ interface IPrefabObject {
     readonly [field: string]: unknown;
 }
 
-const PREFAB_PATH = 'assets/resources/ui/territory/TerritoryChest.prefab';
-const BAR_PREFAB_PATH = 'assets/resources/ui/territory/TerritoryChestSettleBar.prefab';
+const PREFAB_PATH = 'assets/resources/ui/main/MainTerritoryMap.prefab';
 
 const OBJECTS = JSON.parse(readFileSync(PREFAB_PATH, 'utf8')) as IPrefabObject[];
-const BAR_OBJECTS = JSON.parse(readFileSync(BAR_PREFAB_PATH, 'utf8')) as IPrefabObject[];
+const BAR_OBJECTS = OBJECTS;
 
-const BAR_PREFAB_UUID = JSON.parse(
-    readFileSync('assets/resources/ui/territory/TerritoryChestSettleBar.prefab.meta', 'utf8'),
-).uuid as string;
-
-/** `_prefab` 在 prefab 文件里是 `__id__` 引用；解出真正的 `cc.PrefabInfo`。 */
-function prefabInfoOf(objects: readonly IPrefabObject[], node: IPrefabObject): Record<string, any> | null {
-    const raw = node._prefab as Record<string, any> | undefined;
-    if (!raw) return null;
-    return (raw.__id__ !== undefined ? objects[raw.__id__] : raw) as Record<string, any> | null;
-}
-
-/** 嵌套 prefab 实例的节点在父 prefab 里不存 `_name`（实例名来自资产），这里还原成人能读的标签。 */
+/** 节点名标签（TerritoryChestSettleBar 已内联进 MainTerritoryMap.prefab）。 */
 function nodeLabel(objects: readonly IPrefabObject[], ref: IPrefabRef): string {
     const node = objects[ref.__id__];
-    if (node?._name) return String(node._name);
-    if (prefabInfoOf(objects, node!)?.asset?.__uuid__ === BAR_PREFAB_UUID) return '(prefab:TerritoryChestSettleBar)';
     return String(node?._name);
 }
 
@@ -96,17 +82,17 @@ const CHEST_VIEW_CID = compressUuid(JSON.parse(
     readFileSync('assets/script/app/territory/view/TerritoryChestView.ts.meta', 'utf8'),
 ).uuid);
 
-const ROOT = OBJECTS[OBJECTS[0].data!.__id__];
+const ROOT = nodeByName(OBJECTS, 'TerritoryChest');
 const STAGE = (ROOT._children ?? [])
     .map((ref) => OBJECTS[ref.__id__])
     .find((node) => node._name === 'Stage');
-assert.ok(STAGE, 'prefab 里找不到 Root/Stage');
+assert.ok(STAGE, 'prefab 里找不到 TerritoryChest/Stage');
 
 test('Stage 的渲染顺序：光柱 / 彩虹 → 箱体 → 箱口特效 → 读条 → 奖励图标', () => {
     // 整条链写成一条断言（而不是只测"相对序"）：多插一层光效、或谁把顺序挪错位，都必须在这里露头。
-    // 读条是独立 prefab 的实例，压住所有光效；奖励图标仍是最上层。
+    // 读条内联在 Stage 中，压住所有光效；奖励图标仍是最上层。
     assert.deepEqual(childNames(OBJECTS, STAGE!),
-        ['Beam', 'Rainbow', 'Chest', 'Stars', 'Rays', 'Glow', '(prefab:TerritoryChestSettleBar)', 'Fountain']);
+        ['Beam', 'Rainbow', 'Chest', 'Stars', 'Rays', 'Glow', 'TerritoryChestSettleBar', 'Fountain']);
 });
 
 test('箱口特效在箱体之上（不是"被宝箱遮挡"）', () => {
@@ -175,7 +161,8 @@ test('喷泉模板：Fountain 下只有一个 inactive 的 46×46 FountainSlot�
     assert.deepEqual(childNames(OBJECTS, fountain), ['FountainSlot'], 'Fountain 下只该有模板，运行时实例由代码追加');
     const slot = nodeByName(OBJECTS, 'FountainSlot');
     assert.equal(slot._active, false, '模板必须 inactive（否则预览/开局会多一颗空图标）');
-    assert.deepEqual(componentTypes(OBJECTS, slot), ['cc.UITransform', 'cc.Sprite', 'cc.UIOpacity']);
+    const slotTypes = componentTypes(OBJECTS, slot);
+    assert.ok(slotTypes.includes('cc.UITransform') && slotTypes.includes('cc.Sprite') && slotTypes.includes('cc.UIOpacity'));
 
     const transform = componentOf(OBJECTS, slot, 'cc.UITransform');
     assert.deepEqual(
@@ -301,10 +288,9 @@ test('固定引用：Root 上挂 TerritoryChestView，且每个引用都指向�
     expectNode(view.fountainTemplate, 'FountainSlot');
     assert.equal(view.catchTopInset, 46, '默认落点距屏幕上沿 46px');
 
-    // 读条是嵌套 prefab 实例：父 prefab 只能存**实例根节点**（组件引用跨实例无法序列化），
-    // 运行时由 `mount()` 在实例上 `getComponent(TerritoryChestSettleBarView)`。
+    // 读条已直接内联为 Stage 下的 TerritoryChestSettleBar 子节点。
     const barNode = OBJECTS[view.settleBarNode.__id__] as Record<string, any>;
     assert.equal(barNode.__type__, 'cc.Node', 'settleBarNode 引用不是节点');
-    assert.equal(prefabInfoOf(OBJECTS, barNode as IPrefabObject)?.asset?.__uuid__, BAR_PREFAB_UUID,
-        'settleBarNode 必须是读条 prefab 的实例（不然运行时取不到 TerritoryChestSettleBarView）');
+    assert.equal(barNode._name, 'TerritoryChestSettleBar',
+        'settleBarNode 必须指向合入后的 TerritoryChestSettleBar 节点');
 });

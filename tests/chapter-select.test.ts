@@ -233,6 +233,8 @@ async function runChapterSelectLoader(options: {
     const requested: string[] = [];
     const dependencies: Record<string, unknown> = {
         cc: { JsonAsset: class {} },
+        '../../../core/config/TableNames': { LEVEL_INFO_TABLE: 'levelInfo' },
+        './TerritorySaveStoreAdapter': { readTerritorySaveOwner: () => null },
         '../../main/MainRoleRow': { readRoleRow: () => null },
         '../../net/RequestGuard': { toIdString: String },
         '../model/TerritoryMapConfig': {

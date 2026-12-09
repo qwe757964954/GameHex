@@ -11,8 +11,6 @@ import {
     sp,
     Sprite,
     SpriteFrame,
-    Tween,
-    tween,
     UIOpacity,
     UITransform,
     Vec3,
@@ -26,6 +24,9 @@ import { GAME_AUDIO } from '../../ResConst';
 import { RewardItemView, type IRewardItemData } from '../../common/RewardItemView';
 import { PanelHeader } from '../../common/PanelHeader';
 import { TerritoryUiEvent, TerritoryIntent } from '../application/TerritoryEvents';
+import { GuideFocusAnchor } from '../../guide/ui/GuideFocusAnchor';
+import { requestGuideEventStep } from '../../guide/application/GuideEvents';
+import { TERRITORY_CHEST_RESCUE_FOCUS } from '../model/TerritoryChestRescueConfig';
 import {
     TERRITORY_MONSTER_BOX_AURA,
     territoryMonsterBoxAuraKey,
@@ -45,11 +46,13 @@ import {
 } from './TerritoryMonsterBoxFx';
 import {
     monsterBoxRollPose,
+    monsterBoxSuccessBounceScaleAt,
     TERRITORY_MONSTER_BOX_ROLL,
     type ITerritoryMonsterBoxRollPose,
 } from './TerritoryMonsterBoxRoll';
 import { TERRITORY_THEME_TOKENS } from './TerritoryTheme';
 import { TerritoryMonsterBoxGuardSlot, type ITerritoryMonsterBoxGuard } from './TerritoryMonsterBoxGuardSlot';
+import { TerritoryMonsterInfoView } from './TerritoryMonsterInfoView';
 
 export type { ITerritoryMonsterBoxGuard };
 
@@ -90,14 +93,13 @@ export interface ITerritoryMonsterBoxContent {
     readonly upgradeAttempt?: ITerritoryMonsterBoxAttempt | null;
     /** 只采样宝箱图的 alpha 以生成白色剪影。缺省时省略叠层。 */
     readonly whiteMaskMaterial?: Material | null;
+    /** 救援格的强制引导台词组（`guideDialog.group`，如 `D14`）；空串 = 普通宝箱、不拉引导。 */
+    readonly rescueDialogId?: string;
 }
 
 /** SCALE 过渡没有禁用贴图，按钮置灰由视图负责。 */
 const BTN_DIM = TERRITORY_THEME_TOKENS.buttonDim;
 const FAIL_LIMIT_LABEL = '失败上限';
-const CHEST_WHITE_NAME = 'ChestWhite';
-const STAR_GHOST_NAME = 'StarGhost';
-const NUM_SHINE_NAME = 'NumShine';
 /** 复用卡牌升级的光带贴图，由 bundleForPath 路由到 main-pages。 */
 const SHINE_FRAME_PATH = 'image/showReward/shine/spriteFrame';
 
@@ -106,11 +108,7 @@ const UPGRADE_FX_PREFAB_PATH = 'ui/territory/TerritoryMonsterBoxUpgradeFx';
 
 const UPGRADE_FX_ANIMATION = 'shengji';
 
-/**
- * 奖励卡「绿色增量」的字色。取色理由见 `TERRITORY_MONSTER_BOX_GAIN_RGB`（深绿 → 亮绿）。
- *
- * 懒建：模块级 `new Color` 会让手写 `cc` 桩的用例在 import 阶段就炸（整个文件加载失败）。
- */
+/** 奖励卡「绿色增量」的字色。取色理由见 `TERRITORY_MONSTER_BOX_GAIN_RGB`（深绿 → 亮绿）。 */
 let rewardGainColorCache: Color | null = null;
 function rewardGainColor(): Color {
     const rgb = TERRITORY_MONSTER_BOX_GAIN_RGB;
@@ -164,6 +162,9 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     @property({ type: Sprite, group: '节点引用', tooltip: 'Panel/ChestModel：宝箱模型（按等级换帧）' })
     private chestSprite: Sprite = null!;
 
+    @property({ type: UITransform, group: '节点引用', tooltip: 'Panel/ChestModel 的 UITransform' })
+    private chestTransform: UITransform = null!;
+
     @property({ type: Label, group: '节点引用', tooltip: 'Panel/LevelLabel：Lv.N' })
     private levelLabel: Label = null!;
 
@@ -182,6 +183,9 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     @property({ type: [TerritoryMonsterBoxGuardSlot], group: '节点引用', tooltip: 'Panel/GuardRow：守护怪格列表（每格独立绑定头像/锁/解锁文案）' })
     private guardSlots: TerritoryMonsterBoxGuardSlot[] = [];
 
+    @property({ type: TerritoryMonsterInfoView, group: '节点引用', tooltip: 'Panel/MonsterInfo：点守护怪弹出的属性浮层（可空=旧 prefab，点卡不弹）' })
+    private monsterInfo: TerritoryMonsterInfoView | null = null;
+
     @property({ type: Node, group: '节点引用', tooltip: 'Panel/RewardSection：奖励说明、底板与列表' })
     private rewardSection: Node = null!;
 
@@ -191,11 +195,17 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     @property({ type: Button, group: '节点引用', tooltip: 'Panel/BtnBattle：开始挑战' })
     private battleButton: Button = null!;
 
+    @property({ type: Sprite, group: '节点引用', tooltip: 'Panel/BtnBattle：背景精灵' })
+    private battleSprite: Sprite = null!;
+
     @property({ type: Label, group: '节点引用', tooltip: 'BtnBattle/Label：按钮文案' })
     private battleLabel: Label = null!;
 
     @property({ type: Button, group: '节点引用', tooltip: 'Panel/BtnUpgrade：升级宝箱' })
     private upgradeButton: Button = null!;
+
+    @property({ type: Sprite, group: '节点引用', tooltip: 'Panel/BtnUpgrade：背景精灵' })
+    private upgradeSprite: Sprite = null!;
 
     @property({ type: Label, group: '节点引用', tooltip: 'BtnUpgrade/Label：按钮文案' })
     private upgradeLabel: Label = null!;
@@ -218,23 +228,43 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     @property({ type: Label, group: '节点引用', tooltip: 'Panel/FooterLabel：底部说明（可选）' })
     private footerLabel: Label | null = null;
 
+    @property({ type: Node, group: '特效节点', tooltip: 'LevelStars/StarGhost：升级摇奖星星虚影（prefab 预置，默认隐藏）' })
+    private starGhost: Node = null!;
+
+    @property({ type: Sprite, group: '特效节点', tooltip: 'LevelStars/StarGhost 的 Sprite' })
+    private starGhostSprite: Sprite = null!;
+
+    @property({ type: UITransform, group: '特效节点', tooltip: 'LevelStars/StarGhost 的 UITransform' })
+    private starGhostTransform: UITransform = null!;
+
+    @property({ type: UIOpacity, group: '特效节点', tooltip: 'LevelStars/StarGhost 的 UIOpacity' })
+    private starGhostOpacity: UIOpacity = null!;
+
+    @property({ type: Sprite, group: '特效节点', tooltip: 'ChestModel/ChestWhite：宝箱变白剪影叠层（prefab 预置，默认隐藏）' })
+    private chestWhite: Sprite = null!;
+
+    @property({ type: UITransform, group: '特效节点', tooltip: 'ChestModel/ChestWhite 的 UITransform' })
+    private chestWhiteTransform: UITransform = null!;
+
+    @property({ type: UIOpacity, group: '特效节点', tooltip: 'ChestModel/ChestWhite 的 UIOpacity' })
+    private chestWhiteOpacity: UIOpacity = null!;
+
+    @property({ type: Node, group: '特效节点', tooltip: 'Panel/NumShineTemplate：数字刷光带模板（prefab 预置，默认隐藏）' })
+    private numShineTemplate: Node = null!;
+
     private rewards: readonly IRewardItemData[] = [];
 
     private content: ITerritoryMonsterBoxContent | null = null;
+    /** 属性浮层当前打开的守护怪下标；`-1` = 没开（换格 / 点浮层自身都会清）。 */
+    private openedGuardIndex = -1;
+
+    /** 本次打开是否已为这一格拉过救援引导（同一格重开不重复请求）。 */
+    private rescueGuideRequested = false;
 
     private roll: IMonsterBoxRollPlayback | null = null;
 
     /** 摇奖期间暂存最新内容，避免整块重绘打断换图。 */
     private pendingContent: ITerritoryMonsterBoxContent | null = null;
-
-    /** 星星虚影（运行时建在 `LevelStars` 下，位置每轮挪到目标空槽）。 */
-    private starGhost: Node | null = null;
-    private starGhostSprite: Sprite | null = null;
-    private starGhostOpacity: UIOpacity | null = null;
-
-    /** 宝箱白色叠层（运行时建在 `ChestModel` 下，跟进父节点的晃动）。 */
-    private chestWhite: Sprite | null = null;
-    private chestWhiteOpacity: UIOpacity | null = null;
 
     /** 变白叠层材质（随 content 进来；缺省时只演呼吸与晃动）。 */
     private whiteMaskMaterial: Material | null = null;
@@ -279,17 +309,21 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     /** 关闭时仍上报已到达的结果，由 Model 提供提示。 */
     private closing = false;
 
-    /** 宝箱常态 y 坐标，动画后复位。 */
-    private chestHomeY = 260.475;
+    /** 宝箱常态 y 坐标（`onInit` 从预制体节点位置读取，动画后复位）。 */
+    private chestHomeY = 0;
 
     /** 宝箱常态缩放（prefab 里是 1，但按读到的值兜底），颤动的 `±8%` 叠在它上面。 */
     private chestHomeScale = new Vec3(1, 1, 1);
 
-    /** 按钮精灵（onInit 缓存，避免每次渲染查组件）。 */
-    private battleSprite: Sprite = null!;
-    private upgradeSprite: Sprite = null!;
+    /** 升级成功宝箱弹跳起始时刻（`performance.now()` 毫秒）；`0` = 未在播。 */
+    private chestBounceStartedAt = 0;
 
-    /** 两个按钮的常态颜色（预制体里 Start 是白、Upgrade 是白，靠贴图本身区分蓝/金），置灰后要还原。 */
+    /** 标题栏关闭回调（具名复用，不创建匿名闭包）。 */
+    private readonly handleHeaderClose = (): void => {
+        this.closeByButton();
+    };
+
+    /** 两个按钮的常态颜色。 */
     private battleTint = new Color(255, 255, 255, 255);
     private upgradeTint = new Color(255, 255, 255, 255);
 
@@ -297,15 +331,45 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.battleHomeX = this.battleButton.node.position.x;
         this.chestHomeY = this.chestSprite.node.position.y;
         this.chestHomeScale = this.chestSprite.node.scale.clone();
-        this.battleSprite = this.battleButton.node.getComponent(Sprite);
         this.battleTint = this.battleSprite.color.clone();
-        this.upgradeSprite = this.upgradeButton.node.getComponent(Sprite);
         this.upgradeTint = this.upgradeSprite.color.clone();
         // 奖励卡会被列表复用，渲染时按下标读取当前数据。
         this.rewardList.renderItemFn = this.renderRewardItem;
         this.battleButton.node.on(Button.EventType.CLICK, this.handleBattle, this);
         this.upgradeButton.node.on(Button.EventType.CLICK, this.handleUpgrade, this);
-        this.header.bindClose(() => this.closeByButton());
+        // 守护怪卡：点开属性浮层（与战斗里点兵营弹出的面板同一套长相）。
+        for (let index = 0; index < this.guardSlots.length; index += 1) {
+            this.guardSlots[index].node.on(Button.EventType.CLICK, this.handleGuardTap, this);
+        }
+        this.header.bindClose(this.handleHeaderClose);
+        this.attachGuideAnchors();
+    }
+
+    /** 挂三块引导锚点：救援宝箱的强制引导要挖孔高亮「奖励栏」「守护怪」与「升级按钮」。 */
+    private attachGuideAnchors(): void {
+        // 奖励栏与升级按钮同时挖孔：两者中间隔着「开始挑战」，并成一个大孔会把挑战按钮
+        // 一起点亮。**手指只指升级按钮**：奖励栏是「看这里」，能被点的才是「升级宝箱」——
+        // 早前手指跟着主孔落在奖励图标上，看着像让玩家点图标（用户 12-09 第 1 条）。
+        this.attachGuideAnchor(this.rewardGuideNode(), TERRITORY_CHEST_RESCUE_FOCUS.rewards,
+            TERRITORY_CHEST_RESCUE_FOCUS.upgrade, TERRITORY_CHEST_RESCUE_FOCUS.upgrade);
+        this.attachGuideAnchor(this.guardRoot, TERRITORY_CHEST_RESCUE_FOCUS.guards);
+        this.attachGuideAnchor(this.upgradeButton?.node ?? null, TERRITORY_CHEST_RESCUE_FOCUS.upgrade);
+    }
+
+    /** 奖励栏的锚点节点 = `RewardSection/RewardRow`（列表本体）。 */
+    private rewardGuideNode(): Node | null {
+        const list = this.rewardList?.node;
+        if (list?.isValid) return list;
+        return this.rewardSection;
+    }
+
+    private attachGuideAnchor(node: Node | null, key: string, alsoKey = '', handKey = ''): void {
+        if (!node?.isValid) return;
+        const anchor = node.getComponent(GuideFocusAnchor) ?? node.addComponent(GuideFocusAnchor);
+        anchor.key = key;
+        anchor.alsoKey = alsoKey;
+        anchor.handKey = handKey;
+        anchor.shownAt = Date.now();
     }
 
     protected onOpen(userData?: unknown): void {
@@ -322,16 +386,37 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.auraNode = null;
         this.auraKey = null;
         this.closing = false;
+        // 实例复用：上一次打开的属性浮层不许带到这一格。
+        this.closeMonsterInfo();
+        // 每次打开重新允许拉救援引导；「只播一次」由引导层的旁支步存档兜底，这里只防同一次打开重复请求。
+        this.rescueGuideRequested = false;
         // 首次渲染时预取特效资源，为后续升级反馈留出加载时间。
         this.loadShineFrame();
         this.loadUpgradeFx();
         if (userData) this.applyContent(userData as ITerritoryMonsterBoxContent);
     }
 
+    /** 首帧就绪后拉救援引导（`X-新手引导.xlsx` 里 `triggerType=event` 的旁支步）。 */
+    protected onViewReady(): void {
+        this.requestRescueGuide();
+    }
+
+    private requestRescueGuide(): void {
+        if (this.rescueGuideRequested) return;
+        const group = this.content?.rescueDialogId ?? '';
+        if (!group) return;
+        this.rescueGuideRequested = true;
+        requestGuideEventStep(group);
+    }
+
     /** 同类弹窗复用实例，换格时从这里更新内容。 */
     applyContent(content: ITerritoryMonsterBoxContent): void {
         // 换格时清除数字过渡，避免把不同宝箱的数值变化表现为升级。
-        if (this.content && this.content.cellId !== content.cellId) this.clearNumberFx();
+        if (this.content && this.content.cellId !== content.cellId) {
+            this.clearNumberFx();
+            // 换了一格 ⇒ 上一格的怪不能留在浮层上。
+            this.closeMonsterInfo();
+        }
         this.content = content;
         this.whiteMaskMaterial = content.whiteMaskMaterial ?? null;
         const roll = this.roll;
@@ -360,9 +445,15 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.stepRateRoll();
         this.stepRewardShines();
         this.stepUpgradeFx();
+        this.stepChestSuccessBounce();
         const roll = this.roll;
         if (!roll) return;
         const elapsed = (performance.now() - roll.startedAt) / 1000;
+        if (roll.success === null && elapsed >= TERRITORY_MONSTER_BOX_ROLL.maxWaitSeconds) {
+            this.abortRoll();
+            if (this.content) this.renderContent(this.content);
+            return;
+        }
         const pose = monsterBoxRollPose({ elapsed, success: roll.success, resultAt: roll.resultAt });
         this.applyRollPose(roll, pose);
         if (pose.finished) this.finishRoll();
@@ -412,13 +503,35 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
             }
         }
         this.guardRoot.active = guards.length > 0;
+        // 浮层开着时跟着最新数据重画（同格刷新：等级 / 数量可能变了），数据没了就收起。
+        const openedIndex = this.openedGuardIndex;
+        if (openedIndex >= 0) {
+            const opened = guards[openedIndex];
+            if (opened?.info) this.monsterInfo?.show(opened.info, opened.icon, opened.countText);
+            else this.closeMonsterInfo();
+        }
+    }
+
+    /** 卡牌被点：把这一格的属性交给浮层（没配怪 / 没属性就什么都不做）。 */
+    private handleGuardTap(button: Button): void {
+        const slot = button.node.getComponent(TerritoryMonsterBoxGuardSlot);
+        const index = slot ? this.guardSlots.indexOf(slot) : -1;
+        const guard = index >= 0 ? this.content?.guards[index] : undefined;
+        if (!guard?.info) return;
+        this.openedGuardIndex = index;
+        this.monsterInfo?.show(guard.info, guard.icon, guard.countText);
+    }
+
+    /** 收起属性浮层（换格、点浮层自身、内容失效都走这里）。 */
+    private closeMonsterInfo(): void {
+        this.openedGuardIndex = -1;
+        this.monsterInfo?.hide();
     }
 
     /** 同一位置的同种资源数量文案变化时才刷光，头像回填等重绘不会触发。 */
     private renderRewards(content: ITerritoryMonsterBoxContent): void {
         const previous = this.rewardSignatures;
         // 绿色增量在本面板统一换亮绿（`RewardItemView` 的缺省深绿在深底图标上糊成一块）；
-        // 内容层已经指定颜色的不覆盖，保持「谁标的谁说了算」。
         const gain = rewardGainColor();
         this.rewards = content.rewards.map((reward) => (
             reward.amountSuffixColor ? reward : { ...reward, amountSuffixColor: gain }
@@ -548,9 +661,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.rateRoll = null;
     }
 
-    // =========================================================================
-    // 奖励数字刷光
-    // =========================================================================
+    // ── 奖励数字刷光 ──
 
     /** 按需拉刷光贴图（一次；失败就整段不刷，数字与其它动画不受影响）。 */
     private loadShineFrame(): void {
@@ -594,20 +705,13 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
             this.rewardShines[activeCount] = play;
             activeCount += 1;
             this.applyShineFrame(play, progress);
-            // 弹跳与光带是**同一条记录**的两笔表现，但时长不同（0.3s vs 0.46s）：
-            // 各自按自己的 `elapsed` 算，不许把弹跳并进 `progress`（会被拉长到扫完为止）。
+            // 弹跳与光带是同一条记录的两笔表现，但时长不同（0.3s vs 0.46s）
             this.applyRewardPunch(play, elapsed);
         }
         this.rewardShines.length = activeCount;
     }
 
-    /**
-     * 奖励数字「放大 1.2 再缩回」。
-     *
-     * 只动**缩放**、不动位置：`RewardItemView` 的 `num` 会按「数量 + 绿色增量」重排，
-     * 排布读的是 `UITransform.contentSize`（不吃 `scale`），所以缩放不会把布局算歪。
-     * 写的是绝对值（不是 multiply），结束那一帧给回 `1` ⇒ 池化复用不会带着 1.2 去下一张卡。
-     */
+    /** 奖励数字「放大 1.2 再缩回」。 */
     private applyRewardPunch(play: IMonsterBoxShinePlay, elapsed: number): void {
         const target = play.target;
         if (!target || !target.isValid) return;
@@ -615,28 +719,29 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         target.setScale(scale, scale, 1);
     }
 
-    /** 光带插在数字 Label 之前，避免扫过时遮挡文字。 */
+    /** 光带从预制模板克隆并插在数字 Label 之前，避免扫过时遮挡文字。 */
     private prepareShineNode(play: IMonsterBoxShinePlay): void {
         const target = play.target;
         const frame = this.shineFrame;
-        if (!target || !target.isValid || !target.parent || !frame || !frame.isValid) return;
+        const template = this.numShineTemplate;
+        if (!target || !target.isValid || !target.parent || !frame || !frame.isValid || !template?.isValid) return;
         const parent = target.parent;
         let node = play.node;
         if (!node || !node.isValid || node.parent !== parent) {
             this.destroyShine(play);
-            node = new Node(NUM_SHINE_NAME);
+            node = instantiate(template);
             try {
                 node.layer = parent.layer;
-                node.addComponent(UITransform);
-                const sprite = node.addComponent(Sprite);
+                const sprite = node.getComponent(Sprite);
+                const opacity = node.getComponent(UIOpacity);
+                if (!sprite || !opacity) {
+                    node.destroy();
+                    return;
+                }
                 sprite.spriteFrame = frame;
-                sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-                sprite.type = Sprite.Type.SIMPLE;
-                sprite.trim = false;
-                const opacity = node.addComponent(UIOpacity);
                 opacity.opacity = 0;
+                node.active = true;
                 parent.insertChild(node, target.getSiblingIndex());
-                node.angle = TERRITORY_MONSTER_BOX_FX.shineAngleDeg;
                 play.node = node;
                 play.opacity = opacity;
             } catch (error) {
@@ -669,8 +774,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (play.node && play.node.isValid) play.node.destroy();
         play.node = null;
         play.opacity = null;
-        // 弹跳可能没走完就被收（换格转绑 / 关面板 / 同一格连变两次）：缩放必须**当场**归 1。
-        // 漏这一步的表现是「某张卡的数字一直是大的」，而且换一次面板就多一张（池化节点带着旧缩放）。
+        // 弹跳可能没走完就被收（换格转绑 / 关面板 / 同一格连变两次）：缩放必须当场归 1。
         const target = play.target;
         if (target && target.isValid) target.setScale(1, 1, 1);
     }
@@ -686,9 +790,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         }
     }
 
-    // =========================================================================
-    // 升级成功字特效（spine）
-    // =========================================================================
+    // ── 升级成功字特效（spine） ──
 
     /** 按需拉预制（一次；失败只少一场演出，等级切换与数字反馈都不受影响）。 */
     private loadUpgradeFx(): void {
@@ -763,9 +865,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (this.upgradeFx && this.upgradeFx.isValid && this.upgradeFx.active) this.upgradeFx.active = false;
     }
 
-    // =========================================================================
-    // 巡逻宝箱序列帧光环（3 级紫 / 4 级金，压在宝箱本体之上、持续循环）
-    // =========================================================================
+    // ── 巡逻宝箱序列帧光环（3 级紫 / 4 级金，压在宝箱本体之上、持续循环） ──
 
     /** 按档位拉预制（每档一次；晚到时按当前等级补挂）。不预取另一档：1/2 级本来就不发光。 */
     private loadChestAura(key: TerritoryMonsterBoxAuraKey): void {
@@ -785,12 +885,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
             });
     }
 
-    /**
-     * 按等级挂 / 换 / 拆光环。只认 3 级紫、4 级金，其余等级一律不挂。
-     *
-     * 光环节点是 `ChestModel` 的子节点 ⇒ 宝箱的晃动、成功弹跳会一起带着它动；
-     * 挂完再把它排到兄弟末尾，`ChestWhite` 之后加进来也压不住它。
-     */
+    /** 按等级挂 / 换 / 拆光环。只认 3 级紫、4 级金，其余等级一律不挂。 */
     private syncChestAura(lv: number): void {
         const key = territoryMonsterBoxAuraKey(lv);
         const host: Node | null = this.chestSprite?.node ?? null;
@@ -848,9 +943,16 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (this.upgradeFx && this.upgradeFx.isValid) this.upgradeFx.active = false;
         this.abortRoll();
         this.clearNumberFx();
-        this.syncChestWhite();
+        if (this.chestWhite?.isValid) this.chestWhite.customMaterial = null;
+        this.whiteMaskMaterial = null;
         // 通知控制器清除当前详情选择。
         EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.CloseDetail } });
+    }
+
+    override onDestroy(): void {
+        if (this.chestWhite?.isValid) this.chestWhite.customMaterial = null;
+        this.whiteMaskMaterial = null;
+        super.onDestroy();
     }
 
     private handleBattle(): void {
@@ -861,13 +963,15 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     private handleUpgrade(): void {
         const content = this.content;
         const cellId = content?.cellId ?? 0;
-        if (!content || cellId <= 0 || this.roll) return;
+        if (!content || cellId <= 0 || this.roll || content.upgrading) return;
         this.startRoll(content);
         EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.UpgradeMonsterBox, cellId } });
     }
 
     /** 同步写入第一帧，让点击反馈尽早出现。 */
     private startRoll(content: ITerritoryMonsterBoxContent): void {
+        this.chestBounceStartedAt = 0;
+        this.chestSprite.node.setScale(this.chestHomeScale);
         const starIndex = Math.max(0, Math.min(this.starOff.length - 1, Math.floor(content.lv)));
         this.roll = {
             cellId: content.cellId,
@@ -906,11 +1010,12 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.notifyRollSettled();
         this.roll = null;
         this.pendingContent = null;
-        Tween.stopAllByTarget(this.chestSprite.node);
+        this.chestBounceStartedAt = 0;
         this.chestSprite.node.setScale(this.chestHomeScale);
         this.chestSprite.node.setPosition(0, this.chestHomeY, 0);
-        if (this.starGhost) this.starGhost.active = false;
-        if (this.chestWhiteOpacity) this.chestWhiteOpacity.opacity = 0;
+        if (this.starGhost?.isValid) this.starGhost.active = false;
+        if (this.chestWhiteOpacity?.isValid) this.chestWhiteOpacity.opacity = 0;
+        if (this.chestWhite?.node?.isValid) this.chestWhite.node.active = false;
     }
 
     private finishRoll(): void {
@@ -920,88 +1025,68 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.notifyRollSettled();
         this.roll = null;
         this.pendingContent = null;
-        if (this.starGhost) this.starGhost.active = false;
-        if (this.chestWhiteOpacity) this.chestWhiteOpacity.opacity = 0;
+        if (this.starGhost?.isValid) this.starGhost.active = false;
+        if (this.chestWhiteOpacity?.isValid) this.chestWhiteOpacity.opacity = 0;
+        if (this.chestWhite?.node?.isValid) this.chestWhite.node.active = false;
         if (content) this.renderContent(content);
         if (wasSuccess) this.playChestSuccessBounce();
     }
 
     private playChestSuccessBounce(): void {
-        const node = this.chestSprite.node;
-        Tween.stopAllByTarget(node);
-        node.setScale(this.chestHomeScale);
-        node.setPosition(0, this.chestHomeY, 0);
-        tween(node)
-            .to(0.1, { scale: new Vec3(0.92, 0.88, 1) }, { easing: 'quadOut' })
-            .to(0.18, { scale: new Vec3(1.18, 1.22, 1) }, { easing: 'backOut' })
-            .to(0.14, { scale: new Vec3(0.98, 0.98, 1) }, { easing: 'quadInOut' })
-            .to(0.1, { scale: Vec3.ONE }, { easing: 'sineOut' })
-            .start();
+        this.chestBounceStartedAt = performance.now();
+        this.chestSprite.node.setScale(this.chestHomeScale);
+        this.chestSprite.node.setPosition(0, this.chestHomeY, 0);
+    }
+
+    private stepChestSuccessBounce(): void {
+        if (this.chestBounceStartedAt <= 0) return;
+        const elapsed = (performance.now() - this.chestBounceStartedAt) / 1000;
+        const scale = monsterBoxSuccessBounceScaleAt(elapsed);
+        this.chestSprite.node.setScale(
+            this.chestHomeScale.x * scale.x,
+            this.chestHomeScale.y * scale.y,
+            this.chestHomeScale.z,
+        );
+        if (scale.finished) this.chestBounceStartedAt = 0;
     }
 
     private prepareStarGhost(starIndex: number): void {
+        const node = this.starGhost;
+        if (!node?.isValid) return;
         const slot = this.starOff[starIndex];
         // 用点亮的星星贴图，让虚影叠在暗槽上时仍可见。
         const frame = this.starOn[starIndex]?.spriteFrame ?? slot?.spriteFrame ?? null;
-        let node = this.starGhost;
-        if (!node || !node.isValid) {
-            node = new Node(STAR_GHOST_NAME);
-            node.layer = this.levelStars.layer;
-            node.addComponent(UITransform);
-            this.starGhostSprite = node.addComponent(Sprite);
-            this.starGhostSprite.sizeMode = Sprite.SizeMode.CUSTOM;
-            this.starGhostSprite.type = Sprite.Type.SIMPLE;
-            this.starGhostSprite.trim = false;
-            this.starGhostOpacity = node.addComponent(UIOpacity);
-            node.parent = this.levelStars;
-            this.starGhost = node;
-        }
-        if (this.starGhostSprite) {
+        if (this.starGhostSprite?.isValid) {
             this.starGhostSprite.spriteFrame = frame;
             const size = slot?.node.getComponent(UITransform);
-            const ghostSize = node.getComponent(UITransform);
-            if (size && ghostSize) ghostSize.setContentSize(size.width, size.height);
+            const ghostSize = this.starGhostTransform;
+            if (size && ghostSize?.isValid) ghostSize.setContentSize(size.width, size.height);
         }
         const position = slot?.node.position;
         if (position) node.setPosition(position.x, position.y, 0);
         node.active = true;
     }
 
-    /** 白层沿用宝箱贴图的 alpha，挂在宝箱节点下跟随颤动。 */
+    /** 白层沿用宝箱贴图的 alpha，已预置在 `ChestModel` 下跟随颤动。 */
     private ensureChestWhite(): void {
+        const white = this.chestWhite;
+        if (!white?.isValid) return;
         if (!this.whiteMaskMaterial) {
-            this.chestWhite = null;
+            white.customMaterial = null;
+            if (white.node?.isValid) white.node.active = false;
             return;
         }
-        const parent = this.chestSprite.node;
-        let node = this.chestWhite?.node ?? null;
-        if (!node || !node.isValid || node.parent !== parent) {
-            const existing = parent.getChildByName(CHEST_WHITE_NAME);
-            if (existing) existing.destroy();
-            node = new Node(CHEST_WHITE_NAME);
-            node.layer = parent.layer;
-            node.addComponent(UITransform);
-            const sprite = node.addComponent(Sprite);
-            sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-            sprite.type = Sprite.Type.SIMPLE;
-            sprite.trim = false;
-            sprite.color = new Color(255, 255, 255, 255);
-            this.chestWhiteOpacity = node.addComponent(UIOpacity);
-            this.chestWhiteOpacity.opacity = 0;
-            node.parent = parent;
-            node.setPosition(0, 0, 0);
-            this.chestWhite = sprite;
-        }
+        if (white.node?.isValid) white.node.active = true;
         this.syncChestWhite();
     }
 
     private syncChestWhite(): void {
         const white = this.chestWhite;
-        const parentTransform = this.chestSprite.node.getComponent(UITransform);
+        const parentTransform = this.chestTransform;
         if (!white) return;
         white.spriteFrame = this.chestSprite.spriteFrame;
         white.customMaterial = this.whiteMaskMaterial;
-        const transform = white.node.getComponent(UITransform);
+        const transform = this.chestWhiteTransform;
         if (transform && parentTransform) {
             transform.setContentSize(parentTransform.width, parentTransform.height);
         }

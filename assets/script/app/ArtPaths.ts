@@ -91,6 +91,16 @@ export const CARD_DETAIL_ART_ROOT = `${ART_ROOT}/carddetail`;
 /** 卡牌阵容 / 布阵页图标：职业角标。 */
 export const ICON_ART_ROOT = `icons/card`;
 
+/**
+ * 六边形技能图标（`icons/skillArt`）：卡牌详情技能链与战斗「兵营信息」面板共用同一套，
+ * 文件名 = 技能名（`pvpSkillPlan.skillName`）。
+ *
+ * ⚠️ 刻意放**首包** `resources`：两处分别属于元进度页与对局 HUD，跨玩法复用的美术按
+ * `BundleCatalog` 的口径留首包，免得任一侧为了四个技能格先去下一个分包。
+ * 图已烘好六边形遮罩（91×102，与卡牌详情 `jineng_01.png` 同轮廓），运行时不再套 `Mask`。
+ */
+export const SKILL_ICON_ART_ROOT = `icons/skillArt`;
+
 /** 布阵卡池卡框。 */
 export const FRAME_ART_ROOT = `${ART_ROOT}/frame`;
 
@@ -102,6 +112,13 @@ export const COMMON_UI_ART_ROOT = `${COMMON_ART_ROOT}/ui`;
 export const UI_BUTTON_ART_ROOT = `${COMMON_UI_ART_ROOT}/button`;
 export const UI_CLOSE_ART_ROOT = `${COMMON_UI_ART_ROOT}/close`;
 export const UI_PANEL_ART_ROOT = `${COMMON_UI_ART_ROOT}/panel`;
+
+/**
+ * 「获得奖励」弹窗切图（`sr_glow` 径向柔光 / `shine` 白光带）：目录在 **main-pages 分包**，
+ * 首包页面要加载它必须带 `bundleForPath()` 路由，否则拿不到（`image/common` 里的同名柔光点
+ * `cu_star_01` 才是首包那一张）。
+ */
+export const SHOW_REWARD_ART_ROOT = `${ART_ROOT}/showReward`;
 
 /** 匹配页页面大图：头像占位、神器、雷达、阵营旗、展示底图。 */
 export const MATCH_ART_ROOT = `${ART_ROOT}/matching`;

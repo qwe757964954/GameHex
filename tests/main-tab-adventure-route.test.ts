@@ -1,16 +1,14 @@
 import { MainTab, mainTabTarget } from '../assets/script/app/main/MainTabModel';
-import { MAIN_PAGES_BUNDLE } from '../assets/script/core/asset/BundleCatalog';
+import { bundleForPath, MAIN_PAGES_BUNDLE } from '../assets/script/core/asset/BundleCatalog';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { assetUrl } from './helpers/asset-paths';
 
-test('challenge tab stays visible but cannot open the old adventure page', () => {
+test('挑战格开放为独立的冒险页，联盟仍按原解锁规则', () => {
     const source = readFileSync(new URL('../assets/script/app/main/MainTabHost.ts', import.meta.url), 'utf8');
-    // 旧挑战入口仍保留在底栏，但不再绑定切页回调或章节地图 prefab。
-    // 世界格 2026-10-21 起改为大地图入口（不再是锁定态）。
-    // 挑战与联盟处于未开放名单（名单唯一真源 = `MainTabModel.LOCKED_TABS`）。
-    assert.deepEqual(mainTabTarget(MainTab.Challenge), { kind: 'locked' });
+    const adventure = mainTabTarget(MainTab.Challenge);
+    assert.deepEqual(adventure, { kind: 'page', path: 'ui/adventure/AdventurePage', bundle: MAIN_PAGES_BUNDLE });
     assert.deepEqual(mainTabTarget(MainTab.Alliance), { kind: 'locked' });
     assert.deepEqual(mainTabTarget(MainTab.Role), { kind: 'page', path: 'ui/Role/Role', bundle: MAIN_PAGES_BUNDLE });
     assert.deepEqual(
@@ -18,7 +16,12 @@ test('challenge tab stays visible but cannot open the old adventure page', () =>
         ['page', 'page', 'page', 'page'],
         '商店 / 英雄 / 角色 / 领地必须仍可切',
     );
-    assert.match(source, /button\.setEnabled\(!isMainTabLocked\(type\)\)/);
+    // 锁态唯一入口：`MainTabHost.isTabLocked`（静态名单兜底 + `open` 表解锁条件覆盖）。
+    assert.match(source, /button\.setEnabled\(!this\.isTabLocked\(tab\)\)/);
+    // ★联盟的静态锁可以被表解除：`mainTabTarget` 的第二个参数就是表判出的已解锁格子。
+    //   只删静态名单会让「表未到时」提前放开，所以静态锁必须留着，靠 override 抬。
+    assert.deepEqual(mainTabTarget(MainTab.Alliance, new Set([MainTab.Alliance])),
+        { kind: 'page', path: 'ui/League/LeagueTab', bundle: MAIN_PAGES_BUNDLE });
     assert.doesNotMatch(source, /button\.setEnabled\(type !== MainTab\.Challenge\)/,
         '锁定判定必须读名单，不许在宿主里单独判挑战');
     assert.doesNotMatch(source, /if \(index === MainTab\.Challenge\) return this\.adventurePage;/);
@@ -29,6 +32,35 @@ test('challenge tab stays visible but cannot open the old adventure page', () =>
     const composition = readFileSync('assets/script/app/bootstrap/main/MainPageComposition.ts', 'utf8');
     assert.match(composition, /getComponentInChildren\(MainTerritoryMap\)/);
     assert.doesNotMatch(source, /if \(index === MainTab\.Adventure\) return this\.roleMainPage;/);
+});
+
+test('冒险预制体复用公共资源栏，按序显示五张卡片及最多三个奖励', () => {
+    const target = mainTabTarget(MainTab.Challenge);
+    assert.ok(target?.kind === 'page');
+    assert.equal(bundleForPath(target.path), target.bundle);
+    assert.equal(bundleForPath('image/adventure/equipment'), target.bundle);
+    const records = JSON.parse(readFileSync(assetUrl(`${target.path}.prefab`), 'utf8'));
+    const barMeta = JSON.parse(readFileSync(assetUrl('ui/common/ResBar.prefab.meta'), 'utf8'));
+    const bar = records.find(record => record.__type__ === 'cc.PrefabInfo' && record.asset?.__uuid__ === barMeta.uuid);
+    const barNode = records[bar.root.__id__];
+    const header = records[barNode._parent.__id__];
+    assert.equal(header._name, 'ResourceHeader');
+    const widget = header._components.map(ref => records[ref.__id__]).find(record => record.__type__ === 'cc.Widget');
+    assert.equal(widget._alignFlags, 9, '资源栏容器贴左上角');
+    const barOverrides = records[bar.instance.__id__].propertyOverrides.map(ref => records[ref.__id__]);
+    assert.equal(barOverrides.find(override => override.propertyPath[0] === 'resKeys')?.value, 'gold,gem,end');
+    const cardRefs = records.find(record => record.__type__ === 'cc.Node' && record._name === 'Cards')._children;
+    const children = node => node._children.map(ref => records[ref.__id__]);
+    const component = (node, name: string) => node._components.map(ref => records[ref.__id__])
+        .find(record => record.__type__ === name);
+    const cards = cardRefs.map(ref => records[ref.__id__]);
+    assert.deepEqual(cards.map(card => {
+        const [title, rewards] = children(card);
+        const button = component(card, 'cc.Button');
+        assert.equal(button._transition, 0);
+        assert.equal(button._target, null);
+        return [component(title, 'cc.Label')._string, children(rewards).length];
+    }), [['装备副本', 3], ['城墙副本', 2], ['金矿副本', 1], ['排位赛', 3], ['体力领取', 1]]);
 });
 
 test('领地格 = 主城页（内嵌领地图），章节 HUD 由主城顶栏替代', () => {

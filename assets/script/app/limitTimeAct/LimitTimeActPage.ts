@@ -1,8 +1,8 @@
 import { _decorator, Button, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
-import { FW } from '../../framework/FW';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { COMMON_THEME_COLORS } from '../common/CommonTheme';
+import { requestMainJump } from '../main/MainJump';
 import { limitTimeActRepository, type ILimitTimeActRepository, type LimitTimeRequestResult } from './LimitTimeActRepository';
 import {
     goodsPhaseOf,
@@ -208,8 +208,7 @@ export class LimitTimeActPage extends PopupBase {
         const phase = taskPhaseOf(task, snapshot.data.tasks);
         if (phase === LimitTimeTaskPhase.Taken) return;
         if (phase === LimitTimeTaskPhase.Goto) {
-            // 老端 `ModelTask.TaskGoto(targetType)` 跳对应系统；Demo3.8 跳转链路未接，先提示。
-            FW.showTip(LIMIT_TIME_TEXTS.gotoMissing);
+            requestMainJump(this, { limitTimeTaskType: task.targetType });
             return;
         }
         if (phase === LimitTimeTaskPhase.Claimable) {

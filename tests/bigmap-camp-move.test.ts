@@ -382,8 +382,12 @@ test('Presenter：迁城未确认仍重拉服务端事实，CmdTips 拒绝不重
         const moveCountBefore = commands.length;
         // 通过 requestMoveCamp 顺序驱动：第一次 rejected，之后 clearSelection 后测 offline。
         await submitMove({ status: 'rejected' });
+        // 这个用例的仓库 stub `projectBase()` 返回 null ⇒ 基地区空着，控制器会先提示「放主城」。
+        // 那条与本用例无关（基地区不在迁城链路上），过滤掉后再看迁城自己的 feedback。
         assert.deepEqual(
-            JSON.parse(JSON.stringify(commands.slice(moveCountBefore))).filter((cmd: { kind: string }) => cmd.kind === 'feedback'),
+            JSON.parse(JSON.stringify(commands.slice(moveCountBefore)))
+                .filter((cmd: { kind: string; message?: string }) => cmd.kind === 'feedback'
+                    && cmd.message !== '选择一片空地放置主城'),
             [{ kind: 'feedback', ok: true, message: BIGMAP_CAMP_MOVE_TEXT.pickHint }],
             'rejected 只有进入选格态时的 pickHint，不得补发第二条失败 feedback',
         );

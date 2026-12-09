@@ -74,8 +74,6 @@ export const CL_TEXTS = {
     alreadyClaimedTip: '该奖励已领取',
     /** 支付未接入：老端 `rsp.canRmb` 后走 `SDKMgr.pay`，本工程没有支付 SDK（与礼包 / 首充 / 月卡 / 战令同一处置）。 */
     payUnavailable: '支付暂未接入',
-    /** 跳转未接入（`celebrationConfig.goto`，老端走 `CtrlJumpView.JumpType`）。 */
-    gotoUnavailable: '跳转功能暂未接入',
     /** 帮助未接入（老端走 `CtrlAlert.OpenHelpe(config.tips)`）。 */
     helpUnavailable: '帮助说明暂未接入',
 } as const;

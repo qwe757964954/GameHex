@@ -14,6 +14,7 @@ import { RoleNavItem } from './RoleNavItem';
 import { loadRoleBagIcon, loadRoleQualityFrame } from './RoleArtLoader';
 import { ROLE_TEXTS } from './RoleTexts';
 import { formatPowerText } from '../card/CardLineupPower';
+import type { FeatureLockState } from '../main/FeatureUnlock';
 
 const { ccclass, property } = _decorator;
 
@@ -247,9 +248,16 @@ export class RolePage extends Component {
         return this.isValid && this.node.activeInHierarchy;
     }
 
+    /**
+     * 左侧导航的功能锁：未解锁的格子压暗（拦点击与弹提示在 `RoleController`，视图不碰业务）。
+     * `locks` 由组合层读 `open` 表算好灌进来；为空 = 表还没到，全部按未锁（各页面自己的门槛兜底）。
+     */
+    applyNavLocks(locks: ReadonlyMap<number, FeatureLockState>): void {
+        for (const item of this.navItems) item.setFeatureLock(locks.get(item.navId)?.locked === true);
+    }
+
     /** 刷数据：战斗力（卡牌阵容战力）/ 主角 idle / 装备栏 / 背包列表 / 红点。 */
-    async renderSnapshot(snapshot: IRoleSnapshot): Promise<void> {
-        const rev = ++this.revision;
+    async renderSnapshot(snapshot: IRoleSnapshot): Promise<void> {        const rev = ++this.revision;
 
         // 战斗力与卡牌页同源同式：`CardLineupPower.formatPowerText` 负责万位缩写；
         // 0 也照写 "0"（规则 82），留白会被误读成"压根没接"。

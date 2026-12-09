@@ -48,12 +48,21 @@ export interface ITerritoryMonsterBoxGrade {
 
 /** 一个宝箱组（同 `monsterBoxId` 的全部等级行，按 `grade` 升序）。 */
 export interface ITerritoryMonsterBoxGroup {
+    /**
+     * 表里的宝箱标题（`monsterBoxName`，形如 `怪物宝箱1-1`）；未配置 ⇒ **空串**。
+     *
+     * 组内 4 个等级共用一条标题（表里每行都写同一个值），取**先出现的非空值**。
+     * 用途只有一处：被这只宝箱挡住的前置提示（见 `model/TerritoryPrerequisite`）。
+     * 空格子标题一律退回「前置宝箱未打开」，不拼出「通过  解锁」。
+     */
+    readonly name: string;
     readonly grades: readonly ITerritoryMonsterBoxGrade[];
 }
 
 /** 表行（只取这条链路要的列）。 */
 interface IMonsterBoxRow {
     readonly monsterBoxId?: unknown;
+    readonly monsterBoxName?: unknown;
     readonly monsterBoxGrade?: unknown;
     readonly monsterBoxLevel?: unknown;
     readonly monsterBoxUpCostCoins?: unknown;
@@ -93,10 +102,17 @@ function readRewardPool(raw: unknown): ITerritoryMonsterBoxRewardEntry[] {
 export function readTerritoryMonsterBoxGroups(raw: unknown): Map<number, ITerritoryMonsterBoxGroup> {
     const rows = Array.isArray(raw) ? (raw as IMonsterBoxRow[]) : [];
     const byId = new Map<number, ITerritoryMonsterBoxGrade[]>();
+    const nameById = new Map<number, string>();
     for (const row of rows) {
         const id = readInt(row?.monsterBoxId, -1);
         const grade = readInt(row?.monsterBoxGrade, 0);
         if (id < 0 || grade <= 0) continue;
+        // 标题：4 个等级行写同一个值，取先出现的非空值（表顺序即权威）。
+        if (!nameById.get(id)) {
+            const rawName = row?.monsterBoxName;
+            const name = typeof rawName === 'string' ? rawName.trim() : '';
+            if (name) nameById.set(id, name);
+        }
         const list = byId.get(id) ?? [];
         list.push({
             grade,
@@ -122,7 +138,7 @@ export function readTerritoryMonsterBoxGroups(raw: unknown): Map<number, ITerrit
                 grades.push(item);
             }
         }
-        groups.set(id, { grades });
+        groups.set(id, { name: nameById.get(id) ?? '', grades });
     }
     return groups;
 }

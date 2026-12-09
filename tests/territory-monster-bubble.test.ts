@@ -24,6 +24,7 @@ import {
 import * as monsterBubbleModule from '../assets/script/app/territory/model/TerritoryMonsterBubble';
 import * as levelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
 import { loadTsModule } from './helpers/cc-sandbox';
+import * as viewUtilModule from '../assets/script/app/territory/view/TerritoryViewUtil';
 import * as hexLayout from '../assets/script/core/hex/HexGridLayout';
 import * as patrolModule from '../assets/script/app/territory/model/TerritoryMonsterPatrol';
 
@@ -257,6 +258,15 @@ interface IViewLike {
     clear(): void;
 }
 
+class FakeBubbleView {
+    viewTransform: FakeTransform | null = null;
+    bgSprite: FakeSprite | null = null;
+    textTransform: FakeTransform | null = null;
+    textLabel: FakeLabel | null = null;
+}
+
+const FAKE_BUBBLE_PREFAB = { __kind: 'MonsterBubblePrefab' };
+
 interface IBubbleHarness {
     view: IViewLike;
     /** 每只怪本体（`instantiate` 出来的）。 */
@@ -267,37 +277,82 @@ interface IBubbleHarness {
     iconLayer: FakeNode;
 }
 
-/** `TerritoryMonsterPatrolView` 的 cc 桩：本文件要同时看见「怪物节点」与「气泡节点」。 */
+/** `TerritoryMonsterPatrolView` 的 cc 桩：加载真实 `TerritoryMonsterBubbleView` 组件验证自洽渲染。 */
 function createHarness(): IBubbleHarness {
     const monsters: FakeNode[] = [];
     const created: FakeNode[] = [];
-    const loaded = loadTsModule<{ TerritoryMonsterPatrolView: new (parent: FakeNode, bubbleLayer?: FakeNode) => IViewLike }>(
+    class TrackedNode extends FakeNode {
+        constructor(name?: string) {
+            super(name);
+            created.push(this);
+        }
+    }
+    const ccStub = {
+        _decorator: { ccclass: () => (v: unknown) => v, property: () => () => undefined },
+        Component: class {},
+        CCFloat: Number,
+        Color: FakeColor,
+        sp: { Skeleton: FakeSkeleton },
+        UITransform: FakeTransform,
+        Sprite: FakeSprite,
+        Label: FakeLabel,
+        Prefab: class {},
+        Node: TrackedNode,
+        instantiate: (prefab: unknown) => {
+            if (prefab === FAKE_BUBBLE_PREFAB) return buildPrefabBubble();
+            const node = new FakeNode('Monster');
+            monsters.push(node);
+            return node;
+        },
+    };
+    const bubbleViewLoaded = loadTsModule<{ TerritoryMonsterBubbleView: new () => any }>(
+        'assets/script/app/territory/view/TerritoryMonsterBubbleView.ts',
+        { modules: { cc: ccStub, '../model/TerritoryLevelBubble': levelBubbleModule } },
+    );
+    assert.deepEqual(bubbleViewLoaded.unresolved, []);
+    const RealBubbleView = bubbleViewLoaded.exports.TerritoryMonsterBubbleView;
+
+    const buildPrefabBubble = (): FakeNode => {
+        const bubble = new TrackedNode('MonsterBubble');
+        const viewTransform = bubble.addComponent(FakeTransform);
+        viewTransform.setContentSize(88, TERRITORY_MONSTER_BUBBLE_HEIGHT);
+        const bgSprite = bubble.addComponent(FakeSprite);
+        bgSprite.type = FakeSprite.Type.SLICED;
+        bgSprite.sizeMode = FakeSprite.SizeMode.CUSTOM;
+        const textNode = new TrackedNode('Text');
+        textNode.setParent(bubble);
+        textNode.setPosition(0, TERRITORY_DECORATION_BUBBLE_TEXT_Y, 0);
+        const textTransform = textNode.addComponent(FakeTransform);
+        textTransform.setContentSize(56, TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT);
+        const textLabel = textNode.addComponent(FakeLabel);
+        textLabel.fontSize = TERRITORY_MONSTER_BUBBLE_FONT_SIZE;
+        textLabel.lineHeight = TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT;
+        textLabel.isBold = true;
+        textLabel.spacingX = 0;
+        textLabel.horizontalAlign = FakeLabel.HorizontalAlign.CENTER;
+        textLabel.verticalAlign = FakeLabel.VerticalAlign.CENTER;
+        textLabel.color = FakeColor.BLACK;
+        textLabel.enableOutline = false;
+        textLabel.outlineWidth = 0;
+        const viewComp = new RealBubbleView();
+        viewComp.node = bubble;
+        viewComp.viewTransform = viewTransform;
+        viewComp.bgSprite = bgSprite;
+        viewComp.textTransform = textTransform;
+        viewComp.textLabel = textLabel;
+        bubble.comps.push(viewComp as unknown as FakeLabel);
+        return bubble;
+    };
+    const loaded = loadTsModule<{ TerritoryMonsterPatrolView: new (parent: FakeNode, bubbleLayer?: FakeNode, bubblePrefab?: unknown) => IViewLike }>(
         VIEW_PATH, { modules: {
-            cc: {
-                Color: FakeColor,
-                sp: { Skeleton: FakeSkeleton },
-                UITransform: FakeTransform,
-                Sprite: FakeSprite,
-                Label: FakeLabel,
-                // 气泡节点是 `new Node(...)`；怪物是 `instantiate(prefab)` —— 两条都记账。
-                Node: class extends FakeNode {
-                    constructor(name?: string) {
-                        super(name);
-                        created.push(this);
-                    }
-                },
-                instantiate: () => {
-                    const node = new FakeNode('Monster');
-                    monsters.push(node);
-                    return node;
-                },
-            },
+            cc: ccStub,
             '/HexGridLayout': hexLayout,
             '/TerritoryMonsterPatrol': patrolModule,
-            // 文案 / 尺寸 / 留白：给**真模块**（抄一份等于用例自己跟自己对答案）。
             '/TerritoryMonsterBubble': monsterBubbleModule,
             '/TerritoryLevelBubble': levelBubbleModule,
             '/TerritoryTexts': { TERRITORY_TEXTS },
+            '/TerritoryViewUtil': viewUtilModule,
+            './TerritoryMonsterBubbleView': { TerritoryMonsterBubbleView: RealBubbleView },
             '/TerritoryTheme': {
                 TERRITORY_PATROL_COLORS: { dim: new FakeColor(130, 130, 130, 255), edge: new FakeColor(251, 73, 105, 255) },
             },
@@ -305,8 +360,11 @@ function createHarness(): IBubbleHarness {
     assert.deepEqual(loaded.unresolved, []);
     const iconLayer = new FakeNode('StationIconLayer');
     const badgeLayer = new FakeNode('StationBadgeLayer');
-    const view = new loaded.exports.TerritoryMonsterPatrolView(iconLayer, badgeLayer);
-    // `created` 与返回值同生命周期：用例直接按「非怪物节点」找气泡。
+    const view = new loaded.exports.TerritoryMonsterPatrolView(
+        iconLayer,
+        badgeLayer,
+        FAKE_BUBBLE_PREFAB,
+    );
     (view as unknown as { __created: FakeNode[] }).__created = created;
     return { view, monsters, badgeLayer, iconLayer };
 }
@@ -339,7 +397,7 @@ function nextWindowStartMs(phase: number): number {
     return phase > 0 ? (CYCLE_MS - phase * 1000) : 0;
 }
 
-test('★★ 建气泡：白底九宫格 + 纯黑字不描边，挂在徽标层（不是怪物节点下面）', () => {
+test('★★ 建气泡（统一走 TerritoryMonsterBubble.prefab + TerritoryMonsterBubbleView）：白底九宫格 + 纯黑字不描边，挂在徽标层', () => {
     const harness = createHarness();
     harness.view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { bubbleFrame: BUBBLE_FRAME });
     const bubbles = bubblesOf(harness);
@@ -362,35 +420,76 @@ test('★★ 建气泡：白底九宫格 + 纯黑字不描边，挂在徽标层�
     assert.equal(label.enableOutline, false, '黑字不要描边：1px 描边会把 16 号字的笔画糊成一团');
     assert.equal(label.outlineWidth, 0, '关掉描边时宽度也要归零，别留个「关不干净」的尾数');
     assert.equal(label.overflow, FakeLabel.Overflow.SHRINK, '量完宽要切回 SHRINK 兜底，别让长文案溢出圆角');
-    // 2026-12-04 用户：「野怪的文案……要和推土机的一致」⇒ 逐项与装饰建筑那只对齐。
-    assert.equal(label.fontSize, TERRITORY_MONSTER_BUBBLE_FONT_SIZE, '字号同源（装饰气泡引的就是这两个常量）');
+    assert.equal(label.fontSize, TERRITORY_MONSTER_BUBBLE_FONT_SIZE, '字号同源（prefab 唯一真源）');
     assert.equal(label.lineHeight, TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT, '行高同源');
     assert.equal(label.isBold, true, '粗细同源：两只都是加粗');
     assert.equal(label.spacingX, 0, '字距 0（编号胶囊的 -1 是给 `1-1` 收紧的，别继承）');
     assert.equal(label.horizontalAlign, FakeLabel.HorizontalAlign.CENTER, '横向居中');
     assert.equal(label.verticalAlign, FakeLabel.VerticalAlign.CENTER, '纵向居中');
-    // 光有 `verticalAlign = CENTER` 还不够：文字框本身要坐在**白框主体**中心，
-    // 否则居中的是「含尖角的气泡」⇒ 字整体矮 4px（截图里那句就是这么偏下的）。
     const textNode = bubble.children[0] as FakeNode;
     assert.equal(textNode.position.y, TERRITORY_DECORATION_BUBBLE_TEXT_Y,
-        '字块落点与装饰气泡同一个常量（白框主体中心）');
+        '字块落点由 prefab 对齐白框主体中心');
 
     harness.view.clear();
 });
 
-test('★★两族白气泡是同一套字：字号 / 行高 / 落点都引同一批常量', () => {
+test('★ TerritoryMonsterBubble.prefab 与 TerritoryMonsterBubbleView @property 绑定齐全且样式一致', () => {
+    const bubblePrefabRaw = JSON.parse(
+        readFileSync('assets/resources/ui/territory/TerritoryMonsterBubble.prefab', 'utf8'),
+    ) as Array<Record<string, any>>;
+    const rootNode = bubblePrefabRaw.find((o) => o?.__type__ === 'cc.Node' && o._name === 'TerritoryMonsterBubble');
+    const textNode = bubblePrefabRaw.find((o) => o?.__type__ === 'cc.Node' && o._name === 'Text');
+    assert.ok(rootNode && textNode, 'prefab 必须包含 TerritoryMonsterBubble 与子节点 Text');
+    assert.equal(textNode._lpos.y, TERRITORY_DECORATION_BUBBLE_TEXT_Y, 'Text 纵向偏移对齐白框主体中心');
+
+    const rootTransform = bubblePrefabRaw.find((o) => o?.__type__ === 'cc.UITransform' && o.node?.__id__ === bubblePrefabRaw.indexOf(rootNode));
+    assert.equal(rootTransform?._contentSize.height, TERRITORY_MONSTER_BUBBLE_HEIGHT);
+
+    const bgSprite = bubblePrefabRaw.find((o) => o?.__type__ === 'cc.Sprite' && o.node?.__id__ === bubblePrefabRaw.indexOf(rootNode));
+    assert.equal(bgSprite?._type, 1, 'SLICED 九宫格');
+    assert.equal(bgSprite?._sizeMode, 0, 'CUSTOM 尺寸模式');
+
+    const textLabel = bubblePrefabRaw.find((o) => o?.__type__ === 'cc.Label' && o.node?.__id__ === bubblePrefabRaw.indexOf(textNode));
+    assert.equal(textLabel?._fontSize, TERRITORY_MONSTER_BUBBLE_FONT_SIZE);
+    assert.equal(textLabel?._lineHeight, TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT);
+    assert.equal(textLabel?._isBold, true);
+    assert.equal(textLabel?._enableOutline, false);
+    assert.equal(textLabel?._outlineWidth, 0);
+    assert.equal(textLabel?._overflow, 2, 'SHRINK');
+    assert.deepEqual([textLabel?._color?.r, textLabel?._color?.g, textLabel?._color?.b, textLabel?._color?.a],
+        [0, 0, 0, 255], '纯黑字');
+
+    const viewScript = bubblePrefabRaw.find((o) => o && o.viewTransform && o.bgSprite && o.textTransform && o.textLabel);
+    assert.ok(viewScript, 'MonsterBubble 上必须挂 TerritoryMonsterBubbleView 且绑齐四个 @property');
+
+    const bubbleMeta = JSON.parse(
+        readFileSync('assets/resources/ui/territory/TerritoryMonsterBubble.prefab.meta', 'utf8'),
+    ) as { uuid: string };
+    const mapPrefabRaw = JSON.parse(
+        readFileSync('assets/resources/ui/main/MainTerritoryMap.prefab', 'utf8'),
+    ) as Array<Record<string, any>>;
+    const mapScript = mapPrefabRaw.find((o) => o && o.monsterBubblePrefab);
+    // 12-08 起地图**不再**往巡逻视图传 prefab（脚本字段已退役）：白气泡改成拿
+    // `art.decorationBubbleFrame`（`decor_bubble`）在代码里现场建，见 `buildFallbackBubble`。
+    // 这条只保留「万一有人重新接线，绑的必须是同一份 prefab」—— 不再要求它存在。
+    if (mapScript) {
+        assert.equal(mapScript.monsterBubblePrefab.__uuid__, bubbleMeta.uuid,
+            '若重新接线，必须绑同一份 TerritoryMonsterBubble.prefab');
+    }
+});
+
+test('★★两族白气泡是同一套字：装饰气泡与 TerritoryMonsterBubble.prefab 样式一致，巡逻视图不再手写 UI', () => {
     const stationSrc = readFileSync('assets/script/app/territory/view/TerritoryStationView.ts', 'utf8');
-    // 同源的三件：字号、行高（装饰气泡直接引野怪那两个常量）、落点（野怪直接引装饰的 TEXT_Y）。
     for (const name of [
         'TERRITORY_MONSTER_BUBBLE_FONT_SIZE',
         'TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT',
         'TERRITORY_DECORATION_BUBBLE_TEXT_Y',
     ]) {
         assert.ok(stationSrc.includes(name), `装饰气泡必须引 ${name}`);
-        assert.ok(VIEW_SRC.includes(name), `野怪气泡必须引 ${name}`);
     }
-    // 颜色：两边都是纯黑。一边读主题色（深棕）另一边黑，就是 12-03 那次漂移的重演。
-    assert.equal((VIEW_SRC.match(/Color\.BLACK/g) ?? []).length, 1, '野怪气泡只有一处取色，且必须是纯黑');
+    // 巡逻视图不再在代码里手写气泡节点/样式（统一委托 TerritoryMonsterBubble.prefab 与组件自身）
+    assert.doesNotMatch(VIEW_SRC, /buildFallbackBubble|new Node\('MonsterBubble'\)/, '巡逻视图不许退回代码拼气泡');
+    assert.ok(VIEW_SRC.includes('view.render(TERRITORY_TEXTS.monsterTaunt, frame)'), '巡逻气泡必须委托 TerritoryMonsterBubbleView.render');
     assert.ok(stationSrc.includes('this.badgeLabel.color = Color.BLACK;'), '装饰气泡同样是纯黑');
     assert.ok(!/this\.badgeLabel\.color = TERRITORY_COLORS\.mapLabelText/.test(stationSrc),
         '说明气泡不许再回深棕字（奶白底上黑字已经够、深棕会发灰）');
@@ -523,9 +622,14 @@ test('★★ 整树销毁后再 clear：已 Destroyed 的怪与气泡不许二�
 
 // ── 三、接线：地图把底图与图层交下去 ───────────────────────────────────────
 
-test('★ 接线：地图把徽标层与米白底图一起交给巡逻视图', () => {
-    assert.ok(MAP_VIEW_SRC.includes('new TerritoryMonsterPatrolView(this.stationIconLayer, this.stationBadgeLayer)'),
-        '气泡要落在徽标层（`StationBadgeLayer`），不是怪物本体层');
+test('★ 接线：地图把徽标层、公共气泡预制体与米白底图交给巡逻视图', () => {
+    assert.match(
+        MAP_VIEW_SRC,
+        /new TerritoryMonsterPatrolView\(\s*this\.stationIconLayer,\s*this\.stationBadgeLayer,\s*this\.monsterBubblePrefab\s*,?\s*\)/,
+        '气泡要落在徽标层并传入公共气泡预制体',
+    );
+    assert.match(MAP_VIEW_SRC, /@property\([^)]*\)\s*\n\s*monsterBubblePrefab:\s*Prefab/,
+        'TerritoryMapView 必须声明 monsterBubblePrefab 接通 MainTerritoryMap.prefab 绑定');
     assert.match(MAP_VIEW_SRC, /bubbleFrame: input\.art\.decorationBubbleFrame \?\? null/,
         '地图要把装配好的米白底图交给巡逻视图');
 });

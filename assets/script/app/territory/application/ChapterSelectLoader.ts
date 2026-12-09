@@ -1,13 +1,13 @@
 import { JsonAsset } from 'cc';
 import type { AssetService } from '../../../core/asset/AssetService';
+import { LEVEL_INFO_TABLE } from '../../../core/config/TableNames';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
-import { readRoleRow } from '../../main/MainRoleRow';
-import { toIdString } from '../../net/RequestGuard';
 import { configureTerritoryMap, TERRITORY_SITE_TYPE, type TerritorySite } from '../model/TerritoryMapConfig';
-import { TerritorySaveStore, type ITerritorySaveOwner } from '../model/TerritorySaveStore';
+import { TerritorySaveStore } from '../model/TerritorySaveStore';
 import { buildChapterSelectRows, type IChapterSelectMapInfo, type IChapterSelectRow } from '../model/ChapterSelectRows';
 import { TerritoryChapterInfoRepository } from './TerritoryChapterInfoRepository';
 import { territoryMapPath } from './TerritoryPageAssets';
+import { readTerritorySaveOwner } from './TerritorySaveStoreAdapter';
 
 /**
  * 章节选择弹窗的数据装配（**唯一允许碰资源加载的地方**，消费方只拿归一后的行）。
@@ -65,15 +65,11 @@ function finalBossLevelIdOf(levels: readonly ILevelStageRow[], chapterId: number
 /**
  * 章节存档的账号作用域（与 `TerritoryEntry` 同一口径）。
  *
- * 导出给 `MainPage` 用：它要读账号级的「已通关领地关卡」（战斗宝箱入口的开启条件），
- * 那份存档跟章节存档同一个命名空间 —— 两处各拼一份 `server:…:role:…` 迟早会飘。
+ * 实现搬到了 `TerritorySaveStoreAdapter`：功能解锁（`MainFeatureAccess`）也要读同一份
+ * 「已通关领地关卡」，但它不能反向依赖本文件（会连资源加载一起拖进战斗包）。
+ * 这里原样转出，既有导入点（`MainPage`）不用改。
  */
-export function readTerritorySaveOwner(): ITerritorySaveOwner | null {
-    const role = readRoleRow();
-    return role
-        ? { roleId: toIdString(role.id), serverId: toIdString(role.selectServerId) }
-        : null;
-}
+export { readTerritorySaveOwner };
 
 /**
  * 「同一片战斗区域占多格」的组（完成度要把整片一起算通关）。
@@ -154,7 +150,7 @@ export async function loadChapterSelectRows(
         resources.configs.getTable<IChapterNameConfig>('chapterName'),
         // 章节通关 = 通过本章最后一个首领关卡 ⇒ 弹窗要能认出那一关占哪些格。
         // 读不回来就退化成空表（`finalBossCells` 缺省 ⇒ 行状态退回占领率口径）。
-        resources.configs.getTable<ILevelStageRow>('levelInfo'),
+        resources.configs.getTable<ILevelStageRow>(LEVEL_INFO_TABLE),
     ]);
     let totalChapters = 0;
     for (const row of chapterConfigs) if (row.chapterId > totalChapters) totalChapters = row.chapterId;

@@ -639,10 +639,10 @@ npx tsx tools/preview_bigmap_info_layout_curves.ts && python tools/preview_bigma
 
 ### 5.13 基地场景与底栏（2026-11-20）
 
-- 基地背景使用页面沙地底衬。地皮切片按实际基地地块绘制，与摆放、移动和拾取共用 123×90 的台面；服务端位置编号沿用既有规则。基地没有翻格解锁，空地是可以参与建造校验的实际地块。**地皮自 2026-12-07 起改为直接复用对局白色蒙版 `hex_flat`**（130×119 / 面 123×90），运行时染白色、alpha **80**（白色比阵营色亮，对局领地格的 150 在沙地上太实，按用户反馈降到 80）；六边格之间保留 1px 缝，沙地底图从缝里透出来形成格线。用户口径是「格子跟战斗格子一样，使用扁平的格子」以及「试试用游戏的白色透明格子，不是基于当前的图片去调试」，因此不再生成草地派生图，`BIGMAP_BASE_TILE_FILL_ALPHA` 是唯一可调档位。**底图自 2026-11-27 起改用 `basebigmap`**（世界页仍 `bigMapBG`），见文末 §「基地页底图换成 basebigmap」。
+- 基地背景使用页面沙地底衬。地皮切片按实际基地地块绘制，与摆放、移动和拾取共用 123×90 的台面；服务端位置编号沿用既有规则。基地没有翻格解锁，空地是可以参与建造校验的实际地块。**地皮自 2026-12-07 起改为直接复用对局白色蒙版 `hex_flat`**（130×119 / 面 123×90），运行时染白色、alpha **80**（白色比阵营色亮，对局领地格的 150 在沙地上太实，按用户反馈降到 80）；六边格之间保留 1px 缝，沙地底图从缝里透出来形成格线。用户口径是「格子跟战斗格子一样，使用扁平的格子」以及「试试用游戏的白色透明格子，不是基于当前的图片去调试」，因此不再生成草地派生图。**`2026-12-08` 起这两档染色搬进 `BigMapTheme`：`plotArea`（白 α80，可放置区域）/ `plotFootprint`（浅绿 α140，ghost 占格面积），旧常量 `BIGMAP_BASE_TILE_FILL_ALPHA` 已删除**，见文末 §「自选基地：主城 3 格 / 隐藏格 / 确认放置」。**底图自 2026-11-27 起改用 `basebigmap`**（世界页仍 `bigMapBG`），见文末 §「基地页底图换成 basebigmap」。
 - 底栏建造页优先展示可建造项，其余卡片按实际解锁条件显示。点击建造卡进入地图摆放态，当前建造页再次点击「建造」可打开完整目录及队列解锁入口。升级页读取已建与施工中的建筑，建筑卡和地图建筑共用详情，升级或取消施工经原有确认和请求流程。顶部建造队列读取快照；研究队列无数据时显示「—」。
 - 基地左侧新增锤子「建造」入口（`BuildEntryButton`，111×95，贴左 17 / 贴底 `navigationHeight + 128`，设计 nav=88 时为 216），底板与锤子直接用蓝湖 `hud_task_tab` / `icon_jz` 切图，文字「建造」为 22px 白字 2px 黑描边；点击与顶部队列卡共用 `onQueueClick`，两条入口只维护一份展开状态。入口只在基地显示，世界模式随锤子一起收起。底边由 `applyNavigationHeight` 统一抬高，不能写死，否则刘海屏 nav=150 时会压住下方模式切换按钮。
-- 基地支持单指拖动、双指锚点缩放和鼠标滚轮缩放；纯函数约束缩放与边界，防止露底。进入基地定位主城，正常浏览隐藏空地文本与格线，建造/搬移时显示空位提示。
+- 基地支持单指拖动、双指锚点缩放和鼠标滚轮缩放；纯函数约束缩放与边界，防止露底。进入基地定位主城，正常浏览时不画地块（`2026-12-08` 起整片隐藏，见文末「自选基地：主城 3 格 / 隐藏格 / 确认放置」），建造 / 移建态才点亮可放置区与占格面积。
 - 世界页挂在 `MainRoot` 内、与 `Content` 同级并排在 `BottomNav` 之前；底栏的父节点、位置和 `Widget` 都不动。建造面板全屏盖住底栏时，页面只上报 `setDockVisibilityListener`，由入口调 `setNavBarVisible(false)` 临时收起；关面板 / 关页按原状态恢复。
 - 所有建筑与收取图标共用手势判定，拖动距离超过12或发生双指操作时松手不触发点击。建筑按屏幕纵向排序，视口外节点隐藏；关闭/切换模式清理手势状态。
 - 回归：`bigmap-base-camera`、`bigmap-base-view`、`bigmap-base-render`、`bigmap-base-presentation`、`bigmap-latest-queue-config`、`bigmap-art-loading`。
@@ -716,7 +716,7 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
 
 🔴 边界：这条广播**只有角色信息，没有据点 `opType`**。去掉轮询后，据点占领状态只在「新城进入视野 / 点击城池详情 / 迁城后回查」三个按需入口刷新；若服务端后续要用广播同步占领状态，需另接带 `opType` 的推送，不能靠玩家广播推。
 
-地图上每个名单角色在 `role.pos` 那一格摆一个标记（`BigMapWorldView.syncRoleMarkers`，2026-11-11）：**复用 `BigMapWorldMarker` 模板**，`icon` 隐藏（玩家没有建筑图），名条 = 建筑等级徽章 + 角色名（`self` / `other` 两档归属色），血量走 `setStatusLine` 单独一行贴在头像上方（`BIGMAP_ROLE_HP_Y`）。标记按 `roleId@pos` 增删（只改血 / 等级 / 头像不重建节点），`pos` 不在本图点位上直接跳过；归属 `cityId` 跟着创建时来自哪座城的名单记下来 —— 城池聚焦时保留**本城**玩家、别城同格玩家仍隐藏，裁剪与点击命中复用既有 `cullMarkers` / `pickBigMapMarker`。判据：`tests/bigmap-transparent-tiles.test.ts`「136条驻守信息各自落在自己的 pos 格」、`tests/bigmap-focus-city.test.ts`「聚焦只显示选中城池与本城名单玩家」。城池弹窗的“驻守 / 迁城”入口逐位查看全部玩家，包含角色 ID、区服、名称、头像、建筑等级、HP 与位置；uint64 ID 保持字符串。头像通过 HeadArt 与页面资源作用域加载（名单全员预取），退出后迟到结果不再写入。新增 `buildLevel=7` 同步经既有生成工具更新随包静态编解码模块。
+地图上每个名单角色在 `role.pos` 那一格摆一个标记（`BigMapWorldView.syncRoleMarkers`，2026-11-11）：**复用 `BigMapWorldMarker` 模板**，建筑复用主城贴图，头像居中放在建筑上方，名条在建筑下方。整组标记和点击范围按一格高度等比缩放，避免相邻驻守格遮挡。名条显示建筑等级和角色名（`self` / `other` 两档归属色），血量复用 `setStatusLine` 显示在建筑左侧。标记按 `roleId@pos` 增删（只改血 / 等级 / 头像不重建节点），`pos` 不在本图点位上直接跳过；归属 `cityId` 跟着创建时来自哪座城的名单记下来 —— 城池聚焦时保留**本城**玩家、别城同格玩家仍隐藏，裁剪与点击命中复用既有 `cullMarkers` / `pickBigMapMarker`。判据：`tests/bigmap-transparent-tiles.test.ts`「136条驻守信息各自落在自己的 pos 格」、`tests/bigmap-focus-city.test.ts`「聚焦只显示选中城池与本城名单玩家」。城池弹窗的“驻守 / 迁城”入口逐位查看全部玩家，包含角色 ID、区服、名称、头像、建筑等级、HP 与位置；uint64 ID 保持字符串。头像通过 HeadArt 与页面资源作用域加载（名单全员预取），退出后迟到结果不再写入。新增 `buildLevel=7` 同步经既有生成工具更新随包静态编解码模块。
 
 迁城先选择目标城池，再点该城范围内未被已知玩家占用的有效格，最后确认提交原始 `pos`。Controller 串行写入，迁城请求不自动重试，排队请求超过时限不再发送，退出解除 caller。结果后重新查询 game 与迁出、迁入城池，强制回查排在已有查询之后，避免旧快照覆盖迁城结果；服务端仍决定最终可迁入条件。
 
@@ -846,3 +846,77 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
 - `tests/bigmap-art-loading.test.ts`：`art.baseTiledBackground.path === 'basebigmap/spriteFrame'`（与世界页那张同一批并发加载）。
 - `tests/bigmap-base-render.test.ts`「基地页优先用专用底图 basebigmap，缺图才回退世界页那张」：有专用图时 `background.spriteFrame` 必须是它，置 `null` 时回退 `bigMapBG` 且节点仍 `active`。
 - `tests/bundle-scope.test.ts`：`bundleForPath('basebigmap') === bigmap`（顺带把早已删库的 `image/base_background` 那条陈旧断言换成它）。
+
+### 自选基地：主城 3 格 / 隐藏格 / 确认放置（2026-12-08）
+
+用户口径（四条，原文）：
+
+> 1.进入大地图默认是基地界面
+> 2.隐藏格子，只有在点击建造的时候才展示可以放置的位置，建筑移动需要占据几个格子显示绿色，类似于自选基地的效果，展示可防止区域范围（现在的浅色格子）和建筑占格子面积（浅绿色格子表示）
+> 3.主城建筑模型大小放大3倍，占据3个格子，交互的UE同选基地，拖动位置，只有一个放置的按钮，点击后在基地建筑模型下方2px的位置展示建造倒计时的进度
+> 4.基地方法后，根据现在已有的建筑数量，新增可放置的格子个数
+
+**占格口径（`2026-12-08` 用户拍板，别再扩大范围）**
+
+| 视角 | 主城占格 | 图标尺寸 | 真源 |
+| --- | --- | --- | --- |
+| 基地（自选基地） | **3 格**（三角：锚点 + 2 个邻格） | `tileHeight × 3` | `baseBuilding.baseBuildSize = 3` → `bigMapFootprintHexIds` |
+| 大地图（城池标记视角） | **1 格** | 标记宽 `BIGMAP_MARKER_BASE_WIDTH = 148` | `playerBaseHexId`（`toCampId` 那座城的锚点） |
+
+- 大地图**保持 1 格**是用户明确选择（追问后答复「大地图保持 1 格」）：那一页是「城池标记 + 势力范围」视角，
+  玩家基地钉在城锚点上，3 格是基地内部地块概念，不往世界页扩散。
+- 因此世界侧的三处判定**不要**改成 3 格：`bigMapOccupantOf`（单格出 `Base`）、
+  `BigMapWorldView.rebuildTerritorySlots` 的 `baseTerritoryEdges`（按 `[hexId]` 描一圈）、
+  以及标记拾取（`marker.hexId === data.playerBaseHexId`）。改这三处会连带影响怪物避让、
+  据点点击与「回自己的基地」，收益只有视觉一致，不建议动。
+- 反之，基地侧的三格是硬约束：`plotCells` 覆盖格也带 `buildingId`、只留锚点报在建 / 挂进度条；
+  找主城一律认 `hexId === anchorHexId`（覆盖格会让镜头飘到足迹边缘）。
+
+**隐藏格与两档地块色**
+
+- 平时整片 `terrainByHex[*].node.active = false`；只有 `pendingBuildingId / pendingMoveInstanceId ≠ 0` 才点亮。
+- 两档色都在 `BigMapTheme`（`BigMapSkin` 转发）：
+  `plotArea`（白 255,255,255,α80）= 已开放的空地，「可放置区域范围」；
+  `plotFootprint`（150,233,150,α140）= ghost 足迹覆盖的格，「建筑占格子面积」。
+  旧 `BIGMAP_BASE_TILE_FILL_ALPHA`（`BigMapBasePresentation` / `BigMapArtCatalog` 那两处注释）已删除。
+- 🔴 `syncPlotArea` 拿不到 `plotRows / plotCols` 时按 `cell.row / cell.column` **反推**：
+  退成 1×1 会让任何 3 格足迹判越界，ghost 一格都不染（表现为「主城没有体积」），夹具 / 旧存档就吃这条。
+
+**解锁格数**
+
+`bigMapUnlockedPlotHexIds`：以中心格 BFS，开放 `9 + 2 × (已建建筑数 − 1)` 格，上限 25（整片 5×5）。
+规划落点不在集合里 ⇒ `bigMapCanPlace / bigMapCanMove` 返回 `BigMapRejectCode.PlotLocked`
+（文案「这块地还没解锁」）。
+
+**放置 UE：松手只吸附，✓ 才落位**
+
+- `BigMapIntent.PlaceConfirm` → `BigMapController.confirmPlacement()`：建造走 `requestBuild`、移建走 `requestMove`，
+  成功后清 `pending*` 与 `aimPlotHexId`。
+- 落点单独用 `ui.aimPlotHexId`，**不能复用 `selectedPlotHexId`**：移建态「点原格 = 取消」靠
+  `selectedPlotHexId` 仍是原格，一旦被落点覆盖就取消不掉。
+- 页面那颗唯一按钮 `PlaceConfirm`（prefab append-only 追加、96×96、贴 `dockTop + 108`、默认隐藏）：
+  `active = (摆放 || 移建) && !enteringBattle`，
+  `interactable = active && inputEnabled && 落点在 placeableHexIds / moveableHexIds 里`；
+  绿圆底 + 白勾纯 `Graphics`（`PLACE_CONFIRM_RADIUS = 42`），零美术资产。
+
+**建造倒计时 = 建筑下方 2px 横条**
+
+- `renderProgressBar`：底槽 + 已完成两笔 `rect`（高 5、宽 = 足迹宽 × 0.7），倒计时文字在条下方 9px。
+- 🔴 条顶必须按**图标实际底边**算：`fitPlotIcon` 只把节点中心贴 `y`（`Building` 锚点 0.5）⇒
+  `iconBottom = iconCenterY − iconHeight / 2`。拿足迹中心减占高会差 `tileHeight × 0.04`，
+  单格约 3.6px，主城放大 3 倍后能差到 140px（条会飘到隔壁格）。
+
+**首次手动放置**
+
+- 联机空基地：`ensureMainPlacement()`（在 `publish` 里跑，`mainPlacementPrompted` 只提示一次，
+  且必须 `serverBaseReady`）直接把 `pendingBuildingId` 指向主城并提示「选择一片空地放置主城」。
+- 离线新号由 `createBigMapBaseState` 自动落主城，不会走到这条；`needsMainPlacement()` 判据 =
+  「没有主城实例 && 没有主城在建」。
+
+判据：
+
+- `tests/bigmap-base-plot-area.test.ts`：`9 + 2×已建`、上限 25、BFS 无飞地、`PlotLocked`、移建受开放区约束、足迹 BFS、主城 3 格锚点。
+- `tests/bigmap-base-view.test.ts`「平时整片格子隐藏」「可放置区与 ghost 足迹分成两档颜色」。
+- `tests/bigmap-base-render.test.ts`「建造倒计时画成建筑下方的横条」。
+- `tests/bigmap-page-bindings.test.ts`「放置确认按钮只在摆放/移建态出现」。
+- `tests/bigmap-controller.test.ts`「摆放态点格只吸附落点」「联机空基地进基地即进入「放主城」态」。

@@ -10,6 +10,7 @@ import {
     LineupBoardPresentation,
 } from './CardPresentations';
 import type { ICardUpgradedContent } from './CardUpgradedPresentation';
+import type { ICardUnlockedContent } from './CardUnlockedPresentation';
 
 /** 意图：视图 → 控制器；输出：控制器 → `CardPopupComposition` 的会话。 */
 export enum CardPopupEvent {
@@ -29,6 +30,8 @@ export enum CardUpgradeOutput {
     OpenSkills = 'openSkills',
     HoldSkillUnlock = 'holdSkillUnlock',
     OpenUpgraded = 'openUpgraded',
+    /** 0 级卡解锁成功（0 → 1）：走「恭喜解锁新角色」页，不走升级成功弹窗。 */
+    OpenUnlocked = 'openUnlocked',
 }
 
 /** 来源为产生输出的升级控制器。loading 的 level 为 null 时收起遮罩。 */
@@ -42,7 +45,12 @@ export type CardUpgradeOutputEvent =
      * 不带数据 —— 详情页手里本来就有待播清单，这里只是关闸。
      */
     | { readonly kind: CardUpgradeOutput.HoldSkillUnlock }
-    | { readonly kind: CardUpgradeOutput.OpenUpgraded; readonly data: ICardUpgradedContent };
+    | { readonly kind: CardUpgradeOutput.OpenUpgraded; readonly data: ICardUpgradedContent }
+    /**
+     * 0 → 1 解锁成功：只给「背景（按品阶）+ 立绘 + 名字」。
+     * 与 `OpenUpgraded` 二选一 —— 解锁没有旧属性可比，不摆属性框与进度条。
+     */
+    | { readonly kind: CardUpgradeOutput.OpenUnlocked; readonly data: ICardUnlockedContent };
 
 /** 布阵弹窗的输出种类。 */
 export enum LineupBoardOutput {

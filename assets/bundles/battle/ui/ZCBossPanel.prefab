@@ -1000,7 +1000,7 @@
   },
   {
     "__type__": "cc.Node",
-    "_name": "Rate",
+    "_name": "HpText",
     "_objFlags": 0,
     "__editorExtras__": {},
     "_parent": {
@@ -1021,7 +1021,7 @@
     },
     "_lpos": {
       "__type__": "cc.Vec3",
-      "x": -8.5,
+      "x": 0,
       "y": -2,
       "z": 0
     },
@@ -1062,8 +1062,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 40,
-      "height": 20
+      "width": 200,
+      "height": 28
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -1101,7 +1101,7 @@
     "_string": "",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
-    "_actualFontSize": 15,
+    "_actualFontSize": 22,
     "_fontSize": 22,
     "_fontFamily": "Arial",
     "_lineHeight": 28,
@@ -1331,10 +1331,10 @@
     "hpFill": {
       "__id__": 36
     },
-    "rateLabel": {
+    "_id": "",
+    "hpLabel": {
       "__id__": 42
-    },
-    "_id": ""
+    }
   },
   {
     "__type__": "cc.CompPrefabInfo",

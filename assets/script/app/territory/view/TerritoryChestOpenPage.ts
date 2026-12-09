@@ -40,7 +40,8 @@ import {
     chestOpenSkipAlphaOf,
 } from './TerritoryChestOpenLayout';
 import { TerritoryChestOpenCard } from './TerritoryChestOpenCard';
-import { chestOpenArtPathOf, chestOpenCardFrameNameOf } from './TerritoryChestOpenArt';
+import { TerritoryChestOpenRow } from './TerritoryChestOpenRow';
+import { chestOpenArtPathOf, chestOpenCardFrameNameOf, chestOpenGlowFallbackPathOf, chestOpenGlowPathOf } from './TerritoryChestOpenArt';
 
 const { ccclass, property } = _decorator;
 
@@ -95,16 +96,36 @@ export class TerritoryChestOpenPage extends PopupBase {
     @property({ type: Label, tooltip: '关闭文案（运营改字改这里；缺省取 TerritoryTexts）' })
     closeLabel: Label = null!;
 
+    @property({ type: UITransform, tooltip: '根节点 UITransform' })
+    rootTransform: UITransform = null!;
+
+    @property({ type: Layout, tooltip: '卡片区纵向 Layout' })
+    cardsLayout: Layout = null!;
+
+    @property({ type: Widget, tooltip: '卡片区 Widget' })
+    cardsWidget: Widget = null!;
+
+    @property({ type: UITransform, tooltip: '卡片模板 UITransform' })
+    cardTemplateTransform: UITransform = null!;
+
+    @property({ type: Sprite, tooltip: '宝箱 Sprite' })
+    chestSprite: Sprite = null!;
+
+    @property({ type: UITransform, tooltip: '宝箱 UITransform' })
+    chestTransform: UITransform = null!;
+
+    @property({ type: Widget, tooltip: '宝箱 Widget' })
+    chestWidget: Widget = null!;
+
     /** 本次铺出来的卡（克隆体），关闭时统一销毁。 */
     private readonly _cards: TerritoryChestOpenCard[] = [];
     /** 本次铺出来的行（克隆体），销毁行时连带销毁卡。 */
-    private readonly _rows: Node[] = [];
+    private readonly _rows: TerritoryChestOpenRow[] = [];
     /** 由开始时间计算的动画进度，不回读节点状态。 */
     private _revealElapsed = 0;
     private _revealStartedAt = 0;
     private _waitingToOpen = false;
     private _entries: readonly IRewardEntry[] = [];
-    private chestSprite: Sprite = null!;
     private openedChestFrame: SpriteFrame = null!;
 
     @property({ type: SpriteFrame, tooltip: '待开启的闭合金属箱' })
@@ -117,10 +138,11 @@ export class TerritoryChestOpenPage extends PopupBase {
         readonly icons: readonly (SpriteFrame | null)[];
         readonly frames: ReadonlyMap<string, SpriteFrame | null>;
         readonly tables: IRewardGoodsTables;
+        /** 卡后柔光（「获得奖励」同款 `sr_glow`）；`null` = 没取到，卡片保留 prefab 的首包柔光点。 */
+        readonly glow: SpriteFrame | null;
     } | null = null;
 
     protected onInit(): void {
-        this.chestSprite = this.chestNode.getComponent(Sprite);
         this.openedChestFrame = this.chestSprite.spriteFrame;
         this.chestNode.on(Button.EventType.CLICK, this.onCloseClick, this);
         this.skipLabel.string = TERRITORY_TEXTS.chestOpenSkip;
@@ -131,11 +153,14 @@ export class TerritoryChestOpenPage extends PopupBase {
         this.closeButton.node.on(Button.EventType.CLICK, this.onCloseClick, this);
     }
 
-    protected async onOpen(userData?: any, context?: PopupOpenContext): Promise<void> {
+    protected async onOpen(userData?: unknown, context?: PopupOpenContext): Promise<void> {
         this.clearCards();
         this.resetRevealState();
 
-        const goods = parseCmdGoodsList((userData as ITerritoryChestOpenUserData | undefined)?.goods);
+        const rawGoods = userData && typeof userData === 'object'
+            ? (userData as ITerritoryChestOpenUserData).goods
+            : undefined;
+        const goods = parseCmdGoodsList(rawGoods);
         if (!goods.length) {
             this.close();
             return;
@@ -149,13 +174,16 @@ export class TerritoryChestOpenPage extends PopupBase {
         }
         const entries = sortRewardEntries(rawEntries);
         const frames = await this.loadCardFrames(entries);
+        // 柔光与图标并行：两条都在等美术，串起来等于让入场动画晚一档起播。
+        const glowPromise = this.loadGlowFrame();
         const iconPromises: Promise<SpriteFrame | null>[] = [];
         for (let i = 0; i < entries.length; i++) {
             iconPromises.push(this.loadIcon(entries[i]));
         }
         const icons = await Promise.all(iconPromises);
+        const glow = await glowPromise;
         if (!context || context.cancelled) return;
-        this._prepared = { entries, icons, frames, tables };
+        this._prepared = { entries, icons, frames, tables, glow };
     }
 
     /** 首帧 Widget 对齐就绪后由框架调用：排卡时需读取真实屏高做短屏缩放兜底。 */
@@ -163,7 +191,7 @@ export class TerritoryChestOpenPage extends PopupBase {
         const prepared = this._prepared;
         if (!prepared) return;
         this._prepared = null;
-        this.presentCards(prepared.entries, prepared.icons, prepared.frames, prepared.tables);
+        this.presentCards(prepared.entries, prepared.icons, prepared.frames, prepared.tables, prepared.glow);
         this._entries = prepared.entries;
         this._waitingToOpen = true;
         this.bgOpacity.opacity = 255;
@@ -247,32 +275,51 @@ export class TerritoryChestOpenPage extends PopupBase {
             });
     }
 
+    /**
+     * 卡后柔光（2026-12-08 第 159 批）：优先「获得奖励」弹窗那张 `sr_glow`。
+     *
+     * 🔴 它在 **main-pages 分包**，必须带 `bundleForPath()` 路由（prefab 里直接挂它的 uuid
+     * 在真机上解析不到）；取不到就退回首包那张 `cu_star_01` 柔光点 —— 小一号，但不是没光。
+     */
+    private async loadGlowFrame(): Promise<SpriteFrame | null> {
+        const path = chestOpenGlowPathOf();
+        const frame = await this.assets.load(path, SpriteFrame, { bundle: bundleForPath(path) })
+            .catch((error: unknown) => {
+                console.warn('[TerritoryChestOpenPage] 柔光贴图加载失败（退回首包柔光点）：' + path, error);
+                return null;
+            });
+        if (frame) return frame;
+        return this.assets.load(chestOpenGlowFallbackPathOf(), SpriteFrame)
+            .catch(() => null);
+    }
+
     private presentCards(
         entries: readonly IRewardEntry[],
         icons: readonly (SpriteFrame | null)[],
         frames: ReadonlyMap<string, SpriteFrame | null>,
         tables: IRewardGoodsTables,
+        glow: SpriteFrame | null,
     ): void {
         const columns = Math.max(1, this.gridColumns);
         const rows = chestOpenRowsOf(entries.length, columns);
-        const cardsLayout = this.cardsRoot.getComponent(Layout);
+        const cardsLayout = this.cardsLayout;
         // onLoad 和 Layout 需要激活的父节点；同一帧铺完后由待开启状态隐藏，不会提前露卡。
         this.cardsRoot.active = true;
         this.cardsRoot.setScale(1, 1, 1);
 
         for (let rowIndex = 0; rowIndex < rows; rowIndex++) {
-            const row = instantiate(this.rowTemplate);
-            row.active = true;
-            this.cardsRoot.addChild(row);
+            const rowNode = instantiate(this.rowTemplate);
+            const row = rowNode.getComponent(TerritoryChestOpenRow);
+            row.mount(this.cardsRoot);
             this._rows.push(row);
 
             const rowStart = rowIndex * columns;
             const rowEnd = Math.min(entries.length, rowStart + columns);
             for (let index = rowStart; index < rowEnd; index++) {
                 const node = instantiate(this.cardTemplate);
-                node.active = true;
-                row.addChild(node);
+                row.addCard(node);
                 const card = node.getComponent(TerritoryChestOpenCard);
+                card.applyGlowFrame(glow);
                 const entry = entries[index];
                 card.render(
                     frames.get(chestOpenCardFrameNameOf(entry.quality)) ?? null,
@@ -283,7 +330,7 @@ export class TerritoryChestOpenPage extends PopupBase {
             }
 
             // 行内卡片数决定本行宽度：横向 Layout 会按子节点重排，并让不足一行的卡居中。
-            row.getComponent(Layout).updateLayout();
+            row.updateLayout();
         }
 
         // 行数决定卡片区高度：纵向 Layout 会按行节点重排。
@@ -319,34 +366,33 @@ export class TerritoryChestOpenPage extends PopupBase {
 
     /** 卡片模板高（= prefab 里那张卡的最终尺寸；取不到时按 185 兜底）。 */
     private templateHeight(): number {
-        const transform = this.cardTemplate.getComponent(UITransform);
+        const transform = this.cardTemplateTransform;
         return transform && transform.height > 0 ? transform.height : 185;
     }
 
     /** 页面根节点高（= 全屏；Widget 对齐后由框架写入）。 */
     private rootHeight(): number {
-        const transform = this.node.getComponent(UITransform);
-        return transform ? transform.height : 0;
+        return this.rootTransform ? this.rootTransform.height : 0;
     }
 
     /** 卡片区底到宝箱顶之间可用于排卡的高度（全部来自 prefab 的 Widget/尺寸）。 */
     private availableGridHeight(rootHeight: number): number {
-        const cardsWidget = this.cardsRoot.getComponent(Widget);
-        const chestWidget = this.chestNode.getComponent(Widget);
-        const chestUi = this.chestNode.getComponent(UITransform);
-        return rootHeight - cardsWidget.top - chestWidget.bottom - chestUi.height - this.gridBottomGap;
+        return rootHeight - this.cardsWidget.top - this.chestWidget.bottom - this.chestTransform.height - this.gridBottomGap;
     }
 
     // ============================================================
     // 入场动画
     // ============================================================
 
-    private applyChestFrame(frame: SpriteFrame): void {
-        if (this.chestSprite.spriteFrame === frame) return;
+    private applyChestFrame(frame: SpriteFrame | null): void {
+        if (!frame || this.chestSprite.spriteFrame === frame) return;
         this.chestSprite.spriteFrame = frame;
-        const ui = this.chestNode.getComponent(UITransform);
-        ui.setContentSize(ui.width, ui.width * frame.originalSize.height / frame.originalSize.width);
-        this.chestNode.getComponent(Widget).updateAlignment();
+        const size = frame.originalSize;
+        if (size && size.width > 0 && size.height > 0) {
+            const ui = this.chestTransform;
+            ui.setContentSize(ui.width, ui.width * size.height / size.width);
+        }
+        this.chestWidget.updateAlignment();
     }
 
     private resetRevealState(): void {
@@ -410,7 +456,7 @@ export class TerritoryChestOpenPage extends PopupBase {
         for (const card of this._cards) card.settle();
         this.skipButton.node.active = true;
         this.skipOpacity.opacity = 255;
-        EventMgr.instance.emit(TerritoryUiEvent.ChestRevealed, { entries: this._entries });
+        EventMgr.instance.emit(TerritoryUiEvent.ChestRevealed, { entries: this._entries }, this);
     }
 
     /** 入场期间 = 直接落静止态；已静止 = 等同于关闭（按钮不留死状态）。 */
@@ -430,10 +476,7 @@ export class TerritoryChestOpenPage extends PopupBase {
     }
 
     private clearCards(): void {
-        for (const row of this._rows) {
-            row.removeFromParent();
-            row.destroy();
-        }
+        for (const row of this._rows) row.dispose();
         this._rows.length = 0;
         this._cards.length = 0;
         this.cardsRoot.setScale(1, 1, 1);

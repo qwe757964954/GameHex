@@ -1,3 +1,4 @@
+import * as territoryViewUtilSandbox from '../assets/script/app/territory/view/TerritoryViewUtil';
 /**
  * 「章节首次通关 ⇒ 先播章节通过动画，再播切换动画」的编排回归（2026-11-11）。
  *
@@ -32,6 +33,7 @@ import * as chapterSwitch from '../assets/script/app/territory/view/TerritoryCha
 import * as battleIntro from '../assets/script/app/territory/view/TerritoryBattleIntro';
 import * as territoryHomeFocus from '../assets/script/app/territory/model/TerritoryHomeFocus';
 import * as territoryGuideShake from '../assets/script/app/territory/model/TerritoryGuideShake';
+import * as territoryNodeUI from '../assets/script/app/territory/model/TerritoryNodeUI';
 
 const PAGE = 'assets/script/app/main/MainTerritoryMap.ts';
 const MODEL = 'assets/script/app/territory/application/TerritoryModel.ts';
@@ -74,6 +76,7 @@ function loadPageClass(): any {
             // 零 `cc` 的纯模型 ⇒ 直接用真模块；留成空壳会返回 `undefined`，
             // 页面那句 `.cellId` 立刻炸「Cannot read properties of undefined」。
             if (name === '../territory/model/TerritoryHomeFocus') return territoryHomeFocus;
+            if (name === '../territory/model/TerritoryNodeUI') return territoryNodeUI;
             // 引导抖动的"做完了就换下一个"（第 104 批）：`renderAll` 里会调 `territoryGuideAdvance`。
             // 同样是零 `cc` 纯模型 ⇒ 给真模块；退成空壳会在状态刷新时炸「读 undefined 的 keepShaking」。
             if (name === '../territory/model/TerritoryGuideShake') return territoryGuideShake;
@@ -302,7 +305,7 @@ test('★★★页面源码：电平边沿兜底 / 压画 / deferRender 三道�
     assert.match(renderBody, /const firstClearEdge = state\.chapterCleared && !this\.lastRenderedChapterCleared\s*&& !chapterChanged;/);
     assert.match(renderBody, /chapterClearPending: clearSignal,/);
     assert.match(renderBody, /this\.chapterClearSwitch = \{ from: this\.lastRenderedChapter, to: state\.chapterId \};/);
-    assert.match(renderBody, /this\.chapterSwitch\.phase === 'lead' \|\| this\.chapterSwitch\.phase === 'cover'/);
+    assert.match(renderBody, /this\.chapterSwitch\.phase === TerritoryChapterSwitchPhase\.Lead/);
     assert.ok(renderBody.indexOf('this.chapterSwapPending = true;') < renderBody.indexOf('this.lastRenderedChapter = state.chapterId;'),
         '压画判定必须排在章号落定之前');
 
@@ -310,7 +313,7 @@ test('★★★页面源码：电平边沿兜底 / 压画 / deferRender 三道�
     const updateBody = update.slice(0, update.indexOf('\n        const prelude = this.battlePrelude;'));
     assert.match(updateBody, /if \(this\.mapView\?\.chapterClearPlaying\) return;/);
     assert.match(updateBody, /this\.beginChapterSwitch\(followup\.from, followup\.to, true\);/);
-    assert.match(updateBody, /running\.phase === 'wait' \|\| running\.phase === 'reveal'/);
+    assert.match(updateBody, /running\.phase === TerritoryChapterSwitchPhase\.Wait/);
     assert.ok(updateBody.indexOf('chapterClearPlaying') < updateBody.indexOf('beginChapterSwitch(followup'),
         '必须先等通关动画演完，才允许起切换');
     assert.ok(updateBody.indexOf('beginChapterSwitch(followup') < updateBody.indexOf('stepChapterSwitch(step)'),

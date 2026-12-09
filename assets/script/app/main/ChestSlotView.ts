@@ -134,6 +134,16 @@ export class ChestSlotView extends Component {
         EventMgr.instance.emit(CHEST_EVENTS.SLOT_ACTION, this.dataIndex);
     }
 
+    /**
+     * 引导挖孔要指的节点：按钮本体。
+     *
+     * 用按钮而不是整格（`this.node`）：格子上半是卡面与宝箱图，点卡面也会触发同一次点击，
+     * 但引导说的是「点击解锁」，光圈应该只框那颗写着「解锁」的按钮。
+     */
+    guideAnchorNode(): Node | null {
+        return this.btn?.node?.isValid ? this.btn.node : null;
+    }
+
     /** 全量赋值；空槽仅在被宝箱栏选为战斗入口时显示按钮及消耗。 */
     render(data: IChestSlotData, showBattleEntry = true, dataIndex = -1): void {
         // 必须早于下面任何一次 `setPosition` / `setContentSize`（见 `captureLayoutBaseline`）。

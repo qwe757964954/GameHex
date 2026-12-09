@@ -172,6 +172,9 @@ test('详情切卡：金矿不进目录，站在金矿自己的详情上按箭�
     assert.equal(resolveDetailNeighbor(visible, '2001', -1)?.id, '68003', '正停在金矿上向前翻，落到目录末张');
 });
 
+/** 技能图标「已到货」的表（键 = 技能名）：用例按需塞一张，页面就会当场换图。 */
+const skillIconFrames = new Map<string, string>();
+
 function createPage() {
     const itemInfo: unknown[] = [];
     const exports: Record<string, any> = {};
@@ -248,6 +251,11 @@ function createPage() {
             clear() { cleared++; }
         } };
         if (name === './CardLineupTexts') return { CARD_LINEUP_TEXTS };
+        // 技能图标走会话缓存异步取图；布局用例只关心节点开合与文字，图一律「没到货」。
+        if (name === './CardLineupIcons') return {
+            loadSkillIcon: () => Promise.resolve(null),
+            peekSkillIcon: (iconName: string) => skillIconFrames.get(iconName) ?? null,
+        };
         if (name === './CardUpgradeCost') return { upgradeButtonText: () => '升级' };
         if (name === './CardDetailPresenter') return { milestoneAnchorIndex };
         if (name === './CardDetailCritDamage') return { formatCritDamageGain };
@@ -674,6 +682,25 @@ test('技能链按真实解锁状态切换标签、锁和角标，重复渲染�
     assert.equal(slot.namePlate.node.active, false);
     assert.equal(slot.interactable, false);
     assert.equal(slot.hexSprite.spriteFrame, 'gray', '底图预绑，运行时不再覆盖为旧绿色技能图');
+});
+
+test('技能格按技能名贴六边形技能图标，空占位格清掉上一格的图', () => {
+    const { page } = createPage();
+    const slot = createSlotStub();
+    skillIconFrames.set('灵巧投掷', 'frame:灵巧投掷');
+    page.renderHexSlot(slot, { unlocked: true, empty: false, unlockLevel: 3, name: '灵巧投掷' }, 0);
+    assert.equal(slot.skillArt.spriteFrame, 'frame:灵巧投掷', '有图就换掉 prefab 里烘焙的占位图');
+    assert.equal(slot.skillArt.node.active, true);
+
+    // 同一格复用给「没配技能」：图必须清掉，不然看着像这一格也有技能。
+    page.renderHexSlot(slot, { unlocked: true, empty: true, unlockLevel: 99, name: '占位' }, 1);
+    assert.equal(slot.skillArt.spriteFrame, null);
+    assert.equal(slot.skillArt.node.active, true, '格子底由 hexSprite 画，图标层不隐藏');
+
+    // 换成另一张已到货的技能：当场换图（不必等异步回调）。
+    skillIconFrames.set('横扫', 'frame:横扫');
+    page.renderHexSlot(slot, { unlocked: true, empty: false, unlockLevel: 0, name: '横扫' }, 0);
+    assert.equal(slot.skillArt.spriteFrame, 'frame:横扫');
 });
 
 test('技能格子按列表索引复用，切卡后点击当前技能，空态清空列表', () => {

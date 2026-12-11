@@ -21,6 +21,8 @@ ref_gen_path = os.path.join(PROJECT_ROOT, "assets", "script", "app", "generated"
 # 新增客户端使用方时，把 enumName 登记到这里再重跑（漏登记会在编译期直接报找不到）。
 KEEP_ENUMS = {
     "AdType",
+    "roleProperty",  # 体力领取弹窗：roleProperty.end
+    "TaskType",      # 主线跳转：任务分类
 }
 
 # 定义目录和文件路径

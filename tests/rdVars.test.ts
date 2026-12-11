@@ -388,7 +388,9 @@ function readClientVarClassKeys(source: string): string[] {
     const anchor = source.indexOf('export const RD_CLIENT_VAR_CLASSES');
     assert.ok(anchor > 0, 'RdVars.ts 里找不到 RD_CLIENT_VAR_CLASSES');
     const open = source.indexOf('{', anchor);
-    const close = source.indexOf('\n};', open);
+    const tail = source.slice(open);
+    const closeMatch = /\r?\n\}\)?;/.exec(tail);
+    const close = closeMatch ? open + closeMatch.index : -1;
     assert.ok(open > anchor && close > open, 'RD_CLIENT_VAR_CLASSES 的对象字面量边界没找到');
 
     const keys: string[] = [];

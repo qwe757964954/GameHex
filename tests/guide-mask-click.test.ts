@@ -171,9 +171,9 @@ test('弱引导：dim / 遮罩 / 气泡全关，点击区只留对话条那一�
     // 结算页那颗「确定」也不弹气泡（用户 2026-11-17 第 16 条 ①：那里连台词一起删了）。
     assert.match(text, /const noHint = HINT_HIDDEN_PREFIXES\.some\(/, '按焦点前缀统一掐气泡，别在每处各写一遍');
     assert.match(text, /const HINT_HIDDEN_PREFIXES = \['BattleResult\/'\];/, '结算步不出气泡');
-    // 光圈与手指**不受影响**：弱引导靠它们表达「点这里」。
+    // 光圈与手指**不受影响**：弱引导靠它们表达「点这里」（`hideHand` 的纯展示区除外）。
     assert.match(text, /this\.focusRing\.active = visible;/);
-    assert.match(text, /this\.focusHand\.active = visible;/);
+    assert.match(text, /this\.focusHand\.active = visible && !this\.focusHandHidden;/);
     // alpha 也归零：只关节点的话，显隐时序差一帧就会闪一层灰。
     assert.match(text, /maskType === GuideMaskType\.None \? 0/, '弱引导的遮罩 alpha 必须归零');
 });
@@ -352,6 +352,20 @@ test('别的形态照旧吃掉孔外点击：只有 holeThrough 放开', () => {
     }
 });
 
+
+test('挖孔锁屏（holeLock）：压暗与挖孔跟 hole 一样，孔外照挡、点击区仍在对话条上', () => {
+    // 用户 2026-12-09（卡牌升级 5-2 / 5-3）：只有光圈内的卡牌 / 升级按钮能点。
+    // 视觉与 hole 完全一致，差别只有「对话条吃不吃点击」—— 那条走 `onTap` 的 `forcedGuide`，
+    // 这里只管遮罩：四块照挡，点击区仍只盖对话条（靠它把点击吞掉，不是不铺）。
+    const host = new styleExports.Cls!();
+    const hold = alphaConst('HOLE_MASK_ALPHA');
+    host.applyMaskStyle('holeLock');
+    assert.deepEqual(alphas(host), [hold, hold, hold, hold, hold], '锁屏步的压暗档位同 hole');
+    assert.deepEqual(buttonStates(host), [true, true, true, true],
+        '孔外必须继续吃点击 —— 放开就成了「点哪都行」');
+    assert.equal(host.blockerTransform.width, 640, '有孔 ⇒ 点击区收缩到对话条');
+    assert.equal(host.blockerTransform.height, 180);
+});
 
 /**
  * 2026-12-08 实机：`2-1`（`Map/Tile_1`，`hole` + `completeCond=tileFlipped`）点地块无反应。

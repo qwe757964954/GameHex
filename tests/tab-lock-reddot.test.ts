@@ -197,6 +197,7 @@ function loadTabButton(): new () => ITabView {
             if (name === '../rd/RedDotBinding') return { RdExprBinding: FakeBinding };
             if (name === './RedDot') return {};
             if (name === './CommonTheme') return { COMMON_THEME_COLORS: { white: {}, tabDisabledTint: {} } };
+            if (name === './LockBreak') return { LockBreakPlayer: class { play(): void {} update(): void {} stop(): void {} } };
             if (name === '../../core/hex/ShakePresentation') return shakeCore;
             throw new Error(`Unexpected import: ${name}`);
         },

@@ -208,6 +208,8 @@ interface ZCRenderWorldOptions {
     hexPrefab: Prefab;
     unitPrefab: Prefab | null;
     unitVisualPrefabs: ReadonlyMap<ZCUnitId, Prefab>;
+    /** 主角皮肤复活倒计时头像帧（按 `CmdBattleUnitInfo.skinId` 索引）；缺省回落 `tx_01`。*/
+    captainRespawnHeadFrames?: ReadonlyMap<number, SpriteFrame>;
     /** image/buildings 下的建筑外观帧（按图片名索引）；缺失时视图回退 prefab 绑定图。*/
     buildingFrames?: ReadonlyMap<string, SpriteFrame>;
     /** 所有非己方 Spine 共享的整体外轮廓（放大副本）effect；缺省 ⇒ 只关闭该表现。*/
@@ -572,6 +574,9 @@ export class ZCGameRenderWorld {
     private readonly wallGeometry = new ZCWallGeometry();
     /** 墙砖渲染器：节点池、材质帧槽、全盘 y 排序、接缝编码全部内聚于此（墙砖不进 ECS scene）。*/
     private readonly wallRenderer: ZCWallRenderer;
+    /** 本局各席位主角皮肤 id（由 `setCaptainSkins` 注入，用于选骨骼与玩家复活头像）。*/
+    private readonly ownerCaptainSkins = new Map<ZCOwner, number>();
+    private playerCaptainRespawnHeadFrame: SpriteFrame | null = null;
     private readonly unitInterpolator = new ZCUnitRenderInterpolator();
     /**
      * 结算扫场动画模块。纯表现层，不回写模型。
@@ -712,6 +717,25 @@ export class ZCGameRenderWorld {
         this.wallRenderer.setWallSkins(ownerWallIds);
     }
 
+    /** 注入各席位主角皮肤（`CmdBattleUnitInfo.skinId`）；同时刷新我方基地复活头像帧。*/
+    setCaptainSkins(ownerCaptains: ZCMatchConfig['ownerCaptains']): void {
+        this.ownerCaptainSkins.clear();
+        if (ownerCaptains) {
+            for (const owner of ZC_OWNER_ORDER) {
+                const entry = ownerCaptains[owner];
+                if (entry?.enabled && entry.skinId) this.ownerCaptainSkins.set(owner, entry.skinId);
+            }
+        }
+        const playerSkinId = this.ownerCaptainSkins.get(ZCOwner.Player);
+        const headFrame = playerSkinId !== undefined
+            ? (this.options.captainRespawnHeadFrames?.get(playerSkinId) ?? null)
+            : null;
+        this.playerCaptainRespawnHeadFrame = headFrame;
+        for (const view of this.hexViews.values()) {
+            view.setCaptainRespawnHeadFrame(headFrame);
+        }
+    }
+
     initialize(mapConfig: ZCMatchMap): void {
         this.clearSpawnRegionHints();
         // 换局 / 换图后选点缓存键必须失效，否则新一局的首次整盘渲染会被上一局的键挡掉。
@@ -806,6 +830,7 @@ export class ZCGameRenderWorld {
             // 用这张帧（`hideNeutralResourceLabel` 为假），喂进去也无副作用。
             view.setUnknownResourceFrame(this.options.unknownResourceFrame ?? null);
             view.setNeutralResourceFrames(this.options.neutralResourceFrames ?? null);
+            view.setCaptainRespawnHeadFrame(this.playerCaptainRespawnHeadFrame);
             // 兵团资源点（表现键 `unit_cap`）按组合项站 N 个中立待机兵：卡 id + 数量来自
             // 该格抽中的资源项（`neutralResourceGroup`），所以逐格喂、不能共用一份。
             this.injectResourceUnits(view, config.id);
@@ -1135,11 +1160,11 @@ export class ZCGameRenderWorld {
         if (!node || !node.isValid) return;
         const hex = baseHexId === null ? undefined : this.map[baseHexId];
         if (!hex) {
-            if (node.active) node.active = false;
+            node.active = false;
             return;
         }
         const point = spawnBaseConfirmPoint({ x: mapToViewX(hex.x), y: mapToViewY(hex.y) });
-        if (node.active !== true) node.active = true;
+        node.active = true;
         node.setPosition(point.x, point.y, 0);
     }
 
@@ -1781,7 +1806,7 @@ export class ZCGameRenderWorld {
         const overlayLayer = this.options.overlayLayer;
         const transform = overlayLayer ? overlayLayer.getComponent(UITransform) : null;
         view.setLayout({ viewWidth: transform ? transform.width : 0, viewHeight: transform ? transform.height : 0 });
-        if (!node.active) node.active = true;
+        node.active = true;
         view.render(latest, this.visualTime(frame));
     }
 
@@ -1830,7 +1855,7 @@ export class ZCGameRenderWorld {
         const overlayLayer = this.options.overlayLayer;
         const transform = overlayLayer ? overlayLayer.getComponent(UITransform) : null;
         view.setLayout({ viewWidth: transform ? transform.width : 0, viewHeight: transform ? transform.height : 0 });
-        if (!node.active) node.active = true;
+        node.active = true;
         view.render(latest, this.visualTime(frame));
     }
 
@@ -2089,6 +2114,8 @@ export class ZCGameRenderWorld {
         this.clearSpawnRegionHints();
         this.spawnRenderSelection = null;
         this.spawnRenderRevision = -1;
+        this.ownerCaptainSkins.clear();
+        this.playerCaptainRespawnHeadFrame = null;
         this.sweep.clear();
         this.claimWave.clear();
         // 探针缓冲跨局残留会让下一局首帧沿用上一局的轮廓（内容恰好相同时直接 return）。
@@ -2523,7 +2550,12 @@ export class ZCGameRenderWorld {
         const isBirth = entityId === undefined;
         if (!entityId) {
             if (!this.options.unitPrefab) return;
-            const key = `unit:${unit.unitId}`;
+            const captainSkinId = unit.captain ? this.ownerCaptainSkins.get(unit.owner) : undefined;
+            const skinSkeletonData = captainSkinId !== undefined
+                ? (this.options.presentationArt.captainSkinSkeletons?.get(captainSkinId) ?? null)
+                : null;
+            // 同为 unitId=1001 的多席主角可能穿不同皮肤，池键带 skinId 避免跨席复用反复拆建骨架。
+            const key = skinSkeletonData ? `unit:${unit.unitId}:skin:${captainSkinId}` : `unit:${unit.unitId}`;
             const node = this.pool.acquire(key, () => instantiate(this.options.unitPrefab));
             this.attachToCharacterLayer(node);
             node.setScale(Vec3.ONE);
@@ -2536,7 +2568,7 @@ export class ZCGameRenderWorld {
             // 可能被多张卡共用（女猎手/泰兰德、冰法师/吉安娜…），体型是按卡配的。
             // 注入本局资源表；尺寸仍读取 definition.prefabSize。
             view.setPresentationArt(this.options.presentationArt);
-            view.initialize(definition);
+            view.initialize(definition, skinSkeletonData);
             entityId = this.createEntity(ZCRenderEntityKind.Unit, unit.id, node);
             this.pooledEntityKeys.set(entityId, key);
             this.unitViews.set(entityId, view);

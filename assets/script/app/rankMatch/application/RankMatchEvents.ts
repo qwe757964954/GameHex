@@ -1,0 +1,167 @@
+﻿/**
+ * 排位赛弹窗意图与视图状态契约（纯 TS，不引用 cc）。
+ *
+ * View 通过 `RANK_MATCH_EVENT.intent` 派发用户操作意图；
+ * Controller 订阅后调用 Model / Repository，并通过 `RANK_MATCH_EVENT.render` 发布只读 ViewState。
+ */
+
+export enum RankMatchSection {
+    Opponents = 'opponents',
+    Leaderboard = 'leaderboard',
+    AttackReports = 'attack-reports',
+    DefenseReports = 'defense-reports',
+    Season = 'season',
+}
+
+export enum RankMatchMainTab {
+    Opponents = 'opponents',
+    Leaderboard = 'leaderboard',
+    Reports = 'reports',
+    Season = 'season',
+}
+
+export enum RankMatchAction {
+    Reload = 'reload',
+    PreviousPage = 'previous-page',
+    NextPage = 'next-page',
+    RefreshOpponents = 'refresh-opponents',
+    Challenge = 'challenge',
+    ShowRewardPreview = 'show-reward-preview',
+    ShowSeasonRules = 'show-season-rules',
+    CloseOverlay = 'close-overlay',
+}
+
+export enum RankMatchRewardIconKind {
+    Chest = 'chest',
+    Gem = 'gem',
+    Shard = 'shard',
+}
+
+export const RANK_MATCH_EVENT = {
+    intent: 'rank-match:intent',
+    render: 'rank-match:render',
+} as const;
+
+export interface IRankMatchChallengeIntent {
+    readonly action: RankMatchAction.Challenge;
+    readonly slot: number;
+}
+
+export type RankMatchSimpleAction = Exclude<RankMatchAction, RankMatchAction.Challenge>;
+export type RankMatchIntent = RankMatchSection | RankMatchSimpleAction | IRankMatchChallengeIntent;
+
+export interface IRankMatchHeaderState {
+    readonly gradeName: string;
+    readonly pointText: string;
+    readonly rankText: string;
+    readonly previewLabel: string;
+}
+
+export interface IRankMatchOpponentRowState {
+    readonly slot: number;
+    readonly name: string;
+    readonly powerText: string;
+    readonly expectScoreText: string;
+    readonly avatarArt: string;
+    readonly canChallenge: boolean;
+    readonly challengeButtonText: string;
+}
+
+export interface IRankMatchOpponentsState {
+    readonly challengeLeftText: string;
+    readonly refreshInfoText: string;
+    readonly refreshButtonText: string;
+    readonly canRefresh: boolean;
+    readonly rows: readonly IRankMatchOpponentRowState[];
+}
+
+export interface IRankMatchLeaderboardRowState {
+    readonly rank: number;
+    readonly name: string;
+    readonly pointText: string;
+    readonly avatarArt: string;
+}
+
+export interface IRankMatchMyRankState {
+    readonly rankText: string;
+    readonly nameText: string;
+    readonly pointText: string;
+    readonly avatarArt: string;
+}
+
+export interface IRankMatchLeaderboardState {
+    readonly rows: readonly IRankMatchLeaderboardRowState[];
+    readonly myRank: IRankMatchMyRankState | null;
+    readonly canGoBack: boolean;
+    readonly canGoNext: boolean;
+}
+
+export interface IRankMatchReportRowState {
+    readonly name: string;
+    readonly timeText: string;
+    readonly isWin: boolean;
+    readonly resultText: string;
+    readonly scoreDeltaText: string;
+    readonly avatarArt: string;
+}
+
+export interface IRankMatchReportsState {
+    readonly isAttack: boolean;
+    readonly rows: readonly IRankMatchReportRowState[];
+    readonly canGoBack: boolean;
+    readonly canGoNext: boolean;
+}
+
+export interface IRankMatchRewardCardState {
+    readonly iconKind: RankMatchRewardIconKind;
+    readonly label: string;
+}
+
+export interface IRankMatchSeasonState {
+    readonly seasonTitle: string;
+    readonly countdownText: string;
+    readonly currentGradeText: string;
+    readonly nextGradeText: string;
+    readonly progressRatio: number;
+    readonly progressText: string;
+    readonly rewards: readonly IRankMatchRewardCardState[];
+    readonly taskLines: readonly string[];
+    readonly showAchievedStamp: boolean;
+}
+
+export interface IRankMatchOverlayState {
+    readonly title: string;
+    readonly body: string;
+}
+
+export interface IRankMatchViewState {
+    readonly header: IRankMatchHeaderState;
+    readonly activeTab: RankMatchMainTab;
+    readonly opponents: IRankMatchOpponentsState;
+    readonly leaderboard: IRankMatchLeaderboardState;
+    readonly reports: IRankMatchReportsState;
+    readonly season: IRankMatchSeasonState;
+    readonly overlay: IRankMatchOverlayState | null;
+    readonly status: string;
+    readonly emptyText: string;
+    readonly canReload: boolean;
+}
+
+export const RANK_MATCH_TEXT = {
+    accessing: '正在读取排位赛数据…',
+    unavailable: '数据暂时无法读取，请点击重试',
+    empty: '暂无记录',
+    challengeButton: '挑战',
+    challenging: '正在发起排位挑战…',
+    challengeFailed: '未能确认排位挑战，请核对列表后重试',
+    challengeRejected: '服务端拒绝了本次挑战',
+    challengeOffline: '网络未连接，请连接后重试',
+    challengePreview: '本地预览仅供查看，无法发起挑战',
+    battleEntryFailed: '未能进入排位战斗，请核对列表后重试',
+    lockedButton: '暂未开放',
+    rewardPreviewTitle: '赛季与每日奖励预览',
+    seasonRulesTitle: '排位赛赛季规则',
+    seasonThemeName: '丛林争霸',
+    winLabel: '胜利',
+    loseLabel: '失败',
+} as const;

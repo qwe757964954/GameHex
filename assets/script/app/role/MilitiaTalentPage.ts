@@ -1,5 +1,6 @@
-import { _decorator, Button, Color, Graphics, Label, Node, Sprite, UITransform, type SpriteFrame } from 'cc';
+import { _decorator, Button, Label, Node, Sprite, UITransform, type SpriteFrame } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
+import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { RefUtil } from '../../framework/ref/RefUtil';
@@ -10,7 +11,9 @@ import { MilitiaTalentOverviewPage } from './MilitiaTalentOverviewPage';
 import { ROLE_TEXTS } from './RoleTexts';
 import { MilitiaTalentItem } from './MilitiaTalentItem';
 import { MilitiaTalentCostItem } from './MilitiaTalentCostItem';
-import { type IMilitiaTalentCell, type IMilitiaTalentDetail, type IMilitiaTalentSnapshot, MilitiaTalentState } from './MilitiaTypes';
+import type { IMilitiaTalentCell, IMilitiaTalentDetail, IMilitiaTalentSnapshot } from './MilitiaTypes';
+import { RoleSkinEvent } from './RoleSkinEvents';
+import { RoleEvent } from './RoleEvents';
 
 import { ITEM_TABLE } from '../../core/config/TableNames';
 import { NetRequestStatus } from '../net/RequestGuard';
@@ -19,21 +22,11 @@ const { ccclass, property } = _decorator;
 /** 金币图标（`armyLevel.costGoldCnt` 用的是 `roleProperty.gold`，它**不在 item 表**里 ⇒ 单独给图）。 */
 const GOLD_ICON_PATH = 'icons/resource/图标_铜币';
 const WATER = {
-    fill: Object.freeze(new Color(13, 95, 194, 245)),
-    edge: Object.freeze(new Color(37, 217, 255)),
-    glint: Object.freeze(new Color(164, 248, 255, 210)),
     duration: 450,
-    interval: 1 / 30,
     initialDepth: 0.76,
     patternInset: 6,
     patternSpeedX: 16,
     patternSpeedY: 10,
-} as const;
-const DETAIL = {
-    border: Object.freeze(new Color(56, 37, 24)),
-    rim: Object.freeze(new Color(235, 165, 71)),
-    paper: Object.freeze(new Color(255, 226, 171)),
-    header: Object.freeze(new Color(161, 97, 40)),
 } as const;
 
 @ccclass('MilitiaTalentPage')
@@ -46,8 +39,14 @@ export class MilitiaTalentPage extends PopupBase {
     @property(Button)
     private levelButton: Button = null!;
 
-    @property(Graphics)
-    private water: Graphics = null!;
+    @property(Button)
+    private attrButton: Button = null!;
+
+    @property(Button)
+    private skinButton: Button = null!;
+
+    @property(UITransform)
+    private water: UITransform = null!;
 
     @property(UITransform)
     private waterPatternClip: UITransform = null!;
@@ -58,17 +57,23 @@ export class MilitiaTalentPage extends PopupBase {
     @property(Node)
     private detailCard: Node = null!;
 
+    @property(Node)
+    private detailOverlay: Node = null!;
+
     @property(UITransform)
     private detailPlate: UITransform = null!;
 
-    @property(Graphics)
-    private detailSurface: Graphics = null!;
+    @property({ tooltip: '只读详情面板高度' })
+    private detailReadOnlyHeight = 224;
+
+    @property({ tooltip: '可激活详情面板高度' })
+    private detailActionHeight = 356;
 
     @property({ type: Button, tooltip: '激活按钮' })
     private activateButton: Button = null!;
 
-    @property({ type: Button, tooltip: '关闭详情按钮' })
-    private infoCloseButton: Button = null!;
+    @property({ type: Button, tooltip: '点击详情外的区域关闭' })
+    private detailDismissButton: Button = null!;
 
     @property({ type: Label, tooltip: '天赋详情名称' })
     private skillName: Label = null!;
@@ -115,6 +120,7 @@ export class MilitiaTalentPage extends PopupBase {
     private hasRenderedRows = false;
     private pendingSnapshot: IMilitiaTalentSnapshot | null = null;
     private viewport: UITransform = null!;
+    private waterArtAspect = 0;
     private patternTransform: UITransform = null!;
     private patternTileWidth = 0;
     private patternTileHeight = 0;
@@ -125,16 +131,20 @@ export class MilitiaTalentPage extends PopupBase {
 
     protected onInit(): void {
         this.viewport = this.list.node.getComponent(UITransform);
+        this.waterArtAspect = this.water.height / this.water.width;
         this.patternTransform = this.waterPattern.node.getComponent(UITransform);
         const patternTile = this.waterPattern.spriteFrame.rect;
         this.patternTileWidth = patternTile.width;
         this.patternTileHeight = patternTile.height;
         this.list.renderItemFn = (node, index) => this.renderItem(node, index);
         this.list.onItemClickFn = (_node, index) => this.onItemClick(index);
+        this.list.node.on(Node.EventType.SIZE_CHANGED, this.onListResize, this);
         this.levelButton.node.on(Button.EventType.CLICK, this.onAttrClick, this);
+        this.attrButton.node.on(Button.EventType.CLICK, this.onAttrClick, this);
+        this.skinButton.node.on(Button.EventType.CLICK, this.onSkinClick, this);
         this.activateButton.node.on(Button.EventType.CLICK, this.onActivateClick, this);
         this.backButton.node.on(Button.EventType.CLICK, this.closeByButton, this);
-        this.infoCloseButton.node.on(Button.EventType.CLICK, this.hideInfo, this);
+        this.detailDismissButton.node.on(Button.EventType.CLICK, this.hideInfo, this);
         this.hideInfo();
     }
 
@@ -145,20 +155,32 @@ export class MilitiaTalentPage extends PopupBase {
         this.waterFromIndex = -1;
         this.needsInitialFocus = true;
         this.hasRenderedRows = false;
-        this.water.clear();
+        this.water.node.active = false;
         this.waterPatternClip.node.active = false;
         this.waterPatternStartedAt = performance.now();
-        this.schedule(this.renderWaterAndDetail, WATER.interval);
     }
 
     protected onViewReady(): Promise<void> {
         return this.refresh();
     }
 
+    protected update(): void {
+        if (this.isPopupOpen && !this.isCovered) this.renderWaterAndDetail();
+    }
+
     protected onClose(): void {
-        this.unschedule(this.renderWaterAndDetail);
+        this.unschedule(this.refreshListViewport);
         this.pendingSnapshot = null;
         this.hideInfo();
+    }
+
+    private onListResize(): void {
+        this.unschedule(this.refreshListViewport);
+        this.scheduleOnce(this.refreshListViewport);
+    }
+
+    private refreshListViewport(): void {
+        this.list.refreshViewportSize();
     }
 
     // ============================================================
@@ -181,7 +203,7 @@ export class MilitiaTalentPage extends PopupBase {
         const previousIndex = this.currentIndex;
         this.currentIndex = snapshot.cells.findIndex(cell => cell.level <= snapshot.level);
         if (this.currentIndex < 0) {
-            this.water.clear();
+            this.water.node.active = false;
             this.waterPatternClip.node.active = false;
         }
         this.waterFromIndex = previousIndex < 0 ? this.currentIndex : previousIndex;
@@ -212,7 +234,6 @@ export class MilitiaTalentPage extends PopupBase {
             this.list.scrollToPosition(this.rowDepth(this.currentIndex) - height * WATER.initialDepth);
         }
         const width = this.viewport.width;
-        const halfWidth = width / 2;
         const scroll = this.list.content.position.y;
         const now = performance.now();
         const elapsed = now - this.waterStartedAt;
@@ -224,27 +245,19 @@ export class MilitiaTalentPage extends PopupBase {
         this.renderWaterPattern(width, height, surface, (now - this.waterPatternStartedAt) / 1000);
 
         const water = this.water;
-        water.clear();
-        if (surface > -height) {
-            water.fillColor = WATER.fill;
-            water.rect(-halfWidth, -height, halfWidth * 2, height + surface);
-            water.fill();
-            if (surface < 0) {
-                water.fillColor = WATER.edge;
-                water.rect(-halfWidth, surface - 4, halfWidth * 2, 5);
-                water.fill();
-                water.fillColor = WATER.glint;
-                const drift = Math.sin(elapsed / 950) * halfWidth * 0.12;
-                water.ellipse(-halfWidth * 0.66 + drift, surface - 6, 22, 1.4);
-                water.ellipse(halfWidth * 0.45 + drift, surface - 8, 27, 1.3);
-                water.fill();
-            }
+        const depth = height + surface;
+        water.node.active = depth > 0;
+        if (depth > 0) {
+            const artHeight = Math.max(width * this.waterArtAspect, depth);
+            water.setContentSize(width, artHeight);
+            if (water.node.position.y !== surface) water.node.setPosition(0, surface);
         }
         if (this.detail && this.selectedIndex >= 0) {
             const top = scroll - this.rowDepth(this.selectedIndex) + 54;
             const minTop = -height + this.detailPlate.height;
-            this.detailCard.active = top > -height && top - this.list.itemHeight < 0;
-            this.detailCard.setPosition(this.detailCard.position.x, Math.min(0, Math.max(minTop, top)));
+            const position = this.detailCard.position;
+            const y = Math.min(0, Math.max(minTop, top));
+            if (position.y !== y) this.detailCard.setPosition(position.x, y);
         }
     }
 
@@ -255,14 +268,12 @@ export class MilitiaTalentPage extends PopupBase {
         clip.node.active = depth > 0;
         if (depth <= 0) return;
 
-        if (clip.width !== width || clip.height !== depth) clip.setContentSize(width, depth);
-        clip.node.setPosition(0, top);
+        clip.setContentSize(width, depth);
+        if (clip.node.position.y !== top) clip.node.setPosition(0, top);
         const tileWidth = this.patternTileWidth;
         const tileHeight = this.patternTileHeight;
         const pattern = this.patternTransform;
-        if (pattern.width !== width + tileWidth || pattern.height !== height + tileHeight) {
-            pattern.setContentSize(width + tileWidth, height + tileHeight);
-        }
+        pattern.setContentSize(width + tileWidth, height + tileHeight);
         // 抵消遮罩的位移，水位变化只改变可见范围，图案沿同一时间轴漂移。
         pattern.node.setPosition(
             -width / 2 - tileWidth + (seconds * WATER.patternSpeedX) % tileWidth,
@@ -326,6 +337,10 @@ export class MilitiaTalentPage extends PopupBase {
         void MilitiaTalentOverviewPage.open();
     }
 
+    private onSkinClick(): void {
+        EventMgr.instance.emit(RoleSkinEvent.OpenFromTalent, this);
+    }
+
     /** 「激活」：只认「下一级」+ 材料够（与老端 `onUpClick` 同一口径）。 */
     private async onActivateClick(): Promise<void> {
         const detail = this.detail;
@@ -350,6 +365,8 @@ export class MilitiaTalentPage extends PopupBase {
                 return;
             }
             FW.showTip(ROLE_TEXTS.talentUpOk);
+            // 天赋升级会改禁军属性；战力变化横幅要靠这个事件才知道「该重算了」。
+            EventMgr.instance.emit(RoleEvent.TalentChanged);
             await this.refresh();
         } finally {
             if (this.isValid && !context.cancelled) {
@@ -398,37 +415,12 @@ export class MilitiaTalentPage extends PopupBase {
     private renderInfoVisibility(): void {
         const visible = this.detail !== null;
         const canActivate = this.detail?.activatable === true;
-        this.detailCard.active = visible;
-        this.detailPlate.height = canActivate ? 236 : 112;
+        this.detailOverlay.active = visible;
+        this.detailPlate.height = canActivate ? this.detailActionHeight : this.detailReadOnlyHeight;
         this.goldCost.node.active = canActivate;
         this.itemCost.node.active = canActivate;
         this.activateButton.node.active = canActivate;
-        if (visible) {
-            this.drawDetailSurface();
-            this.renderWaterAndDetail();
-        }
-    }
-
-    private drawDetailSurface(): void {
-        const { width, height } = this.detailPlate;
-        const surface = this.detailSurface;
-        surface.clear();
-        surface.fillColor = DETAIL.border;
-        surface.roundRect(0, -height, width, height, 10);
-        surface.moveTo(2, -54);
-        surface.lineTo(-12, -68);
-        surface.lineTo(2, -82);
-        surface.close();
-        surface.fill();
-        surface.fillColor = DETAIL.rim;
-        surface.roundRect(3, -height + 3, width - 6, height - 6, 8);
-        surface.fill();
-        surface.fillColor = DETAIL.paper;
-        surface.roundRect(8, -height + 8, width - 16, height - 16, 5);
-        surface.fill();
-        surface.fillColor = DETAIL.header;
-        surface.roundRect(8, -41, width - 16, 33, 5);
-        surface.fill();
+        if (visible) this.renderWaterAndDetail();
     }
 
     /** 消耗道具的图标（`item.icon` 的 resources 相对路径）。 */

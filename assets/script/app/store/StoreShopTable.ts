@@ -42,12 +42,12 @@ export interface IStoreChestRow {
  */
 export const STORE_CHEST_ROWS: readonly IStoreChestRow[] = Object.freeze([
     {
-        quality: StoreChestQuality.Low, art: 'sd_panel_01', buttonArt: 'TY_btn22', buttonColor: [0x86, 0xca, 0xf8],
+        quality: StoreChestQuality.Low, art: 'store_botanical_chest_low', buttonArt: 'store_botanical_btn_gold', buttonColor: [0x3a, 0x1e, 0x0a],
         title: '剩余9次必得 蓝色宝石', own: '0', cost1: '1', cost10: '10',
         keyResId: 10991, keyIcon: 'icons/item/图标_银钥匙', keyName: '银钥匙',
     },
     {
-        quality: StoreChestQuality.High, art: 'sd_panel_02', buttonArt: 'TY_btn21', buttonColor: [0xff, 0x9a, 0x22],
+        quality: StoreChestQuality.High, art: 'store_botanical_chest_high', buttonArt: 'store_botanical_btn_gold', buttonColor: [0x3a, 0x1e, 0x0a],
         title: '剩余9次必得 紫色宝石', own: '0', cost1: '1', cost10: '10',
         keyResId: 10992, keyIcon: 'icons/item/图标_金钥匙', keyName: '金钥匙',
     },
@@ -60,6 +60,7 @@ export interface IStoreGiftReward {
     readonly iconPath: string;
     /** 物品框品质（1–4）。 */
     readonly quality: number;
+    readonly count: number;
 }
 
 export interface IStoreGiftRow {
@@ -85,13 +86,13 @@ export interface IStoreGiftRow {
 
 /** 当前只上架 50 关卡礼包（guankaGift id 18）。 */
 export const STORE_GIFT_ROW: IStoreGiftRow = Object.freeze({
-    id: 18, level: 50, title: '50关卡礼包', rebate: '550%', buyCount: '限购:1/1', price: '1280',
+    id: 18, level: 50, title: '50关卡礼包', rebate: '550%', buyCount: '限购 1/1', price: '1280',
     priceIcon: 'icons/resource/图标_幻灵玉',
     pages: 5, page: 0,
     rewards: [
-        { iconPath: 'icons/item/图标_金钥匙', quality: 5 },
-        { iconPath: 'icons/item/图标_图纸_问号', quality: 3 },
-        { iconPath: 'icons/resource/图标_铜币', quality: 4 },
+        { iconPath: 'icons/item/图标_金钥匙', quality: 5, count: 10 },
+        { iconPath: 'icons/item/图标_图纸_问号', quality: 3, count: 200 },
+        { iconPath: 'icons/resource/图标_铜币', quality: 4, count: 25000 },
     ],
 });
 
@@ -171,7 +172,7 @@ export interface IStoreGoodsRow {
 export const STORE_GOODS_ROWS: readonly IStoreGoodsRow[] = Object.freeze([
     { id: 1, name: '随机装备图纸', price: '100', limit: 10, bought: 0, iconPath: 'icons/item/图标_图纸_问号', quality: 3, number: 10 },
     { id: 2, name: '随机兵种卷轴', price: '100', limit: 10, bought: 0, iconPath: 'icons/item/图标_兵书随机', quality: 3, number: 100 },
-    { id: 3, name: '天赋石', price: '10', limit: 2, bought: 0, iconPath: 'icons/common/图标_突破丹', quality: 3, number: 10 },
+    { id: 3, name: '民兵', price: '10', limit: 2, bought: 0, iconPath: 'icons/item/请神牛头碎片', quality: 1, number: 10 },
     { id: 4, name: '城墙升级石', price: '100', limit: 10, bought: 0, iconPath: 'icons/item/图标_城池升级材料', quality: 3, number: 10 },
     { id: 5, name: '城墙突破石', price: '30', limit: 10, bought: 0, iconPath: 'icons/item/图标_城池突破材料', quality: 4, number: 1 },
     { id: 6, name: '啤酒', price: '30', limit: 10, bought: 0, iconPath: 'icons/common/图标_请神酒', quality: 4, number: 1 },

@@ -1,4 +1,4 @@
-import { _decorator, Button, Component, Label, Node, Prefab, UIOpacity } from 'cc';
+import { _decorator, Button, Component, Label, Node, UIOpacity } from 'cc';
 import { MatchPlayerItem } from './MatchPlayerItem';
 import type { IIconLoader } from '../common/SpriteFrameCache';
 import { matchRevealDelays } from './MatchReveal';
@@ -33,12 +33,6 @@ export class MatchingPage extends Component {
 
     @property({ type: UIOpacity, tooltip: 'TipOpacity：提示条文本透明度组件，挂载于 TipText 节点' })
     tipOpacity: UIOpacity = null!;
-
-    @property({ type: Prefab, tooltip: '过场云盖层 prefab（ui/main/TerritoryBattleCover，含跨流程宿主组件）' })
-    battleCoverPrefab: Prefab = null;
-
-    @property({ type: Prefab, tooltip: '过场云块 item prefab（ui/main/TerritoryCloudItem）' })
-    cloudItemPrefab: Prefab = null;
 
     private phase: MatchPhase = MatchPhase.Searching;
     private opponents: readonly MatchPlayerData[] = [];

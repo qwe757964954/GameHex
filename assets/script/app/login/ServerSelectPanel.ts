@@ -28,9 +28,9 @@ const HINT_HEIGHT = 24;
 const HINT_GAP = 18;
 /** 表头 + 间距 + 提示 + 间距，合计 90；列表可用高度要扣掉这一块。 */
 const LIST_CHROME_HEIGHT = HEADER_HEIGHT + HEADER_GAP + HINT_HEIGHT + HINT_GAP;
-/** 关闭按钮贴右上角：右缘超出底板 6px，中心比面板上沿低 17px。 */
-const CLOSE_OFFSET_X = PANEL_WIDTH / 2 - 30;
-const CLOSE_OFFSET_Y = 17;
+/** 关闭按钮贴右上角：压住面板右上角（右缘超出底板 19px，中心比面板上沿低 22px）。 */
+const CLOSE_OFFSET_X = PANEL_WIDTH / 2 - 23;
+const CLOSE_OFFSET_Y = 22;
 
 /**
  * 选服弹窗（`ui/login/ServerSelectPanel`）。
@@ -38,9 +38,8 @@ const CLOSE_OFFSET_Y = 17;
  * 走工程的统一弹窗框架 `PopupBase` / `PopupManager`，与 MailDetail / ItemDetail 同一套：
  * 黑遮罩、点击空白关闭、栈式深度、层自动纠正都由基类负责，本类只管业务。
  *
- * 布局与 `ItemDetail.prefab` 同一套皮，只不过图片都收在 `image/common`
- * 通用套件里（`cu_tybg` 底板 + `id_title_gray` 标题条 + `cu_btn_close_01` 关闭），
- * 列表是 `VirtualScrollView`（layout item + 对象池）：
+ * 视觉复用登录套件底板与标题木牌（`login/login_panel` + `login/login_title`）及公共红色圆形关闭钮
+ * （`common/ui/close/btn_close_red`），列表使用 `VirtualScrollView`（layout item + 对象池）：
  * 格子数跟服务器条数走，不再预摆固定数量的槽位。
  *
  * 高度不再写死：单服 360，每多一组 +104，上限 720 后靠列表滚动；

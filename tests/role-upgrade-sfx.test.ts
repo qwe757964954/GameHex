@@ -145,17 +145,20 @@ test('C2｜巡逻宝箱：成功 = 升级成功音，失败 = 升级失败音，
     assert.match(MONSTER_PANEL_SRC, /if \(this\.closing\) return;/, '关闭途中不播（节点马上跟着销毁）');
 });
 
-test('C3｜装备升级用「升级成功」字、装备强化用「升阶成功」字，两者都配通用成功音', () => {
-    // 强化（单件 + 一键）→ rankUp；升级（升品页签）→ levelUp
+test('C3｜装备升级（等级 +1）用「升级成功」字、装备强化（品阶 +1）用「升阶成功」字，两者都配通用成功音', () => {
+    // 2026-12-09 第 171 批：口径改成「等级 +1 = 升级 / 品阶 +1 = 强化」（用户截图报过文案与图标反了），
+    // 字特效跟着**行为**走：等级（单件 + 一键）→ levelUp(shengji)；品阶 → rankUp(shengjie)。
     const buildBlock = EQUIP_PAGE_SRC.slice(
         EQUIP_PAGE_SRC.indexOf('private async onBuildClick'),
         EQUIP_PAGE_SRC.indexOf('private async onUpClick'),
     );
-    assert.match(buildBlock, /this\.playGrowthSuccess\(UI_UPGRADE_ANIMATION\.RankUp\)/,
-        '「强化」要播「升阶成功」');
+    assert.match(buildBlock, /this\.playGrowthSuccess\(UI_UPGRADE_ANIMATION\.LevelUp\)/,
+        '「升级」（等级 +1）要播「升级成功」');
+    assert.ok(!buildBlock.includes('UI_UPGRADE_ANIMATION.RankUp'), '等级 +1 不该播「升阶成功」');
     const upBlock = EQUIP_PAGE_SRC.slice(EQUIP_PAGE_SRC.indexOf('private async onUpClick'));
-    assert.match(upBlock, /this\.playGrowthSuccess\(UI_UPGRADE_ANIMATION\.LevelUp\)/,
-        '「升级」要播「升级成功」');
+    assert.match(upBlock, /this\.playGrowthSuccess\(UI_UPGRADE_ANIMATION\.RankUp\)/,
+        '「强化」（品阶 +1）要播「升阶成功」');
+    assert.ok(!upBlock.includes('UI_UPGRADE_ANIMATION.LevelUp'), '品阶 +1 不该播「升级成功」');
     // 统一出口：音效 + 字特效一把起
     assert.match(EQUIP_PAGE_SRC,
         /private playGrowthSuccess\(animation: UiUpgradeAnimation\): void \{\s*void AudioMgr\.instance\.playSound\(GAME_AUDIO\.upgradeSuccess, this\.resourceScope\);\s*this\.upgradeFx\?\.play\(animation\);/,

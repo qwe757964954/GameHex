@@ -3,9 +3,20 @@ import { TerritoryMonsterPatrolView } from './TerritoryMonsterPatrolView';
 import { TerritoryBossGuardView } from './TerritoryBossGuardView';
 import { TerritoryChestRescueHeroView } from './TerritoryChestRescueHeroView';
 import { TerritoryChestRescueBubbleView } from './TerritoryChestRescueBubbleView';
+import { TerritoryConditionBubbleView } from './TerritoryConditionBubbleView';
+// 海面波光（静止底图之上的两层 UV 滚动光带）：挂成 `MapBackground` 的子节点，跟着底图 cover 尺寸走。
+import { TerritorySeaWavesView } from './TerritorySeaWavesView';
 import type { ITerritoryMonsterPatrol } from '../model/TerritoryMonsterPatrol';
+import {
+    TERRITORY_BUBBLE_ALTERNATION_FALLBACK,
+    TERRITORY_UNLOCK_FLIGHT_WINDOW_MS,
+    territoryBubbleShowsRescue,
+    type ITerritoryBubbleAlternation,
+    type ITerritoryConditionBubble,
+} from '../model/TerritoryConditionBubble';
 import type { ITerritoryBossGuard } from '../model/TerritoryBossGuard';
 import type { ITerritoryChestRescueHero } from '../model/TerritoryChestRescueHero';
+import type { ITerritoryBonusCard } from '../model/TerritoryBonusCard';
 import type { ITerritoryChestRescueBubble } from '../model/TerritoryChestRescueBubble';
 import { _decorator, Component, instantiate, Node, Prefab, Sprite, UIOpacity, UITransform, Vec3, view, type EffectAsset, type SpriteFrame } from 'cc';
 import { TerritoryCameraRig } from './TerritoryCameraRig';
@@ -84,6 +95,9 @@ import { territoryUnlockShortfall } from '../model/TerritoryCostShortfall';
 import { territorySeriesBuildingTapLoops } from '../model/TerritorySeriesBuilding';
 // 逐图纵向微调（推土机 / 两道门）：单位是地图像素，只影响这一张图的落点。
 import { territoryBuildingLift } from '../model/TerritoryBuildingLift';
+// 装饰树「格内散落」（69010~69013）：几棵 / 在哪 / 多大全在模型里，视图不许自己掷骰子
+// （`syncStations` 每秒全量重画，`Math.random` 会让树每秒换位置）。
+import { territoryDecorationTrees, territoryUsesScatteredTree } from '../model/TerritoryDecorationScatter';
 import {
     TERRITORY_UNLOCK_TRANSITION_SECONDS,
     territoryUnlockLockScale,
@@ -221,6 +235,16 @@ interface ITerritoryHexRecolorPending {
 export interface ITerritoryMapRenderInput {
     readonly chapterId: number;
     readonly isInitialCellSync?: boolean;
+    /**
+     * 起始格那颗「章节」气泡现在该不该出现（open 表 refId=712 的显示条件：激活 1-9 才开）。
+     *
+     * `false` ⇒ **不画气泡**、且建筑与气泡两处点击一起关掉（同一颗 `content.interactive`）；
+     * `undefined` / `true` ⇒ 老行为（气泡常驻、可点）——老夹具与别的页面零改动。
+     *
+     * 判据在 `app/main/ChapterEntryGate`（`visibleCondition` 口径），本视图只认这个布尔，
+     * 不查表：视图层不许碰全局配置。
+     */
+    readonly chapterEntryVisible?: boolean;
     readonly monsterPatrols?: readonly ITerritoryMonsterPatrol[];
     /**
      * BOSS 关承载格上「未通过前」要站的 BOSS 形象（每章 0~2 只，见 `model/TerritoryBossGuard`）。
@@ -238,6 +262,13 @@ export interface ITerritoryMapRenderInput {
      */
     readonly rescueHeroes?: readonly ITerritoryChestRescueHero[];
     /**
+     * 预告格上要站的**卡牌形象**（第 1 章：332 = 水手菇 68011、249 = 分裂菇 68014）。
+     *
+     * 复用 `TerritoryChestRescueHeroView`（横向偏移传 0 ⇒ 站格心），prefab 与
+     * 救援主角同源（`pvpCard.unitPrefabPath`）。激活后照旧站，见 `model/TerritoryBonusCard`。
+     */
+    readonly bonusCards?: readonly ITerritoryBonusCard[];
+    /**
      * 救援格上「通过前」常驻的「救救我！」气泡（见 `model/TerritoryChestRescueBubble`）。
      *
      * 挂在 `StationBadgeLayer`（与关卡编号气泡同层）⇒ 压在宝箱之上、不被宝箱缩放带着走。
@@ -253,6 +284,20 @@ export interface ITerritoryMapRenderInput {
      * 用模块级空集合兜底，别在循环里 `new Set()`。
      */
     readonly patrolPassedCells?: ReadonlySet<number>;
+    /**
+     * 锁住地块头顶的「解锁条件」水滴气泡（地块 icon + 数字 + 绿色水线，见 `model/TerritoryConditionBubble`）。
+     *
+     * 只给锁着、还没解锁的节点承载格；视图把它画在格子**上方**（`StationBadgeLayer`），
+     * 与「救救我」气泡同层。2026-12-11 起取代 182d 的九宫格进度条（用户口径「不要现在的进度条了」）。
+     * 可选：老夹具不传等价于「没有这条条件」。
+     */
+    readonly conditionBubbles?: readonly ITerritoryConditionBubble[];
+    /**
+     * 「救救我」与条件气泡的交替节奏（巡逻宝箱 1-1 两颗都有 ⇒ 3 秒 / 12 秒轮播）。
+     *
+     * 只作用于**两颗都挂**的那几格；其余格条件气泡常驻。不传 = 模型默认（3 / 12）。
+     */
+    readonly bubbleAlternation?: ITerritoryBubbleAlternation;
     readonly stationStates: ReadonlyMap<number, ITerritoryStationState>;
     readonly map: TerritoryMapConfig;
     readonly layout: ITerritoryMapLayout;
@@ -374,6 +419,8 @@ export class TerritoryMapView extends Component {
      */
     private bossGuardView: TerritoryBossGuardView | null = null;
     private rescueHeroView: TerritoryChestRescueHeroView | null = null;
+    /** 预告格卡牌形象：与救援主角同一个视图类，偏移 0（站格心）。 */
+    private bonusCardView: TerritoryChestRescueHeroView | null = null;
     /**
      * 待起播的「从宝箱里跳出来」（格号）。
      *
@@ -390,6 +437,41 @@ export class TerritoryMapView extends Component {
      * 另一方面不会被宝箱的缩放 / 生成抖动 / 开箱演出带着放大缩小（野怪那只同理）。
      */
     private rescueBubbleView: TerritoryChestRescueBubbleView | null = null;
+    /**
+     * 锁住地块头顶的「解锁条件」水滴气泡（见 `model/TerritoryConditionBubble`）。
+     *
+     * 与「救救我！」同挂 `StationBadgeLayer`：压在宝箱与锁标之上，不吃站点的缩放 / 抖动。
+     * 只有锁着、还没解锁的承载格才会有一枚；达成时里面只剩一个居中的对号。
+     */
+    private conditionBubbleView: TerritoryConditionBubbleView | null = null;
+    /**
+     * 两颗气泡的交替时钟（秒）与节奏。
+     *
+     * 只在「同一格两颗都挂」时推进（巡逻宝箱 1-1）：0~3 秒「救救我」、3~15 秒条件气泡，循环。
+     * 换章 / `clear` 时归零，让玩家第一眼先看到「救救我」。
+     * 读取一律加 `|| 0` / `?? fallback`：既有夹具用 `Object.create(prototype)` 造视图，
+     * 字段初始化器不会跑，直接读会拿到 `undefined`。
+     */
+    private bubbleClock = 0;
+    private bubbleAlternation: ITerritoryBubbleAlternation = TERRITORY_BUBBLE_ALTERNATION_FALLBACK;
+    /** 这一拍是否存在「两颗都挂」的格（没有 ⇒ 不推进时钟，普通章节零开销）。 */
+    private bubbleAlternates = false;
+    /**
+     * 这一帧 `paintHexes` 里**刚激活**的格（2026-12-11 第 186d 批，第 186e 批扩口径）。
+     *
+     * 两类来源都算「激活」：
+     * · 银币解锁的固定格 / 随机格 —— `syncHexSpawn` 的「新解锁」diff（`isCellUnlocked` 这一拍才变 true）；
+     * · 各类关卡**胜利通过**收地 —— `input.victoryClaimCells`（打完关卡 / 战斗胜利后新归我的那几格）。
+     *
+     * 它既是格子换态那一拍的证据，也是"地块小图标飞进条件气泡"的起点。
+     * 只在**激活那一拍**被消费（解锁回包到页面重渲染可能隔几帧），
+     * 所以不按帧清、按 {@link TERRITORY_UNLOCK_FLIGHT_WINDOW_MS} 过期。
+     */
+    private readonly unlockedFlightCells: number[] = [];
+    /** 上一颗「刚激活」格的时刻（`Date.now()`）；观察窗见 `TERRITORY_UNLOCK_FLIGHT_WINDOW_MS`。 */
+    private unlockedFlightAt = 0;
+    /** 上一次渲染看到的条件气泡累计数（`bubbles[0].opened`）；`-1` = 还没建基线。 */
+    private lastConditionOpened = -1;
     /**
      * `MapLayer/MapBackground`：地图底图。
      *
@@ -421,6 +503,13 @@ export class TerritoryMapView extends Component {
     private readonly pageBackgroundSprites: Array<{ sprite: Sprite; transform: UITransform | null }> = [];
     /** 页面底图指纹（帧 + 底图尺寸 + 页面尺寸）；同指纹不重建那十几块节点。 */
     private pageBackgroundKey = '';
+    /**
+     * 海面波光两层（大波浪 / 细碎波光）：`MapBackground` 的子节点，跟着底图尺寸与位置走。
+     *
+     * 每帧只写两个材质 uniform（平铺倍数 + UV 偏移），4 个顶点不动 ⇒ 与关闭前相比几乎不增开销。
+     * 美术缺失时它自己藏起来（见 `applyArt`），这里不需要判空。
+     */
+    private readonly seaWaves = new TerritorySeaWavesView();
 
     @property({ type: Node, group: '节点引用', tooltip: 'GridLayer：六边格容器（按 cellId 复用）' })
     gridLayer: Node = null!;
@@ -580,15 +669,8 @@ export class TerritoryMapView extends Component {
     @property({ type: Node, group: '节点引用', tooltip: 'TerritoryCloudPocket：云洞层（页面根下）' })
     cloudPocketRoot: Node = null;
 
-    /** 云块 / 消散演员共用的 item prefab（`ui/main/TerritoryCloudItem.prefab`）。 */
-    @property({ type: Prefab, group: '节点引用', tooltip: 'TerritoryCloudItem.prefab：云块 / 消散演员' })
-    cloudItemPrefab: Prefab = null;
-
     @property({ type: Prefab, group: '节点引用', tooltip: '地图对白气泡 prefab（ui/territory/TerritoryMonsterBubble）' })
     monsterBubblePrefab: Prefab = null;
-
-    @property({ type: Prefab, group: '节点引用', tooltip: '过场云盖层容器 prefab（ui/territory/TerritoryBattleCover）' })
-    battleCoverPrefab: Prefab = null;
 
     @property({ type: UIOpacity, group: '节点引用', tooltip: 'MapLayer 的 UIOpacity：整页过场时淡出地图' })
     battleIntroOpacity: UIOpacity = null!;
@@ -617,6 +699,12 @@ export class TerritoryMapView extends Component {
     private readonly cloudCells: ITerritoryCloudCell[] = [];
     /** 上面那份快照的指纹：`格位总数 | 站点数 | 随机候选格数 | 起始格`。 */
     private cloudCellsKey = '';
+    /**
+     * 云层用的「预告格」集合：由 `input.previewCells` 转 Set，**数组引用没变就复用**
+     * （`state` 每次重建都是新数组，同一次渲染里却会被 `syncClouds` 反复读）。
+     */
+    private cloudPreviewCells: ReadonlySet<number> = EMPTY_CELL_SET;
+    private cloudPreviewCellsSource: readonly number[] | null = null;
     /**
      * 上一帧**已露出**的格子集合 —— 生成本身就是「这一帧有、上一帧没有」的 diff。
      *
@@ -1004,6 +1092,8 @@ export class TerritoryMapView extends Component {
         this.pageBackgroundNode = null;
         this.pageBackgroundSprites.length = 0;
         this.pageBackgroundKey = '';
+        // 波光两层是运行时建的（材质 / 节点都归它自己），销毁时必须还回去，否则 GPU 材质泄漏。
+        this.seaWaves.dispose();
         // 地图比页面先销毁，覆盖层却挂在地图节点之外。由持有者在这里收尾。
         this.scrollLock = null;
         this.scrollOffset = null;
@@ -1012,8 +1102,15 @@ export class TerritoryMapView extends Component {
         this.monsterPatrolView?.clear();
         this.bossGuardView?.clear();
         this.rescueHeroView?.clear();
+        this.bonusCardView?.clear();
         this.rescueHeroPops.clear();
         this.rescueBubbleView?.clear();
+        this.conditionBubbleView?.clear();
+        this.bubbleAlternates = false;
+        this.bubbleClock = 0;
+        // 第 186d 批的「刚解锁格」与累计数基线一起作废：换章后整图都从锁变亮，那不是玩家解锁。
+        this.unlockedFlightCells.length = 0;
+        this.lastConditionOpened = -1;
         // 过场云盖层自己持着帧引用（`TerritoryBattleCover.held`，跨流程交接时那几帧比页面活得久）。
         // 页面都没了就要还回去，否则这一屏云图永远掉不出引用计数。
         this.battleCover?.dispose();
@@ -1057,7 +1154,7 @@ export class TerritoryMapView extends Component {
             pocket = fallback.pocket;
         }
         if (root?.isValid) {
-            this.clouds.bind(root, pocket, this.cloudItemPrefab);
+            this.clouds.bind(root, pocket);
         } else {
             console.warn('[TerritoryMapView] 未找到 TerritoryCloudRoot，运行时兜底也失败');
         }
@@ -1788,7 +1885,7 @@ export class TerritoryMapView extends Component {
         const sprite = this.hexLocks.get(cellId);
         if (sprite && sprite.node.isValid) {
             if (lockScale > 0) {
-                if (!sprite.node.active) sprite.node.active = true;
+                sprite.node.active = true;
                 sprite.node.setScale(lockScale, lockScale, 1);
             } else {
                 sprite.node.setScale(1, 1, 1);
@@ -1802,14 +1899,10 @@ export class TerritoryMapView extends Component {
     // 「进战斗 / 匹配」整页过场：地图那半（地块缩小 + 变透明 + 云盖层）
     // ============================================================
 
-    /** 准备并构建整屏云盖层（整页过场与切章转场共用），缺失云帧或预制体时清空并返回 null。 */
-    private ensureBattleCoverReady(host: Node): TerritoryBattleCover | null {
-        if (!host?.isValid) return null;
+    /** 准备并构建整屏云盖层（整页过场与切章转场共用全局单一转场层），缺失云帧或全局转场层时清空并返回 null。 */
+    private ensureBattleCoverReady(): TerritoryBattleCover | null {
         if (!this.battleCover) {
-            this.battleCover = new TerritoryBattleCover(host, this.battleCloudFrames, {
-                layerPrefab: this.battleCoverPrefab,
-                itemPrefab: this.cloudItemPrefab,
-            });
+            this.battleCover = new TerritoryBattleCover(this.battleCloudFrames);
         } else {
             this.battleCover.setFrames(this.battleCloudFrames);
         }
@@ -1825,12 +1918,12 @@ export class TerritoryMapView extends Component {
     beginBattleIntro(): boolean {
         if (this.battleIntroActive) return true;
         if (this.chapterSwitchCoverOwned || this.chapterSwitchActive) return false;
-        const host = this.ensureOverlayHost();
+        this.ensureOverlayHost();
         const center = this.mapCenterInOverlay();
         if (!center) return false;
         if (!this.chestCameraActive) this.captureChestCamera(center);
         if (!this.chestCameraActive) return false;
-        if (!this.ensureBattleCoverReady(host)) {
+        if (!this.ensureBattleCoverReady()) {
             this.restoreChestCamera();
             return false;
         }
@@ -1988,8 +2081,7 @@ export class TerritoryMapView extends Component {
     beginChapterSwitch(): boolean {
         if (this.chapterSwitchCoverOwned) return true;
         if (this.battleIntroActive || this.battleApproach !== null) return false;
-        const host = this.ensureOverlayHost();
-        if (!this.ensureBattleCoverReady(host)) return false;
+        if (!this.ensureBattleCoverReady()) return false;
         this.chapterSwitchCoverOwned = true;
         this.setChapterSwitchActive(true);
         return true;
@@ -2104,6 +2196,14 @@ export class TerritoryMapView extends Component {
         }
         // 「救救我！」气泡的间歇抖动（晃 0.3s + 停 3s）：静止段视图自己不写节点。
         if (this.rescueBubbleView?.hasVisuals) this.rescueBubbleView.step(dt);
+        // 条件气泡的两段动效（第 186d 批）：解锁格飞来的地块小图标 → 落地后数字滚动。
+        // 没有在飞的一枚、也没有在滚的数字时 `hasAnimations` 恒假，普通帧零开销。
+        if (this.conditionBubbleView?.hasAnimations) this.conditionBubbleView.step(dt);
+        // 两颗气泡的交替（巡逻宝箱 1-1）：只累加时钟 + 切 `active`，节点不重建、不分配。
+        if (this.bubbleAlternates && dt > 0) {
+            this.bubbleClock = (this.bubbleClock || 0) + dt;
+            this.applyBubbleAlternation();
+        }
         // 救援主角「从宝箱里跳出来」：只在那 0.46s 里写 scale，播完自己按回基准。
         if (this.rescueHeroView?.hasVisuals) this.rescueHeroView.step(dt);
         // 新地块生成：与翻格同一帧序，排在 `hexFlip.step` 之后（同格撞车时翻格先写、
@@ -2116,6 +2216,9 @@ export class TerritoryMapView extends Component {
         // 「两个 step 之后立刻 `resolveBuildingReveal`」（见 `territory-building-shake`），
         // 夹进去会把它掰成"晚一帧出建筑"。
         this.clouds.step(dt);
+        // 海面波光：只写两层的材质 uniform（平铺倍数与 UV 偏移），既不碰任何节点变换、
+        // 也不参与「建筑待办 / 翻格」那条链 ⇒ 排在云之后，纯视觉推进。
+        this.seaWaves.step(dt);
         // 「关卡通过后地皮换色」同理排在 `resolveBuildingReveal` 之后（它只写两个临时子节点，
         // 不碰格根、也不参与建筑待办那条链），免得把「两个 step 之后立刻补建筑」掰成晚一帧。
         this.hexRecolor.step(dt);
@@ -2448,15 +2551,96 @@ export class TerritoryMapView extends Component {
                 this.rescueHeroPops.delete(cellId);
             }
         } else this.rescueHeroView?.clear();
+        // 预告格卡牌形象：与救援主角同一套骨架播放器（偏移 0）。排在救援主角之后，
+        // 两者在不同格上，谁在上层由 addChild 顺序决定，这里只是把"新加的"压住旧站点节点。
+        if (input.bonusCards?.length && input.art.heroPrefabs) {
+            this.bonusCardView ??= new TerritoryChestRescueHeroView(this.stationIconLayer, 0);
+            this.bonusCardView.sync(input.layout, input.bonusCards,
+                input.art.heroPrefabs, input.art.heroPrefabSizes);
+        } else this.bonusCardView?.clear();
         // 「救救我！」气泡与主角**互为补集**（还没通过 ⇒ 箱子喊人；通过 ⇒ 气泡收、人站出来）。
         // 挂徽标层（`StationBadgeLayer`）：压在宝箱之上，且不吃宝箱的缩放 / 抖动 / 开箱演出。
         // 底图与野怪那句、装饰建筑说明气泡共用同一张米白 `decor_bubble`。
+        //
+        // 2026-12-11 第 186 批起，它与条件气泡**交替展示**：先算出「两颗都挂」的格，
+        // 两颗各自 sync 后立刻按相位互斥一次（否则第一帧两颗会同时在场）。
+        const alternateCells = new Set<number>();
+        if (input.rescueBubbles?.length && input.conditionBubbles?.length) {
+            for (const bubble of input.conditionBubbles) {
+                for (const rescue of input.rescueBubbles) {
+                    if (rescue.cellId !== bubble.cellId) continue;
+                    alternateCells.add(bubble.cellId);
+                    break;
+                }
+            }
+        }
         if (input.rescueBubbles?.length) {
             this.rescueBubbleView ??= new TerritoryChestRescueBubbleView(
                 this.stationBadgeLayer, this.monsterBubblePrefab);
             this.rescueBubbleView.sync(input.layout, input.rescueBubbles,
-                input.art.decorationBubbleFrame ?? null);
+                input.art.decorationBubbleFrame ?? null, alternateCells,
+                // 与条件气泡同一把尺（模型可见顶 + 2px）：两颗在同一格交替，落点必须同源，
+                // 否则切换那一拍会「跳一下」（2026-12-11 第 186c 批）。
+                (cellId: number): number | null => this.stationViews.get(cellId)?.modelTopOffset() ?? null);
         } else this.rescueBubbleView?.clear();
+        // 锁住地块头顶的「解锁条件」气泡：与「救救我」同层（徽标层），锁标 / 宝箱虚影都在它下面。
+        // 2026-12-11 第 186 批取代 182d 的九宫格进度条（「不要现在的进度条了」），
+        // 第二轮又去掉进度底（「不要绿色的进度底了」）+ 数字统一「还差几格」；达成只画对号。
+        // 三张图全由页面加载后传进来（prefab 里留空，不硬绑战斗分包的 uuid）。
+        this.bubbleAlternation = input.bubbleAlternation ?? TERRITORY_BUBBLE_ALTERNATION_FALLBACK;
+        if (input.conditionBubbles?.length) {
+            this.conditionBubbleView ??= new TerritoryConditionBubbleView(
+                this.stationBadgeLayer, input.art.conditionBubblePrefab ?? null);
+            // 「累计翻开数涨了没有」决定要不要补飞地块图标：解锁回包 → 写盘 → 派发 →
+            // 重渲染之间可能隔几帧，所以起点（`unlockedFlightCells`）留在观察窗里等这一拍，
+            // 数字没变就白飞 —— 只在真的涨了那一拍递过去。
+            const openedNow = input.conditionBubbles[0]?.opened ?? 0;
+            if (this.lastConditionOpened < 0) this.lastConditionOpened = openedNow;
+            const openedGrew = openedNow > this.lastConditionOpened;
+            // 关卡胜利通过：`victoryClaimCells` 只服务紧接的一次渲染（每次结算都重设）⇒ 天然是边沿。
+            // 这一类激活**不改累计翻开数**，气泡数字持平，但玩家刚打完一关，
+            // 气泡仍要接一枚粒子、被撞一下（见 `TerritoryConditionBubbleView.tryFly`）。
+            const claimed = input.victoryClaimCells.length > 0;
+            const activating = openedGrew || claimed;
+            this.conditionBubbleView.sync(input.layout, input.conditionBubbles, {
+                frame: input.art.chestBubbleFrame ?? null,
+                // 「地块 icon」＝地皮图本身（`img_land_01`）的缩略，不另存一张小图。
+                icon: input.art.tileCleared ?? null,
+                check: input.art.conditionBubbleCheckFrame ?? null,
+            }, alternateCells,
+            // 落点跟着**每个模型自己的高度**走（2026-12-11 第 186c 批）：
+            // 站点视图的 `modelTopOffset()` 三档实测（BOSS 骨架 / 预告虚影帧 / 建筑宝箱帧），
+            // 条件气泡底边压在它上面 2px —— 不再写死 96.44（那样宝箱、BOSS、建筑共用一条线，必歪）。
+            (cellId: number): number | null => this.stationViews.get(cellId)?.modelTopOffset() ?? null,
+            // 2026-12-11 第 186d 批：激活一格 ⇒ 从那格飞一枚地块小图标到每颗气泡上。
+            // 第 186e 批：解锁与「胜利通过」都算激活；多颗气泡各接一枚（起点按序号轮转）。
+            activating ? this.unlockFlightCellsNow() : null);
+            if (activating) {
+                if (openedGrew) this.lastConditionOpened = openedNow;
+                this.unlockedFlightCells.length = 0;
+            }
+        } else {
+            this.conditionBubbleView?.clear();
+            // 场上没有条件气泡 ⇒ 基线作废：下次出现时按"第一次见到"处理，不补飞。
+            this.lastConditionOpened = -1;
+        }
+        this.bubbleAlternates = alternateCells.size > 0;
+        this.applyBubbleAlternation();
+    }
+
+    /**
+     * 两颗气泡的交替相位：一个周期 = 「救救我」（默认 3s） + 条件气泡（默认 12s）。
+     *
+     * 只切 `node.active`，不重建节点 —— 所以每帧调也不会有分配；两个视图各自只处理
+     * `alternate` 的那几格，所以「没有任何一格两颗都挂」时传什么都等于「全常驻」。
+     */
+    private applyBubbleAlternation(): void {
+        const showRescue = territoryBubbleShowsRescue(
+            this.bubbleClock || 0,
+            this.bubbleAlternation ?? TERRITORY_BUBBLE_ALTERNATION_FALLBACK,
+        );
+        this.rescueBubbleView?.applyAlternation(showRescue);
+        this.conditionBubbleView?.applyAlternation(!showRescue);
     }
 
     /**
@@ -2474,6 +2658,24 @@ export class TerritoryMapView extends Component {
      * 已占领 / 已解锁 + 前沿可见格），**不是** `progress.isCellUnlocked` —— 后者只认
      * "服务端允许点"，与格子层 `node.active` 不同口径，用错会「格子没画、云已经散了」。
      */
+    /**
+     * 云层要用的「预告格」集合（见 `TerritoryCloudView.sync` 第 6 个参数）。
+     *
+     * 只在 `input.previewCells` **换了引用**时重建 Set：`renderMap` 里 `syncClouds` 只调一次，
+     * 但状态每秒重建一次数组，逐帧 `new Set` 是白造的垃圾。
+     */
+    private resolvePreviewCellSet(input: ITerritoryMapRenderInput): ReadonlySet<number> {
+        const source = input.previewCells ?? null;
+        if (source === this.cloudPreviewCellsSource) return this.cloudPreviewCells;
+        this.cloudPreviewCellsSource = source;
+        if (!source || source.length === 0) {
+            this.cloudPreviewCells = EMPTY_CELL_SET;
+            return this.cloudPreviewCells;
+        }
+        this.cloudPreviewCells = new Set<number>(source);
+        return this.cloudPreviewCells;
+    }
+
     private syncClouds(input: ITerritoryMapRenderInput): void {
         const candidates = input.map.randomSites?.candidateCells.length ?? 0;
         const key = `${input.layout.points.size}|${input.map.sites.length}|${candidates}|${input.map.startCellId}`;
@@ -2515,7 +2717,10 @@ export class TerritoryMapView extends Component {
         this.clouds.setKeepOutPoints(input.layout.points);
         this.clouds.setChapterCleared(input.chapterCleared, input.chapterClearPending);
         this.clouds.sync(this.cloudCells, revealed, pockets,
-            (cellId) => this.isCellActivated(cellId, input), input.isInitialCellSync);
+            (cellId) => this.isCellActivated(cellId, input), input.isInitialCellSync,
+            // 预告格：云整朵让开（外观 = 已解锁区）。过场压住的那批格此刻已从
+            // `previewCells` 里剔掉 ⇒ 压格阶段云照旧盖着、地块也不画，两边一致。
+            this.resolvePreviewCellSet(input));
     }
 
     /**
@@ -2644,10 +2849,7 @@ export class TerritoryMapView extends Component {
         const transform = this.contentTransform;
         const base = this.contentBaseSize;
         if (transform && base) {
-            const width = base.width * this.mapZoom;
-            const height = base.height * this.mapZoom;
-            const current = transform.contentSize;
-            if (current.width !== width || current.height !== height) transform.setContentSize(width, height);
+            transform.setContentSize(base.width * this.mapZoom, base.height * this.mapZoom);
         }
         if (!this.chestCameraActive) node.setScale(this.mapZoom, this.mapZoom, 1);
     }
@@ -2779,10 +2981,13 @@ export class TerritoryMapView extends Component {
      * 节点尺寸 = `图尺寸 × 该系数`（可超出内容层，超出部分被 `Mask` 裁掉，正是想要的）。
      */
     private syncBackground(input: ITerritoryMapRenderInput): void {
-        const sprite = this.mapBackground;
+        // 波光两层：挂载与换美术都幂等，放在最前面 —— 底图缺帧时下面会提前 return，
+        // 那时也要让「换章换掉 effect / tile」这件事生效。
+        this.seaWaves.attach(this.mapBackground.node);
+        this.seaWaves.applyArt(input.art.seaWaves);
         const frame = input.art.background;
-        if (frame && sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
         if (!frame) return;
+        this.mapBackground.spriteFrame = frame;
         const { width: artWidth, height: artHeight } = frame.originalSize;
         // 图尺寸未就绪（0/NaN）时不要把节点写成 0×0 —— 那会让整块底图消失且不报错。
         if (!(artWidth > 0) || !(artHeight > 0)) return;
@@ -2792,6 +2997,8 @@ export class TerritoryMapView extends Component {
         const scale = Math.max(width / artWidth, height / artHeight);
         this.mapBackground.node.getComponent(UITransform)
             .setContentSize(artWidth * scale, artHeight * scale);
+        // 波光与底图**同尺寸**：小一圈就会在滚到边缘时露一条「没有波光的海」。
+        this.seaWaves.sync(artWidth * scale, artHeight * scale);
         this.rebuildPageBackground(frame, artWidth * scale, artHeight * scale);
     }
 
@@ -2865,8 +3072,8 @@ export class TerritoryMapView extends Component {
                 tile = { sprite, transform };
                 this.pageBackgroundSprites[index] = tile;
             }
-            if (!tile.sprite.node.active) tile.sprite.node.active = true;
-            if (tile.sprite.spriteFrame !== frame) tile.sprite.spriteFrame = frame;
+            tile.sprite.node.active = true;
+            tile.sprite.spriteFrame = frame;
             tile.transform?.setContentSize(tileWidth, tileHeight);
             tile.sprite.node.setPosition(tiles[index].x, tiles[index].y, 0);
         }
@@ -2907,6 +3114,8 @@ export class TerritoryMapView extends Component {
     private resetChapterPresentation(): void {
         // 章节快照和动画状态按 cellId 保存，切章后这个编号会指向另一格。
         this.hexFlip.reset();
+        // 海面波光：底图都换了，漂到哪儿没有继承意义 ⇒ 归零重新开始。
+        this.seaWaves.reset();
         // 生成动画同理：格子节点要重建，按压缩放 / 半透明留在旧节点上会「烂掉一格」；
         // 快照一并作废 ⇒ 新图首帧只做快照，不会把整张图当成"刚生成"。
         this.hexSpawn.reset();
@@ -2918,6 +3127,8 @@ export class TerritoryMapView extends Component {
         this.clouds.reset();
         this.cloudCells.length = 0;
         this.cloudCellsKey = '';
+        this.cloudPreviewCells = EMPTY_CELL_SET;
+        this.cloudPreviewCellsSource = null;
         this.revealedSnapshot.clear();
         this.unlockedSnapshot.clear();
         this.spawnBootstrapped = false;
@@ -2943,8 +3154,15 @@ export class TerritoryMapView extends Component {
         this.monsterPatrolView?.clear();
         this.bossGuardView?.clear();
         this.rescueHeroView?.clear();
+        this.bonusCardView?.clear();
         this.rescueHeroPops.clear();
         this.rescueBubbleView?.clear();
+        this.conditionBubbleView?.clear();
+        this.bubbleAlternates = false;
+        this.bubbleClock = 0;
+        // 第 186d 批的「刚解锁格」与累计数基线一起作废：换章后整图都从锁变亮，那不是玩家解锁。
+        this.unlockedFlightCells.length = 0;
+        this.lastConditionOpened = -1;
         // 整页过场同理（云盖层是真的盖住整屏，不作废会一直挡着新章节）。
         this.endBattleIntro();
         this.stopChestPlay();
@@ -3405,7 +3623,7 @@ export class TerritoryMapView extends Component {
         if (this.unlockTransitions.delete(cellId)) this.stationViews.get(cellId)?.setConditionSpawnScale(1);
         // 与格面框同轴：2.5D 台面的视觉中心（格根 + `HEX_GRID_CONTENT_LIFT`），不是格根。
         sprite.node.setPosition(point.x, point.y + HEX_GRID_CONTENT_LIFT, 0);
-        if (sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
+        sprite.spriteFrame = frame;
         // 「预告首领关」过场放开的那一帧：锁跟着弹出来（0.55 → 1.12 → 1，0.2s），
         // 与虚影淡入同一时刻起手（原文「建筑虚影和锁同时生成动画」）。
         if (appearing && this.previewCinemaRevealPending) {
@@ -3499,6 +3717,8 @@ export class TerritoryMapView extends Component {
                 if (progress.isCellUnlocked(cellId)) this.unlockedSnapshot.add(cellId);
             }
             this.spawnBootstrapped = true;
+            // 首帧 / 换章整图都"从锁变亮"，那不是玩家解锁 ⇒ 别给条件气泡补飞图标。
+            this.unlockedFlightCells.length = 0;
             return;
         }
         // ① 先攒「本帧要进场的格」：新露出 ∪ 新解锁，去重。
@@ -3510,7 +3730,12 @@ export class TerritoryMapView extends Component {
         for (const cellId of revealed) {
             if (!progress.isCellUnlocked(cellId) || this.unlockedSnapshot.has(cellId)) continue;
             entered.add(cellId);
+            this.noteUnlockedForFlight(cellId);
         }
+        // 关卡胜利通过收进来的格（2026-12-11 第 186e 批）：它们早就在 `revealed` 里、
+        // 也早就解锁了，进不了上面两条 diff —— 但同样是「激活」，
+        // 条件气泡一样要接一枚地块图标（用户口径「各类关卡胜利通过」也纳入）。
+        for (const cellId of input.victoryClaimCells) this.noteUnlockedForFlight(cellId);
         // ② 再过滤成可播的节点
         const fresh: { cellId: number; x: number; y: number; node: Node }[] = [];
         for (const cellId of entered) {
@@ -3546,6 +3771,34 @@ export class TerritoryMapView extends Component {
                 this.hexGrid.itemOf(cell.node),
             );
         }
+    }
+
+    /**
+     * 记下「这一帧刚激活」的格（条件气泡要补飞一枚地块图标）。
+     *
+     * 激活 = 银币解锁（固定格 / 随机格）或关卡胜利通过收地，两类都走这里。
+     * 同一格不重复记（`unlockedSnapshot` 的 diff 本来也不会重来，这里是双保险）；
+     * 观察窗从**最后一格**算起 ⇒ 同片区域一次解锁 2~3 格时，先记的那几格仍然有效。
+     */
+    private noteUnlockedForFlight(cellId: number): void {
+        if (this.unlockedFlightCells.includes(cellId)) return;
+        this.unlockedFlightCells.push(cellId);
+        this.unlockedFlightAt = Date.now();
+    }
+
+    /**
+     * 这一拍可以递给条件气泡的「刚解锁格」。
+     *
+     * 解锁回包 → 写盘 → 钱包刷新 → 状态派发 → 重渲染之间会隔几帧，所以不能当帧就扔；
+     * 超过 {@link TERRITORY_UNLOCK_FLIGHT_WINDOW_MS} 还没人消费（场上没有条件气泡 /
+     * 那颗气泡随解锁一起消失了）就丢掉，免得很久以后点开别的东西凭空飞一枚。
+     */
+    private unlockFlightCellsNow(): readonly number[] {
+        if (this.unlockedFlightCells.length === 0) return this.unlockedFlightCells;
+        if (Date.now() - this.unlockedFlightAt > TERRITORY_UNLOCK_FLIGHT_WINDOW_MS) {
+            this.unlockedFlightCells.length = 0;
+        }
+        return this.unlockedFlightCells;
     }
 
     /**
@@ -3665,6 +3918,9 @@ export class TerritoryMapView extends Component {
             const view = this.ensureStartView();
             const startCenter = this.cellCenter(startPoint);
             view.setMapPosition(startCenter.x, startCenter.y, 0);
+            // 章节入口开没开（open 表 refId=712，激活 1-9 才放开）。没开 ⇒ 气泡整颗不画，
+            // 建筑与气泡的点击也一起关掉（`interactive` 同时管两处，见 `TerritoryStationView`）。
+            const chapterEntryVisible = input.chapterEntryVisible !== false;
             view.render({
                 site: null,
                 icon: input.art.start,
@@ -3676,11 +3932,13 @@ export class TerritoryMapView extends Component {
                 // `renderLevelBubble` 给气泡节点挂的那颗 Button（`visible && content.interactive`）
                 // ⇒ 点建筑、点「章节」气泡都能进弹窗（「包括气泡部分」）。
                 chapterEntry: true,
-                interactive: input.pendingRandomResourceCells.length === 0,
+                interactive: chapterEntryVisible && input.pendingRandomResourceCells.length === 0,
                 // 初始点位也要有气泡，提示这里是「章节」入口。
                 // 底图走 `levelBubbleFrame`（已通关那张蓝 `frame_03`，未通关才是红）——
                 // 初始点从开局就属于玩家，不该跟"待挑战"的格子长得不一样。
-                levelBubble: TERRITORY_START_BUBBLE_TEXT,
+                // 未到 1-9 时文案给空串：`renderLevelBubble` 判 `text !== '' || pvpBadge` 才显形，
+                // 空串 ⇒ 气泡整颗收起（只藏 Label 会留下一块空胶囊底图）。
+                levelBubble: chapterEntryVisible ? TERRITORY_START_BUBBLE_TEXT : '',
                 levelBubbleFrame: input.art.levelBubbleFrame ?? null,
             });
         }
@@ -3777,10 +4035,18 @@ export class TerritoryMapView extends Component {
             const randomSilverRed = !isOpened && (randomShort.silver || (!isOpenable && !randomShort.stamina));
             // 上锁的随机格同样摘掉「银币图标 + 数量」（与站点格同一条口径）。
             const lockedRandom = lockCells.has(cellId);
+            // 四棵装饰树（69010~69013）不再「一格一棵」：同一张图在格内散落 1~3 棵、大小
+            // 0.95~1.1 随机，落点 / 颗数全部由 `cellId` 的确定性噪声给（见
+            // `model/TerritoryDecorationScatter`）。`icon` 照传 —— 视图拿它当几何尺子
+            // 与气泡锚点帧，只是它自己那张 `Sprite` 会被关掉。
+            const scatter = openedFrame && Number.isFinite(buildingId) && territoryUsesScatteredTree(buildingId)
+                ? territoryDecorationTrees(cellId)
+                : null;
             const content: ITerritoryStationRender = {
                 site: isOpened || isPending ? null : target,
                 // 没配 buildingId（或查不到帧）⇒ **不给建筑图**，只留绿色地块表现已开启。
                 icon: openedFrame,
+                scatter,
                 iconScale: isOpened && Number.isFinite(buildingId)
                     ? input.art.buildScales?.get(buildingId) ?? 1
                     : 1,

@@ -15,6 +15,7 @@ const MAIN_ROOT_PROGRESS = 0.3;
 
 interface IMainEntryParams {
     readonly initialTab?: number | 'territory' | 'world';
+    readonly reopenRankMatch?: boolean;
     /**
      * 章节局结算返回时带上的「回来先看哪一格」+ 它所属章节。
      *
@@ -42,6 +43,7 @@ export class ProcedureMain extends ProcedureBase {
     /** 当前主界面节点实例（登录预加载阶段提前挂载，切出时销毁）。 */
     private mainNode: Node | null = null;
     private mainComposition: MainTabsComposition | null = null;
+    private reopenRankMatch = false;
 
     /** 无登录图遮挡的返回流程：保持节点激活以准备首屏，正式进入时再显示。 */
     private mainOpacity: UIOpacity | null = null;
@@ -61,6 +63,7 @@ export class ProcedureMain extends ProcedureBase {
 
             node = instantiate(prefab);
             this.mainNode = node;
+            this.reopenRankMatch = params?.reopenRankMatch === true;
             const tabHost = node.getComponent(MainTabHost);
             if (tabHost && params && params.initialTab !== undefined) {
                 // 章节战斗结束回到主城地图；领地已成为底部主 tab。
@@ -120,6 +123,10 @@ export class ProcedureMain extends ProcedureBase {
         if (launchUi) launchUi.release();
         const tabHost = this.mainNode ? this.mainNode.getComponent(MainTabHost) : null;
         if (tabHost) tabHost.activateBackgroundWarmup();
+        if (this.reopenRankMatch) {
+            this.reopenRankMatch = false;
+            this.mainComposition?.reopenRankMatch();
+        }
         void AudioMgr.instance.playMusic(GAME_AUDIO.chapterMusic);
         this.log('进入主界面流程');
     }
@@ -129,6 +136,7 @@ export class ProcedureMain extends ProcedureBase {
         const composition = this.mainComposition;
         const node = this.mainNode;
         this.mainComposition = null;
+        this.reopenRankMatch = false;
         this.mainNode = null;
         this.mainOpacity = null;
         try { composition?.dispose(); }

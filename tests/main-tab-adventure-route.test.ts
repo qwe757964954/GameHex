@@ -43,12 +43,16 @@ test('冒险预制体复用公共资源栏，按序显示五张卡片及最多�
     const barMeta = JSON.parse(readFileSync(assetUrl('ui/common/ResBar.prefab.meta'), 'utf8'));
     const bar = records.find(record => record.__type__ === 'cc.PrefabInfo' && record.asset?.__uuid__ === barMeta.uuid);
     const barNode = records[bar.root.__id__];
-    const header = records[barNode._parent.__id__];
-    assert.equal(header._name, 'ResourceHeader');
-    const widget = header._components.map(ref => records[ref.__id__]).find(record => record.__type__ === 'cc.Widget');
-    assert.equal(widget._alignFlags, 9, '资源栏容器贴左上角');
+    // 2026-12 结构：资源栏不再套 `ResourceHeader` 容器节点，实例直接挂在页面根下，
+    // 贴左上角改由**实例属性覆盖**把 ResBar 自己的 Widget 对齐标记改掉。
+    const root = records[barNode._parent.__id__];
+    assert.equal(root._name, 'AdventurePage', '资源栏实例直接挂在页面根下');
     const barOverrides = records[bar.instance.__id__].propertyOverrides.map(ref => records[ref.__id__]);
-    assert.equal(barOverrides.find(override => override.propertyPath[0] === 'resKeys')?.value, 'gold,gem,end');
+    const overrideOf = path => barOverrides.find(override => override.propertyPath[0] === path)?.value;
+    assert.equal(overrideOf('_alignFlags'), 9, '资源栏贴左上角（实例覆盖 Widget 对齐标记）');
+    assert.equal(typeof overrideOf('_left'), 'number', '左偏移由实例覆盖给定');
+    assert.equal(typeof overrideOf('_top'), 'number', '上偏移由实例覆盖给定');
+    assert.equal(overrideOf('resKeys'), 'gold,gem,end');
     const cardRefs = records.find(record => record.__type__ === 'cc.Node' && record._name === 'Cards')._children;
     const children = node => node._children.map(ref => records[ref.__id__]);
     const component = (node, name: string) => node._components.map(ref => records[ref.__id__])
@@ -70,7 +74,7 @@ test('领地格 = 主城页（内嵌领地图），章节 HUD 由主城顶栏替
     // 主城嵌入 map-only 页面，并在激活前注入资源。
     const composition = readFileSync('assets/script/app/bootstrap/main/MainPageComposition.ts', 'utf8');
     assert.match(composition, /getComponentInChildren\(MainTerritoryMap\)/);
-    assert.match(composition, /territory\.initialize\(entry\.controller\.resources, entry\.saveOwner\)/);
+    assert.match(composition, /territory\.initialize\(entry\.resources, entry\.saveOwner\)/, '页面作用域资源直接取自 TerritoryEntry');
     const tabs = readFileSync('assets/script/app/bootstrap/main/MainTabsComposition.ts', 'utf8');
     assert.ok(tabs.indexOf('new MainPageComposition') < tabs.indexOf('this.host.mountPage(node)'),
         '展示资源和业务控制器必须在页面激活前组装');
@@ -97,8 +101,11 @@ test('territory stations open details and start a table-driven local PVE battle'
     assert.doesNotMatch(page, /FALLBACK_CHAPTERS/, '页面不许再自带一份兜底章节');
     assert.match(model, /switchChapter/);
     assert.match(model, /territoryChapterCompletion/);
-    // 按钮可用性改由 HUD 渲染数据表达（原来是直接写 `next.interactable`）。
-    assert.match(model, /nextEnabled: hasNextChapter && completion\.complete/);
+    // 按钮可用性改由 HUD 渲染数据表达（原来是直接写 `next.interactable`）；
+    // 2026-12 起 HUD 组装抽到 `TerritoryProjection.buildTerritoryHud`（纯函数），断言跟着搬家。
+    const projection = readFileSync(
+        new URL('../assets/script/app/territory/application/TerritoryProjection.ts', import.meta.url), 'utf8');
+    assert.match(projection, /nextEnabled: hasNextChapter && completion\.complete/);
     // 🔴 2026-11-04 用户口径：通关 = 通过本章最后一个首领关卡（异步据点不参与）。
     //   这两条必须同时在：判据由纯函数给（`chapterFinalBossCell`），模型拿它覆盖
     //   「占领率满 = 通关」的老结论 —— 少任何一半，HUD 的下一章按钮和切章闸门就会打架。
@@ -120,31 +127,37 @@ test('territory stations open details and start a table-driven local PVE battle'
     assert.match(page, /ProcedureManager\.navigate\(GameRoute\.Matching/);
     assert.match(page, /commitBattleNav/);
     assert.doesNotMatch(page, /next\.interactable = /, '按钮可用性只从 HUD 数据来');
-    // 导航数据由模型组装。
+    // 导航数据由模型组装。2026-12：`enemyCardIds` / `waves` 不再用 `flatMap` 一把展开，
+    // 改成显式循环（跳过没配 `pvpCardId` 的条目），断言跟着落到循环内的取值与入参字段。
     assert.match(model, /levelId: stage\.levelId/);
-    assert.match(model, /enemyCardIds: stage\.enemies\.flatMap/);
+    assert.match(model, /const enemyCardIds: number\[\] = \[\];/);
+    assert.match(model, /stage\.enemies\[i\]\.pvpCardId/);
     assert.match(model, /mode: stage\.mode/);
-    assert.match(model, /waves: stage\.waves\.flatMap/);
+    assert.match(model, /const waves: ITerritoryBattleNavParams\['waves'\]\[number\]\[\] = \[\];/);
+    assert.match(model, /waves\.push\(\{/);
+    assert.match(model, /enemyCardIds,\s*\r?\n\s*enemyTeamCardIds: stage\.enemyTeamCardIds,/);
+    assert.match(model, /waves,\s*\r?\n\s*\}, battle, approach, battleParams\)/);
     assert.match(model, /territoryCellId: site\.cellId/);
     assert.match(adapter, /this\.store\.beginBattle/);
     assert.match(model, /progress\.startExplore/);
-    // 地图 JSON 背景缺省时（chapter_01~04 的background 都是空串）回落到默认图 zdbg1。
-    // ⚠️ zdbg1 在 `image/` **根目录**、不在 `image/territory/` ⇒ 必须走 `ART_ROOT`；
-    //    按 `TERRITORY_ART_ROOT` 拼会报 `Bundle resources doesn't contain image/territory/zdbg1`
-    //    ——**不是 404**，极易误判成「美术没交图」（2026-10-10 换图时踩过）。
-    assert.match(assets, /spriteFramePath\(ART_ROOT, DEFAULT_TERRITORY_BG_NAME\)/);
-    assert.match(assets, /const DEFAULT_TERRITORY_BG_NAME = 'zdbg1'/);
-    assert.ok(existsSync(assetUrl('image/zdbg1.jpg')),
-        '★默认底图 zdbg1 必须在 image/ 根目录（ART_ROOT）下');
+    // 地图 JSON 背景缺省时（chapter_01~04 的 background 都是空串）回落到**卡通深海底图**
+    // （2026-12-10 换海面；v3 换成纯色块版 `bg_sea_dark_flat_2500`）。它在 `image/territory/sea/` 下
+    // ⇒ 必须走 `TERRITORY_SEA_ART_ROOT`；只写 `image/territory/xxx` 或 `ART_ROOT` 拼都会报
+    // `Bundle resources doesn't contain …` ——**不是 404**，极易误判成「美术没交图」。
+    assert.match(assets, /spriteFramePath\(TERRITORY_SEA_ART_ROOT, DEFAULT_TERRITORY_BG_NAME\)/);
+    assert.match(assets, /const DEFAULT_TERRITORY_BG_NAME = 'bg_sea_dark_flat_2500'/);
+    assert.ok(existsSync(assetUrl('image/territory/sea/bg_sea_dark_flat_2500.png')),
+        '★默认底图必须在 image/territory/sea/ 下（TERRITORY_SEA_ART_ROOT）');
     assert.match(assets, /spriteFramePath\(BUILDING_ART_ROOT, 'img_land_02'\)/);
     assert.match(game, /requestedEnemyCards/);
     assert.match(game, /baseConfig\.enemyDeck\.filter/);
     assert.match(game, /buildZCClientCombatConfig/);
     assert.doesNotMatch(game, /pve\.hpRate|pve\.attackRate/, '正式战斗倍率由服务端构筑，不叠加本地关卡倍率');
-    assert.match(game, /pve\?\.mode === 'defence'/);
-    assert.match(game, /pveDefence\?\.waves\.length/);
+    // 2026-12：模式字符串改成枚举 `ZCGameEntryMode.Defence`，防守波次改判 `waves.length > 0`。
+    assert.match(game, /pve\.mode === ZCGameEntryMode\.Defence/);
+    assert.match(game, /pveDefence\.waves\.length > 0/);
     assert.match(model, /playerCount: TERRITORY_DEFAULT_PLAYER_COUNT/);
-    assert.match(game, /params\?\.pve\?\.playerCount/);
+    assert.match(game, /params\.pve \? params\.pve\.playerCount : undefined/);
     assert.ok(existsSync(assetUrl('image/buildings/hex_nor.png')));
 });
 

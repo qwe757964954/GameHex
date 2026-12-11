@@ -46,6 +46,8 @@ export type TerritoryExploreCheck =
  */
 export class TerritoryProgress {
     private readonly owned = new Set<number>();
+    /** 本章内服务端确认翻开过的格。旧档、探索结算和区域通关扩散不会写入。 */
+    private readonly confirmedOpened = new Set<number>();
     /**
      * **服务端快照确认**的通关格（`passCells` 原样），不含本地结算 / 旧档残留。
      *
@@ -138,7 +140,7 @@ export class TerritoryProgress {
      */
     applyServerState(
         state: { readonly unlockCells: readonly number[]; readonly passCells: readonly number[] },
-        options?: { readonly replaceUnlocks?: boolean },
+        options?: { readonly replaceUnlocks?: boolean; readonly preserveUnlocks?: readonly number[] },
     ): number[] {
         const total = this.map.rows * this.map.columns;
         const validCell = (cell: unknown): cell is number =>
@@ -149,6 +151,7 @@ export class TerritoryProgress {
             if (!validCell(cell)) continue;
             // 服务端确认通关的，无条件记入权威集合（本地是否已 owned 都算确认过）。
             this.serverOwned.add(cell);
+            this.confirmOpenedCell(cell);
             if (this.owned.has(cell)) continue;
             // 服务端说通关了 ⇒ 本地视为已占领（探索中的那格直接被占，无需等settle）。
             this.explorations.delete(cell);
@@ -160,8 +163,11 @@ export class TerritoryProgress {
         if (options?.replaceUnlocks && state.unlockCells.length > 0) this.unlockable.clear();
         for (const cell of state.unlockCells) {
             if (!validCell(cell)) continue;
+            this.confirmOpenedCell(cell);
             this.unlockable.add(cell);
         }
+        // 首份快照可能比刚完成的写请求旧。保留展示态，确认数量仍只从服务端列出的格记账。
+        for (const cell of options?.preserveUnlocks ?? []) this.unlockable.add(cell);
         return added.sort((a, b) => a - b);
     }
 
@@ -178,6 +184,14 @@ export class TerritoryProgress {
     /** 仅服务端快照或成功的解锁回包能确认此状态；固定资源点据此判断是否已领取。 */
     isCellUnlocked(cellId: number): boolean {
         return this.unlockable.has(cellId);
+    }
+
+    get confirmedOpenedCellCount(): number {
+        return this.confirmedOpened.size;
+    }
+
+    private confirmOpenedCell(cellId: number): void {
+        if (cellId !== this.map.startCellId) this.confirmedOpened.add(cellId);
     }
 
     /** 将当前已占领格与已解锁格收集到指定的 Set 中，避免外部分配多个中间排序数组。 */
@@ -203,7 +217,10 @@ export class TerritoryProgress {
      */
     markServerStateKnown(known = true): void {
         this.serverStateKnownFlag = known;
-        if (!known) this.unlockable.clear();
+        if (!known) {
+            this.unlockable.clear();
+            this.confirmedOpened.clear();
+        }
     }
 
     /**
@@ -211,9 +228,7 @@ export class TerritoryProgress {
      * 服务端返回 `succ=1` 之后才调 —— **不乐观更新**。
      */
     markCellUnlocked(cellId: number): void {
-        if (Number.isInteger(cellId) && cellId >= 0 && cellId < this.map.rows * this.map.columns) {
-            this.unlockable.add(cellId);
-        }
+        this.markCellsUnlocked([cellId]);
     }
 
     /**
@@ -225,15 +240,17 @@ export class TerritoryProgress {
      * 把同区域的一起解锁。实机日志：请求 `cellId:327`、回包 `cellId:[327, 328]`。
      * 只记请求的那一格 ⇒ 同区域其余格在界面上仍是锁态，玩家以为要一格格点。
      *
-     * @param cellIds 服务端回的格子清单；空数组时**什么都不做**（不退回请求格——
-     * 记账必须以服务端为准，客户端替它猜会把没解锁的格也标成可点）。
+     * @param cellIds 服务端回的格子清单。
+     * @param fallbackCellId 旧流程的展示回退格，回包未列出时不计入累计翻开数。
      * @returns 实际新增解锁的格子（升序），供调用方决定要不要刷新/ 写盘。
      */
-    markCellsUnlocked(cellIds: readonly number[]): number[] {
+    markCellsUnlocked(cellIds: readonly number[], fallbackCellId?: number): number[] {
         const total = this.map.rows * this.map.columns;
         const added: number[] = [];
-        for (const cell of cellIds) {
+        const cells = cellIds.length || fallbackCellId === undefined ? cellIds : [fallbackCellId];
+        for (const cell of cells) {
             if (!Number.isInteger(cell) || cell < 0 || cell >= total) continue;
+            if (cellIds.length) this.confirmOpenedCell(cell);
             if (this.unlockable.has(cell)) continue;
             this.unlockable.add(cell);
             added.push(cell);
@@ -246,6 +263,7 @@ export class TerritoryProgress {
      */
     markCellPassed(cellId: number): void {
         if (!Number.isInteger(cellId) || cellId < 0 || cellId >= this.map.rows * this.map.columns) return;
+        this.confirmOpenedCell(cellId);
         this.explorations.delete(cellId);
         this.disabled.delete(cellId);
         this.owned.add(cellId);
@@ -405,6 +423,12 @@ export class TerritoryProgress {
         if (this.prerequisiteBlockers(cellId).length) {
             return { ok: false, reason: TERRITORY_TEXTS.prerequisiteNotOwned };
         }
+        const requiredOpenedCellCount = this.openedCellCountBlocker(cellId);
+        if (requiredOpenedCellCount !== undefined) {
+            return { ok: false, reason: TERRITORY_TEXTS.openedCellCountNotEnough(
+                this.confirmedOpenedCellCount, requiredOpenedCellCount,
+            ) };
+        }
         if (!Number.isFinite(combatPower) || combatPower < unlock.combatPower) {
             return { ok: false, reason: TERRITORY_TEXTS.combatPowerNotEnough };
         }
@@ -454,6 +478,13 @@ export class TerritoryProgress {
             }
         }
         return claimed.sort((a, b) => a - b);
+    }
+
+    snapshot(): TerritoryProgress {
+        const snapshot = new TerritoryProgress(this.map, this.toJSON());
+        snapshot.serverStateKnownFlag = this.serverStateKnownFlag;
+        for (const cell of this.confirmedOpened) snapshot.confirmedOpened.add(cell);
+        return snapshot;
     }
 
     toJSON(): TerritoryProgressData {
@@ -557,15 +588,18 @@ export class TerritoryProgress {
     /**
      * 这一格是不是「被前置卡住」—— **显示侧的唯一口径**（`siteOpenableCells` 排除、`lockBlockedCells` 纳入）。
      *
-     * 两个来源取并集：
-     * ① {@link prerequisiteBlockers}：前置关卡没打通 / 前置格根本还没开；
-     * ② {@link unclaimedFixedPrerequisites}：前置宝箱解锁了却没点开（服务端已算完成）。
-     *
-     * 与 {@link checkUnlock} 的**拦截**口径不是同一条：②只影响画法，不拦点击。
+     * 前置格未完成和累计数量不足都拦截解锁。前置宝箱已解锁但未领奖只显示锁标。
      */
     isPrerequisitePending(cellId: number): boolean {
         return this.prerequisiteBlockers(cellId).length > 0
+            || this.openedCellCountBlocker(cellId) !== undefined
             || this.unclaimedFixedPrerequisites(cellId).length > 0;
+    }
+
+    private openedCellCountBlocker(cellId: number): number | undefined {
+        const required = this.siteForCell(cellId)?.unlock.requiredOpenedCellCount;
+        return required !== undefined && !this.isCellUnlocked(cellId)
+            && this.confirmedOpenedCellCount < required ? required : undefined;
     }
 
     /**

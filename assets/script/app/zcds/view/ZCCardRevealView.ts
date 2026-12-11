@@ -169,7 +169,7 @@ export class ZCCardRevealView extends Component {
         this.hasLuckText = reveal.luckText !== '';
         this.setSprite(this.luckSprite, this.hasLuckText ? this.luckTextFrameForTier(reveal.tier) : null);
         if (this.nameLabel) {
-            if (this.nameLabel.string !== reveal.cardName) this.nameLabel.string = reveal.cardName;
+            this.nameLabel.string = reveal.cardName;
             //  enabled 必须绝对赋值：节点来自对象池，复用回来时上一次的 enabled=false 会残留
             // （只表现为「卡牌时有时无」）。淡出由根节点 UIOpacity 承担，卡名颜色固定白。
             this.nameLabel.enabled = reveal.cardName !== '';
@@ -198,7 +198,7 @@ export class ZCCardRevealView extends Component {
 
     private setSprite(sprite: Sprite | null, frame: SpriteFrame | null): void {
         if (!sprite) return;
-        if (sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
+        sprite.spriteFrame = frame;
         sprite.enabled = frame !== null;
     }
 

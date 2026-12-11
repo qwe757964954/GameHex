@@ -251,7 +251,7 @@ test('视图：prefab 被外部回滚到旧版时软降级，不抛错、进度�
     const view = body(VIEW);
     assert.match(view, /getChildByName\('BadgePercent'\)/);
     assert.match(view, /percentNode \? percentNode\.getComponent\(Label\) : null/);
-    assert.match(view, /if \(this\.percentLabel && this\.percentLabel\.string !== text\)/);
+    assert.match(view, /if \(this\.percentLabel\) this\.percentLabel\.string = `\$\{Math\.round\(ratio \* 100\)\}%`;/);
     // 卡框是新加的节点：旧 prefab 没有它也不许抛（发奖不能被打断）
     assert.match(view, /getChildByName\('BadgeCard'\)/);
     assert.match(view, /cardNode \? cardNode\.getComponent\(Sprite\) : null/);
@@ -278,9 +278,9 @@ test('★ 视图：一律 left = -width/2，不再有「碎片图 + 条」的水
 
 test('★ 视图：卡框按品级换图；卡面为空只关卡面（卡框留着），卡框缺图保留默认', () => {
     const view = body(VIEW);
-    assert.match(view, /this\.cardSprite && art\.card && this\.cardSprite\.spriteFrame !== art\.card/,
+    assert.match(view, /if \(this\.cardSprite && art\.card\)/,
         '卡框有图才换，缺图保留 prefab 的默认框（清成透明会剩一张空牌）');
-    assert.match(view, /this\.iconNode\.active !== hasIcon/, '卡面为空 ⇒ 只关 BadgeIcon');
+    assert.match(view, /this\.iconNode\.active = art\.icon !== null/, '卡面为空 ⇒ 只关 BadgeIcon');
     assert.match(view, /this\.applyArt\(next\.art\)/, '起播时先贴卡面 / 卡框，再写这一帧');
 });
 

@@ -1,5 +1,6 @@
 import type { Material, Prefab, SpriteFrame } from 'cc';
 import type { TerritoryMonsterBoxAuraKey } from '../model/TerritoryMonsterBoxAura';
+import type { ITerritorySeaWaveArt } from './TerritorySeaWavesView';
 
 /** 领地地图表现层所需预制体、帧贴图、材质与体型表。 */
 export interface ITerritoryMapArt {
@@ -9,6 +10,13 @@ export interface ITerritoryMapArt {
     readonly heroPrefabSizes?: ReadonlyMap<number, number>;
     readonly monsterOutlineMaterial?: Material | null;
     readonly background: SpriteFrame | null;
+    /**
+     * 海面波光两层（大波浪 / 细碎波光）+ UV 滚动 effect，叠在 {@link background} 之上。
+     *
+     * 可选：老夹具与只关心站点渲染的用例不写它 ⇒ 只有静态底图，逐像素与引入海面之前一致。
+     * 缺帧 / 缺 effect 时 `TerritorySeaWavesView` 只藏那一层，不阻断地图。
+     */
+    readonly seaWaves?: ITerritorySeaWaveArt | null;
     /** 未通关格橙色台面（128×126）。 */
     readonly tileLocked: SpriteFrame | null;
     /** 已通关格草地台面（128×126）。 */
@@ -49,4 +57,14 @@ export interface ITerritoryMapArt {
     readonly patrolChestOpenFrames?: ReadonlyMap<number, SpriteFrame | null>;
     readonly patrolChestIconScale?: number;
     readonly patrolChestAuras?: ReadonlyMap<TerritoryMonsterBoxAuraKey, Prefab>;
+    /**
+     * 锁住地块头顶那颗「解锁条件」气泡（`ui/territory/TerritoryConditionBubble.prefab`）。
+     *
+     * 2026-12-11 第 186 批：用户口径「不要现在的进度条了」—— 182d 那条九宫格进度条整层撤掉，
+     * 条件统一走这颗水滴气泡（地块 icon + 数字，没有进度底；达成只画对号）。
+     * 由 `model/TerritoryConditionBubble` 决定挂哪几格、显示多少；缺这张预制时视图整层不画。
+     */
+    readonly conditionBubblePrefab?: Prefab | null;
+    /** 条件气泡达成后那颗居中对号（`image/territory/icon_gou`）。 */
+    readonly conditionBubbleCheckFrame?: SpriteFrame | null;
 }

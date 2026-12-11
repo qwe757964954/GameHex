@@ -1,12 +1,10 @@
 /**
  * 商城版面表。引擎无关，构建器和单测都直接 import；美术清单见 `tests/fixtures/store-section-layout.ts`。
  *
- * FGUI 真源是 `主界面_商店/组件/组件_商店_界面.xml`：一条长滚动，外壳
- * `Store` + 5 个独立分段 prefab，顺序与外壳 list 的 item 一致。
- * 分段高度按段内 list 的实际内容计算，不能直接取设计稿里的占位尺寸。
+ * Store.prefab 将五个独立分段放进「特卖」与「基础」两组，页面直接使用绑定后的版面。
  */
 
-// 分段版面。key 顺序即外壳 list 的 item 顺序。
+// 分段配置，显示分组由 Store.prefab 决定。
 export enum StoreSectionKey {
     Gem = 'gem',
     Gift = 'gift',
@@ -29,12 +27,12 @@ export interface IStoreSection {
     readonly lineGap: number;
 }
 
-/** 三列网格分段排版常量（STORE_SECTIONS 由此派生）。 */
+/** 网格分段排版常量（STORE_SECTIONS 由此派生）。 */
 const STORE_GRID = {
-    /** FGUI 段内 `list lineGap`：元宝页 20，铜钱/杂货页 10。 */
-    lineGap: { gold: 20, silver: 10, goods: 10 } as Readonly<Record<string, number>>,
-    /** 三列网格段的行数（STORE_SECTIONS[].rows 由此派生）。 */
-    rows: { gold: 2, silver: 2, goods: 3 } as Readonly<Record<string, number>>,
+    /** 网格分段行距（px）。 */
+    lineGap: { gold: 16, silver: 0, goods: 12 } as Readonly<Record<string, number>>,
+    /** 网格段的行数（STORE_SECTIONS[].rows 由此派生）。 */
+    rows: { gold: 2, silver: 1, goods: 3 } as Readonly<Record<string, number>>,
 } as const;
 
 /** 分段列表。gem/gift 不走三列网格，行数为 0。 */
@@ -47,7 +45,7 @@ export const STORE_SECTIONS: readonly IStoreSection[] = [
 ] as const;
 
 /**
- * 段键 → 段配置的索引。`STORE_SECTIONS` 仍是版面顺序的唯一真源，这张表由它派生。
+ * 段键 → 段配置的索引，由 `STORE_SECTIONS` 派生。
  */
 const STORE_SECTION_BY_KEY: Readonly<Record<StoreSectionKey, IStoreSection>> = Object.freeze(
     STORE_SECTIONS.reduce(

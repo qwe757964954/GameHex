@@ -34,6 +34,7 @@ protected _RefMgrbigmapStamina:RefMgrbigmapStaminaBase<IRefbigmapStamina>;
 protected _RefMgrbigmapWorld:RefMgrbigmapWorldBase<IRefbigmapWorld>;
 protected _RefMgrbigNum:RefMgrbigNumBase<IRefbigNum>;
 protected _RefMgrbuild:RefMgrbuildBase<IRefbuild>;
+protected _RefMgrbuildSkin:RefMgrbuildSkinBase<IRefbuildSkin>;
 protected _RefMgrcampProduceBuffId:RefMgrcampProduceBuffIdBase<IRefcampProduceBuffId>;
 protected _RefMgrcardLevelUp:RefMgrcardLevelUpBase<IRefcardLevelUp>;
 protected _RefMgrcardUiArtCamp:RefMgrcardUiArtCampBase<IRefcardUiArtCamp>;
@@ -53,9 +54,9 @@ protected _RefMgrequip:RefMgrequipBase<IRefequip>;
 protected _RefMgrequipLevel:RefMgrequipLevelBase<IRefequipLevel>;
 protected _RefMgrequipLib:RefMgrequipLibBase<IRefequipLib>;
 protected _RefMgrequipRank:RefMgrequipRankBase<IRefequipRank>;
-protected _RefMgrequipResonance:RefMgrequipResonanceBase<IRefequipResonance>;
 protected _RefMgrequipType:RefMgrequipTypeBase<IRefequipType>;
 protected _RefMgrfirstRechargeNew:RefMgrfirstRechargeNewBase<IReffirstRechargeNew>;
+protected _RefMgrfirstRechargeShop:RefMgrfirstRechargeShopBase<IReffirstRechargeShop>;
 protected _RefMgrgameConfig:RefMgrgameConfigBase<IRefgameConfig>;
 protected _RefMgrgem:RefMgrgemBase<IRefgem>;
 protected _RefMgrgemAttribute:RefMgrgemAttributeBase<IRefgemAttribute>;
@@ -93,6 +94,10 @@ protected _RefMgrlevelFirstPassReward:RefMgrlevelFirstPassRewardBase<IReflevelFi
 protected _RefMgrlevelInfo:RefMgrlevelInfoBase<IReflevelInfo>;
 protected _RefMgrlevelMapGrideReward:RefMgrlevelMapGrideRewardBase<IReflevelMapGrideReward>;
 protected _RefMgrlottery:RefMgrlotteryBase<IReflottery>;
+protected _RefMgrlotteryshop1:RefMgrlotteryshop1Base<IReflotteryshop1>;
+protected _RefMgrlotteryshop2:RefMgrlotteryshop2Base<IReflotteryshop2>;
+protected _RefMgrlotteryshop3:RefMgrlotteryshop3Base<IReflotteryshop3>;
+protected _RefMgrlotteryshop4:RefMgrlotteryshop4Base<IReflotteryshop4>;
 protected _RefMgrlotterytask:RefMgrlotterytaskBase<IReflotterytask>;
 protected _RefMgrmapconfig:RefMgrmapconfigBase<IRefmapconfig>;
 protected _RefMgrmapTerrian:RefMgrmapTerrianBase<IRefmapTerrian>;
@@ -101,20 +106,19 @@ protected _RefMgrmineLevelUp:RefMgrmineLevelUpBase<IRefmineLevelUp>;
 protected _RefMgrmL:RefMgrmLBase<IRefmL>;
 protected _RefMgrmonster:RefMgrmonsterBase<IRefmonster>;
 protected _RefMgrmonsterBox:RefMgrmonsterBoxBase<IRefmonsterBox>;
+protected _RefMgrmonsterBoxRescue:RefMgrmonsterBoxRescueBase<IRefmonsterBoxRescue>;
 protected _RefMgrmonsterCard:RefMgrmonsterCardBase<IRefmonsterCard>;
 protected _RefMgrmonsterSkillType:RefMgrmonsterSkillTypeBase<IRefmonsterSkillType>;
 protected _RefMgrmonthCardActPlan:RefMgrmonthCardActPlanBase<IRefmonthCardActPlan>;
 protected _RefMgrneutralEnhanceGate:RefMgrneutralEnhanceGateBase<IRefneutralEnhanceGate>;
 protected _RefMgrneutralResourceGroup:RefMgrneutralResourceGroupBase<IRefneutralResourceGroup>;
 protected _RefMgrnewTreasureBoxConfig:RefMgrnewTreasureBoxConfigBase<IRefnewTreasureBoxConfig>;
-protected _RefMgrnewTreasureBoxQueueConfig:RefMgrnewTreasureBoxQueueConfigBase<IRefnewTreasureBoxQueueConfig>;
 protected _RefMgrnpcTeam:RefMgrnpcTeamBase<IRefnpcTeam>;
 protected _RefMgropen:RefMgropenBase<IRefopen>;
 protected _RefMgropenGridReward:RefMgropenGridRewardBase<IRefopenGridReward>;
 protected _RefMgrpayChannel:RefMgrpayChannelBase<IRefpayChannel>;
 protected _RefMgrplotCard:RefMgrplotCardBase<IRefplotCard>;
 protected _RefMgrpvpArtifact:RefMgrpvpArtifactBase<IRefpvpArtifact>;
-protected _RefMgrpvpArtifactAscend:RefMgrpvpArtifactAscendBase<IRefpvpArtifactAscend>;
 protected _RefMgrpvpAttrMap:RefMgrpvpAttrMapBase<IRefpvpAttrMap>;
 protected _RefMgrpvpBond:RefMgrpvpBondBase<IRefpvpBond>;
 protected _RefMgrpvpCard:RefMgrpvpCardBase<IRefpvpCard>;
@@ -138,6 +142,13 @@ protected _RefMgrpvpUnitGrowth:RefMgrpvpUnitGrowthBase<IRefpvpUnitGrowth>;
 protected _RefMgrpvpWall:RefMgrpvpWallBase<IRefpvpWall>;
 protected _RefMgrpvpWallSkillLevel:RefMgrpvpWallSkillLevelBase<IRefpvpWallSkillLevel>;
 protected _RefMgrpvpWallType:RefMgrpvpWallTypeBase<IRefpvpWallType>;
+protected _RefMgrqingShen:RefMgrqingShenBase<IRefqingShen>;
+protected _RefMgrrankDailyReward:RefMgrrankDailyRewardBase<IRefrankDailyReward>;
+protected _RefMgrrankGlobal:RefMgrrankGlobalBase<IRefrankGlobal>;
+protected _RefMgrrankGrade:RefMgrrankGradeBase<IRefrankGrade>;
+protected _RefMgrrankSeasonReward:RefMgrrankSeasonRewardBase<IRefrankSeasonReward>;
+protected _RefMgrrankShop:RefMgrrankShopBase<IRefrankShop>;
+protected _RefMgrrechargeContinuityGift:RefMgrrechargeContinuityGiftBase<IRefrechargeContinuityGift>;
 protected _RefMgrrechargeDaily:RefMgrrechargeDailyBase<IRefrechargeDaily>;
 protected _RefMgrrechargeGiftActPlan:RefMgrrechargeGiftActPlanBase<IRefrechargeGiftActPlan>;
 protected _RefMgrrefToCodeEnum:RefMgrrefToCodeEnumBase<IRefrefToCodeEnum>;
@@ -149,6 +160,10 @@ protected _RefMgrsevenDayShop:RefMgrsevenDayShopBase<IRefsevenDayShop>;
 protected _RefMgrsevenDayTask:RefMgrsevenDayTaskBase<IRefsevenDayTask>;
 protected _RefMgrshare:RefMgrshareBase<IRefshare>;
 protected _RefMgrshiMengBattleConfig:RefMgrshiMengBattleConfigBase<IRefshiMengBattleConfig>;
+protected _RefMgrshopDailyPool:RefMgrshopDailyPoolBase<IRefshopDailyPool>;
+protected _RefMgrshopDailySlot:RefMgrshopDailySlotBase<IRefshopDailySlot>;
+protected _RefMgrshopSpecialPack:RefMgrshopSpecialPackBase<IRefshopSpecialPack>;
+protected _RefMgrshopUniversalCard:RefMgrshopUniversalCardBase<IRefshopUniversalCard>;
 protected _RefMgrsigninTask:RefMgrsigninTaskBase<IRefsigninTask>;
 protected _RefMgrskillAdditionBuff:RefMgrskillAdditionBuffBase<IRefskillAdditionBuff>;
 protected _RefMgrskillAttr:RefMgrskillAttrBase<IRefskillAttr>;
@@ -165,10 +180,12 @@ protected _RefMgrskillView:RefMgrskillViewBase<IRefskillView>;
 protected _RefMgrskin:RefMgrskinBase<IRefskin>;
 protected _RefMgrspiritAnimal:RefMgrspiritAnimalBase<IRefspiritAnimal>;
 protected _RefMgrspiritAnimalType:RefMgrspiritAnimalTypeBase<IRefspiritAnimalType>;
+protected _RefMgrswjjShop:RefMgrswjjShopBase<IRefswjjShop>;
 protected _RefMgrtaskMain:RefMgrtaskMainBase<IReftaskMain>;
 protected _RefMgrtaskType:RefMgrtaskTypeBase<IReftaskType>;
 protected _RefMgrtaskUnion:RefMgrtaskUnionBase<IReftaskUnion>;
 protected _RefMgrtaskUnionProgress:RefMgrtaskUnionProgressBase<IReftaskUnionProgress>;
+protected _RefMgrterritoryPreview:RefMgrterritoryPreviewBase<IRefterritoryPreview>;
 protected _RefMgrtowerDefence:RefMgrtowerDefenceBase<IReftowerDefence>;
 protected _RefMgrtowerGrade:RefMgrtowerGradeBase<IReftowerGrade>;
 protected _RefMgrtowerLevel:RefMgrtowerLevelBase<IReftowerLevel>;
@@ -214,6 +231,7 @@ get RefMgrbigmapStamina(){if(!this._RefMgrbigmapStamina){this._RefMgrbigmapStami
 get RefMgrbigmapWorld(){if(!this._RefMgrbigmapWorld){this._RefMgrbigmapWorld=new RefMgrbigmapWorldBase<IRefbigmapWorld>()}return this._RefMgrbigmapWorld}
 get RefMgrbigNum(){if(!this._RefMgrbigNum){this._RefMgrbigNum=new RefMgrbigNumBase<IRefbigNum>()}return this._RefMgrbigNum}
 get RefMgrbuild(){if(!this._RefMgrbuild){this._RefMgrbuild=new RefMgrbuildBase<IRefbuild>()}return this._RefMgrbuild}
+get RefMgrbuildSkin(){if(!this._RefMgrbuildSkin){this._RefMgrbuildSkin=new RefMgrbuildSkinBase<IRefbuildSkin>()}return this._RefMgrbuildSkin}
 get RefMgrcampProduceBuffId(){if(!this._RefMgrcampProduceBuffId){this._RefMgrcampProduceBuffId=new RefMgrcampProduceBuffIdBase<IRefcampProduceBuffId>()}return this._RefMgrcampProduceBuffId}
 get RefMgrcardLevelUp(){if(!this._RefMgrcardLevelUp){this._RefMgrcardLevelUp=new RefMgrcardLevelUpBase<IRefcardLevelUp>()}return this._RefMgrcardLevelUp}
 get RefMgrcardUiArtCamp(){if(!this._RefMgrcardUiArtCamp){this._RefMgrcardUiArtCamp=new RefMgrcardUiArtCampBase<IRefcardUiArtCamp>()}return this._RefMgrcardUiArtCamp}
@@ -233,9 +251,9 @@ get RefMgrequip(){if(!this._RefMgrequip){this._RefMgrequip=new RefMgrequipBase<I
 get RefMgrequipLevel(){if(!this._RefMgrequipLevel){this._RefMgrequipLevel=new RefMgrequipLevelBase<IRefequipLevel>()}return this._RefMgrequipLevel}
 get RefMgrequipLib(){if(!this._RefMgrequipLib){this._RefMgrequipLib=new RefMgrequipLibBase<IRefequipLib>()}return this._RefMgrequipLib}
 get RefMgrequipRank(){if(!this._RefMgrequipRank){this._RefMgrequipRank=new RefMgrequipRankBase<IRefequipRank>()}return this._RefMgrequipRank}
-get RefMgrequipResonance(){if(!this._RefMgrequipResonance){this._RefMgrequipResonance=new RefMgrequipResonanceBase<IRefequipResonance>()}return this._RefMgrequipResonance}
 get RefMgrequipType(){if(!this._RefMgrequipType){this._RefMgrequipType=new RefMgrequipTypeBase<IRefequipType>()}return this._RefMgrequipType}
 get RefMgrfirstRechargeNew(){if(!this._RefMgrfirstRechargeNew){this._RefMgrfirstRechargeNew=new RefMgrfirstRechargeNewBase<IReffirstRechargeNew>()}return this._RefMgrfirstRechargeNew}
+get RefMgrfirstRechargeShop(){if(!this._RefMgrfirstRechargeShop){this._RefMgrfirstRechargeShop=new RefMgrfirstRechargeShopBase<IReffirstRechargeShop>()}return this._RefMgrfirstRechargeShop}
 get RefMgrgameConfig(){if(!this._RefMgrgameConfig){this._RefMgrgameConfig=new RefMgrgameConfigBase<IRefgameConfig>()}return this._RefMgrgameConfig}
 get RefMgrgem(){if(!this._RefMgrgem){this._RefMgrgem=new RefMgrgemBase<IRefgem>()}return this._RefMgrgem}
 get RefMgrgemAttribute(){if(!this._RefMgrgemAttribute){this._RefMgrgemAttribute=new RefMgrgemAttributeBase<IRefgemAttribute>()}return this._RefMgrgemAttribute}
@@ -273,6 +291,10 @@ get RefMgrlevelFirstPassReward(){if(!this._RefMgrlevelFirstPassReward){this._Ref
 get RefMgrlevelInfo(){if(!this._RefMgrlevelInfo){this._RefMgrlevelInfo=new RefMgrlevelInfoBase<IReflevelInfo>()}return this._RefMgrlevelInfo}
 get RefMgrlevelMapGrideReward(){if(!this._RefMgrlevelMapGrideReward){this._RefMgrlevelMapGrideReward=new RefMgrlevelMapGrideRewardBase<IReflevelMapGrideReward>()}return this._RefMgrlevelMapGrideReward}
 get RefMgrlottery(){if(!this._RefMgrlottery){this._RefMgrlottery=new RefMgrlotteryBase<IReflottery>()}return this._RefMgrlottery}
+get RefMgrlotteryshop1(){if(!this._RefMgrlotteryshop1){this._RefMgrlotteryshop1=new RefMgrlotteryshop1Base<IReflotteryshop1>()}return this._RefMgrlotteryshop1}
+get RefMgrlotteryshop2(){if(!this._RefMgrlotteryshop2){this._RefMgrlotteryshop2=new RefMgrlotteryshop2Base<IReflotteryshop2>()}return this._RefMgrlotteryshop2}
+get RefMgrlotteryshop3(){if(!this._RefMgrlotteryshop3){this._RefMgrlotteryshop3=new RefMgrlotteryshop3Base<IReflotteryshop3>()}return this._RefMgrlotteryshop3}
+get RefMgrlotteryshop4(){if(!this._RefMgrlotteryshop4){this._RefMgrlotteryshop4=new RefMgrlotteryshop4Base<IReflotteryshop4>()}return this._RefMgrlotteryshop4}
 get RefMgrlotterytask(){if(!this._RefMgrlotterytask){this._RefMgrlotterytask=new RefMgrlotterytaskBase<IReflotterytask>()}return this._RefMgrlotterytask}
 get RefMgrmapconfig(){if(!this._RefMgrmapconfig){this._RefMgrmapconfig=new RefMgrmapconfigBase<IRefmapconfig>()}return this._RefMgrmapconfig}
 get RefMgrmapTerrian(){if(!this._RefMgrmapTerrian){this._RefMgrmapTerrian=new RefMgrmapTerrianBase<IRefmapTerrian>()}return this._RefMgrmapTerrian}
@@ -281,20 +303,19 @@ get RefMgrmineLevelUp(){if(!this._RefMgrmineLevelUp){this._RefMgrmineLevelUp=new
 get RefMgrmL(){if(!this._RefMgrmL){this._RefMgrmL=new RefMgrmLBase<IRefmL>()}return this._RefMgrmL}
 get RefMgrmonster(){if(!this._RefMgrmonster){this._RefMgrmonster=new RefMgrmonsterBase<IRefmonster>()}return this._RefMgrmonster}
 get RefMgrmonsterBox(){if(!this._RefMgrmonsterBox){this._RefMgrmonsterBox=new RefMgrmonsterBoxBase<IRefmonsterBox>()}return this._RefMgrmonsterBox}
+get RefMgrmonsterBoxRescue(){if(!this._RefMgrmonsterBoxRescue){this._RefMgrmonsterBoxRescue=new RefMgrmonsterBoxRescueBase<IRefmonsterBoxRescue>()}return this._RefMgrmonsterBoxRescue}
 get RefMgrmonsterCard(){if(!this._RefMgrmonsterCard){this._RefMgrmonsterCard=new RefMgrmonsterCardBase<IRefmonsterCard>()}return this._RefMgrmonsterCard}
 get RefMgrmonsterSkillType(){if(!this._RefMgrmonsterSkillType){this._RefMgrmonsterSkillType=new RefMgrmonsterSkillTypeBase<IRefmonsterSkillType>()}return this._RefMgrmonsterSkillType}
 get RefMgrmonthCardActPlan(){if(!this._RefMgrmonthCardActPlan){this._RefMgrmonthCardActPlan=new RefMgrmonthCardActPlanBase<IRefmonthCardActPlan>()}return this._RefMgrmonthCardActPlan}
 get RefMgrneutralEnhanceGate(){if(!this._RefMgrneutralEnhanceGate){this._RefMgrneutralEnhanceGate=new RefMgrneutralEnhanceGateBase<IRefneutralEnhanceGate>()}return this._RefMgrneutralEnhanceGate}
 get RefMgrneutralResourceGroup(){if(!this._RefMgrneutralResourceGroup){this._RefMgrneutralResourceGroup=new RefMgrneutralResourceGroupBase<IRefneutralResourceGroup>()}return this._RefMgrneutralResourceGroup}
 get RefMgrnewTreasureBoxConfig(){if(!this._RefMgrnewTreasureBoxConfig){this._RefMgrnewTreasureBoxConfig=new RefMgrnewTreasureBoxConfigBase<IRefnewTreasureBoxConfig>()}return this._RefMgrnewTreasureBoxConfig}
-get RefMgrnewTreasureBoxQueueConfig(){if(!this._RefMgrnewTreasureBoxQueueConfig){this._RefMgrnewTreasureBoxQueueConfig=new RefMgrnewTreasureBoxQueueConfigBase<IRefnewTreasureBoxQueueConfig>()}return this._RefMgrnewTreasureBoxQueueConfig}
 get RefMgrnpcTeam(){if(!this._RefMgrnpcTeam){this._RefMgrnpcTeam=new RefMgrnpcTeamBase<IRefnpcTeam>()}return this._RefMgrnpcTeam}
 get RefMgropen(){if(!this._RefMgropen){this._RefMgropen=new RefMgropenBase<IRefopen>()}return this._RefMgropen}
 get RefMgropenGridReward(){if(!this._RefMgropenGridReward){this._RefMgropenGridReward=new RefMgropenGridRewardBase<IRefopenGridReward>()}return this._RefMgropenGridReward}
 get RefMgrpayChannel(){if(!this._RefMgrpayChannel){this._RefMgrpayChannel=new RefMgrpayChannelBase<IRefpayChannel>()}return this._RefMgrpayChannel}
 get RefMgrplotCard(){if(!this._RefMgrplotCard){this._RefMgrplotCard=new RefMgrplotCardBase<IRefplotCard>()}return this._RefMgrplotCard}
 get RefMgrpvpArtifact(){if(!this._RefMgrpvpArtifact){this._RefMgrpvpArtifact=new RefMgrpvpArtifactBase<IRefpvpArtifact>()}return this._RefMgrpvpArtifact}
-get RefMgrpvpArtifactAscend(){if(!this._RefMgrpvpArtifactAscend){this._RefMgrpvpArtifactAscend=new RefMgrpvpArtifactAscendBase<IRefpvpArtifactAscend>()}return this._RefMgrpvpArtifactAscend}
 get RefMgrpvpAttrMap(){if(!this._RefMgrpvpAttrMap){this._RefMgrpvpAttrMap=new RefMgrpvpAttrMapBase<IRefpvpAttrMap>()}return this._RefMgrpvpAttrMap}
 get RefMgrpvpBond(){if(!this._RefMgrpvpBond){this._RefMgrpvpBond=new RefMgrpvpBondBase<IRefpvpBond>()}return this._RefMgrpvpBond}
 get RefMgrpvpCard(){if(!this._RefMgrpvpCard){this._RefMgrpvpCard=new RefMgrpvpCardBase<IRefpvpCard>()}return this._RefMgrpvpCard}
@@ -318,6 +339,13 @@ get RefMgrpvpUnitGrowth(){if(!this._RefMgrpvpUnitGrowth){this._RefMgrpvpUnitGrow
 get RefMgrpvpWall(){if(!this._RefMgrpvpWall){this._RefMgrpvpWall=new RefMgrpvpWallBase<IRefpvpWall>()}return this._RefMgrpvpWall}
 get RefMgrpvpWallSkillLevel(){if(!this._RefMgrpvpWallSkillLevel){this._RefMgrpvpWallSkillLevel=new RefMgrpvpWallSkillLevelBase<IRefpvpWallSkillLevel>()}return this._RefMgrpvpWallSkillLevel}
 get RefMgrpvpWallType(){if(!this._RefMgrpvpWallType){this._RefMgrpvpWallType=new RefMgrpvpWallTypeBase<IRefpvpWallType>()}return this._RefMgrpvpWallType}
+get RefMgrqingShen(){if(!this._RefMgrqingShen){this._RefMgrqingShen=new RefMgrqingShenBase<IRefqingShen>()}return this._RefMgrqingShen}
+get RefMgrrankDailyReward(){if(!this._RefMgrrankDailyReward){this._RefMgrrankDailyReward=new RefMgrrankDailyRewardBase<IRefrankDailyReward>()}return this._RefMgrrankDailyReward}
+get RefMgrrankGlobal(){if(!this._RefMgrrankGlobal){this._RefMgrrankGlobal=new RefMgrrankGlobalBase<IRefrankGlobal>()}return this._RefMgrrankGlobal}
+get RefMgrrankGrade(){if(!this._RefMgrrankGrade){this._RefMgrrankGrade=new RefMgrrankGradeBase<IRefrankGrade>()}return this._RefMgrrankGrade}
+get RefMgrrankSeasonReward(){if(!this._RefMgrrankSeasonReward){this._RefMgrrankSeasonReward=new RefMgrrankSeasonRewardBase<IRefrankSeasonReward>()}return this._RefMgrrankSeasonReward}
+get RefMgrrankShop(){if(!this._RefMgrrankShop){this._RefMgrrankShop=new RefMgrrankShopBase<IRefrankShop>()}return this._RefMgrrankShop}
+get RefMgrrechargeContinuityGift(){if(!this._RefMgrrechargeContinuityGift){this._RefMgrrechargeContinuityGift=new RefMgrrechargeContinuityGiftBase<IRefrechargeContinuityGift>()}return this._RefMgrrechargeContinuityGift}
 get RefMgrrechargeDaily(){if(!this._RefMgrrechargeDaily){this._RefMgrrechargeDaily=new RefMgrrechargeDailyBase<IRefrechargeDaily>()}return this._RefMgrrechargeDaily}
 get RefMgrrechargeGiftActPlan(){if(!this._RefMgrrechargeGiftActPlan){this._RefMgrrechargeGiftActPlan=new RefMgrrechargeGiftActPlanBase<IRefrechargeGiftActPlan>()}return this._RefMgrrechargeGiftActPlan}
 get RefMgrrefToCodeEnum(){if(!this._RefMgrrefToCodeEnum){this._RefMgrrefToCodeEnum=new RefMgrrefToCodeEnumBase<IRefrefToCodeEnum>()}return this._RefMgrrefToCodeEnum}
@@ -329,6 +357,10 @@ get RefMgrsevenDayShop(){if(!this._RefMgrsevenDayShop){this._RefMgrsevenDayShop=
 get RefMgrsevenDayTask(){if(!this._RefMgrsevenDayTask){this._RefMgrsevenDayTask=new RefMgrsevenDayTaskBase<IRefsevenDayTask>()}return this._RefMgrsevenDayTask}
 get RefMgrshare(){if(!this._RefMgrshare){this._RefMgrshare=new RefMgrshareBase<IRefshare>()}return this._RefMgrshare}
 get RefMgrshiMengBattleConfig(){if(!this._RefMgrshiMengBattleConfig){this._RefMgrshiMengBattleConfig=new RefMgrshiMengBattleConfigBase<IRefshiMengBattleConfig>()}return this._RefMgrshiMengBattleConfig}
+get RefMgrshopDailyPool(){if(!this._RefMgrshopDailyPool){this._RefMgrshopDailyPool=new RefMgrshopDailyPoolBase<IRefshopDailyPool>()}return this._RefMgrshopDailyPool}
+get RefMgrshopDailySlot(){if(!this._RefMgrshopDailySlot){this._RefMgrshopDailySlot=new RefMgrshopDailySlotBase<IRefshopDailySlot>()}return this._RefMgrshopDailySlot}
+get RefMgrshopSpecialPack(){if(!this._RefMgrshopSpecialPack){this._RefMgrshopSpecialPack=new RefMgrshopSpecialPackBase<IRefshopSpecialPack>()}return this._RefMgrshopSpecialPack}
+get RefMgrshopUniversalCard(){if(!this._RefMgrshopUniversalCard){this._RefMgrshopUniversalCard=new RefMgrshopUniversalCardBase<IRefshopUniversalCard>()}return this._RefMgrshopUniversalCard}
 get RefMgrsigninTask(){if(!this._RefMgrsigninTask){this._RefMgrsigninTask=new RefMgrsigninTaskBase<IRefsigninTask>()}return this._RefMgrsigninTask}
 get RefMgrskillAdditionBuff(){if(!this._RefMgrskillAdditionBuff){this._RefMgrskillAdditionBuff=new RefMgrskillAdditionBuffBase<IRefskillAdditionBuff>()}return this._RefMgrskillAdditionBuff}
 get RefMgrskillAttr(){if(!this._RefMgrskillAttr){this._RefMgrskillAttr=new RefMgrskillAttrBase<IRefskillAttr>()}return this._RefMgrskillAttr}
@@ -345,10 +377,12 @@ get RefMgrskillView(){if(!this._RefMgrskillView){this._RefMgrskillView=new RefMg
 get RefMgrskin(){if(!this._RefMgrskin){this._RefMgrskin=new RefMgrskinBase<IRefskin>()}return this._RefMgrskin}
 get RefMgrspiritAnimal(){if(!this._RefMgrspiritAnimal){this._RefMgrspiritAnimal=new RefMgrspiritAnimalBase<IRefspiritAnimal>()}return this._RefMgrspiritAnimal}
 get RefMgrspiritAnimalType(){if(!this._RefMgrspiritAnimalType){this._RefMgrspiritAnimalType=new RefMgrspiritAnimalTypeBase<IRefspiritAnimalType>()}return this._RefMgrspiritAnimalType}
+get RefMgrswjjShop(){if(!this._RefMgrswjjShop){this._RefMgrswjjShop=new RefMgrswjjShopBase<IRefswjjShop>()}return this._RefMgrswjjShop}
 get RefMgrtaskMain(){if(!this._RefMgrtaskMain){this._RefMgrtaskMain=new RefMgrtaskMainBase<IReftaskMain>()}return this._RefMgrtaskMain}
 get RefMgrtaskType(){if(!this._RefMgrtaskType){this._RefMgrtaskType=new RefMgrtaskTypeBase<IReftaskType>()}return this._RefMgrtaskType}
 get RefMgrtaskUnion(){if(!this._RefMgrtaskUnion){this._RefMgrtaskUnion=new RefMgrtaskUnionBase<IReftaskUnion>()}return this._RefMgrtaskUnion}
 get RefMgrtaskUnionProgress(){if(!this._RefMgrtaskUnionProgress){this._RefMgrtaskUnionProgress=new RefMgrtaskUnionProgressBase<IReftaskUnionProgress>()}return this._RefMgrtaskUnionProgress}
+get RefMgrterritoryPreview(){if(!this._RefMgrterritoryPreview){this._RefMgrterritoryPreview=new RefMgrterritoryPreviewBase<IRefterritoryPreview>()}return this._RefMgrterritoryPreview}
 get RefMgrtowerDefence(){if(!this._RefMgrtowerDefence){this._RefMgrtowerDefence=new RefMgrtowerDefenceBase<IReftowerDefence>()}return this._RefMgrtowerDefence}
 get RefMgrtowerGrade(){if(!this._RefMgrtowerGrade){this._RefMgrtowerGrade=new RefMgrtowerGradeBase<IReftowerGrade>()}return this._RefMgrtowerGrade}
 get RefMgrtowerLevel(){if(!this._RefMgrtowerLevel){this._RefMgrtowerLevel=new RefMgrtowerLevelBase<IReftowerLevel>()}return this._RefMgrtowerLevel}
@@ -396,6 +430,7 @@ export class RefMgrbigmapStaminaBase<T extends IRefBase> extends RefMgrBase<T>{c
 export class RefMgrbigmapWorldBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("bigmapWorld")}}
 export class RefMgrbigNumBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("bigNum")}}
 export class RefMgrbuildBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("build")}}
+export class RefMgrbuildSkinBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("buildSkin")}}
 export class RefMgrcampProduceBuffIdBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("campProduceBuffId")}}
 export class RefMgrcardLevelUpBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("cardLevelUp")}}
 export class RefMgrcardUiArtCampBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("cardUiArtCamp")}}
@@ -415,9 +450,9 @@ export class RefMgrequipBase<T extends IRefBase> extends RefMgrBase<T>{construct
 export class RefMgrequipLevelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("equipLevel")}}
 export class RefMgrequipLibBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("equipLib")}}
 export class RefMgrequipRankBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("equipRank")}}
-export class RefMgrequipResonanceBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("equipResonance")}}
 export class RefMgrequipTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("equipType")}}
 export class RefMgrfirstRechargeNewBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("firstRechargeNew")}}
+export class RefMgrfirstRechargeShopBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("firstRechargeShop")}}
 export class RefMgrgameConfigBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("gameConfig")}}
 export class RefMgrgemBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("gem")}}
 export class RefMgrgemAttributeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("gemAttribute")}}
@@ -455,6 +490,10 @@ export class RefMgrlevelFirstPassRewardBase<T extends IRefBase> extends RefMgrBa
 export class RefMgrlevelInfoBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("levelInfo")}}
 export class RefMgrlevelMapGrideRewardBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("levelMapGrideReward")}}
 export class RefMgrlotteryBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("lottery")}}
+export class RefMgrlotteryshop1Base<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("lotteryshop1")}}
+export class RefMgrlotteryshop2Base<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("lotteryshop2")}}
+export class RefMgrlotteryshop3Base<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("lotteryshop3")}}
+export class RefMgrlotteryshop4Base<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("lotteryshop4")}}
 export class RefMgrlotterytaskBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("lotterytask")}}
 export class RefMgrmapconfigBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("mapconfig")}}
 export class RefMgrmapTerrianBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("mapTerrian")}}
@@ -463,20 +502,19 @@ export class RefMgrmineLevelUpBase<T extends IRefBase> extends RefMgrBase<T>{con
 export class RefMgrmLBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("mL")}}
 export class RefMgrmonsterBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("monster")}}
 export class RefMgrmonsterBoxBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("monsterBox")}}
+export class RefMgrmonsterBoxRescueBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("monsterBoxRescue")}}
 export class RefMgrmonsterCardBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("monsterCard")}}
 export class RefMgrmonsterSkillTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("monsterSkillType")}}
 export class RefMgrmonthCardActPlanBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("monthCardActPlan")}}
 export class RefMgrneutralEnhanceGateBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("neutralEnhanceGate")}}
 export class RefMgrneutralResourceGroupBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("neutralResourceGroup")}}
 export class RefMgrnewTreasureBoxConfigBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("newTreasureBoxConfig")}}
-export class RefMgrnewTreasureBoxQueueConfigBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("newTreasureBoxQueueConfig")}}
 export class RefMgrnpcTeamBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("npcTeam")}}
 export class RefMgropenBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("open")}}
 export class RefMgropenGridRewardBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("openGridReward")}}
 export class RefMgrpayChannelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("payChannel")}}
 export class RefMgrplotCardBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("plotCard")}}
 export class RefMgrpvpArtifactBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpArtifact")}}
-export class RefMgrpvpArtifactAscendBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpArtifactAscend")}}
 export class RefMgrpvpAttrMapBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpAttrMap")}}
 export class RefMgrpvpBondBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpBond")}}
 export class RefMgrpvpCardBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpCard")}}
@@ -500,6 +538,13 @@ export class RefMgrpvpUnitGrowthBase<T extends IRefBase> extends RefMgrBase<T>{c
 export class RefMgrpvpWallBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWall")}}
 export class RefMgrpvpWallSkillLevelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWallSkillLevel")}}
 export class RefMgrpvpWallTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("pvpWallType")}}
+export class RefMgrqingShenBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("qingShen")}}
+export class RefMgrrankDailyRewardBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("rankDailyReward")}}
+export class RefMgrrankGlobalBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("rankGlobal")}}
+export class RefMgrrankGradeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("rankGrade")}}
+export class RefMgrrankSeasonRewardBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("rankSeasonReward")}}
+export class RefMgrrankShopBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("rankShop")}}
+export class RefMgrrechargeContinuityGiftBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("rechargeContinuityGift")}}
 export class RefMgrrechargeDailyBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("rechargeDaily")}}
 export class RefMgrrechargeGiftActPlanBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("rechargeGiftActPlan")}}
 export class RefMgrrefToCodeEnumBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("refToCodeEnum")}}
@@ -511,6 +556,10 @@ export class RefMgrsevenDayShopBase<T extends IRefBase> extends RefMgrBase<T>{co
 export class RefMgrsevenDayTaskBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("sevenDayTask")}}
 export class RefMgrshareBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("share")}}
 export class RefMgrshiMengBattleConfigBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("shiMengBattleConfig")}}
+export class RefMgrshopDailyPoolBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("shopDailyPool")}}
+export class RefMgrshopDailySlotBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("shopDailySlot")}}
+export class RefMgrshopSpecialPackBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("shopSpecialPack")}}
+export class RefMgrshopUniversalCardBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("shopUniversalCard")}}
 export class RefMgrsigninTaskBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("signinTask")}}
 export class RefMgrskillAdditionBuffBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillAdditionBuff")}}
 export class RefMgrskillAttrBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skillAttr")}}
@@ -527,10 +576,12 @@ export class RefMgrskillViewBase<T extends IRefBase> extends RefMgrBase<T>{const
 export class RefMgrskinBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("skin")}}
 export class RefMgrspiritAnimalBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("spiritAnimal")}}
 export class RefMgrspiritAnimalTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("spiritAnimalType")}}
+export class RefMgrswjjShopBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("swjjShop")}}
 export class RefMgrtaskMainBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("taskMain")}}
 export class RefMgrtaskTypeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("taskType")}}
 export class RefMgrtaskUnionBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("taskUnion")}}
 export class RefMgrtaskUnionProgressBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("taskUnionProgress")}}
+export class RefMgrterritoryPreviewBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("territoryPreview")}}
 export class RefMgrtowerDefenceBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("towerDefence")}}
 export class RefMgrtowerGradeBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("towerGrade")}}
 export class RefMgrtowerLevelBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("towerLevel")}}

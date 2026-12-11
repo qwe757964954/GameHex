@@ -81,9 +81,9 @@ test('资源点图标等比缩到格子边长；地块类型图标不被资源�
     assert.equal(iconNode.scale.y, scale);
     assert.equal(iconNode.scale.z, 1);
 
-    // 同一格换成普通地块类型图标 ⇒ 缩放必须回到**地块图标基准 0.8**：
+    // 同一格换成普通地块类型图标 ⇒ 缩放必须回到**地块图标基准 0.72**：
     // 既不能把 230×230 算出来的 0.5565 留在原地，也不能停在 1。
-    // 这里钉的是 0.8 而不是 1 —— `TILE_ICON_SCALE` 才是那一句写入的值（见同目录
+    // 这里钉的是 0.72 而不是 1 —— `TILE_ICON_SCALE` 才是那一句写入的值（见同目录
     // `zcds-tile-icon-scale.test.ts`；只改 prefab 会被覆写成 1）。
     view.render({
         state: {
@@ -97,5 +97,5 @@ test('资源点图标等比缩到格子边长；地块类型图标不被资源�
         cooldown: null,
         now: 0,
     });
-    assert.equal(iconNode.scale.x, 0.8, '离开资源点后缩放要回到地块类型图标基准 0.8');
+    assert.equal(iconNode.scale.x, 0.72, '离开资源点后缩放要回到地块类型图标基准 0.72');
 });

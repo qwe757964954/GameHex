@@ -1,5 +1,3 @@
-import { createControllerContext } from './helpers/controller-context';
-import { componentControllerModule } from './helpers/controller-context';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,14 +6,15 @@ import ts from 'typescript';
 import protobuf from 'protobufjs/light.js';
 import { ProtoCoder } from '../assets/script/framework/net/ProtoCoder';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
-import { ResourceLoadQueue } from '../assets/script/core/asset/ResourceLoadQueue';
-import type { AssetService, AssetLoadOptions } from '../assets/script/core/asset/AssetService';
 import { assetPath } from './helpers/asset-paths';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { REWARD_GEM_DETAIL_INTENT, REWARD_ITEM_DETAIL_INTENT } from '../assets/script/app/common/RewardItemEvents';
+import * as ArtPaths from '../assets/script/app/ArtPaths';
+import * as BundleCatalog from '../assets/script/core/asset/BundleCatalog';
 import * as itemDetailTable from '../assets/script/app/itemdetail/ItemDetailTable';
 import * as resTypes from '../assets/script/app/common/ResTypes';
 import * as gemReward from '../assets/script/app/common/GemReward';
+import { rewardAmountPairLayout } from '../assets/script/app/common/RewardItemAmountLayout';
 
 /**
  * **公共奖励格** `ui/common/RewardItem.prefab` 的判据。
@@ -84,9 +83,66 @@ test('公共奖励格：数量右下白字描边、概率底部（默认隐藏�
     assert.deepEqual(tfOf(rate)!._contentSize, { __type__: 'cc.Size', width: 100, height: 20 });
 });
 
-function loadClass(overrides: Record<string, unknown> = {}, sandbox: Record<string, unknown> = {}): {
-    new (): Record<string, any>;
+function loadSpriteCacheModule(
+    routedLoad: (path: string, type: unknown, done: (error: Error | null, frame: unknown) => void) => void,
+    sandbox: Record<string, unknown> = {},
+): Record<string, unknown> {
+    const exports: Record<string, unknown> = {};
+    const code = ts.transpileModule(readFileSync('assets/script/app/common/SpriteFrameCache.ts', 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText;
+    runInNewContext(code, {
+        console,
+        ...sandbox,
+        exports,
+        require: (request: string) => {
+            if (request === 'cc') return { SpriteFrame: class {} };
+            if (request === '../ArtPaths') return ArtPaths;
+            if (request === '../../core/asset/BundleCatalog') return BundleCatalog;
+            if (request === './RoutedResource') return { routedLoad };
+            throw new Error(`Unexpected SpriteFrameCache dependency: ${request}`);
+        },
+    });
+    return exports;
+}
+
+function loadRewardModules(
+    overrides: Record<string, unknown> = {},
+    sandbox: Record<string, unknown> = {},
+    routedLoad: (path: string, type: unknown, done: (error: Error | null, frame: unknown) => void) => void = (_p, _t, done) => done(null, null),
+): {
+    ViewClass: new () => Record<string, any>;
+    art: typeof import('../assets/script/app/common/RewardItemArt');
 } {
+    const spriteCache = loadSpriteCacheModule(routedLoad, sandbox);
+    const artExports: Record<string, unknown> = {};
+    const artCode = ts.transpileModule(readFileSync('assets/script/app/common/RewardItemArt.ts', 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText;
+    const artStubs: Record<string, unknown> = {
+        '../../core/config/TableNames': {
+            ITEM_TABLE: 'item', ROLE_PROPERTY_TABLE: 'roleProperty', CARD_LEVEL_UP_TABLE: 'cardLevelUp',
+        },
+        '../../framework/ref/RefUtil': { RefUtil: { instance: { getRefAllAsync: async () => [] } } },
+        '../itemdetail/ItemDetailArtLoader': { itemQualityFrameRelPath: () => 'image/common/cu_quality_01' },
+        '../itemdetail/ItemDetailTable': itemDetailTable,
+        './GemReward': gemReward,
+        './ResTypes': {
+            resBarCellOfRefId: () => null, resBarIconSpritePath: () => '',
+        },
+        './SpriteFrameCache': spriteCache,
+        ...overrides,
+    };
+    runInNewContext(artCode, {
+        console,
+        ...sandbox,
+        exports: artExports,
+        require: (request: string) => {
+            if (artStubs[request]) return artStubs[request];
+            throw new Error(`Unexpected RewardItemArt dependency: ${request}`);
+        },
+    });
+
     const exports: Record<string, new () => Record<string, any>> = {};
     const code = ts.transpileModule(readFileSync('assets/script/app/common/RewardItemView.ts', 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
@@ -94,66 +150,64 @@ function loadClass(overrides: Record<string, unknown> = {}, sandbox: Record<stri
     class Component {}
     class Sprite {}
     class Label {}
-    // 组件内部会读表 + 拼路径：这些纯函数在单测里给最小桩（帧加载走 `assets`，没注入就是 null）
-    const stubs: Record<string, unknown> = {
+    const viewStubs: Record<string, unknown> = {
         '../../framework/event/EventMgr': { EventMgr },
         './RewardItemEvents': { REWARD_ITEM_DETAIL_INTENT, REWARD_GEM_DETAIL_INTENT },
-        '../../core/asset/ResourceScope': { ResourceScope },
-        '../../framework/ref/RefUtil': { RefUtil: { instance: { getRefAllAsync: async () => [] } } },
-        '../ArtPaths': { spriteFramePathOf: (path: string) => path },
-        '../itemdetail/ItemDetailArtLoader': { itemQualityFrameRelPath: () => 'image/common/cu_quality_01' },
-        '../itemdetail/ItemDetailTable': itemDetailTable,
-        './GemReward': gemReward,
-        '../../core/config/TableNames': {
-            ITEM_TABLE: 'item', ROLE_PROPERTY_TABLE: 'roleProperty', CARD_LEVEL_UP_TABLE: 'cardLevelUp',
-        },
-        '../common/ResTypes': {
-            resBarCellOfRefId: () => null, resBarIconSpritePath: () => '',
-        },
+        './RewardItemAmountLayout': { rewardAmountPairLayout },
+        './RewardItemArt': artExports,
         ...overrides,
     };
-    runInNewContext(code, { ...sandbox, exports, require: (request: string) => {
-
-        if (stubs[request]) return stubs[request];
-        if (request.endsWith('/ComponentController')) return componentControllerModule();
-        return {
-            Component, Sprite, Label,
-            Button: { EventType: { CLICK: 'click' } },
-            _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
-        };
-    } });
-    return Object.values(exports)[0] as ReturnType<typeof loadClass>;
+    runInNewContext(code, {
+        console,
+        ...sandbox,
+        exports,
+        require: (request: string) => {
+            if (viewStubs[request]) return viewStubs[request];
+            if (request === 'cc') {
+                return {
+                    Component, Sprite, Label,
+                    Button: { EventType: { CLICK: 'click' } },
+                    _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
+                };
+            }
+            throw new Error(`Unexpected RewardItemView dependency: ${request}`);
+        },
+    });
+    return {
+        ViewClass: Object.values(exports)[0] as new () => Record<string, any>,
+        art: artExports as typeof import('../assets/script/app/common/RewardItemArt'),
+    };
 }
 
-function createRewardLifecycleFixture(gate?: Promise<void>, overrides: Record<string, unknown> = {}) {
+function loadClass(overrides: Record<string, unknown> = {}, sandbox: Record<string, unknown> = {}): {
+    new (): Record<string, any>;
+} {
+    return loadRewardModules(overrides, sandbox).ViewClass;
+}
+
+function createRewardLifecycleFixture(gate?: Promise<void>, overrides: Record<string, unknown> = {}, sandbox: Record<string, unknown> = {}) {
     class Frame {
         refs = 0;
         isValid = true;
         uv: number[] | null = [0, 0, 1, 1];
-        retain(): void { this.refs++; }
-        release(): void {
+        addRef(): void { this.refs++; }
+        decRef(): void {
             if (--this.refs === 0) { this.isValid = false; this.uv = null; }
         }
     }
     const frames = new Map<string, Frame>();
     const loads: string[] = [];
-    const assets: AssetService = {
-        async load<T>(path: string, _type: unknown, options?: AssetLoadOptions): Promise<T> {
-            loads.push(path);
-            if (gate) await gate;
+    const routedLoad = (path: string, _type: unknown, done: (error: Error | null, frame: Frame | null) => void) => {
+        loads.push(path);
+        const finish = () => {
             let frame = frames.get(path);
             if (!frame?.isValid) { frame = new Frame(); frames.set(path, frame); }
-            if (options?.scope) {
-                const retained = frame;
-                retained.retain();
-                options.scope.defer(() => retained.release());
-            }
-            return frame as T;
-        },
-        loadDir: async () => [], has: async () => true,
+            done(null, frame);
+        };
+        if (gate) void gate.then(finish);
+        else finish();
     };
-    const context = { ...createControllerContext(), assets };
-    const ViewClass = loadClass({ ...overrides, '../../framework/controller/ComponentController': componentControllerModule(context) });
+    const { ViewClass, art } = loadRewardModules(overrides, sandbox, routedLoad);
     const createView = () => {
         const view = new ViewClass();
         Object.assign(view, { isValid: true, node: { active: true },
@@ -161,125 +215,84 @@ function createRewardLifecycleFixture(gate?: Promise<void>, overrides: Record<st
             num: { string: '' }, rate: { string: '', node: { active: false } } });
         return view;
     };
-    return { assets, createView, loads, frames };
+    return { createView, loads, frames, art };
 }
 
 async function flushFrames(): Promise<void> {
     for (let i = 0; i < 16; i++) await Promise.resolve();
 }
 
-test('奖励格持有图帧引用，其他流程释放共用图后仍能渲染；关窗重建重新取得有效帧', async () => {
+test('奖励格由共享缓存持有帧引用，外部作用域释放不坏图；登出释放后重开重新取有效帧', async () => {
     const h = createRewardLifecycleFixture();
     const battle = new ResourceScope('battle');
-    const path = 'image/common/cu_quality_01';
-    const shared = await h.assets.load(path, class {}, { scope: battle }) as { isValid: boolean; uv: unknown; refs: number };
+    const path = 'image/common/cu_quality_01/spriteFrame';
     const first = h.createView();
     first.render({ resId: 7, amount: 1 });
     await flushFrames();
-    assert.equal(first.frame.spriteFrame, shared);
+    const shared = first.frame.spriteFrame as { isValid: boolean; uv: unknown; refs: number; addRef(): void; decRef(): void };
+    assert.ok(shared);
+    assert.equal(shared.refs, 1, '共享缓存持有 1 份引用');
+
+    // 模拟外部对局同时借用并随后释放
+    shared.addRef();
+    battle.defer(() => shared.decRef());
     battle.dispose();
     assert.equal(shared.isValid, true, '奖励格仍显示时不能被对局作用域释放成 uv=null');
-    first.render({ resId: 7, amount: 2 });
-    await flushFrames();
-    assert.equal(shared.refs, 1, '重复 render 共用本格租约，不能反复加引用');
-    first.onDestroy();
-    assert.equal(shared.refs, 0, '关窗销毁必须释放动态帧');
+    assert.equal(shared.refs, 1);
+
+    // 重复 render / 第二个格子命中共享缓存，不反复加引用也不重复加载
     const second = h.createView();
-    second.render({ resId: 7, amount: 1 });
+    second.render({ resId: 7, amount: 2 });
     await flushFrames();
-    assert.equal(second.frame.spriteFrame.isValid, true);
-    assert.ok(second.frame.spriteFrame.uv);
-    assert.notEqual(second.frame.spriteFrame, shared, '重建不能拿到上一趟已销毁的静态缓存');
+    assert.equal(second.frame.spriteFrame, shared);
+    assert.equal(shared.refs, 1);
+    assert.equal(h.loads.filter((p) => p === path).length, 1);
+
+    // 登出统一释放
+    first.onDestroy();
     second.onDestroy();
+    h.art.releaseRewardItemArt();
+    assert.equal(shared.refs, 0, '退出登录必须释放共享缓存动态帧');
+    assert.equal(shared.isValid, false);
+
+    // 释放后再次打开重新拿到有效帧
+    const third = h.createView();
+    third.render({ resId: 7, amount: 1 });
+    await flushFrames();
+    assert.equal(third.frame.spriteFrame.isValid, true);
+    assert.ok(third.frame.spriteFrame.uv);
+    assert.notEqual(third.frame.spriteFrame, shared, '重建不能拿到已释放的旧帧');
+    third.onDestroy();
+    h.art.releaseRewardItemArt();
 });
 
-test('奖励格加载期间销毁不再写 Sprite，也不留下资源引用', async () => {
-    let complete: () => void = () => {};
-    const h = createRewardLifecycleFixture(new Promise(resolve => { complete = resolve; }));
+test('奖励格加载期间销毁（含 Cocos _destruct 置空字段）不再写 Sprite，也不抛错', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>(resolve => { release = () => resolve(); });
+    const h = createRewardLifecycleFixture(gate);
     const view = h.createView();
     view.render({ resId: 7, amount: 1 });
     await flushFrames();
     assert.ok(h.loads.length > 0, '模拟资源加载尚未完成时关闭');
     view.onDestroy();
-    complete();
+    destructLikeCocos(view);
+    release();
     await flushFrames();
-    assert.equal(view.frame.spriteFrame, null);
-    assert.equal(view.icon.spriteFrame, null);
-    for (const frame of h.frames.values()) assert.equal(frame.refs, 0);
+    assert.equal(view.frame, null, '析构后不碰已置空字段，也不抛异常');
+    h.art.releaseRewardItemArt();
 });
 
-test('关弹窗销毁奖励格：取消在途加载是收尾，不报缺图；存活期间的真实失败仍然出声', async () => {
+test('存活期间帧加载失败必须告警且不永久缓存失败，下次可重试', async () => {
     const warnings: unknown[][] = [];
-    const queue = new ResourceLoadQueue(1);
-    let complete: () => void = () => {};
-    const pending = new Promise<{ isValid: boolean }>(resolve => { complete = () => resolve({ isValid: true }); });
-    const queueAssets: AssetService = {
-        load<T>(_path: string, _type: unknown, options?: AssetLoadOptions): Promise<T> {
-            return queue.run(() => pending as Promise<T>, options?.scope);
-        },
-        loadDir: async () => [], has: async () => true,
-    };
     const failure = new Error('Bundle resources doesn\'t contain image/common/cu_quality_01');
-    const failingAssets: AssetService = {
-        load: async () => { throw failure; },
-        loadDir: async () => [], has: async () => true,
-    };
-    const viewOf = (assets: AssetService) => {
-        const ViewClass = loadClass(
-            { '../../framework/controller/ComponentController': componentControllerModule({ ...createControllerContext(), assets }) },
-            { console: { warn: (...args: unknown[]) => warnings.push(args) } },
-        );
-        const view = new ViewClass();
-        Object.assign(view, { isValid: true, node: { active: true },
-            frame: { spriteFrame: null }, icon: { spriteFrame: null, node: { active: true } },
-            num: { string: '' }, rate: { string: '', node: { active: false } } });
-        return view;
-    };
-
-    const closing = viewOf(queueAssets);
-    closing.render({ resId: 7, amount: 1 });
-    await flushFrames();
-    closing.onDestroy();
-    complete();
-    await flushFrames();
-    assert.deepEqual(warnings, [], '销毁时作用域取消在途加载，不能刷成「资源加载失败」');
-
-    const alive = viewOf(failingAssets);
-    alive.render({ resId: 7, amount: 1 });
-    await flushFrames();
-    assert.equal(warnings.length, 1, '奖励格还活着时加载失败必须出声');
-    assert.match(String(warnings[0][0]), /奖励格资源加载失败/);
-    assert.equal(warnings[0][1], failure);
-    alive.onDestroy();
-});
-
-/**
- * 复刻 `CCObject._destruct`：Cocos 销毁组件时会把所有对象 / 函数字段置成 `null`
- * （`controller`、`frameCache` 都在内），随后才打 `Destroyed` 标记 ⇒ `isValid = false`。
- * 这正是浏览器里 `Cannot read properties of null (reading 'scope')` 的来源。
- */
-function destructLikeCocos(view: Record<string, unknown>): void {
-    for (const key of Object.keys(view)) {
-        const value = view[key];
-        if (value !== null && (typeof value === 'object' || typeof value === 'function')) view[key] = null;
-    }
-    view.isValid = false;
-}
-
-test('取消在途加载的拒绝晚于组件析构：不能再读 controller，也不能变成未处理拒绝', async () => {
-    const warnings: unknown[][] = [];
-    const queue = new ResourceLoadQueue(1);
-    let complete: () => void = () => {};
-    const pending = new Promise<{ isValid: boolean }>(resolve => { complete = () => resolve({ isValid: true }); });
-    const queueAssets: AssetService = {
-        load<T>(_path: string, _type: unknown, options?: AssetLoadOptions): Promise<T> {
-            return queue.run(() => pending as Promise<T>, options?.scope);
-        },
-        loadDir: async () => [], has: async () => true,
-    };
-    const ViewClass = loadClass(
-        { '../../framework/controller/ComponentController': componentControllerModule({ ...createControllerContext(), assets: queueAssets }) },
+    let shouldFail = true;
+    const { ViewClass, art } = loadRewardModules(
+        {},
         { console: { warn: (...args: unknown[]) => warnings.push(args) } },
+        (_path, _type, done) => {
+            if (shouldFail) { done(failure, null); return; }
+            done(null, { isValid: true, addRef() {}, decRef() {} });
+        },
     );
     const view = new ViewClass();
     Object.assign(view, { isValid: true, node: { active: true },
@@ -288,32 +301,115 @@ test('取消在途加载的拒绝晚于组件析构：不能再读 controller，
 
     view.render({ resId: 7, amount: 1 });
     await flushFrames();
-    const task = [...view.frameCache.values()][0] as Promise<unknown>;
-    assert.ok(task, '渲染应发起帧加载');
+    assert.equal(warnings.length, 1, '加载失败必须出声');
+    assert.match(String(warnings[0][0]), /图标加载失败/);
+    assert.equal(warnings[0][1], failure);
 
-    view.onDestroy();
-    destructLikeCocos(view);
-    complete();
-    await assert.doesNotReject(task, '析构后的取消必须落定为 null，而不是 null.scope 的 TypeError');
-    assert.deepEqual(warnings, [], '析构后的取消是收尾，不是缺图');
-});
-
-test('加载晚于组件析构才成功：回调同样不能再读 controller', async () => {
-    let release: () => void = () => {};
-    const gate = new Promise<void>(resolve => { release = () => resolve(); });
-    const h = createRewardLifecycleFixture(gate);
-    const view = h.createView();
-
-    view.render({ resId: 7, amount: 1 });
+    shouldFail = false;
+    view.render({ resId: 7, amount: 2 });
     await flushFrames();
-    const task = [...view.frameCache.values()][0] as Promise<unknown>;
-    assert.ok(task, '渲染应发起帧加载');
-
+    assert.ok(view.frame.spriteFrame, '失败不缓存，恢复后下次渲染能成功取到帧');
     view.onDestroy();
-    destructLikeCocos(view);
-    release();
-    await assert.doesNotReject(task, '晚到的成功结果在析构后只能丢弃');
+    art.releaseRewardItemArt();
 });
+
+test('同 resId 复用为不同 quality / iconPath 时，旧异步加载不能覆盖新渲染结果', async () => {
+    const pending = new Map<string, Array<() => void>>();
+    const { ViewClass, art } = loadRewardModules(
+        {
+            '../itemdetail/ItemDetailArtLoader': {
+                itemQualityFrameRelPath: (q: number) => `image/common/cu_quality_0${q}`,
+            },
+            '../../framework/ref/RefUtil': {
+                RefUtil: { instance: { getRefAllAsync: async (table: string) => {
+                    if (table === 'gem') return [{ resId: 1000000, desc: '头盔宝石' }];
+                    if (table === 'gemQuality') return [
+                        { quality: 1, desc: '白色', icon: '图标_宝石_白色' },
+                        { quality: 7, desc: '粉色', icon: '图标_宝石_粉色' },
+                    ];
+                    return [];
+                } } },
+            },
+        },
+        {},
+        (path, _type, done) => {
+            const list = pending.get(path) ?? [];
+            list.push(() => done(null, { path, isValid: true, addRef() {}, decRef() {} }));
+            pending.set(path, list);
+        },
+    );
+    const view = new ViewClass();
+    Object.assign(view, { isValid: true, node: { active: true },
+        frame: { spriteFrame: null }, icon: { spriteFrame: null, node: { active: true } },
+        num: { string: '' }, rate: { string: '', node: { active: false } } });
+
+    // 先渲染品质 1，未加载完立刻以相同 resId 复用为品质 7
+    view.render({ resId: 1000000, amount: 1, quality: 1 });
+    await flushFrames();
+    view.render({ resId: 1000000, amount: 1, quality: 7 });
+    await flushFrames();
+
+    // 先完成品质 7，再让迟到的品质 1 回来
+    for (const [path, cbs] of pending) {
+        if (path.includes('07') || path.includes('粉色')) cbs.forEach((cb) => cb());
+    }
+    await flushFrames();
+    assert.equal(view.frame.spriteFrame.path, 'image/common/cu_quality_07/spriteFrame');
+    assert.equal(view.icon.spriteFrame.path, 'icons/gem/图标_宝石_粉色/spriteFrame');
+
+    for (const [path, cbs] of pending) {
+        if (path.includes('01') || path.includes('白色')) cbs.forEach((cb) => cb());
+    }
+    await flushFrames();
+    assert.equal(view.frame.spriteFrame.path, 'image/common/cu_quality_07/spriteFrame', '旧品质帧不得覆写');
+    assert.equal(view.icon.spriteFrame.path, 'icons/gem/图标_宝石_粉色/spriteFrame', '旧图标帧不得覆写');
+    view.onDestroy();
+    art.releaseRewardItemArt();
+});
+
+test('首次读表全部失败时不永久锁死空表，下一次渲染自动重试恢复', async () => {
+    let failTables = true;
+    const requested: number[] = [];
+    const { ViewClass, art } = loadRewardModules({
+        '../../framework/ref/RefUtil': {
+            RefUtil: { instance: { getRefAllAsync: async (table: string) => {
+                if (failTables) throw new Error('暂未就绪');
+                if (table === 'item') return [{ resId: 16014, quality: 4 }];
+                return [];
+            } } },
+        },
+        '../itemdetail/ItemDetailArtLoader': {
+            itemQualityFrameRelPath: (q: number) => { requested.push(q); return `image/common/cu_quality_0${q}`; },
+        },
+    });
+    const view = new ViewClass();
+    Object.assign(view, { isValid: true, node: { active: true },
+        frame: { spriteFrame: null }, icon: { spriteFrame: null, node: { active: true } },
+        num: { string: '' }, rate: { string: '', node: { active: false } } });
+
+    view.render({ resId: 16014, amount: 1 });
+    await flushFrames();
+    assert.deepEqual(requested, [1], '首次全失败降级为品质 1');
+
+    failTables = false;
+    view.render({ resId: 16014, amount: 2 });
+    await flushFrames();
+    assert.deepEqual(requested, [1, 4], '恢复后重试读表，正确拿到品质 4');
+    view.onDestroy();
+    art.releaseRewardItemArt();
+});
+
+/**
+ * 复刻 `CCObject._destruct`：Cocos 销毁组件时会把所有对象 / 函数字段置成 `null`，
+ * 随后才打 `Destroyed` 标记 ⇒ `isValid = false`。
+ */
+function destructLikeCocos(view: Record<string, unknown>): void {
+    for (const key of Object.keys(view)) {
+        const value = view[key];
+        if (value !== null && (typeof value === 'object' || typeof value === 'function')) view[key] = null;
+    }
+    view.isValid = false;
+}
 
 test('RewardItemView：只喂 {resId, amount} —— 数量/概率同步写，帧由组件自己解析', () => {
     const ViewClass = loadClass();
@@ -569,7 +665,7 @@ test('任务详情按当前奖励渲染公共框，复用清理多余格，旧�
 });
 
 test('公共奖励格：品质框路径必须走统一前缀入口（`ItemDetailArtLoader`）', () => {
-    const src = readFileSync('assets/script/app/common/RewardItemView.ts', 'utf8');
+    const src = readFileSync('assets/script/app/common/RewardItemArt.ts', 'utf8');
     // 2026-10-28 真机踩过：漏了前缀 ⇒ 图标正常、品质框整片空白（不报错）
     assert.match(src, /itemQualityFrameRelPath\(/, '品质框路径必须走 ItemDetailArtLoader 的统一入口');
 });
@@ -667,19 +763,20 @@ test('奖励格读不到 cardLevelUp 时不炸，底框退回道具品质口径'
     view.onDestroy();
 });
 
-test('公共奖励格使用控制器资源，无需主界面或组合根单独注入', () => {
-    const source = readFileSync('assets/script/app/common/RewardItemView.ts', 'utf8');
-    assert.match(source, /new ComponentController\('ui:reward-item'\)/);
-    assert.doesNotMatch(source, /static assets|useAssets/);
+test('公共奖励格不持有 ComponentController，共享帧缓存由会话退出统一释放', () => {
+    const viewSrc = readFileSync('assets/script/app/common/RewardItemView.ts', 'utf8');
+    assert.doesNotMatch(viewSrc, /ComponentController/);
+    assert.doesNotMatch(viewSrc, /static assets|useAssets/);
+    const sessionSrc = readFileSync('assets/script/app/session/AppSessionAssetService.ts', 'utf8');
+    assert.match(sessionSrc, /scope\.defer\(releaseRewardItemArt\)/);
     const bootstrap = readFileSync('assets/script/app/bootstrap/ProcedureBootstrap.ts', 'utf8');
     assert.doesNotMatch(bootstrap, /RewardItemView/);
 });
 
-test('公共奖励格：帧加载失败必须出声（不许静默吞成空框）', () => {
-    const src = readFileSync('assets/script/app/common/RewardItemView.ts', 'utf8');
-    // 🔴 静默 `() => null` ⇒ 奖励格渲染成空框、零报错（看不出是"图没加载"还是"没数据"）
-    assert.match(src, /奖励格资源加载失败/, '加载失败必须 warn 出声');
-    assert.doesNotMatch(src, /\)\s*,\s*\(\)\s*=>\s*null\s*\)/, '不许再把失败静默吞掉');
+test('公共奖励格：帧加载经 SpriteFrameCache，失败自动告警不静默吞掉', () => {
+    const artSrc = readFileSync('assets/script/app/common/RewardItemArt.ts', 'utf8');
+    assert.match(artSrc, /createRoutedSpriteFrameCache\('RewardItemView'\)/);
+    assert.doesNotMatch(artSrc, /\)\s*,\s*\(\)\s*=>\s*null\s*\)/);
 });
 
 /**
@@ -708,9 +805,10 @@ test('宝石奖励：gemId 不带 quality 也能按末四位推品质，并从 g
     view.render({ resId: 1006001, amount: 1 });
     await flushFrames();
     assert.deepEqual(requested, [7], '宝石底框必须按品质换档，不能再统一灰框');
-    assert.ok(h.loads.includes('icons/gem/图标_宝石_粉色'), '图标必须走 gemQuality.icon（icons/gem）');
+    assert.ok(h.loads.includes('icons/gem/图标_宝石_粉色/spriteFrame'), '图标必须走 gemQuality.icon（icons/gem）');
     assert.equal(view.icon.node.active, true);
     view.onDestroy();
+    h.art.releaseRewardItemArt();
 });
 
 test('宝石奖励：CmdGoods.quality 优先于末四位推导，resId 只给部位也认', async () => {
@@ -733,12 +831,13 @@ test('宝石奖励：CmdGoods.quality 优先于末四位推导，resId 只给部
     view.render({ resId: 1000000, amount: 1, quality: 5 });
     await flushFrames();
     assert.deepEqual(requested, [5]);
-    assert.ok(h.loads.includes('icons/gem/图标_宝石_橙色'));
+    assert.ok(h.loads.includes('icons/gem/图标_宝石_橙色/spriteFrame'));
     // 宿主已解析好的 iconPath 直通（「获得奖励」弹窗就是这条路径）
     view.render({ resId: 1000002, amount: 1, quality: 5, iconPath: 'icons/gem/图标_宝石_橙色' });
     await flushFrames();
-    assert.equal(h.loads.filter((path) => path === 'icons/gem/图标_宝石_橙色').length >= 1, true);
+    assert.equal(h.loads.filter((path) => path === 'icons/gem/图标_宝石_橙色/spriteFrame').length >= 1, true);
     view.onDestroy();
+    h.art.releaseRewardItemArt();
 });
 
 test('宝石奖励格点击派发宝石详情意图，复用成道具后回到物品详情', async () => {

@@ -195,10 +195,9 @@ export class HeroFragmentBadge {
      * · 卡框图为空（加载失败）⇒ 保留 prefab 的默认框（绿），不把 Sprite 清成透明。
      */
     private applyArt(art: IHeroFragmentBadgeArt): void {
-        if (this.iconSprite.spriteFrame !== art.icon) this.iconSprite.spriteFrame = art.icon;
-        const hasIcon = art.icon !== null;
-        if (this.iconNode.active !== hasIcon) this.iconNode.active = hasIcon;
-        if (this.cardSprite && art.card && this.cardSprite.spriteFrame !== art.card) {
+        this.iconSprite.spriteFrame = art.icon;
+        this.iconNode.active = art.icon !== null;
+        if (this.cardSprite && art.card) {
             this.cardSprite.spriteFrame = art.card;
         }
         // 「有 frame 但画不出来」是最难查的一种（占了位却看不见）：纹理缺了 / 内容框是空的，
@@ -248,10 +247,8 @@ export class HeroFragmentBadge {
                 }
             }
         }
-        const text = `${Math.round(ratio * 100)}%`;
-        if (this.percentLabel && this.percentLabel.string !== text) this.percentLabel.string = text;
-        const value = Math.max(0, Math.min(255, Math.round(alpha * 255)));
-        if (this.opacity.opacity !== value) this.opacity.opacity = value;
+        if (this.percentLabel) this.percentLabel.string = `${Math.round(ratio * 100)}%`;
+        this.opacity.opacity = Math.max(0, Math.min(255, Math.round(alpha * 255)));
     }
 
     /**

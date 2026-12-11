@@ -108,7 +108,7 @@ export class TerritoryTapFeedback extends Component {
             slot.elapsed += dt;
             if (!this.apply(slot, slot.elapsed, false)) {
                 slot.elapsed = -1;
-                if (slot.root.active) slot.root.active = false;
+                slot.root.active = false;
             }
         }
         if (this.pressedElapsed >= 0) {
@@ -125,7 +125,7 @@ export class TerritoryTapFeedback extends Component {
     stop(): void {
         for (const slot of this.slots) {
             slot.elapsed = -1;
-            if (slot.root && slot.root.isValid !== false && slot.root.active) slot.root.active = false;
+            if (slot.root && slot.root.isValid !== false) slot.root.active = false;
         }
         this.releasePress();
     }

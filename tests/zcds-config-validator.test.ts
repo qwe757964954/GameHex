@@ -185,6 +185,52 @@ test('技能导表校验拦截老 Client 未注册行为和越权公式', () => 
     }
 });
 
+test('pvpAttrMap 分发作用域支持 all / card / skill，并校验 scopeKey 指向真实行', () => {
+    // 源表「属性映射」第 4 行列说明：unit / race / class / all / card / skill，可用 + 并列；
+    // all 已含全部上阵友方（不带 key），card 填 pvpCard.id，skill 填 J 表技能 id（armySkillLevelUp.id）。
+    const directory = fixture();
+    try {
+        const attrMap = rows('pvpAttrMap');
+        const template = attrMap.find((row) => row.statId && row.legacyKey);
+        assert.ok(template);
+        const cardId = Number(rows('pvpCard')[0].id);
+        const skillId = Number(rows('armySkillLevelUp')[0].id);
+        const write = (value: Array<Record<string, unknown>>) =>
+            writeFileSync(join(directory, 'pvpAttrMap.json'), JSON.stringify(value), 'utf8');
+        const errorsOf = (value: Array<Record<string, unknown>>): string => {
+            write(value);
+            return validateSkillPipeline(directory).errors.join('\n');
+        };
+
+        const valid = errorsOf([
+            ...attrMap,
+            { ...template, legacyKey: '测试全队', scope: 'all', scopeKey: null },
+            { ...template, legacyKey: '测试卡牌', scope: 'card', scopeKey: cardId },
+            { ...template, legacyKey: '测试技能', scope: 'skill', scopeKey: skillId },
+        ]);
+        assert.equal(valid, '');
+
+        assert.match(errorsOf([
+            ...attrMap,
+            { ...template, legacyKey: '测试全队', scope: 'all', scopeKey: cardId },
+        ]), /只有 all 却填了 scopeKey/);
+        assert.match(errorsOf([
+            ...attrMap,
+            { ...template, legacyKey: '测试卡牌', scope: 'card', scopeKey: -1 },
+        ]), /不是存在的 pvpCard\.id/);
+        assert.match(errorsOf([
+            ...attrMap,
+            { ...template, legacyKey: '测试技能', scope: 'skill', scopeKey: -1 },
+        ]), /不是存在的技能 id/);
+        assert.match(errorsOf([
+            ...attrMap,
+            { ...template, legacyKey: '测试并列', scope: 'card+skill', scopeKey: cardId },
+        ]), /拆成多个属性键/);
+    } finally {
+        rmSync(directory, { recursive: true, force: true });
+    }
+});
+
 test('技能表的 id 列必须是数字：字符串化就拦在导表产物上', () => {
     // 回归 2026-11-04：`PVP-技能.xlsx` 的 `secondarySkillId` 第 6 行类型声明写成 `string`，
     // eSon 把 30832 导成 `"30832"`，运行时 `ZCPvpTableParser.optionalPositiveNumber` 直接抛

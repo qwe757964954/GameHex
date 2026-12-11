@@ -44,7 +44,7 @@ export class TerritoryMonsterBubbleView extends Component {
     /** 渲染气泡底图与文案，并按实测字宽撑开九宫格（幂等）。 */
     render(text: string, frame: SpriteFrame | null): void {
         this.ensureReady();
-        if (this.bgSprite.spriteFrame !== frame) this.bgSprite.spriteFrame = frame;
+        this.bgSprite.spriteFrame = frame;
         const label = this.textLabel;
         label.string = text;
         label.overflow = Label.Overflow.NONE;
@@ -56,9 +56,9 @@ export class TerritoryMonsterBubbleView extends Component {
         label.overflow = Label.Overflow.SHRINK;
     }
 
-    /** 切换显隐（未变化不标脏）。 */
+    /** 切换显隐。 */
     setVisible(visible: boolean): void {
-        if (this.node && this.node.isValid !== false && this.node.active !== visible) {
+        if (this.node && this.node.isValid !== false) {
             this.node.active = visible;
         }
     }

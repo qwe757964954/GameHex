@@ -96,6 +96,16 @@ export class TerritoryChapterLoader implements ITerritoryChapterLoader {
                 if (rule.heroCardId > 0) heroCardIds.add(rule.heroCardId);
             }
         }
+        // 预告格上的「卡牌形象」（`territoryPreview.previewCardId`）与救援主角同源
+        // （`pvpCard.unitPrefabPath` + `prefabSize`）：并进同一批预载，视图侧两个实例
+        // （救援主角 / 卡牌格）各取 `art.heroPrefabs` 里自己那张，不重复查表也不重复加载。
+        const previewRules = campaign.previewRules;
+        if (previewRules) {
+            for (let i = 0; i < previewRules.length; i++) {
+                const cardId = previewRules[i].cardId;
+                if (cardId > 0) heroCardIds.add(cardId);
+            }
+        }
         const heroPrefabs = new Map<number, Prefab>();
         const heroPrefabSizes = new Map<number, number>();
         if (heroCardIds.size) {
@@ -164,6 +174,7 @@ export class TerritoryChapterLoader implements ITerritoryChapterLoader {
                 itemBoxItemCounts: campaign.itemBoxItemCounts,
                 previewRules: campaign.previewRules,
                 chestRescueRules: campaign.chestRescueRules,
+                treasureChests: campaign.treasureChests,
             },
             art: {
                 ...art,

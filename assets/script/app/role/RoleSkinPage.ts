@@ -1,14 +1,18 @@
 
-import { _decorator, Button, instantiate, Label, Layout, Node, RichText, SpriteFrame, sp } from 'cc';
+import { _decorator, Button, Color, instantiate, Label, Layout, Node, RichText, Sprite, SpriteFrame, sp } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
-import { RoleSkinCard, skinStatus, starsMarkup } from './RoleSkinCard';
+import { RoleSkinCard, skinStatus } from './RoleSkinCard';
 import { RoleSkinEvent, RoleSkinIntent, type RoleSkinIntentEvent } from './RoleSkinEvents';
 import type { RoleSkinState } from './RoleSkinModel';
 
 const { ccclass, property } = _decorator;
 const ASSASSIN_MODEL = 'skel/主角皮肤_刺客守护/gjsw';
 const KNIGHT_MODEL = 'skel/主角皮肤_重剑守护/jxjysw';
+const RIBBON_TEXT = new Color(255, 255, 255);
+const RIBBON_OUTLINE_GREEN = new Color(26, 58, 20);
+const RIBBON_OUTLINE_GOLD = new Color(102, 58, 14);
+const RIBBON_OUTLINE_GREY = new Color(64, 58, 52);
 
 @ccclass('RoleSkinPage')
 export class RoleSkinPage extends PopupBase {
@@ -23,8 +27,12 @@ export class RoleSkinPage extends PopupBase {
     @property(Node) detail: Node = null!;
     @property(Label) count: Label = null!;
     @property(Label) title: Label = null!;
+    @property(Sprite) statusBadge: Sprite = null!;
+    @property([SpriteFrame]) statusRibbonFrames: SpriteFrame[] = [];
     @property(Label) status: Label = null!;
-    @property(RichText) stars: RichText = null!;
+    @property(Node) stars: Node = null!;
+    @property([Sprite]) starSprites: Sprite[] = [];
+    @property([SpriteFrame]) starFrames: SpriteFrame[] = [];
     @property(RichText) bonus: RichText = null!;
     @property(Label) attack: Label = null!;
     @property(Label) skill: Label = null!;
@@ -57,8 +65,17 @@ export class RoleSkinPage extends PopupBase {
 
         this.count.string = `皮肤收集  ${state.owned}/${state.collectible}`;
         this.title.string = preview.name;
+        const previewOwned = preview.isDefault || preview.star > 0;
         this.status.string = skinStatus(preview);
-        this.stars.string = preview.isDefault ? '' : starsMarkup(preview.star);
+        this.status.color = RIBBON_TEXT;
+        this.status.outlineColor = preview.equipped
+            ? RIBBON_OUTLINE_GREEN
+            : previewOwned ? RIBBON_OUTLINE_GOLD : RIBBON_OUTLINE_GREY;
+        this.statusBadge.spriteFrame = this.statusRibbonFrames[preview.equipped ? 0 : previewOwned ? 1 : 2] ?? null;
+        this.stars.active = !preview.isDefault;
+        for (let i = 0; i < this.starSprites.length; i += 1) {
+            this.starSprites[i].spriteFrame = this.starFrames[i < preview.star ? 0 : 1] ?? null;
+        }
         const attack = `<color=#A5E773>+${state.attackRate}%</color>`;
         const hp = `<color=#A5E773>+${state.hpRate}%</color>`;
         this.bonus.string = `收集加成  │  攻击 ${attack}  生命 ${hp}`;

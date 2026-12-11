@@ -140,8 +140,7 @@ export class LeagueCreatePage extends PopupBase {
     }
 
     render(state: ILeagueCreateViewState): void {
-        const input = this.nameInput;
-        if (input && input.string !== state.name) input.string = state.name;
+        if (this.nameInput) this.nameInput.string = state.name;
         this.quickJoinCheck.active = state.quickJoin;
         this.selectIndex = state.selectIndex;
         this.repaintBanners();

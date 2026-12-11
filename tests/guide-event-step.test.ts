@@ -41,9 +41,9 @@ function walkAll(progress: GuideProgress): void {
     assert.fail('步骤机在预期步数内没有结束');
 }
 
-test('真表：旁支步（救援 8-1/8-2、战斗宝箱 9-1/9-2、关卡预告 10-1）都 event / nextStep=end，且排在主链之后', () => {
+test('真表：旁支步（救援 8-1/8-2、战斗宝箱 9-1/9-2、关卡预告 10-2）都 event / nextStep=end，且排在主链之后', () => {
     const events = STEPS.filter(isGuideEventStep);
-    assert.deepEqual(events.map(step => step.stepId), ['8-1', '8-2', '9-1', '9-2', '10-1'],
+    assert.deepEqual(events.map(step => step.stepId), ['8-1', '8-2', '9-1', '9-2', '10-2'],
         '救援两步 + 战斗宝箱两步 + 关卡预告一步，五步都必须在表里');
 
     const lastMainIndex = STEPS.map(step => step.stepId).lastIndexOf('7-1');

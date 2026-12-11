@@ -51,7 +51,7 @@ test('★★★重试补滚沿用同一档时长（瞬时路径别补出一段�
 test('★★仍要瞬时的两条路径：进页面 / 换章、战斗回城', () => {
     const body = methodBody(PAGE, 'private renderAll(');
     assert.match(body, /this\.scrollToCell\(cellId, state\.layout, 0, 0\)/,
-        'resetScroll 那一拍（六档落点 / 回城指定格）必须瞬时：'
+        'resetScroll 那一拍（初始视角 / 回城指定格）必须瞬时：'
         + '页面刚出现时从原点滑几屏会读成镜头乱跑；回城紧接着要量格心世界坐标当宝箱起飞点');
 });
 

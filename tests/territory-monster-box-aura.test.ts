@@ -31,6 +31,7 @@ import { loadTerritoryMapViewClass, stationRenderWithProjection } from './helper
 import type { FakeNode } from './helpers/territory-station-fixtures';
 
 const PIC_ROOT = 'assets/resources/image/territory/effect_pic';
+const MAP_PIC_ROOT = 'assets/resources/image/territory-aura';
 const UI_ROOT = 'assets/resources/ui/territory';
 const PANEL_SRC = readFileSync('assets/script/app/territory/view/TerritoryMonsterBoxPanel.ts', 'utf8');
 const MAIN_MAP_SRC = readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8');
@@ -42,10 +43,10 @@ const ART_DIR: Record<string, string> = {
     lv4: 'aura_gold',
 };
 
-/** 档位 → 地图低配素材目录（128×128；详情弹窗仍用 320 原图）。 */
-const MAP_ART_DIR: Record<string, string> = {
-    lv3: 'aura_purple_map',
-    lv4: 'aura_gold_map',
+/** 档位 → 地图低配素材文件名前缀（128×128，平铺在 `territory-aura/` 下与 `auto-atlas.pac` 同级）。 */
+const MAP_ART_PREFIX: Record<string, string> = {
+    lv3: 'aura_purple_map_',
+    lv4: 'aura_gold_map_',
 };
 
 interface IPrefabObject {
@@ -86,6 +87,21 @@ function frameUuidsOf(folder: string): string[] {
         .sort();
     return files.map((name) => {
         const meta = JSON.parse(readFileSync(`${PIC_ROOT}/${folder}/${name}`, 'utf8')) as { uuid: string };
+        return meta.uuid;
+    });
+}
+
+/** 地图低配目录（平铺与 `auto-atlas.pac` 同级）里按前缀排好序的帧 uuid。 */
+function mapFrameMetaFilesOf(key: string): string[] {
+    const prefix = MAP_ART_PREFIX[key];
+    return readdirSync(MAP_PIC_ROOT)
+        .filter((name) => name.startsWith(prefix) && name.endsWith('.png.meta'))
+        .sort();
+}
+
+function mapFrameUuidsOf(key: string): string[] {
+    return mapFrameMetaFilesOf(key).map((name) => {
+        const meta = JSON.parse(readFileSync(`${MAP_PIC_ROOT}/${name}`, 'utf8')) as { uuid: string };
         return meta.uuid;
     });
 }
@@ -157,30 +173,36 @@ test('两套素材不重叠：金档不能放出紫光', () => {
     assert.equal(shared.length, 0, `金档有 ${shared.length} 帧复用了紫档素材`);
 });
 
-test('地图低配素材：两套各 30 帧、128×128，且与高清素材 uuid 不重叠', () => {
+test('地图低配素材：两套各 30 帧、128×128、与 territory-aura/auto-atlas.pac 同级平铺且与高清素材 uuid 不重叠', () => {
+    const entries = readdirSync(MAP_PIC_ROOT, { withFileTypes: true });
+    assert.deepEqual(
+        entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name),
+        [],
+        'territory-aura 下所有光环帧应与 auto-atlas.pac 同级平铺，不再嵌套子目录',
+    );
+    const pacMeta = JSON.parse(readFileSync(`${MAP_PIC_ROOT}/auto-atlas.pac.meta`, 'utf8')) as {
+        importer?: string;
+        userData?: { maxWidth?: number; maxHeight?: number };
+    };
+    assert.equal(pacMeta.importer, 'auto-atlas', 'territory-aura 必须有独立 auto-atlas.pac');
+    assert.equal(pacMeta.userData?.maxWidth, 1024);
+    assert.equal(pacMeta.userData?.maxHeight, 1024);
+
     for (const key of KEYS) {
-        const uuids = frameUuidsOf(MAP_ART_DIR[key]);
-        assert.equal(uuids.length, TERRITORY_MONSTER_BOX_AURA.frames, `${MAP_ART_DIR[key]} 帧数不对`);
-        assert.equal(new Set(uuids).size, uuids.length, `${MAP_ART_DIR[key]} 有重复 uuid`);
+        const files = mapFrameMetaFilesOf(key);
+        const uuids = mapFrameUuidsOf(key);
+        assert.equal(uuids.length, TERRITORY_MONSTER_BOX_AURA.frames, `${MAP_ART_PREFIX[key]} 帧数不对`);
+        assert.equal(new Set(uuids).size, uuids.length, `${MAP_ART_PREFIX[key]} 有重复 uuid`);
         const high = new Set(frameUuidsOf(ART_DIR[key]));
-        assert.equal(uuids.some((uuid) => high.has(uuid)), false, `${MAP_ART_DIR[key]} 复用了高清帧 uuid`);
-        for (const uuid of uuids) {
-            const folder = MAP_ART_DIR[key];
-            const file = readdirSync(`${PIC_ROOT}/${folder}`)
-                .filter((name) => name.endsWith('.png.meta'))
-                .sort()
-                .find((name) => {
-                    const meta = JSON.parse(readFileSync(`${PIC_ROOT}/${folder}/${name}`, 'utf8')) as { uuid: string };
-                    return meta.uuid === uuid;
-                });
-            assert.ok(file, `${uuid} 找不到对应 meta`);
-            const meta = JSON.parse(readFileSync(`${PIC_ROOT}/${folder}/${file!}`, 'utf8')) as {
+        assert.equal(uuids.some((uuid) => high.has(uuid)), false, `${MAP_ART_PREFIX[key]} 复用了高清帧 uuid`);
+        for (const file of files) {
+            const meta = JSON.parse(readFileSync(`${MAP_PIC_ROOT}/${file}`, 'utf8')) as {
                 subMetas: Record<string, { importer?: string; userData?: { rawWidth?: number; rawHeight?: number; packable?: boolean } }>;
             };
             const sprite = Object.values(meta.subMetas).find((sub) => sub.importer === 'sprite-frame');
             assert.equal(sprite?.userData?.rawWidth, TERRITORY_MONSTER_BOX_AURA.mapArtCanvas);
             assert.equal(sprite?.userData?.rawHeight, TERRITORY_MONSTER_BOX_AURA.mapArtCanvas);
-            assert.equal(sprite?.userData?.packable, false, '低配帧不进图集');
+            assert.equal(sprite?.userData?.packable, true, '地图低配帧必须进独立 territory-aura 图集');
         }
     }
 });
@@ -193,7 +215,7 @@ test('地图低配动画：帧序 / sample / 1.5s Loop 与高清同一条时间�
         assert.equal(anim.wrapMode, 2);
         const track = anim._tracks?.[0];
         const values = track?._channel?._curve?._values ?? [];
-        const uuids = frameUuidsOf(MAP_ART_DIR[key]);
+        const uuids = mapFrameUuidsOf(key);
         assert.deepEqual(values.map((value) => value.__uuid__), uuids.map((uuid) => `${uuid}@f9941`));
     }
 });
@@ -211,7 +233,7 @@ test('地图低配预制：结构 / 340 节点 / CUSTOM+trim=false 与高清一�
         const sprite = objects[4];
         assert.equal(sprite._sizeMode, 0);
         assert.equal(sprite._isTrimmedMode, false);
-        assert.equal(sprite._spriteFrame?.__uuid__, `${frameUuidsOf(MAP_ART_DIR[key])[0]}@f9941`);
+        assert.equal(sprite._spriteFrame?.__uuid__, `${mapFrameUuidsOf(key)[0]}@f9941`);
         const animMeta = JSON.parse(readFileSync(`${UI_ROOT}/${TERRITORY_MONSTER_BOX_AURA.mapPrefabPath[key].split('/').pop()}.anim.meta`, 'utf8')) as { uuid: string };
         assert.equal(objects[6]._defaultClip?.__uuid__, animMeta.uuid);
     }

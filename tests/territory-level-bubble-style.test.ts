@@ -26,8 +26,9 @@ const stageOf = (chapterId: number, stage: number) =>
  * 美术稿和当时线上实拍差在两处，**都不是字号**：
  *   ① 笔画：美术稿笔画约占字高 25%，常规体只有 14% ⇒ 必须 `isBold`；
  *   ② 字距：美术稿是 `1-1` 三字紧贴，线上是 `1 - 1`（字符串里塞了空格）。
- * 字号（`MAP_MARKER_BADGE_FONT_SIZE = 17`，2026-10-28 用户「调大 15%」：15 → 17.25 取整 17），
- * 字高/气泡高 ≈ 0.57 vs 美术 0.53，略偏大但仍在 88 宽内。这里**不钉字号数值**，
+ * 字号（`MAP_MARKER_BADGE_FONT_SIZE = 19`：15 → 17 是 2026-10-28「调大 15%」，
+ * 2026-12-09 用户「BadgeLabel 字号改成 19」再上调，行高同步 23 → 26），
+ * 字块仍在 88×30 的内容框内。这里**不钉字号数值**，
  * 只钉字重、字距、描边关闭，以及「间距不许写进字符串」。
  *
  * 2026-12-07 用户「关卡提示文字去除黑色描边」：原「靠 3px 黑描边模拟超粗体」那条口径作废，
@@ -122,12 +123,14 @@ test('初始点位必须挂「章节」气泡，且与站点气泡同一套底�
     const at = source.indexOf('const view = this.ensureStartView();');
     assert.ok(at > 0, '要有 `ensureStartView` 的渲染段');
     const block = source.slice(at, source.indexOf('const seen = new Set<number>();', at));
-    assert.match(block, /levelBubble: TERRITORY_START_BUBBLE_TEXT/,
+    // 2026-12-10 起多了一道显示闸（open 表 refId=712：激活 1-9 才放开）：
+    // 文案还是「章节」两个字，只是没到门槛时给空串让气泡整颗收起。
+    assert.match(block, /levelBubble: chapterEntryVisible \? TERRITORY_START_BUBBLE_TEXT : '',/,
         '初始点位不注入气泡文案 ⇒ `renderLevelBubble` 的 `text !== \'\'` 直接判假，气泡不会出现');
     // 底色复用「已通关」那张蓝：初始点开局就属于玩家，红底会读成"这里还有个关卡没打"。
     assert.match(block, /levelBubbleFrame: input\.art\.levelBubbleFrame/,
         '初始点位的气泡底图必须复用已通关那张（蓝），别跟着未通关一起变红');
-    // 文案不许带空格 / 换行：气泡内宽 88、17 号字，「章节」两字正好 34 宽，塞空格纯属浪费预算。
+    // 文案不许带空格 / 换行：气泡内宽 88、19 号字，「章节」两字约 38 宽，塞空格纯属浪费预算。
     assert.doesNotMatch(source, /'章节\s*选择'/);
     assert.doesNotMatch(source, /'章节\s+'/);
 });
@@ -153,7 +156,7 @@ test('异步据点的气泡文案必须是 PVP，不许再显示章节-关卡编
 
 test('「章节」两字必须装得进气泡（不触发 SHRINK 缩字）', () => {
     const start = textConst(mapView(), 'TERRITORY_START_BUBBLE_TEXT');
-    // 汉字宽度 ≈ 字号（17），两字 34；气泡内宽 88 ⇒ 富余 54。
+    // 汉字宽度 ≈ 字号（19），两字约 38；气泡内宽 88 ⇒ 富余 50。
     const textWidth = start.length * MAP_MARKER_BADGE_FONT_SIZE;
     assert.ok(start.length > 0 && textWidth <= MAP_MARKER_BADGE_WIDTH,
         `「${start}」${textWidth}px 装不进 ${MAP_MARKER_BADGE_WIDTH}px 的气泡，会被 SHRINK 缩成小字`);

@@ -192,6 +192,8 @@ export class ZCUnitView extends Component {
 
     private visualNode: Node | null = null;
     private visualPrefab: Prefab | null = null;
+    private visualSkinData: sp.SkeletonData | null = null;
+    private requestedSkinData: sp.SkeletonData | null = null;
     /** 出生时没有美术 ⇒ 已经向控制器发过补载请求（别每帧重发，控制器侧也会按兵种去重）。*/
     private deferredPrefabRequested = false;
     /** 这条兵种美术的骨架；所有上阵单位都来自 `resources/skel/**`，动作走 `setAnimation`。*/
@@ -305,6 +307,8 @@ export class ZCUnitView extends Component {
     /** 销毁期释放对预制体、材质和本局资源表的引用，不触碰可能已失效的子节点。*/
     protected onDestroy(): void {
         this.visualPrefab = null;
+        this.visualSkinData = null;
+        this.requestedSkinData = null;
         this.presentationArt = null;
         this.outlineCopyMaterial = null;
         this.visualNode = null;
@@ -317,12 +321,14 @@ export class ZCUnitView extends Component {
         this.damageTrail.reset();
     }
 
-    initialize(definition: Readonly<ZCUnitDefinition>): void {
+    initialize(definition: Readonly<ZCUnitDefinition>, skinSkeletonData: sp.SkeletonData | null = null): void {
         //  先清缓存再取美术：`resolveVisual` 会按「这个兵种已经发过补载请求没有」决定是否再发，
         //  而这个标记归 `resetForReuse` 管，顺序反了就会带着上一局的标记。
         this.resetForReuse(definition.prefabSize);
+        this.requestedSkinData = skinSkeletonData;
         const prefab = this.resolveVisual(definition);
-        if (this.visualNode && this.visualNode.isValid && this.visualPrefab === prefab) {
+        if (this.visualNode && this.visualNode.isValid
+            && this.visualPrefab === prefab && this.visualSkinData === skinSkeletonData) {
             this.visualNode.active = true;
             this.applyVisualSize();
             this.resetVisualTint();
@@ -331,8 +337,8 @@ export class ZCUnitView extends Component {
         }
         this.clearVisual();
         this.visualPrefab = prefab;
-        if (!prefab) return;
-        this.mountVisual(prefab);
+        if (!prefab && !skinSkeletonData) return;
+        this.mountVisual(prefab, skinSkeletonData);
     }
 
     /**
@@ -343,6 +349,7 @@ export class ZCUnitView extends Component {
     private resolveVisual(definition: Readonly<ZCUnitDefinition>): Prefab | null {
         const prefab = this.presentationArt ? (this.presentationArt.unitVisualPrefabs.get(definition.unitId) ?? null) : null;
         if (prefab) return prefab;
+        if (this.requestedSkinData) return null;
         if (!this.deferredPrefabRequested) {
             this.deferredPrefabRequested = true;
             ZCUnitView.reportMissingPrefab(definition);
@@ -354,9 +361,10 @@ export class ZCUnitView extends Component {
     }
 
     /** 把一份美术真挂上去：`initialize` 与「补载到货」共用这一段，避免两处顺序漂移 （`attachVisual` 建子树+建轮廓副本 → 写缩放 → 探测动作名 → 起播 idle）。 */
-    private mountVisual(prefab: Prefab): void {
+    private mountVisual(prefab: Prefab | null, skinSkeletonData: sp.SkeletonData | null = null): void {
         this.visualPrefab = prefab;
-        this.attachVisual(prefab);
+        this.visualSkinData = skinSkeletonData;
+        this.attachVisual(prefab, skinSkeletonData);
         this.applyVisualSize();
         this.configureAnimationClips();
         this.playClip(this.idleClip, true);
@@ -368,8 +376,8 @@ export class ZCUnitView extends Component {
     */
     private attachDeferredVisual(definition: Readonly<ZCUnitDefinition>): void {
         const prefab = this.resolveVisual(definition);
-        if (!prefab) return;
-        this.mountVisual(prefab);
+        if (!prefab && !this.requestedSkinData) return;
+        this.mountVisual(prefab, this.requestedSkinData);
     }
 
     private resetForReuse(prefabSize: number): void {
@@ -378,6 +386,7 @@ export class ZCUnitView extends Component {
         this.lastAttackCount = -1;
         // 上一个个体（可能是别的兵种）的补载标记不能带过来。
         this.deferredPrefabRequested = false;
+        this.requestedSkinData = null;
         // A pooled node must not inherit the previous unit's damage window or cached writes.
         this.observedHp = null;
         this.lastDamagedAt = null;
@@ -408,6 +417,7 @@ export class ZCUnitView extends Component {
     private clearVisual(): void {
         if (this.visualNode && this.visualNode.isValid) this.visualNode.destroy();
         this.visualNode = null;
+        this.visualSkinData = null;
         if (this.outlineCopyNode && this.outlineCopyNode.isValid) this.outlineCopyNode.destroy();
         this.outlineCopyNode = null;
         this.outlineCopySkeleton = null;
@@ -420,8 +430,29 @@ export class ZCUnitView extends Component {
         this.appliedCastLift = Number.NaN;
     }
 
-    private attachVisual(prefab: Prefab): void {
-        const visual = instantiate(prefab);
+    /** 构造皮肤骨架根节点（复用默认 prefab 保留编辑器 blend/batch 配置；无 prefab 时按同结构自建）。*/
+    private instantiateVisualRoot(
+        prefab: Prefab | null,
+        skinSkeletonData: sp.SkeletonData | null,
+        name: string,
+    ): Node {
+        if (prefab) return instantiate(prefab);
+        const visual = new Node(name);
+        visual.addComponent(UITransform);
+        const spineNode = new Node(ZCUnitView.VISUAL_SPINE_NODE_NAME);
+        spineNode.addComponent(UITransform);
+        spineNode.setParent(visual);
+        const skeleton = spineNode.addComponent(sp.Skeleton);
+        skeleton.skeletonData = skinSkeletonData;
+        skeleton.premultipliedAlpha = true;
+        skeleton.enableBatch = true;
+        skeleton.loop = true;
+        return visual;
+    }
+
+    private attachVisual(prefab: Prefab | null, skinSkeletonData: sp.SkeletonData | null = null): void {
+        const visual = this.instantiateVisualRoot(prefab, skinSkeletonData, 'CaptainSkinVisual');
+        const visualLabel = prefab ? prefab.name : visual.name;
         visual.setParent(this.visualRoot);
         visual.setSiblingIndex(0);
         visual.setPosition(Vec3.ZERO);
@@ -430,14 +461,17 @@ export class ZCUnitView extends Component {
 
         const spineNode = visual.getChildByName(ZCUnitView.VISUAL_SPINE_NODE_NAME);
         if (!spineNode) {
-            throw new Error(`ZCUnitView 美术 prefab「${prefab.name}」缺少固定子节点 ${ZCUnitView.VISUAL_SPINE_NODE_NAME}`);
+            throw new Error(`ZCUnitView 美术 prefab「${visualLabel}」缺少固定子节点 ${ZCUnitView.VISUAL_SPINE_NODE_NAME}`);
         }
         const skeleton = spineNode.getComponent(sp.Skeleton);
         if (!skeleton) {
-            throw new Error(`ZCUnitView 美术 prefab「${prefab.name}」的 ${ZCUnitView.VISUAL_SPINE_NODE_NAME} 节点缺少 sp.Skeleton`);
+            throw new Error(`ZCUnitView 美术 prefab「${visualLabel}」的 ${ZCUnitView.VISUAL_SPINE_NODE_NAME} 节点缺少 sp.Skeleton`);
+        }
+        if (skinSkeletonData && skeleton.skeletonData !== skinSkeletonData) {
+            skeleton.skeletonData = skinSkeletonData;
         }
         if (!skeleton.skeletonData) {
-            throw new Error(`ZCUnitView 美术 prefab「${prefab.name}」的 ${ZCUnitView.VISUAL_SPINE_NODE_NAME} 节点未绑定 SkeletonData`);
+            throw new Error(`ZCUnitView 美术 prefab「${visualLabel}」的 ${ZCUnitView.VISUAL_SPINE_NODE_NAME} 节点未绑定 SkeletonData`);
         }
         skeleton.node.layer = this.node.layer;
         this.visualSkeleton = skeleton;
@@ -446,7 +480,7 @@ export class ZCUnitView extends Component {
         this.visualAssetScale.set(scale.x, scale.y, scale.z);
         const canvasHeight = ZCUnitView.spineCanvasHeight(skeleton);
         if (!(canvasHeight > 0)) {
-            throw new Error(`ZCUnitView 美术 prefab「${prefab.name}」的骨架 canvas 高度为 ${canvasHeight}`);
+            throw new Error(`ZCUnitView 美术 prefab「${visualLabel}」的骨架 canvas 高度为 ${canvasHeight}`);
         }
         const factor = ZCUnitView.SPINE_CANVAS_TARGET_HEIGHT / canvasHeight;
         this.visualAssetScale.set(scale.x * factor, scale.y * factor, scale.z * factor);
@@ -454,7 +488,7 @@ export class ZCUnitView extends Component {
         this.monsterHeadAtBaseSize = (spineNode.position.y + (bounds.y + bounds.height) * spineNode.scale.y)
             * this.visualAssetScale.y;
 
-        this.attachOutlineCopy(prefab);
+        this.attachOutlineCopy(prefab, skinSkeletonData);
         // 骨架原点≈脚底，视觉容器不再为序列帧内容原点补 45.7px。
         this.visualRoot.setPosition(Vec3.ZERO);
         // 换过一套美术 ⇒ 悬空高度要按新基准重算，否则「上一套的 lift」会被当成已写入而跳过。
@@ -467,8 +501,9 @@ export class ZCUnitView extends Component {
      * 子序：美术先在 `attachVisual` 里占 0，副本后到会把它挤到 1 ⇒ 最终 `[副本, 美术]`。
      * 改这里的下标要同步改 `attachVisual` 那一行，否则副本会盖到角色身上（整只兵变成一个色块）。
      */
-    private attachOutlineCopy(prefab: Prefab): void {
-        const copy = instantiate(prefab);
+    private attachOutlineCopy(prefab: Prefab | null, skinSkeletonData: sp.SkeletonData | null = null): void {
+        const copy = this.instantiateVisualRoot(prefab, skinSkeletonData, 'CaptainSkinVisual');
+        const copyLabel = prefab ? prefab.name : copy.name;
         copy.setParent(this.visualRoot);
         copy.setSiblingIndex(0);
         copy.setPosition(Vec3.ZERO);
@@ -476,11 +511,14 @@ export class ZCUnitView extends Component {
         copy.name = `${copy.name}_OutlineCopy`;
         const spineNode = copy.getChildByName(ZCUnitView.VISUAL_SPINE_NODE_NAME);
         if (!spineNode) {
-            throw new Error(`ZCUnitView 轮廓副本：prefab「${prefab.name}」缺少固定子节点 ${ZCUnitView.VISUAL_SPINE_NODE_NAME}`);
+            throw new Error(`ZCUnitView 轮廓副本：prefab「${copyLabel}」缺少固定子节点 ${ZCUnitView.VISUAL_SPINE_NODE_NAME}`);
         }
         const skeleton = spineNode.getComponent(sp.Skeleton);
         if (!skeleton) {
-            throw new Error(`ZCUnitView 轮廓副本：prefab「${prefab.name}」的 ${ZCUnitView.VISUAL_SPINE_NODE_NAME} 节点缺少 sp.Skeleton`);
+            throw new Error(`ZCUnitView 轮廓副本：prefab「${copyLabel}」的 ${ZCUnitView.VISUAL_SPINE_NODE_NAME} 节点缺少 sp.Skeleton`);
+        }
+        if (skinSkeletonData && skeleton.skeletonData !== skinSkeletonData) {
+            skeleton.skeletonData = skinSkeletonData;
         }
         skeleton.node.layer = this.node.layer;
         skeleton.customMaterial = this.outlineCopyMaterial;
@@ -777,10 +815,9 @@ export class ZCUnitView extends Component {
         if (this.observedHp !== null && unit.hp < this.observedHp) this.lastDamagedAt = now;
         this.observedHp = unit.hp;
         // 即使血量未变，时间窗口或死亡状态仍可改变可见性。
-        const isVisible = Number.isFinite(unit.maxHp) && unit.maxHp > 0
+        this.healthBar.node.active = Number.isFinite(unit.maxHp) && unit.maxHp > 0
             && unit.battleState !== ZCUnitBattleState.Dead
             && isHealthBarVisible(this.lastDamagedAt, now);
-        if (this.healthBar.node.active !== isVisible) this.healthBar.node.active = isVisible;
         // 扣血白条：被扣掉的那段先变白、0.13s 从右往左缩没。只看比例（不回看 hp），
         // 所以「换了个体但血量一样」不会误起白条；放在可见性之后，白条从血条亮起的那一帧开始计时。
         this.damageTrail.render(this.healthBar, healthBarRatio(unit.hp, unit.maxHp), now);

@@ -39,8 +39,8 @@ export class TerritoryGainBurst extends Component {
             const particle = this.slots[index];
             // 超出本次个数的槽位：图也清掉，免得下次少喷时留着上一喷的残影。
             const frame = index < this.count && frames.length ? frames[index % frames.length] ?? null : null;
-            if (particle.sprite.spriteFrame !== frame) particle.sprite.spriteFrame = frame;
-            if (index >= this.count && particle.node.active) particle.node.active = false;
+            particle.sprite.spriteFrame = frame;
+            if (index >= this.count) particle.node.active = false;
         }
         this.apply(0);
     }
@@ -63,10 +63,10 @@ export class TerritoryGainBurst extends Component {
     /** 立刻收尾（换章 / 重渲染前调）：整喷收起，位置留给下次 `play` 重设。 */
     stop(): void {
         this.elapsed = -1;
-        if (this.node.active) this.node.active = false;
+        this.node.active = false;
         // 不只收容器：池里躺着的粒子组必须是「一颗粒子都不亮」的干净状态。
         for (const particle of this.slots) {
-            if (particle.node.active) particle.node.active = false;
+            particle.node.active = false;
         }
     }
 
@@ -91,17 +91,16 @@ export class TerritoryGainBurst extends Component {
             const fx = index < this.count ? territoryBurstParticle(this.seed, index, elapsed, this.count) : null;
             // null = 这颗还没出发（错峰）或已经消失 ⇒ 直接收起，别让它停在上一帧的位置上。
             if (!fx) {
-                if (node.active) node.active = false;
+                node.active = false;
                 continue;
             }
             alive = true;
-            if (!node.active) node.active = true;
+            node.active = true;
             node.setPosition(fx.offsetX, fx.offsetY, 0);
             // 需求 取消垂直反转（旧版 `setScale(baseScale, baseScale·cos(...), 1)`）
             node.setScale(fx.scale, fx.scale, 1);
             node.angle = fx.rotation;
-            const alpha = Math.max(0, Math.min(255, Math.round(fx.opacity * 255)));
-            if (opacity.opacity !== alpha) opacity.opacity = alpha;
+            opacity.opacity = Math.max(0, Math.min(255, Math.round(fx.opacity * 255)));
         }
         return alive;
     }

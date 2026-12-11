@@ -356,11 +356,10 @@ test('★★★loadChapterSelectRows：区域关占多格 ⇒ 完成度按整片
 // ============================================================
 // prefab 结构
 // ============================================================
-test('ChapterSelectPanel.prefab：27 节点、layer 全 UI_2D、fileId 22 位唯一', () => {
+test('ChapterSelectPanel.prefab：23 节点、layer 全 UI_2D、fileId 22 位唯一', () => {
     const data = loadPrefab();
     const nodes = data.filter((item) => item.__type__ === 'cc.Node');
-    // 26 = 弹窗本体；+1 = 状态块里的「完成度」小字
-    assert.equal(nodes.length, 27);
+    assert.equal(nodes.length, 23);
     for (const node of nodes) {
         assert.equal(node._layer, 33554432, `${node._name} 的 layer 不是 UI_2D`);
     }
@@ -371,165 +370,82 @@ test('ChapterSelectPanel.prefab：27 节点、layer 全 UI_2D、fileId 22 位唯
     for (const fileId of fileIds) assert.equal(fileId.length, 22, `fileId 长度不是 22：${fileId}`);
 });
 
-test('ChapterSelectPanel.prefab：关键节点尺寸与位置', () => {
+test('ChapterSelectPanel.prefab：关键节点尺寸、层级顺序与关闭/滚动条配置', () => {
     const data = loadPrefab();
-    // ⚠️ 序列化对象带 __type__，逐字段比（deepEqual 会红）
     const size = (name: string) => {
         const transform = componentOf(data, name, 'cc.UITransform');
         const value = transform._contentSize as { width: number; height: number };
         return [value.width, value.height];
     };
-    assert.deepEqual(size('Panel'), [672, 825]);
-    assert.deepEqual(size('Parchment'), [599, 752]);
-    assert.deepEqual(size('List'), [560, 720]);
-    assert.deepEqual(size('Item'), [552, 140]);
-    // 金色高亮环只比行大 1px（外描边，收得太紧会切进行内、放太松会和行分离）
-    assert.deepEqual(size('CurrentRing'), [553, 147]);
+    assert.deepEqual(size('Panel'), [672, 826]);
+    assert.deepEqual(size('Frame'), [672, 826]);
+    assert.deepEqual(size('Parchment'), [602, 752]);
+    assert.deepEqual(size('TitlePlank'), [489, 97]);
+    assert.deepEqual(size('CloseBtn'), [78, 78]);
+    assert.deepEqual(size('List'), [548, 685]);
+    assert.deepEqual(size('ScrollTrack'), [12, 646]);
+    assert.deepEqual(size('ScrollThumb'), [16, 82]);
+    assert.deepEqual(size('Item'), [544, 130]);
+    assert.deepEqual(size('RowBg'), [525, 129]);
+    assert.deepEqual(size('CurrentRing'), [543, 168]);
+    assert.deepEqual(size('CurrentRibbon'), [102, 99]);
 
-    // List 的视窗锚点是默认中心；Content 锚点必须是 (0.5, 1)，否则列表整体下移半个视口
+    // Panel 子节点顺序：底纸在金属框后方、滚动条在列表旁、标题木牌与关闭按钮压在顶边
+    const panelChildren = (data[nodeIndexOf(data, 'Panel')]._children ?? []).map((ref) => data[ref.__id__]._name);
+    assert.deepEqual(panelChildren, ['Parchment', 'Frame', 'List', 'ScrollTrack', 'TitlePlank', 'TitleLabel', 'CloseBtn']);
+
+    // Item 子节点顺序：CurrentRing 在内容下方（底框与花纹），CurrentRibbon 在最顶层（压住左上角序号块）
+    const itemChildren = (data[nodeIndexOf(data, 'Item')]._children ?? []).map((ref) => data[ref.__id__]._name);
+    assert.deepEqual(itemChildren, ['RowBg', 'CurrentRing', 'NumBlock', 'NameLabel', 'StatusBlock', 'LockIcon', 'CurrentRibbon']);
+
+    // CloseBtn 必须挂 cc.Button（NONE、target=null）
+    const closeBtn = componentOf(data, 'CloseBtn', 'cc.Button');
+    assert.equal(closeBtn._transition, 0);
+    assert.equal(closeBtn._target, null);
+
+    // List 视窗与 Content 锚点均为 (0.5, 1)
     const content = componentOf(data, 'Content', 'cc.UITransform');
     const anchor = content._anchorPoint as { x: number; y: number };
     assert.deepEqual([anchor.x, anchor.y], [0.5, 1]);
-    assert.equal((content._contentSize as { height: number }).height, 720);
+    assert.equal((content._contentSize as { height: number }).height, 685);
 });
 
-/**
- * 选中行的「底框」其实是那圈金色高亮环，**不是** `RowBg`。
- *
- * `row_current_ring.png` 是 744×233，描边厚 14px，中间的洞只占 art 的
- * x=14..729 / y=14..207；换算到 553×147 的节点上洞只有 532×122 高，
- * 比行底板本体（552×140，可见 130）还小一圈。所以序号块 / 状态块压到金边上，
- * 就是截图里「数字框顶出底框」的样子。洞的视觉中心比节点中心高 3.8
- * （art 中心 116.5 vs 洞中心 110.5）。
- *
- * ⚠️ 这个换算是**整体等比**模型（洞 122 高）。引擎实际走九宫格、边框按 1:1 画，
- * 渲染出来和模型有几像素差 —— 用户 2026-11-03/04 两轮都是照实机目视定的基线，
- * 最后定在 `BLOCK_BASELINE_Y = 12`（见下）。模型只用来算「有没有扎出洞」，不用来定位置。
- */
-const RING_ART = {
-    width: 744,
-    height: 233,
-    holeLeft: 14,
-    holeRight: 729,
-    holeTop: 14,
-    holeBottom: 207,
-} as const;
-const RING_HOLE_CENTER_Y = 3.8;
-/**
- * 序号块 / 状态块 / 挂锁 共用的垂直基线 —— 少写一个就会出现「锁飘在状态块下沿」。
- *
- * ⚠️ 2026-11-04 用户实机定稿：从 4.8 上抬到 **12**（洞中心 3.8 + 8.2），
- * 并缩到 **0.9**。这是用户对着实机明暗分界调的，**不是**「数学上居中」——
- * 所以下面不再要求上下留白相等，只要求「整体不扎进金边」。
- * 换这条基线时必须三块一起改（挂锁与状态块同列）。
- */
-const BLOCK_BASELINE_Y = 12;
-/** 序号块 /「完成度」整块缩到 90%：两块 112 高、洞里约 122，不缩就是顶天立地。 */
-const BLOCK_SCALE = 0.9;
-
-test('ChapterSelectPanel.prefab：行内区块落在金色描边的洞里、四周留白均匀', () => {
+test('ChapterSelectPanel.prefab：行内区块对齐、等比尺寸与文字描边', () => {
     const data = loadPrefab();
     const lpos = (name: string): { x: number; y: number } =>
         data[nodeIndexOf(data, name)]._lpos as { x: number; y: number };
     const boxOf = (name: string): { width: number; height: number } =>
         componentOf(data, name, 'cc.UITransform')._contentSize as { width: number; height: number };
-    const scaleOf = (name: string): number => {
-        const value = (data[nodeIndexOf(data, name)] as { _lscale?: { x: number } })._lscale;
-        assert.ok(value, `${name} 没有 _lscale`);
-        return value.x;
-    };
-    /** 实际渲染尺寸 = 节点尺寸 × 缩放（`_lscale` 会连同子节点一起放大缩小）。 */
-    const renderedOf = (name: string): { width: number; height: number } => {
-        const box = boxOf(name);
-        const scale = scaleOf(name);
-        return { width: box.width * scale, height: box.height * scale };
-    };
-
-    // 三块共用同一套垂直对齐：挂锁和状态块同列，错开就会「锁飘在中间偏下」
-    for (const name of ['NumBlock', 'StatusBlock', 'LockIcon']) {
-        assert.equal(lpos(name).y, BLOCK_BASELINE_Y, `${name} 没对齐金边的视觉中心`);
-    }
-
-    // 从环的节点尺寸 + 素材里洞的位置，反推洞的半宽 / 半高 / 中心
-    const ring = boxOf('CurrentRing');
-    const scaleX = ring.width / RING_ART.width;
-    const scaleY = ring.height / RING_ART.height;
-    const halfW = ((RING_ART.holeRight - RING_ART.holeLeft) / 2) * scaleX;
-    const halfH = ((RING_ART.holeBottom - RING_ART.holeTop) / 2) * scaleY;
-    const centerY = (RING_ART.height / 2 - (RING_ART.holeTop + RING_ART.holeBottom) / 2) * scaleY;
-    assert.ok(Math.abs(centerY - RING_HOLE_CENTER_Y) < 0.05, `洞中心算出来是 ${centerY.toFixed(2)}`);
-
-    // 上下：整块必须落在洞里 —— 上沿尤其不能扎进金边（用户把块刻意上抬，上留白天生比下留白小）
-    for (const name of ['NumBlock', 'StatusBlock']) {
-        const box = renderedOf(name);
-        const pos = lpos(name);
-        const top = centerY + halfH - (pos.y + box.height / 2);
-        const bottom = pos.y - box.height / 2 - (centerY - halfH);
-        assert.ok(top >= 1 && bottom >= 1,
-            `${name} 扎进金边了（上 ${top.toFixed(1)}px / 下 ${bottom.toFixed(1)}px）`);
-        // 偏心是用户在实机上定过的，不判「相等」；只防「偏到另一侧去了」
-        assert.ok(top < bottom, `${name} 变成偏下了，基线该往上调（上 ${top.toFixed(1)} / 下 ${bottom.toFixed(1)}）`);
-    }
-
-    // 再兜一层：不能溢出到行底板的节点矩形（140 高，±70）—— 否则会压到相邻行
-    for (const name of ['NumBlock', 'StatusBlock']) {
-        const box = renderedOf(name);
-        const pos = lpos(name);
-        assert.ok(pos.y + box.height / 2 <= 70 && pos.y - box.height / 2 >= -70,
-            `${name} 超出 RowBg 的 140 高节点矩形`);
-    }
-
-    // 左右：序号块贴左、状态块贴右，两侧留白要一样宽
-    // （0.9 缩放会把原始 x 上那 1.2px 的差放大到 2.3px，容差取 3）
-    const num = renderedOf('NumBlock');
-    const st = renderedOf('StatusBlock');
-    const leftGap = lpos('NumBlock').x - num.width / 2 + halfW;
-    const rightGap = halfW - (lpos('StatusBlock').x + st.width / 2);
-    assert.ok(leftGap >= 4 && rightGap >= 4,
-        `左右贴到金边了（左 ${leftGap.toFixed(1)}px / 右 ${rightGap.toFixed(1)}px）`);
-    assert.ok(Math.abs(leftGap - rightGap) <= 3,
-        `左右留白不均（左 ${leftGap.toFixed(1)}px / 右 ${rightGap.toFixed(1)}px）`);
-
-    // 只允许为「塞进洞里」轻微压扁，超过 10% 木纹和「完成度」小字就开始变形
-    const ratio = (name: string) => boxOf(name).width / boxOf(name).height;
-    assert.ok(Math.abs(ratio('NumBlock') / (139 / 167) - 1) < 0.1, `NumBlock 变形了：比例 ${ratio('NumBlock')}`);
-    assert.ok(Math.abs(ratio('StatusBlock') / (200 / 167) - 1) < 0.1, `StatusBlock 变形了：比例 ${ratio('StatusBlock')}`);
-
-    // 挂锁比效果图略大（美术要求：在 62×70 基础上放大到 130%）
-    assert.deepEqual([boxOf('LockIcon').width, boxOf('LockIcon').height],
-        [Math.round(62 * 1.3), Math.round(70 * 1.3)]);
-});
-
-test('ChapterSelectPanel.prefab：序号块与完成度块缩到 90%、章节名居中（2026-11-03）', () => {
-    const data = loadPrefab();
-    const scaleOf = (name: string) => {
+    const scaleOf = (name: string): { x: number; y: number } => {
         const value = (data[nodeIndexOf(data, name)] as { _lscale?: { x: number; y: number } })._lscale;
         assert.ok(value, `${name} 没有 _lscale`);
         return value;
     };
 
-    // 「缩小成 95%」：两块等比缩，不缩宽度只缩宽度会拧坏木纹和「完成度」两行
-    for (const name of ['NumBlock', 'StatusBlock']) {
-        const scale = scaleOf(name);
-        assert.equal(scale.x, BLOCK_SCALE, `${name} 没缩到 95%`);
-        assert.equal(scale.y, BLOCK_SCALE, `${name} 横向纵向必须等比缩`);
+    // 序号块 / 完成度块 / 挂锁共用同一垂直基线，缩放均为 1:1
+    for (const name of ['NumBlock', 'StatusBlock', 'LockIcon']) {
+        assert.equal(lpos(name).y, 2, `${name} 垂直基线不一致`);
+        assert.deepEqual([scaleOf(name).x, scaleOf(name).y], [1, 1], `${name} 应为 1:1 缩放`);
     }
-    // 挂锁是字形不是底板，不跟着缩（只在锁定时出现，缩了会比序号块小一圈）
-    assert.equal(scaleOf('LockIcon').x, 1);
 
-    // 「章节名称也需要居中对齐」：`_horizontalAlign` 0 = LEFT / 1 = CENTER
-    assert.equal(componentOf(data, 'NameLabel', 'cc.Label')._horizontalAlign, 1,
-        '章节名还是左对齐（文字会贴着序号块，看着像没居中）');
+    // 序号块、状态块完全落在行底板内，左右对称留白
+    assert.deepEqual([boxOf('NumBlock').width, boxOf('NumBlock').height], [88, 90]);
+    assert.deepEqual([boxOf('StatusBlock').width, boxOf('StatusBlock').height], [118, 90]);
+    assert.deepEqual([boxOf('LockIcon').width, boxOf('LockIcon').height], [69, 85]);
 
-    // 状态块里的两行字跟着父节点一起缩，不能再单独改它们的字号
-    assert.equal(scaleOf('PercentLabel').x, 1);
-    assert.equal(scaleOf('CompleteLabel').x, 1);
+    // 章节名居中且全部关键文字启用描边
+    for (const labelName of ['TitleLabel', 'IndexLabel', 'NameLabel', 'PercentLabel', 'CompleteLabel']) {
+        const label = componentOf(data, labelName, 'cc.Label');
+        assert.equal(label._horizontalAlign, 1, `${labelName} 未居中对齐`);
+        assert.equal(label._enableOutline, true, `${labelName} 未开启描边`);
+    }
 });
 
-test('ChapterSelectPanel.prefab：行模板默认隐藏，避免复制前闪一行', () => {
+test('ChapterSelectPanel.prefab：行模板及当前态/锁定态装饰节点默认隐藏', () => {
     const data = loadPrefab();
     assert.equal(data[nodeIndexOf(data, 'Item')]._active, false);
     assert.equal(data[nodeIndexOf(data, 'CurrentRing')]._active, false);
+    assert.equal(data[nodeIndexOf(data, 'CurrentRibbon')]._active, false);
     assert.equal(data[nodeIndexOf(data, 'LockIcon')]._active, false);
 });
 
@@ -564,15 +480,18 @@ test('ChapterSelectPanel.prefab：@property 引用形态正确（组件引用不
     const panel = compOf('ChapterSelectPanel', panelCid);
     assert.equal(targetType(panel.list), vsvCid, 'list 必须是 VirtualScrollView，不是 cc.Node');
     assert.equal(targetType(panel.titleLabel), 'cc.Label');
+    assert.equal(targetType(panel.closeBtn), 'cc.Button');
+    assert.equal(targetType(panel.scrollTrack), 'cc.UITransform');
+    assert.equal(targetType(panel.scrollThumb), 'cc.UITransform');
 
     const item = compOf('Item', itemCid);
     const spriteFields = ['rowBg', 'currentRing', 'numBlock', 'statusBg'];
     for (const field of spriteFields) assert.equal(targetType(item[field]), 'cc.Sprite', `item.${field}`);
     const labelFields = ['indexLabel', 'titleLabel', 'percentLabel', 'completeLabel'];
     for (const field of labelFields) assert.equal(targetType(item[field]), 'cc.Label', `item.${field}`);
+    assert.equal(targetType(item.currentRibbon), 'cc.Node');
     assert.equal(targetType(item.statusBlock), 'cc.Node');
     assert.equal(targetType(item.lockIcon), 'cc.Node');
-    // 六张美术帧都必须是真实资源引用（拖空 = 行底板空白）
     const frameFields = ['rowBaseFrame', 'rowLockedFrame', 'numBlockFrame', 'numBlockLockFrame',
         'statusGreenFrame', 'statusGoldFrame'];
     for (const field of frameFields) {
@@ -594,17 +513,17 @@ test('ChapterSelectPanel.prefab：List 是虚拟列表（NODE 模式、模板取
     assert.equal(view.useVirtualList, true);
     assert.equal(view.direction, 0, 'VERTICAL');
     assert.equal(view.itemCreationMode, 0, 'NODE 模式');
-    // NODE 模式下模板 = content 第一个子节点；itemNode/itemPrefab 填了会走别的分支
     assert.equal(view.itemNode, null);
     assert.equal(view.itemPrefab, null);
     assert.equal(view.gridCount, 1);
-    assert.equal(view.spacing, 31);
-    assert.equal(view.useDynamicSize, false, '行高固定 161，走等大小模式');
+    assert.equal(view.spacing, 20);
+    assert.equal(view.headerSpacing, 23);
+    assert.equal(view.footerSpacing, 20);
+    assert.equal(view.useDynamicSize, false, '行高固定，走等大小模式');
 
     const content = view.content as { __id__: number } | null;
     assert.ok(content && typeof content.__id__ === 'number', 'content 没绑');
     assert.equal(data[content.__id__]._name, 'Content');
-    // 序列化名是 `content`（普通 @property），不是 `cc.ScrollView` 那种 `_content`
     assert.equal('_content' in view, false);
 });
 
@@ -613,7 +532,6 @@ test('ChapterSelectPanel.prefab：Content 不许挂 cc.Layout（会每帧覆盖�
     const content = data[nodeIndexOf(data, 'Content')];
     const types = (content._components ?? []).map((ref) => data[ref.__id__].__type__);
     assert.ok(!types.includes('cc.Layout'));
-    // 虚拟列表 `start()` 会把 content 第一个子节点收作模板
     const children = (content._children ?? []).map((ref) => data[ref.__id__]._name);
     assert.deepEqual(children, ['Item']);
 });

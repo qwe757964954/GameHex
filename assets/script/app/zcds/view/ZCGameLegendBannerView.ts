@@ -403,7 +403,9 @@ export class ZCGameLegendBannerView extends Component {
             const entry = ownerNames ? ownerNames.get(reveal.owner) : undefined;
             const ownerName = entry && entry.name ? entry.name : reveal.owner;
             this.monsterClaimLabel.string = `${ownerName}\n${MONSTER_CLAIM_TEXT.defeat} ${reveal.cardName}\n${MONSTER_CLAIM_TEXT.reward}`;
-        } else if (this.nameLabel.string !== reveal.cardName) this.nameLabel.string = reveal.cardName;
+        } else {
+            this.nameLabel.string = reveal.cardName;
+        }
     }
 
     private alphaOf(progress: number): number {
@@ -439,7 +441,7 @@ export class ZCGameLegendBannerView extends Component {
      * 置成 false，复用回来的同一节点就再也显示不出来 —— 症状是「横幅时有时无」。
     */
     private setSprite(sprite: Sprite, frame: SpriteFrame | null): void {
-        if (sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
+        sprite.spriteFrame = frame;
         sprite.enabled = frame !== null;
     }
 }

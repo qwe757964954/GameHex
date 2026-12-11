@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
@@ -416,6 +416,10 @@ class FakeNode {
         parent.children.push(this);
     }
 
+    getSiblingIndex(): number {
+        return this.parent ? this.parent.children.indexOf(this) : -1;
+    }
+
     setSiblingIndex(index: number): void {
         const siblings = this.parent?.children;
         if (!siblings) return;
@@ -560,173 +564,156 @@ const fakeFrames = (count = 5, prefix = 'cloud_idle_'): FakeFrame[] =>
 
 const FAKE_CLOUD_FRAMES = fakeFrames();
 
-/** 云盖层容器 / 云朵预制体的替身（`TerritoryBattleCover` 只认 `instantiate` 出来的节点）。 */
-class FakePrefab {
-    constructor(private readonly make: () => FakeNode) {}
-}
-
-const makeCoverPrefabs = () => ({
-    layerPrefab: new FakePrefab(() => {
-        const node = new FakeNode('BattleIntroCover');
-        const transform = node.addComponent(FakeUITransform);
-        const opacity = node.addComponent(FakeUIOpacity);
-        const layer = node.addComponent(FakeCoverLayer);
-        layer.viewTransform = transform;
-        layer.layerOpacity = opacity;
-        return node;
-    }),
-    itemPrefab: new FakePrefab(() => {
-        const node = new FakeNode('CloudItem');
-        const sprite = node.addComponent(FakeSprite);
-        const viewTransform = node.addComponent(FakeUITransform);
-        const item = node.addComponent(FakeCloudItemView);
-        item.sprite = sprite;
-        item.viewTransform = viewTransform;
-        return node;
-    }),
-});
-
-class FakeCloudItemView {
-    isValid = true;
+/** 沙箱用最小 Component 基类。 */
+class FakeComponent {
     node: FakeNode | null = null;
-    sprite: FakeSprite | null = null;
-    viewTransform: FakeUITransform | null = null;
+    enabled = true;
 
-    configureCover(
-        width: number,
-        height: number,
-        frame: unknown,
-        scaleX: number,
-        scaleY: number,
-        x: number,
-        y: number,
-        alpha: number,
-        tint: FakeColor,
-    ): void {
-        this.sprite!.trim = false;
-        this.sprite!.sizeMode = FakeSprite.SizeMode.CUSTOM;
-        this.sprite!.spriteFrame = frame;
-        this.viewTransform!.setContentSize(width, height);
-        this.node!.setScale(scaleX, scaleY, 1);
-        this.node!.setPosition(x, y, 0);
-        TerritoryViewUtil.applySpriteAlpha(this.sprite as never, alpha, tint as never);
-    }
-
-    setFrame(frame: unknown): void {
-        if (!this.sprite?.isValid) return;
-        if (this.sprite.spriteFrame !== frame) this.sprite.spriteFrame = frame;
-    }
-
-    setAlpha(alpha: number, tint: FakeColor): void {
-        TerritoryViewUtil.applySpriteAlpha(this.sprite as never, alpha, tint as never);
-    }
-
-    setPosition(x: number, y: number): void {
-        if (!this.node?.isValid) return;
-        if (this.node.position.x !== x || this.node.position.y !== y) this.node.setPosition(x, y, 0);
+    get isValid(): boolean {
+        return !!this.node?.isValid;
     }
 }
 
-class FakeCoverLayer {
-    isValid = true;
-    node: FakeNode | null = null;
-    viewTransform: FakeUITransform | null = null;
-    layerOpacity: FakeUIOpacity | null = null;
-
-    resize(width: number, height: number): void {
-        this.viewTransform?.setContentSize(width, height);
-    }
-
-    setOpacity(alpha: number): void {
-        TerritoryViewUtil.applyUiOpacity(this.layerOpacity as never, alpha);
-    }
-
-    setVisible(visible: boolean): void {
-        if (this.node?.isValid) this.node.active = visible;
-    }
+interface ICoverSandbox {
+    CoverClass: new (
+        frames?: readonly unknown[],
+        options?: { layer?: unknown; anchor?: FakeNode | null },
+    ) => {
+        setFrames(frames: readonly unknown[]): void;
+        build(width: number, height: number, placement?: 'above' | 'below'): boolean;
+        step(dt: number): void;
+        setBaseStep(step: number): void;
+        apply(spread: number, opacity: number, release?: number): void;
+        clear(): void;
+        destroy(): void;
+        dispose(): void;
+        readonly count: number;
+        readonly built: boolean;
+        readonly frameStep: number;
+        readonly layerNode: FakeNode | null;
+        readonly layerComponent: unknown;
+    };
+    LayerClass: {
+        new (): FakeComponent & {
+            viewTransform: FakeUITransform;
+            layerOpacity: FakeUIOpacity;
+            procedureAnchor: FakeNode;
+            onLoad(): void;
+            onDestroy(): void;
+        };
+        readonly instance: unknown;
+    };
 }
 
-/** 把 `TerritoryBattleCover.ts` 转译后塞进沙箱（真代码，只有 `cc` 是桩）。 */
-function loadCoverClass(): new (
-    host: FakeNode,
-    frames?: readonly unknown[],
-    prefabs?: ReturnType<typeof makeCoverPrefabs>,
-) => {
-    setFrames(frames: readonly unknown[]): void;
-    build(width: number, height: number): boolean;
-    step(dt: number): void;
-    setBaseStep(step: number): void;
-    apply(spread: number, opacity: number, release?: number): void;
-    clear(): void;
-    destroy(): void;
-    dispose(): void;
-    readonly count: number;
-    readonly built: boolean;
-    readonly frameStep: number;
-    readonly layerNode: FakeNode | null;
-} {
-    const code = ts.transpileModule(readFileSync(COVER_VIEW, 'utf8'), {
-        compilerOptions: {
-            module: ts.ModuleKind.CommonJS,
-            target: ts.ScriptTarget.ES2020,
+let coverSandboxCache: ICoverSandbox | null = null;
+
+/** 把 `TerritoryBattleCover` / `TerritoryBattleCoverLayer` / `TerritoryCloudItemView` 真源码装进沙箱（只有 `cc` 是桩）。 */
+function loadCoverSandbox(): ICoverSandbox {
+    if (coverSandboxCache) return coverSandboxCache;
+    const ccStub = {
+        _decorator: {
+            ccclass: () => (value: unknown) => value,
+            property: () => () => undefined,
         },
-    }).outputText;
-    const exports: Record<string, unknown> = {};
-    runInNewContext(code, {
-        exports,
-        require: (id: string) => {
-            if (id === 'cc') {
-                return {
-                    Node: FakeNode,
-                    Sprite: FakeSprite,
-                    Color: FakeColor,
-                    UIOpacity: FakeUIOpacity,
-                    UITransform: FakeUITransform,
-                    Prefab: FakePrefab,
-                    instantiate: (prefab: FakePrefab) => (prefab as unknown as { make(): FakeNode }).make(),
-                };
-            }
-            // 曲线 / 云团用**真模块**：模型改了这里立刻跟着变，不抄常量。
-            if (id.endsWith('/TerritoryBattleIntro')) {
-                return {
-                    TERRITORY_BATTLE_INTRO_COVER_WIDTH,
-                    TERRITORY_BATTLE_INTRO_COVER_HEIGHT,
-                    TERRITORY_BATTLE_INTRO_COVER_SPREAD,
-                    TERRITORY_BATTLE_INTRO_COVER_FRAME_SECONDS,
-                    TERRITORY_BATTLE_INTRO_IN_SECONDS,
-                    TERRITORY_BATTLE_INTRO_NAVIGATE_RATIO,
-                    territoryBattleIntroCoverAlpha,
-                    territoryBattleIntroCoverFrameStep,
-                    territoryBattleIntroCoverPuffs,
-                    territoryBattleIntroInFx,
-                };
-            }
-            // 视图工具同样是真代码（只依赖纯 TS），沙箱里直接用。
-            if (id.endsWith('/TerritoryViewUtil')) return TerritoryViewUtil;
-            if (id.endsWith('/TerritoryBattleCoverLayer')) return { TerritoryBattleCoverLayer: FakeCoverLayer };
-            if (id === './TerritoryCloudItemView') return { TerritoryCloudItemView: FakeCloudItemView };
-            // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：本夹具不演这段，给个空壳即可。
-            if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
-            throw new Error(`Unexpected dependency: ${id}`);
-        },
+        Component: FakeComponent,
+        Node: FakeNode,
+        Sprite: FakeSprite,
+        Color: FakeColor,
+        UIOpacity: FakeUIOpacity,
+        UITransform: FakeUITransform,
+    };
+    const compile = (filePath: string, deps: Record<string, unknown>): Record<string, unknown> => {
+        const code = ts.transpileModule(readFileSync(filePath, 'utf8'), {
+            compilerOptions: {
+                experimentalDecorators: true,
+                module: ts.ModuleKind.CommonJS,
+                target: ts.ScriptTarget.ES2020,
+            },
+        }).outputText;
+        const exports: Record<string, unknown> = {};
+        runInNewContext(code, {
+            exports,
+            require: (id: string) => {
+                if (id === 'cc') return ccStub;
+                if (id in deps) return deps[id];
+                throw new Error(`Unexpected dependency in ${filePath}: ${id}`);
+            },
+        });
+        return exports;
+    };
+    const itemExports = compile('assets/script/app/territory/view/TerritoryCloudItemView.ts', {
+        './TerritoryViewUtil': TerritoryViewUtil,
     });
-    return exports.TerritoryBattleCover as never;
+    const layerExports = compile('assets/script/app/territory/view/TerritoryBattleCoverLayer.ts', {
+        './TerritoryViewUtil': TerritoryViewUtil,
+    });
+    const coverExports = compile(COVER_VIEW, {
+        './TerritoryBattleIntro': {
+            TERRITORY_BATTLE_INTRO_COVER_WIDTH,
+            TERRITORY_BATTLE_INTRO_COVER_HEIGHT,
+            TERRITORY_BATTLE_INTRO_COVER_SPREAD,
+            TERRITORY_BATTLE_INTRO_COVER_FRAME_SECONDS,
+            TERRITORY_BATTLE_INTRO_IN_SECONDS,
+            TERRITORY_BATTLE_INTRO_NAVIGATE_RATIO,
+            territoryBattleIntroCoverAlpha,
+            territoryBattleIntroCoverFrameStep,
+            territoryBattleIntroCoverPuffs,
+            territoryBattleIntroInFx,
+        },
+        './TerritoryViewUtil': TerritoryViewUtil,
+        './TerritoryBattleCoverLayer': layerExports,
+        './TerritoryCloudItemView': itemExports,
+    });
+    coverSandboxCache = {
+        CoverClass: coverExports.TerritoryBattleCover as ICoverSandbox['CoverClass'],
+        LayerClass: layerExports.TerritoryBattleCoverLayer as ICoverSandbox['LayerClass'],
+    };
+    return coverSandboxCache;
 }
 
-function makeCover(
-    frames: readonly unknown[] = FAKE_CLOUD_FRAMES,
-): { host: FakeNode; cover: ReturnType<typeof loadCoverClass> extends new (h: FakeNode, f?: readonly unknown[]) => infer T ? T : never } {
-    const CoverClass = loadCoverClass();
-    const host = new FakeNode('TerritoryOverlay');
-    return { host, cover: new CoverClass(host, frames, makeCoverPrefabs()) };
+function makeSceneCoverRig(): {
+    canvas: FakeNode;
+    procedure: FakeNode;
+    popup: FakeNode;
+    layerNode: FakeNode;
+    layerComp: InstanceType<ICoverSandbox['LayerClass']>;
+} {
+    const { LayerClass } = loadCoverSandbox();
+    const canvas = new FakeNode('Canvas');
+    const camera = new FakeNode('Camera');
+    camera.setParent(canvas);
+    const procedure = new FakeNode('Procedure');
+    procedure.setParent(canvas);
+    const layerNode = new FakeNode('TerritoryBattleCover');
+    layerNode.setParent(canvas);
+    const transform = layerNode.addComponent(FakeUITransform) as FakeUITransform;
+    const opacity = layerNode.addComponent(FakeUIOpacity) as FakeUIOpacity;
+    const layerComp = layerNode.addComponent(LayerClass as never) as InstanceType<ICoverSandbox['LayerClass']>;
+    layerComp.viewTransform = transform;
+    layerComp.layerOpacity = opacity;
+    layerComp.procedureAnchor = procedure;
+    layerComp.onLoad();
+    const popup = new FakeNode('Popup');
+    popup.setParent(canvas);
+    return { canvas, procedure, popup, layerNode, layerComp };
+}
+
+function makeCover(frames: readonly unknown[] = FAKE_CLOUD_FRAMES) {
+    const { CoverClass } = loadCoverSandbox();
+    const rig = makeSceneCoverRig();
+    return {
+        ...rig,
+        host: rig.canvas,
+        cover: new CoverClass(frames, { layer: rig.layerComp, anchor: rig.procedure }),
+    };
 }
 
 test('★★★`apply` 写出来的位置 = 云团 × spread、逐朵 alpha = 各自浓度，整层只有一个 UIOpacity', () => {
-    const { host, cover } = makeCover();
+    const { procedure, popup, cover } = makeCover();
     assert.equal(cover.build(750, 1334), true);
     const layer = cover.layerNode;
     assert.ok(layer, '必须建出云盖层');
-    assert.equal(layer.name, 'BattleIntroCover');
+    assert.equal(layer.name, 'TerritoryBattleCover');
     assert.equal(layer.children.length, cover.count);
     // 整层一个 `UIOpacity`（不是逐朵一个：那是一百多次标脏 / 帧）
     const layerOpacity = layer.getComponent(FakeUIOpacity);
@@ -767,8 +754,9 @@ test('★★★`apply` 写出来的位置 = 云团 × spread、逐朵 alpha = �
     assert.equal(layerOpacity.opacity, 128);
     assert.equal(layer.children[0].position.x, Math.round(puffs[0].x * 2));
     assert.equal(layer.children[0].position.y, Math.round(puffs[0].y * 2));
-    // 层在覆盖层的**最后一位**（画在其他覆盖层内容之上）
-    assert.equal(host.children[host.children.length - 1], layer);
+    // 层在 `Procedure` 之上、`Popup` 之下
+    assert.equal(layer.getSiblingIndex(), procedure.getSiblingIndex() + 1);
+    assert.ok(layer.getSiblingIndex() < popup.getSiblingIndex(), '云盖层不许盖过 Popup');
 });
 
 test('★★★`step` 只换帧、不动位置：整层踩同一个节拍，但每朵的形态按自己的相位错开', () => {
@@ -846,10 +834,10 @@ test('★★★云层不透明度只认 0~1；脏值当 0（NaN ⇒ 整层不可
 
 test('★★没有云就不建层：一帧都拿不到时 `build` 必须返回 false（调用方据此放弃整页过场）', () => {
     // 没有贴图的精灵画出来是透明的 ⇒ "盖住地块"这件事不存在 ⇒ 宁可退回推镜过场。
-    const { host, cover } = makeCover([]);
+    const { layerNode, cover } = makeCover([]);
     assert.equal(cover.build(750, 1334), false);
     assert.equal(cover.count, 0);
-    assert.equal(host.children.length, 0, '不许留下一个空层');
+    assert.equal(layerNode.children.length, 0, '不许留下任何云块节点');
     // 帧晚到（异步加载）⇒ `setFrames` 后补建，不用等下一次过场
     cover.setFrames(FAKE_CLOUD_FRAMES);
     assert.equal(cover.build(750, 1334), true);
@@ -857,16 +845,18 @@ test('★★没有云就不建层：一帧都拿不到时 `build` 必须返回 f
 });
 
 test('★★收工只藏起来：同一尺寸再演不重建节点（避免"每次开战都新建一百多个节点"）', () => {
-    const { host, cover } = makeCover();
+    const { layerNode, cover } = makeCover();
     cover.build(750, 1334);
     const count = cover.count;
     const layer = cover.layerNode;
+    const firstChild = layer.children[0];
     cover.clear();
     assert.equal(layer.active, false, '收工应把层藏起来');
-    assert.equal(host.children.length, 1, '层节点留着复用');
+    assert.equal(layerNode.children.length, count, '同尺寸云块留着复用');
     assert.equal(cover.build(750, 1334), true);
     assert.equal(layer.active, true);
     assert.equal(cover.count, count, '同尺寸不重建');
+    assert.equal(layer.children[0], firstChild, '必须复用同一个云块节点实例');
     // 复用初态必须重置（透明度为 0、浓度与位置恢复初始状态，避免残留上一次散场的末态脏数据）
     const layerOpacity = layer.getComponent(FakeUIOpacity);
     assert.equal(layerOpacity.opacity, 0, '复用时整层透明度必须重置为 0');
@@ -947,10 +937,12 @@ test('★★★地图侧：起演必须锁输入 + 盖层用**注入的云帧**�
         '盖层不许借**地图**那套未解锁云（`clouds`）：那套按解锁进度一朵朵盖格子，状态全归它管');
     // 帧可能晚到（异步加载）⇒ 每次起演都重贴一次，别只信构造时那一份。
     assert.ok(ensure.includes('setFrames(this.battleCloudFrames)'), '已建过层时要补帧，否则资源晚到就永远没图');
-    // 舞台由 prefab 绑定注入：视图不再自己在运行期 addComponent。
-    assert.ok(ensure.includes('this.battleCoverPrefab') && ensure.includes('this.cloudItemPrefab'),
-        '云盖层 / 云朵必须来自 prefab 绑定');
-    assert.equal(source.includes('addComponent(UIOpacity)'), false, '不透明度归 prefab，视图只取');
+    // 全局单一转场层挂在 Root.scene/Canvas 下，云块走代码工厂，页面不再绑定空壳 prefab。
+    assert.ok(ensure.includes('new TerritoryBattleCover(this.battleCloudFrames)'),
+        '地图视图必须复用全局单一转场层而非绑定空壳 prefab');
+    assert.equal(source.includes('battleCoverPrefab'), false, 'TerritoryMapView 不得再保留 battleCoverPrefab');
+    assert.equal(source.includes('cloudItemPrefab'), false, 'TerritoryMapView 不得再保留 cloudItemPrefab');
+    assert.equal(source.includes('addComponent(UIOpacity)'), false, '不透明度归静态节点，视图不补挂');
     assert.ok(begin.includes('if (!this.chestCameraActive) this.captureChestCamera(center)'),
         '基准只量一次：已经推过镜再量会把地图停在被推过的位置');
     // 🔴 半截状态守卫：过场在演时不许 `update` 里的收尾把地图还原。
@@ -1473,15 +1465,24 @@ test('★★★进战过场与切章转场互斥，且宿主/UI 引用来自 pre
         && arenaRoot.includes('"chestToggleTransform"') && arenaRoot.includes('"chestToggleSprite"'),
         'ArenaRoot.prefab 必须绑定 mainTaskEntryView、chestBlankCatcher 与 chestToggle 相关引用');
     const matchingRoot = readFileSync('assets/resources/ui/matching/MatchingRoot.prefab', 'utf8');
-    assert.ok(matchingRoot.includes('"battleCoverPrefab"'), 'MatchingRoot.prefab 必须绑定 battleCoverPrefab');
-    assert.ok(!matchingRoot.includes('"battleCoverOverlayPrefab"'), 'battleCoverOverlayPrefab 已合入 TerritoryBattleCover.prefab');
-    const battleCover = readFileSync('assets/resources/ui/main/TerritoryBattleCover.prefab', 'utf8');
-    assert.ok(battleCover.includes('"d46a2f+BslKL4VNttWyVwcT"'), 'TerritoryBattleCover.prefab 必须挂入 TerritoryBattleCoverOverlay');
-    const cloudItem = readFileSync('assets/resources/ui/main/TerritoryCloudItem.prefab', 'utf8');
-    assert.ok(cloudItem.includes('"viewTransform"') && cloudItem.includes('"sprite"'), 'TerritoryCloudItem.prefab 必须绑定 viewTransform 与 sprite');
+    assert.ok(!matchingRoot.includes('"battleCoverPrefab"'), 'MatchingRoot.prefab 不得再绑定空壳 battleCoverPrefab');
+    assert.ok(!matchingRoot.includes('"cloudItemPrefab"'), 'MatchingRoot.prefab 不得再绑定空壳 cloudItemPrefab');
+    assert.ok(!matchingRoot.includes('"battleCoverOverlayPrefab"'), 'battleCoverOverlayPrefab 已合入 Root.scene 全局转场层');
+    assert.equal(existsSync('assets/resources/ui/main/TerritoryBattleCover.prefab'), false,
+        '空壳 TerritoryBattleCover.prefab 已删除');
+    assert.equal(existsSync('assets/resources/ui/main/TerritoryCloudItem.prefab'), false,
+        '空壳 TerritoryCloudItem.prefab 已删除');
+    const rootScene = readFileSync('assets/Root.scene', 'utf8');
+    assert.ok(rootScene.includes('"_name": "TerritoryBattleCover"'), 'Root.scene 必须静态挂入全局 TerritoryBattleCover 节点');
+    assert.ok(rootScene.includes('"f70adxG1/xMVKYRxKNkekcV"') && rootScene.includes('"procedureAnchor"'),
+        'Root.scene 全局转场层必须挂 TerritoryBattleCoverLayer 并绑定 procedureAnchor');
+    assert.ok(rootScene.includes('"d46a2f+BslKL4VNttWyVwcT"'),
+        'Root.scene 全局转场层必须静态预挂 TerritoryBattleCoverOverlay');
     const hexPrefab = readFileSync('assets/resources/ui/territory/TerritoryHex.prefab', 'utf8');
     assert.ok(hexPrefab.includes('"groundSprite"') && hexPrefab.includes('"frameOpacity"'), 'TerritoryHex.prefab 必须绑定 TerritoryHexItem 引用');
     const mainMapPrefab = readFileSync('assets/resources/ui/main/MainTerritoryMap.prefab', 'utf8');
+    assert.ok(!mainMapPrefab.includes('"battleCoverPrefab"') && !mainMapPrefab.includes('"cloudItemPrefab"'),
+        'MainTerritoryMap.prefab 不得再残留空壳 battleCoverPrefab / cloudItemPrefab 引用');
     assert.ok(mainMapPrefab.includes('"amountLabel"') && mainMapPrefab.includes('"chestView"'),
         'MainTerritoryMap.prefab 必须内联 TerritoryChest（含 TerritoryChestSlotView.amountLabel）并绑定 chestView');
     const chestOpenPrefab = readFileSync('assets/resources/ui/territory/TerritoryChestOpen.prefab', 'utf8');
@@ -1493,4 +1494,44 @@ test('★★★进战过场与切章转场互斥，且宿主/UI 引用来自 pre
     const boxPanelPrefab = readFileSync('assets/resources/ui/territory/TerritoryMonsterBoxPanel.prefab', 'utf8');
     assert.ok(boxPanelPrefab.includes('"chestTransform"') && boxPanelPrefab.includes('"battleSprite"') && boxPanelPrefab.includes('"upgradeSprite"'),
         'TerritoryMonsterBoxPanel.prefab 必须绑定 chestTransform、battleSprite 与 upgradeSprite');
+});
+
+test('★★★全局单一转场层归属交接：新宿主复用云块并切到流程之下，旧宿主延迟 dispose 不误清画面', () => {
+    const { CoverClass } = loadCoverSandbox();
+    const rig = makeSceneCoverRig();
+    const territoryFrames = fakeFrames(2, 'territory_');
+    const matchingFrames = fakeFrames(2, 'matching_');
+
+    // ① 领地页起演：云层位于 Procedure 之上、Popup 之下
+    const territoryCover = new CoverClass(territoryFrames, { layer: rig.layerComp, anchor: rig.procedure });
+    assert.equal(territoryCover.build(750, 1334, 'above'), true);
+    const firstCloudNode = rig.layerNode.children[0];
+    assert.equal(rig.layerNode.getSiblingIndex(), rig.procedure.getSiblingIndex() + 1);
+    assert.ok(rig.layerNode.getSiblingIndex() < rig.popup.getSiblingIndex());
+
+    // ② 匹配页同帧接管：复用既有云块、压到 Procedure 之下（匹配 UI 背后）
+    const matchingCover = new CoverClass(matchingFrames, { layer: rig.layerComp, anchor: rig.procedure });
+    assert.equal(matchingCover.build(750, 1334, 'below'), true);
+    assert.equal(rig.layerNode.children[0], firstCloudNode, '同尺寸跨流程交接必须复用既有云块节点');
+    assert.equal(rig.layerNode.getSiblingIndex(), rig.procedure.getSiblingIndex() - 1, '匹配期间云层必须压在 Procedure 之下');
+    matchingCover.apply(1, 1, 0);
+
+    // ③ 帧末领地页 onDestroy 调用旧宿主 dispose：只归还旧帧计数，不许清掉匹配页接管的云层
+    territoryCover.dispose();
+    assert.deepEqual(territoryFrames.map((frame) => frame.refs), [0, 0], '旧宿主帧计数必须归零');
+    assert.equal(rig.layerNode.active, true, '旧宿主 dispose 不许隐藏新宿主正在使用的全局层');
+    assert.equal(rig.layerNode.children.length, matchingCover.count, '旧宿主 dispose 不许清掉新宿主的云块');
+    assert.deepEqual(matchingFrames.map((frame) => frame.refs), [1, 1], '新宿主帧计数保持有效');
+
+    // ④ 交接切战场前拉回 Procedure 之上且不越过 Popup
+    assert.equal(matchingCover.build(750, 1334, 'above'), true);
+    assert.equal(rig.layerNode.getSiblingIndex(), rig.procedure.getSiblingIndex() + 1);
+    assert.ok(rig.layerNode.getSiblingIndex() < rig.popup.getSiblingIndex());
+
+    // ⑤ 散场结束 dispose：清空动态云块、隐藏层、归还帧计数，但常驻场景节点保持存活
+    matchingCover.dispose();
+    assert.equal(rig.layerNode.isValid, true, '常驻场景节点不许被销毁');
+    assert.equal(rig.layerNode.active, false, '收工后隐藏全局转场层');
+    assert.equal(rig.layerNode.children.length, 0, '收工后清空动态云块');
+    assert.deepEqual(matchingFrames.map((frame) => frame.refs), [0, 0]);
 });

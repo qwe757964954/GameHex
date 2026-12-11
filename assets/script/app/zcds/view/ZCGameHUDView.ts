@@ -1007,9 +1007,9 @@ private fillPlayerRow(node: Node, index: number): void {
     }
 
     /**
-     * 神器按钮整颗显隐：功能没开放 / 本局没带神器时**连按钮都不出现**（不是置灰，也不是点了提示）。
+     * 神器按钮整颗显隐：本局没带神器时**连按钮都不出现**（不是置灰，也不是点了提示）。
      *
-     * 判据由 `ZCGame.createGame` 合成（`open` 表解锁 ∩ 服务端下发的本方神器 id），
+     * 判据由 `ZCGame.createGame` 依据服务端下发的本方 `artifactId` 计算，
      * HUD 只负责写 `active`，不做第二套判定。
      */
     setArtifactVisible(visible: boolean): void {
@@ -1391,7 +1391,7 @@ private fillPlayerRow(node: Node, index: number): void {
         const frame = zcArtifactWaterFrame(this.artifactWaterFrames.length, fx.startedAt, game.totalTime / 1000);
         if (!frame.visible) { this.clearArtifactWaterFx(); return; }
         const next = this.artifactWaterFrames[frame.index];
-        if (next && fx.sprite.spriteFrame !== next) fx.sprite.spriteFrame = next;
+        if (next) fx.sprite.spriteFrame = next;
     }
 
     private clearArtifactWaterFx(): void {

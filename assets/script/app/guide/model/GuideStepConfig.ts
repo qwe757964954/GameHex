@@ -2,7 +2,7 @@
  * 新手引导步骤表解析，对应 remoteRef/guideStep.json。
  * 与 zcds 的战斗内指南百科无关，只是名字相近。
  * 表是列存 {k,v,c}，这里只做单行转强类型；步骤链是否闭合由 GuideProgress 校验。
- * 保持输入顺序不排序：stepId 是字符串，字典序会把 10-1 排到 2-1 前面，本表执行序等于行序。
+ * 保持输入顺序不排序：stepId 是字符串，字典序会把 10-2 排到 2-1 前面，本表执行序等于行序。
  */
 import { toCount } from '../../../core/value/Coerce';
 import { asRow } from '../../../core/table/RowParse';
@@ -100,12 +100,16 @@ export function isGuideEventStep(step: { readonly triggerType: GuideTriggerType 
  * · `holeThrough` **挖孔穿透**（弱引导）：压暗 + 挖孔 + 光圈 + 手指**全部照旧**（视觉同 `hole`），
  *   只有孔外那层压暗不再吃点击 —— 玩家能直接点到底下的底栏 / 地块。
  *   用于 `8-1` 收尾：要让玩家**自己**去点任务入口，点错了也得让他切页，不能把整屏锁死。
+ * · `holeLock` **挖孔锁屏**（强制引导）：压暗 + 挖孔 + 光圈 + 手指（视觉同 `hole`），孔外照挡，
+ *   并且**对话条也不吃点击**（不推进、不收层、不 8s 自动收）—— 这一步只认孔里那个控件。
+ *   用于 `5-2` / `5-3` 卡牌升级：那句台词本身就是「点它」的指令，点掉就没人告诉玩家该干什么了。
  */
 export enum GuideMaskType {
     Full = 'full',
     Hole = 'hole',
     None = 'none',
     HoleThrough = 'holeThrough',
+    HoleLock = 'holeLock',
 }
 
 /**
@@ -212,6 +216,7 @@ function toMaskType(value: unknown): GuideMaskType {
     if (value === GuideMaskType.None) return GuideMaskType.None;
     if (value === GuideMaskType.Hole) return GuideMaskType.Hole;
     if (value === GuideMaskType.HoleThrough) return GuideMaskType.HoleThrough;
+    if (value === GuideMaskType.HoleLock) return GuideMaskType.HoleLock;
     return GuideMaskType.Full;
 }
 

@@ -79,6 +79,8 @@ export const TERRITORY_TEXTS = {
      * 那种情况没有任何名字可说。
      */
     prerequisiteNotOwned: '前置领地尚未占领',
+    openedCellCountNotEnough: (opened: number, required: number): string =>
+        `本章累计翻开 ${required} 块地块后解锁（${opened}/${required}）`,
     /**
      * 前置是关卡：`names` 是**一个**关卡的气泡文案（如 `1-1` / `PVP`）。
      *
@@ -150,8 +152,6 @@ export const TERRITORY_TEXTS = {
     unboundConfigId: '未配置',
 
     // 异步据点「玩家关卡」弹窗（蓝湖「玩家关卡」设计稿）
-    /** 第一条占领奖励的固定文案；本期所有异步据点都是「1 个卡牌宝箱」。 */
-    asyncPlayerChestReward: '获得 1 个卡牌宝箱',
     /** 开战按钮文案（设计稿原文）。 */
     asyncPlayerFight: '开始战斗',
     /** 侦查按钮文案。 */
@@ -235,13 +235,6 @@ export const TERRITORY_FALLBACK_WALLET = {
 
 /** 开局玩家固定上场人数（领地 PVE 玩家侧）。 */
 export const TERRITORY_DEFAULT_PLAYER_COUNT = 2;
-
-/**
- * 玩家关卡弹窗里的奖励格数量（设计稿 3 格）。
- *
- * prefab 固定 3 个槽位（`RewardSlots/Slot1..3`），改这个数需同步改 prefab。
- */
-export const TERRITORY_ASYNC_REWARD_SLOTS = 3;
 
 /** 侦查按钮的体力消耗（设计稿 10）。服务端暂无侦查协议，接入后改为下发价格。 */
 export const TERRITORY_ASYNC_SCOUT_STAMINA = 10;

@@ -224,9 +224,9 @@ test('★★★两棵气泡子树互斥：宝箱只走 ChestBubble，编号 / PV
         'ChestBubble 的显隐没接线 ⇒ 宝箱气泡永远不出来');
     assert.ok(stationViewSource.includes('this.levelBubbleNode.active = visible && !showChest;'),
         'LevelBubble 没和 ChestBubble 互斥 ⇒ 同一格会显示两棵气泡');
-    assert.ok(stationViewSource.includes('this.chestBubbleSprite.spriteFrame !== frame'),
+    assert.ok(stationViewSource.includes('if (frame) this.chestBubbleSprite.spriteFrame = frame;'),
         '宝箱底图没换帧');
-    assert.ok(stationViewSource.includes('this.chestBubbleIconSprite.spriteFrame !== icon'),
+    assert.ok(stationViewSource.includes('if (icon) this.chestBubbleIconSprite.spriteFrame = icon;'),
         '宝箱的体力图标没换帧');
     assert.ok(stationViewSource.includes('this.chestBubbleButton.node.on(Button.EventType.CLICK, this.handleClick, this);'),
         'ChestBubble 的点击没绑 ⇒ 点气泡没反应');

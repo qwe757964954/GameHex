@@ -266,3 +266,22 @@ test('7-1 的遮罩解析成 holeThrough（新值没被解析器接住就会回�
     assert.equal(step.maskType, 'holeThrough');
     assert.equal(step.nextStep, GUIDE_STEP_END, '7-1 是最后一步');
 });
+
+/**
+ * 卡牌升级（`5-2` / `5-3`）是**强制引导**：`maskType = holeLock`。
+ *
+ * 用户 2026-12-09：「只能点击光圈内的卡牌去升级，不能点击其他界面，点击对话框也不会继续
+ * 别的对话」。跟 `holeThrough` 一样，解析器漏接这个新值就会**回落 `full`** —— 那一步会变成
+ * 「全屏压暗 + 点哪都推不动台词又点不到卡」，比现在更糟。这条同时守「只有这两步用它」，
+ * 免得哪天顺手把某一步也标成锁屏、玩家卡死在那里。
+ */
+test('5-2 / 5-3 的遮罩解析成 holeLock，且只有这两步是锁屏（否则会回落 full）', () => {
+    const locked = STEPS.filter((item: GuideStep) => item.maskType === 'holeLock');
+    assert.deepEqual(locked.map((item: GuideStep) => item.stepId), ['5-2', '5-3'],
+        '强制引导只给卡牌升级两步；其余步等的是世界动作，锁屏会把它们卡死');
+    assert.equal(locked[0].completeCond, 'cardSelected:68001');
+    assert.equal(locked[1].completeCond, 'cardLevelUp:68001');
+    // 未知值仍按老口径回落 full（宁可多压一层，也不能静默不挡点击）。
+    const fallback = parseGuideSteps([{ stepId: '9-9', maskType: 'holeLocked' }]);
+    assert.equal(fallback[0].maskType, 'full');
+});

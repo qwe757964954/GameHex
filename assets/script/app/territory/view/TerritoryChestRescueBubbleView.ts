@@ -1,7 +1,7 @@
 import { instantiate, Node, Prefab, type SpriteFrame } from 'cc';
 import { uiIdleShakeFactor } from '../../../framework/ui/IdleShake';
 import {
-    TERRITORY_RESCUE_BUBBLE_LIFT_PX,
+    territoryRescueBubbleLiftOf,
     type ITerritoryChestRescueBubble,
 } from '../model/TerritoryChestRescueBubble';
 import { TERRITORY_CHEST_BUBBLE_SHAKE_PX } from '../model/TerritoryChestBubble';
@@ -25,6 +25,8 @@ interface ITerritoryRescueBubbleVisual {
     baseY: number;
     /** 当前写进节点的 x 偏移（静止段恒 0；与上一拍相同就跳过写入）。 */
     offsetX: number;
+    /** 这一格是否与「解锁条件」气泡交替（两颗都挂的格为真，如巡逻宝箱 1-1）。 */
+    alternate: boolean;
 }
 
 /**
@@ -46,7 +48,13 @@ export class TerritoryChestRescueBubbleView {
     ) {}
 
     /** 对齐这一拍的救援气泡：缺的建、多的收、在的每拍重写落点与内容。 */
-    sync(layout: ITerritoryMapLayout, bubbles: readonly ITerritoryChestRescueBubble[], frame: SpriteFrame | null): void {
+    sync(
+        layout: ITerritoryMapLayout,
+        bubbles: readonly ITerritoryChestRescueBubble[],
+        frame: SpriteFrame | null,
+        alternateCells?: ReadonlySet<number> | null,
+        topOf?: ((cellId: number) => number | null) | null,
+    ): void {
         const frameChanged = frame !== this.bubbleFrame;
         this.bubbleFrame = frame;
         if (!frame) {
@@ -67,8 +75,11 @@ export class TerritoryChestRescueBubbleView {
                 visual.text = bubble.text;
                 visual.view.render(bubble.text, frame);
             }
+            visual.alternate = !!alternateCells && alternateCells.has(bubble.cellId);
             visual.baseX = point.x;
-            visual.baseY = point.y + TERRITORY_RESCUE_BUBBLE_LIFT_PX;
+            // 落点跟「解锁条件」气泡**同一把尺**（模型可见顶 + 2px）：两颗在同一格交替，
+            // 写死各自的高度差，切换那一拍就会跳一下（2026-12-11 第 186c 批）。
+            visual.baseY = point.y + territoryRescueBubbleLiftOf(topOf ? topOf(bubble.cellId) : null);
             visual.view.setPosition(visual.baseX + visual.offsetX, visual.baseY);
         }
         for (const [cellId, visual] of this.visuals) {
@@ -78,10 +89,24 @@ export class TerritoryChestRescueBubbleView {
         }
     }
 
-    /** 推抖动时钟：静止段（`uiIdleShakeFactor` 恒 0）不标脏徽标层。 */
+    /**
+     * 交替相位：这颗气泡该不该露脸（2026-12-11）。
+     *
+     * 只作用于 `alternate` 的那几格（与「解锁条件」气泡轮播的那一格）；
+     * 其余格照旧常驻。调用方传相反的值给 `TerritoryConditionBubbleView.applyAlternation` 即互补。
+     */
+    applyAlternation(showSelf: boolean): void {
+        for (const visual of this.visuals.values()) {
+            const active = visual.alternate ? showSelf : true;
+            if (visual.node.active !== active) visual.node.active = active;
+        }
+    }
+
+    /** 推抖动时钟：静止段（`uiIdleShakeFactor` 恒 0）不标脏徽标层；交替让位时整个跳过。 */
     step(dt: number): void {
         if (!(dt > 0)) return;
         for (const visual of this.visuals.values()) {
+            if (!visual.node.active) continue;
             visual.clock += dt;
             const offsetX = uiIdleShakeFactor(visual.clock) * TERRITORY_CHEST_BUBBLE_SHAKE_PX;
             if (offsetX === visual.offsetX) continue;
@@ -118,7 +143,7 @@ export class TerritoryChestRescueBubbleView {
         node.setParent(this.parent);
         view.render(bubble.text, frame);
         view.setPosition(baseX, 0);
-        return { node, view, text: bubble.text, clock: 0, baseX, baseY: 0, offsetX: 0 };
+        return { node, view, text: bubble.text, clock: 0, baseX, baseY: 0, offsetX: 0, alternate: false };
     }
 
     /** 只收自己的节点；`isValid` 必须判（`onDestroy → clear` 时引擎已先收过子节点）。 */

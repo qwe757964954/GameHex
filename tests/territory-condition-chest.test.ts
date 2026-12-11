@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { HEX_GRID_FACE_HEIGHT, HEX_GRID_FACE_WIDTH } from '../assets/script/core/hex/HexGridLayout';
 import {
+    TERRITORY_CONDITION_BLOCK_LIFT,
     TERRITORY_CONDITION_CHEST_GAP,
     TERRITORY_CONDITION_CHEST_SCALE,
     TERRITORY_CONDITION_FACE_MIN_MARGIN,
@@ -19,7 +20,7 @@ import {
 import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox';
 
 /**
- * 固定宝箱格「可激活」时多出来的那颗宝箱图标（2026-11-10，两轮）。
+ * 固定宝箱格「可激活」时多出来的那颗宝箱图标（2026-11-10，两轮 + 2026-12-11 第三轮）。
  *
  * 第一轮（用户原话）：
  * > 「当固定格资源处于可激活状态时，除了展示银币 icon + 数字外，**新增宝箱 icon 展示**，
@@ -29,6 +30,11 @@ import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox'
  * 第二轮（实机看图之后）：
  * > 「缩银币 icon 和数字的大小，宝箱缩小成 **0.95** 比例，宝箱 icon 和银币和数字行的间隙可以再小点，
  * >  不重叠就行。保证所有 icon 和 UI **都在格子内**，且和格子边缘留有 1~ 像素的间距。」
+ *
+ * 第三轮（2026-12-11）：
+ * > 「米白色宝箱图标 缩小成现在大小的 **70%**；银币 icon 和数字 UI 大小不变，适度上移，
+ * >  使得三个物件作为一个整体**相对地块居中**。」
+ * ⇒ 宝箱 0.95 × 0.7 = 0.665；银币 / 数字的缩放一个都不动；整块再上抬 `TERRITORY_CONDITION_BLOCK_LIFT`。
  *
  * ⇒ 这个文件钉四组：① 排版公式（无宝箱必须零偏移）；② **整块塞进格面**（第二轮的核心）；
  * ③ 视图落位 / 显隐 / 生成缩放 / 销毁；④ 数据侧只有 `fixedResource` 拿得到图。
@@ -52,8 +58,13 @@ const CHEST_FRAME = { name: 'icon_baoxiang', originalSize: CHEST_SIZE };
 
 /** 价格行高度 = 银币图标出厂 40 × 0.85（= 34）。 */
 const ROW_HEIGHT = ICON_RAW * ICON_SCALE;
-/** 宝箱显示高度 = 45 × 0.95（= 42.75）。 */
+/** 宝箱显示高度 = 45 × 0.665（= 29.925，即第二轮 0.95 的 70%）。 */
 const CHEST_HEIGHT = CHEST_SIZE.height * TERRITORY_CONDITION_CHEST_SCALE;
+
+/** 0.665 是无限小数 ⇒ 逐字面量断言必须留容差（`assert.equal` 在 29.925 上会假红）。 */
+function closeEnough(actual: number, expected: number, message: string): void {
+    assert.ok(Math.abs(actual - expected) < 1e-6, `${message}（实际 ${actual}，期望 ${expected}）`);
+}
 
 interface IChestHandle {
     readonly node: FakeNode;
@@ -102,21 +113,36 @@ test('★★★没有宝箱图标 ⇒ rowY = 0（非宝箱格的排版一个像�
     assert.equal(plain.height, ROW_HEIGHT, '整块高 = 一行');
 });
 
-test('★★★有宝箱：宝箱在上、价格行在下，整块关于格心上下对称', () => {
+test('★★★有宝箱：宝箱在上、价格行在下，整块关于「格心 + 上抬量」上下对称', () => {
     const block = territoryConditionBlockLayout(ROW_HEIGHT, CHEST_HEIGHT);
     assert.equal(block.height, CHEST_HEIGHT + TERRITORY_CONDITION_CHEST_GAP + ROW_HEIGHT);
-    assert.equal(block.height, 77.75, '宝箱 42.75 + 间距 1 + 价格行 34');
-    assert.equal(block.rowY, -21.875, '价格行下移半个（宝箱 + 间距）');
-    assert.equal(block.chestY, 17.5, '宝箱上抬，让整块居中');
+    closeEnough(block.height, 64.925, '宝箱 29.925 + 间距 1 + 价格行 34');
+    closeEnough(block.rowY, -12.4625, '价格行下移半个（宝箱 + 间距）后整体再上抬 3');
+    closeEnough(block.chestY, 20.5, '宝箱上抬，让整块绕上抬后的中心居中');
 
     const top = block.chestY + CHEST_HEIGHT / 2;
     const bottom = block.rowY - ROW_HEIGHT / 2;
-    assert.equal(top + bottom, 0, '整块关于格心对称（美术图里那块是居中的，不贴下沿）');
+    closeEnough(top + bottom, 2 * TERRITORY_CONDITION_BLOCK_LIFT,
+        '整块关于「格心 + 上抬量」对称（不贴下沿，也不赖在格心偏下那半边）');
+    closeEnough(top, 35.4625, '宝箱上沿离格心 35.4625（上移 3 后）');
+    closeEnough(bottom, -29.4625, '价格行下沿离格心 29.4625');
     // 宝箱下沿与价格行上沿只差一个间距 —— 挨得再近就是重叠。
     const chestBottom = block.chestY - CHEST_HEIGHT / 2;
     const rowTop = block.rowY + ROW_HEIGHT / 2;
-    assert.equal(chestBottom - rowTop, TERRITORY_CONDITION_CHEST_GAP);
-    assert.ok(chestBottom - rowTop > 0, '两行不许叠在一起');
+    assert.equal(chestBottom - rowTop > 0, true, '两行不许叠在一起');
+    closeEnough(chestBottom - rowTop, TERRITORY_CONDITION_CHEST_GAP, '宝箱下沿与价格行上沿只差一个行间间隙');
+});
+
+test('★★★宝箱缩到 0.665（第二轮 0.95 的 70%），银币 icon 与数字的缩放一个都不动', () => {
+    closeEnough(TERRITORY_CONDITION_CHEST_SCALE, 0.665, '0.95 × 0.7');
+    closeEnough(TERRITORY_CONDITION_CHEST_SCALE, 0.95 * 0.7, '就是「现在大小」直接乘 70%');
+    // 价格行的两个基准是**第三轮的明确约束**：只准动宝箱，别顺手再把银币 / 数字缩一遍。
+    closeEnough(ICON_SCALE, 0.85, '银币 icon 仍是 0.85');
+    closeEnough(VALUE_SCALE, 1.2, '数字仍是 1.2');
+    closeEnough(ROW_HEIGHT, 34, '价格行高没被带跑');
+    // 显示尺寸：宝箱 58×45 → 38.57×29.925，价格行 34（横向尺寸与宝箱缩放无关）。
+    closeEnough(CHEST_SIZE.width * TERRITORY_CONDITION_CHEST_SCALE, 38.57, '宝箱显示宽');
+    closeEnough(CHEST_HEIGHT, 29.925, '宝箱显示高');
 });
 
 test('★★非有限 / 负数入参一律当「没有宝箱」，不产出退化几何', () => {
@@ -140,14 +166,20 @@ test('★★★整块在格面内：上下留白 ≥ 1px，宝箱与价格行都
     const block = territoryConditionBlockLayout(ROW_HEIGHT, CHEST_HEIGHT);
     const halfFace = HEX_GRID_FACE_HEIGHT / 2;
 
-    // ① 竖直：整块高 77.75 ≤ 90，上下各留 6.125px。
-    const margin = (HEX_GRID_FACE_HEIGHT - block.height) / 2;
-    assert.ok(margin >= TERRITORY_CONDITION_FACE_MIN_MARGIN,
-        `竖直留白 ${margin}px 必须 ≥ ${TERRITORY_CONDITION_FACE_MIN_MARGIN}px`);
-    assert.ok(Math.abs(margin - 6.125) < 1e-9, `当前配数应留 6.125px，实际 ${margin}`);
-
+    // ① 竖直：整块高 64.925 ≤ 90。整块上抬 3px ⇒ 上留白被吃掉一截、下留白多出来。
     const chestTop = block.chestY + CHEST_HEIGHT / 2;
     const rowBottom = block.rowY - ROW_HEIGHT / 2;
+    const topMargin = halfFace - chestTop;
+    const bottomMargin = rowBottom + halfFace;
+    assert.ok(topMargin >= TERRITORY_CONDITION_FACE_MIN_MARGIN,
+        `上留白 ${topMargin}px 必须 ≥ ${TERRITORY_CONDITION_FACE_MIN_MARGIN}px`);
+    assert.ok(bottomMargin >= TERRITORY_CONDITION_FACE_MIN_MARGIN,
+        `下留白 ${bottomMargin}px 必须 ≥ ${TERRITORY_CONDITION_FACE_MIN_MARGIN}px`);
+    closeEnough(topMargin, 9.5375, '上移 3 后上留白');
+    closeEnough(bottomMargin, 15.5375, '上移 3 后下留白');
+    assert.ok(topMargin < bottomMargin, '上抬了 ⇒ 上留白必然比下留白小，反过来就说明 lift 没生效');
+    closeEnough(topMargin + bottomMargin, HEX_GRID_FACE_HEIGHT - block.height, '上下留白之和 = 格面高 − 块高');
+
     assert.ok(chestTop <= halfFace - TERRITORY_CONDITION_FACE_MIN_MARGIN,
         `宝箱上沿 ${chestTop} 不许顶到格面顶 ${halfFace}`);
     assert.ok(rowBottom >= -halfFace + TERRITORY_CONDITION_FACE_MIN_MARGIN,
@@ -186,15 +218,22 @@ test('★★★传了宝箱图 ⇒ 节点建出来、摆在价格行上方、帧
     assert.equal(chest.node.active, true);
     assert.equal(chest.sprite.spriteFrame, CHEST_FRAME, '帧要落上去（池化复用时会换格换帧）');
     assert.deepEqual({ ...chest.transform.contentSize }, CHEST_SIZE,
-        '节点尺寸 = 帧原始尺寸（0.95 是**缩放**，不改 contentSize）');
-    assert.equal(chest.node.scale.x, TERRITORY_CONDITION_CHEST_SCALE, '宝箱缩到 0.95');
+        '节点尺寸 = 帧原始尺寸（0.665 是**缩放**，不改 contentSize）');
+    assert.equal(chest.node.scale.x, TERRITORY_CONDITION_CHEST_SCALE, '宝箱缩到 0.665');
     assert.equal(chest.node.position.x, 0, '水平居中');
-    assert.equal(chest.node.position.y, 17.5, '在价格行上方');
-    // 价格行整体下移，给宝箱让位。
-    assert.equal(view.captionSprite.node.position.y, -21.875);
-    assert.equal(view.captionLabel.node.position.y, -21.875);
+    closeEnough(chest.node.position.y, 20.5, '在价格行上方（含 3px 整体上抬）');
+    // 价格行整体下移给宝箱让位，再跟上整块的上抬。
+    closeEnough(view.captionSprite.node.position.y, -12.4625, '银币行的落点');
+    closeEnough(view.captionLabel.node.position.y, -12.4625, '数字与银币同一行');
     assert.equal(view.captionSprite.node.scale.x, ICON_SCALE, '银币图标缩到 0.85');
     assert.equal(view.captionLabel.node.scale.x, VALUE_SCALE, '数字缩到 1.2');
+    // 三个物件整体上移 ⇒ 价格行 = −(宝箱显示高 + 行间间隙)/2 + lift，比「只居中不上抬」高 3px。
+    closeEnough(view.captionSprite.node.position.y,
+        -CHEST_HEIGHT / 2 - TERRITORY_CONDITION_CHEST_GAP / 2 + TERRITORY_CONDITION_BLOCK_LIFT,
+        '价格行 = −(宝箱高 + 行间间隙)/2 + 上抬量');
+    closeEnough(view.captionSprite.node.position.y
+        - (-CHEST_HEIGHT / 2 - TERRITORY_CONDITION_CHEST_GAP / 2), TERRITORY_CONDITION_BLOCK_LIFT,
+        '价格行比纯居中正好高出 lift');
     // 横向仍是一对居中：图标宽 34 / 数字 19×1.2 = 22.8 ⇒ 图标中心在 −11.9。
     assert.ok(Math.abs(view.captionSprite.node.position.x - -11.9) < 1e-9,
         `图标中心应在 −11.9，实际 ${view.captionSprite.node.position.x}`);
@@ -222,7 +261,7 @@ test('★★★未解锁（isCondition = false）即使传了图也只显示锁�
     assert.equal(view.captionSprite.node.position.y, 52);
 });
 
-test('★★生成缩放同时推进宝箱图标（基准 0.95），dispose 时节点一并销毁', () => {
+test('★★生成缩放同时推进宝箱图标（基准 0.665），dispose 时节点一并销毁', () => {
     const { view } = makeStationView();
     view.setMapPosition(0, 0, 0);
     view.render(contentOf({ isCondition: true, conditionIcon: { name: 'silver' }, conditionChestIcon: CHEST_FRAME, caption: '10' }));
@@ -230,7 +269,7 @@ test('★★生成缩放同时推进宝箱图标（基准 0.95），dispose 时�
     assert.ok(chest);
     assert.equal(chest.node.scale.x, TERRITORY_CONDITION_CHEST_SCALE);
     view.setConditionSpawnScale(0.5);
-    assert.equal(chest.node.scale.x, TERRITORY_CONDITION_CHEST_SCALE * 0.5, '宝箱基准是 0.95，不是 1');
+    assert.equal(chest.node.scale.x, TERRITORY_CONDITION_CHEST_SCALE * 0.5, '宝箱基准是 0.665，不是 1');
     assert.equal(view.captionSprite.node.scale.x, ICON_SCALE * 0.5, '价格行仍是基准 × 系数');
     view.dispose();
     assert.equal(chest.node.isValid, false, '节点挂在共享 caption 层上，dispose 必须手动销毁');
@@ -286,7 +325,7 @@ test('★★★固定宝箱格可激活才传宝箱图标；关卡格同分支�
 // 五、结构守卫：接线别被"顺手改回去"
 // ============================================================
 
-test('★★★视图用 model 的排版函数，宝箱高度先乘 0.95 再进排版', () => {
+test('★★★视图用 model 的排版函数，宝箱高度先乘 0.665 再进排版', () => {
     assert.match(STATION_SRC, /territoryConditionBlockLayout\(iconHeight, chestHeight\)/,
         '竖直块必须走 model（纯函数可测），别在视图里另写一套加减');
     assert.match(STATION_SRC, /this\.conditionChestHeight \* TERRITORY_CONDITION_CHEST_SCALE/,
@@ -295,6 +334,9 @@ test('★★★视图用 model 的排版函数，宝箱高度先乘 0.95 再进�
     assert.match(STATION_SRC,
         /this\.applyConditionChest\(content\.conditionChestIcon \?\? null, isCondition && !isHidden && !isLoading\)/,
         '落帧必须与「条件模式 + 没隐没 loading」同一条判据，且排在 applyCaptionPlacement 之前');
+    // 上抬量只能从 model 出，视图里不许再写一个「+ 3」。
+    const liftedInView = STATION_SRC.match(/TERRITORY_CONDITION_BLOCK_LIFT/g) ?? [];
+    assert.equal(liftedInView.length, 0, '整块上抬只在 model 的排版函数里加，视图别重复加');
 });
 
 test('★★★美术：icon_baoxiang 从 territory 目录加载，落到 chestIcon 槽位', () => {

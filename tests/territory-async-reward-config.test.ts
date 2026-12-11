@@ -13,7 +13,7 @@ test('第一章主线关卡配置展示挂机奖励，并可由关卡配置解�
     assert.ok(stage, '缺少主线关卡 10001');
     assert.deepEqual(stage.idleRewards.map(({ resId, amount, probability }) => ({ resId, amount, probability })), [
         { resId: 7, amount: 160, probability: 10000 },
-        { resId: 16014, amount: 1, probability: 600 },
+        { resId: 18001, amount: 1, probability: 600 },
         { resId: 10010, amount: 2, probability: 10000 },
         { resId: 10010, amount: 3, probability: 10000 },
         { resId: 10011, amount: 1, probability: 150 },

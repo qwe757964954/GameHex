@@ -49,13 +49,22 @@ interface ITerritoryRescueHeroVisual {
  *
  * 🔴 缺骨骼 / 骨架尺寸无效 ⇒ 这一格只留宝箱（warn 一次），不抛 —— 地图是只读表现，
  * 主角形象缺资源不该让整章地图打不开。
+ *
+ * 2026-12-10 起**两处复用**这一个类（位移动画 / 待机 / 缩放 / 层级全都一样，只差横向偏移）：
+ * ① 巡逻宝箱旁的救援主角（默认偏移 `TERRITORY_RESCUE_HERO_OFFSET_X`，站到箱子右边）；
+ * ② 预告格上的卡牌形象（偏移传 `0`，站在格心）。换卡 / 换体型都按 `cardId + prefabSize`
+ *    重建节点，两处不会共用同一个 `visuals` 表（各自一个实例）。
  */
 export class TerritoryChestRescueHeroView {
     private readonly visuals = new Map<number, ITerritoryRescueHeroVisual>();
     /** 弹出动画播完的回调（页面拿它接「感谢你的解救」那句）。 */
     private popSettled: ((cellId: number) => void) | null = null;
 
-    constructor(private readonly parent: Node) {}
+    constructor(
+        private readonly parent: Node,
+        /** 相对格心的横向偏移（px）；`0` = 站格心（预告格上的卡牌形象用这一档）。 */
+        private readonly offsetX = TERRITORY_RESCUE_HERO_OFFSET_X,
+    ) {}
 
     /** 注册「跳出箱播完」回调；传 `null` 摘掉。 */
     setPopSettledHandler(handler: ((cellId: number) => void) | null): void {
@@ -89,7 +98,7 @@ export class TerritoryChestRescueHeroView {
                 this.visuals.set(hero.cellId, visual);
             }
             // 位置每拍写一次（换章 / 换布局 / 单元格尺寸变化都跟着走）。
-            visual.node.setPosition(point.x + TERRITORY_RESCUE_HERO_OFFSET_X, point.y + HEX_GRID_CONTENT_LIFT, 0);
+            visual.node.setPosition(point.x + this.offsetX, point.y + HEX_GRID_CONTENT_LIFT, 0);
         }
         for (const [cellId, visual] of this.visuals) {
             if (seen.has(cellId)) continue;

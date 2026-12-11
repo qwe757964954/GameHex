@@ -8,6 +8,25 @@ import { assetUrl } from './helpers/asset-paths';
 const raw = JSON.parse(readFileSync(assetUrl('config/territory-maps/chapter_01.json'), 'utf8'));
 const map = configureTerritoryMap(raw);
 
+test('opened count includes confirmed cells only and ignores the foothold and duplicate confirmations', () => {
+    const progress = new TerritoryProgress(map, { ownedCells: [10], unlockedCells: [30] });
+    assert.equal(progress.confirmedOpenedCellCount, 0);
+    progress.applyServerState({ unlockCells: [map.startCellId, 348, 348], passCells: [map.startCellId, 348, 327] });
+    assert.equal(progress.confirmedOpenedCellCount, 2);
+    assert.ok(progress.isAreaPassed(328), 'an area peer can be shown as passed without adding a confirmation');
+    progress.markCellsUnlocked([], 347);
+    assert.ok(progress.isCellUnlocked(347), 'legacy display fallback still shows the tile opened');
+    assert.equal(progress.confirmedOpenedCellCount, 2);
+    progress.applyServerState({ unlockCells: [348], passCells: [] }, { replaceUnlocks: true, preserveUnlocks: [347] });
+    assert.ok(progress.isCellUnlocked(347));
+    assert.equal(progress.confirmedOpenedCellCount, 2, 'preserving display state does not add a server confirmation');
+    progress.markCellsUnlocked([347, 347, 348]);
+    progress.markCellPassed(347);
+    assert.equal(progress.confirmedOpenedCellCount, 3);
+    assert.equal(progress.snapshot().confirmedOpenedCellCount, 3);
+    assert.equal(new TerritoryProgress(map, progress.toJSON()).confirmedOpenedCellCount, 0);
+});
+
 test('territory progress starts from the chapter foothold and follows map-defined site gates', () => {
     const progress = new TerritoryProgress(map);
     assert.deepEqual(progress.ownedCells, [map.startCellId]);

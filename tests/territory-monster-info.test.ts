@@ -168,6 +168,35 @@ test('★接线：协调器把 info 交给面板，面板源码里有 open/close
     assert.match(body(VIEW), /this\.node\.on\(Button\.EventType\.CLICK, this\.closeByTap, this\);/, '点浮层自身收起');
 });
 
+test('★点击行为：浮层开着时点任意处只收浮层，不关巡逻宝箱弹窗（12-10 第 178 批）', () => {
+    const panel = body(PANEL);
+
+    // ① 全屏拦截面：建在 Panel 下（弹窗根的直接子节点会被「内容区」判定吃掉，见视图注释）
+    assert.match(panel, /const INFO_CATCHER_NAME = '__MonsterInfoCatch';/, '拦截面要有固定名字，便于排查');
+    assert.match(panel, /const host = info\?\.node\.parent \?\? null;/, '拦截面必须挂在 Panel（浮层的父节点）下，不许挂弹窗根');
+    assert.match(panel, /catcher\.on\(Node\.EventType\.TOUCH_END, this\.handleInfoCatcherTap, this\);/, '拦截面收点击走具名方法');
+    assert.match(panel, /private handleInfoCatcherTap\(\): void \{\s*this\.closeMonsterInfo\(\);/,
+        '点拦截面 = 只收浮层');
+    assert.match(panel, /host\.insertChild\(catcher, 0\)/, '必须垫到 Panel 最底层（兄弟越后越上层，功能按钮要优先命中）');
+    assert.match(panel, /catcher\.setSiblingIndex\(0\)/, '已经挂过也要重新压回最底层');
+
+    // ② 点开浮层就铺、收起就撤
+    assert.match(panel, /this\.monsterInfo\?\.show\(guard\.info, guard\.icon, guard\.countText\);\s*this\.showInfoCatcher\(\);/,
+        '点卡打开浮层的同一拍要把拦截面铺上');
+    assert.match(panel, /private closeMonsterInfo\(\): void \{[\s\S]{0,200}?this\.hideInfoCatcher\(\);/,
+        '收浮层的唯一出口必须把拦截面一起撤掉');
+
+    // ③ 兜底：万一这拍落到弹窗基类的空白层，也只收浮层
+    assert.match(panel, /protected canCloseOnBlank\(\): boolean \{\s*if \(!this\.monsterInfo\?\.isOpen\) return true;[\s\S]{0,200}?return false;/,
+        '点空白时浮层开着 ⇒ 先收浮层，返回 false 压住「关弹窗」');
+
+    // ④ 浮层被玩家点掉后，同格重绘不许把它弹回来
+    assert.match(panel, /if \(opened\?\.info && this\.monsterInfo\?\.isOpen\)/, '重绘前要认浮层是否真的还开着');
+    assert.match(panel, /private syncMonsterInfoState\(\): void \{[\s\S]{0,200}?this\.closeMonsterInfo\(\);/,
+        '每帧把 openedGuardIndex 与浮层的实际显隐对齐');
+    assert.match(panel, /update\(\): void \{\s*this\.syncMonsterInfoState\(\);/, 'update 首行同步');
+});
+
 // ---------------------------------------------------------------------------
 // ③ prefab 结构
 // ---------------------------------------------------------------------------
@@ -211,12 +240,17 @@ const componentOn = (nodeId: number, type: string): IPrefabObject | null => {
 const childNames = (nodeId: number): string[] =>
     (objects[nodeId]._children ?? []).map((ref) => objects[ref.__id__]?._name ?? '?');
 
-test('★prefab：MonsterInfo 是 Panel 的最后一个子节点（压在最上层），尺寸 664×256 @ y=40', () => {
+test('★prefab：MonsterInfo 压在所有可见子节点之上，尺寸 664×256 @ y=40', () => {
     const panel = byName('Panel');
     const info = byName('MonsterInfo');
     assert.equal(objects[info]._parent?.__id__, panel, 'MonsterInfo 必须直接挂在 Panel 下');
     const names = childNames(panel);
-    assert.equal(names[names.length - 1], 'MonsterInfo', '必须是最后一个子节点（Cocos 兄弟越后越上层）');
+    // Cocos 兄弟越后越上层。浮层要压在所有**初始可见**的内容之上；它后面只允许放默认隐藏的
+    // 运行时模板（如 `NumShineTemplate`，数字刷光带的克隆源），隐藏节点不渲染、也不挡触摸。
+    for (const name of names.slice(names.indexOf('MonsterInfo') + 1)) {
+        const id = childByName(panel, name);
+        assert.equal(objects[id]._active, false, `MonsterInfo 之后只许放默认隐藏的特效模板，实际是 ${name}`);
+    }
     assert.equal(objects[info]._lpos?.y, 40);
     const transform = componentOn(info, 'cc.UITransform');
     assert.equal(transform?._contentSize?.width, 664);

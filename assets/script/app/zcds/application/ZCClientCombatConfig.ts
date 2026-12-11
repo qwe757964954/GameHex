@@ -2,11 +2,11 @@ import { detailBaseOfRow, parseGrowthRows } from '../../card/CardDetailPresenter
 import { resolveCardLevelAttrs } from '../../card/CardLevelAttr';
 import { lineupAttackTotal } from '../../card/CardLineupPower';
 import { buildCardLevelUpTable } from '../../card/CardUpgradeCost';
-import { type IZCBattleBuildingLevels, type IZCBattleWallIds, type ZCBattleHero, type ZCBattleHeroAttrs, type ZCBattleHeroModifier, type ZCBattleStart, type ZCBattleUnit, battleBuffRatio, ZC_BATTLE_BUILDING_IDS, ZC_BATTLE_RATE_KEYS, ZC_BATTLE_UNIT_TYPE } from '../../battle/BattleStartModel';
+import { type IZCBattleBuildingLevels, type IZCBattleWallIds, type ZCBattleHero, type ZCBattleHeroAttrs, type ZCBattleHeroModifier, type ZCBattleStart, type ZCBattleUnit, battleBuffRatio, ZC_BATTLE_BUILDING_IDS, ZC_BATTLE_CAPTAIN_HERO_ID, ZC_BATTLE_RATE_KEYS, ZC_BATTLE_UNIT_TYPE } from '../../battle/BattleStartModel';
 import { findCatalogCard, type ZCDeckCard } from '../model/ZCCombatCatalog';
 import { ZC_WALL_MODIFIER_ATTRIBUTES } from '../model/ZCModifierEngine';
 import { ownersForPlayerCount, ZCOwner, ZCPlayerCount, type ZCSection, ZCCityMode } from '../model/ZCMapConfig';
-import { captureZCMatchConfig, type IZCBattleRates, type IZCWallSkills, type ZCMatchConfig, type ZCMatchMap } from '../model/ZCMatchConfig';
+import { captureZCMatchConfig, type IZCBattleRates, type IZCOwnerCaptainConfig, type IZCWallSkills, type ZCMatchConfig, type ZCMatchMap } from '../model/ZCMatchConfig';
 import { type ZCCompiledModifierLoadout, compileZCCampGemLoadouts, compileZCCombatBuild, getZCModifierCatalogs, selectZCSkillPlans, type ZCModifierCatalogs } from '../model/ZCModifierRuntime';
 import { getZCNeutralResourceCatalog, isZCTowerResourceGroup } from '../model/ZCNeutralResourceGroup';
 import { ZC_RUNTIME_CONFIG } from '../model/ZCRuntimeConfigStore';
@@ -225,14 +225,35 @@ function mapClientRosterOwners<T>(
     return result;
 }
 
+export function battleUnitHasCaptain(
+    unit: ZCBattleUnit | undefined,
+    captainHeroId: number = ZC_BATTLE_CAPTAIN_HERO_ID,
+): boolean {
+    if (!unit || !Number.isSafeInteger(captainHeroId) || captainHeroId <= 0) return false;
+    if (unit.captain?.heroId === captainHeroId) return true;
+    if (unit.heroes?.some((hero) => hero.heroId === captainHeroId)) return true;
+    return unit.heroIds.includes(captainHeroId);
+}
+
+function captainHeroIdOf(config: ZCMatchConfig): number | undefined {
+    const captainUnitId = config.units.find(unit => unit.captain)?.unitId;
+    const parsed = captainUnitId !== undefined ? Number(captainUnitId) : NaN;
+    return Number.isInteger(parsed) ? parsed : undefined;
+}
+
 function clientHeroesForOwner(
     config: ZCMatchConfig,
     owner: ZCOwner,
     unit: ZCBattleUnit | undefined,
     usesServerRoster: boolean,
+    captainHeroId?: number,
 ): readonly ZCBattleHero[] {
-    // 已有服务端席位时，空 heroInfos 也是权威阵容，不能补成本地默认英雄。
-    if (unit) return limitBattleHeroes(unit.heroes ?? unit.heroIds.map((heroId) => ({ heroId, level: 1 })));
+    // 已有服务端席位时，空 heroInfos 也是权威阵容，不能补成本地默认英雄；主角 1001 独立控制，不占 8 张英雄卡名额。
+    if (unit) {
+        const raw = unit.heroes ?? unit.heroIds.map((heroId) => ({ heroId, level: 1 }));
+        const filtered = captainHeroId === undefined ? raw : raw.filter((hero) => hero.heroId !== captainHeroId);
+        return limitBattleHeroes(filtered);
+    }
     return usesServerRoster ? [] : defaultHeroes(config, owner);
 }
 
@@ -241,8 +262,9 @@ function clientHeroIdsForOwner(
     owner: ZCOwner,
     unit: ZCBattleUnit | undefined,
     usesServerRoster: boolean,
+    captainHeroId?: number,
 ): readonly number[] {
-    return clientHeroesForOwner(config, owner, unit, usesServerRoster).map((hero) => hero.heroId);
+    return clientHeroesForOwner(config, owner, unit, usesServerRoster, captainHeroId).map((hero) => hero.heroId);
 }
 
 function defaultHeroIds(config: ZCMatchConfig, owner: ZCOwner): number[] {
@@ -266,7 +288,11 @@ export function clientHeroIdsByOwner(
     selfRoleId?: string,
 ): Readonly<Partial<Record<ZCOwner, readonly number[]>>> {
     const context = buildClientBattleRosterContext(config, battle, selfRoleId);
-    return mapClientRosterOwners(context, (owner, unit) => clientHeroIdsForOwner(config, owner, unit, context.usesServerRoster));
+    const captainHeroId = captainHeroIdOf(config);
+    return mapClientRosterOwners(
+        context,
+        (owner, unit) => clientHeroIdsForOwner(config, owner, unit, context.usesServerRoster, captainHeroId),
+    );
 }
 
 /**
@@ -514,28 +540,37 @@ export function buildZCClientCombatConfig(
 ): ZCClientCombatConfigResult {
     const config = captureZCMatchConfig(source, options);
     const rosterContext = buildClientBattleRosterContext(config, battle, selfRoleId);
-    const roster = mapClientRosterOwners(
-        rosterContext,
-        (owner, unit) => clientHeroesForOwner(config, owner, unit, rosterContext.usesServerRoster),
-    );
-    const owners = rosterContext.owners;
     const captainUnit = config.units.find(unit => unit.captain);
     const captainUnitId = captainUnit?.unitId;
-    const parsedCaptainHeroId = captainUnitId !== undefined ? Number(captainUnitId) : NaN;
-    const captainHeroId = Number.isInteger(parsedCaptainHeroId) ? parsedCaptainHeroId : undefined;
+    const captainHeroId = captainHeroIdOf(config);
+    const roster = mapClientRosterOwners(
+        rosterContext,
+        (owner, unit) => clientHeroesForOwner(config, owner, unit, rosterContext.usesServerRoster, captainHeroId),
+    );
+    const owners = rosterContext.owners;
     const captainSpawnSeconds = config.pveDefence ? 0
         : config.captainSpawnSeconds ?? captainUnit?.spawnSeconds;
     const skipped: Array<{ owner: ZCOwner; generalId: number; reason: string }> = [];
     const modifiers: Partial<Record<ZCOwner, readonly ZCCompiledModifierLoadout[]>> = {};
     const unitRates: Partial<Record<ZCOwner, Readonly<Record<string, IZCBattleRates>>>> = {};
+    const ownerCaptains: Partial<Record<ZCOwner, IZCOwnerCaptainConfig>> = {};
     const defenceUnitIds = defenceUnitIdsOf(config);
     const noDefenceUnits = new Map<number, ReadonlySet<string>>();
     for (const owner of owners) {
         const heroes = roster[owner] ?? [];
         const unit = rosterContext.unitsByOwner[owner];
         const waveUnits = owner === ZCOwner.Enemy ? defenceUnitIds : noDefenceUnits;
-        const captain = captainSpawnSeconds > 0 ? captainProgression?.[owner] : undefined;
-        const captainAttrs = captainSpawnSeconds > 0 && captainHeroId !== undefined
+        // 服务端对局按席位以 heroInfos 是否下发 1001 决定是否出主角；无 1001 时不产主角也不吃主角属性与皮肤。
+        const captainAllowed = captainSpawnSeconds > 0
+            && (!rosterContext.usesServerRoster || battleUnitHasCaptain(unit, captainHeroId));
+        if (rosterContext.usesServerRoster) {
+            const skinId = captainAllowed ? unit?.skinId : undefined;
+            ownerCaptains[owner] = skinId === undefined
+                ? { enabled: captainAllowed }
+                : { enabled: captainAllowed, skinId };
+        }
+        const captain = captainAllowed ? captainProgression?.[owner] : undefined;
+        const captainAttrs = captainAllowed && captainHeroId !== undefined
             ? unit?.heroAttrs?.find(entry => entry.heroId === captainHeroId) : undefined;
         const rosterRates = unitRatesOf(unit, heroes, waveUnits);
         const collection = captain ? captainCollectionRates(captain) : undefined;
@@ -593,13 +628,13 @@ export function buildZCClientCombatConfig(
         aiArtifactIds[owner] = unit.artifactId;
     }
     // 本方神器**不**并进 `aiArtifactIds`：那张表是「AI 自动施放队列」的输入，`ZCGameModel.aiArtifactFor`
-    // 显式把 Player 排除在外；塞进去只会被模型当敌方处理。单独一个字段，战斗建屏时判 HUD 显隐。
+    // 显式把 Player 排除在外；塞进去只会被模型当敌方处理。解锁条件由后端处理，客户端只看服务端本方
+    // 席位是否下发了有效的 `artifactId`（> 0），供战斗建屏判 HUD 显隐。
     // 没有服务端席位数据（`usesServerRoster=false`）时保留原值（通常是 `undefined`）—— 不能直接写 0，
     // 那会把单机/自选局的神器按钮一起关掉。
     const playerUnit = rosterContext.unitsByOwner[ZCOwner.Player];
     const playerArtifactId = rosterContext.usesServerRoster
-        ? (playerUnit && playerUnit.artifactLevel > 0 && playerUnit.artifactId > 0
-            && config.rules.carriedArtifacts?.[playerUnit.artifactId] ? playerUnit.artifactId : 0)
+        ? (playerUnit && playerUnit.artifactId > 0 ? playerUnit.artifactId : 0)
         : config.playerArtifactId;
     const playerDeck = ownerDecks.player ?? config.playerDeck;
     const enemyDeck = ownerDecks.enemy ?? config.enemyDeck;
@@ -609,6 +644,7 @@ export function buildZCClientCombatConfig(
             aiArtifactIds: rosterContext.usesServerRoster ? aiArtifactIds : config.aiArtifactIds,
             ...(playerArtifactId === undefined ? {} : { playerArtifactId }),
             ...(captainSpawnSeconds === undefined ? {} : { captainSpawnSeconds }),
+            ownerCaptains: rosterContext.usesServerRoster ? ownerCaptains : config.ownerCaptains,
             ownerBuildingLevels: Object.keys(ownerBuildingLevels).length ? ownerBuildingLevels : undefined,
             ownerWallIds: rosterContext.usesServerRoster ? ownerWallIds : config.ownerWallIds,
             ownerWallSkills: Object.keys(ownerWallSkills).length ? ownerWallSkills : undefined,

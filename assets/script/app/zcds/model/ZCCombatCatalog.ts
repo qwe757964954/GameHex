@@ -1,5 +1,5 @@
 import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
-import type { ZCTowerDefinition } from './ZCPvpConfigCompiler';
+import type { ZCCaptainSkinDefinition, ZCTowerDefinition } from './ZCPvpConfigCompiler';
 import { ZCBuildingType } from './ZCGameTypes';
 import {
     ZCAttackTrait, ZCBondEffectType, ZCCampTrait, ZCCardRarity, ZCCardType,
@@ -244,6 +244,7 @@ export function getZCMineIncomes(): Readonly<Record<string, Readonly<Record<stri
 
 const EMPTY_TOWER_DEFINITIONS: Readonly<Record<string, ZCTowerDefinition>> = {};
 const EMPTY_ATTACK_SKILLS: Readonly<Record<string, ZCAttackProfile>> = {};
+const EMPTY_CAPTAIN_SKINS: Readonly<Record<string, ZCCaptainSkinDefinition>> = {};
 
 export function getZCTowerDefinitions(): Readonly<Record<string, ZCTowerDefinition>> {
     return ZC_RUNTIME_CONFIG.snapshot.towerDefinitions ?? EMPTY_TOWER_DEFINITIONS;
@@ -251,6 +252,10 @@ export function getZCTowerDefinitions(): Readonly<Record<string, ZCTowerDefiniti
 
 export function getZCAttackSkills(): Readonly<Record<string, ZCAttackProfile>> {
     return ZC_RUNTIME_CONFIG.snapshot.attackSkills ?? EMPTY_ATTACK_SKILLS;
+}
+
+export function getZCCaptainSkins(): Readonly<Record<string, ZCCaptainSkinDefinition>> {
+    return ZC_RUNTIME_CONFIG.snapshot.captainSkins ?? EMPTY_CAPTAIN_SKINS;
 }
 
 /**

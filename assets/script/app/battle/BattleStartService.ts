@@ -3,7 +3,7 @@ import { GameNet } from '../net/GameNet';
 import { toCount, withTimeout, type CancellableRequest, NetRequestStatus } from '../net/RequestGuard';
 import type { ZCBattleStart } from './BattleStartModel';
 import {
-    BATTLE_START_SETTLED, ZC_BATTLE_TYPE_PVP, ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER,
+    BATTLE_START_SETTLED, ZC_BATTLE_TYPE_PVP, ZC_BATTLE_TYPE_RANK_MATCH, ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER,
     normalizeBattleStart,
 } from './BattleStartModel';
 
@@ -15,6 +15,7 @@ import {
 
 /** 开始游戏请求硬超时（毫秒）。 */
 export const BATTLE_START_TIMEOUT_MS = 10000;
+const RANK_MATCH_START_SETTLED = 'rank-match:battle-start-settled';
 
 /** 最近一次成功的结果；对局随机源与单元信息从这里取。 */
 let lastResult: ZCBattleStart | null = null;
@@ -32,6 +33,7 @@ export interface IBattleStartRequest extends CancellableRequest<ZCBattleStart | 
 /** 同参数的重复开战共用同一个在途请求。 */
 let pending: {
     readonly key: string;
+    readonly caller?: object;
     readonly result: IBattleStartRequest;
 } | null = null;
 
@@ -39,35 +41,38 @@ let pending: {
 export function requestBattleStart(
     battleType: number = ZC_BATTLE_TYPE_PVP,
     battleParams: readonly string[] = [],
+    caller?: object,
 ): IBattleStartRequest {
     const key = JSON.stringify([battleType, battleParams]);
-    if (pending?.key === key) return pending.result;
+    if (pending?.key === key && pending.caller === caller) return pending.result;
 
     const blocked = pending !== null;
     const isSlg = battleType === ZC_BATTLE_TYPE_SLG_CAMP || battleType === ZC_BATTLE_TYPE_SLG_MONSTER;
+    const isRankMatch = battleType === ZC_BATTLE_TYPE_RANK_MATCH;
+    const isScoped = isSlg || isRankMatch;
     if (blocked) console.warn('[BattleStartService] 有开战请求尚未结束');
     let failure: string | null = null;
     const settled = GameNet.requestResult<CmdStartBattleRspMsg, ZCBattleStart>(blocked ? null : receive => {
         const request = new RequestStartBattle(
             { startBattleInfo: { battleType, battleParams: Array.from(battleParams) }, version: '1.0.1' },
-            undefined,
+            caller,
             receive,
         );
-        if (isSlg) request.allowRetry = false;
+        if (isScoped) request.allowRetry = false;
         return request;
     }, {
-        event: BATTLE_START_SETTLED,
+        event: isRankMatch ? RANK_MATCH_START_SETTLED : BATTLE_START_SETTLED,
         timeoutMs: BATTLE_START_TIMEOUT_MS,
         tag: 'BattleStartService',
         onFailure(reason) { failure = reason; },
         decode(response) {
-            if (isSlg) {
+            if (isScoped) {
                 const info = response.startBattleInfo;
                 if (!info || info.battleType !== battleType || JSON.stringify(info.battleParams) !== JSON.stringify(battleParams)) return null;
             }
             const battle = normalizeBattleStart(response);
-            // SLG 只随 entry params 交接。
-            if (battle && !isSlg) lastResult = battle;
+            // 指定对手的战斗只随 entry params 交接。
+            if (battle && !isScoped) lastResult = battle;
             return battle;
         },
     });
@@ -82,7 +87,7 @@ export function requestBattleStart(
         release();
         cancel();
     };
-    pending = { key, result };
+    pending = { key, caller, result };
     void result.then(release, release);
     return result;
 }

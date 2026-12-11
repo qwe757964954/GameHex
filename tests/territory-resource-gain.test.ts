@@ -1,6 +1,7 @@
 import * as territoryViewUtilSandbox from '../assets/script/app/territory/view/TerritoryViewUtil';
 import { strict as assert } from 'node:assert';
 import * as territoryMapZoomModule from '../assets/script/app/territory/model/TerritoryMapZoom';
+import * as territoryConditionBubbleModule from '../assets/script/app/territory/model/TerritoryConditionBubble';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
@@ -56,6 +57,8 @@ import * as territoryLockShakeModule from '../assets/script/app/territory/model/
 import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
 import * as territorySeriesBuildingModule from '../assets/script/app/territory/model/TerritorySeriesBuilding';
 import * as territoryBuildingLiftModule from '../assets/script/app/territory/model/TerritoryBuildingLift';
+// 装饰树「格内散落」（69010~69013）：纯模型、零 `cc` ⇒ 给**真模块**（桩里抄一份颗数/倍率等于自证）。
+import * as territoryDecorationScatterModule from '../assets/script/app/territory/model/TerritoryDecorationScatter';
 // 镜头居中格的「引导抖动」（第 102 批）：`TerritoryMapView` 自己 import 了这个纯模型，
 // 沙盒的白名单漏了它 ⇒ 整片 `Unexpected dependency: ../model/TerritoryGuideShake`。
 import * as territoryGuideShakeModule from '../assets/script/app/territory/model/TerritoryGuideShake';
@@ -920,6 +923,7 @@ function loadBurstModule(): Record<string, unknown> {
             // 序列帧建筑清单（木马玩具 69006）：syncStations 按 buildingId 查「点一次播几轮」。
             if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
             if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
+            if (id === '../model/TerritoryDecorationScatter') return territoryDecorationScatterModule;
             // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：本夹具不演这段，给个空壳即可。
             if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
         if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
@@ -929,6 +933,7 @@ function loadBurstModule(): Record<string, unknown> {
             if (id === './TerritoryViewUtil') return territoryViewUtilSandbox;
             if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
             if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class {} };
+            if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
             if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class {} };throw new Error(`Unexpected dependency: ${id}`);
         },
     });

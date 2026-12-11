@@ -469,7 +469,7 @@ export class ZCNeutralRewardFx {
             for (const coin of entry.coins) {
                 const frame = neutralRewardCoinFrame(entry.seed, coin.index, entry.startedAt, now, entry.start, entry.target);
                 if (!frame.visible) {
-                    if (coin.node.active) coin.node.active = false;
+                    coin.node.active = false;
                     continue;
                 }
                 anyVisible = true;
@@ -481,7 +481,7 @@ export class ZCNeutralRewardFx {
             const rise = neutralRewardRiseFrame(entry.startedAt, now);
             if (entry.label && entry.labelNode && entry.labelOpacity) {
                 if (!rise.visible) {
-                    if (entry.labelNode.active) entry.labelNode.active = false;
+                    entry.labelNode.active = false;
                 } else {
                     anyVisible = true;
                     entry.labelNode.active = true;
@@ -489,7 +489,7 @@ export class ZCNeutralRewardFx {
                     entry.labelOpacity.opacity = Math.round(rise.opacity * 255);
                 }
             }
-            if (entry.root.active !== anyVisible) entry.root.active = anyVisible;
+            entry.root.active = anyVisible;
             return;
         }
         if (!entry.artifactNode && !entry.burstNode) return;
@@ -505,12 +505,11 @@ export class ZCNeutralRewardFx {
                 entry.artifactNode.setPosition(frame.x, frame.y, 0);
                 entry.artifactNode.setScale(frame.scale, frame.scale, 1);
                 entry.artifactOpacity.opacity = Math.round(frame.opacity * 255);
-            } else if (entry.artifactNode.active) {
+            } else {
                 entry.artifactNode.active = false;
             }
         }
-        const anyVisible = burstVisible || flyingVisible;
-        if (entry.root.active !== anyVisible) entry.root.active = anyVisible;
+        entry.root.active = burstVisible || flyingVisible;
     }
 
     /**
@@ -523,12 +522,11 @@ export class ZCNeutralRewardFx {
         if (!entry.burst || !entry.burstNode || !entry.burstOpacity) return false;
         const frame = artifactClaimBurstFrame(this.burstFrames.length, entry.startedAt, now);
         if (!frame.visible) {
-            if (entry.burstNode.active) entry.burstNode.active = false;
+            entry.burstNode.active = false;
             return false;
         }
         const spriteFrame = this.burstFrames[frame.index];
-        // 同帧只写一次：Sprite 换 frame 会触发一次重绘（与 `ZCHexView` 换脉冲帧同口径）。
-        if (spriteFrame && entry.burst.spriteFrame !== spriteFrame) entry.burst.spriteFrame = spriteFrame;
+        if (spriteFrame) entry.burst.spriteFrame = spriteFrame;
         entry.burstNode.active = true;
         entry.burstOpacity.opacity = Math.round(frame.opacity * 255);
         return true;

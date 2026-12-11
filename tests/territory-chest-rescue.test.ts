@@ -9,10 +9,13 @@
  * · `unlockFeature` 命中的格子是**功能解锁标识**，不是掉落（不打标就是真掉落）。
  */
 import * as assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
     EMPTY_CHEST_RESCUE_RULES,
+    TERRITORY_CHEST_UNLOCK_FEATURE_ICONS,
+    chestRescueUnlockIcon,
     readTerritoryChestRescueRules,
     rescueRuleOfCell,
 } from '../assets/script/app/territory/model/TerritoryChestRescueConfig';
@@ -124,6 +127,9 @@ test('详情：救援格的额外奖励并进奖励排，且不产生「下一�
     assert.equal(fragment!.amount, 1);
     assert.equal(fragment!.addAmount, 0, '额外奖励只在当前级，不该显示 +N');
     assert.equal(fragment!.ratePercent, 100);
+    // 12-09：这一条的图标换成角色头像（见下面「图标」那条用例），其它格仍按 resId 查表。
+    assert.equal(fragment!.iconPath, 'image/matching/tx_01');
+    assert.equal(detail!.rewards.find((reward) => reward.resId === 7)!.iconPath, undefined);
     // 原有资源格不受影响（数量仍取当前级下限）。
     assert.equal(detail!.rewards.find((reward) => reward.resId === 7)!.amount, 50);
 });
@@ -174,10 +180,61 @@ test('详情：没配 unlockFeature ⇒ 额外奖励仍按普通奖励显示（�
     });
     assert.ok(detail);
     assert.equal(detail!.rewards.find((reward) => reward.resId === 18001)!.unlockFeature, undefined);
+    assert.equal(detail!.rewards.find((reward) => reward.resId === 18001)!.iconPath, undefined,
+        '没配标识就没有图标覆盖（照旧按 18001 的道具图）');
 });
 
 test('详情：没有救援配置 ⇒ 奖励排与原来逐字一致（不凭空多一格）', () => {
     const detail = buildTerritoryMonsterBoxDetail({ site: SITE, stage: null, group: GROUP, lv: 1 });
     assert.ok(detail);
     assert.deepEqual(detail!.rewards.map((reward) => reward.resId), [10010, 7]);
+});
+
+// ============================================================
+// 图标：解锁主角那条用角色头像（12-09 用户口径）
+// ============================================================
+
+test('★★图标：解锁主角那条改用角色头像 tx_01，不用 18001 的道具图', () => {
+    // 映射本身：去空白命中、空串与未知标识都退回「按 resId 查表」。
+    assert.equal(chestRescueUnlockIcon(' hero '), 'image/matching/tx_01');
+    assert.equal(chestRescueUnlockIcon(''), '');
+    assert.equal(chestRescueUnlockIcon('unknownFeature'), '');
+
+    const detail = buildTerritoryMonsterBoxDetail({
+        site: SITE,
+        stage: null,
+        group: GROUP,
+        lv: 1,
+        rescue: {
+            id: 1, cellId: 387, monsterBoxId: 1001,
+            bubbleText: '救救我', dialogId: 'D14', afterDialogId: 'D15', heroCardId: 1001,
+            addRewards: [{ resId: 18001, amount: 1, pro: 10000 }],
+            unlockFeature: 'hero',
+        },
+    });
+    assert.ok(detail);
+    const fragment = detail!.rewards.find((reward) => reward.resId === 18001)!;
+    assert.equal(fragment.iconPath, 'image/matching/tx_01', '救援那条要带图标覆盖');
+    assert.equal(detail!.rewards.find((reward) => reward.resId === 10010)!.iconPath, undefined,
+        '池子里的资源仍是道具表图标');
+
+    // 🔴 路径必须真的在首包 `resources` 里：`RewardItemView.loadFrame` 不传 `bundle`，
+    //    写错（或图只进了战斗分包）只会静默渲染成空图标，不报错。
+    for (const icon of [fragment.iconPath!, ...Object.values(TERRITORY_CHEST_UNLOCK_FEATURE_ICONS)]) {
+        assert.ok(existsSync(`assets/resources/${icon}.png`), `${icon}.png 不在 assets/resources 下`);
+        assert.ok(!icon.endsWith('/spriteFrame'), '映射存目录 + 名，`/spriteFrame` 由 `spriteFramePathOf` 补');
+    }
+});
+
+test('★真表：巡逻宝箱 1-1 的解锁展示项是 18001 × 1、标识 hero', () => {
+    const table = JSON.parse(readFileSync('assets/remoteRef/monsterBoxRescue.json', 'utf8')) as {
+        k: string[];
+        v: unknown[][];
+    };
+    const record = Object.fromEntries(table.k.map((key, index) => [key, table.v[0][index]]));
+    assert.equal(record.cellId, 387, '第一章那只带模型的巡逻宝箱');
+    assert.equal(record.unlockFeature, 'hero');
+    // 用户 12-09：「数量改为 1」。改数量要同步这条用例（面板直接读它显示）。
+    assert.deepEqual((record.addReward as { resId: number; number: number }[]).map((item) => [item.resId, item.number]),
+        [[18001, 1]]);
 });

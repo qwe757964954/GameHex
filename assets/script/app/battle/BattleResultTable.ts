@@ -1,11 +1,11 @@
 import { toCount } from '../net/RequestGuard';
 import { parseCmdGoodsList, type ICmdGoodsLike } from '../common/RewardEntries';
-import { ZC_BATTLE_TYPE_CHAPTER, ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER } from './BattleStartModel';
+import { ZC_BATTLE_TYPE_CHAPTER, ZC_BATTLE_TYPE_RANK_MATCH, ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER } from './BattleStartModel';
 
 /**
  * 结算广播的纯口径层，零引擎、零网络，Node 单测可直接 import。
  * dataBytes 按 battleType 解成不同结算信息：1001 PVP、1002 章节、
- * 1003 野怪、1004 据点。
+ * 1003 野怪、1004 据点、1006 排位赛。
  */
 
 /** 章节战斗结算归一化结果。 */
@@ -16,6 +16,7 @@ export interface IZCChapterBattleResult {
     readonly treasureId: number;
     /** 仅据点结算可下发；缺省保持未知，不用本地公式补造。 */
     readonly warScore?: number;
+    readonly rankMatch?: Readonly<Pick<CmdRankMatchBattleResultInfo, 'newPoint' | 'scoreDelta' | 'newRank'>>;
 }
 
 /**
@@ -33,12 +34,22 @@ export function battleResultMessageName(battleType: number): string | null {
         case ZC_BATTLE_TYPE_CHAPTER: return 'CmdChapterBattleResultInfo';
         case ZC_BATTLE_TYPE_SLG_MONSTER: return 'CmdSlgMonsterBattleResultInfo';
         case ZC_BATTLE_TYPE_SLG_CAMP: return 'CmdSlgCampBattleResultInfo';
+        case ZC_BATTLE_TYPE_RANK_MATCH: return 'CmdRankMatchBattleResultInfo';
         default: return null;
     }
 }
 
 export function battleResultOf(battleType: number, raw: unknown): IZCChapterBattleResult {
     if (isChapterBattleResult(battleType)) return chapterBattleResultOf(raw);
+    if (battleType === ZC_BATTLE_TYPE_RANK_MATCH) {
+        const row = raw as CmdRankMatchBattleResultInfo | null;
+        if (!row) return { goods: [], treasureId: 0 };
+        return {
+            goods: parseCmdGoodsList(row.firstReward),
+            treasureId: 0,
+            rankMatch: { newPoint: row.newPoint, scoreDelta: row.scoreDelta, newRank: row.newRank },
+        };
+    }
     const row = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
     const warScore = row.warScore;
     return {

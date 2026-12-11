@@ -50,7 +50,7 @@ export interface GuideSaveData {
      * 已经播过的**旁支步**（`triggerType=event`），只为「只播一次」服务。
      *
      * 🔴 必须落盘。少了它，`GuideProgress.playedEvents` 每次启动都是空集，
-     * 关卡预告（`10-1`）这类旁支步就会每次登录重播（用户 12-09 的现象）。
+     * 关卡预告（`10-2`）这类旁支步就会每次登录重播（用户 12-09 的现象）。
      * 与 `completedSteps` 分开存：旁支不参与主链推进，也不进服务端游标前缀。
      */
     readonly playedEventSteps: readonly string[];

@@ -5,6 +5,7 @@ export const RoleSkinEvent = {
     Intent: 'roleSkin:intent',
     Output: 'roleSkin:output',
     Equipped: 'roleSkin:equipped',
+    OpenFromTalent: 'roleSkin:openFromTalent',
 } as const;
 
 /** RoleSkinIntent 的 kind 取值。 */

@@ -14,6 +14,7 @@ import {
     UIOpacity,
     UITransform,
     Vec3,
+    view,
 } from 'cc';
 import { VirtualScrollView } from '../../../vscrollview/VScrollView';
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -107,6 +108,19 @@ const SHINE_FRAME_PATH = 'image/showReward/shine/spriteFrame';
 const UPGRADE_FX_PREFAB_PATH = 'ui/territory/TerritoryMonsterBoxUpgradeFx';
 
 const UPGRADE_FX_ANIMATION = 'shengji';
+
+/**
+ * 守护怪属性浮层的**点击拦截面**（运行时创建在 `Panel` 下、最低层，无渲染组件 ⇒ 透明）。
+ *
+ * 浮层本体只有 664×256，点它外面会落到弹窗基类的「点空白关闭」⇒ 整个巡逻宝箱弹窗一起没了
+ * （用户 12-10 第 178 批）。铺这张全屏面之后：点浮层外任何空处都先落到它 ⇒ 只收浮层。
+ * 因为它垫在 `Panel` 的最底层，按钮 / 列表 / 浮层都比它高，功能点击不会被抢。
+ */
+const INFO_CATCHER_NAME = '__MonsterInfoCatch';
+/** 拦截面比层尺寸外扩（同 `PopupBase` 的空白接收层），规避适配/取整造成的边缘漏点。 */
+const INFO_CATCHER_SCALE = 1.25;
+/** 层原点（世界）→ 拦截面局部坐标的临时向量。 */
+const _tmpLayerOrigin = new Vec3();
 
 /** 奖励卡「绿色增量」的字色。取色理由见 `TERRITORY_MONSTER_BOX_GAIN_RGB`（深绿 → 亮绿）。 */
 let rewardGainColorCache: Color | null = null;
@@ -257,6 +271,8 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     private content: ITerritoryMonsterBoxContent | null = null;
     /** 属性浮层当前打开的守护怪下标；`-1` = 没开（换格 / 点浮层自身都会清）。 */
     private openedGuardIndex = -1;
+    /** 属性浮层打开期间的全屏拦截面（运行时创建，`null` = 还没建过）。 */
+    private infoCatcher: Node | null = null;
 
     /** 本次打开是否已为这一格拉过救援引导（同一格重开不重复请求）。 */
     private rescueGuideRequested = false;
@@ -350,9 +366,13 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         // 奖励栏与升级按钮同时挖孔：两者中间隔着「开始挑战」，并成一个大孔会把挑战按钮
         // 一起点亮。**手指只指升级按钮**：奖励栏是「看这里」，能被点的才是「升级宝箱」——
         // 早前手指跟着主孔落在奖励图标上，看着像让玩家点图标（用户 12-09 第 1 条）。
-        this.attachGuideAnchor(this.rewardGuideNode(), TERRITORY_CHEST_RESCUE_FOCUS.rewards,
-            TERRITORY_CHEST_RESCUE_FOCUS.upgrade, TERRITORY_CHEST_RESCUE_FOCUS.upgrade);
-        this.attachGuideAnchor(this.guardRoot, TERRITORY_CHEST_RESCUE_FOCUS.guards);
+        this.attachGuideAnchor(this.rewardGuideNode(), TERRITORY_CHEST_RESCUE_FOCUS.rewards, {
+            alsoKey: TERRITORY_CHEST_RESCUE_FOCUS.upgrade,
+            handKey: TERRITORY_CHEST_RESCUE_FOCUS.upgrade,
+        });
+        // 守护怪三格是**纯展示**（点开只有属性浮层）⇒ 只亮光圈、不要手指
+        // （用户 12-09 第 4 条：这一步的引导要隐藏手指动画）。
+        this.attachGuideAnchor(this.guardRoot, TERRITORY_CHEST_RESCUE_FOCUS.guards, { hideHand: true });
         this.attachGuideAnchor(this.upgradeButton?.node ?? null, TERRITORY_CHEST_RESCUE_FOCUS.upgrade);
     }
 
@@ -363,12 +383,17 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         return this.rewardSection;
     }
 
-    private attachGuideAnchor(node: Node | null, key: string, alsoKey = '', handKey = ''): void {
+    private attachGuideAnchor(
+        node: Node | null,
+        key: string,
+        options: Readonly<{ alsoKey?: string; handKey?: string; hideHand?: boolean }> = {},
+    ): void {
         if (!node?.isValid) return;
         const anchor = node.getComponent(GuideFocusAnchor) ?? node.addComponent(GuideFocusAnchor);
         anchor.key = key;
-        anchor.alsoKey = alsoKey;
-        anchor.handKey = handKey;
+        anchor.alsoKey = options.alsoKey ?? '';
+        anchor.handKey = options.handKey ?? '';
+        anchor.hideHand = options.hideHand ?? false;
         anchor.shownAt = Date.now();
     }
 
@@ -442,6 +467,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     }
 
     update(): void {
+        this.syncMonsterInfoState();
         this.stepRateRoll();
         this.stepRewardShines();
         this.stepUpgradeFx();
@@ -507,8 +533,12 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         const openedIndex = this.openedGuardIndex;
         if (openedIndex >= 0) {
             const opened = guards[openedIndex];
-            if (opened?.info) this.monsterInfo?.show(opened.info, opened.icon, opened.countText);
-            else this.closeMonsterInfo();
+            // 玩家点浮层自身收起后 `openedGuardIndex` 要等下一帧才清，这里不能再把它弹回来。
+            if (opened?.info && this.monsterInfo?.isOpen) {
+                this.monsterInfo.show(opened.info, opened.icon, opened.countText);
+            } else {
+                this.closeMonsterInfo();
+            }
         }
     }
 
@@ -520,12 +550,81 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (!guard?.info) return;
         this.openedGuardIndex = index;
         this.monsterInfo?.show(guard.info, guard.icon, guard.countText);
+        this.showInfoCatcher();
     }
 
-    /** 收起属性浮层（换格、点浮层自身、内容失效都走这里）。 */
+    /** 收起属性浮层（换格、点任意处、内容失效都走这里）。 */
     private closeMonsterInfo(): void {
         this.openedGuardIndex = -1;
         this.monsterInfo?.hide();
+        this.hideInfoCatcher();
+    }
+
+    /**
+     * 属性浮层被玩家点掉（浮层自身或拦截面）后补一次状态同步：
+     * `openedGuardIndex` 不跟着清，下一次同格重绘会把浮层又弹出来。
+     */
+    private syncMonsterInfoState(): void {
+        if (this.openedGuardIndex < 0) return;
+        if (this.monsterInfo?.isOpen) return;
+        this.closeMonsterInfo();
+    }
+
+    /**
+     * 浮层打开期间铺一张全屏拦截面：点浮层外的任何空处都只收浮层，不落到底下的「点空白关闭」。
+     *
+     * 挂在 `Panel`（而不是弹窗根节点）下有两个原因：
+     * ① `Panel` 是弹窗根的内容节点，挂在它下面不会被基类的「内容区」判定当成一块内容——
+     *    否则全屏拦截面会让「点空白」永远判成「点在内容上」，弹窗再也关不掉（浮层收起后它只是
+     *    `active=false`，判定走 `activeInHierarchy` 会跳过，但多一层隐性依赖不如不放）；
+     * ② `Panel` 整棵子树都在弹窗基类运行时补的 `__BlankClose`（根节点 index 0）之上，
+     *    拦截面又垫在 `Panel` 的最底层 ⇒ 顺序正好是「界面功能 > 拦截面 > 空白接收层」。
+     */
+    private showInfoCatcher(): void {
+        const info = this.monsterInfo;
+        const host = info?.node.parent ?? null;
+        if (!info || !host || !host.isValid) return;
+
+        let catcher = this.infoCatcher;
+        if (!catcher || !catcher.isValid || catcher.parent !== host) {
+            catcher = new Node(INFO_CATCHER_NAME);
+            catcher.layer = host.layer;
+            catcher.addComponent(UITransform);
+            catcher.on(Node.EventType.TOUCH_END, this.handleInfoCatcherTap, this);
+            this.infoCatcher = catcher;
+        }
+        // 垫到 Panel 最底层（`insertChild` 到 0 而不是 `addChild`：兄弟越后越上层，功能节点必须优先命中）。
+        if (catcher.parent !== host) host.insertChild(catcher, 0);
+        else catcher.setSiblingIndex(0);
+
+        const transform = catcher.getComponent(UITransform);
+        if (transform) {
+            const layerTransform = this.node.parent?.getComponent(UITransform) ?? null;
+            const viewSize = view.getVisibleSize();
+            const width = layerTransform && layerTransform.width > 0 ? layerTransform.width : viewSize.width;
+            const height = layerTransform && layerTransform.height > 0 ? layerTransform.height : viewSize.height;
+            transform.setContentSize(width * INFO_CATCHER_SCALE, height * INFO_CATCHER_SCALE);
+            const hostTransform = host.getComponent(UITransform);
+            if (layerTransform && hostTransform) {
+                // 层原点（世界）→ Panel 局部坐标：Panel 被 Widget 挪过位置也能覆盖整屏。
+                const worldOrigin = layerTransform.convertToWorldSpaceAR(_tmpLayerOrigin.set(0, 0, 0));
+                const local = hostTransform.convertToNodeSpaceAR(worldOrigin);
+                catcher.setPosition(local.x, local.y, 0);
+            } else {
+                catcher.setPosition(0, 0, 0);
+            }
+        }
+        catcher.active = true;
+    }
+
+    private hideInfoCatcher(): void {
+        const catcher = this.infoCatcher;
+        if (catcher && catcher.isValid) catcher.active = false;
+    }
+
+    /** 拦截面被点：只收浮层（这一拍不会冒到「点空白关闭」）。 */
+    private handleInfoCatcherTap(): void {
+        this.closeMonsterInfo();
     }
 
     /** 同一位置的同种资源数量文案变化时才刷光，头像回填等重绘不会触发。 */
@@ -862,7 +961,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (this.upgradeFxHideAt <= 0) return;
         if (performance.now() < this.upgradeFxHideAt) return;
         this.upgradeFxHideAt = 0;
-        if (this.upgradeFx && this.upgradeFx.isValid && this.upgradeFx.active) this.upgradeFx.active = false;
+        if (this.upgradeFx && this.upgradeFx.isValid) this.upgradeFx.active = false;
     }
 
     // ── 巡逻宝箱序列帧光环（3 级紫 / 4 级金，压在宝箱本体之上、持续循环） ──
@@ -933,6 +1032,18 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.auraKey = null;
     }
 
+    /**
+     * 浮层开着时，点空白 = 只收浮层，不关弹窗。
+     *
+     * 常规路径已经由 `infoCatcher` 拦在前面了；这里是兜底：拦截面因故没命中（例如层级被别人
+     * 改动、或 `Panel` 被临时隐藏）时，别让玩家点一下空白就把整个巡逻宝箱弹窗收掉。
+     */
+    protected canCloseOnBlank(): boolean {
+        if (!this.monsterInfo?.isOpen) return true;
+        this.closeMonsterInfo();
+        return false;
+    }
+
     protected onClose(): void {
         // 关闭时上报已收到的结果，跳过即将随弹窗销毁的动画和音效。
         this.closing = true;
@@ -943,6 +1054,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (this.upgradeFx && this.upgradeFx.isValid) this.upgradeFx.active = false;
         this.abortRoll();
         this.clearNumberFx();
+        this.closeMonsterInfo();
         if (this.chestWhite?.isValid) this.chestWhite.customMaterial = null;
         this.whiteMaskMaterial = null;
         // 通知控制器清除当前详情选择。
@@ -952,6 +1064,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     override onDestroy(): void {
         if (this.chestWhite?.isValid) this.chestWhite.customMaterial = null;
         this.whiteMaskMaterial = null;
+        this.infoCatcher = null;
         super.onDestroy();
     }
 

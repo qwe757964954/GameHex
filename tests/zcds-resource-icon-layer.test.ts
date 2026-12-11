@@ -32,8 +32,8 @@ installZCNeutralTestCatalog();
 const BUILDING_LAYER_Y = 15.101;
 /** `ZCGameHex.prefab` 上 `BuildingLayer/PriceIcon` 的 `_lpos.y`（缩放 0.65）。 */
 const PRICE_ICON_Y = -26.376;
-/** `ZCHexView.DEFAULT_TILE_ICON_POS` 的新落点（同步在 prefab 的 BuildingLayer/BuildingIcon 上）。 */
-const TILE_ICON_Y = 4;
+/** `ZCHexView.DEFAULT_TILE_ICON_POS` 的落点（同步在 prefab 的 BuildingLayer/BuildingIcon 上；2026-12-11「icon 上移 3px」：4 → 7）。 */
+const TILE_ICON_Y = 7;
 /** 改动前的旧落点 —— 出现它就说明又退回「上半部图标 / 下半部价格」的两段式了。 */
 const OLD_TILE_ICON_Y = 12.628;
 

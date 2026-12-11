@@ -28,9 +28,8 @@ export class TerritoryResourceGainView extends Component {
         this.baseY = this.node.position.y;
         this.elapsed = 0;
         this.node.active = true;
-        if (this.iconSprite.spriteFrame !== frame) this.iconSprite.spriteFrame = frame;
-        const text = `+${Math.max(0, Math.round(amount))}`;
-        if (this.amountLabel.string !== text) this.amountLabel.string = text;
+        this.iconSprite.spriteFrame = frame;
+        this.amountLabel.string = `+${Math.max(0, Math.round(amount))}`;
         this.layoutContent();
         this.apply(territoryGainFx(0) as ITerritoryGainFx);
     }
@@ -77,7 +76,6 @@ export class TerritoryResourceGainView extends Component {
         const node = this.node;
         node.setPosition(node.position.x, this.baseY + fx.offsetY, 0);
         node.setScale(fx.scale, fx.scale, 1);
-        const alpha = Math.max(0, Math.min(255, Math.round(fx.opacity * 255)));
-        if (this.opacity.opacity !== alpha) this.opacity.opacity = alpha;
+        this.opacity.opacity = Math.max(0, Math.min(255, Math.round(fx.opacity * 255)));
     }
 }

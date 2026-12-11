@@ -370,7 +370,7 @@ test('「新地皮」写在子节点上；400 格不预建，首次翻格按需�
     const reveal = /applyRevealVisual[\s\S]*?\n    \}/.exec(item);
     assert.ok(reveal, '没读到 TerritoryHexItem.applyRevealVisual');
     assert.match(reveal![0], /reveal\.node\.setScale\(/, '放大要写在 Reveal 子节点上');
-    assert.match(reveal![0], /reveal\.node\.active !== visible/, '倍率 0 时整个节点要收起');
+    assert.match(reveal![0], /reveal\.node\.active = visible;/, '倍率 0 时整个节点要收起');
     assert.doesNotMatch(reveal![0], /this\.node\.setScale\(/, 'applyRevealVisual 不许动格根缩放');
     // 复位路径必须把缩放还原（否则下一次播放会从「半个格子」开始）。
     const hide = /hideRevealVisual\(\): void \{[\s\S]*?\n    \}/.exec(item);
@@ -407,7 +407,7 @@ test('碎裂的接线：一个时长 + 一个换脸点，每帧重写旧 / 新�
     assert.match(face![0], /active\.elapsed \/ HEX_SHATTER_SECONDS >= HEX_SHATTER_ERODE_END/,
         '换脸点要落在「旧地皮已碎没」那一帧');
     assert.match(face![0], /item\.setGroundSpriteFrame\(/, '每帧经 TerritoryHexItem 写地皮帧');
-    assert.match(item, /sprite\.spriteFrame !== frame/, '每帧比对引用（自愈被 paintHexes 顶掉的帧）');
+    assert.match(item, /sprite\.spriteFrame = frame;/, '每帧写回地皮帧（自愈被 paintHexes 顶掉的帧）');
     // 打断时落回**新地皮**（否则永远停在泥巴块）。
     const settle = /private settle[\s\S]*?\n    \}/.exec(flip);
     assert.ok(settle, '没读到 settle');

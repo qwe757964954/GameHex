@@ -176,6 +176,7 @@ export interface ZCPvpTables {
     pvpWall?: Array<Record<string, unknown>>;
     pvpWallSkillLevel?: Array<Record<string, unknown>>;
     pvpWallType?: Array<Record<string, unknown>>;
+    leadSkin?: Array<Record<string, unknown>>;
     cardLevelUp?: Array<Record<string, unknown>>;
     towerDefence?: Array<Record<string, unknown>>;
     skillAttrModifier?: Array<Record<string, unknown>>;

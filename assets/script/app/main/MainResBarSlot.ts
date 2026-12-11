@@ -76,8 +76,6 @@ export class MainResBarSlot extends Component {
     private settledCap = 0;
 
     onLoad(): void {
-        this.icon.trim = false;
-        this.icon.sizeMode = Sprite.SizeMode.CUSTOM;
         this.iconBaseScale = this.icon.node.scale.x;
         this.labelBaseScale = this.valueLabel.node.scale.x;
         this.labelBaseY = this.valueLabel.node.position.y;

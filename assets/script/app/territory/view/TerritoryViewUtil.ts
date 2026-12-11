@@ -11,11 +11,10 @@ export function opacityByteOf(alpha01: number): number {
     return Math.round(clamp01Finite(alpha01) * 255);
 }
 
-/** 幂等写入 UIOpacity 透明度（入参按 [0, 1] 夹取，仅在变化时写）。 */
+/** 幂等写入 UIOpacity 透明度（入参按 [0, 1] 夹取）。 */
 export function applyUiOpacity(opacity: UIOpacity | null | undefined, alpha01: number): void {
     if (!opacity || !opacity.isValid) return;
-    const byte = opacityByteOf(alpha01);
-    if (opacity.opacity !== byte) opacity.opacity = byte;
+    opacity.opacity = opacityByteOf(alpha01);
 }
 
 /** 幂等写入 Sprite 透明度（复用调用方 scratchColor，避免热路径分配 Color）。 */

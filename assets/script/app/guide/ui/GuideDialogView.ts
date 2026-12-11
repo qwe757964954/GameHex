@@ -94,6 +94,13 @@ export interface IGuideFocusTarget {
      * （救援宝箱的奖励栏），要点的按钮是附加孔 —— 手指必须指按钮，否则看着像「让你点奖励图标」。
      */
     readonly hand?: Node;
+    /**
+     * 这一步**不画手指**（`GuideFocusAnchor.hideHand`）。
+     *
+     * 手指的语义是「点这里」：锚点那块只是展示区（救援宝箱的守护怪三格，点开只有属性浮层）
+     * 时，手指指过去就是误导。缺省 = 照旧跟着主焦点画。
+     */
+    readonly hideHand?: boolean;
 }
 
 /**
@@ -392,6 +399,13 @@ export class GuideDialogView extends Component {
      * 手指落在它中心而不是主孔中心（用户 12-09：「手指应该指着按钮」）。
      */
     private focusHandNode: Node | null = null;
+    /**
+     * 这一步**不画手指**（`IGuideFocusTarget.hideHand`，`GuideFocusAnchor.hideHand` 解析而来）。
+     *
+     * 与 `focusHandNode = null` 区分开：那档是「手指跟主焦点走」，手指照样画；这一档是
+     * 「这块区域没有能点的东西，别指」。换步 / 换句时由 `resolveFocus` 重写。
+     */
+    private focusHandHidden = false;
     /** 附加孔各自的光圈（克隆 `FocusRing`，第一次需要时建）。 */
     private extraRings: IExtraFocusRing[] = [];
     private focusKey = '';
@@ -459,8 +473,16 @@ export class GuideDialogView extends Component {
     private namePlateHomeX: number | null = null;
     /** 名字文本节点在 prefab 里的原始 x（跟底板一起平移同样的差值）。 */
     private nameLabelHomeX: number | null = null;
-    /** 当前步的遮罩类型 —— 立绘遮挡只在「挖孔」形态（`hole` / `holeThrough`）判。 */
+    /** 当前步的遮罩类型 —— 立绘遮挡只在「挖孔」形态（`hole` / `holeThrough` / `holeLock`）判。 */
     private currentMaskType: GuideMaskType = GuideMaskType.Full;
+    /**
+     * 这一步是不是**强制引导**（`maskType: holeLock`）：整层只认孔里那个控件，对话条也不吃点击。
+     *
+     * 用字段而不是在 `onTap` 里直接比 `currentMaskType`：`onTap` 会被 `guide-dialog-dismiss` /
+     * `guide-mask-click` 从源码里抽进沙盒 class 执行，那里没有 `GuideMaskType` 这个模块级绑定，
+     * 直接比就是 ReferenceError。字段在沙盒里是 `undefined`（falsy）⇒ 老用例照旧跑。
+     */
+    private forcedGuide = false;
     /**
      * 点击链路探针开关（用户 12-08：「点了没反馈，加个点击事件查问题」）。
      *
@@ -711,12 +733,10 @@ export class GuideDialogView extends Component {
         if (this.pinchLeft) this.pinchLeft.setPosition(-motion.gap, 0, 0);
         if (this.pinchRight) this.pinchRight.setPosition(motion.gap, 0, 0);
         if (this.pinchOpacity) {
-            const opacity = Math.round(255 * motion.alpha);
-            if (this.pinchOpacity.opacity !== opacity) this.pinchOpacity.opacity = opacity;
+            this.pinchOpacity.opacity = Math.round(255 * motion.alpha);
         }
         if (this.pinchLabel) {
-            const text = motion.zoomIn ? PINCH_HINT_ZOOM_IN_TEXT : PINCH_HINT_ZOOM_OUT_TEXT;
-            if (this.pinchLabel.string !== text) this.pinchLabel.string = text;
+            this.pinchLabel.string = motion.zoomIn ? PINCH_HINT_ZOOM_IN_TEXT : PINCH_HINT_ZOOM_OUT_TEXT;
         }
     }
 
@@ -740,12 +760,14 @@ export class GuideDialogView extends Component {
      * 在 full 步要 60%、hole 步要 40% —— 静态资源撑不住这种切换。
      * `none`（弱引导）直接 0：连压暗都不要，节点显隐交给 `placeFocusRing` 统一管。
      * `holeThrough` 的 alpha 跟 `hole` 一样（挖孔高亮的形式不变），差别只在下面那句 Button。
+     * `holeLock`（锁屏）的 alpha 也跟 `hole` 一样：视觉不变，差别只在对话条吃不吃点击。
      */
     private applyMaskStyle(maskType: GuideMaskType): void {
         const dim = this.dimSprite;
         const color = dim.color.clone();
         color.a = maskType === GuideMaskType.None ? 0
-            : maskType === GuideMaskType.Hole || maskType === GuideMaskType.HoleThrough ? HOLE_MASK_ALPHA : FULL_MASK_ALPHA;
+            : maskType === GuideMaskType.Hole || maskType === GuideMaskType.HoleThrough
+                || maskType === GuideMaskType.HoleLock ? HOLE_MASK_ALPHA : FULL_MASK_ALPHA;
         dim.color = color;
         for (const sprite of this.focusMaskSprites) sprite.color = color;
         // 🔴 挖孔穿透（8-1）：压暗照画，但孔外**不吃点击**。
@@ -761,9 +783,11 @@ export class GuideDialogView extends Component {
         this.layoutBlocker();
     }
 
-    /** 这一步是不是「挖孔」形态（孔要参与立绘让位）。`holeThrough` 的孔与 `hole` 完全一致。 */
+    /** 这一步是不是「挖孔」形态（孔要参与立绘让位）。`holeThrough` / `holeLock` 的孔与 `hole` 完全一致。 */
     private usesFocusHole(): boolean {
-        return this.currentMaskType === GuideMaskType.Hole || this.currentMaskType === GuideMaskType.HoleThrough;
+        return this.currentMaskType === GuideMaskType.Hole
+            || this.currentMaskType === GuideMaskType.HoleThrough
+            || this.currentMaskType === GuideMaskType.HoleLock;
     }
 
     /** 只按配置的焦点标识定位；没有焦点的对话步骤不显示操作手指。 */
@@ -829,6 +853,7 @@ export class GuideDialogView extends Component {
         this.focusHoleNodes = target?.holes ?? NO_FOCUS_HOLES;
         // 手指落点同理逐帧算：那一块（升级按钮）的字数/尺寸会随等级、成功率变化。
         this.focusHandNode = target?.hand ?? null;
+        this.focusHandHidden = target?.hideHand === true;
         this.focusClips.length = 0;
         if (target) {
             for (let parent = target.node.parent; parent; parent = parent.parent) {
@@ -956,7 +981,8 @@ export class GuideDialogView extends Component {
         const noHint = HINT_HIDDEN_PREFIXES.some((prefix) => this.focusKey.startsWith(prefix));
         const changed = this.focusRing.active !== visible;
         this.focusRing.active = visible;
-        this.focusHand.active = visible;
+        // 纯展示区（`hideHand`）只留光圈，不画手指：那块没有可点的东西，指过去就是误导。
+        this.focusHand.active = visible && !this.focusHandHidden;
         // 焦点没了（换步 / 目标未就绪）⇒ 孔上的点击区当场收，别端着上一帧的尺寸接点击。
         if (!visible) this.syncHoleCatchers(NO_FOCUS_RECTS);
         // 附加光圈只在「有附加孔、且主孔可见」时存在；两者都没有就别碰那套机器（老步零开销）。
@@ -1151,6 +1177,8 @@ export class GuideDialogView extends Component {
         // 「命中即止」—— 地块永远收不到 CLICK，`tileFlipped` 永不上报，表现为
         // 「气泡指着地块、点下去只把气泡收掉，要点第二下」。12-08 实机日志（`[guide-click] overlay 吃掉
         // · step=2-1 · canAdvance=false · holes=0@691,469 128x80` 后面没有 `intent`）就是这么确定的。
+        // 命中的写 `hole` 一种形态：`holeThrough` 是让玩家点底下的入口、`holeLock` 是让玩家点
+        // 卡牌 / 升级按钮 —— 两者铺一块 Button 上去都是「命中即止」，玩家的点击到不了控件。
         const count = this.currentMaskType === GuideMaskType.Hole && this.canAdvance ? holes.length : 0;
         if (count === 0 && this.holeCatchers.length === 0) return;
         for (let i = 0; i < count; i++) {
@@ -1159,13 +1187,12 @@ export class GuideDialogView extends Component {
             catcher.node.active = true;
             const width = Math.max(0, hole.halfWidth * 2);
             const height = Math.max(0, hole.halfHeight * 2);
-            const size = catcher.transform.contentSize;
-            if (size.width !== width || size.height !== height) catcher.transform.setContentSize(width, height);
+            catcher.transform.setContentSize(width, height);
             const pos = catcher.node.position;
             if (pos.x !== hole.x || pos.y !== hole.y) catcher.node.setPosition(hole.x, hole.y, 0);
         }
         for (let i = count; i < this.holeCatchers.length; i++) {
-            if (this.holeCatchers[i].node.active) this.holeCatchers[i].node.active = false;
+            this.holeCatchers[i].node.active = false;
         }
     }
 
@@ -1292,8 +1319,7 @@ export class GuideDialogView extends Component {
         const w = Math.max(0, width), h = Math.max(0, height);
         const pos = node.position;
         if (pos.x !== x || pos.y !== y) node.setPosition(x, y, 0);
-        // 尺寸没变就不写：`setContentSize` 会触发 Sprite 重算渲染数据，每帧四块 = 每秒 240 次重建。
-        if (size.width !== w || size.height !== h) size.setContentSize(w, h);
+        size.setContentSize(w, h);
     }
 
     /**
@@ -1321,12 +1347,12 @@ export class GuideDialogView extends Component {
             this.focusRing.setScale(this.focusScaleX * motion.hintScale, this.focusScaleY * motion.hintScale, 1);
             // 描边呼吸：透明度跟着同一个波走（缩放之外再给一层「一明一暗」）。
             const alpha = Math.round(RING_ALPHA_MAX * motion.ringAlpha);
-            if (this.ringOpacity.opacity !== alpha) this.ringOpacity.opacity = alpha;
+            this.ringOpacity.opacity = alpha;
             // 附加孔的光圈跟着同一个波呼吸（缩放按各自的孔尺寸画好了，这里只乘脉动系数）。
             for (const ring of this.extraRings) {
                 if (!ring.node.active) continue;
                 ring.node.setScale(motion.hintScale, motion.hintScale, 1);
-                if (ring.opacity.opacity !== alpha) ring.opacity.opacity = alpha;
+                ring.opacity.opacity = alpha;
             }
         }
     }
@@ -1443,6 +1469,9 @@ export class GuideDialogView extends Component {
         // 没引导时置 active=false，不遮挡主界面。
         this.node.active = true;
         this.currentMaskType = state.maskType;
+        // 强制引导（挖孔锁屏）：孔外照挡之外，**对话条自己也不吃点击**（见 `onTap`），
+        // 并且 8s 空闲不自动收（见 `armIdleTimer`）—— 这句台词就是「去点它」的指令。
+        this.forcedGuide = state.maskType === GuideMaskType.HoleLock;
         // 🔴 同一步重画（旁支插播结束、状态重推、弹窗晚到）**不许重置台词进度**：
         // 玩家可能已经读到第三句，重画一次跳回第一句就是「话被吞了」。
         // 这也让「旁支播完把主链步接着画出来」变得安全 —— 组合层不再需要按 stepId 抑制渲染
@@ -1527,6 +1556,8 @@ export class GuideDialogView extends Component {
         this.dialogClosed = false;
         this.pendingState = null;
         this.narrationPending = false;
+        // 锁屏标记跟着整层收掉：下次开层由 `render` 按新步的 `maskType` 重写。
+        this.forcedGuide = false;
         if (this.pinchHint) this.pinchHint.active = false;
         if (this.pinchBackdrop) this.pinchBackdrop.active = false;
         // 选项层同理：留着上一组没点完的按钮，会在下次开层时先闪一下别人的选项。
@@ -1627,6 +1658,18 @@ export class GuideDialogView extends Component {
         }
         this.idleArmed = false;
         this.unschedule(this.onIdleTimeout);
+        // 🔴 强制引导（`holeLock`，卡牌升级 `5-2` / `5-3`）：对话条**自己也不吃点击**。
+        //
+        // 用户 2026-12-09：「只能点击光圈内的卡牌去升级，不能点击其他界面，点击对话框也不会
+        // 继续别的对话」。这一步的台词就一句「选中豌豆游侠射手卡 / 点升级」，点掉之后屏幕上
+        // 只剩光圈和指头，玩家反而不知道该干什么 —— 所以整层只认孔里那个控件。
+        if (this.forcedGuide) {
+            if (this.clickProbeOn) {
+                console.log(`[guide-click] 锁屏步吞掉对话框点击${this.clickProbeFields()}`
+                    + ` · ui=${this.clickProbeUI || '-'}`);
+            }
+            return;
+        }
         if (this.index + 1 < this.beats.length) {
             this.playLine(this.index + 1);
             return;
@@ -1775,7 +1818,7 @@ export class GuideDialogView extends Component {
 
     /** 收起选项层并恢复「点击继续」小标（选完、换步、播下一句都走这里）。 */
     private hideChoices(): void {
-        if (this.optionLayer && this.optionLayer.active) this.optionLayer.active = false;
+        if (this.optionLayer) this.optionLayer.active = false;
         if (this.tapHint) this.tapHint.active = this.tapHintWanted;
     }
 
@@ -1926,6 +1969,10 @@ export class GuideDialogView extends Component {
      */
     private armIdleTimer(): void {
         this.unschedule(this.onIdleTimeout);
+        this.idleArmed = false;
+        // 强制引导（`holeLock`）**不自动收**：那句台词就是「去点它」的指令，
+        // 8s 后自己消失＝玩家盯着空光圈不知道要干什么。收层只可能由换步发生。
+        if (this.forcedGuide) return;
         this.idleArmed = true;
         this.scheduleOnce(this.onIdleTimeout, IDLE_ADVANCE_SECONDS);
     }

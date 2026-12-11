@@ -1182,14 +1182,11 @@ test('开战回包百分比增量应用到最终血量和攻击', () => {
 /**
  * 本方神器与敌方神器是两条通道：敌方进 `aiArtifactIds`（模型自动充能施放），
  * 本方只落 `playerArtifactId` 供战斗建屏判 HUD 显隐（`ZCGame.isPlayerArtifactUsable`）。
+ * 解锁条件由后端处理，客户端只看服务端本方席位是否有 `artifactId > 0`；
  * 三态（`0` / `>0` / `undefined`）含义不同，混成一个布尔值会在单机局把神器按钮关掉。
  */
-test('本方神器按服务端席位单独下发：0 = 没带，undefined = 没有服务端数据', () => {
+test('本方神器按服务端席位 artifactId 判定：0 = 没带，>0 = 带了，undefined = 没有服务端数据', () => {
     const source = prepare();
-    // 默认回包 `artifactId = 1`（pvpArtifact 里没有这件）⇒ 视为未携带
-    assert.equal(buildZCClientCombatConfig(source, battle(), 'self').config.playerArtifactId, 0,
-        '服务端给了表里不存在的 id ⇒ 0，不能当「有神器」放行');
-
     const carried = battle().units.map((unit) => ({
         ...unit, ...(unit.roleId === 'self' ? { artifactId: 69001 } : {}),
     }));
@@ -1197,9 +1194,14 @@ test('本方神器按服务端席位单独下发：0 = 没带，undefined = 没�
     assert.equal(ok.playerArtifactId, 69001);
     assert.deepEqual(ok.aiArtifactIds, {}, '本方神器不混进 AI 自动施放队列');
 
-    const unequipped = carried.map((unit) => (unit.roleId === 'self' ? { ...unit, artifactLevel: 0 } : unit));
-    assert.equal(buildZCClientCombatConfig(source, { ...battle(), units: unequipped }, 'self').config.playerArtifactId,
-        0, 'artifactLevel=0 = 服务端没装备，不是「有神器」');
+    const zeroId = carried.map((unit) => (unit.roleId === 'self' ? { ...unit, artifactId: 0 } : unit));
+    assert.equal(buildZCClientCombatConfig(source, { ...battle(), units: zeroId }, 'self').config.playerArtifactId,
+        0, '服务端未下发 artifactId（0）⇒ 0');
+
+    // 客户端不再以 artifactLevel 拦截本方神器：只要后端下发 artifactId > 0 就放行
+    const zeroLevel = carried.map((unit) => (unit.roleId === 'self' ? { ...unit, artifactLevel: 0 } : unit));
+    assert.equal(buildZCClientCombatConfig(source, { ...battle(), units: zeroLevel }, 'self').config.playerArtifactId,
+        69001, '后端已下发 artifactId 时，不因 artifactLevel=0 被客户端隐藏');
 
     // 单机 / 自选地图局没有服务端席位数据 ⇒ 保持 undefined（不参与判定），不能写 0
     assert.equal(buildZCClientCombatConfig(source, null, 'self').config.playerArtifactId, undefined);

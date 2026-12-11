@@ -20,6 +20,8 @@ function service(preload: (path: string, options?: { bundle?: string }) => Promi
         if (name.endsWith('/ResourceScope')) return { ResourceScope };
         if (name.endsWith('/BundleCatalog')) return { bundleForPath };
         if (name.endsWith('/CardLineupIcons')) return { loadCommonArt: async () => ({}), releaseArtCache() {} };
+        if (name.endsWith('/RedDotArt')) return { releaseRedDotFrames() {} };
+        if (name.endsWith('/RewardItemArt')) return { releaseRewardItemArt() {} };
         throw new Error(`预热不应依赖战斗构筑模块: ${name}`);
     } });
     const Service = exports.AppSessionAssetService as new (assets: object, configs: object) => {

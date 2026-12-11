@@ -1112,21 +1112,27 @@ test('★★★★真机口径：只打通 328，点 309 解锁后必须立刻�
     assert.ok(!h.tips.includes('已解锁，点击查看关卡'), '直开路径没有「已解锁」这一步提示');
 });
 
-test('★异步据点点击弹「玩家关卡」弹窗：标题/占领奖励/双按钮费用全部来自配置，只弹窗不发请求', async () => {
+test('★异步据点点击弹「玩家关卡」弹窗：据点描述 / 战斗奖励 / 双按钮费用全部来自配置，只弹窗不发请求', async () => {
+    // 「据点描述」读关卡表的 `idleDesc`；「战斗奖励」是章级宝箱池（`campaign.treasureChests`），
+    // 两者都不再来自 `idleRewards`（异步据点关那一列本来就是空数组）。
     const rewardStage: TerritoryCampaignStage = {
         ...asyncRepeatStage,
-        idleRewards: [
-            { resId: 7, name: '银币', amount: 75, probability: 10000 },
-            { resId: 16014, name: '天赋石', amount: 8, probability: 10000 },
-            { resId: 16015, name: '抽不到的占位', amount: 0, probability: 0 },
-            { resId: 12, name: '卷轴', amount: 8, probability: 600 },
-        ],
+        idleDesc: '战胜对手获得宝箱',
     };
     const h = createHarness({
         loader: createFakeLoader({
             ...bundle,
             mapJson: asyncRepeatMap,
-            campaign: { stages: [stage, rewardStage], playerCardCount: 3, idleRewardMaxHours: 8, levelAutoStart: true },
+            campaign: {
+                stages: [stage, rewardStage],
+                playerCardCount: 3,
+                idleRewardMaxHours: 8,
+                levelAutoStart: true,
+                treasureChests: [
+                    { boxId: 19001, name: '普通补给箱', iconPath: 'image/main/chest/boxLevel1', quality: 1 },
+                    { boxId: 19002, name: '铁角配给箱', iconPath: 'image/main/chest/boxLevel2', quality: 2 },
+                ],
+            },
         }),
         gateway: createFakeGateway({ fetch: {
             ok: true, state: { levelChapter: 1, rewardState: 0, unlockCells: [367, 372], passCells: [367] },
@@ -1142,11 +1148,13 @@ test('★异步据点点击弹「玩家关卡」弹窗：标题/占领奖励/双
     assert.equal(h.presenter.state.detail.levelInfo, null, '玩家关卡不走关卡界面');
     assert.equal(h.presenter.state.detail.levelInfo, null, '玩家关卡不走关卡界面');
     assert.equal(content.title, '异步据点', '服务端不下发对手昵称，标题先写据点类型');
-    assert.equal(content.chestText, '获得 1 个卡牌宝箱');
-    // 概率 0 的空位必须被过滤掉 —— 展示出来等于骗玩家「可能拿到」
-    assert.deepEqual(content.rewards,
-        [{ resId: 7, amount: 75 }, { resId: 16014, amount: 8 }, { resId: 12, amount: 8 }],
-        '按概率过滤空位、最多 3 格、顺序照配置表');
+    assert.equal(content.description, '战胜对手获得宝箱', '据点描述 = levelInfo.idleDesc');
+    assert.deepEqual(content.chests.map((chest) => [chest.boxId, chest.name]), [
+        [19001, '普通补给箱'],
+        [19002, '铁角配给箱'],
+    ], '战斗奖励 = 本章宝箱池（id 升序，图标与品质随箱带上）');
+    assert.equal(content.chests[0].iconPath, 'image/main/chest/boxLevel1');
+    assert.equal(content.chests[0].quality, 1);
     assert.equal(content.scoutCost, 10, '侦查 = 设计稿 10 体力（服务端暂无配置）');
     assert.equal(content.fightCost, 5, '开战 = 关卡配置的体力（levelInfo.levelCost），不再读解锁银币价');
     assert.equal(content.fightCaption, '开始战斗');

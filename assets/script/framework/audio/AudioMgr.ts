@@ -101,8 +101,13 @@ export class AudioMgr {
      * @param account 不传则读 `localStorage['account_num']`（老端 `OnOff.GetAccount()`）
      */
     public init(account?: string): void {
-        this.setAccount(account ?? this.readAccount());
+        this.refreshAccountSettings(account);
         this.ensureSources();
+    }
+
+    /** 登录完成后按当前账号更新音量，播放入口继续负责音源就绪。 */
+    public refreshAccountSettings(account?: string): void {
+        this.setAccount(account ?? this.readAccount());
     }
 
     /**

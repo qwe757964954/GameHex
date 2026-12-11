@@ -17,7 +17,8 @@ import { readFileSync } from 'node:fs';
 
 import {
     buildTerritoryChestRescueBubbles,
-    TERRITORY_RESCUE_BUBBLE_LIFT_PX,
+    TERRITORY_RESCUE_BUBBLE_MODEL_GAP_PX,
+    territoryRescueBubbleLiftOf,
     territoryRescueBubbleWidth,
     type ITerritoryChestRescueBubble,
 } from '../assets/script/app/territory/model/TerritoryChestRescueBubble';
@@ -112,12 +113,19 @@ test('救援气泡：多格时按格号排（表序变了不会让视图反复�
     assert.deepEqual(buildTerritoryChestRescueBubbles(rules, NOT_PASSED, [387, 500]).map((bubble) => bubble.cellId), [387, 500]);
 });
 
-test('救援气泡：落点在宝箱顶上，不在格心', () => {
-    assert.ok(TERRITORY_RESCUE_BUBBLE_LIFT_PX > HEX_GRID_CONTENT_LIFT + HEX_GRID_FACE_HEIGHT / 2,
-        '必须高过半个格面 —— 落在格心会被宝箱整块盖住');
-    // 气泡下沿（中心 − 半高）仍要在格面中心之上；否则又把宝箱压在下面。
-    assert.ok(TERRITORY_RESCUE_BUBBLE_LIFT_PX - TERRITORY_DECORATION_BUBBLE_FRAME_HEIGHT / 2 > HEX_GRID_CONTENT_LIFT,
-        '气泡下沿不许沉到格面中心以下');
+test('救援气泡：落点压在「这一格的模型可见顶」上 2px（与条件气泡同一把尺）', () => {
+    // 2026-12-11 第 186c 批：用户口径「气泡在模型上方，间隔 2px，适配每个模型的高度」。
+    // 两颗气泡在同一格交替 ⇒ 落点必须同源，否则切换那一拍会跳。
+    assert.equal(TERRITORY_RESCUE_BUBBLE_MODEL_GAP_PX, 2, '空隙 2px');
+    const half = TERRITORY_DECORATION_BUBBLE_FRAME_HEIGHT / 2;
+    assert.equal(territoryRescueBubbleLiftOf(48), 48 + 2 + half, '模型顶 48 ⇒ 气泡中心 = 顶 + 2 + 半高');
+    assert.equal(territoryRescueBubbleLiftOf(null), 2 + half, '拿不到模型顶 ⇒ 贴格心，不飘');
+    assert.equal(territoryRescueBubbleLiftOf(Number.NaN), 2 + half, 'NaN 不许乘出 NaN 坐标');
+    assert.equal(territoryRescueBubbleLiftOf(-10), 2 + half, '负值按 0');
+    assert.equal(territoryRescueBubbleLiftOf(70) - territoryRescueBubbleLiftOf(40), 30,
+        '模型高 30px ⇒ 气泡跟着抬 30px（1:1）');
+    // 气泡下沿必须正好落在模型顶上 2px —— 不许沉进模型里。
+    assert.equal(territoryRescueBubbleLiftOf(48) - half, 48 + TERRITORY_RESCUE_BUBBLE_MODEL_GAP_PX);
     assert.equal(territoryRescueBubbleWidth(0), TERRITORY_DECORATION_BUBBLE_MIN_WIDTH,
         '量不到字宽时退回最小宽（与野怪 / 装饰说明气泡同一把尺）');
 });
@@ -295,10 +303,11 @@ test('视图：按格心 + 抬升落位、底图用米白气泡、不许挂 Butt
     const { view, nodes } = createBubbleSandbox();
     const layout = { points: new Map([[387, { x: 100, y: 200 }]]) };
     const frame = { name: 'decor_bubble' };
-    view.sync(layout, [{ cellId: 387, text: '救救我！' }], frame);
+    view.sync(layout, [{ cellId: 387, text: '救救我！' }], frame, null, () => 48);
     assert.equal(nodes.length, 1);
-    assert.deepEqual({ x: nodes[0].position.x, y: nodes[0].position.y }, { x: 100, y: 200 + TERRITORY_RESCUE_BUBBLE_LIFT_PX },
-        '落点 = 格心 + 气泡抬升（压在宝箱顶上）');
+    assert.deepEqual({ x: nodes[0].position.x, y: nodes[0].position.y },
+        { x: 100, y: 200 + territoryRescueBubbleLiftOf(48) },
+        '落点 = 格心 + (模型顶 48 + 2px + 半高) —— 压在宝箱顶上');
     assert.deepEqual(nodes[0].components.sort(), ['FakeSprite', 'FakeTransform'],
         '气泡只许有图与尺寸：挂 Button 会把"点地块进引导"挡掉');
     assert.equal(nodes[0].sprite?.spriteFrame, frame, '底图与野怪 / 说明气泡共用米白 decor_bubble');
@@ -315,14 +324,14 @@ test('视图：按格心 + 抬升落位、底图用米白气泡、不许挂 Butt
 test('视图：间歇抖动（晃 0.3s + 停 3s）写 x 位移，静止段回原位；气泡常驻不隐', () => {
     const { view, nodes } = createBubbleSandbox();
     const layout = { points: new Map([[387, { x: 100, y: 200 }]]) };
-    view.sync(layout, [{ cellId: 387, text: '救救我！' }], { name: 'decor_bubble' });
+    view.sync(layout, [{ cellId: 387, text: '救救我！' }], { name: 'decor_bubble' }, null, () => 48);
     const baseX = nodes[0].position.x;
     // 摇晃段末尾：因子非 0，偏移不超过设定的幅度。
     view.step(UI_IDLE_SHAKE_SECONDS * 0.5);
     const swinging = Math.abs(nodes[0].position.x - baseX);
     assert.ok(swinging > 0 && swinging <= TERRITORY_CHEST_BUBBLE_SHAKE_PX + 1e-9,
         `摇晃幅度必须落在 ±${TERRITORY_CHEST_BUBBLE_SHAKE_PX} 内（实得 ${swinging}）`);
-    assert.equal(nodes[0].position.y, 200 + TERRITORY_RESCUE_BUBBLE_LIFT_PX, '抖动只走 x，不上下飘');
+    assert.equal(nodes[0].position.y, 200 + territoryRescueBubbleLiftOf(48), '抖动只走 x，不上下飘');
     // 静止段：因子恒 0 ⇒ 精确回位（1e-6 的浮点尾巴已被 model 归零）。
     view.step(UI_IDLE_SHAKE_PAUSE_SECONDS);
     assert.equal(nodes[0].position.x, baseX, '停下那一刻必须正好在原位（否则读作"一直在抖"）');

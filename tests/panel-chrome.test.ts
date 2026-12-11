@@ -1,16 +1,5 @@
 /**
- * 公共面板标题栏与关闭按钮（`ui/common/PanelHeader`、`ui/common/CloseButton`）的结构守卫。
- *
- * ## 为什么要有这条
- *
- * 这两份 prefab 是手写 JSON 产出的公共件，后续会被各弹窗复用。它们的坏法都不会报错：
- *
- *   · 根节点没挂 `PanelHeader` ⇒ 各面板拿到组件却绑不上标题/关闭；
- *   · `titlePlate` 指到 Node 而不是 Sprite ⇒ 运行时换皮直接空指针；
- *   · 关闭钮引用的不是 `btn_close` ⇒ 换了一张图，视觉和其它弹窗对不上；
- *   · `cc.PrefabInfo.asset` 写成 null ⇒ 层级面板整棵子树标红。
- *
- * 这几条只能读文件断言，跑引擎看不出引用类型对不对。
+ * 校验公共标题栏的组件和引用，以及常用弹窗自身的关闭按钮配置。
  */
 
 import assert from 'node:assert/strict';
@@ -21,7 +10,6 @@ import test from 'node:test';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PREFAB_DIR = path.join(ROOT, 'assets/resources/ui/common');
 const HEADER_PREFAB = path.join(PREFAB_DIR, 'PanelHeader.prefab');
-const CLOSE_PREFAB = path.join(PREFAB_DIR, 'CloseButton.prefab');
 const HEADER_SCRIPT = path.join(ROOT, 'assets/script/app/common/PanelHeader.ts');
 const TITLE_META = path.join(ROOT, 'assets/resources/image/common/ui/panel/title.png.meta');
 const CLOSE_META = path.join(ROOT, 'assets/resources/image/common/ui/close/btn_close_red.png.meta');
@@ -58,7 +46,6 @@ interface IObj {
 }
 
 const HEADER_OBJS = JSON.parse(readFileSync(HEADER_PREFAB, 'utf8')) as IObj[];
-const CLOSE_OBJS = JSON.parse(readFileSync(CLOSE_PREFAB, 'utf8')) as IObj[];
 const HEADER_CID = compressUuid(JSON.parse(readFileSync(`${HEADER_SCRIPT}.meta`, 'utf8')).uuid as string);
 const TITLE_UUID = JSON.parse(readFileSync(TITLE_META, 'utf8')).uuid as string;
 const CLOSE_UUID = JSON.parse(readFileSync(CLOSE_META, 'utf8')).uuid as string;
@@ -88,43 +75,45 @@ test('PanelHeader 根节点挂着 PanelHeader 脚本，木牌与标题引用正�
     assert.equal(plate!._spriteFrame?.__uuid__, `${TITLE_UUID}@f9941`, '标题木牌必须用 common/ui/panel/title');
 });
 
-test('CloseButton 用公共红圆关闭图，且 Button 无 target、缩放过渡', () => {
-    const root = nodeIdx(CLOSE_OBJS, 'CloseButton');
-    const comps = compsOf(CLOSE_OBJS, root);
-    const sprite = comps.find((c) => c.__type__ === 'cc.Sprite');
-    const button = comps.find((c) => c.__type__ === 'cc.Button');
-    assert.ok(sprite, 'CloseButton 上没有 Sprite');
-    assert.ok(button, 'CloseButton 上没有 Button');
-    assert.equal(sprite!._spriteFrame?.__uuid__, `${CLOSE_UUID}@f9941`, '关闭钮必须用 main/chest/detail/btn_close');
-    assert.equal(button!._transition, 3, '关闭钮用缩放过渡');
-    assert.equal(button!._target, null, 'Button.target 必须留空（脚本规则：NONE + target=null）');
-});
-
-test('两份公共 prefab 的 fileId 全 22 位且唯一', () => {
-    for (const objs of [HEADER_OBJS, CLOSE_OBJS]) {
-        const ids = objs
-            .filter((o) => o.__type__ === 'cc.PrefabInfo' || o.__type__ === 'cc.CompPrefabInfo')
-            .map((o) => o.fileId as string);
-        assert.ok(ids.length > 0, '没扫到 fileId');
-        for (const id of ids) assert.equal(id.length, 22, `fileId 长度不对: ${id}`);
-        assert.equal(new Set(ids).size, ids.length, 'fileId 有重复');
+test('公共弹窗的关闭节点直接引用关闭图，并保留各自的按钮过渡', () => {
+    const dialogs = [
+        { prefab: 'CommonDialog.prefab', node: 'CloseBtn', transition: 3 },
+        { prefab: 'CommonTips.prefab', node: 'btn_close', transition: 0 },
+    ];
+    for (const { prefab, node, transition } of dialogs) {
+        const objs = JSON.parse(readFileSync(path.join(PREFAB_DIR, prefab), 'utf8')) as IObj[];
+        const comps = compsOf(objs, nodeIdx(objs, node));
+        const sprite = comps.find((c) => c.__type__ === 'cc.Sprite');
+        const button = comps.find((c) => c.__type__ === 'cc.Button');
+        const label = `${prefab} 的 ${node}`;
+        assert.ok(sprite, `${label} 缺少 Sprite`);
+        assert.ok(button, `${label} 缺少 Button`);
+        assert.equal(sprite._spriteFrame?.__uuid__, `${CLOSE_UUID}@f9941`, `${label} 必须使用 btn_close_red`);
+        assert.equal(button._transition, transition, `${label} 的 Button 过渡配置有误`);
+        assert.equal(button._target, null, `${label} 的 Button.target 必须留空`);
     }
 });
 
-test('节点 layer = UI_2D，且 PrefabInfo.asset 指向本 prefab', () => {
-    for (const objs of [HEADER_OBJS, CLOSE_OBJS]) {
-        for (let i = 0; i < objs.length; i++) {
-            const o = objs[i];
-            if (o.__type__ !== 'cc.Node') continue;
-            assert.equal(o._layer, 33554432, `${o._name} 的 layer 不是 UI_2D（整棵子树不渲染）`);
-            assert.ok(
-                compsOf(objs, i).some((c) => c.__type__ === 'cc.UITransform'),
-                `${o._name} 缺 cc.UITransform`,
-            );
-            const info = objs[o._prefab?.__id__ as number];
-            assert.ok(info, `${o._name} 没有 PrefabInfo`);
-            assert.deepEqual(info.asset, { __id__: 0 }, `${o._name} 的 PrefabInfo.asset 不是 {__id__:0}`);
-        }
+test('PanelHeader 的 fileId 全 22 位且唯一', () => {
+    const ids = HEADER_OBJS
+        .filter((o) => o.__type__ === 'cc.PrefabInfo' || o.__type__ === 'cc.CompPrefabInfo')
+        .map((o) => o.fileId as string);
+    assert.ok(ids.length > 0, '没扫到 fileId');
+    for (const id of ids) assert.equal(id.length, 22, `fileId 长度不对: ${id}`);
+    assert.equal(new Set(ids).size, ids.length, 'fileId 有重复');
+});
+
+test('PanelHeader 节点 layer = UI_2D，且 PrefabInfo.asset 指向本 prefab', () => {
+    for (const [i, o] of HEADER_OBJS.entries()) {
+        if (o.__type__ !== 'cc.Node') continue;
+        assert.equal(o._layer, 33554432, `${o._name} 的 layer 不是 UI_2D（整棵子树不渲染）`);
+        assert.ok(
+            compsOf(HEADER_OBJS, i).some((c) => c.__type__ === 'cc.UITransform'),
+            `${o._name} 缺 cc.UITransform`,
+        );
+        const info = HEADER_OBJS[o._prefab?.__id__ as number];
+        assert.ok(info, `${o._name} 没有 PrefabInfo`);
+        assert.deepEqual(info.asset, { __id__: 0 }, `${o._name} 的 PrefabInfo.asset 不是 {__id__:0}`);
     }
 });
 

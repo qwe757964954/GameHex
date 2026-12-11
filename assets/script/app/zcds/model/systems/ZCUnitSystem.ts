@@ -31,6 +31,8 @@ export interface IZCUnitTargeting {
     /** 当前普攻射程，给技能搜索半径封顶用；缺省不封顶。*/
     attackReachOf?(unit: ZCUnitState): number;
     findStepToward(unit: ZCUnitState): number | null;
+    /** 丢弃该单位缓存的下一步（「无进展」兜底用来强制重算寻路）；缺省时只清 `targetHexId`。*/
+    invalidateStep?(unitId: number): void;
     face(unit: ZCUnitState): void;
     reportTargetChange?(unit: ZCUnitState): void;
     /** 本帧冲刺倍率（`>= 1`）；缺省按 1 处理，等价于没配冲刺。*/
@@ -49,6 +51,8 @@ export interface IZCUnitMovement {
     advanceUnitMovement(unit: ZCUnitState, dt: number, speedScale?: number): void;
     startMarch(unit: ZCUnitState): void;
     advanceMarch(unit: ZCUnitState, dt: number): void;
+    /** 本帧实际移速（含卡组加成与冰冻减速）：「无进展」判据按它算理论行程；缺省时不做该判定。*/
+    speedOf?(unit: ZCUnitState, speedScale?: number): number;
     /** 预测冲刺一步的落点（不修改状态），缺省时禁用冲刺追击。*/
     dashStep?(unit: ZCUnitState, dt: number, speedScale: number): IZCDashStep;
     /** 把单位摆到连续坐标（冲刺落位）。可选：与 `dashStep` 成对出现。*/
@@ -78,6 +82,13 @@ const DASH_TIMEOUT_MARGIN = 2;
 const DASH_MIN_SECONDS = 0.15;
 const CHASE_MAX_SECONDS = 5;
 const CHASE_MAX_DISTANCE = 3 * HEX_GRID_LOGICAL_ROW_STEP;
+/** 「无进展」窗口长度（秒）与最低净位移（半格，世界 px）：位移跟不上理论行程就算原地打转。*/
+const MOVE_STALL_SECONDS = 1;
+const MOVE_STALL_MIN_DISTANCE = HEX_GRID_LOGICAL_ROW_STEP / 2;
+/** 窗口内净位移不足理论行程的这个比例即视为没进展 —— 减速/冰冻单位按它自己当前移速算，不会被误判。*/
+const MOVE_STALL_PROGRESS_RATIO = 0.5;
+/** 结构目标判「走不通」后的冷静期（秒），过期允许再试（墙被拆了就该重新盯上）。*/
+const UNREACHABLE_HEX_SECONDS = 3;
 
 /** 单位战斗状态机；由编排层提供索敌、命中和移动操作。*/
 export class ZCUnitSystem {
@@ -240,6 +251,74 @@ export class ZCUnitSystem {
         }
         context.movement.advanceTowardPoint?.(unit, target.x, target.y, dt);
         if (unit.battleState !== ZCUnitBattleState.Move) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Move);
+    }
+
+    /**
+     * Move 状态的「无进展」兜底。
+     * 一个窗口（1 秒）里净位移既不到半格、也不足自己理论行程的一半 ⇒ 认定原地打转 / 被挡空转：
+     * 第一个窗口先丢缓存重算一步（可能是目标格刚挪过、BFS 给了个立刻回头的第一步）；
+     * 连续第二个窗口还没进展才动真格 —— 单位目标进脱战名单、结构目标进「暂时放弃」，
+     * 然后交回 Target 态重新索敌。这样任何「走也走不动、打也打不着」的死循环都最多耗 2 秒。
+     * 返回 true 表示本帧已经换过目标，调用方不要再挪窝。
+     */
+    private static tickMoveStall(unit: ZCUnitState, context: IZCUnitContext): boolean {
+        const now = context.now();
+        const stall = unit.moveStall;
+        if (!stall) {
+            unit.moveStall = { x: unit.freeX, y: unit.freeY, since: now, retries: 0 };
+            return false;
+        }
+        const elapsed = now - stall.since;
+        if (elapsed < MOVE_STALL_SECONDS) return false;
+        const speed = context.movement.speedOf?.(unit) ?? context.effectiveDefinition(unit).moveSpeed;
+        // 算不出移速（停机 / 缺配置）就不判：宁可不兜底，也不要把正常爬行当成卡死。
+        if (!Number.isFinite(speed) || speed <= 0) {
+            unit.moveStall = { x: unit.freeX, y: unit.freeY, since: now, retries: 0 };
+            return false;
+        }
+        const travelled = Math.hypot(unit.freeX - stall.x, unit.freeY - stall.y);
+        if (travelled >= MOVE_STALL_MIN_DISTANCE || travelled >= speed * elapsed * MOVE_STALL_PROGRESS_RATIO) {
+            unit.moveStall = { x: unit.freeX, y: unit.freeY, since: now, retries: 0 };
+            return false;
+        }
+        if (stall.retries === 0) {
+            unit.moveStall = { x: unit.freeX, y: unit.freeY, since: now, retries: 1 };
+            unit.targetHexId = null;
+            context.targeting.invalidateStep?.(unit.id);
+            return false;
+        }
+        const target = context.targeting.current(unit);
+        if (target) {
+            if (target.kind === ZCCombatTargetKind.Unit) {
+                if (!unit.disengagedUnitIds?.includes(target.id)) {
+                    unit.disengagedUnitIds = [...(unit.disengagedUnitIds ?? []), target.id];
+                }
+            } else {
+                unit.unreachableHex = { id: target.id, until: now + UNREACHABLE_HEX_SECONDS };
+            }
+        }
+        unit.targetUnitId = null;
+        unit.targetWallHexId = null;
+        unit.targetBuildingHexId = null;
+        unit.targetHexId = null;
+        unit.progress = 0;
+        delete unit.chase;
+        ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
+        return true;
+    }
+
+    /**
+     * 结构目标（城墙 / 建筑 / 野怪格）寻路返回 null：它这一段确实走不过去（被自己的墙或建筑围死）。
+     * 记进「暂时放弃」名单再回 Target —— 否则 Idle 判「还在射程外」→ Move → 又 null，
+     * 每帧空转一次全图 BFS，人却钉在原地。
+     */
+    private static giveUpStructure(unit: ZCUnitState, hexId: number, context: IZCUnitContext): void {
+        unit.unreachableHex = { id: hexId, until: context.now() + UNREACHABLE_HEX_SECONDS };
+        unit.targetUnitId = null;
+        unit.targetWallHexId = null;
+        unit.targetBuildingHexId = null;
+        unit.targetHexId = null;
+        unit.progress = 0;
     }
 
     private static updateUnit(unit: ZCUnitState, dt: number, context: IZCUnitContext): void {
@@ -447,6 +526,8 @@ export class ZCUnitSystem {
                 }
             } else delete unit.chase;
             // 冲刺已在 tryStartDash 统一处理，走到这里说明没配冲刺或不在冲刺距离内。
+            // 「无进展」兜底要排在寻路之前：连走都走不动时，先重算一步、再犯就换目标。
+            if (this.tickMoveStall(unit, context)) return;
             if (target.kind === ZCCombatTargetKind.Unit) {
                 const targetUnit = context.unitById.get(target.id);
                 if (targetUnit && targetUnit.sourceHexId === unit.sourceHexId) {
@@ -465,7 +546,9 @@ export class ZCUnitSystem {
                     ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
                     return;
                 }
-                ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
+                //  结构目标无路可达：别回 Idle（Idle 判「还在射程外」→ Move → 又 null，每帧空转）。
+                this.giveUpStructure(unit, target.id, context);
+                ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
                 return;
             }
             context.movement.advanceUnitMovement(unit, dt);

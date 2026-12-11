@@ -39,6 +39,9 @@ import { readTerritoryMonsterBoxGroups } from '../assets/script/app/territory/mo
 import { emptyCellState } from '../assets/script/app/territory/model/TerritoryCellBitSet';
 import type { TerritoryStartBattleResult } from '../assets/script/app/territory/application/TerritoryCellRepository';
 import type { TerritoryCampaignStage } from '../assets/script/app/territory/model/TerritoryCampaignConfig';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
+import { buildTerritoryViewState } from '../assets/script/app/territory/application/TerritoryViewState';
+import { normalizeTerritoryMap } from '../tools/map-editor/formats/territory-format.js';
 
 test('random resource is generated once and persisted outside fixed sites', async () => {
     const randomBundle: ITerritoryChapterBundle = {
@@ -402,6 +405,60 @@ test('random resource shows rewards only after a confirmed open', async () => {
     h.presenter.selectRandomResource(4);
     await flush();
     assert.equal(h.rewards.length, 1);
+});
+
+test('chapter one fixed resource needs both its prerequisite and five server-confirmed opened cells', async () => {
+    const mapJson = JSON.parse(readFileSync(assetPath('config/territory-maps/chapter_01.json'), 'utf8'));
+    const target = mapJson.sites.find((site: { id: string }) => site.id === 'fixedResource_12');
+    target.unlock.requiredOpenedCellCount = 5;
+    const map = normalizeTerritoryMap(mapJson).map;
+    const state = { ...emptyCellState(1), unlockCells: [367, 348, 347, 327, 288, 326], passCells: [367, 327] };
+    const gateway = createFakeGateway({ fetch: { ok: true, state } });
+    gateway.gateway.unlockCell = async (_chapterId, cellId) => ({ ok: true, unlockedCellIds: [cellId, cellId] });
+    const h = createHarness({
+        loader: createFakeLoader({ ...bundle, mapJson: map }), gateway,
+        store: createFakeStore({ silver: 3000, stamina: 100, ownedCells: [10] }),
+    });
+    h.presenter.start();
+    await flush();
+    const site = h.presenter.state.map!.sites.find(site => site.cellId === target.cellId)!;
+
+    assert.equal(h.presenter.state.progress?.confirmedOpenedCellCount, 5);
+    assert.deepEqual(h.presenter.state.progress?.checkUnlock(site.cellId, 0), {
+        ok: false, reason: TERRITORY_TEXTS.prerequisiteNotOwned,
+    });
+    h.presenter.selectSite(site);
+    assert.equal(h.gatewayCalls.unlock, 0);
+
+    // 用新的章节实例模拟重进，确认只从该章快照恢复数量。
+    const secondState = { ...state, unlockCells: [367, 348, 347, 327, 288], passCells: [348, 347, 327, 288] };
+    const reopenedGateway = createFakeGateway({ fetch: { ok: true, state: secondState } });
+    reopenedGateway.gateway.unlockCell = async (_chapterId, cellId) => ({ ok: true, unlockedCellIds: [cellId, cellId] });
+    const reopened = createHarness({
+        loader: createFakeLoader({ ...bundle, mapJson: map }), gateway: reopenedGateway,
+        store: createFakeStore({ silver: 3000, stamina: 100, ownedCells: [10] }),
+    });
+    reopened.presenter.start();
+    await flush();
+    assert.ok(reopened.presenter.state.lockBlockedCells.includes(site.cellId));
+    assert.ok(!reopened.presenter.state.siteOpenableCells.includes(site.cellId));
+    assert.deepEqual(buildTerritoryViewState(reopened.presenter.state).progress?.checkUnlock(site.cellId, 0), {
+        ok: false, reason: TERRITORY_TEXTS.openedCellCountNotEnough(4, 5),
+    });
+    reopened.presenter.selectSite(site);
+    assert.equal(reopened.gatewayCalls.unlock, 0);
+    assert.equal(reopened.tips.at(-1), TERRITORY_TEXTS.openedCellCountNotEnough(4, 5));
+
+    reopened.presenter.selectSite(reopened.presenter.state.map!.sites.find(site => site.cellId === 326)!);
+    await flush();
+    assert.equal(reopened.presenter.state.progress?.confirmedOpenedCellCount, 5);
+    assert.ok(!reopened.presenter.state.lockBlockedCells.includes(site.cellId));
+    assert.ok(reopened.presenter.state.siteOpenableCells.includes(site.cellId));
+    reopened.presenter.selectSite(site);
+    await flush();
+    assert.deepEqual(reopened.gatewayCalls.unlockedCells, [326, 268]);
+    assert.ok(reopened.presenter.state.progress?.isCellUnlocked(site.cellId));
+    assert.equal(reopened.gatewayCalls.pass, 0);
 });
 
 test('fixed resource with unmet prerequisite does not send an unlock request or open detail', async () => {

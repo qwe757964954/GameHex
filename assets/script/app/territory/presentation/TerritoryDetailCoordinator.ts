@@ -166,11 +166,13 @@ export class TerritoryDetailCoordinator {
                 // 「当前值 + 增量」拆两段交给奖励格：底数白字、`+N` 绿色（各段口径收在 Model 的纯函数里，
                 // 这里只负责转交 —— 面板与其它复用 `RewardItemView` 的地方都不用知道规则）。
                 const amounts = monsterBoxRewardAmounts(reward);
-                // 救援格那格碎片（18001）与其它奖励**同一套长相**：图标 + 数量 + 概率。
-                // （12-08 之前写的是「解锁」两字、不挂概率；用户改口径：就当一个正常物品摆出来，
-                //  数量固定 10 —— 它仍然不发放，只是不再用文案区分。）
+                // 救援格那条「解锁主角」（18001）与其它奖励**同一套长相**：图标 + 数量 + 概率。
+                // （12-08 之前写的是「解锁」两字；12-09 起图标换成角色头像 `tx_01`，
+                //  数量由配表给 1 —— 它仍然不发放，只是当成一个正常物品摆出来。）
                 return {
                     resId: reward.resId,
+                    // 非空 = 这一格不按道具表查图（救援格的「解锁主角」用角色头像）。
+                    iconPath: reward.iconPath,
                     amount: reward.amount,
                     amountText: amounts.base,
                     amountSuffix: amounts.add || undefined,
@@ -366,8 +368,8 @@ export class TerritoryDetailCoordinator {
     playerStageContentOf(content: ITerritoryPlayerStageContent): IBigMapPlayerLevelContent {
         return {
             title: content.title,
-            chestText: content.chestText,
-            rewards: content.rewards.map((reward) => ({ resId: reward.resId, amount: reward.amount })),
+            description: content.description,
+            chests: content.chests,
             scoutCost: content.scoutCost,
             fightCost: content.fightCost,
             fightCaption: content.fightCaption,

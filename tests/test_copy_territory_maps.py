@@ -136,6 +136,24 @@ class CopyTerritoryMapsTests(unittest.TestCase):
             self.assertFalse(resources.exists())
             self.assertFalse(server.exists())
 
+    def test_publishes_opened_cell_count_to_both_targets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'chapter_01.json'
+            chapter = json.loads((publisher.SOURCE / source.name).read_text(encoding='utf-8'))
+            site = next(site for site in chapter['sites'] if site['id'] == 'fixedResource_12')
+            site['unlock']['requiredOpenedCellCount'] = 5
+            source.write_text(json.dumps(chapter), encoding='utf-8')
+            with patch.object(publisher, 'TARGET', root / 'resources'), patch.object(
+                publisher, 'DOC_TARGETS', (self.sever / 'territorymap',)
+            ):
+                targets, _ = publisher.copy_one(source, False)
+            self.assertEqual(targets[0].read_bytes(), targets[1].read_bytes())
+            published = json.loads(targets[0].read_text(encoding='utf-8'))
+            unlock = next(site['unlock'] for site in published['sites'] if site['cellId'] == 268)
+            self.assertEqual(unlock['requiredOpenedCellCount'], 5)
+            self.assertEqual(unlock['requiredCells'], [288])
+
     def test_refuses_to_publish_into_planner_client(self):
         """护栏：落点落在策划 client 下必须报错，而不是悄悄生成 remoteRef 副本。"""
         with tempfile.TemporaryDirectory() as directory:

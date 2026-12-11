@@ -27,6 +27,7 @@ import { type TerritorySite, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
 import { gradeOf, maxGradeOf, type ITerritoryMonsterBoxGroup } from './TerritoryMonsterBoxConfig';
 import { TERRITORY_MONSTER_BOX_SPEC } from './TerritoryMonsterBoxSpec';
 import type { ITerritoryChestRescueRule } from './TerritoryChestRescueConfig';
+import { chestRescueUnlockIcon } from './TerritoryChestRescueConfig';
 
 /** 怪物宝箱升级消耗资源 ID：银币（默认）与金币/幻灵玉（保底）。 */
 export const TERRITORY_MONSTER_BOX_SILVER_RES_ID = 7;
@@ -53,11 +54,18 @@ export interface ITerritoryMonsterBoxReward {
     /** 概率（百分比，`100` ⇒ 100%）；`0` = 不显示。 */
     readonly ratePercent: number;
     /**
+     * 图标路径覆盖（`resources` 内相对路径，直通 `RewardItemView.iconPath`）；空 = 按 `resId` 查表。
+     *
+     * 目前只有一个来源：救援格那条「解锁主角」的展示项用角色头像而不是 18001 的道具图
+     * （映射在 `TerritoryChestRescueConfig.chestRescueUnlockIcon`，resId 与数量都不动）。
+     */
+    readonly iconPath?: string;
+    /**
      * 非空 = 这一格是**功能解锁标识**（`hero` = 主角系统），不是掉落。
      *
-     * 用途只是「让奖励排多一格、用某个道具图标把解锁这件事画出来」：
-     * 面板在数量位写「解锁」而不写数字，也不显示概率与 `+N`；不发放、不进背包。
-     * 只有救援表（`monsterBoxRescue.unlockFeature`）会打上它，普通宝箱永远没有这个字段。
+     * 12-08 起与普通奖励**同一套长相**（图标 + 数量 + 概率，数量取配表 `addReward.number`）——
+     * 不再写「解锁」二字；12-09 起图标按标识换成角色头像（见 {@link iconPath}）。
+     * 不发放、不进背包。只有救援表（`monsterBoxRescue.unlockFeature`）会打上它。
      */
     readonly unlockFeature?: string;
 }
@@ -202,29 +210,32 @@ export interface ITerritoryMonsterBoxDetailContent {
  * 与面板 4 个格子一一对应；将来种类超过格子数再加虚拟列表。
  */
 function mergeRewardsByResId(
-    pool: readonly { resId: number; amount: number; pro: number }[],
-): { resId: number; amount: number; ratePercent: number }[] {
-    const byResId = new Map<number, { min: number; pro: number }>();
+    pool: readonly { resId: number; amount: number; pro: number; iconPath?: string }[],
+): { resId: number; amount: number; ratePercent: number; iconPath?: string }[] {
+    const byResId = new Map<number, { min: number; pro: number; iconPath: string }>();
     for (const entry of pool) {
         const prev = byResId.get(entry.resId);
         if (!prev) {
-            byResId.set(entry.resId, { min: entry.amount, pro: entry.pro });
+            byResId.set(entry.resId, { min: entry.amount, pro: entry.pro, iconPath: entry.iconPath ?? '' });
             continue;
         }
         prev.min = Math.min(prev.min, entry.amount);
         prev.pro = Math.max(prev.pro, entry.pro);
+        // 图标覆盖只认**先出现**的那条（救援追加项排在池子前面 ⇒ 覆盖来自它）。
+        if (!prev.iconPath) prev.iconPath = entry.iconPath ?? '';
     }
     return Array.from(byResId, ([resId, item]) => ({
         resId,
         amount: item.min,
         // 万分比 → 百分比（`10000` ⇒ 100）
         ratePercent: Math.round(item.pro / 100),
+        iconPath: item.iconPath || undefined,
     }));
 }
 
 /** 当前级奖励 + 「下一级多给多少」（同资源下限差，反向按 0 处理）。 */
 function buildRewards(
-    current: readonly { resId: number; amount: number; pro: number }[] | null | undefined,
+    current: readonly { resId: number; amount: number; pro: number; iconPath?: string }[] | null | undefined,
     next: readonly { resId: number; amount: number; pro: number }[] | null | undefined,
 ): ITerritoryMonsterBoxReward[] {
     const currentRows = mergeRewardsByResId(current ?? []);
@@ -238,6 +249,8 @@ function buildRewards(
             // 反向（下一级更少）或下一级没有这种资源 ⇒ 不显示增量
             addAmount: delta > 0 ? delta : 0,
             ratePercent: row.ratePercent,
+            // 没有覆盖时不落这个键：普通奖励的对象形状与加图标之前逐字一致。
+            ...(row.iconPath ? { iconPath: row.iconPath } : {}),
         };
     });
 }
@@ -251,15 +264,22 @@ function buildRewards(
  * 只并进**当前级**这一侧：它是「这一格额外给的东西」，不参与「下一级多给多少」的差值
  * （下一级池子里本来就没有它，`buildRewards` 会算出 `add = 0`，正好读成"纯底数"）。
  * 同 `resId` 由 {@link mergeRewardsByResId} 合并（数量取小、概率取大），不会出现两格同一个道具。
+ *
+ * 「解锁主角」那一条的图标按 `unlockFeature` 换（{@link chestRescueUnlockIcon}）：
+ * 12-09 用户口径是「不用 18001 的道具图，用 tx_01 角色头像」——只换图，`resId` 不动。
  */
 function mergeRescueRewards(
-    pool: readonly { resId: number; amount: number; pro: number }[] | null | undefined,
+    pool: readonly { resId: number; amount: number; pro: number; iconPath?: string }[] | null | undefined,
     rescue: ITerritoryChestRescueRule | null | undefined,
-): readonly { resId: number; amount: number; pro: number }[] {
+): readonly { resId: number; amount: number; pro: number; iconPath?: string }[] {
     const base = pool ?? [];
     const extra = rescue?.addRewards ?? [];
     if (extra.length === 0) return base;
-    return [...extra.map((item) => ({ resId: item.resId, amount: item.amount, pro: item.pro })), ...base];
+    const icon = chestRescueUnlockIcon(rescue?.unlockFeature ?? '');
+    const head = extra.map((item) => (icon
+        ? { resId: item.resId, amount: item.amount, pro: item.pro, iconPath: icon }
+        : item));
+    return [...head, ...base];
 }
 
 /**

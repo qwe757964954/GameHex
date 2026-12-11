@@ -1,4 +1,4 @@
-import { TerritoryProgress } from '../model/TerritoryProgress';
+import type { TerritoryProgress } from '../model/TerritoryProgress';
 import {
     buildTerritoryMonsterPatrols,
     territoryPatrolPassedCells,
@@ -17,6 +17,15 @@ import type { TerritoryCampaignStage } from '../model/TerritoryCampaignConfig';
 import { isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE, type TerritorySite } from '../model/TerritoryMapConfig';
 import { territoryUnlockShortfall } from '../model/TerritoryCostShortfall';
 import { territoryMonsterBoxLvByCell } from '../model/TerritoryMonsterBox';
+import {
+    buildTerritoryConditionBubbles,
+    TERRITORY_BUBBLE_ALTERNATION_FALLBACK,
+    territoryBubbleAlternationOf,
+    type ITerritoryBubbleAlternation,
+    type ITerritoryConditionBubble,
+} from '../model/TerritoryConditionBubble';
+import type { ITerritoryChestRescueRule } from '../model/TerritoryChestRescueConfig';
+import { buildTerritoryBonusCards, type ITerritoryBonusCard } from '../model/TerritoryBonusCard';
 import type { ITerritoryViewState } from './TerritoryModel';
 
 /** 空关卡绑定表：`ITerritoryViewState.stageByCell` 缺省（沙箱 / 老夹具）时用，别每帧新建。 */
@@ -245,8 +254,46 @@ export interface ITerritoryRenderState extends Omit<ITerritoryViewState, 'progre
      * 保证三者在同一帧一起恢复，不会出现「地块绿了、怪还灰着」。
      */
     readonly patrolPassedCells: ReadonlySet<number>;
+    /**
+     * 锁住地块头顶那颗「解锁条件」水滴气泡（`3/7` 那种长相，2026-12-11 第 186 批）。
+     *
+     * 真源仍是地图配置 `site.unlock.requiredOpenedCellCount` 与服务端确认过的翻开格数；
+     * 只是「九宫格进度条」换成了「地块 icon + 数字 + 绿色水线」（用户口径「不要现在的进度条了」），
+     * 条件达成时只画一个居中的对号。见 `model/TerritoryConditionBubble`。
+     */
+    readonly conditionBubbles: readonly ITerritoryConditionBubble[];
+    /**
+     * 「救救我」与条件气泡的交替节奏（巡逻宝箱 1-1 两颗都有 ⇒ 3 秒 / 12 秒轮播）。
+     *
+     * 秒数取 `monsterBoxRescue` 表的新列，缺表 / 缺列退回 3 / 12；其余格的条件气泡**常驻**。
+     */
+    readonly bubbleAlternation: ITerritoryBubbleAlternation;
+    /**
+     * 预告格上要站的**卡牌形象**（第 1 章：332 = 水手菇 68011、249 = 分裂菇 68014）。
+     *
+     * 数据来自预告表的 `previewCardId`（见 `model/TerritoryBonusCard`），激活后照旧站 ——
+     * 这一格本身就是「给某张卡的碎片」，卡牌站在上面就是它的身份牌。
+     */
+    readonly bonusCards: readonly ITerritoryBonusCard[];
     readonly progress: ITerritoryProgressView | null;
     readonly stationStates: ReadonlyMap<number, ITerritoryStationState>;
+}
+
+/**
+ * 两颗气泡的交替节奏：取**第一条带气泡文案**的救援规则（只有那种格才两颗都有）。
+ *
+ * 放在模块内部而不是 model：它只是「从表里挑一行」的胶水，真正的判据
+ * （默认值、夹值、相位）都在 `model/TerritoryConditionBubble`。
+ */
+function bubbleAlternationOfRules(
+    rules: ReadonlyMap<number, ITerritoryChestRescueRule> | null | undefined,
+): ITerritoryBubbleAlternation {
+    if (!rules || rules.size === 0) return TERRITORY_BUBBLE_ALTERNATION_FALLBACK;
+    for (const rule of rules.values()) {
+        if (!rule.bubbleText) continue;
+        return territoryBubbleAlternationOf(rule.bubbleSeconds, rule.conditionSeconds);
+    }
+    return TERRITORY_BUBBLE_ALTERNATION_FALLBACK;
 }
 
 /** Capture progress so an already published frame cannot change under a delayed renderer. */
@@ -254,9 +301,7 @@ export function buildTerritoryViewState(state: ITerritoryViewState, isInitialCel
     const source = state.progress;
     let progress: ITerritoryProgressView | null = null;
     if (source && state.map) {
-        const snapshot = new TerritoryProgress(state.map, source.toJSON());
-        // false clears unlocked cells; unknown server state must preserve the local save.
-        if (source.serverStateKnown) snapshot.markServerStateKnown();
+        const snapshot = source.snapshot();
         progress = Object.freeze({
             isCellUnlocked: (id: number) => snapshot.isCellUnlocked(id),
             isOwned: (id: number) => snapshot.isOwned(id),
@@ -299,6 +344,19 @@ export function buildTerritoryViewState(state: ITerritoryViewState, isInitialCel
             ? buildTerritoryChestRescueBubbles(state.chestRescueRules, progress, state.revealedCells) : [],
         patrolPassedCells: state.map && progress
             ? territoryPatrolPassedCells(state.map.sites, progress) : new Set<number>(),
+        // 与 `stationStates` 同一份进度快照：翻开数变了这一拍就重算，别等下一次整页刷新。
+        // 揭示闸读 `revealedCells`：还压在云底下的格不提前透进度（与「救救我」同一道闸）。
+        conditionBubbles: buildTerritoryConditionBubbles(
+            state.map, source, source?.confirmedOpenedCellCount ?? 0, state.revealedCells,
+        ),
+        // 两颗气泡的交替节奏只跟救援表走（只有那一格两颗都有）；表缺 / 缺列 ⇒ 3 / 12。
+        bubbleAlternation: bubbleAlternationOfRules(state.chestRescueRules),
+        // 与 `stationStates` 同一拍；这道闸读的是 **`previewCells`**（= 预告规则在**本章**算出来的披露结果），
+        // 不是 `revealedCells`：格子号在各章之间是复用的（第 4 / 6 章也有 332、第 7 章也有 249），
+        // 拿 `revealedCells` 一判，玩家在那几章把同名格开出来，水手菇/分裂菇就会凭空站到别的据点上。
+        // 规则的关卡前置本来就在第 1 章，别的章算不出这几格 ⇒ 用 `previewCells` 天然按章收口；
+        // 「云外面的格不站人」这条也还成立（`previewCells ⊆ revealedCells`）。
+        bonusCards: buildTerritoryBonusCards(state.previewRules, state.previewCells),
         stationStates: buildTerritoryStationStates({ ...state, progress }),
     });
 }

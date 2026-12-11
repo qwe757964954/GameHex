@@ -89,21 +89,58 @@ test('★★★`interactive` 同时管住建筑与气泡两处点击', () => {
         '`tapBubble` 必须同时要求「配了文案」与「正在展示」，否则普通格也会被放开');
 });
 
-test('★★地图：起始格渲染 `chapterEntry: true` + 可交互（只在有待领随机格时让位）', () => {
+test('★★地图：起始格渲染 `chapterEntry: true` + 可交互（待领随机格 / 未到 1-9 时让位）', () => {
     const source = read(MAP_VIEW_PATH);
-    const start = source.indexOf("levelBubble: TERRITORY_START_BUBBLE_TEXT,");
+    const start = source.indexOf("levelBubble: chapterEntryVisible ? TERRITORY_START_BUBBLE_TEXT : '',");
     assert.ok(start > 0, '没找到起始格渲染');
-    const block = source.slice(source.lastIndexOf('view.render({', start), start);
+    const block = source.slice(source.indexOf('const startPoint = input.layout.points.get(input.map.startCellId);'), start);
     assert.match(block, /chapterEntry: true,/, '起始格没标成章节入口 ⇒ 点了没反应');
-    // 2026-11-04：`interactive` 不再是写死的 `true`，而是「没有待领取的随机资源格」。
+    // 2026-11-04：`interactive` 不是写死的 `true`，而是「没有待领取的随机资源格」。
     // 随机格待领期间铺着全屏遮罩，此时还能点开章节弹窗就会叠两层；闲时必须可点。
-    assert.match(block, /interactive: input\.pendingRandomResourceCells\.length === 0,/,
-        '未放开交互 ⇒ 建筑与气泡都点不动（闲时必须是可点的）');
+    //
+    // 2026-12-10：再加一道闸 —— open 表 refId=712 的显示条件（激活 1-9）不满足时，
+    // 气泡整颗不画、建筑与气泡两处点击一起关掉（用户：「章节气泡隐藏…才可以点击打开章节弹窗」）。
+    assert.match(block, /const chapterEntryVisible = input\.chapterEntryVisible !== false;/,
+        '闸门必须「未传 = 可见」：老夹具与别的页面不传这个字段');
+    assert.match(block, /interactive: chapterEntryVisible && input\.pendingRandomResourceCells\.length === 0,/,
+        '未放开交互 ⇒ 建筑与气泡都点不动（两道闸都要叠在同一行）');
     assert.ok(!/interactive: false,\s*$/m.test(block), '起始格不许再写 `interactive: false`');
     // `ensureStartView` 原来传 `false`（不可点）⇒ 现在必须走默认值。
     const ensure = source.slice(source.indexOf('private ensureStartView()'), source.indexOf('private getStationLayers()'));
     assert.match(ensure, /view\.initialize\(this\.getStationLayers\(\)\);/, '起始格仍被初始化成「不可点」');
     assert.ok(!ensure.includes('false),'), '`initialize(layers, false)` 会关掉 clickable，点不出事件');
+});
+
+test('★★★未到 1-9：气泡文案给空串 + 建筑与气泡都不可点（站内行为）', () => {
+    // 视图侧的判据只有一条：`text !== '' || pvpBadge` 才`visible` ⇒ 空串气泡整颗收起。
+    // 底图也得给（`frame !== null` 是另一半判据）：不然「未开放」和「没配图」看起来一样。
+    const { view, root, iconSprite } = makeStationView();
+    const BUBBLE_FRAME = { name: 'frame_03' };
+    const render = (visible: boolean): void => {
+        view.render({
+            site: null,
+            icon: null,
+            caption: '',
+            tint: iconSprite.color,
+            badge: '',
+            chapterEntry: true,
+            interactive: visible,
+            levelBubble: visible ? '章节' : '',
+            levelBubbleFrame: BUBBLE_FRAME,
+            // 起始格本来有建筑帧，气泡靠它估高；夹具里给一个「可见顶端」就够
+            // （`visible` 的第三半判据 = 锚点高 > 0 或 icon 非空）。
+            levelBubbleAnchorHeight: 120,
+        });
+    };
+    render(true);
+    assert.equal(view.levelBubbleNode.active, true, '到了 1-9 气泡要出来');
+    assert.equal(view.levelBubbleButton.interactable, true, '气泡本身也要能点开章节弹窗');
+    render(false);
+    assert.equal(view.levelBubbleNode.active, false, '未到 1-9 气泡必须整颗收起（只藏 Label 会剩空胶囊底图）');
+    assert.equal(view.levelBubbleButton.interactable, false, '气泡不可交互');
+    assert.equal(view.button.interactable, false, '建筑也不可交互（同一个 `interactive` 管两处）');
+    // 这里不再 `root.emit('click')` 断言「不发事件」：引擎在 `interactable = false` 时就不派发，
+    // 夹具的 `FakeNode.emit` 是直接调监听、绕过引擎那一道 —— 钉 `interactable` 才是真判据。
 });
 
 test('★事件常量只此一份：view 发、application 定义', () => {

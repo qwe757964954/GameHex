@@ -226,6 +226,17 @@ export interface ZCUnitState {
     attackHitDone: boolean;
     /** 追击状态：离开射程后追击起点的坐标与起始时刻。 */
     chase?: { x: number; y: number; startedAt: number };
+    /**
+     * Move 状态的「无进展」窗口：窗起点坐标、起始时刻与连续未缓解次数。
+     * 净位移长时间跟不上理论行程（原地来回 / 被挡打转）时先强制重算一步，再犯就换目标。
+     */
+    moveStall?: { x: number; y: number; since: number; retries: number };
+    /** 行军被挡时选定的绕行目标格；走到该格即清除，重新朝最近的敌方主城取直。 */
+    marchSteerHexId?: number;
+    /** 行军跨越的上一格：绕行时禁止立刻掉头回这一格，否则会在墙角两格之间来回蹭。 */
+    marchPrevHexId?: number;
+    /** 结构目标（城墙/建筑/野怪格）走不通时的「暂时放弃」：该格在该时刻前不再参与索敌。 */
+    unreachableHex?: { id: number; until: number };
     /** 追击脱战后暂时忽略的目标单位 ID 列表。 */
     disengagedUnitIds?: readonly number[];
     /** 本帧是否正在冲刺（表现层切换冲刺攻击动作；纯派生值，不进快照）。 */

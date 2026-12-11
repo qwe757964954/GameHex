@@ -3,7 +3,7 @@ import { _decorator, Button, Component, Label, Node, Sprite } from 'cc';
 import { StoreActionKind, type IStoreActionContext } from './StoreActions';
 import { applyStoreIcon } from './StoreIcon';
 import type { StoreSectionPage } from './StoreSectionPage';
-import { storeQualityFrame, type IStoreGiftRow } from './StoreShopTable';
+import type { IStoreGiftRow } from './StoreShopTable';
 
 const { ccclass, property } = _decorator;
 
@@ -39,6 +39,9 @@ export class StoreGiftCard extends Component {
     @property({ type: [Sprite], tooltip: 'Reward/R0..Rn/Frame：品质框（按 R 序）' })
     rewardFrames: Sprite[] = [];
 
+    @property([Label])
+    rewardCounts: Label[] = [];
+
     @property({ type: Node, tooltip: 'ArrowLeft：上一档礼包' })
     prevButton: Node = null!;
 
@@ -73,7 +76,7 @@ export class StoreGiftCard extends Component {
         applyStoreIcon(this.buyButtonIcon, row.priceIcon, this);
         row.rewards.forEach((reward, slot) => {
             applyStoreIcon(this.rewardIcons[slot], reward.iconPath, this);
-            applyStoreIcon(this.rewardFrames[slot], storeQualityFrame(reward.quality), this);
+            this.rewardCounts[slot].string = `×${reward.count}`;
         });
     }
 

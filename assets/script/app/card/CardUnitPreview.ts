@@ -199,10 +199,8 @@ export class CardUnitPreview {
         const opacity = this.glowOpacity;
         if (!node || !node.isValid || !opacity || !opacity.isValid) return;
         const value = alpha > 0 ? (alpha >= 1 ? 1 : alpha) : 0;
-        const visible = value > 0.004;
-        if (node.active !== visible) node.active = visible;
-        const byte = Math.round(255 * value);
-        if (opacity.opacity !== byte) opacity.opacity = byte;
+        node.active = value > 0.004;
+        opacity.opacity = Math.round(255 * value);
     }
 
     clearGlow(): void {

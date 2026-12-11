@@ -24,8 +24,8 @@
 
 ## 幂等
 
-- 步骤页已有 `10-1` / 台词页已有 `D18` ⇒ 各自跳过。
-- JSON 里已有 `10-1` / `D18` ⇒ 各自跳过。
+- 步骤页已有 `10-2` / 台词页已有 `D18` ⇒ 各自跳过。
+- JSON 里已有 `10-2` / `D18` ⇒ 各自跳过。
 - `--json-only`：表格被 WPS 占用时先补齐 JSON，关表后再跑一次（幂等）。
 """
 
@@ -55,7 +55,7 @@ STEP_KEYS = ['guideId', 'stepId', 'flowName', 'triggerType', 'maskType', 'focusN
              'requireAction', 'dialogId', 'completeCond', 'skipAble', 'rewardJson', 'nextStep']
 DIALOG_KEYS = ['id', 'group', 'order', 'speaker', 'content', 'focusNode', 'optionKey', 'replyId']
 
-NEW_STEP = '10-1'
+NEW_STEP = '10-2'  # 2026-12-11 由 10-1 改号，见 rename_preview_guide_step.py
 NEW_GROUP = 'D18'
 PREVIEW_LEVEL_ID = 10005   # 1-5
 

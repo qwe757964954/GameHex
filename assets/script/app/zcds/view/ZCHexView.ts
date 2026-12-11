@@ -240,19 +240,27 @@ const UNKNOWN_RESOURCE_ICON_RATIO = 0.7;
 const BUILDING_ICON_SCALE = 0.612;
 
 /**
- * 按建筑类型再乘的基准倍率（叠在 `BUILDING_ICON_SCALE` 之上）：`mine` ×1.1、`hq` ×1.11。
+ * 按建筑类型再乘的基准倍率（叠在 `BUILDING_ICON_SCALE` 之上）：`hq` ×1.332、`mine` ×1.32、`barracks` ×0.9。
  *
- * `hq` 那条（2026-12-04「基地的大小要和兵营大小一致」）：主城经宽度归一后可见宽 63px，
+ * 2026-12-09 用户「主城和金矿建筑改大 1.2 倍，兵营建筑统一再缩小成 0.9，使得建筑大小比较统一」：
+ * 主城 / 金矿在原倍率上各 ×1.2（`hq` 1.11 → 1.332、`mine` 1.1 → 1.32），兵营整档 ×0.9。
+ * 改完可见宽（`rect` × 0.612 × 本倍率）：主城 70→84、金矿 65→78、兵营 63~97→57~87 ——
+ * 两个小一号的提上来、最大那几张压下去，同屏才读成"差不多大"。
+ *
+ * `hq` 原那条（2026-12-04「基地的大小要和兵营大小一致」）：主城经宽度归一后可见宽 63px，
  * 而兵营一张都没归一、按自己的图宽画（`barracks-default` 114 宽 ⇒ 69.8px），同屏主城最小一号。
- * 只放大主城 ×1.11 ⇒ 63 → ≈70px，与默认兵营图齐平；**不**把 barracks 登记进
- * `ZC_BUILDING_BASE_WIDTH`，那会把几十张 `barracks-<卡名>` 一起改尺寸。
+ *
+ * 🔴 `barracks` 这一档是**同一个乘数吃全部几十张 `barracks-<卡名>`**（不改各自的图、不登记进
+ * `ZC_BUILDING_BASE_WIDTH`）—— 登记基准宽会按张归一，那批图立刻互不相同；「统一 0.9」正是要
+ * 它们一起等比缩，相对差异保持不变。
  *
  * 走同一张表 ⇒ 激活弹入、生成抖动、复位、选点阶段自动一致；不要改贴图或 prefab 尺寸
  * （外观 `SpriteFrame` 直取，prefab 的 scale 一帧就被 `applyBuildingScale` 覆盖）。
  */
 const BUILDING_ICON_TYPE_SCALE: Readonly<Partial<Record<ZCBuildingType, number>>> = {
-    mine: 1.1,
-    hq: 1.11,
+    mine: 1.32,
+    hq: 1.332,
+    barracks: 0.9,
 };
 
 /**
@@ -344,8 +352,16 @@ function buildingFrameWidthOf(sprite: Sprite | null | undefined): number {
 /**
  * 地块类型图标（`icon_wh/jk/by/em`）的基准缩放。`iconSprite` 与资源点图标共用同一节点，
  * `renderContent` 是 scale 唯一写入口 —— 只改 prefab 会被静默覆盖回 1（表现为「图标比设计稿大一号」）。
+ * 2026-12-11 需求「icon 缩小成 90%」：原 0.8 × 0.9 = 0.72。
  */
-const TILE_ICON_SCALE = 0.8;
+const TILE_ICON_SCALE = 0.72;
+
+/**
+ * 价格数字（`BuildingLayer/IconLabel`）的静止缩放。2026-12-11 需求「IconLabel 缩小成 95%」。
+ * `applyPricePulse` 是这颗节点的唯一 scale 写入口 ⇒ 脉冲倍率必须乘这个基准，
+ * 否则弹完落回 1（看起来像「改完又变回去了」）；prefab 的 `_lscale` 同值，管首帧。
+ */
+const PRICE_LABEL_SCALE = 0.95;
 const TOWER_PRICE_GAP = 3;
 
 /**
@@ -587,8 +603,8 @@ export class ZCHexView extends Component {
 
     // 敌方可开发图标居中到六边形中心（BuildingLayer 局部坐标，见 docs/ZCHexView设计决策.md §1）。
     private static readonly ENEMY_DEVELOP_ICON_POS = { x: 0, y: -2.342, z: 0 } as const;
-    /** 地块类型图标落点：压在底部价格行正上方，两者读成一组。详见 §8。 */
-    private static readonly DEFAULT_TILE_ICON_POS = { x: -4.801, y: 4, z: 0 } as const;
+    /** 地块类型图标落点：压在底部价格行正上方，两者读成一组。详见 §8。2026-12-11 需求「icon 上移 3px」：4 → 7。 */
+    private static readonly DEFAULT_TILE_ICON_POS = { x: -4.801, y: 7, z: 0 } as const;
     /** 中立资源点图标的落点：顶面中心基准叠加共享上移量。 节点 128×128、顶面 123×90，左右邻格的整图会盖住溢出部分 ⇒ 必须抬到棋盘级资源层。 */
     private static readonly RESOURCE_ICON_POS = { x: 0, y: -2.342 + NEUTRAL_RESOURCE_LIFT, z: 0 } as const;
 
@@ -725,11 +741,11 @@ export class ZCHexView extends Component {
 
     /**
      * 主角头像帧：默认皮肤 `image/gameui/tx_01`。
-     * 🔴 现在恒用 `tx_01`：战斗侧拿不到皮肤（`leadSkinSelect.skinId` 没随开局下发）。
-     * 皮肤链路接进战斗后只改这里换帧，别在渲染层硬编码图名。
+     * 服务端下发自定义皮肤时由渲染层经 `setCaptainRespawnHeadFrame` 覆盖（`tx_02` 重剑 / `tx_03` 刺客）。
      */
     @property({ type: SpriteFrame, group: '主角复活', tooltip: '主角头像帧：默认皮肤（image/gameui/tx_01）' })
     respawnHeadFrame: SpriteFrame = null;
+    private customRespawnHeadFrame: SpriteFrame | null = null;
 
     private clickHandler: (() => void) | null = null;
     /** 由 ZCGameRenderWorld 注入；见 IZCBuildingFrameResolver。*/
@@ -1333,8 +1349,7 @@ export class ZCHexView extends Component {
     private applyResourceIconVisibility(): void {
         // 移动结束和地块动画的隐藏条件叠加，任一刷新都不能把另一方隐藏的图标回显。
         const isHidden = this.lastActivationFx ? this.lastActivationFx.hidden : false;
-        const visible = this.mowerVisible && !this.portalAnimating && !isHidden;
-        if (this.iconSprite.node.active !== visible) this.iconSprite.node.active = visible;
+        this.iconSprite.node.active = this.mowerVisible && !this.portalAnimating && !isHidden;
     }
 
     /**
@@ -1642,7 +1657,7 @@ export class ZCHexView extends Component {
         const frames = this.groundGlowFrames;
         const collapseFlip = 1 - hexCollapseProgress(tileFlip, tileScale);
         const lit = frames.length > 0 && hexFlipGroundGlowStrength(tileLift, collapseFlip, easing.smooth) > 0.001;
-        if (node.active !== lit) node.active = lit;
+        node.active = lit;
         if (!lit) {
             // 灭掉时位置归基准 —— 池化复用时不留下上一格的状态。
             if (node.position.y !== HEX_FLIP_GLOW_MASK_OFFSET_Y) {
@@ -1656,7 +1671,7 @@ export class ZCHexView extends Component {
         if (tint) this.applyGroundGlowTint(tint);
         const progress = hexFlipFoldProgress(tileLift, collapseFlip);
         const frame = frames[Math.min(frames.length - 1, Math.floor(progress * frames.length))];
-        if (frame && sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
+        if (frame) sprite.spriteFrame = frame;
     }
 
     private applyGroundGlowTint(tint: Color): void {
@@ -1678,7 +1693,7 @@ export class ZCHexView extends Component {
     private applyBuildingScale(multiplier = 1): void {
         const node = this.buildingSprite.node;
         const visible = multiplier > 0;
-        if (node.active !== visible) node.active = visible;
+        node.active = visible;
         if (!visible) return;
         // 四个因子：类型基准（金矿 ×1.1）× 宽度归一化 × 生成动画倍率 × 抖动拉伸（先 Y 后 X）。
         // 非抖动期两个抖动因子都是 1 ⇒ 写出来就是等比缩放。宽度归一读 `spriteFrame.rect.width`。
@@ -1765,7 +1780,7 @@ export class ZCHexView extends Component {
         const value = Math.round((startedAt === null ? 1 : developableSpawnOpacity(progress)) * 255);
         const opacity = this.developableSpawnOpacity;
         if (opacity) {
-            if (opacity.opacity !== value) opacity.opacity = value;
+            opacity.opacity = value;
             return;
         }
         // 透明时才懒挂这份 `UIOpacity`：不做淡入的格子一辈子都不会多出一个组件。
@@ -1790,10 +1805,7 @@ export class ZCHexView extends Component {
         if (node.scale.x !== 1 || node.scale.y !== 1) node.setScale(1, 1, 1);
         // `groundGlowBaseSize` 在 `onDisable` 会清空，是真实的生命周期可空状态。
         const base = this.groundGlowBaseSize;
-        const ui = node.getComponent(UITransform);
-        if (base && (ui.contentSize.width !== base.width || ui.contentSize.height !== base.height)) {
-            ui.setContentSize(base.width, base.height);
-        }
+        if (base) node.getComponent(UITransform).setContentSize(base.width, base.height);
     }
 
     /**
@@ -1807,17 +1819,13 @@ export class ZCHexView extends Component {
         const frames = this.pulseFrames;
         // 没有帧 / 波已走完 / 帧号越界 ⇒ 整层关掉（不是「显示第 0 帧」，那会留一圈亮边）。
         if (!frames.length || frame < 0 || frame >= frames.length) {
-            if (node.active) node.active = false;
+            node.active = false;
             this.restorePulseLayer();
             return;
         }
-        if (!node.active) node.active = true;
+        node.active = true;
         // 320×320 的整张画布（含波的扩散余量）铺进来；锚点 0.5 ⇒ 画布中心 = 节点原点。
-        const ui = node.getComponent(UITransform);
-        if (ui && (ui.contentSize.width !== HEX_PULSE_CANVAS_SIZE
-            || ui.contentSize.height !== HEX_PULSE_CANVAS_SIZE)) {
-            ui.setContentSize(HEX_PULSE_CANVAS_SIZE, HEX_PULSE_CANVAS_SIZE);
-        }
+        node.getComponent(UITransform)?.setContentSize(HEX_PULSE_CANVAS_SIZE, HEX_PULSE_CANVAS_SIZE);
         const parentScale = this.node.scale.x > 0 ? this.node.scale.x : 1;
         const y = ZC_LAND_TOP_CENTER_LIFT / parentScale;
         if (node.position.y !== y) node.setPosition(0, y, 0);
@@ -1825,7 +1833,7 @@ export class ZCHexView extends Component {
         const scaleY = HEX_PULSE_SCALE_Y / parentScale;
         if (node.scale.x !== scaleX || node.scale.y !== scaleY) node.setScale(scaleX, scaleY, 1);
         const next = frames[frame];
-        if (next && sprite.spriteFrame !== next) sprite.spriteFrame = next;
+        if (next) sprite.spriteFrame = next;
         //  类型色必须每帧都判一次：同一调用里 `renderActivation` 已经先把阵营 tint
         // 写进这张 Sprite 了（`applyGroundGlowTint`），只按「类型没变」缓存的话会被它压住。
         const tint = this.pulseTint;
@@ -2001,6 +2009,7 @@ export class ZCHexView extends Component {
         // 脉冲段只换 `spriteFrame`，没有运行时材质要销毁。
         // 🔴 销毁期别碰子节点组件（规则 176）：`groundGlow.customMaterial = null` 之类会炸整个销毁。详见 §23。
         this.groundGlowBaseSize = null;
+        this.customRespawnHeadFrame = null;
     }
 
     private onTouchEnd(): void {
@@ -2176,6 +2185,16 @@ export class ZCHexView extends Component {
         this.monsterTrailing.push(bar, focus);
     }
 
+    /** 按本局主角皮肤注入复活徽标头像帧；传 `null` 回落 prefab 默认的 `tx_01`。*/
+    setCaptainRespawnHeadFrame(frame: SpriteFrame | null): void {
+        this.customRespawnHeadFrame = frame;
+        const headFrame = frame ?? this.respawnHeadFrame;
+        if (this.respawnBadge && this.respawnBadge.isValid && this.respawnBadge.active
+            && this.respawnHead && this.respawnHead.isValid && headFrame) {
+            this.respawnHead.spriteFrame = headFrame;
+        }
+    }
+
     /**
      * 主角复活徽标：基地上方圆头像 + 一圈进度环。只有玩家方、且格子是真建筑时才画
      * （敌方也在复活，4 个徽标会把画面撑乱；主城成废墟后 `hqOf` 拿不到它）。
@@ -2195,8 +2214,9 @@ export class ZCHexView extends Component {
         // **角色排序之后**每帧再顶：徽标挂在角色层里，`renderCharacterOrder` 每帧会把单位
         // 重排到 0..n-1，光靠这里一次会被下一帧挤下去（用户实测：「复活的角色 UI 没在最上层」）。
         if (appeared) this.raiseRespawnBadge();
-        if (this.respawnHead && this.respawnHead.isValid && this.respawnHeadFrame) {
-            if (this.respawnHead.spriteFrame !== this.respawnHeadFrame) this.respawnHead.spriteFrame = this.respawnHeadFrame;
+        const headFrame = this.customRespawnHeadFrame ?? this.respawnHeadFrame;
+        if (this.respawnHead && this.respawnHead.isValid && headFrame) {
+            this.respawnHead.spriteFrame = headFrame;
         }
         this.advanceCaptainRespawn(respawn.progress, respawn.secondsLeft);
     }
@@ -2257,8 +2277,7 @@ export class ZCHexView extends Component {
         const badge = this.respawnBadge;
         if (!badge || !badge.isValid || !badge.active) return false;
         if (this.respawnRing && this.respawnRing.isValid) this.respawnRing.fillRange = clamp01(progress);
-        const seconds = String(Math.ceil(secondsLeft));
-        if (this.respawnSecondsLabel.string !== seconds) this.respawnSecondsLabel.string = seconds;
+        this.respawnSecondsLabel.string = String(Math.ceil(secondsLeft));
         return true;
     }
 
@@ -2520,7 +2539,7 @@ export class ZCHexView extends Component {
         this.buildingLayer.active = resourceUnits && !monster ? false
             : enemyCanDevelop || effectiveCanDevelop || text !== '' || resourceFrame !== null || useArtifactSpine;
         this.iconLabel.enabled = text !== '';
-        if (this.iconLabel.string !== text) this.iconLabel.string = text;
+        this.iconLabel.string = text;
         this.alignTowerPrice(showTowerCost);
         this.iconLabel.color = towerItem
             ? (!towerLocked && !towerAffordable ? ZCHexView.INSUFFICIENT_GOLD_COLOR : ZC_CLIENT_COLORS.white)
@@ -2566,13 +2585,13 @@ export class ZCHexView extends Component {
     }
 
     /**
-     * 价格数字缩放的唯一写入口（`IconLabel` 节点，prefab 里 `_lscale = 1`）。
+     * 价格数字缩放的唯一写入口（`IconLabel` 节点；静止值 `PRICE_LABEL_SCALE = 0.95`，与 prefab 的 `_lscale` 同值）。
      * 只动这一颗节点：整格缩放归激活 / 生成两条通道，混进去会互相覆盖。
      */
     private applyPricePulse(progress: number): void {
         const node = this.iconLabel && this.iconLabel.node;
         if (!node || !node.isValid) return;
-        const scale = zcPricePulseScale(progress);
+        const scale = PRICE_LABEL_SCALE * zcPricePulseScale(progress);
         // 浮点比较留 1e-4：`setScale` 每次都会标脏，弹跳期每帧写一遍没必要。
         if (Math.abs(node.scale.x - scale) < 1e-4 && Math.abs(node.scale.y - scale) < 1e-4) return;
         node.setScale(scale, scale, 1);
@@ -2784,9 +2803,9 @@ export class ZCHexView extends Component {
         return Color.WHITE;
     }
 
-    /** 布局由 prefab 管理；只在资源变化时更新 SpriteFrame。 `color.a === 0` 时连 Sprite 一起停用（"不画"与"画一张全透明"在 DC 上是两回事）。 */
+    /** 布局由 prefab 管理。 `color.a === 0` 时连 Sprite 一起停用（"不画"与"画一张全透明"在 DC 上是两回事）。 */
     private setSprite(sprite: Sprite, frame: SpriteFrame | null, color: Color = Color.WHITE): void {
-        if (sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
+        sprite.spriteFrame = frame;
         sprite.enabled = frame !== null && color.a > 0;
         sprite.color = color;
     }

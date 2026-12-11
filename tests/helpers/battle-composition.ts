@@ -13,6 +13,8 @@ import { ResourceScope } from '../../assets/script/core/asset/ResourceScope';
 import * as zcdsLogSwitch from '../../assets/script/app/zcds/ZCDCLogSwitch';
 import { CARD_LEVEL_UP_TABLE } from '../../assets/script/core/config/TableNames';
 import { buildCardLevelUpTable } from '../../assets/script/app/card/CardUpgradeCost';
+import { ZC_BATTLE_TYPE_RANK_MATCH } from '../../assets/script/app/battle/BattleStartModel';
+import { MainTab } from '../../assets/script/app/main/MainTabModel';
 
 function loadModule(path: string, resolve: (name: string) => unknown) {
     const exports: Record<string, any> = {};
@@ -46,6 +48,8 @@ export function loadBattleComposition(dependencies: Record<string, unknown>, ove
         dependencies['../zcds/application/ZCGameEntry'] = { ZCGameEntryMode };
     }
     const builder = loadModule('assets/script/app/zcds/application/ZCBattleEntryBuilder.ts', name => {
+        if (name === '../../battle/BattleStartModel') return { ZC_BATTLE_TYPE_RANK_MATCH };
+        if (name === '../../main/MainTabModel') return { MainTab };
         const key = name.startsWith('./') ? '../zcds/application/' + name.slice(2) : '../zcds/' + name.slice(3);
         if (!(key in dependencies)) throw new Error(`Missing entry dependency ${key}`);
         return dependencies[key];

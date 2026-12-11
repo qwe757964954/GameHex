@@ -61,8 +61,8 @@ const stageByCell = new Map<number, TerritoryCampaignStage>([
     [19, stage(10010, 10, true)],
 ]);
 
-function rule(id: number, type: number, target: number, requireId = 0): ITerritoryPreviewRule {
-    return { id, type, target, requireId };
+function rule(id: number, type: number, target: number, requireId = 0, cardId = 0): ITerritoryPreviewRule {
+    return { id, type, target, requireId, cardId };
 }
 
 /** 一段「第 1 章」的表配置：第 1 关直出、首领逐级等前一关。 */
@@ -93,8 +93,8 @@ test('正常 6 行能原样读出来，按 previewId 升序', () => {
         { previewId: 1, previewType: 1, previewTarget: 10001, requirePreviewId: 0 },
     ]);
     assert.deepEqual(rules, [
-        { id: 1, type: 1, target: 10001, requireId: 0 },
-        { id: 2, type: 1, target: 10005, requireId: 1 },
+        { id: 1, type: 1, target: 10001, requireId: 0, cardId: 0 },
+        { id: 2, type: 1, target: 10005, requireId: 1, cardId: 0 },
     ]);
 });
 
@@ -109,7 +109,7 @@ test('脏行静默跳过：类型不是 1/2、id/target 非正整数、行不是
         [],
         { previewId: 4, previewType: 2, previewTarget: 7 },
     ]);
-    assert.deepEqual(rules, [{ id: 4, type: 2, target: 7, requireId: 0 }]);
+    assert.deepEqual(rules, [{ id: 4, type: 2, target: 7, requireId: 0, cardId: 0 }]);
 });
 
 test('重复 previewId 取首行（后行忽略）', () => {
@@ -117,7 +117,7 @@ test('重复 previewId 取首行（后行忽略）', () => {
         { previewId: 1, previewType: 1, previewTarget: 10001 },
         { previewId: 1, previewType: 2, previewTarget: 7 },
     ]);
-    assert.deepEqual(rules, [{ id: 1, type: 1, target: 10001, requireId: 0 }]);
+    assert.deepEqual(rules, [{ id: 1, type: 1, target: 10001, requireId: 0, cardId: 0 }]);
 });
 
 test('悬空 / 自引的前置 ⇒ 按直接展示（配错前置不该让整条预告消失）', () => {

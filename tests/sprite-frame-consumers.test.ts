@@ -111,3 +111,22 @@ test('资源栏默认目录仍走货币映射，同时支持显式根目录', as
     await api.loadResBarSprite('a', 'custom');
     assert.deepEqual(paths, [`${resIconRoot('图标_经验值')}/图标_经验值/spriteFrame`, 'custom/a/spriteFrame']);
 });
+
+test('公共奖励格美术缓存并发去重，退出登录统一释放引用', async () => {
+    const { api, paths, frames } = fixture<typeof import('../assets/script/app/common/RewardItemArt')>('common/RewardItemArt', {
+        '../../core/config/TableNames': TableNames,
+        '../../framework/ref/RefUtil': { RefUtil: { instance: { getRefAllAsync: async () => [] } } },
+        '../itemdetail/ItemDetailArtLoader': { itemQualityFrameRelPath: () => 'image/common/cu_quality_01' },
+        '../itemdetail/ItemDetailTable': { cardItemIdsOf: () => new Set(), itemFrameQualityOf: (q: number) => q },
+        './GemReward': { GEM_TABLE: 'gem', GEM_QUALITY_TABLE: 'gemQuality', gemRewardOf: () => null, parseGemRows: () => new Map(), parseGemQualityRows: () => new Map() },
+        './ResTypes': { resBarCellOfRefId: () => null, resBarIconSpritePath: () => '' },
+    });
+    const [first, same] = await Promise.all([
+        api.loadRewardItemFrame('image/common/cu_quality_01'),
+        api.loadRewardItemFrame('image/common/cu_quality_01'),
+    ]);
+    assert.equal(first, same);
+    assert.deepEqual(paths, ['image/common/cu_quality_01/spriteFrame']);
+    api.releaseRewardItemArt();
+    assert.ok(frames.every((frame) => frame.refs === 0));
+});

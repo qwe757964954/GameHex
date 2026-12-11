@@ -135,6 +135,22 @@ export class FakeNode {
         this.scale = new FakeVec3(x, y, z);
     }
 
+    /**
+     * 子序（绘制顺序）：散落树丛要按「y 大的先画」排，视图照抄模型给的数组下标。
+     * 桩里只记数 —— 用例断言的是「下标 = 数组顺序」，不是引擎内部怎么挪。
+     */
+    siblingIndex = 0;
+    /** 自建节点要继承 `Icon` 的 layer（否则相机不渲染）；桩里只要求「写进去了」。 */
+    layer = 0;
+
+    setSiblingIndex(index: number): void {
+        this.siblingIndex = index;
+    }
+
+    getSiblingIndex(): number {
+        return this.siblingIndex;
+    }
+
     getComponent(type?: unknown): unknown {
         if (!type || type === FakeUITransform) return this.uiTransform;
         return this.components.get(type) ?? null;
@@ -282,6 +298,13 @@ export interface StationRenderContent {
     readonly iconScale?: number;
     /** 底部对齐（69008~69015）：可见底边压格心，而不是可见中心压格心。 */
     readonly bottomAnchor?: boolean;
+    /**
+     * 格内散落的多棵装饰树（69010~69013，2026-12-09 第 175 批）。
+     *
+     * 非空 ⇒ `Icon` 那张 `Sprite` 被关掉（只当几何尺子），改由子节点按这份数组落位；
+     * 缺省 = 老口径「一格一棵」。口径在 `model/TerritoryDecorationScatter`（真模块）。
+     */
+    readonly scatter?: readonly { readonly x: number; readonly y: number; readonly scale: number }[] | null;
     /**
      * 逐图纵向微调（`model/TerritoryBuildingLift`）：这一张图再上移多少**地图像素**。
      *

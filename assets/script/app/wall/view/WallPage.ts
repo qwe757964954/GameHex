@@ -7,6 +7,7 @@ import { WallMaterialItem } from './WallMaterialItem';
 import { WallPrimaryAction } from './WallPrimaryAction';
 import { WallSkillRow } from './WallSkillRow';
 import { WallSkinCard } from './WallSkinCard';
+import { WALL_TITLE_SKIN, WALL_TITLE_UPGRADE } from './WallTheme';
 
 const { ccclass, property } = _decorator;
 
@@ -32,6 +33,10 @@ export class WallPage extends PopupBase {
     @property([WallMaterialItem]) materialItems: WallMaterialItem[] = [];
     @property(Label) title: Label = null!;
     @property(Label) subtitle: Label = null!;
+    @property(Node) previewStars: Node = null!;
+    @property([Sprite]) previewStarSprites: Sprite[] = [];
+    @property([SpriteFrame]) starFrames: SpriteFrame[] = [];
+    @property(Node) equippedBadge: Node = null!;
     @property(Label) equipped: Label = null!;
     @property(Sprite) wallImage: Sprite = null!;
     @property(RichText) stats: RichText = null!;
@@ -74,7 +79,14 @@ export class WallPage extends PopupBase {
             if (material) this.materialItems[i].render(material, this.materialFrame(material.id));
         }
         this.title.string = skin ? state.preview.name : '城墙';
-        this.subtitle.string = skin ? (state.preview.type ? this.stars(state.preview.star) : '') : `Lv.${state.wall.level}`;
+        this.title.color = skin ? WALL_TITLE_SKIN : WALL_TITLE_UPGRADE;
+        this.subtitle.node.active = !skin;
+        this.subtitle.string = skin ? '' : `Lv.${state.wall.level}`;
+        this.previewStars.active = skin && state.preview.type !== 0;
+        for (let i = 0; i < this.previewStarSprites.length; i += 1) {
+            this.previewStarSprites[i].spriteFrame = this.starFrames[i < state.preview.star ? 0 : 1] ?? null;
+        }
+        this.equippedBadge.active = skin && state.preview.equipped;
         this.equipped.string = skin && state.preview.equipped ? '已上阵' : '';
         this.wallImage.spriteFrame = this.wallFrames[(skin ? state.preview.type : state.wall.selectType)] ?? this.wallFrames[0];
         const divider = '<color=#948777>│</color>';
@@ -130,11 +142,6 @@ export class WallPage extends PopupBase {
 
     private starPreviewText(row: WallViewState['skinNow'], empty: string): string {
         return row ? `<b><size=28><color=#A16A22>${row.star} 星</color></size><br/>${row.desc} · ${row.desc2}</b>` : empty;
-    }
-
-    private stars(value: number): string {
-        const count = Math.min(value, 5);
-        return '★'.repeat(count) + '☆'.repeat(5 - count);
     }
 
     private materialFrame(id: number): SpriteFrame | null {

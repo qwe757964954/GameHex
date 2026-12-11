@@ -4,19 +4,26 @@
  * 需求原话（附主城截图，玩家用蓝框圈住了整条入口）：
  * > 任务已完成，可领取奖励时整个 UI 边缘呼吸光 2px 加循环间歇的白色刷光。
  *
- * 拆成两件（只有两件）：
+ * 后续追加：绿色上升粒子（2026-12-09 第 170 批）、**绿色绕边流光**（2026-12-10 第 174 批，
+ * 需求：「领地中的任务框 任务完成时，再加一个 播放流光 围绕着UI边顺时针 巡护移动的效果（和快速寻敌按钮
+ * 实现过的效果一致，不是现在这个美术资源特效）只是颜色改成绿色」）。
+ *
+ * 拆成四件：
  *
  * | 元素 | 需求怎么说 | 这里怎么落 | 用例盯什么 |
  * | :-- | :-- | :-- | :-- |
  * | 边缘呼吸光 | 「整个 UI 边缘」+「2px」+ 呼吸 | 两笔 `roundRect` stroke（6px 淡晕 + **2px** 亮边），整层 `UIOpacity` 呼吸 | 线宽恒 2、亮度在区间内起伏、**不重画** |
  * | 白色刷光 | 「循环间歇」+「白色」 | 三层纯白竖条，倾角 −16°，逐帧只挪 `x`，歇段收起 | 扫/歇比例、两端淡出、不溢出框、歇期不可见 |
+ * | 绿色上升粒子 | 「任务 icon 冒出绿色粒子」 | 一个 `Graphics` 每帧重画 ≤7 颗小圆 | 峰值比呼吸光外缘高 7px、出生点在图标框里 |
+ * | 绿色绕边流光 | 「围绕着 UI 边顺时针 巡护移动」+「绿色」 | 一个 `Graphics` 每帧重画 25 段彗尾 + 圆角封口，几何走 `core/math/RoundedRectPath` | 150px、顺时针、匀速、两遍描边、封口、不越框 |
  *
  * 分两层钉：
  *
  * | 层 | 真源 | 钉什么 |
  * | :-- | :-- | :-- |
- * | 时间轴 | `maintask/MainTaskClaimFx` 的纯函数（零 `cc`） | 呼吸周期闭合与两端平缓、扫光的「扫 / 歇」与淡出、行程按宽度推导 |
- * | 视图 | 同一个文件的 `MainTaskClaimFx`（沙盒跑真代码，`cc` 用记录型桩） | 兄弟序（刷光在文字之下）、2px 与柔晕、三层竖条、只改 opacity 与 x、起停幂等 |
+ * | 时间轴 | `maintask/MainTaskClaimFx` 的纯函数（零 `cc`） | 呼吸周期闭合与两端平缓、扫光的「扫 / 歇」与淡出、行程按宽度推导、绕边流光的周长 / 顺时针 / 亮度 |
+ * | 几何 | `core/math/RoundedRectPath`（零 `cc`，与「快速寻敌」流光共用） | 圆角矩形周长、弧长走点、圆角裁剪、端点封口 |
+ * | 视图 | 同一个文件的 `MainTaskClaimFx`（沙盒跑真代码，`cc` 用记录型桩） | 兄弟序（刷光在文字之下、红点恒最后）、2px 与柔晕、三层竖条、只改 opacity 与 x、绕边彗尾几何、起停幂等 |
  *
  * 🔴 三条**静默失效**，所以用例必须量几何 / 兄弟序，而不是只看「节点有没有建出来」：
  * 1. 刷光挪到 `Icon` / `Label` 之后 ⇒ 白光扫过白字，字被洗掉（不报错）。
@@ -28,11 +35,20 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import * as RoundedRectPath from '../assets/script/core/math/RoundedRectPath';
 import {
     MAIN_TASK_CLAIM_FX,
+    MAIN_TASK_EDGE_PATROL,
+    MAIN_TASK_SPARK,
     taskClaimBreath,
     taskClaimSweepAt,
     taskClaimSweepXOf,
+    taskEdgePatrolAlphaAt,
+    taskEdgePatrolHeadAt,
+    taskEdgePatrolRect,
+    taskSparkHomes,
+    taskSparkPeakY,
+    taskSparkPoseAt,
 } from '../assets/script/app/maintask/MainTaskClaimFx';
 import { clamp01Finite } from '../assets/script/core/math/Scalar';
 
@@ -44,6 +60,11 @@ const PREFAB = JSON.parse(readFileSync('assets/resources/ui/MainTask/MainTaskEnt
 const ENTRY_WIDTH = 221;
 const ENTRY_HEIGHT = 66;
 const HALF_WIDTH = ENTRY_WIDTH / 2;
+
+/** 线上 `Icon` 子节点：48×44 @ (-77, 0)（见 prefab）。 */
+const ICON_X = -77;
+const ICON_WIDTH = 48;
+const ICON_HEIGHT = 44;
 
 /** 底图圆角：`mt_entry_tab.png` 第 0 行首个不透明像素在 x=3（见下一条用例直接量图）。 */
 const ART_CORNER_X = 3;
@@ -214,12 +235,166 @@ test('★美术对齐：底图圆角实测 3~4px，描边半径取 5 以内（�
 });
 
 // ============================================================
+// 二·五、时间轴：图标冒出的绿色上升粒子（2026-12-09 第 170 批）
+// ============================================================
+
+/** 线上入口图标的出生点（7 颗，均分在 48 宽的图标里）。 */
+const ICON_HOMES = taskSparkHomes(ICON_X, 0, ICON_WIDTH, ICON_HEIGHT);
+const SPARK_COUNT = ICON_HOMES.length;
+
+/** 让第 `index` 颗粒子走到周期进度 `t` 所需的 `elapsed`（相位 = `index / count`）。 */
+function sparkElapsedFor(index: number, t: number): number {
+    const phase = (index % SPARK_COUNT) / SPARK_COUNT;
+    return ((((t - phase) % 1) + 1) % 1) * MAIN_TASK_SPARK.lifeSeconds;
+}
+
+test('★★粒子峰值：呼吸光可见外缘再 +7px（既不是入口顶边，也不是图标框）', () => {
+    const spec = MAIN_TASK_CLAIM_FX;
+    // 可见外缘：描边路径往里收 `edgeInset`，柔晕 `edgeGlowWidth` 居中压在路径上 ⇒ 再往外半个柔晕宽
+    const glowEdge = ENTRY_HEIGHT / 2 - spec.edgeInset + spec.edgeGlowWidth / 2;
+    assert.equal(glowEdge, 35, '66 高入口的呼吸光可见外缘在中心往上 35px（比顶边还高 2px）');
+    assert.equal(MAIN_TASK_SPARK.peakAboveEdgeGlowPx, 7, '需求原话就是「高 7px」');
+    assert.equal(taskSparkPeakY(ENTRY_HEIGHT), 42, '66 高入口：消失最高点 = 中心往上 42px（顶边往上 9）');
+    assert.ok(taskSparkPeakY(ENTRY_HEIGHT) > ENTRY_HEIGHT / 2, '峰值必须高出入口顶边，否则「高 7px」读不出来');
+    // 峰值是**按高度推**的，不是写死的数：换入口尺寸时跟着走
+    assert.equal(taskSparkPeakY(100), 50 - spec.edgeInset + spec.edgeGlowWidth / 2 + 7);
+    // 脏入参不产 NaN
+    assert.ok(Number.isFinite(taskSparkPeakY(Number.NaN)));
+    assert.ok(Number.isFinite(taskSparkPeakY(-10)));
+});
+
+test('★★粒子：每颗到达顶点时圆顶正好压在峰值线上、透明度归零（这是「消失最高点」的定义）', () => {
+    const peak = taskSparkPeakY(ENTRY_HEIGHT);
+    for (let index = 0; index < SPARK_COUNT; index += 1) {
+        const home = ICON_HOMES[index];
+        const pose = taskSparkPoseAt(index, sparkElapsedFor(index, 1 - 1e-6), home, peak, SPARK_COUNT);
+        assert.ok(pose.alphaRatio < 1e-4, `第 ${index} 颗到顶时必须看不见（alphaRatio=${pose.alphaRatio}）`);
+        assert.ok(Math.abs(pose.y + pose.outerRadius - peak) < 1e-3,
+            `第 ${index} 颗到顶时的外圈圆顶 ${(pose.y + pose.outerRadius).toFixed(3)} 没压在峰值 ${peak} 上`);
+        assert.ok(pose.radius < pose.outerRadius, '亮芯必须在外圈里面');
+    }
+    // 任意时刻都不许越过峰值线（半径最小的那颗最高，也一样）
+    for (let index = 0; index < SPARK_COUNT; index += 1) {
+        for (let stepIndex = 0; stepIndex <= 200; stepIndex += 1) {
+            const t = stepIndex / 200;
+            const pose = taskSparkPoseAt(index, sparkElapsedFor(index, t), ICON_HOMES[index], peak, SPARK_COUNT);
+            assert.ok(pose.y + pose.outerRadius <= peak + 1e-6,
+                `第 ${index} 颗在 t=${t.toFixed(3)} 越过峰值线（${(pose.y + pose.outerRadius).toFixed(2)} > ${peak}）`);
+            assert.ok(pose.alphaRatio >= -1e-9 && pose.alphaRatio <= 1 + 1e-9, 'alpha 越界');
+            assert.ok(Number.isFinite(pose.x) && Number.isFinite(pose.y) && Number.isFinite(pose.radius));
+        }
+    }
+});
+
+test('★★粒子：一颗接一颗冒（错峰），单颗出生 → 淡入 → 上升 → 到顶淡出', () => {
+    const spec = MAIN_TASK_SPARK;
+    // 错峰：同一时刻各颗的透明度各不相同 ⇒ 屏上是「一颗接一颗」，不是「一口气全冒」
+    const sample = (elapsed: number) => ICON_HOMES.map((home, index) =>
+        taskSparkPoseAt(index, elapsed, home, taskSparkPeakY(ENTRY_HEIGHT), SPARK_COUNT).alphaRatio);
+    const alive = sample(spec.lifeSeconds * 0.5);
+    const distinct = new Set(alive.map((ratio) => ratio.toFixed(4)));
+    assert.ok(distinct.size >= 5, `半周期只有 ${distinct.size} 档透明度 ⇒ 7 颗几乎同步`);
+    assert.ok(alive.filter((ratio) => ratio > 0).length >= 3, '半周期至少要 3 颗在屏上，否则读成「偶尔闪一下」');
+    assert.ok(alive.some((ratio) => ratio < 0.5), '同时必须有暗的（错峰）');
+
+    // 单颗：出生那一拍透明 → 中段满亮 → 到顶归零；高度单调上升
+    const home = ICON_HOMES[3];
+    const peak = taskSparkPeakY(ENTRY_HEIGHT);
+    const at = (t: number) => taskSparkPoseAt(3, sparkElapsedFor(3, t), home, peak, SPARK_COUNT);
+    assert.equal(at(0).alphaRatio, 0, '出生那一拍是透明的（淡入从 0 起）');
+    assert.ok(at(spec.fadeInRatio * 0.5).alphaRatio > 0 && at(spec.fadeInRatio * 0.5).alphaRatio < 1, '淡入段');
+    assert.ok(Math.abs(at(spec.fadeInRatio).alphaRatio - 1) < 1e-9, '淡入结束到满亮');
+    assert.ok(Math.abs(at(1 - spec.fadeOutRatio).alphaRatio - 1) < 1e-9, '淡出起点仍是满亮');
+    assert.ok(at(1 - spec.fadeOutRatio / 2).alphaRatio > 0.4 && at(1 - spec.fadeOutRatio / 2).alphaRatio < 0.6,
+        '淡出半程应在 0.5 附近');
+    assert.ok(spec.fadeInRatio + spec.fadeOutRatio < 1, '淡入 + 淡出之和必须小于 1，中间要留满亮段');
+    let previousY = -Infinity;
+    // 只走 [0, 1)：`t = 1` 会绕回 `t = 0`（下一趟的出生点），那不是「回退」而是重新开始
+    for (let stepIndex = 0; stepIndex < 40; stepIndex += 1) {
+        const y = at(stepIndex / 40).y;
+        assert.ok(y >= previousY - 1e-9, `上升在第 ${stepIndex} 拍回退了`);
+        previousY = y;
+    }
+    // 末段减速：后半程走的路不如前半程长（照直弹上去读起来像被弹射）
+    const half = at(0.5).y - at(0).y;
+    const rest = at(1 - 1e-6).y - at(0.5).y;
+    assert.ok(half > rest, `上升末段没有减速（前半 ${half.toFixed(2)} / 后半 ${rest.toFixed(2)}）`);
+});
+
+test('★粒子：出生点在图标框里、半径在区间内、横向飘摆有界', () => {
+    const spec = MAIN_TASK_SPARK;
+    assert.equal(SPARK_COUNT, spec.count);
+    const halfSpread = (ICON_WIDTH / 2) * spec.birthSpreadRatio;
+    for (const home of ICON_HOMES) {
+        assert.ok(Math.abs(home.x - ICON_X) <= halfSpread + 1e-9, `出生点横向跑出图标（x=${home.x}）`);
+        assert.ok(Math.abs(home.y) <= ICON_HEIGHT / 2, `出生点纵向跑出图标（y=${home.y}）`);
+        assert.ok(home.radius >= spec.radiusMin - 1e-9 && home.radius <= spec.radiusMax + 1e-9,
+            `半径 ${home.radius} 越界`);
+    }
+    // 半径不是一颗挨着一颗一样大（黄金比错开）
+    const radii = new Set(ICON_HOMES.map((home) => home.radius.toFixed(3)));
+    assert.equal(radii.size, SPARK_COUNT, '7 颗半径全一样 ⇒ 读成一排等大的点');
+    // 飘摆有界：任何时刻都还在图标左右各半个图标宽 + 飘摆幅度以内
+    const peak = taskSparkPeakY(ENTRY_HEIGHT);
+    for (let index = 0; index < SPARK_COUNT; index += 1) {
+        for (let stepIndex = 0; stepIndex <= 60; stepIndex += 1) {
+            const pose = taskSparkPoseAt(index, sparkElapsedFor(index, stepIndex / 60), ICON_HOMES[index], peak, SPARK_COUNT);
+            assert.ok(Math.abs(pose.x - ICON_X) <= halfSpread + spec.driftPx + 1e-9,
+                `第 ${index} 颗飘出图标范围（x=${pose.x.toFixed(2)}）`);
+        }
+    }
+    // 找不到图标（尺寸全 0）⇒ 仍给 7 个出生点，只是挤在中心，不产 NaN
+    const degenerate = taskSparkHomes(Number.NaN, 0, Number.NaN, Number.NaN);
+    assert.equal(degenerate.length, spec.count);
+    for (const home of degenerate) {
+        assert.ok(Number.isFinite(home.x) && Number.isFinite(home.y) && Number.isFinite(home.radius));
+    }
+});
+
+test('★粒子：脏入参一律透明且坐标有限（不把 NaN 写进 Graphics）', () => {
+    const peak = taskSparkPeakY(ENTRY_HEIGHT);
+    for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+        const pose = taskSparkPoseAt(0, bad, ICON_HOMES[0], peak, SPARK_COUNT);
+        assert.equal(pose.alphaRatio, 0, `elapsed=${bad} 应全灭`);
+        assert.ok(Number.isFinite(pose.x) && Number.isFinite(pose.y) && Number.isFinite(pose.radius));
+    }
+    const dirtyHome = taskSparkPoseAt(Number.NaN, 0.3, { x: Number.NaN, y: Number.NaN, radius: Number.NaN }, Number.NaN);
+    assert.ok(Number.isFinite(dirtyHome.x) && Number.isFinite(dirtyHome.y) && Number.isFinite(dirtyHome.radius));
+    // 周期端点：`elapsed` 恰好一段寿命 ⇒ 与 0 同拍（错峰靠相位，不靠时间累积）
+    const endOfCycle = taskSparkPoseAt(2, MAIN_TASK_SPARK.lifeSeconds, ICON_HOMES[2], peak, SPARK_COUNT);
+    const startOfCycle = taskSparkPoseAt(2, 0, ICON_HOMES[2], peak, SPARK_COUNT);
+    assert.ok(Math.abs(endOfCycle.y - startOfCycle.y) < 1e-9);
+    assert.ok(Math.abs(endOfCycle.alphaRatio - startOfCycle.alphaRatio) < 1e-9);
+});
+
+test('★配色：粒子是绿色（需求原话），芯亮 + 外圈暗，绿底草皮上仍看得见', () => {
+    const [r, g, b] = MAIN_TASK_SPARK.rgb;
+    assert.ok(g >= 200, `绿色亮度不够（${MAIN_TASK_SPARK.rgb}）`);
+    assert.ok(g > r && g > b, `绿色粒子偏色了（${MAIN_TASK_SPARK.rgb}）`);
+    assert.ok(b >= 80, '蓝通道太低会读成黄绿，压在暖金描边上分不开');
+    assert.ok(MAIN_TASK_SPARK.alphaMax > 120 && MAIN_TASK_SPARK.alphaMax <= 255, '太淡看不见 / 太浓糊成一块绿');
+
+    // 外圈：比芯更深、更饱和 —— 粒子冒出框顶后会压在草皮（约 rgb(139,209,91)）上，
+    // 只有一颗亮绿点时最上面那几像素读不出来（2026-12-09 第 170 批实测）。
+    const [hr, hg, hb] = MAIN_TASK_SPARK.haloRgb;
+    assert.ok(hg > hr && hg > hb, `外圈也要是绿的（${MAIN_TASK_SPARK.haloRgb}）`);
+    assert.ok(hg < g, '外圈要比芯暗一档，否则两圈叠成一个更大的亮点');
+    assert.ok(hg >= 150 && hb < 140, `外圈绿得太灰（${MAIN_TASK_SPARK.haloRgb}）⇒ 在草皮上分不出来`);
+    assert.ok(MAIN_TASK_SPARK.haloRadiusScale > 1 && MAIN_TASK_SPARK.haloRadiusScale < 2.5, '外圈半径要略大于芯');
+    assert.ok(MAIN_TASK_SPARK.haloAlphaScale > 0.2 && MAIN_TASK_SPARK.haloAlphaScale < 1, '外圈要比芯淡');
+});
+
+// ============================================================
 // 三、视图：沙盒跑真代码（cc 用记录型桩）
 // ============================================================
 
 interface IFakeRect { x: number; y: number; width: number; height: number; alpha: number }
 interface IFakeRoundRect { x: number; y: number; width: number; height: number; radius: number }
 interface IFakeStroke { lineWidth: number; alpha: number; roundRect: IFakeRoundRect }
+/** `moveTo` + `lineTo` 之后 `stroke()`：绕边流光的每段彗尾都是一条这样的线段。 */
+interface IFakeLine { lineWidth: number; alpha: number; from: { x: number; y: number }; to: { x: number; y: number } }
+/** `moveTo` + 若干 `lineTo` 之后 `fill()`：头部封口那块圆角多边形。 */
+interface IFakePolygon { alpha: number; points: { x: number; y: number }[] }
 
 class FakeColor {
     constructor(public r = 0, public g = 0, public b = 0, public a = 255) {}
@@ -228,12 +403,18 @@ class FakeColor {
 class FakeGraphics {
     rects: IFakeRect[] = [];
     strokes: IFakeStroke[] = [];
+    lines: IFakeLine[] = [];
+    polygons: IFakePolygon[] = [];
+    circles: { x: number; y: number; radius: number; alpha: number }[] = [];
     clears = 0;
     lineWidth = 1;
+    /** `moveTo` 起手的折线（描边与填充共用；`clear()` / 一次 `stroke` / `fill` 之后清空）。 */
+    private path: { x: number; y: number }[] = [];
     private strokeColor = new FakeColor();
     private fillColor = new FakeColor();
     private pendingRect: { x: number; y: number; width: number; height: number } | null = null;
     private pendingRoundRect: IFakeRoundRect | null = null;
+    private pendingCircle: { x: number; y: number; radius: number } | null = null;
     get strokeColorValue(): FakeColor { return this.strokeColor; }
     set strokeColorValue(color: FakeColor) { this.strokeColor = new FakeColor(color.r, color.g, color.b, color.a); }
     get fillColorValue(): FakeColor { return this.fillColor; }
@@ -241,27 +422,56 @@ class FakeGraphics {
     clear(): void {
         this.rects = [];
         this.strokes = [];
+        this.lines = [];
+        this.polygons = [];
+        this.circles = [];
+        this.path = [];
         this.pendingRect = null;
         this.pendingRoundRect = null;
+        this.pendingCircle = null;
         this.clears += 1;
     }
     rect(x: number, y: number, width: number, height: number): void { this.pendingRect = { x, y, width, height }; }
+    circle(x: number, y: number, radius: number): void { this.pendingCircle = { x, y, radius }; }
     roundRect(x: number, y: number, width: number, height: number, radius: number): void {
         this.pendingRoundRect = { x, y, width, height, radius };
     }
+    moveTo(x: number, y: number): void { this.path = [{ x, y }]; }
+    lineTo(x: number, y: number): void { this.path.push({ x, y }); }
     fill(): void {
-        if (!this.pendingRect) return;
-        this.rects.push({ ...this.pendingRect, alpha: this.fillColor.a });
-        this.pendingRect = null;
+        // cc 的 `fill()` 填完就把路径清掉（`Graphics.fill` 会 `_impl.clear`）：圆 / 矩形 / 折线各记各的。
+        if (this.pendingCircle) {
+            this.circles.push({ ...this.pendingCircle, alpha: this.fillColor.a });
+            this.pendingCircle = null;
+            return;
+        }
+        if (this.pendingRect) {
+            this.rects.push({ ...this.pendingRect, alpha: this.fillColor.a });
+            this.pendingRect = null;
+            return;
+        }
+        if (this.path.length < 3) return;
+        this.polygons.push({ alpha: this.fillColor.a, points: this.path.slice() });
+        this.path = [];
     }
     stroke(): void {
-        if (!this.pendingRoundRect) return;
-        this.strokes.push({
+        if (this.pendingRoundRect) {
+            this.strokes.push({
+                lineWidth: this.lineWidth,
+                alpha: this.strokeColor.a,
+                roundRect: { ...this.pendingRoundRect },
+            });
+            this.pendingRoundRect = null;
+            return;
+        }
+        if (this.path.length < 2) return;
+        this.lines.push({
             lineWidth: this.lineWidth,
             alpha: this.strokeColor.a,
-            roundRect: { ...this.pendingRoundRect },
+            from: this.path[0],
+            to: this.path[this.path.length - 1],
         });
-        this.pendingRoundRect = null;
+        this.path = [];
     }
 }
 
@@ -282,12 +492,18 @@ class Graphics {
     }
     get rects(): IFakeRect[] { return this.impl.rects; }
     get strokes(): IFakeStroke[] { return this.impl.strokes; }
+    get circles(): { x: number; y: number; radius: number; alpha: number }[] { return this.impl.circles; }
+    get lines(): IFakeLine[] { return this.impl.lines; }
+    get polygons(): IFakePolygon[] { return this.impl.polygons; }
     get clears(): number { return this.impl.clears; }
     clear(): void { this.impl.clear(); }
     rect(x: number, y: number, width: number, height: number): void { this.impl.rect(x, y, width, height); }
+    circle(x: number, y: number, radius: number): void { this.impl.circle(x, y, radius); }
     roundRect(x: number, y: number, width: number, height: number, radius: number): void {
         this.impl.roundRect(x, y, width, height, radius);
     }
+    moveTo(x: number, y: number): void { this.impl.moveTo(x, y); }
+    lineTo(x: number, y: number): void { this.impl.lineTo(x, y); }
     fill(): void { this.impl.fill(); }
     stroke(): void { this.impl.stroke(); }
 }
@@ -377,6 +593,10 @@ function makeEntry(): FakeNode {
     // `Bg` 在 prefab 里铺着 `mt_entry_tab` —— 刷光遮罩要拿这张帧当模板。
     const bgSprite = childNamed(entry, 'Bg').addComponent(Sprite) as Sprite;
     bgSprite.spriteFrame = ENTRY_BG_FRAME;
+    // `Icon` 线上是 48×44 @ (-77, 0)：绿色粒子的出生点就是它的位置与尺寸。
+    const icon = childNamed(entry, 'Icon');
+    icon.setPosition(ICON_X, 0, 0);
+    (icon.getComponent(UITransform) as UITransform).setContentSize(ICON_WIDTH, ICON_HEIGHT);
     return entry;
 }
 
@@ -399,6 +619,7 @@ function createSandbox(): { load: () => new (entry: unknown) => FxHandle } {
             return { Color: FakeColor, Graphics, Mask, Node: FakeNode, Sprite, UIOpacity, UITransform };
         }
         if (id.endsWith('/math/Scalar')) return { clamp01Finite };
+        if (id.endsWith('/math/RoundedRectPath')) return RoundedRectPath;
         throw new Error(`Unexpected require: ${id}`);
     };
     runInNewContext(code, context);
@@ -418,7 +639,7 @@ function childNamed(entry: FakeNode, name: string): FakeNode {
     return entry;
 }
 
-test('★★视图：刷光插在 `Bg` 之后（文字与图标之下），描边压在它上面', () => {
+test('★★视图：刷光插在 `Bg` 之后（文字与图标之下），描边与粒子压在它上面', () => {
     const sandbox = createSandbox();
     const Fx = sandbox.load();
     const entry = makeEntry();
@@ -427,7 +648,7 @@ test('★★视图：刷光插在 `Bg` 之后（文字与图标之下），描�
     void fx;
 
     assert.deepEqual(entry.children.map((child) => child.name),
-        ['Bg', 'TaskFxSweepMask', 'TaskFxEdge', 'Icon', 'Label', 'RedDot'],
+        ['Bg', 'TaskFxSweepMask', 'TaskFxEdge', 'Icon', 'Label', 'TaskFxSparks', 'TaskFxPatrol', 'RedDot'],
         `兄弟序不对（实得 ${entry.children.map((c) => c.name).join('/')}）`);
     // 🔴 刷光容器必须在 Icon / Label 之前：白光扫过白字会把字洗掉，而且不报错。
     const sweepIndex = entry.children.findIndex((child) => child.name === 'TaskFxSweepMask');
@@ -439,8 +660,16 @@ test('★★视图：刷光插在 `Bg` 之后（文字与图标之下），描�
     assert.equal(redDotIndex, entry.children.length - 1, '红点必须仍是最后一个子节点');
     assert.ok(entry.children.findIndex((child) => child.name === 'TaskFxEdge') < redDotIndex,
         '描边也不许压红点');
+    // 绿色粒子从图标头顶往上冒 ⇒ 要压在图标与文字之上，但仍排在红点之前（第 170 批）。
+    const sparkIndex = entry.children.findIndex((child) => child.name === 'TaskFxSparks');
+    assert.ok(sparkIndex > labelIndex, '粒子要压在文字与图标之上（它就在图标头顶）');
+    assert.ok(sparkIndex < redDotIndex, '粒子不许盖住红点（红点恒为最后一个子节点）');
+    // 绿色绕边流光走的是框边缘，不进内容区 —— 压在内容之上、红点之下即可（第 174 批）。
+    const patrolIndex = entry.children.findIndex((child) => child.name === 'TaskFxPatrol');
+    assert.ok(patrolIndex > sparkIndex, '绕边流光排在最上层（彗尾会压过图标与粒子的边缘）');
+    assert.ok(patrolIndex < redDotIndex, '绕边流光不许盖住红点（红点恒为最后一个子节点）');
 
-    for (const name of ['TaskFxSweepMask', 'TaskFxEdge'] as const) {
+    for (const name of ['TaskFxSweepMask', 'TaskFxEdge', 'TaskFxSparks', 'TaskFxPatrol'] as const) {
         const node = childNamed(entry, name);
         assert.equal(node.layer, entry.layer, '自建节点要继承入口 layer（否则相机不渲染）');
         const transform = node.getComponent(UITransform) as UITransform;
@@ -581,11 +810,13 @@ test('★★视图：起播时只亮描边（光带第 0 拍全灭），扫进�
     assert.equal(fx.isPlaying, false);
     assert.equal(childNamed(entry, 'TaskFxEdge').active, false, '不可领取时不该有描边');
     assert.equal(childNamed(entry, 'TaskFxSweep').active, false);
+    assert.equal(childNamed(entry, 'TaskFxSparks').active, false, '不可领取时也不许有粒子');
 
     fx.setClaimable(true);
     assert.equal(fx.isPlaying, true);
     assert.ok(childNamed(entry, 'TaskFxEdge').active, '可领取后描边要一直可见（亮度呼吸，不闪）');
     assert.equal(childNamed(entry, 'TaskFxSweep').active, false, '光带第 0 拍 alphaRatio=0 ⇒ 正该收起');
+    assert.ok(childNamed(entry, 'TaskFxSparks').active, '粒子层是一条持续的时间轴（第 0 拍只是很淡）');
 
     // 扫进可见段（淡入之后）
     const band = MAIN_TASK_CLAIM_FX.sweepBandRatio;
@@ -599,6 +830,49 @@ test('★★视图：起播时只亮描边（光带第 0 拍全灭），扫进�
     fx.step(period * (1 - band) * 0.5);
     assert.equal(childNamed(entry, 'TaskFxSweep').active, false, '歇段整层收起');
     assert.ok(childNamed(entry, 'TaskFxEdge').active, '描边在歇段仍然亮着（它不参与停顿）');
+    assert.ok(childNamed(entry, 'TaskFxSparks').active, '粒子在歇段照常冒（自己那条时间轴）');
+});
+
+test('★★视图：粒子画成绿色小圆，最高那刻不越过峰值线，超出图标的横坐标也没有', () => {
+    const sandbox = createSandbox();
+    const Fx = sandbox.load();
+    const entry = makeEntry();
+    const fx = new Fx(entry);
+    fx.setClaimable(true);
+
+    const graphics = childNamed(entry, 'TaskFxSparks').gfx!;
+    // 错峰 ⇒ 起播第 0 拍就已经是一条流（只有 0 号那颗在出生点、全透明），不是「先空一帧再冒」
+    assert.ok(graphics.circles.length > 0 && graphics.circles.length <= MAIN_TASK_SPARK.count * 2,
+        `起播第 0 拍应已有流向（画了 ${graphics.circles.length} 个圆，≤ 颗数×2），且 0 号那颗是透明的`);
+
+    const peak = taskSparkPeakY(ENTRY_HEIGHT);
+    const halfSpread = (ICON_WIDTH / 2) * MAIN_TASK_SPARK.birthSpreadRatio;
+    let topmost = -Infinity;
+    let seenCircles = 0;
+    for (let stepIndex = 1; stepIndex <= 40; stepIndex += 1) {
+        fx.step(MAIN_TASK_SPARK.lifeSeconds / 40);
+        const circles = graphics.circles;
+        // 每颗两个圆（外圈柔绿 + 亮芯）⇒ 上限是颗数 ×2，再多就是重复画
+        assert.ok(circles.length <= MAIN_TASK_SPARK.count * 2, `同一帧画了 ${circles.length} 个圆 ⇒ 超过「颗数×2」`);
+        assert.equal(graphics.rects.length, 0, '粒子层只画圆，不画矩形');
+        for (const circle of circles) {
+            seenCircles += 1;
+            topmost = Math.max(topmost, circle.y + circle.radius);
+            assert.ok(circle.y + circle.radius <= peak + 1e-6,
+                `圆顶 ${(circle.y + circle.radius).toFixed(2)} 越过峰值线 ${peak}`);
+            assert.ok(circle.alpha > 0 && circle.alpha <= MAIN_TASK_SPARK.alphaMax,
+                `alpha ${circle.alpha} 越界（0 就是白画的三角面）`);
+            assert.ok(circle.radius > 0, '半径归零的圆不许画');
+            assert.ok(Math.abs(circle.x - ICON_X) <= halfSpread + MAIN_TASK_SPARK.driftPx + 1e-6,
+                `粒子跑到图标外面去了（x=${circle.x.toFixed(2)}）`);
+        }
+    }
+    assert.ok(seenCircles > MAIN_TASK_SPARK.count * 2, `40 拍只画了 ${seenCircles} 个圆 ⇒ 粒子流断了`);
+    assert.ok(topmost > ENTRY_HEIGHT / 2, `最高一颗只到 ${topmost.toFixed(2)} ⇒ 没冒出框顶，需求那条 +7px 无从谈起`);
+
+    // 收起来之后不再画（留着 `UIOpacity` 的残影等于一直在提示）
+    fx.setClaimable(false);
+    assert.equal(childNamed(entry, 'TaskFxSparks').active, false);
 });
 
 test('★视图：幂等 —— 重复 setClaimable(true) 不许把相位归零；停播后收成全灭', () => {
@@ -723,9 +997,162 @@ test('★★守卫：特效里不许用 tween / schedule，也不许碰根节点
     assert.doesNotMatch(code, /this\.root\.angle\s*=/, '根节点的 angle 不许碰');
     // 颜色实例复用（`strokeColor` / `fillColor` 的 setter 都是拷贝）
     assert.equal((code.match(/new Color\(/g) ?? []).length, 1, '颜色实例要复用，别在 draw/step 里 new');
+    // 粒子参数必须确定性：随机点每帧都会跳，错峰靠相位（`index / count`）而不是 `Math.random`
+    assert.doesNotMatch(code, /Math\.random\(/, '粒子不许用 `Math.random`（屏上会跳，用例也不可复现）');
     // 亮度走 `UIOpacity`，不靠重画
     assert.match(FX_SRC, /addComponent\(UIOpacity\)/, '呼吸必须走 `UIOpacity`（重画描边每帧重建顶点）');
     // 建节点只有一个出口（`parent` 缺省是入口，刷光本体才挂到遮罩容器里）
     assert.match(FX_SRC, /parent\.insertChild\(node, Math\.min\(index, parent\.children\.length\)\);/);
     assert.equal((FX_SRC.match(/insertChild\(/g) ?? []).length, 1, '节点只许从 `createNode` 一处建');
+});
+
+// ============================================================
+// 五、绿色绕边流光（2026-12-10 第 174 批）
+// ============================================================
+
+const PATROL_RECT = taskEdgePatrolRect(ENTRY_WIDTH, ENTRY_HEIGHT);
+const PATROL_PERIMETER = RoundedRectPath.roundedRectPerimeter(PATROL_RECT);
+
+test('★★绕边：与呼吸光走同一条圆角矩形（往里收 2px、圆角同比缩小）', () => {
+    assert.equal(PATROL_RECT.halfWidth, ENTRY_WIDTH / 2 - MAIN_TASK_EDGE_PATROL.insetPx);
+    assert.equal(PATROL_RECT.halfHeight, ENTRY_HEIGHT / 2 - MAIN_TASK_EDGE_PATROL.insetPx);
+    assert.equal(PATROL_RECT.radius, MAIN_TASK_CLAIM_FX.edgeRadius - MAIN_TASK_EDGE_PATROL.insetPx,
+        '圆角要沿用底图那档（`edgeRadius`），内缩多少就减多少 —— 否则绿光会跑出金边外面');
+    // 周长 = 2·(W−2r) + 2·(H−2r) + 2πr，用入口真实尺寸算一遍
+    const r = PATROL_RECT.radius;
+    const expected = 2 * (ENTRY_WIDTH - 2 * MAIN_TASK_EDGE_PATROL.insetPx - 2 * r)
+        + 2 * (ENTRY_HEIGHT - 2 * MAIN_TASK_EDGE_PATROL.insetPx - 2 * r)
+        + 2 * Math.PI * r;
+    assert.ok(Math.abs(PATROL_PERIMETER - expected) < 1e-6, `周长 ${PATROL_PERIMETER} ≠ ${expected}`);
+    // 彗尾长度按周长取四分之一左右：与快速寻敌（195 / 755）同比例，看着才「一样」
+    const ratio = MAIN_TASK_EDGE_PATROL.trailPx / PATROL_PERIMETER;
+    assert.ok(ratio > 0.2 && ratio < 0.32, `彗尾占周长 ${(ratio * 100).toFixed(1)}% ⇒ 和快速寻敌的比例不一样`);
+});
+
+test('★★绕边：头从顶部中点起手、顺时针匀速、一圈回原位', () => {
+    const at = (phase: number) => RoundedRectPath.roundedRectPointAt(phase * PATROL_PERIMETER, PATROL_RECT);
+    const start = at(0);
+    assert.ok(Math.abs(start.x) < 1e-9 && Math.abs(start.y - PATROL_RECT.halfHeight) < 1e-9,
+        '0 相位必须在顶部中点');
+
+    const rightward = at(0.02);
+    assert.ok(rightward.x > 0, `0.02 相位应向右（顺时针），实得 x=${rightward.x}`);
+
+    const quarter = at(0.25);
+    assert.ok(Math.abs(quarter.x - PATROL_RECT.halfWidth) < 1e-6, '1/4 圈在右边');
+    assert.ok(Math.abs(quarter.y) < 1e-6);
+    const bottom = at(0.5);
+    assert.ok(Math.abs(bottom.y + PATROL_RECT.halfHeight) < 1e-6, '半圈到底边');
+    const threeQuarter = at(0.75);
+    assert.ok(Math.abs(threeQuarter.x + PATROL_RECT.halfWidth) < 1e-6, '3/4 圈在左边');
+
+    // 时间轴：匀速（同 Δt 的弧长差恒定）、整周期回到起点
+    const spec = MAIN_TASK_EDGE_PATROL;
+    assert.equal(taskEdgePatrolHeadAt(0, PATROL_RECT), 0);
+    assert.ok(Math.abs(taskEdgePatrolHeadAt(spec.cycleSeconds / 2, PATROL_RECT) - PATROL_PERIMETER / 2) < 1e-6);
+    assert.ok(Math.abs(taskEdgePatrolHeadAt(spec.cycleSeconds, PATROL_RECT)) < 1e-6, '一圈必须绕回起点');
+    const stepArc = taskEdgePatrolHeadAt(1, PATROL_RECT) - taskEdgePatrolHeadAt(0, PATROL_RECT);
+    assert.ok(Math.abs((taskEdgePatrolHeadAt(2, PATROL_RECT) - taskEdgePatrolHeadAt(1, PATROL_RECT)) - stepArc) < 1e-6,
+        '同样 1s 走的弧长必须一样（匀速，不是缓入缓出）');
+    // 脏入参不产 NaN
+    assert.equal(taskEdgePatrolHeadAt(Number.NaN, PATROL_RECT), 0);
+    assert.equal(taskEdgePatrolHeadAt(-5, PATROL_RECT), 0);
+});
+
+test('★绕边：彗尾亮度头满尾灭、整段单调（不是一颗跑动的亮点）', () => {
+    assert.equal(taskEdgePatrolAlphaAt(0), 1);
+    assert.ok(taskEdgePatrolAlphaAt(1) < 1e-9);
+    let previous = Infinity;
+    for (let index = 0; index <= 60; index += 1) {
+        const value = taskEdgePatrolAlphaAt(index / 60);
+        assert.ok(value <= previous + 1e-9, `亮度在 t=${index}/60 处回涨了`);
+        previous = value;
+    }
+    assert.ok(taskEdgePatrolAlphaAt(0.5) > 0.2, '尾段不能暗到整条光只剩头部');
+});
+
+test('★绕边：颜色是绿色（G 最高），且压在草皮上也读得出来', () => {
+    const [r, g, b] = MAIN_TASK_EDGE_PATROL.rgb;
+    assert.ok(g > r && g > b, `不是绿色（${MAIN_TASK_EDGE_PATROL.rgb}）`);
+    assert.ok(g >= 200, '绿得不够亮 ⇒ 边框上看不出来');
+    assert.ok(r >= 120 && b >= 100, '红蓝太低会变成纯绿荧光，和入口的绿色底板糊成一片');
+});
+
+test('★★视图：彗尾就是 150px（逐段量弧长），两遍描边 + 每遍补一块圆角封口', () => {
+    const sandbox = createSandbox();
+    const Fx = sandbox.load();
+    const entry = makeEntry();
+    const fx = new Fx(entry);
+    fx.setClaimable(true);
+
+    const graphics = childNamed(entry, 'TaskFxPatrol').gfx!;
+    const spec = MAIN_TASK_EDGE_PATROL;
+    assert.equal(graphics.lines.length, spec.segments * 2, '外晕一遍 + 亮芯一遍，每遍 25 段');
+
+    // 先画的是外晕（宽而淡），再是亮芯
+    const halo = graphics.lines.slice(0, spec.segments);
+    const core = graphics.lines.slice(spec.segments);
+    for (const line of halo) assert.equal(line.lineWidth, spec.haloWidthPx);
+    for (const line of core) assert.equal(line.lineWidth, spec.coreWidthPx);
+    assert.ok(halo[0].alpha < core[0].alpha, '外晕要淡于亮芯（才读成「发光」而不是「两层线」）');
+
+    // 长度：25 段弦长之和 ≈ 150（圆角上弦比弧略短，3px 圆角可以忽略）
+    let total = 0;
+    for (const line of core) total += Math.hypot(line.to.x - line.from.x, line.to.y - line.from.y);
+    assert.ok(Math.abs(total - spec.trailPx) < 3, `彗尾实测 ${total.toFixed(2)}px，需求 ${spec.trailPx}px`);
+
+    // 头在顶部中点（起手那一拍）：最后一段的终点就落在头上
+    const head = taskEdgePatrolHeadAt(0, PATROL_RECT);
+    const headPoint = RoundedRectPath.roundedRectPointAt(head, PATROL_RECT);
+    const last = core[core.length - 1];
+    assert.ok(Math.hypot(last.to.x - headPoint.x, last.to.y - headPoint.y) < 1e-6, '头没落在顶部中点');
+    // 尾巴在头往回 150px 处
+    const tailPoint = RoundedRectPath.roundedRectPointAt(head - spec.trailPx, PATROL_RECT);
+    const first = core[0];
+    assert.ok(Math.hypot(first.from.x - tailPoint.x, first.from.y - tailPoint.y) < 1e-6, '尾巴长度不对');
+
+    // 每遍一块封口（`Graphics` 没有 lineCap，不封口头就是一块方砖）
+    assert.equal(graphics.polygons.length, 2, '外晕与亮芯各补一块圆角封口');
+    for (const polygon of graphics.polygons) {
+        assert.ok(polygon.points.length >= 6, '封口是圆角多边形，不是三角形');
+    }
+    // 封口亮度取头那一拍：亮芯 255、外晕按 `haloAlpha` 折算（两遍都封，只封芯会露出外晕的直角）
+    const capAlphas = graphics.polygons.map((polygon) => polygon.alpha).sort((a, b) => a - b);
+    assert.ok(Math.abs(capAlphas[1] - 255) <= 1, `亮芯封口亮度 ${capAlphas[1]}`);
+    assert.ok(Math.abs(capAlphas[0] - MAIN_TASK_EDGE_PATROL.haloAlpha * 255) <= 1, `外晕封口亮度 ${capAlphas[0]}`);
+});
+
+test('★★视图：绕边可领取才亮、每帧重画，且 1/4 圈后头走到右边', () => {
+    const sandbox = createSandbox();
+    const Fx = sandbox.load();
+    const entry = makeEntry();
+    const fx = new Fx(entry);
+    assert.equal(childNamed(entry, 'TaskFxPatrol').active, false, '不可领取时不该有绕边流光');
+
+    fx.setClaimable(true);
+    const patrol = childNamed(entry, 'TaskFxPatrol');
+    assert.ok(patrol.active, '可领取后绕边流光要一直亮着（它是一条不停的时间轴）');
+    const clearsAfterStart = patrol.gfx!.clears;
+
+    fx.step(MAIN_TASK_EDGE_PATROL.cycleSeconds / 4);
+    assert.ok(patrol.gfx!.clears > clearsAfterStart, '逐帧必须重画（彗尾的位置每帧都在变）');
+    const graphics = patrol.gfx!;
+    const core = graphics.lines.slice(MAIN_TASK_EDGE_PATROL.segments);
+    const head = taskEdgePatrolHeadAt(MAIN_TASK_EDGE_PATROL.cycleSeconds / 4, PATROL_RECT);
+    const headPoint = RoundedRectPath.roundedRectPointAt(head, PATROL_RECT);
+    const last = core[core.length - 1];
+    assert.ok(Math.hypot(last.to.x - headPoint.x, last.to.y - headPoint.y) < 1e-6);
+    assert.ok(Math.abs(headPoint.x - PATROL_RECT.halfWidth) < 1e-6, '1/4 圈后头应该走到右边');
+    assert.ok(Math.abs(headPoint.y) < 1e-6);
+
+    // 整条光都在框内（弧长参数化的点本来就在边上，越界只可能是算错）
+    for (const line of core) {
+        for (const point of [line.from, line.to]) {
+            assert.ok(Math.abs(point.x) <= PATROL_RECT.halfWidth + 1e-6, `光跑到框外（x=${point.x}）`);
+            assert.ok(Math.abs(point.y) <= PATROL_RECT.halfHeight + 1e-6, `光跑到框外（y=${point.y}）`);
+        }
+    }
+
+    fx.setClaimable(false);
+    assert.equal(childNamed(entry, 'TaskFxPatrol').active, false, '不可领取了 ⇒ 绕边要收（留着等于一直在提示）');
 });

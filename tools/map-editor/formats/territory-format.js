@@ -113,13 +113,44 @@ function normalizeUnlock(unlock, siteLabel, issues, defaults) {
   if (unlock === undefined) unlock = {};
   if (!isRecord(unlock)) { issues.push(`${siteLabel}.unlock must be an object`); unlock = {}; }
   const requiredCells = uniqueIntegers(unlock.requiredCells ?? [], `${siteLabel}.unlock.requiredCells`, defaults.total, issues);
+  const requiredOpenedCellCount = unlock.requiredOpenedCellCount === undefined ? undefined
+    : integer(unlock.requiredOpenedCellCount, `${siteLabel}.unlock.requiredOpenedCellCount`, issues,
+      { min: 1, max: defaults.total - 1 });
   return {
     requiredCells,
+    ...(requiredOpenedCellCount === undefined ? {} : { requiredOpenedCellCount }),
     combatPower: nonNegative(unlock.combatPower, `${siteLabel}.unlock.combatPower`, issues, defaults.combatPower),
     silverCost: nonNegative(unlock.silverCost, `${siteLabel}.unlock.silverCost`, issues, defaults.silverCost),
     exploreSeconds: nonNegative(unlock.exploreSeconds, `${siteLabel}.unlock.exploreSeconds`, issues, defaults.exploreSeconds),
     staminaCost: nonNegative(unlock.staminaCost, `${siteLabel}.unlock.staminaCost`, issues, defaults.staminaCost),
   };
+}
+
+function validateOpenedCellCounts(sites, playableCount, issues) {
+  const groups = new Map();
+  for (const [index, site] of sites.entries()) {
+    const key = site.type === 'patrolChest' ? `patrol:${site.id}`
+      : ['stage', 'boss', 'asyncPvp'].includes(site.type) && /^\d+$/.test(site.configId)
+        ? `battle:${site.configId}` : index;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ site, index });
+  }
+  for (const members of groups.values()) {
+    const gated = members.find(({ site }) => site.unlock.requiredOpenedCellCount !== undefined);
+    if (!gated) continue;
+    const { requiredCells, requiredOpenedCellCount } = gated.site.unlock;
+    const groupCells = members.reduce((count, { site }) => count + site.footprint.length, 0);
+    for (const { site, index } of members) {
+      const label = `sites[${index}].unlock.requiredOpenedCellCount`;
+      if (site.unlock.requiredOpenedCellCount !== requiredOpenedCellCount
+        || site.unlock.requiredCells.length !== requiredCells.length
+        || !requiredCells.every(cell => site.unlock.requiredCells.includes(cell))) {
+        issues.push(`${label}: sites unlocked together must share both unlock conditions`);
+      } else if (requiredOpenedCellCount > playableCount - groupCells) {
+        issues.push(`${label} exceeds the chapter's other playable cells`);
+      }
+    }
+  }
 }
 
 export function normalizeTerritoryMap(data, fallbackId) {
@@ -291,6 +322,7 @@ export function normalizeTerritoryMap(data, fallbackId) {
     }
   }
   const name = stringValue(data.name, 'name', issues) ?? id;
+  validateOpenedCellCounts(sites, occupied.size + (randomSites?.candidateCells.length ?? 0), issues);
   const warnings = [];
   if (issues.length) throw new TerritoryValidationError(issues);
   if (sites.length !== 10) warnings.push(`chapter ${chapterId} has ${sites.length} fixed sites; expected 10 levels`);

@@ -4057,7 +4057,8 @@
                         "CELEBRATION_LOCK_MONSTER_SERVER_RANK": 50,
                         "CELEBRATION_OATH_ALLIANCE_FULL_RANK": 51,
                         "CELEBRATION_OATH_ALLIANCE_SERVER_RANK": 52,
-                        "SLG_CAMP_ROLE_HARM_RANK": 53
+                        "SLG_CAMP_ROLE_HARM_RANK": 53,
+                        "RANK_MATCH_RANK": 54
                       }
                     },
                     "CmdRecharge": {
@@ -10949,6 +10950,52 @@
                         }
                       }
                     },
+                    "CmdCityChapterTitleRewardInfoReqMsg": {
+                      "fields": {
+                        "levelChapter": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdCityChapterTitleRewardInfoRspMsg": {
+                      "fields": {
+                        "indexList": {
+                          "rule": "repeated",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdCityChapterTitleRewardGetReqMsg": {
+                      "fields": {
+                        "levelChapter": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "index": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdCityChapterTitleRewardGetRspMsg": {
+                      "fields": {
+                        "index": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "tlCmdGoods": {
+                          "rule": "repeated",
+                          "type": "CmdGoods",
+                          "id": 2
+                        }
+                      }
+                    },
                     "SlgGameCameRoleInfo": {
                       "fields": {
                         "roleId": {
@@ -11956,49 +12003,44 @@
                           "type": "uint32",
                           "id": 3
                         },
-                        "titleId": {
+                        "seasonId": {
                           "rule": "required",
                           "type": "uint32",
                           "id": 4
                         },
-                        "seasonId": {
-                          "rule": "required",
-                          "type": "uint32",
-                          "id": 5
-                        },
                         "seasonEndTime": {
                           "rule": "required",
                           "type": "uint64",
-                          "id": 6
+                          "id": 5
                         },
                         "bestRank": {
                           "rule": "required",
                           "type": "uint32",
-                          "id": 7
+                          "id": 6
                         },
                         "unlocked": {
                           "rule": "required",
                           "type": "bool",
-                          "id": 8
+                          "id": 7
                         },
                         "winCount": {
                           "rule": "required",
                           "type": "uint32",
-                          "id": 9
+                          "id": 8
                         },
                         "loseCount": {
                           "rule": "required",
                           "type": "uint32",
-                          "id": 10
+                          "id": 9
                         },
                         "challengeLeft": {
                           "rule": "required",
                           "type": "uint32",
-                          "id": 11
+                          "id": 10
                         },
                         "defense": {
                           "type": "CmdRankMatchDefenseInfo",
-                          "id": 12
+                          "id": 11
                         }
                       }
                     },
@@ -12504,6 +12546,8 @@
                         "CmdCityChapterPassCellRspMsg": 1560327682,
                         "CmdCityChapterCellInfoRspMsg": 1137184677,
                         "CmdCityChapterUpMonsterBoxLvRspMsg": 914309089,
+                        "CmdCityChapterTitleRewardInfoRspMsg": 1576541520,
+                        "CmdCityChapterTitleRewardGetRspMsg": 129756134,
                         "CmdLeadSkinAddStarRspMsg": 549326077,
                         "CmdLeadSelectSkinRspMsg": 40347570,
                         "CmdLeadInfoRspMsg": 1073039225,

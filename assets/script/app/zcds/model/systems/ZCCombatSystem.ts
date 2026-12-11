@@ -37,7 +37,14 @@ export class ZCCombatSystem {
         if (unit.battleState === state) return;
         unit.battleState = state;
         unit.stateTime = 0;
-        if (state !== ZCUnitBattleState.MoveForward) unit.marchAngle = null;
+        //  「无进展」窗口只属于一次 Move：离开 Move 就作废，免得下次进来拿着上一段的旧锚点判停滞
+        //  （部队站着打了两秒再重新追击，会被误判成「一秒没挪窝」）。
+        if (state !== ZCUnitBattleState.Move) delete unit.moveStall;
+        if (state !== ZCUnitBattleState.MoveForward) {
+            unit.marchAngle = null;
+            delete unit.marchSteerHexId;
+            delete unit.marchPrevHexId;
+        }
         if (state !== ZCUnitBattleState.Move && state !== ZCUnitBattleState.MoveForward) {
             unit.targetHexId = null;
             unit.progress = 0;

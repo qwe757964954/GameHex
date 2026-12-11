@@ -294,16 +294,19 @@ test('玩家关卡弹窗组件：全量赋值、两颗按钮与关闭各自派�
     panel.initialize(720, 1280, {});
     panel.open({
         title: '玩家甲',
-        chestText: '获得 1 个卡牌宝箱',
-        rewards: [{ frame: {}, icon: {}, amount: 8 }, { frame: {}, icon: {}, amount: 75 }],
+        description: '战胜对手获得宝箱',
+        chests: [
+            { boxId: 19001, name: '普通补给箱', iconPath: 'image/main/chest/boxLevel1', quality: 1 },
+            { boxId: 19002, name: '铁角配给箱', iconPath: 'image/main/chest/boxLevel2', quality: 2 },
+        ],
         scoutCost: 10,
         fightCost: 100,
         fightCaption: '开始战斗',
         fightEnabled: true,
     });
     assert.equal(panel.titleLabel.string, '玩家甲');
-    assert.equal(panel.chestLabel.string, '获得 1 个卡牌宝箱');
-    assert.deepEqual(counts, [2], '条数 = 奖励数量（不再固定 3 格）');
+    assert.equal(panel.chestLabel.string, '战胜对手获得宝箱', '第一块写关卡表的目标描述（idleDesc）');
+    assert.deepEqual(counts, [2], '条数 = 宝箱数量（不再固定 3 格）');
     assert.equal(panel.scoutCostLabel.string, '10');
     assert.equal(panel.fightCostLabel.string, '100');
     assert.equal(panel.fightLabel.string, '开始战斗');
@@ -322,7 +325,7 @@ test('玩家关卡弹窗组件：全量赋值、两颗按钮与关闭各自派�
 
     // 无费用：角标整块收起
     panel.open({
-        title: '玩家乙', chestText: '', rewards: [], scoutCost: 0, fightCost: 0,
+        title: '玩家乙', description: '', chests: [], scoutCost: 0, fightCost: 0,
         fightCaption: '开始战斗', fightEnabled: false,
     });
     assert.equal(panel.scoutCostRoot.active, false);
@@ -389,7 +392,7 @@ test('玩家关卡弹窗：打开挂 MainRoot 最后一位、关闭挂回领地�
         closeButton: { node: makeNode('btn'), interactable: true },
     });
     const contentOf = (title: string) => ({
-        title, chestText: '', rewards: [], scoutCost: 0, fightCost: 0,
+        title, description: '', chests: [], scoutCost: 0, fightCost: 0,
         fightCaption: '开始战斗', fightEnabled: true,
     });
 

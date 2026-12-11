@@ -4,7 +4,6 @@ import type { TerritoryProgress } from '../model/TerritoryProgress';
 import type { TerritoryChapterSave } from '../model/TerritorySaveStore';
 import { TERRITORY_SILVER_RES_ID } from '../model/TerritoryIdleReward';
 import {
-    TERRITORY_ASYNC_REWARD_SLOTS,
     TERRITORY_ASYNC_SCOUT_STAMINA,
     TERRITORY_LEVEL_DROP_SLOTS,
     TERRITORY_TEXTS,
@@ -16,6 +15,7 @@ import type {
     ITerritoryLevelTipContent,
     ITerritoryPlayerStageContent,
 } from './TerritoryModel';
+import type { ITerritoryChapterChest } from '../model/TerritoryTreasureChests';
 
 export interface ITerritoryHudOptions {
     readonly map: TerritoryMapConfig;
@@ -85,12 +85,18 @@ export function buildTerritoryLevelInfo(options: ITerritoryLevelInfoOptions): IT
     const passed = !!progress && !!site && progress.isAreaPassed(site.cellId);
     const unlocked = !!progress && !!site && (progress.isCellUnlocked(site.cellId) || passed);
 
+    // 占据奖励优先用表里「关卡挂机奖励展示」那句策划文案（`levelInfo.idleRewardShow`），
+    // 它能带上「解锁【商店】」这类硬币之外的信息；没配才退回按硬币拼的兜底。
+    const idleRewardShow = stage?.idleRewardShow?.trim() ?? '';
+
     return {
         levelId: stage?.levelId ?? null,
         title,
         hasTip: !!stage && stage.enemies.length > 0,
         objective: TERRITORY_TEXTS.levelObjective,
-        occupy: silver ? TERRITORY_TEXTS.levelOccupy(silver.amount, silver.name) : TERRITORY_TEXTS.noReward,
+        occupy: idleRewardShow !== ''
+            ? idleRewardShow
+            : silver ? TERRITORY_TEXTS.levelOccupy(silver.amount, silver.name) : TERRITORY_TEXTS.noReward,
         drops,
         recommend: '',
         fightCaption: unlocked ? TERRITORY_TEXTS.levelFight : TERRITORY_TEXTS.levelUnlock,
@@ -128,26 +134,20 @@ export interface ITerritoryPlayerStageOptions {
     readonly stage: TerritoryCampaignStage | null;
     readonly pendingFixedResourceCells: ReadonlySet<number>;
     readonly startingBattle: boolean;
+    /** 本章「战斗奖励」可能掉落的宝箱（`X-新宝箱配置`）；空数组 ⇒ 第二块留空。 */
+    readonly treasureChests?: readonly ITerritoryChapterChest[];
 }
 
 /** 纯函数：组装异步 PVP 关卡详情展示数据。 */
 export function buildTerritoryPlayerStage(options: ITerritoryPlayerStageOptions): ITerritoryPlayerStageContent | null {
-    const { site, stage, pendingFixedResourceCells, startingBattle } = options;
+    const { site, stage, pendingFixedResourceCells, startingBattle, treasureChests } = options;
     if (!site || site.type !== TERRITORY_SITE_TYPE.AsyncPvp) return null;
-    const rewards: { resId: number; amount: number }[] = [];
-    if (stage) {
-        for (let i = 0; i < stage.idleRewards.length; i++) {
-            const reward = stage.idleRewards[i];
-            if (reward.probability > 0 && reward.amount > 0) {
-                rewards.push({ resId: reward.resId, amount: reward.amount });
-                if (rewards.length >= TERRITORY_ASYNC_REWARD_SLOTS) break;
-            }
-        }
-    }
     return {
         title: TERRITORY_UNBOUND_TYPE_NAMES.asyncPvp,
-        chestText: TERRITORY_TEXTS.asyncPlayerChestReward,
-        rewards,
+        // 「据点描述」直接用关卡表的「关卡目标描述」（`levelInfo.idleDesc`，异步据点关配「战胜对手获得宝箱」）。
+        description: stage?.idleDesc ?? '',
+        // 「战斗奖励」= 本章胜利类队列里出现过的宝箱（不是箱里的道具），图标 + 格下方宝箱名。
+        chests: treasureChests ?? [],
         scoutCost: TERRITORY_ASYNC_SCOUT_STAMINA,
         fightCost: stage ? Math.max(0, Math.round(stage.staminaCost)) : 0,
         fightCaption: TERRITORY_TEXTS.asyncPlayerFight,

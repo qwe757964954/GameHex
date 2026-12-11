@@ -4,6 +4,7 @@ import { toIdString, toPositiveInt } from '../../../core/value/Coerce';
 const MS_PER_HOUR = MS_PER_DAY / 24;
 // 粮仓的收成时刻以北京时间显示，库存和过期仍以服务器时间戳为准。
 const HARVEST_TIME_OFFSET_MS = 8 * MS_PER_HOUR;
+const HARVEST_ID_PATTERN = /^[1-9][0-9]*$/;
 
 export interface IStaminaHarvestConfigRow {
     readonly key: string;
@@ -53,7 +54,7 @@ function harvestHour(time: number): number {
 }
 
 export function confirmedHarvestIds(values: readonly unknown[]): string[] {
-    return [...new Set(values.map(toIdString).filter(id => /^[1-9]\\d*$/.test(id)))];
+    return [...new Set(values.map(toIdString).filter(id => HARVEST_ID_PATTERN.test(id)))];
 }
 
 export function buildStaminaHarvestState(
@@ -64,7 +65,7 @@ export function buildStaminaHarvestState(
         const id = toIdString(batch.id);
         const genTime = toMillis(batch.genTime);
         const outTime = toMillis(batch.outTime);
-        if (/^[1-9]\\d*$/.test(id) && genTime > 0 && genTime <= now && outTime > now) {
+        if (HARVEST_ID_PATTERN.test(id) && genTime > 0 && genTime <= now && outTime > now) {
             ready.push({ id, hour: harvestHour(genTime), remainingMs: outTime - now });
         }
     }

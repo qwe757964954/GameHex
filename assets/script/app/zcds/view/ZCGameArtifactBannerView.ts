@@ -257,7 +257,7 @@ export class ZCGameArtifactBannerView extends Component {
 
     /** `enabled` 绝对赋值：换席位时上一张图可能被禁用，不能只换 frame。*/
     private setSprite(sprite: Sprite, frame: SpriteFrame | null): void {
-        if (sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
+        sprite.spriteFrame = frame;
         sprite.enabled = frame !== null;
     }
 }

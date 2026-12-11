@@ -2265,7 +2265,8 @@
         CELEBRATION_LOCK_MONSTER_SERVER_RANK = 50,
         CELEBRATION_OATH_ALLIANCE_FULL_RANK = 51,
         CELEBRATION_OATH_ALLIANCE_SERVER_RANK = 52,
-        SLG_CAMP_ROLE_HARM_RANK = 53
+        SLG_CAMP_ROLE_HARM_RANK = 53,
+        RANK_MATCH_RANK = 54
     }
 
     declare class CmdRecharge {
@@ -6015,6 +6016,32 @@
 
     
 
+    declare class CmdCityChapterTitleRewardInfoReqMsg {
+        levelChapter: number;
+    }
+
+    
+
+    declare class CmdCityChapterTitleRewardInfoRspMsg {
+        indexList?: (number[]|null);
+    }
+
+    
+
+    declare class CmdCityChapterTitleRewardGetReqMsg {
+        levelChapter: number;
+        index: number;
+    }
+
+    
+
+    declare class CmdCityChapterTitleRewardGetRspMsg {
+        index: number;
+        tlCmdGoods?: (CmdGoods[]|null);
+    }
+
+    
+
     declare class SlgGameCameRoleInfo {
         roleId: Long;
         serverId: Long;
@@ -6587,7 +6614,6 @@
         point: number;
         rank: number;
         gradeId: number;
-        titleId: number;
         seasonId: number;
         seasonEndTime: Long;
         bestRank: number;
@@ -6848,6 +6874,8 @@
         CmdCityChapterPassCellRspMsg = 1560327682,
         CmdCityChapterCellInfoRspMsg = 1137184677,
         CmdCityChapterUpMonsterBoxLvRspMsg = 914309089,
+        CmdCityChapterTitleRewardInfoRspMsg = 1576541520,
+        CmdCityChapterTitleRewardGetRspMsg = 129756134,
         CmdLeadSkinAddStarRspMsg = 549326077,
         CmdLeadSelectSkinRspMsg = 40347570,
         CmdLeadInfoRspMsg = 1073039225,
@@ -8079,6 +8107,10 @@ declare type MessageProtoName =
 | "CmdCityChapterCellInfoRspMsg"
 | "CmdCityChapterUpMonsterBoxLvReqMsg"
 | "CmdCityChapterUpMonsterBoxLvRspMsg"
+| "CmdCityChapterTitleRewardInfoReqMsg"
+| "CmdCityChapterTitleRewardInfoRspMsg"
+| "CmdCityChapterTitleRewardGetReqMsg"
+| "CmdCityChapterTitleRewardGetRspMsg"
 | "SlgGameCameRoleInfo"
 | "SlgGameInfo"
 | "SlgGameActionInfo"
@@ -8459,6 +8491,8 @@ declare type ReqMsgProtoName =
 | "CmdCityChapterPassCellReqMsg"
 | "CmdCityChapterCellInfoReqMsg"
 | "CmdCityChapterUpMonsterBoxLvReqMsg"
+| "CmdCityChapterTitleRewardInfoReqMsg"
+| "CmdCityChapterTitleRewardGetReqMsg"
 | "CmdSlgCampSimpleInfoReqMsg"
 | "CmdSlgCampInfoReqMsg"
 | "CmdSlgActionUpdateReqMsg"

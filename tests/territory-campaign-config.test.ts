@@ -61,6 +61,15 @@ test('territory campaign joins chapter levels, NPC teams and monster cards', () 
         .join('、');
     assert.equal(unmapped(firstBoss.enemies), '', `首领 10005 有怪没映射到 pvpCard：${unmapped(firstBoss.enemies)}`);
     assert.equal(firstBoss.idleRewards[0].name, '银币');
+    // 关卡界面「占据奖励」的真源：`levelInfo.idleRewardShow`（表头「关卡挂机奖励展示」）。
+    // 只钉「这一列被读进来了」，不钉具体文案 —— 那是策划随时会改的内容。
+    const occupyShow = campaign.stages.find((stage) => stage.levelId === 10002)?.idleRewardShow;
+    assert.ok(occupyShow && occupyShow.includes('征收银币'), `10002 的 idleRewardShow 没读进来：${occupyShow}`);
+    assert.equal(
+        campaign.stages.find((stage) => stage.levelId === 20001)?.idleRewardShow,
+        undefined,
+        '没配展示文案的关卡不落键（消费方走硬币兜底）',
+    );
     assert.equal(campaign.stages.find((stage) => stage.levelId === 10010)?.isBoss, true);
     const allUnmapped = new Set<string>();
     for (const stage of campaign.stages) {

@@ -234,6 +234,27 @@ test('chapter one can advance through ten levels from a fresh save without place
     });
 });
 
+test('mainline sites with an opened-count requirement keep their configured prerequisites', () => {
+    const sourceMap = chapter(1);
+    const stages = campaign(1).stages;
+    for (const requiredCells of [[], [347]]) {
+        const configured = {
+            ...sourceMap,
+            sites: sourceMap.sites.map(site => site.configId === '10001'
+                ? { ...site, unlock: { ...site.unlock, requiredCells, requiredOpenedCellCount: 5 } }
+                : site),
+        };
+        const bindings = bindTerritoryStages(configured.sites, stages);
+        const map = applyTerritoryStageUnlocks(configured, bindings);
+        for (const cellId of [327, 328]) {
+            const unlock = map.sites.find(site => site.cellId === cellId)?.unlock;
+            assert.equal(unlock?.requiredOpenedCellCount, 5);
+            assert.deepEqual(unlock?.requiredCells, requiredCells);
+        }
+        assert.deepEqual(map.sites.find(site => site.cellId === 288)?.unlock.requiredCells, [327]);
+    }
+});
+
 test('duplicate display stations stay unbound and keep their configured gates', () => {
     const sourceMap = chapter(1);
     const bindings = bindTerritoryStages(sourceMap.sites, campaign(1).stages);

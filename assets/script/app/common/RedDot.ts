@@ -1,5 +1,5 @@
 import { _decorator, Component, Label, Sprite, UITransform, sp } from 'cc';
-import { loadRedDotFrame, RED_DOT_SPINE_ANIMATION, redDotIconSize } from './RedDotArt';
+import { loadRedDotFrame, peekRedDotFrame, RED_DOT_SPINE_ANIMATION, redDotIconSize } from './RedDotArt';
 import {
     normalizeRedDotType,
     RED_DOT_TYPE_DEFAULT,
@@ -53,17 +53,26 @@ export class RedDot extends Component {
     protected onLoad(): void {
         this.iconTransform = this.icon.getComponent(UITransform);
         // 宿主可能在节点进激活树之前就写过红点（入口先被引导藏起、再按快照刷新）：
-        // 这时按当前状态补一遍，否则下面「默认收起子节点」会把刚写好的红点抹掉。
-        if (this.applied) {
-            this.applyState();
-            return;
-        }
+        // 子节点状态已在 `applyState` 落好，此处不重入 `applyState`，spine 补播交由 `onEnable`。
+        if (this.applied) return;
         // 默认收起三个子节点，但不动根节点：根节点显隐归宿主 / `setRedDot`。
         // 不在 onLoad 里调 `setRedDot(0)`，否则根节点被置成 inactive，
         // 宿主再写 `node.active = true` 就会带着上一帧的子节点状态复现残影。
         this.icon.node.active = false;
         this.spine.node.active = false;
         this.titleLabel.node.active = false;
+    }
+
+    protected onEnable(): void {
+        if (!this.applied) return;
+        // 首次进入激活树或父链隐藏后二次恢复时统一补播 spine，避免状态与动画脱节。
+        if (this.state.visible && this.state.showSpine && this.spineAvailable()) {
+            this.applySpine(true);
+        }
+    }
+
+    protected onDisable(): void {
+        this.spinePlaying = false;
     }
 
     protected onDestroy(): void {
@@ -111,12 +120,13 @@ export class RedDot extends Component {
     private applyState(): void {
         this.applied = true;
         const state = this.state;
-        this.node.active = state.visible;
-
         const useSpine = state.showSpine && this.spineAvailable();
         this.applyIcon(state, useSpine);
-        this.applySpine(useSpine);
         this.applyTitle(state);
+        this.spine.node.active = state.visible && useSpine;
+        // 先写完子节点状态再切换根节点 active，避免首次激活触发 onLoad/onEnable 时读取到半更新状态。
+        this.node.active = state.visible;
+        this.applySpine(useSpine);
     }
 
     private applyIcon(state: IRedDotState, useSpine: boolean): void {
@@ -133,24 +143,35 @@ export class RedDot extends Component {
         const transform = this.iconTransform ?? (this.iconTransform = this.icon.getComponent(UITransform));
         transform.setContentSize(width, height);
         if (this.appliedArtKey === key) return;
+        const cached = peekRedDotFrame(key);
+        if (cached) {
+            this.appliedArtKey = key;
+            this.icon.spriteFrame = cached;
+            return;
+        }
         this.appliedArtKey = key;
         const generation = this.loadGeneration;
         void loadRedDotFrame(key).then((frame) => {
             // 期间组件销毁 / 已切到别的图 / 被别的实例顶掉 ⇒ 丢掉这次结果
             if (!this.isValid || generation !== this.loadGeneration) return;
             if (this.appliedArtKey !== key) return;
-            // 加载失败时保留现有帧（loadRedDotFrame 已经打过 warn），不主动抹成空白
-            if (frame) this.icon.spriteFrame = frame;
+            if (frame) {
+                this.icon.spriteFrame = frame;
+            } else {
+                // 加载失败时保留现有帧（避免留白），但复位 key 允许下次刷新重试
+                this.appliedArtKey = null;
+            }
         });
     }
 
     private applySpine(useSpine: boolean): void {
-        this.spine.node.active = this.state.visible && useSpine;
-        if (!useSpine) {
+        const show = this.state.visible && useSpine;
+        this.spine.node.active = show;
+        if (!show) {
             this.spinePlaying = false;
             return;
         }
-        // 还没进激活树（父链被藏起）时先不起播：等 onLoad 里的状态补写再来一次，
+        // 还没进激活树（父链被藏起）时先不起播：等 onEnable 补播，
         // 否则 `sp.Skeleton` 尚未初始化，setAnimation 静默不生效且会被「已在播」挡住。
         if (!this.spine.node.activeInHierarchy) {
             this.spinePlaying = false;

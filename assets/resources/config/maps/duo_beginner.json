@@ -37,7 +37,7 @@
       {
         "id": 1,
         "art": "image/decor/wasteland/cao2",
-        "x": -369.0,
+        "x": -369,
         "y": 337.5,
         "width": 71,
         "height": 50,
@@ -49,7 +49,7 @@
       {
         "id": 2,
         "art": "image/decor/wasteland/cao2",
-        "x": 369.0,
+        "x": 369,
         "y": -382.5,
         "width": 71,
         "height": 50,
@@ -61,7 +61,7 @@
       {
         "id": 3,
         "art": "image/decor/wasteland/cao2",
-        "x": -369.0,
+        "x": -369,
         "y": -382.5,
         "width": 71,
         "height": 50,
@@ -73,7 +73,7 @@
       {
         "id": 4,
         "art": "image/decor/wasteland/cao2",
-        "x": 369.0,
+        "x": 369,
         "y": 337.5,
         "width": 71,
         "height": 50,
@@ -98,12 +98,12 @@
     {
       "row": 5,
       "column": 2,
-      "groupId": 13004
+      "groupId": 14005
     },
     {
       "row": 5,
       "column": 6,
-      "groupId": 13004
+      "groupId": 14005
     }
   ]
 }

@@ -13,7 +13,7 @@ import {
 } from '../../../core/hex/ShakePresentation';
 import type { TerritorySite } from '../model/TerritoryMapConfig';
 import {
-    TERRITORY_PVP_BUBBLE_WIDTH, TERRITORY_PVP_BUBBLE_HEIGHT,
+    TERRITORY_PVP_BUBBLE_WIDTH, TERRITORY_PVP_BUBBLE_HEIGHT, TERRITORY_PVP_BUBBLE_SCALE,
     TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE, territoryPvpBubblePortraitPosition,
     TERRITORY_PVP_CLEAR_BUBBLE_WIDTH, TERRITORY_PVP_CLEAR_BUBBLE_HEIGHT,
     TERRITORY_PVP_CLEAR_BUBBLE_ICON_SIZE, TERRITORY_PVP_CLEAR_BUBBLE_ICON_Y,
@@ -33,6 +33,9 @@ import { territoryMonsterBoxAuraMapPose } from '../model/TerritoryMonsterBoxAura
 // 装饰建筑「点一下晃两下」的横向偏移（纯函数，见 §102）；与生成抖动是两条不同通道。
 import { TERRITORY_TAP_SHAKE_SECONDS, territoryTapShakeOffsetX } from '../model/TerritoryTapShake';
 import { TERRITORY_CHEST_BUBBLE_SHAKE_PX } from '../model/TerritoryChestBubble';
+// 装饰树「格内散落」（69010~69013）：只借类型 —— 数量 / 落点 / 大小的口径全在模型里，
+// 视图这边一个数都不许自己算（抄一份就是两边各改一半也一起绿）。
+import type { ITerritoryDecorationTree } from '../model/TerritoryDecorationScatter';
 import { uiIdleShakeFactor } from '../../../framework/ui/IdleShake';
 import {
     TERRITORY_SILVER_CHEST_POP_SECONDS,
@@ -97,6 +100,9 @@ export function territoryUsesBottomAnchor(buildId: number): boolean {
     return TERRITORY_BOTTOM_ANCHOR_BUILD_IDS.includes(buildId);
 }
 
+/** 空树丛常量：`render` 每帧都要落到 `scatterTrees`，默认值写成 `[]` 等于每秒白造一堆空数组。 */
+const EMPTY_SCATTER: readonly ITerritoryDecorationTree[] = Object.freeze([]);
+
 /** 一个站点要画出来的全部信息 —— 由 `TerritoryMapView` 把「地图数据 + 进度」算成这份纯数据后喂进来。 */
 export interface ITerritoryStationRender {
     /** 这个格子对应的站点。起始格没有站点（地图的 `startCellId` 不是 `sites` 里的一项） */
@@ -107,6 +113,13 @@ export interface ITerritoryStationRender {
     readonly iconScale?: number;
     /** 底部对齐**：把建筑图「可见底边」抬到格面中心，而不是默认的「可见中心」压格面中心。 */
     readonly bottomAnchor?: boolean;
+    /**
+     * 格内散落的多棵装饰树（`69010~69013`，见 `model/TerritoryDecorationScatter`）。
+     *
+     * 非空 ⇒ `icon` 那张图只当**几何尺子 + 气泡锚点帧**，自己那张 `Sprite` 会被关掉，
+     * 改由 `1~3` 个子节点按这份数组落位；空 / 缺省 = 老口径「一格一棵」。
+     */
+    readonly scatter?: readonly ITerritoryDecorationTree[] | null;
     /** 序列帧建筑**的预制体（目前只有 `69009` 篝火 `ui/territory/TerritoryCampfire`）。 */
     readonly seriesPrefab?: Prefab | null;
     /** 巡逻宝箱 3/4 级序列帧光环的预制体（`lv3` 紫 / `lv4` 金，与详情弹窗同一套）。 */
@@ -353,6 +366,10 @@ export class TerritoryStationView extends Component {
     private bottomAnchored = false;
     /** 这一张建筑图再上移多少地图像素（`content.iconLift`，见 `model/TerritoryBuildingLift`）。 */
     private iconLift = 0;
+    /** 本帧的装饰树丛（`content.scatter`）；空 = 一格一棵（老口径）。 */
+    private scatterTrees: readonly ITerritoryDecorationTree[] = EMPTY_SCATTER;
+    /** 散落树的克隆节点（父节点 = `Icon`）；下标 = 绘制顺序（0 = y 最大、最先画）。 */
+    private readonly scatterNodes: Node[] = [];
     /** 当前挂着的序列帧建筑实例（`content.seriesPrefab` 实例化而来，父节点 = `Icon`）。 */
     private seriesNode: Node | null = null;
     /** 已实例化的预制体来源（判「要不要重建」用；与 `seriesNode` 同生共死）。 */
@@ -471,7 +488,7 @@ export class TerritoryStationView extends Component {
         this.applyLevelBubblePosition();
     }
 
-    /** 引导抖动：关卡编号气泡的缩放（未通过关卡那一档）。 */
+    /** 引导抖动：关卡编号气泡的缩放（未通过关卡那一档）。传的是**相对**倍数，1 = 常驻档。 */
     setGuideBubbleScale(scale: number): void {
         if (this.isDisposed) return;
         const next = Number.isFinite(scale) && scale > 0 ? scale : 1;
@@ -480,9 +497,11 @@ export class TerritoryStationView extends Component {
         if (!node || !node.isValid) return;
         if (this.guideBubbleScale === next) return;
         this.guideBubbleScale = next;
+        // 真实缩放 = 抖动系数 × 常驻档 0.9：不乘的话「引导结束传 1」会把整体缩放冲回 1（气泡变大一圈）。
+        const target = next * TERRITORY_PVP_BUBBLE_SCALE;
         const current = node.scale;
-        if (current && current.x === next && current.y === next) return;
-        node.setScale(next, next, 1);
+        if (current && current.x === target && current.y === target) return;
+        node.setScale(target, target, 1);
     }
 
     /** 引导抖动：固定格宝箱的原地跳（只走 Y，见 `model/TerritoryGuideShake`）。 */
@@ -521,7 +540,7 @@ export class TerritoryStationView extends Component {
         }
         for (const opacity of this.spawnOpacities) {
             if (opacity.isValid === false) continue;
-            if (opacity.opacity !== target) opacity.opacity = target;
+            opacity.opacity = target;
         }
     }
 
@@ -531,8 +550,7 @@ export class TerritoryStationView extends Component {
             ? this.iconOpacity
             : (this.iconSprite.node.getComponent(UIOpacity) ?? this.iconSprite.node.addComponent(UIOpacity));
         const raw = Number.isFinite(value) ? value : 1;
-        const target = Math.round((raw > 1 ? 1 : raw < 0 ? 0 : raw) * 255);
-        if (opacity.opacity !== target) opacity.opacity = target;
+        opacity.opacity = Math.round((raw > 1 ? 1 : raw < 0 ? 0 : raw) * 255);
     }
 
     /** 「银币图标 + 数字」的生成缩放（`0 ~ 1.15 ~ 1`，见 `view/TerritoryUnlockTransition`）。 */
@@ -544,7 +562,7 @@ export class TerritoryStationView extends Component {
         if (!this.conditionMode) return;
         this.applyCaptionScale(this.captionSprite.node, CONDITION_ICON_SCALE * next);
         this.applyCaptionScale(this.captionLabel.node, CONDITION_VALUE_SCALE * next);
-        // 宝箱图标同属这块条件标注 ⇒ 一起"生成"，基准缩放是 0.95（不是 1）。
+        // 宝箱图标同属这块条件标注 ⇒ 一起"生成"，基准缩放是 0.665（不是 1）。
         if (this.conditionChestSprite?.node) {
             this.applyCaptionScale(this.conditionChestSprite.node, TERRITORY_CONDITION_CHEST_SCALE * next);
         }
@@ -597,6 +615,8 @@ export class TerritoryStationView extends Component {
             this.mapY + this.guideShiftY + offsets.icon.y - shiftY + anchorLiftY + iconLiftY,
             this.mapZ + offsets.icon.z,
         );
+        // 散落树丛的局部坐标是「地图像素 ÷ 本帧归一系数」⇒ 归一系数变了必须重算一次，
+        // 否则换帧（池化复用）后整丛树会偏出去半个格。这一笔在 `applyIconScale` 里统一做。
     }
 
     /** 写 `Icon` 的基准缩放（`applyIconPlacement` 的唯一出口，与它的位置写入同源）。 */
@@ -637,6 +657,8 @@ export class TerritoryStationView extends Component {
     private applyIconScale(scale: number): void {
         this.iconBaseScale = scale;
         this.writeIconScale();
+        // 散落树丛的局部坐标 = 地图像素 ÷ 归一系数 ⇒ 系数一改就要重摆（见 `layoutScatter`）。
+        this.layoutScatter();
     }
 
     /** 把「基准缩放 × 抖动因子」写进 `Icon` 节点（唯一落到引擎的出口）。 */
@@ -650,6 +672,89 @@ export class TerritoryStationView extends Component {
         const current = node.scale;
         if (current && current.x === scaleX && current.y === scaleY) return;
         node.setScale(scaleX, scaleY, 1);
+    }
+
+    /**
+     * 装饰树的「格内散落」（`69010~69013`，见 `model/TerritoryDecorationScatter`）：
+     * `1~3` 棵克隆挂在 `Icon` 之下，按数组下标排子序（0 = y 最大、**最先画**）。
+     *
+     * 为什么挂在 `Icon` 下、而不是另起一层：位置 / 归一缩放 / 生成淡入 / 生成抖动 /
+     * 点击抖动都是 `Icon` 上**既有**的通道，子节点天生跟着走；另起一层就得把这些通道
+     * 逐条再抄一遍（必然漏一条，表现为「树不跟着晃」或「淡入时树先亮一帧」）。
+     *
+     * 🔴 散落模式下 `Icon` 自己那张 `Sprite` 要关掉：它只当**几何尺子**
+     * （`applyIconPlacement` 读它的帧算归一系数、气泡读它的帧估高），
+     * 不关就会多出一棵「正好压在格心」的树 —— 数量读数永远多一颗。
+     */
+    private applyScatter(content: ITerritoryStationRender): void {
+        const trees = content.scatter ?? EMPTY_SCATTER;
+        const frame = content.icon;
+        const scattered = trees.length > 0 && frame !== null;
+        this.scatterTrees = scattered ? trees : EMPTY_SCATTER;
+        // `setIcon` 已经把 `enabled` 写成「有帧就亮 / 挂了序列帧实例就灭」——
+        // 这里只补散落那一支，非散落格逐字维持它的结论。
+        // 🔴 判据要读**当前 SpriteFrame**，不能读 `content.icon`：银币宝箱退场时
+        // `content.icon` 已是 `null`、而 `SpriteFrame` 是那一帧快照（见 `silverChestPopFrame`），
+        // 读 `content.icon` 会把正在演的退场动画当场掐掉。
+        const wantEnabled = this.iconSprite.spriteFrame !== null && this.seriesNode === null && !scattered;
+        this.iconSprite.enabled = wantEnabled;
+        const size = this.iconTransform.contentSize;
+        for (let index = 0; index < this.scatterTrees.length; index += 1) {
+            const node = this.scatterNodes[index] ?? this.createScatterNode(index);
+            const sprite = node.getComponent(Sprite);
+            if (sprite) sprite.spriteFrame = frame;
+            // 尺寸照抄 `Icon`：同一张帧、同样的像素映射 ⇒ 局部缩放 1 就等于父节点那张图的可见尺寸。
+            const own = node.getComponent(UITransform);
+            if (own) own.setContentSize(size.width, size.height);
+            // 子序 = 绘制顺序：模型已按「y 大的先画」排好，这里只照抄下标。
+            node.setSiblingIndex(index);
+            node.active = true;
+        }
+        for (let index = this.scatterTrees.length; index < this.scatterNodes.length; index += 1) {
+            const stale = this.scatterNodes[index];
+            if (stale) stale.active = false;
+        }
+        this.layoutScatter();
+    }
+
+    /** 把树丛摆到 `Icon` 的局部坐标（`地图像素 ÷ 归一系数`），尺寸走每棵自己的倍率。 */
+    private layoutScatter(): void {
+        const trees = this.scatterTrees;
+        if (trees.length === 0) return;
+        const scale = this.iconBaseScale > 0 ? this.iconBaseScale : 1;
+        for (let index = 0; index < trees.length; index += 1) {
+            const node = this.scatterNodes[index];
+            if (!node || !node.isValid) continue;
+            const tree = trees[index];
+            // 父节点带着归一缩放，子节点的**局部**位移要先除掉它，屏上才是「地图 px」。
+            const x = tree.x / scale;
+            const y = tree.y / scale;
+            const position = node.position;
+            if (!position || position.x !== x || position.y !== y || position.z !== 0) node.setPosition(x, y, 0);
+            const current = node.scale;
+            if (!current || current.x !== tree.scale || current.y !== tree.scale) {
+                node.setScale(tree.scale, tree.scale, 1);
+            }
+        }
+    }
+
+    /** 建一棵散落树（`Icon` 的子节点）：只带 `UITransform` + `Sprite`，帧 / 落点每帧覆盖。 */
+    private createScatterNode(index: number): Node {
+        const host = this.iconSprite.node;
+        const node = new Node(`TreeScatter${index}`);
+        // 自建节点必须继承 layer，否则相机不渲染（整棵树静默不见，零报错）。
+        node.layer = host.layer;
+        // 锚点不写：`UITransform` 默认就是 0.5 / 0.5，与 prefab 的 `Icon` 一致。
+        const transform = node.addComponent(UITransform);
+        const size = this.iconTransform.contentSize;
+        transform.setContentSize(size.width, size.height);
+        const sprite = node.addComponent(Sprite);
+        // 与 prefab 的 `Icon` 一致：CUSTOM（尺寸听 `UITransform` 的）+ SIMPLE。
+        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        sprite.type = Sprite.Type.SIMPLE;
+        node.setParent(host);
+        this.scatterNodes[index] = node;
+        return node;
     }
 
     /** 登记一次建筑生成抖动 */
@@ -745,7 +850,8 @@ export class TerritoryStationView extends Component {
         this.refreshCaptionTextLayout();
         const valueWidth = this.readConditionValueWidth() * CONDITION_VALUE_SCALE;
         const total = iconWidth + CONDITION_GAP + valueWidth;
-        // 有宝箱图标 ⇒ 两行（宝箱在上、价格行在下）合成一块、整块在格心居中；
+        // 有宝箱图标 ⇒ 两行（宝箱在上、价格行在下）合成一块、整块绕「格心 + 上抬量」居中；
+        // 宝箱的显示高先乘 `TERRITORY_CONDITION_CHEST_SCALE`（0.665）再进排版。
         const chestHeight = this.conditionChestHeight > 0
             ? this.conditionChestHeight * TERRITORY_CONDITION_CHEST_SCALE
             : 0;
@@ -806,7 +912,7 @@ export class TerritoryStationView extends Component {
 
     private hideConditionChest(): void {
         const chestNode = this.conditionChestSprite?.node;
-        if (chestNode && chestNode.active) chestNode.active = false;
+        if (chestNode) chestNode.active = false;
         this.conditionChestHeight = 0;
     }
 
@@ -829,9 +935,8 @@ export class TerritoryStationView extends Component {
             this.hideConditionChest();
             return;
         }
-        if (sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
-        const current = transform.contentSize;
-        if (current.width !== width || current.height !== height) transform.setContentSize(width, height);
+        sprite.spriteFrame = frame;
+        transform.setContentSize(width, height);
         sprite.node.active = true;
         this.conditionChestHeight = height;
     }
@@ -877,28 +982,27 @@ export class TerritoryStationView extends Component {
             this.tapBubbleText = tapBubbleText;
             this.tapBubbleElapsed = -1;
         }
-        if (this.iconSprite.node.active === isHidden) this.iconSprite.node.active = !isHidden;
+        this.iconSprite.node.active = !isHidden;
         // 换帧后必须重算：不同建筑的 trim 偏移与画布尺寸都不同（见 applyIconPlacement）
         this.applyIconPlacement();
+        // 装饰树「格内散落」：接在 `applyIconPlacement` 之后 —— 局部落点要读刚算好的归一系数。
+        this.applyScatter(content);
         // 巡逻宝箱 3/4 级序列帧光环：排在 `applyIconPlacement` 之后 —— 它的缩放与落点要读
         this.applyChestAura(this.iconSprite.spriteFrame !== null ? content.auraPrefab ?? null : null);
-        if (!this.iconSprite.color.equals(Color.WHITE)) this.iconSprite.color = Color.WHITE;
+        this.iconSprite.color = Color.WHITE;
         const captionFrame = isCondition ? content.conditionIcon ?? null : this.defaultCaptionFrame;
-        if (this.captionSprite.spriteFrame !== captionFrame) this.captionSprite.spriteFrame = captionFrame;
+        this.captionSprite.spriteFrame = captionFrame;
         this.captionSprite.enabled = captionFrame !== null;
         this.captionSprite.node.active = !isHidden && !isLoading && isCondition && captionFrame !== null;
-        const captionType = isCondition ? Sprite.Type.SIMPLE : this.defaultCaptionType;
-        if (this.captionSprite.type !== captionType) this.captionSprite.type = captionType;
-        const captionTint = isCondition ? Color.WHITE : content.tint;
-        if (!this.captionSprite.color.equals(captionTint)) this.captionSprite.color = captionTint;
+        this.captionSprite.type = isCondition ? Sprite.Type.SIMPLE : this.defaultCaptionType;
+        this.captionSprite.color = isCondition ? Color.WHITE : content.tint;
         // 顺序有讲究：先写字符串，再排布 —— 条件格的位置是按实测文本宽算出来的
-        if (this.captionLabel.string !== content.caption) this.captionLabel.string = content.caption;
+        this.captionLabel.string = content.caption;
         // 宝箱图标：只有「固定宝箱格 + 可激活」才有图 ⇒ 必须先落帧 / 量高
         this.applyConditionChest(content.conditionChestIcon ?? null, isCondition && !isHidden && !isLoading);
         this.applyCaptionPlacement();
         this.captionLabel.node.active = !isHidden && !isLoading && isCondition;
-        const textColor = isCondition ? content.conditionTextColor ?? defaultTextColor : defaultTextColor;
-        if (!this.captionLabel.color.equals(textColor)) this.captionLabel.color = textColor;
+        this.captionLabel.color = isCondition ? content.conditionTextColor ?? defaultTextColor : defaultTextColor;
         this.renderLevelBubble(content);
         // 装饰格（木马玩具）本来没有业务可派发 ⇒ `interactive = false`；点播是纯表现
         this.button.interactable = (content.interactive || this.seriesTapLoops > 0 || this.tapBubbleText !== '')
@@ -955,9 +1059,8 @@ export class TerritoryStationView extends Component {
         // 尺寸与 sprite 类型每帧都对一遍：同一格可能从「编号气泡」变成「PVP 头像气泡」
         this.levelBubbleTransform.setContentSize(bubbleWidth, bubbleHeight);
         // 问号徽标是整张成品图（没有九宫格切边）⇒ `SIMPLE` 按节点尺寸铺满；
-        const spriteType = pvpBadge ? Sprite.Type.SIMPLE : Sprite.Type.SLICED;
-        if (this.levelBubbleSprite.type !== spriteType) this.levelBubbleSprite.type = spriteType;
-        if (this.levelBubbleSprite.spriteFrame !== frame) this.levelBubbleSprite.spriteFrame = frame;
+        this.levelBubbleSprite.type = pvpBadge ? Sprite.Type.SIMPLE : Sprite.Type.SLICED;
+        this.levelBubbleSprite.spriteFrame = frame;
         // 头像气泡 / 问号徽标的编号文字 Label 藏掉，头像气泡的等级数字走 prefab 里那颗 11 号角标字。
         this.badgeLabel.string = portrait || pvpBadge ? '' : text;
         this.levelBubbleLevelLabel.string = portrait && portraitLevel > 0 ? String(portraitLevel) : '';
@@ -1014,12 +1117,12 @@ export class TerritoryStationView extends Component {
     private renderChestBubble(
         frame: SpriteFrame | null, icon: SpriteFrame | null, text: string, textColor: Color | null,
     ): void {
-        if (frame && this.chestBubbleSprite.spriteFrame !== frame) this.chestBubbleSprite.spriteFrame = frame;
-        if (icon && this.chestBubbleIconSprite.spriteFrame !== icon) this.chestBubbleIconSprite.spriteFrame = icon;
-        if (this.chestBubbleLabel.string !== text) this.chestBubbleLabel.string = text;
+        if (frame) this.chestBubbleSprite.spriteFrame = frame;
+        if (icon) this.chestBubbleIconSprite.spriteFrame = icon;
+        this.chestBubbleLabel.string = text;
         // 覆盖色（体力不足的随机条件红）只在这一帧生效，下一帧换格必须写回 prefab 原色。
         const color = textColor ?? this.defaultChestBubbleTextColor;
-        if (color && !this.chestBubbleLabel.color.equals(color)) this.chestBubbleLabel.color = color;
+        if (color) this.chestBubbleLabel.color = color;
         this.applyLevelBubblePosition();
     }
 
@@ -1053,17 +1156,17 @@ export class TerritoryStationView extends Component {
         // 层级顺序由 prefab 的兄弟顺序决定：黄底框 → 头像 → 等级角标 → 角标字 → 编号文字。
         const plate = this.levelBubbleAvatarFrameSprite;
         plate.node.active = isPortrait && avatarFrame !== null;
-        if (avatarFrame && plate.spriteFrame !== avatarFrame) plate.spriteFrame = avatarFrame;
+        if (avatarFrame) plate.spriteFrame = avatarFrame;
         const levelBadge = this.levelBubbleLevelBadgeSprite;
         levelBadge.node.active = isPortrait && levelFrame !== null && level > 0;
-        if (levelFrame && levelBadge.spriteFrame !== levelFrame) levelBadge.spriteFrame = levelFrame;
+        if (levelFrame) levelBadge.spriteFrame = levelFrame;
         const icon = this.levelBubbleIconSprite;
         if (!iconFrame) {
             icon.node.active = false;
             this.badgeLabel.node.setPosition(0, MAP_MARKER_BADGE_TEXT_Y, 0);
             return;
         }
-        if (icon.spriteFrame !== iconFrame) icon.spriteFrame = iconFrame;
+        icon.spriteFrame = iconFrame;
         icon.node.active = true;
         const iconSize = pvpBadge ? TERRITORY_PVP_CLEAR_BUBBLE_ICON_SIZE
             : isPortrait ? TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE : 0;
@@ -1084,21 +1187,47 @@ export class TerritoryStationView extends Component {
     private applyLevelBubblePosition(): void {
         const offsets = this.localOffsets;
         if (!offsets) return;
-        // BOSS 关承载格（2026-12-07）：这一格没有建筑帧（已让位给 BOSS 待机形象）。
-        // 🔴 字段是「**可见顶端**到格心的距离」（`TerritoryBossGuardView.topOf` 按骨架 artboard
-        // 的 `y / height` 实测，已含原点偏移与描边副本的 1.08），不再除以 2 —— 半高只到胸口，
-        // 气泡会压在 BOSS 身上（12-08 两张用户截图）。见 §150 / §153。
+        const top = this.mapY + this.guideShiftY + this.modelTopOffset();
+        // BOSS 关承载格（2026-12-07）：这一格没有建筑帧（已让位给 BOSS 待机形象），
+        // 横坐标取格心（不叠 `Icon` 的 x 偏移）。
+        // 🔴 `levelBubbleAnchorHeight` 是「**可见顶端**到格心的距离」（`TerritoryBossGuardView.topOf`
+        // 按骨架 artboard 的 `y / height` 实测，已含原点偏移与描边副本的 1.08），不再除以 2 ——
+        // 半高只到胸口，气泡会压在 BOSS 身上（12-08 两张用户截图）。见 §150 / §153。
         if (this.levelBubbleAnchorHeight > 0) {
             const bossX = this.mapX + this.guideShiftX;
-            const bossTop = this.mapY + this.guideShiftY + this.levelBubbleAnchorHeight;
             // 空隙走 BOSS 档自己的 2px（需求「在模型上方大约 2~3px」）——
             // 不再叠加 `mapMarkerBadgeY` 的默认 3px，否则两处一加就是 5px。
-            this.placeBubble(this.levelBubbleNode, this.levelBubbleTransform, bossX, bossTop, this.mapZ,
+            this.placeBubble(this.levelBubbleNode, this.levelBubbleTransform, bossX, top, this.mapZ,
                 TERRITORY_BOSS_BUBBLE_GAP_PX);
             this.placeBubble(this.chestBubbleNode, this.chestBubbleTransform,
-                bossX + this.chestBubbleShakeX, bossTop, this.mapZ, TERRITORY_BOSS_BUBBLE_GAP_PX);
+                bossX + this.chestBubbleShakeX, top, this.mapZ, TERRITORY_BOSS_BUBBLE_GAP_PX);
             return;
         }
+        const x = this.mapX + this.guideShiftX + offsets.icon.x;
+        const z = this.mapZ + offsets.icon.z;
+        this.placeBubble(this.levelBubbleNode, this.levelBubbleTransform, x, top, z);
+        // 体力气泡多一笔常驻摇晃的横移（`stepChestBubbleShake` 每帧写，静止段是 0）
+        this.placeBubble(this.chestBubbleNode, this.chestBubbleTransform, x + this.chestBubbleShakeX, top, z);
+    }
+
+    /**
+     * **模型可见顶**相对格心的距离（地图像素）。
+     *
+     * 关卡编号气泡、体力气泡、以及徽标层的「解锁条件」气泡**共用这一把尺**
+     * （`TerritoryMapView` 通过它算条件气泡落点）：三处各写一套，改一次模型高度
+     * 就会出现「编号贴着顶、条件气泡悬在半空」。
+     *
+     * 三档来源（与 `applyLevelBubblePosition` 完全同源，2026-12-11 第 186c 批抽出来）：
+     * ① BOSS 承载格 ⇒ `levelBubbleAnchorHeight`（骨架 artboard 实测）；
+     * ② 预告格（`icon: null`）⇒ 虚影帧 `levelBubbleAnchorFrame` 的可见高；
+     * ③ 普通建筑 / 宝箱 ⇒ 自身 `Icon` 帧的可见高（含底部对齐与逐图 `iconLift`）。
+     *
+     * 没有帧（纯锁格 / 提示层）时给 0：气泡就贴格心，不凭空飘 40px。
+     */
+    modelTopOffset(): number {
+        const offsets = this.localOffsets;
+        if (!offsets) return 0;
+        if (this.levelBubbleAnchorHeight > 0) return this.levelBubbleAnchorHeight;
         // 预告格：站点自身没有实心建筑（`icon: null`），改按虚影那张帧算可见高
         const anchorFrame = this.levelBubbleAnchorFrame ?? this.iconSprite.spriteFrame;
         const anchorScale = this.levelBubbleAnchorFrame
@@ -1107,16 +1236,11 @@ export class TerritoryStationView extends Component {
             ? anchorFrame.rect.height * this.iconTransform.contentSize.height
                 / anchorFrame.originalSize.height * anchorScale : 0;
         const lift = this.bottomAnchored ? height / 2 - TERRITORY_BOTTOM_ANCHOR_DROP_PX : 0;
-        const x = this.mapX + this.guideShiftX + offsets.icon.x;
         // 逐图微调也要跟着走：建筑整体上移 N px 后，气泡若留在原处会「压顶 / 悬空」。
-        const top = this.mapY + this.guideShiftY + offsets.icon.y + lift + height / 2 + this.iconLift;
-        const z = this.mapZ + offsets.icon.z;
-        this.placeBubble(this.levelBubbleNode, this.levelBubbleTransform, x, top, z);
-        // 体力气泡多一笔常驻摇晃的横移（`stepChestBubbleShake` 每帧写，静止段是 0）
-        this.placeBubble(this.chestBubbleNode, this.chestBubbleTransform, x + this.chestBubbleShakeX, top, z);
+        return offsets.icon.y + lift + height / 2 + this.iconLift;
     }
 
-    /** 按底图高度把气泡中心抬到「可见顶 + 半高 + 空隙」（空隙缺省 3px）。 */
+    /** 按底图高度把气泡中心抬到「可见顶 + 可见半高 + 空隙」（空隙缺省 3px）。 */
     private placeBubble(
         node: Node,
         transform: UITransform,
@@ -1125,8 +1249,11 @@ export class TerritoryStationView extends Component {
         z: number,
         gap = MAP_MARKER_BADGE_GAP_PX,
     ): void {
-        const bubbleHeight = transform.contentSize.height > 0
-            ? transform.contentSize.height : MAP_MARKER_BUBBLE_HEIGHT;
+        // 🔴 缩放过的气泡（`TERRITORY_PVP_BUBBLE_SCALE` / 引导抖动）contentSize 还是原尺寸，
+        // 可见高必须按实际缩放算：否则 0.9 那一档被当成 103 高 ⇒ 气泡比建筑多悬 5px。
+        const scaleY = node.scale && node.scale.y > 0 ? node.scale.y : 1;
+        const bubbleHeight = (transform.contentSize.height > 0
+            ? transform.contentSize.height : MAP_MARKER_BUBBLE_HEIGHT) * scaleY;
         const y = mapMarkerBadgeY(top, bubbleHeight, gap);
         const pos = node.position;
         if (pos && pos.x === x && pos.y === y && pos.z === z) return;
@@ -1242,7 +1369,7 @@ export class TerritoryStationView extends Component {
     }
 
     private setIcon(frame: SpriteFrame | null): void {
-        if (this.iconSprite.spriteFrame !== frame) this.iconSprite.spriteFrame = frame;
+        this.iconSprite.spriteFrame = frame;
         // 序列帧建筑在位时 `Icon` 只当几何尺子用（`applyIconPlacement` 读它的帧算缩放 / 偏移）
         this.iconSprite.enabled = frame !== null && this.seriesNode === null;
     }
@@ -1270,8 +1397,7 @@ export class TerritoryStationView extends Component {
             node.setPosition(0, this.seriesBottomLift(node), 0);
             // 生成淡入只作用在 `Icon` 这一层（`setSpawnOpacity` 逐个节点写 `UIOpacity`）⇒
             const opacity = node.getComponent(UIOpacity) ?? node.addComponent(UIOpacity);
-            const target = Math.round(this.spawnOpacity * 255);
-            if (opacity.opacity !== target) opacity.opacity = target;
+            opacity.opacity = Math.round(this.spawnOpacity * 255);
             this.seriesNode = node;
             this.seriesSource = prefab;
             this.spawnOpacities = null;
@@ -1299,8 +1425,7 @@ export class TerritoryStationView extends Component {
         node.setScale(pose.scaleX, pose.scaleY, 1);
         // 生成淡入逐个节点写 `UIOpacity` ⇒ 实例自带一颗并补上当前进度，免得先以全不透明闪一帧。
         const opacity = node.getComponent(UIOpacity) ?? node.addComponent(UIOpacity);
-        const target = Math.round(this.spawnOpacity * 255);
-        if (opacity.opacity !== target) opacity.opacity = target;
+        opacity.opacity = Math.round(this.spawnOpacity * 255);
         this.auraNode = node;
         this.auraSource = prefab;
         this.spawnOpacities = null;
@@ -1377,6 +1502,10 @@ export class TerritoryStationView extends Component {
         this.tapShakeElapsed = -1;
         this.tapShakeOffsetX = 0;
         this.spawnOpacities = null;
+        // 散落树丛的克隆节点挂在 `Icon` 之下，会随它一起销毁 ⇒ 这里只清引用与口径，
+        // 免得下一次复用这颗视图时 `layoutScatter` 拿旧树去摆已经死掉的节点。
+        this.scatterTrees = EMPTY_SCATTER;
+        this.scatterNodes.length = 0;
         this.site = null;
         this.lastContent = null;
         this.chestHintOffsetY = 0;

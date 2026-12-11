@@ -149,16 +149,12 @@ export class TerritoryHexItem extends Component {
     applyGroundFrame(frame: SpriteFrame | null): void {
         const sprite = this.groundSprite;
         if (!sprite) return;
-        if (sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
+        sprite.spriteFrame = frame;
         sprite.enabled = frame !== null;
-        if (sprite.color && sprite.color !== Color.WHITE && !sprite.color.equals?.(Color.WHITE)) {
-            sprite.color = Color.WHITE;
-        }
+        sprite.color = Color.WHITE;
         const size = frame?.originalSize;
         const width = size && size.width > 0 ? size.width : HEX_GRID_IMAGE_WIDTH;
         const height = size && size.height > 0 ? size.height : HEX_GRID_IMAGE_HEIGHT;
-        const current = this.groundTransform.contentSize;
-        if (current.width === width && current.height === height) return;
         this.groundTransform.setContentSize(width, height);
     }
 
@@ -167,28 +163,26 @@ export class TerritoryHexItem extends Component {
         const sprite = this.frameSprite;
         if (!sprite) return;
         const visible = frame !== null;
-        if (sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
+        sprite.spriteFrame = frame;
         sprite.enabled = visible;
-        if (this.frameNode.active !== visible) this.frameNode.active = visible;
+        this.frameNode.active = visible;
         if (!frame) return;
         const size = frame.originalSize;
         const width = size && size.width > 0 ? size.width : HEX_GRID_FACE_WIDTH;
         const height = size && size.height > 0 ? size.height : HEX_GRID_FACE_HEIGHT;
-        const current = this.frameTransform.contentSize;
-        if (current.width === width && current.height === height) return;
         this.frameTransform.setContentSize(width, height);
     }
 
     /** 控制地皮精灵开关（幂等；换色期间隐藏格根地皮避免垫底闪烁）。 */
     setGroundVisible(visible: boolean): void {
         const sprite = this.groundSprite;
-        if (sprite && sprite.isValid !== false && sprite.enabled !== visible) sprite.enabled = visible;
+        if (sprite && sprite.isValid !== false) sprite.enabled = visible;
     }
 
     /** 仅切换地皮精灵帧（翻格换脸/收口使用，不改尺寸）。 */
     setGroundSpriteFrame(frame: SpriteFrame | null): void {
         const sprite = this.groundSprite;
-        if (sprite && sprite.isValid !== false && sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
+        if (sprite && sprite.isValid !== false) sprite.spriteFrame = frame;
     }
 
     /** 绑定地皮自定义材质（翻格碎裂着色器使用）。 */
@@ -250,9 +244,9 @@ export class TerritoryHexItem extends Component {
         const reveal = this.revealSprite;
         if (!reveal || !reveal.node || reveal.node.isValid === false) return;
         const visible = scale > 0;
-        if (reveal.node.active !== visible) reveal.node.active = visible;
+        reveal.node.active = visible;
         if (!visible) return;
-        if (frame && reveal.spriteFrame !== frame) reveal.spriteFrame = frame;
+        if (frame) reveal.spriteFrame = frame;
         if (reveal.node.scale.x !== scale) reveal.node.setScale(scale, scale, 1);
     }
 
@@ -260,7 +254,7 @@ export class TerritoryHexItem extends Component {
     hideRevealVisual(): void {
         const reveal = this.revealSprite;
         if (!reveal || !reveal.node || reveal.node.isValid === false) return;
-        if (reveal.node.active) reveal.node.active = false;
+        reveal.node.active = false;
         if (reveal.node.scale.x !== 1 || reveal.node.scale.y !== 1) reveal.node.setScale(1, 1, 1);
     }
 
@@ -273,8 +267,8 @@ export class TerritoryHexItem extends Component {
         this.recolorOldSprite = oldSprite;
         this.recolorNewOpacity = newSprite.node.getComponent(UIOpacity) ?? newSprite.node.addComponent(UIOpacity);
         this.recolorOldOpacity = oldSprite.node.getComponent(UIOpacity) ?? oldSprite.node.addComponent(UIOpacity);
-        if (oldSprite.spriteFrame !== from) oldSprite.spriteFrame = from;
-        if (newSprite.spriteFrame !== to) newSprite.spriteFrame = to;
+        oldSprite.spriteFrame = from;
+        newSprite.spriteFrame = to;
         return true;
     }
 
@@ -289,8 +283,8 @@ export class TerritoryHexItem extends Component {
     settleRecolor(toFrame: SpriteFrame): void {
         const ground = this.groundSprite;
         if (ground?.isValid !== false && ground) {
-            if (ground.spriteFrame !== toFrame) ground.spriteFrame = toFrame;
-            if (!ground.enabled) ground.enabled = true;
+            ground.spriteFrame = toFrame;
+            ground.enabled = true;
         }
         this.hideOverlayPose(this.recolorOldSprite?.node ?? null, this.recolorOldOpacity);
         this.hideOverlayPose(this.recolorNewSprite?.node ?? null, this.recolorNewOpacity);
@@ -302,8 +296,7 @@ export class TerritoryHexItem extends Component {
         if (!node || node.isValid === false) return;
         if (node.scale.x !== scale || node.scale.y !== scale) node.setScale(scale, scale, 1);
         const target = this.ensureGroundOpacity();
-        const byte = Math.round(opacity * 255);
-        if (target && target.opacity !== byte) target.opacity = byte;
+        if (target) target.opacity = Math.round(opacity * 255);
     }
 
     /** 生成动画收口：整格缩放置回 1、透明度置满。 */
@@ -313,7 +306,7 @@ export class TerritoryHexItem extends Component {
             node.setScale(1, 1, 1);
         }
         const target = this.groundOpacity;
-        if (target && target.isValid !== false && target.opacity !== 255) target.opacity = 255;
+        if (target && target.isValid !== false) target.opacity = 255;
     }
 
     private ensureGroundOpacity(): UIOpacity | null {
@@ -343,17 +336,16 @@ export class TerritoryHexItem extends Component {
     private applyOverlayPose(node: Node | null, opacity: UIOpacity | null, scale: number, alpha: number): void {
         if (!node || node.isValid === false || !opacity || opacity.isValid === false) return;
         const visible = alpha > 0.004;
-        if (node.active !== visible) node.active = visible;
+        node.active = visible;
         if (node.scale.x !== scale || node.scale.y !== scale) node.setScale(scale, scale, 1);
-        const value = visible ? Math.round(Math.min(1, alpha) * 255) : 0;
-        if (opacity.opacity !== value) opacity.opacity = value;
+        opacity.opacity = visible ? Math.round(Math.min(1, alpha) * 255) : 0;
     }
 
     private hideOverlayPose(node: Node | null, opacity: UIOpacity | null): void {
         if (node && node.isValid !== false) {
-            if (node.active) node.active = false;
+            node.active = false;
             if (node.scale.x !== 1 || node.scale.y !== 1) node.setScale(1, 1, 1);
         }
-        if (opacity && opacity.isValid !== false && opacity.opacity !== 255) opacity.opacity = 255;
+        if (opacity && opacity.isValid !== false) opacity.opacity = 255;
     }
 }

@@ -3,7 +3,6 @@ import { createRoutedSpriteFrameCache } from '../common/SpriteFrameCache';
 import {
     CARD_DETAIL_ART_ROOT,
     CARD_HEAD_ART_ROOT,
-    COMMON_ART_ROOT,
     FRAME_ART_ROOT,
     SKILL_ICON_ART_ROOT,
 } from '../ArtPaths';
@@ -37,11 +36,6 @@ export function loadCardHeroArt(name: string): Promise<SpriteFrame | null> {
 /** 布阵卡池卡框（`image/frame`）：`common_img_pzk_01..04`。 */
 export function loadFrameArt(name: string): Promise<SpriteFrame | null> {
     return loadArt(name, FRAME_ART_ROOT);
-}
-
-/** 通用底图 / 按钮（`image/common`）：`bg_04`、`bg_05`、`title_01`、`anniu_0*`。 */
-export function loadCommonArt(name: string): Promise<SpriteFrame | null> {
-    return loadArt(name, COMMON_ART_ROOT);
 }
 
 /**

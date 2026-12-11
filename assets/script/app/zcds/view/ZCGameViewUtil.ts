@@ -197,8 +197,7 @@ export function updateHealthBar(bar: ProgressBar | null, hp: number, maxHp: numb
     const valid = Number.isFinite(maxHp) && maxHp > 0;
     bar.node.active = valid;
     bar.progress = healthBarRatio(hp, maxHp);
-    // 同帧每个单位/地块都会走到这里，只在阵营真的变了时才写 spriteFrame。
-    if (bar.barSprite && bar.barSprite.spriteFrame !== fill) bar.barSprite.spriteFrame = fill;
+    if (bar.barSprite) bar.barSprite.spriteFrame = fill;
 }
 
 // 扣血白条：被扣掉的那一段先变白，再从右往左缩没，露出黑色底框（需求）。

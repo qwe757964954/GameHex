@@ -22,7 +22,18 @@
  *
  * 几何全部从**节点尺寸**推导（`UITransform`），不读美术图：按钮换图 / 改尺寸时动效跟着走，
  * 只有圆角半径是需要与美术对齐的那个数（{@link QUICK_FIND_CORNER_RADIUS_PX}）。
+ *
+ * 🔴 **圆角边界的弧长几何已抽到 `core/math/RoundedRectPath`**（2026-12-10 第 174 批：主线任务入口
+ * 的绿色绕边流光要同一套算法）。这里只剩「快速寻敌」自己的观感参数（长度 / 周期 / 线宽 / 配色），
+ * 周长与走点一律转发；改算法只改 core 那一份，两处同时生效。
  */
+import {
+    roundedRectCapPath,
+    roundedRectHalfHeightAt,
+    roundedRectOf,
+    roundedRectPerimeter,
+    roundedRectPointAt,
+} from '../../core/math/RoundedRectPath';
 
 /**
  * 按钮圆角半径（逻辑 px）—— 与 `image/main/city/btn_quick_fight.png` 对齐。
@@ -193,31 +204,12 @@ function clamp01(value: number): number {
  * 而不是 `NaN` 坐标（`moveTo(NaN)` 会让整条 Graphics 不渲染，且控制台零报错）。
  */
 export function quickFindRimRect(width: number, height: number, inset: number): IQuickFindRect {
-    const w = Number.isFinite(width) && width > 0 ? width : 2;
-    const h = Number.isFinite(height) && height > 0 ? height : 2;
-    const pad = Number.isFinite(inset) && inset > 0 ? inset : 0;
-    const halfWidth = Math.max(0.5, w / 2 - pad);
-    const halfHeight = Math.max(0.5, h / 2 - pad);
-    const radius = Math.max(0, Math.min(QUICK_FIND_CORNER_RADIUS_PX - pad, halfWidth * 0.5, halfHeight * 0.5));
-    return { halfWidth, halfHeight, radius };
-}
-
-/** 九段（顶半 → 右上弧 → 右 → 右下弧 → 底 → 左下弧 → 左 → 左上弧 → 顶左半）的弧长。 */
-function quickFindSegments(rect: IQuickFindRect): readonly number[] {
-    const straightX = Math.max(0, rect.halfWidth - rect.radius);
-    const straightY = Math.max(0, rect.halfHeight - rect.radius);
-    const arc = (Math.PI * rect.radius) / 2;
-    return [
-        straightX, arc, straightY * 2, arc, straightX * 2, arc, straightY * 2, arc, straightX,
-    ];
+    return roundedRectOf(width, height, inset, QUICK_FIND_CORNER_RADIUS_PX);
 }
 
 /** 整圈周长（逻辑 px）；流光按它取模，转速才与按钮尺寸无关地均匀。 */
 export function quickFindPerimeterLength(rect: IQuickFindRect): number {
-    const segments = quickFindSegments(rect);
-    let total = 0;
-    for (const length of segments) total += length;
-    return total;
+    return roundedRectPerimeter(rect);
 }
 
 /**
@@ -227,63 +219,7 @@ export function quickFindPerimeterLength(rect: IQuickFindRect): number {
  * 这条方向就是需求里的「顺时针」，也在用例里逐段钉住了。
  */
 export function quickFindPerimeterPoint(arc: number, rect: IQuickFindRect): { x: number; y: number } {
-    const segments = quickFindSegments(rect);
-    let total = 0;
-    for (const length of segments) total += length;
-    if (!(total > 0)) return { x: 0, y: 0 };
-    const distance = Number.isFinite(arc) ? ((arc % total) + total) % total : 0;
-
-    const r = rect.radius;
-    const cx = Math.max(0, rect.halfWidth - r);
-    const cy = Math.max(0, rect.halfHeight - r);
-    let walked = 0;
-    for (let index = 0; index < segments.length; index += 1) {
-        const length = segments[index];
-        if (length <= 0) continue;
-        if (distance > walked + length) {
-            walked += length;
-            continue;
-        }
-        const u = length > 0 ? (distance - walked) / length : 0;
-        switch (index) {
-            // 顶边：中点 → 右上弧起点
-            case 0:
-                return { x: u * cx, y: rect.halfHeight };
-            // 右上弧：φ 从 π/2 收到 0
-            case 1: {
-                const phi = (Math.PI / 2) * (1 - u);
-                return { x: cx + r * Math.cos(phi), y: cy + r * Math.sin(phi) };
-            }
-            // 右边：向下
-            case 2:
-                return { x: rect.halfWidth, y: cy - u * 2 * cy };
-            // 右下弧：φ 从 0 收到 -π/2
-            case 3: {
-                const phi = -(Math.PI / 2) * u;
-                return { x: cx + r * Math.cos(phi), y: -cy + r * Math.sin(phi) };
-            }
-            // 底边：向右 → 左
-            case 4:
-                return { x: cx - u * 2 * cx, y: -rect.halfHeight };
-            // 左下弧：φ 从 -π/2 收到 -π
-            case 5: {
-                const phi = -Math.PI / 2 - (Math.PI / 2) * u;
-                return { x: -cx + r * Math.cos(phi), y: -cy + r * Math.sin(phi) };
-            }
-            // 左边：向上
-            case 6:
-                return { x: -rect.halfWidth, y: -cy + u * 2 * cy };
-            // 左上弧：φ 从 π 收到 π/2
-            case 7: {
-                const phi = Math.PI - (Math.PI / 2) * u;
-                return { x: -cx + r * Math.cos(phi), y: cy + r * Math.sin(phi) };
-            }
-            // 顶边左半：→ 中点
-            default:
-                return { x: -cx + u * cx, y: rect.halfHeight };
-        }
-    }
-    return { x: 0, y: rect.halfHeight };
+    return roundedRectPointAt(arc, rect);
 }
 
 /** 流光头在周长上的位置（弧长 px）；`elapsed` 为负 / 非法 ⇒ 0（从顶部中点起手）。 */
@@ -306,28 +242,11 @@ export function quickFindEdgeAlphaAt(t: number): number {
     return Math.pow(1 - k, 1.35);
 }
 
-/** 头部圆角封口每侧的圆弧切几刀（3 刀 = 每刀 30°，半径 3 时弦高 `r(1−cos15°) ≈ 0.11px`，看不出棱角）。 */
-const EDGE_CAP_ARC_STEPS = 3;
-
 /**
  * 流光**头部封口**的多边形顶点（第 105 批）——「圆角矩形」，`corner = edgeHeadRadiusPx`。
  *
- * ## 为什么必须自己画一块
- *
- * Cocos Creator 3.x 的 `Graphics` **没有 `lineCap` / `lineJoin`**
- * （`temp/declarations/cc.d.ts` 里 grep 不到任何 setter），`stroke()` 的端点永远是 butt。
- * 于是 15px 的亮芯走到头是一堵 15px 宽的平头墙，配上头段那点满亮度，读起来就是「贴了一块方砖」。
- *
- * ## 几何：接在线体的横截面上，往前伸 `2r`
- *
- * 基座两点 `(0, ±宽/2)` 与线体端面**完全重合**，所以线体那两个直角被这块整个盖住
- * （直角落在填充内部，看不见）；往前伸 `2r` 之后，端面只剩 `宽 − 2r` 的直边，两头各收 `r` 的圆角。
- * 15px 的芯 ⇒ 端面 9px 直 + 两侧 3px 圆角，正是用户说的「corner 大约 3」。
- *
- * 只让「封口往前伸」而不是「把线体截短」：截短会让 {@link QUICK_FIND_IDLE.edgeTrailPx} 少几像素
- * （195px 是用户给的数，几何必须准），而往前伸的 2r 只影响端头观感，长度守卫按弦长量，一分不差。
- *
- * 线太细（`宽/2 < r`）时 `r` 收敛到 `宽/2` ⇒ 端面直边收成 0，退化成**半圆头**（用户给的第二选项「圆点」）。
+ * 几何（基座贴线体端面、往前伸 `2r`、线太细则退化成半圆头）全在
+ * {@link roundedRectCapPath}；这里只把「快速寻敌」自己的封口半径传进去。
  *
  * @param head 头部弧长（{@link quickFindEdgeHeadAt} 给的数）
  * @param width 这一遍描边的线宽（外晕 18 / 亮芯 15）
@@ -338,53 +257,7 @@ export function quickFindEdgeCapPath(
     width: number,
     rect: IQuickFindRect,
 ): readonly { x: number; y: number }[] {
-    const w = Number.isFinite(width) && width > 0 ? width : 0;
-    if (!(w > 0)) return [];
-    const r = Math.min(QUICK_FIND_IDLE.edgeHeadRadiusPx, w / 2);
-    if (!(r > 0)) return [];
-    const capLength = r * 2;
-    const straight = capLength - r;
-
-    const tip = quickFindPerimeterPoint(head, rect);
-    const back = quickFindPerimeterPoint(head - 1, rect);
-    let tx = tip.x - back.x;
-    let ty = tip.y - back.y;
-    const length = Math.hypot(tx, ty);
-    if (length > 0) {
-        tx /= length;
-        ty /= length;
-    } else {
-        // 周长退化（尺寸量不到）时的兜底方向：与 {@link quickFindPerimeterPoint} 的兜底一致，朝 +x。
-        tx = 1;
-        ty = 0;
-    }
-    // `n` = 切线左法线；`across` 的正方向就是线体的 +半宽方向。
-    const nx = -ty;
-    const ny = tx;
-    const halfWidth = w / 2;
-
-    const points: { x: number; y: number }[] = [];
-    const push = (along: number, across: number): void => {
-        points.push({ x: tip.x + tx * along + nx * across, y: tip.y + ty * along + ny * across });
-    };
-
-    // ① 基座：与线体端面重合（这两个直角会被线体自己盖住）
-    push(0, -halfWidth);
-    push(0, halfWidth);
-    // ② +半宽那侧直着走到圆角起点
-    push(straight, halfWidth);
-    // ③ 圆角一：圆心 (straight, 半宽 − r)，从侧边转到端面
-    for (let index = 1; index <= EDGE_CAP_ARC_STEPS; index += 1) {
-        const phi = (Math.PI / 2) * (index / EDGE_CAP_ARC_STEPS);
-        push(straight + r * Math.sin(phi), halfWidth - r + r * Math.cos(phi));
-    }
-    // ④ 圆角二：圆心 (straight, −(半宽 − r))，从端面转到侧边
-    for (let index = 0; index <= EDGE_CAP_ARC_STEPS; index += 1) {
-        const phi = (Math.PI / 2) * (index / EDGE_CAP_ARC_STEPS);
-        push(straight + r * Math.cos(phi), -(halfWidth - r) - r * Math.sin(phi));
-    }
-    // ⑤ 收口：最后一个点 (straight, −半宽) 直连回基座 (0, −半宽)。
-    return points;
+    return roundedRectCapPath(head, width, rect, QUICK_FIND_IDLE.edgeHeadRadiusPx);
 }
 
 /**
@@ -431,12 +304,7 @@ export function quickFindSheenBandAlphaAt(u: number): number {
  * 和一次「遮罩与按钮贴图不重合」的风险（按钮图是整幅 274×114，四角本来就是透明的）。
  */
 export function quickFindRectHalfHeight(x: number, rect: IQuickFindRect): number {
-    const ax = Math.abs(Number.isFinite(x) ? x : Number.POSITIVE_INFINITY);
-    const straight = Math.max(0, rect.halfWidth - rect.radius);
-    if (ax <= straight) return rect.halfHeight;
-    const dx = ax - straight;
-    if (dx >= rect.radius) return 0;
-    return rect.halfHeight - rect.radius + Math.sqrt(Math.max(0, rect.radius * rect.radius - dx * dx));
+    return roundedRectHalfHeightAt(x, rect);
 }
 
 /**

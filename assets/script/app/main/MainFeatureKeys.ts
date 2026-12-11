@@ -52,11 +52,7 @@ export const FEATURE_URL = {
 export type FeatureKey = keyof typeof FEATURE_URL;
 
 /**
- * 挑战页（`ui/adventure/AdventurePage`）五张卡片 → 功能键，**顺序与 `Cards` 子节点顺序一致**。
- *
- * 页面按 `cards.indexOf(card)` 派发点击，所以这里的下标就是点击下标；改 prefab 卡片顺序必须同步改这里，
- * 否则会出现「点体力领取、弹的是排位赛的提示」。`tests/adventure-entry-lock.test.ts` 会拿 prefab 的
- * 卡片标题顺序跟这张表对一遍，改错顺序会直接红。
+ * 挑战页（`ui/adventure/AdventurePage`）五张卡片的功能键列表，与 prefab 内各 `AdventureCard.featureUrl` 对应。
  */
 export const ADVENTURE_CARD_FEATURE_URLS: readonly string[] = Object.freeze([
     FEATURE_URL.DungeonEquip,

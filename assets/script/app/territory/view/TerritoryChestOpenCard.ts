@@ -64,7 +64,7 @@ export class TerritoryChestOpenCard extends Component {
     applyGlowFrame(frame: SpriteFrame | null): void {
         const glow = this.glow;
         if (!frame || !frame.isValid || !glow || !glow.isValid) return;
-        if (glow.spriteFrame !== frame) glow.spriteFrame = frame;
+        glow.spriteFrame = frame;
     }
 
     /**

@@ -56,7 +56,15 @@ export function redDotIconSize(key: RedDotArtKey): readonly [number, number] {
 /** 动画名就长这样，别「修正」它：写成 `animation` 会静默不播。 */
 export const RED_DOT_SPINE_ANIMATION = 'anmation';
 
+/** 普通红点 spine 的骨架自然尺寸（图集 region 55×64 × 骨骼 scale 0.6）。 */
+export const RED_DOT_SPINE_SIZE = Object.freeze({ width: 33, height: 38.4 });
+
 const frameCache = createRoutedSpriteFrameCache('RedDot');
+
+/** 同步查看已缓存的红点静态图（未加载返回 `null`）。 */
+export function peekRedDotFrame(key: RedDotArtKey): SpriteFrame | null {
+    return frameCache.peek(redDotArtPath(key));
+}
 
 export function loadRedDotFrame(key: RedDotArtKey): Promise<SpriteFrame | null> {
     return frameCache.load(redDotArtPath(key));

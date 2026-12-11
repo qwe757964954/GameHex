@@ -174,7 +174,7 @@ export class TerritoryChestView extends Component {
         this.catchX = 0;
         this.catchY = this.size.height / 2 - this.catchTopInset;
         this.settleBar = this.resolveSettleBar();
-        if (this.node.active) this.node.active = false;
+        this.node.active = false;
     }
 
     /** 注入宝箱美术（页面在资源就绪后调一次）。 */
@@ -284,7 +284,7 @@ export class TerritoryChestView extends Component {
         this.flyStartFired = false;
         this.node.active = true;
         this.applyChestFrames();
-        if (this.chest.active !== true) this.chest.active = true;
+        this.chest.active = true;
         this.apply(0);
     }
 
@@ -293,7 +293,7 @@ export class TerritoryChestView extends Component {
         this.elapsed = -1;
         this.onDone = null;
         this.flyStartFired = false;
-        if (this.node && this.node.isValid !== false && this.node.active) this.node.active = false;
+        if (this.node && this.node.isValid !== false) this.node.active = false;
         for (const slot of this.fountainSlots) slot.hide();
         for (const slot of this.flySlots) slot.hide();
         // 地图侧必须还原：中途打断时镜头还怼着、地图还是放大 + 平移过的，不还原就"定住了"。
@@ -376,8 +376,7 @@ export class TerritoryChestView extends Component {
         this.chest.active = fx.visible;
         if (!fx.visible) return;
         // 收尾时宝箱与光效一起淡 —— 不是 `stop()` 里一刀切掉（那样会「啪」地消失）。
-        const alpha = Math.round(Math.max(0, Math.min(1, this.tailFade)) * 255);
-        if (this.chestOpacity.opacity !== alpha) this.chestOpacity.opacity = alpha;
+        this.chestOpacity.opacity = Math.round(Math.max(0, Math.min(1, this.tailFade)) * 255);
         // 落位补偿按当前缩放乘一次：让「可见区中心」恒在 origin 上 ⇒
         this.chest.setPosition(
             this.origin.x + this.chestAnchorX * fx.scale,

@@ -1,0 +1,687 @@
+﻿import type { ZCBattleStart } from '../../battle/BattleStartModel';
+import type { IBattleStartRequest } from '../../battle/BattleStartService';
+import { EventMgr } from '../../../framework/event/EventMgr';
+import type { ConfigService } from '../../../core/config/ConfigService';
+import { HEAD_TABLE, ICON_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../../core/config/TableNames';
+import { createHeadArtResolver, EMPTY_HEAD_ART } from '../../HeadArtModel';
+import type { HeadArtResolver, HeadRow, IconRow } from '../../HeadArtModel';
+import { CmdRankMatchReportType } from '../../generated/netProto/CmdInterface';
+import { ScopedRequestStatus } from '../../net/RequestGuard';
+import {
+    RankMatchModel,
+    rankMatchApplyFormalUnlock,
+    rankMatchApplyGradeUp,
+    rankMatchEvaluateChallenge,
+    rankMatchEvaluateRefresh,
+    rankMatchFindRewardTier,
+    rankMatchFormatAmount,
+    rankMatchFormatClock,
+    rankMatchFormatDateTime,
+    rankMatchFormatPower,
+    rankMatchGradeName,
+    rankMatchGradeProgress,
+    rankMatchSeasonCountdown,
+    rankMatchSeasonTasks,
+    toRankMatchNumber,
+} from '../model/RankMatchModel';
+import type {
+    IRankMatchGlobalRow,
+    IRankMatchGoodItem,
+    IRankMatchRewardTierRow,
+    RankMatchGradeRow,
+} from '../model/RankMatchModel';
+import {
+    RANK_MATCH_EVENT,
+    RANK_MATCH_TEXT,
+    RankMatchAction,
+    RankMatchMainTab,
+    RankMatchRewardIconKind,
+    RankMatchSection,
+} from './RankMatchEvents';
+import type {
+    IRankMatchLeaderboardRowState,
+    IRankMatchMyRankState,
+    IRankMatchOpponentRowState,
+    IRankMatchOverlayState,
+    IRankMatchReportRowState,
+    IRankMatchRewardCardState,
+    IRankMatchViewState,
+    RankMatchIntent,
+} from './RankMatchEvents';
+import type { RankMatchReader } from './RankMatchRepository';
+
+const PAGE_SIZE = 5;
+const RANK_GRADE_TABLE = 'rankGrade';
+const RANK_SEASON_REWARD_TABLE = 'rankSeasonReward';
+const RANK_DAILY_REWARD_TABLE = 'rankDailyReward';
+const RANK_GLOBAL_TABLE = 'rankGlobal';
+const RANK_COIN_RES_ID = 10129;
+
+const FALLBACK_AVATARS: readonly string[] = Object.freeze([
+    'sanyexiaochou',
+    'nanguazhanshen',
+    'baochuilianwang',
+    'dujiangu',
+    'tunshidazuihua',
+    'wandouyouxia',
+]);
+
+interface INameTableRow {
+    readonly resId?: number;
+    readonly name?: string;
+}
+
+export interface IRankMatchPushPort {
+    addEvent(eventName: string, caller: object, handler: (...args: unknown[]) => void): void;
+    removeCaller(caller: object): void;
+}
+
+function isChallengeIntent(intent: RankMatchIntent): intent is { readonly action: RankMatchAction.Challenge; readonly slot: number } {
+    return typeof intent === 'object' && intent !== null && intent.action === RankMatchAction.Challenge;
+}
+
+export interface IRankMatchBattlePort {
+    readonly isConnected: boolean;
+    start(params: readonly string[], caller: object): IBattleStartRequest;
+    enter(battle: ZCBattleStart, settled: (entered: boolean) => void): () => void;
+}
+
+export class RankMatchController {
+    private readonly repository: RankMatchReader;
+    private readonly pushPort: IRankMatchPushPort | null;
+    private readonly model = new RankMatchModel();
+    private section = RankMatchSection.Opponents;
+    private lastReportSection = RankMatchSection.AttackReports;
+    private page = 1;
+    private busy = false;
+    private loadingInfo = false;
+    private disposed = false;
+    private info: CmdRankMatchData | null = null;
+    private leaderboardRows: readonly CmdRankMatchRankItem[] = [];
+    private myRank: CmdRankMatchRankItem | null = null;
+    private reportRows: readonly CmdRankMatchReport[] = [];
+    private seasonInfo: CmdRankMatchSeasonInfo | null = null;
+    private overlay: IRankMatchOverlayState | null = null;
+    private hasNext = false;
+    private status = '';
+    private grades: readonly RankMatchGradeRow[] = [];
+    private seasonRewards: readonly IRankMatchRewardTierRow[] = [];
+    private dailyRewards: readonly IRankMatchRewardTierRow[] = [];
+    private globalConfig: IRankMatchGlobalRow | null = null;
+    private itemNames = new Map<number, string>();
+    private headArt: HeadArtResolver = EMPTY_HEAD_ART;
+    private challengeRequest: IBattleStartRequest | null = null;
+    private stopBattleSwitch: (() => void) | null = null;
+
+    constructor(
+        private readonly source: object,
+        private readonly configs: ConfigService,
+        repository: RankMatchReader,
+        private readonly previewLabel = '',
+        pushPort: IRankMatchPushPort | null = null,
+        private readonly battle: IRankMatchBattlePort | null = null,
+    ) {
+        this.repository = repository;
+        this.pushPort = pushPort;
+    }
+
+    async start(): Promise<void> {
+        this.busy = true;
+        this.bindEvents();
+        this.render(RANK_MATCH_TEXT.accessing);
+        await this.loadConfigs();
+        if (this.disposed) {
+            return;
+        }
+        void this.loadInfo();
+        void this.loadSection();
+    }
+
+    dispose(): void {
+        this.disposed = true;
+        this.challengeRequest?.cancel();
+        this.stopBattleSwitch?.();
+        EventMgr.instance.offTarget(this);
+        this.pushPort?.removeCaller(this);
+        this.repository.dispose();
+    }
+
+    private bindEvents(): void {
+        EventMgr.instance.on(RANK_MATCH_EVENT.intent, this.onIntent, this);
+        if (!this.pushPort) {
+            return;
+        }
+        this.pushPort.addEvent('CmdRankMatchRefreshBroMsg', this, this.onRefreshPush);
+        this.pushPort.addEvent('CmdRankMatchInvalidateBroMsg', this, this.onInvalidatePush);
+        this.pushPort.addEvent('CmdRankMatchGradeUpBroMsg', this, this.onGradeUpPush);
+        this.pushPort.addEvent('CmdRankMatchFormalUnlockBroMsg', this, this.onFormalUnlockPush);
+    }
+
+    private async loadConfigs(): Promise<void> {
+        const readOptional = async <T>(table: string): Promise<readonly T[]> => {
+            try {
+                const rows = await this.configs.getTable<T>(table);
+                return Array.isArray(rows) ? rows : [];
+            } catch {
+                return [];
+            }
+        };
+        const [grades, seasonRewards, dailyRewards, globals, items, roleProps, heads, icons] = await Promise.all([
+            readOptional<RankMatchGradeRow>(RANK_GRADE_TABLE),
+            readOptional<IRankMatchRewardTierRow>(RANK_SEASON_REWARD_TABLE),
+            readOptional<IRankMatchRewardTierRow>(RANK_DAILY_REWARD_TABLE),
+            readOptional<IRankMatchGlobalRow>(RANK_GLOBAL_TABLE),
+            readOptional<INameTableRow>(ITEM_TABLE),
+            readOptional<INameTableRow>(ROLE_PROPERTY_TABLE),
+            readOptional<HeadRow>(HEAD_TABLE),
+            readOptional<IconRow>(ICON_TABLE),
+        ]);
+        if (this.disposed) {
+            return;
+        }
+        this.grades = grades;
+        this.seasonRewards = seasonRewards;
+        this.dailyRewards = dailyRewards;
+        this.globalConfig = globals[0] ?? null;
+        this.headArt = createHeadArtResolver(heads, icons);
+        this.itemNames = new Map<number, string>([[RANK_COIN_RES_ID, '排位币']]);
+        for (const row of roleProps) {
+            if (row?.resId && row.name) {
+                this.itemNames.set(row.resId, row.name);
+            }
+        }
+        for (const row of items) {
+            if (row?.resId && row.name) {
+                this.itemNames.set(row.resId, row.name);
+            }
+        }
+    }
+
+    private onIntent(intent: RankMatchIntent, source: object): void {
+        if (source !== this.source) {
+            return;
+        }
+        if (intent === RankMatchAction.CloseOverlay) {
+            this.overlay = null;
+            this.render();
+            return;
+        }
+        if (intent === RankMatchAction.ShowRewardPreview) {
+            this.overlay = {
+                title: RANK_MATCH_TEXT.rewardPreviewTitle,
+                body: this.buildRewardPreviewBody(),
+            };
+            this.render();
+            return;
+        }
+        if (intent === RankMatchAction.ShowSeasonRules) {
+            this.overlay = {
+                title: RANK_MATCH_TEXT.seasonRulesTitle,
+                body: this.buildSeasonRulesBody(),
+            };
+            this.render();
+            return;
+        }
+        if (isChallengeIntent(intent)) {
+            void this.handleChallengeIntent(intent.slot);
+            return;
+        }
+        if (this.busy) {
+            return;
+        }
+        if (intent === RankMatchAction.RefreshOpponents) {
+            void this.refreshOpponents();
+            return;
+        }
+        if (intent === RankMatchAction.Reload) {
+            if (!this.info && !this.loadingInfo) {
+                void this.loadInfo();
+            }
+            void this.loadSection();
+            return;
+        }
+        if (intent === RankMatchAction.PreviousPage) {
+            if (this.page <= 1) {
+                return;
+            }
+            this.page -= 1;
+            void this.loadSection();
+            return;
+        }
+        if (intent === RankMatchAction.NextPage) {
+            if (!this.hasNext) {
+                return;
+            }
+            this.page += 1;
+            void this.loadSection();
+            return;
+        }
+        this.overlay = null;
+        if (intent === RankMatchSection.AttackReports || intent === RankMatchSection.DefenseReports) {
+            this.lastReportSection = intent;
+        }
+        this.section = intent;
+        this.page = 1;
+        void this.loadSection();
+    }
+
+    private async handleChallengeIntent(slot: number): Promise<void> {
+        if (this.busy || this.section !== RankMatchSection.Opponents) return;
+        const battle = this.battle;
+        if (!battle) {
+            this.render(RANK_MATCH_TEXT.challengePreview);
+            return;
+        }
+        const batch = this.model.batch;
+        const target = batch?.targets.find(item => item.slot === slot) ?? null;
+        const guard = rankMatchEvaluateChallenge(target, batch?.challengeLeft ?? 0, false);
+        if (guard.allowed === false) {
+            this.render(guard.reason);
+            return;
+        }
+        if (!battle.isConnected) {
+            this.render(RANK_MATCH_TEXT.challengeOffline);
+            return;
+        }
+        this.busy = true;
+        this.render(RANK_MATCH_TEXT.challenging);
+        const request = battle.start(guard.params, this);
+        this.challengeRequest = request;
+        const result = await request;
+        if (this.disposed || this.challengeRequest !== request) return;
+        this.challengeRequest = null;
+        if (!result) {
+            const notice = request.failure === 'server_error' ? RANK_MATCH_TEXT.challengeRejected
+                : battle.isConnected ? RANK_MATCH_TEXT.challengeFailed : RANK_MATCH_TEXT.challengeOffline;
+            this.reloadAfterChallenge(notice);
+            return;
+        }
+        this.stopBattleSwitch = battle.enter(result, entered => {
+            this.stopBattleSwitch = null;
+            if (!entered) this.reloadAfterChallenge(RANK_MATCH_TEXT.battleEntryFailed);
+        });
+    }
+
+    private reloadAfterChallenge(notice: string): void {
+        if (!this.loadingInfo) void this.loadInfo();
+        void this.loadSection(notice);
+    }
+
+    private onRefreshPush(push: unknown): void {
+        if (!push || typeof push !== 'object') {
+            return;
+        }
+        if (this.model.applyRefresh(push as CmdRankMatchRefreshBroMsg)) {
+            this.render();
+        }
+    }
+
+    private onInvalidatePush(push: unknown): void {
+        if (!push || typeof push !== 'object') {
+            return;
+        }
+        const message = push as CmdRankMatchInvalidateBroMsg;
+        if (!this.model.invalidate(message.batchVersion)) {
+            return;
+        }
+        if (this.section === RankMatchSection.Opponents && !this.busy) {
+            void this.loadSection();
+            return;
+        }
+        this.render();
+    }
+
+    private onGradeUpPush(push: unknown): void {
+        if (!push || typeof push !== 'object') {
+            return;
+        }
+        this.info = rankMatchApplyGradeUp(this.info, push as CmdRankMatchGradeUpBroMsg);
+        this.render();
+    }
+
+    private onFormalUnlockPush(push: unknown): void {
+        if (!push || typeof push !== 'object') {
+            return;
+        }
+        this.info = rankMatchApplyFormalUnlock(this.info, push as CmdRankMatchFormalUnlockBroMsg);
+        this.render();
+    }
+
+    private async loadInfo(): Promise<void> {
+        this.loadingInfo = true;
+        const result = await this.repository.getInfo();
+        if (this.disposed) {
+            return;
+        }
+        this.loadingInfo = false;
+        if (result.status !== ScopedRequestStatus.Ok) {
+            return;
+        }
+        this.info = result.response.info;
+        this.render();
+    }
+
+    private async loadSection(notice = ''): Promise<void> {
+        this.busy = true;
+        this.hasNext = false;
+        this.render(RANK_MATCH_TEXT.accessing);
+        const status = await this.readSection();
+        if (this.disposed) {
+            return;
+        }
+        this.busy = false;
+        this.render(notice || status);
+    }
+
+    private async refreshOpponents(): Promise<void> {
+        const guard = rankMatchEvaluateRefresh(this.model.batch, this.busy);
+        if (!guard.allowed) {
+            return;
+        }
+        this.busy = true;
+        this.render(RANK_MATCH_TEXT.accessing);
+        const revision = this.model.beginRead();
+        const result = await this.repository.refreshOpponents();
+        if (this.disposed) {
+            return;
+        }
+        this.busy = false;
+        if (result.status !== ScopedRequestStatus.Ok || !this.model.acceptBatch(revision, result.response)) {
+            this.render(RANK_MATCH_TEXT.unavailable);
+            return;
+        }
+        this.render('');
+    }
+
+    private async readSection(): Promise<string> {
+        switch (this.section) {
+            case RankMatchSection.Opponents:
+                return this.readOpponents();
+            case RankMatchSection.Leaderboard: {
+                const result = await this.repository.getLeaderboard(this.page, PAGE_SIZE);
+                if (this.disposed || result.status !== ScopedRequestStatus.Ok) {
+                    this.leaderboardRows = [];
+                    return RANK_MATCH_TEXT.unavailable;
+                }
+                const rows = result.response.rankList ?? [];
+                this.leaderboardRows = rows;
+                this.myRank = result.response.myRank ?? null;
+                this.hasNext = rows.length === PAGE_SIZE;
+                return '';
+            }
+            case RankMatchSection.AttackReports:
+            case RankMatchSection.DefenseReports: {
+                const type = this.section === RankMatchSection.AttackReports
+                    ? CmdRankMatchReportType.RANK_MATCH_REPORT_ATTACK
+                    : CmdRankMatchReportType.RANK_MATCH_REPORT_DEFEND;
+                const result = await this.repository.getReports(type, this.page, PAGE_SIZE);
+                if (this.disposed || result.status !== ScopedRequestStatus.Ok) {
+                    this.reportRows = [];
+                    return RANK_MATCH_TEXT.unavailable;
+                }
+                const rows = result.response.reports ?? [];
+                this.reportRows = rows;
+                this.hasNext = rows.length === PAGE_SIZE;
+                return '';
+            }
+            case RankMatchSection.Season: {
+                const result = await this.repository.getSeason();
+                if (this.disposed || result.status !== ScopedRequestStatus.Ok) {
+                    return RANK_MATCH_TEXT.unavailable;
+                }
+                this.seasonInfo = result.response.info;
+                return '';
+            }
+        }
+    }
+
+    private async readOpponents(): Promise<string> {
+        this.model.clearBatch();
+        const revision = this.model.beginRead();
+        const result = await this.repository.getOpponents();
+        if (this.disposed) {
+            return '';
+        }
+        if (result.status === ScopedRequestStatus.Offline) return RANK_MATCH_TEXT.challengeOffline;
+        if (result.status !== ScopedRequestStatus.Ok || !this.model.acceptBatch(revision, result.response)) {
+            return RANK_MATCH_TEXT.unavailable;
+        }
+        const batch = this.model.batch;
+        if (!this.battle || !batch || batch.targets.length === 0) return '';
+        const guards = batch.targets.map(target => rankMatchEvaluateChallenge(target, batch.challengeLeft, false));
+        return guards.some(guard => guard.allowed) ? '' : guards[0].reason;
+    }
+
+    private resolveAvatarArt(avatar: number | Long | null | undefined, fallbackIndex: number): string {
+        const id = toRankMatchNumber(avatar);
+        if (id > 0) {
+            const art = this.headArt.artName(String(id));
+            if (art) {
+                return art;
+            }
+        }
+        return FALLBACK_AVATARS[Math.abs(fallbackIndex) % FALLBACK_AVATARS.length];
+    }
+
+    private mainTabOfSection(): RankMatchMainTab {
+        switch (this.section) {
+            case RankMatchSection.Opponents:
+                return RankMatchMainTab.Opponents;
+            case RankMatchSection.Leaderboard:
+                return RankMatchMainTab.Leaderboard;
+            case RankMatchSection.AttackReports:
+            case RankMatchSection.DefenseReports:
+                return RankMatchMainTab.Reports;
+            case RankMatchSection.Season:
+                return RankMatchMainTab.Season;
+        }
+    }
+
+    private buildRewardCards(gradeName: string, currentRank: number): readonly IRankMatchRewardCardState[] {
+        const seasonTier = rankMatchFindRewardTier(this.seasonRewards, currentRank);
+        const dailyTier = rankMatchFindRewardTier(this.dailyRewards, currentRank);
+        const seasonItems = seasonTier?.reward ?? [];
+        const dailyItems = dailyTier?.reward ?? [];
+
+        const firstReward = seasonItems[1];
+        const secondReward = seasonItems[0];
+        const thirdReward = dailyItems[1] ?? dailyItems[0];
+
+        const formatGood = (good: IRankMatchGoodItem | undefined, fallback: string): string => {
+            if (!good) {
+                return fallback;
+            }
+            const name = this.itemNames.get(good.resId) ?? `奖励#${good.resId}`;
+            const count = rankMatchFormatAmount(good.number);
+            return `${name} x${count}`;
+        };
+
+        return [
+            {
+                iconKind: RankMatchRewardIconKind.Chest,
+                label: firstReward ? formatGood(firstReward, `${gradeName}宝箱`) : `${gradeName}宝箱`,
+            },
+            {
+                iconKind: RankMatchRewardIconKind.Gem,
+                label: formatGood(secondReward, '排位币 x1000'),
+            },
+            {
+                iconKind: RankMatchRewardIconKind.Shard,
+                label: formatGood(thirdReward, '每日结算奖励'),
+            },
+        ];
+    }
+
+    private buildRewardPreviewBody(): string {
+        const formatList = (goods: readonly IRankMatchGoodItem[]): string =>
+            goods.map(item => `${this.itemNames.get(item.resId) ?? `道具#${item.resId}`}×${rankMatchFormatAmount(item.number)}`).join('、');
+        const lines: string[] = ['【赛季结算奖励】'];
+        if (this.seasonRewards.length === 0) {
+            lines.push('暂无赛季奖励配置');
+        } else {
+            for (const row of this.seasonRewards) {
+                lines.push(`${row.rankDesc}：${formatList(row.reward)}`);
+            }
+        }
+        lines.push('', '【每日结算奖励】');
+        if (this.dailyRewards.length === 0) {
+            lines.push('暂无每日奖励配置');
+        } else {
+            for (const row of this.dailyRewards) {
+                lines.push(`${row.rankDesc}：${formatList(row.reward)}`);
+            }
+        }
+        return lines.join('\n');
+    }
+
+    private buildSeasonRulesBody(): string {
+        const cfg = this.globalConfig;
+        const season = this.seasonInfo;
+        const lines: string[] = [
+            `• 每日免费挑战：${cfg?.dailyFreeChallenge ?? 3} 次`,
+            `• 每日免费换批：${cfg?.matchFreeRefresh ?? 3} 次（超出每次消耗 ${cfg?.matchRefreshCost ?? 30}）`,
+            `• 正式匹配解锁：排位名次达到前 ${cfg?.formalRank ?? 1000} 名`,
+            `• 赛季周期：每 ${cfg?.seasonDays ?? 7} 天为一个赛季，结算后按段位保留基础积分`,
+            `• 每日结算时间：每日 ${cfg?.dailySettleHour ?? 22}:00 按当前排名邮件发放奖励`,
+            `• 战报保存时长：最近 ${cfg?.battleReportKeepDays ?? 7} 天记录`,
+        ];
+        if (season) {
+            const lastGrade = rankMatchGradeName(this.grades, season.lastSeasonGradeId);
+            lines.push(
+                '',
+                `上赛季排名：第${season.lastSeasonRank}名（${lastGrade}）`,
+                `下次每日结算：${rankMatchFormatDateTime(toRankMatchNumber(season.nextDailySettleTime))}`,
+            );
+        }
+        return lines.join('\n');
+    }
+
+    private render(status = this.status): void {
+        this.status = status;
+        const info = this.info;
+        const batch = this.model.batch;
+        const gradeId = info?.gradeId ?? 1001;
+        const point = info?.point ?? 0;
+        const rank = info?.rank ?? 0;
+        const gradeProgress = rankMatchGradeProgress(this.grades, gradeId, point);
+        const refreshGuard = rankMatchEvaluateRefresh(batch, this.busy);
+
+        const opponentRows: IRankMatchOpponentRowState[] = (batch?.targets ?? []).map((target, idx) => {
+            const guard = rankMatchEvaluateChallenge(target, batch.challengeLeft, this.busy);
+            return {
+                slot: target.slot,
+                name: target.name,
+                powerText: `战力 ${rankMatchFormatPower(target.power)}`,
+                expectScoreText: `+${target.expectScore}`,
+                avatarArt: this.resolveAvatarArt(target.avatar, idx),
+                canChallenge: this.battle !== null && guard.allowed,
+                challengeButtonText: this.battle && guard.allowed === false && guard.buttonText
+                    ? guard.buttonText : RANK_MATCH_TEXT.challengeButton,
+            };
+        });
+
+        const leaderboardRows: IRankMatchLeaderboardRowState[] = this.leaderboardRows.map((row, idx) => ({
+            rank: row.rank,
+            name: row.name,
+            pointText: `${row.point} 分`,
+            avatarArt: this.resolveAvatarArt(row.avatar, (this.page - 1) * PAGE_SIZE + idx),
+        }));
+
+        const myRankSource = this.myRank;
+        const myRankState: IRankMatchMyRankState | null = myRankSource
+            ? {
+                rankText: String(myRankSource.rank),
+                nameText: rankMatchGradeName(this.grades, myRankSource.gradeId),
+                pointText: `${myRankSource.point} 分`,
+                avatarArt: this.resolveAvatarArt(myRankSource.avatar, 5),
+            }
+            : (info
+                ? {
+                    rankText: String(info.rank),
+                    nameText: gradeProgress.currentName,
+                    pointText: `${info.point} 分`,
+                    avatarArt: FALLBACK_AVATARS[5],
+                }
+                : null);
+
+        const reportRows: IRankMatchReportRowState[] = this.reportRows.map((row, idx) => {
+            const isWin = row.result === 1;
+            const sign = row.scoreDelta >= 0 ? '+' : '';
+            return {
+                name: row.oppName,
+                timeText: rankMatchFormatClock(toRankMatchNumber(row.createTime)),
+                isWin,
+                resultText: isWin ? RANK_MATCH_TEXT.winLabel : RANK_MATCH_TEXT.loseLabel,
+                scoreDeltaText: `${sign}${row.scoreDelta}`,
+                avatarArt: this.resolveAvatarArt(row.oppAvatar, idx),
+            };
+        });
+
+        const nowSec = Math.floor(Date.now() / 1000);
+        const seasonId = this.seasonInfo?.seasonId ?? info?.seasonId ?? 1;
+        const seasonEndSec = toRankMatchNumber(this.seasonInfo?.seasonEndTime ?? info?.seasonEndTime);
+        const tasksSummary = rankMatchSeasonTasks(info);
+        const activeTab = this.mainTabOfSection();
+
+        let emptyText = '';
+        if (!status) {
+            if (activeTab === RankMatchMainTab.Opponents && opponentRows.length === 0) {
+                emptyText = RANK_MATCH_TEXT.empty;
+            } else if (activeTab === RankMatchMainTab.Leaderboard && leaderboardRows.length === 0) {
+                emptyText = RANK_MATCH_TEXT.empty;
+            } else if (activeTab === RankMatchMainTab.Reports && reportRows.length === 0) {
+                emptyText = RANK_MATCH_TEXT.empty;
+            }
+        }
+
+        const state: IRankMatchViewState = {
+            header: {
+                gradeName: gradeProgress.currentName,
+                pointText: info ? String(point) : '--',
+                rankText: info && rank > 0 ? `第${rank}名` : '--',
+                previewLabel: this.previewLabel,
+            },
+            activeTab,
+            opponents: {
+                challengeLeftText: `挑战次数 ${batch?.challengeLeft ?? info?.challengeLeft ?? 0}`,
+                refreshInfoText: batch && batch.freeRefreshLeft > 0
+                    ? `免费换批 ${batch.freeRefreshLeft}`
+                    : `换批消耗 ${batch?.costRefresh ?? this.globalConfig?.matchRefreshCost ?? 30}`,
+                refreshButtonText: refreshGuard.buttonText,
+                canRefresh: refreshGuard.allowed,
+                rows: opponentRows,
+            },
+            leaderboard: {
+                rows: leaderboardRows,
+                myRank: myRankState,
+                canGoBack: !this.busy && this.page > 1,
+                canGoNext: !this.busy && this.hasNext,
+            },
+            reports: {
+                isAttack: this.lastReportSection === RankMatchSection.AttackReports,
+                rows: reportRows,
+                canGoBack: !this.busy && this.page > 1,
+                canGoNext: !this.busy && this.hasNext,
+            },
+            season: {
+                seasonTitle: `第${seasonId}赛季：${RANK_MATCH_TEXT.seasonThemeName}`,
+                countdownText: `赛季倒计时：${rankMatchSeasonCountdown(seasonEndSec, nowSec)}`,
+                currentGradeText: `当前段位：${gradeProgress.currentName}`,
+                nextGradeText: gradeProgress.isMaxGrade
+                    ? '已达最高段位'
+                    : `下级段位：${gradeProgress.nextName} (${gradeProgress.nextMinPoint}积分)`,
+                progressRatio: gradeProgress.progress,
+                progressText: gradeProgress.progressText,
+                rewards: this.buildRewardCards(gradeProgress.currentName, rank),
+                taskLines: tasksSummary.tasks.map(task => task.label),
+                showAchievedStamp: tasksSummary.allAchieved,
+            },
+            overlay: this.overlay,
+            status,
+            emptyText,
+            canReload: !this.busy,
+        };
+
+        EventMgr.instance.emit(RANK_MATCH_EVENT.render, state, this.source);
+    }
+}

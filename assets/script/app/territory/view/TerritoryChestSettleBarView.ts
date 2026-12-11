@@ -44,7 +44,7 @@ export class TerritoryChestSettleBarView extends Component {
 
     /** 收起整组（普通固定格宝箱走这条路）。 */
     hide(): void {
-        if (this.node.active) this.node.active = false;
+        this.node.active = false;
     }
 
     /**
@@ -58,7 +58,7 @@ export class TerritoryChestSettleBarView extends Component {
      */
     render(readout: ITerritoryMonsterBoxSettleReadout, t: number, fade: number, origin: Vec3, zoom: number): void {
         this.ensureReady();
-        if (!this.node.active) this.node.active = true;
+        this.node.active = true;
         // 反向缩放：镜头把 stage 放大 k 倍，条要除回去才保持设计大小（否则弱档 / 强档字号差一倍）。
         const scale = this.designScale / Math.max(0.001, zoom);
         this.node.setScale(scale, scale, 1);

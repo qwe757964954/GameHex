@@ -2,11 +2,11 @@
  * 关卡预告引导（2026-12-08）：玩家第一次在地图上看到 1-5 的地块虚影时，镜头拉高、把「章节地图 ↔ BOSS 关」
  * 一起圈进画面，再播一句；演完推近回第一关。
  *
- * 触发时机只有一个：`territoryPreview` 表里 `previewId=2`（target=10005，前置=1-1）那一行
- * 第一次满足条件 ⇒ 1-5 的格子进了 `previewCells`。也就是说它天然发生在「打完 1-1 回地图」那一拍，
- * 不需要再挂别的业务点。
+ * 触发时机只有一个：`territoryPreview` 表里 `previewId=2`（target=10005，前置=`previewId 7` ⇒ 第 1 章第 2 关
+ * 10002）那一行第一次满足条件 ⇒ 1-5 的格子进了 `previewCells`。也就是说它天然发生在「打完 1-2 回地图」那一拍
+ * （清 1-1 时衔接的是卡牌升级引导，两者不抢同一拍），不需要再挂别的业务点。
  *
- * 判据与文案都在表里（`guideStep 10-1` / `guideDialog D18`），这里只放三件**纯**的取景数学：
+ * 判据与文案都在表里（`guideStep 10-2` / `guideDialog D18`），这里只放三件**纯**的取景数学：
  * 锚点格（BOSS 关在哪）、取景框（中点 + 倍率）、回位格（第一关）。
  */
 
@@ -17,7 +17,7 @@ import { TERRITORY_MAP_ZOOM_DEFAULT, TERRITORY_MAP_ZOOM_MIN } from '../territory
 /** 首次看到这一关的预告时播引导。`10005` = 第 1 章第 5 关。 */
 export const PREVIEW_GUIDE_LEVEL_ID = 10005;
 
-/** 这一步的台词组（`guideStep 10-1` 的 `dialogId`）。 */
+/** 这一步的台词组（`guideStep 10-2` 的 `dialogId`）。 */
 export const PREVIEW_GUIDE_DIALOG = 'D18';
 
 /**

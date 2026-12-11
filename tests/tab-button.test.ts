@@ -24,6 +24,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as shakeCore from '../assets/script/core/hex/ShakePresentation';
+import { LockBreakPlayer } from '../assets/script/app/common/LockBreak';
 import { assetPath } from './helpers/asset-paths';
 
 type Entry = Record<string, unknown>;
@@ -478,13 +479,15 @@ test('D2 页签禁用时显示锁并阻止点击，切换选中态不丢锁，�
         if (name === '../rd/RedDotBinding') return {};
         if (name === './RedDot') return {};
         if (name === './CommonTheme') return { COMMON_THEME_COLORS: { white: {}, tabDisabledTint: {} } };
+        // 解锁时「锁消失」的演出：用真类，假节点够它驱动（见 `lock-break.test.ts`）。
+        if (name === './LockBreak') return { LockBreakPlayer };
         // 2026-11-10 领地奖励飞入英雄按钮：TabButton 复用 core/hex 的生成抖动曲线（零 cc）。
         if (name === '../../core/hex/ShakePresentation') return shakeCore;
         throw new Error(`Unexpected import: ${name}`);
     } });
     const view = new exports.TabButton();
     let click = () => {};
-    Object.assign(view, { lockIcon: { active: false }, icon: {}, bg: {}, nameLabel: {}, node: {
+    Object.assign(view, { lockIcon: makeFakeLockNode(), icon: {}, bg: {}, nameLabel: {}, node: {
         on(_event: string, handler: () => void, caller: unknown) { click = () => handler.call(caller); },
     } });
     let clicks = 0;
@@ -496,9 +499,31 @@ test('D2 页签禁用时显示锁并阻止点击，切换选中态不丢锁，�
     click();
     assert.equal(clicks, 0);
     view.setEnabled(true);
+    // 解锁那一拍先演「锁消失」（0.42s），演完才收锁 —— 断言要演完再看。
+    assert.equal(view.lockIcon.active, true, '演出期间锁还亮着，否则就是凭空消失');
+    view.update(0.5);
     assert.equal(view.lockIcon.active, false);
     click();
     assert.equal(clicks, 1);
     view.setEnabled(false);
     assert.equal(view.lockIcon.active, true);
 });
+
+/**
+ * 假锁节点：`LockBreakPlayer` 会碰的那几个口（`cc.Node` 在 Node 环境里跑不起来）。
+ * 默认 `active=false` = 一开始锁是收起的，与 D2 用例里 `setEnabled(false)` 之后的用法一致。
+ */
+function makeFakeLockNode() {
+    const node = {
+        active: false,
+        isValid: true,
+        angle: 0,
+        scaleX: 1,
+        scaleY: 1,
+        opacity: { opacity: 255, isValid: true },
+        getComponent: () => null,
+        addComponent: () => node.opacity,
+        setScale(x: number, y: number): void { node.scaleX = x; node.scaleY = y; },
+    };
+    return node;
+}

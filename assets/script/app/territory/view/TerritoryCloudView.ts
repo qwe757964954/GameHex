@@ -5,11 +5,9 @@ import {
     Graphics,
     Mask,
     Node,
-    Prefab,
     type SpriteFrame,
     UITransform,
     Vec3,
-    instantiate,
 } from 'cc';
 import { HEX_GRID_CONTENT_LIFT } from '../../../core/hex/HexGridLayout';
 import {
@@ -100,6 +98,9 @@ function sameSet(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean {
     return true;
 }
 
+/** 「没有预告格」的常驻空集（`sync` 不传第 6 个参数时用它，省一次 `new Set`）。 */
+const EMPTY_PREVIEW_CELLS: ReadonlySet<number> = new Set<number>();
+
 /** 取一档帧的第 1 张（空 / 全是 `null` ⇒ `null`）。待机只用 1 张，见类注释。 */
 function firstFrame(frames: readonly SpriteFrame[] | undefined): SpriteFrame | null {
     for (const frame of frames ?? []) {
@@ -179,8 +180,6 @@ export class TerritoryCloudView {
     /** 铺满层的云体 / 影子（按当前 `slots` 顺序重建；与节点表同一批对象）。 */
     private readonly fillSprites: TerritoryCloudItemView[] = [];
     private readonly fillShadowSprites: TerritoryCloudItemView[] = [];
-    /** 云块 item prefab（`TerritoryCloudItem.prefab`；挂 `TerritoryCloudItemView`）。 */
-    private itemPrefab: Prefab | null = null;
     /** 池化后的演员（云块 / 消散云体 / 炸开环 / 影子共用一个池）。 */
     private readonly itemPool: TerritoryCloudItemView[] = [];
     /** 池节点：回收的演员先搬离绘制层再收起，保证各层 `children` 只含当前在画的节点。 */
@@ -189,8 +188,6 @@ export class TerritoryCloudView {
     private readonly fillItems = new Map<string, { body: TerritoryCloudItemView; shadow: TerritoryCloudItemView | null }>();
     /** 上一帧云块的 key 顺序（判断节点身份有没有变，决定要不要重挂待机波）。 */
     private fillKeys: string[] = [];
-    /** 没有 item prefab 时只提示一次（降级成"没有云"，不刷屏）。 */
-    private itemWarned = false;
     /** 这一帧的云块（未解锁地块上方那层云 + 贴着地块的装饰云），与 {@link fillSprites} 同下标。 */
     private slots: readonly ITerritoryCloudSlot[] = [];
     /** 已解锁集合 / 地块集合变过 ⇒ 云块要重算 */
@@ -270,6 +267,13 @@ export class TerritoryCloudView {
     private blockShadowFrames: readonly (SpriteFrame | null)[] = [];
     /** 上一版挡云范围（只在它变化时才重画遮罩 —— 别每秒重画几百个多边形）。 */
     private readonly keepOutIds = new Set<number>();
+    /**
+     * 当前**由预告披露**的格（`ITerritoryMapRenderInput.previewCells`）。
+     *
+     * 只喂铺法：这些格的云整朵让开（`TERRITORY_CLOUD_PREVIEW_KEEP_OUT_PX`），
+     * 让预告区的外观和已解锁区一样干净。挡云遮罩 / 消散判定仍只看 {@link keepOutIds}。
+     */
+    private readonly previewIds = new Set<number>();
     /** 整张格网**的格心坐标（地图视图注入 `input.layout.points`）。 */
     private keepOutPoints: ReadonlyMap<number, ITerritoryCloudPoint> | null = null;
     /** 写透明的复用容器（每帧 `new Color` 会在 update 里造垃圾）。 */
@@ -346,14 +350,10 @@ export class TerritoryCloudView {
         graphics.fillColor = TERRITORY_THEME_TOKENS.maskClear;
     }
 
-    bind(root: Node, pocket: Node | null, itemPrefab: Prefab | null): void {
+    bind(root: Node, pocket: Node | null): void {
         if (!root?.isValid) return;
-        if (this.root === root && this.keepOut?.isValid) {
-            this.itemPrefab = itemPrefab ?? this.itemPrefab;
-            return;
-        }
+        if (this.root === root && this.keepOut?.isValid) return;
         this.root = root;
-        this.itemPrefab = itemPrefab ?? this.itemPrefab;
         this.mapLayer = root.parent;
         this.resetPocketTransformCache();
 
@@ -375,7 +375,7 @@ export class TerritoryCloudView {
         ({ mask: this.dissolveMask, graphics: this.dissolveGraphics } = this.bindStencilMask(this.dissolveLayer, this.dissolveFill));
 
         this.poolRoot = childOf(root, TERRITORY_CLOUD_POOL_NODE);
-        if (this.poolRoot?.active) this.poolRoot.active = false;
+        if (this.poolRoot) this.poolRoot.active = false;
 
         this.pocketNode = pocket?.isValid ? pocket : null;
         this.pocketShadowGroup = childOf(this.pocketNode, TERRITORY_CLOUD_SHADOW_NODE);
@@ -391,7 +391,7 @@ export class TerritoryCloudView {
         if (!layer) return { mask: null, graphics: null };
         const mask = layer.getComponent(Mask) ?? layer.addComponent(Mask);
         const graphics = layer.getComponent(Graphics) ?? layer.addComponent(Graphics);
-        if (mask.type !== Mask.Type.GRAPHICS_STENCIL) mask.type = Mask.Type.GRAPHICS_STENCIL;
+        mask.type = Mask.Type.GRAPHICS_STENCIL;
         mask.enabled = false;
         graphics.fillColor = fillColor;
         return { mask, graphics };
@@ -484,7 +484,9 @@ export class TerritoryCloudView {
         const next = territoryCloudSlots(
             this.slotAnchors(), this.keepOutIds, TERRITORY_CLOUD_SCALE, this.slotPockets,
             // 全量格网：预告 footprint 的格画成地块却不在 `cloudCells` 里，云照样盖得到它们
-            this.keepOutPoints);
+            this.keepOutPoints,
+            // 预告格：云整朵让开（外观 = 已解锁区，见 `TERRITORY_CLOUD_PREVIEW_KEEP_OUT_PX`）
+            this.previewIds);
         // 全图激活那一帧：新铺法是 0 朵（都解锁了，没有东西可盖），但"雾散"这段演出
         if (next.length === 0 && this.slots.length > 0 && !this.fillDismissed
             && (this.dollyElapsed >= 0 || this.fillFadeElapsed >= 0)) return;
@@ -655,6 +657,7 @@ export class TerritoryCloudView {
         pockets: readonly number[] = [],
         isActivated?: (cellId: number) => boolean,
         isInitialCellSync = false,
+        previewCells: ReadonlySet<number> | null | undefined = null,
     ): void {
         if (!this.layer?.isValid) return;
         this.cells = cells;
@@ -682,6 +685,8 @@ export class TerritoryCloudView {
             this.writeFillOpacity(1);
         }
         this.applyFillActive();
+        // 预告集合变了 ⇒ 铺法要重算（预告格的云是整朵不铺的，见 `previewIds`）。
+        this.syncPreviewCells(previewCells);
         // 挡云区排在逐格之前：这一帧刚解锁的格子也要立刻进入"云不许碰"的范围。
         this.syncKeepOut(revealed);
         // 云块重建必须排在 `syncKeepOut` 之后（它要读这一帧最新的已解锁集合）。
@@ -763,8 +768,8 @@ export class TerritoryCloudView {
     /** 铺满层的 `active` —— 唯一的写入口（退场收尾 / 回退复原 / 重建都走它）。 */
     private applyFillActive(): void {
         const show = !this.fillDismissed && this.fillSprites.length > 0;
-        if (this.fillLayer?.isValid && this.fillLayer.active !== show) this.fillLayer.active = show;
-        if (this.fillShadowGroup?.isValid && this.fillShadowGroup.active !== show) {
+        if (this.fillLayer?.isValid) this.fillLayer.active = show;
+        if (this.fillShadowGroup?.isValid) {
             this.fillShadowGroup.active = show;
         }
     }
@@ -990,6 +995,7 @@ export class TerritoryCloudView {
         this.dissolving.clear();
         this.shown.clear();
         this.cells = [];
+        this.previewIds.clear();
         // 换章 / 收起 ⇒ 「通关所以整片散」这个意图作废（新一章有它自己的雾）。
         this.dismissForced = false;
         this.clearKeepOut();
@@ -999,6 +1005,18 @@ export class TerritoryCloudView {
     }
 
     // ── 挡云遮罩 ──
+
+    /**
+     * 预告集合同步：只在**成员变了**才重铺云块（`renderMap` 每秒都会调一次，
+     * 每帧拿新 Set 重算 170 朵云的落点是白给）。
+     */
+    private syncPreviewCells(previewCells: ReadonlySet<number> | null | undefined): void {
+        const next = previewCells ?? EMPTY_PREVIEW_CELLS;
+        if (sameSet(next, this.previewIds)) return;
+        this.previewIds.clear();
+        for (const cellId of next) this.previewIds.add(cellId);
+        this.slotsDirty = true;
+    }
 
     /** 挡云范围只在**已解锁集合**变化时重画（每秒都重画几百个多边形是纯浪费）。 */
     private syncKeepOut(revealed: ReadonlySet<number>): void {
@@ -1017,10 +1035,10 @@ export class TerritoryCloudView {
         if (!mask || !graphics) return;
         graphics.clear();
         if (!this.keepOutIds.size) {
-            if (mask.enabled) mask.enabled = false;
+            mask.enabled = false;
             return;
         }
-        if (!mask.enabled) mask.enabled = true;
+        mask.enabled = true;
         const points = territoryCloudKeepOutPoints();
         graphics.fillColor = this.keepOutFill;
         this.forEachKeepOutCell((cell) => this.traceKeepOut(graphics, cell, points));
@@ -1048,7 +1066,7 @@ export class TerritoryCloudView {
     private clearKeepOut(): void {
         this.keepOutIds.clear();
         this.keepOutGraphics?.clear();
-        if (this.keepOutMask?.enabled) this.keepOutMask.enabled = false;
+        if (this.keepOutMask) this.keepOutMask.enabled = false;
     }
 
     /** 消散层的挡云区：已解锁格（= `keepOutIds`）里，正在消散的那些格不画。 */
@@ -1070,10 +1088,10 @@ export class TerritoryCloudView {
         for (const cellId of ids.keys()) this.dissolveIds.add(cellId);
         graphics.clear();
         if (!ids.size || !this.keepOutIds.size) {
-            if (mask.enabled) mask.enabled = false;
+            mask.enabled = false;
             return;
         }
-        if (!mask.enabled) mask.enabled = true;
+        mask.enabled = true;
         const points = territoryCloudKeepOutPoints();
         graphics.fillColor = this.dissolveFill;
         this.forEachKeepOutCell((cell) => {
@@ -1143,8 +1161,8 @@ export class TerritoryCloudView {
         for (const sprite of shadows) this.fillShadowSprites.push(sprite);
         // 退完场之后再重建（换章后尺寸变了）不许把雾又点亮 —— 与 `applyFillActive` 同口径。
         const show = this.slots.length > 0 && !this.fillDismissed;
-        if (layer.active !== show) layer.active = show;
-        if (this.fillShadowGroup?.isValid && this.fillShadowGroup.active !== show) {
+        layer.active = show;
+        if (this.fillShadowGroup?.isValid) {
             this.fillShadowGroup.active = show;
         }
         if (show) {
@@ -1393,22 +1411,9 @@ export class TerritoryCloudView {
         return item;
     }
 
-    /** 按 item prefab 建一个演员；prefab 缺失时由 `TerritoryCloudItemView` 自身兜底构建。 */
+    /** 通过代码工厂建一个云块演员（默认 RAW 尺寸模式）。 */
     private instantiateItem(parent: Node, name: string): TerritoryCloudItemView | null {
-        if (!this.itemPrefab) {
-            if (!this.itemWarned) {
-                this.itemWarned = true;
-                console.warn('[TerritoryCloudView] 未绑定 TerritoryCloudItem.prefab，云块走运行时兜底节点');
-            }
-            return TerritoryCloudItemView.createFallback(parent, name);
-        }
-        const node = instantiate(this.itemPrefab);
-        if (!node?.isValid) return null;
-        const item = node.getComponent(TerritoryCloudItemView);
-        if (!item?.sprite) {
-            node.destroy();
-            return null;
-        }
+        const item = TerritoryCloudItemView.create(parent, name);
         item.configureRaw();
         return item;
     }

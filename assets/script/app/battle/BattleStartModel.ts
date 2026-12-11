@@ -13,6 +13,9 @@ import { ZC_ATTACK_TRAIT_ART_KEYS, ZC_CARD_RARITY_ART_KEYS } from '../generated/
 /** PVP 匹配局 battleType（不能用 1，那撞老枚举 CHAPTER）。 */
 export const ZC_BATTLE_TYPE_PVP = 1001;
 
+/** CmdRankMatchBattleResultInfo 使用的排位赛对局类型。 */
+export const ZC_BATTLE_TYPE_RANK_MATCH = 1006;
+
 export const ZC_BATTLE_TYPE_SLG_MONSTER = 1003;
 export const ZC_BATTLE_TYPE_SLG_CAMP = 1004;
 export type IZCSlgBattleType = typeof ZC_BATTLE_TYPE_SLG_MONSTER | typeof ZC_BATTLE_TYPE_SLG_CAMP;
@@ -27,6 +30,7 @@ export const ZC_BATTLE_TYPE_CHAPTER = 1002;
 export const BATTLE_START_SETTLED = 'battle:start-settled';
 
 export const ZC_BATTLE_BUILDING_IDS = { mine: 2001, hq: 2002 } as const;
+export const ZC_BATTLE_CAPTAIN_HERO_ID = 1001;
 
 export interface IZCBattleBuildingLevels {
     readonly mine?: number;
@@ -161,6 +165,8 @@ export interface ZCBattleUnit extends IZCBattleWallIds {
     readonly heroIds: readonly number[];
     /** 供卡牌技能解锁和升级在开局前编译。 */
     readonly heroes?: readonly ZCBattleHero[];
+    /** 服务端在 heroInfos 中下发的主角（1001）；未下发则该席位本局不出主角，不占上阵 8 卡名额。 */
+    readonly captain?: ZCBattleHero;
     readonly buildingLevels?: IZCBattleBuildingLevels;
     readonly heroAttrs?: readonly ZCBattleHeroAttrs[];
     /** 阵营宝石修改器，重复 ID 对应多个宝石。 */
@@ -312,7 +318,8 @@ export function normalizeBattleUnit(info: CmdBattleUnitInfo | null | undefined):
     const roster = normalizeBattleHeroes(info.heroInfos);
     const mine = roster.find((hero) => hero.heroId === ZC_BATTLE_BUILDING_IDS.mine);
     const hq = roster.find((hero) => hero.heroId === ZC_BATTLE_BUILDING_IDS.hq);
-    const heroes = roster.filter((hero) => hero !== mine && hero !== hq);
+    const captain = roster.find((hero) => hero.heroId === ZC_BATTLE_CAPTAIN_HERO_ID);
+    const heroes = roster.filter((hero) => hero !== mine && hero !== hq && hero !== captain);
     const wall = readBattleWallField(info, 'wallLevel');
     const wallId = readBattleWallField(info, 'wallId');
     const wallSkinId = readBattleWallField(info, 'wallSkinId');
@@ -334,6 +341,7 @@ export function normalizeBattleUnit(info: CmdBattleUnitInfo | null | undefined):
         gradeScore: show.gradeScore,
         heroIds: heroes.map((hero) => hero.heroId),
         heroes,
+        ...(captain ? { captain } : {}),
         ...(mine || hq || wall !== undefined ? { buildingLevels: {
             ...(mine ? { mine: mine.level } : {}),
             ...(hq ? { hq: hq.level } : {}),

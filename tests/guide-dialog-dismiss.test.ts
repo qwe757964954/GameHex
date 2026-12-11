@@ -104,6 +104,22 @@ test('光圈还没显示（焦点未就绪）时也能收起：那一步的世�
     assert.equal(view.blockerNode.active, false, '同一帧撤掉点击区，别白吃一次点击');
 });
 
+test('强制引导（holeLock）：点对话框既不翻句也不收层，只能点孔里的控件', () => {
+    // 用户 2026-12-09（卡牌升级 5-2 / 5-3）：「点击对话框也不会继续别的对话」。
+    // 这一步的台词就是「选中豌豆游侠射手卡 / 点升级」，点掉之后屏幕上只剩光圈和指头。
+    const last = fixture(1);
+    (last as unknown as { forcedGuide: boolean }).forcedGuide = true;
+    last.onTap();
+    assert.equal(last.dialogBox.active, true, '锁屏步的对话条不许被点掉');
+    assert.deepEqual(signals, [], '也不许往 Controller 报推进');
+    // 多句同样不翻页：锁屏期间点哪儿都只有孔里的控件生效。
+    const multi = fixture(3);
+    (multi as unknown as { forcedGuide: boolean }).forcedGuide = true;
+    multi.onTap();
+    assert.equal(multi.index, 0, '连「下一句」都不许点出来');
+    assert.equal(multi.played, 0);
+});
+
 test('重复点击已收起的对话条不会重复收立绘/重排', () => {
     const view = fixture(2);
     view.index = 1;
@@ -197,4 +213,16 @@ test('预制体：对话条贴底 10px、立绘盒 233、立绘排在对话条�
     const siblings = (node('GuideDialog')._children ?? []).map(ref => prefab[ref.__id__ ?? -1]._name);
     assert.ok(siblings.indexOf('Portrait') >= 0 && siblings.indexOf('DialogBox') >= 0, '立绘与对话条都还在');
     assert.ok(siblings.indexOf('Portrait') < siblings.indexOf('DialogBox'), '立绘要置于对话框的下层');
+});
+
+test('强制引导（holeLock）不 arm 8s 自动收：只剩光圈时台词得留着', () => {
+    // 用户 2026-12-09：锁屏步的台词就是「去点它」的指令。8s 后自己收掉＝玩家盯着一个空光圈。
+    assert.match(methodText('armIdleTimer'), /if \(this\.forcedGuide\) return;/,
+        '锁屏步不许起「无人点击自动推进」计时');
+    // 标记只从表面数据来：换步 / 重画都按这一刻的 maskType 重算，不靠业务侧另喂一份。
+    assert.match(viewSource, /this\.forcedGuide = state\.maskType === GuideMaskType\.HoleLock;/);
+    // 孔上的透明点击区也不许铺（铺了就是命中即止，卡牌 / 升级按钮收不到点击）。
+    const catcher = methodText('syncHoleCatchers');
+    assert.match(catcher, /this\.currentMaskType === GuideMaskType\.Hole && this\.canAdvance/,
+        '只有「点哪都推进」的 hole 步才铺孔上点击区');
 });

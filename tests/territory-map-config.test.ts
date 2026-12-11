@@ -36,8 +36,9 @@ test('map editor preset matches the published chapter and the runtime fallback b
     const preset = JSON.parse(readFileSync(new URL('../tools/map-editor/presets/territory/chapter_01.json', import.meta.url), 'utf8'));
     assert.deepEqual(preset, sample);
     assert.equal(sample.background, '');
-    // 回落真源是 `DEFAULT_TERRITORY_BG_NAME = 'zdbg1'`（`image/` 根目录，不在 image/territory）；
-    // 旧的 `image/gameui/bg_03.png` 已随过期资源清理删除（2026-11-30），别再钉回去。
+    // 回落真源已换成卡通深海 `DEFAULT_TERRITORY_BG_NAME = 'bg_sea_dark_flat_2500'`
+    // （`image/territory/sea/`，走 `TERRITORY_SEA_ART_ROOT`）；下面这条只守「旧 zdbg1 别被顺手删掉」——
+    // 地图编辑器等其它入口仍可能引用它。旧的 `image/gameui/bg_03.png` 已随过期资源清理删除（2026-11-30）。
     assert.equal(existsSync(assetUrl('image/zdbg1.jpg')), true,
         '★默认底图 zdbg1 必须在 image/ 根目录');
 });

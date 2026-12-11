@@ -482,6 +482,26 @@ export class ZCSnapshotCodec {
                     check(nonnegative(unit.chase.startedAt) && unit.chase.startedAt <= data.elapsedSeconds, `${path}.chase.startedAt`);
                 }
             }
+            //  「无进展」窗口与结构目标的暂时放弃都必须还原：退不出快照的话，读档回来单位会
+            //  重新拿到一份「白纸」，同一个卡死场景要在存档点之后重演一遍。
+            if (unit.moveStall !== undefined) {
+                check(record(unit.moveStall), `${path}.moveStall`);
+                if (record(unit.moveStall)) {
+                    check(Number.isFinite(unit.moveStall.x), `${path}.moveStall.x`);
+                    check(Number.isFinite(unit.moveStall.y), `${path}.moveStall.y`);
+                    check(nonnegative(unit.moveStall.since) && unit.moveStall.since <= data.elapsedSeconds, `${path}.moveStall.since`);
+                    check(integer(unit.moveStall.retries) && unit.moveStall.retries >= 0, `${path}.moveStall.retries`);
+                }
+            }
+            check(optional(unit.marchSteerHexId, validHexId), `${path}.marchSteerHexId`);
+            check(optional(unit.marchPrevHexId, validHexId), `${path}.marchPrevHexId`);
+            if (unit.unreachableHex !== undefined) {
+                check(record(unit.unreachableHex), `${path}.unreachableHex`);
+                if (record(unit.unreachableHex)) {
+                    check(validHexId(unit.unreachableHex.id), `${path}.unreachableHex.id`);
+                    check(nonnegative(unit.unreachableHex.until), `${path}.unreachableHex.until`);
+                }
+            }
             if (unit.disengagedUnitIds !== undefined) {
                 check(Array.isArray(unit.disengagedUnitIds), `${path}.disengagedUnitIds`);
                 if (Array.isArray(unit.disengagedUnitIds)) {
@@ -824,6 +844,19 @@ export class ZCSnapshotCodec {
             if (!Number.isFinite(data.shield) || (data.shield as number) < 0) data.shield = 0;
             if (!Number.isFinite(data.attackMultiplier) || (data.attackMultiplier as number) <= 0) data.attackMultiplier = 1;
             if (data.marchAngle === undefined) data.marchAngle = null;
+            //  绕行目标格与「暂时放弃」的结构格都是可选增量，缺省即无效值；脏值直接丢弃，
+            //  免得老快照里混进 NaN 让 `hexIdAt` / 邻格表查不到、索敌每帧抛错。
+            if (!Number.isFinite(data.marchSteerHexId) || !config.map.hexes[data.marchSteerHexId as number]) {
+                data.marchSteerHexId = undefined;
+            }
+            if (!Number.isFinite(data.marchPrevHexId) || !config.map.hexes[data.marchPrevHexId as number]) {
+                data.marchPrevHexId = undefined;
+            }
+            const unreachable = data.unreachableHex as { id?: unknown; until?: unknown } | undefined;
+            if (!unreachable || typeof unreachable !== 'object' || !Number.isFinite(unreachable.id)
+                || !Number.isFinite(unreachable.until) || !config.map.hexes[unreachable.id as number]) {
+                data.unreachableHex = undefined;
+            }
             if (!Number.isFinite(data.freeX) || !Number.isFinite(data.freeY)) {
                 const source = config.map.hexes[unit.sourceHexId];
                 const target = unit.targetHexId === null ? source : config.map.hexes[unit.targetHexId];

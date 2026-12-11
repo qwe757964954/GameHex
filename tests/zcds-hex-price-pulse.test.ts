@@ -7,7 +7,8 @@
  *  ① 触发只认 `false → true` 的**上升沿**，且只认可开发格的价格（塔价另有一套口径）；
  *  ② 首帧 `priceAffordable === null` 只记基线 —— 否则一进对局所有买得起的格子一起跳；
  *  ③ 动效本体是 `IconLabel` 节点的缩放，走 `progress` 纯函数 + 每帧推进，
- *     播完必须精确落回 1（对象池复用会带着上一个值回来）。
+ *     播完必须精确落回**静止基准 0.95**（2026-12-11 需求「IconLabel 缩小成 95%」；
+ *     落回 1 就等于缩小的需求被脉冲吃掉了，对象池复用还会带着上一个值回来）。
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -16,6 +17,8 @@ import { readSource } from './helpers/source-text';
 
 /** 可开发空地：与截图里那格 250 的价格一致。 */
 const COST = 250;
+/** `IconLabel` 的静止缩放：与 prefab `_lscale` / `ZCHexView.PRICE_LABEL_SCALE` 同值。 */
+const PRICE_LABEL_SCALE = 0.95;
 
 function stubHexView(load: (name: string) => any, cc: any, bar: () => any): any {
     const view = new (load('./ZCHexView').ZCHexView)();
@@ -27,6 +30,8 @@ function stubHexView(load: (name: string) => any, cc: any, bar: () => any): any 
         'goldResourceFrame', 'mineResourceFrame', 'chestResourceFrame']) view[key] = { name: key };
     view.buildingLayer = new cc.Node('BuildingLayer');
     view.iconLabel = { node: new cc.Node('IconLabel'), string: '', enabled: true, color: null };
+    // 数字的静止基准是 prefab 的 0.95，不是 1 —— 桩不还原就永远测不出「弹完掉回 100%」。
+    view.iconLabel.node.setScale(PRICE_LABEL_SCALE, PRICE_LABEL_SCALE, 1);
     view.healthBar = bar();
     view.cooldownBar = bar();
     view.buildingLayer.setPosition(0, 15.101, 0);
@@ -80,23 +85,24 @@ test('真跑 render：金币由不足转充足 ⇒ 数字弹一次，播完精�
     // ① 买不起：不弹
     view.render(presentation(COST - 1, 1));
     assert.equal(view.isPricePulsing(), false, '金币不够时不许弹');
-    assert.equal(node.scale.x, 1);
+    assert.equal(node.scale.x, PRICE_LABEL_SCALE);
 
     // ② 够了 ⇒ 上升沿触发
     view.render(presentation(COST, 1.1));
     assert.equal(view.isPricePulsing(), true, '金币刚好够那一拍要弹');
-    assert.equal(node.scale.x, 1, '触发这一拍只是起点，还停在 1');
+    assert.equal(node.scale.x, PRICE_LABEL_SCALE, '触发这一拍只是起点，还停在静止基准');
 
     // ③ 逐帧推进：中点最大
     assert.equal(view.advancePricePulse(1.1 + 0.13), true);
-    assert.ok(near(node.scale.x, load('./ZCHexView').ZC_HEX_PRICE_PULSE_PEAK), `中点应是峰值，实际 ${node.scale.x}`);
+    assert.ok(near(node.scale.x, PRICE_LABEL_SCALE * load('./ZCHexView').ZC_HEX_PRICE_PULSE_PEAK),
+        `中点应是「静止基准 × 峰值」，实际 ${node.scale.x}`);
     assert.equal(node.scale.y, node.scale.x, '两轴同值，数字不变形');
     assert.equal(node.scale.z, 1);
 
     // ④ 播完 ⇒ 出队 + 落回 1
     assert.equal(view.advancePricePulse(1.1 + 0.26), false, '到点即结束');
     assert.equal(view.isPricePulsing(), false);
-    assert.equal(node.scale.x, 1, '播完必须精确回到 1（否则对象池复用会一直是歪的）');
+    assert.equal(node.scale.x, PRICE_LABEL_SCALE, '播完必须精确回到静止基准 0.95（否则 95% 的需求被脉冲吃掉）');
 
     // ⑤ 一直够 / 又渲染一次 ⇒ 不重复弹
     view.render(presentation(COST + 100, 2));

@@ -24,7 +24,7 @@
       ],
       "unlock": {
         "requiredCells": [
-          347
+          387
         ],
         "combatPower": 0,
         "silverCost": 15,
@@ -46,6 +46,7 @@
         "requiredCells": [
           348
         ],
+        "requiredOpenedCellCount": 4,
         "combatPower": 0,
         "silverCost": 15,
         "exploreSeconds": 1,
@@ -782,26 +783,6 @@
         "staminaCost": 1
       },
       "configId": "fixedResource_272",
-      "buildingId": "",
-      "rewardId": 1016
-    },
-    {
-      "id": "fixedResource_44",
-      "type": "fixedResource",
-      "cellId": 249,
-      "footprint": [
-        249
-      ],
-      "unlock": {
-        "requiredCells": [
-          269
-        ],
-        "combatPower": 0,
-        "silverCost": 15,
-        "exploreSeconds": 2,
-        "staminaCost": 1
-      },
-      "configId": "fixedResource_249",
       "buildingId": "",
       "rewardId": 1016
     },
@@ -3527,6 +3508,7 @@
         "requiredCells": [
           308
         ],
+        "requiredOpenedCellCount": 7,
         "combatPower": 0,
         "silverCost": 10,
         "exploreSeconds": 2,
@@ -3546,6 +3528,7 @@
         "requiredCells": [
           308
         ],
+        "requiredOpenedCellCount": 7,
         "combatPower": 0,
         "silverCost": 10,
         "exploreSeconds": 2,
@@ -3565,6 +3548,7 @@
         "requiredCells": [
           308
         ],
+        "requiredOpenedCellCount": 7,
         "combatPower": 0,
         "silverCost": 10,
         "exploreSeconds": 2,
@@ -3585,6 +3569,7 @@
         "requiredCells": [
           308
         ],
+        "requiredOpenedCellCount": 7,
         "combatPower": 0,
         "silverCost": 10,
         "exploreSeconds": 2,
@@ -3592,6 +3577,48 @@
       },
       "buildingId": "",
       "battleId": 1001
+    },
+    {
+      "id": "fixedResource_249",
+      "type": "fixedResource",
+      "cellId": 249,
+      "footprint": [
+        249
+      ],
+      "unlock": {
+        "requiredCells": [
+          288
+        ],
+        "requiredOpenedCellCount": 70,
+        "combatPower": 0,
+        "silverCost": 10,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "fixedResource_249",
+      "buildingId": "",
+      "rewardId": 3001
+    },
+    {
+      "id": "fixedResource_332",
+      "type": "fixedResource",
+      "cellId": 332,
+      "footprint": [
+        332
+      ],
+      "unlock": {
+        "requiredCells": [
+          310
+        ],
+        "requiredOpenedCellCount": 48,
+        "combatPower": 0,
+        "silverCost": 10,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "fixedResource_332",
+      "buildingId": "",
+      "rewardId": 3002
     }
   ],
   "randomSites": {
@@ -3671,7 +3698,6 @@
       307,
       311,
       312,
-      332,
       333,
       334,
       349,
@@ -3731,7 +3757,7 @@
       "207": "69008",
       "209": "69014",
       "211": "69013",
-      "215": "69009",
+      "215": "69022",
       "216": "69013",
       "218": "69013",
       "219": "69010",
@@ -3741,15 +3767,14 @@
       "254": "69014",
       "273": "69012",
       "274": "69014",
-      "289": "69011",
-      "290": "69010",
+      "289": "69010",
       "293": "69012",
       "294": "69008",
-      "311": "69009",
-      "332": "69025",
+      "311": "69025",
       "333": "69023",
       "334": "69015",
-      "371": "69024"
+      "352": "69024",
+      "371": "69013"
     }
   }
 }

@@ -190,3 +190,47 @@ test('gradeByLevelIdOf：按「打的是哪一关」反查奖励池，不是想�
     assert.equal(gradeByLevelIdOf(undefined, 60001), null);
     assert.equal(gradeByLevelIdOf(group, 0), null, '非法关卡 id 不猜');
 });
+
+/**
+ * 打赢这一拍就把「这一关」记进账号级已通关 —— 不能等收地。
+ *
+ * 巡逻宝箱的格子**只进 `unlockCells`、不进 `passCells`**，收地走本地 `startExplore`；
+ * 那条路一旦被前置 / 服务端快照挡掉，格子就永远不是 owned ⇒ `isAreaPassed` 恒 false ⇒
+ * 绑在这一格的关卡（60001 这类巡逻关）永远算不上通关。表现就是「打赢 1-1 宝箱，
+ * 角色页签还锁着」（用户 2026-12-09 报的那条）。
+ */
+test('★打赢就把关卡号记成已通关（与收地结果脱钩）', async () => {
+    const recorded: number[][] = [];
+    const fake = createFakeStore({ battle: patrolBattle([{ resId: 7, number: 100 }]) });
+    const store = {
+        ...fake,
+        store: { ...fake.store, markLevelsPassed: (ids: readonly number[]) => { recorded.push([...ids]); } },
+    };
+    const h = createHarness({
+        loader: patrolLoader(),
+        // 服务端一个 `passCells` 都不给：本地收地被 `checkUnlock` 挡掉也照样要记。
+        gateway: createFakeGateway({ fetch: {
+            ok: true,
+            state: { levelChapter: 1, rewardState: 0, unlockCells: [PATROL_CELL], passCells: [] },
+        } }),
+        store,
+    });
+    h.presenter.start();
+    await flush();
+
+    assert.deepEqual(recorded, [[PATROL_LEVEL_ID]], '★胜利那一拍记 60001（清战斗存档不重复落账）');
+});
+
+test('打输不记通关（只有胜利才落账）', async () => {
+    const recorded: number[][] = [];
+    const fake = createFakeStore({ battle: { ...patrolBattle([{ resId: 7, number: 100 }]), status: 'defeat' as const } });
+    const h = createHarness({
+        loader: patrolLoader(),
+        gateway: createFakeGateway({ fetch: { ok: true, state: { levelChapter: 1, rewardState: 0, unlockCells: [PATROL_CELL], passCells: [] } } }),
+        store: { ...fake, store: { ...fake.store, markLevelsPassed: (ids: readonly number[]) => { recorded.push([...ids]); } } },
+    });
+    h.presenter.start();
+    await flush();
+
+    assert.deepEqual(recorded, [], '打输 / 没结果都不能记成通关');
+});

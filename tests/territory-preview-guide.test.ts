@@ -1,5 +1,5 @@
 /**
- * 关卡预告引导（`guideStep 10-1` / `guideDialog D18`）的取景与接线。
+ * 关卡预告引导（`guideStep 10-2` / `guideDialog D18`）的取景与接线。
  *
  * 需求（2026-12-08 起、12-09 两次修正后）：
  * *「首次触发时镜头拉高，boss 关卡出现在屏幕内，章节地图和 boss 关卡坐标连线的中点是屏幕的中心点位；
@@ -153,11 +153,11 @@ test('回位格：本章最小 levelId 的那一关，优先它的建筑格；�
 
 // ── ④ 表与接线 ──────────────────────────────────────────
 
-test('表里的 10-1 是旁支步：event / nextStep=end / 台词组 D18 / 焦点指到 1-5', () => {
+test('表里的 10-2 是旁支步：event / nextStep=end / 台词组 D18 / 焦点指到 1-5', () => {
     const raw = JSON.parse(readFileSync(STEP_TABLE, 'utf8')) as { k: string[]; v: unknown[][] };
     const steps = parseGuideSteps(raw.v.map((row) => Object.fromEntries(raw.k.map((key, i) => [key, row[i]]))));
-    const step = steps.find((item) => item.stepId === '10-1');
-    assert.ok(step, 'guideStep 里没有 10-1');
+    const step = steps.find((item) => item.stepId === '10-2');
+    assert.ok(step, 'guideStep 里没有 10-2');
     assert.equal(isGuideEventStep(step), true, '必须是旁支步：主链插行会撞 assertChainCloses');
     assert.equal(step.nextStep, 'end');
     assert.equal(step.dialogId, PREVIEW_GUIDE_DIALOG);
@@ -232,4 +232,47 @@ test('组合层：旁支步真的进入之后才占镜头，播完在收层那�
     // 还镜头：旁支收层（`detachedEnded`）与「已被 playedEventSteps 挡回」两处都要调。
     assert.ok(source.split('this.territoryView?.restorePreviewGuideCamera();').length - 1 >= 2,
         '还镜头必须与占镜头成对：正常收层 + 请求被挡回各一次');
+});
+
+// ── ⑤ 待播窗口（用户 12-10：出预告之前先闪了一下卡牌升级的对话）────────
+
+test('待播判据：首帧补画早于 armPreviewGuide，不能只看「推过镜」', () => {
+    const source = readFileSync(MAP_SOURCE, 'utf8');
+    // 时序事实：`Presented` 在 `renderMap` **之前**发，`armPreviewGuide` 在它**之后** ——
+    // 进领地首帧那次补画发生时 `previewGuideCameraPushed` 还是 false。这条断言就是提醒：
+    // 一旦哪天把 arm 提到 renderMap 之前，判据可以简化；反过来则必须保留业务事实预判。
+    const presented = source.indexOf('EventMgr.instance.emit(TerritoryViewEvent.Presented)');
+    const arm = source.indexOf('this.armPreviewGuide(state)');
+    assert.ok(presented > 0, '找不到首屏就绪通知');
+    assert.ok(arm > presented, 'Presented 早于 armPreviewGuide —— 待播判据必须覆盖「还没 arm」的那一拍');
+    assert.match(source,
+        /isPreviewGuidePending\(\): boolean \{[\s\S]{0,400}?if \(this\.previewGuideCameraPushed\) return true;[\s\S]{0,400}?if \(this\.previewGuideRequested\) return false;/,
+        '判据要「已推镜 ⇒ 待播；本会话已请求过却没上屏 ⇒ 不再压」，后一条缺了会把主链步永久压住');
+    assert.match(source,
+        /isPreviewGuidePending\(\): boolean \{[\s\S]{0,1400}?return !isGuideEventStepPlayed\(PREVIEW_GUIDE_DIALOG\);/,
+        '还没走到 arm 的那一拍要靠业务事实预判：1-5 已披露 + 这句旁支没播过');
+});
+
+test('待播窗口的开关：旁支上屏才置「已上屏」，收层 / 换章 / 新演出都要复位', () => {
+    const source = readFileSync(MAP_SOURCE, 'utf8');
+    assert.match(source,
+        /holdPreviewGuideCamera\(\): void \{[\s\S]{0,200}?this\.previewGuideStepShown = true;/,
+        '「已上屏」只在旁支步真正上屏时置位（`enterEvent` 成功后）');
+    assert.match(source,
+        /restorePreviewGuideCamera\(\): void \{[\s\S]{0,300}?this\.previewGuideStepShown = false;/,
+        '演完（含被挡回的早退）必须复位，否则下一次进页面永远判「已上屏」');
+    assert.match(source,
+        /this\.previewGuideCameraPushed = true;[\s\S]{0,300}?this\.previewGuideStepShown = false;/,
+        '新一次演出开始（arm）时要清掉上一轮的「已上屏」');
+});
+
+test('组合层：待播窗口里只压主链步，并排兜底重画', () => {
+    const source = readFileSync(COMPOSITION_SOURCE, 'utf8');
+    assert.ok(source.includes('this.territoryView?.isPreviewGuidePending()'), '组合层没接待播判据');
+    assert.match(source,
+        /state\.stepId === \(this\.controller\?\.mainStepId \?\? ''\)[\s\S]{0,200}?this\.territoryView\?\.isPreviewGuidePending\(\)/,
+        '只许压主链步：旁支自己上屏那次渲染必须照常走（`holdPreviewGuideCamera` 排在渲染之后）');
+    assert.match(source,
+        /isPreviewGuidePending\(\)\) \{[\s\S]{0,320}?this\.armPreviewPendingRelease\(\);/,
+        '压住主链的同时要排兜底重画，异常路径（推镜没成 / 旁支被挡回）才不会把引导层留空');
 });

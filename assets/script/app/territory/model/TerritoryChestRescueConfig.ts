@@ -1,3 +1,5 @@
+import { TERRITORY_CONDITION_BUBBLE_SECONDS, TERRITORY_RESCUE_BUBBLE_SECONDS } from './TerritoryConditionBubble';
+
 /**
  * 巡逻宝箱「救援主角」配置（`monsterBoxRescue` 表）。
  *
@@ -16,6 +18,8 @@
  * | `cellId` | 救格宝箱格（地图 `sites[].cellId`），表的主键 |
  * | `monsterBoxId` | 该格所属宝箱组，仅用于日志 / 校验，不参与取值 |
  * | `bubbleText` | 常驻气泡文案（空 = 不挂气泡） |
+ * | `bubbleSeconds` | 「救救我」露脸的秒数（不填 = 3）；见 `model/TerritoryConditionBubble` 的交替口径 |
+ * | `conditionSeconds` | 同一格的「解锁条件」气泡露脸的秒数（不填 = 12） |
  * | `dialogId` | 点地块后的强制引导台词组（`guideDialog` 的 `group`） |
  * | `afterDialogId` | 开箱演出之后那句台词组（空 = 不播） |
  * | `heroCardId` | 跳出来的主角卡 id（`pvpCard.id`，取 `unitPrefabPath` 站到地图上） |
@@ -53,6 +57,16 @@ export interface ITerritoryChestRescueRule {
     readonly monsterBoxId: number;
     /** 常驻气泡文案；空串 = 不挂。 */
     readonly bubbleText: string;
+    /**
+     * 「救救我」气泡露脸的秒数（`monsterBoxRescue.bubbleSeconds`，不填 = 3）。
+     *
+     * 与 {@link conditionSeconds} 一起决定这颗气泡与**条件气泡**的交替节奏
+     * （用户 12-11：「救救我显示 3 秒，条件气泡展示 12 秒，交替展示」）。
+     * 判据与默认值都在 `model/TerritoryConditionBubble.territoryBubbleShowsRescue`。
+     */
+    readonly bubbleSeconds: number;
+    /** 「解锁条件」气泡露脸的秒数（`monsterBoxRescue.conditionSeconds`，不填 = 12）。 */
+    readonly conditionSeconds: number;
     /** 点地块后的强制引导台词组；空串 = 不引导。 */
     readonly dialogId: string;
     /** 开箱演出后的台词组；空串 = 不播。 */
@@ -65,10 +79,35 @@ export interface ITerritoryChestRescueRule {
      * 功能解锁标识（`hero` = 主角系统）；空串 = 这一格没有功能解锁。
      *
      * **不是奖励**：用户 12-07 明确「18001 不是发放，只是用来表示解锁了角色功能」——
-     * 所以 `addRewards` 里那条 18001 只是这把锁的**图标载体**（面板画「解锁」而不是「×1」），
-     * 不进背包、不计概率，也不需要服务端补发奖口径。真要发东西，走组奖励池。
+     * 所以 `addRewards` 里那条 18001 只是这把锁的**载体**，不进背包、不计概率，
+     * 也不需要服务端补发奖口径。真要发东西，走组奖励池。
+     *
+     * 展示口径（12-09 起）：和普通奖励同一套长相（图标 + 数量 + 概率），
+     * 但**图标按这个标识换**（见 {@link chestRescueUnlockIcon}）、数量取 `addReward.number`。
      */
     readonly unlockFeature: string;
+}
+
+/**
+ * 功能解锁标识 → 那一格奖励用的图标（`resources` 内相对路径，直通 `RewardItemView.iconPath`）。
+ *
+ * 用户 12-09（巡逻宝箱 1-1）：「代表角色的 icon 不使用 18001，使用 tx_01，数量改为 1」——
+ * `18001`（民兵碎片的道具图）读起来是「掉了一张民兵卡」，而这一格想说的是「埃莉斯归你了」，
+ * 所以换成角色头像。**只换图标**：`resId` 保持 18001 不动（打标、概率与后端口径都认它），
+ * 数量由配表 `addReward.number` 给（现为 1）。
+ *
+ * 放 `resources` 而不是战斗分包：`RewardItemView.loadFrame` 不传 `bundle`，只认首包
+ * （`assets/resources/image/matching/tx_01.png`，与战斗侧 `image/gameui/tx_01` 同一张头像）。
+ */
+export const TERRITORY_CHEST_UNLOCK_FEATURE_ICONS: Readonly<Record<string, string>> = Object.freeze({
+    hero: 'image/matching/tx_01',
+});
+
+/** 解锁标识对应的图标路径；`''` = 不覆盖（仍按 `resId` 查道具表）。 */
+export function chestRescueUnlockIcon(feature: string): string {
+    const key = typeof feature === 'string' ? feature.trim() : '';
+    if (!key) return '';
+    return TERRITORY_CHEST_UNLOCK_FEATURE_ICONS[key] ?? '';
 }
 
 function readInt(value: unknown, fallback = 0): number {
@@ -78,6 +117,12 @@ function readInt(value: unknown, fallback = 0): number {
 
 function readText(value: unknown): string {
     return typeof value === 'string' ? value.trim() : '';
+}
+
+/** 秒数：非正 / 非有限一律退回默认（配错不该把气泡卡在「一直不出」或「一直不走」）。 */
+function readSeconds(value: unknown, fallback: number): number {
+    const num = Number(value);
+    return Number.isFinite(num) && num > 0 ? num : fallback;
 }
 
 function readRewardPool(raw: unknown): ITerritoryChestRescueRule['addRewards'] {
@@ -117,6 +162,8 @@ export function readTerritoryChestRescueRules(input: unknown): Map<number, ITerr
             cellId,
             monsterBoxId: Math.max(0, readInt(record.monsterBoxId)),
             bubbleText: readText(record.bubbleText),
+            bubbleSeconds: readSeconds(record.bubbleSeconds, TERRITORY_RESCUE_BUBBLE_SECONDS),
+            conditionSeconds: readSeconds(record.conditionSeconds, TERRITORY_CONDITION_BUBBLE_SECONDS),
             dialogId: readText(record.dialogId),
             afterDialogId: readText(record.afterDialogId),
             heroCardId: Math.max(0, readInt(record.heroCardId)),

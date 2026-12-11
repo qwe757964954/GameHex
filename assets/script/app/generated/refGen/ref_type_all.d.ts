@@ -765,6 +765,25 @@ type IRefbuild_bubbleText=string
 interface refGen{build:IRefbuild}
 
 
+interface IRefbuildSkin extends IRefBase
+{
+id:number
+advisorName:string
+sortId:number
+armyId:number
+model:string
+icon:string
+}
+type IRefbuildSkin_id=number
+type IRefbuildSkin_advisorName=string
+type IRefbuildSkin_sortId=number
+type IRefbuildSkin_armyId=number
+type IRefbuildSkin_model=string
+type IRefbuildSkin_icon=string
+
+interface refGen{buildSkin:IRefbuildSkin}
+
+
 interface IRefcampProduceBuffId extends IRefBase
 {
 campBuffId:number
@@ -1152,21 +1171,6 @@ type IRefequipRank_add3=number
 interface refGen{equipRank:IRefequipRank}
 
 
-interface IRefequipResonance extends IRefBase
-{
-id:number
-quality:number
-qualityname:string
-addDamagePer:number
-}
-type IRefequipResonance_id=number
-type IRefequipResonance_quality=number
-type IRefequipResonance_qualityname=string
-type IRefequipResonance_addDamagePer=number
-
-interface refGen{equipResonance:IRefequipResonance}
-
-
 interface IRefequipType extends IRefBase
 {
 type:number
@@ -1197,6 +1201,25 @@ type IReffirstRechargeNew_rewards2=any[]
 type IReffirstRechargeNew_rewards3=any[]
 
 interface refGen{firstRechargeNew:IReffirstRechargeNew}
+
+
+interface IReffirstRechargeShop extends IRefBase
+{
+id:number
+desc:string
+rewards:any[]
+priceType:number
+cost:number
+interval:number
+}
+type IReffirstRechargeShop_id=number
+type IReffirstRechargeShop_desc=string
+type IReffirstRechargeShop_rewards=any[]
+type IReffirstRechargeShop_priceType=number
+type IReffirstRechargeShop_cost=number
+type IReffirstRechargeShop_interval=number
+
+interface refGen{firstRechargeShop:IReffirstRechargeShop}
 
 
 interface IRefgameConfig extends IRefBase
@@ -1233,24 +1256,22 @@ interface IRefgemAttribute extends IRefBase
 {
 id:number
 modify:any[]
+modifyDesc:string
 quality:number
 pro:number
 type:number
 gemIds:any[]
 armyType:any[]
-effectValue?:number
-modifyDesc?:string
 skillId?:number
 }
 type IRefgemAttribute_id=number
 type IRefgemAttribute_modify=any[]
+type IRefgemAttribute_modifyDesc=string
 type IRefgemAttribute_quality=number
 type IRefgemAttribute_pro=number
 type IRefgemAttribute_type=number
 type IRefgemAttribute_gemIds=any[]
 type IRefgemAttribute_armyType=any[]
-type IRefgemAttribute_effectValue=number
-type IRefgemAttribute_modifyDesc=string
 type IRefgemAttribute_skillId=number
 
 interface refGen{gemAttribute:IRefgemAttribute}
@@ -1636,9 +1657,9 @@ group:string
 order:number
 speaker:string
 content:string
-optionKey:string
-replyId:number
-focusNode:string
+optionKey?:string
+replyId?:number
+focusNode?:string
 }
 type IRefguideDialog_id=number
 type IRefguideDialog_group=string
@@ -1659,26 +1680,26 @@ stepId:string
 flowName:string
 triggerType:string
 maskType:string
-requireAction?:string
-dialogId?:string
+focusNode:string
+requireAction:string
+dialogId:string
 completeCond:string
 skipAble:number
+rewardJson:any[]
 nextStep:string
-focusNode?:string
-rewardJson?:any[]
 }
 type IRefguideStep_guideId=number
 type IRefguideStep_stepId=string
 type IRefguideStep_flowName=string
 type IRefguideStep_triggerType=string
 type IRefguideStep_maskType=string
+type IRefguideStep_focusNode=string
 type IRefguideStep_requireAction=string
 type IRefguideStep_dialogId=string
 type IRefguideStep_completeCond=string
 type IRefguideStep_skipAble=number
-type IRefguideStep_nextStep=string
-type IRefguideStep_focusNode=string
 type IRefguideStep_rewardJson=any[]
+type IRefguideStep_nextStep=string
 
 interface refGen{guideStep:IRefguideStep}
 
@@ -2064,6 +2085,114 @@ type IReflottery_battletokenType=number
 interface refGen{lottery:IReflottery}
 
 
+interface IReflotteryshop1 extends IRefBase
+{
+id:number
+desc:string
+rewards:any[]
+priceType:number
+cost:number
+limitType:number
+limitDesc:string
+freeTimes:number
+adTimes:number
+limit:number
+}
+type IReflotteryshop1_id=number
+type IReflotteryshop1_desc=string
+type IReflotteryshop1_rewards=any[]
+type IReflotteryshop1_priceType=number
+type IReflotteryshop1_cost=number
+type IReflotteryshop1_limitType=number
+type IReflotteryshop1_limitDesc=string
+type IReflotteryshop1_freeTimes=number
+type IReflotteryshop1_adTimes=number
+type IReflotteryshop1_limit=number
+
+interface refGen{lotteryshop1:IReflotteryshop1}
+
+
+interface IReflotteryshop2 extends IRefBase
+{
+id:number
+desc:string
+rewards:any[]
+priceType:number
+cost:number
+limitType:number
+limitDesc:string
+freeTimes:number
+adTimes:number
+limit:number
+}
+type IReflotteryshop2_id=number
+type IReflotteryshop2_desc=string
+type IReflotteryshop2_rewards=any[]
+type IReflotteryshop2_priceType=number
+type IReflotteryshop2_cost=number
+type IReflotteryshop2_limitType=number
+type IReflotteryshop2_limitDesc=string
+type IReflotteryshop2_freeTimes=number
+type IReflotteryshop2_adTimes=number
+type IReflotteryshop2_limit=number
+
+interface refGen{lotteryshop2:IReflotteryshop2}
+
+
+interface IReflotteryshop3 extends IRefBase
+{
+id:number
+desc:string
+rewards:any[]
+priceType:number
+cost:number
+limitType:number
+limitDesc:string
+freeTimes:number
+adTimes:number
+limit:number
+}
+type IReflotteryshop3_id=number
+type IReflotteryshop3_desc=string
+type IReflotteryshop3_rewards=any[]
+type IReflotteryshop3_priceType=number
+type IReflotteryshop3_cost=number
+type IReflotteryshop3_limitType=number
+type IReflotteryshop3_limitDesc=string
+type IReflotteryshop3_freeTimes=number
+type IReflotteryshop3_adTimes=number
+type IReflotteryshop3_limit=number
+
+interface refGen{lotteryshop3:IReflotteryshop3}
+
+
+interface IReflotteryshop4 extends IRefBase
+{
+id:number
+desc:string
+rewards:any[]
+priceType:number
+cost:number
+limitType:number
+limitDesc:string
+freeTimes:number
+adTimes:number
+limit:number
+}
+type IReflotteryshop4_id=number
+type IReflotteryshop4_desc=string
+type IReflotteryshop4_rewards=any[]
+type IReflotteryshop4_priceType=number
+type IReflotteryshop4_cost=number
+type IReflotteryshop4_limitType=number
+type IReflotteryshop4_limitDesc=string
+type IReflotteryshop4_freeTimes=number
+type IReflotteryshop4_adTimes=number
+type IReflotteryshop4_limit=number
+
+interface refGen{lotteryshop4:IReflotteryshop4}
+
+
 interface IReflotterytask extends IRefBase
 {
 resId:number
@@ -2256,6 +2385,7 @@ interface refGen{monster:IRefmonster}
 interface IRefmonsterBox extends IRefBase
 {
 monsterBoxId:number
+monsterBoxName:string
 monsterBoxGrade:number
 monsterBoxVictoryRwrad:any[]
 monsterBoxUpCostCoins:number
@@ -2266,6 +2396,7 @@ monsterBoxLevel:number
 monsterBoxIcon:string
 }
 type IRefmonsterBox_monsterBoxId=number
+type IRefmonsterBox_monsterBoxName=string
 type IRefmonsterBox_monsterBoxGrade=number
 type IRefmonsterBox_monsterBoxVictoryRwrad=any[]
 type IRefmonsterBox_monsterBoxUpCostCoins=number
@@ -2276,6 +2407,31 @@ type IRefmonsterBox_monsterBoxLevel=number
 type IRefmonsterBox_monsterBoxIcon=string
 
 interface refGen{monsterBox:IRefmonsterBox}
+
+
+interface IRefmonsterBoxRescue extends IRefBase
+{
+id:number
+cellId:number
+monsterBoxId:number
+bubbleText:string
+dialogId:string
+afterDialogId:string
+heroCardId:number
+addReward:any[]
+unlockFeature:string
+}
+type IRefmonsterBoxRescue_id=number
+type IRefmonsterBoxRescue_cellId=number
+type IRefmonsterBoxRescue_monsterBoxId=number
+type IRefmonsterBoxRescue_bubbleText=string
+type IRefmonsterBoxRescue_dialogId=string
+type IRefmonsterBoxRescue_afterDialogId=string
+type IRefmonsterBoxRescue_heroCardId=number
+type IRefmonsterBoxRescue_addReward=any[]
+type IRefmonsterBoxRescue_unlockFeature=string
+
+interface refGen{monsterBoxRescue:IRefmonsterBoxRescue}
 
 
 interface IRefmonsterCard extends IRefBase
@@ -2478,31 +2634,6 @@ type IRefnewTreasureBoxConfig_cardBoxIconName=string
 interface refGen{newTreasureBoxConfig:IRefnewTreasureBoxConfig}
 
 
-interface IRefnewTreasureBoxQueueConfig extends IRefBase
-{
-lineId:number
-lineBattleChapter:any[]
-lineCon:number
-lineTriggerType:number
-triggerValue:number
-triggerTimes:number
-lineOrder:number
-lineRandom:number
-lineBox:any[]
-}
-type IRefnewTreasureBoxQueueConfig_lineId=number
-type IRefnewTreasureBoxQueueConfig_lineBattleChapter=any[]
-type IRefnewTreasureBoxQueueConfig_lineCon=number
-type IRefnewTreasureBoxQueueConfig_lineTriggerType=number
-type IRefnewTreasureBoxQueueConfig_triggerValue=number
-type IRefnewTreasureBoxQueueConfig_triggerTimes=number
-type IRefnewTreasureBoxQueueConfig_lineOrder=number
-type IRefnewTreasureBoxQueueConfig_lineRandom=number
-type IRefnewTreasureBoxQueueConfig_lineBox=any[]
-
-interface refGen{newTreasureBoxQueueConfig:IRefnewTreasureBoxQueueConfig}
-
-
 interface IRefnpcTeam extends IRefBase
 {
 npcTeamId:number
@@ -2661,57 +2792,32 @@ type IRefpvpArtifact_remark=string
 interface refGen{pvpArtifact:IRefpvpArtifact}
 
 
-interface IRefpvpArtifactAscend extends IRefBase
-{
-id:number
-level:number
-costItemID:number
-costItemNum:number
-skillIcon:string
-skillName:string
-desc:string
-attribute:string
-Value:number
-}
-type IRefpvpArtifactAscend_id=number
-type IRefpvpArtifactAscend_level=number
-type IRefpvpArtifactAscend_costItemID=number
-type IRefpvpArtifactAscend_costItemNum=number
-type IRefpvpArtifactAscend_skillIcon=string
-type IRefpvpArtifactAscend_skillName=string
-type IRefpvpArtifactAscend_desc=string
-type IRefpvpArtifactAscend_attribute=string
-type IRefpvpArtifactAscend_Value=number
-
-interface refGen{pvpArtifactAscend:IRefpvpArtifactAscend}
-
-
 interface IRefpvpAttrMap extends IRefBase
 {
-legacyKey:string
 domain:number
-statId?:string
-operation?:number
-sourceUnit?:number
-scale:number
-priority?:number
 enabled:number
-min?:number
+legacyKey:string
+operation?:number
+priority?:number
+scale:number
+sourceUnit?:number
+statId?:string
 max?:number
+min?:number
 scope?:string
 handlerKey?:string
 scopeKey?:number
 }
-type IRefpvpAttrMap_legacyKey=string
 type IRefpvpAttrMap_domain=number
-type IRefpvpAttrMap_statId=string
-type IRefpvpAttrMap_operation=number
-type IRefpvpAttrMap_sourceUnit=number
-type IRefpvpAttrMap_scale=number
-type IRefpvpAttrMap_priority=number
 type IRefpvpAttrMap_enabled=number
-type IRefpvpAttrMap_min=number
+type IRefpvpAttrMap_legacyKey=string
+type IRefpvpAttrMap_operation=number
+type IRefpvpAttrMap_priority=number
+type IRefpvpAttrMap_scale=number
+type IRefpvpAttrMap_sourceUnit=number
+type IRefpvpAttrMap_statId=string
 type IRefpvpAttrMap_max=number
+type IRefpvpAttrMap_min=number
 type IRefpvpAttrMap_scope=string
 type IRefpvpAttrMap_handlerKey=string
 type IRefpvpAttrMap_scopeKey=number
@@ -2721,25 +2827,25 @@ interface refGen{pvpAttrMap:IRefpvpAttrMap}
 
 interface IRefpvpBond extends IRefBase
 {
-id:number
-name:string
 condition:string
-threshold:number
 effect:string
-trait:string
-target:string
 effectType:number
 effectValue:number
+id:number
+name:string
+target:string
+threshold:number
+trait:string
 }
-type IRefpvpBond_id=number
-type IRefpvpBond_name=string
 type IRefpvpBond_condition=string
-type IRefpvpBond_threshold=number
 type IRefpvpBond_effect=string
-type IRefpvpBond_trait=string
-type IRefpvpBond_target=string
 type IRefpvpBond_effectType=number
 type IRefpvpBond_effectValue=number
+type IRefpvpBond_id=number
+type IRefpvpBond_name=string
+type IRefpvpBond_target=string
+type IRefpvpBond_threshold=number
+type IRefpvpBond_trait=string
 
 interface refGen{pvpBond:IRefpvpBond}
 
@@ -3163,8 +3269,6 @@ level:number
 costItemId:number
 costNum:number
 costGold:number
-attrList:any[]
-scopeList:any[]
 modifyDesc:string
 }
 type IRefpvpTreasureLevel_id=number
@@ -3173,8 +3277,6 @@ type IRefpvpTreasureLevel_level=number
 type IRefpvpTreasureLevel_costItemId=number
 type IRefpvpTreasureLevel_costNum=number
 type IRefpvpTreasureLevel_costGold=number
-type IRefpvpTreasureLevel_attrList=any[]
-type IRefpvpTreasureLevel_scopeList=any[]
 type IRefpvpTreasureLevel_modifyDesc=string
 
 interface refGen{pvpTreasureLevel:IRefpvpTreasureLevel}
@@ -3327,6 +3429,205 @@ type IRefpvpWallType_desc2=string
 type IRefpvpWallType_model=string
 
 interface refGen{pvpWallType:IRefpvpWallType}
+
+
+interface IRefqingShen extends IRefBase
+{
+id:number
+rewards:any[]
+priceType:number
+cost:number
+cost2:number
+rewards2:any[]
+rewards3:any[]
+desc:string
+tittle:string
+limit:number
+}
+type IRefqingShen_id=number
+type IRefqingShen_rewards=any[]
+type IRefqingShen_priceType=number
+type IRefqingShen_cost=number
+type IRefqingShen_cost2=number
+type IRefqingShen_rewards2=any[]
+type IRefqingShen_rewards3=any[]
+type IRefqingShen_desc=string
+type IRefqingShen_tittle=string
+type IRefqingShen_limit=number
+
+interface refGen{qingShen:IRefqingShen}
+
+
+interface IRefrankDailyReward extends IRefBase
+{
+id:number
+rankMin:number
+rankMax:number
+rankDesc:string
+reward:any[]
+mailTitle:string
+mailContent:string
+}
+type IRefrankDailyReward_id=number
+type IRefrankDailyReward_rankMin=number
+type IRefrankDailyReward_rankMax=number
+type IRefrankDailyReward_rankDesc=string
+type IRefrankDailyReward_reward=any[]
+type IRefrankDailyReward_mailTitle=string
+type IRefrankDailyReward_mailContent=string
+
+interface refGen{rankDailyReward:IRefrankDailyReward}
+
+
+interface IRefrankGlobal extends IRefBase
+{
+id:number
+initRank:number
+initPoint:number
+formalRank:number
+matchRealCount:number
+matchNpcCount:number
+matchRankWindow:number
+matchRankWindowMax:number
+matchFreeRefresh:number
+matchRefreshCost:number
+matchRefreshCostItem:number
+battleReportKeepDays:number
+dailySettleHour:number
+seasonDays:number
+maxPoint:number
+rankShowCount:number
+dailyMailId:number
+seasonMailId:number
+dailyFreeChallenge:number
+challengeCostItem:number
+npcCacheSeconds:number
+}
+type IRefrankGlobal_id=number
+type IRefrankGlobal_initRank=number
+type IRefrankGlobal_initPoint=number
+type IRefrankGlobal_formalRank=number
+type IRefrankGlobal_matchRealCount=number
+type IRefrankGlobal_matchNpcCount=number
+type IRefrankGlobal_matchRankWindow=number
+type IRefrankGlobal_matchRankWindowMax=number
+type IRefrankGlobal_matchFreeRefresh=number
+type IRefrankGlobal_matchRefreshCost=number
+type IRefrankGlobal_matchRefreshCostItem=number
+type IRefrankGlobal_battleReportKeepDays=number
+type IRefrankGlobal_dailySettleHour=number
+type IRefrankGlobal_seasonDays=number
+type IRefrankGlobal_maxPoint=number
+type IRefrankGlobal_rankShowCount=number
+type IRefrankGlobal_dailyMailId=number
+type IRefrankGlobal_seasonMailId=number
+type IRefrankGlobal_dailyFreeChallenge=number
+type IRefrankGlobal_challengeCostItem=number
+type IRefrankGlobal_npcCacheSeconds=number
+
+interface refGen{rankGlobal:IRefrankGlobal}
+
+
+interface IRefrankGrade extends IRefBase
+{
+gradeId:number
+gradeGroup:number
+gradeStage:number
+gradeName:string
+minPoint:number
+maxPoint:number
+winBasePoint:number
+npcWinBasePoint:number
+atkGapRate:number
+atkGapMaxPoint:number
+losePoint:number
+seasonKeepPoint:number
+titleId:string
+titleIcon:string
+firstReward:any[]
+gradeDesc:string
+}
+type IRefrankGrade_gradeId=number
+type IRefrankGrade_gradeGroup=number
+type IRefrankGrade_gradeStage=number
+type IRefrankGrade_gradeName=string
+type IRefrankGrade_minPoint=number
+type IRefrankGrade_maxPoint=number
+type IRefrankGrade_winBasePoint=number
+type IRefrankGrade_npcWinBasePoint=number
+type IRefrankGrade_atkGapRate=number
+type IRefrankGrade_atkGapMaxPoint=number
+type IRefrankGrade_losePoint=number
+type IRefrankGrade_seasonKeepPoint=number
+type IRefrankGrade_titleId=string
+type IRefrankGrade_titleIcon=string
+type IRefrankGrade_firstReward=any[]
+type IRefrankGrade_gradeDesc=string
+
+interface refGen{rankGrade:IRefrankGrade}
+
+
+interface IRefrankSeasonReward extends IRefBase
+{
+id:number
+rankMin:number
+rankMax:number
+rankDesc:string
+reward:any[]
+mailTitle:string
+mailContent:string
+}
+type IRefrankSeasonReward_id=number
+type IRefrankSeasonReward_rankMin=number
+type IRefrankSeasonReward_rankMax=number
+type IRefrankSeasonReward_rankDesc=string
+type IRefrankSeasonReward_reward=any[]
+type IRefrankSeasonReward_mailTitle=string
+type IRefrankSeasonReward_mailContent=string
+
+interface refGen{rankSeasonReward:IRefrankSeasonReward}
+
+
+interface IRefrankShop extends IRefBase
+{
+id:number
+itemId:number
+itemCount:number
+priceType:number
+price:number
+unlockGradeId:number
+dailyLimit:number
+weeklyLimit:number
+sort:number
+isHot:number
+}
+type IRefrankShop_id=number
+type IRefrankShop_itemId=number
+type IRefrankShop_itemCount=number
+type IRefrankShop_priceType=number
+type IRefrankShop_price=number
+type IRefrankShop_unlockGradeId=number
+type IRefrankShop_dailyLimit=number
+type IRefrankShop_weeklyLimit=number
+type IRefrankShop_sort=number
+type IRefrankShop_isHot=number
+
+interface refGen{rankShop:IRefrankShop}
+
+
+interface IRefrechargeContinuityGift extends IRefBase
+{
+round:number
+days:number
+rewards:any[]
+finishRewards:any[]
+}
+type IRefrechargeContinuityGift_round=number
+type IRefrechargeContinuityGift_days=number
+type IRefrechargeContinuityGift_rewards=any[]
+type IRefrechargeContinuityGift_finishRewards=any[]
+
+interface refGen{rechargeContinuityGift:IRefrechargeContinuityGift}
 
 
 interface IRefrechargeDaily extends IRefBase
@@ -3542,6 +3843,122 @@ type IRefshiMengBattleConfig_showBuff=string
 type IRefshiMengBattleConfig_buff=any[]
 
 interface refGen{shiMengBattleConfig:IRefshiMengBattleConfig}
+
+
+interface IRefshopDailyPool extends IRefBase
+{
+id:number
+poolId:number
+desc:string
+itemType:number
+rewards:any[]
+priceType:number
+cost:number
+minChapter:number
+}
+type IRefshopDailyPool_id=number
+type IRefshopDailyPool_poolId=number
+type IRefshopDailyPool_desc=string
+type IRefshopDailyPool_itemType=number
+type IRefshopDailyPool_rewards=any[]
+type IRefshopDailyPool_priceType=number
+type IRefshopDailyPool_cost=number
+type IRefshopDailyPool_minChapter=number
+
+interface refGen{shopDailyPool:IRefshopDailyPool}
+
+
+interface IRefshopDailySlot extends IRefBase
+{
+slotId:number
+poolId:number
+payMode:number
+adType:number
+highlightStyle:number
+unlockFilter:number
+buyLimit:number
+refreshAdType:number
+resetHour:number
+}
+type IRefshopDailySlot_slotId=number
+type IRefshopDailySlot_poolId=number
+type IRefshopDailySlot_payMode=number
+type IRefshopDailySlot_adType=number
+type IRefshopDailySlot_highlightStyle=number
+type IRefshopDailySlot_unlockFilter=number
+type IRefshopDailySlot_buyLimit=number
+type IRefshopDailySlot_refreshAdType=number
+type IRefshopDailySlot_resetHour=number
+
+interface refGen{shopDailySlot:IRefshopDailySlot}
+
+
+interface IRefshopSpecialPack extends IRefBase
+{
+id:number
+sortOrder:number
+packKind:number
+refId:number
+title:string
+themeStyle:string
+valueRate:number
+featuredResId:number
+rewards:any[]
+payMode:number
+payChannelId:number
+priceType:number
+cost:number
+limitType:number
+limit:number
+durationSec:number
+unlockChapter:number
+}
+type IRefshopSpecialPack_id=number
+type IRefshopSpecialPack_sortOrder=number
+type IRefshopSpecialPack_packKind=number
+type IRefshopSpecialPack_refId=number
+type IRefshopSpecialPack_title=string
+type IRefshopSpecialPack_themeStyle=string
+type IRefshopSpecialPack_valueRate=number
+type IRefshopSpecialPack_featuredResId=number
+type IRefshopSpecialPack_rewards=any[]
+type IRefshopSpecialPack_payMode=number
+type IRefshopSpecialPack_payChannelId=number
+type IRefshopSpecialPack_priceType=number
+type IRefshopSpecialPack_cost=number
+type IRefshopSpecialPack_limitType=number
+type IRefshopSpecialPack_limit=number
+type IRefshopSpecialPack_durationSec=number
+type IRefshopSpecialPack_unlockChapter=number
+
+interface refGen{shopSpecialPack:IRefshopSpecialPack}
+
+
+interface IRefshopUniversalCard extends IRefBase
+{
+id:number
+sortOrder:number
+rarity:number
+desc:string
+rewards:any[]
+payMode:number
+priceType:number
+cost:number
+limitType:number
+limit:number
+}
+type IRefshopUniversalCard_id=number
+type IRefshopUniversalCard_sortOrder=number
+type IRefshopUniversalCard_rarity=number
+type IRefshopUniversalCard_desc=string
+type IRefshopUniversalCard_rewards=any[]
+type IRefshopUniversalCard_payMode=number
+type IRefshopUniversalCard_priceType=number
+type IRefshopUniversalCard_cost=number
+type IRefshopUniversalCard_limitType=number
+type IRefshopUniversalCard_limit=number
+
+interface refGen{shopUniversalCard:IRefshopUniversalCard}
 
 
 interface IRefsigninTask extends IRefBase
@@ -3928,9 +4345,36 @@ type IRefspiritAnimalType_atkRange=number
 interface refGen{spiritAnimalType:IRefspiritAnimalType}
 
 
+interface IRefswjjShop extends IRefBase
+{
+id:number
+desc:string
+rewards:any[]
+priceType:number
+cost:number
+limitType:number
+limitDesc:string
+freeTimes:number
+adTimes:number
+limit:number
+}
+type IRefswjjShop_id=number
+type IRefswjjShop_desc=string
+type IRefswjjShop_rewards=any[]
+type IRefswjjShop_priceType=number
+type IRefswjjShop_cost=number
+type IRefswjjShop_limitType=number
+type IRefswjjShop_limitDesc=string
+type IRefswjjShop_freeTimes=number
+type IRefswjjShop_adTimes=number
+type IRefswjjShop_limit=number
+
+interface refGen{swjjShop:IRefswjjShop}
+
+
 interface IReftaskMain extends IRefBase
 {
-resId:number
+resId?:number
 preResId:number
 targetType:number
 param:any
@@ -3994,6 +4438,21 @@ type IReftaskUnionProgress_count=number
 type IReftaskUnionProgress_rewards=any[]
 
 interface refGen{taskUnionProgress:IReftaskUnionProgress}
+
+
+interface IRefterritoryPreview extends IRefBase
+{
+previewId:number
+previewType:number
+previewTarget:number
+requirePreviewId:number
+}
+type IRefterritoryPreview_previewId=number
+type IRefterritoryPreview_previewType=number
+type IRefterritoryPreview_previewTarget=number
+type IRefterritoryPreview_requirePreviewId=number
+
+interface refGen{territoryPreview:IRefterritoryPreview}
 
 
 interface IReftowerDefence extends IRefBase
@@ -4268,7 +4727,7 @@ type IRefzcGuideParams_key=string
 type IRefzcGuideParams_value=string
 
 interface refGen{zcGuideParams:IRefzcGuideParams}
-type TRefName="activity.json"|"activityTab.json"|"ad.json"|"advisor.json"|"armyLevel.json"|"armySkillLevelUp.json"|"armySkin.json"|"artifact.json"|"artifactLevel.json"|"audioConfig.json"|"baseBuilding.json"|"baseBuildingLevel.json"|"battleModel.json"|"battleTokenConfig.json"|"battleTokenPlan.json"|"battleTokenReward.json"|"bfUnionRankAward.json"|"bigmapBuilding.json"|"bigmapBuildingLevel.json"|"bigmapBuildingProduce.json"|"bigMapCamp.json"|"bigmapCity.json"|"bigmapCityLevel.json"|"bigmapMonster.json"|"bigmapQueue.json"|"bigmapRank.json"|"bigmapResource.json"|"bigmapSchedule.json"|"bigmapScoreRule.json"|"bigmapStamina.json"|"bigmapWorld.json"|"bigNum.json"|"build.json"|"campProduceBuffId.json"|"cardLevelUp.json"|"cardUiArtCamp.json"|"cardUiArtClass.json"|"cardUiArtRarity.json"|"cardUiArtType.json"|"celebrationConfig.json"|"celebrationRank.json"|"celebrationShop.json"|"celebrationTarget.json"|"chapterName.json"|"dayChallengeActTask.json"|"dayChallengeActTaskProgress.json"|"defenceModWave.json"|"defenceWaveReward.json"|"equip.json"|"equipLevel.json"|"equipLib.json"|"equipRank.json"|"equipResonance.json"|"equipType.json"|"firstRechargeNew.json"|"gameConfig.json"|"gem.json"|"gemAttribute.json"|"gemBox.json"|"gemQuality.json"|"gemShop.json"|"general.json"|"generalStar.json"|"giftShop.json"|"goldShop.json"|"grade.json"|"guanka.json"|"guankaChapter.json"|"guankaGift.json"|"guankaReward.json"|"guards.json"|"guideDialog.json"|"guideStep.json"|"head.json"|"heroSkill.json"|"icon.json"|"idConfig.json"|"interactReward.json"|"item.json"|"itemBox.json"|"itemBoxPro.json"|"itemCraft.json"|"itemType.json"|"leadLevel.json"|"leadSkin.json"|"leadSkinCollect.json"|"leadSkinStar.json"|"level.json"|"levelFirstPassReward.json"|"levelInfo.json"|"levelMapGrideReward.json"|"lottery.json"|"lotterytask.json"|"mapconfig.json"|"mapTerrian.json"|"matchTips.json"|"mineLevelUp.json"|"mL.json"|"monster.json"|"monsterBox.json"|"monsterCard.json"|"monsterSkillType.json"|"monthCardActPlan.json"|"neutralEnhanceGate.json"|"neutralResourceGroup.json"|"newTreasureBoxConfig.json"|"newTreasureBoxQueueConfig.json"|"npcTeam.json"|"open.json"|"openGridReward.json"|"payChannel.json"|"plotCard.json"|"pvpArtifact.json"|"pvpArtifactAscend.json"|"pvpAttrMap.json"|"pvpBond.json"|"pvpCard.json"|"pvpCounter.json"|"pvpGlobal.json"|"pvpModifierOverride.json"|"pvpPity.json"|"pvpSkill.json"|"pvpSkillBinding.json"|"pvpSkillPlan.json"|"pvpStatus.json"|"pvpTile.json"|"pvpTileGen.json"|"pvpTileGenParams.json"|"pvpTreasure.json"|"pvpTreasureLevel.json"|"pvpTreasureStar.json"|"pvpTreasureSuite.json"|"pvpTreasureSuiteStar.json"|"pvpUnitGrowth.json"|"pvpWall.json"|"pvpWallSkillLevel.json"|"pvpWallType.json"|"rechargeDaily.json"|"rechargeGiftActPlan.json"|"refToCodeEnum.json"|"resourceShop.json"|"roleProperty.json"|"serverRank.json"|"sevenDayPoint.json"|"sevenDayShop.json"|"sevenDayTask.json"|"share.json"|"shiMengBattleConfig.json"|"signinTask.json"|"skillAdditionBuff.json"|"skillAttr.json"|"skillAttrModifier.json"|"skillBook.json"|"skillBookLevel.json"|"skillBuff.json"|"skillEffect.json"|"skillEffectDamageType.json"|"skillEffectShow.json"|"skillLevelUP.json"|"skillType.json"|"skillView.json"|"skin.json"|"spiritAnimal.json"|"spiritAnimalType.json"|"taskMain.json"|"taskType.json"|"taskUnion.json"|"taskUnionProgress.json"|"towerDefence.json"|"towerGrade.json"|"towerLevel.json"|"unionDiscount.json"|"unionLevel.json"|"unionOfficial.json"|"unionShop.json"|"viewtype.json"|"wall.json"|"wallType.json"|"zcGuide.json"|"zcGuideParams.json"
+type TRefName="activity.json"|"activityTab.json"|"ad.json"|"advisor.json"|"armyLevel.json"|"armySkillLevelUp.json"|"armySkin.json"|"artifact.json"|"artifactLevel.json"|"audioConfig.json"|"baseBuilding.json"|"baseBuildingLevel.json"|"battleModel.json"|"battleTokenConfig.json"|"battleTokenPlan.json"|"battleTokenReward.json"|"bfUnionRankAward.json"|"bigmapBuilding.json"|"bigmapBuildingLevel.json"|"bigmapBuildingProduce.json"|"bigMapCamp.json"|"bigmapCity.json"|"bigmapCityLevel.json"|"bigmapMonster.json"|"bigmapQueue.json"|"bigmapRank.json"|"bigmapResource.json"|"bigmapSchedule.json"|"bigmapScoreRule.json"|"bigmapStamina.json"|"bigmapWorld.json"|"bigNum.json"|"build.json"|"buildSkin.json"|"campProduceBuffId.json"|"cardLevelUp.json"|"cardUiArtCamp.json"|"cardUiArtClass.json"|"cardUiArtRarity.json"|"cardUiArtType.json"|"celebrationConfig.json"|"celebrationRank.json"|"celebrationShop.json"|"celebrationTarget.json"|"chapterName.json"|"dayChallengeActTask.json"|"dayChallengeActTaskProgress.json"|"defenceModWave.json"|"defenceWaveReward.json"|"equip.json"|"equipLevel.json"|"equipLib.json"|"equipRank.json"|"equipType.json"|"firstRechargeNew.json"|"firstRechargeShop.json"|"gameConfig.json"|"gem.json"|"gemAttribute.json"|"gemBox.json"|"gemQuality.json"|"gemShop.json"|"general.json"|"generalStar.json"|"giftShop.json"|"goldShop.json"|"grade.json"|"guanka.json"|"guankaChapter.json"|"guankaGift.json"|"guankaReward.json"|"guards.json"|"guideDialog.json"|"guideStep.json"|"head.json"|"heroSkill.json"|"icon.json"|"idConfig.json"|"interactReward.json"|"item.json"|"itemBox.json"|"itemBoxPro.json"|"itemCraft.json"|"itemType.json"|"leadLevel.json"|"leadSkin.json"|"leadSkinCollect.json"|"leadSkinStar.json"|"level.json"|"levelFirstPassReward.json"|"levelInfo.json"|"levelMapGrideReward.json"|"lottery.json"|"lotteryshop1.json"|"lotteryshop2.json"|"lotteryshop3.json"|"lotteryshop4.json"|"lotterytask.json"|"mapconfig.json"|"mapTerrian.json"|"matchTips.json"|"mineLevelUp.json"|"mL.json"|"monster.json"|"monsterBox.json"|"monsterBoxRescue.json"|"monsterCard.json"|"monsterSkillType.json"|"monthCardActPlan.json"|"neutralEnhanceGate.json"|"neutralResourceGroup.json"|"newTreasureBoxConfig.json"|"npcTeam.json"|"open.json"|"openGridReward.json"|"payChannel.json"|"plotCard.json"|"pvpArtifact.json"|"pvpAttrMap.json"|"pvpBond.json"|"pvpCard.json"|"pvpCounter.json"|"pvpGlobal.json"|"pvpModifierOverride.json"|"pvpPity.json"|"pvpSkill.json"|"pvpSkillBinding.json"|"pvpSkillPlan.json"|"pvpStatus.json"|"pvpTile.json"|"pvpTileGen.json"|"pvpTileGenParams.json"|"pvpTreasure.json"|"pvpTreasureLevel.json"|"pvpTreasureStar.json"|"pvpTreasureSuite.json"|"pvpTreasureSuiteStar.json"|"pvpUnitGrowth.json"|"pvpWall.json"|"pvpWallSkillLevel.json"|"pvpWallType.json"|"qingShen.json"|"rankDailyReward.json"|"rankGlobal.json"|"rankGrade.json"|"rankSeasonReward.json"|"rankShop.json"|"rechargeContinuityGift.json"|"rechargeDaily.json"|"rechargeGiftActPlan.json"|"refToCodeEnum.json"|"resourceShop.json"|"roleProperty.json"|"serverRank.json"|"sevenDayPoint.json"|"sevenDayShop.json"|"sevenDayTask.json"|"share.json"|"shiMengBattleConfig.json"|"shopDailyPool.json"|"shopDailySlot.json"|"shopSpecialPack.json"|"shopUniversalCard.json"|"signinTask.json"|"skillAdditionBuff.json"|"skillAttr.json"|"skillAttrModifier.json"|"skillBook.json"|"skillBookLevel.json"|"skillBuff.json"|"skillEffect.json"|"skillEffectDamageType.json"|"skillEffectShow.json"|"skillLevelUP.json"|"skillType.json"|"skillView.json"|"skin.json"|"spiritAnimal.json"|"spiritAnimalType.json"|"swjjShop.json"|"taskMain.json"|"taskType.json"|"taskUnion.json"|"taskUnionProgress.json"|"territoryPreview.json"|"towerDefence.json"|"towerGrade.json"|"towerLevel.json"|"unionDiscount.json"|"unionLevel.json"|"unionOfficial.json"|"unionShop.json"|"viewtype.json"|"wall.json"|"wallType.json"|"zcGuide.json"|"zcGuideParams.json"
 
-type TRefName2="activity"|"activityTab"|"ad"|"advisor"|"armyLevel"|"armySkillLevelUp"|"armySkin"|"artifact"|"artifactLevel"|"audioConfig"|"baseBuilding"|"baseBuildingLevel"|"battleModel"|"battleTokenConfig"|"battleTokenPlan"|"battleTokenReward"|"bfUnionRankAward"|"bigmapBuilding"|"bigmapBuildingLevel"|"bigmapBuildingProduce"|"bigMapCamp"|"bigmapCity"|"bigmapCityLevel"|"bigmapMonster"|"bigmapQueue"|"bigmapRank"|"bigmapResource"|"bigmapSchedule"|"bigmapScoreRule"|"bigmapStamina"|"bigmapWorld"|"bigNum"|"build"|"campProduceBuffId"|"cardLevelUp"|"cardUiArtCamp"|"cardUiArtClass"|"cardUiArtRarity"|"cardUiArtType"|"celebrationConfig"|"celebrationRank"|"celebrationShop"|"celebrationTarget"|"chapterName"|"dayChallengeActTask"|"dayChallengeActTaskProgress"|"defenceModWave"|"defenceWaveReward"|"equip"|"equipLevel"|"equipLib"|"equipRank"|"equipResonance"|"equipType"|"firstRechargeNew"|"gameConfig"|"gem"|"gemAttribute"|"gemBox"|"gemQuality"|"gemShop"|"general"|"generalStar"|"giftShop"|"goldShop"|"grade"|"guanka"|"guankaChapter"|"guankaGift"|"guankaReward"|"guards"|"guideDialog"|"guideStep"|"head"|"heroSkill"|"icon"|"idConfig"|"interactReward"|"item"|"itemBox"|"itemBoxPro"|"itemCraft"|"itemType"|"leadLevel"|"leadSkin"|"leadSkinCollect"|"leadSkinStar"|"level"|"levelFirstPassReward"|"levelInfo"|"levelMapGrideReward"|"lottery"|"lotterytask"|"mapconfig"|"mapTerrian"|"matchTips"|"mineLevelUp"|"mL"|"monster"|"monsterBox"|"monsterCard"|"monsterSkillType"|"monthCardActPlan"|"neutralEnhanceGate"|"neutralResourceGroup"|"newTreasureBoxConfig"|"newTreasureBoxQueueConfig"|"npcTeam"|"open"|"openGridReward"|"payChannel"|"plotCard"|"pvpArtifact"|"pvpArtifactAscend"|"pvpAttrMap"|"pvpBond"|"pvpCard"|"pvpCounter"|"pvpGlobal"|"pvpModifierOverride"|"pvpPity"|"pvpSkill"|"pvpSkillBinding"|"pvpSkillPlan"|"pvpStatus"|"pvpTile"|"pvpTileGen"|"pvpTileGenParams"|"pvpTreasure"|"pvpTreasureLevel"|"pvpTreasureStar"|"pvpTreasureSuite"|"pvpTreasureSuiteStar"|"pvpUnitGrowth"|"pvpWall"|"pvpWallSkillLevel"|"pvpWallType"|"rechargeDaily"|"rechargeGiftActPlan"|"refToCodeEnum"|"resourceShop"|"roleProperty"|"serverRank"|"sevenDayPoint"|"sevenDayShop"|"sevenDayTask"|"share"|"shiMengBattleConfig"|"signinTask"|"skillAdditionBuff"|"skillAttr"|"skillAttrModifier"|"skillBook"|"skillBookLevel"|"skillBuff"|"skillEffect"|"skillEffectDamageType"|"skillEffectShow"|"skillLevelUP"|"skillType"|"skillView"|"skin"|"spiritAnimal"|"spiritAnimalType"|"taskMain"|"taskType"|"taskUnion"|"taskUnionProgress"|"towerDefence"|"towerGrade"|"towerLevel"|"unionDiscount"|"unionLevel"|"unionOfficial"|"unionShop"|"viewtype"|"wall"|"wallType"|"zcGuide"|"zcGuideParams"
+type TRefName2="activity"|"activityTab"|"ad"|"advisor"|"armyLevel"|"armySkillLevelUp"|"armySkin"|"artifact"|"artifactLevel"|"audioConfig"|"baseBuilding"|"baseBuildingLevel"|"battleModel"|"battleTokenConfig"|"battleTokenPlan"|"battleTokenReward"|"bfUnionRankAward"|"bigmapBuilding"|"bigmapBuildingLevel"|"bigmapBuildingProduce"|"bigMapCamp"|"bigmapCity"|"bigmapCityLevel"|"bigmapMonster"|"bigmapQueue"|"bigmapRank"|"bigmapResource"|"bigmapSchedule"|"bigmapScoreRule"|"bigmapStamina"|"bigmapWorld"|"bigNum"|"build"|"buildSkin"|"campProduceBuffId"|"cardLevelUp"|"cardUiArtCamp"|"cardUiArtClass"|"cardUiArtRarity"|"cardUiArtType"|"celebrationConfig"|"celebrationRank"|"celebrationShop"|"celebrationTarget"|"chapterName"|"dayChallengeActTask"|"dayChallengeActTaskProgress"|"defenceModWave"|"defenceWaveReward"|"equip"|"equipLevel"|"equipLib"|"equipRank"|"equipType"|"firstRechargeNew"|"firstRechargeShop"|"gameConfig"|"gem"|"gemAttribute"|"gemBox"|"gemQuality"|"gemShop"|"general"|"generalStar"|"giftShop"|"goldShop"|"grade"|"guanka"|"guankaChapter"|"guankaGift"|"guankaReward"|"guards"|"guideDialog"|"guideStep"|"head"|"heroSkill"|"icon"|"idConfig"|"interactReward"|"item"|"itemBox"|"itemBoxPro"|"itemCraft"|"itemType"|"leadLevel"|"leadSkin"|"leadSkinCollect"|"leadSkinStar"|"level"|"levelFirstPassReward"|"levelInfo"|"levelMapGrideReward"|"lottery"|"lotteryshop1"|"lotteryshop2"|"lotteryshop3"|"lotteryshop4"|"lotterytask"|"mapconfig"|"mapTerrian"|"matchTips"|"mineLevelUp"|"mL"|"monster"|"monsterBox"|"monsterBoxRescue"|"monsterCard"|"monsterSkillType"|"monthCardActPlan"|"neutralEnhanceGate"|"neutralResourceGroup"|"newTreasureBoxConfig"|"npcTeam"|"open"|"openGridReward"|"payChannel"|"plotCard"|"pvpArtifact"|"pvpAttrMap"|"pvpBond"|"pvpCard"|"pvpCounter"|"pvpGlobal"|"pvpModifierOverride"|"pvpPity"|"pvpSkill"|"pvpSkillBinding"|"pvpSkillPlan"|"pvpStatus"|"pvpTile"|"pvpTileGen"|"pvpTileGenParams"|"pvpTreasure"|"pvpTreasureLevel"|"pvpTreasureStar"|"pvpTreasureSuite"|"pvpTreasureSuiteStar"|"pvpUnitGrowth"|"pvpWall"|"pvpWallSkillLevel"|"pvpWallType"|"qingShen"|"rankDailyReward"|"rankGlobal"|"rankGrade"|"rankSeasonReward"|"rankShop"|"rechargeContinuityGift"|"rechargeDaily"|"rechargeGiftActPlan"|"refToCodeEnum"|"resourceShop"|"roleProperty"|"serverRank"|"sevenDayPoint"|"sevenDayShop"|"sevenDayTask"|"share"|"shiMengBattleConfig"|"shopDailyPool"|"shopDailySlot"|"shopSpecialPack"|"shopUniversalCard"|"signinTask"|"skillAdditionBuff"|"skillAttr"|"skillAttrModifier"|"skillBook"|"skillBookLevel"|"skillBuff"|"skillEffect"|"skillEffectDamageType"|"skillEffectShow"|"skillLevelUP"|"skillType"|"skillView"|"skin"|"spiritAnimal"|"spiritAnimalType"|"swjjShop"|"taskMain"|"taskType"|"taskUnion"|"taskUnionProgress"|"territoryPreview"|"towerDefence"|"towerGrade"|"towerLevel"|"unionDiscount"|"unionLevel"|"unionOfficial"|"unionShop"|"viewtype"|"wall"|"wallType"|"zcGuide"|"zcGuideParams"
 

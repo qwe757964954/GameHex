@@ -99,7 +99,7 @@ export class ChestDropFlightView {
         this.elapsed = -1;
         this.landed = false;
         this.onLanded = null;
-        if (this.node.active) this.node.active = false;
+        this.node.active = false;
         if (this.trail?.isValid) this.trail.clear();
     }
 
@@ -125,8 +125,7 @@ export class ChestDropFlightView {
         const iconNode = this.icon.node;
         iconNode.setPosition(fx.x, fx.y, 0);
         iconNode.setScale(fx.scale, fx.scale, 1);
-        const alpha = Math.max(0, Math.min(255, Math.round(fx.opacity * 255)));
-        if (this.iconOpacity.opacity !== alpha) this.iconOpacity.opacity = alpha;
+        this.iconOpacity.opacity = Math.max(0, Math.min(255, Math.round(fx.opacity * 255)));
 
         const { r, g, b } = CHEST_DROP_TRAIL_RGB;
         for (const quad of chestDropTrailQuads(fx)) {

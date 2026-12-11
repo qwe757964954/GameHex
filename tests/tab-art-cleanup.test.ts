@@ -146,6 +146,9 @@ test('八个业务页统一按 CardUpgrade 底部页签规范并收敛资源到 
         text: string;
         iconNodeName?: string;
         iconAsset?: string;
+        /** `bgOnOffNodes` 结构专用：选中态 / 未选中态各自的图标资产名（本批要求两页签不许互换）。 */
+        iconAssetOn?: string;
+        iconAssetOff?: string;
         iconSize?: [number, number];
         bgNodeName?: string;
         bgOnOffNodes?: boolean;
@@ -237,12 +240,16 @@ test('八个业务页统一按 CardUpgrade 底部页签规范并收敛资源到 
             backName: 'BackBtn',
             tabs: [
                 {
-                    nodeName: 'TabHero', rightOffset: 153, text: '强化',
-                    bgOnOffNodes: true, iconSize: [48, 52], labelName: 'Label',
+                    // 等级 +1 那页：文案「升级」，图标是向上箭头（tab_upgrade_*）。
+                    nodeName: 'TabHero', rightOffset: 153, text: '升级',
+                    bgOnOffNodes: true, iconSize: [56, 50], labelName: 'Label',
+                    iconAssetOn: 'tab_upgrade_on', iconAssetOff: 'tab_upgrade_off',
                 },
                 {
-                    nodeName: 'TabForge', rightOffset: 10, text: '升级',
-                    bgOnOffNodes: true, iconSize: [56, 50], labelName: 'Label',
+                    // 品阶 +1 那页：文案「强化」，图标是锤子砸铁砧（tab_strengthen_*）。
+                    nodeName: 'TabForge', rightOffset: 10, text: '强化',
+                    bgOnOffNodes: true, iconSize: [48, 52], labelName: 'Label',
+                    iconAssetOn: 'tab_strengthen_on', iconAssetOff: 'tab_strengthen_off',
                 },
             ],
         },
@@ -344,6 +351,12 @@ test('八个业务页统一按 CardUpgrade 底部页签规范并收敛资源到 
                     assert.deepEqual([iUi._contentSize.width, iUi._contentSize.height], tabSpec.iconSize, `${spec.prefab} ${tabSpec.nodeName}/${iconKey}`);
                     assert.equal(iNode._lpos.y, 17);
                     assert.equal(iSp._isTrimmedMode, false);
+                    // 图标与文案必须同向：等级页给箭头、品阶页给锤子，两者互换即红
+                    // （2026-12-09 第 171 批：用户报「升级和强化的图标和文案用反了」）。
+                    const asset = iconKey === 'IconOn' ? tabSpec.iconAssetOn : tabSpec.iconAssetOff;
+                    if (asset) {
+                        assert.equal(iSp._spriteFrame.__uuid__, tabbarSfUuid(asset), `${spec.prefab} ${tabSpec.nodeName}/${iconKey} asset`);
+                    }
                 }
             } else {
                 const bgTarget = tabSpec.bgNodeName ? prefabNodeChild(doc, tab, tabSpec.bgNodeName) : tab;

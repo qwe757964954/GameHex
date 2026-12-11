@@ -408,6 +408,17 @@ export const TERRITORY_CLOUD_CLAIM_SLACK_PX = 2;
 /** 兜底云允许压进已解锁格心的上限（px）；超过就不补这一朵。 */
 export const TERRITORY_CLOUD_FALLBACK_KISS_PX = 24;
 
+/**
+ * 预告格（`previewCells`）额外要的「云块整块让开」距离（px）。
+ *
+ * 已解锁格只用 {@link TERRITORY_CLOUD_KISS_PX} 卡「云体边缘别压进格心太深」——
+ * 云块 200×120 比格面 123×90 大一圈，所以地形露出来之后外圈那层云仍然贴得很紧
+ * （镜头里读成「这一片还在雾里」）。预告是「先把这一片给你看」，外观要**和已解锁区
+ * 一样干净** ⇒ 预告格按 {@link TERRITORY_CLOUD_KEEP_OUT_PX}「地块轮廓外扩」这条既有
+ * 口径**严格执行**：云块矩形一碰这个框就整朵不铺（不是换变体图，是这一朵不要）。
+ */
+export const TERRITORY_CLOUD_PREVIEW_KEEP_OUT_PX = TERRITORY_CLOUD_KEEP_OUT_PX;
+
 // ── 压在已解锁地块上的云块要「让位」—— 换成缺一侧的变体图 ──
 
 /** 变体总数（含 0 = 完整云体）。 */
@@ -626,6 +637,13 @@ export function territoryCloudSlots(
     scale: number = TERRITORY_CLOUD_SCALE,
     pockets: readonly number[] = [],
     revealPoints: ReadonlyMap<number, ITerritoryCloudPoint> | null | undefined = null,
+    /**
+     * 当前**由预告披露**的格（`ITerritoryMapRenderInput.previewCells`）。
+     *
+     * 这些格的云要整朵让开（见 `TERRITORY_CLOUD_PREVIEW_KEEP_OUT_PX`）：不传 = 与非预告格
+     * 同口径，老章节 / 老用例的铺法一字不变。
+     */
+    previewCells: ReadonlySet<number> | null | undefined = null,
 ): ITerritoryCloudSlot[] {
     const out: ITerritoryCloudSlot[] = [];
     if (!points || points.size === 0) return out;
@@ -683,6 +701,33 @@ export function territoryCloudSlots(
     const ringReach = tileW * 0.75;
     const slack = TERRITORY_CLOUD_CLAIM_SLACK_PX;
 
+    // 预告格的「禁铺框」：格面矩形外扩 15px。云块矩形碰进来 ⇒ 这一朵整朵不铺。
+    // 格心优先取注入的全量格网（预告格可能不在 `cloudCells` 里，`chapter_02` 起就是这样）。
+    const previewRejects: { x: number; y: number }[] = [];
+    if (previewCells && previewCells.size > 0) {
+        const source = revealPoints ?? points;
+        for (const cellId of previewCells) {
+            if (!revealed.has(cellId)) continue;
+            const point = source?.get(cellId);
+            if (!point) continue;
+            const x = Number(point.x);
+            const y = Number(point.y) + HEX_GRID_CONTENT_LIFT;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+            previewRejects.push({ x, y });
+        }
+    }
+    const previewHalfW = HEX_GRID_FACE_WIDTH / 2 + TERRITORY_CLOUD_PREVIEW_KEEP_OUT_PX;
+    const previewHalfH = HEX_GRID_FACE_HEIGHT / 2 + TERRITORY_CLOUD_PREVIEW_KEEP_OUT_PX;
+    /** 这一朵落在这里会不会碰到预告格（碰了就不铺 —— 预告区要和已解锁区一样干净）。 */
+    const touchesPreview = (x: number, y: number): boolean => {
+        for (let i = 0; i < previewRejects.length; i += 1) {
+            const cell = previewRejects[i];
+            if (Math.abs(cell.x - x) < halfW + previewHalfW
+                && Math.abs(cell.y - y) < halfH + previewHalfH) return true;
+        }
+        return false;
+    };
+
     // 相位全片唯一（第八轮）：横向整片居中 ⇒ 每列 x 完全相等、上下成竖列。
     const startX = centerX - ((columns - 1) * stepX) / 2;
     // 纵向沿用老锚点（最下一排压在包围盒外半个云高）：兜底云落点与用例都按它对齐。
@@ -726,6 +771,8 @@ export function territoryCloudSlots(
         const covered: number[] = [];
         let buries = false;
         let nearestSq = Number.POSITIVE_INFINITY;
+        // 预告格是**整朵让开**（不是"别压太深"）：碰框就当真 · 这格点不铺。
+        if (touchesPreview(x, y)) buries = true;
         // 两条口径分开算（2026-11-27 第三轮第 1 条）
         for (const cell of cells) {
             const dx = Math.abs(cell.x - x);
@@ -838,7 +885,12 @@ export function territoryCloudSlots(
                 if (row < 0 || row >= rows) continue;
                 const y = columnY(column, row);
                 if (Math.abs(y - cell.y) > halfH + 1e-6) continue;
-                const over = Math.max(0, depthIntoRevealed(x, y) - TERRITORY_CLOUD_KISS_PX);
+                const over = touchesPreview(x, y)
+                    // 碰预告格的落点一律当「压得最深」⇒ 有干净位置时绝不选它；
+                    // 全都碰（这一格就在预告格边上）⇒ 这一段下面按 `FALLBACK_KISS` 直接跳过，
+                    // 宁可这一格暂时没云，也不让它把那片预告地形糊掉。
+                    ? Number.POSITIVE_INFINITY
+                    : Math.max(0, depthIntoRevealed(x, y) - TERRITORY_CLOUD_KISS_PX);
                 let gapLoss = 0;
                 for (const other of columnYs[column]) {
                     const overlap = stepY - Math.abs(other - y);

@@ -1,6 +1,6 @@
 /**
- * 主界面顶部资源栏的玩家信息块（ArenaRoot 的 ResBarLayer 上）：头像 / 昵称 / 等级 / uid / 经验条。
- * 货币格由同层的 common/ResBar 实例渲染，resKeys 是真源（与 RES_BAR_KEYS 对齐），两边共用 buildResBarView。
+ * 竞技页 TopHud 和大地图 PlayerCard 的玩家信息块：头像 / 昵称 / 等级 / 战力 / 经验条。
+ * 货币格由各页面的资源组件渲染。
  * 数据直接读 CmdRole 缓存（服务端权威，登录即有）；拿不到时保留 prefab 占位，只 warn，不抛不清空。
  */
 import { _decorator, Button, Component, Label, Sprite, type SpriteFrame } from 'cc';
@@ -20,22 +20,22 @@ const { ccclass, property } = _decorator;
 
 @ccclass('MainResBar')
 export class MainResBar extends Component {
-    @property({ type: Sprite, tooltip: 'AvatarIcon：玩家头像 80×80（走 head 表 + image/icon/head）' })
-    avatarIcon: Sprite = null;
+    @property({ type: Sprite, tooltip: 'AvatarHead：玩家头像（走 head 表）' })
+    avatarIcon: Sprite = null!;
 
     @property({ type: Label, tooltip: 'Name：昵称' })
-    nameLabel: Label = null;
+    nameLabel: Label = null!;
 
     @property({ type: Label, tooltip: 'Level：`{等级}`（纯数字，不带 LV 前缀）' })
-    levelLabel: Label = null;
+    levelLabel: Label = null!;
 
     @property({ type: Label, tooltip: 'Uid：`uid:{角色 id}`' })
     uidLabel: Label | null = null;
 
     @property({ type: Sprite, tooltip: 'ExpFill：经验条（FILLED / HORIZONTAL，代码只改 fillRange）' })
-    expFill: Sprite = null;
+    expFill: Sprite = null!;
 
-    /** 战力（TopHud/PowerLabel）；可空：MainRoot 那条资源栏的 prefab 没有战力格。 */
+    /** 竞技页和大地图的玩家卡均绑定 PowerLabel。 */
     @property({ type: Label, tooltip: 'PowerLabel：战力（阵容内攻击力总和，本地计算）' })
     powerLabel: Label = null!;
 
@@ -65,21 +65,13 @@ export class MainResBar extends Component {
     };
 
     onLoad(): void {
-        // 顺序要紧：先关 trim / 设 CUSTOM 再赋 spriteFrame，否则贴图会改写节点尺寸。
-        this.avatarIcon.trim = false;
-        this.avatarIcon.sizeMode = Sprite.SizeMode.CUSTOM;
-        this.expFill.trim = false;
-        this.expFill.sizeMode = Sprite.SizeMode.CUSTOM;
-
         // 点头像打开「个人信息」。
         this.bindHeadClick();
 
         // 战力异步算，先用本次登录内算成功的真值垫底，避免首帧闪假数字；
         // 没缓存就不写，保留 prefab 的「—」，不能显示像真数字的假值。
-        if (this.powerLabel) {
-            const cachedPower = cardRepository.getCachedLineupPower?.() ?? null;
-            if (cachedPower !== null && cachedPower > 0) this.powerLabel.string = formatPowerText(cachedPower);
-        }
+        const cachedPower = cardRepository.getCachedLineupPower();
+        if (cachedPower !== null && cachedPower > 0) this.powerLabel.string = formatPowerText(cachedPower);
 
         EventMgr.instance.on(CardLineupEvent.HeroUpgraded, this.onLineupChanged, this);
         EventMgr.instance.on(CardLineupEvent.DeckSaved, this.onLineupChanged, this);
@@ -134,7 +126,7 @@ export class MainResBar extends Component {
     private async refreshPower(): Promise<void> {
         try {
             const power = await cardRepository.loadLineupPower();
-            if (!this.isValid || !this.powerLabel) return;
+            if (!this.isValid) return;
             if (power > 0) this.powerLabel.string = formatPowerText(power);
         } catch (error) {
             console.warn('[MainResBar] 战力刷新失败，保留占位', error);

@@ -1,4 +1,5 @@
 import { hexGridNeighborIds } from '../../../core/hex/HexGridLayout';
+import { readConfigInteger } from '../../../core/config/ConfigValue';
 
 /** 章节领地静态地图协议；运行时进度不在这里。 */
 export const TERRITORY_MAP_KIND = 'territoryChapter' as const;
@@ -50,6 +51,7 @@ const TERRITORY_SITE_TYPES: readonly TERRITORY_SITE_TYPE[] = Object.values(TERRI
 
 export interface TerritoryUnlock {
     requiredCells: number[];
+    readonly requiredOpenedCellCount?: number;
     combatPower: number;
     silverCost: number;
     exploreSeconds: number;
@@ -279,9 +281,12 @@ function parseSiteUnlock(
     label: string,
 ): TerritoryUnlock {
     const unlock = isRecord(raw) ? raw : {};
+    const requiredOpenedCellCount = unlock.requiredOpenedCellCount === undefined ? undefined
+        : readConfigInteger(unlock.requiredOpenedCellCount, `${label}.requiredOpenedCellCount`, 1, total - 1);
     return {
         requiredCells: Array.from(new Set(cellsInRange(unlock.requiredCells ?? [], total,
             `${label}.requiredCells`))),
+        ...(requiredOpenedCellCount === undefined ? {} : { requiredOpenedCellCount }),
         combatPower: nonNegative(unlock.combatPower ?? fallback.combatPower,
             `${label}.combatPower`),
         silverCost: nonNegative(unlock.silverCost ?? fallback.silverCost,
@@ -439,12 +444,32 @@ function parseDecorations(raw: unknown, total: number): TerritoryDecoration[] | 
     return decorations;
 }
 
-/**
- * 把编辑器导出的地图 JSON 归一化成 {@link TerritoryMapConfig}。
- *
- * 任一字段不合规直接 throw —— 地图是配置驱动的，错了就让开发者在控制台看到，
- * 不悄悄退回默认值，否则运行时会出现"格子能点但没奖励"这种静默错误。
- */
+function validateOpenedCellCounts(sites: readonly TerritorySite[], playableCount: number): void {
+    const groups = new Map<string | number, TerritorySite[]>();
+    for (const [index, site] of sites.entries()) {
+        const key = site.type === TERRITORY_SITE_TYPE.PatrolChest ? `patrol:${site.id}`
+            : isTerritoryBattleSite(site) && /^\d+$/.test(site.configId ?? '') ? `battle:${site.configId}` : index;
+        const members = groups.get(key);
+        if (members) members.push(site);
+        else groups.set(key, [site]);
+    }
+    for (const members of groups.values()) {
+        const gated = members.find(site => site.unlock.requiredOpenedCellCount !== undefined);
+        if (!gated) continue;
+        const { requiredCells, requiredOpenedCellCount } = gated.unlock;
+        const groupCells = members.reduce((count, site) => count + site.footprint.length, 0);
+        assert(requiredOpenedCellCount !== undefined && requiredOpenedCellCount <= playableCount - groupCells,
+            `site ${gated.id}.unlock.requiredOpenedCellCount exceeds the chapter's other playable cells`);
+        for (const { id, unlock } of members) {
+            assert(unlock.requiredOpenedCellCount === requiredOpenedCellCount
+                && unlock.requiredCells.length === requiredCells.length
+                && requiredCells.every(cell => unlock.requiredCells.includes(cell)),
+            `site ${id}.unlock.requiredOpenedCellCount: sites unlocked together must share both unlock conditions`);
+        }
+    }
+}
+
+/** 把编辑器导出的地图 JSON 归一化成 {@link TerritoryMapConfig}，字段不合规时抛出错误。 */
 export function configureTerritoryMap(input: unknown): TerritoryMapConfig {
     assert(isRecord(input), 'map must be an object');
     const header = parseHeader(input);
@@ -483,6 +508,8 @@ export function configureTerritoryMap(input: unknown): TerritoryMapConfig {
         }
         assert(visited.size === cells.size, `patrol site ${id} must be contiguous`);
     }
+    const randomSites = parseRandomSites(input.randomSites, ctx);
+    validateOpenedCellCounts(sites, ctx.occupied.size + (randomSites?.candidateCells.length ?? 0));
     return {
         version: TERRITORY_MAP_VERSION,
         mapKind: TERRITORY_MAP_KIND,
@@ -495,7 +522,7 @@ export function configureTerritoryMap(input: unknown): TerritoryMapConfig {
         background: typeof input.background === 'string' ? input.background : '',
         defaults,
         sites,
-        randomSites: parseRandomSites(input.randomSites, ctx),
+        randomSites,
         decorations: parseDecorations(input.decorations, header.total),
     };
 }

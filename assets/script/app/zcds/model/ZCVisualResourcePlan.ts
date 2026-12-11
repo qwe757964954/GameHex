@@ -55,6 +55,11 @@ type ZCVisualLoadout = Pick<ZCCompiledModifierLoadout, 'targetUnitId'> & {
     readonly textModifiers?: readonly { readonly statId: string; readonly value: string }[];
 };
 
+export interface IZCVisualResourcePlanOptions {
+    readonly includeCaptain?: boolean;
+    readonly extraEffectPaths?: readonly string[];
+}
+
 /** 纯计算本局模型与特效清单；不加载资源，不读取全局目录。*/
 export function buildZCVisualResourcePlan<T extends ZCVisualUnit>(
     all: readonly T[],
@@ -69,6 +74,7 @@ export function buildZCVisualResourcePlan<T extends ZCVisualUnit>(
     },
     heroIds?: readonly number[],
     modifiers?: Readonly<Record<string, readonly ZCVisualLoadout[] | undefined>>,
+    options?: IZCVisualResourcePlanOptions,
 ): { readonly units: readonly T[]; readonly effectPaths: readonly string[] } {
     const loadouts = Object.values(modifiers ?? {}).flatMap(items => items ?? []);
     const required = heroIds === undefined ? null : resolveZCVisualUnitIds(all.map(unit => unit.unitId), heroIds, [
@@ -76,7 +82,10 @@ export function buildZCVisualResourcePlan<T extends ZCVisualUnit>(
         (adapters.skillPlans ?? []).filter(plan => plan.enabled).map(plan => ({ unitId: plan.unitId, details: plan })),
         loadouts.map(item => ({ unitId: item.targetUnitId, details: item })),
     ].flat());
-    const units = required ? all.filter(unit => unit.captain || required.has(unit.unitId)) : all;
+    const includeCaptain = options?.includeCaptain !== false;
+    const units = required
+        ? all.filter(unit => (includeCaptain && unit.captain) || required.has(unit.unitId))
+        : all;
 
     // 行为技能在 pvpSkill 里没有造型槽；按 unit + behaviorKey 收一次，路径从目录取。
     const behaviorKeysByUnit = new Map<string, Set<string>>();
@@ -136,6 +145,9 @@ export function buildZCVisualResourcePlan<T extends ZCVisualUnit>(
                 if (modifier.statId === 'model') effects.add(modifier.value);
             }
         }
+    }
+    for (const path of options?.extraEffectPaths ?? []) {
+        if (path) effects.add(path);
     }
     return { units, effectPaths: Array.from(effects) };
 }

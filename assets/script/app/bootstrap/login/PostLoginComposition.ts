@@ -62,7 +62,7 @@ export class PostLoginComposition extends ControllerBase {
             session: {
                 prepare: report => this.resources.sessionAssets.prepare(report),
                 bootstrapIdentity: bootstrapPostLoginIdentity,
-                initAudio: () => AudioMgr.instance.init()
+                refreshAudioSettings: () => AudioMgr.instance.refreshAccountSettings(),
             },
         });
     }

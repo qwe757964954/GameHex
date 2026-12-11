@@ -16,6 +16,7 @@ import { RefUtil } from '../../framework/ref/RefUtil';
 import { createTerritorySaveStore, readTerritorySaveOwner } from '../territory/application/TerritorySaveStoreAdapter';
 import { CacheMgr } from '../net/CacheMgr';
 import { isLevelPassed } from './BattleLevelPassed';
+import { isChapterEntryVisible } from './ChapterEntryGate';
 import {
     findOpenRowByUrl,
     isLevelPassedAnywhere,
@@ -154,6 +155,21 @@ export function queryFeatureLockSync(url: string): FeatureLockState {
 /** 神器是否已开放（战斗内 HUD 按钮显隐的唯一判据）。 */
 export function isArtifactFeatureUnlocked(): boolean {
     return !queryFeatureLockSync(FEATURE_URL.Artifact).locked;
+}
+
+/**
+ * 领地起始格「章节」气泡该不该出现（open 表 refId=712 的 **显示条件**）。
+ *
+ * 与 `queryFeatureLockSync` 分开：那条判的是 `condition`（显示但上锁），
+ * 气泡要的是「没到门槛就整个不出现」⇒ 走 `visibleCondition`（`ChapterEntryGate`）。
+ *
+ * 表还没进缓存 ⇒ **null**，调用方保持现状（别拿"表没热"当成"未解锁"把气泡压掉）；
+ * 表里没这一行 ⇒ true（没配 = 不隐藏）。
+ */
+export function queryChapterEntryVisibleSync(): boolean | null {
+    const rows = cachedRows();
+    if (!rows) return null;
+    return isChapterEntryVisible(rows, featurePlayerState());
 }
 
 /** `open` 表名：给「先等表就绪、再同步判一组」的组合层用（`TableNames` 只在这里出一次门）。 */

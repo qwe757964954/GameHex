@@ -122,6 +122,13 @@ export interface ICardRepository {
     loadLineupPower(lineup?: Pick<CardLineupData, 'deck' | 'heroLevels'>): Promise<number>;
     /** 同步获取当前已缓存的阵容战力（优先内存会话缓存，缺失时回退本地快照）。 */
     getCachedLineupPower?(): number | null;
+    /**
+     * 强制重算一次阵容战力并返回（养成 / 升级 / 换阵成功后由战力横幅调）。
+     *
+     * 与 `loadLineupPower()` 的差别只有一条：**不吃 `cachedPower` 短路**。
+     * 数据走已缓存的英雄列表与阵型（不发协议），算完照常写回缓存与快照。
+     */
+    refreshLineupPower?(): Promise<number>;
     upgradeHero(heroId: number, caller?: object): Promise<UpgradeHeroResultEvent>;
     upgradeHeroSkill(heroId: number, skillId: number, caller?: object): Promise<UpgradeHeroSkillResultEvent>;
     /** 技能面板取数（卡表技能顺序 + `armySkillLevelUp` + 该英雄技能等级）。 */
@@ -497,6 +504,25 @@ export class RuntimeCardRepository implements ICardRepository {
         } catch (error) {
             console.warn('[CardRepository] 阵容战力计算失败，保留占位', error);
             return 0;
+        }
+    }
+
+    /**
+     * 强制重算一次阵容战力（养成 / 升级 / 换阵成功后的「战力变化横幅」用）。
+     *
+     * 🔴 不能退化成 `loadLineupPower()`：那条路在 `cachedPower > 0` 时**直接返回缓存**，
+     *    刚升完级去读会拿到旧值，横幅永远不弹。
+     * `loadLineup(false, false)` 用的是已缓存的英雄列表（升级成功时 `applyHeroLevel` 已写回）
+     * 与缓存阵型（保存成功时 `FormationService` 已更新），所以不发协议。
+     */
+    async refreshLineupPower(): Promise<number> {
+        try {
+            const data = await this.loadLineup(false, false);
+            if (data.power !== undefined) return data.power;
+            return this.getCachedLineupPower() ?? 0;
+        } catch (error) {
+            console.warn('[CardRepository] 刷新阵容战力失败，沿用缓存', error);
+            return this.getCachedLineupPower() ?? 0;
         }
     }
 

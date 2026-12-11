@@ -1,5 +1,3 @@
-import { HEX_GRID_CONTENT_LIFT } from '../../../core/hex/HexGridLayout';
-import { TERRITORY_MONSTER_BOX_ART_SCALE } from './TerritoryMonsterBoxSpec';
 import {
     TERRITORY_DECORATION_BUBBLE_FRAME_HEIGHT,
     territoryDecorationBubbleWidth,
@@ -34,28 +32,24 @@ export interface ITerritoryChestRescueBubble {
     readonly text: string;
 }
 
-/** 气泡下沿离宝箱顶的空隙（地图像素）：太小会被宝箱的铁角戳进白框，太大读成两张皮。 */
-export const TERRITORY_RESCUE_BUBBLE_GAP_PX = 6;
+/**
+ * 气泡底下沿离**模型可见顶**的空隙（地图像素）。
+ *
+ * 2026-12-11 第 186c 批从「写死宝箱半高 34.5 + 空隙 6」改成与「解锁条件」气泡**同一把尺**：
+ * 模型顶由站点视图逐格实测（`TerritoryStationView.modelTopOffset()`），气泡底边离它 2px。
+ * 两颗气泡在同一格上交替，落点不同就会「切换时往上/往下跳」—— 所以 2px 也是它俩的公共口径。
+ */
+export const TERRITORY_RESCUE_BUBBLE_MODEL_GAP_PX = 2;
 
 /**
- * 宝箱**可见半高**（地图像素）。
+ * 气泡中心相对**格心**的高度（地图像素）＝ 模型可见顶 + 2px + 气泡半高。
  *
- * 站点建筑按「可见宽归一」画：`TerritoryStationView.BUILDING_VISIBLE_WIDTH = 84`，
- * 巡逻宝箱再乘 `TERRITORY_MONSTER_BOX_ART_SCALE = 0.82` ⇒ 可见宽 ≈ 68.9；
- * 宝箱图接近方形（上下略有出格），半高取 34.5 —— 这是**估算**，不是量出来的包围盒
- * （视野里没有那张帧可量，也不该为了抬 30px 去拖一张图进来）。
+ * `modelTop` 为 `null`（没有模型 / 站点还没建）时按 0 算：贴格心，不凭空飘。
  */
-const CHEST_HALF_HEIGHT_PX = 84 * TERRITORY_MONSTER_BOX_ART_SCALE / 2;
-
-/**
- * 气泡中心相对**格心**的高度（地图像素）。
- *
- * = 格面中心抬升（12.5） + 宝箱半高（34.5） + 空隙（6） + 气泡半高（22.5） ≈ 75.5。
- * 真机上觉得「压住宝箱了 / 飘太高」只改这一个数：落点、遮挡全跟着它走。
- */
-export const TERRITORY_RESCUE_BUBBLE_LIFT_PX =
-    HEX_GRID_CONTENT_LIFT + CHEST_HALF_HEIGHT_PX + TERRITORY_RESCUE_BUBBLE_GAP_PX
-    + TERRITORY_DECORATION_BUBBLE_FRAME_HEIGHT / 2;
+export function territoryRescueBubbleLiftOf(modelTop: number | null | undefined): number {
+    const top = Number.isFinite(modelTop as number) ? Math.max(0, modelTop as number) : 0;
+    return top + TERRITORY_RESCUE_BUBBLE_MODEL_GAP_PX + TERRITORY_DECORATION_BUBBLE_FRAME_HEIGHT / 2;
+}
 
 /** 按实测文本宽算气泡宽 —— 与野怪 / 装饰建筑说明气泡同一把尺（同一张底图）。 */
 export function territoryRescueBubbleWidth(textWidth: number): number {

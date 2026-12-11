@@ -1,8 +1,9 @@
-import { JsonAsset, Prefab, SpriteFrame, type Material } from 'cc';
+import { EffectAsset, JsonAsset, Prefab, SpriteFrame, type Material } from 'cc';
 import type { AssetService } from '../../../core/asset/AssetService';
 import { RefUtil } from '../../../framework/ref/RefUtil';
 import { MAP_MARKER_BUBBLE_FRAME_PASSED_PATH, MAP_MARKER_BUBBLE_FRAME_PENDING_PATH } from '../../common/MapMarkerBadge';
 import { TERRITORY_CHEST_BUBBLE_FRAME_PATH } from '../model/TerritoryChestBubble';
+import { TERRITORY_CONDITION_BUBBLE_CHECK_PATH } from '../model/TerritoryConditionBubble';
 import {
     TERRITORY_MONSTER_BOX_AURA,
     type TerritoryMonsterBoxAuraKey,
@@ -16,7 +17,6 @@ import {
 } from '../model/TerritoryMonsterBoxSpec';
 import { territorySeriesBuildingPrefabPath } from '../model/TerritorySeriesBuilding';
 import {
-    ART_ROOT,
     BUILDING_ART_ROOT,
     COMMON_ART_ROOT,
     RESOURCE_ICON_ART_ROOT,
@@ -24,6 +24,7 @@ import {
     spriteFramePathOf,
     TERRITORY_ART_ROOT,
     TERRITORY_BUILDING_ART_ROOT,
+    TERRITORY_SEA_ART_ROOT,
 } from '../../ArtPaths';
 
 /**
@@ -58,6 +59,18 @@ export interface ITerritoryBattleArt {
      */
     readonly monsterOutlineMaterial?: Material | null;
     readonly background: SpriteFrame | null;
+    /**
+     * 海面波光两层（大波浪光带 / 细碎波光）+ UV 滚动 effect，叠在 {@link background} 之上。
+     *
+     * 只有视野内那一块海面需要动态：底图静止，流动完全靠这两层 tile 的 UV 偏移
+     * （见 `shaders/sea-wave-tile` 与 `model/TerritorySeaWaves`）。
+     * 任一缺失都只是少一层波光，不阻断地图。
+     */
+    readonly seaWaves?: {
+        readonly waveA: SpriteFrame | null;
+        readonly waveB: SpriteFrame | null;
+        readonly effect: EffectAsset | null;
+    } | null;
     /**
      * 关卡气泡底图（**已通关**）：蓝 `image/spawn-region/frame_03`。
      *
@@ -239,6 +252,17 @@ export interface ITerritoryBattleArt {
      */
     readonly patrolChestAuras?: ReadonlyMap<TerritoryMonsterBoxAuraKey, Prefab>;
     /**
+     * 锁住地块头顶那颗「解锁条件」气泡（`ui/territory/TerritoryConditionBubble.prefab`）。
+     *
+     * 2026-12-11 第 186 批取代 182d 的九宫格进度条（用户口径「不要现在的进度条了」）：
+     * 水滴底图 + 地块 icon + 数字，**没有进度底**（第二轮口径「不要绿色的进度底了」，
+     * 数字一律是「还差几格」）；条件达成只画一个居中的对号。仍与「救救我！」气泡同层
+     * （徽标层）；缺这张预制时地图上不画条件气泡（不阻断地图）。
+     */
+    readonly conditionBubblePrefab?: Prefab | null;
+    /** 条件气泡达成后那颗居中对号（`image/territory/icon_gou`）。 */
+    readonly conditionBubbleCheckFrame?: SpriteFrame | null;
+    /**
      * **序列帧建筑**的预制体（`buildId → Prefab`，目前 `69009` 篝火
      * `ui/territory/TerritoryCampfire` 与 `69006` 木马 `ui/territory/TerritoryYymm`，
      * 清单见 `model/TerritorySeriesBuilding`）。
@@ -392,13 +416,20 @@ export function territoryMapPath(chapterId: number): string {
 }
 
 /**
- * 地图 JSON 未提供 `background` 时的默认背景图（`image/zdbg1.jpg`，换图）。
+ * 地图 JSON 未提供 `background` 时的默认背景图：**卡通深海海面**
+ * `image/territory/sea/bg_sea_dark_flat_2500`（2500×2500，正方形，进引擎按 cover 裁切）。
  *
- * zdbg1 在 `image/` **根目录**、不在 `image/territory/` ⇒ 用 `spriteFramePath(ART_ROOT, …)`，
- * 别按 `TERRITORY_ART_ROOT` 拼（那是 `image/territory`，会报
- * `Bundle resources doesn't contain image/territory/zdbg1`，**不是 404**，极易误判成「美术没交图」）。
+ * 🔴 用 `_flat_` 这版（纯 6 级蓝色大色块、**不含任何 baked 波浪/光点/涟漪纹理**）。
+ * 带手绘纹理的旧版 `bg_sea_dark_2500` 在美术交付里已降为 `optional/`（不推荐主用）：
+ * 静态纹理会和两张动态波光层打架，出现「两套波纹互相穿」。本工程资源目录里那份已删除。
+ *
+ * 章节地图 JSON 的 `background` 目前全为空串，所以这一张就是**全部章节**的领地底图。
+ * 换图只改这里；同目录下两张波光 tile 由 {@link loadSeaWaveArt} 按名字取，不用改路径。
  */
-const DEFAULT_TERRITORY_BG_NAME = 'zdbg1';
+const DEFAULT_TERRITORY_BG_NAME = 'bg_sea_dark_flat_2500';
+
+/** 海面波光层的 UV 滚动 effect（Sprite shader，加法混合 + repeat 平铺）。 */
+export const TERRITORY_SEA_WAVE_EFFECT_PATH = 'shaders/sea-wave-tile';
 
 /**
  * 领地模块的资源入口 —— 地图 JSON 与战斗美术**都从这里走 `AssetService`**。
@@ -425,14 +456,14 @@ export async function loadTerritoryBattleArt(
     assets: AssetService,
     backgroundPath: string,
 ): Promise<ITerritoryBattleArt> {
-    const [background, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildAssets, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestArt] = await Promise.all([
-        // 地图 JSON 有 background 就按它走（spriteFramePathOf 对已带后缀的路径幂等），否则用默认背景。
-        // 默认图 zdbg1 在 `image/` **根目录**（不在 `image/territory/`）⇒ 走 `spriteFramePath(ART_ROOT, …)`；
-        // 用 `spriteFramePathOf(TERRITORY_ART_ROOT/…)` 拼会在 bundle 索引里查不到
-        // （报 `Bundle resources doesn't contain …`，**不是 404**，极易误判成「美术没交图」）。
+    const [background, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildAssets, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestArt, seaWaves, conditionBubbleCheckFrame, conditionBubblePrefab] = await Promise.all([
+        // 地图 JSON 有 background 就按它走（spriteFramePathOf 对已带后缀的路径幂等），否则用默认的海面底图。
+        // 默认图在 `image/territory/sea/` 下 ⇒ 用 `spriteFramePath(TERRITORY_SEA_ART_ROOT, …)`；
+        // 漏了这层目录会在 bundle 索引里查不到（报 `Bundle resources doesn't contain …`，
+        // **不是 404**，极易误判成「美术没交图」）。
         backgroundPath
             ? loadFrame(assets, spriteFramePathOf(backgroundPath))
-            : loadFrame(assets, spriteFramePath(ART_ROOT, DEFAULT_TERRITORY_BG_NAME)),
+            : loadFrame(assets, spriteFramePath(TERRITORY_SEA_ART_ROOT, DEFAULT_TERRITORY_BG_NAME)),
         // 地皮换成**两张成品美术图**（原先是单张 `img_land_01_gray` + 三色 tint）：
         // · 未通关 ⇒ `img_land_02`（橙色台面，银币 icon + 数字就压在这张上）；· 已通关 ⇒ `img_land_01`（草地）。
         // 两张都是 **128×126** 的 2.5D 立体图（2026-12-02 换图，原 126×117）：台面（可见六边形）
@@ -501,11 +532,54 @@ export async function loadTerritoryBattleArt(
         // 是本批新美术（`territory_monsterBox_L{1..4}` / `...Open_L{1..4}`，212×212），
         // 与 `image/main/chest/boxLevel{N}`（100×100 通用宝箱）**不是一套** —— 别混用。
         loadPatrolChestArt(assets),
+        // 海面波光：两张无缝 tile + UV 滚动 effect。底图之上的流动感全在这两份材质参数里，
+        // 缺一张只是海面安静一点（视图那边整层藏起来），不阻断地图。
+        loadSeaWaveArt(assets),
+        // 条件**达成**后气泡里那颗居中对号（`image/territory/icon_gou` 26×21）：
+        // 与锁标 / 地皮同目录 ⇒ 同进 `auto-atlas`，锁标收起那一拍能同帧合批。
+        loadFrame(assets, TERRITORY_CONDITION_BUBBLE_CHECK_PATH),
+        // 条件气泡预制（`ui/territory/TerritoryConditionBubble.prefab`）：根节点不挂自定义组件，
+        // 子节点按名字（Frame / Fill / Icon / Value / Check）由视图取；四张图运行时写入。
+        // 取不到时地图上不画条件气泡（`TerritoryConditionBubbleView` 整层空转），不阻断地图。
+        assets.load('ui/territory/TerritoryConditionBubble', Prefab).catch(() => null),
         // 3/4 级光环预制体与序列帧建筑**不在这里预载**：页面不知道本章有没有 3/4 级宝箱、
         // 也不知道地图上会不会出现篝火 / 木马。`MainTerritoryMap` 拿到本章状态后按实际
         // `monsterBoxLv` / `buildingId` 懒加载，避免每章常驻两档光环 + 全部序列帧。
     ]);
-    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage: frameBoss, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestFrames: patrolChestArt.frames, patrolChestOpenFrames: patrolChestArt.openFrames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE, patrolChestAuras: new Map<TerritoryMonsterBoxAuraKey, Prefab>(), seriesBuildings: new Map<number, Prefab>(), buildBubbles: buildAssets.bubbles };
+    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage: frameBoss, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestFrames: patrolChestArt.frames, patrolChestOpenFrames: patrolChestArt.openFrames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE, patrolChestAuras: new Map<TerritoryMonsterBoxAuraKey, Prefab>(), seriesBuildings: new Map<number, Prefab>(), buildBubbles: buildAssets.bubbles, seaWaves, conditionBubblePrefab, conditionBubbleCheckFrame };
+}
+
+/**
+ * 海面波光两层 + UV 滚动 effect。
+ *
+ * 两张 tile 的贴图必须是**独立纹理 + Repeat**（`packable: false`，见图集口径）——
+ * 进 auto-atlas 会被重新打包，UV 越过 0..1 就采到邻居的图，平铺接缝立现。
+ *
+ * 任一取不到都只返回 `null`，由视图把那一层藏起来：波光是加法叠加的装饰，
+ * 少一层只是海面安静一点，绝不能因此让整页地图打不开。
+ */
+async function loadSeaWaveArt(assets: AssetService): Promise<{
+    waveA: SpriteFrame | null;
+    waveB: SpriteFrame | null;
+    effect: EffectAsset | null;
+}> {
+    const [waveA, waveB, effect] = await Promise.all([
+        loadFrame(assets, spriteFramePath(TERRITORY_SEA_ART_ROOT, 'tile_wave_lines_512')),
+        loadFrame(assets, spriteFramePath(TERRITORY_SEA_ART_ROOT, 'tile_sea_shimmer_512')),
+        loadTerritorySeaWaveEffect(assets),
+    ]);
+    return { waveA, waveB, effect };
+}
+
+/** UV 滚动 effect（`shaders/sea-wave-tile`）；缺失只是没有波光，不阻断地图。 */
+async function loadTerritorySeaWaveEffect(assets: AssetService): Promise<EffectAsset | null> {
+    try {
+        return await assets.load(TERRITORY_SEA_WAVE_EFFECT_PATH, EffectAsset) ?? null;
+    } catch (error) {
+        console.warn(`[TerritoryPage] 海面波光 shader 加载失败，本次只有静态底图：`
+            + TERRITORY_SEA_WAVE_EFFECT_PATH, error);
+        return null;
+    }
 }
 
 /**

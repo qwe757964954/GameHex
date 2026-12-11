@@ -8,6 +8,13 @@ export const RoleEvent = {
     GemChanged: 'role:gemChanged',
     /** 锻造写入已落地，控制器据此刷新角色页的红点、装备栏和背包。 */
     EquipChanged: 'role:equipChanged',
+    /**
+     * 禁军天赋激活落地（2026-12-10 第 181 批）。
+     *
+     * 只给「战力变化横幅」用：天赋页是老风格（`PopupBase` 直接调仓库），没有控制器可广播，
+     * 所以在写入成功那一拍补一个事件；不要指望它承担角色页刷新（那边走自己的 `refresh()`）。
+     */
+    TalentChanged: 'role:talentChanged',
     /** 装备分解模式进入 / 退出 / 筛选变化：角色页据此切换顶部三个功能按钮的文案与显隐。 */
     DecomposeModeChanged: 'role:decomposeModeChanged',
     /** 装备分解弹窗的装备格点击。载荷为装备唯一 ID，来源为点击的格子实例。 */

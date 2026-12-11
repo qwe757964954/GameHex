@@ -120,13 +120,19 @@ export class ZCBattleSettlementController extends ControllerBase {
             if (this.isDisposed) return;
         }
         const resultPending = request.battleType !== null && !result;
+        const ranked = result?.rankMatch;
         this.options = Object.assign({
             victory: result ? result.code === 1 : request.localVictory,
             resultPending,
             rewards,
             // 运行期已算好 MVP（空则页面整组收起，不留空框）。
             mvp: request.mvp ?? null,
-        }, result?.warScore !== undefined ? {
+        }, ranked ? {
+            rankName: '排位积分',
+            scoreText: String(ranked.newPoint),
+            addScoreText: ranked.scoreDelta > 0 ? `+${ranked.scoreDelta}` : String(ranked.scoreDelta),
+            rankHint: `当前排名 ${ranked.newRank}`,
+        } : result?.warScore !== undefined ? {
             rankName: '战功',
             scoreText: String(result.warScore),
             addScoreText: `+${result.warScore}`,

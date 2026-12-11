@@ -1,16 +1,8 @@
 /**
- * `RoleStatRow` 的状态写入规则（装备弹窗里的一行属性）。
+ * `RoleStatRow` 的状态写入规则（装备弹窗里的一行属性卡片）。
  *
- * ## 为什么要有这条
- *
- * 2026-11-27 删掉 `setData` 里的三处冗余判空（`if (this.lineNode)` / `if (this.tagNode)` /
- * `if (this.tagLabel && tag)`），顺手把「有 tag 才写标签文字」改成**全量写**：
- *
- * - 判空是多余的 —— 六个字段都是 prefab 绑定的 `@property`，绑错就该当场抛；
- * - 「有值才写」会留残影：`RoleEquipInfoPopup` 的 7 行共用同一套 prefab 实例，
- *   `tagLabel` 的静态初值是「宝石」，非宝石行如果不清空，内部状态会一直挂着上一个值。
- *
- * 视觉上看不出（`tagNode.active=false` 时标签不可见），所以只能靠这条用例钉住。
+ * 所有子控件与五套属性图标帧均为 prefab 绑定 `@property`；
+ * `setData` 幂等全量写（含清空非宝石行 `tagLabel`、按数值 `—` 切灰态色、按 tone/tag 选对应图标）。
  */
 
 import assert from 'node:assert/strict';
@@ -20,7 +12,11 @@ import { ccStub, loadTsModule } from './helpers/cc-sandbox';
 
 interface ILabel {
     string: string;
-    color: unknown;
+    color?: unknown;
+}
+
+interface ISprite {
+    spriteFrame: unknown;
 }
 
 interface INodeLike {
@@ -31,8 +27,12 @@ interface IRow {
     node: INodeLike;
     keyLabel: ILabel;
     valueLabel: ILabel;
-    dotLabel: ILabel;
-    lineNode: INodeLike;
+    iconSprite: ISprite;
+    iconAttack: unknown;
+    iconLife: unknown;
+    iconEnhance: unknown;
+    iconExtra: unknown;
+    iconGem: unknown;
     tagNode: INodeLike;
     tagLabel: ILabel;
     setData(key: string, value: string, tone?: string, tag?: string): void;
@@ -40,12 +40,21 @@ interface IRow {
     clear(): void;
 }
 
+const COLORS = {
+    normal: { id: 'normal' },
+    attack: { id: 'attack' },
+    life: { id: 'life' },
+    defense: { id: 'defense' },
+    gem: { id: 'gem' },
+    muted: { id: 'muted' },
+};
+
 const { exports, unresolved } = loadTsModule<{ RoleStatRow: new () => IRow }>(
     'assets/script/app/role/RoleStatRow.ts',
     { modules: {
         cc: ccStub(),
         '/RoleTheme': {
-            ROLE_STAT_TONE_COLORS: { normal: {}, attack: {}, life: {}, defense: {}, gem: {} },
+            ROLE_STAT_TONE_COLORS: COLORS,
         },
     } },
 );
@@ -57,22 +66,33 @@ function makeRow(): IRow {
     row.node = { active: false };
     row.keyLabel = { string: '' };
     row.valueLabel = { string: '', color: null };
-    row.dotLabel = { string: '', color: null };
-    row.lineNode = { active: false };
+    row.iconSprite = { spriteFrame: null };
+    row.iconAttack = { icon: 'attack' };
+    row.iconLife = { icon: 'life' };
+    row.iconEnhance = { icon: 'enhance' };
+    row.iconExtra = { icon: 'extra' };
+    row.iconGem = { icon: 'gem' };
     row.tagNode = { active: true };
     row.tagLabel = { string: '宝石' };
     return row;
 }
 
-test('setData 全量写：行显示、键值落字、色点与值同色', () => {
+test('setData 全量写：行显示、键值落字、图标与色阶按 tone 对应', () => {
     const row = makeRow();
-    row.setData('攻击', '+12', 'attack');
+    row.setData('全队攻击', '+12', 'attack');
     assert.equal(row.node.active, true);
-    assert.equal(row.keyLabel.string, '攻击');
+    assert.equal(row.keyLabel.string, '全队攻击');
     assert.equal(row.valueLabel.string, '+12');
-    assert.equal(row.dotLabel.string, '●');
-    assert.equal(row.lineNode.active, true);
-    assert.equal(row.valueLabel.color, row.dotLabel.color, '色点与数值必须同色');
+    assert.equal(row.valueLabel.color, COLORS.attack);
+    assert.equal(row.iconSprite.spriteFrame, row.iconAttack);
+
+    row.setData('全队生命', '+0.06%', 'life');
+    assert.equal(row.valueLabel.color, COLORS.life);
+    assert.equal(row.iconSprite.spriteFrame, row.iconLife);
+
+    row.setData('强化', '—', 'defense');
+    assert.equal(row.valueLabel.color, COLORS.muted, '占位符 — 使用柔和灰棕色');
+    assert.equal(row.iconSprite.spriteFrame, row.iconEnhance);
 });
 
 test('setData 无 tag 时必须清空标签文字（prefab 初值是「宝石」，不清就会残影）', () => {
@@ -82,11 +102,12 @@ test('setData 无 tag 时必须清空标签文字（prefab 初值是「宝石」
     assert.equal(row.tagLabel.string, '', '非宝石行不能留着上一行的「宝石」');
 });
 
-test('setData 带 tag 时显示标签并落字', () => {
+test('setData 带 tag 时显示标签、落字并切宝石图标', () => {
     const row = makeRow();
     row.setData('攻击', '+12', 'gem', '宝石');
     assert.equal(row.tagNode.active, true);
     assert.equal(row.tagLabel.string, '宝石');
+    assert.equal(row.iconSprite.spriteFrame, row.iconGem);
 });
 
 test('setLine 按前缀拆分；空行直接收起，不写残留', () => {
@@ -94,6 +115,7 @@ test('setLine 按前缀拆分；空行直接收起，不写残留', () => {
     row.setLine('攻击 +12');
     assert.equal(row.keyLabel.string, '攻击');
     assert.equal(row.valueLabel.string, '+12');
+    assert.equal(row.iconSprite.spriteFrame, row.iconExtra);
 
     row.setLine('  ');
     assert.equal(row.node.active, false, '空行必须收起');

@@ -25,6 +25,7 @@ export const ZC_RUNTIME_TABLE_NAMES = [
     'pvpWall',
     'pvpWallSkillLevel',
     'pvpWallType',
+    'leadSkin',
     'cardLevelUp',
     'towerDefence',
     'skillAttrModifier',

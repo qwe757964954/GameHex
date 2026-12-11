@@ -23,6 +23,19 @@ tools\map-editor\copy-territory-maps.bat --id chapter_02
 | `doc/塔防数据配置/json/sever/territorymap/` | 策划侧服务端地图 | 否 |
 
 > `sever` 是仓库既有拼写（与 `tools/config/export_tafang.mjs` 一致），不是 `server` 的笔误。
+
+### 站点累计翻开门槛
+
+站点面板的「累计翻开地块数」为选填正整数，保存为 `unlock.requiredOpenedCellCount`。留空会省略字段。「前置格 ID」和数量可独立填写，两项都填时必须同时满足。带数量门槛的主线站点使用地图里的 `requiredCells`，其中 `[]` 表示纯数量门槛。共用一次区域解锁的站点须配置相同的前置集合和数量。导出会拦截超过其他可玩格总数的门槛，配图时还需实走推进路径，确认门槛达成前有足够的地块可翻开。
+
+第一章固定资源 `fixedResource_12`（268 号格）可用来验证。测试配置要求前置 288 号格完成，且本章已累计翻开 5 格。两项满足前点击不发送解锁请求，达到 5 格后才回到原有价格与点击解锁流程。正式地图可在服务端支持新规则后发布。
+
+服务端同步规则
+
+- 用 `levelChapter` 选取该章地图与玩家进度。累计数取服务端确认的 `unlockCells` 和 `passCells` 并集，按格 ID 去重，排除起点和越界 ID。已解锁后再通关只占一个计数，区域纯展示扩散、预告格和未确认的客户端进度不计入。
+- 在 `CmdCityChapterUnlockCellReqMsg` 的首次解锁写入前校验该区实际入口的全部前置和数量。关卡前置按现有区域通关规则，宝箱前置按现有解锁规则。数量门槛对同一批区域格的入口一致，本次尚未开启的格不能计入本次门槛。
+- 条件不足时在扣费、发奖和写入前拒绝。成功时将实际开启的全部格 ID 写入章节进度并放入回包，完整快照应能恢复累计数。连点、重试和重新登录不得重复计数。现有解锁请求及章节快照字段足以承载这条规则。
+- 编辑器网页「发布」只写客户端资源。双端联调用 `python tools/map-editor/copy_territory_maps.py --id chapter_01`，把同一份校验后的地图同时导出到客户端和策划侧服务端目录。
 > 策划目录不是 Cocos 资源目录，**不生成 `.meta`**。
 > 不写策划 `client`：那是 eSon 配表中间目录，写进去会被 `ref_compress_json.py` 扫进
 > `assets/remoteRef` 形成冗余副本。`presets_io.publish()` 会拒绝落在 `client` 下的落点，

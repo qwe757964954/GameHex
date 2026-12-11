@@ -406,10 +406,9 @@ export class BigMapBaseView extends Component {
             const inFootprint = footprint.has(cell.hexId);
             const inArea = editing && cell.slot === 'empty' && this.unlocked.has(cell.hexId);
             const visible = inFootprint || inArea;
-            if (sprite.node.active !== visible) sprite.node.active = visible;
+            sprite.node.active = visible;
             if (!visible) continue;
-            const color = inFootprint ? BIGMAP_SKIN_COLORS.plotFootprint : BIGMAP_SKIN_COLORS.plotArea;
-            if (sprite.color !== color) sprite.color = color;
+            sprite.color = inFootprint ? BIGMAP_SKIN_COLORS.plotFootprint : BIGMAP_SKIN_COLORS.plotArea;
         }
     }
 
@@ -734,7 +733,7 @@ export class BigMapBaseView extends Component {
             const margin = Math.max(200, iconTop + 100) * zoom;
             const visible = Math.abs(point.x * zoom + x + this.mapOffsetX) < this.currentWidth / 2 + margin
                 && Math.abs(point.y * zoom + y + this.mapOffsetY) < this.currentHeight / 2 + margin;
-            if (slot.root.active !== visible) slot.root.active = visible;
+            slot.root.active = visible;
         }
     }
 

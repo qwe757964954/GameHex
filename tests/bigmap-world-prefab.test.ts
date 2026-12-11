@@ -60,7 +60,7 @@ test('世界视图只引用独立模板资产，层级中不含 Templates 或模
     }
     const marker = templates.find((item) => 'icon' in item && 'badge' in item);
     assert.ok(marker);
-    for (const field of ['badgeBackground', 'portraitRoot', 'portrait',
+    for (const field of ['portraitRoot', 'portrait',
         'nameLabel', 'occupantRoot', 'occupantFlag', 'occupantLabel']) {
         const ref = marker[field] as IPrefabRef;
         assert.ok(ref && templates[ref.__id__], `地图标记未绑定：${field}`);

@@ -1,13 +1,10 @@
-import { _decorator, Color, Component, Label, Node, Sprite, type SpriteFrame } from 'cc';
+import { _decorator, Component, Label, Node, Sprite, type SpriteFrame } from 'cc';
 import { RedDot } from '../common/RedDot';
+import { ROLE_THEME_COLORS } from './RoleTheme';
 import type { IMilitiaTalentCell } from './MilitiaTypes';
 import { MilitiaTalentState } from './MilitiaTypes';
 
 const { ccclass, property } = _decorator;
-const FRAME = {
-    locked: Object.freeze(new Color(174, 182, 203)),
-    unlocked: Object.freeze(new Color(61, 161, 255)),
-} as const;
 
 @ccclass('MilitiaTalentItem')
 export class MilitiaTalentItem extends Component {
@@ -44,6 +41,15 @@ export class MilitiaTalentItem extends Component {
     @property(Label)
     private levelLabel: Label = null!;
 
+    @property(Node)
+    private plate: Node = null!;
+
+    @property(Label)
+    private nameLabel: Label = null!;
+
+    @property(Label)
+    private descLabel: Label = null!;
+
     @property({ type: RedDot, tooltip: 'RedDot：红点（只给「下一级」显示，工程通用红点）' })
     redDot: RedDot = null!;
 
@@ -73,7 +79,7 @@ export class MilitiaTalentItem extends Component {
         selected: boolean,
     ): void {
         const locked = cell.state === MilitiaTalentState.Locked;
-        const color = locked ? FRAME.locked : FRAME.unlocked;
+        const color = ROLE_THEME_COLORS.talentNode[cell.state];
         this.frame.color = color;
         this.icon.spriteFrame = iconFrame;
         this.icon.grayscale = locked;
@@ -90,6 +96,13 @@ export class MilitiaTalentItem extends Component {
         this.lock.active = locked;
         this.levelLabel.node.parent.active = isMilestone || selected;
         this.levelLabel.string = `${cell.level}级`;
+
+        const showCallout = cell.hasEffect && !selected && !showBranch;
+        this.plate.active = showCallout;
+        this.nameLabel.node.active = showCallout;
+        this.descLabel.node.active = showCallout;
+        this.nameLabel.string = cell.effectName;
+        this.descLabel.string = cell.effectDesc;
 
         this.redDot.setRedDot(redDot > 0);
         // 链条前景：未解锁不点亮（老端 gearDisplay 状态=1,2）。

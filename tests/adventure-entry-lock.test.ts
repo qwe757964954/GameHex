@@ -5,7 +5,7 @@
  * 但挑战内其他还没满足解锁的功能依然压暗挂锁」。所以这里有**两条独立的路**：
  *
  *  · 底栏页签 `TabChallenge`（refId 5）走 `condition` ⇒ 未激活时压暗挂锁 + 点击弹提示；
- *  · 页内卡片 707~711 各自一行 ⇒ 体力领取同一条激活门槛，其余四张（还没实现）配 `close`。
+ *  · 页内卡片 707~711 各自一行 ⇒ 体力领取走同一门槛，三个副本配 `close`，排位赛可打开。
  *
  * 钉住的四件事：表行真的在运行时那份数据里、判定行为对、prefab 真有锁图、接线没断。
  */
@@ -26,6 +26,7 @@ import {
     indexOpenRowsByRefId,
     type EntrancePlayerState,
 } from '../assets/script/app/main/MainEntranceVisible';
+import { LockBreakPlayer } from '../assets/script/app/common/LockBreak';
 import { ADVENTURE_CARD_FEATURE_URLS, FEATURE_URL } from '../assets/script/app/main/MainFeatureKeys';
 import { MainTab, mainTabFeatureUrl, mainTabTarget } from '../assets/script/app/main/MainTabModel';
 import { MAIN_PAGES_BUNDLE } from '../assets/script/core/asset/BundleCatalog';
@@ -104,9 +105,9 @@ test('提示文案不会被「第 N 关 → 第 C-S 关」的改写规则咬到'
     assert.equal(formatStageLevelTip(tip, lookup), tip);
 });
 
-test('挑战页内还没实现的四张卡片：无论推到哪里都锁着，提示「暂未开放」', () => {
+test('三个副本无论推到哪里都锁着，提示「暂未开放」', () => {
     const closed = [
-        FEATURE_URL.DungeonEquip, FEATURE_URL.DungeonWall, FEATURE_URL.DungeonGold, FEATURE_URL.Ranked,
+        FEATURE_URL.DungeonEquip, FEATURE_URL.DungeonWall, FEATURE_URL.DungeonGold,
     ];
     for (const url of closed) {
         const lock = lockOf(url, VETERAN);
@@ -115,13 +116,23 @@ test('挑战页内还没实现的四张卡片：无论推到哪里都锁着，�
     }
 });
 
-test('★卡片下标 → open 表 url 的顺序与 prefab 一致（点哪张判哪张）', () => {
+test('排位赛卡片在主工程本地开放，挑战页签仍按领地进度解锁', () => {
+    const row = findOpenRowByUrl(OPEN_ROWS, FEATURE_URL.Ranked);
+    assert.equal(row?.refId, 711);
+    assert.deepEqual(row.condition, []);
+    assert.deepEqual(lockOf(FEATURE_URL.Ranked, ACTIVATED_1_7), { locked: false, tip: '' });
+    assert.equal(lockOf(FEATURE_URL.Challenge, NEWBIE).locked, true);
+});
+
+test('★卡片组件与 open 表 url、锁图及按钮均由 prefab 绑定一致', () => {
     assert.equal(ADVENTURE_CARD_FEATURE_URLS.length, 5);
     const records = JSON.parse(readFileSync(assetUrl('ui/adventure/AdventurePage.prefab'), 'utf8')) as Array<
         Record<string, any>>;
-    const cards = records.find((record) => record.__type__ === 'cc.Node' && record._name === 'Cards');
-    const titles = (cards._children as { __id__: number }[]).map((ref) => {
-        const card = records[ref.__id__];
+    const pageComp = records.find((record) => Array.isArray(record.cards) && record.cards.length === 5);
+    assert.ok(pageComp, 'AdventurePage 根组件必须绑定 5 张 AdventureCard');
+    const cardComps = (pageComp.cards as { __id__: number }[]).map((ref) => records[ref.__id__]);
+    const titles = cardComps.map((cardComp) => {
+        const card = records[cardComp.node.__id__];
         const title = (card._children as { __id__: number }[])
             .map((child) => records[child.__id__])
             .find((child) => child._name === 'Title');
@@ -131,10 +142,23 @@ test('★卡片下标 → open 表 url 的顺序与 prefab 一致（点哪张判
     });
     assert.deepEqual(titles, ['装备副本', '城墙副本', '金矿副本', '排位赛', '体力领取']);
     assert.deepEqual(
+        cardComps.map((comp) => comp.featureUrl),
+        ADVENTURE_CARD_FEATURE_URLS,
+        '各 AdventureCard.featureUrl 必须与 ADVENTURE_CARD_FEATURE_URLS 一致',
+    );
+    assert.deepEqual(
         ADVENTURE_CARD_FEATURE_URLS.map((url) => findOpenRowByUrl(OPEN_ROWS, url)?.name),
         titles,
         'ADVENTURE_CARD_FEATURE_URLS 的顺序必须与 prefab 卡片顺序一致',
     );
+    for (const comp of cardComps) {
+        const button = records[comp.button.__id__];
+        assert.equal(button.__type__, 'cc.Button');
+        assert.equal(button._target, null);
+        assert.equal(button._transition, 0);
+        const lock = records[comp.lockIcon.__id__];
+        assert.equal(lock._name, 'LockIcon', 'AdventureCard.lockIcon 必须直绑 LockIcon 节点');
+    }
 });
 
 test('★prefab：五张卡片各有居中的锁图，默认隐藏', () => {
@@ -175,15 +199,19 @@ test('★接线：底栏读表 → 卡片压暗 → 点击弹解锁条件', () =
         '挑战页签要进 LOCKABLE_TABS，否则表判了锁也没人渲染');
 
     const page = strip('assets/script/app/adventure/view/AdventurePage.ts');
-    assert.match(page, /COMMON_THEME_COLORS\.tabDisabledTint/, '压暗色复用底栏那一份，不另调一个灰');
-    assert.match(page, /applyFeatureLocks\(/, '页面必须收锁态（组合层判，页面只落视觉）');
-    assert.match(page, /getChildByName\(ADVENTURE_LOCK_NODE_NAME\)/, '锁图按节点名取，与角色页导航同一手法');
-    assert.doesNotMatch(page, /interactable = false/, '锁格也要能点（点了弹解锁条件）');
+    const card = strip('assets/script/app/adventure/view/AdventureCard.ts');
+    assert.match(page, /applyFeatureLocks\(/, '页面必须收锁态并分发到卡片子组件');
+    assert.match(card, /COMMON_THEME_COLORS\.tabDisabledTint/, '压暗色复用底栏那一份，不另调一个灰');
+    assert.doesNotMatch(card, /getChildByName\(/, '锁图通过 @property 直绑，不再按节点名硬编码查找');
+    assert.doesNotMatch(card, /interactable = false/, '锁格也要能点（点了弹解锁条件）');
+    assert.doesNotMatch(card, /EventMgr\.instance\.emit\([^)]*,\s*this\s*\)/, '卡片意图事件不派发 this');
 
     const composition = strip('assets/script/app/bootstrap/main/MainPageComposition.ts');
     assert.match(composition, /this\.mountAdventure\(adventure\)/);
     assert.match(composition, /ADVENTURE_CARD_FEATURE_URLS/,
         '五张卡片要按同一张映射表判锁，不能各写一遍 url');
+    assert.match(composition, /AdventureEvent\.SelectEntry/, '入口事件走纯 TS 契约文件');
+    assert.doesNotMatch(composition, /source\.node !== this\.root/, '单实例挑战页不再靠 source 过滤');
     assert.match(composition, /FW\.showTip\(lock\.tip \|\| FEATURE_LOCKED_TIP\)/,
         '锁格点击必须弹表里的解锁提示，而不是「暂未开放」');
 });
@@ -232,6 +260,10 @@ class FakeLabel extends FakeComponent {
 }
 class FakeNode {
     private components: FakeComponent[] = [];
+    /** 编辑器里 `Node` 的那几个口（`LockBreakPlayer` 演「锁消失」要用到）。 */
+    angle = 0;
+    scaleX = 1;
+    scaleY = 1;
     children: FakeNode[] = [];
     parent: FakeNode | null = null;
     active = true;
@@ -251,6 +283,16 @@ class FakeNode {
     getChildByName(name: string): FakeNode | null {
         return this.children.find((child) => child.name === name) ?? null;
     }
+    getComponent<T>(type: new (...args: never[]) => T): T | null {
+        // 沙盒里 `cc` 只有测试用到的那几个类（没有 `UIOpacity`）⇒ 类型不是构造函数时按「没挂」处理。
+        if (typeof type !== 'function') return null;
+        return (this.components.find((component) => component instanceof type) as T | undefined) ?? null;
+    }
+    addComponent<T>(type: new (...args: never[]) => T, ...args: never[]): T {
+        const component = new type(...args);
+        return this.add(component as unknown as FakeComponent);
+    }
+    setScale(x: number, y: number): void { this.scaleX = x; this.scaleY = y; }
     getComponentsInChildren<T>(type: new (...args: never[]) => T): T[] {
         const out: T[] = [];
         const walk = (node: FakeNode) => {
@@ -274,48 +316,85 @@ function buildCard(name: string): { node: FakeNode; bg: FakeSprite; title: FakeL
     return { node, bg, title, lock, lockSprite };
 }
 
-/** 把 AdventurePage 拉起来：只桩掉模块依赖与 cc 走不到的那部分。 */
-function loadAdventurePage(): {
+/** 把 AdventureCard 与 AdventurePage 拉起来：只桩掉模块依赖与 cc 走不到的那部分。 */
+function loadAdventureViews(): {
     page: any;
+    Card: new () => any;
+    emitted: Array<unknown[]>;
 } {
-    const exports: Record<string, unknown> = {};
-    const code = ts.transpileModule(readFileSync('assets/script/app/adventure/view/AdventurePage.ts', 'utf8'), {
+    const emitted: Array<unknown[]> = [];
+    const ccStub = {
+        _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
+        Button: { EventType: { CLICK: 'click' } },
+        Color: FakeColor,
+        Component: class { },
+        Label: FakeLabel,
+        Node: FakeNode,
+        Sprite: FakeSprite,
+    };
+    const eventStub = { AdventureEvent: { SelectEntry: 'adventure:select-entry' } };
+    const cardExports: Record<string, unknown> = {};
+    runInNewContext(ts.transpileModule(readFileSync('assets/script/app/adventure/view/AdventureCard.ts', 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-    }).outputText;
-    runInNewContext(code, {
-        exports,
+    }).outputText, {
+        exports: cardExports,
         console,
         require: (name: string) => {
-            if (name === 'cc') {
-                return {
-                    _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
-                    Button: { EventType: { CLICK: 'click' } },
-                    Color: FakeColor,
-                    Component: class { },
-                    Label: FakeLabel,
-                    Node: FakeNode,
-                    Sprite: FakeSprite,
-                };
-            }
-            if (name.endsWith('/CommonTheme')) {
-                return { COMMON_THEME_COLORS: { tabDisabledTint: LOCKED, white: WHITE } };
-            }
-            if (name.endsWith('/EventMgr')) return { EventMgr: { instance: { emit() {} } } };
+            if (name === 'cc') return ccStub;
+            if (name.endsWith('/CommonTheme')) return { COMMON_THEME_COLORS: { tabDisabledTint: LOCKED, white: WHITE } };
+            if (name.endsWith('/EventMgr')) return { EventMgr: { instance: { emit: (...args: unknown[]) => emitted.push(args) } } };
+            if (name.endsWith('/AdventureEvents')) return eventStub;
+            if (name.endsWith('/LockBreak')) return { LockBreakPlayer };
             return {};
         },
     });
-    const Page = exports.AdventurePage as new () => any;
-    return { page: new Page() };
+    const pageExports: Record<string, unknown> = {};
+    runInNewContext(ts.transpileModule(readFileSync('assets/script/app/adventure/view/AdventurePage.ts', 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText, {
+        exports: pageExports,
+        console,
+        require: (name: string) => {
+            if (name === 'cc') return ccStub;
+            if (name.endsWith('/AdventureCard')) return cardExports;
+            if (name.endsWith('/LockBreak')) return { LockBreakPlayer };
+            return {};
+        },
+    });
+    const Page = pageExports.AdventurePage as new () => any;
+    const Card = cardExports.AdventureCard as new () => any;
+    return { page: new Page(), Card, emitted };
 }
 
-test('★行为：锁着的卡片整块压暗 + 亮锁，解锁后还原原色、收锁', () => {
-    const { page } = loadAdventurePage();
-    const cards = ['装备副本', '城墙副本', '金矿副本', '排位赛', '体力领取'].map(buildCard);
-    page.cards = cards.map((card) => ({ node: card.node }));
+function attachCard(Card: new () => any, name: string, featureUrl: string) {
+    const built = buildCard(name);
+    const clickHandlers: Array<() => void> = [];
+    (built.node as any).on = (_event: string, fn: () => void, target: unknown) => {
+        clickHandlers.push(() => fn.call(target));
+    };
+    const comp = new Card();
+    comp.node = built.node;
+    comp.button = { node: built.node };
+    comp.lockIcon = built.lock;
+    comp.featureUrl = featureUrl;
+    comp.onLoad();
+    return { ...built, comp, click: () => clickHandlers.forEach(fn => fn()) };
+}
+
+test('★行为：锁着的卡片整块压暗 + 亮锁，解锁后还原原色、收锁，点击只派发 featureUrl 不带 this', () => {
+    const { page, Card, emitted } = loadAdventureViews();
+    const cards = [
+        attachCard(Card, '装备副本', FEATURE_URL.DungeonEquip),
+        attachCard(Card, '城墙副本', FEATURE_URL.DungeonWall),
+        attachCard(Card, '金矿副本', FEATURE_URL.DungeonGold),
+        attachCard(Card, '排位赛', FEATURE_URL.Ranked),
+        attachCard(Card, '体力领取', FEATURE_URL.Stamina),
+    ];
+    page.cards = cards.map((card) => card.comp);
 
     page.applyFeatureLocks(new Map([
-        [0, { locked: true, tip: '暂未开放' }],
-        [4, { locked: false, tip: '' }],
+        [FEATURE_URL.DungeonEquip, { locked: true, tip: '暂未开放' }],
+        [FEATURE_URL.Stamina, { locked: false, tip: '' }],
     ]));
 
     assert.deepEqual(rgba(cards[0].bg.color), LOCKED_RGBA, '底图压暗');
@@ -327,20 +406,30 @@ test('★行为：锁着的卡片整块压暗 + 亮锁，解锁后还原原色�
     assert.deepEqual(rgba(cards[4].title.color), [200, 180, 120, 255], '标题还原到 prefab 原色');
     assert.equal(cards[4].lock.active, false, '解锁后收锁');
 
-    // 表里没有的下标 = 不锁（与 `resolveFeatureLock` 的「缺行不锁」同口径）。
+    // 表里没有的 url = 不锁（与 `resolveFeatureLock` 的「缺行不锁」同口径）。
     assert.deepEqual(rgba(cards[1].bg.color), WHITE_RGBA);
     assert.equal(cards[1].lock.active, false);
+
+    // 锁着与解锁的卡片点击都照常派发，仅传 featureUrl，不传 this。
+    cards[0].click();
+    cards[4].click();
+    assert.deepEqual(emitted, [
+        ['adventure:select-entry', FEATURE_URL.DungeonEquip],
+        ['adventure:select-entry', FEATURE_URL.Stamina],
+    ]);
 });
 
 test('★行为：同一份锁态重刷是幂等的（反复读表不会把「原色」记成灰）', () => {
-    const { page } = loadAdventurePage();
-    const card = buildCard('体力领取');
-    page.cards = [{ node: card.node }];
-    const locked = new Map([[0, { locked: true, tip: 'x' }]]);
+    const { page, Card } = loadAdventureViews();
+    const card = attachCard(Card, '体力领取', FEATURE_URL.Stamina);
+    page.cards = [card.comp];
+    const locked = new Map([[FEATURE_URL.Stamina, { locked: true, tip: 'x' }]]);
     page.applyFeatureLocks(locked);
     page.applyFeatureLocks(locked);
     assert.deepEqual(rgba(card.bg.color), LOCKED_RGBA);
-    page.applyFeatureLocks(new Map([[0, { locked: false, tip: '' }]]));
+    page.applyFeatureLocks(new Map([[FEATURE_URL.Stamina, { locked: false, tip: '' }]]));
     assert.deepEqual(rgba(card.bg.color), WHITE_RGBA, '第二次抓基准色会把灰当成原色 ⇒ 解锁后仍然灰着');
-    assert.equal(card.lock.active, false);
+    // 解锁那一拍会演「锁消失」（先亮着演 0.42s 再收），所以断言要演完再看。
+    page.update(0.5);
+    assert.equal(card.lock.active, false, '演完必须把锁收掉');
 });

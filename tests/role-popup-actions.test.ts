@@ -4,10 +4,12 @@ import { ccStub, loadTsModule } from './helpers/cc-sandbox';
 import { NetRequestStatus } from '../assets/script/core/types/NetResult';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { RoleEvent, RoleIntent } from '../assets/script/app/role/RoleEvents';
+import { RoleSkinEvent, RoleSkinOutput } from '../assets/script/app/role/RoleSkinEvents';
 import { ROLE_TEXTS, roleQualityName } from '../assets/script/app/role/RoleTexts';
 import * as MilitiaTypes from '../assets/script/app/role/MilitiaTypes';
 import * as RoleTypes from '../assets/script/app/role/RoleTypes';
 import type { IEquipWashPopupOpenParams } from '../assets/script/app/role/EquipWashPopup';
+import { PopupSession, type IPopupComposition } from '../assets/script/framework/ui/PopupCompositionHost';
 
 type Status = 'ok' | 'offline' | 'failed';
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -199,6 +201,89 @@ test('装备详情的背包操作入口传递当前装备 ID', () => {
     }
 });
 
+test('装备详情宝石槽位空槽展示编号与点击提示，已镶嵌展示宝石信息，整行与按钮均可触发', () => {
+    const gemMap = new Map([
+        ['g-1', { gemId: 'g-1', name: '紫水晶', desc: '攻击 +15%', quality: 4, iconKey: '' }],
+    ]);
+    const { exports, unresolved } = loadTsModule<{ RoleEquipGemItem: new () => Record<string, any> }>(
+        'assets/script/app/role/RoleEquipGemItem.ts',
+        {
+            modules: {
+                cc: ccStub(),
+                '/RoleArtLoader': { RoleBagArtKind: { Gem: 'gem' }, loadRoleBagIconSprite: async () => null, loadRoleQualityFrame: async () => null },
+                '/RoleRepository': { roleRepository: { findGem: (id: string) => gemMap.get(id) ?? null } },
+                '/RoleTexts': { ROLE_TEXTS },
+            },
+        },
+    );
+    assert.deepEqual(unresolved, []);
+
+    const item = new exports.RoleEquipGemItem();
+    item.node = { active: false };
+    item.rowButton = { interactable: false };
+    item.qualitySprite = { node: { active: true }, spriteFrame: null };
+    item.gemSprite = { node: { active: true }, spriteFrame: null };
+    item.emptyRing = { active: false };
+    item.orderLabel = { string: '' };
+    item.nameLabel = { string: '' };
+    item.attrLabel = { string: '' };
+    item.actionButton = { node: { active: false } };
+    item.actionLabel = { string: '' };
+
+    const clicked: number[] = [];
+    const emptySocket = { page: 1, equipId: 401113, order: 2, gemId: '' };
+    item.setData(emptySocket, (s: { order: number }) => clicked.push(s.order), 2);
+    assert.equal(item.orderLabel.string, '2');
+    assert.equal(item.nameLabel.string, '2号插槽');
+    assert.equal(item.attrLabel.string, '未镶嵌宝石（点击镶嵌）');
+    assert.equal(item.actionLabel.string, '镶嵌');
+    assert.equal(item.emptyRing.active, true);
+    assert.equal(item.rowButton.interactable, true);
+    item.onActionClick();
+    assert.deepEqual(clicked, [2]);
+
+    const occupiedSocket = { page: 1, equipId: 401113, order: 3, gemId: 'g-1' };
+    item.setData(occupiedSocket, (s: { order: number }) => clicked.push(s.order), 3);
+    assert.equal(item.orderLabel.string, '3');
+    assert.equal(item.nameLabel.string, '紫水晶');
+    assert.equal(item.attrLabel.string, '攻击 +15%');
+    assert.equal(item.actionLabel.string, '替换');
+    assert.equal(item.emptyRing.active, false);
+    assert.equal(item.qualitySprite.node.active, true);
+});
+
+test('装备详情附加属性为空时展示空态卡片，有词条时切回属性行列表', () => {
+    const { popup } = loadPopup<Record<string, any>>('RoleEquipInfoPopup', {
+        '/RoleRepository': {},
+        '/RoleEquipGemItem': {},
+        '/RoleStatRow': {
+            RoleStatTone: { Normal: 'normal', Attack: 'attack', Life: 'life', Defense: 'defense', Gem: 'gem' },
+            splitStatLine: (line: string) => ({ key: line.split(' ')[0] ?? '', value: line.split(' ')[1] ?? '' }),
+        },
+    });
+    const calls: Array<{ line: string; tone: string; tag?: string }> = [];
+    const makeRow = () => ({
+        cleared: false,
+        setLine(line: string, tone: string, tag?: string) { calls.push({ line, tone, tag }); },
+        clear() { this.cleared = true; },
+    });
+    popup.extraEmptyCard = { active: false };
+    popup.extraRowsRoot = { active: true };
+    popup.extraRows = [makeRow(), makeRow(), makeRow(), makeRow()];
+
+    popup.renderExtraRows({ effects: [], gemEffects: [] });
+    assert.equal(popup.extraEmptyCard.active, true);
+    assert.equal(popup.extraRowsRoot.active, false);
+
+    popup.renderExtraRows({ effects: ['攻击 +10'], gemEffects: ['生命 +5%'] });
+    assert.equal(popup.extraEmptyCard.active, false);
+    assert.equal(popup.extraRowsRoot.active, true);
+    assert.deepEqual(calls, [
+        { line: '攻击 +10', tone: 'attack', tag: undefined },
+        { line: '生命 +5%', tone: 'gem', tag: '宝石' },
+    ]);
+});
+
 test('清空宝石首孔失败和部分成功时分别反馈，且停止后续卸下', async () => {
     for (const { outcomes, expected, reloads } of [
         { outcomes: ['offline'], expected: ROLE_TEXTS.offline, reloads: 0 },
@@ -244,7 +329,7 @@ test('民兵激活连点只提交一次，关闭后忽略迟到结果', async ()
         activateButton: { interactable: boolean };
         onActivateClick(): Promise<void>;
     }>('MilitiaTalentPage', {
-        '/TabButton': {},
+        '/RoleSkinEvents': {},
         '/VScrollView': {},
         '/RefUtil': {},
         '/ItemDetailArtLoader': {},
@@ -277,7 +362,7 @@ test('民兵激活连点只提交一次，关闭后忽略迟到结果', async ()
 test('民兵详情快速换选或收起后忽略旧详情图标', async () => {
     const pendingIcons = new Map<string, (frame: string) => void>();
     const { popup } = loadPopup<PopupStub & Record<string, any>>('MilitiaTalentPage', {
-        '/TabButton': {},
+        '/RoleSkinEvents': {},
         '/VScrollView': {},
         '/RefUtil': {},
         '/MilitiaRepository': {},
@@ -292,9 +377,8 @@ test('民兵详情快速换选或收起后忽略旧详情图标', async () => {
     const detailNode = { active: false };
     const renderedCosts: Array<[string | null, number, number]> = [];
     popup.isValid = true;
-    popup.detailCard = detailNode;
+    popup.detailOverlay = detailNode;
     popup.detailPlate = { height: 0 };
-    popup.drawDetailSurface = () => {};
     popup.renderWaterAndDetail = () => {};
     popup.activateButton = { node: { active: false } };
     popup.skillName = { string: '' };
@@ -327,5 +411,46 @@ test('民兵详情快速换选或收起后忽略旧详情图标', async () => {
     assert.equal(popup.activateButton.node.active, false);
     assert.equal(popup.skillIcon.spriteFrame, null);
     assert.deepEqual(renderedCosts.at(-1), [null, 3, 3]);
+});
+
+test('天赋页皮肤入口由弹窗组合处理，关闭会话后解除监听', async () => {
+    let opens = 0;
+    class SkinPage extends PopupStub {
+        static async open(): Promise<SkinPage> {
+            opens++;
+            return new SkinPage();
+        }
+    }
+    const { popup } = loadPopup<PopupStub & { isPopupOpen: boolean; onSkinClick(): void }>('MilitiaTalentPage', {
+        '/VScrollView': {}, '/RefUtil': {}, '/ItemDetailArtLoader': {}, '/MilitiaRepository': {},
+        '/MilitiaTalentOverviewPage': {}, '/MilitiaTalentItem': {}, '/MilitiaTalentCostItem': {}, '/TableNames': {},
+        '/RoleSkinEvents': { RoleSkinEvent },
+    });
+    const { exports, unresolved } = loadTsModule<{
+        createRoleSkinPopupComposition(context: object, view: PopupStub): IPopupComposition | null;
+    }>('assets/script/app/bootstrap/RoleSkinPopupComposition.ts', {
+        modules: {
+            '/EventMgr': { EventMgr }, '/FW': {}, '/PopupCompositionHost': { PopupSession },
+            '/MilitiaTalentPage': { MilitiaTalentPage: popup.constructor }, '/RoleSkinPage': { RoleSkinPage: SkinPage },
+            '/RoleSkinController': {}, '/RoleSkinEvents': { RoleSkinEvent, RoleSkinOutput },
+        },
+    });
+    assert.deepEqual(unresolved, []);
+    const composition = exports.createRoleSkinPopupComposition({}, popup);
+    assert.ok(composition);
+    popup.isPopupOpen = true;
+    await composition.open(undefined);
+    try {
+        popup.onSkinClick();
+        popup.onSkinClick();
+        await tick();
+        assert.equal(opens, 1);
+        assert.equal(popup.popupOpenContext.cancelled, true);
+    } finally {
+        composition.dispose();
+    }
+    popup.onSkinClick();
+    await tick();
+    assert.equal(opens, 1);
 });
 

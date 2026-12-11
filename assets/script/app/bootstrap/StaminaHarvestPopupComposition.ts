@@ -4,6 +4,7 @@ import type { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupSession, type IPopupComposition } from '../../framework/ui/PopupCompositionHost';
 import { StaminaHarvestController } from '../adventure/application/StaminaHarvestController';
 import { StaminaHarvestEvent, StaminaHarvestOutput, type StaminaHarvestOutputEvent } from '../adventure/application/StaminaHarvestEvents';
+import { StaminaHarvestRepository } from '../adventure/application/StaminaHarvestRepository';
 import { StaminaHarvestPage } from '../adventure/view/StaminaHarvestPage';
 import { roleProperty } from '../generated/refGen/RefEnum';
 import { ShowRewardPage } from '../showReward/ShowRewardPage';
@@ -14,11 +15,10 @@ class StaminaHarvestPopupComposition extends PopupSession<StaminaHarvestPage, St
     }
 
     protected createController(): StaminaHarvestController {
-        return new StaminaHarvestController(this.context, this.view);
+        return new StaminaHarvestController(this.context, new StaminaHarvestRepository(this.view));
     }
 
     protected handleOutput(output: StaminaHarvestOutputEvent): void {
-        if (output.source !== this.view) return;
         switch (output.kind) {
             case StaminaHarvestOutput.Render:
                 this.view.render(output.state);

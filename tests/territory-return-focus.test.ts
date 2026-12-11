@@ -43,7 +43,7 @@ test('MainTabHost：焦点格交页面前取走并清空（单次消费）', () 
     assert.ok(push > clear && parentAt > push, '注入要早于 setParent（页面 onLoad 之前）');
 });
 
-test('首屏 renderAll：有焦点格就居中它，否则按六档优先级挑，全空才回初始点位；读完即清', () => {
+test('首屏 renderAll：有焦点格就居中它，否则固定回初始视角（章节建筑居中）；读完即清', () => {
     const source = page();
     const at = source.indexOf('private renderAll(');
     const body = source.slice(at, source.indexOf('\n    private ', at + 10));
@@ -52,17 +52,33 @@ test('首屏 renderAll：有焦点格就居中它，否则按六档优先级挑�
         '单次消费：不清的话之后每次章节刷新都会被拽回那颗格子');
     assert.match(body, /focus\.chapterId === state\.chapterId/,
         '章节对不上就别用 —— 拿别的章的地图算坐标只会把相机甩到角落');
-    // 第 101 批（相机位置调整）之后：没有焦点格时不再死板回 `startCellId`，
-    // 而是交给 `model/TerritoryHomeFocus` 按「未通过的关卡 → 随机格 → 固定宝箱 →
-    // 异步据点 → 巡逻野怪 → 初始建筑」挑一格，**初始建筑那一档由模型自己保底**。
-    // 口径与判据分别在 `territory-home-focus.test.ts` 的 20 条里。
-    assert.match(body, /territoryHomeFocusCell\(\{/,
-        '没有焦点格（普通进页 / 切章）时按六档优先级挑目标格，别在这里手写一套顺序');
-    assert.ok(!/startCellId/.test(body),
-        '`startCellId` 的兜底只在模型里（六档最后一档），页面再写一份迟早两头不一致');
+    // 2026-12-09 用户口径：「领地系统从别的界面切换回来时，镜头位置保持默认位置，不然画面会跳」。
+    // 页面每次切页都是整页重建，没有焦点格时必须回**初始视角**（章节建筑居中 =
+    // `previewGuideHomeCell`，与预告引导演完回位同一格），不许再按七档追「接下来该做的那一格」
+    // —— 那一格常常离初始视角很远，现场就是「切回来画面一跳」。
+    assert.match(body, /previewGuideHomeCell\(state\.stageByCell, state\.map\.sites, state\.map\.startCellId\)/,
+        '普通进页 / 换章固定回章节建筑居中（初始视角）');
+    // 守卫只看**代码**：本方法里还有解释「为什么不再按七档」的注释，先剥掉注释再断言，
+    // 否则注释里的那个函数名会把自己顶红（同 `main-quick-find-idle-fx` 的坑）。
+    const code = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    assert.ok(!/territoryHomeFocusCell/.test(code),
+        '七档只服务「主任务前往」与「打赢挪下一格」，进页面这一拍不许再调它');
     // 顺序：先 renderMap（内容层尺寸在里面落定）再滚，否则算偏移用的还是旧尺寸。
     assert.ok(body.indexOf('this.mapView.renderMap(') < body.indexOf('this.scrollToCell('),
         '滚动必须排在 renderMap 之后');
+    // 倍率要先复位：带着上一章的倍率算偏移，居中会偏一截。
+    assert.ok(body.indexOf('this.mapView.resetMapZoom()') < body.indexOf('this.scrollToCell('),
+        '倍率复位必须排在 scrollToCell 之前');
+});
+
+test('初始视角只认 `previewGuideHomeCell`：进页面与预告演完回位是同一格', () => {
+    const source = page();
+    const render = source.slice(source.indexOf('private renderAll('));
+    const restoreAt = source.indexOf('restorePreviewGuideCamera(): void {');
+    assert.ok(restoreAt > 0, '要有预告回位');
+    const restore = source.slice(restoreAt, source.indexOf('\n    private ', restoreAt + 10));
+    assert.match(restore, /previewGuideHomeCell\(state\.stageByCell, state\.map\.sites, state\.map\.startCellId\)/);
+    assert.ok(render.indexOf('previewGuideHomeCell(') > 0, '进页面那一拍也走同一个函数');
 });
 
 test('scrollToCell：视口没撑开时先滚一次、再补滚修正，重试有上限', () => {

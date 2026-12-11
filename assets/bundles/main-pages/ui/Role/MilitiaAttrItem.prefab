@@ -89,8 +89,8 @@
     },
     "_lpos": {
       "__type__": "cc.Vec3",
-      "x": -261,
-      "y": 17.5,
+      "x": -139,
+      "y": 26.5,
       "z": 0
     },
     "_lrot": {
@@ -130,8 +130,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 520,
-      "height": 34
+      "width": 278,
+      "height": 53
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -167,10 +167,10 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "1a9a5cac-4629-44a8-8259-92b1826b7534@f9941",
+      "__uuid__": "fd5652d9-4336-43e2-bdcd-3c6a43084820@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 1,
+    "_type": 0,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {
@@ -225,8 +225,8 @@
     },
     "_lpos": {
       "__type__": "cc.Vec3",
-      "x": -260,
-      "y": 16.5,
+      "x": -123,
+      "y": 24,
       "z": 0
     },
     "_lrot": {
@@ -266,8 +266,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 79,
-      "height": 34
+      "width": 246,
+      "height": 48
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -297,25 +297,25 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 98,
-      "g": 32,
-      "b": 12,
+      "r": 66,
+      "g": 37,
+      "b": 24,
       "a": 255
     },
-    "_string": "Lv.200",
+    "_string": "",
     "_horizontalAlign": 0,
-    "_verticalAlign": 0,
-    "_actualFontSize": 24,
-    "_fontSize": 24,
+    "_verticalAlign": 1,
+    "_actualFontSize": 23,
+    "_fontSize": 23,
     "_fontFamily": "Arial",
-    "_lineHeight": 24,
+    "_lineHeight": 25,
     "_overflow": 2,
     "_enableWrapText": false,
     "_font": null,
     "_isSystemFontUsed": true,
     "_spacingX": 0,
     "_isItalic": false,
-    "_isBold": false,
+    "_isBold": true,
     "_isUnderline": false,
     "_underlineHeight": 2,
     "_cacheMode": 0,
@@ -375,8 +375,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 520,
-      "height": 35
+      "width": 278,
+      "height": 53
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",

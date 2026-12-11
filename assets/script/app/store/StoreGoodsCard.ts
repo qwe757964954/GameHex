@@ -77,12 +77,14 @@ export class StoreGoodsCard extends Component {
         this.label = row.name;
 
         this.nameLabel.string = row.name;
-        this.itemCount.string = `${row.number}`;
+        this.itemCount.string = `×${row.number}`;
         // 老端 `text_remainTime` 的变量是 `限购{剩余}/{上限}次`；静态视图按「未买过」= 满额。
         this.remainLabel.string = `限购${row.limit - row.bought}/${row.limit}次`;
         this.priceValue.string = row.price;
         applyStoreIcon(this.itemIcon, row.iconPath, this);
-        applyStoreIcon(this.itemFrame, storeQualityFrame(row.quality), this);
+        if (this.itemFrame.node.active) {
+            applyStoreIcon(this.itemFrame, storeQualityFrame(row.quality), this);
+        }
         applyStoreIcon(this.priceIcon, STORE_GIFT_ROW.priceIcon, this);
         this.centerPriceRow();
     }

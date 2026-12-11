@@ -271,3 +271,60 @@ test('white 兜底 Sprite 随兵种尺寸和阵营更新，有美术时隐藏，
     assert.deepEqual(node.size, { width: 18, height: 18 });
     assert.equal(view.fallbackLabel.string, '弓');
 });
+
+test('主角皮肤 SkeletonData 同时替换主骨架与描边副本并按皮肤画布归一化，池复用切回默认不串皮', () => {
+    const { load, bar, cc, FakeNode, presentationArt } = loadViews();
+    const view = new (load('./ZCUnitView').ZCUnitView)();
+    view.rootTransform = { setContentSize() {} };
+    view.visualRoot = new FakeNode();
+    view.sprite = { enabled: true, spriteFrame: null };
+    view.fallback = { node: new FakeNode(), enabled: false, color: null };
+    view.fallbackTransform = { setContentSize() {} };
+    view.fallbackLabel = { node: new FakeNode(), enabled: true, string: '' };
+    view.healthBar = bar();
+
+    const defaultData = { name: 'tqzj', getRuntimeData: () => ({ y: 0, height: 1000, animations: [{ name: 'idle' }, { name: 'move' }, { name: 'attack' }] }) };
+    const assassinData = { name: 'gjsw', getRuntimeData: () => ({ y: 0, height: 500, animations: [{ name: 'idle' }, { name: 'move' }, { name: 'attack' }] }) };
+    const knightData = { name: 'jxjysw', getRuntimeData: () => ({ y: 0, height: 700, animations: [{ name: 'idle' }, { name: 'move' }, { name: 'attack' }] }) };
+    const makeSkeleton = () => ({
+        node: null as any,
+        color: null as any,
+        skeletonData: defaultData,
+        setAnimation: () => ({}),
+        getCurrent: () => ({ trackTime: 0 }),
+        customMaterial: null,
+        premultipliedAlpha: false,
+    });
+    const prefab = {
+        name: '主角铁拳',
+        make: () => {
+            const node = new FakeNode('主角铁拳');
+            const spine = new FakeNode('spine');
+            spine.setParent(node);
+            const skeleton = makeSkeleton();
+            skeleton.node = spine;
+            spine.getComponent = ((type: unknown) => type === cc.sp.Skeleton ? skeleton : null) as typeof spine.getComponent;
+            return node;
+        },
+    };
+    presentationArt.unitVisualPrefabs.set('1001', prefab);
+    view.setPresentationArt(presentationArt);
+
+    // 1. 穿刺客皮肤（gjsw，高 500）：主骨架与描边副本都换成 gjsw，缩放按 69.4 / 500 归一化
+    view.initialize({ unitId: '1001', prefabSize: 1 }, assassinData);
+    assert.strictEqual((view as any).visualSkeleton.skeletonData, assassinData);
+    assert.strictEqual((view as any).outlineCopySkeleton.skeletonData, assassinData);
+    assert.ok(Math.abs((view as any).visualNode.scale.y - 69.4 / 500) < 1e-9);
+
+    // 2. 同节点池复用到重剑皮肤（jxjysw，高 700）：重建视觉与描边副本，不能沿用 gjsw
+    view.initialize({ unitId: '1001', prefabSize: 1 }, knightData);
+    assert.strictEqual((view as any).visualSkeleton.skeletonData, knightData);
+    assert.strictEqual((view as any).outlineCopySkeleton.skeletonData, knightData);
+    assert.ok(Math.abs((view as any).visualNode.scale.y - 69.4 / 700) < 1e-9);
+
+    // 3. 切回默认外观（skinSkeletonData = null）：恢复 prefab 原骨架（高 1000）
+    view.initialize({ unitId: '1001', prefabSize: 1 }, null);
+    assert.strictEqual((view as any).visualSkeleton.skeletonData, defaultData);
+    assert.strictEqual((view as any).outlineCopySkeleton.skeletonData, defaultData);
+    assert.ok(Math.abs((view as any).visualNode.scale.y - 69.4 / 1000) < 1e-9);
+});

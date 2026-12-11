@@ -142,6 +142,9 @@ export class ZCTargetingSystem {
 
     static acquire(unit: ZCUnitState, context: ZCTargetingContext, unitsOnly = false, out?: ZCTargetSelectionSink): ZCTargetSelection | null {
         const definition = context.effectiveDefinition(unit);
+        //  「走不通的结构格」到点自动解禁：过期就清掉，别让一个墙角的死局永久写着。
+        const unreachable = unit.unreachableHex;
+        if (unreachable && context.now >= unreachable.until) delete unit.unreachableHex;
         const from = context.unitPosition(unit, ACQUIRE_POSITION);
         const fromX = from.x, fromY = from.y;
         let bestKind: ZCCombatTargetKind | null = null;
@@ -203,6 +206,8 @@ export class ZCTargetingSystem {
             ? context.candidateHexes(unit.owner)
             : context.hexes;
         for (const hex of hexCandidates) {
+            //  刚判过「无路可达」的结构格在窗口内不再入选，否则 Target→寻路失败→Target 会原地空转。
+            if (unit.unreachableHex?.id === hex.id) continue;
             let kind: ZCCombatTargetKind;
             if (isZCAwakeMonster(hex)) kind = ZCCombatTargetKind.Building;
             else {

@@ -28,28 +28,28 @@ export class TerritoryChestSlotView extends Component {
     }
 
     setFrame(frame: SpriteFrame | null): void {
-        if (this.sprite.spriteFrame !== frame) this.sprite.spriteFrame = frame;
+        this.sprite.spriteFrame = frame;
     }
 
     renderFountain(x: number, y: number, scale: number, angleDeg: number, alphaByte: number): void {
-        if (!this.node.active) this.node.active = true;
+        this.node.active = true;
         this.node.setPosition(x, y, 0);
         this.node.setScale(scale, scale, 1);
         this.node.angle = angleDeg;
-        if (this.opacity.opacity !== alphaByte) this.opacity.opacity = alphaByte;
+        this.opacity.opacity = alphaByte;
     }
 
     renderFly(x: number, y: number, scale: number, alphaByte: number, amountText: string): void {
-        if (!this.node.active) this.node.active = true;
+        this.node.active = true;
         this.node.setPosition(x, y, 0);
         this.node.setScale(scale, scale, 1);
-        if (this.opacity.opacity !== alphaByte) this.opacity.opacity = alphaByte;
-        if (this.amountLabel && this.amountLabel.string !== amountText) {
+        this.opacity.opacity = alphaByte;
+        if (this.amountLabel) {
             this.amountLabel.string = amountText;
         }
     }
 
     hide(): void {
-        if (this.node && this.node.isValid !== false && this.node.active) this.node.active = false;
+        if (this.node && this.node.isValid !== false) this.node.active = false;
     }
 }

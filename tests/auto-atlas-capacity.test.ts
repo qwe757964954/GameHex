@@ -134,28 +134,76 @@ test('C7 settlement 图集必须单页装得下：该目录原图不进包，分
 });
 
 /**
- * territory 的序列帧（光环 60 帧 + 木马 8 帧 + 篝火 4 帧）与云拆图母版只做单帧 / 离线源，
- * 留在共享图集里只会把 1024² 页数撑大；它们必须显式 `packable:false`，容量账也只按静态图算。
- * 这里锁的是「不被重新打包」而不是单页容量：静态图仍有 3 页，`ok` 允许为 false。
+ * territory 自动图集单页合批护栏（2026-12-10 升级为 2048² 单页）：
+ *  · 旧口径 1024² 会把 32 张建筑打散到 3 页、云影打散到 2 页，且把地图动画建筑（篝火 4 帧 + 木马 8 帧）
+ *    以及弹窗碎图（chest_open_chest / xlbx_bg_01）挡在图集外，导致断批；
+ *  · 现口径扩容到 2048² 单页（引擎 preview-pac 实测 1 页 1518×2047，88 帧全收），
+ *    地图低配光环（60 帧）拆进平级独立图集 `image/territory-aura/`（1024² 单页），
+ *    同时继续排除弹窗高清光环（60 帧）、云拆图母版（7 张）、海面大图/平铺 tile（4 张）与两张弹窗大底板（bg.png）。
  */
 const TERRITORY_ATLAS = 'assets/resources/image/territory/auto-atlas.pac.meta';
+const TERRITORY_AURA_ATLAS = 'assets/resources/image/territory-aura/auto-atlas.pac.meta';
 
-test('C8 territory 序列帧/云母版不进图集：packable:false 过滤后只按静态图计容量', () => {
+test('C8 territory 图集 2048² 单页合批：地图动画建筑/弹窗碎图进图集，大图/母版/高清光环保持排除', () => {
     const dir = 'assets/resources/image/territory';
     const all = listPngs(dir, { packableOnly: false });
     const packed = listPngs(dir);
 
     assert.ok(all.length > packed.length, 'territory 必须存在 packable:false 的图，否则过滤没生效');
-    assert.ok(all.length - packed.length >= 79,
-        `移出图集的图少于 79 张（实际 ${all.length - packed.length}）：光环/木马/篝火/云母版被重新打包了`);
-    assert.equal(isPackablePng(path.join(dir, 'yymm', 'yymm_0000.png')), false);
-    assert.equal(isPackablePng(path.join(dir, 'campfire', 'gh_0000.png')), false);
+    assert.ok(all.length - packed.length >= 70,
+        `移出图集的图少于 70 张（实际 ${all.length - packed.length}）：高清光环/云母版/海面/大底板可能被误打包`);
+
+    // 地图层动画建筑 + 弹窗碎图必须进共享图集参与合批
+    assert.equal(isPackablePng(path.join(dir, 'campfire', 'gh_0000.png')), true);
+    assert.equal(isPackablePng(path.join(dir, 'campfire', 'gh_0003.png')), true);
+    assert.equal(isPackablePng(path.join(dir, 'yymm', 'yymm_0000.png')), true);
+    assert.equal(isPackablePng(path.join(dir, 'yymm', 'yymm_0007.png')), true);
+    assert.equal(isPackablePng(path.join(dir, 'chest_open', 'chest_open_chest.png')), true);
+    assert.equal(isPackablePng(path.join(dir, 'panel', 'monsterbox', 'xlbx_bg_01.png')), true);
+
+    // 离线母版、海面平铺/大图、弹窗高清光环与弹窗大底板保持不进图集
     assert.equal(isPackablePng(path.join(dir, 'cloud', 'cloud_idle_0.png')), false);
+    assert.equal(isPackablePng(path.join(dir, 'sea', 'bg_sea_dark_flat_2500.png')), false);
+    assert.equal(isPackablePng(path.join(dir, 'sea', 'tile_wave_lines_512.png')), false);
+    assert.equal(isPackablePng(path.join(dir, 'panel', 'monsterbox', 'bg.png')), false);
+    assert.equal(isPackablePng(path.join(dir, 'panel', 'playerlevel', 'bg.png')), false);
+    assert.equal(isPackablePng(path.join(dir, 'effect_pic', 'aura_gold', '021 SLBLJS aura_rare_foreground-1_00.png')), false);
 
     const report = atlasReport(TERRITORY_ATLAS);
-    assert.ok(report.files >= 65 && report.files <= 75,
-        `territory 静态图帧数异常：${report.files}（P1 后应约 69）`);
-    assert.ok(report.pixels <= 2_500_000,
-        `territory 静态图像素 ${report.pixels} 超出 P1 预算 2.5M：序列帧/云母版可能又被 pack 回图集`);
+    assert.equal(report.maxWidth, 2048, 'territory 图集必须保持 2048 单页合批容量');
+    assert.equal(report.maxHeight, 2048);
+    assert.ok(report.files >= 85 && report.files <= 95,
+        `territory 入图集帧数异常：${report.files}（应约 88）`);
+    assert.ok(report.pixels <= report.capacity,
+        `territory 入图集像素 ${report.pixels} 超出 2048² 单页容量 ${report.capacity}`);
     assert.equal(report.oversizedSingle, false, report.reasons.join('；'));
+    assert.equal(report.ok, true, report.reasons.join('；'));
+
+    // 护栏自检（与 C3/C6/C7 同口径）：回退 1024² 必须立即报超容量
+    const rollback = atlasReport(TERRITORY_ATLAS, { maxWidth: 1024, maxHeight: 1024 });
+    assert.equal(rollback.ok, false, '回退 1024² 时必须判不通过');
+    assert.equal(rollback.overCapacity, true);
+});
+
+test('C9 territory-aura 独立图集 1024² 单页合批：3/4 级地图巡逻宝箱光环 60 帧全进单页', () => {
+    const dir = 'assets/resources/image/territory-aura';
+    const all = listPngs(dir, { packableOnly: false });
+    const packed = listPngs(dir);
+
+    assert.equal(all.length, 60, `territory-aura 应包含紫/金各 30 帧，实际 ${all.length}`);
+    assert.equal(packed.length, 60, `territory-aura 必须全部 packable:true，实际 ${packed.length}`);
+
+    const report = atlasReport(TERRITORY_AURA_ATLAS);
+    assert.equal(report.maxWidth, 1024);
+    assert.equal(report.maxHeight, 1024);
+    assert.equal(report.files, 60);
+    assert.ok(report.pixels <= report.capacity,
+        `territory-aura 像素 ${report.pixels} 超出 1024² 单页容量 ${report.capacity}`);
+    assert.equal(report.oversizedSingle, false, report.reasons.join('；'));
+    assert.equal(report.ok, true, report.reasons.join('；'));
+
+    // 护栏自检：回退 512² 必须立即报超容量
+    const rollback = atlasReport(TERRITORY_AURA_ATLAS, { maxWidth: 512, maxHeight: 512 });
+    assert.equal(rollback.ok, false, '回退 512² 时必须判不通过');
+    assert.equal(rollback.overCapacity, true);
 });

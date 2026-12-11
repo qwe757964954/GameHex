@@ -1,72 +1,63 @@
 /** Store 分段几何与美术对账夹具：生产侧仅保留 `STORE_SECTIONS` 与 `storeSectionOf`。 */
-import {
-    STORE_SECTIONS,
-    type StoreSectionKey,
-} from '../../assets/script/app/store/StoreTable';
+import type { StoreSectionKey } from '../../assets/script/app/store/StoreTable';
 
 export const STORE_ART = {
     root: 'image/store',
     bg: 'store_bg_office',
-    panel: 'sd_bg_01',
     npc: 'store_npc_broker',
-    title: 'title_brown',
-    chestLow: 'sd_panel_01',
-    chestHigh: 'sd_panel_02',
-    giftCard: 'gklb',
-    tag: 'kfqd01',
-    rebate: 'newsd3',
-    arrow: 'btn_jiantou',
-    dotOn: 'sd3',
-    dotOff: 'sd5',
-    card: 'kfqd03',
-    btnGold: 'TY_btn21',
-    btnGreen: 'TY_btn22',
-    btnGrey: 'TY_btn10',
-    iconVideoNew: 'img_video_new',
-    iconVideo: 'img_video',
-    pill: 'zj3',
-    itemFrame: 'icon_fg_selected',
-    help: 'zx_btn01',
+    title: 'store_botanical_title',
+    chestLow: 'store_botanical_chest_low',
+    chestHigh: 'store_botanical_chest_high',
+    giftCard: 'store_botanical_gift',
+    rebate: 'store_botanical_rebate',
+    slot: 'store_botanical_slot',
+    btnGold: 'store_botanical_btn_gold',
+    btnCream: 'store_botanical_btn_cream',
+    cardBlue: 'store_botanical_card_blue',
+    cardGreen: 'store_botanical_card_green',
+    cardPurple: 'store_botanical_card_purple',
+    cardGold: 'store_botanical_card_gold',
+    tabBarBg: 'store_botanical_tabbar_bg',
+    tabOn: 'store_botanical_tab_on',
+    tabOffers: 'store_botanical_tab_offers',
+    tabBasics: 'store_botanical_tab_basics',
+    video: 'store_botanical_video',
+    help: 'store_botanical_help',
+    gemBlue: 'sd12',
+    gemGold: 'sd11',
+    gemPurple: 'sd10',
     sliced: new Set<string>([
-        'sd_bg_01',
-        'title_brown',
-        'sd_panel_01',
-        'sd_panel_02',
-        'kfqd03',
-        'TY_btn21',
-        'TY_btn10',
-        'zj3',
-        'icon_fg_selected',
+        'store_botanical_btn_gold',
+        'store_botanical_btn_cream',
+        'store_botanical_card_blue',
+        'store_botanical_card_green',
+        'store_botanical_card_purple',
+        'store_botanical_card_gold',
+        'store_botanical_slot',
+        'store_botanical_tabbar_bg',
+        'store_botanical_tab_on',
     ]) as ReadonlySet<string>,
 } as const;
 
 export const STORE_GRID = {
-    lineGap: { gold: 20, silver: 10, goods: 10 } as Readonly<Record<string, number>>,
-    rows: { gold: 2, silver: 2, goods: 3 } as Readonly<Record<string, number>>,
+    lineGap: { gold: 16, silver: 0, goods: 12 } as const,
+    rows: { gold: 2, silver: 1, goods: 3 } as const,
+    cols: { gold: 3, silver: 4, goods: 3 } as const,
 } as const;
 
-export const STORE_GRID_COL_X: readonly number[] = [-215, 0, 215];
-export const STORE_CARD_H = 276;
+export const STORE_GRID_COL_X: readonly number[] = [-227, 0, 227];
+export const STORE_SILVER_COL_X: readonly number[] = [-253.5, -84.5, 84.5, 253.5];
+export const STORE_CARD_W = { gold: 212, silver: 158, goods: 212 } as const;
+export const STORE_CARD_H = { gold: 272, silver: 214, goods: 252 } as const;
 export const STORE_SECTION_LIST_TOP: Readonly<Record<StoreSectionKey, number>> = {
-    gem: 89, gift: 85, gold: 90, silver: 79, goods: 88,
+    gem: 54, gift: 0, gold: 56, silver: 56, goods: 56,
 };
 export const STORE_SECTION_H: Readonly<Record<StoreSectionKey, number>> = {
-    gem: 842,
-    gift: 365,
-    gold: STORE_SECTION_LIST_TOP.gold + (STORE_GRID.rows.gold! * STORE_CARD_H + (STORE_GRID.rows.gold! - 1) * STORE_GRID.lineGap.gold!),
-    silver: STORE_SECTION_LIST_TOP.silver + (STORE_GRID.rows.silver! * STORE_CARD_H + (STORE_GRID.rows.silver! - 1) * STORE_GRID.lineGap.silver!),
-    goods: STORE_SECTION_LIST_TOP.goods + (STORE_GRID.rows.goods! * STORE_CARD_H + (STORE_GRID.rows.goods! - 1) * STORE_GRID.lineGap.goods!),
+    gem: 590, gift: 296, gold: 616, silver: 270, goods: 836,
 };
-export const STORE_SECTION_GAP = 10;
-export const STORE_CONTENT_H: number =
-    STORE_SECTIONS.reduce((sum, section) => sum + STORE_SECTION_H[section.key], 0)
-    + STORE_SECTION_GAP * (STORE_SECTIONS.length - 1);
-
-export function storeSectionTop(key: StoreSectionKey): number {
-    let y = 0;
-    for (const section of STORE_SECTIONS) {
-        if (section.key === key) return y;
-        y -= STORE_SECTION_H[section.key] + STORE_SECTION_GAP;
-    }
-    return y;
-}
+export const STORE_GROUP_GAP = { Offers: 14, Basics: 16 } as const;
+export const STORE_TAB_SECTIONS = { Offers: ['gift', 'gem'], Basics: ['goods', 'silver', 'gold'] } as const;
+export const STORE_OFFERS_H = STORE_SECTION_H.gift + STORE_SECTION_H.gem + STORE_GROUP_GAP.Offers;
+export const STORE_BASICS_H =
+    STORE_SECTION_H.goods + STORE_SECTION_H.silver + STORE_SECTION_H.gold + STORE_GROUP_GAP.Basics * 2;
+export const STORE_CONTENT_PADDING_BOTTOM = 10;

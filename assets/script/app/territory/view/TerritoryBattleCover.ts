@@ -1,4 +1,4 @@
-import { Color, instantiate, Node, Prefab, type SpriteFrame } from 'cc';
+import { Color, Node, type SpriteFrame } from 'cc';
 import {
     TERRITORY_BATTLE_INTRO_COVER_FRAME_SECONDS,
     TERRITORY_BATTLE_INTRO_COVER_HEIGHT,
@@ -9,23 +9,23 @@ import {
     territoryBattleIntroCoverPuffs,
     type ITerritoryBattleIntroCover,
 } from './TerritoryBattleIntro';
-import { TerritoryBattleCoverLayer } from './TerritoryBattleCoverLayer';
+import { TerritoryBattleCoverLayer, type TerritoryBattleCoverPlacement } from './TerritoryBattleCoverLayer';
 import { TerritoryCloudItemView } from './TerritoryCloudItemView';
 import { sanitizeDelta } from './TerritoryViewUtil';
 
-export interface ITerritoryBattleCoverPrefabs {
-    readonly layerPrefab: Prefab | null;
-    readonly itemPrefab: Prefab | null;
+export interface ITerritoryBattleCoverOptions {
+    readonly layer?: TerritoryBattleCoverLayer | null;
+    readonly anchor?: Node | null;
 }
 
 /**
- * 过场云盖层：实例化云盖预制体，驱动整屏散拢、逐朵淡出与待机切帧，
+ * 过场云盖层驱动器：绑定全局静态转场层（`Root.scene/Canvas/TerritoryBattleCover`），
+ * 通过代码工厂生成/复用云块节点，驱动整屏散拢、逐朵淡出与待机切帧，
  * 并在跨流程交接时通过显式引用计数维持云帧生命周期。
  */
 export class TerritoryBattleCover {
-    private readonly host: Node;
-    private readonly layerPrefab: Prefab | null;
-    private readonly itemPrefab: Prefab | null;
+    private readonly explicitLayer: TerritoryBattleCoverLayer | null;
+    private readonly anchor: Node | null;
     private layer: Node | null = null;
     private layerView: TerritoryBattleCoverLayer | null = null;
     private clouds: ITerritoryBattleIntroCover[] | null = null;
@@ -38,26 +38,37 @@ export class TerritoryBattleCover {
     private height = 0;
 
     constructor(
-        host: Node,
         frames: readonly SpriteFrame[] = [],
-        prefabs?: ITerritoryBattleCoverPrefabs,
+        options?: ITerritoryBattleCoverOptions,
     ) {
-        this.host = host;
-        this.layerPrefab = prefabs?.layerPrefab ?? null;
-        this.itemPrefab = prefabs?.itemPrefab ?? null;
+        this.explicitLayer = options?.layer ?? null;
+        this.anchor = options?.anchor ?? null;
         this.retainExact(frames);
     }
 
+    private isLayerOwned(): boolean {
+        return !!this.layerView?.isValid && this.layerView.isOwnedBy(this);
+    }
+
+    private resolveLayer(): TerritoryBattleCoverLayer | null {
+        const candidate = this.explicitLayer ?? TerritoryBattleCoverLayer.instance;
+        return candidate?.isValid ? candidate : null;
+    }
+
     get built(): boolean {
-        return this.items.length > 0 && !!this.layer?.isValid;
+        return this.items.length > 0 && !!this.layerNode;
     }
 
     get count(): number {
         return this.items.length;
     }
 
+    get layerComponent(): TerritoryBattleCoverLayer | null {
+        return this.isLayerOwned() ? this.layerView : null;
+    }
+
     get layerNode(): Node | null {
-        return this.layer?.isValid ? this.layer : null;
+        return this.isLayerOwned() && this.layer?.isValid ? this.layer : null;
     }
 
     get frameStep(): number {
@@ -72,14 +83,14 @@ export class TerritoryBattleCover {
     setFrames(frames: readonly SpriteFrame[]): void {
         const next = Array.isArray(frames) ? frames : [];
         const hasNext = next.some((frame) => !!frame?.isValid);
-        if (!hasNext && this.layer?.isValid) {
+        if (!hasNext && this.isLayerOwned() && this.layer?.isValid) {
             for (const item of this.items) {
                 if (item?.isValid) item.setFrame(null);
             }
             this.clear();
         }
         this.retainExact(next);
-        if (!this.layer?.isValid) return;
+        if (!this.isLayerOwned() || !this.layer?.isValid) return;
         this.writtenStep = -1;
         this.writeFrames(territoryBattleIntroCoverFrameStep(this.clock));
     }
@@ -102,34 +113,38 @@ export class TerritoryBattleCover {
         }
     }
 
-    /** 按指定尺寸铺设云层（同尺寸复用现成节点树）；缺失帧或预制体时返回 false。 */
-    build(width: number, height: number): boolean {
-        if (!this.host?.isValid || !this.held.length) return false;
+    /** 按指定尺寸铺设云层（同尺寸优先复用全局层既有云块）；缺失帧或全局转场层时返回 false。 */
+    build(width: number, height: number, placement: TerritoryBattleCoverPlacement = 'above'): boolean {
+        if (!this.held.length) return false;
         if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) return false;
-        if (!this.layerPrefab || !this.itemPrefab) return false;
+        const layerComp = this.resolveLayer();
+        if (!layerComp?.node?.isValid || !layerComp.layerOpacity?.isValid || !layerComp.viewTransform?.isValid) {
+            return false;
+        }
 
-        if (this.layer?.isValid && this.width === width && this.height === height) {
-            this.layerView?.setVisible(true);
+        layerComp.claim(this);
+        layerComp.placeRelativeTo(this.anchor, placement);
+        this.layerView = layerComp;
+        this.layer = layerComp.node;
+
+        const reusable = layerComp.getReusablePuffs(width, height);
+        if (reusable) {
+            this.width = width;
+            this.height = height;
+            this.clouds = reusable.clouds;
+            this.items.length = 0;
+            for (let index = 0; index < reusable.items.length; index += 1) {
+                this.items.push(reusable.items[index]);
+            }
+            layerComp.setVisible(true);
             this.resetVisualState();
             return true;
         }
 
-        this.destroy();
-        const layerNode = instantiate(this.layerPrefab);
-        if (!layerNode?.isValid) return false;
-        const layerComp = layerNode.getComponent(TerritoryBattleCoverLayer);
-        if (!layerComp?.layerOpacity?.isValid || !layerComp?.viewTransform?.isValid) {
-            layerNode.destroy();
-            return false;
-        }
-        layerNode.layer = this.host.layer;
-        layerNode.setParent(this.host);
-        layerComp.resize(width, height);
+        layerComp.clearPuffs();
+        layerComp.setVisible(true);
         layerComp.setOpacity(0);
-        this.layer = layerNode;
-        this.layerView = layerComp;
-        layerNode.setSiblingIndex(this.host.children.length - 1);
-
+        this.items.length = 0;
         this.width = width;
         this.height = height;
         this.clouds = territoryBattleIntroCoverPuffs(width, height);
@@ -139,13 +154,14 @@ export class TerritoryBattleCover {
             const cloud = this.clouds[index];
             const phase = Number.isFinite(cloud?.frame) ? cloud.frame : 0;
             const initialFrame = this.held[((phase % frameCount) + frameCount) % frameCount];
-            const item = this.createPuffItem(layerNode, cloud, initialFrame, initialSpread);
+            const item = this.createPuffItem(layerComp.node, cloud, initialFrame, initialSpread);
             if (!item) {
                 this.destroy();
                 return false;
             }
             this.items.push(item);
         }
+        layerComp.storePuffs(width, height, this.clouds, this.items);
         this.writeOpacity(0);
         this.writtenStep = 0;
         return true;
@@ -161,7 +177,7 @@ export class TerritoryBattleCover {
 
     /** 推进待机云帧节拍。 */
     step(dt: number): void {
-        if (!this.layer?.isValid || !this.layer.active) return;
+        if (!this.isLayerOwned() || !this.layer?.isValid || !this.layer.active) return;
         this.clock += sanitizeDelta(dt);
         this.writeFrames(territoryBattleIntroCoverFrameStep(this.clock));
     }
@@ -177,22 +193,22 @@ export class TerritoryBattleCover {
 
     /** 写入当帧全层扩散倍率、整层不透明度与散场进度。 */
     apply(spread: number, opacity: number, release: number = 0): void {
-        if (!this.layer?.isValid) return;
+        if (!this.isLayerOwned() || !this.layer?.isValid) return;
         this.applySpread(Number.isFinite(spread) && spread > 0 ? spread : 1);
         this.applyRelease(Number.isFinite(release) ? release : 0);
         this.writeOpacity(Number.isFinite(opacity) ? opacity : 0);
     }
 
     clear(): void {
-        if (!this.layer?.isValid) return;
-        this.layerView?.setVisible(false);
+        if (!this.isLayerOwned() || !this.layer?.isValid) return;
+        this.layerView.setVisible(false);
         this.writeOpacity(0);
     }
 
     destroy(): void {
-        if (this.layer?.isValid) {
-            this.layer.removeFromParent();
-            this.layer.destroy();
+        if (this.isLayerOwned()) {
+            this.layerView.clearPuffs();
+            this.layerView.releaseOwnership(this);
         }
         this.layer = null;
         this.layerView = null;
@@ -231,7 +247,7 @@ export class TerritoryBattleCover {
 
     private writeFrames(step: number): void {
         const count = this.held.length;
-        if (!count || !this.layer?.isValid) return;
+        if (!count || !this.isLayerOwned() || !this.layer?.isValid) return;
         if (step === this.writtenStep) return;
         this.writtenStep = step;
         const clouds = this.clouds;
@@ -247,7 +263,7 @@ export class TerritoryBattleCover {
     }
 
     private writeOpacity(value: number): void {
-        this.layerView?.setOpacity(value);
+        if (this.isLayerOwned()) this.layerView.setOpacity(value);
     }
 
     private createPuffItem(
@@ -256,15 +272,8 @@ export class TerritoryBattleCover {
         frame: SpriteFrame,
         initialSpread: number,
     ): TerritoryCloudItemView | null {
-        if (!this.itemPrefab) return null;
-        const node = instantiate(this.itemPrefab);
-        if (!node?.isValid) return null;
-        const item = node.getComponent(TerritoryCloudItemView);
-        if (!item?.sprite || !item.viewTransform) {
-            node.destroy();
-            return null;
-        }
-        node.layer = parent.layer;
+        const item = TerritoryCloudItemView.create(parent, 'BattleCoverCloud');
+        if (!item?.sprite || !item.viewTransform) return null;
         const scale = Number.isFinite(cloud.scale) && cloud.scale > 0 ? cloud.scale : 1;
         item.configureCover(
             TERRITORY_BATTLE_INTRO_COVER_WIDTH,
@@ -277,7 +286,6 @@ export class TerritoryBattleCover {
             cloud.alpha,
             this.tint,
         );
-        node.setParent(parent);
         return item;
     }
 }

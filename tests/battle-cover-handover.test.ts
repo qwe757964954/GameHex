@@ -60,9 +60,9 @@ test('★★★交接必须把待机步进带过去，否则切流程那一帧�
     assert.ok(MAP_VIEW.includes('frameStep'), '步进要来自云盖层自己的 `frameStep`');
 });
 
-test('★★★匹配页要在自己底下重建同一屏云（第 0 个子节点，不是盖在界面上）', () => {
-    // 用户说的"静止在匹配界面下方"，落到代码就是这一行
-    assert.ok(COMPOSITION.includes('setSiblingIndex(0)'), '云必须压到匹配 UI 之下');
+test('★★★匹配页复用全局单一转场层并压在流程宿主之下（不盖住匹配界面）', () => {
+    // 全局转场层常驻于 Root.scene/Canvas 下，匹配进入时压到 Procedure 之下（匹配 UI 背后）
+    assert.ok(COMPOSITION.includes("build(size.width, size.height, 'below')"), '云必须压到流程宿主之下（匹配 UI 背后）');
     assert.ok(COMPOSITION.includes('cover.setBaseStep(params?.coverStep ?? 0)'), '没接步进');
     // 交接进来时云已经是"合拢到位、整层不透明"，不是从头再演一遍 out
     assert.ok(COMPOSITION.includes('cover.apply(1, 1, 0)'), '云的就位状态不对');
@@ -76,15 +76,14 @@ test('★★★匹配页要在自己底下重建同一屏云（第 0 个子节�
     assert.ok(COMPOSITION.includes('const cover = this.cover;') && COMPOSITION.includes('cover?.dispose()'), 'dispose 没销毁云层');
 });
 
-test('★★★「瞬间关闭」只藏 UI：云留着，界面不留半张', () => {
+test('★★★「瞬间关闭」只藏匹配页 UI：全局云层留在 Canvas 下，界面不留半张', () => {
     const hide = COMPOSITION.slice(COMPOSITION.indexOf('private handOverCover'));
     const body = hide.slice(0, hide.indexOf('\n    }\n'));
-    assert.ok(body.includes('child === coverNode'), '关界面时把云也关掉了');
     assert.ok(body.includes('child.active = false'), '必须是瞬间关（不是淡出）：淡出会露出半张界面');
     assert.ok(!body.includes('opacity'), '「瞬间关闭」不许走透明度那条路');
 });
 
-test('★★★云必须被搬出匹配页：留在页里就活不过 navigate（这就是黑底那一版）', () => {
+test('★★★全局转场层常驻 Canvas：交接时拉到流程宿主之上并启用宿主组件散云', () => {
     // 关界面那一步要顺手把云交给跨流程宿主
     const handOver = COMPOSITION.slice(COMPOSITION.indexOf('private handOverCover'));
     const body = handOver.slice(0, handOver.indexOf('\n    }\n'));
@@ -96,15 +95,13 @@ test('★★★云必须被搬出匹配页：留在页里就活不过 navigate�
         'dispose 会销毁已经交接出去的那层云');
     assert.ok(!COMPOSITION.includes('this.handoffOverlay?.destroy') &&
         !COMPOSITION.includes('this.handoffOverlay!.destroy'), '交接层的销毁归它自己（散完自收）');
-    // 战场是 `host.addComponent(ZCGame)` 现挂的，而且 `createGame` 第一行就
-    // `this.node.removeAllChildren()` —— 云挂宿主底下会在进战场那一帧被删掉。
+    // 全局单一转场层挂在 Root.scene/Canvas 下（Procedure 同级），不会被战场 removeAllChildren 清掉。
     const overlay = read('territory/view/TerritoryBattleCoverOverlay.ts');
-    assert.ok(overlay.includes('host.parent'), '覆盖层挂错了地方（会被战场上来的 removeAllChildren 清掉）');
-    assert.ok(overlay.includes('setSiblingIndex'), '覆盖层没有排到战场之上');
-    // 跨流程宿主已与 TerritoryBattleCover.prefab 合并：切场时直接复挂现有云盖层节点并启用宿主组件，不再运行期拼节点/补组件。
-    assert.ok(overlay.includes('getComponent(TerritoryBattleCoverOverlay)'), '覆盖层宿主组件必须来自合并后的 TerritoryBattleCover.prefab');
+    assert.ok(overlay.includes("placeRelativeTo(host, 'above')"), '交接时必须将全局转场层拉到流程宿主之上');
+    assert.ok(overlay.includes('getComponent(TerritoryBattleCoverOverlay)'), '覆盖层宿主组件必须来自 Root.scene/Canvas/TerritoryBattleCover 静态预挂');
     assert.ok(overlay.includes('overlay.enabled = true'), '交接时必须启用宿主组件驱动散场');
     assert.equal(overlay.includes('addComponent('), false, '运行期不许再补节点/组件');
+    assert.equal(overlay.includes('this.node.destroy()'), false, '全局常驻转场层散完只能隐藏清空云块，不许销毁常驻节点');
     assert.ok(overlay.includes('onSwitchSettled'), '覆盖层没等流程切换落定就散云（会散在空屏上）');
     assert.ok(overlay.includes('cleanup('), '散完没人收工');
 });

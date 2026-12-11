@@ -49,6 +49,13 @@ interface ITerritoryPatrolVisual {
     /** `monsterCard.prefabSize`（体型系数），建节点时按它算 `scale`；同一只怪不会中途变。 */
     readonly prefabSize: number;
     readonly scale: number;
+    /**
+     * **脚底**相对节点位置的纵向偏移（地图像素，负数 = 在节点下方）。
+     *
+     * 骨架 artboard 的 `y × scale`：脚底对齐的骨架 `y = 0`（脚就在节点原点），
+     * 居中骨架 `y = -height / 2`（脚在节点下方半身）。进度条按它贴到怪脚下（第 182d 批）。
+     */
+    readonly footOffset: number;
     readonly route: readonly number[];
     readonly startedAt: number;
 }
@@ -140,6 +147,7 @@ export class TerritoryMonsterPatrolView {
                     // 气泡按归一后身高 × 体型系数抬：大体型怪的气泡要跟着往上走
                     bubble: null,
                     bubbleLift: territoryMonsterBubbleLift(HEX_GRID_FACE_HEIGHT * 0.8 * prefabSize),
+                    footOffset: (Number.isFinite(runtime.y) ? runtime.y : 0) * scale,
                     cleared: false,
                     route: patrol.route, startedAt: now,
                 };
@@ -233,6 +241,18 @@ export class TerritoryMonsterPatrolView {
     /** 当前是否有在渲染的巡逻怪（供更新循环判断是否需要推进）。 */
     get hasVisuals(): boolean {
         return this.visuals.size > 0;
+    }
+
+    /**
+     * 这一格巡逻怪**脚底**相对格心的纵向偏移（地图像素）；这一格没怪 ⇒ `null`。
+     *
+     * 走「格心 + 固定偏移」而不是读 `node.position`：巡逻怪每帧沿 route 插值，读实时位置会让
+     * 挂在承载格上的进度条跟着上下跳；而它待在承载格时又恰好就是「格心 + 脚底偏移」。
+     */
+    footOffsetOf(cellId: number): number | null {
+        const visual = this.visuals.get(cellId);
+        if (!visual) return null;
+        return HEX_GRID_CONTENT_LIFT + visual.footOffset;
     }
 
     step(now: number): void {

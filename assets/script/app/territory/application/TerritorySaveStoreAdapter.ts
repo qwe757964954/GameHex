@@ -72,6 +72,11 @@ export class TerritorySaveStoreAdapter implements ITerritoryChapterStore {
     clearBattle(chapterId: number, source: TerritoryChapterSave): TerritoryChapterSave {
         return this.store.clearBattle(chapterId, source);
     }
+
+    /** 打赢就记这一关已通关（与页面按 `owned` 扫的那条路互补，见端口注释）。 */
+    markLevelsPassed(levelIds: readonly number[]): void {
+        this.store.markLevelsPassed(levelIds);
+    }
 }
 
 /** 页面与战斗结算使用同一命名空间；引擎 I/O 只在此边界接入。 */

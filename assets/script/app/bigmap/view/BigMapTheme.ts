@@ -254,5 +254,4 @@ export const BIGMAP_WORLD_COLORS = Object.freeze({
 } as const);
 
 export const BIGMAP_AVATAR_EMPTY_TINT = Object.freeze(new Color(150, 150, 150, 255));
-export const BIGMAP_MARKER_BADGE_OUTLINE = Object.freeze(new Color(49, 31, 26));
 

@@ -18,6 +18,7 @@ interface IZCCaptainContext {
     homeId(owner: ZCOwner): number;
     random(): number;
     hex(id: number): ZCHexState | null;
+    canSpawn?(owner: ZCOwner): boolean;
     spawn(owner: ZCOwner, hq: ZCHexState): void;
 }
 
@@ -62,6 +63,7 @@ export class ZCCaptainSystem {
 
     tick(state: ZCSnapshot, interval: number, dt: number): void {
         for (const owner of this.context.owners) {
+            if (this.context.canSpawn && !this.context.canSpawn(owner)) continue;
             const hq = this.hqOf(owner);
             if (!hq) continue;
             const key = captainClockKey(hq.id);
@@ -98,6 +100,7 @@ export class ZCCaptainSystem {
         readonly secondsLeft: number;
     } | null {
         if (!(interval > 0)) return null;
+        if (this.context.canSpawn && !this.context.canSpawn(owner)) return null;
         const hq = this.hqOf(owner);
         if (!hq) return null;
         if (this.captainOf(owner)) return null;

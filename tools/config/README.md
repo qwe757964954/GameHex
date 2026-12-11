@@ -85,6 +85,8 @@ node tools/config/skill_param_schema.mjs --audit    # 报告表里有、代码�
 
 **不要用 openpyxl 保存 `J-技能表.xlsx`**；必须批量改时走上表的 zip 级手术。
 
+2026-12-10 实例：`S-商城.xlsx` 同样被 `Openpyxl 3.1.5` 保存，`关卡礼包商城` 的 `level` 下拉（`=B19+3`，B20:B34）和 `充值档位` 的 1806 个公式格缓存全空。导表在 `guankaGift.json` 的 `[B,21]` 报同一条错误；只补 B20:B34 还会在 `充值档位` 的 `productid` 与模板行继续报。修复：用 Excel 打开后全量重算并保存（公式保留、缓存回填），B20:B34 仍为公式，值为 38..80；`充值档位` 重算结果与历史 `payChannel.json` 字段零差异。该表也不要再用 openpyxl 另存。
+
 ## 策划表定点补丁（zip 级手术）
 
 只改 `J-技能表.xlsx` 个别单元格时不要整簿另存（openpyxl 会把 XFD 维度页按 16384 列重写，体积涨到几百 MB）。下面两个脚本默认 dry-run，`--apply` 才写回，写前自动备份到 `_backup\`，写后回读校验：

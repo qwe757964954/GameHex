@@ -38,6 +38,11 @@ export interface IEquipEvolveOpenParams {
 /**
  * 装备锻造全屏界面（对齐 FGUI `组件_装备锻造_主界面.xml`、`强化分页.xml`、`升品分页.xml` 及老端 `LayerRoleEquipEvolve`）。
  *
+ * **界面文案与内部命名的对应（2026-12-09 第 171 批）**：
+ * `EquipEvolveTab.Strengthen` 是**等级 +1**那页，按钮文案是「升级 / 一键升级」；
+ * `EquipEvolveTab.Upgrade` 是**品阶 +1**那页（含洗炼），按钮文案是「强化」。
+ * 枚举值与 `buildBtn` / `upBtn` 这类字段名沿用老代码，不动（改了会波及红点表与测试夹具）。
+ *
  * 遵循组件属性绑定规范：所有节点与组件均通过 `@property` 声明并在 Prefab 中直接序列化绑定，
  * 严禁使用动态 `getChildByName` / `getComponent` 查找。
  */
@@ -48,10 +53,10 @@ export class EquipEvolvePage extends PopupBase {
     @property({ type: Sprite, tooltip: '全屏熔炉背景图' })
     bgSprite: Sprite = null!;
 
-    @property({ type: Node, tooltip: '强化分页根节点' })
+    @property({ type: Node, tooltip: '升级分页根节点（等级 +1）' })
     pageStrengthen: Node = null!;
 
-    @property({ type: Node, tooltip: '升品分页根节点' })
+    @property({ type: Node, tooltip: '强化分页根节点（品阶 +1，含洗炼）' })
     pageUpgrade: Node = null!;
 
     @property({ type: Label, tooltip: '当前装备名称' })
@@ -73,75 +78,75 @@ export class EquipEvolvePage extends PopupBase {
     backBtn: Button = null!;
 
     // --- Tab 按钮与高亮显隐 ---
-    @property({ type: Button, tooltip: '强化页签按钮' })
+    @property({ type: Button, tooltip: '升级页签按钮（等级 +1）' })
     tabHero: Button = null!;
 
-    @property({ type: Button, tooltip: '升品页签按钮' })
+    @property({ type: Button, tooltip: '强化页签按钮（品阶 +1）' })
     tabForge: Button = null!;
 
-    @property({ type: Node, tooltip: '强化页签选中态底图' })
+    @property({ type: Node, tooltip: '升级页签选中态底图' })
     tabHeroOn: Node = null!;
 
-    @property({ type: Node, tooltip: '强化页签未选中态底图' })
+    @property({ type: Node, tooltip: '升级页签未选中态底图' })
     tabHeroOff: Node = null!;
 
-    @property({ type: Node, tooltip: '强化页签选中态文字图标' })
+    @property({ type: Node, tooltip: '升级页签选中态文字图标' })
     tabHeroIconOn: Node = null!;
 
-    @property({ type: Node, tooltip: '强化页签未选中态文字图标' })
+    @property({ type: Node, tooltip: '升级页签未选中态文字图标' })
     tabHeroIconOff: Node = null!;
 
-    @property({ type: RedDot, tooltip: '强化页签红点' })
+    @property({ type: RedDot, tooltip: '升级页签红点' })
     tabHeroRedDot: RedDot = null!;
 
-    @property({ type: Node, tooltip: '升品页签选中态底图' })
+    @property({ type: Node, tooltip: '强化页签选中态底图' })
     tabForgeOn: Node = null!;
 
-    @property({ type: Node, tooltip: '升品页签未选中态底图' })
+    @property({ type: Node, tooltip: '强化页签未选中态底图' })
     tabForgeOff: Node = null!;
 
-    @property({ type: Node, tooltip: '升品页签选中态文字图标' })
+    @property({ type: Node, tooltip: '强化页签选中态文字图标' })
     tabForgeIconOn: Node = null!;
 
-    @property({ type: Node, tooltip: '升品页签未选中态文字图标' })
+    @property({ type: Node, tooltip: '强化页签未选中态文字图标' })
     tabForgeIconOff: Node = null!;
 
-    @property({ type: RedDot, tooltip: '升品页签红点' })
+    @property({ type: RedDot, tooltip: '强化页签红点' })
     tabForgeRedDot: RedDot = null!;
 
     // --- 底部 6 格装备槽位组件列表 ---
     @property({ type: [EquipEvolveSlotItem], tooltip: '底部6个装备槽位组件' })
     slotItems: EquipEvolveSlotItem[] = [];
 
-    // --- 强化分页子组件 ---
-    @property({ type: Label, tooltip: '强化当前等级文字' })
+    // --- 升级分页子组件（等级 +1）---
+    @property({ type: Label, tooltip: '升级当前等级文字' })
     curLvLabel: Label = null!;
 
-    @property({ type: Label, tooltip: '强化下一等级文字' })
+    @property({ type: Label, tooltip: '升级下一等级文字' })
     nextLvLabel: Label = null!;
 
-    @property({ type: Label, tooltip: '强化满级文字（满级时显示，平时隐藏）' })
+    @property({ type: Label, tooltip: '升级满级文字（满级时显示，平时隐藏）' })
     maxLvLabel: Label = null!;
 
-    @property({ type: [EquipEvolveAttrItem], tooltip: '强化属性项组件列表' })
+    @property({ type: [EquipEvolveAttrItem], tooltip: '升级属性项组件列表' })
     strengthenAttrItems: EquipEvolveAttrItem[] = [];
 
-    @property({ type: [EquipEvolveCostItem], tooltip: '强化消耗项组件列表' })
+    @property({ type: [EquipEvolveCostItem], tooltip: '升级消耗项组件列表' })
     strengthenCostItems: EquipEvolveCostItem[] = [];
 
-    @property({ type: Button, tooltip: '强化按钮' })
+    @property({ type: Button, tooltip: '升级按钮（等级 +1）' })
     buildBtn: Button = null!;
 
-    @property({ type: Button, tooltip: '一键强化按钮' })
+    @property({ type: Button, tooltip: '一键升级按钮' })
     buildAllBtn: Button = null!;
 
-    @property({ type: RedDot, tooltip: '强化按钮红点' })
+    @property({ type: RedDot, tooltip: '升级按钮红点' })
     buildBtnRedDot: RedDot = null!;
 
-    @property({ type: RedDot, tooltip: '一键强化按钮红点' })
+    @property({ type: RedDot, tooltip: '一键升级按钮红点' })
     buildAllBtnRedDot: RedDot = null!;
 
-    // --- 升品/洗练分页子组件 ---
+    // --- 强化分页子组件（品阶 +1 / 洗炼）---
     @property({ type: Label, tooltip: '当前品阶文字' })
     qualityNowLabel: Label = null!;
 
@@ -154,22 +159,22 @@ export class EquipEvolvePage extends PopupBase {
     @property({ type: Node, tooltip: '品阶提升箭头' })
     qualityArrowNode: Node = null!;
 
-    @property({ type: [EquipEvolveAttrItem], tooltip: '升品属性项组件列表（基础属性在前，附加词条在后）' })
+    @property({ type: [EquipEvolveAttrItem], tooltip: '强化属性项组件列表（基础属性在前，附加词条在后）' })
     upgradeAttrItems: EquipEvolveAttrItem[] = [];
 
-    @property({ type: [EquipEvolveCostItem], tooltip: '升品消耗项组件列表' })
+    @property({ type: [EquipEvolveCostItem], tooltip: '强化消耗项组件列表' })
     upgradeCostItems: EquipEvolveCostItem[] = [];
 
     @property({ type: [EquipEvolveCostItem], tooltip: '洗练消耗项组件列表' })
     washCostItems: EquipEvolveCostItem[] = [];
 
-    @property({ type: Button, tooltip: '升品按钮' })
+    @property({ type: Button, tooltip: '强化按钮（品阶 +1）' })
     upBtn: Button = null!;
 
     @property({ type: Button, tooltip: '洗练按钮' })
     washBtn: Button = null!;
 
-    @property({ type: RedDot, tooltip: '升品按钮红点' })
+    @property({ type: RedDot, tooltip: '强化按钮红点' })
     upBtnRedDot: RedDot = null!;
 
     @property({ type: RedDot, tooltip: '洗炼按钮红点' })
@@ -188,7 +193,8 @@ export class EquipEvolvePage extends PopupBase {
     private readonly costIconCache = new Map<string, SpriteFrame>();
 
     /**
-     * 升级播放 `shengji`，强化播放 `shengjie`。两者共用升级成功音效。
+     * 字特效与行为对齐：**升级**（等级 +1，Strengthen 页）播 `shengji`（升级），
+     * **强化**（品阶 +1，Upgrade 页）播 `shengjie`（升阶）。两者共用升级成功音效。
      * 特效资源和节点归本次弹窗的资源作用域，每次打开时重新初始化。
      */
     private upgradeFx: UiUpgradeFx | null = null;
@@ -230,7 +236,7 @@ export class EquipEvolvePage extends PopupBase {
         this.currentPartId = data?.partId && data.partId >= 1 && data.partId <= 6 ? data.partId : 1;
         this.currentTab = data?.tab === EquipEvolveTab.Upgrade ? EquipEvolveTab.Upgrade : EquipEvolveTab.Strengthen;
         // 每次 open 都是新的资源作用域：上一趟的预制与节点已经跟着 dispose 走了，
-        // 不复位就永远只有第一次点「强化 / 升级」有字特效。
+        // 不复位就永远只有第一次点「升级 / 强化」有字特效。
         this.upgradeFx?.reset();
         this.upgradeFx?.load(this.assets);
         this.updateTabDisplay();
@@ -283,7 +289,7 @@ export class EquipEvolvePage extends PopupBase {
         this.tabForgeOff.active = isStrengthen;
         this.tabForgeIconOn.active = !isStrengthen;
         this.tabForgeIconOff.active = isStrengthen;
-        // 蓝湖设计稿：规则说明角标只出现在升级页。
+        // 蓝湖设计稿：规则说明角标只出现在强化页（品阶 +1）。
         this.helpBtn.node.active = !isStrengthen;
     }
 
@@ -422,7 +428,7 @@ export class EquipEvolvePage extends PopupBase {
             this.qualityMaxLabel.node.active = isMaxQuality;
             this.qualityMaxLabel.string = growth.rarityName;
 
-            // 升品页先给基础属性（老端 `GetBaseAttrKv(true, false, true)`）：品质档 +1 只换 `equipRank` 行，
+            // 强化页先给基础属性（老端 `GetBaseAttrKv(true, false, true)`）：品质档 +1 只换 `equipRank` 行，
             // 等级不动；这两行任何装备都有，不会再出现「两格空底」。
             const rows: Array<{ name: string; cur: string; next?: string }> = [
                 {
@@ -451,7 +457,7 @@ export class EquipEvolvePage extends PopupBase {
             this.renderCostItem(this.upgradeCostItems[0], growth.qualityCostFact);
             this.renderCostItem(this.washCostItems[0], growth.washCostFact);
 
-            // 有洗炼时两颗 218×90 按钮按蓝湖按钮行对齐（102 / 399），无洗炼时升级按钮居中；
+            // 有洗炼时两颗 218×90 按钮按蓝湖按钮行对齐（102 / 399），无洗炼时强化按钮居中；
             // 消耗项跟随按钮左缘（升级单按钮态按蓝湖 318），坐标相对底部操作组（BottomGroup）。
             const showWash = !!growth.washCostFact;
             this.washBtn.node.active = showWash;
@@ -487,7 +493,7 @@ export class EquipEvolvePage extends PopupBase {
         const dots = await roleRepository.equipRedDots();
         if (!this.isValid || revision !== this.redDotRevision) return;
 
-        // 页签 / 按钮：强化与升品各自汇总；洗炼在升品页内，并入升品页签红点。
+        // 页签 / 按钮：升级（等级）与强化（品阶）各自汇总；洗炼在强化页内，并入强化页签红点。
         this.tabHeroRedDot.setRedDot(dots.strengthen);
         this.tabForgeRedDot.setRedDot(dots.upgrade || dots.wash);
         this.buildAllBtnRedDot.setRedDot(dots.strengthen);
@@ -497,7 +503,7 @@ export class EquipEvolvePage extends PopupBase {
         this.upBtnRedDot.setRedDot(current.upgrade);
         this.washBtnRedDot.setRedDot(current.wash);
 
-        // 底部槽位红点跟随当前页签的可操作项（升品页把洗炼也算进来）。
+        // 底部槽位红点跟随当前页签的可操作项（强化页把洗炼也算进来）。
         for (let i = 0; i < this.slotItems.length && i < dots.parts.length; i += 1) {
             const slot = this.slotItems[i];
             const part = dots.parts[i];
@@ -515,8 +521,8 @@ export class EquipEvolvePage extends PopupBase {
         }, this);
         if (status === NetRequestStatus.Ok) {
             // 2026-11-27 用户：「关闭装备界面 升级成功 和 强化成功的 系统提示文案，只保留特效即可」
-            // ⇒ 成功只出字特效 + 音效，「装备操作成功」那条 toast 三处（单件 / 一键 / 升品）全部去掉。
-            this.playGrowthSuccess(UI_UPGRADE_ANIMATION.RankUp);
+            // ⇒ 成功只出字特效 + 音效，「装备操作成功」那条 toast 三处（单件 / 一键 / 强化）全部去掉。
+            this.playGrowthSuccess(UI_UPGRADE_ANIMATION.LevelUp);
             await this.refreshCurrentPart();
             EventMgr.instance.emit(RoleEvent.EquipChanged);
             EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Bag, tab: 2 });
@@ -526,8 +532,8 @@ export class EquipEvolvePage extends PopupBase {
     private async onBuildAllClick(): Promise<void> {
         const status = await roleRepository.requestGrowth('CmdEquipUpLevelAllReqMsg', {}, this);
         if (status === NetRequestStatus.Ok) {
-            // 一键强化与单件强化是同一件事，反馈必须一致（同样只出特效，不弹提示，见 `onBuildClick`）
-            this.playGrowthSuccess(UI_UPGRADE_ANIMATION.RankUp);
+            // 一键升级与单件升级是同一件事，反馈必须一致（同样只出特效，不弹提示，见 `onBuildClick`）
+            this.playGrowthSuccess(UI_UPGRADE_ANIMATION.LevelUp);
             await this.refreshCurrentPart();
             EventMgr.instance.emit(RoleEvent.EquipChanged);
             EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Bag, tab: 2 });
@@ -540,8 +546,8 @@ export class EquipEvolvePage extends PopupBase {
             equipId: this.currentGrowth.baseId,
         }, this);
         if (status === NetRequestStatus.Ok) {
-            // 「升级」（升品页签）⇒ 字特效用「升级成功」（同样不弹提示，见 `onBuildClick`）
-            this.playGrowthSuccess(UI_UPGRADE_ANIMATION.LevelUp);
+            // 「强化」（品阶页签）⇒ 字特效用「升阶成功」（同样不弹提示，见 `onBuildClick`）
+            this.playGrowthSuccess(UI_UPGRADE_ANIMATION.RankUp);
             await this.refreshCurrentPart();
             EventMgr.instance.emit(RoleEvent.EquipChanged);
         }
@@ -591,6 +597,6 @@ export class EquipEvolvePage extends PopupBase {
     }
 
     private onHelpClick(): void {
-        FW.showTip('装备强化可提升基础属性，升品可提升品阶并解锁更多附加洗炼词条');
+        FW.showTip('装备升级可提升基础属性，强化可提升品阶并解锁更多附加洗炼词条');
     }
 }

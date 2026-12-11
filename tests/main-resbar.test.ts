@@ -271,6 +271,43 @@ test("ArenaRoot.prefab：TopHud 玩家信息绑定完整，经验使用水平填
     for(const node of prefab.filter(o=>o.__type__==='cc.Node' && Array.isArray(o._components))) assert.equal(node._layer,33554432,String(node._name));
 });
 
+test('竞技页和大地图的玩家卡在 prefab 固定头像和经验尺寸，并绑定战力与头像交互', () => {
+    const mainResBarId = cidOf('assets/script/app/main/MainResBar.ts');
+    for (const path of [HUD_PREFAB, 'assets/bundles/bigmap/ui/BigMapPage.prefab']) {
+        const prefab = readPrefab(path);
+        const cards = prefab.filter((object) => object.__type__ === mainResBarId);
+        assert.equal(cards.length, 1, path);
+        const [card] = cards;
+        const labels = { nameLabel: 'NameLabel', levelLabel: 'LevelLabel', powerLabel: 'PowerLabel' };
+        for (const [prop, nodeName] of Object.entries(labels)) {
+            const label = binding(prefab, card, prop);
+            assert.equal(label.__type__, 'cc.Label', `${path} ${prop}`);
+            assert.equal(hostNode(prefab, label)._name, nodeName, path);
+        }
+        const avatar = binding(prefab, card, 'avatarIcon');
+        const exp = binding(prefab, card, 'expFill');
+        for (const sprite of [avatar, exp]) {
+            assert.equal(sprite.__type__, 'cc.Sprite', path);
+            assert.equal(sprite._sizeMode, 0, path);
+            assert.equal(sprite._isTrimmedMode, false, path);
+            assert.deepEqual(anchorOf(transform(prefab, hostNode(prefab, sprite))),
+                { __type__: 'cc.Vec2', x: 0.5, y: 0.5 }, path);
+        }
+        assert.equal(hostNode(prefab, avatar)._name, 'AvatarHead', path);
+        assert.equal(hostNode(prefab, exp)._name, 'ExpFill', path);
+        assert.deepEqual(sizeOf(transform(prefab, hostNode(prefab, avatar))), { width: 84, height: 85 }, path);
+        assert.deepEqual(sizeOf(transform(prefab, hostNode(prefab, exp))), { width: 189, height: 15 }, path);
+        assert.equal(exp._type, 3, path);
+        assert.equal(exp._fillType, 0, path);
+        const button = compsOf(hostNode(prefab, avatar))
+            .map((ref) => prefab[ref.__id__])
+            .find((item) => item.__type__ === 'cc.Button');
+        assert.ok(button, path);
+        assert.equal(button._transition, 0, path);
+        assert.equal(button._target, null, path);
+    }
+});
+
 test("ArenaRoot.prefab：战力占位不许是假数字（切回主界面不闪 15.98K）", () => {
     // 2026-11-23 用户：「从别的页面切回来，攻击力会闪一下，从 15.98K 闪成玩家真实的攻击力」。
     // 根因不在计算，在 **prefab 占位**：这一格写死过 `15.98K`，而战力是异步算的
@@ -308,6 +345,47 @@ test("ArenaRoot.prefab：货币条复用公共实例，按目标fileId还原两�
     assert.equal(objects.filter(o=>o.__type__==='cc.Node' && /^Res\d$/.test(String(o._name)) && o._active).length,2);
     assert.equal(host.some(o=>o.__type__===cidOf('assets/script/app/common/ResBar.ts')),false);
     assert.equal(host.some(o=>o.__type__===cidOf('assets/script/app/main/MainResBarSlot.ts')),false);
+});
+
+test('公共货币条及五个宿主的图标均按预制体尺寸显示', () => {
+    const common = readPrefab(COMMON_RESBAR);
+    const resBarId = cidOf('assets/script/app/common/ResBar.ts');
+    const slotId = cidOf('assets/script/app/main/MainResBarSlot.ts');
+    const verifyIcons = (objects: PrefabObject[], expected: readonly number[], path: string): void => {
+        const bars = objects.filter((object) => object.__type__ === resBarId);
+        assert.equal(bars.length, 1, path);
+        for (const [index, size] of expected.entries()) {
+            const slot = binding(objects, bars[0], `slot${index}`);
+            assert.equal(slot.__type__, slotId, path);
+            assert.equal(hostNode(objects, slot)._name, `Res${index}`, path);
+            const sprite = binding(objects, slot, 'icon');
+            const icon = hostNode(objects, sprite);
+            assert.equal(icon._name, 'Icon', path);
+            assert.equal(sprite.__type__, 'cc.Sprite', path);
+            assert.equal(sprite._sizeMode, 0, path);
+            assert.equal(sprite._isTrimmedMode, false, path);
+            assert.deepEqual(sizeOf(transform(objects, icon)), { width: size, height: size }, path);
+        }
+    };
+
+    const standard = [40, 40, 40] as const;
+    verifyIcons(common, standard, COMMON_RESBAR);
+    const variants = [
+        [HUD_PREFAB, [44, 44, 40]],
+        ['assets/bundles/main-pages/ui/Store/Store.prefab', [42, 42, 42]],
+        ['assets/bundles/main-pages/ui/adventure/AdventurePage.prefab', standard],
+        ['assets/bundles/main-pages/ui/card/CardSkill.prefab', standard],
+        ['assets/bundles/main-pages/ui/card/MineUpgrade.prefab', standard],
+    ] as const;
+    for (const [path, sizes] of variants) {
+        const host = readPrefab(path);
+        const infos = host.filter((object) => object.__type__ === 'cc.PrefabInfo'
+            && object.asset?.__uuid__ === COMMON_RESBAR_UUID);
+        assert.equal(infos.length, 1, path);
+        const instance = binding(host, infos[0], 'instance');
+        assert.equal(instance.__type__, 'cc.PrefabInstance', path);
+        verifyIcons(applyInstanceOverrides(common, host, instance), sizes, path);
+    }
 });
 
 // ── 几何守卫：反解回画布像素，逐条对 FGUI 原值 ────────────────────────
@@ -463,6 +541,12 @@ test('点头像弹个人信息：prefab 的 AvatarHead 挂 cc.Button + 脚本监
     assert.match(src, /this\.bindHeadClick\(\)/, 'onLoad 里必须调 bindHeadClick —— 删了点头像就毫无反应且零报错');
     assert.match(src, /this\.avatarIcon\.node\.on\(Button\.EventType\.CLICK, this\.onClickHead, this\)/,
         '必须监听头像节点的 CLICK');
+    const destroy = /onDestroy\(\): void \{([^}]*)\}/.exec(stripSourceComments(src));
+    assert.ok(destroy, '资源栏销毁时必须解除外部监听');
+    assert.doesNotMatch(destroy[1], /this\.avatarIcon\.node\.off\(/, '头像节点会先于组件销毁');
+    assert.match(destroy[1], /CacheMgr\.instance\.removeEventUpdate\('CmdRole', this, this\.onRoleCacheUpdate\)/);
+    assert.match(destroy[1], /EventMgr\.instance\.off\(CardLineupEvent\.HeroUpgraded, this\.onLineupChanged, this\)/);
+    assert.match(destroy[1], /EventMgr\.instance\.off\(CardLineupEvent\.DeckSaved, this\.onLineupChanged, this\)/);
     // 反向断言前先剥注释（规则 104）：本文件的说明里就会写 `TOUCH_END`
     assert.doesNotMatch(stripSourceComments(src), /TOUCH_END/,
         '不许退回 TOUCH_END 兜底（绕过 interactable，且会掩盖「prefab 掉了组件」）');

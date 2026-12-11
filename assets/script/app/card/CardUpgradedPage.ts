@@ -577,8 +577,7 @@ export class CardUpgradedPage extends PopupBase {
             if (Math.abs(fill.width - width) > 0.01) fill.width = width;
             const node = this.progressFill.node;
             if (node.isValid) {
-                const visible = width > 0.5;
-                if (node.active !== visible) node.active = visible;
+                node.active = width > 0.5;
             }
         }
 
@@ -607,7 +606,7 @@ export class CardUpgradedPage extends PopupBase {
     /** 把同一个亮度字节写到这条光带的每一层（层的相对亮度在 `sprite.color` 里，不用重算）。 */
     private applyShineAlpha(streak: IShineStreak, byte: number): void {
         for (const layer of streak.layers) {
-            if (layer.opacity.isValid && layer.opacity.opacity !== byte) layer.opacity.opacity = byte;
+            if (layer.opacity.isValid) layer.opacity.opacity = byte;
         }
     }
 
@@ -678,7 +677,7 @@ export class CardUpgradedPage extends PopupBase {
                 if (!streak.node.isValid) continue;
                 for (const layer of streak.layers) {
                     const next = this.frameOfSpec(layer.spec);
-                    if (next && layer.sprite.isValid && layer.sprite.spriteFrame !== next) layer.sprite.spriteFrame = next;
+                    if (next && layer.sprite.isValid) layer.sprite.spriteFrame = next;
                 }
             }
             return;
@@ -816,7 +815,7 @@ export class CardUpgradedPage extends PopupBase {
         if (!frame || !frame.isValid || !parent || !parent.isValid) return;
         if (this.barGlow && this.barGlow.isValid) {
             const sprite = this.barGlow.getComponent(Sprite);
-            if (sprite && sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
+            if (sprite) sprite.spriteFrame = frame;
             return;
         }
         try {
@@ -846,10 +845,8 @@ export class CardUpgradedPage extends PopupBase {
         const opacity = this.barGlowOpacity;
         if (!node || !node.isValid || !opacity || !opacity.isValid) return;
         const level = value > 0 ? (value >= 1 ? 1 : value) : 0;
-        const visible = level > 0.004;
-        if (node.active !== visible) node.active = visible;
-        const byte = Math.round(255 * BAR_GLOW_ALPHA * level);
-        if (opacity.opacity !== byte) opacity.opacity = byte;
+        node.active = level > 0.004;
+        opacity.opacity = Math.round(255 * BAR_GLOW_ALPHA * level);
     }
 
     /**
@@ -919,7 +916,7 @@ export class CardUpgradedPage extends PopupBase {
             const haloTransform = this.heroHalo.getComponent(UITransform);
             if (haloTransform) haloTransform.setContentSize(width, height);
             const sprite = this.heroHalo.getComponent(Sprite);
-            if (sprite && sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
+            if (sprite) sprite.spriteFrame = frame;
             this.heroHalo.setPosition(this.heroHome.x, this.heroHome.y, 0);
             return;
         }
@@ -950,21 +947,17 @@ export class CardUpgradedPage extends PopupBase {
         this.heroPreview?.setGlowAlpha(HERO_GLOW_ALPHA * level);
         const spriteGlow = this.heroSpriteGlow;
         if (spriteGlow && spriteGlow.isValid) {
-            const visible = HERO_GLOW_ALPHA * level > 0.004;
-            if (spriteGlow.active !== visible) spriteGlow.active = visible;
+            spriteGlow.active = HERO_GLOW_ALPHA * level > 0.004;
             const opacity = spriteGlow.getComponent(UIOpacity);
             if (opacity) {
-                const byte = Math.round(255 * HERO_GLOW_ALPHA * level);
-                if (opacity.opacity !== byte) opacity.opacity = byte;
+                opacity.opacity = Math.round(255 * HERO_GLOW_ALPHA * level);
             }
         }
         const halo = this.heroHalo;
         const haloOpacity = this.heroHaloOpacity;
         if (halo && halo.isValid && haloOpacity && haloOpacity.isValid) {
-            const visible = HERO_HALO_ALPHA * level > 0.004;
-            if (halo.active !== visible) halo.active = visible;
-            const byte = Math.round(255 * HERO_HALO_ALPHA * level);
-            if (haloOpacity.opacity !== byte) haloOpacity.opacity = byte;
+            halo.active = HERO_HALO_ALPHA * level > 0.004;
+            haloOpacity.opacity = Math.round(255 * HERO_HALO_ALPHA * level);
         }
     }
 
@@ -1087,7 +1080,7 @@ export class CardUpgradedPage extends PopupBase {
 
     private resetHeroFx(): void {
         const node = this.heroFx;
-        if (node && node.isValid && node.active) node.active = false;
+        if (node && node.isValid) node.active = false;
     }
 
     /** 销毁随资源作用域一起走的节点（刷光条 + 边缘光 + 光晕 + 升级特效）。 */

@@ -21,6 +21,7 @@ import { PopupManager } from '../../../framework/ui/PopupManager';
 import { MAIN_JUMP_EVENT, MAIN_JUMP_TEXTS, MainJumpKind, resolveMainJump, type MainJumpIntent } from '../../main/MainJump';
 import { mainTabFeatureUrl, mainTabTarget, MainTabTarget } from '../../main/MainTabModel';
 import { FEATURE_OPEN_TABLE, queryFeatureLocksSync, watchBattleLevel } from '../../main/MainFeatureAccess';
+import { planFeatureLockRefresh } from '../../main/FeatureLockRefresh';
 import type { FeatureLockState } from '../../main/FeatureUnlock';
 import { TerritoryIntent, TerritoryUiEvent, TerritoryViewEvent } from '../../territory/application/TerritoryEvents';
 import { LayerActivityPage } from '../../activity/LayerActivityPage';
@@ -42,14 +43,6 @@ type TabPage = { readonly composition: MainPageComposition | null; readonly node
 const LOCKABLE_TABS: readonly number[] = [
     MainTab.Shop, MainTab.Role, MainTab.Challenge, MainTab.Alliance, MainTab.World,
 ];
-
-/**
- * 领地渲染驱动的锁态重算最小间隔（毫秒）。
- *
- * 领地每帧 `Render`，但「刚通关」落盘只在打通那一帧发生，晚 1 秒解开玩家察觉不到；
- * 不节流则变成每帧读存档 + 重算七格。
- */
-const LOCK_REFRESH_INTERVAL_MS = 1000;
 
 const JUMP_POPUPS = {
     activity: LayerActivityPage,
@@ -75,8 +68,11 @@ export class MainTabsComposition extends ControllerBase {
     private territoryPresented = false;
     /** 上一次由领地渲染触发的锁态重算时刻（毫秒），见 `onTerritoryRenderForLocks`。 */
     private lockRefreshAt = 0;
+    /** 节流窗口内已排过一次尾部补拍（合并多次 `Render` 用）。 */
+    private lockRefreshPending = false;
     /** 上一次锁态签名字串；只用于「变化时打一行日志」，不参与判定。 */
     private lockSignature = '';
+    private rankMatchReturnRevision: number | null = null;
     /** 切到领地后待补发的一次聚焦（快速寻敌 / 翻开地块），见 `applyTerritoryFocus`。 */
     private pendingFocus: { readonly intent: TerritoryIntent; readonly revision: number } | null = null;
 
@@ -135,11 +131,16 @@ export class MainTabsComposition extends ControllerBase {
         switch (output.kind) {
             case MainTabOutput.ShowPage:
                 this.showPage(output.page);
+                if (this.rankMatchReturnRevision === this.tabs.snapshot.revision && output.tab === MainTab.Challenge) {
+                    this.page.composition.reopenRankMatch();
+                }
+                this.rankMatchReturnRevision = null;
                 return;
             case MainTabOutput.RenderNav:
                 this.host.renderNav(output.tab);
                 return;
             case MainTabOutput.Failed:
+                this.rankMatchReturnRevision = null;
                 console.warn(`[MainTabsComposition] 页面加载失败：${output.tab}`, output.error);
                 return;
             case MainTabOutput.FeatureLocks:
@@ -183,17 +184,39 @@ export class MainTabsComposition extends ControllerBase {
     };
 
     /**
-     * 领地地图每帧都会 `Render`，而「刚打通的那一关」正是在这一帧被 `MainPage` 落进存档的
-     * （`rememberPassedTerritoryLevels`）—— 锁态要跟着它走，不能只等 `CmdBattleLevel`。
+     * 领地 `Render` 驱动的锁态重算（1 秒节流，**尾部补拍**，见 `planFeatureLockRefresh`）。
      *
-     * 按 1 秒节流：不节流就是每帧读一次 localStorage + 重算七格；而打通后晚一秒解开无感。
+     * 「刚打通的那一关」只会在 `Render` 这一拍由 `MainPage` 落进存档
+     * （`rememberPassedTerritoryLevels`），所以这一拍必须真的重算一次。
+     * 回城时那几次 `Render` 间隔远小于 1 秒 —— 窗口内直接 `return` 会把落账那一拍吞掉，
+     * 之后就再没有 `Render` 了（表现：商店一直锁着，直到点了别的按钮才解开）。
      */
     private readonly onTerritoryRenderForLocks = (): void => {
         const now = Date.now();
-        if (now - this.lockRefreshAt < LOCK_REFRESH_INTERVAL_MS) return;
+        const plan = planFeatureLockRefresh(now, this.lockRefreshAt);
+        if (!plan.runNow) {
+            this.scheduleTrailingLockRefresh(plan.trailingSeconds);
+            return;
+        }
         this.lockRefreshAt = now;
         void this.refreshFeatureLocks();
     };
+
+    /**
+     * 节流窗口内来的请求：合并成窗口结束时的**一次**补拍。
+     * 回城那 1 秒里会连来好几个 `Render`，已排过就不再排。
+     */
+    private scheduleTrailingLockRefresh(seconds: number): void {
+        if (this.lockRefreshPending) return;
+        this.lockRefreshPending = true;
+        // 用宿主组件的时钟：页签切走 / 退出主城时组件销毁，补拍自动作废。
+        this.host.scheduleOnce(() => {
+            this.lockRefreshPending = false;
+            if (this.isDisposed) return;
+            this.lockRefreshAt = Date.now();
+            void this.refreshFeatureLocks();
+        }, seconds);
+    }
 
     /**
      * 读 `open` 表「解锁条件」→ 底栏锁态（点锁格弹提示由 `MainTabHost` 负责）。
@@ -234,6 +257,14 @@ export class MainTabsComposition extends ControllerBase {
         }
         this.tabs.applyFeatureLocks(locks);
     }
+    reopenRankMatch(): void {
+        if (this.tabs.snapshot.loadingTab === MainTab.Challenge && !this.page) {
+            this.rankMatchReturnRevision = this.tabs.snapshot.revision;
+            return;
+        }
+        this.page?.composition.reopenRankMatch();
+    }
+
     private showPage(prefab: Prefab): void {
         const previous = this.page;
         const node = instantiate(prefab);

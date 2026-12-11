@@ -611,7 +611,7 @@ export class LayerActivityPage extends PopupBase {
         // ⚠️ **宝箱奖励也要一起预加载**：点宝箱会弹「奖励预览」气泡（`RewardPreviewPage`），
         //    它用的就是这一份 `iconFrames`；漏了的话气泡里只会画出品质框、没有道具图
         //    （而且不报错 —— 静默降级）。宝箱与任务的奖励有交叠但不相同
-        //    （如 `10012` / `16014` 只在 `dayChallengeActTaskProgress` 里出现）。
+        //    （如 `10012` / `18001` 只在 `dayChallengeActTaskProgress` 里出现）。
         for (const box of snapshot.boxes) want(box.rewards);
         if (wanted.size === 0) return frames;
 

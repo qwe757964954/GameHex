@@ -94,9 +94,6 @@ export class RoleEquipInfoPopup extends PopupBase {
     @property({ type: Sprite, tooltip: '装备状态 Chip 底' })
     statusChipBg: Sprite = null!;
 
-    @property({ type: Label, tooltip: '副标题' })
-    subLabel: Label = null!;
-
     @property({ type: Node, tooltip: '蓝色等级盾牌' })
     levelBadge: Node = null!;
 
@@ -141,6 +138,12 @@ export class RoleEquipInfoPopup extends PopupBase {
 
     @property({ type: [RoleStatRow], tooltip: '附加属性行（4 行）' })
     extraRows: RoleStatRow[] = [];
+
+    @property({ type: Node, tooltip: '附加属性列表容器（有附加属性时显示）' })
+    extraRowsRoot: Node = null!;
+
+    @property({ type: Node, tooltip: '无附加属性空态卡片' })
+    extraEmptyCard: Node = null!;
 
     @property({ type: Node, tooltip: '宝石镶嵌面板容器' })
     gemViewRoot: Node = null!;
@@ -190,11 +193,23 @@ export class RoleEquipInfoPopup extends PopupBase {
     }
 
     private bindEvents(): void {
-        this.btnClose.node.on(Button.EventType.CLICK, () => this.close(PopupCloseReason.CloseButton));
+        this.btnClose.node.on(Button.EventType.CLICK, this.onCloseClick, this);
         this.btnForge.node.on(Button.EventType.CLICK, this.onForgeClick, this);
         this.btnDestroyGems.node.on(Button.EventType.CLICK, this.onDestroyOrDownClick, this);
-        this.tabEquipBtn.node.on(Button.EventType.CLICK, () => this.switchTab(EquipDetailTab.Equip));
-        this.tabGemBtn.node.on(Button.EventType.CLICK, () => this.switchTab(EquipDetailTab.Gem));
+        this.tabEquipBtn.node.on(Button.EventType.CLICK, this.onTabEquipClick, this);
+        this.tabGemBtn.node.on(Button.EventType.CLICK, this.onTabGemClick, this);
+    }
+
+    private onCloseClick(): void {
+        this.close(PopupCloseReason.CloseButton);
+    }
+
+    private onTabEquipClick(): void {
+        this.switchTab(EquipDetailTab.Equip);
+    }
+
+    private onTabGemClick(): void {
+        this.switchTab(EquipDetailTab.Gem);
     }
 
     private switchTab(tab: EquipDetailTab): void {
@@ -216,16 +231,16 @@ export class RoleEquipInfoPopup extends PopupBase {
         this.tabGemOutline.enableOutline = !isEquip;
 
         this.btnDestroyGems.node.active = !isEquip;
-        this.btnDestroyGemsTitle.string = '清空方案';
+        this.btnDestroyGemsTitle.string = ROLE_TEXTS.gemClearPlan;
 
         this.btnForge.node.active = true;
         if (isEquip) {
-            this.btnForge.node.setPosition(-161, -250, 0);
+            this.btnForge.node.setPosition(-160, -294, 0);
             this.btnForgeTitle.string = this.currentBagId ? ROLE_TEXTS.equipManage : ROLE_TEXTS.equipForge;
         } else {
-            this.btnDestroyGems.node.setPosition(-280, -250, 0);
-            this.btnForge.node.setPosition(-41, -250, 0);
-            this.btnForgeTitle.string = '前往锻造';
+            this.btnDestroyGems.node.setPosition(-280, -294, 0);
+            this.btnForge.node.setPosition(-40, -294, 0);
+            this.btnForgeTitle.string = ROLE_TEXTS.equipGoForge;
         }
     }
 
@@ -256,7 +271,6 @@ export class RoleEquipInfoPopup extends PopupBase {
             this.partChipLabel.string = partName;
             this.statusChipLabel.string = '';
             this.statusChipBg.color = CHIP_PART;
-            this.subLabel.string = `部位：${partName}`;
             this.levelBadge.active = false;
             this.attrContentRoot.active = false;
             this.emptyTip.active = true;
@@ -290,7 +304,6 @@ export class RoleEquipInfoPopup extends PopupBase {
         this.partChipLabel.string = partName;
         this.statusChipLabel.string = growth.worn ? '已装备' : '背包中';
         this.statusChipBg.color = growth.worn ? CHIP_GREEN : CHIP_PART;
-        this.subLabel.string = `装备等级 ${growth.level || 0}`;
 
         this.levelBadge.active = growth.level > 0;
         this.levelValueLabel.string = `${growth.level || 0}`;
@@ -328,12 +341,17 @@ export class RoleEquipInfoPopup extends PopupBase {
 
     private renderExtraRows(growth: IRoleEquipGrowth): void {
         const lines = [...growth.effects, ...growth.gemEffects];
+        const hasExtra = lines.length > 0;
+        this.extraEmptyCard.active = !hasExtra;
+        this.extraRowsRoot.active = hasExtra;
+
         const effectCount = growth.effects.length;
         let index = 0;
         for (; index < this.extraRows.length && index < lines.length; index++) {
+            const isGem = index >= effectCount && growth.gemEffects.length > 0;
             const parsed = splitStatLine(lines[index]);
-            const tone: RoleStatTone = this.toneOf(parsed.key);
-            const tag = index >= effectCount && growth.gemEffects.length > 0 ? '宝石' : undefined;
+            const tone: RoleStatTone = isGem ? RoleStatTone.Gem : this.toneOf(parsed.key);
+            const tag = isGem ? '宝石' : undefined;
             this.extraRows[index].setLine(lines[index], tone, tag);
         }
         for (; index < this.extraRows.length; index++) {
@@ -349,6 +367,8 @@ export class RoleEquipInfoPopup extends PopupBase {
     }
 
     private clearRows(): void {
+        this.extraEmptyCard.active = false;
+        this.extraRowsRoot.active = false;
         for (const row of this.baseRows) row.clear();
         for (const row of this.extraRows) row.clear();
     }
@@ -357,9 +377,13 @@ export class RoleEquipInfoPopup extends PopupBase {
         const part = roleRepository.equipParts().find(item => item.partId === this.currentPartId);
         const sockets = part?.sockets ?? [];
         for (let i = 0; i < this.gemItems.length; i++) {
-            this.gemItems[i].setData(sockets[i], socket => this.handleGemAction(socket));
+            this.gemItems[i].setData(sockets[i], this.handleGemActionBound, i + 1);
         }
     }
+
+    private readonly handleGemActionBound = (socket: IRoleGemSocket): void => {
+        this.handleGemAction(socket);
+    };
 
     /** 交给角色控制器统一处理：空槽进入选宝石，已镶嵌进入卸下/替换选择。 */
     private handleGemAction(socket: IRoleGemSocket): void {

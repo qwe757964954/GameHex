@@ -512,8 +512,8 @@
     "_color": {
       "__type__": "cc.Color",
       "r": 255,
-      "g": 246,
-      "b": 196,
+      "g": 248,
+      "b": 214,
       "a": 255
     },
     "_string": "选择服务器",
@@ -521,7 +521,7 @@
     "_verticalAlign": 1,
     "_actualFontSize": 37,
     "_fontSize": 37,
-    "_fontFamily": "Arial",
+    "_fontFamily": "Microsoft YaHei",
     "_lineHeight": 44,
     "_overflow": 2,
     "_enableWrapText": false,
@@ -533,12 +533,12 @@
     "_isUnderline": false,
     "_underlineHeight": 2,
     "_cacheMode": 0,
-    "_enableOutline": false,
+    "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 0,
-      "g": 0,
-      "b": 0,
+      "r": 62,
+      "g": 34,
+      "b": 14,
       "a": 255
     },
     "_outlineWidth": 2,
@@ -687,8 +687,8 @@
     },
     "_lpos": {
       "__type__": "cc.Vec3",
-      "x": 279,
-      "y": 163,
+      "x": 286,
+      "y": 158,
       "z": 0
     },
     "_lrot": {
@@ -728,8 +728,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 72,
-      "height": 65
+      "width": 84,
+      "height": 83
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -765,7 +765,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "6bf70f3d-f31a-4cd3-bbf6-abd191de3fd9@f9941",
+      "__uuid__": "25830478-5b3e-489c-81ca-848e1d152794@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -1234,7 +1234,6 @@
     "panelBg": {
       "__id__": 8
     },
-
     "listHeader": {
       "__id__": 57
     },
@@ -1536,9 +1535,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 107,
-      "g": 74,
-      "b": 50,
+      "r": 58,
+      "g": 30,
+      "b": 14,
       "a": 255
     },
     "_string": "全部服务器",
@@ -1546,7 +1545,7 @@
     "_verticalAlign": 1,
     "_actualFontSize": 24,
     "_fontSize": 24,
-    "_fontFamily": "Arial",
+    "_fontFamily": "Microsoft YaHei",
     "_lineHeight": 30,
     "_overflow": 2,
     "_enableWrapText": false,
@@ -1554,7 +1553,7 @@
     "_isSystemFontUsed": true,
     "_spacingX": 0,
     "_isItalic": false,
-    "_isBold": false,
+    "_isBold": true,
     "_isUnderline": false,
     "_underlineHeight": 2,
     "_cacheMode": 0,
@@ -1695,9 +1694,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 155,
-      "g": 122,
-      "b": 92,
+      "r": 136,
+      "g": 86,
+      "b": 56,
       "a": 255
     },
     "_string": "共 0 组",
@@ -1705,7 +1704,7 @@
     "_verticalAlign": 1,
     "_actualFontSize": 20,
     "_fontSize": 20,
-    "_fontFamily": "Arial",
+    "_fontFamily": "Microsoft YaHei",
     "_lineHeight": 26,
     "_overflow": 2,
     "_enableWrapText": false,
@@ -1713,7 +1712,7 @@
     "_isSystemFontUsed": true,
     "_spacingX": 0,
     "_isItalic": false,
-    "_isBold": false,
+    "_isBold": true,
     "_isUnderline": false,
     "_underlineHeight": 2,
     "_cacheMode": 0,
@@ -1854,9 +1853,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 155,
-      "g": 122,
-      "b": 92,
+      "r": 108,
+      "g": 70,
+      "b": 46,
       "a": 255
     },
     "_string": "选择后自动返回登录",
@@ -1864,7 +1863,7 @@
     "_verticalAlign": 1,
     "_actualFontSize": 20,
     "_fontSize": 20,
-    "_fontFamily": "Arial",
+    "_fontFamily": "Microsoft YaHei",
     "_lineHeight": 26,
     "_overflow": 2,
     "_enableWrapText": false,

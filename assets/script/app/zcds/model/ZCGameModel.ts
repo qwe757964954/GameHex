@@ -563,6 +563,7 @@ export class ZCGameModel {
             owners: this.activeOwners, map: this.config.map, geometry: this.geometry, rules: this.rules,
             units: this.units, movement: this.movement, random: this.random,
             homeId: owner => this.homeId(owner), hex: id => this.hex(id),
+            canSpawn: owner => this.canSpawnCaptain(owner),
             spawn: (owner, hq) => this.spawnCaptain(owner, hq),
         });
         this.unitContext = this.buildUnitContext();
@@ -1161,6 +1162,13 @@ export class ZCGameModel {
         return this.slowedUnits;
     }
 
+    private canSpawnCaptain(owner: ZCOwner): boolean {
+        if (!(this.captainSpawnSeconds > 0) || !this.captainUnitId) return false;
+        const ownerCaptains = this.config.ownerCaptains;
+        if (!ownerCaptains) return true;
+        return ownerCaptains[owner]?.enabled === true;
+    }
+
     /**
      * 本帧正在重新生产主角的基地。每帧都调：`captainSpawnSeconds <= 0` 直接返回空表，
      * 否则按 owner 问系统。空表也是新建的，视图只读，不缓存引用。
@@ -1169,6 +1177,7 @@ export class ZCGameModel {
         const out = new Map<number, ZCCaptainRespawn>();
         if (!(this.captainSpawnSeconds > 0)) return out;
         for (const owner of this.activeOwners) {
+            if (!this.canSpawnCaptain(owner)) continue;
             const info = this.captainSystem.respawnOf(this.state, owner, this.captainSpawnSeconds);
             if (!info) continue;
             out.set(info.hexId, {
@@ -1244,7 +1253,8 @@ export class ZCGameModel {
     } | undefined {
         const identity = this.units.byId.get(id) ?? this.unitCards.get(id);
         if (!identity) return undefined;
-        const definition = this.definitions.get(identity.unitId);
+        const definition = this.effectiveDefinitions[identity.owner]?.get(identity.unitId)
+            ?? this.definitions.get(identity.unitId);
         if (!definition) return undefined;
         const trait = this.traitForUnitIdentity(identity.owner, identity.cardId, definition);
         if (!trait) return undefined;
@@ -1264,7 +1274,10 @@ export class ZCGameModel {
         cardId: string,
         definition: ZCUnitDefinition,
     ): ZCAttackTrait | undefined {
-        if (definition.captain) return ZCAttackTrait.Warrior;
+        if (definition.captain) {
+            return definition.attackProfile.mode === ZCCombatEventType.Projectile
+                ? ZCAttackTrait.Archer : ZCAttackTrait.Warrior;
+        }
         const card = this.cardById(owner, cardId) ?? findCatalogCard(cardId);
         if (card?.traits?.attack) return card.traits.attack;
         for (const candidateOwner of this.activeOwners) {
@@ -3249,7 +3262,7 @@ export class ZCGameModel {
 
     /** 生成一个单位；拆城触发的末波 Boss 可越过兵力上限，避免跳波后 Boss 被吞掉。*/
     private spawnCaptain(owner: ZCOwner, hq: ZCHexState): void {
-        if (!this.captainUnitId) return;
+        if (!this.canSpawnCaptain(owner) || !this.captainUnitId) return;
         const unit = this.spawnUnit(owner, { id: this.captainUnitId, unitId: this.captainUnitId }, hq.tier, hq.id, true);
         if (!unit) return;
         const { x, y } = this.hexCenter(hq.id);

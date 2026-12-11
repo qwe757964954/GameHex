@@ -1,15 +1,13 @@
-import type { Color, Graphics } from 'cc';
-
-/** 大地图与章节地图的建筑编号气泡共用一份样式。 */
+/** 章节地图的建筑编号气泡样式与定位。 */
 export const MAP_MARKER_BADGE_WIDTH = 88;
 export const MAP_MARKER_BADGE_HEIGHT = 30;
 
 /**
- * 字号：在 15 的基础上调大 15%（15 × 1.15 ≈ 17）。
+ * 字号：15 → 17（2026-10-28 用户「调大 15%」），2026-12-09 用户「BadgeLabel 字号改成 19」再上调。
  * 高度是上限：行高必须 ≤ 30 且 ≥ 字号，超了文字框装不下，
  * `Overflow.SHRINK` 会把刚调大的字反缩回去（守卫 `tests/territory-level-bubble-style.test.ts`）。
  */
-export const MAP_MARKER_BADGE_FONT_SIZE = 17;
+export const MAP_MARKER_BADGE_FONT_SIZE = 19;
 export const MAP_MARKER_BUBBLE_HEIGHT = 45;
 
 /**
@@ -26,8 +24,8 @@ export const MAP_MARKER_BUBBLE_FRAME_PENDING_PATH = 'image/spawn-region/frame_02
  * 系统字体只能靠 isBold 逼近字重，靠 spacingX 逼近紧贴；
  * 不能往字符串里塞空格——空格宽度跟字号绑定，换字号就全乱。
  */
-/** 行高与字号同比：15 → 17 时 20 → 23，且必须 ≤ 30 */
-export const MAP_MARKER_BADGE_LINE_HEIGHT = 23;
+/** 行高与字号同比（约 ×1.35）：15 → 17 时 20 → 23，19 号字跟到 26，且必须 ≤ 30 */
+export const MAP_MARKER_BADGE_LINE_HEIGHT = 26;
 /** 负字距：Arial 数字的侧边距偏大，`1-1` 会显得松，收紧一档才接近美术稿 */
 export const MAP_MARKER_BADGE_SPACING_X = -1;
 /** 美术稿的笔画约占字高 25%，常规体只有 14%，必须加粗 */
@@ -56,20 +54,4 @@ export function mapMarkerBadgeY(
     gap = MAP_MARKER_BADGE_GAP_PX,
 ): number {
     return visibleTop + height / 2 + gap;
-}
-
-export function paintMapMarkerBadge(
-    graphics: Graphics,
-    tint: Color,
-    outline: Color,
-    width = MAP_MARKER_BADGE_WIDTH,
-    height = MAP_MARKER_BADGE_HEIGHT,
-): void {
-    graphics.clear();
-    graphics.fillColor = tint;
-    graphics.strokeColor = outline;
-    graphics.lineWidth = 2;
-    graphics.roundRect(-width / 2, -height / 2, width, height, 8);
-    graphics.fill();
-    graphics.stroke();
 }

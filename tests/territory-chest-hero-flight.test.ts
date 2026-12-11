@@ -14,6 +14,7 @@ import {
 } from '../assets/script/app/territory/view/TerritoryHeroReward';
 import * as heroRewardModule from '../assets/script/app/territory/view/TerritoryHeroReward';
 import * as monsterBoxSettleModule from '../assets/script/app/territory/model/TerritoryMonsterBoxSettle';
+import * as territoryConditionBubbleModule from '../assets/script/app/territory/model/TerritoryConditionBubble';
 import {
     TERRITORY_SILVER_RES_ID,
     TERRITORY_STAMINA_RES_ID,
@@ -160,6 +161,7 @@ function loadChestViewClass(): any {
             // 建筑归一宽度只影响 `CHEST_VISIBLE_WIDTH` 常量，本夹具不画箱体。
             if (id === './TerritoryStationView') return { BUILDING_VISIBLE_WIDTH: 84 };
             if (id === './TerritoryTheme') return { TERRITORY_CHEST_FX_COLORS: { ray: {}, stars: [], rainbow: [] } };
+            if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
             throw new Error(`Unexpected dependency: ${id}`);
         },
     });

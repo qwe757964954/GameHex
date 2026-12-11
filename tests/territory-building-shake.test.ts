@@ -1,6 +1,7 @@
 import * as territoryViewUtilModule from '../assets/script/app/territory/view/TerritoryViewUtil';
 import { loadTerritoryStationPresentation } from './helpers/territory-map-view-sandbox';
 import * as territoryMapZoomModule from '../assets/script/app/territory/model/TerritoryMapZoom';
+import * as territoryConditionBubbleModule from '../assets/script/app/territory/model/TerritoryConditionBubble';
 import { mapInputWithProjection } from './helpers/territory-map-view-sandbox';
 import * as mvcEvents from '../assets/script/app/territory/application/TerritoryEvents';
 /**
@@ -52,6 +53,8 @@ import * as territoryLockShakeModule from '../assets/script/app/territory/model/
 import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
 import * as territorySeriesBuildingModule from '../assets/script/app/territory/model/TerritorySeriesBuilding';
 import * as territoryBuildingLiftModule from '../assets/script/app/territory/model/TerritoryBuildingLift';
+// 装饰树「格内散落」（69010~69013）：纯模型、零 `cc` ⇒ 给**真模块**（桩里抄一份颗数/倍率等于自证）。
+import * as territoryDecorationScatterModule from '../assets/script/app/territory/model/TerritoryDecorationScatter';
 // 镜头居中格的「引导抖动」（第 102 批）：`TerritoryMapView` 自己 import 了这个纯模型，
 // 沙盒的白名单漏了它 ⇒ 整片 `Unexpected dependency: ../model/TerritoryGuideShake`。
 import * as territoryGuideShakeModule from '../assets/script/app/territory/model/TerritoryGuideShake';
@@ -283,6 +286,7 @@ function makeMapView() {
             if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class { sync() {} clear() {} } };
 
             if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { sync() {} clear() {} } };
+            if (id === './TerritoryConditionBubbleView') return { TerritoryConditionBubbleView: class { sync() {} clear() {} applyAlternation() {} } };
             if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class { sync() {} step() {} clear() {} } };
             // 视图小工具（dt 清洗 / 透明度写入）：真实现零 `cc`，直接给真模块。
             if (id === './TerritoryViewUtil') return territoryViewUtilModule;
@@ -409,6 +413,19 @@ function makeMapView() {
                     reset(): void {}
                 },
             };
+            // 海面波光两层（2026-12-10）：MapView 又在 `MapBackground` 下挂了两层流动光带。
+            // 本用例只关心翻格 / 虚影 / 抖动那条链，波光只写材质 uniform ⇒ 空壳。
+            if (id === './TerritorySeaWavesView') return {
+                TerritorySeaWavesView: class {
+                    hasVisuals = false;
+                    attach(): void {}
+                    applyArt(): void {}
+                    sync(): void {}
+                    step(): void {}
+                    reset(): void {}
+                    dispose(): void {}
+                },
+            };
             // 未解锁云的**格位集合**（2026-10-23）：MapView 多了一条来自 model 的**值导入**
             // （`territoryCloudCells`），不只是 class。本用例的判据与云无关 ⇒ 给空集合
             // （视图那边全是空壳，没人读这些常量）。
@@ -471,6 +488,7 @@ function makeMapView() {
             // 序列帧建筑清单（木马玩具 69006）：syncStations 按 buildingId 查「点一次播几轮」。
             if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
             if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
+            if (id === '../model/TerritoryDecorationScatter') return territoryDecorationScatterModule;
             // 「银币 / 体力够不够」的纯函数（2026-11-03）：给**真模块**，颜色判据不在这里验
             // （专项在 `territory-wallet-shortfall`），但退化成"永远够"会让颜色断言假绿。
             if (id === '../model/TerritoryCostShortfall') return territoryCostShortfallModule;
@@ -479,6 +497,7 @@ function makeMapView() {
             // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：本夹具不演这段，给个空壳即可。
             if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
         if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
+            if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
         throw new Error(`Unexpected dependency: ${id}`);
     }
     runInNewContext(code, {

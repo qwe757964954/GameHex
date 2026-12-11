@@ -2,6 +2,7 @@ import { _decorator, Component } from 'cc';
 import { DEBUG } from 'cc/env';
 import { GameRoute } from '../../core/runtime/GameRoute';
 import { ResourceLoadManager } from '../../core/asset/ResourceLoadManager';
+import { ResourceScope } from '../../core/asset/ResourceScope';
 import { AudioMgr, bindAudioToFramework } from '../../framework/audio/AudioMgr';
 import { FW } from '../../framework/FW';
 import { Log } from '../../framework/log/Log';
@@ -38,6 +39,9 @@ import { GameSocketBridge } from '../gm/GameSocketBridge';
 import { createWallPopupComposition } from './WallPopupComposition';
 import { createMinePopupComposition } from './MinePopupComposition';
 import { createStaminaHarvestPopupComposition } from './StaminaHarvestPopupComposition';
+import { createRankMatchPopupComposition } from './RankMatchPopupComposition';
+import { mountRankMatchPreview, rankMatchOfflineReader, rankMatchSampleReader, readRankMatchPreviewMode } from './RankMatchPreview';
+import type { RankMatchPreviewMode } from './RankMatchPreview';
 import { createRoleSkinPopupComposition } from './RoleSkinPopupComposition';
 import { createTreasurePopupComposition } from './TreasurePopupComposition';
 import { createTowerPopupComposition } from './TowerPopupComposition';
@@ -48,6 +52,8 @@ import { createLeagueDonatePopupComposition } from './LeagueDonatePopupCompositi
 import { ensureZCRuntimeCompiled } from '../zcds/application/ZCRuntimePrecompiler';
 import { resetZCRuntime } from '../zcds/model/ZCGameRuntimeConfig';
 import { cardRepository } from '../card/CardRepository';
+import { createLineupPowerWatch, type ILineupPowerWatch } from '../card/LineupPowerWatch';
+import { LineupPowerToast } from '../common/LineupPowerToast';
 
 const { ccclass } = _decorator;
 const RESOURCE_LOAD_CONCURRENCY = 4;
@@ -61,6 +67,9 @@ const RESOURCE_LOAD_CONCURRENCY = 4;
 export class ProcedureBootstrap extends Component {
     public static __cname: string = 'ProcedureBootstrap';
     private resourceLoads: ResourceLoadManager | null = null;
+    private rankMatchPreviewScope: ResourceScope | null = null;
+    /** 「阵容战力变化」横幅的监听器（养成 / 升级 / 换阵成功后重算并弹）。 */
+    private lineupPowerWatch: ILineupPowerWatch | null = null;
 
     private readonly onRewardItemDetail = (intent: IRewardItemDetailIntent): void => {
         if (!Number.isSafeInteger(intent.resId) || intent.resId <= 0) return;
@@ -104,8 +113,20 @@ export class ProcedureBootstrap extends Component {
         this.configureAudioAndIndicators();
         const manager = this.createProcedureManager();
         this.configureServices(manager);
-        this.configurePopups(manager);
+        const rankPreview = readRankMatchPreviewMode();
+        this.configurePopups(manager, rankPreview);
         this.registerRoutes(manager);
+        if (rankPreview) {
+            const scope = new ResourceScope('rank-match-preview');
+            this.rankMatchPreviewScope = scope;
+            void mountRankMatchPreview(manager.context, this.node, scope, rankPreview).catch(error => {
+                if (scope.disposed) return;
+                scope.dispose();
+                console.error('[RankMatch] 本地预览启动失败', error);
+                FW.showTip('排位赛本地预览启动失败');
+            });
+            return;
+        }
         manager.navigate(GameRoute.Update);
         GameSocketBridge.install();
     }
@@ -128,6 +149,23 @@ export class ProcedureBootstrap extends Component {
         EventMgr.instance.on(REWARD_ITEM_DETAIL_INTENT, this.onRewardItemDetail, this);
         EventMgr.instance.on(REWARD_GEM_DETAIL_INTENT, this.onRewardGemDetail, this);
         EventMgr.instance.on(MAIN_JUMP_EVENT, this.onMainJumpOutsideMain, this);
+        this.configureLineupPowerWatch();
+    }
+
+    /**
+     * 战力变化横幅：养成 / 卡牌升级 / 上下阵容 成功后重算阵容战力，真变了就在屏幕中间弹一条。
+     *
+     * 幂等（重复进场景只重建一次监听）：装配点放组合根，因为它是唯一能同时看到
+     * `CardRepository`（真值）与 `LineupPowerToast`（表现）的地方 —— 仓库不该弹窗、
+     * 提示层不该读表。
+     */
+    private configureLineupPowerWatch(): void {
+        this.lineupPowerWatch?.dispose();
+        this.lineupPowerWatch = createLineupPowerWatch({
+            refresh: () => cardRepository.refreshLineupPower(),
+            baseline: () => cardRepository.getCachedLineupPower(),
+            show: (from, to) => LineupPowerToast.show(from, to),
+        });
     }
 
     private onMainJumpOutsideMain(): void {
@@ -179,7 +217,9 @@ export class ProcedureBootstrap extends Component {
             callbackOwners,
         });
     }
-    private configurePopups(manager: ProcedureManager): void {
+    private configurePopups(manager: ProcedureManager, rankPreview: RankMatchPreviewMode | null): void {
+        const reader = rankPreview === 'sample' ? rankMatchSampleReader : rankPreview ? rankMatchOfflineReader : undefined;
+        const previewLabel = rankPreview === 'sample' ? '本地样例数据' : rankPreview ? '本地离线预览' : '';
         PopupManager.inst.initialize(manager.context.assets, GameNet.instance.callbackOwners, view =>
             createCardPopupComposition(manager.context, view) ?? createLeaguePopupComposition(manager.context, view)
                 ?? createLeagueCreatePopupComposition(manager.context, view)
@@ -187,6 +227,7 @@ export class ProcedureBootstrap extends Component {
                 ?? createWallPopupComposition(manager.context, view)
                 ?? createMinePopupComposition(manager.context, view)
                 ?? createStaminaHarvestPopupComposition(manager.context, view)
+                ?? createRankMatchPopupComposition(manager.context, view, reader, previewLabel)
                 ?? createRoleSkinPopupComposition(manager.context, view)
                 ?? createTreasurePopupComposition(manager.context, view)
                 ?? createTowerPopupComposition(manager.context, view));
@@ -201,6 +242,9 @@ export class ProcedureBootstrap extends Component {
     }
 
     onDestroy(): void {
+        this.lineupPowerWatch?.dispose();
+        this.lineupPowerWatch = null;
+        this.rankMatchPreviewScope?.dispose();
         cardRepository.bindHeroSession(null);
         EventMgr.instance.off(REWARD_ITEM_DETAIL_INTENT, this.onRewardItemDetail, this);
         EventMgr.instance.off(REWARD_GEM_DETAIL_INTENT, this.onRewardGemDetail, this);

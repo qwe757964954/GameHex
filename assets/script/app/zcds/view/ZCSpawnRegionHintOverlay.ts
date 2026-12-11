@@ -35,14 +35,14 @@ export class ZCSpawnRegionHintOverlay {
     render(hints: readonly IZCSpawnRegionHint[], visible: boolean, mapScale: number): void {
         const count = Math.min(hints.length, 3);
         const shouldShow = visible && count > 0;
-        if (this.root.active !== shouldShow) this.root.active = shouldShow;
+        this.root.active = shouldShow;
         if (!shouldShow) return;
         const counterScale = Number.isFinite(mapScale) && mapScale > 0 ? 1 / mapScale : 1;
         for (let index = 0; index < count; index += 1) {
             const hint = hints[index];
             const bubble = this.ensureBubble(index);
             const node = bubble.node;
-            if (!node.active) node.active = true;
+            node.active = true;
             if (node.position.x !== hint.x || node.position.y !== hint.y) {
                 node.setPosition(hint.x, hint.y, 0);
             }
@@ -52,7 +52,7 @@ export class ZCSpawnRegionHintOverlay {
             bubble.applyHint(hint.depth, `${DEPTH_LABEL[hint.depth]} · ${hint.label}`);
         }
         for (let index = count; index < this.bubbles.length; index += 1) {
-            if (this.bubbles[index].node.active) this.bubbles[index].node.active = false;
+            this.bubbles[index].node.active = false;
         }
     }
 

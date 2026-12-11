@@ -84,6 +84,32 @@ def _non_negative(value: Any, label: str, issues: list[str], fallback: int = 0) 
     return value
 
 
+def _validate_opened_cell_counts(sites: list[dict[str, Any]], playable_count: int, issues: list[str]) -> None:
+    groups: dict[str | int, list[tuple[int, dict[str, Any]]]] = {}
+    for index, site in enumerate(sites):
+        key: str | int = index
+        config_id = site.get("configId", "")
+        if site["type"] == "patrolChest":
+            key = f"patrol:{site['id']}"
+        elif site["type"] in ("stage", "boss", "asyncPvp") and re.fullmatch(r"[0-9]+", config_id):
+            key = f"battle:{config_id}"
+        groups.setdefault(key, []).append((index, site))
+    for members in groups.values():
+        gated = next((site["unlock"] for _, site in members if "requiredOpenedCellCount" in site["unlock"]), None)
+        if gated is None:
+            continue
+        minimum = gated["requiredOpenedCellCount"]
+        required_cells = set(gated["requiredCells"])
+        group_cells = sum(len(site["footprint"]) for _, site in members)
+        for index, site in members:
+            label = f"sites[{index}].unlock.requiredOpenedCellCount"
+            unlock = site["unlock"]
+            if unlock.get("requiredOpenedCellCount") != minimum or set(unlock["requiredCells"]) != required_cells:
+                issues.append(f"{label}: sites unlocked together must share both unlock conditions")
+            elif minimum > playable_count - group_cells:
+                issues.append(f"{label} exceeds the chapter's other playable cells")
+
+
 def validate_territory_map(data: Any, fallback_id: str | None = None) -> tuple[dict[str, Any], list[str]]:
     issues: list[str] = []
     if not isinstance(data, dict):
@@ -166,6 +192,14 @@ def validate_territory_map(data: Any, fallback_id: str | None = None) -> tuple[d
         required = _cells(unlock_input.get("requiredCells", []), f"{label}.unlock.requiredCells", total, issues)
         if cell_id in required:
             issues.append(f"{label}.unlock.requiredCells cannot contain its own cellId")
+        opened_count_field = "requiredOpenedCellCount"
+        required_opened_count = {}
+        if opened_count_field in unlock_input:
+            count = unlock_input[opened_count_field]
+            if not _is_int(count) or not 1 <= count < total:
+                issues.append(f"{label}.unlock.{opened_count_field} must be an integer in [1, {total - 1}]")
+            else:
+                required_opened_count[opened_count_field] = count
         site = {
             "id": site_id,
             "type": site_type,
@@ -173,6 +207,7 @@ def validate_territory_map(data: Any, fallback_id: str | None = None) -> tuple[d
             "footprint": footprint,
             "unlock": {
                 "requiredCells": required,
+                **required_opened_count,
                 "combatPower": _non_negative(unlock_input.get("combatPower"), f"{label}.unlock.combatPower", issues, defaults["combatPower"]),
                 "silverCost": _non_negative(unlock_input.get("silverCost"), f"{label}.unlock.silverCost", issues, defaults["silverCost"]),
                 "exploreSeconds": _non_negative(unlock_input.get("exploreSeconds"), f"{label}.unlock.exploreSeconds", issues, defaults["exploreSeconds"]),
@@ -319,6 +354,7 @@ def validate_territory_map(data: Any, fallback_id: str | None = None) -> tuple[d
                 if not isinstance(art, str) or not art:
                     issues.append(f"{label}.artId must be a non-empty string")
                 decorations.append({"cellId": cell if _is_int(cell) else 0, "artId": art if isinstance(art, str) else "invalid"})
+    _validate_opened_cell_counts(sites, len(occupied) + (len(random_sites["candidateCells"]) if random_sites else 0), issues)
     if issues:
         raise TerritoryValidationError(issues)
     result: dict[str, Any] = {

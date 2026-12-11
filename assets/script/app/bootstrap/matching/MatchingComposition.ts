@@ -94,7 +94,7 @@ export class MatchingComposition extends ControllerBase {
             this.listen(MATCHING_EVENTS.LEAVE, this.onLeaveMatching);
             node.setPosition(Vec3.ZERO);
             node.setParent(this.host);
-            this.buildCover(node, page, params);
+            this.buildCover(page, params);
             controller.start();
         } catch (error) {
             try { this.dispose(); }
@@ -169,27 +169,21 @@ export class MatchingComposition extends ControllerBase {
     }
 
     /**
-     * 把领地页那一屏云**在匹配界面底下重建一份**。
+     * 复用全局单一转场层（`Root.scene/Canvas/TerritoryBattleCover`），将其压在流程宿主之下，
+     * 承接领地页合拢后的同一屏云。
      *
-     * 为什么可以"重建"而不怕接不上：点阵是**确定性**的（`territoryBattleIntroCoverPuffs`
-     * 纯函数 + 同一视口），待机相位靠 `coverStep` 从领地页带过来 ⇒ 切流程那一帧画面逐像素相同。
-     *
-     * 层级：建成第 0 个子节点（在所有匹配 UI 之下）。`TerritoryBattleCover.build` 默认摆在
-     * 最上层（地图那边要盖住一切），所以这里必须再往下压一次。
+     * 为什么不会闪：全局转场层常驻于 `Canvas` 下，同视口尺寸直接复用已有云块节点，
+     * 待机相位由 `coverStep` 接续 ⇒ 切流程那一帧画面逐像素一致。
      */
-    private buildCover(node: Node, page: MatchingPage, params?: IMatchingEntryParams): void {
+    private buildCover(page: MatchingPage, params?: IMatchingEntryParams): void {
         if (!this.cloudFrames.length) return;
         // 尺寸以领地页带过来的为准（那才是它实际铺过的那一屏）；没带才退回可视区域。
         const viewport = params?.coverViewport;
         const size = viewport && viewport.width > 0 && viewport.height > 0
             ? viewport
             : view.getVisibleSize();
-        const cover = new TerritoryBattleCover(node, this.cloudFrames, {
-            layerPrefab: page.battleCoverPrefab,
-            itemPrefab: page.cloudItemPrefab,
-        });
-        if (!cover.build(size.width, size.height)) return;
-        cover.layerNode?.setSiblingIndex(0);
+        const cover = new TerritoryBattleCover(this.cloudFrames, { anchor: this.host });
+        if (!cover.build(size.width, size.height, 'below')) return;
         // 与领地页最后一帧对齐：云已经合拢到位、整层不透明。
         cover.setBaseStep(params?.coverStep ?? 0);
         cover.apply(1, 1, 0);
@@ -203,15 +197,13 @@ export class MatchingComposition extends ControllerBase {
         page.schedule(this.stepCover, 0);
     }
 
-    /** 匹配 UI 即时隐藏，已建的云层交给跨流程宿主，切场时继续覆盖画面。 */
+    /** 匹配 UI 即时隐藏，露出背后的全局转场云层并交由跨流程宿主拉到流程之上，切场时继续覆盖画面。 */
     private handOverCover(page: MatchingPage): void {
         const node = page.node;
-        const cover = this.cover;
-        const coverNode = cover?.layerNode;
         for (const child of node.children) {
-            if (child === coverNode) continue;
             child.active = false;
         }
+        const cover = this.cover;
         if (!cover) return;
         const overlay = TerritoryBattleCoverOverlay.create(this.host, cover);
         if (!overlay) return;

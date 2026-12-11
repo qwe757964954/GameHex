@@ -82,12 +82,11 @@ export class TerritoryHeroFlight extends Component {
             const slot = this.slots[index];
             // 超出本次个数的槽位：图也清掉，免得下次少飞时留着上一批的残影。
             if (index >= this.count) {
-                if (slot.sprite.spriteFrame !== null) slot.sprite.spriteFrame = null;
-                if (slot.node.active) slot.node.active = false;
+                slot.sprite.spriteFrame = null;
+                slot.node.active = false;
                 continue;
             }
-            const frame = entries[index % entries.length]?.frame ?? null;
-            if (slot.sprite.spriteFrame !== frame) slot.sprite.spriteFrame = frame;
+            slot.sprite.spriteFrame = entries[index % entries.length]?.frame ?? null;
             this.aimSlot(slot, index, origin);
         }
         this.apply(0);
@@ -118,10 +117,10 @@ export class TerritoryHeroFlight extends Component {
         this.count = 0;
         this.landed = false;
         this.onLanded = null;
-        if (this.node && this.node.isValid !== false && this.node.active) this.node.active = false;
+        if (this.node && this.node.isValid !== false) this.node.active = false;
         // 不只收根：池里躺着的实例必须是「一枚都不亮」的干净状态。
         for (const slot of this.slots) {
-            if (slot.node && slot.node.isValid !== false && slot.node.active) slot.node.active = false;
+            if (slot.node && slot.node.isValid !== false) slot.node.active = false;
         }
     }
 
@@ -155,10 +154,10 @@ export class TerritoryHeroFlight extends Component {
         for (let index = 0; index < this.count; index += 1) {
             const slot = this.slots[index];
             if (!writeTerritoryHeroFlightFx(elapsed, index, this.count, frame)) {
-                if (slot.node.active) slot.node.active = false;
+                slot.node.active = false;
                 continue;
             }
-            if (!slot.node.active) slot.node.active = true;
+            slot.node.active = true;
             const p = frame.progress;
             const a = 1 - p;
             const aa = a * a;
@@ -172,8 +171,7 @@ export class TerritoryHeroFlight extends Component {
             );
             // 缩放只在出场前 0.18s 变化、之后恒 1：不判等就等于每帧白标一次变换脏。
             if (slot.node.scale.x !== frame.scale) slot.node.setScale(frame.scale, frame.scale, 1);
-            const alpha = Math.max(0, Math.min(255, Math.round(frame.opacity * 255)));
-            if (slot.opacity.opacity !== alpha) slot.opacity.opacity = alpha;
+            slot.opacity.opacity = Math.max(0, Math.min(255, Math.round(frame.opacity * 255)));
         }
     }
 }

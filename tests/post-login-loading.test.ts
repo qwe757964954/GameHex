@@ -8,14 +8,17 @@ import ts from 'typescript';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
+import type { AudioMgr } from '../assets/script/framework/audio/AudioMgr';
+import * as audioSettings from '../assets/script/framework/audio/AudioSettingTable';
+import { GAME_AUDIO } from '../assets/script/app/ResConst';
 import { PostLoginController } from '../assets/script/app/loading/PostLoginController';
-import { PostLoginEvent } from '../assets/script/app/loading/PostLoginEvents';
+import { PostLoginEvent, PostLoginOutput } from '../assets/script/app/loading/PostLoginEvents';
 import { resolvePostLoginIdentity } from '../assets/script/app/loading/PostLoginContract';
 import type { PostLoginIdentity } from '../assets/script/app/loading/PostLoginContract';
 import { createControllerContext } from './helpers/controller-context';
 import { assetPath } from './helpers/asset-paths';
 
-function loadPostLogin(options: { startRatio?: number; saved?: string; load?: () => Promise<object>; missingUI?: boolean; controllerError?: Error } = {}) {
+function loadPostLogin(options: { startRatio?: number; saved?: string; load?: () => Promise<object>; missingUI?: boolean; controllerError?: Error; audio?: AudioMgr } = {}) {
     const bus = EventMgr.instance;
     const ratios: number[] = [], statuses: string[] = [];
     const navigations: Array<{ route: string; params: unknown }> = [];
@@ -36,7 +39,7 @@ function loadPostLogin(options: { startRatio?: number; saved?: string; load?: ()
         const context = { exports, console: { warn() {}, error() {} }, require(name: string) {
             if (name === 'cc') return { Prefab: class {}, sys: { localStorage: { getItem() { reads++; return options.saved ?? null; } } } };
             if (name.endsWith('/ControllerBase')) return { ControllerBase };
-            if (name.endsWith('/PostLoginEvents')) return { PostLoginEvent };
+            if (name.endsWith('/PostLoginEvents')) return { PostLoginEvent, PostLoginOutput };
             if (name.endsWith('/PostLoginController')) return options.controllerError
                 ? { PostLoginController: class { constructor() { throw options.controllerError; } } } : { PostLoginController };
             if (name.endsWith('/CardRepository')) return { cardRepository: { bindHeroSession: (session, owner) => heroSessions.push({ session, owner }) } };
@@ -45,7 +48,11 @@ function loadPostLogin(options: { startRatio?: number; saved?: string; load?: ()
             if (name.endsWith('/PostLoginContract')) return { resolvePostLoginIdentity };
             if (name.endsWith('/PostLoginComposition')) return modules.composition;
             if (name.endsWith('/ProcedureManager')) return { ProcedureManager: { navigate: (route: string, params?: unknown) => navigations.push({ route, params }) } };
-            if (name.endsWith('/AudioMgr')) return { AudioMgr: { instance: { init() { audio++; } } } };
+            if (name.endsWith('/AudioMgr')) return { AudioMgr: { instance: options.audio ?? { refreshAccountSettings() { audio++; } } } };
+            if (name.endsWith('/ResConst')) return { GAME_AUDIO };
+            if (name.endsWith('/EventMgr')) return { EventMgr };
+            if (name.endsWith('/MainLoadingEvents')) return require('../assets/script/app/main/MainLoadingEvents');
+            if (name.endsWith('/MainTabHost') || name.endsWith('/MainTabsComposition')) return {};
             if (name.endsWith('/TerritoryChapterInfoRepository')) return { TerritoryChapterInfoRepository: { instance: {
                 bindOwner: (...values: string[]) => owners.push(values), refresh: async () => {},
             } } };
@@ -63,6 +70,7 @@ function loadPostLogin(options: { startRatio?: number; saved?: string; load?: ()
                 protected sessionAssets = services.sessionAssets;
                 protected releaseResourceScope() {}
                 protected onDestroy() {}
+                log() {}
             } };
             throw new Error(`unexpected dependency: ${name}`);
         } };
@@ -78,6 +86,7 @@ function loadPostLogin(options: { startRatio?: number; saved?: string; load?: ()
     const preload = new ResourceScope('post-login-test');
     return { procedure, bus, ratios, statuses, navigations, owners,
         heroSessions,
+        enterMain: () => new (load('assets/script/app/procedure/ProcedureMain.ts').ProcedureMain)().onEnter(),
         preload: (context = { resources: preload, cancelled: false }) => procedure.onPreload(undefined, context),
         get releases() { return releases; }, get oldReleases() { return oldReleases; }, get audio() { return audio; }, get reads() { return reads; } };
 }
@@ -187,12 +196,14 @@ test('LaunchProgressUI 是 prefab 封装：ensure 复用 / createFromPrefab 实�
     assert.match(source, /export const LAUNCH_UPDATE_WEIGHT = 0\.6/);
 });
 
-test('会话基础资源合并并发 prepare，完成后可统一释放', async () => {
+test('会话登录准备只等待配置索引，合并并发 prepare 并释放会话缓存', async () => {
     const code = ts.transpileModule(readFileSync('assets/script/app/session/AppSessionAssetService.ts', 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText;
     let configCalls = 0;
     let releaseCalls = 0;
+    let redDotReleaseCalls = 0;
+    let rewardItemReleaseCalls = 0;
     const loaded: string[] = [];
     const context = {
         // 构造函数真实签名是 `(assets, configs, runtimePrecompiler?)`（见
@@ -211,30 +222,109 @@ test('会话基础资源合并并发 prepare，完成后可统一释放', async 
                 loadCommonArt: async (asset: string) => { loaded.push(asset); return { asset }; },
                 releaseArtCache: () => { releaseCalls += 1; },
             };
+            if (name === '../common/RedDotArt') return {
+                releaseRedDotFrames: () => { redDotReleaseCalls += 1; },
+            };
+            if (name === '../common/RewardItemArt') return {
+                releaseRewardItemArt: () => { rewardItemReleaseCalls += 1; },
+            };
             throw new Error(`unexpected dependency: ${name}`);
         },
         console, setTimeout, clearTimeout,
     };
     runInNewContext(code, context);
 
-    const service = new context.exports.AppSessionAssetService({}, {
-        initialize: async () => { configCalls += 1; },
+    let completeConfig: () => void;
+    const configReady = new Promise<void>(resolve => { completeConfig = resolve; });
+    const service = new context.exports.AppSessionAssetService({
+        load: async (path: string) => { loaded.push(path); },
+    }, {
+        initialize: () => { configCalls += 1; return configReady; },
     });
-    const ratios: number[] = [];
-    await Promise.all([
-        service.prepare((progress: any) => ratios.push(progress.ratio)),
-        service.prepare(),
-    ]);
-
+    const progress: number[][] = [];
+    const preparation = service.prepare(({ completed, total, ratio }) => progress.push([completed, total, ratio]));
+    assert.equal(service.prepare(), preparation);
     assert.equal(configCalls, 1);
-    assert.equal(loaded.length, 3, '导航图标已经序列化在 TabButton prefab 实例，不应加入登录动态加载队列');
-    assert.equal(ratios.at(-1), 1);
+    assert.deepEqual(progress, [[0, 1, 0]]);
+    assert.equal(service.ready, false);
+    completeConfig();
+    await preparation;
+
+    assert.deepEqual(loaded, [], '登录准备不主动加载通用按钮和关闭图');
+    assert.deepEqual(progress, [[0, 1, 0], [1, 1, 1]]);
     assert.equal(service.ready, true);
     assert.equal('takeBattlePreload' in service, false);
     service.clear();
     service.clear();
     assert.equal(service.ready, false);
     assert.equal(releaseCalls, 1);
+    assert.equal(redDotReleaseCalls, 1);
+    assert.equal(rewardItemReleaseCalls, 1);
+});
+
+test('换号后的首次主城播放使用本账号音乐音量，静音音效不加载', async () => {
+    const values = new Map([
+        [audioSettings.ACCOUNT_STORAGE_KEY, 'previous'],
+        [audioSettings.musicStorageKey('previous'), '80'],
+        [audioSettings.soundStorageKey('previous'), '60'],
+        [audioSettings.musicStorageKey('current'), '25'],
+        [audioSettings.soundStorageKey('current'), '0'],
+    ]);
+    const roots: object[] = [];
+    const clipPaths: string[] = [];
+    let volumeAtPlay: number | undefined;
+    let markPlayed: () => void;
+    const played = new Promise<void>(resolve => { markPlayed = resolve; });
+    class AudioSource {
+        readonly isValid = true;
+        volume = 1;
+        stop() {}
+        play() {
+            volumeAtPlay = this.volume;
+            markPlayed();
+        }
+    }
+    const exports = {} as { AudioMgr: { instance: AudioMgr } };
+    runInNewContext(ts.transpileModule(readFileSync('assets/script/framework/audio/AudioMgr.ts', 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText, { exports, console, require(name: string) {
+        if (name === 'cc') return {
+            AudioClip: class {}, AudioSource, Layers: { Enum: { UI_2D: 1 } },
+            Node: class { readonly isValid = true; addComponent(Type: typeof AudioSource) { return new Type(); } },
+            director: { getScene: () => ({ addChild: node => roots.push(node) }) },
+            sys: { localStorage: { getItem: (key: string) => values.get(key) ?? null } },
+        };
+        if (name.endsWith('/AudioSettingTable')) return audioSettings;
+        if (name.endsWith('/ResourceMgr')) return { ResourceMgr: { load: async (path: string) => {
+            clipPaths.push(path);
+            return { isValid: true };
+        } } };
+        if (name.endsWith('/RefUtil')) return {};
+        throw new Error(`unexpected dependency: ${name}`);
+    } });
+    const audio = exports.AudioMgr.instance;
+    audio.init();
+    assert.equal(audio.getMusicVolume(), 80);
+    assert.equal(audio.getSoundVolume(), 60);
+    const h = loadPostLogin({ audio });
+    try {
+        values.set(audioSettings.ACCOUNT_STORAGE_KEY, 'current');
+        await h.preload();
+        h.procedure.onEnter();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(h.navigations.map(({ route }) => route), ['main']);
+        assert.equal(audio.account, 'current');
+        assert.equal(await audio.playSound(GAME_AUDIO.randomTile), false);
+        assert.deepEqual(clipPaths, []);
+
+        h.enterMain();
+        await played;
+        assert.equal(volumeAtPlay, 0.25);
+        assert.deepEqual(clipPaths, [audioSettings.clipPathOf(GAME_AUDIO.chapterMusic)]);
+        assert.equal(roots.length, 1);
+    } finally {
+        h.procedure.onDestroy();
+    }
 });
 
 test('PostLogin 流程只转发生命周期，外部组合层拥有加载与身份适配器', () => {

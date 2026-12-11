@@ -45,6 +45,25 @@ export interface ZCTowerDefinition {
     readonly passivePlans?: readonly IZCTowerPassivePlan[];
 }
 
+export interface ZCCaptainSkinDefinition {
+    readonly skinId: number;
+    readonly name: string;
+    readonly armyId?: number;
+    readonly modelPath: string;
+    readonly attackSkillId?: number;
+    readonly attackProfile?: ZCAttackProfile;
+    readonly activeSkillId?: number;
+    readonly attackRange?: number;
+    readonly attackInterval?: number;
+    /** 基地复活徽标头像名（`image/gameui/<name>`）；缺省走 prefab 默认 `tx_01`。 */
+    readonly respawnHeadIcon?: string;
+}
+
+const CAPTAIN_RESPAWN_HEAD_BY_MODEL: Readonly<Record<string, string>> = Object.freeze({
+    'skel/主角皮肤_重剑守护/jxjysw': 'tx_02',
+    'skel/主角皮肤_刺客守护/gjsw': 'tx_03',
+});
+
 export interface IZCPvpCompiledConfig {
     readonly cards: readonly (ZCDeckCard & { enabled: boolean })[];
     /**
@@ -76,6 +95,7 @@ export interface IZCPvpCompiledConfig {
     readonly towerSkillModifierIds: ReadonlySet<number>;
     readonly lineupPowerTables: Pick<ZCPvpTables, 'pvpCard' | 'pvpUnitGrowth' | 'cardLevelUp'>;
     readonly attackSkills: Readonly<Record<string, ZCAttackProfile>>;
+    readonly captainSkins: Readonly<Record<string, ZCCaptainSkinDefinition>>;
 }
 
 const ZC_WALL_MODIFIER_KEYS: readonly string[] = Object.values(ZC_WALL_MODIFIER_ATTRIBUTES);
@@ -349,6 +369,7 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         ))),
         lineupPowerTables: { pvpCard: tables.pvpCard, pvpUnitGrowth: tables.pvpUnitGrowth, cardLevelUp: tables.cardLevelUp },
         attackSkills: Object.fromEntries(Array.from(skills, ([id, profile]) => [String(id), profile])),
+        captainSkins: parseCaptainSkins(tables.leadSkin ?? [], skills),
     };
 }
 
@@ -442,4 +463,54 @@ function parseMineIncomes(rows: readonly Record<string, unknown>[]): Readonly<Re
         levelsOfCard[cardId][String(level)] = digGoldNum;
     });
     return levelsOfCard;
+}
+
+function optionalPositiveFinite(value: unknown): number | undefined {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function optionalPositiveInt(value: unknown): number | undefined {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+function parseCaptainSkins(
+    rows: readonly Record<string, unknown>[],
+    skills: ReadonlyMap<number, ZCAttackProfile>,
+): Readonly<Record<string, ZCCaptainSkinDefinition>> {
+    const skins: Record<string, ZCCaptainSkinDefinition> = {};
+    for (const row of rows) {
+        if (!row || typeof row !== 'object') continue;
+        const skinId = optionalPositiveInt(row.id);
+        const modelPath = typeof row.model === 'string' ? row.model.trim() : '';
+        if (skinId === undefined || !modelPath) continue;
+        const armyId = optionalPositiveInt(row.armyId);
+        const attackSkillId = optionalPositiveInt(row.attackSkillId);
+        const activeSkillId = optionalPositiveInt(row.activeSkillId);
+        const attackRange = optionalPositiveFinite(row.attackRange);
+        const attackInterval = optionalPositiveFinite(row.attackInterval);
+        const rawProfile = attackSkillId !== undefined ? skills.get(attackSkillId) : undefined;
+        // 与 pvpCard 主角行同口径：借用普通兵种普攻资源时剥离原兵种强化与副轨，避免串放民兵/弓兵主动技。
+        const attackProfile = rawProfile ? {
+            ...rawProfile,
+            empoweredEvery: undefined,
+            empoweredSkillId: undefined,
+            secondarySkillId: undefined,
+            legacyEffectKeys: undefined,
+        } : undefined;
+        const respawnHeadIcon = CAPTAIN_RESPAWN_HEAD_BY_MODEL[modelPath];
+        skins[String(skinId)] = {
+            skinId,
+            name: typeof row.advisorName === 'string' && row.advisorName.trim()
+                ? row.advisorName.trim() : String(skinId),
+            modelPath,
+            ...(armyId === undefined ? {} : { armyId }),
+            ...(attackSkillId === undefined ? {} : { attackSkillId }),
+            ...(attackProfile ? { attackProfile } : {}),
+            ...(activeSkillId === undefined ? {} : { activeSkillId }),
+            ...(attackRange === undefined ? {} : { attackRange }),
+            ...(attackInterval === undefined ? {} : { attackInterval }),
+            ...(respawnHeadIcon ? { respawnHeadIcon } : {}),
+        };
+    }
+    return skins;
 }

@@ -2,7 +2,7 @@ import { ProtoMgr } from '../../framework/net/ProtoMgr';
 import { GameNet } from '../net/GameNet';
 import { toCount } from '../net/RequestGuard';
 import { BATTLE_RESULT_WAIT_MS, battleResultOf, battleResultMessageName, type IZCChapterBattleResult } from './BattleResultTable';
-import { ZC_BATTLE_TYPE_CHAPTER } from './BattleStartModel';
+import { ZC_BATTLE_TYPE_CHAPTER, ZC_BATTLE_TYPE_RANK_MATCH } from './BattleStartModel';
 
 export interface IZCChapterBattleOutcome extends IZCChapterBattleResult {
     /** CmdBattleResultBroMsg.code: 1 胜，2 负。 */
@@ -91,6 +91,7 @@ class BattleResultServiceClass {
         if (code !== 1 && code !== 2) return;
 
         const result = battleResultOf(battleType, this.decodeResultData(messageName, row.dataBytes));
+        if (battleType === ZC_BATTLE_TYPE_RANK_MATCH && !result.rankMatch) return;
         console.log(`[BattleResult] ${battleType} 结算广播到达：奖励 ${result.goods.length} 条`);
         this.finish({ ...result, code });
     }

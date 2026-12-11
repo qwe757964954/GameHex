@@ -22,6 +22,27 @@ export interface IZCMatchRuntime {
     readonly unitStatPatches: Readonly<Record<ZCOwner, ReadonlyMap<string, ZCUnitStatPatch>>>;
 }
 
+/** 按席位把主角皮肤的普攻方式、射程与攻击间隔覆盖到本席单位定义；未知皮肤或未启用时保持 1001 默认行。*/
+function applyOwnerCaptainSkin(
+    unit: ZCUnitDefinition,
+    owner: ZCOwner,
+    config: Readonly<ZCMatchConfig>,
+): ZCUnitDefinition {
+    if (!unit.captain) return unit;
+    const ownerCaptain = config.ownerCaptains?.[owner];
+    if (ownerCaptain && !ownerCaptain.enabled) return unit;
+    const skinId = ownerCaptain?.skinId;
+    if (!skinId) return unit;
+    const skin = config.captainSkins?.[String(skinId)];
+    if (!skin) return unit;
+    return {
+        ...unit,
+        attackRange: skin.attackRange ?? unit.attackRange,
+        attackInterval: skin.attackInterval ?? unit.attackInterval,
+        attackProfile: skin.attackProfile ?? unit.attackProfile,
+    };
+}
+
 /** 本局静态目录只从已冻结配置派生，不读取全局表也不消费随机数。*/
 export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatchRuntime {
     const deckFor = (owner: ZCOwner): readonly ZCDeckCard[] => config.ownerDecks?.[owner]
@@ -43,8 +64,9 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
         const ownerDefinitions = new Map<string, ZCUnitDefinition>();
         const ownerPatches = new Map<string, ZCUnitStatPatch>();
         for (const unit of config.units) {
+            const resolvedUnit = applyOwnerCaptainSkin(unit, owner, config);
             const { definition, statPatch } = resolveZCUnitCombatStats(
-                unit, loadouts, config.ownerRates?.[owner], config.unitRates?.[owner]?.[unit.unitId],
+                resolvedUnit, loadouts, config.ownerRates?.[owner], config.unitRates?.[owner]?.[unit.unitId],
             );
             ownerDefinitions.set(unit.unitId, definition);
             ownerPatches.set(unit.unitId, statPatch);

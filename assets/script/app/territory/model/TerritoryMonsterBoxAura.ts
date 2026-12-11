@@ -9,8 +9,10 @@
  * `023 SLBLJS aura_rare_foreground-3_00..29`）与 `aura_gold`（30 帧，
  * `021 SLBLJS aura_rare_foreground-1_00..29`），每帧 320×320 画布、逐帧 trim 不一。
  *
- * 预制：`ui/territory/TerritoryMonsterBoxAuraLv3` / `...Lv4`（详情弹窗，320 素材），
- * 以及 `...Lv3Map` / `...Lv4Map`（地图低配，128 素材）；两套结构完全一致，只有帧贴图不同。
+ * 预制：`ui/territory/TerritoryMonsterBoxAuraLv3` / `...Lv4`（详情弹窗，320 素材，
+ * 位于 `image/territory/effect_pic/aura_*`），以及 `...Lv3Map` / `...Lv4Map`（地图低配，
+ * 128 素材，平铺在独立图集目录 `image/territory-aura/` 下与 `auto-atlas.pac` 同级、单页 1024² 合批）；
+ * 两套结构完全一致，只有帧贴图不同。
  * 与 `TerritoryCampfire` 同一套 cc 序列化结构（`cc.UITransform` + `cc.Sprite` + `cc.Animation`，`wrapMode` Loop）。
  */
 

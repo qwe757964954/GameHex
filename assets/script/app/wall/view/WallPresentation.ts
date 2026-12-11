@@ -15,7 +15,7 @@ export function formatWallSkillProgress(skill: WallViewState['skillRows'][number
 
 export function formatWallStars(count: number): string {
     const filled = Math.min(count, 5);
-    return `<color=#FFCC35>${'★'.repeat(filled)}</color><color=#65594D>${'★'.repeat(5 - filled)}</color>`;
+    return `<outline color=#593714 width=1><color=#FFCC35>${'★'.repeat(filled)}</color><color=#65594D>${'★'.repeat(5 - filled)}</color></outline>`;
 }
 
 export function formatWallCost(action: IWallAction, owned: boolean): string {

@@ -43,12 +43,15 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
 
     class Prefab { constructor(public readonly path: string) {} }
     class SpriteFrame { constructor(public readonly name: string) {} }
+    class SkeletonData { constructor(public readonly path: string) {} }
     let guideLoads = 0;
     const guideFailure = new Error('guide unavailable');
     class EffectAsset {}
     const assetService = {
-        load: async (path: string, _type: unknown) => {
+        load: async (path: string, type: unknown) => {
             loadedPrefabs.push(path);
+            if (type === SkeletonData) return new SkeletonData(path);
+            if (type === SpriteFrame) return new SpriteFrame(path);
             return new Prefab(path);
         },
         loadDir: async (path: string, _type: unknown, options: { bundle?: string }) => {
@@ -74,7 +77,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
         },
     };
     const cc = {
-        JsonAsset: class {}, Prefab, SpriteFrame, EffectAsset,
+        JsonAsset: class {}, Prefab, SpriteFrame, EffectAsset, sp: { SkeletonData },
     };
     const definitions = [
         // `empoweredProfile` = 强化那一击的技能行（普攻 / 技能双链）。漏收它的 prefab，
@@ -128,6 +131,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
         },
         '../model/ZCCombatCatalog': {
             setCardRarityMeta: () => {},
+            getZCCaptainSkins: () => ({}),
             // 受击特效 prefab 清单按这份词表拼路径（`<职业>受击`），桩必须透传真值，
             // 漏给时 loader 拿到 undefined，`ZCGameResourcePlan` 展开就会抛 TypeError。
             ZC_ATTACK_TRAITS,
@@ -136,6 +140,18 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
                 assert.equal(pvpTablesLoaded, true, '单位表现资源必须在数值表注入后解析');
                 return definitions;
             },
+        },
+        '../../battle/BattleStartModel': {
+            ZC_BATTLE_CAPTAIN_HERO_ID: 1001,
+        },
+        './ZCClientCombatConfig': {
+            battleUnitHasCaptain: (unit: { captain?: { heroId: number }; heroes?: readonly { heroId: number }[]; heroIds?: readonly number[] } | undefined, captainId = 1001) => {
+                if (!unit) return false;
+                if (unit.captain?.heroId === captainId) return true;
+                if (unit.heroes?.some((hero) => hero.heroId === captainId)) return true;
+                return (unit.heroIds ?? []).includes(captainId);
+            },
+            buildZCClientCombatConfig: () => ({ config: { modifiers: {} } }),
         },
         '../model/ZCModifierRuntime': {
             getZCModifierCatalogs: () => ({ adapters: { textOverrides: new Map() } }),
@@ -253,10 +269,12 @@ function resourceLoader(assets: AssetService, configs = {}, onRarityMeta = (_met
         exports: {} as { ZCGameLoader: new (resources: unknown, directory: string) => ReturnType<typeof resourceLoader> },
         require: (name: string): unknown => {
             if (name === '../model/ZCGameResourcePlan') return resourcePlan;
-            if (name === 'cc') return { Prefab: class {}, SpriteFrame: class SpriteFrame {} };
+            if (name === 'cc') return { Prefab: class {}, SpriteFrame: class SpriteFrame {}, sp: { SkeletonData: class {} } };
             if (name === '../model/ZCEffectCatalog') return { ZC_EFFECT_PATHS, zcEffectTrailOf };
             if (name === '../../card/CardArtConfig') return cardArtModule;
-            if (name === '../model/ZCCombatCatalog') return { setCardRarityMeta: onRarityMeta, ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS };
+            if (name === '../model/ZCCombatCatalog') return { setCardRarityMeta: onRarityMeta, getZCCaptainSkins: () => ({}), ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS };
+            if (name === '../../battle/BattleStartModel') return { ZC_BATTLE_CAPTAIN_HERO_ID: 1001 };
+            if (name === './ZCClientCombatConfig') return { battleUnitHasCaptain: () => false, buildZCClientCombatConfig: () => ({ config: { modifiers: {} } }) };
             if (name.endsWith('/BundleCatalog')) return { BATTLE_BUNDLE: 'battle' };
             return {};
         },
@@ -363,4 +381,159 @@ test('卡牌配置迟到时不向已取消的对局发布品级元数据', async
     finish([]);
     await assert.rejects(result, /取消/);
     assert.equal(published, 0);
+});
+
+test('主角 1001 与 skinId 按需预加载皮肤骨骼、皮肤特效和复活头像，无 1001 时整条跳过', async () => {
+    const source = readFileSync('assets/script/app/zcds/application/ZCGameLoader.ts', 'utf8');
+    const code = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
+    }).outputText;
+    class Prefab { constructor(public readonly path: string) {} }
+    class SpriteFrame { constructor(public readonly name: string) {} }
+    class SkeletonData { constructor(public readonly path: string) {} }
+    class EffectAsset {}
+
+    const captainSkins = {
+        '80001': {
+            skinId: 80001,
+            name: '刺客守护',
+            modelPath: 'skel/主角皮肤_刺客守护/gjsw',
+            attackProfile: { effectPrefabPath: 'effects/skin-arrow' },
+            respawnHeadIcon: 'tx_03',
+        },
+        '80002': {
+            skinId: 80002,
+            name: '重剑守护',
+            modelPath: 'skel/主角皮肤_重剑守护/jxjysw',
+            respawnHeadIcon: 'tx_02',
+        },
+    };
+    const definitions = [
+        { unitId: '68001', prefabPath: 'units/militia', attackProfile: { effectPrefabPath: 'effects/slash' } },
+        { unitId: '1001', captain: true, spawnSeconds: 30, prefabPath: 'units/captain', attackProfile: { effectPrefabPath: 'effects/captain' } },
+    ];
+    const runWithBattle = async (battle: unknown) => {
+        const loaded: Array<{ path: string; type: string; bundle?: string }> = [];
+        const assetService = {
+            load: async (path: string, type: { name?: string }, options?: { bundle?: string }) => {
+                loaded.push({ path, type: type.name ?? '', bundle: options?.bundle });
+                if (type === SkeletonData) return new SkeletonData(path);
+                if (type === SpriteFrame) return new SpriteFrame(path);
+                return new Prefab(path);
+            },
+            loadDir: async (path: string) => {
+                if (path === 'units/effects') {
+                    return resourcePlan.ZC_BATTLE_COMMON_PREFABS.filter(p => p.startsWith('units/effects/'))
+                        .map(p => ({ name: p.split('/').at(-1), path: p }));
+                }
+                if (path === 'image/projectile-trails') {
+                    return Object.entries(ZC_EFFECT_PATHS).filter(([, p]) => zcEffectTrailOf(p))
+                        .map(([name]) => new SpriteFrame(name));
+                }
+                if (path === MAP_RESOURCE_ART_ROOT) return [new SpriteFrame('portal')];
+                if (path === 'image/buildings') return [new SpriteFrame('hq-base')];
+                return [{ name: 'map', json: { id: 'map' } }];
+            },
+        };
+        const configService = {
+            initialize: async () => {},
+            getTable: async (name: string) => {
+                if (name === cardArtModule.CARD_ART_TABLES.rarity) return readCardArtTables().rarity;
+                if (name === cardArtModule.CARD_ART_TABLES.cardClass) return readCardArtTables().cardClass;
+                if (name === cardArtModule.CARD_ART_TABLES.camp) return readCardArtTables().camp;
+                return [];
+            },
+        };
+        const dependencies: Record<string, unknown> = {
+            cc: { JsonAsset: class {}, Prefab, SpriteFrame, EffectAsset, sp: { SkeletonData } },
+            '../../../core/asset/BundleCatalog': { BATTLE_BUNDLE: 'battle' },
+            '../../../core/config/TableNames': { ICON_TABLE: 'icon' },
+            '../../ArtPaths': {
+                decorFramePath: (name: string) => `image/decor/${name}/spriteFrame`,
+                spriteFramePath: (root: string, name: string) => `${root}/${name}/spriteFrame`,
+                ARTIFACT_CLAIM_BURST_ART_ROOT,
+                HEX_GROUND_GLOW_ART_ROOT,
+                HEX_FLIP_PULSE_ART_ROOT,
+                MAP_RESOURCE_ART_ROOT,
+                SPAWN_REGION_ART_ROOT,
+                GAMEUI_ART_ROOT,
+                NEUTRAL_RESOURCE_UNKNOWN_ICON_NAME,
+            },
+            '../../battle/BattleStartModel': { ZC_BATTLE_CAPTAIN_HERO_ID: 1001 },
+            '../../card/CardArtConfig': cardArtModule,
+            '../ZCDCLogSwitch': { ZCDC_LOG_DIAGNOSTICS: false, ZCDC_LOG_WARNINGS: false },
+            '../model/ZCCombatCatalog': {
+                findCatalogCard: () => undefined,
+                getAllUnitDefinitions: () => definitions,
+                getZCCaptainSkins: () => captainSkins,
+                setCardRarityMeta: () => {},
+                ZC_ATTACK_TRAIT_NAMES,
+                ZC_ATTACK_TRAITS,
+            },
+            '../model/ZCCombatDefaults': combatDefaults,
+            '../model/ZCEffectCatalog': { ZC_EFFECT_PATHS, zcEffectTrailOf },
+            '../model/ZCGameResourcePlan': resourcePlan,
+            '../model/ZCGameRuntimeConfig': { getPvpRuntimeRules: () => ({ artifactIcon: '霜封冰刃' }) },
+            '../model/ZCMapConfig': {
+                ZCCityMode,
+                parseZCMap: (map: unknown) => map,
+                getZCLocalPlayerCountOverride: () => null,
+                isRandomMapCandidate: () => true,
+            },
+            '../model/ZCMatchConfig': {
+                createZCMatchConfig: (map: unknown) => ({ map, units: definitions }),
+                captureZCMatchConfig: () => ({ map: { id: 'map', cityMode: 'fixed' }, units: definitions, playerDeck: [], enemyDeck: [] }),
+            },
+            '../model/ZCModifierRuntime': { getZCModifierCatalogs: () => ({ adapters: { textOverrides: new Map() } }) },
+            '../model/ZCNeutralResourceGroup': { getZCNeutralResourceCatalog: () => ({ items: new Map() }) },
+            '../model/ZCVisualResourcePlan': { buildZCVisualResourcePlan },
+            './ZCClientCombatConfig': {
+                battleUnitHasCaptain: (unit: { captain?: { heroId: number }; heroIds?: readonly number[] } | undefined, id = 1001) => {
+                    return !!unit && (unit.captain?.heroId === id || (unit.heroIds ?? []).includes(id));
+                },
+                buildZCClientCombatConfig: () => ({ config: { modifiers: {} } }),
+            },
+            './ZCGuideLoader': { ZCGuideLoader: class { async prepare() { return { entries: [], params: {}, iconFrames: new Map() }; } } },
+            './ZCRuntimePrecompiler': { ensureZCRuntimeCompiled: async () => true },
+        };
+        const context = {
+            exports: {} as { ZCGameLoader: new (resources: unknown, mapDirectory: string) => { prepare(scope?: unknown, battle?: unknown): Promise<any> } },
+            require: (name: string) => dependencies[name],
+            console: { info() {}, warn() {}, error() {} },
+        };
+        runInNewContext(code, context);
+        const loader = new context.exports.ZCGameLoader({ assets: assetService, configs: configService }, 'maps');
+        const prepared = await loader.prepare(undefined, battle);
+        return { prepared, loaded };
+    };
+
+    // 1. 双方都无 1001（即使带 skinId）：不加载主角预制体、皮肤骨架和复活头像
+    const withoutCaptain = await runWithBattle({
+        units: [
+            { heroIds: [68001], skinId: 80001 },
+            { heroIds: [68001], skinId: 80002 },
+        ],
+    });
+    assert.equal(withoutCaptain.prepared.unitVisualPrefabs.has('1001'), false);
+    assert.equal(withoutCaptain.prepared.captainSkinSkeletons.size, 0);
+    assert.equal(withoutCaptain.prepared.captainRespawnHeadFrames.size, 0);
+    assert.equal(withoutCaptain.loaded.some(item => item.path.includes('skel/主角皮肤')), false);
+
+    // 2. 含 1001 且各带不同 skinId（另带一个未知 skinId=99999）：仅加载有效皮肤骨骼、特效与对应复活头像
+    const withCaptainSkins = await runWithBattle({
+        units: [
+            { heroIds: [68001], captain: { heroId: 1001, level: 1 }, skinId: 80001 },
+            { heroIds: [68001], captain: { heroId: 1001, level: 1 }, skinId: 80002 },
+            { heroIds: [68001], captain: { heroId: 1001, level: 1 }, skinId: 99999 },
+        ],
+    });
+    assert.equal(withCaptainSkins.prepared.unitVisualPrefabs.has('1001'), true);
+    assert.equal(withCaptainSkins.prepared.captainSkinSkeletons.get(80001)?.path, 'skel/主角皮肤_刺客守护/gjsw');
+    assert.equal(withCaptainSkins.prepared.captainSkinSkeletons.get(80002)?.path, 'skel/主角皮肤_重剑守护/jxjysw');
+    assert.equal(withCaptainSkins.prepared.captainSkinSkeletons.has(99999), false);
+    assert.equal(withCaptainSkins.prepared.captainRespawnHeadFrames.get(80001)?.name, 'image/gameui/tx_03/spriteFrame');
+    assert.equal(withCaptainSkins.prepared.captainRespawnHeadFrames.get(80002)?.name, 'image/gameui/tx_02/spriteFrame');
+    assert.equal(withCaptainSkins.prepared.effectVisualPrefabs.has('effects/skin-arrow'), true);
+    const tx03Load = withCaptainSkins.loaded.find(item => item.path === 'image/gameui/tx_03/spriteFrame');
+    assert.equal(tx03Load?.bundle, 'battle');
 });

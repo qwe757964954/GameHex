@@ -1,0 +1,110 @@
+// Cocos Creator 3.8 Sprite shader —— 领地海面「波光层」的 UV 滚动平铺。
+//
+// 用途：把一张**四边数学无缝**的透明 tile（512²）铺满整块底图，并让它随时间匀速漂移。
+// 与「序列帧 / GIF」相比：每帧只改一次 UV 偏移常量，零额外内存、无逐帧贴图切换。
+//
+// 两种速度叠出来的是视差：A 层（大波浪光带）横向快、纵向几乎不动；B 层（细碎波光）
+// 反向慢速漂移。两层都挂本材质、只是参数不同（见 `model/TerritorySeaWaves`）。
+//
+// 🔴 贴图必须是**独立纹理 + Repeat 环绕**（`packable: false`）：
+//    打进 auto-atlas 会被重新打包成一张大图，UV 越过 0..1 就采到别的图，平铺立刻露接缝。
+//
+// 🔴 混合方式是**加法**（`src_alpha / one`）：最终色 = 底图色 + 贴图RGB × 贴图Alpha × 不透明度。
+//    在深色海面上加法比 alpha 混合更像「光」，也不用关心两层之间的排序。
+//
+// 不透明度支持**区间**：`waveScroll.z / .w` 相等＝整层恒定（A 层走这条，片元里不跑浮动那套）；
+// 不等＝按一个平滑慢变场在两值之间浮动（B 层的「动态闪」）。场用 sin 合成、周期取 tile 整数倍，
+// 所以既无硬边也不破坏平铺无缝 —— 详见 `frag()` 里的注释。
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: sea-wave-vs:vert
+      frag: sea-wave-fs:frag
+      depthStencilState:
+        depthTest: false
+        depthWrite: false
+      blendState:
+        targets:
+        # RGB 走加法（底图色 + 波光），Alpha 仍按普通混合累积 —— 与 `hex-flip` / `wall-tile`
+        # 一致，避免叠加层的 alpha 在 UI framebuffer 里无限涨。
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one
+          blendSrcAlpha: one
+          blendDstAlpha: one_minus_src_alpha
+      rasterizerState:
+        cullMode: none
+      properties:
+        waveTiling: { value: [1.0, 1.0, 0.0, 0.0] }
+        waveScroll: { value: [0.0, 0.0, 0.0, 0.0] }
+}%
+
+CCProgram sea-wave-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #if USE_LOCAL
+    #include <builtin/uniforms/cc-local>
+  #endif
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  out vec2 frameUV;
+  out vec4 color;
+
+  vec4 vert () {
+    vec4 pos = vec4(a_position, 1.0);
+    #if USE_LOCAL
+      pos = cc_matWorld * pos;
+    #endif
+    #if USE_PIXEL_ALIGNMENT
+      pos = cc_matView * pos;
+      pos.xyz = floor(pos.xyz);
+      pos = cc_matProj * pos;
+    #else
+      pos = cc_matViewProj * pos;
+    #endif
+    frameUV = a_texCoord;
+    color = a_color;
+    return pos;
+  }
+}%
+
+CCProgram sea-wave-fs %{
+  precision highp float;
+  #include <builtin/internal/embedded-alpha>
+  in vec2 frameUV;
+  in vec4 color;
+  #pragma builtin(local)
+  layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+
+  uniform SeaWave {
+    vec4 waveTiling;  // xy = 平铺倍数（节点尺寸 ÷ 单个 tile 的设计尺寸），zw 保留
+    vec4 waveScroll;  // xy = UV 偏移（tile/秒 的累积量）；z = 不透明度下限；w = 上限（相等即恒定）
+  };
+
+  const float TAU = 6.28318530718;
+
+  vec4 frag () {
+    // 平铺 + 漂移：tile 四边无缝，偏移越过 0..1 由 Repeat 环绕接上，无跳变。
+    vec2 uv = frameUV * waveTiling.xy + waveScroll.xy;
+    vec4 texel = CCSampleWithAlphaSeparated(cc_spriteTexture, uv);
+    float lo = clamp(waveScroll.z, 0.0, 1.0);
+    float hi = clamp(waveScroll.w, 0.0, 1.0);
+    float opacity = lo;
+    // 上下限不等 ⇒ 不透明度在一个**平滑慢变场**里浮动（B 层「动态闪」）：
+    // · 两层 sin 相乘 ⇒ 场是连续的，没有硬边、不会切出矩形块（按 tile 单元随机取值会露方格）；
+    // · 周期取 tile 的整数倍（1 / 1 / 2 / 3 格）⇒ 平铺回绕后仍是同一个场，不破坏无缝；
+    // · 场由 `uv` 算 ⇒ 跟着波光一起漂 ⇒ 同一块屏幕位置上的亮度随时间变；邻格相位不同 ⇒ 各处不一。
+    if (hi > lo) {
+      float field = 0.5
+          + 0.30 * sin(uv.x * TAU + 1.7) * sin(uv.y * TAU + 0.4)
+          + 0.20 * sin(uv.x * TAU * 0.5 - 2.1) * sin(uv.y * TAU / 3.0 - 1.1);
+      opacity = mix(lo, hi, clamp(field, 0.0, 1.0));
+    }
+    vec4 result;
+    // 与内置 sprite 同口径：sprite.color 仍然参与（调色 / 整体淡出都能走它）。
+    result.rgb = texel.rgb * color.rgb;
+    result.a = texel.a * color.a * opacity;
+    return result;
+  }
+}%

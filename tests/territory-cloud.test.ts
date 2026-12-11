@@ -2412,11 +2412,11 @@ test('接线：renderMap 按「格子 → 云 → 翻格」的顺序，update �
         'update 里必须推进云（否则消散永远播不完）');
     // 换章重建：云必须跟着复位，否则旧图的云会飘在新图的格位上、挡云区也留着旧格。
     assert.ok(/this\.clouds\.reset\(\);/.test(source), 'syncGrid 的换图分支必须 clouds.reset()');
-    // 2026-12-07：云层改成 prefab 静态结构 + `bind`，不再在 initialize 里建层 / 调 anchor。
-    assert.ok(/this\.clouds\.bind\(root,\s*pocket,\s*this\.cloudItemPrefab\)/.test(source),
-        'initialize 里必须 bind 云层（root / pocket / item prefab）');
-    assert.ok(/this\.cloudRoot/.test(source) && /this\.cloudItemPrefab/.test(source),
-        '云根与 item prefab 必须是 Inspector 属性');
+    // 云层静态结构通过 `bind` 绑定，云块由 `TerritoryCloudItemView.create` 代码工厂创建。
+    assert.ok(/this\.clouds\.bind\(root,\s*pocket\)/.test(source),
+        'initialize 里必须 bind 云层（root / pocket）');
+    assert.ok(/this\.cloudRoot/.test(source) && !/cloudItemPrefab/.test(source),
+        '云根必须是 Inspector 属性，且不再绑定空壳 cloudItemPrefab');
     assert.doesNotMatch(source, /this\.clouds\.attach\(/,
         '不许退回运行时 attach 建层');
     // 🔴 2026-10-26：铺满层只知道尺寸、不知道「哪些格已经有真实云」⇒ 必须由页面在换图时喂进去。
@@ -3059,6 +3059,89 @@ test('云块让位：预告 footprint 的已解锁格（画成地块却不在云
     assert.ok(aware.some((slot) => slot.variant > 0), '注入全量格网后必须判得出来');
     // 云朵数量不该因为多传一份格网而变（那份只参与"换不换图"）。
     assert.equal(aware.length, blind.length, '全量格网只影响 variant，不许改动铺法');
+});
+
+// ============================================================
+// 2026-12-11：预告格上的云「整朵让开」（外观 = 已解锁区）
+// ============================================================
+//
+// 用户口径：「展示关卡预告时，就不要遮挡的云层（云层展示和已解锁相同）」。
+// 已解锁格只用 KISS 卡"云体边缘别压进格心太深"——云块 200×120 比格面 123×90 大一圈，
+// 所以地形露出来之后外圈那层云仍然贴着边缘，镜头里读成"这一片还在雾里"。
+// 预告格改成 `TERRITORY_CLOUD_PREVIEW_KEEP_OUT_PX`（= 地块轮廓外扩 15px）硬判据：
+// 云块矩形一碰这个框，这一朵**整朵不铺**（不是换变体图）。
+
+/** 一片云块矩形与某格「格面矩形」的最小间隙（负数 = 压进去了）。 */
+function previewGap(
+    slot: { x: number; y: number },
+    cell: { x: number; y: number },
+    scale = 1,
+): number {
+    const halfW = (TERRITORY_CLOUD_BODY_WIDTH * scale) / 2;
+    const halfH = (TERRITORY_CLOUD_BODY_HEIGHT * scale) / 2;
+    // 落点 `y` 是**节点位置**（已减掉美术重心偏移），比较要用视觉中心。
+    const artY = slot.y - cloud.territoryCloudArtOffsetY(scale);
+    const dx = Math.abs(slot.x - cell.x) - (halfW + gridLayout.HEX_GRID_FACE_WIDTH / 2);
+    const dy = Math.abs(artY - cell.y) - (halfH + gridLayout.HEX_GRID_FACE_HEIGHT / 2);
+    return Math.max(dx, dy);
+}
+
+test('预告格：云整朵让开，格面外扩 15px 内一朵都不铺（比已解锁格更干净）', () => {
+    const points = gridPoints(6, 6);
+    const revealed = new Set([14]);
+    const cell = points.get(14)!;
+    const center = { x: cell.x, y: cell.y + gridLayout.HEX_GRID_CONTENT_LIFT };
+
+    const plain = cloud.territoryCloudSlots(points, revealed, 1);
+    const preview = cloud.territoryCloudSlots(points, revealed, 1, [], null, new Set([14]));
+
+    assert.ok(preview.length < plain.length, '预告格必须比「已解锁格」少铺几朵（否则这条判据没接上）');
+    // 已解锁口径：允许贴着（间隙可以小于 15，甚至负数 = 压进格面）。
+    assert.ok(plain.some((slot) => previewGap(slot, center) < cloud.TERRITORY_CLOUD_PREVIEW_KEEP_OUT_PX),
+        '已解锁格本来就是「云可以压边」的口径，这条是下面那条的对照');
+    // 预告口径：一朵都不许碰「格面 + 15px」。
+    for (const slot of preview) {
+        assert.ok(previewGap(slot, center) >= cloud.TERRITORY_CLOUD_PREVIEW_KEEP_OUT_PX - 1e-6,
+            `预告格 14 上还有一朵云贴着（gap=${previewGap(slot, center).toFixed(1)}）`);
+    }
+});
+
+test('预告格：不传 / 空集合 ⇒ 与旧铺法**逐朵相同**（老章节零影响）', () => {
+    const points = gridPoints(6, 6);
+    const revealed = new Set([5, 6, 14]);
+    const base = cloud.territoryCloudSlots(points, revealed, 1, [], null);
+    assert.deepEqual(cloud.territoryCloudSlots(points, revealed, 1, [], null, new Set()), base);
+    assert.deepEqual(cloud.territoryCloudSlots(points, revealed, 1, [], null, null), base);
+});
+
+test('预告格：不在云格里的格也要让（`chapter_02` 起 footprint 格只有全量格网才有坐标）', () => {
+    const all = gridPoints(6, 6);
+    const anchors = new Map(all);
+    anchors.delete(14);
+    const revealed = new Set([14]);
+    const center = { x: all.get(14)!.x, y: all.get(14)!.y + gridLayout.HEX_GRID_CONTENT_LIFT };
+    // 只给云格 ⇒ 不知道 14 在哪，让不开（等于退回旧口径）。
+    const blind = cloud.territoryCloudSlots(anchors, revealed, 1, [], null, new Set([14]));
+    // 给全量格网 ⇒ 判得出来。
+    const aware = cloud.territoryCloudSlots(anchors, revealed, 1, [], all, new Set([14]));
+    assert.ok(blind.length > aware.length, '注入全量格网后必须能让开（否则"预告 footprint 格"照旧被糊住）');
+    for (const slot of aware) {
+        assert.ok(previewGap(slot, center) >= cloud.TERRITORY_CLOUD_PREVIEW_KEEP_OUT_PX - 1e-6,
+            '预告格 14 上还有一朵云贴着');
+    }
+});
+
+test('预告格：集合只在**成员变了**才重铺（`renderMap` 每秒都调，不许每次重算）', () => {
+    const source = read('assets/script/app/territory/view/TerritoryCloudView.ts');
+    assert.match(source, /private syncPreviewCells\(/,
+        '预告集合要有自己的同步入口（否则每帧都要重铺 170 朵云）');
+    assert.match(source, /if \(sameSet\(next, this\.previewIds\)\) return;/,
+        '同一份预告集合必须早退');
+    assert.match(source, /this\.keepOutPoints,\s*\n\s*\/\/ 预告格[\s\S]{0,120}this\.previewIds\);/,
+        '铺法要把预告集合交给 `territoryCloudSlots`');
+    const mapView = read('assets/script/app/territory/view/TerritoryMapView.ts');
+    assert.match(mapView, /this\.resolvePreviewCellSet\(input\)\);/,
+        '地图视图要把 `input.previewCells` 送给云层');
 });
 
 test('云块让位：体与影**同下标**换图（云体+影子拆成两层，不靠收影子）', () => {

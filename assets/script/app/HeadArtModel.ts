@@ -79,7 +79,7 @@ const ICON_ART_ROOTS: ReadonlySet<string> = new Set<string>([
  *
  * 认三种形态（都能带 `/spriteFrame` 尾巴）：
  *   · `icons/cardHead/wandouyouxia`      —— 真目录
- *   · `icons/head/icon_hero_head_40018`  —— 真目录
+ *   · `icons/head/daweitianlu`          —— 真目录
  *   · `ui://图标_兵种_头像/wandouyouxia`  —— 老端包名，经 `ICON_PACKAGE_ART_ROOT` 换成目录
  * 不带 `/` 的一律当 key（返回 null），不登记目录的路径也返回 null —— 见 `ICON_ART_ROOTS`。
  */

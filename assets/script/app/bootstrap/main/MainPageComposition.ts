@@ -6,7 +6,9 @@ import { EventMgr } from '../../../framework/event/EventMgr';
 import { FW } from '../../../framework/FW';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import type { IPopupOpenParams } from '../../../framework/ui/PopupDef';
-import { ADVENTURE_ENTRY_EVENT, AdventurePage } from '../../adventure/view/AdventurePage';
+import { AdventureEvent } from '../../adventure/application/AdventureEvents';
+import { AdventurePage } from '../../adventure/view/AdventurePage';
+import { planFeatureLockRefresh } from '../../main/FeatureLockRefresh';
 import { StaminaHarvestPage } from '../../adventure/view/StaminaHarvestPage';
 import { CardLineupController } from '../../card/CardLineupController';
 import { CardLineupOutput, CardLineupUiEvent, type CardLineupOutputEvent } from '../../card/CardLineupEvents';
@@ -31,9 +33,9 @@ import {
     findBlockingEntranceCondition,
     type EntranceVisibleRow,
 } from '../../main/MainEntranceVisible';
-import { featureLevelStageLookup, featurePlayerState } from '../../main/MainFeatureAccess';
+import { featureLevelStageLookup, featurePlayerState, queryChapterEntryVisibleSync, queryFeatureLocksSync, queryFeatureLockSync } from '../../main/MainFeatureAccess';
 import { findOpenRowByUrl, formatStageLevelTip, resolveFeatureLock, type FeatureLockState, type FeatureOpenRow } from '../../main/FeatureUnlock';
-import { ROLE_NAV_FEATURE_URL } from '../../main/MainFeatureKeys';
+import { ADVENTURE_CARD_FEATURE_URLS, FEATURE_LOCKED_TIP, FEATURE_URL, ROLE_NAV_FEATURE_URL } from '../../main/MainFeatureKeys';
 import { MainPage } from '../../main/MainPage';
 import { MAIN_JUMP_TEXTS } from '../../main/MainJump';
 import { MainTabHost } from '../../main/MainTabHost';
@@ -42,6 +44,7 @@ import { MainTerritoryMap } from '../../main/MainTerritoryMap';
 import { CacheMgr } from '../../net/CacheMgr';
 import { GameNet } from '../../net/GameNet';
 import { toCount, toIdString, NetRequestStatus } from '../../net/RequestGuard';
+import { RankMatchPage } from '../../rankMatch/view/RankMatchPage';
 import { GAME_AUDIO } from '../../ResConst';
 import { EquipEvolvePage } from '../../role/EquipEvolvePage';
 import { MilitiaTalentPage } from '../../role/MilitiaTalentPage';
@@ -68,19 +71,14 @@ import { TreasurePage } from '../../treasure/TreasurePage';
 import { GuideComposition } from '../guide/GuideComposition';
 import { TerritoryHeroProgressSource } from './TerritoryHeroProgressSource';
 
-/**
- * 领地渲染驱动的导航锁重算最小间隔（毫秒）。与底栏 `LOCK_REFRESH_INTERVAL_MS` 同量级：
- * 晚一秒解开玩家察觉不到，不节流就是每帧读存档 + 重判七格。
- */
-const ROLE_LOCK_REFRESH_INTERVAL_MS = 1000;
-
-const STAMINA_ENTRY_INDEX = 4;
 
 /** One mounted tab owns one composition; views receive only presentation resources. */
 export class MainPageComposition extends ControllerBase {
     private readonly pendingStarts: Array<() => void> = [];
     /** 上一次由领地渲染触发的导航锁重算时刻（毫秒），见 `onTerritoryRenderForLocks`。 */
     private lockRefreshAt = 0;
+    /** 节流窗口内已排过一次尾部补拍（合并多次 `Render` 用）。 */
+    private lockRefreshPending = false;
     private territoryView: MainTerritoryMap | null = null;
     private cardController: CardLineupController | null = null;
     private rolePage: RolePage | null = null;
@@ -98,7 +96,7 @@ export class MainPageComposition extends ControllerBase {
      * `root` 由 `MainTabsComposition` 实例化、挂载并销毁；本对象只读取组件、注入展示资源，不销毁借来的节点。
      */
     constructor(private readonly context: IControllerContext, private readonly root: Node, private readonly presented: () => void,
-        private readonly requestOwner?: MainTabHost) {
+        private readonly requestOwner?: MainTabHost, private readonly previewRankMatch = false) {
         super(context, 'main-page');
         this.listen(TerritoryViewEvent.Presented, this.onTerritoryPresented);
         // 领地推关不写 `CmdBattleLevel`，通关只落在领地存档里 —— 角色页导航锁要跟着它走。
@@ -117,8 +115,9 @@ export class MainPageComposition extends ControllerBase {
         }
     }
     private prepareViews(root: Node): void {
-        if (root.getComponent(AdventurePage)) {
-            this.listen(ADVENTURE_ENTRY_EVENT, this.onAdventureEntry);
+        const adventure = root.getComponent(AdventurePage);
+        if (adventure) {
+            this.mountAdventure(adventure);
             return;
         }
 
@@ -141,10 +140,32 @@ export class MainPageComposition extends ControllerBase {
         this.own(() => guide.dispose());
     }
 
-    private onAdventureEntry(index: number, source: AdventurePage): void {
-        if (source.node !== this.root) return;
-        if (index === STAMINA_ENTRY_INDEX) this.openPopup(StaminaHarvestPage);
+    private mountAdventure(adventure: AdventurePage): void {
+        this.listen(AdventureEvent.SelectEntry, this.onAdventureEntry);
+        this.pendingStarts.push(() => {
+            const locks = queryFeatureLocksSync(Object.fromEntries(ADVENTURE_CARD_FEATURE_URLS.map(url => [url, url])));
+            if (!locks) return;
+            if (this.previewRankMatch) locks.delete(FEATURE_URL.Ranked);
+            adventure.applyFeatureLocks(locks);
+        });
+    }
+
+    private onAdventureEntry(feature: string): void {
+        if (!ADVENTURE_CARD_FEATURE_URLS.includes(feature)) return;
+        const lock = this.previewRankMatch && feature === FEATURE_URL.Ranked
+            ? { locked: false, tip: '' }
+            : queryFeatureLockSync(feature);
+        if (lock.locked) {
+            FW.showTip(lock.tip || FEATURE_LOCKED_TIP);
+            return;
+        }
+        if (feature === FEATURE_URL.Stamina) this.openPopup(StaminaHarvestPage);
+        else if (feature === FEATURE_URL.Ranked) this.openPopup(RankMatchPage);
         else FW.showTip(MAIN_JUMP_TEXTS.unavailable);
+    }
+
+    reopenRankMatch(): void {
+        if (this.root.getComponent(AdventurePage)) this.onAdventureEntry(FEATURE_URL.Ranked);
     }
 
     private createGuideComposition(main: MainPage | null): GuideComposition {
@@ -199,19 +220,54 @@ export class MainPageComposition extends ControllerBase {
 
     /** 关卡进度一变，角色页可能有格子刚开放（先看见锁、打通后当场放开）。 */
     private readonly onBattleLevelChanged = (): void => {
+        this.refreshTerritoryChapterEntry();
         void this.refreshRoleFeatureLocks();
     };
 
     /**
-     * 领地渲染驱动的导航锁重算（每帧 `Render`，节流 1 秒）。
-     * 「刚打通那一关」由 `MainPage` 在同一帧落盘，这里随后就能读到。
+     * 领地渲染驱动的导航锁重算（1 秒节流，**尾部补拍**，规则见 `planFeatureLockRefresh`）。
+     * 「刚打通那一关」由 `MainPage` 在同一帧落盘，窗口内直接丢弃会让这一拍永远等不到下一次。
      */
     private readonly onTerritoryRenderForLocks = (): void => {
         const now = Date.now();
-        if (now - this.lockRefreshAt < ROLE_LOCK_REFRESH_INTERVAL_MS) return;
+        const plan = planFeatureLockRefresh(now, this.lockRefreshAt);
+        if (!plan.runNow) {
+            this.scheduleTrailingLockRefresh(plan.trailingSeconds);
+            return;
+        }
         this.lockRefreshAt = now;
+        this.refreshTerritoryChapterEntry();
         void this.refreshRoleFeatureLocks();
     };
+
+    /** 窗口内来的请求合并成一次补拍；锚在领地图组件上，页面销毁即作废。 */
+    private scheduleTrailingLockRefresh(seconds: number): void {
+        const territory = this.territoryView;
+        if (this.lockRefreshPending || !territory) return;
+        this.lockRefreshPending = true;
+        territory.scheduleOnce(() => {
+            this.lockRefreshPending = false;
+            if (this.isDisposed) return;
+            this.lockRefreshAt = Date.now();
+            this.refreshTerritoryChapterEntry();
+            void this.refreshRoleFeatureLocks();
+        }, seconds);
+    }
+
+    /**
+     * 起始格「章节」气泡的显示闸（open 表 refId=712 的显示条件：激活 1-9 才出现）。
+     *
+     * 同步判、不 await：这条跟着上面那套 1 秒节流一起走（第 179 批的尾部补拍同理），
+     * 打赢 1-9 那一拍落账后最多晚一秒气泡就出来。表没热（`null`）就**不推**，
+     * 让页面保持上一份值 —— 别把"表没读到"当成"未解锁"把入口藏了。
+     */
+    private refreshTerritoryChapterEntry(): void {
+        const territory = this.territoryView;
+        if (!territory) return;
+        const visible = queryChapterEntryVisibleSync();
+        if (visible === null) return;
+        territory.setChapterEntryVisible(visible);
+    }
 
     /**
      * 读 `open` 表「解锁条件」→ 角色页导航锁态。
@@ -261,6 +317,9 @@ export class MainPageComposition extends ControllerBase {
         const entry = this.createTerritoryEntry(territory);
         this.registerController(entry);
         territory.initialize(entry.resources, entry.saveOwner);
+        // 起始格「章节」气泡：没激活 1-9 之前不出现、也点不开章节弹窗（open 表 refId=712）。
+        // 挂载时先推一次，免得首屏按「未知 = 可见」闪一下气泡。
+        this.refreshTerritoryChapterEntry();
         // 未通关 PVP 气泡复用左上角玩家卡的头像 / 等级：组合层是读 `CmdRole` 的边界，
         // 页面只收纯数据。角色缓存一变就让它重取头像并补画一帧。
         territory.setPlayerProfileSource(() => {

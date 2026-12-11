@@ -82,7 +82,7 @@ export class TreasureCatalogView extends Component {
             }
             top += Math.ceil(count / columns) * (cell.height + gap);
         }
-        if (contentTransform.height !== top) contentTransform.height = top;
+        contentTransform.height = top;
     }
 
     private onToggleQuality(quality: number): void {

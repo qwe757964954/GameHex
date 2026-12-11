@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PostLoginController } from '../assets/script/app/loading/PostLoginController';
-import { PostLoginEvent, type PostLoginOutput } from '../assets/script/app/loading/PostLoginEvents';
+import { PostLoginEvent, type PostLoginOutputEvent } from '../assets/script/app/loading/PostLoginEvents';
 import { resolvePostLoginIdentity, postLoginProgress } from '../assets/script/app/loading/PostLoginContract';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { MAIN_LOADING_EVENTS } from '../assets/script/app/main/MainLoadingEvents';
@@ -18,10 +18,10 @@ function fixture(startRatio = 0.6) {
         session: {
             prepare: callback => { calls.push('prepare'); report = callback; return pending; },
             bootstrapIdentity: data => calls.push(data),
-            initAudio: () => calls.push('audio')
+            refreshAudioSettings: () => calls.push('audio'),
         },
     });
-    EventMgr.instance.on(PostLoginEvent.Output, (output: PostLoginOutput) => {
+    EventMgr.instance.on(PostLoginEvent.Output, (output: PostLoginOutputEvent) => {
         switch (output.kind) {
             case 'progress': ratios.push(output.ratio); return;
             case 'status': statuses.push(output.message); return;

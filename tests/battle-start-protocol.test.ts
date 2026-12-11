@@ -261,6 +261,35 @@ test('战前留存服务端下发的主角皮肤，旧包和无效值沿用默�
     }
 });
 
+test('normalizeBattleUnit 独立提取主角 1001，不占 8 张英雄卡名额，未下发 1001 时 captain 为空', () => {
+    const eight = [68001, 68002, 68005, 68030, 68033, 68021, 68012, 68004];
+    const withoutCaptain = normalizeBattleUnit(unit({
+        heroInfos: eight.map(heroId => ({ heroId, level: 4 })),
+    }) as CmdBattleUnitInfo);
+    assert.equal(withoutCaptain?.captain, undefined);
+    assert.deepEqual(withoutCaptain?.heroIds, eight);
+
+    const captainTail = normalizeBattleUnit(unit({
+        heroInfos: [
+            ...eight.map(heroId => ({ heroId, level: 3 })),
+            { heroId: 2001, level: 1 },
+            { heroId: 2002, level: 1 },
+            { heroId: 1001, level: 2 },
+        ],
+    }) as CmdBattleUnitInfo);
+    assert.deepEqual(captainTail?.captain, { heroId: 1001, level: 2 });
+    assert.deepEqual(captainTail?.heroIds, eight);
+
+    const captainHead = normalizeBattleUnit(unit({
+        heroInfos: [
+            { heroId: 1001, level: 1 },
+            ...eight.map(heroId => ({ heroId, level: 3 })),
+        ],
+    }) as CmdBattleUnitInfo);
+    assert.deepEqual(captainHead?.captain, { heroId: 1001, level: 1 });
+    assert.deepEqual(captainHead?.heroIds, eight);
+});
+
 test('开战城墙 ID 和皮肤 ID 保留显式零值，旧包保持缺省', () => {
     const schema = root.lookupType(`${CMD}.CmdBattleUnitInfo`);
     const staticUnit = protobufRoot.com.xkhy.tafang.cmd.CmdBattleUnitInfo;

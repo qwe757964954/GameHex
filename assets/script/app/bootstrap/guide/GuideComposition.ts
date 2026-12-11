@@ -108,6 +108,17 @@ const REWARD_HOLD_STEP = '7-1';
 /** 奖励演出未触发或网络丢包时的等待兜底超时（毫秒）。 */
 const REWARD_HOLD_FALLBACK_MS = 2600;
 
+/**
+ * 关卡预告（`10-2`）待播窗口里「先不画主链」的兜底重画间隔（毫秒）。
+ *
+ * 窗口本身只有推镜缓动那 ~0.35s；这个计时器只管**异常路径**（取景算不出来 / 旁支被挡回），
+ * 保证那种情况下主链步不会一直空着。见 {@link GuideComposition.armPreviewPendingRelease}。
+ */
+const PREVIEW_PENDING_FALLBACK_MS = 1200;
+
+/** 兜底重画最多连试几次：仍然待播就继续压，不要每秒空转。 */
+const PREVIEW_PENDING_RETRIES = 3;
+
 /** 引导完成提示文案（后端在完成最后一步时发奖，前端补提示）。 */
 const GUIDE_FINISH_REWARD_TOAST = COMMON_TEXTS.guideFinishRewardTip;
 
@@ -175,6 +186,11 @@ export class GuideComposition extends ControllerBase {
     private readonly gateHidden = new Set<Node>();
     /** 7-1 任务入口无配置兜底暂缓标记，待遮罩关闭后补开面板。 */
     private taskEntryFallbackPending = false;
+    /** 关卡预告待播窗口里「先不画主链」的兜底重画计时器（见 `armPreviewPendingRelease`）。 */
+    private previewPendingTimer: ReturnType<typeof setTimeout> | null = null;
+    private previewPendingRetries = 0;
+    /** 兜底重试用尽 ⇒ 这一轮不再压主链（判据异常时保底可读，见 `armPreviewPendingRelease`）。 */
+    private previewPendingGivenUp = false;
     /** 单次 renderState 期间复用焦点解析节点，避免 syncDialogHud 重复遍历节点树。 */
     private renderFocusCacheKey: string | null = null;
     private renderFocusCacheNode: Node | null = null;
@@ -342,7 +358,7 @@ export class GuideComposition extends ControllerBase {
                 this.territoryView?.restorePreviewGuideCamera();
                 // 🔴 旁支播完必须把主链那一步接着放出来：`detachedEnded` 之后控制器不会再
                 // publish，没人画它就是「引导被打断、再也不回来」（用户 12-08：卡牌升级 `5-1`
-                // 被关卡预告 `10-1` 打断后不出来了）。
+                // 被关卡预告 `10-2` 打断后不出来了）。
                 // 曾经这里按 `stepId` 挂了抑制键（怕把玩家正在读的台词再弹一遍），但那条判据
                 // 分不清「主链那步在播」和「旁支抢在它前面播」—— 后者挂上键就等于永久吞掉那一步。
                 // 现在不用抑制键也不会重播：`GuideDialogView.render` 对「同一步重画」是幂等的
@@ -370,11 +386,13 @@ export class GuideComposition extends ControllerBase {
         if (!group) return;
         // 引导层还没就绪：先攒着，`loadAndStartGuide` 成功后补放。
         if (!this.controller) {
+            console.log(`[preview-guide] event-pending · dialog=${group}（引导层未就绪，攒着补放）`);
             this.pendingEventDialogId = group;
             return;
         }
         const step = this.steps.find(item => isGuideEventStep(item) && item.dialogId === group);
         if (!step) {
+            console.log(`[preview-guide] event-no-step · dialog=${group}`);
             console.warn(`[GuideComposition] 台词组 ${group} 没有对应的旁支步（guideStep.triggerType=event）`);
             return;
         }
@@ -383,9 +401,11 @@ export class GuideComposition extends ControllerBase {
             // `isGuideEventStepPlayed`、不会推镜；但「引导层就绪前的请求」会攒进
             // `pendingEventDialogId`，那时查询口还没绑定、查不到答案 ⇒ 镜头可能已经推过去了，
             // 这里补一次回位。没推过镜的步是空操作（`previewGuideCameraPushed` 为假）。
+            console.log(`[preview-guide] event-blocked · dialog=${group} · step=${step.stepId}（存档已播过）`);
             this.territoryView?.restorePreviewGuideCamera();
             return;
         }
+        console.log(`[preview-guide] event-enter · dialog=${group} · step=${step.stepId} · main=${this.controller.mainStepId || '(已结束)'}`);
         // 旁支步要上屏了 ⇒ 这一段镜头归演出所有：预告刚推好的镜头不能被同一拍的 `FocusCell`
         // （回城）或 1.2s 后排队落实的「挪到下一格」拽走（用户 12-09：boss 关卡没居中就开始说话）。
         // 还镜头在 `detachedEnded` 那一条（`restorePreviewGuideCamera`），与这里成对。
@@ -461,6 +481,27 @@ export class GuideComposition extends ControllerBase {
             this.restoreDialogHud();
             return;
         }
+        // 关卡预告（`10-2`）这一段正在推镜、台词还没上屏（`isPreviewGuidePending`）：
+        // 这 ~0.35s 里**别把主链那一步重新画上去**。进领地首帧的补画（`Presented`）早于
+        // `armPreviewGuide`，会先按主链（`5-x` 卡牌升级）刷出上一句台词 —— 等 `D18` 上来再顶掉，
+        // 现场就是「预告出来之前先闪了一下别的引导」（用户 12-10）。只压**主链步**：
+        // 旁支自己上屏的那次渲染必须照常走（它的 `holdPreviewGuideCamera` 排在渲染之后）。
+        // HUD 保持收起（预告一上屏就要收，来回切会闪底栏），由兜底计时器管异常路径。
+        if (!state.finished && !this.previewPendingGivenUp
+            && state.stepId === (this.controller?.mainStepId ?? '')
+            && this.territoryView?.isPreviewGuidePending()) {
+            view.hide();
+            this.setGuideCardScrollLocked(false);
+            this.armPreviewPendingRelease();
+            return;
+        }
+        // 真的走到渲染这一支：待播窗口已解除 ⇒ 兜底计数与「放弃压制」一起复位（下次进页面重新计）。
+        // 🔴 只认 `isPreviewGuidePending` 为假，别按"走到这里"就清 —— 放弃压制那一轮也会走到这里，
+        // 无条件清零会让它每 1.2s 重来一次（周期性闪主链）。
+        if (!this.territoryView?.isPreviewGuidePending()) {
+            this.previewPendingRetries = 0;
+            this.previewPendingGivenUp = false;
+        }
         if (this.taskEntryFallbackPending) {
             this.taskEntryFallbackPending = false;
             if (!state.finished && this.stepDistance(state.stepId, REWARD_HOLD_STEP) === 0 && this.territoryView) {
@@ -497,6 +538,42 @@ export class GuideComposition extends ControllerBase {
         if (this.mapPresented || this.isDisposed) return;
         this.mapPresented = true;
         if (this.latestState) this.renderState(this.latestState);
+    }
+
+    /**
+     * 预告待播窗口里压住主链之后，排一次兜底重画。
+     *
+     * 正常路径不需要它：`D18` 上屏（`state.stepId` 变成旁支步）就会走完整渲染。这条只管
+     * 「推镜没成 / 旁支被 `playedEventSteps` 挡回」—— 那时 `isPreviewGuidePending` 变假，
+     * 这一次重画把主链步（以及被收起的 HUD）放回来，别让引导层空着。
+     * 仍待播就继续压，最多连试 {@link PREVIEW_PENDING_RETRIES} 次；次数用尽还在待播 ⇒ 认定判据
+     * 出岔子（`previewGuideGivenUp`），**放弃压制**把主链画回来 —— 宁可闪一下，不能黑屏不动。
+     */
+    private armPreviewPendingRelease(): void {
+        if (this.previewPendingTimer !== null) return;
+        if (this.previewPendingRetries >= PREVIEW_PENDING_RETRIES) {
+            if (!this.previewPendingGivenUp) {
+                console.warn('[GuideComposition] 预告待播窗口迟迟不解除，放弃压制主链步');
+                this.previewPendingGivenUp = true;
+                if (this.latestState) this.renderState(this.latestState);
+            }
+            return;
+        }
+        this.previewPendingRetries += 1;
+        this.previewPendingTimer = setTimeout(() => {
+            this.previewPendingTimer = null;
+            if (this.isDisposed) return;
+            const state = this.latestState;
+            if (!state) return;
+            this.renderState(state);
+        }, PREVIEW_PENDING_FALLBACK_MS);
+    }
+
+    private clearPreviewPendingTimer(): void {
+        if (this.previewPendingTimer !== null) {
+            clearTimeout(this.previewPendingTimer);
+            this.previewPendingTimer = null;
+        }
     }
 
     /** 主线任务入口：由 MainPage 的 Inspector 绑定提供。 */
@@ -618,6 +695,8 @@ export class GuideComposition extends ControllerBase {
             shape: 'rect',
             holes: also ? [also.node] : undefined,
             hand: hand && hand.node !== anchor.node ? hand.node : undefined,
+            // 纯展示区不带手指（救援宝箱的守护怪：点开只有属性浮层，指过去像让人点怪）。
+            hideHand: anchor.hideHand || undefined,
         };
     }
 
@@ -787,7 +866,7 @@ export class GuideComposition extends ControllerBase {
         if (!unlocked) {
             this.taskEntryUnlocked = false;
             this.taskEntryFallbackPending = false;
-            if (node?.isValid && node.active) node.active = false;
+            if (node?.isValid) node.active = false;
             return;
         }
         if (!allowFallback) {
@@ -802,7 +881,7 @@ export class GuideComposition extends ControllerBase {
         this.taskEntryUnlocked = true;
         if (!node?.isValid) return;
         // 预先激活节点供焦点定位，待异步 refresh 校验真实快照
-        if (!node.active) node.active = true;
+        node.active = true;
         void Promise.resolve(node.getComponent(MainTaskEntry)?.refresh()).then(() => {
             if (this.isDisposed || !node.isValid || node.active) return;
             if (!this.latestState || this.latestState.finished
@@ -959,6 +1038,8 @@ export class GuideComposition extends ControllerBase {
 
     dispose(): void {
         this.releaseInputs();
+        this.clearPreviewPendingTimer();
+        this.previewPendingRetries = 0;
         // 查询口捕获了本实例的 controller 与 steps，必须解绑，否则下一次组合层
         // 重建前业务侧问到的还是这个已经 disposed 的实例。
         bindGuideEventPlayedQuery(null);

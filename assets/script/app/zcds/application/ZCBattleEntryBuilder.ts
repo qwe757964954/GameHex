@@ -4,9 +4,14 @@ import { buildSeatHeroLevels, buildSeatProfiles, buildSeatUnitIds } from '../mod
 import { buildZCClientCombatConfig } from './ZCClientCombatConfig';
 import { type IZCGameEntry, type ZCGameEntryParams, ZCGameEntryMode } from './ZCGameEntry';
 import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
+import { ZC_BATTLE_TYPE_RANK_MATCH } from '../../battle/BattleStartModel';
+import { MainTab } from '../../main/MainTabModel';
 
 /** 单次返回参数随导航传递，领地页按章节与格子恢复焦点。*/
-export function buildZCBattleReturnParams(entry: Pick<IZCGameEntry, 'slgBattleType' | 'pveContext'>) {
+export function buildZCBattleReturnParams(entry: Pick<IZCGameEntry, 'slgBattleType' | 'pveContext' | 'battleType'>) {
+    if (entry.battleType === ZC_BATTLE_TYPE_RANK_MATCH) {
+        return { initialTab: MainTab.Challenge, reopenRankMatch: true };
+    }
     const pve = entry.pveContext;
     return entry.slgBattleType ? { initialTab: 'world' }
         : pve ? { initialTab: 'territory', focusChapterId: pve.chapterId, focusCellId: pve.territoryCellId } : undefined;

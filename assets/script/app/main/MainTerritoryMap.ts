@@ -164,7 +164,7 @@ import { isGuideEventStepPlayed, requestGuideEventStep } from '../guide/applicat
 // 点击链路探针：把「点击 → 意图 → 控制器 → 引导判定」串成一条 `[guide-click]` 日志。
 import { guideClickTrace } from '../guide/application/GuideClickProbe';
 // 关卡预告引导：1-5 的地块虚影第一次出现时，镜头拉高圈进「章节地图 ↔ BOSS 关」再播一句
-// （旁支步 10-1 / 台词组 D18）；演完推近回第一关。
+// （旁支步 10-2 / 台词组 D18）；演完推近回第一关。
 import {
     PREVIEW_GUIDE_DIALOG,
     PREVIEW_GUIDE_LEVEL_ID,
@@ -305,6 +305,14 @@ export class MainTerritoryMap extends Component {
      * 页面不订阅 `CmdRole`，角色变化由组合层调 {@link refreshPlayerBubble} 补帧。
      */
     private playerProfileSource: (() => { readonly avatarId: string; readonly level: number }) | null = null;
+    /**
+     * 起始格「章节」气泡现在该不该出现（open 表 refId=712，激活 1-9 才放开）。
+     *
+     * `null` = 还不知道（表没热 / 组合层没推）⇒ 按**可见**处理：宁可多看一秒气泡，
+     * 也别把已经打到 1-9 的玩家入口藏掉（与 `MainFeatureAccess` 的「宁多显示」同口径）。
+     * 组合层在挂载时与每次锁态刷新（1 秒节流）推一次，见 `MainPageComposition`。
+     */
+    private chapterEntryVisible: boolean | null = null;
     private lastRenderedChapter = -1;
     /**
      * 上一帧的「换图」被压住了（整章云散还在演）。
@@ -516,6 +524,18 @@ export class MainTerritoryMap extends Component {
     /** 角色缓存变化（换头像 / 升级）：重取头像并补画一帧（等级角标要跟上）。 */
     refreshPlayerBubble(): void {
         void this.loadPlayerPortrait();
+    }
+
+    /**
+     * 起始格「章节」气泡的显隐（组合层按 open 表 refId=712 推，见 `ChapterEntryGate`）。
+     *
+     * 变了就补画一帧：`scheduleOnce(..., 0)` 是**下一帧**再画 —— 本方法多数时候是在
+     * `TerritoryViewEvent.Render` 的处理里被调的，当场再 `renderAll()` 会重入渲染。
+     */
+    setChapterEntryVisible(visible: boolean): void {
+        if (this.chapterEntryVisible === visible) return;
+        this.chapterEntryVisible = visible;
+        if (this.isValid) this.scheduleOnce(() => this.renderAll());
     }
 
     /**
@@ -884,8 +904,9 @@ export class MainTerritoryMap extends Component {
     /**
      * 「翻开地块」类主线任务点「前往」⇒ 镜头落到七档选出的「接下来该做的那一格」。
      *
-     * 选点与「进页面 / 换章的第一拍」同一个纯函数、同一份渲染态（含随机格候选），
-     * 所以「任务让我去翻的那一格」与「重新进领地会停在哪一格」永远是同一格。
+     * 选点与「打赢之后挪下一格」同一个纯函数、同一份渲染态（含随机格候选）。
+     * 🔴 「进页面落点」**不再**走这里：那一拍固定回初始视角（章节建筑居中，见 `renderAll`），
+     * 否则从别的界面切回来页面重建，镜头会被拽到远处那一格上，读起来就是画面一跳（用户 12-09）。
      * 这里**只挪镜头 + 抖一下**：`scrollToCell` 收口会按档位挂引导抖（关卡→气泡、待激活→整块），
      * `playCellNotice` 只兜那些挂不上引导抖的档（如保底的初始建筑）。
      */
@@ -1532,6 +1553,7 @@ export class MainTerritoryMap extends Component {
             // 换章后旧的"推过镜"标记作废：那是上一章的演出，别让它回位到新章。
             this.previewGuideCameraPushed = false;
             this.previewGuideCameraHeld = false;
+            this.previewGuideStepShown = false;
         }
         this.lastRenderedChapter = state.chapterId;
         this.lastRenderedChapterCleared = state.chapterCleared;
@@ -1539,6 +1561,8 @@ export class MainTerritoryMap extends Component {
         this.mapView.renderMap({
             chapterId: state.chapterId,
             isInitialCellSync: state.isInitialCellSync,
+            // 起始格「章节」气泡的显示闸（open 表 refId=712）：没到 1-9 气泡不出现、也点不开章节弹窗。
+            chapterEntryVisible: this.chapterEntryVisible !== false,
             map: state.map,
             layout: state.layout,
             art: this.lazyArtOf(state.art),
@@ -1559,6 +1583,14 @@ export class MainTerritoryMap extends Component {
             // 巡逻宝箱怪「未挑战成功」与关卡地块同形：
             // 红框 / 地皮 / 怪物暗色红描边共用的那份「整片已通过」集合。
             patrolPassedCells: state.patrolPassedCells,
+            // 「解锁的额外条件：累计翻开地块数」：2026-12-11 第 186 批由九宫格进度条换成
+            // 水滴气泡（地块 icon + 数字 + 绿色水线，达成只画对号）。漏传 ⇒ 视图整层 clear()，
+            // 锁住的宝箱格上就只剩锁、看不出还差多少。
+            conditionBubbles: state.conditionBubbles,
+            // 巡逻宝箱 1-1 的「救救我」与条件气泡交替节奏（3 秒 / 12 秒），缺省走模型默认。
+            bubbleAlternation: state.bubbleAlternation,
+            // 预告格上的卡牌形象（332 水手菇 / 249 分裂菇）：数据来自预告表 `previewCardId`。
+            bonusCards: state.bonusCards,
             progress: state.progress,
             revealedCells: state.revealedCells,
             // 提前披露的格：视图据此给还没激活的关卡建筑画 35% 虚影。
@@ -1584,27 +1616,25 @@ export class MainTerritoryMap extends Component {
             // 合并后的电平边沿兜底与模型边沿一起喂给地图（二者都只认「首次通关」）。
             chapterClearPending: clearSignal,
         });
-        // 1-5 的地块虚影**刚**出现那一拍：镜头推过去 + 播一句（旁支引导 10-1）。
+        // 1-5 的地块虚影**刚**出现那一拍：镜头推过去 + 播一句（旁支引导 10-2）。
         this.armPreviewGuide(state);
         if (resetScroll) {
             const focus = this.focusCell;
             this.focusCell = null;
-            // 进页面 / 换章的第一拍：镜头落到「接下来该做的那一格」上，不再死板地回初始建筑。
-            //   ① 外部显式指定的返回格（战斗回城 / 引导）优先，章节号对得上才算数；
-            //   ② 否则按 `territoryHomeFocusCell` 的七档优先级挑（待激活的关卡 → 未通过的关卡 → 随机格 →
-            //      固定宝箱 → 异步据点 → 巡逻野怪 → 初始建筑），口径只在那一个模型文件里；
-            //   ③ 全都没有才回初始建筑（保底那一档由模型自己给，页面不再写一遍 `?? 初始格`）。
+            // 进页面 / 换章的第一拍：镜头落到**初始相机位置**（章节建筑居中）。
+            //   ① 外部显式指定的返回格（战斗回城 / 快速寻敌跳转）优先，章节号对得上才算数；
+            //   ② 否则固定回 `previewGuideHomeCell`：本章第一关的实心建筑格（找不到就退起始格）
+            //      —— 与预告引导演完回位（`restorePreviewGuideCamera`）同一格、同一个倍率。
+            // 🔴 不再按 `territoryHomeFocusCell` 的七档去追「接下来该做的那一格」（2026-12-09 用户口径）：
+            //    页面每次从别的界面切回来都是**整页重建**，七档那一格往往离初始视角很远，
+            //    玩家看到的现场就是"切回来画面一跳"。七档只服务两条**主动**路径：
+            //    `focusNextUnlockCell`（主任务「前往」）与 `stepGuideAdvance`（打赢 / 做完挪下一格）。
             // 「居中」不在这里算：`scrollToCell` 内部走 `territoryMapOffsetForCell`，
             // 留白与内容层同源（`contentPaddingBottom/Top`），不会出现"居中了但偏一截"。
             // `renderAll` 已经守住 `state.map && state.progress`，这两个在这里一定是对象。
             const cellId = focus && focus.chapterId === state.chapterId
                 ? focus.cellId
-                : territoryHomeFocusCell({
-                    map: state.map,
-                    progress: state.progress,
-                    stageByCell: state.stageByCell,
-                    randomResourceOpenableCells: state.randomResourceOpenableCells,
-                }).cellId;
+                : previewGuideHomeCell(state.stageByCell, state.map.sites, state.map.startCellId);
             // 这一拍**瞬时落位**（时长 0），不走平滑，两种情形各有一条硬理由：
             //   · 进页面 / 换章：页面刚出现（换章还盖着转场），从原点滑过几屏会读成"镜头乱跑"；
             //   · 战斗回城：紧接着 `emitChestDropFlight` 要量格心世界坐标当宝箱起飞点，
@@ -1888,8 +1918,8 @@ export class MainTerritoryMap extends Component {
     private playerStageContentOf(content: ITerritoryPlayerStageContent): IBigMapPlayerLevelContent {
         return this.detailCoordinator?.playerStageContentOf(content) ?? {
             title: content.title,
-            chestText: content.chestText,
-            rewards: content.rewards.map((reward) => ({ resId: reward.resId, amount: reward.amount })),
+            description: content.description,
+            chests: content.chests,
             scoutCost: content.scoutCost,
             fightCost: content.fightCost,
             fightCaption: content.fightCaption,
@@ -2197,8 +2227,8 @@ export class MainTerritoryMap extends Component {
      * ## 为什么进页面 / 换章只记不挪
      *
      * 第一拍所有待激活宝箱都是"新出现"的，报出去就是镜头一进页面乱飞；而且那一拍的落点
-     * 已经由 `territoryHomeFocusCell` 定过（待激活宝箱本身就是一档），再补一次只是把镜头
-     * 从同一格上又拽一次。所以 `resetScroll` 那一拍只建基线（同 `stationsReady` 的口径）。
+     * 已经由 `renderAll` 的 `resetScroll` 定死成初始视角（章节建筑居中，2026-12-09 起不再按七档），
+     * 再补一次就是刚落地又被拽走。所以 `resetScroll` 那一拍只建基线（同 `stationsReady` 的口径）。
      *
      * ## 为什么只排队
      *
@@ -2409,7 +2439,7 @@ export class MainTerritoryMap extends Component {
     private guideFocusKey = '';
     private guideFocusCell: number | null = null;
     /**
-     * 关卡预告引导（`10-1`）的「上一次看到 1-5 承载格」记录。
+     * 关卡预告引导（`10-2`）的「上一次看到 1-5 承载格」记录。
      *
      * `0` = 还没见过。用它认「页内从无到有」那条边沿：`previewCells` 每帧都是全量集合，
      * 只有和前一轮比才能知道是不是**刚**披露的。
@@ -2435,6 +2465,24 @@ export class MainTerritoryMap extends Component {
      * 演出结束由 `restorePreviewGuideCamera` 还回去。
      */
     private previewGuideCameraHeld = false;
+    /**
+     * 这一句预告（`D18`）的**旁支步是否已经上屏**。
+     *
+     * 和 {@link previewGuideCameraPushed} 一起圈出「推了镜、台词还没出来」这段窗口（约 0.35s，
+     * 等 `TERRITORY_MAP_SCROLL_SECONDS` 的缓动收尾）。引导层要在这段窗口里先别画主链那一步
+     * （见 {@link isPreviewGuidePending}）—— 否则进领地首帧会先把卡牌升级（`5-x`）的台词刷出来，
+     * 等 `D18` 上来再顶掉（用户 12-10「出预告之前先闪一下卡牌升级的对话」）。
+     */
+    private previewGuideStepShown = false;
+    /**
+     * 关卡预告的**诊断探针**（控制台过滤 `preview-guide`）上一次打过的整行。
+     *
+     * 这条链每一环都可能静默失败：1-5 没被披露 / 锚点算不出来 / 存档里已经播过 /
+     * 本会话已经请求过 / 推镜时视口还没撑开。现场只看到「预告没出来」，无从下手，
+     * 所以每个早退点打一条**去重**的单行日志（同一状态只打一次，不刷屏）。
+     * 风格同 `[guide-click]`；留着不碍事，命中频率是「一次进页面一条」级别。
+     */
+    private previewGuideTraceKey = '';
     /** 领地宝箱「演出窗口」的兜底计时器（回包丢了也要把引导层还回去，见 `openChestPresentation`）。 */
     private chestPresentationWatchdog: ReturnType<typeof setTimeout> | null = null;
     /** 粒子动画播完到交棒的那一拍缓冲（见 `CHEST_HANDOFF_SETTLE_MS`）。 */
@@ -2486,10 +2534,28 @@ export class MainTerritoryMap extends Component {
     }
 
     /**
+     * 关卡预告的链路探针（见 {@link previewGuideTraceKey}）。同一整行只打一次。
+     */
+    private tracePreviewGuide(stage: string,
+        fields: Readonly<Record<string, string | number | boolean | null | undefined>> = {}): void {
+        const parts: string[] = [];
+        for (const key of Object.keys(fields)) {
+            const value = fields[key];
+            if (value === undefined || value === null || value === '') continue;
+            parts.push(`${key}=${value}`);
+        }
+        const line = `[preview-guide] ${stage}${parts.length ? ` · ${parts.join(' · ')}` : ''}`;
+        if (line === this.previewGuideTraceKey) return;
+        this.previewGuideTraceKey = line;
+        console.log(line);
+    }
+
+    /**
      * 关卡预告引导：目标关（1-5）的承载格第一次进入 `previewCells` 时，把镜头推过去并请求播一句。
      *
-     * 时机天然对上需求 —— `territoryPreview` 表里 1-5 的前置是 1-1，所以这一格只在
-     * 「打完 1-1 回地图」那一拍才被披露，正好是玩家第一次看到它的时候。
+     * 时机天然对上需求 —— `territoryPreview` 表里 1-5（`previewId=2`）的前置是 `previewId 7`（第 1 章第 2 关
+     * 10002，2026-12-10 由 1-1 挪到 1-2），所以这一格只在「打完 1-2 回地图」那一拍才被披露，
+     * 正好是玩家第一次看到它的时候；清 1-1 那一拍衔接的是卡牌升级引导，两者不重叠。
      *
      * 🔴 「推镜」与「请求播」必须绑死：只要这句要播（`playedEventSteps` 里还没有），镜头就得先拉到
      * 「章节建筑 ↔ BOSS 关」都在画面里的取景（`previewGuideFrame`）。
@@ -2506,23 +2572,38 @@ export class MainTerritoryMap extends Component {
         const anchor = previewGuideAnchorCell(
             previewCells, state.stageByCell, PREVIEW_GUIDE_LEVEL_ID, state.map?.sites,
         );
-        if (!(anchor > 0) || anchor === this.previewGuideAnchor) return;
+        if (!(anchor > 0)) {
+            // 1-5 的格在 `previewCells` 里、却挑不出承载格：`stageByCell` 没这一关（关卡表 / 地图
+            // configId 对不上）—— 这是「预告没出来」最容易被误判成「引导坏了」的一种。
+            this.tracePreviewGuide('anchor-missing', {
+                cells: previewCells.length, level: PREVIEW_GUIDE_LEVEL_ID,
+            });
+            return;
+        }
+        if (anchor === this.previewGuideAnchor) return;
         // 🔴 「只播一次」的判据必须在**动镜头之前**：这句是旁支步，播过就记进存档
         // `playedEventSteps`，但每次登录仍会走到这里。先推镜、再被 `enterEvent` 挡回来，
         // 现场就是「镜头被拽到 BOSS 格、晃一下又弹回去」—— 用户 12-09 说的「每次登录都播」。
         // 查询口未绑定（引导还没启动）时返回 false，照常往下走，不会误吞第一次。
         if (isGuideEventStepPlayed(PREVIEW_GUIDE_DIALOG)) {
+            this.tracePreviewGuide('played-before', { anchor, dialog: PREVIEW_GUIDE_DIALOG });
             this.previewGuideAnchor = anchor;
             this.previewGuideRequested = true;
             return;
         }
         this.previewGuideAnchor = anchor;
-        if (this.previewGuideRequested) return;
+        if (this.previewGuideRequested) {
+            this.tracePreviewGuide('already-requested', { anchor });
+            return;
+        }
         this.previewGuideRequested = true;
         // 记下「这次推过镜」，播完要滚回**章节建筑居中**（`restorePreviewGuideCamera`）；
         // 同时把镜头占住，别的路径这一段别抢（见 `previewGuideCameraHeld`）。
         this.previewGuideCameraPushed = true;
         this.previewGuideCameraHeld = true;
+        // 新的一次演出：台词还没上屏（`isPreviewGuidePending` 靠它和 `pushed` 圈窗口）。
+        this.previewGuideStepShown = false;
+        this.tracePreviewGuide('push', { anchor, cells: previewCells.length });
         // 🔴 推镜必须**排到下一帧**，不能当场滚 —— 同一帧稍后还有两处会写镜头：
         //   · `resetScroll`（进页面 / 换章）先 `resetMapZoom()` 再用**新倍率**把镜头瞬时落到
         //     首页焦点格（`scrollToCell(cellId, layout, 0, 0)`）。当场滚的话偏移是按旧倍率算的，
@@ -2550,6 +2631,7 @@ export class MainTerritoryMap extends Component {
         // 演出不会发生，不能留个「演出中」把「挪到下一格」一直挡着。
         if (!this.previewGuideCameraPushed || !state?.layout || !state.map
             || !viewport?.isValid || !scrollView?.isValid) {
+            this.tracePreviewGuide('camera-aborted', { reason: 'state' });
             this.previewGuideCameraPushed = false;
             this.previewGuideCameraHeld = false;
             return;
@@ -2559,6 +2641,7 @@ export class MainTerritoryMap extends Component {
         if (size.width <= 0 || size.height <= 0) {
             if (retry < 3) this.scheduleOnce(() => this.startPreviewGuideCamera(cellId, retry + 1), 0);
             else {
+                this.tracePreviewGuide('camera-aborted', { reason: 'viewport' });
                 this.previewGuideCameraPushed = false;
                 this.previewGuideCameraHeld = false;
             }
@@ -2585,8 +2668,42 @@ export class MainTerritoryMap extends Component {
             this.applyGuideShakeTarget(cellId);
         }
         this.scheduleOnce(() => {
-            if (this.previewGuideRequested) requestGuideEventStep(PREVIEW_GUIDE_DIALOG);
+            if (this.previewGuideRequested) {
+                this.tracePreviewGuide('request', { dialog: PREVIEW_GUIDE_DIALOG, cell: cellId });
+                requestGuideEventStep(PREVIEW_GUIDE_DIALOG);
+            } else {
+                this.tracePreviewGuide('request-skipped', { dialog: PREVIEW_GUIDE_DIALOG });
+            }
         }, TERRITORY_MAP_SCROLL_SECONDS + 0.05);
+    }
+
+    /**
+     * 这一拍是否「正等着播关卡预告」——引导层据此**先别画主链那一步**。
+     *
+     * 🔴 为什么不能只看 `previewGuideCameraPushed`：`TerritoryViewEvent.Presented` 是
+     * `renderMap` **之前**发的（首屏就绪那一句），而 `armPreviewGuide` 在 `renderMap` **之后**
+     * （它要拿这一帧的 `previewCells` 才算得出取景）。所以「进领地首帧那次重画」发生时，
+     * 推镜标记还是 false —— 只看它就把这一拍漏掉了，卡牌升级的台词照旧先闪一下。
+     * 这里补一段**业务事实预判**：目标关（1-5）已被提前披露、这句旁支没播过、本次还没请求过。
+     *
+     * 三条「不该压」的早退，缺一条都会把主链步永久压住：
+     * · 已经上屏（`previewGuideStepShown`）⇒ 演出正常进行中，旁支自己会画；
+     * · 本会话已经请求过（`previewGuideRequested`）却没上屏 ⇒ 那次没播成（被 `playedEventSteps`
+     *   挡回 / 取景算不出来），此刻再压就没人来解，主链得照常画；
+     * · 这一格已经认过（`previewGuideAnchor`）⇒ 同一次进页面不会重复播。
+     */
+    isPreviewGuidePending(): boolean {
+        if (this.previewGuideStepShown) return false;
+        if (this.previewGuideCameraPushed) return true;
+        if (this.previewGuideRequested) return false;
+        const state = this.state;
+        const previewCells = state?.previewCells;
+        if (!state?.map || !previewCells || previewCells.length === 0) return false;
+        const anchor = previewGuideAnchorCell(
+            previewCells, state.stageByCell, PREVIEW_GUIDE_LEVEL_ID, state.map.sites,
+        );
+        if (!(anchor > 0) || anchor === this.previewGuideAnchor) return false;
+        return !isGuideEventStepPlayed(PREVIEW_GUIDE_DIALOG);
     }
 
     /**
@@ -2598,6 +2715,7 @@ export class MainTerritoryMap extends Component {
      */
     holdPreviewGuideCamera(): void {
         this.previewGuideCameraHeld = true;
+        this.previewGuideStepShown = true;
     }
 
     /**
@@ -2620,6 +2738,7 @@ export class MainTerritoryMap extends Component {
         // 必须排在下面那个早退**之前**：请求被 `playedEventSteps` 挡回来时这里也会被调到，
         // 而那时 `previewGuideCameraPushed` 可能已经被 `startPreviewGuideCamera` 撤掉了。
         this.previewGuideCameraHeld = false;
+        this.previewGuideStepShown = false;
         if (!this.previewGuideCameraPushed) return;
         this.previewGuideCameraPushed = false;
         const state = this.state;

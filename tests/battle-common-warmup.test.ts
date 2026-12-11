@@ -20,6 +20,8 @@ function fixture(now: () => number = Date.now) {
         if (name.endsWith('/BundleCatalog')) return { bundleForPath: () => 'battle' };
         if (name.endsWith('/ZCGameResourcePlan')) return { buildZCBattleWarmupPaths: () => names, buildZCBattleParsePaths: () => names };
         if (name.endsWith('/CardLineupIcons')) return { loadCommonArt: async () => ({}), releaseArtCache() {} };
+        if (name.endsWith('/RedDotArt')) return { releaseRedDotFrames() {} };
+        if (name.endsWith('/RewardItemArt')) return { releaseRewardItemArt() {} };
         throw new Error(`公共预热不许构筑战斗或读地图：${name}`);
     } });
     const service = new exports.AppSessionAssetService({

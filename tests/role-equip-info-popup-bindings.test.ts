@@ -44,6 +44,12 @@ function compressUuid(uuid: string): string {
 const POPUP_CID = compressUuid(
     (JSON.parse(readFileSync(path.join(ROOT, 'assets/script/app/role/RoleEquipInfoPopup.ts.meta'), 'utf8')) as { uuid: string }).uuid,
 );
+const STAT_ROW_CID = compressUuid(
+    (JSON.parse(readFileSync(path.join(ROOT, 'assets/script/app/role/RoleStatRow.ts.meta'), 'utf8')) as { uuid: string }).uuid,
+);
+const GEM_ITEM_CID = compressUuid(
+    (JSON.parse(readFileSync(path.join(ROOT, 'assets/script/app/role/RoleEquipGemItem.ts.meta'), 'utf8')) as { uuid: string }).uuid,
+);
 
 const objects = JSON.parse(readFileSync(assetPath('ui/Role/RoleEquipInfoPopup.prefab'), 'utf8')) as IPrefabObject[];
 
@@ -66,4 +72,31 @@ test('属性行 / 宝石行数组长度与代码写死的下标一致（baseRows
     assert.equal((comp.baseRows as unknown[]).length, 3, 'baseRows 必须 3 行：renderBaseRows 裸写 [0][1][2]');
     assert.equal((comp.extraRows as unknown[]).length, 4, 'extraRows 必须 4 行：renderExtraRows 按 length 遍历');
     assert.equal((comp.gemItems as unknown[]).length, 5, 'gemItems 必须 5 行：与 ROLE_GEM_SOCKET_COUNT 一致');
+});
+
+test('RoleStatRow 与 RoleEquipGemItem 的所有 @property 完整绑定，交互按钮 transition=NONE 且 target=null', () => {
+    const statRows = objects.filter((object) => object.__type__ === STAT_ROW_CID);
+    assert.equal(statRows.length, 7, 'RoleStatRow 应为 3 基础 + 4 附加 = 7 行');
+    for (const row of statRows) {
+        const missing = Object.entries(row)
+            .filter(([key, value]) => !key.startsWith('__') && key !== 'node' && value === null)
+            .map(([key]) => key);
+        assert.deepEqual(missing, [], `RoleStatRow 存在 null 字段：${missing.join(', ')}`);
+    }
+
+    const gemItems = objects.filter((object) => object.__type__ === GEM_ITEM_CID);
+    assert.equal(gemItems.length, 5, 'RoleEquipGemItem 应为 5 行');
+    for (const item of gemItems) {
+        const missing = Object.entries(item)
+            .filter(([key, value]) => !key.startsWith('__') && key !== 'node' && value === null)
+            .map(([key]) => key);
+        assert.deepEqual(missing, [], `RoleEquipGemItem 存在 null 字段：${missing.join(', ')}`);
+        for (const btnKey of ['rowButton', 'actionButton'] as const) {
+            const ref = item[btnKey] as { __id__: number };
+            const btn = objects[ref.__id__];
+            assert.equal(btn.__type__, 'cc.Button');
+            assert.equal(btn._transition, 0, `${btnKey} 必须为 Transition.NONE`);
+            assert.equal(btn._target, null, `${btnKey} target 必须为 null`);
+        }
+    }
 });

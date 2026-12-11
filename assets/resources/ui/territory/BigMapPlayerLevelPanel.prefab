@@ -920,7 +920,7 @@
       "b": 226,
       "a": 255
     },
-    "_string": "占据奖励",
+    "_string": "据点描述",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 24,
@@ -1948,7 +1948,7 @@
       "b": 226,
       "a": 255
     },
-    "_string": "占据奖励",
+    "_string": "战斗奖励",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 24,
@@ -2293,7 +2293,7 @@
       "__expectedType__": "cc.Prefab"
     },
     "useDynamicSize": false,
-    "autoCenter": false,
+    "autoCenter": true,
     "enablePageSnap": false,
     "pageSnapDuration": 0.15,
     "pageSnapDistanceRatio": 0.15,

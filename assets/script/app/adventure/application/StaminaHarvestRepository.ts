@@ -2,8 +2,9 @@ import { RequestMsg } from '../../../framework/net/RequestMsg';
 import { EventType } from '../../../framework/cache/GameCache';
 import { CacheMgr } from '../../net/CacheMgr';
 import { GameNet } from '../../net/GameNet';
-import { ScopedNetSender, ScopedRequestStatus } from '../../net/RequestGuard';
+import { ScopedNetSender } from '../../net/RequestGuard';
 import { confirmedHarvestIds } from '../model/StaminaHarvest';
+import type { IStaminaHarvestClaimResult, IStaminaHarvestRepository } from './StaminaHarvestController';
 
 const CACHE = 'CmdGranary';
 const CACHE_EVENTS = [EventType.OnAdd, EventType.OnUpdate, EventType.OnRemove, EventType.OnChange] as const;
@@ -26,10 +27,11 @@ class RequestGranaryGetOneKey extends RequestMsg<CmdGranaryGetOneKeyReqMsg, CmdG
 }
 
 export function applyGranaryHarvestPush(msg: CmdGranaryUpdateBroMsg): void {
+    if (!msg?.granarys) return;
     CacheMgr.instance.getCache(CACHE).addOrUpdate(msg.granarys);
 }
 
-export class StaminaHarvestRepository {
+export class StaminaHarvestRepository implements IStaminaHarvestRepository {
     private readonly sender: ScopedNetSender;
 
     constructor(private readonly caller: object) {
@@ -48,7 +50,7 @@ export class StaminaHarvestRepository {
         };
     }
 
-    async claim(id: string | null): Promise<{ readonly status: ScopedRequestStatus; readonly count: number }> {
+    async claim(id: string | null): Promise<IStaminaHarvestClaimResult> {
         const remove = (ids: readonly unknown[]): number => {
             const confirmed = confirmedHarvestIds(ids);
             CacheMgr.instance.getCache(CACHE).deleteMany(confirmed);

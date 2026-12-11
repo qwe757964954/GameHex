@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { hexGridNeighborIds } from '../assets/script/core/hex/HexGridLayout';
+import { configureTerritoryMap } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { hexNeighbors, normalizeTerritoryMap, TerritoryValidationError } from '../tools/map-editor/formats/territory-format.js';
 import { assetUrl } from './helpers/asset-paths';
 
@@ -73,4 +74,34 @@ test('reward ID cannot be assigned to a non-resource site', () => {
     stage.rewardId = 101;
     assert.throws(() => normalizeTerritoryMap(input), (error: unknown) =>
         error instanceof TerritoryValidationError && error.issues.some((issue) => issue.includes('rewardId')));
+});
+
+test('editor and client accept a fixed site with a count alone or with prerequisites', () => {
+    for (const requiredCells of [[], [288]]) {
+        const input = structuredClone(sample);
+        const site = input.sites.find((site: { id: string }) => site.id === 'fixedResource_12');
+        site.unlock.requiredCells = requiredCells;
+        site.unlock.requiredOpenedCellCount = 5;
+        const saved = normalizeTerritoryMap(input).map;
+        const exported = normalizeTerritoryMap(JSON.parse(JSON.stringify(saved))).map;
+        const configured = configureTerritoryMap(exported);
+        assert.deepEqual(configured.sites.find(site => site.cellId === 268)?.unlock,
+            exported.sites.find(site => site.cellId === 268)?.unlock);
+        assert.deepEqual(configured.sites.find(site => site.cellId === 268)?.unlock.requiredCells, requiredCells);
+        assert.equal(configured.sites.find(site => site.cellId === 268)?.unlock.requiredOpenedCellCount, 5);
+    }
+});
+
+test('editor and client reject invalid, impossible, and partial region count conditions', () => {
+    for (const count of [0, -1, 1.5, '5', null, sample.rows * sample.columns - 1]) {
+        const input = structuredClone(sample);
+        input.sites.find((site: { cellId: number }) => site.cellId === 268).unlock.requiredOpenedCellCount = count;
+        assert.throws(() => normalizeTerritoryMap(input), /requiredOpenedCellCount/);
+        assert.throws(() => configureTerritoryMap(input), /requiredOpenedCellCount/);
+    }
+    const input = structuredClone(sample);
+    const region = input.sites.filter((site: { configId?: string }) => site.configId === '10001');
+    region[0].unlock.requiredOpenedCellCount = 5;
+    assert.throws(() => normalizeTerritoryMap(input), /must share both unlock conditions/);
+    assert.throws(() => configureTerritoryMap(input), /must share both unlock conditions/);
 });

@@ -25,6 +25,8 @@ function fixture(compileResult?: boolean) {
             ZC_BATTLE_DOWNLOAD_PREFABS: [paths[0]], buildZCBattleWarmupPaths: () => paths, buildZCBattleParsePaths: () => paths.slice(0, 2),
         };
         if (name.endsWith('/CardLineupIcons')) return { loadCommonArt: async () => ({}), releaseArtCache() {} };
+        if (name.endsWith('/RedDotArt')) return { releaseRedDotFrames() {} };
+        if (name.endsWith('/RewardItemArt')) return { releaseRewardItemArt() {} };
         throw new Error(`静默解析不能构筑地图或战斗: ${name}`);
     } });
     const Service = exports.AppSessionAssetService as new (...args: unknown[]) => any;

@@ -269,7 +269,7 @@ export function expandBindingsToAreaSites(
 /** Playable levels advance in chapter order; decorative stations keep their map gates.
  *
  * 入参必须是 `bindTerritoryStages` 的**去重后**列表（每 `levelId` 恰好一条）。
- * 它把链上的每一步的 `requiredCells` 改写成「上一格的cellId」⇒
+ * 旧配置按上一格推进。配置累计翻开条件的站点以地图里的前置格为准。
  * **链长 = `bindings.length`**。若误传 `expandBindingsToAreaSites` 的结果，
  * 同区域的格子会各自占一步，链会按格子数（而非关卡数）膨胀。
  */
@@ -286,7 +286,7 @@ export function applyTerritoryStageUnlocks(
     for (let i = 0; i < map.sites.length; i++) {
         const site = map.sites[i];
         const prerequisite = requiredByCell.get(site.cellId);
-        if (prerequisite === undefined) {
+        if (prerequisite === undefined || site.unlock.requiredOpenedCellCount !== undefined) {
             newSites.push(site);
         } else {
             newSites.push({

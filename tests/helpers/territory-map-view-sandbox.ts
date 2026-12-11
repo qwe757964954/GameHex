@@ -6,6 +6,7 @@ import ts from 'typescript';
 import * as mvcEvents from '../../assets/script/app/territory/application/TerritoryEvents';
 import * as territoryBattleApproachModule from '../../assets/script/app/territory/view/TerritoryBattleApproach';
 import * as territoryChestBubbleModule from '../../assets/script/app/territory/model/TerritoryChestBubble';
+import * as territoryConditionBubbleModule from '../../assets/script/app/territory/model/TerritoryConditionBubble';
 import * as territoryHexSpawnModule from '../../assets/script/app/territory/view/TerritoryHexSpawnCurve';
 import * as territoryCostShortfallModule from '../../assets/script/app/territory/model/TerritoryCostShortfall';
 import * as territoryLevelBubbleModule from '../../assets/script/app/territory/model/TerritoryLevelBubble';
@@ -23,6 +24,9 @@ import * as territoryMapZoomModule from '../../assets/script/app/territory/model
 // 用例要按真值断言「站点格不给点播 / 装饰格给 2 轮」，桩里抄一份数字就会两边各改一半也一起绿。
 import * as territorySeriesBuildingModule from '../../assets/script/app/territory/model/TerritorySeriesBuilding';
 import * as territoryBuildingLiftModule from '../../assets/script/app/territory/model/TerritoryBuildingLift';
+// 装饰树「格内散落」（69010~69013）：纯模型、零 `cc` ⇒ 给**真模块** —— 用例按真噪声断言
+// 「颗数 1~3 / 大小 0.95~1.1 / 都在格面内」，桩里抄一份就等于用例自己跟自己对答案。
+import * as territoryDecorationScatterModule from '../../assets/script/app/territory/model/TerritoryDecorationScatter';
 import * as territoryMonsterBoxAuraModule from '../../assets/script/app/territory/model/TerritoryMonsterBoxAura';
 import * as territoryViewUtilModule from '../../assets/script/app/territory/view/TerritoryViewUtil';
 import { buildTerritoryStationStates } from '../../assets/script/app/territory/application/TerritoryViewState';
@@ -329,6 +333,9 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         }
         // 宝箱气泡底图 / 排版常量（2026-11-02 换 `frame_04`）⇒ 给真模块。
         if (id === '../model/TerritoryChestBubble') return territoryChestBubbleModule;
+        // 条件气泡（2026-12-11 第 186 批）：纯模型、零 cc ⇒ 同样给真模块
+        //（交替相位 / 数字口径要真算，别用桩糊过去）。
+        if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
         if (id === '../model/TerritoryChestHint') return {
             TERRITORY_CHEST_HINT_SECONDS: 1.5,
             territoryChestHintBounceOffset: () => 0,
@@ -348,6 +355,7 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         // 序列帧建筑清单（木马玩具 `69006`）：`syncStations` 按 buildingId 查「点一次播几轮」。
         if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
         if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
+        if (id === '../model/TerritoryDecorationScatter') return territoryDecorationScatterModule;
         // 巡逻宝箱 3/4 级光环的档位映射 / 地图侧局部缩放（2026-12-03）：纯函数、零 cc ⇒ 真模块。
         if (id === '../model/TerritoryMonsterBoxAura') return territoryMonsterBoxAuraModule;
         // 镜头居中格的「引导抖动」（2026-12-03 第 102 批）：抖 1.5s → 歇 4s → 再抖。
@@ -385,6 +393,37 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         }
         if (id === './TerritoryChestRescueHeroView') {
             return { TerritoryChestRescueHeroView: class { sync(): void {} clear(): void {} } };
+        }
+        // 锁住地块头顶的「解锁条件」气泡（2026-12-11 第 186 批，取代 182d 的进度条）：
+        // 本夹具不验落点 / 数字（专项在 `territory-condition-bubble`），只要它不崩即可。
+        if (id === './TerritoryConditionBubbleView') {
+            return {
+                TerritoryConditionBubbleView: class {
+                    sync(): void {}
+                    step(): void {}
+                    clear(): void {}
+                    applyAlternation(): void {}
+                    hasVisuals = false;
+                    /** 第 186d 批：解锁格飞来的地块图标 + 数字滚动；夹具里恒无动效。 */
+                    hasAnimations = false;
+                },
+            };
+        }
+        // 海面波光两层（大波浪 / 细碎波光，2026-12-10）：本夹具只关心站点 / 地块渲染，
+        // 波光走的是材质 uniform，节点层什么都不画 ⇒ 空壳即可（tiling / 漂移口径在
+        // `territory-sea-waves` 里按**真模型**测）。
+        if (id === './TerritorySeaWavesView') {
+            return {
+                TerritorySeaWavesView: class {
+                    hasVisuals = false;
+                    attach(): void {}
+                    applyArt(): void {}
+                    sync(): void {}
+                    step(): void {}
+                    reset(): void {}
+                    dispose(): void {}
+                },
+            };
         }
         throw new Error(`Unexpected dependency: ${id}`);
     }

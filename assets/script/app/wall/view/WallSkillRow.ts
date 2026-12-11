@@ -3,7 +3,7 @@ import { EventMgr } from '../../../framework/event/EventMgr';
 import { WallEvent, WallIntent, type WallIntentEvent } from '../WallEvents';
 import type { WallViewState } from '../model/WallModel';
 import { formatWallCost, formatWallSkillProgress } from './WallPresentation';
-import { WALL_COST_OK, WALL_COST_SHORT, WALL_SKILL_DETAIL } from './WallTheme';
+import { WALL_COST_OK, WALL_COST_SHORT, WALL_SKILL_DETAIL, WALL_SKILL_LOCKED } from './WallTheme';
 
 const { ccclass, property } = _decorator;
 
@@ -37,7 +37,7 @@ export class WallSkillRow extends Component {
         this.art.spriteFrame = rowFrame;
         this.title.string = skill.name;
         this.detail.string = formatWallSkillProgress(skill);
-        this.detail.color = skill.unlocked ? WALL_SKILL_DETAIL : WALL_COST_SHORT;
+        this.detail.color = skill.unlocked ? WALL_SKILL_DETAIL : WALL_SKILL_LOCKED;
         this.button.interactable = skill.action.enabled && !pending;
         this.actionSprite.spriteFrame = actionFrame;
         this.actionLabel.string = [skill.action.text, formatWallCost(skill.action, false)].filter(Boolean).join('\n');

@@ -90,6 +90,11 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
         this.stepCache.clear();
     }
 
+    /** 丢掉这个单位缓存的下一步；「无进展」兜底靠它强制重算一次寻路。*/
+    invalidateStep(unitId: number): void {
+        this.stepCache.delete(unitId);
+    }
+
     removeUnit(id: number): void {
         this.stepCache.delete(id);
         this.targetScratch.delete(id);

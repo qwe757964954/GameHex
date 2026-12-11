@@ -371,19 +371,21 @@ test('★神器：解锁前战斗内隐藏，通关第 40 关后才出现', () =
 });
 
 /**
- * 神器是唯一「未解锁 ⇒ 战斗内**隐藏**」的功能：判定在 `createGame` 建屏时灌进 HUD。
- * 这条接线掉了不会有任何报错，只表现为「神器按钮永远在」或「解锁了也不出现」，所以用守卫钉住。
+ * 战斗内神器按钮的解锁条件已改由后端处理：客户端建屏只根据服务端是否下发本方 `artifactId` 决定显隐。
+ * 这条接线掉了不会有任何报错，只表现为「神器按钮永远在」或「带了神器也不出现」，所以用守卫钉住。
  */
-test('★神器显隐接线：战斗建屏按表判一次 ∩ 服务端携带，HUD 只负责写 active', () => {
+test('★神器显隐接线：战斗建屏只按服务端 artifactId 判定，不再叠加 open 表解锁，HUD 只写 active', () => {
     const strip = (path: string) => readFileSync(path, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/[^\n]*/g, '');
     const game = strip('assets/script/app/zcds/ZCGame.ts');
-    assert.match(game, /this\.hudView\.setArtifactVisible\(this\.isArtifactUnlocked\(\) && this\.isPlayerArtifactUsable\(\)\)/,
-        '战斗建屏必须把「open 表解锁 ∩ 服务端携带」灌进 HUD（漏了 ⇒ 神器永远显示，或没带神器也出现一颗灰按钮）');
-    assert.match(game, /const id = this\.matchConfig\?\.playerArtifactId;[\s\S]*?if \(id === undefined\) return true;/,
-        '`playerArtifactId === undefined`（单机/自选局没有服务端席位数据）必须放行，不能把单机局的神器一起关掉');
+    assert.match(game, /this\.hudView\.setArtifactVisible\(this\.isPlayerArtifactUsable\(\)\)/,
+        '战斗建屏必须直接用 `this.isPlayerArtifactUsable()` 灌进 HUD');
+    assert.doesNotMatch(game, /isArtifactFeatureUnlocked|isArtifactUnlocked/,
+        '战斗内神器解锁由后端处理，ZCGame 不应再按 open 表拦截神器显示');
+    assert.match(game, /const id = this\.matchConfig\?\.playerArtifactId;[\s\S]*?if \(id === undefined\) return true;[\s\S]*?return id > 0;/,
+        '`playerArtifactId === undefined`（单机/自选局）默认显示；其余只按 `id > 0` 判定');
     const hud = strip('assets/script/app/zcds/view/ZCGameHUDView.ts');
     assert.match(hud, /this\.artifactButton\.node\.active = visible/,
-        'HUD 侧只写 active，不做第二套解锁判定');
+        'HUD 侧只写 active，不做第二套判定');
 });

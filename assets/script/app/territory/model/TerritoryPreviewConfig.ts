@@ -18,6 +18,7 @@
  * | `previewType` | `1` = 关卡（填关卡 id，整关 footprint 全部展示）；`2` = 地块（填格子 id，只展示这一格） |
  * | `previewTarget` | 按类型填关卡 id / 格子 id |
  * | `requirePreviewId` | 前置预告 id：**不填（0）= 直接展示**；填了则要等那条预告的目标「已解锁 / 已通关」 |
+ * | `previewCardId` | 地块类型专用：这一格上站的卡牌形象（`pvpCard.id`），`0` / 留空 = 不站人 |
  *
  * 表里没有的章节 ⇒ 该章节不预告（不再靠自动推导补位）；整张表缺失 / 为空 ⇒
  * `TerritoryPreview.ts` 回退旧推导，老章节不会因为这次改造突然一格都不预告。
@@ -42,6 +43,14 @@ export interface ITerritoryPreviewRule {
     readonly target: number;
     /** 前置预告 id；`0` = 直接展示。 */
     readonly requireId: number;
+    /**
+     * 这一格上要站的**卡牌形象**（`pvpCard.id`，如 68011 = 水手菇）：`0` / 未配 = 不站人。
+     *
+     * 只对 `type = Cell` 有意义（整关披露没有「每格站谁」的语义）。2026-12-10 用户定案：
+     * 卡牌挂在**预告表**而不是地图站点上 —— 地图是编辑器产物、还要发布给策划服务端，
+     * 而「这一格长什么样」本来就是表现层的事。
+     */
+    readonly cardId: number;
 }
 
 /** 表可能出现的脏值：非整数一律当 `fallback`，不抛。 */
@@ -58,7 +67,8 @@ function readInt(value: unknown, fallback = 0): number {
  * - `previewType` 不是 1 / 2 ⇒ 丢这一行（别把未知类型当成关卡）；
  * - 同一个 `previewId` 出现多行 ⇒ **取首行**（后行忽略，与表「一行一条」的语义一致）；
  * - `requirePreviewId` 指向不存在的行 / 指向自己 ⇒ 按**直接展示**处理
- *   （「没填前置就直接展示」的延伸：配错了也宁可露出来，而不是整条静默消失）。
+ *   （「没填前置就直接展示」的延伸：配错了也宁可露出来，而不是整条静默消失）；
+ * - `previewCardId` 非正整数 ⇒ 当 0（这一格不站人），不影响别的行。
  *
  * 不在这里判「前置是否已满足」——那要读进度，是 `TerritoryPreview.ts` 的事。
  */
@@ -75,7 +85,14 @@ export function readTerritoryPreviewRules(input: unknown): ITerritoryPreviewRule
         if (id <= 0 || target <= 0) continue;
         if (type !== TERRITORY_PREVIEW_TYPE.Level && type !== TERRITORY_PREVIEW_TYPE.Cell) continue;
         if (byId.has(id)) continue;
-        byId.set(id, { id, type, target, requireId: Math.max(0, readInt(record.requirePreviewId)) });
+        byId.set(id, {
+            id,
+            type,
+            target,
+            requireId: Math.max(0, readInt(record.requirePreviewId)),
+            // 整关披露没有「这一格站谁」的语义 ⇒ 非地块类型一律 0，免得脏配置把卡牌挂到整关上。
+            cardId: type === TERRITORY_PREVIEW_TYPE.Cell ? Math.max(0, readInt(record.previewCardId)) : 0,
+        });
     }
     if (byId.size === 0) return [];
     const rules: ITerritoryPreviewRule[] = [];

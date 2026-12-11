@@ -8,6 +8,7 @@ import {
     spawnShakeScaleY,
 } from '../../core/hex/ShakePresentation';
 import { COMMON_THEME_COLORS } from './CommonTheme';
+import { LockBreakPlayer } from './LockBreak';
 
 const { ccclass, property } = _decorator;
 const TAB_ENABLED_TINT = COMMON_THEME_COLORS.white;
@@ -92,6 +93,8 @@ export class TabButton extends Component {
     private rdBinding: RdExprBinding | null = null;
     /** 最近一次 `setRedDot` 的原始值（`setEnabled` 翻转时用它恢复）。 */
     private rdCount: number | boolean | null | undefined = 0;
+    /** 解锁时「锁消失」的演出（见 `LockBreak`），只在这一格从锁着变成放开时起播。 */
+    private readonly lockBreak = new LockBreakPlayer();
     private onSelect: (() => void) | null = null;
     private isEnabled = true;
     private isSelected = false;
@@ -131,6 +134,9 @@ export class TabButton extends Component {
 
     /** 禁用时保留页签外观但压暗，并阻止宿主回调。 */
     setEnabled(enabled: boolean): void {
+        // 「锁本来是亮的、这一拍解开」⇒ 播一次锁消失；其余情况（首帧就是开着的、
+        // 反复渲染同一状态）不能演 —— 表每秒重算一次，条件写错就变成常驻闪光。
+        const lockWasVisible = !!this.lockIcon?.isValid && this.lockIcon.active;
         this.isEnabled = enabled;
         if (this.lockIcon) this.lockIcon.active = !enabled;
         const tint = this.isEnabled ? TAB_ENABLED_TINT : TAB_DISABLED_TINT;
@@ -138,6 +144,7 @@ export class TabButton extends Component {
         this.bg.color = tint;
         this.nameLabel.color = this.isEnabled ? (this.isSelected ? this.onLabelColor : this.offLabelColor) : tint;
         this.syncRedDotLock();
+        if (enabled && lockWasVisible) this.lockBreak.play(this.lockIcon);
     }
 
     /**
@@ -186,8 +193,9 @@ export class TabButton extends Component {
         this.hitElapsed = 0;
     }
 
-    /** 逐帧推进受击抖动；播完把缩放显式复位并停表（不靠曲线自己恒 1）。 */
+    /** 逐帧推进受击抖动与锁消失演出；播完把缩放显式复位并停表（不靠曲线自己恒 1）。 */
     update(dt: number): void {
+        this.lockBreak.update(dt);
         if (this.hitElapsed < 0) return;
         const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
         this.hitElapsed += step;

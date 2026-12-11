@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { readRefRows } from './helpers/ref-kvc';
-import { parseBattleHeroAttrs } from '../assets/script/app/battle/BattleStartModel';
-import { ZCCardType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import { normalizeBattleUnit, parseBattleHeroAttrs } from '../assets/script/app/battle/BattleStartModel';
+import { ZCAttackTrait, ZCCardType, ZCCombatEventType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import protobufRoot from '../assets/script/lib/protobuf/protoCompiledStatic';
 import { ZCGameModel } from '../assets/script/app/zcds/model/ZCGameModel';
 import type { ZCHexState, ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { configureZCMap, parseZCMap, ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
@@ -229,7 +230,7 @@ test('正式进战按席位应用主角的服务端属性，主角仍由主城�
     const units = ['enemy', 'self'].map((roleId, index) => ({
         campId: index + 1, roleId, serverId: 1, name: roleId, power: 1,
         avatarId: '', headFrameId: '', gradeId: 1, gradeScore: 1,
-        heroIds: [68001], artifactId: 1, artifactLevel: 1,
+        heroIds: [68001], captain: { heroId, level: 1 }, artifactId: 1, artifactLevel: 1,
         heroAttrs: parseBattleHeroAttrs([{ heroId, attrs: roleId === 'self' ? [
             { attrId: 'attack', value: '200' },
             { attrId: 'attack.addRate', value: '-25' },
@@ -276,4 +277,122 @@ test('主角皮肤收集倍率按席位注入，同一皮肤只计一次', () =>
     assert.ok(captainOf(state).maxHp > captainOf(state, ZCOwner.Enemy).maxHp);
     assert.equal(result.config.unitRates?.player?.[captainUnitId].attackRate, 1.03);
     assert.equal(result.config.unitRates?.enemy?.[captainUnitId], undefined);
+});
+
+test('协议未下发卡牌 1001 的席位不出主角，下发 1001 时按席位产出并完整闭环 skinId', () => {
+    const schema = protobufRoot.com.xkhy.tafang.cmd.CmdBattleUnitInfo;
+    const map3p = parseZCMap(JSON.parse(readFileSync('assets/resources/config/maps/tri_beginner.json', 'utf8')));
+    const base3p = { ...config, map: map3p };
+    const eightHeroes = [68001, 68002, 68005, 68030, 68033, 68021, 68012, 68004];
+    const decodeUnit = (packet: Record<string, unknown>) =>
+        normalizeBattleUnit(schema.decode(schema.encode(packet).finish()));
+
+    // 玩家无 1001（即使带 skinId/attrs[1001] 也不产出）；两机器人把 1001 放在 8 英雄+2001+2002 之后并带不同 skinId。
+    const playerUnit = decodeUnit({
+        showInfo: { roleId: 10371, serverId: 1, power: 536, name: '迟安布雷', img: 70001, headFrame: 100402, gradeId: 1001, gradeScore: 0 },
+        campId: 1, unitId: 1, unitType: 1, artifactId: 69001, artifactLevel: 1, wallLevel: 1,
+        skinId: 80001,
+        heroInfos: eightHeroes.map(heroId => ({ heroId, level: 4 })),
+        attrs: [{ heroId: 1001, attrs: [{ attrId: 'attack', value: '999' }] }],
+    });
+    const bot1Unit = decodeUnit({
+        showInfo: { roleId: 1, serverId: 0, power: 484, name: '空痕之德克', img: 70023, headFrame: 0, gradeId: 0, gradeScore: 0 },
+        campId: 2, unitId: 2, unitType: 2, artifactId: 0, artifactLevel: 0, wallLevel: 1,
+        skinId: 80001,
+        heroInfos: [
+            ...eightHeroes.map(heroId => ({ heroId, level: 3 })),
+            { heroId: 2001, level: 1 }, { heroId: 2002, level: 1 }, { heroId: 1001, level: 1 },
+        ],
+        attrs: [{ heroId: 1001, attrs: [{ attrId: 'attack.addRate', value: '1' }, { attrId: 'maxHp.addRate', value: '1' }] }],
+    });
+    const bot2Unit = decodeUnit({
+        showInfo: { roleId: 2, serverId: 0, power: 475, name: '夏之鵺炎', img: 70012, headFrame: 0, gradeId: 0, gradeScore: 0 },
+        campId: 3, unitId: 3, unitType: 2, artifactId: 0, artifactLevel: 0, wallLevel: 1,
+        skinId: 80002,
+        heroInfos: [
+            { heroId: 1001, level: 1 },
+            ...eightHeroes.map(heroId => ({ heroId, level: 3 })),
+            { heroId: 2001, level: 1 }, { heroId: 2002, level: 1 },
+        ],
+    });
+    assert.ok(playerUnit && bot1Unit && bot2Unit);
+    assert.equal(playerUnit.captain, undefined);
+    assert.deepEqual(playerUnit.heroIds, eightHeroes);
+    assert.deepEqual(bot1Unit.captain, { heroId: 1001, level: 1 });
+    assert.deepEqual(bot1Unit.heroIds, eightHeroes, '1001 拆出后不占 8 张英雄卡名额');
+    assert.deepEqual(bot2Unit.captain, { heroId: 1001, level: 1 });
+    assert.deepEqual(bot2Unit.heroIds, eightHeroes, '1001 排首位也不挤掉第 8 张英雄卡');
+
+    const battle = { battleId: 'tri-captain-gate', seed: '123', version: '1.0.1', units: [playerUnit, bot1Unit, bot2Unit] };
+    const built = buildZCClientCombatConfig(base3p, battle, '10371').config;
+    assert.deepEqual(built.ownerCaptains, {
+        player: { enabled: false },
+        enemy: { enabled: true, skinId: 80001 },
+        enemy2: { enabled: true, skinId: 80002 },
+    });
+
+    const { game, state } = setup(built);
+    game.tick(0.05);
+    assert.equal(state.units.some(unit => unit.captain && unit.owner === ZCOwner.Player), false, '无 1001 的玩家席位不能产出主角');
+    assert.equal(state.units.filter(unit => unit.captain).length, 2, '仅含 1001 的两个机器人席位产出主角');
+    assert.ok(captainOf(state, ZCOwner.Enemy));
+    assert.ok(captainOf(state, ZCOwner.Enemy2));
+    assert.equal(game.createRenderFrame().captainRespawns?.size ?? 0, 0);
+
+    // 皮肤战斗参数按席位生效（leadSkin: 80001 刺客守护 55/0.75，80002 重剑守护 55/1.1）
+    const enemyDef = game.effectiveDefinitionForUnit(ZCOwner.Enemy, '1001');
+    const enemy2Def = game.effectiveDefinitionForUnit(ZCOwner.Enemy2, '1001');
+    assert.equal(enemyDef.attackRange, 55);
+    assert.equal(enemyDef.attackInterval, 0.75);
+    assert.equal(enemy2Def.attackRange, 55);
+    assert.equal(enemy2Def.attackInterval, 1.1);
+    assert.equal(game.effectiveDefinitionForUnit(ZCOwner.Player, '1001').attack, 22, '无 1001 席位不应用服务端主角属性');
+});
+
+test('主角皮肤切远程普攻时，攻击方式与战斗音效同步跟随，未知 skinId 回落默认配置', () => {
+    const rangedSkill = config.attackSkills?.['30151'];
+    assert.ok(rangedSkill, 'pvpSkill 应含远程普攻 30151');
+    const customConfig: ZCMatchConfig = {
+        ...config,
+        ownerCaptains: {
+            player: { enabled: true, skinId: 80099 },
+            enemy: { enabled: true, skinId: 99999 },
+        },
+        captainSkins: {
+            ...config.captainSkins,
+            '80099': {
+                skinId: 80099,
+                name: '远程测试皮肤',
+                modelPath: 'skel/主角皮肤_刺客守护/gjsw',
+                attackSkillId: 30151,
+                attackProfile: {
+                    ...rangedSkill,
+                    empoweredEvery: undefined,
+                    empoweredSkillId: undefined,
+                    secondarySkillId: undefined,
+                    legacyEffectKeys: undefined,
+                },
+                attackRange: 700,
+                attackInterval: 0.75,
+                respawnHeadIcon: 'tx_03',
+            },
+        },
+    };
+    const { game, state } = setup(customConfig);
+    game.tick(0.05);
+    const playerCaptain = captainOf(state, ZCOwner.Player);
+    const enemyCaptain = captainOf(state, ZCOwner.Enemy);
+    const playerDef = game.effectiveDefinitionForUnit(ZCOwner.Player, '1001');
+    const enemyDef = game.effectiveDefinitionForUnit(ZCOwner.Enemy, '1001');
+    assert.equal(playerDef.attackRange, 700);
+    assert.equal(playerDef.attackInterval, 0.75);
+    assert.equal(playerDef.attackProfile.mode, ZCCombatEventType.Projectile);
+    assert.equal(playerDef.attackProfile.empoweredSkillId, undefined);
+    assert.deepEqual(game.attackInfoForUnit(playerCaptain.id), {
+        trait: ZCAttackTrait.Archer,
+        attackSkillId: 30151,
+        activeSkillIds: [],
+    });
+    assert.equal(enemyDef.attackRange, config.units.find(unit => unit.captain)!.attackRange);
+    assert.equal(game.attackInfoForUnit(enemyCaptain.id)?.trait, ZCAttackTrait.Warrior);
 });

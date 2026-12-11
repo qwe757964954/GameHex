@@ -3,13 +3,14 @@ import type { IZCBattleBuildingLevels, IZCBattleRates, IZCBattleWallIds, ZCBattl
 export type { IZCBattleRates } from '../../battle/BattleStartModel';
 import {
     getAllUnitDefinitions, getBondRules, getCounterRules, getEnemyDeck, getPlayerDeck,
+    getZCCaptainSkins,
     getZCMineIncomes,
     getZCAttackSkills,
     getZCTowerDefinitions,
     type ZCAttackProfile,
     ZCBondRule, ZCCounterRule, ZCDeckCard, ZCUnitDefinition,
 } from './ZCCombatCatalog';
-import type { ZCTowerDefinition } from './ZCPvpConfigCompiler';
+import type { ZCCaptainSkinDefinition, ZCTowerDefinition } from './ZCPvpConfigCompiler';
 import { getPvpRuntimeRules, getZCLegacySkillEffectConfig, ZCRuntimeRules } from './ZCGameRuntimeConfig';
 import type { ZCLegacySkillEffectConfig } from './ZCLegacySkillEffect';
 import {
@@ -128,6 +129,11 @@ export interface IZCWallSkills {
     readonly reflectDamagePct: number;
 }
 
+export interface IZCOwnerCaptainConfig {
+    readonly enabled: boolean;
+    readonly skinId?: number;
+}
+
 export interface ZCMatchConfig {
     map: ZCMatchMap;
     rules: Readonly<ZCRuntimeRules>;
@@ -155,6 +161,10 @@ export interface ZCMatchConfig {
     units: readonly ZCUnitDefinition[];
     /** 仅在正式对局入口启用，从主角行 soilderAddTime 冻结。*/
     captainSpawnSeconds?: number;
+    /** 按席位冻结的主角开关与皮肤（`heroInfos` 含 1001 才启用，`skinId` 来自 `CmdBattleUnitInfo.skinId`）。缺省表示离线局全席启用默认外观。 */
+    ownerCaptains?: Readonly<Partial<Record<ZCOwner, IZCOwnerCaptainConfig>>>;
+    /** 主角皮肤表（`leadSkin`）；随对局冻结，战斗期不回读全局表。 */
+    captainSkins?: Readonly<Record<string, ZCCaptainSkinDefinition>>;
     bonds: readonly ZCBondRule[];
     counters: readonly ZCCounterRule[];
     tiles: Readonly<Record<ZCPvpTileType, ZCPvpTileConfig>>;
@@ -166,12 +176,12 @@ export interface ZCMatchConfig {
     ownerRates?: Readonly<Partial<Record<ZCOwner, IZCBattleRates>>>;
     aiArtifactIds?: Readonly<Partial<Record<ZCOwner, number>>>;
     /**
-     * 本方本局携带的神器 id（服务端 `CmdBattleUnitInfo.artifactId`，`artifactLevel > 0` 才算真携带）。
+     * 本方本局携带的神器 id（服务端 `CmdBattleUnitInfo.artifactId`；解锁条件由后端判定，客户端只看是否 > 0）。
      *
      * 三态，不能合并：
-     * - `undefined`：这一局没有服务端席位数据（单机 / 自选地图）⇒ **不参与**判定，神器按钮仍只看 `open` 表；
-     * - `0`：服务端明确说没带 ⇒ `open` 已解锁也不显示按钮；
-     * - `> 0`：服务端授权本局可用（是否放行还要看客户端有没有实现这件神器的效果）。
+     * - `undefined`：这一局没有服务端席位数据（单机 / 自选地图）⇒ 默认显示；
+     * - `0`：服务端未下发神器（`artifactId <= 0`）⇒ 隐藏按钮；
+     * - `> 0`：服务端已下发神器 ⇒ 显示按钮。
      */
     playerArtifactId?: number;
     /** 逐单位倍率，按席位和运行时 unitId 冻结。*/
@@ -262,6 +272,7 @@ export function createZCMatchConfig(map: ZCMatchMap): ZCMatchConfig {
         mineIncomes: getZCMineIncomes(),
         towerDefinitions: getZCTowerDefinitions(),
         attackSkills: getZCAttackSkills(),
+        captainSkins: getZCCaptainSkins(),
         configHash: adapters.configHash,
     };
 }

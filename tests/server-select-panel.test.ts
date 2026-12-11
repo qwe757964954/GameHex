@@ -28,7 +28,7 @@
 //    `TS1259`、`import.meta` 会报 `TS1343`（既有 274 条同类噪声就是这么来的）。
 //    写成命名导入 + cwd 相对路径 ⇒ 本文件对全量 `tsc` **零新增**。
 import * as assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as path from 'node:path';
 import { assetPath } from './helpers/asset-paths';
@@ -47,10 +47,18 @@ const ART = {
     panelBg: 'c060d11a',
     /** login/login_title */
     titleBg: '1c600b0a',
-    /** login/login_close —— 60×60，中心橙 rgb(229,104,60)（= login/公用_按钮_关闭01 同字节） */
-    close: '6bf70f3d',
-    /** login/server_row —— 条目底九宫 407×103，九宫 25/28/101/104，中间 rgb(236,218,188)（= itemdetail/id_row_bg 同字节） */
-    rowBg: '848bfa6b',
+    /** common/ui/close/btn_close_red —— 公共红色圆形关闭钮 92×91 */
+    close: '25830478',
+    /** login/login_server_row —— 选服未选中条目底九宫 160×96，九宫 36/36/30/30 */
+    rowBg: '643a528e',
+    /** login/login_server_row_selected —— 选服选中金框条目底九宫 160×96，九宫 36/36/30/30 */
+    rowSelected: '5b8d148f',
+    /** login/login_server_row_disabled —— 选服维护置灰条目底九宫 160×96，九宫 36/36/30/30 */
+    rowDisabled: 'ac069b0e',
+    /** login/login_server_dot —— 选服状态圆点 64×64 */
+    dot: 'b68c2d6b',
+    /** login/login_server_check —— 选服选中金色对勾 88×72 */
+    check: '2277d106',
     /** 内置白图（用于画纯色遮罩） */
     white: '7d8f9b89',
 } as const;
@@ -181,20 +189,42 @@ test('选服弹窗复用登录木质框与标题，保留列表尺寸', () => {
     assert.equal(findComp(objects, titleBg, 'cc.Sprite')!._sizeMode, 0);
 
     const closeBtn = nodeByName(objects, 'CloseBtn');
-    assert.equal(sfPrefix(objects, closeBtn), ART.close, 'CloseBtn 应是 login/login_close');
-    assert.deepEqual(sizeOf(objects, closeBtn), { width: 72, height: 65 }, '按原图 84×76 等比缩到 72×65');
+    assert.equal(sfPrefix(objects, closeBtn), ART.close, 'CloseBtn 应复用 common/ui/close/btn_close_red');
+    assert.deepEqual(sizeOf(objects, closeBtn), { width: 84, height: 83 }, '按原图 92×91 等比缩到 84×83');
     assert.equal(findComp(objects, closeBtn, 'cc.Sprite')!._sizeMode, 0);
+    assert.equal(findComp(objects, closeBtn, 'cc.Sprite')!._isTrimmedMode, false);
+
+    // 旧选服资源与过期 login-slices.json 已清理
+    for (const obsolete of [
+        'login_close.png',
+        'login-slices.json',
+        'server_row.png',
+        'server_row_selected.png',
+        'server_row_disabled.png',
+        'server_dot.png',
+        'server_check.png',
+    ]) {
+        assert.equal(
+            existsSync(path.join(ROOT, 'assets/resources/image/login', obsolete)),
+            false,
+            `旧资源 ${obsolete} 应已清理`,
+        );
+    }
 });
 
-test('Title：文案「选择服务器」+ 暖白字色', () => {
+test('Title：文案「选择服务器」+ 暖白字色 + 雅黑加粗描边', () => {
     const objects = loadPrefab('ServerSelectPanel.prefab');
     const title = nodeByName(objects, 'Title');
     const label = findComp(objects, title, 'cc.Label');
     assert.ok(label, 'Title 上没有 cc.Label');
     assert.equal(label!._string, '选择服务器');
+    assert.equal(label!._fontFamily, 'Microsoft YaHei');
     assert.equal(label!._fontSize, 37);
+    assert.equal(label!._isBold, true);
+    assert.equal(label!._enableOutline, true);
+    assert.equal(label!._outlineWidth, 2);
     const [r, g, b] = [label!._color.r, label!._color.g, label!._color.b];
-    assert.ok(r > 200 && g > 200 && b > 150, `标题应压暖白（实测 255,246,196），实际 ${r},${g},${b}`);
+    assert.ok(r > 200 && g > 200 && b > 150, `标题应压暖白（实测 255,248,214），实际 ${r},${g},${b}`);
     assert.equal(label!._overflow, 2, 'overflow 应是 SHRINK(2)，防长文案溢出标题条');
 });
 
@@ -288,7 +318,7 @@ test('content：540×92 anchor(0.5,1) 且【不挂 cc.Widget】（Widget 会回�
     );
 });
 
-test('几何：表头/列表/提示落在底板内，标题条骑上沿、关闭按钮外挑 6px 的设计保持不变', () => {
+test('几何：表头/列表/提示落在底板内，标题条骑上沿、红色关闭按钮压右上角', () => {
     const objects = loadPrefab('ServerSelectPanel.prefab');
     const root = objects[1];
     const rootRect = worldRect(objects, root, null);
@@ -317,13 +347,13 @@ test('几何：表头/列表/提示落在底板内，标题条骑上沿、关闭
         'PanelBg 与根等宽 ⇒ 越界判据失效',
     );
 
-    // 标题条上下各露 58，关闭按钮右缘外挑 6、上缘贴着标题条下沿
+    // 标题条上下各露 58，红色关闭按钮右缘外挑 19、压住面板右上角
     const titleRect = worldRect(objects, nodeByName(objects, 'TitleBg'), rootRect);
     assert.equal(titleRect.top - panelRect.top, 58, '标题条上露 58');
     assert.equal(panelRect.top - titleRect.bottom, 58, '标题条下压面板 58');
     const closeRect = worldRect(objects, nodeByName(objects, 'CloseBtn'), rootRect);
-    assert.equal(closeRect.right - panelRect.right, 6, '关闭按钮右缘按设计外挑 6px');
-    assert.ok(closeRect.top < titleRect.top && closeRect.top > panelRect.top, '关闭按钮压在标题条右下角');
+    assert.equal(closeRect.right - panelRect.right, 19, '关闭按钮右缘按效果图外挑 19px');
+    assert.ok(closeRect.top < titleRect.top && closeRect.top > panelRect.top, '关闭按钮压在面板右上角');
 });
 
 test('表头与底部提示：全部服务器 / 共 N 组 / 选择后自动返回登录', () => {
@@ -335,16 +365,20 @@ test('表头与底部提示：全部服务器 / 共 N 组 / 选择后自动返�
 
     const title = findComp(objects, nodeByName(objects, 'ListTitle'), 'cc.Label')!;
     assert.equal(title._string, '全部服务器');
+    assert.equal(title._fontFamily, 'Microsoft YaHei');
+    assert.equal(title._isBold, true);
     assert.equal(title._horizontalAlign, 0, '表头左侧贴列表左边');
     assert.equal(title._fontSize, 24);
 
     const count = findComp(objects, nodeByName(objects, 'ListCount'), 'cc.Label')!;
     assert.equal(count._string, '共 0 组', '出厂 0 组，onOpen 按真实条数重写');
+    assert.equal(count._fontFamily, 'Microsoft YaHei');
     assert.equal(count._horizontalAlign, 2, '数量右对齐');
     assert.equal(count._fontSize, 20);
 
     const hint = findComp(objects, nodeByName(objects, 'Hint'), 'cc.Label')!;
     assert.equal(hint._string, '选择后自动返回登录');
+    assert.equal(hint._fontFamily, 'Microsoft YaHei');
     assert.equal(hint._horizontalAlign, 1, '底部提示居中');
     assert.equal(hint._fontSize, 20);
 });
@@ -372,23 +406,52 @@ test('ServerSelectItem 结构：540×92 底图 + 左名右状态 + 上次登录�
     assert.deepEqual(childNames(objects, root), ['Background', 'NameLabel', 'RecentLabel', 'StatusLabel', 'StatusDot', 'SelectedMark']);
 
     const bg = nodeByName(objects, 'Background');
-    assert.equal(sfPrefix(objects, bg), ART.rowBg, '条目底应是 id_row_bg');
+    assert.equal(sfPrefix(objects, bg), ART.rowSelected, '条目编辑器默认底图应为新版选中金框 login_server_row_selected');
     assert.equal(findComp(objects, bg, 'cc.Sprite')!._type, 1, '九宫图必须 SLICED(1)');
     assert.equal(findComp(objects, bg, 'cc.Sprite')!._sizeMode, 0);
+    assert.equal(findComp(objects, bg, 'cc.Sprite')!._isTrimmedMode, false);
+
+    const dot = nodeByName(objects, 'StatusDot');
+    assert.equal(sfPrefix(objects, dot), ART.dot, '状态点应是新版 login_server_dot');
+    assert.deepEqual(sizeOf(objects, dot), { width: 34, height: 34 });
+    assert.equal(dot._lpos.x, -234);
+
+    const mark = nodeByName(objects, 'SelectedMark');
+    assert.equal(sfPrefix(objects, mark), ART.check, '选中对勾应使用新版金色 login_server_check');
+    assert.deepEqual(sizeOf(objects, mark), { width: 46, height: 38 });
+    assert.equal(mark._lpos.x, 228);
+
+    // 所有节点与组件均具备完整 PrefabInfo/CompPrefabInfo，无白字野节点
+    for (const obj of objects) {
+        if (obj.__type__ === 'cc.Node') {
+            assert.ok(obj._prefab && typeof obj._prefab.__id__ === 'number', `${obj._name} 缺少 PrefabInfo`);
+            const info = objects[obj._prefab.__id__];
+            assert.deepEqual(info.asset, { __id__: 0 }, `${obj._name} 的 PrefabInfo.asset 必须指向本 prefab`);
+            assert.equal(info.fileId.length, 22, `${obj._name} 的 fileId 应为 22 位`);
+        }
+    }
 
     // 名字：左对齐 —— anchor(0,0.5) 且 lpos.x = -205（左端贴底图左边）
     const name = nodeByName(objects, 'NameLabel');
     assert.deepEqual(anchorOf(objects, name), { x: 0, y: 0.5 });
     assert.equal(name._lpos.x, -205);
     assert.deepEqual(sizeOf(objects, name), { width: 270, height: 34 });
-    assert.equal(findComp(objects, name, 'cc.Label')!._horizontalAlign, 0, '名字应左对齐');
+    const nameLabel = findComp(objects, name, 'cc.Label')!;
+    assert.equal(nameLabel._horizontalAlign, 0, '名字应左对齐');
+    assert.equal(nameLabel._fontFamily, 'Microsoft YaHei');
+    assert.equal(nameLabel._isBold, true);
+    assert.equal(nameLabel._enableOutline, true);
 
     // 状态：右对齐 —— anchor(1,0.5) 且 lpos.x = 190
     const status = nodeByName(objects, 'StatusLabel');
     assert.deepEqual(anchorOf(objects, status), { x: 1, y: 0.5 });
     assert.equal(status._lpos.x, 190);
     assert.deepEqual(sizeOf(objects, status), { width: 120, height: 34 });
-    assert.equal(findComp(objects, status, 'cc.Label')!._horizontalAlign, 2, '状态应右对齐');
+    const statusLabel = findComp(objects, status, 'cc.Label')!;
+    assert.equal(statusLabel._horizontalAlign, 2, '状态应右对齐');
+    assert.equal(statusLabel._fontFamily, 'Microsoft YaHei');
+    assert.equal(statusLabel._isBold, true);
+    assert.equal(statusLabel._enableOutline, true);
 
     // 上次登录：名字下方第二行，默认隐藏
     const recent = nodeByName(objects, 'RecentLabel');
@@ -416,6 +479,11 @@ test('ServerSelectItem 脚本：Sprite / Label / Button 引用形态正确', () 
         assert.equal(target.__type__, type, `${field} 应指向 ${type}，实际 ${target.__type__}`);
         assert.equal(objects[target.node.__id__]._name, nodeName, `${field} 绑错节点`);
     }
+
+    // 三态底图引用均指向新版 login_server_row*
+    assert.equal(String(script!.normalFrame?.__uuid__ ?? '').slice(0, 8), ART.rowBg, 'normalFrame 应绑定 login_server_row');
+    assert.equal(String(script!.selectedFrame?.__uuid__ ?? '').slice(0, 8), ART.rowSelected, 'selectedFrame 应绑定 login_server_row_selected');
+    assert.equal(String(script!.disabledFrame?.__uuid__ ?? '').slice(0, 8), ART.rowDisabled, 'disabledFrame 应绑定 login_server_row_disabled');
 
     // Button 是组件引用（不是 Node），维护态靠它 interactable=false
     const button = objects[script!.button.__id__];

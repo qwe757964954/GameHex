@@ -6,6 +6,7 @@ import ts from 'typescript';
 import { ControllerBase, type IControllerResources } from '../assets/script/framework/controller/ControllerBase';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
+import { AdventureEvent } from '../assets/script/app/adventure/application/AdventureEvents';
 import { TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import { StoreController } from '../assets/script/app/store/StoreController';
 import { StoreEvent } from '../assets/script/app/store/StoreEvents';
@@ -43,6 +44,12 @@ function fixture() {
         selectBag() {} async showBag() {} async finishDecompose() {}
         /** 左侧导航功能锁（组合层读 `open` 表后灌进来），页面只负责落锁态。 */
         applyNavLocks() {}
+    }
+    class AdventurePage {
+        appliedLocks: ReadonlyMap<string, { locked: boolean; tip: string }> | null = null;
+        applyFeatureLocks(locks: ReadonlyMap<string, { locked: boolean; tip: string }>) {
+            this.appliedLocks = locks;
+        }
     }
     class LeagueTabPage {}
     class MainPage {}
@@ -110,8 +117,10 @@ function fixture() {
         RequestGuard: { NetRequestStatus: RequestGuardStatus, toCount, toIdString },
         TerritoryEvents: { TerritoryViewEvent },
         StorePage: { StorePage }, CardLineupPage: { CardLineupPage }, RolePage: { RolePage },
-        // 挑战页（组合层 mountAdventure）：桩类只用来让 `getComponent(AdventurePage)` 不抛。
-        AdventurePage: { AdventurePage: class AdventurePage {} },
+        // 挑战页（组合层 mountAdventure）：桩类供 `getComponent(AdventurePage)` 与锁态断言使用。
+        AdventureEvents: { AdventureEvent },
+        AdventurePage: { AdventurePage },
+        StaminaHarvestPage: { StaminaHarvestPage: popupStub('StaminaHarvestPage') },
         LeagueTabPage: { LeagueTabPage }, MainPage: { MainPage }, MainTerritoryMap: { MainTerritoryMap },
         StoreController: { StoreController }, CardLineupController: { CardLineupController },
         RoleController: { RoleController }, LeagueTabController: { LeagueTabController },
@@ -166,8 +175,8 @@ function fixture() {
         CacheMgr: { CacheMgr: { instance: { setEventUpdate() {}, removeEventUpdate() {} } } },
         MainFeatureKeys: {
             ROLE_NAV_FEATURE_URL: {},
-            // 挑战页五张卡片的表 url（顺序即 prefab 卡片顺序）；桩给空表，组合层就不去判锁。
-            ADVENTURE_CARD_FEATURE_URLS: [],
+            FEATURE_URL: { Stamina: 'FeatureStamina' },
+            ADVENTURE_CARD_FEATURE_URLS: ['FeatureStamina'],
             FEATURE_LOCKED_TIP: '功能暂未解锁',
         },
         FeatureUnlock: {
@@ -182,6 +191,8 @@ function fixture() {
         MainFeatureAccess: {
             // 章节-关卡换算表：桩返回 null 即「表没热」，提示保持原格式。
             featureLevelStageLookup: () => null,
+            queryFeatureLocksSync: () => new Map([['FeatureStamina', { locked: false, tip: '' }]]),
+            queryFeatureLockSync: () => ({ locked: false, tip: '' }),
             featurePlayerState: () => ({
                 hasRole: false, roleLevel: 0, createdDays: 0, rechargeCount: 0, firstRechargeId: 0,
                 firstRechargeNextExists: false, audit: false, guardExists: false, lotteryOpenIds: [],
@@ -228,7 +239,7 @@ function fixture() {
         },
     }, () => {});
     return {
-        bind, failAfterCard, StorePage, CardLineupPage, RolePage,
+        bind, failAfterCard, StorePage, CardLineupPage, RolePage, AdventurePage,
         pendingRoles, destroyedViews, removedCallers, contextRemovedCallers, storeCallers, roleCallers, openedPopups, pendingTips,
         get purchases() { return purchases; },
         get loads() { return loads; },
@@ -380,6 +391,24 @@ test('role popups no longer receive callback closures and role gem dialog cancel
         await tick();
         assert.equal(closedOnLateOpen, 1, '取消后迟到的 CommonTips 应被关闭');
         assert.equal(res, null);
+    } finally {
+        binding.dispose();
+    }
+});
+
+test('挑战页组合层直接消费不带 this 的入口事件，释放后不再响应', async () => {
+    const f = fixture(), page = new f.AdventurePage(), binding = f.bind(page);
+    try {
+        binding.start();
+        assert.equal(page.appliedLocks?.get('FeatureStamina')?.locked, false);
+        EventMgr.instance.emit(AdventureEvent.SelectEntry, 'FeatureStamina');
+        await tick();
+        assert.equal(f.openedPopups.length, 1);
+        assert.equal(f.openedPopups[0].kind, 'StaminaHarvestPage');
+        binding.dispose();
+        EventMgr.instance.emit(AdventureEvent.SelectEntry, 'FeatureStamina');
+        await tick();
+        assert.equal(f.openedPopups.length, 1, '释放后不再响应挑战入口事件');
     } finally {
         binding.dispose();
     }

@@ -7,6 +7,7 @@ import { TerritoryUiEvent, TerritoryIntent } from '../application/TerritoryEvent
 import { TERRITORY_TEXTS } from '../application/TerritoryTexts';
 import { RewardItemView, type IRewardItemData } from '../../common/RewardItemView';
 import { VirtualScrollView } from '../../../vscrollview/VScrollView';
+import type { ITerritoryChapterChest } from '../model/TerritoryTreasureChests';
 
 const { ccclass, property } = _decorator;
 
@@ -14,10 +15,10 @@ const { ccclass, property } = _decorator;
 export interface IBigMapPlayerLevelContent {
     /** 标题木牌：据点名（服务端暂不下发对手昵称，见 `TerritoryModel.playerStageContent`）。 */
     readonly title: string;
-    /** 第一条占领奖励的文案（如「获得 1 个卡牌宝箱」）。空串 = 整条隐藏。 */
-    readonly chestText: string;
-    /** 第二条占领奖励的图标格（最多 3 个）。 */
-    readonly rewards: readonly IRewardItemData[];
+    /** 「据点描述」：`levelInfo.idleDesc`（如「战胜对手获得宝箱」）。空串 = 整行隐藏。 */
+    readonly description: string;
+    /** 「战斗奖励」：本章可能掉落的宝箱（图标 + 格下方宝箱名）。 */
+    readonly chests: readonly ITerritoryChapterChest[];
     /** 「侦查」按钮的**体力**消耗；`<= 0` 不显示费用角标。 */
     readonly scoutCost: number;
     /** 「开始战斗」按钮的**体力**消耗；`<= 0` 不显示费用角标。 */
@@ -80,8 +81,8 @@ export class BigMapPlayerLevelPanel extends PopupBase {
     /** 上一次渲染的内容。 */
     private lastContent: IBigMapPlayerLevelContent | null = null;
 
-    /** 本趟的奖励（`renderItemFn` 按下标现取）。 */
-    private rewards: readonly IRewardItemData[] = [];
+    /** 本趟的宝箱（`renderItemFn` 按下标现取）。 */
+    private chests: readonly ITerritoryChapterChest[] = [];
 
     protected onInit(): void {
         this.dropList.renderItemFn = this.renderReward;
@@ -104,9 +105,24 @@ export class BigMapPlayerLevelPanel extends PopupBase {
         if (costIcon !== null) this.setCostIcon(costIcon);
     }
 
-    /** 单格渲染 —— 走公共 `RewardItemView`（不带概率）。 */
+    /**
+     * 单格渲染 —— 走公共 `RewardItemView`，**宝箱格不带数量**：
+     * 图标用 `cardBoxIconName`、格下方那行（原本写概率）写宝箱名。
+     *
+     * `resId` 故意给 `0`：宝箱 id 不是道具 id，点击不该弹「未知物品」详情
+     * （`RewardItemView.onClick` 对 `resId <= 0` 直接返回）。
+     */
     private readonly renderReward = (item: Node, index: number): void => {
-        item.getComponent(RewardItemView).render(this.rewards[index]);
+        const chest = this.chests[index];
+        if (!chest) return;
+        const data: IRewardItemData = {
+            resId: 0,
+            amount: 0,
+            iconPath: chest.iconPath,
+            quality: chest.quality,
+            rateText: chest.name,
+        };
+        item.getComponent(RewardItemView).render(data);
     };
 
     /** 费用角标的货币图标（两个按钮共用同一张，内容是体力）。 */
@@ -121,11 +137,11 @@ export class BigMapPlayerLevelPanel extends PopupBase {
     /** 面板已开时换内容或由 onOpen 填充（幂等）。 */
     applyContent(content: IBigMapPlayerLevelContent): void {
         this.titleLabel.string = content.title;
-        this.chestLabel.string = content.chestText;
-        this.chestLabel.node.active = content.chestText !== '';
+        this.chestLabel.string = content.description;
+        this.chestLabel.node.active = content.description !== '';
 
-        this.rewards = content.rewards;
-        this.dropList.setTotalCount(content.rewards.length);
+        this.chests = content.chests;
+        this.dropList.setTotalCount(content.chests.length);
 
         this.scoutLabel.string = TERRITORY_TEXTS.asyncPlayerScout;
         this.scoutButton.interactable = true;

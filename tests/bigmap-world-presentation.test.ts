@@ -130,13 +130,10 @@ test('建筑图标宽度按蓝湖「大地图3」原稿：城池 235 / 基地 14
  * 会把 prefab 里 `Badge` 预置的底图一起清掉（同时 `badgeBackground` 又在 `!plate` 时画到别处），
  * 界面上就是「光秃秃的名字」。⇒ 必须只在有图时才覆盖。
  */
-test('名条底板取不到时不许清空预置底图，也不能让手画兜底和贴图同时出现', () => {
+test('名条底板取不到时不许清空预置底图，且不再保留手画矢量兜底', () => {
     const source = readFileSync('assets/script/app/bigmap/view/BigMapWorldMarker.ts', 'utf8');
-    // 旧写法 `enabled = !plate` 会在「没贴图但有预置图」时又画一层手画底板，两层叠在一起。
-    assert.ok(!/this\.badgeBackground\.enabled = !plate;/.test(source), '手画兜底不能只看 plate');
     assert.ok(/if \(plate\) \{\s*this\.badge\.spriteFrame = plate;/.test(source), '底板必须条件赋值');
-    assert.ok(/this\.badgeBackground\.enabled = !plate && !this\.badge\.spriteFrame;/.test(source),
-        '手画兜底要同时看「没贴图」和「没预置图」，否则会和贴图叠在一起');
+    assert.doesNotMatch(source, /badgeBackground|paintMapMarkerBadge/, '不再保留手画矢量底板兜底');
     assert.ok(/plate\.rect\.width \|\| plate\.originalSize\.width/.test(source),
         'rect 为 0（图集未就绪）时要退回 originalSize，否则名条被设成 0 尺寸');
 });

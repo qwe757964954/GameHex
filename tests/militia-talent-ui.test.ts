@@ -12,6 +12,8 @@ const PREFAB = {
     page: assetPath('ui/Role/TabMilitiaTalent.prefab'),
     item: assetPath('ui/Role/MilitiaTalentItem.prefab'),
     overview: assetPath('ui/Role/MilitiaTalentOverview.prefab'),
+    attrItem: assetPath('ui/Role/MilitiaAttrItem.prefab.meta'),
+    descItem: assetPath('ui/Role/MilitiaTalentDescItem.prefab.meta'),
     resBar: assetPath('ui/common/ResBar.prefab'),
     card: assetPath('ui/card/CardUpgrade.prefab'),
 } as const;
@@ -19,6 +21,12 @@ const PREFAB = {
 /** 美术真源：`.png.meta` 的 uuid（`spriteFrame` 子资源 = `<uuid>@f9941`）。 */
 const ART = {
     white: assetPath('image/common/white.png.meta'),
+    talentBackground: assetPath('image/militia/talent-background.png.meta'),
+    talentWater: assetPath('image/militia/talent-background-blue.png.meta'),
+    talentAttributes: assetPath('image/militia/talent-attributes.png.meta'),
+    talentNode: assetPath('image/militia/talent-node.png.meta'),
+    talentCallout: assetPath('image/militia/talent-callout.png.meta'),
+    talentDetail: assetPath('image/militia/talent-detail.png.meta'),
 } as const;
 
 const UI_2D = 33554432;
@@ -138,9 +146,10 @@ test('ResBar.prefab：每格底图与加号真的绑了图（zjm_huobi_bg / 公�
 test('天赋页全屏展示天赋树，底部与卡牌详情共用导航图和按钮尺寸', () => {
     const page = prefabOf(PREFAB.page);
     const card = prefabOf(PREFAB.card);
-    assert.deepEqual(childNames(page, byName(page, 'TabMilitiaTalent')), ['Bg', 'List', 'MenuBar']);
+    assert.deepEqual(childNames(page, byName(page, 'TabMilitiaTalent')), ['Bg', 'List', 'MenuBar', 'AttrBtn', 'DetailOverlay']);
+    assert.equal(spriteUuid(page, byName(page, 'Bg')), metaUuid(ART.talentBackground));
     const list = byName(page, 'List');
-    assert.deepEqual(childNames(page, list), ['Water', 'WaterPatternClip', 'Content', 'TalentDetail']);
+    assert.deepEqual(childNames(page, list), ['Water', 'WaterPatternClip', 'Content']);
     const bounds = compOf(page, list, 'cc.Widget');
     assert.equal(bounds._alignFlags, 45);
     assert.equal(bounds._top, 0);
@@ -161,7 +170,15 @@ test('天赋页全屏展示天赋树，底部与卡牌详情共用导航图和�
     assert.equal(compOf(page, byName(page, 'LevelTabLabel'), 'cc.Label')._string, '天赋');
     const component = page.find(entry => entry?.levelButton && entry.water)!;
     assert.equal(page[component.levelButton.__id__], compOf(page, byName(page, 'LevelTab'), 'cc.Button'));
-    assert.equal(page[component.water.__id__], compOf(page, byName(page, 'Water'), 'cc.Graphics'));
+    const attr = byName(page, 'AttrBtn');
+    assert.equal(page[component.attrButton.__id__], compOf(page, attr, 'cc.Button'));
+    assert.equal(spriteUuid(page, childOf(page, attr, 'Icon')!), metaUuid(ART.talentAttributes));
+    assert.equal(compOf(page, attr, 'cc.Widget')._left, 18);
+    assert.equal(compOf(page, attr, 'cc.Widget')._top, 150);
+    assert.equal(page[component.skinButton.__id__], compOf(page, byName(page, 'SkinTab'), 'cc.Button'));
+    const water = byName(page, 'Water');
+    assert.equal(page[component.water.__id__], compOf(page, water, 'cc.UITransform'));
+    assert.equal(spriteUuid(page, water), metaUuid(ART.talentWater));
     assert.equal(page[component.backButton.__id__], compOf(page, byName(page, 'BtnBack'), 'cc.Button'));
     const clip = byName(page, 'WaterPatternClip');
     const pattern = childOf(page, clip, 'WaterGearPattern')!;
@@ -175,11 +192,15 @@ test('天赋页全屏展示天赋树，底部与卡牌详情共用导航图和�
 
 test('天赋行绑定扁平轨道、分支节点和状态部件', () => {
     const item = prefabOf(PREFAB.item);
+    assert.equal(compOf(item, byName(item, 'NodeIcon'), 'cc.Button')._enabled, false, '图标点击交给虚拟列表行');
     for (const name of ['BarBg', 'BarFg', 'RailInner', 'UpperRail', 'BranchLink', 'BranchRailInner']) {
         assert.equal(spriteUuid(item, byName(item, name)), metaUuid(ART.white));
         assert.equal(compOf(item, byName(item, name), 'cc.Sprite')._type, 0);
     }
     const view = item.find(entry => entry?.barForeground && entry.branchFrame)!;
+    assert.equal(spriteUuid(item, byName(item, 'Frame')), metaUuid(ART.talentNode));
+    assert.equal(spriteUuid(item, byName(item, 'BranchFrame')), metaUuid(ART.talentNode));
+    assert.equal(spriteUuid(item, item[view.plate.__id__]), metaUuid(ART.talentCallout));
     for (const [field, name] of [
         ['barForeground', 'BarFg'], ['branch', 'Branch'], ['mainHighlight', 'Glow'], ['branchHighlight', 'BranchHighlight'], ['lock', 'Lock'],
     ]) {
@@ -190,7 +211,6 @@ test('天赋行绑定扁平轨道、分支节点和状态部件', () => {
 
 test('升级后水位从旧行抬升，到达新行才提交解锁显示，滚动时跟随等级行', () => {
     let time = 1000;
-    const fills: number[] = [];
     const renders: number[] = [];
     const { exports, unresolved } = loadTsModule<{ MilitiaTalentPage: new () => Obj }>(
         'assets/script/app/role/MilitiaTalentPage.ts',
@@ -202,7 +222,7 @@ test('升级后水位从旧行抬升，到达新行才提交解锁显示，滚�
                 '/VScrollView': {}, '/FW': {}, '/RefUtil': {}, '/ItemDetailArtLoader': {},
                 '/RoleArtLoader': {}, '/MilitiaRepository': {}, '/MilitiaTalentOverviewPage': {},
                 '/RoleTexts': {}, '/MilitiaTalentItem': {}, '/MilitiaTalentCostItem': {},
-                '/MilitiaTypes': {}, '/TableNames': {}, '/RequestGuard': {},
+                '/MilitiaTypes': {}, '/TableNames': {}, '/RequestGuard': {}, '/EventMgr': {}, '/RoleSkinEvents': {},
             },
         },
     );
@@ -213,11 +233,6 @@ test('升级后水位从旧行抬升，到达新行才提交解锁显示，滚�
         headerSpacing: 0, itemHeight: 172, spacing: 0, content: { position: { y: 0 } },
         refreshList: (count: number) => renders.push(count),
     };
-    page.water = {
-        clear: () => fills.length = 0,
-        rect: (_x: number, _y: number, _w: number, height: number) => fills.push(height),
-        fill() {}, ellipse() {},
-    };
     const transform = () => ({
         width: 0,
         height: 0,
@@ -227,16 +242,19 @@ test('升级后水位从旧行抬升，到达新行才提交解锁显示，滚�
         },
         node: {
             active: false,
-            x: 0,
-            y: 0,
+            position: { x: 0, y: 0 },
             setPosition(x: number, y: number) {
-                this.x = x;
-                this.y = y;
+                this.position.x = x;
+                this.position.y = y;
             },
         },
     });
     const clip = transform();
     const pattern = transform();
+    const water = transform();
+    const waterDepth = () => page.viewport.height + water.node.position.y;
+    page.water = water;
+    page.waterArtAspect = 1031 / 720;
     page.waterPatternClip = clip;
     page.patternTransform = pattern;
     page.patternTileWidth = 320;
@@ -248,35 +266,45 @@ test('升级后水位从旧行抬升，到达新行才提交解锁显示，滚�
     page.pendingSnapshot = { cells: [1, 2, 3], redDot: 0 };
 
     page.renderWaterAndDetail();
-    const previousHeight = fills[0];
+    const previousHeight = waterDepth();
+    assert.equal(water.node.active, true);
+    assert.equal(water.width, 720);
+    assert.equal(water.height, 1031);
     assert.equal(clip.node.active, true);
     assert.ok(clip.height < previousHeight && clip.height > previousHeight - 10);
-    const initialX = pattern.node.x;
-    const initialY = clip.node.y + pattern.node.y;
+    const initialX = pattern.node.position.x;
+    const initialY = clip.node.position.y + pattern.node.position.y;
     time += 225;
     page.renderWaterAndDetail();
-    const halfwayHeight = fills[0];
+    const halfwayHeight = waterDepth();
     assert.ok(halfwayHeight > previousHeight);
     assert.deepEqual(renders, []);
-    assert.ok(pattern.node.x > initialX);
-    assert.ok(clip.node.y + pattern.node.y > initialY);
+    assert.ok(pattern.node.position.x > initialX);
+    assert.ok(clip.node.position.y + pattern.node.position.y > initialY);
 
     time += 225;
     page.renderWaterAndDetail();
-    const settledHeight = fills[0];
+    const settledHeight = waterDepth();
     assert.ok(settledHeight > halfwayHeight);
     assert.deepEqual(renders, [3]);
 
     page.list.content.position.y = 30;
-    const patternY = clip.node.y + pattern.node.y;
+    const patternY = clip.node.position.y + pattern.node.position.y;
     page.renderWaterAndDetail();
-    assert.equal(fills[0], settledHeight + 30);
-    assert.equal(clip.node.y + pattern.node.y, patternY);
+    assert.equal(waterDepth(), settledHeight + 30);
+    assert.equal(clip.node.position.y + pattern.node.position.y, patternY);
     assert.deepEqual(renders, [3]);
+
+    const phase = { ...pattern.node.position };
+    time += 120_000;
+    page.renderWaterAndDetail();
+    assert.ok(Math.abs(pattern.node.position.x - phase.x) < 1e-6);
+    assert.ok(Math.abs(pattern.node.position.y - phase.y) < 1e-6);
 
     page.list.content.position.y = -1000;
     page.renderWaterAndDetail();
     assert.equal(clip.node.active, false);
+    assert.equal(water.node.active, false);
 });
 
 test('天赋总览直接绑定虚拟列表和关闭按钮组件', () => {
@@ -290,6 +318,12 @@ test('天赋总览直接绑定虚拟列表和关闭按钮组件', () => {
     ]) {
         assert.equal(prefab[page[field].__id__], compOf(prefab, byName(prefab, name), type));
     }
+    const attrs = prefab[page.attrList.__id__];
+    const descs = prefab[page.descList.__id__];
+    assert.equal(attrs.gridCount, 2);
+    assert.equal(attrs.itemPrefab.__uuid__, metaUuid(PREFAB.attrItem));
+    assert.equal(descs.gridCount, 1);
+    assert.equal(descs.itemPrefab.__uuid__, metaUuid(PREFAB.descItem));
 });
 
 test('天赋详情通过 Prefab 绑定显示节点和两行消耗组件', () => {
@@ -298,18 +332,37 @@ test('天赋详情通过 Prefab 绑定显示节点和两行消耗组件', () => 
     assert.ok(page, '缺少天赋详情绑定');
     const detail = byName(prefab, 'TalentDetail');
     assert.equal(prefab[page.detailCard.__id__], detail);
-    assert.deepEqual(childNames(prefab, detail), ['Plate', 'CloseBtn', 'SkillName', 'NodeIcon', 'SkillDesc', 'Cost1', 'Cost2', 'BtnActivate']);
-    assert.equal(prefab[page.detailSurface.__id__], compOf(prefab, childOf(prefab, detail, 'Plate')!, 'cc.Graphics'));
+    const overlay = byName(prefab, 'DetailOverlay');
+    assert.equal(prefab[page.detailOverlay.__id__], overlay);
+    assert.equal(overlay._active, false);
+    assert.deepEqual(childNames(prefab, overlay), ['DetailDismiss', 'TalentDetail']);
+    const dismiss = childOf(prefab, overlay, 'DetailDismiss')!;
+    assert.equal(prefab[page.detailDismissButton.__id__], compOf(prefab, dismiss, 'cc.Button'));
+    for (const node of [overlay, dismiss]) assert.equal(compOf(prefab, node, 'cc.Widget')._alignFlags, 45);
+    assert.deepEqual(childNames(prefab, detail), ['Plate', 'SkillName', 'NodeIcon', 'EffectBackground', 'SkillDesc', 'Cost1', 'Cost2', 'BtnActivate']);
+    const plate = childOf(prefab, detail, 'Plate')!;
+    assert.equal(prefab[page.detailPlate.__id__], compOf(prefab, plate, 'cc.UITransform'));
+    assert.equal(spriteUuid(prefab, plate), metaUuid(ART.talentDetail));
+    assert.equal(compOf(prefab, plate, 'cc.Sprite')._type, 1);
+    compOf(prefab, plate, 'cc.BlockInputEvents');
     for (const [field, name, type] of [
         ['skillName', 'SkillName', 'cc.Label'],
         ['skillDesc', 'SkillDesc', 'cc.Label'],
-        ['infoCloseButton', 'CloseBtn', 'cc.Button'],
     ]) {
         assert.equal(prefab[page[field].__id__], compOf(prefab, byName(prefab, name), type));
     }
     const iconBox = byName(prefab, 'NodeIcon');
     const detailIcon = iconBox._children.map((ref: Obj) => prefab[ref.__id__]).find((node: Obj) => node._name === 'Icon');
     assert.equal(prefab[page.skillIcon.__id__], compOf(prefab, detailIcon, 'cc.Sprite'));
+    const center = compOf(prefab, plate, 'cc.UITransform')._contentSize.width / 2;
+    for (const name of ['SkillName', 'NodeIcon', 'SkillDesc', 'BtnActivate']) {
+        assert.equal(byName(prefab, name)._lpos.x, center, name);
+    }
+    const desc = compOf(prefab, byName(prefab, 'SkillDesc'), 'cc.Label');
+    assert.equal(desc._enableWrapText, false);
+    assert.equal(desc._overflow, 2);
+    assert.equal(byName(prefab, 'Cost1')._lpos.y, byName(prefab, 'Cost2')._lpos.y);
+    assert.ok(byName(prefab, 'Cost1')._lpos.y > byName(prefab, 'BtnActivate')._lpos.y);
 
     for (const [field, name] of [['goldCost', 'Cost1'], ['itemCost', 'Cost2']]) {
         const row = prefab[page[field].__id__];
@@ -326,15 +379,15 @@ test('天赋详情通过 Prefab 绑定显示节点和两行消耗组件', () => 
     }
 });
 
-test('天赋详情消耗数字：纸底上不加描边，配色跟着「够不够」走', () => {
-    // 旧配置（85,53,32 + 2px 近黑描边 24,22,20）在米色纸上会把 19px 的数字糊成黑块。
+test('天赋详情按材料是否足够给持有数量着色，需要数量保持白色', () => {
     const prefab = prefabOf(PREFAB.page);
     for (const costName of ['Cost1', 'Cost2']) {
         const cost = byName(prefab, costName);
         for (const childName of ['HasText', 'NeedText']) {
             const label = compOf(prefab, childOf(prefab, cost, childName)!, 'cc.Label');
             assert.equal(label._enableOutline, false, `${costName}/${childName} 不许开描边`);
-            assert.equal(label._isBold, true, `${costName}/${childName} 在纸底上要加粗`);
+            assert.equal(label._isBold, true, `${costName}/${childName} 要加粗`);
+            if (childName === 'NeedText') assert.deepEqual([label._color.r, label._color.g, label._color.b], [255, 255, 255]);
         }
     }
 
@@ -352,20 +405,20 @@ test('天赋详情消耗数字：纸底上不加描边，配色跟着「够不�
     const item = new exports.MilitiaTalentCostItem();
     item.icon = { spriteFrame: null };
     item.ownedLabel = { string: '', color: null };
-    item.needLabel = { string: '', color: null };
+    item.needLabel = { string: '', color: theme.exports.ROLE_THEME_COLORS.white };
     const rgb = (label: Obj) => [label.color.r, label.color.g, label.color.b];
 
     item.render(null, 4700, 50, true);
     assert.equal(item.ownedLabel.string, '4700');
     assert.equal(item.needLabel.string, '/50');
-    const ink = theme.exports.ROLE_THEME_COLORS.equipInk;
-    assert.deepEqual(rgb(item.ownedLabel), [ink.r, ink.g, ink.b], '够：墨色');
-    assert.deepEqual(rgb(item.needLabel), [ink.r, ink.g, ink.b], '够：两段同色');
+    const enough = theme.exports.ROLE_THEME_COLORS.costEnough;
+    assert.deepEqual(rgb(item.ownedLabel), [enough.r, enough.g, enough.b], '够：绿色');
+    assert.deepEqual(rgb(item.needLabel), [255, 255, 255]);
 
     item.render(null, 0, 10, false);
     const lack = theme.exports.ROLE_THEME_COLORS.costLack;
     assert.deepEqual(rgb(item.ownedLabel), [lack.r, lack.g, lack.b], '不够：警示红');
-    assert.deepEqual(rgb(item.needLabel), [lack.r, lack.g, lack.b], '不够：两段同色');
+    assert.deepEqual(rgb(item.needLabel), [255, 255, 255]);
 });
 
 test('天赋总览提交列表条数前已准备好行数据和空态提示', async () => {

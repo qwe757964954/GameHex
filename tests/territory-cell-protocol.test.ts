@@ -590,7 +590,7 @@ test('★★★ CellInfo 落地复用 applyServerState；完整快照可 markSer
         PRESENTER_SRC.indexOf('/** 随机资源位置'),
     );
     assert.ok(apply.length > 0, 'applyCellInfoState 要能定位');
-    assert.match(apply, /applyServerState\(state, \{ replaceUnlocks: true \}\)/,
+    assert.match(apply, /applyServerState\(state, \{ replaceUnlocks: true\b/,
         '完整快照按服务端 unlockCells 重建解锁集（本地存档多出的解锁格必须消失，'
         + '否则前置放行 ⇒ 点击被服务端打回「前置地块未解锁」）');
     // 与 Bro 相反：CellInfo 带 unlockCells 完整快照，应当 mark，否则下次点开仍按旧快照判。

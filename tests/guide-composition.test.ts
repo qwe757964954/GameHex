@@ -376,6 +376,11 @@ function fixture(
         // 「等地图首帧」的兜底计时（第 23 条）走领地页的 `Component.scheduleOnce`；夹具什么都不做 ——
         // 真实链路里它 8s 后才补画一次，用例靠显式 `presentMap()` 推动，不靠计时。
         scheduleOnce() {},
+        // 关卡预告的镜头占用 / 回位 / 待播判据：本文件不验这三条口径（见 `territory-preview-guide`），
+        // 但组合层在 `renderState` / `detachedEnded` 上会调，桩不实现就整文件 TypeError。
+        holdPreviewGuideCamera() {},
+        restorePreviewGuideCamera() {},
+        isPreviewGuidePending: () => false,
     } : null;
     // 引导只认 MainPage 的 Inspector 绑定，不再按节点名查找。
     const hudRefs: Record<string, any> | null = page === 'battle' ? null : {

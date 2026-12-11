@@ -717,8 +717,7 @@ export class CardUpgradePage extends PopupBase {
             streak.node.setPosition(-streak.travel / 2 + streak.travel * visual.sweep, 0, 0);
             for (const layer of streak.layers) {
                 if (!layer.sprite.isValid || !layer.opacity.isValid) continue;
-                const byte = Math.round(255 * visual.opacity);
-                if (layer.opacity.opacity !== byte) layer.opacity.opacity = byte;
+                layer.opacity.opacity = Math.round(255 * visual.opacity);
             }
         }
         return done;

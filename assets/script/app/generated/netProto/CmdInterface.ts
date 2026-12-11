@@ -63,7 +63,8 @@ export enum CmdRankType {
         CELEBRATION_LOCK_MONSTER_SERVER_RANK = 50,
         CELEBRATION_OATH_ALLIANCE_FULL_RANK = 51,
         CELEBRATION_OATH_ALLIANCE_SERVER_RANK = 52,
-        SLG_CAMP_ROLE_HARM_RANK = 53
+        SLG_CAMP_ROLE_HARM_RANK = 53,
+        RANK_MATCH_RANK = 54
     }
 export enum CmdRedDotType {
         TEST = 1,

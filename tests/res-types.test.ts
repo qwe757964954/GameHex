@@ -220,7 +220,7 @@ test('落在 item 表的 resShowType 格钉成快照（要画它们得先接背�
         Array.from(new Set(itemCells)),
         [
             // 通用道具（`item.icon` 是相对 resources 的路径，直通不再拼目录）
-            '16014(icons/common/图标_突破丹)', // 天赋石（TabRoleMain）
+            '18001(icons/item/请神牛头碎片)', // 民兵碎片（TabRoleMain；16014 天赋石已随主角升级换代下线）
             '10901(icons/common/图标_请神酒)', // 啤酒
             '10993(icons/item/图标_金钥匙)', // 吉骨（转盘活动）
             '10994(icons/item/图标_金钥匙)', // 远航商币

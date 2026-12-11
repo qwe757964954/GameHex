@@ -2312,19 +2312,11 @@
     "cloudPocketRoot": {
       "__id__": 98
     },
-    "cloudItemPrefab": {
-      "__uuid__": "1b2f5c90-d0a8-4a59-8ff8-1fe1d8ae17aa",
-      "__expectedType__": "cc.Prefab"
-    },
     "monsterBubblePrefab": {
       "__uuid__": "8314548d-95fa-4690-a5d3-f0aac3ba512f",
       "__expectedType__": "cc.Prefab"
     },
     "_id": "",
-    "battleCoverPrefab": {
-      "__uuid__": "c1a4f6b2-3d5e-4a70-9b8c-1e2f3a4b5c6d",
-      "__expectedType__": "cc.Prefab"
-    },
     "battleIntroOpacity": {
       "__id__": 127
     },

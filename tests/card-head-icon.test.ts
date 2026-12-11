@@ -150,17 +150,17 @@ test('图标名也可以是直路径：真目录 / 老端包名 / 带 spriteFram
     // ① 真目录形态（美术现在填的就是这种）
     assert.deepEqual(resolver.resolve('icons/cardHead/wandouyouxia'),
         { art: 'wandouyouxia', root: ArtPaths.CARD_HEAD_ART_ROOT });
-    assert.deepEqual(resolver.resolve('icons/head/icon_hero_head_40018'),
-        { art: 'icon_hero_head_40018', root: ArtPaths.HEAD_ART_ROOT });
+    assert.deepEqual(resolver.resolve('icons/head/daweitianlu'),
+        { art: 'daweitianlu', root: ArtPaths.HEAD_ART_ROOT });
     // ② 老端包名形态（表里两种写法都出现过，别只认一种）
     assert.deepEqual(resolver.resolve('ui://图标_兵种_头像/wandouyouxia'),
         { art: 'wandouyouxia', root: ArtPaths.CARD_HEAD_ART_ROOT });
     assert.deepEqual(resolver.resolve('ui://图标/x'),
         { art: 'x', root: ArtPaths.HEAD_ART_ROOT });
-    // ③ `spriteFrame` 尾巴（`TERRITORY_PVP_BUBBLE_PORTRAIT_PATH` 那种写法）要剥掉，
-    //    否则缓存键会变成 `.../spriteFrame/spriteFrame`。
-    assert.deepEqual(resolver.resolve('icons/head/icon_hero_head_40018/spriteFrame'),
-        { art: 'icon_hero_head_40018', root: ArtPaths.HEAD_ART_ROOT });
+    // ③ `spriteFrame` 尾巴（表里早期的写法）要剥掉，否则缓存键会变成
+    //    `.../spriteFrame/spriteFrame`。
+    assert.deepEqual(resolver.resolve('icons/head/daweitianlu/spriteFrame'),
+        { art: 'daweitianlu', root: ArtPaths.HEAD_ART_ROOT });
     // ④ key 优先：同一个字符串既是 key 又能当路径时，走表（美术换了图只要改 icon.json）
     assert.deepEqual(resolver.resolve('兵种_头像_弓兵'),
         { art: 'tx_icon_GB_SPL', root: ArtPaths.CARD_HEAD_ART_ROOT });

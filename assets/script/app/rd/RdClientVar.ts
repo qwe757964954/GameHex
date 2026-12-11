@@ -115,6 +115,10 @@ export abstract class RdAsyncClientVar extends RdClientVar {
     /** 快照是否已装载成功（失败保持 false，下次 `OnEnter` 会重试）。 */
     private snapshotReady = false;
     private loading = false;
+    /** 加载在途期间又收到缓存更新 ⇒ 本轮结束后立即再拉一轮，禁止吞更新。 */
+    private reloadPending = false;
+    /** 快照世代：每次作废自增，避免旧请求把陈旧结果标成 ready。 */
+    private loadVersion = 0;
 
     protected OnEnter(): void {
         // ⚠️ 刻意**不用**父类的 `super.OnEnter()`：父类给缓存挂的是「只标脏」的监听，
@@ -130,26 +134,50 @@ export abstract class RdAsyncClientVar extends RdClientVar {
         void this.ensureSnapshot();
     }
 
+    protected OnExit(): void {
+        this.reloadPending = false;
+        this.snapshotReady = false;
+        this.loadVersion += 1;
+        super.OnExit();
+    }
+
     /** 装载一次快照（读表 / 读缓存）。返回是否成功 —— 失败下次会重试。 */
     protected abstract loadSnapshot(): Promise<boolean>;
 
     /** 手动作废快照（数据大变时不用；一般靠缓存监听标脏即可）。 */
     protected invalidateSnapshot(): void {
         this.snapshotReady = false;
+        this.loadVersion += 1;
+        if (this.loading) this.reloadPending = true;
     }
 
     private async ensureSnapshot(): Promise<void> {
-        if (this.loading || this.snapshotReady) return;
+        if (this.loading) {
+            if (!this.snapshotReady) this.reloadPending = true;
+            return;
+        }
+        if (this.snapshotReady) return;
         this.loading = true;
+        let shouldReload = false;
+        const version = this.loadVersion;
         try {
             const ok = await this.loadSnapshot();
             if (this.destroyed) return;
-            this.snapshotReady = ok;
-            this.MarkDirty();
+            if (version === this.loadVersion) {
+                this.snapshotReady = ok;
+                this.MarkDirty();
+            } else {
+                this.snapshotReady = false;
+            }
         } catch (error) {
             console.warn(`[RdVar] ${this.constructor.name} 装载快照失败`, error);
         } finally {
             this.loading = false;
+            shouldReload = this.reloadPending && !this.destroyed;
+            this.reloadPending = false;
+        }
+        if (shouldReload) {
+            void this.ensureSnapshot();
         }
     }
 }

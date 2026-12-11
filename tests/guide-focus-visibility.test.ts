@@ -116,7 +116,7 @@ function fixture(x: number, y: number) {
         focusShapeHex: false, focusShapeDrawn: false, focusShapeDrawnHex: false, focusShapeWidth: 0, focusShapeHeight: 0,
         focusCorner: point(), focusWorld: point(), focusLocal: point(), focusEdgeWorld: point(), clipCenter: point(), clipCorner: point(),
         // 手指落点（默认跟主焦点；多孔步由 `focusHandNode` 指定「要点的那个孔」）。
-        focusHandLocal: point(), focusHandNode: null as null | object,
+        focusHandLocal: point(), focusHandNode: null as null | object, focusHandHidden: false,
         focusRing: node(), focusHand: node(), mapHint: node(), dimNode: node(), dialogBox: node(), blockerNode: node(),
         // 气泡显隐：真实组件由 `applyHints` 按文案是否为空写入，这里假定这一步有专用文案。
         hintTextVisible: true,
@@ -201,6 +201,19 @@ test('多孔步：手指落在点名的那一块（要点的按钮），不是�
     handNode.activeInHierarchy = false;
     f.place();
     assert.equal(f.host.focusHandLocal.y, 0, '目标失活时手指退回光圈中心');
+});
+
+test('纯展示区（hideHand）：光圈照留，手指不出', () => {
+    // 用户 2026-12-09 第 4 条：巡逻宝箱「但守箱的怪物也会更强」高亮的是守护怪三格，
+    // 点开只有属性浮层 ⇒ 手指杵在中间那只怪上像让玩家去点它。
+    const f = fixture(0, -195);
+    f.host.focusHandHidden = true;
+    f.place();
+    assert.equal(f.host.focusRing.active, true, '光圈要照旧标出「看这块」');
+    assert.equal(f.host.focusHand.active, false, '没有可点的东西就不许伸手指');
+    f.host.focusHandHidden = false;
+    f.place();
+    assert.equal(f.host.focusHand.active, true, '换回有交互的锚点要恢复手指');
 });
 
 test('卡牌贴滚动视口边缘时忽略装饰留白，真实内容被裁剪时仍隐藏', () => {

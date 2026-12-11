@@ -102,7 +102,7 @@ interface IWorldMarker {
     readonly cityId?: number;
 }
 
-/** 一次标记绘制的全部显示数据（建筑图 + 名条 + 文案 + 兜底色）。 */
+/** 一次标记绘制的全部显示数据（建筑图 + 名条 + 文案）。 */
 interface IBigMapMarkerArt {
     readonly frame: SpriteFrame | null;
     readonly plate: SpriteFrame | null;
@@ -111,7 +111,6 @@ interface IBigMapMarkerArt {
     readonly name: string;
     /** 占据者名字；空串 = 不挂旗、不显示。 */
     readonly occupant: string;
-    readonly tint: Color;
     readonly width: number;
 }
 
@@ -514,7 +513,7 @@ export class BigMapWorldView extends Component {
     }
 
     private applyMarker(marker: IWorldMarker, view: IBigMapMarkerArt): void {
-        marker.view.render(view.frame, view.plate, view.level, view.name, view.occupant, view.tint, view.width);
+        marker.view.render(view.frame, view.plate, view.level, view.name, view.occupant, view.width);
         marker.view.setOccupantFlag(view.occupant ? this.art?.plateFlag ?? null : null);
     }
 
@@ -583,7 +582,6 @@ export class BigMapWorldView extends Component {
             level: role.buildLevel ? String(role.buildLevel) : '',
             name: role.roleName || role.roleId,
             occupant: '',
-            tint: self ? BIGMAP_TERRITORY_SELF_COLOR : BIGMAP_COLORS.locked,
             width: BIGMAP_MARKER_BASE_WIDTH,
         });
         marker.view.setPortrait(this.rolePortraits.get(role.avatarId) ?? null, BIGMAP_TILE_HEIGHT);
@@ -672,15 +670,6 @@ export class BigMapWorldView extends Component {
                 const city = data.cities.get(Number(marker.id));
                 if (!city) continue;
                 const isPlayerBase = marker.hexId === data.playerBaseHexId;
-                //地块叠势力色（相邻不同色），角标仍用状态色 —— 两套信息各走各的通道。
-                //唯一例外：己方占据的城角标也跟着变绿（2026-10-28 口径「我占了这座城，
-                //城池的颜色变成绿色」），否则会出现「一整片绿地里插着个红城头」。
-                const tint = isPlayerBase || city.territoryOwner === BigMapTerritoryOwner.Self
-                    ? BIGMAP_TERRITORY_SELF_COLOR
-                    : city.isServerCamp
-                        ? (city.campInfo ? (city.campInfo.opType === 1 ? BIGMAP_COLORS.campOccupied : BIGMAP_COLORS.campUnoccupied)
-                            : BIGMAP_COLORS.locked)
-                        : this.cityTint(city.state);
                 //名条按归属四选一（蓝湖「大地图3」）：己方绿 / 他人灰 / 其余走红色关卡条。
                 // 贴图自带颜色 ⇒ 不再承载「可攻打 / 锁定 / 未开放」的状态色，
                 //   那几态现在只由建筑图灰度（`icon.color`）表达 —— 两套信息别混。
@@ -694,7 +683,7 @@ export class BigMapWorldView extends Component {
                     //只有详情包才带得到占领者名字（`detailed=false` 的简略包恒空串，
                     //见 `BigMapCampInfo`），拿不到就不挂旗，绝不显示「已占领 · 空名字」。
                     occupant: city.campInfo?.opType === 1 ? city.campInfo.occupyRoleName : '',
-                    tint, width: isPlayerBase ? BIGMAP_MARKER_BASE_WIDTH : BIGMAP_MARKER_CITY_WIDTH,
+                    width: isPlayerBase ? BIGMAP_MARKER_BASE_WIDTH : BIGMAP_MARKER_CITY_WIDTH,
                 });
                 marker.icon.color = !isPlayerBase && city.state === BigMapCityState.Unavailable ? BIGMAP_WORLD_COLORS.cityUnavailable : Color.WHITE;
                 const champion = city.rankEntries?.find((row) => row.rank === 1);
@@ -717,7 +706,6 @@ export class BigMapWorldView extends Component {
                     //刷新中没得打：把「刷新中」放进名字位（徽章位留给等级，别让数字位忽大忽小）。
                     name: monster.respawnInSeconds > 0 ? '刷新中' : monster.name,
                     occupant: '',
-                    tint: monster.unlocked ? BIGMAP_COLORS.campOccupied : BIGMAP_COLORS.locked,
                     width: BIGMAP_MARKER_MONSTER_WIDTH,
                 });
                 marker.icon.color = monster.respawnInSeconds > 0 ? BIGMAP_WORLD_COLORS.monsterRespawning : Color.WHITE;
@@ -749,7 +737,7 @@ export class BigMapWorldView extends Component {
                     level: '',
                     name: base.isPlayer ? '主城' : base.name,
                     occupant: '',
-                    tint, width: BIGMAP_MARKER_BASE_WIDTH,
+                    width: BIGMAP_MARKER_BASE_WIDTH,
                 });
                 if (base.isPlayer) marker.view.setPortrait(this.playerPortrait);
             }
@@ -808,12 +796,6 @@ export class BigMapWorldView extends Component {
         if (!wasLifted) return;
         const position = this.content.position;
         this.applyCamera(this.zoom, position.x, position.y - BIGMAP_FOCUSED_CITY_LIFT * this.zoom);
-    }
-
-    private cityTint(state: BigMapCityState): Color {
-        if (state === BigMapCityState.Occupied) return BIGMAP_COLORS.open;
-        if (state === BigMapCityState.Unavailable || state === BigMapCityState.Locked) return BIGMAP_COLORS.locked;
-        return BIGMAP_COLORS.danger;
     }
 
     private cullMarkers(): void {

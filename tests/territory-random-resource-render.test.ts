@@ -8,6 +8,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as territoryLevelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
+import * as territoryConditionBubbleModule from '../assets/script/app/territory/model/TerritoryConditionBubble';
 import * as territoryTapShakeModule from '../assets/script/app/territory/model/TerritoryTapShake';
 import * as territoryNodeUIModule from '../assets/script/app/territory/model/TerritoryNodeUI';
 import * as territoryPreviewCinemaModule from '../assets/script/app/territory/view/TerritoryPreviewCinema';
@@ -20,6 +21,8 @@ import * as territoryMonsterBoxSpecModule from '../assets/script/app/territory/m
 // 序列帧建筑清单（2026-12-02，篝火 69009）：与 `TerritoryMonsterBoxSpec` 同理，给**真模块**。
 import * as territorySeriesBuildingModule from '../assets/script/app/territory/model/TerritorySeriesBuilding';
 import * as territoryBuildingLiftModule from '../assets/script/app/territory/model/TerritoryBuildingLift';
+// 装饰树「格内散落」（69010~69013）：纯模型、零 `cc` ⇒ 给**真模块**（桩里抄一份颗数/倍率等于自证）。
+import * as territoryDecorationScatterModule from '../assets/script/app/territory/model/TerritoryDecorationScatter';
 // 镜头居中格的「引导抖动」（第 102 批）：`TerritoryMapView` 自己 import 了这个纯模型，
 // 沙盒的白名单漏了它 ⇒ 整片 `Unexpected dependency: ../model/TerritoryGuideShake`。
 import * as territoryGuideShakeModule from '../assets/script/app/territory/model/TerritoryGuideShake';
@@ -365,9 +368,11 @@ test('territory art loads the existing silver icon for random conditions', async
             if (id === '../model/TerritoryMonsterBoxSpec') return territoryMonsterBoxSpecModule;
             if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
             if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
+            if (id === '../model/TerritoryDecorationScatter') return territoryDecorationScatterModule;
             // 巡逻宝箱 3/4 级光环的档位映射（2026-12-03）：纯函数、零 cc ⇒ 真模块。
             if (id === '../model/TerritoryMonsterBoxAura') return territoryMonsterBoxAuraModule;
         if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
+            if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
             throw new Error(`Unexpected dependency: ${id}`);
         },
     });

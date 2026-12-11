@@ -332,6 +332,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
                 unitId: entry.seatUnitIds?.find(([seat]) => seat === owner)?.[1] ?? null,
                 gold: model.snapshot.goldByOwner?.[owner] ?? config.rules.initialGold,
                 buildingLevels: config.ownerBuildingLevels?.[owner] ?? {},
+                captain: config.ownerCaptains?.[owner] ?? null,
                 wallIds: config.ownerWallIds?.[owner] ?? null,
                 wallSkills: config.ownerWallSkills?.[owner] ?? null,
                 home: home ? {

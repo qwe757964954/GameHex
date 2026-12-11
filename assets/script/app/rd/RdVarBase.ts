@@ -32,6 +32,9 @@ import { CacheMgr } from '../net/CacheMgr';
 export abstract class RdVarBase extends ExprVarBase {
     static __cname: string = 'RdVarBase';
 
+    /** 本实例向 `CacheMgr` 登记过的缓存名；`OnExit` / `onDestroy` 时显式解除，不依赖全局销毁钩子。 */
+    private readonly watchedCaches = new Set<string>();
+
     /**
      * 聚合型变量返回自己的复合表达式（如 `"[RDGemHaveBetter]+([RDGemCompose])"`）；
      * 普通变量返回 `null`。只有 `RdSetVar` 会用到它。
@@ -43,9 +46,9 @@ export abstract class RdVarBase extends ExprVarBase {
     /**
      * 监听某个**服务端缓存**的变化。
      *
-     * `caller` 传 `this`（`ExprVarBase extends ScriptObject`）⇒ 变量被 `ExprVarMgr.DecRef`
-     * 销毁时，`ScriptObject.scriptObjectDestroy` 钩子会 `FW.CacheMgr.removeEventCallerAllCache`
-     * 把监听一起清掉（见 `FW.ts` 的钩子注册），**不需要**自己写 remove。
+     * `caller` 传 `this`，并把缓存名记入 `watchedCaches`：变量退出监听（`OnExit`）或销毁
+     * （`onDestroy`）时主动调 `CacheMgr.instance.removeEventCaller(cacheName, this)` 解除，
+     * 避免 `ScriptObject.scriptObjectDestroy` 未安装或变量重入 `Enter` 时监听滞留。
      *
      * @param onChanged 变化后的动作。默认只 `MarkDirty()`（值同步可算的变量够用）；
      *                  **异步快照型的变量必须传**「重新装载」的回调，否则重算时读到的还是旧快照
@@ -57,9 +60,31 @@ export abstract class RdVarBase extends ExprVarBase {
             console.warn(`[RdVar] CacheMgr 未就绪，${this.constructor.name} 无法监听 ${cacheName}`);
             return;
         }
+        this.watchedCaches.add(cacheName);
         mgr.setEventUpdate(cacheName, this, () => {
+            if (this.destroyed) return;
             if (onChanged) onChanged();
             else this.MarkDirty();
         });
+    }
+
+    protected OnExit(): void {
+        this.clearCacheListeners();
+    }
+
+    protected onDestroy(): void {
+        this.clearCacheListeners();
+        super.onDestroy();
+    }
+
+    private clearCacheListeners(): void {
+        if (this.watchedCaches.size === 0) return;
+        const mgr = CacheMgr.instance;
+        if (mgr) {
+            for (const cacheName of this.watchedCaches) {
+                mgr.removeEventCaller(cacheName, this);
+            }
+        }
+        this.watchedCaches.clear();
     }
 }

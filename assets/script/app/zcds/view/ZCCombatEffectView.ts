@@ -411,7 +411,7 @@ export class ZCCombatEffectView extends Component {
 
     private setVisualVisible(visible: boolean): void {
         this.visualVisible = visible;
-        if (this.visualNode && this.visualNode.active !== visible) this.visualNode.active = visible;
+        if (this.visualNode) this.visualNode.active = visible;
     }
 
     private renderGenericEffect(event: Readonly<ZCCombatEvent>, progress: number, firstRender: boolean): void {

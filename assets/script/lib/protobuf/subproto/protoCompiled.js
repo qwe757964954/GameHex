@@ -43280,6 +43280,7 @@ $root.com = (function() {
                  * @property {number} CELEBRATION_OATH_ALLIANCE_FULL_RANK=51 CELEBRATION_OATH_ALLIANCE_FULL_RANK value
                  * @property {number} CELEBRATION_OATH_ALLIANCE_SERVER_RANK=52 CELEBRATION_OATH_ALLIANCE_SERVER_RANK value
                  * @property {number} SLG_CAMP_ROLE_HARM_RANK=53 SLG_CAMP_ROLE_HARM_RANK value
+                 * @property {number} RANK_MATCH_RANK=54 RANK_MATCH_RANK value
                  */
                 cmd.CmdRankType = (function() {
                     var valuesById = {}, values = Object.create(valuesById);
@@ -43320,6 +43321,7 @@ $root.com = (function() {
                     values[valuesById[51] = "CELEBRATION_OATH_ALLIANCE_FULL_RANK"] = 51;
                     values[valuesById[52] = "CELEBRATION_OATH_ALLIANCE_SERVER_RANK"] = 52;
                     values[valuesById[53] = "SLG_CAMP_ROLE_HARM_RANK"] = 53;
+                    values[valuesById[54] = "RANK_MATCH_RANK"] = 54;
                     return values;
                 })();
 
@@ -115392,6 +115394,529 @@ $root.com = (function() {
                     return CmdCityChapterUpMonsterBoxLvRspMsg;
                 })();
 
+                cmd.CmdCityChapterTitleRewardInfoReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdCityChapterTitleRewardInfoReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdCityChapterTitleRewardInfoReqMsg
+                     * @property {number} levelChapter CmdCityChapterTitleRewardInfoReqMsg levelChapter
+                     */
+
+                    /**
+                     * Constructs a new CmdCityChapterTitleRewardInfoReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdCityChapterTitleRewardInfoReqMsg.
+                     * @implements ICmdCityChapterTitleRewardInfoReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdCityChapterTitleRewardInfoReqMsg=} [properties] Properties to set
+                     */
+                    function CmdCityChapterTitleRewardInfoReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdCityChapterTitleRewardInfoReqMsg levelChapter.
+                     * @member {number} levelChapter
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoReqMsg
+                     * @instance
+                     */
+                    CmdCityChapterTitleRewardInfoReqMsg.prototype.levelChapter = 0;
+
+                    /**
+                     * Creates a new CmdCityChapterTitleRewardInfoReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdCityChapterTitleRewardInfoReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoReqMsg} CmdCityChapterTitleRewardInfoReqMsg instance
+                     */
+                    CmdCityChapterTitleRewardInfoReqMsg.create = function create(properties) {
+                        return new CmdCityChapterTitleRewardInfoReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdCityChapterTitleRewardInfoReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoReqMsg} message CmdCityChapterTitleRewardInfoReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdCityChapterTitleRewardInfoReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.levelChapter);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdCityChapterTitleRewardInfoReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoReqMsg} CmdCityChapterTitleRewardInfoReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdCityChapterTitleRewardInfoReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.levelChapter = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("levelChapter"))
+                            throw $util.ProtocolError("missing required 'levelChapter'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdCityChapterTitleRewardInfoReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdCityChapterTitleRewardInfoReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoReqMsg";
+                    };
+
+                    return CmdCityChapterTitleRewardInfoReqMsg;
+                })();
+
+                cmd.CmdCityChapterTitleRewardInfoRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdCityChapterTitleRewardInfoRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdCityChapterTitleRewardInfoRspMsg
+                     * @property {Array.<number>|null} [indexList] CmdCityChapterTitleRewardInfoRspMsg indexList
+                     */
+
+                    /**
+                     * Constructs a new CmdCityChapterTitleRewardInfoRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdCityChapterTitleRewardInfoRspMsg.
+                     * @implements ICmdCityChapterTitleRewardInfoRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdCityChapterTitleRewardInfoRspMsg=} [properties] Properties to set
+                     */
+                    function CmdCityChapterTitleRewardInfoRspMsg(properties) {
+                        this.indexList = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdCityChapterTitleRewardInfoRspMsg indexList.
+                     * @member {Array.<number>} indexList
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoRspMsg
+                     * @instance
+                     */
+                    CmdCityChapterTitleRewardInfoRspMsg.prototype.indexList = $util.emptyArray;
+
+                    /**
+                     * Creates a new CmdCityChapterTitleRewardInfoRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdCityChapterTitleRewardInfoRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoRspMsg} CmdCityChapterTitleRewardInfoRspMsg instance
+                     */
+                    CmdCityChapterTitleRewardInfoRspMsg.create = function create(properties) {
+                        return new CmdCityChapterTitleRewardInfoRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdCityChapterTitleRewardInfoRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoRspMsg} message CmdCityChapterTitleRewardInfoRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdCityChapterTitleRewardInfoRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.indexList != null && message.indexList.length)
+                            for (var i = 0; i < message.indexList.length; ++i)
+                                writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.indexList[i]);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdCityChapterTitleRewardInfoRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoRspMsg} CmdCityChapterTitleRewardInfoRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdCityChapterTitleRewardInfoRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    if (!(message.indexList && message.indexList.length))
+                                        message.indexList = [];
+                                    if ((tag & 7) === 2) {
+                                        var end2 = reader.uint32() + reader.pos;
+                                        while (reader.pos < end2)
+                                            message.indexList.push(reader.uint32());
+                                    } else
+                                        message.indexList.push(reader.uint32());
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdCityChapterTitleRewardInfoRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdCityChapterTitleRewardInfoRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdCityChapterTitleRewardInfoRspMsg";
+                    };
+
+                    return CmdCityChapterTitleRewardInfoRspMsg;
+                })();
+
+                cmd.CmdCityChapterTitleRewardGetReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdCityChapterTitleRewardGetReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdCityChapterTitleRewardGetReqMsg
+                     * @property {number} levelChapter CmdCityChapterTitleRewardGetReqMsg levelChapter
+                     * @property {number} index CmdCityChapterTitleRewardGetReqMsg index
+                     */
+
+                    /**
+                     * Constructs a new CmdCityChapterTitleRewardGetReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdCityChapterTitleRewardGetReqMsg.
+                     * @implements ICmdCityChapterTitleRewardGetReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdCityChapterTitleRewardGetReqMsg=} [properties] Properties to set
+                     */
+                    function CmdCityChapterTitleRewardGetReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdCityChapterTitleRewardGetReqMsg levelChapter.
+                     * @member {number} levelChapter
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetReqMsg
+                     * @instance
+                     */
+                    CmdCityChapterTitleRewardGetReqMsg.prototype.levelChapter = 0;
+
+                    /**
+                     * CmdCityChapterTitleRewardGetReqMsg index.
+                     * @member {number} index
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetReqMsg
+                     * @instance
+                     */
+                    CmdCityChapterTitleRewardGetReqMsg.prototype.index = 0;
+
+                    /**
+                     * Creates a new CmdCityChapterTitleRewardGetReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdCityChapterTitleRewardGetReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetReqMsg} CmdCityChapterTitleRewardGetReqMsg instance
+                     */
+                    CmdCityChapterTitleRewardGetReqMsg.create = function create(properties) {
+                        return new CmdCityChapterTitleRewardGetReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdCityChapterTitleRewardGetReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetReqMsg} message CmdCityChapterTitleRewardGetReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdCityChapterTitleRewardGetReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.levelChapter);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.index);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdCityChapterTitleRewardGetReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetReqMsg} CmdCityChapterTitleRewardGetReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdCityChapterTitleRewardGetReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.levelChapter = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.index = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("levelChapter"))
+                            throw $util.ProtocolError("missing required 'levelChapter'", { instance: message });
+                        if (!message.hasOwnProperty("index"))
+                            throw $util.ProtocolError("missing required 'index'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdCityChapterTitleRewardGetReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdCityChapterTitleRewardGetReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetReqMsg";
+                    };
+
+                    return CmdCityChapterTitleRewardGetReqMsg;
+                })();
+
+                cmd.CmdCityChapterTitleRewardGetRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdCityChapterTitleRewardGetRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdCityChapterTitleRewardGetRspMsg
+                     * @property {number} index CmdCityChapterTitleRewardGetRspMsg index
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdGoods>|null} [tlCmdGoods] CmdCityChapterTitleRewardGetRspMsg tlCmdGoods
+                     */
+
+                    /**
+                     * Constructs a new CmdCityChapterTitleRewardGetRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdCityChapterTitleRewardGetRspMsg.
+                     * @implements ICmdCityChapterTitleRewardGetRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdCityChapterTitleRewardGetRspMsg=} [properties] Properties to set
+                     */
+                    function CmdCityChapterTitleRewardGetRspMsg(properties) {
+                        this.tlCmdGoods = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdCityChapterTitleRewardGetRspMsg index.
+                     * @member {number} index
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetRspMsg
+                     * @instance
+                     */
+                    CmdCityChapterTitleRewardGetRspMsg.prototype.index = 0;
+
+                    /**
+                     * CmdCityChapterTitleRewardGetRspMsg tlCmdGoods.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdGoods>} tlCmdGoods
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetRspMsg
+                     * @instance
+                     */
+                    CmdCityChapterTitleRewardGetRspMsg.prototype.tlCmdGoods = $util.emptyArray;
+
+                    /**
+                     * Creates a new CmdCityChapterTitleRewardGetRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdCityChapterTitleRewardGetRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetRspMsg} CmdCityChapterTitleRewardGetRspMsg instance
+                     */
+                    CmdCityChapterTitleRewardGetRspMsg.create = function create(properties) {
+                        return new CmdCityChapterTitleRewardGetRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdCityChapterTitleRewardGetRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetRspMsg} message CmdCityChapterTitleRewardGetRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdCityChapterTitleRewardGetRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.index);
+                        if (message.tlCmdGoods != null && message.tlCmdGoods.length)
+                            for (var i = 0; i < message.tlCmdGoods.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdGoods.encode(message.tlCmdGoods[i], writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdCityChapterTitleRewardGetRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetRspMsg} CmdCityChapterTitleRewardGetRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdCityChapterTitleRewardGetRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.index = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    if (!(message.tlCmdGoods && message.tlCmdGoods.length))
+                                        message.tlCmdGoods = [];
+                                    message.tlCmdGoods.push($root.com.xkhy.tafang.cmd.CmdGoods.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("index"))
+                            throw $util.ProtocolError("missing required 'index'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdCityChapterTitleRewardGetRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdCityChapterTitleRewardGetRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdCityChapterTitleRewardGetRspMsg";
+                    };
+
+                    return CmdCityChapterTitleRewardGetRspMsg;
+                })();
+
                 cmd.SlgGameCameRoleInfo = (function() {
 
                     /**
@@ -126447,7 +126972,6 @@ $root.com = (function() {
                      * @property {number} point CmdRankMatchData point
                      * @property {number} rank CmdRankMatchData rank
                      * @property {number} gradeId CmdRankMatchData gradeId
-                     * @property {number} titleId CmdRankMatchData titleId
                      * @property {number} seasonId CmdRankMatchData seasonId
                      * @property {Long} seasonEndTime CmdRankMatchData seasonEndTime
                      * @property {number} bestRank CmdRankMatchData bestRank
@@ -126496,14 +127020,6 @@ $root.com = (function() {
                      * @instance
                      */
                     CmdRankMatchData.prototype.gradeId = 0;
-
-                    /**
-                     * CmdRankMatchData titleId.
-                     * @member {number} titleId
-                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchData
-                     * @instance
-                     */
-                    CmdRankMatchData.prototype.titleId = 0;
 
                     /**
                      * CmdRankMatchData seasonId.
@@ -126600,16 +127116,15 @@ $root.com = (function() {
                         writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.point);
                         writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.rank);
                         writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.gradeId);
-                        writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.titleId);
-                        writer.uint32(/* id 5, wireType 0 =*/40).uint32(message.seasonId);
-                        writer.uint32(/* id 6, wireType 0 =*/48).uint64(message.seasonEndTime);
-                        writer.uint32(/* id 7, wireType 0 =*/56).uint32(message.bestRank);
-                        writer.uint32(/* id 8, wireType 0 =*/64).bool(message.unlocked);
-                        writer.uint32(/* id 9, wireType 0 =*/72).uint32(message.winCount);
-                        writer.uint32(/* id 10, wireType 0 =*/80).uint32(message.loseCount);
-                        writer.uint32(/* id 11, wireType 0 =*/88).uint32(message.challengeLeft);
+                        writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.seasonId);
+                        writer.uint32(/* id 5, wireType 0 =*/40).uint64(message.seasonEndTime);
+                        writer.uint32(/* id 6, wireType 0 =*/48).uint32(message.bestRank);
+                        writer.uint32(/* id 7, wireType 0 =*/56).bool(message.unlocked);
+                        writer.uint32(/* id 8, wireType 0 =*/64).uint32(message.winCount);
+                        writer.uint32(/* id 9, wireType 0 =*/72).uint32(message.loseCount);
+                        writer.uint32(/* id 10, wireType 0 =*/80).uint32(message.challengeLeft);
                         if (message.defense != null && Object.hasOwnProperty.call(message, "defense"))
-                            $root.com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo.encode(message.defense, writer.uint32(/* id 12, wireType 2 =*/98).fork(), q + 1).ldelim();
+                            $root.com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo.encode(message.defense, writer.uint32(/* id 11, wireType 2 =*/90).fork(), q + 1).ldelim();
                         return writer;
                     };
 
@@ -126650,38 +127165,34 @@ $root.com = (function() {
                                     break;
                                 }
                             case 4: {
-                                    message.titleId = reader.uint32();
-                                    break;
-                                }
-                            case 5: {
                                     message.seasonId = reader.uint32();
                                     break;
                                 }
-                            case 6: {
+                            case 5: {
                                     message.seasonEndTime = reader.uint64();
                                     break;
                                 }
-                            case 7: {
+                            case 6: {
                                     message.bestRank = reader.uint32();
                                     break;
                                 }
-                            case 8: {
+                            case 7: {
                                     message.unlocked = reader.bool();
                                     break;
                                 }
-                            case 9: {
+                            case 8: {
                                     message.winCount = reader.uint32();
                                     break;
                                 }
-                            case 10: {
+                            case 9: {
                                     message.loseCount = reader.uint32();
                                     break;
                                 }
-                            case 11: {
+                            case 10: {
                                     message.challengeLeft = reader.uint32();
                                     break;
                                 }
-                            case 12: {
+                            case 11: {
                                     message.defense = $root.com.xkhy.tafang.cmd.CmdRankMatchDefenseInfo.decode(reader, reader.uint32(), undefined, long + 1);
                                     break;
                                 }
@@ -126696,8 +127207,6 @@ $root.com = (function() {
                             throw $util.ProtocolError("missing required 'rank'", { instance: message });
                         if (!message.hasOwnProperty("gradeId"))
                             throw $util.ProtocolError("missing required 'gradeId'", { instance: message });
-                        if (!message.hasOwnProperty("titleId"))
-                            throw $util.ProtocolError("missing required 'titleId'", { instance: message });
                         if (!message.hasOwnProperty("seasonId"))
                             throw $util.ProtocolError("missing required 'seasonId'", { instance: message });
                         if (!message.hasOwnProperty("seasonEndTime"))
@@ -130038,6 +130547,8 @@ $root.com = (function() {
                  * @property {number} CmdCityChapterPassCellRspMsg=1560327682 CmdCityChapterPassCellRspMsg value
                  * @property {number} CmdCityChapterCellInfoRspMsg=1137184677 CmdCityChapterCellInfoRspMsg value
                  * @property {number} CmdCityChapterUpMonsterBoxLvRspMsg=914309089 CmdCityChapterUpMonsterBoxLvRspMsg value
+                 * @property {number} CmdCityChapterTitleRewardInfoRspMsg=1576541520 CmdCityChapterTitleRewardInfoRspMsg value
+                 * @property {number} CmdCityChapterTitleRewardGetRspMsg=129756134 CmdCityChapterTitleRewardGetRspMsg value
                  * @property {number} CmdLeadSkinAddStarRspMsg=549326077 CmdLeadSkinAddStarRspMsg value
                  * @property {number} CmdLeadSelectSkinRspMsg=40347570 CmdLeadSelectSkinRspMsg value
                  * @property {number} CmdLeadInfoRspMsg=1073039225 CmdLeadInfoRspMsg value
@@ -130395,6 +130906,8 @@ $root.com = (function() {
                     values[valuesById[1560327682] = "CmdCityChapterPassCellRspMsg"] = 1560327682;
                     values[valuesById[1137184677] = "CmdCityChapterCellInfoRspMsg"] = 1137184677;
                     values[valuesById[914309089] = "CmdCityChapterUpMonsterBoxLvRspMsg"] = 914309089;
+                    values[valuesById[1576541520] = "CmdCityChapterTitleRewardInfoRspMsg"] = 1576541520;
+                    values[valuesById[129756134] = "CmdCityChapterTitleRewardGetRspMsg"] = 129756134;
                     values[valuesById[549326077] = "CmdLeadSkinAddStarRspMsg"] = 549326077;
                     values[valuesById[40347570] = "CmdLeadSelectSkinRspMsg"] = 40347570;
                     values[valuesById[1073039225] = "CmdLeadInfoRspMsg"] = 1073039225;

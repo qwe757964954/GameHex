@@ -613,7 +613,7 @@ null
 {
 "attack":3,
 "camp":1,
-"type":"飞行"
+"type":1
 },
 [
 101001,
@@ -745,7 +745,7 @@ null
 1,
 1,
 "skel/菇八戒/菇八戒",
-1.2,
+1.08,
 30271,
 1,
 "icons/cardHead/gubajie",

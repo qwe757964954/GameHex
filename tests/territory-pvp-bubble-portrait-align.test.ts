@@ -12,21 +12,23 @@ import {
  * 2026-11-23 用户：「头像图 没有在红色地图居中显示」。
  *
  * 截图（领地紫色城堡上方那颗红气泡）：头像贴着红框下沿 / 小尖角，上方空出一大片红。
- * 静态链路全对 —— 底图是红 `frame_02`、头像是 `icon_hero_head_40018`、
- * 节点是运行时 `LevelBubbleIcon`、尺寸 60×66 / 46 —— 偏的是**两笔几何修正只补了一笔**：
+ * 静态链路全对 —— 底图是红 `frame_02`、头像是运行时注入的玩家头像、
+ * 节点是 `LevelBubbleIcon`、尺寸 60×66 / 54 —— 偏的是**两笔几何修正只补了一笔**：
  *
  * 1. `frame_02`（94×45，`SLICED`）的圆角主体只到 raw 行 36，`37..44` 是 8px 小尖角；
  *    上下切边 1:1 ⇒ 主体可见中心恒比**气泡节点中心**高 4px。
- * 2. 头像 `trimType: auto`，204×204 被 trim 到 `(0,27,200,177)`，`offset=(-2,-13.5)`；
- *    `LevelBubbleIcon` 是 `trim=false + CUSTOM` ⇒ 可见中心比节点中心低
- *    `13.5 × 46/204 ≈ 3.04px`。旧常量 `PORTRAIT_Y = 3` 补的正好只有这一笔。
+ * 2. 头像 `trimType: auto` 时 `SpriteFrame.offset` 非 0；`LevelBubbleIcon` 是
+ *    `trim=false + CUSTOM` ⇒ 可见中心比节点中心偏 `|offsetY| × size / 画布高`。
  *
  * ⇒ 旧写法把头像可见中心摆在节点中心 (0)，红框主体中心却在 +4：上留白 ~13px、下留白 ~5px。
- * 现在落点统一由 `territoryPvpBubblePortraitPosition` 按帧几何算，且**从 PNG + meta 反量**。
+ * 现在落点统一由 `territoryPvpBubblePortraitPosition` 按**运行时帧几何**算。
+ *
+ * 2026-12-09：旧游戏占位头像 `icons/head/icon_hero_head_40018` 已从工程删除
+ * （头像一律由 `ITerritoryMapRenderInput.playerPortrait` 注入）⇒ 这里改用合成帧夹具，
+ * 不再拿任何一张真图的 meta 当「当前美术真值」。
  */
 
 const RED_PNG = 'assets/bundles/battle/image/spawn-region/frame_02.png';
-const HEAD_PNG = 'assets/resources/icons/head/icon_hero_head_40018.png';
 const VIEW_SRC = 'assets/script/app/territory/view/TerritoryStationView.ts';
 const MODEL_SRC = 'assets/script/app/territory/model/TerritoryLevelBubble.ts';
 
@@ -48,22 +50,21 @@ function spriteFrameMeta(path: string): Record<string, any> {
     return JSON.parse(readFileSync(`${path}.meta`, 'utf8')).subMetas.f9941.userData;
 }
 
-/** 把真 meta 折成视图运行时会拿到的 `SpriteFrame` 几何子集。 */
+/** 合成一张带 auto trim 的头像帧：画布 204、可见区 200×177、offset (-2,-13.5)。 */
 function headFrame(): {
     readonly originalSize: { readonly width: number; readonly height: number };
     readonly rect: { readonly width: number; readonly height: number };
     readonly offset: { readonly x: number; readonly y: number };
 } {
-    const meta = spriteFrameMeta(HEAD_PNG);
     return {
-        originalSize: { width: meta.rawWidth, height: meta.rawHeight },
-        rect: { width: meta.width, height: meta.height },
-        offset: { x: meta.offsetX, y: meta.offsetY },
+        originalSize: { width: 204, height: 204 },
+        rect: { width: 200, height: 177 },
+        offset: { x: -2, y: -13.5 },
     };
 }
 
 // ============================================================
-// 一、磁盘真值：两张图的实测几何
+// 一、磁盘真值：红底图的实测几何
 // ============================================================
 
 test('★frame_02：圆角主体到 raw 36 行，下面 8 行只剩居中小尖角 ⇒ 主体中心抬升 4px', () => {
@@ -86,49 +87,21 @@ test('★frame_02：圆角主体到 raw 36 行，下面 8 行只剩居中小尖�
     assert.ok(meta.borderTop + meta.borderBottom < Bubble.TERRITORY_PVP_BUBBLE_HEIGHT);
 });
 
-test('★头像 auto trim：meta 的 offset 与 PNG 量出的可见中心逐像素一致', () => {
-    const meta = spriteFrameMeta(HEAD_PNG);
-    assert.equal(meta.trimType, 'auto');
-    assert.equal(meta.rawWidth, Bubble.TERRITORY_PVP_BUBBLE_PORTRAIT_CANVAS);
-    assert.equal(meta.rawHeight, Bubble.TERRITORY_PVP_BUBBLE_PORTRAIT_CANVAS);
-    assert.equal(meta.offsetX, Bubble.TERRITORY_PVP_BUBBLE_PORTRAIT_OFFSET_X);
-    assert.equal(meta.offsetY, Bubble.TERRITORY_PVP_BUBBLE_PORTRAIT_OFFSET_Y);
-    assert.equal(meta.trimY, 27);
-    assert.equal(meta.height, 177);
-
-    const { width, height, pixels } = decodePngRgba(HEAD_PNG);
-    let minX = width;
-    let maxX = -1;
-    let minRow = height;
-    let maxRow = -1;
-    for (let row = 0; row < height; row += 1) {
-        for (let x = 0; x < width; x += 1) {
-            if (pixels[(row * width + x) * 4 + 3] === 0) continue;
-            minX = Math.min(minX, x);
-            maxX = Math.max(maxX, x);
-            minRow = Math.min(minRow, row);
-            maxRow = Math.max(maxRow, row);
-        }
-    }
-    // 左→右：可见中心 100 vs 画布中心 102 ⇒ offsetX = -2。
-    assert.equal((minX + maxX + 1) / 2 - width / 2, meta.offsetX);
-    // 上→下换成 Y 向上：可见中心 115.5 在画布中心 102 之下 13.5 ⇒ offsetY = -13.5。
-    assert.equal(height / 2 - (minRow + maxRow + 1) / 2, meta.offsetY);
-});
-
 // ============================================================
 // 二、纯函数：两笔修正都在，且真的居中
 // ============================================================
 
-test('★真帧落点 = 尖角抬升 4 + trim 补偿 3.04，x 也一起补', () => {
+test('★真帧落点 = 尖角抬升 4 + trim 补偿，x 也一起补', () => {
     const frame = headFrame();
     const point = Bubble.territoryPvpBubblePortraitPosition(frame);
     const scale = Bubble.TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE / frame.originalSize.height;
-    assert.ok(Math.abs(point.y - (Bubble.TERRITORY_PVP_BUBBLE_BODY_CENTER_LIFT_Y
-        - frame.offset.y * scale)) < 1e-9);
-    assert.ok(Math.abs(point.x - (-frame.offset.x * scale)) < 1e-9);
-    assert.ok(point.y > 7 && point.y < 7.1, `落点 Y 应约 7.04，实得 ${point.y}`);
-    assert.ok(point.x > 0.4 && point.x < 0.5, `落点 X 应约 0.45，实得 ${point.x}`);
+    const expectY = Bubble.TERRITORY_PVP_BUBBLE_BODY_CENTER_LIFT_Y - frame.offset.y * scale;
+    const expectX = -frame.offset.x * scale;
+    assert.ok(Math.abs(point.y - expectY) < 1e-9);
+    assert.ok(Math.abs(point.x - expectX) < 1e-9);
+    assert.ok(point.y > Bubble.TERRITORY_PVP_BUBBLE_BODY_CENTER_LIFT_Y,
+        `落点 Y 必须比纯尖角抬升高（trim 补偿），实得 ${point.y}`);
+    assert.ok(point.x > 0, `offsetX 为负 ⇒ 头像要往右补，实得 ${point.x}`);
     // 减去 trim 偏移后，可见内容中心正好压在红框主体中心。
     const visibleCenterY = point.y + frame.offset.y * scale;
     assert.ok(Math.abs(visibleCenterY - Bubble.TERRITORY_PVP_BUBBLE_BODY_CENTER_LIFT_Y) < 1e-9);

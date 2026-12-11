@@ -638,8 +638,40 @@ function applyPatrolIdFromForm() {
   return true;
 }
 
+function readSitePrerequisites() {
+  const cells = $('requiredCells');
+  const requiredCells = cells.value.split(',').map(value => value.trim()).filter(Boolean).map(Number);
+  if (requiredCells.some(cell => !Number.isSafeInteger(cell) || cell < 0)) {
+    message('前置格 ID 必须是非负整数');
+    cells.focus();
+    return null;
+  }
+  const count = $('requiredOpenedCellCount');
+  const requiredOpenedCellCount = count.value === '' ? undefined : count.valueAsNumber;
+  if (count.validity.badInput || (requiredOpenedCellCount !== undefined
+    && (!Number.isSafeInteger(requiredOpenedCellCount) || requiredOpenedCellCount < 1))) {
+    message('累计翻开地块数必须是正整数');
+    count.focus();
+    return null;
+  }
+  return { requiredCells, requiredOpenedCellCount };
+}
+
+function applySitePrerequisitesFromForm() {
+  const site = siteAtCell(selectedCell);
+  if (!site) return true;
+  const prerequisites = readSitePrerequisites();
+  if (!prerequisites) return false;
+  if (JSON.stringify(site.unlock.requiredCells) === JSON.stringify(prerequisites.requiredCells)
+    && site.unlock.requiredOpenedCellCount === prerequisites.requiredOpenedCellCount) return true;
+  commit();
+  Object.assign(site.unlock, prerequisites);
+  markErrorsStale();
+  return true;
+}
+
 /**
- * 「同步到同巡逻区」：把当前格的 `battleId` + `requiredCells` 写给**同一个巡逻宝箱 ID** 的全部格子。
+ * 「同步到同巡逻区」：把当前格的战斗 ID 和解锁条件写给同一个巡逻宝箱 ID 的全部格子。
  *
  * 一片巡逻区 = 同一个 `site.id`（2026-11-18 口径），整片共用一个 `battleId`。
  * 逐格照抄既费事又容易漏一格 —— 漏的那格会自成一片（野怪永远待机）。
@@ -648,6 +680,7 @@ function applyPatrolIdFromForm() {
 function applyPatrolRegionSync() {
   if (!applyPatrolBattleIdFromForm()) return false;
   if (!applyPatrolIdFromForm()) return false;
+  if (!applySitePrerequisitesFromForm()) return false;
   const site = siteAtCell(selectedCell);
   if (!site || site.type !== 'patrolChest') return true;
   const members = (map.sites || []).filter((item) => item.type === 'patrolChest' && item.id === site.id);
@@ -659,6 +692,7 @@ function applyPatrolRegionSync() {
   // 先改后 commit 会让撤销直接跳回改完的状态（等于没得撤）。
   const targets = members.filter((item) => item.cellId !== site.cellId
     && (item.battleId !== site.battleId
+      || item.unlock.requiredOpenedCellCount !== site.unlock.requiredOpenedCellCount
       || JSON.stringify(item.unlock.requiredCells) !== JSON.stringify(site.unlock.requiredCells)));
   if (!targets.length) {
     message(`这一片 ${members.length} 格已经是同一份配置。`);
@@ -668,9 +702,10 @@ function applyPatrolRegionSync() {
   for (const item of targets) {
     item.battleId = site.battleId;
     item.unlock.requiredCells = [...site.unlock.requiredCells];
+    item.unlock.requiredOpenedCellCount = site.unlock.requiredOpenedCellCount;
   }
   markErrorsStale();
-  message(`已把战斗 ID 与前置同步到 ${site.id} 的另外 ${targets.length} 格。`);
+  message(`已把战斗 ID 与解锁条件同步到 ${site.id} 的另外 ${targets.length} 格。`);
   return true;
 }
 
@@ -832,6 +867,7 @@ function syncForm() {
   setField('rewardId', site.rewardId ?? '');
   setField('battleId', site.battleId ?? '');
   setField('patrolId', site.patrolId ?? '');
+  setField('requiredOpenedCellCount', site.unlock.requiredOpenedCellCount ?? '');
   syncRewardField(site.type);
   setField('requiredCells', site.unlock.requiredCells.join(',')); setField('unlockType', site.unlock.unlockType || 'combatPower'); setField('unlockValue', site.unlock.unlockValue ?? site.unlock.combatPower ?? 0); setField('silverCost', site.unlock.silverCost); setField('exploreSeconds', site.unlock.exploreSeconds); setField('staminaCost', site.unlock.staminaCost);
 }
@@ -959,6 +995,7 @@ function paint(cell, { skipCommit = false, skipRender = false } = {}) {
   applyRandomBuildingIdFromForm();
   if (!applyPatrolBattleIdFromForm()) return;
   if (!applyPatrolIdFromForm()) return;
+  if (!applySitePrerequisitesFromForm()) return;
   const cells = brushRadius > 0 ? neighborCells(Math.floor(cell / map.columns), cell % map.columns, brushRadius) : [cell];
   if (mode === 'select') { selectedCell = cell; if (!skipRender) render(); return; }
   if (!skipCommit) commit();
@@ -991,6 +1028,7 @@ function buildJSON() {
   applyRandomBuildingIdFromForm();
   if (!applyPatrolBattleIdFromForm()) throw new Error('巡逻宝箱战斗 ID 无效');
   if (!applyPatrolIdFromForm()) throw new Error('野怪巡逻 ID 无效');
+  if (!applySitePrerequisitesFromForm()) throw new Error('站点解锁条件无效');
   const value = snapshot();
   value.id = $('mapId').value.trim(); value.chapterId = Number($('chapterId').value); value.name = $('mapName').value.trim() || value.id; value.rows = Number($('rows').value); value.columns = Number($('columns').value); value.background = $('background').value.trim();
   value.randomSites = { ...value.randomSites, triggerSilver: Number($('triggerSilver').value), rewardPoolId: $('rewardPoolId').value.trim(), maxActive: Number($('maxActive').value) };
@@ -1206,6 +1244,8 @@ $('applySite').addEventListener('click', () => {
     $('rewardId').focus();
     return;
   }
+  const prerequisites = readSitePrerequisites();
+  if (!prerequisites) return;
   commit();
   site.id = $('siteId').value.trim();
   site.type = type;
@@ -1222,7 +1262,7 @@ $('applySite').addEventListener('click', () => {
   site.buildingId = $('buildingId').value.trim();
   if (type === 'fixedResource' && rewardId !== null) site.rewardId = rewardId;
   else delete site.rewardId;
-  site.unlock = { requiredCells: $('requiredCells').value.split(',').map((value) => Number(value.trim())).filter(Number.isInteger), unlockType: $('unlockType').value, unlockValue: Number($('unlockValue').value), silverCost: Number($('silverCost').value), exploreSeconds: Number($('exploreSeconds').value), staminaCost: Number($('staminaCost').value) };
+  site.unlock = { ...site.unlock, ...prerequisites, unlockType: $('unlockType').value, unlockValue: Number($('unlockValue').value), silverCost: Number($('silverCost').value), exploreSeconds: Number($('exploreSeconds').value), staminaCost: Number($('staminaCost').value) };
   markErrorsStale();
   render();
 });
@@ -1256,11 +1296,13 @@ $('save').addEventListener('click', () => save().catch((error) => message(error.
 $('validate').addEventListener('click', () => { try { validateCurrent(); } catch { /* details are shown in the validation panel */ } });
 $('publish').addEventListener('click', () => publish().catch((error) => message(error.message)));
 $('export').addEventListener('click', () => {
-  if (!applyRewardIdFromForm()) return;
-  const blob = new Blob([JSON.stringify(buildJSON(), null, 2)], { type: 'application/json' });
+  let result;
+  try { result = validateCurrent(); }
+  catch { return; }
+  const blob = new Blob([JSON.stringify(result.map, null, 2) + '\n'], { type: 'application/json' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = `${map.id}.json`;
+  link.download = `${result.map.id}.json`;
   link.click();
   URL.revokeObjectURL(link.href);
 });

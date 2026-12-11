@@ -133,10 +133,23 @@ test('视图：追加的遮罩块压在立绘之下（NPC 不许被压暗）', (
 
 test('面板：奖励栏锚点挂在列表行上，且与升级按钮配对同时挖孔（手指指升级按钮）', () => {
     const panel = read(PANEL);
-    assert.match(panel, /this\.attachGuideAnchor\(this\.rewardGuideNode\(\), TERRITORY_CHEST_RESCUE_FOCUS\.rewards,\s*\n\s*TERRITORY_CHEST_RESCUE_FOCUS\.upgrade, TERRITORY_CHEST_RESCUE_FOCUS\.upgrade\);/,
+    assert.match(panel, /this\.attachGuideAnchor\(this\.rewardGuideNode\(\), TERRITORY_CHEST_RESCUE_FOCUS\.rewards, \{\s*\n\s*alsoKey: TERRITORY_CHEST_RESCUE_FOCUS\.upgrade,\s*\n\s*handKey: TERRITORY_CHEST_RESCUE_FOCUS\.upgrade,/,
         '奖励栏那句要顺带点亮升级按钮，且手指指向升级按钮');
     // 🔴 挂容器（`RewardSection`，锚点在 y=0）孔会挖在奖励栏上方约 190px 的空白里。
     assert.doesNotMatch(panel, /attachGuideAnchor\(this\.rewardSection,/,
         '奖励栏锚点不许退回包裹容器（用户 12-07「没对准奖励栏」就是这么来的）');
     assert.match(panel, /const list = this\.rewardList\?\.node;/, '优先取列表行本体');
+});
+
+test('纯展示区不伸手指：锚点 hideHand → 焦点目标 → 视图只画光圈', () => {
+    // 用户 2026-12-09 第 4 条：巡逻宝箱「但守箱的怪物也会更强。」高亮守护怪三格，
+    // 那三格点开只有属性浮层 ⇒ 手指指过去等于让玩家点怪，要整根收掉。
+    assert.match(read(ANCHOR), /hideHand = false;/, '锚点要能声明「这一块不要手指」');
+    assert.match(read(COMPOSITION), /hideHand: anchor\.hideHand \|\| undefined,/, '组合层要把标记透传给视图');
+    const view = read(VIEW);
+    assert.match(view, /this\.focusHandHidden = target\?\.hideHand === true;/);
+    assert.match(view, /this\.focusHand\.active = visible && !this\.focusHandHidden;/,
+        '手指显隐必须并上「不要手指」这一档（只关光圈会把「看这里」也一起关掉）');
+    assert.match(read(PANEL), /this\.attachGuideAnchor\(this\.guardRoot, TERRITORY_CHEST_RESCUE_FOCUS\.guards, \{ hideHand: true \}\);/,
+        '守护怪锚点要挂 hideHand');
 });

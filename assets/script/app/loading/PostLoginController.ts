@@ -10,7 +10,7 @@ export interface IPostLoginControllerOptions {
     readonly session: {
         readonly prepare: (report: (progress: { readonly ratio: number }) => void) => Promise<void>;
         readonly bootstrapIdentity: (params: unknown) => void;
-        readonly initAudio: () => void;
+        readonly refreshAudioSettings: () => void;
     };
 }
 export class PostLoginController extends ControllerBase {
@@ -28,7 +28,7 @@ export class PostLoginController extends ControllerBase {
         this.emitOutput({ kind: PostLoginOutput.Progress, ratio: normalizedProgress(this.options.startRatio) });
         try {
             this.options.session.bootstrapIdentity(params);
-            this.options.session.initAudio();
+            this.options.session.refreshAudioSettings();
             await this.options.session.prepare(progress => {
                 if (this.isDisposed) return;
                 this.emitOutput({ kind: PostLoginOutput.Progress, ratio: postLoginProgress(this.options.startRatio, 'session', progress.ratio) });

@@ -193,7 +193,9 @@ export enum AdType {
     lingchong = 12,
     unionShop = 13,
     unionTask = 14,
-    unionDonate = 15
+    unionDonate = 15,
+    dailyShopFree = 16,
+    dailyShopRefresh = 17
 }
 
 export enum MonsterSkillTypeId {

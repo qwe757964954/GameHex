@@ -185,6 +185,7 @@
       "strikeCooldown",
       "strikeEvery",
       "strikeInterval",
+      "strikeMissileSpeedRate",
       "strikeRing",
       "strikeSeconds",
       "strikeSplashDamageRate",
@@ -220,6 +221,19 @@
     ],
     "optional": [
       "roarShieldRatio"
+    ]
+  },
+  "secondary_fan": {
+    "rows": 9,
+    "required": [
+      "secondaryCooldown",
+      "secondaryDamageRate",
+      "secondaryFanDeg",
+      "secondaryRadiusScale"
+    ],
+    "optional": [
+      "secondaryAppliesHitStatus",
+      "secondaryKnockback"
     ]
   },
   "self_aura": {
@@ -280,7 +294,7 @@
     ]
   },
   "skill_params": {
-    "rows": 222,
+    "rows": 213,
     "required": [],
     "optional": [
       "allyPierceHealPct",
@@ -314,12 +328,6 @@
       "projectileCount",
       "projectileLifeSeconds",
       "projectileSpreadDeg",
-      "secondaryAppliesHitStatus",
-      "secondaryCooldown",
-      "secondaryDamageRate",
-      "secondaryFanDeg",
-      "secondaryKnockback",
-      "secondaryRadiusScale",
       "selfShieldRatio",
       "shieldSeconds",
       "splashDamageRate",

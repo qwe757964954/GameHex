@@ -3,14 +3,6 @@ import { ROLE_THEME_COLORS } from './RoleTheme';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 数字配色：纸底上「够」用墨色、「不够」用警示红（与 `EquipEvolveCostItem` 同一口径）。
- *
- * 不要改回「深棕 + 近黑描边」：详情卡是米色纸底，2px 描边会把 19px 的数字糊成黑块。
- */
-const ENOUGH_COLOR = ROLE_THEME_COLORS.equipInk;
-const LACK_COLOR = ROLE_THEME_COLORS.costLack;
-
 @ccclass('MilitiaTalentCostItem')
 export class MilitiaTalentCostItem extends Component {
     @property({ type: Sprite, tooltip: '消耗图标' })
@@ -32,10 +24,8 @@ export class MilitiaTalentCostItem extends Component {
      */
     render(frame: SpriteFrame | null, owned: number, need: number, enough: boolean): void {
         this.icon.spriteFrame = frame;
-        const color = enough ? ENOUGH_COLOR : LACK_COLOR;
         this.ownedLabel.string = String(owned);
-        this.ownedLabel.color = color;
+        this.ownedLabel.color = enough ? ROLE_THEME_COLORS.costEnough : ROLE_THEME_COLORS.costLack;
         this.needLabel.string = `/${need}`;
-        this.needLabel.color = color;
     }
 }

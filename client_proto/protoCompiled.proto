@@ -1810,6 +1810,7 @@ enum CmdRankType {
 	CELEBRATION_OATH_ALLIANCE_FULL_RANK = 51; // 开服庆典-道友协战全服排行榜
 	CELEBRATION_OATH_ALLIANCE_SERVER_RANK = 52; // 开服庆典-道友协战分服排行榜
 	SLG_CAMP_ROLE_HARM_RANK = 53; // SLG 城池角色伤害排行榜
+    RANK_MATCH_RANK = 54; // 排位赛 排行榜
 }
 
 message CmdRecharge {
@@ -4751,6 +4752,28 @@ message CmdCityChapterUpMonsterBoxLvRspMsg {
    required ChapterMonsterBoxInfo monsterBoxInfo = 2;//怪物宝箱
 }
 
+// 占城 请求章节头衔奖励领取情况
+message CmdCityChapterTitleRewardInfoReqMsg {
+   required uint32 levelChapter = 1;//章节id
+}
+
+// 占城 响应章节头衔奖励领取情况
+message CmdCityChapterTitleRewardInfoRspMsg {
+   repeated uint32 indexList = 1;//下标从1开始
+}
+
+// 占城 请求领取章节头衔奖励
+message CmdCityChapterTitleRewardGetReqMsg {
+   required uint32 levelChapter = 1;//章节id
+   required uint32 index        = 2;//奖励档位下标(从1开始,对应chapterTitle数组下标+1)
+}
+
+// 占城 响应领取章节头衔奖励
+message CmdCityChapterTitleRewardGetRspMsg {
+   required uint32 index        = 1;//领取的奖励档位下标(从1开始)
+   repeated CmdGoods tlCmdGoods = 2;//奖励物品列表
+}
+
 //slg玩法 据点角色展示信息
 message SlgGameCameRoleInfo {
   required uint64 roleId    = 1; // 玩家Id
@@ -5242,15 +5265,14 @@ message CmdRankMatchData {
   required uint32 point = 1; // 积分(0~999999)
   required uint32 rank = 2; // 全服排名(名次)
   required uint32 gradeId = 3; // 段位id(1001~1021)
-  required uint32 titleId = 4; // 称号id
-  required uint32 seasonId = 5; // 赛季id
-  required uint64 seasonEndTime = 6; // 赛季结束时间戳(秒)
-  required uint32 bestRank = 7; // 历史最高名次(数值最小)
-  required bool unlocked = 8; // 是否已解锁正式匹配(可匹配真人)
-  required uint32 winCount = 9; // 胜场数
-  required uint32 loseCount = 10; // 负场数
-  required uint32 challengeLeft = 11; // 今日剩余挑战次数
-  optional CmdRankMatchDefenseInfo defense = 12; // 防守阵容摘要
+  required uint32 seasonId = 4; // 赛季id
+  required uint64 seasonEndTime = 5; // 赛季结束时间戳(秒)
+  required uint32 bestRank = 6; // 历史最高名次(数值最小)
+  required bool unlocked = 7; // 是否已解锁正式匹配(可匹配真人)
+  required uint32 winCount = 8; // 胜场数
+  required uint32 loseCount = 9; // 负场数
+  required uint32 challengeLeft = 10; // 今日剩余挑战次数
+  optional CmdRankMatchDefenseInfo defense = 11; // 防守阵容摘要
 }
 
 // 排位赛对手(匹配目标)
@@ -5485,6 +5507,8 @@ enum MessageId {
     CmdCityChapterPassCellRspMsg = 1560327682; //占城 请求通关格子
     CmdCityChapterCellInfoRspMsg = 1137184677; //占城 请求章节格子信息
     CmdCityChapterUpMonsterBoxLvRspMsg = 914309089; //占城 请求升级怪物宝箱
+    CmdCityChapterTitleRewardInfoRspMsg = 1576541520; //占城 请求章节头衔奖励领取情况
+    CmdCityChapterTitleRewardGetRspMsg = 129756134; //占城 请求领取章节头衔奖励	
     CmdLeadSkinAddStarRspMsg = 549326077; //主角皮肤升星
     CmdLeadSelectSkinRspMsg = 40347570; //选择主角皮肤
     CmdLeadInfoRspMsg = 1073039225; //请求主角信息(前端主动拉取)	

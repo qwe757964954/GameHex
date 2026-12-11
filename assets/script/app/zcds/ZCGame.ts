@@ -31,8 +31,6 @@ import { ZCSpawnSelectionView } from './view/ZCSpawnSelectionView';
 import { ZCHudBossPanel } from './view/ZCHudBossPanel';
 import { HeadArt } from '../HeadArt';
 import { SKILL_ICON_ART_ROOT, artKey, spriteFramePathOf } from '../ArtPaths';
-import { isArtifactFeatureUnlocked } from '../main/MainFeatureAccess';
-import { ZCArtifactEffectType } from './model/systems/ZCArtifactSystem';
 import type { IControllerResources } from '../../framework/controller/ControllerBase';
 import { bundleForPath } from '../../core/asset/BundleCatalog';
 import { ZC_BATTLE_FX_PATHS, ZC_BATTLE_SHELL_PATHS } from './model/ZCGameResourcePlan';
@@ -251,6 +249,7 @@ export class ZCGame extends Component implements IZCBattleView {
         this.hudView.setSpawnSelectionMode(false);
         this.renderWorld.syncResolvedResources(config.map.resolvedResources ?? []);
         this.renderWorld.setWallSkins(config.ownerWallIds);
+        this.renderWorld.setCaptainSkins(config.ownerCaptains);
         // 必须先写完整归属，再启动共享归属波。
         this.renderWorld.render(frame, events);
         this.renderWorld.startTerritoryClaimWave(frame, selection);
@@ -378,43 +377,25 @@ export class ZCGame extends Component implements IZCBattleView {
     }
 
     /**
+     * 本方本局是否显示神器按钮：解锁条件由后端处理，客户端只根据服务端是否下发 `artifactId` 判定。
+     *
+     * 三态（与 `ZCMatchConfig.playerArtifactId` 一致）：
+     * - `undefined`：这一局没有服务端席位数据（单机 / 自选地图）⇒ 默认显示；
+     * - `0`：服务端未下发神器（`artifactId <= 0`）⇒ 不出按钮；
+     * - `> 0`：服务端已下发神器 ⇒ 显示按钮。
+     */
+    private isPlayerArtifactUsable(): boolean {
+        const id = this.matchConfig?.playerArtifactId;
+        if (id === undefined) return true;
+        return id > 0;
+    }
+
+    /**
      * 加载全屏水浪的壳（神器 69001 点击使用）。
      *
      * 只加载**壳**：35 帧走战斗资源后补批次（`artifactWaterFrames`），两条通道都到齐才播。
      * 神器一开局就可能可用，所以这里不和 `loadBossWarningBanner` 一样按模式过滤 —— 所有对局都带。
      */
-    /**
-     * 神器功能开没开（`open` 表 `url=FeatureArtifact` 的解锁条件，默认「激活第 40 关」）。
-     *
-     * 建屏是同步的，这里只能查 ref 缓存：**表没缓存 / 取数抛错 ⇒ 按已解锁**。
-     * 反过来会在地图还没热表的第一局里把玩家的神器藏掉，那是真事故；
-     * 多显示一个按钮最多是点一下发现「尚未解锁」。
-     */
-    private isArtifactUnlocked(): boolean {
-        try {
-            return isArtifactFeatureUnlocked();
-        } catch (error) {
-            if (ZCDC_LOG_WARNINGS) console.warn('[ZCGame] 神器解锁判定失败，按已解锁处理', error);
-            return true;
-        }
-    }
-
-    /**
-     * 本方本局到底能不能放神器 —— 服务端授权（`CmdBattleUnitInfo.artifactId`）**且**客户端实现了这件神器。
-     *
-     * 三态（与 `ZCMatchConfig.playerArtifactId` 一致）：
-     * - `undefined`：这一局没有服务端席位数据（单机 / 自选地图）⇒ 不参与判定，保持「只看 `open` 表」的老行为；
-     * - `0`：服务端明确没带 ⇒ 不出按钮；
-     * - `> 0`：还要是客户端跑得动的那一类。`ZCArtifactSystem.applyEffect` 目前只有冻结伤害一条结算路径，
-     *   放行 `MoveSpeed` / `Attack` 只会出现「图标是疾风之靴、点下去放的是冰冻」—— 宁可不显示。
-     */
-    private isPlayerArtifactUsable(): boolean {
-        const id = this.matchConfig?.playerArtifactId;
-        if (id === undefined) return true;
-        if (!(id > 0)) return false;
-        return this.matchConfig?.rules.carriedArtifacts?.[id]?.effectType === ZCArtifactEffectType.FreezeDamage;
-    }
-
     private loadArtifactWaterFx(): void {
         this.loadBattlePrefab(ZC_BATTLE_FX_PATHS.artifactWaterFx, '神器水浪全屏特效', (prefab) => {
             if (!this.hudView) return;
@@ -754,11 +735,8 @@ export class ZCGame extends Component implements IZCBattleView {
         //  自选地图局不遮蔽这个按钮：它显示的是玩家自己的神器，不是地图里的随机资源
         //   （2026-10-23 首次改错成"自选局用问号"，已回退）。
         this.hudView.setArtifactFrame(prepared.artifactIconFrame);
-        // 神器功能没开放（`open` 表「解锁条件」没到，默认第 40 关）⇒ 战斗内整颗按钮不出，
-        // 与「本局带没带神器」是两件事：后者看服务端 `CmdBattleUnitInfo.artifactId`（`playerArtifactId`）。
-        // 两道闸取**与**：40 关前就算服务端发了 id 也不放行（运营发放不绕过功能解锁），
-        // 反过来没带神器时也不该出现一颗永远灰着的按钮。
-        this.hudView.setArtifactVisible(this.isArtifactUnlocked() && this.isPlayerArtifactUsable());
+        // 神器解锁条件由后端处理，客户端战斗内只根据服务端是否下发 `artifactId`（`playerArtifactId`）控制按钮显隐。
+        this.hudView.setArtifactVisible(this.isPlayerArtifactUsable());
         //  全屏水浪的 35 帧：非后补模式下首帧前就到位；后补模式这里是空数组，
         //  等 `scheduleDeferredArt` 的 `artifactWaterFrames` 到货再补（见那里）。
         this.hudView.setArtifactWaterFrames(prepared.artifactWaterFrames);
@@ -800,6 +778,7 @@ export class ZCGame extends Component implements IZCBattleView {
         }
         const presentationArt: IZCBattlePresentationArt = {
             unitVisualPrefabs: this.unitVisualPrefabs,
+            captainSkinSkeletons: prepared.captainSkinSkeletons,
             cardArtFrames: this.legendCardArtFrames,
             legendRoleArtFrames: this.legendRoleArtFrames,
             buildingFramesByCardId: this.buildingFramesByCardId,
@@ -818,6 +797,7 @@ export class ZCGame extends Component implements IZCBattleView {
             hexPrefab: prepared.hexPrefab,
             unitPrefab: prepared.unitPrefab,
             unitVisualPrefabs: this.unitVisualPrefabs,
+            captainRespawnHeadFrames: prepared.captainRespawnHeadFrames,
             buildingFrames: prepared.buildingFrames,
             unitOutlineCopyEffect: prepared.unitOutlineCopyEffect,
             hexGroundGlowFrames: prepared.hexGroundGlowFrames,
@@ -866,6 +846,7 @@ export class ZCGame extends Component implements IZCBattleView {
         this.loadArtifactWaterFx();
         this.loadDefenceBossArt();
         this.renderWorld.setWallSkins(setupConfig.ownerWallIds);
+        this.renderWorld.setCaptainSkins(setupConfig.ownerCaptains);
         if (selection) {
             this.renderWorld.initialize(setupConfig.map);
             this.startSpawnSelection(prepared);

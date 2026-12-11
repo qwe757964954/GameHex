@@ -1,7 +1,5 @@
-import { _decorator, Color, Component, Graphics, Label, Node, Sprite, SpriteFrame, UITransform } from 'cc';
+import { _decorator, Color, Component, Label, Node, Sprite, SpriteFrame, UITransform } from 'cc';
 import { bigMapMarkerLayout, type IBigMapMarkerHitArea } from './BigMapWorldLayout';
-import { BIGMAP_MARKER_BADGE_OUTLINE } from './BigMapTheme';
-import { paintMapMarkerBadge } from '../../common/MapMarkerBadge';
 
 const { ccclass, property } = _decorator;
 
@@ -12,9 +10,7 @@ const { ccclass, property } = _decorator;
  *· 名条压在建筑下方，顶边与建筑底边齐平（见 `bigMapMarkerLayout`）；
  *· 名条底是整条贴图（四张按归属分：野怪蓝 / 关卡红 / 己方绿 / 他人灰），
  *  左端徽章位写等级或关卡号，右侧写据点名 —— 贴图尺寸不同，位置全部按
- *  当前那张的 `rect` 现算，不写死；
- *· 缺图时（美术未导入）退回手画角标：`paintMapMarkerBadge` + 单色底，
- *  只写数字，名字和旗子自动隐藏，绝不出现「空白条」。
+ *  当前那张的 `rect` 现算，不写死。
  */
 @ccclass('BigMapWorldMarker')
 export class BigMapWorldMarker extends Component {
@@ -25,8 +21,6 @@ export class BigMapWorldMarker extends Component {
     @property({ type: Label, group: '名条' }) private label: Label = null!;
     /** 条右侧的据点名。 */
     @property({ type: Label, group: '名条' }) private nameLabel: Label = null!;
-    /** 名条的手画兜底底板：只在没贴图时显示。 */
-    @property({ type: Graphics, group: '名条' }) private badgeBackground: Graphics = null!;
     /** 占据者（小旗 + 名字）整段；没有占据者时整段隐藏。 */
     @property({ type: Node, group: '占据者' }) private occupantRoot: Node = null!;
     @property({ type: Sprite, group: '占据者' }) private occupantFlag: Sprite = null!;
@@ -49,11 +43,10 @@ export class BigMapWorldMarker extends Component {
 
     /**
      *@param frame 建筑图（据点/野怪/主城）。
-     *@param plate 名条贴图；`null` 时退回手画角标。
+     *@param plate 名条贴图；为 `null` 时保留 prefab 预置底图。
      *@param level 徽章位文字（等级 / 关卡号 / 空串）。
-     *@param name 条右侧的据点名（空串 = 不显示，给只有角标的旧口径兜底）。
+     *@param name 条右侧的据点名（空串 = 不显示）。
      *@param occupant 占据者名字（空串 = 整段隐藏）。
-     *@param tint 只有手画兜底用它上色；有贴图时贴图自带的颜色才是真源。
      */
     render(
         frame: SpriteFrame | null,
@@ -61,7 +54,6 @@ export class BigMapWorldMarker extends Component {
         level: string,
         name: string,
         occupant: string,
-        tint: Color,
         width: number,
     ): void {
         this.node.setScale(1, 1, 1);
@@ -94,20 +86,6 @@ export class BigMapWorldMarker extends Component {
             this.badge.spriteFrame = plate;
             if (badgeTransform) badgeTransform.setContentSize(plateWidth, plateHeight);
         }
-        //手画底板只在真的没图时画：有图还画会把贴图整个盖住（老 bug 的形态）。
-        //必须按名条整条尺寸画（不是 88×30 的小角标）—— 缺图时也要是「一整条」，
-        //否则界面上还是光秃秃的文字，看不出到底是缺图还是节点没渲染。
-        this.badgeBackground.enabled = !plate && !this.badge.spriteFrame;
-        if (this.badgeBackground.enabled) {
-            const fallbackWidth = plateWidth || 202;
-            const fallbackHeight = plateHeight || 56;
-            const bgTransform = this.badgeBackground.node.getComponent(UITransform);
-            if (bgTransform) bgTransform.setContentSize(fallbackWidth, fallbackHeight);
-            if (badgeTransform) badgeTransform.setContentSize(fallbackWidth, fallbackHeight);
-            paintMapMarkerBadge(this.badgeBackground, tint, BIGMAP_MARKER_BADGE_OUTLINE, fallbackWidth, fallbackHeight);
-        }
-
-        //一次性诊断已定位问题（`Badge` 的 Sprite 在 prefab 里 `_enabled=false`），探针移除。
 
         this.label.string = level;
 

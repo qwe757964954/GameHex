@@ -1,12 +1,12 @@
-import { EffectAsset, JsonAsset, Prefab, SpriteFrame } from 'cc';
+import { EffectAsset, JsonAsset, Prefab, sp, SpriteFrame } from 'cc';
 import type { AssetLoadOptions } from '../../../core/asset/AssetService';
 import { BATTLE_BUNDLE } from '../../../core/asset/BundleCatalog';
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
 import { ARTIFACT_CLAIM_BURST_ART_ROOT, decorFramePath, GAMEUI_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, HEX_GROUND_GLOW_ART_ROOT, MAP_RESOURCE_ART_ROOT, NEUTRAL_RESOURCE_UNKNOWN_ICON_NAME, spriteFramePath } from '../../ArtPaths';
-import type { ZCBattleStart } from '../../battle/BattleStartModel';
+import { ZC_BATTLE_CAPTAIN_HERO_ID, type ZCBattleStart } from '../../battle/BattleStartModel';
 import { CARD_ART_TABLES, parseCardArtConfig, type ICardArtConfig } from '../../card/CardArtConfig';
-import { type ZCAttackTrait, type ZCUnitId, findCatalogCard, getAllUnitDefinitions, setCardRarityMeta, ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from '../model/ZCCombatCatalog';
+import { type ZCAttackTrait, type ZCUnitId, findCatalogCard, getAllUnitDefinitions, getZCCaptainSkins, setCardRarityMeta, ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from '../model/ZCCombatCatalog';
 import { computeSpawnSelectionWeight } from '../model/ZCCombatDefaults';
 import { ZC_EFFECT_PATHS, zcEffectTrailOf } from '../model/ZCEffectCatalog';
 import { ZC_ARTIFACT_WATER_ART_ROOT, ZC_BATTLE_FX_PATHS, ZC_BATTLE_SHELL_PATHS, ZC_ICE_SLAM_ART_ROOT, ZC_WARRIOR_QI_ART_ROOT } from '../model/ZCGameResourcePlan';
@@ -18,7 +18,7 @@ import { getZCModifierCatalogs } from '../model/ZCModifierRuntime';
 import { getZCNeutralResourceCatalog, ZCNeutralResourceVisual } from '../model/ZCNeutralResourceGroup';
 import { buildZCVisualResourcePlan } from '../model/ZCVisualResourcePlan';
 import { ZCDC_LOG_DIAGNOSTICS, ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
-import { buildZCClientCombatConfig } from './ZCClientCombatConfig';
+import { battleUnitHasCaptain, buildZCClientCombatConfig } from './ZCClientCombatConfig';
 import type { IZCDeferredBattleArt, IZCGamePreparedResources } from './ZCGamePreparedResources';
 import { ZCGuideLoader } from './ZCGuideLoader';
 import { ensureZCRuntimeCompiled } from './ZCRuntimePrecompiler';
@@ -73,17 +73,18 @@ export class ZCGameLoader {
         const mapReadyAt = Date.now();
         if (ZCDC_LOG_DIAGNOSTICS) console.info(`[BattleLoading] 地图准备 ${mapReadyAt - configReadyAt}ms`);
         const baseMatchConfig = captureZCMatchConfig(createZCMatchConfig(this.selectedMap), { allowUnresolvedSelect: true });
-        const { heroIds, modifiers } = this.buildVisualInputs(battle, waveCardIds, baseMatchConfig);
+        const { heroIds, modifiers, includeCaptain, captainSkinIds, skinEffectPaths } = this.buildVisualInputs(battle, waveCardIds, baseMatchConfig);
         // 后补机制只依赖 scope，PVE 本地局同样首帧快进，特效、序列帧与装饰在首帧后补齐。
         const progressive = !!scope;
         // 在任何后补 await 之前捕获地图声明，避免下一局重配污染本局。
         const decorNames = Array.from(new Set((this.selectedMap?.art?.freeDecor ?? [])
             .flatMap(item => typeof item?.art === 'string' && item.art.trim() ? [item.art.trim()] : [])));
         const selectSpawn = baseMatchConfig.map.cityMode === ZCCityMode.Select;
-        const [shellPrefabs, effects, visualPrefabs, terrain, icons, sceneEffects, cardArtConfig, projectileTrailFrames] = await Promise.all([
+        const [shellPrefabs, effects, visualPrefabs, captainSkinArt, terrain, icons, sceneEffects, cardArtConfig, projectileTrailFrames] = await Promise.all([
             this.traceArt('公共外壳', this.loadShellPrefabs(scope, selectSpawn, !battle || waveCardIds.length > 0)),
             this.traceArt('公共特效', this.loadInitialEffects(scope, progressive)),
-            this.loadVisualPrefabs(scope, heroIds, modifiers, progressive),
+            this.loadVisualPrefabs(scope, heroIds, modifiers, progressive, includeCaptain, skinEffectPaths),
+            this.traceArt('主角皮肤', this.loadCaptainSkinArt(scope, captainSkinIds)),
             this.traceArt('地形美术', this.loadTerrainArt(scope)),
             this.traceArt('地图图标', this.loadMapIcons(scope, selectSpawn)),
             this.traceArt('场景表现', this.loadInitialSceneEffects(scope, progressive)),
@@ -127,6 +128,8 @@ export class ZCGameLoader {
             artifactWaterFrames: sceneEffects.artifactWaterFrames,
             decorFrames: sceneEffects.decorFrames,
             unitVisualPrefabs: visualPrefabs.units,
+            captainSkinSkeletons: captainSkinArt.skeletons,
+            captainRespawnHeadFrames: captainSkinArt.respawnHeadFrames,
             effectVisualPrefabs: visualPrefabs.effects,
             projectileTrailFrames,
             loadGuide: this.createGuideTask(scope),
@@ -162,8 +165,64 @@ export class ZCGameLoader {
             .flatMap((unit) => unit.heroes?.map((hero) => hero.heroId) ?? unit.heroIds)
             .concat(additionalUnitIds) : undefined;
         const modifiers = battle ? buildZCClientCombatConfig(baseMatchConfig, battle, undefined, { allowUnresolvedSelect: true }).config.modifiers : undefined;
+        const rawCaptainId = baseMatchConfig.units?.find((unit) => unit.captain)?.unitId;
+        const parsedCaptainId = rawCaptainId !== undefined ? Number(rawCaptainId) : ZC_BATTLE_CAPTAIN_HERO_ID;
+        const captainHeroId = Number.isInteger(parsedCaptainId) ? parsedCaptainId : ZC_BATTLE_CAPTAIN_HERO_ID;
+        const includeCaptain = !battle || battle.units.some((unit) => battleUnitHasCaptain(unit, captainHeroId));
+        const skinIdSet = new Set<number>();
+        if (battle) {
+            for (const unit of battle.units) {
+                if (!battleUnitHasCaptain(unit, captainHeroId)) continue;
+                if (typeof unit.skinId === 'number' && Number.isSafeInteger(unit.skinId) && unit.skinId > 0) {
+                    skinIdSet.add(unit.skinId);
+                }
+            }
+        }
+        const captainSkinIds = Array.from(skinIdSet);
+        const captainSkins = captainSkinIds.length ? getZCCaptainSkins() : undefined;
+        const skinEffectPaths: string[] = [];
+        for (const skinId of captainSkinIds) {
+            const profile = captainSkins?.[String(skinId)]?.attackProfile;
+            if (profile?.effectPrefabPath) skinEffectPaths.push(profile.effectPrefabPath);
+            if (profile?.impactEffectPrefabPath) skinEffectPaths.push(profile.impactEffectPrefabPath);
+        }
 
-        return { heroIds, modifiers };
+        return { heroIds, modifiers, includeCaptain, captainSkinIds, skinEffectPaths };
+    }
+
+    private async loadCaptainSkinArt(scope: ResourceScope | undefined, skinIds: readonly number[]): Promise<{
+        skeletons: ReadonlyMap<number, sp.SkeletonData>;
+        respawnHeadFrames: ReadonlyMap<number, SpriteFrame>;
+    }> {
+        const skeletons = new Map<number, sp.SkeletonData>();
+        const respawnHeadFrames = new Map<number, SpriteFrame>();
+        if (!skinIds.length) return { skeletons, respawnHeadFrames };
+        const catalog = getZCCaptainSkins();
+        const tasks: Array<Promise<void>> = [];
+        for (const skinId of skinIds) {
+            const skin = catalog[String(skinId)];
+            if (!skin) continue;
+            tasks.push(this.resources.assets.load(skin.modelPath, sp.SkeletonData, { scope, priority: BATTLE_ENTRY_PRIORITY })
+                .then((asset) => {
+                    skeletons.set(skinId, asset);
+                })
+                .catch((error) => {
+                    if (!scope?.disposed) console.warn(`[ZCGameLoader] 主角皮肤骨架加载失败，回退默认外观：skinId=${skinId}`, skin.modelPath, error);
+                }));
+            if (skin.respawnHeadIcon) {
+                const headPath = spriteFramePath(GAMEUI_ART_ROOT, skin.respawnHeadIcon);
+                tasks.push(this.resources.assets.load(headPath, SpriteFrame, this.battleOptions(scope))
+                    .then((frame) => {
+                        respawnHeadFrames.set(skinId, frame);
+                    })
+                    .catch((error) => {
+                        if (!scope?.disposed) console.warn(`[ZCGameLoader] 主角皮肤复活头像加载失败，回退 tx_01：skinId=${skinId}`, headPath, error);
+                    }));
+            }
+        }
+        await Promise.all(tasks);
+        this.checkActive(scope);
+        return { skeletons, respawnHeadFrames };
     }
 
     private async loadInitialEffects(scope: ResourceScope | undefined, progressive: boolean) {
@@ -388,12 +447,25 @@ export class ZCGameLoader {
         return false;
     }
 
-    private async loadVisualPrefabs(scope?: ResourceScope, heroIds?: readonly number[], modifiers?: ZCMatchConfig['modifiers'], deferEffects = false): Promise<{
+    private async loadVisualPrefabs(
+        scope?: ResourceScope,
+        heroIds?: readonly number[],
+        modifiers?: ZCMatchConfig['modifiers'],
+        deferEffects = false,
+        includeCaptain = true,
+        extraEffectPaths: readonly string[] = [],
+    ): Promise<{
         units: ReadonlyMap<ZCUnitId, Prefab>;
         effects: ReadonlyMap<string, Prefab>;
         effectPaths: readonly string[];
     }> {
-        const plan = buildZCVisualResourcePlan(getAllUnitDefinitions(), getZCModifierCatalogs().adapters, heroIds, modifiers);
+        const plan = buildZCVisualResourcePlan(
+            getAllUnitDefinitions(),
+            getZCModifierCatalogs().adapters,
+            heroIds,
+            modifiers,
+            { includeCaptain, extraEffectPaths },
+        );
         const units = new Map<ZCUnitId, Prefab>();
         const effects = new Map<string, Prefab>();
         const load = async (path: string, assign: (prefab: Prefab) => void): Promise<void> => {

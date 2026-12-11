@@ -1,4 +1,4 @@
-import type { EffectAsset, Prefab, SpriteFrame } from 'cc';
+import type { EffectAsset, Prefab, sp, SpriteFrame } from 'cc';
 import type { ICardArtConfig } from '../../card/CardArtConfig';
 import type { ZCCardLevelUpTable } from '../../card/CardUpgradeCost';
 import type { ZCAttackTrait, ZCUnitId } from '../model/ZCCombatCatalog';
@@ -55,6 +55,10 @@ export interface IZCGamePreparedResources {
     /** 只有守城局加载。*/
     bossPanelPrefab: Prefab | null;
     unitVisualPrefabs: ReadonlyMap<ZCUnitId, Prefab>;
+    /** 服务端下发 `CmdBattleUnitInfo.skinId` 对应的主角皮肤骨架（按 skinId 索引）。*/
+    captainSkinSkeletons?: ReadonlyMap<number, sp.SkeletonData>;
+    /** 服务端下发主角皮肤对应的复活倒计时头像帧（如 `tx_02` / `tx_03`，按 skinId 索引）。*/
+    captainRespawnHeadFrames?: ReadonlyMap<number, SpriteFrame>;
     effectVisualPrefabs: ReadonlyMap<string, Prefab>;
     projectileTrailFrames?: ReadonlyMap<string, SpriteFrame>;
     /** 没配神器时 null。*/

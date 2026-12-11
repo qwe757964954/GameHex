@@ -1,6 +1,7 @@
 import { _decorator, Button, CCInteger, Color, Component, Label, Node, Sprite } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { COMMON_THEME_COLORS } from '../common/CommonTheme';
+import { LockBreakPlayer } from '../common/LockBreak';
 import { RoleEvent, RoleIntent } from './RoleEvents';
 import type { RoleNavId } from './RoleTypes';
 
@@ -39,6 +40,8 @@ export class RoleNavItem extends Component {
     /** 两态的基准色，首次取色时抓一次（`setFeatureLock` 会覆写，不能每拍重读）。 */
     private iconBaseColor: Color | null = null;
     private titleBaseColor: Color | null = null;
+    /** 「锁消失」演出（与底栏 `TabButton` 同一个），只在锁着 → 放开那一拍起播。 */
+    private readonly lockBreak = new LockBreakPlayer();
 
     protected onLoad(): void {
         this.node.on(Button.EventType.CLICK, this.onClick, this);
@@ -51,9 +54,16 @@ export class RoleNavItem extends Component {
      * prefab 的默认值与当前判定对齐，否则会出现「状态是解锁、锁图还亮着」。
      */
     setFeatureLock(locked: boolean): void {
+        // 锁原来是亮的、这一拍解开 ⇒ 演一次消失；反复渲染同一状态不演。
+        const lockWasVisible = !!this.lockIcon?.isValid && this.lockIcon.active;
         this.locked = locked;
         this.applyTint();
         if (this.lockIcon) this.lockIcon.active = locked;
+        if (!locked && lockWasVisible) this.lockBreak.play(this.lockIcon);
+    }
+
+    update(dt?: number): void {
+        this.lockBreak.update(dt);
     }
 
     get isFeatureLocked(): boolean { return this.locked; }

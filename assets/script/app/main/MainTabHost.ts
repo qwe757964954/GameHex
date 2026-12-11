@@ -1,23 +1,22 @@
 import {
     _decorator,
-    CCInteger,
     Button,
+    CCInteger,
     Component,
     Node,
     UIOpacity,
     UITransform,
     Vec3,
 } from 'cc';
-import { TabButton } from '../common/TabButton';
-import { mainTabItem } from './MainTabItems';
-import { isMainTabLocked, MainTab, mainTabFeatureUrl } from './MainTabModel';
-import { MainTabEvent } from './MainTabEvents';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
-import { FEATURE_LOCKED_TIP } from './MainFeatureKeys';
+import { TabButton } from '../common/TabButton';
 import type { FeatureLockState } from './FeatureUnlock';
-export { MainTab } from './MainTabModel';
-export { mainTabFeatureUrl, isMainTabLocked } from './MainTabModel';
+import { FEATURE_LOCKED_TIP } from './MainFeatureKeys';
+import { MainTabEvent } from './MainTabEvents';
+import { mainTabItem } from './MainTabItems';
+import { isMainTabLocked, MainTab } from './MainTabModel';
+export { isMainTabLocked, MainTab, mainTabFeatureUrl } from './MainTabModel';
 
 const { ccclass, property } = _decorator;
 

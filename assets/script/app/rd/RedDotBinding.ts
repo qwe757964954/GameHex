@@ -52,12 +52,19 @@ export class RdExprBinding {
      * @param redDot 目标红点组件
      * @param type   红点形态。入口红点一般是**普通红点**（`RED_DOT_TYPE_ORDINARY`，
      *               老端 `RDType.ordinaryRedDot`）；要显示数字就传 `RED_DOT_TYPE_NUMBER`。
-     *               ⚠️ 只在 `bind` 时生效一次 —— 想中途换形态用 `RedDot.setRedDotType`。
+     *               每次表达式推送 / `refresh()` 都会带上该形态；中途换形态请调 `setType()`，
+     *               不要绕过绑定器直接调 `RedDot.setRedDotType`，否则下一次推送会覆盖回来。
      */
     constructor(
         private readonly redDot: RedDot,
-        private readonly type: RedDotType = RED_DOT_TYPE_ORDINARY,
+        private type: RedDotType = RED_DOT_TYPE_ORDINARY,
     ) {}
+
+    /** 切换红点形态并立刻按最近一次的表达式值重写一遍。 */
+    setType(type: RedDotType): void {
+        this.type = type;
+        this.refresh();
+    }
 
     get currentExpr(): string {
         return this.expr;
@@ -112,22 +119,36 @@ export class RdExprBinding {
             return false;
         }
 
-        const handler = ToolSet.createToolSet();
-        const bound = handler.AddScriptListener(
-            expr,
-            (value: unknown) => {
-                // 回调可能在解绑之前就被排进了事件队列，这里再判一次
-                if (!redDot.isValid) return;
-                this.latest = normalizeRedDotCount(value as number);
-                this.refresh();
-            },
-            redDot,
-        );
-
-        this.toolSet = handler;
-        this.handler = bound;
+        const toolSet = ToolSet.createToolSet();
+        this.toolSet = toolSet;
         this.expr = expr;
-        return true;
+        try {
+            const bound = toolSet.AddScriptListener(
+                expr,
+                (value: unknown) => {
+                    // 回调可能在解绑之前就被排进了事件队列，这里再判一次
+                    if (!redDot.isValid) return;
+                    this.latest = normalizeRedDotCount(value as number);
+                    this.refresh();
+                },
+                redDot,
+            );
+            // 若同步首调期间外部重入 unbind()，立即回收刚注册的句柄
+            if (this.toolSet !== toolSet) {
+                toolSet.RemoveScriptListener(bound);
+                ToolSet.destroyToolSet(toolSet);
+                return false;
+            }
+            this.handler = bound;
+            return true;
+        } catch (error) {
+            this.toolSet = null;
+            this.handler = null;
+            this.expr = '';
+            this.latest = 0;
+            ToolSet.destroyToolSet(toolSet);
+            throw error;
+        }
     }
 
     /** 解绑并释放表达式引用。可重复调用。 */

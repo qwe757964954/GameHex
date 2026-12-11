@@ -2812,7 +2812,7 @@
       "b": 254,
       "a": 255
     },
-    "_string": "强化",
+    "_string": "升级",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 36,
@@ -3732,7 +3732,7 @@
       "b": 254,
       "a": 255
     },
-    "_string": "一键强化",
+    "_string": "一键升级",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 36,
@@ -8516,7 +8516,7 @@
       "b": 254,
       "a": 255
     },
-    "_string": "升级",
+    "_string": "强化",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 36,
@@ -10296,7 +10296,7 @@
       "b": 255,
       "a": 255
     },
-    "_string": "升级后的装备，再分解时会按比例返还材料",
+    "_string": "强化后的装备，再分解时会按比例返还材料",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 22,
@@ -23104,8 +23104,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 48,
-      "height": 52
+      "width": 56,
+      "height": 50
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -23141,7 +23141,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "c75bbfc9-107e-4a1b-b919-d6cd5de7583c@f9941",
+      "__uuid__": "3a9a0b08-5a51-45e0-a1e6-37ee7cb40035@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -23240,8 +23240,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 48,
-      "height": 52
+      "width": 56,
+      "height": 50
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -23277,7 +23277,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "6987b8f2-c4af-4b75-95b7-d58c8c299307@f9941",
+      "__uuid__": "36e9ff45-1ea8-4901-81f3-d9f6c23e7db2@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -23412,7 +23412,7 @@
       "b": 250,
       "a": 255
     },
-    "_string": "强化",
+    "_string": "升级",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 24,
@@ -24571,8 +24571,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 56,
-      "height": 50
+      "width": 48,
+      "height": 52
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -24608,7 +24608,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "3a9a0b08-5a51-45e0-a1e6-37ee7cb40035@f9941",
+      "__uuid__": "c75bbfc9-107e-4a1b-b919-d6cd5de7583c@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -24707,8 +24707,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 56,
-      "height": 50
+      "width": 48,
+      "height": 52
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -24744,7 +24744,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "36e9ff45-1ea8-4901-81f3-d9f6c23e7db2@f9941",
+      "__uuid__": "6987b8f2-c4af-4b75-95b7-d58c8c299307@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -24879,7 +24879,7 @@
       "b": 250,
       "a": 255
     },
-    "_string": "升级",
+    "_string": "强化",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 24,

@@ -25,6 +25,10 @@ interface TerritoryLevelRow {
     bossTeamId: number | null;
     levelMonsterGroup: Array<{ monsterId: number; count?: number }>;
     idleReward: TerritoryRewardRow[];
+    /** `levelInfo.idleRewardShow`：关卡挂机奖励展示（策划手写的一句话，可为空）。 */
+    idleRewardShow: string;
+    /** `levelInfo.idleDesc`：关卡目标描述（异步据点弹窗的「据点描述」用它）。 */
+    idleDesc: string;
 }
 
 interface TerritoryCardRow {
@@ -165,6 +169,21 @@ export interface TerritoryCampaignStage {
     enemies: TerritoryCampaignEnemy[];
     waves: TerritoryCampaignWave[];
     idleRewards: TerritoryCampaignReward[];
+    /**
+     * `levelInfo.idleRewardShow`：关卡界面「占据奖励」要显示的策划文案
+     * （如 `征收银币+10，解锁【商店】【天赋】`）。
+     *
+     * 空串 / 缺省 ⇒ `buildTerritoryLevelInfo` 退回按 `idleRewards` 里的硬币拼
+     * 「【征收】+N 银币」——老夹具与没配这一列的关卡都走兜底。
+     */
+    readonly idleRewardShow?: string;
+    /**
+     * `levelInfo.idleDesc`：关卡目标描述（表头「关卡目标描述」，异步据点关配「战胜对手获得宝箱」）。
+     *
+     * 只给异步据点弹窗的「据点描述」用；主线关卡界面仍是固定文案 `levelObjective`。
+     * 空串 / 缺省 ⇒ 弹窗隐藏那一行。
+     */
+    readonly idleDesc?: string;
     staminaCost: number;
     /**
      * `levelInfo.openGrideTime`：本关「NPC 翻地块频率」（秒，0 = 不额外限速，按全局 2.8s）。
@@ -242,6 +261,11 @@ function readLevel(row: Record<string, unknown>, path: string): TerritoryLevelRo
             return isPositiveInteger(resId) && isPositiveInteger(number) && isPositiveInteger(pro)
                 ? { resId, number, pro } : null;
         }),
+        // 只做展示的策划文案（`PVP-关卡.xlsx`「关卡挂机奖励展示」）：缺列 / 非字符串一律空串，
+        // 不阻断整章加载；空串的消费方自己走兜底（见 `TerritoryProjection.buildTerritoryLevelInfo`）。
+        idleRewardShow: typeof row.idleRewardShow === 'string' ? row.idleRewardShow.trim() : '',
+        // `PVP-关卡.xlsx`「关卡目标描述」列：异步据点弹窗的「据点描述」正文（如「战胜对手获得宝箱」）。
+        idleDesc: typeof row.idleDesc === 'string' ? row.idleDesc.trim() : '',
     };
 }
 
@@ -448,6 +472,9 @@ export function buildTerritoryCampaign(
                     amount: reward.number,
                     probability: reward.pro,
                 })),
+                // 空串不落键：老夹具 / 未配展示文案的关卡保持「没有这一项」的结构。
+                ...(row.idleRewardShow ? { idleRewardShow: row.idleRewardShow } : {}),
+                ...(row.idleDesc ? { idleDesc: row.idleDesc } : {}),
                 staminaCost: row.levelCost,
                 openGrideTime: row.openGrideTime,
                 gradeProModifier: row.gradeProModifier,

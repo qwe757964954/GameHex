@@ -3,9 +3,9 @@ import { _decorator, Component, Label } from 'cc';
 const { ccclass, property } = _decorator;
 
 /**
- * 天赋总览里的**一行**（`ui/Role/MilitiaAttrItem`，520×35）。
+ * 天赋总览的一个条目。
  *
- * 两个列表共用它（属性聚合 / 已解锁描述），老端也是同一个 `组件_民兵天赋项` + `文本_desc`。
+ * 双列属性和通栏描述共用此组件，各自的 prefab 定义条目宽度。
  *
  * ⚠️ 属性直接声明 `Label`（prefab 上绑的是 **Desc 节点上的 cc.Label 组件**）：条目由虚拟列表
  * `instantiate`，首帧 `render` 可能在节点激活前调用（`onLoad` 还没跑），所以引用必须由

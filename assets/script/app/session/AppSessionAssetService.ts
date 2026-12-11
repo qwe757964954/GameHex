@@ -7,16 +7,10 @@ import { ScopedAssetCache } from '../../core/asset/ScopedAssetCache';
 import { buildZCBattleWarmupPaths, buildZCBattleParsePaths, ZC_BATTLE_DOWNLOAD_PREFABS } from '../zcds/model/ZCGameResourcePlan';
 import { ResourceScope } from '../../core/asset/ResourceScope';
 import { bundleForPath } from '../../core/asset/BundleCatalog';
-import { loadCommonArt, releaseArtCache } from '../card/CardLineupIcons';
+import { releaseArtCache } from '../card/CardLineupIcons';
+import { releaseRedDotFrames } from '../common/RedDotArt';
+import { releaseRewardItemArt } from '../common/RewardItemArt';
 
-interface LoadTask {
-    readonly message: string;
-    readonly run: () => Promise<unknown>;
-    readonly validate?: (value: unknown) => boolean;
-}
-
-const COMMON_ART = ['anniu_01', 'anniu_02', 'ui/close/btn_close'] as const;
-const MAX_CONCURRENCY = 4;
 const WARMUP_CONCURRENCY = 2;
 const IDLE_ASSET_PRIORITY = -10;
 const WARM_PARSE_YIELD_MS = 16;
@@ -81,20 +75,11 @@ export class AppSessionAssetService implements SessionAssetService {
 
         const scope = new ResourceScope('login-session');
         scope.defer(releaseArtCache);
+        scope.defer(releaseRedDotFrames);
+        scope.defer(releaseRewardItemArt);
         this.scope = scope;
 
-        const tasks: LoadTask[] = [
-            { message: '正在初始化基础配置', run: () => this.configs.initialize() },
-        ];
-        for (const name of COMMON_ART) {
-            tasks.push({
-                message: `正在准备通用界面资源 ${name}`,
-                run: () => loadCommonArt(name),
-                validate: Boolean,
-            });
-        }
-
-        const task = this.runTasks(tasks, onProgress)
+        const task = this.prepareConfig(onProgress)
             .then(() => {
                 if (this.scope !== scope || scope.disposed) throw new Error('会话资源加载已取消');
                 this._ready = true;
@@ -269,39 +254,9 @@ export class AppSessionAssetService implements SessionAssetService {
         this.warmTask = null;
     }
 
-    private async runTasks(
-        tasks: readonly LoadTask[],
-        onProgress?: (progress: SessionLoadProgress) => void,
-    ): Promise<void> {
-        const total = tasks.length;
-        let cursor = 0;
-        let completed = 0;
-        let stopped = false;
-        onProgress?.({ completed, total, ratio: 0, message: '正在准备登录后基础资源' });
-
-        const worker = async (): Promise<void> => {
-            while (!stopped && cursor < total) {
-                const current = tasks[cursor++];
-                try {
-                    const value = await current.run();
-                    if (current.validate && !current.validate(value)) {
-                        throw new Error(`${current.message}失败`);
-                    }
-                    completed += 1;
-                    onProgress?.({
-                        completed,
-                        total,
-                        ratio: completed / total,
-                        message: current.message,
-                    });
-                } catch (error) {
-                    stopped = true;
-                    throw error;
-                }
-            }
-        };
-
-        const workerCount = Math.min(MAX_CONCURRENCY, total);
-        await Promise.all(Array.from({ length: workerCount }, () => worker()));
+    private async prepareConfig(onProgress?: (progress: SessionLoadProgress) => void): Promise<void> {
+        onProgress?.({ completed: 0, total: 1, ratio: 0, message: '正在准备登录后基础资源' });
+        await this.configs.initialize();
+        onProgress?.({ completed: 1, total: 1, ratio: 1, message: '正在初始化基础配置' });
     }
 }

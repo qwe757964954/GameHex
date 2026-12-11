@@ -75,16 +75,16 @@ class Color {
 }
 
 interface IMarkerView {
-    render(frame: unknown, plate: unknown, level: string, name: string, occupant: string, tint: unknown, width: number): void;
+    render(frame: unknown, plate: unknown, level: string, name: string, occupant: string, width: number): void;
     setPortrait(frame: unknown, maxHeight?: number): void;
     setStatusLine(text: string): void;
     readonly hitArea: typeof BASE_LAYOUT;
 }
 interface IMarkerInternals {
     node: MockNode;
-    icon: Sprite; badge: Sprite; label: Label; nameLabel: Label; badgeBackground: Graphics;
+    icon: Sprite; badge: Sprite; label: Label; nameLabel: Label;
     occupantRoot: MockNode; occupantFlag: Sprite; occupantLabel: Label;
-    portraitRoot: MockNode; portrait: Sprite; portraitBackground: Graphics;
+    portraitRoot: MockNode; portrait: Sprite;
 }
 
 function newSpriteFrame(): unknown {
@@ -106,8 +106,6 @@ function createMarker(): { view: IMarkerView; parts: IMarkerInternals } {
         if (name.endsWith('/BigMapWorldLayout')) {
             return { bigMapMarkerLayout: () => ({ ...BASE_LAYOUT }) };
         }
-        if (name.endsWith('/MapMarkerBadge')) return { paintMapMarkerBadge: () => undefined };
-        if (name.endsWith('/BigMapTheme')) return { BIGMAP_MARKER_BADGE_OUTLINE: { r: 49, g: 31, b: 26, a: 255 } };
         return {};
     } });
 
@@ -127,7 +125,6 @@ function createMarker(): { view: IMarkerView; parts: IMarkerInternals } {
     marker.badge = sprite();
     marker.label = label();
     marker.nameLabel = label();
-    marker.badgeBackground = graphics();
     marker.occupantRoot = node();
     marker.occupantFlag = sprite();
     marker.occupantLabel = label();
@@ -138,7 +135,7 @@ function createMarker(): { view: IMarkerView; parts: IMarkerInternals } {
 
 /** 一次完整的 `render()`：建立基框。 */
 function renderOnce(view: IMarkerView): void {
-    view.render(newSpriteFrame(), newSpriteFrame(), '5', '青龙关', '', new Color(), 120);
+    view.render(newSpriteFrame(), newSpriteFrame(), '5', '青龙关', '', 120);
 }
 
 test('头像挂上后命中框 = 基框 + 120，头像落在建筑顶再上 60', () => {

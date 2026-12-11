@@ -1,6 +1,7 @@
 
 import type { IControllerContext } from '../../framework/controller/ControllerBase';
 import { FW } from '../../framework/FW';
+import { EventMgr } from '../../framework/event/EventMgr';
 import type { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupSession, type IPopupComposition } from '../../framework/ui/PopupCompositionHost';
 import { MilitiaTalentPage } from '../role/MilitiaTalentPage';
@@ -56,5 +57,18 @@ async function switchPage(source: PopupBase, destination: typeof PopupBase): Pro
 
 export function createRoleSkinPopupComposition(context: IControllerContext, view: PopupBase): IPopupComposition | null {
     if (view instanceof RoleSkinPage) return new RoleSkinPopupComposition(context, view);
+    if (view instanceof MilitiaTalentPage) {
+        function onOpenSkin(source: MilitiaTalentPage): void {
+            if (source === view) void switchPage(source, RoleSkinPage);
+        }
+        return {
+            open() {
+                EventMgr.instance.on(RoleSkinEvent.OpenFromTalent, onOpenSkin, view);
+            },
+            dispose() {
+                EventMgr.instance.off(RoleSkinEvent.OpenFromTalent, onOpenSkin, view);
+            },
+        };
+    }
     return null;
 }

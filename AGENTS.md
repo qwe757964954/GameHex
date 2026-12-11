@@ -52,7 +52,7 @@ Cocos Creator 3.8.8 + TypeScript。
 - 页面经 `GameRoute` 导航。正式流程资源、配置、网络经 `AssetService`、`ConfigService`、`NetworkTransport` 或既有 repository/gateway；feature 禁直调 `resources.load/fetch`。规则放 `model/domain` 或 `core`。
 - `await` / Promise 回调之后处理失效与取消：tab 换页销毁，弹窗默认 `cache=false`；`PopupBase` 现提供 `onViewReady` 生命周期（首帧渲染就绪后框架自动安全调用，业务无需手动等帧），或显式 `if (!await this.nextPopupFrame()) return;`（已集成有效性与作用域检查，严禁在后重复堆叠第二行 `if (!this.isValid || scope.disposed)`）；流程预加载判 `context.cancelled`。同步事件、生命周期与组件 `schedule` 回调不重复判 `isValid`。
 - caller 直接传真实宿主；退出时统一解除事件、缓存和网络请求。普通组件销毁时 `GameNet.removeCaller(this)`；取消须释放回调并让 Promise 以 `false` 落定。禁止伪造归属或靠派发时判有效代替解除。
-- render 幂等、全量赋值；动画用 `startedAt` + 纯函数计算进度，视图不零散建 tween 或累加 dt。`update` 不加载资源、查全局配置、创建临时数组/节点或混业务规则；遵守现有动态/静态节流。
+- render 幂等、全量赋值，禁止为 Cocos 自带同值早退的属性/方法外包冗余判等（`active`/`enabled`/`opacity`/`string`/`spriteFrame`/`color`/`interactable`/`progress`/`grayscale`/`setContentSize`，详见[开发细则](docs/agent/开发细则.md)）；动画用 `startedAt` + 纯函数计算进度，视图不零散建 tween 或累加 dt。`update` 不加载资源、查全局配置、创建临时数组/节点或混业务规则；遵守现有动态/静态节流。
 - 单例可用于生命周期内唯一的共享服务；明确初始化归属及必要的重置/释放策略。页面、对局、实体状态优先由宿主持有实例；禁止无归属 static 暂存或借单例绕过分层，详见[单例与状态作用域](docs/agent/单例与状态作用域.md)。
 - 必填 Inspector 引用用 `null!`，真可空字段用 `| null`；不以 `as any`、非空断言或静默 `?.` 掩盖错误。`strictNullChecks` 未开启：节点/组件查询及查表不变量直接访问；可空值先窄化，await 前保存局部引用。单例和 prefab 必绑引用直接访问。
 - 交互节点在 prefab 挂 `cc.Button`（NONE、target=null），点击统一在 `onInit` 或 `onLoad` 绑定，传具名方法和宿主 `this`，例如 `this.closeBtn.node.on(Button.EventType.CLICK, this.closeByButton, this);`。禁止匿名回调、`.bind(this)`、字符串事件名和 `TOUCH_END` 兜底。Prefab/Scene 用 Funplay Cocos MCP 定位验证并刷新，meta 由引擎生成；脚本造节点须有 UITransform，CUSTOM Sprite 设 `_isTrimmedMode=false`。

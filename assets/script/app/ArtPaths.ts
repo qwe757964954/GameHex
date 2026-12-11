@@ -32,6 +32,7 @@ export const FIRST_RECHARGE_ART_ROOT = `${ART_ROOT}/firstRecharge`;
 export const ACTIVITY_ART_ROOT = `${ART_ROOT}/activity`;
 export const LOGIN_ART_ROOT = `${ART_ROOT}/login`;
 export const SEVEN_DAY_ART_ROOT = `${ART_ROOT}/sevenDay`;
+export const RANK_MATCH_ART_ROOT = `${ART_ROOT}/rankMatch`;
 export const MAIN_ICON_ART_ROOT = `icons/main`;
 
 /**
@@ -227,6 +228,15 @@ export const TERRITORY_BUILDING_ART_ROOT = `${ART_ROOT}/territory/buildings`;
 
 /** 章节领地页面大图：背景等根目录资源。 */
 export const TERRITORY_ART_ROOT = `${ART_ROOT}/territory`;
+
+/**
+ * 领地海面（卡通深海）：静止底图 + 两张无缝波光 tile。
+ *
+ * 三层是**一套**（同一批美术出的明度 / 色相），换底图必须同时看两张 tile 的加法亮度，
+ * 所以单开一个目录，别和 `TERRITORY_ART_ROOT` 根目录里的 UI 小图混在一起。
+ * 目录内的文件按交付文档原名存放，不做二次重命名。
+ */
+export const TERRITORY_SEA_ART_ROOT = `${TERRITORY_ART_ROOT}/sea`;
 
 /**
  * 章节宝箱（开箱表演用）。

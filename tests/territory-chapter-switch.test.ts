@@ -367,7 +367,7 @@ test('★★★地图视图：转场必须能建云、写位移、收工归位�
     const beginBody = begin.slice(0, begin.indexOf('\n    }\n'));
     assert.match(beginBody, /if \(this\.battleIntroActive \|\| this\.battleApproach !== null\) return false;/,
         '整页过场 / 推镜过场在演时不抢同一层云与同一个 MapLayer');
-    assert.match(beginBody, /this\.ensureBattleCoverReady\(host\)/, '云盖层建设必须与整页过场共用同一入口');
+    assert.match(beginBody, /this\.ensureBattleCoverReady\(\)/, '云盖层建设必须与整页过场共用同一入口');
     assert.match(beginBody, /this\.setChapterSwitchActive\(true\)/);
 
     const end = view.slice(view.indexOf('    endChapterSwitch(): void {'));

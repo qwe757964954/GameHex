@@ -1,22 +1,19 @@
 import { _decorator, Color, Component, Node, Sprite, UITransform, type SpriteFrame } from 'cc';
 import { applySpriteAlpha } from './TerritoryViewUtil';
 
-const { ccclass, property } = _decorator;
+const { ccclass } = _decorator;
 
 /**
- * 云块 Item 组件（`ui/main/TerritoryCloudItem.prefab` 根组件）。
- * 封装云图的尺寸模式、贴图切换、缩放、透明度、位置与回池复位，避免地图云层与过场盖层各自外部操作内部组件。
+ * 云块 Item 组件（由静态代码工厂创建，供地图迷雾云与过场云盖层共用）。
+ * 封装云图的尺寸模式、贴图切换、缩放、透明度、位置与回池复位，避免外部直接操作内部组件。
  */
 @ccclass('TerritoryCloudItemView')
 export class TerritoryCloudItemView extends Component {
-    @property({ type: UITransform, tooltip: '根节点 UITransform' })
     viewTransform: UITransform = null!;
-
-    @property({ type: Sprite, tooltip: '云图 Sprite' })
     sprite: Sprite = null!;
 
-    /** 兜底构建：仅服务未绑定 `TerritoryCloudItem.prefab` 时的降级路径。 */
-    static createFallback(parent: Node, name: string): TerritoryCloudItemView {
+    /** 代码工厂：创建挂有 UITransform、Sprite（trim=false）与本组件的云块节点。 */
+    static create(parent: Node, name: string = 'TerritoryCloudItem'): TerritoryCloudItemView {
         const node = new Node(name);
         node.layer = parent.layer;
         const transform = node.addComponent(UITransform);
@@ -75,7 +72,7 @@ export class TerritoryCloudItemView extends Component {
         node.name = name;
         node.layer = parent.layer;
         if (node.parent !== parent) node.setParent(parent);
-        if (!node.active) node.active = true;
+        node.active = true;
         this.setUniformScale(scale, defaultScale);
         this.setAlpha(1, tint);
         if (frame) this.setFrame(frame);
@@ -97,10 +94,10 @@ export class TerritoryCloudItemView extends Component {
         return true;
     }
 
-    /** 切换云帧（未变化不标脏）。 */
+    /** 切换云帧。 */
     setFrame(frame: SpriteFrame | null): void {
         if (!this.sprite?.isValid) return;
-        if (this.sprite.spriteFrame !== frame) this.sprite.spriteFrame = frame;
+        this.sprite.spriteFrame = frame;
     }
 
     /** 写云团透明度。 */
@@ -126,8 +123,8 @@ export class TerritoryCloudItemView extends Component {
         }
     }
 
-    /** 开关节点显示（未变化不标脏）。 */
+    /** 开关节点显示。 */
     setVisible(visible: boolean): void {
-        if (this.node?.isValid && this.node.active !== visible) this.node.active = visible;
+        if (this.node?.isValid) this.node.active = visible;
     }
 }

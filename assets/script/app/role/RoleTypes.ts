@@ -74,7 +74,11 @@ export const ROLE_EQUIP_PART_COUNT = 6;
 export const ROLE_GEM_SOCKET_COUNT = 5;
 
 /**
- * 装备锻造页签：`Strengthen` = 强化分页，`Upgrade` = 升品 / 洗炼分页。
+ * 装备锻造页签：`Strengthen` = **等级 +1** 分页（界面文案「升级」，接口 `CmdEquipUpLevel*`），
+ * `Upgrade` = **品阶 +1** 分页（界面文案「强化」，含洗炼，接口 `CmdEquipUpQualityReqMsg`）。
+ *
+ * 🔴 2026-12-09 第 171 批起，用户口径把「升级」给等级、「强化」给品阶；枚举值本身沿用老命名，
+ * 新代码读这个类型时以**注释里的界面文案**为准，别按字面理解 `Strengthen` / `Upgrade`。
  *
  * 规则 302：`as const` 对象 + 同名派生类型，不用 `enum`（样板见 `main/ChestTypes`）。
  */

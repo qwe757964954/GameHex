@@ -56,7 +56,7 @@ export class StoreSilverCard extends Component {
         this.rowId = row.id;
         this.label = row.name;
 
-        this.nameLabel.string = row.name;
+        this.nameLabel.string = row.name.replace(/^银币[x×]/i, '');
         this.priceLabel.string = row.price;
         if (row.sale && this.saleText) this.saleText.string = row.sale;
         applyStoreIcon(this.icon, row.iconPath, this);

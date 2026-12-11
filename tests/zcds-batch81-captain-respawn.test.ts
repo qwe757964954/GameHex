@@ -341,3 +341,34 @@ test('层级：徽标搬出格节点进角色层，且每帧在角色排序之�
     assert.match(view, /badge\.setPosition\(position\.x, y, 0\)/,
         '落位要把横坐标一起写：徽标与建筑同在棋盘坐标');
 });
+
+test('主角皮肤复活头像闭环：tx_02/tx_03 资产在位，注入与清空可即时切换，渲染世界与 ZCGame 全链路对接', () => {
+    assert.ok(assetExists('image/gameui/tx_02.png'), '缺重剑守护复活头像 tx_02.png');
+    assert.ok(assetExists('image/gameui/tx_03.png'), '缺刺客守护复活头像 tx_03.png');
+
+    const { load, cc, bar } = loadViews();
+    const view = stubHexView(load, cc, bar);
+    const tx02 = { name: 'tx_02' };
+    const tx03 = { name: 'tx_03' };
+
+    view.setCaptainRespawnHeadFrame(tx02);
+    view.render(presentation('player', { progress: 0.4 }));
+    assert.strictEqual(view.respawnHead.spriteFrame, tx02, '重剑守护皮肤应显示 tx_02');
+
+    // 徽标已显示时热切换也立即刷新，清空后回落默认 tx_01
+    view.setCaptainRespawnHeadFrame(tx03);
+    assert.strictEqual(view.respawnHead.spriteFrame, tx03, '刺客守护皮肤应显示 tx_03');
+    view.setCaptainRespawnHeadFrame(null);
+    assert.strictEqual(view.respawnHead.spriteFrame, view.respawnHeadFrame, '清空覆盖后应回落默认 tx_01');
+
+    const world = readFileSync('assets/script/app/zcds/view/ZCGameRenderWorld.ts', 'utf8');
+    assert.ok(world.includes('setCaptainSkins(ownerCaptains: ZCMatchConfig[\'ownerCaptains\']): void'));
+    assert.ok(world.includes('view.setCaptainRespawnHeadFrame(headFrame)'));
+    assert.ok(world.includes('view.initialize(definition, skinSkeletonData)'));
+
+    const game = readFileSync('assets/script/app/zcds/ZCGame.ts', 'utf8');
+    assert.ok(game.includes('captainSkinSkeletons: prepared.captainSkinSkeletons'));
+    assert.ok(game.includes('captainRespawnHeadFrames: prepared.captainRespawnHeadFrames'));
+    assert.ok(game.includes('this.renderWorld.setCaptainSkins(setupConfig.ownerCaptains)'));
+    assert.ok(game.includes('this.renderWorld.setCaptainSkins(config.ownerCaptains)'));
+});

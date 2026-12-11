@@ -15,16 +15,40 @@ import type { TerritoryCampaignStage } from './TerritoryCampaignConfig';
 export const TERRITORY_ASYNC_PVP_BUBBLE_TEXT = 'PVP';
 
 /**
- * 未通关 PVP 复用玩家头像与红色九宫格气泡；通关后换成 2026-11-23 图1 的「问号徽标」。
+ * 未通关 PVP 复用**玩家自己的头像**（运行时经 `ITerritoryMapRenderInput.playerPortrait` 注入）
+ * 与红色九宫格气泡；通关后换成 2026-11-23 图1 的「问号徽标」。
+ *
+ * 🔴 这里**不钉死任何一张头像图**：早期留过一条指向旧游戏占位头像
+ * （`icons/head/icon_hero_head_40018`）的常量，2026-12-09 按「删除旧游戏头像」清掉了 ——
+ * 头像帧一律由渲染输入给，没有「默认图」。
  *
  * 几何（头像框 / 头像 / 等级角标的大小与落点）归 `TerritoryStation.prefab` 的
  * `LevelBubble` 子树；这里只留**随底图变化**的气泡框尺寸与头像边长，供视图刷新
  * `LevelBubble` 根节点和头像节点。
  */
-export const TERRITORY_PVP_BUBBLE_PORTRAIT_PATH = 'icons/head/icon_hero_head_40018/spriteFrame';
 export const TERRITORY_PVP_BUBBLE_WIDTH = 94;
 export const TERRITORY_PVP_BUBBLE_HEIGHT = 103;
-export const TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE = 54;
+/**
+ * 气泡整体视觉系数（0.9，2026-12-09 用户「整体缩小成 0.9」）。
+ *
+ * 🔴 **只能走节点缩放，不能改 `WIDTH/HEIGHT`**：`frame_02` 是九宫格，上下切边按 1:1 渲染、
+ * 只有中段被拉伸（见下面 `TAIL_ROWS` 那段），把 94×103 换成 85×93 只会让主体变窄变矮 ——
+ * 圆角、描边粗细、底部小尖角全是原像素，那不算等比缩小。
+ *
+ * 🔴 角标要按 `TERRITORY_PVP_BUBBLE_BADGE_SCALE` 反向补偿，否则等级圆标与数字会跟着缩到 0.9
+ * （与「角标的相对位置和大小不改」相反）。
+ */
+export const TERRITORY_PVP_BUBBLE_SCALE = 0.9;
+/** 角标（含等级数字）的反向缩放：与气泡的 0.9 相乘正好回到 1，视觉尺寸不变。 */
+export const TERRITORY_PVP_BUBBLE_BADGE_SCALE = 1 / TERRITORY_PVP_BUBBLE_SCALE;
+/**
+ * 头像边长（69）：金框 75 内留 3px 一圈（75 − 2×3 = 69，与 `hud_avatar_frame` 的边框厚度同档）。
+ *
+ * 头像框尺寸**只在 prefab 里**（`LevelBubbleAvatarFrame` 75×75，中心 y=+4）：红 `frame_02` 的
+ * 可见主体宽 94 ⇒ 左右各留 9.5px（94 − 75 = 19）；主体可见高 95（103 − 8px 尾巴）⇒ 上下各 10px。
+ * 要再调框，先回 prefab 量这两组数，再同步这里的头像边长，别只改一边。
+ */
+export const TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE = 69;
 
 /** 与左上角玩家卡同一张黄底头像框 / 等级角标（领地不另存一份图）。 */
 export const TERRITORY_PVP_BUBBLE_AVATAR_FRAME_PATH = 'image/main/hud/hud_avatar_frame/spriteFrame';
@@ -67,18 +91,8 @@ export const TERRITORY_PVP_BUBBLE_TAIL_ROWS =
 export const TERRITORY_PVP_BUBBLE_BODY_CENTER_LIFT_Y = TERRITORY_PVP_BUBBLE_TAIL_ROWS / 2;
 
 /**
- * 当前头像图 `icon_hero_head_40018.png` 的 meta 真值（无帧时的兜底几何）。
- *
- * `204×204` 原画布被 auto trim 成 `(0,27,200,177)`，于是 `offset = (-2,-13.5)`。
- * `LevelBubbleIcon` 是 `trim = false` + `sizeMode = CUSTOM` ⇒ 节点中心对应**原画布**中心，
- * 可见内容中心比节点中心低 `13.5 × 54 / 204 ≈ 3.57px`（早先写死的 `+3` 只补了这一笔）。
- * 与 `applyIconPlacement` 里用 `frame.offset` 抵消建筑留白是同一套算法。
+ * 只取对齐需要的帧几何，不依赖 `cc`（模型层零引擎依赖）。
  */
-export const TERRITORY_PVP_BUBBLE_PORTRAIT_CANVAS = 204;
-export const TERRITORY_PVP_BUBBLE_PORTRAIT_OFFSET_X = -2;
-export const TERRITORY_PVP_BUBBLE_PORTRAIT_OFFSET_Y = -13.5;
-
-/** 只取对齐需要的帧几何，不依赖 `cc`（模型层零引擎依赖）。 */
 export interface ITerritoryPortraitFrameGeometry {
     readonly originalSize?: { readonly width: number; readonly height: number } | null;
     readonly offset?: { readonly x: number; readonly y: number } | null;
@@ -103,27 +117,25 @@ function portraitPositionOf(
     };
 }
 
-function fallbackPortraitPosition(size: number): ITerritoryPortraitPosition {
-    return portraitPositionOf(
-        TERRITORY_PVP_BUBBLE_PORTRAIT_CANVAS, TERRITORY_PVP_BUBBLE_PORTRAIT_CANVAS,
-        TERRITORY_PVP_BUBBLE_PORTRAIT_OFFSET_X, TERRITORY_PVP_BUBBLE_PORTRAIT_OFFSET_Y, size);
+function fallbackPortraitPosition(): ITerritoryPortraitPosition {
+    // 头像图不钉死（2026-12-09 删掉旧游戏占位头像）⇒ 无帧时只补底图小尖角那一笔，
+    // 不再假装某张图的 auto trim 偏移；有帧时视图传真实几何，按公式重算。
+    return { x: 0, y: TERRITORY_PVP_BUBBLE_BODY_CENTER_LIFT_Y };
 }
 
 /**
- * 老夹具 / 异步缺帧时的固定落点，与真帧**同一套公式**（`4 + 3.57 ≈ 7.57`）。
+ * 缺帧时的固定落点：只有底图小尖角造成的 `+4px` 抬升（`x = 0`）。
  * 视图不再直接读它，留作版面锚点与回归判据。
  */
-export const TERRITORY_PVP_BUBBLE_PORTRAIT_Y =
-    fallbackPortraitPosition(TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE).y;
+export const TERRITORY_PVP_BUBBLE_PORTRAIT_Y = fallbackPortraitPosition().y;
 
 /**
  * 头像在红色气泡里的**唯一落点真源**（纯函数，零 `cc`）。
  *
- * 两笔修正缺一不可：① 底图小尖角造成的 `+4px` 抬升；② auto trim 造成的 `+3.57px` 补偿。
- * 只写固定 `3`（旧口径）会把头像摆在节点中心，红框主体却在上面 4px ⇒ 明显不居中；
- * 只写固定 `7` 则换一张头像图 / 改尺寸就会重新偏掉。
+ * 两笔修正缺一不可：① 底图小尖角造成的 `+4px` 抬升；② auto trim 造成的
+ * `|offsetY| × size / 画布高` 补偿（换头像图后按帧几何自动重算，不写死）。
  *
- * 帧没到 / 画布尺寸非法时不产出 `NaN`，退回当前美术的实测几何。
+ * 帧没到 / 画布尺寸非法时不产出 `NaN`，只保留底图那 `+4px`（`x = 0`）。
  */
 export function territoryPvpBubblePortraitPosition(
     frame: ITerritoryPortraitFrameGeometry | null | undefined,
@@ -132,7 +144,7 @@ export function territoryPvpBubblePortraitPosition(
     const canvas = frame?.originalSize;
     const offset = frame?.offset;
     if (!canvas || !(canvas.width > 0) || !(canvas.height > 0) || !(size > 0)) {
-        return fallbackPortraitPosition(size > 0 ? size : TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE);
+        return fallbackPortraitPosition();
     }
     return portraitPositionOf(canvas.width, canvas.height,
         offset && Number.isFinite(offset.x) ? offset.x : 0,

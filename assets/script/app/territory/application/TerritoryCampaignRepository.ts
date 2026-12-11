@@ -23,6 +23,12 @@ import {
     readTerritoryChestRescueRules,
     type ITerritoryChestRescueRule,
 } from '../model/TerritoryChestRescueConfig';
+import {
+    TREASURE_BOX_CONFIG_TABLE,
+    TREASURE_BOX_QUEUE_TABLE,
+    readTerritoryChapterChests,
+    type ITerritoryChapterChest,
+} from '../model/TerritoryTreasureChests';
 
 /** 拉取领地/冒险页用到的全部已发布 PVP 表。 */
 export async function loadTerritoryCampaign(chapterId: number): Promise<{
@@ -74,8 +80,15 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
      * 额外奖励）。空表 = 没有救援格，老章节行为不变，**不阻断**整章加载。
      */
     chestRescueRules: ReadonlyMap<number, ITerritoryChestRescueRule>;
+    /**
+     * 本章「战斗奖励」可能掉落的宝箱（`X-新宝箱配置` 的宝箱配置 + 队列配置）。
+     *
+     * 取本章**胜利类队列**里出现过的宝箱去重升序；异步据点弹窗第二块按它铺格
+     * （图标 + 格下方宝箱名）。空数组 = 该章没配队列 / 表缺失 ⇒ 那一块留空。
+     */
+    treasureChests: readonly ITerritoryChapterChest[];
 }> {
-    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, gameConfig, monsterBoxes, itemBoxPros, previews, chestRescues] = await Promise.all([
+    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, gameConfig, monsterBoxes, itemBoxPros, previews, chestRescues, treasureBoxes, treasureQueues] = await Promise.all([
         RefUtil.instance.getRefAllAsync(LEVEL_INFO_TABLE),
         RefUtil.instance.getRefAllAsync('monsterCard'),
         RefUtil.instance.getRefAllAsync('npcTeam'),
@@ -92,6 +105,9 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
         RefUtil.instance.getRefAllAsync(TERRITORY_PREVIEW_TABLE).catch(() => []),
         // 同上：缺救援宝箱表只让「第一只箱子不特殊」，不阻断整章加载。
         RefUtil.instance.getRefAllAsync(MONSTER_BOX_RESCUE_TABLE).catch(() => []),
+        // 同上：缺宝箱配置 / 队列只让「战斗奖励」那一块空着，不阻断整章加载。
+        RefUtil.instance.getRefAllAsync(TREASURE_BOX_CONFIG_TABLE).catch(() => []),
+        RefUtil.instance.getRefAllAsync(TREASURE_BOX_QUEUE_TABLE).catch(() => []),
     ]);
     const monsterBoxGroups = readTerritoryMonsterBoxGroups(monsterBoxes);
     return {
@@ -103,6 +119,7 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
         itemBoxItemCounts: readTerritoryItemBoxItemCounts(itemBoxPros),
         previewRules: readTerritoryPreviewRules(previews),
         chestRescueRules: readTerritoryChestRescueRules(chestRescues),
+        treasureChests: readTerritoryChapterChests(treasureBoxes, treasureQueues, chapterId),
     };
 }
 

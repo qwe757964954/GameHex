@@ -7,6 +7,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as MapMarkerBadge from '../assets/script/app/common/MapMarkerBadge';
 import * as TerritoryChestBubble from '../assets/script/app/territory/model/TerritoryChestBubble';
+import * as territoryConditionBubbleModule from '../assets/script/app/territory/model/TerritoryConditionBubble';
 import * as TerritoryLevelBubble from '../assets/script/app/territory/model/TerritoryLevelBubble';
 import * as territoryTapShakeModule from '../assets/script/app/territory/model/TerritoryTapShake';
 // 巡逻宝箱 4 档模型图（2026-11-20）：纯常量 + 纯函数 ⇒ 给**真模块**，不在桩里抄一份路径拼法。
@@ -15,6 +16,8 @@ import * as TerritoryMonsterBoxSpec from '../assets/script/app/territory/model/T
 // 给**真模块**（零 `cc` 纯表）—— 抄一份 id 会让「表里改了、用例还绿」。
 import * as TerritorySeriesBuilding from '../assets/script/app/territory/model/TerritorySeriesBuilding';
 import * as territoryBuildingLiftModule from '../assets/script/app/territory/model/TerritoryBuildingLift';
+// 装饰树「格内散落」（69010~69013）：纯模型、零 `cc` ⇒ 给**真模块**（桩里抄一份颗数/倍率等于自证）。
+import * as territoryDecorationScatterModule from '../assets/script/app/territory/model/TerritoryDecorationScatter';
 // 巡逻宝箱 3/4 级光环的路径表（2026-12-03）：`loadTerritoryBattleArt` 照着它预载两个预制。
 import * as territoryMonsterBoxAuraModule from '../assets/script/app/territory/model/TerritoryMonsterBoxAura';
 import { BATTLE_BUNDLE, bundleForPath } from '../assets/script/core/asset/BundleCatalog';
@@ -69,6 +72,7 @@ async function loadArt(makeAssets: (calls: { loaded: string[]; hasCalls: string[
             if (id === '../model/TerritoryMonsterBoxSpec') return TerritoryMonsterBoxSpec;
             if (id === '../model/TerritorySeriesBuilding') return TerritorySeriesBuilding;
             if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
+            if (id === '../model/TerritoryDecorationScatter') return territoryDecorationScatterModule;
             // 建筑表走 RefUtil，不是 AssetService；给空表让这轮只验气泡链路。
             if (id === '../../../framework/ref/RefUtil') return {
                 RefUtil: { instance: { getRefAllAsync: async () => ([]) } },
@@ -91,6 +95,8 @@ async function loadArt(makeAssets: (calls: { loaded: string[]; hasCalls: string[
             if (id === './TerritoryViewUtil') return territoryViewUtilSandbox;
             if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
             if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class {} };
+            if (id === './TerritoryConditionBubbleView') return { TerritoryConditionBubbleView: class { sync() {} clear() {} applyAlternation() {} } };
+            if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
             if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class {} };throw new Error(`Unexpected dependency: ${id}`);
         },
     });

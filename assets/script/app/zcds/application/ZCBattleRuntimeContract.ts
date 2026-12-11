@@ -1,4 +1,4 @@
-import type { Prefab, SpriteFrame } from 'cc';
+import type { Prefab, sp, SpriteFrame } from 'cc';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
 import type { IZCBarracksInfoPresentation } from '../model/ZCBarracksInfo';
 import type { ZCGameModel } from '../model/ZCGameModel';
@@ -26,6 +26,8 @@ export interface IZCBattleDialogPort {
 /** 展示适配器持有的单局资源表；视图只读，补载结果原位合并。*/
 export interface IZCBattlePresentationArt {
     readonly unitVisualPrefabs: ReadonlyMap<string, Prefab>;
+    /** 主角皮肤骨架（按 `CmdBattleUnitInfo.skinId` 索引）；缺省回落默认 `1001` 预制体。*/
+    readonly captainSkinSkeletons?: ReadonlyMap<number, sp.SkeletonData>;
     readonly cardArtFrames: ReadonlyMap<string, SpriteFrame>;
     readonly legendRoleArtFrames: ReadonlyMap<string, SpriteFrame>;
     readonly buildingFramesByCardId: ReadonlyMap<string, SpriteFrame>;

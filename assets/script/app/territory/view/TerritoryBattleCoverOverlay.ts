@@ -1,6 +1,7 @@
-import { _decorator, Component, Node, Vec3 } from 'cc';
+import { _decorator, Component, Node } from 'cc';
 import { ProcedureManager } from '../../../framework/procedure/ProcedureManager';
 import { TerritoryBattleCover } from './TerritoryBattleCover';
+import type { TerritoryBattleCoverLayer } from './TerritoryBattleCoverLayer';
 import { territoryBattleIntroInFx } from './TerritoryBattleIntro';
 import { sanitizeDelta } from './TerritoryViewUtil';
 
@@ -13,40 +14,38 @@ const TERRITORY_BATTLE_COVER_RELEASE_DELAY = 0.1;
 const TERRITORY_BATTLE_COVER_RELEASE_MAX_WAIT = 3;
 
 /**
- * 跨流程云盖层宿主组件（与 `TerritoryBattleCoverLayer` 合并挂于 `TerritoryBattleCover.prefab` 根节点，默认禁用）。
- * 切场景交接时直接把已有云盖层节点提到流程宿主同级并启用本组件，直至目标流程落定后驱动 `in` 段散尽。
+ * 跨流程云盖层宿主组件（与 `TerritoryBattleCoverLayer` 同挂于 `Root.scene/Canvas/TerritoryBattleCover`，默认禁用）。
+ * 切场景交接时直接将全局转场层提到流程宿主之上并启用本组件，直至目标流程落定后驱动 `in` 段散尽并复位常驻节点。
  */
 @ccclass('TerritoryBattleCoverOverlay')
 export class TerritoryBattleCoverOverlay extends Component {
     private cover: TerritoryBattleCover | null = null;
+    private layerComp: TerritoryBattleCoverLayer | null = null;
     private armedAt = -1;
     private settledAt = -1;
     private releaseElapsed = -1;
     private elapsed = 0;
     private stopSwitchWatch: (() => void) | null = null;
     private anchor: Node | null = null;
+    private readonly handleTakeover = (): void => {
+        this.cleanup();
+    };
 
     static create(
         host: Node,
         cover: TerritoryBattleCover,
     ): TerritoryBattleCoverOverlay | null {
+        const layerComp = cover?.layerComponent;
         const layer = cover?.layerNode;
-        if (!host?.isValid || !cover?.built || !layer?.isValid) return null;
+        if (!host?.isValid || !cover?.built || !layerComp?.isValid || !layer?.isValid) return null;
         const overlay = layer.getComponent(TerritoryBattleCoverOverlay);
         if (!overlay) return null;
-        const hostParent = host.parent;
-        const isSibling = !!hostParent?.isValid;
-        const parent = isSibling ? hostParent : host;
-        layer.layer = parent.layer;
-        layer.setParent(parent, true);
-        layer.setPosition(Vec3.ZERO);
-        if (isSibling) {
-            layer.setSiblingIndex(Math.min(parent.children.length - 1, host.getSiblingIndex() + 1));
-        } else {
-            layer.setSiblingIndex(Math.max(0, parent.children.length - 1));
-        }
-        overlay.anchor = isSibling ? host : null;
+        overlay.cleanup();
+        layerComp.placeRelativeTo(host, 'above');
+        overlay.layerComp = layerComp;
+        overlay.anchor = host;
         overlay.cover = cover;
+        layerComp.registerOverlayTakeover(overlay.handleTakeover);
         overlay.enabled = true;
         return overlay;
     }
@@ -120,28 +119,25 @@ export class TerritoryBattleCoverOverlay extends Component {
 
     private finish(): void {
         this.cleanup();
-        if (this.node?.isValid) this.node.destroy();
     }
 
     private cleanup(): void {
         this.stopSwitchWatch?.();
         this.stopSwitchWatch = null;
+        this.layerComp?.registerOverlayTakeover(null);
+        this.layerComp = null;
+        this.anchor = null;
+        this.armedAt = -1;
+        this.settledAt = -1;
+        this.releaseElapsed = -1;
+        this.elapsed = 0;
+        if (this.isValid) this.enabled = false;
         const cover = this.cover;
         this.cover = null;
         cover?.dispose();
     }
 
     private keepOnTop(): void {
-        const node = this.node;
-        const anchor = this.anchor;
-        const parent = node?.parent;
-        if (!node?.isValid || !parent?.isValid) return;
-        if (anchor?.isValid && anchor.parent === parent) {
-            const target = Math.min(parent.children.length - 1, anchor.getSiblingIndex() + 1);
-            if (node.getSiblingIndex() !== target) node.setSiblingIndex(target);
-            return;
-        }
-        const last = parent.children.length - 1;
-        if (node.getSiblingIndex() !== last) node.setSiblingIndex(last);
+        this.layerComp?.placeRelativeTo(this.anchor, 'above');
     }
 }

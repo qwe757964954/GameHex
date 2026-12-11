@@ -36,7 +36,7 @@ export class LeagueEditPage extends PopupBase {
     static get titleText(): string { return LEAGUE_TEXTS.edit.title; }
 
     render(state: ILeagueEditViewState): void {
-        if (this.inputField.string !== state.content) this.inputField.string = state.content;
+        this.inputField.string = state.content;
         this.sureButton.getComponent(Button).interactable = !state.submitting;
     }
 

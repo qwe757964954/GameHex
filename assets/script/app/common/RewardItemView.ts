@@ -56,6 +56,13 @@ export interface IRewardItemData {
     /** 概率（百分比，`70` ⇒ 70%）；`0` / 省略 = 不显示（只有宝箱详情用）。 */
     readonly ratePercent?: number;
     /**
+     * 格下方那行小字的**文本覆盖**：非空时直接写它，忽略 {@link ratePercent}。
+     *
+     * 用途：异步据点「战斗奖励」写宝箱名（`普通补给箱`）—— 那一格是宝箱本身，
+     * 没有概率可写。为空时行为逐字不变（照旧写 `N%` 或隐藏）。
+     */
+    readonly rateText?: string;
+    /**
      * 数量文案覆盖，用于「5~10」这类**区间**。
      *
      * 缺省 = 按 `amount` 显示整数（既有行为，不受影响）；配表给的是区间时传它，
@@ -141,6 +148,8 @@ export class RewardItemView extends Component {
     /** 本格当前的品质覆盖 + 图标覆盖（同上，异步回来时确认没被复用）。 */
     private currentQuality = 0;
     private currentIconPath = '';
+    /** `Rate` 走 `rateText` 覆盖时临时切成 `SHRINK`；记下 prefab 原值好复原（`null` = 还没切过）。 */
+    private rateOverflowBackup: Overflow | null = null;
     /** 本格当前是否是宝石（`resId` 是 gemId）：点击走宝石详情，不进物品详情。 */
     private currentIsGem = false;
     /** 「白色底数 + 绿色增量」的增量节点（懒建；没传增量的宿主一个节点都不多）。 */
@@ -238,8 +247,19 @@ export class RewardItemView extends Component {
         const rate = Number(data.ratePercent);
         const hasRate = Number.isFinite(rate) && rate > 0;
         // 传进来的是百分比（70 ⇒ 70%），不要再除 100
-        this.rate.string = hasRate ? `${Math.round(rate)}%` : '';
-        this.rate.node.active = hasRate;
+        const rateText = (data.rateText ?? '').trim();
+        // 文本覆盖（宝箱名）比 `N%` 长，`CLAMP` 会裁掉两侧 ⇒ 这一趟临时切 `SHRINK`
+        // 让它缩进 100 宽的框里；没有覆盖时恢复 prefab 原值，别的格子行为不变。
+        if (rateText !== '') {
+            if (this.rateOverflowBackup === null) this.rateOverflowBackup = this.rate.overflow;
+            this.rate.overflow = Overflow.SHRINK;
+            this.rate.string = rateText;
+            this.rate.node.active = true;
+        } else {
+            if (this.rateOverflowBackup !== null) this.rate.overflow = this.rateOverflowBackup;
+            this.rate.string = hasRate ? `${Math.round(rate)}%` : '';
+            this.rate.node.active = hasRate;
+        }
 
         this.frame.spriteFrame = null;
         this.icon.spriteFrame = null;
@@ -382,7 +402,10 @@ export class RewardItemView extends Component {
         //  宝石不是道具：`resId` 是宝石实例 id（gemId），品质 / 图标走 `gem` + `gemQuality`。
         const gem = gemRewardOf(resId, qualityOverride, RewardItemView.gemTables);
         this.currentIsGem = gem !== null;
-        const quality = gem ? gem.quality : RewardItemView.qualityOf(resId);
+        // 品质覆盖优先：宝箱（`resId=0` + `cardBoxIconName`）在 `item` / `roleProperty` 里查不到，
+        // 只靠表查询会全部落到 1 档灰框；宿主已经算好的档位（宝石 / 宝箱）以它为准。
+        const quality = gem ? gem.quality
+            : qualityOverride > 0 ? qualityOverride : RewardItemView.qualityOf(resId);
         //  卡牌道具（碎片 / 民兵 / 金矿）的品质是「卡牌品阶」，底框要抬一档才是卡牌本身的颜色（绿/蓝/紫/金）。
         const frameQuality = itemFrameQualityOf(quality, !gem && RewardItemView.cardItemIds.has(resId));
         const iconPath = gem?.iconPath || iconOverride

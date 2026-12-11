@@ -119,8 +119,12 @@ test('接线：视图每帧写 `iconLift` —— 站点节点池化复用，不�
 });
 
 test('接线：气泡锚点跟着抬 —— 建筑上移 15px 而气泡留在原处会「压顶」', () => {
-    assert.match(STATION_SRC, /const top = this\.mapY \+ (?:this\.guideShiftY \+ )?offsets\.icon\.y \+ lift \+ height \/ 2 \+ this\.iconLift;/,
-        '`applyLevelBubblePosition` 的 `top` 必须 `+ this.iconLift`，与落点同源');
+    // 2026-12-11 第 186c 批：这段算式抽成 `modelTopOffset()`（条件气泡也读它，不再各写一套），
+    // 语义不变 —— 可见顶必须 `+ this.iconLift`，否则建筑上移后气泡压顶 / 悬空。
+    assert.match(STATION_SRC, /const top = this\.mapY \+ (?:this\.guideShiftY \+ )?this\.modelTopOffset\(\);/,
+        '`applyLevelBubblePosition` 的 `top` 必须走 `modelTopOffset()`（与条件气泡同源）');
+    assert.match(STATION_SRC, /return offsets\.icon\.y \+ lift \+ height \/ 2 \+ this\.iconLift;/,
+        '`modelTopOffset` 的可见顶必须 `+ this.iconLift`');
 });
 
 test('接线：地图侧只对「已开启 + 有这张图」给数，其余 0', () => {

@@ -33,6 +33,7 @@ import * as territoryHomeFocus from '../assets/script/app/territory/model/Territ
 import * as territoryGuideShake from '../assets/script/app/territory/model/TerritoryGuideShake';
 import * as territoryNodeUI from '../assets/script/app/territory/model/TerritoryNodeUI';
 import * as territoryEvents from '../assets/script/app/territory/application/TerritoryEvents';
+import * as previewGuideConfig from '../assets/script/app/main/TerritoryPreviewGuideConfig';
 
 const PAGE = 'assets/script/app/main/MainTerritoryMap.ts';
 
@@ -71,6 +72,10 @@ function loadPageClass(): any {
             // `case TerritoryViewCommand.FocusCell` 变成「字符串 === 函数」⇒ 整条 `onCommand`
             // 一个分支都不命中（表现为"回城不挪镜头"的假红，与本文件的断言毫无关系）。
             if (name === '../territory/application/TerritoryEvents') return territoryEvents;
+            // 进页面 / 换章的落点（2026-12-09 起固定回初始视角）：`renderAll` 那一拍会调
+            // `previewGuideHomeCell`。零 `cc` 的纯模块 ⇒ 给真模块，空壳会返回 `undefined`，
+            // 镜头落点整个变成「undefined 格」。
+            if (name === './TerritoryPreviewGuideConfig') return previewGuideConfig;
             if (name === '../../framework/event/EventMgr') {
                 return { EventMgr: { instance: { emit() {}, on() {}, offTarget() {} } } };
             }
@@ -190,31 +195,32 @@ test('★还该抖：状态刷新只做复核，不重设目标（重设 = 动�
 });
 
 test('★★待激活的关卡格被买下来 ⇒ 形态原地换代（整块 → 气泡），镜头一格都不挪', () => {
-    // 20 号格配了 buildingId = 一关的承载格（兄弟格是纯空地，指过去没有 UI 可抖）。
+    // 首关的承载格（10）配了 buildingId、还没花银币 ⇒ 它同时是「初始视角」与「待激活」那一格
+    // （2026-12-09 起进页面固定回章节建筑居中，不再按七档追「下一格」，见 §164）。
     const withBuilding = [
-        { cellId: 10, type: 'stage' },
-        { cellId: 20, type: 'stage', buildingId: '69004' },
+        { cellId: 10, type: 'stage', buildingId: '69004' },
+        { cellId: 20, type: 'stage', buildingId: '69005' },
         { cellId: 30, type: 'fixedResource' },
     ];
     const h = harness();
-    // 一格都没买 ⇒ 七档 ⓪ 落在 20（待激活），整块抖。
+    // 一格都没买 ⇒ 落在 10（待激活），整块抖。
     h.render(h.state(1, [], [], withBuilding));
-    assert.deepEqual(h.moves, [20], '镜头先落到"接下来要点的那一格"');
-    assert.deepEqual(h.targets, [[20, territoryGuideShake.TERRITORY_GUIDE_SHAKE_MODE.ActivatableTile]],
+    assert.deepEqual(h.moves, [10], '镜头先落到初始视角那一格');
+    assert.deepEqual(h.targets, [[10, territoryGuideShake.TERRITORY_GUIDE_SHAKE_MODE.ActivatableTile]],
         '待激活的关卡格 ⇒ 整块抖');
     h.targets.length = 0;
     h.moves.length = 0;
 
-    // 买下 20：还是这一格，但价格换成了编号气泡 ⇒ 必须原地重挂成气泡抖。
-    h.render(h.state(1, [], [20], withBuilding));
+    // 买下 10：还是这一格，但价格换成了编号气泡 ⇒ 必须原地重挂成气泡抖。
+    h.render(h.state(1, [], [10], withBuilding));
     assert.deepEqual(h.moves, [], '格子没变 ⇒ 镜头不许动');
-    assert.deepEqual(h.targets, [[20, territoryGuideShake.TERRITORY_GUIDE_SHAKE_MODE.LevelBubble]],
+    assert.deepEqual(h.targets, [[10, territoryGuideShake.TERRITORY_GUIDE_SHAKE_MODE.LevelBubble]],
         '形态换代要重挂一次（那一下重起表正是想要的：新形态从第一帧开始）');
     assert.equal(h.page.guideMode, territoryGuideShake.TERRITORY_GUIDE_SHAKE_MODE.LevelBubble);
 
     // 形态已经对了 ⇒ 后续刷新不许再重挂（否则动画永远停在第一帧）。
     h.targets.length = 0;
-    h.render(h.state(1, [], [20], withBuilding));
+    h.render(h.state(1, [], [10], withBuilding));
     assert.deepEqual(h.targets, [], '形态没变就别重设目标');
 });
 
@@ -298,12 +304,13 @@ test('★★云散 / 换章首通转场期间也不挪（同一条排队，演�
 // 三、边界：没有引导格时一律不动镜头
 // ============================================================
 
-test('★没有任何格该抖（全空章）⇒ 状态刷新不许乱挪镜头', () => {
+test('★没有任何格该抖（都没激活）⇒ 状态刷新不许乱挪镜头', () => {
     const h = harness();
-    // 都没激活 ⇒ 六档全空 ⇒ 回初始建筑（0）。它不该抖，所以页面没有"正在抖的格"。
+    // 都没激活 ⇒ 七档全空（旧口径回初始建筑）。2026-12-09 起进页面固定回**初始视角**
+    // （章节建筑居中 = 第 1 关的承载格 10），那一格没配 buildingId、前置也没买 ⇒ 不挂抖动。
     h.render(h.state(1, [], []));
-    assert.deepEqual(h.moves, [0], '首帧仍要落到保底格（这是进入页面的镜头，不是引导）');
-    assert.equal(h.page.guideCell, null, '初始建筑不抖');
+    assert.deepEqual(h.moves, [10], '首帧仍要落到初始视角（这是进入页面的镜头，不是引导）');
+    assert.equal(h.page.guideCell, null, '这一格不该抖');
     h.targets.length = 0;
     h.moves.length = 0;
 

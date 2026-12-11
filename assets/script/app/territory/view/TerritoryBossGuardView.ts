@@ -47,6 +47,11 @@ interface ITerritoryBossVisual {
     /** 渲染高度（地图像素）：缩放后骨架顶到脚的距离。 */
     readonly height: number;
     /**
+     * **脚底**相对节点位置的纵向偏移（地图像素，负数 = 在节点下方）：骨架 artboard 的
+     * `y × scale`。进度条按它贴到 BOSS 脚下（2026-12-10 第 182d 批）。
+     */
+    readonly footOffset: number;
+    /**
      * 可见顶端到**节点位置**的距离（地图像素）—— 编号气泡按它抬（第 157 / 160 批）。
      *
      * 不是 `height / 2`：`sp.Skeleton` 把骨架挂在节点原点上，原点在哪取决于骨架 artboard 的
@@ -136,6 +141,18 @@ export class TerritoryBossGuardView {
         return this.visuals.get(cellId)?.top ?? 0;
     }
 
+    /**
+     * 这一格 BOSS **脚底**相对格心的纵向偏移（地图像素）；这一格没有 BOSS ⇒ `null`。
+     *
+     * `HEX_GRID_CONTENT_LIFT + artboard.y × scale`：BOSS 的节点本身就落在 `格心 + LIFT`，
+     * 脚底再按骨架原点往下让一档（脚底对齐的骨架这档是 0）。进度条贴它（第 182d 批）。
+     */
+    footOffsetOf(cellId: number): number | null {
+        const visual = this.visuals.get(cellId);
+        if (!visual) return null;
+        return HEX_GRID_CONTENT_LIFT + visual.footOffset;
+    }
+
     clear(): void {
         for (const visual of this.visuals.values()) this.destroyVisual(visual);
         this.visuals.clear();
@@ -172,6 +189,7 @@ export class TerritoryBossGuardView {
             node, skeleton, outline: null, clip,
             monsterId: guard.monsterId, prefabSize, monsterSize: sizeScale, scale,
             height,
+            footOffset: (Number.isFinite(runtime.y) ? runtime.y : 0) * scale,
             top: this.measureTop(node, runtime, scale, height),
         };
     }

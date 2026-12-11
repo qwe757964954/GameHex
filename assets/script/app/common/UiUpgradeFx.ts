@@ -114,7 +114,7 @@ export class UiUpgradeFx {
         if (this.hideAt <= 0) return;
         if (performance.now() < this.hideAt) return;
         this.hideAt = 0;
-        if (this.node && this.node.isValid && this.node.active) this.node.active = false;
+        if (this.node && this.node.isValid) this.node.active = false;
     }
 
     /** 关面板 / 换资源作用域：停演 + 销毁节点 + 丢预制，下一次打开重新拉。 */

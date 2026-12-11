@@ -86,7 +86,7 @@ export class ZCHealthBarDamageTrail {
         graphics.fillColor = DAMAGE_TRAIL_COLOR;
         graphics.rect(left + bar.totalLength * progress, -height / 2, width, height);
         graphics.fill();
-        if (!node.active) node.active = true;
+        node.active = true;
     }
 
     /**

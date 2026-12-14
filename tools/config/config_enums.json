@@ -828,48 +828,6 @@
                     "reserved": true
                 }
             ]
-        },
-        "ZCBondEffectType": {
-            "summary": "羁绊效果类型；pvpBond.effectType。1=单位生命 2=单位攻击 3=防御塔攻击 4=产兵间隔 5=移动速度 6=金币收入。",
-            "type": "number",
-            "sources": [
-                {
-                    "table": "pvpBond",
-                    "field": "effectType"
-                }
-            ],
-            "values": [
-                {
-                    "key": "UnitHp",
-                    "value": 1,
-                    "label": "单位生命"
-                },
-                {
-                    "key": "UnitAttack",
-                    "value": 2,
-                    "label": "单位攻击"
-                },
-                {
-                    "key": "TowerAttack",
-                    "value": 3,
-                    "label": "防御塔攻击"
-                },
-                {
-                    "key": "SpawnInterval",
-                    "value": 4,
-                    "label": "产兵间隔"
-                },
-                {
-                    "key": "MoveSpeed",
-                    "value": 5,
-                    "label": "移动速度"
-                },
-                {
-                    "key": "Income",
-                    "value": 6,
-                    "label": "金币收入"
-                }
-            ]
         }
     }
 }

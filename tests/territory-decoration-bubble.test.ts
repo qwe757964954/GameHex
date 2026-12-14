@@ -533,8 +533,8 @@ test('★★上游：装配把 `bubbleText` 收进 `buildId → 文案` 的表�
     const body = PAGE_ASSETS_SRC.slice(at, PAGE_ASSETS_SRC.indexOf('\nasync function ', at + 10));
     assert.match(body, /if \(row\.bubbleText\) bubbles\.set\(row\.buildId, row\.bubbleText\)/,
         '只有非空文案才进表：空串进表会让「没配文案」与「配了空串」两种状态分不开');
-    assert.match(body, /return \{ frames, scales, bubbles \}/,
-        '美术包要把 bubbles 透传出去');
+    assert.match(body, /return \{ frames, beforeFrames, scales, bubbles \}/,
+        '美术包要把 bubbles 透传出去（`beforeFrames` = 关卡营地两态外观，一并透传）');
 });
 
 test('★★上游：地图按 `buildingId` 查文案，站点格段落里不许出现这个字段', () => {

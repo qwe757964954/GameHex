@@ -11,8 +11,13 @@
 
 | 产物 | 格式 |
 |---|---|
-| `doc/塔防数据配置/json/client/guideDialog.json` | 单行数组，`ensure_ascii=False`，默认分隔符 |
-| `assets/remoteRef/guideDialog.json` | `{"k":[...],"v":[[...]],"c":1}`，`indent=0` + `separators=(',', ':')` |
+| `doc/塔防数据配置/json/client/guideDialog.json` | 每行一个对象、`,\n` 连接、**空值键省略** |
+| `assets/remoteRef/guideDialog.json` | `{"k":[...],"v":[[...]],"c":1}`，`indent=0` + `separators=(',', ':')`、空值写 `null` |
+
+2026-12-10 那次全量导出把两份都按 eSon 原生形态重写过（client 变成「每行一个对象 + 空值键省略」，
+remoteRef 的 `k` 变成 `optionKey/replyId/focusNode` 排在尾部）。这两点都不影响语义（列存按 `k` 取值、
+空值三种写法运行时都兜成「没有」），但脚本若坚持旧口径就会拒绝写入 —— 所以下面按**目标文件既有形态**
+复现：`k` 顺序沿用文件里的、空值写 `null`、client 行式且省空键。这样 svn diff 里只剩真实改动的行。
 
 写之前先做一次「解析→重 dump = 原字节」自检：格式对不上就拒绝写入，避免把运行时读的表改坏。
 
@@ -82,12 +87,38 @@ def read_rows():
     return rows
 
 
+def cell_empty(value):
+    """空值口径：`''` / `0` / `null` 在运行时一律当「没有」（`parseDialogLine` 只认非空整数 `replyId`）。"""
+    return value is None or value == '' or value == 0
+
+
 def dump_client(rows):
-    return json.dumps(rows, ensure_ascii=False)
+    """每行一个对象、空值键省略 —— 与 eSon 全量导出后的 client 形态一致。"""
+    lines = []
+    for row in rows:
+        out = {field: row.get(field) for field in FIELDS if not cell_empty(row.get(field))}
+        lines.append(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
+    return '[' + ',\n'.join(lines) + ']'
 
 
-def dump_remote(rows):
-    payload = {'k': list(FIELDS), 'v': [[row[f] for f in FIELDS] for row in rows], 'c': 1}
+def remote_keys(path):
+    """列存按 `k` 取值，列序不影响语义；沿用目标文件既有 `k`，免得整份文件被洗一遍。"""
+    if os.path.exists(path):
+        keys = None
+        with io.open(path, encoding='utf-8') as fp:
+            try:
+                keys = json.load(fp).get('k')
+            except (ValueError, AttributeError):
+                keys = None
+        if isinstance(keys, list) and set(keys) == set(FIELDS):
+            return list(keys)
+    return list(FIELDS)
+
+
+def dump_remote(rows, keys=None):
+    keys = list(keys or FIELDS)
+    values = [[None if cell_empty(row.get(field)) else row.get(field) for field in keys] for row in rows]
+    payload = {'k': keys, 'v': values, 'c': 1}
     return json.dumps(payload, ensure_ascii=False, indent=0, separators=(',', ':'))
 
 
@@ -142,11 +173,13 @@ def main():
     print('表里 %d 行台词：%s' % (len(rows), ', '.join(sorted({r['group'] for r in rows}))))
 
     # 自检：两份现有文件必须能用本脚本的格式原样重现。
-    check_format(CLIENT_JSON, lambda data: json.dumps(data, ensure_ascii=False))
-    check_format(REMOTE_JSON, lambda data: json.dumps(data, ensure_ascii=False, indent=0, separators=(',', ':')))
+    check_format(CLIENT_JSON, dump_client)
+    check_format(REMOTE_JSON, lambda data: dump_remote(
+        [dict(zip(data['k'], values)) for values in data['v']], data['k']))
 
+    keys = remote_keys(REMOTE_JSON)
     changed = write_if_changed(CLIENT_JSON, dump_client(rows), dry_run)
-    changed = write_if_changed(REMOTE_JSON, dump_remote(rows), dry_run) or changed
+    changed = write_if_changed(REMOTE_JSON, dump_remote(rows, keys), dry_run) or changed
     print('完成：%s' % ('有写入' if changed else '全部已是最新'))
 
 

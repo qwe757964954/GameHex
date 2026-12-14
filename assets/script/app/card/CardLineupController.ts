@@ -2,6 +2,8 @@ import { ControllerBase, type IControllerContext } from '../../framework/control
 import { EventMgr } from '../../framework/event/EventMgr';
 import { CardLineupEvent, CardLineupIntent, CardLineupOutput, CardLineupUiEvent, type CardLineupOutputEvent, type ICardLineupIntent, type ICardLineupPool, type ICardLineupRender, type IHeroUpgradedPayload } from './CardLineupEvents';
 import { deployableLineupCards, resolveCardDisplayLevel, sortLineupCards, type ZCCardFragmentProgress } from './CardLineupTypes';
+import { buildBondDetail } from './CardBondDetail';
+import { listBonds } from '../zcds/model/ZCCombatCatalog';
 import type { CardLineupData, ICardRepository } from './CardRepository';
 
 export interface ICardLineupControllerOptions {
@@ -13,6 +15,8 @@ export interface ICardLineupControllerOptions {
 export class CardLineupController extends ControllerBase {
     private revision = 0;
     private data: CardLineupData | null = null;
+    /** 最近一次已排序的卡库；羁绊面板的小卡顺序直接复用它（与卡库同序）。 */
+    private pool: ICardLineupPool | null = null;
     constructor(context: IControllerContext | (() => IControllerContext), private readonly options: ICardLineupControllerOptions) {
         super(context, 'card-lineup');
     }
@@ -88,6 +92,7 @@ export class CardLineupController extends ControllerBase {
 
     private publish(data: CardLineupData, pool: ICardLineupPool | null = null): void {
         this.data = data;
+        if (pool) this.pool = pool;
         EventMgr.instance.emit(CardLineupUiEvent.Render, { data, pool } satisfies ICardLineupRender);
     }
     private onDeckSaved(): void {
@@ -113,6 +118,10 @@ export class CardLineupController extends ControllerBase {
             EventMgr.instance.emit(CardLineupUiEvent.Output, { kind: CardLineupOutput.OpenEditor } satisfies CardLineupOutputEvent);
             return;
         }
+        if (event.kind === CardLineupIntent.OpenBond) {
+            this.openBond(event.tally);
+            return;
+        }
         const card = event.card;
         if (!card) {
             return;
@@ -124,5 +133,28 @@ export class CardLineupController extends ControllerBase {
             this.options.fallbackLevel,
         );
         EventMgr.instance.emit(CardLineupUiEvent.Output, { kind: CardLineupOutput.OpenUpgrade, card, level } satisfies CardLineupOutputEvent);
+    }
+
+    /**
+     * 羁绊详情：数据在这里拼好再下发，面板只负责画。
+     * 卡库还没准备好（首次刷新未完成）时不开面板 —— 否则下方小卡是空的，看起来像配置缺失。
+     */
+    private openBond(tally: ICardLineupIntent['tally']): void {
+        const data = this.data;
+        const pool = this.pool;
+        if (!tally || !data || !pool) return;
+        const detail = buildBondDetail({
+            tally,
+            deck: data.deck,
+            catalog: data.catalog,
+            sortedCards: pool.cards,
+            fragments: pool.fragments,
+            heroLevels: data.heroLevels,
+            heroListKnown: data.heroListKnown,
+            fallbackLevel: this.options.fallbackLevel,
+            bonds: listBonds(),
+            art: data.art,
+        });
+        EventMgr.instance.emit(CardLineupUiEvent.Output, { kind: CardLineupOutput.OpenBond, detail } satisfies CardLineupOutputEvent);
     }
 }

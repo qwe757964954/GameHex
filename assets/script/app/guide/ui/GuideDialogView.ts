@@ -150,14 +150,6 @@ const PORTRAIT_SINK_RATIO = 0.25;
 const PORTRAIT_SIDE_INSET = 0;
 
 /**
- * 名字底板贴住立绘时，从立绘**节点**右缘往里压多少（px）。
- *
- * 立绘贴图右侧带一截透明留白（`skel/豌豆射手` 绑定框 149 宽，人物剪影只到 ~130），
- * 按节点右缘对齐看着还是「飘在角色旁边」；压进去 20 才贴到剪影上（用户 2026-12-09 第 2 条）。
- */
-const NAME_PLATE_HUG_INSET_PX = 20;
-
-/**
  * 立绘默认站哪一侧：-1 = 左侧（左对齐）。
  *
  * 用户 2026-12-07：NPC 挪到对话条左边、和名字底座同一侧，右边整块留给玩家选项按钮 ——
@@ -469,10 +461,6 @@ export class GuideDialogView extends Component {
      * 最下面那颗会压住「卡牌系统」这行名字 —— 立足线要按它的顶算（见 {@link choiceAnchorY}）。
      */
     private namePlateTransform: UITransform | null = null;
-    /** 名字底板在 prefab 里的原始 x（`onLoad` 后第一次摆时抓一次；没有立绘就回这儿）。 */
-    private namePlateHomeX: number | null = null;
-    /** 名字文本节点在 prefab 里的原始 x（跟底板一起平移同样的差值）。 */
-    private nameLabelHomeX: number | null = null;
     /** 当前步的遮罩类型 —— 立绘遮挡只在「挖孔」形态（`hole` / `holeThrough` / `holeLock`）判。 */
     private currentMaskType: GuideMaskType = GuideMaskType.Full;
     /**
@@ -1991,7 +1979,7 @@ export class GuideDialogView extends Component {
      * 两者都用 `DialogBox` 的**实际**尺寸算，不写死 660/184 —— 对话条改了大小，立绘跟着走。
      * 每帧被 `placeFocusRing` 顺带调用，值没变就别写。
      *
-     * 左右由 {@link portraitSide} 决定：默认站左侧（和名字底座同侧），孔压在左侧时改站右侧
+     * 左右由 {@link portraitSide} 决定：默认站左侧（名字牌固定在框体左上角，见 §180），孔压在左侧时改站右侧
      * （见 `syncPortraitSuppression`）。
      */
     private placePortrait(): void {
@@ -1999,8 +1987,6 @@ export class GuideDialogView extends Component {
         const foot = this.portraitFoot();
         const pos = this.portraitNode.position;
         if (pos.x !== x || pos.y !== foot) this.portraitNode.setPosition(x, foot, 0);
-        // 名字底板跟着立绘走（用户 2026-12-09 第 2 条：名字、底板贴住角色边缘）。
-        this.placeNamePlate();
     }
 
     /** 对话条框体上沿（宿主本地 y）；名字底板比它更高，按钮立足线另见 {@link choiceAnchorY}。 */
@@ -2011,8 +1997,8 @@ export class GuideDialogView extends Component {
     /**
      * 选项按钮的立足线：对话条上沿与名字底板顶取**高者**。
      *
-     * 名字底板在 prefab 里挂在对话条中心上方（2026-12-07：y=97、高 54、锚点 0.5 ⇒
-     * 比框体上沿高出 32px），按钮若从框体上沿往上排，最下面那颗正好压住说话人名字
+     * 名字底板在 prefab 里挂在对话条中心上方（当前 y=75、高 54、锚点 0.5 ⇒
+     * 比框体上沿高出 10px），按钮若从框体上沿往上排，最下面那颗正好压住说话人名字
      * （用户截图：第二颗按钮盖住「卡牌系统」）。
      */
     private choiceAnchorY(): number {
@@ -2037,49 +2023,6 @@ export class GuideDialogView extends Component {
     /** 立绘贴边时相对屏幕中线的横向距离（`portraitSide` 乘它得到实际 x）。 */
     private portraitDropX(): number {
         return this.dialogTransform.width / 2 - this.portraitDisplayWidth / 2 - PORTRAIT_SIDE_INSET;
-    }
-
-    /**
-     * 名字底板 / 名字文本贴住立绘边缘（用户 2026-12-09 第 2 条）。
-     *
-     * 站位由 {@link placePortrait} 决定：立绘站左侧 ⇒ 底板左缘压到立绘右缘；让到右侧 ⇒
-     * 镜像贴左缘。这句说话人没配立绘、或立绘被孔挡住收起 ⇒ 两者回 prefab 原位。
-     *
-     * 底板与文字在 prefab 里同一个 x（-74.6），所以只算一次目标、按**差值**平移文字，
-     * 不各算各的 —— 否则改一次口径两行字就错位。
-     *
-     * 逐帧被 `placePortrait` 调，值没变就什么都不写（卡库/引导层都是逐帧跑）。
-     */
-    private placeNamePlate(): void {
-        const plate = this.namePlateTransform;
-        if (!plate) return;
-        const plateNode = plate.node;
-        if (this.namePlateHomeX === null) this.namePlateHomeX = plateNode.position.x;
-        const homeX = this.namePlateHomeX;
-        const x = this.namePlateHugX(plate.width) ?? homeX;
-        const platePos = plateNode.position;
-        if (platePos.x !== x) plateNode.setPosition(x, platePos.y, platePos.z);
-        const label = this.nameLabelNode;
-        if (!label) return;
-        if (this.nameLabelHomeX === null) this.nameLabelHomeX = label.position.x;
-        const labelX = this.nameLabelHomeX + (x - homeX);
-        const labelPos = label.position;
-        if (labelPos.x !== labelX) label.setPosition(labelX, labelPos.y, labelPos.z);
-    }
-
-    /**
-     * 名字底板中心的 x：有立绘时贴它右缘（默认左侧）/ 左缘（让到右侧），没有就 `null`（回原位）。
-     *
-     * 左右两侧的算法互为镜像，留白取同一个 `NAME_PLATE_HUG_INSET_PX`。
-     */
-    private namePlateHugX(plateWidth: number): number | null {
-        if (!this.portraitShown || this.portraitSuppressed) return null;
-        if (!(this.portraitDisplayWidth > 0)) return null;
-        const half = this.portraitDisplayWidth / 2;
-        const center = this.portraitSide * this.portraitDropX();
-        return this.portraitSide < 0
-            ? center + half - NAME_PLATE_HUG_INSET_PX + plateWidth / 2
-            : center - half + NAME_PLATE_HUG_INSET_PX - plateWidth / 2;
     }
 
     /**

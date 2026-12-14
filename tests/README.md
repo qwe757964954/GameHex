@@ -43,50 +43,53 @@ node tools/verify/verify.mjs reds               # 重新生成基线红清单，
 反向可达与路径字面量两条机械判据兜底）。
 
 <!-- TEST-INDEX:BEGIN -->
-共 723 个测试文件、226,742 行、8,352 条用例（2026-11-16 实测；`npm run index:tests` 可重算）。
+共 782 个测试文件、250,339 行、9,136 条用例（2026-11-16 实测；`npm run index:tests` 可重算）。
 
 | 前缀 | 文件 | 用例 | 已进路由表 |
 | --- | --- | --- | --- |
-| `zcds` | 243 | 2449 | 37 |
-| `territory` | 121 | 1697 | 29 |
-| `bigmap` | 68 | 564 | 12 |
-| `card` | 34 | 394 | 7 |
-| `role` | 27 | 156 | 0 |
-| `main` | 20 | 200 | 3 |
-| `guide` | 19 | 228 | 19 |
-| `league` | 18 | 494 | 17 |
-| `chest` | 12 | 104 | 2 |
-| `battle` | 9 | 120 | 3 |
+| `zcds` | 251 | 2523 | 37 |
+| `territory` | 142 | 2012 | 31 |
+| `bigmap` | 69 | 581 | 12 |
+| `card` | 36 | 424 | 7 |
+| `role` | 28 | 172 | 0 |
+| `guide` | 25 | 301 | 19 |
+| `main` | 23 | 240 | 3 |
+| `league` | 18 | 495 | 17 |
+| `chest` | 14 | 146 | 2 |
+| `battle` | 10 | 134 | 3 |
 | `matching` | 8 | 63 | 0 |
-| `login` | 6 | 30 | 6 |
+| `login` | 6 | 31 | 6 |
 | `pvp` | 5 | 27 | 0 |
 | `map` | 4 | 141 | 0 |
-| `popup` | 4 | 34 | 0 |
+| `popup` | 4 | 35 | 0 |
+| `reward` | 4 | 51 | 1 |
+| `ui` | 4 | 28 | 0 |
 | `common` | 3 | 15 | 0 |
 | `config` | 3 | 15 | 1 |
 | `framework` | 3 | 22 | 0 |
 | `hero` | 3 | 23 | 2 |
 | `prefab` | 3 | 10 | 0 |
-| `reward` | 3 | 31 | 1 |
-| `sprite` | 3 | 18 | 0 |
-| `store` | 3 | 41 | 0 |
-| `ui` | 3 | 20 | 0 |
+| `reddot` | 3 | 31 | 0 |
+| `sprite` | 3 | 19 | 0 |
+| `store` | 3 | 42 | 0 |
+| `tab` | 3 | 21 | 0 |
 | `asset` | 2 | 10 | 1 |
-| `auto` | 2 | 11 | 2 |
+| `auto` | 2 | 12 | 2 |
+| `chapter` | 2 | 34 | 0 |
 | `component` | 2 | 2 | 0 |
 | `equip` | 2 | 14 | 0 |
 | `firstRecharge` | 2 | 43 | 0 |
-| `game` | 2 | 14 | 0 |
+| `game` | 2 | 15 | 0 |
 | `hot` | 2 | 34 | 2 |
-| `militia` | 2 | 26 | 1 |
-| `network` | 2 | 28 | 0 |
-| `post` | 2 | 17 | 0 |
+| `lineup` | 2 | 31 | 0 |
+| `maintask` | 2 | 97 | 0 |
+| `militia` | 2 | 24 | 1 |
+| `network` | 2 | 29 | 0 |
+| `post` | 2 | 18 | 0 |
 | `preview` | 2 | 11 | 0 |
 | `procedure` | 2 | 17 | 1 |
-| `reddot` | 2 | 26 | 0 |
-| `tab` | 2 | 14 | 0 |
 | `verify` | 2 | 17 | 0 |
-| 其余 68 个单文件前缀 | 68 | 1172 | 15 |
+| 其余 72 个单文件前缀 | 72 | 1126 | 15 |
 <!-- TEST-INDEX:END -->
 
 单文件前缀（一个功能一个文件，按需 grep）：`activity`、`art`、`battletoken`、`bootstrap`、

@@ -46,7 +46,7 @@ export interface ITerritoryChestIconEntry {
     readonly frame: SpriteFrame | null;
 }
 
-/** 宝箱补帧序列（`chest_seq_0 … chest_seq_N-1`，同为 142×156）。 */
+/** 宝箱补帧序列（`chest_seq_0 … chest_seq_N-1`，同为 212×212）。 */
 export interface ITerritoryChestArt {
     /** 按 `0 … N-1` 排好的帧；空数组 / 长度 1 都合法（长度 1 = 只有一张，等于不换帧）。 */
     readonly frames: readonly (SpriteFrame | null)[];

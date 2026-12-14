@@ -411,6 +411,9 @@ function neutralBonuses(): ZCDeckBonuses {
         towerAttackMultiplier: 1,
         incomeBonus: 0,
         spawnIntervalMultiplier: 1,
+        unitRangeMultiplier: 1,
+        attackSpeedMultiplier: 1,
+        damageTakenMultiplier: 1,
     };
 }
 

@@ -233,9 +233,11 @@ test('★锚点帧把预告气泡抬到虚影建筑顶上，而不是压回格�
     const withAnchor = badgeLabel.node.parent!.position.y;
     view.render(previewContent({ previewBubble: true, levelBubbleAnchorFrame: null }));
     const withoutAnchor = badgeLabel.node.parent!.position.y;
-    // 可见高 = 96 × 128/128 × (84/128) = 63；气泡按 height/2 ≈ 31.5px 抬起。
-    assert.ok(withAnchor > withoutAnchor + 20,
+    // 有锚点帧：按虚影可见高抬（约 66）；没有：退回「条件块顶」（价格那一行，约 42）——
+    // 后者是 194 批新给的底（未解锁格不再贴格心），所以两条路的差值比旧口径小。
+    assert.ok(withAnchor > withoutAnchor + 10,
         `锚点帧没生效：${withAnchor} 应明显高于 ${withoutAnchor}`);
+    assert.ok(withoutAnchor > 0, '没有锚点帧时也要压在条件块（价格行）之上，不许贴格心');
     assert.equal(badgeLabel.node.parent!.active, true, '锚点帧清空后气泡仍在（只是位置回落）');
 });
 

@@ -3172,28 +3172,50 @@ export class MainTerritoryMap extends Component {
             EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
             return;
         }
+        // 「改道飞向底栏卡牌」的那几枚（非钱包类）先算出来：开箱表演用到它，
+        // 表演让路时也要它 —— 用户 2026-12-11：「3001 / 3002 激活也要看到卡牌碎片的粒子动画」。
+        const heroEntries = entries.filter((entry) => isTerritoryHeroRewardResId(entry.resId));
         if (chapterId !== this.lastRenderedChapter || this.mapView.isChestPlaying) {
             // 表演让路（换章 / 已经在演）：奖励照发，但「跳出箱 + 感谢台词」不能跟着丢。
             if (this.rescueAfterDialogOf(cellId)) this.mapView.playRescueHeroPop(cellId);
+            // 开箱没演 ≠ 碎片不该飞：这一批里要飞底栏卡牌的图标单独补一段（纯表现）。
+            this.flyHeroRewardsWithoutChest(cellId, heroEntries);
             publishRewards();
             return;
         }
         // 先挂宿主，再把卡牌按钮落点换算到该层坐标。
-        const heroEntries = entries.filter((entry) => isTerritoryHeroRewardResId(entry.resId));
+        this.prepareHeroRewardFlight();
+        // 巡逻宝箱回图结算：等地图安顿好再起播（点开宝箱那一路不需要，见常量注释）。
+        const started = readout
+            ? await this.playSettleChestOpen(cellId, tier, entries, heroEntries, handOff, readout)
+            : this.mapView.playChestOpen(cellId, tier, entries, heroEntries, handOff, readout);
+        if (started) return;
+        // 起播失败 ⇒ 只让开箱让路，救援与碎片飞行照旧。
+        if (this.rescueAfterDialogOf(cellId)) this.mapView.playRescueHeroPop(cellId);
+        this.flyHeroRewardsWithoutChest(cellId, heroEntries);
+        publishRewards();
+    }
+
+    /** 挂顶层奖励宿主 + 把底栏卡牌按钮的落点换算进该层（开箱与「无开箱飞行」共用）。 */
+    private prepareHeroRewardFlight(): void {
         this.mapView.mountRewardFxLayer(this.rewardFxRoot());
         const heroButton = this.hostHudRefs?.heroTab ?? null;
         this.mapView.setHeroRewardTargetWorld(this.heroTabWorldPositionOf(heroButton));
         this.mapView.setHeroRewardLandedHandler(() => {
             if (heroButton?.isValid) heroButton.playHitFeedback();
         });
-        // 巡逻宝箱回图结算：等地图安顿好再起播（点开宝箱那一路不需要，见常量注释）。
-        const started = readout
-            ? await this.playSettleChestOpen(cellId, tier, entries, heroEntries, handOff, readout)
-            : this.mapView.playChestOpen(cellId, tier, entries, heroEntries, handOff, readout);
-        if (started) return;
-        // 起播失败（格心没算出来 / 覆盖层没建）⇒ 表现让路，但救援那一段照旧演。
-        if (this.rescueAfterDialogOf(cellId)) this.mapView.playRescueHeroPop(cellId);
-        publishRewards();
+    }
+
+    /**
+     * 开箱表演没有起播（换章 / 已在演 / 格心算不出）时，单独把这一批「卡牌碎片」飞出去。
+     *
+     * 与随机格 {@link playCellGains} 里那一段同一套链路（`playHeroRewardFlight`），
+     * 只是没有格心喷发可搭。拿不到落点 ⇒ 整段跳过，奖励照发（纯表现，不许吞）。
+     */
+    private flyHeroRewardsWithoutChest(cellId: number, heroEntries: readonly ITerritoryChestIconEntry[]): void {
+        if (!heroEntries.length) return;
+        this.prepareHeroRewardFlight();
+        this.mapView.playHeroRewardFlight(cellId, heroEntries);
     }
 
     /**

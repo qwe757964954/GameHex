@@ -59,6 +59,9 @@
       },
       {
         "__id__": 681
+      },
+      {
+        "__id__": 718
       }
     ],
     "_prefab": {
@@ -1373,6 +1376,9 @@
       },
       {
         "__id__": 151
+      },
+      {
+        "__id__": 716
       }
     ],
     "_prefab": {
@@ -4644,6 +4650,9 @@
       },
       {
         "__id__": 472
+      },
+      {
+        "__id__": 714
       }
     ],
     "_prefab": {
@@ -9487,6 +9496,7 @@
     "powerLabel": {
       "__id__": 289
     },
+    "isChapterProgress": true,
     "_id": ""
   },
   {
@@ -14056,6 +14066,9 @@
         "__id__": 604
       }
     ],
+    "hudIntro": {
+      "__id__": 718
+    },
     "_id": ""
   },
   {
@@ -14491,5 +14504,121 @@
     "localID": [
       "A17Whf19E4wvVwX8KoMdA1"
     ]
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "fIwfUjGVfel1qETmneUIaB"
+  },
+  {
+    "__type__": "cc.UIOpacity",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 221
+    },
+    "_enabled": true,
+    "_opacity": 255,
+    "__prefab": {
+      "__id__": 713
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "AIwVkN3BTzF3TWhtYFDblU"
+  },
+  {
+    "__type__": "cc.UIOpacity",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 60
+    },
+    "_enabled": true,
+    "_opacity": 255,
+    "__prefab": {
+      "__id__": 715
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "sNNNn2l/KFAH49TMLjDE7n"
+  },
+  {
+    "__type__": "24fc4A3KL1JYaqry4PGOpuZ",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 1
+    },
+    "_enabled": true,
+    "targets": [
+      {
+        "__id__": 60
+      },
+      {
+        "__id__": 221
+      },
+      {
+        "__id__": 475
+      },
+      {
+        "__id__": 154
+      },
+      {
+        "__id__": 20
+      },
+      {
+        "__id__": 607
+      }
+    ],
+    "opacities": [
+      {
+        "__id__": 716
+      },
+      {
+        "__id__": 714
+      },
+      {
+        "__id__": 604
+      },
+      {
+        "__id__": 193
+      },
+      {
+        "__id__": 57
+      },
+      {
+        "__id__": 672
+      }
+    ],
+    "widgets": [
+      {
+        "__id__": 151
+      },
+      {
+        "__id__": 466
+      },
+      {
+        "__id__": 602
+      },
+      {
+        "__id__": 191
+      },
+      {
+        "__id__": 55
+      },
+      {
+        "__id__": 670
+      }
+    ],
+    "__prefab": {
+      "__id__": 717
+    },
+    "_id": ""
   }
 ]

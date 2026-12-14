@@ -1,6 +1,7 @@
 import { instantiate, Node, sp, UITransform, type Material, type Prefab } from 'cc';
 import { HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_HEIGHT } from '../../../core/hex/HexGridLayout';
 import type { ITerritoryBossGuard } from '../model/TerritoryBossGuard';
+import { TERRITORY_MODEL_BUBBLE_ANCHOR } from '../model/TerritoryConditionBubble';
 import type { ITerritoryMapLayout } from '../model/TerritoryMapLayout';
 import { TERRITORY_PATROL_OUTLINE_SCALE } from '../model/TerritoryMonsterPatrol';
 import { TERRITORY_PATROL_COLORS } from './TerritoryTheme';
@@ -17,7 +18,7 @@ export const TERRITORY_BOSS_GUARD_SCALE_MAX = 2;
  * 里加一个空节点改名 `bubbleAnchor`，把它拖到「气泡底边该在的位置」即可 —— 不用改代码，
  * 也不用重新导表。值读的是 `node.position.y`（prefab 单位，与骨架同一坐标系）。
  */
-export const TERRITORY_BOSS_BUBBLE_ANCHOR = 'bubbleAnchor';
+export const TERRITORY_BOSS_BUBBLE_ANCHOR = TERRITORY_MODEL_BUBBLE_ANCHOR;
 
 /** 技术归一基线：与 PatrolView 的 `HEX_GRID_FACE_HEIGHT * 0.8` 同值 */
 const BOSS_GUARD_FACE_FILL = 0.8;

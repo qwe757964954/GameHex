@@ -123,8 +123,14 @@ test('接线：气泡锚点跟着抬 —— 建筑上移 15px 而气泡留在原
     // 语义不变 —— 可见顶必须 `+ this.iconLift`，否则建筑上移后气泡压顶 / 悬空。
     assert.match(STATION_SRC, /const top = this\.mapY \+ (?:this\.guideShiftY \+ )?this\.modelTopOffset\(\);/,
         '`applyLevelBubblePosition` 的 `top` 必须走 `modelTopOffset()`（与条件气泡同源）');
-    assert.match(STATION_SRC, /return offsets\.icon\.y \+ lift \+ height \/ 2 \+ this\.iconLift;/,
-        '`modelTopOffset` 的可见顶必须 `+ this.iconLift`');
+    // 2026-12-11 第 194 批：帧高加了「尺寸非法时按可见框比例兜底」（`resolvedHeight`），
+    // 但 `+ this.iconLift` 与 `+ lift` 的语义没变。
+    assert.match(STATION_SRC, /const frameTop = offsets\.icon\.y \+ lift \+ resolvedHeight \/ 2 \+ this\.iconLift;/,
+        '`modelTopOffset` 的可见顶必须 `+ this.iconLift`（帧那一档仍要有，186f 只是再和子树取大）');
+    assert.match(STATION_SRC, /const resolvedHeight = height > 0 \? height : this\.visibleHeightByFrame\(anchorFrame\);/,
+        '尺寸非法时不许给 0（会给到「气泡贴格心、压住模型」），按帧的可见框比例兜底');
+    assert.match(STATION_SRC, /return Math\.max\(frameTop, this\.subtreeTopOffset\(\)\);/,
+        '静态帧与 `Icon` 子树（序列帧 / 角色预制体）取较大值 —— 只看帧会把气泡压进更高的模型里');
 });
 
 test('接线：地图侧只对「已开启 + 有这张图」给数，其余 0', () => {

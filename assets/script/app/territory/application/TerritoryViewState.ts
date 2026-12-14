@@ -26,6 +26,7 @@ import {
 } from '../model/TerritoryConditionBubble';
 import type { ITerritoryChestRescueRule } from '../model/TerritoryChestRescueConfig';
 import { buildTerritoryBonusCards, type ITerritoryBonusCard } from '../model/TerritoryBonusCard';
+import { buildTerritoryOpenedProgress, type ITerritoryOpenedProgress } from '../model/TerritoryOpenedProgress';
 import type { ITerritoryViewState } from './TerritoryModel';
 
 /** 空关卡绑定表：`ITerritoryViewState.stageByCell` 缺省（沙箱 / 老夹具）时用，别每帧新建。 */
@@ -275,6 +276,12 @@ export interface ITerritoryRenderState extends Omit<ITerritoryViewState, 'progre
      * 这一格本身就是「给某张卡的碎片」，卡牌站在上面就是它的身份牌。
      */
     readonly bonusCards: readonly ITerritoryBonusCard[];
+    /**
+     * 本章累计开地进度（已开格 / 本章可开格）：主界面顶栏的经验条画它。
+     *
+     * 与 `stationStates` 同一份进度快照 —— 翻开一格这一拍就跟着涨，不等下一次整页刷新。
+     */
+    readonly openedProgress: ITerritoryOpenedProgress;
     readonly progress: ITerritoryProgressView | null;
     readonly stationStates: ReadonlyMap<number, ITerritoryStationState>;
 }
@@ -357,6 +364,7 @@ export function buildTerritoryViewState(state: ITerritoryViewState, isInitialCel
         // 规则的关卡前置本来就在第 1 章，别的章算不出这几格 ⇒ 用 `previewCells` 天然按章收口；
         // 「云外面的格不站人」这条也还成立（`previewCells ⊆ revealedCells`）。
         bonusCards: buildTerritoryBonusCards(state.previewRules, state.previewCells),
+        openedProgress: buildTerritoryOpenedProgress(state.map, progress),
         stationStates: buildTerritoryStationStates({ ...state, progress }),
     });
 }

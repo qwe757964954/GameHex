@@ -3,10 +3,14 @@
  *
  * 需求（2026-12-10）：*「章节气泡隐藏，在玩家激活 1-9 后再显示，才可以点击打开章节弹窗，
  * 也同步进功能开放表内」*。
+ * 2026-12-11 17:5x 用户改口径：*「章节按钮的通过解锁条件 是 1-9 关通过才解锁，现在丢失了解锁功能？」*
+ *   ⇒ 条件类型从 `territoryLevelActivated` 改成 **`territoryLevel`**（通关）；
+ *     同时发现 712 行**从来没进过 `refSmallAll.json` 的 open 块**（只写进了死文件 open.json），
+ *     运行时查不到这一行 ⇒ `isChapterEntryVisible` 走「没配 = 不隐藏」⇒ 闸等于没有。
  *
  * 钉四件事：
- *  ① 表里真有 712，且门槛在 **visibleCondition**（显示条件）上、类型是「激活」不是「通关」；
- *  ② 激活 1-9 之前不可见、之后可见，差一关（1-8）不算；
+ *  ① 表里真有 712（在**运行时那份** refSmallAll 里），且门槛在 **visibleCondition**（显示条件）上；
+ *  ② 通关 1-9 之前不可见、之后可见，差一关（1-8）不算；
  *  ③ 缺行 / 表读不到 ⇒ **不隐藏**（老功能表里大量只是登记的行，不能因为没配就藏入口）；
  *  ④ 判据方向对：`condition` 上的门槛**不**参与显示判定（那个语义是「显示但上锁」）。
  */
@@ -24,14 +28,14 @@ import type { EntrancePlayerState, EntranceVisibleRow } from '../assets/script/a
 /** 1-9 的领地关卡 id（`levelInfo`：10000 + 关序号，10009 = 第 1 章第 9 关）。 */
 const LEVEL_1_9 = 10009;
 
-function state(activated: readonly number[] = [], overrides: Partial<EntrancePlayerState> = {}): EntrancePlayerState {
-    const set = new Set(activated);
+function state(passed: readonly number[] = [], overrides: Partial<EntrancePlayerState> = {}): EntrancePlayerState {
+    const set = new Set(passed);
     return {
         ...EMPTY_ENTRANCE_PLAYER_STATE,
         hasRole: true,
         roleLevel: 1,
-        isTerritoryLevelActivated: (levelId: number) => set.has(levelId),
-        isTerritoryLevelPassed: () => false,
+        isTerritoryLevelPassed: (levelId: number) => set.has(levelId),
+        isTerritoryLevelActivated: () => false,
         isLevelPassed: () => false,
         ...overrides,
     };
@@ -58,7 +62,7 @@ function rowOf(refId: number): EntranceVisibleRow | undefined {
 // ① 表
 // ============================================================
 
-test('功能开启表里有 712「章节入口」：belond=0 / type=2 / 显示条件 = territoryLevelActivated(10009)', () => {
+test('功能开启表里有 712「章节入口」：belond=0 / type=2 / 显示条件 = territoryLevel(10009) 通关', () => {
     assert.equal(CHAPTER_ENTRY_OPEN_REF_ID, 712, '表里分配的是 712（711 是排位赛）');
 
     const row = rowOf(712);
@@ -69,8 +73,8 @@ test('功能开启表里有 712「章节入口」：belond=0 / type=2 / 显示�
 
     const conditions = row!.visibleCondition ?? [];
     assert.equal(conditions.length, 1, `显示条件应恰好一条，实际 ${JSON.stringify(conditions)}`);
-    assert.equal(conditions[0].type, 'territoryLevelActivated',
-        '必须是「激活」而不是「通关」：激活比通关早一整场战斗，用通关会晚一拍才放开气泡');
+    assert.equal(conditions[0].type, 'territoryLevel',
+        '12-11 用户改口径：1-9 **通关**才放开（不是「激活地块」——那一档打完之前就能花钱解锁，气泡会提前出现）');
     assert.equal(conditions[0].param?.resId, LEVEL_1_9, '门槛是第 1 章第 9 关（10009）');
     assert.deepEqual(row!.condition ?? [], [], 'condition（解锁条件）留空：气泡没有「压暗挂锁」这种形态');
 });
@@ -101,19 +105,19 @@ test('1-9 在关卡表里就是「第 1 章第 9 关」（10000 + 9），不是 
 // ② 判定
 // ============================================================
 
-test('激活 1-9 之前气泡不出现；激活之后出现', () => {
+test('通关 1-9 之前气泡不出现；通关之后出现', () => {
     const rows = runtimeOpenRows();
-    assert.equal(isChapterEntryVisible(rows, state([])), false, '一关都没激活就不该有气泡');
+    assert.equal(isChapterEntryVisible(rows, state([])), false, '一关都没通就不该有气泡（用户截图就是这一档）');
     assert.equal(isChapterEntryVisible(rows, state([10001, 10008])), false, '打到 1-8 也还差一关');
-    assert.equal(isChapterEntryVisible(rows, state([LEVEL_1_9])), true, '激活 1-9 之后显示');
+    assert.equal(isChapterEntryVisible(rows, state([LEVEL_1_9])), true, '通关 1-9 之后显示');
     assert.equal(isChapterEntryVisible(rows, state([10001, LEVEL_1_9]), {}), true, '跨章节常驻：账号级存档记住');
 });
 
-test('「激活」与「通关」两个口径不串台：只通关不算', () => {
+test('「激活」不算：只花钱解锁 1-9 地块、没打过，气泡不出现', () => {
     const rows = runtimeOpenRows();
-    const passedOnly = state([], { isTerritoryLevelPassed: (levelId: number) => levelId === LEVEL_1_9 });
-    assert.equal(isChapterEntryVisible(rows, passedOnly), false,
-        '条件类型是 Activated，`isTerritoryLevelPassed` 说不通就不算（两条判据各管各的）');
+    const activatedOnly = state([], { isTerritoryLevelActivated: (levelId: number) => levelId === LEVEL_1_9 });
+    assert.equal(isChapterEntryVisible(rows, activatedOnly), false,
+        '条件类型是 Passed，`isTerritoryLevelActivated` 说是也不放行（两条判据各管各的）');
 });
 
 test('缺行 / 表读不到 ⇒ 不隐藏（没配不等于要藏入口）', () => {
@@ -127,7 +131,7 @@ test('门槛在 `condition` 上**不**影响显示（那是「显示但上锁」
     const rows: EntranceVisibleRow[] = [{
         refId: 712,
         visibleCondition: [],
-        condition: [{ type: 'territoryLevelActivated', param: { resId: LEVEL_1_9 } }],
+        condition: [{ type: 'territoryLevel', param: { resId: LEVEL_1_9 } }],
     } as EntranceVisibleRow];
     assert.equal(isChapterEntryVisible(rows, state([])), true,
         '换成 condition 就只是「压暗挂锁」，气泡不会消失 —— 这条钉住判据方向');

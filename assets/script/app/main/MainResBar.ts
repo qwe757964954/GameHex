@@ -2,6 +2,7 @@
  * 竞技页 TopHud 和大地图 PlayerCard 的玩家信息块：头像 / 昵称 / 等级 / 战力 / 经验条。
  * 货币格由各页面的资源组件渲染。
  * 数据直接读 CmdRole 缓存（服务端权威，登录即有）；拿不到时保留 prefab 占位，只 warn，不抛不清空。
+ * 经验条默认画等级经验；主界面顶栏打开 `isChapterProgress`，改画领地渲染态里的「本章累计开地进度」。
  */
 import { _decorator, Button, Component, Label, Sprite, type SpriteFrame } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
@@ -15,6 +16,7 @@ import { formatPowerText } from '../card/CardLineupPower';
 import { readRoleRow } from './MainRoleRow';
 import { buildResBarView, LevelRow, ResBarView } from './MainResBarTypes';
 import { LEVEL_TABLE } from '../../core/config/TableNames';
+import { TerritoryViewEvent, type ITerritoryRenderEvent } from '../territory/application/TerritoryEvents';
 
 const { ccclass, property } = _decorator;
 
@@ -38,6 +40,13 @@ export class MainResBar extends Component {
     /** 竞技页和大地图的玩家卡均绑定 PowerLabel。 */
     @property({ type: Label, tooltip: 'PowerLabel：战力（阵容内攻击力总和，本地计算）' })
     powerLabel: Label = null!;
+
+    /**
+     * 经验条改画「本章累计开地进度」：主界面顶栏开，大地图玩家卡关（照旧画等级经验）。
+     * 打开后只认领地渲染态，`CmdRole` 推送不会把等级经验比例写回 `ExpFill`。
+     */
+    @property({ tooltip: '经验条画「本章累计开地进度」而不是等级经验（主界面顶栏开，大地图玩家卡关）' })
+    isChapterProgress = false;
 
     /** 防止 `reload` 重入（缓存落地 / 资源变化都可能触发）。 */
     private loading = false;
@@ -64,6 +73,14 @@ export class MainResBar extends Component {
         void this.refreshPower();
     };
 
+    /**
+     * 领地渲染态到达：经验条画「本章累计开地进度」。
+     * 加载中的帧（`ready = false`，如切章途中）不写，保留上一拍的填充。
+     */
+    private readonly onTerritoryRender = (event: ITerritoryRenderEvent): void => {
+        if (event.state.ready) this.expFill.fillRange = event.state.openedProgress.ratio;
+    };
+
     onLoad(): void {
         // 点头像打开「个人信息」。
         this.bindHeadClick();
@@ -78,6 +95,9 @@ export class MainResBar extends Component {
 
         // 订阅 CmdRole 缓存更新：服务器推经验 / 等级变化时整条刷新；货币格由 common/ResBar 自行订阅。
         CacheMgr.instance.setEventUpdate('CmdRole', this, this.onRoleCacheUpdate);
+        if (this.isChapterProgress) {
+            EventMgr.instance.on(TerritoryViewEvent.Render, this.onTerritoryRender, this);
+        }
         void this.reload();
         void this.refreshPower();
     }
@@ -86,6 +106,7 @@ export class MainResBar extends Component {
         CacheMgr.instance.removeEventUpdate('CmdRole', this, this.onRoleCacheUpdate);
         EventMgr.instance.off(CardLineupEvent.HeroUpgraded, this.onLineupChanged, this);
         EventMgr.instance.off(CardLineupEvent.DeckSaved, this.onLineupChanged, this);
+        EventMgr.instance.off(TerritoryViewEvent.Render, this.onTerritoryRender, this);
     }
 
     /**
@@ -148,7 +169,8 @@ export class MainResBar extends Component {
         this.nameLabel.string = view.name;
         this.levelLabel.string = view.levelText;
         if (this.uidLabel) this.uidLabel.string = view.uidText;
-        this.expFill.fillRange = view.expRatio;
+        // 被「本章累计开地进度」接管的那条：CmdRole 推送只换昵称 / 等级，不动经验条。
+        if (!this.isChapterProgress) this.expFill.fillRange = view.expRatio;
     }
 
     /** 头像：CmdRole.img 是 head 表 resId（不是资源名）；0 或取不到时保留占位图。 */

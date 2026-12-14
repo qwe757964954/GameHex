@@ -56,6 +56,9 @@ import * as territoryBattleApproachModule from '../assets/script/app/territory/v
 import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
 import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
 import * as territorySeriesBuildingModule from '../assets/script/app/territory/model/TerritorySeriesBuilding';
+// 关卡营地「未通过 / 已通过」两态外观白名单（纯表、零 cc）⇒ 给**真模块**：
+// 抄一份 id 会让「白名单换了建筑，用例还绿」。
+import * as territoryBuildingVariantModule from '../assets/script/app/territory/model/TerritoryBuildingVariant';
 import * as territoryBuildingLiftModule from '../assets/script/app/territory/model/TerritoryBuildingLift';
 // 装饰树「格内散落」（69010~69013）：纯模型、零 `cc` ⇒ 给**真模块**（桩里抄一份颗数/倍率等于自证）。
 import * as territoryDecorationScatterModule from '../assets/script/app/territory/model/TerritoryDecorationScatter';
@@ -922,6 +925,8 @@ function loadBurstModule(): Record<string, unknown> {
             if (id === '../model/TerritoryMapBackground') return territoryMapBackgroundModule;
             // 序列帧建筑清单（木马玩具 69006）：syncStations 按 buildingId 查「点一次播几轮」。
             if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
+// 关卡营地两态外观（69004 暗版 / 亮版）：纯表 ⇒ 真模块。
+if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantModule;
             if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
             if (id === '../model/TerritoryDecorationScatter') return territoryDecorationScatterModule;
             // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：本夹具不演这段，给个空壳即可。
@@ -932,7 +937,7 @@ function loadBurstModule(): Record<string, unknown> {
             }
             if (id === './TerritoryViewUtil') return territoryViewUtilSandbox;
             if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
-            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class {} };
+            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { modelTopOffset(): number | null { return null; } } };
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
             if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class {} };throw new Error(`Unexpected dependency: ${id}`);
         },

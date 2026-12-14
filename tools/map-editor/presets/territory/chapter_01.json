@@ -2995,7 +2995,7 @@
           310
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 60,
         "exploreSeconds": 2,
         "staminaCost": 5
       }
@@ -3014,7 +3014,7 @@
           310
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 60,
         "exploreSeconds": 2,
         "staminaCost": 5
       }
@@ -3033,7 +3033,7 @@
           310
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 60,
         "exploreSeconds": 2,
         "staminaCost": 5
       }
@@ -3052,7 +3052,7 @@
           310
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 60,
         "exploreSeconds": 2,
         "staminaCost": 5
       }
@@ -3071,7 +3071,7 @@
           310
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 60,
         "exploreSeconds": 2,
         "staminaCost": 5
       }
@@ -3090,7 +3090,7 @@
           310
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 60,
         "exploreSeconds": 2,
         "staminaCost": 5
       }
@@ -3590,7 +3590,7 @@
       "rewardId": 3001,
       "unlock": {
         "requiredCells": [
-          288
+          268
         ],
         "requiredOpenedCellCount": 70,
         "combatPower": 0,
@@ -3611,7 +3611,7 @@
       "rewardId": 3002,
       "unlock": {
         "requiredCells": [
-          310
+          331
         ],
         "requiredOpenedCellCount": 48,
         "combatPower": 0,

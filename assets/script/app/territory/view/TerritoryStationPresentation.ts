@@ -209,7 +209,8 @@ export function stationRenderOf(
         return {
             site,
             // 「每个章节的 BOSS 关卡塔防模式，未通过前使用关卡表里的 BOSS 形象」
-            icon: bossGuardOf(input, site.cellId) ? null : stationIconOf(site, stage, input.art),
+            // 关卡营地两态：`claimed` 决定亮 / 暗那张（`territory_outpost_v1(_before)`）。
+            icon: bossGuardOf(input, site.cellId) ? null : stationIconOf(site, stage, input.art, claimed),
             ...seriesPrefabOf(site, input.art),
             // 美术稿是 `1-1`：连字符两侧不留空格。间距由 `MAP_MARKER_BADGE_SPACING_X` 控
             levelBubble: pvpClearBadge ? undefined : territoryLevelBubbleText(site, stage),
@@ -253,7 +254,13 @@ export function stationRenderOf(
     };
 }
 
-/** 巡逻宝箱锚点格的模型图：`territory_monsterBox_L{lv}`，本片通过后换开盖版 */
+/**
+ * 巡逻宝箱锚点格的模型图：`territory_monsterBox_L{lv}`。
+ *
+ * 🔴 本片挑战通过（`patrolPassedCells` / `owned`）后**整个模型撤掉**（2026-12-11 第 186g 批）：
+ * 箱子已经开了，再留一个空箱立在地图上，玩家会以为那儿还有东西可点（交互已关，点了没反应）。
+ * 与普通宝箱「领取后 `icon: null`，状态只由地块颜色表达」同一口径；开盖版素材随之停用。
+ */
 function patrolChestIconOf(
     site: TerritorySite,
     station: ITerritoryStationState,
@@ -261,7 +268,8 @@ function patrolChestIconOf(
 ): SpriteFrame | null {
     if (!site.patrolId) return null;
     const passed = input.patrolPassedCells?.has(site.cellId) ?? station.owned;
-    const frames = passed ? input.art.patrolChestOpenFrames : input.art.patrolChestFrames;
+    if (passed) return null;
+    const frames = input.art.patrolChestFrames;
     if (!frames) return null;
     const lv = station.monsterBoxLv > 0 ? station.monsterBoxLv : 1;
     return frames.get(lv) ?? null;
@@ -274,14 +282,30 @@ function patrolChestAuraOf(station: ITerritoryStationState, art: ITerritoryMapAr
     return art.patrolChestAuras?.get(key) ?? null;
 }
 
-/** 站点转建筑帧。建筑外观以地图配置的 buildingId 为准。 */
+/**
+ * 站点转建筑帧。建筑外观以地图配置的 buildingId 为准。
+ *
+ * `passed` = 这一格**关卡已通过**，只影响「两态外观」的建筑（白名单在
+ * `model/TerritoryBuildingVariant`，目前只有 69004 据点帐篷的暗版 `_before`）：
+ * 未通过画暗版、通过画原图；暗版缺帧 ⇒ 退回原图（不画空白，也不报错）。
+ *
+ * 🔴 默认值给 `false` 是有意的：调用方多数是「没通过」的场景（虚影 / 预告锚点），
+ * 而登记的暗版只属于关卡营地；其它建筑根本没登记，传什么都不影响。
+ * 已通过的站点**必须显式传 `true`**（`stationRenderOf` 的战斗分支就是这么做的），
+ * 漏传的表现是「打完了还挂着暗帐篷」—— 观感 bug，零报错。
+ */
 export function stationIconOf(
     site: TerritorySite,
     _stage: TerritoryCampaignStage | null,
     art: ITerritoryMapArt,
+    passed = false,
 ): SpriteFrame | null {
     const buildingId = Number(site.buildingId);
     if (Number.isFinite(buildingId) && site.buildingId) {
+        if (!passed) {
+            const before = art.buildBeforeFrames?.get(buildingId);
+            if (before) return before;
+        }
         const framed = art.buildFrames?.get(buildingId);
         if (framed) return framed;
     }

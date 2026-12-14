@@ -14,20 +14,27 @@ export interface ITerritoryChestArtMetrics {
     readonly canvasHeight: number;
     /** 闭合态可见区左边界（画布像素，含）。 */
     readonly closedLeft: number;
-    /** 闭合态可见区下边界（画布像素，含）。六帧都从同一条底边起 ⇒ 箱体不会上下跳。 */
+    /** 闭合态可见区下边界距画布**底部**的像素数（含）。六帧都从同一条底边起 ⇒ 箱体不会上下跳。 */
     readonly closedBottom: number;
     readonly closedWidth: number;
     readonly closedHeight: number;
 }
 
-/** 见 {@link ITerritoryChestArtMetrics}（实测值）。 */
+/**
+ * 见 {@link ITerritoryChestArtMetrics}（实测值）。
+ *
+ * 🔴 换图必须重测：2026-12-11 17:27 美术把六帧从 142×156（箱体几乎铺满画布）
+ * 换成 212×212（四周留出箱盖翻开的余量），箱体本身从 138×110 变成 130×115。
+ * 这张表没跟着改 ⇒ 落位补偿按旧画布算，开箱表演的箱子整体偏到格子右上（约 20px）。
+ * 守住它的用例：`tests/territory-chest-placement.test.ts` 第 1 条（解 PNG 逐项比对）。
+ */
 export const TERRITORY_CHEST_ART_METRICS: ITerritoryChestArtMetrics = Object.freeze({
-    canvasWidth: 142,
-    canvasHeight: 156,
-    closedLeft: 2,
-    closedBottom: 2,
-    closedWidth: 138,
-    closedHeight: 110,
+    canvasWidth: 212,
+    canvasHeight: 212,
+    closedLeft: 42,
+    closedBottom: 32,
+    closedWidth: 130,
+    closedHeight: 115,
 });
 
 /** 宝箱「画布 → 世界」的落位（视图照抄，不在视图里算几何）。 */

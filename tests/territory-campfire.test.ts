@@ -377,7 +377,8 @@ test('★★地图：随机资源格按 buildingId 查 seriesBuildings，未解�
 test('★★站点：两条画建筑的分支都展开 seriesPrefabOf，icon 为空的分支不展开', () => {
     // BOSS 关未通过时这一格站的是 BOSS（`bossGuardOf(...) ? null : stationIconOf(...)`），
     // 未命中 guard 的普通战斗站点仍走 `stationIconOf` ⇒ 判据钉「同一行的 icon 还是查建筑帧」。
-    assert.match(PRESENTATION_SRC, /icon: bossGuardOf\(input, site\.cellId\) \? null : stationIconOf\(site, stage, input\.art\),\s*\.\.\.seriesPrefabOf\(site, input\.art\)/,
+    // 末尾 `claimed` = 关卡营地两态外观（未通过暗版 / 通过亮版，`TerritoryBuildingVariant`）。
+    assert.match(PRESENTATION_SRC, /icon: bossGuardOf\(input, site\.cellId\) \? null : stationIconOf\(site, stage, input\.art, claimed\),\s*\.\.\.seriesPrefabOf\(site, input\.art\)/,
         '战斗站点分支要展开');
     assert.match(PRESENTATION_SRC, /icon: stationIconOf\(site, null, input\.art\),\s*\.\.\.seriesPrefabOf\(site, input\.art\)/,
         '奖励据点分支要展开');

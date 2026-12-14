@@ -1,7 +1,14 @@
 /**
- * 「回到章节地图」时各模块的平滑入场：按节点名找模块，逐帧写 UIOpacity / 缩放 / 位置。
+ * 「回到章节地图」时各模块的平滑入场：模块与组件引用由 `ArenaRoot.prefab` 绑定，
+ * 这里只负责入场时序、逐帧姿态和收尾复位。
+ *
  * 节奏表与进度公式在 MainHudMotion；触发点取 MainTerritoryMap 首帧就绪的 presented，不是 onLoad。
  * 不建 tween（页面每次切 tab 重建，tween 会在节点停用后继续跑）；收尾必须逐项复位，不能留半透明。
+ *
+ * 🔴 位置的唯一写入口是这里：TopHud / BottomHud 的 Widget 是 ALWAYS，每帧 AFTER_UPDATE 都会
+ * 按落点重算位置，入场写下的偏移在绘制前就被抹平。所以入场期间把模块的 Widget 关掉，
+ * 每帧手动 `updateAlignment()` 取「当前父级尺寸下的落点」再叠本帧偏移；长屏撑高后落点会变，
+ * 收尾与兜底都读布局当前值，不写挂载时的旧快照。
  */
 
 import { _decorator, Component, Node, UIOpacity, Vec3, Widget } from 'cc';
@@ -10,10 +17,9 @@ import {
     MAIN_HUD_INTRO_PLAN,
     mainHudIntroProgress,
     mainHudIntroTotalSeconds,
-    type IMainHudIntroPlanItem,
 } from './MainHudMotion';
 
-const { ccclass } = _decorator;
+const { ccclass, property } = _decorator;
 
 /** 入场用的缓动：统一 `out-cubic`（到位快、收尾稳，与 HUD 的「落位感」一致）。 */
 const HUD_INTRO_EASING = UIMotionEasing.OutCubic;
@@ -23,27 +29,31 @@ const MAIN_HUD_INTRO_HOLD_SECONDS = 2.5;
 
 interface IResolvedHudIntroItem {
     readonly node: Node;
+    readonly opacity: UIOpacity;
+    /** 入场期间被关掉的布局组件，收尾要交还并重新对齐。 */
+    readonly widget: Widget;
     readonly delay: number;
     readonly seconds: number;
     readonly offsetY: number;
     readonly scaleFrom: number;
-    readonly opacity: UIOpacity | null;
-    /**
-     * 位置由布局系统（`Widget`）决定的模块：入场每一帧都问它「现在的落点」，
-     * 而不是用 {@link basePosition}。取不到对齐能力时退化成 `null`（只用快照）。
-     */
-    widget: Widget | null;
-    /** 静止状态的位置 / 缩放：收尾与打断时都回到这里（`widget` 为 null 时的唯一来源）。 */
-    readonly basePosition: Vec3;
     readonly baseScale: Vec3;
 }
 
 /**
- * 入场播放器（运行时挂页面根节点，不落 prefab）；只认 ArenaRoot 的直接子节点名，
- * 加模块不用改本文件。
+ * 入场播放器（挂在 `ArenaRoot`，与 `MainPage` 同节点）：只认 prefab 里按
+ * `MAIN_HUD_INTRO_PLAN` 顺序绑好的模块，加模块改 prefab 与节奏表，不改播放逻辑。
  */
 @ccclass('MainHudIntroPlayer')
 export class MainHudIntroPlayer extends Component {
+    @property({ type: [Node], tooltip: '按 MAIN_HUD_INTRO_PLAN 顺序绑定的入场模块' })
+    targets: Node[] = [];
+
+    @property({ type: [UIOpacity], tooltip: '与 targets 一一对应：入场淡入用的透明度组件' })
+    opacities: UIOpacity[] = [];
+
+    @property({ type: [Widget], tooltip: '与 targets 一一对应：入场期间由播放器接管位置' })
+    widgets: Widget[] = [];
+
     private readonly items: IResolvedHudIntroItem[] = [];
     private startedAt = 0;
     private totalSeconds = 0;
@@ -57,76 +67,56 @@ export class MainHudIntroPlayer extends Component {
     private holdTimer: (() => void) | null = null;
 
     /**
-     * 页面挂上就先摆好「未入场」的起始姿态，等 play 起表。
-     * 地图就绪是异步的，切 tab 回来时页面已显示一段空场景；等 presented 才 apply(0) 会把
-     * 已静止的 HUD 一把推回起始位，画面跳一下。代价是加载期只剩地图底图。
+     * 页面挂上就先摆好「未入场」的起始姿态，等 {@link play} 起表。
+     * 地图就绪是异步的，切 tab 回来时页面已显示一段空场景；等 presented 才藏会把
+     * 已静止的 HUD 一把藏掉，画面跳一下。代价是加载期只剩地图底图。
      * 兜底：超过 MAIN_HUD_INTRO_HOLD_SECONDS 直接放出 HUD 并放弃动画。
      */
-    prepare(plan: readonly IMainHudIntroPlanItem[] = MAIN_HUD_INTRO_PLAN): boolean {
+    prepare(): void {
         // 已经了结过：再摆起始姿态会变成「先动一下再等」。
-        if (this.settled) return false;
+        if (this.settled) return;
         this.stop();
-        for (const entry of plan) {
-            const node = this.node.getChildByName(entry.name);
-            // 与 play 同口径：未解锁 / 收起的模块不碰。
-            if (!node || !node.isValid || !node.activeInHierarchy) continue;
-            this.items.push(this.resolveItem(node, entry));
+        this.collect();
+        if (this.items.length === 0) return;
+        try {
+            this.apply(0);
+            this.holdTimer = (): void => { this.releaseOnTimeout(); };
+            this.scheduleOnce(this.holdTimer, MAIN_HUD_INTRO_HOLD_SECONDS);
+        } catch (error) {
+            // 藏到一半失败：必须把 HUD 放回去，不能留个透明页面等超时。
+            console.warn('[MainHudIntro] 入场预备失败，按「照常显示」处理', error);
+            this.stop();
+            return;
         }
-        if (this.items.length === 0) return false;
-        // 基准位置已抓完，这里落起始帧安全。
-        this.apply(0);
         this.armed = true;
-        this.holdTimer = (): void => { this.releaseOnTimeout(); };
-        this.scheduleOnce(this.holdTimer, MAIN_HUD_INTRO_HOLD_SECONDS);
-        return true;
     }
 
     /**
-     * 起播；返回是否真的播上。prepare 过就只起表（基准沿用挂载时抓的）；
-     * 已 settled 直接 false；都没走过（测试桩 / 预览）现抓现摆。
+     * 起表；prepare 过就沿用挂载时抓的基准，只把期间新亮出来的模块补进来。
+     * 每实例只播一次：重复的 presented 不许把 HUD 再推开一次。
      */
-    play(plan: readonly IMainHudIntroPlanItem[] = MAIN_HUD_INTRO_PLAN): boolean {
-        if (this.settled) return false;
-        if (this.armed) {
-            this.armed = false;
-            this.cancelHold();
-            // 挂载时被门禁挡掉、现在亮出来的模块：现抓现摆（从未摆过，位置即基准）。
-            for (const entry of plan) {
-                const node = this.node.getChildByName(entry.name);
-                if (!node || !node.isValid || !node.activeInHierarchy) continue;
-                if (this.items.some((item) => item.node === node)) continue;
-                this.items.push(this.resolveItem(node, entry));
-            }
-            if (this.items.length === 0) return false;
-            this.startedAt = Date.now() / 1000;
-            this.totalSeconds = mainHudIntroTotalSeconds(plan);
-            this.running = true;
-            // 这一页的入场只有这一次，重复 presented 不重播。
-            this.settled = true;
-            // 补进来的模块立刻落起始帧，否则先闪一帧全不透明。
+    play(): void {
+        if (this.settled) return;
+        // 没预备过（测试桩 / 预览）：先清掉可能残留的接管再从头抓。
+        if (!this.armed) this.stop();
+        this.armed = false;
+        this.cancelHold();
+        this.collect();
+        if (this.items.length === 0) return;
+        this.settled = true;
+        this.startedAt = Date.now() / 1000;
+        this.totalSeconds = mainHudIntroTotalSeconds();
+        this.running = true;
+        try {
+            // 先落起始帧，避免原样渲染一帧再跳到透明。
             this.apply(0);
             this.unschedule(this.step);
             this.schedule(this.step, 0);
-            return true;
+        } catch (error) {
+            // 起始帧或调度失败也要复位：否则 HUD 会停在起始帧的透明态，直到页面禁用。
+            console.warn('[MainHudIntro] 入场启动失败，按无动画处理', error);
+            this.stop();
         }
-        this.stop();
-        for (const entry of plan) {
-            const node = this.node.getChildByName(entry.name);
-            // 未解锁 / 收起的模块跳过：它们自己会播生成动画，抢着淡入会先虚一下再弹出来。
-            if (!node || !node.isValid || !node.activeInHierarchy) continue;
-            this.items.push(this.resolveItem(node, entry));
-        }
-        if (this.items.length === 0) return false;
-        this.startedAt = Date.now() / 1000;
-        this.totalSeconds = mainHudIntroTotalSeconds(plan);
-        this.running = true;
-        // 老口径：这一次就是本页入场，记上账。
-        this.settled = true;
-        // 先落起始帧，避免原样渲染一帧再跳到透明。
-        this.apply(0);
-        this.unschedule(this.step);
-        this.schedule(this.step, 0);
-        return true;
     }
 
     /** 等太久了：直接把 HUD 放出来，并**放弃**这一轮入场（见 {@link prepare}）。 */
@@ -149,8 +139,8 @@ export class MainHudIntroPlayer extends Component {
         this.holdTimer = null;
     }
 
-    /** 立刻中止并复位（`onDisable` / `onDestroy` / 重播前）。 */
-    stop(): void {
+    /** 立刻中止并复位（`onDisable` / `onDestroy` / 重播前 / 启动失败）。 */
+    private stop(): void {
         this.running = false;
         this.armed = false;
         this.cancelHold();
@@ -179,7 +169,14 @@ export class MainHudIntroPlayer extends Component {
             return;
         }
         const elapsed = Date.now() / 1000 - this.startedAt;
-        this.apply(elapsed);
+        try {
+            this.apply(elapsed);
+        } catch (error) {
+            // 中途抛异常同样要收干净，不能把半透明的 HUD 留在屏幕上。
+            console.warn('[MainHudIntro] 入场中断，直接复位', error);
+            this.stop();
+            return;
+        }
         if (elapsed < this.totalSeconds) return;
         this.finish();
     };
@@ -189,43 +186,18 @@ export class MainHudIntroPlayer extends Component {
             if (!item.node.isValid) continue;
             const progress = mainHudIntroProgress(item.delay, item.seconds, elapsed);
             const eased = uiMotionEase(HUD_INTRO_EASING, progress);
+            item.opacity.opacity = Math.round(Math.max(0, Math.min(1, eased)) * 255);
             const scale = item.scaleFrom + (1 - item.scaleFrom) * eased;
-            const offsetY = item.offsetY * (1 - eased);
-            if (item.opacity && item.opacity.isValid) {
-                item.opacity.opacity = Math.round(Math.max(0, Math.min(1, eased)) * 255);
-            }
             item.node.setScale(item.baseScale.x * scale, item.baseScale.y * scale, item.baseScale.z);
-            this.placeAt(item, offsetY);
+            this.placeAt(item, item.offsetY * (1 - eased));
         }
     }
 
-    /**
-     * 把模块摆到「静止位 + 本帧偏移」。
-     *
-     * 🔴 有 `Widget` 的模块**不能**写挂载时抓的快照：页面根（`ArenaRoot`）的 `Widget` 是 `ALWAYS`，
-     * 它要到第一帧 `update()` 才把 prefab 的设计高 1280 撑到实际可见高（长屏 ≈1598）；
-     * 而入场预备发生在同一帧更早的 `start()`，那拍量到的底栏还在「1280 的底边」，
-     * 比真实底边高 `(可见高 − 1280) / 2`。收尾把这个数写回去，底栏就永远悬在导航栏上方一大截
-     * （用户 2026-12-04：「新手引导结束，UI 适配会偏高」）。
-     *
-     * 所以这类模块每帧现问布局系统（`updateAlignment()` 按**当前**父级尺寸重算），
-     * 再叠加本帧的入场偏移；`offsetY = 0` 时就是布局给的落点，天然不会过期。
-     */
+    /** 位置 = 布局按当前父级尺寸算出的落点 + 本帧入场偏移（`offsetY = 0` 时就是落点本身）。 */
     private placeAt(item: IResolvedHudIntroItem, offsetY: number): void {
-        const widget = item.widget;
-        if (widget && widget.isValid && widget.enabled) {
-            try {
-                widget.updateAlignment();
-                const position = item.node.position;
-                item.node.setPosition(position.x, position.y + offsetY, position.z);
-                return;
-            } catch (error) {
-                // 降级成快照并**摘掉**引用，否则每帧刷同一条日志。
-                item.widget = null;
-                console.warn('[MainHudIntro] Widget 重新对齐失败，该模块退回挂载时的快照', error);
-            }
-        }
-        item.node.setPosition(item.basePosition.x, item.basePosition.y + offsetY, item.basePosition.z);
+        item.widget.updateAlignment();
+        const position = item.node.position;
+        item.node.setPosition(position.x, position.y + offsetY, position.z);
     }
 
     private finish(): void {
@@ -237,82 +209,49 @@ export class MainHudIntroPlayer extends Component {
         this.items.length = 0;
     }
 
-    /** 逐项写回基准值（透明度 255 / 布局落点 / 原始缩放）；`placeAt` 的偏移传 0。 */
+    /**
+     * 逐项交还静止姿态：透明度 255 / 原始缩放 / 布局当前落点。
+     * 顺序不能反：先写透明度与缩放、再把 Widget 打开，对齐失败也不影响「HUD 已经可见」。
+     */
     private restore(): void {
         for (const item of this.items) {
             if (!item.node.isValid) continue;
-            if (item.opacity && item.opacity.isValid) item.opacity.opacity = 255;
+            item.opacity.opacity = 255;
             item.node.setScale(item.baseScale);
-            this.placeAt(item, 0);
+            item.widget.enabled = true;
+            try {
+                item.widget.updateAlignment();
+            } catch (error) {
+                // 已经可见了；这一发失败就交给下一帧引擎自己重排。
+                console.warn('[MainHudIntro] 收尾对齐失败，交给下一帧重排', error);
+            }
         }
     }
 
-    private resolveItem(node: Node, entry: IMainHudIntroPlanItem): IResolvedHudIntroItem {
-        const position = node.position;
-        const scale = node.scale;
-        return {
-            node,
-            delay: Math.max(0, entry.delay),
-            seconds: Math.max(0, entry.seconds),
-            offsetY: entry.offsetY,
-            scaleFrom: Math.max(0.05, entry.scaleFrom),
-            opacity: MainHudIntroPlayer.ensureOpacity(node),
-            widget: MainHudIntroPlayer.alignedWidgetOf(node),
-            basePosition: new Vec3(position.x, position.y, position.z),
-            baseScale: new Vec3(scale.x, scale.y, scale.z),
-        };
-    }
-
-    /** 取「位置由布局系统接管」的对齐组件；没有 / 被禁用 / 引擎桩里没这个类 ⇒ `null`。 */
-    private static alignedWidgetOf(node: Node): Widget | null {
-        if (typeof Widget !== 'function') return null;
-        try {
-            const widget = node.getComponent(Widget);
-            return widget && widget.isValid && widget.enabled ? widget : null;
-        } catch (error) {
-            console.warn('[MainHudIntro] 读取 Widget 失败，该模块按快照落位', error);
-            return null;
+    /**
+     * 按 prefab 的绑定顺序收集当前在场的模块；收起的（未解锁 / 宝箱栏默认收起）不碰，
+     * 它们自己会播生成动画，抢着淡入会先虚一下再弹出来。
+     * 收集即接管位置：Widget 暂时关掉，播放期间只有 {@link placeAt} 能写位置。
+     */
+    private collect(): void {
+        for (let index = 0; index < MAIN_HUD_INTRO_PLAN.length; index += 1) {
+            const node = this.targets[index];
+            if (!node.isValid || !node.activeInHierarchy) continue;
+            if (this.items.some((item) => item.node === node)) continue;
+            const entry = MAIN_HUD_INTRO_PLAN[index];
+            const widget = this.widgets[index];
+            widget.enabled = false;
+            const scale = node.scale;
+            this.items.push({
+                node,
+                opacity: this.opacities[index],
+                widget,
+                delay: Math.max(0, entry.delay),
+                seconds: Math.max(0, entry.seconds),
+                offsetY: entry.offsetY,
+                scaleFrom: Math.max(0.05, entry.scaleFrom),
+                baseScale: new Vec3(scale.x, scale.y, scale.z),
+            });
         }
-    }
-
-    /** 取（必要时补挂）`UIOpacity`。取不到就当「只做位移与缩放」。 */
-    private static ensureOpacity(node: Node): UIOpacity | null {
-        if (typeof UIOpacity !== 'function') return null;
-        try {
-            return node.getComponent(UIOpacity) ?? node.addComponent(UIOpacity);
-        } catch (error) {
-            console.warn('[MainHudIntro] 补挂 UIOpacity 失败，该模块只做位移 / 缩放', error);
-            return null;
-        }
-    }
-}
-
-/**
- * 播一次「章节地图各模块入场」；异常只退化成「不动」，不影响页面。
- */
-export function playMainHudIntro(root: Node | null): boolean {
-    if (!root || !root.isValid) return false;
-    if (typeof UIOpacity !== 'function') return false;
-    try {
-        const player = root.getComponent(MainHudIntroPlayer) ?? root.addComponent(MainHudIntroPlayer);
-        return player.play();
-    } catch (error) {
-        console.warn('[MainHudIntro] 入场动画启动失败，按无动画处理', error);
-        return false;
-    }
-}
-
-/**
- * 页面挂上时先摆成未入场姿态，等 playMainHudIntro 起表；起播点异步，不能到那一刻才摆位。
- */
-export function prepareMainHudIntro(root: Node | null): boolean {
-    if (!root || !root.isValid) return false;
-    if (typeof UIOpacity !== 'function') return false;
-    try {
-        const player = root.getComponent(MainHudIntroPlayer) ?? root.addComponent(MainHudIntroPlayer);
-        return player.prepare();
-    } catch (error) {
-        console.warn('[MainHudIntro] 入场预备失败，按「照常显示」处理', error);
-        return false;
     }
 }

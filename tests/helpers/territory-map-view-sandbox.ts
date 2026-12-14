@@ -23,6 +23,9 @@ import * as territoryMapZoomModule from '../../assets/script/app/territory/model
 // 序列帧建筑清单（木马玩具 `69006` 的「点一次播几轮」）：给**真模块** ——
 // 用例要按真值断言「站点格不给点播 / 装饰格给 2 轮」，桩里抄一份数字就会两边各改一半也一起绿。
 import * as territorySeriesBuildingModule from '../../assets/script/app/territory/model/TerritorySeriesBuilding';
+// 关卡营地「未通过 / 已通过」两态外观白名单（纯表、零 cc）⇒ 给**真模块**：
+// 抄一份 id 会让「白名单换了建筑，用例还绿」。
+import * as territoryBuildingVariantModule from '../../assets/script/app/territory/model/TerritoryBuildingVariant';
 import * as territoryBuildingLiftModule from '../../assets/script/app/territory/model/TerritoryBuildingLift';
 // 装饰树「格内散落」（69010~69013）：纯模型、零 `cc` ⇒ 给**真模块** —— 用例按真噪声断言
 // 「颗数 1~3 / 大小 0.95~1.1 / 都在格面内」，桩里抄一份就等于用例自己跟自己对答案。
@@ -164,7 +167,7 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         if (id === './TerritoryResourceGainView') return { TerritoryResourceGainView: class {} };
         // 首领关守卫 / 宝箱救援英雄（2026-12 批次）：本夹具不演这两条，给空壳。
         if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
-        if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class {} };
+        if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { modelTopOffset(): number | null { return null; } } };
         if (id === './TerritoryChestRescueBubbleView') return {
             TerritoryChestRescueBubbleView: class { hasVisuals = false; sync() {} step() {} clear() {} },
         };
@@ -354,6 +357,8 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         if (id === '../model/TerritoryMapBackground') return territoryMapBackgroundModule;
         // 序列帧建筑清单（木马玩具 `69006`）：`syncStations` 按 buildingId 查「点一次播几轮」。
         if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
+// 关卡营地两态外观（69004 暗版 / 亮版）：纯表 ⇒ 真模块。
+if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantModule;
         if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
         if (id === '../model/TerritoryDecorationScatter') return territoryDecorationScatterModule;
         // 巡逻宝箱 3/4 级光环的档位映射 / 地图侧局部缩放（2026-12-03）：纯函数、零 cc ⇒ 真模块。
@@ -392,7 +397,7 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
             };
         }
         if (id === './TerritoryChestRescueHeroView') {
-            return { TerritoryChestRescueHeroView: class { sync(): void {} clear(): void {} } };
+            return { TerritoryChestRescueHeroView: class { sync(): void {} clear(): void {} modelTopOffset(): number | null { return null; } } };
         }
         // 锁住地块头顶的「解锁条件」气泡（2026-12-11 第 186 批，取代 182d 的进度条）：
         // 本夹具不验落点 / 数字（专项在 `territory-condition-bubble`），只要它不崩即可。

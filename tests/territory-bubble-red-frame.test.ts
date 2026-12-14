@@ -15,6 +15,8 @@ import * as TerritoryMonsterBoxSpec from '../assets/script/app/territory/model/T
 // 序列帧建筑清单（2026-12-02，篝火 69009）：地图按本章 buildingId 懒加载对应预制体。
 // 给**真模块**（零 `cc` 纯表）—— 抄一份 id 会让「表里改了、用例还绿」。
 import * as TerritorySeriesBuilding from '../assets/script/app/territory/model/TerritorySeriesBuilding';
+// 关卡营地「未通过 / 已通过」两态外观白名单（纯表、零 cc）⇒ 给**真模块**，别抄一份 id。
+import * as territoryBuildingVariantModule from '../assets/script/app/territory/model/TerritoryBuildingVariant';
 import * as territoryBuildingLiftModule from '../assets/script/app/territory/model/TerritoryBuildingLift';
 // 装饰树「格内散落」（69010~69013）：纯模型、零 `cc` ⇒ 给**真模块**（桩里抄一份颗数/倍率等于自证）。
 import * as territoryDecorationScatterModule from '../assets/script/app/territory/model/TerritoryDecorationScatter';
@@ -71,6 +73,8 @@ async function loadArt(makeAssets: (calls: { loaded: string[]; hasCalls: string[
             // 巡逻宝箱模型图的路径函数（2026-11-20），与本用例的气泡链路无关 ⇒ 给真模块即可。
             if (id === '../model/TerritoryMonsterBoxSpec') return TerritoryMonsterBoxSpec;
             if (id === '../model/TerritorySeriesBuilding') return TerritorySeriesBuilding;
+            // 关卡营地两态外观（69004 暗版 / 亮版）：纯表 ⇒ 真模块。
+            if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantModule;
             if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
             if (id === '../model/TerritoryDecorationScatter') return territoryDecorationScatterModule;
             // 建筑表走 RefUtil，不是 AssetService；给空表让这轮只验气泡链路。
@@ -94,7 +98,7 @@ async function loadArt(makeAssets: (calls: { loaded: string[]; hasCalls: string[
             }
             if (id === './TerritoryViewUtil') return territoryViewUtilSandbox;
             if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
-            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class {} };
+            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { modelTopOffset(): number | null { return null; } } };
             if (id === './TerritoryConditionBubbleView') return { TerritoryConditionBubbleView: class { sync() {} clear() {} applyAlternation() {} } };
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
             if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class {} };throw new Error(`Unexpected dependency: ${id}`);

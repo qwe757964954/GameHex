@@ -15,7 +15,6 @@ import {
     ZC_CARD_RARITIES,
     ZC_CARD_TYPES,
     ZC_ATTACK_TRAITS,
-    ZC_BOND_EFFECT_TYPES,
     ZC_CAMP_TRAITS,
     ZCCardType,
     ZCCombatEventType,
@@ -519,7 +518,6 @@ export function parseBondRules(value: unknown): ZCBondRule[] {
         const raw = object(item, 'combat.bonds[]');
         const trait = text(raw.trait, 'combat.bonds[].trait');
         if (!bondTraits.has(trait)) throw new Error(`未知羁绊维度：${trait}`);
-        const effectType = traitValue(raw.effectType, 'combat.bonds[].effectType', ZC_BOND_EFFECT_TYPES);
         const rawTarget = raw.target;
         const traitOptions: readonly (ZCAttackTrait | ZCCampTrait)[] = trait === 'attack' ? ZC_ATTACK_TRAITS : ZC_CAMP_TRAITS;
         const target = String(rawTarget).trim() === 'any'
@@ -531,8 +529,10 @@ export function parseBondRules(value: unknown): ZCBondRule[] {
             trait: trait as keyof ZCCardTraits,
             target,
             threshold: number(raw.threshold, 'combat.bonds[].threshold'),
-            effectType,
-            effectValue: number(raw.effectValue, 'combat.bonds[].effectValue', -1),
+            //  效果本体在「J-技能表 / 修改器」里；这里只认 id，缺列或写 0 说明表没接上。
+            modifierId: readConfigInteger(raw.modifierId, 'combat.bonds[].modifierId', 1),
+            //  面板文案与阈值同表下发；缺列会让弹窗只剩名字，所以按必填校验。
+            effect: text(raw.effect, 'combat.bonds[].effect'),
         };
     });
 }

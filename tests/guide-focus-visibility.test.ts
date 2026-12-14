@@ -29,8 +29,7 @@ const blockMethod = methodOf('needsFullScreenBlock');
 // 2026-11-25：`hole` 与 `holeThrough`（7-1 挖孔穿透）共用「挖孔形态」判据 ⇒ `usesFocusHole` 一起搬。
 // 2026-12-07：脚点公式里「对话条上沿」抽成了 `dialogTopY()`，一起搬进沙箱（`portraitFoot` 读它）。
 const portraitMethods = ['syncPortraitSuppression', 'usesFocusHole', 'applyPortraitPlacement', 'portraitHitsFocus',
-    'placePortrait', 'portraitFoot', 'portraitDropX', 'dialogTopY', 'choiceAnchorY', 'hidePortrait',
-    'placeNamePlate', 'namePlateHugX']
+    'placePortrait', 'portraitFoot', 'portraitDropX', 'dialogTopY', 'choiceAnchorY', 'hidePortrait']
     .map(methodOf).map(node => node.getText(source)).join(' ');
 
 // `placeFocusRing` 会把模块级常量直接读进来，沙箱里必须补上；从源码里抠真值，改口径时不会静默脱钩。
@@ -53,10 +52,9 @@ runInNewContext(ts.transpileModule(
 }).outputText, {
     exports, HEX_GRID_CONTENT_LIFT: 0, GuideMaskType, guideDialogBottom, unionGuideFocusRects,
     PORTRAIT_FOCUS_GAP: numberConst('PORTRAIT_FOCUS_GAP'),
-    // 立绘摆放公式也读这几个（贴边留白 / 脚点下沉比例 / 名字底板贴边内缩 / 默认站哪一侧）。
+    // 立绘摆放公式也读这几个（贴边留白 / 脚点下沉比例 / 默认站哪一侧）。
     PORTRAIT_SIDE_INSET: numberConst('PORTRAIT_SIDE_INSET'),
     PORTRAIT_SINK_RATIO: numberConst('PORTRAIT_SINK_RATIO'),
-    NAME_PLATE_HUG_INSET_PX: numberConst('NAME_PLATE_HUG_INSET_PX'),
     PORTRAIT_DEFAULT_SIDE: numberConst('PORTRAIT_DEFAULT_SIDE'),
     // `unionWithExtras` 会 `node.getComponent(UITransform)`；沙箱里只要一个可用的类型令牌。
     UITransform: class {},

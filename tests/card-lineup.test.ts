@@ -2,6 +2,7 @@ import * as combatCatalog from '../assets/script/app/zcds/model/ZCCombatCatalog'
 import * as runtimeConfig from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import * as TableNames from '../assets/script/core/config/TableNames';
 import { ZC_RUNTIME_CONFIG } from '../assets/script/app/zcds/model/ZCRuntimeConfigStore';
+import { parseZCModifierCatalogs } from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import { cardArtConfig } from './helpers/card-art-config';
 /** 卡牌解析、固定阵容的职业/阵营计数与羁绊展示。线上卡库与预览取数另验真实实现。 */
 import assert from 'node:assert/strict';
@@ -24,7 +25,8 @@ import { CARD_LINEUP_TEXTS } from '../assets/script/app/card/CardLineupTexts';
 import {
     calculateDeckBonuses,
     cardTypeToBuilding,
-    ZCBondEffectType,
+    ZCAttackTrait,
+    ZCCampTrait,
     ZCCardType,
     ZCDeckCard,
 } from '../assets/script/app/zcds/model/ZCCombatCatalog';
@@ -499,31 +501,45 @@ test('阵容页暴击伤害加成：上阵卡按等级累计后求和，未拥�
     assert.equal(lineupCritDamageBonus(deck, new Map(), false, 3, table), 12);
 });
 
-test('真实 pvpBond + 固定八卡夹具算出两条生效羁绊与 16.00% 合计', () => {
+test('真实 pvpBond + 固定八卡夹具算出四条生效羁绊与可映射乘数', () => {
     const { player, enemy } = buildFixtureDecks();
-    ZC_RUNTIME_CONFIG.updateCatalogs({ playerDeck: player, enemyDeck: enemy as never,
-        bonds: parseBondRules(readPvpRef('pvpBond')) });
+    const rules = parseBondRules(readPvpRef('pvpBond'));
+    ZC_RUNTIME_CONFIG.updateCatalogs({ playerDeck: player, enemyDeck: enemy as never, bonds: rules });
+    //  效果挂在「J-技能表 / 修改器」上：这一层表没装进快照时也要显式给目录，
+    //  否则 `calculateDeckBonuses` 找不到 `pvpBond.modifierId` 指向的行。
+    const catalogs = parseZCModifierCatalogs(
+        readPvpRef('skillAttrModifier'), [], { pvpAttrMap: readPvpRef('pvpAttrMap') });
 
-    // 玩家八卡：七个兵营全是「花果」，攻击标签 射手2 / 坦克2 / 法师1 / 战士2
-    const bonuses = calculateDeckBonuses(player);
-    assert.deepEqual([...bonuses.activeBonds], ['花果同心', '破阵先锋']);
-    assert.equal(bonuses.incomeBonus, 0, '「万箭齐发」要任一攻击标签满 3 张，玩家只有 2');
+    // 玩家八卡：七个兵营全是「花果」，攻击标签 射手2 / 坦克2 / 法师1 / 战士2（金矿无 traits）
+    // 表里每条羁绊 3 档（3/5/7 或 2/4/6），逐行判门槛 ⇒ 命中档全部累加。
+    const bonuses = calculateDeckBonuses(player, rules, catalogs);
+    assert.deepEqual([...bonuses.activeBonds], ['花果同心', '破阵先锋', '穿云箭雨', '铜墙铁壁']);
+    // 花果(7 张)=射程+18%，射手(2 张)=射程+12% ⇒ 同一乘数累加。
+    assert.equal(Number(bonuses.unitRangeMultiplier.toFixed(2)), 1.30);
+    // 战士(2 张)=移速+20%；坦克(2 张)=生命+12%，但「受到伤害-12%」要 4 张 ⇒ 只亮第一档。
+    assert.equal(bonuses.moveSpeedMultiplier, 1.20);
+    assert.equal(bonuses.unitHpMultiplier, 1.12);
+    assert.equal(bonuses.damageTakenMultiplier, 1, '坦克第二档要 4 张，玩家只有 2 张');
+    assert.equal(bonuses.incomeBonus, 0, '金币收入档位已随「万箭齐发」一起下架');
     assert.ok(!bonuses.activeBonds.includes('蘑菇军团'), '玩家阵容里没有蘑菇标签');
 
-    // 敌方八卡：花果 3 / 蘑菇 5，法系 4 张 → 四条生效，其中「万箭齐发」+1 金币/秒
-    const enemyBonuses = calculateDeckBonuses(enemy);
-    assert.deepEqual([...enemyBonuses.activeBonds], ['花果同心', '蘑菇军团', '破阵先锋', '万箭齐发']);
-    assert.equal(enemyBonuses.incomeBonus, 1, '万箭齐发：任一同攻击标签满 3 张 → 基础金币收入 +1/秒');
+    // 敌方八卡：花果 3 / 蘑菇 5，攻击 战士2 / 法师4 / 射手2 → 五条生效
+    const enemyBonuses = calculateDeckBonuses(enemy, rules, catalogs);
+    assert.deepEqual([...enemyBonuses.activeBonds],
+        ['花果同心', '蘑菇军团', '破阵先锋', '穿云箭雨', '星辉法阵']);
+    // 蘑菇 5 张 ⇒ 第二档「受到的伤害-18%」也生效（这是本期唯一能落到结算的减伤档）。
+    assert.equal(Number(enemyBonuses.damageTakenMultiplier.toFixed(2)), 0.82);
 
-    // 「僵尸狂潮」= 产兵间隔倍率 -10%，effectValue 必须是 -0.1。
-    // 2026-09-16 修过一次：`assets/remoteRef/pvpBond.json` 与 `doc/json/client/pvpBond.json`
-    // 曾落成 0（而 PVP-克制羁绊.xlsx「羁绊」sheet 里一直是 -0.1），
-    // 于是 `ZCCombatCatalog` 的 `spawnIntervalMultiplier += effectValue` 加了个 0，
-    // 这条羁绊在游戏里**完全无效**。这里钉的是代码真正消费的那条规则，
-    // 而不是原始行 —— 免得哪天两侧又被改回去还没人发现。
-    const jiangshi = parseBondRules(readPvpRef('pvpBond')).find((rule) => rule.id === 4)!;
-    assert.equal(jiangshi.effectType, ZCBondEffectType.SpawnInterval);
-    assert.equal(jiangshi.effectValue, -0.1);
+    // 「僵尸狂潮」档 1 挂修改器 27000401（兵营生产速度+14% ⇒ 产兵间隔 ×0.86）。
+    // 这条曾经整条失效过：`pvpBond` 两侧的 effectValue 都落成 0，规则在游戏里完全不生效。
+    // 现在效果写在「J-技能表 / 修改器」里，这里用三张僵尸卡真跑一遍结算把它钉住。
+    const zombies = Array.from({ length: 3 }, (_, index) => ({
+        ...player[0],
+        id: `Zombie-${index}`,
+        traits: { attack: 1 as ZCAttackTrait, camp: 4 as ZCCampTrait },
+    })) as ZCDeckCard[];
+    const zombieBonuses = calculateDeckBonuses(zombies, rules, catalogs);
+    assert.equal(Number(zombieBonuses.spawnIntervalMultiplier.toFixed(2)), 0.86);
 });
 
 test('CardLineupCard binds level and card fragment progress to the prefab', () => {

@@ -310,10 +310,8 @@ test('cached territory can present before MainPage.start and still start the HUD
         './ChestTypes': chestTypes,
         './NewTreasureRepository': { NewTreasureRepository: class {} },
         './MainEntranceVisible': { EMPTY_ENTRANCE_PLAYER_STATE },
-        './MainHudIntro': {
-            prepareMainHudIntro() { calls.push('prepare'); },
-            playMainHudIntro() { calls.push('play'); },
-        },
+        // 入场播放器是 prefab 上的组件；本用例只关心页面调了哪一段
+        './MainHudIntro': { MainHudIntroPlayer: class {} },
     });
     const page = new Page();
     Object.assign(page, {
@@ -324,6 +322,10 @@ test('cached territory can present before MainPage.start and still start the HUD
         renderChests() {},
         maskQuickFindForPopup() {},
         loadTreasureQueue() {},
+        hudIntro: {
+            prepare() { calls.push('prepare'); },
+            play() { calls.push('play'); },
+        },
     });
     const hooks = page as unknown as { onTerritoryPresented(): void };
     hooks.onTerritoryPresented();

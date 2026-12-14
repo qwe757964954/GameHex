@@ -1,11 +1,13 @@
 import { instantiate, Node, sp, UITransform, type Prefab } from 'cc';
 import { HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_HEIGHT, HEX_GRID_IMAGE_WIDTH } from '../../../core/hex/HexGridLayout';
+import { TERRITORY_MODEL_BUBBLE_ANCHOR } from '../model/TerritoryConditionBubble';
 import {
     TERRITORY_RESCUE_HERO_POP_SECONDS,
     territoryRescueHeroPopScale,
     type ITerritoryChestRescueHero,
 } from '../model/TerritoryChestRescueHero';
 import type { ITerritoryMapLayout } from '../model/TerritoryMapLayout';
+import { bossGuardVisibleTop } from './TerritoryBossGuardView';
 import { ensureUiLayerRecursive, resolveIdleSkeletonClip } from './TerritoryViewUtil';
 
 /**
@@ -30,6 +32,14 @@ interface ITerritoryRescueHeroVisual {
     readonly scale: number;
     /** 渲染高度（地图像素）：缩放后骨架顶到脚的距离。 */
     readonly height: number;
+    /**
+     * 可见顶相对**格心**的距离（地图像素，2026-12-11 第 186f 批）。
+     *
+     * 建实例时按骨架 artboard 量一次（`bossGuardVisibleTop`，与 BOSS 守卫同源），
+     * 再叠上落点自身的 `HEX_GRID_CONTENT_LIFT`；条件气泡 / 「救救我」按它躲开角色头顶。
+     * prefab 里挂了 `bubbleAnchor` 就以那个空节点为准（美术逐模型微调的口子）。
+     */
+    readonly top: number;
     /** 「跳出箱」已播的秒数；`popping=false` 时忽略。 */
     popElapsed: number;
     /** 正在播弹出动画（只播一次，播完就把它按回基准 scale）。 */
@@ -120,6 +130,18 @@ export class TerritoryChestRescueHeroView {
     }
 
     /**
+     * 这一格角色模型的可见顶（相对**格心**，地图像素）；这一格没有角色 ⇒ `null`。
+     *
+     * 气泡落点要比「宝箱 + 站在旁边的角色」都高 —— 角色比宝箱高一截时，
+     * 只按宝箱量出来的顶会把气泡压在角色身上（用户截图）。
+     */
+    modelTopOffset(cellId: number): number | null {
+        const visual = this.visuals.get(cellId);
+        if (!visual || visual.node.isValid === false) return null;
+        return Number.isFinite(visual.top) ? visual.top : null;
+    }
+
+    /**
      * 点名让某一格的主角「从宝箱里跳出来」（`0 → 1.15 → 1`）。
      *
      * 只由页面在**开箱交棒**那一拍调一次；重复调同一格会被忽略（正在播 / 已经播完），
@@ -197,9 +219,17 @@ export class TerritoryChestRescueHeroView {
         node.setScale(scale, scale, 1);
         const clip = resolveIdleSkeletonClip(skeleton);
         if (clip) skeleton.setAnimation(0, clip, true);
+        const height = HEX_GRID_FACE_HEIGHT * RESCUE_HERO_FACE_FILL * prefabSize;
+        // 模型 prefab 里挂了 `bubbleAnchor` ⇒ 听美术的；否则按骨架 artboard 实测
+        // （`bossGuardVisibleTop` 的兜底 `height / 2` = 「原点在骨架中心」的老口径）。
+        const anchor = typeof node.getChildByName === 'function'
+            ? node.getChildByName(TERRITORY_MODEL_BUBBLE_ANCHOR) : null;
+        const anchorY = anchor ? anchor.position.y : 0;
+        const measured = Number.isFinite(anchorY) && anchorY > 0
+            ? anchorY * scale : bossGuardVisibleTop(runtime, scale, height / 2);
         return {
-            node, skeleton, cardId: hero.cardId, prefabSize, scale,
-            height: HEX_GRID_FACE_HEIGHT * RESCUE_HERO_FACE_FILL * prefabSize,
+            node, skeleton, cardId: hero.cardId, prefabSize, scale, height,
+            top: HEX_GRID_CONTENT_LIFT + measured,
             popElapsed: 0, popping: false,
         };
     }

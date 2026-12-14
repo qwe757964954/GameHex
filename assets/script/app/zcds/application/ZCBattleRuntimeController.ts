@@ -211,7 +211,8 @@ export class ZCBattleRuntimeController extends ControllerBase {
         if (output.kind !== GuideOutput.Render) return;
         const state = output.state;
         this.guideClockHold = !state.finished && isGuideBattleTutorialStep(state.stepId);
-        // 4-4「点击地块抽卡」：全盘可占领地块一起亮白边，跟着这一步一起收。
+        // 4-4「点击地块抽卡」：全盘空地一起亮白边。台词只有一句 ⇒ 点掉它就转 4-5，
+        // 也就是「对话关闭」那一拍同步收（`state.finished` 也收）。
         const claimable = !state.finished && isGuideClaimableHighlightStep(state.stepId);
         if (claimable !== this.claimableHighlightOn) {
             this.claimableHighlightOn = claimable;

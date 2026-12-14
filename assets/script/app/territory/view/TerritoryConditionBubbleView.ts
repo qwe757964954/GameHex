@@ -72,8 +72,9 @@ interface ITerritoryConditionBubbleVisual {
  * 用户口径「不要现在的进度条了」）—— 进度条整层已撤，条件统一走这颗气泡。
  *
  * 层级：挂在 `StationBadgeLayer`（与「救救我」/ 关卡编号气泡同层），压在宝箱、锁标与模型之上，
- * 不吃站点的缩放与摇摆。落点 = 格心 + `territoryConditionBubbleLiftOf(模型可见顶)` ——
- * 模型顶由调用方逐格给（`TerritoryStationView.modelTopOffset()`），气泡底边离它 2px。
+ * 不吃站点的缩放与摇摆。落点 = `layout.points` 的原始 `y` + `territoryConditionBubbleLiftOf(模型可见顶)`
+ * —— 模型顶由调用方逐格给（`TerritoryMapView.cellModelTop`，**已统一到 `point.y` 口径**，
+ * 含 `HEX_GRID_CONTENT_LIFT`；见 `model/TerritoryConditionBubble` 的🔴），气泡底边离它 2px。
  *
  * 第 186d 批（2026-12-11）再补一段因果：**解锁一格**那一拍，从那格飞一枚地块小图标到
  * 每颗气泡上，落地后数字才滚动到新值（`TerritoryConditionFlightView` + `step(dt)`）。

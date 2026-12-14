@@ -85,7 +85,6 @@ function renderPatrol(options: IPatrolRenderOptions = {}): Record<string, unknow
     };
     const art = options.art ?? {
         patrolChestFrames: new Map([1, 2, 3, 4].map(lv => [lv, `closed-L${lv}`])),
-        patrolChestOpenFrames: new Map([1, 2, 3, 4].map(lv => [lv, `open-L${lv}`])),
         // 体量倍率由 `TerritoryPageAssets` 随 art 一起透传（视图不 import 那份常量）。
         patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE,
     };
@@ -110,13 +109,14 @@ function renderPatrol(options: IPatrolRenderOptions = {}): Record<string, unknow
     return stationRenderWithProjection(view)(site, input);
 }
 
-test('★★★锚点格按等级取模型：未通过闭合、通过换开盖、快照没到按 1 档', () => {
+test('★★★锚点格按等级取模型：未通过闭合、通过后整张撤掉、快照没到按 1 档', () => {
     assert.equal(renderPatrol({ lv: 3 }).icon, 'closed-L3', '等级 3 的巡逻宝箱应画 L3 闭合图');
-    assert.equal(renderPatrol({ lv: 3, passed: true }).icon, 'open-L3',
-        '本片通过后换开盖版（同等级，不换档位）');
+    // 🔴 2026-12-11 第 186g 批：本片通过后不再留一个空箱立在地图上（开盖版素材停用），
+    // 状态只由地块颜色表达 —— 与普通宝箱 `claimed ? null : …` 同口径。
+    assert.equal(renderPatrol({ lv: 3, passed: true }).icon, null, '通过后模型整张撤掉');
+    assert.equal(renderPatrol({ lv: 4, passed: true }).icon, null, '四档一视同仁，不按等级留残影');
     assert.equal(renderPatrol({ lv: 3 }).iconScale, TERRITORY_MONSTER_BOX_ART_SCALE,
-        '巡逻宝箱要按共用倍率缩小一档（开盖版可见高 91.6 会顶满 90 的格面）');
-    assert.equal(renderPatrol({ lv: 4, passed: true }).icon, 'open-L4');
+        '巡逻宝箱要按共用倍率缩小一档（未通过时照画）');
     assert.equal(renderPatrol({ lv: 1 }).icon, 'closed-L1');
     assert.equal(renderPatrol({}).icon, 'closed-L1',
         '服务端快照还没到（lv=0）按 1 档画 —— 别让锚点格空着等数据');
@@ -129,7 +129,6 @@ test('★★兄弟格不画宝箱；缺图 / 老夹具不传表都不阻断', ()
     // 美术缺这一档 ⇒ 只是这一格不画，不是报错路径。
     const partial = {
         patrolChestFrames: new Map([[1, 'closed-L1']]),
-        patrolChestOpenFrames: new Map<number, string>(),
     };
     assert.equal(renderPatrol({ lv: 3, art: partial }).icon, null, '这一档没图 ⇒ 不画');
     assert.equal(renderPatrol({ lv: 1, art: partial }).icon, 'closed-L1', '有图的档位照画');

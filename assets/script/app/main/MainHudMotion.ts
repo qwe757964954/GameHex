@@ -16,13 +16,14 @@ export function resolveChestPanelX(
 }
 
 /**
- * 「回到章节地图」时各模块的入场节奏；name 取 ArenaRoot 的直接子节点名，测试会拿 prefab 对一遍。
+ * 「回到章节地图」时各模块的入场节奏；本表顺序即 `ArenaRoot.prefab` 上 `MainHudIntroPlayer`
+ * 的 `targets` / `opacities` / `widgets` 绑定顺序（测试会拿 prefab 对一遍）。
  * 顺序按玩家视线：两侧入口、上下 HUD、最后是生成型入口，delay 递增且相邻只差 40~60ms。
  * offsetY 正值 = 从上方落下，负值 = 从下方浮起；scaleFrom = 1 表示纯淡入。
  * MapRoot 底图不参与：加载期必须挡住 Canvas，推出再归零会整屏跳一下。
  */
 export interface IMainHudIntroPlanItem {
-    /** `ArenaRoot` 下的直接子节点名。 */
+    /** `ArenaRoot` 下的直接子节点名：只用于 prefab 绑定对账，运行时按数组下标取。 */
     readonly name: string;
     /** 起播延迟（秒）。 */
     readonly delay: number;

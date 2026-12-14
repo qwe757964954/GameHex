@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { ZCStatusResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCStatusResolutionSystem';
+import { parseZCModifierCatalogs } from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import {
     calculateDeckBonuses,
     cardCounterMultiplier,
@@ -13,7 +14,6 @@ import {
     setCardRarityMeta,
     resolveUnitDefinition,
     ZC_EMPOWERED_FX_SCALE,
-    ZCBondEffectType,
     ZCCardType,
     type ZCDeckCard,
     type ZCCounterRule,
@@ -101,6 +101,10 @@ function readPvpTables(): ZCPvpTables {
         pvpPity: readPvpRef('pvpPity'),
         pvpTileGen: readPvpRef('pvpTileGen'),
         pvpTileGenParams: readPvpRef('pvpTileGenParams') as ZCPvpTables['pvpTileGenParams'],
+        //  羁绊效果挂在「J-技能表 / 修改器」上：少了这两张表，`calculateDeckBonuses`
+        //  会在构造对局时找不到修改器，整局起不来。
+        skillAttrModifier: readPvpRows('skillAttrModifier'),
+        pvpAttrMap: readPvpRows('pvpAttrMap'),
     };
 }
 
@@ -884,14 +888,32 @@ test('阵容羁绊按两维标签计算，玩家 / 敌方各自生效', () => {
     const card = (id: number, attack: ZCDeckCard['traits']['attack'], camp: ZCDeckCard['traits']['camp']): ZCDeckCard => ({
         ...base, id: String(id), traits: { attack, camp },
     });
+    //  羁绊效果挂在修改器上：这里造一份最小目录，把「词条 → statId → 乘数」整条链跑通，
+    //  第 4 条故意用机制型（`羁绊机制`）核对它只亮名字、不进乘数。
+    const catalogs = parseZCModifierCatalogs(
+        [
+            { id: 900011, modify: [{ type: '修改属性', data: { 生命值百分比: 8 } }] },
+            { id: 900012, modify: [{ type: '修改属性', data: { 攻击力百分比: 8 } }] },
+            { id: 900013, modify: [{ type: '修改属性', data: { 移动速度百分比: 8 } }] },
+            { id: 900014, modify: [{ type: '羁绊机制', data: { 效果: '额外金币', 金币: 1, 待接入: true } }] },
+        ],
+        [],
+        {
+            pvpAttrMap: [
+                { legacyKey: '生命值百分比', domain: 1, statId: 'maxHp', operation: 2, sourceUnit: 2, scale: .01, priority: 100, enabled: 1 },
+                { legacyKey: '攻击力百分比', domain: 1, statId: 'attack', operation: 2, sourceUnit: 2, scale: .01, priority: 100, enabled: 1 },
+                { legacyKey: '移动速度百分比', domain: 1, statId: 'moveSpeed', operation: 2, sourceUnit: 2, scale: .01, priority: 100, enabled: 1 },
+            ],
+        },
+    );
     const rules: ZCBondRule[] = [
-        { id: 1, name: '花果同心', trait: 'camp', target: 1, threshold: 3, effectType: ZCBondEffectType.UnitHp, effectValue: .08 },
-        { id: 2, name: '蘑菇军团', trait: 'camp', target: 2, threshold: 3, effectType: ZCBondEffectType.UnitAttack, effectValue: .08 },
-        { id: 3, name: '破阵先锋', trait: 'attack', target: 'any', threshold: 2, effectType: ZCBondEffectType.MoveSpeed, effectValue: .08 },
-        { id: 4, name: '万箭齐发', trait: 'attack', target: 'any', threshold: 3, effectType: ZCBondEffectType.Income, effectValue: 1 },
+        { id: 1, name: '花果同心', trait: 'camp', target: 1, threshold: 3, modifierId: 900011, effect: '' },
+        { id: 2, name: '蘑菇军团', trait: 'camp', target: 2, threshold: 3, modifierId: 900012, effect: '' },
+        { id: 3, name: '破阵先锋', trait: 'attack', target: 'any', threshold: 2, modifierId: 900013, effect: '' },
+        { id: 4, name: '万箭齐发', trait: 'attack', target: 'any', threshold: 3, modifierId: 900014, effect: '' },
     ];
-    const player = calculateDeckBonuses([card(1, 1, 1), card(2, 1, 1), card(3, 4, 1)], rules);
-    const enemy = calculateDeckBonuses([card(4, 3, 2), card(5, 3, 2), card(6, 3, 2)], rules);
+    const player = calculateDeckBonuses([card(1, 1, 1), card(2, 1, 1), card(3, 4, 1)], rules, catalogs);
+    const enemy = calculateDeckBonuses([card(4, 3, 2), card(5, 3, 2), card(6, 3, 2)], rules, catalogs);
     assert.deepEqual(player.activeBonds, ['花果同心', '破阵先锋']);
     assert.equal(player.unitHpMultiplier, 1.08);
     assert.equal(player.moveSpeedMultiplier, 1.08);
@@ -900,7 +922,7 @@ test('阵容羁绊按两维标签计算，玩家 / 敌方各自生效', () => {
     assert.deepEqual(enemy.activeBonds, ['蘑菇军团', '破阵先锋', '万箭齐发']);
     assert.equal(enemy.unitHpMultiplier, 1);
     assert.equal(enemy.unitAttackMultiplier, 1.08);
-    assert.equal(enemy.incomeBonus, 1);
+    assert.equal(enemy.incomeBonus, 0, '机制型档位只出文案，不进乘数');
 });
 
 test('神器充满后转换成可用次数，释放后扣除一次并进入 1 秒冷却', () => {
@@ -2212,11 +2234,14 @@ test('Old Client 技能飘字：暴击与秒杀沿命中链透传，治疗显示
         owner: 'player', kind: 'unit', unitId: 99, floatTextKind: 'critical',
     });
     assert.equal(hitText.kind, 'critical');
-    assert.equal(hitText.value, 10);
+    //  飘字显示**实际扣血**：默认编队（`fallbackDeck` 全卡）命中蘑菇档5（-18%）与坦克档2（-12%），
+    //  10 × 0.82 × 0.88 ≈ 7.2 ⇒ 7。羁绊减伤只作用于单位来源伤害。
+    assert.equal(hitText.value, 7);
 
     (game as any).tryExecuteUnit(target, 1, 'player', 99, hitText);
     const combatTexts = game.floatTexts.filter((text) => text.kind !== 'gold');
-    assert.deepEqual(combatTexts.map((text) => [text.kind, text.value]), [['execute', 100]],
+    //  秒杀同样吃羁绊减伤（0.82 × 0.88）：前一段 7 + 补足剩余血的 65 ≈ 72，仍只飘一条。
+    assert.deepEqual(combatTexts.map((text) => [text.kind, text.value]), [['execute', 72]],
         '秒杀应合并前一段伤害，避免同一击重复飘两条数字');
 
     const healGame = new ZCGameModel(null, () => 0.1);

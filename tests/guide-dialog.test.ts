@@ -48,7 +48,8 @@ test('抽卡展示组只剩一句：战斗里那张卡只活 1.156s，第二句�
     const drawn = groups.get('D08') ?? [];
     assert.equal(drawn.length, 1, 'D08 多于一句 ⇒ 抽卡动画结束时台词会被整组拆掉（第 20 条现场）');
     assert.equal(drawn[0].id, 801);
-    assert.equal(drawn[0].speaker, '卡牌系统');
+    // 2026-12-11 源表把系统播报的说话人统一写回「豌豆游侠」（「卡牌系统」是同一套骨骼的别名）。
+    assert.equal(drawn[0].speaker, '豌豆游侠');
     // 原 602「它自己上场了！」/ 603「没错，看它大显身手吧。」的意思并进这一句。
     // 2026-12-07 起口径从「战斗单位」改成「卡牌角色」（源表 16 行 E 列为准）。
     assert.match(drawn[0].content, /卡牌角色/);
@@ -77,10 +78,11 @@ test('真表：每组 1~7 句，且组内按 order 升序、首句 order 恒为 
     }
 });
 
-test('真表：说话人只有卡牌系统 / 冒险家 / 埃莉斯，且玩家单句 ≤ 12 字（设计案口径③④）', () => {
+test('真表：说话人只有豌豆游侠 / 冒险家 / 埃莉斯，且玩家单句 ≤ 12 字（设计案口径③④）', () => {
     // 2026-12-07：玩家改称「冒险家」（原埃莉斯）；埃莉斯留着，是宝箱救援里那位 NPC。
+    // 2026-12-11：源表把「卡牌系统」统一写回「豌豆游侠」（立绘同一套骨骼，别名仍登记在 GuideDialogConfig）。
     const speakers = new Set(LINES.map((line) => line.speaker));
-    assert.deepEqual([...speakers].sort(), ['埃莉斯', '卡牌系统', '冒险家'].sort());
+    assert.deepEqual([...speakers].sort(), ['埃莉斯', '豌豆游侠', '冒险家'].sort());
 
     const tooLong = LINES
         .filter((line) => line.speaker === '冒险家' && line.content.length > 12)

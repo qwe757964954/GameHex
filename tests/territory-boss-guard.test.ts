@@ -177,6 +177,8 @@ test('BOSS 体型倍率：1 / 缺省 / 非法按 1，超过 2 封顶', () => {
         modules: {
             cc: { instantiate: () => null, Node: class {}, sp: { Skeleton: class {} }, UITransform: class {} },
             '/HexGridLayout': hexLayout,
+            // 186f：气泡锚点常量挪进模型层（三个视图共用），漏桩会让 `unresolved` 非空。
+            '/TerritoryConditionBubble': { TERRITORY_MODEL_BUBBLE_ANCHOR: 'bubbleAnchor' },
             // 2026-12-08 第 158 批：视图新增两条常量 import（压暗 / 红边 / 放大倍数走真源），
             // 漏桩会让 `unresolved` 非空 —— 这里只测纯函数，桩里给真 RGB 即可。
             '/TerritoryMonsterPatrol': patrolModule,
@@ -211,6 +213,8 @@ test('★可见顶端：骨架原点在脚底 / 居中两种都抬到头顶，�
         modules: {
             cc: { instantiate: () => null, Node: class {}, sp: { Skeleton: class {} }, UITransform: class {} },
             '/HexGridLayout': hexLayout,
+            // 186f：气泡锚点常量挪进模型层（三个视图共用），漏桩会让 `unresolved` 非空。
+            '/TerritoryConditionBubble': { TERRITORY_MODEL_BUBBLE_ANCHOR: 'bubbleAnchor' },
             // 2026-12-08 第 158 批：视图新增两条常量 import（压暗 / 红边 / 放大倍数走真源），
             // 漏桩会让 `unresolved` 非空 —— 这里只测纯函数，桩里给真 RGB 即可。
             '/TerritoryMonsterPatrol': patrolModule,
@@ -305,8 +309,8 @@ test('章节加载把 BOSS 波的怪物和图腾一起预载（与巡逻怪同�
 
 test('地图：建筑按同一份 bossGuards 让位，BOSS 建在建筑同一条落点上', () => {
     const presentation = source('assets/script/app/territory/view/TerritoryStationPresentation.ts');
-    assert.ok(presentation.includes('bossGuardOf(input, site.cellId) ? null : stationIconOf(site, stage, input.art)'),
-        '建筑让位判据必须和 BOSS 建节点用同一份 `bossGuards`');
+    assert.ok(presentation.includes('bossGuardOf(input, site.cellId) ? null : stationIconOf(site, stage, input.art, claimed)'),
+        '建筑让位判据必须和 BOSS 建节点用同一份 `bossGuards`（末尾 `claimed` = 关卡营地的两态外观）');
     assert.ok(presentation.includes('input.art.monsterPrefabs?.get(guard.monsterId)'),
         'prefab 缺失时要保留建筑（否则这一格是空的）');
 
@@ -522,6 +526,8 @@ function loadBossView(anchorY: number | null = null) {
             },
         },
         '/HexGridLayout': hexLayout,
+        // 186f：气泡锚点常量挪进模型层（三个视图共用），漏桩会让 `unresolved` 非空。
+        '/TerritoryConditionBubble': { TERRITORY_MODEL_BUBBLE_ANCHOR: 'bubbleAnchor' },
         '/TerritoryMonsterPatrol': patrolModule,
         '/TerritoryTheme': { TERRITORY_PATROL_COLORS: {
             dim: new FakeColor(BOSS_DIM.r, BOSS_DIM.g, BOSS_DIM.b, 255),

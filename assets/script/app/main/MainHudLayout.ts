@@ -63,23 +63,23 @@ export class MainHudLayout extends Component {
             longScreenTop: this.longScreenTop,
             standardAspect: this.standardAspect,
         });
-        this.topHudWidget.updateAlignment();
+        // 入场期间 TopHud 的 Widget 被播放器关掉接管位置，这里再对齐会抹掉入场偏移；
+        // `top` 已经写进去了，等播放器交还时按新值落位。
+        if (this.topHudWidget.enabled) this.topHudWidget.updateAlignment();
         this.realignChildren();
     }
 
     /**
-     * 页面根从「设计高 1280」被撑到实际可见高之后，请所有布局型子模块再对齐一次。
+     * 页面根被撑到实际可见高之后，请 `ON_WINDOW_RESIZE` 的子模块再对齐一次。
      *
-     * 为什么必须有这一发
-     *
-     * `BottomHud`（底栏 + 任务入口 + 闲聊条那一条）的 `Widget` 是 `ON_WINDOW_RESIZE`：
-     * 它只在 `onEnable` 与画布尺寸变化时算，**不跟父节点尺寸走**。而 `ArenaRoot` 的 `Widget`
-     * 是 `ALWAYS`，要到第一帧 `update()` 才把 prefab 的 1280 撑到可见高（长屏 ≈1598）。
-     * 于是底栏按「1280 的底边」落了一次位就再也不动，长屏上永远悬在 `BottomNav` 上方
+     * `ArenaRoot` 与 `EntranceLayer` / `OSRankEntry` / `BeginGame` / `ChestBar` 的 `Widget`
+     * 都是 `ON_WINDOW_RESIZE`：引擎只在画布尺寸变化时重算，**不跟父节点尺寸走**。
+     * 根从设计高 1280 撑到可见高（长屏 ≈1598）时，这些模块还停在 1280 的坐标系里，底边会差
      * `(可见高 − 1280) / 2` —— 用户 2026-12-04 报的「新手引导结束，UI 适配会偏高」。
+     * `TopHud` / `BottomHud` 是 `ALWAYS`，父节点尺寸一变它们自己就跟上，这一发对它们是幂等的。
      *
-     * 根节点的 `SIZE_CHANGED` 正好是「撑好了」的那一刻，在这里补一发就等于给它换上真实底边。
-     * 只碰直接子节点的 `Widget`：这些模块的位置本来就由布局说了算，重算是幂等的。
+     * 根节点的 `SIZE_CHANGED` 正好是「撑好了」的那一刻；只碰直接子节点，并跳过被入场播放器
+     * 临时接管的（`enabled = false`）模块 —— 那一帧的位置由播放器写。
      */
     private realignChildren(): void {
         for (const child of this.node.children) {

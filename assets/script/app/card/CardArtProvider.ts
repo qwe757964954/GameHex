@@ -1,5 +1,5 @@
 import type { SpriteFrame } from 'cc';
-import { type ZCCardRarity, type ZCDeckCard, resolveCardClass, type ZCCardClass, type ZCCardTally } from './CardLineupTypes';
+import { resolveCardClass, ZC_CARD_CLASSES, ZCCardTallyKind, type ZCCardClass, type ZCCardRarity, type ZCCardTally, type ZCDeckCard } from './CardLineupTypes';
 import type { ZCBoardCardFrames } from './LineupBoardCard';
 import type { ZCBoardSlotFrames } from './LineupBoardSlot';
 import type { ZCCardFrames } from './CardLineupCard';
@@ -96,8 +96,16 @@ export class CardArtProvider {
         return loadIconByArtPath(spriteFramePath(BUILDING_ART_ROOT, building)).then(frame => frame ?? fallback());
     }
 
-    loadTallyFrames(item: ZCCardTally): Promise<SpriteFrame | null> {
+    loadTallyFrames(item: Pick<ZCCardTally, 'kind' | 'key'>): Promise<SpriteFrame | null> {
         return this.loadPath(LINEUP_TALLY_ICON[`${item.kind}.${item.key}`]);
+    }
+
+    loadBondIcon(item: Pick<ZCCardTally, 'kind' | 'key'>, art: ICardArtConfig): Promise<SpriteFrame | null> {
+        if (item.kind === ZCCardTallyKind.Class) {
+            const cardClass = ZC_CARD_CLASSES.find((key) => key === item.key);
+            if (cardClass) return this.load(art, `badge.${cardClass}`);
+        }
+        return this.loadTallyFrames(item);
     }
 
     loadDetail(card: ZCDeckCard | null, art: ICardArtConfig): Promise<ICardDetailArt> {

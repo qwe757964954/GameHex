@@ -16,6 +16,7 @@ import { CardLineupPage } from '../../card/CardLineupPage';
 import type { ICardUpgradeOpenData } from '../../card/CardPresentations';
 import { cardRepository } from '../../card/CardRepository';
 import { CardUpgradePage } from '../../card/CardUpgradePage';
+import { CardBondPage } from '../../card/CardBondPage';
 import { MineUpgradePage } from '../../mine/view/MineUpgradePage';
 import { LineupBoardPage } from '../../card/LineupBoardPage';
 import { CommonTips } from '../../common/CommonTips';
@@ -440,6 +441,9 @@ export class MainPageComposition extends ControllerBase {
                 this.openPopup(CardUpgradePage, {
                     userData: { card: output.card, cardId: output.card.id, level: output.level } satisfies ICardUpgradeOpenData,
                 });
+                return;
+            case CardLineupOutput.OpenBond:
+                this.openPopup(CardBondPage, { userData: output.detail });
                 return;
             case CardLineupOutput.Failed:
                 reportMainPageFailure(output.error);

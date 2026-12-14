@@ -93,6 +93,7 @@ protected _RefMgrlevel:RefMgrlevelBase<IReflevel>;
 protected _RefMgrlevelFirstPassReward:RefMgrlevelFirstPassRewardBase<IReflevelFirstPassReward>;
 protected _RefMgrlevelInfo:RefMgrlevelInfoBase<IReflevelInfo>;
 protected _RefMgrlevelMapGrideReward:RefMgrlevelMapGrideRewardBase<IReflevelMapGrideReward>;
+protected _RefMgrlimitedTimeBundle:RefMgrlimitedTimeBundleBase<IReflimitedTimeBundle>;
 protected _RefMgrlottery:RefMgrlotteryBase<IReflottery>;
 protected _RefMgrlotteryshop1:RefMgrlotteryshop1Base<IReflotteryshop1>;
 protected _RefMgrlotteryshop2:RefMgrlotteryshop2Base<IReflotteryshop2>;
@@ -290,6 +291,7 @@ get RefMgrlevel(){if(!this._RefMgrlevel){this._RefMgrlevel=new RefMgrlevelBase<I
 get RefMgrlevelFirstPassReward(){if(!this._RefMgrlevelFirstPassReward){this._RefMgrlevelFirstPassReward=new RefMgrlevelFirstPassRewardBase<IReflevelFirstPassReward>()}return this._RefMgrlevelFirstPassReward}
 get RefMgrlevelInfo(){if(!this._RefMgrlevelInfo){this._RefMgrlevelInfo=new RefMgrlevelInfoBase<IReflevelInfo>()}return this._RefMgrlevelInfo}
 get RefMgrlevelMapGrideReward(){if(!this._RefMgrlevelMapGrideReward){this._RefMgrlevelMapGrideReward=new RefMgrlevelMapGrideRewardBase<IReflevelMapGrideReward>()}return this._RefMgrlevelMapGrideReward}
+get RefMgrlimitedTimeBundle(){if(!this._RefMgrlimitedTimeBundle){this._RefMgrlimitedTimeBundle=new RefMgrlimitedTimeBundleBase<IReflimitedTimeBundle>()}return this._RefMgrlimitedTimeBundle}
 get RefMgrlottery(){if(!this._RefMgrlottery){this._RefMgrlottery=new RefMgrlotteryBase<IReflottery>()}return this._RefMgrlottery}
 get RefMgrlotteryshop1(){if(!this._RefMgrlotteryshop1){this._RefMgrlotteryshop1=new RefMgrlotteryshop1Base<IReflotteryshop1>()}return this._RefMgrlotteryshop1}
 get RefMgrlotteryshop2(){if(!this._RefMgrlotteryshop2){this._RefMgrlotteryshop2=new RefMgrlotteryshop2Base<IReflotteryshop2>()}return this._RefMgrlotteryshop2}
@@ -489,6 +491,7 @@ export class RefMgrlevelBase<T extends IRefBase> extends RefMgrBase<T>{construct
 export class RefMgrlevelFirstPassRewardBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("levelFirstPassReward")}}
 export class RefMgrlevelInfoBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("levelInfo")}}
 export class RefMgrlevelMapGrideRewardBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("levelMapGrideReward")}}
+export class RefMgrlimitedTimeBundleBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("limitedTimeBundle")}}
 export class RefMgrlotteryBase<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("lottery")}}
 export class RefMgrlotteryshop1Base<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("lotteryshop1")}}
 export class RefMgrlotteryshop2Base<T extends IRefBase> extends RefMgrBase<T>{constructor(){super("lotteryshop2")}}

@@ -11,7 +11,7 @@ import {
     HEX_GRID_VIEW_COLUMN_SPACING,
     HEX_GRID_VIEW_ROW_SPACING,
 } from '../../../core/hex/HexGridLayout';
-import { ZCBuildingType } from '../model/ZCGameTypes';
+import { ZCBuildingType, ZCTileState } from '../model/ZCGameTypes';
 import { ZCFaction, ZCOwner } from '../model/ZCMapConfig';
 import { ZC_PORTAL_FLIGHT_SECONDS } from '../model/ZCBattlePresentationQueue';
 
@@ -545,8 +545,8 @@ export function zcNeutralHintAlpha(elapsed: number): number {
  */
 export const ZC_HINT_GLOW_RING_ALPHAS: readonly number[] = Object.freeze([0.08, 0.11, 0.15, 0.2]);
 
-// 新手引导 4-4「点击地块抽取卡牌」：把全盘可占领的地块一起套白边、呼吸到这一步被点掉。
-// 与金矿提示（绿色 9px 单格脉冲）区分开：这条是白色细边，数量按局面走（可能七八格一起亮）。
+// 新手引导 4-4「点击地块抽取卡牌」：把全盘**空地**一起套白边、呼吸到这一步被点掉。
+// 与金矿提示（绿色 9px 单格脉冲）区分开：这条是白色细边，数量按地图走（新手图几十格一起亮）。
 
 /**
  * 教学白边的呼吸周期（秒）。比金矿提示（1.6s）快：这一步的阅读窗口只有一两句台词，
@@ -568,6 +568,43 @@ export function zcClaimableTileHighlightAlpha(elapsed: number): number {
         / ZC_CLAIMABLE_TILE_HIGHLIGHT_CYCLE_SECONDS;
     return ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA
         + (1 - ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA) * (0.5 + 0.5 * Math.cos(2 * Math.PI * phase));
+}
+
+/** 判「要不要圈白边」只看这几个字段（结构类型，运行期直接把 `ZCGameRenderHex.state` 传进来）。*/
+export interface ZCClaimableTileFacts {
+    readonly owner: ZCFaction;
+    readonly state: ZCTileState;
+    readonly building: ZCBuildingType;
+    readonly developmentResolved: boolean;
+    readonly neutralResourceId?: number | null;
+}
+
+/**
+ * 这一步白边要圈的格子：**全盘还没归属的空地**（用户 2026-12-11 定案：「所有空地」）。
+ *
+ * 为什么不复用 `canDevelop`：那是「我方现在能点开的那几格」，只认贴着已开发锚点的一圈
+ * （`ZCTileSystem.canDevelopFor`）。台词说的是「占领**全部**地块的玩家获胜」，圈的却只有
+ * 自家门口一两格 —— 而且那几格常被主城贴纸 / 卡牌形象压住，现场读起来就是「白边没出现」
+ * （用户 12-11 反馈）。所以这里按归属判，与「谁现在掏得出钱、能不能点」无关。
+ *
+ * 排除项各有去处，不是漏掉：
+ *  · 已归属（我方前沿 / 敌方地盘 / 中立已被占）—— 已经不是「待占据」了；
+ *  · 金矿、神器这类中立资源格 —— 走自己的提示与领取动效（`renderNeutralHint`），
+ *    它们不靠「开发」占据；
+ *  · 已有建筑 / 已抽过卡（`developmentResolved`）/ 废墟 —— 都是「已占据」的形态。
+ *
+ * 主体只用初始快照里就定下来的字段（`owner` / `building` / `neutralResourceId`）：
+ * 4-3 / 4-4 期间对局时钟被引导冻结（`GUIDE_CLOCK_HOLD_STEPS`），派生状态可能还停在开局那一拍，
+ * 所以这里不拿 `Developable` 之类的派生态当判据 —— 只留 `Ruins` 一条做排除（废墟只可能是
+ * 已占据形态，误判风险为零）。
+ */
+export function zcIsClaimableTile(playable: boolean, facts: ZCClaimableTileFacts): boolean {
+    if (!playable) return false;
+    if (facts.owner !== 'neutral') return false;
+    if (facts.neutralResourceId) return false;
+    if (facts.building !== ZCBuildingType.None) return false;
+    if (facts.developmentResolved) return false;
+    return facts.state !== ZCTileState.Ruins;
 }
 
 // 结算扫场：从胜利方那一侧起，整行同时铺深饱和阵营色（一行接一行），

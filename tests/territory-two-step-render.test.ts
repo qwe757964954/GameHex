@@ -111,7 +111,8 @@ test('首领站点保留建筑渲染及共享战斗流程，不生成首领序�
     assert.match(body, new RegExp(`if \\(${STAGE_BRANCH}\\)`));
     // 2026-12-07 起「未通过的 BOSS 关」建筑让位给 BOSS 待机形象（`bossGuards`），
     // 其余首领站点（已通关 / 异步据点 / 无 guard）仍走 `stationIconOf` 取建筑帧。
-    assert.match(body, /icon: bossGuardOf\(input, site\.cellId\) \? null : stationIconOf\(site, stage, input\.art\)/);
+    // 末尾 `claimed`：关卡营地两态外观（未通过暗版 / 通过亮版，见 `TerritoryBuildingVariant`）。
+    assert.match(body, /icon: bossGuardOf\(input, site\.cellId\) \? null : stationIconOf\(site, stage, input\.art, claimed\)/);
     assert.doesNotMatch(body, /bossBattleReady|bossBattleClaimed|首领 \$\{stage\.stage\}/);
 });
 
@@ -211,7 +212,7 @@ test('★★★无建筑的关卡格（327）同样清空 caption 与 badge', ()
         '无建筑格必须清空 badge（「可通关」角标要消失）');
     // 🔴 图照画：有建筑的（328）不受这条影响。2026-12-07 起「未通过的 BOSS 关承载格」
     // 由 BOSS 待机形象替上去（`bossGuardOf`），这里钉的是**其余情况仍取建筑帧**。
-    assert.match(body, /icon: bossGuardOf\(input, site\.cellId\) \? null : stationIconOf\(site, stage, input\.art\),/,
+    assert.match(body, /icon: bossGuardOf\(input, site\.cellId\) \? null : stationIconOf\(site, stage, input\.art, claimed\),/,
         'icon 仍走 stationIconOf —— 有建筑的格要保留建筑图（BOSS 守护只在未通过的 BOSS 关）');
 });
 

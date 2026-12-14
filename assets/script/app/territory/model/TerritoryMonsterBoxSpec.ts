@@ -31,6 +31,9 @@ export const TERRITORY_MONSTER_BOX_SPEC = {
  * `territory_monsterBoxOpen_L{1..4}.png`（开盖），都是 212×212 的建筑规格图。
  * 地图锚点格与详情弹窗**同一套图**：弹窗原先取 `image/main/chest/boxLevel{N}`（100×100 通用宝箱，
  * 塞进 192 的显示区里发糊），2026-11-20 起换成这批专用图。
+ *
+ * 🔴 地图**只用闭合版**（2026-12-11 第 186g 批）：本片通过后模型整张撤掉，
+ * 开盖图不再加载（`loadPatrolChestArt` 只拉 4 档闭合）。图与路径函数留着给资源巡检 / 弹窗复用。
  */
 export const TERRITORY_MONSTER_BOX_MIN_LV = 1;
 export const TERRITORY_MONSTER_BOX_MAX_LV = 4;
@@ -39,12 +42,12 @@ export const TERRITORY_MONSTER_BOX_MAX_LV = 4;
  * 巡逻宝箱模型图在**地图上**的显示倍率（乘在「可见宽度归一」系数之上）。
  *
  * 归一到可见宽 84 之后，四档**闭合**版是 70.9~73.1 高（与固定宝箱 66.4 / 主城 67.1 同档，合理）；
- * 但**开盖**版掀起的盖子把可见高拉到 **88.9~91.6**，而格面只有 90 高 ⇒ 直接顶满格子
- * （`territory-cell-center-align` 的 0.85 上限会红，截图上也会读成「偏下 / 撑满」）。
+ * 当初取 0.82 是为了压住**开盖**版的盖顶（88.9~91.6，会把 90 高的格面顶满，
+ * `territory-cell-center-align` 的 0.85 上限会红）。
  *
- * 取 0.82 后：闭合 58.1~59.9、开盖 72.9~75.1（≤ 90 × 0.85 = 76.5），
- * 两态**可见宽恒为 68.9** —— 通过那一刻只有盖子往上长、宽度一点不变，
- * 不会被读成「箱子突然缩小」。改这个值要先看 `territory-cell-center-align` 的两条数值护栏。
+ * 开盖态已在 186g 停用，但 0.82 **保持不动**：闭合版落到 58.1~59.9 高，
+ * 与「已通过的空格」读起来是一档，实机要放大再单独改这个值
+ * （改之前先看 `territory-cell-center-align` 的两条数值护栏）。
  */
 export const TERRITORY_MONSTER_BOX_ART_SCALE = 0.82;
 
@@ -53,7 +56,8 @@ export const TERRITORY_MONSTER_BOX_ART_SCALE = 0.82;
  *
  * @param lv 宝箱等级（1~4）；越界 / 非数字按夹到最近一档处理 —— 等级来自服务端快照，
  *   脏值不该让锚点格整块空掉。
- * @param open `true` = 开盖图（本片已挑战通过）。
+ * @param open `true` = 开盖图。🔴 地图侧 2026-12-11 第 186g 批起**不再调用**这一档
+ *   （通过后模型整张撤掉），只留给资源巡检与弹窗复用。
  */
 export function territoryMonsterBoxArtPath(lv: number, open = false): string {
     const raw = Math.round(lv);

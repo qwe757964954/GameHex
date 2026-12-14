@@ -3,7 +3,8 @@
  * 保存结果走事件而不是回调，面板开着时也能立刻刷新；本文件不 import cc。
  */
 import type { CardLineupData } from './CardRepository';
-import type { ZCCardFragmentProgress, ZCDeckCard } from './CardLineupTypes';
+import type { ICardArtConfig } from './CardArtConfig';
+import type { ZCCardFragmentProgress, ZCCardTally, ZCCardTallyKind, ZCDeckCard } from './CardLineupTypes';
 
 /** 本链条对外派发的事件名。 */
 export enum CardLineupEvent {
@@ -47,24 +48,59 @@ export enum CardLineupUiEvent {
 export enum CardLineupOutput {
     OpenEditor = 'openEditor',
     OpenUpgrade = 'openUpgrade',
+    OpenBond = 'openBond',
     Failed = 'failed',
 }
 
 export type CardLineupOutputEvent =
     | { readonly kind: CardLineupOutput.OpenEditor }
     | { readonly kind: CardLineupOutput.OpenUpgrade; readonly card: ZCDeckCard; readonly level: number }
+    | { readonly kind: CardLineupOutput.OpenBond; readonly detail: ICardBondDetail }
     | { readonly kind: CardLineupOutput.Failed; readonly error: unknown };
 
-/** 编辑与升级只报意图，数据更新由控制器发布。 */
+/** 编辑、升级、羁绊详情只报意图，数据更新由控制器发布。 */
 export enum CardLineupIntent {
     Edit = 'edit',
     Upgrade = 'upgrade',
     Refresh = 'refresh',
+    OpenBond = 'openBond',
 }
 
 export interface ICardLineupIntent {
     readonly kind: CardLineupIntent;
     readonly card?: ZCDeckCard;
+    /** 羁绊详情：`class` = 职业维度、`camp` = 阵营维度。 */
+    readonly tally?: ZCCardTally;
+}
+
+//#region 羁绊详情（面板）
+/** 一档：门槛 + 文案 + 是否已达成（已达成亮色，未达成灰）。 */
+export interface ICardBondTierView {
+    readonly threshold: number;
+    readonly text: string;
+    readonly reached: boolean;
+}
+
+/** 面板下方小卡的展示数据。 */
+export interface ICardBondCardView {
+    readonly card: ZCDeckCard;
+    readonly level: number;
+    readonly progress?: ZCCardFragmentProgress;
+    readonly onField: boolean;
+}
+
+/** 羁绊面板的全部展示数据，由控制器组装后随 Output 下发。 */
+export interface ICardBondDetail {
+    readonly kind: ZCCardTallyKind;
+    readonly key: string;
+    readonly name: string;
+    /** 暴击伤害条之外的计数口径：已上阵数 / 该标签全部卡数。 */
+    readonly deployed: number;
+    readonly total: number;
+    readonly tiers: readonly ICardBondTierView[];
+    readonly cards: readonly ICardBondCardView[];
+    /** 卡图配色矩阵（页面已加载过，面板直接复用它补图）。 */
+    readonly art: ICardArtConfig;
 }
 
 export interface ICardLineupRender {

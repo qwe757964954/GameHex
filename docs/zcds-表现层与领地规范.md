@@ -3807,8 +3807,8 @@ fixedResource ⇒ art.fixedResource ⇒ image/territory/buildings/territory_fixe
 | 素材 | 尺寸 | 状态 | 能不能补帧 |
 | :--- | :--- | :--- | :--- |
 | `chest/territory_fixed_resource_v1.png`（黄铜藤蔓箱闭合态） | 212×212 | 闭合 | ✅ 与下一行成对 |
-| `chest/chest_open_v1.png`（**同一只**黄箱子开盖态） | 142×156 | 开盖 | ✅ 现成，`chest_seq_0…5` 就是这么来的 |
-| `chest/chest_seq_0.png … chest_seq_5.png` | 142×156 ×6 | 开盖过程 | 黄箱子专用 |
+| `chest/chest_open_v1.png`（**同一只**黄箱子开盖态） | 142×156（2026-12-11 撤图） | 开盖 | ✅ 现成，`chest_seq_0…5` 就是这么来的 |
+| `chest/chest_seq_0.png … chest_seq_5.png` | **212×212 ×6**（2026-12-11 17:27 换图，箱体可见框 130×115） | 开盖过程 | 黄箱子专用 |
 | `buildings/coinBox.png`（蓝银金属箱，69020） | 212×212 | **只有闭合态** | ❌ 缺开盖态 / 箱内衬 / 箱盖内侧 / 分层源文件 |
 | `icon_baoxiang.png`（白棕线条小宝箱，2026-12-10 由白绿改色） | 58×45 | **只有闭合态** | ❌ 同上 |
 
@@ -19801,13 +19801,14 @@ BOSS 格正好踩中 ⇒ 会出现「1-5 那颗气泡凭空消失」。新增一
 以及装饰池（`69008~69019`）**保持原对齐**：需求只圈了据点帐篷，别的美术重心各不同，
 按张量过再改才能不误伤棕榈那四棵（`69010~69013` 走底边对齐 + 18px 下压）。
 
-## 131. 据点帐篷放大 1.2 倍（2026-12-07 第 134 批）
+## 131. 据点帐篷放大（1 → 1.2 → 1.1，2026-12-07 第 134 批 / 12-11 回落）
 
-需求原文：「帐篷建筑放大 1.2 倍」。改的是**配表**里的「模型大小」，不是新加一个缩放旋钮。
+需求原文：「帐篷建筑放大 1.2 倍」（12-07）→ 实机偏大后「改 1.1 约回到原尺寸」（12-11 17:5x）。
+改的是**配表**里的「模型大小」，不是新加一个缩放旋钮。
 
 ### 131.1 改哪一处
 
-`PVP-建筑.xlsx` → 页签「装饰建筑」→ `buildId 69004` 的 `模型大小` 列：`1` → `1.2`
+`PVP-建筑.xlsx` → 页签「装饰建筑」→ `buildId 69004` 的 `模型大小` 列：`1` → `1.2` → **`1.1`**
 （原文写的是 `build.json`，页签 A1 即表名；导出后落到 `assets/remoteRef/build.json` 的 `buildSize`）。
 
 链路：`build.json` → `TerritoryPageAssets.buildAssets.scales` → `ITerritoryMapArt.buildScales`
@@ -19820,29 +19821,36 @@ BOSS 格正好踩中 ⇒ 会出现「1-5 那颗气泡凭空消失」。新增一
 * 站点格 / 预告虚影 / 随机格三条路都走 `buildScaleOf`，改一处三处同时生效；
 * 气泡高度按 `iconBaseScale` 算 ⇒ 帐篷变大后编号气泡自动跟着抬，不需要另给数；
 * 🔴 `buildSize` 是**死字段**风险项：它曾在 r2 端被标空、12-03 又整份覆盖过 `build.json`。
-  所以 `tests/territory-cell-center-align.test.ts` 新增一条守卫直接读 `build.json` 断言 69004 = 1.2、
-  69003 仍 = 2 —— 重导把数弄丢会当场红，而不是等截图看出来。
+  所以 `tests/territory-cell-center-align.test.ts` 有一条守卫直接读 `build.json` 断言 69004 = 1.1、
+  69003 仍 = 2 —— 重导把数弄丢 / 有人改回去会当场红，而不是等截图看出来。
 
 ### 131.2 量的数（供后续判断"是不是过头了"）
 
-`territory_outpost_v1` 画布 212、trim 172×146。归一到可见宽 84 ⇒ 可见高 71.3（台面 90 的 79.2%）；
-×1.2 ⇒ **100.8 × 85.6**，占台面高 **95.1%**。
+`territory_outpost_v1` 画布 212、trim `27,34,185,179`（158×145，12-10 20:01 版；更早那版 158×134）。
+归一到可见宽 84 ⇒ 可见高 **77.1**（台面 90 的 85.7%）：
 
-* 宽 100.8 < 台面宽 123，不压邻格；
-* 高 85.6 < 90，还不算「顶满格子」，但已经贴上限（上面 §126 那条 0.85 的功能建筑上限是**按图**看的，
-  这张是需求单点指定的例外）；再放大到 1.4（⇒ 99.8）就会溢出到邻格观感，届时先看截图再定。
+| `buildSize` | 屏上可见 | 占台面高 | 观感 |
+| :--- | :--- | :--- | :--- |
+| 1 | 84 × 70.1 | 77.9% | 原尺寸 |
+| **1.1（现行）** | **92.4 × 84.8** | **94.2%** | 略放大，仍在格面内 |
+| 1.2（12-07~12-11） | 100.8 × 92.5 | 102.8% | 用户实机反馈「偏大」 |
+
+* 宽 92.4 < 台面宽 123，不压邻格；高 84.8 < 90，不「顶满格子」；
+* 12-11 之前 1.2 的 102.8% 已越台面 2.8%，虽属需求单点指定的例外，但用户看着偏大 ⇒ 回 1.1。
+  再往上（1.4 ⇒ 107.9）会溢出到邻格观感，届时先看截图再定；往下回到 1 也能压回 77.9%。
 
 ### 131.3 与上一批的关系
 
 上一批（§130）给同一张图加了 `iconLift = 15`（地图像素）。两者正交：
 `iconLift` 是**位移**、`buildSize` 是**体量**，`applyIconPlacement` 里前者加在最后、后者进 `scale` 括号，
-所以 1.2 倍不会把 15px 也放大成 18px（`tests/territory-building-lift.test.ts` 的「不乘缩放」那条钉的就是这个）。
-放大是绕可见中心缩的，底边因此往下走了约 7.1px —— 净效果仍比原始位置高 7.9px。
+所以放大不会把 15px 也放大（`tests/territory-building-lift.test.ts` 的「不乘缩放」那条钉的就是这个）。
+放大是绕可见中心缩的：1.2 时底边下移约 7.1px，1.1 时约 3.6px —— 净效果仍比原始位置高。
 
 ### 131.4 判据
 
-* `tests/territory-cell-center-align.test.ts` 新增「体量表：据点帐篷 69004 = 1.2，首领 69003 仍 = 2」：
-  读 `build.json` 的 `buildId/buildSize` 两列 + 按 `.meta` 复算可见高 85.6（<台面高）。
+* `tests/territory-cell-center-align.test.ts`「★★体量表：据点帐篷 69004 = 1.1，首领 69003 仍 = 2」：
+  读 `build.json` 的 `buildId/buildSize` 两列 + 按 `.meta` 复算可见高 84.8（<台面高），
+  **缩放系数直接取表里的 `buildSize`**（不再抄一份 1.2 进用例）。
 * 既有 `buildSize 必须乘进缩放`、`体量倍率必须在算落点之前写入` 两条不变。
 
 ## 129. 神器「拿到一次」的按钮爆发光环 + ×N 角标回到图标右下（2026-12-07 第 132 批）
@@ -23234,3 +23242,313 @@ opacity = mix(lo, hi, clamp(field, 0.0, 1.0));
   且排在主链之后；
 - `tests/territory-preview-guide.test.ts`：真表里 `10-2` 是旁支步、台词组 `D18`、焦点 `Map/Level_10005`；
 - `tests/guide-save-store.test.ts` / `guide-step-repaint.test.ts` 同步步号（注释与断言）。
+
+## 180. 顶栏经验条改画「本章累计开地进度」（2026-12-11 第 191 批）
+
+用户口径：*「旧的等级经验值改成 当前章节的累计开地块的进度奖励」*。确认后按**本章开地总进度**做：
+已开地块数 ÷ 本章可开地块总数，全部翻开为满格。
+
+### 180.1 口径
+
+- 分母 = 本章可开地块：站点 `footprint` 格 ∪ `randomSites.candidateCells`（第 1 章 177 + 84 = 261 格）。
+- 分子 = 其中已翻开的格：`TerritoryProgress.owned`（已占领）∪ `unlockable`（服务端 `unlockCells`），与 `collectOpenedCells` 同源。
+- 起始格开局即已占领，但它不是可开格 ⇒ 新档进度为 0。
+- `openGridReward` 是**战斗内**翻地块奖励（每场从第 1 格重数），与章节地图的累计开地无关，不能拿来当进度。
+
+### 180.2 实现
+
+- `TerritoryOpenedProgress.buildTerritoryOpenedProgress(map, progress)`：零 cc 纯函数，输出冻结的
+  `{ total, opened, ratio }`；地图或进度未到、本章没有可开格时给 0。
+- `buildTerritoryViewState` 每一拍都带 `openedProgress`，与站点状态取**同一份**进度快照。
+- `MainResBar.isChapterProgress`（prefab 开关）：打开 ⇒ 订阅 `TerritoryViewEvent.Render`，`ready` 的帧写
+  `ExpFill.fillRange = ratio`，`applyView` 不再写等级经验比例（`CmdRole` 推送只换昵称 / 等级）；
+  关闭 ⇒ 行为不变。`ArenaRoot.prefab` 的 `TopHud` 打开，`BigMapPage.prefab` 的 `PlayerCard` 保持关闭。
+
+### 180.3 边界
+
+- 加载中的帧（`ready = false`，切章途中）不写，保留上一拍的填充；首帧是 prefab 占位（满条），与原等级经验一致。
+- 新章的领地渲染态一发布，经验条即切到新章，比地图实际换章早约一个转场时长。
+- 只改填充比例，不加进度数字（用户未要求）。
+
+### 180.4 🔴 新界面要用这条经验条时
+
+数值来源只由 prefab 上的 `isChapterProgress` 决定，代码里没有第二处判断。新挂 `MainResBar` 的界面默认画等级经验；
+要画开地进度，必须在 prefab 上打开该开关，并在 `territory-opened-progress.test.ts` 的 prefab 守卫里补上那一处。
+
+### 180.5 判据
+
+- `tests/territory-opened-progress.test.ts`：分母 / 分子 / 满格 / 无数据给 0、真实第 1 章的分母、渲染态快照、
+  接管后 `CmdRole` 不盖回等级经验且加载帧不写、未接管的玩家卡照旧、两处 prefab 的开关取值。
+- 回归：`tests/main-resbar.test.ts`、`tests/territory-view-state.test.ts`。
+
+## 181. 关卡营地的两态外观：未通过 `territory_outpost_v1_before` / 已通过 `territory_outpost_v1`（2026-12-11 第 192 批）
+
+需求原文：「关卡图标未通过前使用 `before`，通过后使用 `territory_outpost_v1`」（附两张 212 见方的
+同款帐篷：暗的一版、亮的一版）。地图上的**关卡营地**就是 `buildId 69004` 那顶帐篷
+（`PVP-建筑.xlsx`「装饰建筑」→ `build.json` 的 `buildresource`），美术这次给了一对
+`territory_outpost_v1(_before)`。
+
+### 181.1 选图规则：显式白名单，不按 `buildType` 反推
+
+`model/TerritoryBuildingVariant`（纯表 + 纯函数，零 `cc`）：
+
+```
+TERRITORY_BUILDING_BEFORE_ART = { 69004: 'image/territory/buildings/territory_outpost_v1_before' }
+territoryBuildingBeforeArt(buildId)   // 未登记 / 非法 id ⇒ null（= 这张建筑图只有一态）
+```
+
+* 🔴 **不用 `buildType` 反推**：`build.json` 的 `buildType` 只作策划分类，同类型下常有多张图
+  （`69006` / `69007` 都是 6），按类型推必然张冠李戴（同 `tests/territory-building-id` 的旧口径）。
+* 🔴 **不探测 `xxx_before` 是否存在**：逐行试探会给每张建筑图都记一条加载失败日志（25 条）。
+  新增两态建筑 = 这里加一行 + 磁盘上真有兄弟图 + 体量表里留数。
+* 值是 `resources` 相对路径（无扩展名），与 `buildresource` 列同一种写法 ⇒ 装配统一过
+  `spriteFramePathOf`，**别**再套 `spriteFramePath(TERRITORY_BUILDING_ART_ROOT, …)`
+  （表里已带目录，拼出来是双层目录，报 `Bundle resources doesn't contain …`，不是 404）。
+
+### 181.2 链路与判据
+
+`loadBuildAssets` 逐行顺便加载暗版 → `buildBeforeFrames` → `ITerritoryMapArt.buildBeforeFrames`
+→ `stationIconOf(site, stage, art, passed)`：**未通过先问暗版，缺帧退回原图**。
+
+* 战斗分支传 `claimed`（`station.areaPassed`，区域口径同 §126）⇒ 同区域共享通关的格子一起转亮版。
+* 默认值 `passed = false`，因为虚影（`TerritoryGhostLayer`）与预告锚点本来就没通过；
+  漏传的表现是「打完了还挂着暗帐篷」——**观感 bug、零报错**，所以 `stationRenderOf` 的战斗分支显式传。
+* 两张图**同画布同可见框**（`212×212`、trim `27,34,185,179`）⇒ 换图不动几何：
+  `TERRITORY_BUILDING_LIFT_PX[69004] = 15`、`buildSize`（现 **1.1**，见 §131）、气泡锚点高度全部照旧。
+  以后美术若给不等高的两张，先在这里记新框再决定要不要分档微调。
+* 美术 12-10 20:01 这版把可见框从 `158×134` 改成 `158×145`（`territory_outpost_v1` 与暗版同框）：
+  归一后高 71.3 → 77.1（原始比例 85.7%），× `buildSize` 1.1 ⇒ **84.8**，占台面高 90 的 **94.2%**
+  （12-07~12-11 那版 1.2 是 92.5 / 102.8%，已按用户「改 1.1 约回到原尺寸」回落）。
+  于是 `tests/territory-cell-center-align` 的「归一后建筑必须小于台面」把两张一起挪进
+  `BUILD_SIZE_MEASURED_ELSEWHERE`（那条护栏量不到 `buildSize`，留着只会长期红），
+  屏上体量改由「体量表」用例按表里的 `buildSize` 复算（84.8，上限 `FACE_HEIGHT × 1.05`）。
+
+### 181.3 判据
+
+`tests/territory-building-variant.test.ts`（4 条）：白名单只有 69004；两张图都在磁盘上且同画布；
+`stationIconOf` 的三条分支（未通过 / 通过 / 暗版缺帧退回）+ 单态建筑不受 `passed` 影响；
+装配 / 美术包 / 站点渲染逐段接通（含「暗版必须过 `spriteFramePathOf`」）。
+另：`territory-boss-guard` / `territory-two-step-render` / `territory-campfire` 的源码断言同步带上 `claimed`。
+
+## 182. 未解锁格的气泡 / 章节入口闸 / 两张新图统一 0.95（2026-12-11 第 194 批）
+
+用户一口气报了三条（附 387 格截图：白色对号气泡整个盖在宝箱上）：
+
+> ① 「换了新的宝箱会压着图，格子 id 387」
+> ② 「章节按钮的通过解锁条件 是 1-9 关通过才解锁，现在丢失了解锁功能？」
+> ③ 「新的宝箱图片 `territory_fixed_resource_v1` 和 `territory_decor_12_v1` 也统一改小成 0.95」
+
+### 182.1 未解锁格的气泡按「条件块顶」落，不按帧估高
+
+**症状**：未解锁格（`station.opened == false`）屏上只有「宝箱图标 + 价格」那一块 UI
+（`conditionChestIcon` + `CaptionBg/Label`），没有实心模型；但 `modelTopOffset()` 仍然去读
+`iconSprite.spriteFrame` —— 站点节点是**池化复用**的，那还是**上一格**的帧（或 `null` ⇒ 算成 0）。
+落点于是落到「格心 + 2 + 半高」，整颗压住自家的宝箱图标（用户截图 387 格）。
+
+**修法**（`TerritoryStationView.modelTopOffset()`，唯一出口）：
+
+```
+if (this.conditionMode && !this.levelBubbleAnchorFrame) return this.conditionBlockTop();
+```
+
+* `conditionBlockTop()` = `block.chestY + chestHeight / 2`（有宝箱图标那一档），
+  否则 `block.rowY + iconHeight / 2` —— 与 `applyCaptionPlacement` 用**同一个**
+  `territoryConditionBlockLayout(...)`，所以块怎么排、气泡就怎么躲。
+* 🔴 **预告关卡的虚影锚点帧例外**（`levelBubbleAnchorFrame` 有值）：那一档是「未通过关卡的红编号气泡」，
+  必须抬到虚影建筑顶上；早退进去会让 `territory-preview-bubble` 的「锚点帧没生效」那条当场红
+  （实测两条路都变 42.5）。
+* 顺带两条防压：
+  - `modelTopOffset` 取帧时判 `iconSprite.enabled === false` ⇒ 用 `null`（散落树模式 / 已领取 / 条件格）；
+  - `spriteTopOffset` 同样跳过 `sprite.enabled === false` 的节点（`Icon` 的帧是上一格的）。
+  - 帧尺寸非法（`contentSize` / `originalSize` 为 0，正在换图那一拍）时**不许给 0**：
+    改用 `visibleHeightByFrame()` 按可见框比例估（`84 × rect.h/rect.w × buildSize`），
+    给 0 的表现就是「气泡贴格心、把模型整个盖住」。
+
+### 182.2 章节入口闸：条件是「通关」，而且这一行**以前根本没进运行时表**
+
+**症状**：`1-1` 都还没打过，「章节」气泡就亮着能点。用户原话「现在丢失了解锁功能？」。
+
+两层原因，两层都要修：
+
+1. **数据没进运行时那份**：`712` 行只写进了 `assets/remoteRef/open.json`，
+   而 `open` 属于**合并表**（`tools/ref/small.txt`）—— 运行时只读 `refSmallAll.json` 的 `open` 块。
+   缺行 ⇒ `findChapterEntryRow() === null` ⇒ `isChapterEntryVisible()` 走「没配 = 不隐藏」⇒ **闸等于没有**。
+   （`tests/chapter-entry-gate` 第 65 行那条断言一直是红的，钉的就是这个；本批把 712 补进 refSmallAll。）
+2. **口径是「激活」不是「通关」**：原来 `visibleCondition = territoryLevelActivated(10009)`，
+   玩家只要**花银币解锁 1-9 地块**（不必打过）气泡就出现。用户要求改成 `territoryLevel(10009)`
+   （= `isTerritoryLevelPassed`，真打完）。xlsx `G-功能开启.xlsx` I82 改类型、K82 改文案
+   「通关第1章第9关后显示」；`doc/.../json/client/open.json` 与仓库内 `assets/remoteRef/open.json`
+   （死文件，但排障要一致）同步。
+
+判据：`tests/chapter-entry-gate.test.ts`（12 条）—— 712 在 **refSmallAll** 里、类型 `territoryLevel`、
+通则可见/差一关不可见、**只激活不算**、缺行/表没热不隐藏、`condition` 上的门槛不参与显示。
+
+### 182.3 两张新图统一 `buildSize 0.95`
+
+美术 16:30 / 17:27 换了 `territory_monsterBox_L1~L4`、`territory_fixed_resource_v1`、
+`territory_decor_12_v1` 一批新图。用户要求后两张「统一改小成 0.95」：
+
+| buildId | 图 | 可见框 | 归一后可见高 | × 0.95 |
+| :--- | :--- | :--- | :--- | :--- |
+| 69005 | `territory_fixed_resource_v1` | 130×115 | 74.3 | 70.6（78.4% 台面） |
+| 69019 | `territory_decor_12_v1` | 130×150 | 96.9（107.7%） | **92.1（102.3%）** |
+
+* `territory_decor_12_v1` 的原始比例超台面 105%（`isDecorArt` 那条上限），
+  所以它与帐篷一样挪进 `BUILD_SIZE_MEASURED_ELSEWHERE`，屏上体量改由「体量表」按表值复算。
+* 🔴 改法仍是「四件套」：xlsx D11 / D25 → `json/client/build.json` → `assets/remoteRef/build.json`；
+  `json/sever` 不含 `buildSize`。remoteRef 是 **CRLF**，`json.dumps` 之后必须把行尾补回 `\r\n`。
+
+### 182.4 判据
+
+* `tests/territory-bubble-model-top`：条件格走 `conditionBlockTop`、`Icon` 关掉时不用它的帧、
+  尺寸非法时按可见框兜底。
+* `tests/territory-building-lift`：`frameTop` 改用 `resolvedHeight`（语义不变，`+ iconLift` 仍在）。
+* `tests/territory-preview-bubble`：有锚点帧 ⇒ 抬到虚影顶；没有 ⇒ 退回条件块顶（不再贴格心）。
+* `tests/territory-cell-center-align`：体量表新增 69005 / 69019 = 0.95 + 装饰树 12 屏上复算 92.1。
+* `tests/chapter-entry-gate`：见 182.2。
+
+## 183. 开箱表演的箱子偏移：指标表没跟着换图重测（2026-12-11 第 195 批）
+
+> 「点击宝箱打开时，宝箱图片出现了偏移，是不是图片的序列帧没对齐」
+
+### 183.1 结论：帧是对齐的，错的是 `TERRITORY_CHEST_ART_METRICS`
+
+六帧逐张解 PNG 量 alpha 包围盒（`tests/helpers/png-alpha.ts`）：
+
+| 帧 | 画布 | 可见区 x | 可见区底（距底） | 可见区上沿（距底） |
+| :--- | :--- | :--- | :--- | :--- |
+| `chest_seq_0` | 212×212 | 42..172（宽 130） | 32 | 147（高 115） |
+| `chest_seq_1..5` | 212×212 | 42..172 | 32 | 142/144/153/163/182 |
+
+⇒ 六帧**同画布、同左右边界、同底边**，只有箱盖往上长 —— 美术本身没跑偏。
+
+错在代码里的实测表还写着旧图 `142×156`（箱体 138×110、留白 2px）：
+
+* `scale = 目标宽 / 138`，而新图箱体宽 130 ⇒ 表演那只箱子比地图静止宝箱**小 6%**；
+* `offsetX = 106 - (2 + 69) = +35`（应 `106 - (42+65) = -1`）⇒ 箱子**右移约 21px**；
+* `offsetY = 106 - (2 + 55) = +49`（应 `+16.5`）⇒ 再**上移约 19px**。
+
+### 183.2 修法
+
+`TERRITORY_CHEST_ART_METRICS` 改成新图实测：`212 / 212 / 42 / 32 / 130 / 115`。
+换完 `scale = 84/130 = 0.646`，闭合态可见 **84×74.3**，与地图上那只静止宝箱
+（`territory_fixed_resource_v1` 同批新图，可见框也是 130×115 ⇒ 屏上 84×74.3）**逐像素同尺寸**。
+
+🔴 **凡是「按 PNG 实测」写的表，换图必须重测**。这一批美术 17:27 把 `chest_seq_*` 从
+142×156 换成 212×212（四周留出箱盖翻开的余量，箱体本身没变），指标表不动 ⇒ 表现静默错位：
+不报错、不抛异常，只是箱子漂到格子右上、还小一圈。
+
+### 183.3 判据
+
+* `tests/territory-chest-placement.test.ts` 第 1 条：表里每个数字与 `chest_seq_0.png` 的
+  alpha 包围盒**逐项相等**（这就是换图护栏，本次换图后它先红的）。
+* 第 2 条：六帧同画布、同左右边界、同底边，末帧可见区上沿更高（箱盖往上长）。
+* 第 3 条：`scale`/`offsetX`/`offsetY` 只从指标表**推**（不抄数字），且横向补偿 ≤ 1px
+  （可见区左右只差 1px 的对中误差；偏出去就是表抄错或帧没对齐）。
+* 第 5 条：归一后可见宽 = 目标宽、与静止宝箱高差 < 2px（本次 74.3 vs 74.3）。
+
+## 180. 新手对话条：名字牌固定在 prefab 位置，不再跟着立绘走（2026-12-11 第 191 批）
+
+需求（附两张截图：编辑器 prefab 视图 + 游戏画面）：
+> 新手对话的预制和实际效果不一致，按照预制的位置摆放
+
+### 180.1 现象与真因
+
+编辑器里 `DialogBox/NamePlate` 在**框体左上角**（x=-220、y=75，骑在上沿），游戏里「卡牌系统」这行名字
+却跑到了框体**中间偏上**。真因是 2026-12-09 第 2 条加的「名字底板贴住立绘边缘」：
+
+```
+placePortrait() → placeNamePlate() → namePlateHugX(plateWidth)
+                                    立绘站左侧 ⇒ 底板左缘压到立绘右缘（内缩 NAME_PLATE_HUG_INSET_PX=20）
+                                    立绘让到右侧 ⇒ 镜像贴左缘
+```
+
+立绘的显示尺寸随说话人 / 宿主宽度变化（`fitGuidePortrait`），名字牌位置也跟着漂 —— 编辑器里怎么摆都没用，
+prefab 不再是版式的唯一真源。
+
+### 180.2 口径：名字牌是版式，不是跟随元素
+
+- `NamePlate` 与 `NameLab` **永远停在 prefab 坐标**（当前 x=-220、y=75），运行时一个字都不写。
+- 立绘站左 / 让右 / 无立绘，名字牌都不动 ⇒ 编辑器里看到的即最终效果。
+- 名字牌与角色重叠时**名字牌在上**（用户 2026-12-11 明确选「名字牌压在最上层」）——
+  这一点由 prefab 兄弟序天然保证：根节点 `Portrait` 在 `DialogBox` 之前，`DialogBox` 整棵子树覆盖在立绘之上，
+  不需要再调层级。
+- 删掉的东西：`NAME_PLATE_HUG_INSET_PX`、`namePlateHomeX` / `nameLabelHomeX` 两个字段、
+  `placeNamePlate()` 与 `namePlateHugX()` 两个方法；`placePortrait()` 只剩立绘自己的横纵坐标。
+
+### 180.3 保留的部分（别顺手一起删）
+
+- `namePlateTransform` 仍在 `onLoad` 抓，供 `choiceAnchorY()` 算选项按钮的立足线
+  （名字底板凸出框体上沿，按钮就从它顶上往上排，否则最下那颗会盖住名字）。
+- 立绘贴边、脚点下沉（`portraitDropX()` / `portraitFoot()`）、挡孔时让位或收起 —— 全部照旧。
+
+### 180.4 判据
+
+| 文件 | 钉什么 |
+| :-- | :-- |
+| `tests/guide-portrait-view.test.ts` | 「名字底板与名字文本始终停在 prefab 原位，立绘换边也不跟着走」：有立绘 / 立绘让右 / 无立绘三种情况 x 与 y 都对 prefab 值（-220 / 75）；`placePortrait` 不再搬 `placeNamePlate` |
+| `tests/guide-focus-visibility.test.ts` | 沙箱方法清单与常量清单同步（少了 `placeNamePlate` / `namePlateHugX` / `NAME_PLATE_HUG_INSET_PX` 就不再注入，多搬一个会静默脱钩） |
+
+## 184. 卡牌奖励格（332 水手菇 / 249 分裂菇，`rewardId` 3002 / 3001）（2026-12-11 第 196 批）
+
+> 「3001 和 3002 消耗银币激活 水手菇和分裂菇，也要播放获得少量卡牌碎片的粒子动画。
+>  未解锁状态也要展示出对应的卡牌模型形象，而且气泡位置不能遮挡模型，要在模型上方。」
+
+### 184.1 根因：`assets/remoteRef/territoryPreview.json` 被打回旧版
+
+源表（`doc/塔防数据配置/PVP-关卡.xlsx` →「地块预告表」）是**完整**的：有第 5 列 `previewCardId`，
+行 15/16 = `previewId 12 → 332 → 68011(水手菇)` / `13 → 249 → 68014(分裂菇)`，前置 `previewId 7`（通关 10002）。
+
+工程内的 remoteRef 却只有 **4 列 11 行**（`previewId 1/2/3/4/5/6/7/8..11`，没有 `previewCardId`、
+没有 332/249），修改时间 17:08 —— 被外部导出覆盖回上一版。后果是三件一起坏：
+
+* 这两格**不站卡牌形象**（`buildTerritoryBonusCards` 只认 `previewCardId > 0`）；
+* 条件气泡没有模型可躲 ⇒ 落点退回旧口径，压在格心（用户说的「气泡遮挡模型」）；
+* `previewId 4/5/6` 这种**源表早就删掉**的旧行还留在客户端（源表是唯一真源）。
+
+### 184.2 修法：单簿重导，不改地图、不改服务端
+
+```
+cd doc/eson && java -classpath ".;lib/*;lib64/*;classes" EsonCli ../塔防数据配置/PVP-关卡.xlsx <tmp>
+python tools/ref/ref_compress_json.py <tmp>/client --table territoryPreview
+```
+
+导出后 10 行、5 列；`territoryPreview` 不在 `tools/ref/small.txt` 里 ⇒ 只写
+`assets/remoteRef/territoryPreview.json`，**不动** `refSmallAll.json`。
+
+客户端链路（185 批已建好，表回来即生效）：
+`readTerritoryPreviewRules(previewCardId)` → `territoryPreviewRuleCells`（前置 = 10002 通关）→
+`buildTerritoryBonusCards(rules, previewCells)` → `bonusCardView.sync`（`TerritoryChestRescueHeroView`，
+横向偏移 0 = 站格心）→ `cellModelTop` 取「站点 / 救援主角 / 卡牌形象」三者最高 ⇒ 条件气泡抬到头顶。
+
+🔴 卡牌只挂在**预告表**，不挂地图站点：地图是编辑器产物还要发服务端，改表一处即可。
+🔴 闸必须是 `previewCells`（本章算得通的披露集合），不是 `revealedCells` —— 332/249 是跨章复用格号。
+
+### 184.3 碎片飞行的兜底：开箱没演，碎片也要飞
+
+「花银币激活 ⇒ 看到少量卡牌碎片」这一段落在**领取那一拍**（两步式的第二步，`pass` 回包）：
+`showRewards` → `presentChestRewards` → `runChestOpening` → `playChestOpen(..., heroEntries)`，
+由 `flyStart`（弱档 0.80s）触发 `launchChestHeroFlight` → `playHeroRewardFlight`。
+
+原先两处「表演让路」的早退只 `publishRewards()`，**碎片一枚都不飞**：
+
+| 早退原因 | 现在 |
+| :--- | :--- |
+| 换章 / 上一场还在演 | `flyHeroRewardsWithoutChest(cellId, heroEntries)` 补一段纯飞行 |
+| `playChestOpen` 起播失败（格心算不出 / 覆盖层没建） | 同上（救援「跳出箱」照旧先播） |
+
+抽出的 `prepareHeroRewardFlight()` = 挂顶层宿主 + 底栏卡牌落点 + 落地受击回调，
+与开箱那一路共用；拿不到落点 ⇒ `playHeroRewardFlight` 自己返回 `false`，奖励照发。
+
+🔴 解锁那一拍（第一步）**不许**顺手改成 `{ chest: false }`：`handleUnlockThenPass` 的奖励展示
+被两条既有守卫钉着（`territory-burst-density`「资源点不许被顺手改成喷射」、
+`territory-cell-protocol`「`if (isUnlocked && write.rewards?.length)`」）。
+
+### 184.4 判据
+
+* `tests/territory-bonus-card.test.ts`（6）：表里 332→68011 / 249→68014 且等 10002；
+  地图两格是 `fixedResource` + `rewardId` 3002/3001；跨章算出空集；四处接线。
+* `tests/territory-chest-open.test.ts` E2：`if (started) return;` 后 200 字内必到
+  `publishRewards()`（本批插了飞行兜底，注释必须短，否则守卫红）。
+* `tests/territory-unlock-reward-routing.test.ts`（4）：解锁回包带奖励只对 `handleUnlockOnly`；
+  资源点领取仍走默认开箱 / 银币箱打标。

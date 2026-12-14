@@ -330,8 +330,8 @@ test('★★★接线：视图状态发数据 → 主地图透传 → 地图视�
 test('★★★落点接线：地图视图逐格问站点视图的模型顶，视图用它算抬升（不再写死常量）', () => {
     const mapView = read(MAP_VIEW_SOURCE);
     assert.match(mapView,
-        /\(cellId: number\): number \| null => this\.stationViews\.get\(cellId\)\?\.modelTopOffset\(\) \?\? null/,
-        '每格取自己的模型可见顶（BOSS 骨架 / 预告虚影 / 建筑宝箱三档由站点视图实测）');
+        /\(cellId: number\): number \| null => this\.cellModelTop\(cellId\)/,
+        '每格取自己的模型可见顶（站点模型 / 救援主角 / 预告卡牌形象三者取最高）');
     assert.match(mapView, /this\.conditionBubbleView\.sync\(input\.layout, input\.conditionBubbles, \{[\s\S]*?\}, alternateCells,/,
         '锚点函数要接到 `sync` 的第 4 个参数之后');
 

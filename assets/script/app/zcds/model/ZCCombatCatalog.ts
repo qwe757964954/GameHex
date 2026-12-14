@@ -2,10 +2,11 @@ import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
 import type { ZCCaptainSkinDefinition, ZCTowerDefinition } from './ZCPvpConfigCompiler';
 import { ZCBuildingType } from './ZCGameTypes';
 import {
-    ZCAttackTrait, ZCBondEffectType, ZCCampTrait, ZCCardRarity, ZCCardType,
+    ZCAttackTrait, ZCCampTrait, ZCCardRarity, ZCCardType,
     ZCCombatEventType, ZCSkillTrigger,
 } from '../../generated/refGen/ZCConfigEnums';
 import { zcNumericEnumValues } from './ZCEnumValues';
+import { getZCModifierCatalogs, type ZCModifierCatalogs } from './ZCModifierRuntime';
 import {
     ZC_ATTACK_TRAIT_NAMES, ZC_CAMP_TRAIT_NAMES, ZC_CARD_RARITY_META, ZC_CARD_TYPE_NAMES,
 } from '../../generated/refGen/ZCConfigEnumMeta';
@@ -21,13 +22,11 @@ export type ZCUnitId = string;
 // 运行时投影，保持既有 `./ZCCombatCatalog` import 兼容；改取值请改表，不在本文件手写第二份。
 // 下面的数组只是枚举的运行时投影，顺序即声明顺序，供既有调用方遍历，不再是手写取值清单。
 const ZC_ATTACK_TRAITS: readonly ZCAttackTrait[] = zcNumericEnumValues<ZCAttackTrait>(ZCAttackTrait);
-const ZC_BOND_EFFECT_TYPES: readonly ZCBondEffectType[] = zcNumericEnumValues<ZCBondEffectType>(ZCBondEffectType);
 const ZC_CAMP_TRAITS: readonly ZCCampTrait[] = zcNumericEnumValues<ZCCampTrait>(ZCCampTrait);
 const ZC_CARD_RARITIES: readonly ZCCardRarity[] = zcNumericEnumValues<ZCCardRarity>(ZCCardRarity);
 const ZC_CARD_TYPES: readonly ZCCardType[] = zcNumericEnumValues<ZCCardType>(ZCCardType);
 export {
     ZCAttackTrait, ZC_ATTACK_TRAITS,
-    ZCBondEffectType, ZC_BOND_EFFECT_TYPES,
     ZCCampTrait, ZC_CAMP_TRAITS,
     ZCCardRarity, ZC_CARD_RARITIES,
     ZCCardType, ZC_CARD_TYPES,
@@ -384,6 +383,12 @@ export interface ZCDeckBonuses {
     towerAttackMultiplier: number;
     incomeBonus: number;
     spawnIntervalMultiplier: number;
+    /** 射程倍率（羁绊 7=单位射程）。*/
+    unitRangeMultiplier: number;
+    /** 攻速倍率（羁绊 8=攻击速度），结算时除 `attackInterval`。*/
+    attackSpeedMultiplier: number;
+    /** 受到伤害倍率（羁绊 9=受到伤害），负值即减伤。*/
+    damageTakenMultiplier: number;
 }
 
 export interface ZCBondRule {
@@ -393,16 +398,100 @@ export interface ZCBondRule {
     /** 目标标签数字 id；'any' = 任一相同标签计数。*/
     target: ZCAttackTrait | ZCCampTrait | 'any';
     threshold: number;
-    effectType: ZCBondEffectType;
-    effectValue: number;
+    /** 「J-技能表 / 修改器」的行 id。效果本体不在羁绊表里表达，本表只判「什么时候生效」。*/
+    modifierId: number;
+    /** 面板文案（表 `effect` 列），含「出战N个：」前缀。*/
+    effect: string;
+}
+
+/** 面板用的一条羁绊：同 id 的多行按门槛并成多档。 */
+export interface ZCBond {
+    readonly id: number;
+    readonly name: string;
+    readonly trait: keyof ZCCardTraits;
+    readonly target: ZCAttackTrait | ZCCampTrait | 'any';
+    readonly tiers: readonly ZCBondTier[];
+}
+
+export interface ZCBondTier {
+    readonly threshold: number;
+    /** 面板文案；同档多条效果时取首行（其余行只承载数值）。*/
+    readonly text: string;
 }
 
 export function getBondRules(): readonly ZCBondRule[] {
     return ZC_RUNTIME_CONFIG.snapshot.bonds ?? [];
 }
 
-/** 由八卡阵容按 pvpBond 规则实时计算羁绊。*/
-export function calculateDeckBonuses(deck: readonly ZCDeckCard[], rules = getBondRules()): ZCDeckBonuses {
+/** 阵容乘数里能被羁绊修改器推动的字段；其余字段（`incomeBonus`）目前没有对应词条。*/
+type ZCBondMultiplierField =
+    | 'unitHpMultiplier'
+    | 'unitAttackMultiplier'
+    | 'moveSpeedMultiplier'
+    | 'unitRangeMultiplier'
+    | 'attackSpeedMultiplier'
+    | 'spawnIntervalMultiplier'
+    | 'damageTakenMultiplier';
+
+/**
+ * 修改器词条落到哪个乘数。键是 `pvpAttrMap.statId`，即中文词条名先经属性表映射，
+ * 再进这张表 —— 策划换词条不用改代码，只要 statId 在这里登记过。
+ *
+ * `sign`：减伤与冷却缩减在表里都是「正数表示削弱量」，乘数侧要倒过来减。
+*/
+const BOND_MULTIPLIER_STATS: Readonly<Record<string, { field: ZCBondMultiplierField; sign: 1 | -1 }>> = {
+    attack: { field: 'unitAttackMultiplier', sign: 1 },
+    maxHp: { field: 'unitHpMultiplier', sign: 1 },
+    moveSpeed: { field: 'moveSpeedMultiplier', sign: 1 },
+    attackRange: { field: 'unitRangeMultiplier', sign: 1 },
+    attackSpeed: { field: 'attackSpeedMultiplier', sign: 1 },
+    recruitCd: { field: 'spawnIntervalMultiplier', sign: -1 },
+    damageTaken: { field: 'damageTakenMultiplier', sign: -1 },
+};
+
+/**
+ * 把一档羁绊挂的修改器折进阵容乘数。
+ *
+ * 词条值统一按**百分点**填写（`14` = 14%），与 `apply_bond_modifiers.py` 的落表口径一致，
+ * 因此这里固定 `/100`，不读 `pvpAttrMap.scale`（同名百分比词条在表里 scale 有 1 和 0.01 两种）。
+ *
+ * 只有「修改属性 / 替换属性」参与结算；`羁绊机制`（召唤、复活、护盾、成长类）
+ * 目前没有落地系统，跳过结算但文案照常显示。
+*/
+function applyBondModifier(
+    bonuses: ZCDeckBonuses,
+    modifierId: number,
+    catalogs: ZCModifierCatalogs,
+): void {
+    const record = catalogs.modifiers.get(modifierId);
+    if (!record) throw new Error(`[bonds] 找不到羁绊修改器 ${modifierId}`);
+    for (const operation of record.modify) {
+        if (operation.type !== '修改属性' && operation.type !== '替换属性') continue;
+        if (!operation.data || typeof operation.data !== 'object' || Array.isArray(operation.data)) continue;
+        for (const [legacyKey, rawValue] of Object.entries(operation.data as Record<string, unknown>)) {
+            const statId = catalogs.adapters.attrMap.get(legacyKey)?.statId;
+            const effect = statId ? BOND_MULTIPLIER_STATS[statId] : undefined;
+            //  配错词条要炸在配置边界，而不是安静地少一条属性。
+            if (!effect) throw new Error(`[bonds] 修改器 ${modifierId} 的属性「${legacyKey}」没有阵容乘数落点`);
+            const value = Number(rawValue);
+            if (!Number.isFinite(value)) throw new Error(`[bonds] 修改器 ${modifierId} 的「${legacyKey}」不是数字`);
+            bonuses[effect.field] += effect.sign * value / 100;
+        }
+    }
+}
+
+/**
+ * 由八卡阵容按 pvpBond 规则实时计算羁绊。
+ *
+ * 同一羁绊在表里是多行（每条 3 档，门槛递增），这里**逐行判门槛** ⇒ 达到高档时
+ * 低档也一并生效（3/5/7 累加），与面板「出战N个：…」逐条点亮的读法一致。
+ * 每行的效果由 `modifierId` 指向「J-技能表 / 修改器」，本函数只负责折算成乘数。
+*/
+export function calculateDeckBonuses(
+    deck: readonly ZCDeckCard[],
+    rules = getBondRules(),
+    catalogs: ZCModifierCatalogs = getZCModifierCatalogs(),
+): ZCDeckBonuses {
     const cards = deck.filter((card): card is ZCDeckCard & { traits: ZCCardTraits } => card.traits != null);
     const count = (key: keyof ZCCardTraits, value: ZCAttackTrait | ZCCampTrait) =>
         cards.filter((card) => card.traits[key] === value).length;
@@ -410,23 +499,43 @@ export function calculateDeckBonuses(deck: readonly ZCDeckCard[], rules = getBon
         activeBonds: [], unitHpMultiplier: 1, unitAttackMultiplier: 1,
         moveSpeedMultiplier: 1, towerAttackMultiplier: 1,
         incomeBonus: 0, spawnIntervalMultiplier: 1,
+        unitRangeMultiplier: 1, attackSpeedMultiplier: 1, damageTakenMultiplier: 1,
     };
+    const activated = new Set<number>();
     for (const rule of rules) {
         const matched = rule.target === 'any'
             ? Math.max(0, ...Array.from(new Set(cards.map((card) => card.traits[rule.trait])), (value) => count(rule.trait, value)))
             : count(rule.trait, rule.target);
         if (matched < rule.threshold) continue;
-        result.activeBonds.push(rule.name);
-        switch (rule.effectType) {
-            case ZCBondEffectType.UnitHp: result.unitHpMultiplier += rule.effectValue; break;
-            case ZCBondEffectType.UnitAttack: result.unitAttackMultiplier += rule.effectValue; break;
-            case ZCBondEffectType.SpawnInterval: result.spawnIntervalMultiplier += rule.effectValue; break;
-            case ZCBondEffectType.MoveSpeed: result.moveSpeedMultiplier += rule.effectValue; break;
-            case ZCBondEffectType.Income: result.incomeBonus += rule.effectValue; break;
-            case ZCBondEffectType.TowerAttack: result.towerAttackMultiplier += rule.effectValue; break;
+        // 同一条羁绊的多档会命中多行；名字只记一次，避免面板重复。
+        if (!activated.has(rule.id)) {
+            activated.add(rule.id);
+            result.activeBonds.push(rule.name);
         }
+        applyBondModifier(result, rule.modifierId, catalogs);
     }
     return result;
+}
+
+/**
+ * 面板数据：同 id 的多行并成一条羁绊的多档（按门槛升序）。
+ * 同档多条效果时只取首行文案 —— 第二行是纯数值行，文案写在条件说明里。
+*/
+export function listBonds(rules = getBondRules()): ZCBond[] {
+    const byId = new Map<number, ZCBond>();
+    for (const rule of rules) {
+        let bond = byId.get(rule.id);
+        if (!bond) {
+            bond = { id: rule.id, name: rule.name, trait: rule.trait, target: rule.target, tiers: [] };
+            byId.set(rule.id, bond);
+        }
+        const tiers = bond.tiers as ZCBondTier[];
+        if (!tiers.some((tier) => tier.threshold === rule.threshold)) {
+            tiers.push({ threshold: rule.threshold, text: rule.effect });
+        }
+    }
+    for (const bond of byId.values()) (bond.tiers as ZCBondTier[]).sort((a, b) => a.threshold - b.threshold);
+    return Array.from(byId.values());
 }
 
 //#region PVP 单位目录

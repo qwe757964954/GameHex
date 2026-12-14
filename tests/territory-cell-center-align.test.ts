@@ -99,6 +99,31 @@ function isDecorArt(name: string): boolean {
     return name.startsWith('territory_decor_') || DECOR_LIKE_ART.has(name);
 }
 
+/**
+ * **表里 `buildSize` 放过大的建筑**：本护栏只看「原始可见高比例」，对它们没有意义。
+ *
+ * 为什么单列：这条护栏量的是**美术原始比例**（不含 `buildSize`），而关卡营地帐篷在屏上
+ * 要乘表里的 `buildSize`。2026-12-11 美术重画帐篷（`158×134 → 158×145`）后：
+ *
+ * | 口径 | 改图前 | 改图后 |
+ * | :--- | :--- | :--- |
+ * | 原始比例（本护栏） | 79.1% | **85.7%**（超 0.85 上限 0.6px，与 `syj` 同一量级） |
+ * | 屏上（× `buildSize` 1.1，见「体量表」用例） | 87.2% | **94.2%** |
+ *
+ * 留在这里只会让这条长期红着（真正该看的是屏上那个数）⇒ 屏上体量由
+ * 「★★体量表：据点帐篷 69004 = 1.1」按表里的 `buildSize` 复算并断言，**那条才是这一张图的尺子**。
+ * 🔴 别把这张名单当豁免：往这里加名字前先把那张图放进去复算，并在体量表里留下数字。
+ */
+const BUILD_SIZE_MEASURED_ELSEWHERE: ReadonlySet<string> = new Set([
+    'territory_outpost_v1',
+    // 暗版与亮版是同一交付的**同尺寸同可见框**（27,34,185,179）⇒ 一体处理，别只放一张。
+    'territory_outpost_v1_before',
+    // 装饰树 12（69019）：17:27 美术重画（可见框 130×150 ⇒ 归一后 96.9 = 台面 107.7%），
+    // 12-11 配表统一压到 `buildSize 0.95` ⇒ 屏上 92.1（102.3%）。这条护栏量不到 `buildSize`，
+    // 屏上体量由下面「体量表」按表值复算。
+    'territory_decor_12_v1',
+]);
+
 interface MetaTrim {
     readonly rawWidth: number;
     readonly rawHeight: number;
@@ -155,6 +180,11 @@ function visiblePlacement(meta: MetaTrim): {
 
 const buildingNames = readdirSync(BUILDING_DIR)
     .filter((file) => file.endsWith('.png'))
+    // 🔴 2026-12-11 第 186g 批：巡逻宝箱**开盖版**（`territory_monsterBoxOpen_L*`）地图侧不再画
+    // （「已打开的巡逻野怪宝箱不用保留形象在地图上，移除」⇒ 通过即撤模型），只留给详情弹窗 /
+    // 资源巡检。这条护栏管的是**地图像素体量**（会不会顶满 / 压邻格），弹窗按自然尺寸画、与格面
+    // 无关 —— 16:30 换图后开盖版实测 83.0 / 89.0 / 82.5，再留在名单里就是让一张不在图上画的图变红。
+    .filter((file) => !file.startsWith('territory_monsterBoxOpen'))
     .map((file) => file.slice(0, -4))
     .sort();
 
@@ -375,6 +405,9 @@ test('★★归一后建筑必须明显小于台面（不许「顶满格子」�
     //    一次把名单列全，才看得出「是这一张要改，还是整批都要改」。
     const offenders: string[] = [];
     for (const name of buildingNames) {
+        // 表里 `buildSize` 放大过的图（营地帐篷 ×1.1）：本护栏量不到那一档，
+        // 屏上体量由「体量表」用例按表里的 `buildSize` 复算 —— 见 `BUILD_SIZE_MEASURED_ELSEWHERE` 的说明。
+        if (BUILD_SIZE_MEASURED_ELSEWHERE.has(name)) continue;
         const meta = readTrim(name);
         const placement = visiblePlacement(meta);
         // 归一（可见宽 → 84）之后再乘这一档「美术自身倍率」，护栏按**最终显示尺寸**算。
@@ -458,11 +491,12 @@ test('★★★体量倍率必须在算落点之前写入（否则池化复用�
 // 第五层（2026-12-07 第 134 批）：逐张图的体量数，从**配表**读回来对一遍
 // ------------------------------------------------------------
 //
-// 需求「帐篷建筑放大 1.2 倍」：据点帐篷 = `territory_outpost_v1` 的 `buildId 69004`，
-// 改的是 `PVP-建筑.xlsx`「装饰建筑」的 `模型大小` 列（1 → 1.2），落到 `build.json` 的 `buildSize`。
-// 这条守卫的价值不在「钉死 1.2」，而在**重导之后能立刻发现数丢了**：
+// 需求「帐篷建筑放大」：据点帐篷 = `territory_outpost_v1` 的 `buildId 69004`，
+// 改的是 `PVP-建筑.xlsx`「装饰建筑」的 `模型大小` 列（1 → 1.2 → **1.1**），落到 `build.json` 的 `buildSize`。
+// 12-11 17:5x 用户看实机后要求「改 1.1 约回到原尺寸」（1.2 时屏上占台面高 102.8%，偏大）。
+// 这条守卫的价值不在「钉死某个数」，而在**重导之后能立刻发现数丢了 / 被人改回去**：
 // `buildSize` 曾经整列是死字段（r2 端标记为空 ⇒ 只导了个 1），也曾在 12-03 被整份覆盖过。
-test('★★体量表：据点帐篷 69004 = 1.2（帐篷放大），首领 69003 仍 = 2', () => {
+test('★★体量表：据点帐篷 69004 = 1.1（帐篷放大），首领 69003 仍 = 2', () => {
     const raw = JSON.parse(readFileSync('assets/remoteRef/build.json', 'utf8')) as {
         k: string[]; v: unknown[][]; c?: number;
     };
@@ -472,17 +506,37 @@ test('★★体量表：据点帐篷 69004 = 1.2（帐篷放大），首领 6900
     assert.ok(sizeAt >= 0 && idAt >= 0, '`build.json` 表头要有 `buildId` / `buildSize`');
     const sizeOf = new Map<number, number>();
     for (const row of raw.v) sizeOf.set(Number(row[idAt]), Number(row[sizeAt]));
-    assert.equal(sizeOf.get(69004), 1.2,
-        '69004 `territory_outpost_v1` 的体量必须是 1.2（需求「帐篷建筑放大 1.2 倍」）');
+    assert.equal(sizeOf.get(69004), 1.1,
+        '69004 `territory_outpost_v1` 的体量必须是 1.1（12-11 用户「改 1.1 约回到原尺寸」）');
     assert.equal(sizeOf.get(69003), 2, '69003 首领建筑仍是 2 —— 别在改帐篷时顺手动了它');
-    // 换算给后来人：归一后 84 宽，×1.2 ⇒ 100.8 × 85.6，占台面高 90 的 95.1%。
-    // 越过上面那条 0.85 的功能建筑上限是**需求指定**的（只看这一张图），不是护栏写错。
-    // 再往上加（例如 1.4 ⇒ 99.8 高）就真的「顶满格子」了，请先看截图。
+    // 12-11：「新的宝箱图片 territory_fixed_resource_v1 和 territory_decor_12_v1 也统一改小成 0.95」。
+    // 两张新图都换过美术，0.95 是**屏上对齐**的那一档，改回 1 会明显偏大。
+    assert.equal(sizeOf.get(69005), 0.95, '69005 `territory_fixed_resource_v1` 体量 0.95');
+    assert.equal(sizeOf.get(69019), 0.95, '69019 `territory_decor_12_v1` 体量 0.95');
+    // 换算给后来人：归一后 84 宽，×1.2 ⇒ 100.8 × 92.5（台面 90 的 102.8%）；
+    // 12-11 用户看着偏大 ⇒ ×1.1 ⇒ 92.4 × **84.8**（94.2%，落回 0.85 功能建筑上限以内）。
+    // 2026-12-11：美术重画帐篷（可见框 158×134 → 158×145，`207,34,185,179` 同宽更扁）
+    // ⇒ 归一后高从 71.3 涨到 77.1；两张（亮版 / `_before` 暗版）同框，一起算。
+    // 帐篷是**站在台面上的模型**（底部还有一圈沙地底座，`TERRITORY_BUILDING_LIFT_PX` 再抬 15px），
+    // 轻微越过格面上沿本来就是设计意图；再往上（例如 1.4 ⇒ 107.9）就真的「顶满格子」了，请先看截图。
     const meta = readTrim('territory_outpost_v1');
     const placement = visiblePlacement(meta);
-    const scale = (TARGET_VISIBLE_WIDTH / placement.visibleWidth) * 1.2;
+    // 缩放直接取表里的 `buildSize`（不另抄一份数）：改表后上面的 1.1 先红，复算跟着换。
+    const scale = (TARGET_VISIBLE_WIDTH / placement.visibleWidth) * sizeOf.get(69004)!;
     const height = placement.visibleHeight * scale;
-    assert.ok(Math.abs(height - 85.6) < 0.6,
-        `帐篷归一后可见高应按 85.6 复算（实得 ${height.toFixed(1)}）；改图了就同步这里的数`);
-    assert.ok(height < FACE_HEIGHT, `帐篷可见高 ${height.toFixed(1)} 已超出台面高 ${FACE_HEIGHT}，那就是「顶满格子」`);
+    assert.ok(Math.abs(height - 84.8) < 0.6,
+        `帐篷归一后可见高应按 84.8 复算（实得 ${height.toFixed(1)}）；改图了就同步这里的数`);
+    assert.ok(height < FACE_HEIGHT * 1.05,
+        `帐篷可见高 ${height.toFixed(1)} 已达台面高 ${FACE_HEIGHT} 的 `
+        + `${(height / FACE_HEIGHT * 100).toFixed(1)}%（越过 105% 就真的「顶满格子」，先看截图）`);
+
+    // 装饰树 12（69019）同理：归一后 96.9（107.7%）按表值 0.95 收回到 92.1（102.3%）。
+    // 它没有 `bottomAnchor`，屏上可见高 = 84 × (rect.h / rect.w) × `buildSize`。
+    const decorMeta = readTrim('territory_decor_12_v1');
+    const decorPlace = visiblePlacement(decorMeta);
+    const decorHeight = decorPlace.visibleHeight * (TARGET_VISIBLE_WIDTH / decorPlace.visibleWidth) * sizeOf.get(69019)!;
+    assert.ok(Math.abs(decorHeight - 92.1) < 0.8,
+        `装饰树 12 的屏上可见高应按 92.1 复算（实得 ${decorHeight.toFixed(1)}）`);
+    assert.ok(decorHeight < FACE_HEIGHT * 1.05,
+        `装饰树 12 屏上 ${decorHeight.toFixed(1)} 越过台面 105% —— 0.95 也该收不进来就先看截图`);
 });

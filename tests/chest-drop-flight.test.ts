@@ -320,7 +320,7 @@ function createPageHarness() {
             }
             dispose(): void {}
         } };
-        if (name === './MainHudIntro') return { playMainHudIntro: () => false, prepareMainHudIntro: () => false };
+        if (name === './MainHudIntro') return { MainHudIntroPlayer: class {} };
         // 入口金光特效（第 147 批）与摇晃同源起停；本条只验掉落飞行，给一个只记开关的桩
         // —— 但必须存在：`renderChests` 每次刷新都会走到它。
         if (name === './ChestEntryFx') return { ChestEntryFx: class {
@@ -369,6 +369,7 @@ function createPageHarness() {
             chestEntryUnlocked: true,
             startButton: { active: false },
             chestBar: { render() {}, setOpen() {} },
+            hudIntro: { prepare() {}, play() {} },
             schedule() {}, unschedule() {},
         });
         instance.setDropFxHost(mainRoot);

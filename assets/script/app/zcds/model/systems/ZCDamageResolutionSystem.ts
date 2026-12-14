@@ -7,6 +7,7 @@ import { zcHexTopEdgeToward } from '../ZCHexTopGeometry';
 import type { IZCWallSkills } from '../ZCMatchConfig';
 import type { IZCStructureDamageSource } from './ZCAttackResolutionSystem';
 import type { ZCOwner } from '../ZCMapConfig';
+import type { ZCDeckBonuses } from '../ZCCombatCatalog';
 import { ZCCombatSystem } from './ZCCombatSystem';
 import type { IZCModelServices } from './ZCModelServices';
 import type { ZCUnitRegistry } from './ZCUnitRegistry';
@@ -21,6 +22,8 @@ export interface IZCDamageResolutionContext extends Pick<IZCModelServices, 'stat
     readonly rules?: Readonly<ZCRuntimeRules>;
     /** 闪避和城墙反伤共用对局随机源，缺省时不抽签。*/
     readonly random?: () => number;
+    /** 受伤方的羁绊加成（坦克「受到伤害-12%」走 `damageTakenMultiplier`）；缺省不减伤。*/
+    readonly bonuses?: (owner: ZCOwner) => ZCDeckBonuses;
     onCaptainDeath?(unit: ZCUnitState): void;
 }
 
@@ -49,7 +52,13 @@ export class ZCDamageResolutionSystem {
         }
         // 两个减免口径相加后统一乘：damageTakenPct 全伤害，damageTakenRangedPct 仅远程。
         const rangedReduce = source.ranged ? (takenMods.damageTakenRangedPct ?? 0) : 0;
-        let scaledDamage = damage * Math.max(0, 1 + ((takenMods.damageTakenPct ?? 0) + rangedReduce) / 100);
+        // 羁绊减伤（坦克档位）与状态减免各乘各的：状态是百分点，羁绊是倍率（1 - 0.12）。
+        //  只对**单位来源**的伤害生效：神器 / 建筑是系统技能，数值走全局配置，
+        //  不该被某个席位的编队羁绊改写（否则跨阵营的全局技能会随卡组浮动）。
+        const bondTaken = source.kind === ZCDamageSourceKind.Unit
+            ? Math.max(0, context.bonuses?.(target.owner)?.damageTakenMultiplier ?? 1)
+            : 1;
+        let scaledDamage = damage * Math.max(0, 1 + ((takenMods.damageTakenPct ?? 0) + rangedReduce) / 100) * bondTaken;
         const absorbed = Math.min(target.shield ?? 0, scaledDamage);
         if (absorbed > 0) {
             target.shield = Math.max(0, (target.shield ?? 0) - absorbed);

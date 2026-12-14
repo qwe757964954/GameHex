@@ -58,7 +58,7 @@ import type { ZCBattlePresentationEvents, ZCCaptainRespawn, ZCGameRenderFrame } 
 import { ZCUnitView } from './ZCUnitView';
 import { ZCSlowFootprintFx } from './ZCSlowFootprintFx';
 import { ZCUnitRenderInterpolator } from './ZCUnitRenderInterpolator';
-import { zcBuildingArt, buildTerritoryBoundaryMasks, mapToViewX, mapToViewY, portalFlightProgress, portalFlightLift, spawnBaseConfirmPoint, territoryTintOwner, zcClaimableTileHighlightAlpha, zcCombatEffectEntered, zcNeutralHintPulse, ZC_TAMED_SPAWN_FX_SCALE, ZC_VICTORY_SWEEP_PULSE_LEVELS, type ZCDecorPlacement } from './ZCGameViewUtil';
+import { zcBuildingArt, buildTerritoryBoundaryMasks, mapToViewX, mapToViewY, portalFlightProgress, portalFlightLift, spawnBaseConfirmPoint, territoryTintOwner, zcClaimableTileHighlightAlpha, zcIsClaimableTile, zcCombatEffectEntered, zcNeutralHintPulse, ZC_TAMED_SPAWN_FX_SCALE, ZC_VICTORY_SWEEP_PULSE_LEVELS, type ZCDecorPlacement } from './ZCGameViewUtil';
 import {
     appendHexOutlineSegments,
     appendHexPulseOutlineSegments,
@@ -357,6 +357,13 @@ export class ZCGameRenderWorld {
      */
     private static readonly CLAIMABLE_TILE_GLOW_STYLE = { lineWidth: 5, color: new Color(255, 255, 255, 64) };
     private static readonly CLAIMABLE_TILE_CORE_STYLE = { lineWidth: 2.5, color: new Color(255, 255, 255, 255) };
+    /**
+     * 教学白边画布在「最外圈格心」之外还要多留的像素。
+     *
+     * `Graphics` 的 `UIRenderer` 按节点尺寸算包围盒，超出就被裁掉。一格半宽 61.5 + 5px 光晕 ≈ 67，
+     * 留 96 够用且不会把画布撑得离谱。
+     */
+    private static readonly CLAIMABLE_TILE_CANVAS_PAD = 96;
 
     /** 触发传说卡出场横幅的品级。`rarityRank` 把 `gold` 排到档位 4（`rarityNameOfTier(4)` 叫「传说」）， 也是设计稿那四组横幅上写死的「传说卡牌」。 */
     private static readonly LEGEND_BANNER_TIER = 4;
@@ -618,17 +625,17 @@ export class ZCGameRenderWorld {
      * 新手引导 4-4「点击地块抽取卡牌」的全盘白边：独立画布 + 独立 `UIOpacity`。
      *
      * 为什么不跟 `ZCHintOutline` 共用一块画布：金矿提示（开局）与这一步可能同时在场，
-     * 而那块画布的位置要跟着「唯一目标格心」走；这里要同时套住七八个格心 ⇒ 画布固定在
+     * 而那块画布的位置要跟着「唯一目标格心」走；这里要同时套住全盘几十个格心 ⇒ 画布固定在
      * 棋盘原点上、直接按棋盘局部坐标画（与共享轮廓同一套 `mapToViewX/Y`）。
      */
     private claimableTileHighlightNode: Node | null = null;
     private claimableTileHighlightGraphics: Graphics | null = null;
     private claimableTileHighlightOpacity: UIOpacity | null = null;
-    /** 是否处于「全盘可占领格呼吸」状态（由引导步 4-4 驱动，见 `setClaimableTileHighlight`）。*/
+    /** 是否处于「全盘空地呼吸」状态（由引导步 4-4 驱动，见 `setClaimableTileHighlight`）。*/
     private claimableTileHighlightOn = false;
     /** 呼吸起点（真实毫秒）。对局时钟在 4-3 / 4-4 冻结，不能拿 `elapsedSeconds` 当时基。*/
     private claimableTileHighlightStartedAt = 0;
-    /** 本帧可占领格的棋盘局部坐标（扁平 `[x, y, ...]`），缓冲复用，`update` 路径不分配。*/
+    /** 本帧要圈的空地格心棋盘局部坐标（扁平 `[x, y, ...]`），缓冲复用，`update` 路径不分配。*/
     private readonly claimableTilePoints: number[] = [];
     /** 上一次真正画进画布的坐标；集合与坐标都没变就不重画几何。*/
     private readonly claimableTileDrawnPoints: number[] = [];
@@ -1332,8 +1339,10 @@ export class ZCGameRenderWorld {
     }
 
     /**
-     * 开 / 关「全盘可占领地块」白边呼吸（新手引导 4-4「点击地块抽取卡牌，占领全部地块的玩家获胜」）。
+     * 开 / 关「全盘空地」白边呼吸（新手引导 4-4「点击地块抽取卡牌，占领全部地块的玩家获胜」）。
      *
+     * 圈哪些格见 `zcIsClaimableTile`：**还没归属的空地**，与「我方现在能不能点」（`canDevelop`）无关
+     * （用户 12-11 定案：按 canDevelop 只圈得出主城门口一两格，现场读成「没亮」）。
      * 幂等：重复开不重置呼吸相位（4-3 → 4-4 那一拍重进会闪一下），重复关不重复清画布。
      * 判据由 `ZCBattleRuntimeController` 按引导步给（见 `GUIDE_CLAIMABLE_HIGHLIGHT_STEPS`）。
      */
@@ -1371,10 +1380,12 @@ export class ZCGameRenderWorld {
         const points = this.claimableTilePoints;
         points.length = 0;
         for (const config of frame.mapConfig.hexes) {
-            if (!config.playable) continue;
             const hex = frame.hexesById.get(config.id);
-            // `canDevelop` = 本帧玩家真能点开的那几格，与点击链同源（`canPlayerDevelop`）。
-            if (!hex || !hex.canDevelop) continue;
+            if (!hex) continue;
+            // 全盘空地一起圈（用户 2026-12-11 定案「所有可占据地块」）；判据见 `zcIsClaimableTile`
+            // —— 与「我方现在能不能点」（`canDevelop`）无关，否则只剩自家门口两三格。
+            // 直接传 `hex.state`：每帧几百次调用，不在这里造临时对象（`update` 路径零分配）。
+            if (!zcIsClaimableTile(config.playable, hex.state)) continue;
             points.push(mapToViewX(config.x), mapToViewY(config.y));
         }
 
@@ -1387,6 +1398,7 @@ export class ZCGameRenderWorld {
         }
         if (!same) {
             this.strokeClaimableTileHighlight(points);
+            this.fitClaimableTileCanvas(points);
             drawn.length = 0;
             for (let i = 0; i < points.length; i += 1) drawn.push(points[i]);
         }
@@ -1396,6 +1408,31 @@ export class ZCGameRenderWorld {
         opacity.opacity = Math.round(255 * zcClaimableTileHighlightAlpha(elapsed));
         graphics.enabled = points.length > 0;
         node.active = true;
+    }
+
+    /**
+     * 画布按本帧要圈的格心收口（`Graphics` 按节点尺寸算包围盒，撑小了整片白边会被裁边）。
+     *
+     * 必须有：`HexLayer` 在 prefab 上是 1×1（尺寸由整盘布局现算，不是它），`ensure` 只能兜底 1024；
+     * 而 13 列新手图的半宽约 615、半高约 540 —— 只圈主城门口那几格时看不出问题，改成「全盘空地」
+     * 之后四边和四角一定会被切。节点留在棋盘原点，尺寸按「最大绝对坐标 × 2 + 两倍 padding」算。
+     */
+    private fitClaimableTileCanvas(points: ReadonlyArray<number>): void {
+        const node = this.claimableTileHighlightNode;
+        const transform = node && node.isValid ? node.getComponent(UITransform) : null;
+        if (!transform || points.length < 2) return;
+        let maxX = 0;
+        let maxY = 0;
+        for (let i = 0; i < points.length; i += 2) {
+            maxX = Math.max(maxX, Math.abs(points[i]));
+            maxY = Math.max(maxY, Math.abs(points[i + 1]));
+        }
+        const pad = ZCGameRenderWorld.CLAIMABLE_TILE_CANVAS_PAD;
+        const width = Math.max(1024, maxX * 2 + pad * 2);
+        const height = Math.max(1024, maxY * 2 + pad * 2);
+        const size = transform.contentSize;
+        if (size.width === width && size.height === height) return;
+        transform.setContentSize(width, height);
     }
 
     /** 把一组格心画成白边（外层淡光 + 内层 2.5px 实白），共用 `ZCOutlineLayer` 的六边形口径。*/

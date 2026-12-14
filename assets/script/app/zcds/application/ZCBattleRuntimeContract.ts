@@ -88,6 +88,7 @@ export interface IZCBattleView {
      * 1-1 战场教学的 `4-4`：把全盘**可占领**的地块一起套白色呼吸边（点地块抽卡的教学）。
      *
      * 可选：纯表现，用例夹具与未接 UI 的入口不必实现；实现方是 `ZCGameRenderWorld.setClaimableTileHighlight`。
+     * 开 / 关跟着引导步 `4-4` 走：台词只有一句 ⇒ 点掉它转 `4-5` 的那一拍同步收。
      */
     setClaimableTileHighlight?(on: boolean): void;
     /** 点击兵营：在战斗 HUD 左上角展开兵营信息（数据由模型层装配）。*/

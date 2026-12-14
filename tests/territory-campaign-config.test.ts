@@ -212,6 +212,39 @@ test('campaign checks row fields before joining the tables', () => {
     );
 });
 
+test('排位 NPC 8001 通过配表校验，但不进入领地匹配或塔防卡组', () => {
+    const rankTeam = rows('npcTeam').find((team) => team.npcTeamId === 8001);
+    assert.ok(rankTeam);
+    assert.equal(rankTeam.npcTeamType, 4);
+    assert.deepEqual(rankTeam.npcTeamMatch, [1001, 1001]);
+    assert.ok(rows('rankGrade').some((grade) => grade.gradeId === 1001));
+
+    const campaign = buildTerritoryCampaign([
+        levelRow({ levelId: 1001, levelMod: 1, chapterStage: 1 }),
+        levelRow({ levelId: 1002, levelMod: 2, chapterStage: 2, extraCards: { enemy: 8001 } }),
+    ], [], [rankTeam], rows('pvpCard'), 9);
+    assert.equal(campaign.stages.length, 2);
+    for (const stage of campaign.stages) {
+        assert.deepEqual(stage.enemyTeamIds, []);
+        assert.deepEqual(stage.enemyTeamCardIds, []);
+    }
+});
+
+test('排位 NPC 仍校验卡组，未知或非整数的队伍类型仍报错', () => {
+    const rankTeam = rows('npcTeam').find((team) => team.npcTeamId === 8001);
+    assert.ok(rankTeam);
+    assert.throws(
+        () => buildTerritoryCampaign([], [], [{ ...rankTeam, npcCard: {} }], [], 9),
+        /npcTeam\(npcTeamId=8001\)\.npcCard/,
+    );
+    for (const npcTeamType of [0, 5, '4', 4.5]) {
+        assert.throws(
+            () => buildTerritoryCampaign([], [], [{ ...rankTeam, npcTeamType }], [], 9),
+            /npcTeam\(npcTeamId=8001\)\.npcTeamType/,
+        );
+    }
+});
+
 test('campaign reads NPC cards, enabled flags and wave rates from published rows', () => {
     const cards = rows('pvpCard');
     const waves = rows('defenceModWave');
@@ -222,10 +255,13 @@ test('campaign reads NPC cards, enabled flags and wave rates from published rows
     assert.equal(campaign.playerCardCount, cards.filter((card) => card.enabled === 1).length);
     const match = campaign.stages.find((stage) => stage.levelId === 10001);
     assert.ok(match?.enemyTeamCardIds[0]?.length);
+    assert.deepEqual(match.enemyTeamIds, [2001]);
+    assert.deepEqual(campaign.stages.find((stage) => stage.levelId === 20001)?.enemyTeamIds, [3001]);
     assert.equal(match.hpRate, 1);
     assert.equal(match.attackRate, 1);
     const defence = campaign.stages.find((stage) => stage.levelId === 10005);
     assert.ok(defence?.waves.length);
+    assert.deepEqual(defence.enemyTeamIds, [1001]);
     const raw = waves.find((wave) => wave.startId === 1001 && wave.waveId === defence.waves[0].waveId);
     assert.ok(raw);
     assert.equal(defence.waves[0].hpRate, raw.hpRate);

@@ -55,7 +55,7 @@ import { resolveQuickFindGate } from './QuickFindGate';
 import { requestGuideEventStep, reportGuideComplete } from '../guide/application/GuideEvents';
 import { CHEST_GUIDE_DIALOGS, CHEST_GUIDE_START_DELAY_SECONDS } from './ChestGuideConfig';
 import { EMPTY_ENTRANCE_PLAYER_STATE, type EntrancePlayerState, type EntranceVisibleRow } from './MainEntranceVisible';
-import { prepareMainHudIntro, playMainHudIntro } from './MainHudIntro';
+import { MainHudIntroPlayer } from './MainHudIntro';
 
 import { OPEN_TABLE } from '../../core/config/TableNames';
 const { ccclass, property } = _decorator;
@@ -167,6 +167,9 @@ export class MainPage extends Component {
 
     @property({ type: MainTaskEntry, tooltip: 'BottomHud/MainTaskEntry 组件：提供任务入口视口边界变换' })
     mainTaskEntryView: MainTaskEntry = null!;
+
+    @property({ type: MainHudIntroPlayer, tooltip: 'ArenaRoot 的入场播放器（模块 / 透明度 / Widget 全绑在 prefab）' })
+    hudIntro: MainHudIntroPlayer = null!;
 
     @property({ type: [UIOpacity], tooltip: '进战斗过场向左推出的 HUD UIOpacity（PlayerCard / LeftList）' })
     battleIntroLeftOpacities: UIOpacity[] = [];
@@ -375,8 +378,8 @@ export class MainPage extends Component {
         // 没有宿主（测试桩 / 预览）当场播完。等到就绪才摆会把已静止的 HUD 推开再缓回，画面跳一下。
         // 不要用 `scheduleOnce`：纯逻辑夹具里没有调度能力。
         this.hudIntroInitialized = true;
-        if (this.hasTerritoryMap && !this.territoryPresented) prepareMainHudIntro(this.node);
-        else playMainHudIntro(this.node);
+        if (this.hasTerritoryMap && !this.territoryPresented) this.hudIntro.prepare();
+        else this.hudIntro.play();
     }
 
     onEnable(): void {
@@ -856,7 +859,7 @@ export class MainPage extends Component {
     private onTerritoryPresented(): void {
         if (!this.territoryMap) return;
         this.territoryPresented = true;
-        if (this.hudIntroInitialized) playMainHudIntro(this.node);
+        if (this.hudIntroInitialized) this.hudIntro.play();
     }
 
     private onTerritoryRender(event: ITerritoryRenderEvent): void {

@@ -4,15 +4,16 @@
  * 用户 2026-12-04：「新手引导结束，UI 适配会偏高」（截图红框：任务入口 / 宝箱 / 「世界」闲聊条
  * 整条悬在七格导航栏上方一大截，中间是一段空地图）。
  *
- * 根因是一处**尺寸时序**：
- *   · `BottomHud` 的 `Widget` 是 `ON_WINDOW_RESIZE` —— 只在 `onEnable` 与画布尺寸变化时算一次；
- *   · `ArenaRoot` 的 `Widget` 是 `ALWAYS` —— 要到第一帧 `update()` 才把 prefab 的设计高 1280
- *     撑到实际可见高（720×1598 的手机上差 318）；
- *   · 于是底栏按「1280 的底边」落位后再也不动，长屏上永远高 (可见高 − 1280) / 2 = 159px。
+ * 根因是一处**尺寸时序**（2026-12-11 按 Creator 3.8.8 的 `Widget` 源码复核了枚举值）：
+ *   · `ArenaRoot` 的 `Widget` 是 `ON_WINDOW_RESIZE`（=2）：画布尺寸变化时把设计高 1280
+ *     撑到实际可见高（720×1598 的手机上差 318），但**不跟父节点尺寸走**；
+ *   · `BottomHud` / `TopHud` 是 `ALWAYS`（=1）：父节点尺寸一变，引擎每帧重排就自己跟上了；
+ *   · `EntranceLayer` / `OSRankEntry` / `BeginGame` / `ChestBar` 也是 `ON_WINDOW_RESIZE`，
+ *     根被撑高时它们还停在 1280 的坐标系里（长屏底边差 (可见高 − 1280) / 2 = 159px）。
  *
  * 钉住两件事：
- *   1. **行为**：根节点尺寸变化后再对齐一次，底栏落到按当前可见高算出来的底边；
- *   2. **前提**：prefab 里 `ArenaRoot` 撑满、`BottomHud` 是底对齐 + `ON_WINDOW_RESIZE`
+ *   1. **行为**：根节点尺寸变化后补一次对齐，`ON_WINDOW_RESIZE` 的子模块落到按新尺寸算出的位置；
+ *   2. **前提**：prefab 里 `ArenaRoot` = `ON_WINDOW_RESIZE`(2)、`BottomHud` = `ALWAYS`(1) 且底对齐
  *      —— 任何一条变了，这段补对齐就该重新评估。
  */
 
@@ -182,7 +183,7 @@ test('适配：根节点撑到可见高后，底栏重新对齐到底边（不�
     layout.onEnable();
     assert.equal(bottomHud.position.y, -510, '按设计高 1280 落位＝−510（prefab 里的值）');
 
-    // 第一帧 update：`ArenaRoot` 的 ALWAYS 把 1280 撑到可见高 1598。
+    // 第一帧 update：`ArenaRoot` 的 Widget（ON_WINDOW_RESIZE）把 1280 撑到可见高 1598。
     root.height = visible.height;
     layout.viewport.height = visible.height;
     // 🔴 这一发就是本次修复：根节点尺寸变化 ⇒ 底部挂件跟着换底边。
@@ -215,7 +216,7 @@ test('适配：只碰直接子节点的 Widget，子节点没有 Widget 就跳�
 
 // ---------------------------------------------------------------- 2. 前提
 
-test('前提：ArenaRoot 撑满、BottomHud 底对齐且只在窗口变化时对齐', () => {
+test('前提：ArenaRoot 是 ON_WINDOW_RESIZE、BottomHud 是 ALWAYS 且底对齐', () => {
     const prefab = JSON.parse(readFileSync(assetPath('ui/main/ArenaRoot.prefab'), 'utf8')) as Array<Record<string, any>>;
     const indexOfNode = (name: string): number => {
         const index = prefab.findIndex((entry) => entry.__type__ === 'cc.Node' && entry._name === name);
@@ -231,11 +232,12 @@ test('前提：ArenaRoot 撑满、BottomHud 底对齐且只在窗口变化时对
         assert.fail(`${node._name} 上没有 cc.Widget`);
     };
 
+    // 枚举值以 Creator 3.8.8 `cocos/ui/widget.ts` 的 `AlignMode` 为准：ONCE=0、ALWAYS=1、ON_WINDOW_RESIZE=2。
     const rootWidget = widgetOf(indexOfNode('ArenaRoot'));
-    assert.equal(rootWidget._alignMode, 2, 'ArenaRoot 必须是 ALWAYS：它就是「撑到可见高」的那个');
+    assert.equal(rootWidget._alignMode, 2, 'ArenaRoot 是 ON_WINDOW_RESIZE：画布尺寸变化时撑到可见区');
 
     const bottomWidget = widgetOf(indexOfNode('BottomHud'));
-    assert.equal(bottomWidget._alignMode, 1, 'BottomHud 是 ON_WINDOW_RESIZE（只对齐一次）⇒ 必须靠外层补一发');
+    assert.equal(bottomWidget._alignMode, 1, 'BottomHud 是 ALWAYS：父级尺寸变化后自己跟到新底边');
     assert.equal(bottomWidget._alignFlags & 4, 4, 'BottomHud 要对齐底边');
     assert.equal(bottomWidget._bottom, 0, '底边留 0：整条 HUD 贴屏幕底，导航栏压在上面');
 });
@@ -247,8 +249,8 @@ test('前提：页面根尺寸变化时确实挂了重排（源码守卫）', ()
     const applyAt = source.indexOf('private applyLayout(');
     assert.ok(applyAt > 0);
     const applyBody = source.slice(applyAt, source.indexOf('private realignChildren('));
-    assert.match(applyBody, /this\.topHudWidget\.updateAlignment\(\);[\s\S]*this\.realignChildren\(\);/,
-        '顶栏先对齐，再统一重排子模块');
+    assert.match(applyBody, /if \(this\.topHudWidget\.enabled\) this\.topHudWidget\.updateAlignment\(\);[\s\S]*this\.realignChildren\(\);/,
+        '顶栏对齐要跳过被入场播放器接管的 Widget，再统一重排子模块');
     const realignAt = source.indexOf('private realignChildren(');
     const realignBody = source.slice(realignAt, source.indexOf('\n    }\n', realignAt));
     assert.match(realignBody, /for \(const child of this\.node\.children\)/, '只遍历直接子节点');

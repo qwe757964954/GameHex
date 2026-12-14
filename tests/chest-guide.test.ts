@@ -73,7 +73,7 @@ test('旁支步排在主链之后：主链前缀 = 已完成前缀，插在中�
     }
 });
 
-test('两组台词都在表里，说话人是卡牌系统（npc 口径）', () => {
+test('两组台词都在表里，说话人是豌豆游侠（npc 口径）', () => {
     const ids = column(DIALOG_TABLE, 'id').map(Number);
     const groups = column(DIALOG_TABLE, 'group').map(String);
     const speakers = column(DIALOG_TABLE, 'speaker').map(String);
@@ -83,7 +83,7 @@ test('两组台词都在表里，说话人是卡牌系统（npc 口径）', () =
         const at = ids.indexOf(id);
         assert.ok(at >= 0, `台词表缺 ${id}`);
         assert.equal(groups[at], group);
-        assert.equal(speakers[at], '卡牌系统');
+        assert.equal(speakers[at], '豌豆游侠');
         assert.match(contents[at], new RegExp(keyword));
     }
 });

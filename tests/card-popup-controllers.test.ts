@@ -15,6 +15,7 @@ import { CardLineupController } from '../assets/script/app/card/CardLineupContro
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { createControllerContext } from './helpers/controller-context';
 import type { ZCDeckCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import { ZCCardRarity } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import type { UpgradeHeroResult, LineupBoardData, CardLineupData } from '../assets/script/app/card/CardRepository';
 import type { FormationSaveResult } from '../assets/script/app/card/FormationService';
 import { FormationSaveOutcome } from '../assets/script/app/card/FormationModel';
@@ -406,7 +407,8 @@ test('board owns independent preset drafts, toggles and reset; foreign intents a
  * 8 张、4 个品级齐全的卡组（`isCompleteLineup` 的「完整阵容」口径）。
  * `take` 用来只取前 N 张，构造「差一张」的半成品。
  */
-const RARITIES = ['gold', 'purple', 'blue', 'green'] as const;
+/** 品级取 `ZCCardRarity` 的数值 id（pvpCard.rarity 就是数字），字符串品级永远不会命中 `isCompleteLineup`。 */
+const RARITIES = [ZCCardRarity.Gold, ZCCardRarity.Purple, ZCCardRarity.Blue, ZCCardRarity.Green] as const;
 const fullDeck = (take = 8) => Array.from({ length: take }, (_unused, index) => ({
     id: String(index + 1), name: String(index + 1), rarity: RARITIES[index % RARITIES.length],
 }) as ZCDeckCard);

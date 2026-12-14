@@ -1,7 +1,11 @@
 import { ZC_RUNTIME_CONFIG } from '../zcds/model/ZCRuntimeConfigStore';
-import { CARD_LEVEL_UP_TABLE, MINE_LEVEL_UP_TABLE, PVP_BOND_TABLE, PVP_CARD_TABLE } from '../../core/config/TableNames';
+import {
+    CARD_LEVEL_UP_TABLE, MINE_LEVEL_UP_TABLE, PVP_ATTR_MAP_TABLE, PVP_BOND_TABLE, PVP_CARD_TABLE,
+    PVP_SKILL_ATTR_MODIFIER_TABLE,
+} from '../../core/config/TableNames';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { readRefRows } from '../common/TableRead';
+import { parseZCModifierCatalogs } from '../zcds/model/ZCModifierRuntime';
 import {
     calculateDeckBonuses,
     getBondRules,
@@ -61,21 +65,34 @@ function parseDecks(rows: unknown[]): { player: ZCDeckCard[]; enemy: ZCDeckCard[
 
 /**
  * 保证卡组和羁绊规则可用，返回玩家八卡。
- * 已经注入过就直接用；没有才读 pvpCard + pvpBond。两张表都读不到就返回空数组。
+ * 已经注入过就直接用；没有才读 pvpCard + pvpBond + 羁绊修改器。
+ * 表读不到就返回空数组。
  */
 export async function ensureLineupDecks(): Promise<readonly ZCDeckCard[]> {
     if (getPlayerDeck().length > 0) return getPlayerDeck();
 
     const revision = ZC_RUNTIME_CONFIG.revision;
-    const [cardRows, bondRows] = await Promise.all([readRows(PVP_CARD_TABLE), readRows(PVP_BOND_TABLE)]);
+    const [cardRows, bondRows, modifierRows, attrRows] = await Promise.all([
+        readRows(PVP_CARD_TABLE),
+        readRows(PVP_BOND_TABLE),
+        readRows(PVP_SKILL_ATTR_MODIFIER_TABLE),
+        readRows(PVP_ATTR_MAP_TABLE),
+    ]);
     if (ZC_RUNTIME_CONFIG.revision !== revision) return getPlayerDeck();
     const { player, enemy } = parseDecks(cardRows);
     if (player.length === 0) {
         console.warn('[CardLineupDecks] pvpCard 未读到启用卡牌，页面将保持占位外观');
         return [];
     }
-    ZC_RUNTIME_CONFIG.updateCatalogs({ playerDeck: player, enemyDeck: enemy,
-        bonds: getBondRules().length === 0 && bondRows.length > 0 ? parseBondRules(bondRows) : getBondRules() });
+    ZC_RUNTIME_CONFIG.updateCatalogs({
+        playerDeck: player,
+        enemyDeck: enemy,
+        bonds: getBondRules().length === 0 && bondRows.length > 0 ? parseBondRules(bondRows) : getBondRules(),
+        //  羁绊效果挂在「J-技能表 / 修改器」上：这张表和词条映射不一起灌进来，
+        //  `currentDeckBonuses` 会找不到 `modifierId` 指向的行而抛错。
+        modifierCatalogs: parseZCModifierCatalogs(modifierRows, [],
+            { pvpAttrMap: attrRows as ReadonlyArray<Record<string, unknown>> }),
+    });
     return player;
 }
 

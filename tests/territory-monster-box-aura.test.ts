@@ -392,7 +392,6 @@ function renderPatrol(options: IPatrolRenderOptions = {}): Record<string, unknow
     };
     const art = options.art ?? {
         patrolChestFrames: new Map([1, 2, 3, 4].map(lv => [lv, `closed-L${lv}`])),
-        patrolChestOpenFrames: new Map([1, 2, 3, 4].map(lv => [lv, `open-L${lv}`])),
         patrolChestIconScale: 0.82,
         patrolChestAuras: new Map([['lv3', 'aura-purple'], ['lv4', 'aura-gold']]),
     };
@@ -420,8 +419,9 @@ function renderPatrol(options: IPatrolRenderOptions = {}): Record<string, unknow
 test('地图·表现：3 级给紫、4 级给金，2 级与快照没到一律不给', () => {
     assert.equal(renderPatrol({ lv: 3 }).auraPrefab, 'aura-purple');
     assert.equal(renderPatrol({ lv: 4 }).auraPrefab, 'aura-gold');
-    assert.equal(renderPatrol({ lv: 3, passed: true }).auraPrefab, 'aura-purple',
-        '本片通过只换开盖图，档位不变 ⇒ 光环也不变');
+    // 186g：通过后模型整张撤掉 ⇒ 光环跟着收（不然就剩一圈紫光套在空地上）。
+    // 「不挂」在渲染结果里是 `undefined`（可选字段），不是 `null` —— 与光圈为 null 同义。
+    assert.equal(renderPatrol({ lv: 3, passed: true }).auraPrefab ?? null, null);
     assert.equal(renderPatrol({ lv: 2 }).auraPrefab, null, '2 级不该有光环');
     assert.equal(renderPatrol({ lv: 1 }).auraPrefab, null);
     assert.equal(renderPatrol({}).auraPrefab, null,
@@ -437,7 +437,6 @@ test('地图·表现：光环只给锚点格，兄弟格与「表里没这一档
     // 预制体加载失败 / 老夹具不传表 ⇒ 只少一层光，图标与交互照旧。
     const noAura = {
         patrolChestFrames: new Map([1, 2, 3, 4].map(lv => [lv, `closed-L${lv}`])),
-        patrolChestOpenFrames: new Map([1, 2, 3, 4].map(lv => [lv, `open-L${lv}`])),
         patrolChestIconScale: 0.82,
     };
     assert.equal(auraOf({ lv: 4, art: noAura }), null);
@@ -654,26 +653,28 @@ test('★★素材：光环可见范围并集 = 模型里的 274×308（紫 / �
     }
 });
 
-test('★★素材：八张宝箱图共用同一条可见底边 / 左右沿（开盖只往上长 ⇒ 箱底是稳锚点）', () => {
-    const names = [1, 2, 3, 4].flatMap((lv) => [
-        `territory_monsterBox_L${lv}.png`,
-        `territory_monsterBoxOpen_L${lv}.png`,
-    ]);
+test('★★素材：四档闭合共用同一条可见底边 / 左右沿（换等级时箱底不动）', () => {
+    // 🔴 2026-12-11 第 186g 批起地图只用闭合版：开盖图 `...Open_L*` 不再加载，
+    // 通过后整张撤掉，所以「闭合 ↔ 开盖共用底边」那条规格随之作废；
+    // 仍然要守的是 **四档之间** 对齐 —— 服务端快照换档（1→4）时箱子不许跳。
+    const left = 45;
+    const right = 169;
     const bottoms = new Set<number>();
-    for (const name of names) {
+    for (const lv of [1, 2, 3, 4]) {
+        const name = `territory_monsterBox_L${lv}.png`;
         const box = readPngAlphaBox(`${CHEST_ART_DIR}/${name}`, VISIBLE_ALPHA);
         assert.equal(box.width, 212, `${name} 画布不是 212（Icon 里铺满 128 的前提）`);
-        assert.equal(box.left, 41, `${name} 左沿变了：光环的横向对齐会跟着偏`);
-        assert.equal(box.right, 173, `${name} 右沿变了`);
+        assert.equal(box.left, left, `${name} 左沿变了：光环的横向对齐会跟着偏`);
+        assert.equal(box.right, right, `${name} 右沿变了`);
         bottoms.add(box.bottom);
     }
-    assert.equal(bottoms.size, 1, `八张图的可见底边不一致：${[...bottoms].join(' / ')}`);
+    assert.equal(bottoms.size, 1, `四档的可见底边不一致：${[...bottoms].join(' / ')}`);
 
     // 底边 / 中心换算成「÷ Icon 边长」的比例，与模型常量对表（容差 0.1px @128）。
     const [bottom] = [...bottoms];
     const half = 212 / 2;
     const localBottom = (bottom - half) * (128 / 212);
-    const localCenterX = ((41 + 173) / 2 - half) * (128 / 212);
+    const localCenterX = ((left + right) / 2 - half) * (128 / 212);
     assert.ok(Math.abs(localBottom / 128 - TERRITORY_MONSTER_BOX_AURA.chestBottomRatio) * 128 <= 0.1,
         `箱底比例不符：实测 ${(localBottom / 128).toFixed(5)}，常量 ${TERRITORY_MONSTER_BOX_AURA.chestBottomRatio.toFixed(5)}`);
     assert.ok(Math.abs(localCenterX / 128 - TERRITORY_MONSTER_BOX_AURA.chestCenterXRatio) * 128 <= 0.1,

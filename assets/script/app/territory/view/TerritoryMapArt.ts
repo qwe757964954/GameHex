@@ -50,11 +50,18 @@ export interface ITerritoryMapArt {
     readonly chestBubbleFrame?: SpriteFrame | null;
     readonly decorationBubbleFrame?: SpriteFrame | null;
     readonly buildFrames?: ReadonlyMap<number, SpriteFrame | null>;
+    /**
+     * 「未通过」那张建筑图（`buildId → 帧`，目前只有 `69004` 据点帐篷的暗版）。
+     *
+     * 与 {@link buildFrames} 同键同形，两态外观的**未通过**一档；查不到就退回 {@link buildFrames}。
+     * 判据只有一条：这一格的关卡**还没通过**（`station.areaPassed === false`）。
+     * 两张图同尺寸同可见框 ⇒ 换图不动几何（抬升 / 倍率 / 气泡锚点全照旧）。
+     */
+    readonly buildBeforeFrames?: ReadonlyMap<number, SpriteFrame | null>;
     readonly buildScales?: ReadonlyMap<number, number>;
     readonly seriesBuildings?: ReadonlyMap<number, Prefab>;
     readonly buildBubbles?: ReadonlyMap<number, string>;
     readonly patrolChestFrames?: ReadonlyMap<number, SpriteFrame | null>;
-    readonly patrolChestOpenFrames?: ReadonlyMap<number, SpriteFrame | null>;
     readonly patrolChestIconScale?: number;
     readonly patrolChestAuras?: ReadonlyMap<TerritoryMonsterBoxAuraKey, Prefab>;
     /**

@@ -24,6 +24,7 @@ import * as Catalog from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { isHqCard, parseCardCatalogRow } from '../assets/script/app/zcds/model/ZCPvpTableParser';
 import * as RuntimeConfig from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import * as TableRead from '../assets/script/app/common/TableRead';
+import * as ModifierRuntime from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import { resolveSelectedDeck } from '../assets/script/app/card/LineupPresets';
 
 /** 真表：`assets/remoteRef/pvpCard.json`（列存 `{k,v}`）。 */
@@ -43,7 +44,13 @@ type Decks = {
 /** 把真实模块跑起来：`RefUtil` 换成喂真表的桩，`TableRead` 用真实模块。 */
 function loadDecksModule(): { module: Decks; warnings: unknown[][] } {
     const warnings: unknown[][] = [];
-    const rows = { pvpCard: readRows('pvpCard'), pvpBond: readRows('pvpBond') } as Record<string, unknown[]>;
+    const rows = {
+        pvpCard: readRows('pvpCard'),
+        pvpBond: readRows('pvpBond'),
+        //  羁绊效果挂在修改器表上，`ensureLineupDecks` 会把这两张一起灌进快照。
+        skillAttrModifier: readRows('skillAttrModifier'),
+        pvpAttrMap: readRows('pvpAttrMap'),
+    } as Record<string, unknown[]>;
 
     const { exports, unresolved } = loadTsModule<Decks>('assets/script/app/card/CardLineupDecks.ts', {
         modules: {
@@ -52,9 +59,11 @@ function loadDecksModule(): { module: Decks; warnings: unknown[][] } {
             '/ZCRuntimeConfigStore': { ZC_RUNTIME_CONFIG },
             '/ZCCombatCatalog': Catalog,
             '/ZCGameRuntimeConfig': RuntimeConfig,
+            '/ZCModifierRuntime': ModifierRuntime,
             '/TableNames': {
                 CARD_LEVEL_UP_TABLE: 'cardLevelUp', MINE_LEVEL_UP_TABLE: 'mineLevelUp',
                 PVP_CARD_TABLE: 'pvpCard', PVP_BOND_TABLE: 'pvpBond',
+                PVP_SKILL_ATTR_MODIFIER_TABLE: 'skillAttrModifier', PVP_ATTR_MAP_TABLE: 'pvpAttrMap',
             },
         },
         globals: { console: { log() {}, warn: (...args: unknown[]) => { warnings.push(args); } } },

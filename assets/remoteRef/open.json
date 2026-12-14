@@ -73,4 +73,4 @@
 {"refId":709,"belond":0,"order":0,"resShowType":[10,7],"url":"FeatureDungeonWall","type":3,"icon":"","tipShow":"暂未开放","preResId":5,"name":"城墙副本","RDExpr":"","visibleCondition":[],"condition":[{"tip":"暂未开放","type":"close"}]},
 {"refId":710,"belond":0,"order":0,"resShowType":[10,7],"url":"FeatureDungeonGold","type":3,"icon":"","tipShow":"暂未开放","preResId":5,"name":"金矿副本","RDExpr":"","visibleCondition":[],"condition":[{"tip":"暂未开放","type":"close"}]},
 {"refId":711,"belond":0,"order":0,"resShowType":[10,7],"url":"FeatureRanked","type":3,"icon":"","tipShow":"暂未开放","preResId":5,"name":"排位赛","RDExpr":"","visibleCondition":[],"condition":[{"tip":"暂未开放","type":"close"}]},
-{"refId":712,"belond":0,"order":0,"resShowType":[10,7],"type":2,"tipShow":"激活第1章第9关地块后显示","name":"章节入口","visibleCondition":[{"param":{"resId":10009},"type":"territoryLevelActivated"}],"condition":[]}]
+{"refId":712,"belond":0,"order":0,"resShowType":[10,7],"type":2,"tipShow":"通关第1章第9关后显示","name":"章节入口","visibleCondition":[{"param":{"resId":10009},"type":"territoryLevel"}],"condition":[]}]

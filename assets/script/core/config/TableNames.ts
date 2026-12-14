@@ -20,6 +20,9 @@ export const LEVEL_TABLE = 'level';
 export const LEVEL_INFO_TABLE = 'levelInfo';
 export const PVP_CARD_TABLE = 'pvpCard';
 export const PVP_BOND_TABLE = 'pvpBond';
+/** 羁绊效果本体：`pvpBond.modifierId` 指向这张表的行，`pvpAttrMap` 负责词条 → statId。*/
+export const PVP_SKILL_ATTR_MODIFIER_TABLE = 'skillAttrModifier';
+export const PVP_ATTR_MAP_TABLE = 'pvpAttrMap';
 export const PVP_SKILL_TABLE = 'pvpSkill';
 export const PVP_ARTIFACT_TABLE = 'pvpArtifact';
 export const MONSTER_TABLE = 'monster';

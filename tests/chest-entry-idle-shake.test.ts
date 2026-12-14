@@ -124,7 +124,7 @@ function createHarness() {
             async load(): Promise<string> { return 'ok'; }
             dispose(): void {}
         } };
-        if (name === './MainHudIntro') return { playMainHudIntro: () => false, prepareMainHudIntro: () => false };
+        if (name === './MainHudIntro') return { MainHudIntroPlayer: class {} };
         // 金光特效（第 147 批）在**同一个** `hinted` 上起停；本用例只关心摇晃，
         // 所以给一个只记开关的桩 —— 但必须存在，否则 `new ChestEntryFx` 会把整条渲染打断。
         if (name === './ChestEntryFx') return { ChestEntryFx: class {

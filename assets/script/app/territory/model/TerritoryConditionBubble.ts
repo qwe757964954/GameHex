@@ -66,6 +66,17 @@ export const TERRITORY_CONDITION_BUBBLE_VALUE_Y = -12;
 export const TERRITORY_CONDITION_BUBBLE_CHECK_Y = 2;
 
 /**
+ * 模型 / 角色 prefab 里**可选的**「气泡锚点」空节点名（局部 `y` = 可见顶）。
+ *
+ * BOSS 守卫从 2026-12-08 就在用这个名字（`TerritoryBossGuardView.measureTop`），
+ * 条件气泡 / 「救救我」现在也认它 ⇒ 美术把空节点挂在模型任意位置（叶子尖、帽子、
+ * 坐骑背），气泡就贴那儿，换模型不用改代码、也不用再来找一个写死的高度。
+ *
+ * 没有锚点就走实测：骨架读 artboard（`bossGuardVisibleTop`）、精灵读帧的可见高。
+ */
+export const TERRITORY_MODEL_BUBBLE_ANCHOR = 'bubbleAnchor';
+
+/**
  * 模型可见顶与气泡**底边**之间的空隙（地图像素）。
  *
  * 用户口径（2026-12-11 第 186c 批）：「气泡的位置应该在模型的上方，间隔 2px，
@@ -74,14 +85,22 @@ export const TERRITORY_CONDITION_BUBBLE_CHECK_Y = 2;
 export const TERRITORY_CONDITION_BUBBLE_MODEL_GAP_PX = 2;
 
 /**
- * 气泡中心相对**格心**的高度（地图像素）＝ 模型可见顶 + 空隙 + 气泡半高。
+ * 气泡中心相对**格面中心**（`layout.points` 的原始 `y`）的高度（地图像素）
+ * ＝ 模型可见顶 + 空隙 + 气泡半高。
+ *
+ * 🔴 **量纲只有一个**：`modelTop` 必须已经是「相对 `layout.points`」的口径
+ * （＝ `cellCenter(point)` 那个点，站点模型就画在那儿）。站点 / BOSS 视图量出来的是
+ * 「相对格心」的，得由 `TerritoryMapView.cellModelTop` 补
+ * `HEX_GRID_CONTENT_LIFT`（角色 / 卡牌视图自己补了）——
+ * 少补这一笔就是「气泡压在宝箱顶上一截」（2026-12-11 第 186h 批用户截图：
+ * `territory_monsterBox_L*` 系列恒低 12.5px，其余三档因为自己带了抬升而看着正常）。
  *
  * `modelTop` 由**站点视图实测**（`TerritoryStationView.modelTopOffset()`：BOSS 走骨架 artboard、
  * 预告格走虚影帧、普通建筑 / 宝箱走自身 `Icon` 帧的可见高），所以每格跟着自己的模型高度走，
  * 不再写死一个「84 × 0.82 / 2」的半高（那样宝箱、BOSS、建筑全被放在同一条线上，
  * 表现为有的压顶、有的悬空 —— 12-11 用户截图就是这个）。
  *
- * 拿不到模型顶（纯锁格、`modelTop = null`）时按 0 算：气泡贴格心 + 2 + 半高，
+ * 拿不到模型顶（纯锁格、`modelTop = null`）时按 0 算：气泡贴格面中心 + 2 + 半高，
  * 宁可贴近格面也不要凭空飘 40px（`setPosition(NaN)` 更糟：节点整块消失且零报错）。
  */
 export function territoryConditionBubbleLiftOf(modelTop: number | null | undefined): number {

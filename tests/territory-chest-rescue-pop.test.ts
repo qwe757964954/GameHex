@@ -96,6 +96,7 @@ interface IHeroViewLike {
     setPopSettledHandler(handler: ((cellId: number) => void) | null): void;
     step(dt: number): void;
     clear(): void;
+    modelTopOffset(cellId: number): number | null;
     readonly hasVisuals: boolean;
 }
 
@@ -168,6 +169,11 @@ function createHeroSandbox(): IHeroSandbox {
                 UITransform: FakeTransform,
             },
             '/HexGridLayout': hexLayout,
+            // 模型侧只用到锚点节点名（纯常量）：直接给字面量，别把整条气泡链拖进沙盒。
+            '/TerritoryConditionBubble': { TERRITORY_MODEL_BUBBLE_ANCHOR: 'bubbleAnchor' },
+            // 沙盒骨架没有 artboard（`FakeSkeleton` 只给 height）⇒ 真实实现会走兜底；
+            // 这里直接给兜底值 = 「原点在骨架中心」的老口径（真实 artboard 读数在 BOSS 测试里钉过）。
+            '/TerritoryBossGuardView': { bossGuardVisibleTop: (_box: unknown, _scale: number, fallback: number) => fallback },
             '/TerritoryChestRescueHero': rescueHeroModule,
             // 待机片名解析与 BOSS 守卫共用一份（`resolveIdleSkeletonClip`）。
             '/TerritoryViewUtil': territoryViewUtilModule,
@@ -273,4 +279,17 @@ test('接线：只有救援格（表里有 afterDialogId）才弹出，同组另
 test('主角落点抬升仍在格面之上（弹出动画不许改基准位置）', () => {
     assert.ok(HEX_GRID_CONTENT_LIFT > 0);
     assert.ok(HEX_GRID_FACE_HEIGHT > 0);
+});
+
+test('★★ 模型顶：主角可见顶 = 落点抬升 + 骨架半高（气泡据此躲开角色头顶）', () => {
+    const sandbox = createHeroSandbox();
+    sandbox.view.sync({ points: new Map([[387, { x: 100, y: 200 }]]) },
+        [{ cellId: 387, cardId: 1001 }], sandbox.prefabs, sandbox.sizes);
+    const top = sandbox.view.modelTopOffset(387);
+    // 沙盒骨架没有 artboard ⇒ `bossGuardVisibleTop` 走兜底 `height / 2`（见桩表注释）。
+    assert.ok(top !== null, '站了角色就必须给得出模型顶');
+    assert.ok(Math.abs((top as number) - (HEX_GRID_CONTENT_LIFT + HEX_GRID_FACE_HEIGHT * 0.8 / 2)) < 1e-9,
+        '顶 = 落点抬升 + 骨架半高，与「原点在骨架中心」的摆放逐像素一致');
+    assert.equal(sandbox.view.modelTopOffset(9), null,
+        '这一格没有角色 ⇒ null（气泡退回站点 / 卡牌那两个来源，不会凭空抬高）');
 });

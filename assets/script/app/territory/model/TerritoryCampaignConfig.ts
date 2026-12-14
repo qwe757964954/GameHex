@@ -45,9 +45,16 @@ interface TerritoryCardRow {
     unitMoveSpeed: number;
 }
 
+enum NpcTeamType {
+    ChapterMatch = 1,
+    DefenceBoss = 2,
+    OutpostMatch = 3,
+    RankMatch = 4,
+}
+
 interface TerritoryNpcTeamRow {
     npcTeamId: number;
-    npcTeamType: number;
+    npcTeamType: NpcTeamType;
     npcTeamMatch: number[];
     npcCard: Array<{ cardID: number; level: number }>;
 }
@@ -295,7 +302,9 @@ function readNpcTeam(row: Record<string, unknown>, path: string): TerritoryNpcTe
     path = `npcTeam(npcTeamId=${npcTeamId})`;
     return {
         npcTeamId,
-        npcTeamType: readConfigInteger(row.npcTeamType, `${path}.npcTeamType`, 1, 3),
+        npcTeamType: readConfigInteger(
+            row.npcTeamType, `${path}.npcTeamType`, NpcTeamType.ChapterMatch, NpcTeamType.RankMatch,
+        ),
         npcTeamMatch: (Array.isArray(row.npcTeamMatch) ? row.npcTeamMatch : []).filter(isPositiveInteger),
         npcCard: readConfigArray(row.npcCard, `${path}.npcCard`).map((value, index) => {
             const field = `${path}.npcCard[${index}]`;
@@ -375,7 +384,9 @@ export function buildTerritoryCampaign(
 } {
     const levelRows = readRows(levels, 'levelInfo', readLevel);
     const monsters = new Map(readRows(monsterCards, 'monsterCard', readCard).map((row) => [row.id, row]));
-    const npcTeams = readRows(npcTeamTable, 'npcTeam', readNpcTeam);
+    // 排位队伍按段位匹配。共享表仍逐行校验，章节匹配和塔防都只消费领地队伍。
+    const npcTeams = readRows(npcTeamTable, 'npcTeam', readNpcTeam)
+        .filter((team) => team.npcTeamType !== NpcTeamType.RankMatch);
     const teams = new Map(npcTeams.map((row) => [row.npcTeamId, row]));
     const pvpCards = readRows(playerCards, 'pvpCard', readCard);
     const pvpCardsById = new Map(pvpCards.map((row) => [row.id, row]));
@@ -440,7 +451,8 @@ export function buildTerritoryCampaign(
             const mode = row.levelMod === 2 ? 'defence' : 'match';
             const team = mode === 'match'
                 ? npcTeams
-                    .filter((team) => (team.npcTeamType === 1 || team.npcTeamType === 3)
+                    .filter((team) => (team.npcTeamType === NpcTeamType.ChapterMatch
+                        || team.npcTeamType === NpcTeamType.OutpostMatch)
                         && teamMatchesLevel(team, row.levelId))
                     .sort((a, b) => a.npcTeamId - b.npcTeamId)[0]
                 : row.bossTeamId === null ? undefined : teams.get(row.bossTeamId);

@@ -20,6 +20,9 @@ import * as territoryChestBubbleModule from '../assets/script/app/territory/mode
 import * as territoryMonsterBoxSpecModule from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
 // 序列帧建筑清单（2026-12-02，篝火 69009）：与 `TerritoryMonsterBoxSpec` 同理，给**真模块**。
 import * as territorySeriesBuildingModule from '../assets/script/app/territory/model/TerritorySeriesBuilding';
+// 关卡营地「未通过 / 已通过」两态外观白名单（纯表、零 cc）⇒ 给**真模块**：
+// 抄一份 id 会让「白名单换了建筑，用例还绿」。
+import * as territoryBuildingVariantModule from '../assets/script/app/territory/model/TerritoryBuildingVariant';
 import * as territoryBuildingLiftModule from '../assets/script/app/territory/model/TerritoryBuildingLift';
 // 装饰树「格内散落」（69010~69013）：纯模型、零 `cc` ⇒ 给**真模块**（桩里抄一份颗数/倍率等于自证）。
 import * as territoryDecorationScatterModule from '../assets/script/app/territory/model/TerritoryDecorationScatter';
@@ -367,6 +370,8 @@ test('territory art loads the existing silver icon for random conditions', async
             // 巡逻宝箱模型图的路径函数（2026-11-20）：给**真模块**，路径拼错时这一条一起红。
             if (id === '../model/TerritoryMonsterBoxSpec') return territoryMonsterBoxSpecModule;
             if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
+// 关卡营地两态外观（69004 暗版 / 亮版）：纯表 ⇒ 真模块。
+if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantModule;
             if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
             if (id === '../model/TerritoryDecorationScatter') return territoryDecorationScatterModule;
             // 巡逻宝箱 3/4 级光环的档位映射（2026-12-03）：纯函数、零 cc ⇒ 真模块。

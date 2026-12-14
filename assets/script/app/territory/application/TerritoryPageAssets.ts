@@ -16,6 +16,7 @@ import {
     territoryMonsterBoxArtPath,
 } from '../model/TerritoryMonsterBoxSpec';
 import { territorySeriesBuildingPrefabPath } from '../model/TerritorySeriesBuilding';
+import { territoryBuildingBeforeArt } from '../model/TerritoryBuildingVariant';
 import {
     BUILDING_ART_ROOT,
     COMMON_ART_ROOT,
@@ -217,6 +218,17 @@ export interface ITerritoryBattleArt {
      */
     readonly buildFrames: ReadonlyMap<number, SpriteFrame | null>;
     /**
+     * 建筑「**未通过**」时的那张图（`buildId → 帧`，与 {@link buildFrames} 同一种键）。
+     *
+     * 目前只有 `69004` 据点帐篷（关卡图标）：暗版 `territory_outpost_v1_before` 与亮版
+     * `territory_outpost_v1` **同尺寸同可见框**，所以换图不影响任何几何常量。
+     * 白名单在 `model/TerritoryBuildingVariant`；查不到就退回 {@link buildFrames}，
+     * 空表 = 所有建筑单态（与引入两态外观之前逐像素一致）。
+     *
+     * 可选字段：老夹具不写它 ⇒ 未通过的关卡也画亮版，只影响观感不影响逻辑。
+     */
+    readonly buildBeforeFrames?: ReadonlyMap<number, SpriteFrame | null>;
+    /**
      * `buildId → buildSize`，缺省 1。
      *
      * 与 buildFrames 分开存放，避免把帧字段改成对象影响现有回退逻辑；
@@ -227,15 +239,11 @@ export interface ITerritoryBattleArt {
      * 巡逻宝箱锚点格的模型图（**闭合**）：`monsterBoxLv`(1~4) →
      * `image/territory/buildings/territory_monsterBox_L{lv}`（212×212）。
      *
-     * 与 {@link patrolChestOpenFrames} 是同一角色的两个状态；等级真源是服务端快照
-     * （`ITerritoryStationState.monsterBoxLv`），快照没到（`0`）时视图按 1 档画。
+     * 等级真源是服务端快照（`ITerritoryStationState.monsterBoxLv`），快照没到（`0`）时视图按 1 档画。
+     * 🔴 本片挑战通过后**整张撤掉**（2026-12-11 第 186g 批，用户「已经打开的巡逻野怪宝箱不用保留形象」）：
+     * 原先那套 `territory_monsterBoxOpen_L{lv}` 开盖图已停用、不再加载。
      */
     readonly patrolChestFrames: ReadonlyMap<number, SpriteFrame | null>;
-    /**
-     * 巡逻宝箱锚点格的模型图（**开盖**）：本片挑战通过后换这张
-     * （`territory_monsterBoxOpen_L{lv}`，与闭合版同尺寸、同锚点）。
-     */
-    readonly patrolChestOpenFrames: ReadonlyMap<number, SpriteFrame | null>;
     /**
      * 巡逻宝箱模型图的体量倍率（{@link TERRITORY_MONSTER_BOX_ART_SCALE}）。
      *
@@ -546,7 +554,7 @@ export async function loadTerritoryBattleArt(
         // 也不知道地图上会不会出现篝火 / 木马。`MainTerritoryMap` 拿到本章状态后按实际
         // `monsterBoxLv` / `buildingId` 懒加载，避免每章常驻两档光环 + 全部序列帧。
     ]);
-    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage: frameBoss, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestFrames: patrolChestArt.frames, patrolChestOpenFrames: patrolChestArt.openFrames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE, patrolChestAuras: new Map<TerritoryMonsterBoxAuraKey, Prefab>(), seriesBuildings: new Map<number, Prefab>(), buildBubbles: buildAssets.bubbles, seaWaves, conditionBubblePrefab, conditionBubbleCheckFrame };
+    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage: frameBoss, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildBeforeFrames: buildAssets.beforeFrames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestFrames: patrolChestArt.frames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE, patrolChestAuras: new Map<TerritoryMonsterBoxAuraKey, Prefab>(), seriesBuildings: new Map<number, Prefab>(), buildBubbles: buildAssets.bubbles, seaWaves, conditionBubblePrefab, conditionBubbleCheckFrame };
 }
 
 /**
@@ -625,30 +633,27 @@ export async function loadTerritorySeriesBuilding(
 }
 
 /**
- * 巡逻宝箱锚点格的模型图（4 档 × 闭合 / 开盖）。
+ * 巡逻宝箱锚点格的模型图（4 档闭合版）。
  *
  * 单张失败只让那一档退回「不画宝箱」（`null`）——与其它建筑帧同一条降级口径：
  * 缺图不能阻断整页，也不能把锚点格画成别的东西。
+ *
+ * 🔴 只加载闭合版（2026-12-11 第 186g 批）：本片通过后模型整张撤掉，
+ * `territory_monsterBoxOpen_L{lv}` 那四张不再进内存。
  */
 async function loadPatrolChestArt(assets: AssetService): Promise<{
     frames: ReadonlyMap<number, SpriteFrame | null>;
-    openFrames: ReadonlyMap<number, SpriteFrame | null>;
 }> {
     const levels: number[] = [];
     for (let lv = TERRITORY_MONSTER_BOX_MIN_LV; lv <= TERRITORY_MONSTER_BOX_MAX_LV; lv += 1) {
         levels.push(lv);
     }
-    const [closed, open] = await Promise.all([
-        Promise.all(levels.map(lv => loadFrame(assets, territoryMonsterBoxArtPath(lv)))),
-        Promise.all(levels.map(lv => loadFrame(assets, territoryMonsterBoxArtPath(lv, true)))),
-    ]);
+    const closed = await Promise.all(levels.map(lv => loadFrame(assets, territoryMonsterBoxArtPath(lv))));
     const frames = new Map<number, SpriteFrame | null>();
-    const openFrames = new Map<number, SpriteFrame | null>();
     for (let i = 0; i < levels.length; i += 1) {
         frames.set(levels[i], closed[i]);
-        openFrames.set(levels[i], open[i]);
     }
-    return { frames, openFrames };
+    return { frames };
 }
 
 /**
@@ -666,11 +671,15 @@ async function loadPatrolChestArt(assets: AssetService): Promise<{
  */
 async function loadBuildAssets(assets: AssetService): Promise<{
     frames: ReadonlyMap<number, SpriteFrame | null>;
+    beforeFrames: ReadonlyMap<number, SpriteFrame | null>;
     scales: ReadonlyMap<number, number>;
     bubbles: ReadonlyMap<number, string>;
 }> {
     const table = await loadTerritoryBuildTable();
     const frames = new Map<number, SpriteFrame | null>();
+    // 「未通过」那张（目前只有 69004 据点帐篷）：白名单在 `model/TerritoryBuildingVariant`，
+    // 没登记的建筑不进这张表 ⇒ 行为与引入两态外观之前逐像素一致。
+    const beforeFrames = new Map<number, SpriteFrame | null>();
     const scales = new Map<number, number>();
     const bubbles = new Map<number, string>();
     const loadPromises: Promise<void>[] = [];
@@ -683,9 +692,20 @@ async function loadBuildAssets(assets: AssetService): Promise<{
                 frames.set(row.buildId, frame);
             }),
         );
+        // 两态外观：与上面同一把「从表里取完整路径 ⇒ 过 `spriteFramePathOf`」的口径，
+        // 别用 `spriteFramePath(TERRITORY_BUILDING_ART_ROOT, …)` 再拼一次（表里已带目录，
+        // 拼出来是 `…/buildings/image/territory/buildings/…`，报 `Bundle resources doesn't contain`）。
+        const beforeArt = territoryBuildingBeforeArt(row.buildId);
+        if (beforeArt) {
+            loadPromises.push(
+                loadFrame(assets, spriteFramePathOf(beforeArt)).then((frame) => {
+                    beforeFrames.set(row.buildId, frame);
+                }),
+            );
+        }
     }
     await Promise.all(loadPromises);
-    return { frames, scales, bubbles };
+    return { frames, beforeFrames, scales, bubbles };
 }
 
 async function loadFrame(assets: AssetService, path: string): Promise<SpriteFrame | null> {

@@ -465,6 +465,12 @@ export class CardLineupPage extends Component {
             const key = `${item.kind}|${item.key}`;
             node.getComponent(CardLineupBond).render(item, this.iconFrames.get(key) ?? null, this.loadIconFrame);
         };
+        //  点某一项 → 打开羁绊详情（上方三档文案 + 下方该标签的卡）。
+        //  回调同样接在 `onItemClickFn` 上：条目在横滑列表里会被复用，只有列表知道当前是第几项。
+        this.iconList.onItemClickFn = (_node, index) => {
+            const item = items[index];
+            if (item) EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: CardLineupIntent.OpenBond, tally: item });
+        };
         this.iconList.refreshList(items.length);
     }
 

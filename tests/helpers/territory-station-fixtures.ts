@@ -27,10 +27,15 @@ import * as UIIdleShake from '../../assets/script/framework/ui/IdleShake';
 // `Color` 类 ⇒ 整个夹具加载失败（几十条站点用例一起红）。与其它沙盒同一口径给**桩**：
 // 只放真模块里的那一支，用例断言「用的是不是它」，不吃具体色号。
 import * as TerritoryConditionBadge from '../../assets/script/app/territory/model/TerritoryConditionBadge';
+// 模型 prefab 里的「气泡锚点」空节点名（2026-12-11 第 186f 批）⇒ 给**真模块**：
+// 用例要断言「站点视图认的就是这个名字」，抄一份字面量就成了自证。
+import * as TerritoryConditionBubble from '../../assets/script/app/territory/model/TerritoryConditionBubble';
 import * as TerritorySilverChestOpen from '../../assets/script/app/territory/view/TerritorySilverChestOpen';
 // 序列帧建筑的「可见底边平齐」几何（零依赖纯函数）⇒ 给**真模块**：
 // 桩里抄一份公式，「实例该抬多少」就成了用例自己跟自己对答案。
 import * as TerritorySeriesBuilding from '../../assets/script/app/territory/model/TerritorySeriesBuilding';
+// 关卡营地「未通过 / 已通过」两态外观白名单（纯表、零 cc）⇒ 给**真模块**。
+import * as territoryBuildingVariantModule from '../../assets/script/app/territory/model/TerritoryBuildingVariant';
 // 巡逻宝箱 3/4 级光环的「地图侧局部缩放」（2026-12-03）⇒ 给**真模块**：
 // 用例要按真换算断言 128/192，抄一份就成了两边各改一半也一起绿。
 import * as TerritoryMonsterBoxAura from '../../assets/script/app/territory/model/TerritoryMonsterBoxAura';
@@ -530,6 +535,8 @@ export function loadTerritoryStationModule(): Record<string, unknown> {
             // 「宝箱 icon + 价格行」的竖直排版（2026-11-10）⇒ 给**真模块**：
             // 抄一份公式会让「视图怎么摆」和「用例钉的位置」各自漂。
             if (id.endsWith('/TerritoryConditionBadge')) return TerritoryConditionBadge;
+            // 气泡锚点常量（`bubbleAnchor`）：站点视图的模型顶会先问它。
+            if (id === '../model/TerritoryConditionBubble') return TerritoryConditionBubble;
             // 「银币宝箱」独立打开动画的时间轴（2026-11-10）⇒ 给**真模块**：
             // 用例要按真曲线断言 icon 缩到 0，抄一份倍率会让两边各改一半也一起绿。
             if (id.endsWith('/TerritorySilverChestOpen')) return TerritorySilverChestOpen;
@@ -538,6 +545,8 @@ export function loadTerritoryStationModule(): Record<string, unknown> {
             if (id === '../application/TerritoryEvents') return TerritoryUiEvents;
             // 序列帧实例的底边平齐（`seriesBottomLift` 调它）：纯函数、零 cc ⇒ 真模块。
             if (id === '../model/TerritorySeriesBuilding') return TerritorySeriesBuilding;
+// 关卡营地两态外观（69004 暗版 / 亮版）：纯表 ⇒ 真模块。
+if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantModule;
             // 宝箱光环的地图侧局部缩放（`applyChestAura` 调它）：纯函数、零 cc ⇒ 真模块。
             if (id === '../model/TerritoryMonsterBoxAura') return TerritoryMonsterBoxAura;
             //  事件统一走 `EventMgr` 全局中控：`emit` 记进 `stationEmitLog`，用例据此断言「点了发事件」。

@@ -2581,7 +2581,7 @@ export class TerritoryMapView extends Component {
                 input.art.decorationBubbleFrame ?? null, alternateCells,
                 // 与条件气泡同一把尺（模型可见顶 + 2px）：两颗在同一格交替，落点必须同源，
                 // 否则切换那一拍会「跳一下」（2026-12-11 第 186c 批）。
-                (cellId: number): number | null => this.stationViews.get(cellId)?.modelTopOffset() ?? null);
+                (cellId: number): number | null => this.cellModelTop(cellId));
         } else this.rescueBubbleView?.clear();
         // 锁住地块头顶的「解锁条件」气泡：与「救救我」同层（徽标层），锁标 / 宝箱虚影都在它下面。
         // 2026-12-11 第 186 批取代 182d 的九宫格进度条（「不要现在的进度条了」），
@@ -2608,10 +2608,11 @@ export class TerritoryMapView extends Component {
                 icon: input.art.tileCleared ?? null,
                 check: input.art.conditionBubbleCheckFrame ?? null,
             }, alternateCells,
-            // 落点跟着**每个模型自己的高度**走（2026-12-11 第 186c 批）：
-            // 站点视图的 `modelTopOffset()` 三档实测（BOSS 骨架 / 预告虚影帧 / 建筑宝箱帧），
-            // 条件气泡底边压在它上面 2px —— 不再写死 96.44（那样宝箱、BOSS、建筑共用一条线，必歪）。
-            (cellId: number): number | null => this.stationViews.get(cellId)?.modelTopOffset() ?? null,
+            // 落点跟着**每个模型自己的高度**走（2026-12-11 第 186c / 186f 批）：
+            // `cellModelTop` 取「站点模型 / 救援主角 / 预告卡牌形象」三者最高的可见顶
+            // （站点内部再认 `bubbleAnchor`、骨架 artboard、精灵帧、`Icon` 子树），
+            // 条件气泡底边压在它上面 2px —— 不再写死 96.44（那样宝箱、BOSS、角色共用一条线，必歪）。
+            (cellId: number): number | null => this.cellModelTop(cellId),
             // 2026-12-11 第 186d 批：激活一格 ⇒ 从那格飞一枚地块小图标到每颗气泡上。
             // 第 186e 批：解锁与「胜利通过」都算激活；多颗气泡各接一枚（起点按序号轮转）。
             activating ? this.unlockFlightCellsNow() : null);
@@ -2626,6 +2627,37 @@ export class TerritoryMapView extends Component {
         }
         this.bubbleAlternates = alternateCells.size > 0;
         this.applyBubbleAlternation();
+    }
+
+    /**
+     * 这一格**模型可见顶**—— 条件气泡 / 「救救我」的唯一落点来源。
+     *
+     * 🔴 **量纲（`point.y` 口径，含 `HEX_GRID_CONTENT_LIFT`）**：气泡落在
+     * `layout.points` 的原始 `y` 上（`TerritoryConditionBubbleView` / `…ChestRescueBubbleView`
+     * 都是 `point.y + lift`），而站点模型画在 `cellCenter(point)` = `point.y + 12.5`。
+     * 站点视图量的是「相对格心」，角色视图量的是「相对 `point.y`」（自己补了抬升）
+     * ⇒ 两边直接 `Math.max` 会混用两把尺，站点那一侧恒低 `HEX_GRID_CONTENT_LIFT`，
+     * 表现就是「气泡压在宝箱顶上一截」（用户 2026-12-11 第 186h 批截图：
+     * `territory_monsterBox_L*` 系列仍被挡住）。这里统一补在站点项上。
+     *
+     * 同一格可能同时站着三样东西（2026-12-11 第 186f 批）：
+     * ① 站点模型（宝箱 / 建筑 / BOSS / 预告虚影）；
+     * ② 救援主角（`rescueHeroView`，站在宝箱右侧）；
+     * ③ 预告格上的卡牌形象（`bonusCardView`，站格心）。
+     *
+     * 取三者**最高**的：角色比宝箱高一截时，只按宝箱量出来的顶会把气泡压在角色身上
+     * （用户截图：对号气泡盖住了箱子/角色）。
+     */
+    private cellModelTop(cellId: number): number | null {
+        const station = this.stationViews.get(cellId)?.modelTopOffset() ?? null;
+        // 站点 / BOSS 量的是「相对格心」⇒ 补抬升换成 `point.y` 口径（见方法注释的🔴）。
+        const stationTop = station === null ? null : station + HEX_GRID_CONTENT_LIFT;
+        const heroTop = this.rescueHeroView?.modelTopOffset(cellId) ?? null;
+        const cardTop = this.bonusCardView?.modelTopOffset(cellId) ?? null;
+        let top = stationTop;
+        if (heroTop !== null) top = top === null ? heroTop : Math.max(top, heroTop);
+        if (cardTop !== null) top = top === null ? cardTop : Math.max(top, cardTop);
+        return top;
     }
 
     /**

@@ -90,8 +90,8 @@ test('卡牌维度枚举来自生成物，业务模块不再手写第二份', as
         Object.values(generated.ZCCardRarity).filter((value) => typeof value === 'number'),
         '品级数组必须由枚举派生，不再单独登记',
     );
-    assert.equal(catalog.ZCBondEffectType, generated.ZCBondEffectType, '羁绊效果枚举必须是同一个引用');
-    assert.deepEqual(catalog.ZC_BOND_EFFECT_TYPES, [1, 2, 3, 4, 5, 6], '羁绊效果 1..6');
+    // 羁绊不再有私有枚举：效果类型统一由「J-技能表 / 修改器」的 id 表达。
+    assert.equal('ZCBondEffectType' in generated, false, 'pvpBond 不登记效果枚举，效果挂修改器 id');
     const generatedSource = readFileSync(GENERATED_PATH, 'utf8');
     assert.doesNotMatch(generatedSource, /export const ZC_[A-Z_]+: readonly .+\[\] = \[/,
         '生成物不得再输出枚举数组，业务侧应从枚举派生');

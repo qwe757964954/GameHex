@@ -70,18 +70,19 @@ test('六帧同画布、同底边：底边不动，只有箱盖向上长（否�
 // 2. 换算：可见宽归一 + 视觉中心补偿
 // ============================================================
 
-test('目标可见宽 84 ⇒ 缩放 84/138，横向补偿 0，纵向补偿 21×scale', () => {
-    const placement = territoryChestPlacement(
-        TERRITORY_CHEST_ART_METRICS,
-        TARGET_WIDTH,
-        TERRITORY_CHEST_ART_METRICS.canvasWidth,
-        TERRITORY_CHEST_ART_METRICS.canvasHeight,
-    );
-    const scale = TARGET_WIDTH / TERRITORY_CHEST_ART_METRICS.closedWidth;
+test('目标可见宽 84 ⇒ 缩放 84/可见宽；补偿 = 可见中心与画布中心的差 × scale', () => {
+    const metrics = TERRITORY_CHEST_ART_METRICS;
+    const placement = territoryChestPlacement(metrics, TARGET_WIDTH, metrics.canvasWidth, metrics.canvasHeight);
+    const scale = TARGET_WIDTH / metrics.closedWidth;
     assert.ok(Math.abs(placement.scale - scale) < 1e-12, `缩放应为 ${scale}`);
-    assert.ok(Math.abs(placement.offsetX) < 1e-12, '闭合态可见区在水平方向本来就居中，横向补偿应为 0');
-    // 画布中心 (78) 比闭合箱视觉中心 (2+55=57) 高 21px ⇒ 节点必须往上提 21×scale。
-    assert.ok(Math.abs(placement.offsetY - 21 * scale) < 1e-9, `纵向补偿应为 ${21 * scale}，实得 ${placement.offsetY}`);
+    // 期望值只从指标表推（不抄数字）：表一换，这里跟着换。
+    const expectX = (metrics.canvasWidth / 2 - (metrics.closedLeft + metrics.closedWidth / 2)) * scale;
+    const expectY = (metrics.canvasHeight / 2 - (metrics.closedBottom + metrics.closedHeight / 2)) * scale;
+    assert.ok(Math.abs(placement.offsetX - expectX) < 1e-9, `横向补偿应为 ${expectX}，实得 ${placement.offsetX}`);
+    assert.ok(Math.abs(placement.offsetY - expectY) < 1e-9, `纵向补偿应为 ${expectY}，实得 ${placement.offsetY}`);
+    // 闭合态可见区左右本来就对称（只许差 1px 内的对中误差）⇒ 横向补偿接近 0；
+    // 偏出去就说明「帧没对齐」或指标表抄错，开箱时箱子会横着飘。
+    assert.ok(Math.abs(placement.offsetX) <= scale, `横向补偿应 ≤ 1px，实得 ${placement.offsetX}`);
 });
 
 test('补偿把「可见区中心」拉回原点（不是把画布中心拉到原点）', () => {
@@ -96,7 +97,7 @@ test('补偿把「可见区中心」拉回原点（不是把画布中心拉到�
     assert.ok(Math.abs(visibleCenterY) < 1e-9, `可见区中心 y 应落在原点，实得 ${visibleCenterY}`);
 });
 
-test('归一后的可见尺寸 = 84 × 67，与地图上那只静止宝箱（84 × 66.4）几乎重合', () => {
+test('归一后的可见尺寸与地图上那只静止宝箱几乎重合（宽相等、高差 < 2px）', () => {
     const metrics = TERRITORY_CHEST_ART_METRICS;
     const placement = territoryChestPlacement(metrics, TARGET_WIDTH, metrics.canvasWidth, metrics.canvasHeight);
     const animatedWidth = metrics.closedWidth * placement.scale;

@@ -886,11 +886,12 @@ export class TerritoryModel {
         actionButton: null,
         // 空表 = 一个建筑 id 都查不到⇒ 视图全部退回按 `site.type` 取图（旧行为）。
         buildFrames: new Map(),
+        // 空表 = 所有建筑单态（未通过的关卡也画亮版），与引入两态外观之前逐像素一致。
+        buildBeforeFrames: new Map(),
         // 空表 = 所有建筑倍率按 1（与引入 buildSize 之前完全一致）。
         buildScales: new Map(),
         // 空表 = 巡逻宝箱锚点格不画模型（与引入这批图之前的表现一致），不是报错路径。
         patrolChestFrames: new Map(),
-        patrolChestOpenFrames: new Map(),
         patrolChestIconScale: 1,
     };
     private startingBattle = false;

@@ -26,6 +26,8 @@ import {
     TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT,
 } from '../model/TerritoryMonsterBubble';
 import { TERRITORY_CONDITION_CHEST_SCALE, territoryConditionBlockLayout } from '../model/TerritoryConditionBadge';
+// 模型 prefab 里的「气泡锚点」空节点名（BOSS 守卫同款约定，2026-12-11 第 186f 批扩到任意模型）。
+import { TERRITORY_MODEL_BUBBLE_ANCHOR } from '../model/TerritoryConditionBubble';
 // 「序列帧实例的可见底边要和静态图平齐」的几何（纯函数，见 §99.10）。
 import { territorySeriesBottomLift } from '../model/TerritorySeriesBuilding';
 // 巡逻宝箱 3/4 级序列帧光环：地图侧只需按 `Icon` 边长换算局部缩放（见 §104）。
@@ -368,6 +370,8 @@ export class TerritoryStationView extends Component {
     private iconLift = 0;
     /** 本帧的装饰树丛（`content.scatter`）；空 = 一格一棵（老口径）。 */
     private scatterTrees: readonly ITerritoryDecorationTree[] = EMPTY_SCATTER;
+    /** 量「模型可见顶」时逐帧复用的栈（`Icon` 子树 DFS；避免每次渲染新建数组）。 */
+    private readonly topWalk: Node[] = [];
     /** 散落树的克隆节点（父节点 = `Icon`）；下标 = 绘制顺序（0 = y 最大、最先画）。 */
     private readonly scatterNodes: Node[] = [];
     /** 当前挂着的序列帧建筑实例（`content.seriesPrefab` 实例化而来，父节点 = `Icon`）。 */
@@ -1217,27 +1221,157 @@ export class TerritoryStationView extends Component {
      * （`TerritoryMapView` 通过它算条件气泡落点）：三处各写一套，改一次模型高度
      * 就会出现「编号贴着顶、条件气泡悬在半空」。
      *
-     * 三档来源（与 `applyLevelBubblePosition` 完全同源，2026-12-11 第 186c 批抽出来）：
-     * ① BOSS 承载格 ⇒ `levelBubbleAnchorHeight`（骨架 artboard 实测）；
-     * ② 预告格（`icon: null`）⇒ 虚影帧 `levelBubbleAnchorFrame` 的可见高；
-     * ③ 普通建筑 / 宝箱 ⇒ 自身 `Icon` 帧的可见高（含底部对齐与逐图 `iconLift`）。
+     * 四档来源（2026-12-11 第 186f 批扩到「任意模型」）：
+     * ① 模型 prefab 里挂了 `bubbleAnchor` 空节点 ⇒ 直接取它的局部 `y`（美术说了算，
+     *    与 BOSS 守卫同一个约定：宝箱 / 角色 / 坐骑想贴哪就贴哪）；
+     * ② BOSS 承载格 ⇒ `levelBubbleAnchorHeight`（骨架 artboard 实测）；
+     * ③ 预告格（`icon: null`）⇒ 虚影帧 `levelBubbleAnchorFrame` 的可见高；
+     * ④ 普通建筑 / 宝箱 ⇒ 自身 `Icon` 帧的可见高（含底部对齐与逐图 `iconLift`）。
+     *
+     * 🔴 静态帧之外还要看 **`Icon` 子树**：序列帧建筑（篝火）、角色预制体的实际高度
+     * 可能比那张当尺子的静态帧更高 —— 只看帧就会把气泡压进模型里（用户截图）。
+     * 取两者的**较大值**，所以「帧高估」与「子树更高」都不会让气泡落下去。
      *
      * 没有帧（纯锁格 / 提示层）时给 0：气泡就贴格心，不凭空飘 40px。
      */
     modelTopOffset(): number {
         const offsets = this.localOffsets;
+        // 条件格（还没解锁）：这一格**没有实心模型**，屏上只有「宝箱图标 + 价格」那一块 UI，
+        // 所以气泡要压在那块 UI 的顶上。按帧估高会拿到池化残留的上一格帧、或算成 0，
+        // 表现为气泡贴在格心、整颗盖住自家的宝箱图标（12-11 用户截图 387 格）。
+        // 🔴 预告关卡的虚影锚点帧（`levelBubbleAnchorFrame`）例外：那一档是「未通过关卡的红编号气泡」，
+        // 它必须抬到虚影建筑顶上，不能退回条件块。
+        if (this.conditionMode && !this.levelBubbleAnchorFrame) return this.conditionBlockTop();
         if (!offsets) return 0;
+        const anchorTop = this.bubbleAnchorTop();
+        if (anchorTop !== null) return anchorTop;
         if (this.levelBubbleAnchorHeight > 0) return this.levelBubbleAnchorHeight;
-        // 预告格：站点自身没有实心建筑（`icon: null`），改按虚影那张帧算可见高
-        const anchorFrame = this.levelBubbleAnchorFrame ?? this.iconSprite.spriteFrame;
+        // 预告格：站点自身没有实心建筑（`icon: null`），改按虚影那张帧算可见高。
+        // 🔴 `Icon` 的 Sprite 被关掉（条件格 / 散落树 / 已领取）时**别用它的帧**：
+        // 站点节点是池化复用的，那还是上一格的帧，量出来的高度与这一格毫无关系。
+        const ownFrame = this.iconSprite.enabled === false ? null : this.iconSprite.spriteFrame;
+        const anchorFrame = this.levelBubbleAnchorFrame ?? ownFrame;
         const anchorScale = this.levelBubbleAnchorFrame
             ? this.previewAnchorScale() : this.iconBaseScale;
         const height = anchorFrame && anchorFrame.originalSize.height > 0
             ? anchorFrame.rect.height * this.iconTransform.contentSize.height
                 / anchorFrame.originalSize.height * anchorScale : 0;
-        const lift = this.bottomAnchored ? height / 2 - TERRITORY_BOTTOM_ANCHOR_DROP_PX : 0;
+        // 🔴 兜底：`contentSize` / `originalSize` 为 0 的那一拍（坏帧、正在换图）原式给 0，
+        // 气泡就贴到格心、把模型整个盖住。按**可见框自身的比例**再估一版：
+        // 屏上可见高 = 归一宽 × (rect.h / rect.w) × `buildSize`（与 `applyIconPlacement` 同一把尺，
+        // 只是不读 `contentSize`）。体量倍率取本帧写入的 `iconSizeScale`，不取可能残留的 `iconBaseScale`。
+        const resolvedHeight = height > 0 ? height : this.visibleHeightByFrame(anchorFrame);
+        const lift = this.bottomAnchored ? resolvedHeight / 2 - TERRITORY_BOTTOM_ANCHOR_DROP_PX : 0;
         // 逐图微调也要跟着走：建筑整体上移 N px 后，气泡若留在原处会「压顶 / 悬空」。
-        return offsets.icon.y + lift + height / 2 + this.iconLift;
+        const frameTop = offsets.icon.y + lift + resolvedHeight / 2 + this.iconLift;
+        return Math.max(frameTop, this.subtreeTopOffset());
+    }
+
+    /**
+     * 条件格那一块 UI 的**可见顶**（相对格心，地图像素）。
+     *
+     * 块 =「宝箱图标（可选）+ 价格行」，`applyCaptionPlacement` 用 `territoryConditionBlockLayout`
+     * 把它绕「格心 + 上抬量」居中摆放。气泡落点必须压在这块上面 ——
+     * 拿帧估高的话，宝箱图标越高、气泡就越钻进图标里。
+     */
+    private conditionBlockTop(): number {
+        const iconHeight = this.readCaptionIconHeight() * CONDITION_ICON_SCALE;
+        const chestHeight = this.conditionChestHeight > 0
+            ? this.conditionChestHeight * TERRITORY_CONDITION_CHEST_SCALE : 0;
+        const block = territoryConditionBlockLayout(iconHeight, chestHeight);
+        return block.chestY !== 0 ? block.chestY + chestHeight / 2 : block.rowY + iconHeight / 2;
+    }
+
+    /** 只按帧的可见框比例估屏上可见高（不读 `contentSize`，供坏尺寸 / 换图那一拍兜底）。 */
+    private visibleHeightByFrame(frame: SpriteFrame | null): number {
+        const rect = frame?.rect;
+        if (!rect || !(rect.width > 0) || !(rect.height > 0)) return 0;
+        return BUILDING_VISIBLE_WIDTH * (rect.height / rect.width) * this.iconSizeScale;
+    }
+
+    /** 模型 prefab 里的 `bubbleAnchor`（局部 `y` = 可见顶，地图像素）；没有 ⇒ `null`。 */
+    private bubbleAnchorTop(): number | null {
+        const anchor = this.findBubbleAnchor(this.iconSprite.node) ?? this.findBubbleAnchor(this.node);
+        if (!anchor) return null;
+        const world = anchor.worldPosition;
+        const local = this.stationLocalY(world ? world.y : 0);
+        return Number.isFinite(local) ? local : null;
+    }
+
+    /** 深搜**可见**的 `bubbleAnchor`（模型 prefab 层级任意深，与 BOSS 守卫同一约定）。 */
+    private findBubbleAnchor(root: Node | null): Node | null {
+        if (!root || root.isValid === false || root.activeInHierarchy === false) return null;
+        const stack = this.topWalk;
+        stack.length = 0;
+        stack.push(root);
+        while (stack.length) {
+            const node = stack.pop()!;
+            if (node.name === TERRITORY_MODEL_BUBBLE_ANCHOR) return node;
+            this.pushVisibleChildren(node, stack);
+        }
+        return null;
+    }
+
+    /** 子节点入栈（`active === false` 的整枝跳过；桩节点没有 `children` 也不炸）。 */
+    private pushVisibleChildren(node: Node, stack: Node[]): void {
+        const children = node.children;
+        if (!children || !children.length) return;
+        for (const child of children) {
+            if (child && child.activeInHierarchy !== false) stack.push(child);
+        }
+    }
+
+    /**
+     * `Icon` 子树里**可见精灵**的最高点（相对格心，地图像素）。
+     *
+     * 序列帧建筑 / 角色预制体挂在 `Icon` 下，自己的 `Sprite` 帧才是屏上实际高度；
+     * 逐节点按「帧的 trim 可见高 × 世界缩放」算，比 `UITransform.getBoundingBox()` 准
+     * （后者带透明留白，会把气泡抬得老高）。
+     */
+    private subtreeTopOffset(): number {
+        let top = Number.NEGATIVE_INFINITY;
+        const stack = this.topWalk;
+        stack.length = 0;
+        stack.push(this.iconSprite.node);
+        while (stack.length) {
+            const node = stack.pop()!;
+            const measured = this.spriteTopOffset(node);
+            if (measured !== null && measured > top) top = measured;
+            this.pushVisibleChildren(node, stack);
+        }
+        return Number.isFinite(top) ? top : 0;
+    }
+
+    /** 单个精灵节点的可见顶（相对格心）；没帧 / 尺寸非法 ⇒ `null`。 */
+    private spriteTopOffset(node: Node): number | null {
+        if (node.activeInHierarchy === false) return null;
+        const sprite = node.getComponent(Sprite);
+        const transform = node.getComponent(UITransform);
+        const frame = sprite?.spriteFrame;
+        const canvas = frame?.originalSize;
+        const trimmed = frame?.rect;
+        const size = transform?.contentSize;
+        if (!sprite || !transform || !frame || !canvas || !trimmed || !size) return null;
+        // 🔴 关掉的 Sprite 不参与量高：`Icon` 的帧在池化复用后还是上一格的，
+        // 散落树模式下 `Icon` 也刻意只当几何尺子（`applyScatter` 会关掉它）。
+        if (sprite.enabled === false) return null;
+        if (!(canvas.height > 0) || !(size.height > 0) || !(trimmed.height > 0)) return null;
+        const worldScale = node.worldScale;
+        const scaleY = worldScale ? worldScale.y : 1;
+        if (!(scaleY > 0)) return null;
+        const canvasScaleY = size.height / canvas.height;
+        // 可见区中心相对节点 = `frame.offset.y`（trim 补偿），顶边再抬半个可见高。
+        const topWorld = node.worldPosition.y
+            + (trimmed.height / 2 + frame.offset.y) * canvasScaleY * scaleY;
+        const local = this.stationLocalY(topWorld);
+        return Number.isFinite(local) ? local : null;
+    }
+
+    /** 世界 `y` ⇒ 站点根局部 `y`（站点根无旋转，只按世界缩放折算）。 */
+    private stationLocalY(worldY: number): number {
+        const root = this.node;
+        const scaleY = root.worldScale ? root.worldScale.y : 1;
+        return (worldY - root.worldPosition.y) / (scaleY > 0 ? scaleY : 1);
     }
 
     /** 按底图高度把气泡中心抬到「可见顶 + 可见半高 + 空隙」（空隙缺省 3px）。 */

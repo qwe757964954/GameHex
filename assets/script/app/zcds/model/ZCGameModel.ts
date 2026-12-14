@@ -758,6 +758,7 @@ export class ZCGameModel {
             damageTaken: this.damageTaken,
             rules: this.rules,
             random: () => this.random(),
+            bonuses: (owner) => this.bonusesFor(owner),
             onCaptainDeath: unit => this.captainSystem.onDeath(this.state, unit),
         };
     }
@@ -3410,13 +3411,22 @@ export class ZCGameModel {
         const definition = unit.neutralReinforcement ? this.unitDefinition(unit.unitId)
             : this.effectiveUnitDefinitionFor(unit.owner, unit.unitId);
         const original = unit.inheritedStats ? { ...definition, ...unit.inheritedStats } : definition;
+        //  羁绊的射程 / 攻速与生命、攻击一样整局固定（卡组不变），并入 base 后照常走状态系统与缓存。
+        const bonds = unit.neutralReinforcement ? null : this.bonusesFor(unit.owner);
+        const bondRange = bonds?.unitRangeMultiplier ?? 1;
+        const bondAttackSpeed = bonds?.attackSpeedMultiplier ?? 1;
         const base = unit.gateSize ? {
             ...original,
             moveSpeed: original.moveSpeed * (unit.gateMoveMultiplier ?? 1),
-            attackInterval: original.attackInterval / (unit.gateAttackSpeedMultiplier ?? 1),
+            attackInterval: original.attackInterval / ((unit.gateAttackSpeedMultiplier ?? 1) * bondAttackSpeed),
             attack: original.attack * (unit.gateDamageMultiplier ?? 1),
+            attackRange: original.attackRange * bondRange,
             prefabSize: original.prefabSize * (unit.gateScale ?? 1),
-        } : original;
+        } : {
+            ...original,
+            attackInterval: original.attackInterval / bondAttackSpeed,
+            attackRange: original.attackRange * bondRange,
+        };
         const modCount = this.statusSystem.statModsCountOf(String(unit.id));
         let def: ZCUnitDefinition;
         if (!modCount) {

@@ -14,7 +14,7 @@ const view = source.statements.find(node => ts.isClassDeclaration(node) && node.
 // 一起搬进沙箱，否则 `applyPortrait` 里那次摆放会打空。
 const methods = view.members.filter(node => ts.isMethodDeclaration(node)
     && ['applyPortrait', 'hidePortrait', 'ensureNpc', 'fitNpc', 'setNodeSize', 'placePortrait',
-        'portraitFoot', 'portraitDropX', 'dialogTopY', 'portraitBoxWidth', 'placeNamePlate', 'namePlateHugX']
+        'portraitFoot', 'portraitDropX', 'dialogTopY', 'portraitBoxWidth']
         .includes(node.name.getText(source)));
 
 class PortraitNode {
@@ -51,7 +51,7 @@ function fixture() {
     runInNewContext(ts.transpileModule(`exports.PortraitView = class { ${methods.map(node => node.getText(source)).join('\n')} };`, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText, { exports, console, getGuidePortraitAsset, PORTRAIT_DIALOG_GAP: 48,
-        fitGuidePortrait, PORTRAIT_MAX_WIDTH_RATIO: 0.4, PORTRAIT_BOX_WIDTH_RATIO: 149 / 720, PORTRAIT_SINK_RATIO: 0.25, PORTRAIT_SIDE_INSET: 0, NAME_PLATE_HUG_INSET_PX: 20, PORTRAIT_DEFAULT_SIDE: -1,
+        fitGuidePortrait, PORTRAIT_MAX_WIDTH_RATIO: 0.4, PORTRAIT_BOX_WIDTH_RATIO: 149 / 720, PORTRAIT_SINK_RATIO: 0.25, PORTRAIT_SIDE_INSET: 0, PORTRAIT_DEFAULT_SIDE: -1,
         GUIDE_PORTRAIT_SPINE_NODE_NAME: 'spine',
         UITransform: class {}, Sprite: { SizeMode: { CUSTOM: 0 } },
         instantiate: () => {
@@ -71,11 +71,11 @@ function fixture() {
     });
     const node = new PortraitNode();
     const sprite = { node, enabled: true, spriteFrame: null, sizeMode: 0 };
-    // 名字底板 / 名字文本（`DialogBox/NamePlate` / `NameLab`）：prefab 里两个节点同 x。
+    // 名字底板 / 名字文本（`DialogBox/NamePlate` / `NameLab`）：prefab 里两个节点同坐标。
     const plateNode = new PortraitNode();
-    plateNode.position = { x: -74.6, y: 113.8 };
+    plateNode.setPosition(-220, 75);
     const labelNode = new PortraitNode();
-    labelNode.position = { x: -74.6, y: 113.8 };
+    labelNode.setPosition(-220, 75);
     const frames = new Map<string, object>([
         ['image/guide/guide_elis', { originalSize: { width: 500, height: 800 } }],
         ['skel/豌豆射手/豌豆射手', { name: '豌豆射手' }],
@@ -86,7 +86,7 @@ function fixture() {
         portraitSide: -1 as 1 | -1, portraitShown: false, portraitSuppressed: false,
         hostTransform: { width: 720, height: 1560 }, dialogWidget: { bottom: 168 }, dialogTransform: { width: 660, height: 184 },
         namePlateTransform: { width: 200, height: 54, anchorY: 0.5, node: plateNode },
-        nameLabelNode: labelNode, namePlateHomeX: null as number | null, nameLabelHomeX: null as number | null,
+        nameLabelNode: labelNode,
     });
     return { host, node, sprite, frames, plate: plateNode, label: labelNode, instances: () => instances };
 }
@@ -183,30 +183,29 @@ test('骨骼与静图来回切时按当前宿主宽度重算实际节点尺寸',
         '骨骼节点只建一次，但切回来必须重新算尺寸');
 });
 
-// 用户 2026-12-09 第 2 条：「名字和底框UI 紧贴着 npc 形象的边缘」。
-test('名字底板与名字文本贴住立绘边缘，没立绘就回 prefab 原位', () => {
-    const HOME_X = -74.6; // prefab 里 NamePlate / NameLab 的 _lpos.x
-    const HUG = 20; // `NAME_PLATE_HUG_INSET_PX`：补掉贴图右侧的透明留白
+// 用户 2026-12-11：「新手对话的预制和实际效果不一致，按照预制的位置摆放」。
+// 名字牌是 prefab 版式的一部分，运行时一律不许挪 —— 立绘怎么站、让到哪一侧都不动它；
+// `DialogBox` 整棵子树又在 `Portrait` 之后（兄弟越后越上层），所以名字牌天然压在角色身上。
+test('名字底板与名字文本始终停在 prefab 原位，立绘换边也不跟着走', () => {
+    const HOME_X = -220; // prefab 里 NamePlate / NameLab 的 _lpos.x
+    const HOME_Y = 75;   // 骑在框体上沿（框高 184，上沿 92）
     const f = fixture();
-    const plate = f.host.namePlateTransform!;
     const place = () => (f.host as unknown as { placePortrait(): void }).placePortrait();
 
-    // 默认站左侧：底板左缘压到立绘右缘（内缩 HUG）。
     f.host.applyPortrait('豌豆游侠');
-    const right = f.node.positionX + f.host.portraitDisplayWidth / 2;
-    assert.ok(Math.abs(f.plate.positionX - (right - HUG + plate.width / 2)) < 1e-6,
-        '底板左缘贴住立绘右缘');
-    assert.ok(Math.abs(f.label.positionX - f.plate.positionX) < 1e-6, '名字文本跟底板同一个 x，不各算各的');
+    place();
+    assert.ok(Math.abs(f.plate.positionX - HOME_X) < 1e-6, '有立绘也停在原位');
+    assert.ok(Math.abs(f.plate.positionY - HOME_Y) < 1e-6, 'y 也按 prefab，不跟着立绘脚点走');
+    assert.ok(Math.abs(f.label.positionX - HOME_X) < 1e-6, '名字文本同样不动');
 
-    // 立绘让到右侧（孔占了左边）：镜像贴左缘。
+    // 立绘让到右侧（孔占了左边）：名字牌还是原位，不镜像。
     f.host.portraitSide = 1;
     place();
-    const left = f.node.positionX - f.host.portraitDisplayWidth / 2;
-    assert.ok(Math.abs(f.plate.positionX - (left + HUG - plate.width / 2)) < 1e-6, '换到右侧时镜像贴左缘');
+    assert.ok(Math.abs(f.plate.positionX - HOME_X) < 1e-6, '立绘换边也不许挪名字牌');
 
-    // 没有立绘（这句说话人没配 / 被孔挡住收起）：回 prefab 原位，不背着上一句的偏移。
+    // 没有立绘（这句说话人没配 / 被孔挡住收起）：本来就是原位。
     f.host.hidePortrait();
     place();
-    assert.ok(Math.abs(f.plate.positionX - HOME_X) < 1e-6, '没立绘时底板回原位');
-    assert.ok(Math.abs(f.label.positionX - HOME_X) < 1e-6, '名字文本也回原位');
+    assert.ok(Math.abs(f.plate.positionX - HOME_X) < 1e-6, '没立绘仍是原位');
+    assert.ok(Math.abs(f.label.positionX - HOME_X) < 1e-6, '名字文本仍在原位');
 });

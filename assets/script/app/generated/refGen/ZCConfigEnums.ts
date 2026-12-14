@@ -191,13 +191,3 @@ export enum ZCSkillProgressionMode {
     Accumulate = 2,
     Branch = 3,
 }
-
-/** 羁绊效果类型；pvpBond.effectType。1=单位生命 2=单位攻击 3=防御塔攻击 4=产兵间隔 5=移动速度 6=金币收入。 */
-export enum ZCBondEffectType {
-    UnitHp = 1,
-    UnitAttack = 2,
-    TowerAttack = 3,
-    SpawnInterval = 4,
-    MoveSpeed = 5,
-    Income = 6,
-}

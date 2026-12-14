@@ -1,10 +1,10 @@
 import { _decorator, Button, Component, Label, Node, UIOpacity } from 'cc';
-import { MatchPlayerItem } from './MatchPlayerItem';
 import type { IIconLoader } from '../common/SpriteFrameCache';
+import { MatchPlayerItem } from './MatchPlayerItem';
 import { matchRevealDelays } from './MatchReveal';
 import { MATCH_TEXT, MatchPhase, type MatchPlayerData } from './MatchTypes';
 import type { IMatchingViewState } from './MatchingModel';
-import { matchingTipOpacity, matchingTipOffsetY, matchingTipProgress, matchingWaveOffset } from './MatchingTimeline';
+import { matchingTipOffsetY, matchingTipOpacity, matchingTipProgress, matchingWaveOffset } from './MatchingTimeline';
 const { ccclass, property } = _decorator;
 /**
  * 匹配页只渲染快照、驱动视觉时间轴；搜索及开战由外部控制器负责。

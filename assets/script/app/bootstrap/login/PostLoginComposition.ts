@@ -8,7 +8,7 @@ import { PvpHeroService } from '../../card/PvpHeroService';
 import { LAUNCH_UPDATE_WEIGHT, LaunchProgressUI } from '../../loading/LaunchProgressUI';
 import { resolvePostLoginIdentity } from '../../loading/PostLoginContract';
 import { PostLoginController } from '../../loading/PostLoginController';
-import { PostLoginEvent, type PostLoginOutputEvent, PostLoginOutput } from '../../loading/PostLoginEvents';
+import { PostLoginEvent, PostLoginOutput, type PostLoginOutputEvent } from '../../loading/PostLoginEvents';
 import { GameNet } from '../../net/GameNet';
 import { TerritoryChapterInfoRepository } from '../../territory/application/TerritoryChapterInfoRepository';
 

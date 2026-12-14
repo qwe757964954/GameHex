@@ -1,4 +1,4 @@
-import { _decorator, instantiate, Label, Layout, Node, Prefab, ScrollView, Sprite } from 'cc';
+import { _decorator, Button, instantiate, Label, Layout, Node, Prefab, ScrollView, Sprite } from 'cc';
 import { PopupBase, type PopupOpenContext } from '../../framework/ui/PopupBase';
 import { cardArtProvider } from './CardArtProvider';
 import { CardBondCard } from './CardBondCard';
@@ -12,6 +12,7 @@ const { ccclass, property } = _decorator;
 export class CardBondPage extends PopupBase {
     static prefabPath = 'ui/card/CardBond';
 
+    @property(Button) closeButton: Button = null!;
     @property(Sprite) icon: Sprite = null!;
     @property(Label) nameLabel: Label = null!;
     @property(Label) countLabel: Label = null!;
@@ -25,14 +26,15 @@ export class CardBondPage extends PopupBase {
     @property(Prefab) cardItem: Prefab = null!;
 
     protected onInit(): void {
+        this.closeButton.node.on(Button.EventType.CLICK, this.closeByButton, this);
         this.emptyLabel.string = CARD_LINEUP_TEXTS.bondEmpty;
     }
 
     protected onOpen(detail?: ICardBondDetail): void {
         if (!detail) return;
         this.icon.spriteFrame = null;
-        this.nameLabel.string = detail.name;
-        this.countLabel.string = `${detail.deployed}${CARD_LINEUP_TEXTS.bondCountSeparator}${detail.total}`;
+        this.nameLabel.string = detail.name + CARD_LINEUP_TEXTS.bondTitleSuffix;
+        this.countLabel.string = `${CARD_LINEUP_TEXTS.bondOnField}  ${detail.deployed}${CARD_LINEUP_TEXTS.bondCountSeparator}${detail.total}`;
         this.renderTiers(detail);
         this.cardArea.node.destroyAllChildren();
         this.emptyLabel.node.active = detail.cards.length === 0;
@@ -70,10 +72,10 @@ export class CardBondPage extends PopupBase {
             this.reachedIcons[index].active = tier?.reached === true;
             this.lockedIcons[index].active = !!tier && !tier.reached;
             if (!tier) continue;
-            label.string = `• ${tier.text}`;
-            status.string = tier.reached
-                ? CARD_LINEUP_TEXTS.bondReached
-                : `（${CARD_LINEUP_TEXTS.bondUnreached} ${detail.deployed}${CARD_LINEUP_TEXTS.bondCountSeparator}${tier.threshold}）`;
+            // 左列已经展示出战门槛，仅移除配表中重复的前缀。
+            label.string = tier.text.replace(/^出战\d+个[：:]/, '');
+            const progress = tier.reached ? tier.threshold : detail.deployed;
+            status.string = `${progress}${CARD_LINEUP_TEXTS.bondCountSeparator}${tier.threshold}`;
             status.color = tier.reached ? CARD_THEME_COLORS.bondTierReached : CARD_THEME_COLORS.bondTierLocked;
         }
     }

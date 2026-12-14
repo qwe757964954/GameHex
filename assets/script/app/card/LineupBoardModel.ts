@@ -1,10 +1,10 @@
+import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
+import { isCompleteLineup } from './CardLineupTypes';
+import type { LineupBoardPresentation } from './CardPresentations';
 import type { LineupBoardData } from './CardRepository';
 import { FormationSaveOutcome } from './FormationModel';
 import { LineupDraftStore } from './LineupDraftStore';
 import { buildPresetDecks, presetFormationId } from './LineupPresets';
-import { isCompleteLineup } from './CardLineupTypes';
-import type { LineupBoardPresentation } from './CardPresentations';
-import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 
 export interface FormationSubmission {
     readonly formationId: number;

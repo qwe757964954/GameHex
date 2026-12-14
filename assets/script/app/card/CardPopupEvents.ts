@@ -4,13 +4,13 @@
  */
 import {
     CardSkillPhase,
-    type CardSkillListPresentation,
     ICardSkillOpenData,
     ICardUpgradeViewState,
     LineupBoardPresentation,
+    type CardSkillListPresentation,
 } from './CardPresentations';
-import type { ICardUpgradedContent } from './CardUpgradedPresentation';
 import type { ICardUnlockedContent } from './CardUnlockedPresentation';
+import type { ICardUpgradedContent } from './CardUpgradedPresentation';
 
 /** 意图：视图 → 控制器；输出：控制器 → `CardPopupComposition` 的会话。 */
 export enum CardPopupEvent {

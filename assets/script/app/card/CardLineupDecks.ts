@@ -1,11 +1,9 @@
-import { ZC_RUNTIME_CONFIG } from '../zcds/model/ZCRuntimeConfigStore';
 import {
     CARD_LEVEL_UP_TABLE, MINE_LEVEL_UP_TABLE, PVP_ATTR_MAP_TABLE, PVP_BOND_TABLE, PVP_CARD_TABLE,
     PVP_SKILL_ATTR_MODIFIER_TABLE,
 } from '../../core/config/TableNames';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { readRefRows } from '../common/TableRead';
-import { parseZCModifierCatalogs } from '../zcds/model/ZCModifierRuntime';
 import {
     calculateDeckBonuses,
     getBondRules,
@@ -22,8 +20,10 @@ import {
     parseCard,
     parseCardCatalogRow,
 } from '../zcds/model/ZCGameRuntimeConfig';
-export { parseCardCatalogRow };
+import { parseZCModifierCatalogs } from '../zcds/model/ZCModifierRuntime';
+import { ZC_RUNTIME_CONFIG } from '../zcds/model/ZCRuntimeConfigStore';
 import type { PvpHeroInfo } from './PvpHeroService';
+export { parseCardCatalogRow };
 
 /**
  * 阵容页的数据供给。

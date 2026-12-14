@@ -7,7 +7,7 @@ import { GameNet } from '../net/GameNet';
 import { createZCBattleSession } from '../zcds/application/ZCBattlePreparation';
 import type { ZCGameEntryParams } from '../zcds/application/ZCGameEntry';
 import { MATCH_MATCHED_STAY_SECONDS } from './MatchReveal';
-import { MATCHING_EVENTS, type IMatchingEntryParams, type IMatchingLeave, MatchPhase, MatchRejectReason } from './MatchTypes';
+import { MATCHING_EVENTS, MatchPhase, MatchRejectReason, type IMatchingEntryParams, type IMatchingLeave } from './MatchTypes';
 import type { MatchingModel } from './MatchingModel';
 
 export interface IMatchingControllerOptions {

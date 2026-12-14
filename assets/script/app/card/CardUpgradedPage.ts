@@ -41,33 +41,33 @@ import {
     UIOpacity,
     UITransform,
 } from 'cc';
-import { PopupBase } from '../../framework/ui/PopupBase';
 import { AudioMgr } from '../../framework/audio/AudioMgr';
+import { PopupBase } from '../../framework/ui/PopupBase';
 import { GAME_AUDIO } from '../ResConst';
+import { CARD_THEME_COLORS } from './CardTheme';
 import { CardUnitPreview } from './CardUnitPreview';
 import type { ICardUpgradedContent } from './CardUpgradedPresentation';
 import {
     BAR_GLOW_ALPHA,
-    HERO_GLOW_ALPHA,
-    HERO_HALO_ALPHA,
-    PROGRESS_BEAM_LAYERS,
-    SLOT_BEAM_LAYERS,
+    barGlowAt,
     buildCardUpgradedSchedule,
     entranceDirectionAt,
     entranceOffsetAt,
-    barGlowAt,
+    HERO_GLOW_ALPHA,
+    HERO_HALO_ALPHA,
     heroGlowAt,
     levelScaleAt,
+    PROGRESS_BEAM_LAYERS,
     progressPopScaleAt,
     progressRatioAt,
     progressZeroTextOf,
     shineOpacityAt,
     shineProgressAt,
     shineSweepAt,
+    SLOT_BEAM_LAYERS,
     type ICardUpgradedSchedule,
     type IShineLayerSpec,
 } from './CardUpgradedTimeline';
-import { CARD_THEME_COLORS } from './CardTheme';
 
 const { ccclass, property } = _decorator;
 

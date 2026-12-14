@@ -1,15 +1,15 @@
 import { RefUtil } from '../../framework/ref/RefUtil';
-import { type IResPropertyRow, resBarCellOfRefId, resBarIconSpritePath, ResBarCell } from '../common/ResTypes';
+import { type IResPropertyRow, ResBarCell, resBarCellOfRefId, resBarIconSpritePath } from '../common/ResTypes';
 import { RequestPvpHeroUpLevel, RequestPvpHeroUpSkill } from '../generated/requestMsg/RequestPvpMsg';
 import { loadItemIconArt } from '../itemdetail/ItemDetailArtLoader';
 import { itemDetailRepository } from '../itemdetail/ItemDetailRepository';
 import type { PostLoginIdentity } from '../loading/PostLoginContract';
 import { readRoleRow } from '../main/MainRoleRow';
 import { GameNet } from '../net/GameNet';
-import { toCount, NetRequestStatus } from '../net/RequestGuard';
+import { NetRequestStatus, toCount } from '../net/RequestGuard';
 import { getPlayerDeck, setCardRarityMeta } from '../zcds/model/ZCCombatCatalog';
-import { CARD_ART_TABLES, parseCardArtConfig, type ICardArtConfig } from './CardArtConfig';
-import { cardArtProvider, type ICardDetailArt } from './CardArtProvider';
+import { type ICardArtConfig, CARD_ART_TABLES, parseCardArtConfig } from './CardArtConfig';
+import { type ICardDetailArt, cardArtProvider } from './CardArtProvider';
 import { type ZCCritDamageGainTable, buildCritDamageGainTable, critDamageGainAt } from './CardDetailCritDamage';
 import type { CardDetailPresentation } from './CardDetailPresenter';
 import {
@@ -34,7 +34,7 @@ import {
     loadPvpUnitGrowthRows,
 } from './CardLineupDecks';
 import { type ICardPowerInput, cardAttackOf, formatPowerText, lineupAttackTotal } from './CardLineupPower';
-import { type ZCDeckBonuses, type ZCDeckCard, deployableLineupCards, lineupCritDamageBonus, resolveCardDisplayLevel, ZCCardType } from './CardLineupTypes';
+import { type ZCDeckBonuses, type ZCDeckCard, deployableLineupCards, lineupCritDamageBonus, ZCCardType } from './CardLineupTypes';
 import type { ZCMineLevelUpTable } from './CardMineUpgrade';
 import {
     buildMineCardLevelUpTable,
@@ -53,6 +53,7 @@ import { type LineupSnapshot, readLineupSnapshot, saveLineupSnapshotPower, write
 import { type PvpHeroInfo, type PvpHeroService, type PvpHeroSkillLevel, normalizePvpHeroInfos } from './PvpHeroService';
 
 import { ICON_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
+import { type UpgradeHeroResultEvent, type UpgradeHeroSkillResultEvent, UpgradeHeroResult, UpgradeHeroSkillResult } from './CardUpgradeResults';
 export interface CardLineupData {
     /** 当前上阵卡攻击力合计；快照或权威数据未就绪时不提供。 */
     readonly power?: number;
@@ -96,7 +97,6 @@ export interface CardSkillListData {
     /** 该英雄的等级（用于判「下一档解锁没有」）。 */
     readonly heroLevel: number;
 }
-import { UpgradeHeroResult, UpgradeHeroSkillResult, type UpgradeHeroResultEvent, type UpgradeHeroSkillResultEvent } from './CardUpgradeResults';
 
 export { UpgradeHeroResult, UpgradeHeroSkillResult } from './CardUpgradeResults';
 export type { UpgradeHeroResultEvent, UpgradeHeroSkillResultEvent } from './CardUpgradeResults';

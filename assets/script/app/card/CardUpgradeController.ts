@@ -1,18 +1,13 @@
 import type { ResourceScope } from '../../core/asset/ResourceScope';
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import type { ICardRepository } from './CardRepository';
-import { CardUpgradePhase, type ICardMaterialIcon, type ICardUpgradeMaterials } from './CardPresentations';
-import type { ZCUpgradeStatus } from './CardUpgradeCost';
-import type { ICardDetailArt } from './CardArtProvider';
-import type { ICardLineupCatalog } from './CardArtConfig';
-import type { ICardUpgradedArtBundle } from './CardUpgradedLoader';
-import type { ICardUpgradedContent } from './CardUpgradedPresentation';
-import { type CardDetailPresentation, resolveDetailNeighbor } from './CardDetailPresenter';
-import { formatCritDamageGain } from './CardDetailCritDamage';
-import { cardClassName, resolveCardClass, resolveCardDisplayLevel, type ZCCardClass, type ZCDeckCard } from './CardLineupTypes';
 import { ZC_ATTACK_TRAIT_NAMES } from '../zcds/model/ZCCombatCatalog';
-import { CardUpgradeModel } from './CardUpgradeModel';
+import type { ICardLineupCatalog } from './CardArtConfig';
+import type { ICardDetailArt } from './CardArtProvider';
+import { formatCritDamageGain } from './CardDetailCritDamage';
+import { resolveDetailNeighbor, type CardDetailPresentation } from './CardDetailPresenter';
+import { CardLineupEvent } from './CardLineupEvents';
+import { cardClassName, resolveCardClass, resolveCardDisplayLevel, type ZCCardClass, type ZCDeckCard } from './CardLineupTypes';
 import {
     CardPopupEvent,
     CardUpgradeIntent,
@@ -20,7 +15,12 @@ import {
     type CardUpgradeIntentEvent,
     type CardUpgradeOutputEvent,
 } from './CardPopupEvents';
-import { CardLineupEvent } from './CardLineupEvents';
+import { CardUpgradePhase, type ICardMaterialIcon, type ICardUpgradeMaterials } from './CardPresentations';
+import type { ICardRepository } from './CardRepository';
+import type { ZCUpgradeStatus } from './CardUpgradeCost';
+import type { ICardUpgradedArtBundle } from './CardUpgradedLoader';
+import type { ICardUpgradedContent } from './CardUpgradedPresentation';
+import { CardUpgradeModel } from './CardUpgradeModel';
 import { UpgradeHeroResult } from './CardUpgradeResults';
 
 export interface ICardUpgradeControllerOptions {

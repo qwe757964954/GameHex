@@ -1,9 +1,9 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import type { ICardRepository, CardSkillListData, UpgradeHeroSkillResultEvent } from './CardRepository';
-import { CardSkillPhase, type CardSkillListPresentation, type ICardSkillOpenData } from './CardPresentations';
-import { resolveCardSkills, resolveSkillLevel, skillLevelRow, skillLevelUnlocked, skillMaxLevel, type ZCArmySkill } from './CardSkillList';
 import { CardPopupEvent, CardSkillOutput, type CardSkillOutputEvent } from './CardPopupEvents';
+import { CardSkillPhase, type CardSkillListPresentation, type ICardSkillOpenData } from './CardPresentations';
+import type { CardSkillListData, ICardRepository, UpgradeHeroSkillResultEvent } from './CardRepository';
+import { resolveCardSkills, resolveSkillLevel, skillLevelRow, skillLevelUnlocked, skillMaxLevel, type ZCArmySkill } from './CardSkillList';
 import { UpgradeHeroSkillResult } from './CardUpgradeResults';
 
 /** 一行技能的会话状态：技能本体 + 服务端确认档 + 当前（预览）档位。 */

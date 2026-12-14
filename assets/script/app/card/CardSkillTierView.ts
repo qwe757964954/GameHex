@@ -1,7 +1,7 @@
 import { _decorator, Color, Component, Label, Node, RichText, UITransform } from 'cc';
-import type { ZCArmySkillLevelRow } from './CardSkillList';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 import { formatSkillDescMarkup, hexOfColor } from './CardSkillDescMarkup';
+import type { ZCArmySkillLevelRow } from './CardSkillList';
 
 const { ccclass, property } = _decorator;
 

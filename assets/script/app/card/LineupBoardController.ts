@@ -1,8 +1,7 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import type { ICardRepository } from './CardRepository';
-import { LineupBoardModel } from './LineupBoardModel';
-import { FormationSaveOutcome } from './FormationModel';
+import { CardLineupEvent } from './CardLineupEvents';
+import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 import {
     CardPopupEvent,
     LineupBoardIntent,
@@ -10,8 +9,9 @@ import {
     type LineupBoardIntentEvent,
     type LineupBoardOutputEvent,
 } from './CardPopupEvents';
-import { CardLineupEvent } from './CardLineupEvents';
-import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
+import type { ICardRepository } from './CardRepository';
+import { FormationSaveOutcome } from './FormationModel';
+import { LineupBoardModel } from './LineupBoardModel';
 
 export interface ILineupBoardControllerOptions {
     readonly model: LineupBoardModel;

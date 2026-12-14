@@ -3,6 +3,10 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { buildResBarSlots } from '../assets/script/app/main/MainResBarTypes';
 import { ROLE_TEXTS } from '../assets/script/app/role/RoleTexts';
+import { roleProperty } from '../assets/script/app/generated/refGen/RefEnum';
+import { REWARD_ITEM_DETAIL_INTENT } from '../assets/script/app/common/RewardItemEvents';
+import { RoleEvent } from '../assets/script/app/role/RoleEvents';
+import { NetRequestStatus } from '../assets/script/app/net/RequestGuard';
 import { assetPath } from './helpers/asset-paths';
 import { ccStub, loadTsModule } from './helpers/cc-sandbox';
 
@@ -209,25 +213,47 @@ test('天赋行绑定扁平轨道、分支节点和状态部件', () => {
     assert.equal(item[view.levelLabel.__id__], compOf(item, byName(item, 'LevelLabel'), 'cc.Label'));
 });
 
-test('升级后水位从旧行抬升，到达新行才提交解锁显示，滚动时跟随等级行', () => {
-    let time = 1000;
-    const renders: number[] = [];
+function talentPage(now: () => number, modules: Obj) {
     const { exports, unresolved } = loadTsModule<{ MilitiaTalentPage: new () => Obj }>(
         'assets/script/app/role/MilitiaTalentPage.ts',
         {
-            globals: { performance: { now: () => time } },
+            globals: { performance: { now } },
             modules: {
-                cc: ccStub(),
+                cc: ccStub({ Node: { EventType: { SIZE_CHANGED: 'size-changed' } } }),
                 '/PopupBase': { PopupBase: class {} },
                 '/VScrollView': {}, '/FW': {}, '/RefUtil': {}, '/ItemDetailArtLoader': {},
                 '/RoleArtLoader': {}, '/MilitiaRepository': {}, '/MilitiaTalentOverviewPage': {},
                 '/RoleTexts': {}, '/MilitiaTalentItem': {}, '/MilitiaTalentCostItem': {},
-                '/MilitiaTypes': {}, '/TableNames': {}, '/RequestGuard': {}, '/EventMgr': {}, '/RoleSkinEvents': {},
+                '/MilitiaTypes': {}, '/TableNames': {}, '/RequestGuard': { NetRequestStatus }, '/RoleSkinEvents': {},
+                '/RoleEvents': { RoleEvent }, '/RewardItemEvents': { REWARD_ITEM_DETAIL_INTENT },
+                '/RefEnum': { roleProperty }, ...modules,
             },
         },
     );
     assert.deepEqual(unresolved, []);
-    const page = new exports.MilitiaTalentPage();
+    return new exports.MilitiaTalentPage();
+}
+
+test('升级成功提示覆盖天赋页时水位仍从旧行抬升，到达新行才解锁，滚动时跟随等级行', async () => {
+    let time = 1000;
+    const renders: number[] = [];
+    const page = talentPage(() => time, {
+        '/EventMgr': { EventMgr: { instance: { emit() {} } } },
+        '/RoleTexts': { ROLE_TEXTS },
+        '/FW': { FW: { showTip() { page.isCovered = true; } } },
+        '/MilitiaRepository': { militiaRepository: {
+            requestLevelUp: async () => NetRequestStatus.Ok,
+            loadTables: async () => {},
+            snapshot: () => ({ level: 2, cells: [{ level: 3 }, { level: 2 }, { level: 1 }], redDot: 0 }),
+        } },
+    });
+    page.isPopupOpen = page.isValid = true;
+    page.popupOpenContext = { cancelled: false };
+    page.preloadArt = async () => {};
+    page.activateButton = { node: {} };
+    page.detailPlate = page.detailOverlay = {};
+    page.goldCost = page.itemCost = { node: {} };
+    page.detail = { activatable: true, canAfford: true };
     page.viewport = { width: 720, height: 1000 };
     page.list = {
         headerSpacing: 0, itemHeight: 172, spacing: 0, content: { position: { y: 0 } },
@@ -260,12 +286,11 @@ test('升级后水位从旧行抬升，到达新行才提交解锁显示，滚�
     page.patternTileWidth = 320;
     page.patternTileHeight = 240;
     page.waterPatternStartedAt = time;
-    page.waterStartedAt = time;
-    page.waterFromIndex = 2;
-    page.currentIndex = 1;
-    page.pendingSnapshot = { cells: [1, 2, 3], redDot: 0 };
+    page.currentIndex = 2;
+    await page.onActivateClick();
+    assert.equal(page.isCovered, true);
 
-    page.renderWaterAndDetail();
+    page.update();
     const previousHeight = waterDepth();
     assert.equal(water.node.active, true);
     assert.equal(water.width, 720);
@@ -275,7 +300,7 @@ test('升级后水位从旧行抬升，到达新行才提交解锁显示，滚�
     const initialX = pattern.node.position.x;
     const initialY = clip.node.position.y + pattern.node.position.y;
     time += 225;
-    page.renderWaterAndDetail();
+    page.update();
     const halfwayHeight = waterDepth();
     assert.ok(halfwayHeight > previousHeight);
     assert.deepEqual(renders, []);
@@ -283,11 +308,12 @@ test('升级后水位从旧行抬升，到达新行才提交解锁显示，滚�
     assert.ok(clip.node.position.y + pattern.node.position.y > initialY);
 
     time += 225;
-    page.renderWaterAndDetail();
+    page.update();
     const settledHeight = waterDepth();
     assert.ok(settledHeight > halfwayHeight);
     assert.deepEqual(renders, [3]);
 
+    page.isCovered = false;
     page.list.content.position.y = 30;
     const patternY = clip.node.position.y + pattern.node.position.y;
     page.renderWaterAndDetail();
@@ -368,6 +394,10 @@ test('天赋详情通过 Prefab 绑定显示节点和两行消耗组件', () => 
         const row = prefab[page[field].__id__];
         const node = byName(prefab, name);
         assert.equal(prefab[row.node.__id__], node);
+        const button = compOf(prefab, node, 'cc.Button');
+        assert.equal(button._transition, 0);
+        assert.equal(button._target, null);
+        assert.equal(button._interactable, true);
         for (const [property, childName, type] of [
             ['icon', 'CostIcon', 'cc.Sprite'],
             ['ownedLabel', 'HasText', 'cc.Label'],
@@ -377,6 +407,46 @@ test('天赋详情通过 Prefab 绑定显示节点和两行消耗组件', () => 
             assert.equal(prefab[row[property].__id__], compOf(prefab, child, type));
         }
     }
+});
+
+test('消耗行点击打开银币和当前材料的物品详情，关闭天赋详情后不再响应', () => {
+    const intents: [string, number][] = [];
+    const page = talentPage(Date.now, {
+        '/EventMgr': { EventMgr: { instance: {
+            emit(event: string, payload: { resId: number }) { intents.push([event, payload.resId]); },
+        } } },
+    });
+    const button = () => {
+        let click: () => void = () => assert.fail('未绑定点击');
+        return {
+            node: { on(event: string, handler: () => void, owner: object) {
+                assert.equal(event, 'click');
+                click = () => handler.call(owner);
+            } },
+            click: () => click(),
+        };
+    };
+    page.list = { node: { getComponent() {}, on() {} } };
+    page.water = { width: 720, height: 1031 };
+    page.waterPattern = { node: { getComponent() {} }, spriteFrame: { rect: { width: 320, height: 240 } } };
+    page.detailOverlay = {};
+    page.detailPlate = {};
+    for (const key of ['levelButton', 'attrButton', 'skinButton', 'activateButton', 'backButton',
+        'detailDismissButton', 'goldCost', 'itemCost']) page[key] = button();
+    page.onInit();
+    page.detail = { activatable: true, itemId: 123 };
+    page.goldCost.click();
+    page.itemCost.click();
+    page.detail = { activatable: true, itemId: 456 };
+    page.itemCost.click();
+    page.detailDismissButton.click();
+    page.goldCost.click();
+    page.itemCost.click();
+    assert.deepEqual(intents, [
+        [REWARD_ITEM_DETAIL_INTENT, roleProperty.gold],
+        [REWARD_ITEM_DETAIL_INTENT, 123],
+        [REWARD_ITEM_DETAIL_INTENT, 456],
+    ]);
 });
 
 test('天赋详情按材料是否足够给持有数量着色，需要数量保持白色', () => {

@@ -1,6 +1,6 @@
 import { _decorator, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
-import type { ZCDeckCard } from './CardLineupTypes';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
+import type { ZCDeckCard } from './CardLineupTypes';
 
 const { ccclass, property } = _decorator;
 

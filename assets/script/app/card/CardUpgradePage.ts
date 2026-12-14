@@ -1,4 +1,4 @@
-import { _decorator, Button, Color, Label, Node, Prefab, Sprite, SpriteFrame, UIOpacity, UITransform, Widget } from 'cc';
+import { Button, Color, Label, Node, Prefab, Sprite, SpriteFrame, UIOpacity, UITransform, Widget, _decorator } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
@@ -8,8 +8,8 @@ import { formatCritDamageGain } from './CardDetailCritDamage';
 import { CardDetailHexSlot, SKILL_UNLOCK_TIP_DELAY } from './CardDetailHexSlot';
 import { CardDetailMilestoneRow } from './CardDetailMilestoneRow';
 import { type CardDetailMilestone, type CardDetailPresentation, type CardDetailSkillSlot, type CardDetailStatLine, milestoneAnchorIndex } from './CardDetailPresenter';
-import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 import { loadSkillIcon, peekSkillIcon } from './CardLineupIcons';
+import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 import { type ZCDeckCard, cardCampName, cardClassName, resolveCardCamp, resolveCardClass } from './CardLineupTypes';
 import { CardPopupEvent, CardUpgradeIntent } from './CardPopupEvents';
 import { CardUpgradePhase, type ICardUpgradeViewState } from './CardPresentations';

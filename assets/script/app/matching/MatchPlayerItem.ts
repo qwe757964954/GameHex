@@ -1,8 +1,8 @@
 import { _decorator, Color, Component, Label, Node, Sprite, SpriteFrame, Tween, tween, Vec3 } from 'cc';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { ARTIFACT_ART_ROOT, MATCH_ART_ROOT, MATCH_SEARCH_BARS, MATCH_SLOT_BARS, MATCH_SLOT_PILLS, MATCH_SLOT_TINTS } from '../ArtPaths';
-import { MatchCardSlot } from './MatchCardSlot';
 import type { IIconLoader } from '../common/SpriteFrameCache';
+import { MatchCardSlot } from './MatchCardSlot';
 import { MATCH_REVEAL_POP_SCALE, MATCH_REVEAL_POP_SECONDS } from './MatchReveal';
 import { normalizeMatchSlotIndex } from './MatchSlots';
 import { MATCH_CARD_SLOTS, type MatchCardData, type MatchPlayerData } from './MatchTypes';

@@ -9,7 +9,7 @@ import { cardArtProvider } from './CardArtProvider';
 import { formatCritDamageGain } from './CardDetailCritDamage';
 import { CardLineupBond } from './CardLineupBond';
 import { type ZCCardArtLoader, type ZCCardFrames, CardLineupCard } from './CardLineupCard';
-import { CardLineupIntent, CardLineupUiEvent, type ICardLineupPool, type ICardLineupRender } from './CardLineupEvents';
+import { type ICardLineupPool, type ICardLineupRender, CardLineupIntent, CardLineupUiEvent } from './CardLineupEvents';
 import { LineupPowerFeedback } from './CardLineupPowerFeedback';
 import { type ZCSlotFrames, CardLineupSlot } from './CardLineupSlot';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';

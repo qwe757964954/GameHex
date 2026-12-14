@@ -12,6 +12,8 @@ import { formatPowerText } from '../assets/script/app/card/CardLineupPower';
 import { CARD_LINEUP_TEXTS } from '../assets/script/app/card/CardLineupTexts';
 import * as idleFloat from '../assets/script/framework/ui/IdleFloat';
 import { cardArtConfig } from './helpers/card-art-config';
+import { ccStub, loadTsModule } from './helpers/cc-sandbox';
+import * as cardTypes from '../assets/script/app/card/CardLineupTypes';
 
 function deferred<T>() {
     let resolve: (value: T) => void = () => {};
@@ -22,6 +24,109 @@ function deferred<T>() {
 const settle = () => new Promise<void>(done => setImmediate(done));
 type Card = { id: string; unitId: string; unitPrefabPath: string; type: number; rarity: string };
 const card = (id: string): Card => ({ id, unitId: id, unitPrefabPath: `skel/${id}`, type: ZCCardType.Barracks, rarity: 1 });
+
+function boardFixture(loadBoardCard: (card: Card) => Promise<unknown>, loadTallyFrames = async (_item: object): Promise<unknown> => null) {
+    const writes: string[] = [];
+    const counts: number[] = [];
+    const icons: unknown[] = [];
+    const slot = { getComponent: () => ({
+        render(item: Card, frames: { hero: string | null }) {
+            writes.push(`${item.id}:${frames.hero}`);
+        },
+    }) };
+    const list = {
+        node: { isValid: true },
+        visible: -1,
+        renderItemFn(_node: typeof slot, _index: number) {},
+        setTotalCount(count: number) {
+            counts.push(count);
+        },
+        getItemByIndex(index: number) {
+            return this.visible === index ? slot : null;
+        },
+        refreshIndex(index: number) {
+            if (this.getItemByIndex(index)) this.renderItemFn(slot, index);
+        },
+    };
+    interface Board {
+        onInit(): void;
+        onClose(): void;
+        render(data: object): Promise<void>;
+    }
+    const { exports } = loadTsModule<{ LineupBoardPage: new () => Board }>('assets/script/app/card/LineupBoardPage.ts', {
+        modules: {
+            cc: ccStub(),
+            '/PopupBase': { PopupBase: class {
+                node = { isValid: true };
+                isPopupOpen = true;
+                resourceScope = { disposed: false };
+            } },
+            '/CardArtProvider': { cardArtProvider: { loadBoardCard, loadTallyFrames } },
+            '/CardLineupTypes': cardTypes,
+            '/CardLineupTexts': { CARD_LINEUP_TEXTS },
+            '/CardUnitPreviewAssets': { CardUnitPreviewAssets },
+        },
+    });
+    const button = { node: { on() {} } };
+    const page = Object.assign(new exports.LineupBoardPage(), {
+        titleLabel: {}, qualityLabel: {}, resetLabel: {}, saveLabel: {},
+        resetButton: button, saveButton: button, closeButton: button,
+        arenaArea: { getComponentsInChildren: () => [] },
+        presetBar: { children: [] },
+        classBar: { getComponentsInChildren: () => cardArtConfig.lineup.classes.map(() => ({
+            render(_tally: unknown, frame: unknown) {
+                icons.push(frame);
+            },
+        })) },
+        poolList: list,
+    });
+    page.onInit();
+    const render = (pool: Card[]) => page.render({
+        pool, art: cardArtConfig, cards: [], deployedIds: new Set(), heroLevels: new Map(), heroLevelCaps: new Map(),
+    });
+    return { page, render, list, writes, counts, icons };
+}
+
+test('布阵职业图标并行按 kind/key 加载，旧版晚到不覆盖新统计或卡池', async () => {
+    const slow = deferred<string>();
+    const keys: object[] = [];
+    const { render, counts, icons } = boardFixture(async () => slow.promise, async item => {
+        keys.push({ ...item });
+        return keys.length === 1 ? slow.promise : keys.length;
+    });
+    const first = render([card('old')]);
+    const classes = cardArtConfig.lineup.classes;
+    assert.deepEqual(keys, classes.map(meta => ({ kind: cardTypes.ZCCardTallyKind.Class, key: meta.id })));
+    await render([]);
+    slow.resolve('old');
+    await first;
+    assert.deepEqual(counts, [0]);
+    assert.deepEqual(icons, classes.map((_, i) => classes.length + i + 1));
+});
+
+test('布阵预热和可见卡片共享补图，滚动复用及关闭后不向旧节点写图', async () => {
+    const pending = [deferred<object>(), deferred<object>()];
+    const calls: string[] = [];
+    const { page, render, list, writes } = boardFixture(async item => {
+        calls.push(item.id);
+        return pending[Number(item.id) - 15]?.promise ?? { hero: item.id };
+    });
+    const pool = Array.from({ length: 17 }, (_, i) => card(String(i)));
+    await render(pool);
+    list.visible = 15;
+    list.refreshIndex(15);
+    await render(pool);
+    assert.equal(calls.filter(id => id === '15').length, 1);
+    list.visible = 16;
+    list.refreshIndex(16);
+    pending[0].resolve({ hero: '15' });
+    await settle();
+    assert.deepEqual(writes, ['15:null', '15:null', '16:null']);
+    page.onClose();
+    pending[1].resolve({ hero: '16' });
+    await settle();
+    assert.equal(writes.length, 3);
+});
 
 /**
  * 升级箭头节点替身：抖动的唯一通道就是节点 `position.y`，所以要能读能写。

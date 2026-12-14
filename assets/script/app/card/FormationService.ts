@@ -1,6 +1,6 @@
 import { RequestFormationInfo, RequestFormationOp, RequestFormationSelect } from '../generated/requestMsg/RequestFormationMsg';
 import { GameNet } from '../net/GameNet';
-import { withTimeout, type GameRequestStatus, NetRequestStatus } from '../net/RequestGuard';
+import { type GameRequestStatus, NetRequestStatus, withTimeout } from '../net/RequestGuard';
 import { READ_TIMEOUT_MS_SLOW, WRITE_TIMEOUT_MS } from '../net/Timeouts';
 import { type ZCFormation, FormationSaveOutcome, normalizeFormation, normalizeFormations, normalizeHeroIds, toPositiveInt } from './FormationModel';
 

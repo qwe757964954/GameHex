@@ -1,6 +1,6 @@
 import { RequestPvpHeroInfoList } from '../generated/requestMsg/RequestPvpMsg';
 import type { GameNet } from '../net/GameNet';
-import { sendGameRequest, NetRequestStatus } from '../net/RequestGuard';
+import { NetRequestStatus, sendGameRequest } from '../net/RequestGuard';
 
 /** 单个 PVP 技能等级（后端 `CmdPvpHeroSkillInfo`）。 */
 export interface PvpHeroSkillLevel {

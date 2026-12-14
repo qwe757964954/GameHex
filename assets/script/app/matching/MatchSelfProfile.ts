@@ -1,10 +1,10 @@
 /** 身份优先读 CmdRole，登录会话仅兜底 roleId；战斗数值等待服务端回包。 */
 import { sys } from 'cc';
-import { CacheMgr } from '../net/CacheMgr';
-import { toIdString } from '../net/RequestGuard';
 import { applyHeadArt } from '../HeadArtModel';
 import type { MatchProfileLookup } from '../battle/BattleStartModel';
 import { cardRepository } from '../card/CardRepository';
+import { CacheMgr } from '../net/CacheMgr';
+import { toIdString } from '../net/RequestGuard';
 import { getPlayerDeck } from '../zcds/model/ZCCombatCatalog';
 import { LOCAL_PLAYER, MATCH_CARD_SLOTS, type MatchCardData, type MatchPlayerData } from './MatchTypes';
 

@@ -1,4 +1,7 @@
 import type { SpriteFrame } from 'cc';
+import type { ICardLineupCatalog } from './CardArtConfig';
+import type { ICardDetailArt } from './CardArtProvider';
+import type { CardDetailPresentation } from './CardDetailPresenter';
 import type { ZCDeckCard } from './CardLineupTypes';
 import type {
     LineupBoardData
@@ -6,9 +9,6 @@ import type {
 import type { ZCArmySkill } from './CardSkillList';
 import type { ZCUpgradeStatus } from './CardUpgradeCost';
 import type { LineupDraftSnapshot } from './LineupDraftStore';
-import type { CardDetailPresentation } from './CardDetailPresenter';
-import type { ICardDetailArt } from './CardArtProvider';
-import type { ICardLineupCatalog } from './CardArtConfig';
 
 
 export interface LineupBoardPresentation extends LineupBoardData, LineupDraftSnapshot {

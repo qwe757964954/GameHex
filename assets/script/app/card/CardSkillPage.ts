@@ -1,12 +1,12 @@
 import { _decorator, Button, Color, Label, Node, Sprite } from 'cc';
-import { PopupBase } from '../../framework/ui/PopupBase';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
-import type { CardSkillListPresentation, ICardSkillCost } from './CardPresentations';
-import { CardSkillTierView } from './CardSkillTierView';
-import { CardPopupEvent } from './CardPopupEvents';
-import { skillLevelRow } from './CardSkillList';
+import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
+import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
+import { CardPopupEvent } from './CardPopupEvents';
+import type { CardSkillListPresentation, ICardSkillCost } from './CardPresentations';
+import { skillLevelRow } from './CardSkillList';
+import { CardSkillTierView } from './CardSkillTierView';
 
 export type { ICardSkillOpenData } from './CardPresentations';
 const { ccclass, property } = _decorator;

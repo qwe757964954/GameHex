@@ -4,6 +4,8 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { RefUtil } from '../../framework/ref/RefUtil';
+import { REWARD_ITEM_DETAIL_INTENT } from '../common/RewardItemEvents';
+import { roleProperty } from '../generated/refGen/RefEnum';
 import { loadItemIconArt } from '../itemdetail/ItemDetailArtLoader';
 import { loadMilitiaTalentIcon } from './RoleArtLoader';
 import { militiaRepository } from './MilitiaRepository';
@@ -143,6 +145,8 @@ export class MilitiaTalentPage extends PopupBase {
         this.attrButton.node.on(Button.EventType.CLICK, this.onAttrClick, this);
         this.skinButton.node.on(Button.EventType.CLICK, this.onSkinClick, this);
         this.activateButton.node.on(Button.EventType.CLICK, this.onActivateClick, this);
+        this.goldCost.node.on(Button.EventType.CLICK, this.onGoldCostClick, this);
+        this.itemCost.node.on(Button.EventType.CLICK, this.onItemCostClick, this);
         this.backButton.node.on(Button.EventType.CLICK, this.closeByButton, this);
         this.detailDismissButton.node.on(Button.EventType.CLICK, this.hideInfo, this);
         this.hideInfo();
@@ -165,7 +169,8 @@ export class MilitiaTalentPage extends PopupBase {
     }
 
     protected update(): void {
-        if (this.isPopupOpen && !this.isCovered) this.renderWaterAndDetail();
+        // 升级提示和战力横幅也会触发覆盖，水位须在提示期间继续抬升并提交新等级。
+        if (this.isPopupOpen && (!this.isCovered || this.pendingSnapshot)) this.renderWaterAndDetail();
     }
 
     protected onClose(): void {
@@ -339,6 +344,16 @@ export class MilitiaTalentPage extends PopupBase {
 
     private onSkinClick(): void {
         EventMgr.instance.emit(RoleSkinEvent.OpenFromTalent, this);
+    }
+
+    private onGoldCostClick(): void {
+        if (!this.detail?.activatable) return;
+        EventMgr.instance.emit(REWARD_ITEM_DETAIL_INTENT, { resId: roleProperty.gold });
+    }
+
+    private onItemCostClick(): void {
+        if (!this.detail?.activatable) return;
+        EventMgr.instance.emit(REWARD_ITEM_DETAIL_INTENT, { resId: this.detail.itemId });
     }
 
     /** 「激活」：只认「下一级」+ 材料够（与老端 `onUpClick` 同一口径）。 */

@@ -8,24 +8,24 @@ import {
     Sprite,
     SpriteFrame,
 } from 'cc';
+import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
-import type { ZCDeckCard } from './CardLineupTypes';
-import { cardArtProvider } from './CardArtProvider';
+import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import type { ICardArtConfig } from './CardArtConfig';
+import { cardArtProvider } from './CardArtProvider';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
+import type { ZCDeckCard } from './CardLineupTypes';
 import {
     tallyDeckClasses,
     ZC_CARD_CLASSES,
+    ZCCardTallyKind,
 } from './CardLineupTypes';
+import { CardPopupEvent, LineupBoardIntent } from './CardPopupEvents';
+import type { LineupBoardPresentation } from './CardPresentations';
+import { CardUnitPreviewAssets } from './CardUnitPreviewAssets';
 import { LineupBoardCard, type IBoardCardHost, type ZCBoardCardFrames } from './LineupBoardCard';
 import { LineupBoardClassItem } from './LineupBoardClassItem';
 import { LineupBoardSlot } from './LineupBoardSlot';
-import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import type { LineupBoardPresentation } from './CardPresentations';
-import { CardUnitPreviewAssets } from './CardUnitPreviewAssets';
-import { CardPopupEvent, LineupBoardIntent } from './CardPopupEvents';
-import { EventMgr } from '../../framework/event/EventMgr';
-import { ZCCardTallyKind } from './CardLineupTypes';
 
 const { ccclass, property } = _decorator;
 
@@ -68,7 +68,7 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
     @property({ type: VirtualScrollView, tooltip: 'Pool/PoolList：卡池虚拟列表（本 prefab 内的普通节点，Inspector 已绑定）' })
     poolList: VirtualScrollView = null!;
 
-    @property({ type: Node, tooltip: 'Pool/ClassRow：4 个 LineupBoardClassItem 的容器（挂 cc.Layout 水平排位，代码仍按 x 排序取用）' })
+    @property({ type: Node, tooltip: 'Pool/ClassRow：4 个职业统计项，按 Layout 子节点顺序排列' })
     classBar: Node = null!;
 
     @property({ type: Node, tooltip: 'Arena/PresetRow：4 个布阵方案页签（顺序由 x 决定，第 i 格 = formationId i+1）' })
@@ -110,20 +110,17 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
     @property({ tooltip: '保存成功后是否关闭面板（默认不关，方便连续改几个方案）' })
     closeAfterSave = false;
 
-    /** 当前选中的布阵方案下标。 */
-    private presetIndex = 0;
+    private presets: Button[] = [];
+    private classItems: LineupBoardClassItem[] = [];
 
-    /**
-     * 卡池数据 + 预先备好的美术。
-     * `VirtualScrollView.renderItemFn` 是同步回调（滚动中随时触发），
-     * 不能在里 await，所以美术必须在灌数据前全部缓存好。
-     */
+    /** 列表同步取图，首屏以外的条目按下标共享预热与滚动补图任务。 */
     private poolCards: readonly ZCDeckCard[] = [];
     private deployedIds: ReadonlySet<string> = new Set();
-    private poolArt = new Map<string, ZCBoardCardFrames>();
+    private poolArt: ZCBoardCardFrames[] = [];
+    private readonly loadingIndices = new Set<number>();
     private heroLevels: ReadonlyMap<string, number> = new Map();
     private heroLevelCaps: ReadonlyMap<string, number> = new Map();
-    private art: ICardArtConfig;
+    private poolConfig: ICardArtConfig;
 
     /** 上阵区站台，下标 = 卡组下标，顺序与 Layout 一致。 */
     private arenaSlotCache: LineupBoardSlot[] | null = null;
@@ -132,9 +129,9 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
      * 按从上到下、从左到右排同组节点，只给没挂 Layout 的 PresetRow 用。
      * Arena/Slots、ClassRow 的顺序直接取节点树，别按坐标再排一遍。
      */
-    private static gridOrder<T extends { node: Node }>(items: readonly T[]): T[] {
+    private static gridOrder(items: readonly Node[]): Node[] {
         return items.slice().sort((a, b) => {
-            const pa = a.node.position, pb = b.node.position;
+            const pa = a.position, pb = b.position;
             if (Math.abs(pa.y - pb.y) > 1) return pb.y - pa.y;
             return pa.x - pb.x;
         });
@@ -156,12 +153,10 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
         //  滑动列表不会误触发，卡片自己不用再收一份 TOUCH_*。
         this.poolList.onItemClickFn = this.onPoolItemClick;
 
-        const presets = LineupBoardPage.gridOrder(
-            this.presetBar.children.map((node) => ({ node })),
-        );
-        for (let index = 0; index < presets.length; index += 1) {
-            const button = presets[index].node.getComponent(Button);
-            button.node.on(Button.EventType.CLICK, () => this.selectPreset(index));
+        this.classItems = this.classBar.getComponentsInChildren(LineupBoardClassItem);
+        this.presets = LineupBoardPage.gridOrder(this.presetBar.children).map(node => node.getComponent(Button));
+        for (const button of this.presets) {
+            button.node.on(Button.EventType.CLICK, this.onPresetClick, this);
         }
     }
 
@@ -173,8 +168,6 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
     }
 
     async render(data: LineupBoardPresentation): Promise<void> {
-        this.art = data.art;
-        const scope = this.resourceScope;
         const revision = ++this.renderRevision;
         this.heroLevels = data.heroLevels;
         this.heroLevelCaps = data.heroLevelCaps;
@@ -182,9 +175,11 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
         this.saveButton.interactable = data.canSave;
         this.saveLabel.string = data.saveText;
         this.updatePresetTabs(data.selectedPreset);
-        await Promise.all([this.renderArena(data.cards, revision), this.renderPool(data.pool), this.renderClassRow(data.cards, revision)]);
-        if (scope.disposed || !this.alive || revision !== this.renderRevision) return;
-        this.rerenderPoolItems();
+        await Promise.all([
+            this.renderArena(data, revision),
+            this.renderPool(data, revision),
+            this.renderClassRow(data, revision),
+        ]);
     }
 
     /**
@@ -206,12 +201,12 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
     }
 
     /** 上阵区：按卡组顺序填满 8 个站台，多出来的站台置空。 */
-    private async renderArena(deck: readonly ZCDeckCard[], revision: number): Promise<void> {
+    private async renderArena({ cards, art }: LineupBoardPresentation, revision: number): Promise<void> {
         const scope = this.resourceScope;
         const slots = this.arenaSlots();
         const previewAssets = this.unitPreviewAssets();
-        const ready = await Promise.all(deck.slice(0, slots.length).map(async (card) => {
-            const [frames, prefab] = await Promise.all([cardArtProvider.loadBoardSlot(card, this.art), previewAssets.load(card)]);
+        const ready = await Promise.all(cards.slice(0, slots.length).map(async (card) => {
+            const [frames, prefab] = await Promise.all([cardArtProvider.loadBoardSlot(card, art), previewAssets.load(card)]);
             return { card, frames, prefab };
         }));
         if (scope.disposed || !this.alive || revision !== this.renderRevision) return;
@@ -240,46 +235,47 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
      * 卡池：驱动 PoolList 的虚拟列表。
      * 首屏优先加载视口前 15 张卡（满足首屏秒开），剩余卡牌后台平滑预加载，同时 renderItemFn 支持缺图就地按需加载。
      */
-    private async renderPool(pool: readonly ZCDeckCard[]): Promise<void> {
-        if (pool === this.poolCards && this.poolArt.size > 0) {
+    private async renderPool({ pool, art }: LineupBoardPresentation, revision: number): Promise<void> {
+        if (pool === this.poolCards && art === this.poolConfig) {
+            this.rerenderPoolItems();
             return;
         }
         const scope = this.resourceScope;
-        this.poolCards = pool;
-
-        // 首屏仅预加载前 15 张可见卡牌，避免 30~50 张卡瞬间并发全量 IO
-        const INITIAL_BATCH = 15;
-        const firstBatch = pool.slice(0, INITIAL_BATCH);
-        await Promise.all(firstBatch.map(async (card) => {
-            if (!this.poolArt.has(card.id)) {
-                this.poolArt.set(card.id, await cardArtProvider.loadBoardCard(card, this.art));
-            }
-        }));
-
-        // 预加载期间面板可能已经关了，节点销毁后 poolList 也没了，先在这挡一下。
-        if (scope.disposed || !this.alive) return;
-
+        const firstBatch = pool.slice(0, 15);
+        const frames = await Promise.all(firstBatch.map(card => cardArtProvider.loadBoardCard(card, art)));
         const list = this.poolList;
-        if (!list.node.isValid) return;
-        list.renderItemFn = this.applyPoolItem;
-        // `VirtualScrollView` 会在 `start()` 就绪后自动补跑待铺条数，无需手动等帧。
-        list.setTotalCount(pool.length);
+        if (scope.disposed || !this.alive || revision !== this.renderRevision || !list.node.isValid) return;
 
-        // 剩余未加载卡牌异步预热，不阻塞首屏与主线程
-        const remaining = pool.slice(INITIAL_BATCH).filter(card => !this.poolArt.has(card.id));
-        if (remaining.length > 0) {
-            void this.warmRemainingPoolArt(remaining);
+        // 首屏就绪后一起切换列表数据和图片，避免加载期间点击旧节点却选中新卡。
+        this.poolCards = pool;
+        this.poolConfig = art;
+        this.poolArt = frames;
+        this.loadingIndices.clear();
+        list.renderItemFn = this.applyPoolItem;
+        list.setTotalCount(pool.length);
+        void this.warmRemainingPoolArt(firstBatch.length);
+    }
+
+    private async warmRemainingPoolArt(start: number): Promise<void> {
+        const frames = this.poolArt;
+        for (let index = start; index < this.poolCards.length; index += 1) {
+            await this.loadPoolItemArt(index);
+            if (frames !== this.poolArt || !this.alive) return;
         }
     }
 
-    private async warmRemainingPoolArt(remaining: readonly ZCDeckCard[]): Promise<void> {
-        for (const card of remaining) {
-            if (this.resourceScope.disposed || !this.alive) return;
-            if (!this.poolArt.has(card.id)) {
-                const frames = await cardArtProvider.loadBoardCard(card, this.art);
-                if (this.resourceScope.disposed || !this.alive) return;
-                this.poolArt.set(card.id, frames);
-            }
+    private async loadPoolItemArt(index: number): Promise<void> {
+        const frames = this.poolArt;
+        if (frames[index] || this.loadingIndices.has(index)) return;
+        this.loadingIndices.add(index);
+        try {
+            const loaded = await cardArtProvider.loadBoardCard(this.poolCards[index], this.poolConfig);
+            if (frames !== this.poolArt || !this.alive) return;
+            frames[index] = loaded;
+            // 加载期间原节点可能已被回收，让列表按当前下标找回可见节点。
+            this.poolList.refreshIndex(index);
+        } finally {
+            if (frames === this.poolArt) this.loadingIndices.delete(index);
         }
     }
 
@@ -298,20 +294,9 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
         const card = this.poolCards[index];
         const view = node.getComponent(LineupBoardCard);
         if (!view || !card) return;
-        const frames = this.poolArt.get(card.id);
-        if (frames) {
-            view.render(card, frames, this.deployedIds.has(card.id), this.levelOf(card, this.fallbackPoolLevel));
-            return;
-        }
-        // 图未就绪时先渲染槽位并就地异步加载，图就绪后若节点仍在展示当前卡则刷新
-        view.render(card, EMPTY_BOARD_CARD_FRAMES, this.deployedIds.has(card.id), this.levelOf(card, this.fallbackPoolLevel));
-        void cardArtProvider.loadBoardCard(card, this.art).then((loadedFrames) => {
-            if (this.resourceScope.disposed || !this.alive) return;
-            this.poolArt.set(card.id, loadedFrames);
-            if (node.isValid && view.node.isValid && this.poolCards[index]?.id === card.id) {
-                view.render(card, loadedFrames, this.deployedIds.has(card.id), this.levelOf(card, this.fallbackPoolLevel));
-            }
-        });
+        const frames = this.poolArt[index];
+        view.render(card, frames ?? EMPTY_BOARD_CARD_FRAMES, this.deployedIds.has(card.id), this.levelOf(card, this.fallbackPoolLevel));
+        if (!frames) void this.loadPoolItemArt(index);
     };
 
     /**
@@ -326,25 +311,16 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
     }
 
     /** 中间那行「职业图标 + 数量」，顺序取表内 `cardUiArtClass` 的行序（`lineup.classes`）。 */
-    private async renderClassRow(deck: readonly ZCDeckCard[], revision: number): Promise<void> {
+    private async renderClassRow({ cards, art }: LineupBoardPresentation, revision: number): Promise<void> {
         const scope = this.resourceScope;
-        const tallies = tallyDeckClasses(deck, this.art.lineup);
-        //  ClassRow 挂的是水平 Layout，顺序 = 节点树顺序（同 `arenaSlots`：坐标是 Layout 算的，别反推）。
-        const items = this.classBar.getComponentsInChildren(LineupBoardClassItem);
-        for (let index = 0; index < items.length; index += 1) {
-            const cardClass = this.art.lineup.classes[index]?.id ?? ZC_CARD_CLASSES[index];
-            const tally = tallies[index] ?? null;
-            // 职业统计行用白色计数图标，不用卡牌栏的亮/暗两态。
-            const frame = await cardArtProvider.loadTallyFrames({
-                kind: ZCCardTallyKind.Class,
-                key: cardClass,
-                name: this.art.lineup.classes[index]?.name ?? '',
-                count: tally?.count ?? 0,
-                reached: tally?.reached ?? false,
-            });
-            if (scope.disposed || !this.alive || revision !== this.renderRevision) return;
-            items[index].render(tally, frame);
-        }
+        const tallies = tallyDeckClasses(cards, art.lineup);
+        // 统计行只加载白色计数图标，按 Layout 顺序一次提交同一版统计。
+        const frames = await Promise.all(this.classItems.map((_, index) => cardArtProvider.loadTallyFrames({
+            kind: ZCCardTallyKind.Class,
+            key: tallies[index]?.cardClass ?? ZC_CARD_CLASSES[index],
+        })));
+        if (scope.disposed || !this.alive || revision !== this.renderRevision) return;
+        this.classItems.forEach((item, index) => item.render(tallies[index] ?? null, frames[index]));
     }
 
     private levelOf(card: ZCDeckCard, fallback: number): number {
@@ -357,15 +333,15 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
         EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: LineupBoardIntent.Preset, index });
     }
 
+    private onPresetClick(button: Button): void {
+        this.selectPreset(this.presets.indexOf(button));
+    }
+
     private updatePresetTabs(index: number): void {
-        const presets = LineupBoardPage.gridOrder(
-            this.presetBar.children.map((node) => ({ node })),
-        );
-        if (presets.length === 0) return;
-        this.presetIndex = Math.max(0, Math.min(presets.length - 1, Math.round(index)));
-        for (let i = 0; i < presets.length; i += 1) {
-            const bg = presets[i].node.getComponent(Sprite);
-            const active = i === this.presetIndex;
+        const selected = Math.max(0, Math.min(this.presets.length - 1, Math.round(index)));
+        for (let i = 0; i < this.presets.length; i += 1) {
+            const bg = this.presets[i].node.getComponent(Sprite);
+            const active = i === selected;
             const frame = active ? this.presetActiveFrame : this.presetIdleFrame;
             if (frame) {
                 bg.spriteFrame = frame;
@@ -392,11 +368,13 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
 
     protected onClose(): void {
         this.previewAssets = null;
+        this.poolCards = [];
+        this.poolArt = [];
+        this.loadingIndices.clear();
     }
 
     onDestroy(): void {
         this.arenaSlotCache = null;
-        this.poolArt.clear();
         super.onDestroy();
     }
 }

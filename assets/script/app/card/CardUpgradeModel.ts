@@ -1,6 +1,6 @@
+import type { CardDetailPresentation } from './CardDetailPresenter';
 import { CardUpgradePhase, type CardUpgradePresentation, type ICardUpgradeOpenData } from './CardPresentations';
 import type { ZCUpgradeStatus } from './CardUpgradeCost';
-import type { CardDetailPresentation } from './CardDetailPresenter';
 
 export class CardUpgradeModel {
     private level: number;

@@ -1,8 +1,8 @@
 import { _decorator, Button, Component, Label, Node, Prefab, Sprite, SpriteFrame } from 'cc';
-import type { ZCDeckCard } from './CardLineupTypes';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
-import type { IBoardCardHost } from './LineupBoardCard';
+import type { ZCDeckCard } from './CardLineupTypes';
 import { CardUnitPreview } from './CardUnitPreview';
+import type { IBoardCardHost } from './LineupBoardCard';
 
 const { ccclass, property } = _decorator;
 

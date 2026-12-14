@@ -1,5 +1,5 @@
-import type { ZCDeckCard } from './CardLineupTypes';
 import type { PostLoginIdentity } from '../loading/PostLoginContract';
+import type { ZCDeckCard } from './CardLineupTypes';
 
 /**
  * 「卡牌阵容」页的本地阵容快照（`localStorage`，纯函数、零 `cc`）。

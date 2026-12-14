@@ -19,8 +19,7 @@ export const CARD_LINEUP_TEXTS = {
     /** 羁绊详情面板。 */
     bondCountSeparator: '/',
     bondEmpty: '该羁绊暂无卡牌',
-    bondReached: '（已激活）',
-    bondUnreached: '未达成',
+    bondTitleSuffix: '羁绊',
     bondOnField: '已出战',
     /** 未解锁（0 级）但碎片与经验都够：卡框右上角的绿色小字，替换掉锁。 */
     unlockReady: '可解锁',

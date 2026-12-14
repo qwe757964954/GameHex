@@ -1,21 +1,21 @@
 import { instantiate, JsonAsset, Node, Prefab, Vec3 } from 'cc';
-import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { ResourceScope } from '../../../core/asset/ResourceScope';
+import type { NetworkTransport } from '../../../core/network/NetworkTransport';
+import { EngineMain } from '../../../engine/EngineMain';
+import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
+import { FW } from '../../../framework/FW';
 import type { ProcedurePreloadContext } from '../../../framework/procedure/ProcedureBase';
 import { ProcedureManager } from '../../../framework/procedure/ProcedureManager';
-import type { NetworkTransport } from '../../../core/network/NetworkTransport';
-import { FW } from '../../../framework/FW';
+import { TTUtil } from '../../../framework/utils/TTUtil';
+import { WxUtil } from '../../../framework/utils/WxUtil';
+import { cardRepository } from '../../card/CardRepository';
 import { LoginController } from '../../login/LoginController';
-import { LoginRoot } from '../../login/LoginRoot';
+import { type ILoginService, type IServerSelectContent, LoginOutput, type LoginOutputEvent, LoginUiEvent } from '../../login/LoginEvents';
 import { LoginPage } from '../../login/LoginPage';
-import { LoginGateway, DEFAULT_VERSION_CONFIG, type VersionConfig } from '../../login/LoginProtocol';
-import { type ILoginService, type IServerSelectContent, type LoginOutputEvent, LoginUiEvent, LoginOutput } from '../../login/LoginEvents';
+import { DEFAULT_VERSION_CONFIG, LoginGateway, type VersionConfig } from '../../login/LoginProtocol';
+import { LoginRoot } from '../../login/LoginRoot';
 import { ServerSelectPanel } from '../../login/ServerSelectPanel';
 import { GameNet } from '../../net/GameNet';
-import { cardRepository } from '../../card/CardRepository';
-import { EngineMain } from '../../../engine/EngineMain';
-import { WxUtil } from '../../../framework/utils/WxUtil';
-import { TTUtil } from '../../../framework/utils/TTUtil';
 
 /** 登录组合根拥有页面、控制器及平台适配器；页面不持有业务对象。 */
 export class LoginComposition extends ControllerBase {

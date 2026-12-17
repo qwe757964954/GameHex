@@ -422,7 +422,7 @@ test('④ 三层共用一份颜色实例：透明度不会各走各的', () => {
     assert.match(FX_SOURCE, /node\.label\.color = alphaScratch/);
     assert.match(FX_SOURCE, /node\.spine\.color = alphaScratch/);
     // 每帧新建 Color 属于 update 路径分配，工程禁；同一个实例由渲染世界持有。
-    assert.match(WORLD_SOURCE, /private readonly skillAnnounceTint = new Color\(255, 255, 255, 255\)/);
+    assert.match(WORLD_SOURCE, /private readonly skillAnnounceTint = zcMutableColor\(255, 255, 255, 255\)/);
     assert.doesNotMatch(FX_SOURCE, /new Color\(255, 255, 255, Math\.round/, '不许在每帧路径里 new Color');
 });
 

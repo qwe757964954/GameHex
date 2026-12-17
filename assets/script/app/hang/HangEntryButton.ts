@@ -6,7 +6,7 @@
  * 不登记 open.url：挂机奖励沿用主城常驻入口。
  */
 
-import { _decorator, Button, Component, Label, Node, Tween, tween, Vec3 } from 'cc';
+import { _decorator, Button, Component, Label, Node } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { RedDot } from '../common/RedDot';
 import { TerritoryUiEvent, TerritoryViewEvent, type ITerritoryRenderEvent } from '../territory/application/TerritoryEvents';
@@ -21,6 +21,16 @@ export const HJ_ENTRY_SHAKE_SEGMENT_SECONDS = 0.2;
 
 /** FGUI `t0` 的旋转幅度（±8°）。 */
 export const HJ_ENTRY_SHAKE_DEG = 8;
+
+/** 摇摆角度：0 → +8° → −8° → 0，每段 12 帧，线性推进并周期回绕。 */
+export function hangEntryShakeDegrees(elapsed: number): number {
+    if (!Number.isFinite(elapsed) || elapsed <= 0) return 0;
+    const segment = HJ_ENTRY_SHAKE_SEGMENT_SECONDS;
+    const phase = elapsed % (segment * 3);
+    if (phase < segment) return HJ_ENTRY_SHAKE_DEG * (phase / segment);
+    if (phase < segment * 2) return HJ_ENTRY_SHAKE_DEG - HJ_ENTRY_SHAKE_DEG * 2 * ((phase - segment) / segment);
+    return -HJ_ENTRY_SHAKE_DEG + HJ_ENTRY_SHAKE_DEG * ((phase - segment * 2) / segment);
+}
 
 @ccclass('HangEntryButton')
 export class HangEntryButton extends Component {
@@ -42,8 +52,9 @@ export class HangEntryButton extends Component {
     private _startMs: number | null = null;
     private maxMs = 0;
 
-    /** 摇摆 tween 是否在跑（只用来保证 `_startShake` 幂等，不参与任何节点状态的「缓存比较」）。 */
+    /** 摇摆是否在跑（只用来保证 `_startShake` 幂等，不参与任何节点状态的「缓存比较」）。 */
     private _shaking: boolean = false;
+    private _shakeElapsed = 0;
 
     // 生命周期
 
@@ -125,16 +136,17 @@ export class HangEntryButton extends Component {
         const target = this.shakeNode;
         if (!target.isValid) return;
         this._shaking = true;
+        this._shakeElapsed = 0;
+        target.setRotationFromEuler(0, 0, 0);
+    }
 
-        const segment = HJ_ENTRY_SHAKE_SEGMENT_SECONDS;
-        const deg = HJ_ENTRY_SHAKE_DEG;
-        tween(target)
-            .to(segment, { eulerAngles: new Vec3(0, 0, deg) })
-            .to(segment, { eulerAngles: new Vec3(0, 0, -deg) })
-            .to(segment, { eulerAngles: new Vec3(0, 0, 0) })
-            .union()
-            .repeatForever()
-            .start();
+    protected update(dt: number): void {
+        if (!this._shaking) return;
+        const target = this.shakeNode;
+        if (!target?.isValid) return;
+        const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+        this._shakeElapsed = (this._shakeElapsed + step) % (HJ_ENTRY_SHAKE_SEGMENT_SECONDS * 3);
+        target.setRotationFromEuler(0, 0, hangEntryShakeDegrees(this._shakeElapsed));
     }
 
     /**
@@ -148,10 +160,9 @@ export class HangEntryButton extends Component {
      */
     private _stopShake(): void {
         this._shaking = false;
+        this._shakeElapsed = 0;
         const target = this.shakeNode;
-        if (!target.isValid) return;
-        Tween.stopAllByTarget(target);
-        // 无条件复位：`repeatForever` 的 tween 被停掉时可能停在任意角度（含 ±8° 附近）。
+        if (!target?.isValid) return;
         target.setRotationFromEuler(0, 0, 0);
     }
 }

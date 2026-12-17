@@ -321,13 +321,13 @@ bundles/battle/units/projectiles/分裂菇_生成分身/分裂菇_生成分身.p
 bundles/main-pages/ui/League/LeagueTab.prefab,bundles/main-pages,3030,1,0,0,0,1,no,no,no,no,no,no,no,no,no,no
 resources/ui/common/MainResBarSpendFloat.prefab,resources,2995,1,0,0,0,0,no,no,no,no,no,no,no,no,no,no
 bundles/main-pages/ui/card/CardUpgradeFx.prefab,bundles/main-pages,2831,1,0,0,0,0,no,no,no,no,no,no,no,no,no,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/急冻瓜_冰山陨落.prefab,bundles/battle,2809,1,1,0,0,0,no,no,no,no,no,no,no,no,no,no
 bundles/battle/units/projectiles/子弹_新怪物/通用箭矢.prefab,bundles/battle,2757,1,1,1,0,0,no,no,no,no,no,no,no,no,no,no
 bundles/battle/units/effects/开局对战UI特效/开局对战UI特效.prefab,bundles/battle,2739,1,0,0,0,0,no,no,no,no,no,no,no,no,no,no
 resources/ui/territory/TerritoryMonsterBoxUpgradeFx.prefab,resources,2739,1,0,0,0,0,no,no,no,no,no,no,no,no,no,no
 bundles/battle/units/effects/BOSS来袭UI特效/BOSS来袭UI特效.prefab,bundles/battle,2734,1,0,0,0,0,no,no,no,no,no,no,no,no,no,no
 bundles/battle/units/effects/胜利失败UI特效/胜利失败UI特效.prefab,bundles/battle,2727,1,0,0,0,0,no,no,no,no,no,no,no,no,no,no
 resources/skel/yueka/yueka.prefab,resources,2659,1,0,0,0,0,no,no,no,no,no,no,no,no,no,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/急冻瓜_冰山陨落.prefab,bundles/battle,2650,1,1,0,0,0,no,no,no,no,no,no,no,no,no,no
 bundles/battle/units/projectiles/战士通用剑气/战士通用剑气.prefab,bundles/battle,2647,1,1,0,0,0,no,no,no,no,no,no,no,no,no,no
 bundles/battle/units/effects/神器水浪全屏特效/神器水浪全屏特效.prefab,bundles/battle,2641,1,1,0,0,0,no,no,no,no,no,no,no,no,no,no
 bundles/battle/units/projectiles/子弹_新怪物/子弹_新怪物.prefab,bundles/battle,2625,1,1,0,0,0,no,no,no,no,no,no,no,no,no,no

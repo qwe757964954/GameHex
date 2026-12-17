@@ -27,7 +27,7 @@ import { ZC_PORTAL_FLIGHT_SECONDS } from '../assets/script/app/zcds/model/ZCBatt
 import type { ZCEconomyContext } from '../assets/script/app/zcds/model/systems/ZCEconomySystem';
 
 const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'monsterCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
-    'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams', 'neutralResourceGroup', 'neutralEnhanceGate', 'skillAttrModifier', 'generalStar'];
+    'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams', 'neutralResourceGroup', 'neutralEnhanceGate', 'skillAttrModifier', 'generalStar', 'pvpAttrMap'];
 const tables = Object.fromEntries(names.map(name => {
     const source = JSON.parse(readFileSync(`assets/remoteRef/${name}.json`, 'utf8'));
     return [name, Array.isArray(source) ? source : source.v.map((row: unknown[]) =>

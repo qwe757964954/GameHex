@@ -2282,13 +2282,14 @@ test('⚠️ `HangEntryButton` 源码口径（它 import `cc` ⇒ 只能读文�
     // ---- ④ 摇摆：FGUI `t0` = `0 → +8° → −8° → 0`，每段 12 帧 @60fps = 0.2s ----
     assert.match(code, /export const HJ_ENTRY_SHAKE_SEGMENT_SECONDS = 0\.2;/);
     assert.match(code, /export const HJ_ENTRY_SHAKE_DEG = 8;/);
-    assert.match(code, /\.union\(\)[\s\S]{0,20}\.repeatForever\(\)/);
+    assert.match(code, /export function hangEntryShakeDegrees\(elapsed: number\): number/);
+    assert.match(code, /target\.setRotationFromEuler\(0, 0, hangEntryShakeDegrees\(this\._shakeElapsed\)\);/);
+    assert.equal(/\btween\s*\(/.test(code), false, '摇摆走 update(dt) + 纯函数，不再用 tween');
     assert.match(code, /if \(this\._shaking\) return;/, '`_startShake` 必须幂等');
     // ⚠️ `_stopShake` 里必须判 `isValid`：销毁期 `setRotationFromEuler` 抛了会中断销毁链
     const stop = /private _stopShake\(\): void \{([\s\S]*?)\n {4}\}/.exec(code);
     assert.ok(stop, '没抓到 `_stopShake` 函数体');
-    assert.match(stop![1]!, /if \(!target\.isValid\) return;/);
-    assert.match(stop![1]!, /Tween\.stopAllByTarget\(target\);/);
+    assert.match(stop![1]!, /if \(!target\?\.isValid\) return;/);
     assert.match(stop![1]!, /target\.setRotationFromEuler\(0, 0, 0\);/);
 
     // ---- ⑤ 计时：起点 `lastIdleRewardTimeMs || now`、每秒一跳、到顶停表 ----

@@ -180,7 +180,7 @@ test('buildClaimWavePlan：终点色走 tintOwnerOf（中立可开发格落在�
 
 test('真实自选主城图（select_river）：波覆盖整片半场的中立格（14 格归属格不入波）', () => {
     const tableNames = [
-        'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
+        'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'skillAttrModifier', 'pvpAttrMap',
         'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
     ];
     const tables = Object.fromEntries(tableNames.map((name) => {
@@ -469,7 +469,7 @@ test('接线：半区口径只有一处、终点色三处同源', () => {
     assert.match(body, /territoryTintOwner\(/, '终点色与底图 / 轮廓同源');
 
     const hexSystem = world.slice(world.indexOf('private renderHexSystem'), world.indexOf('private redrawSharedOutline'));
-    assert.match(hexSystem, /buildTerritoryBoundaryMasks\(this\.map, this\.ownerForHex\)/,
+    assert.match(hexSystem, /buildTerritoryBoundaryMasks\(this\.map, this\.ownerForHex, this\.boundaryMasks\)/,
         '领地轮廓也走同一处口径，否则「底图一个色、轮廓另一个色」');
 
     const ownerForHex = world.slice(world.indexOf('private territoryOwnerForHex'), world.indexOf('private readonly spawnSelectedByHex'));

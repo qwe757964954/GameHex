@@ -422,10 +422,10 @@ test('游戏帧循环由运行控制器推进，组件只派发帧事件', () =>
     const view = readFileSync('assets/script/app/zcds/ZCGame.ts', 'utf8');
     const controller = readFileSync('assets/script/app/zcds/application/ZCBattleRuntimeController.ts', 'utf8');
     assert.doesNotMatch(view, /model\.tick\(|drainPresentationEvents\(/);
-    // 帧事件 payload 改为复用实例（不再每帧新建对象）：接线仍要求派发 FRAME 且带 owner/dt，
+    // 帧事件 payload 改为复用实例（不再每帧新建对象）：接线仍要求派发 FRAME，Controller 只消费 dt。
     // 「禁止内联对象字面量」由 tests/zcds-hotpath-allocation.test.ts 守卫。
+    assert.match(view, /private readonly framePayload: \{ dt: number \} = \{ dt: 0 \};/);
     assert.match(view, /emit\(ZC_BATTLE_EVENTS\.FRAME, this\.framePayload\)/);
-    assert.match(view, /\{\s*owner: this,\s*dt: 0\s*\}/);
     assert.match(view, /this\.framePayload\.dt = dt/);
     assert.match(controller, /model\.tick\(dt\)/);
     assert.match(controller, /this\.renderClock >= 0\.15/);

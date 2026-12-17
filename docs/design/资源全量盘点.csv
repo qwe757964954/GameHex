@@ -30,62 +30,42 @@ bundles/main-pages/image/guide/guide_elis.png,bundles/main-pages,png,776278,4,bu
 bundles/main-pages/ui/Role/Role.prefab,bundles/main-pages,prefab,706191,4,bundles/main-pages/ui/Role,0,0,0,9f981be5-a6ce-4158-9e65-6ef918651ac2,1,0,0,0,yes,main_page_prefab,,,,,no
 remoteRef/pvpSkillPlan.json,remoteRef,json,694914,1,remoteRef,0,0,0,1e42925a-3c47-4c77-a2fb-76bf5a01f011,0,0,0,0,yes,config_json,,,,,no
 resources/塔防/音效/战斗背景音乐.mp3,resources,mp3,677136,3,resources/塔防/音效,0,0,0,a379c29c-2181-4f97-9c05-725b91d4fc3f,0,0,0,0,yes,audio,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_06.png,bundles/battle,png,675987,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,3e7d9a0b-807f-4d93-b568-d85d2e96c9ae,0,0,0,0,yes,dynamic_or_data,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_05.png,bundles/battle,png,670846,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,3fb0fc57-3a37-4ff2-915f-82525610917c,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/塔防/音效/关卡背景音乐.mp3,resources,mp3,663971,3,resources/塔防/音效,0,0,0,1f36937c-cd2e-4587-b9aa-1e65e9f5d89d,0,0,0,0,yes,audio,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_08.png,bundles/battle,png,661532,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,59102c77-ae57-417e-a6fe-573ef646966c,0,0,0,0,no,unreferenced_candidate,,,,,yes
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_07.png,bundles/battle,png,660436,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,00dd0617-ef30-4269-aef5-68cdbceb0b37,0,0,0,0,no,unreferenced_candidate,,,,,yes
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_04.png,bundles/battle,png,651591,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,75fe337d-6916-4750-ac76-3f16ea6b4d52,0,0,0,0,no,unreferenced_candidate,,,,,yes
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_09.png,bundles/battle,png,650976,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,40259128-4537-40e5-9572-f8164922512a,0,0,0,0,no,unreferenced_candidate,,,,,yes
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_10.png,bundles/battle,png,631970,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,2fe5fe21-ea9b-4369-8a61-4e0a0751f84c,0,0,0,0,yes,dynamic_or_data,,,,,no
 remoteRef/skillAttr.json,remoteRef,json,610229,1,remoteRef,0,0,0,494102a6-5eb0-4356-ac62-2174a9c29b9f,0,0,0,0,yes,config_json,,,,,no
 bundles/main-pages/ui/Gift/Gift.prefab,bundles/main-pages,prefab,601529,4,bundles/main-pages/ui/Gift,0,0,0,72cdf547-e92e-4cba-9548-164c34369a82,0,0,0,0,yes,main_page_prefab,,,,,no
 resources/image/zdbg1.jpg,resources,jpg,596485,2,resources/image,2304,2560,23592960,59db350f-894d-4501-bd8a-cfbb8730727f,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/image/guide/guide_hand.png,bundles/main-pages,png,585876,4,bundles/main-pages/image/guide,1294,1216,6294016,d002aafa-461f-40cf-b64e-39e5f44522e9,1,0,0,0,yes,prefab_sprite,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_03.png,bundles/battle,png,562335,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,21c9f217-8231-4673-85b5-93f8d5c4a028,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/image/territory/word_fx/word_fx_yunqibaopeng.png,resources,png,552219,4,resources/image/territory/word_fx,1130,429,1939080,a435276a-e825-4c01-8dae-38b7a6f715dd,0,0,0,0,yes,dynamic_or_data,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_11.png,bundles/battle,png,551649,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,74e00871-a3e3-402b-96fd-0e7ff67653d0,0,0,0,0,no,unreferenced_candidate,,,,,yes
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_12.png,bundles/battle,png,538499,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,44b85917-8e93-484f-904d-78693ae7ffeb,0,0,0,0,yes,dynamic_or_data,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_13.png,bundles/battle,png,532696,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,64a76222-c0ce-40ce-92df-dd42554dc4f3,0,0,0,0,yes,dynamic_or_data,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_14.png,bundles/battle,png,518503,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,979ca8bb-1560-44e4-9d24-6ad12c613c97,0,0,0,0,no,unreferenced_candidate,,,,,yes
 remoteRef/refSmallAll.json,remoteRef,json,512136,1,remoteRef,0,0,0,f69c72f7-93db-4054-8da1-6e0d3b851a74,0,0,0,0,yes,config_json,,,,,no
 resources/icons/common/风暴圣地.png,resources,png,509974,3,resources/icons/common,684,414,1132704,535b524d-fb95-49b9-96e3-e2d1714ed142,0,0,0,0,yes,dynamic_or_data,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_15.png,bundles/battle,png,508721,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,8c13f9f3-a2ff-4efa-90a6-a8c2f0e9c079,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/icons/common/兽栏.png,resources,png,503434,3,resources/icons/common,638,497,1268344,1813c101-f68a-4df1-ac86-2ff31aee22b4,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/icons/common/冰霜圣地.png,resources,png,498297,3,resources/icons/common,677,469,1270052,bfeca82e-73d2-4834-a42c-26191b79e21c,0,0,0,0,yes,dynamic_or_data,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_16.png,bundles/battle,png,493540,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,29285b5f-b491-49ae-a736-3d1145e560e0,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/icons/common/狼圈.png,resources,png,492979,3,resources/icons/common,638,486,1240272,8011adc2-1e1f-49fa-9d6e-1da4181e5501,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/config/protoCompiled.json,resources,json,492131,2,resources/config,0,0,0,2d9d3192-629e-447d-b3c5-89560af1ace2,0,0,0,0,yes,config_json,,,,,no
 bundles/main-pages/ui/Role/EquipEvolve.prefab,bundles/main-pages,prefab,491372,4,bundles/main-pages/ui/Role,0,0,0,8bf1c990-0212-4fb4-9ceb-cce332dbad83,0,0,0,0,yes,main_page_prefab,,,,,no
 resources/icons/common/火焰圣地.png,resources,png,480340,3,resources/icons/common,679,465,1262940,1a3ef401-7379-4e57-92d8-36c5e2dc8262,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/image/celebration/os_qd_tongyong.jpg,bundles/main-pages,jpg,477356,4,bundles/main-pages/image/celebration,720,1668,4803840,feaeba81-a6d8-452b-8f27-3b02df4c5c2f,1,0,0,0,yes,prefab_sprite,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_17.png,bundles/battle,png,477016,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,a0258632-da18-414e-8be8-30065f1437da,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/icons/common/牛头人兽栏.png,resources,png,467686,3,resources/icons/common,605,473,1144660,dc8add8b-0bfb-452f-8143-f9ae4ba173d1,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/image/store/store_botanical_gift.png,bundles/main-pages,png,463258,4,bundles/main-pages/image/store,900,320,1152000,e5ff09e0-f0ae-44ef-bca0-7683c4beeecd,1,0,0,0,yes,prefab_sprite,,,,,no
 resources/icons/common/风之古树.png,resources,png,457997,3,resources/icons/common,532,544,1157632,9302ea3f-52f1-4ff5-b9af-36d2dc91914e,0,0,0,0,yes,dynamic_or_data,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_18.png,bundles/battle,png,455923,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,92d0628a-3375-48af-ba4a-9da4325a4e19,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/main-pages/ui/Role/RoleEquipInfoPopup.prefab,bundles/main-pages,prefab,451786,4,bundles/main-pages/ui/Role,0,0,0,48c894c1-8299-48d2-b75d-0c159be864ea,0,0,0,0,yes,main_page_prefab,,,,,no
 bundles/main-pages/image/store/store_botanical_chest_high.png,bundles/main-pages,png,444536,4,bundles/main-pages/image/store,900,320,1152000,d58287bc-665f-47d5-baa9-ea4faf154148,2,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/image/store/store_botanical_chest_low.png,bundles/main-pages,png,444496,4,bundles/main-pages/image/store,900,320,1152000,28c582c3-85a1-4c18-bbff-c6cf0243f9af,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/ui/SevenDay/SevenDay.prefab,bundles/main-pages,prefab,442800,4,bundles/main-pages/ui/SevenDay,0,0,0,4f937cd0-b0da-4ee1-b9ef-984ec9a485a0,0,0,0,0,yes,main_page_prefab,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_19.png,bundles/battle,png,437968,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,682f242e-462a-4b14-b00b-cacbac85e7c3,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/ui/Role/RoleGemInfoPopup.prefab,bundles/main-pages,prefab,432234,4,bundles/main-pages/ui/Role,0,0,0,85a8c9cb-d3b0-41a7-8fe6-393fa3df4f33,0,0,0,0,yes,main_page_prefab,,,,,no
 remoteRef/skillEffect.json,remoteRef,json,431624,1,remoteRef,0,0,0,8e019bea-57ae-4a3b-ab0e-debc2a0bd508,0,0,0,0,yes,config_json,,,,,no
 bundles/main-pages/image/card_board/bz_bg_02.png,bundles/main-pages,png,419334,4,bundles/main-pages/image/card_board,591,399,943236,8cd4af38-7324-43ab-8fc9-50f99055313c,1,0,0,0,no,prefab_sprite,,,,,no
 bundles/bigmap/ui/BigMapPage.prefab,bundles/bigmap,prefab,402146,3,bundles/bigmap/ui,0,0,0,7f07b467-534d-4ab5-8525-38e649034cf6,0,0,0,0,yes,bigmap_ui_prefab,,,,,no
 resources/icons/common/巨魔兵营.png,resources,png,399392,3,resources/icons/common,532,457,972496,eb08d7d6-7551-4944-b4e5-ca3934b84361,0,0,0,0,yes,dynamic_or_data,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_20.png,bundles/battle,png,399065,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,dec97b78-859c-4f97-9b57-98724548cdd2,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/image/hero_obtain/hdyx_guang.png,resources,png,398991,3,resources/image/hero_obtain,690,690,1904400,dcb917cf-aa64-eca1-088b-b2a7eb2a68b7,4,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/image/firstRecharge/rw.png,bundles/main-pages,png,397895,4,bundles/main-pages/image/firstRecharge,579,514,1190424,df646c86-a363-4174-815e-882abed1efb3,1,0,0,0,no,prefab_sprite,,,,,no
 TestKapai.scene,TestKapai.scene,scene,387942,0,,0,0,0,e9658c9e-5a5f-427a-9669-f12ea4dd7813,0,0,0,0,yes,scene,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_02.png,bundles/battle,png,384462,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,19f19ad6-b245-4716-8445-3a120e9e2f20,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/skel/南瓜战神/ngh.png,resources,png,378690,3,resources/skel/南瓜战神,536,536,1149184,7646fd0f-1dc3-4911-8c7f-7cccd53e07af,0,0,0,0,yes,spine_texture,,,,,no
 resources/icons/common/民兵营.png,resources,png,374598,3,resources/icons/common,474,491,930936,3de6bfcb-0459-44ae-acf3-cb307ac54ae3,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/icons/common/步兵营.png,resources,png,372386,3,resources/icons/common,472,495,934560,bde0be9c-3986-415e-8d9f-10cde6aebedd,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/image/league/lm_bg03.jpg,bundles/main-pages,jpg,367148,4,bundles/main-pages/image/league,720,1283,3695040,b154f463-d193-4d57-83a0-6358178aab9f,1,0,0,0,yes,prefab_sprite,,,,,no
 resources/icons/common/战争古树.png,resources,png,363780,3,resources/icons/common,417,492,820656,575291e7-c323-46cb-8e77-334c522aacc5,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/icons/common/狂猎古树.png,resources,png,362815,3,resources/icons/common,418,507,847704,942e2971-f73f-437f-b3c7-4ba821b676b1,0,0,0,0,yes,dynamic_or_data,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_21.png,bundles/battle,png,357178,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,4cc2064e-1058-49b1-a967-ed488a53fae5,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/skel/冰霜巨龙/bingshuangjulong.png,resources,png,356271,3,resources/skel/冰霜巨龙,588,588,1382976,01f4034e-1af6-4ba5-b737-ff441499f794,0,0,0,0,no,spine_texture,,,,,no
 resources/skel/波利奥/boluo.png,resources,png,352577,3,resources/skel/波利奥,508,508,1032256,7ae86894-ae94-4939-aea1-07c704ea9dd7,0,0,0,0,yes,spine_texture,,,,,no
 bundles/main-pages/ui/Wall/WallPage.prefab,bundles/main-pages,prefab,350883,4,bundles/main-pages/ui/Wall,0,0,0,afef6815-07e3-4807-ba17-5176fe616f59,0,0,0,0,yes,main_page_prefab,,,,,no
@@ -103,7 +83,6 @@ remoteRef/pvpTreasureLevel.json,remoteRef,json,329615,1,remoteRef,0,0,0,e3f0a635
 bundles/main-pages/image/battletoken/bt_bg.jpg,bundles/main-pages,jpg,329004,4,bundles/main-pages/image/battletoken,720,1280,3686400,7a3a0c08-2dd2-4abf-8982-ca9c13c67adf,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/image/monthcard/yueka_bg_rich.png,bundles/main-pages,png,327245,4,bundles/main-pages/image/monthcard,609,362,881832,7a354f1a-e56e-4b31-ae4b-3feae4aca38f,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/skel/磁电菇/cdg.png,resources,png,324929,3,resources/skel/磁电菇,604,604,1459264,467876d1-ba1b-4a04-8d3a-32e8841210d5,0,0,0,0,yes,spine_texture,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_22.png,bundles/battle,png,324867,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,a86eef05-39ad-4475-bcf1-c81e3892ae42,0,0,0,0,no,unreferenced_candidate,,,,,yes
 remoteRef/defenceWaveReward.json,remoteRef,json,323095,1,remoteRef,0,0,0,4f5d9e30-e567-423f-8b22-371fa99d48b8,0,0,0,0,no,config_json,,,,,no
 bundles/battle/units/faction/purple/boluo.png,bundles/battle,png,322994,5,bundles/battle/units/faction/purple,508,508,1032256,2932f61d-73df-4f29-854d-29a94ca6f967,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/blue/boluo.png,bundles/battle,png,322313,5,bundles/battle/units/faction/blue,508,508,1032256,53e6afda-f14f-46cb-8d4c-e6ac99f17caa,0,0,0,0,yes,spine_texture,,,,,no
@@ -132,7 +111,6 @@ bundles/battle/units/faction/yellow/cdg.png,bundles/battle,png,287381,5,bundles/
 bundles/battle/units/faction/purple/cdg.png,bundles/battle,png,287136,5,bundles/battle/units/faction/purple,604,604,1459264,09f29534-9791-434e-b1a4-40869a3569a4,0,0,0,0,yes,spine_texture,,,,,no
 bundles/main-pages/ui/PlayerInfo/PlayerInfoOther.prefab,bundles/main-pages,prefab,286928,4,bundles/main-pages/ui/PlayerInfo,0,0,0,f9686a92-46ff-4495-933f-367dd03c9a0d,0,0,0,0,yes,main_page_prefab,,,,,no
 bundles/main-pages/image/league/kjrw.png,bundles/main-pages,png,286773,4,bundles/main-pages/image/league,446,549,979416,7338e134-64f3-4f51-9670-142dcc418842,1,0,0,0,yes,prefab_sprite,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_24.png,bundles/battle,png,284568,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,44454910-f5ec-4186-9599-6c208c047867,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/skel/爆锤莲王/llh.png,resources,png,284486,3,resources/skel/爆锤莲王,452,452,817216,e045c1d8-fd4b-4b45-a330-947154962c45,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/red/cdg.png,bundles/battle,png,284242,5,bundles/battle/units/faction/red,604,604,1459264,ec1b5dd7-fd40-45cd-90b0-ab3df9bcab16,0,0,0,0,yes,spine_texture,,,,,no
 resources/skel/主角皮肤_重剑守护/jxjysw.png,resources,png,283225,3,resources/skel/主角皮肤_重剑守护,556,556,1236544,b61ca6ad-aa4c-477d-8595-8c4c4585e379,0,0,0,0,yes,spine_texture,,,,,no
@@ -195,7 +173,6 @@ resources/image/legend/legend_banner_04.png,resources,png,224739,3,resources/ima
 bundles/battle/units/faction/yellow/htzs.png,bundles/battle,png,224564,5,bundles/battle/units/faction/yellow,460,460,846400,4876ac70-e255-4ee7-9d77-8aaa23d8c0ae,0,0,0,0,yes,spine_texture,,,,,no
 resources/image/legend/legend_banner_01.png,resources,png,224154,3,resources/image/legend,720,417,1200960,cc8e29e8-80a1-4b5d-b025-918d53b03279,1,0,0,0,yes,prefab_sprite,,,,,no
 resources/skel/大威天芦/phl.png,resources,png,223535,3,resources/skel/大威天芦,380,380,577600,fad369f6-a8fd-4c94-ab86-524efe681330,0,0,0,0,yes,spine_texture,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_01.png,bundles/battle,png,221027,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,6846242e-658d-4e3e-a723-b6cca4e559e8,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/image/legend/legend_banner_02.png,resources,png,220926,3,resources/image/legend,720,417,1200960,f70f94ae-fa03-4a7d-aa4f-60bff9ebc3ef,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/ui/Store/StoreGoods.prefab,bundles/main-pages,prefab,220650,4,bundles/main-pages/ui/Store,0,0,0,3441c97c-1c0c-4314-a56f-3087c30b2932,1,0,0,0,yes,main_page_prefab,,,,,no
 resources/skel/独眼巨人/duyan.png,resources,png,220090,3,resources/skel/独眼巨人,472,472,891136,ea9da29b-90b3-43da-bd29-2e55603c4b2e,0,0,0,0,no,spine_texture,,,,,no
@@ -237,7 +214,6 @@ resources/skel/分裂蘑菇/flg.png,resources,png,177208,3,resources/skel/分裂
 script/app/generated/netProto/Cmd.d.ts,script,ts,176471,4,script/app/generated/netProto,0,0,0,217c2510-61a3-48ed-a78a-25988625c357,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/通用治疗特效/eff_cost_01.png,bundles/battle,png,174581,5,bundles/battle/units/projectiles/通用治疗特效,476,476,906304,8b0d08ec-4a8e-4e22-a37f-70dc92f4300a,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/image/battletoken/bt_djjj_hero.png,bundles/main-pages,png,174323,4,bundles/main-pages/image/battletoken,338,346,467792,9cf1e79e-1350-4ada-9627-2ffa20f8fa11,0,0,0,0,yes,dynamic_or_data,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_25.png,bundles/battle,png,173973,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,beebf9bc-9def-4bbf-aa2c-92ff94c81647,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/skel/吞噬大嘴花/mds.png,resources,png,173681,3,resources/skel/吞噬大嘴花,412,412,678976,04cc259c-c327-4bc3-aac2-8bd623d4006d,0,0,0,0,yes,spine_texture,,,,,no
 bundles/main-pages/image/league/frame_Dikuang01.png,bundles/main-pages,png,172305,4,bundles/main-pages/image/league,422,533,899704,a1a88366-a302-4c89-ad7e-fb523f21634d,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/image/battletoken/bt_ggl_hero.png,bundles/main-pages,png,171817,4,bundles/main-pages/image/battletoken,303,391,473892,7566f21f-8e3f-4819-87a1-ac9833e6939d,0,0,0,0,yes,dynamic_or_data,,,,,no
@@ -257,11 +233,11 @@ bundles/battle/units/faction/yellow/mds.png,bundles/battle,png,165431,5,bundles/
 bundles/battle/units/faction/purple/gbj.png,bundles/battle,png,164707,5,bundles/battle/units/faction/purple,396,396,627264,3959f37b-789b-457b-9f23-19ffce1fb395,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/blue/gbj.png,bundles/battle,png,164255,5,bundles/battle/units/faction/blue,396,396,627264,65e8111f-c337-49c5-94ab-5b3cb2efd685,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/red/mds.png,bundles/battle,png,164252,5,bundles/battle/units/faction/red,412,412,678976,fddf919c-ec3c-4d1c-a470-e79689c6d647,0,0,0,0,yes,spine_texture,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_26.png,bundles/battle,png,163991,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,c3a307c3-b2d4-4208-96a7-788e6c6b0b47,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/battle/units/faction/yellow/gbj.png,bundles/battle,png,163944,5,bundles/battle/units/faction/yellow,396,396,627264,c00d415e-e562-4f43-91b2-3ace6b9ae141,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/projectiles/全屏特效_水浪/tower_water_transition-out_11.png,bundles/battle,png,163579,5,bundles/battle/units/projectiles/全屏特效_水浪,330,578,762960,6afd0535-56fb-46ff-8774-57dd18669ecf,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/battle/units/faction/red/gbj.png,bundles/battle,png,163008,5,bundles/battle/units/faction/red,396,396,627264,4c9360e4-e526-404a-b11c-04ebe74d0081,0,0,0,0,yes,spine_texture,,,,,no
 bundles/main-pages/image/league/lm_bg02.jpg,bundles/main-pages,jpg,162783,4,bundles/main-pages/image/league,720,1280,3686400,fd6390c4-7c60-4404-a06a-3351873ce4ed,2,0,0,0,yes,prefab_sprite,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_06.png,bundles/battle,png,161994,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,3e7d9a0b-807f-4d93-b568-d85d2e96c9ae,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/ui/Hang/Hang.prefab,bundles/main-pages,prefab,161504,4,bundles/main-pages/ui/Hang,0,0,0,57b1e645-d00e-4f75-b98a-ce326791fa79,0,0,0,0,yes,main_page_prefab,,,,,no
 bundles/battle/units/faction/purple/xrz.png,bundles/battle,png,161318,5,bundles/battle/units/faction/purple,428,428,732736,7a6967c0-f931-46e5-b186-c342671bba88,0,0,0,0,yes,spine_texture,,,,,no
 remoteRef/gemAttribute.json,remoteRef,json,161293,1,remoteRef,0,0,0,3eaa1374-104e-4a23-9aeb-f0eec945eb01,0,0,0,0,yes,config_json,,,,,no
@@ -270,13 +246,19 @@ bundles/battle/units/faction/yellow/xrz.png,bundles/battle,png,160947,5,bundles/
 bundles/battle/units/faction/red/xrz.png,bundles/battle,png,160536,5,bundles/battle/units/faction/red,428,428,732736,47908dc3-9841-4570-b9fd-ed0b131b02ea,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/projectiles/全屏特效_水浪/tower_water_transition-out_08.png,bundles/battle,png,160278,5,bundles/battle/units/projectiles/全屏特效_水浪,330,578,762960,08a8b632-2e35-4c95-b55f-ce377c755032,0,0,0,0,no,unreferenced_candidate,D008,160278,2,same_dir_frame,yes
 bundles/battle/units/projectiles/全屏特效_水浪/tower_water_transition-out_09.png,bundles/battle,png,160278,5,bundles/battle/units/projectiles/全屏特效_水浪,330,578,762960,d5477353-e6a0-4f7e-90cf-4e2c0ce43df2,0,0,0,0,no,unreferenced_candidate,D008,160278,2,same_dir_frame,yes
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_05.png,bundles/battle,png,160182,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,3fb0fc57-3a37-4ff2-915f-82525610917c,0,0,0,0,no,unreferenced_candidate,,,,,yes
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_07.png,bundles/battle,png,158395,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,00dd0617-ef30-4269-aef5-68cdbceb0b37,0,0,0,0,no,unreferenced_candidate,,,,,yes
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_08.png,bundles/battle,png,158166,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,59102c77-ae57-417e-a6fe-573ef646966c,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/image/territory/word_fx/word_fx_bucuo.png,resources,png,156463,4,resources/image/territory/word_fx,471,285,536940,30e3ebd6-80e2-4267-b430-ca45984f0ea9,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/全屏特效_水浪/tower_water_transition-out_12.png,bundles/battle,png,156186,5,bundles/battle/units/projectiles/全屏特效_水浪,330,578,762960,b5755044-58a5-4f10-93b4-b98ad1b06f8d,0,0,0,0,no,unreferenced_candidate,D010,156186,2,same_dir_frame,yes
 bundles/battle/units/projectiles/全屏特效_水浪/tower_water_transition-out_13.png,bundles/battle,png,156186,5,bundles/battle/units/projectiles/全屏特效_水浪,330,578,762960,9f297171-45ea-4328-9f13-68aa36d49b01,0,0,0,0,no,unreferenced_candidate,D010,156186,2,same_dir_frame,yes
 bundles/battle/units/faction/yellow/flg.png,bundles/battle,png,156128,5,bundles/battle/units/faction/yellow,428,428,732736,dcc424ed-7fa1-446c-8cbd-365f5f75574a,0,0,0,0,yes,spine_texture,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_09.png,bundles/battle,png,155992,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,40259128-4537-40e5-9572-f8164922512a,0,0,0,0,no,unreferenced_candidate,,,,,yes
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_04.png,bundles/battle,png,155673,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,75fe337d-6916-4750-ac76-3f16ea6b4d52,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/battle/units/faction/blue/flg.png,bundles/battle,png,155200,5,bundles/battle/units/faction/blue,428,428,732736,3fc22bce-58bb-40d8-b99b-9b22d7f02d54,0,0,0,0,yes,spine_texture,,,,,no
 bundles/main-pages/image/gift/gf_panel_bg.png,bundles/main-pages,png,155165,4,bundles/main-pages/image/gift,597,585,1396980,b2d01104-8fd6-4d62-a930-0e96fe9d33fb,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/image/gift/gf_deco.png,bundles/main-pages,png,153389,4,bundles/main-pages/image/gift,653,186,485832,af4b7ea1-790b-45a9-bed7-0b58806d9709,1,0,0,0,yes,prefab_sprite,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_10.png,bundles/battle,png,152927,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,2fe5fe21-ea9b-4369-8a61-4e0a0751f84c,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/ui/Activity/Activity.prefab,bundles/main-pages,prefab,152043,4,bundles/main-pages/ui/Activity,0,0,0,5e515040-32a9-46ef-ab56-d0f2f18cb2dc,0,0,0,0,yes,main_page_prefab,,,,,no
 resources/skel/毒箭菇/djg.png,resources,png,151935,3,resources/skel/毒箭菇,396,396,627264,b3384adb-c04a-4dc3-b7ea-e9926e581293,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/projectiles/全屏特效_水浪/tower_water_transition-out_14.png,bundles/battle,png,151529,5,bundles/battle/units/projectiles/全屏特效_水浪,330,578,762960,93e7d2bf-8ca2-4c18-8a25-4fd7eb412984,0,0,0,0,no,unreferenced_candidate,D011,151529,2,same_dir_frame,yes
@@ -310,7 +292,6 @@ resources/ui/main/MainTerritoryMap.prefab,resources,prefab,139252,3,resources/ui
 bundles/battle/units/faction/yellow/mb.png,bundles/battle,png,139056,5,bundles/battle/units/faction/yellow,340,340,462400,01079a86-83a9-4921-b4a6-5950bb07ee29,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_29.png,bundles/battle,png,138738,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,aa2fc4fd-8556-405b-b1bb-157f943c262d,0,1,0,0,no,sequence_frame,,,,,no
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_32.png,bundles/battle,png,138681,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,3f49fd2f-42ab-4875-8fb2-62f1bfacf679,0,1,0,0,no,sequence_frame,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_28.png,bundles/battle,png,138589,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,620b8110-a0b4-4409-8ea3-6e25203a0adf,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_34.png,bundles/battle,png,138473,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,445eb55f-3f06-4552-802a-c37c112ddd61,0,1,0,0,no,sequence_frame,,,,,no
 bundles/battle/units/faction/red/cxk.png,bundles/battle,png,138132,5,bundles/battle/units/faction/red,364,364,529984,bda51951-5724-4183-9b5d-c582f62cd531,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_39.png,bundles/battle,png,138027,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,4547306f-844d-4b18-b41a-96ada56c51f3,0,1,0,0,no,sequence_frame,,,,,no
@@ -324,10 +305,11 @@ resources/config/bigmap-maps/bigMap.json,resources,json,136211,3,resources/confi
 resources/skel/风炮菇/ptg.png,resources,png,136200,3,resources/skel/风炮菇,380,380,577600,77532e27-595b-4f09-ab72-d896cc82b01d,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_22.png,bundles/battle,png,135325,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,23c5e6f4-6d5b-4512-968a-24c45d7149f0,0,1,0,0,no,sequence_frame,,,,,no
 script/app/guide/ui/GuideDialogView.ts,script,ts,135174,4,script/app/guide/ui,0,0,0,3c73a419-b3a7-4dbd-b8a9-185236cf8f39,0,0,0,0,yes,ts,,,,,no
-script/app/league/LeagueTable.ts,script,ts,134462,3,script/app/league,0,0,0,d656a294-dab4-4fcb-abda-d45bcfba83f4,0,0,0,0,yes,ts,,,,,no
+script/app/league/LeagueTable.ts,script,ts,134523,3,script/app/league,0,0,0,d656a294-dab4-4fcb-abda-d45bcfba83f4,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_07.png,bundles/battle,png,134415,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,9473a7b8-64ae-4ec1-a538-dc35c86e91a0,0,1,0,0,no,sequence_frame,,,,,no
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_18.png,bundles/battle,png,134355,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,6ac56078-3a0e-4d04-9114-e1c69caa5ac1,0,1,0,0,no,sequence_frame,,,,,no
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_20.png,bundles/battle,png,134305,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,4c39b45f-cbda-48ab-a4b4-a09820a36d5e,0,1,0,0,no,sequence_frame,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_03.png,bundles/battle,png,134156,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,21c9f217-8231-4673-85b5-93f8d5c4a028,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/skel/yueka/yueka.png,resources,png,133922,3,resources/skel/yueka,550,550,1210000,612fbca8-7aa1-43cb-bc42-3d576be8e033,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/projectiles/全屏特效_水浪/tower_water_transition-out_05.png,bundles/battle,png,133896,5,bundles/battle/units/projectiles/全屏特效_水浪,330,578,762960,beb39a16-280a-4c98-a321-7ade98560a75,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_24.png,bundles/battle,png,133335,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,73abe98b-7dcb-48ef-9ffb-73d14c654146,0,1,0,0,no,sequence_frame,,,,,no
@@ -341,8 +323,8 @@ bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_l
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_14.png,bundles/battle,png,130892,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,e7c9f903-560f-47bc-b656-5a1c085f32ae,0,1,0,0,no,sequence_frame,,,,,no
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_11.png,bundles/battle,png,130092,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,76f1e289-93ea-430b-bb79-b1e8f236131c,0,1,0,0,no,sequence_frame,,,,,no
 bundles/battle/units/faction/red/djg.png,bundles/battle,png,129832,5,bundles/battle/units/faction/red,396,396,627264,90ece579-ce1e-4ebe-9a13-7240e3116534,0,0,0,0,yes,spine_texture,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_00.png,bundles/battle,png,129706,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,1665,1623,10809180,bb1fc2fe-f5c7-4b11-8fa5-9c444dbabce9,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_27.png,bundles/battle,png,129505,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,d6d638fe-e37d-47a7-8b88-14a4659d9a20,0,1,0,0,no,sequence_frame,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_11.png,bundles/battle,png,129324,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,74e00871-a3e3-402b-96fd-0e7ff67653d0,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/battle/units/faction/blue/blk.png,bundles/battle,png,129009,5,bundles/battle/units/faction/blue,364,364,529984,a0417622-2b22-4fa4-8718-90f0f7c87dea,0,0,0,0,yes,spine_texture,,,,,no
 resources/image/territory/chest_open/chest_open_chest.png,resources,png,128856,4,resources/image/territory/chest_open,282,277,312456,c2376e4b-7c6d-d3b5-4c9a-5d4ec35512cf,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/全屏特效_水浪/tower_water_transition-in_08.png,bundles/battle,png,128729,5,bundles/battle/units/projectiles/全屏特效_水浪,330,578,762960,8bb5d10b-fa48-4fdb-87a7-6f544c2a55e9,0,0,0,0,no,unreferenced_candidate,D018,128729,2,same_dir_frame,yes
@@ -354,9 +336,11 @@ bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_l
 remoteRef/itemBoxPro.json,remoteRef,json,127495,1,remoteRef,0,0,0,b6b67659-12be-486b-987a-f476616ea9a3,0,0,0,0,yes,config_json,,,,,no
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_02.png,bundles/battle,png,127434,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,00bee472-96da-40b1-929e-f780792ed733,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/ui/Role/TabMilitiaTalent.prefab,bundles/main-pages,prefab,126235,4,bundles/main-pages/ui/Role,0,0,0,3150c0bf-851f-432f-bae8-b73babccdc76,0,0,0,0,yes,main_page_prefab,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_12.png,bundles/battle,png,126105,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,44b85917-8e93-484f-904d-78693ae7ffeb,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/faction/purple/jianguo.png,bundles/battle,png,124436,5,bundles/battle/units/faction/purple,348,348,484416,82051aa9-9e30-410c-85f3-ef1e375d17fb,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/yellow/jianguo.png,bundles/battle,png,124260,5,bundles/battle/units/faction/yellow,348,348,484416,fc92e576-e6aa-4ed8-a95e-710168d315e6,0,0,0,0,yes,spine_texture,,,,,no
 bundles/main-pages/image/mail/ml_banner_v2.png,bundles/main-pages,png,124194,4,bundles/main-pages/image/mail,560,106,237440,2e7abed5-658e-f30d-8569-80bb0977e471,1,0,0,0,no,prefab_sprite,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_13.png,bundles/battle,png,124165,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,64a76222-c0ce-40ce-92df-dd42554dc4f3,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/faction/blue/jianguo.png,bundles/battle,png,124145,5,bundles/battle/units/faction/blue,348,348,484416,b17c8962-54e0-436e-acfa-6610d0359e79,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/red/jianguo.png,bundles/battle,png,123971,5,bundles/battle/units/faction/red,348,348,484416,df71270b-69bd-4491-966d-4f907dba85fc,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/purple/ptg.png,bundles/battle,png,123643,5,bundles/battle/units/faction/purple,380,380,577600,e297ec5b-486b-4fd0-8c99-2be3d6ea7a3d,0,0,0,0,yes,spine_texture,,,,,no
@@ -364,10 +348,12 @@ bundles/battle/units/faction/yellow/ptg.png,bundles/battle,png,123372,5,bundles/
 resources/塔防/音效/战斗失败音效.mp3,resources,mp3,123001,3,resources/塔防/音效,0,0,0,75c7d2dd-44d2-4cb2-b0fe-5bc269943c10,0,0,0,0,yes,audio,,,,,no
 bundles/battle/units/faction/blue/ptg.png,bundles/battle,png,122995,5,bundles/battle/units/faction/blue,380,380,577600,3882dd8d-6d8c-49d8-b4d9-6f83ab14ddb3,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/red/ptg.png,bundles/battle,png,122243,5,bundles/battle/units/faction/red,380,380,577600,9fb1540a-e676-46ab-9fb5-8414e9f366d3,0,0,0,0,yes,spine_texture,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_14.png,bundles/battle,png,121956,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,979ca8bb-1560-44e4-9d24-6ad12c613c97,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/skel/金发统领/tlp.png,resources,png,119791,3,resources/skel/金发统领,300,300,360000,68b9a915-ef4d-4044-ba61-072c034de385,0,0,0,0,yes,spine_texture,,,,,no
 bundles/main-pages/ui/League/LeagueTask.prefab,bundles/main-pages,prefab,119723,4,bundles/main-pages/ui/League,0,0,0,0986aaaf-1a89-4c74-bb1d-e5dfefef5f93,0,0,0,0,yes,main_page_prefab,,,,,no
 bundles/battle/units/faction/purple/blk.png,bundles/battle,png,119460,5,bundles/battle/units/faction/purple,364,364,529984,25c76988-886c-4184-ac45-13cde402bf8e,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/yellow/blk.png,bundles/battle,png,119321,5,bundles/battle/units/faction/yellow,364,364,529984,df1c40fc-e554-4ad3-b7df-31eec0f28f1e,0,0,0,0,yes,spine_texture,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_15.png,bundles/battle,png,119308,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,8c13f9f3-a2ff-4efa-90a6-a8c2f0e9c079,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/skel/三叶小丑/sanyecao.png,resources,png,119149,3,resources/skel/三叶小丑,284,284,322624,03a4bde5-f2df-42d7-b3df-c6d03541944b,0,0,0,0,yes,spine_texture,,,,,no
 bundles/main-pages/ui/Role/EquipDecomposePopup.prefab,bundles/main-pages,prefab,118152,4,bundles/main-pages/ui/Role,0,0,0,c5fcab61-4e9c-42d5-a7fd-4d23d252b50a,0,0,0,0,yes,main_page_prefab,,,,,no
 resources/ui/login/LoginRoot.prefab,resources,prefab,118109,3,resources/ui/login,0,0,0,36e23e15-22b1-4831-9ac2-174e4b167bd5,0,0,0,0,yes,resources_ui_prefab,,,,,no
@@ -376,10 +362,12 @@ bundles/battle/units/faction/red/blk.png,bundles/battle,png,117960,5,bundles/bat
 bundles/battle/ui/ZCGameHUD.prefab,bundles/battle,prefab,117331,3,bundles/battle/ui,0,0,0,05d72e61-daf3-4b73-a6a8-88db344f9707,0,0,0,0,yes,battle_ui_prefab,,,,,no
 remoteRef/equip.json,remoteRef,json,116382,1,remoteRef,0,0,0,0d797fa9-702b-4d91-9335-fe7f9e2054ef,0,0,0,0,yes,config_json,,,,,no
 bundles/battle/units/projectiles/全屏特效_水浪/tower_water_transition-out_03.png,bundles/battle,png,116133,5,bundles/battle/units/projectiles/全屏特效_水浪,330,578,762960,9f1a7929-3888-4a95-aa07-537c2a4e8848,0,0,0,0,no,unreferenced_candidate,,,,,yes
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_16.png,bundles/battle,png,116017,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,29285b5f-b491-49ae-a736-3d1145e560e0,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/科学家_陷阱爆炸/atlas/032 SLBLJS levelup-1_09.png,bundles/battle,png,115490,6,bundles/battle/units/projectiles/科学家_陷阱爆炸/atlas,262,234,245232,88392837-0613-49fe-8d52-f4550d3ff9fa,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/ui/card/LineupBoard.prefab,bundles/main-pages,prefab,115446,4,bundles/main-pages/ui/card,0,0,0,15111036-7752-4c7b-ba49-d09c5ca8f537,0,0,0,0,yes,main_page_prefab,,,,,no
 bundles/battle/units/projectiles/科学家_陷阱爆炸/atlas/032 SLBLJS levelup-1_08.png,bundles/battle,png,115363,6,bundles/battle/units/projectiles/科学家_陷阱爆炸/atlas,262,234,245232,83da89ca-5582-4eb6-9f6f-8acaa6f11e7d,0,1,0,0,no,sequence_frame,,,,,no
 resources/image/militia/attr-portrait.png,resources,png,114786,3,resources/image/militia,245,235,230300,9311a58e-fe7b-42f6-a5e6-5627f2cca28a,1,0,0,0,no,prefab_sprite,,,,,no
+script/app/zcds/model/systems/ZCSkillTriggerSystem.ts,script,ts,113978,5,script/app/zcds/model/systems,0,0,0,31c21b2c-9f79-40a6-a01e-400420e9e654,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/全屏特效_水浪/tower_water_transition-in_06.png,bundles/battle,png,113840,5,bundles/battle/units/projectiles/全屏特效_水浪,330,578,762960,81140f38-1602-4907-a691-e43f31c12aae,0,0,0,0,no,unreferenced_candidate,D023,113840,2,same_dir_frame,yes
 bundles/battle/units/projectiles/全屏特效_水浪/tower_water_transition-in_07.png,bundles/battle,png,113840,5,bundles/battle/units/projectiles/全屏特效_水浪,330,578,762960,90aafede-d5f9-4305-9458-abe151498666,0,0,0,0,no,unreferenced_candidate,D023,113840,2,same_dir_frame,yes
 bundles/battle/units/faction/purple/tlp.png,bundles/battle,png,113809,5,bundles/battle/units/faction/purple,300,300,360000,aa529daf-b3c2-4096-99e2-855d17233d1a,0,0,0,0,yes,spine_texture,,,,,no
@@ -387,11 +375,11 @@ bundles/battle/units/faction/yellow/tlp.png,bundles/battle,png,113483,5,bundles/
 bundles/battle/units/faction/blue/tlp.png,bundles/battle,png,113448,5,bundles/battle/units/faction/blue,300,300,360000,319bd804-c2ea-45a2-b4dc-0e1fa17d0906,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/red/tlp.png,bundles/battle,png,113125,5,bundles/battle/units/faction/red,300,300,360000,280a5141-f62b-4d2c-af4b-f7c5e3611da4,0,0,0,0,yes,spine_texture,,,,,no
 resources/image/GameRank/bg_01.png,resources,png,112721,3,resources/image/GameRank,666,801,2133864,dc03aad0-c4e7-4a37-91d6-f46c22a8fa7f,1,0,0,0,yes,prefab_sprite,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_17.png,bundles/battle,png,112618,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,a0258632-da18-414e-8be8-30065f1437da,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/skel/杰克藕/ojzs.png,resources,png,112531,3,resources/skel/杰克藕,300,300,360000,08bce578-c636-486f-b6e0-2b9b8e41abdb,0,0,0,0,yes,spine_texture,,,,,no
 resources/skel/科学家/kxj.png,resources,png,112194,3,resources/skel/科学家,332,332,440896,3669a0ea-3027-4112-a30f-21cb97ae70f6,0,0,0,0,yes,spine_texture,,,,,no
+script/app/zcds/view/ZCGameRenderWorld.ts,script,ts,111698,4,script/app/zcds/view,0,0,0,75f78912-6dce-41ab-9c05-9be46283acd5,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/ui/card/CardBond.prefab,bundles/main-pages,prefab,111624,4,bundles/main-pages/ui/card,0,0,0,9692b524-2631-4b7f-a645-0a37a62642fa,0,0,0,0,yes,main_page_prefab,,,,,no
-script/app/zcds/view/ZCGameRenderWorld.ts,script,ts,111606,4,script/app/zcds/view,0,0,0,75f78912-6dce-41ab-9c05-9be46283acd5,0,0,0,0,yes,ts,,,,,no
-script/app/zcds/model/systems/ZCSkillTriggerSystem.ts,script,ts,111489,5,script/app/zcds/model/systems,0,0,0,31c21b2c-9f79-40a6-a01e-400420e9e654,0,0,0,0,yes,ts,,,,,no
 resources/config/item.json,resources,json,111475,2,resources/config,0,0,0,66bf52d0-f835-4621-b07c-e24f27ae0d4d,0,0,0,0,yes,config_json,,,,,no
 bundles/battle/units/faction/purple/hali.png,bundles/battle,png,111284,5,bundles/battle/units/faction/purple,364,364,529984,9881a28e-bb9c-418a-ab64-2b356b0ea6eb,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/purple/kxj.png,bundles/battle,png,110922,5,bundles/battle/units/faction/purple,332,332,440896,fa5b0798-15f2-4c36-987b-4c06d4257cb1,0,0,0,0,yes,spine_texture,,,,,no
@@ -410,6 +398,7 @@ resources/skel/玉林好汉/yumi.png,resources,png,109200,3,resources/skel/玉�
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_48.png,bundles/battle,png,109098,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,ae2854d5-d4e3-424e-9a21-2f40247215e0,0,1,0,0,no,sequence_frame,,,,,no
 resources/skel/哈利波特/hali.png,resources,png,109036,3,resources/skel/哈利波特,364,364,529984,d79cdc3a-8785-4c5b-a591-dc703b355c1a,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_55.png,bundles/battle,png,108774,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,c63c6871-0036-4163-a1c8-748c399a3bdb,0,1,0,0,no,sequence_frame,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_18.png,bundles/battle,png,108043,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,92d0628a-3375-48af-ba4a-9da4325a4e19,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/battle/units/faction/blue/sanyecao.png,bundles/battle,png,108003,5,bundles/battle/units/faction/blue,284,284,322624,e4f03f79-8c3e-4835-bdf5-e64e46c43579,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/purple/sanyecao.png,bundles/battle,png,107948,5,bundles/battle/units/faction/purple,284,284,322624,db301b10-8322-4129-8851-8d1e882c84d1,0,0,0,0,yes,spine_texture,,,,,no
 script/app/zcds/model/systems/ZCSkillResolutionSystem.ts,script,ts,107923,5,script/app/zcds/model/systems,0,0,0,1c288c84-5ce3-4bcd-b675-c5d96f925d23,0,0,0,0,yes,ts,,,,,no
@@ -433,6 +422,7 @@ resources/skel/ddz_cj_nextlevel/ddz_cj_nextlevel.png,resources,png,104320,3,reso
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_57.png,bundles/battle,png,103964,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,79dfaf68-10ed-4ccd-afa4-1904728dba87,0,1,0,0,no,sequence_frame,,,,,no
 bundles/battle/units/projectiles/大威天芦_火焰光环/atlas/245-3-standby_loop_00.png,bundles/battle,png,103914,6,bundles/battle/units/projectiles/大威天芦_火焰光环/atlas,308,266,327712,8a26dc87-279c-4396-9301-6f88d8ff7d58,1,1,0,0,yes,prefab_sprite,,,,,no
 resources/塔防/音效/战斗胜利音效.mp3,resources,mp3,103867,3,resources/塔防/音效,0,0,0,2480e934-f132-44a7-bc25-13feeb507f8f,0,0,0,0,yes,audio,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_19.png,bundles/battle,png,102658,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,682f242e-462a-4b14-b00b-cacbac85e7c3,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/全屏特效_水浪/tower_water_transition-out_01.png,bundles/battle,png,102628,5,bundles/battle/units/projectiles/全屏特效_水浪,330,578,762960,7e5b4386-8828-4fc1-8bde-a49ad6f8335d,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/battle/units/projectiles/驭兽师_召唤物殉爆/atlas/兽道人_召唤物殉爆_attack_10.png,bundles/battle,png,102533,6,bundles/battle/units/projectiles/驭兽师_召唤物殉爆/atlas,468,420,786240,17e8c0c4-5ce0-4282-ad90-463d5cd840eb,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/icons/cardHead/boliao.png,bundles/main-pages,png,102453,4,bundles/main-pages/icons/cardHead,256,256,262144,d57c4e6d-7f34-44e0-b737-5939576e0ced,1,0,0,0,yes,prefab_sprite,,,,,no
@@ -454,7 +444,7 @@ script/app/generated/refGen/ref_type_all.d.ts,script,ts,99891,4,script/app/gener
 remoteRef/item.json,remoteRef,json,99611,1,remoteRef,0,0,0,c1f233dd-229e-40a7-888c-ac2b004d8862,0,0,0,0,yes,config_json,,,,,no
 bundles/battle/units/faction/yellow/wdss.png,bundles/battle,png,99017,5,bundles/battle/units/faction/yellow,292,292,341056,93d95c9c-e777-441c-9776-1f3d7e289e7e,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/purple/wdss.png,bundles/battle,png,98813,5,bundles/battle/units/faction/purple,292,292,341056,c4dd9485-555c-4d73-8980-6cec8463d1f4,0,0,0,0,yes,spine_texture,,,,,no
-script/app/zcds/view/ZCHexView.ts,script,ts,98707,4,script/app/zcds/view,0,0,0,31b345de-298a-4d67-b8c1-57a02e4f6891,0,0,0,0,yes,ts,,,,,no
+script/app/zcds/view/ZCHexView.ts,script,ts,98756,4,script/app/zcds/view,0,0,0,31b345de-298a-4d67-b8c1-57a02e4f6891,0,0,0,0,yes,ts,,,,,no
 script/framework/dts/protobuf.d.ts,script,ts,98670,3,script/framework/dts,0,0,0,1472fb2b-b61e-4da0-810f-97b6591a3b04,0,0,0,0,no,ts,,,,,no
 bundles/battle/units/projectiles/科学家_陷阱爆炸/atlas/032 SLBLJS levelup-1_13.png,bundles/battle,png,98666,6,bundles/battle/units/projectiles/科学家_陷阱爆炸/atlas,262,234,245232,7341286d-faa0-4966-b1ef-add981cef69d,0,1,0,0,no,sequence_frame,,,,,no
 bundles/battle/units/projectiles/驭兽师_召唤物殉爆/atlas/兽道人_召唤物殉爆_attack_09.png,bundles/battle,png,98510,6,bundles/battle/units/projectiles/驭兽师_召唤物殉爆/atlas,468,420,786240,0e03f5fe-0276-4968-8916-f1d391ffc112,0,1,0,0,no,sequence_frame,,,,,no
@@ -467,6 +457,7 @@ bundles/battle/units/projectiles/全屏特效_水浪/tower_water_transition-out_
 bundles/battle/units/projectiles/驭兽师_召唤物殉爆/atlas/兽道人_召唤物殉爆_attack_05.png,bundles/battle,png,96344,6,bundles/battle/units/projectiles/驭兽师_召唤物殉爆/atlas,468,420,786240,03e3e881-ace9-48a3-9597-0af7739a5035,0,1,0,0,no,sequence_frame,,,,,no
 resources/image/artifact/at_bw10.png,resources,png,96221,3,resources/image/artifact,539,124,267344,cae7afc0-76d0-4a3b-b113-ddaa527285c6,1,0,0,0,no,prefab_sprite,,,,,no
 remoteRef/skillLevelUP.json,remoteRef,json,96155,1,remoteRef,0,0,0,c0f0ef75-cf1d-47ab-b836-d6421e5f14a8,0,0,0,0,no,config_json,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_20.png,bundles/battle,png,95575,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,dec97b78-859c-4f97-9b57-98724548cdd2,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/main-pages/image/league/frame_Dikuang03.png,bundles/main-pages,png,95209,4,bundles/main-pages/image/league,389,298,463688,f0544e68-71d4-4058-925a-5d0e73c74785,2,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/风法师_绿风/atlas/风法师_普攻_attack_04.png,bundles/battle,png,95125,6,bundles/battle/units/projectiles/风法师_绿风/atlas,512,512,1048576,a22ac1fb-99e4-4e3e-8b6e-b88847588ff3,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/ui/card/CardSkill.prefab,bundles/main-pages,prefab,94796,4,bundles/main-pages/ui/card,0,0,0,003c48cd-3227-4419-b753-def791fdd961,0,0,0,0,yes,main_page_prefab,,,,,no
@@ -484,6 +475,7 @@ bundles/battle/units/faction/blue/wdss.png,bundles/battle,png,91353,5,bundles/ba
 bundles/battle/units/faction/red/wdss.png,bundles/battle,png,91294,5,bundles/battle/units/faction/red,292,292,341056,13be9aa1-02f6-44bd-859c-b0abae3b86a7,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/faction/blue/ssg.png,bundles/battle,png,91091,5,bundles/battle/units/faction/blue,284,284,322624,1fa7f201-4474-4527-950d-ae0cac4f1ed2,0,0,0,0,yes,spine_texture,,,,,no
 bundles/battle/units/projectiles/雷法师_武将闪电/atlas/雷道人武将_闪电_attack_04.png,bundles/battle,png,91043,6,bundles/battle/units/projectiles/雷法师_武将闪电/atlas,216,297,256608,a74ef9cd-7420-4ab4-84f3-5bd10862533c,0,1,0,0,no,sequence_frame,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_02.png,bundles/battle,png,91031,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,19f19ad6-b245-4716-8445-3a120e9e2f20,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/battle/units/projectiles/风法师_绿风/atlas/风法师_普攻_attack_07.png,bundles/battle,png,91029,6,bundles/battle/units/projectiles/风法师_绿风/atlas,512,512,1048576,9da92b24-8983-430b-9ba4-4f7d8e9f6962,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/image/firstRecharge/sclb.png,bundles/main-pages,png,90918,4,bundles/main-pages/image/firstRecharge,557,174,387672,1fb76610-948b-4aec-9a93-a1036f55c0af,1,0,0,0,no,prefab_sprite,,,,,no
 bundles/main-pages/icons/cardHead/tunshidazuihua.png,bundles/main-pages,png,90818,4,bundles/main-pages/icons/cardHead,256,256,262144,f9a1bc70-21a6-48e8-ab0e-0214f075fd53,0,0,0,0,yes,dynamic_or_data,,,,,no
@@ -505,6 +497,7 @@ resources/塔防/音效/技能音效/闪电球.mp3,resources,mp3,85731,4,resourc
 bundles/main-pages/ui/card/CardUpgraded.prefab,bundles/main-pages,prefab,85719,4,bundles/main-pages/ui/card,0,0,0,efcee1a7-e0d4-4680-9ee9-71079a6a4253,0,0,0,0,yes,main_page_prefab,,,,,no
 remoteRef/openGridReward.json,remoteRef,json,85561,1,remoteRef,0,0,0,03b281f5-2ed2-49fc-870c-869a2e9e9128,0,0,0,0,yes,config_json,,,,,no
 remoteRef/skillBook.json,remoteRef,json,85108,1,remoteRef,0,0,0,299f3207-e523-47b9-8413-b1a0199c5f48,0,0,0,0,no,config_json,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_21.png,bundles/battle,png,84753,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,4cc2064e-1058-49b1-a967-ed488a53fae5,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/battle/units/projectiles/风法师_绿风/atlas/风法师_普攻_attack_02.png,bundles/battle,png,84303,6,bundles/battle/units/projectiles/风法师_绿风/atlas,512,512,1048576,ef1bba3d-68c5-48a8-a7b8-9ef0570bc60c,0,1,0,0,no,sequence_frame,,,,,no
 resources/icons/common/银龙轻甲.png,resources,png,83679,3,resources/icons/common,196,196,153664,f1c9b98d-e892-4a55-a0b4-e8c3db665f6d,0,0,0,0,yes,dynamic_or_data,,,,,no
 remoteRef/armySkillLevelUp.json,remoteRef,json,83066,1,remoteRef,0,0,0,4b4eb5ad-1553-407f-a495-1d75c8875aee,0,0,0,0,yes,config_json,,,,,no
@@ -592,6 +585,7 @@ bundles/battle/units/projectiles/风法师_龙卷风/atlas/风道人_龙卷风_a
 resources/icons/common/星辉斗篷.png,resources,png,73843,3,resources/icons/common,196,196,153664,3df56134-cd0a-40fd-ab77-bed57d66db4a,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/icons/cardHead/kexuejia.png,bundles/main-pages,png,73786,4,bundles/main-pages/icons/cardHead,256,256,262144,bd79d4d9-7f88-41af-bc8b-e536f4a49e7a,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/image/territory/yymm/yymm_0002.png,resources,png,73694,4,resources/image/territory/yymm,191,240,183360,7d03fa77-737f-4ced-8d03-edc4bfaf2914,0,1,0,0,no,sequence_frame,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_22.png,bundles/battle,png,73618,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,a86eef05-39ad-4475-bcf1-c81e3892ae42,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/icons/common/石缚提灯.png,resources,png,73434,3,resources/icons/common,196,196,153664,dfe0230c-2354-41dd-80d5-4720de5a039b,0,0,0,0,yes,dynamic_or_data,,,,,no
 remoteRef/equipRank.json,remoteRef,json,73433,1,remoteRef,0,0,0,0e663b62-b4b5-4596-b890-5faf722fbe79,0,0,0,0,yes,config_json,,,,,no
 bundles/main-pages/ui/League/LeagueApplyList.prefab,bundles/main-pages,prefab,73061,4,bundles/main-pages/ui/League,0,0,0,7d56c029-339a-4319-b2da-5372523d2b08,0,0,0,0,yes,main_page_prefab,,,,,no
@@ -659,6 +653,7 @@ resources/image/territory/campfire/gh_0003.png,resources,png,67080,4,resources/i
 resources/skel/UI升级升星升阶特效字/shengduan.png,resources,png,66986,3,resources/skel/UI升级升星升阶特效字,568,568,1290496,13b221f1-a864-4b66-9d39-c750e85d91d5,0,0,0,0,yes,spine_texture,,,,,no
 resources/image/artifact/荆棘铁网甲.png,resources,png,66921,3,resources/image/artifact,230,230,211600,8064bc58-f6a7-484a-99e4-a7b2d17ca615,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/icons/cardHead/wandouyouxia.png,bundles/main-pages,png,66803,4,bundles/main-pages/icons/cardHead,256,256,262144,e45f17ba-1ac2-42a5-969f-a140863b9843,0,0,0,0,yes,dynamic_or_data,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_24.png,bundles/battle,png,66498,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,44454910-f5ec-4186-9599-6c208c047867,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/battle/units/projectiles/风法师_龙卷风/atlas/风道人_龙卷风_attack_18.png,bundles/battle,png,66436,6,bundles/battle/units/projectiles/风法师_龙卷风/atlas,236,309,291696,bcfd8ed6-8d1c-47e7-b4bd-3d5e4d8c2781,0,1,0,0,no,sequence_frame,,,,,no
 resources/image/territory/campfire/gh_0000.png,resources,png,66240,4,resources/image/territory/campfire,191,286,218504,b90a8181-3498-4b66-9f31-68c1f3e17b80,1,1,0,0,yes,prefab_sprite,,,,,no
 resources/icons/common/原力法杖.png,resources,png,66033,3,resources/icons/common,196,196,153664,d699b351-af73-47ac-875c-e0d907535776,0,0,0,0,yes,dynamic_or_data,,,,,no
@@ -759,6 +754,7 @@ resources/image/buildings/tower-69004.png,resources,png,57674,3,resources/image/
 resources/image/artifact/余烬熔炉.png,resources,png,57623,3,resources/image/artifact,230,230,211600,dc3a8ba7-497f-47e5-bbc5-b096c92e4f71,0,0,0,0,yes,dynamic_or_data,,,,,no
 script/app/zcds/model/ZCSnapshotCodec.ts,script,ts,57496,4,script/app/zcds/model,0,0,0,c5b37143-37a6-47d1-9852-cf4553a6c8e5,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/ui/Friend/FriendGetEnd.prefab,bundles/main-pages,prefab,57382,4,bundles/main-pages/ui/Friend,0,0,0,5bbfe925-2870-469e-ac91-e4397ada4007,0,0,0,0,yes,main_page_prefab,,,,,no
+script/app/zcds/view/ZCGameHUDView.ts,script,ts,57376,4,script/app/zcds/view,0,0,0,64e67801-5cbd-409a-8bf4-8ad351729bc4,0,0,0,0,yes,ts,,,,,no
 resources/image/artifact/铁丝网兜帽.png,resources,png,57314,3,resources/image/artifact,230,230,211600,c8e46d91-e9ae-4c31-9f11-b6f66102a539,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/塔防/音效/技能音效/剑气斩.mp3,resources,mp3,57310,4,resources/塔防/音效/技能音效,0,0,0,df44e306-89e1-42fb-984b-bdb342ef8421,0,0,0,0,yes,audio,,,,,no
 script/app/card/CardUpgradePage.ts,script,ts,57190,3,script/app/card,0,0,0,95b0d6a4-255a-483a-9783-9719073443a9,0,0,0,0,yes,ts,,,,,no
@@ -766,7 +762,6 @@ bundles/main-pages/icons/gem/图标_随机红色宝石.png,bundles/main-pages,pn
 remoteRef/monster.json,remoteRef,json,56954,1,remoteRef,0,0,0,0f0233bf-4762-451a-9bb9-af49d7396f6d,0,0,0,0,yes,config_json,,,,,no
 bundles/battle/units/projectiles/风法师_龙卷风/atlas/风道人_龙卷风_attack_03.png,bundles/battle,png,56600,6,bundles/battle/units/projectiles/风法师_龙卷风/atlas,236,309,291696,9e37e7d8-b225-468c-8cf8-8b853eaca826,0,1,0,0,no,sequence_frame,,,,,no
 resources/image/artifact/菌毯伪装网.png,resources,png,56561,3,resources/image/artifact,230,230,211600,85e1cc5b-e7aa-42bf-b6f1-4f43997a0e41,0,0,0,0,yes,dynamic_or_data,,,,,no
-script/app/zcds/view/ZCGameHUDView.ts,script,ts,56527,4,script/app/zcds/view,0,0,0,64e67801-5cbd-409a-8bf4-8ad351729bc4,0,0,0,0,yes,ts,,,,,no
 resources/ui/matching/MatchPlayerItem.prefab,resources,prefab,56454,3,resources/ui/matching,0,0,0,29fd5f96-de9f-44f9-a2d7-ec3248737416,1,0,0,0,yes,resources_ui_prefab,,,,,no
 resources/image/common/title_01.png,resources,png,56359,3,resources/image/common,601,66,158664,de242388-9444-451f-adff-78fe5a73e20d,12,0,0,0,yes,prefab_sprite,,,,,no
 remoteRef/levelInfo.json,remoteRef,json,56058,1,remoteRef,0,0,0,e026e23b-8c1a-4b51-80d1-5cfe2d330881,0,0,0,0,yes,config_json,,,,,no
@@ -849,6 +844,7 @@ resources/image/buildings/camp_legion_2.png,resources,png,50149,3,resources/imag
 bundles/battle/units/projectiles/椰蛋战士_普攻/atlas/010-7-skill_fury2_17.png,bundles/battle,png,50049,6,bundles/battle/units/projectiles/椰蛋战士_普攻/atlas,256,144,147456,88942a64-57fe-4941-bb12-0e78c4094cc5,0,1,0,0,no,sequence_frame,,,,,no
 resources/image/buildings/camp_rot_tower.png,resources,png,50008,3,resources/image/buildings,212,212,179776,2340165f-fd06-46bc-8777-4561fe73ac05,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/椰蛋战士_普攻/atlas/010-7-skill_fury2_16.png,bundles/battle,png,49977,6,bundles/battle/units/projectiles/椰蛋战士_普攻/atlas,256,144,147456,d7fab56f-3c88-4b46-8abe-885251c9743a,0,1,0,0,no,sequence_frame,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_01.png,bundles/battle,png,49956,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,6846242e-658d-4e3e-a723-b6cca4e559e8,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/image/buildings/camp_lava.png,resources,png,49917,3,resources/image/buildings,212,212,179776,ed8c66bf-a5e2-4065-aaad-fbd7e0ba6abe,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/火法师_火船/atlas/火法师武将_火船_attack_07.png,bundles/battle,png,49638,6,bundles/battle/units/projectiles/火法师_火船/atlas,396,126,199584,563af949-f1d5-4d4b-bbcc-f4aa4488a93b,0,2,0,0,no,sequence_frame,,,,,no
 script/app/role/RoleRepository.ts,script,ts,49623,3,script/app/role,0,0,0,793bcbf0-3c80-4dfc-ad66-fff6b1d936b1,0,0,0,0,yes,ts,,,,,no
@@ -1104,7 +1100,7 @@ resources/image/artifact/酸蚀针筒.png,resources,png,38157,3,resources/image/
 bundles/battle/units/projectiles/火焰树妖_灼热地带技能/atlas/046_20.png,bundles/battle,png,38010,6,bundles/battle/units/projectiles/火焰树妖_灼热地带技能/atlas,226,257,232328,b55ffa06-f40e-4a11-a5a5-7834de2cc057,0,1,0,0,yes,sequence_frame,,,,,no
 bundles/battle/units/projectiles/篮球少年_普攻/atlas/423_11.png,bundles/battle,png,38001,6,bundles/battle/units/projectiles/篮球少年_普攻/atlas,167,256,171008,86e5b895-6e2a-4cb6-99b5-627f8a7df4f0,0,1,0,0,no,sequence_frame,,,,,no
 script/app/bootstrap/main/MainPageComposition.ts,script,ts,37978,4,script/app/bootstrap/main,0,0,0,31d8abac-25b8-4735-bf9d-b731fce3c995,0,0,0,0,yes,ts,,,,,no
-script/app/bigmap/view/BigMapWorldView.ts,script,ts,37766,4,script/app/bigmap/view,0,0,0,a8647120-f844-46d6-9dcd-c247f8e62f8e,0,0,0,0,yes,ts,,,,,no
+script/app/bigmap/view/BigMapWorldView.ts,script,ts,37654,4,script/app/bigmap/view,0,0,0,a8647120-f844-46d6-9dcd-c247f8e62f8e,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/tower/growth_bg.png,bundles/main-pages,png,37608,4,bundles/main-pages/image/tower,670,923,2473640,a9efa49a-c736-4b8d-b5e5-516a4db14a1d,1,0,0,0,yes,prefab_sprite,,,,,no
 resources/image/buildings/barracks-吉他手.png,resources,png,37606,3,resources/image/buildings,212,212,179776,a6972467-3362-4a72-a01b-9c544da45fcd,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/玉米射手_普攻/atlas/410_2.png,bundles/battle,png,37505,6,bundles/battle/units/projectiles/玉米射手_普攻/atlas,256,214,219136,61ccb48f-a10e-4e64-9bfd-c07d5ad4b1d1,0,1,0,0,no,sequence_frame,,,,,no
@@ -1165,12 +1161,12 @@ resources/image/territory/effect_pic/aura_gold/021 SLBLJS aura_rare_foreground-1
 script/app/zcds/model/ZCEffectCatalog.ts,script,ts,35871,4,script/app/zcds/model,0,0,0,5e53bfa6-0a27-4a2f-96ef-41356b7afb48,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/仙桃行者_重击技能/atlas/245_03.png,bundles/battle,png,35858,6,bundles/battle/units/projectiles/仙桃行者_重击技能/atlas,144,321,184896,de6e8661-c3cc-41e1-a1ab-46a591891a05,0,1,0,0,no,sequence_frame,,,,,no
 bundles/battle/units/projectiles/火法师_火船/atlas/火法师武将_火船_attack_02.png,bundles/battle,png,35819,6,bundles/battle/units/projectiles/火法师_火船/atlas,396,126,199584,0203ad7b-6c16-4d55-9166-4fe2904f9ebd,0,1,0,0,no,sequence_frame,,,,,no
-script/app/zcds/application/ZCGameLoader.ts,script,ts,35815,4,script/app/zcds/application,0,0,0,6db4ef66-e90e-4c37-8f56-ab17515971a8,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/faction/blue/phl.skel,bundles/battle,skel,35809,5,bundles/battle/units/faction/blue,0,0,0,0629611a-ac89-4118-b71d-2dbc47ac42f7,0,0,0,0,yes,spine_skeleton,D013,143236,5,spine-sidecar,no
 bundles/battle/units/faction/purple/phl.skel,bundles/battle,skel,35809,5,bundles/battle/units/faction/purple,0,0,0,1f8b0cbb-d8d9-4099-951d-2acffee611e3,0,0,0,0,yes,spine_skeleton,D013,143236,5,spine-sidecar,no
 bundles/battle/units/faction/red/phl.skel,bundles/battle,skel,35809,5,bundles/battle/units/faction/red,0,0,0,aa7387c1-5f59-4b5c-8c19-e0434d2f0b28,0,0,0,0,yes,spine_skeleton,D013,143236,5,spine-sidecar,no
 bundles/battle/units/faction/yellow/phl.skel,bundles/battle,skel,35809,5,bundles/battle/units/faction/yellow,0,0,0,c048066e-2835-4784-92a1-b29844b5363f,0,0,0,0,yes,spine_skeleton,D013,143236,5,spine-sidecar,no
 resources/skel/大威天芦/phl.skel,resources,skel,35809,3,resources/skel/大威天芦,0,0,0,f15379a7-9ae4-4e25-820f-596fa070021d,1,0,0,0,yes,spine_skeleton,D013,143236,5,spine-sidecar,no
+script/app/zcds/application/ZCGameLoader.ts,script,ts,35699,4,script/app/zcds/application,0,0,0,6db4ef66-e90e-4c37-8f56-ab17515971a8,0,0,0,0,yes,ts,,,,,no
 resources/icons/head/yedanzhanshi.png,resources,png,35524,3,resources/icons/head,128,128,65536,18ee4f7d-b918-49fd-8da4-3db66e1b241b,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/image/artifact/打桩重锤.png,resources,png,35508,3,resources/image/artifact,230,230,211600,84570801-cbc4-45de-ad64-97fe10d05d53,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/image/territory/effect_pic/aura_purple/023 SLBLJS aura_rare_foreground-3_14.png,resources,png,35501,5,resources/image/territory/effect_pic/aura_purple,320,320,409600,32a131e1-58da-48cc-adc8-844348f0cd13,0,1,0,0,no,sequence_frame,D084,35501,2,same_dir_frame,no
@@ -1186,6 +1182,7 @@ bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/atlas/action-action_0
 bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/atlas/action-action_02.png,bundles/battle,png,35265,6,bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/atlas,158,145,91640,fe8410af-74ab-4240-97e0-45e7195ecb4f,0,1,0,0,no,sequence_frame,D085,35265,2,same_dir_frame,no
 resources/image/buildings/barracks-诅咒菇.png,resources,png,35231,3,resources/image/buildings,212,212,179776,c9d5a632-d713-48a8-9449-7ec7a1854fbf,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/篮球少年_普攻/atlas/423_02.png,bundles/battle,png,35207,6,bundles/battle/units/projectiles/篮球少年_普攻/atlas,167,256,171008,823198a2-a8ed-4d73-a50b-21cc5ea554bb,0,1,0,0,no,sequence_frame,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_25.png,bundles/battle,png,35131,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,beebf9bc-9def-4bbf-aa2c-92ff94c81647,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/image/territory/effect_pic/aura_gold/021 SLBLJS aura_rare_foreground-1_16.png,resources,png,35128,5,resources/image/territory/effect_pic/aura_gold,320,320,409600,1180b97f-8da2-4faa-866e-3349dbc3a715,0,1,0,0,no,sequence_frame,D086,35128,2,same_dir_frame,no
 resources/image/territory/effect_pic/aura_gold/021 SLBLJS aura_rare_foreground-1_17.png,resources,png,35128,5,resources/image/territory/effect_pic/aura_gold,320,320,409600,62191742-0766-40c6-89c1-00736d846d48,0,1,0,0,no,sequence_frame,D086,35128,2,same_dir_frame,no
 resources/ui/territory/TerritoryGainBurst.prefab,resources,prefab,35127,3,resources/ui/territory,0,0,0,1d138232-14ee-9eb4-2dd1-db6c26acdc63,1,0,0,0,yes,resources_ui_prefab,,,,,no
@@ -1240,6 +1237,7 @@ script/app/activity/LayerActivityPage.ts,script,ts,33558,3,script/app/activity,0
 bundles/battle/units/projectiles/魔法师_普攻/atlas/049_15.png,bundles/battle,png,33506,6,bundles/battle/units/projectiles/魔法师_普攻/atlas,256,133,136192,1f0059e0-e708-422b-80bf-590ff87964c2,0,2,0,0,yes,sequence_frame,,,,,no
 script/app/zcds/ZCGame.ts,script,ts,33262,3,script/app/zcds,0,0,0,11f0f782-ac2e-4b70-9860-94b19de17789,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/魔法师_普攻/atlas/049_14.png,bundles/battle,png,33244,6,bundles/battle/units/projectiles/魔法师_普攻/atlas,256,133,136192,d578bbab-877c-49f1-a72b-14be674e3aa8,0,2,0,0,no,sequence_frame,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_26.png,bundles/battle,png,33235,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,c3a307c3-b2d4-4208-96a7-788e6c6b0b47,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/atlas/action-action_05.png,bundles/battle,png,33116,6,bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/atlas,158,145,91640,76b8e92d-8581-491f-8dbf-8cd8bfc1dfda,0,1,0,0,no,sequence_frame,,,,,no
 script/app/zcds/model/systems/ZCGroundZoneSystem.ts,script,ts,33097,5,script/app/zcds/model/systems,0,0,0,d595cf0f-a1ec-4553-807a-bef606a204e3,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/表演家MJ_普攻/atlas/069_01.png,bundles/battle,png,33079,6,bundles/battle/units/projectiles/表演家MJ_普攻/atlas,256,250,256000,ca4213df-92f4-487d-af3e-21dedc6ee314,0,2,0,0,no,sequence_frame,,,,,no
@@ -1380,6 +1378,7 @@ bundles/main-pages/icons/item/星辉斗篷碎片.png,bundles/main-pages,png,3010
 resources/icons/head/wandouyouxia.png,resources,png,30054,3,resources/icons/head,128,128,65536,1f1262e2-8de3-482a-b17e-67dbf3e758be,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/雷法师_武将闪电/atlas/雷道人武将_闪电_attack_07.png,bundles/battle,png,30044,6,bundles/battle/units/projectiles/雷法师_武将闪电/atlas,216,297,256608,6f32ae72-66f4-4acb-a838-a5f0ade839ce,0,1,0,0,no,sequence_frame,,,,,no
 script/app/territory/view/TerritoryChestAnimation.ts,script,ts,30031,4,script/app/territory/view,0,0,0,59d1ac9f-fcb8-442e-800d-bd7a949d1e14,0,0,0,0,yes,ts,,,,,no
+script/app/zcds/model/systems/ZCNeutralFeatureSystem.ts,script,ts,30016,5,script/app/zcds/model/systems,0,0,0,4cfeaf00-12f4-4ca2-8d04-5313cc3260ae,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/icons/item/钢纹护手碎片.png,bundles/main-pages,png,29967,4,bundles/main-pages/icons/item,100,100,40000,0feb5eaa-ebba-4158-acba-3fc3598c69b8,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/icons/head/julijianguo.png,resources,png,29958,3,resources/icons/head,128,128,65536,917535c0-f011-4aac-924e-c4d8e973a280,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/icons/head/boliao.png,resources,png,29954,3,resources/icons/head,128,128,65536,7f5f6dc1-6fd5-4bc2-a561-326cafd17f48,1,0,0,0,yes,prefab_sprite,,,,,no
@@ -1411,7 +1410,6 @@ resources/image/decor/wasteland/server.png,resources,png,29506,4,resources/image
 bundles/main-pages/icons/item/原力法杖碎片.png,bundles/main-pages,png,29490,4,bundles/main-pages/icons/item,100,100,40000,e20f4531-28dc-4caf-ad25-aad5ed7dcf8b,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/仙桃行者_重击技能/atlas/245_09.png,bundles/battle,png,29459,6,bundles/battle/units/projectiles/仙桃行者_重击技能/atlas,144,321,184896,2f6e7da0-0597-4f7d-8484-3adc317a9d8b,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/icons/item/阿哈利姆神杖碎片.png,bundles/main-pages,png,29456,4,bundles/main-pages/icons/item,100,100,40000,9f7daffb-10c7-413b-81da-83e91f9a810c,0,0,0,0,yes,dynamic_or_data,,,,,no
-script/app/zcds/model/systems/ZCNeutralFeatureSystem.ts,script,ts,29449,5,script/app/zcds/model/systems,0,0,0,4cfeaf00-12f4-4ca2-8d04-5313cc3260ae,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/role/gem_header_04.png,bundles/main-pages,png,29384,4,bundles/main-pages/image/role,464,171,317376,be918869-a740-4d2b-8e8a-7ffcc06756a0,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/icons/item/狂猎皮靴碎片.png,bundles/main-pages,png,29359,4,bundles/main-pages/icons/item,100,100,40000,c7eb55a9-2392-42fe-91b7-621605310b93,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/icons/item/霜封冰刃碎片.png,bundles/main-pages,png,29339,4,bundles/main-pages/icons/item,100,100,40000,3d9d8277-5b1d-4061-94fd-de36f76539bd,0,0,0,0,yes,dynamic_or_data,,,,,no
@@ -1483,6 +1481,7 @@ bundles/battle/units/projectiles/镭射飞龙_普攻/atlas/zheerniyasi_buff-xian
 bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/atlas/action-action_18.png,bundles/battle,png,27707,6,bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/atlas,158,145,91640,ed85fc6e-f975-4fa0-8c1a-abd05ca9e3c7,0,1,0,0,no,sequence_frame,,,,,no
 script/app/friend/FriendTable.ts,script,ts,27699,3,script/app/friend,0,0,0,add85469-1828-4787-ba50-e891889120b8,0,0,0,0,yes,ts,,,,,no
 resources/image/buildings/barracks-coconut.png,resources,png,27697,3,resources/image/buildings,212,212,179776,1d271daa-b1bf-4b78-8131-a893270d7f83,0,0,0,0,yes,dynamic_or_data,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_28.png,bundles/battle,png,27694,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,620b8110-a0b4-4409-8ea3-6e25203a0adf,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/atlas/action-action_21.png,bundles/battle,png,27660,6,bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/atlas,158,145,91640,2b83c1db-f5b7-4cdd-9fe1-6407eebf2313,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/image/playerinfo/pi_other_title.png,bundles/main-pages,png,27654,4,bundles/main-pages/image/playerinfo,458,112,205184,dda6dee4-bc3e-4bfa-8daa-c9e0789f5ad3,1,0,0,0,no,prefab_sprite,,,,,no
 resources/icons/head/jiekeou.png,resources,png,27653,3,resources/icons/head,128,128,65536,5e24894c-995e-48c6-9073-2b8ad215ae0f,0,0,0,0,yes,dynamic_or_data,,,,,no
@@ -1552,7 +1551,7 @@ bundles/battle/image/map-resource/monster_awake.png,bundles/battle,png,26356,4,b
 bundles/battle/units/projectiles/麻辣铁锅_喷射火焰/atlas/ph_03.png,bundles/battle,png,26325,6,bundles/battle/units/projectiles/麻辣铁锅_喷射火焰/atlas,194,186,144336,e454bda6-02e6-43d9-b9dc-2cf39d7f0c22,0,1,0,0,yes,sequence_frame,,,,,no
 resources/image/territory/effect_pic/aura_gold/021 SLBLJS aura_rare_foreground-1_04.png,resources,png,26321,5,resources/image/territory/effect_pic/aura_gold,320,320,409600,cd003fc5-8b2b-4ce8-8056-5ad617db00c5,0,1,0,0,no,sequence_frame,D125,26321,2,same_dir_frame,no
 resources/image/territory/effect_pic/aura_gold/021 SLBLJS aura_rare_foreground-1_05.png,resources,png,26321,5,resources/image/territory/effect_pic/aura_gold,320,320,409600,867d446a-0335-4d43-879d-4c5e7bd586f4,0,1,0,0,no,sequence_frame,D125,26321,2,same_dir_frame,no
-script/app/zcds/view/ZCCombatEffectView.ts,script,ts,26280,4,script/app/zcds/view,0,0,0,53d567f0-4bac-4f89-bae3-79c240618ab3,0,0,0,0,yes,ts,,,,,no
+script/app/zcds/view/ZCCombatEffectView.ts,script,ts,26312,4,script/app/zcds/view,0,0,0,53d567f0-4bac-4f89-bae3-79c240618ab3,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/atlas/action-action_22.png,bundles/battle,png,26231,6,bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/atlas,158,145,91640,972378fc-bf49-4997-a457-3e2ff6ea62dd,0,1,0,0,no,sequence_frame,,,,,no
 script/app/playerinfo/PlayerInfoPage.ts,script,ts,26224,3,script/app/playerinfo,0,0,0,ef0944cd-ca18-4dda-b4a7-664950da8c47,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/饥饿战士_普攻/atlas/051_44.png,bundles/battle,png,26147,6,bundles/battle/units/projectiles/饥饿战士_普攻/atlas,256,179,183296,fa8c7aeb-1ce5-486e-a0da-5ea0e0f3b347,0,1,0,0,no,sequence_frame,,,,,no
@@ -1575,6 +1574,7 @@ bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/atlas/action-action_2
 bundles/main-pages/image/wall/skill-1.png,bundles/main-pages,png,25582,4,bundles/main-pages/image/wall,123,111,54612,95652284-c673-4e81-b403-8620585c847e,1,0,0,0,no,prefab_sprite,,,,,no
 resources/icons/head/diancigu.png,resources,png,25514,3,resources/icons/head,128,128,65536,bf07de34-d450-4f4e-8ab7-dddfd19f7f13,1,0,0,0,yes,prefab_sprite,,,,,no
 script/app/territory/application/TerritoryViewState.ts,script,ts,25510,4,script/app/territory/application,0,0,0,2e44b58a-cec0-40df-86e4-c8d73c2d5dee,0,0,0,0,yes,ts,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/197_00.png,bundles/battle,png,25508,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,833,812,2705584,bb1fc2fe-f5c7-4b11-8fa5-9c444dbabce9,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/风法师_龙卷风/atlas/风道人_龙卷风_attack_23.png,bundles/battle,png,25494,6,bundles/battle/units/projectiles/风法师_龙卷风/atlas,236,309,291696,624eeef3-dd86-448a-bb3c-032b89176ed6,0,1,0,0,no,sequence_frame,,,,,no
 resources/icons/head/daweitianlu.png,resources,png,25440,3,resources/icons/head,128,128,65536,f7702c4d-7aa6-4a63-a6ef-80ed5b1c31b2,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/轻骑兵_冲锋/atlas/木马骑兵_轻骑冲锋_attack_01.png,bundles/battle,png,25404,6,bundles/battle/units/projectiles/轻骑兵_冲锋/atlas,300,140,168000,1b446b48-1fcf-4345-9be1-d92b5d824a95,1,1,0,0,no,prefab_sprite,,,,,no
@@ -1799,10 +1799,10 @@ bundles/main-pages/image/monthcard/bought_tag.png,bundles/main-pages,png,21256,4
 script/app/territory/model/TerritoryMonsterBoxDetail.ts,script,ts,21253,4,script/app/territory/model,0,0,0,a256c114-0f06-425b-abaa-acc11b2ee5e3,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/adventure/reward-stone.png,bundles/main-pages,png,21208,4,bundles/main-pages/image/adventure,111,108,47952,accc03f7-6631-41b3-b83c-8ab8df8dc151,1,0,0,0,no,prefab_sprite,,,,,no
 bundles/battle/image/map-resource/monster_sleep.png,bundles/battle,png,21196,4,bundles/battle/image/map-resource,128,128,65536,f64b5033-2ec9-4fbd-8e15-75c76403564b,0,0,0,0,yes,dynamic_or_data,,,,,no
+script/app/bigmap/application/BigMapSlgRepository.ts,script,ts,21166,4,script/app/bigmap/application,0,0,0,5ef157a4-ac49-4d42-a6ec-f60090b1fe04,0,0,0,0,yes,ts,,,,,no
 resources/ui/login/ServerSelectItem.prefab,resources,prefab,21155,3,resources/ui/login,0,0,0,320e6548-ef0b-4b7d-ba0f-8d1590886ff7,1,0,0,0,yes,resources_ui_prefab,,,,,no
 bundles/battle/units/projectiles/大拳飞冲子弹类特效/atlas/141_08.png,bundles/battle,png,21154,6,bundles/battle/units/projectiles/大拳飞冲子弹类特效/atlas,256,128,131072,aae08b23-52f4-44f7-a22d-d1900b3f158e,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/image/card_lineup/yx_img_taizi.png,bundles/main-pages,png,21138,4,bundles/main-pages/image/card_lineup,151,63,38052,5729b272-2fb2-490b-8721-51593fde7dbe,1,0,1,0,no,prefab_sprite,,,,,no
-script/app/bigmap/application/BigMapSlgRepository.ts,script,ts,21137,4,script/app/bigmap/application,0,0,0,5ef157a4-ac49-4d42-a6ec-f60090b1fe04,0,0,0,0,yes,ts,,,,,no
 resources/icons/common/图标_突破丹.png,resources,png,21122,3,resources/icons/common,100,100,40000,998ef010-e6ed-40da-b33a-4d454588e8fe,1,0,0,0,yes,prefab_sprite,,,,,no
 resources/image/buildings/img_land_01.png,resources,png,21120,3,resources/image/buildings,128,126,64512,f11f0d02-d51c-4f91-a61b-b809608f76ce,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/巨力坚果_普攻/atlas/140_07.png,bundles/battle,png,21114,6,bundles/battle/units/projectiles/巨力坚果_普攻/atlas,168,168,112896,b2273bb1-46b9-4387-8eda-84e8608c9d7a,0,1,0,0,no,sequence_frame,,,,,no
@@ -1868,10 +1868,10 @@ bundles/main-pages/image/tower/growth_skill_on.png,bundles/main-pages,png,20047,
 bundles/main-pages/ui/card/LineupBoardSlot.prefab,bundles/main-pages,prefab,20035,4,bundles/main-pages/ui/card,0,0,0,35851fe2-82d7-414f-aa4c-b3bbcdb06629,1,0,0,0,yes,main_page_prefab,,,,,no
 bundles/main-pages/image/league/zb2.png,bundles/main-pages,png,20031,4,bundles/main-pages/image/league,100,100,40000,ce4a1b8f-af2b-430a-ae8e-447abb2ac7f0,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/image/store/sd11.png,bundles/main-pages,png,20031,4,bundles/main-pages/image/store,86,90,30960,2f40a56e-6b97-474b-a2cf-a68076677c67,1,0,0,0,yes,prefab_sprite,,,,,no
+script/app/zcds/ui/ZCTestKapaiStage.ts,script,ts,20021,4,script/app/zcds/ui,0,0,0,816d8d7d-e09d-495e-b55a-ac1f1f172f9a,0,0,0,0,yes,ts,,,,,no
 script/app/maintask/MainTaskClaimFx.ts,script,ts,20020,3,script/app/maintask,0,0,0,74da6cdb-4d2e-4b20-a4f2-bdff57f09d37,0,0,0,0,yes,ts,,,,,no
 script/app/tower/TowerController.ts,script,ts,20004,3,script/app/tower,0,0,0,c8061d15-947d-46ee-9759-1ad3fab088a4,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/gift/gf_subtab_on.png,bundles/main-pages,png,19988,4,bundles/main-pages/image/gift,198,71,56232,663e192d-8b9f-4586-bed3-68156ac66941,1,0,0,0,yes,prefab_sprite,,,,,no
-script/app/zcds/ui/ZCTestKapaiStage.ts,script,ts,19965,4,script/app/zcds/ui,0,0,0,816d8d7d-e09d-495e-b55a-ac1f1f172f9a,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/battletoken/bt_ggl_headbg.jpg,bundles/main-pages,jpg,19950,4,bundles/main-pages/image/battletoken,720,484,1393920,1dea597b-6f68-484b-8e33-1c9ba33c63d7,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/image/common/ui/button/cu_btn_fan_hui.png,resources,png,19909,5,resources/image/common/ui/button,115,119,54740,aff3b867-b143-4bb3-9502-d13fd7fd04ed,6,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/icons/item/图标_通用兵营升星材料橙.png,bundles/main-pages,png,19905,4,bundles/main-pages/icons/item,100,100,40000,8602dc65-84af-4821-91e1-2b247a06f885,0,0,0,0,yes,dynamic_or_data,,,,,no
@@ -2137,6 +2137,7 @@ bundles/battle/units/projectiles/冰法师通用子弹/atlas/zft_tg_ani-fashe1_0
 script/app/league/LeagueNorthExpeditionPage.ts,script,ts,16876,3,script/app/league,0,0,0,31f81541-b5de-4cd9-9e9a-aea82ffc6653,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/波里奥_普攻/atlas/030_14.png,bundles/battle,png,16870,6,bundles/battle/units/projectiles/波里奥_普攻/atlas,256,139,142336,a82ea3f1-cbdd-4a63-b46e-da1035a8da93,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/image/rankMatch/rm_reward_chest.png,bundles/main-pages,png,16858,4,bundles/main-pages/image/rankMatch,98,67,26264,51e41a42-3e60-4094-8c2f-b5dd699c5987,1,0,0,0,no,prefab_sprite,,,,,no
+script/app/bigmap/application/BigMapEntry.ts,script,ts,16853,4,script/app/bigmap/application,0,0,0,d2db8727-ce73-4675-b45d-6585d3d66152,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/icons/item/图标_钻石.png,bundles/main-pages,png,16838,4,bundles/main-pages/icons/item,100,75,30000,66481f3e-4e0f-49bd-b49a-b0f45adf37d2,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/icons/skillArt/穿刺利刃.png,resources,png,16829,3,resources/icons/skillArt,91,102,37128,e661a772-dcc7-43fe-a75f-d03613159f05,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/image/store/newsd3.png,bundles/main-pages,png,16816,4,bundles/main-pages/image/store,186,69,51336,c7a67f75-d350-46ec-9433-d68011acab04,1,0,0,0,no,prefab_sprite,,,,,no
@@ -2171,7 +2172,6 @@ bundles/main-pages/icons/item/玛法碎片.png,bundles/main-pages,png,16551,4,bu
 bundles/main-pages/icons/item/诅咒菇碎片.png,bundles/main-pages,png,16519,4,bundles/main-pages/icons/item,100,100,40000,827fad24-e963-4ddb-a1fb-503351e35c38,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/icons/skillArt/三连击.png,resources,png,16513,3,resources/icons/skillArt,91,102,37128,cb245c55-5b51-440b-b205-cfc11de468ac,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/三叶小丑_普攻/atlas/239_4.png,bundles/battle,png,16507,6,bundles/battle/units/projectiles/三叶小丑_普攻/atlas,256,122,124928,4fa32721-0d2b-42b7-b314-6ff524fc0961,0,1,0,0,no,sequence_frame,,,,,no
-script/app/bigmap/application/BigMapEntry.ts,script,ts,16501,4,script/app/bigmap/application,0,0,0,d2db8727-ce73-4675-b45d-6585d3d66152,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/icons/item/吞噬大嘴花碎片.png,bundles/main-pages,png,16500,4,bundles/main-pages/icons/item,100,100,40000,e6bd61be-d8de-40e4-842b-fc58f9afa6de,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/image/decor/wasteland/st1.png,resources,png,16486,4,resources/image/decor/wasteland,177,115,81420,9911cc4b-7d1e-4de9-b53c-70b601d1bd5d,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/image/main/city/btn_quick_fight.png,resources,png,16479,4,resources/image/main/city,274,114,124944,016f4b94-22b3-4aeb-9d87-e3b5d2b9fd88,3,0,0,0,yes,prefab_sprite,,,,,no
@@ -2282,7 +2282,6 @@ bundles/battle/units/faction/purple/cxk.skel,bundles/battle,skel,15640,5,bundles
 bundles/battle/units/faction/red/cxk.skel,bundles/battle,skel,15640,5,bundles/battle/units/faction/red,0,0,0,bfb3998d-66a9-4236-b2ad-0607a57c2b19,0,0,0,0,yes,spine_skeleton,D057,62560,5,spine-sidecar,no
 bundles/battle/units/faction/yellow/cxk.skel,bundles/battle,skel,15640,5,bundles/battle/units/faction/yellow,0,0,0,8029581f-61b8-4f80-8915-00cf25b51f2f,0,0,0,0,yes,spine_skeleton,D057,62560,5,spine-sidecar,no
 resources/skel/篮球天才/cxk.skel,resources,skel,15640,3,resources/skel/篮球天才,0,0,0,0b73ff0e-04db-457a-a553-f795c260844c,1,0,0,0,yes,spine_skeleton,D057,62560,5,spine-sidecar,no
-script/framework/event/EventProxy.ts,script,ts,15634,3,script/framework/event,0,0,0,6287d47e-c0b7-46f2-a81d-7d91f02b1450,0,0,0,0,yes,ts,,,,,no
 resources/image/buildings/fx.png,resources,png,15622,3,resources/image/buildings,85,74,25160,868f0690-535d-4add-aa80-e84c599a92a4,1,0,0,0,yes,prefab_sprite,,,,,no
 resources/icons/resource/图标_体力.png,resources,png,15617,3,resources/icons/resource,100,100,40000,46e48feb-c7a6-4f52-b11c-3c97bc0b3ffd,3,0,0,0,yes,prefab_sprite,,,,,no
 resources/icons/skillArt/共生体质.png,resources,png,15616,3,resources/icons/skillArt,91,102,37128,af09bc68-0fce-45e5-b751-3ab0524fe265,0,0,0,0,yes,dynamic_or_data,,,,,no
@@ -2312,6 +2311,7 @@ bundles/main-pages/icons/item/镭射飞龙碎片.png,bundles/main-pages,png,1535
 resources/image/main/panel/levelinfo/tag.png,resources,png,15337,5,resources/image/main/panel/levelinfo,214,76,65056,4833bc3f-bb9e-4bee-be3d-c27bb204863e,2,0,0,0,yes,prefab_sprite,,,,,no
 resources/icons/skillArt/文明之火.png,resources,png,15312,3,resources/icons/skillArt,91,102,37128,364de2e8-00f8-4485-a588-b4fcc4f1c3c7,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/民兵_武将技能/atlas/民兵武将技能_attack_06.png,bundles/battle,png,15304,6,bundles/battle/units/projectiles/民兵_武将技能/atlas,230,92,84640,6bee2acc-8d0d-4bed-aaed-be17b77a8876,0,1,0,0,no,sequence_frame,,,,,no
+script/framework/event/EventProxy.ts,script,ts,15285,3,script/framework/event,0,0,0,6287d47e-c0b7-46f2-a81d-7d91f02b1450,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/斧盾兵_锁链/atlas/巨盾傀儡武将_锁链_attack_03.png,bundles/battle,png,15273,6,bundles/battle/units/projectiles/斧盾兵_锁链/atlas,106,95,40280,016465c1-d2be-4f5a-9cce-8c2767983536,0,1,0,0,no,sequence_frame,,,,,no
 script/app/territory/view/TerritoryBossGuardView.ts,script,ts,15268,4,script/app/territory/view,0,0,0,91538550-16b0-493f-8864-193927213e04,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/斧盾兵_锁链/atlas/巨盾傀儡武将_锁链_attack_05.png,bundles/battle,png,15265,6,bundles/battle/units/projectiles/斧盾兵_锁链/atlas,106,95,40280,ef8cab40-fd14-4be1-ac60-4fd2790ae545,0,1,0,0,no,sequence_frame,,,,,no
@@ -2500,10 +2500,10 @@ bundles/battle/units/projectiles/科学家_陷阱/atlas/vfx_skill_burngo_01_03-s
 bundles/battle/units/projectiles/仙桃行者_重击技能/atlas/245_13.png,bundles/battle,png,13580,6,bundles/battle/units/projectiles/仙桃行者_重击技能/atlas,144,321,184896,1a0fb7c4-63de-4476-a1f7-876693581884,0,1,0,0,no,sequence_frame,,,,,no
 resources/icons/skillArt/舞王召唤.png,resources,png,13571,3,resources/icons/skillArt,91,102,37128,5541e40e-3733-4d17-98e1-06e0b5548ecf,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/image/main/chest/boxLevel14.png,resources,png,13555,4,resources/image/main/chest,100,100,40000,a4e215bc-f0d8-4ec4-b804-680314a0c547,0,0,0,0,yes,dynamic_or_data,,,,,no
-script/app/main/ChestEntryGate.ts,script,ts,13549,3,script/app/main,0,0,0,cc227023-e22a-45e0-a833-d16412a87250,0,0,0,0,yes,ts,,,,,no
 script/framework/audio/AudioMgr.ts,script,ts,13548,3,script/framework/audio,0,0,0,0b756f1f-94dd-4a4d-ba5e-507cedfef079,0,0,0,0,yes,ts,,,,,no
 script/app/league/LeagueNorthRankPage.ts,script,ts,13539,3,script/app/league,0,0,0,5b6813a6-df16-44f6-b5e5-f28e2f840d11,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/科学家_陷阱/atlas/vfx_skill_burngo_01_03-idle_01.png,bundles/battle,png,13531,6,bundles/battle/units/projectiles/科学家_陷阱/atlas,167,61,40748,89a8ccdf-0215-4091-91ce-0681c9d3740b,0,1,0,0,no,sequence_frame,,,,,no
+script/app/main/ChestEntryGate.ts,script,ts,13523,3,script/app/main,0,0,0,cc227023-e22a-45e0-a833-d16412a87250,0,0,0,0,yes,ts,,,,,no
 resources/image/main/city/nav_role.png,resources,png,13521,4,resources/image/main/city,86,86,29584,4ec44ca0-4aac-4082-aaf9-276b92761d85,1,0,0,0,yes,prefab_sprite,,,,,no
 resources/image/territory/buildings/territory_decor_04_v1.png,resources,png,13517,4,resources/image/territory/buildings,130,113,58760,42b051ab-c9cd-49ed-af28-f5f0ae60ae13,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/main-pages/image/activity/act_box_taken.png,bundles/main-pages,png,13510,4,bundles/main-pages/image/activity,100,100,40000,33bf8c8d-3571-4938-b35a-a9266060891e,0,0,0,0,yes,dynamic_or_data,,,,,no
@@ -2516,6 +2516,7 @@ bundles/main-pages/image/carddetail/identity/icon_quality_epic.png,bundles/main-
 resources/image/maintask/mt_jllq_pic04.png,resources,png,13440,3,resources/image/maintask,139,79,43924,75421cd1-d6d5-4c07-b65a-5435fda30175,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/bigmap/image/concept/top_wood.png,bundles/bigmap,png,13426,4,bundles/bigmap/image/concept,86,78,26832,7f9770fd-2f7e-4860-acda-7bafc1c97671,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/刀盾兵_护盾/atlas/木盾卫武将_护盾_attack_11.png,bundles/battle,png,13424,6,bundles/battle/units/projectiles/刀盾兵_护盾/atlas,100,100,40000,5bd95d9f-2977-42c6-9f6c-25723b5cf6a1,0,1,0,0,no,sequence_frame,,,,,no
+script/app/bigmap/model/BigMapSaveData.ts,script,ts,13423,4,script/app/bigmap/model,0,0,0,fd29c7e7-8ca6-4536-942b-8491b633b098,0,0,0,0,yes,ts,,,,,no
 script/app/main/ChestDetailPanel.ts,script,ts,13419,3,script/app/main,0,0,0,fba93992-9545-4443-8374-fe6c3bb5c119,0,0,0,0,yes,ts,,,,,no
 resources/image/common/anniu_01.png,resources,png,13414,3,resources/image/common,201,72,57888,cb90e9be-1e6f-4795-9e4c-4cdc78cced26,1,0,1,0,no,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/豌豆游侠_普攻/atlas/436_6.png,bundles/battle,png,13409,6,bundles/battle/units/projectiles/豌豆游侠_普攻/atlas,54,256,55296,dab433af-5788-45bb-8c0e-c76918a901d3,0,1,0,0,no,sequence_frame,,,,,no
@@ -2532,6 +2533,7 @@ bundles/battle/units/projectiles/豌豆游侠_普攻/atlas/436_5.png,bundles/bat
 bundles/battle/image/effects/artifact_claim_burst/artifact_claim_burst_11.png,bundles/battle,png,13324,5,bundles/battle/image/effects/artifact_claim_burst,90,90,32400,f8f15c62-0c86-4395-94a0-d9bf47cff1e8,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/image/frame/common_img_pzk_01.png,resources,png,13311,3,resources/image/frame,103,126,51912,0f3d4145-0e38-4010-9a5a-b72eb2ad483b,15,0,0,0,yes,prefab_sprite,,,,,no
 resources/image/main/chest/boxLevel11.png,resources,png,13306,4,resources/image/main/chest,100,100,40000,d4414432-3942-4d0a-b708-fbd9eb4e0721,0,0,0,0,yes,dynamic_or_data,,,,,no
+script/app/zcds/view/ZCGameLegendBannerView.ts,script,ts,13306,4,script/app/zcds/view,0,0,0,c06d7879-ad51-435a-81be-c0a6f3916ca2,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/league/TY_btn23.png,bundles/main-pages,png,13304,4,bundles/main-pages/image/league,224,79,70784,ab3d4c52-d694-4b26-8e55-daec483290f2,3,0,0,0,yes,prefab_sprite,D168,13304,2,cross_bundle,no
 resources/image/common/ui/button/cu_ty_btn23.png,resources,png,13304,5,resources/image/common/ui/button,224,79,70784,7577a08e-5601-4ad9-adf8-b15415c9bbfc,2,0,0,0,yes,prefab_sprite,D168,13304,2,cross_bundle,no
 bundles/battle/units/projectiles/饥饿战士_普攻/atlas/051_35.png,bundles/battle,png,13301,6,bundles/battle/units/projectiles/饥饿战士_普攻/atlas,256,179,183296,969ab6d0-3bf2-4b28-bc76-f6177851d97c,1,1,0,0,no,prefab_sprite,,,,,no
@@ -2540,7 +2542,6 @@ resources/icons/skillArt/废土铁芽.png,resources,png,13290,3,resources/icons/
 resources/icons/skillArt/嗜血术.png,resources,png,13284,3,resources/icons/skillArt,91,102,37128,b8001480-dcd8-4f0c-9aa5-af7789c6aeb5,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/image/effects/artifact_claim_burst/artifact_claim_burst_06.png,bundles/battle,png,13273,5,bundles/battle/image/effects/artifact_claim_burst,90,90,32400,e7a47b68-f20a-4c05-a21d-0ec22d0bd31e,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/icons/skillArt/冲锋.png,resources,png,13266,3,resources/icons/skillArt,91,102,37128,91aae1a1-d2f1-4ba7-ac03-b8cf1327f860,0,0,0,0,yes,dynamic_or_data,,,,,no
-script/app/zcds/view/ZCGameLegendBannerView.ts,script,ts,13264,4,script/app/zcds/view,0,0,0,c06d7879-ad51-435a-81be-c0a6f3916ca2,0,0,0,0,yes,ts,,,,,no
 script/framework/cache/GameCache.ts,script,ts,13260,3,script/framework/cache,0,0,0,916dfee3-3301-46a6-9074-d613abc83040,0,0,0,0,yes,ts,,,,,no
 bundles/battle/image/effects/artifact_claim_burst/artifact_claim_burst_07.png,bundles/battle,png,13243,5,bundles/battle/image/effects/artifact_claim_burst,90,90,32400,4f73af28-3fc3-413c-8dea-cc306419e568,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/main-pages/image/carddetail/identity/icon_quality_rare.png,bundles/main-pages,png,13241,5,bundles/main-pages/image/carddetail/identity,74,84,24864,a5a1364b-875b-4c5f-af03-69765639d86a,0,0,0,0,yes,dynamic_or_data,,,,,no
@@ -2651,6 +2652,7 @@ bundles/battle/units/projectiles/火法师_新子弹/atlas/火法师_普攻新_a
 bundles/battle/units/projectiles/火法师_新子弹/atlas/火法师_普攻新_attack_29.png,bundles/battle,png,12427,6,bundles/battle/units/projectiles/火法师_新子弹/atlas,243,220,213840,a247a404-47e6-419a-97df-faeb270e0c05,0,1,0,0,no,sequence_frame,,,,,no
 bundles/battle/units/projectiles/火法师_新子弹/atlas/火法师_普攻新_attack_15.png,bundles/battle,png,12408,6,bundles/battle/units/projectiles/火法师_新子弹/atlas,243,220,213840,5a02cacc-99ac-490b-a00d-95de1904c39f,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/icons/item/种族经验球_随机.png,bundles/main-pages,png,12407,4,bundles/main-pages/icons/item,100,100,40000,a5dbecf5-c35d-4545-8930-83998e9a2e1c,0,0,0,0,yes,dynamic_or_data,,,,,no
+script/app/zcds/view/ZCTheme.ts,script,ts,12400,4,script/app/zcds/view,0,0,0,7524f959-82b1-4e28-98fb-3d385bf599bd,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/火法师_新子弹/atlas/火法师_普攻新_attack_04.png,bundles/battle,png,12392,6,bundles/battle/units/projectiles/火法师_新子弹/atlas,243,220,213840,db62dd55-5e61-48e5-bada-cc3ed06390aa,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/image/tower/fyt_kuang_02.png,bundles/main-pages,png,12386,4,bundles/main-pages/image/tower,93,93,34596,818304b2-fdb4-42b8-b21e-44ad7bd05f57,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/icons/equip/图标_装备_戒指8.png,bundles/main-pages,png,12373,4,bundles/main-pages/icons/equip,100,100,40000,b40d0bf9-51bd-4fd6-bb8c-1444e0d89045,0,0,0,0,yes,dynamic_or_data,,,,,no
@@ -2836,9 +2838,9 @@ bundles/main-pages/icons/skill/主公技圆1.png,bundles/main-pages,png,11008,4,
 bundles/battle/units/projectiles/风炮菇_子弹/atlas/vfx_bullet_blue_01-idle_09.png,bundles/battle,png,10982,6,bundles/battle/units/projectiles/风炮菇_子弹/atlas,116,130,60320,b4e42622-6f61-4b7a-8da9-9780cdb6b887,0,1,0,0,no,sequence_frame,D135,21964,3,same_dir_frame,no
 bundles/battle/units/projectiles/风炮菇_子弹/atlas/vfx_bullet_blue_01-idle_10.png,bundles/battle,png,10982,6,bundles/battle/units/projectiles/风炮菇_子弹/atlas,116,130,60320,5f1db9fb-5c7b-4be1-87bd-f6cbc6dfc6d2,0,1,0,0,no,sequence_frame,D135,21964,3,same_dir_frame,no
 bundles/battle/units/projectiles/风炮菇_子弹/atlas/vfx_bullet_blue_01-idle_11.png,bundles/battle,png,10982,6,bundles/battle/units/projectiles/风炮菇_子弹/atlas,116,130,60320,50b11c24-3891-4e2a-ae06-24d3adf18c34,0,1,0,0,no,sequence_frame,D135,21964,3,same_dir_frame,no
+script/app/zcds/view/ZCFloatTextView.ts,script,ts,10962,4,script/app/zcds/view,0,0,0,5f5d7dfe-7296-4a25-a7f5-73747b79abe9,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/普攻爆炸/atlas/火法师_普攻爆炸_attack_01.png,bundles/battle,png,10954,6,bundles/battle/units/projectiles/普攻爆炸/atlas,141,126,71064,883aa120-2a14-43da-b940-cb351744142b,1,1,0,0,no,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/普攻爆炸/atlas/火法师_普攻爆炸_attack_03.png,bundles/battle,png,10950,6,bundles/battle/units/projectiles/普攻爆炸/atlas,141,126,71064,b98eae8e-253f-4bc6-bde7-a4b40e7d0ba1,0,1,0,0,no,sequence_frame,,,,,no
-script/app/zcds/view/ZCFloatTextView.ts,script,ts,10948,4,script/app/zcds/view,0,0,0,5f5d7dfe-7296-4a25-a7f5-73747b79abe9,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/icons/item/卡牌碎片_金色.png,bundles/main-pages,png,10937,4,bundles/main-pages/icons/item,100,100,40000,54ce65b9-20f3-46ad-8f1a-8998cd6eb2bf,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/吉他手_普攻/atlas/090_07.png,bundles/battle,png,10916,6,bundles/battle/units/projectiles/吉他手_普攻/atlas,128,67,34304,e148a093-54ca-40d6-95cc-6864b0009465,0,1,0,0,no,sequence_frame,D186,10916,2,same_dir_frame,no
 bundles/battle/units/projectiles/吉他手_普攻/atlas/090_08.png,bundles/battle,png,10916,6,bundles/battle/units/projectiles/吉他手_普攻/atlas,128,67,34304,5c1d4b9f-9e8d-440a-b514-df639c13998f,0,1,0,0,no,sequence_frame,D186,10916,2,same_dir_frame,no
@@ -2894,7 +2896,6 @@ script/app/territory/model/TerritoryChestRescueConfig.ts,script,ts,10610,4,scrip
 script/app/role/RoleBagPanel.ts,script,ts,10598,3,script/app/role,0,0,0,cbaece9b-f784-45ec-8fc5-60efa99efdf0,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/瞬间移动特效/127 SLBLJS vfx_skill_common_01_14.png,bundles/battle,png,10591,5,bundles/battle/units/projectiles/瞬间移动特效,80,80,25600,8ef46250-209c-4123-bfdf-bf87533f3661,0,1,0,0,no,sequence_frame,,,,,no
 script/app/main/MainEntranceVisible.ts,script,ts,10591,3,script/app/main,0,0,0,61c93e14-ca37-4a81-b49c-1d3fe304127d,0,0,0,0,yes,ts,,,,,no
-script/app/bigmap/model/BigMapSaveData.ts,script,ts,10585,4,script/app/bigmap/model,0,0,0,fd29c7e7-8ca6-4536-942b-8491b633b098,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/吉他手_普攻/atlas/090_02.png,bundles/battle,png,10576,6,bundles/battle/units/projectiles/吉他手_普攻/atlas,128,67,34304,df9a9037-d346-43bb-90fa-a3914c428d89,0,1,0,0,no,sequence_frame,D193,10576,2,same_dir_frame,no
 bundles/battle/units/projectiles/吉他手_普攻/atlas/090_03.png,bundles/battle,png,10576,6,bundles/battle/units/projectiles/吉他手_普攻/atlas,128,67,34304,3b194c6a-6b8e-45ee-8122-7e1f6abc24e8,0,1,0,0,no,sequence_frame,D193,10576,2,same_dir_frame,no
 resources/image/main/city/nav_alliance.png,resources,png,10569,4,resources/image/main/city,86,86,29584,6e0cc28c-38ba-4a3c-9a7a-fa930a1d23fb,1,0,0,0,yes,prefab_sprite,,,,,no
@@ -3002,6 +3003,7 @@ resources/image/frame/common_img_pzk_03.png,resources,png,9759,3,resources/image
 bundles/main-pages/icons/militia/图标_民兵天赋_7_1.png,bundles/main-pages,png,9737,4,bundles/main-pages/icons/militia,120,120,57600,9e29ce75-c186-472e-8773-7e863259b90f,0,0,0,0,yes,dynamic_or_data,,,,,no
 script/app/territory/model/TerritoryMonsterPatrol.ts,script,ts,9725,4,script/app/territory/model,0,0,0,2c05df85-5f11-4d56-8e39-5a01736d3f6b,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/card/common_img_kp_03.png,bundles/main-pages,png,9711,4,bundles/main-pages/image/card,160,223,142720,f3f76a72-66c7-4c0b-ac63-d86ed0a8b6cd,2,0,0,0,yes,prefab_sprite,,,,,no
+script/app/bigmap/model/BigMapServerState.ts,script,ts,9706,4,script/app/bigmap/model,0,0,0,86635158-f808-434e-9fe2-8c525c226bda,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/ui/League/LeagueNorthTab.prefab,bundles/main-pages,prefab,9699,4,bundles/main-pages/ui/League,0,0,0,05cd742c-2900-422b-92ca-953575fe21df,2,0,0,0,yes,main_page_prefab,,,,,no
 bundles/battle/image/map-resource/lock_gride.png,bundles/battle,png,9691,4,bundles/battle/image/map-resource,128,117,59904,334562d5-2c9e-4614-8ac6-6d97118c591c,0,0,0,0,yes,dynamic_or_data,,,,,no
 script/app/friend/FriendApplyPage.ts,script,ts,9682,3,script/app/friend,0,0,0,4bd57c79-455d-40aa-8b3c-0e059ba6cfef,0,0,0,0,yes,ts,,,,,no
@@ -3031,7 +3033,7 @@ script/app/main/MainResBar.ts,script,ts,9497,3,script/app/main,0,0,0,1ee68b54-4b
 bundles/battle/image/map-resource/gold.png,bundles/battle,png,9495,4,bundles/battle/image/map-resource,128,128,65536,c3215d93-2e94-4b73-92ce-0540982ce118,1,0,0,0,yes,prefab_sprite,,,,,no
 script/app/territory/application/TerritoryEntry.ts,script,ts,9493,4,script/app/territory/application,0,0,0,aae1eb60-7a45-442f-b92f-9cadf8d4c97e,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/card/common_img_kp_02.png,bundles/main-pages,png,9491,4,bundles/main-pages/image/card,160,223,142720,b9e1b79c-522c-4d63-a4ff-23768f493fd8,1,0,0,0,yes,prefab_sprite,,,,,no
-script/app/zcds/view/ZCArtifactChargeFlyFx.ts,script,ts,9464,4,script/app/zcds/view,0,0,0,a4bd515e-fcd3-4874-b914-046bcd34b387,0,0,0,0,yes,ts,,,,,no
+script/app/zcds/view/ZCArtifactChargeFlyFx.ts,script,ts,9462,4,script/app/zcds/view,0,0,0,a4bd515e-fcd3-4874-b914-046bcd34b387,0,0,0,0,yes,ts,,,,,no
 script/app/zcds/view/ZCCardRevealView.ts,script,ts,9441,4,script/app/zcds/view,0,0,0,e6ab2799-91aa-48e3-80c1-44c599820a00,0,0,0,0,yes,ts,,,,,no
 resources/image/common/ui/button/btn_back.png,resources,png,9419,5,resources/image/common/ui/button,145,105,60900,343282ab-f8a4-4824-bb64-a21c226bb93b,11,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/image/rankMatch/rm_rank_2.png,bundles/main-pages,png,9404,4,bundles/main-pages/image/rankMatch,66,51,13464,c6558535-5868-4882-9de4-d06a29781501,1,0,0,0,no,prefab_sprite,,,,,no
@@ -3058,7 +3060,6 @@ bundles/battle/units/projectiles/豌豆游侠_普攻/atlas/436_1.png,bundles/bat
 resources/config/maps/tri_gate_tower_1.json,resources,json,9214,3,resources/config/maps,0,0,0,ddcd3663-6fcc-4f6f-a40e-34c867266554,0,0,0,0,no,config_json,,,,,no
 bundles/main-pages/image/store/store_botanical_rebate.png,bundles/main-pages,png,9212,4,bundles/main-pages/image/store,120,96,46080,1bda0579-22b5-4f06-8371-dc854eebd649,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/icons/equip/图标_装备_帽子6.png,bundles/main-pages,png,9207,4,bundles/main-pages/icons/equip,100,100,40000,886b223e-a31f-4c47-ad24-6b71354bc8bd,0,0,0,0,yes,dynamic_or_data,,,,,no
-script/app/bigmap/model/BigMapServerState.ts,script,ts,9202,4,script/app/bigmap/model,0,0,0,86635158-f808-434e-9fe2-8c525c226bda,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/rankMatch/rm_rank_3.png,bundles/main-pages,png,9183,4,bundles/main-pages/image/rankMatch,66,47,12408,d23bb1cc-fafa-415a-aff5-3e9dc59e1e21,1,0,0,0,no,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/科学家_陷阱/atlas/vfx_skill_burngo_01_03-start_06.png,bundles/battle,png,9158,6,bundles/battle/units/projectiles/科学家_陷阱/atlas,167,61,40748,cff58369-a5dc-42fe-8369-49c4d2a86f9c,0,1,0,0,no,sequence_frame,,,,,no
 script/app/bootstrap/main/TerritoryHeroProgressSource.ts,script,ts,9151,4,script/app/bootstrap/main,0,0,0,2062c252-2028-431e-aad1-92d11c10e5eb,0,0,0,0,yes,ts,,,,,no
@@ -3076,7 +3077,6 @@ resources/塔防/音效/技能音效/滚石受击.mp3,resources,mp3,9030,4,resou
 bundles/main-pages/image/tower/dik_01.png,bundles/main-pages,png,9029,4,bundles/main-pages/image/tower,536,298,638912,417da0d5-16a5-488f-a95f-8ed2046ed575,1,0,0,0,no,prefab_sprite,,,,,no
 script/app/wall/view/WallPage.ts,script,ts,9018,4,script/app/wall/view,0,0,0,96c879fc-79ee-446b-a7c7-303eb782e5cb,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/机甲菇_武器绞杀/atlas/006-3-attack3_22.png,bundles/battle,png,9010,6,bundles/battle/units/projectiles/机甲菇_武器绞杀/atlas,256,162,165888,8a5c2c08-5649-41c2-8ebb-109c50be1ca3,0,1,0,0,no,sequence_frame,,,,,no
-script/app/zcds/view/ZCTheme.ts,script,ts,9006,4,script/app/zcds/view,0,0,0,7524f959-82b1-4e28-98fb-3d385bf599bd,0,0,0,0,yes,ts,,,,,no
 script/app/login/LoginController.ts,script,ts,9005,3,script/app/login,0,0,0,6c3c5dcd-27c8-4f96-badb-b3a4f38599a2,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/表演家MJ_普攻/atlas/069_22.png,bundles/battle,png,8998,6,bundles/battle/units/projectiles/表演家MJ_普攻/atlas,256,250,256000,7f2be58c-7fbf-43e3-a57c-0835a5c56557,0,2,0,0,no,sequence_frame,,,,,no
 script/app/main/MainResBarFeedback.ts,script,ts,8937,3,script/app/main,0,0,0,c89145cd-c01d-4f2c-a373-0e102dae1a35,0,0,0,0,yes,ts,,,,,no
@@ -3100,7 +3100,7 @@ script/app/card/CardSkillList.ts,script,ts,8789,3,script/app/card,0,0,0,e8bbedf2
 bundles/main-pages/icons/militia/图标_民兵天赋_18_1.png,bundles/main-pages,png,8788,4,bundles/main-pages/icons/militia,120,120,57600,056af951-fbd8-4f5c-8e33-2a5fc2b30d83,0,0,0,0,yes,dynamic_or_data,D219,8788,2,same_dir_frame,no
 bundles/main-pages/icons/militia/图标_民兵天赋_3_1.png,bundles/main-pages,png,8788,4,bundles/main-pages/icons/militia,120,120,57600,a45b5896-bf6f-4edd-af92-21d4f6991e1a,0,0,0,0,yes,dynamic_or_data,D219,8788,2,same_dir_frame,no
 script/app/zcds/model/systems/ZCDevelopmentSystem.ts,script,ts,8773,5,script/app/zcds/model/systems,0,0,0,f0d6a60a-1ca2-4802-8647-183174d6f1e2,0,0,0,0,yes,ts,,,,,no
-script/app/battletoken/BattleTokenArt.ts,script,ts,8730,3,script/app/battletoken,0,0,0,1c9c89af-4662-48d3-a1f0-4ec6f9f39d35,0,0,0,0,yes,ts,,,,,no
+script/app/battletoken/BattleTokenArt.ts,script,ts,8751,3,script/app/battletoken,0,0,0,1c9c89af-4662-48d3-a1f0-4ec6f9f39d35,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/瞬间移动特效/127 SLBLJS vfx_skill_common_01_13.png,bundles/battle,png,8724,5,bundles/battle/units/projectiles/瞬间移动特效,80,80,25600,55556700-fc28-4a91-80fe-bab73b11bd6a,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/icons/militia/图标_民兵天赋_9_1.png,bundles/main-pages,png,8717,4,bundles/main-pages/icons/militia,80,80,25600,b3ac6f63-5683-4484-be4e-d584bb0fefc5,0,0,0,0,yes,dynamic_or_data,,,,,no
 script/app/main/MainTabController.ts,script,ts,8701,3,script/app/main,0,0,0,24fdb4fb-8adc-45e3-92df-a25f2046d1f7,0,0,0,0,yes,ts,,,,,no
@@ -3149,14 +3149,13 @@ bundles/main-pages/icons/equip/图标_装备_武器1.png,bundles/main-pages,png,
 bundles/battle/units/projectiles/磁电菇_子弹命中/vfx_bullet_bluelightning_01-hit_6.png,bundles/battle,png,8308,5,bundles/battle/units/projectiles/磁电菇_子弹命中,62,80,19840,51b45067-fa31-4f0d-ae1a-9419caddd389,0,1,0,0,no,sequence_frame,D149,16616,3,same_dir_frame,no
 bundles/battle/units/projectiles/磁电菇_子弹命中/vfx_bullet_bluelightning_01-hit_7.png,bundles/battle,png,8308,5,bundles/battle/units/projectiles/磁电菇_子弹命中,62,80,19840,95cccbf7-880a-41e6-baab-56c0a5929446,0,1,0,0,no,sequence_frame,D149,16616,3,same_dir_frame,no
 bundles/battle/units/projectiles/磁电菇_子弹命中/vfx_bullet_bluelightning_01-hit_8.png,bundles/battle,png,8308,5,bundles/battle/units/projectiles/磁电菇_子弹命中,62,80,19840,819b3949-31a8-4e98-9792-416f4c4b7d32,0,1,0,0,no,sequence_frame,D149,16616,3,same_dir_frame,no
-script/app/zcds/view/ZCGameHudScoreSlot.ts,script,ts,8303,4,script/app/zcds/view,0,0,0,6f04e000-724d-4fbe-9deb-08cfc287149d,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/卡牌常用子弹物件/豌豆游侠_子弹.png,bundles/battle,png,8301,5,bundles/battle/units/projectiles/卡牌常用子弹物件,215,215,184900,4dfd3da9-38d7-44fa-a211-3fb448be9de8,1,0,0,0,yes,prefab_sprite,,,,,no
 script/app/league/LeagueJoinPage.ts,script,ts,8301,3,script/app/league,0,0,0,a7e9cae0-9f79-4797-9b2f-3c24e49575d8,0,0,0,0,yes,ts,,,,,no
 script/app/gm/GMPanel.ts,script,ts,8297,3,script/app/gm,0,0,0,fbf0281b-a8d6-43a5-8894-e69297b12098,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/巨力坚果_普攻/atlas/140_11.png,bundles/battle,png,8293,6,bundles/battle/units/projectiles/巨力坚果_普攻/atlas,168,168,112896,8291952c-0f24-4f39-9a55-c536f0347766,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/icons/militia/图标_民兵天赋_18_0.png,bundles/main-pages,png,8288,4,bundles/main-pages/icons/militia,120,120,57600,b8ac4de6-3939-4671-958b-2e55ffba9e4b,0,0,0,0,yes,dynamic_or_data,D222,8288,2,same_dir_frame,no
 bundles/main-pages/icons/militia/图标_民兵天赋_3_0.png,bundles/main-pages,png,8288,4,bundles/main-pages/icons/militia,120,120,57600,0832dea8-c509-4555-b97a-5095c14f3fb9,0,0,0,0,yes,dynamic_or_data,D222,8288,2,same_dir_frame,no
-script/app/bigmap/view/BigMapResourceFeedback.ts,script,ts,8279,4,script/app/bigmap/view,0,0,0,e5d0c71b-6c49-405e-a2ba-fa19068230d1,0,0,0,0,yes,ts,,,,,no
+script/app/bigmap/view/BigMapResourceFeedback.ts,script,ts,8267,4,script/app/bigmap/view,0,0,0,e5d0c71b-6c49-405e-a2ba-fa19068230d1,0,0,0,0,yes,ts,,,,,no
 script/app/territory/model/TerritoryMonsterBoxConfig.ts,script,ts,8258,4,script/app/territory/model,0,0,0,f2f14716-bb2f-4469-a53a-a8f670e9dbde,0,0,0,0,yes,ts,,,,,no
 script/app/card/LineupSnapshot.ts,script,ts,8222,3,script/app/card,0,0,0,21853345-5654-48d2-ac90-e2515d7ba101,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/磁电菇_子弹命中/vfx_bullet_bluelightning_01-hit_0.png,bundles/battle,png,8208,5,bundles/battle/units/projectiles/磁电菇_子弹命中,62,80,19840,b583c1cb-a8b1-4e31-909e-f53652829830,1,1,0,0,no,prefab_sprite,D150,16416,3,same_dir_frame,no
@@ -3179,6 +3178,7 @@ bundles/main-pages/image/role/icon_tower.png,bundles/main-pages,png,8075,4,bundl
 bundles/battle/units/projectiles/长枪兵_武将技能/atlas/木人矛兵武将_技能_attack_04.png,bundles/battle,png,8073,6,bundles/battle/units/projectiles/长枪兵_武将技能/atlas,216,297,256608,1d35b68f-d095-4b21-9f96-c120709e5f77,0,1,0,0,no,sequence_frame,,,,,no
 script/app/role/RoleTexts.ts,script,ts,8065,3,script/app/role,0,0,0,aff3d804-2f24-470e-a7b1-d86a0c88b1e7,0,0,0,0,yes,ts,,,,,no
 script/app/bigmap/model/BigMapCitySchedule.ts,script,ts,8057,4,script/app/bigmap/model,0,0,0,40f105df-21b6-4674-a4ed-fe7997129f67,0,0,0,0,yes,ts,,,,,no
+script/app/zcds/view/ZCGameHudScoreSlot.ts,script,ts,8050,4,script/app/zcds/view,0,0,0,6f04e000-724d-4fbe-9deb-08cfc287149d,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/长枪兵_武将技能/atlas/木人矛兵武将_技能_attack_01.png,bundles/battle,png,8049,6,bundles/battle/units/projectiles/长枪兵_武将技能/atlas,216,297,256608,9ce1f4fb-7645-4a7e-8530-ede87a78a12a,1,1,0,0,no,prefab_sprite,,,,,no
 bundles/main-pages/icons/equip/图标_装备_武器5.png,bundles/main-pages,png,8012,4,bundles/main-pages/icons/equip,100,100,40000,b18d3f9e-a07e-4877-b5fc-39e87544d1e3,0,0,0,0,yes,dynamic_or_data,,,,,no
 resources/image/territory-aura/aura_purple_map_16.png,resources,png,8012,3,resources/image/territory-aura,128,128,65536,18db84d2-1cbf-412a-befa-bee3ce50b410,0,1,0,0,no,sequence_frame,D225,8012,2,same_dir_frame,no
@@ -3321,7 +3321,6 @@ bundles/battle/image/gameui/icon_faqi.png,bundles/battle,png,7032,4,bundles/batt
 script/app/card/CardLineupPowerFeedback.ts,script,ts,7032,3,script/app/card,0,0,0,bfb96012-601b-46b7-8ebb-4eb3f5c4b18d,0,0,0,0,yes,ts,,,,,no
 resources/image/matching/search_bar_03.png,resources,png,7021,3,resources/image/matching,638,147,375144,e4795384-70db-4a08-97ab-66a91bf43412,0,0,0,0,yes,dynamic_or_data,,,,,no
 script/app/league/LeagueNorthRewardRow.ts,script,ts,7006,3,script/app/league,0,0,0,ea749d17-a6d6-4e31-9481-89d4b0dfbaa8,0,0,0,0,yes,ts,,,,,no
-script/app/zcds/view/ZCSlowFootprintFx.ts,script,ts,6988,4,script/app/zcds/view,0,0,0,eabb3997-2454-4927-b833-074c61195ad1,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/hang/hj_ui_month_panel.png,bundles/main-pages,png,6985,4,bundles/main-pages/image/hang,651,158,411432,3964bd53-b62f-4945-9338-db36975f75f2,1,0,0,0,yes,prefab_sprite,,,,,no
 resources/image/territory-aura/aura_purple_map_06.png,resources,png,6984,3,resources/image/territory-aura,128,128,65536,5c5e77de-6be9-45cf-acc3-93ad05052f5b,0,1,0,0,no,sequence_frame,D248,6984,2,same_dir_frame,no
 resources/image/territory-aura/aura_purple_map_07.png,resources,png,6984,3,resources/image/territory-aura,128,128,65536,c6c59218-2d85-497e-bfb5-c76f50f8b024,0,1,0,0,no,sequence_frame,D248,6984,2,same_dir_frame,no
@@ -3364,13 +3363,14 @@ bundles/battle/units/projectiles/水手菇_子弹/atlas/vfx_bullet_frog_01-idle_
 bundles/battle/units/projectiles/水手菇_子弹/atlas/vfx_bullet_frog_01-idle_5.png,bundles/battle,png,6829,6,bundles/battle/units/projectiles/水手菇_子弹/atlas,153,82,50184,5c9287bf-2263-4305-800e-8fc8957e2d3c,0,1,0,0,no,sequence_frame,D166,13658,3,same_dir_frame,no
 bundles/main-pages/icons/militia/图标_民兵天赋_14_1.png,bundles/main-pages,png,6825,4,bundles/main-pages/icons/militia,80,80,25600,87ab85a5-7158-4950-bdc7-b84d946991a0,0,0,0,0,yes,dynamic_or_data,,,,,no
 script/app/bigmap/application/BigMapArtLoader.ts,script,ts,6812,4,script/app/bigmap/application,0,0,0,712a2a99-10dd-4e4b-a3c4-1a2d9ee1143d,0,0,0,0,yes,ts,,,,,no
+script/app/zcds/view/ZCSlowFootprintFx.ts,script,ts,6809,4,script/app/zcds/view,0,0,0,eabb3997-2454-4927-b833-074c61195ad1,0,0,0,0,yes,ts,,,,,no
 script/app/matching/MatchingController.ts,script,ts,6799,3,script/app/matching,0,0,0,adb51ab6-cff6-4c42-b5a9-8bc142d8b372,0,0,0,0,yes,ts,,,,,no
 resources/shaders/hex-ground-glow.effect,resources,effect,6794,2,resources/shaders,0,0,0,29017711-2704-4120-b3c2-077a9639687c,0,0,0,0,yes,shader_effect,,,,,no
 resources/image/matching/search_bar_02.png,resources,png,6792,3,resources/image/matching,638,147,375144,93abbc03-c018-4b55-8c54-2cf879a6637b,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/anim/麻辣铁锅_爆炸龙卷.anim,bundles/battle,anim,6784,6,bundles/battle/units/projectiles/麻辣铁锅_爆炸龙卷/anim,0,0,0,757dbed2-e56a-45e8-afbb-31d9c2c24ab2,1,0,0,0,yes,animation_clip,,,,,no
-script/app/zcds/view/ZCHexClickFx.ts,script,ts,6779,4,script/app/zcds/view,0,0,0,6bdba685-57ed-4d6a-a321-8d2ddb197929,0,0,0,0,yes,ts,,,,,no
 bundles/bigmap/image/concept/popup/panel_left.png,bundles/bigmap,png,6777,5,bundles/bigmap/image/concept/popup,389,371,577276,36309036-f236-4bdb-b6e3-39e4691736f9,1,0,0,0,no,prefab_sprite,,,,,no
 resources/image/matching/search_bar_04.png,resources,png,6771,3,resources/image/matching,638,147,375144,92a02c21-ba81-4145-8c35-9e3d6c318951,0,0,0,0,yes,dynamic_or_data,,,,,no
+script/app/zcds/view/ZCHexClickFx.ts,script,ts,6766,4,script/app/zcds/view,0,0,0,6bdba685-57ed-4d6a-a321-8d2ddb197929,0,0,0,0,yes,ts,,,,,no
 resources/image/main/hud/hud_player_card.png,resources,png,6763,4,resources/image/main/hud,335,122,163480,ec881372-bf84-4dfd-a859-8d3477bdf0c5,2,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/运动霸_砸落技能/atlas/063-2-skill1_25.png,bundles/battle,png,6742,6,bundles/battle/units/projectiles/运动霸_砸落技能/atlas,256,245,250880,aaeaf22e-9e0b-48fd-b4ee-386d37fdd53d,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/image/store/btn_jiantou.png,bundles/main-pages,png,6735,4,bundles/main-pages/image/store,52,63,13104,26dbeb4b-2fa4-4684-a1f8-7cb6ca0ec834,1,0,0,0,no,prefab_sprite,,,,,no
@@ -3395,7 +3395,6 @@ resources/image/legend/legend_ring_02.png,resources,png,6580,3,resources/image/l
 bundles/battle/units/projectiles/水手菇_子弹命中/atlas/vfx_bullet_frog_01-hit_09.png,bundles/battle,png,6572,6,bundles/battle/units/projectiles/水手菇_子弹命中/atlas,247,289,285532,dea22a73-d273-40b7-9c4f-ecdb39c27b3e,0,1,0,0,no,sequence_frame,D170,13144,3,same_dir_frame,no
 bundles/battle/units/projectiles/水手菇_子弹命中/atlas/vfx_bullet_frog_01-hit_10.png,bundles/battle,png,6572,6,bundles/battle/units/projectiles/水手菇_子弹命中/atlas,247,289,285532,5a13e5c9-3fa0-42af-88b5-460a8dc25bd8,0,1,0,0,no,sequence_frame,D170,13144,3,same_dir_frame,no
 bundles/battle/units/projectiles/水手菇_子弹命中/atlas/vfx_bullet_frog_01-hit_11.png,bundles/battle,png,6572,6,bundles/battle/units/projectiles/水手菇_子弹命中/atlas,247,289,285532,16e04fe2-2d95-406d-bc02-64fb63be160c,0,1,0,0,no,sequence_frame,D170,13144,3,same_dir_frame,no
-script/app/zcds/view/ZCOutlineLayer.ts,script,ts,6572,4,script/app/zcds/view,0,0,0,1e880430-a1cd-4322-970f-a8028d3c53f4,0,0,0,0,yes,ts,,,,,no
 script/app/role/RoleSkinPage.ts,script,ts,6570,3,script/app/role,0,0,0,3c369c70-55e0-4cf7-a221-a8e534586e2e,0,0,0,0,yes,ts,,,,,no
 resources/image/militia/talent-attributes.png,resources,png,6561,3,resources/image/militia,88,79,27808,e8f8a3de-714c-45fe-904b-a8e60ec2ba0f,1,0,0,0,yes,prefab_sprite,,,,,no
 resources/image/territory-aura/aura_purple_map_28.png,resources,png,6542,3,resources/image/territory-aura,128,128,65536,52a89add-9f23-44ca-aa01-1eec28df50d1,0,1,0,0,no,sequence_frame,D254,6542,2,same_dir_frame,no
@@ -3476,6 +3475,7 @@ bundles/battle/units/projectiles/分裂菇_生成分身/132 SLBLJS vfx_skill_dar
 bundles/battle/image/gameui/btn_gou.png,bundles/battle,png,6189,4,bundles/battle/image/gameui,80,82,26240,5f18794c-236e-4cba-94b4-13c297595dbc,1,0,0,0,yes,prefab_sprite,,,,,no
 resources/image/legend/legend_ring_01.png,resources,png,6186,3,resources/image/legend,76,76,23104,ffb5f0b5-9644-4815-981d-48009a1a19a7,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/effects/出生特效/atlas/出生特效_spawn_23.png,bundles/battle,png,6185,6,bundles/battle/units/effects/出生特效/atlas,110,137,60280,1a1b384a-fd51-4330-8d4e-0de52172f80c,0,1,0,0,no,sequence_frame,,,,,no
+script/app/zcds/view/ZCOutlineLayer.ts,script,ts,6183,4,script/app/zcds/view,0,0,0,1e880430-a1cd-4322-970f-a8028d3c53f4,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/league/frame_shurukuang.png,bundles/main-pages,png,6166,4,bundles/main-pages/image/league,90,47,16920,248a214e-5fb8-4dbd-bf45-9bd6ce46f606,3,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/image/carddetail/upgrade_popup/kpxx_list.png,bundles/main-pages,png,6161,5,bundles/main-pages/image/carddetail/upgrade_popup,584,113,263968,e1fd8668-b172-4721-a64f-5cbbeb8df6f5,1,0,0,0,no,prefab_sprite,,,,,no
 script/app/activity/ActivityProgressBox.ts,script,ts,6161,3,script/app/activity,0,0,0,628f8fa0-4b41-46a4-a07d-42d56f94b54e,0,0,0,0,yes,ts,,,,,no
@@ -3656,6 +3656,7 @@ resources/image/territory-aura/aura_purple_map_03.png,resources,png,5209,3,resou
 bundles/battle/units/effects/受击特效/法师受击/306_05.png,bundles/battle,png,5208,6,bundles/battle/units/effects/受击特效/法师受击,77,77,23716,d782cbc0-717f-4f83-a9bf-d46dd58935d3,0,1,0,0,no,sequence_frame,,,,,no
 resources/image/common/cu_quality_08.png,resources,png,5196,3,resources/image/common,101,115,46460,c7e8209f-bd07-4a91-9eb3-3be899e141bb,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/main-pages/icons/item/图标_法术卷轴_落石术.png,bundles/main-pages,png,5195,4,bundles/main-pages/icons/item,100,100,40000,13da06f7-db4c-4fca-a15c-f74af83d165c,0,0,0,0,yes,dynamic_or_data,,,,,no
+script/app/bigmap/view/BigMapPlotCard.ts,script,ts,5192,4,script/app/bigmap/view,0,0,0,cd92e452-db3e-4cdd-b8e9-67569fd139c3,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/card/kpzr_di_01.png,bundles/main-pages,png,5183,4,bundles/main-pages/image/card,121,35,16940,472422e9-5fd3-4fe9-b3c2-554209fbda71,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/表演家MJ_普攻/atlas/069_24.png,bundles/battle,png,5179,6,bundles/battle/units/projectiles/表演家MJ_普攻/atlas,256,250,256000,b487dd29-b3aa-4e09-8e26-892edc607e7e,0,2,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/image/carddetail/upgrade_popup/shuxing_01.png,bundles/main-pages,png,5175,5,bundles/main-pages/image/carddetail/upgrade_popup,52,52,10816,f164c9fc-719c-4402-9aaa-99b19735d89d,1,0,0,0,no,prefab_sprite,,,,,no
@@ -3715,6 +3716,7 @@ script/app/firstRecharge/FirstRechargeDayRow.ts,script,ts,4961,3,script/app/firs
 bundles/main-pages/image/tower/recruit_title_plaque.png,bundles/main-pages,png,4948,4,bundles/main-pages/image/tower,340,62,84320,3f7ef68b-e599-4063-b030-ea4a0ab92e83,1,0,0,0,no,prefab_sprite,,,,,no
 script/app/card/CardLineupTexts.ts,script,ts,4934,3,script/app/card,0,0,0,714df17c-c2fe-4745-8578-37de9c6b5797,0,0,0,0,yes,ts,,,,,no
 script/app/gift/GiftShopRow.ts,script,ts,4930,3,script/app/gift,0,0,0,0e427ef4-aa74-46fc-8761-73eceb603858,0,0,0,0,yes,ts,,,,,no
+script/app/bigmap/view/BigMapPageContent.ts,script,ts,4925,4,script/app/bigmap/view,0,0,0,59ff119c-d789-434c-a953-7426850073c6,0,0,0,0,yes,ts,,,,,no
 script/app/league/LeagueStoreRow.ts,script,ts,4923,3,script/app/league,0,0,0,991537d6-e660-4e09-8cba-50829d852cc3,0,0,0,0,yes,ts,,,,,no
 script/app/role/EquipWashPopup.ts,script,ts,4919,3,script/app/role,0,0,0,9797691e-c191-4e4f-b415-b137e428e166,0,0,0,0,yes,ts,,,,,no
 resources/image/common/ui/button/btn_secondary_green.png,resources,png,4914,5,resources/image/common/ui/button,90,90,32400,629dadbf-58fb-4f07-8c9f-16f310898464,4,0,0,0,yes,prefab_sprite,,,,,no
@@ -3724,14 +3726,12 @@ bundles/main-pages/image/gift/gf_card_strip.png,bundles/main-pages,png,4908,4,bu
 script/framework/utils/Timer.ts,script,ts,4905,3,script/framework/utils,0,0,0,ac907dd3-1e3d-47c1-b7b9-372ea8c5dcb2,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/effects/受击特效/法师受击/306_04.png,bundles/battle,png,4900,6,bundles/battle/units/effects/受击特效/法师受击,77,77,23716,b7eaee2f-37e9-466d-9526-a8386b4b40ca,0,1,0,0,no,sequence_frame,,,,,no
 script/app/territory/view/TerritoryHexGridPool.ts,script,ts,4897,4,script/app/territory/view,0,0,0,279edc21-96d2-4046-8e5b-568577ed100c,0,0,0,0,yes,ts,,,,,no
-script/app/bigmap/view/BigMapPageContent.ts,script,ts,4896,4,script/app/bigmap/view,0,0,0,59ff119c-d789-434c-a953-7426850073c6,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/playerinfo/pi_card_redeem.png,bundles/main-pages,png,4892,4,bundles/main-pages/image/playerinfo,544,112,243712,f04062bf-0121-4d08-a9f3-fdbb44f24d47,1,0,0,0,no,prefab_sprite,,,,,no
 script/framework/utils/Utils.ts,script,ts,4891,3,script/framework/utils,0,0,0,e792fa8d-c286-463f-b69e-6eab0ebdbb79,0,0,0,0,yes,ts,,,,,no
 script/app/common/GemReward.ts,script,ts,4887,3,script/app/common,0,0,0,ef220041-8b32-49a8-af74-b7b1aa4499a5,0,0,0,0,yes,ts,,,,,no
 script/app/zcds/model/ZCGuideConfig.ts,script,ts,4885,4,script/app/zcds/model,0,0,0,0b6137f4-c920-4707-9569-af30df4491cd,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/运动霸_砸落技能/atlas/063-2-skill1_15.png,bundles/battle,png,4884,6,bundles/battle/units/projectiles/运动霸_砸落技能/atlas,256,245,250880,377ccb75-992d-4857-92c3-bef336932833,0,1,0,0,no,sequence_frame,,,,,no
 bundles/battle/image/gameui/buff_02.png,bundles/battle,png,4874,4,bundles/battle/image/gameui,42,42,7056,926625c3-0835-418f-84ef-f278dd454e5a,1,0,0,0,yes,prefab_sprite,,,,,no
-script/app/bigmap/view/BigMapPlotCard.ts,script,ts,4874,4,script/app/bigmap/view,0,0,0,cd92e452-db3e-4cdd-b8e9-67569fd139c3,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/effects/死亡特效/atlas/死亡特效_death_04.png,bundles/battle,png,4871,6,bundles/battle/units/effects/死亡特效/atlas,88,180,63360,67187618-6d3c-4b24-a365-1fdf8db44f04,0,1,0,0,no,sequence_frame,,,,,no
 bundles/main-pages/image/tower/growth_btn.png,bundles/main-pages,png,4857,4,bundles/main-pages/image/tower,218,90,78480,f25af649-aec6-4c02-a55d-1d65897588f8,1,0,0,0,yes,prefab_sprite,,,,,no
 script/app/territory/view/TerritoryHexSpawn.ts,script,ts,4845,4,script/app/territory/view,0,0,0,eaa912f2-6a66-4da6-b6e8-4814bef68b3d,0,0,0,0,yes,ts,,,,,no
@@ -3746,11 +3746,11 @@ bundles/battle/units/effects/受击特效/中毒受击/408_4.png,bundles/battle,
 bundles/battle/units/effects/受击特效/法师受击/306_10.png,bundles/battle,png,4820,6,bundles/battle/units/effects/受击特效/法师受击,77,77,23716,364aca3e-fab1-482e-947c-4a87c29030b9,0,1,0,0,no,sequence_frame,,,,,no
 script/app/friend/RequestFriendMsg.ts,script,ts,4809,3,script/app/friend,0,0,0,721dfd50-767d-4ba9-aa62-f17766f63353,0,0,0,0,yes,ts,,,,,no
 bundles/battle/image/effects/hex_pulse_seq/hex_pulse_4.png,bundles/battle,png,4806,5,bundles/battle/image/effects/hex_pulse_seq,320,320,409600,10a1af2a-5395-4ac0-8753-272393c72355,0,0,0,0,no,unreferenced_candidate,,,,,yes
+script/app/gift/GiftArt.ts,script,ts,4806,3,script/app/gift,0,0,0,551632e0-38cd-47a1-8635-07f58216e5fe,0,0,0,0,yes,ts,,,,,no
 remoteRef/head.json,remoteRef,json,4802,1,remoteRef,0,0,0,d501f510-348e-426f-b1bc-ec979f5d05f3,0,0,0,0,yes,config_json,,,,,no
 resources/image/common/cu_img_jian_tou_05.png,resources,png,4801,3,resources/image/common,37,59,8732,6fab7a85-4e5a-4f5d-84fb-aba1e80fc064,3,0,0,0,no,prefab_sprite,,,,,no
 bundles/main-pages/image/tower/fyt_img_biandui_01.png,bundles/main-pages,png,4793,4,bundles/main-pages/image/tower,68,68,18496,54b4b914-3e00-43f7-970c-b27982368020,1,0,0,0,no,prefab_sprite,,,,,no
 bundles/bigmap/image/design/icon_jz.png,bundles/bigmap,png,4791,4,bundles/bigmap/image/design,52,52,10816,6be37852-b869-4ce5-895c-4d5dbda16428,1,0,0,0,yes,prefab_sprite,,,,,no
-script/app/gift/GiftArt.ts,script,ts,4785,3,script/app/gift,0,0,0,551632e0-38cd-47a1-8635-07f58216e5fe,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/机甲菇_武器绞杀/atlas/006-3-attack3_24.png,bundles/battle,png,4783,6,bundles/battle/units/projectiles/机甲菇_武器绞杀/atlas,256,162,165888,f394db06-f923-481a-959e-4e376e1fbca4,0,1,0,0,no,sequence_frame,,,,,no
 script/app/territory/model/TerritoryChestRescueHero.ts,script,ts,4773,4,script/app/territory/model,0,0,0,0541d6b9-c580-4386-9343-952b933b1052,0,0,0,0,yes,ts,,,,,no
 resources/image/common/cu_img_star_bg.png,resources,png,4772,3,resources/image/common,45,42,7560,1fbd01c9-454b-44d0-9283-ff42af9c9f6a,3,0,0,0,no,prefab_sprite,,,,,no
@@ -3843,7 +3843,6 @@ resources/ui/territory/TerritoryMonsterBoxAuraLv3.anim,resources,anim,4478,3,res
 resources/ui/territory/TerritoryMonsterBoxAuraLv4.anim,resources,anim,4478,3,resources/ui/territory,0,0,0,5851b28e-b83b-42f0-a78e-5723d31eb04c,1,0,0,0,yes,animation_clip,,,,,no
 resources/image/treasure-catalog/heading-red.png,resources,png,4472,3,resources/image/treasure-catalog,652,46,119968,a3f193f2-8fc6-4b1c-a655-566a364f01a1,1,0,0,0,no,prefab_sprite,,,,,no
 script/framework/dataBinder/TmDataBinder.ts,script,ts,4466,3,script/framework/dataBinder,0,0,0,20e4c260-e31b-4b67-833a-05003255564b,0,0,0,0,yes,ts,,,,,no
-script/app/zcds/view/ZCGameHudPlayerRow.ts,script,ts,4464,4,script/app/zcds/view,0,0,0,c40dfbf8-0951-470a-88a7-8eab4aaef148,0,0,0,0,yes,ts,,,,,no
 script/app/zcds/view/ZCBarracksInfoView.ts,script,ts,4457,4,script/app/zcds/view,0,0,0,d68dd9b3-db91-47a0-8942-fd8313f14987,0,0,0,0,yes,ts,,,,,no
 script/app/adventure/application/StaminaHarvestController.ts,script,ts,4456,4,script/app/adventure/application,0,0,0,cd2109b9-e639-471c-b23d-295208274468,0,0,0,0,yes,ts,,,,,no
 script/core/hex/HexFlipPresentation.ts,script,ts,4433,3,script/core/hex,0,0,0,54b23b9e-48a4-45c5-96ff-861e1d0ce235,0,0,0,0,yes,ts,,,,,no
@@ -3862,6 +3861,7 @@ bundles/battle/units/projectiles/普攻爆炸/atlas/火法师_普攻爆炸_attac
 script/app/card/CardDetailCritDamage.ts,script,ts,4400,3,script/app/card,0,0,0,75b1035a-2a3b-4417-a868-3d5282171abe,0,0,0,0,yes,ts,,,,,no
 script/core/hex/HexGridLayout.ts,script,ts,4395,3,script/core/hex,0,0,0,e3076d54-1c66-4836-9637-fb35109b0f25,0,0,0,0,yes,ts,,,,,no
 resources/skel/主角铁拳/主角铁拳.prefab,resources,prefab,4393,3,resources/skel/主角铁拳,0,0,0,fcd21e16-5d80-449c-bb1e-6f05ccda079b,1,0,0,0,yes,prefab_other,,,,,no
+script/app/zcds/view/ZCGameHudPlayerRow.ts,script,ts,4393,4,script/app/zcds/view,0,0,0,c40dfbf8-0951-470a-88a7-8eab4aaef148,0,0,0,0,yes,ts,,,,,no
 script/app/limitTimeAct/LimitTimeActTypes.ts,script,ts,4392,3,script/app/limitTimeAct,0,0,0,e7667aa9-da61-4b09-b582-3a84482a07eb,0,0,0,0,yes,ts,,,,,no
 script/app/territory/view/TerritoryTapFeedbackCurve.ts,script,ts,4386,4,script/app/territory/view,0,0,0,472b0291-47b7-4147-98ec-2d330df3c432,0,0,0,0,yes,ts,,,,,no
 script/app/role/RoleEquipSlot.ts,script,ts,4385,3,script/app/role,0,0,0,0e636133-2e68-4fa1-88db-345f6c4a7a89,0,0,0,0,yes,ts,,,,,no
@@ -3974,6 +3974,7 @@ script/framework/errorlog/ErrorLogMgr.ts,script,ts,4176,3,script/framework/error
 bundles/main-pages/image/store/store_botanical_tab_basics.png,bundles/main-pages,png,4175,4,bundles/main-pages/image/store,64,64,16384,cf567f61-4dbb-4a03-a771-02916f8264ca,1,0,0,0,yes,prefab_sprite,,,,,no
 resources/image/art/公用_图标_紫宝箱01.png,resources,png,4160,3,resources/image/art,80,80,25600,4d25e1b4-ee77-4944-b63f-0ca214b8f87d,2,0,0,0,no,prefab_sprite,,,,,no
 bundles/main-pages/image/wall/primary-gold.png,bundles/main-pages,png,4156,4,bundles/main-pages/image/wall,324,101,130896,a293eb7c-f084-4683-8ddb-77336e7a5738,4,0,0,0,no,prefab_sprite,,,,,no
+script/app/main/MainHudLayout.ts,script,ts,4155,3,script/app/main,0,0,0,adc798de-4a96-4eb2-8bf2-9fd465e586f3,0,0,0,0,yes,ts,,,,,no
 script/app/card/CardLineupPowerFx.ts,script,ts,4153,3,script/app/card,0,0,0,720952e2-bc56-4451-a9cf-9f7e6851664f,0,0,0,0,yes,ts,,,,,no
 resources/image/art/公用_图标_红宝箱01.png,resources,png,4151,3,resources/image/art,80,80,25600,df8ed4e4-453b-48de-8331-93689e71f8ee,1,0,0,0,no,prefab_sprite,,,,,no
 script/app/main/BattleLevelPassed.ts,script,ts,4151,3,script/app/main,0,0,0,74091fcb-12bb-4c0d-a704-b1f6ee442fb1,0,0,0,0,yes,ts,,,,,no
@@ -4046,7 +4047,6 @@ script/app/bigmap/view/BigMapBasePresentation.ts,script,ts,4058,4,script/app/big
 resources/image/matching/card_frame_gold.png,resources,png,4057,3,resources/image/matching,88,88,30976,c755cb94-13ff-4cc0-82de-d4820e5b19f3,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/icons/card/yx_zhiye_ss.png,bundles/main-pages,png,4054,4,bundles/main-pages/icons/card,40,40,6400,604b0832-9c5b-419a-a7ae-f842c4fb27f2,1,0,0,0,yes,prefab_sprite,,,,,no
 script/app/card/LineupPresets.ts,script,ts,4038,3,script/app/card,0,0,0,5154e441-cf0c-4c8c-9ef2-eeee0f043276,0,0,0,0,yes,ts,,,,,no
-script/app/main/MainHudLayout.ts,script,ts,4038,3,script/app/main,0,0,0,adc798de-4a96-4eb2-8bf2-9fd465e586f3,0,0,0,0,yes,ts,,,,,no
 resources/image/buildings/walls/skins/wallSkin_1_edge_2.png,resources,png,4032,5,resources/image/buildings/walls/skins,90,202,72720,b95849ac-9b99-4ee9-b112-261072bb707a,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/icons/common/图标_灵兽抽取券.png,resources,png,4030,3,resources/icons/common,100,100,40000,df447252-26b2-4418-93ba-6c8985ac24c6,0,0,0,0,yes,dynamic_or_data,,,,,no
 bundles/battle/image/effects/fx_smoke_wheel/fx_smokeWheel_2.png,bundles/battle,png,4029,5,bundles/battle/image/effects/fx_smoke_wheel,128,128,65536,abf92653-bed5-4d8a-8dab-5dc47e353641,0,0,0,0,no,unreferenced_candidate,D286,4029,2,cross_bundle,yes
@@ -4100,7 +4100,6 @@ resources/image/territory/mower_smoke/fx_smokeWheel_5.png,resources,png,3909,4,r
 resources/image/common/ui/button/btn_primary_yellow.png,resources,png,3903,5,resources/image/common/ui/button,90,90,32400,02870320-caf5-4d54-986c-fc8248fb9d3d,8,0,0,0,yes,prefab_sprite,,,,,no
 script/framework/collection/TDic.ts,script,ts,3903,3,script/framework/collection,0,0,0,087d4ac0-a72e-4a28-8d93-2b14e6bdd6a3,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/rankMatch/rm_icon_refresh_green.png,bundles/main-pages,png,3902,4,bundles/main-pages/image/rankMatch,35,34,4760,95920288-9e23-4957-81c2-35969f1dc7a4,1,0,0,0,no,prefab_sprite,,,,,no
-script/app/generated/requestMsg/RequestRoleMsg.ts,script,ts,3898,4,script/app/generated/requestMsg,0,0,0,4cf5978b-7476-46f5-853c-6fb6ee484d0d,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/弓兵_通用箭矢/弓兵_通用箭矢.prefab,bundles/battle,prefab,3895,5,bundles/battle/units/projectiles/弓兵_通用箭矢,0,0,0,3b4a46f8-0449-40c8-a39f-eea1dfbc299e,0,0,0,0,yes,battle_unit_or_fx_prefab,,,,,no
 script/app/bigmap/model/BigMapTerritoryColor.ts,script,ts,3894,4,script/app/bigmap/model,0,0,0,ba6ded26-680a-4efd-8930-ad0f3551a807,0,0,0,0,yes,ts,,,,,no
 script/app/zcds/model/systems/ZCCombatSystem.ts,script,ts,3894,5,script/app/zcds/model/systems,0,0,0,55bc1263-e4b4-43b2-a82d-9d64d1dd5fe7,0,0,0,0,yes,ts,,,,,no
@@ -4250,10 +4249,10 @@ bundles/battle/units/projectiles/长枪兵普攻_刀光/长枪兵普攻_刀光.p
 bundles/main-pages/image/store/store_botanical_card_green.png,bundles/main-pages,png,3440,4,bundles/main-pages/image/store,128,160,81920,85872d35-fc7c-4919-99b1-7fa9f24063f4,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/卡牌常用子弹物件/橄榄球.prefab,bundles/battle,prefab,3435,5,bundles/battle/units/projectiles/卡牌常用子弹物件,0,0,0,80b45b96-4249-5e51-b7de-8c1ab48ed1ba,0,0,0,0,yes,battle_unit_or_fx_prefab,,,,,no
 bundles/main-pages/image/tower/recruit_nav_arrow.png,bundles/main-pages,png,3431,4,bundles/main-pages/image/tower,48,68,13056,a0f899cc-151c-4e54-ba30-31af108980e7,1,0,0,0,no,prefab_sprite,,,,,no
-script/app/zcds/model/ZCIceSlamFx.ts,script,ts,3430,4,script/app/zcds/model,0,0,0,d73536ce-e131-4dae-b972-4f1b8a6bd109,0,0,0,0,yes,ts,,,,,no
 script/framework/utils/HttpLoader.ts,script,ts,3430,3,script/framework/utils,0,0,0,3135d56e-844d-404d-838b-76c624ca28fd,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/projectiles/卡牌常用子弹物件/榴莲.prefab,bundles/battle,prefab,3429,5,bundles/battle/units/projectiles/卡牌常用子弹物件,0,0,0,d14aefc5-1279-590d-a6f5-54cb5c39c701,0,0,0,0,yes,battle_unit_or_fx_prefab,,,,,no
 bundles/battle/units/projectiles/卡牌常用子弹物件/篮球.prefab,bundles/battle,prefab,3428,5,bundles/battle/units/projectiles/卡牌常用子弹物件,0,0,0,a10d04f8-b87b-5573-a654-07fb640b23c2,0,0,0,0,yes,battle_unit_or_fx_prefab,,,,,no
+script/app/zcds/model/ZCIceSlamFx.ts,script,ts,3427,4,script/app/zcds/model,0,0,0,d73536ce-e131-4dae-b972-4f1b8a6bd109,0,0,0,0,yes,ts,,,,,no
 bundles/battle/image/gameui/common_icon_tp.png,bundles/battle,png,3425,4,bundles/battle/image/gameui,50,50,10000,a7430bfc-34ad-49a9-99ab-c5d902d729dc,1,0,0,0,no,prefab_sprite,,,,,no
 bundles/main-pages/image/wall/button-grey.png,bundles/main-pages,png,3425,4,bundles/main-pages/image/wall,156,78,48672,f24e290d-19bc-4a26-abff-dd6a7dd89fd9,1,0,0,0,no,prefab_sprite,,,,,no
 resources/towers/tower-69001.prefab,resources,prefab,3425,2,resources/towers,0,0,0,2629f2b0-0b7e-47ea-91eb-d603b028b2b5,0,0,0,0,yes,prefab_other,,,,,no
@@ -4379,7 +4378,7 @@ resources/image/main/chest/chest_btn_green.png,resources,png,3219,4,resources/im
 bundles/bigmap/image/concept/popup/panel_bg.png,bundles/bigmap,png,3199,5,bundles/bigmap/image/concept/popup,58,59,13688,40de56cc-8536-456f-b363-94fb405f7641,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/effects/受击特效/中毒受击/408_5.png,bundles/battle,png,3187,6,bundles/battle/units/effects/受击特效/中毒受击,77,65,20020,c11551b2-7a0b-40e0-adec-b5579fd62e31,0,0,0,0,no,unreferenced_candidate,,,,,yes
 resources/image/common/cu_tag_zhuang_bei_zhong.png,resources,png,3186,3,resources/image/common,100,35,14000,15adeb67-a38e-41fb-b28f-e86bb813bbd0,1,0,0,0,yes,prefab_sprite,,,,,no
-bundles/battle/image/gameui/common_icon_xj.png,bundles/battle,png,3184,4,bundles/battle/image/gameui,50,50,10000,71ca9027-ef89-4892-8d36-a07eb01a314d,1,0,0,0,no,prefab_sprite,,,,,no
+bundles/battle/image/gameui/common_icon_xj.png,bundles/battle,png,3184,4,bundles/battle/image/gameui,50,50,10000,71ca9027-ef89-4892-8d36-a07eb01a314d,0,0,0,0,no,unreferenced_candidate,,,,,yes
 bundles/battle/units/projectiles/刀盾兵普攻_刀光/atlas/daodunbing_effet_attack_2.png,bundles/battle,png,3184,6,bundles/battle/units/projectiles/刀盾兵普攻_刀光/atlas,64,42,10752,3001f57d-4371-4a65-bacf-053775a0db50,0,2,0,0,no,sequence_frame,,,,,no
 bundles/battle/units/projectiles/镭射飞龙_普攻/anim/镭射飞龙_普攻-loop.anim,bundles/battle,anim,3184,6,bundles/battle/units/projectiles/镭射飞龙_普攻/anim,0,0,0,12b5581c-deb3-4add-882e-3012aa9ef6b4,1,0,0,0,yes,animation_clip,,,,,no
 resources/skel/reddot/reddot.png,resources,png,3183,3,resources/skel/reddot,59,68,16048,2c859a1a-ca6f-4015-b761-85804a46787a,0,0,0,0,yes,spine_texture,,,,,no
@@ -4488,6 +4487,7 @@ script/app/bigmap/model/BigMapRank.ts,script,ts,2889,4,script/app/bigmap/model,0
 bundles/main-pages/image/activity/act_box_check.png,bundles/main-pages,png,2884,4,bundles/main-pages/image/activity,70,70,19600,f07119ef-0465-4e7f-8359-03862ac18be2,1,0,0,0,yes,prefab_sprite,D267,5768,3,cross_bundle,no
 bundles/main-pages/image/league/tag_gou.png,bundles/main-pages,png,2884,4,bundles/main-pages/image/league,70,70,19600,6b50c034-9d1a-4ce4-8ed9-a01b10a4a74a,1,0,0,0,yes,prefab_sprite,D267,5768,3,cross_bundle,no
 resources/image/common/cu_tag_gou.png,resources,png,2884,3,resources/image/common,70,70,19600,d29a3b8c-a1eb-4482-badf-4e9b268ef33d,1,0,0,0,no,prefab_sprite,D267,5768,3,cross_bundle,no
+script/app/main/MainTopHudToggle.ts,script,ts,2883,3,script/app/main,0,0,0,f45efd59-641e-4c87-99d9-852840154186,0,0,0,0,yes,ts,,,,,no
 script/app/guide/ui/GuideFocusAnchor.ts,script,ts,2882,4,script/app/guide/ui,0,0,0,616cd4b9-f59b-4837-90ce-1e66fd1a02fb,0,0,0,0,yes,ts,,,,,no
 script/app/matching/MatchSlots.ts,script,ts,2873,3,script/app/matching,0,0,0,66be98e1-0850-4396-b527-ec8564c7654b,0,0,0,0,yes,ts,,,,,no
 script/app/itemdetail/ItemDetailArtLoader.ts,script,ts,2872,3,script/app/itemdetail,0,0,0,6bb03675-ae1b-4d30-bb35-d8895213d05d,0,0,0,0,yes,ts,,,,,no
@@ -4513,6 +4513,7 @@ script/framework/net/state/ConnectingNetState.ts,script,ts,2818,4,script/framewo
 bundles/battle/units/projectiles/巨力坚果_普攻/anim/巨力坚果_普攻-loop.anim,bundles/battle,anim,2814,6,bundles/battle/units/projectiles/巨力坚果_普攻/anim,0,0,0,25f8ae00-9e7e-4011-8ffb-03c79b29c6e3,1,0,0,0,no,animation_clip,,,,,no
 bundles/battle/image/gameui/zd_icon_shibing.png,bundles/battle,png,2813,4,bundles/battle/image/gameui,32,34,4352,042eaec6-275e-40f5-9dba-5376041309bd,1,0,0,0,yes,prefab_sprite,,,,,no
 script/app/bigmap/model/BigMapSnapshot.ts,script,ts,2811,4,script/app/bigmap/model,0,0,0,ea3e6e71-cc7b-473b-a1ac-53d33ff430d4,0,0,0,0,yes,ts,,,,,no
+bundles/battle/units/projectiles/急冻瓜_冰山陨落/急冻瓜_冰山陨落.prefab,bundles/battle,prefab,2809,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,0,0,0,9f22b4d5-60dd-4c21-bc3a-5f5bb1140706,0,0,0,0,yes,battle_unit_or_fx_prefab,,,,,no
 bundles/main-pages/image/chat/ct_emoji_10.png,bundles/main-pages,png,2796,4,bundles/main-pages/image/chat,64,62,15872,f8506bc8-ca4c-49e2-afe5-9ef057da70f2,0,0,0,0,no,unreferenced_candidate,,,,,yes
 script/app/main/MainEntranceRoute.ts,script,ts,2795,3,script/app/main,0,0,0,236485f2-c5f1-4ae5-a5d9-7c2acba114e1,0,0,0,0,yes,ts,,,,,no
 script/app/chat/ChatPrivateBubble.ts,script,ts,2794,3,script/app/chat,0,0,0,9f43cb70-91b9-4558-9009-dabc0f7ef200,0,0,0,0,yes,ts,,,,,no
@@ -4532,7 +4533,6 @@ bundles/main-pages/icons/card/common_img_js.png,bundles/main-pages,png,2775,4,bu
 script/app/zcds/model/ZCCombatEffectFlight.ts,script,ts,2771,4,script/app/zcds/model,0,0,0,3bdc23a9-f8b2-46ce-b0f8-9b8d90ecf32b,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/tabbar/tab_bg_off.png,bundles/main-pages,png,2768,4,bundles/main-pages/image/tabbar,133,101,53732,15424d67-b837-45db-84b1-f923b0140a57,4,0,0,0,yes,prefab_sprite,,,,,no
 script/app/card/model/UnitGrowthModifier.ts,script,ts,2766,4,script/app/card/model,0,0,0,4946597b-003f-4783-8496-8cf7f333544a,0,0,0,0,yes,ts,,,,,no
-script/app/main/MainTopHudToggle.ts,script,ts,2761,3,script/app/main,0,0,0,f45efd59-641e-4c87-99d9-852840154186,0,0,0,0,yes,ts,,,,,no
 bundles/battle/units/effects/死亡特效/atlas/死亡特效_death_01.png,bundles/battle,png,2758,6,bundles/battle/units/effects/死亡特效/atlas,88,180,63360,a2b083f6-065b-4b52-be6b-763cbcd2c739,1,1,0,0,no,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/子弹_新怪物/通用箭矢.prefab,bundles/battle,prefab,2757,5,bundles/battle/units/projectiles/子弹_新怪物,0,0,0,19573ac6-289e-419b-ad45-8173ca3d26f5,0,0,0,0,yes,battle_unit_or_fx_prefab,,,,,no
 bundles/main-pages/image/tower/recruit_status_pill_green.png,bundles/main-pages,png,2754,4,bundles/main-pages/image/tower,200,40,32000,03c756ad-2645-4def-99a8-2b46c52f3683,1,0,0,0,no,prefab_sprite,,,,,no
@@ -4603,7 +4603,6 @@ bundles/battle/units/projectiles/重骑兵_武将技能/anim/重骑兵_武将技
 bundles/main-pages/icons/card/common_img_fs.png,bundles/main-pages,png,2656,4,bundles/main-pages/icons/card,40,40,6400,6538c414-9e8b-4652-b1d4-28e6becea8f7,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/projectiles/饥饿战士_普攻/anim/饥饿战士_普攻-loop.anim,bundles/battle,anim,2655,6,bundles/battle/units/projectiles/饥饿战士_普攻/anim,0,0,0,fb848200-ec1c-45fd-aa61-8729ae468e32,1,0,0,0,no,animation_clip,,,,,no
 bundles/battle/units/projectiles/风炮菇_子弹/anim/风炮菇_子弹-loop.anim,bundles/battle,anim,2652,6,bundles/battle/units/projectiles/风炮菇_子弹/anim,0,0,0,35250714-b918-4951-8f8f-cac43f071ee9,1,0,0,0,no,animation_clip,,,,,no
-bundles/battle/units/projectiles/急冻瓜_冰山陨落/急冻瓜_冰山陨落.prefab,bundles/battle,prefab,2650,5,bundles/battle/units/projectiles/急冻瓜_冰山陨落,0,0,0,9f22b4d5-60dd-4c21-bc3a-5f5bb1140706,0,0,0,0,yes,battle_unit_or_fx_prefab,,,,,no
 script/app/itemdetail/ItemDetailTexts.ts,script,ts,2650,3,script/app/itemdetail,0,0,0,242049e5-3419-4185-96fb-b880ff8c1d95,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/hang/hj_ad.png,bundles/main-pages,png,2648,4,bundles/main-pages/image/hang,39,28,4368,ffe20660-6932-466b-80f1-be4ab5063030,1,0,0,0,yes,prefab_sprite,D271,5296,3,cross_dir_same_bundle,no
 bundles/main-pages/image/league/img_video.png,bundles/main-pages,png,2648,4,bundles/main-pages/image/league,39,28,4368,f0d043bc-41c1-458a-b790-dc36ae3108b0,2,0,0,0,yes,prefab_sprite,D271,5296,3,cross_dir_same_bundle,no
@@ -4635,9 +4634,9 @@ script/app/main/MainTopHudEntries.ts,script,ts,2599,3,script/app/main,0,0,0,b34f
 script/app/zcds/model/ZCSkillAnnounceRules.ts,script,ts,2599,4,script/app/zcds/model,0,0,0,40bd7ecf-7e0b-4664-82e4-863779332d2a,0,0,0,0,yes,ts,,,,,no
 resources/image/common/icon_bzxl.png,resources,png,2598,3,resources/image/common,40,40,6400,2d391e96-c626-4d37-99ca-78fdd5982246,3,0,0,0,yes,prefab_sprite,,,,,no
 bundles/bigmap/image/concept/plate_flag.png,bundles/bigmap,png,2595,4,bundles/bigmap/image/concept,37,35,5180,6cc0a5f0-4310-4a2e-be77-ad7d4a71461b,1,0,0,0,yes,prefab_sprite,,,,,no
-script/app/zcds/view/ZCBarracksSkillItemView.ts,script,ts,2592,4,script/app/zcds/view,0,0,0,4274e7c7-ccc7-4282-a594-99e6e1029478,0,0,0,0,yes,ts,,,,,no
-bundles/battle/ui/ZCGameWall.prefab,bundles/battle,prefab,2590,3,bundles/battle/ui,0,0,0,de24d7b8-8ce0-4bd2-ba9f-1e60e370f267,0,0,0,0,yes,battle_ui_prefab,,,,,no
+bundles/battle/ui/ZCGameWall.prefab,bundles/battle,prefab,2590,3,bundles/battle/ui,0,0,0,de24d7b8-8ce0-4bd2-ba9f-1e60e370f267,0,0,0,0,no,battle_ui_prefab,,,,,no
 bundles/main-pages/image/chat/ct_emoji_33.png,bundles/main-pages,png,2589,4,bundles/main-pages/image/chat,64,62,15872,87870b7b-1c25-408b-ae9b-73ccc5ba5fa0,0,0,0,0,no,unreferenced_candidate,,,,,yes
+script/app/zcds/view/ZCBarracksSkillItemView.ts,script,ts,2589,4,script/app/zcds/view,0,0,0,4274e7c7-ccc7-4282-a594-99e6e1029478,0,0,0,0,yes,ts,,,,,no
 remoteRef/pvpSkillBinding.json,remoteRef,json,2584,1,remoteRef,0,0,0,fce3af36-5e8e-49ae-a1db-0697aec05d91,0,0,0,0,yes,config_json,,,,,no
 resources/image/main/chest/detail/coin.png,resources,png,2583,5,resources/image/main/chest/detail,35,36,5040,656ee223-ca98-438f-b6fa-52d536e1dacb,4,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/image/chat/ct_emoji_28.png,bundles/main-pages,png,2579,4,bundles/main-pages/image/chat,60,60,14400,39a2a3b4-8493-4abd-b9f2-f1d7214d9864,0,0,0,0,no,unreferenced_candidate,,,,,yes
@@ -5138,6 +5137,7 @@ script/app/gift/RechargeProgressBar.ts,script,ts,1661,3,script/app/gift,0,0,0,1a
 script/app/territory/model/TerritoryRequestStatus.ts,script,ts,1661,4,script/app/territory/model,0,0,0,a583fbee-8770-4a49-99b0-21a00149c9bc,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/tower/growth_tab_on.png,bundles/main-pages,png,1660,4,bundles/main-pages/image/tower,166,65,43160,544f1fa9-0496-4fa4-bbba-9320380bc70a,1,0,0,0,yes,prefab_sprite,,,,,no
 resources/image/art/txz_1.png,resources,png,1659,3,resources/image/art,64,80,20480,b2ec17dd-a64a-40ad-adeb-d3d10a527d7a,1,0,0,0,yes,prefab_sprite,,,,,no
+resources/icons/main/zjm_icon01_ZhuCheng.png,resources,png,1657,3,resources/icons/main,64,80,20480,976be054-a9f7-47ea-b9c3-809c16b48e6b,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/image/role/equip_detail/equip_btn_blue_sm.png,bundles/main-pages,png,1655,5,bundles/main-pages/image/role/equip_detail,104,46,19136,49220bc9-8b6e-45c6-bc7b-a5c4da40e97e,1,0,0,0,no,prefab_sprite,,,,,no
 bundles/battle/image/gameui/frame_04.png,bundles/battle,png,1654,4,bundles/battle/image/gameui,94,66,24816,54bacfc8-f492-4c87-8a91-5c1b3c195ed7,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/battle/units/faction/blue/llh.atlas.txt,bundles/battle,txt,1653,5,bundles/battle/units/faction/blue,0,0,0,f32b5f53-3300-4175-9b9d-f7a11c192638,0,0,0,0,no,spine_atlas_text,D253,6612,5,spine-sidecar,no
@@ -5223,6 +5223,7 @@ script/app/common/QualityFrameArt.ts,script,ts,1469,3,script/app/common,0,0,0,08
 resources/image/buildings/walls/skins/wallSkin_2_join_10.png,resources,png,1464,5,resources/image/buildings/walls/skins,58,106,24592,2d43f2d1-ac98-42a6-9138-45542d08827c,0,0,0,0,no,unreferenced_candidate,,,,,yes
 script/app/procedure/ProcedurePostLogin.ts,script,ts,1464,3,script/app/procedure,0,0,0,32073fda-7412-495e-a82b-fcbc4fcf10dc,0,0,0,0,yes,ts,,,,,no
 script/app/rankMatch/view/RankMatchReportRow.ts,script,ts,1463,4,script/app/rankMatch/view,0,0,0,72be82dc-3c5a-40a0-848c-143cf9441f2d,0,0,0,0,yes,ts,,,,,no
+script/app/generated/requestMsg/RequestRoleMsg.ts,script,ts,1460,4,script/app/generated/requestMsg,0,0,0,4cf5978b-7476-46f5-853c-6fb6ee484d0d,0,0,0,0,yes,ts,,,,,no
 bundles/main-pages/image/tower/recruit_icon_lock_sm.png,bundles/main-pages,png,1459,4,bundles/main-pages/image/tower,30,34,4080,0cd3fcfe-ace5-48cb-80f7-bc10eb835fbb,1,0,0,0,no,prefab_sprite,,,,,no
 bundles/main-pages/image/sevenDay/sd_box_glow.png,bundles/main-pages,png,1457,4,bundles/main-pages/image/sevenDay,64,64,16384,a0045296-978b-4e29-a95a-dea28a3277e9,1,0,0,0,yes,prefab_sprite,,,,,no
 resources/image/main/hud/hud_level_bg.png,resources,png,1450,4,resources/image/main/hud,32,32,4096,ce621887-a5cc-4b39-ad78-5ea741f93d44,3,0,0,0,yes,prefab_sprite,,,,,no
@@ -5499,8 +5500,8 @@ script/app/sevenDay/SevenDayTexts.ts,script,ts,778,3,script/app/sevenDay,0,0,0,5
 bundles/main-pages/image/role/equip_detail/equip_scroll_thumb.png,bundles/main-pages,png,773,5,bundles/main-pages/image/role/equip_detail,12,64,3072,c82fde3b-88ed-4edc-b662-0adf952969f7,1,0,0,0,no,prefab_sprite,,,,,no
 remoteRef/plotCard.json,remoteRef,json,772,1,remoteRef,0,0,0,2f340ed0-ddc5-4717-926c-c2528e10994c,0,0,0,0,yes,config_json,,,,,no
 remoteRef/shopSpecialPack.json,remoteRef,json,770,1,remoteRef,0,0,0,ae60a2be-6e53-48ea-a72a-5a6d92d324bd,0,0,0,0,yes,config_json,,,,,no
+script/app/zcds/application/ZCPlayerCountOverride.ts,script,ts,769,4,script/app/zcds/application,0,0,0,dbbf464e-baf5-4023-afe2-61ed85b02f71,0,0,0,0,yes,ts,,,,,no
 remoteRef/resourceShop.json,remoteRef,json,768,1,remoteRef,0,0,0,b21576d9-2f07-431a-bf18-6ef158eda207,0,0,0,0,yes,config_json,,,,,no
-script/app/zcds/application/ZCPlayerCountOverride.ts,script,ts,768,4,script/app/zcds/application,0,0,0,,0,0,0,0,yes,ts,,,,,no
 resources/image/maintask/mt_value_bg.png,resources,png,767,3,resources/image/maintask,64,30,7680,cbaf2dd4-bf01-4a7c-9273-1a194605740f,1,0,0,0,yes,prefab_sprite,,,,,no
 bundles/main-pages/image/hang/hj_ui_progress_track.png,bundles/main-pages,png,765,4,bundles/main-pages/image/hang,297,28,33264,deac20c8-13af-46b3-86ce-826607927c3e,1,0,0,0,yes,prefab_sprite,,,,,no
 remoteRef/cardUiArtRarity.json,remoteRef,json,765,1,remoteRef,0,0,0,ea816a76-5a24-4497-90d6-51eeb497c9f7,0,0,0,0,yes,config_json,,,,,no
@@ -5824,6 +5825,7 @@ resources/image/territory/auto-atlas.pac,resources,pac,40,3,resources/image/terr
 bundles/battle/image/gameui/auto-atlas.pac,bundles/battle,pac,37,4,bundles/battle/image/gameui,0,0,0,ee38b339-0f04-428c-8c1f-41c1b846ec67,0,0,0,0,yes,atlas_config,,,,,no
 bundles/battle/image/map-resource/auto-atlas.pac,bundles/battle,pac,37,4,bundles/battle/image/map-resource,0,0,0,97760285-29f3-4fc4-ae28-b6f1a3fb4c2c,0,0,0,0,yes,atlas_config,,,,,no
 bundles/battle/units/projectiles/分裂菇_生成分身/auto-atlas.pac,bundles/battle,pac,37,5,bundles/battle/units/projectiles/分裂菇_生成分身,0,0,0,0660e2d7-d8f4-4505-b5c2-baafb319d8a6,0,0,0,0,yes,atlas_config,,,,,no
+bundles/battle/units/projectiles/卡牌常用子弹物件/auto-atlas.pac,bundles/battle,pac,37,5,bundles/battle/units/projectiles/卡牌常用子弹物件,0,0,0,17d19994-3036-4284-8a06-9ee0747a3ecb,0,0,0,0,yes,atlas_config,,,,,no
 bundles/battle/units/projectiles/瞬间移动特效/auto-atlas.pac,bundles/battle,pac,37,5,bundles/battle/units/projectiles/瞬间移动特效,0,0,0,fb926929-ebbc-4303-aa03-ad8d5c6dca76,0,0,0,0,yes,atlas_config,,,,,no
 bundles/battle/units/projectiles/闪电链水墨风/auto-atlas.pac,bundles/battle,pac,37,5,bundles/battle/units/projectiles/闪电链水墨风,0,0,0,ea935b3c-ee4b-43ac-b9c2-fdcd68effe1e,0,0,0,0,yes,atlas_config,,,,,no
 bundles/battle/units/projectiles/雷弹命中/auto-atlas.pac,bundles/battle,pac,37,5,bundles/battle/units/projectiles/雷弹命中,0,0,0,9ba38cb1-b913-4440-9443-c7ef01266a2c,0,0,0,0,yes,atlas_config,,,,,no
@@ -5832,6 +5834,7 @@ bundles/bigmap/image/concept/auto-atlas.pac,bundles/bigmap,pac,37,4,bundles/bigm
 bundles/bigmap/image/design/auto-atlas.pac,bundles/bigmap,pac,37,4,bundles/bigmap/image/design,0,0,0,7acc0531-bde7-4220-b3a4-cd467b2cb06f,0,0,0,0,yes,atlas_config,,,,,no
 bundles/main-pages/icons/card/auto-atlas.pac,bundles/main-pages,pac,37,4,bundles/main-pages/icons/card,0,0,0,791d52d8-1183-43ae-a90d-38938922db34,0,0,0,0,yes,atlas_config,,,,,no
 bundles/main-pages/icons/cardHead/auto-atlas.pac,bundles/main-pages,pac,37,4,bundles/main-pages/icons/cardHead,0,0,0,c28baba8-b06f-4800-ab9c-b8a439ce4c08,0,0,0,0,yes,atlas_config,,,,,no
+bundles/main-pages/icons/equip/auto-atlas.pac,bundles/main-pages,pac,37,4,bundles/main-pages/icons/equip,0,0,0,8e118e95-b9be-4165-b698-cd284de57a65,0,0,0,0,yes,atlas_config,,,,,no
 bundles/main-pages/icons/equip/图标_装备_武器,bundles/main-pages,other,37,4,bundles/main-pages/icons/equip,0,0,0,9c149a28-826a-403d-9e23-05165eb1dc8c,0,0,0,0,yes,other,,,,,no
 bundles/main-pages/icons/gem/auto-atlas.pac,bundles/main-pages,pac,37,4,bundles/main-pages/icons/gem,0,0,0,3116356d-f3ce-4906-83c3-6ad6f5b0fb68,0,0,0,0,yes,atlas_config,,,,,no
 bundles/main-pages/icons/item/auto-atlas.pac,bundles/main-pages,pac,37,4,bundles/main-pages/icons/item,0,0,0,03c21e75-d363-400e-96a9-2f3ae97d847a,0,0,0,0,yes,atlas_config,,,,,no

@@ -173,4 +173,13 @@ test('自选主城地图已参与随机选图', async () => {
     assert.equal(game.selectedMap.id, pending.name);
 });
 
-test('两个 Loader 分别持
+test('两个 Loader 分别持有地图，加载不会改写共享地图', async () => {
+    const sharedId = ZC_MAP_ID;
+    const first = makeGame([0], [assets[0]]).game;
+    const second = makeGame([0], [assets[1]]).game;
+    await first.loadRandomMap();
+    await second.loadRandomMap();
+    assert.equal(first.selectedMap.id, assets[0].name);
+    assert.equal(second.selectedMap.id, assets[1].name);
+    assert.equal(ZC_MAP_ID, sharedId);
+});

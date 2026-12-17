@@ -1194,17 +1194,16 @@ test('E7 LeagueTaskRow：5 处显隐绝对赋值 + 红点走 `setRedDot` + 三�
     assert.ok(row.includes('const view = this.current;'));
 });
 
-test('E8 LeagueTaskBox：呼吸 tween 复刻 FGUI 过渡 `t0`，缩放挂 `Box`、销毁时停干净', () => {
+test('E8 LeagueTaskBox：呼吸动效复刻 FGUI 过渡 `t0`，缩放挂 `Box`、销毁时停干净', () => {
     const code = readFileSync(BOX_TS, 'utf8');
     assert.ok(/const BREATH_SEGMENT_SECONDS = 0\.5;/.test(code), '每段 12 帧 @24fps = 0.5s');
-    // 1 → 1.1 → 1 → 0.9 → 1，无限循环
-    for (const v of ['new Vec3(1.1, 1.1, 1)', 'new Vec3(0.9, 0.9, 1)']) {
-        assert.ok(code.includes(v), `缺 tween 目标值 ${v}`);
-    }
-    assert.ok(code.includes('.union()') && code.includes('.repeatForever()'), '四段要 union 后 repeatForever');
+    // 1 → 1.1 → 1 → 0.9 → 1，无限循环，改走 update(dt) + 纯函数
+    assert.ok(/export function leagueTaskBreathScale\(elapsed: number\): number/.test(code), '缺纯函数呼吸曲线');
+    assert.ok(/leagueTaskBreathScale\(this\.breathElapsed\)/.test(code), 'update 必须按纯函数写缩放');
+    assert.equal(/\btween\s*\(/.test(code), false, '不再用 tween 驱动呼吸');
     // ⚠️ 缩放挂 `chest.node`（FGUI 过渡的 target 是那颗按钮），不是本节点
-    assert.ok(/const node = this\.chest\.node;/.test(code), '缩放应挂在 Box 上（挂本节点会连带 Value/Check/RedDot 一起脉动）');
-    assert.ok(/Tween\.stopAllByTarget\(node\)/.test(code), 'onDestroy 必须停 tween（否则节点销毁后报 target is invalid）');
+    assert.ok(/const node = this\.chest \? this\.chest\.node : null;/.test(code), '缩放应挂在 Box 上（挂本节点会连带 Value/Check/RedDot 一起脉动）');
+    assert.ok(/this\.breathing = false;/.test(code), 'onDestroy 必须停呼吸驱动');
     // 三态绝对赋值
     assert.ok(code.includes('this.checkMark.active = view.state === LeagueTaskBoxState.Rewarded'), '对勾只在「已领取」页');
     assert.ok(code.includes('dot.setRedDot(view.state === LeagueTaskBoxState.CanReward ? 1 : 0)'), '宝箱红点只在「可领取」页');

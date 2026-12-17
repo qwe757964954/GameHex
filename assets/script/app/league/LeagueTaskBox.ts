@@ -1,9 +1,9 @@
 /**
  * 联盟任务进度宝箱。三态映射到 zb0/zb1/zb2，点击只把宝箱事件交给宿主。
- * 呼吸动画用 tween，销毁时停止。
+ * 呼吸动画用 update(dt) + 纯函数，销毁时停掉。
  */
 
-import { _decorator, Button, Component, Label, Node, Sprite, SpriteFrame, Tween, Vec3, tween } from 'cc';
+import { _decorator, Button, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { RedDot } from '../common/RedDot';
 import type { ILeagueTaskBoxView } from './LeagueTable';
 import { LeagueTaskBoxState } from './LeagueTable';
@@ -12,6 +12,23 @@ const { ccclass, property } = _decorator;
 
 /** FGUI 过渡每段的时长（12 帧 @24fps）。 */
 const BREATH_SEGMENT_SECONDS = 0.5;
+const BREATH_PERIOD_SECONDS = BREATH_SEGMENT_SECONDS * 4;
+const BREATH_SCALE_MAX = 1.1;
+const BREATH_SCALE_MIN = 0.9;
+
+/** 呼吸缩放：一圈四段等长 0.5s，1 → 1.1 → 1 → 0.9 → 1。 */
+export function leagueTaskBreathScale(elapsed: number): number {
+    if (!Number.isFinite(elapsed) || elapsed < 0) return 1;
+    const phase = elapsed % BREATH_PERIOD_SECONDS;
+    if (phase < BREATH_SEGMENT_SECONDS) return 1 + (BREATH_SCALE_MAX - 1) * (phase / BREATH_SEGMENT_SECONDS);
+    if (phase < BREATH_SEGMENT_SECONDS * 2) {
+        return BREATH_SCALE_MAX - (BREATH_SCALE_MAX - 1) * ((phase - BREATH_SEGMENT_SECONDS) / BREATH_SEGMENT_SECONDS);
+    }
+    if (phase < BREATH_SEGMENT_SECONDS * 3) {
+        return 1 - (1 - BREATH_SCALE_MIN) * ((phase - BREATH_SEGMENT_SECONDS * 2) / BREATH_SEGMENT_SECONDS);
+    }
+    return BREATH_SCALE_MIN + (1 - BREATH_SCALE_MIN) * ((phase - BREATH_SEGMENT_SECONDS * 3) / BREATH_SEGMENT_SECONDS);
+}
 
 @ccclass('LeagueTaskBox')
 export class LeagueTaskBox extends Component {
@@ -32,6 +49,8 @@ export class LeagueTaskBox extends Component {
 
     /** 当前铺在这个宝箱上的数据（`null` = 没铺）。 */
     private current: ILeagueTaskBoxView | null = null;
+    private breathing = false;
+    private breathElapsed = 0;
 
     protected onLoad(): void {
         const button = this.chest ? this.chest.getComponent(Button) : null;
@@ -54,8 +73,9 @@ export class LeagueTaskBox extends Component {
         // ② **不手动 `off()` 事件**（销毁期 `getComponent` 不可用；事件监听随节点销毁
         // 由引擎清 —— 同 `LeagueDiscountPage.onDestroy` 的口径）。
         const node = this.chest ? this.chest.node : null;
-        // 必须停：tween 会持有节点引用，节点被销毁后还在跑会报 `target is invalid`
-        if (node) Tween.stopAllByTarget(node);
+        this.breathing = false;
+        this.breathElapsed = 0;
+        if (node && node.isValid) node.setScale(1, 1, 1);
         this.current = null;
         this.onBoxClick = null;
     }
@@ -100,16 +120,20 @@ export class LeagueTaskBox extends Component {
      * 就是那颗按钮。乱挪会连带 `Value` / `Check` / `RedDot` 一起脉动。
      */
     private startBreathing(): void {
-        const node = this.chest.node;
-        const one = new Vec3(1, 1, 1);
-        tween(node)
-            .to(BREATH_SEGMENT_SECONDS, { scale: new Vec3(1.1, 1.1, 1) })
-            .to(BREATH_SEGMENT_SECONDS, { scale: one.clone() })
-            .to(BREATH_SEGMENT_SECONDS, { scale: new Vec3(0.9, 0.9, 1) })
-            .to(BREATH_SEGMENT_SECONDS, { scale: one.clone() })
-            .union()
-            .repeatForever()
-            .start();
+        if (this.breathing || !this.chest?.node) return;
+        this.breathing = true;
+        this.breathElapsed = 0;
+        this.chest.node.setScale(1, 1, 1);
+    }
+
+    protected update(dt: number): void {
+        if (!this.breathing) return;
+        const node = this.chest ? this.chest.node : null;
+        if (!node) return;
+        const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+        this.breathElapsed = (this.breathElapsed + step) % BREATH_PERIOD_SECONDS;
+        const scale = leagueTaskBreathScale(this.breathElapsed);
+        node.setScale(scale, scale, 1);
     }
 
     private readonly onClick = (): void => {

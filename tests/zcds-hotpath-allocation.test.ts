@@ -106,7 +106,9 @@ test('索敌飞行判定只读基础定义，不触发每候选 effective 计算
     const body = methodBody(source,
         'static acquire(unit: ZCUnitState, context: ZCTargetingContext, unitsOnly = false, out?: ZCTargetSelectionSink): ZCTargetSelection | null {');
     assert.match(body, /context\.baseDefinition\(hater\.unitId\)\.flying/);
-    assert.match(body, /context\.baseDefinition\(candidate\.unitId\)\.flying/);
+    assert.match(body, /const candidateDefinition = context\.baseDefinition\(candidate\.unitId\);/);
+    assert.match(body, /if \(!definition\.canAttackAir && candidateDefinition\.flying\) continue;/);
+    assert.doesNotMatch(body, /effectiveDefinition\((?:hater|candidate)/, '候选环不得触发 effective 计算');
 });
 
 test('状态快照只在脏时重导出：removeDeadUnits 不得每步无条件深拷贝', () => {

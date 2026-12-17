@@ -1,6 +1,6 @@
 import * as ArtPaths from '../assets/script/app/ArtPaths';
 import * as resourcePlan from '../assets/script/app/zcds/model/ZCGameResourcePlan';
-import { ZCCityMode } from '../assets/script/app/zcds/model/ZCMapConfig';
+import { ownersForPlayerCount, ZCCityMode } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { ZC_EFFECT_PATHS, zcEffectTrailOf } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -62,14 +62,22 @@ test('加载器按后端英雄、召唤链与波次选模型，离线保持完�
         '../model/ZCGameRuntimeConfig': { isZCRuntimeCompiled: () => false, loadPvpTables() { configurationApplied = true; }, getPvpRuntimeRules: () => ({}) },
         './ZCRuntimePrecompiler': { ensureZCRuntimeCompiled: async () => { if (initialization) await initialization; configurationApplied = true; return true; } },
         './ZCPlayerCountOverride': { getZCLocalPlayerCountOverride: () => 4 },
-        '../model/ZCMapConfig': { ZCCityMode, parseZCMap(map: unknown) { assert.equal(configurationApplied, true, '地图必须等本局配置应用后再解析'); return map; }, getZCLocalPlayerCountOverride: () => 4,
+        '../model/ZCMapConfig': { ZCCityMode, ownersForPlayerCount, parseZCMap(map: unknown) { assert.equal(configurationApplied, true, '地图必须等本局配置应用后再解析'); return map; }, getZCLocalPlayerCountOverride: () => 4,
             isRandomMapCandidate: (_layout: unknown, count: unknown) => { counts.push(count); return true; } },
         '../model/ZCMatchConfig': { createZCMatchConfig: () => base, captureZCMatchConfig: () => base },
         '../model/ZCModifierRuntime': { getZCModifierCatalogs: () => ({ adapters: {
             skillPlans: [{ enabled: true, unitId: '68001', summonUnitId: '68002' }],
             textOverrides: new Map([['replacement', { enabled: true, statId: 'model', value: 'units/effects/probe/replacement' }], ['irrelevant', { enabled: true, statId: 'model', value: 'units/effects/probe/unused' }]]),
         } }) },
-        './ZCClientCombatConfig': { buildZCClientCombatConfig: () => ({ config: { modifiers: { player: [{ targetUnitId: '68001', textModifiers: [{ statId: 'model', value: 'units/effects/probe/replacement' }] }] } } }) },
+        './ZCClientCombatConfig': {
+            buildZCClientCombatConfig: () => ({ config: { modifiers: { player: [{ targetUnitId: '68001', textModifiers: [{ statId: 'model', value: 'units/effects/probe/replacement' }] }] } } }),
+            battleUnitHasCaptain: (unit: { captain?: { heroId?: number }; heroes?: { heroId?: number }[]; heroIds?: number[] } | undefined, captainHeroId = 1001) => {
+                if (!unit || !Number.isSafeInteger(captainHeroId) || captainHeroId <= 0) return false;
+                if (unit.captain?.heroId === captainHeroId) return true;
+                if (unit.heroes?.some((hero) => hero.heroId === captainHeroId)) return true;
+                return (unit.heroIds ?? []).includes(captainHeroId);
+            },
+        },
         '../model/ZCVisualResourcePlan': { buildZCVisualResourcePlan, resolveZCVisualUnitIds },
         '../ZCDCLogSwitch': { ZCDC_LOG_WARNINGS: false },
         //  加载器自 11-26 起还读 `ICON_TABLE`（`core/config/TableNames`）：没给桩时

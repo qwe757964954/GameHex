@@ -100,7 +100,6 @@ export class RefUtil extends ScriptObject {
      * @param resName 配置表名字,不需要后缀
      */
     public async preloadRef(resName: string) {
-        // let refPath = FW.refPath + resName;
         if (resName == "idConfig") {
             FW.LWX.log("加载IDConfig")
         }
@@ -204,7 +203,7 @@ export class RefUtil extends ScriptObject {
      * @param keyFields 做key的字段["resId"], ["resId", "type"]
      * @param key1 对应keyFields[0]的值
      * @param key2 对应keyFields[1]的值
-     * @param key3 对应keyFields[1]的值
+     * @param key3 对应keyFields[2]的值
      */
     public getTlRef(
         resName: string,
@@ -242,7 +241,6 @@ export class RefUtil extends ScriptObject {
     private getRefAssetCache(resName: string, quiet = false) {
         let refCache = this.tmCache[resName]
         if (!refCache) {
-            // let refPath = FW.refPath + resName;
             let data = this.getAssetData(resName)
             if (data == null && quiet) {
                 return
@@ -258,7 +256,6 @@ export class RefUtil extends ScriptObject {
     private async getRefAssetCacheAsync(resName: string) {
         let refCache = this.tmCache[resName]
         if (!refCache) {
-            // let refPath = FW.refPath + resName;
             let data = this.getAssetData(resName)
             if (!data) {
                 data = await this.loadRefAsset(resName)
@@ -291,25 +288,14 @@ export class RefUtil extends ScriptObject {
      */
     private getAssetData(resName: string): any[] {
         let t = this
-        // let data = this.tmJsonData[resName]
-        // if (data != null) {
-        //     return data
-        // }
         let data = t.getAssetData_(resName)
         if (data != null) {
             return data
         }
 
-        // let refPath = FW.refPath + resName;
         let resNameAll = t.getAllRefFileName(resName)
         if (resNameAll != null) {
             let refPathAll = FW.GetRefPath(resNameAll)
-            // let tmAllData = t.getAssetData_(resNameAll)
-            // let tmAllData: any
-            // let jsonAsset = cc.resources.get<cc.JsonAsset>(refPathAll)
-            // if (jsonAsset) {
-            //     tmAllData = jsonAsset.json
-            // }
             let tmAllData = this.getResData(refPathAll)
             if (!tmAllData) {
                 return
@@ -345,10 +331,8 @@ export class RefUtil extends ScriptObject {
             return data
         }
         let refPath = FW.GetRefPath(resName)
-        // let jsonAsset = cc.resources.get<cc.JsonAsset>(refPath)
         let data_ = this.getResData(refPath)
         if (data_) {
-            // let data_ = jsonAsset.json
             //尝试还原数据，如果没有就返回原数据
             data = this.tryGetCompressKeyRefData(resName, data_)
 
@@ -363,7 +347,6 @@ export class RefUtil extends ScriptObject {
     }
 
     getResData(refPath: string) {
-        // let jsonAsset = cc.resources.get<cc.JsonAsset>(refPath)
 
         let p = refPath.startsWith("ref/") ? refPath.replace("ref/", "") : refPath
 
@@ -397,13 +380,10 @@ export class RefUtil extends ScriptObject {
         result = RedirectRefMgr.inst().Redirect(resName, result)
         return result
     }
-    // static readonly tlEmpty = [];
-    // static readonly tmEmpty = [];
     // 压缩key的配置表数据还原
     private compressKeyRefDataFix(resName: string, data_: any) {
         let data: any
         // 还原数据
-        // let isOK = false
         if (data_ && typeof data_ == "object" && data_ instanceof Object && data_.c == 1) {
             let fixData = []
             let tlKey = data_.k
@@ -450,12 +430,8 @@ export class RefUtil extends ScriptObject {
                     fixData.push(kValue)
                 }
                 data = fixData
-                // isOK = true
             }
         }
-        // if (!isOK) {
-        //     data = data_
-        // }
         return data
     }
 
@@ -463,7 +439,6 @@ export class RefUtil extends ScriptObject {
         let tmMergeRef = RefUtil.tmMergeRef
         let refSmallAllName = "refSmallAll.json"
         let refSmallMainFileName = path.mainFileName(refSmallAllName)
-        // let tmSmallAll = await ResourceMgr.loadJson(refSmallAllName);
         console.log("loading ref: " + refSmallMainFileName)
         let jsonasset = await loadRemoteRefJson(refSmallMainFileName)
         if (jsonasset) {
@@ -478,8 +453,6 @@ export class RefUtil extends ScriptObject {
     }
 
     private async loadRefAsset(resName: string): Promise<any> {
-        // let rsp = await HttpLoader.RequestJson("https://emr-daqin-diguo.oss-cn-shanghai.aliyuncs.com/file-up/test/gmbackend-daqin2/notice//24/fengniao-fengniao.json")
-        // FW.YWC.log(rsp.json)
         let resNameAll = this.getAllRefFileName(resName)
         if (resNameAll != null) {
             resName = resNameAll
@@ -491,7 +464,6 @@ export class RefUtil extends ScriptObject {
             let rsp = await HttpLoader.RequestJson(refPath, true)
             result = this.tryGetCompressKeyRefData(resName, rsp.json)
         } else {
-            // let res = await ResourceMgr.loadJson(refPath)
             //改成从bundle获取
             let p = refPath.startsWith("ref/") ? refPath.replace("ref/", "") : refPath
             let jsonasset = await loadRemoteRefJson(p)
@@ -563,12 +535,11 @@ export class RefAssetCache {
      * @param keyFields 做key的字段["resId"], ["resId", "type"]
      * @param key1 对应keyFields[0]的值
      * @param key2 对应keyFields[1]的值
-     * @param key3 对应keyFields[1]的值
+     * @param key3 对应keyFields[2]的值
      */
     getRef(keyFields: string[] | string, key1?: string | number, key2?: string | number, key3?: string | number) {
         if (!keyFields || keyFields.length <= 0) {
             console.error('getRef配置表获取异常keyFields null:' + this.path)
-            // return this.data
         }
         if (key1 == null) {
             console.error('getRef配置表获取异常key1 null:' + this.path)
@@ -590,12 +561,11 @@ export class RefAssetCache {
      * @param keyFields 做key的字段["resId"], ["resId", "type"]
      * @param key1 对应keyFields[0]的值
      * @param key2 对应keyFields[1]的值
-     * @param key3 对应keyFields[1]的值
+     * @param key3 对应keyFields[2]的值
      */
     getTlRef(keyFields?: string[] | string, key1?: string | number, key2?: string | number, key3?: string | number): any[] {
         if (!keyFields || keyFields.length <= 0) {
             console.error('getTlRef配置表获取异常keyFields null:' + this.path)
-            // return this.data
         }
         if (key1 == null) {
             console.error('getTlRef配置表获取异常key1 null:' + this.path)

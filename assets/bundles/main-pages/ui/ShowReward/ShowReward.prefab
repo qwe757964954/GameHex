@@ -710,8 +710,8 @@
     },
     "_lpos": {
       "__type__": "cc.Vec3",
-      "x": -205.5,
-      "y": -50,
+      "x": -230,
+      "y": -84,
       "z": 0
     },
     "_lrot": {
@@ -1804,7 +1804,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 720,
-      "height": 237
+      "height": 286
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -1845,7 +1845,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 720,
-      "height": 237
+      "height": 286
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -1884,7 +1884,7 @@
     },
     "itemPrefab": null,
     "useDynamicSize": false,
-    "autoCenter": false,
+    "autoCenter": true,
     "enablePageSnap": false,
     "pageSnapDuration": 0.15,
     "pageSnapDistanceRatio": 0.15,
@@ -1892,9 +1892,9 @@
     "itemNodes": [],
     "itemPrefabs": [],
     "triggerItemEnterCallbackOnce": false,
-    "gridCount": 4,
-    "gridSpacing": 37,
-    "spacing": 37,
+    "gridCount": 5,
+    "gridSpacing": 15,
+    "spacing": 18,
     "headerSpacing": 0,
     "footerSpacing": 0,
     "totalCount": 0,

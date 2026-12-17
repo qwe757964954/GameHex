@@ -4,7 +4,7 @@ import type { ZCMatchConfig } from '../model/ZCMatchConfig';
 import { buildZCWallPlacements, ZC_WALL_PARTS, type ZCWallGeometry } from './ZCWallGeometry';
 
 const DEFAULT_WALL_SKIN = 0;
-/** 散图按 3 倍分辨率绘制，原始尺寸包含以格点或边中点为原点的留白。 */
+
 const WALL_ART_DENSITY = 3;
 
 export class ZCWallRenderer {

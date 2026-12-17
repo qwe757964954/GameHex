@@ -23,7 +23,8 @@ function harness(worldGate?: Promise<void>) {
     let buttonSelect: (() => void) | undefined;
     const buttons: { tabType: number; select?: () => void; setEnabled(): void; bindSelect(callback: () => void): void; bindRedDotExpr(): void; node: { position: { x: number }; on(event: string, handler: () => void): void } }[] = [6].map(tabType => ({ tabType, node: { position: { x: 0 }, on(_event, handler) { buttonSelect = handler; } }, setEnabled() {}, bindSelect(callback) { this.select = callback; }, bindRedDotExpr() {} }));
     const requests: { path: string; bundle: string | undefined; scope: ResourceScope; resolve(value: object): void; reject(error: Error): void }[] = [];
-    const pages: { name: string; destroyed: boolean }[] = [];
+    const pages: { name: string; active: boolean; destroyed: boolean }[] = [];
+    const lifecycleCalls: string[] = [];
     const createdNodes: { name: string; isValid: boolean }[] = [];
     const context = createControllerContext();
     let embeddedMap: { initialize(): void; onFirstReady(callback: () => void): void } | null = null;
@@ -35,9 +36,12 @@ function harness(worldGate?: Promise<void>) {
         if (name.endsWith('/MainTabHost')) return { MainTabHost: host.constructor, MainTab };
         if (name.endsWith('/MainPageComposition')) return { MainPageComposition: class {
             territory = embeddedMap;
-            constructor(_context: unknown, private readonly node: { destroy(): void }, private readonly presented: () => void) {}
+            guideHudRefs = null;
+            constructor(_context: unknown, private readonly node: { name?: string; destroy(): void }, private readonly presented: () => void) {}
             start() { if (embeddedMap) { embeddedMap.initialize(); embeddedMap.onFirstReady(this.presented); } }
-            dispose() {} // 页面节点由创建并挂载它的 MainTabsComposition 销毁
+            suspendTerritory() { lifecycleCalls.push(`suspend:${this.node.name ?? ''}`); }
+            resumeTerritory() { lifecycleCalls.push(`resume:${this.node.name ?? ''}`); }
+            dispose() { lifecycleCalls.push(`dispose:${this.node.name ?? ''}`); } // 页面节点由创建并挂载它的 MainTabsComposition 销毁
         } };
         if (name.endsWith('/MainTabController')) return { MainTabController };
         if (name.endsWith('/MainTabModel')) return { MainTab, isMainTabLocked, mainTabFeatureUrl: () => null };
@@ -117,8 +121,8 @@ function harness(worldGate?: Promise<void>) {
                     return chain;
                 },
                 instantiate: (prefab: { name: string }) => {
-                    const node = { name: prefab.name, destroyed: false, getComponent: () => null, getComponentInChildren: () => embeddedMap,
-                        setParent() {}, setPosition() {}, destroy() { this.destroyed = true; } };
+                    const node = { name: prefab.name, active: true, isValid: true, destroyed: false, getComponent: () => null, getComponentInChildren: () => embeddedMap,
+                        setParent() {}, setPosition() {}, destroy() { this.destroyed = true; this.isValid = false; } };
                     pages.push(node);return node;
                 } };
         }
@@ -167,7 +171,7 @@ function harness(worldGate?: Promise<void>) {
         };
         return { fireReady() { if (ready) ready(); } };
     };
-    return { clickWorld() { buttonSelect?.(); }, releasedOwners, fireAfterDraw() { for (const cb of [...afterDraw]) { afterDraw.delete(cb); cb(); } }, composition, host, requests, pages, selected, buttons, scheduled, createdNodes, attachMap, get pauses() { return pauses; }, get worldOpenCalls() { return worldOpenCalls; }, get warmups() { return warmups; }, get battleWarmups() { return battleWarmups; }, get firstRechargeChecks() { return firstRechargeChecks; }, get worldOpened() { return worldOpened; } };
+    return { clickWorld() { buttonSelect?.(); }, releasedOwners, lifecycleCalls, fireAfterDraw() { for (const cb of [...afterDraw]) { afterDraw.delete(cb); cb(); } }, composition, host, requests, pages, selected, buttons, scheduled, createdNodes, attachMap, get pauses() { return pauses; }, get worldOpenCalls() { return worldOpenCalls; }, get warmups() { return warmups; }, get battleWarmups() { return battleWarmups; }, get firstRechargeChecks() { return firstRechargeChecks; }, get worldOpened() { return worldOpened; } };
 }
 
 test('主界面组合释放时统一解除宿主的网络回调', () => {
@@ -323,4 +327,39 @@ test('重复点击已打开世界不暂停后台下载，初始化在途时合�
         assert.equal(pending.worldOpenCalls, 1);
         assert.equal(pending.warmups, 0, '世界初始化中不启动后台下载');
     } finally { finish(); await Promise.all([first, second]); pending.composition.dispose(); pending.host.onDestroy(); }
+});
+
+test('切走领地挂起保活、切回领地瞬时恢复，离开主城才统一销毁', async () => {
+    const h = harness();
+    const enterArena = h.host.switchTab(3);
+    h.requests[0].resolve({ name: 'arena' });
+    await enterArena;
+    assert.equal(h.pages.length, 1);
+    assert.equal(h.pages[0].active, true);
+    assert.equal(h.pages[0].destroyed, false);
+
+    // 切去商店：领地节点隐藏挂起，不销毁、不释放 scope。
+    const enterShop = h.host.switchTab(0);
+    h.requests[1].resolve({ name: 'store' });
+    await enterShop;
+    assert.equal(h.pages[0].active, false);
+    assert.equal(h.pages[0].destroyed, false);
+    assert.equal(h.pages[1].active, true);
+    assert.equal(h.pages[1].destroyed, false);
+    assert.deepEqual(h.lifecycleCalls, ['suspend:arena']);
+
+    // 切回领地：同步恢复原领地节点，不重建 ArenaRoot，同时销毁商店页。
+    await h.host.switchTab(3);
+    assert.equal(h.requests.length, 2, '回领地不再发起 ArenaRoot 加载');
+    assert.equal(h.pages.length, 2, '回领地不再实例化新的 ArenaRoot 节点');
+    assert.equal(h.pages[0].active, true);
+    assert.equal(h.pages[0].destroyed, false);
+    assert.equal(h.pages[1].destroyed, true);
+    assert.deepEqual(h.lifecycleCalls, ['suspend:arena', 'resume:arena', 'dispose:store']);
+
+    // 退出主城流程：保活的领地页统一销毁一次。
+    h.composition.dispose();
+    h.host.onDestroy();
+    assert.equal(h.pages[0].destroyed, true);
+    assert.deepEqual(h.lifecycleCalls, ['suspend:arena', 'resume:arena', 'dispose:store', 'dispose:arena']);
 });

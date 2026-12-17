@@ -1,4 +1,5 @@
 import type { TerritoryRandomCellOpenCheck } from '../../../core/territory/TerritoryRandomResourceRules';
+import { isResourceLoadCancelled } from '../../../core/asset/ResourceLoadQueue';
 import {
     canClaimTerritoryRandomResource,
     canOpenTerritoryRandomCell,
@@ -36,10 +37,12 @@ import {
 } from '../model/TerritoryChestRescueConfig';
 import type { ITerritoryChapterChest } from '../model/TerritoryTreasureChests';
 import { type ITerritoryGrantedReward, readTerritoryGrantedRewards } from '../model/TerritoryGrantedReward';
-import { type TerritoryIdleRewardGain, type TerritoryIdleRewardSource, initializeTerritoryIdleRewards, TERRITORY_SILVER_RES_ID } from '../model/TerritoryIdleReward';
-import { type TerritoryMapConfig, type TerritorySite, configureTerritoryMap, isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE, TERRITORY_SILVER_CHEST_REWARD_ID } from '../model/TerritoryMapConfig';
+import { type TerritoryIdleRewardGain, type TerritoryIdleRewardSource, initializeTerritoryIdleRewards } from '../model/TerritoryIdleReward';
+import { type TerritoryMapConfig, type TerritorySite, configureTerritoryMap, isTerritoryBattleSite, isTerritoryChestSite, isTerritoryModelRewardId, TERRITORY_SITE_TYPE, TERRITORY_SILVER_CHEST_REWARD_ID } from '../model/TerritoryMapConfig';
+import { buildTerritoryBonusCards, territoryCellHostsModel } from '../model/TerritoryBonusCard';
 import { type ITerritoryMapLayout, buildTerritoryMapLayout } from '../model/TerritoryMapLayout';
-import { territoryPatrolAnchorCell } from '../model/TerritoryMonsterPatrol';
+import type { ITerritoryMapCamera } from '../model/TerritoryMapZoom';
+import { territoryPatrolAnchorCell, territoryPatrolChestPreview } from '../model/TerritoryMonsterPatrol';
 import { type ITerritoryMonsterBox, withTerritoryMonsterBox } from '../model/TerritoryMonsterBox';
 import { type ITerritoryPrerequisiteFocus, territoryPrerequisiteFocus } from '../model/TerritoryPrerequisite';
 import { type TerritoryProgressData, TerritoryProgress, normalizeTerritoryChapter } from '../model/TerritoryProgress';
@@ -53,6 +56,8 @@ import {
 import type { TerritoryGuardMonster } from '../model/TerritoryCampaignConfig';
 import { TERRITORY_REQUEST_STATUS, type TerritoryRequestFailure, TerritoryRequestStatus, type TerritoryRequestTransportFailure } from '../model/TerritoryRequestStatus';
 import { WRITE_TIMEOUT_MS } from '../../net/Timeouts';
+import { reportGuideComplete, requestGuideEventStep } from '../../guide/application/GuideEvents';
+import { LINEUP_GUIDE_CELL_ID, LINEUP_GUIDE_DIALOG } from '../../guide/model/GuideLineupConfig';
 import type {
     TerritoryBattleRecord,
     TerritoryBeginBattleResult,
@@ -73,7 +78,7 @@ import { TerritoryModelOutput } from './TerritoryEvents';
 import {
     TERRITORY_DEFAULT_PLAYER_COUNT,
     TERRITORY_TEXTS,
-} from './TerritoryTexts';
+} from '../model/TerritoryTexts';
 
 export { TerritoryModelOutput };
 
@@ -199,6 +204,17 @@ function readWriteFailure(result: unknown): TerritoryRequestFailure | null {
 }
 
 /**
+ * 回灌结果是不是「服务端业务回包 `succ = 0`」（巡逻宝箱摇奖本身失败）。
+ *
+ * 与 `applyWriteError` 那条 `CmdTips` 拒单旁路区分开：后者回灌的是 `{ failed: 'rejected' }`，
+ * 只代表请求没被受理（银币不足 / 金币不足 / 已达失败上限等），不是一次摇奖失败。
+ */
+function isMonsterBoxRollRejected(result: unknown, failure: TerritoryRequestFailure): boolean {
+    return failure === TERRITORY_REQUEST_STATUS.rejected
+        && !!result && typeof result === 'object' && !('failed' in result);
+}
+
+/**
  * 服务端格子网关；运行时直接传现有 TerritoryCellRepository 实例（结构匹配）。
  *
  * 写请求是**只发不等**：`sendXxx` 返回发送状态，回包由网络事件通道
@@ -295,6 +311,8 @@ export interface ITerritoryChapterStore {
 
 /** navigateToBattle 收到的就是现 ProcedureManager.navigate 的 { pve: … } 里的 pve。 */
 export interface ITerritoryBattleNavParams {
+    /** 进入战斗前的领地相机快照（页面在开战前写入；随战斗入口 → 回城参数原样带回，见 `ITerritoryMapCamera`）。 */
+    readonly territoryCamera?: ITerritoryMapCamera;
     readonly levelId: number;
     readonly chapterId: number;
     readonly stage: number;
@@ -411,6 +429,20 @@ export interface ITerritoryRewardPresentation {
      */
     readonly silverChest?: boolean;
     /**
+     * `true` = **跳过开箱表演**，只播「卡牌碎片飞向底栏英雄按钮」那一小段，随后照常交奖励。
+     *
+     * 用户口径（2026-12-14 第 199 批）：
+     * > 「银币足够，点击就直接跳过宝箱动画，播放卡牌碎片粒子动画即可。」
+     *
+     * 「站模型」的格子（`3` 开头的装饰建筑 id / 预告表配了卡牌形象 —— 判据见
+     * `model/TerritoryBonusCard.territoryCellHostsModel`）**没有宝箱可开**：模型本身就是这一格的外观，
+     * 再盖一段 `chest_seq_*` 全屏表演既遮模型、又与「不显示宝箱 icon」的口径打架。
+     *
+     * 与 `chest: false`（随机格喷射）不是一回事：那条走的是「格心喷一把资源图标」，
+     * 这条只有飞向英雄按钮的碎片，且奖励交接链路与开箱完全一致（照旧进奖励弹窗）。
+     */
+    readonly shards?: boolean;
+    /**
      * `true` = **强制弹奖励窗**，即使全部是钱包类（银币 / 体力）。
      *
      * 默认分流（`splitTerritoryRewards`）会把银币 / 体力剥去飘字、其余弹窗 ——
@@ -467,7 +499,7 @@ export interface ITerritoryModelPorts {
     readonly writeServerIdleTimeSeconds?: (seconds: number) => void;
     readonly availableChapters: readonly number[];
     /**
-     * 服务端当前选择的章节（`ChapterInfo.selectChapter`）。
+     * 本次进图的章节，战斗返回优先取出战章，普通进页取服务端选择。
      *
      * 0 / 缺省 / 不在 {@link availableChapters} 内 ⇒ 从第一个可切章节开始。
      */
@@ -475,7 +507,7 @@ export interface ITerritoryModelPorts {
 }
 
 /**
- * 起始章节：服务端选择优先，其次第一个可切章节（兜底 1）。
+ * 起始章节优先使用入口指定的可切章节，其次第一个可切章节（兜底 1）。
  *
  * 本地不再记「上次章节」：那与 `ChapterInfo.selectChapter` 重复，且换设备 / 重装后会
  * 与服务端的账号选择分叉。服务端给了个不可切的章（配置还没跟上）时不能把玩家卡在空地图。
@@ -659,7 +691,7 @@ export interface ITerritoryViewState {
      * 「PVP 关卡通关后解锁」那种被前置卡住的格）。缺钱是钱包问题，价格数字变红才是它的表达 ——
      * 把缺钱也上锁，玩家每花一笔银子就会看见整图上锁。
      * 与 {@link siteOpenableCells} **互补**：进了这里的格一定不在可开启集合里（反之亦然），
-     * 守卫见 `tests/territory-presenter.test.ts`「never overlaps cells that can be opened」。
+     * 守卫见 `tests/territory-presenter-resource.test.ts`「never overlaps cells that can be opened」。
      */
     readonly lockBlockedCells: readonly number[];
     readonly stageByCell: ReadonlyMap<number, TerritoryCampaignStage>;
@@ -728,6 +760,11 @@ export interface ITerritoryViewState {
      * 切换章节后获取到通过状态也不用播放」）。
      */
     readonly chapterClearPending: boolean;
+    /**
+     * 主线连接路覆盖的格子（初始生成点 + 已通过的主线关卡 + 其间的连接路）。
+     * 由 `buildTerritoryViewState` 按当前进度同拍算出，供地图把地皮改铺橙色 `img_land_04`。
+     */
+    readonly mainRoadCells?: ReadonlySet<number>;
     readonly hud: ITerritoryHudRender | null;
     readonly detail: ITerritoryDetailState;
 }
@@ -860,17 +897,18 @@ export class TerritoryModel {
         pvpBubbleLevelFrame: null,
         // 宝箱提示气泡里的体力 icon（地图还没加载时页面会用这套空图，别让类型少一项）。
         staminaIcon: null,
-        // 地皮二态（未通关 / 已通关）+ 五张格面框（首领红 / 普通关卡红 / 异步橙 / 宝箱蓝 /
-        // **被前置卡住时压的那层灰**），口径见 `TerritoryMapView.paintHexes`。
-        // 灰面取不到 ⇒ 锁着的格只是不置灰（台面照旧），不空不裂。
+        // 地皮三态（未通关红 / 已通关草 / **被前置卡住的灰**）+ 四张格面框（首领红 / 普通关卡红 /
+        // 异步红 / 宝箱蓝），口径见 `TerritoryMapView.paintHexes`。
+        // 灰地皮取不到 ⇒ 锁着的格退回红台面且不叠框（不空不裂）。
         tileLocked: null,
         tileCleared: null,
-        frameLocked: null,
+        tileGray: null,
+        // 主线连接路橙色地皮（`img_land_04`）；缺图退回草地，见 `model/TerritoryMainRoad`。
+        tileRoad: null,
         // 前沿空锁格的锁标（`image/territory/icon_lock`）；空图 ⇒ 锁格只显示泥土台面。
         lockIcon: null,
         frameBoss: null,
         frameStage: null,
-        frameAsyncPvp: null,
         frameChest: null,
         start: null,
         stage: null,
@@ -1006,10 +1044,13 @@ export class TerritoryModel {
      * （类注释「页内刷新只有这一个通知通道」）。
      */
     private stateCache: ITerritoryViewState | null = null;
+    /**
+     * 一次状态构建内复用的「已推进到位的格」缓冲（`collectSettledCells`：
+     * owned ∪ 已解锁的非战斗格）。随机候选格逐格判 `needsNeighbor` 时共用这一份。
+     */
     private readonly cachedOpenedSet = new Set<number>();
 
     constructor(private readonly ports: ITerritoryModelPorts) {
-        // 章节由服务端 `ChapterInfo.selectChapter` 决定；本地不再维护「上次章节」。
         this.currentChapterId = resolveInitialTerritoryChapter(
             ports.selectedChapter, ports.availableChapters);
         // 页面在 start 前注册消息，首次加载也要接住这一小段窗口里的推送。
@@ -1034,6 +1075,15 @@ export class TerritoryModel {
             && wallet.stamina === this.saveState.wallet.stamina) return;
         this.requireChapter().saveState = this.ports.store.saveWallet(this.map.chapterId, wallet, this.saveState);
         if (emit) this.emitStateChange();
+    }
+
+    /** 断线重连后静默同步当前章格子快照，不重新加载地图资源与配置表。 */
+    refreshCurrentChapterCells(): void {
+        const chapter = this.chapter;
+        if (!chapter) return;
+        const chapterId = chapter.map.chapterId;
+        const loadId = this.loadId;
+        void this.mergeServerState(chapterId, loadId, true);
     }
 
     dispose(): void {
@@ -1145,6 +1195,11 @@ export class TerritoryModel {
         }
         // 巡逻格**两拍**：第一下花银币激活（只换地块，不弹面板），第二下才展开详情；
         // 开战由详情里的挑战按钮触发。
+        //
+        // 2026-12-15：**已提前披露形象**的巡逻宝箱（关卡预告已立出宝箱模型 +「救救我」气泡）
+        // 不再两拍 —— 玩家已经见过形象、解锁条件（前置已通 + 银币够）也满足 ⇒ 点一下直接
+        // 「解锁 + 展开详情」（回包成功后由 `openPatrolBoxAfterUnlock` 开面板，等级等补拉快照）。
+        // 判据与视图同源（`model/TerritoryMonsterPatrol.territoryPatrolChestPreview`）。
         if (site.type === TERRITORY_SITE_TYPE.PatrolChest) {
             this.levelTipOpen = false;
             if (this.progress.isOwned(site.cellId)) {
@@ -1156,7 +1211,8 @@ export class TerritoryModel {
             if (!this.progress.isCellUnlocked(site.cellId)) {
                 this.detailSite = null;
                 this.detailStage = null;
-                void this.handleUnlockOnly(site, TERRITORY_TEXTS.stageUnlocked);
+                const openAfterUnlock = territoryPatrolChestPreview(site, this.previewCellsNow());
+                void this.handleUnlockOnly(site, TERRITORY_TEXTS.stageUnlocked, openAfterUnlock);
                 return true;
             }
             this.detailSite = site;
@@ -1245,7 +1301,7 @@ export class TerritoryModel {
      * 点随机资源格：校验通过就发起翻格。
      *
      * @returns **这一下有没有真的开始翻**（`false` = 在途 / 不是候选格 / 银币·体力·相邻格不满足 / 已开启）。
-     * 新手引导 2-1/3-1/4-1/7-1 用它决定要不要上报 `tileFlipped`；原先无条件上报会让
+     * 新手引导 `2-1`（翻第 1 块地）/ `6-1`（翻新地块）用它决定要不要上报 `tileFlipped`；原先无条件上报会让
      * "钱不够点一下"也算翻了一格。
      */
     selectRandomResource(cellId: number): boolean {
@@ -1480,10 +1536,14 @@ export class TerritoryModel {
      * 「某种入口点进去服务端说配置错误」。
      */
     private battleParamsFor(site: TerritorySite, chapterId: number): readonly string[] {
-        // 巡逻宝箱：同片任一格命中，都按「带 `patrolId` 的那一格」上报 ——
-        // 怪物配置绑在那格上。
+        // 巡逻宝箱：优先按**服务端快照里这只宝箱的 cellId**（`monsterBoxInfos`）上报。
+        // 服务端按该格存宝箱等级（`lv` 决定打 60001 / 60002 哪一关）并把它当宝箱配置的定位格；
+        // 本地地图锚点（带 `patrolId` 的格）会因「锚点收进片区中心」挪位（如 267 → 246），
+        // 与服务端记录格不一致时传过去服务端找不到宝箱配置 ⇒ `CmdTips` 610「配置错误」。
+        // 快照没有这只宝箱时才退回地图锚点（同片兄弟格兜底见 `monsterBoxForSite`）。
         if (site.type === TERRITORY_SITE_TYPE.PatrolChest) {
-            return chapterCellBattleParams(chapterId, this.patrolReportCell(site));
+            const boxCellId = this.monsterBoxForSite(site)?.cellId;
+            return chapterCellBattleParams(chapterId, boxCellId ?? this.patrolReportCell(site));
         }
         if (site.type !== TERRITORY_SITE_TYPE.AsyncPvp) {
             // 主线 stage / boss 恒为格子战斗子类型 1，不参与下面的分流。
@@ -1593,6 +1653,8 @@ export class TerritoryModel {
     private async handleUnlockOnly(
         site: TerritorySite,
         unlockedText: string = TERRITORY_TEXTS.bossUnlocked,
+        /** `true` = 巡逻宝箱已提前披露形象，解锁成功后直接展开详情（一次点击口径，2026-12-15）。 */
+        openPatrolBox = false,
     ): Promise<void> {
         const progress = this.progress;
         const map = this.map;
@@ -1618,22 +1680,54 @@ export class TerritoryModel {
                 progress.markCellsUnlocked(write.unlockedCellIds ?? [], site.cellId);
                 this.persistProgress();
                 this.refreshWalletFromServer(false);
-                // 🔴 巡逻宝箱：花银币**只做激活**（地块动画换成宝箱），**不顺手弹面板** ——
-                // 玩家再点一下地块才展开详情（用户 2026-12-09 第 2 条：「消耗银币激活地块
-                // 不直接打开弹窗，需要玩家再点击一下地块」）。
+                // 🔴 巡逻宝箱：未提前披露形象时仍按旧口径「花银币**只做激活**（地块动画换成宝箱），
+                // **不顺手弹面板** —— 玩家再点一下地块才展开详情」（用户 2026-12-09 第 2 条）。
                 //
-                // 早前这里置 `detailSite = site` 顶开了 `TerritoryMonsterBoxPanel`：激活那一下
-                // 面板自己弹出来，玩家还没来得及看清「地块变成了宝箱」，视线就被拽进弹窗里。
-                // 解锁回包没有宝箱等级，仍要补一次章节快照 —— 否则第二次点击展开时升级入口是灰的。
-                if (site.type === TERRITORY_SITE_TYPE.PatrolChest && progress.isCellUnlocked(site.cellId)
-                    && !this.monsterBoxForSite(site)?.lv) {
-                    void this.mergeServerState(map.chapterId, this.loadId);
+                // 2026-12-15：**已披露形象**（`openPatrolBox`）的巡逻宝箱改为一次点击直接展开：
+                // 关卡预告已提前立出宝箱模型 +「救救我」气泡，玩家已见过形象、解锁条件也满足，
+                // 再让玩家多点一下没有收益。解锁回包没有宝箱等级，仍要补一次章节快照，
+                // 等快照落地再开面板（否则会先按 0 级画一帧）。
+                if (site.type === TERRITORY_SITE_TYPE.PatrolChest && progress.isCellUnlocked(site.cellId)) {
+                    if (openPatrolBox) {
+                        this.openPatrolBoxAfterUnlock(site, map.chapterId, this.loadId);
+                    } else if (!this.monsterBoxForSite(site)?.lv) {
+                        void this.mergeServerState(map.chapterId, this.loadId);
+                    }
                 }
                 if (write.rewards?.length) this.showRewards(write.rewards, site.cellId);
                 this.showTip(unlockedText);
                 return false;
             },
         );
+    }
+
+    /**
+     * 巡逻宝箱解锁成功后展开详情（已提前披露形象 ⇒ 一次点击口径，2026-12-15）。
+     *
+     * 宝箱等级的真源是章节快照（`monsterBoxInfos`），解锁回包本身不带等级：
+     * 缺等级时先补拉一次 `mergeServerState`，等快照落地再开面板 —— 否则面板会按
+     * `lv = 0` 画一帧（奖励 / 守护怪全空、等级文案错）。快照失败仍无等级时保留旧两拍兜底
+     * （不自动开），玩家再点一次已解锁的格仍能打开。
+     * 等快照期间玩家若切了章节 / 点了别的站点（`detailSite` 被占），不抢焦点。
+     */
+    private openPatrolBoxAfterUnlock(site: TerritorySite, chapterId: number, loadId: number): void {
+        const open = (): void => {
+            if (loadId !== this.loadId) return;
+            if (!this.map || this.map.chapterId !== chapterId) return;
+            if (this.detailSite !== null && this.detailSite.cellId !== site.cellId) return;
+            this.detailSite = site;
+            this.detailStage = this.stageByCell.get(site.cellId) ?? null;
+            this.levelTipOpen = false;
+            this.emitStateChange();
+        };
+        if (this.monsterBoxForSite(site)?.lv) {
+            open();
+            return;
+        }
+        void this.mergeServerState(chapterId, loadId).then(() => {
+            if (!this.monsterBoxForSite(site)?.lv) return;
+            open();
+        });
     }
 
     /**
@@ -1667,8 +1761,11 @@ export class TerritoryModel {
                 const failure = readWriteFailure(result);
                 // 与 `mergeServerState` 同口径：非 strict 下 `!result.ok` 收窄不生效，判失败用失败态。
                 if (failure) {
-                    // 只有服务端明确拒绝才计入摇奖失败保底次数；离线/超时不改本地保底计数，防止与真源漂移。
-                    if (failure === TERRITORY_REQUEST_STATUS.rejected) {
+                    // 只有服务端回包 `succ = 0`（摇奖本身失败）才计入摇奖失败保底次数。
+                    // `CmdTips` 拒单（银币不足 / 金币不足 / 已达失败上限）是没扣费也没摇奖的拦截，
+                    // 不能被当成一次失败 —— 否则本地次数会先于服务端涨满、提前切金币并误导后续提示；
+                    // 离线 / 超时同样不改本地保底计数，防止与真源漂移。
+                    if (isMonsterBoxRollRejected(result, failure)) {
                         this.recordMonsterBoxFail(cellId);
                     }
                     this.noteMonsterBoxAttempt(cellId, false);
@@ -1792,7 +1889,7 @@ export class TerritoryModel {
      */
     private async handleUnlockThenPass(
         site: TerritorySite,
-        texts: Readonly<{ unlocked: string; unlockFailed: string; claimed: string; claimFailed: string }>,
+        texts: TerritoryWriteTexts,
     ): Promise<void> {
         const progress = this.progress;
         const map = this.map;
@@ -1813,28 +1910,94 @@ export class TerritoryModel {
                     this.showTip(isUnlocked ? texts.claimFailed : texts.unlockFailed);
                     return false;
                 }
+                if (isUnlocked) return this.applyFixedResourcePass(site, texts, result);
                 const write = result as { readonly unlockedCellIds?: readonly number[];
                     readonly rewards?: readonly ITerritoryGrantedReward[] };
-                if (isUnlocked) progress.markCellPassed(site.cellId);
-                else progress.markCellsUnlocked(write.unlockedCellIds ?? [],
+                progress.markCellsUnlocked(write.unlockedCellIds ?? [],
                     write.unlockedCellIds === undefined ? site.cellId : undefined);
                 this.persistProgress();
                 this.refreshWalletFromServer(false);
                 // 空串表示这次不提示；资源点解锁与领取都只靠开箱表演反馈。
-                const tip = isUnlocked ? texts.claimed : texts.unlocked;
-                if (tip) this.showTip(tip);
-                if (isUnlocked && write.rewards?.length) {
-                    // 银币宝箱走独立打开动画；卡牌碎片宝箱仍走默认开箱表演。
-                    // 判据只认配表口径 `site.rewardId`，回包奖励内容会随概率变化。
-                    if (site.rewardId === TERRITORY_SILVER_CHEST_REWARD_ID) {
-                        this.showRewards(write.rewards, site.cellId, { silverChest: true });
-                    } else {
-                        this.showRewards(write.rewards, site.cellId);
-                    }
+                if (texts.unlocked) this.showTip(texts.unlocked);
+                // rewardId 以 3 开头（第 1 章 332 / 249 = 3001 / 3002，2026-12-15 第 232 批）：
+                // 模型站在格上、不展示宝箱，点击一次就连着通关直接播奖励 —— 不留在「已解锁待领」那一拍。
+                // 在本回调里同步登记第二段写票：第一段 loading 引用计数尚未释放，中间不闪。
+                if (isTerritoryModelRewardId(site.rewardId)
+                    && progress.isCellUnlocked(site.cellId)) {
+                    this.requestFixedResourcePass(site, texts, map.chapterId);
                 }
                 return false;
             },
         );
+    }
+
+    /** 已解锁的固定资源点：发通关请求（两步式的第二步 / rewardId 3 开头的链式第二步共用）。 */
+    private requestFixedResourcePass(
+        site: TerritorySite,
+        texts: TerritoryWriteTexts,
+        chapterId: number,
+    ): void {
+        this.beginWrite(TERRITORY_WRITE_KIND.Pass, site.cellId, this.pendingFixedResourceCells,
+            TERRITORY_TEXTS.busyPass,
+            () => this.ports.gateway.sendPassCell(chapterId, site.cellId),
+            result => this.applyFixedResourcePass(site, texts, result),
+        );
+    }
+
+    /** 固定资源点通关回包落地：记通过、刷钱包、提示，并按站点口径展示奖励。 */
+    private applyFixedResourcePass(
+        site: TerritorySite,
+        texts: TerritoryWriteTexts,
+        result: unknown,
+    ): boolean {
+        if (readWriteFailure(result)) {
+            this.showTip(texts.claimFailed);
+            return false;
+        }
+        const write = result as { readonly rewards?: readonly ITerritoryGrantedReward[] };
+        this.progress?.markCellPassed(site.cellId);
+        this.persistProgress();
+        this.refreshWalletFromServer(false);
+        if (texts.claimed) this.showTip(texts.claimed);
+        this.showFixedResourceRewards(site, write.rewards);
+        // 激活 332 格后播「更换阵容」引导（§232）。排在奖励展示之后：奖励演出窗口 / 奖励弹窗
+        // 开着时引导层让位，关掉那一拍组合层会重画（`ChestPresentation` / 弹窗栈变化）。
+        if (site.cellId === LINEUP_GUIDE_CELL_ID) requestGuideEventStep(LINEUP_GUIDE_DIALOG);
+        return false;
+    }
+
+    /** 固定资源点奖励的展示路由：银币箱独立动画 / 站模型格只飞卡牌碎片 / 其余默认开箱。 */
+    private showFixedResourceRewards(
+        site: TerritorySite,
+        rewards: readonly ITerritoryGrantedReward[] | undefined,
+    ): void {
+        if (!rewards?.length) return;
+        // 银币宝箱走独立打开动画；卡牌碎片宝箱仍走默认开箱表演。
+        // 判据只认配表口径 `site.rewardId`，回包奖励内容会随概率变化。
+        if (site.rewardId === TERRITORY_SILVER_CHEST_REWARD_ID) {
+            this.showRewards(rewards, site.cellId, { silverChest: true });
+        } else if (this.isModelRewardCell(site)) {
+            // 站模型 ⇒ 这一格没有宝箱可开：跳过开箱表演，只飞卡牌碎片（第 199 批）。
+            this.showRewards(rewards, site.cellId, { shards: true });
+        } else {
+            this.showRewards(rewards, site.cellId);
+        }
+    }
+
+    /**
+     * 这一格「**没有宝箱可开**」—— 站的是模型（`3` 开头建筑 id / `3` 开头 rewardId / 预告表配了卡牌形象）。
+     *
+     * 用户口径（2026-12-14 第 199 批）：「银币足够，点击就直接跳过宝箱动画，
+     * 播放卡牌碎片粒子动画即可。」判据与第 198 批「不长宝箱小图标」同一个函数
+     * （{@link territoryCellHostsModel}）—— 两个表现必须同源，否则会出现
+     * 「没有宝箱图标、却照样演开箱」的半截状态。
+     */
+    private isModelRewardCell(site: TerritorySite): boolean {
+        const rules = this.chapter?.previewRules ?? EMPTY_PREVIEW_RULES;
+        const cards = rules.length
+            ? buildTerritoryBonusCards(rules, this.previewCellsNow())
+            : undefined;
+        return territoryCellHostsModel(site.buildingId, cards, site.cellId, site.rewardId);
     }
 
     /**
@@ -1865,6 +2028,21 @@ export class TerritoryModel {
                 this.showTip(focus?.text || this.unlockBlockTip(check.reason, site));
                 // `silent` 的调用方是 `buildState`（每秒判「哪些格显示成可解锁」）⇒ 不能发命令，
                 // 否则镜头会被状态刷新一直拽走。
+                if (focus) {
+                    this.publish({ kind: TerritoryModelOutput.FocusCell, cellId: focus.cellId, notice: true });
+                }
+            }
+            return false;
+        }
+        // 显示侧仍挂着「未解锁」锁标的格（唯一口径 `isPrerequisitePending`）：
+        // 例如前置宝箱已解锁未领取 —— `checkUnlock` 放行（服务端允许直接解锁），但画面上
+        // 这一格是灰地皮 + 锁。点击只能弹未解锁提示，**不许**发 unlock/pass 把这一格
+        // 解锁（rewardId 3 开头还会顺手通关变绿地），否则锁标与点击结果自相矛盾
+        // （2026-12-15 用户：「未解锁的地块，点击 1 次后会变成绿色的地块；点击应该只有未解锁提示不能改变状态」）。
+        if (progress.isPrerequisitePending(site.cellId)) {
+            if (!silent) {
+                const focus = this.prerequisiteFocus(site, progress.unclaimedFixedPrerequisites(site.cellId));
+                this.showTip(focus?.text || TERRITORY_TEXTS.notUnlocked);
                 if (focus) {
                     this.publish({ kind: TerritoryModelOutput.FocusCell, cellId: focus.cellId, notice: true });
                 }
@@ -1908,13 +2086,19 @@ export class TerritoryModel {
      *
      * 与 {@link prerequisiteBlockText} 同源：同一个纯函数、同一份 未满足前置格 列表，
      * 所以「提示说哪一关」与「镜头飞到哪一格」永远是同一格。
+     *
+     * @param blockerCellIds 明确的未满足前置格；缺省读 `prerequisiteBlockers`（显示侧
+     * 「已解锁未领取的前置宝箱」只进 `unclaimedFixedPrerequisites`、不进那里，调用时显式传）。
      */
-    private prerequisiteFocus(target: TerritorySite): ITerritoryPrerequisiteFocus | null {
+    private prerequisiteFocus(
+        target: TerritorySite,
+        blockerCellIds?: readonly number[],
+    ): ITerritoryPrerequisiteFocus | null {
         const progress = this.progress;
         const map = this.map;
         if (!progress || !map) return null;
         return territoryPrerequisiteFocus(
-            progress.prerequisiteBlockers(target.cellId), map.sites, this.stageByCell,
+            blockerCellIds ?? progress.prerequisiteBlockers(target.cellId), map.sites, this.stageByCell,
             this.patrolChestNames(),
         );
     }
@@ -1952,9 +2136,13 @@ export class TerritoryModel {
     }
 
     /**
-     * @param openedCells 预算好的「已开启格」（owned ∪ unlocked）。不传时就地计算，
-     * 供单次点击（`openRandomResourceCell`）用；`state` 里对每个候选格批量判时传入
-     * 同一份，免得每格都 `Array.from(new Set(...))` 重建一次全集。
+     * @param openedCells 预算好的「已推进到位的格」（`collectSettledCells`：owned ∪ 已解锁的**非战斗**格）。
+     * 不传时就地计算，供单次点击（`openRandomResourceCell`）用；`state` 里对每个候选格批量判时传入
+     * 同一份，免得每格都重建一次全集。
+     *
+     * 🔴 这里**不用** `collectOpenedCells`（owned ∪ unlocked）：花银币解锁、还没打过的关卡格
+     * 不该算「四周已开启」—— 它后面的随机候选格连揭示都没有（见 `territoryRevealedCells`），
+     * 这里若仍判"可开"，`前往`（`territoryHomeFocusCell`）就会把镜头挪到一朵云上。
      */
     private randomResourceOpenCheck(
         cellId: number,
@@ -1968,12 +2156,17 @@ export class TerritoryModel {
         if (!map.randomSites) {
             return { ok: false, reason: 'notCandidate' };
         }
+        if (!openedCells) {
+            const settled = new Set<number>();
+            progress.collectSettledCells(settled);
+            openedCells = settled;
+        }
         return canOpenTerritoryRandomCell({
             cellId,
             rows: map.rows,
             columns: map.columns,
             candidateCells: map.randomSites.candidateCells,
-            openedCells: openedCells ?? progress.ownedCells.concat(progress.unlockedCells),
+            openedCells,
             silver: wallet.silver,
             stamina: wallet.stamina,
             silverCost: map.randomSites.triggerSilver,
@@ -2045,7 +2238,19 @@ export class TerritoryModel {
         if (direct?.lv) return direct;
         // 同一巡逻区的宝箱记录可以只挂在服务端交互锚点上。
         const anchorCell = this.patrolReportCell(site);
-        return boxes.find(box => box.cellId === anchorCell) ?? direct ?? null;
+        const anchor = boxes.find(box => box.cellId === anchorCell);
+        if (anchor?.lv) return anchor;
+        // 整片巡逻区共用一个宝箱组：服务端记录也可能挂在同片任意一格（历史锚点 246/267 挪格、
+        // 或按被解锁的那一格记账）。不兜底会在 lv=0 下算空奖励池 / 守护怪 / 升级入口。
+        if (site.type === TERRITORY_SITE_TYPE.PatrolChest) {
+            const groupCells = new Set<number>([site.cellId, anchorCell]);
+            for (const item of this.map?.sites ?? []) {
+                if (item.type === TERRITORY_SITE_TYPE.PatrolChest && item.id === site.id) groupCells.add(item.cellId);
+            }
+            const sibling = boxes.find(box => groupCells.has(box.cellId) && box.lv > 0);
+            if (sibling) return sibling;
+        }
+        return direct ?? anchor ?? null;
     }
 
     /**
@@ -2298,7 +2503,7 @@ export class TerritoryModel {
      * 点击入口的交互门闩：**只有换了目标格才开新交互号**。
      *
      * 连点同一格不能递增 —— 递增会把**自己刚发出的**那条请求的回包判成「过期」，
-     * 表现是「点了没反应」（`tests/territory-presenter.test.ts` 的
+     * 表现是「点了没反应」（`tests/territory-presenter-resource.test.ts` 的
      * 「fixed resource keeps one pending request and records success…」与
      * 「random candidate keeps one pending request…」钉的就是这个）。
      * 切到别的格才算新交互：旧格的迟到回包不记账、不提示
@@ -2597,14 +2802,22 @@ export class TerritoryModel {
         try {
             bundle = await loader.load(chapterId);
         } catch (error) {
-            console.error('[TerritoryModel] 领地数据加载失败', error);
-            if (loadId === this.loadId) {
-                this.showTip(TERRITORY_TEXTS.loadFailed);
-                this.currentChapterId = previousChapterId;
+            // 这里混着两件相反的事：真加载失败，和「页面 scope 已释放 / 本章已被别的章取代」。
+            // 后者是收尾——退出领地页、进战斗、切章都会发生，按失败报红、弹「检查关卡与怪物卡牌
+            // 配置」会把正常退出变成一条假故障（控制台里就是 `ResourceLoadCancelledError`）。
+            if (loadId !== this.loadId) return;
+            if (isResourceLoadCancelled(error)) {
+                // 只收在途标记：不碰章节号、不弹提示、也不做寻敌（页面可能已经在拆了）。
                 this.loadingPushes = null;
-                this.emitStateChange();
-                this.finishChapterProgressSync(loadId);
+                this.chapterProgressSync = null;
+                return;
             }
+            console.error('[TerritoryModel] 领地数据加载失败', error);
+            this.showTip(TERRITORY_TEXTS.loadFailed);
+            this.currentChapterId = previousChapterId;
+            this.loadingPushes = null;
+            this.emitStateChange();
+            this.finishChapterProgressSync(loadId);
             return;
         }
         if (loadId !== this.loadId) return;
@@ -2717,7 +2930,16 @@ export class TerritoryModel {
         this.emitStateChange();
         this.refreshServerIdleTime(chapterId);
 
-        await this.mergeServerState(chapterId, loadId, true);
+        // 🔴 回城这一趟**不是**「进页面首帧」（用户 12-14）：
+        //    「所以要等到通过、回到领地界面，再播后续的地块生成和云层消散动画」。
+        // 服务端在战斗结束时就全量下发 `passCells`，`mergeServerState` 会赶在
+        // `applyStoredBattleResult` 之前把这一关落成 owned ⇒ 后续地块与它们的云**就在这一拍露出**。
+        // 若仍按 `isInitialCellSync=true` 发布，视图会把「地块生成 / 云消散」整批当成
+        // 「首帧早就露着」（`spawnBootstrapped` 重建 + `syncHexSpawn` / `dissolve` 早退）而吞掉，
+        // 现场就是「打完回城，后面的地块和云凭空出现、没有动画」。
+        // 上一帧（上面那一次 `emitStateChange`）已经按**战前**的本地存档铺过底，
+        // 所以这一拍按普通增量处理，diff 恰好只包含「这一关通过后才该露的」那几格。
+        await this.mergeServerState(chapterId, loadId, !returningFromBattle);
         if (loadId !== this.loadId) return;
 
         this.applyStoredBattleResult();
@@ -2727,8 +2949,8 @@ export class TerritoryModel {
         this.noteChapterJustCleared(wasComplete);
         this.emitStateChange();
         void this.reportPendingPasses();
-        // 手动回看只展示旧章；战斗返回或新同步的通关结果才自动推进。
-        if (autoAdvance && (!wasComplete || returningFromBattle)) this.advanceCompletedChapter();
+        // 战斗记录也可能来自回刷、撤退或失败。只有本次从未通关变为通关才推进。
+        if (autoAdvance && !wasComplete) this.advanceCompletedChapter();
         this.finishChapterProgressSync(loadId);
     }
 
@@ -2888,9 +3110,14 @@ export class TerritoryModel {
         const occupied = new Set(occupiedCells);
         const candidates = new Set(config.candidateCells);
         const adjacentCandidates = new Set<number>();
+        const owned = new Set(ownedCells);
+        const singleActive = new Set<number>();
         for (let i = 0; i < config.candidateCells.length; i += 1) {
             const cell = config.candidateCells[i];
-            if (!occupied.has(cell) && canClaimTerritoryRandomResource(cell, [cell], ownedCells, map)) {
+            if (occupied.has(cell)) continue;
+            singleActive.clear();
+            singleActive.add(cell);
+            if (canClaimTerritoryRandomResource(cell, singleActive, owned, map)) {
                 adjacentCandidates.add(cell);
             }
         }
@@ -2989,6 +3216,13 @@ export class TerritoryModel {
             return;
         }
         if (battle.status === TERRITORY_BATTLE_STATUS.Victory) {
+            // 新手引导 `6-1 前往救援`（2026-12-14 第 223 批）：判据是**巡逻宝箱那一场胜利**
+            // （`guideStep.completeCond = patrolChestWon`），不是 `battleStarted` —— 后者在
+            // `TerritoryIntent.Battle` 里对所有开战都上报，玩家回头去打 1-1 的那一拍就会把
+            // `6-1` 判过、提前播 `8-2 / D20「解救完成」`，而巡逻宝箱根本没打。
+            // 只在「这一格确实是 `patrolChest`」的胜利结算上报一次（`clearBattle` 清掉存档后不会再进）。
+            const wonSite = chapter.map.sites.find((item) => item.cellId === battle.cellId);
+            if (wonSite?.type === TERRITORY_SITE_TYPE.PatrolChest) reportGuideComplete('patrolChestWon');
             // 打赢这一拍就把「这一关」记进账号级已通关：巡逻宝箱格子只进 `unlockCells`、不进
             // `passCells`，收地靠本地 `startExplore`，一旦被前置 / 服务端快照挡掉就不会变 owned，
             // `isAreaPassed` 恒 false ⇒ 绑在这一格的关卡（60001 这类巡逻关）永远算不上通关
@@ -3375,8 +3609,10 @@ export class TerritoryModel {
         }
         let openedCells: readonly number[] | ReadonlySet<number> = EMPTY_CELL_ARRAY;
         if (progress) {
+            // 「已推进到位」而不是 owned ∪ unlocked：只花银币、还没打过的关卡格不算
+            // （见 `collectSettledCells`；与揭示前沿同源，别换回 `collectOpenedCells`）。
             this.cachedOpenedSet.clear();
-            progress.collectOpenedCells(this.cachedOpenedSet);
+            progress.collectSettledCells(this.cachedOpenedSet);
             openedCells = this.cachedOpenedSet;
         }
         // 锁标只认「结构性阻塞」：站点格看前置、随机格看「四周有没有已开格」。

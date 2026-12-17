@@ -33,6 +33,19 @@ const STUB_CC = {
     SpriteFrame: class {},
 };
 
+/** 首领条的白条实现桩：这里只验证面板把比例 / 时间轴喂给它（绘制细节由白条专项用例覆盖）。*/
+class PanelTrailStub {
+    renders: Array<{ geometry: { parent: unknown; left: number; totalLength: number; height: number }; progress: number; now: number }> = [];
+    resets = 0;
+    render(): boolean { return false; }
+    renderWithGeometry(geometry: PanelTrailStub['renders'][number]['geometry'], progress: number, now: number): boolean {
+        this.renders.push({ geometry, progress, now });
+        return false;
+    }
+    reset(): void { this.resets += 1; }
+}
+const PANEL_TRAIL_STUB = { ZCHealthBarDamageTrail: PanelTrailStub };
+
 function loadBossPanel(): typeof import('../assets/script/app/zcds/view/ZCHudBossPanel') {
     const source = readFileSync('assets/script/app/zcds/view/ZCHudBossPanel.ts', 'utf8');
     const code = ts.transpileModule(source, {
@@ -44,8 +57,8 @@ function loadBossPanel(): typeof import('../assets/script/app/zcds/view/ZCHudBos
     }).outputText;
     const module = { exports: {} as never };
     new Function('require', 'module', 'exports', code)((name: string) => {
-        // 并进来之后这个模块**只该**依赖 cc：模型那边是 `import type`（转译后消失）。
-        // 多出别的运行时依赖就说明这里加载的方式不再成立，要当场暴露而不是装没看见。
+        // 白条实现由专项桩接住；其余除 cc 外的运行时代价一律拒绝（模型那边是 `import type`，转译后消失）。
+        if (name === './ZCHealthBarDamageTrail') return PANEL_TRAIL_STUB;
         assert.equal(name, 'cc', `ZCHudBossPanel 不该有 cc 之外的运行时依赖：${name}`);
         return STUB_CC;
     }, module, module.exports);
@@ -128,10 +141,21 @@ test('波次徽标：开波前按第一波显示，最后一波也不会越界',
 });
 
 //  2026-12-09 用户：「boss 的血条显示的是具体的血量数字，不是加成倍率」——
-//  条上原来写 `X4`（关卡级倍率 × 本波系数），现在写「剩余/上限」。
-test('血量数字：`剩余/上限`，四舍五入、不越界；上限没记下来时给空串', () => {
+//  条上原来写 `X4`（关卡级倍率 × 本波系数），现在写「剩余/上限」；
+//  2026-12-16：数字按 3 位有效数字 + 单位缩写（`153k`）。
+test('血量数字：`剩余/上限`，3 位有效数字 + 单位缩写、不越界；上限没记下来时给空串', () => {
+    assert.equal(panel.formatZCDefenceHpAmount(999), '999', '不足 1000 写整数');
+    assert.equal(panel.formatZCDefenceHpAmount(153000), '153k', '用户示例：3 位整数 + k');
+    assert.equal(panel.formatZCDefenceHpAmount(153400), '153k', '≥100 取整到 3 位');
+    assert.equal(panel.formatZCDefenceHpAmount(138376), '138k');
+    assert.equal(panel.formatZCDefenceHpAmount(1234), '1.23k', '<10 留 2 位小数');
+    assert.equal(panel.formatZCDefenceHpAmount(12345), '12.3k', '10~100 留 1 位小数');
+    assert.equal(panel.formatZCDefenceHpAmount(1234567), '1.23M');
+    assert.equal(panel.formatZCDefenceHpAmount(2000000), '2M', '末尾 0 去掉');
+    assert.equal(panel.formatZCDefenceHpAmount(999999), '1M', '四舍五入进位到 1000 时换上一档单位');
     assert.equal(panel.formatZCDefenceHpText(300, 400), '300/400');
-    assert.equal(panel.formatZCDefenceHpText(591189, 900000), '591189/900000');
+    assert.equal(panel.formatZCDefenceHpText(591189, 900000), '591k/900k');
+    assert.equal(panel.formatZCDefenceHpText(138376, 138376), '138k/138k');
     assert.equal(panel.formatZCDefenceHpText(299.6, 400), '300/400', '四舍五入到整数');
     assert.equal(panel.formatZCDefenceHpText(0, 400), '0/400');
     assert.equal(panel.formatZCDefenceHpText(500, 400), '400/400', '回血/超上限钳到上限');
@@ -139,6 +163,25 @@ test('血量数字：`剩余/上限`，四舍五入、不越界；上限没记�
     assert.equal(panel.formatZCDefenceHpText(Number.NaN, 400), '0/400');
     assert.equal(panel.formatZCDefenceHpText(0, 0), '', '这一波还没生成：条是空的，别再写 0/0');
     assert.equal(panel.formatZCDefenceHpText(12, Number.NaN), '');
+});
+
+test('首领条扣血白条：掉血喂给同款白条（363×21 居中填充几何），每帧 advance 累计时间轴', () => {
+    const { panel: boss, hpFill } = bossPanelFixture();
+    const trail = (boss as unknown as { damageTrail: PanelTrailStub }).damageTrail;
+    boss.render(wave({ currentWaveHp: 100, currentWaveMaxHp: 100 }), '怪', null);
+    const first = trail.renders.at(-1)!;
+    assert.equal(first.progress, 1);
+    assert.equal(first.geometry.parent, hpFill.node.parent, '白条挂在 Bar 节点下');
+    assert.equal(first.geometry.left, -181.5, '363 宽居中填充：左缘 −181.5');
+    assert.equal(first.geometry.totalLength, 363);
+    assert.equal(first.geometry.height, 21);
+    boss.render(wave({ currentWaveHp: 60, currentWaveMaxHp: 100 }), '怪', null);
+    assert.equal(trail.renders.at(-1)!.progress, 0.6, '掉血比例同一帧喂给白条');
+    boss.advance(0.05);
+    boss.advance(Number.NaN);
+    assert.equal(trail.renders.at(-1)!.now, 0.05, 'advance 按 dt 累计时间轴，非法值不推进');
+    boss.setBossBarVisible(false);
+    assert.equal(trail.resets, 1, '收起血条组时复位白条（下一波不能带半截白条）');
 });
 
 test('波次头像从本局所有席位和完整卡表获取，并按当前波切换', async () => {

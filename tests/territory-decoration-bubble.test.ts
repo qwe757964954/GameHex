@@ -13,7 +13,7 @@
  * | 段 | 唯一真源 | 判据在这一层钉什么 |
  * | :--- | :--- | :--- |
  * | 配表 | `PVP-建筑.xlsx` 的「气泡文案」列 → `build.json` 的 `bubbleText` | 列在、三行文案一字不差、`buildresource` 指向真实存在的 png |
- * | 地图 | `chapter_01.json` 的 `randomSites.buildingIds` | 351→69023 / 349→69024 / 307→69025，且三格都在候选格里 |
+ * | 地图 | `chapter_01.json` 的 `randomSites.buildingIds` | 333→69023 / 352→69024 / 311→69025，且三格都在候选格里 |
  * | 模型 | `model/TerritoryLevelBubble` 的纯函数 | 3 秒；只有装饰格采纳文案；宽度按文字撑开且不产 NaN |
  * | 视图 | `TerritoryStationView` | 命中区放开、点开 / 再点收起 / 3 秒自动收起、站点格不许吞点击 |
  *
@@ -64,9 +64,10 @@ const PAGE_ASSETS_SRC = readFileSync(
 
 /** 需求点名的三栋：`[建筑 id, 资源名, 文案, 气泡落在哪一格]`。 */
 const DECORATIONS = [
-    { buildId: 69023, art: 'extension_down', text: '战斗里激活我可以一路推平', cellId: '351', name: '推土机' },
-    { buildId: 69024, art: 'gate_add', text: '穿过我的角色，会复制多1个', cellId: '349', name: '添加门' },
-    { buildId: 69025, art: 'gate_enlarge', text: '穿过我的角色，会变大变强', cellId: '307', name: '放大门' },
+    { buildId: 69023, art: 'extension_down', text: '战斗里激活我可以一路推平', cellId: '333', name: '推土机' },
+    // 2026-12-14 第 205 批重导时源表已给两道门加了「战斗中」前缀（表是唯一真源，产物跟着走）。
+    { buildId: 69024, art: 'gate_add', text: '战斗中穿过我的角色，会复制多1个', cellId: '352', name: '添加门' },
+    { buildId: 69025, art: 'gate_enlarge', text: '战斗中穿过我的角色，会变大变强', cellId: '311', name: '放大门' },
 ] as const;
 
 interface BuildTable {
@@ -106,7 +107,11 @@ test('★★配表：三栋装饰的 `bubbleText` 与需求文案一字不差', 
         assert.equal(row.bubbleText, item.text,
             `${item.name}（${item.buildId}）的文案必须是需求原话，一个字都不许改`);
         assert.equal(row.buildType, 6, `${item.name} 是随机据点装饰（buildType 6）`);
-        assert.equal(row.buildSize, 1, `${item.name} 的体量倍率仍是 1（改体量走表，不许在代码里乘）`);
+        // 体量只走表（代码里不许再乘一档）：这里钉的是**表值**。
+        // 2026-12-14 第 200 批：推土机 1 → **0.85**（用户「推车的大小改小成85%，并且整个图片需要相对地块居中」），
+        // 两道门仍是 1 —— 改体量请改 `PVP-建筑.xlsx` 的「模型大小」，别在这里改数。
+        assert.equal(row.buildSize, item.buildId === 69023 ? 0.85 : 1,
+            `${item.name} 的体量倍率要与表一致（推土机 0.85，两道门 1）`);
     }
 });
 
@@ -151,7 +156,7 @@ interface ChapterMap {
 const chapterMap = JSON.parse(readFileSync(CHAPTER_MAP, 'utf8')) as ChapterMap;
 const buildingIds = chapterMap.randomSites?.buildingIds ?? {};
 
-test('★★地图：chapter01 的 351 / 349 / 307 三格分别长成推土机 / 添加门 / 放大门', () => {
+test('★★地图：chapter01 的 333 / 352 / 311 三格分别长成推土机 / 添加门 / 放大门', () => {
     for (const item of DECORATIONS) {
         assert.equal(buildingIds[item.cellId], String(item.buildId),
             `cell ${item.cellId} 应该是 ${item.name}（${item.buildId}）`);
@@ -168,7 +173,7 @@ test('★地图：这三栋建筑只在上面三格出现（别顺手撒满全�
     for (const [cellId, buildId] of Object.entries(buildingIds)) {
         if (!DECORATIONS.some((item) => String(item.buildId) === buildId)) continue;
         assert.ok(wanted.has(cellId),
-            `cell ${cellId} 不该是 ${buildId}：需求只点了 351 / 349 / 307 三格`);
+            `cell ${cellId} 不该是 ${buildId}：需求只点了 333 / 352 / 311 三格`);
     }
 });
 

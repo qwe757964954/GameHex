@@ -104,6 +104,19 @@ test('布阵职业图标并行按 kind/key 加载，旧版晚到不覆盖新统�
     assert.deepEqual(icons, classes.map((_, i) => classes.length + i + 1));
 });
 
+test('布阵补图返回时刷新当前可见卡，重复渲染复用已加载的图片', async () => {
+    const late = deferred<object>();
+    const { render, list, writes } = boardFixture(async item => item.id === '15' ? late.promise : {});
+    const pool = Array.from({ length: 16 }, (_, i) => card(String(i)));
+    await render(pool);
+    list.visible = 15;
+    list.refreshIndex(15);
+    late.resolve({ hero: 'ready' });
+    await settle();
+    await render(pool);
+    assert.deepEqual(writes, ['15:null', '15:ready', '15:ready']);
+});
+
 test('布阵预热和可见卡片共享补图，滚动复用及关闭后不向旧节点写图', async () => {
     const pending = [deferred<object>(), deferred<object>()];
     const calls: string[] = [];

@@ -4,7 +4,7 @@
  * 账号级，不随章节变化。
  */
 
-import { GuideProgress, type GuideProgressData } from './GuideProgress';
+import { GuideProgress, type GuideDialogProgress, type GuideProgressData } from './GuideProgress';
 import { GUIDE_STEP_END, isGuideEventStep, type GuideStep } from './GuideStepConfig';
 
 /** 存档 schema 版本。字段结构变了就 +1，并在 {@link GuideSaveStore.load} 里加迁移。 */
@@ -54,6 +54,16 @@ export interface GuideSaveData {
      * 与 `completedSteps` 分开存：旁支不参与主链推进，也不进服务端游标前缀。
      */
     readonly playedEventSteps: readonly string[];
+    /**
+     * 各步的台词断点（`stepId → 播到第几句 / 对话条是否已收起`），跨切页 / 重登续播用。
+     * 老档没有这个字段 ⇒ 空数组（等价于「都还没开口」）。
+     */
+    readonly dialogProgress: readonly GuideDialogProgress[];
+    /**
+     * 正在播但还没播完的旁支步（空串 = 没有）。切 Tab 会重建步骤机，旁支跨页
+     * （如领地 332 激活 → 英雄页点「队伍编辑」）靠它续播；老档没有这个字段 ⇒ 空串。
+     */
+    readonly pendingEventStepId: string;
     /**
      * 首次进入引导的毫秒时间戳，0 表示未知。仅落盘保留；`firstRun` 以存档是否存在判定。
      */
@@ -190,6 +200,10 @@ export function restoreGuideProgress(
                 skipped: saved.skipped,
                 // 🔴 漏传这一个字段，旁支步的「只播一次」就退化成「每次启动都播一次」。
                 playedEventSteps: saved.playedEventSteps,
+                // 🔴 同理：漏传它，切页 / 重登后就从第一句重念（`6-1` 的 D12 播两遍）。
+                dialogProgress: saved.dialogProgress,
+                // 旁支在播（未读完）⇒ 切页后接着播同一步。
+                pendingEventStepId: saved.pendingEventStepId,
             }
             : undefined);
     } catch (error) {
@@ -201,7 +215,7 @@ export function restoreGuideProgress(
 /**
  * 把服务端游标还原成步骤存档。
  *
- * 口径按「最后已完成步」：`(2,2)` ⇒ 已完成到 2-2、下一步 3-1。
+ * 口径按「最后已完成步」：`(2,3)` ⇒ 已完成到 2-3、下一步 4-1。
  * 若后端确认存的是「当前待做步」，只改这一个函数。
  * 游标不在当前表里（表热更后编号变了）返回 null，交给本地存档继续。
  */
@@ -269,6 +283,8 @@ function normalizeSave(value: unknown): GuideSaveData | null {
         skipped: raw.skipped === true,
         // 老档没有这个字段 ⇒ 空数组（等价于「还没播过」，与升级前的行为一致）。
         playedEventSteps: toStepIds(raw.playedEventSteps),
+        pendingEventStepId: isStepId(raw.pendingEventStepId) ? raw.pendingEventStepId : '',
+        dialogProgress: toDialogProgress(raw.dialogProgress),
         startedAt: toTimestamp(raw.startedAt),
         updatedAt: toTimestamp(raw.updatedAt),
     };
@@ -296,6 +312,17 @@ function mergeSave(
         ...(existing?.playedEventSteps ?? []),
         ...toStepIds(data.playedEventSteps),
     ]);
+    // 台词断点不是单调的（同一句会被读下一句 / 重新收起），同一步以传入值为准，其余保留。
+    const dialogMap = new Map<string, GuideDialogProgress>();
+    for (const item of existing?.dialogProgress ?? []) dialogMap.set(item.stepId, item);
+    for (const item of toDialogProgress(data.dialogProgress)) dialogMap.set(item.stepId, item);
+
+    // 旁支在播标记不是单调的：播完要能清掉（传入空串即清）；远端校正的数据不带这个字段
+    // ⇒ 保留磁盘上的在播旁支（远端只管主链游标）。
+    const incomingPending = data.pendingEventStepId;
+    const pendingEventStepId = incomingPending === undefined
+        ? (existing?.pendingEventStepId ?? '')
+        : (isStepId(incomingPending) && !played.has(incomingPending) ? incomingPending : '');
 
     const incomingCursor = isStepId(data.currentStepId) ? data.currentStepId : '';
     const existingCursor = existing?.currentStepId ?? '';
@@ -311,6 +338,8 @@ function mergeSave(
         grantedSteps: [...granted],
         skipped: (existing?.skipped ?? false) || data.skipped === true,
         playedEventSteps: [...played],
+        pendingEventStepId,
+        dialogProgress: [...dialogMap.values()],
         // 首次开始时间一旦写下就不再改；缺了才用本次时间补。
         startedAt: existing?.startedAt && existing.startedAt > 0 ? existing.startedAt : now,
         updatedAt: now,
@@ -323,11 +352,42 @@ function hasSameProgress(a: GuideSaveData, b: GuideSaveData): boolean {
         && a.skipped === b.skipped
         && sameIds(a.completedSteps, b.completedSteps)
         && sameIds(a.grantedSteps, b.grantedSteps)
-        && sameIds(a.playedEventSteps, b.playedEventSteps);
+        && sameIds(a.playedEventSteps, b.playedEventSteps)
+        && a.pendingEventStepId === b.pendingEventStepId
+        && sameDialogProgress(a.dialogProgress, b.dialogProgress);
 }
 
 function sameIds(a: readonly string[], b: readonly string[]): boolean {
     if (a.length !== b.length) return false;
     const known = new Set(a);
     return b.every((id) => known.has(id));
+}
+
+/** 台词断点数组归一化：非数组 / 坏项丢弃，同一步后者覆盖前者。 */
+function toDialogProgress(value: unknown): GuideDialogProgress[] {
+    if (!Array.isArray(value)) return [];
+    const map = new Map<string, GuideDialogProgress>();
+    for (const item of value) {
+        if (!item || typeof item !== 'object') continue;
+        const raw = item as Record<string, unknown>;
+        if (!isStepId(raw.stepId)) continue;
+        const n = Number(raw.index);
+        map.delete(raw.stepId);
+        map.set(raw.stepId, {
+            stepId: raw.stepId,
+            index: Number.isFinite(n) && n > 0 ? Math.floor(n) : 0,
+            dialogClosed: raw.dialogClosed === true,
+        });
+    }
+    return [...map.values()];
+}
+
+/** 台词断点比较（忽略顺序，同一步逐字段比）。 */
+function sameDialogProgress(a: readonly GuideDialogProgress[] = [], b: readonly GuideDialogProgress[] = []): boolean {
+    if (a.length !== b.length) return false;
+    const known = new Map(a.map((item) => [item.stepId, item]));
+    return b.every((item) => {
+        const old = known.get(item.stepId);
+        return !!old && old.index === item.index && old.dialogClosed === item.dialogClosed;
+    });
 }

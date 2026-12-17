@@ -92,12 +92,12 @@ test('货币图标目录只有一处真源：ArtPaths.RESOURCE_ICON_ART_ROOT', (
     assert.doesNotMatch(layerArt, /RESOURCE_ICON_ART_ROOT|COMMON_ICON_ART_ROOT|ROLE_PROPERTY_ICON_ROOT_OVERRIDE|resIconRoot|resolveRewardIconRef|resolveItemIconRef|splitIconPath/,
         'LayerActivityArt 已不再承担资源目录 / 奖励图标转发');
 
-    // 顶部货币条与主界面 HUD 取图都必须走这个目录（不许回到 image/main/resbar）
+    // 顶部货币条与主界面 HUD 取图都必须走 icons/resource（不许回到已退役的 image/main/resbar）
     for (const file of ['assets/script/app/main/MainResBarArt.ts', 'assets/script/app/common/ResBar.ts']) {
         assert.doesNotMatch(
             stripComments(readFileSync(file, 'utf8')),
-            /RESBAR_ART_ROOT/,
-            `${file} 仍在用 HUD 专用目录取货币图`,
+            /image\/main\/resbar|RESBAR_ART_ROOT/,
+            `${file} 仍在引用已退役的 resbar 目录`,
         );
     }
 });
@@ -249,8 +249,8 @@ test('resBarCellOfRefId：roleProperty 优先于 item，两张都没有给 unkno
 // ── 磁盘核对 ────────────────────────────────────────────────────────
 
 test('roleProperty 的每张货币图都在 resIconRoot() 解析出的目录下（漏一张 = 某格静默留白）', () => {
-    // ⚠️ 不是「都在 icons/resource」—— 有 3 张例外（联盟贡献 / 补天神石落 `icons/common`、
-    //    经验值落 `image/main/resbar`，见 ROLE_PROPERTY_ICON_ROOT_OVERRIDE）。这里跟着
+    // ⚠️ 不是「都在 icons/resource」—— 有 2 张例外（联盟贡献 / 补天神石落 `icons/common`，
+    //    见 ROLE_PROPERTY_ICON_ROOT_OVERRIDE；经验值已归位 `icons/resource`）。这里跟着
     //    `resIconRoot()` 走，与 `resolveRewardIconRef` 同口径；例外表本身由 B11 复算。
     const missing: string[] = [];
     for (const name of PROP_ICON_NAMES) {

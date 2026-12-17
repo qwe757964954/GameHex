@@ -428,8 +428,11 @@ test('领地翻格的触发只在首帧快照之后（免得历史已开启格�
     assert.match(play![0], /if \(!this\.hexFlipBootstrapped\b[^)]*\)[\s\S]*?return;/,
         '首帧必须先做快照再返回，不能直接播');
     // 点击那一帧 `paintHexes` 已把地皮换成新的 ⇒ **旧地皮必须显式传进来**，否则读不出「翻开」。
-    assert.match(play![0], /from: input\.art\.tileLocked/, '要把旧地皮传给播放器');
-    assert.match(play![0], /to: input\.art\.tileCleared/, '要把新地皮传给播放器');
+    // 2026-12-16 第 252 批：随机格未通过时也是红台面（`tileLocked`）⇒ 「旧」必须与玩家点之前的红色一致；
+    // 开启后 `passed` 才是草地。传 `tileCleared` 当旧皮会在这批格子上闪一帧玩家从没见过的绿。
+    assert.match(play![0], /from: input\.art\.tileLocked/, '旧地皮要与可激活态同色（红台面）');
+    assert.doesNotMatch(play![0], /from: input\.art\.tileCleared/, '别在红台面上闪绿');
+    assert.match(play![0], /to: input\.art\.tileCleared/, '要把新地皮（通过的草地）传给播放器');
 });
 
 // ── 着色器（只剩「原地碎裂」那部分） ──────────────────────────────────────────

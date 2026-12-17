@@ -131,8 +131,8 @@ function createSampleReader(): RankMatchReader {
             offset = (offset + 3) % SAMPLE_NAMES.length;
             return sampleReply(buildOpponents());
         },
-        getLeaderboard(page, size) {
-            const start = (page - 1) * size;
+        getLeaderboard(showNum) {
+            const limit = Number.isFinite(showNum) && showNum > 0 ? Math.floor(showNum) : 0;
             return sampleReply({
                 myRank: {
                     uid: sampleLong(100),
@@ -142,13 +142,13 @@ function createSampleReader(): RankMatchReader {
                     point: SAMPLE_PLAYER.point,
                     rank: SAMPLE_PLAYER.rank,
                 },
-                rankList: SAMPLE_NAMES.slice(start, start + size).map((name, index) => ({
-                    uid: sampleLong(start + index + 1),
+                rankList: SAMPLE_NAMES.slice(0, limit).map((name, index) => ({
+                    uid: sampleLong(index + 1),
                     name,
-                    avatar: sampleLong(SAMPLE_AVATARS[start + index]),
-                    gradeId: 1021 - start - index,
-                    point: 3800 - (start + index) * 85,
-                    rank: start + index + 1,
+                    avatar: sampleLong(SAMPLE_AVATARS[index]),
+                    gradeId: 1021 - index,
+                    point: 3800 - index * 85,
+                    rank: index + 1,
                 })),
             });
         },

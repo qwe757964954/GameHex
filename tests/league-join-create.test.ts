@@ -36,6 +36,7 @@
  *   ③ 加入页不落 FGUI 的 `n13` / `n14`（全面屏适配组件）与 `n18`（一块 debug 用的 `graph`）。
  *   ④ 创建页的 `BtnCreate` / `QuickJoinBox` **不挂 SCALE 按下态**（FGUI 只写了 `<Button/>`，
  *      没有 `downEffect`）；只有 `CloseBtn` 走 `按钮_公共_关闭`（有 `downEffect="scale"`）。
+ *      2026-12-14 起 `CloseBtn` 的图统一成 `btn_close_red`（规范 §187）。
  *
  * ## ⚠️ 带 scale 的节点：「视觉左上角」≠ FGUI xy（P3 新收口）
  *
@@ -405,7 +406,8 @@ const U = {
     popup: 'a295d231-ef9a-4bea-9818-0e0d85794ef0@f9941',
     title01: 'de242388-9444-451f-adff-78fe5a73e20d@f9941',
     title02: 'a957fd35-0792-4a27-9de3-85a44274a5d0@f9941',
-    close: 'ca6d0ca8-3ed8-4009-963d-d845eb296872@f9941',
+    // 2026-12-14 起关闭按钮统一成 `image/common/ui/close/btn_close_red.png`（规范 §187）
+    close: '25830478-5b3e-489c-81ca-848e1d152794@f9941',
     jiao8: 'b456d791-97f9-40ae-ada5-05ca902ef521@f9941',
     checkBg: 'ee8f8335-770c-4447-b91a-9c3e2f08679a@f9941',
     checkMark: 'e10e3712-56a2-4747-a612-1fc84fdea360@f9941',
@@ -566,9 +568,11 @@ test('D10 ⚠️ 创建页几何：逐条对 `组件_联盟_创建联盟.xml`（
         assert.ok(near(r!.left, left) && near(r!.top, top) && near(r!.vw, w) && near(r!.vh, h),
             `${path} 视觉框应为 [${left},${top},${w},${h}]，实得 [${r!.left.toFixed(2)},${r!.top.toFixed(2)},${r!.vw.toFixed(2)},${r!.vh.toFixed(2)}]`);
     }
-    // 骨架：中心距板顶 12.5 / 12.5 / 10 / 10（本端素材尺寸与 FGUI 不同 ⇒ 只核偏移）
+    // 骨架：中心距板顶 12.5 / 12.5 / 10（本端素材尺寸与 FGUI 不同 ⇒ 只核偏移）
+    // ⚠️ 关闭按钮 2026-12-14 起不再贴右上角：统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），
+    //    由 `tests/close-button-placement.test.ts` 全局守。
     const popTop = create.P('PopupBg')!.top;
-    for (const [path, want] of [['TitleBg', 12.5], ['TitleDeco', 12.5], ['Title', 10], ['CloseBtn', 10]] as const) {
+    for (const [path, want] of [['TitleBg', 12.5], ['TitleDeco', 12.5], ['Title', 10]] as const) {
         const got = create.P(path)!.cy - popTop;
         assert.ok(near(got, want), `${path} 中心距板顶应为 ${want}，实得 ${got.toFixed(2)}`);
     }

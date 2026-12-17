@@ -181,6 +181,23 @@ test('建筑卡：确认态下主按钮可用性仍随 content 刷新', () => {
     assert.notEqual(card.primaryLabel.string, disabled.primary.text, '确认文案仍要盖过常规文案');
 });
 
+test('建筑卡：同格施工结束或主按钮动作变化，确认态必须复位', () => {
+    const { card, emitted } = createCard();
+    const busy = content(3, { busy: true, primary: { text: '取消建造', enabled: true } });
+    card.render(busy);
+    clickPrimary(card);
+    assert.notEqual(card.primaryLabel.string, busy.primary.text);
+
+    const completed = content(3, { busy: false, primary: { text: '升级', enabled: true } });
+    card.render(completed);
+    assert.equal(card.primaryLabel.string, completed.primary.text, '动作语义变化后不能沿用上一动作的确认态');
+
+    clickPrimary(card);
+    assert.equal(emitted.length, 0, '新动作的第一次点击仍只进入确认态');
+    clickPrimary(card);
+    assert.equal(emitted.length, 1);
+});
+
 test('建筑卡：满级卡头只写当前等级，升级中才画目标等级', () => {
     const { card } = createCard();
     card.render(content(3, { level: 10, targetLevel: 11 }));

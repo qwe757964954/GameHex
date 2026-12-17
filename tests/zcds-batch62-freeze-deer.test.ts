@@ -169,7 +169,7 @@ test('④ 序列帧目录：恰好 27 张、每张都有 meta、尺寸一致、�
         uuids.add(meta.uuid);
         assert.equal(meta.subMetas.f9941.uuid, `${meta.uuid}@f9941`, `${name} 必须有 spriteFrame 子资源`);
     }
-    assert.deepEqual([ZC_ICE_SLAM_ART_WIDTH, ZC_ICE_SLAM_ART_HEIGHT], [1665, 1623]);
+    assert.deepEqual([ZC_ICE_SLAM_ART_WIDTH, ZC_ICE_SLAM_ART_HEIGHT], [833, 812]);
     assert.equal(ZC_ICE_SLAM_ART_ROOT, 'units/projectiles/急冻瓜_冰山陨落');
 });
 
@@ -205,7 +205,7 @@ test('④ 时间轴：20fps、前段 13 帧 → 停在 197_12 → 尾段 14 帧'
     assert.equal(zcIceSlamFrame(27, 1, -5).index, 20, '1s × 20fps = 第 20 帧');
 });
 
-test('④ prefab：与兄弟序列帧同构（7 对象、CUSTOM + 关 trim、1665×1623）', () => {
+test('④ prefab：与兄弟序列帧同构（7 对象、CUSTOM + 关 trim、833×812）', () => {
     const prefab = JSON.parse(readFileSync(
         'assets/bundles/battle/units/projectiles/急冻瓜_冰山陨落/急冻瓜_冰山陨落.prefab', 'utf8')) as Array<Record<string, any>>;
     assert.equal(prefab.length, 7, '与神器水浪同一套 7 对象骨架');
@@ -216,7 +216,7 @@ test('④ prefab：与兄弟序列帧同构（7 对象、CUSTOM + 关 trim、166
     const node = prefab[1];
     assert.equal(node._layer, 33554432, 'UI_2D');
     const transform = prefab[2];
-    assert.deepEqual([transform._contentSize.width, transform._contentSize.height], [1665, 1623], '素材原始像素');
+    assert.deepEqual([transform._contentSize.width, transform._contentSize.height], [833, 812], '50% 降采样后的像素');
     assert.deepEqual([transform._anchorPoint.x, transform._anchorPoint.y], [0.5, 0.5]);
     const sprite = prefab[4];
     //  🔴 27 帧 trim 框各不相同 ⇒ 必须 CUSTOM + 关 trim，否则逐帧抖大小
@@ -230,7 +230,7 @@ test('④ prefab：与兄弟序列帧同构（7 对象、CUSTOM + 关 trim、166
  *
  * 原文：「【冰山陨落】特效的大小要匹配白圈大小和伤害范围大小 三个保持一致」。
  * 这条必须**从 PNG 和配表两边反算**，不能只比常量：
- *  · PNG 一侧：1665 是画布，冰体只占中间 1083（四周透明留白）—— 拿画布算会小三分之一；
+ *  · PNG 一侧：833 是画布，冰体只占中间 542（四周透明留白）—— 拿画布算会小三分之一；
  *  · 配表一侧：`auraRadius` 才是白圈的真源，改了它白圈会变、冰山必须跟着变。
  */
 test('④ 尺寸：可见冰体宽 = 白圈直径 = 伤害范围直径（三个一致）', () => {

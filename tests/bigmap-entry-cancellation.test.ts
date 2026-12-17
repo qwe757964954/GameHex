@@ -10,6 +10,7 @@ import { toIdString } from '../assets/script/app/net/RequestGuard';
 import * as artifactPaths from '../assets/script/app/ArtPaths';
 // core 纯 TS：直接拿真源常量，别在桩里写死 'bigmap'（改名后断言要跟着红）。
 import * as BundleCatalog from '../assets/script/core/asset/BundleCatalog';
+import { isResourceLoadCancelled } from '../assets/script/core/asset/ResourceLoadQueue';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { withBigMapLayoutWorldSize } from '../assets/script/app/bigmap/model/BigMapLayout';
 
@@ -26,6 +27,7 @@ test('加载配置期间切走页面，取消的世界入口不能稍后弹出�
         require: (name: string) => {
             if (name.endsWith('/EventMgr')) return { EventMgr };
             if (name.endsWith('/ResourceScope')) return { ResourceScope };
+        if (name.endsWith('/ResourceLoadQueue')) return { isResourceLoadCancelled };
         if (name.endsWith('/BigMapEvents')) return mvcEvents;
         if (name === 'cc') return { director: { getScene: () => { canvasLookups += 1; return null; } } };
             if (name === './BigMapConfigLoader') return { loadBigMapConfig: () => config };
@@ -46,7 +48,7 @@ function createOwnerHarness(config: Promise<object> = Promise.resolve({}), layou
     const context = createControllerContext();
     // 记录所有经 `AssetService` 的加载：页面宿主 prefab 必须走这条通道（bundle 的远程
     // url/version 只有它从热更 manifest 解析），见文件末尾那条回归用例。
-    const assetLoads: { path: string; type: unknown; options?: { bundle?: string } }[] = [];
+    const assetLoads: { path: string; type: unknown; options?: { bundle?: string; scope?: ResourceScope } }[] = [];
     const loadAsset = context.assets.load.bind(context.assets);
     context.assets.load = async (path, type, options) => {
         assetLoads.push({ path, type, options });
@@ -129,6 +131,7 @@ function createOwnerHarness(config: Promise<object> = Promise.resolve({}), layou
     }).outputText, { exports, console: { warn() {} }, require(name: string) {
         if (name.endsWith('/EventMgr')) return { EventMgr: { instance: events } };
         if (name.endsWith('/ResourceScope')) return { ResourceScope };
+        if (name.endsWith('/ResourceLoadQueue')) return { isResourceLoadCancelled };
         if (name.endsWith('/BigMapEvents')) return mvcEvents;
         if (name === 'cc') return { Node: FakeNode, UITransform: Transform, Widget, UIOpacity: Opacity,
             // ⚠️ 刻意不提供 `assetManager`：页面宿主 prefab 必须经 `AssetService` 加载，
@@ -172,7 +175,7 @@ function createOwnerHarness(config: Promise<object> = Promise.resolve({}), layou
         if (name === './BigMapSaveKeys') return { BIGMAP_STATE_SLOT: 'state', createMemoryBigMapStorage: () => ({}) };
         if (name.endsWith('/GameNet')) return { GameNet: { instance: {} } };
         if (name === './BigMapModel') return { BigMapModel: FakePresenter };
-        if (name === './BigMapController') return { BigMapController: class { resources = createControllerResources(context);
+        if (name === './BigMapController') return { BigMapController: class { readonly eventScope = 'entry-scope'; resources = createControllerResources(context);
             constructor(private model: FakePresenter) {}
             start() {} get snapshot() { return {}; }
             initialize() { return this.model.initializeSlg(); }
@@ -215,6 +218,13 @@ function createOwnerHarness(config: Promise<object> = Promise.resolve({}), layou
         waitSlg() { slgWait = new Promise((resolve) => { finishSlg = resolve; }); },
         finishSlg() { finishSlg(true); },
         slgRequests: () => slgRequests,
+        emitPageDisposed(scope: string) {
+            events.emit(mvcEvents.BigMapUiEvent.Disposed, { scope });
+        },
+        disposePageExternally() {
+            nodes[nodes.length - 1]?.destroy();
+            events.emit(mvcEvents.BigMapUiEvent.Disposed, { scope: 'entry-scope' });
+        },
     };
 }
 
@@ -376,6 +386,40 @@ test('章节集合晚到：回包后补一次刷新，否则建筑要等重进�
     h.entry.close();
 });
 
+test('页面初始化后宿主节点失效，入口自动关闭并解绑战斗监听', async () => {
+    const h = createOwnerHarness();
+    let closed = 0;
+    h.waitPage();
+    const opening = (h.entry as any).open({}, { onClose: () => { closed += 1; } });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(h.nodes.length, 1);
+    h.nodes[0].destroy();
+    h.finishPage();
+    await opening;
+    assert.equal(h.entry.isOpen, false);
+    assert.equal(closed, 1);
+    h.finishBattle({ battleId: 'late', units: [], seed: '1' });
+    assert.equal(h.cancelledEnters.length, 0);
+});
+
+test('页面就绪后被外部销毁，入口自动关闭、执行 onClose 并解绑战斗监听', async () => {
+    const h = createOwnerHarness();
+    let closed = 0;
+    await (h.entry as any).open({}, { onClose: () => { closed += 1; } });
+    assert.equal(h.entry.isOpen, true);
+
+    h.emitPageDisposed('other-scope');
+    assert.equal(h.entry.isOpen, true, '其他作用域的销毁事件不能关闭当前入口');
+
+    h.disposePageExternally();
+    assert.equal(h.entry.isOpen, false);
+    assert.equal(closed, 1, '外部销毁页面也必须走完整 close 回调');
+    assert.equal(h.nodes[0].isValid, false);
+
+    h.finishBattle({ battleId: 'late', units: [], seed: '1' });
+    assert.equal(h.routes.length, 0, '外部销毁后残留入口不能响应战斗就绪事件');
+});
+
 test('旧角色页面初始化期间新角色重开，旧初始化完成不关闭新页', async () => {
     const h = createOwnerHarness();
     h.waitPage();
@@ -442,5 +486,23 @@ test('页面宿主 prefab 经 AssetService 显式指定 bigmap bundle 加载', a
     // 不做整对象 deepEqual：沙箱（vm）里造的对象与用例线程的对象原型不同，比较恒失败。
     assert.equal(hostLoads[0].options?.bundle, BundleCatalog.BIGMAP_BUNDLE,
         '必须走 AssetService 并显式指定 bundle，否则热更后拿不到远程地址/版本');
+    const scope = hostLoads[0].options?.scope;
+    assert.ok(scope instanceof ResourceScope, '页面宿主 prefab 必须由大地图会话作用域持有');
+    assert.equal(scope.disposed, false);
     h.entry.close();
+    assert.equal(scope.disposed, true, '关闭大地图后释放宿主 prefab 引用');
+});
+
+test('布局加载被关闭取消时安静收尾，不把取消当失败抛给调用方', async () => {
+    let failLayout: (error: Error) => void = () => {};
+    const layout = new Promise<object | null>((_resolve, reject) => { failLayout = reject; });
+    const h = createOwnerHarness(Promise.resolve({}), layout);
+    const opening = h.entry.open({});
+    await new Promise((resolve) => setImmediate(resolve));
+    const cancelled = new Error('资源加载已取消');
+    cancelled.name = 'ResourceLoadCancelledError';
+    failLayout(cancelled);
+    await assert.doesNotReject(opening);
+    assert.equal(h.entry.isOpen, false);
+    assert.equal(h.nodes.length, 0);
 });

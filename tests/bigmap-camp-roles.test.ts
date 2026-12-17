@@ -56,7 +56,10 @@ function decodeRoundTrip(payload: object): unknown {
 
 test('★协议：SlgGameCameRoleInfo 字段号/类型与 proto 一致（pos 是 r880 补的 6 号）', () => {
     const role = root.lookupType(`${CMD}.SlgGameCameRoleInfo`);
-    assert.deepEqual(Object.keys(role.fields), ['roleId', 'serverId', 'roleName', 'img', 'defenseHp', 'pos', 'buildLevel']);
+    assert.deepEqual(Object.keys(role.fields), ['roleId', 'serverId', 'roleName', 'img', 'defenseHp', 'pos', 'buildLevel', 'buildSkin']);
+    assert.equal(role.fields.buildSkin.id, 8);
+    assert.equal(role.fields.buildSkin.type, 'uint32');
+    assert.equal(role.fields.buildSkin.required, false);
     assert.equal(role.fields.buildLevel.id, 7);
     assert.equal(role.fields.buildLevel.type, 'uint32');
     assert.equal(role.fields.roleId.id, 1);

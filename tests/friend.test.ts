@@ -848,7 +848,8 @@ const PANEL_RECTS: Readonly<Record<string, readonly [number, number, number, num
     PanelBg: [47, 191, 626, 882],
     TitleBg: [188, 163, 344, 81],
     Title: [240, 180, 240, 42],
-    CloseBtn: [611, 171, 60, 60],
+    // `CloseBtn` 2026-12-14 起不再跟 FGUI 弹窗组件（右上角 60×60）：统一成红色圆 X 64×64、
+    // 贴面板底边下方居中（规范 §187），由 `tests/close-button-placement.test.ts` 全局守。
 };
 
 /**
@@ -928,7 +929,6 @@ const EXPECT: Readonly<Record<string, Readonly<Record<string, Rect>>>> = {
         'Friend/PanelBg': { left: 34, top: 155, w: 652, h: 970 },
         'Friend/TitleBg': { left: 150, top: 117, w: 420, h: 122 },
         'Friend/Title': { left: 229, top: 153, w: 262, h: 54 },
-        'Friend/CloseBtn': { left: 612, top: 147.5, w: 92, h: 91 },
         'Friend/StatBar': { left: 80, top: 246, w: 560, h: 106 },
         'Friend/StatBar/FriendStatCell': { left: 80, top: 246, w: 280, h: 106 },
         'Friend/StatBar/FriendStatCell/FriendCountLabel': { left: 168, top: 294, w: 190, h: 40 },
@@ -1001,7 +1001,7 @@ test('C4 ⚠️ 几何：三个 prefab 的每个节点反解回画布像素后�
     assert.deepEqual(failures, [], `节点位置偏离 FGUI 原值：\n${failures.join('\n')}`);
 });
 
-test('C4b 标题文字/关闭按钮对齐巡逻宝箱：字号 40、行高 50、标题 262×54', () => {
+test('C4b 标题文字对齐巡逻宝箱：字号 40、行高 50、标题 262×54', () => {
     const { all } = PREFABS.find((item) => item.rootName === 'Friend')!;
     const title = all.find((entry) => entry && entry.__type__ === 'cc.Node' && entry._name === 'Title')!;
     const label = all[((title._components as { __id__: number }[])[1]).__id__];
@@ -1011,9 +1011,8 @@ test('C4b 标题文字/关闭按钮对齐巡逻宝箱：字号 40、行高 50、
     assert.equal(label._enableOutline, true);
     assert.equal(label._outlineWidth, 2);
     assert.deepEqual(label._outlineColor, { __type__: 'cc.Color', r: 92, g: 45, b: 12, a: 255 });
-    const close = all.find((entry) => entry && entry.__type__ === 'cc.Node' && entry._name === 'CloseBtn')!;
-    assert.equal(close._lpos.x, 298);
-    assert.equal(close._lpos.y, 447);
+    // 关闭按钮 2026-12-14 起统一成红色圆 X、贴面板底边下方居中（规范 §187），
+    // 不再按「巡逻宝箱的右上角 298/447」判 —— 全局守卫见 `tests/close-button-placement.test.ts`。
 });
 
 test('C5 ⚠️ `Group` 是**中心锚点**（套「左上角」公式会整体偏半个组宽 116px，且两边都自洽）', () => {

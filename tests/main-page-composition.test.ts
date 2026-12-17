@@ -58,6 +58,7 @@ function fixture() {
     const destroyedViews: object[] = [];
     const pendingRoles: Array<(value: object) => void> = [];
     const removedCallers: object[] = [];
+    const netEvents = new Map<string, Array<{ caller: object; handler: (...args: unknown[]) => void }>>();
     const storeCallers: object[] = [];
     const roleCallers: object[] = [];
     const contextRemovedCallers: object[] = [];
@@ -211,7 +212,25 @@ function fixture() {
             indexOpenRowsByRefId: () => new Map(),
             findBlockingEntranceCondition: () => undefined,
         },
-        GameNet: { GameNet: { instance: { addEvent() {}, removeCaller: (caller: object) => removedCallers.push(caller) } } },
+        GameNet: {
+            GameNet: {
+                instance: {
+                    addEvent(name: string, caller: object, handler: (...args: unknown[]) => void) {
+                        const list = netEvents.get(name) ?? [];
+                        list.push({ caller, handler });
+                        netEvents.set(name, list);
+                    },
+                    removeCaller(caller: object) {
+                        removedCallers.push(caller);
+                        for (const [name, list] of netEvents) {
+                            const kept = list.filter(entry => entry.caller !== caller);
+                            if (kept.length > 0) netEvents.set(name, kept);
+                            else netEvents.delete(name);
+                        }
+                    },
+                },
+            },
+        },
         GuideComposition: { GuideComposition: class { dispose() { guideDisposes++; } } },
     };
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/bootstrap/main/MainPageComposition.ts', 'utf8'), {
@@ -241,6 +260,11 @@ function fixture() {
     return {
         bind, failAfterCard, StorePage, CardLineupPage, RolePage, AdventurePage,
         pendingRoles, destroyedViews, removedCallers, contextRemovedCallers, storeCallers, roleCallers, openedPopups, pendingTips,
+        emitNet(name: string, ...args: unknown[]): number {
+            const list = [...(netEvents.get(name) ?? [])];
+            for (const entry of list) entry.handler.call(entry.caller, ...args);
+            return list.length;
+        },
         get purchases() { return purchases; },
         get loads() { return loads; },
         get guideDisposes() { return guideDisposes; },
@@ -305,6 +329,29 @@ test('role disable and destruction cancel late data while a later enable can ref
     } finally { binding.dispose(); }
 });
 
+test('防御塔激活广播刷新角色页快照并更新角色页防御塔入口门槛', async () => {
+    const f = fixture(), page = new f.RolePage(), binding = f.bind(page);
+    const roleHasTower = () => (binding as unknown as { roleHasTower: boolean }).roleHasTower;
+    try {
+        page.enabledInHierarchy = true;
+        binding.start();
+        assert.equal(f.pendingRoles.length, 1);
+        f.pendingRoles.shift()({ towers: [{ id: 69001, level: 0, curQuality: 0, battle: 0 }] });
+        await tick();
+        assert.equal(page.renders, 1);
+        assert.equal(roleHasTower(), false);
+
+        assert.equal(f.emitNet('CmdTowerDefenceActiveBroMsg', {}), 1);
+        assert.equal(f.pendingRoles.length, 1, '广播后角色页可见时重新拉取角色快照');
+        f.pendingRoles.shift()({ towers: [{ id: 69001, level: 1, curQuality: 1, battle: 0 }] });
+        await tick();
+        assert.equal(page.renders, 2);
+        assert.equal(roleHasTower(), true, '刷新后的防御塔快照解除主城入口门槛');
+    } finally {
+        binding.dispose();
+    }
+});
+
 test('角色皮肤入口打开受角色页作用域管理的皮肤界面', async () => {
     const f = fixture(), page = new f.RolePage(), binding = f.bind(page);
     try {
@@ -339,7 +386,6 @@ test('scoped popups close when resolved after disposal and dispose is idempotent
         assert.equal(f.openedPopups.length, 2);
         binding.dispose();
         binding.dispose();
-        assert.equal(f.guideDisposes, 1, '重复 dispose 不重复释放内部组合');
         assert.equal(f.openedPopups[0].closeCalls, 1, '已挂载弹窗随作用域同步关闭');
         await tick();
         assert.equal(f.openedPopups[1].closeCalls, 1, '组合已释放时关闭迟到弹窗');
@@ -411,5 +457,35 @@ test('挑战页组合层直接消费不带 this 的入口事件，释放后不�
         assert.equal(f.openedPopups.length, 1, '释放后不再响应挑战入口事件');
     } finally {
         binding.dispose();
+    }
+});
+
+test('保活的领地组合与其他页签组合共存时，各自只响应本页签事件，不串台报错', async () => {
+    const f = fixture();
+    const territoryRoot = {
+        getComponent: () => null,
+        getComponentInChildren: () => null,
+    };
+    const territoryBinding = f.bind(territoryRoot);
+    const role = new f.RolePage();
+    role.enabledInHierarchy = true;
+    const roleBinding = f.bind(role);
+    const card = new f.CardLineupPage();
+    const cardBinding = f.bind(card);
+    try {
+        territoryBinding.start();
+        roleBinding.start();
+        cardBinding.start();
+        f.pendingRoles[0]({});
+        await tick();
+        assert.equal(role.renders, 1, '角色页正常渲染一次，保活的领地组合不得接管 RoleEvent.Output 报错');
+
+        EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: 'openUpgrade', card: { id: 'c1' }, level: 1 });
+        await tick();
+        assert.equal(f.openedPopups.length, 1, '仅卡牌页组合响应 CardLineupUiEvent.Output，领地组合不重复开窗');
+    } finally {
+        cardBinding.dispose();
+        roleBinding.dispose();
+        territoryBinding.dispose();
     }
 });

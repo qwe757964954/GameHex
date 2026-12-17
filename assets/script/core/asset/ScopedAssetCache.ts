@@ -1,12 +1,17 @@
-import type { AssetLoadOptions, AssetService, AssetType } from './AssetService';
+import {
+    AssetPriority, createAssetLoadBatch,
+    type AssetLoadOptions, type AssetService, type AssetType,
+    type IResourceLoadBatch, type IResourceLoadBatchOptions, type IResourceLoadRequest,
+} from './AssetService';
 import { ResourceScope } from './ResourceScope';
 import { bundleForPath, RESOURCES_BUNDLE } from './BundleCatalog';
-import { ResourceLoadQueue } from './ResourceLoadQueue';
+import { ResourceLoadCancelledError, ResourceLoadQueue } from './ResourceLoadQueue';
 
 export interface IScopedAssetCacheOptions {
     readonly maxEntries: number;
     readonly idleMs: number;
     readonly maxConcurrentLoads?: number;
+    readonly leaseWarnMs?: number;
 }
 
 interface IAssetCacheEntry {
@@ -17,13 +22,14 @@ interface IAssetCacheEntry {
     users: number;
     priority: number;
     lastUsed: number;
+    leaseStartedAt: number;
+    leaseOwner: string;
+    leaseWarned: boolean;
     retired: boolean;
 }
 
-/** 只复用资产请求；调用方租约与缓存保留期共同决定底层作用域的寿命。 */
 export class ScopedAssetCache implements AssetService {
     private readonly entries: IAssetCacheEntry[] = [];
-    /** cache key → 构造器 → 条目；命中不再线性扫描 `entries`。*/
     private readonly entriesByKey = new Map<string, Map<unknown, IAssetCacheEntry>>();
     private hits = 0;
     private misses = 0;
@@ -39,7 +45,14 @@ export class ScopedAssetCache implements AssetService {
             && (!Number.isSafeInteger(options.maxConcurrentLoads) || options.maxConcurrentLoads < 1)) {
             throw new Error('无效的资源加载并发预算');
         }
-        this.loadQueue = options.maxConcurrentLoads === undefined ? null : new ResourceLoadQueue(options.maxConcurrentLoads);
+        if (options.leaseWarnMs !== undefined && (!Number.isSafeInteger(options.leaseWarnMs) || options.leaseWarnMs < 1)) {
+            throw new Error('无效的资源租约告警阈值');
+        }
+        this.loadQueue = options.maxConcurrentLoads === undefined ? null
+            : new ResourceLoadQueue(options.maxConcurrentLoads, {
+                reservedForegroundLoads: options.maxConcurrentLoads > 1 ? 1 : 0,
+                foregroundPriority: AssetPriority.Foreground,
+            });
     }
 
     get stats(): { readonly entries: number; readonly hits: number; readonly misses: number } {
@@ -54,7 +67,11 @@ export class ScopedAssetCache implements AssetService {
         return this.acquire('directory', path, type, options, (scope, priority) => this.delegate.loadDir(path, type, Object.assign({}, options, { scope, priority })));
     }
 
-    /** 后台只填充空位；已有前台缓存不因预热被淘汰。 */
+    loadBatch<T>(requests: readonly IResourceLoadRequest<T>[], options: IResourceLoadBatchOptions): IResourceLoadBatch<T> {
+        return createAssetLoadBatch(requests, options,
+            (request, scope) => this.load(request.path, request.type, Object.assign({}, request.options, { scope })));
+    }
+
     async warm<T>(path: string, type: AssetType<T>, options: AssetLoadOptions): Promise<boolean> {
         if (!options.scope || options.scope.disposed) return false;
         this.prune();
@@ -65,21 +82,33 @@ export class ScopedAssetCache implements AssetService {
         return true;
     }
 
-    has<T>(path: string, type: AssetType<T>, options?: AssetLoadOptions): Promise<boolean> {
+    has<T>(path: string, type: AssetType<T>, options: AssetLoadOptions = {}): Promise<boolean> {
+        if (options.scope?.disposed) return Promise.reject(new ResourceLoadCancelledError());
         return this.delegate.has(path, type, options);
     }
 
-    preload(path: string, options?: AssetLoadOptions): Promise<void> {
+    preload(path: string, options: AssetLoadOptions = {}): Promise<void> {
+        if (options.scope?.disposed) return Promise.resolve();
         return this.delegate.preload?.(path, options) ?? Promise.resolve();
     }
 
     prune(): void {
         const now = this.now();
-        // 倒序遍历就地删除：不复制 `entries.slice()`，每帧预热/加载路径少一条临时数组。
         for (let index = this.entries.length - 1; index >= 0; index -= 1) {
             const entry = this.entries[index];
-            if (entry.users === 0 && now - entry.lastUsed >= this.options.idleMs) this.retire(entry);
+            if (entry.users === 0 && now - entry.lastUsed >= this.options.idleMs) {
+                this.retire(entry);
+                continue;
+            }
+            this.warnLongLease(entry, now);
         }
+    }
+
+    private warnLongLease(entry: IAssetCacheEntry, now: number): void {
+        const limit = this.options.leaseWarnMs;
+        if (limit === undefined || entry.users === 0 || entry.leaseWarned || now - entry.leaseStartedAt < limit) return;
+        entry.leaseWarned = true;
+        console.warn(`[ScopedAssetCache] 资源租约持有超过 ${limit}ms 未释放：${entry.key.replace(/\u0000/g, ' | ')}（持有方 ${entry.leaseOwner}）`);
     }
 
     clear(): void {
@@ -89,14 +118,13 @@ export class ScopedAssetCache implements AssetService {
     private acquire<T>(kind: string, path: string, type: unknown, options: AssetLoadOptions,
         load: (scope: ResourceScope | undefined, priority: number) => Promise<T>): Promise<T> {
         const caller = options.scope;
-        if (caller?.disposed) return Promise.reject(new Error('资源加载已取消'));
-        if (options.cache === false) return Promise.resolve().then(() => this.dispatch(caller, load, () => options.priority ?? 0));
-        // 无作用域的调用没有释放租约的时机，保持原端口语义，不替它永久保留。
-        if (!caller) return this.dispatch(undefined, load, () => options.priority ?? 0);
+        if (caller?.disposed) return Promise.reject(new ResourceLoadCancelledError());
+        if (options.cache === false) return Promise.resolve().then(() => this.dispatch(caller, load, () => options.priority ?? AssetPriority.Foreground));
+        if (!caller) return this.dispatch(undefined, load, () => options.priority ?? AssetPriority.Foreground);
         this.prune();
         const key = this.cacheKey(kind, path, options);
         let entry = this.entriesByKey.get(key)?.get(type);
-        if (entry) { this.hits++; entry.priority = Math.max(entry.priority, options.priority ?? 0); }
+        if (entry) { this.hits++; entry.priority = Math.max(entry.priority, options.priority ?? AssetPriority.Foreground); }
         else {
             this.misses++;
             if (this.entries.length >= this.options.maxEntries) {
@@ -106,11 +134,14 @@ export class ScopedAssetCache implements AssetService {
                     if (!idle || item.lastUsed < idle.lastUsed) idle = item;
                 }
                 if (idle) this.retire(idle);
-                else return Promise.resolve().then(() => this.dispatch(caller, load, () => options.priority ?? 0));
+                else return Promise.resolve().then(() => this.dispatch(caller, load, () => options.priority ?? AssetPriority.Foreground));
             }
             const scope = new ResourceScope(`asset-cache:${path}`);
-            const created: IAssetCacheEntry = { key, type, scope, task: Promise.resolve(), users: 0, priority: options.priority ?? 0, lastUsed: this.now(), retired: false };
-            // 先发布条目，再派发底层操作；重复调用始终接管同一个 Promise。
+            const created: IAssetCacheEntry = {
+                key, type, scope, task: Promise.resolve(), users: 0,
+                priority: options.priority ?? AssetPriority.Foreground, lastUsed: this.now(),
+                leaseStartedAt: 0, leaseOwner: '', leaseWarned: false, retired: false,
+            };
             this.entries.push(created);
             this.indexEntry(created);
             created.task = Promise.resolve().then(() => this.dispatch(scope, load, () => created.priority, () => created.users > 0)).catch(error => {
@@ -121,21 +152,29 @@ export class ScopedAssetCache implements AssetService {
             entry = created;
         }
         const leased = entry;
+        const wasIdle = leased.users === 0;
         leased.users++;
+        if (wasIdle) {
+            leased.leaseStartedAt = this.now();
+            leased.leaseOwner = caller.name;
+            leased.leaseWarned = false;
+        }
         caller.defer(() => {
             leased.users--;
             leased.lastUsed = this.now();
+            if (leased.users === 0) {
+                leased.leaseStartedAt = 0;
+                leased.leaseWarned = false;
+            }
             if (leased.retired && leased.users === 0) leased.scope.dispose();
         });
         return leased.task.then(value => {
-            if (caller.disposed) throw new Error('资源加载已取消');
-            // key + 构造器 + asset/directory 在本类边界保证返回类型对应。
+            if (caller.disposed) throw new ResourceLoadCancelledError();
             return value as T;
         });
     }
 
     private cacheKey(kind: string, path: string, options: AssetLoadOptions): string {
-        // 内部缓存键只用于查表：避免每次 acquire 都 JSON.stringify 一条三元素数组。
         return `${kind}\u0000${options.bundle ?? bundleForPath(path) ?? RESOURCES_BUNDLE}\u0000${path}`;
     }
 
@@ -162,6 +201,7 @@ export class ScopedAssetCache implements AssetService {
 
     private dispatch<T>(scope: ResourceScope | undefined, load: (scope: ResourceScope | undefined, priority: number) => Promise<T>,
         priority: () => number, hasUsers?: () => boolean): Promise<T> {
+        if (scope?.disposed || (hasUsers && !hasUsers())) return Promise.reject(new ResourceLoadCancelledError());
         if (!this.loadQueue) return load(scope, priority());
         return this.loadQueue.run(() => load(scope, priority()), scope, priority, hasUsers);
     }

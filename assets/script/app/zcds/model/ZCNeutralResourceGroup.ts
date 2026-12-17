@@ -1,37 +1,17 @@
-/**
- * 中立资源组合表（neutralResourceGroup）：地图点位仅配置 groupId，
- * 开局按 weight（万分比）抽取单个资源项并记录到快照，领取时按 resourceType 与 param 发放。
- */
 import { ZCCardType, type ZCDeckCard } from './ZCCombatCatalog';
 import { ZC_RUNTIME_CONFIG } from './ZCRuntimeConfigStore';
 import { ZCNeutralResourceType } from '../../generated/refGen/ZCConfigEnums';
 
-// 取值真源是 neutralResourceGroup.resourceType（登记单 tools/config/config_enums.json）。
 export { ZCNeutralResourceType };
 
-/**
- * 资源类型 = neutralResourceGroup.resourceType 的同值常量。
- * 1 宝箱（金币数） 2 金矿（{resId}） 3 兵团（{resId, value}） 4 神器充能（点数）
- * 5 兵营（{resId}） 6 战斗 Buff（{resId}，J 表光环 key） 7 强化门（{gateIds}）
- * 8 衍生地块（{damageRate, speed}） 9 传送门（{range, uses, cooldownSeconds}） 10 号角（{}）
- * 11 野怪（{resId, wakeRange, reviveRate}）
- * 12 防御塔位（{towerId, gold?, unlockSeconds?} 或 {empty: true, gold?, unlockSeconds?}）
- */
-
-/** `resourceType` 的合法值集合；数字枚举的 `Object.values` 含反向名称，按 number 过滤。*/
 const ZC_NEUTRAL_RESOURCE_TYPE_SET: ReadonlySet<number> = new Set(
     Object.values<unknown>(ZCNeutralResourceType).filter((value): value is number => typeof value === 'number'),
 );
 
-/** 集合判定而非区间：资源类型增减时自动跟随，不在编译处同步上界。*/
 function isZCNeutralResourceType(value: unknown): value is ZCNeutralResourceType {
     return typeof value === 'number' && ZC_NEUTRAL_RESOURCE_TYPE_SET.has(value);
 }
 
-/**
- * 格子上的表现键（不是业务类型）。resourceType 决定发什么，这个键决定画什么：
- * type=1 可能画金币也可能画宝箱，取决于表里的 icon 列。视图只认这个键。
-*/
 export enum ZCNeutralResourceVisual {
     Gold = 'gold',
     Mine = 'mine',
@@ -48,52 +28,48 @@ export enum ZCNeutralResourceVisual {
     Tower = 'tower',
 }
 
-/** 表里 `icon` 列允许的静态图键（其它值视为没配图，走类型默认）。*/
 const ZC_NEUTRAL_ICON_KEYS: ReadonlySet<string> = new Set<string>([
     ZCNeutralResourceVisual.Gold,
     ZCNeutralResourceVisual.Mine,
     ZCNeutralResourceVisual.Chest,
 ]);
 
-/** 一个资源项 = 表里的一行（同组多行组成一个抽取池）。*/
 export interface IZCNeutralResourceItem {
     readonly feature?: IZCNeutralFeatureConfig;
-    /** 资源项 id（表 `id` 列）；全局唯一，快照里存的就是它。*/
+
     readonly id: number;
     readonly groupId: number;
     readonly groupName: string;
     readonly resourceType: ZCNeutralResourceType;
-    /** 组内抽取权重（万分比）；`0` = 不参与抽取。*/
+
     readonly weight: number;
-    /** `resourceType=1` 时的金币数。*/
+
     readonly gold: number;
-    /** `resourceType=4` 时的充能点数。*/
+
     readonly artifactCharge: number;
-    /** `resourceType=2/3/5` 引用的卡牌 id（`pvpCard.id`）。*/
+
     readonly cardId: string | null;
-    /** `resourceType=3` 直接产出的兵数。*/
+
     readonly unitCount: number;
-    /** `resourceType=6` 引用的 J 表光环 buff key。*/
+
     readonly buffKey: string | null;
-    /** 格子上画什么。*/
+
     readonly territoryIcon?: string;
     readonly visual: ZCNeutralResourceVisual;
-    /** 塔位抽到空项时没有塔 ID。 */
+
     readonly towerId?: number;
-    /** 塔位建塔所需对局金币。 */
+
     readonly towerCost?: number;
-    /** 塔位解锁所需对局时间（秒）。 */
+
     readonly unlockSeconds?: number;
 }
 
-/** 一个组合 = 同一 `groupId` 的若干资源项。*/
 export interface IZCNeutralResourceGroup {
     readonly groupId: number;
     readonly name: string;
     readonly items: readonly IZCNeutralResourceItem[];
 }
 
-/** 编译后的全量组合目录：支持按 groupId 查组合以及按 itemId 直查。*/
 export interface IZCNeutralResourceCatalog {
     readonly groups: ReadonlyMap<number, IZCNeutralResourceGroup>;
     readonly items: ReadonlyMap<number, IZCNeutralResourceItem>;
@@ -101,10 +77,6 @@ export interface IZCNeutralResourceCatalog {
 
 const EMPTY_CATALOG: IZCNeutralResourceCatalog = { groups: new Map(), items: new Map() };
 
-/**
- * 将配置表原始行编译为组合目录并做形状校验。cards 用于引用与类型校验，
- * towerIds 传入时校验塔位引用。
- */
 export function compileZCNeutralResourceCatalog(
     rows: readonly Record<string, unknown>[],
     cards: ReadonlyMap<string, ZCDeckCard>,
@@ -173,7 +145,6 @@ export function compileZCNeutralResourceCatalog(
     return { groups, items };
 }
 
-/** 当前目录（用例断言用，业务代码请用下面的窄接口）。*/
 export function getZCNeutralResourceCatalog(): IZCNeutralResourceCatalog {
     return ZC_RUNTIME_CONFIG.snapshot.neutralResources ?? EMPTY_CATALOG;
 }
@@ -216,7 +187,6 @@ function parseTowerResource(
     return { towerId: id, ...extra };
 }
 
-/** 表现键：除宝箱与金矿读取 `icon` 外，其余类型均由业务类型固定映射。*/
 function neutralVisualOf(
     resourceType: ZCNeutralResourceType,
     icon: string | null,
@@ -277,7 +247,7 @@ export interface IZCNeutralFeatureConfig {
 }
 
 function parseMonsterTerritoryIcon(value: unknown, where: string): string {
-    // Cocos Creator 3.8.8 的 Android V8 无法解析 Unicode 属性转义。
+
     if (typeof value !== 'string' || !/^[A-Za-z0-9\u4e00-\u9fff_-]+$/.test(value)) {
         throw new Error(`${where}.icon 地表资源名无效`);
     }
@@ -376,7 +346,6 @@ const NO_PARAM: IZCParsedSpec = {
     gold: 0, artifactCharge: 0, cardId: null, unitCount: 0, buffKey: null,
 };
 
-/** 数字参数（宝箱金币 / 充能点数）：正整数，允许 0 表示「只占位、不发」。*/
 function nonNegativeInt(value: unknown, where: string): number {
     if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
         throw new Error(`${where} 必须是非负整数：${String(value)}`);
@@ -384,7 +353,6 @@ function nonNegativeInt(value: unknown, where: string): number {
     return value;
 }
 
-/** 对象参数：只认 `resId`（可带 `value`），拒绝数组与多余字段。*/
 function parseParamObject(param: unknown, where: string, allowValue: boolean): { resId: string; value: number } {
     if (!param || typeof param !== 'object' || Array.isArray(param)) {
         throw new Error(`${where} 必须是 {"resId":"…"} 形式的对象`);
@@ -446,10 +414,6 @@ function parseZCNeutralResourceSpec(
     }
 }
 
-/**
- * 引用的卡牌必须存在且类型对得上：「兵团」（type=3）与「野怪」（type=11）必须引用兵营/怪物卡（type=2）
- * 而不是建筑卡，它们需要 unitId 才能产兵或创建野怪；金矿、兵营各自引用同级建筑卡。
- */
 function requireCard(
     resId: string,
     expected: ZCCardType,
@@ -468,28 +432,20 @@ function requireCard(
     return resId;
 }
 
-/** 取组合；未知 groupId 返回 null（地图配错时由编辑器侧拦，运行时不当成崩溃）。*/
 export function neutralResourceGroupOf(groupId: number | null | undefined): IZCNeutralResourceGroup | null {
     if (!Number.isInteger(groupId)) return null;
     return getZCNeutralResourceCatalog().groups.get(groupId as number) ?? null;
 }
 
-/** 取资源项；`null` / 未知 id 返回 null（调用侧不必判空两层）。*/
 export function neutralResourceItemOf(itemId: number | null | undefined): IZCNeutralResourceItem | null {
     if (!Number.isInteger(itemId)) return null;
     return getZCNeutralResourceCatalog().items.get(itemId as number) ?? null;
 }
 
-/** 表现键；未知 id 返回 null（视图据此不画图标）。*/
 export function neutralResourceVisualOf(itemId: number | null | undefined): ZCNeutralResourceVisual | null {
     return neutralResourceItemOf(itemId)?.visual ?? null;
 }
 
-/**
- * 组内按 weight（万分比）抽一个资源项。全部权重为 0（草稿组合）返回 null，
- * 该点位本局不出资源 —— 不是错误，别当「抽到了空」去发奖。
- * 权重合计不等于 10000 时按实际合计归一，不抛错。
- */
 export function drawZCNeutralResourceItem(
     groupId: number | null | undefined,
     random: () => number,
@@ -500,8 +456,7 @@ export function drawZCNeutralResourceItem(
     const pool = group.items.filter(item => item.weight > 0 && (item.resourceType !== ZCNeutralResourceType.Tower
         || item.towerId === undefined || towerIds === undefined || towerIds.has(item.towerId)));
     if (!pool.length) return null;
-    // 单项也要消耗一次随机数：整局的随机序列是共享的，这里少抽一次会让后面的
-    // 地块类型 / 抽卡序列整体偏移（对局表现会跟改版前不一致，且固定 seed 的用例会莫名变红）。
+
     const total = pool.reduce((sum, item) => sum + item.weight, 0);
     let cursor = clampZCNeutralRandom(random) * total;
     for (const item of pool) {
@@ -511,10 +466,6 @@ export function drawZCNeutralResourceItem(
     return pool[pool.length - 1];
 }
 
-/**
- * 塔位只用首行识别资源类型并显示通用图标，具体塔型在正式开局时抽取。
- * 普通资源预览取权重最高项（并列取靠前），全 0 权重回退首行。
- */
 export function previewZCNeutralResourceItem(groupId: number | null | undefined): IZCNeutralResourceItem | null {
     const group = neutralResourceGroupOf(groupId);
     if (!group) return null;
@@ -527,17 +478,14 @@ export function previewZCNeutralResourceItem(groupId: number | null | undefined)
     return best ?? group.items[0] ?? null;
 }
 
-/** 塔位组由客户端地图提供，普通资源组合仍可由后端冻结。 */
 export function isZCTowerResourceGroup(groupId: number): boolean {
     return neutralResourceGroupOf(groupId)?.items[0]?.resourceType === ZCNeutralResourceType.Tower;
 }
 
-/** 该资源项领取后要盖一座建筑（金矿 / 兵营）；其余类型只发资源。*/
 export function isZCNeutralResourceBuilding(item: IZCNeutralResourceItem | null | undefined): boolean {
     return item?.resourceType === ZCNeutralResourceType.Mine || item?.resourceType === ZCNeutralResourceType.Barracks;
 }
 
-/** 格上当前是否驻守着尚未被击败/归属的觉醒中立野怪。*/
 export function isZCAwakeMonster(
     hex: Readonly<{ neutralResourceId?: number; hp: number; neutralFeature?: Readonly<{ awake?: boolean; claimed?: boolean }> }>,
 ): boolean {
@@ -545,7 +493,6 @@ export function isZCAwakeMonster(
         && hex.neutralFeature?.awake === true && !hex.neutralFeature.claimed && hex.hp > 0;
 }
 
-/** 抽签用随机数：[0,1) 夹紧，避免 `random()` 返回 1 时游标落在末项之外。*/
 function clampZCNeutralRandom(random: () => number): number {
     const value = random();
     return Number.isFinite(value) ? Math.max(0, Math.min(0.999999999999, value)) : 0;

@@ -63,12 +63,15 @@ export function territoryRescueBubbleWidth(textWidth: number): number {
  * ① 表里配了文案（空串 = 这一格不要气泡，只播台词）；
  * ② **这一格已经露出来了**（`revealedCells`）—— 还没揭示的格压在云底下，
  *    在上面飘一句「救救我」就是提前泄底（用户 12-08：「关卡 1-1 还没有通过，救救我的提示就展示了」：
- *    387 的前置就是 1-1 那格 327，没通 ⇒ 387 还在云里 ⇒ 不该喊）；
- * ③ **这一格已经翻开**（花银币激活了巡逻野怪，`isCellUnlocked || isOwned`）——
- *    与 `buildTerritoryMonsterPatrols` 同一句判据：**野怪出现的那一拍气泡才出现**。
- *    披露（②）只是「云散了」，箱子还锁着、野怪还没上场的时候喊救命，玩家点上去只会
- *    看到一张解锁报价（用户 2026-12-08：「救救我的气泡提前展示了，应该是消耗了银币
- *    激活巡逻野怪后同步展示」）；
+ *    387 的前置就是 1-1 那格 327，没通 ⇒ 387 还在云里 ⇒ 不该喊；12-14 承载格迁到 267、
+ *    12-15 曾迁到 246，晚间按用户裁决迁回 267，判据不变）；
+ * ③ **这一格已经翻开**（花银币激活了巡逻野怪，`isCellUnlocked || isOwned`）**或者仍在预告披露期**
+ *    （`previewCells`）。2026-12-14 第 207 批按用户口径放宽：
+ *    *「1001 巡逻野怪宝箱预告优化，提前披露出 宝箱 icon 和救救我的对话气泡」* ——
+ *    披露那拍（第 1 章 = 进入游戏即披露，`previewId 9`，与关卡 1-1 同拍）箱子就立起来喊人，别等花银币。
+ *    与 12-08 那批的差别要说清楚：那时反对的是「云上就喊」+「锁着却在喊、点开是报价」；
+ *    现在 ① 有 `revealedCells` 闸（云散了才喊）② 锁态本身有锁标 + 「还差几格」条件气泡，
+ *    两句交替说清「里面有人 / 还差多少格」，提前喊是引导钩子而不是误导。
  * ④ 片区**还没通过** —— 救完就不喊了（与 `buildTerritoryChestRescueHeroes` 互为补集）；
  * ⑤ 只认救援表，不是「所有巡逻宝箱」：同组另外三格必须保持安静
  *    （用户 12-07 的错象就是四格宝箱一起变成特殊格）。
@@ -89,6 +92,8 @@ export function buildTerritoryChestRescueBubbles(
         isOwned(cellId: number): boolean;
     },
     revealedCells?: readonly number[] | null,
+    /** 预告披露的格（`previewCells`）：披露期也算「该喊」，见判据 ③。 */
+    previewCells?: readonly number[] | null,
 ): readonly ITerritoryChestRescueBubble[] {
     if (!rules || rules.size === 0) return [];
     if (!revealedCells || revealedCells.length === 0) return [];
@@ -97,7 +102,8 @@ export function buildTerritoryChestRescueBubbles(
         const text = typeof rule.bubbleText === 'string' ? rule.bubbleText.trim() : '';
         if (!text) continue;
         if (!revealedCells.includes(cellId)) continue;
-        if (!progress.isCellUnlocked(cellId) && !progress.isOwned(cellId)) continue;
+        const previewed = !!previewCells && previewCells.includes(cellId);
+        if (!previewed && !progress.isCellUnlocked(cellId) && !progress.isOwned(cellId)) continue;
         if (progress.isAreaPassed(cellId)) continue;
         bubbles.push(Object.freeze({ cellId, text }));
     }

@@ -148,7 +148,7 @@ test('纯展示区不伸手指：锚点 hideHand → 焦点目标 → 视图只�
     assert.match(read(COMPOSITION), /hideHand: anchor\.hideHand \|\| undefined,/, '组合层要把标记透传给视图');
     const view = read(VIEW);
     assert.match(view, /this\.focusHandHidden = target\?\.hideHand === true;/);
-    assert.match(view, /this\.focusHand\.active = visible && !this\.focusHandHidden;/,
+    assert.match(view, /this\.focusHand\.active = hintVisible && !this\.focusHandHidden;/,
         '手指显隐必须并上「不要手指」这一档（只关光圈会把「看这里」也一起关掉）');
     assert.match(read(PANEL), /this\.attachGuideAnchor\(this\.guardRoot, TERRITORY_CHEST_RESCUE_FOCUS\.guards, \{ hideHand: true \}\);/,
         '守护怪锚点要挂 hideHand');

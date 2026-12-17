@@ -2,13 +2,14 @@
  * 预告格上的卡牌形象（2026-12-10 第 185 批）。
  *
  * 需求：*「新增 bonus 类型地块 332 / 249：前置格子激活后展示，格上放对应的卡牌形象
- * （水手菇 68011 / 分裂菇 68014）并播待机动作；激活后获得对应卡牌碎片 10 个」*。
+ * （2026-12-17 奖励与模型对换后：332 = 分裂菇 68014 / 249 = 水手菇 68011）并播待机动作；
+ * 激活后获得对应卡牌碎片 10 个」*。
  *
  * | # | 钉什么 | 为什么 |
  * | :-- | :-- | :-- |
  * | ① 数据 | 只认「地块类型 + `previewCardId > 0` + 已披露」的行，同格只站一张 | 整关披露没有「每格站谁」；云外面的格站人就成鬼影 |
- * | ② 配表 | 332 → 68011、249 → 68014，且挂在第 2 关之后 | 表是唯一真源，改错一行整格不站人 |
- * | ③ 地图 | 332 / 249 是 `fixedResource` + `rewardId` 3002 / 3001 | 碎片走现成的固定资源奖励链路（服务端按 rewardId 发奖） |
+ * | ② 配表 | 332 → 68014、249 → 68011，且挂在第 2 关之后 | 表是唯一真源，改错一行整格不站人 |
+ * | ③ 地图 | 332 / 249 是 `fixedResource` + `rewardId` 3002 / 3001 | 碎片走现成的固定资源奖励链路（服务端按 rewardId 发奖；3001=水手菇碎片、3002=分裂菇碎片，与站上的卡牌一一对应） |
  * | ④ 接线 | 视图状态 → 页面装配 → 视图（偏移 0）→ 预载 | 缺一环就是「配了卡牌、地图上没有」 |
  * | ⑤ 跨章 | 闸是 `previewCells` 而不是 `revealedCells`；第 2/3/4/6/7 章算出空集 | 格子号跨章复用，用 `revealedCells` 会让卡牌站到别的章的同名格（§177） |
  */
@@ -70,11 +71,11 @@ test('同一格被两行预告指向时只站一张（脏配置不许叠两只�
 
 // ── ② 配表 ─────────────────────────────────────────────
 
-test('332 站水手菇 68011、249 站分裂菇 68014，且都等第 2 关通关', () => {
+test('332 站分裂菇 68014、249 站水手菇 68011，且都等第 2 关通关', () => {
     const rules = readRules();
     const second = rules.find((item) => item.type === TERRITORY_PREVIEW_TYPE.Level && item.target === 10002);
     assert.ok(second, '表里没有 10002 的预告行（卡牌格靠它当前置锚点）');
-    const expected: Record<number, number> = { 332: 68011, 249: 68014 };
+    const expected: Record<number, number> = { 332: 68014, 249: 68011 };
     for (const [cell, cardId] of Object.entries(expected)) {
         const row = rules.find((item) => item.target === Number(cell));
         assert.ok(row, `格子 ${cell} 没有预告行`);
@@ -129,7 +130,11 @@ test('视图状态发出 → 页面装配 → 视图建骨架 → 预载：四�
     const view = readFileSync(MAP_VIEW_SOURCE, 'utf8');
     assert.match(view, /this\.bonusCardView \?\?= new TerritoryChestRescueHeroView\(\s*this\.stationIconLayer, 0,?\s*\)/,
         '复用主角骨架视图，横向偏移必须是 0（站格心，不是站箱子旁边）');
-    assert.match(view, /this\.bonusCardView\.sync\(input\.layout, input\.bonusCards,/);
+    assert.match(view, /this\.bonusCardView\.sync\(input\.layout, (?:input\.bonusCards|standingCards),/);
+    // 2026-12-16 恢复「不展示宝箱，只展示模型」：卡牌形象从披露起就站格心，不再按 `owned` 闸
+    // 等到领奖后（否则未领奖时既无宝箱、也无模型，格上一片空）。
+    assert.doesNotMatch(view, /card\) => input\.stationStates\?\.get\(card\.cellId\)\?\.owned === true/,
+        '卡牌形象不得再按「这一格已领奖」筛掉 —— 那会把模型藏到领奖之后');
     assert.match(readFileSync(LOADER_SOURCE, 'utf8'), /const previewRules = campaign\.previewRules;/,
         '预载要把 previewCardId 并进 pvpCard 那一批，否则视图拿不到 prefab');
 });

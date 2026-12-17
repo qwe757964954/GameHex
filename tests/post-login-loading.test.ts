@@ -6,6 +6,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
+import { AssetPriority } from '../assets/script/core/asset/AssetService';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
 import type { AudioMgr } from '../assets/script/framework/audio/AudioMgr';
@@ -53,6 +54,9 @@ function loadPostLogin(options: { startRatio?: number; saved?: string; load?: ()
             if (name.endsWith('/EventMgr')) return { EventMgr };
             if (name.endsWith('/MainLoadingEvents')) return require('../assets/script/app/main/MainLoadingEvents');
             if (name.endsWith('/MainTabHost') || name.endsWith('/MainTabsComposition')) return {};
+            if (name.endsWith('/GuideGateway')) return { resetGuideSessionSync() {} };
+            if (name.endsWith('/GameViewClickService')) return { resetGameViewClickSession() {} };
+            if (name.endsWith('/NewTreasureSession')) return { newTreasureRepository: { resetSession() {} } };
             if (name.endsWith('/TerritoryChapterInfoRepository')) return { TerritoryChapterInfoRepository: { instance: {
                 bindOwner: (...values: string[]) => owners.push(values), refresh: async () => {},
             } } };
@@ -202,32 +206,19 @@ test('会话登录准备只等待配置索引，合并并发 prepare 并释放�
     }).outputText;
     let configCalls = 0;
     let releaseCalls = 0;
-    let redDotReleaseCalls = 0;
-    let rewardItemReleaseCalls = 0;
     const loaded: string[] = [];
     const context = {
-        // 构造函数真实签名是 `(assets, configs, runtimePrecompiler?)`（见
+        // 构造函数真实签名是 `(assets, configs, options?)`（见
         // `AppSessionAssetService.ts`），这里曾按旧的单参 `(configs)` 写死 ⇒ 下面 `new` 传两个实参
         // 被 tsc 判 TS2554「Expected 1 arguments, but got 2」。运行期是 `as` 断言、不受影响，
         // 但类型漂移会让全量 `tsc` 一直挂着一条红，顺手对齐。
-        exports: {} as { AppSessionAssetService: new (assets: any, configs: any, runtimePrecompiler?: any) => any },
+        exports: {} as { AppSessionAssetService: new (assets: any, configs: any, options?: any) => any },
         require: (name: string) => {
             if (name === 'cc') return { Prefab: class {} };
-            if (name.endsWith('/TableNames')) return { PVP_CARD_TABLE: 'pvpCard', PVP_SKILL_TABLE: 'pvpSkill' };
             if (name.endsWith('/ScopedAssetCache')) return { ScopedAssetCache };
-            if (name.endsWith('/ZCGameResourcePlan')) return resourcePlan;
+            if (name === '../../core/asset/AssetService') return { AssetPriority };
             if (name === '../../core/asset/ResourceScope') return { ResourceScope };
-            if (name === '../../core/asset/BundleCatalog') return { BATTLE_BUNDLE: 'battle' };
-            if (name === '../card/CardLineupIcons') return {
-                loadCommonArt: async (asset: string) => { loaded.push(asset); return { asset }; },
-                releaseArtCache: () => { releaseCalls += 1; },
-            };
-            if (name === '../common/RedDotArt') return {
-                releaseRedDotFrames: () => { redDotReleaseCalls += 1; },
-            };
-            if (name === '../common/RewardItemArt') return {
-                releaseRewardItemArt: () => { rewardItemReleaseCalls += 1; },
-            };
+            if (name === '../../core/asset/BundleCatalog') return { BATTLE_BUNDLE: 'battle', bundleForPath: () => undefined };
             throw new Error(`unexpected dependency: ${name}`);
         },
         console, setTimeout, clearTimeout,
@@ -240,6 +231,8 @@ test('会话登录准备只等待配置索引，合并并发 prepare 并释放�
         load: async (path: string) => { loaded.push(path); },
     }, {
         initialize: () => { configCalls += 1; return configReady; },
+    }, {
+        releaseSessionArt: () => { releaseCalls += 1; },
     });
     const progress: number[][] = [];
     const preparation = service.prepare(({ completed, total, ratio }) => progress.push([completed, total, ratio]));
@@ -258,8 +251,6 @@ test('会话登录准备只等待配置索引，合并并发 prepare 并释放�
     service.clear();
     assert.equal(service.ready, false);
     assert.equal(releaseCalls, 1);
-    assert.equal(redDotReleaseCalls, 1);
-    assert.equal(rewardItemReleaseCalls, 1);
 });
 
 test('换号后的首次主城播放使用本账号音乐音量，静音音效不加载', async () => {

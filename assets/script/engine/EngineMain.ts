@@ -2,6 +2,9 @@
 import { view, macro, assetManager, director } from 'cc';
 import * as env from 'cc/env';
 
+/** `cc/env` 声明里没有、但微信小游戏运行时存在的子平台开关。 */
+const envExtra = env as unknown as { readonly WECHAT_GAME_SUB?: boolean };
+
 export type saveType = boolean | string | number;
 
 
@@ -18,33 +21,33 @@ export class EngineMain {
     static readonly os: string = "";
 
     /**pc电脑平台 */
-    static readonly isPC: boolean = (env as any).WINDOWS === true;
+    static readonly isPC: boolean = env.WINDOWS === true;
 
     /**手机平台 */
-    static readonly isMobile: boolean = (env as any).ANDROID || (env as any).IOS;
+    static readonly isMobile: boolean = env.ANDROID || env.IOS;
 
     /**ios系统 */
-    static readonly isIOS: boolean = (env as any).IOS === true;
+    static readonly isIOS: boolean = env.IOS === true;
     /**android系统 */
-    static readonly isAndroid: boolean = (env as any).ANDROID === true;
+    static readonly isAndroid: boolean = env.ANDROID === true;
     /**linux系统 */
-    static readonly isLinux: boolean = (env as any).LINUX === true;
+    static readonly isLinux: boolean = env.LINUX === true;
     /**windos系统 */
-    static readonly isWindows: boolean = (env as any).WINDOWS === true;
+    static readonly isWindows: boolean = env.WINDOWS === true;
     /**是否是app版本 */
-    static readonly isNative: boolean = !((env as any).EDITOR || (env as any).HTML5);
+    static readonly isNative: boolean = !(env.EDITOR || env.HTML5);
     /**浏览器 */
-    static readonly isBrowser: boolean = !!((env as any).HTML5);
+    static readonly isBrowser: boolean = !!(env.HTML5);
 
-    static readonly isMiniGameWeiXin: boolean = !!(env as any).WECHAT;
+    static readonly isMiniGameWeiXin: boolean = !!env.WECHAT;
 
-    static readonly isMiniGameVivo: boolean = !!(env as any).VIVO
+    static readonly isMiniGameVivo: boolean = !!env.VIVO
 
-    static readonly isMiniGameOppo: boolean = !!(env as any).OPPO
+    static readonly isMiniGameOppo: boolean = !!env.OPPO
 
-    static readonly isMiniGameXiaoMi: boolean = !!(env as any).XIAOMI
+    static readonly isMiniGameXiaoMi: boolean = !!env.XIAOMI
 
-    static readonly isMiniGameDouyin: boolean = !!(env as any).BYTEDANCE
+    static readonly isMiniGameDouyin: boolean = !!env.BYTEDANCE
 
     static readonly isMiniGame: boolean = EngineMain.isMiniGameVivo || EngineMain.isMiniGameOppo || EngineMain.isMiniGameXiaoMi || EngineMain.isMiniGameWeiXin || EngineMain.isMiniGameDouyin
 
@@ -95,10 +98,6 @@ export class EngineMain {
 
     init() {
         let eng = EngineMain;
-
-        let safeAreaRect = ({x:0,y:0,width:0,height:0} as any)
-        console.log("getSafeAreaRect")
-        console.log(safeAreaRect)
 
         if (EngineMain.isMiniGame) {
 
@@ -187,8 +186,8 @@ export class EngineMain {
         if (eng.isBrowser) { tlInfo.push("isBrowser") }
         if (eng.isMiniGameWeiXin) { tlInfo.push("wx-mng") }
 
-        if (!!(env as any).WECHAT) { tlInfo.push("wc-g") }
-        if (!!(env as any).WECHAT_GAME_SUB) { tlInfo.push("wc-gs") }
+        if (!!env.WECHAT) { tlInfo.push("wc-g") }
+        if (!!envExtra.WECHAT_GAME_SUB) { tlInfo.push("wc-gs") }
 
         if (macro.CLEANUP_IMAGE_CACHE) { tlInfo.push("CIC") }
 
@@ -292,7 +291,7 @@ export class EngineMain {
             if (this.onClearCache) {
                 this.onClearCache()
             }
-            if (!!((env as any).HTML5) == false) {
+            if (!!(env.HTML5) == false) {
                 assetManager.cacheManager?.clearCache()
             }
         } catch (e) {

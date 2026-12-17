@@ -850,7 +850,8 @@ export class CardUpgradePage extends PopupBase {
         if (slot.isPlayingUnlock(nextSkillId)) return;
         slot.skillId = nextSkillId;
         const unlocked = configured && data.unlocked;
-        const showBadge = unlocked && data.unlockLevel > 0;
+        // 角标数字是技能阶数（`data.tier`），不是解锁等级；未解锁 / 占位格不挂角标。
+        const showBadge = unlocked && data.tier > 0;
         const activeStyle = index === 1;
         slot.namePlate.spriteFrame = activeStyle ? slot.activeNamePlateFrame : slot.normalNamePlateFrame;
         slot.namePlateTransform.setContentSize(activeStyle ? 68 : 72, activeStyle ? 31 : 35);
@@ -872,7 +873,7 @@ export class CardUpgradePage extends PopupBase {
             : `${data.unlockLevel}${texts.detailLevelSuffix}${texts.upgradeUnlock}`;
         slot.nameLabel.color = unlocked ? slot.unlockedColor : this.idleColor;
         if (slot.badgeSprite) slot.badgeSprite.node.active = showBadge;
-        if (slot.badgeLabel) slot.badgeLabel.string = showBadge ? String(data.unlockLevel) : '';
+        if (slot.badgeLabel) slot.badgeLabel.string = showBadge ? String(data.tier) : '';
         // 数据先画成「已解锁」，再让演出把锁重新亮出来播一遍消失（`playUnlock` 会自己把锁打开）。
         //  「刚解锁」有两个来源：本拍刚判定出来的（`pendingSkillUnlock`），以及上一拍被成功
         //  弹窗挡住、现在才放行的（`heldSkillUnlock`）—— 两者都先取出来，再从闸门决定播不播。

@@ -1,6 +1,6 @@
 import { findCatalogCard, type ZCDeckBonuses, type ZCDeckCard, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import { type ZCBuildingCooldownState, type ZCHexState, type ZCSnapshot, type ZCUnitState, ZCBuildingPhase, ZCBuildingType, ZCTileState, ZCUnitBattleState } from '../ZCGameTypes';
+import { type ZCBuildingCooldownState, type ZCHexState, type IZCPendingBarracksSpawn, type ZCSnapshot, type ZCUnitState, ZCBuildingPhase, ZCBuildingType, ZCTileState, ZCUnitBattleState } from '../ZCGameTypes';
 import { ZCOwner } from '../ZCMapConfig';
 import type { ZCPveDefenceConfig, ZCPveDefenceWave } from '../ZCMatchConfig';
 import type { ZCUnitStatPatch } from '../ZCModifierRuntime';
@@ -14,25 +14,90 @@ export interface IZCBarracksSpawn {
     readonly portalHexId?: number;
 }
 
+export const ZC_BARRACKS_SPAWN_RADIUS = 30;
+
+export const ZC_BARRACKS_SPAWN_INTERVAL_SECONDS = 0.25;
+
+export const ZC_BARRACKS_SPAWN_MIN_DISTANCE = 16;
+
+export interface ZCBarracksSpawnPoint {
+    x: number;
+    y: number;
+}
+
+export function zcBarracksSpawnPoints(
+    center: ZCBarracksSpawnPoint,
+    count: number,
+    random: () => number,
+    radius = ZC_BARRACKS_SPAWN_RADIUS,
+    minDistance = ZC_BARRACKS_SPAWN_MIN_DISTANCE,
+): ZCBarracksSpawnPoint[] {
+    const points: ZCBarracksSpawnPoint[] = [];
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    const minDistanceSquared = minDistance * minDistance;
+    const scoreOf = (candidate: ZCBarracksSpawnPoint): number => {
+        let nearest = Number.POSITIVE_INFINITY;
+        for (const point of points) {
+            const dx = candidate.x - point.x;
+            const dy = candidate.y - point.y;
+            nearest = Math.min(nearest, dx * dx + dy * dy);
+        }
+        return nearest;
+    };
+    for (let index = 0; index < Math.max(0, Math.floor(count)); index += 1) {
+        let chosen: ZCBarracksSpawnPoint | null = null;
+        let best: ZCBarracksSpawnPoint | null = null;
+        let bestScore = -1;
+        for (let attempt = 0; attempt < 24; attempt += 1) {
+            const angle = random() * Math.PI * 2;
+            const distance = Math.sqrt(random()) * radius;
+            const candidate = {
+                x: center.x + Math.cos(angle) * distance,
+                y: center.y + Math.sin(angle) * distance,
+            };
+            const score = scoreOf(candidate);
+            if (score >= minDistanceSquared) { chosen = candidate; break; }
+            if (score > bestScore) { best = candidate; bestScore = score; }
+        }
+        if (!chosen) {
+
+            const samples = 72;
+            for (let sample = 0; sample < samples; sample += 1) {
+                const angle = goldenAngle * (sample + index * 3.7);
+                const distance = radius * Math.sqrt((sample + 0.5) / samples);
+                const candidate = {
+                    x: center.x + Math.cos(angle) * distance,
+                    y: center.y + Math.sin(angle) * distance,
+                };
+                const score = scoreOf(candidate);
+                if (score >= minDistanceSquared) { chosen = candidate; break; }
+                if (score > bestScore) { best = candidate; bestScore = score; }
+            }
+        }
+
+        const point = chosen ?? best;
+        if (point) points.push(point);
+    }
+    return points;
+}
+
 export interface ZCEconomyContext extends Pick<IZCModelServices, 'rules' | 'bonuses' | 'unitCount' | 'spawnUnit'> {
     owners: readonly ZCOwner[];
     homeId(owner: ZCOwner): number;
     cardById: ZCCardResolver;
     cycleSeconds(hex: ZCHexState, card: ZCDeckCard): number;
-    /**
-     * 查询金矿每次产金数量（按服务端席位等级读取 mineLevelUp.digGoldNum）；
-     * 缺失等级或配置时回落卡表默认值。
-     */
+
     mineIncomeAmount(owner: ZCOwner, card: ZCDeckCard): number;
     grantGold(owner: ZCOwner, amount: number, hexId: number): void;
     constructionComplete(hex: ZCHexState): void;
     recruitPatch?(owner: ZCOwner, card: ZCDeckCard): Readonly<ZCUnitStatPatch>;
     spawnHex?(hex: ZCHexState): IZCBarracksSpawn;
+    random?: () => number;
+    hexCenter?(hexId: number): { x: number; y: number };
     spawnUnit(owner: ZCOwner, card: ZCDeckCard, tier: number, hexId: number,
-        portalHexId?: number, barracksHexId?: number): void;
+        portalHexId?: number, barracksHexId?: number, spawnPoint?: { x: number; y: number }): void;
 }
 
-/** 建筑建造、周期推进、主城和金矿收入、兵营产兵规则。*/
 export class ZCEconomySystem {
     static tickConstruction(state: ZCSnapshot, dt: number, context: ZCEconomyContext): void {
         for (const hex of state.hexes) {
@@ -48,7 +113,7 @@ export class ZCEconomySystem {
         while (state.incomeClock >= rules.hqIncomeIntervalSeconds) {
             state.incomeClock -= rules.hqIncomeIntervalSeconds;
             for (const owner of context.owners) {
-                // 主城收入先确认主城还在：废墟不再产金币，也不再飘字。
+
                 const homeId = context.homeId(owner);
                 if (!this.isIncomeSource(this.hexById(state, homeId), ZCBuildingType.Hq)) continue;
                 context.grantGold(owner, rules.hqIncomeAmount + context.bonuses(owner).incomeBonus * rules.hqIncomeIntervalSeconds,
@@ -56,7 +121,7 @@ export class ZCEconomySystem {
             }
         }
         for (const mine of state.hexes) {
-            // 与主城同一条闸（`isIncomeSource` = 还是金矿 + 还在运转），废墟金矿不再产出。
+
             if (mine.owner === 'neutral' || !this.isIncomeSource(mine, ZCBuildingType.Mine)) continue;
             const card = mine.cardId ? context.cardById(mine.owner, mine.cardId) : undefined;
             if (!card) continue;
@@ -65,7 +130,7 @@ export class ZCEconomySystem {
             this.advanceCycle(state, key, dt);
             while (state.spawnClocks[key] >= interval) {
                 state.spawnClocks[key] -= interval;
-                // 优先按服务端下发的金矿等级计算产金数量，缺失时回落卡表基础值。
+
                 context.grantGold(mine.owner, context.mineIncomeAmount(mine.owner, card), mine.id);
             }
         }
@@ -83,8 +148,9 @@ export class ZCEconomySystem {
             this.advanceCycle(state, key, dt);
             if (state.spawnClocks[key] < interval) continue;
             state.spawnClocks[key] -= interval;
-            this.spawnBarracksBatch(hex, card, context);
+            this.spawnBarracksBatch(state, hex, card, context);
         }
+        this.flushBarracksSpawns(state, context);
     }
 
     static recruitIntervalSeconds(hex: ZCHexState, card: ZCDeckCard, context: ZCEconomyContext): number {
@@ -96,28 +162,82 @@ export class ZCEconomySystem {
         );
     }
 
-    static spawnFirstBarracksUnit(hex: ZCHexState, context: ZCEconomyContext): void {
+    static spawnFirstBarracksUnit(state: ZCSnapshot, hex: ZCHexState, context: ZCEconomyContext): void {
         if (hex.building !== ZCBuildingType.Barracks || hex.owner === 'neutral' || !hex.cardId || !this.isBuildingOperational(hex)) return;
         const card = context.cardById(hex.owner, hex.cardId) ?? findCatalogCard(hex.cardId);
         if (!card?.unitId) return;
-        this.spawnBarracksBatch(hex, card, context);
+        this.spawnBarracksBatch(state, hex, card, context);
+        this.flushBarracksSpawns(state, context);
     }
 
-    private static spawnBarracksBatch(hex: ZCHexState, card: ZCDeckCard, context: ZCEconomyContext): void {
+    static flushBarracksSpawns(state: ZCSnapshot, context: ZCEconomyContext): void {
+        const pending = state.pendingBarracksSpawns;
+        if (!pending || !pending.length) return;
+        const now = state.elapsedSeconds;
+        let write = 0;
+        for (let read = 0; read < pending.length; read += 1) {
+            const entry = pending[read];
+            if (entry.spawnAtSeconds > now + 1e-9) {
+                if (write !== read) pending[write] = entry;
+                write += 1;
+                continue;
+            }
+            const hex = state.hexes[entry.barracksHexId];
+            if (!hex || hex.building !== ZCBuildingType.Barracks || hex.owner !== entry.owner
+                || hex.cardId !== entry.cardId || !this.isBuildingOperational(hex)) continue;
+            const card = context.cardById(entry.owner, entry.cardId) ?? findCatalogCard(entry.cardId);
+            if (!card?.unitId) continue;
+            if (context.unitCount(entry.owner) >= entry.maxCount) continue;
+            context.spawnUnit(entry.owner, card, entry.tier, entry.spawnHexId,
+                entry.portalHexId, entry.barracksHexId, { x: entry.x, y: entry.y });
+        }
+        pending.length = write;
+
+        if (write === 0) delete state.pendingBarracksSpawns;
+    }
+
+    private static spawnBarracksBatch(
+        state: ZCSnapshot,
+        hex: ZCHexState,
+        card: ZCDeckCard,
+        context: ZCEconomyContext,
+    ): void {
         if (hex.owner === 'neutral') return;
         const patch = context.recruitPatch?.(hex.owner, card);
-        // 配表上限与全局人口上限都作用于该方当前存活单位数。
+
         const cap = patch?.recruitMaxNumFlat && patch.recruitMaxNumFlat > 0
             ? Math.min(context.rules.unitCapPerSide, Math.round(patch.recruitMaxNumFlat))
             : context.rules.unitCapPerSide;
         const amount = Math.max(1, Math.floor(card.cycleBaseValue ?? 1)
             + Math.round(patch?.singleRecruitNumFlat ?? 0)
             + Math.round(patch?.singleRecruitLegionCountFlat ?? 0));
-        if (context.unitCount(hex.owner) >= cap) return;
+
+        let queued = 0;
+        for (const entry of state.pendingBarracksSpawns ?? []) {
+            if (entry.owner === hex.owner) queued += 1;
+        }
+        const total = Math.min(amount, cap - context.unitCount(hex.owner) - queued);
+        if (total <= 0) return;
         const spawn = context.spawnHex ? context.spawnHex(hex) : { hexId: hex.id };
-        for (let index = 0; index < amount; index += 1) {
-            if (context.unitCount(hex.owner) >= cap) break;
-            context.spawnUnit(hex.owner, card, hex.tier, spawn.hexId, spawn.portalHexId, hex.id);
+        const center = context.hexCenter?.(spawn.hexId) ?? { x: 0, y: 0 };
+        const points = zcBarracksSpawnPoints(center, total, context.random ?? Math.random);
+        const queue = (state.pendingBarracksSpawns ??= []);
+        for (let index = 0; index < total; index += 1) {
+            const point = points[index];
+            const spawnAtSeconds = Math.round(
+                (state.elapsedSeconds + index * ZC_BARRACKS_SPAWN_INTERVAL_SECONDS) * 1e9) / 1e9;
+            queue.push({
+                spawnAtSeconds,
+                owner: hex.owner,
+                cardId: card.id,
+                tier: hex.tier,
+                spawnHexId: spawn.hexId,
+                ...(spawn.portalHexId === undefined ? {} : { portalHexId: spawn.portalHexId }),
+                barracksHexId: hex.id,
+                x: point.x,
+                y: point.y,
+                maxCount: cap,
+            });
         }
     }
 
@@ -126,20 +246,15 @@ export class ZCEconomySystem {
     }
 
     static isBuildingOperational(hex: ZCHexState): boolean {
-        // 有建筑且未成废墟、未在施工。`state` 判断是脏存档的保险。
+
         return hex.building !== ZCBuildingType.None && hex.state !== ZCTileState.Ruins
             && hex.hp > 0 && hex.constructionRemainingSeconds <= 0;
     }
 
-    /** 这一格是不是某类正在运转的产出建筑；`hex` 缺失视为没有产出。*/
     private static isIncomeSource(hex: ZCHexState | undefined, kind: ZCBuildingType): hex is ZCHexState {
         return !!hex && hex.building === kind && this.isBuildingOperational(hex);
     }
 
-    /**
-     * 按 id 取格。`state.hexes` 按 id 稠密排列，绝大多数情况一次下标就够；
-     * `find` 只兜住快照被裁剪/重排的异常情况。
-    */
     private static hexById(state: ZCSnapshot, hexId: number): ZCHexState | undefined {
         const direct = state.hexes[hexId];
         if (direct && direct.id === hexId) return direct;
@@ -158,8 +273,7 @@ export class ZCEconomySystem {
         resolveUnit: ZCUnitDefinitionResolver,
     ): number {
         if (hex.building === ZCBuildingType.Barracks) {
-            // 产兵间隔优先取 card.cycleSeconds，缺失才回落到单位表的 spawnSeconds；
-            // 单位定义延迟求值，避免卡表引用未配好的行时第一个 tick 就崩。
+
             const cycle = card.cycleSeconds || (card.unitId ? resolveUnit(card.unitId).spawnSeconds : 8);
             return Math.max(
                 rules.spawnMinimumSeconds,
@@ -217,30 +331,16 @@ export class ZCEconomySystem {
             .reduce((total, hex) => {
                 const card = hex.cardId ? resolveCard(owner, hex.cardId) : undefined;
                 if (!card) return total;
-                // 每次产金数量：跟着服务端下发的等级走，见 `ZCEconomyContext.mineIncomeAmount`。
+
                 return total + incomeAmount(owner, card) / cycleSeconds(hex, card);
             }, 0);
     }
 }
 
-/**
- * 塔防怪物体型的缩放上限。
- *
- * `defenceModWave.monsterSize` 当倍率用（1 = 原尺寸，2 = 两倍），这里只做防御性封顶：
- * 策划手滑写成 20 时不至于把整个棋盘糊住。
- */
 export const ZC_DEFENCE_MONSTER_SCALE_MAX = 2.5;
 
-/**
- * 塔防「同一波内逐只出怪」的时间间隔（秒）。
- * 同一波怪按固定时间错峰生成形成行进纵队，平衡队列视觉表现与出兵推进节奏。
- */
-export const ZC_DEFENCE_SPAWN_INTERVAL_SECONDS = 0.15;
+export const ZC_DEFENCE_SPAWN_INTERVAL_SECONDS = 0.3;
 
-/**
- * `defenceModWave.monsterSize` → 单位模型缩放倍率：1 = 原始，2 = BOSS 两倍，封顶 MAX。
- * 缺省/0/负数/非数字按 1；值直接当倍率，不再另设档位映射表。
- */
 export function defenceMonsterScale(
     monsterSize: number | null | undefined,
     maxScale = ZC_DEFENCE_MONSTER_SCALE_MAX,
@@ -250,36 +350,31 @@ export function defenceMonsterScale(
     return Math.min(maxScale, size);
 }
 
-/**
- * `defenceModWave.hpRate` / `atkRate` → 波次乘区。缺省 / 非数字 / 非正数按 1（不缩放）。
- *
- * 这一层乘在**服务端下发的关卡级倍率之后**：服务端算关卡整体难度，本表只表达波内起伏。
- */
 export function defenceWaveRate(rate: number | null | undefined): number {
     const value = Number(rate);
     return Number.isFinite(value) && value > 0 ? value : 1;
 }
 
-/** 一张「这一波还要再出 N 只」的票；`spawned` 到 `count` 就出队。 */
 interface ZCDefenceSpawnTicket {
-    /** 波序（0 基），账本按它记账。 */
+
     readonly waveIndex: number;
     readonly card: ZCDeckCard;
     readonly tier: number;
-    /** 表 `defenceModWave.monsterSize` 投影出的模型缩放，1 = 不缩放。 */
+
     readonly sizeScale: number;
-    /** 表 `defenceModWave.hpRate` 投影出的本波生命乘区，1 = 关卡基准。 */
+
     readonly hpRate: number;
-    /** 表 `defenceModWave.atkRate` 投影出的本波攻击乘区，1 = 关卡基准。 */
+
     readonly attackRate: number;
+
+    readonly isBoss: boolean;
     readonly count: number;
-    /** 拆城跳末波时为真：末波不能被已有兵力上限吞掉。 */
+
     readonly ignoreUnitCap: boolean;
     spawned: number;
     nextSpawnAt: number;
 }
 
-/** HUD 只读的塔防进度，不进入战斗快照；恢复时可由配置、时间与存活单位重新推导。 */
 export interface ZCDefenceWaveProgress {
     totalWaves: number;
     spawnedWaves: number;
@@ -306,12 +401,9 @@ export interface IZCTowerDefenceContext {
         tier: number,
         hexId: number,
         ignoreUnitCap: boolean,
-        lineUpIndex: number,
-        lineUpCount: number,
     ): ZCUnitState | null;
 }
 
-/** 领地塔防波次调度、错峰出怪队列与 BOSS 胜负波次账本。 */
 export class ZCTowerDefenceWaveSystem {
     private nextIndex = 0;
     private readonly waveLedger: Array<{ ids: number[]; maxHp: number }> = [];
@@ -338,7 +430,6 @@ export class ZCTowerDefenceWaveSystem {
         }
     }
 
-    /** 塔防 HUD 的当前波次、下波倒计时与剩余敌人数；普通对局返回 null。 */
     progress(
         pveDefence: Readonly<ZCPveDefenceConfig> | null,
         context: IZCTowerDefenceContext,
@@ -368,7 +459,7 @@ export class ZCTowerDefenceWaveSystem {
             aliveEnemies,
             currentWaveHp,
             currentWaveMaxHp: ledger?.maxHp ?? 0,
-            // HUD 的 `X{n}` 是玩家实际看到的强度：关卡级（服务端）× 本波系数，不是单看哪一层。
+
             currentWaveHpRate: current
                 ? (levelHpRate ?? context.enemyOwnerHpRate ?? 1) * defenceWaveRate(current.hpRate)
                 : 1,
@@ -377,10 +468,6 @@ export class ZCTowerDefenceWaveSystem {
         };
     }
 
-    /**
-     * BOSS 波进度：`spawned` = 末波已经出场过，`alive` = 末波还有活着的单位。
-     * 胜负判定只认它（「只有击败 BOSS 才算胜利」）。
-     */
     bossState(
         pveDefence: Readonly<ZCPveDefenceConfig> | null,
         context: IZCTowerDefenceContext,
@@ -403,7 +490,6 @@ export class ZCTowerDefenceWaveSystem {
         return { spawned: true, alive };
     }
 
-    /** 到配置时间或已出怪物全部被击退时，在敌方主城生成下一波；首波只按时间。 */
     spawnDueWaves(
         pveDefence: Readonly<ZCPveDefenceConfig> | null,
         context: IZCTowerDefenceContext,
@@ -458,6 +544,7 @@ export class ZCTowerDefenceWaveSystem {
                     sizeScale: defenceMonsterScale(wave.monsterSize),
                     hpRate: defenceWaveRate(wave.hpRate),
                     attackRate: defenceWaveRate(wave.attackRate),
+                    isBoss: this.isBossWave(waves, this.nextIndex - 1),
                     count,
                     ignoreUnitCap: forceLastWave,
                     spawned: 0,
@@ -488,20 +575,15 @@ export class ZCTowerDefenceWaveSystem {
     }
 
     private spawnWaveUnit(ticket: ZCDefenceSpawnTicket, context: IZCTowerDefenceContext): void {
-        const isBoss = ticket.sizeScale > 1;
-        const lineUpCount = isBoss ? 1 : ticket.count;
         const unit = context.spawnEnemyWaveUnit(
             ticket.card,
             ticket.tier,
             context.enemyHomeId(),
             ticket.ignoreUnitCap,
-            ticket.spawned,
-            lineUpCount,
         );
         if (!unit) return;
-        // 波次乘区：生成时的 `maxHp` 已含服务端关卡级倍率（`unitRates` 在 `resolveZCUnitCombatStats`
-        // 里乘过），这里再乘本波相对差。同一张卡多波复用且系数不同，所以只能落在单位身上，
-        // 不能写回按 `unitId` 聚合的 `unitRates`。
+        if (ticket.isBoss) unit.defenceBoss = true;
+
         if (ticket.hpRate !== 1) {
             unit.maxHp = Math.max(1, Math.round(unit.maxHp * ticket.hpRate));
             unit.hp = unit.maxHp;
@@ -516,4 +598,3 @@ export class ZCTowerDefenceWaveSystem {
         ledger.maxHp += Math.max(0, unit.maxHp);
     }
 }
-

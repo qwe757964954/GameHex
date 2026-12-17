@@ -1,5 +1,8 @@
 import { ProcedureBase, type ProcedurePreloadContext } from '../../framework/procedure/ProcedureBase';
 import { LoginComposition } from '../bootstrap/login/LoginComposition';
+import { resetGuideSessionSync } from '../guide/application/GuideGateway';
+import { resetGameViewClickSession } from '../main/GameViewClickService';
+import { newTreasureRepository } from '../main/NewTreasureSession';
 
 export class ProcedureLogin extends ProcedureBase {
     public static __cname = 'ProcedureLogin';
@@ -13,6 +16,9 @@ export class ProcedureLogin extends ProcedureBase {
     onEnter(): void {
         if (!this.composition) throw new Error('登录流程尚未预加载');
         this.sessionAssets.clear();
+        newTreasureRepository.resetSession();
+        resetGuideSessionSync();
+        resetGameViewClickSession();
         this.composition.mount();
     }
     onPreloadCancelled(): void { this.disposeComposition(); }

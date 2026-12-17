@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import {
+    TERRITORY_START_BUILD_ID,
+    TERRITORY_START_BUILD_RESOURCE,
+} from '../assets/script/app/territory/model/TerritoryStartBuilding';
 
 /**
  * 领地「建筑 ID」这条链路的守卫（2026-10-10 口径）。
@@ -148,7 +152,8 @@ test('build 表：buildType 枚举与策划口径一致（1基地 2异步 3boss 
     }
     // 六个类型都在（1~6），每个类型的资源与枚举名对得上
     const EXPECTED: Record<number, string> = {
-        1: 'territory_home_v1',
+        // 2026-12-14 第 205 批：初始基地换成主城美术 base_main（原 territory_home_v1）。
+        1: 'base_main',
         2: 'territory_async_pvp_v1',
         3: 'territory_boss_v1',
         4: 'territory_outpost_v1',
@@ -325,18 +330,29 @@ test('★★★章节 01~07：用 1023 奖励的宝箱格配 69020（coinBox）�
 
     let total = 0;
     // 2026-11-26 用户：「按照位置均匀的抽取 10 个 1023 替换成 8 个 1016，以及 1 个 1015 和
-    // 1 个 1012，这 10 个修改的奖励对应的建筑 id 也同步改成 69005」⇒ chapter_01 的 1023 从 22
-    // 降到 12（这 12 格仍是 1023 + 69020，本用例的判据不变）。
-    // ⚠️ chapter_01 在本次改动**之前**就已经是 22 格（这里原先按 23 写），那 1 格缺口是既有差异，
-    // 与本轮无关；改成 12 之后这条不再覆盖那个缺口。
-    // 其余章节没动：27 / 36 / 15 / 15 / 15 / 15 ⇒ 合计 135。
-    const expectedByChapter = [12, 27, 36, 15, 15, 15, 15];
+    // 1 个 1012，这 10 个修改的奖励对应的建筑 id 也同步改成 69005」。
+    // 2026-12-16 用户：「只保留 314 49 55 109 157 175，其他的全部改成随机格」⇒ chapter_01
+    // 的 1023 只剩这 6 格（87 / 115 / 139 / 181 / 250 移出 sites、并入 randomSites.candidateCells）。
+    // 其余章节没动：27 / 36 / 15 / 15 / 15 / 15 ⇒ 合计 129。
+    const expectedByChapter = [6, 27, 36, 15, 15, 15, 15];
+    const chapter01Kept = [49, 55, 109, 157, 175, 314];
+    const chapter01Random = [87, 115, 139, 181, 250];
     for (const chapter of [1, 2, 3, 4, 5, 6, 7]) {
         const path = `assets/resources/config/territory-maps/chapter_0${chapter}.json`;
         const map = JSON.parse(readFileSync(path, 'utf8')) as Raw;
         const chests = (map.sites as Raw[]).filter((site) => site.rewardId === REWARD_ID);
         assert.equal(chests.length, expectedByChapter[chapter - 1],
             `chapter_0${chapter} 的 rewardId=${REWARD_ID} 宝箱格数量变了`);
+        if (chapter === 1) {
+            assert.deepEqual(chests.map((site) => Number(site.cellId)).sort((a, b) => a - b), chapter01Kept,
+                'chapter_01 只保留这 6 个 1023 宝箱格');
+            const candidates: number[] = map.randomSites?.candidateCells ?? [];
+            for (const cell of chapter01Random) {
+                assert.ok(candidates.includes(cell), `chapter_01 cell ${cell} 应已改成随机候选格`);
+                assert.equal(chests.some((site) => Number(site.cellId) === cell), false,
+                    `chapter_01 cell ${cell} 不该再是固定资源格`);
+            }
+        }
 
         for (const site of chests) {
             assert.equal(site.type, 'fixedResource',
@@ -348,7 +364,7 @@ test('★★★章节 01~07：用 1023 奖励的宝箱格配 69020（coinBox）�
         total += chests.length;
     }
     // 每格一个独立 `configId`（`fixedResource_<cellId>`）⇒ 逐格填，不像关卡那样「每组一格」。
-    assert.equal(total, 135, '七章合计应有 135 个 rewardId=1023 的宝箱格（ch01 本轮减了 10 格）');
+    assert.equal(total, 129, '七章合计应有 129 个 rewardId=1023 的宝箱格（ch01 本轮只留 6 格）');
 });
 
 /**
@@ -387,10 +403,12 @@ test('★★★ build.json 必须带 c:1，否则 RefUtil 不展开 ⇒ 装饰�
             `${id} 的贴图路径应是 resources 相对路径（image/territory/buildings/…）`);
     }
     // 三座玩法装饰（推土机 / 添加门 / 放大门）：图 + 点击气泡文案都在。
+    // 2026-12-14 第 205 批重导时源表已把两句改成「战斗中…」前缀（表是唯一真源）——
+    // 之前这里是旧文案，重导后正好暴露了「产物落后于源表」。
     for (const [id, res, text] of [
         [69023, 'extension_down', '战斗里激活我可以一路推平'],
-        [69024, 'gate_add', '穿过我的角色，会复制多1个'],
-        [69025, 'gate_enlarge', '穿过我的角色，会变大变强'],
+        [69024, 'gate_add', '战斗中穿过我的角色，会复制多1个'],
+        [69025, 'gate_enlarge', '战斗中穿过我的角色，会变大变强'],
     ] as const) {
         const row = table.get(id);
         assert.ok(row, `${id} 不在 build 表里`);
@@ -401,4 +419,33 @@ test('★★★ build.json 必须带 c:1，否则 RefUtil 不展开 ⇒ 装饰�
         const line = dense.find((values) => Number(values[0]) === id)!;
         assert.equal(line[index], text, `${id} 的点击气泡文案丢了`);
     }
+});
+
+test('★★起始格（初始基地）：表 69001 的图 = 代码兜底 = base_main，且加载走「表优先」', () => {
+    const raw = JSON.parse(readFileSync(BUILD_TABLE, 'utf8')) as { k: string[]; v: unknown[][] };
+    const table = parseTerritoryBuildTable(raw);
+    const row = table.get(TERRITORY_START_BUILD_ID);
+    assert.ok(row, `build 表必须有 ${TERRITORY_START_BUILD_ID} 这一行（页签备注「初始基地」）`);
+    assert.equal(row!.buildType, 1, '69001 是基地（buildType 1）');
+    // 2026-12-14 第 205 批：territory_home_v1（蓝白补给箱）→ base_main（主城堡垒）。
+    // 用户原话「初始建筑icon使用这个图标base_main代替」，并要求「涉及配置表修改的同步」。
+    assert.equal(row!.buildresource, TERRITORY_START_BUILD_RESOURCE,
+        `表里 69001 的图必须等于代码兜底（${TERRITORY_START_BUILD_RESOURCE}）—— 两处不一致就是「改了一边」`);
+    // 本文件的归一逻辑只取三列（没有 buildSize），体量直接按列存下标读。
+    const denseLine = raw.v.find((values) => Number(values[0]) === TERRITORY_START_BUILD_ID)!;
+    assert.equal(denseLine[raw.k.indexOf('buildSize')], 1,
+        '起始格体量走 Icon 节点（不吃表这一列），表值保持 1；真要调得同时改 render 那一支的 iconScale');
+
+    // 兜底图必须真的在磁盘上（换图时最容易漏 .png.meta）。
+    const fallbackPng = `assets/resources/${TERRITORY_START_BUILD_RESOURCE}.png`;
+    for (const file of [fallbackPng, `${fallbackPng}.meta`]) {
+        assert.ok(existsSync(file), `${file} 必须存在（缺 meta = 静默丢图）`);
+    }
+
+    // 加载链路：`start` 槽位取**表帧**，表缺行才退回硬编码那张。
+    const source = readFileSync(ASSETS_PATH, 'utf8');
+    assert.ok(source.includes('start: buildAssets.frames.get(TERRITORY_START_BUILD_ID) ?? start'),
+        '起始格必须先查 `build` 表（改表即换图）；只写死路径会让「配表改了没生效」');
+    assert.ok(source.includes("spriteFramePath(BUILDING_ART_ROOT, TERRITORY_START_FALLBACK_ART)"),
+        '兜底帧要从 `image/buildings/` 取（与主城同目录），别套 `TERRITORY_BUILDING_ART_ROOT`');
 });

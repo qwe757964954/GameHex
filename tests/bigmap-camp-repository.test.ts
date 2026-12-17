@@ -462,3 +462,27 @@ test('视野补发与点开城池共用同一把在途锁：同时触发只发�
         assert.equal(await opening, true);
     } finally { repository.dispose(); }
 });
+
+test('广播失效清掉可见据点的新鲜窗口，下一轮重新拉取简略与名单', async () => {
+    let clock = 0;
+    const simple: number[][] = [];
+    const roles: number[] = [];
+    const repository = new BigMapCampRepository({
+        fetchSimple: async (ids) => { simple.push([...ids]); return { infos: ids.map((campId) => ({ campId, opType: 0 })) }; },
+        fetchDetail: async () => ({ infos: [] }),
+        fetchRoles: async (campId) => { roles.push(campId); return { campId, infos: [] }; },
+        requestMove: async () => ({ status: 'unconfirmed' }),
+    }, () => clock);
+    try {
+        assert.equal(await repository.refreshSimple([101]), true);
+        assert.equal(await repository.refreshRolesFor([101]), true);
+        clock = 1000;
+        assert.equal(await repository.refreshSimple([101]), false);
+        assert.equal(await repository.refreshRolesFor([101]), false);
+        repository.invalidate([101]);
+        assert.equal(await repository.refreshSimple([101]), true);
+        assert.equal(await repository.refreshRolesFor([101]), true);
+        assert.deepEqual(simple, [[101], [101]]);
+        assert.deepEqual(roles, [101, 101]);
+    } finally { repository.dispose(); }
+});

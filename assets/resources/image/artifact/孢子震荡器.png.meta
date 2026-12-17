@@ -1,0 +1,134 @@
+{
+  "ver": "1.0.27",
+  "importer": "image",
+  "imported": true,
+  "uuid": "edbcde82-6c0f-4980-96e4-a47e89799071",
+  "files": [
+    ".json",
+    ".png"
+  ],
+  "subMetas": {
+    "6c48a": {
+      "importer": "texture",
+      "uuid": "edbcde82-6c0f-4980-96e4-a47e89799071@6c48a",
+      "displayName": "孢子震荡器",
+      "id": "6c48a",
+      "name": "texture",
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "imageUuidOrDatabaseUri": "edbcde82-6c0f-4980-96e4-a47e89799071",
+        "isUuid": true,
+        "visible": false,
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "none",
+        "anisotropy": 0
+      },
+      "ver": "1.0.22",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    },
+    "f9941": {
+      "importer": "sprite-frame",
+      "uuid": "edbcde82-6c0f-4980-96e4-a47e89799071@f9941",
+      "displayName": "孢子震荡器",
+      "id": "f9941",
+      "name": "spriteFrame",
+      "userData": {
+        "trimThreshold": 1,
+        "rotated": false,
+        "offsetX": 0,
+        "offsetY": 0.5,
+        "trimX": 14,
+        "trimY": 29,
+        "width": 202,
+        "height": 171,
+        "rawWidth": 230,
+        "rawHeight": 230,
+        "borderTop": 0,
+        "borderBottom": 0,
+        "borderLeft": 0,
+        "borderRight": 0,
+        "packable": true,
+        "pixelsToUnit": 100,
+        "pivotX": 0.5,
+        "pivotY": 0.5,
+        "meshType": 0,
+        "vertices": {
+          "rawPosition": [
+            -101,
+            -85.5,
+            0,
+            101,
+            -85.5,
+            0,
+            -101,
+            85.5,
+            0,
+            101,
+            85.5,
+            0
+          ],
+          "indexes": [
+            0,
+            1,
+            2,
+            2,
+            1,
+            3
+          ],
+          "uv": [
+            14,
+            201,
+            216,
+            201,
+            14,
+            30,
+            216,
+            30
+          ],
+          "nuv": [
+            0.06086956521739131,
+            0.13043478260869565,
+            0.9391304347826087,
+            0.13043478260869565,
+            0.06086956521739131,
+            0.8739130434782608,
+            0.9391304347826087,
+            0.8739130434782608
+          ],
+          "minPos": [
+            -101,
+            -85.5,
+            0
+          ],
+          "maxPos": [
+            101,
+            85.5,
+            0
+          ]
+        },
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "edbcde82-6c0f-4980-96e4-a47e89799071@6c48a",
+        "atlasUuid": "",
+        "trimType": "auto"
+      },
+      "ver": "1.0.12",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {}
+    }
+  },
+  "userData": {
+    "type": "sprite-frame",
+    "fixAlphaTransparencyArtifacts": false,
+    "hasAlpha": true,
+    "redirect": "edbcde82-6c0f-4980-96e4-a47e89799071@6c48a"
+  }
+}

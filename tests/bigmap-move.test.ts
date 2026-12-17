@@ -6,6 +6,7 @@ import * as mvcEvents from '../assets/script/app/bigmap/application/BigMapEvents
 import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
 import * as bigMapViewState from '../assets/script/app/bigmap/application/BigMapViewState';
 import * as bigMapCampRoleInfo from '../assets/script/app/bigmap/model/BigMapCampRoleInfo';
+import * as pageContent from '../assets/script/app/bigmap/view/BigMapPageContent';
 
 const { BigMapController } = loadBigMapController();
 /**
@@ -222,6 +223,7 @@ function loadPageClass(): new () => Record<string, unknown> {
         if (name.endsWith('/BigMapPresentationText')) return BigMapPresentationText;
         if (name.endsWith('/BigMapTypes')) return bigMapTypes;
         if (name.endsWith('/BigMapViewState')) return bigMapViewState;
+        if (name.endsWith('/BigMapPageContent')) return pageContent;
         if (name.endsWith('/BigMapCampRoleInfo')) return bigMapCampRoleInfo;
         return {};
     } });
@@ -262,10 +264,11 @@ test('基地详情次按钮：收不了的角色给「移动」，施工中的�
         setText(value: string) { this.text = value; },
         setEnabled() { /* 桩 */ },
     });
-    const build = (queueSlotIndex: number) => {
+    const build = (queueSlotIndex: number, instanceId = 1) => {
         const page = new (Page)() as any;
         page.mode = 'base';
         page.selectedPlotHexId = 12;
+        page.pendingMoveInstanceId = 0;
         page.selectedCityId = 0;
         page.selectedMonsterId = 0;
         page.art = null;
@@ -278,7 +281,7 @@ test('基地详情次按钮：收不了的角色给「移动」，施工中的�
         page.setInfoIcon = () => undefined;
         page.data = bigMapViewStateFixture({
             plotDetails: new Map([[12, bigMapPlotDetailFixture({
-                name: '主城', buildingId: 71001, level: 1, targetLevel: 2, canUpgrade: true,
+                name: '主城', buildingId: 71001, instanceId, level: 1, targetLevel: 2, canUpgrade: true,
                 queueSlotIndex,
             })]]),
             isServerBase: false,
@@ -292,8 +295,32 @@ test('基地详情次按钮：收不了的角色给「移动」，施工中的�
     const idle = build(-1);
     assert.ok(idle.secondary);
     assert.equal(idle.secondary.text, '移动');
+    assert.equal(idle.body.includes(mvcEvents.BIGMAP_MOVE_HINT), false);
 
     // 施工中的格子既收不了也搬不了 —— 宁可藏掉，也别给一颗点了就报错的钮。
-    const busy = build(0);
+    const busy = build(0, 0);
     assert.equal(busy.secondary, null);
+    assert.equal(busy.body.includes(mvcEvents.BIGMAP_MOVE_HINT), false, '在建建筑不能误判为移建中');
+});
+
+test('在线在建资源建筑不出现收获按钮，落成后的资源建筑仍可收获', () => {
+    const Page = loadPageClass();
+    const cardOf = (instanceId: number) => {
+        const page = new (Page)() as any;
+        page.mode = 'base';
+        page.selectedPlotHexId = 12;
+        page.pendingMoveInstanceId = 0;
+        page.art = null;
+        page.data = bigMapViewStateFixture({
+            plotDetails: new Map([[12, bigMapPlotDetailFixture({
+                name: '粮食田', buildingId: 71002, instanceId, level: instanceId > 0 ? 1 : 0,
+                targetLevel: 1, canUpgrade: false, queueSlotIndex: instanceId > 0 ? -1 : 0, stored: 0,
+            })]]),
+            collectableBuildings: new Set([71002]),
+            isServerBase: true,
+        });
+        return page.buildPlotCardContent(page.data);
+    };
+    assert.equal(cardOf(0)?.secondary, null);
+    assert.ok(cardOf(7)?.secondary);
 });

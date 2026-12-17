@@ -205,7 +205,7 @@ export class CardDetailHexSlot extends Button {
     @property({ type: Sprite, tooltip: 'Badge：左上角数字角标（hex_num_badge，可空）' })
     badgeSprite: Sprite | null = null;
 
-    @property({ type: Label, tooltip: 'BadgeLabel：角标数字（解锁等级，可空）' })
+    @property({ type: Label, tooltip: 'BadgeLabel：角标数字（技能阶数，可空）' })
     badgeLabel: Label | null = null;
 
     @property({ type: Color })

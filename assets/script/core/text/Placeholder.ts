@@ -1,4 +1,3 @@
-/** `{0}` / `{1}` 占位替换；缺参与 null 的处理由调用方显式选择。 */
 export interface IPlaceholderOptions {
     readonly missing: 'empty' | 'keep';
     readonly nullish: 'string' | 'keep';

@@ -10,7 +10,7 @@ import { loadBigMapLayout } from './helpers/bigmap-fixtures';
 import { buildBigMapWorld } from '../assets/script/app/bigmap/model/BigMapWorld';
 import { loadBigMapConfig as loadFromService } from '../assets/script/app/bigmap/application/BigMapConfigLoader';
 import { completeBigMapCampLayout } from '../assets/script/app/bigmap/model/BigMapCampWorld';
-import { buildBigMapWorldFromLayout } from '../assets/script/app/bigmap/model/BigMapLayout';
+import { buildBigMapWorldFromLayout, withBigMapLayoutWorldSize } from '../assets/script/app/bigmap/model/BigMapLayout';
 import { hexGridNeighborIds } from '../assets/script/core/hex/HexGridLayout';
 
 function tables() {
@@ -55,7 +55,7 @@ test('新城池显示改读策划表，所有城池锚点与占格沿用现有�
     raw[BIGMAP_TABLE.Camp][0].minOccupyScore = 9876;
     const config = parseBigMapConfig(raw);
     const layout = loadBigMapLayout();
-    const presenter = new BigMapModel({ config, layout, storage: createMemoryBigMapStorage(),
+    const presenter = new BigMapModel({ config: withBigMapLayoutWorldSize(config, layout), layout, storage: createMemoryBigMapStorage(),
         saveKey: 'camp-config', adventureChapter: () => 3, now: () => 957600 });
     assert.equal(presenter.campConfigs, config.camps);
     assert.equal(presenter.cityView(101)?.name, '新营地');
@@ -111,15 +111,16 @@ test('正式加载链路以81座城池为准，旧布局保留有效位置并补
     assert.equal(config.cities.has(200), false);
     assert.equal(buildBigMapWorld(config, 123).cities.size, 81);
     const old = loadBigMapLayout();
-    const layout = completeBigMapCampLayout(config, old);
+    const sized = withBigMapLayoutWorldSize(config, old);
+    const layout = completeBigMapCampLayout(sized, old);
     assert.equal(layout.cities.length, 81);
     assert.deepEqual(layout.monsters, old.monsters);
     assert.deepEqual(layout.bases, old.bases);
     for (const city of old.cities.filter((c) => config.camps.has(c.cityId))) {
         assert.equal(layout.cities.find((c) => c.cityId === city.cityId)?.anchorHexId, city.anchorHexId);
     }
-    assert.deepEqual(layout, completeBigMapCampLayout(config, old));
-    const world = buildBigMapWorldFromLayout(config, layout);
+    assert.deepEqual(layout, completeBigMapCampLayout(sized, old));
+    const world = buildBigMapWorldFromLayout(sized, layout);
     assert.equal(world.cities.size, 81);
     const occupied = [...layout.cities.flatMap((c) => [...c.hexIds]),
         ...layout.monsters.flatMap((m) => [...m.hexIds]), ...layout.bases.map((b) => b.hexId), ...layout.blocked,

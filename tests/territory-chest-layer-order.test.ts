@@ -1,15 +1,16 @@
 /**
  * 开箱表演的**层级口径**（2026-10-29 用户：「打开宝箱的特效应该在宝箱的上层，
- * 奖励资源的 icon 的下层显示，现在被宝箱遮挡了」）。
+ * 奖励资源的 icon 的下层显示，现在被宝箱遮挡了」；2026-12-15 修正彩虹光柱层级）。
  *
  * 这几条不是"手感"，是需求本身 —— 而层级只活在 prefab 的 `_children` 数组里
  * （运行时没人 `setSiblingIndex`），所以在 **prefab 数据**上钉，而不是去 grep 源码：
  *
  *  1. `Chest` 必须排在 `Stars` / `Rays` / `Glow` **之前**（箱体在下、箱口特效在上）；
  *  2. `Fountain`（喷出来的奖励图标）必须是 `Stage` 的**最后一个**孩子（压在所有光效之上）；
- *  3. `Beam` / `Rainbow` 反过来必须留在 `Chest` **之后**（即被箱体挡住）——
- *     它们是贯通到屏幕顶的背景光，挪到箱子前面会把 84×67 的箱体糊成一片白；
- *  4. 巡逻读条是**独立的 `TerritoryChestSettleBar.prefab` 实例**，嵌在 `Glow` 与 `Fountain` 之间。
+ *  3. `Beam`（中档白色光柱）留在 `Chest` **之后**（贯通到屏幕顶的背景光，翻上去会把箱体糊白）；
+ *  4. `Rainbow`（强档彩虹光束）必须排在 `Chest` **之前**（在箱体图层上方） ——
+ *     用户 2026-12-15：「彩虹光柱应该在箱子的图层上方，现在被箱子遮挡了」；
+ *  5. 巡逻读条内联在 `Stage` 的 `Glow` 与 `Fountain` 之间。
  *
  * ⚠️ 为什么必须读 prefab 而不是读视图源码：视图只拿引用，**一句顺序也不写**。
  *   顺序被改时源码一个字都不变、运行时也不报错，只有"光效又被箱子挡住"这一个症状。
@@ -88,11 +89,11 @@ const STAGE = (ROOT._children ?? [])
     .find((node) => node._name === 'Stage');
 assert.ok(STAGE, 'prefab 里找不到 TerritoryChest/Stage');
 
-test('Stage 的渲染顺序：光柱 / 彩虹 → 箱体 → 箱口特效 → 读条 → 奖励图标', () => {
+test('Stage 的渲染顺序：光柱 → 箱体 → 彩虹 → 箱口特效 → 读条 → 奖励图标', () => {
     // 整条链写成一条断言（而不是只测"相对序"）：多插一层光效、或谁把顺序挪错位，都必须在这里露头。
-    // 读条内联在 Stage 中，压住所有光效；奖励图标仍是最上层。
+    // 读条内联在 Stage 中，压住所有光效；奖励图标仍是最上层；彩虹在箱体之上（用户 2026-12-15 修正）。
     assert.deepEqual(childNames(OBJECTS, STAGE!),
-        ['Beam', 'Rainbow', 'Chest', 'Stars', 'Rays', 'Glow', 'TerritoryChestSettleBar', 'Fountain']);
+        ['Beam', 'Chest', 'Rainbow', 'Stars', 'Rays', 'Glow', 'TerritoryChestSettleBar', 'Fountain']);
 });
 
 test('箱口特效在箱体之上（不是"被宝箱遮挡"）', () => {
@@ -115,18 +116,19 @@ test('奖励图标压在所有光效之上（Stage 最后一个孩子）', () =>
         + '光效盖住奖励图标就是本末倒置 —— 玩家最先要读到的是"拿到了什么"');
 });
 
-test('光柱 / 彩虹刻意留在箱体之下（背景光，翻过来会把箱体糊白）', () => {
-    // 这条是**反向**断言：上面两条要求"特效上移"，很容易顺手把这两层也一起翻上去。
-    // 但光柱是从箱口一直铺到屏幕顶的实心填充（箱口那段宽 36px、alpha 到 235），
-    // 画在箱子前面就是一条白带横穿箱体 —— 用户看到的是"箱子坏了"，不是"光很亮"。
+test('光柱留箱体之下、彩虹在箱体之上（2026-12-15 用户修正：彩虹不许被箱子遮挡）', () => {
+    // `Beam` 是从箱口一直铺到屏幕顶的实心填充（箱口那段宽 36px、alpha 到 235），
+    // 画在箱子前面就是一条白带横穿箱体 —— 中档保留「光从箱子后面射出来」。
+    // `Rainbow`（强档彩虹光束）反过来：用户截图里彩虹被箱盖挡掉了下半截，
+    // 明确要求「彩虹光柱应该在箱子的图层上方」。
     const order = childNames(OBJECTS, STAGE!);
     const chest = order.indexOf('Chest');
-    for (const name of ['Beam', 'Rainbow']) {
-        const index = order.indexOf(name);
-        assert.ok(index >= 0, `Stage 下缺 ${name}`);
-        assert.ok(index < chest,
-            `${name} 不该跑到 Chest 前面（当前 ${index} vs ${chest}）：它是背景光，"光从箱子后面射出来"才是对的`);
-    }
+    const beam = order.indexOf('Beam');
+    const rainbow = order.indexOf('Rainbow');
+    assert.ok(beam >= 0 && beam < chest,
+        `Beam 不该跑到 Chest 前面（当前 ${beam} vs ${chest}）：它是背景光，"光从箱子后面射出来"才是对的`);
+    assert.ok(rainbow >= 0 && rainbow > chest,
+        `Rainbow 必须排在 Chest 之后（当前 ${rainbow} vs ${chest}）：用户要求彩虹光柱在箱子图层上方`);
 });
 
 test('Root 顺序：暗角 → 镜头层 → 飞出图标（飞向资源栏的图标不被宝箱 / 光效盖住）', () => {
@@ -227,8 +229,17 @@ test('巡逻读条：结构 / 尺寸 / 位置 / 字号全在独立 prefab（代�
     assert.equal(percentLabel._outlineWidth, 2);
 
     const tier = nodeByName(BAR_OBJECTS, 'Tier');
-    assert.equal((tier as Record<string, any>)._lpos.y, -21, '档位文案挂在条下方（8 + 13）');
-    assert.equal(componentOf(BAR_OBJECTS, tier, 'cc.Label')._horizontalAlign, 1, '居中');
+    assert.equal((tier as Record<string, any>)._lpos.y, -21, '档位艺术字挂在条下方（8 + 13）');
+    // 2026-12-15 第 228 批：档位文字 Label 换成艺术字 Sprite（四档按比例切图）
+    const tierTypes = componentTypes(BAR_OBJECTS, tier);
+    assert.ok(tierTypes.includes('cc.Sprite'), 'Tier 缺 cc.Sprite（四档艺术字）');
+    assert.ok(tierTypes.includes('cc.UIOpacity'), 'Tier 缺 cc.UIOpacity（切档淡入淡出）');
+    assert.equal(tierTypes.includes('cc.Label'), false, 'Tier 旧 Label 必须撤掉，不许两套并存');
+    const tierSprite = componentOf(BAR_OBJECTS, tier, 'cc.Sprite');
+    assert.equal(tierSprite._sizeMode, 0, 'CUSTOM：尺寸按图片宽高比由视图写');
+    assert.equal(tierSprite._isTrimmedMode, false, '不裁透明边');
+    assert.equal(tierSprite._spriteFrame, null, '艺术字由页面 setSettleTierArt 注入');
+    assert.equal(componentOf(BAR_OBJECTS, tier, 'cc.UIOpacity')._opacity, 255);
 });
 
 test('读条组件引用：根组件六个引用都指向本 prefab 内的节点/组件', () => {
@@ -247,7 +258,9 @@ test('读条组件引用：根组件六个引用都指向本 prefab 内的节点
     expectComp(view!.fill, 'cc.Graphics', 'Fill');
     expectComp(view!.fillTransform, 'cc.UITransform', 'Fill');
     expectComp(view!.percentLabel, 'cc.Label', 'Percent');
-    expectComp(view!.tierLabel, 'cc.Label', 'Tier');
+    expectComp(view!.tierSprite, 'cc.Sprite', 'Tier');
+    expectComp(view!.tierTransform, 'cc.UITransform', 'Tier');
+    expectComp(view!.tierOpacity, 'cc.UIOpacity', 'Tier');
     expectComp(view!.barOpacity, 'cc.UIOpacity', 'TerritoryChestSettleBar');
 });
 

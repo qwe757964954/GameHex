@@ -9,7 +9,7 @@ import type { ZCGuideLoader } from '../assets/script/app/zcds/application/ZCGuid
 import { type ITestBattlePopup, runtimeFixture, deferred, flush } from './helpers/battle-runtime';
 import { loadViews } from './helpers/zcds-view-fixtures';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
-import { ZCGameUiEvent } from '../assets/script/app/zcds/view/ZCGameHudEvents';
+import { ZCGameUiEvent } from '../assets/script/app/zcds/application/ZCGameHudEvents';
 import type { IZCGuidePreparedContent } from '../assets/script/app/zcds/application/ZCGuideLoader';
 
 const content: IZCGuidePreparedContent = { entries: [], params: guideConfig.ZC_GUIDE_DEFAULT_PARAMS, iconFrames: new Map() };

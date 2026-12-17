@@ -75,7 +75,7 @@ export function isGuideBattleOnlyStep(step: GuideStep): boolean {
  * · `firstLogin` —— 首登进入，整条链唯一的入口；
  * · `prevDone` —— 上一步完成即触发，主链的常规推进方式；
  * · `event` —— **旁支步**：不在 `nextStep` 链上，等业务侧点名播放（`requestGuideEventStep`）
- *   才成为当前步。用于「玩家点某个地块才发生」的一次性演出（如巡逻宝箱救援 D14）。
+ *   才成为当前步。用于「玩家点某个地块才发生」的一次性演出（如巡逻宝箱救援 `D19`）。
  *
  * 旁支步为什么要单列一类、而不是塞进主链：主链的游标是**线性前缀**（`remoteCursorToData`
  * 拿行下标前缀当已完成集推服务端），而旁支是条件触发、可能永远不触发、也可能在主链走到一半时
@@ -151,7 +151,7 @@ export interface GuideStep {
      */
     readonly focusNode: string;
     readonly requireAction: GuideRequireAction;
-    /** 台词组 id（`D01`~`D14`），指向多语言表 key；空串 = 该步无台词。 */
+    /** 台词组 id（`D01`~`D20`，编号留洞），指向多语言表 key；空串 = 该步无台词。 */
     readonly dialogId: string;
     /** 完成事件名；带参用 `name:arg`（如 `cardLevelUp:68001`）。 */
     readonly completeCond: string;

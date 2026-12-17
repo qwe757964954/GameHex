@@ -1,54 +1,44 @@
 import { _decorator, Component, Label, Sprite, type SpriteFrame } from 'cc';
 import { type IRankSeat, RANK_PLAYING_TEXT } from '../model/ZCRankBoard';
 
-/**
- * 对局内排行榜的一行（prefab `ui/ZCGameRankRow`，628×128，行高 138 = 128 + 10 间距）。
- * 行内元素：底板 `phb_list_01/02`（黄色只给本机玩家）、名次徽章 `icon_01/02/03`（只有前三）、头像圆框 `common_txk` + `icons/head`、名字 Label（24.5px rgb(58,53,81)）、地块图标 `icon_tile` 48×50、右侧底板 `di_01` / `di_02`。
- * 地块数与「比赛中…」必须拆两个 Label（白字 24px + 黑描边 vs 深藏青 32px），各占一个节点由代码切 `enabled`，共用会在虚拟列表回收时残留上一态样式。
- * 🔴 `isPlaying` 时地块数一律不显示（不是显示 0）；第四名起没有徽章图 ⇒ 关 `badgeRoot`、显 `rankText`。视图与结构一律由 prefab 承载。
- */
 const { ccclass, property } = _decorator;
 
 @ccclass('ZCGameRankRow')
 export class ZCGameRankRow extends Component {
     @property({ type: Sprite, tooltip: 'Bg：行底板（本机玩家自己 phb_list_01，其余 phb_list_02）' })
-    bg: Sprite = null;
+    bg: Sprite = null!;
 
     @property({ type: Sprite, tooltip: 'Badge：名次徽章（前三名显 icon_01/02/03，第 4 名起关掉改显数字）' })
-    badgeIcon: Sprite = null;
+    badgeIcon: Sprite = null!;
 
     @property({ type: Label, tooltip: 'RankText：第 4 名起显示的纯数字名次（与徽章同位，互斥显示）' })
-    rankText: Label = null;
+    rankText: Label = null!;
 
     @property({ type: Sprite, tooltip: 'Head：头像圆框底 common_txk（运行时叠玩家头像）' })
-    headFrame: Sprite = null;
+    headFrame: Sprite = null!;
 
     @property({ type: Sprite, tooltip: 'Head/HeadIcon：玩家头像（icons/head 的键；空则留框）' })
-    headIcon: Sprite = null;
+    headIcon: Sprite = null!;
 
     @property({ type: Label, tooltip: 'NameText：玩家昵称' })
-    nameText: Label = null;
+    nameText: Label = null!;
 
     @property({ type: Sprite, tooltip: 'TileIcon：地块图标 icon_tile' })
-    tileIcon: Sprite = null;
+    tileIcon: Sprite = null!;
 
     @property({ type: Sprite, tooltip: 'CountBg：右侧底板（正常 di_01 / 比赛中 di_02）' })
-    countBg: Sprite = null;
+    countBg: Sprite = null!;
 
     @property({ type: Label, tooltip: 'CountText：地块数（白色 24px + 黑描边，与 PlayingText 互斥）' })
-    countText: Label = null;
+    countText: Label = null!;
 
     @property({ type: Label, tooltip: 'PlayingText：「比赛中…」（深藏青 32px，与 CountText 互斥）' })
-    playingText: Label = null;
+    playingText: Label = null!;
 
-    /** 全量赋值。必须同步（虚拟列表按 index 现取行节点，见规则 55/146）。*/
     render(seat: IRankSeat, frames: IRankRowFrames): void {
- // 黄色高亮底只代表本机玩家自己，玩家排第几就贴在第几行（需求）。
-        //  别写成 `seat.rank === 1` —— 那是改前的口径，玩家排第 2 时会去高亮别人。
+
         this.bg.spriteFrame = frames.rowBg[seat.isSelf ? 'first' : 'normal'];
-        // 名次：前三名走徽章图，第 4 名起显数字（同位互斥）。
-        //  用 `enabled` 而不是 `active` —— `active=false` 的节点不参与渲染，
-        //  虚拟列表回收复用时会残留上一次的显隐状态（规则 106）。
+
         const hasBadge = seat.rank <= 3;
         this.badgeIcon.enabled = hasBadge;
         this.rankText.enabled = !hasBadge;
@@ -58,14 +48,13 @@ export class ZCGameRankRow extends Component {
         } else {
             this.rankText.string = String(seat.rank);
         }
-        // 头像：没有帧就保留 prefab 上的默认（清空会变成一个空框）。
+
         if (seat.headKey) {
             this.headIcon.spriteFrame = frames.head[seat.headKey] ?? this.headIcon.spriteFrame;
         }
         this.nameText.string = seat.name;
         this.tileIcon.spriteFrame = frames.tileIcon;
-        // 右侧：比赛中 ⇒ di_02 + 提示文案且不显地块数（数字会跳变，画出来等于给假承诺）；
-        // 正常 ⇒ di_01 + 数字。两个 Label 样式差异大，互斥显示，详见类注释。
+
         const playing = seat.isPlaying;
         this.countBg.spriteFrame = playing ? frames.countBg.playing : frames.countBg.normal;
         this.countText.enabled = !playing;
@@ -75,12 +64,6 @@ export class ZCGameRankRow extends Component {
     }
 }
 
-/**
- * 一次打开期间加载好的全部帧。
- * `render` 拿到帧表才能跑 ⇒ 弹窗 `onOpen` 要先加载完再 `setTotalCount`，
- * 否则虚拟列表会用空帧渲染一遍再刷（表现为先闪一帧默认头像）。
- * 帧表挂在行组件上是为了让 `render` 签名保持一行。
- */
 export interface IRankRowFrames {
     readonly rowBg: { readonly first: SpriteFrame | null; readonly normal: SpriteFrame | null };
     readonly rankBadge: Readonly<Record<number, SpriteFrame | null>>;

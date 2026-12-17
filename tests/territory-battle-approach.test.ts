@@ -10,7 +10,7 @@ import {
     TERRITORY_BATTLE_APPROACH_ZOOM,
     territoryBattleApproachFx,
 } from '../assets/script/app/territory/view/TerritoryBattleApproach';
-import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 
 /**
  * 「首次解锁关卡 ⇒ 自动进战斗」的镜头过场（需求 2026-11-02）：

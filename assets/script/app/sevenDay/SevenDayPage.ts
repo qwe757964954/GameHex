@@ -19,7 +19,7 @@ import { NetRequestStatus } from '../net/RequestGuard';
 const { ccclass, property } = _decorator;
 
 /**
- * 「七日狂欢」弹窗（`assets/resources/ui/SevenDay/SevenDay.prefab`）。
+ * 「七日狂欢」弹窗（`assets/bundles/main-pages/ui/SevenDay/SevenDay.prefab`）。
  *
  * 版面照搬 FGUI 包「七日狂欢」（`zarts/.../assets/七日狂欢/组件/组件_七日狂欢_主界面.xml`，
  * 720×1280 与画布 1:1），效果图 = `zarts/.../塔防/Q_七日狂欢/七日狂欢效果图.jpg`：

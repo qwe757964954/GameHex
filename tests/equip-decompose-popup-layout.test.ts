@@ -63,7 +63,8 @@ test('★ 装备分解弹窗：面板 / 标题 / 奖励 / 网格 / 筛选 / 按�
 
     assert.deepEqual(rectOf(arr, findNode(arr, root!, 'Panel')!), { x: 0, y: 11, w: 670, h: 923 });
     assert.deepEqual(rectOf(arr, findNode(arr, root!, 'Title')!), { x: 0.5, y: 472.5, w: 425, h: 122 });
-    assert.deepEqual(rectOf(arr, findNode(arr, root!, 'Close')!), { x: 299, y: 448, w: 92, h: 91 });
+    // 关闭按钮 2026-12-14 起统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），
+    // 不再贴右上角 —— 全局守卫见 tests/close-button-placement.test.ts
     assert.deepEqual(rectOf(arr, findNode(arr, root!, 'RewardPlate')!), { x: 2.5, y: 284.5, w: 563, h: 136 });
 
     const viewport = findNode(arr, root!, 'ScrollView')!;

@@ -9,13 +9,6 @@ import { Pool } from "../pool/Pool";
 import { Timer } from "./Timer";
 import { UpdateBeat, UpdateClass } from "./UpdateBeat";
 
-/**
-let toolSet = ToolSet.createToolSet();
-
-ToolSet.destroyToolSet(toolSet);
-
-* 整合一些列工具,方便使用, 定时器, 监听事件, 等
-*/
 export class ToolSet extends ScriptObject {
     public static __cname: string = "ToolSet"
 
@@ -102,11 +95,9 @@ export class ToolSet extends ScriptObject {
             return
         }
         if (this._tmTimer == null) {
-            // this._tmTimer = new Map()
             this._tmTimer = new Set()
         }
         let timer = Timer.getTimer(func, caller, delta, -1)
-        // this._tmTimer.set(timer, timer)
         this._tmTimer.add(timer)
         timer.start()
         return timer
@@ -120,10 +111,6 @@ export class ToolSet extends ScriptObject {
         if (this._tmTimer == null) {
             return
         }
-        // timer = this._tmTimer.get(timer)
-        // if (timer == null) {
-        //     return
-        // }
         if (!this._tmTimer.has(timer)) {
             return
         }
@@ -146,13 +133,6 @@ export class ToolSet extends ScriptObject {
     }
 
     /**
-     let timer = toolset.addDelay(1, (time: Timer) => {
-    }, this)
-
-    toolSet.removeDelay(timer)// 默认执行一次后,就自动删除,不需要手动调用removeDelay
-
-    toolSet.removeAllDelay()
-
      * 延迟执行
      * @param delay 延迟时间,单位毫秒
      * @param func 执行函数
@@ -162,7 +142,6 @@ export class ToolSet extends ScriptObject {
             return
         }
         if (this._tmDelay == null) {
-            // this._tmDelay = new Map()
             this._tmDelay = new Set()
         }
         let timer = Timer.getTimer(() => {
@@ -173,7 +152,6 @@ export class ToolSet extends ScriptObject {
                 func(timer)
             }
         }, this, delay, 1)
-        // this._tmDelay.set(timer, timer)
         this._tmDelay.add(timer)
         timer.start()
         return timer
@@ -186,10 +164,6 @@ export class ToolSet extends ScriptObject {
         if (timer == null || this._tmDelay == null) {
             return
         }
-        // timer = this._tmDelay.get(timer)
-        // if (timer == null) {
-        //     return
-        // }
         if (!this._tmDelay.has(timer)) {
             return
         }
@@ -216,15 +190,9 @@ export class ToolSet extends ScriptObject {
     private tmBeat: Set<UpdateClass>
 
     /**
-    let updateClass = toolSet.addUpdateFrame((dt: number) => {
-    }, this)
-    toolSet.stopUpdateFrame(updateClass)
-
-    toolSet.stopAllUpdateFrame()
-
      * 启动一个帧事件, 每帧回调
-     * @param eventBeat 帧事件, UpdateBeat LateUpdateBeat 等
-     * @param func 
+     * @param fCallback 每帧回调
+     * @param caller 宿主对象（可选）
      */
     addUpdateFrame(fCallback: (dt: number) => void, caller?: destroyable) {
         if (fCallback == null) {
@@ -240,7 +208,7 @@ export class ToolSet extends ScriptObject {
 
     /**
      * 屏蔽一个帧事件
-     * @param eventBeat  帧事件, UpdateBeat LateUpdateBeat 等
+     * @param updateClass addUpdateFrame 返回的句柄
      */
     stopUpdateFrame(updateClass: UpdateClass) {
         if (this.tmBeat == null) {
@@ -410,9 +378,6 @@ export class ToolSet extends ScriptObject {
         if (this.tmBindListener == null) {
             return
         }
-        // for (const [i, handler] of this.tmBindListener) {
-        //     this.removeBindListener(handler)
-        // }
         for (let v of this.tmBindListener.values()) {
             let binder: DataBinder = v.binder
             let listener: BindListener = v.listener
@@ -488,9 +453,6 @@ export class ToolSet extends ScriptObject {
         if (this.tmTmBindListener == null) {
             return
         }
-        // for (const [i, handler] of this.tmTmBindListener) {
-        //     this.removeTmBindListener(handler)
-        // }
         for (let v of this.tmTmBindListener.values()) {
             let binder: TmDataBinder = v.binder
             let listener: BindListener = v.listener
@@ -505,15 +467,6 @@ export class ToolSet extends ScriptObject {
     //#region 通过AddDefer加入函数, OnDispose的时候统一执行, 主要是方便写一些销毁逻辑
     tlDefer: Set<() => void>
 
-    /**
-    let defFunc = toolSet.addDefer(() => {
-        xxx.destroy()
-    })
-    toolSet.removeDefer(defFunc, false)
-
-    toolSet.removeAllDefer(false)
-     * @param defer
-     */
     addDefer(defer: () => void) {
         if (this.tlDefer == null) {
             this.tlDefer = new Set()
@@ -553,19 +506,6 @@ export class ToolSet extends ScriptObject {
     private tmEventCallback: Map<any, any>
 
     /**
-    let eventCallback0 = new EventCallback()
-
-    let eventCallback = new EventCallback<"OnShopShowChange">()
-
-    let cmdGoodsCallback = new EventCallback<CmdGoods, string, string>()
-
-    let callbackHandler = toolSet.addCallback(cmdGoodsCallback, (cmdGoods, s1, s2) => {
-    })
-
-    eventCallback.execute("OnShopShowChange")
-    toolSet.removeCallback(callbackHandler)
-
-    toolSet.removeAllCallback()
      * 添加一个回调
      * @param eventCallback 
      * @param callback 
@@ -607,9 +547,6 @@ export class ToolSet extends ScriptObject {
         if (tm == null) {
             return
         }
-        // for (let [handler, _] of tm) {
-        //     this.removeCallback(handler)
-        // }
         for (let v of tm.values()) {
             let eventCallback: EventCallback = v.eventCallback
             let callback = v.callback

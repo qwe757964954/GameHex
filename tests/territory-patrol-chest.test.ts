@@ -432,7 +432,7 @@ test('编辑器校验：同一个巡逻宝箱 ID 下战斗 ID 不一致会给出
     assert.ok(!same.warnings.some((text: string) => /battleId values/.test(text)), '一致时不该有这条警告');
 });
 
-test('巡逻宝箱开战与解锁都用「带 patrolId 的那一格」上报后端', () => {
+test('巡逻宝箱解锁用锚点格、开战优先用服务端快照宝箱格（没有记录才退回锚点）', () => {
     // 直接抽真实方法体（class 里两段 private 方法），避免再造一份口径。
     const model = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
     const pick = (name: string): string => {
@@ -441,8 +441,11 @@ test('巡逻宝箱开战与解锁都用「带 patrolId 的那一格」上报后�
         return match[0];
     };
     // 方法体带 TS 类型注解，直接进沙箱会 `Unexpected token ':'` ⇒ 先 transpile 成 JS。
+    // `monsterBoxForSite` 用最小桩代替：开战只看它返回的宝箱记录格（服务端 `monsterBoxInfos`）。
     const probeCode = ts.transpileModule(
-        ['class Probe {', pick('patrolReportCell'), pick('battleParamsFor'), '}', '({ Probe })'].join('\n'),
+        ['class Probe {',
+            'monsterBoxForSite() { return this.boxRecord ?? null; }',
+            pick('patrolReportCell'), pick('battleParamsFor'), '}', '({ Probe })'].join('\n'),
         { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
     ).outputText;
     const Probe = (runInNewContext(probeCode, {
@@ -451,6 +454,7 @@ test('巡逻宝箱开战与解锁都用「带 patrolId 的那一格」上报后�
         territoryPatrolAnchorCell,
     }) as { Probe: new () => {
         map: unknown;
+        boxRecord?: { cellId: number; lv: number };
         patrolReportCell: (site: unknown) => number;
         battleParamsFor: (site: unknown, chapterId: number) => readonly string[];
     } }).Probe;
@@ -465,8 +469,18 @@ test('巡逻宝箱开战与解锁都用「带 patrolId 的那一格」上报后�
     assert.equal(probe.patrolReportCell(sites[0]), 387, '同片任意一格都指向带 patrolId 的锚点格');
     assert.equal(probe.patrolReportCell(anchor), 387, '锚点格自己还是自己');
     assert.deepEqual(Array.from(probe.battleParamsFor(sites[0], 1)), ['1', '1', '387'],
-        '开战参数用锚点格（服务端按 cellId 找怪物配置）');
+        '快照没有这只宝箱的记录时退回地图锚点（服务端按 cellId 找怪物配置）');
     assert.deepEqual(Array.from(probe.battleParamsFor(anchor, 1)), ['1', '1', '387']);
+    // 🔴 锚点挪格（如 267 → 246）后本地地图与服务端记录格会不一致：
+    // 服务端按自己的怪物宝箱格存等级 / 定位配置，开战必须用快照里的那个 cellId。
+    probe.boxRecord = { cellId: 267, lv: 1 };
+    assert.deepEqual(Array.from(probe.battleParamsFor(anchor, 1)), ['1', '1', '267'],
+        '开战用服务端快照宝箱格，不用本地地图锚点格（否则服务端找不到配置回 610 配置错误）');
+    assert.deepEqual(Array.from(probe.battleParamsFor(sites[0], 1)), ['1', '1', '267'],
+        '同片任意一格开战都落到服务端记录的那个宝箱格');
+    // 服务端配置更新、记录格回到新锚点 ⇒ 参数自动跟随，无需改代码。
+    probe.boxRecord = { cellId: 246, lv: 1 };
+    assert.deepEqual(Array.from(probe.battleParamsFor(anchor, 1)), ['1', '1', '246']);
     // 没有 patrolId 的旧图退回自己，不能返回 0 / undefined。
     assert.equal(probe.patrolReportCell({ id: 'x', type: 'patrolChest', cellId: 366, battleId: 1 }), 366);
     // 非巡逻宝箱不受影响。

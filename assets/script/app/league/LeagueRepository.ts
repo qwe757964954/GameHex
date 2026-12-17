@@ -817,7 +817,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
     async search(unionId: string, caller?: object): Promise<LeagueRequestResult> {
         const id = toIdString(unionId);
         if (!id || id === '0') return NetRequestStatus.Failed;
-        return this.send(() => new RequestUnionSearch({ id } as any, caller, (rsp: any) => {
+        return this.send(() => new RequestUnionSearch({ id }, caller, (rsp) => {
             const row = normalizeLeagueUnion(rsp?.union);
             if (row) this.searchCache.set(unionId, row);
         }));
@@ -834,7 +834,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
     // 成员管理
 
     async kick(memberId: string, caller?: object): Promise<LeagueRequestResult> {
-        return this.memberRequest((id) => new RequestUnionKick({ memberId: id } as any, caller), memberId);
+        return this.memberRequest((id) => new RequestUnionKick({ memberId: id }, caller), memberId);
     }
 
     /** 任命盟主（`officialId = LeaguePosition.LEADER`、`type = true`）。 */
@@ -870,7 +870,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
             if (id && id !== '0') ids.push(id);
         }
         if (!ids.length) return NetRequestStatus.Failed;
-        return this.send(() => new RequestUnionJoin({ unionIds: ids } as any, caller));
+        return this.send(() => new RequestUnionJoin({ unionIds: ids }, caller));
     }
 
     // 创建联盟（未入盟态）
@@ -890,7 +890,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
             icon: leagueCreateBannerIndexOf(icon),
             name: leagueName,
             quick: quick === true,
-        } as any, caller));
+        }, caller));
     }
 
     /**
@@ -911,24 +911,24 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
 
     async approveApply(applyId: string, agree: boolean, caller?: object): Promise<LeagueRequestResult> {
         return this.memberRequest(
-            (id) => new RequestUnionApproveJoin({ reqId: id, agree } as any, caller),
+            (id) => new RequestUnionApproveJoin({ reqId: id, agree }, caller),
             applyId,
         );
     }
 
     async approveApplyOneKey(agree: boolean, caller?: object): Promise<LeagueRequestResult> {
-        return this.send(() => new RequestUnionApproveJoinOneKey({ agree } as any, caller));
+        return this.send(() => new RequestUnionApproveJoinOneKey({ agree }, caller));
     }
 
     // 联盟设置
 
     async setQuickJoin(quick: boolean, caller?: object): Promise<LeagueRequestResult> {
-        return this.send(() => new RequestUnionSetQuickJoin({ quick } as any, caller));
+        return this.send(() => new RequestUnionSetQuickJoin({ quick }, caller));
     }
 
     async edit(type: number, content: string, caller?: object): Promise<LeagueRequestResult> {
         if (!Number.isFinite(type)) return NetRequestStatus.Failed;
-        return this.send(() => new RequestUnionEdit({ type, content } as any, caller));
+        return this.send(() => new RequestUnionEdit({ type, content }, caller));
     }
 
     // P4：商店 / 捐献 / 砍价
@@ -977,7 +977,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
                 id: goodsId,
                 cmdShopType: LEAGUE_SHOP_TYPE_UNION,
                 buyTimes: 1,
-            } as any, caller, onRsp),
+            }, caller, onRsp),
             // `CmdShopBuyRspMsg` **没有 `ret`**（见 Cmd.d.ts）⇒ 只能按奖励列表是否为空判
             (rsp) => rsp.tlCmdGoods ?? [],
         );
@@ -1029,7 +1029,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
 
     async requestDonate(adv: boolean, caller?: object): Promise<ILeagueRewardResult> {
         return this.sendWithRewards<CmdUnionDonateRspMsg>(
-            (onRsp) => new RequestUnionDonate({ adv: adv === true } as any, caller, onRsp),
+            (onRsp) => new RequestUnionDonate({ adv: adv === true }, caller, onRsp),
             (rsp) => {
                 if (!rsp.ret) return null;
                 const gain = this.donateGain;
@@ -1139,14 +1139,14 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
      */
     async requestBargain(buy: boolean, caller?: object): Promise<ILeagueRewardResult> {
         return this.sendWithRewards<CmdUnionBargainRspMsg>(
-            (onRsp) => new RequestUnionBargain({ buy: buy === true } as any, caller, onRsp),
+            (onRsp) => new RequestUnionBargain({ buy: buy === true }, caller, onRsp),
             (rsp) => rsp.ret ? rsp.tlCmdGoods ?? [] : null,
         );
     }
 
     async requestActList(type: number, caller?: object): Promise<LeagueRequestResult> {
         const value = Number.isFinite(type) ? Math.trunc(type) : 0;
-        return this.send(() => new RequestUnionActList({ type: value } as any, caller));
+        return this.send(() => new RequestUnionActList({ type: value }, caller));
     }
 
     // P5：联盟任务
@@ -1197,7 +1197,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
         const id = Number.isFinite(resId) ? Math.trunc(resId) : 0;
         if (id <= 0) return { status: NetRequestStatus.Failed, rewards: [] };
         return this.sendWithRewards<CmdTaskUnionGetRewardRspMsg>(
-            (onRsp) => new RequestTaskUnionGetReward({ resId: id } as any, caller, onRsp),
+            (onRsp) => new RequestTaskUnionGetReward({ resId: id }, caller, onRsp),
             (rsp) => rsp.ret ? rsp.tlCmdGoods ?? [] : null,
         );
     }
@@ -1206,7 +1206,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
         const id = Number.isFinite(resId) ? Math.trunc(resId) : 0;
         if (id <= 0) return NetRequestStatus.Failed;
         return this.send(() => new RequestRoleWatchAdvert(
-            { type: LEAGUE_AD_TYPE_UNION_TASK, id } as any,
+            { type: LEAGUE_AD_TYPE_UNION_TASK, id },
             caller,
         ));
     }
@@ -1215,7 +1215,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
         const value = Number.isFinite(subType) ? Math.trunc(subType) : 0;
         if (value <= 0) return { status: NetRequestStatus.Failed, rewards: [] };
         return this.sendWithRewards<CmdTaskUnionGetProgressRewardRspMsg>(
-            (onRsp) => new RequestTaskUnionGetProgressReward({ subType: value } as any, caller, onRsp),
+            (onRsp) => new RequestTaskUnionGetProgressReward({ subType: value }, caller, onRsp),
             (rsp) => rsp.ret ? rsp.tlCmdGoods ?? [] : null,
         );
     }
@@ -1319,7 +1319,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
             // 填**角色 id**（不是 unionId）—— 照抄老端 `ModelRole.GetRole().GetCmd().id`，
             // 见 `RequestGetRank` 的说明（`unionId` 这个字段名在服务端被当角色 id 用）。
             unionId: readSelfRoleId(),
-        } as any, caller, done, fail));
+        }, caller, done, fail));
 
         const rankInfo = rsp?.rankInfo ?? null;
         const { items, resources } = await this.loadIconTables();
@@ -1341,13 +1341,13 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
     }
 
     async requestDrum(caller?: object): Promise<LeagueRequestResult> {
-        return this.send(() => new RequestUnionActDrum({ type: LeagueACT_TYPE.NORTHERN_EXPEDITION } as any, caller));
+        return this.send(() => new RequestUnionActDrum({ type: LeagueACT_TYPE.NORTHERN_EXPEDITION }, caller));
     }
 
     async requestSweep(caller?: object): Promise<ILeagueRewardResult> {
         return this.sendWithRewards<CmdUnionActSweepRspMsg>(
             (onRsp) => new RequestUnionActSweep(
-                { type: LeagueACT_TYPE.NORTHERN_EXPEDITION } as any, caller, onRsp,
+                { type: LeagueACT_TYPE.NORTHERN_EXPEDITION }, caller, onRsp,
             ),
             (rsp) => rsp.ret ? rsp.tlCmdGoods ?? [] : null,
         );
@@ -1482,7 +1482,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
         caller?: object,
     ): Promise<LeagueRequestResult> {
         return this.memberRequest(
-            (id) => new RequestUnionAppoint({ memberId: id, officialId, type } as any, caller),
+            (id) => new RequestUnionAppoint({ memberId: id, officialId, type }, caller),
             memberId,
         );
     }

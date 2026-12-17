@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { configureTerritoryMap } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { TerritoryProgress } from '../assets/script/app/territory/model/TerritoryProgress';
 import { territoryRevealedCells } from '../assets/script/app/territory/model/TerritoryCellReveal';
@@ -110,4 +111,138 @@ test('没配 randomSites 的老地图：markCellsPassed 保持原样全收（兼
     const progress = new TerritoryProgress(legacy);
     assert.deepEqual(progress.markCellsPassed([4]), [4],
         '白名单为空 ⇒ 不做过滤，别把老图整章随机格搞失效');
+});
+
+/**
+ * 用户 2026-12-14：
+ *   「领地的云层遮挡是前置地块**已经通过**之后才展示后续的地块和云层消散，
+ *     只是处于激活阶段不展示（……当前置的地块是关卡，消耗了体力不一定通过，
+ *     所以要等到通过、回到领地界面，再播后续的地块生成和云层消散动画）」
+ *
+ * 病根：前沿（frontier）原来是从「已占领 ∪ 已解锁」整批长出来的 —— 花银币把一格
+ * **关卡**解锁掉（还没打），它的邻格（随机候选 / 无前置站点）立刻就被算成前沿。
+ * 现在前沿只由「已经推进到位」的格长出（`isCellAwaitingBattle` 把"只解锁没通关"的战斗格挡掉）。
+ */
+const awaitingMap = configureTerritoryMap({
+    version: 1, mapKind: 'territoryChapter', id: 'reveal-awaiting', name: 'reveal-awaiting',
+    chapterId: 1, rows: 4, columns: 4, startCellId: 0, background: '',
+    sites: [
+        // 1-1：起点解锁后就能点，本身是关卡（占 1 格）
+        { id: 'stage_a', type: 'stage', cellId: 1, footprint: [1], configId: '10001',
+            unlock: { requiredCells: [0] } },
+        // 斜后方的宝箱：不带战斗，解锁即算推进
+        { id: 'chest_b', type: 'fixedResource', cellId: 8, footprint: [8], rewardId: 1011,
+            unlock: { requiredCells: [5] } },
+    ],
+    // 2 只与 1 相邻（与起点 0 隔着两格）⇒ 只能靠 1 推进前沿
+    randomSites: { triggerSilver: 10, rewardPoolId: '2001', candidateCells: [2, 5], maxActive: 1 },
+});
+
+test('关卡只「花银币激活」没通关：它自己露出，后面的随机格与云必须继续盖着', () => {
+    const progress = new TerritoryProgress(awaitingMap);
+    const before = territoryRevealedCells(awaitingMap, progress);
+    assert.equal(before.includes(1), true, '1-1 开局就在前沿（点得动）');
+    assert.equal(before.includes(2), false, '2 只与 1 相邻 ⇒ 开局不该露');
+
+    progress.markCellUnlocked(1);
+    const after = territoryRevealedCells(awaitingMap, progress);
+    assert.equal(after.includes(1), true, '自己已解锁当然要露出来（要能点进去开战）');
+    assert.equal(after.includes(2), false,
+        '🔴 只激活没通关 ⇒ 后续随机格不许露出（原来这里会被前沿提前放出来）');
+});
+
+test('这一关打赢（owned）之后，后续随机格才随前沿露出', () => {
+    const progress = new TerritoryProgress(awaitingMap);
+    progress.markCellUnlocked(1);
+    progress.markCellPassed(1);
+    const revealed = territoryRevealedCells(awaitingMap, progress);
+    assert.equal(revealed.includes(1), true);
+    assert.equal(revealed.includes(2), true, '通过后才轮到它');
+});
+
+test('宝箱不带战斗：解锁即算推进（别被「只激活不展示」这条闸误伤）', () => {
+    const chestMap = configureTerritoryMap({
+        version: 1, mapKind: 'territoryChapter', id: 'reveal-chest-chain', name: 'reveal-chest-chain',
+        chapterId: 1, rows: 4, columns: 4, startCellId: 0, background: '',
+        sites: [
+            { id: 'chest_a', type: 'fixedResource', cellId: 1, footprint: [1], rewardId: 1011,
+                unlock: { requiredCells: [0] } },
+            { id: 'chest_b', type: 'fixedResource', cellId: 8, footprint: [8], rewardId: 1012,
+                unlock: { requiredCells: [1] } },
+        ],
+    });
+    const progress = new TerritoryProgress(chestMap);
+    assert.equal(territoryRevealedCells(chestMap, progress).includes(8), false, '前置宝箱没开 ⇒ 不露');
+    progress.markCellUnlocked(1);
+    assert.equal(territoryRevealedCells(chestMap, progress).includes(8), true,
+        '宝箱解锁即算完成（`isPrerequisiteComplete` 的固定资源特例）⇒ 后继立刻露出');
+});
+
+test('真实图 chapter_01：花银币开 1-1（327）没打过，306/307 两根随机候选留在云里', () => {
+    const raw = JSON.parse(readFileSync('assets/resources/config/territory-maps/chapter_01.json', 'utf8'));
+    const chapter = configureTerritoryMap(raw);
+    const progress = new TerritoryProgress(chapter);
+    progress.markCellUnlocked(327);
+    const revealed = territoryRevealedCells(chapter, progress);
+    assert.equal(revealed.includes(327), true);
+    assert.equal(revealed.includes(306), false, '306 只挨着 327 ⇒ 没通关不许露');
+    assert.equal(revealed.includes(307), false, '307 同理');
+    progress.markCellPassed(327);
+    const afterPass = territoryRevealedCells(chapter, progress);
+    assert.equal(afterPass.includes(306), true, '通关后才露');
+    assert.equal(afterPass.includes(307), true);
+});
+
+/**
+ * 用户 2026-12-14（第二次）：
+ *
+ *   > 「346 366 368 这批展示的时间不应该是 1001 巡逻关卡已通过才展示吗，怎么他可激活就展示了」
+ *
+ * 病根：`isPrerequisiteComplete` 把「宝箱」一律按 `unlockable`（花银币解锁 = 完成）算，
+ * 可**巡逻宝箱是带战斗的**（`battleId` → `monsterBox` 的巡逻关）。第 1 章买下 287
+ * （1-1 组兄弟格）、还没打赢 1001 巡逻关时，1-3 组的 346/366/368/387 与固定资源 326
+ * 就从云里冒出来了 —— 玩家读成「可激活就展示了」。
+ *
+ * 口径：巡逻宝箱「完成」= 同组任一格 `owned`（这一片巡逻打赢了，服务端把胜利记在
+ * 点进去的那一格上，可能是锚点也可能是兄弟格）。
+ */
+test('巡逻宝箱带战斗：只「花银币解锁」不算完成，后继格等这一片打赢才揭示', () => {
+    const patrolMap = configureTerritoryMap({
+        version: 1, mapKind: 'territoryChapter', id: 'reveal-patrol', name: 'reveal-patrol',
+        chapterId: 1, rows: 4, columns: 4, startCellId: 0, background: '',
+        sites: [
+            { id: 'patrolChest_a', type: 'patrolChest', cellId: 1, footprint: [1], battleId: 1001,
+                unlock: { requiredCells: [0] } },
+            { id: 'patrolChest_a', type: 'patrolChest', cellId: 2, footprint: [2], battleId: 1001,
+                unlock: { requiredCells: [0] } },
+            { id: 'stage_b', type: 'stage', cellId: 8, footprint: [8], configId: '10002',
+                unlock: { requiredCells: [1] } },
+        ],
+    });
+    const progress = new TerritoryProgress(patrolMap);
+    assert.equal(territoryRevealedCells(patrolMap, progress).includes(8), false, '前置宝箱还没解锁 ⇒ 不露');
+    progress.markCellUnlocked(1);
+    assert.equal(territoryRevealedCells(patrolMap, progress).includes(8), false,
+        '🔴 只解锁没打赢 ⇒ 后继关卡留在云里（原来这里「可激活就展示」）');
+    // 打赢的是同组的**另一格**：服务端把胜利记在点进去的那一格上。
+    progress.markCellPassed(2);
+    assert.equal(territoryRevealedCells(patrolMap, progress).includes(8), true,
+        '同组任一格占点 = 这一片通过 ⇒ 后继揭示');
+});
+
+test('真实图 chapter_01：买下 287 没打赢 1001 巡逻关，1-3 组四格与 326 都留在云里', () => {
+    const raw = JSON.parse(readFileSync('assets/resources/config/territory-maps/chapter_01.json', 'utf8'));
+    const chapter = configureTerritoryMap(raw);
+    const progress = new TerritoryProgress(chapter);
+    progress.markCellUnlocked(287);
+    const activated = territoryRevealedCells(chapter, progress);
+    for (const cell of [346, 366, 368, 387, 326]) {
+        assert.equal(activated.includes(cell), false,
+            `${cell} 的前置只是「花银币激活」，还没打赢 1001 巡逻关 ⇒ 不许提前揭示`);
+    }
+    progress.markCellPassed(287);
+    const passed = territoryRevealedCells(chapter, progress);
+    for (const cell of [346, 366, 368, 387, 326]) {
+        assert.equal(passed.includes(cell), true, `${cell} 等这一片巡逻打赢后才展示`);
+    }
 });

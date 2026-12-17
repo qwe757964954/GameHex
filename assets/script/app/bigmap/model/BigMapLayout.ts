@@ -1,30 +1,3 @@
-/**
- *大地图布局文件（`assets/resources/config/bigmap-maps/*.json`）—— 纯 TS，零 `cc` 依赖。
- *
- *## 为什么需要它
- *
- *`buildBigMapWorld(config, seed)` 是种子生成：城池按 `slot/slotCount` 落在固定环上，
- *策划一格都改不了。而文档要求 74 座城按同心圆分布、每城有势力范围、野怪按等级环带、
- *出生区块要能控容量。这些必须可编辑，所以世界改成两条入口：
- *
- *```
- *有布局 → buildBigMapWorldFromLayout(config, layout)
- *无布局 → buildBigMapWorld(config, seed)        // 离线调试档 / 单测夹具 / 老存档
- *```
- *
- *## 只装静态数据
- *
- *布局里只有「地形种子 + 手改格 + 城池/野怪/基地落位」。
- *归属、积分、榜、快照、基地坐标、刷新 CD 这些运行态一律不进文件 ——
- *与 `tools/map-editor/TERRITORY_README.md` 的口径一致（进度状态不写进静态地图 JSON）。
- *
- *## 与配置表的分工
- *
- *布局决定「东西在哪」，`bigmap*` 配置表决定「东西值多少」。
- *城池坐标只在布局里：若同时写进 `bigmapCity.hexPos`，跑一次 eSon 导表就会把
- *编辑器成果静默覆盖回去（`MEMORY` 303 条踩过的同类坑）。
- */
-
 import {
     HEX_GRID_LOGICAL_COLUMN_STEP,
     HEX_GRID_LOGICAL_ROW_STEP,
@@ -34,24 +7,12 @@ import {
 import { assembleBigMapWorld, buildBigMapTiles } from './BigMapWorld';
 import { type IBigMapBaseSite, type IBigMapCitySite, type IBigMapConfig, type IBigMapMonsterSite, type IBigMapWorld, BigMapTerrain } from './BigMapTypes';
 
-/** 布局文件标识（`kind` 字段），与领地地图的 `territoryChapter` 同性质。 */
 export const BIGMAP_LAYOUT_KIND = 'bigmapWorld';
 
-/** 结构版本。加字段不用改它（可选字段向后兼容），语义变化才 +1。 */
 const BIGMAP_LAYOUT_VERSION = 1;
 
-/** 允许的地形取值，`parseBigMapLayout` 用它挡脏数据。 */
 const TERRAINS: readonly BigMapTerrain[] = [BigMapTerrain.Plain, BigMapTerrain.Forest, BigMapTerrain.Rock, BigMapTerrain.Water];
 
-/**
- *编辑器逻辑坐标 → 92.25×90 网格的缩放，两个轴不一样。
- *
- *逻辑网格是 36×42（`HEX_GRID_LOGICAL_*`），旧版/领地共用的渲染网格是 92.25×90（`HEX_GRID_VIEW_*`）——
- *因为底图是 130×119 的压扁画布。`x` 放大 2.5625、`y` 只放大 2.1428…
- *
- *⚠️ 当前 `BigMapWorldView` 已改用 `BIGMAP_TILE_WIDTH=235` 的大地图画布（约 235×153.47），
- *这个常量不再代表大地图渲染比例；只有编辑器对拍/旧网格相关代码使用，别拿它量 235 画布。
- */
 export const BIGMAP_EDITOR_TO_VIEW_SCALE = {
     x: HEX_GRID_VIEW_COLUMN_SPACING / HEX_GRID_LOGICAL_COLUMN_STEP,
     y: HEX_GRID_VIEW_ROW_SPACING / HEX_GRID_LOGICAL_ROW_STEP,
@@ -66,43 +27,27 @@ export interface IBigMapLayoutCity {
     readonly cityId: number;
     readonly anchorHexId: number;
     readonly hexIds: readonly number[];
-    /**
-     *落位时选的环号。
-     *不能由格子几何反推：种子生成里有「目标环被占满就退一环」的兜底，
-     *那时 `ring` 与实际距离不相等，反推会让往返对拍假红。
-     */
+
     readonly ring: number;
-    /**
-     *势力范围格子（透明色区）。
-     *
-     *由 Presenter 提供给地图染色与外轮廓；不进入存档或战斗规则。
-     *战斗范围增益仍只走 `radiateCapacity` 距离判定。
-     */
+
     readonly rangeHex: readonly number[];
-    /** 相邻城池 id（编辑器按范围邻接自动推导，允许手改）。编辑器提示单向/缺失，不阻断加载。 */
+
     readonly adjacentCityIds: readonly number[];
-    /**
-     *图上编号：纯数字，章节 + 两位关卡（如 `801` = 8-1）。
-     *
-     *用编辑器 ID 的布局（bigMap 的 2001 段）把它当正式 campId 的映射键，
-     *不能填 `8-1` 这种展示格式；种子/正式 ID 布局可只当显示编号。
-     */
+
     readonly label: string;
 }
 
-/** 出生区块：把若干格圈成一区，容量按辐射容量算（文档 `spawnCapRatio`）。当前仅布局标注，运行期尚未生成。 */
 export interface IBigMapSpawnZone {
     readonly zoneId: number;
-    /** 归属城池；0 = 未绑定任何城（仅作图用）。 */
+
     readonly cityId: number;
     readonly cells: readonly number[];
     readonly capacity: number;
 }
 
-/** 活动据点 / 挂机资源田 / 地图 BOSS 的落位（城池之外的静态点位）。当前仅布局标注，运行期尚未生成。 */
 export interface IBigMapLayoutPoint {
     readonly pointId: number;
-    /** 1 = 城池（一般不用，城池走 cities）2 = 挂机资源田 3 = 地图 BOSS。 */
+
     readonly pointType: number;
     readonly hexIds: readonly number[];
     readonly openCron: string;
@@ -128,44 +73,32 @@ export interface IBigMapLayoutBase {
 export interface IBigMapLayout {
     readonly kind: typeof BIGMAP_LAYOUT_KIND;
     readonly version: number;
-    /** 内容版本，地图改版时 +1；当前只记录/透传，不做客户端强校验。 */
+
     readonly layoutVersion: number;
     readonly worldId: number;
     readonly worldName: string;
     readonly rows: number;
     readonly columns: number;
-    /** 地形仍由种子生成（100×100 手摆 10000 格不现实），只有手改过的格子进 `terrainOverrides`。 */
+
     readonly terrainSeed: number;
     readonly terrainOverrides: readonly IBigMapLayoutTerrainOverride[];
     readonly cities: readonly IBigMapLayoutCity[];
     readonly monsters: readonly IBigMapLayoutMonster[];
-    /** 空数组 = 该图不预置基地（联机版由服务器下发落点）。离线调试档才写。 */
+
     readonly bases: readonly IBigMapLayoutBase[];
-    /** 障碍 / 禁放格（不能摆城、怪、基地）。只用于编辑器禁放与补城避让，不参与走格判定。 */
+
     readonly blocked: readonly number[];
     readonly spawnZones: readonly IBigMapSpawnZone[];
     readonly points: readonly IBigMapLayoutPoint[];
-    /** 自定义背景图资源名（相对 bundle 根、不带扩展名）。空串 = 无布局背景，废弃的荒地背景不再加载。旧前缀 `image/bigmap/` 由 `toBigMapArtPath()` 归一。 */
+
     readonly background: string;
 }
 
 export interface IBigMapExportOptions {
     readonly layoutVersion?: number;
-    /**
-     *手改地形透传。
-     *
-     *`IBigMapWorld` 里只有最终地形，反推不出「哪几格是手改的」，所以导出时必须由调用方
-     *（通常是 memory 里还留着原 layout 的 loader / 编辑器）把它带回来。
-     *不传 = 整张图纯种子决定。
-     */
+
     readonly terrainOverrides?: readonly IBigMapLayoutTerrainOverride[];
-    /**
-     *底稿布局：world 不承载的静态标注（`adjacentCityIds`/`label`、`blocked`/`spawnZones`/`points`）从它兜底。
-     *`rangeHex` 虽已随城池进 world，但导出仍优先底稿，保留编辑器手工刷的范围。
-     *
-     *「世界 → 布局」是有损的（world 只装规则与渲染要用的东西），编辑器改完落位再导出时
-     *必须把底稿传进来，否则策划刷了半天的势力范围会被一次导出抹掉。
-     */
+
     readonly base?: IBigMapLayout;
 }
 
@@ -178,7 +111,6 @@ function readInt(value: unknown, field: string): number {
     return value;
 }
 
-/** 带下限的整数（ID / 环号 / 容量这类不允许为负的字段）。 */
 function readIntIn(value: unknown, field: string, min: number, max = Number.MAX_SAFE_INTEGER): number {
     const int = readInt(value, field);
     if (int < min || int > max) {
@@ -201,7 +133,6 @@ function readHexIds(value: unknown, field: string, total: number): number[] {
     return hexIds;
 }
 
-/** 可空的格子集合（势力范围 / 出生区块 / 障碍）：缺省给空数组，重复项静默去重。 */
 function readHexIdSet(value: unknown, field: string, total: number): number[] {
     if (value === undefined || value === null) return [];
     if (!Array.isArray(value)) fail(`${field} 必须是数组`);
@@ -210,7 +141,6 @@ function readHexIdSet(value: unknown, field: string, total: number): number[] {
     return [...seen];
 }
 
-/** 可空的整数集合（相邻城池 id 之类）：缺省空数组，重复去重、升序 —— 与 js 侧同口径，便于对拍。 */
 function readIntSet(value: unknown, field: string): number[] {
     if (value === undefined || value === null) return [];
     if (!Array.isArray(value)) fail(`${field} 必须是数组`);
@@ -224,12 +154,6 @@ function readString(value: unknown, field: string): string {
     return value;
 }
 
-/**
- *校验 + 归一化一份布局（丢弃未知字段，给出的返回对象可直接序列化回盘）。
- *
- *所有规则都在这里一次判完，`buildBigMapWorldFromLayout` 只做组装 ——
- *避免「parse 放一半、build 再放一半」导致编辑器预览与发布校验口径不一致。
- */
 export function parseBigMapLayout(raw: unknown): IBigMapLayout {
     if (!raw || typeof raw !== 'object') fail('顶层必须是对象');
     const src = raw as Record<string, unknown>;
@@ -364,7 +288,6 @@ export function parseBigMapLayout(raw: unknown): IBigMapLayout {
         };
     });
 
-    //三类占位互斥：城池之间、城与怪、怪之间、基地与城/怪，全部不能压同一格；障碍也是占位。
     const occupied = new Map<number, string>();
     const claim = (hexId: number, tag: string): void => {
         const previous = occupied.get(hexId);
@@ -401,12 +324,6 @@ export function parseBigMapLayout(raw: unknown): IBigMapLayout {
     };
 }
 
-/**
- *从已生成的世界反推一份布局。
- *
- * 地形只有最终值，所以 `terrainOverrides` 必须由调用方透传（见 `IBigMapExportOptions`）；
- *不传等价于「整张图纯种子决定」，此时若原图有手改格，往返后的地形会回退成种子值。
- */
 export function exportBigMapLayout(world: IBigMapWorld, options: IBigMapExportOptions = {}): IBigMapLayout {
     const base = options.base;
     const baseCityById = new Map<number, IBigMapLayoutCity>();
@@ -421,8 +338,7 @@ export function exportBigMapLayout(world: IBigMapWorld, options: IBigMapExportOp
                 anchorHexId: site.anchorHexId,
                 hexIds: [...site.hexIds],
                 ring: site.ring,
-                //label 不在 world；rangeHex/adjacent 虽在 world 的城池上，但导出仍以底稿为准，
-                //保持「world → 布局是有损的」语义（见 `IBigMapExportOptions`）。
+
                 rangeHex: [...(carried?.rangeHex ?? [])],
                 adjacentCityIds: [...(carried?.adjacentCityIds ?? [])],
                 label: carried?.label ?? String(site.cityId),
@@ -468,21 +384,12 @@ export function exportBigMapLayout(world: IBigMapWorld, options: IBigMapExportOp
     };
 }
 
-/** 布局与配置表的尺寸是否对得上（对不上就不是这张图，直接走种子兜底，别硬套）。 */
 export function isBigMapLayoutCompatible(layout: IBigMapLayout, config: IBigMapConfig): boolean {
     return layout.rows === config.world.rows && layout.columns === config.world.cols;
 }
 
-/** 允许用布局文件定义世界尺寸的世界：正式大世界 1 使用 100×100 策划图，配置表仍保留 40×40 历史底稿。 */
 const BIGMAP_LAYOUT_SIZED_WORLD_ID = 1;
 
-/**
- *把布局尺寸应用到配置快照；只对世界 1 生效。
- *
- *同一条规则同时服务 loader、入口与自检工具。若把这里改成「所有世界都用布局尺寸」，
- *其他世界的尺寸校验会一起失效；反过来，若入口自己再写一份，就会出现
- *「loader 放行、入口没放行」→ 策划图静默回退种子。
- */
 export function withBigMapLayoutWorldSize(config: IBigMapConfig, layout: IBigMapLayout): IBigMapConfig {
     if (config.world.worldId !== BIGMAP_LAYOUT_SIZED_WORLD_ID) return config;
     if (config.world.rows === layout.rows && config.world.cols === layout.columns) return config;
@@ -491,17 +398,10 @@ export function withBigMapLayoutWorldSize(config: IBigMapConfig, layout: IBigMap
 
 export interface IBigMapLayoutResolution {
     readonly layout: IBigMapLayout | null;
-    /** 不可用的原因（人话，直接进日志）。可用时为空串。 */
+
     readonly reason: string;
 }
 
-/**
- *把磁盘上的原始 JSON 变成可用布局；不可用就返回 `null` + 原因。
- *
- *纯函数、零 `cc`，加载器与单测共用同一条判据：世界 ID 必须对得上；
- *世界 1 的尺寸以布局为准，其余世界必须与配置表一致。
- *`null` 不是错误 —— 调用方一律回退种子生成：策划的图挂了最多是「回到默认地图」，不能白屏。
- */
 export function resolveBigMapLayout(raw: unknown, config: IBigMapConfig): IBigMapLayoutResolution {
     if (raw === null || raw === undefined) return { layout: null, reason: '没有布局文件' };
     let layout: IBigMapLayout;
@@ -526,12 +426,6 @@ export function resolveBigMapLayout(raw: unknown, config: IBigMapConfig): IBigMa
     return { layout, reason: '' };
 }
 
-/**
- *用布局重建世界。
- *
- *这里只做外键校验（布局里的城/怪是否在配置表里），格位合法性已由 `parseBigMapLayout` 判完。
- *直接喂手搓对象进来（绕过 parse）时，外键错误会在这里抛。
- */
 export function buildBigMapWorldFromLayout(config: IBigMapConfig, layout: IBigMapLayout): IBigMapWorld {
     if (!isBigMapLayoutCompatible(layout, config)) {
         throw new Error(
@@ -560,8 +454,7 @@ export function buildBigMapWorldFromLayout(config: IBigMapConfig, layout: IBigMa
             anchorHexId: city.anchorHexId,
             hexIds: city.hexIds,
             ring: city.ring,
-            //势力范围与邻接是表现层染色的真源（2026-10-22 用户要求「范围内所有地块都上色」）。
-            //规则层仍然走 `radiateCapacity` 距离，别把这两份数据当判定用。
+
             rangeHex: city.rangeHex.length > 0 ? city.rangeHex : city.hexIds,
             adjacentCityIds: city.adjacentCityIds,
         };

@@ -31,7 +31,7 @@ export interface IRewardPreviewParams {
 }
 
 /**
- * 「奖励预览」浮动气泡（`assets/resources/ui/Activity/RewardPreview.prefab`）。
+ * 「奖励预览」浮动气泡（`assets/bundles/main-pages/ui/Activity/RewardPreview.prefab`）。
  *
  * 对齐老端 `CtrlAlert.OpenPanelRewards` → `PanelPreviewRewards`（FGUI
  * `共用弹窗/组件/panel弹窗/奖励预览/组件_共用弹窗_查看奖励`）：

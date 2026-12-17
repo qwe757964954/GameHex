@@ -1,6 +1,6 @@
 /**
- * 资源栏「加 / 扣 / 闪光」的反馈曲线（按进度采样 Cocos 缓动）。
- * 三段都是「时间 → 数值」映射，视图只取 fx 写节点：不用 tween、不逐帧累加，暂停掉帧不漂移。
+ * 资源栏「命中 / 扣除 / 飘字」的反馈曲线（按进度采样 Cocos 缓动）。
+ * 全部是「时间 → 数值」映射，视图只取 fx 写节点：不用 tween、不逐帧累加，暂停掉帧不漂移。
  */
 
 import { easing } from 'cc';
@@ -8,9 +8,6 @@ import { clamp01Finite } from '../../core/math/Scalar';
 
 /** 单格跳动（图标弹一下 + 数字滚动）的总时长（秒）。 */
 export const RES_BAR_HIT_SECONDS = 0.46;
-
-/** 资源格闪光总时长（秒），作用域为命中的那一格。 */
-export const RES_BAR_FLASH_SECONDS = 0.58;
 
 /** 图标峰值放大比例（`0.34` = 最大到 1.34 倍）。 */
 export const RES_BAR_HIT_ICON_POP = 0.34;
@@ -20,9 +17,6 @@ export const RES_BAR_HIT_LABEL_POP = 0.18;
 
 /** 弹跳收窄系数：0.62 ⇒ 0~62% 内完成「起 → 峰 → 落」。 */
 const RES_BAR_HIT_POP_SPAN = 0.62;
-
-/** 闪光最亮时的填充透明度（`0~1`，视图再乘 255）。 */
-export const RES_BAR_FLASH_PEAK_ALPHA = 0.42;
 
 /** 一帧的跳动状态。 */
 export interface IResBarHitFx {
@@ -46,14 +40,6 @@ export function resBarHitFx(elapsed: number): IResBarHitFx | null {
         labelScale: 1 + RES_BAR_HIT_LABEL_POP * pop,
         countRatio: easing.cubicOut(clamp01Finite(progress)),
     };
-}
-
-/**
- * 资源格闪光的归一强度 0..1（视图再乘峰值 alpha）；null = 没在闪。对称单峰，收尾回 0。
- */
-export function resBarFlashFx(elapsed: number): number | null {
-    if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= RES_BAR_FLASH_SECONDS) return null;
-    return Math.sin(Math.PI * (elapsed / RES_BAR_FLASH_SECONDS));
 }
 
 // 扣除反馈：白闪 + 跳一下，然后才扣，上方飘 -N；数字本是白色，闪烁靠透明度。

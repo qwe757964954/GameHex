@@ -1,24 +1,18 @@
-/**
- * Spine 当前姿态的美术包围盒：只量 skin 上的区域 / mesh 附件顶点，不依赖渲染。
- * `SkeletonData.height` 是骨架 canvas，不等于角色可见高度：实测磁电菇 canvas 1798，
- * setup pose 还把 `sg*` 闪光件算进去（1772）；按 idle 首帧量出来只有 772×980，才是真正占的画面。
- * 纯函数、零 cc：宿主传入 `sp.spine.Skeleton`（鸭子类型），测试用假骨架即可覆盖。
- */
 export interface ISpineArtAttachment {
-    /** mesh 附件才有；区域附件没有该字段。*/
+
     worldVerticesLength?: number;
     width?: number;
     height?: number;
-    /** ClippingAttachment 的字段：裁剪形状不可见，不参与包围盒。*/
+
     endSlot?: unknown;
-    /** PathAttachment 的字段：路径不可见，不参与包围盒。*/
+
     lengths?: unknown;
     computeWorldVertices(...args: unknown[]): void;
 }
 
 export interface ISpineArtSlot {
     bone?: unknown;
-    /** 当前姿态的槽位透明度；idle 首帧被动画藏掉的效果件要跳过。*/
+
     color?: { a: number };
     getAttachment(): ISpineArtAttachment | null;
 }
@@ -36,12 +30,6 @@ export interface ISpineArtBounds {
     height: number;
 }
 
-/**
- * 量当前姿态的可见包围盒（骨架本地坐标，y 向上）。
- * 调用方应先把骨架摆到 idle 首帧；区域附件按 `(bone, out, offset, stride)` 取四角，
- * mesh 附件按 `(slot, start, count, out, offset, stride)` 取顶点；空槽、全透明槽、裁剪 / 路径附件跳过。
- * 没有可用顶点时返回 `null`，调用方自行退回 canvas 口径。
- */
 export function measureSpineArtBounds(skeleton: ISpineArtSkeleton): ISpineArtBounds | null {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
 

@@ -104,10 +104,10 @@ const DECLS = collectDeclarations();
 
 test('扫描口径：拿得到一批声明（防正则写错导致空跑全绿）', () => {
     assert.ok(DECLS.length >= 20, `只扫到 ${DECLS.length} 个声明，正则大概率写错了`);
-    // 反向断言：这一批里必须包含 ChangeHead（2026-09-26 真出过问题的那个）
+    // 反向断言：这一批里必须包含 PlayerInfoPage 与 RolePage
     assert.ok(
-        DECLS.some((d) => d.cls === 'ChangeHeadPage'),
-        '没扫到 ChangeHeadPage —— 正则或目录遍历有问题',
+        DECLS.some((d) => d.cls === 'PlayerInfoPage'),
+        '没扫到 PlayerInfoPage —— 正则或目录遍历有问题',
     );
     assert.ok(
         DECLS.some((d) => d.cls === 'RolePage'),
@@ -139,18 +139,13 @@ test('每个页面 prefab 的根节点都挂着对应脚本组件（缺了 Popup
     assert.deepEqual(bad, []);
 });
 
-test('ChangeHead 的 8 个槽位都挂着 ChangeHeadItem，且 4 个引用形态正确', () => {
-    // `HeadGridList.slots` 直接取 `content.children`（**不查组件**），而 `ChangeHeadPage.renderItem`
-    // 第一句就是 `node.getComponent(ChangeHeadItem); if (!item) return;` —— 槽位没挂组件 = 列表永远空白，
-    // **不报错、单测也测不出**（2026-09-26 实测：生成器只铺了节点树、没挂组件）。
+test('PlayerInfo 的 8 个头像槽位都挂着 ChangeHeadItem，且引用形态正确', () => {
+    // `HeadGridList.slots` 直接取 `content.children`（不查组件），槽位缺组件会导致头像列表空白。
     const objects = JSON.parse(
-        readFileSync(path.join(ROOT, assetPath('ui/PlayerInfo/ChangeHead.prefab')), 'utf8'),
+        readFileSync(path.join(ROOT, assetPath('ui/PlayerInfo/PlayerInfo.prefab')), 'utf8'),
     ) as Array<Record<string, unknown>>;
     const itemCid = compressUuid(
         JSON.parse(readFileSync(path.join(ROOT, 'assets/script/app/playerinfo/ChangeHeadItem.ts.meta'), 'utf8')).uuid as string,
-    );
-    const redDotCid = compressUuid(
-        JSON.parse(readFileSync(path.join(ROOT, 'assets/script/app/common/RedDot.ts.meta'), 'utf8')).uuid as string,
     );
 
     const content = objects.find(
@@ -170,38 +165,71 @@ test('ChangeHead 的 8 个槽位都挂着 ChangeHeadItem，且 4 个引用形态
         const headIcon = objects[item.headIcon.__id__] as { __type__: string };
         const headFrame = objects[item.headFrame.__id__] as { __type__: string };
         const selectedFrame = objects[item.selectedFrame.__id__] as { __type__: string; _name: string };
-        const redDot = objects[item.redDot.__id__] as { __type__: string; node?: { __id__: number } };
         if (headIcon.__type__ !== 'cc.Sprite') bad.push(`${slot._name}.headIcon 不是 Sprite`);
         if (headFrame.__type__ !== 'cc.Sprite') bad.push(`${slot._name}.headFrame 不是 Sprite`);
-        if (selectedFrame.__type__ !== 'cc.Node' || selectedFrame._name !== 'SelectedFrame') bad.push(`${slot._name}.selectedFrame 指向了 ${selectedFrame.__type__}:${selectedFrame._name}`);
-        if (redDot.__type__ !== redDotCid || objects[redDot.node!.__id__]._name !== 'RedDot') bad.push(`${slot._name}.redDot 指向了 ${redDot.__type__}:${objects[redDot.node!.__id__]._name}`);
+        if (selectedFrame.__type__ !== 'cc.Node' || selectedFrame._name !== 'SelectedFrame') {
+            bad.push(`${slot._name}.selectedFrame 指向了 ${selectedFrame.__type__}:${selectedFrame._name}`);
+        }
     });
     assert.deepEqual(bad, []);
 });
 
-test('ChangeHead 根节点的 5 个 @property 都指向了正确形态（节点 / 组件）', () => {
+test('PlayerInfo 根节点的关键 @property 都指向了正确形态（节点 / 组件）', () => {
     const objects = JSON.parse(
-        readFileSync(path.join(ROOT, assetPath('ui/PlayerInfo/ChangeHead.prefab')), 'utf8'),
+        readFileSync(path.join(ROOT, assetPath('ui/PlayerInfo/PlayerInfo.prefab')), 'utf8'),
     ) as Array<Record<string, unknown>>;
-    const decl = DECLS.find((d) => d.cls === 'ChangeHeadPage');
-    assert.ok(decl, '没扫到 ChangeHeadPage');
+    const decl = DECLS.find((d) => d.cls === 'PlayerInfoPage');
+    assert.ok(decl, '没扫到 PlayerInfoPage');
     const page = objects.find((o) => o.__type__ === decl.cid) as Record<string, { __id__?: number }> | undefined;
-    assert.ok(page, 'prefab 里没有 ChangeHeadPage 组件对象');
+    assert.ok(page, 'prefab 里没有 PlayerInfoPage 组件对象');
 
-    // 声明 Node 的两个：字段值必须是 cc.Node
-    for (const field of ['closeButton', 'confirmButton'] as const) {
+    for (const field of [
+        'closeButton',
+        'renameFreeButton',
+        'renamePaidButton',
+        'expBg',
+        'expFill',
+        'musicSwitch',
+        'musicSwitchOnBg',
+        'musicSwitchOffBg',
+        'musicSwitchOnThumb',
+        'musicSwitchOffThumb',
+        'soundSwitch',
+        'soundSwitchOnBg',
+        'soundSwitchOffBg',
+        'soundSwitchOnThumb',
+        'soundSwitchOffThumb',
+        'redeemButton',
+        'logoutButton',
+    ] as const) {
         const target = objects[page[field].__id__ as number];
         assert.equal(target.__type__, 'cc.Node', `${field} 应指向 cc.Node`);
     }
-    // 声明 Sprite / Label 的两个：字段值必须是【组件】（不是节点 —— 规则 105 的两形态）
-    assert.equal(objects[page.headIcon.__id__ as number].__type__, 'cc.Sprite', 'headIcon 应是组件');
-    assert.equal(objects[page.descLabel.__id__ as number].__type__, 'cc.Label', 'descLabel 应是组件');
-    // grid 是自定义脚本组件（HeadGridList 不是页面，没有 prefabPath ⇒ 不能从 DECLS 里找，直接压 cid）
-    const grid = objects[page.grid.__id__ as number] as { __type__: string } & Record<string, { __id__: number }>;
+    for (const field of ['headIcon', 'renameCostIcon'] as const) {
+        assert.equal(objects[page[field].__id__ as number].__type__, 'cc.Sprite', `${field} 应是 Sprite`);
+    }
+    for (const field of ['avatarLevelLabel', 'renameCostLabel', 'renameTipsLabel', 'powerLabel', 'levelLabel', 'expLabel', 'uidLabel', 'serverLabel'] as const) {
+        assert.equal(objects[page[field].__id__ as number].__type__, 'cc.Label', `${field} 应是 Label`);
+    }
+    for (const field of ['nameInput', 'redeemInput'] as const) {
+        assert.equal(objects[page[field].__id__ as number].__type__, 'cc.EditBox', `${field} 应是 EditBox`);
+    }
+
     const gridMeta = path.join(ROOT, 'assets/script/app/playerinfo/HeadGridList.ts.meta');
     assert.ok(existsSync(gridMeta), 'HeadGridList.ts.meta 不存在');
     const gridCid = compressUuid(JSON.parse(readFileSync(gridMeta, 'utf8')).uuid as string);
-    assert.equal(grid.__type__, gridCid, 'grid 应指向 HeadGridList 组件');
-    // HeadGridList.content 必须在（否则槽位容器丢了，8 个槽位不与数据对账）
+    const grid = objects[page.headGrid.__id__ as number] as { __type__: string } & Record<string, { __id__: number }>;
+    assert.equal(grid.__type__, gridCid, 'headGrid 应指向 HeadGridList 组件');
     assert.equal(objects[grid.content.__id__ as number].__type__, 'cc.Node', 'HeadGridList.content 应指向 cc.Node');
+
+    const sliderMeta = path.join(ROOT, 'assets/script/app/playerinfo/VolumeSlider.ts.meta');
+    assert.ok(existsSync(sliderMeta), 'VolumeSlider.ts.meta 不存在');
+    const sliderCid = compressUuid(JSON.parse(readFileSync(sliderMeta, 'utf8')).uuid as string);
+    for (const field of ['musicSlider', 'soundSlider'] as const) {
+        const slider = objects[page[field].__id__ as number] as { __type__: string } & Record<string, { __id__: number }>;
+        assert.equal(slider.__type__, sliderCid, `${field} 应指向 VolumeSlider 组件`);
+        assert.equal(objects[slider.track.__id__ as number].__type__, 'cc.Node', `${field}.track 应指向 cc.Node`);
+        assert.equal(objects[slider.fill.__id__ as number].__type__, 'cc.Node', `${field}.fill 应指向 cc.Node`);
+        assert.equal(objects[slider.grip.__id__ as number].__type__, 'cc.Node', `${field}.grip 应指向 cc.Node`);
+    }
 });

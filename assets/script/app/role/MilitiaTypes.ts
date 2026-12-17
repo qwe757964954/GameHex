@@ -27,13 +27,6 @@ export interface IMilitiaLevelRow {
     /** `skillAttrModifier` id 列表（老端第二路，`modifyDesc` 有值时用它取名字）。 */
     readonly modify: readonly number[];
 }
-
-/** `skillAttrModifier` 表里的一条属性改写在内存里的形状。 */
-export interface IMilitiaModifierData {
-    /** 改写的属性名 → 数值（如 `{ 民兵暴击率: 0.1 }`）。 */
-    readonly data: Readonly<Record<string, number>>;
-}
-
 /** `skillAttrModifier` 表里的一条 `modify` 条目。 */
 export interface IMilitiaModifierEntry {
     /** 类型（老端只认「修改属性」）。 */

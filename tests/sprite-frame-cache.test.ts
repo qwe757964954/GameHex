@@ -1,9 +1,9 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
-import type { AssetService } from '../assets/script/core/asset/AssetService';
+import { AssetPriority, type AssetService } from '../assets/script/core/asset/AssetService';
 import type { SpriteFrame } from 'cc';
-import { loadSpriteFrameCache, TestSpriteFrame } from './helpers/sprite-frame-cache';
+import { loadSpriteFrameCache, loadSpriteFrameCacheWithSession, TestSpriteFrame } from './helpers/sprite-frame-cache';
 
 const frame = () => new TestSpriteFrame() as unknown as SpriteFrame;
 
@@ -98,23 +98,28 @@ test('流程图标加载经 AssetService 传递原作用域和分包归属', asy
     assert.equal(requests[0].path, 'icons/item/icon/spriteFrame');
     assert.equal((requests[0].options as { scope: ResourceScope }).scope, scope);
     assert.equal((requests[0].options as { bundle: string }).bundle, 'main-pages');
+    assert.equal((requests[0].options as { priority: number }).priority, AssetPriority.Foreground);
     scope.dispose();
     assert.equal(await load('icon', 'icons/item'), null);
 });
 
-test('旧入口适配路由加载并对缓存引用统一释放', async () => {
+test('会话缓存入口经绑定的 AssetService 加载，帧引用归作用域所有', async () => {
     const result = frame();
     let calls = 0;
-    const { createRoutedSpriteFrameCache } = loadSpriteFrameCache(
+    const { api, scope, disposeSession } = loadSpriteFrameCacheWithSession(
         (_path: string, _type: unknown, done: (error: Error | null, frame: SpriteFrame) => void) => {
             calls++; done(null, result);
         },
     );
-    const cache = createRoutedSpriteFrameCache('legacy');
+    const cache = api.createSessionSpriteFrameCache('session');
     assert.equal(await cache.load('icon'), result);
     assert.equal(await cache.load('icon/spriteFrame'), result);
     assert.equal(calls, 1);
-    assert.equal((result as unknown as TestSpriteFrame).refs, 1);
+    assert.equal((result as unknown as TestSpriteFrame).refs, 1, '帧只由会话作用域持有一份引用');
     cache.clear();
-    assert.equal((result as unknown as TestSpriteFrame).refs, 0);
+    assert.equal((result as unknown as TestSpriteFrame).refs, 1, '清缓存不重复动作用域引用');
+    scope.dispose();
+    disposeSession();
+    assert.equal((result as unknown as TestSpriteFrame).refs, 0, '作用域释放后帧引用归零');
+    assert.equal(cache.peek('icon'), null);
 });

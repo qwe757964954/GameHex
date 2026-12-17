@@ -33,6 +33,6 @@ test('battle procedure delegates assembly and runtime receives resources without
     assert.doesNotMatch(procedure, /new ZCGameLoader|addComponent|buildSeatProfiles|buildZCClientCombatConfig|createTerritorySaveStore/);
     assert.doesNotMatch(runtime, /ComponentController|resourceController|pve\.onResult|new ZCGameModel|\.tick\(|\.developHex\(|\.useArtifact\(|finishBattle|ProcedureManager|bindUiEvents/);
     assert.match(runtime, /initialize\(entry: IZCGameEntry, resources: IControllerResources, model: IZCBattleRenderModel/);
-    const viewEntry = entry.slice(entry.indexOf('export interface IZCGameEntry {'), entry.indexOf('/** 对局入口模式'));
+    const viewEntry = entry.slice(entry.indexOf('export interface IZCGameEntry {'), entry.indexOf('export enum ZCGameEntryMode'));
     assert.doesNotMatch(viewEntry, /onResult|Controller|session\s*:/);
 });

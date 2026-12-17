@@ -1,43 +1,6 @@
 import type { TerritoryMapConfig } from './TerritoryMapConfig';
 import type { TerritoryProgress } from './TerritoryProgress';
 import { territoryNodeMutedCells } from './TerritoryNodeUI';
-
-/**
- * 锁住的地块头顶那颗「解锁条件」气泡（2026-12-11 第 186 批）。
- *
- * 需求原话：
- * > 「增加关卡预告的条件气泡提示（**不要现在的进度条了**）。68011 和 68014 的关卡预告显示
- * >  使用类似宝箱消耗的体力的气泡做提示；巡逻宝箱 1-1 的也用这个气泡做提示，展示的是
- * >  **地块 icon** 和当前需要解锁的个数（例如需要 40 个、已经解锁 30 个，剩余 10 个 ⇒ 显示 10）。
- * >  当条件气泡已达成，就只展示对号在气泡内、居中显示。巡逻宝箱 1-1 的『救救我』文字气泡互斥：
- * >  『救救我』显示 3 秒、条件气泡展示 12 秒，交替展示。」
- *
- * 三条口径（改之前先读）：
- *
- * ① **这是「同一条条件」的第二种画法**，替代了 182d 那条 `TerritoryUnlockProgress` 九宫格进度条：
- *    数据源一字不动 —— `site.unlock.requiredOpenedCellCount`（配表目标数）×
- *    `TerritoryProgress.confirmedOpenedCellCount`（服务端确认翻开的格数）。搬走的是**长相**：
- *    水滴底图里「地块 icon 在上、数字在下」。
- *
- * ② **数字一律是「还差几格」**（`required - opened`，达成 0）—— 2026-12-11 用户第二轮口径：
- *    > 「这个是需求数字，完成越多数字越小，不要绿色的进度底了」
- *    第一轮曾按站点类型分（`patrolChest` 给剩余、预告格给已翻开），本轮**合并成一种**：
- *    完成越多数字越小，两类格读起来同向。⚠️ 不要再按类型分支，也别退回「已翻开数」。
- *
- * ③ **气泡里没有进度底**：上半地块 icon、下半数字，靠数字本身表意。早先那条
- *    `frame_04_green` 竖向水线（`rate = opened / required`）已整条撤掉，连素材一起删了。
- *
- * ④ **达成（`opened >= required`）不再整条消失**：这一格的条件跨过去了，但可能还卡在别的闸
- *    （前置格没开 / 银币不够），此时气泡只画一个居中的**对号**，告诉玩家「条件已经不是拦路虎了」。
- *    真解锁 / 已占领之后两颗气泡一起收 —— 那由 {@link buildTerritoryConditionBubbles} 的判据挡掉。
- *
- * 零 `cc`：只有尺寸常量与纯函数，Node 单测直接跑；建节点全在
- * `view/TerritoryConditionBubbleView`。
- */
-
-/** 气泡底图（米白水滴，与体力消耗气泡同一张 `frame_04`）。 */
-export const TERRITORY_CONDITION_BUBBLE_FRAME_PATH = 'image/spawn-region/frame_04/spriteFrame';
-
 /** 达成后气泡里那颗居中对号（`image/territory/icon_gou`，与锁标同目录 ⇒ 同进 auto-atlas）。 */
 export const TERRITORY_CONDITION_BUBBLE_CHECK_PATH = 'image/territory/icon_gou/spriteFrame';
 
@@ -51,21 +14,7 @@ export const TERRITORY_CONDITION_BUBBLE_HEIGHT = 87;
  * 用户只说「展示的是地块 icon」，没给尺寸；30×30 与体力 icon（36×36）同档而略小 ——
  * 水滴上半的白区最宽只有 ~46px，再大就把描边顶出去了。
  */
-export const TERRITORY_CONDITION_BUBBLE_ICON_SIZE = 30;
-
-/**
- * icon / 数字 / 对号在气泡里的纵向落点（气泡中心为 0）。
- *
- * 没有进度水线之后，这一对就是**居中的整块**：icon 占 `+5 ~ +35`、数字占 `-26 ~ +2`，
- * 整体 `-26 ~ +35`、中心 `+4.5`，正对水滴圆肚子（87 高的底图去掉底部尾巴后，
- * 圆肚子中心约在 `+5`）。要挪整块只改这两个数，别单独挪其中一个（会立刻不对称）。
- * 对号取 `+2`（圆肚子里居中，不含尾巴）。
- */
-export const TERRITORY_CONDITION_BUBBLE_ICON_Y = 20;
-export const TERRITORY_CONDITION_BUBBLE_VALUE_Y = -12;
-export const TERRITORY_CONDITION_BUBBLE_CHECK_Y = 2;
-
-/**
+export const TERRITORY_CONDITION_BUBBLE_ICON_SIZE = 30;/**
  * 模型 / 角色 prefab 里**可选的**「气泡锚点」空节点名（局部 `y` = 可见顶）。
  *
  * BOSS 守卫从 2026-12-08 就在用这个名字（`TerritoryBossGuardView.measureTop`），

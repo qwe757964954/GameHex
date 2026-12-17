@@ -1,7 +1,7 @@
 /**
  * 引导台词与立绘配置的判据。
  *
- * 台词表是从设计案「NPC与文案」页提取的（当前 32 句 / 17 组）—— 这里用真表当夹具，
+ * 台词表是从设计案「NPC与文案」页提取的（当前 40 句 / 17 组）—— 这里用真表当夹具，
  * 表被改坏（丢句 / 组错 / 说话人写错）会直接红。
  */
 
@@ -25,7 +25,7 @@ const LINES = parseGuideDialogLines(RAW.v.map((row) => {
     return out;
 }));
 
-test('真表：32 句全部解析成功，id 是数字且不重复', () => {
+test('真表：40 句全部解析成功，id 是数字且不重复', () => {
     // 第 22 条把抽卡那组三句并成一句 ⇒ 24 → 22；2026-11-18 夜里精简到 20 句；
     // 2026-11-24 上午砍到 18 句；2026-12-04 换「卡牌系统」口径时删掉两处捧哏（`会发霉？` /
     // `你本来就一条胳膊`），并插入 1-1 战场教学两句（缩放 / 抽卡规则）⇒ 16 句。
@@ -33,13 +33,19 @@ test('真表：32 句全部解析成功，id 是数字且不重复', () => {
     // 同一份表里策划又补了宝箱救援两组（D14 七句 / D15 一句）⇒ 30 句；
     // 2026-12-08 加战斗宝箱功能引导两组（D16/D17 各一句）⇒ 32 句；
     // 同日加关卡预告引导（D18：1 句 + 2 选项 + 2 反馈）⇒ 37 句。
-    assert.equal(LINES.length, 37);
+    // 2026-12-14 删 `3-1` 翻第 3 块地那一步，连带删掉它的台词组 `D04` —— 那句与 `D03`
+    // 一模一样（「收获更多卡牌碎片，可解锁升级系统。」），2-3 播完立刻又播一遍 ⇒ 36 句 / 17 组。
+    // 同日按《X-新手引导_v02_穿越救援主线》整体重排：删 `7-1`（任务引导）与 `D13`，
+    // 救援段拆成 `6-1 前往救援` + `6-2 拯救完成` 并复用 `D19/D20`（旧 `D14/D15` 退役），
+    // `D03` 补回（v02 漏了它，`2-1` 的 `dialogId` 不能悬空）⇒ 38 句 / 16 组。
+    // 2026-12-15 加更换阵容引导（`11-1` / `D21`：分裂菇入伙 → 点「队伍编辑」）⇒ 40 句 / 17 组。
+    assert.equal(LINES.length, 40);
     assert.equal(LINES.every((line) => typeof line.id === 'number' && Number.isSafeInteger(line.id)), true);
     const ids = new Set(LINES.map((line) => line.id));
-    assert.equal(ids.size, 37);
-    // id = 组序号 × 100 + 句序号 ⇒ 首句 101、末句 1805（关卡预告那组排到最后）
+    assert.equal(ids.size, 40);
+    // id = 组序号 × 100 + 句序号 ⇒ 首句 101、末句 2102（更换阵容 D21 排到最后）
     assert.equal(LINES[0].id, 101);
-    assert.equal(LINES[LINES.length - 1].id, 1805);
+    assert.equal(LINES[LINES.length - 1].id, 2102);
 });
 
 test('抽卡展示组只剩一句：战斗里那张卡只活 1.156s，第二句根本来不及读（第 22 条）', () => {
@@ -56,21 +62,22 @@ test('抽卡展示组只剩一句：战斗里那张卡只活 1.156s，第二句�
     assert.match(drawn[0].content, /自动投入战斗/);
 });
 
-test('真表：18 个台词组，组号是 D01~D18 且中间不留空档', () => {
+test('真表：17 个台词组，组号在 D04 / D13~D15 处留洞（删组不重排）', () => {
     const groups = groupGuideDialogLines(LINES);
-    assert.equal(groups.size, 18);
+    assert.equal(groups.size, 17);
     const keys = [...groups.keys()].sort();
-    assert.equal(keys[0], 'D01');
-    assert.equal(keys[keys.length - 1], 'D18');
-    // 组号必须连续：删组后要么顺位前移，要么这里会露出来。
-    assert.deepEqual(keys, keys.map((_, index) => `D${String(index + 1).padStart(2, '0')}`));
+    // 2026-12-14 起洞有三处：`D04`（随 `3-1` 删）、`D13`（随 `7-1` 删）、`D14/D15`（救援段改挂 `D19/D20`）。
+    // 组号**故意不顺位前移**：`D05…D20` 是一批代码常量 / 用例、以及服务端日志里在用的标识，
+    // 重排会把 `D05→D04`、`501→401` 整表位移，收益为零。
+    assert.deepEqual(keys, ['D01', 'D02', 'D03', 'D05', 'D06', 'D07', 'D08',
+        'D09', 'D10', 'D11', 'D12', 'D16', 'D17', 'D18', 'D19', 'D20', 'D21']);
 });
 
 test('真表：每组 1~7 句，且组内按 order 升序、首句 order 恒为 1', () => {
     const groups = groupGuideDialogLines(LINES);
     for (const [group, lines] of groups) {
-        // 有分支的两组（D01/D05）是「系统 1 句 + 玩家 2 选 + 系统 2 反馈」= 5 句；
-        // 宝箱救援（D14）是「NPC 1 句 + 玩家 2 选 + 2 句回答 + 2 句补充」= 7 句，上限按它守。
+        // 有分支的三组（D02/D05/D18）是「1 句 + 玩家 2 选 + 2 句反馈」= 5 句；
+        // 宝箱救援（D19）是「NPC 1 句 + 玩家 2 选 + 2 句回答 + 2 句补充」= 7 句，上限按它守。
         assert.ok(lines.length >= 1 && lines.length <= 7, `${group} 句数异常：${lines.length}`);
         const orders = lines.map((line) => line.order);
         assert.deepEqual(orders, [...orders].sort((a, b) => a - b), `${group} 组内未按 order 排序`);
@@ -78,16 +85,19 @@ test('真表：每组 1~7 句，且组内按 order 升序、首句 order 恒为 
     }
 });
 
-test('真表：说话人只有豌豆游侠 / 冒险家 / 埃莉斯，且玩家单句 ≤ 12 字（设计案口径③④）', () => {
-    // 2026-12-07：玩家改称「冒险家」（原埃莉斯）；埃莉斯留着，是宝箱救援里那位 NPC。
+test('真表：说话人只有豌豆游侠 / 冒险家 / 艾莉丝，且玩家单句 ≤ 12 字（设计案口径③④）', () => {
+    // 2026-12-07：玩家改称「冒险家」（原埃莉斯）。
+    // 2026-12-14：女主角按 v02 统一写「艾莉丝」（旧表写「埃莉斯」，立绘同一张图，别名仍登记）。
     // 2026-12-11：源表把「卡牌系统」统一写回「豌豆游侠」（立绘同一套骨骼，别名仍登记在 GuideDialogConfig）。
     const speakers = new Set(LINES.map((line) => line.speaker));
-    assert.deepEqual([...speakers].sort(), ['埃莉斯', '豌豆游侠', '冒险家'].sort());
+    assert.deepEqual([...speakers].sort(), ['艾莉丝', '豌豆游侠', '冒险家'].sort());
 
+    // 长度上限只管**选项按钮**（`optionKey` 非空）：那是排在一行里的按钮，字多了会挤爆。
+    // 叙事台词（D01 开场那句 16 字）不算 —— v02 最长的一个选项是「我该怎么做，点击这些地块吗」13 字。
     const tooLong = LINES
-        .filter((line) => line.speaker === '冒险家' && line.content.length > 12)
+        .filter((line) => line.optionKey !== '' && line.content.length > 14)
         .map((line) => `${line.id}(${line.content.length}字)`);
-    assert.deepEqual(tooLong, [], `冒险家有超 12 字的台词：${tooLong.join(' / ')}`);
+    assert.deepEqual(tooLong, [], `选项按钮有超 14 字的台词：${tooLong.join(' / ')}`);
 });
 
 test('真表：每句台词非空，且至少含一组中文标点或汉字', () => {
@@ -95,10 +105,12 @@ test('真表：每句台词非空，且至少含一组中文标点或汉字', ()
     assert.deepEqual(bad.map((line) => line.id), []);
 });
 
-test('立绘映射：冒险家/埃莉斯是静图、豌豆游侠是骨骼，三者都登记', () => {
+test('立绘映射：艾莉丝/埃莉斯是静图、豌豆游侠是骨骼，冒险家无立绘', () => {
+    assert.deepEqual(getGuidePortraitAsset('艾莉丝'), { kind: 'sprite', asset: 'image/guide/guide_elis' });
+    // 「埃莉斯」是艾莉丝旧名，别名仍登记。
     assert.deepEqual(getGuidePortraitAsset('埃莉斯'), { kind: 'sprite', asset: 'image/guide/guide_elis' });
-    // 「冒险家」= 玩家，复用同一张静图（2026-12-07 改的称呼）。
-    assert.deepEqual(getGuidePortraitAsset('冒险家'), { kind: 'sprite', asset: 'image/guide/guide_elis' });
+    // 2026-12-15：女主静图是艾莉丝专用 —— 冒险家（玩家本人）讲话不再借这张图。
+    assert.equal(getGuidePortraitAsset('冒险家'), null);
     // 豌豆游侠复用战场那份骨骼，不再需要另出立绘
     assert.deepEqual(getGuidePortraitAsset('豌豆游侠'), { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手' });
     // 「卡牌系统」是豌豆游侠本尊改的口径，复用同一套骨骼 —— 别名丢了它就没有立绘。
@@ -122,32 +134,52 @@ test('立绘资源真实存在（防止改了路径但资源没跟着搬）', ()
     assert.equal(existsSync(`assets/resources/${npc.asset}.prefab`), true, '豌豆射手骨骼预制体缺失');
 });
 
-test('立绘来源：D01 组 5 句 = 骨骼(系统) → 两选(玩家) → 两句反馈(系统)', () => {
+test('立绘来源：D02 组 = 两选(冒险家/无立绘) → 两句反馈(豌豆游侠/骨骼)', () => {
+    // 2026-12-15：冒险家（玩家）说话不展示女主形象 ⇒ 两句选项的立绘为 null。
     const groups = groupGuideDialogLines(LINES);
+    const d02 = groups.get('D02');
+    assert.ok(d02);
+    assert.deepEqual(
+        d02.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
+        [null, null, 'prefab', 'prefab'],
+    );
+    // D01 现在是纯世界观开场（冒险家 1 句 + 豌豆游侠 2 句），冒险家那句无立绘。
     const d01 = groups.get('D01');
     assert.ok(d01);
     assert.deepEqual(
         d01.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
-        ['prefab', 'sprite', 'sprite', 'prefab', 'prefab'],
+        [null, 'prefab', 'prefab'],
     );
 });
 
-test('立绘来源：末组 D13 2 句，骨骼(卡牌系统) → 静图(埃莉斯)', () => {
-    // 2026-12-04 起末组是 `D13`（收尾），仍是两句：系统播报 → 埃莉斯一个字。
+test('立绘来源：D20 3 句静图(艾莉丝) → 骨骼(豌豆游侠) ×2；末组 D21 两句都是骨骼(豌豆游侠)', () => {
+    // 2026-12-14：`D20`（救出艾莉丝）：她说一句 → 系统播报入队 → 指路去「角色」页。
+    // 2026-12-15：`D21`（更换阵容）两句都是豌豆游侠播报。
     const groups = groupGuideDialogLines(LINES);
-    const last = groups.get('D13');
+    const d20 = groups.get('D20');
+    assert.ok(d20);
+    assert.deepEqual(
+        d20.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
+        ['sprite', 'prefab', 'prefab'],
+    );
+    const last = groups.get('D21');
     assert.ok(last);
+    assert.deepEqual(last.map((line) => line.id), [2101, 2102]);
     assert.deepEqual(
         last.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
-        ['prefab', 'sprite'],
+        ['prefab', 'prefab'],
     );
 });
 
-test('全部台词都能找到立绘来源（不再有「无立绘」的角色）', () => {
+test('无立绘的台词只能是冒险家（玩家本人），女主静图只给艾莉丝', () => {
     const missing = LINES
-        .filter((line) => getGuidePortraitAsset(line.speaker) === null)
-        .map((line) => line.id);
-    assert.deepEqual(missing, []);
+        .filter((line) => getGuidePortraitAsset(line.speaker) === null);
+    assert.deepEqual(
+        missing.map((line) => line.id),
+        LINES.filter((line) => line.speaker === '冒险家').map((line) => line.id),
+        '只有冒险家不展示立绘；其他说话人丢了立绘映射会红',
+    );
+    assert.ok(missing.length > 0, '冒险家确实有台词，夹具不能空');
 });
 
 test('id 与组号、句序严格对应（删组顺位后最容易错的地方）', () => {
@@ -164,32 +196,37 @@ test('步骤表的 dialogId 全部能在台词表里找到组，且没有孤儿�
         .filter((value): value is string => typeof value === 'string' && value.length > 0);
     const groups = new Set(groupGuideDialogLines(LINES).keys());
     assert.deepEqual(used.filter((id) => !groups.has(id)), [], '步骤引用了不存在的台词组');
-    // 宝箱救援（D14/D15）由旁支步 8-1/8-2 承载、战斗宝箱（D16/D17）由 9-1/9-2 承载，全都有着落。
+    // 宝箱救援（D19/D20）由旁支步 8-1/8-2 承载、战斗宝箱（D16/D17）由 9-1/9-2 承载，全都有着落。
     // 任何组悬空都说明 `dialogId` 写错了（少一个步骤 / 组号改错）。
     assert.deepEqual([...groups].filter((group) => !used.includes(group)), [],
         '不该有台词组没有任何步骤在用');
 });
 
 
-test('第 18 条：「点击关卡 1-1」的两句挂在 4-1，不再抢在 3-1 翻地时先播', () => {
+test('第 18 条：「点击关卡 1-1」的两句挂在 4-1，2-3 奖励播完直接开打', () => {
     const raw = JSON.parse(readFileSync('assets/remoteRef/guideStep.json', 'utf8')) as { k: string[]; v: unknown[][] };
     const stepColumn = raw.k.indexOf('stepId');
     const dialogColumn = raw.k.indexOf('dialogId');
     const dialogOf = new Map(raw.v.map((row) => [String(row[stepColumn]), String(row[dialogColumn] ?? '')]));
-    // 3-1 是「翻第 3 块地」：只留「再多翻几块」。讲「去点关卡」的号令必须落在 4-1
-    // （那一步的焦点才是 `Map/Level_10001`，光圈画在关卡地块上）。
-    assert.equal(dialogOf.get('3-1'), 'D04');
+    // 讲「去点关卡」的号令必须落在 4-1（那一步的焦点才是 `Map/Level_10001`，光圈画在关卡地块上）。
+    // 2026-12-14：`D03`（点地块拿碎片的说明）跟着 v02 落到 `2-1`，`2-2` 开宝箱、`2-3` 领奖都不念台词。
+    assert.equal(dialogOf.get('2-1'), 'D03');
+    assert.equal(dialogOf.get('2-2'), '');
+    assert.equal(dialogOf.get('2-3'), '');
     assert.equal(dialogOf.get('4-1'), 'D05');
+    // 2026-12-14：`3-1`（翻第 3 块地，台词组 `D04`）已删 —— 它的台词与 `D03` 重复，
+    // 且 `2-2` 翻出的 `348` 已经把 1-1 解锁，这一步纯属多余。链上 `2-3` 直接接 `4-1`。
+    assert.equal(dialogOf.has('3-1'), false, '3-1 已删');
     // 卡牌展示（4-5）顺势接下一组，不跟着 4-1 一起前移；4-3/4-4 是战场教学的两组。
     assert.equal(dialogOf.get('4-3'), 'D06');
     assert.equal(dialogOf.get('4-4'), 'D07');
     assert.equal(dialogOf.get('4-5'), 'D08');
 
     const groups = groupGuideDialogLines(LINES);
-    const d04 = groups.get('D04');
+    const d03 = groups.get('D03');
     const d05 = groups.get('D05');
-    assert.ok(d04 && d05);
-    assert.deepEqual(d04.map((line) => line.id), [401]);
+    assert.ok(d03 && d05);
+    assert.deepEqual(d03.map((line) => line.id), [301]);
     assert.deepEqual(d05.map((line) => line.id), [501, 502, 503, 504, 505]);
     assert.match(d05[0].content, /点击「关卡」/);
 });

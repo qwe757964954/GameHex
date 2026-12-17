@@ -155,7 +155,8 @@ export class TerritoryChestOpenCard extends Component {
             glow.node.setScale(visual.flashScale, visual.flashScale, 1);
             this.setAlpha(glow, 255 * visual.flash);
         }
-        this.applySparkVisual(visual.progress);
+        // 闪点比卡慢一档（卡打完后还在飞）⇒ 用独立的 spark 进度，不跟打印进度走。
+        this.applySparkVisual(visual.spark);
     }
 
     /** 入场结束：与设计稿静止态完全一致（缩放 1、不透明、落在 prefab 最终位置、光效收干净）。 */

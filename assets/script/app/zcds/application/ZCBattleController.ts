@@ -18,7 +18,6 @@ export enum ZCBattlePhase {
     Leaving = 'leaving',
 }
 
-/** 对局运行阶段端口；仅暴露阶段查询与合法状态迁移，与会话资源生命周期解耦。*/
 export interface IZCBattlePhase {
     readonly currentPhase: ZCBattlePhase;
     readonly isPlaying: boolean;
@@ -31,7 +30,6 @@ export interface IZCBattlePhase {
     leave(): boolean;
 }
 
-/** 单局阶段状态机；纯 TS 实现，可脱离会话控制器单独驱动与单测。*/
 export class ZCBattlePhaseState implements IZCBattlePhase {
     private phase: ZCBattlePhase = ZCBattlePhase.Idle;
 
@@ -66,7 +64,6 @@ export class ZCBattlePhaseState implements IZCBattlePhase {
         return this.transition(ZCBattlePhase.Playing, ZCBattlePhase.SettlementPresentation);
     }
 
-    /** 撤退可从 playing 直接进入结算；正常终局从演出阶段进入。*/
     openSettlement(): boolean {
         if (this.phase === ZCBattlePhase.Playing) {
             return this.transition(ZCBattlePhase.Playing, ZCBattlePhase.Settlement);
@@ -92,12 +89,9 @@ export interface IZCBattleRuntime {
     destroy(): void;
 }
 
-/** 组合层注入给单局会话的服务契约；资源取消归属由 `resources.scope` 表达。*/
 export interface IZCBattleControllerOptions {
     prepare(resources: IControllerResources, params?: ZCGameEntryParams): Promise<IZCGamePreparedResources>;
-    /**
-     * @param goods 本局服务端下发的物品；领地巡逻宝箱要带进存档，回图时重播开箱与读条。
-     */
+
     resolvePveResult?(
         pve: NonNullable<ZCGameEntryParams['pve']>,
         victory: boolean,
@@ -111,7 +105,7 @@ export interface IZCBattleSessionInput {
     readonly params?: ZCGameEntryParams;
     readonly battle?: Promise<ZCBattleStart | null>;
 }
-/** 组合层返回的运行期归属句柄；会话先持有、再启动，最后统一释放。*/
+
 export interface IZCBattleMountedRuntime<T extends IZCBattleRuntime> {
     readonly runtime: T;
     start(entry: IZCGameEntry, resources: IControllerResources): void;
@@ -121,7 +115,6 @@ export interface IZCBattleRuntimeOptions<T extends IZCBattleRuntime> {
     readonly createRuntime: (entry: IZCGameEntry, resources: IControllerResources) => IZCBattleMountedRuntime<T>;
 }
 
-/** 单局会话持有对局阶段、运行期与显示资源；取消、初始化失败与正常离开走同一收尾路径。*/
 export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBase {
     readonly phase: IZCBattlePhase = new ZCBattlePhaseState();
     private mountedRuntime: IZCBattleMountedRuntime<T> | null = null;
@@ -135,7 +128,7 @@ export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBa
     constructor(context: IControllerContext, private readonly services: IZCBattleControllerOptions, input: IZCBattleSessionInput) {
         super(context, 'battle-session');
         if (input.owner.disposed) {
-            // 来源作用域已释放时直接收敛终态，避免经 defer() 在半构造期同步重入 dispose()。
+
             this.phase.leave();
             this.params = undefined;
             super.dispose();
@@ -147,7 +140,7 @@ export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBa
         this.listen(ZC_BATTLE_EVENTS.PVE_RESULT, this.onPveResult);
         this.listen(ZC_BATTLE_EVENTS.RUNTIME_DESTROYED, this.onRuntimeDestroyed);
         this.ready = this.prepareResources(input.battle);
-        // 后台失败立即收尾，同时让接管方仍可等待原始错误。
+
         void this.ready.catch(() => {});
         if (!this.isDisposed) {
             this.detachOwner = input.owner.defer(() => this.dispose());
@@ -173,7 +166,7 @@ export class ZCBattleController<T extends IZCBattleRuntime> extends ControllerBa
         if (this.adopted) throw new Error('对局会话不可重复接管');
         if (context.cancelled || context.resources.disposed) { this.dispose(); return; }
         if (this.isDisposed) {
-            // 已失败的准备保留原始错误，不退化成重复加载。
+
             await this.ready;
             throw new Error('对局准备已取消');
         }

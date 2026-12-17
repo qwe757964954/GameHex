@@ -99,7 +99,10 @@ function fixture(failRuntime = false, popupOverrides: IPopupStubOptions = {}) {
         '../zcds/application/ZCClientCombatConfig': {}, '../zcds/model/ZCRankBoard': {},
         '../zcds/ZCGame': {}, './ZCGameLoader': {}, '../../territory/application/TerritorySaveStoreAdapter': {},
     }, {
-        '../../zcds/application/ZCBattleRuntimeController': { ZCBattleRuntimeController: class {
+        '../../zcds/application/ZCBattleRuntimeController': {
+            // SLG 没有 PVE 关卡，桩缺少该导出会把 undefined === undefined 误判为教程。
+            GUIDE_TUTORIAL_LEVEL_ID: 10001,
+            ZCBattleRuntimeController: class {
             constructor(_context: unknown, host: unknown, _settlement: unknown, services: IZCBattleRuntimeServices, receivedPhase: unknown) {
                 assert.equal(host, view); runtimeServices = services;
                 assert.equal(receivedPhase, phase);
@@ -179,14 +182,16 @@ test('composition binds resource scope, real clock host, caller and service resu
         h.runtime.clock.schedule(callback, 1)();
         assert.deepEqual(h.calls.slice(-2), [['schedule', callback, 1], ['unschedule', callback]]);
         const caller = {};
-        assert.equal(await h.settlement.results.waitResult(1003, caller), null);
-        const request = { localVictory: false, elapsedSeconds: 9, commands: [], statistics: [], battleType: 1003, rank: null };
-        await h.settlement.results.finish(request, caller);
-        h.settlement.results.cancelRequests(caller);
-        assert.deepEqual(h.calls.slice(-4), [
-            ['wait', 1003, undefined, caller], ['finish', 9, 2, request.commands, request.statistics, caller],
-            ['removeCaller', caller], ['cancelWait', caller],
-        ]);
+        for (const battleType of [1003, 1004, 1005]) {
+            assert.equal(await h.settlement.results.waitResult(battleType, caller), null);
+            const request = { localVictory: false, elapsedSeconds: 9, commands: [], statistics: [], battleType, rank: null };
+            await h.settlement.results.finish(request, caller);
+            h.settlement.results.cancelRequests(caller);
+            assert.deepEqual(h.calls.slice(-4), [
+                ['wait', battleType, undefined, caller], ['finish', 9, 2, request.commands, request.statistics, caller],
+                ['removeCaller', caller], ['cancelWait', caller],
+            ]);
+        }
         const outcome: IZCChapterBattleOutcome = { code: 1, treasureId: 0, goods: [{ resId: 1, number: 3 }] };
         const rewards = await h.settlement.rewards.loadRewards(outcome);
         assert.deepEqual(Array.from(rewards, reward => ({ ...reward })), [{ resId: 'gold', amount: 3 }]);

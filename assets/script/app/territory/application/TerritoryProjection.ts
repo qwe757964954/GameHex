@@ -8,7 +8,7 @@ import {
     TERRITORY_LEVEL_DROP_SLOTS,
     TERRITORY_TEXTS,
     TERRITORY_UNBOUND_TYPE_NAMES,
-} from './TerritoryTexts';
+} from '../model/TerritoryTexts';
 import type {
     ITerritoryHudRender,
     ITerritoryLevelInfoContent,

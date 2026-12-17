@@ -135,7 +135,7 @@ test('D4 兵营金色底框不再有黄色占位箭头（否则会从图标六�
     // 边角盖不到，箭头就从图标外缘露出一圈黄边 —— 只能从底图上把箭头去掉。
     // 这是美术与表现的约定，不是一次性清理：谁把旧图放回来，这里就红。
     const { width, height, pixels } = decodePngRgba(
-        'assets/bundles/battle/image/barracks/barracks_skill_gold.png',
+        'assets/resources/image/territory/panel/monsterinfo/barracks_skill_gold.png',
     );
     assert.deepEqual({ width, height }, { width: 182, height: 204 }, '底图尺寸变了要先复核 prefab 的 77×87 排版');
 

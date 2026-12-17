@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import Long from 'long';
-import { BigMapSlgRepository, type IBigMapSlgGateway, type IBigMapSlgRequestBody, type IBigMapSlgRequestName,
+import { BigMapSlgRepository, BigMapSlgRequestName, type IBigMapSlgGateway, type IBigMapSlgRequestBody,
     type IBigMapSlgRequestOutcome } from '../assets/script/app/bigmap/application/BigMapSlgRepository';
 import {
     bigMapServerCellIndex, normalizeBigMapBuild, normalizeBigMapBuildInfo, normalizeBigMapBuildQueue,
@@ -408,4 +408,71 @@ test('建造 finishTime 到点主动拉一次基地信息，同一完成时间�
     advance(10); repo.tick();
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(pulls(), afterFinish, '同一 finishAt 只拉一次');
+});
+
+test('到点刷新失败清掉完成标记，下一次 tick 仍会重试', async () => {
+    const { gateway, repo, advance } = harness();
+    const finishAt = 1000 + 30;
+    let completed = false;
+    gateway.reply = async (name) => {
+        if (name === 'CmdSlgBuildInfoReqMsg') return completed
+            ? snapshot([build({ position: 1, level: 2 })])
+            : { info: {
+                builds: [{ buildInstId: 7, buildingId: config.mainBuildingId, position: 1, level: 1, state: 2, finishTime: finishAt }],
+                queues: [{ queueId: 1, type: 2, buildInstId: 7 }], unlockQueue: 1 } };
+        if (name === 'CmdSlgActionUpdateReqMsg') return { info: { nextRevertTime: 0 } };
+        if (name === 'CmdSlgGameInfoReqMsg') return { info: { maxMonsterLevel: 0, toCampId: 0 } };
+        return {};
+    };
+    assert.equal(await repo.initialize(), true);
+    const pulls = () => gateway.calls.filter((call) => call.name === 'CmdSlgBuildInfoReqMsg').length;
+    const before = pulls();
+    const good = gateway.reply;
+    gateway.reply = async (name, body) => name === 'CmdSlgBuildInfoReqMsg' ? null : good(name, body);
+    advance(30); repo.tick();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(pulls(), before + 1, '到点先拉一次');
+    completed = true;
+    gateway.reply = good;
+    advance(6); repo.tick();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(pulls(), before + 2, '失败后必须允许同一 finishAt 重试');
+    repo.dispose();
+});
+
+test('初始化成功后写失败且重拉失败，下一次写返回 syncFailed 而不是 loading', async () => {
+    const { gateway, repo } = harness();
+    assert.equal(await repo.initialize(), true);
+    gateway.reply = async () => null;
+    assert.deepEqual(await repo.move(ID, 2), { ok: false, status: 'failed' });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(repo.ready, false);
+    assert.deepEqual(await repo.move(ID, 2), { ok: false, status: 'syncFailed' });
+    await new Promise((resolve) => setImmediate(resolve));
+    gateway.reply = async (name) => name === 'CmdSlgBuildInfoReqMsg' ? snapshot([build({ position: 2 })])
+        : { info: { nextRevertTime: 0 } };
+    assert.equal(await repo.refreshBuildInfo(), true);
+    assert.equal(repo.ready, true);
+    repo.dispose();
+});
+
+test('建造信息补拉二轮失败时，不能沿用第一轮成功结果', async () => {
+    const { gateway, repo } = harness();
+    let releaseFirst: (value: unknown) => void = () => undefined;
+    const firstReply = new Promise((resolve) => { releaseFirst = resolve; });
+    let pulls = 0;
+    gateway.reply = async (name) => {
+        if (name === BigMapSlgRequestName.CmdSlgBuildInfoReqMsg) {
+            pulls += 1;
+            return pulls === 1 ? firstReply : null;
+        }
+        return { info: { nextRevertTime: 0 } };
+    };
+    const first = repo.refreshBuildInfo();
+    const forced = repo.refreshBuildInfo(true);
+    releaseFirst(snapshot());
+    assert.equal(await first, false, '最后一轮刷新失败必须返回 false');
+    assert.equal(await forced, false);
+    assert.equal(pulls, 2);
+    repo.dispose();
 });

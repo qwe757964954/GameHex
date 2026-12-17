@@ -5,24 +5,22 @@ import type { ZCDeckCard, ZCUnitDefinition } from './ZCCombatCatalog';
 import { getZCModifierCatalogs, type ZCModifierCatalogs } from './ZCModifierRuntime';
 import type { ZCSkillPlanRecord } from './ZCStatSchema';
 
-/** 兵营信息面板的一行六维属性。 */
 export interface IZCBarracksStatInfo {
     value: string;
-    /** 升到下一级时这项属性的增量（`+160`）；无成长数据或增量为 0 时为空串。战斗 HUD 当前不展示。*/
+
     gain: string;
 }
 
-/** 兵营信息面板的一个技能格。 */
 export interface IZCBarracksSkillInfo {
     skillId: number;
     name: string;
     description: string;
     unlocked: boolean;
-    /** 未解锁时的英雄等级门槛；已解锁为 0。*/
+
     unlockLevel: number;
-    /** 数值被动（设计稿六边形下面的「被动」蓝标）。*/
+
     passive: boolean;
-    /** 这张卡没有第 N 个技能时的占位格（面板显示空六边形）。*/
+
     empty: boolean;
 }
 
@@ -42,7 +40,6 @@ function gainText(value: number, digits = 0): string {
     return `+${trimNumber(value, digits)}`;
 }
 
-/** 建筑外观名 `barracks-金发老板` 的后半段就是设计稿名牌；没有时退回卡名。*/
 function displayNameOf(card: ZCDeckCard): string {
     const tail = card.buildIcon?.split('-').slice(1).join('-').trim();
     return tail || card.name;
@@ -71,10 +68,7 @@ function buildStats(
         baseHp: card.baseHp,
     };
     const stats = computeDetailStats(base, growthRows, unitId, level, attrs?.current, attrs?.next);
-    //   `cardLevelUp` 只覆盖血量/攻击/建筑血量三项，且该表某些卡在「当前等级的下一级」缺行时
-    //  `applyLevelAttrs` 会把 gain 抹成 0（满级语义）。此时若 `pvpUnitGrowth` 仍有下一级，
-    //  增量照样是真实的成长值 —— 两种口径都算，谁有值用谁。
-    //  展示口径由 `ZCBarracksInfoView` 决定（战斗 HUD 目前整体收起增量）。
+
     const growthStats = attrs?.current ? computeDetailStats(base, growthRows, unitId, level) : null;
     const gainOf = (picked: number, grown: number): number => (picked > 0 ? picked : grown);
     return [
@@ -123,11 +117,6 @@ function buildSkill(
     };
 }
 
-/**
- * 兵营点击面板的唯一数据装配口（纯函数，不碰节点/资源）。
- *
- * 属性及升级增量复用卡牌详情的等级口径。攻击间隔、产兵间隔取基础配置。
-*/
 export function buildZCBarracksInfo(
     card: ZCDeckCard,
     definition: ZCUnitDefinition,
@@ -143,8 +132,7 @@ export function buildZCBarracksInfo(
     return {
         cardId: card.id,
         name: displayNameOf(card),
-        //  `pvpUnitGrowth` 与 `cardLevelUp` 的档位都从 1 级起：0 级查不到成长行，增量必然为空。
-        //  战斗中卡牌等级缺省按 1 级显示（基础值与 0 级相同，只是补齐了「升到 1 级」的增量）。
+
         stats: buildStats(card, definition, Math.max(1, Math.floor(heroLevel) || 1), catalogs, cardLevels),
         skills,
     };

@@ -4,7 +4,7 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { TerritoryUiEvent, TerritoryViewEvent, type ITerritoryCommandEvent, type ITerritoryRenderEvent, TerritoryIntent } from '../territory/application/TerritoryEvents';
 import { findHighestPassedTerritoryLevel } from '../territory/model/TerritoryStageBinding';
 import { TerritoryChapterInfoRepository } from '../territory/application/TerritoryChapterInfoRepository';
-import { routedLoad } from '../common/RoutedResource';
+import { isResourceLoadCancelled } from '../../core/asset/ResourceLoadQueue';
 import { RewardItemView } from '../common/RewardItemView';
 import { MonthCardGiftPage } from '../monthcard/MonthCardGiftPage';
 import { TICK_SECONDS } from '../../core/time/TimeMs';
@@ -50,7 +50,7 @@ const DIM_NODE_NAME = 'Dim';
 const REWARD_ITEM_SCALE = 102 / 96;
 
 /**
- * 征收（挂机）主控 —— 挂在 `assets/resources/ui/Hang/Hang.prefab` 的根节点上。
+ * 征收（挂机）主控 —— 挂在 `assets/bundles/main-pages/ui/Hang/Hang.prefab` 的根节点上。
  *
  * ## 一个 prefab 装下整个界面
  *
@@ -100,7 +100,7 @@ export class HangPage extends PopupBase {
     @property({ type: ProgressBar, tooltip: '征收进度条（FGUI `征收_进度`）' })
     progressBar: ProgressBar = null!;
 
-    @property({ type: Label, tooltip: '已征收时长 `08:00:00`（FGUI `time`）' })
+    @property({ type: Label, tooltip: '已征收时长 `08:00:00`（FGUI `time`，累计时长；读条只读本小时）' })
     timeLabel: Label = null!;
 
     @property({ type: Node, tooltip: '`MAX` 角标（FGUI `maxImg`，只在到顶时显示）' })
@@ -220,6 +220,7 @@ export class HangPage extends PopupBase {
 
     protected onClose(): void {
         this.unscheduleAllCallbacks();
+        this._frames.clear();
         // 弹窗实例可能被缓存复用：把虚拟列表收干净，下次打开不从旧滚动位置/旧槽位开始。
         this.rewardList.refreshList(0);
         // 缓存订阅按 caller 一次摘干净（`removeEventCaller` 内部 `peekCache`，
@@ -377,6 +378,15 @@ export class HangPage extends PopupBase {
     /**
      * 进度条 / 时间文案 / `MAX` 角标。
      *
+     * **口径：条读「本小时」，字读「累计」**（`HJ_IDLE_UNIT_MS`）。
+     * 读条满格 = 攒够一小时 = 一次征收产出，满一小时之后保持满格（不清零，免得玩家以为进度丢了）；
+     * 到 8h 上限再叠 `MAX`。文案是累计时长（`00:27:06`）：
+     * 条告诉你「这一小时还差多少」，字告诉你「一共攒了多久」。
+     *
+     * ⚠️ prefab 的 `ProgressBar` 是 FILLED 模式，引擎按 `fillRange = _totalLength × progress`
+     * 换算 ⇒ `_totalLength` 必须是 **1**（0..1 满格比例）。填成像素宽（289）时，`1/289` 的进度
+     * 就等于满格，挂 **1 分 40 秒**条就满了，玩家会以为每分钟都能征收（2026-12-15 实机截图）。
+     *
      * `maxBadge.active` **必须无条件写**（哪怕值没变），不能写成「只在翻转时写」——
      * 这是本模块踩过的坑：prefab 里 `MaxBadge._active` 烘的是 **`true`**
      * （FGUI 原稿 `<image name="maxImg" …>` 没有 `visible="false"` ⇒ 默认可见），
@@ -387,9 +397,9 @@ export class HangPage extends PopupBase {
      */
     private _refreshTime(): void {
         const elapsed = this._elapsed();
-        const capped = idleCappedMs(elapsed);
+        // 条只读**本小时**（`HJ_IDLE_UNIT_MS`）：满格 = 一小时到账；字读**累计**时长。
         this.progressBar.progress = idleProgress01(elapsed);
-        this.timeLabel.string = formatHms(capped);
+        this.timeLabel.string = formatHms(idleCappedMs(elapsed));
         const atMax = idleReachedMax(elapsed);
         this._atMax = atMax;
         this.maxBadge.active = atMax;
@@ -590,20 +600,18 @@ export class HangPage extends PopupBase {
     }
 
     private _loadFrame(path: string): Promise<SpriteFrame | null> {
-        if (this._frames.has(path)) return Promise.resolve(this._frames.get(path));
-        return new Promise((resolve) => {
-            // 必须带 `/spriteFrame`：裸路径会报
-            // `Bundle resources doesn't contain xxx`，且只是静默留白 + 一条 warn。
-            routedLoad(path, SpriteFrame, (error, frame) => {
-                if (error || !frame) {
-                    console.warn('[Hang] 加载图失败', path, error);
-                    this._frames.set(path, null);
-                    resolve(null);
-                    return;
-                }
-                this._frames.set(path, frame);
-                resolve(frame);
-            });
+        if (this._frames.has(path)) return Promise.resolve(this._frames.get(path) ?? null);
+        // 必须带 `/spriteFrame`：裸路径会报
+        // `Bundle resources doesn't contain xxx`，且只是静默留白 + 一条 warn。
+        return this.assets.load(path, SpriteFrame).then((frame) => {
+            if (this.resourceScope.disposed) return null;
+            this._frames.set(path, frame);
+            return frame;
+        }, (error: unknown) => {
+            if (this.resourceScope.disposed) return null;
+            if (!isResourceLoadCancelled(error)) console.warn('[Hang] 加载图失败', path, error);
+            this._frames.set(path, null);
+            return null;
         });
     }
 

@@ -206,7 +206,7 @@ test('基地染色：只拿 toCampId 去色槽表里查，查不到就回退（�
 test('世界页：玩家基地的势力色与 contentKey 都接上了 playerCampId', () => {
     const source = readFileSync('assets/script/app/bigmap/view/BigMapWorldView.ts', 'utf8');
     // 染色必须查 toCampId 对应的城，而不是沿用固定绿或「最近的城」。
-    assert.match(source, /bigMapPlayerBaseColorSlot\(data\.playerCampId, this\.territorySlots\)/);
+    assert.match(source, /const mineSlot = base\.isPlayer \? data\.playerBaseTerritorySlot \?\? null : null;/);
     // key 漏了它，game 包到达后染色不会重画（早退）。
     assert.match(source, /\$\{this\.selectedHexId\}\|\$\{data\.playerCampId\}\|/);
     // 基地位置也要认 toCampId（位置变了必须重建标记），否则图标停在布局档那一格。

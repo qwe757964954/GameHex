@@ -1,0 +1,365 @@
+// 领地云海。R 云岸和 G 积云分别采样，内部分层不受岸边小云泡干扰。
+// 云体与投影共用形状、时间和密度场，保持解锁边界同步。
+// 双 Technique（同一份 properties）：
+//   · cloud-body   —— 云体（云座 + 主云 + 暗唇 + 云脊 + 顶光）
+//   · cloud-shadow —— 地面投影（同一张密度场，按 styleParams.z/w 反向偏移）
+//
+// 🔴 迷雾纹理必须是独立 `Texture2D`（`packable = false`），否则 UV 被图集重排，整片云错位。
+// 🔴 两个 Technique 的 `properties` 必须逐字一致（材质切 technique 共用同一批 uniform）。
+// 🔴 `CLOUD_V_DOWN` 必须与 `model/TerritoryCloudFogField.TERRITORY_CLOUD_FOG_FLIP_Y` 成对（均为 1 / true）。
+//    本文件所有"向上/向下"一律写成 `± CLOUD_DOWN_SIGN * 距离`，不再手写正负号。
+CCEffect %{
+  techniques:
+  - name: cloud-body
+    passes:
+    - vert: cloud-vs:vert
+      frag: cloud-body-fs:frag
+      depthStencilState:
+        depthTest: false
+        depthWrite: false
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      rasterizerState:
+        cullMode: none
+      properties:
+        noiseTex: { value: white }
+        # 精调自 cloud_body_0.png 的 4 阶暖米白赛璐璐色板
+        cloudTopColor: { value: [0.998, 0.997, 0.986, 1.0], editor: { type: color } }
+        cloudMainColor: { value: [0.954, 0.950, 0.918, 1.0], editor: { type: color } }
+        cloudLowerColor: { value: [0.892, 0.880, 0.834, 1.0], editor: { type: color } }
+        cloudShadowColor: { value: [0.818, 0.794, 0.734, 1.0], editor: { type: color } }
+        outlineColor: { value: [0.715, 0.686, 0.624, 0.44], editor: { type: color } }
+        groundShadowColor: { value: [0.045, 0.135, 0.255, 0.24], editor: { type: color } }
+        # mapParams: x=地图宽(px) y=地图高(px) z=通关散雾进度(0~1) w=整体不透明度(0~1)
+        mapParams: { value: [1024.0, 1600.0, 0.0, 1.0] }
+        # shapeParams: x=云团横向尺度(px) y=花瓣边缘蓬松度 z=抗锯齿羽化 w=2.5D 压扁比
+        shapeParams: { value: [360.0, 0.46, 0.014, 0.72] }
+        # styleParams: x=双层抬升厚度(px) y=暖色外轮廓宽 z=投影右偏(px) w=投影下偏(px)
+        styleParams: { value: [13.0, 0.014, 18.0, 44.0] }
+        # motionParams: x=运行时间(s，0 则回退 cc_time) y=同向微风速度 z=呼吸摆幅(px) w=呼吸波频率
+        motionParams: { value: [0.0, 0.034, 6.0, 1.12] }
+  - name: cloud-shadow
+    passes:
+    - vert: cloud-vs:vert
+      frag: cloud-shadow-fs:frag
+      depthStencilState:
+        depthTest: false
+        depthWrite: false
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      rasterizerState:
+        cullMode: none
+      properties:
+        noiseTex: { value: white }
+        cloudTopColor: { value: [0.998, 0.997, 0.986, 1.0], editor: { type: color } }
+        cloudMainColor: { value: [0.954, 0.950, 0.918, 1.0], editor: { type: color } }
+        cloudLowerColor: { value: [0.892, 0.880, 0.834, 1.0], editor: { type: color } }
+        cloudShadowColor: { value: [0.818, 0.794, 0.734, 1.0], editor: { type: color } }
+        outlineColor: { value: [0.715, 0.686, 0.624, 0.44], editor: { type: color } }
+        groundShadowColor: { value: [0.045, 0.135, 0.255, 0.24], editor: { type: color } }
+        mapParams: { value: [1024.0, 1600.0, 0.0, 1.0] }
+        shapeParams: { value: [360.0, 0.46, 0.014, 0.72] }
+        styleParams: { value: [13.0, 0.014, 18.0, 44.0] }
+        motionParams: { value: [0.0, 0.034, 6.0, 1.12] }
+}%
+
+CCProgram cloud-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  #if USE_LOCAL
+    #include <builtin/uniforms/cc-local>
+  #endif
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  out vec2 frameUV;
+  out vec4 color;
+
+  vec4 vert () {
+    vec4 pos = vec4(a_position, 1.0);
+    #if USE_LOCAL
+      pos = cc_matWorld * pos;
+    #endif
+    #if USE_PIXEL_ALIGNMENT
+      pos = cc_matView * pos;
+      pos.xyz = floor(pos.xyz);
+      pos = cc_matProj * pos;
+    #else
+      pos = cc_matViewProj * pos;
+    #endif
+    frameUV = a_texCoord;
+    color = a_color;
+    return pos;
+  }
+}%
+
+CCProgram cloud-common %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  // 迷雾场（云体 / 投影两张 Sprite 的 spriteFrame）。
+  // 直接用 `cc_spriteTexture` 采，不再包在条件编译里 —— 视图创建材质时没传那个宏，
+  // 一旦包进去，整片云会采样到默认白纹理、看起来像"变透明"。
+  #include <builtin/internal/sprite-texture>
+
+  // 1 = v 随屏幕向下增大（v=0 在北/上）。与 `TERRITORY_CLOUD_FOG_FLIP_Y = true` 成对。
+  #define CLOUD_V_DOWN 1
+  #if CLOUD_V_DOWN
+    #define CLOUD_DOWN_SIGN 1.0
+  #else
+    #define CLOUD_DOWN_SIGN -1.0
+  #endif
+
+  // 程序噪点（`TerritoryCloudView` 用 `territoryCloudNoisePixels` 生成后上传，REPEAT 环绕）
+  uniform sampler2D noiseTex;
+
+  uniform CloudParams {
+    vec4 cloudTopColor;
+    vec4 cloudMainColor;
+    vec4 cloudLowerColor;
+    vec4 cloudShadowColor;
+    vec4 outlineColor;
+    vec4 groundShadowColor;
+    vec4 mapParams;
+    vec4 shapeParams;
+    vec4 styleParams;
+    vec4 motionParams;
+  };
+
+  /** 时间源：优先用视图 `step(dt)` 累加的秒数，编辑器预览 / 未传时回退引擎时间。 */
+  float getCloudTime () {
+    return motionParams.x > 0.0001 ? motionParams.x : cc_time.x;
+  }
+
+  /** 迷雾密度（含全图通关的波浪散雾），`1` = 未解锁深区，`0` = 已解锁 / 纯海面。 */
+  float sampleMaskDensity (vec2 uv) {
+    vec2 mask = texture(cc_spriteTexture, clamp(uv, 0.0, 1.0)).rg;
+    float density = mask.r;
+    float clearProg = mapParams.z;
+    if (clearProg > 0.001) {
+      float waveDelay = mask.g * 0.32;
+      density *= 1.0 - smoothstep(waveDelay, waveDelay + 0.68, clearProg);
+    }
+    return density;
+  }
+
+  /** 从左往右轻拂的呼吸微风波：x = 左右摆动(-1~1)，y = 起伏呼吸(-1~1)。 */
+  vec2 evalBreeze (vec2 worldPos, float t) {
+    float phase = worldPos.x * 0.0095 - t * motionParams.w + worldPos.y * 0.003;
+    return vec2(sin(phase), sin(phase * 0.72 + 1.4));
+  }
+
+  /**
+   * 同向微风视差采样两层云团。
+   *
+   * 返回：x = 底层大云团高度(R)，y = 顶层积云受光(G)，z = 低频起伏调制(B)。
+   * 两层同向漂（上层 1.24 倍）才有"高空立体"的纵深；反向漂会让云团原地分裂、融合，
+   * 肉眼就是沸腾/变形虫。
+   */
+  vec3 sampleCloudDomes (vec2 worldPos, vec2 breeze, float t) {
+    float scaleX = max(shapeParams.x, 40.0);
+    float scaleY = scaleX * max(shapeParams.w, 0.40);
+    vec2 puffScale = vec2(scaleX, scaleY);
+
+    vec2 windDir = vec2(-1.0, 0.18 * CLOUD_DOWN_SIGN) * (motionParams.y * t);
+    vec2 swayPx = vec2(-breeze.x * motionParams.z, breeze.y * motionParams.z * 0.45 * CLOUD_DOWN_SIGN);
+
+    vec2 uvLower = (worldPos + swayPx * 0.75) / puffScale + windDir;
+    vec4 nL = texture(noiseTex, uvLower);
+    // 两个周期错开，低频横向起伏打散平铺感。
+    vec2 uvUpper = (worldPos + swayPx * 1.15) / (puffScale * 1.63)
+      + windDir * 1.24 + vec2(0.37 + 0.047 * nL.b + 0.12 * uvLower.y, 0.21 + 0.034 * uvLower.x + 0.048 * nL.b);
+    vec4 nU = texture(noiseTex, uvUpper);
+    float edgeDome = max(nL.r, nU.g * 0.56);
+    float billowDome = nU.g;
+    return vec3(edgeDome, billowDome, nL.b);
+  }
+
+  /**
+   * 同时评估底层云座场(x)与顶层主云场(y)；z = 顶层云蓬受光，w = 低频起伏。
+   *
+   * 顶层主云相对底层**向北抬** `styleParams.x` 像素：这里 `+ CLOUD_DOWN_SIGN * liftUVY`
+   * 是"向南采一点"，等价于把顶层轮廓整体往北推，于是云座在**南沿**露出来。
+   */
+  vec4 evalTwoTierField (vec2 uv, out float density) {
+    vec2 mapSize = max(mapParams.xy, vec2(1.0));
+    vec2 worldPos = uv * mapSize;
+    float t = getCloudTime();
+    vec2 breeze = evalBreeze(worldPos, t);
+
+    // 只让云岸小幅起伏，云心的平流不参与遮挡计算。
+    vec2 breathUV = vec2(
+      -breeze.x * motionParams.z * 0.35,
+      breeze.y * motionParams.z * 0.22 * CLOUD_DOWN_SIGN
+    ) / mapSize;
+    float baseLower = sampleMaskDensity(uv + breathUV);
+
+    float liftUVY = styleParams.x / mapSize.y;
+    float baseUpper = sampleMaskDensity(uv + breathUV + vec2(0.0, CLOUD_DOWN_SIGN * liftUVY));
+    // 使用雕边前的密度，避免云泡自身的凹处被误判为外沿。
+    density = min(baseLower, baseUpper);
+
+    vec3 domes = sampleCloudDomes(worldPos, breeze, t);
+
+    // 零密度区（海面 / 已解锁格）严控为 0，高密度区保底不漏缝。
+    float bandL = smoothstep(0.02, 0.26, baseLower) * (1.0 - smoothstep(0.82, 0.98, baseLower) * 0.48);
+    float bandU = smoothstep(0.02, 0.26, baseUpper) * (1.0 - smoothstep(0.82, 0.98, baseUpper) * 0.48);
+
+    float breathBias = breeze.y * 0.024;
+    float lowerField = baseLower + ((domes.x - 0.47) * shapeParams.y + breathBias) * bandL;
+    float upperShape = mix(domes.x, domes.y, 0.15);
+    float upperField = baseUpper + ((upperShape - 0.50) * shapeParams.y * 1.02 + breathBias) * bandU;
+    return vec4(lowerField, upperField, domes.y, domes.z);
+  }
+
+  vec4 evalTwoTierField (vec2 uv) {
+    float density;
+    return evalTwoTierField(uv, density);
+  }
+}%
+
+CCProgram cloud-body-fs %{
+  precision highp float;
+  #include <builtin/internal/embedded-alpha>
+  #include <cloud-common>
+
+  in vec2 frameUV;
+  in vec4 color;
+
+  // 云心跟随同一股风向右流动。宽云带在下，细云丝从上面掠过。
+  // 先在地图坐标中平移再缩放，避免纹理尺寸改变时两层的相对速度逆转。
+  float cloudVeil (vec2 worldPos, float softWave) {
+    vec2 p = worldPos / max(shapeParams.x, 40.0);
+    float travel = getCloudTime() * motionParams.y;
+    vec2 bank = vec2(p.x - travel * 2.15, p.y);
+    // 让不同高度的云带错开，风吹过时弯曲的位置也随之移动。
+    bank.x += 0.095 * sin(p.y * 6.4 + travel * 3.2) + p.y * 0.27;
+    bank.y += (softWave - 0.5) * 0.075 + 0.037 * sin(bank.x * 5.1 + p.y * 2.6);
+    vec4 mass = texture(noiseTex, bank / vec2(1.58, 0.86));
+    float broad = mass.b;
+
+    // 细云丝只改变局部亮度。用宽云带轻推流线，不叠加成对的高光和底影。
+    vec2 wisps = vec2(p.x - travel * 3.28, p.y + (broad - 0.5) * 0.13);
+    wisps.x -= wisps.y * 0.72;
+    wisps.y += 0.029 * sin(wisps.x * 8.0 - p.y * 3.5);
+    float fine = texture(noiseTex, wisps / vec2(1.14, 0.46)).b;
+    // 复用同次采样的云瓣轮廓，局部露出弧形薄云，保留疏密变化。
+    float veil = smoothstep(0.29, 0.69, broad) - 0.5;
+    float threads = smoothstep(0.31, 0.72, fine) - 0.5;
+    float tufts = smoothstep(0.48, 0.82, mass.g + threads * 0.33) - 0.5;
+    return veil * 0.62 + threads * (0.26 + 0.50 * mass.r) + tufts * 0.29;
+  }
+
+  vec4 frag () {
+    float density;
+    vec4 tiers = evalTwoTierField(frameUV, density);
+    float lowerField = tiers.x;
+    float upperField = tiers.y;
+    float domeH = tiers.z;
+    float softWave = tiers.w;
+
+    // 收紧底层阈值（0.43 → 0.47）：底层云座贴身托底，不再向外臃肿膨胀压到地块边角。
+    float thLower = 0.47;
+    float thUpper = 0.50;
+    float feather = max(shapeParams.z, 0.004);
+
+    float lowerAlpha = smoothstep(thLower - feather, thLower + feather, lowerField);
+    float upperAlpha = smoothstep(thUpper - feather, thUpper + feather, upperField);
+    float totalAlpha = max(lowerAlpha, upperAlpha);
+    if (totalAlpha < 0.01) discard;
+
+    vec2 mapSize = max(mapParams.xy, vec2(1.0));
+    float liftPx = max(styleParams.x, 3.0);
+
+    // 1. 轻薄底层云座：减薄暗部深度，只保留干净利落的托底层次。
+    float lowerBellyDepth = (liftPx * (0.44 + 0.86 * softWave)) / mapSize.y;
+    float lowerBelow = evalTwoTierField(
+      frameUV + vec2(0.0, CLOUD_DOWN_SIGN * lowerBellyDepth)).x;
+    float lowerBellyMask = 1.0 - smoothstep(thLower - 0.010, thLower + 0.024, lowerBelow);
+    vec3 lowerCol = mix(cloudLowerColor.rgb, cloudShadowColor.rgb, lowerBellyMask * 0.62);
+
+    // 2. 顶层主云：清爽通透 —— 内部用浅一档暖灰勾层次，只有外沿底唇才压深暖灰。
+    // 2a. 顶层底部的波浪暗唇（厚度随 softWave 起伏 ⇒ 是卷浪，不是等宽描边）。
+    float upperLipDepth = (liftPx * (0.28 + 1.06 * softWave)) / mapSize.y;
+    float belowDensity;
+    vec4 below = evalTwoTierField(
+      frameUV + vec2(0.0, CLOUD_DOWN_SIGN * upperLipDepth), belowDensity);
+    float upperBelow = below.y;
+    float upperBottomLip = 1.0 - smoothstep(thUpper - 0.010, thUpper + 0.020, upperBelow);
+
+    // 2b. 沿左上光向比较受光差，分出云冠高光与交叠暗部。
+    //     步长按比例保持 ~18px：太短会把起伏读成细碎颗粒，太长会糊成灰雾。
+    float lightLen = max(liftPx * 1.65, 15.0);
+    vec2 lightStep = vec2(-lightLen * 0.32, -CLOUD_DOWN_SIGN * lightLen) / mapSize;
+    float lightDensity;
+    vec4 lightTiers = evalTwoTierField(frameUV + lightStep, lightDensity);
+    float domeSlope = domeH - lightTiers.z;
+
+    float ridgeShadow = smoothstep(0.095, 0.140, -domeSlope);
+    // 云瓣的定向光照沿密度过渡带逐渐淡出。
+    float edgeDensity = min(density, min(lightDensity, belowDensity));
+    float edgeRelief = 1.0 - smoothstep(0.42, 0.98, edgeDensity);
+    float wash = (softWave - 0.5) * 0.24 + cloudVeil(frameUV * mapSize, softWave) * (1.0 - edgeRelief);
+    vec3 upperCol = mix(cloudMainColor.rgb, cloudLowerColor.rgb, max(-wash, 0.0));
+    upperCol = mix(upperCol, cloudTopColor.rgb, max(wash, 0.0));
+    float shade = (1.0 - smoothstep(0.35, 0.55, domeH)) * (0.30 + 0.26 * ridgeShadow);
+    upperCol = mix(upperCol, cloudLowerColor.rgb, shade * edgeRelief);
+    upperCol = mix(upperCol, cloudLowerColor.rgb, upperBottomLip * 0.76);
+    float upperTopRim = 1.0 - smoothstep(thUpper - 0.010, thUpper + 0.026, lightTiers.y);
+    float crest = smoothstep(0.54, 0.84, domeH) * edgeRelief;
+    float highlight = max(upperTopRim * 0.72, crest * 0.62) * (1.0 - upperBottomLip);
+    upperCol = mix(upperCol, cloudTopColor.rgb, highlight);
+
+    // 3. 合成：顶层主云压在底层云座之上。
+    vec3 col = mix(lowerCol, upperCol, upperAlpha);
+
+    // 4. 克制的暖灰褐外轮廓（底边清晰托住厚度，顶边极柔和）。
+    float outlineW = styleParams.y;
+    if (outlineW > 0.001) {
+      float outerEdge = 1.0 - smoothstep(thLower, thLower + outlineW, max(lowerField, upperField - 0.03));
+      float rimStrength = outerEdge * outlineColor.a * mix(0.20, 0.85, max(lowerBellyMask, upperBottomLip));
+      col = mix(col, outlineColor.rgb, rimStrength);
+    }
+
+    float finalAlpha = totalAlpha * mapParams.w * color.a;
+    return vec4(col * color.rgb, finalAlpha);
+  }
+}%
+
+CCProgram cloud-shadow-fs %{
+  precision highp float;
+  #include <builtin/internal/embedded-alpha>
+  #include <cloud-common>
+
+  in vec2 frameUV;
+  in vec4 color;
+
+  vec4 frag () {
+    // 投影落在云层右下方（+X，屏幕下）⇒ 当前像素往云的左上方回溯采样。
+    vec2 mapSize = max(mapParams.xy, vec2(1.0));
+    vec2 shadowOffsetUV = vec2(styleParams.z, styleParams.w) / mapSize;
+    vec2 sampleUV = frameUV + vec2(-shadowOffsetUV.x, -CLOUD_DOWN_SIGN * shadowOffsetUV.y);
+
+    vec4 tiers = evalTwoTierField(sampleUV);
+    // 投影取双层并集（顶层略收 0.03），海面与陆地得到一致的悬浮高度感。
+    float unionField = max(tiers.x, tiers.y - 0.03);
+
+    // 投影离云底更远，边缘随高度放柔，避免像紧贴地面的硬描边。
+    float threshold = 0.475;
+    float feather = max(shapeParams.z * 3.4, styleParams.w * 0.0025);
+    float alpha = smoothstep(threshold - feather, threshold + feather, unionField);
+    if (alpha < 0.01) discard;
+
+    // 投影向右下偏移，建筑的避让区仍在原位。
+    float iconMask = texture(cc_spriteTexture, frameUV).a;
+    float finalAlpha = alpha * iconMask * groundShadowColor.a * mapParams.w * color.a;
+    return vec4(groundShadowColor.rgb, finalAlpha);
+  }
+}%

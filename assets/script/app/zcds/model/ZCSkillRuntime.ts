@@ -2,9 +2,6 @@ import { ZCModifierDomain, ZCSkillStateMode, ZCSkillTrigger, ZCStatOperation } f
 import { ZC_SKILL_BEHAVIORS } from './ZCSkillBehaviors';
 import type { ZCSkillBinding, ZCTypedModifier } from './ZCStatSchema';
 
-/**
- * 技能目标范围模式：Range 限半径，All 全场。
-*/
 export enum ZCSkillTargetMode {
     Range = 1,
     All = 2,
@@ -22,41 +19,17 @@ export interface ZCSkillRuntimeDefinition {
     replacementSkillId?: number;
     cooldown?: number;
     maxTriggers?: number;
-    /**
-     * 开局常驻状态配置（passive_status），在单位出生时施加给自身且不随攻击命中触发。
-    */
+
     passiveStatusId?: string;
-    /**
-     * 并入本袋的全部 behaviorKey。同一 unitId:pvpSkillId 袋会并进该单位的多条技能链
-     * （被动参数行 + 各主动技），触发系统按它汇总车道位，不按参数键前缀反推。
-     * 缺省 = 只有 behaviorKey 一条（旧构造点与测试夹具）。
-    */
+
     behaviorKeys?: readonly string[];
 }
 
-/**
- * 强化攻击未解锁标记键名：写在普攻参数袋 parameters 中且值为 1 时，
- * 该单位本次对局跳过 empoweredSkillId，按普通普攻结算。
-*/
 export const ZC_EMPOWERED_LOCK_PARAM = 'zcEmpoweredLocked';
-
-/** 允许把 `pvpSkillPlan` 行直接喂进注册表：计划没有 `legacySkillId`，只借行为/参数/状态三样。*/
-export interface ZCSkillRuntimePlanLike {
-    pvpSkillId: number;
-    targetUnitId: string;
-    behaviorKey?: string | null;
-    trigger?: string | null;
-    stateMode?: ZCSkillStateMode | null;
-    statusId?: string | null;
-}
-
 
 type ZCSkillRuntimeBinding = Omit<ZCSkillBinding, 'legacySkillId' | 'enabled' | 'trigger'>
     & Partial<Pick<ZCSkillBinding, 'legacySkillId' | 'enabled' | 'trigger'>>;
 
-/**
- * 技能行为注册表只接受显式处理器（白名单见 ZCSkillBehaviors）。
- */
 export class ZCSkillRuntimeRegistry {
     private readonly handlers = new Map<string, ZCSkillStateMode>();
 
@@ -79,10 +52,6 @@ export class ZCSkillRuntimeRegistry {
         return this.compileBindings([binding], modifiers)[0];
     }
 
-    /**
-     * 同一技能允许多行 parameterKey。每行只消费自己声明的旧字段，避免同一武将的
-     * 火船撞击/爆炸、冰雕冻结/消失伤害等参数互相覆盖。
-    */
     compileBindings(
         bindings: readonly ZCSkillRuntimeBinding[],
         modifiers: readonly ZCTypedModifier[],
@@ -130,10 +99,7 @@ export class ZCSkillRuntimeRegistry {
                 trigger: skillTriggerLaneOf(first.trigger),
                 stateMode: first.stateMode,
                 parameters,
-                //  把状态 id 透传到运行时。此前这里只吐 `parameters`，而
-                //  `ZCAttackResolutionSystem.sendAttack` 早就在读 `skillRuntime?.statusId`，
-                //  结果是「计划行按等级挂命中减益」永远不生效（只认 profile 上那个定死的 onHitStatusId）。
-                //  缺省 undefined ⇒ 所有既有行行为不变。
+
                 ...runtimeStatusOf(first),
             });
         }
@@ -141,7 +107,6 @@ export class ZCSkillRuntimeRegistry {
     }
 }
 
-/** 从绑定行/计划行上取两种状态 id；`passive_status` 走常驻槽，其余走命中槽。*/
 function runtimeStatusOf(binding: ZCSkillRuntimeBinding): Pick<ZCSkillRuntimeDefinition, 'statusId' | 'passiveStatusId'> {
     const statusId = typeof binding.statusId === 'string' && binding.statusId.trim()
         ? binding.statusId.trim() : undefined;
@@ -151,17 +116,12 @@ function runtimeStatusOf(binding: ZCSkillRuntimeBinding): Pick<ZCSkillRuntimeDef
         : { statusId };
 }
 
-/** 运行时 lane 仍保留表内可读键名，供诊断与旧构造点比对。*/
 function skillTriggerLaneOf(trigger: ZCSkillTrigger): string {
     if (trigger === ZCSkillTrigger.everyNAttacks) return 'every_n_attacks';
     if (trigger === ZCSkillTrigger.everySeconds) return 'every_seconds';
     return 'none';
 }
 
-/**
- * 把一条计划行的 behaviorKey 并进袋的键集合。运行时对象编译后不再变，
- * 触发系统以返回的冻结数组作缓存键，一袋只汇总一次车道位。
-*/
 export function appendZCSkillBehaviorKey(
     keys: readonly string[] | undefined,
     fallback: string,
@@ -171,4 +131,3 @@ export function appendZCSkillBehaviorKey(
     if (!key || base.includes(key)) return base;
     return Object.freeze([...base, key]);
 }
-

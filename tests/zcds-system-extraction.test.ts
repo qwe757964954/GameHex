@@ -11,6 +11,7 @@ import { ZCArtifactSystem } from '../assets/script/app/zcds/model/systems/ZCArti
 import { ZCCombatSystem } from '../assets/script/app/zcds/model/systems/ZCCombatSystem';
 import {
     defenceMonsterScale,
+    ZC_DEFENCE_SPAWN_INTERVAL_SECONDS,
     ZCEconomySystem,
     ZCTowerDefenceWaveSystem,
     type IZCTowerDefenceContext,
@@ -268,7 +269,7 @@ test('ZCTowerDefenceWaveSystem 独立调度波次、错峰出怪与 BOSS 状态'
     assert.equal(waves.progress(defence, context)?.spawnedWaves, 1);
     assert.equal(waves.progress(defence, context)?.currentWaveMaxHp, 100);
 
-    state.elapsedSeconds = 5.15;
+    state.elapsedSeconds = 5 + ZC_DEFENCE_SPAWN_INTERVAL_SECONDS;
     waves.spawnDueWaves(defence, context);
     assert.equal(state.units.length, 2);
     assert.equal(waves.progress(defence, context)?.currentWaveMaxHp, 200);
@@ -278,6 +279,8 @@ test('ZCTowerDefenceWaveSystem 独立调度波次、错峰出怪与 BOSS 状态'
     assert.equal(state.units.length, 3);
     const boss = state.units[2];
     assert.equal(boss.gateScale, defenceMonsterScale(2));
+    assert.equal(boss.defenceBoss, true, 'BOSS 波单位打首领标记（视图据此不叠小血条）');
+    assert.equal(state.units[0].defenceBoss, undefined, '普通波单位不带首领标记');
     assert.deepEqual(waves.bossState(defence, context), { spawned: true, alive: true });
 
     boss.battleState = 'dead';

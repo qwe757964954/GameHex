@@ -179,8 +179,10 @@ test('接线：ZCGameHUDView 按「地块清零」判定出局，并与顶部四
     assert.match(hud, /deadOf\?: \(owner: ZCOwner, index: number\) => boolean,/, 'paintPlayerRows 要收第三参');
     assert.match(hud, /this\.rowDeadOf = deadOf \?\? null;/, '不传就当「还不知道」');
     assert.match(hud, /dead: this\.rowDeadOf\?\.\(owner, index\) \?\? false,/, '填行时取用');
-    assert.match(hud, /_owner, index\) => \(counts\[index\] \?\? 0\) <= 0\)/,
-        '判据必须复用同帧的 counts，别另调一遍 territoryCountOf');
+    assert.match(hud, /this\.paintPlayerRows\(model\.owners, this\.rowUnitTextOfSlot, this\.rowDeadOfSlot, false\)/,
+        '出局判据用固定方法并复用同帧 rowCounts，别另调一遍 territoryCountOf');
+    assert.match(hud, /private rowDeadOfSlot\(_owner: ZCOwner, index: number\): boolean \{\s*return \(this\.rowCounts\[index\] \?\? 0\) <= 0;/,
+        '判据必须复用同帧的 rowCounts');
 
     // 顶部四格的 finished 与它同源：两处都读同一个 `counts[i]`。
     assert.match(hud, /slot\.render\(\{ value: count, finished: count <= 0, leading: i === leadIndex \}\)/,

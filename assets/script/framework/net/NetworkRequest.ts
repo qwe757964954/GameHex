@@ -43,8 +43,6 @@ export class NetworkRequest<CmdReqMsg, CmdRspMsg> extends ScriptObject {
 
     destroy() {
         this.cancel();
-        // this.messageName = null;
-        // this.index = null;
         this.data = null;
         this.isInUse = false;
         this.timeStamp = null;
@@ -56,7 +54,6 @@ export class NetworkRequest<CmdReqMsg, CmdRspMsg> extends ScriptObject {
         this.needLoading = null
         this.canSend = null;
         this.formatServerTip = null;
-        // this.reqMsg = null
     }
 
     public packageRequest(

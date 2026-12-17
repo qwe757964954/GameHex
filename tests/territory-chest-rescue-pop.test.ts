@@ -23,6 +23,7 @@ import { HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_HEIGHT } from '../assets/script/co
 import { loadTsModule } from './helpers/cc-sandbox';
 
 import * as rescueHeroModule from '../assets/script/app/territory/model/TerritoryChestRescueHero';
+import * as cardIdleAttackModule from '../assets/script/app/territory/model/TerritoryCardIdleAttack';
 import * as hexLayout from '../assets/script/core/hex/HexGridLayout';
 import * as territoryViewUtilModule from '../assets/script/app/territory/view/TerritoryViewUtil';
 
@@ -175,6 +176,8 @@ function createHeroSandbox(): IHeroSandbox {
             // 这里直接给兜底值 = 「原点在骨架中心」的老口径（真实 artboard 读数在 BOSS 测试里钉过）。
             '/TerritoryBossGuardView': { bossGuardVisibleTop: (_box: unknown, _scale: number, fallback: number) => fallback },
             '/TerritoryChestRescueHero': rescueHeroModule,
+            // 呼吸 10s ↔ 攻击 1 次的切段状态：用真实纯函数（不复制算法）。
+            '/TerritoryCardIdleAttack': cardIdleAttackModule,
             // 待机片名解析与 BOSS 守卫共用一份（`resolveIdleSkeletonClip`）。
             '/TerritoryViewUtil': territoryViewUtilModule,
         } });

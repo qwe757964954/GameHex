@@ -10,7 +10,7 @@
 [
 69001,
 1,
-"image/territory/buildings/territory_home_v1",
+"image/buildings/base_main",
 1,
 null
 ],
@@ -39,7 +39,7 @@ null
 69005,
 5,
 "image/territory/buildings/territory_fixed_resource_v1",
-0.95,
+0.77,
 null
 ],
 [
@@ -165,7 +165,7 @@ null
 69023,
 6,
 "image/territory/buildings/extension_down",
-1,
+0.85,
 "战斗里激活我可以一路推平"
 ],
 [
@@ -173,14 +173,14 @@ null
 6,
 "image/territory/buildings/gate_add",
 1,
-"穿过我的角色，会复制多1个"
+"战斗中穿过我的角色，会复制多1个"
 ],
 [
 69025,
 6,
 "image/territory/buildings/gate_enlarge",
 1,
-"穿过我的角色，会变大变强"
+"战斗中穿过我的角色，会变大变强"
 ]
 ],
 "c":1

@@ -517,6 +517,13 @@ test('地图接线：按需建层、判定、推进、换章复位、与翻格�
     assert.match(body, /this\.revealedSnapshot\.has\(cellId\)/, '新露出的格子归「生成动画」，不算换色');
     assert.match(body, /!this\.hexFlip\.isPlaying\(node\)/, '正在翻格的格子让给翻格');
     assert.match(body, /!this\.hexSpawn\.isPlaying\(node\)/, '正在生成的格子让给生成');
+    // 🔴 判据只能是「帧变了」：随机格**开启后红→绿**那一拍 `frame` 变化即可驱动；
+    //    把换色挂到 `passed` 翻转上，会让前置解锁、灰→红等其它帧变化全部失去动效。
+    //    （2026-12-16 第 250/252 批起固定格与随机格未通过都为红、通过后才绿，`passed` 不再等价于换色时机。）
+    const should = /private shouldRecolor[\s\S]*?\n    \}/.exec(body);
+    assert.ok(should, '没读到 shouldRecolor');
+    assert.doesNotMatch(should![0], /passed|isCellPassed/,
+        '换色判据不许挂 passed（可激活变绿时 passed 还是 false）');
     // ③ 重绘后同帧再藏一次格根（不然每秒一次的重绘会闪一帧满尺寸新地皮）
     assert.match(body, /if \(this\.hexRecolor\.isPlaying\(node\)\)\s*\{\s*this\.hexRecolor\.hideGround\(node/,
         'paintHexes 写完帧要把格根再藏回去');

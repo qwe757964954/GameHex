@@ -115,7 +115,7 @@ test('★巡逻宝箱打赢回图：发一条带读条的 rewards 输出（只�
     assert.equal(h.storeCalls.clearBattle, 1, '战斗存档用完必须清掉（天然只播一次）');
 });
 
-test('★巡逻宝箱：保底 + 第二档都吃到 ⇒ 100%「大奖」', async () => {
+test('★巡逻宝箱：保底 + 第二档都吃到 ⇒ 100%「运气爆棚」', async () => {
     const h = harnessWith(patrolBattle([
         { resId: 7, number: 100 },
         { resId: 7, number: 100 },
@@ -126,8 +126,8 @@ test('★巡逻宝箱：保底 + 第二档都吃到 ⇒ 100%「大奖」', async
     const readout = h.rewardOptions[0]?.monsterBoxSettle;
     assert.ok(readout);
     assert.equal(readout.percent, 100);
-    assert.equal(readout.tier, 'great');
-    assert.equal(readout.label, '大奖');
+    assert.equal(readout.tier, 'lucky');
+    assert.equal(readout.label, '运气爆棚');
 });
 
 test('★分母要乘「箱子道具条数」：itemBoxPro 里 4 行 ⇒ 100% 值 ×4', async () => {
@@ -233,4 +233,41 @@ test('打输不记通关（只有胜利才落账）', async () => {
     await flush();
 
     assert.deepEqual(recorded, [], '打输 / 没结果都不能记成通关');
+});
+
+test('★巡逻宝箱胜利上报 patrolChestWon（6-1 判据）；普通关卡胜利不上报', async () => {
+    // 2026-12-14 第 223 批：「巡逻宝箱的引导要检测下关卡 1-1 是否胜利通过」——
+    // `6-1` 从 `battleStarted`（对所有开战都上报，打 1-1 也上报）改成 `patrolChestWon`，
+    // 只在「这一格确实是 patrolChest」的胜利结算上报一次（`applyStoredBattleResult`）。
+    const { EventMgr } = await import('../assets/script/framework/event/EventMgr');
+    const { GuideEvent } = await import('../assets/script/app/guide/application/GuideEvents');
+    const owner = {};
+    const conds: string[] = [];
+    EventMgr.instance.on(GuideEvent.Complete, (payload: { cond: string }) => { conds.push(payload.cond); }, owner);
+    try {
+        const win = harnessWith(patrolBattle([{ resId: 7, number: 100 }]));
+        win.presenter.start();
+        await flush();
+        assert.ok(conds.includes('patrolChestWon'), '巡逻宝箱打赢必须上报 patrolChestWon');
+
+        conds.length = 0;
+        const stageWin = harnessWith(
+            patrolBattle([{ resId: 7, number: 100 }]),
+            patrolLoader({ cellType: 'stage' }),
+        );
+        stageWin.presenter.start();
+        await flush();
+        assert.equal(conds.includes('patrolChestWon'), false, '普通关卡胜利不许报成巡逻宝箱胜利（否则 6-1 提前完成）');
+
+        // 打输：即便这一格是 patrolChest 也不上报
+        conds.length = 0;
+        const lose = harnessWith(
+            { ...patrolBattle([{ resId: 7, number: 100 }]), status: 'defeat' as const },
+        );
+        lose.presenter.start();
+        await flush();
+        assert.equal(conds.includes('patrolChestWon'), false, '打输不算胜利通过');
+    } finally {
+        EventMgr.instance.offTarget(owner);
+    }
 });

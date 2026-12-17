@@ -1,15 +1,18 @@
 ﻿import { RequestMsg } from '../../../framework/net/RequestMsg';
 import type { ProtoInput } from '../../../framework/net/RequestMsg';
-import { CmdRankMatchReportType } from '../../generated/netProto/CmdInterface';
+import { CmdRankMatchReportType, CmdRankType } from '../../generated/netProto/CmdInterface';
+import { RequestGetRank } from '../../generated/requestMsg/RequestRankMsg';
+import { readRoleRow } from '../../main/MainRoleRow';
 import { GameNet } from '../../net/GameNet';
-import { ScopedNetSender } from '../../net/RequestGuard';
+import { ScopedNetSender, ScopedRequestStatus, toIdString } from '../../net/RequestGuard';
 import type { ScopedRequestOutcome } from '../../net/RequestGuard';
 import { READ_TIMEOUT_MS_LONG, WRITE_TIMEOUT_MS } from '../../net/Timeouts';
+import { rankMatchLeaderboardFromRoles } from '../model/RankMatchModel';
+import type { IRankMatchLeaderboardSnapshot } from '../model/RankMatchModel';
 
 interface IRankMatchProtocols {
     CmdRankMatchInfoReqMsg: [CmdRankMatchInfoReqMsg, CmdRankMatchInfoRspMsg];
     CmdRankMatchListReqMsg: [CmdRankMatchListReqMsg, CmdRankMatchListRspMsg];
-    CmdRankMatchRankListReqMsg: [CmdRankMatchRankListReqMsg, CmdRankMatchRankListRspMsg];
     CmdRankMatchReportReqMsg: [CmdRankMatchReportReqMsg, CmdRankMatchReportRspMsg];
     CmdRankMatchSeasonInfoReqMsg: [CmdRankMatchSeasonInfoReqMsg, CmdRankMatchSeasonInfoRspMsg];
 }
@@ -51,8 +54,30 @@ export class RankMatchRepository {
         return this.send('CmdRankMatchListReqMsg', { refresh: true }, true);
     }
 
-    getLeaderboard(page: number, size: number): Promise<ScopedRequestOutcome<CmdRankMatchRankListRspMsg>> {
-        return this.send('CmdRankMatchRankListReqMsg', { page, size });
+    getLeaderboard(showNum: number): Promise<ScopedRequestOutcome<IRankMatchLeaderboardSnapshot>> {
+        const safeShowNum = Number.isFinite(showNum) && showNum > 0 ? Math.floor(showNum) : 100;
+        const roleId = toIdString(readRoleRow()?.id);
+        const payload: ProtoInput<CmdGetRankReqMsg> = {
+            rankType: CmdRankType.RANK_MATCH_RANK,
+            showNum: safeShowNum,
+            ...(roleId ? { unionId: roleId } : {}),
+        };
+        return this.sender.send<CmdGetRankRspMsg>(
+            receive => new RequestGetRank(payload, this.caller, receive),
+            {
+                timeoutMs: READ_TIMEOUT_MS_LONG,
+                expiresMs: READ_TIMEOUT_MS_LONG,
+                allowRetry: true,
+                tag: 'CmdGetRankReqMsg',
+            },
+        ).then(outcome => {
+            if (outcome.status !== ScopedRequestStatus.Ok) return outcome;
+            const info = outcome.response?.rankInfo ?? null;
+            return {
+                status: ScopedRequestStatus.Ok,
+                response: rankMatchLeaderboardFromRoles(info?.rankList, info?.myRank, safeShowNum),
+            };
+        });
     }
 
     getReports(type: CmdRankMatchReportType, page: number, size: number): Promise<ScopedRequestOutcome<CmdRankMatchReportRspMsg>> {

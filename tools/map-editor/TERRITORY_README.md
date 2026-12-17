@@ -50,6 +50,28 @@ tools\map-editor\copy-territory-maps.bat --id chapter_02
 
 巡逻宝箱：选择左侧“巡逻宝箱”工具绘制，或把所选站点类型改为“巡逻宝箱”，在右侧填写**一个**战斗 ID（例如 `1001`）。切换格子、校验、保存或导出时会提交当前输入；改变站点类型后点击“应用站点”。JSON 使用 `type: "patrolChest"` 与正整数 `battleId: 1001`（2026-11-18 起是**单值**，旧的数组字段 `battleIds` 已废弃、校验会直接报错）；允许编辑中暂时留空，保存/发布时必须填。野怪巡逻 ID 单独填写，JSON 使用可选数字字段 `patrolId`；填写时必须为正整数，留空则不输出该字段，兼容旧地图。普通站点仍使用原有 `configId`。**一片巡逻区 = 相同的巡逻宝箱 ID（`site.id`）**：整片共用同一个 `battleId`，路线、停巡、绑关卡都按这个组算；刷到已有巡逻区边上会自动沿用那一片的 ID，也可以选中任意一格点「同步到同巡逻区」把战斗 ID 与前置写给整片（`patrolId` 不同步，一片只在该出怪的那一格填）。片区内格子（包括 footprint）全部解锁后，客户端从填有 `patrolId` 的格子生成对应 `monsterCard.id` 的模型，在这一片的格子内循环往返。
 
+### 巡逻宝箱锚点 = 片区中心（2026-12-15）
+
+宝箱模型 / 价格 / 锁 / 野怪出发点都绑在带 `patrolId` 的那一格；锚点落在片区角落时，整只宝箱
+贴着边缘，进图读成「这一片没东西」。新建或改完巡逻区后跑一次：
+
+```powershell
+python tools/map-editor/center_patrol_chests.py --dry-run
+python tools/map-editor/center_patrol_chests.py            # 改预设 + 发布三处
+python tools/map-editor/center_patrol_chests.py --strict   # 并列也迁到视觉重心最近格
+python tools/map-editor/center_patrol_chests.py --check    # 只校验，不写盘
+```
+
+口径：锚点到片区内其它格的**六边步数和最小**；并列取离视觉重心最近的（`--strict` 时并列也迁）；
+现锚点已经并列最小且未开 `--strict` 则保留（2×2 / L 形不白挪，避免牵动 `monsterBoxRescue` /
+`territoryPreview` 的格子绑定）。`patrolId` 与装饰宝箱 `buildingId`（69021）同进同退。脚本一次写预设、
+客户端资源、策划 `sever/territorymap` 三处，别手改其中一份。守卫：
+`tests/territory-patrol-node-ui.test.ts`「★所有章节：每片巡逻宝箱的锚点都在片区的视觉中心格」。
+
+⚠️ 1001 救援宝箱所在的 `patrolChest_200` 换锚点（267 → 246）时，必须同时跑
+`python tools/config/move_rescue_box_cell_267_to_246.py --apply`，把 `PVP-建筑.xlsx` 救援宝箱 B7 与两份
+`monsterBoxRescue.json` 一起迁；6-1 引导的 `Map/Chest_Rescue` 是逻辑焦点，会跟着表走。
+
 巡逻野怪的消失按**战斗 ID** 判定，与关卡同口径：一片巡逻区（同 `site.id`）共用同一个 `battleId`，格子的占点状态共享 —— 任一格已占点即整片通过，该场战斗的巡逻野怪停止出现。同片任一格命中（解锁 / 开战）都按「带 `patrolId` 的那一格」上报后端（怪物配置绑在那格）。宝箱奖励规则另行接入。
 
 **`patrolId` 填哪只（2026-11-20 定案，别再手填）**：必须是该 `battleId` 对应关卡**真实会出**的怪 ——

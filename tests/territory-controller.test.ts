@@ -12,7 +12,7 @@ import { ControllerBase } from '../assets/script/framework/controller/Controller
 import { GuideEvent, reportGuideComplete } from '../assets/script/app/guide/application/GuideEvents';
 import { guideClickTrace, guideClickTraceOnce } from '../assets/script/app/guide/application/GuideClickProbe';
 import { buildTerritoryViewState, isTerritoryChestActionable } from '../assets/script/app/territory/application/TerritoryViewState';
-import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 import { isTerritoryBattleSite } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import type { TerritoryCellRepository } from '../assets/script/app/territory/application/TerritoryCellRepository';
 import type { TerritoryModel, TerritoryModelOutput, ITerritoryViewState } from '../assets/script/app/territory/application/TerritoryModel';
@@ -59,6 +59,7 @@ function harness() {
         closeDetail() { calls.push('close'); }, requestBattle() { calls.push('battle'); },
         fastTick(now: number) { calls.push(['fast', now]); }, slowTick(now: number) { calls.push(['slow', now]); },
         refreshWalletFromServer() { calls.push('wallet'); },
+        refreshCurrentChapterCells() { calls.push('refreshCells'); },
         applyPassCellsBro(chapter: number, ids: number[]) { calls.push(['pass', chapter, ids]); },
         applyCellInfoState(state: unknown) { calls.push(['cells', state]); },
         focusCurrentLevel() { return 7; },
@@ -235,7 +236,10 @@ test('controller owns network/cache and clocks; disposal releases them exactly o
     assert.equal(h.calls.filter(c => c === 'start').length, 1);
     assert.deepEqual([...h.listeners.keys()].sort(), ['CmdCityChapterCellInfoRspMsg', 'CmdCityChapterIdleRewardRspMsg',
         'CmdCityChapterPassCellBroMsg', 'CmdCityChapterPassCellRspMsg', 'CmdCityChapterSweepRspMsg',
-        'CmdCityChapterUnlockCellRspMsg', 'CmdCityChapterUpMonsterBoxLvRspMsg']);
+        'CmdCityChapterUnlockCellRspMsg', 'CmdCityChapterUpMonsterBoxLvRspMsg', 'reconnectSuccessAndLogin']);
+    const reconnect = h.listeners.get('reconnectSuccessAndLogin')!;
+    reconnect.handler.call(reconnect.caller, {});
+    assert.equal(h.calls[h.calls.length - 1], 'refreshCells');
     const listener = h.listeners.get('CmdCityChapterPassCellBroMsg')!;
     listener.handler.call(listener.caller, {});
     assert.deepEqual(h.calls[h.calls.length - 1], ['pass', 2, [10]]);

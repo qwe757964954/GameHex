@@ -11,11 +11,8 @@ export const ART_ROOT = 'image';
 /** 主界面常驻图：底部导航、木牌底。 */
 export const MAIN_ART_ROOT = `${ART_ROOT}/main`;
 
-/** 主界面 HUD 专用件：头像框、等级圆徽、入口图标。 */
+/** 主界面 HUD 专用件：头像框、等级圆徽、入口图标、资源栏底框与加号。 */
 export const MAIN_HUD_ART_ROOT = `${MAIN_ART_ROOT}/hud`;
-
-/** 主界面弹窗框：巡逻宝箱同款木牌 / 羊皮纸底板 / 关闭钮。 */
-export const MAIN_POPUP_ART_ROOT = `${MAIN_ART_ROOT}/popup`;
 
 /** 主界面宝箱弹窗切图（小按钮 `chest_btn_green/gold/blue` 也在这里）。 */
 export const MAIN_CHEST_ART_ROOT = `${MAIN_ART_ROOT}/chest`;
@@ -27,13 +24,7 @@ export const ROLE_ART_ROOT = `${ART_ROOT}/role`;
 export const HANG_ART_ROOT = `${ART_ROOT}/hang`;
 export const CHAT_ART_ROOT = `${ART_ROOT}/chat`;
 export const LEAGUE_ART_ROOT = `${ART_ROOT}/league`;
-export const FRIEND_ART_ROOT = `${ART_ROOT}/friend`;
-export const FIRST_RECHARGE_ART_ROOT = `${ART_ROOT}/firstRecharge`;
-export const ACTIVITY_ART_ROOT = `${ART_ROOT}/activity`;
-export const LOGIN_ART_ROOT = `${ART_ROOT}/login`;
-export const SEVEN_DAY_ART_ROOT = `${ART_ROOT}/sevenDay`;
-export const RANK_MATCH_ART_ROOT = `${ART_ROOT}/rankMatch`;
-export const MAIN_ICON_ART_ROOT = `icons/main`;
+export const FRIEND_ART_ROOT = `${ART_ROOT}/friend`;export const ACTIVITY_ART_ROOT = `${ART_ROOT}/activity`;export const SEVEN_DAY_ART_ROOT = `${ART_ROOT}/sevenDay`;export const MAIN_ICON_ART_ROOT = `icons/main`;
 
 /**
  * **主城底栏（2026-10-19 蓝湖改版）** —— 七格的图标 + 选中底板 + 底条。
@@ -49,17 +40,6 @@ export const MAIN_ICON_ART_ROOT = `icons/main`;
  * 角色格图标已归一到 `nav_role`，不再复用旧六格切图。
  */
 export const MAIN_CITY_ART_ROOT = `${MAIN_ART_ROOT}/city`;
-
-/**
- * 主界面顶部资源栏的**专用件**：头像框（`zjm_Headicon_bg`）、货币格底（`zjm_huobi_bg`）、
- * 血条/经验条（`zjm_hp_bar_fg`）、补货加号（`公用_按钮_加号`）。
- *
- * ⚠️ **货币图标不在这里**（2026-09-29 起）。原先这里同时放了 `图标_铜币` / `图标_幻灵玉` /
- * `图标_灵石` / `图标_体力` / `图标_经验值` 5 张，其中 4 张与 `RESOURCE_ICON_ART_ROOT`
- * **是同一份文件（同 md5）** ⇒ 一份图两个目录、两套口径。现在货币/属性类图标统一取
- * `RESOURCE_ICON_ART_ROOT`（真源 = `roleProperty.icon`），本目录只留上面那批 HUD 专用件。
- */
-export const RESBAR_ART_ROOT = `${ART_ROOT}/main/resbar`;
 
 /**
  * **资源类（货币 / 属性）图标目录** —— 全工程唯一真源。
@@ -109,10 +89,7 @@ export const FRAME_ART_ROOT = `${ART_ROOT}/frame`;
 export const COMMON_ART_ROOT = `${ART_ROOT}/common`;
 
 /** 公共 UI 件（按钮 / 关闭 / 面板）的专用目录，避免继续散在 `image/common` 根下。 */
-export const COMMON_UI_ART_ROOT = `${COMMON_ART_ROOT}/ui`;
-export const UI_BUTTON_ART_ROOT = `${COMMON_UI_ART_ROOT}/button`;
-export const UI_CLOSE_ART_ROOT = `${COMMON_UI_ART_ROOT}/close`;
-export const UI_PANEL_ART_ROOT = `${COMMON_UI_ART_ROOT}/panel`;
+export const COMMON_UI_ART_ROOT = `${COMMON_ART_ROOT}/ui`;export const UI_PANEL_ART_ROOT = `${COMMON_UI_ART_ROOT}/panel`;
 
 /**
  * 「获得奖励」弹窗切图（`sr_glow` 径向柔光 / `shine` 白光带）：目录在 **main-pages 分包**，
@@ -186,20 +163,19 @@ export const CARD_ROLE_ICON_BY_CLASS: Readonly<Record<string, string>> = Object.
 export const ARTIFACT_ART_ROOT = `${ART_ROOT}/artifact`;
 
 /**
- * 中立资源点图标：`image/map-resource`（`gold` / `mine` / `chest`，同一套 128×128 画布；
- * 另含 `coin_icon` = **单枚金币 icon**，金币飞行特效的贴图）。
+ * 中立资源点图标：`image/map-resource`（`gold` / `mine` / `chest`，同一套 128×128 画布）。
  *
- * 格子内图标由 `ZCGameHex.prefab` 硬绑；这里提供装配常量给「运行时按名加载」的场景
- * （金币飞行特效 = `coin_icon`，与 HUD 金币栏 / 格子金币图标同款，见
- * `ZCGameLoader.loadGoldCoinFrame`；**不是** `gold.png` 那张金币堆+钱袋装饰插画）。
+ * 格子内图标由 `ZCGameHex.prefab` 硬绑；金币飞行特效改用 `common/icon_jinbi`（在首包
+ * `resources/image/common`，见 `ZCGameLoader.loadGoldCoinFrame`；**不是** `gold.png` 那张金币堆+钱袋装饰插画）。
  */
 export const MAP_RESOURCE_ART_ROOT = `${ART_ROOT}/map-resource`;
 
 /**
- * 自选主城「区域提示气泡」切图：`image/spawn-region`（`frame_01` 绿 / `frame_02` 红）。
+ * 领地气泡切图目录：`image/spawn-region`（关卡编号 `frame_02/frame_03`、宝箱 `frame_04`、
+ * 装饰说明 `decor_bubble` 等）。自选主城的「区域提示气泡」2026-12-14 已删，但目录仍被领地使用。
  *
  * ⚠️ 九宫格底图**刻意不建 auto-atlas.pac**（合图会丢 border，SLICED 拉伸就坏了），
- * 两帧 meta 均为 `packable: false`。换图/加帧时别往这个目录补 pac。
+ * 这些帧的 meta 均为 `packable: false`。换图/加帧时别往这个目录补 pac。
  */
 export const SPAWN_REGION_ART_ROOT = `${ART_ROOT}/spawn-region`;
 
@@ -323,8 +299,12 @@ export function heroObtainArtPathOf(name: typeof HERO_OBTAIN_ARTS[keyof typeof H
  * 章节地图的**未解锁云**（覆盖没露出来的格位）。
  *
  *  两套图同目录、按前缀区分，**别混着 loadDir 一把取**：
- *  · `cloud_idle_0..4` = 未解锁的**静止**图（2026-10-23 起只用第 0 张，1~4 暂时不用）；
- *  · `cloud_dissolve_0..1` = 解锁消散（2 帧：裂成环 → 几乎散尽），**唯一会播的序列**。
+ *  · `cloud_idle_0` = 未解锁的**静止**图（只留第 0 张，1~4 已随旧平铺管线一起删除）；
+ *  · `cloud_dissolve_body_0..1` / `cloud_dissolve_shadow_0..1` = 解锁**炸开环**的序列帧。
+ *
+ *  ⚠️ 2026-12-15 起云海主体由 `shaders/territory-cloud-sea` 实时绘制，
+ *  `cloud_body_1..4` / `cloud_shadow_*` / `cloud_dissolve_0..1`（旧平铺与消散图）已删除。
+ *  只剩 `cloud_body_0` 还在用：过场云盖层。
  *
  *  ⚠️ 图在 `image/territory/` 这棵树的**同一份** `auto-atlas.pac` 覆盖范围内（子目录不放 pac），
  *  所以这几张被打进同一张图集，同帧的云能合批。
@@ -365,11 +345,7 @@ export const TERRITORY_CARD_FRAGMENT_FX_ARTS: readonly string[] = Object.freeze(
     'icons/item/卡牌碎片_蓝色',
     'icons/item/卡牌碎片_紫色',
     'icons/item/卡牌碎片_金色',
-]);
-
-/** 章节领地专用 HUD：标题框与章节按钮。 */
-export const TERRITORY_UI_ART_ROOT = `${ART_ROOT}/territory/ui`;
-/**
+]);/**
  * 地块抬起后**原位开口**的底部发光序列帧（8 帧，`hex_ground_glow_01..08`，同画布 130×239）。
  *
  * 对局（`ZCHexView` 的 `GroundGlow`）与领地地图（`TerritoryHexFlip`）**共用这一份**，
@@ -394,6 +370,26 @@ export const HEX_GROUND_GLOW_ART_ROOT = `${ART_ROOT}/effects/hex_ground_glow`;
  * `shaders/hex-pulse.effect` 仍留在 `resources/shaders` 做对照，但代码不再加载。
  */
 export const HEX_FLIP_PULSE_ART_ROOT = `${ART_ROOT}/effects/hex_pulse_seq`;
+
+/**
+ * 推车（割草机）移动中两侧轮胎的循环烟（**8 帧** `fx_smokeWheel_0..7`，128×128 透明底，10fps 无缝）。
+ *
+ * 帧与载具图**同一张 128 画布**，且已按 `extension_down` 的车体 alpha **预烘焙遮挡**
+ * （车挡住的那部分烟是画掉的），所以只能叠在车图**之上**，读出来才是「烟从轮胎后面冒出来」。
+ * 换载具图必须回美术重出帧（`F:/豆包生成/fx_smokeWheel/推土机轮胎烟雾_实现方案.md`）。
+ *
+ * ⚠️ 目录里只许放这一套 8 帧：加载器「扫全目录按名排序」，混进第 9 张就多播一帧。
+ */
+export const MOWER_SMOKE_ART_ROOT = `${ART_ROOT}/effects/fx_smoke_wheel`;
+
+/**
+ * 领地地图上**原地割草机**（随机格装饰 `69023`）的浓烟：与战斗推车同一组 8 帧的领地首包副本
+ * （`image/territory/mower_smoke/fx_smokeWheel_0..7`，128×128 透明底、`trimType: none`、10fps）。
+ *
+ * 为什么不直接复用战斗 `MOWER_SMOKE_ART_ROOT`：那套在 `battle` 分包（`image/effects`），
+ * 领地页在主城阶段打开，不该为 8 张 128 小序列帧触发整个战斗分包加载。
+ */
+export const TERRITORY_MOWER_SMOKE_ART_ROOT = `${ART_ROOT}/territory/mower_smoke`;
 
 /**
  * 中立资源点「神器充能」被**领取**那一刻，格心原地炸开的蓝色爆炸序列帧
@@ -441,16 +437,6 @@ export const GAME_RANK_ART_ROOT = `${ART_ROOT}/GameRank`;
 
 /** 地图装饰根目录。 */
 export const DECOR_ART_ROOT = `${ART_ROOT}/decor`;
-
-/**
- * 「传说卡牌出场横幅」美术（抽到金卡时弹出的整条横幅）。
- *
- *  切图来自蓝湖「出场横幅」设计稿（720×1665，四组同构、每色一组）：`legend_banner_01~04` 是四色底板、
- *  `legend_ring_01~04` 是同色头像环、`legend_title` 是固定的「传说卡牌」标题。
- * 设计稿里的角色立绘**不导出**：运行时用该卡产出的兵种 idle 立绘（与卡面同一条解析链）。
- */
-export const LEGEND_BANNER_ART_ROOT = `${GAMEUI_ART_ROOT}/legend`;
-
 /** 拼 SpriteFrame 装配路径：`<root>/<name>/spriteFrame`。 */
 export function spriteFramePath(root: string, name: string): string {
     return `${root}/${name}/spriteFrame`;

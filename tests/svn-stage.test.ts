@@ -9,6 +9,7 @@ import {
   loadStagedFiles,
   saveStagedFiles,
   clearFiles,
+  pruneFiles,
   commitFiles,
   pickFiles,
 } from '../tools/dev/svn-stage.mjs';
@@ -81,6 +82,35 @@ test('svn-stage: 增量暂存、去重与伴生 meta 识别', () => {
     const sanitized = loadStagedFiles();
     assert.ok(sanitized.every((p) => !p.includes('\0') && !p.includes('\r')), '暂存单应彻底过滤清洗坏字符');
     assert.ok(sanitized.some((p) => p.endsWith('AGENTS.md')), '清洗后合法路径应保留');
+  } finally {
+    if (originalContent !== null) {
+      fs.writeFileSync(STAGE_FILE, originalContent);
+    } else {
+      clearFiles();
+    }
+  }
+});
+
+test('svn-stage: pruneFiles 剔除不存在与已提交 clean 项，保留 SVN 变动项与删除态', () => {
+  const originalContent = fs.existsSync(STAGE_FILE) ? fs.readFileSync(STAGE_FILE) : null;
+  try {
+    const activeFile = path.resolve(ROOT, 'package.json');
+    const cleanFile = path.resolve(ROOT, 'AGENTS.md');
+    const missingFile = path.resolve(ROOT, 'tmp/__definitely_missing_file_for_prune_test__.ts');
+    const svnDeletedFile = path.resolve(ROOT, 'tmp/__svn_deleted_file_for_prune_test__.ts');
+
+    saveStagedFiles([activeFile, cleanFile, missingFile, svnDeletedFile]);
+
+    const svnStatusMap = new Map([
+      [activeFile.toLowerCase(), 'M'],
+      [svnDeletedFile.toLowerCase(), 'D'],
+    ]);
+
+    const res = pruneFiles({ svnStatusMap });
+    assert.equal(res.removedMissing, 1, '应移除磁盘不存在且非 SVN D 态的幽灵项');
+    assert.equal(res.removedClean, 1, '应移除 SVN 已无变动的 clean 项');
+    assert.deepEqual(res.kept, [activeFile, svnDeletedFile], '应保留 SVN M 态和 D 态文件');
+    assert.deepEqual(loadStagedFiles(), [activeFile, svnDeletedFile]);
   } finally {
     if (originalContent !== null) {
       fs.writeFileSync(STAGE_FILE, originalContent);

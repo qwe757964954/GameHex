@@ -335,7 +335,7 @@ test('受击特效：加载侧只点名四个职业，「中毒」不进映射�
     const loader = readFileSync('assets/script/app/zcds/application/ZCGameLoader.ts', 'utf8');
     // 首帧和后补共用目录加载，职业映射只消费模型词表。
     assert.match(loader, /private async loadCommonEffects[\s\S]*?ZC_ATTACK_TRAITS\.map\(/);
-    assert.match(loader, /private createDeferredArt[\s\S]*?this\.loadCommonEffects\(scope, BATTLE_DEFERRED_PRIORITY\)/);
+    assert.match(loader, /private createDeferredArt[\s\S]*?this\.loadCommonEffects\(scope, AssetPriority\.Deferred\)/);
 
     // 词表本身只有四个职业，顺序即受击特效目录（`<职业>受击`）的约定顺序。
     const enums = readFileSync('assets/script/app/generated/refGen/ZCConfigEnums.ts', 'utf8');
@@ -350,7 +350,7 @@ test('公共特效按目录限定 Prefab 类型，首帧与后补共用入口', 
     const loader = readFileSync('assets/script/app/zcds/application/ZCGameLoader.ts', 'utf8');
     assert.match(loader, /loadDir\(COMMON_EFFECT_DIRECTORY, Prefab,/);
     assert.match(loader, /return this\.loadCommonEffects\(scope\)/);
-    assert.match(loader, /this\.loadCommonEffects\(scope, BATTLE_DEFERRED_PRIORITY\)/);
+    assert.match(loader, /this\.loadCommonEffects\(scope, AssetPriority\.Deferred\)/);
 });
 
 test('受击特效：模型按攻击方职业推事件 + 渲染层播放/回收，两端都接上了', () => {

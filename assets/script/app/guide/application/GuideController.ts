@@ -7,7 +7,7 @@
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { CardLineupEvent } from '../../card/CardLineupEvents';
-import { GuideDebugEvent, GuideEvent, GuideUpdateResult, type GuideOutputEvent, type IGuideAdvancePayload, type IGuideCompletePayload, type IGuideViewState, GuideOutput } from './GuideEvents';
+import { GuideDebugEvent, GuideEvent, GuideUpdateResult, type GuideOutputEvent, type IGuideAdvancePayload, type IGuideCompletePayload, type IGuideDialogProgressPayload, type IGuideViewState, GuideOutput } from './GuideEvents';
 import { guideClickTraceOnce } from './GuideClickProbe';
 import type { IGuideGateway } from './GuideGateway';
 import type { GuideProgress } from '../model/GuideProgress';
@@ -81,6 +81,7 @@ export class GuideController extends ControllerBase {
             // 完成判定两路：通用通道和卡牌升级事件。
             this.listen(GuideEvent.Complete, this.onCompleteReported);
             this.listen(GuideEvent.Advance, this.onAdvance);
+            this.listen(GuideEvent.DialogProgress, this.onDialogProgress);
             this.listen(CardLineupEvent.HeroUpgraded, this.onHeroUpgraded);
             if (this.options.gateway) {
                 // 本地存档先出首帧；查询回来只做「远端更靠后」的校正，再补发积压的待发项。
@@ -155,6 +156,8 @@ export class GuideController extends ControllerBase {
         const progress = this.progress;
         if (!progress) return false;
         if (!progress.enterEvent(stepId)) return false;
+        // 进入即落盘：旁支跨页（切 Tab 重建步骤机）要靠存档里的 `pendingEventStepId` 续播。
+        this.persist();
         console.log(`[Guide] 旁支进入 · step=${stepId} · 主链=${this.mainStepId || '(已结束)'}`);
         this.publish();
         return true;
@@ -220,6 +223,7 @@ export class GuideController extends ControllerBase {
         if (this.isDisposed) return;
         const progress = this.progress;
         const step = progress?.current ?? null;
+        const dialogProgress = step ? progress.dialogProgressOf(step.stepId) : undefined;
         const state: IGuideViewState = step
             ? {
                 stepId: step.stepId,
@@ -229,6 +233,7 @@ export class GuideController extends ControllerBase {
                 dialogId: step.dialogId,
                 requireAction: step.requireAction,
                 completeCond: step.completeCond,
+                ...(dialogProgress ? { dialogProgress } : {}),
                 isFirstRun: this.firstRun,
                 finished: false,
                 skipped: false,
@@ -256,6 +261,19 @@ export class GuideController extends ControllerBase {
 
     private readonly onForceSkip = (): void => {
         this.skipAll();
+    };
+
+    /**
+     * 视图侧推进了当前步的台词（翻下一句 / 收起对话条 / 收层）：记进步骤机并落盘。
+     *
+     * 🔴 落盘是跨页恢复的唯一来源：切 Tab 会销毁页面、重建组合层与 `GuideDialogView`，
+     * 只记在视图实例里就会回到同一步从第一句重念（用户 2026-12-15：`6-1` 的 `D12`
+     * 在卡牌页播一次，回领地页又播一次）。
+     */
+    private readonly onDialogProgress = (payload: IGuideDialogProgressPayload): void => {
+        const progress = this.progress;
+        if (!progress || !payload?.stepId || payload.stepId !== progress.current?.stepId) return;
+        if (progress.noteDialogProgress(payload.stepId, payload.index, payload.dialogClosed)) this.persist();
     };
 
     private readonly onAdvance = (payload: IGuideAdvancePayload): void => {

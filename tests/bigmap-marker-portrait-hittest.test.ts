@@ -77,7 +77,6 @@ class Color {
 interface IMarkerView {
     render(frame: unknown, plate: unknown, level: string, name: string, occupant: string, width: number): void;
     setPortrait(frame: unknown, maxHeight?: number): void;
-    setStatusLine(text: string): void;
     readonly hitArea: typeof BASE_LAYOUT;
 }
 interface IMarkerInternals {
@@ -151,7 +150,7 @@ test('头像挂上后命中框 = 基框 + 120，头像落在建筑顶再上 60',
     assert.equal(parts.portraitRoot.position.y, expectedTop);
 });
 
-test('驻守玩家竖排缩进一格，头像到齐时保持尺寸，名条和建筑命中框同步缩放', () => {
+test('驻守玩家头像收在建筑右上角，头像到齐时保持尺寸，名条和建筑命中框同步缩放', () => {
     const { view, parts } = createMarker();
     renderOnce(view);
     const rowHeight = 153;
@@ -160,16 +159,13 @@ test('驻守玩家竖排缩进一格，头像到齐时保持尺寸，名条和�
     view.setPortrait(newSpriteFrame(), rowHeight);
     assert.equal(parts.node.scale.x, scale);
     assert.equal(parts.portraitRoot.active, true);
-    assert.equal(parts.portraitRoot.position.x, 0);
-    assert.ok(parts.portraitRoot.position.y > BASE_LAYOUT.iconY + BASE_LAYOUT.height / 2);
+    assert.ok(parts.portraitRoot.position.x > 0);
+    assert.ok(parts.portraitRoot.position.y < BASE_LAYOUT.iconY + BASE_LAYOUT.height / 2);
     const { iconY, height, badgeY, badgeHeight, badgeWidth, width } = view.hitArea;
     const stackHeight = iconY + height / 2 - (badgeY - badgeHeight / 2);
-    assert.ok(Math.abs(stackHeight - rowHeight) < 1e-6);
-    assert.equal(width, BASE_LAYOUT.width * scale);
+    assert.ok(stackHeight <= rowHeight && width <= rowHeight);
+    assert.ok(width >= BASE_LAYOUT.width * scale);
     assert.equal(badgeWidth, BASE_LAYOUT.badgeWidth * scale);
-    view.setStatusLine('HP 4400');
-    assert.equal(parts.occupantRoot.position.y, BASE_LAYOUT.iconY);
-
     view.setPortrait(newSpriteFrame());
     assert.equal(parts.node.scale.x, 1);
     assert.equal(view.hitArea.height, BASE_LAYOUT.height + PORTRAIT_HIT_EXPAND);

@@ -94,7 +94,7 @@ for (const skin of [
 test('两套皮肤材料在预制体与背包表使用相同的 SpriteFrame', () => {
     const readJson = (path: string) => JSON.parse(readFileSync(new URL('../' + path, import.meta.url), 'utf8'));
     const items = readJson('assets/remoteRef/item.json');
-    const prefab = readJson('assets/resources/ui/Wall/WallPage.prefab');
+    const prefab = readJson('assets/bundles/main-pages/ui/Wall/WallPage.prefab');
     const page = prefab.find(entry => entry.materialFrames);
     for (const [offset, id] of [10601, 10602].entries()) {
         const item = items.find(row => row.resId === id);

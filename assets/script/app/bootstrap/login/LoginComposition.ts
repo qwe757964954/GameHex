@@ -196,13 +196,23 @@ function resolveChannelConfig(): { platformLoginVisible: boolean; gmVisible: boo
     };
 }
 
+/** 小游戏平台登录宿主（微信 `window.wx` / 抖音 `window.tt`）的最小契约。 */
+interface IPlatformLoginOptions {
+    readonly success: (res: { code: string }) => void;
+    readonly fail: (err: { errMsg: string }) => void;
+}
+
+interface IPlatformLoginHost {
+    readonly login?: (options: IPlatformLoginOptions) => void;
+}
+
 /** 创建平台登录 Provider（微信 wx.login / 抖音 tt.login），非小游戏渠道返回 null */
 function createPlatformLoginProvider(): { fetchCode: () => Promise<string> } | null {
     // 微信小游戏：wx.login 获取临时登录凭证 code
     if (EngineMain.isMiniGameWeiXin) {
         return {
             fetchCode: () => new Promise<string>((resolve, reject) => {
-                const wx = (window as any).wx;
+                const wx = (window as unknown as { readonly wx?: IPlatformLoginHost }).wx;
                 if (!wx?.login) { reject(new Error('微信登录接口不可用')); return; }
                 wx.login({
                     success: (res: { code: string }) => {
@@ -218,7 +228,7 @@ function createPlatformLoginProvider(): { fetchCode: () => Promise<string> } | n
     if (EngineMain.isMiniGameDouyin) {
         return {
             fetchCode: () => new Promise<string>((resolve, reject) => {
-                const tt = (window as any).tt;
+                const tt = (window as unknown as { readonly tt?: IPlatformLoginHost }).tt;
                 if (!tt?.login) { reject(new Error('抖音登录接口不可用')); return; }
                 tt.login({
                     success: (res: { code: string }) => {

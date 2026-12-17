@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { easing } from 'cc';
 import { buildSeatProfiles } from '../assets/script/app/zcds/model/ZCRankBoard';
 import { ZCGameStatus, ZCUnitBattleState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { ZC_ARTIFACT_WATER_IMPACT_SECONDS } from '../assets/script/app/zcds/model/ZCArtifactWaterFx';
@@ -28,8 +29,7 @@ const STUB_CC = {
     Label: class {},
     Sprite: class {},
     SpriteFrame: class {},
-    // `ZCGameHudScoreSlot` 在**模块顶层**就 `new Vec3(...)` 造弹跳的缩放常量
-    // （2026-10-14 数字变化弹跳），桩里没有就 `Vec3 is not a constructor`、整条用例崩。
+    easing,
     Vec3: class { constructor(public x = 1, public y = 1, public z = 1) {} },
 };
 
@@ -76,13 +76,6 @@ function createHud(
     hexes = [{ x: -500, y: -700 }, { x: 500, y: 700 }],
     headFrameResult: unknown = null,
 ) {
-    const tweenRuns: Array<{
-        startScale: { x: number; y: number; z: number };
-        startPosition: { x: number; y: number; z: number };
-        endScale: { x: number; y: number; z: number };
-        endPosition: { x: number; y: number; z: number };
-        delay: number; duration: number;
-    }> = [];
     class FakeNode {
         static EventType = { TOUCH_START: 'start', TOUCH_MOVE: 'move', TOUCH_END: 'end', TOUCH_CANCEL: 'cancel', MOUSE_WHEEL: 'mouse-wheel', SIZE_CHANGED: 'size' };
         listeners: Array<{ event: string; callback: Function; target: unknown; capture: boolean }> = [];
@@ -128,43 +121,13 @@ function createHud(
             this.scheduled.push(callback);
         }
     }
-    const fakeTween = (target: FakeNode) => {
-        let delay = 0;
-        let duration = 0;
-        let properties: Record<string, any> = {};
-        let callback = () => {};
-        const chain = {
-            delay(value: number) { delay = value; return chain; },
-            to(value: number, next: Record<string, any>) { duration = value; properties = next; return chain; },
-            call(next: () => void) { callback = next; return chain; },
-            start() {
-                // endScale / endPosition 记 tween 的**目标**，与 start 分离 ——
-                // 入场镜头起点是整盘全景、终点才是己方落点，两者缩放不同；
-                // 只看 start 会把"起始居中"错当成"收尾居中"。
-                tweenRuns.push({
-                    startScale: { ...target.scale },
-                    startPosition: { ...target.position },
-                    endScale: { ...(properties.scale ?? target.scale) },
-                    endPosition: { ...(properties.position ?? target.position) },
-                    delay,
-                    duration,
-                });
-                if (properties.scale) target.setScale(properties.scale);
-                if (properties.position) target.setPosition(properties.position);
-                callback();
-                return chain;
-            },
-            stop() { return chain; },
-        };
-        return chain;
-    };
     const cc = {
         _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },
         Component: FakeComponent, Node: FakeNode, Button: FakeButton,
         Vec3: class { constructor(public x: number, public y: number, public z: number) {} },
         Label: class {}, Sprite: class {}, SpriteFrame: class {}, ScrollView: class {}, UITransform: class {},
         Color: class { constructor(public r: number, public g: number, public b: number, public a: number) {} },
-        tween: fakeTween,
+        easing,
         // 开局「对战开始」横幅走 spine（`ZCUISpineBannerFx` 用 `sp.Skeleton` 挂组件）。
         // 这里只求 require 期不炸：本组用例不演那条横幅（骨架恒 null ⇒ `playBattleStartEffect` 直接返回）。
         sp: { Skeleton: class {}, SkeletonData: class {} },
@@ -174,12 +137,12 @@ function createHud(
     const view = loadPureModule('assets/script/app/zcds/view/ZCGameViewUtil.ts');
     assert.ok(Number.isFinite(view.mapToViewX(36)), '夹具自检：mapToViewX 必须是有限数');
     // 界面意图事件契约（`ZCGameUiEvent`）：用例拿它当事件名，也断言"点了哪个按钮"。
-    const events = loadPureModule('assets/script/app/zcds/view/ZCGameHudEvents.ts');
+    const events = loadPureModule('assets/script/app/zcds/application/ZCGameHudEvents.ts');
     // 事件中控（`framework/event/EventMgr`，纯 TS 单例）：视图 `emit` 到它、控制器在它上面订阅，
     // 所以用例也拿**同一个单例**断言"点了哪个按钮"。夹具必须把同一个模块对象喂给视图，单例才是同一个。
     const managerModule = loadPureModule('assets/script/framework/event/EventMgr.ts');
     const mgr = managerModule.EventMgr.instance;
-    assert.ok(events.ZCGameUiEvent?.OpenRank, '夹具自检：契约必须能加载出 ZCGameUiEvent');
+    assert.ok(events.ZCGameUiEvent?.OpenDamageStats, '夹具自检：契约必须能加载出 ZCGameUiEvent');
     const dependencies: Record<string, unknown> = {
         cc,
         // 「多队伍」改造后 HUD 不再引用 GamePlayerItem / GameVS（两方版节点已从 prefab 删除），
@@ -195,7 +158,7 @@ function createHud(
         // 所以这是**值导入**、不是 `import type`，夹具必须给（不给会在 require 期断言炸掉）。
         '../model/ZCMapConfig': loadPureModule('assets/script/app/zcds/model/ZCMapConfig.ts'),
         './ZCGameViewUtil': view,
-        './ZCGameHudEvents': events,
+        '../application/ZCGameHudEvents': events,
         '../../../framework/event/EventMgr': managerModule,
         // 开局横幅（2026-11-25 需求）：组件组装在 `ZCUISpineBannerFx`，口径在 `ZCUISpineBannerStyle`
         // 与 `ZCBattleStartStyle`。本组用例只验 HUD 的其它行为，横幅一律给空壳。
@@ -226,7 +189,7 @@ function createHud(
     // 三块「按模式收起」的面板：`render()` 现在会按「是否守城局」开关 `topInfoPanel`
     // （守城局顶部信息带整个收起），夹具必须把节点给上，否则第一帧就炸在 `.active` 上。
     for (const key of ['topInfoPanel', 'bottomInfoPanel', 'leftPanel']) hud[key] = new FakeNode();
-    for (const key of ['artifactButton', 'rankButton', 'guideButton', 'damageButton', 'retreatButton', 'resetCameraButton']) {
+    for (const key of ['artifactButton', 'rankButton', 'guideButton', 'retreatButton', 'resetCameraButton']) {
         hud[key] = new FakeButton();
     }
     for (const key of ['timeLabel', 'goldLabel', 'logLabel', 'deckLabel']) hud[key] = { string: '' };
@@ -287,6 +250,7 @@ function createHud(
             render(data: Record<string, unknown>) { hud.rowCalls.push({ index, ...data }); },
         }),
     });
+    hud.playerListWidget = { top: 159, updateAlignment() {} };
     hud.playerList = {
         totalCount: 0,
         isValid: true,
@@ -310,31 +274,39 @@ function createHud(
         owners: ['player', 'enemy'] as const,
         territoryCountOf(owner: string) { return owner === 'player' ? 70 : owner === 'enemy' ? 68 : 0; },
     };
-    return { hud, model, mgr, tweenRuns, view, events, hudModule: context.exports };
+    return { hud, model, mgr, view, events, hudModule: context.exports };
+}
+
+/** 推进 HUD 的动画时钟（镜头补间 / 金币跳动都由 update(dt) 驱动）。 */
+function advanceHud(hud: { update(dt: number): void }, seconds: number): void {
+    hud.update(seconds);
 }
 
 test('开局先以居中全景展示完整棋盘，再收进倍率区间的中点档位', () => {
-    const { hud, tweenRuns, mgr } = createHud();
+    const { hud, mgr } = createHud();
     hud.initialize();
-    assert.equal(tweenRuns.length, 1);
-    assert.ok(tweenRuns[0].startScale.x < 1);
-    assert.equal(tweenRuns[0].startScale.x, tweenRuns[0].startScale.y);
-    assert.equal(tweenRuns[0].startPosition.x, 0);
-    assert.equal(tweenRuns[0].startPosition.y, 0);
+    const overviewScale = hud.mapLayer.scale.x;
+    assert.ok(overviewScale > 0 && overviewScale < 1, '起手应缩到全景倍率');
+    assert.equal(hud.mapLayer.scale.x, hud.mapLayer.scale.y);
+    assert.equal(hud.mapLayer.position.x, 0);
+    assert.equal(hud.mapLayer.position.y, 0);
+    advanceHud(hud, 0.2);
+    assert.equal(hud.mapLayer.scale.x, overviewScale, '全景停留期间保持不动');
+    advanceHud(hud, 2);
     //  2026-12-04 需求：初始镜头高度 = 最高档与最低档的中间值（缺省 0.6~1.2 ⇒ 0.9），不再是 1。
-    assert.equal(hud.mapLayer.scale.x, 0.9);
+    assert.equal(hud.mapLayer.scale.x, 0.9, '推镜终点 = 区间中点');
     assert.equal(hud.mapLayer.scale.y, 0.9);
-    assert.equal(tweenRuns[0].endScale.x, 0.9, '推镜终点 = 区间中点');
     assert.equal(hud.mapLayer.position.x, 0);
     assert.equal(hud.mapLayer.position.y, 0);
     hud.initialize();
-    assert.equal(tweenRuns.length, 1, '重复初始化不应重复播放开局镜头');
+    advanceHud(hud, 2);
+    assert.equal(hud.mapLayer.scale.x, 0.9, '重复初始化不应重复播放开局镜头');
 });
 
 test('开局镜头停在我方主城那一格，而不是整盘中心（3 / 4 人图上中心落在中立空白处）', () => {
     // 复刻 3 人图（standard_3）的取样：主城在左下角，明显偏离整盘中心。
     const hexes = [{ x: -500, y: -500 }, { x: 500, y: 700 }];
-    const { hud, tweenRuns, view, mgr } = createHud(hexes);
+    const { hud, view, mgr } = createHud(hexes);
     // 落点按工程真源换算（`mapToViewX/Y`），别手抄数字 —— 抄错会静默变成"断言在测一个错的东西"。
     const home = { x: view.mapToViewX(-300), y: view.mapToViewY(-400) };
     // centerAt 复刻 HUD 的 mapCenterAtScale，**连 `|| 0` 一起抄** ——
@@ -347,24 +319,24 @@ test('开局镜头停在我方主城那一格，而不是整盘中心（3 / 4 �
     const center = centerAt(1);
     hud.setMapFocus(home);
     hud.initialize();
+    // 全景起始仍是整盘中心（要看得见完整棋盘），只有收尾落点改。
+    const startScale = hud.mapLayer.scale.x;
+    assert.ok(startScale > 0 && startScale < 1, `全景应是缩小的整盘视图，实际 ${startScale}`);
+    assert.ok(Math.abs(hud.mapLayer.position.x / startScale - centerAt(1).x) < 1e-6, '全景起点 X 居中');
+    assert.ok(Math.abs(hud.mapLayer.position.y / startScale - centerAt(1).y) < 1e-6, '全景起点 Y 居中');
+    advanceHud(hud, 2);
 
     assert.notEqual(hud.mapLayer.position.x, center.x, '落点不应停在整盘中心 X');
     assert.notEqual(hud.mapLayer.position.y, center.y, '落点不应停在整盘中心 Y');
     // 镜头要真的朝己方挪（不是换了个中心那么简单）：主城那一格必须落在视口内。
-    const onScreenX = home.x + hud.mapLayer.position.x;
-    const onScreenY = home.y + hud.mapLayer.position.y;
+    const onScreenX = home.x * hud.mapLayer.scale.x + hud.mapLayer.position.x;
+    const onScreenY = home.y * hud.mapLayer.scale.y + hud.mapLayer.position.y;
     assert.ok(Math.abs(onScreenX) <= 360, `主城应落在视口内 X，实际 ${onScreenX}`);
     assert.ok(Math.abs(onScreenY) <= 640, `主城应落在视口内 Y，实际 ${onScreenY}`);
     assert.ok(
         Math.abs(hud.mapLayer.position.x - center.x) + Math.abs(hud.mapLayer.position.y - center.y) > 1,
         '镜头相对整盘中心必须有位移',
     );
-    // 全景起始仍是整盘中心（要看得见完整棋盘），只有收尾落点改。
-    // 全景用 overviewScale（不是 1），按 `位置 / 缩放` 断言 —— 那个比值才是与缩放无关的整盘中心。
-    const startScale = tweenRuns[0].startScale.x;
-    assert.ok(startScale > 0 && startScale < 1, `全景应是缩小的整盘视图，实际 ${startScale}`);
-    assert.equal(tweenRuns[0].startPosition.x / startScale, centerAt(1).x);
-    assert.equal(tweenRuns[0].startPosition.y / startScale, centerAt(1).y);
 });
 
 test('落点必须活过 resize 夹取：夹取后再夹一次不动，否则镜头会自己弹回整盘中心', () => {
@@ -373,6 +345,7 @@ test('落点必须活过 resize 夹取：夹取后再夹一次不动，否则镜
     hud.onLoad(); // 引擎在节点激活时触发一次：监听在此绑定（规范 7.2），initialize 不再负责绑事件
     hud.setMapFocus({ x: view.mapToViewX(-300), y: view.mapToViewY(-400) });
     hud.initialize();
+    advanceHud(hud, 2);
     const settled = { x: hud.mapLayer.position.x, y: hud.mapLayer.position.y };
     // 触发一次视口尺寸变化 —— applyMapOffset 会重新夹取
     hud.mapViewport.transform.width = 900;
@@ -390,6 +363,7 @@ test('没给落点时退回整盘中心（2 人图与旧行为一致）', () => 
         y: -(view.mapToViewY(-500) + view.mapToViewY(700)) / 2 * scale || 0,
     });
     hud.initialize();
+    advanceHud(hud, 2);
     const center = centerAt(hud.mapLayer.scale.x);
     assert.equal(hud.mapLayer.position.x, center.x);
     assert.equal(hud.mapLayer.position.y, center.y);
@@ -397,20 +371,23 @@ test('没给落点时退回整盘中心（2 人图与旧行为一致）', () => 
 
 test('结算拉远仍回整盘居中，不受开局落点影响', () => {
     const hexes = [{ x: -500, y: -500 }, { x: 500, y: 700 }];
-    const { hud, view, tweenRuns, mgr } = createHud(hexes);
+    const { hud, view, mgr } = createHud(hexes);
     const center = {
         x: -(view.mapToViewX(-500) + view.mapToViewX(500)) / 2 || 0,
         y: -(view.mapToViewY(-500) + view.mapToViewY(700)) / 2 || 0,
     };
     hud.setMapFocus({ x: view.mapToViewX(-300), y: view.mapToViewY(-400) });
     hud.initialize();
-    const before = tweenRuns.length;
+    advanceHud(hud, 2);
     hud.startSettlementOverview();
+    assert.equal(hud.settlementOverviewSettled, false, '结算镜头由 update 推进');
+    advanceHud(hud, 1);
+    assert.equal(hud.settlementOverviewSettled, true);
     // 结算拉到 overviewScale（不是 1），按 `位置 / 缩放` 断言整盘居中。
-    const scale = tweenRuns[before].endScale.x;
+    const scale = hud.mapLayer.scale.x;
     assert.ok(scale > 0 && scale < 1, `结算应拉远到整盘视图，实际 ${scale}`);
-    assert.equal(tweenRuns[before].endPosition.x / scale, center.x, '结算要看整盘，必须居中');
-    assert.equal(tweenRuns[before].endPosition.y / scale, center.y);
+    assert.ok(Math.abs(hud.mapLayer.position.x / scale - center.x) < 1e-6, '结算要看整盘，必须居中');
+    assert.ok(Math.abs(hud.mapLayer.position.y / scale - center.y) < 1e-6, '结算要看整盘，必须居中');
 });
 
 test('buildPlayerHomeFocus 恒取 homes[0]（我方主城），与人数无关；select 图未选点时不给落点', () => {
@@ -624,6 +601,41 @@ test('拿到一次次数（×N 上涨）时按钮播一圈扩散光环：0.45s �
     assert.equal(hud.artifactBurst.node.scale.x, 1, '缩放复位，下一发不用先清场');
 });
 
+test('自选顶栏不盖住第一位玩家，重复切换后回到预制体设定的战斗位置', () => {
+    const { hud } = createHud();
+    const data = JSON.parse(readFileSync(assetPath('ui/ZCGameHUD.prefab'), 'utf8'));
+    const spawn = JSON.parse(readFileSync(assetPath('ui/ZCSpawnSelection.prefab'), 'utf8'));
+    const binding = data.find(item => item.playerListWidget);
+    const widget = data[binding.playerListWidget.__id__];
+    assert.equal(widget.__type__, 'cc.Widget');
+    assert.equal(widget.node.__id__, data[binding.playerList.__id__].node.__id__);
+    const band = spawn.findIndex(item => item._name === 'SpawnInfoBand');
+    const top = spawn.find(item => item.__type__ === 'cc.Widget' && item.node.__id__ === band)._top;
+    const height = spawn.find(item => item.__type__ === 'cc.UITransform' && item.node.__id__ === band)._contentSize.height;
+    hud.spawnListTop = binding.spawnListTop;
+    hud.playerListWidget.top = widget._top;
+    hud.onLoad();
+    hud.initialize();
+    hud.setSpawnSelectionMode(true);
+    hud.setSpawnSelectionMode(true);
+    assert.ok(hud.playerListWidget.top > top + height);
+    hud.setSpawnSelectionMode(false);
+    assert.equal(hud.playerListWidget.top, widget._top);
+});
+
+test('普通对局倒计时最后十秒金色、三秒红色，塔防与重开恢复常色', () => {
+    const { hud, model } = createHud();
+    hud.initialize();
+    const { ZC_COUNTDOWN_COLORS: colors } = loadPureModule('assets/script/app/zcds/view/ZCTheme.ts');
+    for (const [remainingSeconds, color] of [
+        [10.01, colors.normal], [10, colors.warning], [3.01, colors.warning],
+        [3, colors.urgent], [0, colors.urgent], [null, colors.normal], [60, colors.normal],
+    ] as const) {
+        hud.render({ ...model, remainingSeconds });
+        assert.deepEqual(hud.timeLabel.color, color);
+    }
+});
+
 test('塔防 HUD 不保留三分钟倒计时，切回普通对战恢复计时', () => {
     const { hud, model } = createHud();
     hud.initialize();
@@ -704,14 +716,15 @@ test('神器三态与进度同步；不可充能时按钮仍可点，只有结�
     assert.equal(uses, 4);
 });
 
-test('六个按钮各自派发对应意图事件（视图不再持有任何回调）', () => {
+test('五个按钮各自派发对应意图事件（视图不再持有任何回调）', () => {
     // 事件化之后视图**不知道**上层有没有接：点一下就必须派发。
     // 「漏接」的风险从视图侧搬到了控制器侧（`ZCGame.bindHudEvents`），由 wiring 用例钉住。
     const { hud, model, events, mgr } = createHud();
     hud.onLoad();
     const seen: string[] = [];
-    // 契约是**全界面共用**的（还含结算页 / 选点的意图），这里只取 HUD 那 6 个来对表。
-    const hudEvents = ['UseArtifact', 'OpenGuide', 'OpenDamageStats', 'OpenRank', 'Retreat', 'ResetCamera'] as const;
+    // 契约是**全界面共用**的（还含结算页 / 选点的意图），这里只取 HUD 那 5 个来对表。
+    // 2026-12-16：书本（HurtBtn）已删；柱状图 RankBtn 改为打开战斗统计，局内不再有排行榜入口。
+    const hudEvents = ['UseArtifact', 'OpenGuide', 'OpenDamageStats', 'Retreat', 'ResetCamera'] as const;
     for (const key of hudEvents) {
         mgr.on(events.ZCGameUiEvent[key], () => seen.push(events.ZCGameUiEvent[key]));
     }
@@ -719,14 +732,13 @@ test('六个按钮各自派发对应意图事件（视图不再持有任何回�
     hud.render(model);
     hud.rankButton.node.emit('click');
     hud.guideButton.node.emit('click');
-    hud.damageButton.node.emit('click');
     hud.artifactButton.node.emit('click');
     hud.retreatButton.node.emit('click');
     hud.resetCameraButton.node.emit('click');
     assert.deepEqual(
         [...seen].sort(),
         hudEvents.map((key) => events.ZCGameUiEvent[key]).sort(),
-        '★六个按钮必须各自派发自己的意图事件 —— 少一个就是那个按钮点了没反应',
+        '★五个按钮必须各自派发自己的意图事件 —— 少一个就是那个按钮点了没反应',
     );
 });
 
@@ -777,10 +789,9 @@ test('视口组件由 prefab 保证：全类只在缓存 getter 里查一次，�
 
 test('视口只查一次：缓存之后每帧（applyMapOffset）不再 getComponent', () => {
     const { hud, mgr } = createHud();
-    // `applyMapOffset` 每次拖动都跑，`fitMapBackground` 还要再问一次全景倍率 ——
-    // 缓存之前这几条路径各查一遍视口；缓存之后整个生命周期只查一次。
+    // 布局刷新和拖动夹取共用同一份视口缓存。
     let probes = 0;
-    // 必须在 onLoad 之前替换：SIZE_CHANGED 正是 onLoad 里绑到 applyMapOffset 的。
+    // 在 onLoad 绑定 SIZE_CHANGED 之前替换。
     const viewport = hud.mapViewport as unknown as { getComponent: () => unknown };
     viewport.getComponent = () => { probes += 1; return { width: 720, height: 1280 }; };
     hud.onLoad();
@@ -861,21 +872,21 @@ test('重绘回调是稳定引用：unschedule 能撤掉重复排程（方法不
 
 test('绑定只在 onLoad 完成一次；重复 initialize 不重复注册；onDestroy 不碰业务状态', () => {
     const { hud, model, events, mgr } = createHud();
-    let ranks = 0;
-    mgr.on(events.ZCGameUiEvent.OpenRank, () => { ranks += 1; });
+    let statsOpens = 0;
+    mgr.on(events.ZCGameUiEvent.OpenDamageStats, () => { statsOpens += 1; });
     hud.onLoad(); // 引擎保证 onLoad 每实例只跑一次 ⇒ 没有 bound 守卫（规范 7.2）
     hud.initialize();
     hud.initialize();
     hud.render(model);
-    // 三个左侧面板按钮整局都可点（不再按"上层有没有接"来置灰）；神器 / 撤退只在进行中可点。
+    // 战斗统计（原 RankBtn）/ 指南整局都可点（不再按"上层有没有接"来置灰）；神器 / 撤退只在进行中可点。
     assert.equal(hud.rankButton.interactable, true);
     assert.equal(hud.guideButton.interactable, true);
     assert.equal(hud.retreatButton.interactable, true);
     hud.rankButton.node.emit('click');
-    assert.equal(ranks, 1);
+    assert.equal(statsOpens, 1, '★柱状图 RankBtn 现在派发 OpenDamageStats（战斗统计），不再开排行榜');
     // 重复 initialize 不重复注册监听 ⇒ 再点一次只 +1
     hud.rankButton.node.emit('click');
-    assert.equal(ranks, 2);
+    assert.equal(statsOpens, 2);
     assert.equal(hud.mapScrollView.enabled, false);
     // 6 = 三条触摸 + 一条 TOUCH_CANCEL + 滚轮缩放（R22）+ SIZE_CHANGED；只在 onLoad 绑一次。
     assert.equal(hud.mapViewport.listeners.length, 6, '棋盘触摸/滚轮监听仍只在 onLoad 绑一次');
@@ -886,10 +897,50 @@ test('绑定只在 onLoad 完成一次；重复 initialize 不重复注册；onD
     hud.onDestroy();
 });
 
+test('地图空白处点一下派发 MapBlankClick 意图；拖动 / 双指 / 取消不派发', () => {
+    const { hud, events, mgr } = createHud();
+    hud.onLoad();
+    hud.initialize();
+    advanceHud(hud, 2);
+    const seen: string[] = [];
+    const onBlank = () => seen.push('blank');
+    mgr.on(events.ZCGameUiEvent.MapBlankClick, onBlank);
+    try {
+        // 普通单指轻点（无移动）：松手派发一次。
+        hud.mapViewport.emit('start');
+        hud.mapViewport.emit('end', { getAllTouches: () => [] });
+        assert.deepEqual(seen, ['blank'], '轻点空白处应派发空白点击意图');
+        for (const callback of hud.scheduled) callback.call(hud);
+
+        // 拖动超过阈值：松手不算点击。
+        hud.mapViewport.emit('start');
+        hud.mapViewport.emit('move', { getUIDelta: () => ({ x: 30, y: 0 }) });
+        hud.mapViewport.emit('end', { getAllTouches: () => [] });
+        assert.deepEqual(seen, ['blank'], '拖动松手不派发');
+        for (const callback of hud.scheduled) callback.call(hud);
+
+        // 双指缩放：两根手指先后抬起都不算点击。
+        hud.mapViewport.emit('start', pinchEvent(50));
+        hud.mapViewport.emit('move', pinchEvent(100));
+        hud.mapViewport.emit('end', { getAllTouches: () => [touchAt(-100, 0)] });
+        for (const callback of hud.scheduled) callback.call(hud);
+        hud.mapViewport.emit('end', { getAllTouches: () => [] });
+        assert.deepEqual(seen, ['blank'], '双指手势结束后不派发空白点击');
+
+        // 触摸被系统取消（CANCEL）：不派发。
+        hud.mapViewport.emit('start');
+        hud.mapViewport.emit('cancel', { getAllTouches: () => [] });
+        assert.deepEqual(seen, ['blank'], 'TOUCH_CANCEL 不算点击');
+    } finally {
+        mgr.off(events.ZCGameUiEvent.MapBlankClick, onBlank);
+    }
+});
+
 test('地图拖动标记保持到触摸结束派发后，并随视口尺寸重新约束', () => {
     const { hud, mgr } = createHud();
     hud.onLoad(); // 引擎在节点激活时触发一次：棋盘触摸监听在此绑定（规范 7.2）
     hud.initialize();
+    advanceHud(hud, 2);
     hud.mapViewport.emit('start');
     hud.mapViewport.emit('move', { getUIDelta: () => ({ x: 10000, y: 10000 }) });
     assert.equal(hud.dragMoved, true);
@@ -911,7 +962,7 @@ test('HUD prefab 的直接引用与嵌套组件引用完整且没有旧字段', 
     // ⚠️ `resetButton` 是**旧字段黑名单**里的名字（历史遗留），和 R22 新加的 `resetCameraButton`
     // 是两回事 —— 别因为名字像就被顺手并进黑名单，那样会把真的绑定当成残留删掉。
     assert.ok('resetCameraButton' in component, '★R22 相机：一键复位按钮必须绑上');
-    for (const key of ['mapScrollView', 'mapViewport', 'mapLayer', 'mapBackground', 'timeLabel', 'goldLabel', 'artifactButton', 'artifactIcon', 'artifactProgress', 'artifactCountLabel', 'artifactGlow', 'artifactGlowOpacity', 'rankButton', 'guideButton', 'damageButton', 'retreatButton', 'resetCameraButton', 'topInfoPanel', 'bottomInfoPanel', 'leftPanel']) {
+    for (const key of ['mapScrollView', 'mapViewport', 'mapLayer', 'mapBackground', 'timeLabel', 'goldLabel', 'artifactButton', 'artifactIcon', 'artifactProgress', 'artifactCountLabel', 'artifactGlow', 'artifactGlowOpacity', 'rankButton', 'guideButton', 'retreatButton', 'resetCameraButton', 'topInfoPanel', 'bottomInfoPanel', 'leftPanel']) {
         const target = data[component[key].__id__];
         assert.ok(target, key);
         if (target.__type__ !== 'cc.Node') assert.ok(target.node && data[target.node.__id__], key);
@@ -999,10 +1050,10 @@ test('ZCGameHUDView 的 27 个引用全部声明为 null! 且不再运行时按�
     // 2026-12-04（神器按钮边缘光）：+`artifactGlow` / `artifactGlowOpacity` ⇒ 25 → 27。
     const refs = ['mapScrollView', 'mapViewport', 'mapLayer', 'mapBackground',
         'scoreLayout', 'scoreSlot1', 'scoreSlot2', 'scoreSlot3', 'scoreSlot4',
-        'playerList', 'timeLabel',
+        'playerList', 'playerListWidget', 'timeLabel',
         'goldIcon', 'goldLabel', 'artifactButton', 'artifactIcon', 'artifactProgress', 'artifactCountLabel',
         'artifactGlow', 'artifactGlowOpacity',
-        'rankButton', 'guideButton', 'damageButton', 'retreatButton', 'resetCameraButton',
+        'rankButton', 'guideButton', 'retreatButton', 'resetCameraButton',
         'topInfoPanel', 'bottomInfoPanel', 'leftPanel'];
     assert.equal(refs.length, 27, '引用清单应与本条用例的标题同步');
     for (const key of refs) {
@@ -1022,46 +1073,47 @@ test('ZCGameHUDView 的 27 个引用全部声明为 null! 且不再运行时按�
  *  3. 数字闪红是**跳变**、且偶数拍收尾 ⇒ 一定回到原色，不留一块红字在屏幕上。
  */
 test('金币不足：金币图标跳动（1~2px）+ 数字闪红，收尾落回静止态', () => {
-    const { hud, tweenRuns, hudModule, mgr } = createHud();
+    const { hud, hudModule, mgr } = createHud();
     hud.goldIcon.setPosition(11, 22, 0);
     hud.goldLabel.color = { r: 10, g: 20, b: 30, a: 255 };
-    const before = tweenRuns.length;
 
     hud.flashInsufficientGold();
+    assert.deepEqual([hud.goldIcon.position.x, hud.goldIcon.position.y], [11, 22], '起手停在静止位置');
 
-    // ① 起了一段跳动，收尾两轴同值回到原大小、原位置
-    assert.equal(tweenRuns.length, before + 1, '应起一段金币图标跳动');
-    const run = tweenRuns[tweenRuns.length - 1];
-    assert.ok(run.duration > 0, '跳动得有长度');
-    assert.deepEqual(
-        [run.endScale.x, run.endScale.y, run.endScale.z],
-        [1, 1, 1],
-        '最后一帧就落在静止态，收尾必须回到原大小',
-    );
-    assert.deepEqual(
-        [run.endPosition.x, run.endPosition.y, run.endPosition.z],
-        [11, 22, 0],
-        '收尾必须回到原位置',
-    );
-
-    // ② 幅度即需求：「放大缩小」+「轻微 1~2 px」。数值导出给用例读，别把魔法数钉进断言。
+    // ① 幅度即需求：「放大缩小」+「轻微 1~2 px」。数值导出给用例读，别把魔法数钉进断言。
     assert.ok(hudModule.ZC_GOLD_DENY_POP_SCALE > 1, '要「放大再缩回」，峰值倍率必须 > 1');
     assert.ok(
         hudModule.ZC_GOLD_DENY_LIFT_PIXELS >= 1 && hudModule.ZC_GOLD_DENY_LIFT_PIXELS <= 2,
         `位移要「轻微 1~2 px」，实际 ${hudModule.ZC_GOLD_DENY_LIFT_PIXELS}`,
     );
+    assert.equal(hudModule.zcGoldDenyBounceScale(0), 1, '纯函数起点 1');
+    assert.ok(hudModule.zcGoldDenyBounceScale(0.09) === hudModule.ZC_GOLD_DENY_POP_SCALE, '第一拍到峰值');
+    assert.equal(hudModule.zcGoldDenyBounceScale(0.18), 1, '第二拍回到 1');
+    assert.ok(Math.abs(hudModule.zcGoldDenyBounceScale(0.27) - hudModule.ZC_GOLD_DENY_POP_SCALE * 0.8) < 1e-6, '第三拍到 0.8 峰');
+    assert.equal(hudModule.zcGoldDenyBounceScale(0.36), 1, '第四拍收尾回 1');
+    assert.equal(hudModule.zcGoldDenyBounceLift(0.09), hudModule.ZC_GOLD_DENY_LIFT_PIXELS, '第一拍上移 2px');
+    assert.equal(hudModule.zcGoldDenyBounceLift(0.18), 0, '第二拍落回');
+    assert.equal(hudModule.zcGoldDenyBounceLift(0.36), 0, '收尾落回');
+    assert.equal(hudModule.zcGoldDenyBounceScale(Number.NaN), 1, '非法时间回静止');
+    assert.equal(hudModule.zcGoldDenyBounceLift(Number.NaN), 0, '非法时间不移位');
 
-    // ③ 第一拍数字就是红的（跳变，不是补间渐变）
+    advanceHud(hud, 0.045);
+    assert.ok(hud.goldIcon.scale.x > 1 && hud.goldIcon.scale.x < hudModule.ZC_GOLD_DENY_POP_SCALE, '跳动上升中');
+    assert.ok(hud.goldIcon.position.y > 22 && hud.goldIcon.position.y < 22 + hudModule.ZC_GOLD_DENY_LIFT_PIXELS, '轻微上移中');
+
+    // ② 第一拍数字就是红的（跳变，不是补间渐变）
     assert.deepEqual(
         [hud.goldLabel.color.r, hud.goldLabel.color.g, hud.goldLabel.color.b],
         [255, 91, 91],
         '第一拍数字应变红',
     );
 
+    // ③ 收尾：图标回到原大小、原位置；数字闪完回到原色
+    advanceHud(hud, 1);
+    assert.deepEqual([hud.goldIcon.scale.x, hud.goldIcon.scale.y, hud.goldIcon.scale.z], [1, 1, 1], '收尾回到原大小');
+    assert.deepEqual([hud.goldIcon.position.x, hud.goldIcon.position.y, hud.goldIcon.position.z], [11, 22, 0], '收尾回到原位置');
+
     // ④ 把剩下的拍子跑完 ⇒ 回到原色
-    // （本用例不调 render / initialize，`scheduled` 里只有这一次闪红排下的定时器链。
-    //  ⚠️ 必须 `.call(hud)`：引擎侧 `Component.scheduleOnce` 是以**组件**为 receiver 调的，
-    //  夹具里裸调会丢 `this`，表现为 `stepGoldLabelDenyFlash` 读私有字段直接崩。）
     let guard = 32;
     while (hud.scheduled.length > 0 && guard-- > 0) hud.scheduled.shift()!.call(hud);
     assert.deepEqual(
@@ -1072,19 +1124,22 @@ test('金币不足：金币图标跳动（1~2px）+ 数字闪红，收尾落回�
 });
 
 test('金币不足：连点不叠定时器，也不把图标留在半空', () => {
-    const { hud, tweenRuns, mgr } = createHud();
+    const { hud, mgr } = createHud();
     hud.goldIcon.setPosition(11, 22, 0);
 
-    const before = tweenRuns.length;
     hud.flashInsufficientGold();
+    advanceHud(hud, 0.045);
+    assert.ok(hud.goldIcon.scale.x > 1, '第一次跳动进行中');
     const pending = hud.scheduled.length;
     hud.flashInsufficientGold();
     hud.flashInsufficientGold();
 
-    assert.equal(tweenRuns.length, before + 3, '每次点击各起一段跳动（旧的先 stop，不叠加长度）');
     assert.equal(hud.scheduled.length, pending, '闪红定时器先 unschedule 再重排，连点不会越排越多');
-    assert.deepEqual([hud.goldIcon.scale.x, hud.goldIcon.scale.y], [1, 1], '连点后仍是原大小');
+    assert.deepEqual([hud.goldIcon.scale.x, hud.goldIcon.scale.y], [1, 1], '连点后从原大小重起');
     assert.deepEqual([hud.goldIcon.position.x, hud.goldIcon.position.y], [11, 22], '连点后仍停在原位置');
+    advanceHud(hud, 1);
+    assert.deepEqual([hud.goldIcon.scale.x, hud.goldIcon.scale.y], [1, 1], '收尾回到原大小');
+    assert.deepEqual([hud.goldIcon.position.x, hud.goldIcon.position.y], [11, 22], '收尾回到原位置');
 });
 
 /**
@@ -1178,6 +1233,7 @@ test('★镜头一键复位：回到开局初始点位，主城落在视口中�
         y: (view.mapToViewY(-700) + view.mapToViewY(700)) / 2,
     });
     hud.initialize();
+    advanceHud(hud, 2);
     assert.equal(Math.round(hud.mapLayer.position.x), 0);
     assert.equal(Math.round(hud.mapLayer.position.y), -100, '★主城应落在中心点下方 100px（屏幕 y 向上为正）');
     const initial = { x: hud.mapLayer.position.x, y: hud.mapLayer.position.y };
@@ -1207,19 +1263,19 @@ test('★初始镜头档位 = 倍率区间中点：公式只有纯函数一处',
 });
 
 test('★玩家使用神器：镜头拉到最高档，特效与扣血飘字播完再落回初始档', () => {
-    const { hud, tweenRuns } = createHud();
+    const { hud } = createHud();
     hud.onLoad();
     hud.initialize();
+    advanceHud(hud, 2);
     assert.equal(hud.mapLayer.scale.x, 0.9, '初始档 = 区间中点');
-    tweenRuns.length = 0;
 
     // 不给神器壳 / 序列帧：缺资源只是没有转场，扣血照旧发生 ⇒ 镜头节奏不该跟着丢。
     hud.playArtifactWater();
-    assert.equal(tweenRuns.length, 1, '应起一段拉远镜头');
-    assert.equal(tweenRuns[0].endScale.x, 0.6, '★最高档 = 本图 zoomMin（缺省 0.6）');
-    assert.equal(hud.mapLayer.scale.x, 0.6, '夹具 tween 同步落地');
+    assert.equal(hud.mapLayer.scale.x, 0.9, '拉远起手仍在当前机位');
+    advanceHud(hud, 0.45);
+    assert.equal(hud.mapLayer.scale.x, 0.6, '★最高档 = 本图 zoomMin（缺省 0.6）');
 
-    // 拉远 + 停留期间吞掉拖动：否则手指和 tween 同时写 mapLayer，镜头当场抖一下。
+    // 拉远 + 停留期间吞掉拖动：否则手指和动画同时写 mapLayer，镜头当场抖一下。
     const dragged = hud.mapLayer.position.x;
     hud.mapViewport.emit('move', { getUIDelta: () => ({ x: 60, y: 0 }) });
     assert.equal(hud.mapLayer.position.x, dragged, '★神器演出期间不接棋盘拖动');
@@ -1231,18 +1287,71 @@ test('★玩家使用神器：镜头拉到最高档，特效与扣血飘字播�
     assert.ok(Math.abs(delay - expected) < 1e-6, `回落应排在 ${expected}s，实际 ${delay}s`);
 
     hud.scheduled.shift()!.call(hud);
+    assert.equal(hud.mapLayer.scale.x, 0.6, '回落起手仍在最高档');
+    advanceHud(hud, 0.45);
     assert.equal(hud.mapLayer.scale.x, 0.9, '★飘字播完落回初始档');
     const settledX = hud.mapLayer.position.x;
     hud.mapViewport.emit('move', { getUIDelta: () => ({ x: 60, y: 0 }) });
     assert.notEqual(hud.mapLayer.position.x, settledX, '回落结束后棋盘必须能拖（忙标记已清）');
 });
 
+test('小地图从拖动边缘释放神器，拉远、回落和手动缩放始终铺满视口', () => {
+    const { hud } = createHud([{ x: -144, y: -126 }, { x: 180, y: 210 }]);
+    const viewport = hud.mapViewport.transform;
+    const background = hud.mapBackground;
+    const layer = hud.mapLayer;
+    background.transform.spriteFrame = { originalSize: { width: 2304, height: 2560 } };
+    let layoutWrites = 0;
+    const transform = background.transform;
+    const setContentSize = transform.setContentSize;
+    transform.setContentSize = (width: number, height: number) => {
+        layoutWrites++;
+        setContentSize.call(transform, width, height);
+    };
+    hud.onLoad();
+    hud.initialize();
+    advanceHud(hud, 2);
+
+    function assertCovered() {
+        const scale = layer.scale.x;
+        const cx = layer.position.x + background.position.x * scale;
+        const cy = layer.position.y + background.position.y * scale;
+        const halfWidth = background.transform.width * scale / 2;
+        const halfHeight = background.transform.height * scale / 2;
+        assert.ok(halfWidth >= viewport.width / 2 + Math.abs(cx) - 1e-6, '左右露边');
+        assert.ok(halfHeight >= viewport.height / 2 + Math.abs(cy) - 1e-6, '上下露边');
+    }
+
+    for (const [width, height, min] of [[720, 1600, 0.6], [1024, 1280, 0.3], [720, 1280, 0.8]]) {
+        viewport.setContentSize(width, height);
+        hud.mapViewport.emit('size');
+        hud.setMapZoomRange(min, 1.2);
+        layoutWrites = 0;
+        hud.mapViewport.emit('move', { getUIDelta: () => ({ x: 3000, y: -3000 }) });
+        assertCovered();
+        hud.playArtifactWater();
+        advanceHud(hud, 0.45);
+        assert.equal(layer.scale.x, min);
+        assertCovered();
+        hud.scheduled.shift().call(hud);
+        advanceHud(hud, 0.45);
+        assertCovered();
+        for (let i = 0; i < 32 && layer.scale.x > min; i++) {
+            hud.mapViewport.emit('mouse-wheel', wheelEvent(-120, 180, 320));
+            assertCovered();
+        }
+        assert.equal(layer.scale.x, min);
+        assert.equal(layoutWrites, 0, '拖动和缩放时不重复铺底');
+    }
+});
+
 test('★复位 / 结算镜头会收掉神器演出：回落定时器一起撤，忙标记一起清', () => {
     const { hud, model } = createHud();
     hud.onLoad();
     hud.initialize();
+    advanceHud(hud, 2);
     hud.playArtifactWater();
-    assert.equal(hud.mapLayer.scale.x, 0.6);
+    assert.equal(hud.mapLayer.scale.x, 0.9);
     assert.equal(hud.scheduled.length, 1);
 
     hud.resetCamera();
@@ -1252,10 +1361,12 @@ test('★复位 / 结算镜头会收掉神器演出：回落定时器一起撤�
     hud.mapViewport.emit('move', { getUIDelta: () => ({ x: 60, y: 0 }) });
     assert.notEqual(hud.mapLayer.position.x, afterReset, '复位后棋盘要能拖（忙标记已清）');
 
-    // 结算拉远接管同一条 mapLayer：神器那段必须让位，不能两条 tween 同时写。
+    // 结算拉远接管同一条 mapLayer：神器那段必须让位，不能两条镜头同时写。
     hud.playArtifactWater();
     hud.startSettlementOverview();
     assert.equal(hud.scheduled.length, 0, '神器回落定时器应被结算收掉');
+    assert.equal(hud.settlementOverviewSettled, false, '结算镜头由 update 推进');
+    advanceHud(hud, 1);
     assert.equal(hud.settlementOverviewSettled, true);
     hud.render(model);
 });
@@ -1266,6 +1377,7 @@ test('★局内缩放夹在本图倍率区间内：滚轮与双指同一套约�
     // 一张"只能小幅缩放"的地图：区间 0.8~0.9，不含默认机位 1。
     hud.setMapZoomRange(0.8, 0.9);
     hud.initialize();
+    advanceHud(hud, 2);
     assert.equal(
         hud.mapLayer.scale.x, 0.85,
         '★初始档 = 区间中点（0.8~0.9 ⇒ 0.85），既不贴上限也不贴下限',
@@ -1285,6 +1397,7 @@ test('★双指缩放钉住两指中点，且不算棋盘拖动（松手不会�
     const { hud } = createHud();
     hud.onLoad();
     hud.initialize();
+    advanceHud(hud, 2);
     // 视口原点处的棋盘坐标 —— 锚点就是两指中点（夹具里 = 视口原点），缩放前后它必须不动。
     const anchorBefore = hud.mapLayer.position.y / hud.mapLayer.scale.y;
 
@@ -1310,9 +1423,12 @@ test('★一键复位同时收掉结算镜头（否则复位完又被结算拉�
     const { hud, model, mgr } = createHud();
     hud.onLoad();
     hud.initialize();
+    advanceHud(hud, 2);
     hud.render(model);
     hud.startSettlementOverview();
-    assert.equal(hud.settlementOverviewSettled, true, '夹具的假 tween 是同步落地的');
+    assert.equal(hud.settlementOverviewSettled, false);
+    advanceHud(hud, 1);
+    assert.equal(hud.settlementOverviewSettled, true);
     hud.resetCamera();
     assert.equal(hud.settlementOverviewSettled, false, '★复位后不该还停在"结算已拉远"的状态上');
     // 也不能还留着"结算镜头正在跑"的忙标记 —— 否则复位后棋盘直接拖不动。
@@ -1325,6 +1441,7 @@ test('倍率区间注入顺序颠倒不炸整局（模型层已拦，视图只�
     const { hud } = createHud();
     hud.setMapZoomRange(1.1, 0.9);
     hud.initialize();
+    advanceHud(hud, 2);
     assert.equal(hud.mapLayer.scale.x, 1, '区间写成 1.1~0.9 时按 0.9~1.1 理解，默认机位 1 仍在区间内');
 });
 
@@ -1332,6 +1449,7 @@ test('没注入倍率区间时走模型层的缺省 0.6/1.2（不写死第二份
     const { hud, hudModule } = createHud();
     hud.onLoad();
     hud.initialize();
+    advanceHud(hud, 2);
     for (let i = 0; i < 40; i += 1) hud.mapViewport.emit('mouse-wheel', wheelEvent(1));
     // 缺省上限取自 `ZCMapConfig.ZC_MAP_ZOOM_MAX_DEFAULT`（HUD 侧不重复写 1.2）。
     assert.equal(hud.mapLayer.scale.x, 1.2, '缺省上限应为模型层的 ZC_MAP_ZOOM_MAX_DEFAULT');
@@ -1354,33 +1472,42 @@ test('HUD 地图边界按实例注入并缓存，不依赖共享地图', () => {
 });
 
 test('★1-1 战场教学：镜头按在全景不推镜，放行后从全景推回对局机位', () => {
-    const { hud, tweenRuns } = createHud();
+    const { hud } = createHud();
     hud.initialize();
-    tweenRuns.length = 0;
+    advanceHud(hud, 2);
+    assert.equal(hud.mapLayer.scale.x, 0.9, '先收进对局机位');
     // 按住 = 拉到整盘全景（比对局机位小）并停住，不进推镜那一条。
     hud.setTutorialCamera('overview');
-    assert.equal(tweenRuns.length, 1, '按住只该起一条「拉到全景」的镜头');
-    assert.ok(tweenRuns[0].endScale.x < 1, '全景倍率必须小于对局机位（要看得见整盘）');
-    assert.equal(tweenRuns[0].endScale.x, tweenRuns[0].endScale.y);
-    // 4-3 → 4-4 会再按一次：旧那条被 stop，重新对准全景（不是推镜）。
+    assert.equal(hud.mapLayer.scale.x, 0.9, '起手仍在当前机位');
+    advanceHud(hud, 0.45);
+    const overviewScale = hud.mapLayer.scale.x;
+    assert.ok(overviewScale < 1, '全景倍率必须小于对局机位（要看得见整盘）');
+    // 4-3 → 4-4 会再按一次：重新对准全景（不是推镜）。
     hud.setTutorialCamera('overview');
-    assert.equal(tweenRuns.length, 2, '重复按住 = 停掉旧 tween 再对准一次');
-    assert.ok(tweenRuns[1].endScale.x < 1, '重新对准仍是全景，不能变成推镜');
+    advanceHud(hud, 0.45);
+    assert.equal(hud.mapLayer.scale.x, overviewScale, '重复按住仍对准全景');
     // 放行 = 从全景推回对局机位（这一步才是「正式进入对局」）。
     hud.setTutorialCamera('release');
-    assert.equal(tweenRuns.length, 3);
-    const push = tweenRuns[2];
-    assert.ok(push.startScale.x < 1 && push.endScale.x === 0.9, '起点是全景、终点是初始档（区间中点 0.9）');
-    assert.ok(push.duration > 0 && push.delay > 0, '放行要复刻入场节奏：先停一拍再推');
+    assert.equal(hud.mapLayer.scale.x, overviewScale, '放行起手回到全景');
+    advanceHud(hud, 0.4);
+    assert.equal(hud.mapLayer.scale.x, overviewScale, '放行要复刻入场节奏：先停一拍再推');
+    advanceHud(hud, 0.5);
+    assert.ok(hud.mapLayer.scale.x > overviewScale && hud.mapLayer.scale.x < 0.9, '停留结束后开始推镜');
+    advanceHud(hud, 1);
+    assert.equal(hud.mapLayer.scale.x, 0.9, '终点是初始档（区间中点 0.9）');
     // 幂等：没按住过的放行、以及重复放行，都不能再播一次入场。
+    const settled = hud.mapLayer.scale.x;
     hud.setTutorialCamera('release');
-    assert.equal(tweenRuns.length, 3, '重复放行不许重播入场镜头');
+    advanceHud(hud, 1);
+    assert.equal(hud.mapLayer.scale.x, settled, '重复放行不许重播入场镜头');
 
     const fresh = createHud();
     fresh.hud.initialize();
-    fresh.tweenRuns.length = 0;
+    advanceHud(fresh.hud, 2);
     fresh.hud.setTutorialCamera('release');
-    assert.equal(fresh.tweenRuns.length, 0, '没被按住过的对局，release 不该凭空补一段入场');
+    assert.equal(fresh.hud.mapIntroPlaying, false, '没被按住过的对局，release 不该凭空补一段入场');
+    advanceHud(fresh.hud, 1);
+    assert.equal(fresh.hud.mapLayer.scale.x, 0.9);
 });
 
 test('神器镜头的「扣血飘字」等待与模型同值（两处 0.85 不许各自走偏）', () => {

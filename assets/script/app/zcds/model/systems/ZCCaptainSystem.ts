@@ -30,13 +30,6 @@ function captainClockKey(hexId: number): string {
     return `captain:${hexId}`;
 }
 
-/**
- * 复活进度 = 计数器 / 间隔（零 `cc` 的纯函数，用例直接断言边界）。
- *
- * 「键不存在」必须返回 null，不能当成 0 秒开算：开局那块主城从没产出过主角时
- * `tick` 当拍就出兵，不存在「正在生产」的窗口。把它当 0 会让我方基地在开局第一帧
- * 闪一下满格进度。
- */
 export function captainRespawnOf(
     hexId: number,
     clock: number | undefined,
@@ -54,7 +47,6 @@ export function captainRespawnOf(
     };
 }
 
-/** 主城产出的独立守卫，巡逻与复活共享同一个对局状态。*/
 export class ZCCaptainSystem {
     private readonly nextAnchorCheck = new WeakMap<ZCUnitState, number>();
     private readonly patrolHexes = new Map<number, readonly ZCMatchMap['hexes'][number][]>();
@@ -83,17 +75,10 @@ export class ZCCaptainSystem {
 
     onDeath(state: ZCSnapshot, unit: ZCUnitState): void {
         const hq = this.hqOf(unit.owner);
-        // 缺键代表从未产出，阵亡时保留 0，避免下拍立即复活。
+
         if (hq) state.spawnClocks[captainClockKey(hq.id)] = 0;
     }
 
-    /**
-     * 这块主城正在「重新生产主角」吗？给表现层画复活进度用。
-     *
-     * 三个条件缺一不可：主城在且可运作、场上没有活的主角、计数器真在跑（键存在且 0 ≤ clock < interval）。
-     * 主角在场时 tick 把键写成 interval；键不存在 = 从没产出过主角（tick 会当拍直接出兵），两者都不显示。
-     * 键是否存在也是「开局第一次出兵」与「阵亡后复活」的分界（onDeath 才把键写成 0）。
-     */
     respawnOf(state: ZCSnapshot, owner: ZCOwner, interval: number): {
         readonly hexId: number;
         readonly progress: number;

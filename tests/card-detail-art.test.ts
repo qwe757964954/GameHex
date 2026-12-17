@@ -3,9 +3,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const folder = 'assets/bundles/main-pages/image/carddetail';
-const tabbarFolder = 'assets/resources/image/main/tabbar';
+const tabbarFolder = 'assets/bundles/main-pages/image/tabbar';
+const commonUiFolder = 'assets/resources/image/common/ui';
 const frame = (name: string) => JSON.parse(readFileSync(`${folder}/${name}.png.meta`, 'utf8')).subMetas.f9941.uuid;
 const tabbarFrame = (name: string) => JSON.parse(readFileSync(`${tabbarFolder}/${name}.png.meta`, 'utf8')).subMetas.f9941.uuid;
+const commonUiFrame = (name: string) => JSON.parse(readFileSync(`${commonUiFolder}/${name}.png.meta`, 'utf8')).subMetas.f9941.uuid;
 const readPrefab = (name: string) => JSON.parse(readFileSync(`assets/bundles/main-pages/ui/card/${name}.prefab`, 'utf8'));
 const component = (prefab, node, type: string) => node._components.map(ref => prefab[ref.__id__]).find(c => c.__type__ === type);
 const named = (prefab, name: string) => prefab.find(n => n.__type__ === 'cc.Node' && n._name === name);
@@ -23,7 +25,9 @@ test('详情与单技能弹窗使用各自的蓝湖切图', () => {
         assert.equal(component(detail, named(detail, name), 'cc.Sprite')._enabled, false, `${name} 不重复绘制带黑边的底板`);
     }
     const panel = named(skill, 'SkillPanel');
-    assert.equal(component(skill, panel, 'cc.Sprite')._spriteFrame.__uuid__, frame('skill/jntc_bg'));
+    assert.equal(component(skill, panel, 'cc.Sprite')._spriteFrame.__uuid__, commonUiFrame('panel/bg'));
+    assert.equal(component(skill, panel, 'cc.Sprite')._type, 1);
+    assert.equal(component(skill, panel, 'cc.Sprite')._isTrimmedMode, false);
     assert.deepEqual(component(skill, panel, 'cc.UITransform')._contentSize, { __type__: 'cc.Size', width: 651, height: 675 });
     assert.equal(component(skill, named(skill, 'UpgradeSkillButton'), 'cc.Sprite')._spriteFrame.__uuid__, frame('skill/btn_01'));
     assert.equal(component(skill, named(skill, 'SkillContent'), 'cc.Widget')._verticalCenter, -20);
@@ -67,12 +71,15 @@ test('CardUpgrade 蓝湖切图、底部导航与属性图标接线保持完整',
         assert.equal(sprite._isTrimmedMode, false, name);
     }
     for (const [name, art] of Object.entries({
-        TitleBar: 'tabbar_bg', CloseBtn: 'tabbar_back', LevelTab: 'tab_bg_on', LevelEmblem: 'tab_level_on',
+        TitleBar: 'tabbar_bg', LevelTab: 'tab_bg_on', LevelEmblem: 'tab_level_on',
     })) {
         const sprite = component(detail, named(detail, name), 'cc.Sprite');
         assert.equal(sprite._spriteFrame.__uuid__, tabbarFrame(art), name);
         assert.equal(sprite._isTrimmedMode, false, name);
     }
+    const closeSprite = component(detail, named(detail, 'CloseBtn'), 'cc.Sprite');
+    assert.equal(closeSprite._spriteFrame.__uuid__, commonUiFrame('button/btn_back'), 'CloseBtn');
+    assert.equal(closeSprite._isTrimmedMode, false, 'CloseBtn');
     for (const [name, art] of Object.entries({
         StatHp: 'icon_bzxl', StatAttack: 'icon_gjl', StatBuildHp: 'icon_jzxl',
         StatSpawn: 'icon_scsj', StatRange: 'icon_gjfw', StatSpeed: 'icon_ydsd',

@@ -25,13 +25,10 @@ const CLIENT = '../doc/塔防数据配置/json/client';
 const HIT_RATIO = 0.4;
 
 /**
- * 刻意不守 40% 口径的卡。
- *
- * 运动霸（68033 / 50035）：它的普攻是**冲刺**，节拍由 `unitAttackInterval = 0.7s` 决定，
- * 而 `消灭学霸` 的 attack 片段是 1.0s —— 写 1.0 会把 0.7s 的节拍拖成 1.0s（DPS 掉三成），
- * 写 0.667 则是「动作播一半」。历史决定是**保节拍**，命中帧也沿用原来的 0.345。
+ * 2026-12-15 已全表统一：运动霸（68033 / 50035）也按实测 attack 时长 1.0s 回填
+ * （命中帧 0.4s），1001 主角命中帧同步为 0.24s，不再保留例外。
  */
-const HIT_RATIO_EXCEPTIONS = new Set([68033, 50035]);
+const HIT_RATIO_EXCEPTIONS = new Set<number>();
 
 interface IRow {
     readonly id: number;

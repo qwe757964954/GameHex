@@ -10,6 +10,7 @@ import { captureZCMatchConfig, type IZCBattleRates, type IZCOwnerCaptainConfig, 
 import { type ZCCompiledModifierLoadout, compileZCCampGemLoadouts, compileZCCombatBuild, getZCModifierCatalogs, selectZCSkillPlans, type ZCModifierCatalogs } from '../model/ZCModifierRuntime';
 import { getZCNeutralResourceCatalog, isZCTowerResourceGroup } from '../model/ZCNeutralResourceGroup';
 import { ZC_RUNTIME_CONFIG } from '../model/ZCRuntimeConfigStore';
+import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 
 export { ZC_BATTLE_RATE_KEYS } from '../../battle/BattleStartModel';
 
@@ -19,7 +20,7 @@ export interface ZCClientCombatConfigResult {
 }
 
 export interface ZCClientCombatConfigOptions {
-    /** 仅供 ZCGame 的开局选点阶段使用；正式建模前仍必须解析成 fixed。*/
+
     readonly allowUnresolvedSelect?: boolean;
 }
 
@@ -34,7 +35,6 @@ interface IZCCaptainProgression {
 
 const ZC_MAX_BATTLE_HERO_CARDS = 8;
 
-/** 将服务端字段投影为阵营倍率，不读取本地关卡配置，也不补缺失字段。*/
 export function ownerRatesOf(unit: ZCBattleUnit | undefined): IZCBattleRates | undefined {
     if (!unit) return undefined;
     const hp = battleBuffRatio(unit.buffs, ZC_BATTLE_RATE_KEYS.hp);
@@ -72,7 +72,6 @@ function battleUnitsByOwner(
     return result;
 }
 
-/** homes 下标是地图席位，unitId 才是参战身份；同时转换分区，保证玩家视角与出生点一致。*/
 function battleMapOf(config: ZCMatchConfig, battle: ZCBattleStart | null | undefined, selfRoleId?: string): ZCMatchMap {
     const info = battle?.mapInfo;
     const map = config.map;
@@ -115,7 +114,7 @@ function battleMapOf(config: ZCMatchConfig, battle: ZCBattleStart | null | undef
         const item = getZCNeutralResourceCatalog().items.get(point.resourceId);
         if (!item || item.groupId !== point.groupId) throw new Error(`后端资源点配置不匹配：${point.groupId}/${point.resourceId}`);
         occupied.add(hexId);
-        // 协议冻结点位和资源抽签，巡逻范围沿用同坐标、同组合的已校验地图元数据。
+
         const patrolCells = map.resourcePoints?.find(local => local.row === point.row && local.column === point.column
             && local.groupId === point.groupId)?.patrolCells;
         return { row: point.row, column: point.column, groupId: point.groupId, section: sections?.[hexId] ?? 0,
@@ -146,11 +145,10 @@ function battleMapOf(config: ZCMatchConfig, battle: ZCBattleStart | null | undef
 function validBattleBuildingHp(buildingHp: number | undefined, cardId: string): number | undefined {
     if (buildingHp === undefined) return undefined;
     if (Number.isFinite(buildingHp) && buildingHp > 0) return buildingHp;
-    console.warn('[ZCClientCombatConfig] 服务端建筑血量非法，已回落本地卡表', cardId, buildingHp);
+    if (ZCDC_LOG_WARNINGS) console.warn('[ZCClientCombatConfig] 服务端建筑血量非法，已回落本地卡表', cardId, buildingHp);
     return undefined;
 }
 
-/** 后端英雄阵容只替换英雄卡；无 unitId 的金矿、塔等系统卡保留在卡池。*/
 function buildBattleDeck(
     source: readonly ZCDeckCard[],
     heroes: readonly ZCBattleHero[],
@@ -174,7 +172,7 @@ function buildBattleDeck(
             ?? (heroAttr?.rates ? monsterCards.find((entry) => entry.unitId === unitId) : undefined);
         if (card) {
             const buildingHp = validBattleBuildingHp(heroAttr?.attributes.buildingHp, card.id);
-            // 回包覆盖基础耐久，品级加成由独立的卡表字段决定。
+
             selected.push(buildingHp === undefined ? card : { ...card, baseHp: buildingHp });
         }
     }
@@ -248,7 +246,7 @@ function clientHeroesForOwner(
     usesServerRoster: boolean,
     captainHeroId?: number,
 ): readonly ZCBattleHero[] {
-    // 已有服务端席位时，空 heroInfos 也是权威阵容，不能补成本地默认英雄；主角 1001 独立控制，不占 8 张英雄卡名额。
+
     if (unit) {
         const raw = unit.heroes ?? unit.heroIds.map((heroId) => ({ heroId, level: 1 }));
         const filtered = captainHeroId === undefined ? raw : raw.filter((hero) => hero.heroId !== captainHeroId);
@@ -278,10 +276,6 @@ function defaultHeroes(config: ZCMatchConfig, owner: ZCOwner): ZCBattleHero[] {
     return defaultHeroIds(config, owner).map((heroId) => ({ heroId, level: 1 }));
 }
 
-/**
- * 将开始战斗回包中的多方单元映射到本地四个 owner。玩家优先按 roleId 识别；
- * 未命中时退回 campId 最小者。只有无服务端对局的本地模式使用默认卡组，空阵容与缺席位均不补英雄。
-*/
 export function clientHeroIdsByOwner(
     config: ZCMatchConfig,
     battle: ZCBattleStart | null | undefined,
@@ -295,13 +289,6 @@ export function clientHeroIdsByOwner(
     );
 }
 
-/**
- * 卡牌等级 → 成长表选取项。
- *
- * `pvpUnitGrowth` 从 1 级起（1 级全 0，等于卡牌基础值），卡牌等级从 0 起，所以 0 级按 1 级取。
- * 表里没有该等级时不传 level，行为与引入等级成长之前一致；这里必须判空，不能交给
- * `compileGrowthLoadout` 抛错：那里的异常会被记成 skipped，把技能和星级一起丢掉。
-*/
 function growthSelectionOf(
     catalogs: ZCModifierCatalogs,
     generalId: number,
@@ -312,12 +299,6 @@ function growthSelectionOf(
     return row?.enabled ? { level: lv } : {};
 }
 
-/**
- * 服务端只下增量、不下绝对值时，阵营倍率仍会乘在最终值上。
- *
- * `resolveZCUnitDefinition` 只在有 server `override` 时跳过等级倍率，只下发 `attack.addRate`
- * 时两段增减益会叠乘（0.8 × 0.8 = 0.64）。客户端照算，但留一条日志方便排查面板对不上的问题。
- */
 function warnServerRateOverlap(
     owner: ZCOwner,
     generalId: number,
@@ -329,8 +310,10 @@ function warnServerRateOverlap(
         const key = modifier.statId === 'attack' ? ZC_BATTLE_RATE_KEYS.attack : ZC_BATTLE_RATE_KEYS.hp;
         const rate = battleBuffRatio(unit.buffs, key);
         if (rate === null || rate === 1) continue;
-        console.warn('[ZCClientCombatConfig] 服务端增量与阵营倍率同时生效，将叠乘',
-            owner, generalId, modifier.statId, modifier.operation, modifier.value, key, rate);
+        if (ZCDC_LOG_WARNINGS) {
+            console.warn('[ZCClientCombatConfig] 服务端增量与阵营倍率同时生效，将叠乘',
+                owner, generalId, modifier.statId, modifier.operation, modifier.value, key, rate);
+        }
     }
 }
 
@@ -348,32 +331,29 @@ function compileOwnerLoadouts(
 ): readonly ZCCompiledModifierLoadout[] {
     const catalogs = getZCModifierCatalogs();
     const loadouts: ZCCompiledModifierLoadout[] = [];
-    // 服务端给了阵容外的英雄属性不会被消费，留一条日志，避免误判成数值没生效。
+
     const knownHeroIds = new Set(heroes.map((hero) => hero.heroId));
     knownHeroIds.add(ZC_BATTLE_BUILDING_IDS.mine);
     knownHeroIds.add(ZC_BATTLE_BUILDING_IDS.hq);
     if (captainHeroId !== undefined) knownHeroIds.add(captainHeroId);
     const orphans = (unit?.heroAttrs ?? []).filter((entry) => !knownHeroIds.has(entry.heroId)
         && !(entry.rates && (defenceUnitIds.has(entry.heroId) || unitRates?.[String(entry.heroId)])));
-    if (orphans.length) {
+    if (orphans.length && ZCDC_LOG_WARNINGS) {
         console.warn('[ZCClientCombatConfig] 服务端下发了阵容外的英雄属性，已忽略',
             owner, orphans.map((entry) => entry.heroId));
     }
     for (const hero of heroes) {
         const generalId = hero.heroId;
-        // 星级表已弃用，`hasGeneral` 只当「是不是老卡」的兜底判据，不再往构筑里塞 `generalStar`。
+
         const hasGeneral = catalogs.generalStars.has(`${generalId}:1`);
         const heroAttrs = unit && unit.heroAttrs ? unit.heroAttrs.find((entry) => entry.heroId === generalId) : undefined;
         const serverAttributes = heroAttrs ? heroAttrs.attributes : undefined;
         const serverModifiers = heroAttrs ? heroAttrs.modifiers : undefined;
-        // 不能用 `serverAttributes` 的真假判：只下发增量属性时它是 `{}`，truthy 会绕过下面的兜底。
-        // 也不能按「有任何键」判：`buildingHp` 只喂 `buildBattleDeck`，带进编译器只会产出空 loadout。
+
         const hasServerAbsolute = serverAttributes ? (serverAttributes.attack !== undefined || serverAttributes.maxHp !== undefined) : false;
         const hasServerAttrs = hasServerAbsolute || (serverModifiers ? serverModifiers.length > 0 : false);
         if (serverModifiers && serverModifiers.length > 0 && !hasServerAbsolute) warnServerRateOverlap(owner, generalId, unit, serverModifiers);
-        // 技能计划与星级是两件事：`pvpSkillPlan.unlockHeroLevel` 比的是兵种等级
-        // （`hero.level`），与 `generalStar` 有没有行无关。把 `heroLevel` 写进 `hasGeneral` 分支
-        // 会让没有星级行的卡整份技能计划编不出来，战场上表现为技能一个都不放。
+
         const skillPlanLevel = hero.level;
         const hasSkillPlan = selectZCSkillPlans(String(generalId), skillPlanLevel, catalogs).length > 0;
         if (!hasGeneral && !hasServerAttrs && !hasSkillPlan) continue;
@@ -381,10 +361,9 @@ function compileOwnerLoadouts(
             const compiled = compileZCCombatBuild(Object.assign({
                 unitId: String(generalId),
             }, growthSelectionOf(catalogs, generalId, hero.level), {
-                // 必须无条件传：`compileZCCombatBuild` 只在 `heroLevel != null` 时编技能计划。
+
                 heroLevel: skillPlanLevel,
-                // 星级表已弃用，不再传 `generalStar`；老卡少掉的固定攻击已折算进
-                // `pvpUnitGrowth.attackFlat`，见 `tools/config/patch_general_star_removal_growth.js`。
+
                 serverAttributes,
                 serverModifiers,
             }), config.units, catalogs);
@@ -414,10 +393,10 @@ function compileOwnerLoadouts(
         }
     }
     if (unit?.modifyIds?.length) {
-        const { wallModifierIds, towerSkillModifierIds } = ZC_RUNTIME_CONFIG.snapshot;
-        //  协议字段叫「宝石修改器」，实际会混入塔防技能与主公技；这两类不属于阵营宝石，不能按宝石属性编译。
+        const { wallModifierIds, towerSkillModifierIds, bondModifierIds } = ZC_RUNTIME_CONFIG.snapshot;
+
         const campModifierIds = unit.modifyIds.filter(id => (
-            !wallModifierIds?.has(id) && !towerSkillModifierIds?.has(id)
+            !wallModifierIds?.has(id) && !towerSkillModifierIds?.has(id) && !bondModifierIds?.has(id)
         ));
         const targetUnitIds = new Set(heroes.map((hero) => String(hero.heroId)));
         loadouts.push(...compileZCCampGemLoadouts(campModifierIds, targetUnitIds, config.units, catalogs));
@@ -451,7 +430,7 @@ function unitRatesOf(
     for (const [monsterId, targets] of defenceUnitIds) {
         const mapped = attrs.get(monsterId);
         for (const target of targets) {
-            // 显式下发的运行时 ID 优先，仍保留原始怪物 ID 提供的其余倍率。
+
             const direct = attrs.get(Number(target));
             if (mapped || direct) rates[target] = { ...rates[target], ...mapped, ...direct };
         }
@@ -524,13 +503,12 @@ function compileOwnerWallSkills(unit: ZCBattleUnit | undefined, heroes: readonly
         burstDamage = Math.round(lineupAttackTotal(inputs, parseGrowthRows(growthRows)) * burstPct / 100);
     }
     const radius = runtime.legacySkillEffects?.attributes['死亡爆炸范围'];
-    // skillAttr 的爆炸范围每 130 单位对应一格。
+
     const burstRadius = typeof radius === 'number' ? Math.max(1, Math.floor(radius / 130)) : 1;
     return { hpPct, damageReductionPct: Math.min(100, damageReductionPct), burstDamage, burstRadius,
         reflectChancePct: Math.min(100, reflectChancePct), reflectDamagePct };
 }
 
-/** 开局构筑入口：后端阵容收敛为本局英雄卡池并编译修改器，编失败的武将记为 skipped，不影响整局战斗。*/
 export function buildZCClientCombatConfig(
     source: ZCMatchConfig,
     battle: ZCBattleStart | null | undefined,
@@ -560,7 +538,7 @@ export function buildZCClientCombatConfig(
         const heroes = roster[owner] ?? [];
         const unit = rosterContext.unitsByOwner[owner];
         const waveUnits = owner === ZCOwner.Enemy ? defenceUnitIds : noDefenceUnits;
-        // 服务端对局按席位以 heroInfos 是否下发 1001 决定是否出主角；无 1001 时不产主角也不吃主角属性与皮肤。
+
         const captainAllowed = captainSpawnSeconds > 0
             && (!rosterContext.usesServerRoster || battleUnitHasCaptain(unit, captainHeroId));
         if (rosterContext.usesServerRoster) {
@@ -605,8 +583,7 @@ export function buildZCClientCombatConfig(
         const mineHp = validBattleBuildingHp(unit?.heroAttrs?.find(entry => entry.heroId === ZC_BATTLE_BUILDING_IDS.mine)?.attributes.buildingHp, mineId);
         const sourceDeck = config.ownerDecks?.[owner] ?? (owner === ZCOwner.Player ? config.playerDeck : config.enemyDeck);
         const monsterCards = owner === ZCOwner.Player || config.pveDefence ? [] : ZC_RUNTIME_CONFIG.snapshot.monsterCards ?? [];
-        // 塔防关（`npcDeckFromTeam`）：敌方抽卡池是本地 `npcTeam.npcCard` 的投影，服务端回包里
-        // NPC 席位没有 heroIds，走 `buildBattleDeck` 会把英雄卡全滤掉、只剩系统卡。只对非玩家席位放行。
+
         const keepConfiguredDeck = config.npcDeckFromTeam === true && owner !== ZCOwner.Player;
         const deck = rosterContext.usesServerRoster && !keepConfiguredDeck
             ? buildBattleDeck(sourceDeck, roster[owner] ?? [], unit, monsterCards)
@@ -627,11 +604,7 @@ export function buildZCClientCombatConfig(
             || !(unit.artifactLevel > 0) || !config.rules.carriedArtifacts?.[unit.artifactId]) continue;
         aiArtifactIds[owner] = unit.artifactId;
     }
-    // 本方神器**不**并进 `aiArtifactIds`：那张表是「AI 自动施放队列」的输入，`ZCGameModel.aiArtifactFor`
-    // 显式把 Player 排除在外；塞进去只会被模型当敌方处理。解锁条件由后端处理，客户端只看服务端本方
-    // 席位是否下发了有效的 `artifactId`（> 0），供战斗建屏判 HUD 显隐。
-    // 没有服务端席位数据（`usesServerRoster=false`）时保留原值（通常是 `undefined`）—— 不能直接写 0，
-    // 那会把单机/自选局的神器按钮一起关掉。
+
     const playerUnit = rosterContext.unitsByOwner[ZCOwner.Player];
     const playerArtifactId = rosterContext.usesServerRoster
         ? (playerUnit && playerUnit.artifactId > 0 ? playerUnit.artifactId : 0)

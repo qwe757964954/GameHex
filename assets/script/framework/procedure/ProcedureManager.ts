@@ -325,8 +325,8 @@ export class ProcedureManager extends Component {
     /** 每帧驱动当前流程，并顺带驱动框架的 `UpdateBeat`。 */
     update(dt: number): void {
         //  `UpdateBeat` 在本工程原本**没有任何调用方**：老客户端由引擎主循环调
-        // `window.frameworkUpdate`（见 `framework/moduleMainframework.ts`），而那个函数
-        // 在 Demo3.8 里没人调；`DemoMain` 虽然调了 `UpdateBeat.loop(dt)`，但它没挂进任何场景。
+        // `window.frameworkUpdate`（对应旧框架入口，Demo3.8 已移除），而 Demo3.8 里没人调；
+        // `DemoMain` 虽然调了 `UpdateBeat.loop(dt)`，但它没挂进任何场景。
         //
         // 后果不是「少几个帧回调」这么轻 —— 网络层的发送泵就是挂在它上面的：
         // `NetSocket.sendData()` 是 `while (true) { …; await FW.Task.delay(1) }`，

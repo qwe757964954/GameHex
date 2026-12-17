@@ -170,8 +170,8 @@ function clampView() {
   const viewHeight = height / zoom;
   const marginX = width * 0.25;
   const marginY = height * 0.25;
-  viewX = Math.max(-marginX, Math.min(width - viewWidth + marginX, viewX));
-  viewY = Math.max(-marginY, Math.min(height - viewHeight + marginY, viewY));
+  viewX = viewWidth > width + 2 * marginX ? (width - viewWidth) / 2 : Math.max(-marginX, Math.min(width - viewWidth + marginX, viewX));
+  viewY = viewHeight > height + 2 * marginY ? (height - viewHeight) / 2 : Math.max(-marginY, Math.min(height - viewHeight + marginY, viewY));
 }
 
 function applyView() {
@@ -180,6 +180,7 @@ function applyView() {
   const box = `${viewX.toFixed(2)} ${viewY.toFixed(2)} ${(width / zoom).toFixed(2)} ${(height / zoom).toFixed(2)}`;
   const svg = $('map');
   if (svg.getAttribute('viewBox') !== box) {
+    hideCellInfo();
     svg.setAttribute('viewBox', box);
     invalidateCtm();   // viewBox 变了 ⇒ CTM 也变
   }
@@ -458,6 +459,7 @@ function ensureGrid(rows, columns) {
 }
 
 function render() {
+  hideCellInfo();
   const rows = Number(map.rows), columns = Number(map.columns);
   const svg = $('map');
   const warningMarkers = pendingWarningMarkers;
@@ -1113,8 +1115,33 @@ async function publish() {
 }
 function message(text) { $('message').textContent = text; }
 
+function showCellInfo(event) {
+  const path = event.target.closest('.cell');
+  const info = $('cellInfo');
+  info.hidden = !path || !!drag || !!viewportDrag;
+  if (info.hidden) return;
+  const id = Number(path.dataset.cellId);
+  const site = siteAtCell(id);
+  const parts = ['格 ' + id];
+  if (id === map.startCellId) parts.push('初始格');
+  if (site) {
+    parts.push(site.id);
+    if (site.battleId) parts.push('战斗 ' + site.battleId);
+    if (site.configId) parts.push('配置 ' + site.configId);
+    if (site.rewardId) parts.push('奖励 ' + site.rewardId);
+  }
+  if (path.classList.contains('candidate')) parts.push('随机候选');
+  if (path.classList.contains('decor')) parts.push('背景装饰');
+  info.textContent = parts.join(' · ');
+}
+
+function hideCellInfo() {
+  $('cellInfo').hidden = true;
+}
+
 function beginDrag(event) {
   invalidateGeometry();   // 上一次交互之后视口/滚动可能变了，重建坐标缓存
+  hideCellInfo();
   if (event.button === 1) {
     viewportDrag = { x: event.clientX, y: event.clientY, viewX, viewY, pointerId: event.pointerId };
     $('map').setPointerCapture?.(event.pointerId);
@@ -1197,6 +1224,8 @@ function endDrag() {
   viewportDrag = null;
   $('map').parentElement.classList.remove('dragging');
 }
+$('map').addEventListener('pointerover', showCellInfo);
+$('map').addEventListener('pointerleave', hideCellInfo);
 $('map').addEventListener('pointerdown', beginDrag);
 $('map').addEventListener('pointermove', continueDrag);
 $('map').addEventListener('pointerup', endDrag);
@@ -1325,6 +1354,7 @@ $('showLinks').addEventListener('change', applyLinkVisibility);
 window.addEventListener('pointerup', endDrag);
 // 几何缓存失效：窗口尺寸变化 / 任意容器滚动都会让「屏幕↔SVG 用户坐标」的映射失效
 window.addEventListener('resize', invalidateGeometry);
+new ResizeObserver(invalidateGeometry).observe($('map'));
 window.addEventListener('scroll', invalidateGeometry, true);
 $('undo').addEventListener('click', () => { if (!history.length) return; future.push(snapshot()); restore(history.pop()); setDirty(true); });
 $('redo').addEventListener('click', () => { if (!future.length) return; history.push(snapshot()); restore(future.pop()); setDirty(true); });

@@ -41,19 +41,24 @@ function line(id: number, content: string, optionKey = '', replyId = 0): GuideDi
     return { id, group: 'D99', order: id % 100, speaker: optionKey ? '冒险家' : '卡牌系统', content, optionKey, replyId };
 }
 
-test('真表 D01：系统一句 + 一屏两选，两条反馈不进主序列', () => {
-    const beats = buildGuideDialogScript(GROUPS.get('D01') ?? []);
-    assert.equal(beats.length, 2, 'D01 只有两拍：系统开场 + 一屏选项');
-    assert.equal(beats[0].kind, 'line');
-    assert.equal(beats[0].kind === 'line' && beats[0].line.id, 101);
-    assert.equal(beats[1].kind, 'choice');
-    if (beats[1].kind !== 'choice') return;
-    assert.deepEqual(beats[1].options.map(option => option.key), ['a', 'b']);
-    assert.deepEqual(beats[1].options.map(option => option.line.id), [102, 103]);
+test('真表 D02：一屏两选起手，两条反馈不进主序列', () => {
+    // 2026-12-14 按 v02 重排：分支对话从旧 `D01` 挪到 `D02`（世界观开场那句系统播报进 `D01`）。
+    const beats = buildGuideDialogScript(GROUPS.get('D02') ?? []);
+    assert.equal(beats.length, 1, 'D02 只有一拍：一屏两选（v02 把选项前面那句开场删了）');
+    assert.equal(beats[0].kind, 'choice');
+    if (beats[0].kind !== 'choice') return;
+    assert.deepEqual(beats[0].options.map(option => option.key), ['a', 'b']);
+    assert.deepEqual(beats[0].options.map(option => option.line.id), [201, 202]);
     // 两条反馈各自挂在自己的选项上，且都没出现在主序列里。
-    assert.deepEqual(beats[1].options.map(option => option.reply?.id), [104, 105]);
+    assert.deepEqual(beats[0].options.map(option => option.reply?.id), [203, 204]);
     const ids = beats.flatMap(beat => beat.kind === 'line' ? [beat.line.id] : beat.options.map(option => option.line.id));
-    assert.deepEqual(ids, [101, 102, 103], '104/105 是反馈，不该被当普通台词播出来');
+    assert.deepEqual(ids, [201, 202], '203/204 是反馈，不该被当普通台词播出来');
+});
+
+test('真表 D01：世界观开场是纯线性三句，一句一拍', () => {
+    const beats = buildGuideDialogScript(GROUPS.get('D01') ?? []);
+    assert.deepEqual(beats.map(beat => beat.kind), ['line', 'line', 'line']);
+    assert.deepEqual(beats.map(beat => beat.kind === 'line' && beat.line.id), [101, 102, 103]);
 });
 
 test('真表 D05：同样一屏两选，反馈各自独立', () => {
@@ -64,28 +69,30 @@ test('真表 D05：同样一屏两选，反馈各自独立', () => {
     assert.deepEqual(beats[1].options.map(option => option.reply?.id), [504, 505]);
 });
 
-test('真表 D14（巡逻宝箱救援）：一屏两问，回答各自挂，选完汇合到升级说明', () => {
-    const beats = buildGuideDialogScript(GROUPS.get('D14') ?? []);
+test('真表 D19（巡逻宝箱救援）：一屏两问，回答各自挂，选完汇合到守箱怪物', () => {
+    const beats = buildGuideDialogScript(GROUPS.get('D19') ?? []);
     assert.deepEqual(beats.map(beat => beat.kind), ['line', 'choice', 'line', 'line']);
     if (beats[1].kind !== 'choice') return;
     // 两个追问是玩家二选一，不是依次追问。
     assert.deepEqual(beats[1].options.map(option => option.key), ['a', 'b']);
-    assert.deepEqual(beats[1].options.map(option => option.line.id), [1402, 1403]);
-    assert.deepEqual(beats[1].options.map(option => option.reply?.id), [1404, 1405]);
+    assert.deepEqual(beats[1].options.map(option => option.line.id), [1902, 1903]);
+    assert.deepEqual(beats[1].options.map(option => option.reply?.id), [1904, 1905]);
     // 两句回答都是反馈，不许先于玩家选择播出来（主序列里只剩开场 + 两个选项 + 后两句）。
     const ids = beats.flatMap(beat => beat.kind === 'line' ? [beat.line.id] : beat.options.map(option => option.line.id));
-    assert.deepEqual(ids, [1401, 1402, 1403, 1406, 1407]);
-    // 选完任一分支，点一下继续 ⇒ 汇合到 1406（理由：`index` 停在选项这一拍，下一拍就是它）。
-    assert.equal(beats[2].kind === 'line' && beats[2].line.id, 1406);
-    // 最后两句各带逐句焦点，分别挖孔奖励区与守护怪。
-    assert.equal(beats[2].kind === 'line' && beats[2].line.focusNode, 'ChestPanel/Rewards');
-    assert.equal(beats[3].kind === 'line' && beats[3].line.focusNode, 'ChestPanel/Guards');
+    assert.deepEqual(ids, [1901, 1902, 1903, 1906, 1907]);
+    // 选完任一分支，点一下继续 ⇒ 汇合到 1906（理由：`index` 停在选项这一拍，下一拍就是它）。
+    assert.equal(beats[2].kind === 'line' && beats[2].line.id, 1906);
+    // 只有「击败守箱怪物」那句挪进宝箱面板挖孔（旧 D14 的奖励栏那句随 v02 重写退役）；
+    // 收尾的号召句不挖孔，沿用步骤焦点。
+    assert.equal(beats[2].kind === 'line' && beats[2].line.focusNode, 'ChestPanel/Guards');
+    assert.equal(beats[3].kind === 'line' && beats[3].line.focusNode, '');
 });
 
 test('真表：没有选项的组仍是纯线性，一句一拍', () => {
-    const beats = buildGuideDialogScript(GROUPS.get('D13') ?? []);
-    assert.deepEqual(beats.map(beat => beat.kind), ['line', 'line']);
-    assert.deepEqual(beats.map(beat => beat.kind === 'line' && beat.line.id), [1301, 1302]);
+    // 旧 `D13`（点任务入口）随 `7-1` 一起删了，换成救出艾莉丝那组 `D20`（3 句，无分支）。
+    const beats = buildGuideDialogScript(GROUPS.get('D20') ?? []);
+    assert.deepEqual(beats.map(beat => beat.kind), ['line', 'line', 'line']);
+    assert.deepEqual(beats.map(beat => beat.kind === 'line' && beat.line.id), [2001, 2002, 2003]);
 });
 
 test('选项块之后的句子照样接在后面（反馈播完不会把后文吞掉）', () => {
@@ -133,7 +140,7 @@ test('选项按钮纵向叠放：第一颗在最上面，最下面那颗离对�
 });
 
 test('按钮底图用现有主按钮做九宫格（Sliced），并把选项层排在 Blocker 之上', () => {
-    assert.equal(GUIDE_OPTION_BUTTON_FRAME, 'image/login/login_primary');
+    assert.equal(GUIDE_OPTION_BUTTON_FRAME, 'image/common/ui/button/btn_primary_yellow');
     const view = readFileSync('assets/script/app/guide/ui/GuideDialogView.ts', 'utf8');
     assert.match(view, /sprite\.type = Sprite\.Type\.SLICED;/, '九宫格拉伸，别把圆角一起拉长');
     assert.match(view, /sprite\.sizeMode = Sprite\.SizeMode\.CUSTOM;/, '尺寸由我们给，图不按原尺寸');

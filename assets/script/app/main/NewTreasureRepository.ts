@@ -85,6 +85,10 @@ export class NewTreasureRepository {
     private changeListener: ChestChangeListener | null = null;
     private isListening = false;
     private isLoading = false;
+    /** 本次登录会话内已成功拉取过列表（后续变化由广播与写回包维护）。 */
+    private hasLoaded = false;
+    /** 断线重连或外部标脏后需要重新向服务端对齐一次。 */
+    private stale = false;
 
     get slots(): readonly IChestSlotData[] {
         const nowSeconds = Math.floor(Date.now() / 1000);
@@ -199,6 +203,23 @@ export class NewTreasureRepository {
         return out;
     }
 
+    /**
+     * 会话级复用加载：已拉取过且未标脏时直接用内存快照通知视图，避免重复请求列表与读表；
+     * 断线重连后经 `markStale()` 或 `force = true` 重新向服务端对齐。
+     */
+    loadCached(caller: object, onChange: ChestChangeListener, force = false): Promise<NetRequestStatus> {
+        this.changeListener = onChange;
+        if (!this.isListening) {
+            GameNet.instance.addEvent(TREASURE_BROADCAST, this.eventCaller, this.onBroadcast);
+            this.isListening = true;
+        }
+        if (this.hasLoaded && !this.stale && !force) {
+            this.render();
+            return Promise.resolve(NetRequestStatus.Ok);
+        }
+        return this.load(caller, onChange);
+    }
+
     async load(caller: object, onChange: ChestChangeListener): Promise<NetRequestStatus> {
         this.changeListener = onChange;
         if (!this.isListening) {
@@ -215,13 +236,36 @@ export class NewTreasureRepository {
                     received.value = true;
                 }), { timeoutMs: READ_TIMEOUT_MS, tag: 'NewTreasure' });
             if (status !== NetRequestStatus.Ok) return status;
-            return received.value ? NetRequestStatus.Ok : NetRequestStatus.Failed;
+            if (!received.value) return NetRequestStatus.Failed;
+            this.hasLoaded = true;
+            this.stale = false;
+            return NetRequestStatus.Ok;
         } catch (error) {
             console.warn('[NewTreasure] 加载宝箱队列失败', error);
             return NetRequestStatus.Failed;
         } finally {
             this.isLoading = false;
         }
+    }
+
+    /** 仅解绑当前页面的变化回调，保留会话内缓存与服务端推送监听。 */
+    detach(listener?: ChestChangeListener): void {
+        if (!listener || this.changeListener === listener) this.changeListener = null;
+    }
+
+    /** 断线重连后标脏：下次进入主城或当前页刷新时再对齐服务端列表。 */
+    markStale(): void {
+        this.stale = true;
+    }
+
+    /** 登出 / 切号复位账号级缓存与广播监听；不可变配置表映射保留复用。 */
+    resetSession(): void {
+        this.dispose();
+        this.infos.clear();
+        this.pendingActions.clear();
+        this.isLoading = false;
+        this.hasLoaded = false;
+        this.stale = false;
     }
 
     async activate(index: number): Promise<Result> {

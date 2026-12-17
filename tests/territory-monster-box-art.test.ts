@@ -65,6 +65,10 @@ interface IPatrolRenderOptions {
     readonly passed?: boolean;
     readonly patrolId?: number | null;
     readonly art?: Record<string, unknown>;
+    /** 这一格是否已花银币激活（缺省 true = 老用例的「已解锁」场景）。 */
+    readonly opened?: boolean;
+    /** 预告披露的格（`previewCells`）：2026-12-14 第 207 批的「提前立模型」判据。 */
+    readonly previewCells?: readonly number[];
 }
 
 /** 跑一次真实 `stationRenderOf`（站点状态由发布帧投影算出，不手写）。 */
@@ -97,8 +101,9 @@ function renderPatrol(options: IPatrolRenderOptions = {}): Record<string, unknow
         pendingFixedResourceCells: [],
         monsterBoxes: options.lv === undefined ? [] : [{ cellId, lv: options.lv }],
         patrolPassedCells: options.passed ? new Set([cellId]) : new Set<number>(),
+        previewCells: options.previewCells,
         progress: {
-            isCellUnlocked: () => true,
+            isCellUnlocked: () => options.opened !== false,
             isOwned: () => options.passed === true,
             isAreaPassed: () => false,
             isDisabled: () => false,
@@ -133,6 +138,24 @@ test('★★兄弟格不画宝箱；缺图 / 老夹具不传表都不阻断', ()
     assert.equal(renderPatrol({ lv: 3, art: partial }).icon, null, '这一档没图 ⇒ 不画');
     assert.equal(renderPatrol({ lv: 1, art: partial }).icon, 'closed-L1', '有图的档位照画');
     assert.equal(renderPatrol({ lv: 3, art: {} }).icon, null, '老夹具不传这两张表 ⇒ 退回「不画宝箱」');
+});
+
+test('★★预告披露期（未解锁）就立真模型：同图同倍率，兄弟格与「没披露」照旧不画', () => {
+    // 用户 2026-12-14：*「1001 巡逻野怪宝箱预告优化，提前披露出 宝箱 icon 和救救我的对话气泡」*。
+    // 此前披露期只有 `TerritoryGhostLayer` 那层 35% 的影子（走 build 表的 `stationIconOf`），
+    // 站点本身 `icon: null` ⇒ 读不出「这是野怪宝箱」。
+    assert.equal(renderPatrol({ lv: 2, opened: false, previewCells: [401] }).icon, 'closed-L2',
+        '已披露 + 还没花银币 ⇒ 真模型立起来');
+    assert.equal(renderPatrol({ lv: 2, opened: false, previewCells: [401] }).iconScale,
+        TERRITORY_MONSTER_BOX_ART_SCALE, '体量与解锁后同一档（切到实心那拍不许跳大小）');
+    assert.equal(renderPatrol({ lv: 2, opened: false }).icon, null,
+        '不在预告集合里 ⇒ 未解锁时照旧不画（老章节观感一个字都不变）');
+    assert.equal(renderPatrol({ lv: 2, opened: false, previewCells: [402] }).icon, null,
+        '披露的是别的格，不算这一格');
+    assert.equal(renderPatrol({ lv: 2, opened: false, previewCells: [401], patrolId: null }).icon, null,
+        '兄弟格（无 `patrolId`）即便披露也不立箱子 —— 否则一片会长出一排');
+    assert.equal(renderPatrol({ lv: 2, opened: false, previewCells: [401], passed: true }).icon, null,
+        '通过后整张撤掉（与解锁后同一条判据）');
 });
 
 test('★结构守卫：弹窗与地图共用同一套图，弹窗不再读 image/main/chest', () => {

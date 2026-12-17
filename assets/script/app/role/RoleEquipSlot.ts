@@ -2,6 +2,7 @@ import { _decorator, Button, CCInteger, Component, Label, Node, Sprite, SpriteFr
 import { EventMgr } from '../../framework/event/EventMgr';
 import { RedDot } from '../common/RedDot';
 import { RoleEvent, RoleIntent } from './RoleEvents';
+import { ROLE_EQUIP_ICON_SCALE, roleEquipIconScale } from './RoleTypes';
 
 const { ccclass, property } = _decorator;
 
@@ -39,6 +40,10 @@ export class RoleEquipSlot extends Component {
     private emptyGemFrame: SpriteFrame = null!;
 
     protected onLoad(): void {
+        // 图标统一缩放（§199）：prefab 上已写 0.9，这里再兜一次 —— 6 个 `Icon` 是手工摆的，
+        // 漏改一格就会「同一页里有的图大有的图小」，而这类差异肉眼很难逐格核对。
+        // 单张图的视觉缩放覆盖（§225）在 render 里按 iconKey 写。
+        this.iconSprite.node.setScale(ROLE_EQUIP_ICON_SCALE, ROLE_EQUIP_ICON_SCALE, 1);
         this.goodsButton.node.on(Button.EventType.CLICK, this.onEquipClick, this);
         for (const button of this.gemButtons) {
             button.node.on(Button.EventType.CLICK, this.onGemClick, this);
@@ -74,8 +79,12 @@ export class RoleEquipSlot extends Component {
      * @param icon     装备图标（`null` = 图没导进工程 ⇒ 只隐藏图标，**品质框照显示**）
      * @param level    装备等级（`CmdEquip.level`；`0` = 不显示）
      * @param hasEquip 该部位是否穿着装备（`false` = 空位，只留槽底）
+     * @param iconKey  装备图标键（`equip.icon`；决定单张图的视觉缩放覆盖，§225）
      */
-    render(frame: SpriteFrame | null, icon: SpriteFrame | null, level: number, hasEquip: boolean): void {
+    render(frame: SpriteFrame | null, icon: SpriteFrame | null, level: number, hasEquip: boolean, iconKey = ''): void {
+        const iconScale = roleEquipIconScale(iconKey);
+        this.iconSprite.node.setScale(iconScale, iconScale, 1);
+
         this.frameSprite.spriteFrame = frame;
         this.frameSprite.node.active = hasEquip;
 

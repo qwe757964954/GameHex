@@ -137,6 +137,8 @@ test('E5 显式空值处理：iconFrame 为 null 时必须隐藏节点，不能�
     const source = readFileSync(join(ROOT, REWARD_VIEW), 'utf8');
     assert.match(source, /this\.icon\.node\.active = iconFrame !== null/,
         '这条是「null 不渲染」在视图层的显式表达，删掉就退化成空白格');
-    const asyncReturns = (source.match(/currentResId !== resId\) return;/g) || []).length;
+    const asyncReturns = (source.match(/currentResId !== resId/g) || []).length;
     assert.equal(asyncReturns, 2, '加载前 / 加载后各要判一次复用，否则异步恢复会贴到别的格子上');
+    assert.match(source, /currentQuality !== qualityOverride/,
+        '同 resId 复用为不同品质时旧请求也不得回写');
 });

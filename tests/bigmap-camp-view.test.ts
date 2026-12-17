@@ -16,6 +16,7 @@ import * as bigMapViewState from '../assets/script/app/bigmap/application/BigMap
 import * as bigMapTerritoryColor from '../assets/script/app/bigmap/model/BigMapTerritoryColor';
 import * as artifactPaths from '../assets/script/app/ArtPaths';
 import { createControllerResources } from './helpers/controller-context';
+import * as pageContent from '../assets/script/app/bigmap/view/BigMapPageContent';
 import { sendGameRequest } from '../assets/script/app/net/RequestGuard';
 
 function loadModule(path: string, require: (name: string) => unknown, globals: object = {}) {
@@ -35,9 +36,14 @@ test('玩家详情展示全部身份字段及头像，循环索引不越界，�
         if (name.endsWith('/BigMapCampMove')) return BigMapCampMove;
         if (name.endsWith('/BigMapTypes')) return bigMapTypes;
         if (name.endsWith('/BigMapViewState')) return bigMapViewState;
+        if (name.endsWith('/BigMapPageContent')) return pageContent;
         return {};
     });
-    interface IContent { title: string; body: string; icon: unknown; primary: { enabled: boolean }; secondary: { enabled: boolean } }
+    interface IContent {
+        title: string; body: string; icon: unknown;
+        primary: { text: string; enabled: boolean }; secondary: { enabled: boolean };
+        attack: { enabled: boolean; roleId: string } | null;
+    }
     interface IPage {
         mode: string; selectedCityId: number; baseActionPending: boolean;
         rolePortraits: Map<string, unknown>;
@@ -70,6 +76,18 @@ test('玩家详情展示全部身份字段及头像，循环索引不越界，�
     page.refreshInfoContent(data);
     assert.ok(content.body.includes('乙'));
     assert.equal(content.icon, null, '下一位无头像时不能留上一个玩家头像');
+    assert.equal(content.attack.roleId, '2');
+    assert.equal(content.attack.enabled, true);
+    page.refreshInfoContent({ ...data, ui: { ...data.ui, confirmingPlayerAttack: true, campRoleId: '2' } });
+    assert.equal(content.primary.text, BigMapCampRoleInfo.BIGMAP_CAMP_ROLE_TEXT.confirm);
+    assert.equal(content.attack, null);
+    page.refreshInfoContent({
+        ui: { ...data.ui, confirmingPlayerAttack: true, campRoleIndex: -1, campRoleId: '2' },
+        cities: new Map([[101, { ...city, campRoles: [city.campRoles[0]] }]]),
+    });
+    assert.equal(content.body, BigMapCampRoleInfo.BIGMAP_CAMP_ROLE_TEXT.missing);
+    assert.equal(content.primary.enabled, false);
+    assert.equal(content.icon, null);
     page.baseActionPending = true;
     const confirmation = page.buildInfoPopupContent({ ...data, ui: { pendingCampMoveId: 101, selectedBaseHexId: 0 } });
     assert.ok(confirmation.body.includes('目标格：0'));
@@ -85,6 +103,7 @@ test('玩家头像按ID合并加载（榜首 + 名单全员），资源域释放
         if (name.endsWith('/ArtPaths')) return artifactPaths;
         if (name.endsWith('/BigMapTypes')) return bigMapTypes;
         if (name.endsWith('/BigMapViewState')) return bigMapViewState;
+        if (name.endsWith('/BigMapPageContent')) return pageContent;
         if (name.endsWith('/BigMapCampRoleInfo')) return BigMapCampRoleInfo;
         return {};
     });
@@ -157,16 +176,16 @@ test('真实 GameNet 适配器发送两种请求及 campIds，无连接与发送
 });
 
 function makeWorldView() {
-    const timers = new Map<number, () => void>();
-    let timerId = 0;
     const colors = { campOccupied: { color: 'red' }, campUnoccupied: { color: 'yellow' }, locked: { color: 'gray' } };
     class Color {}
     class Component {
         isValid = true;
         node = { activeInHierarchy: true };
         scheduled: (() => void) | null = null;
+        scheduledDelay = 0;
         schedule(callback: () => void) { this.scheduled = callback; }
-        unschedule() { this.scheduled = null; }
+        scheduleOnce(callback: () => void, delay = 0) { this.scheduled = callback; this.scheduledDelay = delay; }
+        unschedule(callback?: () => void) { if (!callback || this.scheduled === callback) this.scheduled = null; }
     }
     const exports = loadModule('assets/script/app/bigmap/view/BigMapWorldView.ts', (name) => {
         if (name.endsWith('/EventMgr')) return { EventMgr };
@@ -187,9 +206,6 @@ function makeWorldView() {
         if (name.endsWith('/BigMapTerritoryColor')) return bigMapTerritoryColor;
         if (name.endsWith('/BigMapTypes')) return bigMapTypes;
         return {};
-    }, {
-        setTimeout: (callback: () => void) => { const id = ++timerId; timers.set(id, callback); return id; },
-        clearTimeout: (id: number) => timers.delete(id),
     });
     interface IMarker { kind: string; id: number; node: { active: boolean; position: { x: number; y: number }; setPosition(x: number, y: number, z: number): void }; icon: object;
         view: { hitArea: { badgeY: number; badgeHeight: number; iconY?: number; height: number }; setPortrait?(frame: unknown): void } }
@@ -198,12 +214,13 @@ function makeWorldView() {
         art: {
             background?: { originalSize: { width: number; height: number } };
             plates?: ReadonlyMap<string, object | null>;
+            camps?: ReadonlyMap<number, object>;
             monster?: object | null;
         };
         backgroundTransform: { setContentSize(w: number, h: number): void };
         background: { node: { setScale(x: number, y: number, z: number): void; setPosition(x: number, y: number, z: number): void } };
         syncBackground(): void;
-        markerLayer: object; applyMarker: (...args: unknown[]) => void;
+        markerLayer: object; applyMarker: (marker: unknown, data: { plate: unknown }) => void;
         applyCamera(scale: number, x: number, y: number): void; refresh(): void;
         onEnable(): void; onDisable(): void; onDestroy(): void;
     }
@@ -217,8 +234,10 @@ function makeWorldView() {
         { kind: 'city', id: 102, node: { active: true, position: { x: 2000, y: 0 }, setPosition(x: number, y: number) { this.position = { x, y }; } }, icon: {}, view: markerView },
         { kind: 'monster', id: 7, node: { active: true, position: { x: 0, y: 0 }, setPosition(x: number, y: number) { this.position = { x, y }; } }, icon: {}, view: markerView },
     ];
-    return { view, timers, colors, flush: () => {
-        const callbacks = [...timers.values()]; timers.clear(); callbacks.forEach((callback) => callback());
+    return { view, colors, flush: () => {
+        const callback = view.scheduled;
+        view.scheduled = null;
+        if (callback) callback();
     } };
 }
 
@@ -248,7 +267,8 @@ test('相机变化合并查询，只传实际可见据点；停用地图取消�
     h.view.onEnable();
     h.view.applyCamera(1, 0, 0);
     h.view.applyCamera(1, 1, 0);
-    assert.equal(h.timers.size, 1);
+    assert.notEqual(h.view.scheduled, null, '相机变化应合并为一次宿主调度');
+    assert.equal(h.view.scheduledDelay, 0.15);
     h.flush();
     assert.deepEqual(calls, [[101]]);
     h.view.applyCamera(1, -2000, 0);
@@ -256,8 +276,7 @@ test('相机变化合并查询，只传实际可见据点；停用地图取消�
     assert.deepEqual(calls, [[101], [102]]);
     h.view.applyCamera(1, 0, 0);
     h.view.onDisable();
-    assert.equal(h.timers.size, 0);
-    assert.equal(h.view.scheduled, null);
+    assert.equal(h.view.scheduled, null, '停用后取消待执行的刷新');
     EventMgr.instance.offTarget(h.view);
     h.view.onDestroy();
 });
@@ -277,28 +296,32 @@ test('建筑根已离开视口但主城头像仍在屏内时保留标记，完�
     h.view.onDisable();
 });
 
-test('据点名条兜底色按 opType 红黄显示，opType 未变时不重绘', () => {
+test('据点按归属切换名条，opType 和归属未变时不重绘', () => {
     const h = makeWorldView();
     let opType = 0;
-    const tints: unknown[] = [];
+    const plates: unknown[] = [];
+    const neutral = {}, occupied = {};
+    h.view.art = { camps: new Map(), plates: new Map([['city', neutral], ['other', occupied]]) };
     h.view.markers = [h.view.markers[0]];
     h.view.markers[0].view.setPortrait = () => undefined;
     h.view.data = { ui: {}, world: { monsters: [] }, playerBaseHexId: -1, territories: [],
         get cities() {
             return new Map([[101, { cityId: 101, name: '营地', state: 'open', level: 1, isServerCamp: true, campRoles: [],
+                territoryOwner: opType ? bigMapTerritoryColor.BigMapTerritoryOwner.Other : bigMapTerritoryColor.BigMapTerritoryOwner.Neutral,
                 campInfo: { campId: 101, opType, occupyRoleId: '', occupyRoleName: '', detailed: false } }]]);
         },
     };
     h.view.markerLayer = { clear() {} };
-    // 名条换成整条贴图后，`tint` 只喂**手画兜底角标**（美术缺图时），所以仍按 opType 算。
-    h.view.applyMarker = (_marker, view) => { tints.push(view.tint); };
+    h.view.applyMarker = (_marker, view) => {
+        plates.push(view.plate);
+    };
     h.view.refresh();
-    assert.equal(tints[0], h.colors.campUnoccupied);
+    assert.equal(plates[0], neutral);
     h.view.refresh();
-    assert.equal(tints.length, 1);
+    assert.equal(plates.length, 1);
     opType = 1;
     h.view.refresh();
-    assert.equal(tints[1], h.colors.campOccupied, '协议只表达有没有人占，角标也只看 opType');
+    assert.equal(plates[1], occupied);
 });
 
 /**
@@ -337,8 +360,10 @@ test('点击据点打开城池弹窗（PopupBase），占领者进弹窗，并�
     const rendered: Record<string, any>[] = [];
     let popupAlive = false;
     const popupInstance = { render(content: Record<string, any>) { rendered.push(content); } };
+    let lastOpenParams: Record<string, any> | null = null;
     const popupStub = {
         async open(params: Record<string, any>) {
+            lastOpenParams = params;
             const userData = params.userData as Record<string, any>;
             popupContents.push(userData);
             popupAlive = true;
@@ -367,6 +392,7 @@ test('点击据点打开城池弹窗（PopupBase），占领者进弹窗，并�
         };
         if (name.endsWith('/BigMapTypes')) return bigMapTypes;
         if (name.endsWith('/BigMapViewState')) return bigMapViewState;
+        if (name.endsWith('/BigMapPageContent')) return pageContent;
         return {};
     });
     interface IPage {
@@ -406,6 +432,7 @@ test('点击据点打开城池弹窗（PopupBase），占领者进弹窗，并�
     // 城池弹窗只在世界页出现；页面默认落基地（2026-12-08），这条链路要显式切到世界。
     (page as any).mode = 'world';
     (page as any).selectedCityId = 101;
+    (page as any).eventScope = 'scope-city';
     EventMgr.instance.on(mvcEvents.BigMapUiEvent.Intent, (event: mvcEvents.IBigMapIntentEvent) => {
         if (event.intent.kind === 'worldTap') calls.push(event.intent.hexId);
     }, page);
@@ -435,4 +462,10 @@ test('点击据点打开城池弹窗（PopupBase），占领者进弹窗，并�
     // 角色段 / 失败态文案不再进弹窗（弹窗只展示占领者 + 增益 + 榜单），
     // 这两段的数据契约由 `bigmap-camp-role*` 的用例守。
     assert.equal(page.infoBody.string, '');
+    assert.equal(popupContents[0].eventScope, 'scope-city', '弹窗打开时先带上事件作用域');
+    popupAlive = false;
+    lastOpenParams?.onClose?.(3);
+    const openedCount = popupContents.length;
+    page.refreshInfo(page.data);
+    assert.equal(popupContents.length, openedCount + 1, '关闭回调复位标记后城池弹窗可以重新打开');
 });

@@ -17,7 +17,12 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTerritoryMonsterBoxDetail, monsterBoxRewardAmounts, monsterBoxRewardText } from '../assets/script/app/territory/model/TerritoryMonsterBoxDetail';
+import {
+    buildTerritoryMonsterBoxDetail,
+    monsterBoxHeroRewardIndexOf,
+    monsterBoxRewardAmounts,
+    monsterBoxRewardText,
+} from '../assets/script/app/territory/model/TerritoryMonsterBoxDetail';
 import { TERRITORY_MONSTER_BOX_SPEC } from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
 import type { TerritoryCampaignStage, TerritorySite } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { TERRITORY_SITE_TYPE } from '../assets/script/app/territory/model/TerritoryMapConfig';
@@ -111,6 +116,34 @@ test('等级取服务端下发值，不本地造（0 也不崩）', () => {
     const dirty = buildTerritoryMonsterBoxDetail({ site: patrolChestSite(), stage: STAGE, group: GROUP, lv: Number.NaN });
     assert.ok(dirty);
     assert.equal(dirty.lv, 0);
+});
+
+test('★★lv=0（快照未到 / 服务端占位）按初始档显示奖励池，不把奖励算空', () => {
+    const zero = buildTerritoryMonsterBoxDetail({ site: patrolChestSite(), stage: STAGE, group: GROUP, lv: 0 });
+    assert.ok(zero);
+    // 初始档 grade 1 的池：10010×100(100%) + 7×50(5%)；下一级同为 grade 1 ⇒ 没有 +N
+    assert.deepEqual(zero.rewards, [
+        { resId: 10010, amount: 100, addAmount: 0, ratePercent: 100 },
+        { resId: 7, amount: 50, addAmount: 0, ratePercent: 5 },
+    ]);
+    // 1001 巡逻宝箱回归：救援格只剩主角那条额外奖励、组奖励池全丢
+    const rescue = buildTerritoryMonsterBoxDetail({
+        site: patrolChestSite(267),
+        stage: STAGE,
+        group: GROUP,
+        lv: 0,
+        rescue: {
+            id: 1, cellId: 267, monsterBoxId: 1001,
+            bubbleText: '救救我！', bubbleSeconds: 3, conditionSeconds: 12,
+            dialogId: 'D19', afterDialogId: 'D20', heroCardId: 1001,
+            addRewards: [{ resId: 18001, amount: 1, pro: 10000 }],
+            unlockFeature: 'hero',
+        },
+    });
+    assert.ok(rescue);
+    assert.deepEqual(rescue.rewards.map((reward) => reward.resId), [18001, 10010, 7],
+        '主角那条排第一，初始档奖励池必须跟着展示');
+    assert.equal(rescue.rewards[0].iconPath, 'image/matching/tx_01');
 });
 
 test('奖励取「当前等级」那行的胜利奖励池，概率从万分比换成百分比', () => {
@@ -329,4 +362,13 @@ test('★摇奖结果原样透传（面板据它决定黄条停绿区还是灰�
     // 没摇过 ⇒ null（面板据此知道「没有结果可等」，不会空等）
     const fresh = buildTerritoryMonsterBoxDetail({ site: patrolChestSite(), stage: STAGE, group: GROUP, lv: 2 });
     assert.equal(fresh?.upgradeAttempt, null);
+});
+
+test('★主角奖励格下标按 unlockFeature 认，不写死 0（救救我气泡落点靠它）', () => {
+    assert.equal(monsterBoxHeroRewardIndexOf([{ unlockFeature: 'hero' }, {}, {}]), 0);
+    // 即使救援奖励被牌到别的位次，也要指到带 hero 标识的那一格
+    assert.equal(monsterBoxHeroRewardIndexOf([{}, { unlockFeature: 'hero' }, {}]), 1);
+    assert.equal(monsterBoxHeroRewardIndexOf([{}, {}]), -1, '普通宝箱没有主角格');
+    assert.equal(monsterBoxHeroRewardIndexOf([]), -1);
+    assert.equal(monsterBoxHeroRewardIndexOf(null), -1);
 });

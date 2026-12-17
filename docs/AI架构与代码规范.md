@@ -175,7 +175,7 @@ GameNet.instance.removeCaller(this);
   - 本工程的真实销毁路径：`MainTabsComposition.showPage()` / `dispose()`（**换 tab 就销毁上一页**，节点由创建者销毁；`MainTabHost` 只挂载不销毁）、`ProcedureMain.destroyMainNode()`（进战斗 / 回登录时销毁整个主界面）。所以 tab 页里的任何异步等待，回来时页面可能已经没了。
   - **必须判**：资源加载完再弹窗 / 再刷 UI。反例（删了会出事）：`MainPage.openChestDetail` 里 `await this.chestDetailContentOf(detail)` 挂的是 `assets.load`，窗口内玩家切一个 tab 页面就被销毁；而 `if (this.detailSlot !== index) return;` 挡的是「又点了别的箱子」，**挡不住销毁** —— 销毁不会把字段改回哨兵值，判断仍为 false，接着就在已销毁页面上 `ChestDetailPanel.open(...)`，弹出一个与当前 tab 无关的孤儿窗（且此时 `chestArtScope` 已 disposed，图标全是 null）。
   - **弹窗同样要判**：`PopupManager` 默认 `cache = false`（`cache: params.cache === true`）⇒ 关闭即 `node.destroy()`；只有显式传 `cache: true` 的弹窗才 `removeFromParent + active = false` 进池复用。所以弹窗里的 `await` 之后也要判，并另外用 `presentRevision` 之类的口令挡住「内容串到别的弹窗」。
-  - ⚠️ **既有债务**：视图层仍有 110 处「`await` 之后写 UI 却没有 `isValid`」的写法（口径见 `tmp/_view_await_gap.py`），新代码不要照抄，改到哪算哪。
+  - ⚠️ **既有债务**：视图层仍有部分「`await` 之后写 UI 却没有 `isValid`」的历史写法，新代码不要照抄，改到哪算哪；按需自行用统一检索口径排查（原临时统计脚本未入库，已随 `tmp/` 清理）。
   - **不判**：Repository / Model（纯数据，不碰视图）、生命周期方法、同步事件回调、`schedule` 回调。
   - 判据：写 tab 页异步时先问一句「这段窗口里用户能不能切 tab / 退出流程」，能就必须判。
 

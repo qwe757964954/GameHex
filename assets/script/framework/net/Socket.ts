@@ -89,7 +89,6 @@ export class Socket extends ScriptObject {
      * <p>创建新的 Socket 对象。默认字节序为 Socket.BIG_ENDIAN 。若未指定参数，将创建一个最初处于断开状态的套接字。若指定了有效参数，则尝试连接到指定的主机和端口。</p>
      * @param host		服务器地址。
      * @param port		服务器端口。
-     * @param byteClass	用于接收和发送数据的 Byte 类。如果为 null ，则使用 Byte 类，也可传入 Byte 类的子类。
      * @param protocols	子协议名称。子协议名称字符串，或由多个子协议名称字符串构成的数组
      */
     constructor(host?: string, port?: number, protocols?: Array<any>) {

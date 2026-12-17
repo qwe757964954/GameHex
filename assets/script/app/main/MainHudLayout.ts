@@ -47,7 +47,8 @@ export class MainHudLayout extends Component {
     }
 
     onDisable(): void {
-        this.viewport.node.off(Node.EventType.SIZE_CHANGED, this.applyLayout, this);
+        // 节点销毁时同节点更早的 UITransform 组件已先销毁并清空 node。
+        if (this.viewport.node) this.viewport.node.off(Node.EventType.SIZE_CHANGED, this.applyLayout, this);
         view.off('canvas-resize', this.applyLayout, this);
     }
 

@@ -1,3 +1,4 @@
+import { isTerritoryModelBuildingId, isTerritoryModelRewardId } from './TerritoryMapConfig';
 import {
     TERRITORY_PREVIEW_TYPE,
     type ITerritoryPreviewRule,
@@ -6,8 +7,8 @@ import {
 /**
  * 预告格上「站的卡牌形象」（2026-12-10 第 185 批）。
  *
- * 需求：*「新增 bonus 类型地块 332 / 249，展示的地块上放置对应的卡牌形象（水手菇 68011 /
- * 分裂菇 68014），播放对应的待机动作」*。
+ * 需求：*「新增 bonus 类型地块 332 / 249，展示的地块上放置对应的卡牌形象（2026-12-17 对换后
+ * 332 = 分裂菇 68014 / 249 = 水手菇 68011），播放对应的待机动作」*。
  *
  * 三条口径（改之前先读）：
  * ① **数据只认预告表的 `previewCardId`**：地图站点只表达「这一格是什么、怎么解锁」，
@@ -33,9 +34,7 @@ export interface ITerritoryBonusCard {
  * 这一拍该站哪几张卡。
  *
  * @param rules 本章的预告规则（`TerritoryCampaignRepository` 解析出来的那份）
- * @param previewCells 本章**已披露**的格（`viewState.previewCells`，不是 `revealedCells`）。
- * @param revealedCells 老参数名保留语义：不传 = 按「都露出」处理
- *        （老夹具 / 只关心选谁的单测不必再造一份列表）
+ * @param revealedCells 本章**已披露**的格（`viewState.previewCells`，不是 `revealedCells`）；不传 = 按「都露出」处理
  */
 export function buildTerritoryBonusCards(
     rules: readonly ITerritoryPreviewRule[] | undefined,
@@ -58,4 +57,34 @@ export function buildTerritoryBonusCards(
         unique.push(item);
     }
     return unique;
+}
+
+/**
+ * 这一格是不是「**站模型**的装饰格」—— 表现层两处共用的唯一判据：
+ *
+ * ① 建筑 id 以 `3` 开头（{@link isTerritoryModelBuildingId}，2026-12-14 起的号段）；
+ * ② 固定资源点的 `rewardId` 以 `3` 开头（{@link isTerritoryModelRewardId}，2026-12-15 第 232 批：
+ *    第 1 章 332 / 249 = 3002 / 3001（2026-12-17 奖励与模型对换），模型站在格上时不再画宝箱，
+ *    点击直接播奖励）；
+ * ③ 预告表给这一格配了卡牌形象（332 = 分裂菇 68014 / 249 = 水手菇 68011）——
+ *    这两格现在仍是 `buildingId = ""`，靠这条兜住「模型已经站在格上」的事实。
+ *
+ * 两处消费（口径必须一致，别再各写一份）：
+ * - `view/TerritoryStationPresentation`：命中 ⇒ **不画宝箱**（可激活小图标 + 解锁态大图都让位）；
+ * - `application/TerritoryModel`：命中 ⇒ 领奖时**跳过开箱表演**，只飞卡牌碎片粒子
+ *   （同一天第 199 批：「银币足够，点击就直接跳过宝箱动画，播放卡牌碎片粒子动画即可」）。
+ */
+export function territoryCellHostsModel(
+    buildingId: string | null | undefined,
+    bonusCards: readonly ITerritoryBonusCard[] | undefined,
+    cellId: number,
+    rewardId?: number | null,
+): boolean {
+    if (isTerritoryModelBuildingId(buildingId)) return true;
+    if (isTerritoryModelRewardId(rewardId)) return true;
+    if (!bonusCards?.length) return false;
+    for (let i = 0; i < bonusCards.length; i += 1) {
+        if (bonusCards[i].cellId === cellId) return true;
+    }
+    return false;
 }

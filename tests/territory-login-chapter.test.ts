@@ -5,7 +5,7 @@
  * 后续口径：*「本地「上次章节」冗余的代码要去掉」*。
  *
  * 口径：
- * 1. 章节只认服务端 `selectChapter`（跨设备 / 重装回到原章）；
+ * 1. 普通登录按服务端 `selectChapter` 进章，战斗返回可单次指定出战章；
  * 2. 本地 `TerritorySaveStore.loadLastChapter / saveLastChapter` 与 storage key 已删除，不再维护「上次章节」；
  * 3. 服务端给 0 / 非法 / 不可切的章节 → 从第一个可切章节开始（至少第 1 章），不能把玩家卡在空地图。
  *
@@ -242,9 +242,9 @@ test('★模型按 selectedChapter 起始并真的加载该章（而不是只改
     assert.deepEqual(h.loaderCalls, [2], 'start 加载的必须是第 2 章，不能只改 HUD');
 });
 
-test('★本地「上次章节」代码已删干净：Entry 只读 selectedChapter，存档层无 load/saveLastChapter', () => {
+test('入口使用本次战斗返回章或服务端选择，不另存本地「上次章节」', () => {
     const entry = readSource('assets/script/app/territory/application/TerritoryEntry.ts');
-    assert.match(entry, /const selectedChapter = repository\.selectedChapter/);
+    assert.match(entry, /resolveSelectedChapter\(battleReturnChapterId, chapters\) \|\| repository\.selectedChapter/);
     assert.match(entry, /createModel\(this\.resources, cells, chapters, selectedChapter\)/);
 
     const sources = [
@@ -252,7 +252,7 @@ test('★本地「上次章节」代码已删干净：Entry 只读 selectedChapt
         readSource('assets/script/app/territory/application/TerritoryModel.ts'),
         readSource('assets/script/app/territory/application/TerritorySaveStoreAdapter.ts'),
         readSource('assets/script/app/territory/model/TerritorySaveStore.ts'),
-        readSource('assets/script/app/territory/application/TerritoryTexts.ts'),
+        readSource('assets/script/app/territory/model/TerritoryTexts.ts'),
     ];
     for (const source of sources) {
         assert.doesNotMatch(source, /loadLastChapter|saveLastChapter|TERRITORY_LAST_CHAPTER_KEY/,

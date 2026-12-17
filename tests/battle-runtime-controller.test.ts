@@ -11,7 +11,7 @@ import type { IZCDamageStatsSeats, IZCDamageStatsUnit } from '../assets/script/a
 import { type ITestBattlePopup, type ITestDamageStatsPopup, runtimeFixture, flush, deferred } from './helpers/battle-runtime';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { ZC_BATTLE_DEBUG_EVENTS, ZC_BATTLE_EVENTS } from '../assets/script/app/zcds/application/ZCBattleEvents';
-import { ZCGameUiEvent } from '../assets/script/app/zcds/view/ZCGameHudEvents';
+import { ZCGameUiEvent } from '../assets/script/app/zcds/application/ZCGameHudEvents';
 import type { IZCChapterBattleOutcome } from '../assets/script/app/battle/BattleResultService';
 import { GAME_AUDIO } from '../assets/script/app/ResConst';
 import { battleDrawSoundOf } from '../assets/script/app/zcds/application/ZCBattleRuntimeController';
@@ -101,6 +101,33 @@ test('点击兵营显示卡牌属性，点其他格收起', (t) => {
         const other = model.snapshot.hexes.find(cell => cell.id !== hex.id && cell.building !== 'barracks');
         if (other) EventMgr.instance.emit(ZCGameUiEvent.HexClick, other.id, h.view);
         assert.ok(h.calls.includes('barracks:hide'), '点击非兵营格应收起面板');
+    } finally {
+        h.dispose();
+    }
+});
+
+test('兵营信息打开后：点地图空白处收起；拖动中不误触', (t) => {
+    const h = runtimeFixture();
+    try {
+        const model = h.runtime.currentModel;
+        assert.ok(model);
+        const hex = model.snapshot.hexes[0];
+        const raw = hex as unknown as { building: string; cardId: string | null; owner: string };
+        raw.building = 'barracks';
+        raw.cardId = '68029';
+        raw.owner = 'player';
+        EventMgr.instance.emit(ZCGameUiEvent.HexClick, hex.id, h.view);
+        assert.ok(h.calls.includes('barracks:68029'), '先点出兵营信息');
+        h.calls.length = 0;
+        EventMgr.instance.emit(ZCGameUiEvent.MapBlankClick);
+        assert.ok(h.calls.includes('barracks:hide'), '点地图空白处应收起兵营信息');
+
+        // 拖动松手 / 双指结束后 HUD 侧已拦；控制器仍复核 dragMoved，不误收。
+        h.calls.length = 0;
+        h.view.dragMoved = true;
+        EventMgr.instance.emit(ZCGameUiEvent.MapBlankClick);
+        assert.ok(!h.calls.includes('barracks:hide'), '拖动中不收起');
+        h.view.dragMoved = false;
     } finally {
         h.dispose();
     }

@@ -743,11 +743,16 @@ export class VirtualScrollView extends Component {
 
   private _extractTouchId(e?: EventTouch): number {
     if (!e) return -1;
-    const evt = e as any;
+    const evt = e as EventTouch & { getID?(): number; touchId?: number };
     if (typeof evt.getID === 'function') return evt.getID();
     if (evt.touch && typeof evt.touch.getID === 'function') return evt.touch.getID();
     if (typeof evt.touchId === 'number') return evt.touchId;
     return -1;
+  }
+
+  /** 模板可能是节点或预制体：分别走对应的 instantiate 重载，避免把联合类型断言成 any。 */
+  private _instantiateTemplate(template: Node | Prefab): Node {
+    return template instanceof Prefab ? instantiate(template) : instantiate(template);
   }
 
   private _isTrackingTouchEvent(e?: EventTouch): boolean {
@@ -1201,7 +1206,7 @@ export class VirtualScrollView extends Component {
     this._prefabSizeCache.clear();
     for (let i = 0; i < templates.length; i++) {
       const template = templates[i];
-      const sampleNode = instantiate(template as any);
+      const sampleNode = this._instantiateTemplate(template);
       const uit = sampleNode.getComponent(UITransform);
       const size = this._isVertical() ? uit?.height || 100 : uit?.width || 100;
       this._prefabSizeCache.set(i, size);

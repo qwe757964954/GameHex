@@ -98,7 +98,7 @@ test('专属立绘加载器使用 cardHead 根目录', async () => {
         exports: moduleExports,
         require: (id: string) => {
             if (id === '../ArtPaths') return { CARD_HEAD_ART_ROOT };
-            if (id === '../common/SpriteFrameCache') return { createRoutedSpriteFrameCache: () => ({
+            if (id === '../common/SpriteFrameCache') return { createSessionSpriteFrameCache: () => ({
                 loadNamed: async (name: string, root: string) => { requested.push([name, root]); return null; },
             }) };
             if (id === '../HeadArt') return { HeadArt: {} };

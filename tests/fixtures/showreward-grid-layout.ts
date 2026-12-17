@@ -1,11 +1,17 @@
-/** ShowReward 网格几何夹具：生产侧已迁到 `ShowReward.prefab` 的 Grid Layout / VirtualScrollView。 */
+/**
+ * ShowReward 网格几何夹具：生产侧在 `ShowReward.prefab` 的 `VirtualScrollView`。
+ *
+ * 口径与对局结算的「通关奖励」区（`ZCSettlement.prefab` 的 `RewardScroll`）一致：
+ * 5 列、副方向间距 15、主方向间距 18，视口高度留「两排半」（268 = 100 + 18 + 100 + 半排 50）。
+ */
 export const SR_VIEW_W = 720;
-export const SR_VIEW_H = 237;
+/** 两排半：2×100 + 2×18 + 50（半排）。第三排只露一半，玩家一眼看出还能往下滑。 */
+export const SR_VIEW_H = 286;
 export const SR_ITEM_SIZE = 100;
-/** 蓝湖标注：4 列格中心距 137 = 100 + 37。 */
-export const SR_COL_GAP = 37;
-/** 蓝湖标注：2 行格中心距 137 = 100 + 37。 */
-export const SR_ROW_GAP = 37;
+/** 与结算奖励区同一间距（`ZCSettlement` 的 `gridSpacing = 15`）。 */
+export const SR_COL_GAP = 15;
+/** 与结算奖励区同一间距（`ZCSettlement` 的 `spacing = 18`）。 */
+export const SR_ROW_GAP = 18;
 export const SR_STEP_X = SR_ITEM_SIZE + SR_COL_GAP;
 export const SR_STEP_Y = SR_ITEM_SIZE + SR_ROW_GAP;
 
@@ -20,10 +26,10 @@ export function rowsOf(viewH: number, itemSize = SR_ITEM_SIZE, gap = SR_ROW_GAP)
 }
 
 /**
- * 设计稿固定 4 列（`VirtualScrollView.gridCount = 4`），不是按视口宽度自动铺满。
- * 720 宽按公式能放 5 个，所以这里必须用显式列数，不能拿 `columnsOf(SR_VIEW_W)` 推。
+ * 设计口径固定 5 列（`VirtualScrollView.gridCount = 5`），与结算奖励区同列数；
+ * 720 宽按公式能放 6 个，所以这里必须用显式列数，不能拿 `columnsOf(SR_VIEW_W)` 推。
  */
-export const SR_COLUMNS = 4;
+export const SR_COLUMNS = 5;
 export const SR_ROWS = rowsOf(SR_VIEW_H);
 export const SR_SLOT_COUNT = SR_COLUMNS * SR_ROWS;
 

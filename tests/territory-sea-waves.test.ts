@@ -114,12 +114,12 @@ test('S11 屏幕速度 = 文档速度 ×0.8：tile 放大不许把速度一起�
         `B 屏幕速度应 ≈${expectB.toFixed(2)}px/s，实际 ${territorySeaWavePixelSpeed(LAYER_B).toFixed(2)}`);
 });
 
-test('S6 不透明度按美术定值：A 0.20 恒定 / B 0.02~0.06 浮动，两层都低到不抢前景', () => {
-    // A 0.20：新 tile 是抠黑柔光，亮部覆盖 94.8%，按文档 0.28 会糊成雾。
+test('S6 不透明度按美术定值：A 0.15 恒定 / B 0.02~0.06 浮动，两层都低到不抢前景', () => {
+    // A 0.15（2026-12-14 由 0.20 下调）：新 tile 是抠黑柔光，亮部覆盖 94.8%，按文档 0.28 会糊成雾。
     // B 0.02~0.06：贴图本身极淡（平均 alpha 8.4）⇒ 离线合成实测整屏平均提亮 0.11%、峰值点 4.1%
     // （0.05/0.08 是 0.19% / 5.7%）；下限 0.02 让它在同一帧里还有更弱的一块，避免整层一起亮、一起暗。
     const rangeA = territorySeaWaveOpacityRange(LAYER_A);
-    assert.ok(Math.abs(rangeA.min - 0.20) < 1e-9);
+    assert.ok(Math.abs(rangeA.min - 0.15) < 1e-9);
     assert.equal(rangeA.min, rangeA.max, 'A 层必须恒定（上下限相等才不跑浮动那套）');
     const rangeB = territorySeaWaveOpacityRange(LAYER_B);
     assert.ok(Math.abs(rangeB.min - 0.02) < 1e-9);
@@ -195,4 +195,34 @@ test('S10 默认底图指向海面目录，不再回退老沙漠图 zdbg1', () =
     assert.ok(!ASSETS_SRC.includes("'zdbg1'"), '默认底图不许再是老的 zdbg1');
     assert.ok(ASSETS_SRC.includes('tile_wave_lines_512') && ASSETS_SRC.includes('tile_sea_shimmer_512'),
         '两张波光 tile 必须按交付文档原名加载');
+});
+
+test('S11 加载 / 切换界面首屏：prefab 默认底图就是海面底图（不再是灰色 zdbg1）', () => {
+    // 代码异步加载 `TerritoryPageAssets` 之前，页面先按 prefab 渲染第一帧 ——
+    // prefab 上若还挂着旧灰色 zdbg1，切到领地 tab 的一瞬就是整屏灰色荒地（用户截图）。
+    const prefab = JSON.parse(readFileSync('assets/resources/ui/main/MainTerritoryMap.prefab', 'utf8')) as Array<Record<string, any>>;
+    const seaMeta = JSON.parse(readFileSync('assets/resources/image/territory/sea/bg_sea_dark_flat_2500.png.meta', 'utf8')) as { uuid: string };
+    const oldMeta = JSON.parse(readFileSync('assets/resources/image/zdbg1.jpg.meta', 'utf8')) as { uuid: string };
+    const seaFrameUuid = `${seaMeta.uuid}@f9941`;
+    const spriteInfo = (nodeName: string): { uuid: string | undefined; width: number; height: number } => {
+        const node = prefab.find((item) => item.__type__ === 'cc.Node' && item._name === nodeName)!;
+        const comps = (node._components as Array<{ __id__: number }>).map((ref) => prefab[ref.__id__]);
+        const sprite = comps.find((item) => item.__type__ === 'cc.Sprite')!;
+        const transform = comps.find((item) => item.__type__ === 'cc.UITransform')!;
+        const size = transform._contentSize as { width: number; height: number };
+        return {
+            uuid: (sprite._spriteFrame as { __uuid__?: string } | null)?.__uuid__,
+            width: size.width,
+            height: size.height,
+        };
+    };
+    for (const name of ['MapBackground', 'MainTerritoryMap']) {
+        assert.equal(spriteInfo(name).uuid, seaFrameUuid,
+            `${name} 的默认贴图必须是海面底图（首屏 / 切换界面那一帧）`);
+    }
+    const background = spriteInfo('MapBackground');
+    assert.ok(background.width === background.height && background.width >= 1280,
+        'MapBackground 默认尺寸须为正方形且盖满视口（方形海面图按旧 1724×3028 会被拉长）');
+    assert.ok(!JSON.stringify(prefab).includes(oldMeta.uuid),
+        'prefab 不许再引用旧的灰色 zdbg1 底图');
 });

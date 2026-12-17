@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
+import { easing } from 'cc';
 import { assetPath } from './helpers/asset-paths';
 
 const prefab = JSON.parse(readFileSync(assetPath('ui/ZCGameHUD.prefab'), 'utf8')) as Array<Record<string, any>>;
@@ -35,40 +36,15 @@ test('Score 自身绘制九宫格底图，并按领先状态改变真实尺寸',
     } }).outputText;
     const loaded = { exports: {} as Record<string, any> };
     class UITransformStub {}
-    class Vec3 { constructor(public x = 1, public y = 1, public z = 1) {} }
-    /** 同步补间桩：start 时按最终比例 ratio=1 跑 onUpdate、再执行 call，等价于引擎里补间自然结束。 */
-    const fakeTween = (target: unknown) => {
-        const steps: Array<{ opts?: { onUpdate?: (t: unknown, r: number) => void }; fn?: () => void }> = [];
-        const chain = {
-            to(_duration: number, _props: Record<string, unknown>, opts: { onUpdate?: (t: unknown, r: number) => void }) {
-                steps.push({ opts });
-                return chain;
-            },
-            call(fn: () => void) { steps.push({ fn }); return chain; },
-            start() {
-                for (const step of steps) {
-                    if (step.opts) step.opts.onUpdate?.(target, 1);
-                    else step.fn?.();
-                }
-                return chain;
-            },
-            stop() { return chain; },
-        };
-        return chain;
-    };
     new Function('require', 'module', 'exports', compiled)((name: string) => {
         assert.equal(name, 'cc');
         return {
             _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },
-            Component: class {}, Label: class {}, Sprite: class {}, UITransform: UITransformStub, Vec3,
-            tween: fakeTween,
+            Component: class {}, Label: class {}, Sprite: class {}, UITransform: UITransformStub, easing,
         };
     }, loaded, loaded.exports);
     const Slot = loaded.exports.ZCGameHudScoreSlot;
     const slot = new Slot();
-    //  `render` 从 `this.node` 上取 UITransform（2026-10-13：去掉 `ownRect` 这个必填 @property，
-    //  它在 prefab 里没绑、取值即 null，直接让整个 render 崩在 `ownRect.width`）。
-    //  2026-10-14 起 render 还会读/写 `node.scale`（数字变化的弹跳），桩里必须给上。
     const rect = { width: 94, height: 66, setContentSize(width: number, height: number) {
         this.width = width; this.height = height;
     } };
@@ -77,7 +53,6 @@ test('Score 自身绘制九宫格底图，并按领先状态改变真实尺寸',
         setScale(x: number, y?: number, z?: number) { this.scale = { x, y: y ?? x, z: z ?? 1 }; },
         getComponent: (cid: unknown) => (cid === UITransformStub ? rect : null),
     };
-    // `render` 现在还会读 `value.node.scale`（数字弹跳），给 Value 一个独立节点桩。
     slot.value = {
         enabled: true, string: '', fontSize: 32, lineHeight: 39, isBold: false,
         node: {
@@ -88,11 +63,12 @@ test('Score 自身绘制九宫格底图，并按领先状态改变真实尺寸',
     slot.cross = { enabled: false };
     // 普通尺寸 / 字号来自 prefab：onLoad 从节点 UITransform 与 Value Label 读。
     (slot as unknown as { onLoad(): void }).onLoad();
-    //  render 无返回值；尺寸每次都重设（setContentSize 幂等）。
     slot.render({ value: 7, finished: false, leading: true });
     assert.deepEqual([rect.width, rect.height, slot.value.string], [110, 77, '7']);
     slot.render({ value: 7, finished: false, leading: true });
     assert.deepEqual([rect.width, rect.height], [110, 77]);
     slot.render({ value: 0, finished: true, leading: false });
+    // 尺寸变化由 update(dt) 推进到落位。
+    (slot as unknown as { update(dt: number): void }).update(1);
     assert.deepEqual([rect.width, rect.height, slot.value.enabled, slot.cross.enabled], [94, 66, false, true]);
 });

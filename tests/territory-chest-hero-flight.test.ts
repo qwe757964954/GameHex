@@ -15,6 +15,7 @@ import {
 import * as heroRewardModule from '../assets/script/app/territory/view/TerritoryHeroReward';
 import * as monsterBoxSettleModule from '../assets/script/app/territory/model/TerritoryMonsterBoxSettle';
 import * as territoryConditionBubbleModule from '../assets/script/app/territory/model/TerritoryConditionBubble';
+import * as territoryMapConfigModule from '../assets/script/app/territory/model/TerritoryMapConfig';
 import {
     TERRITORY_SILVER_RES_ID,
     TERRITORY_STAMINA_RES_ID,
@@ -162,6 +163,7 @@ function loadChestViewClass(): any {
             if (id === './TerritoryStationView') return { BUILDING_VISIBLE_WIDTH: 84 };
             if (id === './TerritoryTheme') return { TERRITORY_CHEST_FX_COLORS: { ray: {}, stars: [], rainbow: [] } };
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
+            if (id === '../model/TerritoryMapConfig') return territoryMapConfigModule;
             throw new Error(`Unexpected dependency: ${id}`);
         },
     });
@@ -383,25 +385,35 @@ test('★ 格心缺失 / 非法格子 / 空批次不挂待飞，换层会清掉�
 test('★ 页面：固定格按「挂宿主 → 登记终点 → 落地抖动 → 开箱」接线', () => {
     const code = body(PAGE);
     const fn = methodBody(code, 'private async runChestOpening(');
+    // 「挂宿主 → 登记终点 → 落地抖动」三步在 196 批抽成了 `prepareHeroRewardFlight()`：
+    // 开箱与「无开箱只飞碎片」两条路都要用，顺序仍不许乱（乱 = 用旧宿主坐标起播）。
+    const prepare = methodBody(code, 'private prepareHeroRewardFlight(');
+    const mount = prepare.indexOf('this.mapView.mountRewardFxLayer(');
+    const target = prepare.indexOf('this.mapView.setHeroRewardTargetWorld(');
+    const landed = prepare.indexOf('this.mapView.setHeroRewardLandedHandler(');
+    assert.ok(mount >= 0 && target > mount && landed > target,
+        'prepareHeroRewardFlight 内必须「挂宿主 → 登记终点 → 落地抖动」');
+    // 碎片判据在让路判断**之前**算（196 批起两处让路也要飞），且必须在起播之前挂好宿主。
     const collect = fn.indexOf('const heroEntries = entries.filter(');
-    const mount = fn.indexOf('this.mapView.mountRewardFxLayer(');
-    const target = fn.indexOf('this.mapView.setHeroRewardTargetWorld(');
-    const landed = fn.indexOf('this.mapView.setHeroRewardLandedHandler(');
+    const prepareCall = fn.indexOf('this.prepareHeroRewardFlight();');
     const play = fn.indexOf('this.mapView.playChestOpen(');
-    const busy = fn.indexOf('this.mapView.isChestPlaying');
-    assert.ok(busy >= 0 && collect > busy && mount > collect && target > mount && landed > target && play > landed,
+    assert.ok(collect >= 0 && prepareCall > collect && play > prepareCall,
         '顺序错了就会用旧宿主坐标起播 / 在飞行之前就开箱');
     assert.match(fn, /isTerritoryHeroRewardResId\(entry\.resId\)/, '判据与随机格同一条真源');
-    assert.match(fn, /this\.mapView\.mountRewardFxLayer\(this\.rewardFxRoot\(\)\);/,
+    assert.match(prepare, /this\.mapView\.mountRewardFxLayer\(this\.rewardFxRoot\(\)\);/,
         '飞行图标必须画在 MainRoot 顶层，否则飞到底栏被盖住');
-    assert.match(fn, /this\.mapView\.setHeroRewardTargetWorld\(this\.heroTabWorldPositionOf\(heroButton\)\)/);
-    assert.match(fn, /heroButton\?\.isValid\) heroButton\.playHitFeedback\(\)/, '落地要抖卡牌 icon');
-    assert.match(fn, /if \(chapterId !== this\.lastRenderedChapter \|\| this\.mapView\.isChestPlaying\) \{\s*publishRewards\(\);\s*return;/,
-        '换章或正在开箱时直接交接奖励');
+    assert.match(prepare, /this\.mapView\.setHeroRewardTargetWorld\(this\.heroTabWorldPositionOf\(heroButton\)\)/);
+    assert.match(prepare, /heroButton\?\.isValid\) heroButton\.playHitFeedback\(\)/, '落地要抖卡牌 icon');
+    // 表演让路（站模型格 / 换章 / 正在开箱）时：先补飞碎片，再交接奖励。
+    // 2026-12-14 第 196 / 198 批把这两段插进了同一个分支，所以判据不能再钉「紧跟 publishRewards」。
+    assert.match(fn, /if \(shardsOnly \|\| chapterId !== this\.lastRenderedChapter \|\| this\.mapView\.isChestPlaying\) \{[\s\S]{0,400}?flyHeroRewardsWithoutChest\(cellId, heroEntries\);[\s\S]{0,120}?publishRewards\(\);\s*return;/,
+        '表演让路时碎片照飞、奖励照发（不许因为不演开箱就把碎片一起丢了）');
     // 起播失败 ⇒ 立刻发奖（表现不能吞奖励）。2026-11 加了「回图结算读条」之后，起播分成
     // 「点开」（直接 `playChestOpen`）与「回图」（`playSettleChestOpen` 重试若干拍）两条，
-    // 但收尾统一成「`started` 真就 return，否则 `publishRewards()`」—— 判据钉这个统一收尾。
-    assert.match(fn, /if \(started\) return;\s*publishRewards\(\);/, '起播结果必须收敛到同一个分支');
+    // 但收尾统一成「`started` 真就 return，否则碎片照飞 + `publishRewards()`」——
+    // 196 批在两者之间插了救援 + 飞行，所以判据钉「末尾收敛」而不是「紧挨着」。
+    assert.match(fn, /if \(started\) return;[\s\S]{0,300}?flyHeroRewardsWithoutChest\(cellId, heroEntries\);[\s\S]{0,120}?publishRewards\(\);/,
+        '起播结果必须收敛到同一个收尾（开箱没演不许连碎片一起丢）');
     assert.doesNotMatch(fn, /setRewardCatchWorldPoint|slotWorldPositionOf|bar\.playGainFeedback/,
         '旧的 ResBar 落点分流已被明确下线，不许借这次改动复活');
 });

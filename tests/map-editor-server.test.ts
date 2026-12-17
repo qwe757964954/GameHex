@@ -204,7 +204,7 @@ test('地图编辑器服务端：校验并保存自由装饰，拒绝非法尺�
 test('编辑器从 battle 包提供新旧资源贴图，组合接口保留类型与权重', async () => {
     await withServer(async (base) => {
         const library = await (await fetch(`${base}/api/map-resources`)).json();
-        for (const id of ['chest', 'gate', 'gate_add', 'gate_multiply', 'gate_shrink', 'gate_enlarge', 'extension', 'portal', 'horn', 'monster', 'monster_68007', 'monster_68008', 'monster_sleep', 'monster_awake']) {
+        for (const id of ['chest', 'gate', 'gate_add', 'gate_multiply', 'gate_shrink', 'gate_enlarge', 'extension', 'portal', 'horn', 'monster', 'monster_ice', 'monster_cyclops', 'monster_sleep', 'monster_awake']) {
             assert.ok(library.assets.includes(`image/map-resource/${id}`), id);
             const response = await fetch(`${base}/map-resource/${encodeURIComponent(`image/map-resource/${id}`)}`);
             assert.equal(response.status, 200, id);
@@ -213,7 +213,7 @@ test('编辑器从 battle 包提供新旧资源贴图，组合接口保留类型
         }
         const { groups } = await (await fetch(`${base}/api/neutral-resource-groups`)).json();
         assert.deepEqual(groups.find((group: { groupId: number }) => group.groupId === 14009).items.map(
-            (item: { resId: string }) => item.resId).sort(), ['68007', '68008']);
+            (item: { resId: string; icon: string }) => [item.resId, item.icon]).sort(), [['50038', 'monster_ice'], ['50039', 'monster_cyclops']]);
         assert.equal(
             groups.find((group: { groupId: number }) => group.groupId === 14001)
                 ?.items.find((item: { effect: string }) => item.effect === 'shrink')?.effect,
@@ -403,11 +403,11 @@ test('静态页面和实际导入的格式模块返回正确 MIME，缺失与穿
         const modules = ['tools/map-editor/app.js', 'tools/map-editor/territory-app.js']
             .flatMap(path => Array.from(readFileSync(path, 'utf8').matchAll(/from '(\.\/formats\/[^']+)'/g),
                 match => '/' + match[1].slice(2)));
-        const routes = new Set(['/app.js', '/territory.html', '/territory-app.js', '/bigmap.html', ...modules]);
+        const routes = new Set(['/editor.css', '/editor-ui.js', '/bigmap-app.js', '/formats/bigmap-viewport.js', '/formats/bigmap-catalog.js', '/formats/bigmap-brush.js', '/app.js', '/territory.html', '/territory-app.js', '/bigmap.html', ...modules]);
         for (const path of routes) {
             const response = await fetch(base + path);
             assert.equal(response.status, 200, path);
-            assert.match(response.headers.get('content-type') ?? '', path.endsWith('.js') ? /javascript/ : /text\/html/);
+            assert.match(response.headers.get('content-type') ?? '', path.endsWith('.js') ? /javascript/ : path.endsWith('.css') ? /text\/css/ : /text\/html/);
             assert.equal(response.headers.get('cache-control'), 'no-store');
             assert.deepEqual(Buffer.from(await response.arrayBuffer()), readFileSync('tools/map-editor' + path));
         }
@@ -416,5 +416,20 @@ test('静态页面和实际导入的格式模块返回正确 MIME，缺失与穿
             assert.equal(response.status, 404, path);
             await response.body?.cancel();
         }
+    });
+});
+
+test('大地图配置接口采用正式 100×100 世界和 81 座据点，等级与章节匹配', async () => {
+    await withServer(async base => {
+        const response = await fetch(base + '/api/bigmap-config');
+        assert.equal(response.status, 200);
+        const { world, cities } = await response.json();
+        assert.equal(world.rows, 100);
+        assert.equal(world.cols, 100);
+        assert.equal(cities.length, 81);
+        const throne = cities.find((city: { cityId: number }) => city.cityId === 801);
+        assert.equal(throne.cityName, '太阳神座');
+        assert.equal(throne.chapter, 8);
+        assert.equal(throne.cityLevel, 5);
     });
 });

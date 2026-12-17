@@ -42,12 +42,15 @@ export interface ResBarSlot {
     readonly showPlus: boolean;
 }
 
-export interface ResBarView {
+export interface PlayerInfoView {
     readonly name: string;
     readonly levelText: string;
     readonly uidText: string;
     readonly avatarId: string;
     readonly expRatio: number;
+}
+
+export interface ResBarView extends PlayerInfoView {
     readonly slots: readonly ResBarSlot[];
 }
 
@@ -125,18 +128,12 @@ export function buildResBarSlots(
     }));
 }
 
-/** CmdRole + 等级表 → 资源栏数据；无角色行返回 null，不抛。 */
-export function buildResBarView(
+/** CmdRole + 等级表 → 玩家信息块数据（不含货币槽，供 MainResBar 单独使用）。 */
+export function buildPlayerInfoView(
     role: ResBarRoleRow | null | undefined,
     levelRows?: readonly LevelRow[] | null,
-    keys: readonly string[] = RES_BAR_KEYS,
-    iconOf?: (key: string) => string,
-): ResBarView | null {
+): PlayerInfoView | null {
     if (!role) return null;
-    const slots: ResBarSlot[] = buildResBarSlots(keys, iconOf).map((slot) => {
-        const { amount, cap } = resBarAmountOf(role, slot.key);
-        return { ...slot, amount, cap, valueText: formatResValue(role, slot.key) };
-    });
     return {
         name: typeof role.name === 'string' ? role.name : '',
         // 只显示等级数字（不带 LV 前缀）
@@ -144,6 +141,34 @@ export function buildResBarView(
         uidText: `uid:${toIdString(role.id)}`,
         avatarId: toIdString(role.img),
         expRatio: computeExpRatio(role.lv, role.exp, levelRows),
-        slots,
+    };
+}
+
+/** 按 keys 从角色行产出全部货币槽位；无角色行时按 0 值骨架兜底。 */
+export function buildRoleResBarSlots(
+    role: ResBarRoleRow | null | undefined,
+    keys: readonly string[],
+    iconOf?: (key: string) => string,
+): ResBarSlot[] {
+    const base = buildResBarSlots(keys, iconOf);
+    if (!role) return base;
+    return base.map((slot) => {
+        const { amount, cap } = resBarAmountOf(role, slot.key);
+        return { ...slot, amount, cap, valueText: formatResValue(role, slot.key) };
+    });
+}
+
+/** CmdRole + 等级表 → 资源栏数据；无角色行返回 null，不抛。 */
+export function buildResBarView(
+    role: ResBarRoleRow | null | undefined,
+    levelRows?: readonly LevelRow[] | null,
+    keys: readonly string[] = RES_BAR_KEYS,
+    iconOf?: (key: string) => string,
+): ResBarView | null {
+    const player = buildPlayerInfoView(role, levelRows);
+    if (!player) return null;
+    return {
+        ...player,
+        slots: buildRoleResBarSlots(role, keys, iconOf),
     };
 }

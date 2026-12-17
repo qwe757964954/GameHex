@@ -14,11 +14,14 @@ import { cardRepository } from '../card/CardRepository';
 import { CardLineupEvent } from '../card/CardLineupEvents';
 import { formatPowerText } from '../card/CardLineupPower';
 import { readRoleRow } from './MainRoleRow';
-import { buildResBarView, LevelRow, ResBarView } from './MainResBarTypes';
+import { buildPlayerInfoView, LevelRow, PlayerInfoView } from './MainResBarTypes';
 import { LEVEL_TABLE } from '../../core/config/TableNames';
 import { TerritoryViewEvent, type ITerritoryRenderEvent } from '../territory/application/TerritoryEvents';
 
 const { ccclass, property } = _decorator;
+
+/** 等级表缓存（静态配置只读一次）。 */
+let cachedLevelRows: LevelRow[] | null = null;
 
 @ccclass('MainResBar')
 export class MainResBar extends Component {
@@ -48,8 +51,12 @@ export class MainResBar extends Component {
     @property({ tooltip: '经验条画「本章累计开地进度」而不是等级经验（主界面顶栏开，大地图玩家卡关）' })
     isChapterProgress = false;
 
-    /** 防止 `reload` 重入（缓存落地 / 资源变化都可能触发）。 */
+    /** 防止首轮读表重入；读表期间到达的推送记脏，读完立即补刷。 */
     private loading = false;
+    private dirty = false;
+    /** 头像异步加载令牌与已落位 id，避免头像加载阻塞文字刷新或重复加载。 */
+    private avatarToken = 0;
+    private loadedAvatarId = '';
 
     /** 页面注入的头像帧，避免与 HeadArt 重复加载。 */
     private injectedPortrait: SpriteFrame | null = null;
@@ -124,23 +131,34 @@ export class MainResBar extends Component {
 
     /** 读缓存 + 读表 → 刷新玩家信息块。失败降级，**不抛**。 */
     async reload(): Promise<void> {
-        if (this.loading) return;
+        if (this.loading) {
+            this.dirty = true;
+            return;
+        }
         this.loading = true;
         try {
-            const role = readRoleRow();
-            const view = buildResBarView(role, await this.readLevelRows());
+            const levelRows = await this.readLevelRows();
             if (!this.isValid) return;
-            if (!view) {
-                console.warn('[MainResBar] 拿不到 CmdRole 缓存（登录前 / 缓存未落地），保留占位数据');
-                return;
-            }
-            this.applyView(view);
-            await this.applyAvatar(view.avatarId);
+            this.syncView(levelRows);
         } catch (error) {
             console.error('[MainResBar] 资源栏刷新失败', error);
         } finally {
             this.loading = false;
+            if (this.dirty && this.isValid) {
+                this.dirty = false;
+                this.syncView(cachedLevelRows);
+            }
         }
+    }
+
+    private syncView(levelRows: readonly LevelRow[] | null): void {
+        const view = buildPlayerInfoView(readRoleRow(), levelRows);
+        if (!view) {
+            console.warn('[MainResBar] 拿不到 CmdRole 缓存（登录前 / 缓存未落地），保留占位数据');
+            return;
+        }
+        this.applyView(view);
+        void this.applyAvatar(view.avatarId);
     }
 
     /** 刷新战力文案；算不出来保留占位，不清成 0。 */
@@ -156,16 +174,19 @@ export class MainResBar extends Component {
 
     /** 等级表：只给经验条算比例用；读不到就按 0 处理（经验条空，其余照常）。 */
     private async readLevelRows(): Promise<LevelRow[] | null> {
+        if (cachedLevelRows) return cachedLevelRows;
         try {
-            return (await RefUtil.instance.getRefAllAsync(LEVEL_TABLE)) as LevelRow[];
+            const rows = (await RefUtil.instance.getRefAllAsync(LEVEL_TABLE)) as LevelRow[];
+            if (rows) cachedLevelRows = rows;
+            return rows;
         } catch (error) {
             console.warn(`[MainResBar] ${LEVEL_TABLE} 表读取失败，经验条按 0 处理`, error);
             return null;
         }
     }
 
-    /** 写玩家信息块；货币格由 common/ResBar 渲染，slots 在这里忽略。 */
-    private applyView(view: ResBarView): void {
+    /** 写玩家信息块。 */
+    private applyView(view: PlayerInfoView): void {
         this.nameLabel.string = view.name;
         this.levelLabel.string = view.levelText;
         if (this.uidLabel) this.uidLabel.string = view.uidText;
@@ -180,8 +201,11 @@ export class MainResBar extends Component {
             this.avatarIcon.spriteFrame = this.injectedPortrait;
             return;
         }
+        if (avatarId === this.loadedAvatarId && this.avatarIcon.spriteFrame) return;
+        const token = ++this.avatarToken;
         const frame = await HeadArt.loadHeadFrame(avatarId);
-        if (!this.isValid || !frame) return;
+        if (!this.isValid || token !== this.avatarToken || !frame) return;
+        this.loadedAvatarId = avatarId;
         this.avatarIcon.spriteFrame = frame;
     }
 }

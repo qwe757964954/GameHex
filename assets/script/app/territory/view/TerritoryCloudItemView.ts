@@ -1,4 +1,4 @@
-import { _decorator, Color, Component, Node, Sprite, UITransform, type SpriteFrame } from 'cc';
+import { _decorator, Color, Component, isValid, Node, Sprite, UITransform, type SpriteFrame } from 'cc';
 import { applySpriteAlpha } from './TerritoryViewUtil';
 
 const { ccclass } = _decorator;
@@ -81,11 +81,13 @@ export class TerritoryCloudItemView extends Component {
     /** 归还对象池：抹掉缩放与透明演出、收起节点并移入池容器（超限时直接销毁）。 */
     recycleToPool(defaultScale: number, tint: Color, poolRoot: Node | null, keepInPool: boolean): boolean {
         const node = this.node;
-        if (!node?.isValid) return false;
+        // 🔴 必须严格判活：父节点树销毁流程里的节点 `isValid` 仍返回 true，
+        // 再 `destroy()` 就是 `destroy a object twice or more`。
+        if (!isValid(node, true)) return false;
         this.setAlpha(1, tint);
         this.setUniformScale(defaultScale, defaultScale);
         node.active = false;
-        if (!keepInPool || !poolRoot?.isValid) {
+        if (!keepInPool || !isValid(poolRoot, true)) {
             node.removeFromParent();
             node.destroy();
             return false;
@@ -94,9 +96,10 @@ export class TerritoryCloudItemView extends Component {
         return true;
     }
 
-    /** 切换云帧。 */
+    /** 切换云帧（同一张帧不重写，避免每次差量同步都重标一次渲染数据）。 */
     setFrame(frame: SpriteFrame | null): void {
         if (!this.sprite?.isValid) return;
+        if (this.sprite.spriteFrame === frame) return;
         this.sprite.spriteFrame = frame;
     }
 

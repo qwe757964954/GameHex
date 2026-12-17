@@ -19,8 +19,9 @@ import { TerritoryController, type ITerritoryControllerOptions } from './Territo
 import { TerritoryChapterLoader } from './TerritoryChapterLoader';
 import { TerritoryCellRepository } from './TerritoryCellRepository';
 import { TerritoryChapterInfoRepository } from './TerritoryChapterInfoRepository';
+import { resolveSelectedChapter } from '../model/TerritoryChapterInfo';
 import { TerritorySaveStoreAdapter } from './TerritorySaveStoreAdapter';
-import { TERRITORY_DEFAULT_PLAYER_COUNT, TERRITORY_FALLBACK_WALLET } from './TerritoryTexts';
+import { TERRITORY_DEFAULT_PLAYER_COUNT, TERRITORY_FALLBACK_WALLET } from '../model/TerritoryTexts';
 import type { ITerritorySaveOwner, TerritoryWallet } from '../model/TerritorySaveStore';
 
 type ITerritoryBattlePort = NonNullable<ITerritoryControllerOptions['battle']>;
@@ -41,7 +42,11 @@ export class TerritoryEntry {
     private battleSession: ZCBattleController<ZCGame> | null = null;
     private battlePayload: ITerritoryNavigateBattlePayload | null = null;
 
-    constructor(context: IControllerContext, schedule: (callback: () => void, seconds: number) => () => void) {
+    constructor(
+        context: IControllerContext,
+        schedule: (callback: () => void, seconds: number) => () => void,
+        battleReturnChapterId = 0,
+    ) {
         const role = readRoleRow();
         this.saveOwner = role ? { roleId: toIdString(role.id), serverId: toIdString(role.selectServerId) } : null;
         const resources = createScopedResources(context, this.scope);
@@ -51,8 +56,8 @@ export class TerritoryEntry {
         try {
             const repository = TerritoryChapterInfoRepository.instance;
             const chapters = repository.availableChapters;
-            // 章节只认服务端 `ChapterInfo.selectChapter`；本地不再记「上次章节」。
-            const selectedChapter = repository.selectedChapter;
+            // 战斗返回只覆盖本次进图。不可切的章节和普通登录沿用服务端选择。
+            const selectedChapter = resolveSelectedChapter(battleReturnChapterId, chapters) || repository.selectedChapter;
             // caller 在构造时注入（本页宿主）：仓储本身就是网关端口，不再套一层转发 lambda。
             const cells = new TerritoryCellRepository(this);
             this.scope.defer(() => cells.cancelBattleStart());
@@ -113,7 +118,7 @@ export class TerritoryEntry {
                 return session.ready;
             },
             enter: payload => {
-                if (payload !== this.battlePayload) return;
+                if (!this.matchesPreparedBattle(payload)) return;
                 const session = this.battleSession;
                 this.battleSession = null;
                 this.battlePayload = null;
@@ -122,6 +127,25 @@ export class TerritoryEntry {
                 });
             },
         };
+    }
+
+    /**
+     * 校验 `EnterBattle` 意图是否对应最近一次 `prepare` 预加载的战斗。
+     *
+     * 视图在 `onNavigateToBattle` 中会浅拷贝 `payload` 以写入 `pve.territoryCamera`
+     * （保留进战前的领地相机位置），`enter` 收到的不再是同一外层引用；
+     * 仅做引用判等会把首领关 / 怪物宝箱直进战场的导航静默丢弃，触发过场 6 秒超时退回领地。
+     */
+    private matchesPreparedBattle(payload: ITerritoryNavigateBattlePayload): boolean {
+        const prepared = this.battlePayload;
+        if (!prepared) return false;
+        if (payload === prepared) return true;
+        return payload.battle === prepared.battle
+            && payload.pve.waves === prepared.pve.waves
+            && payload.pve.chapterId === prepared.pve.chapterId
+            && payload.pve.territoryCellId === prepared.pve.territoryCellId
+            && payload.pve.levelId === prepared.pve.levelId
+            && payload.pve.mode === prepared.pve.mode;
     }
 
     private readWallet(): TerritoryWallet | null {

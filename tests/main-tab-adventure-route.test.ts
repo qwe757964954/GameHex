@@ -112,7 +112,7 @@ test('territory stations open details and start a table-driven local PVE battle'
     assert.match(model, /chapterFinalBossCell\(this\.stages\)/);
     assert.match(model, /complete = bossCellId === null\s*\?\s*completion\.complete\s*:/);
     // 拦人提示不再报「已占领 x/y」（占领率与通关条件已经不是一回事）。
-    const texts = readFileSync(new URL('../assets/script/app/territory/application/TerritoryTexts.ts', import.meta.url), 'utf8');
+    const texts = readFileSync(new URL('../assets/script/app/territory/model/TerritoryTexts.ts', import.meta.url), 'utf8');
     assert.match(texts, /请先通关本章最后一个首领关卡/);
     assert.doesNotMatch(texts, /请先占领本章全部站点/, '占领率口径的旧文案必须删掉，否则提示与判据自相矛盾');
     // 章节记忆收口到服务端 `ChapterInfo.selectChapter`，适配器不再维护本地「上次章节」。

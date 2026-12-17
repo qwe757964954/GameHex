@@ -8,18 +8,24 @@ import { COMMON_TEXTS } from '../common/CommonTexts';
 export const PLAYER_INFO_TEXTS = {
     // ---------- 面板标题 ----------
     playerTitle: '个人信息',
+    playerInfoSection: '玩家信息',
     otherTitle: '玩家信息',
     changeHeadTitle: '更换头像',
+    changeHeadHint: '点击头像可直接更换',
+    changeHeadUsingBadge: '使用中',
     renameTitle: '改名',
     settingTitle: '设置',
+    settingSection: '系统设置',
     settingSoundSection: '声音',
+    redeemSection: '兑换码',
 
     // ---------- 个人信息 ----------
     changeHeadButton: '更换头像',
     settingButton: '设置',
-    levelKey: '等级：',
-    uidKey: 'uid：',
-    serverKey: '区服：',
+    powerKey: '战力: ',
+    levelKey: '等级: ',
+    uidKey: 'UID: ',
+    serverKey: '区服: ',
     redeemButton: COMMON_TEXTS.sure,
     logoutButton: '切换角色',
     /** 等级 / UID 取不到时的占位。 */
@@ -36,7 +42,7 @@ export const PLAYER_INFO_TEXTS = {
 
     // ---------- 兑换码 ----------
     redeemEmpty: '兑换码不能为空',
-    redeemPlaceholder: '输入兑换码',
+    redeemPlaceholder: '请输入兑换码',
     /** 兑换成功反馈。 */
     redeemSuccess: '兑换成功',
     redeemFailed: '兑换失败',
@@ -99,6 +105,8 @@ export const PLAYER_INFO_TEXTS = {
     jumpNotWired: '跳转未接入',
 
     // ---------- 设置面板 ----------
+    settingMusicLabel: '背景音乐:',
+    settingSoundLabel: '背景音效:',
     settingMusicSwitch: '音乐开关',
     settingMusicVolume: '音乐音量',
     settingSoundSwitch: '音效开关',

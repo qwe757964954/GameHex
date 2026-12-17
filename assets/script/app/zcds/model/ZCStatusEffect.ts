@@ -1,10 +1,3 @@
-/**
- * 状态系统：Def 是表驱动只读配置，Instance 是对局运行时，两者分离。
- * 状态按战斗实例 id 索引，快照里独立成块，不塞进 ZCUnitState。
- * 数值修正由消费方读取时聚合（flat 相加、pct 相加），行为型状态走 behavior 钩子。
- * 只依赖 TS 标准库，可独立单测。
-*/
-
 import { ZC_OWNER_ORDER, ZCOwner } from './ZCMapConfig';
 import { ZC_EFFECT_STATUS_PREFIX } from './ZCEffectTuning';
 import {
@@ -12,109 +5,73 @@ import {
 } from '../../generated/refGen/ZCConfigEnums';
 import { zcNumericEnumValues } from './ZCEnumValues';
 
-// 配置枚举真源在表（登记单 tools/config/config_enums.json），这里转发保持既有路径兼容。
 export { ZCControlKind, ZCStatusBasis, ZCStatusRefreshPolicy };
 
-// 运行时投影，顺序即枚举声明顺序；只用于本文件的状态定义校验。
 const ZC_CONTROL_KINDS: readonly ZCControlKind[] = zcNumericEnumValues<ZCControlKind>(ZCControlKind);
 const ZC_STATUS_REFRESH_POLICIES: readonly ZCStatusRefreshPolicy[] =
     zcNumericEnumValues<ZCStatusRefreshPolicy>(ZCStatusRefreshPolicy);
 
-// 数值修正：映射到占城单位属性（ZCUnitDefinition）
-
-/**
- * 状态对单位属性的数值修正。
- *
- * pct 字段按直接相加聚合（80 表示加 80%，负 19 表示减 19%），保持与配表口径一致。
-*/
 export interface ZCStatusStatMods {
-    /** 攻击力固定值修正（正=加，负=减）。*/
+
     attackFlat?: number;
-    /** 攻击力百分比修正（80 = +80%）。*/
+
     attackPct?: number;
-    /** 生命上限百分比修正。*/
+
     maxHpPct?: number;
-    /** 移速百分比修正。*/
+
     moveSpeedPct?: number;
-    /** 攻击距离百分比修正。*/
+
     attackRangePct?: number;
-    /** 攻击间隔百分比修正（正值 = 间隔缩短，20 = -20% 间隔 = 攻速提升）。*/
+
     attackIntervalPct?: number;
-    /** 闪避概率（0 到 1，例如 20% 对应 0.2）。*/
+
     dodgePct?: number;
-    /** 暴击率（0~1）。*/
+
     critPct?: number;
-    /** 暴击伤害百分比修正（50 = +50% 暴伤）。*/
+
     critDamagePct?: number;
-    /** 受到伤害百分比修正（25 = 受到的伤害 +25%，-10 = -10%）；在受伤结算时一次性乘算。*/
+
     damageTakenPct?: number;
-    /**
-     * 受到远程伤害百分比修正，仅对标记 ZCDamageSource.ranged 的投射或范围伤害生效。
-    */
+
     damageTakenRangedPct?: number;
-    /**
-     * 造成伤害百分比修正，仅在伤害最终结算处乘算，不提升面板攻击力。
-    */
+
     damageRatePct?: number;
-    /**
-     * 伤害转生命比例（小数，0.10 表示造成伤害的 10% 回血），与单位域吸血值累加。
-    */
+
     lifestealRate?: number;
-    /**
-     * 禁止普攻（软控，`numb`）：1 = 禁，0/缺省 = 不禁。
-     * 与硬控 `control` 不同，只在 startAttack / 起冲处挡下这一拳，移动与技能照常。
-    */
+
     attackDisabled?: number;
-    /**
-     * 本体体型缩放百分点（100 表示放大至 2 倍），与 patch 来源累加后由 syncBodyScale 同步。
-    */
+
     bodySizePct?: number;
-    /**
-     * 受到的治疗效果修正（百分点整数，负 50 表示治疗量减半），在 healUnit 结算点生效。
-    */
+
     healTakenRate?: number;
-    /**
-     * 受伤反弹比例（百分点，50 表示按实际扣血的 50% 反弹给攻击者）；
-     * 反弹伤害不重复触发减伤、闪避或二次反弹。
-    */
+
     reflectRate?: number;
 }
 
-/** 周期效果的结算方式：伤害 / 治疗。*/
 export enum ZCStatusEffectKind {
     Damage = 'damage',
     Heal = 'heal',
 }
 
-// 行为钩子（行为型 buff）
-
-/**
- * 状态行为种类。表驱动定义与实例覆写共用这一套枚举，不再另写字符串联合。
- * `legacyDot` / `legacyTraction` 只由旧快照读回时产生，新定义不写这两个值。
-*/
 export enum ZCStatusBehaviorKind {
-    /** 纯数值状态，无行为钩子。*/
+
     None = 'none',
-    /** 连击：每 N 次攻击额外触发一次伤害（额外伤害等于攻击力乘以 extraDamagePct%）。*/
+
     ExtraHit = 'extraHit',
-    /** 周期效果：每 intervalSeconds 秒结算一次 amountPct（%）的伤害/治疗。*/
+
     Periodic = 'periodic',
-    /** 附带效果：攻击命中时按 chancePct 概率附加效果（冻结/麻痹/点燃等，由效果表名标识）。*/
+
     OnHitAppend = 'onHitAppend',
-    /** 条件触发：满足 condition 时一次性执行（如「拒马血量低于 25%」），执行后移除。*/
+
     ConditionalOneShot = 'conditionalOneShot',
-    /** 扩展占位钩子，供未归类的兼容效果显式实现。*/
+
     Custom = 'custom',
-    /** 旧快照持续伤害参数。*/
+
     LegacyDot = 'legacyDot',
-    /** 旧快照牵引光环参数。*/
+
     LegacyTraction = 'legacyTraction',
 }
 
-/**
- * 行为型状态的钩子声明。具体结算由战斗事件流（ZCGameModel）按 kind 分发；
- * 本文件只负责定义与携带，不实现结算，避免状态系统反向依赖战斗模型。
-*/
 export type ZCStatusBehaviorEvent =
     | { kind: ZCStatusBehaviorKind.None }
     | { kind: ZCStatusBehaviorKind.ExtraHit; everyNAttacks: number; extraDamagePct: number }
@@ -122,77 +79,75 @@ export type ZCStatusBehaviorEvent =
         kind: ZCStatusBehaviorKind.Periodic;
         intervalSeconds: number;
         effect: ZCStatusEffectKind;
-        /** 每周期百分比数值（1 = 1%）。*/
+
         amountPct: number;
-        /** 结算基准：目标最大生命 或 施加者攻击力。*/
+
         basis: ZCStatusBasis;
-        /** 单次结算封顶为施加者攻击力乘以该倍数；缺省不封顶。*/
+
         capAttackMultiplier?: number;
     }
     | { kind: ZCStatusBehaviorKind.OnHitAppend; chancePct: number; effectName: string }
     | { kind: ZCStatusBehaviorKind.ConditionalOneShot; condition: string; effectName: string }
     | { kind: ZCStatusBehaviorKind.Custom; key: string }
-    /** 实例覆写：旧 skillEffect/skillBuff 冻结下来的持续伤害参数。*/
+
     | {
         kind: ZCStatusBehaviorKind.LegacyDot;
         intervalSeconds: number;
-        /** 已按施法时攻击力冻结的每层直接伤害。*/
+
         flatDamagePerStack: number;
-        /** 每层按目标最大生命扣血的百分比（1 = 1%）。*/
+
         targetMaxHpPctPerStack: number;
         capAttackMultiplier?: number;
         senderAttack: number;
         sourceOwner: ZCOwner;
-        /** 旧流血血爆：每 N 次周期结算追加一笔固定伤害。*/
+
         extraEveryTicks?: number;
         extraFlatDamage?: number;
     }
-    /** 实例覆写：施法者携带的牵引光环，每个固定逻辑拍把范围内敌人拉向自身。*/
+
     | { kind: ZCStatusBehaviorKind.LegacyTraction; range: number; speed: number };
 
-// 定义与实例
-
 export interface ZCStatusEffectDef {
-    /** 稳定状态标识，来自配置名称或编号。*/
+
     id: string;
     name: string;
     description?: string;
-    /** 持续时间（秒）；缺省或 0 = 永久（持续到对局结束/被移除）。*/
+
     durationSeconds?: number;
-    /** 叠加上限；缺省 1。*/
+
     maxStacks?: number;
-    /** 重复施加时的刷新策略；缺省 Refresh。*/
+
     refreshPolicy?: ZCStatusRefreshPolicy;
     statMods?: ZCStatusStatMods;
     behavior?: ZCStatusBehaviorEvent;
-    /** 硬控类别；非空时单位进入受控（停止一切行动），由单位状态机闸门处理。*/
+
     control?: ZCControlKind;
-    /** 来源配置类型名称，用于溯源与排查。*/
+
     sourceType?: string;
-    /** 适用兵种目标提示，供接入方筛选目标单位。*/
+
     targetUnitHint?: string;
 }
 
 export interface ZCStatusInstance {
-    /** 实例唯一 id（对局内自增）。*/
+
     uid: number;
     defId: string;
     stacks: number;
-    /** 剩余秒数；null = 永久。*/
+
     remainingSeconds: number | null;
-    /** 施加时刻（对局内秒，由 tick 驱动更新）。*/
+
     appliedAt: number;
-    /** 来源 modifier id（skillAttrModifier 的行 id），溯源用。*/
+
     sourceModifierId?: number;
-    /** 施加者单位 id（periodic 按施加者攻击力结算/封顶时使用）。*/
+
     sourceUnitId?: string;
-    /** 上一次周期触发的对局时刻；缺省时首次触发 = appliedAt + intervalSeconds。*/
+
     lastFiredAt?: number;
-    /** Number of periodic settlements already emitted; persisted for bleed extra-hit cadence.*/
+
     periodicCount?: number;
-    /** Independent remaining lifetime of each legacy DOT stack.*/
+
     stackRemainingSeconds?: number[];
-    /** Dynamic legacy behavior parameters frozen at application time.*/
+
     runtimeBehavior?: ZCStatusBehaviorEvent;
 }
 
@@ -206,24 +161,22 @@ export interface ZCStatusSystemSnapshot {
     units: Array<{ unitId: string; instances: ZCStatusInstance[] }>;
 }
 
-// 状态系统
-
 const DEFAULT_MAX_STACKS = 1;
 
 export interface ZCStatusApplyOptions {
     stacks?: number;
-    /** Overrides the registered stack cap for dynamic legacy buff parameters.*/
+
     maxStacks?: number;
     sourceModifierId?: number;
-    /** 施加者单位 id（periodic 状态记录来源，用于按攻击力结算/封顶）。*/
+
     sourceUnitId?: string;
-    /** 当前对局时刻（秒）；缺省 0。*/
+
     at?: number;
-    /** Overrides the registered duration for this concrete status instance.*/
+
     durationSeconds?: number;
-    /** Runtime behavior override for this concrete legacy status instance.*/
+
     runtimeBehavior?: ZCStatusBehaviorEvent;
-    /** Legacy burn/bleed/rend stacks expire independently instead of refreshing as one block.*/
+
     independentStackDuration?: boolean;
 }
 
@@ -232,7 +185,6 @@ export interface ZCStatusApplyResult {
     reason?: 'unknown-def' | 'max-stacks';
 }
 
-/** 周期结算事件：状态系统只产出事件，由状态结算 System 换算实际伤害/治疗，避免反向依赖。*/
 export interface ZCPeriodicEvent {
     targetId: string;
     defId: string;
@@ -242,33 +194,27 @@ export interface ZCPeriodicEvent {
     amountPct: number;
     basis: ZCStatusBasis;
     capAttackMultiplier?: number;
-    /** Legacy DOT direct damage per stack, already frozen against cast-time attack.*/
+
     flatDamagePerStack?: number;
     senderAttack?: number;
-    /** Extra flat damage fired on the configured bleed tick.*/
+
     extraFlatDamage?: number;
     sourceOwner?: ZCOwner;
 }
 
 const EMPTY_STATUS_INSTANCES: readonly ZCStatusInstance[] = Object.freeze([]);
 
-/**
- * 状态系统：按 unitId 维护单位实例集合，提供注册 / 施加 / 移除 / 过期结算 / 修正聚合。
- * 只管理状态，不读单位属性；聚合结果由消费方取走自行应用，避免系统间循环依赖。
-*/
 export class ZCStatusSystem {
     private readonly defs = new Map<string, ZCStatusEffectDef>();
     private runtimeDefinitions: readonly ZCRuntimeStatusDefinition[] = [];
-    /** unitId 映射到该单位按施加顺序排列的状态实例列表。*/
+
     private readonly instances = new Map<string, ZCStatusInstance[]>();
     private nextUid = 1;
-    /** 状态实例或剩余时间发生变化后置位；快照读取方在取用时才重新物化。*/
+
     private dirty = false;
-    /** 属性版本：只有层数/实例变化才自增，剩余时间变化不影响属性。*/
+
     private readonly revisions = new Map<string, number>();
     private readonly statModsCache = new Map<string, { revision: number; mods: ZCStatusStatMods; count: number }>();
-
-    
 
     register(def: ZCStatusEffectDef): this {
         if (this.defs.has(def.id)) {
@@ -299,14 +245,10 @@ export class ZCStatusSystem {
         return this.defs.get(defId);
     }
 
-    /** 全部已注册定义（仅供启动检查/调试）。*/
     allDefs(): readonly ZCStatusEffectDef[] {
         return Array.from(this.defs.values());
     }
 
-    // ---- 实例管理 ----
-
-    /** 属性变更版本；剩余时间刷新不调用，避免无意义的 effectiveDefinition 失效。*/
     private bump(unitId: string): void {
         this.revisions.set(unitId, this.revisionOf(unitId) + 1);
         this.statModsCache.delete(unitId);
@@ -374,7 +316,6 @@ export class ZCStatusSystem {
         return { applied: true };
     }
 
-    /** 移除单位上的指定状态（全部层数）。*/
     remove(unitId: string, defId: string): boolean {
         const current = this.instances.get(unitId);
         if (!current) return false;
@@ -387,7 +328,6 @@ export class ZCStatusSystem {
         return true;
     }
 
-    /** 移除单位上的全部状态；返回是否实际删除。*/
     removeAll(unitId: string): boolean {
         if (!this.instances.has(unitId)) return false;
         this.instances.delete(unitId);
@@ -396,15 +336,13 @@ export class ZCStatusSystem {
         return true;
     }
 
-    /** 推进过期结算：所有有限时长状态按 dt 衰减，到期移除。*/
     tick(unitIds: readonly string[], dt: number): void {
         let changed = false;
         for (const unitId of unitIds) {
             const current = this.instances.get(unitId);
             if (!current) continue;
             let statsChanged = false;
-            // 双指针原地压缩：不建收集数组、不建链式中间数组与闭包，也不把剩余层数摊成临时参数列表。
-            // 快照由 cloneStatusInstance 深拷贝数组，复用同一个数组引用不会串到历史快照。
+
             let write = 0;
             for (let read = 0; read < current.length; read++) {
                 const inst = current[read];
@@ -446,11 +384,6 @@ export class ZCStatusSystem {
         if (changed) this.dirty = true;
     }
 
-    /**
-     * 推进周期效果：返回到点（now）的全部 periodic 结算事件，并把每个实例的 lastFiredAt
-     * 推进到最后一个触发点（确定性，可回放）。调用方应在过期 tick 之前调用，使本帧到期的状态仍结算最后一次。
-     * 传入输出缓冲时先清空。
-    */
     collectPeriodicEvents(now: number, events: ZCPeriodicEvent[] = []): ZCPeriodicEvent[] {
         events.length = 0;
         let changed = false;
@@ -525,13 +458,6 @@ export class ZCStatusSystem {
         return inst ? inst.stacks : 0;
     }
 
-    // ---- 聚合 ----
-
-    /**
-     * 聚合单位全部状态的数值修正（flat / pct 相加；0 或缺省的键不写出）。
-     * 返回值是缓存中的共享只读对象，调用方不得修改。同一版本内返回同一引用；
-     * 需要派生值就读取字段后自建新对象。Object.freeze 在缓存生成时执行一次，版本失效后重建。
-     */
     statModsOf(unitId: string): ZCStatusStatMods {
         const revision = this.revisionOf(unitId);
         const cached = this.statModsCache.get(unitId);
@@ -555,17 +481,12 @@ export class ZCStatusSystem {
         return result;
     }
 
-    /** 与 `statModsOf` 共用缓存；调用方只判断有无修正时用它，避免 `Object.keys`。*/
     statModsCountOf(unitId: string): number {
         this.statModsOf(unitId);
         const cached = this.statModsCache.get(unitId);
         return cached ? cached.count : 0;
     }
 
-    /**
-     * 聚合单位当前的硬控；多个硬控同时存在时取剩余时间最长者（永久视为最长，同级取后者），
-     * 供单位状态机在最前置闸门判断并决定表现类型。
-    */
     controlOf(unitId: string): { kind: ZCControlKind; defId: string } | null {
         let best: { kind: ZCControlKind; defId: string; remaining: number } | null = null;
         for (const inst of this.instancesOf(unitId)) {
@@ -579,25 +500,14 @@ export class ZCStatusSystem {
         return best ? { kind: best.kind, defId: best.defId } : null;
     }
 
-    /**
-     * 聚合单位当前的软控：statMods.attackDisabled > 0 即禁普攻（移动/技能不受影响）。
-     * 与 controlOf 分开而不是并进硬控：并进去会让 updateUnit 开头整段 return，连移动都停，
-     * 那是麻痹，不是磁电菇要的「只禁攻击 + 移速 -50%」。
-    */
     attackBlockedOf(unitId: string): boolean {
         return (this.statModsOf(unitId).attackDisabled ?? 0) > 0;
     }
 
-    /**
-     * 单位当前是否「被减速」：移速修正聚合为负即算（`fan_slow` / `splash_slow` / 区域减速 / 受击反弹降速…）。
-     * 只认净值为负 —— 同时挂加速与减速时按代数和判定，否则「加速盖过减速」也会闪脚印。
-     * 口径给表现层用（脚底蓝色脚印粒子），逻辑侧仍直接读 `effectiveUnitDefinition().moveSpeed`。
-     */
     isMoveSlowed(unitId: string): boolean {
         return (this.statModsOf(unitId).moveSpeedPct ?? 0) < 0;
     }
 
-    /** 聚合单位全部行为钩子（含层数缩放，kind='none' 跳过）。*/
     behaviorsOf(unitId: string): readonly (ZCStatusBehaviorEvent & { defId: string; stacks: number })[] {
         const result: (ZCStatusBehaviorEvent & { defId: string; stacks: number })[] = [];
         for (const inst of this.instancesOf(unitId)) {
@@ -608,25 +518,21 @@ export class ZCStatusSystem {
         return result;
     }
 
-    /** 单位身上是否有任一状态（供结算层跳过无状态单位）。*/
     hasAny(unitId: string): boolean {
         const list = this.instances.get(unitId);
         return list !== undefined && list.length > 0;
     }
 
-    /** 返回独立 ID 快照；提供 out 时清空并复用该缓冲，避免结算层每步分配。*/
     unitIdsWithStatuses(out: string[] = []): readonly string[] {
         out.length = 0;
         for (const unitId of this.instances.keys()) out.push(unitId);
         return out;
     }
 
-    /** 是否存在尚未写入 state.statusEffects 的状态变更；exportSnapshot 后清零。*/
     isDirty(): boolean {
         return this.dirty;
     }
 
-    /** 单位属性版本；层数/实例变化时自增，剩余时间刷新保持不变。*/
     revisionOf(unitId: string): number {
         return this.revisions.get(unitId) ?? 0;
     }
@@ -764,7 +670,6 @@ const LEGACY_STATUS_STAT_MODS = new Map<string, readonly [keyof ZCStatusStatMods
     [ZC_EFFECT_STATUS_PREFIX.singleStrikeHaste, ['attackIntervalPct', 1]],
 ]);
 
-// Older snapshots carry runtime status values only in the rounded status ID.
 function legacyRuntimeDefinition(id: string): ZCRuntimeStatusDefinition | undefined {
     const base = { id, name: id, refreshPolicy: ZCStatusRefreshPolicy.Refresh };
     const signature = /^__(selfcast|aura):([a-zA-Z0-9=.,-]+)(?:@(\d+\.\d{2}))?__$/.exec(id);

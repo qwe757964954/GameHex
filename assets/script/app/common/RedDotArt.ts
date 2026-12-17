@@ -1,5 +1,5 @@
 import type { SpriteFrame } from 'cc';
-import { createRoutedSpriteFrameCache } from './SpriteFrameCache';
+import { createSessionSpriteFrameCache } from './SpriteFrameCache';
 import { COMMON_ART_ROOT, spriteFramePath } from '../ArtPaths';
 import { RedDotArtKey } from './RedDotState';
 
@@ -59,7 +59,7 @@ export const RED_DOT_SPINE_ANIMATION = 'anmation';
 /** 普通红点 spine 的骨架自然尺寸（图集 region 55×64 × 骨骼 scale 0.6）。 */
 export const RED_DOT_SPINE_SIZE = Object.freeze({ width: 33, height: 38.4 });
 
-const frameCache = createRoutedSpriteFrameCache('RedDot');
+const frameCache = createSessionSpriteFrameCache('RedDot');
 
 /** 同步查看已缓存的红点静态图（未加载返回 `null`）。 */
 export function peekRedDotFrame(key: RedDotArtKey): SpriteFrame | null {

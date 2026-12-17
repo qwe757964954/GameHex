@@ -12,6 +12,7 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { TabButton } from '../common/TabButton';
 import type { FeatureLockState } from './FeatureUnlock';
+import type { ITerritoryMapCamera } from '../territory/model/TerritoryMapZoom';
 import { FEATURE_LOCKED_TIP } from './MainFeatureKeys';
 import { MainTabEvent } from './MainTabEvents';
 import { mainTabItem } from './MainTabItems';
@@ -55,6 +56,12 @@ export class MainTabHost extends Component {
      * 领地页「回来先看这格」的一次性口令；取走即置 null，避免下次切 tab 又把相机拽回去。
      */
     focusCellId: { readonly chapterId: number; readonly cellId: number } | null = null;
+
+    /**
+     * 领地战斗返回时要恢复的相机位置（章节 + 倍率 + 滚动偏移）；与 {@link focusCellId}
+     * 同一套口令：取走即置 null，只在回城那一次有效。
+     */
+    returnCamera: ITerritoryMapCamera | null = null;
 
     /** 七格视图，按 x 从左到右排好。 */
     private readonly navItems: TabButton[] = [];

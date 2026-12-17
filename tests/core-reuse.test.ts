@@ -5,6 +5,10 @@ import { MS_PER_DAY, TICK_SECONDS, formatHmsMs, pad2, startOfDay, startOfDayMs, 
 import { clamp01, clamp01Finite, clampUint32, isUint32 } from '../assets/script/core/math/Scalar';
 import { asRow, collectParsed, parseRows, parseRowsToMap } from '../assets/script/core/table/RowParse';
 import { parseRewardAmounts } from '../assets/script/core/table/RewardRows';
+import {
+    createRoundedRectCapPathBuffer, roundedRectCapPath, roundedRectCapPathInto,
+    roundedRectOf, roundedRectPointAt, roundedRectPointInto,
+} from '../assets/script/core/math/RoundedRectPath';
 import type { IRewardAmount } from '../assets/script/core/types/Reward';
 
 const longLike = { low: 5, high: 1, unsigned: true, toString: () => '4294967301' };
@@ -68,6 +72,45 @@ test('RowParse: null 安全、脏行跳过、first/last 键策略', () => {
     assert.equal(mapFirst.get(1)?.name, 'a');
     const mapLast = parseRowsToMap([{ id: 1, name: 'a' }, { id: 1, name: 'b' }], (row) => row as { id: number; name: string }, (row) => row.id, { keep: 'last' });
     assert.equal(mapLast.get(1)?.name, 'b');
+});
+
+test('RoundedRectPath: 写入式取点与分配式取点结果一致', () => {
+    const rect = roundedRectOf(274, 114, 3, 13);
+    const target = { x: 0, y: 0 };
+    for (const arc of [-1000, -1, 0, 0.5, 13, 100, 500, 12345, Number.NaN]) {
+        const expected = roundedRectPointAt(arc, rect);
+        const actual = roundedRectPointInto(arc, rect, target);
+        assert.equal(actual, target);
+        assert.deepEqual({ x: actual.x, y: actual.y }, expected);
+    }
+    const degenerate = roundedRectOf(0, 0, 3, 13);
+    assert.deepEqual({ ...roundedRectPointInto(0, degenerate, target) }, roundedRectPointAt(0, degenerate));
+});
+
+test('RoundedRectPath: 封口写入式取点与分配式结果一致', () => {
+    const rect = roundedRectOf(221, 66, 2, 5);
+    const buffer = createRoundedRectCapPathBuffer();
+    const cases: readonly [number, number][] = [[8, 3], [11, 3], [0, 3], [4, 99]];
+    for (const head of [-10, 0, 30, 100, 999]) {
+        for (const [width, capRadius] of cases) {
+            const expected = roundedRectCapPath(head, width, rect, capRadius);
+            const result = roundedRectCapPathInto(head, width, rect, capRadius, buffer);
+            assert.equal(result, buffer);
+            assert.equal(result.count, expected.length);
+            for (let index = 0; index < result.count; index += 1) {
+                assert.deepEqual({ x: result.points[index].x, y: result.points[index].y }, expected[index]);
+            }
+        }
+    }
+    assert.equal(roundedRectCapPathInto(0, 8, rect, 3, buffer).count, 10);
+    assert.equal(buffer.points.length, 10);
+    assert.equal(roundedRectCapPathInto(0, 0, rect, 3, buffer).count, 0);
+    assert.equal(buffer.points.length, 10);
+    const fresh = createRoundedRectCapPathBuffer();
+    assert.equal(roundedRectCapPathInto(0, 0, rect, 3, fresh).count, 0);
+    assert.equal(fresh.points.length, 0);
+    assert.equal(roundedRectCapPathInto(0, 8, rect, 0, fresh).count, 0);
+    assert.equal(fresh.points.length, 0);
 });
 
 test('RewardRows: 奖励金额解析的 minNumber 口径', () => {

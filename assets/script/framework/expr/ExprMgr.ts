@@ -44,7 +44,6 @@ export class ExprMgr extends ScriptObject {
         }
         this.ExprVarMgr.destroy()
         this.eventhandler.destroy()
-        // this.eventproxy.destroy()
         ToolSet.destroyToolSet(this.toolSet)
         super.onDestroy()
     }
@@ -74,14 +73,6 @@ export class ExprMgr extends ScriptObject {
         }
     }
 
-    /**
-     * 获取监听
-     * 因为使用了eventhandler，尽量不暴露出去
-     * @returns script, oldValue 
-     */
-    // GetEventproxy(){
-    //     return this.eventhandler.eventproxy
-    // }
 
     /**
      * 允许同一script注册多个事件

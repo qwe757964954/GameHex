@@ -34,7 +34,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10011",
+      "configId": "10031",
       "buildingId": "69004"
     },
     {
@@ -57,7 +57,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10012",
+      "configId": "10032",
       "buildingId": "69004"
     },
     {
@@ -80,7 +80,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10013",
+      "configId": "10033",
       "buildingId": "69004"
     },
     {
@@ -103,7 +103,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10014",
+      "configId": "10034",
       "buildingId": "69004"
     },
     {
@@ -129,7 +129,7 @@
         "exploreSeconds": 4,
         "staminaCost": 5
       },
-      "configId": "10015",
+      "configId": "10035",
       "buildingId": "69003"
     },
     {
@@ -152,7 +152,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10016",
+      "configId": "10036",
       "buildingId": "69004"
     },
     {
@@ -175,7 +175,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10017",
+      "configId": "10037",
       "buildingId": "69004"
     },
     {
@@ -199,7 +199,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10018",
+      "configId": "10038",
       "buildingId": "69004"
     },
     {
@@ -222,7 +222,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10019",
+      "configId": "10039",
       "buildingId": "69004"
     },
     {
@@ -248,7 +248,7 @@
         "exploreSeconds": 4,
         "staminaCost": 5
       },
-      "configId": "10020",
+      "configId": "10040",
       "buildingId": "69003"
     },
     {
@@ -450,7 +450,7 @@
         "exploreSeconds": 6,
         "staminaCost": 5
       },
-      "configId": "20005",
+      "configId": "20011",
       "buildingId": "69002"
     },
     {
@@ -472,7 +472,7 @@
         "exploreSeconds": 6,
         "staminaCost": 5
       },
-      "configId": "20006",
+      "configId": "20012",
       "buildingId": "69002"
     },
     {
@@ -494,7 +494,7 @@
         "exploreSeconds": 6,
         "staminaCost": 5
       },
-      "configId": "20007",
+      "configId": "20013",
       "buildingId": "69002"
     },
     {

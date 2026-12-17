@@ -87,7 +87,7 @@ export function buildSelfPlayerData(
     identity: SelfIdentity | null = readSelfIdentity(),
     lookup?: MatchProfileLookup | null,
 ): MatchPlayerData {
-    const next: MatchPlayerData = { ...LOCAL_PLAYER, stats: [], cards: selfCards(lookup) };
+    const next: MatchPlayerData = { ...LOCAL_PLAYER, cards: selfCards(lookup) };
     if (!identity) return next;
     if (identity.name) next.name = identity.name;
     applyHeadArt(next, identity.avatarId, lookup?.headArt);

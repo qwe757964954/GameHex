@@ -1,6 +1,5 @@
 import type { ZCUnitDefinition } from '../ZCCombatCatalog';
-//  `ZCCombatTargetKind` 当**值**用（`ZCCombatTargetKind.Unit` / `.Wall` / `.Building`），
-//  不能写进 `import type`，否则会被擦掉，索敌一跑就 `ZCCombatTargetKind is not defined`。
+
 import { ZCCombatTargetKind, type ZCHexState, type ZCUnitState, ZCBuildingType, ZCUnitBattleState } from '../ZCGameTypes';
 import { ZC_OWNER_ORDER, type ZCOwner } from '../ZCMapConfig';
 import { isZCAwakeMonster } from '../ZCNeutralResourceGroup';
@@ -17,11 +16,8 @@ export interface ZCAuraShape {
     angleDegrees: number | undefined;
 }
 
-
 export interface ZCTargetSelection { readonly kind: ZCCombatTargetKind; readonly id: number }
 
-
-/** acquire 的复用出参；只在当次调用内有效，调用方不得跨拍保留。*/
 export interface ZCTargetSelectionSink { kind: ZCCombatTargetKind; id: number }
 
 export interface ZCTargetingContext extends Pick<IZCModelServices, 'unitPosition' | 'effectiveDefinition' | 'hasExposedWall'> {
@@ -32,17 +28,15 @@ export interface ZCTargetingContext extends Pick<IZCModelServices, 'unitPosition
     readonly unitById: (id: number) => ZCUnitState | null;
     readonly hexPosition: (hexId: number) => ZCPoint;
     readonly preferUnitTargets?: (unit: ZCUnitState) => boolean;
-    /** 已按 owner 建好索引时，索敌只遍历敌方桶，不再线性扫全量 units。*/
+
     readonly unitsOf?: (owner: ZCOwner) => ReadonlySet<ZCUnitState>;
-    /** 已按「当前单位 owner」预分组的目标地块；缺省时回退到全量 hexes。*/
+
     readonly candidateHexes?: (owner: ZCOwner) => readonly ZCHexState[];
     readonly canTargetUnit?: (unit: ZCUnitState, candidate: ZCUnitState) => boolean;
 }
 
-/** 索敌是同步纯查询；候选坐标出参共用一块，避免每次 acquire 新建字面量。*/
 const ACQUIRE_POSITION = { x: 0, y: 0 };
 
-/** 每局独占的 BFS 工作区；访问标记避免每次创建 Set/Map。*/
 export class ZCPathWorkspace {
     readonly queue: number[] = [];
     readonly visited: Uint32Array;
@@ -54,21 +48,19 @@ export class ZCPathWorkspace {
     }
 }
 
-/** `findPathStep` 的入参：BFS 起点、目标判定、邻居图、可入判定与排序。*/
 export interface IZCPathStepOptions {
     readonly start: number;
     readonly isGoal: (id: number) => boolean;
     readonly neighborsOf: (id: number) => readonly number[];
     readonly canEnter: (id: number) => boolean;
-    /** 邻居排序分值（小者先搜）；`neighborsAreRanked` 为 true 时不使用。*/
+
     readonly rank: (id: number) => number;
-    /** 传入则复用工作区、零分配；省略时走一次性 Set/Map。*/
+
     readonly workspace?: ZCPathWorkspace;
-    /** `neighborsOf` 返回的邻居是否已按 rank 排好（true 时跳过每格排序）。*/
+
     readonly neighborsAreRanked?: boolean;
 }
 
-/** 索敌排序、射程和通用 BFS；不持有对局状态。*/
 export class ZCTargetingSystem {
     static skillSearchRadius(radius: number, mode: number = ZCSkillTargetMode.Range): number {
         return mode === ZCSkillTargetMode.All ? Infinity : radius;
@@ -142,7 +134,7 @@ export class ZCTargetingSystem {
 
     static acquire(unit: ZCUnitState, context: ZCTargetingContext, unitsOnly = false, out?: ZCTargetSelectionSink): ZCTargetSelection | null {
         const definition = context.effectiveDefinition(unit);
-        //  「走不通的结构格」到点自动解禁：过期就清掉，别让一个墙角的死局永久写着。
+
         const unreachable = unit.unreachableHex;
         if (unreachable && context.now >= unreachable.until) delete unit.unreachableHex;
         const from = context.unitPosition(unit, ACQUIRE_POSITION);
@@ -169,16 +161,17 @@ export class ZCTargetingSystem {
             }
         }
         if (context.unitsOf) {
-            // owner 分桶只排除同阵营单位；敌方单位仍全部参与精确最近目标比较。
+
             for (const owner of ZC_OWNER_ORDER) {
                 if (owner === unit.owner) continue;
                 for (const candidate of context.unitsOf(owner)) {
                     if (candidate.id === unit.id || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0 || candidate.owner === unit.owner) continue;
-                    if (!definition.canAttackAir && context.baseDefinition(candidate.unitId).flying) continue;
+                    const candidateDefinition = context.baseDefinition(candidate.unitId);
+                    if (!definition.canAttackAir && candidateDefinition.flying) continue;
                     if (context.canTargetUnit && !context.canTargetUnit(unit, candidate)) continue;
                     const distance = targetDistanceSquared(fromX, fromY, context.unitPosition(candidate, ACQUIRE_POSITION))
                         * (candidate.id === unit.hatredUnitId && context.now <= unit.hatredUntil ? 0.25 : 1)
-                        * (context.baseDefinition(candidate.unitId).valueFactor ?? 1);
+                        * (candidateDefinition.valueFactor ?? 1);
                     const current = candidate.id === unit.targetUnitId;
                     if (distance < bestDistance || (distance === bestDistance && (current && !bestCurrent || current === bestCurrent && candidate.id < bestId))) {
                         bestDistance = distance; bestKind = ZCCombatTargetKind.Unit; bestId = candidate.id; bestCurrent = current;
@@ -188,11 +181,12 @@ export class ZCTargetingSystem {
         } else {
             for (const candidate of context.units) {
                 if (candidate.id === unit.id || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0 || candidate.owner === unit.owner) continue;
-                if (!definition.canAttackAir && context.baseDefinition(candidate.unitId).flying) continue;
+                const candidateDefinition = context.baseDefinition(candidate.unitId);
+                if (!definition.canAttackAir && candidateDefinition.flying) continue;
                 if (context.canTargetUnit && !context.canTargetUnit(unit, candidate)) continue;
                 const distance = targetDistanceSquared(fromX, fromY, context.unitPosition(candidate, ACQUIRE_POSITION))
                     * (candidate.id === unit.hatredUnitId && context.now <= unit.hatredUntil ? 0.25 : 1)
-                    * (context.baseDefinition(candidate.unitId).valueFactor ?? 1);
+                    * (candidateDefinition.valueFactor ?? 1);
                 const current = candidate.id === unit.targetUnitId;
                 if (distance < bestDistance || (distance === bestDistance && (current && !bestCurrent || current === bestCurrent && candidate.id < bestId))) {
                     bestDistance = distance; bestKind = ZCCombatTargetKind.Unit; bestId = candidate.id; bestCurrent = current;
@@ -206,7 +200,7 @@ export class ZCTargetingSystem {
             ? context.candidateHexes(unit.owner)
             : context.hexes;
         for (const hex of hexCandidates) {
-            //  刚判过「无路可达」的结构格在窗口内不再入选，否则 Target→寻路失败→Target 会原地空转。
+
             if (unit.unreachableHex?.id === hex.id) continue;
             let kind: ZCCombatTargetKind;
             if (isZCAwakeMonster(hex)) kind = ZCCombatTargetKind.Building;
@@ -235,9 +229,6 @@ export class ZCTargetingSystem {
         return sourceReach * distanceScale;
     }
 
-    /**
-     * 冲刺触发与撞击沿用完整目标半径；普攻射程统一不改变已校准的冲刺接触点。
-    */
     static chargeReach(chargeDistance: number, targetBodyRadius: number, distanceScale: number): number {
         return (chargeDistance + targetBodyRadius) * distanceScale;
     }
@@ -312,4 +303,3 @@ function targetDistanceSquared(fromX: number, fromY: number, point: ZCPoint): nu
     const dx = fromX - point.x, dy = fromY - point.y;
     return dx * dx + dy * dy;
 }
-

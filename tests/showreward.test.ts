@@ -164,18 +164,23 @@ function genConst(name: string): number {
 // A. 纯口径
 // ============================================================
 
-test('A1｜网格几何：设计稿固定 4 列 × 2 行可视 = 8 格，格距 137', () => {
-    // 720 宽按「放得下就放」本可放 5 个，但设计稿显式钉 4 列（`gridCount = 4`）。
-    assert.equal(columnsOf(SR_VIEW_W), 5);
-    assert.equal(SR_COLUMNS, 4);
-    // 237 高放得下 2×100 + 37 = 237，放不下第 3 行
+test('A1｜网格几何：5 列 × 2 行可视 = 10 格，视口两排半，间距与结算奖励区同口径', () => {
+    // 720 宽按「放得下就放」能放 6 个，但显式钉 5 列（`gridCount = 5`，与 `ZCSettlement` 的奖励区同列数）。
+    assert.equal(columnsOf(SR_VIEW_W), 6);
+    assert.equal(SR_COLUMNS, 5);
+    // 视口 286 只放得下 2 排整（100 + 18 + 100 = 218），第 3 排露 50（半排）
     assert.equal(rowsOf(SR_VIEW_H), 2);
     assert.equal(SR_ROWS, 2);
-    assert.equal(SR_SLOT_COUNT, 8);
-    assert.equal(SR_STEP_X, 137);
-    assert.equal(SR_STEP_Y, 137);
+    assert.equal(SR_SLOT_COUNT, 10);
+    assert.equal(SR_STEP_X, 115);
+    assert.equal(SR_STEP_Y, 118);
     assert.equal(SR_ITEM_SIZE + SR_COL_GAP, SR_STEP_X);
     assert.equal(SR_ITEM_SIZE + SR_ROW_GAP, SR_STEP_Y);
+    // 「两排半」= 2 排 + 两次行距 + 半排（第 3 排露出的那 50 就是「还有更多」的暗示）
+    assert.equal(SR_VIEW_H, 2 * SR_ITEM_SIZE + 2 * SR_ROW_GAP + SR_ITEM_SIZE / 2);
+    // 间距必须与结算奖励区一致（`ZCSettlement.prefab` 的 gridSpacing=15 / spacing=18），改单边就是「两个地方不一样」
+    assert.equal(SR_COL_GAP, 15);
+    assert.equal(SR_ROW_GAP, 18);
 
     // ⚠️ 口径是 `⌊(视口 + gap) / (格 + gap)⌋`，**不是** `⌊(视口 − gap) / step⌋ + 1`：
     //    后者在整除时（例如 440 宽 / 100+10）会少算一个。
@@ -185,16 +190,16 @@ test('A1｜网格几何：设计稿固定 4 列 × 2 行可视 = 8 格，格距 
 });
 
 test('A2｜槽位中心：每行各自水平居中 + 整块垂直居中（不是整块左上对齐）', () => {
-    // 8 格（满 2 行）：行内块宽 511 ⇒ 左边距 (720−511)/2 = 104.5；块高 237 ⇒ 上边距 0
-    assert.deepEqual(slotLocalCenterOf(0), { x: 154.5, y: 50 });
-    assert.deepEqual(slotLocalCenterOf(1), { x: 291.5, y: 50 });
-    assert.deepEqual(slotLocalCenterOf(3), { x: 565.5, y: 50 });
-    assert.deepEqual(slotLocalCenterOf(4), { x: 154.5, y: 187 });
-    assert.deepEqual(slotLocalCenterOf(7), { x: 565.5, y: 187 });
+    // 10 格（满 2 行）：行内块宽 560 ⇒ 左边距 (720−560)/2 = 80；块高 218 ⇒ 上边距 (286−218)/2 = 34
+    assert.deepEqual(slotLocalCenterOf(0), { x: 130, y: 84 });
+    assert.deepEqual(slotLocalCenterOf(1), { x: 245, y: 84 });
+    assert.deepEqual(slotLocalCenterOf(4), { x: 590, y: 84 });
+    assert.deepEqual(slotLocalCenterOf(5), { x: 130, y: 202 });
+    assert.deepEqual(slotLocalCenterOf(9), { x: 590, y: 202 });
 
-    // 末行不满时**那一行也要居中**：5 格 ⇒ 第 2 行只有 1 格，x = (720−100)/2 + 50 = 360；
-    // 整块高 237 ⇒ 上边距 0 ⇒ y = 137 + 50 = 187
-    assert.deepEqual(slotLocalCenterOf(4, 5), { x: 360, y: 187 });
+    // 末行不满时**那一行也要居中**：7 格 ⇒ 第 2 行只有 2 格，
+    // x = (720 − (2×100+15))/2 + 50 = 252.5 + 50 = 302.5；整块高 218 ⇒ 上边距 34 ⇒ y = 34 + 118 + 50 = 202
+    assert.deepEqual(slotLocalCenterOf(5, 7), { x: 302.5, y: 202 });
     // 总数为 0 / 负数时不许炸（`Math.max(1, …)` 兜底）
     assert.ok(Number.isFinite(slotLocalCenterOf(0, 0).x));
 });
@@ -204,14 +209,14 @@ test('A3｜虚拟窗口公式 windowSlotOf：槽位位置固定、只换数据�
     for (let slot = 0; slot < SR_SLOT_COUNT; slot += 1) {
         assert.equal(windowSlotOf(slot, 0), slot, `topRow=0 槽位 ${slot}`);
     }
-    // topRow = 1 时整块下移一行：槽位 0..3 → 4..7（槽位 0 **仍然可见**，这正是旧模型的病灶）
+    // topRow = 1 时整块下移一行：槽位 0..4 → 5..9（槽位 0 **仍然可见**，这正是旧模型的病灶）
     assert.deepEqual(
         Array.from({ length: SR_SLOT_COUNT }, (_u, i) => windowSlotOf(i, 1)),
-        [4, 5, 6, 7, 8, 9, 10, 11],
+        [5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
     );
     assert.deepEqual(
         Array.from({ length: SR_SLOT_COUNT }, (_u, i) => windowSlotOf(i, 2)),
-        [8, 9, 10, 11, 12, 13, 14, 15],
+        [10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
     );
     // 行内列号在换窗口时**不变**（槽位 0 永远是最左列）
     for (let slot = 0; slot < SR_SLOT_COUNT; slot += 1) {
@@ -222,18 +227,19 @@ test('A3｜虚拟窗口公式 windowSlotOf：槽位位置固定、只换数据�
 test('A4｜内容高 / 最大顶行：内容不够高就不可滚（maxTopRow = 0）', () => {
     assert.equal(contentHeightOf(0), SR_ITEM_SIZE);
     assert.equal(contentHeightOf(4), 100);
-    assert.equal(contentHeightOf(5), 100 + SR_ROW_GAP + 100);
+    assert.equal(contentHeightOf(5), 100);
+    assert.equal(contentHeightOf(6), 100 + SR_ROW_GAP + 100);
     assert.equal(contentHeightOf(8), 2 * SR_STEP_Y - SR_ROW_GAP);
-    // 8 格（2 行）刚好填满 237 ⇒ 不可滚
-    assert.equal(contentHeightOf(8), 237);
-    assert.equal(maxTopRowOf(8), 0);
-    // 12 格（3 行）= 374 ⇒ 可滚 1 行
-    assert.equal(contentHeightOf(12), 374);
-    assert.equal(maxTopRowOf(12), 1);
-    // 15 格（原稿预摆的 15 个 `<item/>`）= 5 行 511 ⇒ 可滚 2 行
-    assert.equal(contentHeightOf(15), 511);
-    assert.equal(maxTopRowOf(15), 2);
-    assert.equal(maxTopRowOf(15), Math.ceil((contentHeightOf(15) - SR_VIEW_H) / SR_STEP_Y));
+    // 10 格（2 行）= 218 < 视口 286 ⇒ 不可滚（此时两排在视口里垂直居中）
+    assert.equal(contentHeightOf(10), 218);
+    assert.equal(maxTopRowOf(10), 0);
+    // 11 格（3 行）= 336 > 286 ⇒ 可滚 1 行
+    assert.equal(contentHeightOf(11), 336);
+    assert.equal(maxTopRowOf(11), 1);
+    // 20 格（4 行）= 454 ⇒ 可滚 2 行
+    assert.equal(contentHeightOf(20), 454);
+    assert.equal(maxTopRowOf(20), 2);
+    assert.equal(maxTopRowOf(20), Math.ceil((contentHeightOf(20) - SR_VIEW_H) / SR_STEP_Y));
 });
 
 test('A5｜数量归一化：uint64 是 Long，`toCount` 必须吃 number / string / Long，且丢掉 resId<=0', () => {
@@ -484,7 +490,8 @@ test('C3｜主元素的盒 + 锚点（锚点 = 缩放/生长原点）', () => {
     // 标题只保留红绶带 403×94，中心 (0,282)，不再有木板底
     assert.deepEqual(at('TitleRibbon').size, [403, 94]);
     assert.deepEqual(at('TitleRibbon').lpos, [0, 282]);
-    // 网格视口 720×237，顶边 204 = 面板顶(280) − 76（蓝湖首行物品 top=601）
+    // 网格视口 720×286（两排半），顶边 204 = 面板顶(280) − 76；底边 −82 距面板底 −94 留 12
+    // ⇒ 第 3 排的「半截」正好落在面板内的深色底上，不会压到面板外
     assert.deepEqual(at('RewardGrid').size, [SR_VIEW_W, SR_VIEW_H]);
     assert.deepEqual(at('RewardGrid').anchor, [0, 1]);
     assert.deepEqual(at('RewardGrid').lpos, [-360, 204]);
@@ -810,7 +817,17 @@ test('D5｜将物品 ID 和数量（+ 已解析的品质/图标）交给公共�
     assert.doesNotMatch(PAGE_CODE, /ItemInfoPage|onItemClickFn/);
 });
 
-test('D6｜RewardGrid 使用四列虚拟列表，复用单个模板', () => {
+test('D8｜网格口径与对局结算的「通关奖励」区一致（同列数、同列距、同行距）', () => {
+    // 用户在两边看到的是同一套排布；任一边单独调间距，另一处立刻变得「样式不一样」。
+    const o = JSON.parse(readFileSync(assetPath('ui/ZCSettlement.prefab'), 'utf8')) as Record<string, any>[];
+    const grid = o.find((it) => it.__type__ === '544earF5qRLB4JTuTnSr11+');
+    assert.ok(grid, 'ZCSettlement.prefab 里应有 VirtualScrollView');
+    assert.equal(grid.gridCount, SR_COLUMNS, '列数要与结算奖励区一致');
+    assert.equal(grid.gridSpacing, SR_COL_GAP, '列距要与结算奖励区一致');
+    assert.equal(grid.spacing, SR_ROW_GAP, '行距要与结算奖励区一致');
+});
+
+test('D6｜RewardGrid 使用五列虚拟列表，复用单个模板', () => {
     const o = loadPrefab();
     const paths = pathIndex(o);
     const grid = compOf(o, paths.get('ShowReward/RewardGrid')!, '544earF5qRLB4JTuTnSr11+');
@@ -822,7 +839,8 @@ test('D6｜RewardGrid 使用四列虚拟列表，复用单个模板', () => {
     assert.equal(grid.gridCount, SR_COLUMNS);
     assert.equal(grid.gridSpacing, SR_COL_GAP);
     assert.equal(grid.spacing, SR_ROW_GAP);
-    assert.equal(grid.autoCenter, false, '末行从第一列向右排，不独立居中');
+    // 内容不足一屏（≤10 格）时整块在视口里垂直居中：两排贴着视口顶、下面空 68 会显得「没铺满」
+    assert.equal(grid.autoCenter, true, '内容不够高时要整块居中（末行也随之居中）');
     assert.equal(grid.enableItemClickEffect, false);
     assert.equal(grid.enableMouseWheel, true);
     assert.match(PAGE_CODE, /this\.grid\.renderItemFn =/);
@@ -838,6 +856,73 @@ test('D7｜首次铺列表等到 start 后，打开时回到顶部', () => {
     const waitAt = PAGE_CODE.indexOf('await this.nextPopupFrame()');
     assert.ok(hasViewReady || waitAt >= 0, '需通过 onViewReady 或 nextPopupFrame 确保列表安全铺设');
     assert.match(PAGE_CODE, /this\.grid\.scrollToTop\(\)/);
+});
+
+test('D10｜只有一行奖励时网格视口抬到框体中心（上下居中），多行回原位', () => {
+    const o = loadPrefab();
+    const byPath = pathIndex(o);
+    const panelIdx = byPath.get('ShowReward/PanelBg')!;
+    const gridIdx = byPath.get('ShowReward/RewardGrid')!;
+    const panelY = o[panelIdx]._lpos.y;
+    const gridY = o[gridIdx]._lpos.y;
+    const viewH = uitOf(o, gridIdx)._contentSize.height;
+    const grid = compOf(o, gridIdx, '544earF5qRLB4JTuTnSr11+');
+    // 视口顶边 204 给标题绶带让了 76 ⇒ 视口中心 204 − 286/2 = 61，比 PanelBg 中心 93 低 32；
+    // autoCenter 只在视口内居中 ⇒ 单行会落在框体下半。单行把视口中心挪到 PanelBg 中心：顶边 = 93 + 143 = 236。
+    assert.equal(gridY - viewH / 2, 61);
+    assert.equal(panelY - (gridY - viewH / 2), 32);
+    const liftedY = panelY + viewH / 2;
+    assert.equal(liftedY, 236);
+
+    const source = ts.transpileModule(PAGE_SRC, {
+        compilerOptions: {
+            module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true,
+        },
+    }).outputText;
+    runInNewContext(source + `
+        const page = new exports.ShowRewardPage();
+        const pos = { x: -360, y: ${gridY}, z: 0 };
+        const node = {
+            get position() { return pos; },
+            setPosition(x, y, z) { pos.x = x; pos.y = y; pos.z = z; },
+            getComponent: () => ({ height: ${viewH} }),
+        };
+        page.grid = { node, gridCount: ${grid.gridCount} };
+        page.panelBg = { position: { y: ${panelY} } };
+        page.gridBaseY = ${gridY};
+        page.entries = [{}, {}];
+        page.centerSingleRowInPanel();
+        assert.equal(pos.y, ${liftedY}, '单行：视口中心必须对齐 PanelBg 中心');
+        assert.equal(pos.x, -360, '横向位置不动');
+        page.entries = Array.from({ length: ${grid.gridCount} }, () => ({}));
+        page.centerSingleRowInPanel();
+        assert.equal(pos.y, ${liftedY}, '刚好一行满 5 格仍算单行');
+        page.entries = Array.from({ length: ${grid.gridCount + 1} }, () => ({}));
+        page.centerSingleRowInPanel();
+        assert.equal(pos.y, ${gridY}, '两行起回 prefab 视口原位');
+        page.entries = [];
+        page.centerSingleRowInPanel();
+        assert.equal(pos.y, ${gridY}, '空数据不抬');
+    `, { exports: {}, assert, require(name: string) {
+        if (name === 'cc') return { _decorator: { ccclass: () => (t: unknown) => t, property: () => () => {} } };
+        if (name === '../../framework/ui/PopupBase') return { PopupBase: class {} };
+        if (name === '../../framework/ui/PopupDef') return { PopupCloseReason: {} };
+        if (name === '../../framework/FW') return { FW: {} };
+        if (name === '../../vscrollview/VScrollView') return { VirtualScrollView: class {} };
+        if (name === './ShowRewardItem') return { ShowRewardItem: class {} };
+        if (name === './ShowRewardTexts') return { SHOW_REWARD_TEXTS: {}, showRewardSoundKey: () => '' };
+        if (name === './RewardFrames') return { loadRewardGoodsTables: () => ({}) };
+        if (name === '../common/RewardEntries') return {};
+        if (name === './ShowRewardTable') return { framesToSeconds: (n: number) => n / 60, staggerSecondsOf: () => 0 };
+        throw new Error('Unexpected dependency: ' + name);
+    } });
+
+    // present() 必须先摆好视口再铺列表（refreshList 触发虚拟列表按新视口居中）
+    const present = PAGE_CODE.match(/private present\([\s\S]*?\n    \}/);
+    assert.ok(present, '读不到 present 方法体');
+    const centerAt = present![0].indexOf('this.centerSingleRowInPanel()');
+    const refreshAt = present![0].indexOf('this.grid.refreshList(');
+    assert.ok(centerAt >= 0 && centerAt < refreshAt, 'present 里要先居中视口，再 refreshList 铺格子');
 });
 
 test('同一奖励重复渲染不打断闪光与星点，换槽位才恢复已播终态', () => {

@@ -171,6 +171,22 @@ test('余额未知不起播，恢复已知后重新建立基线', () => {
     assert.equal(label.string, '');
 });
 
+test('余额变为未知时中止正在播放的反馈与飘字', () => {
+    const { feedback, label, valueNode, floatNode } = makeFeedback();
+    feedback.sync(resourceView({ amount: 1000 }));
+    assert.equal(feedback.sync(resourceView({ amount: 700 })), true);
+    assert.equal(feedback.isPlaying, true);
+
+    assert.equal(feedback.sync(resourceView({ amountKnown: false, amount: 0 })), false);
+    assert.equal(feedback.isPlaying, false);
+    assert.equal(valueNode.scale.x, 1);
+    assert.equal(floatNode.active, false);
+
+    label.string = '—';
+    assert.equal(feedback.step(0.5), false, '未知态下 step 不能再覆写 Label');
+    assert.equal(label.string, '—');
+});
+
 test('cancel 立刻中止反馈并复原缩放', () => {
     const { feedback, valueNode } = makeFeedback();
     feedback.sync(resourceView({ amount: 1000 }));

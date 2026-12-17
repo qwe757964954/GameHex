@@ -1,7 +1,7 @@
 # 大地图布局字段字典
 
 对象是 `tools/map-editor/presets/bigmap/<id>.json`（工作稿）和它发布后的
-`assets/resources/config/bigmap-maps/world_<NN>.json`（客户端读取的那份）。
+`assets/resources/config/bigmap-maps/bigMap.json`（客户端读取的那份）。
 **同一个结构、同一套字段**，只是落在两个目录。
 
 > 操作怎么用看 [`BIGMAP_README.md`](./BIGMAP_README.md)；架构分层看 [`ARCHITECTURE.md`](./ARCHITECTURE.md)。
@@ -28,10 +28,9 @@
 | --- | --- | --- |
 | 工作稿 | `presets/bigmap/<id>.json` | 编辑器里 `mapId`（保存时写文件名） |
 | 发布产物 | `assets/resources/config/bigmap-maps/<id>.json` | `copy_bigmap_maps.py` 用 `path.stem`，**不改名** |
-| 运行时读取 | `config/bigmap-maps/world_<worldId 补两位>` | `BigMapLayoutLoader.bigMapLayoutPath(config.world.worldId)` |
+| 运行时读取 | 世界 1 用 `config/bigmap-maps/bigMap`，其余用 `config/bigmap-maps/world_<worldId 补两位>` | `BigMapLayoutLoader.bigMapLayoutPath(config.world.worldId)` |
 
-⇒ **文件名必须是 `world_<worldId 两位>`**（如 `world_01`）。改名成任意不按此规则的名字（如 `myDraft.json`）也能存、能发布，
-但运行时按 `world_01` 找，找不到就静默回退种子生成。`_` 开头的文件发布时跳过。
+世界 1 正式文件名为 `bigMap.json`。其他名称的工作稿不会自动替换正式布局。
 
 ## 2. 坐标口径（所有 `hexId` 的共同前提）
 
@@ -56,7 +55,7 @@ column= hexId % columns
 | `kind` | string | 必须 = `"bigmapWorld"` | 结构标识，认错就整份拒绝 | ✅ 校验 |
 | `version` | int | 必须 = `1` | **结构**版本，只认全等；加可选字段不用改 | ✅ 校验 |
 | `layoutVersion` | int | 缺省 1，≥1 | **内容**版本，人工递增（改了几稿） | ⚠️ 只透传，不校验内容 |
-| `worldId` | int | 必须 | 世界 id，决定加载文件名 `world_<NN>` | ✅ |
+| `worldId` | int | 必须 | 世界 id，决定加载文件名 | ✅ |
 | `worldName` | string | 必须（缺省 `""`） | 显示名 | ✅ 进 `IBigMapWorld` |
 | `rows` / `columns` | int | 必须 | 网格行列 | ✅ 必须等于 `bigmapWorld.rows/cols` |
 | `terrainSeed` | int | 必须 | 地形种子。改它 = 整张地貌重掷 | ✅ |
@@ -87,7 +86,7 @@ column= hexId % columns
 
 | 字段 | 类型 | 必须 | 说明 |
 | --- | --- | --- | --- |
-| `cityId` | int | 必须 | 必须存在于 `bigmapCity`，**不可重** |
+| `cityId` | int | 必须 | 图内唯一。优先按正式 campId 识别，编辑器编号通过 label 映射到 bigMapCamp |
 | `anchorHexId` | int | 必须 | 锚点，**必须在该城的 `hexIds` 里** |
 | `hexIds` | int[] | 必须非空 | 占格块。BFS 从锚点扩，`hexIds[0]` 就是锚点 |
 | `ring` | int | **必须**（编辑器缺省 0） | 落位时选的环号。**不能由几何反推** —— 种子生成有「目标环占满就退一环」，反推会让往返对拍假红 |
@@ -95,7 +94,7 @@ column= hexId % columns
 | `adjacentCityIds` | int[] | 缺省 `[]` | 相邻城 id，去重 + 升序写回 |
 | `label` | string | 缺省 `String(cityId)` | 图上编号，**纯数字拼接**：章节 + 关卡补足两位，如 `801`（= 8-1）、`111`（= 1-11）。旧写法 `8-1` 会在 2026-10-27 起统一成数字 |
 
-占格数：`layer === 4`（王座）⇒ 6 格，其余 ⇒ 4 格。空间不够时编辑器直接拒绝落位，不会硬塞。
+新放置时按 `bigMapCamp.campSize` 取占格数，保留已有城池的手绘占格。
 
 ### 4.3 `monsters[]`
 
@@ -105,7 +104,7 @@ column= hexId % columns
 | `monsterId` | int ≥1 | 必须 | 必须存在于 `bigmapMonster` |
 | `level` | int ≥1 | 必须 | 落地等级；编辑器取配置里的 `monsterLevel` |
 | `anchorHexId` | int | 必须 | 必须在该怪的 `hexIds` 里 |
-| `hexIds` | int[] | 必须非空 | 占格数取配置里的 `occupyHex` |
+| `hexIds` | int[] | 必须非空 | 占格数取 `monsterSize`，兼容旧列 `occupyHex` |
 
 ### 4.4 `bases[]`
 
@@ -147,7 +146,7 @@ column= hexId % columns
 | --- | --- | --- |
 | 地形 `terrain` | `plain` 平地 / `forest` 林地 / `rock` 岩石 / `water` 水域 | 就这 4 个，写第 5 个直接判错 |
 | 据点 `pointType` | `1` 城池（一般不用，城池走 `cities`）/ `2` 挂机资源田 / `3` 地图 BOSS | 编辑器下拉只列 2、3 |
-| 城池层 `layer`（配置表） | `1` 个人层 / `2` 军团层 / `3` 战盟层 / `4` 王座 | 只用于决定占格数，不进布局 |
+| 城池层 `layer`（配置表） | `1` 个人层 / `2` 军团层 / `3` 战盟层 / `4` 王座 | 对应 occupyType，不进布局 |
 
 ## 6. 校验规则
 
@@ -185,8 +184,9 @@ column= hexId % columns
 | 表 | 用到的列 | 用在哪 |
 | --- | --- | --- |
 | `bigmapWorld` | `worldId` `worldName` `rows` `cols` | 新建空白图的尺寸、尺寸一致性提示 |
-| `bigmapCity` | `cityId` `cityName` `layer` `cityLevel` `available` | 城池下拉、占格数（`layer`）、信息面板 |
-| `bigmapMonster` | `monsterId` `monsterName` `monsterLevel` `occupyHex` | 野怪下拉、占格数、落地等级 |
+| `bigMapCamp` | `campId` `campName` `chapter` `occupyType` `campSize` | 城池索引、占格数、信息面板 |
+| `bigmapCityLevel` | `cityLevel` | 按章节匹配预览等级 |
+| `bigmapMonster` | `monsterId` `monsterName` `monsterLevel` `monsterSize` | 野怪下拉、占格数、落地等级 |
 
 分工不变：**编辑器决定「东西在哪」，配置表决定「东西值多少」**。
 坐标不要往 `bigmapCity.hexPos` 填 —— 跑一次 eSon 导表会把编辑器成果静默覆盖回去。

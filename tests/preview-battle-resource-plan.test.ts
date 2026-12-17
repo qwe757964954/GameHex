@@ -5,6 +5,7 @@ import { ZC_EFFECT_PATHS, zcEffectTrailOf } from '../assets/script/app/zcds/mode
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bundleForPath } from '../assets/script/core/asset/BundleCatalog';
+import { AssetPriority } from '../assets/script/core/asset/AssetService';
 import { buildZCVisualResourcePlan, resolveZCVisualUnitIds } from '../assets/script/app/zcds/model/ZCVisualResourcePlan';
 import { ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import * as cardArtModule from '../assets/script/app/card/CardArtConfig';
@@ -49,8 +50,10 @@ test('加载器按后端英雄、召唤链与波次选模型，离线保持完�
         // `CARD_ART_TABLES` 是 undefined，报错点是 `prepare` 内部，看不出是桩的问题。
         '../../card/CardArtConfig': cardArtModule,
         cc: { JsonAsset: class {}, Prefab: class {}, Material: class { initialize(): void {} } },
+        '../../../core/asset/AssetService': { AssetPriority },
         '../../../core/asset/BundleCatalog': { BATTLE_BUNDLE: 'battle' },
         '../../ArtPaths': { ...ArtPaths, spriteFramePath: (root: string, name: string) => `${root}/${name}/spriteFrame`, decorFramePath: (name: string) => `image/decor/${name}/spriteFrame` },
+        '../../battle/BattleStartModel': { ZC_BATTLE_CAPTAIN_HERO_ID: 1001 },
         '../model/ZCCombatCatalog': { ZC_ATTACK_TRAITS, ZC_ATTACK_TRAIT_NAMES, setCardRarityMeta: () => {}, getAllUnitDefinitions: () => definitions, findCatalogCard: (id: string) => ({ unitId: id === '91001' ? '68003' : '68005' }) },
         '../model/ZCCombatDefaults': combatDefaults,
         '../model/ZCNeutralResourceGroup': { getZCNeutralResourceCatalog: () => ({ items: new Map([
@@ -58,6 +61,7 @@ test('加载器按后端英雄、召唤链与波次选模型，离线保持完�
         ]) }) },
         '../model/ZCGameRuntimeConfig': { isZCRuntimeCompiled: () => false, loadPvpTables() { configurationApplied = true; }, getPvpRuntimeRules: () => ({}) },
         './ZCRuntimePrecompiler': { ensureZCRuntimeCompiled: async () => { if (initialization) await initialization; configurationApplied = true; return true; } },
+        './ZCPlayerCountOverride': { getZCLocalPlayerCountOverride: () => 4 },
         '../model/ZCMapConfig': { ZCCityMode, parseZCMap(map: unknown) { assert.equal(configurationApplied, true, '地图必须等本局配置应用后再解析'); return map; }, getZCLocalPlayerCountOverride: () => 4,
             isRandomMapCandidate: (_layout: unknown, count: unknown) => { counts.push(count); return true; } },
         '../model/ZCMatchConfig': { createZCMatchConfig: () => base, captureZCMatchConfig: () => base },
@@ -145,8 +149,8 @@ test('加载器按后端英雄、召唤链与波次选模型，离线保持完�
     Object.assign(base.map, { cityMode: 'select' });
     await loader.prepare(undefined, { units: [{ heroes: [], heroIds: [] }, { heroes: [], heroIds: [] }] });
     assert.ok(paths.includes('image/gameui/whh/spriteFrame'));
-    assert.ok(paths.includes(resourcePlan.ZC_BATTLE_SHELL_PATHS.spawnRegionHint), '自选主城在公共外壳中加载气泡 prefab');
-    assert.ok(!directories.includes(ArtPaths.SPAWN_REGION_ART_ROOT), '气泡底图已由 prefab 自身绑定，不再手动扫目录');
+    assert.ok(!paths.includes('ui/SpawnRegionHint'), '自选主城不再加载区域气泡 prefab（2026-12-14 删除）');
+    assert.ok(!directories.includes(ArtPaths.SPAWN_REGION_ART_ROOT), '区域气泡底图目录不由对局侧手扫（领地另有加载路径）');
     paths.length = 0;
     const offline = await loader.prepare();
     assert.equal(offline.unitVisualPrefabs.size, 5);

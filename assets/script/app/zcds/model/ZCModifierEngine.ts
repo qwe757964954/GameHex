@@ -1,8 +1,6 @@
-/* 旧表索引与技能公式属性包。 */
-
 export interface ZCModifierOperation {
     type: string;
-    /** 多数条目为对象结构；添加兵种 buff 列表等类型直接传数组。*/
+
     data: unknown;
 }
 
@@ -20,10 +18,6 @@ export interface ZCGeneralStarRecord {
     impactData: readonly number[];
 }
 
-/**
- * 城墙修正的旧表属性键（`skillAttrModifier.modify[].data`）。
- * `pvpWallSkillLevel` 的 `modify` 列在新版导出中已移除，识别城墙来源不能再依赖该列。
-*/
 export const ZC_WALL_MODIFIER_ATTRIBUTES = {
     hpPct: '城墙生命值提升百分比',
     damageReductionPct: '城墙受到伤害降低',
@@ -53,7 +47,6 @@ function asOperations(value: unknown): ZCModifierOperation[] {
     });
 }
 
-/** 合并 J 表中相同 id 的多行，保持首次出现的 id 顺序和每行 modify 顺序。*/
 export function mergeSkillAttrModifierRows(rows: readonly Record<string, unknown>[]): Map<number, ZCModifierRecord> {
     const result = new Map<number, ZCModifierRecord>();
     for (const row of rows) {
@@ -96,7 +89,6 @@ export interface IZCFormulaModifier {
     readonly values: Readonly<Record<string, unknown>>;
 }
 
-/** 保留旧技能公式所用的属性操作顺序。 */
 export function collectZCFormulaModifiers(
     modifierIds: readonly number[],
     catalog: ReadonlyMap<number, ZCModifierRecord>,
@@ -114,7 +106,6 @@ export function collectZCFormulaModifiers(
     return modifiers;
 }
 
-/** 同名属性在多个构筑来源之间继续按加法和替换规则处理。 */
 export function applyZCFormulaModifiers(
     attributes: Record<string, unknown>,
     modifiers: readonly IZCFormulaModifier[],

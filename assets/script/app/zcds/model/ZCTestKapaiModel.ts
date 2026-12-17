@@ -3,14 +3,6 @@ import type { ZCRuntimeRules } from './ZCGameRuntimeConfig';
 import type { IZCRuntimeCatalogs } from './ZCRuntimeConfigStore';
 import { ZCCombatSystem } from './systems/ZCCombatSystem';
 
-/**
- * TestKapai 手动验证场景的纯数值层（无 Cocos 依赖，可直接被 Node 单测导入）。
- *
- * 战斗数值均读取运行时编译配置与真实伤害公式；缺字段或类型异常时返回显式诊断信息。
- */
-
-/* 诊断 */
-
 export enum ZCTestKapaiIssueLevel {
     Error = 'error',
     Warn = 'warn',
@@ -18,7 +10,7 @@ export enum ZCTestKapaiIssueLevel {
 
 export interface ITestKapaiIssue {
     readonly level: ZCTestKapaiIssueLevel;
-    /** 出错位置（`舞台 / viewScale`、`卡牌[豌豆游侠] / pvpSkill.damageRate`）。*/
+
     readonly scope: string;
     readonly detail: string;
 }
@@ -28,21 +20,17 @@ export function formatZCTestKapaiIssue(issue: ITestKapaiIssue): string {
 }
 
 export interface ITestKapaiStageLayout {
-    /**
-     * 视图倍率：默认 2 倍看清细节，scaleOptions 里的 1.0 就是战场 1:1。
-     * 单位 = 69.4 / 骨架 canvas 高 × prefabSize × viewScale，特效 = zcEffectNodeScaleOf(path) × viewScale，
-     * 两者同乘一个数，比例才不会走样。
-     */
+
     readonly viewScale: number;
-    /** 可切换的视图倍率；必须包含 1.0（战场 1:1），否则"实战多大"无法核对。*/
+
     readonly scaleOptions: readonly number[];
-    /** 单位脚点在舞台内的 y（舞台中心为 0）。*/
+
     readonly groundOffsetY: number;
-    /** 我方单位相对舞台中心的 x。*/
+
     readonly unitOffsetX: number;
-    /** 靶子相对舞台中心的 x；特效取两者中点，形成「施法 → 命中」的读法。*/
+
     readonly targetOffsetX: number;
-    /** 特效中点锚相对舞台中心的 y。*/
+
     readonly effectOffsetY: number;
     readonly gridColor: string;
     readonly gridFillColor: string;
@@ -64,7 +52,6 @@ export interface ITestKapaiPalette {
     readonly danger: string;
 }
 
-/** 覆盖项默认值（1 = 不改）。这些值只影响本次会话，退出即还原。*/
 export interface ITestKapaiDebugDefaults {
     readonly modelScale: number;
     readonly effectScale: number;
@@ -83,7 +70,6 @@ export interface ITestKapaiConfig {
     readonly damageTest: ITestKapaiDamageTestConfig;
 }
 
-/** 校验上下文：收集问题，不抛错 —— 场景要能"带着残缺配置把问题显示出来"。*/
 class ConfigReader {
     constructor(private readonly root: Record<string, unknown>, private readonly issues: ITestKapaiIssue[]) {}
 
@@ -105,7 +91,6 @@ class ConfigReader {
         return value;
     }
 
-    /** 允许负数的坐标类数值（舞台内的相对偏移）。*/
     number(obj: Record<string, unknown>, section: string, key: string): number {
         const value = obj[key];
         if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -133,7 +118,6 @@ class ConfigReader {
         return value;
     }
 
-    /** 视图倍率列表：至少两档，且必须有一档是 1.0（战场 1:1）。*/
     scaleOptions(obj: Record<string, unknown>, section: string, key: string): readonly number[] {
         const value = obj[key];
         if (!Array.isArray(value) || value.length < 2) {
@@ -169,10 +153,6 @@ function describe(value: unknown): string {
     return typeof value;
 }
 
-/**
- * 解析并校验 config/testkapai.json。config 永远非空（缺项填 0 / 占位色），
- * 场景可先撑住骨架再显示 issues；绘制前必须检查 issues，不要拿 0 倍率当有效尺寸。
- */
 export function parseZCTestKapaiConfig(raw: unknown): { config: ITestKapaiConfig; issues: ITestKapaiIssue[] } {
     const issues: ITestKapaiIssue[] = [];
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -233,7 +213,6 @@ export function parseZCTestKapaiConfig(raw: unknown): { config: ITestKapaiConfig
     return { config, issues };
 }
 
-/** 校验失败时用来先撑住画面；任何尺寸为 0 的字段都不该被真正排版。*/
 export const EMPTY_TEST_KAPAI_CONFIG: ITestKapaiConfig = Object.freeze({
     stage: {
         viewScale: 0, scaleOptions: [], groundOffsetY: 0, unitOffsetX: 0, targetOffsetX: 0,
@@ -307,18 +286,14 @@ export enum ZCTestKapaiSkillKind {
 export interface ITestKapaiStat {
     readonly label: string;
     readonly value: string;
-    /** 数值来源列名（`pvpCard.unitAttack` 这类），UI 上以小字显示，避免"数从哪来"说不清。*/
+
     readonly source: string;
 }
 
-/**
- * 一次伤害的乘数明细。字段与 `ZCCombatSystem.unitDamage` 一一对应，
- * 只用于展示"这个数怎么来的"，最终伤害仍由真实公式算出。
- */
 export interface ITestKapaiDamageFactors {
     readonly attack: number;
     readonly tier: number;
-    /** 克制乘数；验证台默认按中性目标取 1。*/
+
     readonly counter: number;
     readonly global: number;
     readonly skillRate: number;
@@ -329,33 +304,26 @@ export interface ITestKapaiSkill {
     readonly skillId: number;
     readonly name: string;
     readonly mode: string;
-    /**
-     * 这个技能多快能再放一次（秒），按真实节拍取值，不是无脑用 pvpSkill.cooldown：
-     * 普攻取 unitAttackInterval（cooldown 那列是强化技间隔）；强化技 every_n_attacks 取 0（改用 attacksRequired）；
-     * every_seconds / 副轨取 pvpSkill.cooldown。
-     */
+
     readonly cooldownSeconds: number;
-    /** 强化技的普攻次数门槛（`pvpSkill.empoweredEvery`）；0 表示不按次数触发。*/
+
     readonly attacksRequired: number;
-    /** `pvpSkill.damageRate`，缺省 1（与战斗逻辑同口径）。*/
+
     readonly damageRate: number;
-    /** 按 `ZCCombatSystem.unitDamage` 复算的单次伤害（中性阵容 / 中性目标）。*/
+
     readonly damage: number;
-    /** 该技能的品级与基础攻击，供调试覆盖时按真实公式复算。*/
+
     readonly tier: number;
     readonly attack: number;
-    /** 伤害乘数明细，展示用；与 `damage` 同源。*/
+
     readonly factors: ITestKapaiDamageFactors;
-    /** 范围半径（`pvpSkill.areaRadius`）；0 = 单体。*/
+
     readonly areaRadius: number;
-    /** 强化这一击的触发说明（每 N 次普攻 / 每 X 秒）。*/
+
     readonly triggerText: string;
-    /** 范围 / 波数 / 减速 / 弹速等摘要。*/
+
     readonly detail: string;
-    /**
-     * pvpSkill.effectPrefabPath。舞台按 zcEffectNodeScaleOf 乘视图倍率播放，尺寸口径与战场一致。
-     * 留空 = 该技能没登记特效，按钮只做数值演示。
-    */
+
     readonly effectPrefabPath: string;
 }
 
@@ -365,43 +333,38 @@ export interface ITestKapaiCard {
     readonly typeLabel: string;
     readonly rarityLabel: string;
     readonly rarityColorIndex: number;
-    /** 卡面图标名：兵种取 `headIcon`，建筑取 `buildIcon`；都缺就空串。*/
+
     readonly iconName: string;
-    /** 有兵种定义（能放技能）才为 true。*/
+
     readonly playable: boolean;
-    /** `pvpCard.prefabSize`（无兵种按 1）；卡面上的体型示意按它缩放。*/
+
     readonly prefabSize: number;
-    /** `pvpCard.unitPrefabPath`（`skel/<名>/<名>`，resources 包）；舞台按它加载 spine 模型。*/
+
     readonly unitPrefabPath: string;
-    /** `pvpCard.unitAttackRange`（世界 px）；舞台据此画射程圈。*/
+
     readonly attackRange: number;
-    /** `pvpCard.unitAttackInterval`（秒）；自动攻击的节拍。*/
+
     readonly attackInterval: number;
-    /** 兵种定义（调试覆盖时按真实公式复算；建筑卡为 null）。*/
+
     readonly definition: ZCUnitDefinition | null;
     readonly stats: readonly ITestKapaiStat[];
     readonly skills: readonly ITestKapaiSkill[];
-    /** 该卡自己的配置问题（不阻断其它卡）。*/
+
     readonly issues: readonly ITestKapaiIssue[];
 }
 
 export interface ITestKapaiCatalog {
     readonly cards: readonly ITestKapaiCard[];
     readonly issues: readonly ITestKapaiIssue[];
-    /** 被过滤掉、不进切换列表的卡数（当前口径下是主城 / 金矿这类不出兵的建筑卡）。*/
+
     readonly hiddenCount: number;
 }
 
-/** 目录构建选项。*/
 export interface ITestKapaiCatalogOptions {
-    /**
-     * 是否把建筑卡（主城 / 金矿 / 塔 / 城墙）也放进切换列表，默认 false。
-     * 建筑卡没有兵种也没有技能行，占一个切换位只会让人多按方向键。用例要验证建筑分支时显式传 true。
-     */
+
     readonly includeBuildings?: boolean;
 }
 
-/** 攻关卡组默认加成：测试场景不模拟羁绊，乘数保持 1。*/
 function neutralBonuses(): ZCDeckBonuses {
     return {
         activeBonds: [],
@@ -457,11 +420,6 @@ function statOrNull(label: string, value: number | undefined, source: string): I
     return { label, value: formatNumber(value), source };
 }
 
-/**
- * 构造一条可释放的技能行。gate 是触发门槛的来源行，不等于 profile 自己：
- * 强化那一击的 empoweredEvery / trigger / cooldown 都写在普攻行（unit.attackProfile）上，
- * 强化行只带倍率与表现。取错行会让「每 N 次普攻」静默退化成可连点。
- */
 function skillOf(
     kind: ZCTestKapaiSkillKind,
     profile: ZCAttackProfile,
@@ -488,9 +446,7 @@ function skillOf(
             detail: `应为非负数，实际 ${describe(gate.cooldown)}`,
         });
     }
-    // 触发节拍按真实口径分流（别把 `cooldown` 一律当冷却用）：
-    // 普攻看 `unitAttackInterval`；强化技先看普攻行的 `empoweredEvery` 计次，再退回 `cooldown`；
-    // 副轨看自己的 `cooldown`。
+
     const every = gate.empoweredEvery === undefined ? 0 : gate.empoweredEvery;
     let cooldownSeconds = 0;
     let attacksRequired = 0;
@@ -510,8 +466,7 @@ function skillOf(
             detail: `按次数触发但次数为空（${describe(gate.empoweredEvery)}），按钮会退化成无门槛可连点`,
         });
     }
-    // 真实公式：ZCCombatSystem.unitDamage（attack × 加成 × 品级 × 克制 × 全局倍率 × 技能倍率）。
-    // 这里只把「本卡基础状态」代进去，不复制公式本体。
+
     const counter = 1;
     const factors: ITestKapaiDamageFactors = {
         attack: unit.attack,
@@ -547,18 +502,11 @@ function skillOf(
     };
 }
 
-/**
- * 应用调试覆盖后的乘数明细；`rateMultiplier` 乘在技能自身的 `damageRate` 上，1 = 不改。
- */
 export function factorsOfSkill(skill: ITestKapaiSkill, rateMultiplier = 1): ITestKapaiDamageFactors {
     const rate = Number.isFinite(rateMultiplier) && rateMultiplier > 0 ? rateMultiplier : 1;
     return { ...skill.factors, skillRate: skill.damageRate * rate };
 }
 
-/**
- * 按调试覆盖值复算一次伤害（真实公式，不另写一份）。rateMultiplier 是调试条上的「伤害 ×N」，
- * 乘在技能自身的 damageRate 上，1 表示不改。
- */
 export function damageOfSkill(
     skill: ITestKapaiSkill,
     definition: ZCUnitDefinition,
@@ -575,12 +523,6 @@ export function damageOfSkill(
     );
 }
 
-/**
- * 从运行时编译配置构建可切换的卡牌快照。
- *
- * 只读 `IZCRuntimeCatalogs`，不读全局单例 —— 用例可以直接喂合成目录，
- * 不必先把整个运行时配置装起来。
- */
 export function buildZCTestKapaiCatalog(
     catalogs: Readonly<IZCRuntimeCatalogs>,
     options: ITestKapaiCatalogOptions = {},
@@ -602,9 +544,7 @@ export function buildZCTestKapaiCatalog(
     const cards: ITestKapaiCard[] = [];
     let hiddenCount = 0;
     for (const card of sourceCards) {
-        // 建筑卡（主城 / 金矿 / 塔 / 城墙）不出兵、没有技能行，默认不进切换列表。
-        // 判定用 `type` 而不是「有没有兵种定义」：兵营卡若 unitId 配错，
-        // 必须留在列表里把诊断显示出来，不能悄悄消失。
+
         if (!options.includeBuildings && isBuildingCard(card.type)) {
             hiddenCount += 1;
             continue;
@@ -624,7 +564,6 @@ export function buildZCTestKapaiCatalog(
     return { cards, issues, hiddenCount };
 }
 
-/** 建筑卡：不出兵，没有技能行（主城 / 金矿 / 防御塔 / 城墙）。*/
 function isBuildingCard(type: ZCDeckCard['type']): boolean {
     return type === ZCCardType.Mine || type === ZCCardType.Tower
         || type === ZCCardType.Wall || type === ZCCardType.Hq;
@@ -714,7 +653,7 @@ function buildCard(
         name: name || card.id,
         typeLabel,
         rarityLabel: rarityLabel || '未知',
-        // 色板按「档位」索引：tier 1=绿 … 4=金，与 `rarityRank` 顺序一致，0 号留给未知品级（灰）。
+
         rarityColorIndex: Math.max(0, Math.min(4, tier)),
         iconName: (card.headIcon ?? card.buildIcon ?? '').trim(),
         playable: !!unit && skills.length > 0,

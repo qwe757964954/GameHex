@@ -15,10 +15,6 @@ export class NetSocket extends NetSocketBase {
     static get msgEventProxy() {
         return NetSocket._msgEventProxy
     }
-    // private _eventProxy: EventProxy<"disconnect" | "error">
-    // public get eventProxy() {
-    //     return this._eventProxy;
-    // }
 
     static heartbeatMsgName = "CmdSystemSyncTimeReqMsg";
     static heartbeatMsgRspName = "CmdSystemSyncTimeRspMsg";
@@ -149,17 +145,14 @@ export class NetSocket extends NetSocketBase {
         }
 
 
-        // //连接或者重连中断线
         if (lastStateType == NetStateType.Connected && nextStateType == NetStateType.Idle) {
             /**重连 */
             // //广播一个通知
-            // this.ClearAllRequest()
             NetSocket.msgEventProxy.execute("disconnect")
         }
 
         if (lastStateType == NetStateType.Reconnect && nextStateType == NetStateType.Idle) {
             // 重连失败
-            // this.ClearAllRequest()
             // //广播一个通知
             NetSocket.msgEventProxy.execute("connectFail")
             if (t.resolve != null) {
@@ -200,11 +193,6 @@ export class NetSocket extends NetSocketBase {
             this.sendData()
         }
         return true
-        // let state = this.getState()
-        // if (state != null) {
-        //     return state.addNetworkRequest(request)
-        // }
-        // return false
     }
 
     /**发送数据 */
@@ -270,9 +258,6 @@ export class NetSocket extends NetSocketBase {
         }
         let isOK = this.sendMessage(request.data)
         if (isOK) {
-            // if (request.messageName != NetSocket.heartbeatMsgName) {
-            //     this.log("send: ", request.messageName, request.index);
-            // }
         } else {
             this.error("send fail: ", request.messageName, request.index);
         }

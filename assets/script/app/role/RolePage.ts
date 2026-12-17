@@ -123,16 +123,11 @@ export class RolePage extends Component {
         this.composeBtn.on(Button.EventType.CLICK, this.onCompose);
         this.filterBtn.on(Button.EventType.CLICK, this.onFilter);
         this.forgeBtn.on(Button.EventType.CLICK, this.onForge);
-        EventMgr.instance.on(RoleEvent.DecomposeModeChanged, this.applyBagChrome, this);
         this.gemHeaderHeight = this.gemEntry.getComponent(UITransform).height;
     }
 
-    /** 顶部左侧入口：宝石页签 ›「宝石背包」；装备页签 ›「装备分解」；分解模式 ›「阶数筛选」。 */
+    /** 顶部左侧入口：宝石页签 ›「宝石背包」；装备页签 ›「装备分解」。 */
     private onGemEntry = (): void => {
-        if (this.bagPanelComp.isDecomposing) {
-            void this.bagPanelComp.cycleDecomposeRank();
-            return;
-        }
         if (this.activeTab === 2) {
             void EquipDecomposePopup.open({});
             return;
@@ -140,21 +135,13 @@ export class RolePage extends Component {
         EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Bag, tab: 1 });
     };
 
-    /** 一键合成；分解模式里同一节点改作「品质筛选」。 */
+    /** 一键合成。 */
     private onCompose = (): void => {
-        if (this.bagPanelComp.isDecomposing) {
-            void this.bagPanelComp.cycleDecomposeQuality();
-            return;
-        }
         EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Compose });
     };
 
-    /** 宝石部位筛选；分解模式里同一节点改作「全选」。 */
+    /** 宝石部位筛选。 */
     private onFilter = (): void => {
-        if (this.bagPanelComp.isDecomposing) {
-            this.bagPanelComp.selectAllDecompose();
-            return;
-        }
         EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.GemFilter });
     };
 
@@ -170,36 +157,21 @@ export class RolePage extends Component {
     /**
      * 选中指定背包页签：更新底部按钮高亮，并联动顶部三个功能按钮的显隐 / 文案。
      *
-     * 装备页签常驻一个「装备分解」入口（复用 `BagBtnGem` 的位置）；
-     * 进入分解模式后同一行三个按钮变成「阶数 ≤N / 品质 ≤X / 全选」。
+     * 装备页签常驻一个「装备分解」入口（复用 `BagBtnGem` 的位置）。
      */
     selectBag(tab: RoleBagTabId): void {
-        if (tab !== 2 && this.bagPanelComp.isDecomposing) this.bagPanelComp.exitDecompose(false);
         this.activeTab = tab;
         this.tabGroup.select(tab);
         this.applyBagChrome();
     }
 
     showBag(tab: RoleBagTabId, gemEquipId = 0, gemFilterName = '全部'): Promise<void> {
-        if (!this.bagPanelComp.isDecomposing) this.filterTitle.string = gemFilterName;
+        this.filterTitle.string = gemFilterName;
         return this.bagPanelComp.show(tab, gemEquipId);
     }
 
-    /** 顶部功能行的唯一显隐 / 文案出口（普通页签与分解模式共用）。 */
+    /** 顶部功能行的唯一显隐 / 文案出口。 */
     private applyBagChrome(): void {
-        if (this.bagPanelComp.isDecomposing) {
-            // 分解模式：三个按钮全部保留，改成筛选 / 全选。
-            this.gemEntry.active = true;
-            this.composeBtn.active = true;
-            this.filterBtn.active = true;
-            this.gemEntryTitle.string = ROLE_TEXTS.decomposeRank(this.bagPanelComp.decomposeRankFilter);
-            this.composeTitle.string = ROLE_TEXTS.decomposeQuality(this.bagPanelComp.decomposeQualityFilter);
-            this.filterTitle.string = ROLE_TEXTS.decomposeSelectAll;
-            this.bagPanelComp.setTopExtra(0);
-            this.updateComposeRedDot();
-            return;
-        }
-
         const tab = this.activeTab;
         const isGem = tab === 1;
         const isEquip = tab === 2;
@@ -218,14 +190,9 @@ export class RolePage extends Component {
         this.updateComposeRedDot();
     }
 
-    /**
-     * 一键合成角标唯一的显隐出口：只在「宝石页签 + 非分解模式」显示。
-     *
-     * ⚠️ 分解模式会把同一节点 `BagBtnCompose` 复用成「品质筛选」，
-     * 这里不归零就会把宝石合成的红点带到装备分解里。
-     */
+    /** 一键合成角标唯一的显隐出口：只在宝石页签显示。 */
     private updateComposeRedDot(value = readServerRedDot(CmdRedDotType.GEM_COMPOSE)): void {
-        const visible = this.activeTab === 1 && !this.bagPanelComp.isDecomposing;
+        const visible = this.activeTab === 1;
         this.composeBtnRedDot.setRedDot(visible ? value : 0);
     }
 
@@ -305,10 +272,9 @@ export class RolePage extends Component {
         this.scheduleOnce(() => this.playHeroIdle(retry - 1), 0);
     }
 
-    /** 子节点可能早于本组件销毁。气泡显隐在 `onDisable` 处理，此处只解除定时器和监听，避免异常中断引擎的延迟销毁。 */
+    /** 子节点可能早于本组件销毁。气泡显隐在 `onDisable` 处理，此处只解除定时器，避免异常中断引擎的延迟销毁。 */
     protected onDestroy(): void {
         this.clearQipaoTimer();
-        EventMgr.instance.off(RoleEvent.DecomposeModeChanged, this.applyBagChrome, this);
     }
 
     protected onDisable(): void {
@@ -354,7 +320,7 @@ export class RolePage extends Component {
     private async presentEquips(revision: number): Promise<void> {
         const slots = await Promise.all(roleRepository.equipParts().map(async data => {
             const entry = data.entry;
-            if (!entry) return { data, icon: null, frame: null, gems: [] };
+            if (!entry) return { data, icon: null, frame: null, gems: [], iconKey: '' };
             const [icon, frame, gems] = await Promise.all([
                 loadRoleBagIcon(entry),
                 loadRoleQualityFrame(entry.quality),
@@ -363,11 +329,11 @@ export class RolePage extends Component {
                     return gem ? loadRoleBagIcon(gem) : null;
                 })),
             ]);
-            return { data, icon, frame, gems };
+            return { data, icon, frame, gems, iconKey: entry.iconKey };
         }));
         if (!this.alive || revision !== this.revision) return;
-        slots.forEach(({ data, icon, frame, gems }, index) => {
-            this.equipSlots[index].render(frame, icon, data.level, data.entry !== null);
+        slots.forEach(({ data, icon, frame, gems, iconKey }, index) => {
+            this.equipSlots[index].render(frame, icon, data.level, data.entry !== null, iconKey);
             this.equipSlots[index].renderGems(gems);
         });
     }

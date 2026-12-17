@@ -5,7 +5,6 @@ export interface ITerritoryRandomCellOpenInput {
     readonly rows: number;
     readonly columns: number;
     readonly candidateCells: readonly number[];
-    /** 已通关或已解锁的格子；服务端 unlockCells 中的固定资源点也能作为前置。 */
     readonly openedCells: readonly number[] | ReadonlySet<number>;
     readonly silver: number;
     readonly stamina: number;
@@ -17,12 +16,25 @@ export type TerritoryRandomCellOpenCheck =
     | { readonly ok: true }
     | { readonly ok: false; readonly reason: 'notCandidate' | 'alreadyOpen' | 'needsNeighbor' | 'silver' | 'stamina' };
 
-/** 候选格的本地开启预览；最终能否解锁仍以服务端回包为准。 */
+type TerritoryCellCollection = readonly number[] | ReadonlySet<number>;
+
+function isCellSet(cells: TerritoryCellCollection): cells is ReadonlySet<number> {
+    return !Array.isArray(cells);
+}
+
+function containsCell(cells: TerritoryCellCollection, cellId: number): boolean {
+    return isCellSet(cells) ? cells.has(cellId) : cells.includes(cellId);
+}
+
+function asCellSet(cells: TerritoryCellCollection): ReadonlySet<number> {
+    return cells instanceof Set ? cells : new Set(cells);
+}
+
 export function canOpenTerritoryRandomCell(input: ITerritoryRandomCellOpenInput): TerritoryRandomCellOpenCheck {
     const { cellId, rows, columns } = input;
     if (!Number.isInteger(cellId) || cellId < 0 || cellId >= rows * columns
         || !input.candidateCells.includes(cellId)) return { ok: false, reason: 'notCandidate' };
-    const opened = input.openedCells instanceof Set ? input.openedCells : new Set(input.openedCells);
+    const opened = asCellSet(input.openedCells);
     if (opened.has(cellId)) return { ok: false, reason: 'alreadyOpen' };
     if (!hexGridNeighborIds(cellId, rows, columns).some((neighbor) => opened.has(neighbor))) {
         return { ok: false, reason: 'needsNeighbor' };
@@ -44,12 +56,10 @@ export interface ITerritoryRandomResourceSelection {
     readonly blockedCells: readonly number[];
     readonly activeCells: readonly number[];
     readonly claimedCells: readonly number[];
-    /** 默认生成优先选择已占领领地的相邻格；无相邻候选时退回全部空候选格。 */
     readonly ownedCells?: readonly number[];
     readonly maxActive: number;
 }
 
-/** Draw is a non-negative integer supplied by the authority; sorting makes input order irrelevant. */
 export function selectTerritoryRandomResourceCell(
     input: ITerritoryRandomResourceSelection,
     draw: number,
@@ -80,14 +90,17 @@ export function selectTerritoryRandomResourceCell(
 
 export function canClaimTerritoryRandomResource(
     cellId: number,
-    activeCells: readonly number[],
-    ownedCells: readonly number[],
+    activeCells: TerritoryCellCollection,
+    ownedCells: TerritoryCellCollection,
     dimensions: Readonly<{ rows: number; columns: number }>,
 ): boolean {
-    if (!activeCells.includes(cellId) || ownedCells.includes(cellId)) return false;
-    const owned = new Set(ownedCells);
-    return hexGridNeighborIds(cellId, dimensions.rows, dimensions.columns)
-        .some((neighbor) => owned.has(neighbor));
+    if (!containsCell(activeCells, cellId) || containsCell(ownedCells, cellId)) return false;
+    const owned = asCellSet(ownedCells);
+    const neighbors = hexGridNeighborIds(cellId, dimensions.rows, dimensions.columns);
+    for (let index = 0; index < neighbors.length; index += 1) {
+        if (owned.has(neighbors[index])) return true;
+    }
+    return false;
 }
 
 export interface ITerritoryRandomResourceState {
@@ -99,7 +112,6 @@ export type ITerritoryRandomResourceClaim = ITerritoryRandomResourceState & {
     readonly ok: boolean;
 };
 
-/** Apply only after the reward grant succeeds; callers commit grant and state together. */
 export function claimTerritoryRandomResource(
     cellId: number,
     state: ITerritoryRandomResourceState,

@@ -4,6 +4,7 @@ import ts from 'typescript';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
+import { AssetPriority } from '../assets/script/core/asset/AssetService';
 import { ScopedAssetCache } from '../assets/script/core/asset/ScopedAssetCache';
 
 function fixture(compileResult?: boolean) {
@@ -17,24 +18,24 @@ function fixture(compileResult?: boolean) {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText, { exports, console, Date, setTimeout, clearTimeout, require(name: string) {
         if (name === 'cc') return { Prefab };
-        if (name.endsWith('/TableNames')) return { PVP_CARD_TABLE: 'pvpCard', PVP_SKILL_TABLE: 'pvpSkill' };
+        if (name.endsWith('/AssetService')) return { AssetPriority };
         if (name.endsWith('/ScopedAssetCache')) return { ScopedAssetCache };
         if (name.endsWith('/ResourceScope')) return { ResourceScope };
         if (name.endsWith('/BundleCatalog')) return { bundleForPath: () => 'battle' };
-        if (name.endsWith('/ZCGameResourcePlan')) return {
-            ZC_BATTLE_DOWNLOAD_PREFABS: [paths[0]], buildZCBattleWarmupPaths: () => paths, buildZCBattleParsePaths: () => paths.slice(0, 2),
-        };
-        if (name.endsWith('/CardLineupIcons')) return { loadCommonArt: async () => ({}), releaseArtCache() {} };
-        if (name.endsWith('/RedDotArt')) return { releaseRedDotFrames() {} };
-        if (name.endsWith('/RewardItemArt')) return { releaseRewardItemArt() {} };
         throw new Error(`静默解析不能构筑地图或战斗: ${name}`);
     } });
     const Service = exports.AppSessionAssetService as new (...args: unknown[]) => any;
+    const warmupPlan = {
+        resolve: async () => ({ downloads: paths, parsePaths: new Set(paths.slice(0, 2)) }),
+        isPinned: (path: string) => path === paths[0],
+    };
     const service = new Service({ preload: async (path: string) => { downloads.push(path); }, load: async (path: string) => {
         requests.push(path); active++; peak = Math.max(active, peak);
         await new Promise<void>(resolve => completions.push(resolve)); active--; return { path };
-    } }, { initialize: async () => {}, getTable: async () => [] },
-        compileResult === undefined ? undefined : { ensureCompiled: async () => compileResult, reset() {} });
+    } }, { initialize: async () => {}, getTable: async () => [] }, {
+        runtimePrecompiler: compileResult === undefined ? undefined : { ensureCompiled: async () => compileResult, reset() {} },
+        warmupPlan,
+    });
     return { Prefab, service, requests, downloads, complete() { for (const done of completions.splice(0)) done(); }, get peak() { return peak; } };
 }
 const flush = async () => { await new Promise(resolve => setTimeout(resolve, 35)); };

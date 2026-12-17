@@ -80,7 +80,7 @@ test('礼包、首充、限时活动和共用页签都接主页金色选中底�
     assert.deepEqual(sharedBinding!.onBgFrame, { __uuid__: navSelUuid, __expectedType__: 'cc.SpriteFrame' });
 });
 
-const TABBAR_DIR = 'assets/resources/image/main/tabbar';
+const TABBAR_DIR = 'assets/bundles/main-pages/image/tabbar';
 const EXPECTED_BAR_HEIGHT = 115.27950310559007;
 
 function tabbarSfUuid(name: string): string {
@@ -136,7 +136,7 @@ test('八个业务页统一按 CardUpgrade 底部页签规范并收敛资源到 
     }
 
     const sfBg = tabbarSfUuid('tabbar_bg');
-    const sfBack = tabbarSfUuid('tabbar_back');
+    const sfBack = JSON.parse(readFileSync(join(PROJECT_ROOT, 'assets/resources/image/common/ui/button/btn_back.png.meta'), 'utf8')).subMetas.f9941.uuid;
     const sfTabOn = tabbarSfUuid('tab_bg_on');
     const sfTabOff = tabbarSfUuid('tab_bg_off');
 
@@ -187,7 +187,7 @@ test('八个业务页统一按 CardUpgrade 底部页签规范并收敛资源到 
             }],
         },
         {
-            prefab: 'assets/resources/ui/Wall/WallPage.prefab',
+            prefab: 'assets/bundles/main-pages/ui/Wall/WallPage.prefab',
             findBar: (d) => prefabNodeChild(d, prefabNodeChild(d, d[1], 'Content'), 'Footer'),
             bgSpriteOn: (d, bar) => prefabNodeChild(d, bar, 'Background'),
             backName: 'Back',
@@ -205,23 +205,13 @@ test('八个业务页统一按 CardUpgrade 底部页签规范并收敛资源到 
             ],
         },
         {
-            prefab: 'assets/resources/ui/Treasure/TreasurePage.prefab',
+            prefab: 'assets/bundles/main-pages/ui/Treasure/TreasurePage.prefab',
             findBar: (d) => prefabNodeChild(d, prefabNodeChild(d, d[1], 'Layout'), 'Footer'),
             backName: 'Back',
             tabs: [{
                 nodeName: 'Collection', rightOffset: 10, text: '藏品',
                 iconNodeName: 'TabIcon', iconAsset: 'tab_collection_on', iconSize: [52, 52],
                 tabAsset: 'tab_bg_on', labelName: 'Text',
-            }],
-        },
-        {
-            prefab: 'assets/resources/ui/Tower/TowerPage.prefab',
-            findBar: (d) => prefabNodeChild(d, prefabNodeChild(d, d[1], 'Content'), 'Footer'),
-            backName: 'Back',
-            tabs: [{
-                nodeName: 'LevelTab', rightOffset: 10, text: '防御塔',
-                iconNodeName: 'TabIcon', iconAsset: 'tab_tower_on', iconSize: [52, 52],
-                tabAsset: 'tab_bg_on', labelName: 'TagLabel',
             }],
         },
         {
@@ -254,7 +244,7 @@ test('八个业务页统一按 CardUpgrade 底部页签规范并收敛资源到 
             ],
         },
         {
-            prefab: 'assets/resources/ui/RoleSkin/RoleSkinPage.prefab',
+            prefab: 'assets/bundles/main-pages/ui/RoleSkin/RoleSkinPage.prefab',
             findBar: (d) => prefabNodeChild(d, d[1], 'Footer'),
             backName: 'Back',
             tabs: [
@@ -391,7 +381,7 @@ test('八个业务页统一按 CardUpgrade 底部页签规范并收敛资源到 
     }
 
     // WallPage state frame ordering matches WallPage.ts: [on, off, off, on]
-    const wallDoc = loadPrefab('assets/resources/ui/Wall/WallPage.prefab');
+    const wallDoc = loadPrefab('assets/bundles/main-pages/ui/Wall/WallPage.prefab');
     const wallComp = wallDoc.find((o) => o.__type__ === '96c87n8ee5Ea6fHMD63guXL')!;
     assert.deepEqual(
         wallComp.tabFrames.map((f: any) => f.__uuid__),
@@ -407,11 +397,10 @@ test('八个业务页统一按 CardUpgrade 底部页签规范并收敛资源到 
     assert.ok(prefabComp(mineDoc, prefabNodeChild(mineDoc, mineDoc[1], 'UpgradePanel'), 'cc.Widget')!._bottom >= EXPECTED_BAR_HEIGHT - 0.01);
     const equipDoc = loadPrefab('assets/bundles/main-pages/ui/Role/EquipEvolve.prefab');
     assert.ok(prefabComp(equipDoc, prefabNodeChild(equipDoc, equipDoc[1], 'EquipList'), 'cc.Widget')!._bottom >= EXPECTED_BAR_HEIGHT - 0.01);
-    const skinDoc = loadPrefab('assets/resources/ui/RoleSkin/RoleSkinPage.prefab');
+    const skinDoc = loadPrefab('assets/bundles/main-pages/ui/RoleSkin/RoleSkinPage.prefab');
     assert.ok(prefabComp(skinDoc, prefabNodeChild(skinDoc, prefabNodeChild(skinDoc, skinDoc[1], 'Detail'), 'SkinPanel'), 'cc.Widget')!._bottom >= EXPECTED_BAR_HEIGHT - 0.01);
-    const towerDoc = loadPrefab('assets/resources/ui/Tower/TowerPage.prefab');
-    assert.ok(prefabComp(towerDoc, prefabNodeChild(towerDoc, prefabNodeChild(towerDoc, towerDoc[1], 'Content'), 'RosterPanel'), 'cc.Widget')!._bottom >= EXPECTED_BAR_HEIGHT - 0.01);
-    const treasureDoc = loadPrefab('assets/resources/ui/Treasure/TreasurePage.prefab');
+    // 防御塔页 2026-12-16 蓝湖改版为独立底部页签（720×145，见 tests/tower-page.test.ts），不再套用本规范的 115.28 底栏
+    const treasureDoc = loadPrefab('assets/bundles/main-pages/ui/Treasure/TreasurePage.prefab');
     const treasureLayout = prefabNodeChild(treasureDoc, treasureDoc[1], 'Layout');
     assert.ok(prefabComp(treasureDoc, prefabNodeChild(treasureDoc, treasureLayout, 'Catalog'), 'cc.Widget')!._bottom >= EXPECTED_BAR_HEIGHT - 0.01);
     assert.ok(prefabComp(treasureDoc, prefabNodeChild(treasureDoc, treasureLayout, 'Detail'), 'cc.Widget')!._bottom >= EXPECTED_BAR_HEIGHT - 0.01);

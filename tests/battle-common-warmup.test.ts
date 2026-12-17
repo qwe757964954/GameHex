@@ -4,6 +4,7 @@ import ts from 'typescript';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
+import { AssetPriority } from '../assets/script/core/asset/AssetService';
 import { ScopedAssetCache } from '../assets/script/core/asset/ScopedAssetCache';
 
 function fixture(now: () => number = Date.now) {
@@ -14,21 +15,22 @@ function fixture(now: () => number = Date.now) {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText, { exports, console, Date: { now }, setTimeout, clearTimeout, require(name: string) {
         if (name === 'cc') return { Prefab: class {} };
-        if (name.endsWith('/TableNames')) return { PVP_CARD_TABLE: 'pvpCard', PVP_SKILL_TABLE: 'pvpSkill' };
+        if (name.endsWith('/AssetService')) return { AssetPriority };
         if (name.endsWith('/ScopedAssetCache')) return { ScopedAssetCache };
         if (name.endsWith('/ResourceScope')) return { ResourceScope };
         if (name.endsWith('/BundleCatalog')) return { bundleForPath: () => 'battle' };
-        if (name.endsWith('/ZCGameResourcePlan')) return { buildZCBattleWarmupPaths: () => names, buildZCBattleParsePaths: () => names };
-        if (name.endsWith('/CardLineupIcons')) return { loadCommonArt: async () => ({}), releaseArtCache() {} };
-        if (name.endsWith('/RedDotArt')) return { releaseRedDotFrames() {} };
-        if (name.endsWith('/RewardItemArt')) return { releaseRewardItemArt() {} };
         throw new Error(`公共预热不许构筑战斗或读地图：${name}`);
     } });
     const service = new exports.AppSessionAssetService({
         preload: async (path: string) => { requests.push(path); await new Promise<void>(resolve => { finishes.push(resolve); }); },
         has: async () => true, loadDir: async () => { throw new Error('不许读地图'); },
         load: async (path: string) => { requests.push(path); await new Promise<void>(resolve => { finishes.push(resolve); }); return { path }; },
-    }, { initialize: async () => {}, getTable: async () => [] });
+    }, { initialize: async () => {}, getTable: async () => [] }, {
+        warmupPlan: {
+            resolve: async () => ({ downloads: names, parsePaths: new Set(names) }),
+            isPinned: () => false,
+        },
+    });
     return { service, requests, complete() { for (const finish of finishes.splice(0)) finish(); } };
 }
 

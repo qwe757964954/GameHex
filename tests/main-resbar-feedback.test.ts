@@ -22,13 +22,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-    RES_BAR_FLASH_PEAK_ALPHA,
-    RES_BAR_FLASH_SECONDS,
     RES_BAR_HIT_ICON_POP,
     RES_BAR_HIT_LABEL_POP,
     RES_BAR_HIT_SECONDS,
     resBarCountValue,
-    resBarFlashFx,
     resBarHitFx,
 } from '../assets/script/app/main/MainResBarFeedback';
 
@@ -39,13 +36,8 @@ function sample(duration: number, n: number): number[] {
     return out;
 }
 
-test('时长常量：单格跳动比闪光短（数字先落地，闪光先亮起来）', () => {
+test('时长常量：单格跳动控制在 1s 内（闪光曲线已随 ResBar 下线移除）', () => {
     assert.ok(RES_BAR_HIT_SECONDS > 0 && RES_BAR_HIT_SECONDS < 1, '单格反馈是「一点就完」，不许长过 1s');
-    assert.ok(RES_BAR_FLASH_SECONDS > 0 && RES_BAR_FLASH_SECONDS < 1);
-    // 相差不到 0.2s：两者是同一件事的两半，错开太远会读成"闪完了才跳"。
-    assert.ok(Math.abs(RES_BAR_FLASH_SECONDS - RES_BAR_HIT_SECONDS) < 0.2);
-    assert.ok(RES_BAR_FLASH_PEAK_ALPHA > 0 && RES_BAR_FLASH_PEAK_ALPHA <= 0.5,
-        '闪光峰值不许过半 —— 42% 才读作"确认"，再高就盖住数字了');
 });
 
 test('resBarHitFx：窗口外返回 null（不许留残影）', () => {
@@ -91,19 +83,6 @@ test('resBarHitFx：数字滚动单调不减（掉帧 / 反向都读得出来）
         assert.ok(ratio >= prev - 1e-9, `countRatio 在 ${t}s 处回头了：${prev} → ${ratio}`);
         assert.ok(ratio >= 0 && ratio <= 1);
         prev = ratio;
-    }
-});
-
-test('resBarFlashFx：中点最亮，两端为 0，窗口外 null', () => {
-    assert.equal(resBarFlashFx(-1), null);
-    assert.equal(resBarFlashFx(RES_BAR_FLASH_SECONDS), null);
-    assert.equal(resBarFlashFx(0), 0);
-    assert.ok(Math.abs(resBarFlashFx(RES_BAR_FLASH_SECONDS / 2)! - 1) < 1e-9);
-    let prev = 0;
-    for (const t of sample(RES_BAR_FLASH_SECONDS / 2, 40)) {
-        const strength = resBarFlashFx(t)!;
-        assert.ok(strength >= prev - 1e-9, '上升段不许回头');
-        prev = strength;
     }
 });
 

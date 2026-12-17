@@ -225,3 +225,34 @@ test('类型倍率表：主城 1.332 / 金矿 1.32 / 兵营 0.9，塔与空地�
     assert.equal(table.tower, undefined);
     assert.equal(table.none, undefined);
 });
+
+/**
+ * 建筑外观的 Sprite 必须是 `TRIMMED`（画出来 = 帧 `rect` 的裁剪尺寸）。
+ *
+ * 2026-12-14 事故：`ZCGameHex/BuildingIcon` 的 `_sizeMode` 被编辑器回写成 `CUSTOM`，
+ * 美术从「按帧 rect 画」变成「压进 prefab 的 108×90 节点」⇒ 主城 84 → 52px、几十张兵营
+ * 全并成同一宽（`ZC_BUILDING_BASE_WIDTH` 的宽度归一也跟着失真）。这条守的是**画布尺寸口径**，
+ * 与缩放表互补：只钉倍率不钉 sizeMode，改动一合并就来一次「模型突然变小」。
+ */
+test('建筑外观 Sprite 按帧 rect 画：prefab 与运行时都必须是 TRIMMED', () => {
+    // ① prefab：编辑器预览值与运行时同口径，合并回写要能被这条抓住。
+    const prefab = JSON.parse(readFileSync('assets/bundles/battle/ui/ZCGameHex.prefab', 'utf8')) as any[];
+    const node = prefab.find((o) => o.__type__ === 'cc.Node' && o._name === 'BuildingIcon'
+        && Math.abs((o._lpos?.y ?? 0) - 15.651) < 1e-6);
+    assert.ok(node, '找不到建筑外观节点 `ZCGameHex/BuildingIcon`（y = 15.651 那一个）');
+    const sprite = node._components
+        .map((c: any) => prefab[c.__id__])
+        .find((c: any) => c.__type__ === 'cc.Sprite');
+    assert.ok(sprite, '建筑外观节点上没有 `cc.Sprite`');
+    assert.equal(sprite._sizeMode, 1,
+        '必须是 TRIMMED(1)：CUSTOM 会把 174×155 的主城压成 108×90（主城 84 → 52px，兵营全并成同宽）');
+
+    // ② 运行时：被回写成 CUSTOM 也要扳回来，不靠 prefab 一帧一帧兜。
+    const { load, cc, bar } = loadViews();
+    const view = stubHexView(load, cc, bar);
+    view.buildingSprite.sizeMode = cc.Sprite.SizeMode.CUSTOM;
+    view.monsterFocusButton = { node: { on() { /* 兜桩：只关心 sizeMode */ } } };
+    view.onLoad();
+    assert.equal(view.buildingSprite.sizeMode, cc.Sprite.SizeMode.TRIMMED,
+        'onLoad 必须把建筑外观扳回 TRIMMED');
+});

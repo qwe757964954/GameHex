@@ -45,7 +45,8 @@ export class MainTopHudToggle extends Component {
     }
 
     onDisable(): void {
-        this.arrow.node.off(Button.EventType.CLICK, this.toggle, this);
+        // 父节点销毁时引擎先销毁子节点，Arrow 的 Button 组件 node 已被清空。
+        if (this.arrow.node) this.arrow.node.off(Button.EventType.CLICK, this.toggle, this);
     }
 
     /** 由引导组合层按进度设置右上角入口整组锁定状态。 */

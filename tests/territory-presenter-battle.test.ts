@@ -40,6 +40,7 @@ import { emptyCellState } from '../assets/script/app/territory/model/TerritoryCe
 import type { TerritoryCellFetchResult, TerritoryStartBattleResult } from '../assets/script/app/territory/application/TerritoryCellRepository';
 import { TerritoryModelOutput } from '../assets/script/app/territory/application/TerritoryEvents';
 import type { TerritoryCampaignStage } from '../assets/script/app/territory/model/TerritoryCampaignConfig';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 
 test('关卡按钮等有效开战回包后才收弹窗，关闭事件不能取消刚发出的请求', async () => {
     const gateway = createFakeGateway({ fetch: {
@@ -125,7 +126,7 @@ test('★★★过场接手的关详情不许作废在途开战请求（否则�
     }
 });
 
-test('首次点击巡逻宝箱只花银币激活，再点一下才展开可升级的详情，只由挑战按钮开战', async () => {
+test('未提前披露的巡逻宝箱仍两拍：首次点击只花银币激活，再点一下才展开可升级的详情，只由挑战按钮开战', async () => {
     const monsterBoxGroups = readTerritoryMonsterBoxGroups([
         { monsterBoxId: 1001, monsterBoxGrade: 1, monsterBoxLevel: 1001 },
         { monsterBoxId: 1001, monsterBoxGrade: 2, monsterBoxLevel: 1001, monsterBoxUpCostCoins: 20 },
@@ -172,8 +173,10 @@ test('首次点击巡逻宝箱只花银币激活，再点一下才展开可升�
         await flush();
         assert.equal(h.gatewayCalls.unlock, 1);
         assert.equal(h.gatewayCalls.startBattle, 0);
-        // 🔴 花银币那一下**只激活地块**，面板不许自己弹出来（用户 12-09 第 2 条）。
-        assert.equal(h.presenter.state.detail.monsterBox, null, '激活不打开弹窗，要玩家再点一下地块');
+        // 🔴 未提前披露形象的巡逻宝箱（无 `previewRules` ⇒ 不满足 `territoryPatrolChestPreview`）
+        // 仍按 12-09 口径：花银币那一下**只激活地块**，面板不许自己弹出来；已披露形象的一次点击
+        // 直开见下一条用例（2026-12-15）。
+        assert.equal(h.presenter.state.detail.monsterBox, null, '未披露宝箱仍两拍：激活不打开弹窗');
         assert.equal(h.gatewayCalls.fetch, 2, '首次解锁后补拉缺失的宝箱等级');
 
         finishSnapshot();
@@ -206,6 +209,122 @@ test('首次点击巡逻宝箱只花银币激活，再点一下才展开可升�
         assert.deepEqual(h.gatewayCalls.battleParamsList, [['1', '1', '2']]);
         assert.equal(h.gatewayCalls.pass, 0);
         assert.equal(h.nav.length, 1);
+    } finally {
+        h.presenter.dispose();
+    }
+});
+
+test('已提前披露形象的巡逻宝箱：点一次就解锁并展开详情，等级等补拉快照落地', async () => {
+    // 2026-12-15：「1001 巡逻宝箱引导 1 次点击就可以打开」—— 关卡预告已提前立出宝箱形象，
+    // 解锁条件也满足 ⇒ 点一下直接「解锁 + 展开详情」，不再要求玩家点第二次。
+    const monsterBoxGroups = readTerritoryMonsterBoxGroups([
+        { monsterBoxId: 1001, monsterBoxGrade: 1, monsterBoxLevel: 1001 },
+        { monsterBoxId: 1001, monsterBoxGrade: 2, monsterBoxLevel: 1001, monsterBoxUpCostCoins: 20 },
+    ]);
+    const loader = createFakeLoader({
+        ...bundle,
+        mapJson: {
+            ...mapJson,
+            sites: [
+                { id: 'patrolChest_1', type: 'patrolChest', cellId: 1, battleId: 1001, patrolId: 2501, patrolLevelId: 1001 },
+            ],
+        },
+        campaign: {
+            ...bundle.campaign,
+            stages: [{ ...stage, mode: 'defence' }],
+            monsterBoxGroups,
+            // 地块型预告（requireId=0 直接披露）把这一格划进披露集合 ⇒ 视图早就在展示宝箱模型 + 气泡。
+            previewRules: [{ id: 11, type: 2, target: 1, requireId: 0, cardId: 0 }],
+        },
+    });
+    const gateway = createFakeGateway();
+    const initialFetch = gateway.gateway.fetchChapterCells;
+    gateway.gateway.fetchChapterCells = async (chapterId, maxCell) => {
+        const result = await initialFetch(chapterId, maxCell);
+        if ('reason' in result || gateway.calls.fetch === 1) return result;
+        return { ok: true, state: { ...result.state, unlockCells: [1], monsterBoxes: [{ cellId: 1, lv: 1 }] } };
+    };
+    const h = createHarness({ loader, gateway });
+    try {
+        h.presenter.start();
+        await flush();
+        const [patrol] = h.presenter.state.map!.sites;
+        assert.equal(h.presenter.state.detail.monsterBox, null, '起始没开面板');
+
+        assert.equal(h.presenter.selectSite(patrol), true);
+        assert.equal(h.presenter.state.detail.monsterBox, null, '解锁回包到达前不开面板');
+        await flush();
+        assert.equal(h.gatewayCalls.unlock, 1, '照样走解锁写请求（花银币）');
+        assert.equal(h.gatewayCalls.fetch, 2, '补拉章节快照拿宝箱等级');
+        assert.equal(h.gatewayCalls.startBattle, 0, '不自动开战，开战仍由挑战按钮触发');
+
+        const box = h.presenter.state.detail.monsterBox;
+        assert.ok(box, '一次点击（解锁 + 补拉快照）后面板已经打开，不用再点第二次');
+        assert.equal(box.cellId, 1);
+        assert.equal(box.lv, 1, '等级取快照，不能先按 0 级画一帧');
+        assert.equal(h.presenter.state.progress!.isCellUnlocked(1), true, '解锁已落账');
+    } finally {
+        h.presenter.dispose();
+    }
+});
+
+test('巡逻宝箱记录挂在同片其他格上也能查到等级：奖励不因锚点挪格整块丢失', async () => {
+    // 1001 组整片共用一个宝箱组；服务端记录可能留在旧锚点格（246/1）或挂在被解锁的兄弟格。
+    // 这里记录在 cell 1，点的是同片锚点 cell 2（带 patrolId）：不能因此按 lv=0 算空奖励。
+    const monsterBoxGroups = readTerritoryMonsterBoxGroups([
+        {
+            monsterBoxId: 1001, monsterBoxGrade: 1, monsterBoxLevel: 1001,
+            monsterBoxVictoryRwrad: [
+                { resId: 10010, number: 75, pro: 10000 },
+                { resId: 7, number: 50, pro: 500 },
+            ],
+        },
+        {
+            monsterBoxId: 1001, monsterBoxGrade: 2, monsterBoxLevel: 1001, monsterBoxUpCostCoins: 20,
+            monsterBoxVictoryRwrad: [
+                { resId: 10010, number: 150, pro: 10000 },
+                { resId: 7, number: 100, pro: 500 },
+            ],
+        },
+    ]);
+    const loader = createFakeLoader({
+        ...bundle,
+        mapJson: {
+            ...mapJson,
+            sites: [
+                { id: 'patrolChest_1', type: 'patrolChest', cellId: 1, footprint: [1], battleId: 1001, patrolLevelId: 1001 },
+                { id: 'patrolChest_1', type: 'patrolChest', cellId: 2, footprint: [2], battleId: 1001, patrolId: 2501, patrolLevelId: 1001 },
+            ],
+        },
+        campaign: { ...bundle.campaign, stages: [{ ...stage, mode: 'defence' }], monsterBoxGroups },
+    });
+    const gateway = createFakeGateway();
+    const initialFetch = gateway.gateway.fetchChapterCells;
+    gateway.gateway.fetchChapterCells = async (chapterId, maxCell) => {
+        const result = await initialFetch(chapterId, maxCell);
+        if ('reason' in result) return result;
+        return { ok: true, state: { ...result.state, unlockCells: [2], monsterBoxes: [{ cellId: 1, lv: 1 }] } };
+    };
+    const h = createHarness({ loader, gateway });
+    try {
+        h.presenter.start();
+        await flush();
+        const [, anchor] = h.presenter.state.map!.sites;
+
+        assert.equal(h.presenter.selectSite(anchor), true);
+        const box = h.presenter.state.detail.monsterBox;
+        assert.ok(box, '已解锁的巡逻宝箱要展开详情');
+        assert.equal(box.lv, 1, '等级按同片兄弟格的宝箱记录取，不能当成 0 级');
+        assert.deepEqual(box.rewards.map((reward) => reward.resId), [10010, 7], '初始档奖励池要展示出来');
+        assert.deepEqual(box.rewards.map((reward) => reward.amount), [75, 50]);
+        assert.equal(box.upgradeCost, 20, '有等级后升级入口也应按下一档算出来');
+        // 🔴 开战按**服务端快照里宝箱记录的那一格**（cell 1）上报，不是本地地图锚点格（cell 2）：
+        // 服务端按该格存等级 / 定位宝箱配置，传锚点格（锚点挪格后已与记录格不一致）会回
+        // `CmdTips` 610「配置错误」。
+        h.presenter.requestBattle();
+        await flush();
+        assert.deepEqual(h.gatewayCalls.battleParamsList, [['1', '1', '1']],
+            '开战参数用服务端记录格的 cellId，不用本地地图锚点格');
     } finally {
         h.presenter.dispose();
     }
@@ -1071,7 +1190,7 @@ test('unconfirmed chapter battle remains pending after returning to territory', 
     assert.equal(h.presenter.state.progress?.isOwned(1), false);
 });
 
-test('★★★★真机口径：只打通 328，点 309 解锁后必须立刻发开战协议', async () => {
+test('★★★★真机口径：327/328 不再挡住 309；前置 329 已领取后点 309 解锁即立刻开战', async () => {
     // 山猫 2026-10-15 真机：cellId 309（关卡 2、有建筑 69004）点下去**一个协议都不发**，
     // 只弹「前置领地尚未占领」。根因见 `territory-progress.test.ts` 同名主题那条：
     // 309 的前置要求 327/328（同 configId=10001）**各通关一次**，而 327 无建筑永远 owned 不了。
@@ -1081,7 +1200,7 @@ test('★★★★真机口径：只打通 328，点 309 解锁后必须立刻�
         { ...stage, levelId: 10001, stage: 1 },
         { ...stage, levelId: 10002, stage: 2 },
     ];
-    const h = createHarness({
+    const harness = (passCells: number[]) => createHarness({
         loader: createFakeLoader({
             ...bundle,
             mapJson: publishedMap,
@@ -1089,9 +1208,30 @@ test('★★★★真机口径：只打通 328，点 309 解锁后必须立刻�
         }),
         gateway: createFakeGateway({ fetch: {
             ok: true, state: { levelChapter: 1, rewardState: 0,
-                unlockCells: [347, 348, 327, 328, 308, 329], passCells: [367, 328] },
+                unlockCells: [347, 348, 327, 328, 308, 329], passCells },
         } }),
     });
+
+    // 2026-12-15 口径：309 前置 329 只解锁未领取 ⇒ 309 画面挂锁（`isPrerequisitePending`）。
+    // 锁着的格点击**只弹未解锁提示**，不许解锁/开战/改状态（用户：「点击应该是只有未解锁提示不能改变状态」）。
+    const locked = harness([367, 328]);
+    locked.presenter.start();
+    await flush();
+    const lockedSite = locked.presenter.state.map!.sites.find((s) => s.cellId === 309)!;
+    assert.equal(lockedSite.type, 'stage');
+    assert.equal(lockedSite.buildingId, '69004', '309 就是真机点的那格（有建筑）');
+    assert.ok(locked.presenter.state.revealedCells.includes(309), '309 已揭示（玩家看得见）');
+    assert.equal(locked.presenter.state.lockBlockedCells.includes(309), true, '309 显示未解锁锁标');
+    assert.equal(locked.presenter.state.siteOpenableCells.includes(309), false, '309 不可开启');
+    locked.presenter.selectSite(lockedSite);
+    await flush();
+    assert.equal(locked.tips.at(-1), TERRITORY_TEXTS.prerequisiteChestLocked, '只提示前置宝箱未打开');
+    assert.deepEqual(locked.gatewayCalls.unlockedCells, [], '锁标格不化解锁请求');
+    assert.equal(locked.gatewayCalls.startBattle, 0, '也不开战');
+    assert.equal(locked.nav.length, 0, '更不跳转');
+
+    // 329 领取完成（owned）后：327/328 不再挡 309，点一下 = 解锁 → **立刻开战**。
+    const h = harness([367, 328, 329]);
     h.presenter.start();
     await flush();
     const site = h.presenter.state.map!.sites.find((s) => s.cellId === 309)!;

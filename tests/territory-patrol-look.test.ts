@@ -6,7 +6,7 @@ import { TerritoryProgress } from '../assets/script/app/territory/model/Territor
 import * as patrolModule from '../assets/script/app/territory/model/TerritoryMonsterPatrol';
 import * as monsterBubbleModule from '../assets/script/app/territory/model/TerritoryMonsterBubble';
 import * as levelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
-import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 import { buildTerritoryViewState } from '../assets/script/app/territory/application/TerritoryViewState';
 import type { ITerritoryViewState } from '../assets/script/app/territory/application/TerritoryModel';
 import { loadTsModule } from './helpers/cc-sandbox';
@@ -181,7 +181,33 @@ function rgb(color: FakeColor | null): number[] {
     return color ? [color.r, color.g, color.b] : [];
 }
 
-test('★★★ 未挑战成功：主骨架 #828282 + 放大 1.08 的红色描边副本（与战斗内同形）', () => {
+test('巡逻怪用红方骨架和同款描边，通关切回原色时保持路线和动作进度', () => {
+    const { view, nodes } = loadPatrolView();
+    const red = { getRuntimeData: () => ({ height: 200, y: -30, animations: [{ name: 'idle' }, { name: 'move' }] }) };
+    const options = { redSkeletons: new Map([[50021, red]]), outlineMaterial: MATERIAL };
+    view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, options);
+    const [main, copy] = nodes;
+    assert.equal(main.skeleton.skeletonData, red);
+    assert.equal(copy.skeleton.skeletonData, red);
+    assert.equal(main.skeleton.color, FakeColor.WHITE);
+    main.skeleton.current.trackTime = 0.45;
+    view.step(1250);
+    const pos = { ...main.position };
+    const redScale = main.scale.y;
+    view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1250, { ...options, clearedCells: new Set([1]) });
+    view.step(1250);
+    assert.notEqual(main.skeleton.skeletonData, red);
+    assert.equal(main.scale.y, redScale * 2);
+    assert.equal(copy.active, false);
+    assert.deepEqual(main.position, pos);
+    assert.equal(main.skeleton.current.trackTime, 0.45);
+    view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1300, options);
+    assert.equal(nodes.length, 2);
+    assert.equal(main.skeleton.skeletonData, red);
+    assert.equal(copy.active, true);
+});
+
+test('未提供红方资源时保留原色压暗和红色描边', () => {
     const { view, nodes } = loadPatrolView();
     view.sync(MAP, LAYOUT, PATROLS, PREFABS, 1000, { outlineMaterial: MATERIAL });
     assert.equal(nodes.length, 2, '本体 + 描边副本各一份 prefab 实例');
@@ -291,7 +317,7 @@ test('★★ 描边副本的四条硬口径都落在视图里（少一条就「�
     assert.match(VIEW_SRC, /skeleton\.customMaterial = material/, '必须挂 shader 材质');
     assert.match(VIEW_SRC, /skeleton\.premultipliedAlpha = true/, '预乘口径必须钉死');
     assert.match(VIEW_SRC, /copy\.setScale\(TERRITORY_PATROL_OUTLINE_SCALE/);
-    assert.match(VIEW_SRC, /visual\.skeleton\.color = cleared \? Color\.WHITE : PATROL_DIM/,
+    assert.match(VIEW_SRC, /skeleton\.color = cleared \|\| redData \? Color\.WHITE : PATROL_DIM/,
         '写绝对色，不许靠「创建时染一次」');
     assert.match(VIEW_SRC, /if \(!outline \|\| !outline\.node\.active\) continue/,
         '隐藏的副本不参与锁相');

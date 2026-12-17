@@ -18,6 +18,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
+import { AssetPriority } from '../assets/script/core/asset/AssetService';
 import * as ArtPaths from '../assets/script/app/ArtPaths';
 import * as HeadArtModel from '../assets/script/app/HeadArtModel';
 import * as BattleStartModel from '../assets/script/app/battle/BattleStartModel';
@@ -348,6 +349,8 @@ function procedures(loadTips: () => Promise<readonly string[]> = async () => [])
             },
         },
         '../zcds/model/ZCMapConfig': { getZCLocalPlayerCountOverride: () => null },
+        // require 归一化会把 ../../zcds/... 改写成 ../zcds/...，依赖表必须登记归一化后的键。
+        '../zcds/application/ZCPlayerCountOverride': { getZCLocalPlayerCountOverride: () => null },
     };
     dependencies['../bootstrap/battle/BattleComposition'] = loadBattleComposition(dependencies);
     const MatchingController = loadMatchingController({ ...dependencies,
@@ -690,12 +693,15 @@ function loaderFixture(assets: any, configs = { initialize: async () => {}, getT
     let configured = 0, injected = 0;
     const dependencies: Record<string, unknown> = {
         '../model/ZCCombatDefaults': { computeSpawnSelectionWeight },
+        '../model/ZCEffectCatalog': { ZC_EFFECT_PATHS: { fissionSpawn: 'visual/fission-spawn' }, zcEffectTrailOf: () => false },
+        '../../battle/BattleStartModel': BattleStartModel,
         '../../card/CardArtConfig': {
             CARD_ART_TABLES: { rarity: 'cardRarity', cardClass: 'cardClass', camp: 'cardCamp' },
             parseCardArtConfig: () => ({ paths: new Map(), lineup: { rarities: new Map() } }),
         },
         '../model/ZCGameResourcePlan': resourcePlan,
         '../model/ZCVisualResourcePlan': { buildZCVisualResourcePlan },
+        '../../../core/asset/AssetService': { AssetPriority },
         '../../../core/asset/BundleCatalog': { BATTLE_BUNDLE: 'battle' },
         '../../../core/config/TableNames': TableNames,
         '../model/ZCMatchConfig': { createZCMatchConfig: (map: unknown) => ({ map }), captureZCMatchConfig: () => ({ map: {}, playerDeck: [], enemyDeck: [] }) },
@@ -711,6 +717,8 @@ function loaderFixture(assets: any, configs = { initialize: async () => {}, getT
         '../model/ZCMapConfig': {
             parseZCMap: (map: unknown) => { configured++; return map; },
             getZCLocalPlayerCountOverride: () => null,
+            ownersForPlayerCount: (count: number) => ['owner0', 'owner1', 'owner2', 'owner3'].slice(0, count),
+            ZCCityMode: { Select: 'select' },
             isRandomMapCandidate: (layout: { playerCount?: number; cityMode?: string } | null, requestedPlayerCount?: number) => {
                 const count = layout?.playerCount ?? 2;
                 return (count === 2 || count === 3 || count === 4)
@@ -718,6 +726,7 @@ function loaderFixture(assets: any, configs = { initialize: async () => {}, getT
                     && (layout?.cityMode === undefined || layout.cityMode === 'fixed' || layout.cityMode === 'select');
             },
         },
+        './ZCPlayerCountOverride': { getZCLocalPlayerCountOverride: () => null },
         '../model/ZCNeutralResourceGroup': {
             // 兵团类资源项要产的兵从完整目录预加载：桩里给空目录（本用例不测那条分支）。
             getZCNeutralResourceCatalog: () => ({ items: new Map() }),
@@ -765,8 +774,8 @@ test('PVE 本地局首帧只加载单位模型与首屏 Prefab，特效与序列
     assert.ok(!paths.includes('visual/effect'), '弹道特效不进首帧');
     assert.ok(!paths.some(p => p.startsWith('units/effects/')), '出生/死亡/建筑摧毁/受击特效不进首帧');
     assert.ok(!paths.some(p => p.includes('image/effects/')), '序列帧不进首帧');
-    // 13 个外壳、单位模型、2 个 shader、神器和金币图标。
-    assert.equal(paths.length, 18);
+    // 13 个外壳、单位模型、1 个外轮廓 shader、神器和金币图标。
+    assert.equal(paths.length, 17);
     assert.ok(!paths.includes('image/gameui/whh/spriteFrame'), '固定主城不用选点图');
     shell.resolve({});
     const result = await ready;

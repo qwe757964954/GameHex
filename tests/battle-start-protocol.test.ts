@@ -521,8 +521,10 @@ test('matching controller only enters an authoritative battle once and compositi
     assert.match(controller, /GameNet\.instance\.addEvent\(BATTLE_START_SETTLED, this, this\.onBattleStartSettled\)/);
     assert.match(composition, /clearLastBattleStart\(\)/);
     assert.doesNotMatch(model + controller, /getLastBattleStart/);
-    assert.match(controller, /opponents\.length === 0/);
-    assert.match(controller, /this\.finished = true/);
+    assert.match(controller, /model\.acceptBattleResult\(battle\)/);
+    assert.match(model, /opponents\.length === 0/);
+    assert.match(model, /if \(this\.accepted\) return MatchRejectReason\.Ignored/);
+    assert.match(controller, /if \(result === MatchRejectReason\.Ignored\) return/);
     assert.match(controller, /this\.isDisposed/);
 });
 

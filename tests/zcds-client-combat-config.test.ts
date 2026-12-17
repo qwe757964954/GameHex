@@ -716,6 +716,29 @@ test('阵营宝石 ID 查表后独立叠加，缺失与未适配词条不丢英�
     assert.doesNotMatch(warningsText, /36790101/);
 });
 
+test('pvpBond 修改器混入 modifyIds 时不按阵营宝石重复生效也不告警', (t) => {
+    const warnings = t.mock.method(console, 'warn', () => {});
+    const source = prepare(4);
+    const zombieHeroes = [68028, 68029, 68030];
+    const start = battle(zombieHeroes, [68001]);
+    const plain = compileZCMatchRuntime(buildZCClientCombatConfig(source, start, 'self').config);
+    // 27000401=僵尸狂潮·速生（主城招募冷却缩减），27000301=盆栽堡垒·强攻（攻击/移速，Unit 域）：
+    // 两条都来自 pvpBond，只能走 calculateDeckBonuses，不能被阵营宝石管线二次编译。
+    const remote = { ...start, units: start.units.map(unit => unit.roleId === 'self'
+        ? { ...unit, modifyIds: [27000401, 27000301] }
+        : unit) };
+    const result = buildZCClientCombatConfig(source, remote, 'self');
+    const runtime = compileZCMatchRuntime(result.config);
+    for (const unitId of zombieHeroes.map(String)) {
+        assert.equal(runtime.effectiveDefinitions.player.get(unitId)?.attack,
+            plain.effectiveDefinitions.player.get(unitId)?.attack);
+    }
+    assert.equal(Number(runtime.deckBonuses.player.spawnIntervalMultiplier.toFixed(2)), 0.86);
+    const warningsText = JSON.stringify(warnings.mock.calls.map(call => call.arguments));
+    assert.doesNotMatch(warningsText, /27000401/);
+    assert.doesNotMatch(warningsText, /27000301/);
+});
+
 test('服务端英雄属性覆盖本地成长后参与战斗，建筑血量与阵营隔离且构筑幂等', () => {
     const source = prepare(4);
     const original = JSON.stringify(source);
@@ -919,9 +942,9 @@ test('领地首领波次卡不在服务端阵容中仍出怪，清空末波后�
     model.tick(.1);
     assert.equal(model.snapshot.status, 'playing', '首波缺席服务端阵容不能直接判胜');
     assert.equal(model.defenceWaveProgress?.spawnedWaves, 1);
-    // 2026-11-20：同一波逐只出怪（0.15s 间隔）⇒ 触发那一拍只出第一只。
+    // 同一波逐只出怪（2026-12-16 起 0.15s + 0.15s = 0.3s 间隔）⇒ 触发那一拍只出第一只。
     assert.deepEqual(model.snapshot.units.map(unit => unit.cardId), ['68002']);
-    for (let index = 0; index < 3; index += 1) model.tick(.05);
+    for (let index = 0; index < 6; index += 1) model.tick(.05);
     assert.deepEqual(model.snapshot.units.map(unit => unit.cardId), ['68002', '68002'], '间隔到点补出第二只');
     for (const unit of model.snapshot.units) Object.assign(unit, { hp: 0, battleState: 'dead', deathRemoveAt: 100 });
     model.tick(.05);

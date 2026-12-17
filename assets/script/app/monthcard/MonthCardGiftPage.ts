@@ -1,11 +1,10 @@
 import { _decorator, Label, Node, Prefab, SpriteFrame, instantiate } from 'cc';
-import { routedLoad } from '../common/RoutedResource';
+import { isResourceLoadCancelled } from '../../core/asset/ResourceLoadQueue';
 import { spriteFramePathOf } from '../ArtPaths';
 import { resIconRoot } from '../common/ResTypes';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import type { PopupCloseReason } from '../../framework/ui/PopupDef';
-import { loadArt } from '../card/CardLineupIcons';
 import {
     MONTHCARD_ENTRY_PREFAB_PATH,
     MONTHCARD_FRAME_NAMES,
@@ -67,6 +66,9 @@ export class MonthCardGiftPage extends PopupBase {
     protected onClose(_reason: PopupCloseReason): void {
         this.stopCountdown();
         this.repo.unlisten(this);
+        this.frames.clear();
+        this.rewardIcons.clear();
+        this.entryPrefab = null;
     }
 
     protected onCover(): void {
@@ -129,11 +131,21 @@ export class MonthCardGiftPage extends PopupBase {
         return { frames: this.frames, rewardIcons: this.rewardIcons };
     }
 
+    /** 单张 SpriteFrame 加载失败降级为空；取消（关闭弹窗）不告警。 */
+    private async loadSprite(path: string): Promise<SpriteFrame | null> {
+        try {
+            return await this.assets.load(spriteFramePathOf(path), SpriteFrame);
+        } catch (error) {
+            if (!isResourceLoadCancelled(error)) console.warn('[MonthCardGift] 资源加载失败', path, error);
+            return null;
+        }
+    }
+
     /** 预加载月卡图与奖励图标。 */
     private async loadArt(views: readonly IMonthCardGiftView[]): Promise<void> {
         await Promise.all(MONTHCARD_FRAME_NAMES.map(async (name) => {
             const ref = monthCardArtRef(name);
-            const frame = await loadArt(ref.name, ref.root);
+            const frame = await this.loadSprite(`${ref.root}/${ref.name}`);
             if (frame) this.frames.set(name, frame);
         }));
 
@@ -151,21 +163,9 @@ export class MonthCardGiftPage extends PopupBase {
         await Promise.all(Array.from(wanted.entries()).map(async ([resId, iconArt]) => {
             let frame: SpriteFrame | null = null;
             if (iconArt.startsWith('icons/')) {
-                // 数据里存的是图片资源路径，装配路径必须补 `/spriteFrame`，
-                // 否则 resources bundle 索引里查不到裸路径（见 `spriteFramePathOf`）。
-                const framePath = spriteFramePathOf(iconArt);
-                frame = await new Promise<SpriteFrame | null>((resolve) => {
-                    routedLoad(framePath, SpriteFrame, (err, sf) => {
-                        if (err) {
-                            console.warn('[MonthCardGift] 物品图标加载失败', framePath, err.message);
-                            resolve(null);
-                        } else {
-                            resolve(sf);
-                        }
-                    });
-                });
+                frame = await this.loadSprite(iconArt);
             } else {
-                frame = await loadArt(iconArt, resIconRoot(iconArt));
+                frame = await this.loadSprite(`${resIconRoot(iconArt)}/${iconArt}`);
             }
             if (frame) this.rewardIcons.set(resId, frame);
         }));
@@ -204,17 +204,15 @@ export class MonthCardGiftPage extends PopupBase {
         return true;
     }
 
-    private loadEntryPrefab(): Promise<Prefab | null> {
-        return new Promise<Prefab | null>((resolve) => {
-            routedLoad(MONTHCARD_ENTRY_PREFAB_PATH, Prefab, (error, asset) => {
-                if (error || !asset) {
-                    console.warn('[MonthCardGift] 条目预制体加载失败', MONTHCARD_ENTRY_PREFAB_PATH, error);
-                    resolve(null);
-                    return;
-                }
-                resolve(asset);
-            });
-        });
+    private async loadEntryPrefab(): Promise<Prefab | null> {
+        try {
+            return await this.assets.load(MONTHCARD_ENTRY_PREFAB_PATH, Prefab);
+        } catch (error) {
+            if (!isResourceLoadCancelled(error)) {
+                console.warn('[MonthCardGift] 条目预制体加载失败', MONTHCARD_ENTRY_PREFAB_PATH, error);
+            }
+            return null;
+        }
     }
 
     // ============================================================

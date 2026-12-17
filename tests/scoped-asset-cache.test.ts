@@ -1,6 +1,7 @@
 import type { AssetService } from '../assets/script/core/asset/AssetService';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isResourceLoadCancelled } from '../assets/script/core/asset/ResourceLoadQueue';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { ScopedAssetCache } from '../assets/script/core/asset/ScopedAssetCache';
 
@@ -18,6 +19,24 @@ function fixture(maxEntries = 2) {
     }), { maxEntries, idleMs: 120000 }, () => now);
     return { cache, clock(value: number) { now = value; }, get calls() { return calls; }, get releases() { return releases; } };
 }
+
+test('★★★缓存层的取消也带类型：已关闭作用域 / 迟到完成都算「取消」而不是失败', async () => {
+    let finish!: (value: Item) => void;
+    const cache = new ScopedAssetCache(adapter({
+        load: () => new Promise<Item>(resolve => { finish = resolve; }),
+        loadDir: async () => [], has: async () => true,
+    }), { maxEntries: 2, idleMs: 100 }, () => 0);
+
+    const dead = new ResourceScope('dead'); dead.dispose();
+    await assert.rejects(cache.load('dead', Item, { scope: dead }), (error: unknown) => isResourceLoadCancelled(error));
+
+    const lease = new ResourceScope('lease');
+    const pending = cache.load('late', Item, { scope: lease });
+    await new Promise(resolve => { setImmediate(resolve); });
+    lease.dispose(); finish(new Item());
+    await assert.rejects(pending, (error: unknown) => isResourceLoadCancelled(error));
+    cache.clear();
+});
 
 test('解析资产跨战斗复用，TTL 从最后租约释放开始计算', async () => {
     const f = fixture(); const first = new ResourceScope('first');
@@ -129,7 +148,6 @@ test('低复用资源可绕过会话缓存，避免地图装饰挤掉单位资�
     second.dispose(); f.cache.clear();
 });
 
-
 test('后台解析只填空余容量，不逐出已有缓存，已缓存项仍可复用', async () => {
     let loads = 0;
     const cache = new ScopedAssetCache({ load: async () => { loads++; return {}; } } as AssetService,
@@ -144,6 +162,106 @@ test('后台解析只填空余容量，不逐出已有缓存，已缓存项仍�
     background.dispose(); cache.clear();
 });
 
+test('缓存层批量加载复用条目：输入顺序、进度、命中缓存与父作用域释放', async () => {
+    const calls: string[] = [];
+    let releases = 0;
+    const cache = new ScopedAssetCache(adapter({
+        load: async (path: string, _type: unknown, options?: { scope?: ResourceScope }) => {
+            calls.push(path); options?.scope?.defer(() => releases++); return { path };
+        },
+        loadDir: async () => [], has: async () => true,
+    }), { maxEntries: 4, idleMs: 100 }, () => 0);
+    const owner = new ResourceScope('owner'), progress: number[] = [];
+    const batch = cache.loadBatch([{ path: 'a', type: Item }, { path: 'b', type: Item }], {
+        scope: owner, onProgress: value => progress.push(value.ratio),
+    });
+    const values = await batch.result;
+    assert.ok(values);
+    assert.deepEqual(values.map(item => (item as unknown as { path: string }).path), ['a', 'b']);
+    assert.deepEqual(calls, ['a', 'b']);
+    assert.deepEqual(progress, [0, 0.5, 1]);
+    assert.equal(cache.stats.entries, 2);
+    const reused = cache.loadBatch([{ path: 'a', type: Item }], { scope: owner });
+    assert.ok(await reused.result);
+    assert.deepEqual(calls, ['a', 'b'], '批量命中已缓存条目不再重复加载');
+    owner.dispose();
+    assert.equal(releases, 0, '条目保留到闲置期或清理');
+    cache.clear();
+    assert.equal(releases, 2);
+});
+
+test('缓存层批量取消/父作用域销毁不等待在途加载，失败保持原始错误', async () => {
+    const pending = new Map<string, (value: Item) => void>();
+    let calls = 0;
+    const cache = new ScopedAssetCache(adapter({
+        load: (path: string) => {
+            calls++;
+            return new Promise<Item>(resolve => { pending.set(path, resolve); });
+        },
+        loadDir: async () => [], has: async () => true,
+    }), { maxEntries: 4, idleMs: 100 }, () => 0);
+    const owner = new ResourceScope('owner');
+    const cancelled = cache.loadBatch([{ path: 'slow', type: Item }], { scope: owner });
+    await new Promise(resolve => setImmediate(resolve));
+    cancelled.cancel();
+    assert.equal(await cancelled.result, false, '取消立即落定，不等底层在途加载');
+    pending.get('slow')!(new Item());
+
+    const byParent = cache.loadBatch([{ path: 'slow2', type: Item }], { scope: owner });
+    await new Promise(resolve => setImmediate(resolve));
+    owner.dispose();
+    assert.equal(await byParent.result, false, '父作用域释放同样立即落定 false');
+    pending.get('slow2')!(new Item());
+    assert.equal(calls, 2);
+    cache.clear();
+
+    const failing = new ScopedAssetCache(adapter({
+        load: async () => { throw new Error('offline'); },
+        loadDir: async () => [], has: async () => true,
+    }), { maxEntries: 4, idleMs: 100 }, () => 0);
+    const failed = failing.loadBatch([{ path: 'fail', type: Item }], { scope: new ResourceScope('fail-owner') });
+    await assert.rejects(failed.result, /offline/);
+    assert.equal(failing.stats.entries, 0, '失败条目退出缓存，允许重试');
+});
+
+test('无并发队列时派发前作用域已关闭的请求不触达底层加载', async () => {
+    let calls = 0, preloads = 0;
+    const cache = new ScopedAssetCache(adapter({
+        load: async () => { calls++; return new Item(); },
+        loadDir: async () => [], has: async () => { calls++; return true; },
+        preload: async () => { preloads++; },
+    }), { maxEntries: 2, idleMs: 100 }, () => 0);
+    const scope = new ResourceScope('cancel-before-microtask');
+    const late = cache.load('late', Item, { scope });
+    scope.dispose();
+    await assert.rejects(late, (error: unknown) => isResourceLoadCancelled(error));
+    assert.equal(calls, 0);
+    assert.equal(cache.stats.entries, 0);
+    const closed = new ResourceScope('closed'); closed.dispose();
+    await assert.rejects(cache.has('closed', Item, { scope: closed }), (error: unknown) => isResourceLoadCancelled(error));
+    await cache.preload('closed', { scope: closed });
+    assert.equal(calls, 0);
+    assert.equal(preloads, 0);
+});
+
+test('租约超长时 prune 告警一次并带持有方名称，释放后不再告警', async () => {
+    let now = 0;
+    const warnings: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => { warnings.push(String(args[0])); };
+    try {
+        const cache = new ScopedAssetCache(adapter({ load: async () => ({}), loadDir: async () => [], has: async () => true }),
+            { maxEntries: 2, idleMs: 1000, leaseWarnMs: 100 }, () => now);
+        const owner = new ResourceScope('leaky-page');
+        await cache.load('held', Item, { scope: owner });
+        now = 150; cache.prune(); cache.prune();
+        assert.equal(warnings.length, 1);
+        assert.match(warnings[0], /held/);
+        assert.match(warnings[0], /leaky-page/);
+        owner.dispose(); cache.clear();
+        assert.throws(() => new ScopedAssetCache(adapter({}), { maxEntries: 2, idleMs: 100, leaseWarnMs: 0 }), /租约告警/);
+    } finally { console.warn = originalWarn; }
+});
 
 test('前台优先于排队后台，同路径提优合并且保持同优先级 FIFO', async () => {
     const started: string[] = [], completions: (() => void)[] = [];

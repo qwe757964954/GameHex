@@ -17,9 +17,11 @@ import type {
 } from '../application/TerritoryEvents';
 import type { ITerritoryBattleArt } from '../application/TerritoryPageAssets';
 import {
+    monsterBoxHeroRewardIndexOf,
     monsterBoxRewardAmounts,
     TERRITORY_MONSTER_BOX_DIAMOND_RES_ID,
 } from '../model/TerritoryMonsterBoxDetail';
+import { territoryBubbleAlternationOf } from '../model/TerritoryConditionBubble';
 import { BigMapPlayerLevelPanel, type IBigMapPlayerLevelContent } from '../view/BigMapPlayerLevelPanel';
 import { TerritoryMonsterBoxPanel, type ITerritoryMonsterBoxContent } from '../view/TerritoryMonsterBoxPanel';
 
@@ -181,6 +183,8 @@ export class TerritoryDetailCoordinator {
             }),
             upgradeCost: detail.upgradeCost,
             costIcon: detail.costResId === TERRITORY_MONSTER_BOX_DIAMOND_RES_ID ? goldCost : silverCost,
+            // 失败次数达上限、本次消耗金币（保底态）⇒ 面板把升级按钮底图换成绿色。
+            goldUpgrade: detail.costResId === TERRITORY_MONSTER_BOX_DIAMOND_RES_ID,
             successRate: detail.successRate,
             failCount: detail.failCount,
             failLimit: detail.failLimit,
@@ -193,6 +197,13 @@ export class TerritoryDetailCoordinator {
             upgradeAttempt: detail.upgradeAttempt,
             // 救援格才带台词组；普通格空串 ⇒ 面板不拉引导。
             rescueDialogId: detail.rescue?.dialogId ?? '',
+            // 主角奖励格的下标与「救救我！」气泡：普通格没有救援配置 ⇒ 文案空串 ⇒ 不播。
+            heroRewardIndex: monsterBoxHeroRewardIndexOf(detail.rewards),
+            rescueBubbleText: detail.rescue?.bubbleText ?? '',
+            rescueBubbleAlternation: territoryBubbleAlternationOf(
+                detail.rescue?.bubbleSeconds,
+                detail.rescue?.conditionSeconds,
+            ),
             // 摇奖成功时宝箱「变白 → 换下一等级图 → 褪白」用的纯白剪影材质
             whiteMaskMaterial: this.host.state?.art?.monsterOutlineMaterial ?? null,
         };

@@ -2,8 +2,9 @@ import { buildZCVisualResourcePlan } from '../assets/script/app/zcds/model/ZCVis
 import { ResourceLoadManager } from '../assets/script/core/asset/ResourceLoadManager';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import type { AssetService } from '../assets/script/core/asset/AssetService';
+import { AssetPriority } from '../assets/script/core/asset/AssetService';
 import * as resourcePlan from '../assets/script/app/zcds/model/ZCGameResourcePlan';
-import { ZCCityMode } from '../assets/script/app/zcds/model/ZCMapConfig';
+import { ownersForPlayerCount, ZCCityMode } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import * as combatDefaults from '../assets/script/app/zcds/model/ZCCombatDefaults';
 import assert from 'node:assert/strict';
@@ -13,7 +14,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { ARTIFACT_CLAIM_BURST_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, HEX_GROUND_GLOW_ART_ROOT, MAP_RESOURCE_ART_ROOT, SPAWN_REGION_ART_ROOT, GAMEUI_ART_ROOT, NEUTRAL_RESOURCE_UNKNOWN_ICON_NAME } from '../assets/script/app/ArtPaths';
+import { ARTIFACT_CLAIM_BURST_ART_ROOT, COMMON_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, HEX_GROUND_GLOW_ART_ROOT, MAP_RESOURCE_ART_ROOT, MOWER_SMOKE_ART_ROOT, SPAWN_REGION_ART_ROOT, GAMEUI_ART_ROOT, NEUTRAL_RESOURCE_UNKNOWN_ICON_NAME } from '../assets/script/app/ArtPaths';
+import { bundleForPath } from '../assets/script/core/asset/BundleCatalog';
 import { ZC_EFFECT_PATHS, zcEffectTrailOf, zcEffectTrailPaths } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 
 test('建筑 prefab 不保留已删除的固定兵营和防御塔帧', () => {
@@ -38,6 +40,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
     }).outputText;
     const loadedPrefabs: string[] = [];
     const loadedDirectories: string[] = [];
+    const explicitBundles: Array<{ path: string; bundle: string }> = [];
     const configuredMaps: string[] = [];
     let pvpTablesLoaded = false;
 
@@ -48,14 +51,16 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
     const guideFailure = new Error('guide unavailable');
     class EffectAsset {}
     const assetService = {
-        load: async (path: string, type: unknown) => {
+        load: async (path: string, type: unknown, options?: { bundle?: string }) => {
             loadedPrefabs.push(path);
+            if (options?.bundle !== undefined) explicitBundles.push({ path, bundle: options.bundle });
             if (type === SkeletonData) return new SkeletonData(path);
             if (type === SpriteFrame) return new SpriteFrame(path);
             return new Prefab(path);
         },
         loadDir: async (path: string, _type: unknown, options: { bundle?: string }) => {
             loadedDirectories.push(path);
+            if (options?.bundle !== undefined) explicitBundles.push({ path, bundle: options.bundle });
             if (path === 'units/effects') {
                 assert.equal(options.bundle, 'battle');
                 return resourcePlan.ZC_BATTLE_COMMON_PREFABS.filter(path => path.startsWith('units/effects/'))
@@ -82,7 +87,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
     const definitions = [
         // `empoweredProfile` = 强化那一击的技能行（普攻 / 技能双链）。漏收它的 prefab，
         // 运行时 `ZCGameRenderWorld` 按 `event.effectPrefabPath` 查表会落空 → 技能特效永远不出现。
-        { unitId: '1036', prefabPath: 'units/militia', attackProfile: { effectPrefabPath: 'effects/slash' }, empoweredProfile: { effectPrefabPath: 'effects/empowered' } },
+        { unitId: '1036', prefabPath: 'skel/豌豆射手/豌豆射手', attackProfile: { effectPrefabPath: 'effects/slash' }, empoweredProfile: { effectPrefabPath: 'effects/empowered' } },
         { unitId: '1001', captain: true, spawnSeconds: 30, prefabPath: 'units/archer', attackProfile: { effectPrefabPath: 'effects/arrow' } },
     ];
     const configService = {
@@ -102,6 +107,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
         '../model/ZCEffectCatalog': { ZC_EFFECT_PATHS, zcEffectTrailOf },
         '../model/ZCVisualResourcePlan': { buildZCVisualResourcePlan },
         cc,
+        '../../../core/asset/AssetService': { AssetPriority },
         '../../../core/asset/BundleCatalog': { BATTLE_BUNDLE: 'battle' },
         '../../../core/config/TableNames': { ICON_TABLE: 'icon' },
         '../../ArtPaths': {
@@ -116,10 +122,16 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
             HEX_FLIP_PULSE_ART_ROOT,
             // 金币/气泡/中立占位图三组同样透传真值：漏给时 `spriteFramePath` 拼出
             // `undefined/xxx/spriteFrame`，loadedPrefabs 清单会多出带 `undefined` 的假路径。
+            COMMON_ART_ROOT,
             MAP_RESOURCE_ART_ROOT,
+            // 推车轮胎烟的 8 帧目录：漏给时 loader 会 `loadDir(undefined)`（同上，清单里多出 undefined）。
+            MOWER_SMOKE_ART_ROOT,
             SPAWN_REGION_ART_ROOT,
             GAMEUI_ART_ROOT,
             NEUTRAL_RESOURCE_UNKNOWN_ICON_NAME,
+        },
+        './ZCPlayerCountOverride': {
+            getZCLocalPlayerCountOverride: () => null,
         },
         './ZCGuideLoader': {
             ZCGuideLoader: class {
@@ -162,7 +174,8 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
             getZCNeutralResourceCatalog: () => ({ items: new Map() }),
         },
         '../model/ZCMapConfig': {
-            ZCCityMode,
+        './ZCPlayerCountOverride': { getZCLocalPlayerCountOverride: () => null },
+            ownersForPlayerCount, ZCCityMode,
             parseZCMap: (map: { id: string }) => { configuredMaps.push(map.id); return map; },
             // `loadRandomMap` 的随机池判据（新增依赖，桩里缺符号会在调用时抛 TypeError）。
             getZCLocalPlayerCountOverride: () => null,
@@ -211,8 +224,8 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
     assert.equal(prepared.neutralResourceFrames.get('portal').name, 'portal');
     assert.deepEqual(
         loadedDirectories.slice().sort(),
-        [mapDirectory, buildingDirectory, 'units/effects', 'image/projectile-trails', HEX_GROUND_GLOW_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, ARTIFACT_CLAIM_BURST_ART_ROOT, resourcePlan.ZC_ARTIFACT_WATER_ART_ROOT, MAP_RESOURCE_ART_ROOT].sort(),
-        '神器全屏水浪那 35 帧也走 loadDir（扫全目录按名排序）',
+        [mapDirectory, buildingDirectory, 'units/effects', 'image/projectile-trails', HEX_GROUND_GLOW_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, ARTIFACT_CLAIM_BURST_ART_ROOT, resourcePlan.ZC_ARTIFACT_WATER_ART_ROOT, MOWER_SMOKE_ART_ROOT, MAP_RESOURCE_ART_ROOT].sort(),
+        '神器全屏水浪那 35 帧与推车轮胎烟 8 帧都走 loadDir（扫全目录按名排序）',
     );
     assert.deepEqual(configuredMaps, ['preloaded-map']);
     assert.deepEqual(loadedPrefabs.sort(), [
@@ -221,7 +234,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
         // 中立资源占位问号 / 金币飞行贴图（后期新增的图标加载）。
         // 野怪集火按钮的 `spawn-region/frame_01..03` 已随三态气泡退役 —— 改由 prefab 绑的
         // `FocusSpine`（`units/effects/野怪激活可攻击UI特效`）自带，不再进本局资源清单。
-        'image/map-resource/coin_icon/spriteFrame',
+        'image/common/icon_jinbi/spriteFrame',
         'effects/arrow',
         'effects/empowered',
         'effects/slash',
@@ -241,13 +254,31 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
         'ui/ZCGameUnit',
         'ui/ZCGameWallLayer',
         'units/archer',
-        'units/militia',
+        'skel/豌豆射手/豌豆射手',
+        'units/faction/blue/wdss',
+        'units/faction/red/wdss',
         ZC_EFFECT_PATHS.fissionSpawn,
     ].sort());
+    // 显式 bundle 必须与 BundleCatalog 路径路由一致：去重把资源迁回首包后，遗留的
+    // `battle` 覆盖会让运行时直接报 “Bundle battle doesn't contain ...”。
+    for (const request of explicitBundles) {
+        assert.equal(bundleForPath(request.path), request.bundle,
+            `显式指定 ${request.bundle} 与路径归属不一致：${request.path}`);
+    }
+    const coinPath = `${COMMON_ART_ROOT}/icon_jinbi/spriteFrame`;
+    assert.ok(loadedPrefabs.includes(coinPath), '金币飞行帧仍需进入对局预加载');
+    assert.equal(explicitBundles.find(request => request.path === coinPath), undefined,
+        'icon_jinbi 在首包 resources/image/common，加载时不能指定 battle 包');
     assert.equal(prepared.spawnFxPrefab.path, resourcePlan.ZC_BATTLE_FX_PATHS.spawn);
     assert.equal(prepared.deathFxPrefab.path, resourcePlan.ZC_BATTLE_FX_PATHS.death);
     assert.equal(prepared.hitFxPrefabs.size, 4);
     assert.equal(prepared.unitVisualPrefabs.size, 2);
+    const pea = prepared.factionSkeletons.get('skel/豌豆射手/豌豆射手');
+    assert.equal(pea.player.path, 'units/faction/blue/wdss');
+    assert.equal(pea.enemy.path, 'units/faction/red/wdss');
+    assert.equal(pea.enemy2, undefined);
+    await prepared.loadFactionSkeletons('skel/诅咒菇/诅咒菇');
+    assert.equal(prepared.factionSkeletons.get('skel/诅咒菇/诅咒菇').enemy.path, 'units/faction/red/zzg');
     assert.equal(prepared.effectVisualPrefabs.size, 4);
     assert.equal(prepared.buildingFrames.size, 2);
     assert.ok(prepared.buildingFrames.has('hq-base'), '建筑外观帧按图片名索引');
@@ -276,6 +307,7 @@ function resourceLoader(assets: AssetService, configs = {}, onRarityMeta = (_met
             if (name === '../../battle/BattleStartModel') return { ZC_BATTLE_CAPTAIN_HERO_ID: 1001 };
             if (name === './ZCClientCombatConfig') return { battleUnitHasCaptain: () => false, buildZCClientCombatConfig: () => ({ config: { modifiers: {} } }) };
             if (name.endsWith('/BundleCatalog')) return { BATTLE_BUNDLE: 'battle' };
+            if (name.endsWith('/AssetService')) return { AssetPriority };
             return {};
         },
     };
@@ -331,12 +363,11 @@ test('首屏外壳复用资源管理器批次，保留条件槽位并随战斗�
         h.assets.loadBatch = (requests, options) => { batches++; return loadBatch(requests, options); };
         const values = await resourceLoader(h.assets).loadShellPrefabs(scope, selectSpawn, hasBossPanel);
         assert.equal(batches, 1);
-        assert.equal(Object.keys(values).length, 15);
+        assert.equal(Object.keys(values).length, 14);
         assert.equal(values.hudPrefab?.path, resourcePlan.ZC_BATTLE_SHELL_PATHS.hud);
         assert.equal(values.spawnSelectionPrefab?.path ?? null, selectSpawn ? resourcePlan.ZC_BATTLE_SHELL_PATHS.spawnSelection : null);
-        assert.equal(values.spawnRegionHintPrefab?.path ?? null, selectSpawn ? resourcePlan.ZC_BATTLE_SHELL_PATHS.spawnRegionHint : null);
         assert.equal(values.bossPanelPrefab?.path ?? null, hasBossPanel ? resourcePlan.ZC_BATTLE_SHELL_PATHS.bossPanel : null);
-        assert.equal(h.loaded.length, 12 + 2 * Number(selectSpawn) + Number(hasBossPanel));
+        assert.equal(h.loaded.length, 12 + Number(selectSpawn) + Number(hasBossPanel));
         assert.equal(h.released(), 0);
         scope.dispose();
         assert.equal(h.released(), h.loaded.length);
@@ -446,6 +477,7 @@ test('主角 1001 与 skinId 按需预加载皮肤骨骼、皮肤特效和复活
         };
         const dependencies: Record<string, unknown> = {
             cc: { JsonAsset: class {}, Prefab, SpriteFrame, EffectAsset, sp: { SkeletonData } },
+            '../../../core/asset/AssetService': { AssetPriority },
             '../../../core/asset/BundleCatalog': { BATTLE_BUNDLE: 'battle' },
             '../../../core/config/TableNames': { ICON_TABLE: 'icon' },
             '../../ArtPaths': {
@@ -454,6 +486,7 @@ test('主角 1001 与 skinId 按需预加载皮肤骨骼、皮肤特效和复活
                 ARTIFACT_CLAIM_BURST_ART_ROOT,
                 HEX_GROUND_GLOW_ART_ROOT,
                 HEX_FLIP_PULSE_ART_ROOT,
+                COMMON_ART_ROOT,
                 MAP_RESOURCE_ART_ROOT,
                 SPAWN_REGION_ART_ROOT,
                 GAMEUI_ART_ROOT,
@@ -475,7 +508,8 @@ test('主角 1001 与 skinId 按需预加载皮肤骨骼、皮肤特效和复活
             '../model/ZCGameResourcePlan': resourcePlan,
             '../model/ZCGameRuntimeConfig': { getPvpRuntimeRules: () => ({ artifactIcon: '霜封冰刃' }) },
             '../model/ZCMapConfig': {
-                ZCCityMode,
+        './ZCPlayerCountOverride': { getZCLocalPlayerCountOverride: () => null },
+                ownersForPlayerCount, ZCCityMode,
                 parseZCMap: (map: unknown) => map,
                 getZCLocalPlayerCountOverride: () => null,
                 isRandomMapCandidate: () => true,
@@ -536,4 +570,12 @@ test('主角 1001 与 skinId 按需预加载皮肤骨骼、皮肤特效和复活
     assert.equal(withCaptainSkins.prepared.effectVisualPrefabs.has('effects/skin-arrow'), true);
     const tx03Load = withCaptainSkins.loaded.find(item => item.path === 'image/gameui/tx_03/spriteFrame');
     assert.equal(tx03Load?.bundle, 'battle');
+});
+
+test('四色动作路径与血条席位一致，主角无四色资源', () => {
+    const pea = 'skel/豌豆射手/豌豆射手';
+    assert.deepEqual(ownersForPlayerCount(4).map(owner => resourcePlan.factionSkeletonPath(pea, owner)), [
+        'units/faction/blue/wdss', 'units/faction/red/wdss', 'units/faction/yellow/wdss', 'units/faction/purple/wdss',
+    ]);
+    assert.equal(resourcePlan.factionSkeletonPath('skel/主角铁拳/主角铁拳', 'enemy'), null);
 });

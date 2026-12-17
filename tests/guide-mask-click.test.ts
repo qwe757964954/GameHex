@@ -139,6 +139,30 @@ test('靠点对话条推进、孔还没就绪：即使有对话条也要铺满�
     assert.deepEqual(f.host.blockerNode.position, { x: 0, y: 0 });
 });
 
+/**
+ * `2-3 开宝箱奖励`（v02 起**没有台词**）：`completeCond: click` 靠「点一下」往前推。
+ *
+ * 2026-12-14 现场 ——「点击 1-1 关卡的引导没有衔接上」：玩家在这一步点了 1-1 关卡格（银币扣了、
+ * 格子变成已解锁），引导一步没动。病根是 `needsFullScreenBlock()` 原先还要求 `beats.length > 0`：
+ * 空台词 ⇒ 不铺整屏；这一步又没孔、没对话条，四块焦点遮罩只跟 `visible` 亮 ⇒
+ * 屏幕上没有任何接点击的东西，只有一只「点哪都行」的手势。
+ */
+test('空台词但靠点击推进的步（2-3）：点击区照样铺满，否则整屏没有东西接这一下', () => {
+    const f = fixture(false);
+    f.host.canAdvance = true; // completeCond === 'click'
+    f.host.beats = [];        // v02 这一步没有台词 ⇒ beats 为空是**正常态**，不是缺表
+    f.layout();
+    assert.equal(f.host.blockerTransform.width, 720, '空台词也得铺满：没孔、没对话条，漏出去就没人接');
+    assert.equal(f.host.blockerTransform.height, 1560);
+    assert.deepEqual(f.host.blockerNode.position, { x: 0, y: 0 });
+});
+
+test('`needsFullScreenBlock` 不许再按「有没有台词」判（空台词 click 步会整屏失联）', () => {
+    const text = methodText('needsFullScreenBlock');
+    assert.equal(/beats\.length/.test(text), false,
+        '判据只能是 canAdvance / dialogClosed / 战斗焦点；带上 beats 就会让空台词 click 步既无遮罩也无点击区');
+});
+
 test('有焦点孔时点击区只守对话条，孔内外分工交给四块遮罩与原控件', () => {
     const f = fixture(true);
     f.layout();
@@ -166,14 +190,16 @@ test('弱引导：dim / 遮罩 / 气泡全关，点击区只留对话条那一�
         '非 fullBlock 时点击区收缩到对话条');
     // 多孔（12-07）改成按下标显隐，判据还是「弱引导一律不显」。
     assert.match(text, /\.active = i < maskCount && !noMask && visible;/, '四块焦点遮罩也要关');
-    assert.match(text, /this\.mapHint\.active = visible && !noMask && !noHint && this\.hintTextVisible;/,
+    assert.match(text, /this\.mapHint\.active = hintVisible && !noMask && !noHint && this\.hintTextVisible;/,
         '气泡提示文案要关（手指已经说明点哪）');
     // 结算页那颗「确定」也不弹气泡（用户 2026-11-17 第 16 条 ①：那里连台词一起删了）。
     assert.match(text, /const noHint = HINT_HIDDEN_PREFIXES\.some\(/, '按焦点前缀统一掐气泡，别在每处各写一遍');
     assert.match(text, /const HINT_HIDDEN_PREFIXES = \['BattleResult\/'\];/, '结算步不出气泡');
-    // 光圈与手指**不受影响**：弱引导靠它们表达「点这里」（`hideHand` 的纯展示区除外）。
-    assert.match(text, /this\.focusRing\.active = visible;/);
-    assert.match(text, /this\.focusHand\.active = visible && !this\.focusHandHidden;/);
+    // 光圈与手指**不受影响**（只受「弱引导被点过」的 `hintDismissed` 管：2026-12-16 起
+    // 弱引导点击后收起光圈 / 手指，直到换步才恢复；`hideHand` 的纯展示区照旧不画手）。
+    assert.match(text, /const hintVisible = visible && !this\.hintDismissed;/, '弱引导点击收起要能压住光圈与手指');
+    assert.match(text, /this\.focusRing\.active = hintVisible;/);
+    assert.match(text, /this\.focusHand\.active = hintVisible && !this\.focusHandHidden;/);
     // alpha 也归零：只关节点的话，显隐时序差一帧就会闪一层灰。
     assert.match(text, /maskType === GuideMaskType\.None \? 0/, '弱引导的遮罩 alpha 必须归零');
 });
@@ -209,52 +235,112 @@ interface ITapHost {
     currentMaskType: string;
     node: { activeInHierarchy: boolean };
     dialogClosed: boolean;
+    hintDismissed: boolean;
+    hintDismissedStepId: string;
+    stepId: string;
+    focusRing: { active: boolean };
+    focusHand: { active: boolean };
+    mapHint: { active: boolean };
+    extraRings: { node: { active: boolean } }[];
     onAnywhereTap(event: { getUILocation(): { x: number; y: number } }): void;
+    dismissStepHint(stepId: string): void;
 }
 runInNewContext(ts.transpileModule(
     `exports.Cls = class {
         constructor() { this.dismissed = false; this.currentMaskType = 'none'; this.alive = true; this.node = { activeInHierarchy: true }; this.dialogClosed = false;
+            this.hintDismissed = false;
+            this.hintDismissedStepId = '';
+            this.stepId = '4-2';
+            this.focusRing = { active: true };
+            this.focusHand = { active: true };
+            this.mapHint = { active: true };
+            this.extraRings = [];
             this.dialogBox = { active: true };
             this.idleArmed = true;
             this.dialogTransform = { getBoundingBoxToWorld: () => ({ contains: (p) => p.x >= 0 && p.x <= 100 }) }; }
         unschedule() {}
+        syncHoleCatchers() {}
         dismissDialog() { this.dismissed = true; }
+        ${methodText('dismissFocusHint')}
+        ${methodText('dismissStepHint')}
         ${methodText('onAnywhereTap')}
     };`,
     { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } },
-).outputText, { exports: tapExports, GuideMaskType });
+).outputText, { exports: tapExports, GuideMaskType, NO_FOCUS_RECTS: [] });
 
 function tapFixture(): { host: ITapHost & { dialogBox: { active: boolean } }; tap(x: number): boolean } {
     const host = new tapExports.Cls!() as ITapHost & { dialogBox: { active: boolean } };
     return { host, tap: (x: number) => { host.onAnywhereTap({ getUILocation: () => ({ x, y: 10 }) }); return host.dismissed; } };
 }
 
-test('弱引导点对话条以外的地方会收起对话条（点对话条自己仍走逐句推进）', () => {
+test('弱引导点对话条以外的地方：收起对话条，同时光圈 / 手指 / 气泡立即消失（点击后即隐）', () => {
     const outside = tapFixture();
-    assert.equal(outside.tap(400), true, '点屏幕别处 → 收起');
+    assert.equal(outside.tap(400), true, '点屏幕别处 → 收起对话条');
+    assert.equal(outside.host.hintDismissed, true, '弱引导被点过 ⇒ 光圈 / 手指收起（换步前保持）');
+    assert.equal(outside.host.focusRing.active, false, '光圈当场关掉');
+    assert.equal(outside.host.focusHand.active, false, '手指当场关掉');
+    assert.equal(outside.host.mapHint.active, false, '气泡一并收掉');
     const inside = tapFixture();
     assert.equal(inside.tap(50), false, '点对话条自己 → 交给 onTap 逐句推进，不许一碰就关');
+    assert.equal(inside.host.hintDismissed, false, '点对话条推进台词时还不收光圈 / 手指');
+});
+
+test('弱引导无对话条时（4-2 点开始战斗 / 6-1）：点击即收起光圈和手指，云层过渡期间不再画回', () => {
+    const host = tapFixture();
+    host.host.dialogBox.active = false;
+    assert.equal(host.tap(400), false, '没有对话条可收，只收提示，不产生 dismiss 推进');
+    assert.equal(host.host.hintDismissed, true, '4-2 点开始战斗 / 6-1 点击后进入收起态');
+    assert.equal(host.host.focusRing.active, false);
+    assert.equal(host.host.focusHand.active, false);
 });
 
 test('只有弱引导（none）吃「点哪都收」；full / hole 的收起路径是遮罩与 Blocker', () => {
     const full = tapFixture();
     full.host.currentMaskType = 'full';
     assert.equal(full.tap(400), false, 'full 步点别处会推进台词，不能顺带把对话条关掉');
+    assert.equal(full.host.hintDismissed, false, '非弱引导步不收起光圈 / 手指');
     const hole = tapFixture();
     hole.host.currentMaskType = 'hole';
     assert.equal(hole.tap(400), false);
+    assert.equal(hole.host.hintDismissed, false);
 });
 
-test('本层没显示 / 台词已收 / 对话条已关时，全局触摸什么都不做', () => {
+test('本层没显示时全局触摸什么都不做；台词已收 / 对话条已关时只收提示不误推', () => {
     const hidden = tapFixture();
     hidden.host.node.activeInHierarchy = false;
     assert.equal(hidden.tap(400), false, '引导层不在显示时不许吃掉别处的点击语义');
+    assert.equal(hidden.host.hintDismissed, false, '没显示时不许改状态');
     const closed = tapFixture();
     closed.host.dialogClosed = true;
     assert.equal(closed.tap(400), false);
+    assert.equal(closed.host.hintDismissed, true, '台词已收后再点屏幕，光圈 / 手指同样消失');
     const noBox = tapFixture();
     noBox.host.dialogBox.active = false;
     assert.equal(noBox.tap(400), false);
+    assert.equal(noBox.host.hintDismissed, true, '没有对话条时点一下也要收提示');
+});
+
+test('点击即隐记步号（dismissStepHint / 全局触摸）：弹窗让位 hide 后同一步重画保持收起，换步才复位', () => {
+    const active = tapFixture();
+    active.host.stepId = '6-1';
+    active.host.dismissStepHint('6-1');
+    assert.equal(active.host.hintDismissed, true, '业务侧兜底调 dismissStepHint ⇒ 当前步立即收起');
+    assert.equal(active.host.hintDismissedStepId, '6-1', '记住是哪一步（hide 让位后同一步回来仍收起）');
+    assert.equal(active.host.focusRing.active, false);
+    assert.equal(active.host.focusHand.active, false);
+    assert.equal(active.host.mapHint.active, false);
+    // 本层已 hide（stepId 清空）时只记步号，等重画同一步时由 render 恢复成收起态。
+    const hidden = tapFixture();
+    hidden.host.stepId = '';
+    hidden.host.dismissStepHint('4-2');
+    assert.equal(hidden.host.hintDismissed, false, '层没显示不改当前的显隐字段');
+    assert.equal(hidden.host.hintDismissedStepId, '4-2', '步号留着，render 按它保持收起');
+    // 点击全局触摸也要把步号记成当前步，别让 hide / 重画把它清掉。
+    const tapped = tapFixture();
+    tapped.host.stepId = '4-2';
+    tapped.host.dialogBox.active = false;
+    tapped.tap(400);
+    assert.equal(tapped.host.hintDismissedStepId, '4-2');
 });
 
 /**

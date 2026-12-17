@@ -135,7 +135,9 @@ test('开战在途时拒绝重复攻击，结果落定后可重试，预览入�
 });
 
 test('SLG 结算返回世界页，领地返回单次章节与格子焦点', () => {
-    for (const slgBattleType of [1003, 1004] as const) assert.deepEqual(buildZCBattleReturnParams({ slgBattleType, pveContext: null }), { initialTab: 'world' });
+    assert.deepEqual(buildZCBattleReturnParams({ slgBattleType: 1005, pveContext: null, slgReturnHexId: 0 }),
+        { initialTab: 'world', slgReturnHexId: 0 });
+    for (const slgBattleType of [1003, 1004, 1005] as const) assert.deepEqual(buildZCBattleReturnParams({ slgBattleType, pveContext: null }), { initialTab: 'world' });
     assert.deepEqual(buildZCBattleReturnParams({ pveContext: { chapterId: 2, levelId: 3, territoryCellId: 44 } }), { initialTab: 'territory', focusChapterId: 2, focusCellId: 44 });
     assert.equal(buildZCBattleReturnParams({ pveContext: null }), undefined);
 });

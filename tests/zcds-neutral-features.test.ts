@@ -14,7 +14,7 @@ import { ZCGameModel, configureZCMap } from '../assets/script/app/zcds/model/ZCG
 import { findCatalogCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import type { ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import { ZCTileSystem } from '../assets/script/app/zcds/model/systems/ZCTileSystem';
-import { ZCEconomySystem } from '../assets/script/app/zcds/model/systems/ZCEconomySystem';
+import { ZCEconomySystem, ZC_BARRACKS_SPAWN_INTERVAL_SECONDS } from '../assets/script/app/zcds/model/systems/ZCEconomySystem';
 import { ZCCaptureSystem } from '../assets/script/app/zcds/model/systems/ZCCaptureSystem';
 import { ZCDevelopmentSystem } from '../assets/script/app/zcds/model/systems/ZCDevelopmentSystem';
 import { resolveZCMapResources, resolveZCSpawnMatchConfig, ZCSpawnSelection } from '../assets/script/app/zcds/model/ZCSpawnSelection';
@@ -723,14 +723,19 @@ test('领取号角时，卡组外已建成的兵营也立即出一波，读档�
     const game = new ZCGameModel(state, () => 0, match);
     assert.equal(game.snapshot.hexes[hex.id].neutralResourceId, null);
     assert.equal(game.snapshot.hexes[hex.id].wallHp, config.rules.wallMaxHp);
+    const firstTroops = game.snapshot.units.filter(u => u.sourceHexId === anchor.id);
+    assert.equal(firstTroops.length, 1, '号角当拍先出每座兵营首批的第一只');
+    assert.ok(firstTroops.every(u => u.owner === 'player' && u.cardId === card.id));
+    const mid = game.exportSnapshot();
+    for (let index = 1; index < card.cycleBaseValue; index += 1) game.tick(ZC_BARRACKS_SPAWN_INTERVAL_SECONDS);
     const troops = game.snapshot.units.filter(u => u.sourceHexId === anchor.id);
-    assert.equal(troops.length, card.cycleBaseValue);
-    assert.ok(troops.every(u => u.owner === 'player' && u.cardId === card.id));
-    const restored = new ZCGameModel(game.exportSnapshot(), () => 0, match);
-    assert.equal(restored.snapshot.units.length, game.snapshot.units.length);
+    assert.equal(troops.length, card.cycleBaseValue, '同批余兵按 0.25s 错峰补齐');
+    const restored = new ZCGameModel(mid, () => 0, match);
+    for (let index = 1; index < card.cycleBaseValue; index += 1) restored.tick(ZC_BARRACKS_SPAWN_INTERVAL_SECONDS);
+    assert.equal(restored.snapshot.units.length, game.snapshot.units.length, '待生成队列随快照恢复，余兵不丢');
 });
 
-test('割草机随时间推进，只占中立格，敌方空地保持归属且不授予自由建造权', () => {
+test('割草机随时间推进，经过的空地一律归触发方（含敌方格），资源格不占', () => {
     const f = fixture(8, {});
     const from = f.config.map.hexes[f.hex.id].neighbors[0];
     f.state.hexes[from].owner = 'player';
@@ -746,7 +751,7 @@ test('割草机随时间推进，只占中立格，敌方空地保持归属且�
     if (neutral !== last) assert.equal(neutral.owner, 'neutral', '割草机尚未走到时不提前占地');
     f.state.elapsedSeconds = line.length;
     f.system.tick(f.state);
-    assert.equal(last.owner, 'enemy');
+    assert.equal(last.owner, 'player', '敌方空地也要翻给触发方（2026-12-14）');
     if (neutral !== last) assert.equal(neutral.owner, 'player');
     ZCTileSystem.refresh(f.state, f.config.map);
     assert.equal(ZCTileSystem.canDevelopFor(f.state, f.config.map, last.id, 'player'), false);
@@ -756,7 +761,7 @@ test('割草机随时间推进，只占中立格，敌方空地保持归属且�
     assert.equal(ZCTileSystem.canDevelopFor(f.state, f.config.map, f.hex.id, 'player'), false);
 });
 
-test('割草机按全队总攻击力伤害一次，非中立格保持归属，恢复后不补发伤害', () => {
+test('割草机按全队总攻击力伤害一次，敌方格同拍改归属，恢复后不补发伤害', () => {
     const f = fixture(8, {});
     const neighbor = f.state.hexes[f.config.map.hexes[f.hex.id].neighbors[0]];
     neighbor.owner = 'player'; neighbor.developmentResolved = true;
@@ -774,7 +779,8 @@ test('割草机按全队总攻击力伤害一次，非中立格保持归属，�
     f.state.elapsedSeconds = 0.5;
     f.system.tick(f.state);
     assert.equal(enemy.hp, 100000 - f.config.units[0].attack);
-    assert.equal(f.state.hexes[point.id].owner, 'enemy');
+    assert.equal(f.state.hexes[point.id].owner, 'player',
+        '敌方格（哪怕站着敌方单位）经过即归触发方，占格不要求先清兵');
     f.system.initialize(f.state);
     f.system.tick(f.state);
     assert.equal(enemy.hp, 100000 - f.config.units[0].attack);
@@ -832,7 +838,7 @@ test('同一玩家可触发两台割草机，每台只启动一次，读档和�
     }
 });
 
-test('割草机经过未领取资源时继续前进，保留资源与地块归属，结束时不补墙', () => {
+test('割草机经过未领取资源时继续前进，谁的资源格都不占，结束时不补墙', () => {
     const f = fixture(8, {});
     const from = f.state.hexes[f.config.map.hexes[f.hex.id].neighbors[0]];
     from.owner = 'player'; from.developmentResolved = true;
@@ -841,12 +847,13 @@ test('割草机经过未领取资源时继续前进，保留资源与地块归�
     assert.ok(line.length > 2);
     const other = f.state.hexes[line[1]];
     other.neutralResourceId = f.hex.neutralResourceId;
-    other.owner = 'neutral';
+    // 资源格已是敌方归属也一样不占：中立资源格的豁免口径是「有没有资源」，不是原归属。
+    other.owner = 'enemy';
     f.system.initialize(f.state);
     f.hex.wallHp = 1;
     f.state.elapsedSeconds = line.length;
     f.system.tick(f.state);
-    assert.equal(other.owner, 'neutral');
+    assert.equal(other.owner, 'enemy', '带中立资源的格不参与推车占领');
     assert.equal(other.neutralFeature.claimed, false);
     assert.ok(other.neutralResourceId);
     assert.equal(f.state.hexes[line[2]].owner, 'player');
@@ -1155,6 +1162,36 @@ test('真实模型推车伤害城墙和建筑，穿过友方建筑且读档不�
     assert.equal(restored.snapshot.hexes[line[4]].owner, 'neutral');
 });
 
+test('推车占格只认「无建筑 / 无资源 / 城墙已破」，剩下的一律归触发方', () => {
+    const f = fixture(8, {});
+    const from = f.state.hexes[f.config.map.hexes[f.hex.id].neighbors[0]];
+    from.owner = 'player'; from.developmentResolved = true;
+    f.system.claim(f.state);
+    const line = f.hex.neutralFeature.lineHexIds;
+    assert.ok(line.length > 4);
+    const [blockedId, emptyId, resourceId, walledId] = line.slice(1, 5);
+    Object.assign(f.state.hexes[blockedId], { owner: 'enemy', building: 'barracks', cardId: '68001', hp: 100, maxHp: 100 });
+    // 敌方在这格攒了一半的占领进度：推车占走之后必须清空，不能留给对方一小会儿就翻回来。
+    Object.assign(f.state.hexes[emptyId], {
+        owner: 'enemy', captureOwner: 'enemy', captureSeconds: 0.8 });
+    // 资源格必须连 `neutralFeature` 一起补：只写 `neutralResourceId` 会让 tick 把这一格当资源格却没有特性对象。
+    Object.assign(f.state.hexes[resourceId], {
+        owner: 'enemy', neutralResourceId: f.hex.neutralResourceId, neutralFeature: { claimed: false } });
+    Object.assign(f.state.hexes[walledId], { owner: 'enemy', wallHp: 100, wallMaxHp: 100 });
+    f.state.elapsedSeconds = line.length;
+    f.system.tick(f.state);
+    assert.equal(f.state.hexes[blockedId].owner, 'enemy', '建筑没拆掉就不占格');
+    assert.equal(f.state.hexes[blockedId].building, 'barracks');
+    assert.equal(f.state.hexes[resourceId].owner, 'enemy', '带中立资源的格不占（不论原归属）');
+    assert.ok(f.state.hexes[resourceId].neutralResourceId);
+    assert.equal(f.state.hexes[walledId].owner, 'enemy', '城墙没破就不占格');
+    assert.equal(f.state.hexes[emptyId].owner, 'player', '剩下的敌方空地一律归推车触发方');
+    assert.equal(f.state.hexes[emptyId].captureOwner, null, '旧阵营的占领进度必须清掉');
+    assert.equal(f.state.hexes[emptyId].captureSeconds, 0);
+    assert.ok(f.structureHits.includes(blockedId) && f.structureHits.includes(walledId),
+        '拦截格照旧吃推车伤害，不是直接跳过');
+});
+
 
 test('人口已满时不选择传送出口，也不消耗传送批次', () => {
     const f = fixture(9, {});
@@ -1164,7 +1201,7 @@ test('人口已满时不选择传送出口，也不消耗传送批次', () => {
     let selections = 0;
     const context = { rules: { unitCapPerSide: 1 }, cardById: () => findCatalogCard('68001'),
         unitCount: () => 1, spawnHex: () => { selections++; return { hexId: f.hex.id }; } };
-    ZCEconomySystem.spawnFirstBarracksUnit(barracks, context as never);
+    ZCEconomySystem.spawnFirstBarracksUnit(f.state, barracks, context as never);
     assert.equal(selections, 0);
 });
 
@@ -1178,10 +1215,15 @@ test('兵营一批多单位只扣一次传送次数，并携带明确入口', ()
     const card = { ...findCatalogCard('68001'), cycleBaseValue: 3 };
     const context = { rules: { unitCapPerSide: 100 }, cardById: () => card,
         unitCount: () => calls.length, spawnHex: () => f.system.spawnHex(f.state, barracks),
-        spawnUnit: (...args: unknown[]) => calls.push(args) };
-    ZCEconomySystem.spawnFirstBarracksUnit(barracks, context as never);
-    assert.equal(calls.length, 3);
-    assert.equal(f.hex.neutralFeature.usesRemaining, 1);
+        spawnUnit: (...args: unknown[]) => calls.push(args), hexCenter: () => ({ x: 0, y: 0 }), random: () => 0.37 };
+    ZCEconomySystem.spawnFirstBarracksUnit(f.state, barracks, context as never);
+    assert.equal(calls.length, 1, '首批第一只立即出生');
+    for (let count = 2; count <= 3; count += 1) {
+        f.state.elapsedSeconds = (count - 1) * ZC_BARRACKS_SPAWN_INTERVAL_SECONDS;
+        ZCEconomySystem.flushBarracksSpawns(f.state, context as never);
+        assert.equal(calls.length, count, '同批余兵 0.25s 后逐只补出');
+    }
+    assert.equal(f.hex.neutralFeature.usesRemaining, 1, '一批多单位只扣一次传送次数');
     assert.ok(calls.every(call => call[4] === f.hex.id && call[5] === barracks.id), '每个单位保留入口与真实产兵兵营');
 });
 
@@ -1216,7 +1258,8 @@ test('真实模型传送保留飞行快照，落地前不行动，恢复不重�
         constructionRemainingSeconds: 0 });
     const model = new ZCGameModel(f.state, () => 0, f.config);
     const context = (model as unknown as { economyContext: ZCEconomyContext }).economyContext;
-    ZCEconomySystem.spawnFirstBarracksUnit(barracks, context);
+    const modelState = (model as unknown as { state: typeof f.state }).state;
+    ZCEconomySystem.spawnFirstBarracksUnit(modelState, modelState.hexes[barracks.id], context);
     const born = model.exportSnapshot();
     assert.ok(born.units.length > 0);
     const unit = born.units[0];

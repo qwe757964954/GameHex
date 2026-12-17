@@ -27,6 +27,7 @@ import {
 import type { ITerritoryChestRescueRule } from '../model/TerritoryChestRescueConfig';
 import { buildTerritoryBonusCards, type ITerritoryBonusCard } from '../model/TerritoryBonusCard';
 import { buildTerritoryOpenedProgress, type ITerritoryOpenedProgress } from '../model/TerritoryOpenedProgress';
+import { territoryMainRoadCells } from '../model/TerritoryMainRoad';
 import type { ITerritoryViewState } from './TerritoryModel';
 
 /** 空关卡绑定表：`ITerritoryViewState.stageByCell` 缺省（沙箱 / 老夹具）时用，别每帧新建。 */
@@ -88,6 +89,59 @@ function territoryUnlockableChestCells(state: Pick<ITerritoryRenderState, 'map' 
 }
 
 /**
+ * 救援主角那一格（`monsterBoxRescue` 配了的那格，第 1 章是 267）。
+ *
+ * `6-1 前往救援` 的焦点：只指这一格，且**还没拿下**时才算候选 —— 拿下之后这一步早该过了，
+ * 再指过去会把光圈留在已经开过的箱子上。能不能点（银币够不够 / 前置满足没）由业务判，
+ * 视图只负责把光圈画对地方。
+ */
+function territoryRescueChestCells(state: Pick<ITerritoryRenderState, 'chestRescueRules' | 'progress'>): readonly number[] {
+    const rules = state.chestRescueRules;
+    const progress = state.progress;
+    if (!rules || !progress) return [];
+    const cells: number[] = [];
+    for (const cellId of rules.keys()) {
+        if (!progress.isOwned(cellId)) cells.push(cellId);
+    }
+    return cells.sort((a, b) => a - b);
+}
+
+/**
+ * 救援格的焦点是否因前置关卡未通关而改指前置关卡格（`Map/Chest_Rescue` 的候选回退）。
+ *
+ * 🔴 与 {@link guideMapFocusCells} 的救援分支**同一个判据**：候选从救援宝箱退回关卡格时，
+ * 气泡文案也得跟着说「点击关卡」（否则手指已经按在 1-1 上，气泡还写「点击打开宝箱」）。
+ */
+export function isGuideRescueLevelFallback(focusNode: string, state: Pick<ITerritoryRenderState,
+    'map' | 'randomResourceOpenableCells' | 'siteOpenableCells' | 'stageByCell' | 'progress' | 'chestRescueRules'>): boolean {
+    if (focusNode !== 'Map/Chest_Rescue') return false;
+    const cells = territoryRescueChestCells(state);
+    if (cells.length === 0) return false;
+    const blocked = cells.filter((cellId) => (state.progress?.prerequisiteBlockers?.(cellId)?.length ?? 0) > 0);
+    return blocked.length === cells.length;
+}
+
+/**
+ * 救援格的前置关卡还没通关时，手指该指哪 —— 前置格（`unlock.requiredCells`）所属关卡的那一格。
+ *
+ * 前置格本身是关卡（`stageByCell` 有记录）⇒ 复用 `Map/Level_<levelId>` 的候选口径
+ * （同关多格时优先带建筑的主格，与引导 4-1 / 4-2 同一套；1-1 的三格 327/328/347 里落 328）。
+ * 前置不是关卡（表里改成别的类型）或关卡解析不出来 ⇒ 返回 `[]`：宁可不指，也不指一颗点不动的格。
+ */
+function rescuePrerequisiteLevelCells(
+    cellId: number,
+    state: Pick<ITerritoryRenderState,
+        'map' | 'randomResourceOpenableCells' | 'siteOpenableCells' | 'stageByCell' | 'progress' | 'chestRescueRules'>,
+): readonly number[] {
+    const blockers = state.progress?.prerequisiteBlockers?.(cellId) ?? [];
+    for (const cell of blockers) {
+        const stage = state.stageByCell.get(cell);
+        if (stage) return guideMapFocusCells(`Map/Level_${stage.levelId}`, state);
+    }
+    return [];
+}
+
+/**
  * 已翻出但尚未领取的固定宝箱（fixedResource 且已解锁未通关）。
  * 此时地块已脱离 siteOpenableCells，需单独由 Chest_N 引导捕获。
  */
@@ -146,7 +200,7 @@ function territoryFlipPool(state: Pick<ITerritoryRenderState, 'map' | 'siteOpena
 
 /** 引导只消费模型发布的可操作集合，不把「未拥有」误当作「可以翻开」。 */
 export function guideMapFocusCells(focusNode: string, state: Pick<ITerritoryRenderState,
-    'map' | 'randomResourceOpenableCells' | 'siteOpenableCells' | 'stageByCell' | 'progress'>): readonly number[] {
+    'map' | 'randomResourceOpenableCells' | 'siteOpenableCells' | 'stageByCell' | 'progress' | 'chestRescueRules'>): readonly number[] {
     // `Map/Chest_N`：网箱已翻出来、等玩家点开（`2-2 打开宝箱`），只要箱子，别把随机格混进来。
     if (/^Map\/Chest_\d+$/.test(focusNode)) return territoryChestPendingCells(state);
     const tile = /^Map\/Tile_([123])$/.exec(focusNode);
@@ -156,6 +210,19 @@ export function guideMapFocusCells(focusNode: string, state: Pick<ITerritoryRend
         if (!pool.length) return [];
         const index = Math.min(Number(tile[1]) - 1, pool.length - 1);
         return [...pool.slice(index), ...pool.slice(0, index)];
+    }
+    // `Map/Chest_Rescue`（2026-12-14）：救援主角那一格，线索只认 `monsterBoxRescue`。
+    if (focusNode === 'Map/Chest_Rescue') {
+        const cells = territoryRescueChestCells(state);
+        // 🔴 2026-12-14 第 223 批：救援格的**前置关卡还没通关**（如 1-1）⇒ 这颗格子现在点不动
+        // （`unlock.requiredCells` 未满足、点它会弹前置提示），手指改指它的前置关卡格 ——
+        // 玩家点那颗去打、失败了继续打，直到前置关卡胜利通过，`prerequisiteBlockers` 清空 ⇒
+        // 手指自动回到救援格（用户：「没胜利通过点击后可以继续去打 1-1，直到 1-1 胜利通过
+        // 才重新触发巡逻宝箱 1001 的强制引导」）。判据走 `prerequisiteBlockers`，不硬编码格子。
+        if (isGuideRescueLevelFallback(focusNode, state)) {
+            return rescuePrerequisiteLevelCells(cells[0], state);
+        }
+        return cells;
     }
     // `Map/TileNew_1`（解锁新地块）只有一个目标，保持原来的「随机格优先」口径。
     if (focusNode === 'Map/TileNew_1') return territoryFlipPool(state);
@@ -234,7 +301,7 @@ export interface ITerritoryRenderState extends Omit<ITerritoryViewState, 'progre
      */
     readonly bossGuards: readonly ITerritoryBossGuard[];
     /**
-     * 救援格上「通过后」常驻的主角形象（第 1 章只有 `cellId 387` 那一格）。
+     * 救援格上「通过后」常驻的主角形象（第 1 章只有 `cellId 267` 那一格）。
      *
      * 与 `stationStates` 同一拍快照：视图拿它在宝箱旁站一只 spine、播待机，**层级压在宝箱之上**。
      * 通过（片区口径）后这份集合才有内容 —— 箱盖还盖着时主角不出来。
@@ -242,7 +309,7 @@ export interface ITerritoryRenderState extends Omit<ITerritoryViewState, 'progre
      */
     readonly rescueHeroes: readonly ITerritoryChestRescueHero[];
     /**
-     * 救援格上「通过前」常驻的「救救我！」气泡（第 1 章只有 `cellId 387` 那一格）。
+     * 救援格上「通过前」常驻的「救救我！」气泡（第 1 章只有 `cellId 267` 那一格）。
      *
      * 与 `rescueHeroes` **互为补集**：还没通过 ⇒ 箱子喊救命；通过了 ⇒ 气泡收、主角站出来。
      * 文案取 `monsterBoxRescue.bubbleText`（表是唯一真源）。
@@ -270,7 +337,7 @@ export interface ITerritoryRenderState extends Omit<ITerritoryViewState, 'progre
      */
     readonly bubbleAlternation: ITerritoryBubbleAlternation;
     /**
-     * 预告格上要站的**卡牌形象**（第 1 章：332 = 水手菇 68011、249 = 分裂菇 68014）。
+     * 预告格上要站的**卡牌形象**（第 1 章：332 = 分裂菇 68014、249 = 水手菇 68011）。
      *
      * 数据来自预告表的 `previewCardId`（见 `model/TerritoryBonusCard`），激活后照旧站 ——
      * 这一格本身就是「给某张卡的碎片」，卡牌站在上面就是它的身份牌。
@@ -347,10 +414,24 @@ export function buildTerritoryViewState(state: ITerritoryViewState, isInitialCel
         // 与主角同一份进度快照、同一条判据：通过那一拍「气泡收 + 人出现」不会拆到两帧。
         // 另加一道揭示闸（`revealedCells`）：还压在云底下的格不喊「救救我」——
         // 否则前置关卡（如 1-1）都没通，那句气泡就飘在云上（用户 12-08）。
+        // 第四参是**预告披露**（`previewCells`）：披露期（还没花银币）就喊 ——
+        // 2026-12-14 第 207 批用户口径「提前披露出宝箱 icon 和救救我的对话气泡」。
         rescueBubbles: progress
-            ? buildTerritoryChestRescueBubbles(state.chestRescueRules, progress, state.revealedCells) : [],
+            ? buildTerritoryChestRescueBubbles(
+                state.chestRescueRules, progress, state.revealedCells, state.previewCells,
+            ) : [],
         patrolPassedCells: state.map && progress
             ? territoryPatrolPassedCells(state.map.sites, progress) : new Set<number>(),
+        // 主线连接路（初始点 + 已通过主线关卡 10001 起 + 连接路）：与 `stationStates`
+        // 同一份进度快照，通关那一拍橙色路网跟着延长；巡逻宝箱 / PVP 据点 / 未通过红格不入网。
+        mainRoadCells: state.map && progress
+            ? territoryMainRoadCells(
+                state.map,
+                state.stageByCell ?? EMPTY_STAGE_BY_CELL,
+                progress,
+                new Set(state.lockBlockedCells ?? []),
+            )
+            : new Set<number>(),
         // 与 `stationStates` 同一份进度快照：翻开数变了这一拍就重算，别等下一次整页刷新。
         // 揭示闸读 `revealedCells`：还压在云底下的格不提前透进度（与「救救我」同一道闸）。
         conditionBubbles: buildTerritoryConditionBubbles(

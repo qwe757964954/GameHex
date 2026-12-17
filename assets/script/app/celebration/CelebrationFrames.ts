@@ -5,17 +5,14 @@
  * 回调打到已回收的行上，表现为图错位、闪烁。所以固定图经本类预加载，奖励图标按 `resId` 按需加，
  * 命中就同步赋 `spriteFrame`。
  *
- * 加载走 `routedLoad`，不直接调 `resources.load`：庆典图有一部分在分包里，绕过路由会报
- * `Bundle resources doesn't contain …`（表现是静默留白）。
- *
- * `Map` 持有 `SpriteFrame` 不参与引擎引用计数：不 `addRef` 的话 refCount 停在 0，
- * `ReleaseManager` 会把它 destroy 掉，而 `Sprite._spriteFrame` 还指着它，
- * 下次标脏渲染会炸 `Simple.updateUVs: Cannot read properties of null`。
- * 所以加载成功即 `addRef`，`dispose()` 里逐个 `decRef`，由页面 `onClose` 调。
+ * 图片经页面注入的 `AssetService` 按分包路由加载，引用由本类私有 `ResourceScope` 统一持有，
+ * `dispose()` 一次性释放；失败结果缓存为 `null`，同一路径只告警一次。
  */
 
 import { SpriteFrame } from 'cc';
-import { routedLoad } from '../common/RoutedResource';
+import type { AssetService } from '../../core/asset/AssetService';
+import { isResourceLoadCancelled } from '../../core/asset/ResourceLoadQueue';
+import { ResourceScope } from '../../core/asset/ResourceScope';
 import {
     celebrationNeededArtPaths,
     OS_TAB_ART_KEYS,
@@ -29,9 +26,12 @@ import { rewardIconRefOf, rewardQualityOf, type ICelebrationSnapshot } from './C
 const warnedPaths = new Set<string>();
 
 export class CelebrationFrames {
+    private readonly scope = new ResourceScope('celebration-frames');
     private readonly _frames = new Map<string, SpriteFrame | null>();
     private readonly _pending = new Map<string, Promise<SpriteFrame | null>>();
     private _disposed = false;
+
+    constructor(private readonly assets: AssetService) {}
 
     /** 页签图标 + 本次快照会用到的奖励图标 / 品质框，一次加载完。 */
     preload(snapshot: ICelebrationSnapshot, extraKeys: readonly string[] = OS_TAB_ART_KEYS): Promise<void> {
@@ -46,34 +46,25 @@ export class CelebrationFrames {
 
     /** 单图，按装配路径（已带 `/spriteFrame`）加；加载过（含失败）就直接给缓存结果。 */
     loadFrame(path: string): Promise<SpriteFrame | null> {
-        if (!path) return Promise.resolve(null);
-        if (this._frames.has(path)) return Promise.resolve(this._frames.get(path));
+        if (!path || this._disposed) return Promise.resolve(null);
+        if (this._frames.has(path)) return Promise.resolve(this._frames.get(path) ?? null);
         const pending = this._pending.get(path);
         if (pending) return pending;
 
-        const task = new Promise<SpriteFrame | null>((resolve) => {
-            routedLoad(path, SpriteFrame, (error, frame) => {
-                if (error) {
-                    if (!warnedPaths.has(path)) {
-                        warnedPaths.add(path);
-                        console.warn(`[Celebration] 加载 SpriteFrame 失败：${path}`, error);
-                    }
-                    this._pending.delete(path);
-                    this._frames.set(path, null);
-                    resolve(null);
-                    return;
-                }
-                frame.addRef();
-                if (this._disposed) {
-                    // 等待期间被关闭：补一次 decRef，避免漏引用。
-                    frame.decRef();
-                    resolve(null);
-                    return;
-                }
-                this._pending.delete(path);
-                this._frames.set(path, frame);
-                resolve(frame);
-            });
+        const task = this.assets.load(path, SpriteFrame, { scope: this.scope }).then((frame) => {
+            this._pending.delete(path);
+            if (this._disposed || this.scope.disposed) return null;
+            this._frames.set(path, frame);
+            return frame;
+        }, (error: unknown) => {
+            this._pending.delete(path);
+            if (this._disposed || this.scope.disposed) return null;
+            if (!isResourceLoadCancelled(error) && !warnedPaths.has(path)) {
+                warnedPaths.add(path);
+                console.warn(`[Celebration] 加载 SpriteFrame 失败：${path}`, error);
+            }
+            this._frames.set(path, null);
+            return null;
         });
         this._pending.set(path, task);
         return task;
@@ -81,7 +72,7 @@ export class CelebrationFrames {
 
     /** 同步取已加载的图；没加载好返回 `null`（调用方降级成只画品质框）。 */
     frameOf(path: string): SpriteFrame | null {
-        return this._frames.get(path);
+        return this._frames.get(path) ?? null;
     }
 
     /** 奖励图标（`resId` → `SpriteFrame`）；查不到 / 没加载好返回 `null`。 */
@@ -95,13 +86,11 @@ export class CelebrationFrames {
         return this.frameOf(osQualityFramePath(rewardQualityOf(snapshot, resId)));
     }
 
-    /** 释放所有引用。页面 `onClose` 里调；重复调用安全。 */
+    /** 释放本次预加载持有的资源；页面 `onClose` / 重刷替换时调；重复调用安全。 */
     dispose(): void {
         if (this._disposed) return;
         this._disposed = true;
-        for (const frame of this._frames.values()) {
-            if (frame && frame.isValid) frame.decRef();
-        }
+        this.scope.dispose();
         this._frames.clear();
         this._pending.clear();
     }

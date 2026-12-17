@@ -7,19 +7,13 @@ import { isZCActiveSkillCast } from '../model/ZCSkillAnnounceRules';
 export interface IZCBattleAudioSource {
     readonly trait: ZCAttackTrait;
     readonly attackSkillId: number;
-    /**
-     * 这条攻击档案上登记的主动技能行（武将技 `empoweredSkillId` / 副轨 `secondarySkillId`）。
-     *
-     * 被动表现事件（冲锋护盾 / 召唤 / 践踏落点）也带 `skillId` 走在同一条 `combatEvents` 上，
-     * 只按「skillId ≠ 普攻」判会让它们一起响技能音。缺省 / 空数组表示没有主动技能行。
-     */
+
     readonly activeSkillIds?: readonly number[];
 }
 
 type ZCAudibleEvent = Readonly<Pick<ZCCombatEvent, 'id' | 'owner' | 'sourceUnitId' | 'type' | 'skillId' | 'startedAt' | 'empowered'>>
     & Partial<Pick<ZCCombatEvent, 'beamHold' | 'damage' | 'effectKey' | 'effectPrefabPath' | 'audioCue'>>;
 
-/** 同一个 key 在这个秒数内只响一次，避免一排同职业单位同拍出手或一帧多条事件叠成噪音。*/
 const MIN_CLIP_INTERVAL_SECONDS = 0.18;
 
 const ATTACK_CLIP_BY_TRAIT: Readonly<Partial<Record<ZCAttackTrait, string>>> = {
@@ -36,14 +30,6 @@ const SKILL_CLIP_BY_TRAIT: Readonly<Partial<Record<ZCAttackTrait, string>>> = {
     [ZCAttackTrait.Tank]: GAME_AUDIO.tankSkill,
 };
 
-/**
- * 战斗音效。
- *
- * 1. 只播本机玩家一方（`event.owner === 'player'`），敌方 / NPC 的同职业、同技能一律静音。
- * 2. 普攻取 `<职业>普攻`；主动技能与强化技优先取 `<职业>技能`（优先于爆炸素材兜底）；
- *    仅真实命中爆炸 / 陷阱引爆 / 导弹命中播 `爆炸技能`，过滤 0 伤害余波、被动与持续波次。
- * 3. 同一 key 在 {@link MIN_CLIP_INTERVAL_SECONDS} 内只响一次，跨事件、跨单位合并。
- */
 export class ZCBattleAudio {
     private seen = new Set<number>();
     private active = new Set<number>();
@@ -115,7 +101,7 @@ export class ZCBattleAudio {
     }
 
     private clipOf(event: ZCAudibleEvent, sourceOf: (id: number) => IZCBattleAudioSource | undefined): string {
-        // 只播玩家这方，敌方 / NPC 的同职业技能不响。
+
         if (event.owner !== ZCOwner.Player) return '';
         if (event.audioCue === ZCCombatAudioCue.Mute) return '';
         if (event.beamHold || event.effectKey === 'hit') return '';
@@ -125,18 +111,17 @@ export class ZCBattleAudio {
         if (event.audioCue === ZCCombatAudioCue.Skill) return source ? this.skillClipOf(source) : '';
         if (event.audioCue === ZCCombatAudioCue.Attack) return source ? this.attackClipOf(source) : '';
 
-        // 优先识别职业主动/强化技能（即使复用普攻爆炸特效也先播职业技能音）。
         if (source && event.skillId > 0) {
             if (event.empowered || isZCActiveSkillCast(event, source)) {
                 return this.skillClipOf(source);
             }
             if (event.skillId === source.attackSkillId) {
-                // 普攻只认出手那一拍，命中爆炸 / 落点这类 0 伤害的地面表现不重复响。
+
                 if (event.type === ZCCombatEventType.Area && event.damage === 0) return '';
                 return this.attackClipOf(source);
             }
         }
-        // 兜底：仅对区域型有效爆炸兜底，过滤显式 0 伤害余波。
+
         if (event.type === ZCCombatEventType.Area
             && event.damage !== 0
             && (event.effectPrefabPath?.includes('爆炸') || event.effectPrefabPath?.includes('导弹技能命中'))) {

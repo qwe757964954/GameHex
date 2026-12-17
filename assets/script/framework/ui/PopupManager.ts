@@ -45,7 +45,7 @@ import {
     Prefab,
     UITransform,
 } from 'cc';
-import type { AssetService } from '../../core/asset/AssetService';
+import { AssetPriority, type AssetService } from '../../core/asset/AssetService';
 import type { ICallbackOwnerRegistry } from '../../core/runtime/CallbackOwner';
 import { ResourceScope } from '../../core/asset/ResourceScope';
 import {
@@ -411,10 +411,11 @@ export class PopupManager extends Component {
         }
 
         const node = entry.popup.node;
-        this.disposeComposition(entry);
+        const deferResources = entry.popup.motionEnabled !== false && !!node && node.isValid;
+        const releaseComposition = this.disposeComposition(entry, deferResources);
         entry.popup._internalClose(reason);
 
-        this._releaseNode(entry, node);
+        this._releaseNode(entry, node, releaseComposition);
 
         this._refreshDepth();
         this._refreshCover();
@@ -428,15 +429,19 @@ export class PopupManager extends Component {
     }
 
     /**
-     * 交还节点：需要时先播离场过渡，动画走完（或播不上）再销毁 / 回收。
+     * 交还节点：需要时先播离场过渡，动画走完（或播不上）再释放视觉资源并销毁 / 回收。
      *
-     * ⚠️ 出栈、`onClose`、资源释放都是**同步做完**的，只有节点的视觉寿命被延后。
+     * ⚠️ 出栈、`onClose`、业务输入/回调清理都是**同步做完**的，只有节点与视觉资源寿命被延后。
      *    「业务已关闭」与「画面上还在淡出」是两件事：`close()` 返回后 `get/has` 已经看不到了。
      */
-    private _releaseNode(entry: IPopupInfo, node: Node | null): void {
+    private _releaseNode(entry: IPopupInfo, node: Node | null, releaseComposition?: () => void): void {
         if (!node || !node.isValid) {
             // 节点已经没了：资源该放还是得放，否则延迟释放这条路上直接漏掉。
-            entry.popup._internalReleaseResources();
+            try {
+                releaseComposition?.();
+            } finally {
+                entry.popup._internalReleaseResources();
+            }
             return;
         }
 
@@ -446,7 +451,11 @@ export class PopupManager extends Component {
             released = true;
             // 先还资源：`decRef` 排在 `EVENT_AFTER_DRAW`，而 `destroy()` 在帧末更早完成，
             // 顺序反过来就是淡出帧里画已释放的帧（见 PopupBase._internalReleaseResources）。
-            entry.popup._internalReleaseResources();
+            try {
+                releaseComposition?.();
+            } finally {
+                entry.popup._internalReleaseResources();
+            }
             if (node.isValid) {
                 if (entry.cache) {
                     // 回收进池子：移出场景树并停用，下次 open 复用
@@ -478,10 +487,10 @@ export class PopupManager extends Component {
         release();
     }
 
-    private disposeComposition(entry: IPopupInfo): void {
+    private disposeComposition(entry: IPopupInfo, deferResources = false): () => void {
         entry.releaseCompositionOwner?.();
         entry.releaseCompositionOwner = undefined;
-        this.compositions.close(entry.popup);
+        return this.compositions.close(entry.popup, deferResources);
     }
 
     /** 关闭最上层弹窗。 */
@@ -584,7 +593,7 @@ export class PopupManager extends Component {
             return null;
         }
         try {
-            const prefab = await this._assetService.load(path, Prefab, { scope: this._assetScope });
+            const prefab = await this._assetService.load(path, Prefab, { scope: this._assetScope, priority: AssetPriority.Foreground });
             return instantiate(prefab);
         } catch (error) {
             console.error(`[PopupManager] AssetService.load 失败：${path}`, error);

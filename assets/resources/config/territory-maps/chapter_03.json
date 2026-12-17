@@ -34,7 +34,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10011",
+      "configId": "10021",
       "buildingId": "69004"
     },
     {
@@ -57,7 +57,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10012",
+      "configId": "10022",
       "buildingId": "69004"
     },
     {
@@ -81,7 +81,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10013",
+      "configId": "10023",
       "buildingId": "69004"
     },
     {
@@ -104,7 +104,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10014",
+      "configId": "10024",
       "buildingId": "69004"
     },
     {
@@ -130,7 +130,7 @@
         "exploreSeconds": 4,
         "staminaCost": 5
       },
-      "configId": "10015",
+      "configId": "10025",
       "buildingId": "69003"
     },
     {
@@ -152,7 +152,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10016",
+      "configId": "10026",
       "buildingId": "69004"
     },
     {
@@ -175,7 +175,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10017",
+      "configId": "10027",
       "buildingId": "69004"
     },
     {
@@ -198,7 +198,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10018",
+      "configId": "10028",
       "buildingId": "69004"
     },
     {
@@ -222,7 +222,7 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "configId": "10019",
+      "configId": "10029",
       "buildingId": "69004"
     },
     {
@@ -248,7 +248,7 @@
         "exploreSeconds": 4,
         "staminaCost": 5
       },
-      "configId": "10020",
+      "configId": "10030",
       "buildingId": "69003"
     },
     {
@@ -450,7 +450,7 @@
         "exploreSeconds": 6,
         "staminaCost": 5
       },
-      "configId": "20005",
+      "configId": "20008",
       "buildingId": "69002"
     },
     {
@@ -472,7 +472,7 @@
         "exploreSeconds": 6,
         "staminaCost": 5
       },
-      "configId": "20006",
+      "configId": "20009",
       "buildingId": "69002"
     },
     {
@@ -494,7 +494,7 @@
         "exploreSeconds": 6,
         "staminaCost": 5
       },
-      "configId": "20007",
+      "configId": "20010",
       "buildingId": "69002"
     },
     {
@@ -2753,9 +2753,8 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "buildingId": "69021",
-      "battleId": 1011,
-      "patrolId": 50031
+      "buildingId": "",
+      "battleId": 1011
     },
     {
       "id": "patrolChest_122",
@@ -2792,8 +2791,9 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "buildingId": "",
-      "battleId": 1011
+      "buildingId": "69021",
+      "battleId": 1011,
+      "patrolId": 50031
     },
     {
       "id": "patrolChest_122",
@@ -3003,9 +3003,8 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "buildingId": "69021",
-      "battleId": 1014,
-      "patrolId": 50006
+      "buildingId": "",
+      "battleId": 1014
     },
     {
       "id": "patrolChest_125",
@@ -3023,8 +3022,9 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "buildingId": "",
-      "battleId": 1014
+      "buildingId": "69021",
+      "battleId": 1014,
+      "patrolId": 50006
     },
     {
       "id": "patrolChest_125",
@@ -3294,7 +3294,6 @@
       "255": "69015",
       "262": "69014",
       "265": "69013",
-      "267": "69013",
       "275": "69015",
       "282": "69013",
       "283": "69015",

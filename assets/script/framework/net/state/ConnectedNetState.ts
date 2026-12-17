@@ -36,7 +36,6 @@ export class ConnectedNetState extends BaseNetState {
         this.requestMap = new Map<number, NetworkRequest<any, any>>();
         this.requestMapState = new Map()
         this.timeStamp = 0;
-        // this.serverIndex = 0
         this._tmAppendData = new TDic<string, Uint8Array>()
     }
 
@@ -71,8 +70,6 @@ export class ConnectedNetState extends BaseNetState {
 
     async onClose() {
         NetSocket.msgEventProxy.execute("trtReconnect")
-        // await this.SwitchToReconnectNetState()
-        // await this.socket.switchTo("idle");
     }
 
     onReceiveMessage(mbuffer: Uint8Array) {
@@ -119,7 +116,6 @@ export class ConnectedNetState extends BaseNetState {
             for (let i = 0, len = messageIds.length; i < len; i++) {
                 messageId = messageIds[i]
                 rspMsgName = protoMgr.getRspMsg(messageId)
-                // this.log(rspMsgName)
                 rspData = protoMgr.decodeDataById(messageId, data.subarray(lastIndex, splits[i]))
                 lastIndex = splits[i]
 
@@ -137,13 +133,6 @@ export class ConnectedNetState extends BaseNetState {
                         } else {
                             networkRequest.resolve(rspData)
                         }
-                        // let timeStamp = networkRequest.timeStamp
-                        // if (rspMsgName != "CmdSystemSyncTimeRspMsg") {
-                        //     let costTime = this.timeStamp - timeStamp
-                        //     if (costTime > 0) {
-                        //         this.log(["time:", messageName, clientIndex, costTime + "毫秒"].join(" "))
-                        //     }
-                        // }
                     } else {
                         this.error('返回协议没有找到发送的msgResult' + rspMsgName)
                     }
@@ -217,7 +206,6 @@ export class ConnectedNetState extends BaseNetState {
             request.timeStamp = t.timeStamp;
             request.sentAt = Date.now();
             this._tmTryReSend.set(request, 0)
-            // return t.socket.sendData(request.data);
             let isOK = t.socket.sendRequest(request);
             if (!isOK) {
                 if (request?.messageName == NetSocket.heartbeatMsgName || request.allowRetry === false) {
@@ -247,8 +235,6 @@ export class ConnectedNetState extends BaseNetState {
         let times: number = this._tmTryReSend.get(request) + 1
         this._tmTryReSend.set(request, times)
         this.socket.sendRequest(request)
-        // FW.showTip(FW.G_W("网络有延时,请稍后!"))
-      //  this.log("tryNetworkRequest")
     }
 
     enter(p1?: any, p2?: any, p3?: any) {
@@ -259,7 +245,6 @@ export class ConnectedNetState extends BaseNetState {
         t.timeStamp = 0;
     }
     exit(p1?: any, p2?: any, p3?: any) {
-        // this.clearSendInfo();
         if (p1 === NetStateType.Reconnect) {
             this.DoReconnectNet()
         } else {

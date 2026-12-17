@@ -26,8 +26,8 @@ export class ChangeHeadItem extends Component {
     @property({ type: Node, tooltip: 'SelectedFrame：选中框（设计期隐藏）' })
     selectedFrame: Node = null!;
 
-    @property({ type: RedDot, tooltip: 'RedDot：新头像红点（设计期隐藏）' })
-    redDot: RedDot = null!;
+    @property({ type: RedDot, tooltip: 'RedDot：新头像红点（可选：独立换头像页绑定，合并版个人页可留空）' })
+    redDot: RedDot | null = null;
 
     /** 点这一格（参数 = 数据下标，由 `HeadGridList` 重绑时写入 `dataIndex`）。 */
     onClicked: ((dataIndex: number) => void) | null = null;
@@ -62,7 +62,7 @@ export class ChangeHeadItem extends Component {
 
     /** 新头像红点。每次重写。 */
     setNew(isNew: boolean): void {
-        this.redDot.setRedDot(isNew);
+        if (this.redDot) this.redDot.setRedDot(isNew);
     }
 
     // ============================================================

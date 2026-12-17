@@ -47,12 +47,6 @@ export interface IMatchingEntryParams {
     readonly coverViewport?: { readonly width: number; readonly height: number };
 }
 
-/** 废弃字段类型，保留兼容旧接口。 */
-export interface MatchStat {
-    icon: string;
-    value: number;
-}
-
 /** 匹配条上展示的卡牌（6 格）。头像是 `icons/head` 的方头像名，品级决定卡框颜色。 */
 export interface MatchCardData {
     readonly id: string;
@@ -88,8 +82,6 @@ export interface MatchPlayerData {
     artifactName: string;
     /** 神器资源名，根目录为 ARTIFACT_ART_ROOT。 */
     artifactIcon: string;
-    /** @deprecated 已废弃，匹配页现已改用卡牌列表（cards） */
-    stats?: MatchStat[];
     /** 匹配条下方 6 格卡牌；空数组 = 无卡（匹配中 / 对手未回包）。 */
     cards: readonly MatchCardData[];
 }
@@ -103,7 +95,6 @@ export const LOCAL_PLAYER: Readonly<MatchPlayerData> = Object.freeze({
     trophy: 0,
     artifactName: '',
     artifactIcon: '',
-    stats: [],
     cards: [],
 });
 

@@ -38,10 +38,6 @@ export class NetFunc {
 
     // https://developer.mozilla.org/en-US/docs/Web/API/TextEncoder
     static TextEncoder_encode(str) {
-        // if (typeof TextEncoder === "undefined") {
-        // TextEncoder=function TextEncoder(){};
-        // TextEncoder.prototype.encode = function encode(str) {
-        // "use strict";
         var Len = str.length, resPos = -1;
         // The Uint8Array's length must be at least 3x the length of the string because an invalid UTF-16
         //  takes up the equivelent space of 3 UTF-8 characters to encode it properly. However, Array's
@@ -83,22 +79,9 @@ export class NetFunc {
             }
         }
         if (typeof Uint8Array !== "undefined") return resArr.subarray(0, resPos + 1);
-        // else // IE 6-9
         resArr.length = resPos + 1; // trim off extra weight
         return resArr;
     }
 
-    // static TextEncoder_toString(str) {
-    //     // TextEncoder.prototype.toString = function () { return "[object TextEncoder]" };
-    //     try { // Object.defineProperty only works on DOM prototypes in IE8
-    //         Object.defineProperty(TextEncoder.prototype, "encoding", {
-    //             get: function () {
-    //                 if (TextEncoder.prototype.isPrototypeOf(this)) return "utf-8";
-    //                 else throw TypeError("Illegal invocation");
-    //             }
-    //         });
-    //     } catch (e) { /*IE6-8 fallback*/ TextEncoder.prototype.encoding = "utf-8"; }
-    //     if (typeof Symbol !== "undefined") TextEncoder.prototype[Symbol.toStringTag] = "TextEncoder";
-    // }
 
 }

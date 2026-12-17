@@ -9,13 +9,6 @@ import {
 } from './ZCSkillAnnounceStyle';
 import { ZCSkillAnnounceView } from './ZCSkillAnnounceView';
 
-/**
- * 大招通报（传说卡本局第一次放主动技能）的预制体实例化与帧刷新。
- *
- * 结构、字体、描边、位置与底光骨架均由 `大招技能提示特效.prefab` 声明并通过
- * `ZCSkillAnnounceView` 绑定；运行时只注入卡面帧、技能名与入场/淡出曲线。
- */
-
 export interface IZCSkillAnnounceNode {
     readonly cardId: string;
     readonly root: Node;
@@ -27,7 +20,6 @@ export interface IZCSkillAnnounceNode {
     lastAlpha: number;
 }
 
-/** 递归写层：`new` / `instantiate` 后的子节点层位必须与宿主层一致，否则 UI 相机静默剔除。 */
 function applyLayerRecursive(node: Node, layer: number): void {
     node.layer = layer;
     for (const child of node.children) {
@@ -35,7 +27,6 @@ function applyLayerRecursive(node: Node, layer: number): void {
     }
 }
 
-/** 按卡面原图比例调整形象与根节点宽度，高度沿用 prefab 声明值。 */
 function applyHeadFrame(node: IZCSkillAnnounceNode, frame: SpriteFrame | null): void {
     const artWidth = zcSkillAnnounceArtWidth(frame, node.headHeight);
     node.head.spriteFrame = frame;
@@ -45,7 +36,6 @@ function applyHeadFrame(node: IZCSkillAnnounceNode, frame: SpriteFrame | null): 
     if (rootTransform) rootTransform.setContentSize(Math.max(artWidth, 1), rootTransform.height);
 }
 
-/** 实例化大招通报预制体并注入运行时卡面与技能名。 */
 export function createZCSkillAnnounceNode(
     prefab: Prefab,
     cardId: string,
@@ -87,7 +77,6 @@ export function createZCSkillAnnounceNode(
     return node;
 }
 
-/** 卡面帧异步到货后补刷已上屏的通报节点，避免整段 2.3s 只显示文字。 */
 export function refreshZCSkillAnnounceFrame(
     node: IZCSkillAnnounceNode,
     frame: SpriteFrame | null,
@@ -96,7 +85,6 @@ export function refreshZCSkillAnnounceFrame(
     applyHeadFrame(node, frame);
 }
 
-/** 把一帧的进度写到节点上（缩放 + 透明度），中间全显段数值未变时跳过组件赋值。 */
 export function renderZCSkillAnnounce(
     node: IZCSkillAnnounceNode,
     progress: number,

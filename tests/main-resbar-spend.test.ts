@@ -259,7 +259,14 @@ class FakeColor {
         this.b = b;
         this.a = a;
     }
-    set(other: { r: number; g: number; b: number; a: number }): FakeColor {
+    set(other: number | { r: number; g: number; b: number; a: number }, g?: number, b?: number, a?: number): FakeColor {
+        if (typeof other === 'number') {
+            this.r = other;
+            this.g = g ?? 0;
+            this.b = b ?? 0;
+            this.a = a ?? 255;
+            return this;
+        }
         this.r = other.r;
         this.g = other.g;
         this.b = other.b;
@@ -313,6 +320,7 @@ class FakeNode {
     getComponent<T extends FakeComponent>(Type: new () => T): T | null {
         return (this.components.find((item) => item instanceof Type) as T | undefined) ?? null;
     }
+    on(_event: string, _callback: unknown, _target?: unknown): void {}
 }
 
 class FakeComponent {
@@ -399,6 +407,7 @@ function loadSlotClass(): new () => {
             if (id === 'cc') {
                 return {
                     _decorator: { ccclass: () => (target: unknown) => target, property: () => () => undefined },
+                    Button: { EventType: { CLICK: 'click' } },
                     Color: FakeColor,
                     Component: FakeComponent,
                     Label: FakeLabel,
@@ -411,6 +420,8 @@ function loadSlotClass(): new () => {
                     UITransform: FakeUITransform,
                 };
             }
+            if (id.endsWith('/EventMgr')) return { EventMgr: { instance: { emit: () => undefined } } };
+            if (id.endsWith('/ResTypes')) return { ResBarEvent: { SlotClick: 'ResBar.SlotClick' } };
             // 曲线用**真模块**：模型改了这里立刻跟着变，不抄常量。
             if (id.endsWith('/MainResBarFeedback')) return feedback;
             // 换算口径也用真模块（`formatResBarAmountText` 是缩写的唯一出口）。
@@ -538,44 +549,44 @@ test('★★沙箱：整格隐藏要把白闪 / 位移 / 飘字一起复原（�
     assert.equal(slot.spendDeltaOf(50), 0);
 });
 
-test('★沙箱：加 / 扣两条时间轴互斥（后到的接管，前一条不许留在节点上）', () => {
-    const { slot, iconNode, floatNode } = makeSlot(100, 0, 'gold');
-    slot.playSpendFeedback(30, slotOf('gold', 70));
-    for (let i = 0; i < 3; i += 1) slot.step(1 / 60);
-    slot.playGainFeedback(20);
-    // 加的那条接管：数字从 90 滚到 100（扣那条被打断，闪与位移、飘字都已复原）。
-    assert.equal(slot.valueLabel.color.toString(), '255,255,255,255', '切到"加"的时候白闪必须撤掉');
-    assert.equal(floatNode()?.active, false, '切到"加"的时候飘字必须收掉');
-    while (slot.step(1 / 60)) { /* 播完 */ }
+test('★沙箱：扣费动画期间的无关推送（数值未变）不得重复触发 -N，连续真实扣费正常续演', () => {
+    const { slot, floatLabel } = makeSlot(100, 0, 'gold');
+    // 第一笔扣 30：100 → 70
+    slot.render(slotOf('gold', 70));
+    assert.equal(slot.isFeedbackPlaying, true);
+    assert.equal(floatLabel()?.string, '-30');
     assert.equal(slot.valueLabel.string, '100');
-    // 反向：加的播放途中来一次扣，扣接管。
-    slot.playGainFeedback(20);
-    slot.step(1 / 60);
-    slot.playSpendFeedback(20, slotOf('gold', 80));
-    assert.equal(slot.valueLabel.string, '100', '扣接管时先从扣前值（100）演');
+    // 推进到定格段结束后（数字开始掉下去）
+    for (let i = 0; i < 30; i += 1) slot.step(1 / 60);
+    const midValue = slot.valueLabel.string;
+    assert.notEqual(midValue, '100', '应已开始从 100 往下滚');
+
+    // 无关 CmdRole 推送（金币仍是 70）：绝不能把动画重播回 100 或再飘一次 -30！
+    slot.render(slotOf('gold', 70));
+    assert.equal(slot.valueLabel.string, midValue, '无关推送不得重置扣费进度');
+
+    // 真实第二笔扣 20（70 → 50）：新基线已推进到 70，应准确演 -20 而不是 -50！
+    slot.render(slotOf('gold', 50));
+    assert.equal(floatLabel()?.string, '-20', '第二笔扣除差值必须基于新基线 70 计算');
     while (slot.step(1 / 60)) { /* 播完 */ }
-    assert.equal(slot.valueLabel.string, '80');
-    assert.equal(iconNode.scale.x, 1);
+    assert.equal(slot.valueLabel.string, '50');
 });
 
 // ---------------------------------------------------------------------------
 // ③ 源码契约：接线顺序与"唯一心跳"
 // ---------------------------------------------------------------------------
 
-test('★源码契约：`reload` 里「判扣除」必须排在 `render` 之前（顺序反了就演成"先扣再闪"）', () => {
-    const src = readFileSync('assets/script/app/common/ResBar.ts', 'utf8');
-    // ⚠️ 这条守卫盯的是**唯一**的扣除入口：不在这里判，就得让每个花钱的地方各自调一次
-    //   `playSpendFeedback`（漏一处就少一处反馈，而且零报错）。
-    const start = src.indexOf('this.hostSlots().forEach');
-    assert.ok(start > 0, '找不到逐格渲染那一段');
-    const body = src.slice(start, start + 800);
-    const spendAt = body.indexOf('slot.spendDeltaOf(');
-    const renderAt = body.indexOf('slot.render(slots[i] ?? null)');
-    assert.ok(spendAt > 0, '`reload` 里没有扣除检测 ⇒ 这条需求等于没接');
-    assert.ok(renderAt > spendAt,
-        '必须先判扣除再 render：反过来的话 label 已经被写成新值，动画只能"先扣再闪"');
-    // 多余槽位仍要传 null（整格隐藏），这条是既有契约，别被上面的改动带塌。
-    assert.match(body, /slot\.render\(slots\[i\] \?\? null\)/);
+test('★源码契约：扣除检测在 MainResBarSlot.render 内部先于 applySlot，ResBar 不再保留已下线的闪光/增益反馈', () => {
+    const resBarSrc = readFileSync('assets/script/app/common/ResBar.ts', 'utf8');
+    assert.doesNotMatch(resBarSrc, /playGainFeedback|slotWorldPositionOf|ensureGlow|computeGlowRect|Graphics/);
+    assert.match(resBarSrc, /this\.renderSlot\(this\.slot0,\s*slots\[0\]\s*\?\?\s*null/);
+
+    const slotSrc = readFileSync(SLOT, 'utf8');
+    const renderBody = slotSrc.slice(slotSrc.indexOf('render(slot: ResBarSlot | null'));
+    const spendAt = renderBody.indexOf('this.spendDeltaOf(slot.amount)');
+    const applyAt = renderBody.indexOf('this.applySlot(slot)');
+    assert.ok(spendAt > 0 && applyAt > spendAt, 'render 必须先检测扣除并起播，再在无扣除分支落新值');
+    assert.doesNotMatch(slotSrc, /playGainFeedback/);
 });
 
 test('★源码契约：单格不许自己挂 update，也不许用 tween（心跳只在 `ResBar.update`）', () => {
@@ -585,9 +596,7 @@ test('★源码契约：单格不许自己挂 update，也不许用 tween（心�
         .replace(/\/\/[^\n]*/g, '');
     assert.doesNotMatch(slotSrc, /^\s+update\s*\(/m, '槽位自己挂 update ⇒ 一条栏会有 N 个心跳，时序必然打架');
     assert.doesNotMatch(slotSrc, /tween/i, '池化 / 复用的节点上挂 tween 会在回收后继续跑（规则 106/247）');
-    // 收尾与中止都必须复原字色：这两处漏一处，资源栏就会留一格红数字。
-    const restores = slotSrc.match(/this\.valueLabel\.color = new Color\(/g) ?? [];
-    assert.ok(restores.length >= 3, `字色复原点只有 ${restores.length} 处（至少要：收尾 / 中止扣 / 切换）`);
+    assert.match(slotSrc, /private restoreSpendVisual\(\): void/, '收尾与中止必须共用复原函数，统一还原缩放/位移/字色');
 });
 
 /**

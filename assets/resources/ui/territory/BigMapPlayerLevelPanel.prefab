@@ -456,7 +456,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "bcab64c1-6656-445b-9bcf-3c3bcbc252c4@f9941",
+      "__uuid__": "ec3652f0-bef3-4dfc-b253-7038644cc174@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 1,
@@ -1543,7 +1543,7 @@
     "_lpos": {
       "__type__": "cc.Vec3",
       "x": 0,
-      "y": -63.5,
+      "y": -85.5,
       "z": 0
     },
     "_lrot": {
@@ -1584,7 +1584,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 553,
-      "height": 136
+      "height": 180
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -2215,7 +2215,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 322,
-      "height": 101
+      "height": 148
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -2256,7 +2256,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 322,
-      "height": 101
+      "height": 148
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -2391,7 +2391,7 @@
     "_lpos": {
       "__type__": "cc.Vec3",
       "x": -165,
-      "y": -233.5,
+      "y": -250,
       "z": 0
     },
     "_lrot": {
@@ -3058,10 +3058,10 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "73803d84-657c-4c50-bce1-f149f2387238@f9941",
+      "__uuid__": "629dadbf-58fb-4f07-8c9f-16f310898464@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 0,
+    "_type": 1,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {
@@ -3191,7 +3191,7 @@
     "_lpos": {
       "__type__": "cc.Vec3",
       "x": 119,
-      "y": -233.5,
+      "y": -250,
       "z": 0
     },
     "_lrot": {
@@ -3990,8 +3990,8 @@
     },
     "_lpos": {
       "__type__": "cc.Vec3",
-      "x": 278,
-      "y": 258,
+      "x": 0.0,
+      "y": -400.5,
       "z": 0
     },
     "_lrot": {
@@ -4154,7 +4154,7 @@
       "__id__": 159
     },
     "_children": [],
-    "_active": true,
+    "_active": false,
     "_components": [
       {
         "__id__": 165
@@ -4590,7 +4590,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 64,
-      "height": 60
+      "height": 64
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -4622,7 +4622,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "73803d84-657c-4c50-bce1-f149f2387238@f9941",
+      "__uuid__": "25830478-5b3e-489c-81ca-848e1d152794@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,

@@ -102,7 +102,7 @@ test('★★★红 X 默认必须是关的（否则每格天生带个 X）', () 
 
 test('HUD feeds scores by seat and refreshes the layout', () => {
     const src = readFileSync('assets/script/app/zcds/view/ZCGameHUDView.ts', 'utf8');
-    assert.ok(src.includes('counts.push(owner ? model.territoryCountOf(owner) : 0)'));
+    assert.ok(src.includes('this.rowCounts[i] = owner ? model.territoryCountOf(owner) : 0'));
     assert.ok(src.includes('slot.render({ value: count, finished: count <= 0, leading: i === leadIndex })'));
     assert.ok(src.includes('if (layoutDirty) this.scoreLayout.updateLayout()'));
 });
@@ -345,7 +345,7 @@ test('★★★条目预制体：13 个引用全绑、Info 是横排 Layout、�
     }
 
     // 13 个引用：9 个组件引用 + 4 张圆盘帧
-    const sc = item.find((o) => o && typeof o.__type__ === 'string' && (o as TObj).__type__.length === 23) as TObj;
+    const sc = item.find((o) => o && typeof o === 'object' && 'discRect' in o && 'headFrame' in o) as TObj;
     assert.ok(sc, '★条目预制体里找不到行脚本');
     for (const key of ['headFrame', 'discRect', 'headIcon', 'headRect', 'nameText', 'unitIcon', 'unitText', 'buffA', 'buffB']) {
         assert.ok(sc[key] && sc[key].__id__ != null, `★${key} 未绑定`);
@@ -397,12 +397,12 @@ test('★★★leftPanel 必须挪到右上（Widget TOP|RIGHT + 摘掉 Layout�
     const ui = uiOf(lp!);
     // 2026-10-09：`RunAwayBtn` 从顶栏挪进本面板 ⇒ 3 按钮 → 4 按钮，
     // 面板由 zd_di_02 的 226 向下延伸 72（四个按钮沿 y 等距 72）。
-    // 2026-10-16（R22 相机）：再 +`ResetCameraBtn`（镜头一键复位）⇒ 4 按钮 → 5 按钮，
-    // 面板**继续向下**延伸一个 72 ⇒ 226 + 2×72 = 370（Widget 的 TOP 不动，四个旧按钮的
-    // 屏幕位置因此一点都不变，`_lpos.y` 各 +36 只是抵消面板中心下移的 36）。
+    // 2026-10-16（R22 相机）：再 +`ResetCameraBtn`（镜头一键复位）⇒ 4 按钮 → 5 按钮。
+    // 2026-12-16：删掉书本 `HurtBtn`（原战斗统计入口）→ 回到 4 按钮，
+    // 面板收回一个间隔 72 ⇒ 226 + 72 = 298，TOP 不动、底部上收 72。
     assert.deepEqual(
         { w: ui._contentSize.width, h: ui._contentSize.height },
-        { w: 72, h: 370 }, '★leftPanel 应为 72×370（226 + 两个按钮的间隔 72）',
+        { w: 72, h: 298 }, '★leftPanel 应为 72×298（226 + 一个按钮的间隔 72）',
     );
     const w = compsOf(lp!).find((c) => c.__type__ === 'cc.Widget');
     assert.ok(w, 'leftPanel 缺 cc.Widget');
@@ -414,15 +414,17 @@ test('★★★leftPanel 必须挪到右上（Widget TOP|RIGHT + 摘掉 Layout�
         compsOf(lp!).some((c) => c.__type__ === 'cc.Layout'), false,
         '★leftPanel 必须摘掉 cc.Layout（否则它会把按钮重排回旧位置）',
     );
-    // 五个按钮沿 y 等距 72、尺寸**各自跟贴图走**（Sprite 都是 `sizeMode=TRIMMED`，
-    // 节点尺寸 = 该图自己的裁剪矩形：排行 40×43 / 指南 45×46 / 伤害 40×47 / 逃跑 36×37 / 复位 64×64），
+    // 四个按钮沿 y 等距 72（2026-12-16 删掉书本 HurtBtn 后其余四个上收对齐：
+    // RankBtn 是柱状图图标，现打开战斗统计）、尺寸**各自跟贴图走**（Sprite 都是 `sizeMode=TRIMMED`，
+    // 节点尺寸 = 该图自己的裁剪矩形：柱状图 40×43 / 指南 45×46 / 逃跑 36×37 / 复位 64×64），
     // 所以这里钉的是「每张图的实际落值」，不是统一的 50×50。
+    assert.equal(nodeNamed('HurtBtn'), undefined, '★书本 HurtBtn（原战斗统计入口）必须已从 prefab 删除');
+    assert.equal(lp!._children.length, 4, '★leftPanel 只能保留 4 个按钮节点');
     const BTN = [
-        { name: 'RankBtn', x: 1, y: 144, w: 40, h: 43 },
-        { name: 'ZhiNanBtn', x: 2, y: 72, w: 45, h: 46 },
-        { name: 'HurtBtn', x: 0, y: 0, w: 40, h: 47 },
-        { name: 'RunAwayBtn', x: 0, y: -72, w: 36, h: 37 },
-        { name: 'ResetCameraBtn', x: 0, y: -144, w: 64, h: 64 },
+        { name: 'RankBtn', x: 1, y: 108, w: 40, h: 43 },
+        { name: 'ZhiNanBtn', x: 2, y: 36, w: 45, h: 46 },
+        { name: 'RunAwayBtn', x: 0, y: -36, w: 36, h: 37 },
+        { name: 'ResetCameraBtn', x: 0, y: -108, w: 64, h: 64 },
     ];
     for (const b of BTN) {
         const n = nodeNamed(b.name)!;
@@ -476,9 +478,9 @@ test('★★★视图脚本必须真的驱动玩家列表（虚拟列表；漏�
     // 2026-10-09 用户要求「所有玩家兵力数量都要显示」⇒ 取消「只有第 1 行」的限制，
     // 四行都填 `活口/上限`（设计稿只画了第 1 行的 `14/100`，这是超出设计稿的明确要求）。
     assert.doesNotMatch(src, /if \(index !== 0\) return null;/, '★兵力不再只限第 1 行（四行都要显示）');
-    assert.match(src, /this\.paintPlayerRows\(model\.owners, \(owner\) =>/,
-        '★兵力取值函数要对每个席位都给值（不能再按 index 过滤）');
-    assert.match(src, /return `\$\{alive\}\/\$\{model\.unitCap\}`;/, '★四行都要填 `活口/上限`');
+    assert.match(src, /this\.paintPlayerRows\(model\.owners, this\.rowUnitTextOfSlot, this\.rowDeadOfSlot, false\)/,
+        '★兵力与出局判据用固定回调并复用同帧缓冲（逐帧不新建闭包、不重复排程）');
+    assert.match(src, /return `\$\{alive\}\/\$\{this\.rowUnitCap\}`;/, '★四行都要填 `活口/上限`');
     // ★ 选点阶段（自选主城）`ZCGame.update` 提前 return、`model` 都没建 ⇒ `render` 不会跑，
     //   列表只能靠 `setSeatProfiles` 当场刷出来，否则左侧只有「圆盘 + 空名字」。
     //   ⚠️ 正则必须**钉住紧跟 owners 的那一次调用** —— 异步头像到货那里也有一句

@@ -87,6 +87,26 @@ describe('buildDetailChain', () => {
     it('表里没有的技能 id 也占位，不炸', () => {
         const chain = buildDetailChain(table, [999], 5);
         assert.equal(chain[0].empty, true);
+        assert.equal(chain[0].tier, 0);
+    });
+
+    it('角标阶数按英雄等级取已解锁的最高档（skilllevel），不是解锁等级', () => {
+        const tiered = skillTable([
+            [301, '飞叶快打', [[1, 2, '一档'], [2, 10, '二档'], [3, 22, '三档']]],
+        ]);
+        // 2 级英雄：解锁等级 2 刚好够第一档，角标应是技能阶数 1（不是解锁等级 2）
+        const at2 = buildDetailChain(tiered, [301], 2)[0];
+        assert.equal(at2.unlockLevel, 2);
+        assert.equal(at2.unlocked, true);
+        assert.equal(at2.tier, 1);
+
+        assert.equal(buildDetailChain(tiered, [301], 10)[0].tier, 2, '10 级解锁第二档');
+        assert.equal(buildDetailChain(tiered, [301], 21)[0].tier, 2, '21 级还没到第三档（22）');
+        assert.equal(buildDetailChain(tiered, [301], 22)[0].tier, 3, '22 级到第三档');
+
+        const at1 = buildDetailChain(tiered, [301], 1)[0];
+        assert.equal(at1.unlocked, false);
+        assert.equal(at1.tier, 0, '未解锁没有阶数');
     });
 });
 

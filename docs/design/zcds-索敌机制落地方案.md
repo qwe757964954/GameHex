@@ -334,7 +334,7 @@ valueFactor : 兵种权重表，缺省全 1.0；可留配置位
 - 源表：`D:/City1001/doc/塔防数据配置/PVP-卡牌.xlsx` 的「卡牌配置」AM 列：中文名“索敌价值系数”，字段 `unitValueFactor`，类型 `float`、导出码 3。35 张兵种卡填值，主城/金矿留空。与现有单位属性一样仅导客户端，不新增服务端字段。
 - 使用 Artifact Tool 编写新增列，再只将 AM 列并回原 Excel 包。写入时核对其余单元格文本字节不变，另 16 个 ZIP 成员逐字节相同；源表备份位于 `outputs/zcds-card-value/PVP-卡牌.before.xlsx`。
 - 复用 `tools/config/EsonCli.java` 仅导卡牌单表，临时目录全量配置校验通过后发布 `doc/塔防数据配置/json/client/pvpCard.json`。导表当时核对原有卡牌字段零变更、服务端卡表零变更。
-- 使用 `tools/ref/ref_compress_json.py ... --table pvpCard`、`ref_ref_type_all_gen.py ... --table pvpCard`、`ref_RefBase_gen.py` 导入工程，生成 `assets/remoteRef/pvpCard.json` 和 `IRefpvpCard.unitValueFactor` 类型。单表导出避免重写其他源表；共享工作区后来产生的其他导表改动保持原样。
+- 使用 `tools/ref/ref_compress_json.py ... --table pvpCard`、`ref_ref_type_all_gen.py ... --table pvpCard` 导入工程，生成 `assets/remoteRef/pvpCard.json` 和 `IRefpvpCard.unitValueFactor` 类型（`RefBase.ts` 生成器已随过期脚本清理下线）。单表导出避免重写其他源表；共享工作区后来产生的其他导表改动保持原样。
 - Funplay Cocos MCP 已确认项目 `D:/City1001/Demo3.8` / Creator 3.8.8，刷新 `db://assets/remoteRef`。卡表 AssetDB 标识稳定，UUID 为 `7f91c783-cb68-4d86-ac0b-319626595296`；脚本诊断零错误。稳定 AssetDB 标识不等同于已运行战斗。
 
 ### 10.4 回归与验收边界

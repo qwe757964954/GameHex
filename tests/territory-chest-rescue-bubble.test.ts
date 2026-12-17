@@ -10,6 +10,9 @@
  * ③ **还没揭示的格不喊**（12-08 用户：1-1 没通过，那句「救救我」就飘在云上了）；
  * ④ 落点在宝箱**顶上**（不是格心），且常驻（没有「露 3 藏 12」的时间闸）；
  * ⑤ 抖动走 `framework/ui/IdleShake` 的位移通道，静止段回原位、不空写节点。
+ *
+ * 2026-12-14 第 207 批：判据 ③ 的「已解锁才喊」放宽成「已解锁**或已在预告披露期**」——
+ * 用户要「提前披露出宝箱 icon 和救救我的对话框」，披露那拍箱子就立起来喊人。
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -80,19 +83,39 @@ test('救援气泡：格还压在云底下（未揭示）⇒ 不挂 —— 关�
         '老夹具不传集合 ⇒ 宁可一颗都不画，也不能反过来提前泄底');
 });
 
-test('救援气泡：还没花银币激活（箱子锁着、野怪不在场）⇒ 不喊', () => {
+test('救援气泡：没花银币激活、也没预告披露 ⇒ 不喊（老口径仍然成立）', () => {
     // 用户 2026-12-08 原话：「救救我的气泡提前展示了，应该是消耗了银币激活巡逻野怪后同步展示」。
-    // 披露（`revealedCells`）只是云散了；这一格还锁着时喊救命，玩家点上去只会看到解锁报价。
+    // 2026-12-14 第 207 批把这个前提**放宽**成「或已在预告披露期」（见下一条），
+    // 但「什么都不满足就不许喊」这条底线不变 —— 老章节 / 老夹具不传 `previewCells` 时走的就是这里。
     const rules = new Map([[387, ruleOf(387, '救救我！')]]);
     const locked = { isAreaPassed: () => false, ...NOT_ACTIVATED };
     assert.deepEqual(buildTerritoryChestRescueBubbles(rules, locked, [387]), [],
-        '露出来但没翻开 ⇒ 一颗气泡都不建');
+        '露出来但没翻开、也没预告 ⇒ 一颗气泡都不建');
     assert.deepEqual(
         buildTerritoryChestRescueBubbles(rules, { isAreaPassed: () => false, isCellUnlocked: () => false, isOwned: () => true }, [387])
             .map((bubble) => bubble.cellId),
         [387],
         '已占领（owned）也算激活 —— 与 buildTerritoryMonsterPatrols 同一句判据',
     );
+});
+
+test('★预告披露期就喊（第 207 批）：箱子还没解锁、野怪没上场，也要提前露出「救救我」', () => {
+    // 用户 2026-12-14：*「1001 巡逻野怪宝箱预告优化，提前披露出 宝箱 icon 和救救我的对话气泡」*。
+    // 第 1 章 267（承载格）由预告表 `previewId 11` 披露（第 212 批起 `requirePreviewId = 0` ⇒ 进入游戏即披露，与 1-1 同拍），
+    // 此刻它还在锁态（`requiredOpenedCellCount = 15` 往往没凑够）⇒ 这一句就是引玩家过去的钩子。
+    const rules = new Map([[387, ruleOf(387, '救救我！')]]);
+    const locked = { isAreaPassed: () => false, ...NOT_ACTIVATED };
+    assert.deepEqual(buildTerritoryChestRescueBubbles(rules, locked, [387], [387]),
+        [{ cellId: 387, text: '救救我！' }], '已披露 + 没解锁 ⇒ 喊（口径从「野怪上场」提前到「地块披露」）');
+    // 云还没散（不在 `revealedCells`）时，`previewCells` 里写着也不许喊 —— 揭示闸优先。
+    assert.deepEqual(buildTerritoryChestRescueBubbles(rules, locked, [], [387]), [],
+        '预告集合不能绕过揭示闸：格子还在云底下就喊，正是 12-08 那条 bug 的方向');
+    // 通过之后即使还在预告集合里，也不喊（与 rescueHeroes 互为补集）。
+    assert.deepEqual(buildTerritoryChestRescueBubbles(rules, { isAreaPassed: () => true, ...NOT_ACTIVATED }, [387], [387]), [],
+        '片区通过 ⇒ 气泡收、主角站出来');
+    // 同一片区的兄弟格不在救援表里 ⇒ 披露也不喊。
+    assert.deepEqual(buildTerritoryChestRescueBubbles(rules, locked, [226, 246, 247], [226, 246, 247]), [],
+        '只有救援表那一格有这句台词');
 });
 
 test('救援气泡：只认救援表的格，同组另外三格保持安静', () => {
@@ -365,8 +388,9 @@ test('接线：地图把气泡挂徽标层（压在宝箱之上）、每帧推�
     assert.equal(resetCalls, 2, '两处重置（onDestroy / 换章）都要收（`else` 分支那行不算重置）');
     const state = readFileSync('assets/script/app/territory/application/TerritoryViewState.ts', 'utf8');
     assert.match(state, /rescueBubbles: progress/, '与主角同一份进度快照，同一拍翻');
-    assert.match(state, /buildTerritoryChestRescueBubbles\(state\.chestRescueRules, progress, state\.revealedCells\)/,
-        '揭示集合必须一起传下去 —— 少了这一参，387 没露也在云上喊「救救我」');
+    assert.match(state, /buildTerritoryChestRescueBubbles\(\s*state\.chestRescueRules, progress, state\.revealedCells, state\.previewCells,?\s*\)/,
+        '揭示集合 + 预告披露都要传下去 —— 少揭示那一参：387 没露就在云上喊「救救我」；'
+        + '少预告那一参：披露期（还没解锁）就一句都不喊');
     // 12-08 的错象就在这一环：视图侧的接线（上面那些）全对，但页面没把集合传下去 ⇒
     // `input.rescueBubbles` 恒 undefined ⇒ 视图每帧走 `else clear()`，气泡一个都不建。
     const page = readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8');

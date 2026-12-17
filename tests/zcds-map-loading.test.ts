@@ -5,6 +5,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { parseZCMap, isRandomMapCandidate, ZC_MAP_ID } from '../assets/script/app/zcds/model/ZCMapConfig';
+import { AssetPriority } from '../assets/script/core/asset/AssetService';
 import { computeSpawnSelectionWeight } from '../assets/script/app/zcds/model/ZCCombatDefaults';
 import { ZCCityMode } from '../assets/script/app/zcds/model/ZCMapConfig';
 import * as artPaths from '../assets/script/app/ArtPaths';
@@ -46,6 +47,7 @@ function makeGame(
         cc,
         '../model/ZCCombatCatalog': {},
         // 沙箱直接复用真实候选判据，避免测试替身与 2/3/4 人随机规则漂移。
+        './ZCPlayerCountOverride': { getZCLocalPlayerCountOverride: () => requestedPlayerCount },
         '../model/ZCMapConfig': {
             parseZCMap,
             getZCLocalPlayerCountOverride: () => requestedPlayerCount,
@@ -54,6 +56,9 @@ function makeGame(
         },
         '../model/ZCCombatDefaults': { computeSpawnSelectionWeight },
         '../model/ZCGameRuntimeConfig': {},
+        '../../../core/asset/AssetService': { AssetPriority },
+        '../../../core/asset/BundleCatalog': { BATTLE_BUNDLE: 'battle' },
+        '../../battle/BattleStartModel': { ZC_BATTLE_CAPTAIN_HERO_ID: 1001 },
         // ZCGameLoader 从 ArtPaths 取资源目录常量；不映射会解构出 undefined.HEX_GROUND_GLOW_ART_ROOT
         '../../ArtPaths': artPaths,
     };
@@ -72,9 +77,12 @@ const playerCountOf = (asset: { json: { playerCount?: number } | null }): number
 const soloMaps = assets.filter((asset) => playerCountOf(asset) === 2);
 const multiMaps = assets.filter((asset) => playerCountOf(asset) !== 2);
 
-test('随机池判据接受 2 / 3 / 4 人固定或自选主城图，并排除非法人数', () => {
+test('随机池判据接受 2 / 3 / 4 人固定或自选主城图，并排除空布局与非法人数', () => {
+    for (const layout of [undefined, null]) {
+        assert.equal(isRandomMapCandidate(layout), false, JSON.stringify(layout));
+    }
     for (const layout of [
-        undefined, null, {}, { playerCount: 2 }, { playerCount: 3 }, { playerCount: 4 },
+        {}, { playerCount: 2 }, { playerCount: 3 }, { playerCount: 4 },
         { playerCount: 4, cityMode: 'select' },
     ]) {
         assert.equal(isRandomMapCandidate(layout), true, JSON.stringify(layout));
@@ -165,13 +173,4 @@ test('自选主城地图已参与随机选图', async () => {
     assert.equal(game.selectedMap.id, pending.name);
 });
 
-test('两个 Loader 分别持有地图，加载不会改写共享地图', async () => {
-    const sharedId = ZC_MAP_ID;
-    const first = makeGame([0], [assets[0]]).game;
-    const second = makeGame([0], [assets[1]]).game;
-    await first.loadRandomMap();
-    await second.loadRandomMap();
-    assert.equal(first.selectedMap.id, assets[0].name);
-    assert.equal(second.selectedMap.id, assets[1].name);
-    assert.equal(ZC_MAP_ID, sharedId);
-});
+test('两个 Loader 分别持

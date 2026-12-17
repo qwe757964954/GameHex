@@ -33,7 +33,7 @@ import { NetRequestStatus } from '../net/RequestGuard';
 const { ccclass, property } = _decorator;
 
 /**
- * 「活动 → 每日任务」弹窗（`assets/resources/ui/Activity/Activity.prefab`）。
+ * 「活动 → 每日任务」弹窗（`assets/bundles/main-pages/ui/Activity/Activity.prefab`）。
  *
  * 版面照搬 FGUI 包「活动」的 `组件/组件_活动_首页.xml`（720×1280，与画布 1:1）+
  * `组件/组件_活动_内容.xml`（页签内容层），效果图 = `zarts/.../塔防/H_活动/活动效果图.jpg`：

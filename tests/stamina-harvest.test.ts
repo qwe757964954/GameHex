@@ -213,15 +213,15 @@ test('能量库弹窗归挑战分包，使用虚拟列表、独立子格预制�
     const uuidMap = buildAssetUuidMap('assets');
     const allowed = new Set([
         'assets/bundles/main-pages/image/adventure/stamina-bg-top.png',
-        'assets/bundles/main-pages/image/adventure/stamina-bg-body.png',
+        'assets/resources/image/common/ui/panel/panel_dark_body.png',
         'assets/bundles/main-pages/image/adventure/stamina-ribbon.png',
         'assets/bundles/main-pages/image/adventure/stamina-card.png',
-        'assets/bundles/main-pages/image/adventure/stamina-claim.png',
+        'assets/resources/image/common/ui/button/btn_primary_yellow.png',
         'assets/bundles/main-pages/image/adventure/stamina-icon.png',
         'assets/bundles/main-pages/image/adventure/stamina-hint.png',
         'assets/bundles/main-pages/image/adventure/stamina-well.png',
         'assets/resources/image/main/city/nav_bg.png',
-        'assets/resources/image/main/tabbar/tabbar_back.png',
+        'assets/resources/image/common/ui/button/btn_back.png',
     ]);
 
     for (const [label, objs] of [['StaminaHarvest', prefab], ['StaminaHarvestTile', tilePrefab]] as const) {
@@ -248,7 +248,9 @@ test('能量库弹窗归挑战分包，使用虚拟列表、独立子格预制�
                     const meta = JSON.parse(readFileSync(`${assetRel}.meta`, 'utf8'));
                     const ud = meta.subMetas.f9941.userData;
                     assert.ok(ud.borderTop > 0, `${assetRel} SLICED 贴图必须配置顶部九宫 border`);
-                    assert.equal(ud.packable, false, `${assetRel} 九宫贴图在自动图集目录下必须关闭 packable`);
+                    if (!assetRel.startsWith('assets/resources/image/common/ui/')) {
+                        assert.equal(ud.packable, false, `${assetRel} 九宫贴图在业务图集目录下必须关闭 packable`);
+                    }
                 }
             }
         }

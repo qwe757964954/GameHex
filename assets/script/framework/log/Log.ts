@@ -28,7 +28,6 @@ export class Log {
     }
 
     getEnabled() {
-        // return this.isEnabled && Log.editLog
         return this.isEnabled
     }
 
@@ -196,9 +195,6 @@ export class Log {
         if (this._init) {
             return
         }
-        // if (window['system_log']) {
-        //     return
-        // }
         this._init = true
 
         const func = () => { };

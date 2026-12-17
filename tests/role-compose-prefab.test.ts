@@ -63,14 +63,14 @@ test('every node carries a UITransform and sits on the UI_2D layer', () => {
     }
 });
 
-test('the shell is 660x680 with the title overhanging 38 and the close 8 above', () => {
+test('the shell is 660x680 with the title overhanging 38', () => {
     const panel = nodeOf('Panel');
     assert.deepEqual(fit(panel.index), [660, 680]);
     const title = nodeOf('Title');
     assert.equal(title.obj._lpos?.x, -210);
     assert.equal(title.obj._lpos?.y, 378);
-    const close = nodeOf('Close');
-    assert.deepEqual([close.obj._lpos?.x, close.obj._lpos?.y], [254, 348]);
+    // 关闭按钮 2026-12-14 起贴面板底边下方居中（规范 §187），不再挂在标题右上方；
+    // 形态与落点由 `tests/close-button-placement.test.ts` 全局守。
 });
 
 test('two 612x122 boards stack with an arrow and section headers between them', () => {

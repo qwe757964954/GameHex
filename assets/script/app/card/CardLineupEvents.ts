@@ -12,9 +12,6 @@ export enum CardLineupEvent {
     HeroUpgraded = 'card-lineup-hero-upgraded',
     SkillStep = 'card-skill-step',
 }
-
-export type CardLineupEventName = CardLineupEvent;
-
 /** 出战阵型变更的业务数据。 */
 export interface ICardDeckSavedPayload {
     /** 被保存或切换选中的阵型编号。 */
@@ -30,13 +27,6 @@ export interface IHeroUpgradedPayload {
     /** 服务端确认后的新等级。 */
     readonly level: number;
 }
-
-/** 技能行按钮：direction = -1 本地回看一档，+1 发技能升级请求。 */
-export interface ISkillStepPayload {
-    readonly skillId: number;
-    readonly direction: 1 | -1;
-}
-
 /** 本链条对外的 UI 事件名。 */
 export enum CardLineupUiEvent {
     Intent = 'card-lineup:intent',

@@ -106,15 +106,18 @@ test('pvpBond 每行的 modifierId 都能落到修改器表，且属性词条已
     const attrKeys = new Set(readRefRows('pvpAttrMap').map((row) => String(row.legacyKey)));
     assert.equal(rules.length, 24, '8 条羁绊 × 3 档，一行一档');
     for (const rule of rules) {
-        const modifier = modifiers.get(rule.modifierId);
-        assert.ok(modifier, `${rule.name} 档${rule.threshold} 的修改器 ${rule.modifierId} 不在 skillAttrModifier`);
-        for (const operation of modifier!.modify as Array<{ type: string; data: Record<string, unknown> }>) {
-            //  `羁绊机制` 是还没落地系统的档位，只承载文案与结构化参数，不参与结算。
-            if (operation.type === '羁绊机制') continue;
-            assert.ok(operation.type === '修改属性' || operation.type === '替换属性',
-                `修改器 ${rule.modifierId} 用了未知 type「${operation.type}」`);
-            for (const key of Object.keys(operation.data)) {
-                assert.ok(attrKeys.has(key), `修改器 ${rule.modifierId} 的词条「${key}」不在 pvpAttrMap`);
+        assert.ok(rule.modifierIds.length > 0, `${rule.name} 档${rule.threshold} 至少要挂一个修改器`);
+        for (const modifierId of rule.modifierIds) {
+            const modifier = modifiers.get(modifierId);
+            assert.ok(modifier, `${rule.name} 档${rule.threshold} 的修改器 ${modifierId} 不在 skillAttrModifier`);
+            for (const operation of modifier!.modify as Array<{ type: string; data: Record<string, unknown> }>) {
+                //  `羁绊机制` 是还没落地系统的档位，只承载文案与结构化参数，不参与结算。
+                if (operation.type === '羁绊机制') continue;
+                assert.ok(operation.type === '修改属性' || operation.type === '替换属性',
+                    `修改器 ${modifierId} 用了未知 type「${operation.type}」`);
+                for (const key of Object.keys(operation.data)) {
+                    assert.ok(attrKeys.has(key), `修改器 ${modifierId} 的词条「${key}」不在 pvpAttrMap`);
+                }
             }
         }
     }
@@ -137,22 +140,40 @@ test('羁绊详情面板预制体：根挂 CardBondPage，三档 Label + Grid �
     assert.equal((script!.tierLabels as unknown[]).length, 3, '三档文案各一个 Label');
     assert.ok(script!.icon && script!.nameLabel && script!.countLabel && script!.cardArea && script!.emptyLabel);
     assert.equal(script!.cardItem.__expectedType__, 'cc.Prefab');
-    assert.ok(script!.closeButton, '关闭按钮要绑 cc.Button');
+    assert.equal(script!.closeButton, undefined, '羁绊详情只需点空白关闭');
+    assert.equal(nodeNamed('CloseBtn'), undefined);
+    for (const ref of script!.tierLabels) {
+        const label = at(ref.__id__);
+        const row = at(label.node.__id__);
+        const transform = row._components.map((item: { __id__: number }) => at(item.__id__))
+            .find((item: Record<string, unknown>) => item.__type__ === 'cc.UITransform');
+        assert.ok(transform._contentSize.height >= label._lineHeight * 2, '每档须容纳两行效果说明');
+    }
     assert.equal(script!.tierStatusLabels.length, 3);
+    assert.equal(script!.tierBadges.length, 3);
+    assert.equal(script!.tierFills.length, 3);
+    for (const [index, ref] of script!.tierFills.entries()) {
+        const fill = at(ref.__id__);
+        const badge = at(script!.tierBadges[index].__id__);
+        assert.equal(fill._type, 3, '进度条使用 FILLED');
+        assert.equal(fill._fillType, 0, '进度从左向右填充');
+        assert.equal(at(fill.node.__id__)._parent.__id__, badge.node.__id__, '进度条随对应档位隐藏');
+    }
     assert.equal(script!.reachedIcons.length, 3);
     assert.equal(script!.lockedIcons.length, 3);
 
     const area = nodeNamed('CardArea');
+    assert.equal(at(at(script!.cardBounds.__id__).node.__id__), area, '均分槽宽使用卡区自身宽度');
     const layout = (area!._components.map((ref: { __id__: number }) => at(ref.__id__)))
         .find((component: Record<string, any>) => component.__type__ === 'cc.Layout');
     assert.ok(layout, '卡区必须挂 Grid Layout');
     assert.equal(layout!._layoutType, 3, 'GRID');
-    assert.equal(layout!._constraintNum, 4, '四列（与参考图的小卡栅格一致）');
+    assert.equal(layout!._constraintNum, 4, '每行最多四张卡');
     assert.equal(layout!._resizeMode, 1, '卡区高度跟随内容');
     const scroll = at(script!.cardScroll.__id__);
     assert.equal(scroll.__type__, 'cc.ScrollView');
-    assert.equal(scroll._vertical, true);
-    assert.equal(scroll._horizontal, false);
+    assert.equal(scroll.vertical, true);
+    assert.equal(scroll.horizontal, false);
     assert.equal(at(scroll._content.__id__), area);
     assert.ok(at(area!._parent.__id__)._components.some((ref: { __id__: number }) => at(ref.__id__).__type__ === 'cc.Mask'));
 

@@ -36,6 +36,11 @@ test('MainTabHost：焦点格交页面前取走并清空（单次消费）', () 
     const composition = readFileSync('assets/script/app/bootstrap/main/MainTabsComposition.ts', 'utf8');
     const showPage = composition.slice(composition.indexOf('private showPage('));
     const take = showPage.indexOf('const focus = this.host.focusCellId;');
+    const create = showPage.indexOf('new MainPageComposition(this.context, node, () => this.host.resolveFirstScreen(), this.host)');
+    assert.ok(create >= 0 && create < take, '构造地图时要能读到本次返回的章节');
+    const entry = read('bootstrap/main/MainPageComposition.ts');
+    assert.match(entry, /const battleReturnChapterId = this\.requestOwner\?\.focusCellId\?\.chapterId;/);
+    assert.match(entry, /new TerritoryEntry\(this\.context,[\s\S]*?}, battleReturnChapterId\)/);
     const clear = showPage.indexOf('this.host.focusCellId = null;');
     const push = showPage.indexOf('map.setFocusCell(focus.chapterId, focus.cellId)');
     const parentAt = showPage.indexOf('this.host.mountPage(node)');

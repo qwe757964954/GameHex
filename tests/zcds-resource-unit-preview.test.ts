@@ -801,6 +801,187 @@ test('割草机结束后刷新、地块动画和换层均不回显，复用后�
     } finally { installZCNeutralTestCatalog(); }
 });
 
+test('割草机移动中按拖拉机节奏缩放抖动：起步满幅、之后怠速，静止不抖', () => {
+    installZCNeutralTestCatalog([{ groupId: 1, id: 1, groupName: '割草机', resourceType: 8, weight: 1,
+        param: { damageRate: 1, speed: 2 } }]);
+    try {
+        const { load, cc, bar } = loadViews();
+        const util = load('./ZCGameViewUtil');
+        // ① 纯函数：静止 / 非法时间一律不抖（首帧、池化复位都靠这条）。
+        for (const elapsed of [0, -0.5, Number.NaN, Infinity]) {
+            assert.equal(util.zcMowerRumbleStretch(elapsed), 0, `elapsed=${elapsed} 不许抖`);
+        }
+        const period = 1 / util.ZC_MOWER_RUMBLE_HZ;
+        const quarter = period / 4;
+        const peak = util.zcMowerRumbleStretch(quarter);
+        const trough = util.zcMowerRumbleStretch(quarter + period / 2);
+        assert.ok(peak > 0.055, `起步四分之一周期应是满幅拉伸，实际 ${peak}`);
+        assert.ok(trough < -0.055, `过半周期应反向压扁，实际 ${trough}`);
+        // 0.8s 之后转怠速：幅度收到 45%，且 2s = 18 个整周期，四分之一相位仍是峰值。
+        const idle = util.ZC_MOWER_RUMBLE_STRETCH * util.ZC_MOWER_RUMBLE_SUSTAIN;
+        assert.ok(Math.abs(util.zcMowerRumbleStretch(quarter + 2) - idle) < 1e-9,
+            `怠速幅度应是满幅的 ${util.ZC_MOWER_RUMBLE_SUSTAIN}，实际 ${util.zcMowerRumbleStretch(quarter + 2)}`);
+        assert.ok(idle < peak * 0.6, '怠速必须明显小于起步那一拍');
+
+        // ② 视图：X 拉 / Y 压对称换，基准缩放本身不变（不是整体变大）。
+        const view = stubHexView(load, cc, bar);
+        const frames = new Map([['extension', { name: 'extension', originalSize: { width: 256, height: 256 } }]]);
+        view.setNeutralResourceFrames(frames);
+        view.renderMower(0, 0, true, 1, 0, 0);
+        const base = view.iconSprite.node.scale.y;
+        assert.ok(base > 0);
+        view.renderMower(0, 0, true, 1, 0, quarter);
+        const sx = view.iconSprite.node.scale.x;
+        const sy = view.iconSprite.node.scale.y;
+        assert.ok(Math.abs(sx - base * (1 + peak)) < 1e-9, `X 应拉长到 base×(1+d)，实际 ${sx} / 基准 ${base}`);
+        assert.ok(Math.abs(sy - base * (1 - peak)) < 1e-9, `Y 应压到 base×(1-d)，实际 ${sy} / 基准 ${base}`);
+        // 反向那一拍：镜像符号照旧跟方向，抖动不许把左向车翻成正向。
+        view.renderMower(0, 0, true, -1, 0, quarter + period / 2);
+        assert.ok(view.iconSprite.node.scale.x < 0, '负方向那趟仍要镜像');
+        assert.ok(view.iconSprite.node.scale.y > base, '反相那一拍改由 Y 拉长（X 压扁但幅度照乘）');
+        assert.ok(Math.abs(view.iconSprite.node.scale.x) < base);
+        // 停车（active=false）走默认 elapsed=0：必须回到基准，不能带着上一拍的拉伸留在场上。
+        view.renderMower(0, 0, false);
+        assert.ok(Math.abs(view.iconSprite.node.scale.y - base) < 1e-12, '停车后 Y 要回基准');
+        assert.ok(Math.abs(Math.abs(view.iconSprite.node.scale.x) - base) < 1e-12, '停车后 X 要回基准');
+    } finally { installZCNeutralTestCatalog(); }
+});
+
+test('割草机移动中两侧轮胎烟按 10fps 循环，停车/缺帧不出烟，位置补帧偏移，烟甩在车尾', () => {
+    installZCNeutralTestCatalog([{ groupId: 1, id: 1, groupName: '割草机', resourceType: 8, weight: 1,
+        param: { damageRate: 1, speed: 2 } }]);
+    try {
+        const { load, cc, bar } = loadViews();
+        const util = load('./ZCGameViewUtil');
+        // ① 帧序：8 帧 @10fps ⇒ 0.8s 一圈，帧 7 接帧 0；非法时间停在首帧。
+        assert.equal(util.zcMowerSmokeFrameIndex(0), 0);
+        assert.equal(util.zcMowerSmokeFrameIndex(0.099), 0);
+        assert.equal(util.zcMowerSmokeFrameIndex(0.1), 1);
+        assert.equal(util.zcMowerSmokeFrameIndex(0.79), 7);
+        assert.equal(util.zcMowerSmokeFrameIndex(0.8), 0, '0.8s 要无缝回到首帧');
+        assert.equal(util.zcMowerSmokeFrameIndex(-1), 0);
+        assert.equal(util.zcMowerSmokeFrameIndex(Number.NaN), 0);
+        assert.equal(util.zcMowerSmokeFrameIndex(0.5, 0), 0, '空帧表不许算出索引');
+
+        // ② 烟的角度：帧按「车头朝下」烘焙（烟团在画布上半）⇒ 旋转＝前进角 +90°，
+        //    朝下 0°、朝上 ±180°、朝右 90°、朝左 −90°；镜像父级下再乘 flip 把角翻回来。
+        assert.equal(util.zcMowerSmokeAngle(0, -1, 1), 0, '向下走 = 帧原样');
+        assert.equal(Math.abs(util.zcMowerSmokeAngle(0, 1, 1)), 180, '向上走要把烟转到车尾（下方）');
+        assert.equal(util.zcMowerSmokeAngle(1, 0, 1), 90, '向右走烟在左');
+        assert.equal(util.zcMowerSmokeAngle(-1, 0, 1), -90, '向左走烟在右');
+        assert.equal(util.zcMowerSmokeAngle(-1, 0, -1), 90, '车图被镜像（flip=-1）时本地角要取反');
+        assert.equal(util.zcMowerSmokeAngle(-1, 1, -1), 135, '左上行走：本地 135° ⇒ 世界 −45°（右下）');
+        assert.equal(util.zcMowerSmokeAngle(0, 0, 1), 0, '静止不摆烟');
+
+        // ③ 视图：烟挂在车图节点下、补 −frame.offset（画布中心 vs 裁切中心）。
+        const view = stubHexView(load, cc, bar);
+        const carFrame = { name: 'extension', originalSize: { width: 128, height: 128 }, offset: { x: -0.5, y: -3.5 } };
+        view.setNeutralResourceFrames(new Map([['extension', carFrame], ['extension_down', carFrame]]));
+        const smoke = Array.from({ length: 8 }, (_, index) => ({ name: `fx_smokeWheel_${index}` }));
+        view.setMowerSmokeFrames(smoke);
+        view.renderMower(0, 0, true, 1, 0, 0);
+        const node = view.mowerSmokeNode;
+        assert.ok(node, '有帧时应建出烟节点');
+        assert.equal(node.parent, view.iconSprite.node, '烟必须挂在车图节点下（继承落点/镜像/抖动）');
+        assert.equal(node.active, true);
+        assert.ok(Math.abs(node.position.x - 0.5) < 1e-9 && Math.abs(node.position.y - 3.5) < 1e-9,
+            `落点应是 −offset，实际 (${node.position.x}, ${node.position.y})`);
+        assert.equal(node.rotation.z, 90, '向右走时烟转到车尾（左）');
+        assert.equal(view.mowerSmokeSprite.spriteFrame, smoke[0]);
+        view.renderMower(0, 0, true, 1, 0, 0.1);
+        assert.equal(view.mowerSmokeSprite.spriteFrame, smoke[1], '0.1s 进第 2 帧');
+        view.renderMower(0, 0, true, 1, 0, 0.8);
+        assert.equal(view.mowerSmokeSprite.spriteFrame, smoke[0], '0.8s 整圈回到首帧');
+        // 掉头：烟要跟着翻到另一侧（每帧全量写，不许留上一趟的角度）。
+        // 左行时车图被镜像（flip = −1）⇒ 本地角与「未镜像的 −90°」差一个符号，世界角仍是车尾。
+        view.renderMower(0, 0, true, -1, 0, 0.8);
+        assert.equal(node.rotation.z, 90, '向左走时烟转到车尾（右）');
+        view.renderMower(0, 0, true, 0, -1, 0.8);
+        assert.equal(node.rotation.z, 0, '向下走回到帧原样');
+        view.renderMower(0, 0, false);
+        assert.equal(node.active, false, '停车（走完线）不显示烟');
+        // ④ 帧序列没注入：推车照常走，绝不建节点、不抛错。
+        const bare = stubHexView(load, cc, bar);
+        bare.setNeutralResourceFrames(new Map([['extension', carFrame]]));
+        bare.renderMower(0, 0, true, 1, 0, 0.2);
+        assert.equal(bare.mowerSmokeNode, null);
+    } finally { installZCNeutralTestCatalog(); }
+});
+
+test('原地割草机间歇播抖动 + 浓烟：3s 播 12s 冷却，冷却回基准，开动让位', () => {
+    installZCNeutralTestCatalog([{ groupId: 1, id: 1, groupName: '割草机', resourceType: 8, weight: 1,
+        param: { damageRate: 1, speed: 2 } }]);
+    try {
+        const { load, cc, bar } = loadViews();
+        const util = load('./ZCGameViewUtil');
+        // ① 纯函数：15s 周期，前 3s 返回本次已过秒数，后 12s / 非法值 -1。
+        assert.equal(util.ZC_MOWER_IDLE_PLAY_SECONDS, 3);
+        assert.equal(util.ZC_MOWER_IDLE_COOLDOWN_SECONDS, 12);
+        assert.equal(util.ZC_MOWER_IDLE_PERIOD_SECONDS, 15);
+        assert.equal(util.zcMowerIdlePlayElapsed(0), 0);
+        assert.ok(Math.abs(util.zcMowerIdlePlayElapsed(2.99) - 2.99) < 1e-9);
+        assert.equal(util.zcMowerIdlePlayElapsed(3), -1, '3s 整进冷却');
+        assert.equal(util.zcMowerIdlePlayElapsed(14.99), -1);
+        assert.equal(util.zcMowerIdlePlayElapsed(15), 0, '15s 回到下一个周期起播');
+        assert.ok(Math.abs(util.zcMowerIdlePlayElapsed(17.25) - 2.25) < 1e-9);
+        for (const bad of [-1, Number.NaN, Infinity]) assert.equal(util.zcMowerIdlePlayElapsed(bad), -1);
+
+        // ② 视图：静态 extension（未开动）才登记原地动画；冷却期回基准且藏烟。
+        const view = stubHexView(load, cc, bar);
+        const carFrame = { name: 'extension', originalSize: { width: 128, height: 128 }, offset: { x: -0.5, y: -3.5 } };
+        view.setNeutralResourceFrames(new Map([['extension', carFrame]]));
+        const smoke = Array.from({ length: 8 }, (_, index) => ({ name: `fx_smokeWheel_${index}` }));
+        view.setMowerSmokeFrames(smoke);
+        const p = { state: resourceHexState(1, { neutralFeature: { claimed: false } }),
+            canDevelop: false, playerGold: 0, cooldown: null, now: 0 };
+        view.render(p);
+        assert.equal(view.hasIdleMower(), true, '未开动的割草机要登记原地间歇动画');
+        const base = view.iconSprite.node.scale.y;
+        assert.ok(base > 0);
+        assert.ok(view.iconSprite.node.scale.x < 0, '静态割草机朝左下（镜像）');
+        // 起播那一拍 stretch=0，姿态与基准一致、烟显示首帧。
+        assert.equal(view.renderMowerIdle(0), true);
+        assert.ok(Math.abs(view.iconSprite.node.scale.y - base) < 1e-12);
+        assert.ok(Math.abs(view.iconSprite.node.scale.x + base) < 1e-12);
+        const node = view.mowerSmokeNode;
+        assert.ok(node && node.active, '播放窗口内要有烟');
+        assert.equal(view.mowerSmokeSprite.spriteFrame, smoke[0]);
+        assert.ok(Math.abs(node.position.x - 0.5) < 1e-9 && Math.abs(node.position.y - 3.5) < 1e-9, '烟按画布中心补 −offset');
+        assert.equal(node.rotation.z, 0, '原地不转向：烟保持帧原样（画布上半 = 车顶上方）');
+        // 抖动缩放一拉一压（X 拉长 / Y 压扁，镜像符号不变）；烟 10fps 逐帧。
+        const quarter = 1 / (util.ZC_MOWER_RUMBLE_HZ * 4);
+        view.renderMowerIdle(quarter);
+        const peak = util.zcMowerRumbleStretch(quarter);
+        assert.ok(Math.abs(view.iconSprite.node.scale.x + base * (1 + peak)) < 1e-9);
+        assert.ok(Math.abs(view.iconSprite.node.scale.y - base * (1 - peak)) < 1e-9);
+        assert.equal(view.mowerSmokeSprite.spriteFrame, smoke[0], 'quarter<0.1s 仍首帧');
+        view.renderMowerIdle(0.1);
+        assert.equal(view.mowerSmokeSprite.spriteFrame, smoke[1], '0.1s 进第 2 帧');
+        // 3s 整进冷却：拉伸复位、烟收起；15s 重新开播。
+        view.renderMowerIdle(3);
+        assert.ok(Math.abs(view.iconSprite.node.scale.x + base) < 1e-12 && Math.abs(view.iconSprite.node.scale.y - base) < 1e-12);
+        assert.equal(node.active, false, '冷却期不出烟');
+        assert.equal(view.renderMowerIdle(15.25), true, '冷却仍是这台原地割草机');
+        assert.equal(node.active, true);
+        assert.equal(view.mowerSmokeSprite.spriteFrame, smoke[2], '15s 起播后 0.25s 是烟序列第 3 帧');
+        // ③ 开动（renderMower 接管）后原地登记让位；换走资源格同理。
+        view.renderMower(0, 0, true, 1, 0, 0);
+        assert.equal(view.hasIdleMower(), false, '开动后不再走原地间歇动画');
+        assert.equal(view.renderMowerIdle(0), false);
+        view.render({ ...p, state: resourceHexState(null) });
+        assert.equal(view.hasIdleMower(), false);
+        // ④ 没有烟帧也要抖（资源图 / 烟帧未注入时不能整段失效）。
+        const bare = stubHexView(load, cc, bar);
+        bare.setNeutralResourceFrames(new Map([['extension', carFrame]]));
+        bare.render(p);
+        assert.equal(bare.hasIdleMower(), true);
+        const bareBase = bare.iconSprite.node.scale.y;
+        assert.equal(bare.renderMowerIdle(quarter), true);
+        assert.ok(Math.abs(bare.iconSprite.node.scale.y - bareBase * (1 - util.zcMowerRumbleStretch(quarter))) < 1e-9);
+        assert.equal(bare.mowerSmokeNode, null, '没烟帧不建烟节点');
+    } finally { installZCNeutralTestCatalog(); }
+});
+
 test('传送圆环按批次扣除、冷却恢复；割草机时间轴与坐标幂等', () => {
     installZCNeutralTestCatalog([{ groupId: 1, id: 1, groupName: '传送', resourceType: 9, weight: 1,
         param: { range: 6, uses: 3, cooldownSeconds: 10 } }]);

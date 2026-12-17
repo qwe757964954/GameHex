@@ -133,14 +133,14 @@ export interface ZCEffectSpec {
 
 export function zcEffectSpecOf(key: string): ZCEffectSpec | null;
 export function zcEffectSpecsForBehavior(behaviorKey: string, unitId?: string): readonly ZCEffectSpec[];
-export function zcAllEffectPaths(): readonly string[];
+// 2026-12-17：zcAllEffectPaths() 零生产引用，已随过期清理移除
 ```
 
 改造后：
 
 - `ZCCombatEffectScale / Placement / Tint / Flight`、`ZCMissileTrail`、`ZCBeamEffect` 的 13 张表合并为目录条目字段，函数签名不变、内部改成查目录。
 - `ZCVisualResourcePlan` 的 13 段 `xxxUnits` 变成一次遍历：按 `skillPlans` 的 `behaviorKey` 取 `zcEffectSpecsForBehavior`，路径自动进集合。
-- `ZCGameResourcePlan` 的 6 组手工 `paths.add` 删除，改由 `zcAllEffectPaths()` 枚举；与表扫描结果做并集去重。
+- `ZCGameResourcePlan` 的原 6 组手工 `paths.add` 删除，改由 `ZCVisualResourcePlan` / `ZCGameResourcePlan` 的目录化枚举维护；原方案的 `zcAllEffectPaths()` 因零生产引用已于 2026-12-17 移除。
 
 **收益**
 
@@ -322,8 +322,8 @@ view/
 >
 > - **目录**：`model/ZCEffectCatalog.ts` 现有 `ZC_EFFECT_PATHS`（28 条路径）、`ZC_EFFECT_BEHAVIOR_KEYS` / `ZC_EFFECT_BEHAVIOR_SPECS`（17 组行为规格与 `warmup` 标记）、`ZC_EFFECT_TRAIL_SPECS`、`ZC_EFFECT_BEAM_SPECS`、`ZC_HIT_FX_SURFACE_LIFT_Y`；`model/ZCEffectTuning.ts` 集中时长、缩放、状态 id 前缀、命中锚点与通用兜底值。
 > - **第 5 步**：`ZCVisualResourcePlan` 删除 13 段 `*Units` 集合，按 `behaviorKey` 从目录取路径；保留普攻 / 强化 / 副轨字段直收与 `required` 过滤。实战清单 17 条逐条、逐序不变。
-> - **第 6 步**：`ZCGameResourcePlan` 删除 6 组手工 `paths.add` 与全部 `ZC*Fx` import，改 `zcWarmupEffectPaths()` + `ZC_BATTLE_FX_PATHS` 目录前缀；预热清单 29 条逐条、逐序不变。这里刻意不用 `zcAllEffectPaths()`：全量目录会把闪现 / 光环 / 落雷 / 陷阱等按需资源塞进首包，改变加载集合。
-> - **第 7 步**：14 个 `ZC*Fx` 模块降为 facade（导出签名不变，内部查目录）；删除无生产引用的 `ZCWindBoltFx`；`ZCMissileTrail` / `ZCBeamEffect` 的拖尾 / 光束数值表迁入目录，视图只保留几何函数；`ZCBeamEffect` 的 `30845` 超长 / 加粗规则改由目录数据提供。
+> - **第 6 步**：`ZCGameResourcePlan` 删除 6 组手工 `paths.add` 与全部 `ZC*Fx` import，改 `zcWarmupEffectPaths()` + `ZC_BATTLE_FX_PATHS` 目录前缀；预热清单 29 条逐条、逐序不变。这里刻意不用 `zcAllEffectPaths()`（该函数已于 2026-12-17 随零引用清理移除）：全量目录会把闪现 / 光环 / 落雷 / 陷阱等按需资源塞进首包，改变加载集合。
+> - **第 7 步**：14 个 `ZC*Fx` 模块降为 facade（导出签名不变，内部查目录）；删除无生产引用的 `ZCWindBoltFx`；`ZCMissileTrail` / `ZCBeamEffect` 的拖尾 / 光束数值表迁入目录，视图只保留几何函数；`ZCBeamEffect` 的 `30845` 超长 / 加粗规则改由目录数据提供。2026-12-17 过期清理进一步删除确认零引用的 `ZCStormFx.ts` 等模块及其余零引用导出，其余在用的 facade 保持现状。
 > - **第 8 步**：新增 `tests/zcds-effect-path-parity.test.ts`（9 条）锁定路径字面量、预热 29 条、行为组 17 条、拖尾 / 光束数值与「Fx facade 不再写路径字面量」守卫。`buildZCBattleWarmupPaths([],[],[])` 与 `tmp/capture-zc-visual-plan.ts` 的实战 / 预热输出逐条一致（17 / 29）。`npm run check:zcds` 21 errors / 3 files，与改造前基线一致、无新增；全量 `npm test` 6740 条 / 143 失败，较 P1 1～4 的 6726 / 146 失败集合无新增，迁移后的风弹与资源清单用例转绿；`npm run verify:hygiene` 通过（8 个白名单文件）。
 > - **保留的局部单一真源**：`ZCGameLoader` 的 `image/buildings` / `image/buildings/walls` / `image/artifact` / shader URL / 自选主城权重仍是该文件顶部的一次性声明（不是散落重复），本轮未纳入特效目录；各 UI 页面 `static prefabPath` 仍是页面自声明。后续若这些也要热调，按同一模式抽到资源/主题目录。
 

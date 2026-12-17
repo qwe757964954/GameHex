@@ -135,10 +135,6 @@ export class HttpRequest {
         http.responseType = retType;
 
         //timeout有兼容性问题，交给父级类定时终止比较好
-        // let timeout = this.GetTimeout()
-        // if(timeout!=null){
-        //     http.timeout = timeout
-        // }
 
         http.send(data);
     }
@@ -193,7 +189,6 @@ export class HttpRequest {
     protected clear() {
         let xhr = this._http;
         if (!xhr) { return }
-        // let defCallback = HttpRequest.defCallback;
         let defCallback = function () { };
         xhr.onerror = defCallback;
         xhr.onabort = defCallback;

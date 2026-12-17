@@ -1,4 +1,3 @@
-/** 与具体运行环境无关的网络请求。业务层只依赖此端口。 */
 export interface NetworkRequest {
     readonly url: string;
     readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

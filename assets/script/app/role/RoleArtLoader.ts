@@ -1,5 +1,5 @@
 import type { SpriteFrame } from 'cc';
-import { createRoutedSpriteFrameCache } from '../common/SpriteFrameCache';
+import { createSessionSpriteFrameCache } from '../common/SpriteFrameCache';
 import { spriteFramePathOf } from '../ArtPaths';
 import { loadItemIconArt } from '../itemdetail/ItemDetailArtLoader';
 import { gemDetailHeaderKey, roleArtRelPath } from './RoleArt';
@@ -11,7 +11,7 @@ export function roleFramePathOf(key: string): string {
     return path ? spriteFramePathOf(path) : '';
 }
 
-const cache = createRoutedSpriteFrameCache('RoleArt');
+const cache = createSessionSpriteFrameCache('RoleArt');
 
 export function loadRoleArt(key: string): Promise<SpriteFrame | null> {
     const path = roleFramePathOf(key);
@@ -52,7 +52,7 @@ const BAG_ICON_ROOTS: Readonly<Record<RoleBagArtKind, string>> = {
     militia: 'icons/militia',
 };
 
-const bagIconCache = createRoutedSpriteFrameCache('RoleBagArt');
+const bagIconCache = createSessionSpriteFrameCache('RoleBagArt');
 
 /** 背包图标按 kind 分目录，不经过头像包名解析。 */
 export function loadRoleBagIconSprite(

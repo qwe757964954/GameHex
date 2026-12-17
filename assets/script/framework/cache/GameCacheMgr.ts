@@ -14,15 +14,6 @@ const CacheOperaterType = {
 export class GameCacheMgr extends ScriptObject {
     static __cname: string = "GameCacheMgr";
 
-    // static instance: GameCacheMgr = new GameCacheMgr();
-
-    // private static _instance: GameCacheMgr;
-    // static get instance(): GameCacheMgr {
-    //     if (!GameCacheMgr._instance) {
-    //         GameCacheMgr._instance = new GameCacheMgr;
-    //     }
-    //     return GameCacheMgr._instance;
-    // }
 
     /**
      * 协议的描述文件(协议字段名字,字段类型,字段位置)
@@ -237,7 +228,6 @@ export class GameCacheMgr extends ScriptObject {
         if (cache != null) {
             return cache.cacheDict.values;
         }
-        // return null;
         return GameCacheMgr.null_list;
     }
 
@@ -305,34 +295,15 @@ export class GameCacheMgr extends ScriptObject {
         return GameCacheMgr.protoCacheMessage[name];
     }
 
-    //缓存操作列表
-    // message CmdCacheOperaterList{
-    // 	required CacheEnum cacheEnum = 1;//缓存名称
-    // 	repeated CmdCacheOperater tlCmdCacheOperater = 2;//缓存操作
-    // }
     /**处理收到的数据 */
     handleCmdCache(cmdCache: CmdCache) {
         let gameCache = this.getCache(cmdCache.cacheName);
 
-        /**订阅缓存,只有订阅过才保存缓存 */
-        // if (rspMsgName == "CmdCacheSubRspMsg") {
-        //     gameCache.isReq = true
-        // } else if (!gameCache.isReq && this.isCacheSubEnumById(cacheEnum)) {
-        //     return
-        // }
 
         this.handleCache(gameCache, cmdCache);
     }
 
-    /**处理收到的数据 */
-    /*
-    handleCmdCache(cacheName: string, cmdCacheOperater: any) {
-        let cache = this.getCache(cacheName);
-        this.handleCmdCacheOperater(cache, cmdCacheOperater);
-    }
-    */
 
-    // private static readonly enterMsgName = "CmdPlayerEnterReqMsg"
 
     /**处理收到的数据 */
     private handleCache(gameCache: GameCache, cmdCache: CmdCache) {
@@ -340,7 +311,6 @@ export class GameCacheMgr extends ScriptObject {
         let type: number = cmdCache.type;
         let data = cmdCache.data
         let isOK = true;
-//        console.log("handleCache", cmdCache.cacheName, type)
         if (type == CacheOperaterType.CacheOperaterType_Update) {
             for (let item of data) {
                 gameCache.updateByUint8Array(item);
@@ -368,21 +338,7 @@ export class GameCacheMgr extends ScriptObject {
         }
     }
 
-    /*
-    async getSubCache(cacheSubEnum: CacheSubEnum, isGet: boolean = false): Promise<GameCache> {
-        let cacheName = ProtoCoder.getCacheSubName(cacheSubEnum)
-        let gameCache = this.getCache(cacheName)
-        if (!gameCache.isReq || isGet) {
-            await Game.AppNetwork.send("CmdCacheSubReqMsg", { tlCacheSubEnum: [cacheSubEnum] }, (rsp: any) => {
-                gameCache = this.getCache(cacheName)
-                gameCache.cacheSubEnum = cacheSubEnum
-            }, null, this)
-        }
-        return gameCache
-    }
-    */
 
-    // CacheSubEnum
     getTheSubCache(cacheSubEnum: any): GameCache {
         let proto = ProtoMgr.get().protoCoder
         let cacheName: any = proto.getCacheSubName(cacheSubEnum)

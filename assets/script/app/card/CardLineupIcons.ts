@@ -1,5 +1,5 @@
 import type { SpriteFrame } from 'cc';
-import { createRoutedSpriteFrameCache } from '../common/SpriteFrameCache';
+import { createSessionSpriteFrameCache } from '../common/SpriteFrameCache';
 import {
     CARD_DETAIL_ART_ROOT,
     CARD_HEAD_ART_ROOT,
@@ -8,7 +8,7 @@ import {
 } from '../ArtPaths';
 
 /** 卡牌图标归会话缓存；资源目录由本模块负责。 */
-const artCache = createRoutedSpriteFrameCache('ArtIcons');
+const artCache = createSessionSpriteFrameCache('ArtIcons');
 
 export function loadArt(name: string, root: string): Promise<SpriteFrame | null> {
     return artCache.loadNamed(name, root);

@@ -251,3 +251,79 @@ test('接线：单位条与地块条都走同一个白条类，且不许退回 t
     assert.ok(!/(const|let)\s+\w*(TRAIL|DAMAGE)\w*SECONDS\s*=/.test(trailSource),
         '别在实现里另写一份时长');
 });
+
+// ============================================================
+// 四、首领大血条：同一套白条 + 首领单位不叠小血条
+// ============================================================
+
+test('首领大血条扣血：同一套白条贴着红色填充右缘起步，0.13s 内收没（逐帧 advance）', () => {
+    const { load, FakeNode, cc } = loadViews();
+    const { ZCHudBossPanel } = load('./ZCHudBossPanel');
+    const barNode = new FakeNode('Bar');
+    const fillNode = new FakeNode('Fill');
+    fillNode.setParent(barNode);
+    const boss = new ZCHudBossPanel();
+    const hpFill = { fillRange: 1, node: fillNode };
+    const hpLabel = { string: '' };
+    Object.assign(boss, {
+        hpFill, hpLabel,
+        waveLabel: { string: '', fontSize: 0, lineHeight: 0, outlineWidth: 0 },
+        nameLabel: { string: '', node: new FakeNode('BossName') },
+        portraitIcon: { node: new FakeNode('Portrait'), spriteFrame: null },
+        barVisible: true,
+    });
+    const progress = (hp: number, maxHp: number) => ({
+        totalWaves: 8, spawnedWaves: 1, currentWaveId: 1, nextWaveId: 2,
+        secondsUntilNextWave: 1, aliveEnemies: 1, currentWaveHp: hp, currentWaveMaxHp: maxHp,
+        currentWaveHpRate: 1, currentWaveCardId: '68010', currentWaveIsBoss: true,
+    });
+
+    // 满血静置：不建白条画布（Bar 下只有 prefab 的 Fill）。
+    boss.render(progress(100, 100), '怪', null);
+    assert.equal(barNode.children.length, 1, '没掉血不建白条');
+    assert.equal(hpLabel.string, '100/100');
+
+    // 挨一下 100 → 60：白条盖住扣掉的 40%，左缘钉在红色填充当前右缘。
+    boss.render(progress(60, 100), '怪', null);
+    assert.equal(hpLabel.string, '60/100');
+    const trailNode = barNode.children.find((child: any) => child.name === 'ZCDamageTrail');
+    assert.ok(trailNode, '掉血后挂白条画布');
+    assert.equal(barNode.children[0], trailNode, '白条垫在 Bar 的第一个子节点（Fill / HpText 下面）');
+    assert.equal(trailNode.active, true);
+    const rectOf = () => trailNode.getComponent(cc.Graphics).commands.filter((command: any) => command.kind === 'rect').at(-1);
+    const rect = rectOf();
+    assert.ok(Math.abs(rect.width - 363 * 0.4) < 1e-6, `刚掉血白条是满宽（实际 ${rect.width}）`);
+    assert.ok(Math.abs(rect.x - (-363 / 2 + 363 * 0.6)) < 1e-6, '左缘齐着红色填充当前右缘');
+    assert.equal(rect.height, 21, '白条高度 = Bar/Fill 21 高');
+    const fillColor = trailNode.getComponent(cc.Graphics).fillColor;
+    assert.ok(fillColor.r === 255 && fillColor.g === 255 && fillColor.b === 255, '纯白');
+
+    // 每帧 advance：半程宽度减半（smoothstep(0.5)=0.5），左缘不动、右缘往左收。
+    boss.advance(0.065);
+    const half = rectOf();
+    assert.ok(Math.abs(half.width - 363 * 0.2) < 1e-6, `半程剩一半（实际 ${half.width}）`);
+    assert.ok(Math.abs(half.x - rect.x) < 1e-6, '左缘不动，只有右缘在动');
+
+    // 0.13s 到点：画布关掉、路径清空。
+    boss.advance(0.065);
+    assert.equal(trailNode.active, false, '0.13s 后收干净');
+    assert.equal(trailNode.getComponent(cc.Graphics).commands.length, 0, '收手要 clear');
+
+    // 收起血条组要复位白条；再亮起不带着上一波残影。
+    boss.render(progress(50, 100), '怪', null);
+    assert.equal(trailNode.active, true);
+    boss.setBossBarVisible(false);
+    assert.equal(trailNode.active, false, '非 BOSS / 隐藏时复位白条');
+});
+
+test('首领单位（defenceBoss）头顶不叠小血条：受伤也不亮条、不建白条', () => {
+    const { view, healthBar } = unitWatch();
+    const unit = { hp: 100, maxHp: 100, battleState: 'idle', defenceBoss: true };
+    const definition = { hero: false };
+    view.render({ unit, definition, x: 0, y: 0, now: 0 });
+    assert.equal(healthBar.node.active, false, '首领单位隐藏单位小血条（由 HUD 首领大血条显示）');
+    unit.hp = 50;
+    view.render({ unit, definition, x: 0, y: 0, now: 0.2 });
+    assert.equal(healthBar.node.active, false, '受伤也不亮小血条');
+    assert.equal(trailOf(healthBar), null, '不建白条画布');
+});

@@ -8,13 +8,8 @@ import { mainTaskRepository, type IMainTaskRepository, type IMainTaskSnapshot } 
 
 const { ccclass, property } = _decorator;
 
-/**
- * 主线任务详情弹窗：onOpen 自己读快照（入口的快照可能已过期）。
- * 奖励槽由 RewardList 的 cc.Layout 排布。
- */
 @ccclass('MainTaskDetailPage')
 export class MainTaskDetailPage extends PopupBase {
-    /** 弹窗 prefab 路径；大小写须与磁盘一致（热更 zip 内路径大小写敏感）。 */
     static prefabPath = 'ui/MainTask/MainTaskDetail';
 
     @property({ type: Node, tooltip: 'CloseBtn：关闭按钮（点它收起，挂 cc.Button）' })
@@ -29,12 +24,9 @@ export class MainTaskDetailPage extends PopupBase {
     @property({ type: Node, tooltip: 'BtnGo：「前往」按钮' })
     btnGo: Node = null!;
 
-    /** 数据端口；测试可替换。 */
     private repo: IMainTaskRepository = mainTaskRepository;
-    /** 当前快照。 */
     private snapshot: IMainTaskSnapshot | null = null;
     private rewardSlots: RewardItemView[] = [];
-    /** 每次取数递增，用来丢弃过期的异步结果。 */
     private loadRevision = 0;
 
     protected onInit(): void {
@@ -48,28 +40,23 @@ export class MainTaskDetailPage extends PopupBase {
     };
 
     protected async onOpen(): Promise<void> {
-        // 引导 8-1「点开主线任务」：面板一开即算完成，步表里写 pageOpened:task。
         reportGuideComplete('pageOpened', 'task');
         this.snapshot = null;
         await this.reload();
     }
 
     protected onClose(_reason: PopupCloseReason): void {
-        // 关闭由 alive 覆盖，这里不递增 revision。
         this.snapshot = null;
     }
 
-    /** 供测试注入替身 Repository。 */
     setRepository(repository: IMainTaskRepository): void {
         this.repo = repository;
     }
 
-    /** 弹窗还活着吗：关闭 / 淡出 / 销毁时机不同，三个标志都要判；先判 isValid 再摸 node（销毁后 `_node` 为 null）。 */
     private get alive(): boolean {
         return this.isPopupOpen && this.isValid && this.node.isValid;
     }
 
-    /** 重跑一遍「取数 → 铺界面」。 */
     async refresh(): Promise<void> {
         await this.reload();
     }
@@ -90,11 +77,9 @@ export class MainTaskDetailPage extends PopupBase {
     }
 
     private presentTitle(snapshot: IMainTaskSnapshot): void {
-        // 无条件写：同一实例会被不同任务复用，条件式赋值会留下上一条的标题。
         this.taskTitle.string = snapshot.configured ? snapshot.detailTitle : '';
     }
 
-    /** 奖励格：预置 8 槽，按奖励数量切显隐；几何由 RewardList 的 cc.Layout 负责，超过 4 个会溢出底板。 */
     private presentRewards(snapshot: IMainTaskSnapshot): void {
         const slots = this.rewardSlots;
         const count = Math.min(snapshot.rewards.length, slots.length);
@@ -102,7 +87,6 @@ export class MainTaskDetailPage extends PopupBase {
         for (let index = 0; index < slots.length; index += 1) {
             const slot = slots[index];
             if (index >= count) {
-                // 多余槽位一律藏掉。
                 slot.node.active = false;
                 continue;
             }

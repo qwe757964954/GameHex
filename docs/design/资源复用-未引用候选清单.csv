@@ -1,0 +1,13 @@
+﻿path,bundle,bytes,audit_note
+resources/image/zdbg1.jpg,resources,596485,保留：地图编辑器默认底图，map-editor-server.test.ts 断言存在
+resources/image/territory/buildings/territory_monsterBoxOpen_L2.png,resources,44014,保留：territory-monster-box-art.test.ts 八张规格图契约
+resources/image/territory/buildings/territory_monsterBoxOpen_L4.png,resources,40604,保留：territory-monster-box-art.test.ts 八张规格图契约
+resources/image/territory/buildings/territory_monsterBoxOpen_L3.png,resources,40473,保留：territory-monster-box-art.test.ts 八张规格图契约
+resources/image/territory/buildings/territory_monsterBoxOpen_L1.png,resources,40191,保留：territory-monster-box-art.test.ts 八张规格图契约
+bundles/battle/units/effects/出生特效/atlas/出生特效_spawn_25.png,bundles/battle,4375,保留：出生/受击/死亡特效整目录帧数契约（zcds-spawn-fx / zcds-hit-fx 断言目录帧数与逐帧顺序）
+bundles/main-pages/image/sevenDay/sd_row_title_bg.png,bundles/main-pages,4199,保留：seven-day.test.ts required 美术清单校验
+bundles/battle/units/effects/受击特效/中毒受击/408_5.png,bundles/battle,3187,保留：出生/受击/死亡特效整目录帧数契约（zcds-spawn-fx / zcds-hit-fx 断言目录帧数与逐帧顺序）
+bundles/battle/units/effects/受击特效/坦克受击/406_8.png,bundles/battle,2716,保留：出生/受击/死亡特效整目录帧数契约（zcds-spawn-fx / zcds-hit-fx 断言目录帧数与逐帧顺序）
+bundles/battle/units/effects/受击特效/法师受击/306_14.png,bundles/battle,2505,保留：出生/受击/死亡特效整目录帧数契约（zcds-spawn-fx / zcds-hit-fx 断言目录帧数与逐帧顺序）
+bundles/battle/units/effects/受击特效/战士受击/vfx_bullet_cloud_01-hit_8.png,bundles/battle,1538,保留：出生/受击/死亡特效整目录帧数契约（zcds-spawn-fx / zcds-hit-fx 断言目录帧数与逐帧顺序）
+bundles/battle/units/effects/受击特效/射手受击/405_8.png,bundles/battle,356,保留：出生/受击/死亡特效整目录帧数契约（zcds-spawn-fx / zcds-hit-fx 断言目录帧数与逐帧顺序）

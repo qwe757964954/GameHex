@@ -56,5 +56,5 @@ test('宝箱左箭头使用独立 96×180 点击区域，箭头图案保持原�
     assert.match(chestBar, /hitArea\.addComponent\(UITransform\)/);
     assert.match(chestBar, /hitArea\.addComponent\(Button\)/);
     assert.match(chestBar, /hitArea\.setPosition\(this\.prevButton\.position\)/);
-    assert.match(chestBar, /hitArea\.on\(Node\.EventType\.TOUCH_END, this\.onPrev, this\)/);
+    assert.match(chestBar, /hitArea\.on\(Button\.EventType\.CLICK, this\.onPrev, this\)/);
 });

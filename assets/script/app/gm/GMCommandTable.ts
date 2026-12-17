@@ -1,6 +1,7 @@
 import { game, profiler } from 'cc';
 import { GameRoute } from '../../core/runtime/GameRoute';
 import { EventMgr } from '../../framework/event/EventMgr';
+import { FW } from '../../framework/FW';
 import { Log } from '../../framework/log/Log';
 import { ProcedureManager } from '../../framework/procedure/ProcedureManager';
 import { HERO_OBTAIN_DEMO_USER_DATA } from '../card/HeroObtainData';
@@ -231,7 +232,10 @@ export class GMCommandTable {
         const status = await GameNet.sendRequest(() => new RequestSystemGm(
             { cmd: trimmed },
             GMCommandTable,
-            () => GMCommandTable.tip('GM指令发送成功'),
+            (rsp: CmdSystemGmRspMsg) => {
+                GMCommandTable.tip('GM指令发送成功');
+                if (rsp?.tlCmdGoods?.length) FW.ShowReward(rsp.tlCmdGoods);
+            },
             () => GMCommandTable.tip('GM指令发送失败'),
         ), { tag: 'GM' });
         if (status === NetRequestStatus.Offline) {

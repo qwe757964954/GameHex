@@ -654,15 +654,15 @@ test('技能链按真实解锁状态切换标签、锁和角标，重复渲染�
     assert.equal(slot.namePlate.node.active, false);
     assert.equal(slot.badgeSprite.node.active, false);
     assert.equal(slot.interactable, false);
-    page.renderHexSlot(slot, { unlocked: true, empty: false, unlockLevel: 3, name: '灵巧投掷' }, 0);
+    page.renderHexSlot(slot, { unlocked: true, empty: false, unlockLevel: 3, tier: 2, name: '灵巧投掷' }, 0);
     assert.equal(slot.nameLabel.string, '灵巧投掷');
     assert.equal(slot.nameTransform.width, 64);
     assert.equal(slot.lockRoot.active, false);
     assert.equal(slot.namePlate.node.active, true);
     assert.equal(slot.badgeSprite.node.active, true);
-    assert.equal(slot.badgeLabel.string, '3');
+    assert.equal(slot.badgeLabel.string, '2', '角标是技能阶数（tier），不是解锁等级 3');
     assert.equal(slot.interactable, true);
-    page.renderHexSlot(slot, { unlocked: false, empty: false, unlockLevel: 6, name: '铁质飞镖' }, 1);
+    page.renderHexSlot(slot, { unlocked: false, empty: false, unlockLevel: 6, tier: 0, name: '铁质飞镖' }, 1);
     assert.equal(slot.nameLabel.string, '6级解锁');
     assert.equal(slot.nameTransform.width, 114);
     assert.equal(slot.skillArt.node.active, true);
@@ -670,13 +670,14 @@ test('技能链按真实解锁状态切换标签、锁和角标，重复渲染�
     assert.equal(slot.namePlate.node.active, false);
     assert.equal(slot.badgeSprite.node.active, false);
     assert.equal(slot.badgeLabel.string, '');
-    page.renderHexSlot(slot, { unlocked: true, empty: false, unlockLevel: 0, name: '克制' }, 1);
+    page.renderHexSlot(slot, { unlocked: true, empty: false, unlockLevel: 0, tier: 1, name: '克制' }, 1);
     assert.equal(slot.nameLabel.string, '克制');
     assert.equal(slot.nameTransform.width, 60);
     assert.equal(slot.lockRoot.active, false);
     assert.equal(slot.namePlate.node.active, true);
-    assert.equal(slot.badgeSprite.node.active, false);
-    page.renderHexSlot(slot, { unlocked: true, empty: true, unlockLevel: 99, name: '占位' }, 1);
+    assert.equal(slot.badgeSprite.node.active, true, '解锁等级 0 也要按阶数挂角标');
+    assert.equal(slot.badgeLabel.string, '1');
+    page.renderHexSlot(slot, { unlocked: true, empty: true, unlockLevel: 99, tier: 0, name: '占位' }, 1);
     assert.equal(slot.nameLabel.string, CARD_LINEUP_TEXTS.detailChainLocked);
     assert.equal(slot.lockRoot.active, true);
     assert.equal(slot.namePlate.node.active, false);
@@ -688,25 +689,25 @@ test('技能格按技能名贴六边形技能图标，空占位格清掉上一�
     const { page } = createPage();
     const slot = createSlotStub();
     skillIconFrames.set('灵巧投掷', 'frame:灵巧投掷');
-    page.renderHexSlot(slot, { unlocked: true, empty: false, unlockLevel: 3, name: '灵巧投掷' }, 0);
+    page.renderHexSlot(slot, { unlocked: true, empty: false, unlockLevel: 3, tier: 2, name: '灵巧投掷' }, 0);
     assert.equal(slot.skillArt.spriteFrame, 'frame:灵巧投掷', '有图就换掉 prefab 里烘焙的占位图');
     assert.equal(slot.skillArt.node.active, true);
 
     // 同一格复用给「没配技能」：图必须清掉，不然看着像这一格也有技能。
-    page.renderHexSlot(slot, { unlocked: true, empty: true, unlockLevel: 99, name: '占位' }, 1);
+    page.renderHexSlot(slot, { unlocked: true, empty: true, unlockLevel: 99, tier: 0, name: '占位' }, 1);
     assert.equal(slot.skillArt.spriteFrame, null);
     assert.equal(slot.skillArt.node.active, true, '格子底由 hexSprite 画，图标层不隐藏');
 
     // 换成另一张已到货的技能：当场换图（不必等异步回调）。
     skillIconFrames.set('横扫', 'frame:横扫');
-    page.renderHexSlot(slot, { unlocked: true, empty: false, unlockLevel: 0, name: '横扫' }, 0);
+    page.renderHexSlot(slot, { unlocked: true, empty: false, unlockLevel: 0, tier: 1, name: '横扫' }, 0);
     assert.equal(slot.skillArt.spriteFrame, 'frame:横扫');
 });
 
 test('技能格子按列表索引复用，切卡后点击当前技能，空态清空列表', () => {
     const { page, chainCounts, intents } = createPage();
     const chain = Array.from({ length: 5 }, (_, index) => ({
-        skillId: 100 + index, name: `技能${index}`, unlocked: index < 2, unlockLevel: index * 3, empty: false,
+        skillId: 100 + index, name: `技能${index}`, unlocked: index < 2, unlockLevel: index * 3, tier: index < 2 ? index + 1 : 0, empty: false,
     }));
     page.renderDetail({ stats: [], chain, milestones: [] });
     assert.deepEqual(chainCounts, [5]);
@@ -771,7 +772,7 @@ test('解锁演出：成功弹窗盖上来时只登记不播，关掉回到详�
     page.renderHeader = () => {};
     page.startStatShine = () => {};
 
-    const locked = { empty: false, skillId: 101, name: '超视孢子', unlocked: false, unlockLevel: 3 };
+    const locked = { empty: false, skillId: 101, name: '超视孢子', unlocked: false, unlockLevel: 3, tier: 0 };
     const unlocked = { ...locked, unlocked: true };
     const state: any = {
         cardId: '1', level: 1, phase: 'ready', status: null, materials: { card: null, exp: null },

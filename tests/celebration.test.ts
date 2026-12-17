@@ -719,13 +719,11 @@ test("庆祝 F'3｜RedDot：30×30 + 位置 (34,34) + 烘 false，且脚本 redD
     assert.equal(o[dotNodeId]._name, 'RedDot');
 });
 
-test("庆祝 F'4｜两张红点图字节相同（所以 cu_icon_dot 与 cm_red_dot 可互换）", () => {
-    const a = readFileSync(assetPath(`image/common/cu_icon_dot.png`));
-    const b = readFileSync(assetPath(`image/common/cm_red_dot.png`));
-    assert.equal(Buffer.compare(a, b), 0, '这两张是同一张图的副本；若不相等，说明有人换了其中一张，入口红点样式会与同屏 HUD 不一致');
-    // 两个文件都必须还在（CelebrationArt 用 cu_icon_dot，ArenaRoot 入口用 cm_red_dot）
-    assert.ok(existsSync(assetPath(`image/common/cu_icon_dot.png`)));
-    assert.ok(existsSync(assetPath(`image/common/cm_red_dot.png`)));
+test("庆祝 F'4｜红点统一复用 common/cm_red_dot（旧 cu_icon_dot 副本已删）", () => {
+    assert.ok(existsSync(assetPath(`image/common/cm_red_dot.png`)), '通用红点底图必须在');
+    assert.equal(assetExists('image/common/cu_icon_dot.png'), false, '重复副本不许回流');
+    const src = readFileSync('assets/script/app/celebration/CelebrationArt.ts', 'utf8');
+    assert.match(src, /redDot: 'common\/cm_red_dot'/);
 });
 
 // ============================================================

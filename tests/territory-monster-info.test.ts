@@ -12,13 +12,12 @@
  *    `buildTerritoryMonsterBoxDetail` 原样交给 `guards[].info` —— 中间丢一环，
  *    面板点开就是空的（零报错）。
  * 3. **prefab**：`Panel/MonsterInfo` 必须是 Panel 的**最后一个**子节点（压在最上层），
- *    尺寸/位置/组件类型/图片都照战斗里那张面板，且图片用的是**领地包副本**
- *    （battle 包的 `barracks_*` 在另一个 bundle 里，运行时加载不到）。
+ *    尺寸/位置/组件类型/图片都照战斗里那张面板，且图片统一复用 **resources 领地包副本**
  */
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
     buildTerritoryMonsterInfo,
     TERRITORY_MONSTER_ATTACK_NAME,
@@ -77,14 +76,22 @@ test('模型：五行顺序 = 血量/攻击/攻速/射程/移速，攻速保留�
 // ② 技能栏：只放普通攻击，说明 = 卡名 + 普攻
 // ---------------------------------------------------------------------------
 
-test('技能栏：标题恒为「普通攻击」，说明是卡名 + 普攻（不复用旧游戏文案）', () => {
-    const info = buildTerritoryMonsterInfo({
+test('技能栏：标题恒为「普通攻击」，说明取 pvpSkill.desc，缺省退回卡名 + 普攻', () => {
+    const base = {
         monsterId: 50014, name: '菇八戒',
         unitMaxHp: 50, unitAttack: 13, unitAttackInterval: 1.8, unitAttackRange: 500, unitMoveSpeed: 32,
-    });
-    assert.equal(info.attackName, TERRITORY_MONSTER_ATTACK_NAME);
-    assert.equal(info.attackName, '普通攻击');
-    assert.equal(info.attackDescription, '菇八戒普攻');
+    };
+    // 没给 desc（旧夹具 / pvpSkill 缺表）⇒ 退回卡名 + 普攻
+    const fallback = buildTerritoryMonsterInfo(base);
+    assert.equal(fallback.attackName, TERRITORY_MONSTER_ATTACK_NAME);
+    assert.equal(fallback.attackName, '普通攻击');
+    assert.equal(fallback.attackDescription, '菇八戒普攻');
+    // 给了 desc ⇒ 气泡描述直接用表里的文案（去掉首尾空白）
+    const withDesc = buildTerritoryMonsterInfo({ ...base, attackDescription: '  挥锤砸击并配合盾击，命中处带出反击气刃。  ' });
+    assert.equal(withDesc.attackName, '普通攻击');
+    assert.equal(withDesc.attackDescription, '挥锤砸击并配合盾击，命中处带出反击气刃。');
+    // 全空白 desc 也退回兜底
+    assert.equal(buildTerritoryMonsterInfo({ ...base, attackDescription: '   ' }).attackDescription, '菇八戒普攻');
 
     // 卡名缺失 / 全是空白 ⇒ 占位名，不留空说明（气泡 title 为空会点开一片空白）
     for (const name of ['', '   ']) {
@@ -106,7 +113,7 @@ test('★真表：60001 首只守护怪 = 菇八戒，属性与 monsterCard 表�
     assert.ok(card, 'monsterCard 表里没有 50014（菇八戒）—— 表被重导坏了？');
 
     const campaign = buildTerritoryCampaign(
-        readRefRows('levelInfo'), readRefRows('monsterCard'), [], [], 1,
+        readRefRows('levelInfo'), readRefRows('monsterCard'), [], readRefRows('pvpCard'), 1, [], [], [], readRefRows('pvpSkill'),
     );
     const group = campaign.monsterGroupByLevelId.get(60001);
     assert.ok(group && group.length >= 1, '60001 没有守护怪配置');
@@ -123,6 +130,56 @@ test('★真表：60001 首只守护怪 = 菇八戒，属性与 monsterCard 表�
         String(Math.round(Number(card.unitAttackRange))),
         String(Math.round(Number(card.unitMoveSpeed))),
     ], 'stats 必须逐值对应 monsterCard 的 unit* 五列');
+    assert.equal(first.info!.attackName, '普通攻击', '怪物卡统一用「普通攻击」这个普攻名字');
+    assert.equal(
+        first.info!.attackDescription,
+        '挥锤砸击并配合盾击，命中处带出反击气刃。',
+        '说明必须取同名 pvpCard 普攻行（菇八戒 68012 → 30271）的 pvpSkill.desc',
+    );
+});
+
+test('★真表：巡逻宝箱全部守护怪的说明都来自 pvpSkill.desc（没有一张退回兜底）', () => {
+    const pvpSkills = readRefRows('pvpSkill') as Record<string, unknown>[];
+    const pvpCards = readRefRows('pvpCard') as Record<string, unknown>[];
+    const pvpCardByName = new Map(pvpCards.map((row) => [String(row.name).trim(), row]));
+    const descOf = new Map(pvpSkills.map((row) => [Number(row.skillId), String(row.desc ?? '').trim()] as const));
+    const campaign = buildTerritoryCampaign(
+        readRefRows('levelInfo'), readRefRows('monsterCard'), [], pvpCards, 1, [], [], [], pvpSkills,
+    );
+    const checked = new Set<number>();
+    for (const group of campaign.monsterGroupByLevelId.values()) {
+        for (const monster of group) {
+            const info = monster.info;
+            assert.ok(info, `${monster.monsterId} 缺 info`);
+            checked.add(monster.monsterId);
+            assert.equal(info!.attackName, '普通攻击');
+            const card = pvpCardByName.get(info!.name);
+            assert.ok(card, `${info!.name} 没有同名 pvpCard，说明无从取 pvpSkill.desc`);
+            const expected = descOf.get(Number(card!.unitSkillId)) ?? '';
+            assert.ok(expected.length > 0, `${info!.name} 的普攻行 ${String(card!.unitSkillId)} 没配 pvpSkill.desc`);
+            assert.equal(info!.attackDescription, expected, `${info!.name} 的说明应等于其普攻行的 desc`);
+            assert.notEqual(info!.attackDescription, `${info!.name}普攻`, '不能再落回「卡名+普攻」兜底');
+        }
+    }
+    assert.ok(checked.size >= 12, '巡逻宝箱守护怪至少覆盖 12 张怪物卡');
+});
+
+test('★真表：pvpSkill.desc 三写一致（remoteRef / client 同一 skillId 同文案）', () => {
+    const remote = readRefRows('pvpSkill') as Record<string, unknown>[];
+    const clientPath = 'D:/Alan/Project/POW/doc/塔防数据配置/json/client/pvpSkill.json';
+    const client = JSON.parse(readFileSync(clientPath, 'utf8')) as Record<string, unknown>[];
+    const clientDesc = new Map(client.map((row) => [Number(row.skillId), String(row.desc ?? '').trim()] as const));
+    const withDesc = remote.filter((row) => typeof row.desc === 'string' && String(row.desc).trim() !== '');
+    assert.ok(withDesc.length >= 32, `remoteRef 应至少有 32 条普攻描述，实际 ${withDesc.length}`);
+    for (const row of remote) {
+        const skillId = Number(row.skillId);
+        const remoteDesc = typeof row.desc === 'string' ? row.desc.trim() : '';
+        assert.equal(clientDesc.get(skillId) ?? '', remoteDesc, `skillId=${skillId} 两份产物 desc 不一致`);
+    }
+    // 抽查两条：普通弹道与近战
+    const byId = new Map(withDesc.map((row) => [Number(row.skillId), String(row.desc)] as const));
+    assert.equal(byId.get(30701), '从嘴部射出一颗豌豆子弹。');
+    assert.equal(byId.get(30705), '用近战武器或餐箱砸击目标，触发普攻打击特效。');
 });
 
 test('★宝箱详情：guards[].info 原样透传；没配怪的格子是 null（点开不弹）', () => {
@@ -240,7 +297,7 @@ const componentOn = (nodeId: number, type: string): IPrefabObject | null => {
 const childNames = (nodeId: number): string[] =>
     (objects[nodeId]._children ?? []).map((ref) => objects[ref.__id__]?._name ?? '?');
 
-test('★prefab：MonsterInfo 压在所有可见子节点之上，尺寸 664×256 @ y=40', () => {
+test('★prefab：MonsterInfo 压在所有可见子节点之上，尺寸 664×256 @ y=110', () => {
     const panel = byName('Panel');
     const info = byName('MonsterInfo');
     assert.equal(objects[info]._parent?.__id__, panel, 'MonsterInfo 必须直接挂在 Panel 下');
@@ -251,7 +308,8 @@ test('★prefab：MonsterInfo 压在所有可见子节点之上，尺寸 664×25
         const id = childByName(panel, name);
         assert.equal(objects[id]._active, false, `MonsterInfo 之后只许放默认隐藏的特效模板，实际是 ${name}`);
     }
-    assert.equal(objects[info]._lpos?.y, 40);
+    // 2026-12-16 第 248 批：用户要求浮层上移 70px（点击后别挡住野怪 icon），40 → 110。
+    assert.equal(objects[info]._lpos?.y, 110);
     const transform = componentOn(info, 'cc.UITransform');
     assert.equal(transform?._contentSize?.width, 664);
     assert.equal(transform?._contentSize?.height, 256, '与战斗里那张面板同尺寸');
@@ -305,17 +363,18 @@ test('★prefab：六行属性（血量/攻击/攻击间隔/攻击范围/移动�
     assert.deepEqual(childNames(frame), ['Portrait', 'Name']);
 });
 
-test('★prefab：图片走领地包副本（不与 battle 包的 barracks 图共用 uuid）', () => {
-    const battleMeta = (name: string): string => JSON.parse(
-        readFileSync(`assets/bundles/battle/image/barracks/${name}.png.meta`, 'utf8'),
-    ).uuid as string;
+test('★prefab：图片统一复用 resources 领地副本（battle 重复副本已合并删除）', () => {
     const localMeta = (name: string): string => JSON.parse(
         readFileSync(`assets/resources/image/territory/panel/monsterinfo/${name}.png.meta`, 'utf8'),
     ).uuid as string;
+    const battlePrefab = readFileSync('assets/bundles/battle/ui/ZCBarracksInfo.prefab', 'utf8');
 
     for (const name of ['barracks_info_bg', 'barracks_info_row', 'barracks_portrait_frame']) {
-        assert.notEqual(localMeta(name), battleMeta(name), `${name} 不能沿用 battle 包的 uuid`);
+        assert.equal(existsSync(`assets/bundles/battle/image/barracks/${name}.png`), false,
+            `${name} 的 battle 重复副本应已删除`);
         assert.ok(readFileSync(`assets/resources/image/territory/panel/monsterinfo/${name}.png`).length > 0);
+        assert.ok(battlePrefab.includes(`${localMeta(name)}@f9941`),
+            `ZCBarracksInfo 应引用 resources 的 ${name}`);
     }
 
     const info = byName('MonsterInfo');
@@ -373,10 +432,32 @@ test('★prefab：技能栏只有一格（77×87 @ -79.5,-65.5，坐标照兵营
     assert.deepEqual(button!.clickEvents, []);
 });
 
-test('★prefab：技能格金底与说明气泡走领地包副本（battle 包的图运行期加载不到）', () => {
+test('★prefab：技能说明气泡居中挂在技能格正下方（2026-12-16 第 249 批）', () => {
+    const info = byName('MonsterInfo');
+    const slot = childByName(childByName(info, 'Skills'), 'Skill0');
+    const tip = childByName(info, 'SkillTip');
+    const slotT = componentOn(slot, 'cc.UITransform')!;
+    const tipT = componentOn(tip, 'cc.UITransform')!;
+    const slotX = objects[slot]._lpos!.x!;
+    const slotBottom = objects[slot]._lpos!.y! - (slotT._contentSize!.height as number) / 2;
+    const tipX = objects[tip]._lpos!.x!;
+    const tipTop = objects[tip]._lpos!.y! + (tipT._contentSize!.height as number) / 2;
+    assert.equal(tipX, slotX, '气泡横向中心必须对准技能格中心（底图尖角在中线上）');
+    assert.ok(tipTop < slotBottom, `气泡顶边应在技能格底边（${slotBottom}）下方，实际 ${tipTop}`);
+    assert.ok(slotBottom - tipTop <= 12, `气泡与技能格之间只留一点缝，实际 ${(slotBottom - tipTop).toFixed(1)}`);
+});
+
+test('★prefab：技能格金底与说明气泡复用 resources 领地副本（battle 重复副本已合并删除）', () => {
     const localMeta = (name: string): string => JSON.parse(
         readFileSync(`assets/resources/image/territory/panel/monsterinfo/${name}.png.meta`, 'utf8'),
     ).uuid as string;
+    const battlePrefab = readFileSync('assets/bundles/battle/ui/ZCBarracksInfo.prefab', 'utf8');
+    for (const name of ['barracks_skill_gold', 'barracks_info_tip']) {
+        assert.equal(existsSync(`assets/bundles/battle/image/barracks/${name}.png`), false,
+            `${name} 的 battle 重复副本应已删除`);
+        assert.ok(battlePrefab.includes(`${localMeta(name)}@f9941`),
+            `ZCBarracksInfo 应引用 resources 的 ${name}`);
+    }
     const info = byName('MonsterInfo');
     const slot = childByName(childByName(info, 'Skills'), 'Skill0');
     const tip = childByName(info, 'SkillTip');
@@ -397,7 +478,7 @@ test('★prefab：说明气泡初始收起，标题/描述各一个 Label，点�
     const view = body(VIEW);
     assert.match(view, /this\.skillNode\.on\(Button\.EventType\.CLICK, this\.showAttackTip, this\);?/,
         '技能格点击必须绑具名方法');
-    assert.match(view, /this\.tipDesc\.string = this\.attackDescription;/, '描述来自模型（卡名 + 普攻）');
+    assert.match(view, /this\.tipDesc\.string = this\.attackDescription;/, '描述来自模型（pvpSkill.desc，缺省兜底卡名 + 普攻）');
     assert.match(view, /this\.tipNode\.active = false;/, '换牌 / 收起时先关说明');
 });
 

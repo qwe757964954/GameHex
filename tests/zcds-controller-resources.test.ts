@@ -90,7 +90,14 @@ test('结算补图只通过控制器加载配置和分包资源，释放后不�
         if (name === '../common/ResTypes') return {
             parseItemRows: () => new Map(), parseRolePropertyRows: () => new Map(),
         };
-        if (name === '../../core/config/TableNames') return { ITEM_TABLE: 'item', ROLE_PROPERTY_TABLE: 'roleProperty' };
+        if (name === '../../core/config/TableNames') return {
+            ITEM_TABLE: 'item', ROLE_PROPERTY_TABLE: 'roleProperty',
+            GEM_TABLE: 'gem', GEM_QUALITY_TABLE: 'gemQuality',
+        };
+        if (name === '../common/GemReward') return {
+            GEM_TABLE: 'gem', GEM_QUALITY_TABLE: 'gemQuality',
+            parseGemRows: () => new Map(), parseGemQualityRows: () => new Map(),
+        };
         if (name.endsWith('/LayerActivityTable')) return { parseItemRows: () => new Map(), parseRolePropertyRows: () => new Map() };
         if (name === '../common/RewardEntries') return {
             parseCmdGoodsList: (raw: unknown) => raw, rewardEntryOf: (entry: unknown) => entry,
@@ -99,7 +106,7 @@ test('结算补图只通过控制器加载配置和分包资源，释放后不�
         throw new Error(`Unexpected import: ${name}`);
     } });
     await exports.resolveCmdGoodsFrames([{ quality: 1, iconPath: 'icons/item/probe' }], resources);
-    assert.deepEqual(tables, ['item', 'roleProperty']);
+    assert.deepEqual(tables, ['item', 'roleProperty', 'gem', 'gemQuality']);
     assert.deepEqual(paths, ['image/common/cu_quality_01/spriteFrame', 'icons/item/probe/spriteFrame']);
     resources.scope.dispose();
     await assert.rejects(resources.assets.load('icons/item/probe/spriteFrame', class {}), /disposed|释放/);

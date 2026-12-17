@@ -24,7 +24,7 @@ import ts from 'typescript';
 import { toCount } from '../assets/script/app/net/RequestGuard';
 import * as BattleResultTable from '../assets/script/app/battle/BattleResultTable';
 import { BATTLE_RESULT_WAIT_MS, chapterBattleResultOf, isChapterBattleResult } from '../assets/script/app/battle/BattleResultTable';
-import { ZC_BATTLE_TYPE_CHAPTER, ZC_BATTLE_TYPE_PVP } from '../assets/script/app/battle/BattleStartModel';
+import { ZC_BATTLE_TYPE_CHAPTER, ZC_BATTLE_TYPE_PVP, ZC_BATTLE_TYPE_SLG_PLAYER } from '../assets/script/app/battle/BattleStartModel';
 // 真 protobuf 静态模块（与运行时同一个）：用**真字节**验一遍，不靠手搓对象。
 import protobufRoot from '../assets/script/lib/protobuf/protoCompiledStatic';
 
@@ -86,7 +86,7 @@ function serviceFixture(decoder?: (bytes: unknown, name: string) => unknown) {
         },
         '../net/RequestGuard': { toCount },
         './BattleResultTable': BattleResultTable,
-        './BattleStartModel': { ZC_BATTLE_TYPE_CHAPTER },
+        './BattleStartModel': { ZC_BATTLE_TYPE_CHAPTER, ZC_BATTLE_TYPE_SLG_PLAYER },
     });
     return {
         BattleResultService: service.BattleResultService,
@@ -352,7 +352,8 @@ test('C3 换算链真复用：结算页与奖励弹窗共用一份 RewardFrames'
     // 「获得奖励」弹窗改走共用件：不许再自己 getRefAllAsync('item')
     const rewardPage = readFileSync('assets/script/app/showReward/ShowRewardPage.ts', 'utf8');
     assert.doesNotMatch(rewardPage, /getRefAllAsync\('item'\)/, '两处各自拉表 = 两份换算迟早漂移');
-    assert.match(rewardPage, /loadRewardFrames\(sorted\)/);
+    assert.match(rewardPage, /rewardEntryOf\(one, tables\.items, tables\.resources, tables\.gems\)/);
+    assert.match(rewardPage, /item\.render\(\{ resId: entry\.resId, amount: entry\.number, quality: entry\.quality, iconPath: entry\.iconPath/);
     assert.match(rewardPage, /loadRewardGoodsTables\(\)/);
 });
 
@@ -394,6 +395,22 @@ test('SLG 两种结果按对应协议解码：1003 奖励，1004 战功与奖励
         assert.equal(result.treasureId, 0);
         assert.equal(result.warScore, battleType === 1004 ? 1234 : undefined);
         assert.deepEqual(decodedNames, [messageName]);
+    }
+});
+
+test('玩家战只响应 1005 胜负，不把未知字节解释成据点奖励', async () => {
+    const f = serviceFixture();
+    f.BattleResultService.ensureListening();
+    for (const code of [1, 2]) {
+        const waiting = f.BattleResultService.waitForBattleResult(1005, 1000);
+        f.added[0].fire({ battleType: 1004, code: 1 });
+        f.added[0].fire({ battleType: 1005, code: 0 });
+        f.added[0].fire({ battleType: 1005, code, dataBytes: new Uint8Array([8, 42]) });
+        const result = await waiting;
+        assert.equal(result.code, code);
+        assert.equal(result.goods.length, 0);
+        assert.equal(result.warScore, undefined);
+        assert.equal(f.countDecode(), 0);
     }
 });
 

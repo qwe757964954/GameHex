@@ -951,7 +951,11 @@ test('视图接线：读条组件的基准数从 prefab 取一次，逐帧只做
     assert.match(body, /this\.fillHeight = this\.fillTransform\.height/, '填充高取 prefab');
     assert.match(body, /this\.designScale \/ Math\.max\(0\.001, zoom\)/, '整组缩放按镜头反补');
     assert.match(body, /this\.offsetY \/ Math\.max\(0\.001, zoom\)/, '纵向偏移按镜头反补');
-    assert.doesNotMatch(body, /fontSize = 18|outlineWidth = 2|setContentSize\(/, '字号 / 描边 / 尺寸只在 prefab');
+    assert.doesNotMatch(body, /fontSize = 18|outlineWidth = 2/, '字号 / 描边只在 prefab');
+    // 2026-12-15 第 228 批：档位艺术字每档宽高比不同，Tier 的 UITransform 由 `applyTierArt` 按图片写；
+    // 其余尺寸（读条 / 填充 / 百分比）仍只认 prefab，不许在代码里写死。
+    const withoutTierArt = body.replace(/this\.tierTransform\.setContentSize\([^)]*\);/g, '');
+    assert.doesNotMatch(withoutTierArt, /setContentSize\(/, '除档位艺术字按图片宽高比写尺寸外，其余尺寸只在 prefab');
 });
 
 test('视图接线：开箱视图的读条引用是实例根节点，组件在 mount 里解出', () => {

@@ -1,4 +1,4 @@
-import { scopeAssetService, type AssetService } from '../assets/script/core/asset/AssetService';
+import { AssetPriority, scopeAssetService, type AssetService } from '../assets/script/core/asset/AssetService';
 import { ResourceLoadManager } from '../assets/script/core/asset/ResourceLoadManager';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from '../assets/script/app/zcds/model/ZCCombatCatalog';
@@ -18,6 +18,7 @@ function createLoader(assets: unknown, warnings: unknown[][] = []) {
     }).outputText;
     const dependencies: Record<string, unknown> = {
         '../model/ZCGameResourcePlan': resourcePlan,
+        '../../../core/asset/AssetService': { AssetPriority },
         '../../../core/asset/BundleCatalog': { BATTLE_BUNDLE: 'battle' },
         cc: {
             EffectAsset: class {},
@@ -27,6 +28,7 @@ function createLoader(assets: unknown, warnings: unknown[][] = []) {
         },
         '../model/ZCCombatCatalog': { ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS, getAllUnitDefinitions: () => [] },
         '../model/ZCGameModel': {
+        './ZCPlayerCountOverride': { getZCLocalPlayerCountOverride: () => null },
             configureZCMap() {},
             getZCLocalPlayerCountOverride: () => null,
             isRandomMapCandidate: () => true,
@@ -35,6 +37,7 @@ function createLoader(assets: unknown, warnings: unknown[][] = []) {
         '../model/ZCModifierRuntime': { getZCModifierCatalogs: () => ({ adapters: { textOverrides: new Map() } }) },
         '../../ArtPaths': {
             decorFramePath: (name: string) => name,
+            COMMON_ART_ROOT: 'image/common',
             SPAWN_REGION_ART_ROOT: 'image/spawn-region',
             HEX_FLIP_PULSE_ART_ROOT: 'image/effects/hex_pulse',
             HEX_GROUND_GLOW_ART_ROOT: 'image/effects/hex_ground_glow',

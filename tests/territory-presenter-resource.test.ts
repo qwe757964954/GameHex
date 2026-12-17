@@ -39,7 +39,7 @@ import { readTerritoryMonsterBoxGroups } from '../assets/script/app/territory/mo
 import { emptyCellState } from '../assets/script/app/territory/model/TerritoryCellBitSet';
 import type { TerritoryStartBattleResult } from '../assets/script/app/territory/application/TerritoryCellRepository';
 import type { TerritoryCampaignStage } from '../assets/script/app/territory/model/TerritoryCampaignConfig';
-import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 import { buildTerritoryViewState } from '../assets/script/app/territory/application/TerritoryViewState';
 import { normalizeTerritoryMap } from '../tools/map-editor/formats/territory-format.js';
 
@@ -1098,4 +1098,69 @@ test('unlocked-but-unclaimed chest prerequisite locks the successor instead of r
     assert.equal(h.presenter.state.lockBlockedCells.includes(6), true, '前置宝箱没点开 ⇒ 上锁');
     assert.equal(h.presenter.state.siteOpenableCells.includes(6), false, '锁与可开启集合必须互补');
     assert.equal(h.presenter.state.lockBlockedCells.includes(5), false, '5 自己已解锁，不再上锁');
+});
+
+test('locked successor behind unlocked-unclaimed chest: click only tips 未解锁 and changes no state', async () => {
+    // 2026-12-15 用户：「未解锁的地块，点击 1 次后会变成绿色的地块；点击应该只有未解锁提示不能改变状态」。
+    // 5 已解锁未领取 ⇒ 6 / 7 仍显示锁（`unclaimedFixedPrerequisites`），但 `checkUnlock` 放行：
+    // 修复前点 6（rewardId 3 开头）会一次解锁 + 通关直接变绿，点 7 也会解锁。
+    const chest = (cellId: number, required: number[], rewardId: number) => ({
+        id: `chest_${cellId}`, type: 'fixedResource', cellId, footprint: [cellId], rewardId,
+        unlock: { requiredCells: required, combatPower: 0, silverCost: 10,
+            staminaCost: 1, exploreSeconds: 1 },
+    });
+    const fixedBundle: ITerritoryChapterBundle = {
+        ...bundle,
+        mapJson: {
+            ...mapJson,
+            sites: [
+                ...mapJson.sites,
+                chest(5, [0], 1011), chest(6, [5], 3002), chest(7, [5], 1011),
+                // 战斗站点同样被「已解锁未领取的前置宝箱」上锁（前置 5 已解锁未领取 ⇒ 揭示但不满足锁态）
+                // ⇒ 点它也只提示、不发解锁/开战。
+                { id: 'stage_8', type: 'stage', cellId: 8, footprint: [8], configId: '1999',
+                    unlock: { requiredCells: [5], combatPower: 0, silverCost: 30, staminaCost: 5, exploreSeconds: 2 } },
+            ] as never,
+        },
+    };
+    const h = createHarness({
+        loader: createFakeLoader(fixedBundle),
+        gateway: createFakeGateway({
+            fetch: {
+                ok: true, state: { levelChapter: 1, rewardState: 0, unlockCells: [0, 5], passCells: [0] },
+            },
+            unlock: { ok: true, unlockedCellIds: [6] },
+        }),
+        store: createFakeStore({ silver: 10000, stamina: 100 }),
+    });
+    h.presenter.start();
+    await flush();
+    for (const cellId of [6, 7, 8]) {
+        assert.equal(h.presenter.state.revealedCells.includes(cellId), true, `${cellId} 已揭示（不是被云层静默拦下）`);
+        assert.equal(h.presenter.state.lockBlockedCells.includes(cellId), true, `${cellId} 显示未解锁锁标`);
+        assert.equal(h.presenter.state.siteOpenableCells.includes(cellId), false, `${cellId} 不可开启`);
+    }
+    const sites = h.presenter.state.map!.sites;
+    h.presenter.selectSite(sites.find((site) => site.cellId === 6)!);
+    await flush();
+    assert.equal(h.tips.at(-1), TERRITORY_TEXTS.prerequisiteChestLocked, '只弹未解锁提示（前置宝箱未打开）');
+    assert.equal(h.gatewayCalls.unlock, 0, 'rewardId 3 开头也不能一次点击解锁 + 通关');
+    assert.equal(h.gatewayCalls.pass, 0, '不能发通关请求');
+    assert.equal(h.presenter.state.progress?.isCellUnlocked(6), false, '不能变成已解锁');
+    assert.equal(h.presenter.state.progress?.isOwned(6), false, '不能变成已通关（绿地）');
+
+    h.tips.length = 0;
+    h.presenter.selectSite(sites.find((site) => site.cellId === 7)!);
+    await flush();
+    assert.equal(h.tips.at(-1), TERRITORY_TEXTS.prerequisiteChestLocked, '普通固定宝箱同样只提示');
+    assert.equal(h.gatewayCalls.unlock, 0, '普通固定宝箱也不能解锁');
+    assert.equal(h.presenter.state.progress?.isCellUnlocked(7), false);
+
+    h.tips.length = 0;
+    h.presenter.selectSite(sites.find((site) => site.cellId === 8)!);
+    await flush();
+    assert.equal(h.tips.at(-1), TERRITORY_TEXTS.prerequisiteChestLocked, '战斗站点只弹未解锁提示');
+    assert.equal(h.gatewayCalls.unlock, 0, '战斗站点同样不发解锁请求');
+    assert.equal(h.gatewayCalls.startBattle, 0, '更不能解锁即开战');
+    assert.equal(h.presenter.state.progress?.isCellUnlocked(8), false);
 });

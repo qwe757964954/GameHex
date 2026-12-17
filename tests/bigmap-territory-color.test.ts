@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildBigMapWorld, bigMapHexDistance } from '../assets/script/app/bigmap/model/BigMapWorld';
 import { assignTerritoryColorSlots, assignTerritoryColorSlotsFromAdjacency } from '../assets/script/app/bigmap/model/BigMapTerritoryColor';
-import { buildBigMapWorldFromLayout } from '../assets/script/app/bigmap/model/BigMapLayout';
+import { buildBigMapWorldFromLayout, withBigMapLayoutWorldSize } from '../assets/script/app/bigmap/model/BigMapLayout';
 import { hexGridNeighborIds } from '../assets/script/core/hex/HexGridLayout';
 import { loadBigMapConfig, loadBigMapLayout } from './helpers/bigmap-fixtures';
 
@@ -81,20 +81,20 @@ test('空输入与非法色板长度直接给空表', () => {
     assert.equal(assignTerritoryColorSlots(regions, distance, 0).size, 0);
 });
 
-function minDistance(a: readonly number[], b: readonly number[]): number {
+function minDistance(a: readonly number[], b: readonly number[], measure = distance): number {
     let best = Number.POSITIVE_INFINITY;
     for (const from of a) {
-        for (const to of b) best = Math.min(best, distance(from, to));
+        for (const to of b) best = Math.min(best, measure(from, to));
     }
     return best;
 }
 
 // ---------------------------------------------------------------------------
-// 真布局（线上 `world_01`）：染色铺满势力范围 `rangeHex`，邻接走 `adjacentCityIds`
+// 历史布局（ `world_01`）：染色铺满势力范围 `rangeHex`，邻接走 `adjacentCityIds`
 // ---------------------------------------------------------------------------
 
 const layout = loadBigMapLayout();
-const layoutWorld = buildBigMapWorldFromLayout(config, layout);
+const layoutWorld = buildBigMapWorldFromLayout(withBigMapLayoutWorldSize(config, layout), layout);
 
 /** 染色区域 = 势力范围（`rangeHex`），不是城池站的那几格；守卫这个口径本身就是一条用例。 */
 const rangeRegions = [...layoutWorld.cities.values()].map((site) => ({
@@ -171,7 +171,7 @@ test('真布局：按几何距离兜底也要满足相邻不同色（丢掉邻�
     assert.equal(slots.size, rangeRegions.length);
     for (let i = 0; i < rangeRegions.length; i += 1) {
         for (let j = i + 1; j < rangeRegions.length; j += 1) {
-            if (minDistance(rangeRegions[i].hexIds, rangeRegions[j].hexIds) > NEIGHBOR_GAP) continue;
+            if (minDistance(rangeRegions[i].hexIds, rangeRegions[j].hexIds, layoutDistance) > NEIGHBOR_GAP) continue;
             assert.notEqual(slots.get(rangeRegions[i].id), slots.get(rangeRegions[j].id));
         }
     }
@@ -212,7 +212,7 @@ test('真布局：每片势力范围是连通的（有飞地会出现"别人地�
 
 // ---------------------------------------------------------------------------
 // 正式布局 `bigMap`（100×100，81 座城）：它是「范围该长什么样」的参照物。
-// 尺寸与 40×40 的线上配置不同，所以只做**纯布局层**断言，不建世界。
+// 直接检查正式布局的原始势力范围。
 // ---------------------------------------------------------------------------
 
 const draftLayout = loadBigMapLayout('bigMap');

@@ -30,7 +30,7 @@ import {
     Widget,
 } from 'cc';
 import { DEBUG } from 'cc/env';
-import { GuideDebugEvent, GuideEvent } from '../application/GuideEvents';
+import { GuideDebugEvent, GuideEvent, type IGuideDialogProgressPayload } from '../application/GuideEvents';
 import type { IGuideViewState } from '../application/GuideController';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import {
@@ -40,7 +40,7 @@ import {
     type GuideDialogChoice,
     type GuideDialogLine,
 } from '../model/GuideDialogConfig';
-import { GuideMaskType } from '../model/GuideStepConfig';
+import { GuideMaskType, GuideRequireAction } from '../model/GuideStepConfig';
 import {
     fitGuidePortrait,
     GUIDE_OPTION_BUTTON_HEIGHT,
@@ -101,6 +101,11 @@ export interface IGuideFocusTarget {
      * 时，手指指过去就是误导。缺省 = 照旧跟着主焦点画。
      */
     readonly hideHand?: boolean;
+    /**
+     * 焦点格是从「救援宝箱」回退到前置关卡格（`Map/Chest_Rescue` 前置关卡未通关，见
+     * `isGuideRescueLevelFallback`）：气泡文案要说「点击关卡」而不是「点击打开宝箱」。
+     */
+    readonly levelFallback?: boolean;
 }
 
 /**
@@ -294,6 +299,19 @@ export class GuideDialogView extends Component {
     private dialogClosed = false;
     private stepId = '';
     /**
+     * 每一步播到哪儿：`stepId → { index, dialogClosed }`。
+     *
+     * 只服务一件事 —— **旁支插播结束后回到主链步**。`GuideComposition.onGuideOutput` 的
+     * `detachedEnded` 分支会先 `view.hide()` 收层、再照主链状态重画；`hide()` 已经把
+     * `stepId` 清空 ⇒ 那次重画 `stepChanged` 必为 true，于是 `6-1` 的开场白从第一句重来：
+     * 点开巡逻宝箱播完 `D19` 之后，`D12` 的 1201「攻击力提升了，先返回主页」又念一遍
+     * （用户 2026-12-14 两张截图）。
+     *
+     * 🔴 别在 `hide()` 里清：旁支收尾正是「先 hide 再重画」，清了就等于没存。
+     * 只在整段引导结束（`render(finished)`）清空 —— 重来一遍要从第一句开始。
+     */
+    private readonly playedProgress = new Map<string, { index: number; dialogClosed: boolean }>();
+    /**
      * 换步被「上一组台词还没说完」挡住时暂存的新状态（只留最新一份，别攒队列）。
      * 台词收起的同一帧再拿它重放 `render`（见 `flushPendingState`）。
      */
@@ -398,9 +416,25 @@ export class GuideDialogView extends Component {
      * 「这块区域没有能点的东西，别指」。换步 / 换句时由 `resolveFocus` 重写。
      */
     private focusHandHidden = false;
+    /**
+     * 弱引导（`maskType === none`）被玩家点过之后是否收起光圈 / 手指（2026-12-16）。
+     *
+     * 1-1 的引导（`4-1` 点关卡 / `4-2` 点开始战斗，以及回领地后 `6-1` 回退到 1-1 的那一指）
+     * 改成「点击后光圈和手指就消失的弱引导」：点过之后关下面板 / 云层过渡加载期间都不许
+     * 再画回来。只在换步（`render` 的 `stepChanged`）或整层收起时复位；同一步重画保持收起。
+     */
+    private hintDismissed = false;
+    /**
+     * 已「点击即隐」的是哪一步（`stepId`）。比布尔值多这一份是为了扛 `hide()`：
+     * 弹窗让位 / 旁支收层 / 切页回来重画时 `stepId` 会被清空，但**同一步**不该重新冒提示。
+     * 只在换到别的步、或整段引导结束时作废（见 `render` 的 `stepChanged` 与 `finished` 分支）。
+     */
+    private hintDismissedStepId = '';
     /** 附加孔各自的光圈（克隆 `FocusRing`，第一次需要时建）。 */
     private extraRings: IExtraFocusRing[] = [];
     private focusKey = '';
+    /** 当前步的 `requireAction`：`resolveFocus` 重算气泡文案时要拿它走 `guideFocusHintText`。 */
+    private focusRequireAction: GuideRequireAction = GuideRequireAction.Click;
     private focusTarget: IGuideFocusTarget | null = null;
     private focusTransform: UITransform | null = null;
     private focusWidth = 0;
@@ -419,9 +453,9 @@ export class GuideDialogView extends Component {
     /** 当前焦点要一起圈进来的附加节点（关卡编号气泡等），没配就是空数组。 */
     private focusExtra: readonly Node[] = NO_FOCUS_EXTRA;
     /**
-     * 这一步要不要弹气泡文案（`applyHints` 按 {@link guideFocusHintText} 的结果写入）。
+     * 这一步要不要弹气泡文案（`resolveFocus` 按 {@link guideFocusHintText} 的结果写入）。
      *
-     * 默认真有文案：只有 `applyHints` 明确算出空串才不出气泡。判据放在这里而不是
+     * 默认真有文案：只有 `resolveFocus` 明确算出空串才不出气泡。判据放在这里而不是
      * `placeFocusRing` 里重新推 —— 那个方法每帧跑，不该再拖着焦点标识做一次文案映射。
      */
     private hintTextVisible = true;
@@ -568,7 +602,7 @@ export class GuideDialogView extends Component {
      * 「可以点其他地块」这条要求直接废掉。全局 `input` 监听不消费触摸，地块照常收到点击
      * （`VScrollView` 的 `_onGlobalTouchEnd` 也是同一个用法）。
      */
-    /** 只在弱引导步（`none`）里管「点哪都收对话条」，见 {@link onAnywhereTap}。 */
+    /** 只在弱引导步（`none`）里管「点哪都收对话条」和「点击后收起光圈 / 手指」，见 {@link onAnywhereTap}。 */
     private onAnywhereTap(event: EventTouch): void {
         // 探针①：全局触摸。挂在 `input` 上、先于任何节点回调跑，所以**每一**次点击都会到这里
         // —— 有这条而没有后面的 `intent`，说明这一下被引导层或别的接收层吃掉了。
@@ -579,11 +613,15 @@ export class GuideDialogView extends Component {
                 + ` · layer=${this.node.activeInHierarchy} · holes=${this.clickProbeHoles()}`);
         }
         if (this.currentMaskType !== GuideMaskType.None || !this.node.activeInHierarchy) return;
-        if (this.dialogClosed || !this.dialogBox.active) return;
         // 选项屏等的是按钮，点别处既不推进也不算「看完台词」（否则一碰屏幕就把选项跳过去了）。
         if (this.choicesVisible) return;
         const box = this.dialogTransform.getBoundingBoxToWorld();
-        if (box.contains(event.getUILocation())) return;
+        const onDialog = this.dialogBox.active && !this.dialogClosed && box.contains(event.getUILocation());
+        if (onDialog) return;
+        // 弱引导：玩家已经点下去了（点对话条以外 / 没有对话条时任意点击）⇒ 光圈和手指当场收起，
+        // 后续同一步重画（面板打开、云层过渡）也不再画回（用户 2026-12-16）。
+        this.dismissFocusHint();
+        if (this.dialogClosed || !this.dialogBox.active) return;
         this.idleArmed = false;
         this.unschedule(this.onIdleTimeout);
         if (this.canAdvance) {
@@ -593,6 +631,33 @@ export class GuideDialogView extends Component {
             return;
         }
         this.dismissDialog();
+    }
+
+    /**
+     * 收起弱引导的光圈 / 手指 / 气泡（弱引导被点过之后，直到换步才由 `render` 复位）。
+     * 孔上的点击区也一并撤掉，避免隐藏提示后仍留一块透明区接点击。
+     */
+    private dismissFocusHint(): void {
+        if (!this.hintDismissed) {
+            this.hintDismissed = true;
+            this.focusRing.active = false;
+            this.focusHand.active = false;
+            for (const ring of this.extraRings) ring.node.active = false;
+            this.mapHint.active = false;
+            this.syncHoleCatchers(NO_FOCUS_RECTS);
+        }
+        // 记下是哪一步：`hide()` 让位后同一步再画回来也不许重新显示（换步才作废）。
+        this.hintDismissedStepId = this.stepId;
+    }
+
+    /**
+     * 组合层按业务状态调用的兜底：这一步的弱引导提示已经被玩家动作点掉（如开战按钮 / 点开关卡面板），
+     * 立刻收起光圈、手指与气泡；本层当前不在显示（`hide()` 过）时也记下步号，等重画时保持收起。
+     */
+    dismissStepHint(stepId: string): void {
+        if (!stepId) return;
+        this.hintDismissedStepId = stepId;
+        if (this.stepId === stepId) this.dismissFocusHint();
     }
 
     private setNodeSize(node: Node, width: number, height: number): void {
@@ -781,6 +846,7 @@ export class GuideDialogView extends Component {
     /** 只按配置的焦点标识定位；没有焦点的对话步骤不显示操作手指。 */
     private applyHints(state: IGuideViewState): void {
         this.focusKey = state.focusNode;
+        this.focusRequireAction = state.requireAction;
         this.focusTarget = null;
         this.focusTransform = null;
         // 换步 ⇒ 立刻可以再问一次（上一步的节流不该拖住这一步）。
@@ -802,10 +868,8 @@ export class GuideDialogView extends Component {
         this.animationStartedAt = Date.now();
         this.tapHint.setScale(1, 1, 1);
         this.mapHint.setScale(1, 1, 1);
-        this.focusHintText.string = guideFocusHintText(state.focusNode, state.requireAction);
-        // 文案为空 = 这一步不出气泡（手指已经说明点哪，见 `guideFocusHintText`）；
-        // 显隐在 `placeFocusRing` 里逐帧下发，这里只留标记。
-        this.hintTextVisible = this.focusHintText.string.length > 0;
+        // 气泡文案与显隐在 `resolveFocus` 里按「解析到的焦点目标」统一写入：
+        // 同一步的焦点格可能从救援宝箱回退到关卡格（`levelFallback`），文案要跟着换。
         this.resolveFocus();
         this.layoutBlocker();
     }
@@ -834,6 +898,12 @@ export class GuideDialogView extends Component {
     private readonly resolveFocus = (): void => {
         const target = this.focusKey && this.focusProvider ? this.focusProvider(this.focusKey) : null;
         this.focusTarget = target;
+        // 气泡文案：文案为空 = 这一步不出气泡（手指已经说明点哪，见 `guideFocusHintText`）；
+        // 显隐在 `placeFocusRing` 里逐帧下发，这里只留标记。
+        // 🔴 必须在 `placeFocusRing` 之前写：它要按 `hintTextVisible` 决定 `mapHint.active`。
+        this.focusHintText.string = guideFocusHintText(this.focusKey, this.focusRequireAction,
+            target?.levelFallback === true);
+        this.hintTextVisible = this.focusHintText.string.length > 0;
         this.focusTransform = target ? target.node.getComponent(UITransform) : null;
         this.focusExtra = target?.extra ?? NO_FOCUS_EXTRA;
         // 附加孔逐帧重新量：面板在演出中可能换等级（列表换行高、按钮显隐），
@@ -967,17 +1037,19 @@ export class GuideDialogView extends Component {
         // `hintTextVisible`：没有专用文案的步（泛指「点击这里」那种）干脆不弹 —— 见 `guideFocusHintText`。
         const noMask = this.currentMaskType === GuideMaskType.None;
         const noHint = HINT_HIDDEN_PREFIXES.some((prefix) => this.focusKey.startsWith(prefix));
-        const changed = this.focusRing.active !== visible;
-        this.focusRing.active = visible;
+        // 弱引导被点过之后（`hintDismissed`）光圈 / 手指 / 气泡一起收；换步才恢复。
+        const hintVisible = visible && !this.hintDismissed;
+        const changed = this.focusRing.active !== hintVisible;
+        this.focusRing.active = hintVisible;
         // 纯展示区（`hideHand`）只留光圈，不画手指：那块没有可点的东西，指过去就是误导。
-        this.focusHand.active = visible && !this.focusHandHidden;
-        // 焦点没了（换步 / 目标未就绪）⇒ 孔上的点击区当场收，别端着上一帧的尺寸接点击。
-        if (!visible) this.syncHoleCatchers(NO_FOCUS_RECTS);
+        this.focusHand.active = hintVisible && !this.focusHandHidden;
+        // 焦点没了（换步 / 目标未就绪 / 弱引导点击后收起）⇒ 孔上的点击区当场收，别端着上一帧的尺寸接点击。
+        if (!hintVisible) this.syncHoleCatchers(NO_FOCUS_RECTS);
         // 附加光圈只在「有附加孔、且主孔可见」时存在；两者都没有就别碰那套机器（老步零开销）。
         if (extraHoles.length > 0 || (this.extraRings as IExtraFocusRing[] | undefined)?.length) {
-            this.syncExtraHoleRings(visible ? extraHoles : NO_FOCUS_RECTS);
+            this.syncExtraHoleRings(hintVisible ? extraHoles : NO_FOCUS_RECTS);
         }
-        this.mapHint.active = visible && !noMask && !noHint && this.hintTextVisible;
+        this.mapHint.active = hintVisible && !noMask && !noHint && this.hintTextVisible;
         const waitingForBattleFocus = !visible && (this.focusKey.startsWith('Battle/') || this.focusKey.startsWith('BattleResult/'));
         // 「孔外点哪都算点对话条」只对**靠点击推进**的步成立（判据集中在 `needsFullScreenBlock`）。
         //
@@ -1348,15 +1420,21 @@ export class GuideDialogView extends Component {
     /**
      * 这一刻要不要「整屏都算点对话条」。
      *
-     * 只对**靠点对话条推进**的步成立（`completeCond === 'click'`）：孔没就绪、又不是战斗焦点时
+     * 只对**靠点一下推进**的步成立（`completeCond === 'click'`）：孔没就绪、又不是战斗焦点时
      * 必须铺满屏，漏一条缝玩家就点到主界面底栏去了。
      *
      * ⚠️ 判据只能读 `focusRing.active`（= 这一刻有没有孔），不能读 `focusKey`：焦点还没解析出来时
      * 孔并不存在，按 key 判会把整屏点击漏下去，而该步又要等玩家点地块，等于两头都卡死。
+     *
+     * 🔴 **不许再按「有没有台词」判**（2026-12-14 撤掉 `beats.length === 0`）：
+     * `2-3 开宝箱奖励` 按 v02 台词表**没有台词**，它靠 `click` 往前推。空台词 ⇒ 不铺整屏，
+     * 而这一步既没有孔、也没有对话条、四块焦点遮罩又只跟着 `visible` 亮 ⇒ 屏幕上没有任何
+     * 能接点击的东西，只有一只「点哪都行」的手势；玩家点地块（比如去解锁 1-1）也不推进，
+     * 引导永久停在它上面（现场：「点击 1-1 关卡的引导没有衔接上」，1-1 花银币解锁了、引导没动）。
      */
     private needsFullScreenBlock(): boolean {
         if (this.focusRing.active) return false;
-        if (!this.canAdvance || this.dialogClosed || this.beats.length === 0) return false;
+        if (!this.canAdvance || this.dialogClosed) return false;
         return !this.focusKey.startsWith('Battle/') && !this.focusKey.startsWith('BattleResult/');
     }
 
@@ -1443,7 +1521,11 @@ export class GuideDialogView extends Component {
      */
     render(state: IGuideViewState): void {
         if (state.finished) {
+            // 整段引导结束：进度缓存作废 —— 重来一遍要从第一句念起（`hide()` 会先写一条，
+            // 所以清空必须排在它后面）。「点击即隐」的步号也作废，别留给下一轮引导。
+            this.hintDismissedStepId = '';
             this.hide();
+            this.playedProgress.clear();
             return;
         }
         // 换步时上一步的台词还没播完 ⇒ 先把话说完再换画面（见 `shouldHoldForDialog`）。
@@ -1465,14 +1547,47 @@ export class GuideDialogView extends Component {
         // 这也让「旁支播完把主链步接着画出来」变得安全 —— 组合层不再需要按 stepId 抑制渲染
         // （那套抑制键曾把 `5-1` 卡牌升级永久吞掉，见 `GuideComposition` 的 `detachedEnded`）。
         const stepChanged = this.stepId !== state.stepId;
+        // 换步 ⇒ 上一步「弱引导点击后收起光圈/手指」的状态作废，新的一步照常提示；
+        // 但 `hide()` 让位后回来的**同一步**（弹窗开关 / 云层过渡重画）要保持收起 ——
+        // 按记下的 `hintDismissedStepId` 认，不能一律清掉（否则点完后重画手指又回来）。
+        if (stepChanged) {
+            const keepDismissed = !!state.stepId && state.stepId === this.hintDismissedStepId;
+            if (!keepDismissed) this.hintDismissedStepId = '';
+            this.hintDismissed = keepDismissed;
+        }
+        if (stepChanged && this.stepId) {
+            // 离开这一步时记下播到哪儿：旁支插播（`8-1`/`8-2`、`9-1`/`9-2`）结束后回来的
+            // 那次重画 `stepChanged` 必为 true，靠这份记录接着播，而不是从头再念一遍。
+            this.playedProgress.set(this.stepId, { index: this.index, dialogClosed: this.dialogClosed });
+            // 只留最近 8 步：旁支链最多两层（`8-1 → 8-2 → 主链`），再往前的回不去。
+            if (this.playedProgress.size > 8) {
+                const oldest = this.playedProgress.keys().next().value;
+                if (oldest) this.playedProgress.delete(oldest);
+            }
+        }
         this.stepId = state.stepId;
+        // 跨页（切 Tab 销毁旧页、重建组合层与视图）时本地记录是空的：
+        // 断点由控制器随状态下发（存档里的 `dialogProgress`）。有它同样算「这一步被打断过」，
+        // 只恢复指引、不把同一句再念一遍（用户 2026-12-15：`6-1` 的 `D12` 卡牌页播一次、领地页又播一次）。
+        const resumed = stepChanged
+            ? this.playedProgress.get(state.stepId) ?? state.dialogProgress
+            : undefined;
         if (stepChanged) {
             this.beats = buildGuideDialogScript(this.groups.get(state.dialogId) ?? []);
-            this.index = 0;
-            // 换步就是「重新开口」：上一步收起的对话条必须在下面按 beats 重新判一次显隐，
-            // 上一步没点完的选项也必须跟着消失（否则会拿着旧组的按钮去点新组）。
-            this.dialogClosed = false;
-            this.hideChoices();
+            // 有记录 = 旁支播完回到同一步：接着原来那句，别跳回第一句（「话被吞了」的镜像）。
+            this.index = resumed ? Math.min(resumed.index, Math.max(0, this.beats.length - 1)) : 0;
+            // 换步就是「重新开口」：上一步没点完的选项必须跟着消失（否则会拿着旧组的按钮去点新组）；
+            // 恢复进度时选项层由 `playLine` 按 `index` 重新铺，这里不预先清。
+            // 🔴 命中记录 = 这一步被打断过（旁支插播 / 弹窗盖住焦点）：**只恢复指引，不再念台词**。
+            // 玩家读没读完都不重铺 —— 否则 `D12` 的 1201 在 `D19` 之后又冒一次
+            // （用户 2026-12-14：同一句引导出现两次）。
+            // ⚠️ `dialogClosed` 只对**有台词的步**成立：空台词步（`2-3`）没有对话条可收，
+            // 若照抄让位时记下的 `true`，`needsFullScreenBlock()` 会把整屏点击区关掉 ——
+            // 这一步既没孔、没台词、四块遮罩又只跟着 `visible` 亮 ⇒ 整层变成一层看不见、
+            // 也接不住点击的空壳（用户 2026-12-15：领取宝箱奖励后，重画的 `2-3` 就是这样，
+            // 接着的「点击 1-1 关卡」引导不弹；旧存档里已落盘的 `dialogClosed:true` 也靠这里兜住）。
+            this.dialogClosed = resumed ? this.beats.length > 0 : false;
+            if (!resumed) this.hideChoices();
         }
 
         // 真机上唯一能证明"对话层真的出来了"的证据。组缺失是最常见的静默失败
@@ -1509,6 +1624,9 @@ export class GuideDialogView extends Component {
             this.contentText.string = '';
             // 纯引导步不该继承上一步的立绘 —— 那是「刚说完话的人」站在屏幕中间，谁都不是。
             this.hidePortrait();
+            // 🔴 空台词 + `click`（`2-3 开宝箱奖励`）：这一屏没有任何文字可点，玩家不点就一直停在这。
+            // 补一条和「读完最后一句」等价的 8s 兜底（`onIdleTimeout` 走 `onTap` ⇒ advance）。
+            if (this.canAdvance) this.armIdleTimer();
             return;
         }
         if (this.narrationPending) {
@@ -1527,12 +1645,23 @@ export class GuideDialogView extends Component {
             this.placeFocusRing();
             return;
         }
-        this.dialogBox.active = true;
-        this.playLine(0);
+        // 恢复进度时对话条必须还给「读过/已收起」的状态：玩家刚看完的话不该整条重铺，
+        // 已经收起的那一步（等玩家点高亮目标）也不能因为重画又冒出来。
+        this.dialogBox.active = !this.dialogClosed;
+        if (!this.dialogClosed) this.playLine(this.index);
         this.placeFocusRing();
     }
 
     hide(): void {
+        // 层被收起 = 这段提示在让位（旁支插播、弹窗盖住焦点、切 tab）。先把播到哪儿记下来：
+        // 回来时 `stepId` 已被清空，不记就只能从头念（用户 2026-12-14：1201 播了两遍）。
+        // 空台词步（`2-3`）没有台词断点可记：记成「已收起」既污染存档，又会让重画后的
+        // 整屏点击区被 `needsFullScreenBlock()` 判掉（见 `render` 里 `dialogClosed` 那段）。
+        if (this.stepId && this.beats.length > 0) {
+            this.playedProgress.set(this.stepId, { index: this.index, dialogClosed: true });
+            // 同步给控制器落盘：切 Tab 后这是新页面唯一的断点来源。
+            this.emitDialogProgress(true);
+        }
         this.idleArmed = false;
         this.unschedule(this.onIdleTimeout);
         // 整层收起时保底必须一起撤：留着到点的回调会在下次开层时误把新步设成「可点推进」。
@@ -1546,6 +1675,9 @@ export class GuideDialogView extends Component {
         this.narrationPending = false;
         // 锁屏标记跟着整层收掉：下次开层由 `render` 按新步的 `maskType` 重写。
         this.forcedGuide = false;
+        // 整层收起时本实例的清显状态复位；但「哪一步点过」的 `hintDismissedStepId` 留着 ——
+        // 同一步因弹窗 / 旁支让位而收层，回来时还要保持收起（换步后由 `render` 作废）。
+        this.hintDismissed = false;
         if (this.pinchHint) this.pinchHint.active = false;
         if (this.pinchBackdrop) this.pinchBackdrop.active = false;
         // 选项层同理：留着上一组没点完的按钮，会在下次开层时先闪一下别人的选项。
@@ -1691,6 +1823,11 @@ export class GuideDialogView extends Component {
         }
         this.dialogClosed = true;
         this.dialogBox.active = false;
+        // 收起也记断点：玩家不点对话条、直接切 Tab 时，新页面要看到「这句已读过、已收起」。
+        if (this.stepId) {
+            this.playedProgress.set(this.stepId, { index: this.index, dialogClosed: true });
+            this.emitDialogProgress(true);
+        }
         // 不等下一帧 `placeFocusRing`：这块点击区刚把台词收走，再多留一帧就会白吃一次点击
         // （玩家的感受就是「点了没反应」——同一类现场）。
         this.blockerNode.active = false;
@@ -1702,6 +1839,21 @@ export class GuideDialogView extends Component {
     }
 
     /**
+     * 把当前步的台词断点发给控制器（由它写进步骤机存档）。
+     *
+     * 🔴 必须实时发（翻句 / 收起 / 收层那一刻），不能等 `stepChanged` 或销毁再记账：
+     * 切 Tab 是**销毁旧页面再建新页面**，旧视图的实例字段来不及被新实例看到。
+     */
+    private emitDialogProgress(dialogClosed: boolean): void {
+        if (!this.stepId) return;
+        EventMgr.instance.emit(GuideEvent.DialogProgress, {
+            stepId: this.stepId,
+            index: this.index,
+            dialogClosed,
+        } satisfies IGuideDialogProgressPayload);
+    }
+
+    /**
      * 播第 `index` 拍：一句台词，或一屏玩家选项。
      *
      * 名字沿用 `playLine`：`placeFocusRing`、`onTap` 都按「拍序」调它，
@@ -1709,6 +1861,11 @@ export class GuideDialogView extends Component {
      */
     private playLine(index: number): void {
         this.index = index;
+        // 翻句就记断点（本地 + 控制器存档）：中途切 Tab / 重登回到这一步，接着播这一句。
+        if (this.stepId) {
+            this.playedProgress.set(this.stepId, { index, dialogClosed: this.dialogClosed });
+            this.emitDialogProgress(this.dialogClosed);
+        }
         const beat = this.beats[index];
         if (!beat) return;
         if (beat.kind === 'choice') {

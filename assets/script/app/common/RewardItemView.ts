@@ -15,26 +15,9 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { REWARD_GEM_DETAIL_INTENT, REWARD_ITEM_DETAIL_INTENT } from './RewardItemEvents';
 import { ComponentController } from '../../framework/controller/ComponentController';
 import type { ResourceScope } from '../../core/asset/ResourceScope';
-import { RefUtil } from '../../framework/ref/RefUtil';
 import { spriteFramePathOf } from '../ArtPaths';
 import { rewardAmountPairLayout } from './RewardItemAmountLayout';
-import { itemQualityFrameRelPath } from '../itemdetail/ItemDetailArtLoader';
-import { cardItemIdsOf, itemFrameQualityOf } from '../itemdetail/ItemDetailTable';
-import {
-    GEM_QUALITY_TABLE,
-    GEM_TABLE,
-    gemRewardOf,
-    parseGemQualityRows,
-    parseGemRows,
-    type IGemTables,
-} from './GemReward';
-import { CARD_LEVEL_UP_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
-import {
-    resBarCellOfRefId,
-    resBarIconSpritePath,
-    type IItemRefRow,
-    type IResPropertyRow,
-} from '../common/ResTypes';
+import { isRewardItemGemSync, resolveRewardItemArt } from './RewardItemArt';
 
 const { ccclass, property } = _decorator;
 
@@ -111,7 +94,7 @@ interface IAmountSuffixState {
 
 /**
  * 公共奖励格（`ui/common/RewardItem.prefab`）：品质框 + 图标 + 数量，可选概率。
- * 宿主只喂 `{ resId, amount }`，表查询与帧加载都在这里，资源跟随格子生命周期。
+ * 宿主只喂 `{ resId, amount }`；表解析复用 `RewardItemArt`，动态帧由格子控制器作用域持有。
  */
 @ccclass('RewardItemView')
 export class RewardItemView extends Component {
@@ -126,20 +109,6 @@ export class RewardItemView extends Component {
 
     @property({ type: Label, tooltip: 'Rate：概率（`0` ⇒ 整行隐藏，只有宝箱详情用）' })
     rate: Label = null!;
-
-    // 表数据只读共享；动态帧由每个格子的控制器持有。
-    private static propRows: readonly IResPropertyRow[] = [];
-    private static itemRows: readonly IItemRefRow[] = [];
-    /**
-     * 「品质填的是卡牌品阶」的道具（碎片 + 民兵/金矿），见 `ItemDetailTable.cardItemIdsOf`。
-     *
-     * 这批道具的 `item.quality` 是 1..4 的卡牌品阶，不是道具品质档（1..8），
-     * 底框要先抬一档才是卡牌的真实颜色。
-     */
-    private static cardItemIds: ReadonlySet<number> = new Set<number>();
-    /** `gem`（部位 resId）+ `gemQuality`（品质图标）：宝石奖励的图标与品质真源。 */
-    private static gemTables: IGemTables = { gems: new Map(), qualities: new Map() };
-    private static tablesLoading: Promise<void> | null = null;
 
     private readonly controller = new ComponentController('ui:reward-item');
     private readonly frameCache = new Map<string, Promise<SpriteFrame | null>>();
@@ -178,32 +147,6 @@ export class RewardItemView extends Component {
         EventMgr.instance.emit(REWARD_ITEM_DETAIL_INTENT, { resId: this.currentResId });
     }
 
-    private static async loadTables(): Promise<void> {
-        const [props, items, levelUp, gems, gemQualities] = await Promise.all([
-            RefUtil.instance.getRefAllAsync(ROLE_PROPERTY_TABLE).catch(() => null),
-            RefUtil.instance.getRefAllAsync(ITEM_TABLE).catch(() => null),
-            //  读不到就空集：底框退回道具品质口径（颜色可能低一档），但**不能**让奖励格整片不显示。
-            RefUtil.instance.getRefAllAsync(CARD_LEVEL_UP_TABLE).catch(() => null),
-            //  宝石同理：表缺只影响宝石格，不影响其它奖励。
-            RefUtil.instance.getRefAllAsync(GEM_TABLE).catch(() => null),
-            RefUtil.instance.getRefAllAsync(GEM_QUALITY_TABLE).catch(() => null),
-        ]);
-        RewardItemView.propRows = (props ?? []) as IResPropertyRow[];
-        RewardItemView.itemRows = (items ?? []) as IItemRefRow[];
-        RewardItemView.cardItemIds = cardItemIdsOf(levelUp as readonly { readonly costCardID?: unknown }[] | null);
-        RewardItemView.gemTables = {
-            gems: parseGemRows(gems as readonly unknown[] | null),
-            qualities: parseGemQualityRows(gemQualities as readonly unknown[] | null),
-        };
-    }
-
-    private static qualityOf(resId: number): number {
-        const prop = RewardItemView.propRows.find((row) => Number(row.resId) === resId);
-        const item = RewardItemView.itemRows.find((row) => Number(row.resId) === resId);
-        const quality = Number(prop?.quality ?? item?.quality);
-        return Number.isFinite(quality) && quality >= 1 ? Math.floor(quality) : 1;
-    }
-
     private loadFrame(path: string): Promise<SpriteFrame | null> {
         if (!path || this.resourceScope.disposed) return Promise.resolve(null);
         const cached = this.frameCache.get(path);
@@ -215,13 +158,14 @@ export class RewardItemView extends Component {
         // 顺序反过来会把「关窗取消」升级成未处理 Promise 拒绝（打开控制台就是一条红字）。
         // JS Map 不持有 Cocos 引用；显式租约避免切对局时共用帧被释放成 uv=null。
         const task = assets.load(spriteFramePathOf(path), SpriteFrame, { scope: this.resourceScope })
-            .then((frame) => this.isValid && !this.resourceScope.disposed && frame.isValid ? frame : null, (err) => {
+            .then((frame) => this.isValid && !this.resourceScope.disposed && frame?.isValid ? frame : null, (err) => {
                 // 加载失败必须出声：静默吞掉会让奖励格渲染成空框、零报错（结算页看着像「没奖励」）。
                 // 关弹窗时作用域先取消在途加载（`ResourceLoadCancelledError`），那次取消是收尾，不是缺图。
                 if (this.isValid && !this.resourceScope.disposed) {
                     console.warn(`[RewardItemView] 奖励格资源加载失败：${path}`, err);
                 }
-                // 失败结果同样留在缓存里，避免同一格每次 render 重复请求、重复报警。
+                // 失败不永久缓存；组件析构时 `frameCache` 已被引擎置空，避免访问空字段。
+                if (this.frameCache) this.frameCache.delete(path);
                 return null;
             });
         this.frameCache.set(path, task);
@@ -237,8 +181,8 @@ export class RewardItemView extends Component {
         this.currentQuality = Number(data.quality) > 0 ? Math.floor(Number(data.quality)) : 0;
         this.currentIconPath = data.iconPath ?? '';
         // 表已加载过的话先同步判一次，避免第一帧点击落在「还没 await 回来」的空档；
-        // 首次加载完成前 `gemTables` 为空，`applyFrames` 会再按真实表值刷新这个标记。
-        this.currentIsGem = gemRewardOf(data.resId, this.currentQuality, RewardItemView.gemTables) !== null;
+        // 首次加载完成前表为空，`applyFrames` 会再按真实表值刷新这个标记。
+        this.currentIsGem = isRewardItemGemSync(data.resId, this.currentQuality);
         this.node.active = true;
 
         const amount = Math.floor(data.amount);
@@ -395,28 +339,19 @@ export class RewardItemView extends Component {
     private async applyFrames(resId: number): Promise<void> {
         const qualityOverride = this.currentQuality;
         const iconOverride = this.currentIconPath;
-        await (RewardItemView.tablesLoading ??= RewardItemView.loadTables());
+        const art = await resolveRewardItemArt(resId, qualityOverride, iconOverride);
         if (!this.isValid || this.resourceScope.disposed
-            || this.currentResId !== resId) return;
-        if (this.currentQuality !== qualityOverride) return;
-        //  宝石不是道具：`resId` 是宝石实例 id（gemId），品质 / 图标走 `gem` + `gemQuality`。
-        const gem = gemRewardOf(resId, qualityOverride, RewardItemView.gemTables);
-        this.currentIsGem = gem !== null;
-        // 品质覆盖优先：宝箱（`resId=0` + `cardBoxIconName`）在 `item` / `roleProperty` 里查不到，
-        // 只靠表查询会全部落到 1 档灰框；宿主已经算好的档位（宝石 / 宝箱）以它为准。
-        const quality = gem ? gem.quality
-            : qualityOverride > 0 ? qualityOverride : RewardItemView.qualityOf(resId);
-        //  卡牌道具（碎片 / 民兵 / 金矿）的品质是「卡牌品阶」，底框要抬一档才是卡牌本身的颜色（绿/蓝/紫/金）。
-        const frameQuality = itemFrameQualityOf(quality, !gem && RewardItemView.cardItemIds.has(resId));
-        const iconPath = gem?.iconPath || iconOverride
-            || resBarIconSpritePath(resBarCellOfRefId(resId, RewardItemView.propRows, RewardItemView.itemRows));
+            || this.currentResId !== resId || this.currentQuality !== qualityOverride
+            || this.currentIconPath !== iconOverride) return;
+        this.currentIsGem = art.isGem;
         const [qualityFrame, iconFrame] = await Promise.all([
-            this.loadFrame(itemQualityFrameRelPath(frameQuality)),
-            this.loadFrame(iconPath),
+            this.loadFrame(art.framePath),
+            this.loadFrame(art.iconPath),
         ]);
-        // 加载期间格子可能已被复用成别的物品，以最后一次 render 为准。
+        // 加载期间格子可能已被复用成别的物品/品质/图标，以最后一次 render 为准。
         if (!this.isValid || this.resourceScope.disposed
-            || this.currentResId !== resId) return;
+            || this.currentResId !== resId || this.currentQuality !== qualityOverride
+            || this.currentIconPath !== iconOverride) return;
         this.frame.spriteFrame = qualityFrame;
         this.icon.spriteFrame = iconFrame;
         this.icon.node.active = iconFrame !== null;

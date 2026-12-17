@@ -28,7 +28,7 @@ test('领地组合层和大地图移交同一会话，View 不创建或持有业
     assert.match(bigmap, /createZCBattleSession/);
     assert.match(bigmap, /slgBattleType: battleType,[\s\S]*?session/);
     assert.doesNotMatch(view, /createZCBattleSession|ZCBattleController|ZCGamePreload|battleSession/);
-    assert.match(view, /kind: 'enterBattle'/);
+    assert.match(view, /TerritoryIntent\.EnterBattle/);
 });
 
 test('统一会话等待回包，使用注入资源和本关波次、人数，不创建运行节点', async () => {

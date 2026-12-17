@@ -1,4 +1,7 @@
 import type { AssetService } from '../../../core/asset/AssetService';
+import { BATTLE_BUNDLE } from '../../../core/asset/BundleCatalog';
+import * as ZCGameResourcePlan from '../../zcds/model/ZCGameResourcePlan';
+import { ZCOwner } from '../../zcds/model/ZCMapConfig';
 import type {
     ITerritoryChapterBundle,
     ITerritoryChapterLoader,
@@ -13,7 +16,7 @@ import { TERRITORY_PATROL_OUTLINE_EFFECT_PATH } from '../model/TerritoryMonsterP
 import { territoryBossWaveOf } from '../model/TerritoryBossGuard';
 import { parsePrefabSize } from '../../../core/table/RowParse';
 import { PVP_CARD_TABLE } from '../../../core/config/TableNames';
-import { EffectAsset, Material, Prefab } from 'cc';
+import { EffectAsset, Material, Prefab, sp } from 'cc';
 import { RefUtil } from '../../../framework/ref/RefUtil';
 
 /**
@@ -44,11 +47,13 @@ export class TerritoryChapterLoader implements ITerritoryChapterLoader {
         // 先解析地图拿 background，再决定背景图路径；单张美术缺失由 loadTerritoryBattleArt 内部回落。
         const sourceMap = configureTerritoryMap(mapJson);
         const art = await loadTerritoryBattleArt(this.assets, sourceMap.background);
-        const monsterIds = new Set<number>();
+        const patrolIds = new Set<number>();
         for (let i = 0; i < sourceMap.sites.length; i++) {
             const patrolId = sourceMap.sites[i].patrolId;
-            if (patrolId !== undefined && patrolId !== null) monsterIds.add(patrolId);
+            if (patrolId !== undefined && patrolId !== null) patrolIds.add(patrolId);
         }
+        const monsterIds = new Set(patrolIds);
+        const patrolRedSkeletons = new Map<number, sp.SkeletonData>();
         // BOSS 关的「招牌形象」与巡逻野怪同源（`monsterCard.unitPrefabPath`）：
         // 一章最多两只（第 5 / 第 10 关），和巡逻怪一起预载，视图侧才能同步建出来。
         // 取不到 BOSS 波（表里没 `monsterType=3` 且没波次）⇒ 不加 id，那一格保留建筑样式。
@@ -82,8 +87,18 @@ export class TerritoryChapterLoader implements ITerritoryChapterLoader {
                 monsterTasks.push(this.assets.load(path, Prefab).then((prefab) => {
                     monsterPrefabs.set(id, prefab);
                 }));
+                if (!patrolIds.has(id)) continue;
+                const redPath = ZCGameResourcePlan.factionSkeletonPath(path, ZCOwner.Enemy);
+                if (!redPath) continue;
+                monsterTasks.push(this.assets.load(redPath, sp.SkeletonData, { bundle: BATTLE_BUNDLE })
+                    .then(data => {
+                        if (!this.disposed) patrolRedSkeletons.set(id, data);
+                    }, error => {
+                        if (!this.disposed) console.warn('[Territory] 巡逻怪红方资源加载失败，沿用原色压暗', redPath, error);
+                    }));
             }
             await Promise.all(monsterTasks);
+            if (this.disposed) return null;
         }
         // 救援主角：`monsterBoxRescue.heroCardId` 是 `pvpCard.id`（1001 = 主角铁拳），
         // prefab 走 `pvpCard.unitPrefabPath` —— 与战斗内同一个单位 prefab。
@@ -179,6 +194,7 @@ export class TerritoryChapterLoader implements ITerritoryChapterLoader {
             art: {
                 ...art,
                 monsterPrefabs,
+                patrolRedSkeletons,
                 monsterPrefabSizes,
                 monsterOutlineMaterial,
                 heroPrefabs,

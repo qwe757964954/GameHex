@@ -25,6 +25,7 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import * as PopupDef from '../assets/script/framework/ui/PopupDef';
 import { PopupCompositionHost } from '../assets/script/framework/ui/PopupCompositionHost';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
+import { AssetPriority } from '../assets/script/core/asset/AssetService';
 import * as UIMotion from '../assets/script/framework/ui/UIMotion';
 
 // ---------------------------------------------------------------- 模块加载
@@ -411,6 +412,7 @@ function buildManagerFixture() {
         'assets/script/framework/ui/PopupDef.ts': PopupDef,
         'assets/script/framework/event/EventMgr.ts': { EventMgr },
         'assets/script/framework/ui/UIMotionPlayer.ts': playerModule,
+        'assets/script/core/asset/AssetService.ts': { AssetPriority },
     });
 
     class MotionPopup {
@@ -496,4 +498,70 @@ test('接线：统一过渡是默认值，提示类与大页显式关掉', () =>
     assert.match(manager, /UIMotionPlayer\.playEnter\(node\)/, '打开链路必须起播进场');
     assert.match(manager, /UIMotionPlayer\.playExit\(node/, '关闭链路必须先播离场');
     assert.match(manager, /this\._stack\.length - this\._exiting/, '离场节点要让出兄弟位，否则会被下层弹窗当场盖掉');
+});
+
+test('接线：有离场过渡的 PopupSession 关闭时先停输入、离场结束才放控制器视觉资源', async () => {
+    const { PopupSession } = await import('../assets/script/framework/ui/PopupCompositionHost');
+    const { ControllerBase } = await import('../assets/script/framework/controller/ControllerBase');
+    const { createControllerContext } = await import('./helpers/controller-context');
+    const { manager, MotionPopup, UIMotionPlayer } = buildManagerFixture();
+    clockMs = 30_000;
+
+    let visualReleased = 0;
+    let inputReleased = 0;
+    let rendered = 0;
+    let controllerRef: TestController | null = null;
+
+    class TestController extends ControllerBase {
+        constructor() {
+            super(createControllerContext(), 'test-popup-motion');
+        }
+        start(): void {
+            this.own(() => { inputReleased += 1; });
+            this.scope.defer(() => { visualReleased += 1; });
+        }
+    }
+
+    class TestSession extends PopupSession<object, TestController, string> {
+        protected createController(): TestController {
+            controllerRef = new TestController();
+            return controllerRef;
+        }
+        protected handleOutput(): void {
+            rendered += 1;
+        }
+    }
+
+    const prefab = {
+        factory: () => {
+            const node = new FakeNode('MotionPopup');
+            node.attach(new MotionPopup());
+            return node;
+        },
+    };
+    manager.initialize(
+        { load: async () => prefab },
+        { removeCallerListener() {}, addCallerCleanup: () => () => {} },
+        (view: object) => new TestSession(createControllerContext(), view, 'test.motion.session.output'),
+    );
+
+    const popup = await manager.openAsync(MotionPopup);
+    assert.ok(popup && controllerRef);
+    EventMgr.instance.emit('test.motion.session.output', 'open');
+    assert.equal(rendered, 1);
+
+    manager.close(popup!);
+    assert.equal(inputReleased, 1, '关闭立即释放控制器输入（事件/网络/缓存订阅）');
+    assert.equal(controllerRef!.isDisposed, true, '业务关闭后控制器已进入 disposed 态');
+    assert.equal(visualReleased, 0, '离场淡出期间不得提前释放控制器 scope 里的 SpriteFrame');
+    assert.equal(controllerRef!.scope.disposed, false);
+    EventMgr.instance.emit('test.motion.session.output', 'during-exit');
+    assert.equal(rendered, 1, '离场期间不再向关闭中的视图派发渲染');
+
+    clockMs += UIMotion.UI_MOTION_EXIT_SECONDS * 1000;
+    popup!.node.getComponent(UIMotionPlayer)!.runScheduled();
+    assert.equal(visualReleased, 1, '离场走完后必须释放控制器视觉资源');
+    assert.equal(controllerRef!.scope.disposed, true);
+    assert.equal(popup!.node.isValid, false);
+    manager.onDestroy();
 });

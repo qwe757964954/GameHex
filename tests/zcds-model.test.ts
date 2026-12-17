@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { ZCStatusResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCStatusResolutionSystem';
+import { zcBarracksSpawnPoints } from '../assets/script/app/zcds/model/systems/ZCEconomySystem';
 import { parseZCModifierCatalogs } from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import {
     calculateDeckBonuses,
@@ -28,6 +29,9 @@ import {
     ZC_MAP_HOMES,
     ZC_MAP_ID,
     ZC_MAP_ROWS,
+    ZC_BARRACKS_SPAWN_INTERVAL_SECONDS,
+    ZC_BARRACKS_SPAWN_MIN_DISTANCE,
+    ZC_BARRACKS_SPAWN_RADIUS,
     ZC_PLAYER_HOME_ID,
     ZC_SIMULATION_STEP_SECONDS,
     ZC_UNIT_CAP,
@@ -471,6 +475,11 @@ test('开发格子直接扣除格上费用、抽八卡并按每次开发 12.5% �
     assert.equal(result.ok, true);
     assert.equal(game.snapshot.playerGold, before - cost);
     assert.equal(game.snapshot.artifactCharge, 12.5);
+    const gains = game.createRenderFrame().artifactChargeGains ?? [];
+    assert.equal(gains.length, 1, '充能实际增长才推飞行粒子通知');
+    assert.equal(gains[0].hexId, id, '粒子起点取被点的那一格');
+    assert.equal(gains[0].amount, 12.5);
+    assert.equal(gains[0].startedAt, 0);
     assert.equal(tile.state, 'developed');
     assert.notEqual(tile.building, 'none');
     assert.ok(getPlayerDeck().some((card) => card.id === tile.cardId));
@@ -631,9 +640,9 @@ const geometry = new ZCMapGeometry({
     hexes: ZC_HEX_CONFIG, owners: ZC_HEX_CONFIG.map((hex) => getZCMapOwner(hex.id)),
 });
 
-test('兵营新兵在兵营格内出生：落点离建筑中心半个格距，方向随机', () => {
+test('兵营新兵以兵营为圆心半径 30px 圆内随机落点，方向随机且可复现', () => {
     const { snapshot, barracksId } = barracksSnapshot('68001');
-    snapshot.spawnClocks[`barracks:${barracksId}`] = 999;
+    snapshot.spawnClocks[`barracks:${barracksId}`] = 8;
     const center = ZC_HEX_CONFIG[barracksId];
 
     const spawnAt = (randomValue: number): ZCUnitState => {
@@ -643,20 +652,19 @@ test('兵营新兵在兵营格内出生：落点离建筑中心半个格距，�
         return game.snapshot.units.find((unit) => unit.sourceHexId === barracksId)!;
     };
 
-    const born = spawnAt(0);
+    const born = spawnAt(0.25);
     assert.ok(born, '兵营到达产兵周期后应产出新兵，而不是从地图原点瞬移过来');
     const offset = Math.hypot(born.freeX - center.x, born.freeY - center.y);
-    assert.ok(offset > 0, '新兵不能和兵营图标叠在格中心');
-    // 「稍微离半个格子」：不会明显小于半格，也绝不越过半格（越过就压到邻格边线上了）。
-    assert.ok(offset >= HEX_GRID_LOGICAL_ROW_STEP / 2 - 2 && offset <= HEX_GRID_LOGICAL_ROW_STEP / 2,
-        `新兵落点应在半格距（${HEX_GRID_LOGICAL_ROW_STEP / 2}）以内且接近它，实际 ${offset}`);
+    assert.ok(offset > 0 && offset <= ZC_BARRACKS_SPAWN_RADIUS + 1e-9,
+        `新兵落点应在兵营圆心半径 ${ZC_BARRACKS_SPAWN_RADIUS}px 圆内，实际 ${offset}`);
 
-    // 任意角度都要严格落在兵营本格内 —— 踩到公共边会被 hexIdAt 判给邻格，出兵瞬间就误占邻格。
+    // 任意随机源（非 0）的落点都要在半径 30px 圆内；同一个随机源可复现。
     for (let step = 0; step < 16; step += 1) {
-        const unit = spawnAt(step / 16);
-        assert.ok(unit, `随机源 ${step / 16} 也应产出新兵`);
-        assert.equal(geometry.hexIdAt(unit.freeX, unit.freeY), barracksId,
-            `随机源 ${step / 16} 的落点跑出了兵营格`);
+        const unit = spawnAt((step + 0.5) / 16);
+        assert.ok(unit, `随机源 ${(step + 0.5) / 16} 也应产出新兵`);
+        const distance = Math.hypot(unit.freeX - center.x, unit.freeY - center.y);
+        assert.ok(distance > 0 && distance <= ZC_BARRACKS_SPAWN_RADIUS + 1e-9,
+            `随机源 ${(step + 0.5) / 16} 的落点跑出了 ${ZC_BARRACKS_SPAWN_RADIUS}px 圆（${distance}）`);
     }
 
     // 方向随机：不同随机源给出不同角度；同一个随机源仍可复现。
@@ -664,9 +672,75 @@ test('兵营新兵在兵营格内出生：落点离建筑中心半个格距，�
         const unit = spawnAt(value);
         return Math.round(Math.atan2(unit.freeY - center.y, unit.freeX - center.x) * 1e6);
     };
-    const angles = new Set([0, 0.13, 0.37, 0.51, 0.79, 0.94].map(angleAt));
-    assert.ok(angles.size >= 5, `六个随机源应给出多个不同出兵方向，实际只有 ${angles.size} 个`);
+    const angles = new Set([0.13, 0.37, 0.51, 0.79, 0.94].map(angleAt));
+    assert.ok(angles.size >= 4, `五个随机源应给出多个不同出兵方向，实际只有 ${angles.size} 个`);
     assert.equal(angleAt(0.37), angleAt(0.37), '同一个随机源下出兵方向可复现');
+});
+
+test('兵营同批多只按 0.25s 错峰出生且落点互不重叠（常值随机源也不叠点）', () => {
+    const { snapshot, barracksId } = barracksSnapshot('68001');
+    snapshot.spawnClocks[`barracks:${barracksId}`] = 8;
+    const center = ZC_HEX_CONFIG[barracksId];
+
+    // 常值随机源：若只做拒绝采样会一直撞同一点；实现需回退铺开，确保两点都在圆内且不重叠。
+    const game = new ZCGameModel(JSON.parse(JSON.stringify(snapshot)) as ZCSnapshot, () => 0.37);
+    const spawnedUnits = (): ZCUnitState[] => game.snapshot.units.filter((unit) => unit.sourceHexId === barracksId);
+    game.tick(0.05);
+    assert.equal(spawnedUnits().length, 1, '触发当拍先出第一只');
+    // 队列随快照保存：第一只已出、第二只还在排队时存档，恢复后按同一坐标与时刻补齐。
+    const mid = game.exportSnapshot();
+    assert.equal(mid.pendingBarracksSpawns?.length, 1, '待生成余兵写入快照');
+    assert.equal(ZCGameModel.isValidSnapshot(mid), true, '新队列字段通过快照校验');
+    game.tick(0.2);
+    assert.equal(spawnedUnits().length, 1, '不足 0.25s 不出第二只');
+    game.tick(0.05);
+    const units = spawnedUnits();
+    assert.equal(units.length, 2, '满 0.25s 补出同批第二只');
+    for (const unit of units) {
+        const distance = Math.hypot(unit.freeX - center.x, unit.freeY - center.y);
+        assert.ok(distance > 0 && distance <= ZC_BARRACKS_SPAWN_RADIUS + 1e-9, `落点须在半径 30px 圆内，实际 ${distance}`);
+    }
+    const gap = Math.hypot(units[0].freeX - units[1].freeX, units[0].freeY - units[1].freeY);
+    assert.ok(gap >= ZC_BARRACKS_SPAWN_MIN_DISTANCE - 1e-6,
+        `同批落点不能重叠（间距应 >= ${ZC_BARRACKS_SPAWN_MIN_DISTANCE}px，实际 ${gap}）`);
+
+    const restored = new ZCGameModel(mid, () => 0.37);
+    restored.tick(0.25);
+    const restoredUnits = restored.snapshot.units.filter((unit) => unit.sourceHexId === barracksId);
+    assert.equal(restoredUnits.length, 2, '恢复后继续补齐同批余兵');
+    assert.equal(restoredUnits[1].freeX, units[1].freeX, '恢复后落点与未读档一致');
+    assert.equal(restoredUnits[1].freeY, units[1].freeY, '恢复后落点与未读档一致');
+    assert.equal(restored.snapshot.pendingBarracksSpawns, undefined, '队列清空后不残留空数组');
+
+    const broken = JSON.parse(JSON.stringify(mid)) as ZCSnapshot;
+    (broken.pendingBarracksSpawns![0] as unknown as Record<string, unknown>).barracksHexId = -1;
+    assert.equal(ZCGameModel.isValidSnapshot(broken), false, '非法兵营引用被快照校验拒绝');
+});
+
+test('周期产兵触发同批多只同样按 0.25s 错峰出生', () => {
+    const { snapshot, barracksId } = barracksSnapshot('68001');
+    snapshot.spawnClocks[`barracks:${barracksId}`] = 7.99;
+    const game = new ZCGameModel(snapshot, () => 0.3);
+    const spawned = (): number => game.snapshot.units.filter((unit) => unit.sourceHexId === barracksId).length;
+    game.tick(0.05);
+    assert.equal(spawned(), 1, '周期到点当拍只出第一只');
+    game.tick(0.2);
+    assert.equal(spawned(), 1, '不足 0.25s 不出第二只');
+    game.tick(0.05);
+    assert.equal(spawned(), 2, '满 0.25s 补出同批第二只');
+});
+
+test('兵营圆内随机点抽样：多点均在半径 30px 圆内且两两不重叠', () => {
+    const points = zcBarracksSpawnPoints({ x: 12, y: -4 }, 4, () => 0.37);
+    assert.equal(points.length, 4);
+    for (let i = 0; i < points.length; i += 1) {
+        const radius = Math.hypot(points[i].x - 12, points[i].y + 4);
+        assert.ok(radius > 0 && radius <= ZC_BARRACKS_SPAWN_RADIUS + 1e-9, `第 ${i} 点在圆内`);
+        for (let j = 0; j < i; j += 1) {
+            const gap = Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y);
+            assert.ok(gap >= ZC_BARRACKS_SPAWN_MIN_DISTANCE - 1e-6, `${i}/${j} 间距不足：${gap}`);
+        }
+    }
 });
 
 // 首批数量 = 卡表 `cycleBaseValue`（2026-09-30 起）：68001 豌豆游侠产 2、68002 巨力坚果产 1。
@@ -690,10 +764,16 @@ for (const [cardId, cycleBaseValue, cycleSeconds] of [['68001', 2, 8], ['68002',
         // ⇒ 本格压根没有激活事件 / 没有脉冲段，推迟到「脉冲段播完」在这儿是无意义的。
         // 真实开格那条路（有激活）才推迟，见下面「开格后兵营首批兵要等脉冲段播完才出」，
         // 以及 `ZCGameModel.scheduleFirstBarracksUnit`（两条回合一口径：只补剩余那一段）。
-        assert.equal(playerUnits(), cycleBaseValue, `建成那拍就要出满首批 ${cycleBaseValue} 个兵`);
+        assert.equal(playerUnits(), 1, `建成那拍先出首批第一只（该卡首批共 ${cycleBaseValue} 只）`);
         // 产兵倒计时从首批出兵那一刻起跑（此刻刚出完第一批）。
         assert.ok(spawnClock() < 0.1, `产兵倒计时应从 0 起跑，实际 ${spawnClock()}`);
-
+        // 同批多只按 0.25s 错峰补出。
+        for (let index = 1; index < cycleBaseValue; index += 1) {
+            game.tick(0.2);
+            assert.equal(playerUnits(), index, '不足 0.25s 不出下一只');
+            game.tick(0.05);
+            assert.equal(playerUnits(), index + 1, '满 0.25s 补出同批下一只');
+        }
         // 再走 2 秒还没到下一个周期，所以不会冒出第二批。
         game.tick(2);
         assert.equal(playerUnits(), cycleBaseValue, '首批之后的间隔是 cycleSeconds，不是 0');
@@ -848,7 +928,9 @@ test('buildSeconds = 0 的兵营：开格那拍不出兵，脉冲段播完才落
             // ⚠️ 必须走满整个点击动画：开格即完工的兵营，首批兵是被**推迟**的实体，不是立即生成。
             // ⚠️ 再补 0.05 余量：`tick` 按 `ZC_SIMULATION_STEP_SECONDS = 0.05` 的定步长消化，
             // 只喂到点（0.7）会落在 14 步 = 0.70 …边界那一拍，剩下不足一步的量留在 pending 里、当拍不出兵。
-            game.tick(ZC_CARD_START_SECONDS + ZC_SIMULATION_STEP_SECONDS);
+            game.tick(ZC_CARD_START_SECONDS
+                + (expected - 1) * ZC_BARRACKS_SPAWN_INTERVAL_SECONDS
+                + ZC_SIMULATION_STEP_SECONDS);
             if (playerUnits() === before + expected) batchOk += 1;
         } else {
             game.tick(1);
@@ -907,10 +989,10 @@ test('阵容羁绊按两维标签计算，玩家 / 敌方各自生效', () => {
         },
     );
     const rules: ZCBondRule[] = [
-        { id: 1, name: '花果同心', trait: 'camp', target: 1, threshold: 3, modifierId: 900011, effect: '' },
-        { id: 2, name: '蘑菇军团', trait: 'camp', target: 2, threshold: 3, modifierId: 900012, effect: '' },
-        { id: 3, name: '破阵先锋', trait: 'attack', target: 'any', threshold: 2, modifierId: 900013, effect: '' },
-        { id: 4, name: '万箭齐发', trait: 'attack', target: 'any', threshold: 3, modifierId: 900014, effect: '' },
+        { id: 1, name: '花果同心', trait: 'camp', target: 1, threshold: 3, modifierIds: [900011], effect: '' },
+        { id: 2, name: '蘑菇军团', trait: 'camp', target: 2, threshold: 3, modifierIds: [900012], effect: '' },
+        { id: 3, name: '破阵先锋', trait: 'attack', target: 'any', threshold: 2, modifierIds: [900013], effect: '' },
+        { id: 4, name: '万箭齐发', trait: 'attack', target: 'any', threshold: 3, modifierIds: [900014], effect: '' },
     ];
     const player = calculateDeckBonuses([card(1, 1, 1), card(2, 1, 1), card(3, 4, 1)], rules, catalogs);
     const enemy = calculateDeckBonuses([card(4, 3, 2), card(5, 3, 2), card(6, 3, 2)], rules, catalogs);
@@ -923,6 +1005,33 @@ test('阵容羁绊按两维标签计算，玩家 / 敌方各自生效', () => {
     assert.equal(enemy.unitHpMultiplier, 1);
     assert.equal(enemy.unitAttackMultiplier, 1.08);
     assert.equal(enemy.incomeBonus, 0, '机制型档位只出文案，不进乘数');
+});
+
+test('羁绊单档可挂多个修改器，逐条折算进阵容乘数', () => {
+    const base = getPlayerDeck().find(card => card.traits);
+    assert.ok(base);
+    const card = (id: number, attack: ZCDeckCard['traits']['attack'], camp: ZCDeckCard['traits']['camp']): ZCDeckCard => ({
+        ...base, id: String(id), traits: { attack, camp },
+    });
+    const catalogs = parseZCModifierCatalogs(
+        [
+            { id: 900021, modify: [{ type: '修改属性', data: { 生命值百分比: 8 } }] },
+            { id: 900022, modify: [{ type: '修改属性', data: { 攻击力百分比: 8 } }] },
+        ],
+        [],
+        {
+            pvpAttrMap: [
+                { legacyKey: '生命值百分比', domain: 1, statId: 'maxHp', operation: 2, sourceUnit: 2, scale: .01, priority: 100, enabled: 1 },
+                { legacyKey: '攻击力百分比', domain: 1, statId: 'attack', operation: 2, sourceUnit: 2, scale: .01, priority: 100, enabled: 1 },
+            ],
+        },
+    );
+    const rules: ZCBondRule[] = [
+        { id: 1, name: '花果同心', trait: 'camp', target: 1, threshold: 3, modifierIds: [900021, 900022], effect: '' },
+    ];
+    const bonuses = calculateDeckBonuses([card(1, 1, 1), card(2, 1, 1), card(3, 4, 1)], rules, catalogs);
+    assert.equal(bonuses.unitHpMultiplier, 1.08);
+    assert.equal(bonuses.unitAttackMultiplier, 1.08);
 });
 
 test('神器充满后转换成可用次数，释放后扣除一次并进入 1 秒冷却', () => {
@@ -1034,6 +1143,34 @@ test('神器每开发一次固定充能 12.5%，充满归零并最多储存两�
     }
     assert.equal(game.snapshot.artifactReadyUses, 2);
     assert.equal(game.snapshot.artifactCharge, 0);
+});
+
+test('神器充能增长通知：充满进位那一拍也发一次，存量满后不再发（不留空粒子）', () => {
+    const seed = new ZCGameModel(null, () => 0.1);
+    const snapshot = cloneSnapshot(seed);
+    snapshot.playerGold = 100_000;
+    snapshot.artifactCharge = 87.5;
+    const game = new ZCGameModel(snapshot, () => 0.1);
+    const id = firstDevelopable(game);
+    assert.equal(game.developHex(id).ok, true);
+    assert.equal(game.snapshot.artifactReadyUses, 1, '100% 充能进位成一次存量');
+    assert.equal(game.snapshot.artifactCharge, 0);
+    const gains = game.createRenderFrame().artifactChargeGains ?? [];
+    assert.equal(gains.length, 1, '从 87.5% 涨到满也属于充能增长');
+    assert.equal(gains[0].hexId, id);
+    assert.equal(gains[0].amount, 12.5, '进位那拍按本次充能量记');
+
+    // 存量已满（2 格）：开发不再增长充能，也就不再发通知。
+    const fullSnapshot = cloneSnapshot(seed);
+    fullSnapshot.playerGold = 100_000;
+    fullSnapshot.artifactReadyUses = 2;
+    fullSnapshot.artifactCharge = 0;
+    const fullGame = new ZCGameModel(fullSnapshot, () => 0.1);
+    const fullId = firstDevelopable(fullGame);
+    assert.equal(fullGame.developHex(fullId).ok, true);
+    assert.equal(fullGame.snapshot.artifactReadyUses, 2);
+    assert.equal(fullGame.snapshot.artifactCharge, 0);
+    assert.equal((fullGame.createRenderFrame().artifactChargeGains ?? []).length, 0, '存量满后点地块不涨进度 ⇒ 不飞粒子');
 });
 
 test('相邻兵种按原版冷却、等待与攻击命中帧自动交战', () => {

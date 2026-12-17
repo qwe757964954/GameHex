@@ -11,7 +11,8 @@
  * 所以改图、挪目录、改名都会在这里先红，而不是等到跑界面才发现。
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
@@ -43,6 +44,47 @@ function assertSpriteExists(root: string, name: string, hint: string): void {
 function assertUsesArtPaths(source: string, hint: string): void {
     assert.match(source, /from '[^']*ArtPaths'/, `${hint}：资源路径必须取自 app/ArtPaths.ts，不要写裸子目录字面量`);
 }
+
+/** 根目录常量已有真源，禁止在业务脚本里再裸写同值字面量。 */
+test('资源根目录字面量守卫：业务脚本不得裸写 ArtPaths 已有根常量', () => {
+    const protectedRoots = [
+        { literal: 'image/common', constant: 'COMMON_ART_ROOT' },
+        { literal: 'icons/resource', constant: 'RESOURCE_ICON_ART_ROOT' },
+        { literal: 'icons/head', constant: 'HEAD_ART_ROOT' },
+        { literal: 'icons/cardHead', constant: 'CARD_HEAD_ART_ROOT' },
+    ] as const;
+    // core 不能反向依赖 app/ArtPaths；BundleCatalog 的分包归属表保留纯字符串口径。
+    const allowedFiles = new Set([
+        'assets/script/app/ArtPaths.ts',
+        'assets/script/core/asset/BundleCatalog.ts',
+    ]);
+    const violations: string[] = [];
+    const scanFile = (relativePath: string): void => {
+        if (allowedFiles.has(relativePath)) return;
+        const source = readFileSync(relativePath, 'utf8');
+        const sourceFile = ts.createSourceFile(relativePath, source, ts.ScriptTarget.Latest, true);
+        const literals: string[] = [];
+        const collect = (node: ts.Node): void => {
+            if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) literals.push(node.text);
+            ts.forEachChild(node, collect);
+        };
+        collect(sourceFile);
+        for (const root of protectedRoots) {
+            if (literals.includes(root.literal)) {
+                violations.push(`${relativePath} 裸写 '${root.literal}'，应改用 ArtPaths.${root.constant}`);
+            }
+        }
+    };
+    const walk = (dir: string): void => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            const full = join(dir, entry.name).replace(/\\/g, '/');
+            if (entry.isDirectory()) walk(full);
+            else if (entry.name.endsWith('.ts')) scanFile(full);
+        }
+    };
+    walk('assets/script');
+    assert.deepEqual(violations, [], `资源根目录存在裸字面量：\n${violations.join('\n')}`);
+});
 
 /**
  * 卡牌阵容 / 布阵两页用到的图分三个根目录，**不能一律按 `image/card` 找**：

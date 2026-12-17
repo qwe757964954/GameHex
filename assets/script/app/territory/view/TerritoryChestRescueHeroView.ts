@@ -7,8 +7,19 @@ import {
     type ITerritoryChestRescueHero,
 } from '../model/TerritoryChestRescueHero';
 import type { ITerritoryMapLayout } from '../model/TerritoryMapLayout';
+import {
+    createTerritoryCardIdleAttackState,
+    stepTerritoryCardIdleAttack,
+    territoryCardAttackSecondsOf,
+    type ITerritoryCardIdleAttackState,
+} from '../model/TerritoryCardIdleAttack';
 import { bossGuardVisibleTop } from './TerritoryBossGuardView';
-import { ensureUiLayerRecursive, resolveIdleSkeletonClip } from './TerritoryViewUtil';
+import {
+    ensureUiLayerRecursive,
+    resolveAttackSkeletonClip,
+    resolveIdleSkeletonClip,
+    skeletonClipSeconds,
+} from './TerritoryViewUtil';
 
 /**
  * 技术归一基线：与 `TerritoryBossGuardView` / `TerritoryMonsterPatrolView` 同一套
@@ -40,6 +51,14 @@ interface ITerritoryRescueHeroVisual {
      * prefab 里挂了 `bubbleAnchor` 就以那个空节点为准（美术逐模型微调的口子）。
      */
     readonly top: number;
+    /** 待机（呼吸）动画名（缺省 `idle`，没有则退回骨架首条）。 */
+    readonly idleClip: string;
+    /** `attack` 动画名；空串 = 该模型没有攻击动画（永远待机）。 */
+    readonly attackClip: string;
+    /** 一次攻击动画的秒数；0 = 没有攻击动画。 */
+    readonly attackSeconds: number;
+    /** 呼吸 10s ↔ 攻击 1 次的切段状态（时间轴只在这里）。 */
+    readonly anim: ITerritoryCardIdleAttackState;
     /** 「跳出箱」已播的秒数；`popping=false` 时忽略。 */
     popElapsed: number;
     /** 正在播弹出动画（只播一次，播完就把它按回基准 scale）。 */
@@ -164,9 +183,10 @@ export class TerritoryChestRescueHeroView {
         return this.visuals.has(cellId);
     }
 
-    /** 推进弹出动画；播完把 scale 精确写回基准并回调一次。 */
+    /** 推进弹出动画与「呼吸待机 ↔ 攻击」交替；播完把 scale 精确写回基准并回调一次。 */
     step(dt: number): void {
         if (!(dt > 0)) return;
+        this.stepIdleAttack(dt);
         let settled: number[] | null = null;
         for (const [cellId, visual] of this.visuals) {
             if (!visual.popping) continue;
@@ -182,6 +202,21 @@ export class TerritoryChestRescueHeroView {
         // 回调放循环外：页面拿它去播台词，回调里可能顺手 `render` 一次（改 `visuals`）。
         if (!settled) return;
         for (const cellId of settled) this.popSettled?.(cellId);
+    }
+
+    /**
+     * 呼吸待机 10s → 攻击 1 次 → 回呼吸 10s（用户 2026-12-17）。
+     *
+     * 只在**切段那一帧**调 `setAnimation`（别每帧调：那会把播放头钉回第 0 帧）；
+     * 没有 `attack` / 没有待机片名的模型不切段，保持原来的待机循环。
+     */
+    private stepIdleAttack(dt: number): void {
+        for (const visual of this.visuals.values()) {
+            if (!visual.idleClip || !visual.attackClip) continue;
+            if (!stepTerritoryCardIdleAttack(visual.anim, dt, visual.attackSeconds)) continue;
+            const attacking = visual.anim.clip === 'attack';
+            visual.skeleton.setAnimation(0, attacking ? visual.attackClip : visual.idleClip, !attacking);
+        }
     }
 
     private startPop(visual: ITerritoryRescueHeroVisual): void {
@@ -219,6 +254,10 @@ export class TerritoryChestRescueHeroView {
         node.setScale(scale, scale, 1);
         const clip = resolveIdleSkeletonClip(skeleton);
         if (clip) skeleton.setAnimation(0, clip, true);
+        const attackClip = resolveAttackSkeletonClip(skeleton);
+        const attackSeconds = attackClip
+            ? territoryCardAttackSecondsOf(skeletonClipSeconds(skeleton, attackClip))
+            : 0;
         const height = HEX_GRID_FACE_HEIGHT * RESCUE_HERO_FACE_FILL * prefabSize;
         // 模型 prefab 里挂了 `bubbleAnchor` ⇒ 听美术的；否则按骨架 artboard 实测
         // （`bossGuardVisibleTop` 的兜底 `height / 2` = 「原点在骨架中心」的老口径）。
@@ -230,6 +269,8 @@ export class TerritoryChestRescueHeroView {
         return {
             node, skeleton, cardId: hero.cardId, prefabSize, scale, height,
             top: HEX_GRID_CONTENT_LIFT + measured,
+            idleClip: clip, attackClip, attackSeconds,
+            anim: createTerritoryCardIdleAttackState(),
             popElapsed: 0, popping: false,
         };
     }

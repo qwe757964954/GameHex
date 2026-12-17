@@ -1,8 +1,8 @@
-import { _decorator, Label, Node, Sprite, SpriteFrame, UITransform } from 'cc';
+import { _decorator, Button, Label, Node, Sprite, SpriteFrame, UITransform } from 'cc';
 import { TICK_SECONDS } from '../../core/time/TimeMs';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { routedLoad } from '../common/RoutedResource';
+import { isResourceLoadCancelled } from '../../core/asset/ResourceLoadQueue';
 import { spriteFramePath } from '../ArtPaths';
 import { QUALITY_FRAME_NAMES, QUALITY_FRAME_ROOT, qualityFrameName, qualityFramePath } from '../common/QualityFrameArt';
 import { resolveRewardIconRef } from '../common/RewardIcon';
@@ -25,7 +25,7 @@ const { ccclass, property } = _decorator;
 
 /** 倒计时刷新间隔（秒）。 */
 /**
- * 战令主控 —— 挂在 `assets/resources/ui/BattleToken/BattleToken.prefab` 的根节点上。
+ * 战令主控 —— 挂在 `assets/bundles/main-pages/ui/BattleToken/BattleToken.prefab` 的根节点上。
  *
  * ## 一个 prefab 装下「外壳 + 内容」
  *
@@ -213,6 +213,7 @@ export class BattleTokenPage extends PopupBase {
     protected onClose(): void {
         this._tick = 0;
         this._busy = false;
+        this._frames.clear();
     }
 
     // ============================================================
@@ -220,7 +221,7 @@ export class BattleTokenPage extends PopupBase {
     // ============================================================
 
     private _wireStatic(): void {
-        this.backButton.on(Node.EventType.TOUCH_END, this._onBack, this);
+        this.backButton.on(Button.EventType.CLICK, this._onBack, this);
         this._tabButtons = collectTabButtons(this.tabBar);
         for (const btn of this._tabButtons) {
             const type = btn.tabType;
@@ -548,19 +549,18 @@ export class BattleTokenPage extends PopupBase {
     }
 
     private _loadFrame(path: string): Promise<SpriteFrame | null> {
-        if (this._frames.has(this._keyOf(path))) return Promise.resolve(this._frames.get(this._keyOf(path)));
-        return new Promise((resolve) => {
-            // ⚠️ 必须带 `/spriteFrame`（规则 57）：裸路径会报
-            //    `Bundle resources doesn't contain xxx`，且只是静默留白 + 一条 warn。
-            routedLoad(path, SpriteFrame, (error, frame) => {
-                if (error || !frame) {
-                    console.warn('[BattleToken] 加载图失败', path, error);
-                    resolve(null);
-                    return;
-                }
-                this._frames.set(this._keyOf(path), frame);
-                resolve(frame);
-            });
+        const key = this._keyOf(path);
+        const cached = this._frames.get(key);
+        if (cached) return Promise.resolve(cached);
+        // 必须带 `/spriteFrame`（规则 57）：裸路径会报
+        // `Bundle resources doesn't contain xxx`，且只是静默留白 + 一条 warn。
+        return this.assets.load(path, SpriteFrame).then((frame) => {
+            if (this.resourceScope.disposed) return null;
+            this._frames.set(key, frame);
+            return frame;
+        }, (error: unknown) => {
+            if (!isResourceLoadCancelled(error)) console.warn('[BattleToken] 加载图失败', path, error);
+            return null;
         });
     }
 

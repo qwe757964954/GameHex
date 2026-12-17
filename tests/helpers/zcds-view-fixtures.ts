@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { ZC_HEX_CONFIG, ZC_OWNER_ORDER, ZCCityMode, ZCDepth, ZCOwner, ZCTendency, ownersForPlayerCount } from '../../assets/script/app/zcds/model/ZCMapConfig';
-import { resolveZCSpawnRegionHints } from '../../assets/script/app/zcds/model/ZCSpawnRegionHint';
 import {
     neutralResourceItemOf,
     neutralResourceVisualOf,
@@ -45,6 +44,15 @@ export function loadViews() {
         static EventType = { TOUCH_END: 'touch-end' };
         active = true;
         isValid = true;
+        /** 与引擎同义：本节点与所有祖先都 `active` 才为真（隐藏的按钮不展示飞行粒子）。 */
+        get activeInHierarchy(): boolean {
+            let current: FakeNode | null = this;
+            while (current) {
+                if (!current.active) return false;
+                current = current.parent;
+            }
+            return true;
+        }
         layer = 1;
         children: FakeNode[] = [];
         parent: FakeNode | null = null;
@@ -197,6 +205,7 @@ export function loadViews() {
     }
     const cc = {
         easing,
+        game: { totalTime: 0 },
         _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {}, disallowMultiple: (value: unknown) => value },
         Color, Component: class { node = new FakeNode(); }, Animation: class {}, sp: { Skeleton: class {}, SkeletonData: class {} }, Graphics, ProgressBar: class {},
         UIRenderer,
@@ -257,7 +266,6 @@ export function loadViews() {
         // 这种同层相对名，`../model/ZCMapConfig` 会落到 `zcds/ui/` 那个兜底分支去读不存在的文件，
         // 所以这里显式挂真源 —— 与文件顶部已经 import 的 `ZC_HEX_CONFIG` 同一个来源。
         '../model/ZCMapConfig': { ZC_OWNER_ORDER, ZCOwner, ZCCityMode, ZCDepth, ZCTendency, ownersForPlayerCount },
-        '../model/ZCSpawnRegionHint': { resolveZCSpawnRegionHints },
         //  诊断总开关：`ZCDCLogSwitch.ts` 在 **zcds 根目录**（不在 `view/` 也不在 `ui/`），
         //  `load()` 只按名字查那两个目录 ⇒ 报「Missing view fixture module ./ZCDCLogSwitch」，
         //  表现是**整组视图用例一起红**（2026-11-05 加导弹日志开关时踩到）。

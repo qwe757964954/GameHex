@@ -1,5 +1,5 @@
 import type { IRewardAmount } from '../../core/types/Reward';
-import { GUANKA_REWARD_TABLE, ITEM_TABLE } from '../../core/config/TableNames';
+import { GUANKA_REWARD_TABLE } from '../../core/config/TableNames';
 import { SECONDS_PER_DAY } from '../../core/time/TimeMs';
 /**
  * 联盟主页入口与配置表归一化纯函数，不 import cc。
@@ -7,6 +7,7 @@ import { SECONDS_PER_DAY } from '../../core/time/TimeMs';
  * 配置表读取用 toInt 保留 NaN，避免把缺格当成合法 0。
  */
 
+import { RESOURCE_ICON_ART_ROOT } from '../ArtPaths';
 import { toIdString } from '../net/RequestGuard';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 // `StringUtil` 是**零引擎依赖**的纯工具类（`framework/utils/StringUtil.ts` 一个 import 都没有）
@@ -1488,7 +1489,7 @@ export function buildLeagueCostView(
     property: ILeaguePropertyRow | null | undefined,
     has: { text: string; value: number },
     need: number,
-    iconRoot = 'icons/resource',
+    iconRoot = RESOURCE_ICON_ART_ROOT,
 ): ILeagueCostView {
     const needValue = Number.isFinite(need) && need > 0 ? Math.trunc(need) : 0;
     const hasValue = Number.isFinite(has?.value) ? has.value : 0;

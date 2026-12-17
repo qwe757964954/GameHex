@@ -4,7 +4,7 @@ import {
 } from 'cc';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import { TerritoryUiEvent, TerritoryIntent } from '../application/TerritoryEvents';
-import { TERRITORY_TEXTS } from '../application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../model/TerritoryTexts';
 import { RewardItemView, type IRewardItemData } from '../../common/RewardItemView';
 import { VirtualScrollView } from '../../../vscrollview/VScrollView';
 import type { ITerritoryChapterChest } from '../model/TerritoryTreasureChests';

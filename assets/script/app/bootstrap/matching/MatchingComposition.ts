@@ -17,7 +17,7 @@ import { loadMatchProfileLookup } from '../../matching/MatchProfileConfig';
 import { buildSelfPlayerData, readSelfIdentity, type SelfIdentity } from '../../matching/MatchSelfProfile';
 import { loadMatchTips } from '../../matching/MatchTipsConfig';
 import { MATCHING_EVENTS, type IMatchingEntryParams, type IMatchingLeave } from '../../matching/MatchTypes';
-import { getZCLocalPlayerCountOverride } from '../../zcds/model/ZCMapConfig';
+import { getZCLocalPlayerCountOverride } from '../../zcds/application/ZCPlayerCountOverride';
 import { TERRITORY_BATTLE_INTRO_READY_MAX_SECONDS } from '../../territory/view/TerritoryBattleIntro';
 import { TerritoryBattleCover } from '../../territory/view/TerritoryBattleCover';
 import { TerritoryBattleCoverOverlay } from '../../territory/view/TerritoryBattleCoverOverlay';

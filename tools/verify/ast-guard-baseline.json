@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-12-17T09:00:25.712Z",
+  "total": 22,
+  "byRule": {
+    "A7": 22
+  },
+  "fingerprints": [
+    "A7|assets/script/app/firstRecharge/FirstRechargePage.ts|onInit|on(anonymous/bind)#1",
+    "A7|assets/script/app/gift/RechargeChest.ts|onLoad|on(anonymous/bind)#1",
+    "A7|assets/script/app/gift/RechargeDailyRow.ts|onLoad|on(anonymous/bind)#1",
+    "A7|assets/script/app/gift/RechargeDailyStage.ts|onLoad|on(anonymous/bind)#1",
+    "A7|assets/script/app/gift/RechargeTotalRow.ts|onLoad|on(anonymous/bind)#1",
+    "A7|assets/script/app/gift/RechargeTotalRow.ts|onLoad|on(anonymous/bind)#2",
+    "A7|assets/script/app/itemdetail/ItemInfoPage.ts|onInit|on(anonymous/bind)#1",
+    "A7|assets/script/app/league/LeaguePage.ts|bindEntrances|on(anonymous/bind)#1",
+    "A7|assets/script/app/limitTimeAct/LimitTimeActPage.ts|onInit|on(anonymous/bind)#1",
+    "A7|assets/script/app/main/MainTabHost.ts|onLoad|on(anonymous/bind)#1",
+    "A7|assets/script/app/role/EquipDecomposePopup.ts|bindEvents|on(anonymous/bind)#1",
+    "A7|assets/script/app/role/EquipDecomposePopup.ts|bindEvents|on(anonymous/bind)#2",
+    "A7|assets/script/app/role/EquipDecomposePopup.ts|bindEvents|on(anonymous/bind)#3",
+    "A7|assets/script/app/role/EquipDecomposePopup.ts|bindEvents|on(anonymous/bind)#4",
+    "A7|assets/script/app/role/EquipEvolvePage.ts|bindEvents|on(anonymous/bind)#1",
+    "A7|assets/script/app/role/EquipEvolvePage.ts|bindEvents|on(anonymous/bind)#2",
+    "A7|assets/script/app/role/EquipEvolvePage.ts|bindEvents|on(anonymous/bind)#3",
+    "A7|assets/script/app/role/EquipEvolvePage.ts|bindEvents|on(anonymous/bind)#4",
+    "A7|assets/script/app/role/EquipEvolvePage.ts|bindEvents|on(anonymous/bind)#5",
+    "A7|assets/script/app/role/EquipWashPopup.ts|bindEvents|on(anonymous/bind)#1",
+    "A7|assets/script/app/role/RoleGongMingPopup.ts|bindEvents|on(anonymous/bind)#1",
+    "A7|assets/script/app/zcds/view/ZCBarracksInfoView.ts|onLoad|on(anonymous/bind)#1"
+  ]
+}

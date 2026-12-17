@@ -102,7 +102,7 @@ function load(name: string): any {
         if (id.endsWith('/BigMapViewState')) return bigMapViewState;
         if (id.endsWith('/BigMapCampRoleInfo')) return bigMapCampRoleInfo;
         const dependency = id.split('/').pop()!;
-        if (['BigMapPageLayout', 'BigMapButton', 'BigMapBuildRow', 'BigMapSkin', 'BigMapTheme', 'BigMapTopHud', 'BigMapTopHudTypes'].includes(dependency)) return load(dependency);
+        if (['BigMapPageLayout', 'BigMapSkin', 'BigMapTheme', 'BigMapTopHud', 'BigMapTopHudTypes'].includes(dependency)) return load(dependency);
         return {};
     } });
     return exports;
@@ -112,14 +112,12 @@ test('真实页面模板绑定全部控件、重复行、地图层级和按钮�
     const { BigMapPage } = load('BigMapPage');
     const { BigMapPageLayout } = load('BigMapPageLayout');
     const { BigMapTopHud } = load('BigMapTopHud');
-    const { BigMapButton } = load('BigMapButton');
-    const { BigMapBuildRow } = load('BigMapBuildRow');
     class MainResBarStub {
         node: Node | null = null;
         setPortraitFrame(): void {}
     }
     const fixture = bigMapPrefabFixture({ 'cc.Node': Node, 'cc.UITransform': Transform, 'cc.Label': Label,
-        'cc.Button': Button, 'cc.Sprite': Sprite, 'cc.Graphics': Graphics, 'cc.Widget': Widget, BigMapPageLayout, BigMapButton, BigMapBuildRow, BigMapTopHud, MainResBar: MainResBarStub, BigMapBaseView: BaseView });
+        'cc.Button': Button, 'cc.Sprite': Sprite, 'cc.Graphics': Graphics, 'cc.Widget': Widget, BigMapPageLayout, BigMapTopHud, MainResBar: MainResBarStub, BigMapBaseView: BaseView });
     instantiate = fixture.instantiate;
     const page = new BigMapPage();
     page.node = new Node('Host');
@@ -397,15 +395,13 @@ test('Layout控件引用私有，宿主只调用展示接口，不持有控件�
 test('放置确认按钮只在摆放/移建态出现：落点非法压暗禁点，点了才发 placeConfirm', () => {
     const { BigMapPageLayout } = load('BigMapPageLayout');
     const { BigMapTopHud } = load('BigMapTopHud');
-    const { BigMapButton } = load('BigMapButton');
-    const { BigMapBuildRow } = load('BigMapBuildRow');
     class MainResBarStub {
         node: Node | null = null;
         setPortraitFrame(): void {}
     }
     const fixture = bigMapPrefabFixture({ 'cc.Node': Node, 'cc.UITransform': Transform, 'cc.Label': Label,
         'cc.Button': Button, 'cc.Sprite': Sprite, 'cc.Graphics': Graphics, 'cc.Widget': Widget, BigMapPageLayout,
-        BigMapButton, BigMapBuildRow, BigMapTopHud, MainResBar: MainResBarStub, BigMapBaseView: BaseView });
+        BigMapTopHud, MainResBar: MainResBarStub, BigMapBaseView: BaseView });
     instantiate = fixture.instantiate;
     const layout = fixture.root.getComponent(BigMapPageLayout);
     layout.onLoad();

@@ -125,8 +125,10 @@ test('Presenter 给随机格标 `chest: false`（页面据此不放开箱）', (
     // 固定资源点那一路仍然走默认（开箱），不能被顺手改成 burst。
     const passFlow = modelMethodBody('private async handleUnlockThenPass(');
     assert.ok(passFlow.length > 200, `切片异常短（${passFlow.length} 字），锚点八成又只命中注释了`);
-    assert.ok(passFlow.includes('showRewards(write.rewards, site.cellId)'), '资源点领取仍走默认开箱');
-    assert.ok(!passFlow.includes('chest: false'), '资源点不许被顺手改成喷射');
+    assert.ok(passFlow.includes('applyFixedResourcePass'), '通关回包仍落到领奖 helper');
+    const rewardFlow = modelMethodBody('private showFixedResourceRewards(');
+    assert.ok(rewardFlow.includes('showRewards(rewards, site.cellId)'), '资源点领取仍走默认开箱');
+    assert.ok(!rewardFlow.includes('chest: false'), '资源点不许被顺手改成喷射');
 });
 
 test('页面按 `chest: false` 直接结算（喷射），不判格子类型', () => {

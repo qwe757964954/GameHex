@@ -14,7 +14,6 @@ import {
 
 export type { IZCGuidePreparedContent };
 
-/** 读取指南配置并加载所需图标，图标归属传入的 ResourceScope。*/
 export async function loadZCGuide(
     resources: Pick<IControllerResources, 'assets' | 'configs'>,
     scope?: ResourceScope,
@@ -48,7 +47,6 @@ async function loadGuideIconFrames(
     return frames;
 }
 
-/** 加载器的类包装，兼容现有调用与单测 mock，内部委托 {@link loadZCGuide}。*/
 export class ZCGuideLoader {
     constructor(
         private readonly resources: Pick<IControllerResources, 'assets' | 'configs'>,

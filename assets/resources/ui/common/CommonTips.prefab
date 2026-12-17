@@ -239,10 +239,10 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "d04e182f-9e7d-4200-8d7f-dd58e99d4cd2@f9941",
+      "__uuid__": "ec3652f0-bef3-4dfc-b253-7038644cc174@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 0,
+    "_type": 1,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {
@@ -511,8 +511,8 @@
     },
     "_lpos": {
       "__type__": "cc.Vec3",
-      "x": 288,
-      "y": 190.5,
+      "x": 0.0,
+      "y": -309.0,
       "z": 0
     },
     "_lrot": {
@@ -552,8 +552,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 92,
-      "height": 91
+      "width": 64,
+      "height": 64
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",

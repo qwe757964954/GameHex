@@ -21,11 +21,10 @@
 | BottomInfoPanel/ArtifactButton/Glow | artifactGlow / artifactGlowOpacity | 可释放（`artifactReady`，与图标去灰同一判据）时的 3px 边缘光：Graphics 描边 `lineWidth=3`、半径 = 按钮宽/2 + 1.5，1.8s 一轮呼吸只写 UIOpacity（46~235），路径只在启动画一次；见规范 §117 |
 | BottomInfoPanel/DeckLabel | deckLabel | 玩家卡组名称与已激活羁绊 |
 | BottomInfoPanel/BattleLogLabel | logLabel | 当前操作提示或结算原因，加最近两条战报 |
-| leftPanel/RankBtn | rankButton | 派发 openRank 回调 |
+| leftPanel/RankBtn | rankButton | 柱状图图标，派发 `OpenDamageStats` 意图打开战斗统计（2026-12-16 起；局内不再提供排行榜入口，排行榜只在结算展示） |
 | leftPanel/ZhiNanBtn | guideButton | 派发 openGuide 回调 |
-| leftPanel/HurtBtn | damageButton | 派发 openDamageStats 回调 |
 | leftPanel/RunAwayBtn | retreatButton | 派发 retreat 回调，仅对局进行中可用 |
-| leftPanel/ResetCameraBtn | resetCameraButton | 派发 `ResetCamera` 意图事件（`ZCGame` 订阅后调 `hudView.resetCamera()`）；**不判 `playing`**，与排行榜 / 指南一致 |
+| leftPanel/ResetCameraBtn | resetCameraButton | 派发 `ResetCamera` 意图事件（`ZCGame` 订阅后调 `hudView.resetCamera()`）；**不判 `playing`**，与战斗统计 / 指南一致 |
 
 ## 对外接口
 
@@ -90,7 +89,7 @@ hud.render(model, lastHint);
 
 - 复位点位：`mapRestCenterAtScale(focus, scale)` 返回 `{ x: -focus.x · scale, y: -focus.y · scale - ZC_MAP_HOME_CENTER_OFFSET_Y(100) }`。**屏幕 Y 轴向上为正**，所以需求原话「主城位于中心点**下方** 100px」落在 `-100`。
 - 复位必须**同时清掉 `settlementOverviewRequested` / `settlementOverviewDone`** —— 否则 `mapCameraBusy` 会一直挂着，棋盘拖不动。
-- 入口是左侧面板 `ResetCameraBtn` → `EventMgr` 的 `ZCGameUiEvent.ResetCamera` → `ZCGame.onHudResetCamera()` → `hudView.resetCamera()`。按钮**不判 `playing`**（与排行榜 / 指南一致），对局结束后也能把镜头拉回来。
+- 入口是左侧面板 `ResetCameraBtn` → `EventMgr` 的 `ZCGameUiEvent.ResetCamera` → `ZCGame.onHudResetCamera()` → `hudView.resetCamera()`。按钮**不判 `playing`**（与战斗统计 / 指南一致），对局结束后也能把镜头拉回来。
 
 ### 全景 / 结算镜头不受玩家区间约束
 

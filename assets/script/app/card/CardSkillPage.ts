@@ -29,9 +29,16 @@ export class CardSkillPage extends PopupBase {
     @property(Label) materialLabel: Label = null!;
     @property(Color) enoughColor = new Color(255, 255, 255, 255);
     @property(Color) insufficientColor = new Color(255, 119, 93, 255);
+    @property({ group: '升级按钮', type: Color, tooltip: '升级按钮可升级时文案常态色' })
+    upgradeLabelColor = new Color(255, 255, 255, 255);
+    @property({ group: '升级按钮', type: Color, tooltip: '升级按钮不可升级（含英雄等级不足）时整组文字颜色' })
+    disabledLabelColor = new Color(150, 150, 150, 255);
     private state: CardSkillListPresentation | null = null;
+    /** 升级按钮子树里的全部 Sprite（含按钮底图、消耗底托与图标）：不可升级时整棵置灰。 */
+    private upgradeSprites: Sprite[] = [];
 
     protected onInit(): void {
+        this.upgradeSprites = this.collectSprites(this.upgradeButton.node);
         this.tierScroll.getItemTypeIndexFn = () => 0;
         this.tierScroll.renderItemFn = (node, index) => {
             const row = this.state?.rows[0];
@@ -61,12 +68,42 @@ export class CardSkillPage extends PopupBase {
         this.cooldownLabel.string = texts.skillCooldown;
         this.cooldownValue.string = hasCooldown ? `${state.cooldown}${texts.skillSeconds}` : '';
         this.tierScroll.refreshList(row?.skill.levels.length ?? 0);
-        this.upgradeButton.interactable = !!state?.canUpgrade;
         const next = row ? skillLevelRow(row.skill, row.level + 1) : undefined;
         this.upgradeLabel.string = this.resolveUpgradeButtonText(state, row, next);
         const costs = state?.costs ?? [];
         this.renderCost(this.coinIcon, this.coinLabel, costs[0]);
         this.renderCost(this.materialIcon, this.materialLabel, costs[1]);
+        this.renderUpgradeEnabled(!!state?.canUpgrade);
+    }
+
+    /**
+     * 升级按钮可用态的唯一写入口：英雄等级不足 / 消耗不足 / 请求中 / 满级（`canUpgrade = false`）
+     * 时整棵按钮子树置灰 —— 底图、消耗底托与图标走 `Sprite.grayscale`，文字统一压暗，
+     * 避免「按钮灰了文字还亮着」。
+     */
+    private renderUpgradeEnabled(enabled: boolean): void {
+        this.upgradeButton.interactable = enabled;
+        for (let index = 0; index < this.upgradeSprites.length; index += 1) {
+            this.upgradeSprites[index].grayscale = !enabled;
+        }
+        this.upgradeLabel.color = enabled ? this.upgradeLabelColor : this.disabledLabelColor;
+        if (enabled) return;
+        //  消耗数量在 `renderCost` 里刚写过语义色（够 / 不足红），不可升级时随按钮一起压成灰色。
+        this.coinLabel.color = this.disabledLabelColor;
+        this.materialLabel.color = this.disabledLabelColor;
+    }
+
+    /** 收录整棵按钮子树的 Sprite（根节点自身也算）。 */
+    private collectSprites(root: Node): Sprite[] {
+        const sprites: Sprite[] = [];
+        const visit = (node: Node): void => {
+            const sprite = node.getComponent(Sprite);
+            if (sprite) sprites.push(sprite);
+            const children = node.children;
+            for (let index = 0; index < children.length; index += 1) visit(children[index]);
+        };
+        visit(root);
+        return sprites;
     }
 
     private resolveUpgradeButtonText(state: CardSkillListPresentation | null, row: unknown, next: unknown): string {

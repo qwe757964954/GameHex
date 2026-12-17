@@ -65,7 +65,8 @@ export abstract class ControllerBase {
         this.resolvedContext?.callbackOwners?.removeCallerListener(this);
     }
 
-    protected releaseInputs(): void {
+    /** 停止业务输入、事件、定时与网络回调，保留 `scope` 承载的视觉资源直至 `dispose()`。 */
+    releaseInputs(): void {
         if (this.lifetime.disposed) return;
         EventMgr.instance.offTarget(this);
         this.lifetime.dispose();

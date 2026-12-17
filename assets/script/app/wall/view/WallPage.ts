@@ -1,9 +1,10 @@
 import { _decorator, Button, Label, Node, RichText, Sprite, SpriteFrame } from 'cc';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { PopupBase } from '../../../framework/ui/PopupBase';
+import { ResBar } from '../../common/ResBar';
+import { ResBarEvent, type IResBarSlotClickEvent } from '../../common/ResTypes';
 import { WallEvent, type WallIntentEvent, WallIntent } from '../WallEvents';
 import { WallTab, type WallViewState } from '../model/WallModel';
-import { WallMaterialItem } from './WallMaterialItem';
 import { WallPrimaryAction } from './WallPrimaryAction';
 import { WallSkillRow } from './WallSkillRow';
 import { WallSkinCard } from './WallSkinCard';
@@ -30,7 +31,8 @@ export class WallPage extends PopupBase {
     @property([SpriteFrame]) actionFrames: SpriteFrame[] = [];
     @property([SpriteFrame]) primaryFrames: SpriteFrame[] = [];
     @property([SpriteFrame]) skillRowFrames: SpriteFrame[] = [];
-    @property([WallMaterialItem]) materialItems: WallMaterialItem[] = [];
+    @property(Node) topResBarNode: Node = null!;
+    private topResBar: ResBar = null!;
     @property(Label) title: Label = null!;
     @property(Label) subtitle: Label = null!;
     @property(Node) previewStars: Node = null!;
@@ -57,10 +59,18 @@ export class WallPage extends PopupBase {
         this.upgradeTab.node.on(Button.EventType.CLICK, this.onUpgradeTab, this);
         this.skinTab.node.on(Button.EventType.CLICK, this.onSkinTab, this);
         this.equip.node.on(Button.EventType.CLICK, this.onEquip, this);
+        this.topResBar = this.topResBarNode.getComponent(ResBar);
+        EventMgr.instance.on(ResBarEvent.SlotClick, this.onTopResBarSlotClick, this);
+    }
+
+    onDestroy(): void {
+        EventMgr.instance.off(ResBarEvent.SlotClick, this.onTopResBarSlotClick, this);
+        super.onDestroy();
     }
 
     render(state: WallViewState | null, pending: boolean): void {
         this.detail.active = state !== null;
+        this.topResBarNode.active = state !== null;
         this.loading.node.active = state === null && pending;
         this.retry.node.active = !state && !pending;
         const skin = state?.tab === WallTab.Skin;
@@ -73,11 +83,14 @@ export class WallPage extends PopupBase {
         if (!state) return;
         this.skills.active = !skin;
         this.skins.active = skin;
-        for (let i = 0; i < this.materialItems.length; i += 1) {
-            const material = state.materials[i];
-            this.materialItems[i].node.active = !!material;
-            if (material) this.materialItems[i].render(material, this.materialFrame(material.id));
-        }
+        this.topResBar.renderEntries(
+            state.materials.map((material) => ({
+                key: String(material.id),
+                amount: material.count,
+                iconFrame: this.materialFrame(material.id),
+                showPlus: false,
+            })),
+        );
         this.title.string = skin ? state.preview.name : '城墙';
         this.title.color = skin ? WALL_TITLE_SKIN : WALL_TITLE_UPGRADE;
         this.subtitle.node.active = !skin;
@@ -147,6 +160,12 @@ export class WallPage extends PopupBase {
     private materialFrame(id: number): SpriteFrame | null {
         const index = [10060, 10061, 10062, 10601, 10602].indexOf(id);
         return this.materialFrames[index] ?? null;
+    }
+
+    private onTopResBarSlotClick(event: IResBarSlotClickEvent, source: unknown): void {
+        if (source !== this.topResBarNode) return;
+        const id = Number(event.key);
+        if (id > 0) this.intent({ kind: WallIntent.Item, id });
     }
 
     private onRetry(): void {

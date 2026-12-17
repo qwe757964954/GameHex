@@ -134,8 +134,9 @@ test('判据是 rewardId=1023（全表唯一只发银币的一组），且这些
         }
     }
     // 2026-11-26 chapter_01 按位置均匀把 10 个 1023 改成 8×1016 + 1×1015 + 1×1012
-    // （建筑同步 69020 → 69005）⇒ ch01 从 22 降到 12，合计 146 → 135。
-    assert.equal(total, 135, '七章合计 135 个银币宝箱格（与 territory-building-id 同一口径）');
+    // （建筑同步 69020 → 69005）；2026-12-16 再只保留 314/49/55/109/157/175 六格，
+    // 其余 5 格改成随机格 ⇒ ch01 为 6，七章合计 129（与 territory-building-id 同一口径）。
+    assert.equal(total, 129, '七章合计 129 个银币宝箱格（与 territory-building-id 同一口径）');
 });
 
 // ============================================================
@@ -210,9 +211,9 @@ test('这一刻没有宝箱图 / 视图已销毁 ⇒ 不演，也不留半套状
 
 test('Presenter 只按 rewardId 打标；卡牌宝箱保持默认开箱调用不变', () => {
     assert.match(MODEL_SRC, /TERRITORY_SILVER_CHEST_REWARD_ID/);
-    assert.match(MODEL_SRC, /showRewards\(write\.rewards, site\.cellId, \{ silverChest: true \}\)/,
+    assert.match(MODEL_SRC, /showRewards\(rewards, site\.cellId, \{ silverChest: true \}\)/,
         '银币宝箱要带 { silverChest: true }');
-    assert.match(MODEL_SRC, /showRewards\(write\.rewards, site\.cellId\)/,
+    assert.match(MODEL_SRC, /showRewards\(rewards, site\.cellId\)/,
         '卡牌碎片宝箱仍走默认开箱（territory-cell-protocol / burst-density 钉着这串调用）');
     assert.match(MODEL_SRC, /readonly silverChest\?: boolean/, '表现契约里要有这个字段');
 });
@@ -250,8 +251,8 @@ test('站点：pop 只写缩放，不建 tween / 不抢 UIOpacity 通道', () =>
     assert.match(body, /this\.writeIconScale\(\)/);
     assert.doesNotMatch(body, /tween|schedule|setTimeout|UIOpacity/,
         '缩到 0 就是消失；叠 UIOpacity 会与 setSpawnOpacity 抢同一颗节点');
-    // 三个缩放因子相乘（归一基准 × 生成抖动 × pop），互不覆盖。
+    // 四个缩放因子相乘（归一基准 × 生成抖动 × 原地割草机间歇抖动 × pop），互不覆盖。
     const scaleAt = STATION_SRC.indexOf('private writeIconScale(): void {');
     const scaleBody = STATION_SRC.slice(scaleAt, STATION_SRC.indexOf('\n    }', scaleAt));
-    assert.match(scaleBody, /iconBaseScale \* this\.buildingShakeX \* pop/);
+    assert.match(scaleBody, /iconBaseScale \* this\.buildingShakeX \* this\.mowerIdleStretchX \* pop/);
 });

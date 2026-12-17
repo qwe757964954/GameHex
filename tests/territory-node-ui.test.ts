@@ -46,12 +46,12 @@ function site(type: string, cellId: number, extra: Partial<ISite> = {}): ISite {
     };
 }
 
-test('chapter_01：13 组关卡 56 格 + 巡逻片区 26 格不承载 UI', () => {
+test('chapter_01：14 组关卡 57 格 + 巡逻片区 24 格不承载 UI', () => {
     const sites = loadChapter('chapter_01').sites;
     const muted = territoryNodeMutedCells(sites);
     // 2026-11-20 起巡逻野怪片区也收敛到「配了 patrolId 的那一格」：
-    // 5 片共 31 格 − 5 个承载格 = 26 格也进 muted（§3.48）。
-    assert.equal(muted.size, 56 + 26, '56 个战斗节点兄弟格 + 26 个巡逻片非承载格');
+    // 5 片共 29 格 − 5 个承载格 = 24 格也进 muted（§3.48）。
+    assert.equal(muted.size, 57 + 24, '57 个战斗节点兄弟格 + 24 个巡逻片非承载格');
 
     // 10001 = 327（无建筑）+ 328（69004 建筑）⇒ 只隐 327。
     assert.ok(muted.has(327), '327 没配建筑 ⇒ 不画 UI');

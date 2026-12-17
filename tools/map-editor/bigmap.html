@@ -69,26 +69,40 @@
     h3 { margin:0 0 6px; font-size:13px; color:#e2e8f0 }
     #message { position:absolute; left:14px; bottom:10px; padding:6px 10px; background:#111827ee; border:1px solid var(--line); border-radius:5px; font-size:12px; max-width:70% }
   </style>
+  <link rel="stylesheet" href="editor.css">
+  <script defer src="editor-ui.js"></script>
 </head>
-<body>
+<body class="workspace bigmap">
   <header>
-    <h1>大地图布局编辑器</h1>
-    <span id="dirtyBadge" class="dirtyBadge" hidden>未保存</span>
-    <select id="presetSelect" title="选择预设" style="width:180px"><option value="">选择预设</option></select>
-    <button id="load">加载</button>
-    <button id="save" title="Ctrl+S">保存</button>
-    <button id="validate">校验</button>
-    <button id="publish">发布到客户端</button>
-    <button id="export">导出 JSON</button>
-    <button id="snapshot" title="导出当前视图 PNG（2×）">截图</button>
-    <button id="csv" title="导出城池清单 CSV">CSV</button>
-    <button id="import">导入 JSON</button>
-    <button id="undo">撤销</button>
-    <button id="redo">重做</button>
-    <span class="muted">缩放</span>
-    <input id="zoom" type="range" min="30" max="220" value="100" style="width:110px">
-    <span id="zoomInfo" class="muted">100%</span>
-    <input id="file" type="file" accept=".json,application/json" hidden>
+    <div class="commandRow">
+      <h1>地图编辑器</h1>
+      <nav aria-label="地图类型"><a href="index.html" target="_blank" rel="noopener">对局</a><a href="territory.html" target="_blank" rel="noopener">章节领地</a><span aria-current="page">大地图</span></nav>
+      <select id="presetSelect" title="选择预设" style="width:180px"><option value="">选择预设</option></select>
+      <button id="load">加载</button>
+      <button id="save" title="Ctrl+S">保存</button>
+      <button id="validate">校验</button>
+      <button id="publish">发布到客户端</button>
+      <span id="dirtyBadge" class="dirtyBadge" hidden>未保存</span>
+      <div class="fileActions"><button id="import">导入 JSON</button>
+      <button id="export">导出 JSON</button>
+      <button id="snapshot" title="导出当前视图 PNG（2×）">截图</button>
+      <button id="csv" title="导出城池清单 CSV">CSV</button>
+      <input id="file" type="file" accept=".json,application/json" hidden></div>
+    </div>
+    <div class="viewRow">
+      <div class="historyActions"><button id="undo">撤销</button>
+      <button id="redo">重做</button></div>
+      <form id="locate">
+        <input type="search" id="searchMap" placeholder="城名 / 编号 / #格号 / 行,列" aria-label="定位城池或格子，行列从零开始" title="Ctrl+F 定位；格号、行列从 0 开始">
+        <button type="submit">定位</button>
+      </form>
+      <span id="pointerInfo" class="gesture">滚轮缩放 · 右拖平移 · 右击擦除</span>
+      <div class="viewActions">
+        <input id="zoom" type="range" aria-label="画布缩放" min="30" max="220" value="100" style="width:110px">
+      <span id="zoomInfo" class="muted">100%</span><button id="centerMap">回到中心</button>
+        <button class="btn" type="button" id="focusMap" aria-pressed="false" title="隐藏或恢复两侧面板 (F)">专注画布</button>
+      </div>
+    </div>
   </header>
   <div class="layout">
     <aside>
@@ -111,6 +125,11 @@
           <button data-mode="terrain">地形</button>
           <button data-mode="range">势力范围</button>
           <button data-mode="erase">擦除</button>
+        </div>
+        <div id="strokeOptions" hidden>
+          <label for="brushSize">笔刷范围</label>
+          <select id="brushSize"><option value="0">1 格</option><option value="1">7 格</option><option value="2">19 格</option></select>
+          <p class="muted">左拖连续绘制，松开提交一笔。按住 Shift 恢复地形或减去范围，Esc 取消。</p>
         </div>
         <label>地形（地形工具用）</label>
         <select id="terrainPick">
@@ -147,16 +166,27 @@
         <p class="muted">推导会覆盖现有 adjacentCityIds；不写回配置表，只存在布局里。</p>
       </section>
     </aside>
-    <main class="stage" id="stage"><svg id="map" xmlns="http://www.w3.org/2000/svg"></svg><div id="message">就绪</div></main>
+    <div class="canvasArea"><main class="stage" id="stage"><svg id="map" xmlns="http://www.w3.org/2000/svg"></svg></main>
+      <details class="overview" open>
+        <summary>全图导航</summary>
+        <svg id="overview" tabindex="0" role="img" aria-label="点击或拖动定位，方向键平移，Home 回到中心">
+          <path id="overviewCities" fill="#60a5fa"></path>
+          <path id="overviewBases" fill="#34d399"></path>
+          <rect id="overviewWindow" fill="#bfdbfe33" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"></rect>
+        </svg>
+        <small>点击或拖动定位</small>
+      </details>
+      <div id="message" role="status">就绪</div>
+    </div>
     <aside class="right">
       <section>
-        <h3>选中</h3>
-        <div id="cellInfo" class="muted">点击地图格子或实体</div>
+        <h3>当前选择</h3>
+        <div id="cellInfo" class="muted">点击格子或在索引中选择城池</div>
       </section>
       <section id="cityPanel" hidden>
         <h3>城池属性</h3>
         <div class="kv" id="cityInfo"></div>
-        <label>编号（campId，如 801）</label><input id="cityLabel">
+        <label>编号（campId，如 801）</label><input id="cityLabel" inputmode="numeric">
         <label>势力范围半径（格子）</label>
         <div class="row"><input id="rangeRadius" type="number" min="1" max="12" value="3"><button id="applyRange">铺范围</button></div>
         <div class="row" style="margin-top:6px"><button id="clearRange">清空范围</button><button id="deleteCity">删除城池</button></div>
@@ -183,10 +213,16 @@
         <button id="deleteZone" style="margin-top:6px;width:100%">删除区块</button>
         <p class="muted">「算能放几个」= 在区块内按最小间距撒基地点（六边格独立集，上界是格数 / 3）。它只预览，不改布局。</p>
       </section>
+      <section id="atlas">
+        <div class="atlasHead"><h3>城池索引</h3><span id="campCount"></span></div>
+        <select id="chapterFilter" aria-label="按章节筛选城池"><option value="">全部章节</option></select>
+        <div id="cityList" aria-label="点击定位城池"></div>
+      </section>
       <section>
         <h3>校验</h3>
         <button id="validateRight" style="width:100%">重新校验</button>
         <div id="validation" class="validation" hidden></div>
+        <button id="conflict" hidden>定位范围重叠</button>
       </section>
     </aside>
   </div>

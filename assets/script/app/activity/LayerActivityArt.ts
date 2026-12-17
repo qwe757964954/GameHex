@@ -6,7 +6,7 @@
  * 的调用。本文件只保留活动自有美术与品质框转发；当全仓（含测试）不再存在上述
  * 旧路径调用、且本文件只剩业务美术导出时，不再恢复图标转发符号。
  *
- * 图都落在 `assets/resources/image/activity/`（20 张，从 zarts FGUI 的
+ * 图都落在 `assets/resources/image/activity/`（17 张，从 zarts FGUI 的
  * `活动/图片` + `公用0/图片` 里挑出来，命名口径与 `image/sevenDay` 的 `sd_*`、
  * `image/gift` 的 `gf_*` 一致 —— 去中文 + `act_` 前缀）。
  *
@@ -37,9 +37,11 @@ import { ActivityBoxPhase } from './LayerActivityTable';
 /** 标题横幅所在目录（复用工程既有的 `image/common/ui/panel/title_02.png`）。 */
 export const ACTIVITY_TITLE_ART_ROOT = COMMON_ART_ROOT;
 
-/** 个别活动图不在 `image/activity` 下：已领取印章与其它模块共用 `common/act_taken_stamp`。 */
+/** 个别活动图不在 `image/activity` 下：已领取印章与其它模块共用 `common/act_taken_stamp`，红点共用 `common/cm_red_dot*`。 */
 export const ACTIVITY_ART_ROOTS: Readonly<Record<string, string>> = Object.freeze({
     takenStamp: COMMON_ART_ROOT,
+    redDot: COMMON_ART_ROOT,
+    redDotBig: COMMON_ART_ROOT,
 });
 
 /** 活动要用的全部图（`key` → 文件名，不含扩展名）。 */
@@ -54,10 +56,10 @@ export const ACTIVITY_ART_NAMES: Readonly<Record<string, string>> = Object.freez
     rowRibbon: 'act_row_ribbon',
     /** 「已领取」印章（与庆典/联盟/邮件共用 `common/act_taken_stamp`）。 */
     takenStamp: 'act_taken_stamp',
-    /** 普通红点 29×28。 */
-    redDot: 'act_red_dot',
-    /** 大号红点 30×30（FGUI 红点组件的「新红点」样式）。 */
-    redDotBig: 'act_red_dot_02',
+    /** 普通红点 29×28（复用 `common/cm_red_dot`）。 */
+    redDot: 'cm_red_dot',
+    /** 大号红点 30×30（复用 `common/cm_red_dot_num`）。 */
+    redDotBig: 'cm_red_dot_num',
     /** 按钮底：红（`TY_btn27`，FGUI 多颜色按钮 `颜色=4`）。 */
     btnRed: 'act_btn_red',
     /** 按钮底：绿（`TY_btn28`，`颜色=1`，领取态）。 */

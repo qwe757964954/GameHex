@@ -59,7 +59,8 @@ test('卡牌 Tab 通过 Repository 请求英雄数据，并由页面使用等级
     assert.match(controller,/this\.options\.repository\.loadLineup\(/);
     assert.match(composition,/new CardLineupController/);
     assert.match(composition,/repository: cardRepository/);
-    assert.match(page, /this\.levelOf\(card\)/);
+    assert.match(page, /resolveCardDisplayLevel\(card\.id, data\.heroLevels, data\.heroListKnown, fallbackLevel\)/);
+    assert.match(page, /deployedIds\.has\(card\.id\), levelOf\(card\)/);
     assert.match(page, /deployedIds\.has\(card\.id\)/);
     // 2026-09-18：阵容页卡库（CardGrid）改成**配置驱动**（pvpCard 全表图鉴），
     // 后端英雄列表只负责填等级 + 标「已出战！」，不再用它过滤卡库。
@@ -77,7 +78,8 @@ test('卡牌 Tab 通过 Repository 请求英雄数据，并由页面使用等级
     // 空 deck 的两种成因必须分开：卡表压根没读到（catalog 也空）才保留 prefab 占位外观；
     // 「服务端说选中的阵型是空的」要真渲染成空站台 —— 写成「deck 空就 return」会把
     // 玩家一键下阵后保存的效果吃掉，看起来像下阵没生效。
-    assert.match(page, /data\.deck\.length === 0 && data\.catalog\.length === 0 && !data\.heroListKnown/);
+    assert.match(controller, /if \(data\.catalog\.length === 0\) \{\s*this\.publish\(data\)/);
+    assert.match(page, /data\.deck\.length === 0 && !pool && !data\.heroListKnown/);
     assert.doesNotMatch(board,/new LineupBoardPresenter/);
     assert.match(board, /this\.levelOf\(card, this\.fallbackPoolLevel\)/);
 });
@@ -86,10 +88,10 @@ test('阵容编辑入口不再自建状态锁，下一帧等待统一走弹窗�
     const page = readFileSync('assets/script/app/card/CardLineupPage.ts', 'utf8');
     const board = readFileSync('assets/script/app/card/LineupBoardPage.ts', 'utf8');
 
-    // 打开参数里带「本次会话有没有落库」的共享对象：保存后本页要重刷（八卡读的是选中阵型）。
+    // 组合层打开布阵弹窗，保存成功后由阵容控制器监听 DeckSaved 刷新。
     const composition=readFileSync('assets/script/app/bootstrap/main/MainPageComposition.ts','utf8');
     const controller=readFileSync('assets/script/app/card/CardLineupController.ts','utf8');
-    assert.match(composition, /case 'openEditor':\s*this\.openPopup\(LineupBoardPage\)/);
+    assert.match(composition, /case CardLineupOutput\.OpenEditor:\s*this\.openPopup\(LineupBoardPage\)/);
     assert.match(controller,/this\.listen\(CardLineupEvent\.DeckSaved, this\.onDeckSaved\)/);
     assert.match(controller,/onDeckSaved[\s\S]*?void this\.refresh\(\)/);
     assert.doesNotMatch(page,/LineupBoardPage\.open|session\.saved/);

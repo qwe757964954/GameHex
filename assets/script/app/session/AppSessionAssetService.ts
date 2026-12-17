@@ -1,22 +1,17 @@
 import { Prefab } from 'cc';
 import type { ConfigService } from '../../core/config/ConfigService';
-import { PVP_CARD_TABLE, PVP_SKILL_TABLE } from '../../core/config/TableNames';
-import type { AssetService } from '../../core/asset/AssetService';
-import type { SessionAssetService, SessionLoadProgress } from '../../core/asset/SessionAssetService';
+import { AssetPriority, type AssetService } from '../../core/asset/AssetService';
+import type { ISessionWarmupPlan, ISessionWarmupPlanResult, SessionAssetService, SessionLoadProgress } from '../../core/asset/SessionAssetService';
 import { ScopedAssetCache } from '../../core/asset/ScopedAssetCache';
-import { buildZCBattleWarmupPaths, buildZCBattleParsePaths, ZC_BATTLE_DOWNLOAD_PREFABS } from '../zcds/model/ZCGameResourcePlan';
 import { ResourceScope } from '../../core/asset/ResourceScope';
 import { bundleForPath } from '../../core/asset/BundleCatalog';
-import { releaseArtCache } from '../card/CardLineupIcons';
-import { releaseRedDotFrames } from '../common/RedDotArt';
-import { releaseRewardItemArt } from '../common/RewardItemArt';
 
 const WARMUP_CONCURRENCY = 2;
-const IDLE_ASSET_PRIORITY = -10;
 const WARM_PARSE_YIELD_MS = 16;
 const BATTLE_CACHE_MAX_ENTRIES = 64;
 const BATTLE_CACHE_IDLE_MS = 10 * 60 * 1000;
 const BATTLE_LOAD_CONCURRENCY = 4;
+const BATTLE_LEASE_WARN_MS = 30 * 60 * 1000;
 
 /**
  * 对局运行时预编译端口：由组合根注入，避免会话层静态依赖战斗模块（见公共预热守卫）。
@@ -27,10 +22,21 @@ export interface IRuntimePrecompilePort {
     reset(): void;
 }
 
+/** 会话服务的可选端口，全部由组合根注入，会话层不静态依赖具体玩法或业务缓存模块。 */
+export interface IAppSessionAssetOptions {
+    readonly runtimePrecompiler?: IRuntimePrecompilePort;
+    /** 空闲预热的下载/解析清单来源；省略时预热为空操作。 */
+    readonly warmupPlan?: ISessionWarmupPlan;
+    /** 把会话资产与作用域绑定给全局美术缓存入口（组合根注入）。 */
+    readonly bindSessionArt?: (assets: AssetService, scope: ResourceScope) => void;
+    /** 退出登录或重新准备会话时释放业务静态美术缓存（组合根组装各模块释放函数）。 */
+    readonly releaseSessionArt?: () => void;
+}
+
 /** 应用登录会话内常驻的配置和首屏动态美术。 */
 export class AppSessionAssetService implements SessionAssetService {
     readonly reusableAssets: ScopedAssetCache;
-    private warmupPlanTask: Promise<{ downloads: readonly string[]; parsePaths: ReadonlySet<string> }> | null = null;
+    private warmupPlanTask: Promise<ISessionWarmupPlanResult> | null = null;
     private warmParseTail: Promise<void> = Promise.resolve();
     private warmParseScope: ResourceScope | null = null;
     private warmupTotal = 0;
@@ -48,12 +54,13 @@ export class AppSessionAssetService implements SessionAssetService {
     constructor(
         private readonly assets: AssetService,
         private readonly configs: ConfigService,
-        private readonly runtimePrecompiler?: IRuntimePrecompilePort,
+        private readonly options: IAppSessionAssetOptions = {},
     ) {
         this.reusableAssets = new ScopedAssetCache(assets, {
             maxEntries: BATTLE_CACHE_MAX_ENTRIES,
             idleMs: BATTLE_CACHE_IDLE_MS,
             maxConcurrentLoads: BATTLE_LOAD_CONCURRENCY,
+            leaseWarnMs: BATTLE_LEASE_WARN_MS,
         }, () => Date.now());
     }
 
@@ -74,9 +81,8 @@ export class AppSessionAssetService implements SessionAssetService {
         if (this.preparing) return this.preparing;
 
         const scope = new ResourceScope('login-session');
-        scope.defer(releaseArtCache);
-        scope.defer(releaseRedDotFrames);
-        scope.defer(releaseRewardItemArt);
+        this.options.bindSessionArt?.(this.assets, scope);
+        if (this.options.releaseSessionArt) scope.defer(this.options.releaseSessionArt);
         this.scope = scope;
 
         const task = this.prepareConfig(onProgress)
@@ -103,7 +109,7 @@ export class AppSessionAssetService implements SessionAssetService {
 
     clear(): void {
         this.pauseWarmup();
-        this.runtimePrecompiler?.reset();
+        this.options.runtimePrecompiler?.reset();
         this.warmedPaths.clear();
         this.parsedPaths.clear();
         this.pinnedPaths.clear();
@@ -130,7 +136,7 @@ export class AppSessionAssetService implements SessionAssetService {
         const isCurrent = (): boolean => this.scope === scope && !scope.disposed && revision === this.warmRevision;
         const task = (async () => {
             // 空闲期先完成 PVP 运行时预编译（CPU 密集）；失败只告警，进对局时仍会兜底重编译。
-            const compiled = await this.runtimePrecompiler?.ensureCompiled().catch((error) => {
+            const compiled = await this.options.runtimePrecompiler?.ensureCompiled().catch((error) => {
                 console.warn('[SessionAssets] PVP 运行时预编译失败', error);
             });
             // false = 会话已 reset、在途编译作废，预热清单不必再拉；失败与无端口仍按原路径兜底。
@@ -170,18 +176,14 @@ export class AppSessionAssetService implements SessionAssetService {
         return this.warmup();
     }
 
-    private loadWarmupPlan(): Promise<{ downloads: readonly string[]; parsePaths: ReadonlySet<string> }> {
+    private loadWarmupPlan(): Promise<ISessionWarmupPlanResult> {
         if (!this.warmupPlanTask) {
-            this.warmupPlanTask = Promise.all([PVP_CARD_TABLE, PVP_SKILL_TABLE, 'pvpModifierOverride'].map(async name => {
-                try { return await this.configs.getTable<unknown>(name); }
-                catch (error) {
-                    console.warn(`[SessionAssets] 预下载清单读取失败：${name}`, error);
-                    return [];
-                }
-            })).then(([cards, skills, overrides]) => ({
-                downloads: buildZCBattleWarmupPaths(cards, skills, overrides),
-                parsePaths: new Set(buildZCBattleParsePaths(cards)),
-            }));
+            const emptyPlan = (): ISessionWarmupPlanResult => ({ downloads: [], parsePaths: new Set<string>() });
+            const plan = this.options.warmupPlan;
+            this.warmupPlanTask = plan ? plan.resolve().catch((error) => {
+                console.warn('[SessionAssets] 预下载清单读取失败', error);
+                return emptyPlan();
+            }) : Promise.resolve(emptyPlan());
         }
         return this.warmupPlanTask;
     }
@@ -198,7 +200,7 @@ export class AppSessionAssetService implements SessionAssetService {
             if (!isCurrent() || this.warmedPaths.has(path)) return;
             let pending = this.pendingWarmPaths.get(path);
             if (!pending) {
-                pending = preload.call(this.assets, path, { scope, bundle: bundleForPath(path), priority: IDLE_ASSET_PRIORITY });
+                pending = preload.call(this.assets, path, { scope, bundle: bundleForPath(path), priority: AssetPriority.Idle });
                 this.pendingWarmPaths.set(path, pending);
             }
             try {
@@ -219,14 +221,13 @@ export class AppSessionAssetService implements SessionAssetService {
             await new Promise<void>(resolve => setTimeout(resolve, WARM_PARSE_YIELD_MS));
             if (!isCurrent() || scope.disposed) return;
             try {
-                const retained = await this.reusableAssets.warm(path, Prefab, { scope, bundle: bundleForPath(path), priority: IDLE_ASSET_PRIORITY });
+                const retained = await this.reusableAssets.warm(path, Prefab, { scope, bundle: bundleForPath(path), priority: AssetPriority.Idle });
                 if (retained && isCurrent()) {
                     this.parsedPaths.add(path);
                     const session = this.scope;
-                    if (session && !session.disposed && ZC_BATTLE_DOWNLOAD_PREFABS.some(corePath => corePath === path)
-                        && !this.pinnedPaths.has(path)) {
+                    if (session && !session.disposed && this.options.warmupPlan?.isPinned(path) && !this.pinnedPaths.has(path)) {
                         // 同一缓存项多一份会话租约，不增加缓存条目或额外加载。
-                        const pinned = await this.reusableAssets.warm(path, Prefab, { scope: session, bundle: bundleForPath(path), priority: IDLE_ASSET_PRIORITY });
+                        const pinned = await this.reusableAssets.warm(path, Prefab, { scope: session, bundle: bundleForPath(path), priority: AssetPriority.Idle });
                         if (pinned && this.scope === session && !session.disposed) this.pinnedPaths.add(path);
                     }
                 }
@@ -240,11 +241,13 @@ export class AppSessionAssetService implements SessionAssetService {
 
     private ensureCachePruning(): void {
         if (this.cachePruneTimer !== null) return;
-        this.cachePruneTimer = setTimeout(() => {
+        const timer = setTimeout(() => {
+            if (this.cachePruneTimer !== timer) return;
             this.cachePruneTimer = null;
             this.reusableAssets.prune();
             if (this._ready) this.ensureCachePruning();
         }, 30000);
+        this.cachePruneTimer = timer;
     }
 
     pauseWarmup(): void {

@@ -3,11 +3,10 @@ import type { AssetService } from '../../../core/asset/AssetService';
 import { LEVEL_INFO_TABLE } from '../../../core/config/TableNames';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
 import { configureTerritoryMap, TERRITORY_SITE_TYPE, type TerritorySite } from '../model/TerritoryMapConfig';
-import { TerritorySaveStore } from '../model/TerritorySaveStore';
 import { buildChapterSelectRows, type IChapterSelectMapInfo, type IChapterSelectRow } from '../model/ChapterSelectRows';
 import { TerritoryChapterInfoRepository } from './TerritoryChapterInfoRepository';
 import { territoryMapPath } from './TerritoryPageAssets';
-import { readTerritorySaveOwner } from './TerritorySaveStoreAdapter';
+import { createTerritorySaveStore, readTerritorySaveOwner } from './TerritorySaveStoreAdapter';
 
 /**
  * 章节选择弹窗的数据装配（**唯一允许碰资源加载的地方**，消费方只拿归一后的行）。
@@ -143,6 +142,7 @@ export async function loadChapterSelectRows(
     resources: Pick<IControllerResources, 'assets' | 'configs'>,
     currentChapterId: number,
 ): Promise<IChapterSelectRow[]> {
+    const store = createTerritorySaveStore(readTerritorySaveOwner());
     const availableChapters = TerritoryChapterInfoRepository.instance.availableChapters;
     // 全部章节数 = 配表 chapterName 的最大 chapterId（配表是章节全集）；配表缺失或
     // 服务端可切章节超出配表范围时，以两者较大者为准，保证已解锁的章一定有行。
@@ -163,13 +163,10 @@ export async function loadChapterSelectRows(
     for (let i = 1; i <= totalChapters; i++) {
         chapterIds.push(i);
     }
-    const store = new TerritorySaveStore(readTerritorySaveOwner());
     const mapInfoPromises: Promise<IChapterSelectMapInfo | null>[] = [];
-    const ownedCells: (readonly number[])[] = [];
     for (let i = 0; i < chapterIds.length; i++) {
         const id = chapterIds[i];
         mapInfoPromises.push(loadMapInfo(resources.assets, id, levels));
-        ownedCells.push(store.load(id).progress.ownedCells ?? []);
     }
     const infos = await Promise.all(mapInfoPromises);
 
@@ -179,7 +176,8 @@ export async function loadChapterSelectRows(
         const chapterId = chapterIds[i];
         const info = infos[i];
         if (info) maps.set(chapterId, info);
-        cells.set(chapterId, ownedCells[i]);
+        // 地图加载期间也可能收到通关快照，组装行之前再读取已有存档。
+        if (availableChapters.includes(chapterId)) cells.set(chapterId, store.loadOwnedCells(chapterId));
     }
     const chapterNames = new Map<number, string>();
     for (let i = 0; i < chapterConfigs.length; i++) {

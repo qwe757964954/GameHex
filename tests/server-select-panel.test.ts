@@ -43,8 +43,8 @@ const SCRIPT_DIR = path.join(ROOT, 'assets/script/app/login');
  * 底板、标题与账号登录页共用木质皮肤，关闭按钮和条目底复用 common。
  */
 const ART = {
-    /** login/login_panel */
-    panelBg: 'c060d11a',
+    /** common/ui/panel/bg（极简九宫公共铆钉底板） */
+    panelBg: 'ec3652f0',
     /** login/login_title */
     titleBg: '1c600b0a',
     /** common/ui/close/btn_close_red —— 公共红色圆形关闭钮 92×91 */
@@ -190,7 +190,7 @@ test('选服弹窗复用登录木质框与标题，保留列表尺寸', () => {
 
     const closeBtn = nodeByName(objects, 'CloseBtn');
     assert.equal(sfPrefix(objects, closeBtn), ART.close, 'CloseBtn 应复用 common/ui/close/btn_close_red');
-    assert.deepEqual(sizeOf(objects, closeBtn), { width: 84, height: 83 }, '按原图 92×91 等比缩到 84×83');
+    assert.deepEqual(sizeOf(objects, closeBtn), { width: 64, height: 64 }, '2026-12-14 统一成 64×64（规范 §187）');
     assert.equal(findComp(objects, closeBtn, 'cc.Sprite')!._sizeMode, 0);
     assert.equal(findComp(objects, closeBtn, 'cc.Sprite')!._isTrimmedMode, false);
 
@@ -318,7 +318,7 @@ test('content：540×92 anchor(0.5,1) 且【不挂 cc.Widget】（Widget 会回�
     );
 });
 
-test('几何：表头/列表/提示落在底板内，标题条骑上沿、红色关闭按钮压右上角', () => {
+test('几何：表头/列表/提示落在底板内，标题条骑上沿', () => {
     const objects = loadPrefab('ServerSelectPanel.prefab');
     const root = objects[1];
     const rootRect = worldRect(objects, root, null);
@@ -347,13 +347,12 @@ test('几何：表头/列表/提示落在底板内，标题条骑上沿、红色
         'PanelBg 与根等宽 ⇒ 越界判据失效',
     );
 
-    // 标题条上下各露 58，红色关闭按钮右缘外挑 19、压住面板右上角
+    // 标题条上下各露 58
     const titleRect = worldRect(objects, nodeByName(objects, 'TitleBg'), rootRect);
     assert.equal(titleRect.top - panelRect.top, 58, '标题条上露 58');
     assert.equal(panelRect.top - titleRect.bottom, 58, '标题条下压面板 58');
-    const closeRect = worldRect(objects, nodeByName(objects, 'CloseBtn'), rootRect);
-    assert.equal(closeRect.right - panelRect.right, 19, '关闭按钮右缘按效果图外挑 19px');
-    assert.ok(closeRect.top < titleRect.top && closeRect.top > panelRect.top, '关闭按钮压在面板右上角');
+    // 关闭按钮 2026-12-14 起统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），
+    // 不再压右上角外挑 19 —— 全局守卫见 tests/close-button-placement.test.ts
 });
 
 test('表头与底部提示：全部服务器 / 共 N 组 / 选择后自动返回登录', () => {

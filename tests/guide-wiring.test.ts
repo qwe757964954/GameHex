@@ -63,12 +63,19 @@ test('7-1：玩家自己点开主线任务面板就算完成（不再由引导�
         '7-1 的焦点改成底栏任务入口；组合层再代开面板就等于绕过玩家这一下点击');
 });
 
-test('引导奖励由后端推送，组合层和控制器不模拟发奖或弹出本地奖励', () => {
+test('引导奖励由后端发放：组合层和控制器不模拟发奖，收尾步完成只按表里 rewardJson 主动弹奖励窗', () => {
     for (const path of ['assets/script/app/bootstrap/guide/GuideComposition.ts',
         'assets/script/app/guide/application/GuideController.ts']) {
         const src = read(path);
-        assert.doesNotMatch(src, /\bgrant\s*[?:]|\bgrantRewards\b|FW\.ShowReward\(|ShowRewardPage\.open\(/, path);
+        // 不发奖、不走服务端推送专用的全局出口（那只接 `CmdItemRewardBroMsg` / `CmdRechargeBroMsg`）。
+        assert.doesNotMatch(src, /\bgrant\s*[?:]|\bgrantRewards\b|FW\.ShowReward\(/, path);
     }
+    // 2026-12-15（§218）：收尾步完成按该步 `rewardJson` 主动弹「获得奖励」窗（原先只弹 Toast）。
+    const composition = read('assets/script/app/bootstrap/guide/GuideComposition.ts');
+    assert.match(composition,
+        /if \(output\.completedStepId === REWARD_HOLD_STEP\) \{\s*\n\s*this\.showFinishReward\(output\.completedStepId\)/,
+        '只在收尾步真实完成那一拍弹奖励窗');
+    assert.doesNotMatch(read('assets/script/app/guide/application/GuideController.ts'), /ShowRewardPage\.open\(/);
 });
 
 test('引导提示：TapHint 与 MapHint/Text 到位，且都是 Label + UI_2D', () => {
@@ -248,9 +255,10 @@ test('焦点格限定在真实视口内，并保持本步选中的格子', () =>
     const src = read('assets/script/app/main/MainTerritoryMap.ts');
     assert.match(src, /viewport.convertToNodeSpaceAR/);
     assert.match(src, /viewport.width \/ 2 - HEX_GRID_FACE_WIDTH \/ 2/);
-    // 同一焦点键内先认已选格（两遍扫的第一遍），避免呼吸光圈每帧乱跳。
+    // 同一焦点键内先认已选格（两遍扫的第一遍），避免呼吸光圈每帧乱跳；
+    // 旧格必须仍在当前候选里（2026-12-16：1-1 通关后 `Map/Chest_Rescue` 候选切回救援宝箱）。
     assert.match(src, /const previousCell = this\.guideFocusKey === focusNode \? this\.guideFocusCell : null;/);
-    assert.match(src, /if \(previousCell !== null\) \{[\s\S]{0,200}?this\.guideFocusCell = previousCell;[\s\S]{0,40}?return node;/);
+    assert.match(src, /if \(previousCell !== null && candidates\.includes\(previousCell\)\) \{[\s\S]{0,200}?this\.guideFocusCell = previousCell;[\s\S]{0,40}?return node;/);
     assert.doesNotMatch(src, /for \(const cellId of view.getCellIds\(\)\)/);
 });
 
@@ -259,7 +267,8 @@ test('焦点格按候选顺序取第一个可见的，不再按「离屏幕中�
     // 按「最近」挑时，3-1 / 3-1 拿到的是同一份候选池 ⇒ 连续两步指向同一格，
     // 手指看着像没动，要等宝箱被点开、池子变了才跳（用户 2026-11-17 第 13 条 ①）。
     assert.doesNotMatch(src, /bestDistance/, '回到「取最近」会让连续两步指同一格');
-    assert.match(src, /if \(previousCell !== null\)/, '同一焦点键内仍要保持已选格，避免光圈每帧乱跳');
+    assert.match(src, /if \(previousCell !== null && candidates\.includes\(previousCell\)\)/,
+        '同一焦点键内仍要保持已选格，避免光圈每帧乱跳（且旧格须仍在候选里）');
     assert.match(src, /for \(const cellId of candidates\)[\s\S]{0,240}?this\.guideFocusCell = cellId;[\s\S]{0,40}?return node;/,
         '拿不到已选格时按顺序取第一个可见的');
 });
@@ -291,4 +300,54 @@ test('立绘不按 maskType 一刀切：hole 步先换边、两侧都挡才收�
         '`placeFocusRing` 末尾必须调它（孔和立绘都是那一帧刚算出来的）');
     assert.match(src, /if \(side === this\.portraitSide && suppress === this\.portraitSuppressed\) return;/,
         '值没变不写节点（逐帧调用）');
+});
+
+test('更换阵容引导（11-1 / D21）：332 通关成功上报旁支、按钮挂锚点、点击上报完成判据', () => {
+    // 触发：只有 `applyFixedResourcePass` 成功分支（失败 return 之后）且格号 = 332 才点名播旁支。
+    const model = read('assets/script/app/territory/application/TerritoryModel.ts');
+    const pass = model.slice(model.indexOf('private applyFixedResourcePass('));
+    assert.ok(pass.length > 0, 'applyFixedResourcePass 不见了');
+    assert.match(pass,
+        /if \(readWriteFailure\(result\)\) \{[^}]*return false;\s*\}[\s\S]*?if \(site\.cellId === LINEUP_GUIDE_CELL_ID\) requestGuideEventStep\(LINEUP_GUIDE_DIALOG\);/,
+        '332 通关回包成功才播 D21（失败 / 非 332 不许播）');
+    assert.doesNotMatch(model, /requestGuideEventStep\('D21'\)/, '脚本常量不许写死台词组 id');
+
+    // 目标：卡牌阵容页的「队伍编辑」按钮挂锚点（与表里 focusNode 同源），点击上报完成判据。
+    const page = read('assets/script/app/card/CardLineupPage.ts');
+    assert.match(page, /node\.getComponent\(GuideFocusAnchor\) \?\? node\.addComponent\(GuideFocusAnchor\)/,
+        '队伍编辑按钮必须在页面加载时挂 GuideFocusAnchor');
+    assert.match(page, /anchor\.key = LINEUP_GUIDE_FOCUS/, '锚点 key 必须与 guideStep.focusNode 同源');
+    assert.match(page, /anchor\.alsoKey = LINEUP_GUIDE_CARD_FOCUS/,
+        '「队伍编辑」锚点的第二个孔要指向分裂菇卡牌（`CardList/Card_68014`），否则只亮按钮不亮新伙伴');
+    assert.match(page, /anchor\.handKey = LINEUP_GUIDE_CARD_FOCUS/,
+        '手指优先指分裂菇卡牌（先解锁它），队伍编辑按钮只亮孔不落手指');
+    const lineup = read('assets/script/app/guide/model/GuideLineupConfig.ts');
+    assert.match(lineup, /export const LINEUP_GUIDE_CARD_ID = '68014';/, '分裂菇卡牌 id 必须与 pvpCard 表一致');
+    assert.match(lineup, /export const LINEUP_GUIDE_CARD_FOCUS = `CardList\/Card_\$\{LINEUP_GUIDE_CARD_ID\}`;/,
+        '第二孔 key 与 `CardLineupCard` 运行时锚点（`CardList/Card_<id>`）同源');
+    assert.match(read('assets/script/app/bootstrap/guide/GuideComposition.ts'),
+        /const alsoCard = anchor\.alsoKey \? \/\^CardList\\\/Card_\(\\d\+\)\$\/\.exec\(anchor\.alsoKey\) : null;[\s\S]{0,160}?revealGuideCard\(alsoCard\[1\]\)/,
+        '第二孔是虚拟卡库里的卡时也要先滚进视口（同主焦点 CardList 焦点口径）');
+    assert.match(page, /private onTeamEditClick\(\): void \{[\s\S]{0,240}?reportGuideComplete\(LINEUP_GUIDE_COND\)/,
+        '点「队伍编辑」必须上报 teamEditTapped（11-1 的完成判据）');
+
+    // 跨页：人在领地图时焦点退回底栏「英雄」页签（Main/CardEntry），切页后再命中按钮锚点。
+    assert.match(read('assets/script/app/bootstrap/guide/GuideComposition.ts'),
+        /if \(key === LINEUP_GUIDE_FOCUS && \(!this\.root\?\.isValid \|\| !this\.root\.getComponent\(CardLineupPage\)\)\) \{\s*\n\s*return 'Main\/CardEntry';/,
+        '阵容页不在前台时焦点要退回底栏英雄入口');
+});
+
+test('切页 setPageHost 先收起当前步台词再重画：引导层跨页复用后同一步重画不许把对话条带进新页', () => {
+    // 2026-12-16 合并 SVN 后主界面切 Tab 原地复用 GuideComposition / GuideDialogView（不再重建）：
+    // 同一步（6-1 的 D12）重画会保留未收起的对话条 ⇒ 卡牌页上的台词到领地页仍挂着（重复对话）。
+    const composition = read('assets/script/app/bootstrap/guide/GuideComposition.ts');
+    const start = composition.indexOf('setPageHost(');
+    assert.ok(start > 0, 'GuideComposition.setPageHost 不见了');
+    const body = composition.slice(start, composition.indexOf('loadAndStartGuide', start));
+    assert.match(body, /const keepLineupDialog = this\.latestState\?\.focusNode === LINEUP_GUIDE_FOCUS[\s\S]{0,160}?getComponent\(CardLineupPage\)/,
+        '更换阵容引导（11-1 / D21）落回阵容页时要保留未收起的台词条，跟双孔高亮同步展示');
+    assert.match(body, /if \(!keepLineupDialog\) this\.view\?\.hide\(\);/,
+        '切页必须先 hide 收起当前步台词（除换阵引导落回阵容页）；`hide()` 会把断点按「已收起」记进 playedProgress 与存档');
+    assert.ok(body.indexOf('this.view?.hide();') < body.indexOf('this.renderState(this.latestState)'),
+        '先 hide 记断点，再按新宿主重画同一步（只恢复光圈 / 手指）');
 });

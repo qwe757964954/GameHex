@@ -1,18 +1,34 @@
-import { _decorator, Button, Component, Label, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Button, Component, Label, Node, RichText, Sprite, SpriteFrame } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { TreasureEvent, TreasureIntent, type ITreasureViewState, type TreasureIntentEvent } from './TreasureEvents';
 import { TreasureTab, type ITreasureCard, type TreasureDetail } from './TreasureModel';
 
 const { ccclass, property } = _decorator;
+const POSITIVE_HEX = '#5ee860';
+const DEFICIT_HEX = '#ff6b57';
 
-/** 藏品详情：等级/升星页签、属性、消耗与提交按钮。 */
+function highlightStatLine(line: string): string {
+    return line.replace(/(\+[\d.]+%?)/g, ` <color=${POSITIVE_HEX}>$1</color>`).replace(/  +/g, ' ');
+}
+
+/** 藏品详情：品质底座展示、状态/操作/材料、属性与描述及等级/升星页签。 */
 @ccclass('TreasureDetailView')
 export class TreasureDetailView extends Component {
     @property(Sprite) icon: Sprite = null!;
+    @property(Sprite) pedestal: Sprite = null!;
+    @property(SpriteFrame) redPedestal: SpriteFrame = null!;
+    @property(SpriteFrame) goldPedestal: SpriteFrame = null!;
     @property(Label) title: Label = null!;
+    @property(Sprite) qualityBadge: Sprite = null!;
+    @property(SpriteFrame) redBadge: SpriteFrame = null!;
+    @property(SpriteFrame) goldBadge: SpriteFrame = null!;
+    @property(Label) qualityLabel: Label = null!;
+    @property(Label) headerMeta: Label = null!;
     @property(Label) progress: Label = null!;
-    @property(Label) stats: Label = null!;
-    @property(Label) costs: Label = null!;
+    @property(RichText) stats: RichText = null!;
+    @property(Label) desc: Label = null!;
+    @property(Node) costPill: Node = null!;
+    @property(RichText) costs: RichText = null!;
     @property(Button) levelTab: Button = null!;
     @property(Button) starTab: Button = null!;
     @property(Button) submit: Button = null!;
@@ -30,23 +46,37 @@ export class TreasureDetailView extends Component {
 
     render(state: ITreasureViewState, detail: TreasureDetail, icons: ReadonlyMap<string, SpriteFrame>): void {
         const { card, tab, action } = detail;
+        const isRed = card.definition.quality >= 6;
+        const starCount = Math.min(5, card.star);
+        const starsText = '★'.repeat(starCount) + '☆'.repeat(5 - starCount);
         this.icon.spriteFrame = this.frame(card, icons);
+        this.pedestal.spriteFrame = isRed ? this.redPedestal : this.goldPedestal;
         this.title.string = card.definition.advisorName;
-        this.progress.string = card.star ? `Lv.${card.level}     ${'★'.repeat(Math.min(5, card.star))}` : '未拥有';
+        this.qualityBadge.spriteFrame = isRed ? this.redBadge : this.goldBadge;
+        this.qualityLabel.string = `品质${card.definition.quality}`;
+        this.headerMeta.node.active = card.star > 0;
+        this.headerMeta.string = card.star > 0 ? `Lv.${card.level}  ${starsText}` : '';
+        this.progress.string = card.star > 0 ? `Lv.${card.level}  ${'★'.repeat(starCount)}` : '未拥有';
+
         const lines: string[] = [];
         if (detail.attack !== undefined) {
             const delta = detail.nextAttack === undefined ? '' : ` → +${detail.nextAttack}`;
-            lines.push(`${card.definition.attribute1}（等级） +${detail.attack}${delta}`);
+            lines.push(highlightStatLine(`${card.definition.attribute1}（等级） +${detail.attack}${delta}`));
         }
         detail.attributes.forEach((text, index) => {
             const next = detail.nextAttributes[index];
-            lines.push(next ? `${text} → ${next}` : text);
+            lines.push(highlightStatLine(next ? `${text} → ${next}` : text));
         });
         this.stats.string = lines.join('\n');
+        this.desc.string = card.definition.desc ?? '';
+
+        this.costPill.active = detail.costs.length > 0;
         this.costs.string = detail.costs.map(cost => {
             const name = cost.name === 'gold' ? '铜钱' : state.names.get(cost.id) ?? String(cost.id);
-            return `${name}  ${cost.owned}/${cost.count}`;
+            const color = cost.owned >= cost.count ? POSITIVE_HEX : DEFICIT_HEX;
+            return `${name} <color=${color}>${cost.owned}/${cost.count}</color>`;
         }).join(action === 'unlock' ? '  或  ' : '    ');
+
         this.levelTab.node.active = card.star > 0;
         this.starTab.node.active = card.star > 0;
         this.levelTab.interactable = !state.pending && tab !== TreasureTab.Level;

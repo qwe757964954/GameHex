@@ -1,4 +1,4 @@
-import { _decorator, Label, Node, Tween, tween, Vec3 } from 'cc';
+import { _decorator, Label, Node, Tween, tween, UITransform, Vec3 } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupCloseReason } from '../../framework/ui/PopupDef';
 import { FW } from '../../framework/FW';
@@ -24,7 +24,8 @@ export interface IShowRewardParams {
 }
 
 /**
- * 「获得奖励」弹窗（老端 LayerShowReward）：底框 + 标题 + 4 列×2 行可视网格 + 屏幕底部提示。
+ * 「获得奖励」弹窗（老端 LayerShowReward）：底框 + 标题 + 5 列 × 两排半可视网格 + 屏幕底部提示。
+ * 网格口径与对局结算的「通关奖励」区一致（5 列、列距 15、行距 18）：奖励多于一屏时由虚拟列表滚动查看。
  * 奖励明细由调用方经 userData.goods 传入，本类不发请求，查 item / roleProperty 两张表换展示数据。
  * 空奖励直接关窗（老端 log+unload；空弹窗比不弹糟）。
  * 有意偏离：不做关闭时「奖励飞向背包」动画，本工程无该全局系统，待统一补。
@@ -42,7 +43,7 @@ export class ShowRewardPage extends PopupBase {
     @property({ type: Node, tooltip: 'TitleRibbon：标题红绶带（延迟 3 帧弹入）' })
     titleRibbon: Node = null!;
 
-    @property({ type: VirtualScrollView, tooltip: 'RewardGrid：奖励网格（FGUI list，视口 720×237）' })
+    @property({ type: VirtualScrollView, tooltip: 'RewardGrid：奖励网格（FGUI list，视口 720×286 = 两排半）' })
     grid: VirtualScrollView = null!;
 
     @property({ type: Label, tooltip: 'HintLabel：屏幕底部提示文案（FGUI n11）' })
@@ -56,6 +57,8 @@ export class ShowRewardPage extends PopupBase {
 
     /** 已播过动画的数据下标：滚动复用槽位，不记账会重播；每次打开清空。 */
     private readonly playedAni = new Set<number>();
+    /** 预制体里 RewardGrid 的原始 y（单行居中只临时抬视口，多行要回到这里）。 */
+    private gridBaseY = 0;
 
     // ============================================================
     // 生命周期
@@ -64,6 +67,7 @@ export class ShowRewardPage extends PopupBase {
     protected onInit(): void {
         // Grid 回调只在这里绑一次，回调体按 dataIndex 现取 entries（捕获入参会永远显示第一屏）。
         this.grid.renderItemFn = (node: Node, dataIndex: number) => this.renderItem(node, dataIndex);
+        this.gridBaseY = this.grid.node.position.y;
     }
 
     protected async onOpen(userData?: IShowRewardParams): Promise<void> {
@@ -123,6 +127,7 @@ export class ShowRewardPage extends PopupBase {
         // 无条件写：实例会被复用。
         this.hintLabel.string = SHOW_REWARD_TEXTS.hint;
 
+        this.centerSingleRowInPanel();
         this.grid.scrollToTop();
         this.grid.refreshList(this.entries.length);
 
@@ -130,6 +135,21 @@ export class ShowRewardPage extends PopupBase {
 
         // 音效（老端 init() 时播，不是 enter()）；未接线时静默丢弃。
         FW.playSound(soundKey ?? showRewardSoundKey(this.isGold));
+    }
+
+    /**
+     * 只有一行奖励（条目数不超过一排列数）时，把网格视口整体抬到与框体 PanelBg 垂直居中。
+     * 虚拟列表的 `autoCenter` 只在「视口内」居中，而 RewardGrid 视口顶边给标题绶带让了位
+     * （视口中心比 PanelBg 中心低），单行就会落在框体下半；视口挪到「中心 = PanelBg 中心」后
+     * autoCenter 自然居中。多行（以及一屏放不下的滚动）回到 prefab 原位，标题让位不动。
+     */
+    private centerSingleRowInPanel(): void {
+        const node = this.grid.node;
+        const viewportHeight = node.getComponent(UITransform).height;
+        const singleRow = this.entries.length > 0 && this.entries.length <= this.grid.gridCount;
+        // 视口锚点 (0,1)：节点 y 是顶边，中心 = y − 高/2；要中心落在 PanelBg 中心（节点中心锚点），顶边 = 中心 + 高/2。
+        const y = singleRow ? this.panelBg.position.y + viewportHeight / 2 : this.gridBaseY;
+        node.setPosition(node.position.x, y, node.position.z);
     }
 
     /**

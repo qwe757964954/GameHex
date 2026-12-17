@@ -13,8 +13,6 @@
  */
 
 import type { ZCCardAttrEntry, ZCCardLevelUpTable } from './CardUpgradeCost';
-import { levelRateOf } from './CardLevelCurve';
-
 /** 等级属性三项。建筑血量单独一项，不并进 maxHp。 */
 export interface ZCCardLevelAttrs {
     readonly maxHp: number;
@@ -99,31 +97,4 @@ export interface ZCCardBaseStats {
     readonly unitMaxHp: number;
     readonly unitAttack: number;
     readonly baseHp: number;
-}
-
-/**
- * 怪物卡按等级出属性 —— 不建怪物卡升级表，只借卡牌曲线。
- *
- *     maxHp     = 怪物卡 unitMaxHp  × 曲线倍率(level)
- *     attack    = 怪物卡 unitAttack × 曲线倍率(level)
- *     buildingHp= 怪物卡 baseHp     × 曲线倍率(level)
- *
- * 曲线来自 `measureLevelRates(cardLevelUp)`（见 `CardLevelCurve`），所以
- * 策划改卡牌成长表，怪物卡自动跟着变，不存在第二份成长配置。
- *
- * 该等级在曲线上没有采样（超出卡牌上限 / 表没配）⇒ `null`，由调用方决定
- * 是回落基础值还是拒绝出怪，不在这里兜底。
- */
-export function resolveMonsterLevelAttrs(
-    rates: ReadonlyMap<number, number>,
-    base: ZCCardBaseStats,
-    level: number,
-): ZCCardLevelAttrs | null {
-    const rate = levelRateOf(rates, level);
-    if (rate === null) return null;
-    return {
-        maxHp: Math.max(0, Math.round(base.unitMaxHp * rate)),
-        attack: Math.max(0, Math.round(base.unitAttack * rate)),
-        buildingHp: Math.max(0, Math.round(base.baseHp * rate)),
-    };
 }

@@ -160,7 +160,6 @@ export class TmDataBinder<K = any, V = any, E = any> extends ScriptObject {
     addListener(l: TmBindListener<K, V, E>, extra?: E) {
         this.tmListener.add(l)
         for (let [k, v] of (this.tm)) {
-            //this.notify(k,v, "OnAdd", extra)
             l(k, v, TmBindEvent.OnAdd, extra)
         }
         return l

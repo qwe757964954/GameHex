@@ -1,9 +1,3 @@
-/**
- * 技能表现公式解析与兼容运行时。
- *
- * 使用内置轻量表达式解析器求值，不调用 eval 或 Function 构造器，确保配表数据无法访问全局环境。
-*/
-
 export interface ZCLegacySkillEffectRow {
     condition: string;
     script: string;
@@ -14,21 +8,21 @@ export interface ZCLegacySkillEffectConfig {
     attributes: Readonly<Record<string, unknown>>;
     effectsByKey: Readonly<Record<string, readonly ZCLegacySkillEffectRow[]>>;
     buffDefaults: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-    /** 技能 Buff 键对应的客户端效果处理器类型。*/
+
     buffTypes: Readonly<Record<string, string>>;
-    /** 技能 Buff 键对应的状态编号 pvpStatus.statusId。*/
+
     legacyStatusIds: Readonly<Record<string, string>>;
 }
 
 export interface ZCLegacyBuffApplication {
     legacyKey: string;
     params: Readonly<Record<string, unknown>>;
-    /** Frozen at cast time so DOT attribution/damage survives source removal and reconnect.*/
+
     sourceAttack: number;
 }
 
 export interface ZCLegacySkillEvaluation {
-    /** True when at least one active `基础伤害` row supplied the attack damage.*/
+
     hasDamageFormula: boolean;
     damage: number;
     range?: number;
@@ -39,6 +33,8 @@ export interface ZCLegacySkillEvaluation {
 
 export interface ZCLegacySkillContext {
     attributes?: Readonly<Record<string, unknown>>;
+
+    sourceAttack?: number;
     random: () => number;
     targetId?: string | number;
     targetHp?: number;
@@ -49,7 +45,7 @@ export interface ZCLegacySkillContext {
 
 type Scope = Readonly<Record<string, unknown>>;
 type Eval = (scope: Scope) => unknown;
-/** Token 的 kind 取值。 */
+
 enum TokenKind {
     Number = 'number',
     String = 'string',
@@ -58,8 +54,6 @@ enum TokenKind {
     Punctuation = 'punctuation',
     Eof = 'eof',
 }
-
-
 
 interface Token {
     kind: TokenKind.Number | TokenKind.String | TokenKind.Identifier | TokenKind.Operator | TokenKind.Punctuation | TokenKind.Eof;
@@ -294,10 +288,9 @@ function applyBinary(op: string, left: Eval, right: Eval, scope: Scope): unknown
         case '>=': return (a as never) >= (b as never);
         case '<': return (a as never) < (b as never);
         case '<=': return (a as never) <= (b as never);
-        // Legacy formulas intentionally used loose equality; preserve that data contract.
-        // eslint-disable-next-line eqeqeq
+
         case '==': return a == b;
-        // eslint-disable-next-line eqeqeq
+
         case '!=': return a != b;
         case '===': return a === b;
         case '!==': return a !== b;
@@ -305,7 +298,6 @@ function applyBinary(op: string, left: Eval, right: Eval, scope: Scope): unknown
     }
 }
 
-/** Compile a formula once. Exported for focused validator/tests.*/
 export function compileZCLegacyExpression(source: string): Eval {
     const normalized = source.trim();
     const cached = EXPRESSION_CACHE.get(normalized);
@@ -316,14 +308,18 @@ export function compileZCLegacyExpression(source: string): Eval {
 }
 
 export class ZCLegacyAttributeBag {
-    private readonly values: Readonly<Record<string, unknown>>;
-
-    constructor(defaults: Readonly<Record<string, unknown>>, overrides: Readonly<Record<string, unknown>>, private readonly rng: () => number) {
-        this.values = { ...defaults, ...overrides };
-    }
+    constructor(
+        private readonly defaults: Readonly<Record<string, unknown>>,
+        private readonly overrides: Readonly<Record<string, unknown>> | undefined,
+        private readonly rng: () => number,
+        private readonly sourceAttack?: number,
+    ) {}
 
     GetValue(key: string): unknown {
-        const value = this.values[key];
+        if (this.sourceAttack !== undefined && (key === '角色攻击力' || key === '基础攻击力')) return this.sourceAttack;
+
+        const value = this.overrides && Object.prototype.propertyIsEnumerable.call(this.overrides, key)
+            ? this.overrides[key] : this.defaults[key];
         if (value == null || value === '') return 0;
         if (typeof value === 'number' || typeof value === 'boolean') return value;
         const numeric = Number(value);
@@ -334,7 +330,6 @@ export class ZCLegacyAttributeBag {
         return this.rng();
     }
 
-    /** Legacy Utils.randomInt is inclusive at both ends.*/
     randomInt(min: number, max: number): number {
         const low = Math.ceil(Math.min(min, max));
         const high = Math.floor(Math.max(min, max));
@@ -374,7 +369,7 @@ export class ZCLegacySkillEffectRuntime {
     constructor(readonly config: ZCLegacySkillEffectConfig) {}
 
     evaluate(effectKeys: readonly string[], context: ZCLegacySkillContext): ZCLegacySkillEvaluation {
-        const attr = new ZCLegacyAttributeBag(this.config.attributes, context.attributes ?? {}, context.random);
+        const attr = new ZCLegacyAttributeBag(this.config.attributes, context.attributes, context.random, context.sourceAttack);
         const targetId = String(context.targetId ?? '');
         const scope: Scope = {
             attr,
@@ -444,9 +439,7 @@ export class ZCLegacySkillEffectRuntime {
                         for (const [name, value] of Object.entries(overrides)) {
                             params[name] = expressionValue(value, scope, `${key}.buff.${legacyKey}.${name}`);
                         }
-                        // Old TF_BuffSustainHurt stores several attribute *names* in params and
-                        // resolves them from the caster when each tick fires. Freeze those lookups
-                        // now so a replay does not depend on a later config/source-unit mutation.
+
                         for (const field of [
                             '伤害加成属性名', '额外伤害加成属性名',
                             '额外伤害触发属性名', '额外伤害间隔属性名',
@@ -495,7 +488,6 @@ function list(value: unknown): string[] {
     return [String(value).trim()].filter(Boolean);
 }
 
-/** Attach skillView.hurt/exHurt effect keys to the PVP normal/empowered profiles.*/
 export function parseZCLegacySkillViewBindings(
     value: unknown,
     empoweredByNormal?: ReadonlyMap<number, number | undefined>,
@@ -548,7 +540,7 @@ export function parseZCLegacySkillEffectConfig(
                 script,
                 effect,
             };
-            // J 表曾把整段技能效果复制到后面的不同 key 段；同段重复仍是可叠加的配置。
+
             const signature = JSON.stringify([parsed.condition, parsed.script, parsed.effect]);
             const firstRun = firstEffectRunByKey.get(key) ?? new Map<string, number>();
             if (!firstEffectRunByKey.has(key)) firstEffectRunByKey.set(key, firstRun);

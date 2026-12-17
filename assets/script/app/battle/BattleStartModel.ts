@@ -1,6 +1,6 @@
 import { toCount, toIdString, toPositiveInt } from '../net/RequestGuard';
 import { CARD_ROLE_ICON_BY_CLASS, HEAD_ART_ROOT } from '../ArtPaths';
-import { type MatchCardData, type MatchPlayerData, type MatchStat, MATCH_CARD_SLOTS } from '../matching/MatchTypes';
+import { type MatchCardData, type MatchPlayerData, MATCH_CARD_SLOTS } from '../matching/MatchTypes';
 import { applyHeadArt, createHeadArtResolver, createIconArtResolver, type HeadArtResolver, type HeadRow, type IconRow } from '../HeadArtModel';
 import { CARD_LEVEL_ATTR_STAT, type ZCCardLevelAttrs } from '../card/CardLevelAttr';
 import { rarityOfTier, ZCCardRarity } from '../zcds/model/ZCCombatCatalog';
@@ -18,7 +18,9 @@ export const ZC_BATTLE_TYPE_RANK_MATCH = 1006;
 
 export const ZC_BATTLE_TYPE_SLG_MONSTER = 1003;
 export const ZC_BATTLE_TYPE_SLG_CAMP = 1004;
-export type IZCSlgBattleType = typeof ZC_BATTLE_TYPE_SLG_MONSTER | typeof ZC_BATTLE_TYPE_SLG_CAMP;
+export const ZC_BATTLE_TYPE_SLG_PLAYER = 1005;
+export type IZCSlgBattleType = typeof ZC_BATTLE_TYPE_SLG_MONSTER | typeof ZC_BATTLE_TYPE_SLG_CAMP
+    | typeof ZC_BATTLE_TYPE_SLG_PLAYER;
 
 /**
  * 章节战斗（领地关卡 / Boss 关）的 battleType。这里是固定值，不是每关的 configId；
@@ -582,8 +584,6 @@ export type { HeadArtResolver, HeadRow, IconRow } from '../HeadArtModel';
 
 /** 服务端 id → 界面显示值解析器；查不到返回空串，调用方保留原值。 */
 export interface MatchProfileLookup {
-    /** @deprecated 已废弃：匹配页不再展示阵容小图标统计 */
-    heroStats?(heroIds: readonly number[]): MatchStat[];
     gradeName(gradeId: number): string;
     artifactName(artifactId: number): string;
     /** 神器图标资源名（`pvpArtifact[].icon`）；查不到返回空串，调用方保留 prefab 原帧。 */
@@ -699,7 +699,6 @@ export function applyUnitToPlayerView(
     if (!unit) return base;
     const next: MatchPlayerData = { ...base };
     if (lookup) {
-        if (lookup.heroStats) next.stats = lookup.heroStats(unit.heroIds);
         const cards = buildMatchCards(unit, lookup);
         if (cards.length) next.cards = cards;
     }

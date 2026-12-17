@@ -10,7 +10,7 @@ import { MainTabEvent, type MainTabOutput } from '../assets/script/app/main/Main
 function harness() {
     const context = createControllerContext();
     const requests: { path: string; bundle?: string; resolve(value: object): void; reject(error: Error): void; scope: { disposed: boolean } }[] = [];
-    const shown: object[] = [], selected: number[] = [], reported: number[] = [];
+    const shown: object[] = [], resumed: number[] = [], selected: number[] = [], reported: number[] = [];
     context.assets.load = (path, _type, options) => new Promise((resolve, reject) => {
         requests.push({ path, bundle: options?.bundle, resolve: value => resolve(value as InstanceType<typeof _type>), reject, scope: options.scope });
     });
@@ -36,6 +36,7 @@ function harness() {
     });
     EventMgr.instance.on(MainTabEvent.Output, (output: MainTabOutput<object>) => {
         if (output.kind === 'showPage') shown.push(output.page);
+        else if (output.kind === 'resumePage') resumed.push(output.tab);
         else if (output.kind === 'renderNav') selected.push(output.tab);
     }, outputOwner);
     const originalDispose = controller.dispose.bind(controller);
@@ -44,7 +45,7 @@ function harness() {
         originalDispose();
     };
     controller.start();
-    return { controller, requests, shown, selected, reported, owner };
+    return { controller, requests, shown, resumed, selected, reported, owner };
 }
 
 test('tab controller merges repeats, discards stale loads, preserves old page after failure', async () => {
@@ -170,4 +171,34 @@ test('stale tab failure does not overwrite the world highlight', async () => {
     assert.deepEqual(h.selected, []);
     assert.equal(h.controller.snapshot.worldVisible, true);
     h.controller.dispose();
+});
+
+test('territory tab is retained across tab switches and resumes synchronously without reloading', async () => {
+    const h = harness();
+    const territory = h.controller.switchTab(MainTab.Territory);
+    h.requests[0].resolve({ name: 'territory' });
+    await territory;
+
+    // 切去挑战页：领地 scope 保持存活，挑战页正常加载。
+    const challenge = h.controller.switchTab(MainTab.Challenge);
+    h.requests[1].resolve({ name: 'challenge' });
+    await challenge;
+    assert.equal(h.requests[0].scope.disposed, false, '切走时领地资源作用域应保活');
+    assert.equal(h.requests[1].scope.disposed, false);
+
+    // 切回领地页：零加载同步发出 ResumePage，同时释放挑战页作用域。
+    await h.controller.switchTab(MainTab.Territory);
+    assert.equal(h.requests.length, 2, '回领地不得重新请求 ArenaRoot 预制体');
+    assert.deepEqual(h.resumed, [MainTab.Territory]);
+    assert.equal(h.requests[0].scope.disposed, false);
+    assert.equal(h.requests[1].scope.disposed, true, '离开次级页时应释放次级页作用域');
+    assert.equal(h.controller.snapshot.currentTab, MainTab.Territory);
+
+    // 点击已选中的领地页：不上报点击、不重入切换。
+    EventMgr.instance.emit(MainTabEvent.Select, { tab: MainTab.Territory });
+    assert.deepEqual(h.reported, []);
+
+    // 退出主城销毁控制器：保活的领地作用域随控制器统一释放。
+    h.controller.dispose();
+    assert.equal(h.requests[0].scope.disposed, true);
 });

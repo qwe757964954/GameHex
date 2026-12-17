@@ -14,7 +14,7 @@
  *
  * | 系统 | 老端 | 本轮 |
  * |---|---|---|
- * | 装备 | `ModelEquip.GetFightAttr` → 每件 `VOEquipItem.GetFightAttr` | **已接**（{@link equipAttackOf}） |
+ * | 装备 | `ModelEquip.GetFightAttr` → 每件 `VOEquipItem.GetFightAttr` | **已接**（{@link equipFightAttrs}） |
  * | 禁军 | `ModelGuards.GetAtkAttr` → `guards` 表 attribute1..3 + rank/level 表 | **待接** |
  * | 部队 | `ModelArmy.GetFightAttr` —— 老端**自身就是空实现**（函数体全被注释） | 无需接 |
  * | 城墙 | `ModelWalled.GetFightAttr` —— 只产「城墙基础血量增加 / 城墙皮肤」 | **对攻击力无贡献**，无需接 |

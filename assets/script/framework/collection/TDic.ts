@@ -39,15 +39,6 @@ export class TDic<T extends string | number, V> {
         for (k in _dict) {
             values.push(_dict[k])
         }
-		/*
-		var hasOwn = Object.prototype.hasOwnProperty;
-		let k;
-		for (k in _dict) {
-			if (hasOwn.call(_dict,  k)) {
-				values.push(_dict[k])
-			}
-		}
-        */
 
         this._updateValues = null;
 
@@ -55,13 +46,6 @@ export class TDic<T extends string | number, V> {
     }
 
     private _updateValues = true
-    // getValues(updateValues: boolean = true): V[] {
-    //     if (updateValues || this._updateValues) {
-    //         this._updateValues = null
-    //         let a = this.values
-    //     }
-    //     return this._tlValue
-    // }
 
     get(k: T): V {
         return this._dict[k];

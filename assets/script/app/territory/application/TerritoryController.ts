@@ -12,7 +12,7 @@ import type {
 import type { TerritoryCellRepository } from './TerritoryCellRepository';
 import { TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent, type ITerritoryIntentEvent, type TerritoryViewCommandEvent, TerritoryIntent } from './TerritoryEvents';
 import { buildTerritoryViewState, isTerritoryChestActionable } from './TerritoryViewState';
-import { TERRITORY_TEXTS } from './TerritoryTexts';
+import { TERRITORY_TEXTS } from '../model/TerritoryTexts';
 import { isTerritoryBattleSite, type TerritorySite } from '../model/TerritoryMapConfig';
 
 export interface ITerritoryControllerOptions {
@@ -57,6 +57,10 @@ export class TerritoryController extends ControllerBase {
         GameNet.instance.addEvent('CmdCityChapterSweepRspMsg', this, this.onSweepRsp);
         GameNet.instance.addEvent('CmdCityChapterIdleRewardRspMsg', this, this.onIdleRewardRsp);
         GameNet.instance.addEvent('CmdCityChapterUpMonsterBoxLvRspMsg', this, this.onMonsterBoxRsp);
+        GameNet.instance.addEvent('reconnectSuccessAndLogin', this, this.onSessionRestored);
+    }
+    private onSessionRestored(): void {
+        this.model.refreshCurrentChapterCells();
     }
     private onUnlockRsp(message: unknown): void {
         this.model.applyUnlockRsp(this.options.cells.readUnlockRsp(message));

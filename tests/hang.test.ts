@@ -94,6 +94,7 @@ import {
     HJ_INSTANCE_TYPE_NORMAL,
     HJ_INTERACT_STATE_DONE,
     HJ_INTERACT_TYPE_AFK_BLDG,
+    HJ_IDLE_UNIT_MS,
     HJ_MAX_IDLE_MS,
     HJ_MIN_CHALLENGE_LEVEL,
     HJ_MIN_CLAIM_MS,
@@ -334,7 +335,7 @@ test('⚠️ 真表 `guankaReward` lv1：merged 顺序与数值 = 截图上的�
     const merged = mergeRewards(lv1!.idleRewards, []);
     assert.deepEqual(merged, [
         { resId: 7, number: 16 },
-        { resId: 16014, number: 1 },
+        { resId: 18001, number: 1 },
         { resId: 10012, number: 2 },
         { resId: 10012, number: 3 },
         { resId: 10011, number: 1 },
@@ -432,7 +433,16 @@ test('时长口径：idleElapsedMs / idleCappedMs / idleProgress01 / idleReached
     assert.equal(idleProgress01(0), 0);
     assert.equal(idleProgress01(HJ_MAX_IDLE_MS), 1);
     assert.equal(idleProgress01(HJ_MAX_IDLE_MS * 2), 1, '封顶后不越界');
-    assert.equal(idleProgress01(HJ_MAX_IDLE_MS / 2), 0.5);
+
+    // 🔴 2026-12-15：读条单位 = **一小时**（满格 = 攒够一小时、可领取），不是「当天最长的 8 小时」。
+    //    实机截图里挂 1 分 06 秒条就走了 2/3 —— 那是 prefab `_totalLength` 填成像素宽 289 的锅
+    //    （FILLED 模式 `fillRange = _totalLength × progress`，`1/289` 的进度 = 满格 ≈ 1 分 40 秒）。
+    assert.equal(HJ_IDLE_UNIT_MS, 60 * 60 * 1000, '单位就是一小时');
+    assert.equal(idleProgress01(HJ_IDLE_UNIT_MS / 2), 0.5, '半小时 = 半条');
+    assert.equal(idleProgress01(HJ_IDLE_UNIT_MS - 1), 1 - 1 / HJ_IDLE_UNIT_MS, '一小时前最后一毫秒几乎满格');
+    assert.equal(idleProgress01(HJ_IDLE_UNIT_MS), 1, '满一小时整条 = 可领取');
+    assert.equal(idleProgress01(2 * HJ_IDLE_UNIT_MS), 1, '满一小时之后保持满格，不清零');
+    assert.equal(idleProgress01(HJ_MAX_IDLE_MS), 1, '8h 也是满格（再叠 MAX 角标）');
 
     assert.equal(idleReachedMax(HJ_MAX_IDLE_MS - 1), false);
     assert.equal(idleReachedMax(HJ_MAX_IDLE_MS), true, '等于即到顶');
@@ -581,11 +591,14 @@ test('快照查询：起点为 0（离线）时进度归 0，**不是**从 1970 
     assert.equal(reachedMaxOf(offline), false);
     assert.equal(claimableOf(offline), false);
 
-    const half = snapshot({ now, role: { lastIdleRewardTimeMs: now - HJ_MAX_IDLE_MS / 2, sweepTimes: 0 } });
-    assert.equal(cappedElapsedMsOf(half), HJ_MAX_IDLE_MS / 2);
+    const half = snapshot({ now, role: { lastIdleRewardTimeMs: now - HJ_IDLE_UNIT_MS / 2, sweepTimes: 0 } });
+    assert.equal(cappedElapsedMsOf(half), HJ_IDLE_UNIT_MS / 2);
+    // 读条单位是一小时（2026-12-15）：半小时 = 半条
     assert.equal(progressOf(half), 0.5);
     assert.equal(reachedMaxOf(half), false);
-    assert.equal(claimableOf(half), true);
+    assert.equal(claimableOf(half), false, '不满一小时不能领');
+    assert.equal(progressOf(snapshot({ now, role: { lastIdleRewardTimeMs: now - HJ_MAX_IDLE_MS / 2, sweepTimes: 0 } })), 1,
+        '满 1 小时之后条保持满格（4h 也是满条，只是还不能到顶）');
 
     const full = snapshot({ now, role: { lastIdleRewardTimeMs: now - HJ_MAX_IDLE_MS * 3, sweepTimes: 0 } });
     assert.equal(cappedElapsedMsOf(full), HJ_MAX_IDLE_MS, '封顶');
@@ -753,10 +766,10 @@ test('`HJ_ART_NAMES` 只保留仍被 prefab 引用的 3 张旧图（其余 FGUI 
 test('`image/hang` 目录只留蓝湖稿切图 + 3 张旧图（旧 FGUI 切图删掉后不许回流）', () => {
     // 判据是**目录实况**，不是某张表：谁把旧图重新拷回来、或偷偷塞进别的切图都会红。
     const uiArt = [
-        'hj_ui_panel', 'hj_ui_banner', 'hj_ui_close', 'hj_ui_hero', 'hj_ui_progress_track',
+        'hj_ui_banner', 'hj_ui_hero', 'hj_ui_progress_track',
         'hj_ui_progress_fill', 'hj_ui_reward_panel', 'hj_ui_divider', 'hj_ui_chip',
-        'hj_ui_btn_green', 'hj_ui_btn_orange', 'hj_ui_month_panel', 'hj_ui_month_card',
-        'hj_ui_gear_coin', 'hj_ui_rope',
+        'hj_ui_month_panel', 'hj_ui_month_card',
+        'hj_ui_rope',
     ];
     const expected = [...uiArt, 'hj_ad', 'hj_gear_icon', 'hj_tag_max'].sort();
     const onDisk = readdirSync(HJ_ART_DIR)
@@ -1099,7 +1112,7 @@ test('⚠️ 几何逐条对蓝湖设计稿（720×1280，localY = 773.5 − des
         ['Hang/PopBg', 35, 95.5, 651, 980],
         ['Hang/PopBg/Bg', 35, 95.5, 651, 980],
         ['Hang/TitleBg', 148, 37.5, 420, 122],
-        ['Hang/CloseBtn', 610, 71.5, 92, 91],
+        // 关闭按钮 2026-12-14 起统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），不再对蓝湖稿右上角
         ['Hang/Title', 249, 77.5, 220, 50],
         // —— 大插画 / 进度条 ——
         ['Hang/HeadBg', 84, 169.5, 553, 282],
@@ -1243,9 +1256,10 @@ test('⚠️ 奖励网格：四列虚拟列表，单格用公共 RewardItem（96
     }, 'itemPrefab 必须指向公共 ui/common/RewardItem.prefab');
 });
 
-test('⚠️ 进度条：`Fill` 必须 anchor (0,0.5) + `x = −总长/2`（`cc.ProgressBar` 的硬约束）', () => {
-    // `Mode.HORIZONTAL` 下 `_updateBarStatus()` 会把 `_barSprite` 的锚点强制设成 (0,0.5)、
-    // 宽度设成 `totalLength × progress` ⇒ 只有 `_lpos.x = −totalLength/2` 才自洽。
+test('⚠️ 进度条：`Fill` 必须是 FILLED 条图（裁切）+ `_totalLength = 1`（`cc.ProgressBar` 的硬约束）', () => {
+    // FILLED 模式不改宽高，只写 `fillRange = _totalLength × progress` 做裁切；
+    // 所以 `Fill` 保留设计稿的 289×20 / anchor (0,0.5) / x=−144.5 只作美术排版，
+    // `_totalLength` 必须是 1（比例），否则 `1/289` 的进度就是满格（挂 1 分 40 秒条就满）。
     const ut = compOfType('Hang/SweepBar/Fill', 'cc.UITransform');
     assert.deepEqual(ut._anchorPoint, { __type__: 'cc.Vec2', x: 0, y: 0.5 });
     assert.deepEqual(ut._contentSize, { __type__: 'cc.Size', width: 289, height: 20 });
@@ -1253,6 +1267,10 @@ test('⚠️ 进度条：`Fill` 必须 anchor (0,0.5) + `x = −总长/2`（`cc.
 
     const bar = compOfType('Hang/SweepBar', 'cc.ProgressBar');
     assert.equal(bar._mode, 2, 'FILLED（条图左边裁切，设计稿是渐变填充）');
+    // 🔴 FILLED 模式下引擎 `_updateBarStatus()` 算的是 `fillRange = _totalLength × progress`
+    //    （3.8.8 `cocos/ui/progress-bar.ts:297/334`）⇒ `_totalLength` 必须是 0..1 的满格比例。
+    //    填成像素宽 289 时，`1/289` 的进度就等于满格：8h 的条挂 1 分 40 秒就满了。
+    assert.equal(bar._totalLength, 1, 'FILLED 模式的 totalLength 是 0..1 比例，不是像素宽');
     assert.equal(bar._progress, 0.5, '设计稿约一半（运行时会被页面改写）');
     const fillIndex = (bar._barSprite as { __id__: number }).__id__;
     assert.equal((PREFAB[fillIndex] as Record<string, unknown>).__type__, 'cc.Sprite');
@@ -1264,43 +1282,45 @@ test('⚠️ 进度条：`Fill` 必须 anchor (0,0.5) + `x = −总长/2`（`cc.
     );
 });
 
-test('⚠️ 新设计切图：全部按原尺寸 SIMPLE（无九宫），只有 `Fill` 是 FILLED', () => {
-    // 2026-11 蓝湖稿的一套切图（`image/hang/hj_ui_*`）。尺寸本身就是设计尺寸，
-    // 不再走九宫拉伸 —— 谁被改成 `_type = 1` 都会让边角糊掉。
-    const artOf: ReadonlyArray<readonly [string, string]> = [
-        ['Hang/PopBg/Bg', 'hj_ui_panel'],
-        ['Hang/TitleBg', 'hj_ui_banner'],
-        ['Hang/CloseBtn', 'hj_ui_close'],
-        ['Hang/HeadBg', 'hj_ui_hero'],
-        ['Hang/SweepBar/Bg', 'hj_ui_progress_track'],
-        ['Hang/SweepBar/Fill', 'hj_ui_progress_fill'],
-        ['Hang/RewardFrame', 'hj_ui_reward_panel'],
-        ['Hang/DividerL', 'hj_ui_divider'],
-        ['Hang/DividerR', 'hj_ui_divider'],
-        ['Hang/Gain1/ChipBg', 'hj_ui_chip'],
-        ['Hang/Gain2/ChipBg', 'hj_ui_chip'],
-        ['Hang/SweepBtn', 'hj_ui_btn_green'],
-        ['Hang/ClaimBtn', 'hj_ui_btn_orange'],
-        ['Hang/MonthCardBar/Bg', 'hj_ui_month_panel'],
-        ['Hang/MonthCardBar/Deco', 'hj_ui_month_card'],
-        ['Hang/MonthCardBar/BuyBtn', 'hj_ui_btn_orange'],
-        ['Hang/GearSwitch/Bg', 'hj_ui_gear_coin'],
-        ['Hang/RopeL', 'hj_ui_rope'],
-        ['Hang/RopeR', 'hj_ui_rope'],
+test('⚠️ 新设计切图：业务专图 SIMPLE、公共底板与主次按钮 SLICED、只有 `Fill` 是 FILLED', () => {
+    const commonPanelDir = assetPath('image/common/ui/panel');
+    const commonBtnDir = assetPath('image/common/ui/button');
+    const artOf: ReadonlyArray<readonly [string, string, string, number]> = [
+        ['Hang/PopBg/Bg', commonPanelDir, 'bg', 1],
+        ['Hang/TitleBg', HJ_ART_DIR, 'hj_ui_banner', 0],
+        // 关闭按钮 2026-12-14 起统一用 `btn_close_red`（规范 §187），不再用 `hj_ui_close`
+        ['Hang/HeadBg', HJ_ART_DIR, 'hj_ui_hero', 0],
+        ['Hang/SweepBar/Bg', HJ_ART_DIR, 'hj_ui_progress_track', 0],
+        ['Hang/SweepBar/Fill', HJ_ART_DIR, 'hj_ui_progress_fill', 3],
+        ['Hang/RewardFrame', HJ_ART_DIR, 'hj_ui_reward_panel', 0],
+        ['Hang/DividerL', HJ_ART_DIR, 'hj_ui_divider', 0],
+        ['Hang/DividerR', HJ_ART_DIR, 'hj_ui_divider', 0],
+        ['Hang/Gain1/ChipBg', HJ_ART_DIR, 'hj_ui_chip', 0],
+        ['Hang/Gain2/ChipBg', HJ_ART_DIR, 'hj_ui_chip', 0],
+        ['Hang/SweepBtn', commonBtnDir, 'btn_secondary_green', 1],
+        ['Hang/ClaimBtn', commonBtnDir, 'btn_primary_yellow', 1],
+        ['Hang/MonthCardBar/Bg', HJ_ART_DIR, 'hj_ui_month_panel', 0],
+        ['Hang/MonthCardBar/Deco', HJ_ART_DIR, 'hj_ui_month_card', 0],
+        ['Hang/MonthCardBar/BuyBtn', commonBtnDir, 'btn_primary_yellow', 1],
+        ['Hang/GearSwitch/Bg', assetPath('icons/resource'), '图标_联盟金币', 0],
+        ['Hang/RopeL', HJ_ART_DIR, 'hj_ui_rope', 0],
+        ['Hang/RopeR', HJ_ART_DIR, 'hj_ui_rope', 0],
     ];
-    for (const [path, name] of artOf) {
-        const expected = spriteMeta(HJ_ART_DIR, name).uuid;
+    for (const [path, dir, name, expectedType] of artOf) {
+        const expected = spriteMeta(dir, name).uuid;
         const sprite = compOfType(path, 'cc.Sprite');
         const actual = (sprite._spriteFrame as { __uuid__?: string } | null)?.__uuid__;
         assert.equal(actual, expected, `${path} 应当用 ${name}`);
-        assert.equal(sprite._type, path === 'Hang/SweepBar/Fill' ? 3 : 0, `${path} 的 Sprite 类型不对`);
+        assert.equal(sprite._type, expectedType, `${path} 的 Sprite 类型不对`);
     }
-    // 全套里没有九宫（`_type = 1`）—— 这批图都是按设计尺寸直出的
+    // 只有收敛到 common/ui 的底板与三色按钮走九宫（`_type = 1`），其余业务专图保持非九宫
     const slicedNodes = [...NODE_BY_PATH.keys()].filter((path) => {
         if (path === 'Hang') return false;
         return hasCompType(path, 'cc.Sprite') && compOfType(path, 'cc.Sprite')._type === 1;
-    });
-    assert.deepEqual(slicedNodes, [], `这些节点被设成九宫了：${slicedNodes.join(', ')}`);
+    }).sort();
+    assert.deepEqual(slicedNodes, [
+        'Hang/ClaimBtn', 'Hang/MonthCardBar/BuyBtn', 'Hang/PopBg/Bg', 'Hang/SweepBtn',
+    ], `非预期节点被设成九宫了：${slicedNodes.join(', ')}`);
 });
 
 test('★ RewardGrid 是四列 VirtualScrollView（Mask + 公共 RewardItem 预制体），不是 8 格静态数组', () => {
@@ -1360,10 +1380,11 @@ test('★ 奖励格统一使用公共 RewardItem.prefab（96×96，品质框/图
     assert.match(page, /if \(button\) button\.interactable = false;/);
 });
 
-test('⚠️ 品质 → 框的**真实**映射：lv1 六条产出算出来是 `[2,2,2,2,2,1]`（第 6 条才降档）', () => {
+test('⚠️ 品质 → 框的**真实**映射：lv1 六条产出算出来是 `[2,1,2,2,2,1]`', () => {
     // 判据全部来自真表（`item` / `roleProperty` 两支分流 + `qualityFrameLevel`），不是烘焙值：
     //   resId 7    → roleProperty，quality 3 ⇒ 档 2
-    //   resId 16014/10012/10011 → item，quality 3 ⇒ 档 2
+    //   resId 18001 → item，quality 1 ⇒ 档 1
+    //   resId 10012/10011 → item，quality 3 ⇒ 档 2
     //   resId 10013 → item，quality **1** ⇒ 档 1
     const itemRows = readRefRows('item');
     const roleRows = readRefRows('roleProperty');
@@ -1377,12 +1398,12 @@ test('⚠️ 品质 → 框的**真实**映射：lv1 六条产出算出来是 `[
     const lv1 = GUANKA_ROWS.find((row) => row.level === 1)!;
     assert.deepEqual(
         lv1.idleRewards.map((r) => qualityOf(r.resId)),
-        [3, 3, 3, 3, 3, 1],
+        [3, 1, 3, 3, 3, 1],
         'lv1 六条产出的品质',
     );
     assert.deepEqual(
         lv1.idleRewards.map((r) => qualityFrameLevel(qualityOf(r.resId))),
-        [2, 2, 2, 2, 2, 1],
+        [2, 1, 2, 2, 2, 1],
         '公共 RewardItemView 按 itemQualityFrameOf 选帧；这条钉住真实品质序列',
     );
     // 两支分流都要有（全落 `item` 或全落 `roleProperty` 都说明分流写错了）
@@ -1925,7 +1946,8 @@ test('⚠️ 界面文案的唯一入口是 `HJ_TEXTS`（页面里不许再写�
     // 2026-11-11：倍率不再受月卡限制 ⇒ 页面里最后一句中文提示（`monthCardLockTip`）随之下线，
     // 页面已经**不需要** `HJ_TEXTS / hjFormat`。所以不再要求这两行 import 存在；
     // 真正的守卫是下面那条「代码里不许出现中文界面文案字面量」——它一条都没放松。
-    assert.match(page, /this\.timeLabel\.string = formatHms\(capped\);/);
+    // 2026-12-15：条读「本小时」、字读「累计」——`progress` 走 `idleProgress01`，时间仍是 `formatHms`
+    assert.match(page, /this\.timeLabel\.string = formatHms\(idleCappedMs\(elapsed\)\);/);
     assert.match(page, /this\.adCountLabel\.string = adCountTextOf\(snapshot, snapshot\.adRest, snapshot\.adLimit\);/);
     assert.match(page, /this\.monthCardPriceLabel\.string = monthCardPriceTextOf\(snapshot\);/);
     // 去掉注释与 `@property({ tooltip: '…' })` 后再粗筛中文字面量（tooltip 是编辑器里看的，不算界面文案）

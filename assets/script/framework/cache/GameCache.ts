@@ -76,11 +76,9 @@ export class GameCache extends ScriptObject {
     /**缓存事件 */
     eventProxy = new EventProxy<EventType>();
 
-    // private changeFieldMap:any = {};
 
     /**
      * @param cacheName 缓存名称 CmdPlayer
-     * @param keyClass key类模型
      */
     constructor(cacheName: string) {
         super()
@@ -147,21 +145,13 @@ export class GameCache extends ScriptObject {
     /**
      * 获取单个数据推荐使用 FW.CacheMgr.get
      * 获取缓存(没有缓存key的不需要传key如:CmdPlayer)
-     * @param key 缓存Key 
+     * @param keyOrval 缓存 key
      */
     get<T>(keyOrval?: any): T {
         let key = this.hashKey(keyOrval);
         return this.dictionary.get(key);
     }
 
-    /**
-     * 获取所有
-     */
-    // getValues<T>() {
-    // 屏蔽getValues,直接使用mgr的就行,FW.CacheMgr.getValues("CmdHero")
-    // getValues() {
-    //     return this.dictionary.values;
-    // }
 
     /**
      * 更新缓存
@@ -169,7 +159,6 @@ export class GameCache extends ScriptObject {
      */
     updateByUint8Array(data: Uint8Array) {
         let obj = ProtoMgr.get().decodeDataByName(this.cacheName, data);
- //       console.log("updateByUint8Array", this.cacheName, obj)
         this.addOrUpdate(obj);
         if (this.cacheName == "CmdTask") {
             return
@@ -222,8 +211,7 @@ export class GameCache extends ScriptObject {
 
     /**
      * 部分更新
-     * @param keyData 缓存Key
-     * @param part 缓存部分字段
+     * @param cmdCacheUpdateByField 局部更新包
      */
     updateByField(cmdCacheUpdateByField: any) {
         let keyData: Uint8Array = cmdCacheUpdateByField.key;
@@ -240,11 +228,9 @@ export class GameCache extends ScriptObject {
 
         if (oldObj == null) {
             //服务器发的update有可能在add之前，直接抛弃这个update
-            // this.error("updateByField fail oldObj null: " + this.cacheName)
             return
         }
 
-        // let tlCmdCacheFieldData: { fieldNumber: number, data: any }[] = cmdCacheUpdateByField.tlCmdCacheFieldData;
         let tlCmdCacheFieldData: { fieldNumber: number, data: any }[] = cmdCacheUpdateByField.fields;
         if (tlCmdCacheFieldData == null) {
             this.error("updateByField fail tlCmdCacheFieldData null: " + this.cacheName)
@@ -293,13 +279,13 @@ export class GameCache extends ScriptObject {
         }
 
 
-        // FW.LWX.info("cache updateByField", oldObj, changeFieldMap, changeFieldMapOld)
         this.eventProxy.execute(EventType.OnUpdate, oldObj, changeFieldMap, changeFieldMapOld);
     }
 
     /**
      * 更新缓存
-     * @param data 缓存对象
+     * @param key 缓存 key
+     * @param obj 更新后的对象
      */
     update(key: any, obj: any) {
         let oldObj = this.dictionary.get(key)
@@ -368,13 +354,12 @@ export class GameCache extends ScriptObject {
             }
         }
 
-        // FW.LWX.info("cache onUpdate", oldObj, changeFieldMap, changeFieldMapOld)
         this.eventProxy.execute(EventType.OnUpdate, oldObj, changeFieldMap, changeFieldMapOld);
     }
 
     /**
      * 删除多个
-     * @param keys 缓存keys
+     * @param tlHashKey 缓存 keys
      */
     deleteMany(tlHashKey: string[]) {
         let key: string;

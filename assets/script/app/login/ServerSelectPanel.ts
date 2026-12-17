@@ -38,7 +38,7 @@ const CLOSE_OFFSET_Y = 22;
  * 走工程的统一弹窗框架 `PopupBase` / `PopupManager`，与 MailDetail / ItemDetail 同一套：
  * 黑遮罩、点击空白关闭、栈式深度、层自动纠正都由基类负责，本类只管业务。
  *
- * 视觉复用登录套件底板与标题木牌（`login/login_panel` + `login/login_title`）及公共红色圆形关闭钮
+ * 视觉复用公共铆钉底板（`common/ui/panel/bg`）、登录标题木牌（`login/login_title`）及公共红色圆形关闭钮
  * （`common/ui/close/btn_close_red`），列表使用 `VirtualScrollView`（layout item + 对象池）：
  * 格子数跟服务器条数走，不再预摆固定数量的槽位。
  *

@@ -3,25 +3,16 @@ import { bigMapMarkerLayout, type IBigMapMarkerHitArea } from './BigMapWorldLayo
 
 const { ccclass, property } = _decorator;
 
-/**
- *据点标记：建筑图 + 名条（徽章数字 + 名字）+ 其上的「谁占着」小旗 + 主城头像。
- *
- *布局口径（2026-11-02 蓝湖「大地图3」）：
- *· 名条压在建筑下方，顶边与建筑底边齐平（见 `bigMapMarkerLayout`）；
- *· 名条底是整条贴图（四张按归属分：野怪蓝 / 关卡红 / 己方绿 / 他人灰），
- *  左端徽章位写等级或关卡号，右侧写据点名 —— 贴图尺寸不同，位置全部按
- *  当前那张的 `rect` 现算，不写死。
- */
 @ccclass('BigMapWorldMarker')
 export class BigMapWorldMarker extends Component {
     @property({ type: Sprite, group: '图标' }) icon: Sprite = null!;
-    /** 名条底图（蓝湖四张 `plate_*`）。字段名沿用 `badge`，历史原因：它原来是手画角标的底。 */
+
     @property({ type: Sprite, group: '名条' }) private badge: Sprite = null!;
-    /** 徽章位数字（等级 / 关卡号）。 */
+
     @property({ type: Label, group: '名条' }) private label: Label = null!;
-    /** 条右侧的据点名。 */
+
     @property({ type: Label, group: '名条' }) private nameLabel: Label = null!;
-    /** 占据者（小旗 + 名字）整段；没有占据者时整段隐藏。 */
+
     @property({ type: Node, group: '占据者' }) private occupantRoot: Node = null!;
     @property({ type: Sprite, group: '占据者' }) private occupantFlag: Sprite = null!;
     @property({ type: Label, group: '占据者' }) private occupantLabel: Label = null!;
@@ -29,25 +20,11 @@ export class BigMapWorldMarker extends Component {
     @property({ type: Sprite, group: '玩家头像' }) private portrait: Sprite = null!;
     @property({ group: '名条', tooltip: '名字到条右端的内边距' }) private nameRightPad = 10;
 
-    /**
-     *`render()` 算出的原始命中框（不含头像外扩）。
-     *
-     *建筑上方的头像会把命中框往上撑 120px（`setPortrait`）。撑的动作必须以这份基框为输入而不是
-     *拿 `markerLayout` 就地累加 —— 否则「只换头像、不重跑 `render()`」的调用（换装 / 玩家改名
-     *之类）每调一次就再撑 120px，命中框和头像偏移量一起漂走，且从界面上看不出根因。
-     */
     private baseLayout: Omit<IBigMapMarkerHitArea, 'hexId'> = { width: 0, height: 0 };
     private markerLayout: Omit<IBigMapMarkerHitArea, 'hexId'> = { width: 0, height: 0 };
 
     get hitArea(): Omit<IBigMapMarkerHitArea, 'hexId'> { return this.markerLayout; }
 
-    /**
-     *@param frame 建筑图（据点/野怪/主城）。
-     *@param plate 名条贴图；为 `null` 时保留 prefab 预置底图。
-     *@param level 徽章位文字（等级 / 关卡号 / 空串）。
-     *@param name 条右侧的据点名（空串 = 不显示）。
-     *@param occupant 占据者名字（空串 = 整段隐藏）。
-     */
     render(
         frame: SpriteFrame | null,
         plate: SpriteFrame | null,
@@ -60,7 +37,7 @@ export class BigMapWorldMarker extends Component {
         this.icon.spriteFrame = frame;
         this.icon.node.active = !!frame;
         const scale = frame ? width / frame.rect.width : 1;
-        //`rect` 在「图集还没就绪」时可能是 0×0，退回 `originalSize` 才不会把名条设成 0 尺寸。
+
         const plateWidth = plate ? (plate.rect.width || plate.originalSize.width) : 0;
         const plateHeight = plate ? (plate.rect.height || plate.originalSize.height) : 0;
         this.markerLayout = bigMapMarkerLayout(
@@ -80,8 +57,7 @@ export class BigMapWorldMarker extends Component {
         this.badge.node.setPosition(0, this.markerLayout.badgeY ?? 0, 0);
         this.badge.trim = false;
         this.badge.sizeMode = Sprite.SizeMode.CUSTOM;
-        // `plate` 为 null 时不要把 `spriteFrame` 赋成 null —— 那会连 prefab 里
-        //`Badge` 预置的底图（plate_city）一起清掉，界面上只剩光秃秃的文字，看起来就是「边框丢了」。
+
         if (plate) {
             this.badge.spriteFrame = plate;
             if (badgeTransform) badgeTransform.setContentSize(plateWidth, plateHeight);
@@ -93,7 +69,7 @@ export class BigMapWorldMarker extends Component {
         this.nameLabel.node.active = name !== '';
         const nameTransform = this.nameLabel.node.getComponent(UITransform);
         if (nameTransform) {
-            // 左边缘与锚点取自 prefab；右边缘只留 `nameRightPad`，宽度随名条贴图现算。
+
             const nameX = this.nameLabel.node.position.x;
             nameTransform.setContentSize(
                 plateWidth ? plateWidth / 2 - this.nameRightPad - nameX : 0,
@@ -106,7 +82,6 @@ export class BigMapWorldMarker extends Component {
         this.occupantRoot.setPosition(0, (this.markerLayout.iconY ?? 0) + this.markerLayout.height / 2 - 6, 0);
     }
 
-    /** 「这格是谁占的」小旗 + 名字：贴在建筑顶边，旗在左、名字在右。 */
     setOccupantFlag(frame: SpriteFrame | null): void {
         this.occupantFlag.spriteFrame = frame;
         this.occupantFlag.node.active = frame !== null;
@@ -116,28 +91,25 @@ export class BigMapWorldMarker extends Component {
         this.occupantFlag.node.setScale(scale, scale, 1);
     }
 
-    /** 复用「占据者」的文本显示驻守玩家血量，避开相邻格的名条。 */
-    setStatusLine(text: string): void {
-        this.occupantRoot.active = text !== '';
-        this.occupantFlag.node.active = false;
-        this.occupantLabel.string = text;
-        this.occupantRoot.setPosition(0, this.baseLayout.height > 0 ? this.baseLayout.iconY ?? 0 : 132, 0);
-    }
-
     setPortrait(frame: SpriteFrame | null, maxHeight?: number): void {
         this.portrait.spriteFrame = frame;
         this.portraitRoot.active = frame !== null;
         const base = this.baseLayout;
         const iconY = base.iconY ?? 0;
         const iconTop = iconY + base.height / 2;
-        const portraitSpace = 120;
+
+        const compact = maxHeight !== undefined;
+        const portraitSpace = compact ? 0 : 120;
+        this.portraitRoot.setScale(compact ? 0.62 : 1, compact ? 0.62 : 1, 1);
         if (frame) {
-            this.portraitRoot.setPosition(0, iconTop + portraitSpace / 2, 0);
+            if (compact) this.portraitRoot.setPosition(base.width * 0.38, iconTop - 35, 0);
+            else this.portraitRoot.setPosition(0, iconTop + portraitSpace / 2, 0);
         }
-        const layout = frame ? { ...base, height: base.height + portraitSpace, iconY: iconY + portraitSpace / 2 } : base;
+        const layout = compact ? { ...base, width: Math.max(base.width, base.badgeWidth ?? 0) }
+            : frame ? { ...base, height: base.height + portraitSpace, iconY: iconY + portraitSpace / 2 } : base;
         const badgeBottom = (base.badgeY ?? 0) - (base.badgeHeight ?? 0) / 2;
-        // 驻守格上下相邻时整组缩放，预留头像高度，避免头像加载后布局跳动。
-        const scale = maxHeight === undefined ? 1 : Math.min(1, maxHeight / (iconTop + portraitSpace - badgeBottom));
+
+        const scale = compact ? Math.min(1, maxHeight / Math.max(layout.width, iconTop - badgeBottom)) : 1;
         this.node.setScale(scale, scale, 1);
         this.markerLayout = scale === 1 ? layout : {
             width: layout.width * scale,

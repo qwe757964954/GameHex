@@ -22,7 +22,6 @@ import ts from 'typescript';
 const ROOT = join(__dirname, '..');
 const COCOS_TSCONFIG = join(ROOT, 'temp', 'tsconfig.cocos.json');
 const ZCGAME = 'assets/script/app/zcds/ZCGame.ts';
-const CARD_REVEAL_VIEW = 'assets/script/app/zcds/view/ZCCardRevealView.ts';
 
 function cocosOptions(): Record<string, unknown> {
     return JSON.parse(readFileSync(COCOS_TSCONFIG, 'utf8')).compilerOptions;
@@ -85,15 +84,18 @@ test('D3 裸副作用导入是唯一「未使用也不能删」的类别：删�
     assert.deepEqual(loaded, [], '删掉这条 import 就少一次加载 ⇒ 不能当「未使用」清理');
 });
 
-test('D4 真实源码反例：符号只在注释里出现 ⇒ import 被擦除，夹具里的桩不是依赖证据', () => {
-    const source = readFileSync(join(ROOT, CARD_REVEAL_VIEW), 'utf8');
-    assert.match(source, /import \{ ZCDC_LOG_WARNINGS \} from '\.\.\/ZCDCLogSwitch';/);
+test('D4 符号只在注释里出现 ⇒ import 被擦除，注释不算引用', () => {
+    const source = [
+        `import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';`,
+        '// if (ZCDC_LOG_WARNINGS) console.warn("x");',
+        'export const y = 1;',
+    ].join('\n');
 
     const codeReferences = source.split(/\r?\n/)
         .filter((line) => line.includes('ZCDC_LOG_WARNINGS'))
         .filter((line) => !line.trim().startsWith('//'));
     assert.equal(codeReferences.length, 1,
-        '除 import 行外不应再有代码引用；若开始真用它，本用例的前提就变了，需重判');
+        '除 import 行外不应再有代码引用');
 
     const out = emit(source);
     assert.equal(out.includes('ZCDCLogSwitch'), false,

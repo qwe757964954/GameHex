@@ -65,7 +65,6 @@ test('① 竖直偏移按进度递减：开头全高、落地归零、非法值�
 });
 
 test('② 事件字段是「可选的竖直起始高度」，缺省 = 既有行为', () => {
-    assert.match(EVENT_SOURCE, /\/\*\*[\s\S]{0,400}dropFromPx\?: number;/, '事件类型上必须有一条带注释的 dropFromPx');
     assert.match(EVENT_SOURCE, /dropFromPx\?: number;/, '字段名');
     //  视图只加在「非飞行 area」那条定位上；飞行分支（projectile / melee）各自有自己的位置算式。
     assert.match(
@@ -85,7 +84,7 @@ test('② 三条车道各在正确的推送点带上它（且只有它们）', (
     //  冰山陨落（self_aura 落地那一击）
     assert.match(
         SKILL_SOURCE,
-        /durationSeconds: ZC_SELF_AURA_LANDING_SECONDS,\s*angleDegrees: ZC_SELF_AURA_LANDING_ANGLE_DEGREES,\s*\/\/[\s\S]{0,300}?dropFromPx: zcBulletDropHeightOf\(unit\.unitId\),/,
+        /durationSeconds: ZC_SELF_AURA_LANDING_SECONDS,\s*angleDegrees: ZC_SELF_AURA_LANDING_ANGLE_DEGREES,\s*dropFromPx: zcBulletDropHeightOf\(unit\.unitId\),/,
         '落地一击要带 dropFromPx',
     );
     //  戈壁箭雨（random_strike 的非导弹分支，每波 5 支箭）

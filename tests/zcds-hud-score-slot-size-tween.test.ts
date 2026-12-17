@@ -2,97 +2,56 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
+import { easing } from 'cc';
 
 /**
- * ZCGameHudScoreSlot 领先状态切换的尺寸补间 + 变化反馈行为断言（2026-10-13 / 2026-10-14）。
+ * ZCGameHudScoreSlot 领先状态切换的尺寸补间 + 变化反馈行为断言。
  *
- * 不依赖 cc：用可手动步进的 tween 桩记录补间，验证：
- * · 首次 render 直接落位、不起补间；
+ * 动画已改为 startedAt + 纯函数进度 + update(dt)，测试直接步进 update 并对照纯函数：
+ * · 首次 render 直接落位、不起动画；
  * · leading false→true 放大（backOut / 0.25s），true→false 缩小（quadInOut / 0.2s）；
  * · 动画中途反向从当前尺寸起步，无缝衔接；
- * · 相同状态重复 render 不重起尺寸补间；
- * · onDisable / onDestroy 停掉补间；
- * · **新领先者登场** ⇒ 整格弹跳（scale 1 → 1.2 → 1，两段）；失去领先不弹；
- * · **数字增减、领先状态不变** ⇒ 只有数字（Value 节点）跳，整格（Score 根节点）不动；
- * · 领先格数字加大加粗（32/44 + isBold），失去领先还原 28/39。
+ * · 相同状态重复 render 不重起尺寸动画；
+ * · onDisable / onDestroy 停掉动画；
+ * · 新领先者登场 ⇒ 整格弹跳（scale 1 → 1.2 → 1）；失去领先不弹；
+ * · 数字增减、领先状态不变 ⇒ 只有数字（Value 节点）跳，整格（Score 根节点）不动；
+ * · 领先格数字加大加粗（36/44 + isBold），失去领先还原 32/39。
  */
-
-type TweenStep =
-    | { kind: 'to'; duration: number; props: Record<string, unknown>; opts: { easing?: string; onUpdate?: (t: unknown, ratio: number) => void } }
-    | { kind: 'call'; fn: () => void };
-
-interface ITweenRecord {
-    target: unknown;
-    steps: TweenStep[];
-}
-
-function createTweenHarness() {
-    const active: ITweenRecord[] = [];
-    const tween = (target: unknown) => {
-        const record: ITweenRecord = { target, steps: [] };
-        const chain = {
-            to(duration: number, props: Record<string, unknown>, opts: {
-                easing?: string;
-                onUpdate?: (t: unknown, ratio: number) => void;
-            }) {
-                record.steps.push({ kind: 'to', duration, props, opts });
-                return chain;
-            },
-            call(fn: () => void) { record.steps.push({ kind: 'call', fn }); return chain; },
-            start() { active.push(record); return chain; },
-            stop() {
-                const index = active.indexOf(record);
-                if (index >= 0) active.splice(index, 1);
-                return chain;
-            },
-        };
-        return chain;
-    };
-    /** 把所有在跑的补间推进到 ratio；ratio>=1 时触发 call，否则保留在 active。 */
-    const step = (ratio: number) => {
-        const pending = active.splice(0);
-        for (const record of pending) {
-            for (const item of record.steps) {
-                // 弹跳补间走 `props`（scale），没有 onUpdate —— 不能假定每个 to 都带 onUpdate。
-                if (item.kind === 'to') item.opts.onUpdate?.(record.target, ratio);
-                else if (ratio >= 1) item.fn();
-            }
-            if (ratio < 1) active.push(record);
-        }
-    };
-    return { tween, active, step };
-}
 
 const SLOT_SRC = 'assets/script/app/zcds/view/ZCGameHudScoreSlot.ts';
 
-type THarness = ReturnType<typeof createTweenHarness>;
+let cachedModule: any = null;
 
-/** 尺寸补间 = 1 个 to 步 + 1 个 call（2 步）；弹跳 = 2 个 to 步 + 1 个 call（3 步）。 */
-function sizeRecords(harness: THarness, node: unknown) {
-    return harness.active.filter((record) => record.target === node && record.steps.length === 2);
-}
-function pulseRecords(harness: THarness, node: unknown) {
-    return harness.active.filter((record) => record.target === node && record.steps.length === 3);
-}
-
-function createSlot() {
-    const harness = createTweenHarness();
+function loadSlotModule(): any {
+    if (cachedModule) return cachedModule;
     const source = readFileSync(SLOT_SRC, 'utf8');
     const compiled = ts.transpileModule(source, { compilerOptions: {
         module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true,
     } }).outputText;
     const loaded = { exports: {} as Record<string, any> };
     class UITransformStub {}
-    class Vec3 { constructor(public x = 1, public y = 1, public z = 1) {} }
-    new Function('require', 'module', 'exports', compiled)((name: string) => {
+    new Function('require', 'module', 'exports', compiled)((name: string, ...rest: unknown[]) => {
         assert.equal(name, 'cc');
+        // 嵌套 require 由测试运行器的 cc 钩子提供。
+        assert.equal(rest.length, 0);
         return {
             _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },
-            Component: class {}, Label: class {}, Sprite: class {}, UITransform: UITransformStub, Vec3,
-            tween: harness.tween,
+            Component: class {}, Label: class {}, Sprite: class {}, UITransform: UITransformStub,
+            easing,
         };
     }, loaded, loaded.exports);
-    const slot = new loaded.exports.ZCGameHudScoreSlot();
+    cachedModule = { ...loaded.exports, UITransformStub };
+    return cachedModule;
+}
+
+function approximate(actual: number, expected: number, message: string): void {
+    assert.ok(Math.abs(actual - expected) < 1e-6, `${message}: 期望 ${expected}，实际 ${actual}`);
+}
+
+function createSlot() {
+    const module = loadSlotModule();
+    const UITransformStub = module.UITransformStub;
+    const slot = new module.ZCGameHudScoreSlot();
     const rect = {
         width: 94, height: 66,
         setContentSize(width: number, height: number) { this.width = width; this.height = height; },
@@ -113,155 +72,192 @@ function createSlot() {
     slot.cross = { enabled: false };
     // 普通尺寸 / 字号来自 prefab：onLoad 从节点 UITransform 与 Value Label 读。
     (slot as unknown as { onLoad(): void }).onLoad();
-    return { slot, rect, node, valueNode, harness };
+    return { module, slot, rect, node, valueNode };
 }
 
-/** 取出在跑尺寸补间的 to 步骤（带类型收窄）。 */
-function firstTo(harness: THarness, node: unknown) {
-    const step = sizeRecords(harness, node)[0].steps[0];
-    assert.equal(step.kind, 'to');
-    return step as Extract<TweenStep, { kind: 'to' }>;
+function step(slot: any, dt: number): void {
+    (slot as { update(dt: number): void }).update(dt);
 }
 
-test('首次 render 直接落位，不播放尺寸补间（开局不演）', () => {
+test('纯函数：尺寸进度与弹跳曲线口径', () => {
+    const { hudScoreSizeProgress, hudScorePulseScale } = loadSlotModule();
+    approximate(hudScoreSizeProgress(0, 0.25, true), 0, '放大起点');
+    approximate(hudScoreSizeProgress(0.125, 0.25, true), easing.backOut(0.5), '放大 0.5 进度走 backOut');
+    approximate(hudScoreSizeProgress(0.25, 0.25, true), 1, '放大终点');
+    approximate(hudScoreSizeProgress(0.1, 0.2, false), easing.quadInOut(0.5), '缩小 0.5 进度走 quadInOut');
+    approximate(hudScoreSizeProgress(0.3, 0.2, false), 1, '超时钳到终点');
+
+    approximate(hudScorePulseScale(0), 1, '弹跳起点');
+    approximate(hudScorePulseScale(0.05), 1 + 0.2 * easing.sineOut(0.5), '上升段走 sineOut');
+    approximate(hudScorePulseScale(0.1), 1.2, '0.1s 到峰值 1.2');
+    approximate(hudScorePulseScale(0.19), 1.2 - 0.2 * easing.backOut(0.5), '回落段走 backOut');
+    approximate(hudScorePulseScale(0.28), 1, '总时长 0.28s 回到 1');
+    approximate(hudScorePulseScale(0.5), 1, '超时保持 1');
+    approximate(hudScorePulseScale(Number.NaN), 1, '非法 dt 保持 1');
+});
+
+test('首次 render 直接落位，不播放尺寸动画（开局不演）', () => {
     const normal = createSlot();
     normal.slot.render({ value: 3, finished: false, leading: false });
     assert.deepEqual([normal.rect.width, normal.rect.height], [94, 66]);
-    assert.equal(normal.harness.active.length, 0);
+    step(normal.slot, 0.1);
+    assert.deepEqual([normal.rect.width, normal.rect.height], [94, 66]);
 
     const leader = createSlot();
     leader.slot.render({ value: 5, finished: false, leading: true });
     assert.deepEqual([leader.rect.width, leader.rect.height], [110, 77]);
-    assert.equal(leader.harness.active.length, 0);
+    assert.deepEqual([leader.node.scale.x, leader.node.scale.y], [1, 1]);
 });
 
-test('失败方变领先：放大补间 0.25s / backOut + 整格弹跳，逐帧插值到 110×77', () => {
-    const { slot, rect, node, valueNode, harness } = createSlot();
+test('失败方变领先：放大 0.25s backOut + 整格弹跳，逐帧插值到 110×77', () => {
+    const { module, slot, rect, node, valueNode } = createSlot();
     slot.render({ value: 3, finished: false, leading: false });
     slot.render({ value: 5, finished: false, leading: true });
-    assert.equal(sizeRecords(harness, node).length, 1);
-    assert.equal(pulseRecords(harness, node).length, 1, '新领先者登场要整格弹');
-    assert.equal(pulseRecords(harness, valueNode).length, 0, '大小切换时数字不单独跳（整格带着动）');
-    const to = firstTo(harness, node);
-    assert.equal(to.duration, 0.25);
-    assert.equal(to.opts.easing, 'backOut');
-    harness.step(0);
-    assert.deepEqual([rect.width, rect.height], [94, 66]);
-    harness.step(0.5);
-    assert.deepEqual([rect.width, rect.height], [102, 71.5]);
-    harness.step(1);
-    assert.deepEqual([rect.width, rect.height], [110, 77]);
-    // call 落位后补间清空。
-    assert.equal(harness.active.length, 0);
+    assert.deepEqual([rect.width, rect.height], [94, 66], 'render 当帧不直接跳尺寸');
+    assert.deepEqual([valueNode.scale.x, valueNode.scale.y], [1, 1], '大小切换时数字不单独跳');
+    step(slot, 0.0625);
+    const g = module.hudScoreSizeProgress(0.0625, 0.25, true);
+    approximate(rect.width, 94 + (110 - 94) * g, '放大中途宽度');
+    approximate(rect.height, 66 + (77 - 66) * g, '放大中途高度');
+    approximate(node.scale.x, module.hudScorePulseScale(0.0625), '整格弹跳上升段');
+    approximate(node.scale.y, module.hudScorePulseScale(0.0625), '整格弹跳等比');
+    step(slot, 0.0375);
+    approximate(node.scale.x, 1.2, '0.1s 到峰值 1.2');
+    step(slot, 0.15);
+    assert.deepEqual([rect.width, rect.height], [110, 77], '0.25s 落位');
+    approximate(node.scale.x, module.hudScorePulseScale(0.25), '弹跳仍在回落段');
+    step(slot, 0.05);
+    assert.deepEqual([node.scale.x, node.scale.y], [1, 1], '弹跳结束归位');
 });
 
-test('领先方变失败：缩小补间 0.2s / quadInOut，缩回那格不弹跳', () => {
-    const { slot, rect, node, valueNode, harness } = createSlot();
+test('领先方变失败：缩小 0.2s quadInOut，缩回那格不弹跳', () => {
+    const { module, slot, rect, node, valueNode } = createSlot();
     slot.render({ value: 5, finished: false, leading: true });
     slot.render({ value: 2, finished: false, leading: false });
-    const to = firstTo(harness, node);
-    assert.equal(to.duration, 0.2);
-    assert.equal(to.opts.easing, 'quadInOut');
-    assert.equal(pulseRecords(harness, node).length, 0, '失去领先不弹');
-    assert.equal(pulseRecords(harness, valueNode).length, 0, '大小切换时数字也不单独跳');
-    harness.step(0.5);
-    assert.deepEqual([rect.width, rect.height], [102, 71.5]);
-    harness.step(1);
+    assert.deepEqual([node.scale.x, node.scale.y], [1, 1], '失去领先不弹');
+    assert.deepEqual([valueNode.scale.x, valueNode.scale.y], [1, 1], '大小切换时数字也不单独跳');
+    step(slot, 0.1);
+    approximate(rect.width, 110 + (94 - 110) * 0.5, '缩小中点宽度');
+    approximate(rect.height, 77 + (66 - 77) * 0.5, '缩小中点高度');
+    step(slot, 0.1);
     assert.deepEqual([rect.width, rect.height], [94, 66]);
-    assert.equal(harness.active.length, 0);
+    assert.deepEqual([node.scale.x, node.scale.y], [1, 1]);
 });
 
 test('数字增减、领先状态不变：只有数字跳，方块不动', () => {
-    const { slot, node, valueNode, harness } = createSlot();
+    const { slot, rect, node, valueNode } = createSlot();
     slot.render({ value: 3, finished: false, leading: false });
     slot.render({ value: 4, finished: false, leading: false });
-    assert.equal(pulseRecords(harness, valueNode).length, 1, '数字变了 → 数字跳');
-    assert.equal(pulseRecords(harness, node).length, 0, '方块大小没切换 → 整格不跳');
-    assert.equal(sizeRecords(harness, node).length, 0);
-});
-
-test('数字弹跳：Value 节点 scale 1 → 1.2 → 1，先 sineOut 后 backOut', () => {
-    const { slot, valueNode, harness } = createSlot();
-    slot.render({ value: 3, finished: false, leading: false });
-    assert.equal(harness.active.length, 0, '首帧不弹');
-    slot.render({ value: 4, finished: false, leading: false });
-    const pulses = pulseRecords(harness, valueNode);
-    assert.equal(pulses.length, 1);
-    const [up, down] = pulses[0].steps as [
-        Extract<TweenStep, { kind: 'to' }>,
-        Extract<TweenStep, { kind: 'to' }>,
-    ];
-    // scale 目标是模块里的 Vec3 实例（另一个 realm 的类），逐字段比对。
-    assert.deepEqual([up.props.scale.x, up.props.scale.y, up.props.scale.z], [1.2, 1.2, 1]);
-    assert.deepEqual([down.props.scale.x, down.props.scale.y, down.props.scale.z], [1, 1, 1]);
-    assert.deepEqual([up.duration, down.duration], [0.1, 0.18]);
-    assert.deepEqual([up.opts.easing, down.opts.easing], ['sineOut', 'backOut']);
-    harness.step(1);
-    assert.equal(harness.active.length, 0, '弹完清空');
+    step(slot, 0.05);
+    approximate(valueNode.scale.x, 1 + 0.2 * easing.sineOut(0.5), '数字弹跳上升段');
+    assert.deepEqual([node.scale.x, node.scale.y], [1, 1], '整格不跳');
+    assert.deepEqual([rect.width, rect.height], [94, 66], '方块尺寸不动');
+    step(slot, 0.05);
+    approximate(valueNode.scale.x, 1.2, '数字 0.1s 到峰值');
+    step(slot, 0.09);
+    approximate(valueNode.scale.x, 1.2 - 0.2 * easing.backOut(0.5), '数字回落段');
+    step(slot, 0.09);
+    assert.deepEqual([valueNode.scale.x, valueNode.scale.y], [1, 1], '0.28s 弹完归位');
 });
 
 test('数字没变不弹；结束态（finished）不弹', () => {
-    const { slot, valueNode, harness } = createSlot();
+    const { slot, valueNode } = createSlot();
     slot.render({ value: 8, finished: false, leading: false });
     slot.render({ value: 9, finished: false, leading: false });
-    assert.equal(pulseRecords(harness, valueNode).length, 1);
-    harness.step(1);
+    step(slot, 0.05);
+    assert.ok(valueNode.scale.x > 1, '数字变了会弹');
+    step(slot, 0.25);
+    assert.deepEqual([valueNode.scale.x, valueNode.scale.y], [1, 1]);
     slot.render({ value: 9, finished: false, leading: false });
-    assert.equal(pulseRecords(harness, valueNode).length, 0, '数字没变不弹');
+    step(slot, 0.05);
+    assert.deepEqual([valueNode.scale.x, valueNode.scale.y], [1, 1], '数字没变不弹');
     slot.render({ value: 0, finished: true, leading: false });
-    assert.equal(pulseRecords(harness, valueNode).length, 0, '结束态显示红 X，数字不弹');
+    step(slot, 0.05);
+    assert.deepEqual([valueNode.scale.x, valueNode.scale.y], [1, 1], '结束态显示红 X，数字不弹');
 });
 
 test('领先格数字加大加粗，失去领先还原；数值不变不重复写字样', () => {
-    const { slot, harness } = createSlot();
+    const { slot } = createSlot();
     const value = slot.value as { fontSize: number; lineHeight: number; isBold: boolean };
-    // 2026-11-13 按蓝湖「多队伍」设计稿对齐：普通格 32、领先格 36（行高沿用 39 / 44）。
     slot.render({ value: 3, finished: false, leading: false });
     assert.deepEqual([value.fontSize, value.lineHeight, value.isBold], [32, 39, false], '普通格保持出厂字样');
     slot.render({ value: 3, finished: false, leading: true });
     assert.deepEqual([value.fontSize, value.lineHeight, value.isBold], [36, 44, true], '领先格加大加粗');
     slot.render({ value: 3, finished: false, leading: true });
     assert.deepEqual([value.fontSize, value.lineHeight, value.isBold], [36, 44, true], '状态不变不重写');
-    harness.step(1);
+    step(slot, 0.3);
     slot.render({ value: 2, finished: false, leading: false });
     assert.deepEqual([value.fontSize, value.lineHeight, value.isBold], [32, 39, false], '失去领先还原');
 });
 
-test('动画中途领先状态翻转：从当前尺寸反向起步，不跳变', () => {
-    const { slot, rect, node, harness } = createSlot();
+test('动画中途领先状态翻转：从当前尺寸反向起步，不跳变，整格弹跳自然播完', () => {
+    const { module, slot, rect, node } = createSlot();
     slot.render({ value: 3, finished: false, leading: false });
     slot.render({ value: 9, finished: false, leading: true });
-    harness.step(0.5);
-    assert.deepEqual([rect.width, rect.height], [102, 71.5]);
+    step(slot, 0.05);
+    const midWidth = rect.width;
+    const midHeight = rect.height;
+    approximate(midWidth, 94 + 16 * easing.backOut(0.2), '0.05s 放大进度');
+    approximate(midHeight, 66 + 11 * easing.backOut(0.2), '0.05s 放大高度');
     slot.render({ value: 2, finished: false, leading: false });
-    // 旧尺寸补间被 stop 移除；中途那记整格弹跳还在跑（对运行无害，自然播完）。
-    assert.equal(sizeRecords(harness, node).length, 1);
-    harness.step(0);
-    assert.deepEqual([rect.width, rect.height], [102, 71.5], '新补间起点是当前尺寸，不跳回 94');
-    harness.step(1);
-    assert.deepEqual([rect.width, rect.height], [94, 66]);
+    assert.deepEqual([rect.width, rect.height], [midWidth, midHeight], '翻转当帧不跳回 94');
+    step(slot, 0.05);
+    approximate(rect.width, midWidth + (94 - midWidth) * easing.quadInOut(0.25), '反向缩小从当前尺寸起步');
+    approximate(rect.height, midHeight + (66 - midHeight) * easing.quadInOut(0.25), '反向缩小高度');
+    approximate(node.scale.x, 1.2, '整格弹跳不受影响');
+    step(slot, 0.15);
+    assert.deepEqual([rect.width, rect.height], [94, 66], '0.2s 缩回普通尺寸');
+    approximate(node.scale.x, module.hudScorePulseScale(0.25), '整格弹跳仍在回落段');
+    step(slot, 0.05);
+    assert.deepEqual([node.scale.x, node.scale.y], [1, 1], '整格弹跳播完归位');
 });
 
-test('onDisable 停掉补间并归位缩放；重新激活后同状态 render 直接落位', () => {
-    const { slot, rect, node, valueNode, harness } = createSlot();
+test('onDisable 停掉动画并归位缩放；重新激活后同状态 render 直接落位', () => {
+    const { slot, rect, node, valueNode } = createSlot();
     slot.render({ value: 3, finished: false, leading: false });
     slot.render({ value: 9, finished: false, leading: true });
-    harness.step(0.5);
-    slot.onDisable();
-    harness.step(1);
-    assert.deepEqual([rect.width, rect.height], [102, 71.5]);
-    assert.equal(harness.active.length, 0, '尺寸补间与整格弹跳都要停');
+    step(slot, 0.05);
+    const midWidth = rect.width;
+    const midHeight = rect.height;
+    (slot as unknown as { onDisable(): void }).onDisable();
+    assert.deepEqual([rect.width, rect.height], [midWidth, midHeight], '尺寸停在当前值，不强制落位');
     assert.deepEqual([node.scale.x, node.scale.y], [1, 1], '半路的整格弹跳要归位');
     assert.deepEqual([valueNode.scale.x, valueNode.scale.y], [1, 1], '半路的数字弹跳要归位');
+    step(slot, 0.1);
+    assert.deepEqual([rect.width, rect.height], [midWidth, midHeight], '停用后 update 不再推进');
+    assert.deepEqual([node.scale.x, node.scale.y], [1, 1]);
     slot.render({ value: 9, finished: false, leading: true });
-    assert.deepEqual([rect.width, rect.height], [110, 77]);
+    assert.deepEqual([rect.width, rect.height], [110, 77], '同状态 render 直接落位');
 });
 
-test('onDestroy 停掉补间', () => {
-    const { slot, harness } = createSlot();
+test('Value 子节点先于父节点组件销毁（value.node 被清空），onDisable / onDestroy 不抛错', () => {
+    const { slot, node } = createSlot();
     slot.render({ value: 3, finished: false, leading: false });
     slot.render({ value: 9, finished: false, leading: true });
-    assert.equal(harness.active.length, 2);
-    slot.onDestroy();
-    assert.equal(harness.active.length, 0);
+    step(slot, 0.05);
+    (slot.value as unknown as { node: unknown }).node = null;
+    assert.doesNotThrow(() => (slot as unknown as { onDisable(): void }).onDisable());
+    assert.deepEqual([node.scale.x, node.scale.y], [1, 1], 'onDisable 仍归位整格缩放');
+    assert.doesNotThrow(() => (slot as unknown as { onDestroy(): void }).onDestroy());
+    assert.deepEqual([node.scale.x, node.scale.y], [1, 1], 'onDestroy 仍归位整格缩放');
+});
+
+test('onDestroy 停掉动画并通过无效 dt 防护', () => {
+    const { slot, rect, node, valueNode } = createSlot();
+    slot.render({ value: 3, finished: false, leading: false });
+    slot.render({ value: 9, finished: false, leading: true });
+    (slot as unknown as { onDestroy(): void }).onDestroy();
+    step(slot, 0.1);
+    assert.deepEqual([rect.width, rect.height], [94, 66], '销毁后 update 不再推进尺寸');
+    assert.deepEqual([node.scale.x, node.scale.y], [1, 1]);
+    assert.deepEqual([valueNode.scale.x, valueNode.scale.y], [1, 1]);
+
+    const invalid = createSlot();
+    invalid.slot.render({ value: 3, finished: false, leading: false });
+    invalid.slot.render({ value: 4, finished: false, leading: false });
+    step(invalid.slot, Number.NaN);
+    step(invalid.slot, -1);
+    assert.deepEqual([invalid.valueNode.scale.x, invalid.valueNode.scale.y], [1, 1]);
+    step(invalid.slot, 0.05);
+    approximate(invalid.valueNode.scale.x, 1 + 0.2 * easing.sineOut(0.5), '非法 dt 不推进时钟');
 });

@@ -103,7 +103,7 @@ test('B1 大厅用图名 = FGUI 原名（跨包图按 id 反查拷入）', () =>
     assert.equal(LEAGUE_HALL_ART.mgrBtn, 'fyt_pic07');
     // 三张来自公用包（w3m64m87）的图，按公用包 id 反查得到，不是按名字猜的
     assert.equal(LEAGUE_HALL_ART.bottomBar, 'diban_BG');
-    assert.equal(LEAGUE_HALL_ART.back, 'btn_FanHui');
+    assert.equal(LEAGUE_HALL_ART.back, 'common/ui/button/cu_btn_fan_hui');
     assert.equal(LEAGUE_HALL_ART.tabUp, 'TY_btn13');
     assert.equal(LEAGUE_HALL_ART.tabDown, 'TY_btn14');
     assert.equal(LEAGUE_HALL_ART.progressBg, 'bar_bg_01');
@@ -119,7 +119,8 @@ test('B2 ⚠️ 大厅这 6 张公用图必须真的在磁盘上（跨包拷漏�
         LEAGUE_HALL_ART.progressBg,
         LEAGUE_HALL_ART.progressFill,
     ]) {
-        const png = assetPath(`${LEAGUE_ART_ROOT}/${art}.png`);
+        const rel = art.startsWith('common/') ? `image/${art}.png` : `${LEAGUE_ART_ROOT}/${art}.png`;
+        const png = assetPath(rel);
         assert.ok(existsSync(png), `缺图：${png}`);
         assert.ok(existsSync(`${png}.meta`), `缺 meta：${png}.meta（编辑器不会导入）`);
     }

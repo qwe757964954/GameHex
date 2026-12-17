@@ -316,9 +316,12 @@ test('★固定与随机资源点的回包都携带奖励明细，弹窗由成�
     }
     assert.match(REPO_SRC, /readTerritoryGrantedRewards\(record\?\.tlCmdGoods\)/);
     assert.doesNotMatch(REPO_SRC, /FW\.ShowReward\(/, '网络层不能在失败或页面已关闭后直接弹窗');
-    assert.match(PRESENTER_SRC, /if \(isUnlocked && write\.rewards\?\.length\)/);
+    assert.match(PRESENTER_SRC, /showFixedResourceRewards\(site, write\.rewards\)/,
+        '通关回包把奖励明细交给固定资源领奖路由');
+    assert.match(PRESENTER_SRC, /if \(!rewards\?\.length\) return;/,
+        '空奖励不展示（成功回包才发）');
     // 发奖要带上「来自哪一格」：飘字落点用（挂机产出没有来源格 ⇒ 不传，页面回落到起始格）。
-    assert.match(PRESENTER_SRC, /showRewards\(write\.rewards, site\.cellId\)/);
+    assert.match(PRESENTER_SRC, /showRewards\(rewards, site\.cellId\)/);
     // 随机格是「解锁即发奖」，没有开箱这一步 ⇒ 常规分支必须显式带 `{ chest: false }`，
     // 否则页面会按缺省（`chest !== false`）误播一次开箱表演（需求 2026-10-22 §1）。
     assert.match(PRESENTER_SRC, /\{ chest: false \}/, '常规随机格仍不弹窗（2026-10-22 §1）');
@@ -414,6 +417,20 @@ test('★页面真的发了请求（"没请求"就是我上一轮的错，必须
     const newProgressAt = body.indexOf('new TerritoryProgress(');
     const mergeAt = body.indexOf('mergeServerState(');
     assert.ok(newProgressAt > 0 && mergeAt > newProgressAt, '必须先建 progress 再合并');
+});
+
+test('★回城那一拍不许按「进页面首帧」发布（否则后续地块 / 云散动画整批被吞）', () => {
+    // 用户 2026-12-14：「要等到通过、回到领地界面，再播后续的地块生成和云层消散动画」。
+    // 服务端在战斗结束就全量下发 `passCells`，合并在 `applyStoredBattleResult` 之前把
+    // 这一关落成 owned ⇒ 后续地块与它们的云就在这一拍露出。仍按 `isInitialCellSync=true`
+    // 发布的话，视图会把这一拍当成「首帧早就露着」，`syncHexSpawn` 重建快照、消散早退，
+    // 现场表现为「打完回城，后面的地块和云凭空出现、没有动画」。
+    const body = loadChapterBody();
+    assert.ok(/const returningFromBattle =/.test(body), 'loadChapter 必须知道这一趟是不是回城');
+    assert.ok(
+        /mergeServerState\(chapterId, loadId, !returningFromBattle\)/.test(body),
+        '★回城传 false（普通增量），只有真正进页面 / 换章才传 true',
+    );
 });
 
 test('★切章节要清服务端快照（否则会先渲染上一章的状态再被覆盖，格子闪一下）', () => {

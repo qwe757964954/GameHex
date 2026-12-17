@@ -21,7 +21,6 @@ export class EventCallback<P1 = any, P2 = any, P3 = any, P4 = any, P5 = any, P6 
     }
 
     removeAllCallback() {
-        // this.assert(!this.isDispatching)
         this.tmCallback.clear()
         this.tmCallbackLater.clear()
         this.tmCallbackTemp.clear()
@@ -47,7 +46,6 @@ export class EventCallback<P1 = any, P2 = any, P3 = any, P4 = any, P5 = any, P6 
         return callback
     }
     removeCallback(callback: TSFunction<P1, P2, P3, P4, P5, P6>) {
-        // this.assert(!this.isDispatching)
         this.tmCallback.delete(callback)
         this.tmCallbackLater.delete(callback)
     }

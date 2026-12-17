@@ -4,7 +4,7 @@
  * 静态文案（页签名、按钮字）已经烘进 prefab 的 `cc.Label` 里，这里只放
  * **运行时要替换 / 要弹提示**的那几条 —— 代码里不许再出现裸字符串。
  *
- * 零 `cc` 依赖（可被 `tests/role.test.ts` 直接 import）。
+ * 零 `cc` 依赖（可被 `tests/role-compose-view.test.ts` 直接 import）。
  */
 
 import { COMMON_TEXTS } from '../common/CommonTexts';
@@ -143,18 +143,13 @@ export const ROLE_TEXTS = {
     /** 宝石页签没有可显示的分页。 */
     equipEmpty: '暂无装备',
 
-    /** 装备分解模式（入口 / 筛选 / 底部操作条）。 */
+    /** 装备分解（入口 / 筛选 / 弹窗）。 */
     decomposeEntry: '装备分解',
     decomposeRank: (rank: number) => `≤${rank}阶`,
     decomposeQuality: (quality: number) => `≤${roleQualityName(quality)}`,
     decomposeAll: '全部',
-    decomposeSelectAll: '全选',
-    decomposeEmpty: '暂无可分解装备',
-    decomposeSelected: (count: number, limit: number, gain: number) => `已选 ${count}/${limit} · 预计返还 ×${gain}`,
-    decomposeConfirm: (count: number) => (count > 0 ? `分解 ${count} 件` : '分解'),
     decomposeLimit: '一次最多分解 99 件装备',
     decomposeFailed: '分解失败，请稍后再试',
-    decomposePartial: (count: number) => `${count} 件装备未能分解`,
     decomposeDone: '分解成功',
     /** 分解弹窗（蓝湖效果稿）。 */
     decomposeScrollHint: '上下滑动查看更多 · 一次最多分解 99 件',

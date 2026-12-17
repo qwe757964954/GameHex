@@ -10,8 +10,8 @@
  * 另开行会在重新导表时被冲掉，代码随即静默变成「入口永不显示」。
  *
  * 改表要改到运行时真正读的那一份：`open` 属于合并表成员，只从 `assets/remoteRef/refSmallAll.json`
- * 读取，同目录 `open.json` 是死文件。链路：Excel → `doc/塔防数据配置/json/client/open.json`
- * → `tools/ref/ref_compress_json.py` → `assets/remoteRef/refSmallAll.json`，少一步等于白改。
+ * 读取，同目录 `open.json` 是死文件。源表在仓库外的策划配置目录，经导表链
+ * `tools/ref/ref_compress_json.py` 合并进 `refSmallAll.json`，少一步等于白改。
  *
  * 表缺行 / 整张表读失败一律按未解锁处理，但用 `rowMissing` 单独报出来，避免与「条件没满足」混淆。
  */

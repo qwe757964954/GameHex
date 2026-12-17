@@ -28,11 +28,15 @@ function stripComments(source: string): string {
 }
 
 test('★★HUD 意图由外部运行控制器集中订阅，视图仅派发', () => {
-    for (const event of ['UseArtifact', 'OpenGuide', 'OpenDamageStats', 'OpenRank', 'Retreat', 'ResetCamera']) {
+    for (const event of ['UseArtifact', 'OpenGuide', 'OpenDamageStats', 'Retreat', 'ResetCamera']) {
         assert.match(CONTROLLER_SRC, new RegExp(`this\\.listen\\(ZCGameUiEvent\\.${event},`));
         assert.match(HUD_SRC, new RegExp(`emit\\(ZCGameUiEvent\\.${event}`));
     }
-    assert.match(CONTROLLER_SRC, /kind:\s*'openRank'/);
+    // 2026-12-16：局内排行榜入口已取消（只在结算展示）；柱状图 RankBtn 改为派发 OpenDamageStats。
+    assert.doesNotMatch(HUD_SRC, /ZCGameUiEvent\.OpenRank/, 'HUD 不得再派发局内排行榜意图');
+    assert.match(HUD_SRC, /this\.rankButton\.node\.on\(Button\.EventType\.CLICK, this\.onBattleStatsClick, this\)/,
+        '★左侧第一个柱状图按钮必须绑定战斗统计点击');
+    assert.match(CONTROLLER_SRC, /this\.listen\(ZCGameUiEvent\.OpenDamageStats, this\.onOpenDamage\)/);
     assert.match(COMPOSITION_SRC, /ZCGameRankBoard\.open\(/);
     assert.match(CONTROLLER_SRC, /this\.view\.resetCamera\(\)/);
     assert.doesNotMatch(HUD_SRC, /new .*Controller|ZCHudActions/);

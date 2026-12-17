@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { runInNewContext } from 'node:vm';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { ZC_BATTLE_DEBUG_EVENTS } from '../assets/script/app/zcds/application/ZCBattleEvents';
-import { ZCGameUiEvent } from '../assets/script/app/zcds/view/ZCGameHudEvents';
+import { ZCGameUiEvent } from '../assets/script/app/zcds/application/ZCGameHudEvents';
 import { configureZCMap, ZCGameModel, type ZCMapLayout } from '../assets/script/app/zcds/model/ZCGameModel';
 import { getPlayerDeck, getEnemyDeck } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';

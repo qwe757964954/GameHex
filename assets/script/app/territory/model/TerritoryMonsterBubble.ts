@@ -7,7 +7,7 @@ import {
  * 巡逻宝箱怪头顶的**对话气泡**（2026-12-03 第 109 批）。
  *
  * 需求原话（2026-12-03）：「怪物增加对话，白色气泡UI」+ 一句挑衅文案。
- * 文案**不放这里**：玩家可见的字符串一律走 `application/TerritoryTexts`
+ * 文案**不放这里**：玩家可见的字符串一律走 `model/TerritoryTexts`
  * （`TERRITORY_TEXTS.monsterTaunt`）—— model 反向 import application 会破层。
  *
  * 与装饰建筑的说明气泡**共用同一张米白底图**（`image/spawn-region/decor_bubble`：黑描边 + 下方尖角），

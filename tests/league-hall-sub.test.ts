@@ -554,7 +554,8 @@ const GEOMETRY: [string, number, number, number, number][] = [
     // 标题文字：FGUI `title` 中心 (320,10) 相对 popBg ⇒ 绝对 (360,197)
     ['LeagueLevelPreview/Title', 240, 176, 240, 42],
     // 闭钮：relation right-right(2) / top-top(-20) ⇒ 中心 (648,197)
-    ['LeagueLevelPreview/CloseBtn', 621, 171.5, 54, 51],
+    // 关闭按钮 2026-12-14 起统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），不再贴右上角；
+    // 形态与落点由 `tests/close-button-placement.test.ts` 全局守。
     // 列表：FGUI requestList (90,252) 540×746（锚点 (0.5,1)）
     ['LeagueLevelPreview/RowView', 90, 252, 540, 746],
     ['LeagueLevelPreview/RowView/content', 90, 252, 540, 746],

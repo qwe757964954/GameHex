@@ -14,8 +14,6 @@ ciFu
 defenceWaveReward
 equipResonance
 firstRechargeShop
-fundPlan
-fundReward
 gameCircleConfig
 guanka1
 guankaFBconfig

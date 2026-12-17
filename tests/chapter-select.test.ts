@@ -19,14 +19,29 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
 import {
+    CHAPTER_SELECT_CHEST_TIERS,
     CHAPTER_SELECT_STATE,
     buildChapterSelectRows,
+    chapterChestLevelOf,
     chapterClearedOf,
+    chapterPassedCount,
     chapterPercentOf,
 } from '../assets/script/app/territory/model/ChapterSelectRows';
 import type { IChapterSelectMapInfo } from '../assets/script/app/territory/model/ChapterSelectRows';
+import { configureTerritoryMap, TERRITORY_SITE_TYPE } from '../assets/script/app/territory/model/TerritoryMapConfig';
+import { TerritorySaveStore, type ITerritorySaveOwner, type ITerritoryStorage } from '../assets/script/app/territory/model/TerritorySaveStore';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
+
+/** 取切图目录里的 SpriteFrame uuid（断言 prefab 引的是同一张图，而不是写死的字符串）。 */
+function imageUuid(name: string): string {
+    const meta = JSON.parse(
+        readFileSync(path.join(ROOT, `assets/resources/image/chapter-select/${name}.png.meta`), 'utf8'),
+    ) as { uuid: string };
+    return `${meta.uuid}@f9941`;
+}
+
+
 const PREFAB = path.join(ROOT, 'assets/resources/ui/main/ChapterSelectPanel.prefab');
 
 interface PrefabObject {
@@ -227,6 +242,7 @@ async function runChapterSelectLoader(options: {
     levelRows?: readonly Record<string, unknown>[];
     sites?: ReadonlyArray<{ cellId: number; configId?: string; type?: string }>;
     ownedCells?: readonly number[];
+    archive?: { owner: ITerritorySaveOwner; storage: ITerritoryStorage };
     availableChapters?: readonly number[];
     currentChapterId?: number;
 }): Promise<{ rows: any[]; requested: string[] }> {
@@ -234,24 +250,23 @@ async function runChapterSelectLoader(options: {
     const dependencies: Record<string, unknown> = {
         cc: { JsonAsset: class {} },
         '../../../core/config/TableNames': { LEVEL_INFO_TABLE: 'levelInfo' },
-        './TerritorySaveStoreAdapter': { readTerritorySaveOwner: () => null },
+        './TerritorySaveStoreAdapter': {
+            readTerritorySaveOwner: () => options.archive?.owner ?? null,
+            createTerritorySaveStore: (owner: ITerritorySaveOwner | null) => options.archive
+                ? new TerritorySaveStore(owner, options.archive.storage)
+                : { loadOwnedCells: () => options.ownedCells ?? [11] },
+        },
         '../../main/MainRoleRow': { readRoleRow: () => null },
         '../../net/RequestGuard': { toIdString: String },
         '../model/TerritoryMapConfig': {
-            configureTerritoryMap: (value: unknown) => value,
-            // 加载器靠它认「战斗区域」（区域关占多格 ⇒ 完成度整片算），必须与真实常量同值。
-            TERRITORY_SITE_TYPE: {
-                Stage: 'stage', Boss: 'boss', AsyncPvp: 'asyncPvp', FixedResource: 'fixedResource', Bonus: 'bonus',
-            },
+            configureTerritoryMap: options.archive ? configureTerritoryMap : (value: unknown) => value,
+            TERRITORY_SITE_TYPE,
         },
-        '../model/TerritorySaveStore': { TerritorySaveStore: class {
-            load() { return { progress: { ownedCells: options.ownedCells ?? [11] } }; }
-        } },
         '../model/ChapterSelectRows': { buildChapterSelectRows },
         './TerritoryChapterInfoRepository': {
             TerritoryChapterInfoRepository: { instance: { availableChapters: options.availableChapters ?? [1] } },
         },
-        './TerritoryPageAssets': { territoryMapPath: (id: number) => `chapter_${id}` },
+        './TerritoryPageAssets': { territoryMapPath: (id: number) => `chapter_${String(id).padStart(2, '0')}` },
     };
     const exports: Record<string, Function> = {};
     const source = readFileSync(path.join(ROOT, 'assets/script/app/territory/application/ChapterSelectLoader.ts'), 'utf8');
@@ -264,8 +279,10 @@ async function runChapterSelectLoader(options: {
     const rows = await exports.loadChapterSelectRows({
         assets: {
             has: async () => true,
-            load: async () => ({
-                json: { name: '旧地图标题', sites: options.sites ?? [{ cellId: 11 }, { cellId: 12 }] },
+            load: async (name: string) => ({
+                json: options.archive
+                    ? JSON.parse(readFileSync(path.join(ROOT, 'assets/resources/config/territory-maps', name + '.json'), 'utf8'))
+                    : { name: '旧地图标题', sites: options.sites ?? [{ cellId: 11 }, { cellId: 12 }] },
             }),
         },
         // 除 chapterName / levelInfo 之外的配表一律给空表。
@@ -280,6 +297,53 @@ async function runChapterSelectLoader(options: {
     }, options.currentChapterId ?? 1);
     return { rows, requested };
 }
+
+test('章节选择从角色持久存档重读通关格子与宝箱，浏览其它章不建档', async () => {
+    const data = new Map<string, string>();
+    const storage: ITerritoryStorage = {
+        getItem: key => data.get(key) ?? null,
+        setItem: (key, value) => data.set(key, value),
+    };
+    const owner = { roleId: 'chapter-select', serverId: '1' };
+    const writer = new TerritorySaveStore(owner, storage);
+    const map = configureTerritoryMap(JSON.parse(readFileSync(
+        path.join(ROOT, 'assets/resources/config/territory-maps/chapter_01.json'), 'utf8',
+    )));
+    const cells = map.sites.filter(site => site.type === TERRITORY_SITE_TYPE.FixedResource).map(site => site.cellId);
+    const open = (user = owner) => runChapterSelectLoader({
+        chapterConfigs: [{ chapterId: 1 }, { chapterId: 2 }, { chapterId: 3 }],
+        availableChapters: [1, 2], currentChapterId: 2, archive: { owner: user, storage },
+    });
+    for (const [count, level] of [[24, 0], [25, 1], [40, 2], [60, 3]]) {
+        writer.saveProgress(1, { ownedCells: cells.slice(0, count) });
+        const { rows } = await open();
+        assert.equal(rows[0].count, count);
+        assert.equal(rows[0].chestLevel, level);
+        assert.equal(rows[1].count, 0);
+        assert.equal(rows[2].state, CHAPTER_SELECT_STATE.Locked);
+    }
+    writer.saveProgress(1, { ownedCells: map.sites.map(site => site.cellId) });
+    const { rows } = await open();
+    assert.equal(rows[0].count, map.sites.length);
+    assert.equal(rows[0].chestLevel, 4);
+    assert.equal(data.size, 1, '不能因浏览章节写入空存档，覆盖进章时的钱包初值');
+    const second = configureTerritoryMap(JSON.parse(readFileSync(
+        path.join(ROOT, 'assets/resources/config/territory-maps/chapter_02.json'), 'utf8',
+    )));
+    const current = second.sites.filter(site => site.type === TERRITORY_SITE_TYPE.FixedResource).slice(0, 42);
+    writer.saveProgress(2, { ownedCells: current.map(site => site.cellId) });
+    const refreshed = (await open()).rows;
+    assert.equal(refreshed[0].count, map.sites.length);
+    assert.equal(refreshed[1].current, true);
+    assert.equal(refreshed[1].count, 42);
+    assert.equal(refreshed[1].chestLevel, 2);
+    for (const other of [{ ...owner, serverId: '2' }, { ...owner, roleId: 'other' }]) {
+        const isolated = (await open(other)).rows;
+        assert.equal(isolated[0].count, 0);
+        assert.equal(isolated[1].count, 0);
+    }
+    assert.equal(data.size, 2);
+});
 
 test('loadChapterSelectRows：通过配置入口读取导出的 chapterName，而非地图名', async () => {
     const table = JSON.parse(readFileSync(path.join(ROOT, 'assets/remoteRef/chapterName.json'), 'utf8'));
@@ -354,12 +418,65 @@ test('★★★loadChapterSelectRows：区域关占多格 ⇒ 完成度按整片
 });
 
 // ============================================================
-// prefab 结构
+// 逻辑：宝箱刻度（2026-12-14 效果图改版）
 // ============================================================
-test('ChapterSelectPanel.prefab：23 节点、layer 全 UI_2D、fileId 22 位唯一', () => {
+
+test('★chapterChestLevelOf：25/40/60/80 四档阶梯，边界值算达成', () => {
+    assert.equal(chapterChestLevelOf(0), 0);
+    assert.equal(chapterChestLevelOf(24), 0);
+    assert.equal(chapterChestLevelOf(25), 1, '25 格点亮第 1 个');
+    assert.equal(chapterChestLevelOf(39), 1);
+    assert.equal(chapterChestLevelOf(40), 2);
+    assert.equal(chapterChestLevelOf(75), 3, '效果图里的 75 落在第 3 档');
+    assert.equal(chapterChestLevelOf(80), 4);
+    assert.equal(chapterChestLevelOf(177), 4, '超过最后一档仍停在最后一档');
+    assert.equal(CHAPTER_SELECT_CHEST_TIERS.length, 4);
+});
+
+test('★chapterPassedCount：「当前数量」数与区域扩散同口径', () => {
+    const map: IChapterSelectMapInfo = { name: '第一章', siteCells: [11, 12, 13, 14], areaGroups: [[11, 12]] };
+    assert.equal(chapterPassedCount(map, []), 0);
+    assert.equal(chapterPassedCount(map, [11]), 2, '整片区域算通');
+    assert.equal(chapterPassedCount(map, [11, 13]), 3);
+    assert.equal(chapterPassedCount(map, [11, 12, 13, 14]), 4);
+    assert.equal(chapterPassedCount(null, [11]), 0);
+});
+
+test('★buildChapterSelectRows：行里带数量 / 总量 / 宝箱档位与「已开放」标记', () => {
+    const maps = new Map<number, IChapterSelectMapInfo>([
+        [1, { name: '第一章', siteCells: [1, 2, 3, 4] }],
+        [2, { name: '第二章', siteCells: [5, 6, 7, 8] }],
+    ]);
+    const owned = new Map<number, readonly number[]>([[1, [1, 2, 3]]]);
+    const rows = buildChapterSelectRows([1], 1, maps, owned, new Map(), 2);
+    assert.equal(rows[0].count, 3, '第 1 章通了 3 格');
+    assert.equal(rows[0].total, 4);
+    assert.equal(rows[0].chestLevel, 0, '3 格还没到 25 档');
+    assert.equal(rows[0].reached, true, '可切的章节算已抵达');
+    assert.equal(rows[1].count, 0, '锁定行不数残留存档');
+    assert.equal(rows[1].chestLevel, 0);
+    assert.equal(rows[1].reached, false);
+});
+
+test('★buildChapterSelectRows：25 格以上的章节按格数点亮宝箱', () => {
+    const cells: number[] = [];
+    for (let i = 0; i < 45; i++) cells.push(100 + i);
+    const maps = new Map<number, IChapterSelectMapInfo>([[1, { name: '第一章', siteCells: cells }]]);
+    const owned = new Map<number, readonly number[]>([[1, cells.slice(0, 26)]]);
+    const rows = buildChapterSelectRows([1], 1, maps, owned, new Map(), 1);
+    assert.equal(rows[0].count, 26);
+    assert.equal(rows[0].total, 45);
+    assert.equal(rows[0].chestLevel, 1, '26 格只点亮 25 这一档');
+    assert.equal(rows[0].percent, 58, '45 格通 26 格 ≈ 58%');
+});
+
+// ============================================================
+// prefab 结构（2026-12-14 按蓝湖「选择章节(1)」效果图重做）
+// ============================================================
+test('ChapterSelectPanel.prefab：35 节点、layer 全 UI_2D、fileId 22 位唯一', () => {
     const data = loadPrefab();
     const nodes = data.filter((item) => item.__type__ === 'cc.Node');
-    assert.equal(nodes.length, 23);
+    assert.equal(nodes.length, 35);
     for (const node of nodes) {
         assert.equal(node._layer, 33554432, `${node._name} 的 layer 不是 UI_2D`);
     }
@@ -370,83 +487,82 @@ test('ChapterSelectPanel.prefab：23 节点、layer 全 UI_2D、fileId 22 位唯
     for (const fileId of fileIds) assert.equal(fileId.length, 22, `fileId 长度不是 22：${fileId}`);
 });
 
-test('ChapterSelectPanel.prefab：关键节点尺寸、层级顺序与关闭/滚动条配置', () => {
+test('ChapterSelectPanel.prefab：效果图版式的关键尺寸与层级顺序', () => {
     const data = loadPrefab();
     const size = (name: string) => {
         const transform = componentOf(data, name, 'cc.UITransform');
         const value = transform._contentSize as { width: number; height: number };
         return [value.width, value.height];
     };
-    assert.deepEqual(size('Panel'), [672, 826]);
-    assert.deepEqual(size('Frame'), [672, 826]);
-    assert.deepEqual(size('Parchment'), [602, 752]);
-    assert.deepEqual(size('TitlePlank'), [489, 97]);
-    assert.deepEqual(size('CloseBtn'), [78, 78]);
-    assert.deepEqual(size('List'), [548, 685]);
-    assert.deepEqual(size('ScrollTrack'), [12, 646]);
-    assert.deepEqual(size('ScrollThumb'), [16, 82]);
-    assert.deepEqual(size('Item'), [544, 130]);
-    assert.deepEqual(size('RowBg'), [525, 129]);
-    assert.deepEqual(size('CurrentRing'), [543, 168]);
-    assert.deepEqual(size('CurrentRibbon'), [102, 99]);
+    // 背景整屏铺（效果图 720×1610 的长图交给 Widget 拉伸）
+    assert.deepEqual(size('ChapterSelectPanel'), [720, 1280]);
+    assert.deepEqual(size('Bg'), size('ChapterSelectPanel'));
+    assert.deepEqual(size('List'), [720, 1280]);
+    assert.deepEqual(size('Item'), [720, 620]);
+    assert.deepEqual(size('Axis'), [21, 620]);
+    assert.deepEqual(size('AxisFill'), [21, 376]);
+    assert.deepEqual(size('Dot'), [72, 72]);
+    assert.deepEqual(size('TitleBg'), [330, 52]);
+    assert.deepEqual(size('Scene'), [345, 336]);
+    assert.deepEqual(size('Lock'), [57, 73]);
+    assert.deepEqual(size('Card'), [507, 150]);
+    assert.deepEqual(size('Track'), [324, 18]);
+    assert.deepEqual(size('TrackFill'), [324, 16]);
+    assert.deepEqual(size('BackBtn'), [145, 105]);
 
-    // Panel 子节点顺序：底纸在金属框后方、滚动条在列表旁、标题木牌与关闭按钮压在顶边
-    const panelChildren = (data[nodeIndexOf(data, 'Panel')]._children ?? []).map((ref) => data[ref.__id__]._name);
-    assert.deepEqual(panelChildren, ['Parchment', 'Frame', 'List', 'ScrollTrack', 'TitlePlank', 'TitleLabel', 'CloseBtn']);
-
-    // Item 子节点顺序：CurrentRing 在内容下方（底框与花纹），CurrentRibbon 在最顶层（压住左上角序号块）
-    const itemChildren = (data[nodeIndexOf(data, 'Item')]._children ?? []).map((ref) => data[ref.__id__]._name);
-    assert.deepEqual(itemChildren, ['RowBg', 'CurrentRing', 'NumBlock', 'NameLabel', 'StatusBlock', 'LockIcon', 'CurrentRibbon']);
-
-    // CloseBtn 必须挂 cc.Button（NONE、target=null）
-    const closeBtn = componentOf(data, 'CloseBtn', 'cc.Button');
-    assert.equal(closeBtn._transition, 0);
-    assert.equal(closeBtn._target, null);
-
-    // List 视窗与 Content 锚点均为 (0.5, 1)
-    const content = componentOf(data, 'Content', 'cc.UITransform');
-    const anchor = content._anchorPoint as { x: number; y: number };
-    assert.deepEqual([anchor.x, anchor.y], [0.5, 1]);
-    assert.equal((content._contentSize as { height: number }).height, 685);
+    const children = (name: string) => (data[nodeIndexOf(data, name)]._children ?? [])
+        .map((ref) => data[ref.__id__]._name);
+    assert.deepEqual(children('ChapterSelectPanel'), ['Bg', 'List', 'BackBtn']);
+    assert.deepEqual(children('List'), ['Content']);
+    assert.deepEqual(children('Content'), ['Item']);
+    // 轴 → 黄轴 → 圆点 → 标题条 → 名称 → 场景图 → 卡片（后画的压在上面）
+    assert.deepEqual(children('Item'),
+        ['Axis', 'AxisFill', 'Dot', 'TitleBg', 'TitleLabel', 'Scene', 'Card']);
+    // 光效必须排在宝箱**前面**：效果图里光是箱子背后的辉光，盖在箱子上就变成"发光贴纸"
+    assert.deepEqual(children('Card').slice(0, 10), [
+        'CountLabel', 'CountCaption', 'Glow1', 'Glow2', 'Glow3', 'Glow4',
+        'Chest1', 'Chest2', 'Chest3', 'Chest4',
+    ]);
+    assert.deepEqual(children('Track'), ['TrackFill', 'TrackDot1', 'TrackDot2', 'TrackDot3', 'TrackDot4']);
 });
 
-test('ChapterSelectPanel.prefab：行内区块对齐、等比尺寸与文字描边', () => {
+test('ChapterSelectPanel.prefab：竖轴 / 圆点 / 卡片都对齐效果图的坐标', () => {
     const data = loadPrefab();
     const lpos = (name: string): { x: number; y: number } =>
         data[nodeIndexOf(data, name)]._lpos as { x: number; y: number };
-    const boxOf = (name: string): { width: number; height: number } =>
-        componentOf(data, name, 'cc.UITransform')._contentSize as { width: number; height: number };
-    const scaleOf = (name: string): { x: number; y: number } => {
-        const value = (data[nodeIndexOf(data, name)] as { _lscale?: { x: number; y: number } })._lscale;
-        assert.ok(value, `${name} 没有 _lscale`);
-        return value;
-    };
-
-    // 序号块 / 完成度块 / 挂锁共用同一垂直基线，缩放均为 1:1
-    for (const name of ['NumBlock', 'StatusBlock', 'LockIcon']) {
-        assert.equal(lpos(name).y, 2, `${name} 垂直基线不一致`);
-        assert.deepEqual([scaleOf(name).x, scaleOf(name).y], [1, 1], `${name} 应为 1:1 缩放`);
+    // 效果图：轴在 720 宽画布的 x=103..124 → 中心 -246.5；章节内容中心 +74.5
+    assert.deepEqual([lpos('Axis').x, lpos('AxisFill').x, lpos('Dot').x], [-246.5, -246.5, -246.5]);
+    for (const name of ['TitleBg', 'TitleLabel', 'Scene', 'Card']) {
+        assert.equal(lpos(name).x, 74.5, `${name} 没对齐章节内容中线`);
     }
-
-    // 序号块、状态块完全落在行底板内，左右对称留白
-    assert.deepEqual([boxOf('NumBlock').width, boxOf('NumBlock').height], [88, 90]);
-    assert.deepEqual([boxOf('StatusBlock').width, boxOf('StatusBlock').height], [118, 90]);
-    assert.deepEqual([boxOf('LockIcon').width, boxOf('LockIcon').height], [69, 85]);
-
-    // 章节名居中且全部关键文字启用描边
-    for (const labelName of ['TitleLabel', 'IndexLabel', 'NameLabel', 'PercentLabel', 'CompleteLabel']) {
-        const label = componentOf(data, labelName, 'cc.Label');
-        assert.equal(label._horizontalAlign, 1, `${labelName} 未居中对齐`);
-        assert.equal(label._enableOutline, true, `${labelName} 未开启描边`);
+    // 圆点压在场景图中心（效果图里圆点与插画同一水平线）
+    assert.equal(lpos('Dot').y, lpos('Scene').y);
+    const axisFill = componentOf(data, 'AxisFill', 'cc.UITransform');
+    assert.equal(axisFill._anchorPoint?.y, 0);
+    assert.equal(lpos('AxisFill').y, -310);
+    assert.equal(lpos('AxisFill').y + Number(axisFill._contentSize?.height), lpos('Dot').y);
+    assert.deepEqual([lpos('TrackFill').x, lpos('TrackFill').y], [0, 0]);
+    // 圆点在 Track 下，宝箱、光效和文字在 Card 下，必须换算到同一坐标系。
+    for (let i = 0; i < 4; i++) {
+        const dotX = lpos(`TrackDot${i + 1}`).x;
+        assert.equal(dotX, -81 + i * 81);
+        for (const name of ['Chest', 'Glow', 'Tier']) {
+            assert.equal(lpos(`${name}${i + 1}`).x, lpos('Track').x + dotX);
+        }
     }
+    assert.deepEqual([lpos('Chest1').y, lpos('Track').y, lpos('Tier1').y], [36, -10, -43]);
 });
 
-test('ChapterSelectPanel.prefab：行模板及当前态/锁定态装饰节点默认隐藏', () => {
+test('ChapterSelectPanel.prefab：模板可在编辑器预览，装饰节点默认隐藏', () => {
     const data = loadPrefab();
-    assert.equal(data[nodeIndexOf(data, 'Item')]._active, false);
-    assert.equal(data[nodeIndexOf(data, 'CurrentRing')]._active, false);
-    assert.equal(data[nodeIndexOf(data, 'CurrentRibbon')]._active, false);
-    assert.equal(data[nodeIndexOf(data, 'LockIcon')]._active, false);
+    assert.equal(data[nodeIndexOf(data, 'Item')]._active, true);
+    assert.equal(data[nodeIndexOf(data, 'AxisFill')]._active, false, '默认黑轴');
+    assert.equal(data[nodeIndexOf(data, 'Lock')]._active, false);
+    for (let i = 1; i <= 4; i++) {
+        assert.equal(data[nodeIndexOf(data, `Glow${i}`)]._active, false, `Glow${i} 默认不发光`);
+        assert.equal(componentOf(data, `Chest${i}`, 'cc.Sprite')._spriteFrame?.__uuid__,
+            imageUuid('chest_off'), `Chest${i} 默认必须是关着的箱子`);
+    }
 });
 
 test('ChapterSelectPanel.prefab：弹窗与行脚本都挂在正确节点上', () => {
@@ -457,9 +573,14 @@ test('ChapterSelectPanel.prefab：弹窗与行脚本都挂在正确节点上', (
         .map((ref) => data[ref.__id__].__type__);
     assert.ok(types('ChapterSelectPanel').includes(panelCid), '根节点缺 ChapterSelectPanel');
     assert.ok(types('Item').includes(itemCid), 'Item 缺 ChapterSelectItem');
+    assert.ok(types('BackBtn').includes('cc.Button'), '返回键缺 cc.Button');
+    assert.ok(!types('Item').includes('cc.Button'), '整行按钮会拦截拖动');
+    const sceneButton = componentOf(data, 'Scene', 'cc.Button');
+    assert.equal(sceneButton._transition, 0);
+    assert.equal(sceneButton._target, null);
 });
 
-test('ChapterSelectPanel.prefab：@property 引用形态正确（组件引用不能存成 Node）', () => {
+test('ChapterSelectPanel.prefab：@property 引用形态正确（Sprite/Label 不能存成 Node）', () => {
     const data = loadPrefab();
     const panelCid = scriptCid('assets/script/app/main/ChapterSelectPanel.ts.meta');
     const itemCid = scriptCid('assets/script/app/main/ChapterSelectItem.ts.meta');
@@ -479,26 +600,44 @@ test('ChapterSelectPanel.prefab：@property 引用形态正确（组件引用不
 
     const panel = compOf('ChapterSelectPanel', panelCid);
     assert.equal(targetType(panel.list), vsvCid, 'list 必须是 VirtualScrollView，不是 cc.Node');
-    assert.equal(targetType(panel.titleLabel), 'cc.Label');
-    assert.equal(targetType(panel.closeBtn), 'cc.Button');
-    assert.equal(targetType(panel.scrollTrack), 'cc.UITransform');
-    assert.equal(targetType(panel.scrollThumb), 'cc.UITransform');
+    assert.equal(targetType(panel.backBtn), 'cc.Button');
 
     const item = compOf('Item', itemCid);
-    const spriteFields = ['rowBg', 'currentRing', 'numBlock', 'statusBg'];
-    for (const field of spriteFields) assert.equal(targetType(item[field]), 'cc.Sprite', `item.${field}`);
-    const labelFields = ['indexLabel', 'titleLabel', 'percentLabel', 'completeLabel'];
-    for (const field of labelFields) assert.equal(targetType(item[field]), 'cc.Label', `item.${field}`);
-    assert.equal(targetType(item.currentRibbon), 'cc.Node');
-    assert.equal(targetType(item.statusBlock), 'cc.Node');
+    for (const field of ['dot', 'titleBg', 'scene', 'trackFill']) {
+        assert.equal(targetType(item[field]), 'cc.Sprite', `item.${field}`);
+    }
+    for (const field of ['dotLabel', 'titleLabel', 'countLabel', 'countCaption']) {
+        assert.equal(targetType(item[field]), 'cc.Label', `item.${field}`);
+    }
     assert.equal(targetType(item.lockIcon), 'cc.Node');
-    const frameFields = ['rowBaseFrame', 'rowLockedFrame', 'numBlockFrame', 'numBlockLockFrame',
-        'statusGreenFrame', 'statusGoldFrame'];
+    assert.equal(targetType(item.panel), panelCid);
+    assert.equal(data[(item.selectButton as { __id__: number }).__id__], componentOf(data, 'Scene', 'cc.Button'));
+    assert.equal(targetType(item.axis), 'cc.UITransform');
+    assert.equal(targetType(item.axisFill), 'cc.UITransform');
+    for (const list of ['chestSprites', 'chestGlows', 'trackDots', 'tierLabels']) {
+        const value = item[list] as Array<{ __id__: number }>;
+        assert.equal(value.length, 4, `${list} 必须正好 4 个`);
+    }
+    const frameFields = ['dotOnFrame', 'dotOffFrame', 'chestOnFrame', 'chestOffFrame',
+        'trackDotOnFrame', 'trackDotOffFrame'];
     for (const field of frameFields) {
         const value = item[field] as { __uuid__?: string } | null;
         assert.ok(value && typeof value.__uuid__ === 'string' && value.__uuid__.includes('@f9941'),
             `item.${field} 不是 SpriteFrame 引用`);
     }
+    const scenes = item.chapterScenes as Array<{ __uuid__?: string }>;
+    const chapters = JSON.parse(readFileSync(path.join(ROOT, 'assets/remoteRef/chapterName.json'), 'utf8')) as {
+        k: string[];
+        v: Array<Array<string | number>>;
+    };
+    const idColumn = chapters.k.indexOf('chapterId');
+    assert.ok(idColumn >= 0);
+    for (const row of chapters.v) {
+        const id = Number(row[idColumn]);
+        const name = `chapter_${String(id).padStart(2, '0')}`;
+        assert.equal(scenes[id - 1]?.__uuid__, imageUuid(name), name);
+    }
+    assert.equal(new Set(scenes.map(frame => frame.__uuid__)).size, scenes.length);
 });
 
 test('ChapterSelectPanel.prefab：List 是虚拟列表（NODE 模式、模板取自 Content 第一个子节点）', () => {
@@ -507,24 +646,29 @@ test('ChapterSelectPanel.prefab：List 是虚拟列表（NODE 模式、模板取
     const list = data[nodeIndexOf(data, 'List')];
     const types = (list._components ?? []).map((ref) => data[ref.__id__].__type__);
     assert.ok(types.includes(vsvCid), 'List 没挂 VirtualScrollView');
-    assert.ok(!types.includes('cc.ScrollView'), 'List 上不能留 cc.ScrollView（会和虚拟列表抢触摸）');
-
+    assert.ok(types.includes('cc.Mask'), 'List 缺 Mask（整屏裁切）');
     const view = componentOf(data, 'List', vsvCid);
+    const native = componentOf(data, 'List', 'cc.ScrollView');
+    assert.equal(data[(view.nativeScrollView as { __id__: number }).__id__], native, '虚拟列表必须交由原生组件驱动');
+    assert.deepEqual(native._content, view.content);
+    assert.equal(native.vertical, true);
+    assert.equal(native.horizontal, false);
+    assert.equal(native.cancelInnerEvents, true, '从插画起拖时必须取消按钮点击');
     assert.equal(view.useVirtualList, true);
     assert.equal(view.direction, 0, 'VERTICAL');
     assert.equal(view.itemCreationMode, 0, 'NODE 模式');
     assert.equal(view.itemNode, null);
     assert.equal(view.itemPrefab, null);
     assert.equal(view.gridCount, 1);
-    assert.equal(view.spacing, 20);
-    assert.equal(view.headerSpacing, 23);
-    assert.equal(view.footerSpacing, 20);
+    assert.equal(view.spacing, 0);
+    assert.equal(view.headerSpacing, 24);
+    assert.equal(view.footerSpacing, 0);
+    assert.equal(view.enableMouseWheel, false, '滚轮由原生 ScrollView 处理');
     assert.equal(view.useDynamicSize, false, '行高固定，走等大小模式');
 
     const content = view.content as { __id__: number } | null;
     assert.ok(content && typeof content.__id__ === 'number', 'content 没绑');
     assert.equal(data[content.__id__]._name, 'Content');
-    assert.equal('_content' in view, false);
 });
 
 test('ChapterSelectPanel.prefab：Content 不许挂 cc.Layout（会每帧覆盖虚拟列表坐标）', () => {

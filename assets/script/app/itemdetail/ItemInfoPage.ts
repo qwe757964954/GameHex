@@ -80,7 +80,8 @@ export class ItemInfoPage extends PopupBase {
      * 公共奖励格的 resources 路径。
      *
      * 走运行时加载而不是 Inspector 绑 Prefab：本弹窗在 `main-pages` 包，奖励格在 `resources` 包，
-     * 绑死就是跨包引用（构建期可能重复打包）。`UIResources.loadAsync` 内部会套缓存 / bundle 判定。
+     * 绑死就是跨包引用（构建期可能重复打包）。`UIResources.loadAsync` 会经注入的页面 `AssetService`
+     * 按路径/分包加载，资源引用归当前弹窗作用域持有。
      */
     private static readonly REWARD_ITEM_PATH = 'ui/common/RewardItem';
 
@@ -106,7 +107,7 @@ export class ItemInfoPage extends PopupBase {
     private createRewardView(): void {
         const host = this.goodsHost;
         this.rewardLoading = (async () => {
-            const prefab = await UIResources.loadAsync(ItemInfoPage.REWARD_ITEM_PATH);
+            const prefab = await UIResources.loadAsync(this.assets, ItemInfoPage.REWARD_ITEM_PATH);
             // 加载期间弹窗可能已关闭 / 销毁。
             if (!prefab || !host.isValid || !this.alive) return;
             const node = instantiate(prefab);

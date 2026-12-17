@@ -7,6 +7,7 @@
  * - pick: 秒级抓取工作区变动路径写入暂存单（0 分析、0 耗时）
  * - rm/remove: 移除暂存文件
  * - list/status: 查看暂存清单
+ * - prune: 清理已提交（SVN clean）或已不存在的陈旧暂存项，仅保留仍在变动中的文件
  * - clear: 清空暂存清单
  * - commit: 纯中文校验 + 根目录卫生检查 + 调起 TortoiseProc 提交弹窗（支持 --all 一键对齐提交）
  */
@@ -107,43 +108,84 @@ export function addFiles(inputPaths) {
   return updated;
 }
 
-export function pickFiles(scope = '') {
-  let output = '';
-  try {
-    output = execSync('git -c core.quotepath=false status --porcelain', { encoding: 'utf8' });
-  } catch {
-    try {
-      output = execSync('svn status -q', { encoding: 'utf8' });
-    } catch {
-      output = '';
+/**
+ * 统一采集工作区变动状态（pick 与 prune 共用同一口径）：
+ * 本仓为「SVN + Git 双库」，默认取 SVN ∪ Git 并集，避免仅在其中一侧标记的改动被漏抓或误清；
+ * 可通过 `svnOnly` / `preferGit` 显式限定单侧口径。
+ */
+export function collectVcsStatusMap(opts = {}) {
+  const map = new Map();
+  let anySucceeded = false;
+
+  const mergeSvn = () => {
+    const out = execSync('svn status', { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    anySucceeded = true;
+    for (const line of out.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      // SVN status 前 7 列为状态标志（含前导空格如 `  L     dir`），第 8 列为空格，第 9 列起为路径
+      const match = line.match(/^(.{1,7})\s+(.+)$/);
+      if (!match) continue;
+      const statusCode = match[1].trim();
+      const relPath = match[2].trim();
+      if (!statusCode || statusCode === 'L') continue;
+      const key = path.resolve(ROOT, relPath).toLowerCase();
+      map.set(key, { statusCode, relPath });
     }
+  };
+
+  const mergeGit = () => {
+    const out = execSync('git -c core.quotepath=false status --porcelain', { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    anySucceeded = true;
+    for (const line of out.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      const match = line.match(/^(.{1,2})\s+(.+)$/);
+      if (!match) continue;
+      const statusCode = match[1].trim() || 'M';
+      let relPath = match[2].trim();
+      if (relPath.includes('->')) {
+        relPath = relPath.split('->')[1].trim();
+      }
+      relPath = relPath.replace(/^"(.*)"$/, '$1');
+      const key = path.resolve(ROOT, relPath).toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, { statusCode, relPath });
+      }
+    }
+  };
+
+  if (!opts.preferGit) {
+    try { mergeSvn(); } catch { /* ignore */ }
+  }
+  if (!opts.svnOnly) {
+    try { mergeGit(); } catch { /* ignore */ }
+  }
+  if (opts.preferGit && !opts.svnOnly) {
+    try { mergeSvn(); } catch { /* ignore */ }
   }
 
-  const lines = output.split(/\r?\n/).filter(Boolean);
+  return anySucceeded ? map : null;
+}
+
+export function pickFiles(scope = '', opts = {}) {
+  const statusMap = opts.vcsStatusMap ?? collectVcsStatusMap({ preferGit: opts.preferGit });
   const picked = [];
+  if (statusMap) {
+    for (const { relPath } of statusMap.values()) {
+      const normalizedRel = relPath.replace(/\\/g, '/');
+      if (IGNORE_PREFIXES.some((pre) => normalizedRel.startsWith(pre))) {
+        continue;
+      }
+      if (scope && !normalizedRel.startsWith(scope.replace(/\\/g, '/'))) {
+        continue;
+      }
+      const full = path.resolve(ROOT, relPath);
+      picked.push(full);
 
-  for (const line of lines) {
-    const match = line.match(/^.{1,2}\s+(.+)$/);
-    if (!match) continue;
-    let relPath = match[1].trim();
-    if (relPath.includes('->')) {
-      relPath = relPath.split('->')[1].trim();
-    }
-    const normalizedRel = relPath.replace(/\\/g, '/');
-    if (IGNORE_PREFIXES.some((pre) => normalizedRel.startsWith(pre))) {
-      continue;
-    }
-    if (scope && !normalizedRel.startsWith(scope.replace(/\\/g, '/'))) {
-      continue;
-    }
-
-    const full = path.resolve(ROOT, relPath);
-    picked.push(full);
-
-    if (full.includes(`${path.sep}assets${path.sep}`) && !full.endsWith('.meta')) {
-      const meta = `${full}.meta`;
-      if (fs.existsSync(meta)) {
-        picked.push(meta);
+      if (full.includes(`${path.sep}assets${path.sep}`) && !full.endsWith('.meta')) {
+        const meta = `${full}.meta`;
+        if (fs.existsSync(meta)) {
+          picked.push(meta);
+        }
       }
     }
   }
@@ -194,10 +236,53 @@ export function clearFiles() {
   console.log('[SVN 暂存] 暂存清单已清空。');
 }
 
+export function pruneFiles(opts = {}) {
+  const current = loadStagedFiles();
+  if (current.length === 0) {
+    console.log('[SVN 暂存] 暂存清单为空，无需清理。');
+    return { kept: [], removedMissing: 0, removedClean: 0 };
+  }
+
+  let svnStatusMap = opts.svnStatusMap ?? null;
+  if (!svnStatusMap) {
+    const vcsMap = collectVcsStatusMap({ preferGit: opts.preferGit });
+    if (vcsMap) {
+      svnStatusMap = new Map();
+      for (const [k, v] of vcsMap.entries()) {
+        svnStatusMap.set(k, v.statusCode);
+      }
+    }
+  }
+
+  const kept = [];
+  let removedMissing = 0;
+  let removedClean = 0;
+
+  for (const file of current) {
+    const key = path.resolve(ROOT, file).toLowerCase();
+    const svnCode = svnStatusMap ? svnStatusMap.get(key) : undefined;
+    const isSvnDeleted = typeof svnCode === 'string' && (svnCode.startsWith('D') || svnCode.startsWith('!'));
+    if (!fs.existsSync(file) && !isSvnDeleted) {
+      removedMissing++;
+      continue;
+    }
+    if (svnStatusMap && svnCode === undefined) {
+      removedClean++;
+      continue;
+    }
+    kept.push(file);
+  }
+
+  saveStagedFiles(kept);
+  console.log(`[SVN 暂存] 清理完成：保留 ${kept.length} 项（移除不存在 ${removedMissing} 项，已提交/无变动 ${removedClean} 项）。`);
+  return { kept, removedMissing, removedClean };
+}
+
 export function commitFiles(args) {
   const isDryRun = args.includes('--dry-run');
   const isAll = args.includes('--all') || args.includes('-a');
-  const cleanArgs = args.filter((a) => a !== '--dry-run' && a !== '--all' && a !== '-a');
+  const runVerify = args.includes('--verify');
+  const cleanArgs = args.filter((a) => a !== '--dry-run' && a !== '--all' && a !== '-a' && a !== '--verify');
 
   if (isAll) {
     console.log('[SVN 提交] 触发 --all 参数，正在秒级同步当前工作区所有改动路径...');
@@ -279,6 +364,18 @@ export function commitFiles(args) {
     saveStagedFiles(files);
   }
 
+  if (runVerify) {
+    const stagedFlag = isAll ? '' : ' --staged';
+    try {
+      console.log('[门禁] 正在执行代码硬护栏与定义完整性检查...');
+      execSync(`node tools/verify/run-guards.mjs --code-only${stagedFlag}`, { stdio: 'inherit' });
+      execSync(`node tools/verify/verify.mjs defs${stagedFlag}`, { stdio: 'inherit' });
+    } catch {
+      console.error('错误: 提交前代码门禁未通过，提交已终止。');
+      process.exit(1);
+    }
+  }
+
   if (isDryRun) {
     console.log(`[DRY RUN] 校验通过：纯中文日志合规，根目录卫生通过，待提交文件 ${files.length} 项。未唤起 TortoiseProc。`);
     return;
@@ -357,6 +454,9 @@ if (isDirectRun || process.argv[1]?.endsWith('svn-stage.mjs')) {
     case 'status':
       listFiles();
       break;
+    case 'prune':
+      pruneFiles({ preferGit: rest.includes('--git') });
+      break;
     case 'clear':
       clearFiles();
       break;
@@ -370,8 +470,9 @@ SVN 改动暂存工具用法:
   node tools/dev/svn-stage.mjs pick [scope]          秒级抓取工作区变动路径入单（0 深度分析）
   node tools/dev/svn-stage.mjs rm <file...>           移除已暂存文件
   node tools/dev/svn-stage.mjs list                  查看当前暂存清单
+  node tools/dev/svn-stage.mjs prune [--git]         清理已提交或已不存在的陈旧暂存项
   node tools/dev/svn-stage.mjs clear                 清空暂存清单
-  node tools/dev/svn-stage.mjs commit -m "日志"       调起 TortoiseProc 弹窗（校验纯中文与卫生）
+  node tools/dev/svn-stage.mjs commit [--verify] -m "日志" 调起 TortoiseProc 弹窗（--verify 先跑代码硬门禁）
   node tools/dev/svn-stage.mjs commit --all -m "日志" 秒级抓取全部改动并一键调起弹窗
 `);
       break;

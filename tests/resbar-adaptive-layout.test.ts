@@ -6,59 +6,107 @@ import ts from 'typescript';
 import * as resTypes from '../assets/script/app/common/ResTypes';
 import * as mainResBar from '../assets/script/app/main/MainResBarTypes';
 
-function fixture(enabled: boolean) {
+function fixture(enabled: boolean, roleProvider?: () => Record<string, unknown> | null) {
     const source = readFileSync('assets/script/app/common/ResBar.ts', 'utf8');
     const dependencies: Record<string, unknown> = {};
     for (const match of source.matchAll(/from '([^']+)'/g)) dependencies[match[1]] = {};
-    class Value { constructor(..._values: unknown[]) {} }
-    class TestNode {
-        parent: any; children: TestNode[] = []; layer = 0; active = false;
-        constructor(readonly name: string) {}
-        setParent(parent: any) { this.parent = parent; parent.children.push(this); }
-        addComponent() { return { node: this }; }
-        setSiblingIndex() {}
-    }
+    let cacheCallback: (() => void) | null = null;
+    const roleData = roleProvider ?? (() => ({ gold: 943, coin: 20, gem: 30 }));
     Object.assign(dependencies, {
-        cc: { _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} }, Component: class { isValid = true; },
-            Color: Value, Vec3: Value, Layout: class {}, Widget: class {}, UITransform: class {}, Node: TestNode, Graphics: class {} },
+        cc: {
+            _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },
+            Component: class { isValid = true; },
+            Layout: class {},
+            Widget: class {},
+            UITransform: class {},
+        },
         './ResTypes': resTypes,
         '../main/MainResBarTypes': mainResBar,
-        '../main/MainRoleRow': { readRoleRow: () => ({ gold: 943, coin: 20, gem: 30 }) },
+        '../main/MainRoleRow': { readRoleRow: () => roleData() },
+        '../net/CacheMgr': {
+            CacheMgr: {
+                instance: {
+                    setEventUpdate: (_key: string, _caller: unknown, fn: () => void) => { cacheCallback = fn; },
+                    removeEventUpdate: () => { cacheCallback = null; },
+                },
+            },
+        },
     });
     const exports: Record<string, any> = {};
-    runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true } }).outputText,
-        { exports, require: (name: string) => dependencies[name], console });
+    runInNewContext(
+        ts.transpileModule(source, {
+            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
+        }).outputText,
+        { exports, require: (name: string) => dependencies[name], console },
+    );
     const bar = new exports.ResBar();
-    const slots = [0,1,2].map(() => ({ node: { active: true, children: [] }, value: '', spendDeltaOf: () => 0,
-        render(cell: { valueText: string } | null) { this.node.active = !!cell; this.value = cell?.valueText ?? ''; } }));
-    [bar.slot0,bar.slot1,bar.slot2] = slots;
-    bar.node = { layer: 0, children: [], getComponent: () => ({}) };
+    const slots = [0, 1, 2].map(() => ({
+        node: { active: true, children: [] },
+        value: '',
+        amount: null as number | null,
+        isFeedbackPlaying: false,
+        renderCount: 0,
+        render(cell: { valueText: string; amount: number } | null) {
+            this.renderCount += 1;
+            this.node.active = !!cell;
+            this.value = cell?.valueText ?? '';
+            this.amount = cell?.amount ?? null;
+        },
+    }));
+    [bar.slot0, bar.slot1, bar.slot2] = slots;
+    bar.node = { layer: 0, children: [] };
     let keys = ['gold'];
     const activeCounts: number[] = [];
     let aligned = 0;
-    bar.barTransform = { height: 106 };
-    bar.slotsLayout = { enabled, cellSize: { width:132,height:40 }, updateLayout: () => activeCounts.push(slots.filter(slot => slot.node.active).length) };
+    bar.barTransform = { height: 52 };
+    bar.slotsLayout = {
+        enabled,
+        cellSize: { width: 152, height: 52 },
+        updateLayout: () => activeCounts.push(slots.filter((slot) => slot.node.active).length),
+    };
     bar.barWidget = { updateAlignment: () => { aligned++; } };
-    bar.readTables = async () => [[],[],[]];
+    bar.readTables = async () => [[], [], []];
     bar.resolveCells = () => ({ keys, iconByKey: new Map() });
-    return { bar, slots, activeCounts, keys(value: string[]) { keys = value; }, get aligned() { return aligned; } };
+    return {
+        bar,
+        slots,
+        activeCounts,
+        keys(value: string[]) { keys = value; },
+        get aligned() { return aligned; },
+        triggerCacheUpdate() { cacheCallback?.(); },
+    };
 }
 
-test('ResBar 根据 1/2/3 个实际资源格重排，再对齐右上角，重填时清理旧格', async () => {
+test('外部快照模式（itemMode）跟随宿主余额，CmdRole 刷新不覆盖道具数量', async () => {
+    const { bar, slots, activeCounts } = fixture(true);
+    bar.itemMode = true;
+    bar.onLoad();
+    bar.renderEntries([{ key: '10901', amount: 12, showPlus: true }]);
+    assert.deepEqual(activeCounts, [1]);
+    assert.equal(slots[0].value, '12');
+    await bar.reload();
+    assert.equal(slots[0].value, '12');
+    bar.renderEntries([{ key: '10901', amount: 2, showPlus: true }]);
+    assert.equal(slots[0].value, '2');
+    bar.onDestroy();
+});
+
+test('ResBar 根据 1/2/3 个实际资源格重排，再对齐锚边，重填时清理旧格', async () => {
     const f = fixture(true);
-    for (const keys of [['gold'], ['gold','coin'], ['gold','coin','gem'], ['gold']]) {
-        f.keys(keys); await f.bar.reload();
+    for (const keys of [['gold'], ['gold', 'coin'], ['gold', 'coin', 'gem'], ['gold']]) {
+        f.keys(keys);
+        await f.bar.reload();
         assert.equal(f.activeCounts.at(-1), keys.length, '先更新显隐，再让 Layout 计算宽度');
-        assert.equal(f.bar.barTransform.height, 40);
+        assert.equal(f.bar.barTransform.height, 52);
         assert.equal(f.slots[0].value, '943');
     }
     assert.equal(f.aligned, 4);
-    assert.equal(f.slots[1].node.active, false); assert.equal(f.slots[2].node.active, false);
+    assert.equal(f.slots[1].node.active, false);
+    assert.equal(f.slots[2].node.active, false);
 });
 
 test('Res0 未绑时 Res1 仍取第二份数据，后面的格子不顶位', async () => {
     const f = fixture(true);
-    // 只绑 Res1/Res2：过滤后的位置不能再当数据下标，否则 Res1 会拿到 Res0 的 gold。
     f.bar.slot0 = null;
     f.keys(['gold', 'coin']);
     await f.bar.reload();
@@ -67,23 +115,24 @@ test('Res0 未绑时 Res1 仍取第二份数据，后面的格子不顶位', asy
 });
 
 test('已有固定布局的 ResBar 保留宿主位置和尺寸', async () => {
-    const f = fixture(false); await f.bar.reload();
-    assert.equal(f.activeCounts.length, 0); assert.equal(f.aligned, 0);
+    const f = fixture(false);
+    f.bar.barTransform.height = 106;
+    await f.bar.reload();
+    assert.equal(f.activeCounts.length, 0);
+    assert.equal(f.aligned, 0);
     assert.equal(f.bar.barTransform.height, 106);
 });
 
-test('资源反馈逐帧推进所有已绑槽位，空槽跳过且不生成槽位数组', () => {
+test('资源反馈逐帧推进所有已绑槽位，空槽跳过且空闲不空转', () => {
     const { bar } = fixture(false);
     const calls: string[] = [];
     let active = true;
     bar.slot0 = { step: () => { calls.push('0'); return active; } };
     bar.slot1 = null;
     bar.slot2 = { step: () => { calls.push('2'); return false; } };
-    bar.stepFlash = () => { calls.push('flash'); return false; };
-    bar.hostSlots = () => { throw new Error('update 不应分配槽位数组'); };
     bar.feedbackActive = true;
     bar.update(1 / 60);
-    assert.deepEqual(calls, ['0', '2', 'flash'], '前槽在播也不能短路掉后槽');
+    assert.deepEqual(calls, ['0', '2'], '前槽在播也不能短路掉后槽');
     assert.equal(bar.feedbackActive, true);
     active = false;
     bar.update(1 / 60);
@@ -93,23 +142,76 @@ test('资源反馈逐帧推进所有已绑槽位，空槽跳过且不生成槽�
     assert.equal(calls.length, count, '空闲不继续推进');
 });
 
-test('共享 ResBar 预挂 Layout 与 Widget，技能弹窗直接使用实例，不再带偏移补偿容器', () => {
+test('CmdRole 无关字段推送命中 diff 守卫，不重复渲染槽位或重排 Layout', async () => {
+    let role = { gold: 500, coin: 20, exp: 1 };
+    const f = fixture(true, () => role);
+    f.keys(['gold']);
+    f.bar.onLoad();
+    await f.bar.reload();
+    const initialRenders = f.slots[0].renderCount;
+    const initialAligned = f.aligned;
+
+    // 仅 exp 变化，gold 未变：同步快路径直接早退
+    role = { gold: 500, coin: 20, exp: 99 };
+    f.triggerCacheUpdate();
+    assert.equal(f.slots[0].renderCount, initialRenders, '关心字段未变时不应重复渲染');
+    assert.equal(f.aligned, initialAligned, '关心字段未变时不应触发重排');
+
+    // gold 真实变化：同步更新
+    role = { gold: 450, coin: 20, exp: 99 };
+    f.triggerCacheUpdate();
+    assert.equal(f.slots[0].renderCount, initialRenders + 1);
+    assert.equal(f.slots[0].value, '450');
+});
+
+test('共享 ResBar 预挂 Layout 与 Widget，全部 7 个宿主均启用自带 Widget 且无重复挂载组件', () => {
     const shared = JSON.parse(readFileSync('assets/resources/ui/common/ResBar.prefab', 'utf8'));
-    const bar = shared.find(c => 'slotsLayout' in c);
+    const resBarUuid = JSON.parse(readFileSync('assets/resources/ui/common/ResBar.prefab.meta', 'utf8')).uuid;
+    const widgetFileId = '3f0PLZaXZDkraRcjCVZH2U';
+    const bar = shared.find((c: any) => 'slotsLayout' in c);
     assert.equal(shared[bar.slotsLayout.__id__].__type__, 'cc.Layout');
     assert.equal(shared[bar.slotsLayout.__id__]._resizeMode, 1);
     assert.equal(shared[bar.slotsLayout.__id__]._layoutType, 1);
     assert.equal(shared[bar.barWidget.__id__].__type__, 'cc.Widget');
+
+    const hosts = [
+        'assets/resources/ui/main/ArenaRoot.prefab',
+        'assets/bundles/main-pages/ui/Store/Store.prefab',
+        'assets/bundles/main-pages/ui/adventure/AdventurePage.prefab',
+        'assets/bundles/main-pages/ui/card/CardSkill.prefab',
+        'assets/bundles/main-pages/ui/card/MineUpgrade.prefab',
+        'assets/bundles/main-pages/ui/Tower/TowerPage.prefab',
+        'assets/bundles/main-pages/ui/Wall/WallPage.prefab',
+    ];
+    for (const hostPath of hosts) {
+        const host = JSON.parse(readFileSync(hostPath, 'utf8'));
+        const info = host.find((o: any) => o.__type__ === 'cc.PrefabInfo' && o.asset?.__uuid__ === resBarUuid);
+        assert.ok(info, `${hostPath} 缺少 ResBar 嵌套实例`);
+        const instance = host[info.instance.__id__];
+        assert.equal((instance.mountedComponents ?? []).length, 0, `${hostPath} 禁止在 ResBar 实例上重复挂载组件`);
+        const widgetEnabled = (instance.propertyOverrides ?? [])
+            .map((ref: any) => host[ref.__id__])
+            .find((ov: any) => host[ov.targetInfo.__id__]?.localID?.[0] === widgetFileId && ov.propertyPath?.[0] === '_enabled');
+        assert.equal(widgetEnabled?.value, true, `${hostPath} 必须启用自带 barWidget`);
+    }
+
     const skill = JSON.parse(readFileSync('assets/bundles/main-pages/ui/card/CardSkill.prefab', 'utf8'));
     const root = skill[skill[0].data.__id__];
-    assert.equal(root._children.map(ref => skill[ref.__id__]._name).includes('Currency'), false);
+    assert.equal(root._children.map((ref: any) => skill[ref.__id__]._name).includes('Currency'), false);
     assert.equal(skill[root._children[0].__id__]._name, 'Dim');
 });
 
-
-test('ResBar 自适应布局不会把扣费闪光算成第四个资源格', () => {
+test('ResBar.renderEntries 支持多格混合货币与背包道具快照并复用自适应排版', () => {
     const f = fixture(true);
-    const glow = f.bar.ensureGlow();
-    assert.equal(glow.node.parent, f.slots[0].node);
-    assert.equal(f.bar.node.children.length, 0);
+    f.bar.itemMode = true;
+    f.bar.renderEntries([
+        { key: 'gold', amount: 12379, iconArt: '图标_铜币', showPlus: true },
+        { key: '10901', amount: 910, showPlus: true },
+        { key: '10902', amount: 15, showPlus: true },
+    ]);
+    assert.deepEqual(f.activeCounts, [3]);
+    assert.equal(f.slots[0].value, '12.3K');
+    assert.equal(f.slots[1].value, '910');
+    assert.equal(f.slots[2].value, '15');
+    assert.equal(f.aligned, 1);
 });

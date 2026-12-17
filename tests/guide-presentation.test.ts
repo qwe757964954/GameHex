@@ -70,6 +70,11 @@ test('气泡文案：只有说得出额外信息的步才给字，泛指的一�
     }
     // 拖拽优先于焦点前缀：抽到卡再拖到格子上那一步说的是「拖」而不是「点」。
     assert.equal(guideFocusHintText('Map/Tile_1', 'drag'), '拖拽卡牌到指定格子');
+    // 救援宝箱前置关卡未通关：焦点格已回退指到 1-1 关卡格 ⇒ 气泡说「点击关卡」。
+    assert.equal(guideFocusHintText('Map/Chest_Rescue', 'click', true), '点击关卡');
+    // 前置通关 / 不传回退标记：照旧说「点击打开宝箱」。
+    assert.equal(guideFocusHintText('Map/Chest_Rescue', 'click'), '点击打开宝箱');
+    assert.equal(guideFocusHintText('Map/Chest_Rescue', 'click', false), '点击打开宝箱');
 });
 
 test('焦点矩形并集：关卡地块 + 编号气泡 一起圈住，非法输入返回 null', () => {

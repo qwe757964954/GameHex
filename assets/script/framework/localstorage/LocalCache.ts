@@ -51,8 +51,6 @@ export class LocalCache<T> extends ScriptObject{
         let dataStr = EngineMain.readLocalStorage(this._key)
         if(dataStr){
             this._data = JSON.parse(dataStr)
-        }else{
-            // this._data = null
         }
     }
 }

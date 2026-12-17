@@ -17,6 +17,10 @@
  *     被 SHRINK 压成 `_actualFontSize = 18`（框高 24 < 行高 31，24 × 24/31 ≈ 18）；
  *     描述 `BonusDesc` 是 RichText 22px 常规。于是「标题看着比描述小、还更糊」。
  *     ⇒ 两边都 22、标题取消 bold。
+ *
+ *  4. **卡牌名行高 ≥ 字号**（2026-12-16）：`NameLabel` 是 34px 粗体，行高却只有 31，
+ *     截图里「豌豆游侠」的上下笔画被行盒切掉。⇒ 行高提到 40、框高 40（字号 + 6px 余量）、
+ *     关闭换行，框宽至少容纳 4 个字加两侧描边（不被 SHRINK 压字号）。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -86,6 +90,22 @@ test('属性数字的行高与框高按字号给足，描边收到 1px（不再�
         assert.equal(Number(label._actualFontSize), fontSize,
             `${name}：_actualFontSize 与 _fontSize 不一致说明编辑器里正被缩放（SHRINK 触发中）`);
     }
+});
+
+test('卡牌名的行高与框高按字号给足（豌豆游侠不再被行盒切掉上下笔画）', () => {
+    const node = nodeNamed('NameLabel');
+    const label = componentOf(node, 'cc.Label');
+    const size = componentOf(node, 'cc.UITransform')._contentSize;
+    const fontSize = Number(label._fontSize);
+    const lineHeight = Number(label._lineHeight);
+    assert.ok(lineHeight >= fontSize,
+        `NameLabel：行高 ${lineHeight} 小于字号 ${fontSize}，上下笔画会被行盒裁掉（2026-12-16「豌豆游侠」顶部/底部被切）`);
+    assert.ok(Number(size.height) >= lineHeight,
+        `NameLabel：框高 ${Number(size.height)} 小于行高 ${lineHeight}，SHRINK 会介入缩放`);
+    assert.ok(Number(size.width) >= fontSize * 4 + Number(label._outlineWidth) * 2,
+        `NameLabel：框宽 ${Number(size.width)} 放不下 4 个 ${fontSize}px 的字加两侧描边，SHRINK 会把卡名压小一号`);
+    assert.equal(Number(label._actualFontSize), fontSize,
+        'NameLabel：_actualFontSize 与 _fontSize 不一致说明编辑器里正被缩放（SHRINK 触发中）');
 });
 
 test('战斗力增益两行同字号同粗细（标题不再被 SHRINK 压成小一号粗体）', () => {

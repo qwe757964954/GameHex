@@ -36,6 +36,7 @@ export interface IRankMatchGlobalRow {
     readonly dailySettleHour?: number;
     readonly seasonDays?: number;
     readonly dailyFreeChallenge?: number;
+    readonly rankShowCount?: number;
 }
 
 export interface IRankMatchGradeProgress {
@@ -48,7 +49,7 @@ export interface IRankMatchGradeProgress {
 }
 
 export type IRankMatchChallengeGuard =
-    | { readonly allowed: true; readonly reason: ''; readonly params: readonly [string, string] }
+    | { readonly allowed: true; readonly reason: ''; readonly params: readonly [string] }
     | { readonly allowed: false; readonly reason: string; readonly buttonText?: string };
 
 export interface IRankMatchRefreshGuard {
@@ -185,6 +186,49 @@ export function rankMatchFormatAmount(amount: number | Long | null | undefined):
     return formatResourceAmount(toRankMatchNumber(amount));
 }
 
+export interface IRankMatchLeaderboardSnapshot {
+    readonly rankList: readonly CmdRankMatchRankItem[];
+    readonly myRank: CmdRankMatchRankItem | null;
+}
+
+export function rankMatchRankItemFromRole(role: CmdRankRole | null | undefined): CmdRankMatchRankItem | null {
+    if (!role || !(role.rank > 0)) return null;
+    return {
+        uid: role.roleId,
+        name: typeof role.roleName === 'string' ? role.roleName : '',
+        avatar: role.roleImg ?? null,
+        // 通用排行榜不回段位 id；我方段位按积分在 rankGrade 中反查。
+        gradeId: 0,
+        point: toRankMatchNumber(role.value),
+        rank: role.rank,
+    };
+}
+
+export function rankMatchLeaderboardFromRoles(
+    roles: readonly CmdRankRole[] | null | undefined,
+    myRole: CmdRankRole | null | undefined,
+    showNum: number,
+): IRankMatchLeaderboardSnapshot {
+    const limit = Number.isFinite(showNum) && showNum > 0 ? Math.floor(showNum) : 100;
+    const rankList = (roles ?? [])
+        .map(role => rankMatchRankItemFromRole(role))
+        .filter((row): row is CmdRankMatchRankItem => row !== null)
+        .slice(0, limit);
+    return { rankList, myRank: rankMatchRankItemFromRole(myRole) };
+}
+
+export function rankMatchGradeNameForPoint(rows: readonly RankMatchGradeRow[], point: number): string {
+    const safePoint = Math.max(0, Math.floor(point));
+    let match: RankMatchGradeRow | null = null;
+    for (const row of rows) {
+        if (typeof row.minPoint !== 'number' || safePoint < row.minPoint) continue;
+        if (typeof row.maxPoint === 'number' && safePoint > row.maxPoint) continue;
+        if (!match || row.minPoint > match.minPoint) match = row;
+    }
+    if (!match) return '';
+    return match.gradeName?.trim() || String(match.gradeId);
+}
+
 export function rankMatchFindRewardTier(
     rows: readonly IRankMatchRewardTierRow[],
     rank: number,
@@ -213,15 +257,14 @@ export function rankMatchEvaluateChallenge(
     if (target.canChallenge !== true) {
         return { allowed: false, reason: '当前对手不可挑战，请选择其他对手或刷新列表', buttonText: '不可挑战' };
     }
-    const uid = target.uid;
-    if (target.type === CmdRankMatchTargetType.RANK_MATCH_TARGET_REAL && typeof uid === 'string' && /^[1-9][0-9]*$/.test(uid)) {
-        return { allowed: true, reason: '', params: [String(target.type), uid] };
+    if (target.type === CmdRankMatchTargetType.RANK_MATCH_TARGET_REAL && isValidSlot(target.slot)) {
+        return { allowed: true, reason: '', params: [String(target.slot)] };
     }
-    // 协议暂未提供 NPC ID，联调前使用当前批次的有效槽位。
+    // 1006 开战参数只传当前批次槽位，服务端按槽位定位真人或 NPC 对手。
     if (target.type === CmdRankMatchTargetType.RANK_MATCH_TARGET_NPC && isValidSlot(target.slot)) {
-        return { allowed: true, reason: '', params: [String(target.type), String(target.slot)] };
+        return { allowed: true, reason: '', params: [String(target.slot)] };
     }
-    return { allowed: false, reason: '对手缺少有效目标 ID，请刷新列表', buttonText: '缺少ID' };
+    return { allowed: false, reason: '对手槽位无效，请刷新列表', buttonText: '不可挑战' };
 }
 
 export function rankMatchEvaluateRefresh(

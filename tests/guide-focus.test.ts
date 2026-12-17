@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { guideMapFocusCells } from '../assets/script/app/territory/application/TerritoryViewState';
+import { guideMapFocusCells, isGuideRescueLevelFallback } from '../assets/script/app/territory/application/TerritoryViewState';
 
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 type FocusState = Parameters<typeof guideMapFocusCells>[1];
@@ -9,6 +9,7 @@ const state: FocusState = {
     map: null,
     randomResourceOpenableCells: [5, 8], siteOpenableCells: [12], progress: null,
     stageByCell: new Map(),
+    chestRescueRules: new Map(),
 };
 
 test('翻地焦点消费模型的可翻集合：不扫描未拥有的锁定格或关卡格', () => {
@@ -40,6 +41,68 @@ test('第一章新号没有相邻随机格时，仍能找到可开启的固定�
     assert.equal(chests[0], 348, '第一只候选必须是固定资源宝箱 348');
     assert.deepEqual(guideMapFocusCells('Map/Tile_1', first), chests);
     assert.deepEqual(guideMapFocusCells('Map/Tile_1', { ...first, siteOpenableCells: [] }), []);
+});
+
+test('救援宝箱焦点：只认还没被占领的救援格，不掺别的宝箱', () => {
+    // `6-1 前往救援` 的焦点是 `Map/Chest_Rescue`：候选来自 `monsterBoxRescue` 表（按格子索引），
+    // 且只挑**还没占领**的格 —— 救出来之后那格就是普通据点，别再指着它。
+    const rules = new Map([[267, {}], [346, {}]]) as unknown as FocusState['chestRescueRules'];
+    const progress = {
+        isOwned: (id: number) => id === 346,
+        isCellUnlocked: () => false,
+        isDisabled: () => false,
+        isPrerequisitePending: () => false,
+    } as unknown as FocusState['progress'];
+    const withRescue: FocusState = { ...state, chestRescueRules: rules, progress };
+    assert.deepEqual(guideMapFocusCells('Map/Chest_Rescue', withRescue), [267]);
+    // 全占了 ⇒ 空集（这一步早该结束了，不许指回已经开过的箱子）
+    const allOwned = {
+        ...progress, isOwned: () => true,
+    } as unknown as FocusState['progress'];
+    assert.deepEqual(guideMapFocusCells('Map/Chest_Rescue', { ...withRescue, progress: allOwned }), []);
+    // 没有救援表 / 没有进度 ⇒ 空集，不退化成「随便指一个」。
+    assert.deepEqual(guideMapFocusCells('Map/Chest_Rescue', state), []);
+    assert.deepEqual(guideMapFocusCells('Map/Chest_Rescue', { ...state, progress }), []);
+});
+
+test('救援格的前置关卡还没通关：手指改指那颗前置关卡格（1-1 主格 328），通关后才回救援宝箱', () => {
+    // 2026-12-14 第 223 批（用户）：「巡逻宝箱的引导要检测下关卡 1-1 是否胜利通过，没有胜利通过
+    // 点击后可以继续去打 1-1，直到 1-1 胜利通过才重新触发巡逻宝箱 1001 的强制引导」。
+    // 267 的 `requiredCells` 是 327（1-1 的一格）；前置没通时它点不动 ⇒ 手指指 1-1 的主格
+    // （同关多格时优先有建筑的那格 = 328，与 `Map/Level_10001` 同一套口径）；通关后 blocker 清空。
+    const rules = new Map([[267, {}]]) as unknown as FocusState['chestRescueRules'];
+    const sites = [
+        { cellId: 327, type: 'stage', footprint: [327], configId: '10001' },
+        { cellId: 328, type: 'stage', footprint: [328], configId: '10001', buildingId: '69004' },
+        { cellId: 347, type: 'stage', footprint: [347], configId: '10001' },
+        { cellId: 267, type: 'patrolChest', footprint: [267], battleId: 1001 },
+    ];
+    const blocked = {
+        isOwned: () => false,
+        isCellUnlocked: () => true,
+        isDisabled: () => false,
+        isPrerequisitePending: (id: number) => id === 267,
+        prerequisiteBlockers: (id: number) => (id === 267 ? [327] : []),
+    } as unknown as FocusState['progress'];
+    const data = {
+        ...state,
+        map: { sites } as unknown as FocusState['map'],
+        stageByCell: new Map([
+            [327, { levelId: 10001 }], [328, { levelId: 10001 }], [347, { levelId: 10001 }],
+        ]) as FocusState['stageByCell'],
+        chestRescueRules: rules,
+        progress: blocked,
+    };
+    assert.deepEqual(guideMapFocusCells('Map/Chest_Rescue', data), [328, 327, 347],
+        '1-1 还没通关 ⇒ 候选是 1-1 的三格（主格 328 排第一），别指 267 那颗点不动的宝箱');
+    // 文案层用同一个判据：回退时气泡从「点击打开宝箱」换成「点击关卡」。
+    assert.equal(isGuideRescueLevelFallback('Map/Chest_Rescue', data), true, '前置未通关 ⇒ 命中回退判据');
+    assert.equal(isGuideRescueLevelFallback('Map/Level_10001', data), false, '不是救援宝箱键 ⇒ 不算回退');
+    const cleared = { ...blocked, isPrerequisitePending: () => false, prerequisiteBlockers: () => [] };
+    assert.deepEqual(guideMapFocusCells('Map/Chest_Rescue', { ...data, progress: cleared }), [267],
+        '1-1 通关 ⇒ 前置清空，手指回到救援宝箱 267');
+    assert.equal(isGuideRescueLevelFallback('Map/Chest_Rescue', { ...data, progress: cleared }), false,
+        '前置已通关 ⇒ 不再算回退');
 });
 
 test('纯对话和非地图控件不得退化成地图焦点', () => {
@@ -122,18 +185,24 @@ test('步骤表补齐关卡入口和卡牌入口，苏醒两步保持无焦点',
     assert.equal(rows.find(row => row.stepId === '4-5').focusNode, 'Battle/DrawnCard');
     assert.equal(rows.find(row => row.stepId === '4-5').requireAction, '');
     assert.equal(rows.find(row => row.stepId === '4-5').completeCond, 'cardRevealFinished');
-    // 7-1 收尾步：焦点必须是**底栏的任务入口**，不是弹窗内部。
-    // 表还指着 `Popup/MainGoal` 那阵子（代码早已改成点入口）⇒ 组合层解析不出焦点 ⇒
-    // 底栏被当普通 HUD 收掉，玩家连入口都看不见、光圈手指也没地方挖（用户 2026-11-19）。
-    const last = rows.find(row => row.stepId === '7-1');
-    assert.equal(last.focusNode, 'Main/TaskEntry', '7-1 要高亮主线任务入口');
-    assert.equal(last.completeCond, 'pageOpened:task', '面板一开就算完成（玩家自己点开）');
-    // 用户 2026-11-25：**挖孔高亮的形式不变，只在 7-1 允许点击穿透**。
-    // `hole` 的孔外那一层同时兼任点击区（点了等于点对话条），7-1 要让玩家自己点任务入口、
-    // 点错了也能切页 ⇒ 换成 `holeThrough`（压暗与孔同 `hole`，只把四块遮罩的 Button 停用）。
-    assert.equal(last.maskType, 'holeThrough', '7-1 挖孔高亮照旧，但孔外点击要穿透（弱引导）');
-    assert.ok(!rows.some(row => row.maskType === 'holeThrough' && row.stepId !== '7-1'),
-        'holeThrough 只给 7-1 用：其余步的孔外点击仍要来推进台词');
+    // 2026-12-14 主链尾巴按 v02 重排：`6-1 前往救援` 高亮 267 那颗巡逻宝箱 → `8-2 解救完成` 收尾。
+    // 当天又把原 `6-2 拯救完成` 并进 `8-2`（两步合成一步，奖励只发一份）；旧 `7-1`（高亮底栏任务入口、
+    // `holeThrough` 点击穿透）随「删除任务引导」整行删掉。
+    const rescue = rows.find(row => row.stepId === '6-1');
+    assert.equal(rescue.focusNode, 'Map/Chest_Rescue', '6-1 要高亮救援宝箱那一格（267）');
+    // 2026-12-14 第 223 批：判据从 `battleStarted` 换成 `patrolChestWon` —— 前者对所有开战都上报，
+    // 玩家回头去打 1-1 就会把 6-1 判过、提前播 8-2 / D20「解救完成」；后者只在巡逻宝箱胜利结算上报。
+    assert.equal(rescue.completeCond, 'patrolChestWon', '巡逻宝箱那一场胜利才算完成');
+    assert.equal(rescue.requireAction, 'click', '要求操作仍是 click（表列不跟着判据改）');
+    assert.equal(rescue.maskType, 'none', '2026-12-16：6-1 改弱引导（点击后光圈/手指消失，回退到 1-1 时不再挡关卡面板）');
+    assert.equal(rows.some(row => row.stepId === '6-2'), false, '`6-2` 已并入 8-2，不许留半截');
+    const finish = rows.find(row => row.stepId === '8-2');
+    assert.equal(finish.focusNode, '', '收尾步没有焦点控件（打完救援关回主界面）');
+    assert.equal(finish.maskType, 'full', '收尾压暗：入队三句念完再放玩家去点角色');
+    assert.equal(finish.completeCond, 'click', '`D20` 三句要玩家读完点掉，不能一回城就自动完成');
+    assert.equal(finish.triggerType, 'prevDone', '它是主链收尾步，不再是点名播放的旁支');
+    assert.ok(rows.every(row => row.maskType !== 'holeThrough'),
+        '`7-1` 删掉后表里没有 holeThrough 了（解析器仍要接住它，见 guide-progress）');
 });
 
 test('光圈与手指画在遮罩之上：孔外的压暗不许盖住高亮和手指', () => {

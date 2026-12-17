@@ -12,26 +12,16 @@ import {
 } from '../../generated/refGen/ZCConfigEnums';
 import { zcNumericEnumValues } from './ZCEnumValues';
 
-// 配置枚举真源在表（登记单 tools/config/config_enums.json），这里转发保持既有路径兼容。
 export {
     ZCModifierDomain, ZCSourceUnit, ZCStatOperation,
     ZCSkillProgressionMode, ZCSkillStateMode, ZCSkillTrigger, ZCTextStatId,
 };
-// 仅作类型引入以避免与 ZCModifierRuntime 形成运行时模块环依赖。
+
 import type { ZCUnitStatPatch } from './ZCModifierRuntime';
 
-/**
- * PVP 运行时允许出现的稳定属性 id；禁止把任意中文键带进战斗循环。
- * 取值真源 = pvpAttrMap.statId（生成物 ZCStatId）+ 代码扩展的克制属性；
- * 表里新增而代码没实现的 id 会先被纳入类型，再由 Schema 校验拦下。
-*/
 export type ZCConfigStatId = (typeof ZCConfigStatIds)[keyof typeof ZCConfigStatIds];
 export type ZCStatId = ZCConfigStatId | ZCCounterStatId;
 
-/**
- * 技能级克制与抗性属性编号，下标 1 到 4 对应 ZC_CAMP_TRAITS 与 ZC_ATTACK_TRAITS 声明顺序。
- * 放在 statPatch 中以支持同卡多条克制条累加与来源追踪。
-*/
 export const ZC_COUNTER_STAT_IDS = [
     'counterCamp1', 'counterCamp2', 'counterCamp3', 'counterCamp4',
     'counterRole1', 'counterRole2', 'counterRole3', 'counterRole4',
@@ -40,7 +30,6 @@ export const ZC_COUNTER_STAT_IDS = [
 ] as const;
 export type ZCCounterStatId = (typeof ZC_COUNTER_STAT_IDS)[number];
 
-/** 属性修正来源；运行时分类，不来自配置表。*/
 export enum ZCModifierSourceKind {
     Server = 'server',
     GeneralStar = 'generalStar',
@@ -80,7 +69,7 @@ export interface ZCModifierOverride {
     modifierId: number;
     legacyKey: string;
     targetUnitId?: string;
-    /** 养成方案；留空 = 通用，对所有方案生效。同一 modifierId + legacyKey 可按方案各给一套值。*/
+
     sourceKind?: ZCModifierSourceKind;
     domain: ZCModifierDomain;
     statId: ZCStatId;
@@ -131,12 +120,11 @@ export interface ZCSkillBinding {
     stateMode: ZCSkillStateMode;
     parameterKey?: string;
     parameterStatId?: ZCStatId;
-    /** 命中时挂给被打者的状态（`on_hit_status`）或开局挂给自己的常驻状态（`passive_status`）。*/
+
     statusId?: string;
     enabled: boolean;
 }
 
-/** J-技能表/PVP技能配置的一行。它既可提供被动数值，也可声明命中状态等行为参数。*/
 export interface ZCSkillPlanRecord {
     enabled: boolean;
     modifierId: number;
@@ -150,15 +138,11 @@ export interface ZCSkillPlanRecord {
     operation?: ZCStatOperation;
     value?: number;
     behaviorKey?: string;
-    /**
-     * 技能名称（来自 pvpSkillPlan.skillName），供行动车道在缺乏独立 pvpSkill 行时显示真实大招名称。
-    */
+
     skillName?: string;
-    /** 技能说明（`pvpSkillPlan.desc` 原样带过来）；兵营/卡牌详情直接展示这一行。*/
+
     description?: string;
-    /**
-     * 技能触发类型（active_cd、active_attack、passive_stat），大招通报仅放行主动技能。
-     */
+
     skillKind?: string;
     triggerEvent?: string;
     stateMode: ZCSkillStateMode;
@@ -170,9 +154,7 @@ export interface ZCSkillPlanRecord {
     replacementSkillId?: number;
     cooldown?: number;
     maxTriggers?: number;
-    /**
-     * 技能数值参数字典，键名与 skillRuntime.parameters 对齐；留空为空对象。
-    */
+
     skillParams?: Readonly<Record<string, number>>;
 }
 
@@ -187,13 +169,13 @@ export interface ZCStatusConfigRecord {
     handlerKey: string;
     statMods: Readonly<Record<string, number>>;
     enabled: boolean;
-    /** periodic handler 每周期百分比（1 = 1%）；仅 periodic_damage/heal 使用。*/
+
     periodicAmountPct?: number;
-    /** periodic 结算基准。*/
+
     periodicBasis?: ZCStatusBasis;
-    /** 周期效果单次结算上限（施加者攻击力乘以该倍数）。*/
+
     periodicCapMultiplier?: number;
-    /** 硬控类别（stun/freeze/paralysis/blind）；非空时单位受控。*/
+
     control?: ZCControlKind;
 }
 
@@ -223,7 +205,7 @@ export interface ZCStatBreakdown {
 
 export interface ZCModifierAdapterCatalogs {
     attrMap: ReadonlyMap<string, ZCAttributeMapping>;
-    /** 文本覆盖按技能绑定进入攻击档案，不进入数值修正器。*/
+
     textAttrMap: ReadonlyMap<string, ZCTextAttributeMapping>;
     overrides: ReadonlyMap<string, ZCModifierOverride>;
     textOverrides: ReadonlyMap<string, ZCTextModifierOverride>;
@@ -236,11 +218,7 @@ export interface ZCModifierAdapterCatalogs {
 
 export interface ZCModifierAdapterTables {
     pvpAttrMap?: readonly Record<string, unknown>[];
-    /**
-     * 支持两种输入：
-     * 1. 单属性行：legacyKey + targetUnitId + domain/statId/operation/value；
-     * 2. 多属性行：targetUnitIds + valuesJson。优先用 statId.operation 选择器（如 attack.add），兼容旧中文 legacyKey。
-    */
+
     pvpModifierOverride?: readonly Record<string, unknown>[];
     pvpUnitGrowth?: readonly Record<string, unknown>[];
     pvpSkillBinding?: readonly Record<string, unknown>[];
@@ -259,7 +237,7 @@ const REFRESH_POLICIES = new Set<ZCStatusRefreshPolicy>(
     zcNumericEnumValues<ZCStatusRefreshPolicy>(ZCStatusRefreshPolicy),
 );
 const STAT_IDS = new Set<ZCStatId>([...Object.values(ZCConfigStatIds), ...ZC_COUNTER_STAT_IDS]);
-/** 行为键白名单：与注册表共用 ZCSkillBehaviors 这一份真源，不再手抄一份。 */
+
 const SKILL_BEHAVIORS: ReadonlySet<string> = ZC_SKILL_BEHAVIOR_KEYS;
 const STATUS_HANDLERS = new Set([
     'none', 'periodic_damage', 'periodic_heal', 'on_hit_status',
@@ -270,7 +248,7 @@ const CONTROL_KINDS = new Set<ZCControlKind>(zcNumericEnumValues<ZCControlKind>(
 const PROGRESSION_MODES = new Set<ZCSkillProgressionMode>(
     zcNumericEnumValues<ZCSkillProgressionMode>(ZCSkillProgressionMode),
 );
-/** 文本覆盖与 skillParamJson 仍以可读运算名书写；这里只做一次文本→数字映射。 */
+
 const OPERATION_BY_TEXT: Readonly<Record<string, ZCStatOperation>> = {
     add: ZCStatOperation.Add,
     addRate: ZCStatOperation.AddRate,
@@ -293,7 +271,7 @@ function text(value: unknown, path: string): string {
 export function isZCTextAttackValue(statId: ZCTextStatId, value: unknown): value is string {
     if (typeof value !== 'string' || !value.trim() || value !== value.trim()) return false;
     if (statId !== 'model') {
-        // 文本覆盖仍是字符串；兼容表里已写的 melee/projectile/area 与数字 id。
+
         return ATTACK_MODE_TEXT.has(value);
     }
     const segments = value.split('/');
@@ -347,10 +325,6 @@ function hasConfiguredValue(value: unknown): boolean {
     return value != null && value !== '';
 }
 
-/**
- * `pvpSkillPlan.skillParamJson` → 技能数值参数。
- * 留空/空串返回 undefined；键名不做白名单，写错只是没人读。
-*/
 function parseSkillParams(value: unknown, path: string): Readonly<Record<string, number>> | undefined {
     if (!hasConfiguredValue(value)) return undefined;
     const raw = readConfigObject(jsonValue(value, path), `[ZCStatSchema] ${path}`);
@@ -368,13 +342,6 @@ function parseSkillParams(value: unknown, path: string): Readonly<Record<string,
     }));
 }
 
-/**
- * skillParamJson 里的「同条混搭」属性：一条技能既加主属性、又加第二条。
- * 一行计划只有一个 statId/operation/value 槽，而克制条、金卡混搭尾都是「主机制 + 1~2 条尾巴」。
- * 用保留前缀表达：`"mix.critRate": 4` → critRate.add；`"mix.maxHp.addRate": 0.06` → maxHp.addRate。
- * 只有 mix. 开头才当属性解析，其余键仍是技能参数；后缀缺省 add。
- * 写错 statId 一律抛错：静默忽略会变成「配了但没生效」，更难查。
-*/
 export function readZCSkillMixStats(
     params: Readonly<Record<string, number>> | undefined,
 ): readonly { statId: ZCStatId; operation: ZCStatOperation; value: number }[] {
@@ -438,7 +405,7 @@ function enumValue<T extends string | number>(value: unknown, values: ReadonlySe
     }
     const raw = text(value, path);
     if (values.has(raw as T)) return raw as T;
-    // 表列从 string 迁到 int 期间，历史缓存可能仍是 "1" 这类字符串。
+
     const numeric = Number(raw);
     if (raw !== '' && Number.isFinite(numeric) && values.has(numeric as T)) return numeric as T;
     throw new Error(`[ZCStatSchema] ${path} 非法：${raw}`);
@@ -453,10 +420,6 @@ function overrideKey(modifierId: number, legacyKey: string, targetUnitId = '', s
     return `${modifierId}:${legacyKey}:${targetUnitId}:${sourceKind}`;
 }
 
-/**
- * 覆盖查找的回落顺序：单位+方案 → 单位通用 → 全单位+方案 → 全单位通用。
- * 于是「一个 modifierId 对应多个养成方案」只需按方案多写几行，未写方案的旧数据行为不变。
-*/
 export function findZCModifierOverride(
     catalogs: ZCModifierAdapterCatalogs,
     modifierId: number,
@@ -504,7 +467,6 @@ function stableHash(value: unknown): string {
     return hash.toString(16).padStart(8, '0');
 }
 
-/** 两份映射是否等价（忽略 `priority`/`min`/`max` 这类可能按技能微调的字段之外的核心部分）。*/
 function sameMapping(left: ZCAttributeMapping, right: ZCAttributeMapping): boolean {
     return left.domain === right.domain
         && left.statId === right.statId
@@ -515,7 +477,6 @@ function sameMapping(left: ZCAttributeMapping, right: ZCAttributeMapping): boole
         && left.handlerKey === right.handlerKey;
 }
 
-/** 解析并严格校验五张 PVP 适配表；失败时不应提交到全局运行时。*/
 export function parseZCModifierAdapterCatalogs(
     tables: ZCModifierAdapterTables,
     modifiers: ReadonlyMap<number, ZCModifierRecord> = new Map(),
@@ -525,14 +486,13 @@ export function parseZCModifierAdapterCatalogs(
     for (const [index, row] of (tables.pvpAttrMap ?? []).entries()) {
         const path = `pvpAttrMap[${index}]`;
         const legacyKey = text(row.legacyKey, `${path}.legacyKey`);
-        //  整行占位：表里预留的空行（`statId`/`sourceUnit`/`operation` 全空，只有 legacyKey）。
-        //  不是配错，是还没填 —— 跳过，别在校验期炸掉整局加载。
+
         if (row.statId == null || row.statId === '') {
             continue;
         }
         const sourceUnit = enumValue(row.sourceUnit, SOURCE_UNITS, `${path}.sourceUnit`);
         const statId = text(row.statId, `${path}.statId`);
-        //  文本覆盖留在独立 schema，避免字符串进入纯数值 stat 通道。
+
         if (TEXT_STAT_IDS.has(statId as ZCTextStatId)) {
             const domain = enumValue(row.domain, DOMAINS, `${path}.domain`);
             const operation = enumValue(row.operation, OPERATIONS, `${path}.operation`);
@@ -576,8 +536,7 @@ export function parseZCModifierAdapterCatalogs(
         if (mapping.min != null && mapping.max != null && mapping.min > mapping.max) {
             throw new Error(`[ZCStatSchema] ${path} min 不能大于 max`);
         }
-        //  同 `legacyKey` 允许重复出现：表里同一属性会按技能各复制一份（2348 行只有 2132 个不同 key）。
-        //  内容完全一致时是冗余拷贝，覆盖即可；内容不一致说明两条适配规则打架，必须当场报出。
+
         const previous = attrMap.get(legacyKey);
         if (textAttrMap.has(legacyKey) || (previous && !sameMapping(previous, mapping))) {
             throw new Error(`[ZCStatSchema] legacyKey 重复且映射不一致：${legacyKey}（见 ${path}）`);
@@ -812,8 +771,7 @@ export function parseZCModifierAdapterCatalogs(
         const unitId = text(String(row.unitId ?? ''), `${path}.unitId`);
         const skillChainId = number(row.skillChainId, `${path}.skillChainId`);
         const skillLevel = number(row.skillLevel, `${path}.skillLevel`);
-        // unlockHeroLevel 允许 0：与旧 armySkillLevelUp 口径一致，0 表示一级就有（初始解锁），
-        // 运行时筛选 `unlockHeroLevel > heroLevel` 对 0 档天然放行；负数/小数仍不合法。
+
         const unlockHeroLevel = number(row.unlockHeroLevel, `${path}.unlockHeroLevel`, 0);
         if (![skillChainId, skillLevel].every((value) => Number.isSafeInteger(value) && value >= 1)
             || !Number.isSafeInteger(unlockHeroLevel) || unlockHeroLevel < 0) {
@@ -903,7 +861,6 @@ export function parseZCModifierAdapterCatalogs(
     };
 }
 
-/** 扩展属性的战斗字段。比例修正交由持有基础伤害或招募间隔的系统消费。 */
 const STAT_TO_PATCH: Readonly<Partial<Record<ZCStatId, readonly [
     keyof ZCUnitStatPatch | null,
     keyof ZCUnitStatPatch | null,
@@ -918,21 +875,14 @@ const STAT_TO_PATCH: Readonly<Partial<Record<ZCStatId, readonly [
     recruitMaxNum: ['recruitMaxNumFlat', null],
     singleRecruitNum: ['singleRecruitNumFlat', null],
     singleRecruitLegionCount: ['singleRecruitLegionCountFlat', null],
-    //  `add` 直接写比例（0.02 = 2%），不要写成 2 —— 这个字段是比例不是百分数，
-    //  与 `critRatePct` 那批「20 = +20%」的口径不同。`addRate` 在这里没有意义
-    //  （rate 分支要乘 `baseValue`，而它没有基础值 ⇒ 恒 0）。
+
     lifestealRate: ['lifestealRate', null],
-    //  同样是「没有基础值、`add` 直接给绝对值」，所以第二个槽位是 null。
+
     hpRegenPct: ['hpRegenPct', null],
     bulletSizeScale: ['bulletSizeScale', null],
-    //  体型。同样是「没有基础值、`add` 直接给百分点」（100 = ×2），
-    //  所以第二个槽位是 null —— 写 `addRate` 会乘一个不存在的 baseValue，恒 0。
+
     bodySizePct: ['bodySizePct', null],
 
-    //  克制条（判据即 statId）：`counter*` 是攻方增伤、`countered*` 是守方减伤。
-    //  序号 = `ZC_CAMP_TRAITS` / `ZC_ATTACK_TRAITS` 的下标 + 1，值走 `add` + 百分点
-    //  （45 = +45%，与 `critRate` 同口径），结算处 `zcSkillCounterMultiplier` 再除 100。
-    //  `addRate` 在这里没有意义：这一列没有基础值，`rate` 分支要乘 baseValue ⇒ 恒 0。
     counterCamp1: ['counterCamp1Pct', null],
     counterCamp2: ['counterCamp2Pct', null],
     counterCamp3: ['counterCamp3Pct', null],
@@ -985,7 +935,6 @@ function clampStat(statId: ZCStatId, value: number): number {
     }
 }
 
-/** 单位定义与战斗补丁使用同一次修正折叠，属性来源明细按需生成。 */
 export function applyZCTypedUnitModifiers(
     base: ZCUnitDefinition,
     modifiers: readonly ZCTypedModifier[],
@@ -1028,10 +977,10 @@ export function applyZCTypedUnitModifiers(
         const override = lastOverride?.value ?? null;
         const serverOverride = lastOverride?.sourceKind === ZCModifierSourceKind.Server;
         if (serverOverride) rate = serverRate;
-        // 攻速自身是比例，折成攻击间隔时才应用于基础值。
+
         let effective = override ?? (statId === 'attackSpeed' ? flat + rate : (baseStat + flat) * (1 + rate)) * multiplier;
         if (serverOverride) {
-            // 服务端定值已含本地构筑，只再叠加协议下发的比例，并收敛乘法浮点尾数。
+
             if (rate !== 0) effective = Number((effective * (1 + rate)).toPrecision(15));
         } else {
             effective = clampStat(statId, effective);

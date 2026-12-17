@@ -90,11 +90,7 @@ export class SevenDayRewardRow extends Component {
     /**
      * 铺一行。
      *
-     * @param title       任务名 / 商品名
-     * @param progress    进度文案，空串 = 不显示
-     * @param action      按钮三态：`text` 文案、`tone` 配色、`enabled` 可点、`redDot` 红点
-     * @param extras      右侧角标：折扣 / 已售罄 / 已领取
-     * @param qualityFrame 奖励格要用的品质框（**由宿主预加载好再传**）
+     * @param view 行渲染数据（title / progress / action / discount / soldOut / taken / qualityFrame）
      */
     render(view: {
         readonly title: string;

@@ -7,7 +7,7 @@
  */
 import type { SpriteFrame } from 'cc';
 import { HEAD_ART_ROOT } from './ArtPaths';
-import { createRoutedSpriteFrameCache } from './common/SpriteFrameCache';
+import { createSessionSpriteFrameCache } from './common/SpriteFrameCache';
 import type { ConfigService } from '../core/config/ConfigService';
 import { RefUtil } from '../framework/ref/RefUtil';
 import {
@@ -32,7 +32,7 @@ export class HeadArt {
     private static readonly TABLES = [HEAD_TABLE, ICON_TABLE] as const;
 
     /** 头像 SpriteFrame 缓存（键 = `根目录/资源名`）。 */
-    private static readonly spriteCache = createRoutedSpriteFrameCache('HeadArt');
+    private static readonly spriteCache = createSessionSpriteFrameCache('HeadArt');
 
     /** head + icon 表的单次加载任务（整个进程复用一个解析器）。 */
     private static tableTask: Promise<HeadArtTables> | null = null;
@@ -92,20 +92,32 @@ export class HeadArt {
             const [headRows, iconRows] = configs
                 ? await Promise.all(HeadArt.TABLES.map((name) => configs.getTable(name)))
                 : await Promise.all(HeadArt.TABLES.map((name) => RefUtil.instance.getRefAllAsync(name)));
+            if (headRows == null || iconRows == null) {
+                HeadArt.tableTask = null;
+                console.error('[HeadArt] head/icon 表数据缺失，头像退回占位图');
+                return { head: createHeadArtResolver(null, null), icon: createIconArtResolver(null) };
+            }
             const rows = iconRows as IconRow[];
             return {
                 head: createHeadArtResolver(headRows as HeadRow[], rows),
                 icon: createIconArtResolver(rows),
             };
         } catch (error) {
+            // 失败不缓存空结果，后续调用可重新读表；本次调用退回空解析器（占位图）。
+            HeadArt.tableTask = null;
             console.error('[HeadArt] head/icon 表读取失败，头像退回占位图', error);
             return { head: createHeadArtResolver(null, null), icon: createIconArtResolver(null) };
         }
     }
 
-    /** 仅供测试重置缓存。 */
-    static resetCacheForTest(): void {
+    /** 退出登录/释放会话时清空表任务与帧缓存。 */
+    static releaseSessionArt(): void {
         HeadArt.tableTask = null;
         HeadArt.spriteCache.clear();
+    }
+
+    /** 仅供测试重置缓存。 */
+    static resetCacheForTest(): void {
+        HeadArt.releaseSessionArt();
     }
 }

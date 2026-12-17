@@ -27,7 +27,7 @@ DIRECTORY_CONSUMERS = [    ('assets/script/app/zcds/application/ZCGameLoader.ts'
     ('assets/script/app/zcds/application/ZCGameLoader.ts',
      'image/effects/hex_pulse_seq', r'hex_pulse_\d+',
      ['this.loadSortedSpriteFrames(HEX_FLIP_PULSE_ART_ROOT']),
-    # 以下五组是「壳 + 扫全目录」的序列帧或整目录加载：目录内该类型资源都属于运行时资源。
+    # 以下七组是「壳 + 扫全目录」的序列帧或整目录加载：目录内该类型资源都属于运行时资源。
     ('assets/script/app/zcds/application/ZCGameLoader.ts',
      'units/projectiles/全屏特效_水浪', r'tower_water_.*',
      ['this.loadSortedSpriteFrames(ZC_ARTIFACT_WATER_ART_ROOT']),
@@ -35,11 +35,21 @@ DIRECTORY_CONSUMERS = [    ('assets/script/app/zcds/application/ZCGameLoader.ts'
      'units/projectiles/急冻瓜_冰山陨落', r'197_\d+',
      ['this.loadSortedSpriteFrames(ZC_ICE_SLAM_ART_ROOT']),
     ('assets/script/app/zcds/application/ZCGameLoader.ts',
+     'units/projectiles/战士通用剑气', r'070-1-Skill_1_\d+',
+     ['this.loadSortedSpriteFrames(ZC_WARRIOR_QI_ART_ROOT']),
+    ('assets/script/app/zcds/application/ZCGameLoader.ts',
+     'image/projectile-trails', r'.*',
+     ["loadDir('image/projectile-trails'"]),
+    ('assets/script/app/zcds/application/ZCGameLoader.ts',
      'image/map-resource', r'.*',
      ['this.resources.assets.loadDir(MAP_RESOURCE_ART_ROOT']),
     ('assets/script/app/zcds/application/ZCGameLoader.ts',
      'image/buildings', r'.*',
      ['this.resources.assets.loadDir(BUILDING_DIRECTORY']),
+    # 聊天表情：`ChatArt.emojiPrefix` + 序号拼名，目录里被整组使用。
+    ('assets/script/app/chat/ChatArt.ts',
+     'image/chat', r'ct_emoji_\d+',
+     ["emojiPrefix: 'ct_emoji_'"]),
     ('assets/script/app/main/MainTerritoryMap.ts',
      'image/territory/cloud', r'cloud_(?:(?:body|shadow)_|dissolve_(?:body|shadow)_)\d+',
      ['loadDir(TERRITORY_CLOUD_ART_ROOT', "body: 'cloud_body_'", "shadow: 'cloud_shadow_'",
@@ -104,7 +114,13 @@ def audit(root):
             consumers.append((path.relative_to(root).as_posix(), path.read_text('utf-8', errors='replace')))
 
     uuids, names, constants, templates = {}, {}, {}, []
+    table_values = set()
     for path, source in consumers:
+        if path.startswith('assets/remoteRef/') and path.endswith('.json'):
+            for value in source_strings(source):
+                value = value.strip()
+                if value:
+                    table_values.add(value)
         own = None
         if path.endswith('.meta'):
             try:
@@ -167,10 +183,12 @@ def audit(root):
                 break
         if reason is None and image.stem in names:
             reason = {'kind': 'name', 'consumer': names[image.stem]}
+        parts = image.parts
+        offset = parts.index('bundles') + 2 if 'bundles' in parts else parts.index('resources') + 1
+        asset_path = '/'.join(parts[offset:])
+        if reason is None and asset_path.startswith('icons/skillArt/') and image.stem in table_values:
+            reason = {'kind': 'table-name', 'consumer': 'assets/remoteRef/*.json'}
         if reason is None:
-            parts = image.parts
-            offset = parts.index('bundles') + 2 if 'bundles' in parts else parts.index('resources') + 1
-            asset_path = '/'.join(parts[offset:])
             values = [image.stem, image.name, asset_path, asset_path.rsplit('.', 1)[0]]
             for pattern, consumer, expression in dynamic:
                 if any(pattern.fullmatch(value) for value in values):
@@ -179,7 +197,8 @@ def audit(root):
             if reason is None:
                 for consumer, directory, selection, tokens in DIRECTORY_CONSUMERS:
                     source = consumer_sources.get(consumer, '')
-                    if (asset_path.rsplit('/', 1)[0] == directory
+                    parent = asset_path.rsplit('/', 1)[0]
+                    if ((parent == directory or parent.startswith(directory + '/'))
                             and re.fullmatch(selection, image.stem)
                             and all(token in source for token in tokens)):
                         reason = {'kind': 'directory-selection', 'consumer': consumer,

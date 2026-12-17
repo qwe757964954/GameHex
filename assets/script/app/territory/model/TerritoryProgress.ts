@@ -1,10 +1,20 @@
 import { TerritoryMapConfig, TerritorySite, isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
-import { TERRITORY_TEXTS } from '../application/TerritoryTexts';
+import { TERRITORY_TEXTS } from './TerritoryTexts';
 
 /** 章节号归一：0 / 负数 / NaN 一律当第 1 章，避免服务端收到 `levelChapter=0`。 */
 export function normalizeTerritoryChapter(levelChapter: number): number {
     const parsed = Math.floor(Number(levelChapter));
     return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+}
+
+/**
+ * 巡逻宝箱组键：`battleId`（= `monsterBox.monsterBoxId`）优先，缺省退回站点 `id`。
+ *
+ * 与 `model/TerritoryMonsterPatrol.territoryPatrolBattleByCell` 同一口径：服务端把一场胜利
+ * 记成「这一格占点」，同组靠 `battleId` 收成一片。
+ */
+function patrolChestGroupKey(site: TerritorySite): string {
+    return site.battleId === undefined ? `id:${site.id}` : `battle:${site.battleId}`;
 }
 
 /** 发起探索前回给 UI 的报价。 */
@@ -198,6 +208,27 @@ export class TerritoryProgress {
     collectOpenedCells(target: Set<number>): void {
         for (const cell of this.owned) target.add(cell);
         for (const cell of this.unlockable) target.add(cell);
+    }
+
+    /**
+     * 「**已经推进到位**」的格：`owned` ∪ 已解锁里**不带战斗**的那些（见 {@link isCellAwaitingBattle}）。
+     *
+     * 与 {@link collectOpenedCells}（`owned ∪ unlocked`，"点得动"的邻接口径）**故意不同源**：
+     * 花银币解锁、还没打过的关卡格不算推进到位 —— 它后面的地块、云、随机候选格都还没轮到
+     * （用户 12-14：「只是处于激活阶段不展示」）。
+     *
+     * 消费点两处，必须同一份：`territoryRevealedCells` 的前沿、随机候选格的
+     * 「四周有没有已开启格」（`canOpenTerritoryRandomCell.needsNeighbor`）——
+     * 两处不同源就会出现"地图上没露出来、却算可开"的格，`前往` 会把镜头挪到云上。
+     *
+     * 只在"每次状态构建跑一遍"的路径上调（内部会重算 `isAreaPassed`，别塞进逐帧循环）。
+     */
+    collectSettledCells(target: Set<number>): void {
+        for (const cell of this.owned) target.add(cell);
+        for (const cell of this.unlockable) {
+            if (this.isCellAwaitingBattle(cell)) continue;
+            target.add(cell);
+        }
     }
 
     get unlockedCells(): readonly number[] {
@@ -529,6 +560,40 @@ export class TerritoryProgress {
     }
 
     /**
+     * 巡逻宝箱组（`battleId`）→ 同组全部格。只服务 {@link isPrerequisiteComplete} 的
+     * 「巡逻宝箱带战斗」特例，静态表 ⇒ 建一次。
+     */
+    private patrolGroupCache: Map<string, readonly number[]> | null = null;
+
+    /**
+     * 这一片巡逻挑战**打赢了没有**（同组任一格 `owned` 即算整片通过）。
+     *
+     * 为什么看整组而不是只看被引用的那一格：服务端把胜利记在**点进去的那一格**上
+     * （`battle.cellId` 可能是 `patrolId` 锚点，也可能是兄弟格），玩家从 287 打进去、
+     * 267 记成 owned 是常态 —— 只看 287 会漏判「这一片已经通过了」。
+     */
+    private isPatrolChestGroupPassed(site: TerritorySite): boolean {
+        if (this.owned.has(site.cellId)) return true;
+        if (!this.patrolGroupCache) {
+            const index = new Map<string, number[]>();
+            for (const peer of this.map.sites) {
+                if (peer.type !== TERRITORY_SITE_TYPE.PatrolChest) continue;
+                const key = patrolChestGroupKey(peer);
+                const list = index.get(key);
+                if (list) list.push(peer.cellId);
+                else index.set(key, [peer.cellId]);
+            }
+            this.patrolGroupCache = index;
+        }
+        const group = this.patrolGroupCache.get(patrolChestGroupKey(site));
+        if (!group) return false;
+        for (let i = 0; i < group.length; i++) {
+            if (this.owned.has(group[i])) return true;
+        }
+        return false;
+    }
+
+    /**
      * 这一格**还没满足的前置格**（`requiredCells` 里 `isPrerequisiteComplete` 为假的那些）。
      *
      * 判据与 {@link checkUnlock} 的拦截**同源**（那边直接调本方法），所以「被拦截」与
@@ -617,12 +682,41 @@ export class TerritoryProgress {
         if (this.owned.has(cellId)) return true;
         const site = this.siteForCell(cellId);
         // 宝箱（固定资源据点 / 巡逻宝箱）只进入 unlockCells，不进入 passCells；后继站点仍需把它视为已完成。
-        if (site && isTerritoryChestSite(site) && this.unlockable.has(site.cellId)) return true;
+        //
+        // 🔴 巡逻宝箱**带战斗**（`battleId` → `monsterBox` 的巡逻关），花银币只是「能进去打」——
+        //    与 `isCellAwaitingBattle` 的关卡格同一条原则（用户 12-14：「只是处于激活阶段不展示」）。
+        //    这里只判 `unlockable` 会让**后继格在「买下前置那一拍」就从云里冒出来**：
+        //    第 1 章买下 287（1-1 组兄弟格）而没打赢 1001 巡逻关时，346/366/368/387 与 326
+        //    当场露出，玩家读成「可激活就展示了」（用户 12-14 第二次反馈）。
+        //    口径：同组任一格 `owned`（这一片巡逻打赢了）才算完成；固定资源宝箱无战斗，维持原判。
+        if (site && isTerritoryChestSite(site)) {
+            return site.type === TERRITORY_SITE_TYPE.PatrolChest
+                ? this.isPatrolChestGroupPassed(site)
+                : this.unlockable.has(site.cellId);
+        }
         if (site && (site.type === TERRITORY_SITE_TYPE.Stage || site.type === TERRITORY_SITE_TYPE.Boss || site.type === TERRITORY_SITE_TYPE.AsyncPvp)) {
             return this.isAreaPassed(site.cellId);
         }
         // 关卡前置遵循区域口径（同 configId 任一格 owned 即算完成），与显示侧 isAreaPassed 对齐。
         return false;
+    }
+
+    /**
+     * 这一格**花了银币、可这一关还没打过**（关卡 / 首领 / 异步 PVP）。
+     *
+     * 唯一用途：{@link territoryRevealedCells} 的「前沿」种子 —— 银币只买到「能进这一关」，
+     * 体力进去了不一定过；没过之前它后面的地块与云必须继续盖着
+     * （用户 12-14：「只是处于激活阶段不展示」）。
+     *
+     * 固定资源宝箱 / 随机格不带战斗 ⇒ 解锁即算推进，不受这条影响（前沿照常长）。
+     * **巡逻宝箱**虽然也有战斗，但这里只管「前沿种子」：它自己解锁就露出、邻格照常揭示；
+     * 把「它当前置」的那些格算完成要等这一片打赢 —— 那一条在 {@link isPrerequisiteComplete}
+     * 的巡逻特例里，别搬到这里（前沿变窄会让邻格多盖一层云，是另一件事）。
+     */
+    isCellAwaitingBattle(cellId: number): boolean {
+        if (!this.unlockable.has(cellId) || this.owned.has(cellId)) return false;
+        const site = this.siteForCell(cellId);
+        return site !== null && isTerritoryBattleSite(site) && !this.isAreaPassed(cellId);
     }
 
     private isExploringCell(cellId: number): boolean {

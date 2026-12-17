@@ -8,9 +8,9 @@ import type { ITerritoryChestRescueRule } from './TerritoryChestRescueConfig';
  * 具体长什么样、多大、什么层级全交给 `view/TerritoryChestRescueHeroView`。
  *
  * 三条口径（改之前先读）：
- * ① **只认救援格**：真源是 `monsterBoxRescue` 的 `cellId`（第 1 章只有 387 那一格），
- *    不是「所有巡逻宝箱」也不是 `battleId === 1001` 的四格 —— 后者会把主角站到同组的
- *    另外三格上（用户 12-07 明确「只要第一个巡逻宝箱特殊处理」）；
+ * ① **只认救援格**：真源是 `monsterBoxRescue` 的 `cellId`（第 1 章只有 267 那一格），
+ *    不是「所有巡逻宝箱」也不是 `battleId === 1001` 的五格 —— 后者会把主角站到同组的
+ *    另外四格上（用户 12-07 明确「只要第一个巡逻宝箱特殊处理」）；
  * ② **通过之后才出现**：与编号气泡 / 绿块 / BOSS 让位同一份片区口径（`isAreaPassed`），
  *    避免「箱盖还盖着、主角已经站外面」；
  * ③ **`heroCardId <= 0` 不站人**：表里只配了气泡与台词时，这一格照旧只有宝箱。

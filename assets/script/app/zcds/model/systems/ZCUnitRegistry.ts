@@ -3,17 +3,13 @@ import { ZC_OWNER_ORDER, type ZCOwner } from '../ZCMapConfig';
 
 const EMPTY_OWNER_BUCKET: ReadonlySet<ZCUnitState> = new Set();
 
-/** 所有单位生命周期操作同时维护 ID、所在格、owner 和存活数量索引。*/
 export class ZCUnitRegistry {
     readonly byId = new Map<number, ZCUnitState>();
     readonly byHex = new Map<number, Set<ZCUnitState>>();
     private readonly byOwner = new Map<ZCOwner, Set<ZCUnitState>>();
     private readonly alive = new Set<number>();
     private readonly counts: Record<ZCOwner, number> = { player: 0, enemy: 0, enemy2: 0, enemy3: 0 };
-    /**
-     * 不计召唤物与主角的存活单位数量（unitCapPerSide 判定口径）。
-     * 召唤物打上 summonMasterId 后通过 markSummon 从计数中扣除。
-     */
+
     private readonly regularCounts: Record<ZCOwner, number> = { player: 0, enemy: 0, enemy2: 0, enemy3: 0 };
 
     register(unit: ZCUnitState): void {
@@ -28,7 +24,6 @@ export class ZCUnitRegistry {
         }
     }
 
-    /** 把一个已经注册过的存活单位改记为「召唤物」（不再占单位上限的名额）。幂等。*/
     markSummon(unit: ZCUnitState): void {
         if (!this.alive.has(unit.id)) return;
         if (unit.summonMasterId === undefined) return;
@@ -42,10 +37,6 @@ export class ZCUnitRegistry {
         this.hexBucket(hexId).add(unit);
     }
 
-    /**
-     * 阵营变化必须走这里：owner 桶与存活计数一起迁移，避免索敌仍从旧桶里找或漏掉新桶。
-     * 当前玩法没有改阵营的入口；保留该 API 供后续转换/招募类效果使用。
-     */
     changeOwner(unit: ZCUnitState, owner: ZCOwner): void {
         if (unit.owner === owner) return;
         const wasAlive = this.alive.has(unit.id);
@@ -79,13 +70,10 @@ export class ZCUnitRegistry {
         if (bucket?.size === 0) this.byOwner.delete(unit.owner);
     }
 
-    /** 普通单位数（不含召唤物和主角）—— `unitCapPerSide` 判的就是它。*/
     count(owner: ZCOwner): number { return this.regularCounts[owner]; }
 
-    /** 场上存活总数（含召唤物）。*/
     countAll(owner: ZCOwner): number { return this.counts[owner]; }
 
-    /** 索敌只遍历敌方 owner；返回的集合包含尸体，候选资格仍由 acquire 逐条过滤。*/
     unitsOf(owner: ZCOwner): ReadonlySet<ZCUnitState> {
         return this.byOwner.get(owner) ?? EMPTY_OWNER_BUCKET;
     }

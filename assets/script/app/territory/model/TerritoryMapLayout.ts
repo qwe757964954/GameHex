@@ -160,3 +160,43 @@ export function territoryMapOffsetForPoint(
         y: Math.min(maxY, Math.max(0, contentHeight / 2 - shift - height / 2 - point.y * zoom + lift)),
     };
 }
+
+/**
+ * 留白（顶部 / 底部）更新后，换算保持当前视角不动的新滚动偏移，并夹进新可滚区间。
+ *
+ * 推导：任意地图点 `p` 在视口中的纵坐标满足 `viewY = vpH/2 - (layoutH/2 + padTop)·z + offsetY + p.y·z`，
+ * 因此 `padTop` 变化 `ΔT` 时将 `offsetY` 同步补偿 `ΔT·z` 即可保持画面零跳动，同时把新的上下留白纳入可滚上限。
+ */
+export function territoryMapOffsetForPaddingChange(input: Readonly<{
+    layout: ITerritoryMapLayout;
+    viewport: Readonly<{ width: number; height: number }>;
+    offset: Readonly<{ x: number; y: number }>;
+    fromPaddingBottom: number;
+    fromPaddingTop: number;
+    toPaddingBottom: number;
+    toPaddingTop: number;
+    zoom?: number;
+}>): ITerritoryMapPoint {
+    const fromTop = Number.isFinite(input.fromPaddingTop)
+        ? Math.max(0, input.fromPaddingTop)
+        : TERRITORY_MAP_CONTENT_PADDING_TOP;
+    const toBottom = Number.isFinite(input.toPaddingBottom)
+        ? Math.max(0, input.toPaddingBottom)
+        : TERRITORY_MAP_CONTENT_PADDING;
+    const toTop = Number.isFinite(input.toPaddingTop)
+        ? Math.max(0, input.toPaddingTop)
+        : TERRITORY_MAP_CONTENT_PADDING_TOP;
+    const zoom = Number.isFinite(input.zoom) && (input.zoom as number) > 0 ? input.zoom as number : 1;
+    const width = Number.isFinite(input.viewport.width) ? Math.max(0, input.viewport.width) : 0;
+    const height = Number.isFinite(input.viewport.height) ? Math.max(0, input.viewport.height) : 0;
+    const offsetX = Number.isFinite(input.offset.x) ? input.offset.x : 0;
+    const offsetY = Number.isFinite(input.offset.y) ? input.offset.y : 0;
+    const content = territoryMapContentSize(input.layout, toBottom, toTop);
+    const maxX = Math.max(0, content.width * zoom - width);
+    const maxY = Math.max(0, content.height * zoom - height);
+    const deltaTop = toTop - fromTop;
+    return {
+        x: Math.min(maxX, Math.max(0, offsetX)),
+        y: Math.min(maxY, Math.max(0, offsetY + deltaTop * zoom)),
+    };
+}

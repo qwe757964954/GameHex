@@ -2,12 +2,10 @@ import { BUILDING_ART_ROOT, GAMEUI_ART_ROOT, spriteFramePath } from '../../ArtPa
 import { ZC_CARD_RARITIES, ZCCardRarity } from './ZCCombatCatalog';
 import type { ZCPvpDrawRarity } from './ZCPvpTileRules';
 
-/** 指南配置表（对应 `assets/remoteRef/zcGuide.json`）。*/
 export const ZC_GUIDE_TABLE = 'zcGuide';
-/** 指南全局参数表（对应 `assets/remoteRef/zcGuideParams.json`）。*/
+
 export const ZC_GUIDE_PARAMS_TABLE = 'zcGuideParams';
 
-/** 必须与 ZCGuideItem.prefab 的奖励槽位数一致。 */
 const ZC_GUIDE_MAX_REWARDS = 4;
 
 export interface ZCGuideReward {
@@ -33,7 +31,6 @@ export interface ZCGuideParams {
     rewardColumns: 1 | 2;
 }
 
-/** 点开指南后交给弹窗的只读展示数据。*/
 export interface IZCGuidePreparedContent<TFrame = unknown> {
     readonly entries: readonly ZCGuideEntry[];
     readonly params: ZCGuideParams;

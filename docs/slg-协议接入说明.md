@@ -33,6 +33,7 @@
 
 - 配置统一经 `ConfigService` 加载。`bigMapCamp.campId` 是地图、据点查询及 1004 开战使用的城池配置 ID；`campBattleId` 保留为关联战斗配置，不传入 1004 请求。野怪开战参数使用 `bigmapMonster.monsterId`，`monsterBattle` 保留为关联战斗配置，不传入 1003 请求。
 - 野怪开战：`CmdStartBattleReqMsg.startBattleInfo = { battleType: 1003, battleParams: [String(monsterId)] }`（用户确认参数口径，例如怪物 8013 关联战斗 30013，实际传 `['8013']`）。
+- 玩家开战用 `CmdStartBattleReqMsg.startBattleInfo = { battleType: 1005, battleParams: [roleId] }`。唯一参数为驻守名单中的 uint64 十进制原串。回包须匹配请求类型和全部参数。玩家战只消费 `CmdBattleResultBroMsg.code` 的胜负，当前 proto 未定义 1005 专属的 `dataBytes` 消息，客户端不推算奖励、战功或驻守血量。
 - 据点开战：`CmdStartBattleReqMsg.startBattleInfo = { battleType: 1004, battleParams: [String(campId)] }`（2026-10-23 用户最新更正）。例如雾隐堡传 `['205']`，不传其关联战斗 `['50027']`。
 - 页面调用 `requestAttackMonster` / `requestAttackCity`，Presenter 校验解锁或服务端据点状态；Entry 复用 `BattleStartService`，收到成功且类型、参数匹配的响应后通过 `GameRoute.Battle` 导航。未确认开战不进入本地模拟局，也不预扣资源或行动力。
 - 已收到据点状态时，只对**未占领**（`opType = 0`）、已配置战斗、且**当前处于攻城时段**的地图据点启用攻击。详情查询失败且没有状态快照时，允许向开战协议请求资格确认，不伪造开放状态，不本地扣费；详情仍在加载时等待查询结束。配置表存在但当前地图没有放置的据点不会凭空生成。旧地图中的据点若在 `bigMapCamp` 无对应行则禁用攻击，不猜测映射。

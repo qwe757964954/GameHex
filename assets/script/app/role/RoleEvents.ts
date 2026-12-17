@@ -15,8 +15,6 @@ export const RoleEvent = {
      * 所以在写入成功那一拍补一个事件；不要指望它承担角色页刷新（那边走自己的 `refresh()`）。
      */
     TalentChanged: 'role:talentChanged',
-    /** 装备分解模式进入 / 退出 / 筛选变化：角色页据此切换顶部三个功能按钮的文案与显隐。 */
-    DecomposeModeChanged: 'role:decomposeModeChanged',
     /** 装备分解弹窗的装备格点击。载荷为装备唯一 ID，来源为点击的格子实例。 */
     DecomposeItemClick: 'role:decomposeItemClick',
 } as const;

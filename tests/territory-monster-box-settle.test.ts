@@ -1,27 +1,30 @@
 /**
- * 巡逻宝箱胜利结算读条（用户口径 2026-11-30）：
+ * 巡逻宝箱胜利结算读条（用户口径 2026-11-30，2026-12-15 第 228 批改四档 + 艺术字）：
  *
  *   > 进度条的 100% 值 = 奖励内容里 pro 权重 10000 的实际数量池
  *   > （itemboxpro 里数量最大的项目数）+ pro 权重 5000 的实际数量池；
- *   > 比例 < 100 显示「不错」（绿），≥ 100「大奖」（黄），> 500「超级大奖」（红）。
+ *   > 0-99 不错，100-250 运气爆棚，251-350 显示欧皇，351+ 显示超级大奖。
  *
- * 判据钉六件事：
- *  1. **分母只算两档**（保底 + 第二档），不是整池 —— 整池相加比例恒 > 100%，三档全废；
+ * 判据钉七件事：
+ *  1. **分母只算两档**（保底 + 第二档），不是整池 —— 整池相加比例恒 > 100%，档位全废；
  *  2. **两档都乘道具条数**：道具箱按 `itemBoxPro` 的行数折算成件数，非箱子按 1 件；
  *  3. **第二档按实际配的权重取**：`chapter_01` 是 5000、`chapter_02~07` 是 3000，
  *     写死 5000 会让后六章的分母只剩保底档；
- *  4. 边界：`99 → 不错` / `100 → 大奖` / `500 → 大奖` / `501 → 超级大奖`
- *     （用户原话「大于等于 100」「大于 500」）；
+ *  4. 边界：`99 → 不错` / `100、250 → 运气爆棚` / `251、350 → 欧皇` / `351 起 → 超级大奖`；
  *  5. 「只吃到保底档」的比例**恒为 50%** —— 这是与参考图 50% 对齐的那条锚；
- *  6. 脏数据 / 池子缺失 ⇒ 分母 0 ⇒ `readout` 返回 `null`（页面只播开箱，不画条）。
+ *  6. 脏数据 / 池子缺失 ⇒ 分母 0 ⇒ `readout` 返回 `null`（页面只播开箱，不画条）；
+ *  7. 档位展示＝四张艺术字（`TERRITORY_MONSTER_BOX_SETTLE_TIER_ART`），按**跳动中的百分比**切图。
  */
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
     TERRITORY_MONSTER_BOX_SETTLE,
     TERRITORY_MONSTER_BOX_SETTLE_LABEL,
     TERRITORY_MONSTER_BOX_SETTLE_RGB,
     TERRITORY_MONSTER_BOX_SETTLE_TIER,
+    TERRITORY_MONSTER_BOX_SETTLE_TIER_ART,
+    TERRITORY_MONSTER_BOX_SETTLE_TIER_HEIGHT,
     readTerritoryItemBoxItemCounts,
     territoryMonsterBoxItemCountsMapper,
     territoryMonsterBoxSettleAmount,
@@ -199,29 +202,39 @@ test('比例：分母非正 / 脏输入 ⇒ 0', () => {
 });
 
 // ============================================================
-// 五、档位：100 归大奖、500 归大奖、501 起超级大奖
+// 五、档位：99 不错、100~250 运气爆棚、251~350 欧皇、351 起超级大奖
 // ============================================================
 
-test('档位：边界 99 / 100 / 500 / 501', () => {
+test('档位：边界 99 / 100 / 250 / 251 / 350 / 351', () => {
     assert.equal(territoryMonsterBoxSettleTierOf(0), TERRITORY_MONSTER_BOX_SETTLE_TIER.Good);
     assert.equal(territoryMonsterBoxSettleTierOf(99), TERRITORY_MONSTER_BOX_SETTLE_TIER.Good);
-    assert.equal(territoryMonsterBoxSettleTierOf(100), TERRITORY_MONSTER_BOX_SETTLE_TIER.Great);
-    assert.equal(territoryMonsterBoxSettleTierOf(500), TERRITORY_MONSTER_BOX_SETTLE_TIER.Great);
-    assert.equal(territoryMonsterBoxSettleTierOf(501), TERRITORY_MONSTER_BOX_SETTLE_TIER.Super);
+    assert.equal(territoryMonsterBoxSettleTierOf(100), TERRITORY_MONSTER_BOX_SETTLE_TIER.Lucky);
+    assert.equal(territoryMonsterBoxSettleTierOf(250), TERRITORY_MONSTER_BOX_SETTLE_TIER.Lucky);
+    assert.equal(territoryMonsterBoxSettleTierOf(251), TERRITORY_MONSTER_BOX_SETTLE_TIER.Emperor);
+    assert.equal(territoryMonsterBoxSettleTierOf(350), TERRITORY_MONSTER_BOX_SETTLE_TIER.Emperor);
+    assert.equal(territoryMonsterBoxSettleTierOf(351), TERRITORY_MONSTER_BOX_SETTLE_TIER.Super);
+    assert.equal(territoryMonsterBoxSettleTierOf(9999), TERRITORY_MONSTER_BOX_SETTLE_TIER.Super);
     assert.equal(territoryMonsterBoxSettleTierOf(Number.NaN), TERRITORY_MONSTER_BOX_SETTLE_TIER.Good);
+    assert.equal(TERRITORY_MONSTER_BOX_SETTLE.luckyPercent, 100);
+    assert.equal(TERRITORY_MONSTER_BOX_SETTLE.emperorPercent, 251);
+    assert.equal(TERRITORY_MONSTER_BOX_SETTLE.superPercent, 351);
 });
 
-test('档位：三档文案与颜色都在（视图不自己拼字）', () => {
+test('档位：四档文案与颜色都在（视图不自己拼字）', () => {
     assert.equal(TERRITORY_MONSTER_BOX_SETTLE_LABEL.good, '不错');
-    assert.equal(TERRITORY_MONSTER_BOX_SETTLE_LABEL.great, '大奖');
+    assert.equal(TERRITORY_MONSTER_BOX_SETTLE_LABEL.lucky, '运气爆棚');
+    assert.equal(TERRITORY_MONSTER_BOX_SETTLE_LABEL.emperor, '欧皇');
     assert.equal(TERRITORY_MONSTER_BOX_SETTLE_LABEL.super, '超级大奖');
-    for (const tier of Object.values(TERRITORY_MONSTER_BOX_SETTLE_TIER)) {
+    const tiers = Object.values(TERRITORY_MONSTER_BOX_SETTLE_TIER);
+    assert.equal(tiers.length, 4, '四档枚举不多不少');
+    const rgbs: string[] = [];
+    for (const tier of tiers) {
         const rgb = TERRITORY_MONSTER_BOX_SETTLE_RGB[tier];
         assert.equal(rgb.length, 3);
-        // 绿 / 黄 / 红要能一眼分开：三档的「最大通道」不能全一样
         assert.ok(rgb.every((v) => v >= 0 && v <= 255));
+        rgbs.push(rgb.join(','));
     }
-    assert.notDeepEqual(TERRITORY_MONSTER_BOX_SETTLE_RGB.good, TERRITORY_MONSTER_BOX_SETTLE_RGB.super);
+    assert.equal(new Set(rgbs).size, 4, '四档读条色必须两两不同（否则黄/红分不出运气爆棚与欧皇）');
 });
 
 // ============================================================
@@ -243,7 +256,7 @@ test('读条：50% ⇒ 不错 / 绿 / 半条', () => {
     assert.deepEqual(readout.rgb, TERRITORY_MONSTER_BOX_SETTLE_RGB.good);
 });
 
-test('读条：100% ⇒ 大奖 / 满条；超过 100% 仍封顶 1', () => {
+test('读条：100% ⇒ 运气爆棚 / 满条；超过 100% 仍封顶 1', () => {
     const hundred = territoryMonsterBoxSettleReadoutOf(
         [{ resId: 10010, amount: 200 }],
         poolChapter1Grade1(),
@@ -251,7 +264,8 @@ test('读条：100% ⇒ 大奖 / 满条；超过 100% 仍封顶 1', () => {
     );
     assert.ok(hundred);
     assert.equal(hundred.percent, 100);
-    assert.equal(hundred.tier, TERRITORY_MONSTER_BOX_SETTLE_TIER.Great);
+    assert.equal(hundred.tier, TERRITORY_MONSTER_BOX_SETTLE_TIER.Lucky);
+    assert.equal(hundred.label, '运气爆棚');
     assert.equal(hundred.fill, 1);
 
     const over = territoryMonsterBoxSettleReadoutOf(
@@ -261,10 +275,23 @@ test('读条：100% ⇒ 大奖 / 满条；超过 100% 仍封顶 1', () => {
     );
     assert.ok(over);
     assert.ok(over.percent > 100);
-    assert.equal(over.fill, 1, '超过 100% 靠颜色和文案区分，条不再拉长');
+    assert.equal(over.fill, 1, '超过 100% 靠颜色和艺术字区分，条不再拉长');
 });
 
-test('读条：> 500% ⇒ 超级大奖 / 红', () => {
+test('读条：251%~350% ⇒ 欧皇 / 紫', () => {
+    const readout = territoryMonsterBoxSettleReadoutOf(
+        [{ resId: 10010, amount: 600 }],
+        poolChapter1Grade1(),
+        boxFour,
+    );
+    assert.ok(readout);
+    assert.equal(readout.percent, 300);
+    assert.equal(readout.tier, TERRITORY_MONSTER_BOX_SETTLE_TIER.Emperor);
+    assert.equal(readout.label, '欧皇');
+    assert.deepEqual(readout.rgb, TERRITORY_MONSTER_BOX_SETTLE_RGB.emperor);
+});
+
+test('读条：≥ 351% ⇒ 超级大奖 / 红', () => {
     const readout = territoryMonsterBoxSettleReadoutOf(
         [{ resId: 10010, amount: 1200 }],
         poolChapter1Grade1(),
@@ -275,6 +302,56 @@ test('读条：> 500% ⇒ 超级大奖 / 红', () => {
     assert.equal(readout.tier, TERRITORY_MONSTER_BOX_SETTLE_TIER.Super);
     assert.equal(readout.label, '超级大奖');
     assert.deepEqual(readout.rgb, TERRITORY_MONSTER_BOX_SETTLE_RGB.super);
+});
+
+test('艺术字：四档图都在（路径表 → 真实 png），显示高度只比原文字 UI 略大', () => {
+    const tiers = Object.values(TERRITORY_MONSTER_BOX_SETTLE_TIER);
+    for (const tier of tiers) {
+        const art = TERRITORY_MONSTER_BOX_SETTLE_TIER_ART[tier];
+        assert.ok(art && art.startsWith('image/territory/word_fx/'), `${tier} 的路径必须在 word_fx 目录`);
+        assert.ok(existsSync(`assets/resources/${art}.png`), `${tier} 缺艺术字图：${art}.png`);
+        assert.ok(existsSync(`assets/resources/${art}.png.meta`), `${tier} 缺 meta（编辑器不会自动补）`);
+        const height = TERRITORY_MONSTER_BOX_SETTLE_TIER_HEIGHT[tier];
+        // 原档位文字 Label 高 24 → 艺术字含装饰整体高 30~60，字面 ~20~28px，是「略大」而不是撑爆读条。
+        assert.ok(height >= 28 && height <= 62, `${tier} 显示高 ${height} 不在「略大」区间`);
+    }
+    assert.equal(new Set(tiers.map((tier) => TERRITORY_MONSTER_BOX_SETTLE_TIER_ART[tier])).size, 4, '四档必须各用各的图');
+});
+
+test('艺术字：最宽的那档当整张图宽度不超过读条 133（否则横向压出条外）', () => {
+    // 实际 PNG 尺寸（已裁掉透明空白）：
+    const sizes: Record<string, readonly [number, number]> = {
+        good: [471, 285],
+        lucky: [1130, 429],
+        emperor: [536, 420],
+        super: [809, 616],
+    };
+    for (const tier of Object.values(TERRITORY_MONSTER_BOX_SETTLE_TIER)) {
+        const [w, h] = sizes[tier];
+        const shownW = TERRITORY_MONSTER_BOX_SETTLE_TIER_HEIGHT[tier] * (w / h);
+        assert.ok(shownW <= 133, `${tier} 显示宽 ${shownW.toFixed(1)} 超过读条宽 133`);
+        assert.ok(shownW >= 40, `${tier} 显示宽 ${shownW.toFixed(1)} 太小（字面会看不清）`);
+    }
+});
+
+test('读条视图：档位图跟「跳动中的百分比」走，跨档播消失 → 生成，新一场清场', () => {
+    const src = readFileSync('assets/script/app/territory/view/TerritoryChestSettleBarView.ts', 'utf8');
+    const body = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    // 档位与百分比同源（同一个 shownPercent），不是拿最终 readout.tier 一步到位。
+    assert.match(body, /const shownPercent = Math\.round\(readout\.percent \* eased\);/, '跳动百分比要与百分比文案同源');
+    assert.match(body, /territoryMonsterBoxSettleTierOf\(shownPercent\)/, '档位图必须按跳动值判档');
+    assert.match(body, /this\.percentLabel\.string = `\$\{shownPercent\}%`/, '百分比文案用同一个 shownPercent');
+    assert.doesNotMatch(body, /tierLabel/, '旧的档位文字 Label 引用必须删干净（已换艺术字 Sprite）');
+    assert.match(body, /tierSprite: Sprite = null!/, 'Tier 是 Sprite 引用');
+    assert.match(body, /tierOpacity: UIOpacity = null!/, '切档淡入淡出用独立 UIOpacity');
+    // 切换两段：旧图先收小淡出，再换图弹回来
+    assert.match(body, /TIER_SWITCH_OUT_SECONDS/, '要有旧图消失段');
+    assert.match(body, /TIER_SWITCH_IN_SECONDS/, '要有新图生成段');
+    assert.match(body, /this\.tierSwitchStart = t;/, '跨档要记切换起点');
+    assert.match(body, /this\.applyTierArt\(target\);/, '消失段结束才换成新档图');
+    assert.match(body, /reset\(\): void \{/, '新一场要能清场');
+    // 新一场清场：`render` 里按「t 回到 0」自动判定（开箱视图 play() 的 apply(0) 天然满足）
+    assert.match(body, /if \(t < this\.lastT\) this\.reset\(\);/, 'render 开头要按 t 回退自动清场');
 });
 
 test('读条：池子缺失 / 没有任何物品 ⇒ null 或 0%', () => {

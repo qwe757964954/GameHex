@@ -154,7 +154,7 @@ test('槽位四张表必须等长，越界 / 非有限槽位都夹到合法下�
 
 test('服务端阵容按顺序提供八张卡牌给每名玩家的信息条', () => {
     const lookup: MatchProfileLookup = {
-        heroStats: () => [], gradeName: () => '', artifactName: () => '', artifactIcon: () => '',
+        gradeName: () => '', artifactName: () => '', artifactIcon: () => '',
         allArtifactIcons: () => [], headArt: EMPTY_HEAD_ART,
         cardInfo: heroId => ({ rarity: 2, roleIcon: '', headIcon: String(heroId), headRoot: 'head' }),
     };

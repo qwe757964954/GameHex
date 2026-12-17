@@ -231,7 +231,7 @@ test('完成带奖励配置的步骤只上报进度，不写已发奖标记', as
     // 本地表有奖励配置，客户端仍只发送完成步骤，发奖由后端决定。
     assert.equal(controller.notify('click'), true);
     await tick();
-    assert.equal(controller.currentStepId, '3-1');
+    assert.equal(controller.currentStepId, '4-1');
     assert.ok(updates.includes('2-3'));
     assert.deepEqual(store.load()?.grantedSteps, []);
     controller.dispose();
@@ -265,18 +265,21 @@ test('跳过：非强制步才生效，只保存结束进度，不模拟补发�
     controller.start();
     assert.equal(controller.skip(), false);   // 1-1 是强制步
 
-    // 推到 7-1
+    // 推到收尾步（2026-12-14 起是 `8-2 解救完成`；`6-2` 当天并入它，旧 `7-1` 随「删除任务引导」删了）
     let guard = 0;
-    while (controller.currentStepId !== '7-1' && guard++ < 32) {
+    while (controller.currentStepId !== '8-2' && guard++ < 32) {
         const id = controller.currentStepId;
         const step = STEPS.find((s) => s.stepId === id);
         assert.ok(step);
         const [name, arg] = step.completeCond.split(':');
         assert.equal(controller.notify(name, arg), true);
     }
-    assert.equal(controller.currentStepId, '7-1');
+    assert.equal(controller.currentStepId, '8-2');
 
-    assert.equal(controller.skip(), true);
+    // 整张表都是 `skipAble=0`（收尾是场真战斗，台词条上不挂「跳过」）⇒ 普通 skip 无效，
+    // 只有强制跳过（GM / DEBUG）能结束这一段，且仍然不补发客户端奖励。
+    assert.equal(controller.skip(), false);
+    assert.equal(controller.skipAll(), true);
     assert.equal(controller.isFinished, true);
     assert.deepEqual(store.load()?.grantedSteps, []);
     assert.equal(storage.getItem(`${GUIDE_SAVE_KEY_PREFIX}.server:s1:role:c-skip`) !== null, true);
@@ -460,39 +463,42 @@ test('2-3（翻地奖励对话）的判据是 click（工程没有翻地奖励�
     assert.ok(step);
     assert.equal(step.completeCond, 'click', '2-3 若是 popupClosed，View 点了也不会推进 → 卡死');
     assert.equal(controller.notify('click'), true);
-    assert.equal(controller.currentStepId, '3-1');
+    assert.equal(controller.currentStepId, '4-1');
     controller.dispose();
 });
 
-test('奖励对话之后的翻地是弱引导：无遮罩、无气泡，只留手指', () => {
-    // 用户 2026-11-17 第 12 条：2-3 的奖励对话结束后，「翻第2/3块地」不压暗、不弹气泡文案，
-    // 只用手指点在地块上。配置口径 = `maskType: none`，焦点必须还是地块。
-    // 2026-12-03：弱引导里的第一块地（原 3-1 翻第2块地）已删，只剩 3-1 翻第3块地。
-    for (const stepId of ['3-1']) {
-        const step = STEPS.find((one) => one.stepId === stepId);
-        assert.ok(step, `${stepId} 不存在`);
-        assert.equal(step.maskType, 'none',
-            `${stepId} 若是 hole，会有一层遮罩压在屏幕上（用户要的是弱引导）`);
-        assert.match(step.focusNode, /^Map\/(Tile_\d|TileNew_1)$/, `${stepId} 必须指到地块上，手指才有地方落`);
-        assert.equal(step.completeCond, 'tileFlipped', `${stepId} 仍要等玩家真的翻地`);
-    }
+test('弱引导（无遮罩）= 2-2 / 1-1 整段（4-1 / 4-2 / 6-1）/ 4-4 / 10-2；翻地那步仍压暗挖孔', () => {
+    // 用户 2026-11-17 第 12 条：翻地这种「顺手做的事」不压暗、不弹气泡文案，只用手指点在地块上。
+    // 配置口径 = `maskType: none`。
+    // 2026-12-16：用户要求 1-1 整段引导（含回领地后 6-1 回退指到 1-1 的那一指）都改成
+    // 「点击后光圈和手指就消失的弱引导」，4-1 由 full、4-2 / 6-1 由 hole 全部落到 none。
+    const weak = STEPS.filter((step) => step.maskType === 'none').map((step) => step.stepId);
+    assert.deepEqual(weak, ['2-2', '4-1', '4-2', '4-4', '6-1', '10-2']);
+    const chest = STEPS.find((step) => step.stepId === '2-2');
+    assert.ok(chest);
+    assert.equal(chest.focusNode, 'Map/Chest_1', '开宝箱那步手指落在地块上');
+    assert.equal(chest.completeCond, 'tileFlipped');
+    // 真翻地那一步（`2-1`）仍是压暗挖孔：翻地那一刻画面要收在光圈里。
+    const flip = STEPS.find((step) => step.stepId === '2-1');
+    assert.ok(flip);
+    assert.equal(flip.maskType, 'hole');
+    assert.equal(flip.focusNode, 'Map/Tile_1');
+    assert.equal(flip.completeCond, 'tileFlipped');
 });
 
-test('4-1 点地图关卡格，4-2 必须实际进入战斗后才完成', () => {
+test('4-1 点地图关卡格，4-2 必须实际进入战斗后才完成（两步均为点击即隐的弱引导）', () => {
     const s51 = STEPS.find((step) => step.stepId === '4-1');
     assert.ok(s51);
     // 关卡列表入口不存在 ⇒ 判据换成 siteTap（点地图上的关卡格）
     assert.equal(s51.completeCond, 'siteTap');
-    // 用户 2026-11-17 第 21 条：4-1 要「全屏遮罩 + 高亮关卡地块与编号气泡 + 手指点击」。
-    // `full` 与 `hole` 的差别只有两处：压暗 60% vs 40%、以及**立绘**（hole 一律藏立绘）。
-    // 「全屏点击区把地图吃掉」那个旧顾虑已经不成立：`needsFullScreenBlock()` 要求
-    // `completeCond === 'click'`，本步是 `siteTap` ⇒ Blocker 只盖对话条，点击照旧落到地块上。
-    assert.equal(s51.maskType, 'full', '4-1 要全屏遮罩；点击区由 needsFullScreenBlock 收窄到对话条');
+    // 用户 2026-12-16：1-1 的引导整体改弱引导（不压暗、不挡点击，点击后光圈/手指消失）。
+    assert.equal(s51.maskType, 'none', '4-1 改为弱引导：不再全屏压暗 / 挡点击');
 
     const s52 = STEPS.find((step) => step.stepId === '4-2');
     assert.ok(s52);
     // 由战斗组合层在挂载引导后上报，重复点击关卡格不能误推进。
     assert.equal(s52.completeCond, 'battleEntered');
+    assert.equal(s52.maskType, 'none', '4-2 改为弱引导：点开始战斗后光圈 / 手指即消失，云层过渡期间不再播');
 });
 
 test('配置不可用时重复 start()：返回 false、不抛、不推进', () => {
@@ -718,25 +724,25 @@ test('远端落后于本地：启动时补推最后完成步，服务端不会�
     const outbox = new GuideSyncOutbox({ roleId: 'c-remote-behind-sync', serverId: 's1' }, storage);
     const updates: string[] = [];
     const gateway: IGuideGateway = {
-        // 服务端只收到 2-1，本地已走到 4-1（完成到 3-1）。
+        // 服务端只收到 2-1，本地已走到 4-1（完成到 2-3）。
         load: async () => ({ funcId: 1, step1: 2, step2: 1 }),
         update: async id => { updates.push(id); return 'ok'; },
         dispose: () => {},
     };
     const { controller, store } = makeController('c-remote-behind-sync', { storage, outbox, gateway });
-    const done4 = STEPS.findIndex((step) => step.stepId === '3-1');
-    assert.ok(done4 >= 0);
+    const done = STEPS.findIndex((step) => step.stepId === '2-3');
+    assert.ok(done >= 0);
     store.save({
         currentStepId: '4-1',
-        completedSteps: STEPS.slice(0, done4 + 1).map((step) => step.stepId),
+        completedSteps: STEPS.slice(0, done + 1).map((step) => step.stepId),
         grantedSteps: [],
         skipped: false,
     }, 900);
     controller.start();
     await tick();
-    // 不倒退、只补推：一步 3-1 在「最后已完成」语义下等价整条前缀。
+    // 不倒退、只补推：一步 2-3 在「最后已完成」语义下等价整条前缀。
     assert.equal(controller.currentStepId, '4-1');
-    assert.deepEqual(updates, ['3-1']);
+    assert.deepEqual(updates, ['2-3']);
     controller.dispose();
 });
 
@@ -850,7 +856,7 @@ test('老玩家迁移只推当前表内的最后完成步，旧表残留 stepId 
     }, 900);
     controller.start();
     await tick();
-    assert.equal(controller.currentStepId, '3-1');
+    assert.equal(controller.currentStepId, '4-1');
     assert.deepEqual(updates, ['2-3'], '9-9 已不在当前表内，不能拿它当服务端游标');
     controller.dispose();
 });
@@ -867,7 +873,7 @@ test('合并存档的完成集顺序打乱时，仍按链序补推最靠后的�
     const { controller, store } = makeController('c-migrate-order', { storage, outbox, gateway });
     // 合并后的数组末项是 2-2，但链上更靠后的是 2-3。
     store.save({
-        currentStepId: '3-1',
+        currentStepId: '4-1',
         completedSteps: ['1-1', '1-2', '2-1', '2-3', '2-2'],
         grantedSteps: [],
         skipped: false,
@@ -888,7 +894,7 @@ test('无 outbox 直连模式也补推本地进度', async () => {
     const { controller, store } = makeController('c-migrate-direct', { gateway });
     store.save({
         currentStepId: '6-1',
-        completedSteps: ['1-1', '1-2', '2-1', '2-2', '2-3', '3-1', '4-1', '4-2', '4-3', '4-4', '5-1', '5-2', '5-3'],
+        completedSteps: ['1-1', '1-2', '2-1', '2-2', '2-3', '4-1', '4-2', '4-3', '4-4', '5-1', '5-2', '5-3'],
         grantedSteps: [],
         skipped: false,
     }, 900);
@@ -922,16 +928,16 @@ test('GuideOutput.render 仅在真实完成步骤时携带 completedStepId，sta
         controller.start();
         assert.equal(emitted.at(-1)?.completedStepId, undefined, 'start 不应带 completedStepId');
         for (const step of STEPS) {
-            if (step.stepId === '7-1') break;
+            if (step.stepId === '8-2') break;
             const [name, arg] = step.completeCond.split(':');
             assert.equal(controller.notify(name, arg), true);
             assert.equal(emitted.at(-1)?.completedStepId, step.stepId);
         }
-        assert.equal(controller.currentStepId, '7-1');
-        assert.equal(controller.notify('pageOpened', 'task'), true);
+        assert.equal(controller.currentStepId, '8-2');
+        assert.equal(controller.notify('click'), true, '入队三句读完点掉才算收尾');
         const last = emitted.at(-1);
         assert.equal(last?.finished, true);
-        assert.equal(last?.completedStepId, '7-1', '7-1 真实完成时必须带 completedStepId');
+        assert.equal(last?.completedStepId, '8-2', '8-2 真实完成时必须带 completedStepId');
     } finally {
         EventMgr.instance.offTarget(owner);
         controller.dispose();
@@ -989,5 +995,44 @@ test('GuideOutput.render 仅在真实完成步骤时携带 completedStepId，sta
     } finally {
         EventMgr.instance.offTarget(forceOwner);
         forced.dispose();
+    }
+});
+
+test('台词断点跨页恢复：切 Tab 重建控制器后，6-1 的 D12 不重播', () => {
+    const storage = createMemoryGuideStorage();
+    const first = makeController('dialog-cross-page', { storage });
+    try {
+        first.controller.start();
+        for (const step of STEPS) {
+            if (step.stepId === '6-1') break;
+            const [name, arg] = step.completeCond.split(':');
+            assert.equal(first.controller.notify(name, arg), true, `应能推进 ${step.stepId}`);
+        }
+        assert.equal(first.controller.currentStepId, '6-1');
+        assert.equal(first.states.at(-1)?.dialogProgress, undefined, '还没播过就没有断点');
+
+        // 视图收起对话条（D12 一句、非 click 步，点一下就收起）—— `GuideDialogView` 发的就是这个事件。
+        EventMgr.instance.emit(GuideEvent.DialogProgress, { stepId: '6-1', index: 0, dialogClosed: true });
+        assert.deepEqual(first.store.load()?.dialogProgress, [{ stepId: '6-1', index: 0, dialogClosed: true }],
+            '断点要随进度落盘');
+
+        // 非当前步的迟到上报不许写进来。
+        EventMgr.instance.emit(GuideEvent.DialogProgress, { stepId: '8-2', index: 0, dialogClosed: true });
+        assert.equal(first.store.load()?.dialogProgress?.some(item => item.stepId === '8-2'), false,
+            '只记当前步的断点');
+    } finally {
+        first.controller.dispose();
+    }
+
+    // 切到领地页：新组合层 + 新控制器 + 新视图，同一份存档。
+    const second = makeController('dialog-cross-page', { storage });
+    try {
+        second.controller.start();
+        const state = second.states.at(-1);
+        assert.equal(state?.stepId, '6-1');
+        assert.deepEqual(state?.dialogProgress, { index: 0, dialogClosed: true },
+            '新页面拿到的状态要带着断点 —— 视图据此只恢复指引、不重念 D12');
+    } finally {
+        second.controller.dispose();
     }
 });

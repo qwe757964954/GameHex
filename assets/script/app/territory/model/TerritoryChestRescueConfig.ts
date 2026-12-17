@@ -5,7 +5,7 @@ import { TERRITORY_CONDITION_BUBBLE_SECONDS, TERRITORY_RESCUE_BUBBLE_SECONDS } f
  *
  * ## 这张表解决什么
  *
- * 第一章那个**带模型**的巡逻宝箱（`cellId 387`）是主线里第一个宝箱，需求是把它做成
+ * 第一章那个**带模型**的巡逻宝箱（`cellId 267`；12-14 前承载格是 387，12-15 曾短暂迁到 246 后按用户裁决迁回 267）是主线里第一个宝箱，需求是把它做成
  * 「埃莉斯被关在箱子里」的救援关：气泡常驻「救救我」、点地块进强制引导、通过关卡开箱时
  * 主角从箱子里跳出来并永久留在地图上。
  *
@@ -17,7 +17,7 @@ import { TERRITORY_CONDITION_BUBBLE_SECONDS, TERRITORY_RESCUE_BUBBLE_SECONDS } f
  * | --- | --- |
  * | `cellId` | 救格宝箱格（地图 `sites[].cellId`），表的主键 |
  * | `monsterBoxId` | 该格所属宝箱组，仅用于日志 / 校验，不参与取值 |
- * | `bubbleText` | 常驻气泡文案（空 = 不挂气泡） |
+ * | `bubbleText` | 气泡文案（空 = 不挂气泡） |
  * | `bubbleSeconds` | 「救救我」露脸的秒数（不填 = 3）；见 `model/TerritoryConditionBubble` 的交替口径 |
  * | `conditionSeconds` | 同一格的「解锁条件」气泡露脸的秒数（不填 = 12） |
  * | `dialogId` | 点地块后的强制引导台词组（`guideDialog` 的 `group`） |
@@ -27,6 +27,10 @@ import { TERRITORY_CONDITION_BUBBLE_SECONDS, TERRITORY_RESCUE_BUBBLE_SECONDS } f
  * | `unlockFeature` | 功能解锁标识（`hero` = 解锁主角系统）。**不是掉落**：只做展示，不发放 |
  *
  * 表缺 / 空 ⇒ 全流程不生效（老章节行为不变），不阻断整章加载。
+ *
+ * ⚠️ 气泡的**时机**（2026-12-14 第 208 批，规范 §195）：判据从「花银币激活巡逻野怪」提前到
+ * 「这一格已被预告披露」（`previewCells`）—— 披露那拍箱子就立起来喊人，别等解锁。
+ * 判据在 `model/TerritoryChestRescueBubble`，这里只管文案。
  */
 
 /** 表名（与 xlsx 页签 A1 的 `monsterBoxRescue.json` 对齐）。 */
@@ -99,8 +103,11 @@ export interface ITerritoryChestRescueRule {
  * 放 `resources` 而不是战斗分包：`RewardItemView.loadFrame` 不传 `bundle`，只认首包
  * （`assets/resources/image/matching/tx_01.png`，与战斗侧 `image/gameui/tx_01` 同一张头像）。
  */
+/** 功能解锁标识：`hero` = 解锁主角系统（`monsterBoxRescue.unlockFeature` 的取值）。 */
+export const TERRITORY_CHEST_UNLOCK_FEATURE_HERO = 'hero';
+
 export const TERRITORY_CHEST_UNLOCK_FEATURE_ICONS: Readonly<Record<string, string>> = Object.freeze({
-    hero: 'image/matching/tx_01',
+    [TERRITORY_CHEST_UNLOCK_FEATURE_HERO]: 'image/matching/tx_01',
 });
 
 /** 解锁标识对应的图标路径；`''` = 不覆盖（仍按 `resId` 查道具表）。 */

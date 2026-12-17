@@ -753,7 +753,8 @@ const EXPECT_BOX: readonly (readonly [string, number, number, number, number])[]
     ['Chat/PanelBg', 47, 160, 626, 882],
     ['Chat/TitleBg', 188, 132, 344, 81],
     ['Chat/Title', 240, 149, 240, 42],
-    ['Chat/CloseBtn', 611, 140, 60, 60],
+    // 关闭按钮 2026-12-14 统一成 64×64（规范 §187），中心 (641,170) 与 FGUI 原值一致，只扩了 2px 边
+    ['Chat/CloseBtn', 609, 138, 64, 64],
     ['Chat/BottomBg', 71, 921, 577, 70],
     ['Chat/Empty', 298, 532, 124, 42],
     ['Chat/SilentLabel', 157, 927, 402, 51],

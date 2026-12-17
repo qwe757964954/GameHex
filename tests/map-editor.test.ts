@@ -26,6 +26,7 @@ test('野怪领地与运行时六边形距离一致：先取半径再排除空�
 });
 import ts from 'typescript';
 import { ZC_HEX_COLUMN_PHASE } from '../assets/script/app/zcds/model/ZCMapGeometry';
+import { ZC_MAP_ZOOM_MIN_DEFAULT } from '../assets/script/app/zcds/model/ZCMapConfig';
 import {
     HEX_GRID_CONTENT_LIFT,
     HEX_GRID_FACE_HEIGHT,
@@ -1223,8 +1224,9 @@ test('组合预览使用最高正权重资源的图片，并提供组合名候�
             ] },
             { groupId: 14007, name: '传送门', items: [{ resourceType: 9, weight: 1 }] },
             { groupId: 14009, name: '野怪甲', items: [{ resourceType: 11, weight: 1, resId: '68007' }] },
+            { groupId: 14011, name: '冰怪', items: [{ resourceType: 11, weight: 1, resId: '50038', icon: 'monster_ice' }] },
             { groupId: 14010, name: '野怪乙', items: [{ resourceType: 11, weight: 1, resId: '68008' }] },
-        ] } : { presets: [], assets: [] },
+        ] } : { presets: [], assets: ['image/map-resource/monster_ice'] },
     }) });
     await new Promise((resolve) => setImmediate(resolve));
     editor.applyLayout({ version: 3, rows: 12, columns: 20, playerCount: 2, cityMode: 'select', ascii: Array(12).fill('11111111111111111111') });
@@ -1237,7 +1239,7 @@ test('组合预览使用最高正权重资源的图片，并提供组合名候�
     element('btnResourcePlace').listeners.click();
     assert.match(element('resourceGroupPreview').src, /map-resource%2Fportal/);
     assert.equal(element('resourceGroupPreview').hidden, false);
-    for (const [groupId, resId] of [[14009, '68007'], [14010, '68008']]) {
+    for (const [groupId, resId] of [[14009, '68007'], [14010, '68008'], [14011, 'ice']]) {
         element('resourceGroupId').value = String(groupId);
         element('resourceGroupId').listeners.input();
         element('btnResourcePlace').listeners.click();
@@ -1768,7 +1770,7 @@ test('背景锚定地图中心，100% 时覆盖完整棋盘', () => {
     assert.match(markup, /preserveAspectRatio="xMidYMid meet"/, '应保留整张原图，不能裁成棋盘长条');
 });
 
-function gameBackgroundBounds(mapWidth: number, mapHeight: number, sourceWidth: number, sourceHeight: number) {
+function gameBackgroundBounds(mapWidth: number, mapHeight: number, sourceWidth: number, sourceHeight: number, zoomMin = ZC_MAP_ZOOM_MIN_DEFAULT) {
     // 运行游戏真实方法，不在测试里复制其计算公式。
     const path = 'assets/script/app/zcds/view/ZCGameHUDView.ts';
     const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true);
@@ -1785,6 +1787,7 @@ function gameBackgroundBounds(mapWidth: number, mapHeight: number, sourceWidth: 
     const context = { exports: {} as any, UITransform, Sprite, Widget, ZC_MAP_PRESENTATION_SCALE: 1 };
     runInNewContext(code, context);
     const instance = new context.exports.Hud();
+    instance.mapZoomMin = zoomMin;
     const viewport = JSON.parse(readFileSync('settings/v2/packages/project.json', 'utf8')).general.designResolution;
     Object.defineProperty(instance, 'mapViewportTransform', { value: viewport });
     Object.defineProperty(instance, 'mapBounds', { value: { minX: -mapWidth / 2, maxX: mapWidth / 2, minY: -mapHeight / 2, maxY: mapHeight / 2 } });
@@ -1816,6 +1819,25 @@ test('底图范围和原图比例与游戏真实 fitMapBackground 对拍', () =>
         assert.ok(Math.abs(actual.width / actual.height - size.rawWidth / size.rawHeight) < 1e-6,
             '底图必须保持原图比例');
     }
+});
+
+test('修改或清空缩放下限时，小地图底图与游戏最远镜头一致', () => {
+    const { editor, element } = createEditor();
+    editor.setSize(4, 4);
+    const g = editor.geometry;
+    const original = editor.backgroundBounds();
+    const input = element('inZoomMin');
+    input.value = '0.3';
+    input.listeners.change.call(input);
+    const expected = gameBackgroundBounds(3 * g.column + g.imageWidth,
+        3 * g.row + g.imageHeight + 2 * g.phase, original.width, original.height, 0.3);
+    const actual = editor.backgroundBounds();
+    assert.ok(Math.abs(actual.width - expected.width) < 1e-6);
+    assert.ok(Math.abs(actual.height - expected.height) < 1e-6);
+    assert.ok(actual.height > original.height);
+    input.value = '';
+    input.listeners.change.call(input);
+    assert.deepEqual(editor.backgroundBounds(), original);
 });
 
 test('自定义底图使用实际图片尺寸，按同一游戏规则等比铺底', () => {

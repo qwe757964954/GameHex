@@ -171,7 +171,7 @@ node tools/config/skill_param_schema.mjs --audit    # 报告表里有、代码�
 4. 跑 `npx tsx --test tests/card-art-config.test.ts`：校验三张出图矩阵合成齐全、路径合法、每个文件真实存在。
 5. 提交 `cardUiArtRarity.json` / `cardUiArtClass.json` / `cardUiArtCamp.json` / `cardUiArtType.json`（含各自 `.meta`）。
 
-单表迁移（保留其他已生成类型）：`python tools/ref/ref_ref_type_all_gen.py <原始JSON目录> --table cardUiArtRarity`（class / camp / type 同法），再运行 `ref_RefBase_gen.py`。四张表已在 `refGen` / `TRefName` / `TRefName2` / `RefBase.ts` 登记（`IRefcardUiArtRarity` / `IRefcardUiArtClass` / `IRefcardUiArtCamp` / `IRefcardUiArtType`）；改字段后走一次全量导表即可同步，单表迁移只用于局部修补。
+单表迁移（保留其他已生成类型）：`python tools/ref/ref_ref_type_all_gen.py <原始JSON目录> --table cardUiArtRarity`（class / camp / type 同法）。四张表已在 `refGen` / `TRefName` / `TRefName2` 登记（`IRefcardUiArtRarity` / `IRefcardUiArtClass` / `IRefcardUiArtCamp` / `IRefcardUiArtType`）；改字段后走一次全量导表即可同步，单表迁移只用于局部修补。`RefBase.ts` / `RefMgrBase.ts` 及 `ref_RefBase_gen.py` 已下线，不再生成。
 
 `PVP-卡牌美术.xlsx` 原有的单 sheet（40 行 `key/path` 长表，导出 `cardUiArt.json`）已被这四个 sheet 取代，源文件内不再保留该 sheet；改表前的单表版备份在 `D:\City1001\doc\塔防数据配置\_backup\PVP-卡牌美术-单表版-20261105.xlsx.bak`。`assets/remoteRef/cardUiArt.json(.meta)` 已于 2026-11-13 随旧图标清理一并删除；`ref_type_all.d.ts` 里仍保留 `"cardUiArt.json"` 历史条目（生成器未重跑），别再用 `RefMgr.cardUiArt` 取美术配置。
 

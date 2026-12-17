@@ -53,6 +53,48 @@ test('首帧定位或视口变化让缓存格离屏时，焦点恢复到另一�
     assert.equal(focus(), nodes.get(1));
 });
 
+test('1-1 通关后救援宝箱候选从回退关卡格切回 267：旧缓存格仍在候选外必须换目标', () => {
+    // 2026-12-16：首次 1-1 失败 → 卡牌升级 → 回领地 `6-1` 回退指 1-1 主格 328；重打 1-1 通关后
+    // `prerequisiteBlockers` 清空，`Map/Chest_Rescue` 的候选变回救援宝箱 267。旧实现只看
+    // 「缓存格还可见」就继续认 328，手指永远不衔接到 1001 宝箱。
+    const nodes = new Map([[267, { activeInHierarchy: true, worldPosition: { x: 0, y: 200 } }],
+        [328, { activeInHierarchy: true, worldPosition: { x: 0, y: 0 } }]]);
+    const viewport = { width: 720, height: 1112, isValid: true,
+        convertToNodeSpaceAR: (point: object, out: object) => Object.assign(out, point) };
+    const sites = [
+        { cellId: 327, type: 'stage', footprint: [327], configId: '10001' },
+        { cellId: 328, type: 'stage', footprint: [328], configId: '10001', buildingId: '69004' },
+        { cellId: 347, type: 'stage', footprint: [347], configId: '10001' },
+        { cellId: 267, type: 'patrolChest', footprint: [267], battleId: 1001 },
+    ];
+    let cleared = false;
+    const progress = {
+        isOwned: () => false,
+        isCellUnlocked: () => true,
+        isDisabled: () => false,
+        isPrerequisitePending: (id: number) => !cleared && id === 267,
+        prerequisiteBlockers: (id: number) => (!cleared && id === 267 ? [327] : []),
+    };
+    const host = {
+        state: {
+            map: { sites }, randomResourceOpenableCells: [], siteOpenableCells: [],
+            stageByCell: new Map([[327, { levelId: 10001 }], [328, { levelId: 10001 }], [347, { levelId: 10001 }]]),
+            chestRescueRules: new Map([[267, {}]]),
+            progress,
+        },
+        mapView: { getGuideCellNode: (id: number) => nodes.get(id) },
+        mapScrollView: { node: { getComponent: () => viewport } },
+        viewportTransform: viewport,
+        guideFocusKey: '', guideFocusCell: null,
+    };
+    const impl = exports.create!(host);
+    const focus = () => impl.getGuideFocusNode('Map/Chest_Rescue');
+    assert.equal(focus(), nodes.get(328), '1-1 未通关 ⇒ 焦点回退指 1-1 主格 328');
+    cleared = true;
+    assert.equal(focus(), nodes.get(267),
+        '1-1 通关 ⇒ 候选变回救援宝箱 267，旧缓存格 328 不再属于候选，手指必须衔接过去');
+});
+
 test('Map/Chest_N 只给「已翻出未点开」的宝箱，翻地步给「还没翻出来的宝箱」+ 随机格', () => {
     // 资源据点是两步：第一下 unlock（翻出箱子）、第二下 pass（点开箱子）。
     // 11 = 已翻出未点开（2-2 的目标）；12 = 还没翻出来（2-1 的目标）；13 = 关卡；14 = 已领过。

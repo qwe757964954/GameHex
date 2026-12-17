@@ -37,7 +37,7 @@ const signals: ISignal[] = [];
 
 const exports: { View?: new () => object } = {};
 runInNewContext(ts.transpileModule(
-    `exports.View = class { dialogClosed = false; ${methodText('onTap')} ${methodText('dismissDialog')} };`,
+    `exports.View = class { dialogClosed = false; ${methodText('onTap')} ${methodText('dismissDialog')} ${methodText('emitDialogProgress')} };`,
     { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } },
 ).outputText, {
     exports,
@@ -51,6 +51,8 @@ function fixture(lines: number, ringVisible = true) {
     const stub = {
         index: 0, beats: new Array(lines).fill({}) as readonly object[], canAdvance: false, idleArmed: true,
         stepId: '2-1', dialogBox: { active: true }, focusRing: { active: ringVisible },
+        // 2026-12-15 起收起对话条会把台词断点记进本地 + 上报控制器（跨 Tab 恢复用）。
+        playedProgress: new Map<string, { index: number; dialogClosed: boolean }>(),
         // 第 19 条起 `dismissDialog` 会在同一帧撤掉点击区（`blockerNode.active = false`）。
         blockerNode: { active: true },
         played: 0, portraits: 0, layouts: 0, flushes: 0,
@@ -90,7 +92,14 @@ test('非 click 步最后一句收起对话条：连立绘一起收，点击区�
     assert.equal(view.portraits, 1, '立绘跟着对话条一起收');
     assert.equal(view.layouts, 1, '点击区要按新尺寸重排');
     assert.equal(view.flushes, 1, '收起这一帧就要把「被台词挡住的换步」补上（第 20 条）');
-    assert.deepEqual(signals, [], '不是 click 步，不该往 Controller 报推进');
+    // 不是 click 步 ⇒ 不报 Advance；但收起那一刻要把台词断点报给控制器（跨 Tab 回来不重念）。
+    assert.ok(!signals.some(item => item.name === GuideEvent.Advance), '不是 click 步，不该往 Controller 报推进');
+    const progress = signals.find(item => item.name === GuideEvent.DialogProgress);
+    assert.ok(progress, '收起也要记断点');
+    assert.equal(progress.payload.stepId, '2-1');
+    assert.equal((progress.payload as { index?: number }).index, 1);
+    assert.equal((progress.payload as { dialogClosed?: boolean }).dialogClosed, true);
+    assert.equal(view.playedProgress.get('2-1')?.dialogClosed, true, '本页也记一份');
 });
 
 test('光圈还没显示（焦点未就绪）时也能收起：那一步的世界本来就没被挡（第 19 条）', () => {

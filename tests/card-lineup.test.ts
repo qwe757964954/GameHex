@@ -595,6 +595,7 @@ test('阵容预览迟到结果不能在 reset 后重新发布目录', async () =
             '../zcds/model/ZCRuntimeConfigStore': { ZC_RUNTIME_CONFIG },
             '../zcds/model/ZCCombatCatalog': combatCatalog,
             '../zcds/model/ZCGameRuntimeConfig': runtimeConfig,
+            '../zcds/model/ZCModifierRuntime': { parseZCModifierCatalogs },
             '../../framework/ref/RefUtil': { RefUtil: { instance: {
                 getRefAllAsync: () => new Promise(resolve => completions.push(resolve)),
             } } },
@@ -615,6 +616,8 @@ test('阵容预览迟到结果不能在 reset 后重新发布目录', async () =
         const current = ZC_RUNTIME_CONFIG.snapshot;
         completions[0](readPvpRef('pvpCard'));
         completions[1](readPvpRef('pvpBond'));
+        completions[2](readPvpRef('skillAttrModifier'));
+        completions[3](readPvpRef('pvpAttrMap'));
         assert.deepEqual(await pending, combatCatalog.getPlayerDeck());
         if (change === 'appearance') assert.ok(combatCatalog.getPlayerDeck().length > 0);
         else assert.strictEqual(ZC_RUNTIME_CONFIG.snapshot, current);

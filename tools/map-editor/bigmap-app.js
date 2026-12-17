@@ -20,6 +20,9 @@ import {
   normalizeBigmapLayout,
   poissonSpawnPoints,
 } from '/formats/bigmap-format.js';
+import { extendStroke, rangeStroke, terrainStroke } from '/formats/bigmap-brush.js';
+import { checkLayoutCatalog, findMapTarget, resolveCampId } from '/formats/bigmap-catalog.js';
+import { visibleInterval, zoomScrollOffset } from '/formats/bigmap-viewport.js';
 import { bindZoomSlider, setDirtyBadge, syncZoomSlider, zoomPercentLabel } from '/formats/ui-kit.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -35,6 +38,7 @@ const CHUNK_ROWS = 8;
 const $ = (id) => document.getElementById(id);
 const svg = $('map');
 const stage = $('stage');
+const overview = $('overview');
 
 /**
  * 内嵌到 `<svg>` 里的样式副本。
@@ -74,11 +78,19 @@ let tool = 'select';
 let history = [];
 let future = [];
 let dirty = false;
+let savedLayout = '';
+let savedPresetId = '';
+let loadVersion = 0;
+let saving = false;
 let chunks = new Map();
 let svgW = 0;
 let svgH = 0;
 let zoom = 100;
-let suppressValidate = false;
+const camps = new Map();
+let conflicts = [];
+let conflictIndex = 0;
+let terrainByHex = new Map();
+let blockedHexes = new Set();
 /** 最近一次「算能放几个」的结果，只画出来，不进布局。 */
 let poissonPoints = [];
 
@@ -89,11 +101,18 @@ function toast(text) { $('message').textContent = text; }
 function setDirty(value) {
   dirty = value === true;
   setDirtyBadge($('dirtyBadge'), dirty);
+  $('undo').disabled = !history.length;
+  $('redo').disabled = !future.length;
+}
+
+function syncSavedState() {
+  setDirty($('mapId').value.trim() !== savedPresetId || JSON.stringify(map) !== savedLayout);
 }
 
 function snapshot() { return JSON.parse(JSON.stringify(map)); }
 
 function commit() {
+  $('validation').hidden = true;
   history.push(snapshot());
   if (history.length > 60) history.shift();
   future = [];
@@ -102,7 +121,11 @@ function commit() {
 
 function restore(value) {
   map = value;
-  selected = null;
+  syncSavedState();
+  $('background').value = map.background;
+  poissonPoints = [];
+  if (selected?.kind !== 'city' || !selectedCells().length) selected = null;
+  fillPickers();
   relayout();
   syncPanel();
   validate(false);
@@ -190,9 +213,7 @@ function bannedHexes() {
 }
 
 function terrainAt(hexId) {
-  const override = (map.terrainOverrides ?? []).find((entry) => entry.hexId === hexId);
-  if (override) return override.terrain;
-  return seedTerrain(hexId);
+  return terrainByHex.get(hexId) ?? seedTerrain(hexId);
 }
 
 /** 与 `BigMapWorld.terrainAt` 同式：策划手改之前，编辑器显示的就是游戏里那块地。 */
@@ -237,12 +258,16 @@ function claimFootprint(anchorHexId, size) {
 
 // ---------------------------------------------------------------- 渲染
 
-function relayout() {
+function relayout(recenter = false) {
+  cancelStroke();
   const size = canvasSize();
   svgW = size.w;
   svgH = size.h;
   svg.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
   applyZoom();
+  rangeSignature = null;
+  zoneSignature = null;
+  indexTerrain();
   chunks.clear();
   svg.replaceChildren();
 
@@ -265,7 +290,11 @@ function relayout() {
     layer.setAttribute('id', id);
     svg.appendChild(layer);
   }
-  ensureChunks(true);
+  const preview = document.createElementNS(NS, 'path');
+  preview.id = 'strokePreview';
+  svg.appendChild(preview);
+  if (recenter) centerMap();
+  else refreshViewport();
   render();
 }
 
@@ -277,6 +306,69 @@ function applyZoom() {
   syncZoomSlider($('zoom'), zoom);
 }
 
+function zoomTo(percent, pointerX = stage.clientWidth / 2, pointerY = stage.clientHeight / 2) {
+  const slider = $('zoom');
+  const next = Math.max(Number(slider.min), Math.min(Number(slider.max), Math.round(percent)));
+  if (zoom === next) return;
+  const left = zoomScrollOffset(pointerX, stage.scrollLeft, stage.clientWidth, svg.clientWidth, Math.round(svgW * next / 100));
+  const top = zoomScrollOffset(pointerY, stage.scrollTop, stage.clientHeight, svg.clientHeight, Math.round(svgH * next / 100));
+  zoom = next;
+  applyZoom();
+  stage.scrollTo(left, top);
+  refreshViewport();
+}
+
+function refreshViewport() {
+  const x = visibleInterval(stage.scrollLeft, stage.clientWidth, svg.clientWidth, svgW);
+  const y = visibleInterval(stage.scrollTop, stage.clientHeight, svg.clientHeight, svgH);
+  const frame = $('overviewWindow');
+  frame.setAttribute('x', x.start);
+  frame.setAttribute('y', y.start);
+  frame.setAttribute('width', x.size);
+  frame.setAttribute('height', y.size);
+  ensureChunks();
+}
+
+function overviewDot(hexId) {
+  const { x, y } = cellCenter(Math.floor(hexId / cols()), hexId % cols());
+  const radius = Math.max(R / 2, Math.max(svgW, svgH) / 100);
+  return `M${x - radius} ${y - radius}h${radius * 2}v${radius * 2}h-${radius * 2}Z`;
+}
+
+function renderOverview() {
+  overview.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
+  $('overviewCities').setAttribute('d', map.cities.map(city => overviewDot(city.anchorHexId)).join(''));
+  $('overviewBases').setAttribute('d', map.bases.map(base => overviewDot(base.hexId)).join(''));
+}
+
+function centerMap() {
+  stage.scrollTo((svg.clientWidth - stage.clientWidth) / 2, (svg.clientHeight - stage.clientHeight) / 2);
+  refreshViewport();
+}
+
+function navigateOverview(event) {
+  if (event.type === 'pointerdown') {
+    if (event.button !== 0) return;
+    overview.setPointerCapture(event.pointerId);
+  } else if (!overview.hasPointerCapture(event.pointerId)) return;
+  const bounds = overview.getBoundingClientRect();
+  const x = (event.clientX - bounds.left) / bounds.width;
+  const y = (event.clientY - bounds.top) / bounds.height;
+  stage.scrollTo(x * svg.clientWidth - stage.clientWidth / 2, y * svg.clientHeight - stage.clientHeight / 2);
+}
+
+function handleOverviewKey(event) {
+  if (event.key === 'Home') {
+    event.preventDefault();
+    centerMap();
+    return;
+  }
+  const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+  if (!direction) return;
+  event.preventDefault();
+  stage.scrollBy(direction[0] * stage.clientWidth / 3, direction[1] * stage.clientHeight / 3);
+}
+
 function visibleRowRange() {
   const scale = Math.max(0.05, zoom / 100);
   const top = stage.scrollTop / scale;
@@ -286,7 +378,7 @@ function visibleRowRange() {
   return { first, last };
 }
 
-function ensureChunks(force = false) {
+function ensureChunks() {
   const chunkCount = Math.ceil(rows() / CHUNK_ROWS);
   const { first, last } = visibleRowRange();
   // 视口外的块保持挂载（滚动回来不用重建），但整图很大时删掉远离视口的块。
@@ -297,7 +389,6 @@ function ensureChunks(force = false) {
     if (index < 0 || index >= chunkCount) continue;
     if (!chunks.has(index)) buildChunk(index);
   }
-  void force;
 }
 
 function buildChunk(index) {
@@ -313,7 +404,7 @@ function buildChunk(index) {
       const center = cellCenter(row, column);
       const path = document.createElementNS(NS, 'path');
       path.setAttribute('d', hexPath(center.x, center.y));
-      path.setAttribute('class', `cell c-${terrainAt(hexId)}`);
+      path.setAttribute('class', terrainClass(hexId));
       path.dataset.hex = String(hexId);
       if (!showGrid) path.style.stroke = 'none';
       group.appendChild(path);
@@ -344,6 +435,9 @@ function render() {
   renderPoisson();
   renderEntities();
   renderSelection();
+  renderOverview();
+  renderMapInfo();
+  renderCityList();
 }
 
 function renderBackground() {
@@ -370,13 +464,23 @@ function renderPoisson() {
   }
 }
 
+function indexTerrain() {
+  terrainByHex = new Map(map.terrainOverrides.map(entry => [entry.hexId, entry.terrain]));
+  blockedHexes = new Set(map.blocked);
+}
+
+function terrainClass(hexId) {
+  return 'cell c-' + terrainAt(hexId) + (blockedHexes.has(hexId) ? ' c-blocked' : '');
+}
+
 function renderTerrainClasses() {
-  const blocked = new Set(map.blocked ?? []);
+  indexTerrain();
   for (const group of chunks.values()) {
     for (const path of group.children) {
       if (path.tagName !== 'path') continue;
       const hexId = Number(path.dataset.hex);
-      path.setAttribute('class', `cell c-${terrainAt(hexId)}${blocked.has(hexId) ? ' c-blocked' : ''}`);
+      const value = terrainClass(hexId);
+      if (path.getAttribute('class') !== value) path.setAttribute('class', value);
     }
   }
 }
@@ -391,15 +495,8 @@ function rangeColor(index) {
 
 let rangeSignature = null;
 
-/** 范围数据签名：城数 + 总格数 + id 之和 + id 列表。只改一格也会让 sum 变。 */
 function rangesSignature() {
-  let count = 0, sum = 0;
-  const ids = [];
-  for (const city of map.cities) {
-    ids.push(city.cityId);
-    for (const hexId of city.rangeHex ?? []) { count += 1; sum += hexId; }
-  }
-  return `${map.cities.length}|${count}|${sum}|${ids.join(',')}`;
+  return map.cities.map(city => city.cityId + ':' + city.rangeHex.join(',')).join('|');
 }
 
 /**
@@ -474,11 +571,13 @@ function renderRanges() {
     const fill = document.createElementNS(NS, 'path');
     fill.setAttribute('d', fillParts.join(''));
     fill.setAttribute('class', 'rangeFill');
+    fill.dataset.city = String(map.cities[index].cityId);
     layer.appendChild(fill);
     if (edgeParts.length) {
       const edge = document.createElementNS(NS, 'path');
       edge.setAttribute('d', edgeParts.join(''));
       edge.setAttribute('class', 'rangeEdge');
+      edge.dataset.city = String(map.cities[index].cityId);
       edge.setAttribute('stroke', rangeColor(index));
       layer.appendChild(edge);
     }
@@ -506,11 +605,7 @@ function renderRanges() {
 let zoneSignature = null;
 
 function zonesSignature() {
-  let count = 0, sum = 0;
-  for (const zone of map.spawnZones ?? []) {
-    for (const hexId of zone.cells ?? []) { count += 1; sum += hexId; }
-  }
-  return `${(map.spawnZones ?? []).length}|${count}|${sum}`;
+  return map.spawnZones.map(zone => zone.zoneId + ':' + zone.cells.join(',')).join('|');
 }
 
 function renderZones() {
@@ -586,7 +681,7 @@ function renderEntities() {
     const row = Math.floor(city.anchorHexId / cols());
     const column = city.anchorHexId % cols();
     const center = cellCenter(row, column);
-    const def = cityDef(city.cityId);
+    const def = cityDef(city);
     const locked = def && Number(def.available) === 0;
     const group = document.createElementNS(NS, 'g');
     group.setAttribute('class', 'ent');
@@ -662,6 +757,7 @@ function renderEntities() {
 }
 
 function renderSelection() {
+  highlightCity();
   const layer = svg.querySelector('#overlay');
   layer.replaceChildren();
   if (!selected) return;
@@ -705,8 +801,8 @@ function selectedCells() {
 
 // ---------------------------------------------------------------- 交互
 
-function cityDef(cityId) {
-  return cfg.cities.find((item) => Number(item.cityId) === Number(cityId)) || null;
+function cityDef(city) {
+  return camps.get(resolveCampId(city, camps));
 }
 
 function monsterDef(monsterId) {
@@ -745,8 +841,6 @@ function onCellClick(hexId) {
   if (tool === 'point') { placePoint(hexId); return; }
   if (tool === 'zone') { addToZone(hexId); return; }
   if (tool === 'blocked') { toggleBlocked(hexId); return; }
-  if (tool === 'terrain') { paintTerrain(hexId); return; }
-  if (tool === 'range') { paintRange(hexId); return; }
   if (tool === 'erase') { eraseAt(hexId); }
 }
 
@@ -755,8 +849,8 @@ function placeCity(hexId) {
   if (blocker) { toast(blocker); return; }
   const cityId = Number($('cityPick').value);
   if (!cityId) { toast('没有可放置的城池（配置里的城都已放完）'); return; }
-  const def = cityDef(cityId);
-  const size = Number(def?.layer) === 4 ? 6 : 4;
+  const def = camps.get(cityId);
+  const size = Number(def.size);
   const footprint = claimFootprint(hexId, size);
   if (footprint.length < size) { toast(`空间不足：城池要占 ${size} 格，只找到 ${footprint.length} 格`); return; }
   mutate(() => {
@@ -883,25 +977,96 @@ function toggleBlocked(hexId) {
   });
 }
 
-function paintTerrain(hexId) {
-  const terrain = $('terrainPick').value;
-  mutate(() => {
-    const overrides = map.terrainOverrides;
-    const index = overrides.findIndex((entry) => entry.hexId === hexId);
-    if (index >= 0) overrides.splice(index, 1);
-    // 与种子值相同的覆盖没有意义，别让它占存档体积。
-    if (terrain !== seedTerrain(hexId)) overrides.push({ hexId, terrain });
-  });
-  rebuildChunksSoft();
+let stroke = null;
+
+function usesBrush() {
+  return tool === 'terrain' || tool === 'range';
 }
 
-function paintRange(hexId) {
-  if (!selected || selected.kind !== 'city') { toast('先用「选择」工具选一座城，再刷它的势力范围'); return; }
-  mutate(() => {
-    const city = map.cities.find((item) => item.cityId === selected.id);
-    if (!city) return;
-    if (city.rangeHex.indexOf(hexId) < 0) city.rangeHex.push(hexId);
-  });
+function cancelStroke() {
+  const current = stroke;
+  stroke = null;
+  if (current && svg.hasPointerCapture(current.pointer)) svg.releasePointerCapture(current.pointer);
+  const preview = $('strokePreview');
+  if (preview) preview.removeAttribute('d');
+}
+
+function startStroke(event) {
+  if (!usesBrush() || event.button !== 0 || stroke) return;
+  const city = tool === 'range' && selected?.kind === 'city'
+    ? map.cities.find(item => item.cityId === selected.id) : null;
+  if (tool === 'range' && !city) {
+    toast('从城池索引选择一座城，再绘制势力范围');
+    return;
+  }
+  event.preventDefault();
+  svg.setPointerCapture(event.pointerId);
+  stroke = {
+    pointer: event.pointerId, last: localPoint(event), cells: new Set(), map, city,
+    remove: event.shiftKey, terrain: $('terrainPick').value, radius: Number($('brushSize').value),
+  };
+  updatePointer(event);
+}
+
+function updatePointer(event) {
+  if (stroke && event.pointerId !== stroke.pointer) return;
+  const point = localPoint(event);
+  const id = cellAtLocal(point.x, point.y);
+  const info = $('pointerInfo');
+  const label = id < 0 ? '滚轮缩放 · 右拖平移 · 右击擦除'
+    : '格 #' + id + ' · 行 ' + Math.floor(id / cols()) + ' 列 ' + id % cols() + ' · 环 ' + ringOf(id);
+  if (!usesBrush()) {
+    if (info.textContent !== label) info.textContent = label;
+    return;
+  }
+  const cells = stroke ? stroke.cells : new Set();
+  const previousCount = cells.size;
+  extendStroke(cells, stroke?.last ?? point, point, R / 2, cellAtLocal,
+    stroke?.radius ?? Number($('brushSize').value), rows(), cols());
+  if (stroke) {
+    stroke.last = point;
+    if (previousCount === cells.size) return;
+  }
+  info.textContent = label + ' · ' + cells.size + ' 格';
+  const preview = $('strokePreview');
+  preview.classList.toggle('remove', stroke?.remove ?? event.shiftKey);
+  let path = '';
+  for (const hex of cells) {
+    const center = cellCenter(Math.floor(hex / cols()), hex % cols());
+    path += hexPath(center.x, center.y);
+  }
+  preview.setAttribute('d', path);
+}
+
+function finishStroke(event) {
+  if (!stroke || event.pointerId !== stroke.pointer || event.button !== 0) return;
+  updatePointer(event);
+  const operation = stroke;
+  cancelStroke();
+  if (operation.map !== map || !operation.cells.size) return;
+  const { city, cells, remove, terrain } = operation;
+  if (city) {
+    const next = rangeStroke(city.rangeHex, cells, remove);
+    if (next === city.rangeHex) return;
+    commit();
+    city.rangeHex = next;
+    renderRanges();
+    renderCityList();
+    syncPanel();
+  } else {
+    const next = terrainStroke(map.terrainOverrides, cells, remove ? null : terrain, seedTerrain);
+    if (next === map.terrainOverrides) return;
+    commit();
+    map.terrainOverrides = next;
+    indexTerrain();
+    for (const hexId of cells) {
+      const group = chunks.get(Math.floor(hexId / cols() / CHUNK_ROWS));
+      const path = group?.querySelector('[data-hex="' + hexId + '"]');
+      if (path) path.setAttribute('class', terrainClass(hexId));
+    }
+    syncPanel();
+  }
+  toast('已提交一笔 · 覆盖 ' + cells.size + ' 格 · Ctrl+Z 撤销');
 }
 
 function eraseAt(hexId) {
@@ -918,7 +1083,6 @@ function eraseAt(hexId) {
     }
     if ((map.terrainOverrides ?? []).some((entry) => entry.hexId === hexId)) {
       mutate(() => { map.terrainOverrides = map.terrainOverrides.filter((entry) => entry.hexId !== hexId); });
-      rebuildChunksSoft();
       return;
     }
     toast('这一格没有可擦的东西');
@@ -935,10 +1099,6 @@ function eraseAt(hexId) {
   });
 }
 
-/** 地形改了只需重刷 class，不用重建 chunk（重建会闪）。 */
-function rebuildChunksSoft() {
-  renderTerrainClasses();
-}
 
 // ---------------------------------------------------------------- 面板
 
@@ -949,7 +1109,7 @@ function syncPanel() {
   $('zonePanel').hidden = !selected || selected.kind !== 'zone';
 
   if (!selected) {
-    $('cellInfo').textContent = '点击地图格子或实体';
+    $('cellInfo').textContent = '点击格子或在索引中选择城池';
     return;
   }
 
@@ -964,14 +1124,15 @@ function syncPanel() {
   if (selected.kind === 'city') {
     const city = map.cities.find((item) => item.cityId === selected.id);
     if (!city) { selected = null; syncPanel(); return; }
-    const def = cityDef(city.cityId);
-    $('cellInfo').textContent = `城池 ${city.cityId}`;
-    $('cityInfo').innerHTML = `<b>配置</b><span>${def ? `${def.cityName} / L${def.cityLevel} / layer ${def.layer}${Number(def.available) === 0 ? '（本期不开放）' : ''}` : '不在配置表里'}</span>`
+    const def = cityDef(city);
+    $('cellInfo').textContent = `城池 ${city.cityId} · ${def?.cityName ?? '待核对编号'}`;
+    $('cityInfo').innerHTML = `<b>配置</b><span>${def ? `${def.cityName} / L${def.cityLevel} / 第 ${def.chapter} 章${Number(def.available) === 0 ? '（本期不开放）' : ''}` : '不在配置表里'}</span>`
       + `<b>锚点</b><span>${city.anchorHexId}（环 ${city.ring}）</span>`
       + `<b>占格</b><span>${city.hexIds.length} 格：${city.hexIds.join(',')}</span>`
       + `<b>范围</b><span>${city.rangeHex.length} 格</span>`
       + `<b>相邻</b><span>${city.adjacentCityIds.length ? city.adjacentCityIds.join(',') : '（未设置）'}</span>`;
     $('cityLabel').value = city.label ?? '';
+    $('cityLabel').readOnly = camps.has(city.cityId);
     return;
   }
 
@@ -1020,12 +1181,18 @@ function syncPanel() {
 
 // ---------------------------------------------------------------- 校验 / 保存 / 发布
 
-function validate(showWhenClean = true) {
-  if (suppressValidate) return true;
+function validate(showWhenClean = true, requireCatalog = true) {
   const box = $('validation');
   try {
     const { layout, warnings } = normalizeBigmapLayout(map);
-    void layout;
+    const catalog = checkLayoutCatalog(layout, new Set(camps.keys()), new Set(cfg.monsters.map(item => item.monsterId)));
+    if (catalog.issues.length) {
+      box.hidden = false;
+      box.className = 'validation error';
+      box.textContent = '发布前请修正：\n' + catalog.issues.join('\n');
+      return !requireCatalog;
+    }
+    warnings.push(...catalog.warnings);
     if (warnings.length > 0) {
       box.hidden = false;
       box.className = 'validation warn';
@@ -1061,24 +1228,39 @@ async function loadPresets() {
 
 async function doLoad(id) {
   if (!id) { toast('先选一个预设'); return; }
+  if (saving) {
+    toast('正在保存，完成后可切换预设');
+    return;
+  }
   if (dirty && !confirm('当前有未保存改动，继续加载会丢掉。继续？')) return;
+  const version = ++loadVersion;
+  const before = JSON.stringify(map);
   const response = await fetch(`/api/bigmap-presets/${encodeURIComponent(id)}`);
+  if (version !== loadVersion) return;
   if (!response.ok) { toast(`加载失败：${(await response.json()).error}`); return; }
   const data = await response.json();
+  if (version !== loadVersion) return;
+  if (before !== JSON.stringify(map)) {
+    toast('加载期间地图有新修改，已保留当前画布');
+    return;
+  }
   const preset = data.preset;
   delete preset.id;
   delete preset.warnings;
   map = ensureShape(preset);
   $('mapId').value = id;
+  $('presetSelect').value = id;
   $('background').value = map.background ?? '';
   $('spawnGap').value = String(Number($('spawnGap').value) || 2);
   poissonPoints = [];
   selected = null;
   history = [];
   future = [];
+  savedPresetId = id;
+  savedLayout = JSON.stringify(map);
   setDirty(false);
   fillPickers();
-  relayout();
+  relayout(true);
   syncPanel();
   validate(true);
   toast(`已加载 ${id}`);
@@ -1128,31 +1310,55 @@ function deleteSelected() {
 async function doSave() {
   const id = $('mapId').value.trim();
   if (!/^[A-Za-z0-9_-]+$/.test(id)) { toast('预设 ID 只允许字母/数字/下划线/连字符'); return; }
-  if (!validate(true)) { toast('校验没过，先修问题再保存'); return; }
+  if (!validate(true, false)) { toast('校验没过，先修问题再保存'); return; }
   let payload;
   try { payload = normalizeBigmapLayout(map).layout; }
   catch (error) { toast(`归一化失败：${error.message}`); return; }
 
-  const response = await fetch(`/api/bigmap-presets/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await response.json();
-  if (!response.ok) { toast(`保存失败：${data.error}`); return; }
-  map = ensureShape({ ...data.preset });
-  delete map.id;
-  delete map.warnings;
-  setDirty(false);
-  await loadPresets();
-  $('presetSelect').value = id;
-  toast(`已保存 ${id}`);
+  if (saving) return;
+  saving = true;
+  $('save').disabled = true;
+  const before = JSON.stringify(map);
+  const version = loadVersion;
+  try {
+    const response = await fetch(`/api/bigmap-presets/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      toast('保存失败：' + data.error);
+      return;
+    }
+    // 请求期间继续画图时只记住已保存的快照，绝不拿服务端旧稿覆盖新笔画。
+    if (version !== loadVersion) return;
+    savedPresetId = id;
+    savedLayout = before;
+    syncSavedState();
+    toast('已保存 ' + id + (dirty ? '，之后的修改仍未保存' : ''));
+    await loadPresets();
+    if (version === loadVersion && $('mapId').value.trim() === id) $('presetSelect').value = id;
+  } catch (error) {
+    toast('保存或刷新列表失败：' + error.message);
+  } finally {
+    saving = false;
+    $('save').disabled = false;
+  }
 }
 
 async function doPublish() {
   const id = $('mapId').value.trim();
   if (!id) { toast('先填预设 ID'); return; }
-  if (dirty) { toast('先保存再发布'); return; }
+  if (saving || dirty) {
+    toast('请先完成保存再发布');
+    return;
+  }
+  if (!validate(true)) {
+    $('validation').scrollIntoView({ block: 'nearest' });
+    toast('校验未通过，请检查右侧面板');
+    return;
+  }
   const response = await fetch(`/api/bigmap-publish/${encodeURIComponent(id)}`, { method: 'POST' });
   const data = await response.json();
   if (!response.ok) { toast(`发布失败：${data.error}`); return; }
@@ -1178,6 +1384,7 @@ function doExport() {
  */
 async function doSnapshot() {
   const clone = svg.cloneNode(true);
+  clone.querySelector('#strokePreview')?.remove();
   for (const node of clone.querySelectorAll('image')) node.remove();
   clone.setAttribute('xmlns', NS);
   clone.setAttribute('width', String(svgW));
@@ -1224,7 +1431,7 @@ function doExportCsv() {
   ];
   const lines = [header.join(',')];
   for (const city of map.cities) {
-    const def = cityDef(city.cityId);
+    const def = cityDef(city);
     lines.push([
       city.cityId,
       csvCell(def ? def.cityName : '（不在配置表）'),
@@ -1255,13 +1462,14 @@ function doImport(file) {
   const reader = new FileReader();
   reader.onload = () => {
     try {
-      const data = JSON.parse(String(reader.result));
-      suppressValidate = true;
-      map = ensureShape(data);
-      suppressValidate = false;
+      const { layout } = normalizeBigmapLayout(JSON.parse(String(reader.result)));
       commit();
+      map = ensureShape(layout);
+      selected = null;
+      poissonPoints = [];
+      $('background').value = map.background;
       fillPickers();
-      relayout();
+      relayout(true);
       syncPanel();
       validate(true);
       toast('已导入（尚未保存）');
@@ -1275,7 +1483,7 @@ function doImport(file) {
 // ---------------------------------------------------------------- 初始化
 
 function fillPickers() {
-  const usedCities = new Set(map.cities.map((item) => Number(item.cityId)));
+  const usedCities = new Set(map.cities.map(city => resolveCampId(city, camps)));
   const cityPick = $('cityPick');
   cityPick.replaceChildren();
   const candidates = cfg.cities.filter((item) => !usedCities.has(Number(item.cityId)));
@@ -1298,18 +1506,111 @@ function renderMapInfo() {
     + `<b>布局版本</b><span>${map.layoutVersion}</span>`
     + `<b>内容</b><span>城 ${map.cities.length} / 怪 ${map.monsters.length} / 基地 ${map.bases.length}</span>`
     + `<b>生成</b><span>区块 ${map.spawnZones.length} / 据点 ${map.points.length} / 障碍 ${map.blocked.length}</span>`
-    + (map.background ? `<b>背景</b><span>${map.background}</span>` : '');
+    + (map.background ? '<b>背景</b><span></span>' : '');
+  if (map.background) $('mapInfo').lastElementChild.textContent = map.background;
   const world = cfg.world;
   if (world && (Number(world.rows) !== Number(map.rows) || Number(world.cols) !== Number(map.columns))) {
-    $('mapInfo').innerHTML += `<b style="color:#fca5a5">注意</b><span style="color:#fca5a5">配置表是 ${world.rows}×${world.cols}，与布局不一致 ⇒ 运行时会拒绝加载</span>`;
+    const behavior = map.worldId === 1 ? '世界 1 使用布局尺寸' : '与布局不一致，无法加载';
+    $('mapInfo').innerHTML += `<b style="color:#fca5a5">注意</b><span>配置表 ${world.rows}×${world.cols}，${behavior}</span>`;
   }
 }
 
+function highlightCity() {
+  const active = selected?.kind === 'city' ? String(selected.id) : '';
+  for (const item of svg.querySelectorAll('#ranges .active')) item.classList.remove('active');
+  for (const item of $('cityList').querySelectorAll('[aria-current]')) item.removeAttribute('aria-current');
+  if (!active) return;
+  for (const path of svg.querySelectorAll('#ranges [data-city="' + active + '"]')) path.classList.add('active');
+  const item = $('cityList').querySelector('[data-id="' + active + '"]');
+  if (item) item.setAttribute('aria-current', 'true');
+}
+
+function renderCityList() {
+  const chapter = Number($('chapterFilter').value);
+  const cities = map.cities.filter(city => !chapter || cityDef(city)?.chapter === chapter);
+  cities.sort((a, b) => (cityDef(a)?.cityId ?? 0) - (cityDef(b)?.cityId ?? 0));
+  const items = document.createDocumentFragment();
+  const occupied = new Set();
+  const overlaps = new Set();
+  for (const city of map.cities) {
+    for (const id of city.rangeHex) {
+      if (occupied.has(id)) overlaps.add(id);
+      occupied.add(id);
+    }
+  }
+  conflicts = [...overlaps];
+  conflictIndex = 0;
+  $('conflict').hidden = conflicts.length === 0;
+  $('conflict').textContent = '定位范围重叠 · ' + conflicts.length + ' 格';
+  $('campCount').textContent = cities.length + ' / ' + camps.size + ' 城';
+  for (const city of cities) {
+    const def = cityDef(city);
+    const button = document.createElement('button');
+    button.dataset.id = String(city.cityId);
+    button.classList.toggle('invalid', !def);
+    const code = document.createElement('b');
+    code.textContent = def ? def.cityId : '?';
+    const size = document.createElement('small');
+    size.textContent = city.rangeHex.length + ' 格';
+    button.append(code, def?.cityName ?? '待核对 ' + city.cityId, size);
+    button.title = '编辑器 ID ' + city.cityId + ' · 锚点 #' + city.anchorHexId;
+    items.appendChild(button);
+  }
+  $('cityList').replaceChildren(items);
+  highlightCity();
+}
+
+function locateTarget(target) {
+  if (!target) {
+    toast('未找到目标。城池可用名称或编号，格子用 #格号 或 行,列（从 0 开始）');
+    return;
+  }
+  const city = target.kind === 'city' ? map.cities.find(item => item.cityId === target.id) : null;
+  const id = city ? city.anchorHexId : target.id;
+  const point = cellCenter(Math.floor(id / cols()), id % cols());
+  stage.scrollTo(point.x * svg.clientWidth / svgW - stage.clientWidth / 2,
+    point.y * svg.clientHeight / svgH - stage.clientHeight / 2);
+  if (city && Number($('chapterFilter').value) && cityDef(city)?.chapter !== Number($('chapterFilter').value)) {
+    $('chapterFilter').value = '';
+    renderCityList();
+  }
+  selected = target;
+  refreshViewport();
+  renderSelection();
+  syncPanel();
+  const owners = map.cities.filter(item => item.rangeHex.includes(id)).map(item => item.label);
+  toast('格 #' + id + (owners.length ? ' · 势力 ' + owners.join('、') : ''));
+  const row = $('cityList').querySelector('[aria-current]');
+  if (row) $('cityList').scrollTop = row.offsetTop - ($('cityList').clientHeight - row.offsetHeight) / 2;
+}
+
+function bindAtlas() {
+  $('chapterFilter').addEventListener('change', renderCityList);
+  $('cityList').addEventListener('click', event => {
+    const row = event.target.closest('button');
+    if (row) locateTarget({ kind: 'city', id: Number(row.dataset.id) });
+  });
+  $('locate').addEventListener('submit', event => {
+    event.preventDefault();
+    locateTarget(findMapTarget($('searchMap').value, map, camps));
+    $('searchMap').blur();
+  });
+  $('conflict').addEventListener('click', () => {
+    if (!conflicts.length) return;
+    locateTarget({ kind: 'hex', id: conflicts[conflictIndex] });
+    conflictIndex = (conflictIndex + 1) % conflicts.length;
+  });
+}
+
 function bindEvents() {
+  bindAtlas();
   const tools = $('tools');
   for (const button of tools.querySelectorAll('button')) {
     button.addEventListener('click', () => {
+      cancelStroke();
       tool = button.dataset.mode;
+      $('strokeOptions').hidden = !usesBrush();
+      svg.classList.toggle('painting', usesBrush());
       for (const other of tools.querySelectorAll('button')) other.classList.toggle('active', other === button);
       $('toolStatus').textContent = `当前：${button.textContent}`;
     });
@@ -1318,16 +1619,28 @@ function bindEvents() {
   // 右键：没移动 = 擦除（对齐领地），移动了 = 平移画布（100×100 靠滚动条太难受）。
   // 用 pointerdown/up 的位移判定，而不是 click —— click 拿不到「拖了多远」。
   let rightDrag = null;
+  svg.addEventListener('pointerdown', startStroke);
+  svg.addEventListener('pointerup', finishStroke);
+  svg.addEventListener('pointercancel', cancelStroke);
+  svg.addEventListener('lostpointercapture', cancelStroke);
+  window.addEventListener('blur', cancelStroke);
+  svg.addEventListener('pointerleave', () => {
+    if (!stroke) cancelStroke();
+    $('pointerInfo').textContent = '滚轮缩放 · 右拖平移 · 右击擦除';
+  });
   svg.addEventListener('contextmenu', (event) => event.preventDefault());
   svg.addEventListener('pointerdown', (event) => {
-    if (event.button !== 2) return;
+    if (event.button !== 2 || stroke) return;
     event.preventDefault();
     rightDrag = { x: event.clientX, y: event.clientY, left: stage.scrollLeft, top: stage.scrollTop, moved: false };
     // 合成事件（探针/自动化）没有 active pointer，capture 会抛 NotFoundError；真实鼠标不受影响。
     try { svg.setPointerCapture?.(event.pointerId); } catch { /* 忽略 */ }
   });
   svg.addEventListener('pointermove', (event) => {
-    if (!rightDrag) return;
+    if (!rightDrag) {
+      updatePointer(event);
+      return;
+    }
     const dx = event.clientX - rightDrag.x;
     const dy = event.clientY - rightDrag.y;
     if (!rightDrag.moved && Math.hypot(dx, dy) < 4) return;
@@ -1346,6 +1659,7 @@ function bindEvents() {
     if (hexId >= 0) eraseAt(hexId);
   });
   svg.addEventListener('click', (event) => {
+    if (usesBrush()) return;
     const entity = event.target.closest('.ent');
     if (entity) {
       selected = { kind: entity.dataset.kind, id: entity.dataset.kind === 'base' ? entity.dataset.id : Number(entity.dataset.id) };
@@ -1360,14 +1674,34 @@ function bindEvents() {
     onCellClick(hexId);
   });
 
-  stage.addEventListener('scroll', () => ensureChunks());
-  window.addEventListener('resize', () => ensureChunks());
-
-  bindZoomSlider($('zoom'), (percent) => {
-    zoom = percent;
-    applyZoom();
-    ensureChunks();
+  svg.addEventListener('pointercancel', () => {
+    rightDrag = null;
   });
+  stage.addEventListener('scroll', refreshViewport);
+  // 收放面板时保留视口中心对应的地图位置。
+  let previousWidth = stage.clientWidth;
+  let previousHeight = stage.clientHeight;
+  new ResizeObserver(() => {
+    const width = stage.clientWidth;
+    const height = stage.clientHeight;
+    stage.scrollBy((previousWidth - width) / 2, (previousHeight - height) / 2);
+    previousWidth = width;
+    previousHeight = height;
+    refreshViewport();
+  }).observe(stage);
+  $('centerMap').addEventListener('click', centerMap);
+  overview.addEventListener('pointerdown', navigateOverview);
+  overview.addEventListener('pointermove', navigateOverview);
+  overview.addEventListener('keydown', handleOverviewKey);
+  stage.addEventListener('wheel', (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || !event.deltaY) return;
+    event.preventDefault();
+    if (rightDrag || stroke) return;
+    cancelStroke();
+    const rect = stage.getBoundingClientRect();
+    zoomTo(zoom * (event.deltaY < 0 ? 1.15 : 1 / 1.15), event.clientX - rect.left, event.clientY - rect.top);
+  }, { passive: false });
+  bindZoomSlider($('zoom'), zoomTo);
 
   for (const id of ['showGrid', 'showRing']) {
     $(id).addEventListener('change', () => relayout());
@@ -1376,9 +1710,13 @@ function bindEvents() {
     $(id).addEventListener('change', () => render());
   }
 
+  $('mapId').addEventListener('input', syncSavedState);
   $('load').addEventListener('click', () => doLoad($('presetSelect').value));
   $('save').addEventListener('click', () => doSave());
-  $('validate').addEventListener('click', () => validate(true));
+  $('validate').addEventListener('click', () => {
+    validate(true);
+    $('validation').scrollIntoView({ block: 'nearest' });
+  });
   $('validateRight').addEventListener('click', () => validate(true));
   $('publish').addEventListener('click', () => doPublish());
   $('export').addEventListener('click', () => doExport());
@@ -1392,7 +1730,13 @@ function bindEvents() {
   $('cityLabel').addEventListener('change', () => {
     if (!selected || selected.kind !== 'city') return;
     const city = map.cities.find((item) => item.cityId === selected.id);
-    if (city) { commit(); city.label = $('cityLabel').value; render(); }
+    if (!city || city.label === $('cityLabel').value.trim()) return;
+    commit();
+    city.label = $('cityLabel').value.trim();
+    fillPickers();
+    render();
+    syncPanel();
+    validate(true);
   });
 
   $('applyRange').addEventListener('click', () => {
@@ -1528,8 +1872,29 @@ function bindEvents() {
   window.addEventListener('keydown', (event) => {
     const key = event.key.toLowerCase();
     const ctrl = event.ctrlKey || event.metaKey;
+    if (stroke) {
+      if (event.key === 'Escape') {
+        cancelStroke();
+        toast('已取消当前笔画');
+      }
+      if (ctrl) event.preventDefault();
+      return;
+    }
+    if (ctrl && key === 'f') {
+      event.preventDefault();
+      $('searchMap').focus();
+      $('searchMap').select();
+      return;
+    }
+    if (event.isComposing) return;
+    if (ctrl && key !== 's' && event.target.closest('input,textarea,[contenteditable]')) return;
     // Ctrl 组合与领地编辑器保持一致（同一套肌肉记忆，切编辑器不用重新学）
-    if (ctrl && key === 's') { event.preventDefault(); doSave(); return; }
+    if (ctrl && key === 's') {
+      event.preventDefault();
+      if (event.target === $('cityLabel')) event.target.blur();
+      doSave();
+      return;
+    }
     if (ctrl && key === 'z' && !event.shiftKey) { event.preventDefault(); undo(); return; }
     if (ctrl && (key === 'y' || (key === 'z' && event.shiftKey))) { event.preventDefault(); redo(); return; }
     // 输入框里按 Esc / Delete / 数字不该动编辑器
@@ -1548,10 +1913,22 @@ function bindEvents() {
 async function init() {
   const response = await fetch('/api/bigmap-config');
   const data = await response.json();
-  cfg = { world: data.world, cities: data.cities ?? [], monsters: data.monsters ?? [] };
+  cfg = {
+    world: data.world,
+    cities: data.cities ?? [],
+    monsters: (data.monsters ?? []).map(monster => ({
+      ...monster,
+      occupyHex: Number(monster.monsterSize ?? monster.occupyHex ?? 1),
+    })),
+  };
+  for (const city of cfg.cities) camps.set(city.cityId, city);
+  for (const chapter of new Set(cfg.cities.map(city => city.chapter))) {
+    $('chapterFilter').appendChild(new Option('第 ' + chapter + ' 章', String(chapter)));
+  }
   await loadPresets();
 
-  const first = $('presetSelect').options[1]?.value ?? '';
+  const first = [...$('presetSelect').options].find(option => option.value === 'bigMap')?.value
+    ?? $('presetSelect').options[1]?.value ?? '';
   if (first) {
     await doLoad(first);
   } else {
@@ -1578,14 +1955,12 @@ async function init() {
       background: '',
     });
     $('background').value = '';
+    setDirty(false);
     fillPickers();
-    relayout();
+    relayout(true);
     validate(false);
   }
-  renderMapInfo();
   bindEvents();
-  // 加载会先于 bindEvents 触发，补一次信息面板刷新。
-  const refresh = setInterval(() => { if (map) { renderMapInfo(); clearInterval(refresh); } }, 100);
 }
 
 init().catch((error) => {

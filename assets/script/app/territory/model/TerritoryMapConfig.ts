@@ -15,6 +15,18 @@ export const TERRITORY_MAP_VERSION = 1 as const;
 export const TERRITORY_SILVER_CHEST_REWARD_ID = 1023;
 
 /**
+ * 固定资源宝箱默认图（`territory_fixed_resource_v1`，紫箱）的体量倍率。
+ *
+ * 2026-12-15 用户：「紫色宝箱按照红色宝箱大小调整」。
+ * 红/橙箱 `coinBox`（`69020`）贴图 `rect` 宽 144 里含 33px 半透明外发光，实心箱体仅 111px 宽；
+ * 按 `rect` 归一到 84 后实心箱体只有 `84 × 111/144 ≈ 64.75`。紫箱 `territory_fixed_resource_v1`
+ * 无透明留白（130×115 即实心本体），按 1 归一实心 84 宽 ⇒ 画面上比红箱大 ~30%。
+ * 取 `111 / 144 ≈ 0.77` 让紫箱实心宽对齐红箱（同时 `build.json` 的 `69005` 也是这一档）。
+ * 空 `buildingId` 回退 `art.fixedResource` 的格由 `buildScaleOf` 补同一倍率（见 §233）。
+ */
+export const TERRITORY_FIXED_CHEST_ART_SCALE = 0.77;
+
+/**
  * 站点类型枚举；业务判定与类型标注统一使用本枚举，不再散落字面量。
  */
 export enum TERRITORY_SITE_TYPE {
@@ -44,6 +56,42 @@ export function isTerritoryBattleSite(site: Pick<TerritorySite, 'type'>): boolea
 export function isTerritoryChestSite(site: Pick<TerritorySite, 'type'>): boolean {
     return site.type === TERRITORY_SITE_TYPE.FixedResource
         || site.type === TERRITORY_SITE_TYPE.PatrolChest;
+}
+
+/**
+ * 「只展示模型」的装饰建筑 id：**以 `3` 开头**（`3001` / `3002` …）。
+ *
+ * 用户口径（2026-12-14 第 198 批）：
+ * > 「放置了角色模型的地块（3001 和 3002）不显示宝箱 icon，统一处理 —— 以后建筑 id 填写
+ * >  3 开头（特殊处理一下）这一类的装饰，要展示模型的，就不显示宝箱 icon 了。」
+ *
+ * 🔴 为什么按前缀而不是白名单：这是**留给策划的号段** —— 以后每加一格装饰就填一个新 id，
+ * 白名单等于每加一格都要改一次代码。现有建筑图的 id 段是 `690xx`（`build.json` 全 25 行），
+ * 与 `3xxx` 完全不重叠，前缀判定不会误伤。
+ *
+ * 🔴 只决定**表现层画不画宝箱小图标**：交互 / 扣费 / 领奖链路完全照旧 ——
+ * 这些格仍然是 `fixedResource` 宝箱据点，照样花银币解锁、照样发卡牌碎片。
+ */
+export function isTerritoryModelBuildingId(buildingId: string | null | undefined): boolean {
+    if (typeof buildingId !== 'string') return false;
+    return buildingId.trim().startsWith('3');
+}
+
+/**
+ * 固定资源点的奖励组 id 是否属于「**站模型**宝箱」号段（**以 `3` 开头**）。
+ *
+ * 用户口径（2026-12-15 第 232 批）：
+ * > 「格子 id 332 和 249 的固定宝箱奖励特殊处理下，当奖励类型的 id 是 3 开头时，
+ * >  不展示宝箱（避免模型和宝箱重叠），点击直接播放奖励。」
+ *
+ * 第 1 章 332 / 249 配的是 `rewardId = 3001 / 3002`（`levelMapGrideReward.json` 里的
+ * 水手菇 / 分裂菇碎片奖励组）；其它章的 `rewardId` 是 `1018` / `1023` 等四位数，不在此号段。
+ * 命中 ⇒ 表现层不再画固定资源宝箱（解锁态大箱、可激活小箱都不画），点击一次完成
+ * 解锁 + 通关并直接播奖励（模型本来就在格上，不需要「先解锁看一眼箱子」这一拍）。
+ */
+export function isTerritoryModelRewardId(rewardId: number | null | undefined): boolean {
+    if (typeof rewardId !== 'number' || !Number.isFinite(rewardId)) return false;
+    return String(rewardId).startsWith('3');
 }
 
 /** 全量类型数组（配表解析校验用，顺序与常量表一致）。 */

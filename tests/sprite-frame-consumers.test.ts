@@ -8,18 +8,21 @@ import * as HeadArtModel from '../assets/script/app/HeadArtModel';
 import * as TableNames from '../assets/script/core/config/TableNames';
 import * as ItemDetailArt from '../assets/script/app/itemdetail/ItemDetailArt';
 import * as RoleArt from '../assets/script/app/role/RoleArt';
+import * as RoleTypes from '../assets/script/app/role/RoleTypes';
+import * as RedDotState from '../assets/script/app/common/RedDotState';
 import { qualityFrameSuffixOf } from '../assets/script/app/itemdetail/ItemDetailTable';
 import { resIconRoot } from '../assets/script/app/common/ResTypes';
-import { loadSpriteFrameCache, TestSpriteFrame } from './helpers/sprite-frame-cache';
+import { loadSpriteFrameCacheWithSession, TestSpriteFrame } from './helpers/sprite-frame-cache';
 
 function fixture<T>(file: string, extras: Record<string, unknown> = {}) {
     const paths: string[] = [];
     const frames: TestSpriteFrame[] = [];
-    const shared = loadSpriteFrameCache((path: string, _type: unknown, done: (error: null, frame: TestSpriteFrame) => void) => {
+    const session = loadSpriteFrameCacheWithSession((path: string, _type: unknown, done: (error: null, frame: TestSpriteFrame) => void) => {
         paths.push(path);
         const frame = new TestSpriteFrame(); frames.push(frame);
         done(null, frame);
     });
+    const shared = session.api;
     const exports = {};
     const dependencies: Record<string, unknown> = {
         '../ArtPaths': ArtPaths, './ArtPaths': ArtPaths,
@@ -27,7 +30,7 @@ function fixture<T>(file: string, extras: Record<string, unknown> = {}) {
         '../HeadArt': { HeadArt: {} }, './HeadArtModel': HeadArtModel,
         '../framework/ref/RefUtil': {}, './ItemDetailArt': ItemDetailArt,
         './ItemDetailTable': { qualityFrameSuffixOf },
-        './RoleArt': RoleArt, '../itemdetail/ItemDetailTable': { qualityFrameSuffixOf },
+        './RoleArt': RoleArt, './RoleTypes': RoleTypes, './RedDotState': RedDotState, '../itemdetail/ItemDetailTable': { qualityFrameSuffixOf },
         '../common/ResTypes': { resIconRoot },
         '../core/config/TableNames': TableNames,
         ...extras,
@@ -38,28 +41,30 @@ function fixture<T>(file: string, extras: Record<string, unknown> = {}) {
         if (name in dependencies) return dependencies[name];
         throw new Error(`Unexpected dependency: ${name}`);
     } });
-    return { api: exports as T, paths, frames };
+    return { api: exports as T, paths, frames, disposeSession: session.disposeSession };
 }
 
 test('卡牌按名与直接路径入口共享图，退出登录释放引用', async () => {
-    const { api, paths, frames } = fixture<typeof import('../assets/script/app/card/CardLineupIcons')>('card/CardLineupIcons');
+    const { api, paths, frames, disposeSession } = fixture<typeof import('../assets/script/app/card/CardLineupIcons')>('card/CardLineupIcons');
     const first = await api.loadArt('icon', 'icons/card');
     assert.equal(await api.loadIconByArtPath('icons/card/icon/spriteFrame'), first);
     assert.deepEqual(paths, ['icons/card/icon/spriteFrame']);
     api.releaseArtCache();
+    disposeSession();
     assert.equal(frames[0].refs, 0);
 });
 
 test('商城保留资源路径与释放入口', async () => {
-    const { api, paths, frames } = fixture<typeof import('../assets/script/app/store/StoreArt')>('store/StoreArt');
+    const { api, paths, frames, disposeSession } = fixture<typeof import('../assets/script/app/store/StoreArt')>('store/StoreArt');
     await Promise.all([api.loadStoreIcon('icons/item/a'), api.loadStoreIcon('icons/item/a')]);
     assert.deepEqual(paths, ['icons/item/a/spriteFrame']);
     api.releaseStoreArt();
+    disposeSession();
     assert.equal(frames[0].refs, 0);
 });
 
 test('物品的 image 相对路径与完整图标路径不混用，peek 和 reset 保持可用', async () => {
-    const { api, paths, frames } = fixture<typeof import('../assets/script/app/itemdetail/ItemDetailArtLoader')>('itemdetail/ItemDetailArtLoader');
+    const { api, paths, frames, disposeSession } = fixture<typeof import('../assets/script/app/itemdetail/ItemDetailArtLoader')>('itemdetail/ItemDetailArtLoader');
     const key = Object.keys(ItemDetailArt.ID_ART_NAMES)[0];
     const rel = ItemDetailArt.ID_ART_NAMES[key];
     const first = await api.loadIdArt(key);
@@ -69,11 +74,12 @@ test('物品的 image 相对路径与完整图标路径不混用，peek 和 rese
     assert.deepEqual(paths, [`image/${rel}/spriteFrame`, 'icons/item/a/spriteFrame']);
     api.resetIdArtCacheForTest();
     assert.equal(api.peekIdArt(key), null);
+    disposeSession();
     assert.ok(frames.every((frame) => frame.refs === 0));
 });
 
 test('角色键经原路径解析，背包按类型分目录；reset 同时释放两类图', async () => {
-    const { api, paths, frames } = fixture<typeof import('../assets/script/app/role/RoleArtLoader')>('role/RoleArtLoader', {
+    const { api, paths, frames, disposeSession } = fixture<typeof import('../assets/script/app/role/RoleArtLoader')>('role/RoleArtLoader', {
         '../itemdetail/ItemDetailArtLoader': {},
     });
     const key = 'listRow';
@@ -85,23 +91,41 @@ test('角色键经原路径解析，背包按类型分目录；reset 同时释�
     assert.deepEqual(paths, [`${RoleArt.roleArtRelPath(key)}/spriteFrame`, 'icons/gem/a/spriteFrame', 'icons/equip/a/spriteFrame']);
     api.resetRoleArtCacheForTest();
     assert.equal(api.peekRoleArt(key), null);
+    disposeSession();
     assert.ok(frames.every((frame) => frame.refs === 0));
 });
 
 test('头像按原目录并发去重，reset 释放图片', async () => {
-    const { api, paths, frames } = fixture<typeof import('../assets/script/app/HeadArt')>('HeadArt');
+    const { api, paths, frames, disposeSession } = fixture<typeof import('../assets/script/app/HeadArt')>('HeadArt');
     const [first, same] = await Promise.all([api.HeadArt.loadHeadSprite('a'), api.HeadArt.loadHeadSprite('a')]);
     assert.equal(first, same);
     assert.deepEqual(paths, [`${ArtPaths.HEAD_ART_ROOT}/a/spriteFrame`]);
     api.HeadArt.resetCacheForTest();
+    disposeSession();
     assert.equal(frames[0].refs, 0);
 });
 
+test('头像表数据缺失不永久缓存空解析器，后续调用可重试', async () => {
+    let calls = 0;
+    const { api } = fixture<typeof import('../assets/script/app/HeadArt')>('HeadArt', {
+        '../framework/ref/RefUtil': {
+            RefUtil: { instance: { getRefAllAsync: async () => { calls++; return undefined; } } },
+        },
+    });
+    await api.HeadArt.loadHeadArtResolver();
+    const afterFirst = calls;
+    assert.ok(afterFirst > 0);
+    await api.HeadArt.loadHeadArtResolver();
+    assert.ok(calls > afterFirst, '缺失表数据后必须允许重新读表');
+    api.HeadArt.releaseSessionArt();
+});
+
 test('红点加载保留美术表并在退出时释放', async () => {
-    const { api, paths, frames } = fixture<typeof import('../assets/script/app/common/RedDotArt')>('common/RedDotArt');
+    const { api, paths, frames, disposeSession } = fixture<typeof import('../assets/script/app/common/RedDotArt')>('common/RedDotArt');
     await api.preloadRedDotFrames();
     assert.deepEqual(paths, Array.from(api.RED_DOT_ART_KEYS, (key) => api.redDotArtPath(key)));
     api.releaseRedDotFrames();
+    disposeSession();
     assert.ok(frames.every((frame) => frame.refs === 0));
 });
 
@@ -113,7 +137,7 @@ test('资源栏默认目录仍走货币映射，同时支持显式根目录', as
 });
 
 test('公共奖励格美术缓存并发去重，退出登录统一释放引用', async () => {
-    const { api, paths, frames } = fixture<typeof import('../assets/script/app/common/RewardItemArt')>('common/RewardItemArt', {
+    const { api, paths, frames, disposeSession } = fixture<typeof import('../assets/script/app/common/RewardItemArt')>('common/RewardItemArt', {
         '../../core/config/TableNames': TableNames,
         '../../framework/ref/RefUtil': { RefUtil: { instance: { getRefAllAsync: async () => [] } } },
         '../itemdetail/ItemDetailArtLoader': { itemQualityFrameRelPath: () => 'image/common/cu_quality_01' },
@@ -128,5 +152,6 @@ test('公共奖励格美术缓存并发去重，退出登录统一释放引用',
     assert.equal(first, same);
     assert.deepEqual(paths, ['image/common/cu_quality_01/spriteFrame']);
     api.releaseRewardItemArt();
+    disposeSession();
     assert.ok(frames.every((frame) => frame.refs === 0));
 });

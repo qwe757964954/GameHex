@@ -85,14 +85,6 @@ export interface ICardSkillCost {
     readonly owned: number;
     readonly frame: SpriteFrame | null;
 }
-
-/** 技能升级请求的结果（不含 `idle`）。 */
-export type CardSkillUpgradePhase =
-    | CardSkillPhase.Ready
-    | CardSkillPhase.Submitting
-    | CardSkillPhase.Offline
-    | CardSkillPhase.Failed;
-
 export interface CardUpgradePresentation {
     readonly data: ICardUpgradeOpenData;
     readonly cardId: string;

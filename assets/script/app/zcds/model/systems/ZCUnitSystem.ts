@@ -24,47 +24,48 @@ export interface IZCUnitTargeting {
     acquireCaptainTarget?(unit: ZCUnitState, radius: number, allowHatred: boolean): void;
     refreshPriorityTarget?(unit: ZCUnitState): boolean;
     current(unit: ZCUnitState, out?: ZCCombatTarget): ZCCombatTarget | null;
-    isInAttackRange(unit: ZCUnitState): boolean;
-    isOutOfAttackRange(unit: ZCUnitState): boolean;
-    /** 普攻射程内是否已有可打目标；缺省视为不设闸门。*/
+
+    isInAttackRange(unit: ZCUnitState, target?: ZCCombatTarget): boolean;
+    isOutOfAttackRange(unit: ZCUnitState, target?: ZCCombatTarget): boolean;
+
     hasTargetInAttackRange?(unit: ZCUnitState): boolean;
-    /** 当前普攻射程，给技能搜索半径封顶用；缺省不封顶。*/
+
     attackReachOf?(unit: ZCUnitState): number;
     findStepToward(unit: ZCUnitState): number | null;
-    /** 丢弃该单位缓存的下一步（「无进展」兜底用来强制重算寻路）；缺省时只清 `targetHexId`。*/
+
     invalidateStep?(unitId: number): void;
     face(unit: ZCUnitState): void;
     reportTargetChange?(unit: ZCUnitState): void;
-    /** 本帧冲刺倍率（`>= 1`）；缺省按 1 处理，等价于没配冲刺。*/
+
     chargeSpeedScale?(unit: ZCUnitState): number;
-    /** 冲刺路径上第一个撞到的敌人；缺省时冲刺只会跑到终点、不发生碰撞。*/
+
     dashFirstHit?(unit: ZCUnitState, fromX: number, fromY: number, toX: number, toY: number): IZCDashHit | null;
-    /** 检测近身是否有敌方单位正在攻击我方建筑/城墙。*/
+
     findNearbyStructureBreaker?(unit: ZCUnitState, maxDistance?: number): ZCUnitState | null;
 }
 
 export interface IZCUnitMovement {
-    /** speedScale 为冲刺移速倍率，缺省 1。*/
+
     advanceTowardUnit(unit: ZCUnitState, target: ZCUnitState, dt: number, speedScale?: number): void;
-    /** 朝指定点直线移动一步（不寻路），缺省时召唤物不追击。*/
+
     advanceTowardPoint?(unit: ZCUnitState, x: number, y: number, dt: number, speedScale?: number): void;
     advanceUnitMovement(unit: ZCUnitState, dt: number, speedScale?: number): void;
     startMarch(unit: ZCUnitState): void;
     advanceMarch(unit: ZCUnitState, dt: number): void;
-    /** 本帧实际移速（含卡组加成与冰冻减速）：「无进展」判据按它算理论行程；缺省时不做该判定。*/
+
     speedOf?(unit: ZCUnitState, speedScale?: number): number;
-    /** 预测冲刺一步的落点（不修改状态），缺省时禁用冲刺追击。*/
+
     dashStep?(unit: ZCUnitState, dt: number, speedScale: number): IZCDashStep;
-    /** 把单位摆到连续坐标（冲刺落位）。可选：与 `dashStep` 成对出现。*/
+
     placeAt?(unit: ZCUnitState, x: number, y: number, keepFacing?: boolean): void;
 }
 
 export interface IZCUnitContext extends Pick<IZCModelServices, 'effectiveDefinition' | 'random'> {
     now(): number;
     readonly rules?: Readonly<ZCRuntimeRules>;
-    /** 当前硬控（无则 null）；受控单位由状态机闸门冻结一切行动。*/
+
     controlOf(unit: ZCUnitState): { kind: ZCControlKind; defId: string } | null;
-    /** 软控：禁普攻，移动与技能照常；缺省不禁。*/
+
     attackBlockedOf?(unit: ZCUnitState): boolean;
     readonly unitById: ReadonlyMap<number, ZCUnitState>;
     readonly targeting: IZCUnitTargeting;
@@ -77,20 +78,19 @@ export interface IZCUnitContext extends Pick<IZCModelServices, 'effectiveDefinit
 const BORN_SECONDS = 0.2;
 const SOLDIER_WAIT_MIN = 0.15;
 const SOLDIER_WAIT_RANDOM = 0.15;
-/** 冲刺超时的兜底余量：正常按「到点 / 撞到」收场，这里只防终点不可达。*/
+
 const DASH_TIMEOUT_MARGIN = 2;
 const DASH_MIN_SECONDS = 0.15;
 const CHASE_MAX_SECONDS = 5;
 const CHASE_MAX_DISTANCE = 3 * HEX_GRID_LOGICAL_ROW_STEP;
-/** 「无进展」窗口长度（秒）与最低净位移（半格，世界 px）：位移跟不上理论行程就算原地打转。*/
+
 const MOVE_STALL_SECONDS = 1;
 const MOVE_STALL_MIN_DISTANCE = HEX_GRID_LOGICAL_ROW_STEP / 2;
-/** 窗口内净位移不足理论行程的这个比例即视为没进展 —— 减速/冰冻单位按它自己当前移速算，不会被误判。*/
+
 const MOVE_STALL_PROGRESS_RATIO = 0.5;
-/** 结构目标判「走不通」后的冷静期（秒），过期允许再试（墙被拆了就该重新盯上）。*/
+
 const UNREACHABLE_HEX_SECONDS = 3;
 
-/** 单位战斗状态机；由编排层提供索敌、命中和移动操作。*/
 export class ZCUnitSystem {
     static update(units: readonly ZCUnitState[], dt: number, context: IZCUnitContext): void {
         for (const unit of units) {
@@ -105,10 +105,11 @@ export class ZCUnitSystem {
     }
 
     private static startAttack(unit: ZCUnitState, context: IZCUnitContext): void {
-        // 软控只禁普攻、不冻移动；直接返回，解控后下一帧到点就能补拳。
+
         if (context.attackBlockedOf?.(unit)) return;
-        // 出手前重新确认目标与射程，避免在等待期间攻击已经移动的单位。
-        if (!context.targeting.current(unit) || !context.targeting.isInAttackRange(unit)) {
+
+        const target = context.targeting.current(unit);
+        if (!target || !context.targeting.isInAttackRange(unit, target)) {
             ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
             return;
         }
@@ -124,10 +125,6 @@ export class ZCUnitSystem {
         unit.dashY = undefined;
     }
 
-    /**
-     * 起冲：把目标当时的坐标拍成快照，之后直线跑过去。
-     * 冷却不在这里扣，从撞上/冲空那一刻才开始计时（冲刺整段就是这一拳的动作）。
-    */
     private static startDash(unit: ZCUnitState, target: ZCCombatTarget, speedScale: number, context: IZCUnitContext): void {
         const definition = context.effectiveDefinition(unit);
         unit.dashX = target.x;
@@ -135,15 +132,12 @@ export class ZCUnitSystem {
         const span = Number.isFinite(unit.freeX) && Number.isFinite(unit.freeY)
             ? Math.hypot(target.x - unit.freeX, target.y - unit.freeY)
             : 0;
-        //  超时只是兜底（终点被挡 / 坐标异常时别让冲刺永远挂着），正常靠「到点」结束。
+
         unit.dashUntil = context.now() + Math.max(DASH_MIN_SECONDS,
             span / Math.max(1e-6, definition.moveSpeed * speedScale) * DASH_TIMEOUT_MARGIN);
         unit.charging = true;
     }
 
-    /**
-     * 执行单帧冲刺：直线推进并检测路径首个碰撞，命中则结算普攻，抵达终点未命中则直接结束。
-    */
     private static updateDash(unit: ZCUnitState, dt: number, context: IZCUnitContext): void {
         const movement = context.movement;
         if (!movement.dashStep || !movement.placeAt) {
@@ -154,14 +148,14 @@ export class ZCUnitSystem {
         const step = movement.dashStep(unit, dt, speedScale);
         const hit = context.targeting.dashFirstHit?.(unit, step.fromX, step.fromY, step.x, step.y) ?? null;
         if (hit) {
-            //  停在接触点再结算：让「撞上」「伤害数字」「气浪」落在同一个地方，而不是穿过去才掉血。
+
             movement.placeAt(unit, hit.x, hit.y);
             if (hit.kind === ZCDashHit.Unit) {
                 unit.targetUnitId = hit.id;
                 unit.targetWallHexId = null;
                 unit.targetBuildingHexId = null;
             } else {
-                //  撞的是城墙 / 建筑：目标就是那个地块，`sendAttack` 会根据 kind 走 `damageWall / damageBuilding`。
+
                 unit.targetUnitId = null;
                 unit.targetWallHexId = hit.kind === ZCDashHit.Wall ? hit.id : null;
                 unit.targetBuildingHexId = hit.kind === ZCDashHit.Building ? hit.id : null;
@@ -173,33 +167,25 @@ export class ZCUnitSystem {
         }
         movement.placeAt(unit, step.x, step.y);
         if (step.landed) {
-            // 冲刺未命中任何目标仍正常进入普攻冷却。
+
             this.endDash(unit);
             this.startDashCooldown(unit, context);
             return;
         }
-        //  表现层靠 `charging` 把移动动作换成循环的攻击动作（设计案「开始冲刺时播放循环的攻击动作」）。
+
         unit.charging = true;
     }
 
-    /**
-     * 冲刺收场后进冷却：原地待机，不索敌、不挪窝。
-     * `nextAttackAt` 管再出手时机，`dashRecoverUntil` 管这 0.7s 站住别动。
-    */
     private static startDashCooldown(unit: ZCUnitState, context: IZCUnitContext): void {
         unit.nextAttackAt = context.now() + context.effectiveDefinition(unit).attackInterval;
         unit.dashRecoverUntil = unit.nextAttackAt;
-        //  冷却期间是待机姿势，不是出拳姿势 —— `charging` 已经被推进逻辑清过一遍，
-        //  这里再显式落一次，免得末帧的 `charging = true` 把待机动作盖出去。
+
         unit.charging = false;
         ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
     }
 
-    /**
-     * 在 waitAttack、idle、move 状态先于统一判定是否满足冲刺条件（有目标、距离内、冷却就绪且具备冲刺能力）。
-    */
     private static tryStartDash(unit: ZCUnitState, dt: number, context: IZCUnitContext): boolean {
-        // 冲刺属于普攻序列，受禁攻控制期间禁止起冲。
+
         if (context.attackBlockedOf?.(unit)) return false;
         if (unit.battleState === ZCUnitBattleState.Attack || unit.battleState === ZCUnitBattleState.Born
             || unit.battleState === ZCUnitBattleState.MoveForward || unit.battleState === ZCUnitBattleState.Dead) return false;
@@ -243,7 +229,7 @@ export class ZCUnitSystem {
             delete unit.captainPatrolY;
             delete unit.captainPatrolWaitUntil;
         }
-        if (context.targeting.isInAttackRange(unit)) {
+        if (context.targeting.isInAttackRange(unit, target)) {
             context.targeting.face(unit);
             if (unit.battleState !== ZCUnitBattleState.Idle) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
             if (context.now() >= unit.nextAttackAt) this.startAttack(unit, context);
@@ -253,14 +239,6 @@ export class ZCUnitSystem {
         if (unit.battleState !== ZCUnitBattleState.Move) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Move);
     }
 
-    /**
-     * Move 状态的「无进展」兜底。
-     * 一个窗口（1 秒）里净位移既不到半格、也不足自己理论行程的一半 ⇒ 认定原地打转 / 被挡空转：
-     * 第一个窗口先丢缓存重算一步（可能是目标格刚挪过、BFS 给了个立刻回头的第一步）；
-     * 连续第二个窗口还没进展才动真格 —— 单位目标进脱战名单、结构目标进「暂时放弃」，
-     * 然后交回 Target 态重新索敌。这样任何「走也走不动、打也打不着」的死循环都最多耗 2 秒。
-     * 返回 true 表示本帧已经换过目标，调用方不要再挪窝。
-     */
     private static tickMoveStall(unit: ZCUnitState, context: IZCUnitContext): boolean {
         const now = context.now();
         const stall = unit.moveStall;
@@ -271,7 +249,7 @@ export class ZCUnitSystem {
         const elapsed = now - stall.since;
         if (elapsed < MOVE_STALL_SECONDS) return false;
         const speed = context.movement.speedOf?.(unit) ?? context.effectiveDefinition(unit).moveSpeed;
-        // 算不出移速（停机 / 缺配置）就不判：宁可不兜底，也不要把正常爬行当成卡死。
+
         if (!Number.isFinite(speed) || speed <= 0) {
             unit.moveStall = { x: unit.freeX, y: unit.freeY, since: now, retries: 0 };
             return false;
@@ -307,11 +285,6 @@ export class ZCUnitSystem {
         return true;
     }
 
-    /**
-     * 结构目标（城墙 / 建筑 / 野怪格）寻路返回 null：它这一段确实走不过去（被自己的墙或建筑围死）。
-     * 记进「暂时放弃」名单再回 Target —— 否则 Idle 判「还在射程外」→ Move → 又 null，
-     * 每帧空转一次全图 BFS，人却钉在原地。
-     */
     private static giveUpStructure(unit: ZCUnitState, hexId: number, context: IZCUnitContext): void {
         unit.unreachableHex = { id: hexId, until: context.now() + UNREACHABLE_HEX_SECONDS };
         unit.targetUnitId = null;
@@ -323,12 +296,12 @@ export class ZCUnitSystem {
 
     private static updateUnit(unit: ZCUnitState, dt: number, context: IZCUnitContext): void {
         if (unit.battleState === ZCUnitBattleState.Dead || unit.hp <= 0) {
-            this.endDash(unit);   // 冲刺中被打死：别把 dead 状态的终点快照留在快照里
+            this.endDash(unit);
             return;
         }
-        // 冲刺标记每帧先清：它是本帧派生量，残留会让表现层停在出拳姿势。
+
         unit.charging = false;
-        // 仇恨惰性 GC：过期或目标已死/失效时主动置空，避免陈旧或僵尸 ID 残留
+
         if (unit.hatredUnitId !== null) {
             if (context.now() > unit.hatredUntil) {
                 unit.hatredUnitId = null;
@@ -341,7 +314,7 @@ export class ZCUnitSystem {
                 }
             }
         }
-        // 硬控优先：冻结 stateTime、索敌、移动与攻击；仇恨时间窗口随硬控等量顺延；冲刺中挨控则作废并按冲空进冷却。
+
         if (context.controlOf(unit)) {
             if (unit.hatredUnitId !== null && unit.hatredUntil > context.now()) {
                 unit.hatredUntil = Math.round((unit.hatredUntil + dt) * 1e9) / 1e9;
@@ -352,16 +325,16 @@ export class ZCUnitSystem {
             }
             return;
         }
-        // 冲刺启动后持续推进至终点或命中，中途不再重新索敌。
+
         if (unit.dashUntil !== undefined) {
             if (context.now() < unit.dashUntil) {
                 this.updateDash(unit, dt, context);
                 return;
             }
-            this.endDash(unit);   // 超时兜底：按冲空收场，同样要进冷却
+            this.endDash(unit);
             this.startDashCooldown(unit, context);
         }
-        // 腾云驾雾连击序列进行中（dashChainIndex 有值）跳过常规索敌、普攻与移动，由 applyDashChain 统一控制。
+
         if (unit.dashChainIndex !== undefined) return;
         unit.stateTime = Math.round((unit.stateTime + dt) * 1e9) / 1e9;
         const definition = context.effectiveDefinition(unit);
@@ -373,7 +346,7 @@ export class ZCUnitSystem {
             }
             return;
         }
-        // 冲刺冷却期间原地待机，不索敌也不挪窝。
+
         if (unit.dashRecoverUntil !== undefined) {
             if (context.now() < unit.dashRecoverUntil) {
                 if (unit.battleState !== ZCUnitBattleState.Idle) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
@@ -394,11 +367,12 @@ export class ZCUnitSystem {
             if (unit.stateTime >= definition.attackDuration) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
             return;
         }
-        // buff 施法原地锁：停移动但保留攻击，射程内有目标且冷却到点照常出手。
+
         if (unit.castHoldUntil !== undefined) {
             if (context.now() < unit.castHoldUntil) {
                 if (unit.battleState !== ZCUnitBattleState.Idle) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
-                if (context.targeting.current(unit) && context.targeting.isInAttackRange(unit)
+                const target = context.targeting.current(unit);
+                if (target && context.targeting.isInAttackRange(unit, target)
                     && context.now() >= unit.nextAttackAt) {
                     this.startAttack(unit, context);
                 }
@@ -406,25 +380,23 @@ export class ZCUnitSystem {
             }
             unit.castHoldUntil = undefined;
         }
-        // 跟随型召唤物（非独立分身）分支：置于 attack 之后保证攻击动画播完；
-        // 射程内出手、射程外若配置了拴绳则圈内直线追击，不走普通寻路以免与阵位拉回冲突。
-        // 独立分身（summonIndependent）按普通单位走完整索敌与移动流程。
+
         if (unit.summonMasterId !== undefined && unit.summonIndependent !== true) {
-            if (context.attackBlockedOf?.(unit)) return;   // 软控禁普攻：原地站着不动
+            if (context.attackBlockedOf?.(unit)) return;
             context.targeting.acquire(unit);
             const target = context.targeting.current(unit);
             if (!target) {
                 if (unit.battleState !== ZCUnitBattleState.Idle) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
                 return;
             }
-            if (context.targeting.isInAttackRange(unit) && context.now() >= unit.nextAttackAt) {
+            const inRange = context.targeting.isInAttackRange(unit, target);
+            if (inRange && context.now() >= unit.nextAttackAt) {
                 this.startAttack(unit, context);
                 return;
             }
-            // 圈内直线追击：仅在配置了 summonLeashRadius 时触发，出圈位移由 syncSummons 拉回。
-            if (unit.summonLeashRadius !== undefined && context.movement.advanceTowardPoint
-                && !context.targeting.isInAttackRange(unit)) {
-                // 对建筑与城墙等结构目标同样使用目标坐标进行直线追击。
+
+            if (unit.summonLeashRadius !== undefined && context.movement.advanceTowardPoint && !inRange) {
+
                 const master = unit.summonMasterId !== undefined ? context.unitById.get(unit.summonMasterId) : undefined;
                 const masterPos = master ? { x: master.freeX, y: master.freeY } : null;
                 const reach = context.targeting.attackReachOf?.(unit) ?? 0;
@@ -439,10 +411,11 @@ export class ZCUnitSystem {
             if (unit.battleState !== ZCUnitBattleState.Idle) ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
             return;
         }
-        // 优先判定普攻冲刺，抢在近身攻击、冷却等待与常规追击先于执行。
+
         if (this.tryStartDash(unit, dt, context)) return;
         if (unit.battleState === ZCUnitBattleState.WaitAttack) {
-            if (!context.targeting.current(unit) || context.targeting.isOutOfAttackRange(unit)) {
+            const target = context.targeting.current(unit);
+            if (!target || context.targeting.isOutOfAttackRange(unit, target)) {
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
             } else if (context.now() >= unit.waitUntil && context.now() >= unit.nextAttackAt) {
                 this.startAttack(unit, context);
@@ -452,9 +425,10 @@ export class ZCUnitSystem {
 
         if (unit.battleState === ZCUnitBattleState.Target) {
             context.targeting.acquire(unit);
-            if (!context.targeting.current(unit)) {
+            const target = context.targeting.current(unit);
+            if (!target) {
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.MoveForward);
-            } else if (context.targeting.isInAttackRange(unit)) {
+            } else if (context.targeting.isInAttackRange(unit, target)) {
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
             } else {
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.Move);
@@ -462,15 +436,11 @@ export class ZCUnitSystem {
             return;
         }
 
-        // 正在射程内锁定目标时保持当前目标（RTS 式仇恨锁）：
-        // 目标死亡或移出射程（isTargetOutOfAttackRange 滞回判定）后才重新索敌，切到最近的。
-        // 若受击产生了活跃仇恨且当前处于非单位目标（打墙/打建筑）或追击未进射程，允许打破锁定重索敌。
-        // 若当前目标不在普攻射程内（追人/走位），且近身有敌方正在攻击我方建筑/城墙，允许打破锁定重索敌守家。
-        const target = context.targeting.current(unit);
+        let target = context.targeting.current(unit);
         const hasActiveHatred = unit.hatredUnitId !== null && context.now() <= unit.hatredUntil;
-        const notInAttackRange = !target || !context.targeting.isInAttackRange(unit);
-        let canBreakLock = hasActiveHatred && target && (target.kind !== ZCCombatTargetKind.Unit || notInAttackRange);
-        if (!canBreakLock && notInAttackRange && context.targeting.findNearbyStructureBreaker) {
+        let inRange = !!target && context.targeting.isInAttackRange(unit, target);
+        let canBreakLock = hasActiveHatred && target && (target.kind !== ZCCombatTargetKind.Unit || !inRange);
+        if (!canBreakLock && !inRange && context.targeting.findNearbyStructureBreaker) {
             const breaker = context.targeting.findNearbyStructureBreaker(unit);
             if (breaker) {
                 unit.hatredUnitId = breaker.id;
@@ -482,14 +452,16 @@ export class ZCUnitSystem {
             && !!target && !canBreakLock;
         if (!lockedAndFighting) {
             context.targeting.acquire(unit);
-            if (context.targeting.current(unit)) ZCCombatSystem.switchState(unit, context.targeting.isInAttackRange(unit) ? ZCUnitBattleState.Idle : ZCUnitBattleState.Move);
+            target = context.targeting.current(unit);
+            inRange = !!target && context.targeting.isInAttackRange(unit, target);
+            if (target) ZCCombatSystem.switchState(unit, inRange ? ZCUnitBattleState.Idle : ZCUnitBattleState.Move);
             else if (unit.battleState !== ZCUnitBattleState.MoveForward) ZCCombatSystem.switchState(unit, ZCUnitBattleState.MoveForward);
         }
 
         if (unit.battleState === ZCUnitBattleState.Idle) {
-            if (!context.targeting.current(unit)) {
+            if (!target) {
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
-            } else if (context.targeting.isOutOfAttackRange(unit)) {
+            } else if (context.targeting.isOutOfAttackRange(unit, target)) {
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.Move);
             } else if (context.now() >= unit.nextAttackAt) {
                 this.startAttack(unit, context);
@@ -498,12 +470,11 @@ export class ZCUnitSystem {
         }
 
         if (unit.battleState === ZCUnitBattleState.Move) {
-            const target = context.targeting.current(unit);
             if (!target) {
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
                 return;
             }
-            if (context.targeting.isInAttackRange(unit)) {
+            if (inRange) {
                 delete unit.chase;
                 if (context.now() >= unit.nextAttackAt) this.switchWaitAttack(unit, context);
                 else ZCCombatSystem.switchState(unit, ZCUnitBattleState.Idle);
@@ -525,8 +496,7 @@ export class ZCUnitSystem {
                     return;
                 }
             } else delete unit.chase;
-            // 冲刺已在 tryStartDash 统一处理，走到这里说明没配冲刺或不在冲刺距离内。
-            // 「无进展」兜底要排在寻路之前：连走都走不动时，先重算一步、再犯就换目标。
+
             if (this.tickMoveStall(unit, context)) return;
             if (target.kind === ZCCombatTargetKind.Unit) {
                 const targetUnit = context.unitById.get(target.id);
@@ -546,7 +516,7 @@ export class ZCUnitSystem {
                     ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
                     return;
                 }
-                //  结构目标无路可达：别回 Idle（Idle 判「还在射程外」→ Move → 又 null，每帧空转）。
+
                 this.giveUpStructure(unit, target.id, context);
                 ZCCombatSystem.switchState(unit, ZCUnitBattleState.Target);
                 return;
@@ -563,29 +533,27 @@ export class ZCUnitSystem {
     }
 }
 
-/** 召唤物四向阵位角（度，0 度为正 X，90 度为正 Y），叠加本体朝向。*/
 const SUMMON_SLOT_DEGREES = [135, 45, 225, 315] as const;
-/** 独立分身散落半径（逻辑 px） */
+
 const SUMMON_SCATTER_RADIUS = 20;
-/** 分身依次出现间隔（秒） */
+
 const SUMMON_STAGGER_SECONDS = 0.1;
-/** 特效起播到生成实体的延迟（秒），避开隐形期提前受击 */
+
 const SUMMON_APPEAR_DELAY_SECONDS = 0.32;
-/** 分身生成特效时长（26 帧 @ 24fps） */
+
 const ZC_SUMMON_SPAWN_FX_SECONDS = 26 / 24;
-/** 独立分身默认透明度 */
+
 const SUMMON_INDEPENDENT_ALPHA = 0.65;
-/** 召唤光环兜底时长（秒） */
+
 const SUMMON_AURA_FALLBACK_SECONDS = 6;
-/** 召唤光环覆盖阵位随从的缩放倍率 */
+
 export const ZC_SUMMON_AURA_COVER_SCALE = ZC_EFFECT_SCALE.summonAuraCoverScale;
-/** 屏上 px / 世界 px（各向异性比例） */
+
 const SUMMON_AURA_MAP_SCALE_X = HEX_GRID_VIEW_COLUMN_SPACING / HEX_GRID_LOGICAL_COLUMN_STEP;
 const SUMMON_AURA_MAP_SCALE_Y = HEX_GRID_VIEW_ROW_SPACING / HEX_GRID_LOGICAL_ROW_STEP;
 const SUMMON_AURA_RING_HALF_SCREEN_X = ZC_EFFECT_SCALE.summonAuraRingHalfScreenX;
 const SUMMON_AURA_RING_HALF_SCREEN_Y = ZC_EFFECT_SCALE.summonAuraRingHalfScreenY;
 
-/** 光圈在世界坐标下的覆盖半轴（世界 px） */
 export function zcSummonAuraLeashHalfWorld(
     effectScale: number = ZC_SUMMON_AURA_COVER_SCALE,
 ): { readonly x: number; readonly y: number } {
@@ -616,12 +584,8 @@ export interface IZCSummonContext {
     cloneUnitStatuses(sourceKey: string, targetKey: string): void;
 }
 
-/** 召唤分身、延迟队列、阵位拴绳与门复制单位系统。 */
 export class ZCSummonSystem {
-    /**
-     * 召出 master 的随从：按主技能行读 summonCount / summonHpInherit / summonAttackInherit 等。
-     * 返回 true = 至少召出一个（含排队中），调用方才消费 CD / 累计次数。
-     */
+
     static summonUnits(master: ZCUnitState, context: IZCSummonContext,
         runtime: ZCSkillRuntimeDefinition | undefined): boolean {
         const state = context.state;
@@ -630,12 +594,9 @@ export class ZCSummonSystem {
         const count = Math.max(0, Math.round(params?.summonCount ?? 0));
         const hpInherit = Math.max(0, params?.summonHpInherit ?? 0);
         const attackInherit = Math.max(0, params?.summonAttackInherit ?? 0);
-        //  三项缺一不可：漏配任何一项都按「参数不全」拒放（不消费 CD），
-        //  而不是召出一群「0 血 / 0 攻击」的摆设 —— 那种错在场上完全看不出来。
+
         if (!(count >= 1) || !(hpInherit > 0) || !(attackInherit > 0)) return false;
-        //  场上同种召唤物的同时存在上限（101404）：
-        //  设计原话「场上最多同时存在 12 个技能召唤出来的分裂菇；超过这个个数限制时不释放该技能」。
-        //  口径取「这一批 + 现有 ≤ 上限才放」—— 不是「放到 12 为止」的截断。
+
         const maxAlive = Math.max(0, Math.round(params?.summonMaxAlive ?? 0));
         if (maxAlive > 0) {
             const alive = this.summonAliveCount(state, master);
@@ -744,7 +705,6 @@ export class ZCSummonSystem {
         return spawned.length + queued > 0;
     }
 
-    /** 把到点的排队召唤物真正生出来。 */
     static flushPendingSummons(context: IZCSummonContext): void {
         const pending = context.state.pendingSummons;
         if (!pending || !pending.length) return;
@@ -766,7 +726,6 @@ export class ZCSummonSystem {
         pending.length = write;
     }
 
-    /** 每帧在 ZCUnitSystem.update 先于同步召唤物位置，保证状态机读取到最新坐标。*/
     static syncSummons(context: IZCSummonContext): void {
         const state = context.state;
         if (!state.units.length) return;
@@ -978,4 +937,3 @@ export class ZCSummonSystem {
         context.placeAt(unit, origin.x + dx / norm, origin.y + dy / norm, true);
     }
 }
-

@@ -18,7 +18,7 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
 import { reportGuideComplete } from '../assets/script/app/guide/application/GuideEvents';
 import { buildTerritoryViewState, isTerritoryChestActionable } from '../assets/script/app/territory/application/TerritoryViewState';
-import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 import { isTerritoryBattleSite } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { TerritoryIntent, TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import { NetRequestStatus, sendGameRequest } from '../assets/script/app/net/RequestGuard';

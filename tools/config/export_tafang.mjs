@@ -169,7 +169,6 @@ function generateClientRef(jsonClientDirectory) {
     const steps = [
         ['ref_compress_json.py', [jsonClientDirectory]],
         ['ref_ref_type_all_gen.py', [jsonClientDirectory]],
-        ['ref_RefBase_gen.py', []],
         ['ref_enum_gen.py', [jsonClientDirectory]],
     ];
     for (const [script, args] of steps) {

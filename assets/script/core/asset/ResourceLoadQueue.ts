@@ -1,7 +1,11 @@
 import type { ResourceScope } from './ResourceScope';
 
 export class ResourceLoadCancelledError extends Error {
-    constructor() { super('资源加载已取消'); this.name = 'ResourceLoadCancelledError'; }
+    constructor(message = '资源加载已取消') { super(message); this.name = 'ResourceLoadCancelledError'; }
+}
+
+export function isResourceLoadCancelled(error: unknown): boolean {
+    return error instanceof Error && error.name === 'ResourceLoadCancelledError';
 }
 
 interface IQueuedResourceLoad {
@@ -10,17 +14,31 @@ interface IQueuedResourceLoad {
     readonly cancel: () => void;
 }
 
-/** 根加载调度；逻辑取消不会释放尚在引擎中运行的物理名额。 */
+export interface IResourceLoadQueueOptions {
+    /** 预留给 Foreground 任务的最小并发槽数；并发上限为 1 时不生效。 */
+    readonly reservedForegroundLoads?: number;
+    /** 达到或超过该优先级视为前台任务，可使用全部并发槽。 */
+    readonly foregroundPriority?: number;
+}
+
 export class ResourceLoadQueue {
     private readonly queued: IQueuedResourceLoad[] = [];
     private readonly pending = new Set<IQueuedResourceLoad>();
+    private readonly reservedForegroundLoads: number;
+    private readonly foregroundPriority: number;
     private active = 0;
     private disposed = false;
 
-    constructor(private readonly maxConcurrentLoads: number) {
+    constructor(private readonly maxConcurrentLoads: number, options: IResourceLoadQueueOptions = {}) {
         if (!Number.isSafeInteger(maxConcurrentLoads) || maxConcurrentLoads < 1) {
             throw new Error('无效的资源加载并发预算');
         }
+        const reserved = options.reservedForegroundLoads ?? 0;
+        if (!Number.isSafeInteger(reserved) || reserved < 0) {
+            throw new Error('无效的资源并发保留槽');
+        }
+        this.reservedForegroundLoads = Math.min(reserved, maxConcurrentLoads - 1);
+        this.foregroundPriority = options.foregroundPriority ?? Number.POSITIVE_INFINITY;
     }
 
     run<T>(load: () => Promise<T>, scope?: ResourceScope, priority: () => number = () => 0,
@@ -77,6 +95,10 @@ export class ResourceLoadQueue {
             for (let index = 1; index < this.queued.length; index++) {
                 if (this.queued[index].priority() > this.queued[next].priority()) next = index;
             }
+            const task = this.queued[next];
+            if (this.reservedForegroundLoads > 0
+                && task.priority() < this.foregroundPriority
+                && this.active >= this.maxConcurrentLoads - this.reservedForegroundLoads) break;
             this.queued.splice(next, 1)[0].start();
         }
     }

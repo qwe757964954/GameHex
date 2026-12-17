@@ -48,6 +48,7 @@ export function loadBattleComposition(dependencies: Record<string, unknown>, ove
         dependencies['../zcds/application/ZCGameEntry'] = { ZCGameEntryMode };
     }
     const builder = loadModule('assets/script/app/zcds/application/ZCBattleEntryBuilder.ts', name => {
+        if (name === '../ZCDCLogSwitch') return zcdsLogSwitch;
         if (name === '../../battle/BattleStartModel') return { ZC_BATTLE_TYPE_RANK_MATCH };
         if (name === '../../main/MainTabModel') return { MainTab };
         const key = name.startsWith('./') ? '../zcds/application/' + name.slice(2) : '../zcds/' + name.slice(3);
@@ -57,7 +58,7 @@ export function loadBattleComposition(dependencies: Record<string, unknown>, ove
     dependencies['../zcds/application/ZCBattlePreparation'] = loadBattlePreparation({ ...dependencies, './ZCBattleEntryBuilder': builder });
     const resolveModule = (name: string): unknown => {
         if (name in overrides) return overrides[name];
-        if (name.endsWith('/GuideComposition')) return { GuideComposition: class { dispose() {} } };
+        if (name.endsWith('/GuideComposition')) return { GuideComposition: class { dispose() {} whenStarted() { return Promise.resolve(false); } } };
         if (name.endsWith('/GuideEvents')) return { reportGuideComplete, reportBattleGuideSettled };
         if (name === 'cc') return { Prefab: class Prefab {} };
         if (name.endsWith('/BundleCatalog')) return { bundleForPath };
@@ -69,9 +70,10 @@ export function loadBattleComposition(dependencies: Record<string, unknown>, ove
         if (name.endsWith('/ZCBattleRuntimeController')) return { ZCBattleRuntimeController: class {
             constructor(_context: unknown, private view: { initialize: Function }) {}
             start(entry: unknown, resources: unknown) { this.view.initialize(entry, resources, null, null); }
+            expectBattleTutorial(_started: Promise<boolean>) {}
             dispose() {}
         } };
-        if (name.endsWith('/ZCBattleSettlementController')) return { ZCBattleSettlementController: class {} };
+        if (name.endsWith('/ZCBattleSettlementController')) return { ZCBattleSettlementController: class { dispose() {} } };
         if (name.endsWith('/BattleResultService')) return { BattleResultService: { ensureListening() {} } };
         if (name.endsWith('/PopupDef')) return { PopupCloseReason: { Manual: 0, Force: 3 }, PopupLayer: { System: 1 } };
         if (name.endsWith('/EventMgr')) return { EventMgr };

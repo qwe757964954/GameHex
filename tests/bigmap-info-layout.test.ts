@@ -24,7 +24,7 @@ test('详情排版由Prefab Widget和Layout管理，正文自动增高，引用�
     assert.equal(component('BigMapInfoPopup', 'cc.Layout'), undefined, '空白接收层不参与卡片Layout');
     assert.equal(objects[popup.contentNodes[0].__id__]._name, 'Dim');
     for (const field of ['infoTitle', 'infoBody', 'infoThumbnail', 'closeButton', 'primaryButton', 'secondaryButton', 'primaryLabel', 'secondaryLabel']) assert.ok(objects[popup[field].__id__], field);
-    for (const field of ['infoTitle', 'infoBody', 'primaryLabel', 'secondaryLabel']) assert.equal(objects[popup[field].__id__].__type__, 'cc.Label', field);
+    for (const field of ['infoTitle', 'infoBody', 'primaryLabel', 'secondaryLabel', 'attackLabel']) assert.equal(objects[popup[field].__id__].__type__, 'cc.Label', field);
     for (const name of ['Close', 'Primary', 'Secondary']) {
         assert.equal(component(name, 'cc.Button')._transition, 0);
         assert.equal(component(name, 'cc.Button')._target, null);
@@ -39,7 +39,7 @@ test('详情排版由Prefab Widget和Layout管理，正文自动增高，引用�
     assert.equal(dim._spriteFrame.__uuid__, 'fbe1f245-51ca-46cb-a726-e3bda54f8dd6@f9941');
     assert.ok(dim._color.a > 0 && dim._color.a < 255);
     assert.ok(!objects.some((item: any) => ['82bc1TQXaNPzLvdeWx0YiQx', 'b8a05X1iStIKZKq2Ksls5lW'].includes(item.__type__)));
-    for (const field of ['closeButton', 'primaryButton', 'secondaryButton']) assert.equal(objects[popup[field].__id__].__type__, 'cc.Button');
+    for (const field of ['closeButton', 'primaryButton', 'secondaryButton', 'attackButton']) assert.equal(objects[popup[field].__id__].__type__, 'cc.Button');
     for (const item of objects.filter((item: any) => item.__type__ === 'cc.Node')) {
         assert.equal(item._layer, 33554432, item._name);
         assert.ok(item._components.some((ref: any) => objects[ref.__id__].__type__ === 'cc.UITransform'));
@@ -83,10 +83,34 @@ function makePopup() {
         return value;
     };
     popup.primaryButton = button('primary'); popup.secondaryButton = button('secondary'); popup.closeButton = button('close');
+    popup.attackButton = button('attack');
+    popup.attackLabel = { string: '', color: { clone: () => ({}) } };
     popup.primaryLabel = { string: '', color: { clone: () => ({}) } };
     popup.secondaryLabel = { string: '', color: { clone: () => ({}) } };
     return { popup, handlers, nativeButtons };
 }
+
+test('驻守进攻按钮绑定玩家原串，弹窗复用后不会残留', () => {
+    const { popup, handlers } = makePopup();
+    const roleId = '18446744073709551615';
+    let target = '';
+    EventMgr.instance.on(BigMapUiEvent.Intent, ({ intent }) => {
+        if (intent.kind === 'attackPlayer') target = intent.roleId;
+    }, popup);
+    try {
+        popup.onInit();
+        const content = { title: '驻守', body: '', icon: null, primary: null, secondary: null };
+        popup.render({ ...content, attack: { text: '进攻', enabled: true, roleId } });
+        assert.equal(popup.attackButton.node.active, true);
+        handlers.attack();
+        assert.equal(target, roleId);
+        popup.render(content);
+        assert.equal(popup.attackButton.node.active, false);
+        assert.equal(popup.attackLabel.string, '');
+    } finally {
+        EventMgr.instance.offTarget(popup);
+    }
+});
 
 test('详情复用全量覆盖内容与按钮状态，操作派发既有意图，强制关闭不清除新目标', () => {
     const { popup, handlers, nativeButtons } = makePopup();
@@ -112,6 +136,23 @@ test('详情复用全量覆盖内容与按钮状态，操作派发既有意图�
         handlers.close();
         assert.deepEqual(calls, ['primary', 'secondary', 'clear']);
     } finally { EventMgr.instance.offTarget(popup); }
+});
+
+test('打开参数带事件作用域时，首次按钮意图就携带 scope', () => {
+    const { popup, handlers } = makePopup();
+    const scopes: Array<string | undefined> = [];
+    EventMgr.instance.on(BigMapUiEvent.Intent, (event: { scope?: string }) => scopes.push(event.scope), popup);
+    try {
+        popup.onInit();
+        popup.onOpen({
+            eventScope: 'scope-info', title: '目标', body: '', icon: null,
+            primary: { text: '确认', enabled: true }, secondary: null,
+        });
+        handlers.primary();
+        assert.deepEqual(scopes, ['scope-info']);
+    } finally {
+        EventMgr.instance.offTarget(popup);
+    }
 });
 
 test('详情加载期间换目标只打开一次并使用最新内容，关闭取消在途弹窗；反馈使用公共Toast', async () => {

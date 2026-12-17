@@ -20,7 +20,6 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-    RESBAR_ART_ROOT,
     RESOURCE_ICON_ART_ROOT,
     artKey,
     spriteFramePath,
@@ -177,9 +176,6 @@ test('资源栏图标：白名单覆盖三格，且每张图真实存在于 ArtP
     assert.equal(RESOURCE_ICON_ART_ROOT, 'icons/resource');
     assert.equal(spriteFramePath(RESOURCE_ICON_ART_ROOT, '图标_铜币'), 'icons/resource/图标_铜币/spriteFrame');
     assert.equal(artKey(RESOURCE_ICON_ART_ROOT, '图标_铜币'), 'icons/resource/图标_铜币');
-
-    // `RESBAR_ART_ROOT` 现在只服务 HUD 专用件（头像框 / 货币格底 / 血条 / 加号），不再是货币图目录
-    assert.equal(RESBAR_ART_ROOT, 'image/main/resbar');
 
     for (const key of RES_BAR_KEYS) {
         const name = RES_BAR_ICON_ART[key];
@@ -368,14 +364,15 @@ test('公共货币条及五个宿主的图标均按预制体尺寸显示', () =>
         }
     };
 
-    const standard = [40, 40, 40] as const;
+    const standard = [44, 44, 44] as const;
     verifyIcons(common, standard, COMMON_RESBAR);
     const variants = [
-        [HUD_PREFAB, [44, 44, 40]],
+        [HUD_PREFAB, standard],
         ['assets/bundles/main-pages/ui/Store/Store.prefab', [42, 42, 42]],
         ['assets/bundles/main-pages/ui/adventure/AdventurePage.prefab', standard],
         ['assets/bundles/main-pages/ui/card/CardSkill.prefab', standard],
         ['assets/bundles/main-pages/ui/card/MineUpgrade.prefab', standard],
+        ['assets/bundles/main-pages/ui/Wall/WallPage.prefab', standard],
     ] as const;
     for (const [path, sizes] of variants) {
         const host = readPrefab(path);
@@ -593,10 +590,9 @@ function iconSpriteFrameUuid(iconName: string): string {
     return `${uuid}@f9941`;
 }
 
-/** 与 `ResTypes.resIconRoot` 同口径（只认那三条覆盖，其余落 `icons/resource`）。 */
+/** 与 `ResTypes.resIconRoot` 同口径（只认两条 common 覆盖，其余含经验值均落 `icons/resource`）。 */
 function resIconRootForTest(iconName: string): string {
     if (iconName === '图标_联盟贡献' || iconName === '图标_补天神石') return 'icons/common';
-    if (iconName === '图标_经验值') return 'image/main/resbar';
     return RESOURCE_ICON_ART_ROOT;
 }
 
@@ -677,54 +673,19 @@ test('ArenaRoot 的货币条：两格图标跟 resKeys 走（不覆盖 iconOverr
         '占位图必须与 roleProperty 里 gold/end 配的图标是同一张（否则加载完成前会闪错图）',
     );
 
-    // ③ 44×44：补偿游戏内图标的透明留白，让「可见」大小与换图前的 38px 金币一致
-    const iconSizes = overrides
-        .filter((one) => one.path === '_contentSize' && one.owner.startsWith('Icon · '))
-        .map((one) => one.value as { width?: number; height?: number });
-    assert.equal(iconSizes.length, 2);
-    for (const size of iconSizes) {
-        assert.deepEqual({ width: size.width, height: size.height }, { width: 44, height: 44 },
-            'Icon 尺寸必须是 44×44（可见区 86%/90% × 44 ≈ 换图前的 38px）');
+    // ③ 44×44 已收归公共件 ResBar.prefab 母版，ArenaRoot 不再重复覆写 Icon 尺寸或额外挂载第二个 Widget。
+    assert.equal((instance.mountedComponents ?? []).length, 0, 'ArenaRoot 不得在 ResBar 实例上重复挂载第二个 cc.Widget');
+    const resolved = applyInstanceOverrides(common, prefab, instance);
+    for (const slotName of ['Res0', 'Res1']) {
+        const slotNode = resolved.find((entry) => entry.__type__ === 'cc.Node' && entry._name === slotName)!;
+        const iconNode = child(resolved, slotNode, 'Icon');
+        assert.deepEqual(sizeOf(transform(resolved, iconNode)), { width: 44, height: 44 }, `${slotName}/Icon 必须是 44×44`);
     }
 });
 
-// ============================================================
-// 闪光的作用域：只有命中的那一格闪
-// ============================================================
-//
-// 用户 2026-10-26 原话：
-// > 「宝箱打开获取体力资源，只有对应的资源条闪烁，银币资源栏不闪烁」
-//
-// 上一轮的实现是**整条闪**（`flash()` 无参、`computeGlowRect()` 取全部格子的包围盒），
-// 于是体力涨的时候银币格跟着一起亮 —— 玩家反而看不出到底涨的是哪个资源。
-//
-// `ResBar` 是 `cc.Component`，node 测试沙箱里跑不起来 ⇒ 这里退一步守**源码契约**
-// （与本文件另外几条 `readFileSync(...MainResBar.ts)` 同一种守法的先例）：
-//  ① `playGainFeedback` 必须把命中的槽位传下去（`this.flash(slot)`）；
-//  ② 全文件**不许**再出现无参 `this.flash()`（那就是整条闪）；
-//  ③ `computeGlowRect` 必须接一个槽位参数，且目标不可见时返回 `null` 而不是回退整条包围盒。
-test('ResBar 闪光只落在命中的那一格（不许整条一起亮）', () => {
+test('ResBar 已彻底移除无调用的单格 Graphics 闪光与 playGainFeedback', () => {
     const src = readFileSync('assets/script/app/common/ResBar.ts', 'utf8');
-
-    const body = /playGainFeedback\(key: string, amount: number\): void \{([\s\S]*?)\n {4}\}/.exec(src);
-    assert.ok(body, '找不到 playGainFeedback 的实现体（方法签名变了就同步改这条用例）');
-    assert.match(body![1], /this\.flash\(slot\)\s*;/,
-        'playGainFeedback 必须 this.flash(slot)：不传槽位就是整条闪，银币格会跟着体力格一起亮');
-
-    assert.doesNotMatch(src, /this\.flash\(\s*\)/,
-        '不许出现无参 this.flash()：那会回退成「所有显示中格子的包围盒」= 整条闪');
-
-    // 闪光框必须能收槽位；`target` 缺席的那条分支只留作兼容，不该被本工程调用。
-    assert.match(src, /flash\(target\?: MainResBarSlot \| null\): void \{/,
-        'flash 必须接受可选的目标槽位');
-    assert.match(src, /private computeGlowRect\(\s*target: MainResBarSlot \| null,?\s*\)/,
-        'computeGlowRect 必须按槽位算框（传 null 才回退整条）');
-
-    // 目标格不可见 / 没变换 ⇒ 不闪（`null`），绝不回退成整条 —— 那正是本轮要修的病。
-    const rectBody = /private computeGlowRect\([\s\S]*?\n {4}\}/.exec(src);
-    assert.ok(rectBody, '找不到 computeGlowRect 的实现体');
-    assert.match(rectBody![0], /if \(!Number\.isFinite\(minX\) \|\| !Number\.isFinite\(maxX\)\) return null;/,
-        '算不出框时必须返回 null（不闪），而不是拿本节点的三格容器去画一大片亮块');
+    assert.doesNotMatch(src, /playGainFeedback|slotWorldPositionOf|ensureGlow|computeGlowRect|resBarFlashFx|Graphics/);
 });
 
 /** 反向断言前先剥注释（规则 104：注释里会写反例，不剥会被自己的文档绊倒）。 */

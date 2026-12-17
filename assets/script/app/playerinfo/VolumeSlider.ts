@@ -86,6 +86,7 @@ export class VolumeSlider extends Component {
         if (this._trackWidth <= 0) return;
 
         const ratio = value / 100;
+        this.fill.active = ratio > 0;
         const fillUi = this.fill.getComponent(UITransform);
         fillUi.setContentSize(this._trackWidth * ratio, fillUi.contentSize.height);
         const y = this.grip.position.y;

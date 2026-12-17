@@ -1,8 +1,9 @@
 /**
  * 引导台词与角色立绘配置，纯 TS，不 import cc。
- * 台词来自 remoteRef/guideDialog.json；立绘用代码映射，只有埃莉斯与豌豆射手两套资源
+ * 台词来自 remoteRef/guideDialog.json；立绘用代码映射，只有艾莉丝（静图）与豌豆射手（骨骼）两套资源
  * （豌豆射手同时挂「卡牌系统」这个说话人别名），不走配表，写错角色名会编译报错。
- * 未登记角色返回 null，表现层只显示台词。
+ * 未登记角色返回 null，表现层只显示台词 —— 「冒险家」（玩家本人）说话不配立绘，
+ * 女主角的静图只给艾莉丝专用（用户 2026-12-15）。
  */
 
 import { spriteFramePathOf } from '../../ArtPaths';
@@ -40,10 +41,10 @@ export interface GuideDialogLine {
 /**
  * 玩家选项按钮的九宫格底图（用户 2026-12-07：「对话框按钮用现有的按钮做九宫格拉伸」）。
  *
- * 就是登录 / 锻造页那颗亮黄主按钮（224×90，九宫格边框 28）：黑描边 + 圆角 + 左上高光，
+ * 就是公共亮黄主按钮（90×90 极简九宫，边框 24/44/20/40）：黑描边 + 圆角 + 左上高光，
  * 拉宽只重复中段，边角不变形。走 `resources` 包，实际加载路径由 `spriteFramePathOf` 拼。
  */
-export const GUIDE_OPTION_BUTTON_FRAME = 'image/login/login_primary';
+export const GUIDE_OPTION_BUTTON_FRAME = 'image/common/ui/button/btn_primary_yellow';
 
 /**
  * 说话人的立绘来源：sprite 是单张静图，prefab 是骨骼动画，两者都不需要单独出立绘。
@@ -55,14 +56,17 @@ export interface GuidePortraitAsset {
 }
 
 const GUIDE_PORTRAITS = {
+    // 女主角。2026-12-14 起台词表统一写「艾莉丝」（用户口径），旧表写的是「埃莉斯」——
+    // 两个名字都登记，别让换名字变成「对话条只剩名字、没有立绘」。同一张图，两条键。
+    艾莉丝: { kind: 'sprite', asset: 'image/guide/guide_elis' },
     埃莉斯: { kind: 'sprite', asset: 'image/guide/guide_elis' },
     // 「卡牌系统」是豌豆游侠本尊（土里躺了五百年的那位）改的口径，立绘仍是同一套骨骼；
     // 台词表 2026-12-04 起统一写 `卡牌系统`，这里给它一条别名，别让对话条只剩名字没有角色。
     卡牌系统: { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手' },
     豌豆游侠: { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手' },
-    // 「冒险家」= 玩家本人（2026-12-07 改的称呼，原名埃莉斯）。玩家的话大多是选项按钮，
-    // 少数普通台词（D13 收尾那句「.....」）仍要站个立绘出来，所以共用同一张静图。
-    冒险家: { kind: 'sprite', asset: 'image/guide/guide_elis' },
+    // 「冒险家」= 玩家本人，**不登记立绘**（用户 2026-12-15：「冒险家讲话时不用展示女主角的形象，
+    // 女主角的形象是艾莉丝讲话专用的」）。他的台词大多是选项按钮，少数普通台词（如 D19 收尾）
+    // 只显示名字与台词，不借女主的图；`getGuidePortraitAsset('冒险家')` 走未登记分支返回 null。
 } as const;
 
 /** 已登记的说话人。写错名字编译期就报错。 */

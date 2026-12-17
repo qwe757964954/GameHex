@@ -530,6 +530,25 @@ test('弹窗复用同一实例时全量覆盖：空槽位隐藏、战功条按�
     EventMgr.instance.offTarget(popup);
 });
 
+test('打开参数带事件作用域时，首次进攻意图就携带 scope', () => {
+    const { popup, listeners } = makePopup();
+    const scopes: Array<string | undefined> = [];
+    EventMgr.instance.on(mvcEvents.BigMapUiEvent.Intent, (event: mvcEvents.IBigMapIntentEvent) => {
+        scopes.push(event.scope);
+    }, popup);
+    try {
+        popup.onInit();
+        popup.onOpen({
+            eventScope: 'scope-city', buffs: [], ranks: [], warScore: 0, minOccupyScore: 0,
+            lordName: '城主', lordScore: '', staminaCost: 0, fightCaption: '进攻', fightEnabled: true,
+        });
+        listeners.get('fight:click')?.();
+        assert.deepEqual(scopes, ['scope-city']);
+    } finally {
+        EventMgr.instance.offTarget(popup);
+    }
+});
+
 test('无人占据时隐藏可用的进攻按钮，切回有城主时恢复展示', () => {
     const { popup } = makePopup();
     const content = {

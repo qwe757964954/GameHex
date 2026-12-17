@@ -1,61 +1,37 @@
-/**
- * 对局内实时排行榜纯数据层（不依赖引擎组件）。
- * 数据完全由本局模型领地统计与后端席位档案实时投影，按领地数量降序及席位固定顺序排列；进行中的对局行隐藏数字占位，仅提示进行中状态。
- */
-
 import { ZCOwner, ownerForSection } from './ZCMapConfig';
 import { toCount } from '../../../core/value/Coerce';
 
-/** 一条排行数据。*/
 export interface IRankSeat {
     readonly owner: ZCOwner;
-    /** 名次，从 1 开始。*/
+
     readonly rank: number;
     readonly name: string;
-    /** 头像资源路径（`icons/head` 下的键；空串 = 还没取到，渲染层留默认）。*/
+
     readonly headKey: string;
-    /** 已占领地块数。 `isPlaying` 为 true 时不要显示它。*/
+
     readonly territoryCount: number;
-    /** 是否是"比赛中"（设计稿的 `di_02` 提示态）。*/
+
     readonly isPlaying: boolean;
-    /**
-     * 标识该行是否对应本机玩家席位（owner 等于 ZCOwner.Player）。
-     * 视图层仅依据该字段渲染本机高亮底板，确保玩家无论当前排名第几都能准确高亮自己所在行。
-     */
+
     readonly isSelf: boolean;
 }
 
-/** 席位档案：名字 + 头像。由 `ZCGame` 持有，本模块只读。*/
 export interface IRankSeatProfile {
     readonly name: string;
     readonly headKey: string;
 }
 
-/** 一局的席位档案表（键 = `ZCOwner`）。*/
 export type RankSeatProfiles = ReadonlyMap<ZCOwner, IRankSeatProfile>;
 
-/** 「比赛中…」提示文案。*/
 export const RANK_PLAYING_TEXT = '比赛中…';
 
-/**
- * 席位排序比较器：按领地数量降序排列，平局按席位固定次序收口以保证列表行顺序稳定不闪烁。
- */
 export function compareRankSeats(a: IRankSeat, b: IRankSeat): number {
     if (b.territoryCount !== a.territoryCount) return b.territoryCount - a.territoryCount;
     return RANK_SEAT_ORDER.indexOf(a.owner) - RANK_SEAT_ORDER.indexOf(b.owner);
 }
 
-/**
- * 席位序（与 ZC_OWNER_ORDER 一致）。不直接 import：那个常量在 ZCMapConfig 里，
- * zcds-view-fixtures 的 load 只认 ./X，跨到 ../model 的值导入会落进兜底分支报 ENOENT。
- * 这里复制一份并在单测里断言两者一致。
-*/
 export const RANK_SEAT_ORDER: readonly ZCOwner[] = Object.freeze([ZCOwner.Player, ZCOwner.Enemy, ZCOwner.Enemy2, ZCOwner.Enemy3]);
 
-/**
- * 排出本局排行榜。进行中的席位标 isPlaying。
- * 返回按名次升序（从 1 开始）；profiles 缺项时名字与头像留空，渲染层保留 prefab 默认。
-*/
 export function buildRankSeats(
     owners: readonly ZCOwner[],
     territoryCountOf: (owner: ZCOwner) => number,
@@ -70,10 +46,9 @@ export function buildRankSeats(
             name: profile ? profile.name : '',
             headKey: profile ? profile.headKey : '',
             territoryCount: count,
-            //  整局结束后一律给真值 —— 「比赛中」是对局进行中的语义，
-            // 结算界面还写「比赛中」是错的。
+
             isPlaying: !finished && count === 0,
-            // 黄色高亮底板标识本机玩家身份，与即时名次无关。
+
             isSelf: owner === ZCOwner.Player,
         };
     });
@@ -81,25 +56,17 @@ export function buildRankSeats(
     return rows.map((row, index) => ({ ...row, rank: index + 1 }));
 }
 
-/**
- * 席位分配的最小输入：只要 `campId`（定席位）和 `roleId`（认自己）。
- * 名字 / 头像 / `unitId` 都是可选，由两个派生函数各取所需。
-*/
 interface ISeatCandidate {
     readonly campId: number;
     readonly roleId: string;
 }
 
-/**
- * 把后端下发的对战席位映射到本地 ZCOwner 槽位：先把 selfRoleId 对应的本机席位固定到 player 槽，
- * 其余合法 campId 按升序填入空槽，保证排行榜头像与伤害统计席位一致。
- */
 function assignSeatUnits<T extends ISeatCandidate>(
     units: readonly T[],
     selfRoleId: string | null,
 ): Map<ZCOwner, T> {
     const assigned = new Map<ZCOwner, T>();
-    // 先过滤出合法阵营编号并按编号升序排列，再分配本地槽位以保障顺序确定性。
+
     const sorted = units
         .filter((unit) => ownerForSection(unit.campId) !== null)
         .sort((a, b) => a.campId - b.campId);
@@ -108,7 +75,7 @@ function assignSeatUnits<T extends ISeatCandidate>(
     if (selfUnit) assigned.set(ZCOwner.Player, selfUnit);
     let cursor = 0;
     for (const unit of rest) {
-        // 下标 0 为保留给本机玩家的 player 槽，非本机席位从后续空槽依次分配。
+
         while (cursor < RANK_SEAT_ORDER.length && assigned.has(RANK_SEAT_ORDER[cursor])) cursor += 1;
         const owner = RANK_SEAT_ORDER[cursor];
         if (!owner) continue;
@@ -117,27 +84,18 @@ function assignSeatUnits<T extends ISeatCandidate>(
     return assigned;
 }
 
-/**
- * 由后端席位建席位档案表（键 = ZCOwner）。两槽昵称不够 3~4 人局排行榜用，完整档案随单局 entry 交接。
- * 席位归属见 assignSeatUnits（唯一分配逻辑）。campId 非法的席位跳过，不猜它属于谁。
-*/
 export function buildSeatProfiles(
     units: readonly { readonly campId: number; readonly roleId: string; readonly name: string; readonly avatarId: string }[],
     selfRoleId: string | null,
 ): Map<ZCOwner, IRankSeatProfile> {
     const profiles = new Map<ZCOwner, IRankSeatProfile>();
     for (const [owner, unit] of assignSeatUnits(units, selfRoleId)) {
-        // 名字原样透传（服务端必给）；头像缺省留空串，渲染层保留 prefab 默认。
+
         profiles.set(owner, { name: unit.name, headKey: unit.avatarId || '' });
     }
     return profiles;
 }
 
-/**
- * 由后端席位建服务端单元 id 表（键 = ZCOwner），只给战斗统计用：服务端靠这个 id 归伤害，
- * 填 0 等于把所有人的伤害堆进同一个桶。缺字段（本地局 / 老回包）收敛成 0，
- * 表示「不知道」而不是「0 号单元」。
-*/
 export function buildSeatUnitIds(
     units: readonly { readonly campId: number; readonly roleId: string; readonly unitId?: unknown }[],
     selfRoleId: string | null,
@@ -149,9 +107,6 @@ export function buildSeatUnitIds(
     return result;
 }
 
-/**
- * 从后端对战席位中提取各阵营卡牌对应的英雄等级映射，供结算 MVP 卡片显示等级；无服务端英雄等级数据时返回空表。
- */
 export function buildSeatHeroLevels(
     units: readonly {
         readonly campId: number;
@@ -172,12 +127,6 @@ export function buildSeatHeroLevels(
     return result;
 }
 
-/**
- * 名次徽章资源键（设计稿的 `icon_01 / icon_02 / icon_03`）。
- *
- * 前三名有专属奖章图，第四名及以后没有图 —— 返回空串，
- * 渲染层要退化成纯数字文本，不能拿第 3 张图糊过去。
-*/
 export function rankBadgeKeyOf(rank: number): string {
     if (rank === 1) return 'icon_01';
     if (rank === 2) return 'icon_02';
@@ -185,9 +134,6 @@ export function rankBadgeKeyOf(rank: number): string {
     return '';
 }
 
-/**
- * 根据是否为本机玩家席位返回排行榜行底板图片资源键。
- */
 export function rowBackgroundKeyOf(isSelf: boolean): string {
     return isSelf ? 'phb_list_01' : 'phb_list_02';
 }

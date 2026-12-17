@@ -9,7 +9,6 @@ const UNIT_IDLE_ANIMATION = ZC_SETTLEMENT_STYLE.mvpArt.idleAnimation;
 const SPINE_VISIBLE_HEIGHT_RATIO = ZC_SETTLEMENT_STYLE.mvpArt.canvasFallbackRatio;
 const MVP_ART_HEIGHT_RATIO = ZC_SETTLEMENT_STYLE.mvpArt.artHeightRatio;
 
-/** 骨骼待机：等骨架完成 onLoad 后再起播，避免首次 `setAnimation` 打在未就绪的骨架上。*/
 @ccclass('ZCSettlementMvpActorPlayer')
 class ZCSettlementMvpActorPlayer extends Component {
     protected start(): void {
@@ -17,35 +16,28 @@ class ZCSettlementMvpActorPlayer extends Component {
     }
 
     playIdle(): void {
-        // 只挂到已核实的 `spine` 子节点上，节点必带 sp.Skeleton。
+
         this.node.getComponent(sp.Skeleton).setAnimation(0, UNIT_IDLE_ANIMATION, true);
     }
 }
 
-/**
- * 结算页 MVP 立绘位：把「本局输出最高的卡」的骨骼模型摆进 `MvpActor` 宿主节点播 `idle`。
- * 与对局内兵种同一 prefab 契约（根节点 + 子节点 `spine` + `idle`），高度按 **idle 首帧美术包围盒** 归一（288 / 265），再乘 `pvpCard.prefabSize`；脚点用包围盒 `minY` 对齐宿主底边。
- * 宿主持久、每局只换模型；⚠️ 只负责立绘：`MvpBlock` 里其它节点（尤其 `MvpIcon` 徽标）坐标一律归 prefab，曾按「角色头顶 + 间距」自适应挪徽标，prefab 改成同一行后会把徽标拽回旧坐标。
- * 不复用 `app/card/CardUnitPreview`：它绑定 `Hero` 的 `cc.Sprite` 且会 `enabled=false`，跨 feature 借用也破坏分层。
- */
 export class ZCSettlementMvpActor {
     private visual: Node | null = null;
     private prefab: Prefab | null = null;
-    /** 角色 idle 首帧的可见美术高（不是骨架 canvas 高）；NaN = 尚未建立模型。*/
+
     private artHeight = Number.NaN;
-    /** 角色包围盒最低点（骨架本地坐标）；用于把影子/脚底压到宿主底边。*/
+
     private artMinY = 0;
-    /** 模型脚点在宿主坐标系里的 Y。*/
+
     private footY = 0;
     private hostScale = 1;
-    /** prefab 自带缩放：必须存原值，节点上那个已是「乘过系数」的。*/
+
     private readonly assetScale = { x: 1, y: 1, z: 1 };
-    /** 已写入的体型系数；NaN = 还没写。*/
+
     private appliedSize = Number.NaN;
 
     constructor(private readonly host: Node) {}
 
-    /** 换成 `prefab` 的骨骼模型；同 prefab 重复调用只按新系数重写缩放。*/
     show(prefab: Prefab | null, prefabSize = 1): boolean {
         if (!prefab) {
             this.clear();
@@ -115,16 +107,10 @@ export class ZCSettlementMvpActor {
         this.artMinY = 0;
     }
 
-    /**
-     * 量 idle 首帧的可见包围盒（骨架本地坐标）。
-     * `SkeletonData.height` 是 canvas，磁电菇 canvas 1798，setup pose 还会算进
-     * `sg*` 闪光件（1772）；idle 首帧只留下角色本体 772×980，才是画面真实占地。
-     * 运行时骨架已经带动画状态，另起一个探针不动正在播放的 idle。
-     */
     private measureArt(runtimeData: sp.spine.SkeletonData): ISpineArtBounds | null {
         let instance: sp.spine.SkeletonInstance | null = null;
         try {
-            // 构造也可能在部分运行库上抛（原生绑定缺失）——和后面的探针一起兜住，别让立绘整个挂掉。
+
             instance = new sp.spine.SkeletonInstance();
             const probe = instance.initSkeleton(runtimeData) as sp.spine.Skeleton;
             if (runtimeData.defaultSkin) probe.setSkin(runtimeData.defaultSkin);
@@ -139,7 +125,6 @@ export class ZCSettlementMvpActor {
         }
     }
 
-    /** 「归一 × 体型 × 头顶上限」写进模型节点；系数没变就跳过（`setScale` 会置脏）。*/
     private applySize(prefabSize: number): void {
         const visual = this.visual;
         if (!visual || prefabSize === this.appliedSize) return;
@@ -155,7 +140,7 @@ export class ZCSettlementMvpActor {
             baseFactorTarget, effectiveSize,
             this.artHeight, 1, this.hostScale);
         visual.setScale(this.assetScale.x * factor, this.assetScale.y * factor, this.assetScale.z * factor);
-        // 包围盒最低点（影子/脚底）落在立绘底边；骨架原点不一定在脚底，不能直接贴原点。
+
         visual.setPosition(0, this.footY - this.artMinY * factor * this.assetScale.y, 0);
     }
 }

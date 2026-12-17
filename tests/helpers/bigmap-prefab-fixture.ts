@@ -7,8 +7,6 @@ export function bigMapPrefabFixture(types: Record<string, new (...args: any[]) =
         BigMapPageLayout: 'assets/script/app/bigmap/view/BigMapPageLayout.ts',
         BigMapBaseView: 'assets/script/app/bigmap/view/BigMapBaseView.ts',
         BigMapBasePlot: 'assets/script/app/bigmap/view/BigMapBasePlot.ts',
-        BigMapBuildRow: 'assets/script/app/bigmap/view/BigMapBuildRow.ts',
-        BigMapButton: 'assets/script/app/bigmap/view/BigMapButton.ts',
         BigMapInfoPopup: 'assets/script/app/bigmap/view/BigMapInfoPopup.ts',
         BigMapPlotCard: 'assets/script/app/bigmap/view/BigMapPlotCard.ts',
         // 顶栏与玩家卡是跨模块组件：它们在 prefab 里不是 `class {}` 占位，

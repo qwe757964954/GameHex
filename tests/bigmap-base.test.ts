@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     bigMapCanPlace,
+    bigMapCanMove,
     bigMapCanUpgrade,
     bigMapCancelQueue,
     bigMapHarvest,
@@ -15,6 +16,9 @@ import {
     bigMapMainBuilding,
     bigMapMainLevel,
     bigMapPendingHarvest,
+    bigMapPlotFootprints,
+    buildBigMapBaseIndex,
+    bigMapUnlockedPlotHexIds,
     bigMapPlotCenterHexId,
     bigMapPlotHexId,
     bigMapProducePerHour,
@@ -349,4 +353,37 @@ test('离线结算被 offlineMaxHours 截断', () => {
     assert.ok(Math.abs(field.stored - 320) < 0.001, `离线应结算 320，实际 ${field.stored}`);
     // 行动力按 6 分钟 1 点恢复，但不超过上限。
     assert.equal(back.stamina, config.stamina.staminaMax);
+});
+
+test('基地派生索引：与逐项规则同口径，传入索引不改变放置与搬移判定', () => {
+    const unlock = makeUnlockContext({ adventureChapter: 12 });
+    const state = createBigMapBaseState(config, NOW);
+    const index = buildBigMapBaseIndex(config, state);
+    const footprints = bigMapPlotFootprints(config, state);
+    const keys = [...footprints.keys()].sort((a, b) => a - b);
+
+    assert.deepEqual([...index.footprints.keys()].sort((a, b) => a - b), keys);
+    assert.deepEqual([...index.occupied].sort((a, b) => a - b), keys);
+    assert.deepEqual(index.unlockedHexIds, bigMapUnlockedPlotHexIds(config, state));
+    for (const footprint of footprints.values()) {
+        const expected = keys.filter((hexId) => footprints.get(hexId)!.anchorHexId === footprint.anchorHexId);
+        const actual = [...(index.footprintCells.get(footprint.anchorHexId) ?? [])].sort((a, b) => a - b);
+        assert.deepEqual(actual, expected);
+    }
+
+    const instanceId = state.buildings[0].instanceId;
+    for (let hexId = 0; hexId < config.queue.plotRows * config.queue.plotCols; hexId += 1) {
+        for (const buildingId of [GRAIN_FIELD, WOOD_FIELD, IRON_FIELD]) {
+            assert.equal(
+                bigMapCanPlace(config, state, unlock, buildingId, hexId, true, index).ok,
+                bigMapCanPlace(config, state, unlock, buildingId, hexId, true).ok,
+                `放置判定不一致：building=${buildingId} hex=${hexId}`,
+            );
+        }
+        assert.equal(
+            bigMapCanMove(config, state, instanceId, hexId, index).ok,
+            bigMapCanMove(config, state, instanceId, hexId).ok,
+            `搬移判定不一致：hex=${hexId}`,
+        );
+    }
 });

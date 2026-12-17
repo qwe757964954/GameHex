@@ -16,13 +16,10 @@ export interface IZCMatchRuntime {
     readonly neutralSkillRuntime: ReadonlyMap<string, ZCSkillRuntimeDefinition>;
     readonly legacyAttributes: Readonly<Record<ZCOwner, ReadonlyMap<string, Readonly<Record<string, unknown>>>>>;
     readonly deckBonuses: Readonly<Record<ZCOwner, ZCDeckBonuses>>;
-    /**
-     * 扩展数值属性的累加值表（暴击、弹幕、连击、产兵等），按席位与单位编号索引供战斗结算读取。
-    */
+
     readonly unitStatPatches: Readonly<Record<ZCOwner, ReadonlyMap<string, ZCUnitStatPatch>>>;
 }
 
-/** 按席位把主角皮肤的普攻方式、射程与攻击间隔覆盖到本席单位定义；未知皮肤或未启用时保持 1001 默认行。*/
 function applyOwnerCaptainSkin(
     unit: ZCUnitDefinition,
     owner: ZCOwner,
@@ -43,7 +40,6 @@ function applyOwnerCaptainSkin(
     };
 }
 
-/** 本局静态目录只从已冻结配置派生，不读取全局表也不消费随机数。*/
 export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatchRuntime {
     const deckFor = (owner: ZCOwner): readonly ZCDeckCard[] => config.ownerDecks?.[owner]
         ?? (owner === ZCOwner.Player ? config.playerDeck : config.enemyDeck);
@@ -77,7 +73,7 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
         const runtimes = new Map<string, ZCSkillRuntimeDefinition>(skillRegistry
             .compileBindings((config.skillBindings ?? []).filter((binding) => binding.enabled), typed)
             .map((runtime) => [`${runtime.unitId}:${runtime.skillId}`, runtime] as const));
-        // Seed behavior before merging earlier parameter-only rows in table order.
+
         for (const loadout of loadouts) {
             const unitId = loadout.targetUnitId;
             for (const plan of loadout.skillPlans ?? []) {
@@ -110,13 +106,7 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
                 runtimes.set(key, mergeSkillPlanIntoRuntime(runtime, plan, owners, key));
             }
         }
-        //  武将技解锁门控（口径「没到技能解锁等级就别放」）：
-        //  见 `ZCCompiledModifierLoadout.empoweredLocked`。
-        //  基表 `pvpSkill.empoweredEvery` / `empoweredSkillId` 与等级无关，1 级就会放那一击；
-        //  参数却全在按等级分档的计划行里 —— 没解锁时轻则形状退化（暴风静立在目标点），
-        //  重则一次空转。这里把标记写进该单位的普攻袋，结算层据此把 `empowered` 归零。
-        //  袋子还不存在时（低等级没有任何一条带 `behaviorKey` 的已解锁链）也要建一条，
-        //  否则标记无处可挂、技能照样放 —— 这正是椰蛋战士 1~5 级原本的形态。
+
         for (const loadout of loadouts) {
             if (!loadout.empoweredLocked) continue;
             const key = loadout.empoweredBagKey;
@@ -125,8 +115,7 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
             runtimes.set(key, {
                 unitId: loadout.targetUnitId,
                 skillId: Number(key.slice(key.indexOf(':') + 1)),
-                //  `skill_params` 是「只带数据、不带行为」的车道（`stateMode: 'none'`），
-                //  与横扫 100502 / 异种猎杀 100503 给同一个袋子建出来的键一致。
+
                 behaviorKey: runtime?.behaviorKey ?? 'skill_params',
                 behaviorKeys: runtime?.behaviorKeys ?? Object.freeze([runtime?.behaviorKey ?? 'skill_params']),
                 trigger: runtime?.trigger ?? 'none',
@@ -137,9 +126,7 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
             });
         }
         skillRuntime[owner] = runtimes;
-        //  诊断2.：本局建出来的技能运行时里到底有什么参数。
-        //  `auraCooldown` / `pierceCount` 这类键只可能从 `pvpSkillPlan.skillParamJson` 并进来，
-        //  这里看不到就说明构筑期已经把整卡跳过了（诊断1.会同时给出原因）。
+
         for (const runtime of runtimes.values()) {
             if (!zcSkillCastWatched(runtime.unitId)) continue;
             skillCastLog('运行时', `${owner} ${runtime.unitId}:${runtime.skillId}`
@@ -185,7 +172,7 @@ function mergeSkillPlanIntoRuntime(
         const previous = owners.get(key);
         if (previous !== undefined && previous !== plan.skillChainId) {
             const order = SPLASH_PARAMETERS.has(key) ? LEGACY_SPLASH_CHAIN_ORDER.get(runtimeKey) : undefined;
-            // shortcut: two shipped splash pairs share one projectile effect; remove when their data defines distinct effects.
+
             if (order && order.includes(previous) && order.includes(plan.skillChainId)) {
                 if (order[1] === previous) continue;
             } else {

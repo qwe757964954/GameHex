@@ -39,6 +39,8 @@ export interface CardDetailSkillSlot {
     readonly name: string;
     /** 解锁所需英雄等级（首档）。 */
     readonly unlockLevel: number;
+    /** 当前英雄等级已解锁到的技能阶数（`armySkillLevelUp.skilllevel` 最大已解锁档）；未解锁为 0。 */
+    readonly tier: number;
     readonly unlocked: boolean;
     /** 没配技能的占位格（hex_lock，无角标）。 */
     readonly empty: boolean;
@@ -118,15 +120,23 @@ export function buildDetailChain(
     for (const skillId of skillIds.slice(0, DETAIL_CHAIN_SLOTS)) {
         const skill: ZCArmySkill | undefined = table.get(skillId);
         if (!skill) {
-            slots.push({ skillId: 0, name: '', unlockLevel: 0, unlocked: false, empty: true });
+            slots.push({ skillId: 0, name: '', unlockLevel: 0, tier: 0, unlocked: false, empty: true });
             continue;
         }
         const unlockLevel = skill.levels[0].unlockHeroLevel;
+        const level = Math.floor(Number(heroLevel) || 0);
+        const unlocked = level >= unlockLevel;
+        //  角标数字是技能阶数：当前英雄等级已解锁到的最高档（`skilllevel`），不是解锁等级。
+        let tier = 0;
+        for (const row of skill.levels) {
+            if (level >= row.unlockHeroLevel && row.level > tier) tier = row.level;
+        }
         slots.push({
             skillId,
             name: skill.name,
             unlockLevel,
-            unlocked: Math.floor(Number(heroLevel) || 0) >= unlockLevel,
+            tier,
+            unlocked,
             empty: false,
         });
     }

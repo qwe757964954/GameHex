@@ -44,7 +44,7 @@ import {
     chestOpenSkipAlphaOf,
     chestOpenSparkOf,
 } from '../assets/script/app/territory/view/TerritoryChestOpenLayout';
-import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 import {
     CHEST_OPEN_FRAME_BLUE,
     CHEST_OPEN_FRAME_GREEN,
@@ -162,8 +162,10 @@ test('A8｜逐个展示的光效：柔光起手最亮、四颗闪点飞向四角
     // 柔光：progress 0 最亮（= 卡刚弹出来那一帧），62% 内淡完，扩散一路放大。
     assert.equal(chestOpenCardFlashOf(0).flash, 1, '起手必须最亮，否则读成「卡本来就在发光」');
     assert.equal(chestOpenCardFlashOf(1).flash, 0);
-    const mid = chestOpenCardFlashOf(0.3).flash;
+    // 柔光按本卡「秒」淡出：0.08s 还在半亮，0.2s 收干净。
+    const mid = chestOpenCardFlashOf(0.08).flash;
     assert.ok(mid > 0 && mid < 1);
+    assert.equal(chestOpenCardFlashOf(0.2).flash, 0);
     assert.ok(chestOpenCardFlashOf(0.9).flashScale > chestOpenCardFlashOf(0).flashScale, '柔光越散越大');
     // 走完整的 `chestOpenCardVisualOf` 也要带上光效（视图只读这一份）。
     assert.equal(chestOpenCardVisualOf(0.1, 0).flash, 1);
@@ -239,30 +241,30 @@ test('A5｜数量文案：道具 X1、货币 +N（设计稿两种形态是两类
     assert.equal(chestOpenCountTextOf(-5, true), '+0', '负数不写负号');
 });
 
-test('A6｜入场时间轴：5 张 0.66s 铺完（跳过常驻，不再多算淡出）', () => {
-    assert.equal(chestOpenRevealSecondsOf(5), 0.66);
-    assert.equal(chestOpenRevealDoneSecondsOf(5), 0.66, '整段入场 = 最后一张卡到位');
-    assert.equal(chestOpenRevealSecondsOf(4), 0.585);
+test('A6｜入场时间轴：每张 0.1s 打印、相邻 0.08s；闪点在打印完成后才起', () => {
+    assert.equal(chestOpenRevealSecondsOf(5), 0.74, '0.1 + 4×0.08 + 0.32');
+    assert.equal(chestOpenRevealDoneSecondsOf(5), 0.74, '整段入场 = 最后一张的闪点也收干净');
+    assert.equal(chestOpenRevealSecondsOf(4), 0.66);
     assert.equal(chestOpenRevealSecondsOf(0), 0.1, '没有卡时只等第一张的延迟量');
 
     assert.equal(chestOpenCardProgressOf(0, 0), 0);
     assert.equal(chestOpenCardProgressOf(0.1, 0), 0, '0.1s 才启动第一张');
-    assert.equal(chestOpenCardProgressOf(0.36, 0), 1);
-    assert.ok(Math.abs(chestOpenCardProgressOf(0.325, 3)) < 1e-9, '第 4 张 0.325s 才启动');
+    assert.equal(chestOpenCardProgressOf(0.2, 0), 1, '单张打印 0.1s 就到位');
+    assert.ok(Math.abs(chestOpenCardProgressOf(0.33, 3)) < 1e-9, '第 4 张 0.34s 才启动（0.1 + 3×0.08）');
     assert.ok(chestOpenCardProgressOf(0.36, 3) < chestOpenCardProgressOf(0.36, 0), '错峰：越靠后越慢');
     assert.equal(chestOpenBgProgressOf(0), 0);
     assert.ok(chestOpenBgProgressOf(0.05) > 0 && chestOpenBgProgressOf(0.05) < 1);
     assert.equal(chestOpenBgProgressOf(1), 1, '底图 0.16s 就亮完');
 });
 
-test('A7｜入场视觉量：卡从 0.72 弹到 1（有过冲），跳过淡入后常驻', () => {
+test('A7｜入场视觉量：卡从 0.2 「打印」到 1（有过冲），生成即亮柔光、闪点随后飞散', () => {
     assert.ok(Math.abs(chestOpenEaseOutBack(0)) < 1e-9, 't=0 必须恰好是 0（不然第一帧就弹一下）');
     assert.equal(chestOpenEaseOutBack(1), 1);
 
     const start = chestOpenCardVisualOf(0, 0);
-    assert.equal(start.scale, 0.72);
+    assert.equal(start.scale, 0.2, '与「获得奖励」同一档起手（0.2 倍的小格）');
     assert.equal(start.opacity, 0);
-    assert.equal(start.rise, 16);
+    assert.equal(start.rise, 10);
 
     const end = chestOpenCardVisualOf(10, 0);
     assert.equal(end.scale, 1);
@@ -270,10 +272,24 @@ test('A7｜入场视觉量：卡从 0.72 弹到 1（有过冲），跳过淡入�
     assert.equal(end.rise, 0);
     assert.equal(end.done, true);
 
-    const mid = chestOpenCardVisualOf(0.25, 0);
+    // 打印中段：回弹过冲（0.16s = 本卡第 0.06s，进度 0.6）。
+    const mid = chestOpenCardVisualOf(0.16, 0);
     assert.ok(mid.scale > 1, `回弹过冲（实际 ${mid.scale}）`);
-    const fade = chestOpenCardVisualOf(0.13, 0);
-    assert.ok(fade.opacity > 0 && fade.opacity < 255, '不透明度比缩放先到位');
+    assert.ok(Math.abs(mid.flash - 0.7) < 1e-6, '柔光按「秒」淡（0.06s / 0.2s ⇒ 0.7），不跟打印进度归一');
+    assert.equal(mid.spark, 0, '闪点等打印完成才起（与奖励弹窗 t=5 帧同节奏）');
+
+    // 打印起手 30ms 内就把不透明度推满：不许先看到一团光再看到卡。
+    const fade = chestOpenCardVisualOf(0.11, 0);
+    assert.ok(fade.opacity > 0 && fade.opacity < 255, '30ms 内快速拉满');
+    assert.equal(chestOpenCardVisualOf(0.14, 0).opacity, 255);
+
+    // 卡已打完、光还没收完：0.25s（本卡第 0.15s）仍在淡出，闪点已经开始飞。
+    assert.equal(chestOpenCardVisualOf(0.2, 0).spark, 0, '打印完那一帧闪点还没起');
+    const afterPrint = chestOpenCardVisualOf(0.25, 0);
+    assert.equal(afterPrint.scale, 1);
+    assert.ok(afterPrint.flash > 0 && afterPrint.flash < 1, '柔光比卡多活一档');
+    assert.ok(afterPrint.spark > 0 && afterPrint.spark < 1);
+    assert.equal(afterPrint.done, false);
 
     assert.equal(chestOpenChestVisualOf(0).opacity, 0);
     assert.ok(Math.abs(chestOpenChestVisualOf(10).scale - 1) < 1e-9);
@@ -709,8 +725,10 @@ test('E1｜领地宝箱：先播地图开箱动画，奖励不再走「宝箱开
     const body = main.slice(at, main.indexOf('private presentChestRewards(', at));
     // 2026-11-30 起这里多带一个「巡逻宝箱结算读条」参数（`presentation.monsterBoxSettle`）：
     // 档位仍然必须是**齐了才进开箱链**，只是同一路表演能多叠一条读条。
-    assert.match(body, /this\.presentChestRewards\(rewards, cellId, tier, presentation\?\.monsterBoxSettle\)/,
-        '档位齐了才进开箱链（要传给 chest_seq_*；巡逻宝箱再叠一条读条）');
+    // 2026-12-14 第 199 批再带一个 `shards`（站模型格 ⇒ 不演开箱、只飞碎片）：
+    // 只钉到「tier + monsterBoxSettle」这一截，第五个参数单独断言，别把整条字面量钉死。
+    assert.match(body, /this\.presentChestRewards\(rewards, cellId, tier, presentation\?\.monsterBoxSettle,\s*\r?\n?\s*presentation\?\.shards === true\)/,
+        '档位齐了才进开箱链（要传给 chest_seq_*；巡逻宝箱再叠一条读条；站模型格只飞碎片）');
 
     // 没有档位 = 不是宝石/碎片宝箱 ⇒ 仍旧当场结算
     const head = body.slice(0, body.indexOf('this.presentChestRewards(rewards, cellId, tier'));
@@ -865,25 +883,34 @@ test('E5｜页面只绑 CLICK、模板只克隆不重建、update 只写节点',
     assert.doesNotMatch(updateBody, /\bassets\.load|getTable|instantiate|new Array|\[\]/, 'update 只有写节点');
 });
 
-test('E6｜入场期间点空白 = 跳过动画，不是关窗；「跳过」先收尾、静止后等同关闭', () => {
+test('E6｜逐张打印期间只有「跳过>>」能收尾；点空白 / 关闭不插队，静止后空白才关窗', () => {
     const page = read(PAGE_TS);
     const canAt = page.indexOf('protected canCloseOnBlank(): boolean {');
     assert.ok(canAt > 0);
     const body = page.slice(canAt, page.indexOf('protected update(dt: number): void {', canAt));
-    assert.match(body, /if \(!this\._revealDone\) \{/);
-    assert.match(body, /this\.finishReveal\(\);/);
-    assert.match(body, /return false;/);
-    assert.doesNotMatch(body, /this\.close\(/, '入场中先收尾，不许直接关');
+    assert.match(body, /if \(this\._waitingToOpen\) \{/, '第一下空白 = 开始揭晓');
+    assert.match(body, /return this\._revealDone;/, '打印中不关窗、也不收尾；播完才允许空白关闭');
+    assert.doesNotMatch(body, /this\.finishReveal\(\)/, '打印中不许被空白一下抹成终态');
+    assert.doesNotMatch(body, /this\.close\(/, '任何时候都不许空白直接关窗');
+
+    const clickAt = page.indexOf('private onCloseClick(): void {');
+    const clickBody = page.slice(clickAt, page.indexOf('private clearCards(): void {', clickAt));
+    assert.match(clickBody, /if \(!this\._revealDone\) return;/, '播放中点箱子 / 关闭只当没点到');
+    assert.doesNotMatch(clickBody, /this\.finishReveal\(\)/, '连点关闭不能跳掉逐张序列');
 
     const skipAt = page.indexOf('private onSkipClick(): void {');
-    const skipBody = page.slice(skipAt, page.indexOf('private onCloseClick(): void {', skipAt));
-    assert.match(skipBody, /this\.finishReveal\(\)/);
+    const skipBody = page.slice(skipAt, clickAt);
+    assert.match(skipBody, /this\.finishReveal\(\)/, '只有「跳过>>」是显式收尾');
     assert.match(skipBody, /this\.closeByButton\(\)/, '已经静止时再点等同关闭，不留死按钮');
-    assert.doesNotMatch(
-        page.slice(page.indexOf('private finishReveal(): void {'), skipAt),
-        /this\.skipButton\.node\.active = false/,
-        '「跳过」常驻：设计稿静止态就带「跳过>>」',
-    );
+
+    // 打印中不给「关闭」按钮：文字一变成「点击关闭」，玩家第二下就会把序列抹平。
+    const startBody = page.slice(page.indexOf('private startReveal(): void {'), page.indexOf('private applyReveal(): void {'));
+    assert.match(startBody, /this\.closeButton\.node\.active = false/);
+    const finishAt = page.indexOf('private finishReveal(): void {');
+    const finishBody = page.slice(finishAt, skipAt);
+    assert.match(finishBody, /this\.closeButton\.node\.active = true/);
+    assert.match(finishBody, /chestOpenClose/, '播完才把按钮文字切成「点击关闭」');
+    assert.doesNotMatch(finishBody, /this\.skipButton\.node\.active = false/, '「跳过」常驻：设计稿静止态就带「跳过>>」');
 });
 
 

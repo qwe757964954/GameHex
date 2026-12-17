@@ -354,7 +354,7 @@ test('正式装配：CoinPanel 从 HUD prefab 一路传到金币特效（静态�
     assert.match(world, /coinPanelNode\??:\s*Node\s*\|\s*null/, '渲染世界选项里要有金币栏挂点');
     assert.match(world, /coinPanel:\s*this\.overlayLocalOf\(this\.options\.coinPanelNode/,
         '金币落点必须走 overlayLocalOf 换算到全屏层局部坐标');
-    assert.match(fx, /kind === 'gold' \? targets\.coinPanel : targets\.artifactSlot/,
+    assert.match(fx, /kind === ZCNeutralRewardFxEntry\.Gold \? targets\.coinPanel : targets\.artifactSlot/,
         '金币分支必须读 coinPanel（别再退回「用格心占位」那版）');
     assert.match(world, /artifactSlot:\s*this\.overlayLocalOf/, '神器落点不能被顺手弄丢');
 });

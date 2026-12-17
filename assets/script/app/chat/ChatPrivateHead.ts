@@ -21,7 +21,7 @@
  * 不截断就会出现「对象删了，同时又把它选中了一次」。
  */
 
-import { _decorator, Component, Label, EventTouch, Node, Sprite } from 'cc';
+import { _decorator, Button, Component, Label, EventTouch, Node, Sprite } from 'cc';
 import { FriendAvatarLoader } from '../friend/FriendAvatar';
 
 const { ccclass, property } = _decorator;
@@ -49,7 +49,7 @@ export class ChatPrivateHead extends Component {
     protected onLoad(): void {
         this.avatar = new FriendAvatarLoader(() => this.headIcon);
         this.node.on(Node.EventType.TOUCH_END, this.emitSelect, this);
-        this.removeButton.on(Node.EventType.TOUCH_END, this.onRemoveTouch, this);
+        this.removeButton.on(Button.EventType.CLICK, this.onRemoveTouch, this);
     }
 
     /** 铺一行（绝对赋值：空 `avatarId` 会清帧，不留上一行的头像）。 */
@@ -63,13 +63,22 @@ export class ChatPrivateHead extends Component {
         this.node.active = false;
     }
 
-    private emitSelect(): void {
+    private emitSelect(event?: EventTouch): void {
+        // 整项选中仍走触摸；点在删除按钮（或其子节点）上时由 Button 的 CLICK 处理，这里不再重复选中。
+        if (event && this.isUnderRemoveButton(event.target as Node | null)) return;
         this.onSelect?.();
     }
 
-    private onRemoveTouch(event: EventTouch): void {
-        // 拦住冒泡，否则「点删除」会顺带把这一项选中（冒泡顺序：子 → 父）
-        event.propagationStopped = true;
+    private isUnderRemoveButton(target: Node | null): boolean {
+        let cur = target;
+        while (cur) {
+            if (cur === this.removeButton) return true;
+            cur = cur.parent;
+        }
+        return false;
+    }
+
+    private onRemoveTouch(): void {
         this.onRemove?.();
     }
 

@@ -5,6 +5,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import * as layoutModel from '../assets/script/app/bigmap/model/BigMapLayout';
 import * as campWorld from '../assets/script/app/bigmap/model/BigMapCampWorld';
+import { isResourceLoadCancelled } from '../assets/script/core/asset/ResourceLoadQueue';
 import { loadBigMapConfig, loadBigMapLayout } from './helpers/bigmap-fixtures';
 import type { IBigMapConfig } from '../assets/script/app/bigmap/model/BigMapTypes';
 import type { IBigMapLayout } from '../assets/script/app/bigmap/model/BigMapLayout';
@@ -18,12 +19,14 @@ function loadLoader() {
         if (name === 'cc') return { JsonAsset: class {} };
         if (name === '../model/BigMapLayout') return layoutModel;
         if (name === '../model/BigMapCampWorld') return campWorld;
+        if (name === '../../../core/asset/ResourceLoadQueue') return { isResourceLoadCancelled };
         throw new Error(`Unexpected dependency: ${name}`);
     } });
     return module.exports as {
         bigMapLayoutPath(worldId: number): string;
-        loadBigMapLayout(assets: { has(path: string): Promise<boolean>; load(path: string): Promise<{ json: unknown }> },
-            config: IBigMapConfig): Promise<IBigMapLayout | null>;
+        loadBigMapLayout(assets: { has(path: string, type?: unknown, options?: unknown): Promise<boolean>;
+            load(path: string, type?: unknown, options?: unknown): Promise<{ json: unknown }> },
+            config: IBigMapConfig, options?: unknown): Promise<IBigMapLayout | null>;
     };
 }
 
@@ -35,6 +38,26 @@ test('世界 1 加载 bigMap，其他世界继续使用 world_XX', () => {
     const loader = loadLoader();
     assert.equal(loader.bigMapLayoutPath(1), 'config/bigmap-maps/bigMap');
     assert.equal(loader.bigMapLayoutPath(2), 'config/bigmap-maps/world_02');
+});
+
+test('布局加载透传作用域选项，取消错误向上抛出不被当作缺失布局吞掉', async () => {
+    const loader = loadLoader();
+    const seen: unknown[] = [];
+    const options = { scope: { disposed: false } };
+    await loader.loadBigMapLayout({
+        has: async (_path, _type, value) => { seen.push(value); return false; },
+        load: async () => ({ json: {} }),
+    }, config, options);
+    assert.equal(seen[0], options);
+    const cancelled = new Error('资源加载已取消');
+    cancelled.name = 'ResourceLoadCancelledError';
+    await assert.rejects(
+        loader.loadBigMapLayout({
+            has: async () => true,
+            load: async () => { throw cancelled; },
+        }, config, options),
+        (error: unknown) => isResourceLoadCancelled(error) && error === cancelled,
+    );
 });
 
 test('真实 bigMap 加载链路保留 81 城锚点、占格与势力范围，并对齐 campId', async () => {
@@ -64,7 +87,7 @@ test('真实 bigMap 加载链路保留 81 城锚点、占格与势力范围，�
     const world = layoutModel.buildBigMapWorldFromLayout(worldConfig, layout);
     assert.equal(world.tiles.length, 10000);
     assert.equal(world.cities.get(801)?.anchorHexId, original.cities[0].anchorHexId);
-    assert.equal(config.world.rows, 40, '加载布局不修改共享配置表快照');
+    assert.equal(config.world.rows, 100, '加载布局不修改共享配置表快照');
     assert.equal(raw.cities[0].cityId, 2001, '不修改编辑器源数据');
 });
 

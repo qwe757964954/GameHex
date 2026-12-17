@@ -3,7 +3,8 @@
  *
  * 由 MainTerritoryMap.presentChestRewards 进入，承载整箱全部奖励，
  * 卡序沿用 sortRewardEntries，货币显示 +N、道具显示 X1。
- * 页面挂在 Popup 普通层，入场为底图淡入、宝箱弹入、卡片错峰，跳过只收尾入场动画。
+ * 页面挂在 Popup 普通层，入场为底图淡入、宝箱弹入、卡片逐个打印（0.08s 一张、生成带柔光），
+ * 「跳过>>」是唯一的提前收尾入口；打印中不给「点击关闭」（第二下点击会把逐张序列抹平）。
  */
 import {
     _decorator,
@@ -27,7 +28,7 @@ import { PopupBase, type PopupOpenContext } from '../../../framework/ui/PopupBas
 import { spriteFramePathOf } from '../../ArtPaths';
 import { loadRewardGoodsTables, type IRewardGoodsTables } from '../../showReward/RewardFrames';
 import { parseCmdGoodsList, rewardEntryOf, sortRewardEntries, type IShowRewardEntry as IRewardEntry } from '../../common/RewardEntries';
-import { TERRITORY_TEXTS } from '../application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../model/TerritoryTexts';
 import {
     CHEST_OPEN_MIN_ROW_SPACING,
     CHEST_OPEN_REVEAL,
@@ -214,18 +215,19 @@ export class TerritoryChestOpenPage extends PopupBase {
         this.clearCards();
     }
 
-    /** 入场期间点空白 = 跳过动画（而不是把窗关掉）；入场结束后才允许关。 */
+    /**
+     * 入场期间点空白 = 开始揭晓（还是关不掉窗）。
+     *
+     * 🔴 逐张打印期间**不响应空白**：一条 0.08s 的打印序列只要被第二下点击收尾，
+     * 玩家看到的就是「所有卡一起出现」。收尾只留给左上角「跳过>>」这颗显式按钮。
+     */
     protected canCloseOnBlank(): boolean {
         if (!this._entries.length) return false;
         if (this._waitingToOpen) {
             this.startReveal();
             return false;
         }
-        if (!this._revealDone) {
-            this.finishReveal();
-            return false;
-        }
-        return true;
+        return this._revealDone;
     }
 
     /**
@@ -414,11 +416,12 @@ export class TerritoryChestOpenPage extends PopupBase {
     private startReveal(): void {
         this._waitingToOpen = false;
         this.cardsRoot.active = true;
-        this.closeLabel.string = TERRITORY_TEXTS.chestOpenClose;
         this._revealStartedAt = performance.now();
         this.chestNode.active = true;
         this.skipButton.node.active = true;
-        this.closeButton.node.active = true;
+        // 打印序列期间不给「关闭」：那颗按钮的文字一变成「点击关闭」，玩家第二下就会把
+        // 整段逐张序列当场抹成终态（截图里「卡全在、没有过程」就是这么来的）。
+        this.closeButton.node.active = false;
         this._revealElapsed = 0;
         this._revealDone = false;
         this._revealPlaying = true;
@@ -443,7 +446,7 @@ export class TerritoryChestOpenPage extends PopupBase {
         this.skipOpacity.opacity = Math.round(255 * chestOpenSkipAlphaOf(elapsed));
     }
 
-    /** 收起动画并落到设计稿静止态（跳过 / 点空白都走这里）。「跳过」保持可见。 */
+    /** 收起动画并落到设计稿静止态（跳过 / 播完都走这里）。「跳过」常驻，关闭按钮此时才放出来。 */
     private finishReveal(): void {
         if (this._revealDone) return;
         this._revealDone = true;
@@ -456,6 +459,8 @@ export class TerritoryChestOpenPage extends PopupBase {
         for (const card of this._cards) card.settle();
         this.skipButton.node.active = true;
         this.skipOpacity.opacity = 255;
+        this.closeLabel.string = TERRITORY_TEXTS.chestOpenClose;
+        this.closeButton.node.active = true;
         EventMgr.instance.emit(TerritoryUiEvent.ChestRevealed, { entries: this._entries }, this);
     }
 
@@ -469,10 +474,15 @@ export class TerritoryChestOpenPage extends PopupBase {
         this.finishReveal();
     }
 
+    /** 入场期间 = 开始揭晓；逐张打印期间不插队收尾；已播完 = 关闭。 */
     private onCloseClick(): void {
-        if (this._waitingToOpen) this.startReveal();
-        else if (!this._revealDone) this.finishReveal();
-        else this.closeByButton();
+        if (this._waitingToOpen) {
+            this.startReveal();
+            return;
+        }
+        // 🔴 打印中只许「跳过>>」收尾：连点箱子 / 关闭不能把逐张序列抹成一次性全出。
+        if (!this._revealDone) return;
+        this.closeByButton();
     }
 
     private clearCards(): void {

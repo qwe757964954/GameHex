@@ -222,12 +222,35 @@ const SPAWN_PRESENTATION = {
     confirmed: false,
     blocked: false,
     resourcePoint: false,
-    unlocksResource: false,
 };
 
 /** 取地块填充的 RGBA（视图里的 Color 来自 vm realm，只能逐字段读）。 */
 const tintOf = (sprite: any): [number, number, number, number] =>
     [sprite.color.r, sprite.color.g, sprite.color.b, sprite.color.a];
+
+test('主城预览、失效和落定用建筑本身区分，复用格子不残留文字或红叉', () => {
+    const { load, cc, bar } = loadViews();
+    const view = stubHexView(load, cc, bar);
+    view.setBuildingFrameResolver(() => ({ name: 'hq-base' }));
+    view.renderSpawnSelection({ ...SPAWN_PRESENTATION, blocked: true });
+    assert.equal(view.iconLabel.string, '×');
+    const selected = { ...SPAWN_PRESENTATION, selectedBy: 'player' };
+    view.renderSpawnSelection(selected);
+    assert.equal(view.iconLabel.enabled, false);
+    assert.equal(view.iconLabel.string, '');
+    assert.equal(view.buildingLayer.active, true);
+    assert.ok(view.buildingSprite.color.a > 0 && view.buildingSprite.color.a < 255);
+    view.renderSpawnSelection({ ...selected, blocked: true });
+    assert.ok(view.buildingSprite.color.r > view.buildingSprite.color.g);
+    assert.equal(view.iconLabel.string, '');
+    for (const selectedBy of ['player', 'enemy']) {
+        view.renderSpawnSelection({ ...selected, selectedBy, confirmed: true });
+        assert.deepEqual(tintOf(view.buildingSprite), [255, 255, 255, 255]);
+        assert.equal(view.iconLabel.string, '');
+    }
+    view.renderSpawnSelection(SPAWN_PRESENTATION);
+    assert.equal(view.buildingLayer.active, false);
+});
 
 test('基地邻格填充 = 需求指定的深蓝 #1D24C8，且压得过「受阻红」', () => {
     const { load, cc, bar } = loadViews();
@@ -282,7 +305,7 @@ function loadZCGameClass(): { ZCGame: any; Widget: unknown } {
         './ZCDCLogSwitch': { ZCDC_LOG_WARNINGS: {} },
         // `ZCGame.ts:19` 值导入事件名常量（`EventMgr.instance.on(ZCGameUiEvent.*)`）。
         // 这里只需要键存在——用例不校验事件分发本身。
-        './view/ZCGameHudEvents': {
+        './application/ZCGameHudEvents': {
             ZCGameUiEvent: new Proxy({}, { get: (_t, key) => `ui:${String(key)}` }),
         },
         '../ArtPaths': {}, '../HeadArt': { HeadArt: {} },
@@ -513,7 +536,7 @@ test('按钮沿用 HUD 那颗绿勾：没有第二套 prefab，位置由世界�
     assert.match(worldSource, /setSpawnConfirmButton\(node: Node \| null\): void/);
 
     // 染色 / 显隐 / 点击仍然只归 `ZCSpawnSelectionView`，世界层不许重复管一套。
-    assert.match(selectionViewSource, /confirmButton\.on\(Node\.EventType\.TOUCH_END/);
+    assert.match(selectionViewSource, /confirmButton\.on\(Button\.EventType\.CLICK/);
     assert.match(selectionViewSource, /this\.confirmButton\.active = !waiting;/);
     assert.match(selectionViewSource, /this\.confirmIcon\.color = invalid/);
     assert.doesNotMatch(worldSource, /confirmIcon/);

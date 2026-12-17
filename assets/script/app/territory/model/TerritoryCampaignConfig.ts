@@ -43,6 +43,8 @@ interface TerritoryCardRow {
     unitAttackInterval: number;
     unitAttackRange: number;
     unitMoveSpeed: number;
+    /** 普攻技能 id（`pvpCard.unitSkillId` → `pvpSkill.desc`，给守护怪说明取文案）；缺列按 0。 */
+    unitSkillId: number;
 }
 
 enum NpcTeamType {
@@ -294,7 +296,43 @@ function readCard(row: Record<string, unknown>, path: string): TerritoryCardRow 
         unitAttackInterval: optionalNumber(row.unitAttackInterval),
         unitAttackRange: optionalNumber(row.unitAttackRange),
         unitMoveSpeed: optionalNumber(row.unitMoveSpeed),
+        unitSkillId: optionalNumber(row.unitSkillId),
     };
+}
+
+/**
+ * `pvpSkill` 行 → `skillId → desc`（普攻描述列）。
+ *
+ * 容忍缺表 / 旧夹具：只认带整数 `skillId` 与非空字符串 `desc` 的对象行，其余跳过。
+ */
+export function readTerritorySkillDescriptions(pvpSkills: unknown): ReadonlyMap<number, string> {
+    const map = new Map<number, string>();
+    if (!Array.isArray(pvpSkills)) return map;
+    for (const entry of pvpSkills) {
+        const row = asRow(entry);
+        if (!row) continue;
+        const skillId = row.skillId;
+        const desc = row.desc;
+        if (typeof skillId !== 'number' || !Number.isSafeInteger(skillId)) continue;
+        if (typeof desc !== 'string' || !desc.trim()) continue;
+        map.set(skillId, desc.trim());
+    }
+    return map;
+}
+
+/**
+ * 守护怪普攻说明：取**同名 pvpCard** 的普攻行（`unitSkillId`）对应的 `pvpSkill.desc`。
+ *
+ * 怪物卡自身的 `unitSkillId` 多是旧通用技能（如 30151 弓兵普攻被多张卡共用），
+ * 一行只存得了一段描述，故按「卡牌 → 自己的普攻行」取；没有同名卡 / 没配文案 ⇒ 空串，
+ * 由 `buildTerritoryMonsterInfo` 退回「卡名 + 普攻」。
+ */
+function monsterAttackDescriptionOf(
+    sameNamePvpCard: TerritoryCardRow | undefined,
+    skillDescById: ReadonlyMap<number, string>,
+): string {
+    if (!sameNamePvpCard) return '';
+    return skillDescById.get(sameNamePvpCard.unitSkillId) ?? '';
 }
 
 function readNpcTeam(row: Record<string, unknown>, path: string): TerritoryNpcTeamRow {
@@ -377,6 +415,7 @@ export function buildTerritoryCampaign(
     defenceWaves: unknown = [],
     items: unknown = [],
     roleProperties: unknown = [],
+    pvpSkills: unknown = [],
 ): {
     stages: TerritoryCampaignStage[];
     playerCardCount: number;
@@ -393,6 +432,7 @@ export function buildTerritoryCampaign(
     const enabledCards = pvpCards.filter((card) => card.enabled);
     const pvpCardByName = new Map(enabledCards.map((card) => [card.name.trim(), card]));
     const waveRows = readRows(defenceWaves, 'defenceModWave', readWave);
+    const skillDescById = readTerritorySkillDescriptions(pvpSkills);
 
     const readResource = (row: Record<string, unknown>, path: string): [number, string] => {
         const id = readConfigInteger(row.resId, `${path}.resId`, 1);
@@ -423,6 +463,7 @@ export function buildTerritoryCampaign(
                             unitAttackInterval: card.unitAttackInterval,
                             unitAttackRange: card.unitAttackRange,
                             unitMoveSpeed: card.unitMoveSpeed,
+                            attackDescription: monsterAttackDescriptionOf(pvpCardByName.get(card.name.trim()), skillDescById),
                         }),
                     }
                     : {}),

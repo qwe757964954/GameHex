@@ -34,12 +34,6 @@ export class TMap<K, V>{
     *@return 键名索引。
     */
     indexOf(key: K) {
-        //  indexOf Internet Explorer 8 及 更早IE版本不支持该方法
-        // var index = this._keys.indexOf(key);
-        // if (index >= 0) {
-        //     return index;
-        // }
-        // return index;
         return this._keys.indexOf(key);
     }
 

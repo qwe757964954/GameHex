@@ -1,4 +1,4 @@
-import { isTerritoryBattleSite, isTerritoryChestSite } from '../../assets/script/app/territory/model/TerritoryMapConfig';
+import { isTerritoryBattleSite, isTerritoryChestSite, isTerritoryModelBuildingId, TERRITORY_FIXED_CHEST_ART_SCALE } from '../../assets/script/app/territory/model/TerritoryMapConfig';
 import * as hexGridLayoutModule from '../../assets/script/core/hex/HexGridLayout';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -20,9 +20,17 @@ import * as territoryMapBackgroundModule from '../../assets/script/app/territory
 // 相机缩放（第 126 批）：合并 / 夹取 / 锚点钉住全是纯函数、零 `cc` ⇒ 给**真模块**。
 // 桩里抄一份 0.6 / 1.2 会让"改区间"改成两处只改一处也一起绿。
 import * as territoryMapZoomModule from '../../assets/script/app/territory/model/TerritoryMapZoom';
+import * as territoryMapLayoutModule from '../../assets/script/app/territory/model/TerritoryMapLayout';
 // 序列帧建筑清单（木马玩具 `69006` 的「点一次播几轮」）：给**真模块** ——
 // 用例要按真值断言「站点格不给点播 / 装饰格给 2 轮」，桩里抄一份数字就会两边各改一半也一起绿。
 import * as territorySeriesBuildingModule from '../../assets/script/app/territory/model/TerritorySeriesBuilding';
+// 原地割草机（69023）的间歇动画时间轴（2026-12-15）：`syncStations` 随机格按它给 content 标 `mowerIdle`
+// ⇒ 给**真模块**（判据 / 周期与视图同源）。
+import * as territoryMowerIdleModule from '../../assets/script/app/territory/model/TerritoryMowerIdle';
+// 「这一格站模型」的唯一谓词（3 开头建筑 id / 预告卡牌形象，2026-12-14 第 198 批）：
+// `TerritoryStationPresentation` 用它决定「不长宝箱小图标」⇒ 给**真模块**，
+// 抄一份「startsWith('3')」会让号段改了口径、用例还绿。
+import * as territoryBonusCardModule from '../../assets/script/app/territory/model/TerritoryBonusCard';
 // 关卡营地「未通过 / 已通过」两态外观白名单（纯表、零 cc）⇒ 给**真模块**：
 // 抄一份 id 会让「白名单换了建筑，用例还绿」。
 import * as territoryBuildingVariantModule from '../../assets/script/app/territory/model/TerritoryBuildingVariant';
@@ -31,6 +39,8 @@ import * as territoryBuildingLiftModule from '../../assets/script/app/territory/
 // 「颗数 1~3 / 大小 0.95~1.1 / 都在格面内」，桩里抄一份就等于用例自己跟自己对答案。
 import * as territoryDecorationScatterModule from '../../assets/script/app/territory/model/TerritoryDecorationScatter';
 import * as territoryMonsterBoxAuraModule from '../../assets/script/app/territory/model/TerritoryMonsterBoxAura';
+// 巡逻宝箱预告判据（2026-12-15 挪到 model 层，供模型与视图同源）⇒ 给**真模块**。
+import * as territoryMonsterPatrolModule from '../../assets/script/app/territory/model/TerritoryMonsterPatrol';
 import * as territoryViewUtilModule from '../../assets/script/app/territory/view/TerritoryViewUtil';
 import { buildTerritoryStationStates } from '../../assets/script/app/territory/application/TerritoryViewState';
 
@@ -232,26 +242,19 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
             // 视图里 `stationRenderOf` / `isCellPassed` / `syncChestSpawnView` 都走它，
             // 桩里缺这个函数会直接 `undefined is not a function`。
             isTerritoryChestSite,
+            // 「只展示模型」的装饰建筑 id（3 开头号段，2026-12-14 第 198 批）：
+            // `stationRenderOf` 用它决定「不长宝箱小图标」，桩里缺了直接 TypeError。
+            isTerritoryModelBuildingId,
+            // 紫箱体量（2026-12-15「紫色宝箱按照红色宝箱大小调整」）：`buildScaleOf` 在空
+            // `buildingId` 的固定资源宝箱上回退它，桩里缺了会让 `iconScale` 变成 `undefined`。
+            TERRITORY_FIXED_CHEST_ART_SCALE,
             TERRITORY_SITE_TYPE: {
                 Stage: 'stage', Boss: 'boss', AsyncPvp: 'asyncPvp',
                 FixedResource: 'fixedResource', Bonus: 'bonus', PatrolChest: 'patrolChest',
             },
         };
-        // 内容层留白（2026-10-21）：`syncContentSize` 现在把「地图包围盒 + 四周留白」写进
-        // 内容层，留白归 `TerritoryMapLayout` 统一算。本用例不校验尺寸，桩只保证宽度高度可用。
-        if (id.endsWith('/TerritoryMapLayout')) return {
-            // 2026-10-27：`contentPaddingBottom` 的初值直接取这个常量、偏移取它的一半，
-            // 桩缺了会让字段变 `undefined`（尺寸算出 NaN，用例看着"莫名其妙整片红"）。
-            TERRITORY_MAP_CONTENT_PADDING: 300,
-            // 2026-10-27：顶部留白也是运行时值（`(bottom − top)/2` 决定内容层偏移），
-            // 桩缺了同样会让偏移变 NaN ⇒ 一并给 0。
-            TERRITORY_MAP_CONTENT_PADDING_TOP: 0,
-            territoryMapContentShiftY: (padding = 300, top = 0) => (padding - top) / 2,
-            territoryMapContentSize: (layout: { width: number; height: number }) => ({
-                width: layout.width,
-                height: layout.height,
-            }),
-        };
+        // 内容层留白与偏移补偿全是纯函数、零 `cc` ⇒ 直接复用真模块，避免桩里复制过时公式。
+        if (id.endsWith('/TerritoryMapLayout')) return territoryMapLayoutModule;
         if (id.endsWith('/TerritoryMapZoom')) return territoryMapZoomModule;
         // 开箱表演 / 点击反馈（2026-10-22）：`TerritoryMapView` 新增的两个表现层，
         // 与本用例关注的渲染分支无关 ⇒ 给空壳（它们的曲线在 `territory-chest-animation`
@@ -355,14 +358,18 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         // 给**真模块**（专项在 `territory-lock-shake` / `territory-page-background`）。
         if (id === '../model/TerritoryLockShake') return territoryLockShakeModule;
         if (id === '../model/TerritoryMapBackground') return territoryMapBackgroundModule;
+        // 「这一格站模型」的唯一谓词（3 开头建筑 id / 预告卡牌形象）：给**真模块**。
+        if (id === '../model/TerritoryBonusCard') return territoryBonusCardModule;
         // 序列帧建筑清单（木马玩具 `69006`）：`syncStations` 按 buildingId 查「点一次播几轮」。
         if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
+        if (id === '../model/TerritoryMowerIdle') return territoryMowerIdleModule;
 // 关卡营地两态外观（69004 暗版 / 亮版）：纯表 ⇒ 真模块。
 if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantModule;
         if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
         if (id === '../model/TerritoryDecorationScatter') return territoryDecorationScatterModule;
         // 巡逻宝箱 3/4 级光环的档位映射 / 地图侧局部缩放（2026-12-03）：纯函数、零 cc ⇒ 真模块。
         if (id === '../model/TerritoryMonsterBoxAura') return territoryMonsterBoxAuraModule;
+        if (id === '../model/TerritoryMonsterPatrol') return territoryMonsterPatrolModule;
         // 镜头居中格的「引导抖动」（2026-12-03 第 102 批）：抖 1.5s → 歇 4s → 再抖。
         // 零 `cc` 纯函数 ⇒ 给**真模块**（退化成一个常量会让「间歇期必须归零」这类断言假绿）。
         // ⚠️ 它自己也 import 了 `TerritoryChestHint`（纵向曲线复用宝箱跳动那条），

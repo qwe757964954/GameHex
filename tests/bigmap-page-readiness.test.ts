@@ -230,7 +230,8 @@ function createEntryHarness() {
         require: (name: string) => {
             if (name.endsWith('/EventMgr')) return { EventMgr };
             if (name.endsWith('/ResourceScope')) return { ResourceScope };
-        if (name.endsWith('/BigMapEvents')) return mvcEvents;
+            if (name.endsWith('/ResourceLoadQueue')) return { isResourceLoadCancelled: (error: unknown) => error instanceof Error && error.name === 'ResourceLoadCancelledError' };
+            if (name.endsWith('/BigMapEvents')) return mvcEvents;
         if (name === 'cc') return { Node: FakeNode, UITransform, Widget, UIOpacity,
                 Prefab: class {}, AssetManager: class {},
                 // 页面宿主改为 instantiate prefab：造一个「组件已挂好」的节点，等价于 prefab 内容。
@@ -354,4 +355,40 @@ test('美术准备期间切走，迟到的准备完成不能激活旧页或改�
     assert.equal(root?.isValid, false);
     assert.equal(harness.navigation.parent, harness.mainRoot);
     assert.equal(harness.navigation.active, true);
+});
+
+test('页面带作用域时忽略无 scope 与旧 scope 的渲染和命令', () => {
+    const source = readFileSync('assets/script/app/bigmap/view/BigMapPage.ts', 'utf8');
+    const code = ts.transpileModule(source, { compilerOptions: {
+        module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true,
+    } }).outputText;
+    const exports: Record<string, unknown> = {};
+    runInNewContext(code, { exports, require: (name: string) => {
+        if (name.endsWith('/EventMgr')) return { EventMgr };
+        if (name.endsWith('/BigMapEvents')) return mvcEvents;
+        if (name === 'cc') return { _decorator: { ccclass: () => (value: unknown) => value }, Component: class {} };
+        if (name.endsWith('/ResourceScope')) return { ResourceScope };
+        if (name.endsWith('/BigMapTypes')) return bigMapTypes;
+        if (name.endsWith('/BigMapViewState')) return bigMapViewState;
+        if (name.endsWith('/BigMapCampRoleInfo')) return bigMapCampRoleInfo;
+        return {};
+    } });
+    const page = new (exports.BigMapPage as new () => Record<string, any>)();
+    page.ready = true;
+    page.eventScope = 'scope-a';
+    const rendered: unknown[] = [];
+    page.render = (state: unknown) => { rendered.push(state); };
+    let focused = 0;
+    page.layout = { focusBase: (hexId: number) => { focused = hexId; } };
+    page.worldView = { focusOn: () => {} };
+    page.onRender({ state: { tag: 1 }, scope: 'other' });
+    page.onRender({ state: { tag: 2 } });
+    assert.equal(rendered.length, 0);
+    page.onRender({ state: { tag: 3 }, scope: 'scope-a' });
+    assert.equal(rendered.length, 1);
+    page.onCommand({ command: { kind: 'focusBase', hexId: 7 }, scope: 'other' });
+    page.onCommand({ command: { kind: 'focusBase', hexId: 7 } });
+    assert.equal(focused, 0);
+    page.onCommand({ command: { kind: 'focusBase', hexId: 9 }, scope: 'scope-a' });
+    assert.equal(focused, 9);
 });

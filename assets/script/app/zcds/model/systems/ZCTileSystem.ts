@@ -4,7 +4,6 @@ import type { ZCOwner } from '../ZCMapConfig';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
 import type { ZCMatchConfig, ZCMatchMap } from '../ZCMatchConfig';
 
-/** 地块状态与城墙暴露规则。*/
 export class ZCTileSystem {
     static finishDevelopment(hex: ZCHexState, config: Pick<ZCMatchConfig, 'ownerBuildingLevels' | 'ownerWallSkills'> & {
         readonly rules: Pick<ZCRuntimeRules, 'wallMaxHp' | 'wallHpByLevel'>;
@@ -38,7 +37,7 @@ export class ZCTileSystem {
             }
             if (hex.state === ZCTileState.Ruins) continue;
             if (hex.owner === 'neutral') {
-                // 中立格只记粗粒度事实：相邻任一方有锚点即 developable；具体哪一方能开发由 canDevelopFor() 按本方复核。
+
                 hex.state = this.hasAdjacentAnchor(state, map, hex.id) ? ZCTileState.Developable : ZCTileState.Occupiable;
                 continue;
             }
@@ -46,21 +45,15 @@ export class ZCTileSystem {
         }
     }
 
-    /**
-     * 判断 owner 现在能否开发该格。
-     * 中立格必须按 owner 复核锚点：state 的 developable 只表示「某一方可开发」，
-     * 不复核会让敌方建筑旁的中立格我方也能买。开发即宣告归属。
-     * 中立资源格走相邻自动领取，不参与开发。
-    */
     static canDevelopFor(
         state: ZCSnapshot, map: ZCMatchMap, hexId: number, owner: ZCOwner,
     ): boolean {
         const hex = state.hexes[hexId];
         const config = map.hexes[hexId];
-        // 虚空格没有邻居、也没有地块类型，永远不可开发（它连 state 都是 occupiable）。
+
         if (!hex || !config?.playable) return false;
         if (hex.neutralResourceId) return false;
-        // 废墟是建筑被摧毁后的永久状态，不可重建。
+
         if (hex.state === ZCTileState.Ruins || hex.developmentResolved || hex.building !== ZCBuildingType.None) return false;
         if (hex.owner === owner) return hex.state === ZCTileState.Developable;
         if (hex.owner !== 'neutral' || hex.state !== ZCTileState.Developable) return false;
@@ -74,7 +67,6 @@ export class ZCTileSystem {
         });
     }
 
-    /** 中立格用：任一方的已开发锚点都算点亮（粗粒度，精确到方见 canDevelopFor）。*/
     private static hasAdjacentAnchor(state: ZCSnapshot, map: ZCMatchMap, hexId: number): boolean {
         return map.hexes[hexId].neighbors.some((neighborId) => {
             const neighbor = state.hexes[neighborId];
@@ -82,7 +74,6 @@ export class ZCTileSystem {
         });
     }
 
-    /** 已开发地块或存活建筑提供锚点；废墟只保留归属。只读标志位，不依赖同趟刚算出的 state。*/
     private static isDevelopedAnchor(neighbor: ZCHexState): boolean {
         return neighbor.developmentResolved
             || (neighbor.building !== ZCBuildingType.None && neighbor.hp > 0);

@@ -119,15 +119,12 @@ export class ProtoCoder {
 
         t.initMessage();
         t.initCacheSub();
-        //AppendMessage.init();
     }
 
     /**
      * 发送数据前数据转换
-     * @param clientIndex 客户端消息标识
      * @param message 协议名(如:CmdPlayerEnterReqMsg)
-     * @param data 发送的数据
-     * @param appendData 附加数据(Uint8Array)
+     * @param cmdData 发送的数据
      */
     encode<CmdXXX>(message: string, cmdData: CmdXXX): Uint8Array {
         let t = this;
@@ -238,11 +235,6 @@ export class ProtoCoder {
         return cls.decode(data);
     }
 
-    // static decodeDataByFullName(className:string, data:Uint8Array):any{
-    //     let cls:any = ProtobufAnalyzer.protoRoot.lookup(className);
-    //     let obj = cls.decode(data);
-    //     return obj;
-    // }
 
     decodeAppend(messageId: number, data: Uint8Array): any {
         let dataType: any = this.appendMap[messageId];

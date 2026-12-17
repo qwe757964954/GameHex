@@ -111,7 +111,7 @@ function harness(getChildByName: (name: string) => { active: boolean } | null): 
     page.node = { isValid: true, activeInHierarchy: true, getChildByName };
     // prefab 绑定的引用按真实形态补桩：`onDisable` 不再对这些引用判空（绑错该当场抛），
     // 所以「不抛」这条用例守的是 Qipao 缺失，不是「引用为 null 也能跑」。
-    page.bagPanelComp = { isDecomposing: false, hide: () => undefined };
+    page.bagPanelComp = { hide: () => undefined };
     page.composeBtnRedDot = { setRedDot: () => undefined };
     page.forgeBtnRedDot = { setRedDot: () => undefined };
     page.tabGroup = { clearRedDots: () => undefined, item: () => ({ setRedDot: () => undefined }) };

@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { assetPath } from './helpers/asset-paths';
+import { loadViews } from './helpers/zcds-view-fixtures';
 
 /**
  * 自选主城 HUD（`ZCSpawnSelectionView` + `ZCSpawnSelection.prefab`）的结构守卫。
  *
- * 这一版是**蓝湖「落点选择」稿**的切图版：顶部信息带 / 绿勾 / 左下「收回提示」全部用设计稿导出的
- * 单图（`image/gameui/` 下的 `bg_01`、`btn_01`、`btn_gou`、`jiantou_01`、`progress_b_01/02`），
- * 吐司底板使用 prefab 中的 white Sprite。
+ * 这一版是**蓝湖「落点选择」稿**的切图版：顶部信息带 / 绿勾全部用设计稿导出的单图
+ * （`image/gameui/` 下的 `bg_01`、`btn_gou`、`progress_b_01/02`），吐司底板使用 prefab 中的 white Sprite。
+ * 🔴 左下「收回提示」按钮（`btn_01` + `jiantou_01`）2026-12-14 随区域气泡一起删除。
  *
  * 判据分四层：
  *   ① 源码里不许再退回「代码搭节点 / 代码画面板底」；
@@ -61,9 +62,7 @@ const DESIGN = {
     progress: { w: 200, h: 23, x: 0.5, y: -46 },
     fill: { w: 194, h: 16, x: -0.5, y: -0.5 },
     confirm: { w: 80, h: 82, bottom: 200, centerX: 28 },
-    toggle: { w: 194, h: 69, left: 9, bottom: 114 },
-    toggleLabel: { w: 109, h: 27, x: -20.5, y: 0, fontSize: 28 },
-    arrow: { w: 32, h: 22, x: 60, y: -0.5 },
+    // 2026-12-14：`ToggleHints`（收回提示 / 显示提示）连同区域气泡一起删除，量测项一并作废。
     toast: { w: 520, h: 64 },
 };
 
@@ -101,15 +100,17 @@ test('视图脚本不再自己建节点 / 不再用 Graphics 画面板底', () =
     assert.doesNotMatch(code, /drawPanelBackground|drawProgress/, '面板底与进度条不再由 Graphics 画');
     assert.doesNotMatch(code, /Graphics|drawToastBackground|toastBackground/, '吐司底板样式完全交给 prefab');
     // 反过来正面确认：脚本确实按 @property 消费这些引用。
-    for (const key of ['hintLabel', 'progressFill', 'confirmIcon', 'toggleArrow', 'toastNode']) {
+    for (const key of ['hintLabel', 'progressFill', 'confirmIcon', 'toastNode']) {
         assert.match(code, new RegExp(`this\\.${key}\\b`), `${key} 应当被直接使用（而不是先判空）`);
     }
 });
 
-test('ZCSpawnSelection.prefab：12 个节点、四块结构、尺寸与相对几何按设计稿', () => {
-    assert.equal(nodes.length, 12);
+test('ZCSpawnSelection.prefab：节点数与结构、尺寸与相对几何按设计稿', () => {
+    // 10 个节点 = 根 + 顶栏三件（Hint/Clock/Progress+ProgressFill）+ ConfirmSpawn + SpawnToast(Label)
+    //            + landscape_tab_anim；`ToggleHints` 子树 2026-12-14 已删。
+    assert.equal(nodes.length, 10);
     const root = nodeNamed('ZCSpawnSelection')!;
-    assert.deepEqual(childrenOf(root), ['SpawnInfoBand', 'ConfirmSpawn', 'ToggleHints', 'SpawnToast'],
+    assert.deepEqual(childrenOf(root), ['SpawnInfoBand', 'ConfirmSpawn', 'SpawnToast', 'landscape_tab_anim'],
         '子节点顺序 = 渲染顺序');
     assert.deepEqual(sizeOf(root), [720, 1280]);
 
@@ -133,16 +134,6 @@ test('ZCSpawnSelection.prefab：12 个节点、四块结构、尺寸与相对几
     assert.deepEqual(sizeOf(confirm), [DESIGN.confirm.w, DESIGN.confirm.h]);
     assert.deepEqual(positionOf(confirm), [DESIGN.confirm.centerX, -640 + DESIGN.confirm.bottom + DESIGN.confirm.h / 2]);
 
-    const toggle = nodeNamed('ToggleHints', 'ZCSpawnSelection')!;
-    assert.deepEqual(childrenOf(toggle), ['Label', 'Arrow'], '箭头要压在按钮底上面');
-    assert.deepEqual(sizeOf(toggle), [DESIGN.toggle.w, DESIGN.toggle.h]);
-    assert.deepEqual(positionOf(toggle), [-360 + DESIGN.toggle.left + DESIGN.toggle.w / 2,
-        -640 + DESIGN.toggle.bottom + DESIGN.toggle.h / 2]);
-    assert.deepEqual(sizeOf(nodeNamed('Label', 'ToggleHints')!), [DESIGN.toggleLabel.w, DESIGN.toggleLabel.h]);
-    assert.deepEqual(positionOf(nodeNamed('Label', 'ToggleHints')!), [DESIGN.toggleLabel.x, DESIGN.toggleLabel.y]);
-    assert.deepEqual(sizeOf(nodeNamed('Arrow', 'ToggleHints')!), [DESIGN.arrow.w, DESIGN.arrow.h]);
-    assert.deepEqual(positionOf(nodeNamed('Arrow', 'ToggleHints')!), [DESIGN.arrow.x, DESIGN.arrow.y]);
-
     assert.deepEqual(sizeOf(nodeNamed('SpawnToast', 'ZCSpawnSelection')!), [DESIGN.toast.w, DESIGN.toast.h]);
     assert.deepEqual(positionOf(nodeNamed('SpawnToast', 'ZCSpawnSelection')!), [0, 360]);
 });
@@ -150,8 +141,7 @@ test('ZCSpawnSelection.prefab：12 个节点、四块结构、尺寸与相对几
 test('字号取自渲染图墨迹实测（设计稿 textLayer 没有 raw_style）', () => {
     assert.equal(labelOf(nodeNamed('Hint', 'SpawnInfoBand')!)._fontSize, DESIGN.hint.fontSize);
     assert.equal(labelOf(nodeNamed('Clock', 'SpawnInfoBand')!)._fontSize, DESIGN.clock.fontSize);
-    assert.equal(labelOf(nodeNamed('Label', 'ToggleHints')!)._fontSize, DESIGN.toggleLabel.fontSize);
-    for (const path of [['Hint', 'SpawnInfoBand'], ['Clock', 'SpawnInfoBand'], ['Label', 'ToggleHints']]) {
+    for (const path of [['Hint', 'SpawnInfoBand'], ['Clock', 'SpawnInfoBand']]) {
         const label = labelOf(nodeNamed(path[0], path[1])!);
         assert.equal(label._overflow, 2, 'SHRINK：定宽框里只缩字不折行');
         assert.equal(label._enableWrapText, false);
@@ -242,21 +232,14 @@ test('ZCSpawnSelection.prefab：Toast 出厂隐藏，layer 全 UI_2D，Widget �
     assert.equal(confirmWidget._alignFlags, 20, '绿勾 = BOT + 水平居中');
     assert.equal(confirmWidget._bottom, DESIGN.confirm.bottom);
     assert.equal(confirmWidget._horizontalCenter, DESIGN.confirm.centerX, '设计稿绿勾比屏心偏右 28');
-
-    const toggleWidget = widgetOf(nodeNamed('ToggleHints', 'ZCSpawnSelection')!);
-    assert.equal(toggleWidget._alignFlags, 12, '收回提示 = BOT + LEFT');
-    assert.equal(toggleWidget._left, DESIGN.toggle.left);
-    assert.equal(toggleWidget._bottom, DESIGN.toggle.bottom);
 });
 
-test('六张切图逐张指到 image/gameui 下的对应美术，且 sizeMode=CUSTOM + trim=false', () => {
+test('切图逐张指到 image/gameui 下的对应美术，且 sizeMode=CUSTOM + trim=false', () => {
     const expected: Record<string, string> = {
         'ZCSpawnSelection/SpawnInfoBand': 'bg_01',
         'ZCSpawnSelection/SpawnInfoBand/Progress': 'progress_b_02',
         'ZCSpawnSelection/SpawnInfoBand/Progress/ProgressFill': 'progress_b_01',
         'ZCSpawnSelection/ConfirmSpawn': 'btn_gou',
-        'ZCSpawnSelection/ToggleHints': 'btn_01',
-        'ZCSpawnSelection/ToggleHints/Arrow': 'jiantou_01',
     };
     const find = (path: string) => {
         const [name, parent] = path.split('/').reverse();
@@ -298,7 +281,7 @@ test('prefab 的 prefabInfo / fileId 形态正确（手改 JSON 最容易崩的�
     }
 });
 
-test('prefab 上 11 个 @property 全部绑到正确类型的对象', () => {
+test('prefab 上的 @property 全部绑到正确类型的对象', () => {
     const cid = cidOf(viewMeta.uuid);
     assert.equal(cid, 'b4482r88UpOjZZJQIWKostE', 'cid 必须与生成脚本里写的那个一致');
     const script = objects.find((o) => o.__type__ === cid);
@@ -311,9 +294,6 @@ test('prefab 上 11 个 @property 全部绑到正确类型的对象', () => {
         progressFill: 'cc.Sprite',
         confirmButton: 'cc.Node',
         confirmIcon: 'cc.Sprite',
-        toggleButton: 'cc.Node',
-        toggleLabel: 'cc.Label',
-        toggleArrow: 'cc.Node',
         toastNode: 'cc.Node',
         toastLabel: 'cc.Label',
     };
@@ -334,9 +314,6 @@ test('prefab 上 11 个 @property 全部绑到正确类型的对象', () => {
     const fillOwner = objects[script.progressFill.__id__].node.__id__;
     assert.equal(objects[fillOwner]._name, 'ProgressFill');
     assert.equal(objects[fillOwner]._parent.__id__, script.progressNode.__id__, 'progressFill 必须挂在 progressNode 下');
-    // 箭头在收回提示按钮**下**（`toggleButton` 控制点击，箭头只做方向）。
-    const arrowOwner = objects[script.toggleArrow.__id__]._parent.__id__;
-    assert.equal(arrowOwner, script.toggleButton.__id__);
     // 吐司的 Label 在子节点上（`toastNode` 控制整块显隐，`toastLabel` 只写文案）。
     const toastLabelOwner = objects[script.toastLabel.__id__].node.__id__;
     assert.equal(objects[toastLabelOwner]._parent.__id__, script.toastNode.__id__);
@@ -359,8 +336,53 @@ test('两态口径：文案只有两条、等待态收掉倒计时/进度/绿勾
     // 进度按剩余时间归一化，且只写 fillRange（几何归 prefab）
     assert.match(code, /this\.progressFill\.fillRange = Math\.max\(0, Math\.min\(1, ratio\)\)/);
     assert.match(code, /const ratio = snapshot\.remainingSeconds \/ COUNTDOWN_SECONDS/);
-    // 箭头方向：收起朝上（设计稿 ∧），显示提示翻转
-    assert.match(code, /this\.toggleArrow\.setRotationFromEuler\(0, 0, hintsVisible \? 0 : 180\)/);
+    // 2026-12-14：提示开关（含箭头方向）随区域气泡一起删除，这里不再有箭头口径。
+    assert.doesNotMatch(code, /toggleArrow|hintsVisible/, '提示开关已删干净');
+});
+
+test('换点清旧提示并轻弹一次，失效勾置灰，等待态复位倒计时和按钮', () => {
+    const { load, FakeNode } = loadViews();
+    const view = new (load('./ZCSpawnSelectionView').ZCSpawnSelectionView)();
+    view.hintLabel = { node: new FakeNode('Hint') };
+    view.clockLabel = { node: new FakeNode('Clock') };
+    view.progressNode = new FakeNode('Progress');
+    view.progressFill = {};
+    view.confirmButton = new FakeNode('ConfirmSpawn');
+    view.confirmIcon = {};
+    view.toastNode = new FakeNode('Toast');
+    view.toastNode.active = false;
+    view.toastLabel = {};
+    view.scheduleOnce = () => {};
+    view.unschedule = () => {};
+    const player = { selectedHexId: 1, confirmedHexId: null, invalidReason: null };
+    const state = { selections: { player }, remainingSeconds: 8, elapsedSeconds: 2 };
+    view.render(state);
+    view.flash('不可选');
+    view.render(state);
+    assert.equal(view.toastNode.active, true);
+    player.selectedHexId = 2;
+    view.render(state);
+    assert.equal(view.toastNode.active, false);
+    state.elapsedSeconds += .1;
+    view.render(state);
+    assert.ok(view.confirmButton.scale.x > 1);
+    state.elapsedSeconds += .5;
+    state.remainingSeconds = 2.5;
+    view.render(state);
+    assert.equal(view.confirmButton.scale.x, 1);
+    assert.ok(view.clockLabel.node.scale.x > 1);
+    player.invalidReason = '距离过近';
+    view.render(state);
+    assert.equal(view.confirmIcon.grayscale, true);
+    player.invalidReason = null;
+    player.confirmedHexId = 2;
+    view.flash('不可选');
+    view.render(state);
+    assert.equal(view.toastNode.active, false);
+    assert.equal(view.confirmIcon.grayscale, false);
+    assert.equal(view.confirmButton.active, false);
+    assert.equal(view.clockLabel.node.scale.x, 1);
+    assert.equal(view.clockLabel.node.active, false);
 });
 
 test('自选主城 HUD 走实例化路径，并进了对局预加载清单', () => {
@@ -386,25 +408,29 @@ test('选点展示计时由控制器持有，通过引擎端口调度并在退�
     assert.doesNotMatch(controller, /spawnShowcaseLeft/);
 });
 
-test('选点的两个意图走事件派发（视图 emit + 控制器订阅），不再传回调（2026-10-16）', () => {
+test('选点的确认意图走事件派发（视图 emit + 控制器订阅），不再传回调（2026-10-16）', () => {
     const view = stripComments(viewSource);
     const game = stripComments(gameSource);
     // 视图侧：监听是「具名方法 + this target」（规范 §7.5 配套第 3 条），意图在**根节点** emit。
     // 旧写法 `this.confirmButton.on(TOUCH_END, () => this.actions?.confirm(), this)` 既内联箭头
     // 又持有上层回调 —— 两个问题一起消掉。
-    assert.match(view, /this\.toggleButton\.on\(Node\.EventType\.TOUCH_END, this\.onToggleHintsClick, this\)/);
-    assert.match(view, /this\.confirmButton\.on\(Node\.EventType\.TOUCH_END, this\.onConfirmClick, this\)/);
+    assert.match(view, /this\.confirmButton\.on\(Button\.EventType\.CLICK, this\.onConfirmClick, this\)/);
+    const prefab = JSON.parse(readFileSync(assetPath('ui/ZCSpawnSelection.prefab'), 'utf8')) as unknown[];
+    const buttonNode = prefab.findIndex((item) => (item as { __type__?: string; _name?: string }).__type__ === 'cc.Node'
+        && (item as { _name?: string })._name === 'ConfirmSpawn');
+    const buttonTypes = ((prefab[buttonNode] as { _components?: Array<{ __id__: number }> })._components ?? [])
+        .map((ref) => (prefab[ref.__id__] as { __type__?: string }).__type__);
+    assert.ok(buttonTypes.includes('cc.Button'), 'ConfirmSpawn 必须在 prefab 上挂 cc.Button');
     // 视图侧：不再持有总线（也不自己 new），意图直接交给全局中控。
     assert.doesNotMatch(view, /EventBus/, '视图不该再持有总线实例');
     assert.match(view, /initialize\(\): void \{/);
     assert.match(view, /private onConfirmClick\(\): void \{\s*EventMgr\.instance\.emit\(ZCGameUiEvent\.SpawnConfirm\);/);
-    assert.match(view, /private onToggleHintsClick\(\): void \{\s*EventMgr\.instance\.emit\(ZCGameUiEvent\.SpawnToggleHints\);/);
     assert.ok(!/IZCSpawnSelectionActions/.test(view), '视图不该再有回调契约');
     assert.ok(!/TOUCH_END, \(\) =>/.test(view), '按钮监听不许再用内联箭头闭包');
     const controller = stripComments(readFileSync('assets/script/app/zcds/application/ZCBattleRuntimeController.ts', 'utf8'));
     // 控制器侧：两个意图都要订阅上（少一个就是那个按钮点了没反应、且零报错）。
     assert.match(game, /this\.spawnSelectionView\.initialize\(\);/);
-    for (const [event, handler] of [['SpawnConfirm', 'onSpawnConfirm'], ['SpawnToggleHints', 'onSpawnToggleHints']] as const) {
+    for (const [event, handler] of [['SpawnConfirm', 'onSpawnConfirm']] as const) {
         assert.ok(
             new RegExp(`this\\.listen\\(ZCGameUiEvent\\.${event}, this\\.${handler}\\)`).test(controller),
             `★ZCGame 必须订阅 ZCGameUiEvent.${event} → ${handler}`,
@@ -412,7 +438,6 @@ test('选点的两个意图走事件派发（视图 emit + 控制器订阅），
     }
     assert.match(controller, /private onSpawnConfirm\(\): void/);
     assert.match(controller, /this\.selection\.confirm\(ZCOwner\.Player\)/);
-    assert.match(controller, /this\.hints = !this\.hints/);
 });
 
 
@@ -427,4 +452,43 @@ test('SpawnToast 纯色底板使用 white Sprite，尺寸和透明度声明在 p
     assert.deepEqual([sprite._color.r, sprite._color.g, sprite._color.b, sprite._color.a], [22, 31, 45, 244]);
     assert.deepEqual(sizeOf(toast), [520, 64]);
     assert.ok(!objects.some((entry) => 'toastBackground' in entry), '不保留未使用的脚本组件引用');
+});
+
+/**
+ * 区域气泡整条链已删除（2026-12-14 用户「删除这几个提示气泡和文案」，含【收回提示】开关）。
+ *
+ * 这些命名在没有守卫时会「悄悄长回来」：模型 / 视图 / prefab 任一残留都会让加载器重新加载
+ * 一张没人用的预制体，或者留下一颗点了没反应的按钮 —— 都不报错。
+ */
+test('区域气泡与【收回提示】开关已删干净（模型 / 视图 / prefab / 事件 / 资源清单）', () => {
+    const removed = [
+        'assets/script/app/zcds/model/ZCSpawnRegionHint.ts',
+        'assets/script/app/zcds/view/ZCSpawnRegionHintOverlay.ts',
+        'assets/script/app/zcds/view/ZCSpawnRegionHintView.ts',
+        // 这里直接写物理路径：`assetPath` 只认已存在的资源，删掉的文件它会直接抛。
+        'assets/bundles/battle/ui/SpawnRegionHint.prefab',
+    ];
+    for (const file of removed) {
+        assert.ok(!existsSync(file), `${file} 应已删除（区域气泡 2026-12-14 下线）`);
+    }
+
+    const loader = stripComments(loaderSource);
+    assert.doesNotMatch(loader, /spawnRegionHint/, '加载器不再加载气泡 prefab');
+    const prepared = stripComments(preparedSource);
+    assert.doesNotMatch(prepared, /spawnRegionHintPrefab/, '资源契约里不再有气泡 prefab 槽位');
+    const plan = readFileSync('assets/script/app/zcds/model/ZCGameResourcePlan.ts', 'utf8');
+    assert.doesNotMatch(plan, /SpawnRegionHint/, '资源清单里不再登记气泡 prefab 路径');
+    const world = stripComments(readFileSync('assets/script/app/zcds/view/ZCGameRenderWorld.ts', 'utf8'));
+    assert.doesNotMatch(world, /SpawnRegionHint|spawnRegionHints?\b/, '渲染世界不再有气泡层与缓存');
+    const events = readFileSync('assets/script/app/zcds/application/ZCGameHudEvents.ts', 'utf8');
+    assert.doesNotMatch(events, /SpawnToggleHints/, '提示开关事件已删');
+
+    // prefab：根下不再有 ToggleHints，脚本也不再持有它的三个引用。
+    assert.ok(!nodes.some((node: any) => node._name === 'ToggleHints'), 'prefab 不该再有 ToggleHints 节点');
+    const script = objects.find((o) => o?.__type__ === cidOf(viewMeta.uuid))!;
+    for (const prop of ['toggleButton', 'toggleLabel', 'toggleArrow']) {
+        assert.ok(!(prop in script), `@property ${prop} 应已删除`);
+    }
+    assert.doesNotMatch(stripComments(viewSource), /toggleButton|toggleArrow|hintsVisible|onToggleHintsClick/,
+        '视图不再有提示开关的引用与点击');
 });

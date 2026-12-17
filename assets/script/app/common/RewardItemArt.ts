@@ -17,7 +17,7 @@ import {
     type IItemRefRow,
     type IResPropertyRow,
 } from './ResTypes';
-import { createRoutedSpriteFrameCache } from './SpriteFrameCache';
+import { createSessionSpriteFrameCache } from './SpriteFrameCache';
 
 /** 公共奖励格异步解析后的视觉信息。 */
 export interface IRewardItemArt {
@@ -28,7 +28,7 @@ export interface IRewardItemArt {
 
 const EMPTY_GEM_TABLES: IGemTables = { gems: new Map(), qualities: new Map() };
 
-const frameCache = createRoutedSpriteFrameCache('RewardItemView');
+const frameCache = createSessionSpriteFrameCache('RewardItemView');
 
 let propRows: readonly IResPropertyRow[] = [];
 let itemRows: readonly IItemRefRow[] = [];
@@ -49,13 +49,13 @@ async function loadTables(): Promise<void> {
         RefUtil.instance.getRefAllAsync(GEM_QUALITY_TABLE).catch(() => null),
     ]);
     if (revision !== tableRevision) return;
-    // 核心两表均读失败时不锁死空表，允许下次渲染重新加载。
-    if (props === null && items === null) {
+    // 核心两表缺失/读取失败时（RefUtil 未就绪会返回 undefined）不锁死空表，允许下次渲染重试。
+    if (props == null || items == null) {
         tablesLoading = null;
         return;
     }
-    propRows = (props ?? []) as IResPropertyRow[];
-    itemRows = (items ?? []) as IItemRefRow[];
+    propRows = props as IResPropertyRow[];
+    itemRows = items as IItemRefRow[];
     cardItemIds = cardItemIdsOf(levelUp as readonly { readonly costCardID?: unknown }[] | null);
     gemTables = {
         gems: parseGemRows(gems as readonly unknown[] | null),
@@ -83,7 +83,7 @@ export async function resolveRewardItemArt(
 ): Promise<IRewardItemArt> {
     await (tablesLoading ??= loadTables());
     const gem = gemRewardOf(resId, qualityOverride, gemTables);
-    const quality = gem ? gem.quality : qualityOf(resId);
+    const quality = gem ? gem.quality : qualityOverride > 0 ? qualityOverride : qualityOf(resId);
     const frameQuality = itemFrameQualityOf(quality, !gem && cardItemIds.has(resId));
     const iconPath = gem?.iconPath || iconOverride
         || resBarIconSpritePath(resBarCellOfRefId(resId, propRows, itemRows));

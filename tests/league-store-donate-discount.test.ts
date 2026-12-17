@@ -301,12 +301,10 @@ test('B11 `roleProperty` 裸名图标落哪个目录：默认 `icons/resource`�
     assert.deepEqual(overrode.sort(), [
         '13:icons/common/图标_联盟贡献',
         '14:icons/common/图标_补天神石',
-        '3:image/main/resbar/图标_经验值',
     ], '例外清单变了（美术挪了目录 / 表里新增了例外）—— 同步改 ROLE_PROPERTY_ICON_ROOT_OVERRIDE');
 
     // 反向：覆盖表里不许有**多余**的条目（那些名字其实在 `icons/resource/` 有图 ⇒ 多余且会掩盖回归）。
     for (const name of Object.keys(ROLE_PROPERTY_ICON_ROOT_OVERRIDE)) {
-        if (name === '图标_经验值') continue; // 本来就不在 icons/resource（见上面清单）
         assert.ok(!assetExists(`${RESOURCE_ICON_ART_ROOT}/${name}.png`),
             `${name} 在 icons/resource/ 已经有图了 ⇒ 覆盖表里这条是多余的，删掉`);
     }
@@ -1201,7 +1199,8 @@ test('D7 视觉框逐条对 FGUI 原 XML（pos = 子中心 − 画布中心 (360
         { p: 'TitleBg', x: 4, y: 454.5, w: 601, h: 66 },
         { p: 'TitleDeco', x: 4, y: 454.5, w: 253, h: 44 },
         { p: 'Title', x: 4, y: 457, w: 240, h: 42 },
-        { p: 'CloseBtn', x: 292, y: 457, w: 54, h: 51 },
+        // 关闭按钮 2026-12-14 起统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），不再贴右上角；
+        // 形态与落点由 `tests/close-button-placement.test.ts` 全局守，这里不再逐条核它的视觉框。
         { p: 'StoreListView', x: -5, y: 414, w: 550, h: 715, ax: 0.5, ay: 1 },
         { p: 'StoreListView/content', x: 0, y: 0, w: 550, h: 715, ax: 0.5, ay: 1 },
         { p: 'StoreListView/content/StoreRow', x: 0, y: -71, w: 556, h: 142 },
@@ -1240,7 +1239,8 @@ test('D7 视觉框逐条对 FGUI 原 XML（pos = 子中心 − 画布中心 (360
         { p: 'TitleBg', x: 0, y: 271.5, w: 601, h: 66 },
         { p: 'TitleDeco', x: 0, y: 271.5, w: 253, h: 44 },
         { p: 'Title', x: 0, y: 274, w: 240, h: 42 },
-        { p: 'CloseBtn', x: 288, y: 274, w: 54, h: 51 },
+        // 关闭按钮 2026-12-14 起统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），不再贴右上角；
+        // 形态与落点由 `tests/close-button-placement.test.ts` 全局守，这里不再逐条核它的视觉框。
         ...item('Coin'), ...item('Exp'),
         { p: 'LabCount', x: -0.5, y: -45, w: 315, h: 36 },
         ...adBtn('BtnFree'), ...adBtn('BtnBuy'),
@@ -1286,7 +1286,7 @@ test('D8 图 uuid + 九宫格 type 逐条（空图槽必须留空、由页面按
         ['PopupBg', LEAGUE_POPUP_ART.popupBoard],
         ['TitleBg', LEAGUE_POPUP_ART.popupTitleBg],
         ['TitleDeco', LEAGUE_POPUP_ART.popupTitleDeco],
-        ['CloseBtn', LEAGUE_POPUP_ART.popupClose],
+        // 关闭按钮 2026-12-14 起统一用 `btn_close_red`（规范 §187），全局守卫见 tests/close-button-placement.test.ts
     ];
     assertSprites(store, [
         ...popup,

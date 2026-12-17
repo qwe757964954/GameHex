@@ -12,6 +12,7 @@ import ts from 'typescript';
 
 interface IEntryOptions {
     parent?: unknown;
+    returnHexId?: number;
     bottomInset?: number;
     navigation?: unknown;
     onClose?: () => void;
@@ -29,7 +30,7 @@ interface IMainTabHostHarness {
     renderNav(index: number): void;
 }
 
-async function makeHost(currentTab = 3) {
+async function makeHost(currentTab = 3, returnHexId?: number) {
     const context = createControllerContext();
     const calls: { configs: object; options: IEntryOptions }[] = [];
     const nav: number[] = [];
@@ -43,6 +44,8 @@ async function makeHost(currentTab = 3) {
     runInNewContext(code, {
         exports: moduleExports, console,
         require: (name: string) => {
+            if (name.endsWith('/GameNet')) return { GameNet: { instance: { addEvent() {}, removeCaller() {} } } };
+            if (name.endsWith('/GameViewClickService')) return { GAME_VIEW_MARK: { World: 1, Other: 2 }, reportGameViewClick() {} };
             if (name.endsWith('/ControllerBase')) return { ControllerBase };
             if (name.endsWith('/MainTabEvents')) return { MainTabEvent, MainTabOutput };
             if (name.endsWith('/MainTabHost')) return { MainTab };
@@ -77,26 +80,35 @@ async function makeHost(currentTab = 3) {
         },
     });
     const host = {
-        content: { name: 'Content' }, navBar: { getComponent: () => ({ height: 150 }) },
+        node: { name: 'MainRoot' }, content: { name: 'Content' }, navBar: { getComponent: () => ({ height: 150 }) },
         currentPage: null as object | null,
         mountPage(node: object) { this.currentPage = node; },
         renderNav(index: number) { nav.push(index); },
         get currentTab() { return composition.tabs.snapshot.currentTab; },
         switchTab(index: number) { return composition.tabs.switchTab(index); },
     };
-    const Composition = moduleExports.MainTabsComposition as new (context: unknown, host: unknown) => { tabs: MainTabController<unknown> };
-    const composition = new Composition(context, host);
+    const Composition = moduleExports.MainTabsComposition as new (context: unknown, host: unknown, returnHexId?: number) => { tabs: MainTabController<unknown> };
+    const composition = new Composition(context, host, returnHexId);
     await host.switchTab(currentTab); nav.length = 0; entry.closeCalls = 0;
     return { host, calls, nav, entry, context };
 }
 
-test('主界面世界按钮走 Canvas 全屏入口，不再传主城父节点和底栏留白', async () => {
+test('战后坐标只消费一次，普通重开不带上次交战位置', async () => {
+    const { host, calls } = await makeHost(3, 0);
+    await host.switchTab(MainTab.World);
+    assert.equal(calls[0].options.returnHexId, 0);
+    calls[0].options.onClose?.();
+    await host.switchTab(MainTab.World);
+    assert.equal(calls[1].options.returnHexId, undefined);
+});
+
+test('世界页挂在主界面宿主，由导航提供底栏，无需额外留白', async () => {
     const { host, calls, nav, context } = await makeHost();
     await host.switchTab(6);
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(calls.length, 1);
     assert.equal(calls[0].configs, context.configs);
-    assert.equal(calls[0].options.parent, undefined);
+    assert.equal(calls[0].options.parent, host.node);
     assert.equal(calls[0].options.bottomInset, undefined);
     assert.equal(calls[0].options.navigation, host);
     assert.deepEqual(nav, [6]);

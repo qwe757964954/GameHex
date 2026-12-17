@@ -50,5 +50,7 @@ test('切换格子、校验、保存与导出前都会提交当前奖励输入',
     assert.ok(saveBody, 'save must remain a top-level function');
     assert.match(saveBody[1], /validateCurrent\(\)/);
     assert.match(source, /\$\('rewardId'\)\.addEventListener\('change', applyRewardIdFromForm\)/);
-    assert.match(source, /\$\('export'\)\.addEventListener\('click', \(\) => \{\s*if \(!applyRewardIdFromForm\(\)\) return;/);
+    const exportBody = source.match(/\$\('export'\)\.addEventListener\('click', \(\) => \{([\s\S]*?)\n\}\);/);
+    assert.ok(exportBody);
+    assert.match(exportBody[1], /try \{ result = validateCurrent\(\); \}\s*catch \{ return; \}\s*const blob = new Blob\(\[JSON\.stringify\(result\.map/);
 });

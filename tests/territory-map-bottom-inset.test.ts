@@ -34,7 +34,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import { buildHexGridLayout } from '../assets/script/core/hex/HexGridLayout';
+import * as territoryLayout from '../assets/script/app/territory/model/TerritoryMapLayout';
 import {
     TERRITORY_MAP_BOTTOM_GAP,
     TERRITORY_MAP_BOTTOM_INSET,
@@ -46,6 +49,7 @@ import {
     territoryMapContentShiftY,
     territoryMapContentSize,
     territoryMapOffsetForCell,
+    territoryMapOffsetForPaddingChange,
 } from '../assets/script/app/territory/model/TerritoryMapLayout';
 
 const LAYOUT_SRC = readFileSync('assets/script/app/territory/model/TerritoryMapLayout.ts', 'utf8');
@@ -434,4 +438,203 @@ test('★★★接线：视图要有 contentPaddingTop 字段 + setter，页面�
     const code = stripComments(PAGE_SRC);
     assert.match(code, /mapView\.setContentPaddingTop\(territoryMapContentPaddingTop\(hudBottom\)\)/,
         '页面要把顶部留白注进去');
+});
+
+// ============================================================
+// 六、重构回归：切 Tab 恢复 / 首帧 Widget 撑开时留白变化零下沉、不锁上滑
+// ============================================================
+
+test('★★★留白更新补偿公式：长屏切回领地更新上下留白时画面零跳动且上滑上限正确扩张', () => {
+    const longLayout = buildHexGridLayout(20, 20);
+    const longViewport = { width: 720, height: 1385 };
+    const fromBottom = 262;
+    const fromTop = 177;
+    const toBottom = 351;
+    const toTop = 381;
+    const cellY = longLayout.points.get(367)!.y;
+
+    for (const zoom of [0.8, 1, 1.2]) {
+        const fromContent = territoryMapContentSize(longLayout, fromBottom, fromTop);
+        const toContent = territoryMapContentSize(longLayout, toBottom, toTop);
+        const fromMaxY = Math.max(0, fromContent.height * zoom - longViewport.height);
+        const toMaxY = Math.max(0, toContent.height * zoom - longViewport.height);
+        const beforeOffset = { x: 120, y: fromMaxY };
+        const afterOffset = territoryMapOffsetForPaddingChange({
+            layout: longLayout,
+            viewport: longViewport,
+            offset: beforeOffset,
+            fromPaddingBottom: fromBottom,
+            fromPaddingTop: fromTop,
+            toPaddingBottom: toBottom,
+            toPaddingTop: toTop,
+            zoom,
+        });
+
+        // 补偿前后任意地块在视口中的屏幕 y 必须逐像素相等（不偏下、不跳动）。
+        const fromShift = territoryMapContentShiftY(fromBottom, fromTop);
+        const toShift = territoryMapContentShiftY(toBottom, toTop);
+        const viewYBefore = longViewport.height / 2 - fromContent.height * zoom / 2 + beforeOffset.y + (fromShift + cellY) * zoom;
+        const viewYAfter = longViewport.height / 2 - toContent.height * zoom / 2 + afterOffset.y + (toShift + cellY) * zoom;
+        assert.ok(near(viewYBefore, viewYAfter, 1e-6), `zoom=${zoom} 下画面不应跳动 (${viewYBefore} vs ${viewYAfter})`);
+
+        // 底部留白增长后，新可滚上限严格大于补偿后偏移，用户可继续往上滑抬高底部地块。
+        assert.ok(afterOffset.y < toMaxY, `zoom=${zoom} 下补偿偏移 ${afterOffset.y} 应小于新上限 ${toMaxY}`);
+        assert.ok(near(toMaxY - afterOffset.y, (toBottom - fromBottom) * zoom, 1e-6),
+            '新增的底部留白应全部转化为可继续上滑的余量');
+    }
+
+    // 边界：留白收缩或脏值一律夹紧在合法区间。
+    const clamped = territoryMapOffsetForPaddingChange({
+        layout: longLayout,
+        viewport: longViewport,
+        offset: { x: -50, y: 99999 },
+        fromPaddingBottom: 400,
+        fromPaddingTop: 400,
+        toPaddingBottom: 50,
+        toPaddingTop: 120,
+        zoom: Number.NaN,
+    });
+    const shrunkMaxY = Math.max(0, territoryMapContentSize(longLayout, 50, 120).height - longViewport.height);
+    assert.equal(clamped.x, 0);
+    assert.equal(clamped.y, shrunkMaxY);
+});
+
+test('★★★切回领地页：对齐视口、先写视口尺寸再写留白、重算滚动边界并重新摘除滚轮监听', () => {
+    class FakeWidget {
+        isValid = true;
+        enabled = true;
+        bottom = 168;
+        alignments = 0;
+        updateAlignment(): void {
+            this.alignments += 1;
+            viewportTransform.height = 1385;
+            viewportBox.yMin = 168;
+            viewportBox.yMax = 1553;
+        }
+    }
+    const viewportBox = { yMin: 393.5, yMax: 1327.5 };
+    const topHudBox = { yMin: 1292, yMax: 1422 };
+    const bottomWidgetBox = { yMin: 152, yMax: 469 };
+    const topHudWidget = { isValid: true, enabled: true };
+    const viewportTransform = {
+        isValid: true,
+        width: 720,
+        height: 934,
+        node: { isValid: true, on() {} },
+        getBoundingBoxToWorld: () => viewportBox,
+    };
+    const topHudTransform = {
+        isValid: true,
+        node: { isValid: true, getComponent: (cls: unknown) => (cls === FakeWidget ? topHudWidget : null) },
+        getBoundingBoxToWorld: () => topHudBox,
+    };
+    const chestBarTransform = {
+        isValid: true,
+        getBoundingBoxToWorld: () => bottomWidgetBox,
+    };
+    const widget = new FakeWidget();
+    const events: string[] = [];
+    let boundaryCalls = 0;
+    let wheelDetached = 0;
+    const scrollHandler = () => {};
+    const scrollView = {
+        isValid: true,
+        enabled: false,
+        node: {
+            isValid: true,
+            off(event: string, fn: unknown) {
+                if (event === 'mouse-wheel' && fn === scrollHandler) wheelDetached += 1;
+            },
+        },
+        _onMouseWheel: scrollHandler,
+        stopAutoScroll() { events.push('stopAutoScroll'); },
+        _calculateBoundary() { boundaryCalls += 1; events.push('calculateBoundary'); },
+    };
+    const mapView = {
+        isValid: true,
+        setViewportSize(w: number, h: number) { events.push(`viewport:${w}x${h}`); },
+        setContentPaddingBottom(p: number) { events.push(`padB:${Math.round(p)}`); },
+        setContentPaddingTop(p: number) { events.push(`padT:${Math.round(p)}`); },
+    };
+
+    const exports: { MainTerritoryMap?: new () => Record<string, any> } = {};
+    const scheduled: Array<() => void> = [];
+    class FakeComponent {
+        scheduleOnce(fn: () => void) { scheduled.push(() => fn.call(this)); }
+    }
+    const imports: Record<string, unknown> = {
+        cc: {
+            Component: FakeComponent,
+            Node: { EventType: { SIZE_CHANGED: 'size-changed', MOUSE_WHEEL: 'mouse-wheel' } },
+            Widget: FakeWidget,
+            UITransform: class {},
+            _decorator: { ccclass: () => (t: unknown) => t, property: () => () => undefined },
+        },
+        '../territory/model/TerritoryMapLayout': territoryLayout,
+        '../../framework/ui/PopupManager': { PopupManager: { inst: { closeByClass() {}, get: () => null } } },
+    };
+    const transpiled = ts.transpileModule(PAGE_SRC, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
+    }).outputText;
+    runInNewContext(transpiled, { exports, console, require: (id: string) => imports[id] ?? {} });
+
+    const page = new exports.MainTerritoryMap!();
+    Object.assign(page, {
+        mapScrollView: scrollView,
+        mapView,
+        viewportTransform,
+        viewportWidget: widget,
+        hostHudRefs: {
+            topHudTransform,
+            bottomInsetTransforms: [chestBarTransform],
+            introTargets: [],
+            bottomNav: { isValid: true, activeInHierarchy: true },
+            navBarOpacity: null,
+            rewardFxRoot: null,
+            heroTab: null,
+        },
+        mapZoomPinching: true,
+        endChestPresentation: () => {},
+        closePopup: () => {},
+        closeDetailPopups: () => {},
+    });
+
+    page.suspendForTabSwitch();
+    assert.equal(page.mapZoomPinching, false, '切走挂起必须复位残留捏合态');
+    assert.equal(scrollView.enabled, true, '解除残留捏合后滚动容器恢复启用');
+
+    events.length = 0;
+    scheduled.length = 0;
+    page.resumeFromTabSwitch();
+
+    assert.equal(widget.alignments, 1, '切回领地须先对齐视口 Widget');
+    assert.equal(boundaryCalls, 1, '切回领地须刷新 ScrollView 边界');
+    assert.equal(events.indexOf('viewport:720x1385') < events.indexOf('padB:351'), true,
+        '必须先注入最新视口尺寸再改留白，避免视图用旧视口反算滚动偏移');
+    assert.equal(events.includes('padT:381'), true, '长屏顶部留白应按对齐后的 TopHud(261) 算成 381');
+    for (const cb of scheduled.splice(0)) cb();
+    assert.equal(wheelDetached, 1, '切回激活后须再次摘除 ScrollView.onEnable 重挂的滚轮监听');
+
+    // HUD 入场动画期间（TopHud.Widget.enabled === false）：只更新视口尺寸，不拿位移中的 HUD 覆盖留白。
+    events.length = 0;
+    scheduled.length = 0;
+    topHudWidget.enabled = false;
+    topHudBox.yMin = 1332;
+    page.syncMapInsets();
+    assert.deepEqual(events, ['viewport:720x1385'], 'HUD 入场动画期间不得写入失真的留白');
+    assert.equal(scheduled.length, 1, '应排一次延后重试等待入场结束');
+
+    topHudWidget.enabled = true;
+    topHudBox.yMin = 1292;
+    scheduled.shift()!();
+    assert.equal(events.includes('padT:381'), true, '入场结束后重试应补齐真实留白');
+});
+
+test('★★★ArenaRoot.prefab 不得残留把 MapViewport 压扁到 934 的过时覆盖', () => {
+    const arena = JSON.parse(readFileSync('assets/resources/ui/main/ArenaRoot.prefab', 'utf8')) as Array<Record<string, any>>;
+    const override = arena.find((item) => item.__type__ === 'CCPropertyOverrideInfo'
+        && Array.isArray(item.propertyPath) && item.propertyPath[0] === '_contentSize'
+        && item.targetInfo && arena[item.targetInfo.__id__]?.localID?.[0] === '0dzfmqTGJMuoRm6nayqEbK');
+    assert.ok(override, 'ArenaRoot.prefab 存在 MapViewport 尺寸覆盖项');
+    assert.equal(override.value.height, 1112, 'MapViewport 初始设计高应与 MainTerritoryMap.prefab 一致为 1112');
 });

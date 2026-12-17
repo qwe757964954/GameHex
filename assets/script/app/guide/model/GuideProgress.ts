@@ -6,6 +6,13 @@
 
 import { GUIDE_STEP_END, type GuideStep, GuideTriggerType, isGuideEventStep } from './GuideStepConfig';
 
+/** 某一步的台词断点：播到第几句、对话条是否已收起。 */
+export interface GuideDialogProgress {
+    readonly stepId: string;
+    readonly index: number;
+    readonly dialogClosed: boolean;
+}
+
 /** 可持久化的引导进度快照。存 `stepId` 字符串而不是下标 —— 表插行/删行不会让存档错位。 */
 export interface GuideProgressData {
     /** 当前未完成的步；空串 = 引导已结束。 */
@@ -22,6 +29,20 @@ export interface GuideProgressData {
      * （`remoteCursorToData` 把「行前缀」当「已完成前缀」）。这里只为「只播一次」服务。
      */
     readonly playedEventSteps?: readonly string[];
+    /**
+     * 每一步的台词断点（`GuideDialogProgress`）。切 Tab 会销毁页面、重建组合层与
+     * `GuideDialogView`，视图实例内的记录会跟着丢；不存进这里，回到同一步就会从第一句重念
+     * （用户 2026-12-15：`6-1` 的 `D12` 在卡牌页播一次，回领地页又播一次）。
+     */
+    readonly dialogProgress?: readonly GuideDialogProgress[];
+    /**
+     * 正在播但还没播完的旁支步（`detached`）。
+     *
+     * 旁支跨页会重建步骤机（例：激活领地格 332 后切到英雄页点「队伍编辑」）：
+     * 不落盘的话新页面只恢复主链游标，旁支的光圈 / 手指再也回不来。
+     * 播完（或主链结束 / 跳过）时写空串清掉。
+     */
+    readonly pendingEventStepId?: string;
 }
 
 /** `complete()` 的结果：完成了哪一步、下一个未完成步是谁。 */
@@ -40,6 +61,8 @@ export class GuideProgress {
     private readonly granted = new Set<string>();
     /** 已播过的旁支步，见 {@link GuideProgressData.playedEventSteps}。 */
     private readonly playedEvents = new Set<string>();
+    /** 各步台词断点（stepId → index / dialogClosed），见 {@link GuideProgressData.dialogProgress}。 */
+    private readonly dialogProgress = new Map<string, { index: number; dialogClosed: boolean }>();
     /** 当前步；`null` = 已结束（正常完成或跳过）。 */
     private cursor: string | null = null;
     /** 正在播的旁支步；非空时压过 {@link cursor} 成为 {@link current}。 */
@@ -125,6 +148,36 @@ export class GuideProgress {
         return this.playedEvents.has(stepId);
     }
 
+    /** 某一步的台词断点；没有记录返回 `undefined`（＝从第一句开始）。 */
+    dialogProgressOf(stepId: string): { readonly index: number; readonly dialogClosed: boolean } | undefined {
+        return this.dialogProgress.get(stepId);
+    }
+
+    /**
+     * 记下某一步台词播到哪儿（翻到下一句 / 收起对话条 / 收层）。
+     *
+     * @returns 是否真的变了 —— 调用方据此决定要不要落盘，重画或重复上报不写盘。
+     */
+    noteDialogProgress(stepId: string, index: number, dialogClosed: boolean): boolean {
+        const safeIndex = Number.isFinite(index) && index > 0 ? Math.floor(index) : 0;
+        const old = this.dialogProgress.get(stepId);
+        if (old && old.index === safeIndex && old.dialogClosed === dialogClosed) return false;
+        // 重新插入到末尾：Map 的插入序就是「最近活跃」序，超 8 条时从最前面丢。
+        this.dialogProgress.delete(stepId);
+        this.dialogProgress.set(stepId, { index: safeIndex, dialogClosed });
+        this.trimDialogProgress();
+        return true;
+    }
+
+    private trimDialogProgress(): void {
+        // 只留最近 8 步：旁支链最多两层，更早的步不会再回来。
+        while (this.dialogProgress.size > 8) {
+            const oldest = this.dialogProgress.keys().next().value;
+            if (oldest === undefined) break;
+            this.dialogProgress.delete(oldest);
+        }
+    }
+
     /**
      * 完成当前步并推进。重复或非当前步返回 null。
      *
@@ -138,18 +191,22 @@ export class GuideProgress {
         if (this.detached === stepId) {
             this.playedEvents.add(stepId);
             this.detached = null;
+            this.dialogProgress.delete(stepId);
             return { step, next: this.mainCursor };
         }
         if (this.cursor !== stepId) return null;
         if (this.completed.has(stepId)) return null;
 
         this.completed.add(stepId);
+        this.dialogProgress.delete(stepId);
 
         const next = step.nextStep === GUIDE_STEP_END ? null : this.byId.get(step.nextStep) ?? null;
         this.cursor = next ? next.stepId : null;
         // 配置热更可能在链中插入新步，旧档却已完成了它后面的步；
         // 完成插入步后必须越过这些已完成后继，否则会停在已完成步上再也推不动。
         this.advanceOverCompleted();
+        // 整段引导走完 ⇒ 台词断点一起作废：重来一遍要从第一句念起。
+        if (this.cursor === null && this.detached === null) this.dialogProgress.clear();
         // 用主链游标而不是 `this.current`：旁支若正在播（玩家点了别的地块），
         // `current` 会返回旁支步，这里要的是主链推进结果。
         return { step, next: this.mainCursor };
@@ -189,6 +246,7 @@ export class GuideProgress {
         // 跳过整条引导时旁支一起收掉：主链都作废了，再播救援对话没有意义。
         this.detached = null;
         this.skippedFlag = true;
+        this.dialogProgress.clear();
     }
 
     /** 导出存档。`currentStepId` 用空串表示已结束（JSON 友好，不用 `null`）。 */
@@ -199,6 +257,10 @@ export class GuideProgress {
             grantedSteps: Array.from(this.granted),
             skipped: this.skippedFlag,
             playedEventSteps: Array.from(this.playedEvents),
+            pendingEventStepId: this.detached ?? '',
+            dialogProgress: Array.from(this.dialogProgress, ([stepId, record]) => ({
+                stepId, index: record.index, dialogClosed: record.dialogClosed,
+            })),
         };
     }
 
@@ -215,6 +277,18 @@ export class GuideProgress {
             const step = this.byId.get(id);
             if (step && isGuideEventStep(step)) this.playedEvents.add(id);
         }
+        // 旁支在播标记：切页 / 重登后接着播同一步（上一次已播过的不再恢复）。
+        const pendingEvent = saved.pendingEventStepId;
+        if (pendingEvent && this.byId.has(pendingEvent) && this.isEventId(pendingEvent)
+            && !this.playedEvents.has(pendingEvent)) {
+            this.detached = pendingEvent;
+        }
+        for (const item of saved.dialogProgress ?? []) {
+            if (!item || !this.byId.has(item.stepId)) continue;
+            const index = Number.isFinite(item.index) && item.index > 0 ? Math.floor(item.index) : 0;
+            this.dialogProgress.set(item.stepId, { index, dialogClosed: item.dialogClosed === true });
+        }
+        this.trimDialogProgress();
         this.skippedFlag = saved.skipped === true;
 
         const savedId = saved.currentStepId;
@@ -222,6 +296,7 @@ export class GuideProgress {
         this.cursor = savedId && this.byId.has(savedId) && !this.completed.has(savedId) && !this.isEventId(savedId)
             ? savedId
             : this.firstIncompleteStepId();
+        if (this.cursor === null && this.detached === null) this.dialogProgress.clear();
     }
 
     private isEventId(stepId: string): boolean {

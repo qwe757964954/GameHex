@@ -8,6 +8,7 @@ import { MainTab, MainTabHost } from '../main/MainTabHost';
 import { MAIN_LOADING_EVENTS, type IMainLoadingProgress } from '../main/MainLoadingEvents';
 
 import { MainTabsComposition } from '../bootstrap/main/MainTabsComposition';
+import type { ITerritoryMapCamera } from '../territory/model/TerritoryMapZoom';
 
 const MAIN_ROOT_URL = 'ui/main/MainRoot';
 /** MainRoot prefab 加载完成的进度节点（其余进度在主城首屏渲染完成后一次到 1）。 */
@@ -16,6 +17,7 @@ const MAIN_ROOT_PROGRESS = 0.3;
 interface IMainEntryParams {
     readonly initialTab?: number | 'territory' | 'world';
     readonly reopenRankMatch?: boolean;
+    readonly slgReturnHexId?: number;
     /**
      * 章节局结算返回时带上的「回来先看哪一格」+ 它所属章节。
      *
@@ -24,6 +26,8 @@ interface IMainEntryParams {
      */
     readonly focusChapterId?: number;
     readonly focusCellId?: number;
+    /** 从领地战斗返回时要恢复的相机位置（进战斗前快照，随回城参数带回）。 */
+    readonly territoryCamera?: ITerritoryMapCamera;
 }
 
 /**
@@ -78,7 +82,12 @@ export class ProcedureMain extends ProcedureBase {
                     cellId: params.focusCellId,
                 };
             }
-            if (tabHost) this.mainComposition = new MainTabsComposition({ assets: this.assets, configs: this.configs, sessionAssets: this.sessionAssets }, tabHost);
+            if (tabHost && params?.territoryCamera) {
+                tabHost.returnCamera = params.territoryCamera;
+            }
+            if (tabHost) this.mainComposition = new MainTabsComposition({
+                assets: this.assets, configs: this.configs, sessionAssets: this.sessionAssets,
+            }, tabHost, params?.slgReturnHexId);
             const launchCover = LaunchProgressUI.ensure(this.host);
             if (!launchCover) {
                 // 战斗仍是当前流程；挂载前隐藏整个外壳，避免异步子页尚未就绪时盖住战斗。

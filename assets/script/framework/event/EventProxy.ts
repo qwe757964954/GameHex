@@ -2,30 +2,11 @@ import { ScriptObject } from '../base/ScriptObject';
 import { TMap } from '../collection/TMap';
 import { Utils } from '../utils/Utils';
 
-/*
-事件代理  使用事例
-enum A
-{
-    a,b,c
-}
-
-let eventProxy = new fnevent.EventProxy<A>()
-eventProxy.add(A.a, this.test, this)
-
-this.debug("派发一次")
-eventProxy.execute(A.a)
-
-eventProxy.remove(A.a, this.test, this)
-
-this.debug("派发二次")
-eventProxy.execute(A.a)
-*/
 
 export class EventProxy<T extends number | string> extends ScriptObject {
     public static __cname: string = "EventProxy";
 
     private _tmEvent: TMap<T, EventHelp>;
-    // private _tmEventCaller: TMap<any, number>;
     tmEventCaller = new TMap<any, number>();
     private readonly callerCleanups = new Map<object, Set<() => void>>();
 
@@ -55,13 +36,11 @@ export class EventProxy<T extends number | string> extends ScriptObject {
     constructor() {
         super()
         this._tmEvent = new TMap<T, EventHelp>();
-        // this._tmEventCaller = new TMap<any, number>();
     }
 
     destroy() {
         this.removeAll()
         this._tmEvent = null;
-        // this._tmEventCaller = null;
         super.destroy()
     }
 
@@ -111,7 +90,7 @@ export class EventProxy<T extends number | string> extends ScriptObject {
     /**
      * 派发一个事件,在执行事件中的某个事件又添加了监听,本次不会被触发
      * @param event 事件
-     * @param pn 事件的数据
+     * @param p1 事件数据（p2..p6 同理）
      */
     execute(event: T, p1?: any, p2?: any, p3?: any, p4?: any, p5?: any, p6?: any) {
         if (this.destroyed) {
@@ -144,7 +123,6 @@ export class EventProxy<T extends number | string> extends ScriptObject {
         let eventHelp = this._tmEvent.get(event)
         if (eventHelp == null) {
             eventHelp = new EventHelp(this.tmEventCaller)
-            // eventHelp._tmEventCaller = this._tmEventCaller;
             this._tmEvent.set(event, eventHelp)
         }
         return eventHelp.add(listener, caller)
@@ -228,10 +206,8 @@ class EventHelp {
 
     tlEventListenerTemp: EventListener[] = []
 
-    // tmEventCaller = new TMap<any, EventListener>();
     tmEventCaller: TMap<any, number>;
 
-    // dirty = false
     private executing = false
     destroyed = false
 
@@ -282,15 +258,12 @@ class EventHelp {
         }
 
         // 触发完后，再执行缓存的塞入检测
-        // if (t.dirty) {
         let tlEventListenerLater = this.tlEventListenerLater;
         for (let i = 0, len = tlEventListenerLater.length; i < len; i++) {
             let eventListener = tlEventListenerLater[i]
             t.tlEventListener.push(eventListener)
         }
         tlEventListenerLater.length = 0;
-        //     t.dirty = false
-        // }
 
         t.executing = false
     }
@@ -304,7 +277,6 @@ class EventHelp {
             eventListener.add(callback, caller)
 
             if (this.executing) {
-                // this.dirty = true
                 this.tlEventListenerLater.push(eventListener)
             } else {
                 this.tlEventListener.push(eventListener)
@@ -382,19 +354,15 @@ class EventHelp {
             t.destroyEventListener(tlEventListener[i])
         }
         t.tlEventListener.length = 0;
-        // t.tlEventListener = null;
 
         let tlEventListenerLater = t.tlEventListenerLater;
         for (let i = tlEventListenerLater.length - 1; i >= 0; i--) {
             t.destroyEventListener(tlEventListenerLater[i])
         }
         t.tlEventListenerLater.length = 0;
-        // t.tlEventListenerLater = null;
 
         t.tlEventListenerTemp.length = 0
 
-        // t.dirty = false
-        // t.executing = false
         t.destroyed = true  // 修复: 标记已销毁,使EventProxy.removeEvent可以正确从tmEvent中移除
     }
 
@@ -432,7 +400,6 @@ class EventHelp {
     private addTmEventListener(eventListener: EventListener) {
         let caller = eventListener.caller
         if (caller != null) {
-            // this.tmEventCaller.set(caller, eventListener)
             let num = this.tmEventCaller.get(caller)
             if (num == null) {
                 num = 1
@@ -492,7 +459,6 @@ class EventListener {
         t.destroyed = true
         t.caller = null;
         t.callback = null;
-        // t.autoremove = null;
         t.id = null;
         EventListener.tlEventListenerPool.push(t)
     }
@@ -503,7 +469,6 @@ class EventListener {
         t.id = EventListener.idx;
         t.callback = callback
         t.caller = caller
-        // t.autoremove = false
         t.destroyed = false
     }
 

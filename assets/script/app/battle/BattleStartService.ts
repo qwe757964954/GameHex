@@ -4,7 +4,7 @@ import { toCount, withTimeout, type CancellableRequest, NetRequestStatus } from 
 import type { ZCBattleStart } from './BattleStartModel';
 import {
     BATTLE_START_SETTLED, ZC_BATTLE_TYPE_PVP, ZC_BATTLE_TYPE_RANK_MATCH, ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER,
-    normalizeBattleStart,
+    ZC_BATTLE_TYPE_SLG_PLAYER, normalizeBattleStart,
 } from './BattleStartModel';
 
 /**
@@ -47,7 +47,8 @@ export function requestBattleStart(
     if (pending?.key === key && pending.caller === caller) return pending.result;
 
     const blocked = pending !== null;
-    const isSlg = battleType === ZC_BATTLE_TYPE_SLG_CAMP || battleType === ZC_BATTLE_TYPE_SLG_MONSTER;
+    const isSlg = battleType === ZC_BATTLE_TYPE_SLG_CAMP || battleType === ZC_BATTLE_TYPE_SLG_MONSTER
+        || battleType === ZC_BATTLE_TYPE_SLG_PLAYER;
     const isRankMatch = battleType === ZC_BATTLE_TYPE_RANK_MATCH;
     const isScoped = isSlg || isRankMatch;
     if (blocked) console.warn('[BattleStartService] 有开战请求尚未结束');

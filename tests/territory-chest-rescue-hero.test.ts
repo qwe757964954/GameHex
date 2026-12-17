@@ -76,12 +76,13 @@ test('BOSS 守卫：巡逻宝箱格不站 BOSS（哪怕它配了 buildingId、�
         '宝箱格只能是宝箱（+ 通过后的救援主角），不许被 BOSS 替掉');
 });
 
-test('视图口径：主角节点排在站点图标层末尾 ⇒ 压在宝箱上层；只播待机', () => {
+test('视图口径：主角节点排在站点图标层末尾 ⇒ 压在宝箱上层；呼吸待机 + 攻击交替', () => {
     const source = readFileSync('assets/script/app/territory/view/TerritoryChestRescueHeroView.ts', 'utf8');
     assert.match(source, /setSiblingIndex\(this\.parent\.children\.length - 1\)/,
         '层级：每拍提到最后一个子节点，否则池化的宝箱节点重新 addChild 会把主角盖住');
-    assert.match(source, /skeleton\.setAnimation\(0, clip, true\)/, '待机循环播放');
+    assert.match(source, /skeleton\.setAnimation\(0, clip, true\)/, '落地先播待机循环');
     assert.match(source, /resolveIdleSkeletonClip\(skeleton\)/, '优先 idle（没有才退回骨架第一条）');
+    assert.match(source, /resolveAttackSkeletonClip\(skeleton\)/, '攻击片名只认 attack（没有就只待机）');
     assert.match(source, /HEX_GRID_CONTENT_LIFT/, '落点跟建筑同一套格心口径');
     assert.doesNotMatch(source, /monsterPrefabs/, '主角走自己的 heroPrefabs，不借怪物表');
 });

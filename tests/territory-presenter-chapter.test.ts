@@ -37,6 +37,7 @@ import {
 } from './helpers/territory-presenter-fixture';
 import { readTerritoryMonsterBoxGroups } from '../assets/script/app/territory/model/TerritoryMonsterBoxConfig';
 import { emptyCellState } from '../assets/script/app/territory/model/TerritoryCellBitSet';
+import { TERRITORY_BATTLE_STATUS } from '../assets/script/app/territory/model/TerritoryBattleStatus';
 import type { TerritoryStartBattleResult } from '../assets/script/app/territory/application/TerritoryCellRepository';
 import type { TerritoryCampaignStage } from '../assets/script/app/territory/model/TerritoryCampaignConfig';
 
@@ -547,6 +548,65 @@ test('server pass cells are merged into local ownership', async () => {
     h.presenter.start();
     await flush();
     assert.equal(h.presenter.state.progress?.isOwned(1), true);
+});
+
+for (const status of Object.values(TERRITORY_BATTLE_STATUS)) {
+    test(`已通关章节回刷返回保留出战章，重复推送不触发切章（${status}）`, async () => {
+        const h = createHarness({
+            loader: createBossFindLoader(),
+            chapters: [1, 2, 3],
+            selectedChapter: 1,
+            store: createFakeStore({
+                ownedCells: [FINAL_BOSS_CELL, MID_BOSS_CELL],
+                battle: {
+                    chapterId: 1, cellId: MID_BOSS_CELL, levelId: 10005,
+                    status, startedAt: 100, resolvedAt: 200,
+                },
+            }),
+            gateway: createFakeGateway({ fetch: {
+                ok: true, state: { levelChapter: 1, rewardState: 0, unlockCells: [], passCells: [FINAL_BOSS_CELL] },
+            } }),
+        });
+        try {
+            h.presenter.start();
+            await flush();
+            h.presenter.applyPassCellsBro(1, [FINAL_BOSS_CELL]);
+            await flush();
+            assert.deepEqual(h.loaderCalls, [1]);
+            assert.equal(h.presenter.state.chapterId, 1);
+            assert.equal(h.presenter.state.chapterCleared, true);
+            assert.equal(h.storeCalls.clearBattle, 1);
+            assert.deepEqual(h.chapterSwitches, []);
+            h.presenter.selectChapter(2);
+            await flush();
+            assert.deepEqual(h.loaderCalls, [1, 2], '手动选择下一章仍然可用');
+        } finally {
+            h.presenter.dispose();
+        }
+    });
+}
+
+test('首次打通最终首领，战斗返回仍自动进入下一章一次', async () => {
+    const h = createHarness({
+        loader: createBossFindLoader(),
+        chapters: [1, 2],
+        store: createFakeStore({ battle: {
+            chapterId: 1, cellId: FINAL_BOSS_CELL, levelId: 10010,
+            status: TERRITORY_BATTLE_STATUS.Victory, startedAt: 100, resolvedAt: 200,
+        } }),
+        gateway: createFakeGateway({ fetch: {
+            ok: true, state: { levelChapter: 1, rewardState: 0, unlockCells: [], passCells: [FINAL_BOSS_CELL] },
+        } }),
+    });
+    try {
+        h.presenter.start();
+        await flush();
+        assert.deepEqual(h.loaderCalls, [1, 2]);
+        assert.equal(h.presenter.state.chapterId, 2);
+        assert.equal(h.storeCalls.clearBattle, 1);
+    } finally {
+        h.presenter.dispose();
+    }
 });
 
 test('★★★只通关本章最后一个首领 ⇒ 就算通关（异步据点不参与）', async () => {

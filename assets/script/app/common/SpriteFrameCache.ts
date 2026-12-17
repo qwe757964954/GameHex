@@ -1,14 +1,14 @@
 import { SpriteFrame } from 'cc';
-import type { AssetService } from '../../core/asset/AssetService';
+import { AssetPriority, type AssetService } from '../../core/asset/AssetService';
+import { isResourceLoadCancelled } from '../../core/asset/ResourceLoadQueue';
 import type { ResourceScope } from '../../core/asset/ResourceScope';
 import { bundleForPath } from '../../core/asset/BundleCatalog';
 import { spriteFramePathOf } from '../ArtPaths';
-import { routedLoad } from './RoutedResource';
 
 export type ISpriteFrameSource = (path: string) => Promise<SpriteFrame | null>;
 export type IIconLoader = (name: string, root: string) => Promise<SpriteFrame | null>;
 
-/** 每个宿主独立持有缓存；传入 scope 时资源引用由 AssetService 管理。 */
+/** 每个宿主独立持有缓存；传入 scope 或由外部作用域托管的缓存不重复持有帧引用。 */
 export class SpriteFrameCache {
     private readonly frames = new Map<string, SpriteFrame>();
     private readonly pending = new Map<string, Promise<SpriteFrame | null>>();
@@ -18,8 +18,13 @@ export class SpriteFrameCache {
         private readonly source: ISpriteFrameSource,
         private readonly label = 'SpriteFrameCache',
         private readonly scope?: ResourceScope,
+        private readonly ownsFrames = true,
     ) {
         scope?.defer(() => this.clear());
+    }
+
+    private get retainsOwnFrames(): boolean {
+        return !this.scope && this.ownsFrames;
     }
 
     /** 裸图路径与已带 /spriteFrame 的路径共用缓存；失败不缓存。 */
@@ -36,13 +41,15 @@ export class SpriteFrameCache {
             .then(() => isCurrent() ? this.source(path) : null)
             .then((frame) => {
                 if (!isCurrent() || !frame?.isValid) return null;
-                // JS Map 不参与 Cocos 引用计数；非作用域缓存必须自己持有引用。
-                if (!this.scope) frame.addRef();
+                // JS Map 不参与 Cocos 引用计数；仅自管理缓存需要额外持有一份引用。
+                if (this.retainsOwnFrames) frame.addRef();
                 this.frames.set(path, frame);
                 return frame;
             })
             .catch((error: unknown) => {
-                if (isCurrent()) console.warn(`[${this.label}] 图标加载失败：${path}`, error);
+                if (isCurrent() && !isResourceLoadCancelled(error)) {
+                    console.warn(`[${this.label}] 加载失败：${path}`, error);
+                }
                 return null;
             });
         this.pending.set(path, task);
@@ -69,7 +76,7 @@ export class SpriteFrameCache {
     clear(): void {
         this.revision++;
         this.pending.clear();
-        if (!this.scope) {
+        if (this.retainsOwnFrames) {
             for (const frame of this.frames.values()) {
                 if (frame.isValid) frame.decRef();
             }
@@ -81,18 +88,68 @@ export class SpriteFrameCache {
 /** 流程/页面使用注入的资源服务，缓存与资源归同一个作用域。 */
 export function createIconLoader(assets: AssetService, scope: ResourceScope): IIconLoader {
     const cache = new SpriteFrameCache(
-        (path) => assets.load(path, SpriteFrame, { scope, bundle: bundleForPath(path) }),
+        (path) => assets.load(path, SpriteFrame, {
+            scope,
+            bundle: bundleForPath(path),
+            priority: AssetPriority.Foreground,
+        }),
         'IconLoader', scope,
     );
     return (name, root) => cache.loadNamed(name, root);
 }
 
-/** 既有静态美术入口的兼容适配；调用方保留原有 clear / 退出登录释放时机。 */
-export function createRoutedSpriteFrameCache(label: string): SpriteFrameCache {
-    return new SpriteFrameCache((path) => new Promise((resolve, reject) => {
-        routedLoad(path, SpriteFrame, (error, frame) => {
-            if (error) reject(error);
-            else resolve(frame);
+interface ISessionSpriteFrameSource {
+    readonly assets: AssetService;
+    readonly scope: ResourceScope;
+}
+
+let sessionSource: ISessionSpriteFrameSource | null = null;
+const sessionCaches = new Set<SpriteFrameCache>();
+
+function clearSessionCaches(): void {
+    for (const cache of sessionCaches) cache.clear();
+}
+
+/** 清空所有会话美术缓存映射；帧引用由各自绑定的会话作用域统一释放。 */
+export function releaseAllSessionSpriteFrameCaches(): void {
+    clearSessionCaches();
+}
+
+/**
+ * 组合根把登录会话（或本地预览作用域）绑定为静态美术入口的加载通道。
+ * 所有经 {@link createSessionSpriteFrameCache} 创建的缓存都走 AssetService + 该作用域；
+ * 作用域释放时自动解绑并清空缓存，避免跨会话残留失效帧。
+ */
+export function bindSessionSpriteFrameSource(assets: AssetService, scope: ResourceScope): () => void {
+    const source: ISessionSpriteFrameSource = { assets, scope };
+    sessionSource = source;
+    clearSessionCaches();
+    let released = false;
+    const release = (): void => {
+        if (released) return;
+        released = true;
+        if (sessionSource !== source) return;
+        sessionSource = null;
+        clearSessionCaches();
+    };
+    if (scope.disposed) release();
+    else scope.defer(release);
+    return release;
+}
+
+/** 模块级美术缓存入口：帧经会话绑定的 AssetService/ResourceScope 加载并持有，退出登录随作用域释放。 */
+export function createSessionSpriteFrameCache(label: string): SpriteFrameCache {
+    const cache = new SpriteFrameCache((path) => {
+        const source = sessionSource;
+        if (!source || source.scope.disposed) {
+            return Promise.reject(new Error(`[${label}] 会话美术资源未绑定`));
+        }
+        return source.assets.load(path, SpriteFrame, {
+            scope: source.scope,
+            bundle: bundleForPath(path),
+            priority: AssetPriority.Foreground,
         });
-    }), label);
+    }, label, undefined, false);
+    sessionCaches.add(cache);
+    return cache;
 }

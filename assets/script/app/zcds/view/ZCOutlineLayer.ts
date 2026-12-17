@@ -1,61 +1,33 @@
-/**
- * 地块轮廓的共享绘制层：整盘一个 `cc.Graphics`。`stroke()` 每次提交独立 subModel、自动断批 —— 每格一个 Graphics 约 6 DC/格，合并后整盘只画 1 笔。
- * 逐边描线而不是闭合多边形：同阵营相邻格的共享边不画，否则内部出双线。
- * `boundaryMask` 的位约定见 `buildTerritoryBoundaryMasks`，本模块只负责画。
- */
 import { Color, Graphics } from 'cc';
 import type { ZCFaction } from '../model/ZCGameModel';
 import { ZC_HEX_TOP_VERTICES } from '../model/ZCHexTopGeometry';
-import { ZC_OUTLINE_COLORS, zcFactionColor } from './ZCTheme';
+import { ZC_OUTLINE_COLORS, zcFactionColor, zcOutlineInnerColor } from './ZCTheme';
 
-/**
- * 轮廓的六个顶点（索引即 `boundaryMask` 的 bit 号），描的是立体地块的顶面：
- * 顶点口径由 `core/hex` 的 FACE_WIDTH / FACE_HEIGHT / CONTENT_LIFT 派生（顶面中心比
- * 整图中心高 12.5px、左右各内收），是视图与破门模型共用的唯一来源，见
- * `ZCHexTopGeometry`。换图改 core 常量即可，轮廓与城墙缺口一起跟着挪。
-*/
 export const ZC_OUTLINE_HEX_POINTS: ReadonlyArray<readonly [number, number]> = ZC_HEX_TOP_VERTICES;
 
-// 半透明色配 ROUND 端点会在边段交汇点叠成深色小点，故内线用不透明的低对比度褐色。
-const INNER_GRID_MIX_RATIO = 0.25;
-const INNER_GRID_MIX_CHANNEL = 160;
 const INNER_LINE_WIDTH = 2;
 const OWNED_OUTLINE_LINE_WIDTH = 6;
-// 贴住台面边缘但不取 1.0：留 1px 余量，避免 6px 粗线压在格界上与邻格叠成粗缝。
+
 export const OWNED_OUTLINE_INSET_SCALE = 0.98;
 const SELECTED_HEX_COLOR = ZC_OUTLINE_COLORS.selectedHex;
 const SELECTED_HEX_LINE_WIDTH = 4;
 const SELECTED_HEX_INSET_SCALE = 0.82;
 
-/**
- * 中立格的矢量格线（口径：「中立没有任何显示，只做矢量绘制」）。
- * `hex_flat` 底图贴图下线（`NEUTRAL_FILL_ALPHA = 0`）后网格消失、中立区变光秃，所以在这里用矢量画回来。
- * 用「半透明深色叠在底图上」：颜色自动跟着底图走，换雪地 / 草地仍是「更深的底色」（那版 `INNER_GRID` 灰蓝线已按要求去掉）。
- * 线宽必须 4：取 2 时屏上只剩约 1.2px，被抗锯齿摊成两个半透明像素 ⇒ 网格忽隐忽现。
- */
 export const NEUTRAL_GRID_LINE_WIDTH = 4;
 export const NEUTRAL_GRID_LINE_COLOR = ZC_OUTLINE_COLORS.neutralGrid;
-/**
- * 中立格线的内缩系数：`1` = 精确落在格边界上。
- * 与阵营格的 `OWNED_OUTLINE_INSET_SCALE (0.98)` 故意不同：阵营粗线内缩是为了别压到邻格；
- * 格线要的是「相邻两格共享边完全重合」—— 跟着 0.98 内缩会让每条线偏约 1.2px，
- * 「谁画哪条边」决定线偏向哪边，整片网格看上去就是歪的。（交界边不由中立格画，不会打架。）
- */
+
 const NEUTRAL_GRID_INSET_SCALE = 1;
 
-/** 棋盘层局部坐标点（不是格内偏移）。*/
 export interface IZCOutlinePoint {
     readonly x: number;
     readonly y: number;
 }
 
-/** 线的样式：同色同宽的线段在 `flushOutlineSegments` 时合为一笔。*/
 export interface IZCOutlineStyle {
     readonly lineWidth: number;
     readonly color: Color;
 }
 
-/** 一条待描的线段（棋盘层局部坐标，不是格内偏移）。*/
 export interface ZCOutlineSegment {
     x1: number;
     y1: number;
@@ -65,19 +37,14 @@ export interface ZCOutlineSegment {
     color: Color;
 }
 
-/** 每帧全盘重画，缓冲复用，update 路径不分配临时数组。*/
 const segmentPool: ZCOutlineSegment[] = [];
 let segmentCount = 0;
 
-// 以下四个 scratch 对象供「坐标/样式 → 池化线段」的搬运复用：
-// appendEdges / pushSegment 同步读值、立即拷进池，调用方不保留引用 ⇒
-// 热路径（每帧整盘逐边）不产生点/样式对象垃圾。
 const scratchFrom = { x: 0, y: 0 };
 const scratchTo = { x: 0, y: 0 };
 const scratchCenter = { x: 0, y: 0 };
-// scratch 字段需可变（逐拍覆写），故不用 readonly 的 IZCOutlineStyle 标注；
-// 传入时按 Readonly<IZCOutlineStyle> 收窄。
-const scratchStyle: { lineWidth: number; color: Color } = { lineWidth: 0, color: new Color() };
+
+const scratchStyle: { lineWidth: number; color: Color } = { lineWidth: 0, color: ZC_OUTLINE_COLORS.neutralGrid };
 
 function pushSegment(
     from: Readonly<IZCOutlinePoint>,
@@ -98,7 +65,6 @@ function pushSegment(
     segmentCount += 1;
 }
 
-/** 按 mask 逐边追加线段；scale 为顶点相对格心的缩放，center 为格心。*/
 function appendEdges(
     mask: number,
     style: Readonly<IZCOutlineStyle>,
@@ -117,7 +83,6 @@ function appendEdges(
     }
 }
 
-/** 单格轮廓入参（棋盘层局部坐标，已含格心偏移）。*/
 export interface IZCHexOutlineInput {
     readonly centerX: number;
     readonly centerY: number;
@@ -125,23 +90,14 @@ export interface IZCHexOutlineInput {
     readonly boundaryMask: number;
 }
 
-/**
- * 把一格的轮廓线段追加进共享缓冲。
- * @param input.owner 该格阵营（neutral 只画暖棕格线；其余走阵营色外边界 + 内部线）
- * @param input.boundaryMask 低 6 位 = 外边界边；高 6 位（`>> 8`）= 同阵营内部线
-*/
 export function appendHexOutlineSegments(input: Readonly<IZCHexOutlineInput>): void {
     const { centerX, centerY, owner, boundaryMask } = input;
     const boundary = boundaryMask & 0x3f;
-    // 复用 scratchCenter / scratchStyle：两个 appendEdges 串行调用、同步拷值，
-    // 不在热路径上分配坐标点与样式对象。
+
     scratchCenter.x = centerX;
     scratchCenter.y = centerY;
     if (owner === 'neutral') {
-        // 中立格只画格线：
-        //  · 不画阵营色外轮廓 —— 与阵营交界那条边由阵营方画粗线，
-        //    `buildTerritoryBoundaryMasks` 已经把它从这一格的 mask 里剔掉了；
-        //  · 也不画 `INNER_GRID` —— 中立格之间的共享边全落在低 6 位（见同一处注释）。
+
         scratchStyle.lineWidth = NEUTRAL_GRID_LINE_WIDTH;
         scratchStyle.color = NEUTRAL_GRID_LINE_COLOR;
         appendEdges(boundary, scratchStyle, NEUTRAL_GRID_INSET_SCALE, scratchCenter);
@@ -149,20 +105,14 @@ export function appendHexOutlineSegments(input: Readonly<IZCHexOutlineInput>): v
     }
     const color = zcFactionColor(owner);
     scratchStyle.lineWidth = OWNED_OUTLINE_LINE_WIDTH;
-    scratchStyle.color = new Color(color.r, color.g, color.b, 255);
+    scratchStyle.color = color;
     appendEdges(boundary, scratchStyle, OWNED_OUTLINE_INSET_SCALE, scratchCenter);
     scratchStyle.lineWidth = INNER_LINE_WIDTH;
-    scratchStyle.color = new Color(
-        Math.round(color.r * (1 - INNER_GRID_MIX_RATIO) + INNER_GRID_MIX_CHANNEL * INNER_GRID_MIX_RATIO),
-        Math.round(color.g * (1 - INNER_GRID_MIX_RATIO) + INNER_GRID_MIX_CHANNEL * INNER_GRID_MIX_RATIO),
-        Math.round(color.b * (1 - INNER_GRID_MIX_RATIO) + INNER_GRID_MIX_CHANNEL * INNER_GRID_MIX_RATIO),
-        255,
-    );
+    scratchStyle.color = zcOutlineInnerColor(owner);
     appendEdges((boundaryMask >> 8) & 0x3f, scratchStyle,
         OWNED_OUTLINE_INSET_SCALE, scratchCenter);
 }
 
-/** 已选主城位置独立高亮；内缩后不盖住共用边及相邻格图标。*/
 export function appendSelectedHexOutlineSegments(centerX: number, centerY: number): void {
     scratchCenter.x = centerX;
     scratchCenter.y = centerY;
@@ -171,12 +121,6 @@ export function appendSelectedHexOutlineSegments(centerX: number, centerY: numbe
     appendEdges(0x3f, scratchStyle, SELECTED_HEX_INSET_SCALE, scratchCenter);
 }
 
-/**
- * 结算收尾的线条脉冲：把一格的六条边全部按给定样式追加一笔亮线（不看 `boundaryMask`）。
- * 共享边只由 id 小的那格画，而波带按行走、与 id 无关 ⇒ 按 mask 描会让前沿 / 后沿一半的边断掉；六条全描每格都是一圈完整亮环。
- * 内部分隔线（`mask >> 8`）是 2px 混色细线，脉冲要统一 7px 亮线，走 mask 得为同一格备两套样式。
- * 共享边写两遍安全：坐标样式相同、同一次 `stroke()` 里叠描实色线幂等。`style.color` 由调用方按档位预建复用，逐格现算会每格各占一个 subModel。
- */
 export function appendHexPulseOutlineSegments(
     centerX: number,
     centerY: number,
@@ -189,12 +133,6 @@ export function appendHexPulseOutlineSegments(
     appendEdges(0x3f, scratchStyle, OWNED_OUTLINE_INSET_SCALE, scratchCenter);
 }
 
-/**
- * 桶容量：四阵营各有外 / 内线，加已选格高亮，再留结算线条脉冲的几个亮档。
- * 12 是「四阵营 × 2 + 已选格」时代的容量；加入脉冲后要让出 `PULSE_LEVELS = 4` 档
- * （脉冲期间整盘同属一方、实际只用 2 档，但不能靠「那时恰好只有一个阵营」省容量 ——
- * 溢出的桶会被静默并进最后一桶，亮线颜色全糊在一起）。
- */
 const MAX_BUCKETS = 16;
 const bucketOf: number[] = [];
 const bucketSegments: number[][] = [[], [], [], [], [], [], [], [], [], [], [], []];
@@ -204,17 +142,10 @@ export function resetOutlineSegments(): void {
     for (const bucket of bucketSegments) bucket.length = 0;
 }
 
-/** 本轮已追加的线段数（`resetOutlineSegments` 之后）。*/
 export function outlineSegmentCount(): number {
     return segmentCount;
 }
 
-/**
- * 按「同色同宽」分桶画到 graphics：`cc.Graphics` 每次 `stroke()` 提交一个 subModel，
- * 同色同宽的线段必须攒成一段连续路径只 stroke 一次，否则 N 格 × 3 种线就是 3N 个
- * subModel，合层毫无收益。颜色种数为常数，用桶索引而非排序；桶结构复用，每帧不分配。
- * 线段坐标已是棋盘层局部坐标，这里不再叠任何偏移。
-*/
 export function flushOutlineSegments(graphics: Graphics): void {
     graphics.clear();
     if (segmentCount === 0) return;
@@ -232,7 +163,7 @@ export function flushOutlineSegments(graphics: Graphics): void {
             }
         }
         if (index < 0) {
-            // 桶满时不静默丢弃：并入最后一个桶（视觉仍对，只是这一帧多几个 subModel）。
+
             index = bucketTotal < MAX_BUCKETS ? bucketTotal++ : MAX_BUCKETS - 1;
         }
         bucketOf[i] = index;

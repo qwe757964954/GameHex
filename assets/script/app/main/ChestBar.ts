@@ -59,8 +59,8 @@ export class ChestBar extends Component {
     onLoad(): void {
         this.captureOpenX();
         this.ensureSlots();
-        this.prevButton.on(Node.EventType.TOUCH_END, this.onPrev, this);
-        this.nextButton.on(Node.EventType.TOUCH_END, this.onNext, this);
+        this.prevButton.on(Button.EventType.CLICK, this.onPrev, this);
+        this.nextButton.on(Button.EventType.CLICK, this.onNext, this);
         this.createCollapseHitArea();
     }
 
@@ -134,7 +134,7 @@ export class ChestBar extends Component {
         button.target = hitArea;
         hitArea.setPosition(this.prevButton.position);
         hitArea.setParent(this.node);
-        hitArea.on(Node.EventType.TOUCH_END, this.onPrev, this);
+        hitArea.on(Button.EventType.CLICK, this.onPrev, this);
     }
 
     /**

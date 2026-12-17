@@ -32,6 +32,8 @@ import * as territoryGuideShakeModule from '../assets/script/app/territory/model
 import * as territoryMonsterBoxAuraModule from '../assets/script/app/territory/model/TerritoryMonsterBoxAura';
 import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
 import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
+// 原地割草机间歇动画（第 237 批）：`TerritoryPageAssets` 新 import 的帧数常量，纯模型零 cc ⇒ 给真模块。
+import * as territoryMowerIdleModule from '../assets/script/app/territory/model/TerritoryMowerIdle';
 
 test('locked sites show only the silver icon and amount, and random sites hide the caption after opening', () => {
     const MapView = loadTerritoryMapViewClass() as new () => {
@@ -259,9 +261,22 @@ test('locked sites show only the silver icon and amount, and random sites hide t
         'buildingId 在表里查不到 ⇒ 同样不画建筑，绝不回退 art.asyncPvp');
 
     // 🔴 2026-10-16：格子绘制从 `tintHexes`（一张灰图 + 三色染色）改成 `paintHexes`
-    // （两张成品地皮二选一 + 格面框），桩跟着换名与新入参。
+    // （三张成品地皮三选一 + 格面框），桩跟着换名与新入参。
+    // 2026-12-14 第 209 批：地皮写入收口到 `TerritoryHexItem.applyGroundFrame`
+    // （`TerritoryHexGridPool.applyTileFrame` 只是转调）⇒ 桩必须带这个方法，
+    // 否则 `itemOf(node)?.applyGroundFrame is not a function`（这条已经红了很久）。
     const hexComponent = {
-        spriteFrame: null, enabled: true, color: { equals: () => true },
+        spriteFrame: null as unknown, enabled: true, color: { equals: () => true },
+        groundFrame: null as unknown,
+        applyGroundFrame(this: { groundFrame: unknown; spriteFrame: unknown }, frame: unknown) {
+            this.groundFrame = frame;
+            this.spriteFrame = frame;
+        },
+        // 格面框同理（`applyHexFrame` → `applyBorderFrame`）：桩没有框节点 ⇒ 真实现会早退，
+        // 这里留个同形空方法即可，别让它掉进 `is not a function`。
+        frameNode: null as unknown,
+        frameSprite: null as unknown,
+        applyBorderFrame(_frame: unknown): void {},
         contentSize: { width: 0, height: 0 },
         setContentSize(this: { contentSize: { width: number; height: number } }, w: number, h: number) {
             this.contentSize = { width: w, height: h };
@@ -281,7 +296,7 @@ test('locked sites show only the silver icon and amount, and random sites hide t
         progress: { isOwned: () => false, isCellUnlocked: () => false, isAreaPassed: () => false },
         art: {
             tileLocked: null, tileCleared: null,
-            frameBoss: null, frameStage: null, frameAsyncPvp: null, frameChest: null,
+            frameBoss: null, frameStage: null, frameChest: null,
         },
     });
     assert.equal(visibleHex.active, true);
@@ -299,6 +314,8 @@ test('territory art loads the existing silver icon for random conditions', async
         exports: moduleExports,
         require: (id: string) => {
             if (id === 'cc') return { JsonAsset: class {}, SpriteFrame: class {} };
+            // 资源加载取消判据：`TerritoryPageAssets` 顶部静态 import，本用例不演取消 ⇒ 恒未取消。
+            if (id === '../../../core/asset/ResourceLoadQueue') return { isResourceLoadCancelled: () => false };
             if (id.endsWith('/MapMarkerBadge')) return MapMarkerBadge;
             // ⚠️ `loadTerritoryBattleArt` 内部会顺带加载建筑表（`loadBuildFrames`），
             // 而 build 表在**remoteRef bundle** ⇒ 必须走 `RefUtil`，不是 `AssetService`。
@@ -373,11 +390,18 @@ test('territory art loads the existing silver icon for random conditions', async
 // 关卡营地两态外观（69004 暗版 / 亮版）：纯表 ⇒ 真模块。
 if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantModule;
             if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
+            // 起始格（初始基地）美术口径：纯常量、零 cc ⇒ 给真值（2026-12-14 第 205 批）。
+            if (id === '../model/TerritoryStartBuilding') return {
+                TERRITORY_START_BUILD_ID: 69001,
+                TERRITORY_START_FALLBACK_ART: 'base_main',
+                TERRITORY_START_BUILD_RESOURCE: 'image/buildings/base_main',
+            };
             if (id === '../model/TerritoryDecorationScatter') return territoryDecorationScatterModule;
             // 巡逻宝箱 3/4 级光环的档位映射（2026-12-03）：纯函数、零 cc ⇒ 真模块。
             if (id === '../model/TerritoryMonsterBoxAura') return territoryMonsterBoxAuraModule;
         if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
+            if (id === '../model/TerritoryMowerIdle') return territoryMowerIdleModule;
             throw new Error(`Unexpected dependency: ${id}`);
         },
     });

@@ -7,21 +7,21 @@ import { BIGMAP_BUTTON_COLORS } from './BigMapTheme';
 
 const { ccclass, property } = _decorator;
 
-/** 弹窗底部一颗按钮的内容；`null` = 不显示。 */
 export interface IBigMapInfoPopupAction {
     readonly text: string;
     readonly enabled: boolean;
 }
 
 export interface IBigMapInfoPopupContent {
+    readonly eventScope?: string;
     readonly title: string;
     readonly body: string;
     readonly icon: SpriteFrame | null;
     readonly primary: IBigMapInfoPopupAction | null;
     readonly secondary: IBigMapInfoPopupAction | null;
+    readonly attack?: (IBigMapInfoPopupAction & { readonly roleId: string }) | null;
 }
 
-/** 野怪 / 迁城确认详情（基地建筑走 `BigMapPlotCard`）；生命周期、模态及空白关闭统一交给 PopupBase。 */
 @ccclass('BigMapInfoPopup')
 export class BigMapInfoPopup extends PopupBase {
     static prefabPath = 'ui/BigMapInfoPopup';
@@ -32,10 +32,12 @@ export class BigMapInfoPopup extends PopupBase {
     @property(Button) private primaryButton: Button = null!;
     @property(Button) private secondaryButton: Button = null!;
 
+    @property(Button) private attackButton: Button = null!;
+    @property(Label) private attackLabel: Label = null!;
+    private attackRoleId = '';
     @property(Label) private primaryLabel: Label = null!;
     @property(Label) private secondaryLabel: Label = null!;
 
-    /** 按钮文字原色：禁用时只改文字色（按钮预制体是 transition=NONE，interactable 本身不改变外观）。 */
     private primaryBaseColor: Color = null!;
     private secondaryBaseColor: Color = null!;
 
@@ -43,16 +45,25 @@ export class BigMapInfoPopup extends PopupBase {
         this.closeButton.node.on(Button.EventType.CLICK, this.closeByButton, this);
         this.primaryButton.node.on(Button.EventType.CLICK, this.onPrimary, this);
         this.secondaryButton.node.on(Button.EventType.CLICK, this.onSecondary, this);
+        this.attackButton.node.on(Button.EventType.CLICK, this.onAttack, this);
         this.primaryBaseColor = this.primaryLabel.color.clone();
         this.secondaryBaseColor = this.secondaryLabel.color.clone();
     }
-    protected onOpen(content?: IBigMapInfoPopupContent): void { this.render(content ?? null); }
+    protected onOpen(content?: IBigMapInfoPopupContent): void {
+        if (content?.eventScope) this.eventScope = content.eventScope;
+        this.render(content ?? null);
+    }
     protected onClose(reason: PopupCloseReason): void {
         if (reason !== PopupCloseReason.Force) this.sendIntent({ kind: BigMapIntent.Clear });
     }
+    private onAttack(): void {
+        this.sendIntent({ kind: BigMapIntent.AttackPlayer, roleId: this.attackRoleId });
+    }
     private onPrimary(): void { this.sendIntent({ kind: BigMapIntent.Primary }); }
     private onSecondary(): void { this.sendIntent({ kind: BigMapIntent.Secondary }); }
-    private sendIntent(intent: BigMapIntentEvent): void { EventMgr.instance.emit(BigMapUiEvent.Intent, { intent }); }
+    private eventScope = '';
+    setEventScope(scope: string): void { this.eventScope = scope; }
+    private sendIntent(intent: BigMapIntentEvent): void { EventMgr.instance.emit(BigMapUiEvent.Intent, this.eventScope ? { intent, scope: this.eventScope } : { intent }); }
 
     render(content: IBigMapInfoPopupContent | null): void {
         if (!content) return;
@@ -60,6 +71,8 @@ export class BigMapInfoPopup extends PopupBase {
         this.infoBody.string = content.body;
         this.infoThumbnail.spriteFrame = content.icon;
         this.infoThumbnail.node.active = !!content.icon;
+        this.attackRoleId = content.attack?.roleId ?? '';
+        this.renderButton(this.attackButton, this.attackLabel, content.attack ?? null, this.primaryBaseColor);
         this.renderButton(this.primaryButton, this.primaryLabel, content.primary, this.primaryBaseColor);
         this.renderButton(this.secondaryButton, this.secondaryLabel, content.secondary, this.secondaryBaseColor);
     }

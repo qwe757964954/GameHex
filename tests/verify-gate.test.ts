@@ -19,7 +19,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { changedFiles, writeGateReport, testCommand, tapSummaryOk, parseTestRun, splitTestBatches, baselineSentinelFiles } from '../tools/verify/verify.mjs';
+import { changedFiles, readStagedFiles, resolveGuardChangedFiles, writeGateReport, testCommand, tapSummaryOk, parseTestRun, splitTestBatches, baselineSentinelFiles } from '../tools/verify/verify.mjs';
+import { buildGuardSteps, runAllGuards } from '../tools/verify/run-guards.mjs';
 
 const ROOT = join(__dirname, '..');
 const VERIFY_MJS = join(ROOT, 'tools/verify/verify.mjs');
@@ -52,7 +53,9 @@ const GUARD_TESTS = [
     'tests/definition-integrity.test.ts',
     'tests/function-body-layout.test.ts',
     'tests/constant-guard.test.ts',
+    'tests/ast-guard.test.ts',
     'tests/verify-gate.test.ts',
+    'tests/asset-reuse-guard.test.ts',
 ];
 
 test('G1 外部注入的改动集优先于本地 status 扫描', () => {
@@ -264,4 +267,113 @@ test('G13 check 大集走分批：与 full 共用采集器，杜绝 TAP -1/-1', 
     assert.match(source, /return runBatchedTests\(files,/, 'full 复用同一采集器，别维护两套');
     const batches = splitTestBatches(Array.from({ length: 145 }, (_, i) => `tests/f${i}.test.ts`), 60);
     assert.deepEqual(batches.map((b) => b.length), [60, 60, 25]);
+});
+
+test('G14 --staged 白名单：兼容 UTF-16LE/UTF-8 暂存单，且不回退到脏工作区或空集假绿', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'verify-staged-'));
+    try {
+        const f1 = join(ROOT, 'assets/script/core/time/TimeMs.ts');
+        const f2 = join(ROOT, 'tests/verify-gate.test.ts');
+        const outside = join(tmpdir(), 'outside.ts');
+
+        const utf16NoBom = join(dir, 'utf16-nobom.txt');
+        writeFileSync(utf16NoBom, Buffer.from(`${f1}\r\n${f2}\r\n${f1}\r\n${outside}\r\n`, 'utf16le'));
+        assert.deepEqual(readStagedFiles(utf16NoBom), [
+            'assets/script/core/time/TimeMs.ts',
+            'tests/verify-gate.test.ts',
+        ]);
+
+        const utf16Bom = join(dir, 'utf16-bom.txt');
+        writeFileSync(utf16Bom, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`${f2}\r\n`, 'utf16le')]));
+        assert.deepEqual(readStagedFiles(utf16Bom), ['tests/verify-gate.test.ts']);
+
+        const utf8File = join(dir, 'utf8.txt');
+        writeFileSync(utf8File, 'tools/verify/verify.mjs\n\n', 'utf8');
+        assert.deepEqual(readStagedFiles(utf8File), ['tools/verify/verify.mjs']);
+
+        const missingFile = join(dir, 'missing.txt');
+        assert.deepEqual(readStagedFiles(missingFile), []);
+
+        // staged 模式在无 VERIFY_CHANGED_FILES 时只认暂存单，不回退到 svn/git status
+        withInjected(undefined, () => {
+            assert.deepEqual(changedFiles({ staged: true, stageFile: utf16NoBom }), [
+                'assets/script/core/time/TimeMs.ts',
+                'tests/verify-gate.test.ts',
+            ]);
+            assert.deepEqual(changedFiles({ staged: true, stageFile: missingFile }), []);
+        });
+
+        // VERIFY_CHANGED_FILES 优先级高于 staged
+        withInjected('assets/script/a.ts\n', () => {
+            assert.deepEqual(changedFiles({ staged: true, stageFile: utf16NoBom }), ['assets/script/a.ts']);
+        });
+
+        const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+        assert.match(pkg.scripts?.['verify:gate:staged'] ?? '', /verify\.mjs gate --staged/);
+
+        withInjected(undefined, () => {
+            const emptyRes = resolveGuardChangedFiles(['--staged'], { stageFile: missingFile });
+            assert.equal(emptyRes.emptyStaged, true, '--staged 暂存单为空时必须标记 emptyStaged');
+            const okRes = resolveGuardChangedFiles(['--staged'], { stageFile: utf16NoBom });
+            assert.equal(okRes.emptyStaged, false);
+            assert.deepEqual(okRes.files, [
+                'assets/script/core/time/TimeMs.ts',
+                'tests/verify-gate.test.ts',
+            ]);
+        });
+
+        for (const guardFile of [
+            'tools/verify/verify.mjs',
+            'tools/verify/ast-guard.mjs',
+            'tools/verify/constant-guard.mjs',
+            'tools/verify/function-body-layout.mjs',
+        ]) {
+            const src = readFileSync(join(ROOT, guardFile), 'utf8');
+            assert.match(src, /resolveGuardChangedFiles/, `${guardFile} 必须复用统一 staged 白名单解析`);
+            assert.match(src, /if \(emptyStaged/, `${guardFile} 空暂存单必须返回退出码 2 防假绿`);
+        }
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('G15 core 严格类型锁与非短路护栏总控：全量接入 verify:guards 与 verify check', () => {
+    const strictCfgPath = join(ROOT, 'tools/verify/tsconfig.strict.json');
+    assert.ok(existsSync(strictCfgPath), 'tools/verify/tsconfig.strict.json 必须存在');
+    const cfg = JSON.parse(readFileSync(strictCfgPath, 'utf8'));
+    assert.equal(cfg.compilerOptions?.strict, true, 'strict 必须为 true');
+    assert.equal(cfg.compilerOptions?.noEmit, true, 'noEmit 必须为 true');
+    assert.ok(
+        Array.isArray(cfg.include) && cfg.include.some((p: string) => p.includes('assets/script/core')),
+        'include 必须覆盖 assets/script/core'
+    );
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+    assert.match(pkg.scripts?.['verify:strict'] ?? '', /tsconfig\.strict\.json/);
+    assert.match(pkg.scripts?.['verify:ast'] ?? '', /ast-guard\.mjs check/);
+    assert.match(pkg.scripts?.['verify:guards'] ?? '', /run-guards\.mjs/);
+    assert.match(pkg.scripts?.['verify:code-guards:staged'] ?? '', /run-guards\.mjs --code-only --staged/);
+
+    const verifySrc = readFileSync(VERIFY_MJS, 'utf8');
+    assert.match(verifySrc, /tsconfig\.strict\.json/, 'verify check/gate 的 collectTsc 必须同步校验 core strict');
+
+    const steps = buildGuardSteps(['--staged', '--', 'tsx', '--test', 'tests/verify-gate.test.ts']);
+    assert.deepEqual(
+        steps.map((s) => s.name),
+        ['root-hygiene', 'function-body-layout', 'constant-guard', 'ast-guard', 'core-strict', 'guard-tests']
+    );
+});
+
+test('G16 非短路护栏执行器：前置项失败不得跳过后续任何代码门禁', () => {
+    const executed: string[] = [];
+    const fakeSteps = [
+        { name: 'step-a', label: 'A', cmd: 'node', args: [] },
+        { name: 'step-b', label: 'B', cmd: 'node', args: [] },
+        { name: 'step-c', label: 'C', cmd: 'node', args: [] },
+    ];
+    const code = runAllGuards(fakeSteps, (step) => {
+        executed.push(step.name);
+        return { status: step.name === 'step-a' ? 1 : 0 };
+    });
+    assert.equal(code, 1, '任一项失败时整体退出码必须为 1');
+    assert.deepEqual(executed, ['step-a', 'step-b', 'step-c'], '禁止因前一项失败短路跳过后续门禁');
 });

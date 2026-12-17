@@ -73,11 +73,29 @@
  *   ① 尺寸 ≥ 可见区 90%；
  *   ② 有 `cc.Sprite`（真的画了东西，全屏透明纯容器不算 —— 那是内容承载层）；
  *   ③ 没有 `Button` / `EditBox` / `Mask` / `ScrollView` / `PageView` 等交互组件。
+ *
+ * ==================================================================
+ * ★ 全屏 `Dim` 上的 `cc.BlockInputEvents` 会把空白点击**截在半路**（2026-12-14 第 204 批）
+ * ==================================================================
+ * 有一段弹窗铺了自己的全屏遮罩 `Dim`（720×1280 + `cc.BlockInputEvents`），
+ * 它就压在 `__BlankClose` 上面：引擎按「最上层命中的节点」派发，`BlockInputEvents`
+ * 抬手就把 `propagationStopped` 置上 ⇒ 接收层**收不到任何触摸** ⇒ 点空白没反应。
+ * 现象与「没铺接收层」一模一样，但改接收层的插入位置治不了（拿去压 `Dim` 就会压住内容）。
+ *
+ * 解法：**接收层建好之后，把「全屏装饰底图上的 `BlockInputEvents`」临时停用**
+ * （`isBlankBackdrop` 已经能准确认出这些底图，见上）。停用后 `Dim` 不再注册监听、
+ * 不参与命中检测，空白触点自然落到最底层的接收层；而内容节点照旧在它上面，
+ * 按钮/列表优先的既有性质一点没变。关闭时按原值还原，避免同一个 prefab 被复用到
+ * `closeOnBlank = false` 的场景后，遮罩不再挡点击。
+ *
+ * 配套：接收层命中后**主动 `propagationStopped`** —— 它下面已经没有要接的节点，
+ * 不拦的话同一次点击会继续漏给下层弹窗/主界面（`Dim` 原来挡的就是这个）。
  * ==================================================================
  */
 
 import {
     _decorator,
+    BlockInputEvents,
     Button,
     Component,
     director,
@@ -313,6 +331,8 @@ export class PopupBase extends Component {
     private _blankBound: boolean = false;
     /** 空白接收层（运行时创建，挂在根节点下最底层；承载四个触摸监听）。 */
     private _blankCatcher: Node | null = null;
+    /** 被临时停用的全屏遮罩拦截器（关闭时按原值还原）。 */
+    private _mutedBlockers: { readonly comp: BlockInputEvents; readonly enabled: boolean }[] = [];
     private _touchStartX: number = 0;
     private _touchStartY: number = 0;
     private _touchMoved: boolean = false;
@@ -406,7 +426,7 @@ export class PopupBase extends Component {
         params: IPopupOpenParams = {},
     ): Promise<T | null> {
         const ctor = this as unknown as typeof PopupBase;
-        const className = (this as any).name || 'PopupBase';
+        const className = this.name || 'PopupBase';
         const prefabPath = ctor.prefabPath || '(dynamic)';
         console.log(`[PopupBase] 打开弹窗: ${className} | prefab: ${prefabPath}`);
         return PopupManager.inst.openAsync(this, params);
@@ -692,11 +712,43 @@ export class PopupBase extends Component {
         catcher.on(Node.EventType.TOUCH_MOVE, this._onTouchMove, this);
         catcher.on(Node.EventType.TOUCH_END, this._onTouchEnd, this);
         catcher.on(Node.EventType.TOUCH_CANCEL, this._onTouchCancel, this);
+        this._muteBackdropBlockers();
+    }
+
+    /**
+     * 停用「全屏装饰底图」上的 `cc.BlockInputEvents`（见类头第 ★ 节）。
+     *
+     * 只动 `isBlankBackdrop` 认出来的节点：它们本来就是一块遮罩，唯一作用是「别让点击漏下去」；
+     * 现在这活由接收层（命中后 `propagationStopped`）接手，所以先把它撤掉，
+     * 否则它会把触点截在自己身上，接收层永远收不到「点空白」。
+     *
+     * 内容节点不碰：那上面的 `BlockInputEvents`（如 `Panel`）正是「点内容不关窗」的实现。
+     */
+    private _muteBackdropBlockers(): void {
+        const children = this.node.children;
+        for (let i = 0; i < children.length; i++) {
+            const child = children[i];
+            if (!child || !child.isValid || child.name === POPUP_BLANK_CATCHER) continue;
+            if (!PopupBase.isBlankBackdrop(child)) continue;
+            const blocker = child.getComponent(BlockInputEvents);
+            if (!blocker || !blocker.enabled) continue;
+            blocker.enabled = false;
+            this._mutedBlockers.push({ comp: blocker, enabled: true });
+        }
+    }
+
+    /** 还原 `_muteBackdropBlockers` 停用的拦截器（节点可能已销毁/被回收，逐个判有效）。 */
+    private _restoreBackdropBlockers(): void {
+        for (const entry of this._mutedBlockers) {
+            if (entry.comp && entry.comp.isValid) entry.comp.enabled = entry.enabled;
+        }
+        this._mutedBlockers = [];
     }
 
     private _unbindBlankClose(): void {
         if (!this._blankBound) return;
         this._blankBound = false;
+        this._restoreBackdropBlockers();
         const catcher = this._blankCatcher;
         this._blankCatcher = null;
         if (!catcher || !catcher.isValid) return;
@@ -784,6 +836,9 @@ export class PopupBase extends Component {
     }
 
     private _onTouchStart(event: EventTouch): void {
+        // 接收层命中就说明「这一笔落在空白上」：拦下来，别再漏给下层弹窗/主界面。
+        // 这件事原来由全屏 `Dim` 的 `cc.BlockInputEvents` 干，它被 `_muteBackdropBlockers` 停用了。
+        event.propagationStopped = true;
         const p = event.getUILocation(_tmpUi);
         this._touchStartX = p.x;
         this._touchStartY = p.y;
@@ -791,6 +846,7 @@ export class PopupBase extends Component {
     }
 
     private _onTouchMove(event: EventTouch): void {
+        event.propagationStopped = true;
         if (this._touchMoved) return;
         const p = event.getUILocation(_tmpUi);
         const dx = p.x - this._touchStartX;
@@ -801,11 +857,13 @@ export class PopupBase extends Component {
         }
     }
 
-    private _onTouchCancel(): void {
+    private _onTouchCancel(event: EventTouch): void {
+        event.propagationStopped = true;
         this._touchMoved = false;
     }
 
     private _onTouchEnd(event: EventTouch): void {
+        event.propagationStopped = true;
         if (!this.closeOnBlank || !this._opened) return;
         if (this._touchMoved) {
             this._touchMoved = false;

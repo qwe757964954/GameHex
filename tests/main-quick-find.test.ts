@@ -23,7 +23,7 @@ import {
 } from '../assets/script/app/territory/model/TerritoryMapLayout';
 import { configureTerritoryMap } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { territoryHomeFocusCell } from '../assets/script/app/territory/model/TerritoryHomeFocus';
-import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 import * as chestEntryGate from '../assets/script/app/main/ChestEntryGate';
 import * as quickFindGate from '../assets/script/app/main/QuickFindGate';
 import { EMPTY_ENTRANCE_PLAYER_STATE } from '../assets/script/app/main/MainEntranceVisible';
@@ -256,7 +256,7 @@ test('Boss focus stops map inertia and scrolls to the selected cell; missing tar
             TERRITORY_MAP_SCROLL_SECONDS,
             territoryMapContentPaddingBottom, territoryMapContentPaddingTop, territoryMapOffsetForCell,
         },
-        '../territory/application/TerritoryTexts': { TERRITORY_TEXTS },
+        '../territory/model/TerritoryTexts': { TERRITORY_TEXTS },
         '../../framework/event/EventMgr': { EventMgr },
         '../territory/application/TerritoryEvents': mvcEvents,
     });

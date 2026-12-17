@@ -65,6 +65,29 @@ export function formatServer(serverName: unknown): string {
     return typeof serverName === 'string' ? serverName : '';
 }
 
+/** 从登录会话缓存（`login_session`）中提取区服名；缺失或非法返回空串。 */
+export function resolveSessionServerName(rawSession: unknown): string {
+    if (!rawSession) return '';
+    let parsed: unknown = rawSession;
+    if (typeof rawSession === 'string') {
+        try {
+            parsed = JSON.parse(rawSession);
+        } catch {
+            return '';
+        }
+    }
+    const addr = (parsed as { serverAddress?: { name?: unknown } } | null)?.serverAddress;
+    return typeof addr?.name === 'string' ? addr.name.trim() : '';
+}
+
+/** 展示用区服文案：优先区服名，缺省回落为 `{serverId}区`。 */
+export function formatServerDisplay(serverName: unknown, serverId: unknown): string {
+    const name = formatServer(serverName).trim();
+    if (name) return name;
+    const id = Number(serverId);
+    return Number.isFinite(id) && id > 0 ? `${Math.floor(id)}区` : '';
+}
+
 /**
  * 等级表 `level` 行 → 升到下一级所需经验。
  *
@@ -188,7 +211,7 @@ export function isFreeRenamePage(freeRenameCount: unknown): boolean {
 export function formatFreeRenameTips(count: unknown): string {
     const n = Number(count);
     const safe = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-    return `剩余免费次数：${safe}`;
+    return `剩余免费次数: ${safe}`;
 }
 
 // ============================================================

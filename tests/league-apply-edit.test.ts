@@ -599,22 +599,21 @@ test('D11 ⚠️ 两张 prefab 的全部视觉框逐条对 FGUI 原 XML', () => 
     assert.notEqual(apply.P('ApplyListView/content/ApplyRow')!.vw, 662, '照抄 662 会让底框整体左移 61px');
 });
 
-test('D11b ⚠️ 弹窗恒居中：骨架「中心距 popBg 顶边」= 12.5 / 12.5 / 10 / 10', () => {
-    // FGUI `组件_公共弹窗_新.xml`：title_brown 中心距顶 12.5、title 中心距顶 10、闭钮中心距顶 10。
+test('D11b ⚠️ 弹窗恒居中：骨架「中心距 popBg 顶边」= 12.5 / 12.5 / 10', () => {
+    // FGUI `组件_公共弹窗_新.xml`：title_brown 中心距顶 12.5、title 中心距顶 10。
     // `popBg` 那组的 relation 是 center-center/middle-middle，老端又 toFullCenterParent ⇒ 恒居中，
     // FGUI 里那对 xy 只是设计态坐标（不照抄）。
+    // ⚠️ 关闭按钮 2026-12-14 起不再贴右上角（旧口径「中心距顶 10、距右缘 32」已废）：
+    //    统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），由 `tests/close-button-placement.test.ts` 全局守。
     for (const [ctx, tag] of [[apply, '申请列表'], [edit, '编辑信息']] as const) {
         const popTop = ctx.P('PopupBg')!.top;
-        for (const [p, want] of [['TitleBg', 12.5], ['TitleDeco', 12.5], ['Title', 10], ['CloseBtn', 10]] as const) {
+        for (const [p, want] of [['TitleBg', 12.5], ['TitleDeco', 12.5], ['Title', 10]] as const) {
             const got = ctx.P(p)!.cy - popTop;
             assert.ok(near(got, want), `${tag} ${p} 中心距顶 ${got.toFixed(2)} 期望 ${want}`);
         }
         // 弹窗水平居中（popBg 中心 = 画布中心 360）
         assert.ok(near(ctx.P('PopupBg')!.cx, 360), `${tag} popBg 水平居中`);
         assert.ok(near(ctx.P('PopupBg')!.left + ctx.P('PopupBg')!.vw / 2, 360), `${tag} popBg 中点 = 360`);
-        // 闭钮右缘固定
-        assert.ok(near(ctx.P('PopupBg')!.left + ctx.P('PopupBg')!.vw - ctx.P('CloseBtn')!.cx, 32),
-            `${tag} 闭钮中心距弹窗右缘 32（与等级预览同口径）`);
     }
 });
 

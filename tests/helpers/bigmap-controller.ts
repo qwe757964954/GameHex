@@ -48,6 +48,7 @@ export function loadBigMapController(net: IBigMapNetPort = EMPTY_NET,
             '/BigMapEvents': bigMapEvents,
             '/BigMapViewState': bigMapViewState,
             '/BigMapSlgRepository': { BigMapSlgInvalidateKind: { Game: 'game', Build: 'build' } },
+            '/BigMapCampRepository': { BIGMAP_CAMP_REFRESH_SECONDS: 5 },
         } });
     assert.deepEqual(unresolved, []);
     return exports;

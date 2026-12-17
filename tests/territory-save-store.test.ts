@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as idleRewards from '../assets/script/app/territory/model/TerritoryIdleReward';
 import * as battleStatus from '../assets/script/app/territory/model/TerritoryBattleStatus';
-import * as texts from '../assets/script/app/territory/application/TerritoryTexts';
+import * as texts from '../assets/script/app/territory/model/TerritoryTexts';
 import type { TerritorySaveStore } from '../assets/script/app/territory/model/TerritorySaveStore';
 
 function harness(unavailable = false) {
@@ -28,7 +28,7 @@ function harness(unavailable = false) {
         if (name === 'cc') return { sys: { localStorage: storage } };
         if (name === './TerritoryIdleReward') return idleRewards;
         if (name === './TerritoryBattleStatus') return battleStatus;
-        if (name === '../application/TerritoryTexts') return texts;
+        if (name === './TerritoryTexts') return texts;
         throw new Error(name);
     } });
     const create = (roleId: string, serverId = '1') => {

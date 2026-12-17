@@ -68,9 +68,11 @@ const singleCases = singles.reduce((s, [, v]) => s + v.cases, 0);
 const singleRoute = singles.reduce((s, [, v]) => s + v.route, 0);
 const dupGroups = [...titles.values()].filter((n) => n > 1).length;
 
+const today = new Date();
+const todayText = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 const summary =
   `共 ${files.length} 个测试文件、${lines.toLocaleString('en-US')} 行、` +
-  `${cases.toLocaleString('en-US')} 条用例（2026-11-16 实测；\`npm run index:tests\` 可重算）。`;
+  `${cases.toLocaleString('en-US')} 条用例（${todayText} 实测；\`npm run index:tests\` 可重算）。`;
 
 const table = [
   '| 前缀 | 文件 | 用例 | 已进路由表 |',

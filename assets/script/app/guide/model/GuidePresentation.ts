@@ -162,9 +162,12 @@ export function guideDialogBottom(height: number, dialogHeight: number, defaultB
  * 改动前气泡是「兜底一句话」：任何没命中的焦点都落到「点击高亮区域」⇒ 4-2（关卡列表条目）、
  * 5-1（底栏卡牌页签）、5-2（卡牌列表）、5-3（升级按钮）四步都在重复手指的动作。
  */
-export function guideFocusHintText(focusNode: string, requireAction: string): string {
+export function guideFocusHintText(focusNode: string, requireAction: string, rescueLevelFallback = false): string {
     if (focusNode === 'Battle/DrawnCard') return '当前抽到的卡牌';
     if (requireAction === 'drag') return '拖拽卡牌到指定格子';
+    // 救援宝箱（`6-1`）的前置关卡还没通关：手指已改指前置关卡格（`Map/Chest_Rescue` 候选回退到
+    // `Map/Level_<id>`，判据 `isGuideRescueLevelFallback`），气泡跟手指走，说「点击关卡」。
+    if (rescueLevelFallback && focusNode.startsWith('Map/Chest')) return '点击关卡';
     if (focusNode.startsWith('Map/Chest')) return '点击打开宝箱';
     // 关卡地块（5-1 前的 4-1）：说「点击关卡」而不是泛指 —— 那一步要玩家花银币进战斗，
     // 地图上同款光圈有一堆，读「高亮区域」不知道该点哪个。

@@ -58,7 +58,7 @@ test('首次读取：从未开始过返回 null（区别于「空进度」）', 
 test('写入后读回：字段与时间戳正确，version 写死为当前 schema', () => {
     const store = new GuideSaveStore(owner('roundtrip'), createMemoryGuideStorage());
     const wrote = store.save(dataOf({
-        currentStepId: '3-1',
+        currentStepId: '4-1',
         completedSteps: ['1-1', '1-2', '1-3', '2-1', '2-2'],
         grantedSteps: ['2-2'],
     }), 1000);
@@ -67,7 +67,7 @@ test('写入后读回：字段与时间戳正确，version 写死为当前 schem
     const saved = store.load();
     assert.ok(saved);
     assert.equal(saved.version, GUIDE_SAVE_VERSION);
-    assert.equal(saved.currentStepId, '3-1');
+    assert.equal(saved.currentStepId, '4-1');
     assert.deepEqual(saved.completedSteps, ['1-1', '1-2', '1-3', '2-1', '2-2']);
     assert.deepEqual(saved.grantedSteps, ['2-2']);
     assert.equal(saved.startedAt, 1000);
@@ -87,7 +87,7 @@ test('合并写：旧实例晚写不会把进度倒退回去（completed 取并�
     const storage = createMemoryGuideStorage();
     const store = new GuideSaveStore(owner('merge'), storage);
 
-    store.save(dataOf({ currentStepId: '3-1', completedSteps: ['1-1', '1-2'] }), 1000);
+    store.save(dataOf({ currentStepId: '4-1', completedSteps: ['1-1', '1-2'] }), 1000);
     // 一个停留在旧状态的实例（比如某页面缓存的 GuideProgress）晚一步写盘
     store.save(dataOf({ currentStepId: '1-2', completedSteps: ['1-1'] }), 2000);
 
@@ -95,7 +95,7 @@ test('合并写：旧实例晚写不会把进度倒退回去（completed 取并�
     assert.ok(saved);
     assert.deepEqual(saved.completedSteps, ['1-1', '1-2']);
     // 传入的 currentStepId 已完成 ⇒ 判定为落后，保留磁盘上的当前步
-    assert.equal(saved.currentStepId, '3-1');
+    assert.equal(saved.currentStepId, '4-1');
     assert.equal(saved.startedAt, 1000);
     assert.equal(saved.updatedAt, 2000);
 });
@@ -161,11 +161,11 @@ test('存储抛异常（隐私模式 / 配额满）：退回内存，本次会�
         setItem(): void { throw new Error('QuotaExceededError'); },
     };
     const store = new GuideSaveStore(owner('throwing'), throwing);
-    assert.equal(store.save(dataOf({ currentStepId: '3-1', completedSteps: ['1-1'] }), 1000), true);
+    assert.equal(store.save(dataOf({ currentStepId: '4-1', completedSteps: ['1-1'] }), 1000), true);
 
     const saved = store.load();
     assert.ok(saved);
-    assert.equal(saved.currentStepId, '3-1');
+    assert.equal(saved.currentStepId, '4-1');
 });
 
 test('跨启动：全新实例从存储冷读上一进程写下的进度', () => {
@@ -197,7 +197,7 @@ test('账号隔离：不同 role 的 key 互不干扰', () => {
     const storage = createMemoryGuideStorage();
     const a = new GuideSaveStore(owner('account-a'), storage);
     const b = new GuideSaveStore(owner('account-b'), storage);
-    a.save(dataOf({ currentStepId: '3-1' }), 1000);
+    a.save(dataOf({ currentStepId: '4-1' }), 1000);
     assert.equal(b.load(), null);
     assert.notEqual(a.storageKey, b.storageKey);
 });
@@ -206,8 +206,8 @@ test('restoreGuideProgress：按存档恢复到当前步，已完成步不重跑
     const store = new GuideSaveStore(owner('restore'), createMemoryGuideStorage());
     store.save(dataOf({
         currentStepId: '5-1',
-        completedSteps: ['1-1', '1-2', '1-3', '2-1', '2-2', '3-1', '4-1', '4-2', '4-3', '4-4'],
-        grantedSteps: ['2-2', '3-1'],
+        completedSteps: ['1-1', '1-2', '1-3', '2-1', '2-2', '4-1', '4-1', '4-2', '4-3', '4-4'],
+        grantedSteps: ['2-2', '4-1'],
     }), 1000);
 
     const progress = restoreGuideProgress(store, STEPS);
@@ -240,7 +240,8 @@ test('远端游标：按「最后已完成步」展开成完成前缀与下一�
 });
 
 test('远端游标：最后一步展开为已结束', () => {
-    const last = remoteCursorToData({ funcId: 1, step1: 7, step2: 1 }, STEPS);
+    // 2026-12-14「拯救完成」并进 `8-2`（`6-2` 已删）⇒ 服务端游标也走 `8-2`。
+    const last = remoteCursorToData({ funcId: 1, step1: 8, step2: 2 }, STEPS);
     assert.ok(last);
     assert.equal(last.currentStepId, '');
     // 已完成集只铺主链：旁支步（`event`）不进服务端游标前缀。
@@ -252,11 +253,11 @@ test('远端校正：领先时采用并落盘，startedAt 保留首次时间', (
     const store = new GuideSaveStore(owner('remote-ahead'), createMemoryGuideStorage());
     store.save(dataOf({ currentStepId: '1-2', completedSteps: ['1-1'] }), 1000);
 
-    // 游标 2-3 是「翻地奖励对话」，下一句就是 3-1；2-2 现在是纯引导的「打开宝箱」。
+    // 游标 2-3 是「开宝箱奖励」，下一句就是 4-1（2026-12-14 删掉了 `3-1` 翻第 3 块地）。
     assert.equal(store.applyRemoteCursor({ funcId: 1, step1: 2, step2: 3 }, STEPS, 2000), true);
     const saved = store.load();
     assert.ok(saved);
-    assert.equal(saved.currentStepId, '3-1');
+    assert.equal(saved.currentStepId, '4-1');
     assert.equal(saved.completedSteps.length, 5);
     assert.equal(saved.startedAt, 1000);
     assert.equal(saved.updatedAt, 2000);
@@ -265,14 +266,14 @@ test('远端校正：领先时采用并落盘，startedAt 保留首次时间', (
 test('远端校正：落后时保留本地进度，不倒退', () => {
     const store = new GuideSaveStore(owner('remote-behind'), createMemoryGuideStorage());
     store.save(dataOf({
-        currentStepId: '3-1',
+        currentStepId: '4-1',
         completedSteps: ['1-1', '1-2', '1-3', '2-1', '2-2'],
     }), 1000);
 
     assert.equal(store.applyRemoteCursor({ funcId: 1, step1: 1, step2: 1 }, STEPS, 2000), false);
     const saved = store.load();
     assert.ok(saved);
-    assert.equal(saved.currentStepId, '3-1');
+    assert.equal(saved.currentStepId, '4-1');
     assert.equal(saved.updatedAt, 1000);
 });
 
@@ -371,4 +372,74 @@ test('老档没有 playedEventSteps ⇒ 读成空数组，不报错也不升版�
     const store = new GuideSaveStore(owner('event-legacy'), storage);
     assert.deepEqual(store.load()!.playedEventSteps, [],
         '缺字段按「还没播过」处理，与升级前的行为一致');
+});
+
+/**
+ * 2026-12-15 实机：`6-1` 的 `D12`「攻击力提升了，先返回主页」在卡牌页播 1 次，
+ * 返回领地页又播 1 次。切 Tab 会销毁旧页面、重建 `GuideComposition` 与 `GuideDialogView`，
+ * 视图实例里记的台词断点跟着丢 ⇒ 存档层必须也存一份（`dialogProgress`）。
+ */
+test('台词断点落盘：换新 store / 步骤机重读后仍保留（切页 / 重登接着播，不重念）', () => {
+    const storage = createMemoryGuideStorage();
+    const first = new GuideSaveStore(owner('dialog-progress'), storage);
+    const progress = restoreGuideProgress(first, STEPS, null)!;
+    let guard = 0;
+    while (progress.current && progress.current.stepId !== '6-1' && guard++ < 32) {
+        assert.ok(progress.complete(progress.current.stepId));
+    }
+    assert.equal(progress.current?.stepId, '6-1');
+    assert.equal(progress.noteDialogProgress('6-1', 0, true), true, '第一次记断点要报变化');
+    assert.equal(progress.noteDialogProgress('6-1', 0, true), false, '同值重复上报不写盘');
+    first.save(progress.toSave(), 1000);
+
+    const second = new GuideSaveStore(owner('dialog-progress'), storage);
+    const reloaded = restoreGuideProgress(second, STEPS)!;
+    assert.equal(reloaded.current?.stepId, '6-1');
+    assert.deepEqual(reloaded.dialogProgressOf('6-1'), { index: 0, dialogClosed: true },
+        'dialogProgress 必须落盘 —— 漏了它，切页回来就从第一句重念');
+    assert.equal(reloaded.toSave().dialogProgress?.length, 1);
+});
+
+test('老档没有 dialogProgress ⇒ 读成空数组，不报错也不升版本', () => {
+    const storage = createMemoryGuideStorage();
+    const key = `${GUIDE_SAVE_KEY_PREFIX}.server:s1:role:dialog-legacy`;
+    storage.setItem(key, JSON.stringify({
+        version: GUIDE_SAVE_VERSION,
+        currentStepId: '6-1',
+        completedSteps: ['1-1'],
+        grantedSteps: [],
+        skipped: false,
+        startedAt: 1,
+        updatedAt: 1,
+    }));
+    const store = new GuideSaveStore(owner('dialog-legacy'), storage);
+    assert.deepEqual(store.load()!.dialogProgress, [], '缺字段按「还没开口」处理');
+    const progress = restoreGuideProgress(store, STEPS)!;
+    assert.equal(progress.current?.stepId, '6-1');
+    assert.equal(progress.dialogProgressOf('6-1'), undefined);
+});
+
+/**
+ * 2026-12-15：激活领地格 332 后在领地图播「更换阵容」旁支（`11-1` / `D21`），玩家点底栏
+ * 切到英雄卡牌页时页面销毁重建 `GuideComposition` / `GuideController` / `GuideProgress` ——
+ * 旁支在播标记必须落盘（`pendingEventStepId`），否则新页面只恢复主链、光圈再也回不来。
+ */
+test('在播旁支跨页落盘：pendingEventStepId 重读仍在旁支；远端校正保留，播完清空', () => {
+    const storage = createMemoryGuideStorage();
+    const first = new GuideSaveStore(owner('lineup-pending'), storage);
+    const progress = restoreGuideProgress(first, STEPS, null)!;
+    assert.equal(progress.enterEvent('11-1'), true);
+    first.save(progress.toSave(), 1000);
+    assert.equal(first.load()!.pendingEventStepId, '11-1');
+
+    const second = new GuideSaveStore(owner('lineup-pending'), storage);
+    assert.equal(second.applyRemoteCursor({ funcId: 1, step1: 6, step2: 1 }, STEPS, 2000), true);
+    assert.equal(second.load()!.pendingEventStepId, '11-1', '远端只校正主链游标，不冲掉在播旁支');
+
+    const reloaded = restoreGuideProgress(second, STEPS)!;
+    assert.equal(reloaded.current?.stepId, '11-1', '跨页恢复后仍在旁支步');
+    assert.ok(reloaded.complete('11-1'));
+    second.save(reloaded.toSave(), 3000);
+    assert.equal(second.load()!.pendingEventStepId, '', '播完写空串清掉在播标记');
+    assert.equal(second.load()!.playedEventSteps.includes('11-1'), true, '播过的旁支仍进 playedEventSteps');
 });

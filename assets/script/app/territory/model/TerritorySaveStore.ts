@@ -3,7 +3,7 @@ import {
     TERRITORY_PASSED_LEVELS_KEY,
     TERRITORY_STORAGE_PREFIX,
     TERRITORY_TEXTS,
-} from '../application/TerritoryTexts';
+} from './TerritoryTexts';
 import { TERRITORY_BATTLE_STATUS } from './TerritoryBattleStatus';
 import { type TerritoryIdleRewardGain, type TerritoryIdleRewardSource, idleRewardDestinationOf, settleTerritoryIdleRewards, TERRITORY_IDLE_REWARD_DESTINATION } from './TerritoryIdleReward';
 import type { TerritoryProgressData } from './TerritoryProgress';
@@ -200,6 +200,15 @@ export class TerritorySaveStore {
         if (!added.length) return added;
         this.writeRaw(this.passedLevelsKey(), JSON.stringify([...passed, ...added]));
         return added;
+    }
+
+    /** 章节预览只读已有进度。load 会为尚未进入的章节建档，提前固定钱包初值。 */
+    loadOwnedCells(chapterId: number): readonly number[] {
+        const save = this.readJson(this.key(chapterId));
+        if (!save || typeof save !== 'object' || !('progress' in save)) return [];
+        const progress = save.progress;
+        if (!progress || typeof progress !== 'object' || !('ownedCells' in progress)) return [];
+        return Array.isArray(progress.ownedCells) ? filterValidNonNegativeIntegers(progress.ownedCells) : [];
     }
 
     load(

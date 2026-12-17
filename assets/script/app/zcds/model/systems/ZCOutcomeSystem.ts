@@ -1,6 +1,5 @@
 import { type ZCScoreBreakdown, type ZCSnapshot, ZCGameStatus, ZCBuildingType, ZCUnitBattleState } from '../ZCGameTypes';
-//  `ZCGameStatus` 是 enum，这里按**值**用（`ZCGameStatus.Defeat`）⇒ 不能塞进上面的 `import type`，
-//  类型导入会在编译期被整条擦掉，运行到判负那一刻才炸 `ZCGameStatus is not defined`。
+
 import { ZC_OWNER_ORDER, ZCOwner } from '../ZCMapConfig';
 import type { ZCPveDefenceConfig } from '../ZCMatchConfig';
 
@@ -12,7 +11,6 @@ export interface IZCOutcomeContext {
     homeId(owner: ZCOwner): number;
 }
 
-/** 塔防 BOSS 波进度：spawned 表示已出场，alive 表示还有活口（多只 BOSS 需全部清掉）。*/
 export interface IZCDefenceBossState {
     readonly spawned: boolean;
     readonly alive: boolean;
@@ -21,14 +19,10 @@ export interface IZCDefenceBossState {
 export interface IZCOutcomeResult {
     readonly status: Exclude<ZCGameStatus, 'playing'>;
     readonly reason: string;
-    /**
-     * 真正的胜方（平局为 `null`）。`status` 只是我方视角的二值，4 人局无法反推是谁赢；
-     * 结算扫场要按胜方本色铺地，所以身份必须在这里定下来。
-    */
+
     readonly winner: ZCOwner | null;
 }
 
-/** 结算四项对比优先级：领地数、主城血量、兵种数量、兵种总血量。*/
 const OUTCOME_FIELDS: ReadonlyArray<{ key: keyof ZCScoreBreakdown; label: string }> = [
     { key: 'territory', label: '占领地块' },
     { key: 'mainCityHp', label: '主城血量' },
@@ -36,7 +30,6 @@ const OUTCOME_FIELDS: ReadonlyArray<{ key: keyof ZCScoreBreakdown; label: string
     { key: 'totalUnitHp', label: '兵种总血量' },
 ];
 
-/** 两份结算数据按 `OUTCOME_FIELDS` 逐项比；0 = 四项完全相同。*/
 function compareScores(left: ZCScoreBreakdown, right: ZCScoreBreakdown): number {
     for (const field of OUTCOME_FIELDS) {
         if (left[field.key] !== right[field.key]) return left[field.key] - right[field.key];
@@ -44,7 +37,6 @@ function compareScores(left: ZCScoreBreakdown, right: ZCScoreBreakdown): number 
     return 0;
 }
 
-/** 只读快照给出结算结果；写入对局状态由模型负责。*/
 export class ZCOutcomeSystem {
     static scoreFor(state: IZCOutcomeState, owner: ZCOwner, homeId: number): ZCScoreBreakdown {
         const units = state.units.filter((unit) => unit.owner === owner && unit.battleState !== ZCUnitBattleState.Dead && !unit.captain);
@@ -66,10 +58,10 @@ export class ZCOutcomeSystem {
         if (context.pveDefence) {
             const playerHome = state.hexes[context.homeId(ZCOwner.Player)];
             if (!playerHome || playerHome.owner !== ZCOwner.Player || playerHome.building !== ZCBuildingType.Hq || playerHome.hp <= 0) {
-                // 塔防失败没有「PvP 胜方」，扫场仍按敌方色铺（= 现存行为），显式写出来免得被当成漏填。
+
                 return { status: ZCGameStatus.Defeat, reason: '塔防失败：我方主城领地已失守。', winner: ZCOwner.Enemy };
             }
-            // 塔防关卡需击败首领才判胜利，清空中间波次或敌方主城均不提前判胜。
+
             const boss = defenceBoss ?? {
                 spawned: nextDefenceWaveIndex >= context.pveDefence.waves.length,
                 alive: state.units.some((unit) => unit.owner !== ZCOwner.Player && unit.battleState !== ZCUnitBattleState.Dead),
@@ -84,8 +76,7 @@ export class ZCOutcomeSystem {
             return { status: ZCGameStatus.Victory, reason: '强攻胜利：全部对手的已开发地块归零！', winner: ZCOwner.Player };
         }
         if (developedCount(ZCOwner.Player) === 0) {
-            // 我方被打光：胜方是还站着的那个人，4 人局里可能是任意一个敌方席位。
-            // 走到这里时至少还有一个对手有地（全归零那条已经先返回了）。
+
             const survivors = this.rankOwners(
                 state,
                 context.activeOwners.filter((owner) => owner !== ZCOwner.Player && developedCount(owner) > 0),
@@ -101,7 +92,6 @@ export class ZCOutcomeSystem {
         return this.compareScores(state, context);
     }
 
-    /** 按 `scoreFor` 给一批席位打分（顺序保持传入顺序，供 `leaderOf` 做稳定排序）。*/
     private static rankOwners(
         state: IZCOutcomeState,
         owners: readonly ZCOwner[],
@@ -110,7 +100,6 @@ export class ZCOutcomeSystem {
         return owners.map((owner) => ({ owner, score: this.scoreFor(state, owner, context.homeId(owner)) }));
     }
 
-    /** 四项比较后的榜首及与之全等的平局席位列表。*/
     private static leaderOf(
         entries: ReadonlyArray<{ owner: ZCOwner; score: ZCScoreBreakdown }>,
     ): { best: { owner: ZCOwner; score: ZCScoreBreakdown }; tied: Array<{ owner: ZCOwner; score: ZCScoreBreakdown }> } {
@@ -134,7 +123,7 @@ export class ZCOutcomeSystem {
         return {
             status: won ? ZCGameStatus.Victory : ZCGameStatus.Defeat,
             reason: `${won ? '结算胜利' : '结算失败'}：${ownerName}按${decisive?.label ?? '综合数据'}领先。`,
-            // 分数局要按领先的那一方上色，而不是「我方输 ⇒ 一律红方色」。
+
             winner: best.owner,
         };
     }

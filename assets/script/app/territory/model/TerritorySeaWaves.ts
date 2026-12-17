@@ -59,7 +59,7 @@ export interface ITerritorySeaWaveLayer {
      * 加法叠加的不透明度**下限 / 上限**（0~1）。两值相等＝整层恒定（A 层）；
      * 不等＝片元里按一个平滑慢变场在两值之间浮动（B 层，§176「动态闪」）。
      *
-     * 文档 §3.2 给的是 0.28 / 0.08；现按美术定值 A 0.20 恒定、B 0.02~0.06 浮动（见下表各自注释）。
+     * 文档 §3.2 给的是 0.28 / 0.08；现按美术定值 A 0.15 恒定、B 0.02~0.06 浮动（见下表各自注释）。
      */
     readonly opacityMin: number;
     readonly opacityMax: number;
@@ -69,7 +69,7 @@ export interface ITerritorySeaWaveLayer {
  * 两层波光的全部参数，**顺序即渲染序**（A 在下、B 在上，与文档 §2 的分层一致）。
  *
  * A 层横向快、纵向几乎不动（主流动感）；B 层反向慢速漂移 ⇒ 两层错速形成视差。
- * 两者亮度都很低（A 0.20 恒定、B 0.02~0.06 浮动；A 的贴图本身比 B 亮 9 倍），前景地块与 UI 仍是视觉重心。
+ * 两者亮度都很低（A 0.15 恒定、B 0.02~0.06 浮动；A 的贴图本身比 B 亮 9 倍），前景地块与 UI 仍是视觉重心。
  */
 export const TERRITORY_SEA_WAVE_LAYERS: readonly ITerritorySeaWaveLayer[] = [
     {
@@ -79,11 +79,12 @@ export const TERRITORY_SEA_WAVE_LAYERS: readonly ITerritorySeaWaveLayer[] = [
         // 文档 0.125 tile/s × 0.8（屏幕慢 20%）÷ 1.5（tile 放大，同样 px 速度只需要更少的 tile/s）。
         speedX: 0.125 * TERRITORY_SEA_WAVE_SPEED_SCALE / TERRITORY_SEA_WAVE_TILE_ZOOM,
         speedY: 0.0117 * TERRITORY_SEA_WAVE_SPEED_SCALE / TERRITORY_SEA_WAVE_TILE_ZOOM,
-        // 美术定 0.20（文档 §3.2 是 0.28）：2026-12-11 换的这张 tile 是「灰度图抠黑」得来的，
-        // 亮部覆盖 94.8%（旧的只有 28.7%），0.20 就已经比旧版平均亮 3 倍多，按 0.28 会糊成一片雾。
+        // 美术定 0.15（2026-12-14 由 0.20 下调；文档 §3.2 原值是 0.28）：2026-12-11 换的这张 tile
+        // 是「灰度图抠黑」得来的，亮部覆盖 94.8%（旧的只有 28.7%），0.20 就已经比旧版平均亮 3 倍多，
+        // 按 0.28 会糊成一片雾；再压到 0.15 是让大波浪光带更退后一点、别盖住前景地块。
         // 上下限相等 ⇒ 恒定，片元里不跑浮动那套（A 层铺满全屏，省掉 4 次 sin）。
-        opacityMin: 0.2,
-        opacityMax: 0.2,
+        opacityMin: 0.15,
+        opacityMax: 0.15,
     },
     {
         nodeName: 'SeaWaveB',

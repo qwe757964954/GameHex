@@ -4,8 +4,8 @@ import { TreasureEvent, TreasureIntent, type TreasureIntentEvent } from './Treas
 import type { ITreasureCard } from './TreasureModel';
 
 const { ccclass, property } = _decorator;
-const LOCKED_ICON = Object.freeze(new Color(105, 96, 88));
-const LOCKED_BACKGROUND = Object.freeze(new Color(158, 140, 121));
+const LOCKED_ICON = Object.freeze(new Color(112, 108, 110));
+const LOCKED_BACKGROUND = Object.freeze(new Color(142, 128, 124));
 
 @ccclass('TreasureCell')
 export class TreasureCell extends Component {
@@ -15,8 +15,10 @@ export class TreasureCell extends Component {
     @property(SpriteFrame) goldCard: SpriteFrame = null!;
     @property(Sprite) icon: Sprite = null!;
     @property(Label) title: Label = null!;
-    @property(Label) level: Label = null!;
-    @property(Label) stars: Label = null!;
+    @property(Sprite) progressBar: Sprite = null!;
+    @property(SpriteFrame) barOwned: SpriteFrame = null!;
+    @property(SpriteFrame) barLocked: SpriteFrame = null!;
+    @property(Label) progressText: Label = null!;
     @property(Node) lock: Node = null!;
     private id = 0;
 
@@ -25,16 +27,16 @@ export class TreasureCell extends Component {
     }
 
     render(card: ITreasureCard, frame: SpriteFrame | null): void {
+        const owned = card.star > 0;
         this.id = card.definition.id;
         this.title.string = card.definition.advisorName;
-        this.level.string = card.star ? `Lv.${card.level}` : '';
-        const star = Math.min(5, card.star);
-        this.stars.string = star ? '★'.repeat(star) + '☆'.repeat(5 - star) : '';
-        this.lock.active = !card.star;
+        this.progressBar.spriteFrame = owned ? this.barOwned : this.barLocked;
+        this.progressText.string = owned ? '1/1' : '0/1';
+        this.lock.active = !owned;
         this.icon.spriteFrame = frame;
-        this.icon.color = card.star ? Color.WHITE : LOCKED_ICON;
+        this.icon.color = owned ? Color.WHITE : LOCKED_ICON;
         this.background.spriteFrame = card.definition.quality >= 6 ? this.redCard : this.goldCard;
-        this.background.color = card.star ? Color.WHITE : LOCKED_BACKGROUND;
+        this.background.color = owned ? Color.WHITE : LOCKED_BACKGROUND;
     }
 
     private onSelect(): void {

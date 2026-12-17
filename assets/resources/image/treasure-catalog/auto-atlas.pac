@@ -1,0 +1,1 @@
+{\r\n    "__type__": "cc.SpriteAtlas"\r\n}

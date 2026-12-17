@@ -11,7 +11,11 @@
   · `assets/remoteRef/guideStep.json`：`{k:[...], v:[[...]], c:1}`，`indent=0` 的列存；
     `rewardJson` 空着写 `null`（不是 `[]`）；
   · `doc/塔防数据配置/json/client/guideStep.json`：每行一个对象，行间 `,\\n`，
-    字段序固定（`rewardJson` 在 `skipAble` 之后、`nextStep` 之前），奖励对象内键按字母序。
+    字段序固定（`rewardJson` 在 `skipAble` 之后、`nextStep` 之前），奖励对象内键按字母序；
+  · `doc/塔防数据配置/json/sever/guideStep.json`：每行一个对象，**只留 `stepId` + `rewardJson`**
+    （服务端只校验「这一步该发什么」，`rewardJson` 为空就整键省略）。
+
+2026-12-14：服务端那份以前没人管，一直停在 12-10 的 22 步（还带已删的 `3-1`、缺 `10-2`）⇒ 一并归到这个出口。
 
 幂等：内容一致时打印 `[skip]` 且不写盘。
 """
@@ -28,6 +32,7 @@ from sync_guide_dialog_ids import Book, STEP_SHEET, PROJECT, DOC  # noqa: E402
 XLSX = os.path.join(DOC, 'X-新手引导.xlsx')
 REMOTE = os.path.join(PROJECT, 'assets', 'remoteRef', 'guideStep.json')
 CLIENT = os.path.join(DOC, 'json', 'client', 'guideStep.json')
+SEVER = os.path.join(DOC, 'json', 'sever', 'guideStep.json')
 
 # 源表里的列序（第 5 行的字段名行）；`nextStep` 之后才是 `rewardJson` 的老排版见 REMOTE_KEYS。
 XLSX_KEYS = ['guideId', 'stepId', 'flowName', 'triggerType', 'maskType', 'focusNode',
@@ -101,6 +106,18 @@ def dump_client(rows):
     return '[' + ',\n'.join(lines) + ']'
 
 
+def dump_sever(rows):
+    """服务端口径：每行一个对象，只留 `stepId` + `rewardJson`（空奖励整键省略，不写 `[]`）。"""
+    lines = []
+    for row in rows:
+        out = {'stepId': row['stepId']}
+        if row['rewardJson']:
+            # 奖励对象内键按字母序（`number` < `pro` < `resId`），与既有 sever 文件一致。
+            out['rewardJson'] = [dict(sorted(item.items())) for item in row['rewardJson']]
+        lines.append(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
+    return '[' + ',\n'.join(lines) + ']'
+
+
 def write_if_changed(path, text):
     current = io.open(path, encoding='utf-8', newline='').read() if os.path.exists(path) else None
     # 🔴 两份产物的换行符不同：`assets/remoteRef/*.json` 是 CRLF（SVN 上全仓一致），
@@ -123,6 +140,7 @@ def main():
     print('源表：%d 步（%s ~ %s）' % (len(rows), rows[0]['stepId'], rows[-1]['stepId']))
     write_if_changed(REMOTE, dump_remote(rows))
     write_if_changed(CLIENT, dump_client(rows))
+    write_if_changed(SEVER, dump_sever(rows))
 
 
 if __name__ == '__main__':

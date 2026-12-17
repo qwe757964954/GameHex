@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { guideDialogBottom, unionGuideFocusRects } from '../assets/script/app/guide/model/GuidePresentation';
+import { guideDialogBottom, guideFocusHintText, unionGuideFocusRects } from '../assets/script/app/guide/model/GuidePresentation';
+import { HEX_GRID_FACE_WIDTH, HEX_GRID_FACE_HEIGHT } from '../assets/script/core/hex/HexGridLayout';
 import { GuideMaskType } from '../assets/script/app/guide/model/GuideStepConfig';
 
 // 执行真实定位方法，隔离引擎渲染；覆盖贴边按钮与滚动视口的裁剪判断。
@@ -115,6 +116,8 @@ function fixture(x: number, y: number) {
         focusCorner: point(), focusWorld: point(), focusLocal: point(), focusEdgeWorld: point(), clipCenter: point(), clipCorner: point(),
         // 手指落点（默认跟主焦点；多孔步由 `focusHandNode` 指定「要点的那个孔」）。
         focusHandLocal: point(), focusHandNode: null as null | object, focusHandHidden: false,
+        // 2026-12-16：弱引导（none）点击后收起光圈 / 手指；同一步重画不恢复，换步才由 render 复位。
+        hintDismissed: false,
         focusRing: node(), focusHand: node(), mapHint: node(), dimNode: node(), dialogBox: node(), blockerNode: node(),
         // 气泡显隐：真实组件由 `applyHints` 按文案是否为空写入，这里假定这一步有专用文案。
         hintTextVisible: true,
@@ -181,6 +184,34 @@ test('横向贴边也可高亮，真实控件离屏或失活仍隐藏', () => {
     f.host.focusTarget.node.activeInHierarchy = false;
     f.place();
     assert.equal(f.host.focusHand.active, false);
+});
+
+test('弱引导点击后（hintDismissed）：同一步重画不再画回光圈 / 手指，复位后照常显示', () => {
+    const f = fixture(0, 0);
+    f.host.currentMaskType = GuideMaskType.None;
+    f.place();
+    assert.equal(f.host.focusRing.active, true);
+    assert.equal(f.host.focusHand.active, true);
+    f.host.hintDismissed = true;
+    f.place();
+    assert.equal(f.host.focusRing.active, false, '点击收起后同一步重画（面板开关 / 云层过渡）不许把光圈画回来');
+    assert.equal(f.host.focusHand.active, false, '手指同样保持收起');
+    f.host.hintDismissed = false;
+    f.place();
+    assert.equal(f.host.focusRing.active, true, '复位（换步）后照常提示');
+    assert.equal(f.host.focusHand.active, true);
+});
+
+test('点击即隐按步号保持：hide 清空 stepId 后重画同一步仍收起，换到别的步才复位', () => {
+    const renderText = methodOf('render').getText(source);
+    const hideText = methodOf('hide').getText(source);
+    assert.match(renderText, /const keepDismissed = !!state\.stepId && state\.stepId === this\.hintDismissedStepId;/,
+        '换步判据要认「是不是刚点过的那一步」');
+    assert.match(renderText, /this\.hintDismissed = keepDismissed;/, '同一步 hide 后回来保持收起');
+    assert.doesNotMatch(hideText, /this\.hintDismissedStepId\s*=\s*''/,
+        'hide() 不许清掉已点击的步号（弹窗 / 云层让位回来同一步还要收起）');
+    assert.match(renderText, /this\.hintDismissedStepId = '';/,
+        '整段引导结束 / 换到别的步时作废步号');
 });
 
 test('多孔步：手指落在点名的那一块（要点的按钮），不是主孔中心', () => {
@@ -493,4 +524,66 @@ test('7-1 主线任务入口挖孔高亮：圈与手指可见，孔内没有任�
     left.host.focusBaseHeight = 87;
     left.place();
     assert.equal(left.host.focusRing.active, true, '贴左的入口也要画圈（边界判定别把它当离屏）');
+});
+
+test('气泡文案跟着焦点目标走：救援宝箱回退到 1-1 关卡格时改说「点击关卡」', () => {
+    // `resolveFocus` 是类字段箭头函数（`private readonly resolveFocus = (): void => {...}`），
+    // 不是原型方法；把它的初始化表达式抠出来在沙箱里执行真实逻辑。
+    const prop = view.members.find(node => ts.isPropertyDeclaration(node)
+        && node.name.getText(source) === 'resolveFocus') as ts.PropertyDeclaration | undefined;
+    assert.ok(prop?.initializer, 'GuideDialogView 里找不到 resolveFocus');
+    const exports: { create?: () => Record<string, unknown> & { resolveFocus: () => void } } = {};
+    // 箭头函数不认 `call` 的 this ⇒ 放进类实例的字段里，`this` 才绑到宿主上。
+    runInNewContext(ts.transpileModule(`exports.create = () => new (class { resolveFocus = ${prop.initializer.getText(source)}; })();`, {
+        compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+    }).outputText, {
+        exports,
+        UITransform: class {},
+        Mask: class {},
+        HEX_GRID_FACE_WIDTH,
+        HEX_GRID_FACE_HEIGHT,
+        NO_FOCUS_HOLES: [],
+        NO_FOCUS_EXTRA: [],
+        guideFocusHintText,
+    });
+    const spawn = (focusKey: string, levelFallback?: boolean) => Object.assign(exports.create!(), {
+        focusKey,
+        focusRequireAction: 'click',
+        focusProvider: () => ({
+            node: { isValid: true, activeInHierarchy: true, getComponent: () => null },
+            shape: 'hex',
+            levelFallback,
+        }),
+        focusTarget: null,
+        focusTransform: null,
+        focusExtra: [],
+        focusHoleNodes: [],
+        focusHandNode: null,
+        focusHandHidden: false,
+        focusClips: [],
+        focusWidth: 0,
+        focusHeight: 0,
+        focusBaseWidth: 0,
+        focusBaseHeight: 0,
+        focusShapeHex: false,
+        focusHintText: { string: '' },
+        hintTextVisible: false,
+        rings: 0,
+        placeFocusRing() { this.rings += 1; },
+    }) as { resolveFocus: () => void; focusHintText: { string: string }; hintTextVisible: boolean; rings: number };
+    // 用户 2026-12-15：1-1 未通过 → 6-1 的救援宝箱回退指到 1-1 关卡格，气泡还写「点击打开宝箱」。
+    const fallback = spawn('Map/Chest_Rescue', true);
+    fallback.resolveFocus();
+    assert.equal(fallback.focusHintText.string, '点击关卡', '回退到关卡格 ⇒ 文案换成「点击关卡」');
+    assert.equal(fallback.hintTextVisible, true);
+    assert.equal(fallback.rings, 1, '文案必须在 placeFocusRing 之前写好（它按 hintTextVisible 显隐）');
+    // 前置已通关 ⇒ 焦点还是救援宝箱，照旧「点击打开宝箱」。
+    const normal = spawn('Map/Chest_Rescue', undefined);
+    normal.resolveFocus();
+    assert.equal(normal.focusHintText.string, '点击打开宝箱');
+    // 没专用文案的步（泛指）照旧空串、不出气泡。
+    const quiet = spawn('Main/CardEntry', undefined);
+    quiet.resolveFocus();
+    assert.equal(quiet.focusHintText.string, '');
+    assert.equal(quiet.hintTextVisible, false);
 });

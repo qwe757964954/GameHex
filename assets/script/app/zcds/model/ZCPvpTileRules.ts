@@ -5,8 +5,6 @@ import { zcNumericEnumValues } from './ZCEnumValues';
 import { type ZCHexState, ZCBuildingType } from './ZCGameTypes';
 import type { ZCMatchConfig } from './ZCMatchConfig';
 
-// 地块类型真源在 pvpTile / pvpTileGen 表（登记单 tools/config/config_enums.json）。
-// 数组只是枚举的运行时投影，顺序即声明顺序。
 const ZC_PVP_TILE_TYPES: readonly ZCPvpTileType[] = zcNumericEnumValues<ZCPvpTileType>(ZCPvpTileType);
 export { ZCPvpTileType, ZC_PVP_TILE_TYPES };
 
@@ -18,44 +16,22 @@ export function tileTypeFromLegacyHex(hex: Pick<ZCHexState, 'building' | 'develo
     return ZCPvpTileType.AllRandom;
 }
 
-/**
- * 单个抽取集合包含的地块数量（每侧 20 格、双方共 40 格），
- * 按可玩格编号升序分批并在集合内独立统计 setCountLimit。
-*/
 export const ZC_PVP_TILE_SET_SIZE = 20;
 
-/** 抽牌结果品级：0 是「抽空/空地」，其余是卡牌品级 id。*/
 export type ZCPvpDrawRarity = 0 | ZCCardRarity;
 
-/** 参与权重调整的品级（0 为空地，不参与）。*/
 export const ZC_PVP_RARITY_KEYS: readonly ZCCardRarity[] = Object.freeze([
     ZCCardRarity.Green, ZCCardRarity.Blue, ZCCardRarity.Purple, ZCCardRarity.Gold,
 ]);
 
-/**
- * 关卡 gradeProModifier 品级权重乘数（仅作用于 NPC 席位）：
- * 缺省或非正数按 1 处理，乘算后仅在非空品级内重新归一。
-*/
 export type ZCPvpRarityModifier = Readonly<Partial<Record<ZCCardRarity, number>>>;
 
-/**
- * 单个席位在本局的抽卡规则（关卡难度旋钮）。目前两项只给 NPC 用：玩家恒传 null。
- * 判定归属放在 ZCGameModel.buildDevelopmentContext().drawRulesOf，抽卡内核只按拿到的规则算。
-*/
 export interface ZCPvpSeatDrawRules {
-    /** 品级权重乘数（levelInfo.gradeProModifier）；缺省或空对象按原表抽取。*/
+
     rarityModifier?: ZCPvpRarityModifier | null;
-    /**
-     * 是否允许「全类型随机」的金色保底，缺省 true。
-     * NPC 传 false：保底是给玩家的体验补偿，对 AI 等于「隔固定次数必得金卡」，会把难度拉平，
-     * 而且绕过 rarityWeights，与本关 gradeProModifier 的目的冲突。
-    */
+
     goldPity?: boolean;
-    /**
-     * 卡池缺档时是否逐级降档查找可用卡牌（仅 NPC 席位开启，玩家侧保持原表）。
-     *
-     * 开启后从该地块要求的最高品级起按绿、蓝、紫、金顺序向下查找第一个有卡的档位。
-    */
+
     rarityFallback?: boolean;
 }
 
@@ -64,15 +40,13 @@ export interface ZCPvpTileConfig {
     name: string;
     price: number;
     rarityWeights: Readonly<Record<ZCPvpDrawRarity, number>>;
-    /** 该地块能抽到的卡类型（数字：1=金矿/2=兵营/3=防御塔…）；留空时按 `type` 走内置默认。*/
+
     eligibleCardTypes?: readonly ZCCardType[];
-    /**
-     * 地块生成权重（pvpTile.weight）；非正数不参与随机抽取。
-    */
+
     weight: number;
-    /** 初始生成（主城邻格）阶段该类型个数上限（半场口径，不含保底格）；`0` = 不限。*/
+
     initialCountLimit: number;
-    /** 同一集合（每侧 20 个地块）内该类型个数上限（不含保底格）；`0` = 不限。*/
+
     setCountLimit: number;
 }
 
@@ -90,15 +64,12 @@ export function getAllRandomGoldPity(): number {
 export interface ZCPvpTileTypeWeight {
     type: ZCPvpTileType;
     weight: number;
-    /** 初始生成（主城邻格）阶段该类型个数上限。*/
+
     initialCountLimit: number;
-    /** 同一集合（每侧 20 个地块，见 `ZC_PVP_TILE_SET_SIZE`）内该类型个数上限（不含保底格）。*/
+
     setCountLimit: number;
 }
 
-/**
- * 由 pvpTile 配置编译产出的地块抽取权重表，未加载配置时为空数组。
-*/
 export function getPvpTileTypeWeights(): readonly ZCPvpTileTypeWeight[] {
     return ZC_RUNTIME_CONFIG.snapshot.tileWeights ?? [];
 }
@@ -115,11 +86,6 @@ function clampRandom(value: number): number {
     return Math.max(0, Math.min(0.999999999999, value));
 }
 
-/**
- * 在未被排除的地块类型中按权重随机抽取一项。
- *
- * 当单集合上限之和小于集合格数导致全部类型被排除时，按权重在全部带权类型中按比例溢出分配。
-*/
 export function selectPvpTileType(
     random: () => number = Math.random,
     weights?: readonly ZCPvpTileTypeWeight[],
@@ -139,11 +105,6 @@ export function selectPvpTileType(
     return pool[pool.length - 1].type;
 }
 
-/**
- * 按本局地图、保底数量与权重配置生成整张 PVP 地图的地块类型。
- *
- * 集合按每侧 20 个可玩格分批独立计数 setCountLimit；阶段 1a 金矿保底不占用集合与初始名额。
-*/
 export function createPvpTileTypes(random: () => number, config: ZCMatchConfig): ZCPvpTileType[] {
     const hexes = config.map.hexes;
     const playerHomeId = config.map.playerHomeId;
@@ -154,8 +115,6 @@ export function createPvpTileTypes(random: () => number, config: ZCMatchConfig):
     const rules = config.rules;
     const weights = config.tileWeights;
 
-    // 每对敌我地块只生成一次，再通过 mirrorId 同步地块类型。
-    // 初始生成格 = 各席位主城 6 邻格（记录其在“处理侧”的格 id，便于阶段 2 跳过）。
     const processIdOf = (hexId: number): number => (
         hexId <= hexes[hexId].mirrorId ? hexId : hexes[hexId].mirrorId
     );
@@ -166,8 +125,6 @@ export function createPvpTileTypes(random: () => number, config: ZCMatchConfig):
         for (const neighborId of home.neighbors) initialProcessIds.add(processIdOf(neighborId));
     }
 
-    // 集合划分：处理侧可玩格（镜像对取一份）按 id 升序，每 ZC_PVP_TILE_SET_SIZE 个一批。
-    // 主城对一个格子都不产，不占集合名额。
     const setIdOf = new Map<number, number>();
     const orderedProcessIds = hexes
         .filter((hex) => hex.playable && hex.id <= hex.mirrorId
@@ -178,7 +135,6 @@ export function createPvpTileTypes(random: () => number, config: ZCMatchConfig):
         setIdOf.set(processId, Math.floor(index / ZC_PVP_TILE_SET_SIZE));
     });
 
-    // 集合内计数：一个集合一份 `Map<type, count>`，全程只增不清 —— 集合之间互不影响。
     const setCounts = new Map<number, Map<ZCPvpTileType, number>>();
     const countsOf = (processId: number): Map<ZCPvpTileType, number> => {
         const setId = setIdOf.get(processId) ?? 0;
@@ -189,18 +145,17 @@ export function createPvpTileTypes(random: () => number, config: ZCMatchConfig):
         }
         return counts;
     };
-    // 初始阶段计数（半场口径，只统计阶段 1b 抽出来的格，保底不占名额）。
+
     const initialCounts = new Map<ZCPvpTileType, number>();
     const bump = (counts: Map<ZCPvpTileType, number>, type: ZCPvpTileType): void => {
         counts.set(type, (counts.get(type) ?? 0) + 1);
     };
-    /** 只写类型（保底用）：不进任何计数器。*/
+
     const place = (processId: number, type: ZCPvpTileType): void => {
         result[processId] = type;
         result[hexes[processId].mirrorId] = type;
     };
 
-    /** 检查该格所在集合或初始阶段是否已达名额上限（0 表示不限）。*/
     const excludedFor = (processId: number, initial: boolean): Set<ZCPvpTileType> => {
         const counts = countsOf(processId);
         const excluded = new Set<ZCPvpTileType>();
@@ -218,12 +173,11 @@ export function createPvpTileTypes(random: () => number, config: ZCMatchConfig):
         }
         return excluded;
     };
-    /** 名额是否还抽得出类型；抽不出就说明这批格该交给阶段 2。*/
+
     const hasRoom = (excluded: ReadonlySet<ZCPvpTileType>): boolean => weights.some((entry) => (
         entry.weight > 0 && Number.isFinite(entry.weight) && !excluded.has(entry.type)
     ));
 
-    // 阶段 1a 金矿保底：各席位在主城邻格中挑选指定数量，不占用集合与初始名额。
     const guaranteedPerHome = Math.max(0, Math.floor(rules.initialGuaranteedMine));
     const claimed = new Set<number>();
     for (const homeId of homeIds) {
@@ -244,8 +198,6 @@ export function createPvpTileTypes(random: () => number, config: ZCMatchConfig):
         }
     }
 
-    // 阶段 1b：主城邻格其余格按权重抽，同时受 `initialCountLimit`（半场初始名额）与
-    // 所在集合的 `setCountLimit` 约束；名额用完的格留给阶段 2。
     for (const processId of Array.from(initialProcessIds)) {
         if (result[processId] !== undefined) continue;
         const excluded = excludedFor(processId, true);
@@ -256,12 +208,10 @@ export function createPvpTileTypes(random: () => number, config: ZCMatchConfig):
         bump(initialCounts, type);
     }
 
-    // 阶段 2：其余格子按权重抽，各集合独立受自己的 `setCountLimit` 约束。
     for (const hex of hexes) {
         if (!hex.playable) continue;
         if (hex.id > hex.mirrorId) continue;
-        // 自选主城不一定互为镜像；只有两端都是主城才能跳过整对，
-        // 否则另一端普通格会缺类型，运行时只剩默认价格而没有图标。
+
         if (homeSet.has(hex.id) && homeSet.has(hex.mirrorId)) continue;
         if (result[hex.id] !== undefined) continue;
         const type = selectPvpTileType(random, weights, excludedFor(hex.id, false));
@@ -272,17 +222,11 @@ export function createPvpTileTypes(random: () => number, config: ZCMatchConfig):
     return result;
 }
 
-/** 乘数：非正数 / 非数字一律按 1（表说明「0 = 没变化」），避免 0 把品级直接抹掉。*/
 function rarityFactor(value: number | undefined): number {
     const factor = Number(value);
     return Number.isFinite(factor) && factor > 0 ? factor : 1;
 }
 
-/**
- * 将 gradeProModifier 乘入品级权重并仅在非空品级内部重新归一，保持空手率不变。
- *
- * 无有效乘数时直接返回原对象；本池无卡的品级乘后仍为 0。
-*/
 export function applyPvpRarityModifier(
     weights: Readonly<Record<ZCPvpDrawRarity, number>>,
     modifier?: ZCPvpRarityModifier | null,
@@ -309,9 +253,6 @@ export function applyPvpRarityModifier(
     };
 }
 
-/**
- * 缺档降档兜底：从该地块配置的最高品级向下查找第一个卡池有卡的档位，无可用卡返回 null。
- */
 function closestLowerRarity(
     rarityWeights: Readonly<Record<ZCPvpDrawRarity, number>>,
     cardsByRarity: ReadonlyMap<ZCCardRarity, ZCDeckCard[]>,
@@ -321,7 +262,7 @@ function closestLowerRarity(
     for (let index = 0; index < rarities.length; index += 1) {
         if (rarityWeights[rarities[index]] > 0) highest = index;
     }
-    // 配置的最高档位及以下均无可用卡牌时，继续向下逐级查找。
+
     for (let index = highest - 1; index >= 0; index -= 1) {
         const rarity = rarities[index];
         if ((cardsByRarity.get(rarity)?.length ?? 0) > 0) return { rarity };
@@ -329,11 +270,6 @@ function closestLowerRarity(
     return null;
 }
 
-/**
- * 按品级权重抽取地块产出：先抽取品级或空手，再从命中品级的本局卡池中等概率选卡。
- *
- * @param seatRules 该席位关卡规则，NPC 传自定义规则，玩家传 null 走原表与正常保底
-*/
 export function drawPvpTile(
     deck: readonly ZCDeckCard[],
     tileType: ZCPvpTileType,
@@ -389,9 +325,7 @@ export function drawPvpTile(
     ));
     const availableTotal = availableRarities.reduce((sum, rarity) => sum + rarityWeights[rarity], 0);
     if (availableTotal <= 0) {
- //  � 缺档兜底（`rarityFallback`，只给 NPC）：本块要求的档位在卡池里一张都没有时，
-        //  从要求的最高档往下降，取第一个真有卡的档 —— 「等级最接近的卡牌」。
-        //  地块本身不换（地块保持一致），只把这格的产出救回来。
+
         const fallback = seatRules?.rarityFallback ? closestLowerRarity(rarityWeights, cardsByRarity, rarities) : null;
         if (fallback) {
             const fallbackCards = cardsByRarity.get(fallback.rarity) ?? [];

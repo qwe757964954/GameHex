@@ -5767,6 +5767,11 @@ enum MessageId {
     CmdNewTreasureInfoBroMsg = 779511813; //新宝箱广播
     CmdPvpHeroInfoBroMsg = 1032394394; //广播英雄信息
     CmdBattleResultBroMsg = 921618703; //响应战斗结果(广播)
+    CmdTowerDefenceActiveBroMsg = 1868658327; //防御塔 激活广播
+    CmdRankMatchGradeUpBroMsg = 1494861419; //推送 段位晋级
+    CmdRankMatchFormalUnlockBroMsg = 1775588916; //推送 解锁正式匹配
+    CmdRankMatchRefreshBroMsg = 1278161118; //推送 匹配局部刷新(结算后)
+    CmdRankMatchInvalidateBroMsg = 1567392028; //推送 匹配整体失效(手动换批或赛季重置)	
 	CmdCelebrationUpdateDataBroMsg = 1157544859; //开服庆典更新协议广播
 	CmdCelebrationBuyShopGoodsBroMsg = 1919419092; //购买开服庆典购买特惠礼包广播
 	CmdRechargeDailyUpdateBroMsg = 161909789; //每日充值数据刷新

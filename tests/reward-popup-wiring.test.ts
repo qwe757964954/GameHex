@@ -2,6 +2,9 @@ import * as assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
+import * as ts from 'typescript';
+import { NetRequestStatus, sendGameRequest } from '../assets/script/app/net/RequestGuard';
 
 const APP_ROOT = 'assets/script/app';
 const CMD_DTS = readFileSync(`${APP_ROOT}/generated/netProto/Cmd.d.ts`, 'utf8');
@@ -302,10 +305,6 @@ test('所有已使用、且响应带奖励列表的请求都接入 FW.ShowReward
         }
     }
 
-    // GM 指令与 2.0 一致：回包字段用于调试命令返回，不自动弹奖励；批量 addItem 会连续回包，
-    // 若接通会一口气堆几十个弹窗。因此它是唯一显式例外，不得把普通业务请求加进来。
-    const intentionalExceptions = new Set(['RequestSystemGm']);
-
     // 「看广告」的 `showReward` 是**逐调用点**决定的（老端 `ModelRole.RequestWatchAdvert(type, showReward = true, id)`），
     // 所以只能按**文件**豁免，不能整条请求豁免：
     //   · 联盟任务  `LayerLeagueTask.ts:133` → `RequestWatchAdvert(AdType.unionTask, false, ref.resId)`
@@ -328,7 +327,7 @@ test('所有已使用、且响应带奖励列表的请求都接入 FW.ShowReward
         const response = responseTypeOf(request);
         if (!response) continue;
         const rewardFields = rewardFieldsOf(response);
-        if (rewardFields.length === 0 || intentionalExceptions.has(request)) continue;
+        if (rewardFields.length === 0) continue;
         const exemptFiles = new Set(
             fileExceptions.filter((entry) => entry.request === request).map((entry) => entry.file),
         );
@@ -387,4 +386,55 @@ test('支付完成广播由组合根全局接入奖励弹窗', () => {
     assert.match(bootstrap, /cmdRecharge\?\.rewards\s*\?\?\s*\[\]/);
     assert.match(bootstrap, /FW\.ShowReward/);
     assert.match(bootstrap, /removeEvent\('CmdRechargeBroMsg'/);
+});
+
+test('CmdSystemGmRspMsg 携带 tlCmdGoods 时弹恭喜获得，空或缺失时不弹', async () => {
+    const shown: unknown[] = [];
+    const tips: string[] = [];
+    let nextRsp: { tlCmdGoods?: Array<{ resId: number; number: number }> | null } = {};
+    const net = {
+        isConnected: true,
+        async send(request: { fCallback(rsp: unknown): void }) {
+            request.fCallback(nextRsp);
+            return true;
+        },
+    };
+    class Request {
+        constructor(_body: object, _owner: object, readonly fCallback: (rsp: unknown) => void) {}
+    }
+    const exports: Record<string, any> = {};
+    runInNewContext(ts.transpileModule(readFileSync(`${APP_ROOT}/gm/GMCommandTable.ts`, 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText, {
+        exports,
+        console,
+        require(name: string) {
+            if (name.endsWith('/FW')) return { FW: { ShowReward: (goods: unknown) => shown.push(goods) } };
+            if (name.endsWith('/GameNet')) return {
+                GameNet: {
+                    sendRequest: (make: () => unknown, options?: unknown) => sendGameRequest(net, make, options),
+                    instance: net,
+                },
+            };
+            if (name.endsWith('/RequestGuard')) return { NetRequestStatus, sendGameRequest };
+            if (name.endsWith('/RequestSystemMsg')) return { RequestGmList: Request, RequestSystemGm: Request };
+            return {};
+        },
+    });
+    const table = exports.GMCommandTable as typeof import('../assets/script/app/gm/GMCommandTable').GMCommandTable;
+    table.onTip = (tip: string) => tips.push(tip);
+
+    const goods = [{ resId: 10001, number: 5 }];
+    nextRsp = { tlCmdGoods: goods };
+    assert.equal(await table.execute('addItem 10001 5'), true);
+    assert.deepEqual(shown, [goods]);
+    assert.equal(tips.at(-1), 'GM指令发送成功');
+
+    nextRsp = { tlCmdGoods: [] };
+    assert.equal(await table.execute('clearRole'), true);
+    assert.equal(shown.length, 1);
+
+    nextRsp = { tlCmdGoods: null };
+    assert.equal(await table.execute('consume 10001 1'), true);
+    assert.equal(shown.length, 1);
 });

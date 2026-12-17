@@ -1,6 +1,6 @@
 import { runtimeFixture, flush } from './helpers/battle-runtime';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
-import { ZCGameUiEvent } from '../assets/script/app/zcds/view/ZCGameHudEvents';
+import { ZCGameUiEvent } from '../assets/script/app/zcds/application/ZCGameHudEvents';
 import { ZC_BATTLE_EVENTS } from '../assets/script/app/zcds/application/ZCBattleEvents';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

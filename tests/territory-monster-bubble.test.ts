@@ -15,7 +15,7 @@ import {
     territoryMonsterBubbleVisible,
     territoryMonsterBubbleWidth,
 } from '../assets/script/app/territory/model/TerritoryMonsterBubble';
-import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 import {
     TERRITORY_DECORATION_BUBBLE_MAX_WIDTH,
     TERRITORY_DECORATION_BUBBLE_MIN_WIDTH,

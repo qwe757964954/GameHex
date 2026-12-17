@@ -81,7 +81,7 @@ export const OS_ART_NAMES = Object.freeze({
     /** 一级按钮底 `TY_btn29` 218×69，九宫 54,17,56,18 */
     btn1Dark: 'common/cu_ty_btn29',
     /** 红点 29×28 */
-    redDot: 'common/cu_icon_dot',
+    redDot: 'common/cm_red_dot',
     /** 弹窗底板 `panel_window_01_9gong` 394×307，九宫 129,128,142,143 */
     popPanel: 'common/ui/panel/cu_panel_window_01_9gong',
     /** 弹窗标题底 `title_brown` 344×81，九宫 171,20,157,21 */

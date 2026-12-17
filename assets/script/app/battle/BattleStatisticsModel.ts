@@ -15,9 +15,6 @@ export enum ZC_BATTLE_STAT_EVENT_TYPE {
     Wave = 1,
     Damage = 2,
 }
-
-export type ZCBattleStatEventType = ZC_BATTLE_STAT_EVENT_TYPE;
-
 /** 伤害统计的 kv key，协议定死。 */
 export const ZC_BATTLE_STAT_DAMAGE_KEY = 'harm';
 

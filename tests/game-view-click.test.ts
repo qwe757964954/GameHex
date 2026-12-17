@@ -197,6 +197,28 @@ test('真实 withTimeout：永不兑现的请求也会兜底为 false', async ()
     assert.equal(await withTimeout(new Promise<boolean>(() => undefined), 15, () => false), false);
 });
 
+test('会话内同 mark 去重：重复切回不重发，登出重置后才再次上报，失败不锁死重试', async () => {
+    const okService = loadService({ succ: 1 });
+    const report = okService.mod.reportGameViewClick as (mark: number, caller?: unknown) => Promise<boolean>;
+    const reset = okService.mod.resetGameViewClickSession as () => void;
+
+    assert.equal(await report(1, {}), true);
+    assert.equal(await report(1, {}), true);
+    assert.equal(await report(2, {}), true);
+    assert.equal(await report(2, {}), true);
+    assert.equal(okService.sent.length, 2, '同会话内每个 mark 最多发一次');
+
+    reset();
+    assert.equal(await report(1, {}), true);
+    assert.equal(okService.sent.length, 3, '登出重置后新会话可再次上报');
+
+    const failService = loadService({ succ: 0 });
+    const failReport = failService.mod.reportGameViewClick as (mark: number, caller?: unknown) => Promise<boolean>;
+    assert.equal(await failReport(1, {}), false);
+    assert.equal(await failReport(1, {}), false);
+    assert.equal(failService.sent.length, 2, '失败不计入已上报集合，允许后续重试');
+});
+
 // ============================================================================
 // ⑤ 接线护栏
 // ============================================================================

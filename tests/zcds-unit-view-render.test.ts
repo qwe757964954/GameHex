@@ -35,12 +35,19 @@ test('静止帧不重复写位置、血条和染色，受伤与死亡仍即时�
     let barFrame: unknown = null;
     Object.defineProperty(view.healthBar.barSprite, 'spriteFrame', {
         get: () => barFrame,
-        set: (value: unknown) => { writes.barFrame++; barFrame = value; },
+        set: (value: unknown) => {
+            if (barFrame !== value) writes.barFrame++;
+            barFrame = value;
+        },
     });
     let active = true;
     Object.defineProperty(view.healthBar.node, 'active', {
         get: () => active,
-        set: (value: boolean) => { writes.active++; active = value; },
+        set: (value: boolean) => {
+            // 模拟 Cocos Node.active 的同值早退，只统计真正的显隐切换。
+            if (value !== active) writes.active++;
+            active = value;
+        },
     });
     const makeSkeleton = () => {
         const skeleton: any = {
@@ -272,7 +279,7 @@ test('white 兜底 Sprite 随兵种尺寸和阵营更新，有美术时隐藏，
     assert.equal(view.fallbackLabel.string, '弓');
 });
 
-test('主角皮肤 SkeletonData 同时替换主骨架与描边副本并按皮肤画布归一化，池复用切回默认不串皮', () => {
+test('主角皮肤和四席配色同步替换主骨架与描边，池复用不串色，阵亡优先变灰', () => {
     const { load, bar, cc, FakeNode, presentationArt } = loadViews();
     const view = new (load('./ZCUnitView').ZCUnitView)();
     view.rootTransform = { setContentSize() {} };
@@ -327,4 +334,24 @@ test('主角皮肤 SkeletonData 同时替换主骨架与描边副本并按皮肤
     assert.strictEqual((view as any).visualSkeleton.skeletonData, defaultData);
     assert.strictEqual((view as any).outlineCopySkeleton.skeletonData, defaultData);
     assert.ok(Math.abs((view as any).visualNode.scale.y - 69.4 / 1000) < 1e-9);
+
+    // 四席复用同一个单位，主骨架、描边必须同步换色，敌方不再叠暗色。
+    const definition = { unitId: 'pea', prefabPath: 'skel/豌豆射手/豌豆射手', prefabSize: 1, attackRange: 20 };
+    const variants = {
+        player: { ...defaultData, name: 'blue' }, enemy: { ...defaultData, name: 'red' },
+        enemy2: { ...defaultData, name: 'yellow' }, enemy3: { ...defaultData, name: 'purple' },
+    };
+    presentationArt.unitVisualPrefabs.set('pea', prefab);
+    view.setPresentationArt({ ...presentationArt, factionSkeletons: new Map([[definition.prefabPath, variants]]) });
+    for (const [owner, data] of Object.entries(variants)) {
+        view.initialize(definition, null, owner);
+        const unit = { hp: 100, maxHp: 100, owner, battleState: 'idle', facingRadians: 0, completedAttackCount: 0 };
+        view.render({ unit, definition, x: 0, y: 0, now: 0 });
+        assert.equal(view.visualSkeleton.skeletonData, data);
+        assert.equal(view.outlineCopySkeleton.skeletonData, data);
+        assert.equal(view.visualSkeleton.color, cc.Color.WHITE);
+        unit.battleState = 'dead';
+        view.render({ unit, definition, x: 0, y: 0, now: 1 });
+        assert.notEqual(view.visualSkeleton.color, cc.Color.WHITE);
+    }
 });

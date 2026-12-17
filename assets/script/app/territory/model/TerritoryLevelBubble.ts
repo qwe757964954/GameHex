@@ -255,10 +255,15 @@ export const TERRITORY_DECORATION_BUBBLE_MIN_WIDTH = 88;
 /**
  * 说明气泡的宽度上限。
  *
- * 文案是整句中文（12~13 字，16 号字 ≈ 195px），按字宽撑开会横向跨 2~3 个格子。
- * 超过 300 之后九宫格拉得再长也读不清，索性截住 —— 真到那一步该改的是文案，不是气泡。
+ * 文案是整句中文，按字宽撑开会横向跨 2~3 个格子。超过这个宽度之后九宫格拉得再长
+ * 也读不清，索性截住 —— 真到那一步该改的是文案，不是气泡。
+ *
+ * 300 → **320**（2026-12-14 第 205 批）：策划把两道门的文案加了「战斗中」前缀
+ * （`PVP-建筑.xlsx` E 列，重导后落进 `build.json`），最长一条 16 字。
+ * 按 17px/字的上界估：16×17 + 左右各 16 = 304 —— 300 会把最后一个字压进 SHRINK。
+ * 320 留 16px 余量，仍然只是「三个格子宽」，不改变观感口径。
  */
-export const TERRITORY_DECORATION_BUBBLE_MAX_WIDTH = 300;
+export const TERRITORY_DECORATION_BUBBLE_MAX_WIDTH = 320;
 
 /** 文字左右各留的空白（两侧圆角吃掉的部分 + 一点呼吸感；字不描边，所以不用再给描边留位置）。 */
 export const TERRITORY_DECORATION_BUBBLE_PADDING_X = 16;

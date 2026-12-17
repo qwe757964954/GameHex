@@ -79,3 +79,28 @@ export function resolveIdleSkeletonClip(skeleton: sp.Skeleton): string {
     }
     return animations[0].name;
 }
+
+/** 选取骨骼攻击动画名：只认 `attack`，没有时返回空串（该模型只播待机）。 */
+export function resolveAttackSkeletonClip(skeleton: sp.Skeleton): string {
+    const runtime = skeleton.skeletonData?.getRuntimeData(true);
+    const animations = runtime?.animations;
+    if (!animations || animations.length === 0) return '';
+    for (let i = 0; i < animations.length; i += 1) {
+        if (animations[i].name === 'attack') return 'attack';
+    }
+    return '';
+}
+
+/** 读取骨骼某条动画的时长（秒）；取不到 / 非正数返回 0（调用方给兜底）。 */
+export function skeletonClipSeconds(skeleton: sp.Skeleton, clip: string): number {
+    if (!clip) return 0;
+    const runtime = skeleton.skeletonData?.getRuntimeData(true);
+    const animations = runtime?.animations;
+    if (!animations || animations.length === 0) return 0;
+    for (let i = 0; i < animations.length; i += 1) {
+        if (animations[i].name !== clip) continue;
+        const duration = Number((animations[i] as { readonly duration?: unknown }).duration);
+        return Number.isFinite(duration) && duration > 0 ? duration : 0;
+    }
+    return 0;
+}

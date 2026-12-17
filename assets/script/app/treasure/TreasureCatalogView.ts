@@ -1,13 +1,14 @@
-import { _decorator, Component, instantiate, ScrollView, SpriteFrame, UITransform } from 'cc';
+import { _decorator, Component, instantiate, Label, ScrollView, SpriteFrame, UITransform } from 'cc';
 import { TreasureCell } from './TreasureCell';
 import type { ITreasureCard } from './TreasureModel';
 import { TreasureQualityHeading, TREASURE_HEADING_TOGGLE } from './TreasureQualityHeading';
 
 const { ccclass, property } = _decorator;
 
-/** 藏品图鉴：按品质分组、模板实例化、网格排版与展开/收起。 */
+/** 藏品图鉴：收集进度、按品质分组、模板实例化、网格排版与展开/收起。 */
 @ccclass('TreasureCatalogView')
 export class TreasureCatalogView extends Component {
+    @property(Label) collectionProgress: Label = null!;
     @property(ScrollView) list: ScrollView = null!;
     @property(TreasureQualityHeading) headingTemplate: TreasureQualityHeading = null!;
     @property(TreasureCell) cellTemplate: TreasureCell = null!;
@@ -26,6 +27,8 @@ export class TreasureCatalogView extends Component {
     }
 
     private renderCatalog(): void {
+        const ownedTotal = this.cards.filter(card => card.star > 0).length;
+        this.collectionProgress.string = `收集进度 ${ownedTotal}/${this.cards.length}`;
         const content = this.list.content;
         for (const view of this.cells.values()) view.node.active = false;
         for (const view of this.headings.values()) view.node.active = false;
@@ -59,26 +62,27 @@ export class TreasureCatalogView extends Component {
             const header = view.node;
             header.active = true;
             header.setPosition(0, -top - heading.height / 2);
-            view.render(quality, `品质 ${quality}   |   ${entries.filter(entry => entry.star > 0).length}/${entries.length}${toggle}`, !!toggle);
+            const ownedInGroup = entries.filter(entry => entry.star > 0).length;
+            view.render(quality, `品质 ${quality}   |   ${ownedInGroup}/${entries.length}${toggle}`, !!toggle);
             top += heading.height + gap;
             for (const [index, entry] of entries.entries()) {
                 const id = entry.definition.id;
-                let view = this.cells.get(id);
+                let cellView = this.cells.get(id);
                 if (index >= count) {
-                    if (view) view.node.active = false;
+                    if (cellView) cellView.node.active = false;
                     continue;
                 }
-                if (!view) {
+                if (!cellView) {
                     const node = instantiate(this.cellTemplate.node);
                     node.setParent(content);
-                    view = node.getComponent(TreasureCell);
-                    this.cells.set(id, view);
+                    cellView = node.getComponent(TreasureCell);
+                    this.cells.set(id, cellView);
                 }
                 const x = -contentTransform.width / 2 + gap + cell.width / 2 + (index % columns) * (gap + cell.width);
                 const y = -top - cell.height / 2 - Math.floor(index / columns) * (gap + cell.height);
-                view.node.setPosition(x, y);
-                view.render(entry, this.frame(entry));
-                view.node.active = true;
+                cellView.node.setPosition(x, y);
+                cellView.render(entry, this.frame(entry));
+                cellView.node.active = true;
             }
             top += Math.ceil(count / columns) * (cell.height + gap);
         }

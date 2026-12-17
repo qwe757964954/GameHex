@@ -7,6 +7,8 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
+import { ResourceLoadCancelledError, isResourceLoadCancelled } from '../assets/script/core/asset/ResourceLoadQueue';
+import { AssetPriority } from '../assets/script/core/asset/AssetService';
 import * as ArtPaths from '../assets/script/app/ArtPaths';
 import { loadSpriteFrameCache } from './helpers/sprite-frame-cache';
 
@@ -25,49 +27,54 @@ class Asset {
     decRef() { this.refs--; if (this.refs === 0) this.isValid = false; return this; }
 }
 
-test('UIResources 释放实际缓存的资源，battle bundle 不误走 resources.release', async () => {
-    const common = new Asset(), battle = new Asset();
-    const released: Asset[] = [];
-    const cc = { Prefab: Asset,
-        resources: { load: (_path: string, _type: unknown, done: Function) => done(null, common),
-            release: () => assert.fail('不能按 resources 路径释放其他 bundle 资源') },
-        assetManager: { getBundle: () => ({ load: (_path: string, _type: unknown, done: Function) => done(null, battle) }),
-            releaseAsset: (asset: Asset) => released.push(asset) } };
+test('UIResources 经注入的 AssetService 加载 prefab，不直接访问引擎 resources', async () => {
+    const requests: Array<{ path: string; type: unknown }> = [];
+    const prefab = new Asset();
     const { UIResources } = load('assets/script/framework/ui/UIResources.ts', {
-        cc,
-        '../../core/asset/BundleCatalog': { bundleForPath: (path: string) => path === 'ui/Test' ? 'battle' : undefined },
-        '../../platform/cocos/AssetBundleLoader': load('assets/script/platform/cocos/AssetBundleLoader.ts', {
-            cc, '../hotupdate/CocosBundleRegistry': { CocosBundleRegistry: { resolve: () => undefined } },
-        }),
+        cc: { Prefab: Asset },
+        '../../core/asset/ResourceLoadQueue': {
+            isResourceLoadCancelled: (error: unknown) => error instanceof Error && error.name === 'ResourceLoadCancelledError',
+        },
     });
-    // `loadPrefab` 现在统一经 `loadAssetBundle`（Promise），回调一定异步 —— 不能像以前那样
-    // 同步调用后立刻断言缓存。
-    const loadPrefab = (path: string): Promise<void> => new Promise((resolve, reject) => {
-        UIResources.loadPrefab(path, (error: Error | null) => error ? reject(error) : resolve());
-    });
-    await loadPrefab('common/Test');
-    await loadPrefab('Test');
-    assert.equal(UIResources.cacheSize, 2);
-    UIResources.releasePrefab('Test');
-    assert.deepEqual(released, [battle]);
-    UIResources.releasePrefab('Test');
-    UIResources.releaseAll();
-    assert.deepEqual(released, [battle, common]);
-    assert.equal(UIResources.cacheSize, 0);
+    const assets = { load: async (path: string, type: unknown) => { requests.push({ path, type }); return prefab; } };
+    assert.equal(await UIResources.loadAsync(assets as never, 'common/Test'), prefab);
+    assert.deepEqual(requests, [{ path: 'ui/common/Test', type: Asset }]);
+    assert.equal(UIResources.resolveUrl('ui/common/Test'), 'ui/common/Test');
+    const logged: unknown[][] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => logged.push(args);
+    try {
+        const failed = { load: async () => { throw new Error('bundle missing'); } };
+        assert.equal(await UIResources.loadAsync(failed as never, 'common/Missing'), null);
+        assert.equal(logged.length, 1, '真实加载失败必须打日志');
+        const cancelled = new Error('资源作用域已释放，加载已取消');
+        cancelled.name = 'ResourceLoadCancelledError';
+        const disposed = { load: async () => { throw cancelled; } };
+        assert.equal(await UIResources.loadAsync(disposed as never, 'common/Cancelled'), null);
+        assert.equal(logged.length, 1, '作用域释放导致的取消不应报加载失败');
+    } finally {
+        console.error = originalError;
+    }
 });
 
 test('流程资源引用保留到延迟节点销毁和绘制结束，批量释放且取消后的迟到资源也释放', async () => {
     const frame = new Asset(), events: Array<() => void> = [];
-    const cc = { Asset, SpriteFrame: class SpriteFrame {}, resources: { load: (_path: string, _type: unknown, done: Function) => done(null, frame) },
+    let lateCallback: ((error: Error | null, value: Asset) => void) | null = null;
+    const cc = { Asset, SpriteFrame: class SpriteFrame {}, resources: { load: (path: string, _type: unknown, done: (error: Error | null, value: Asset) => void) => {
+            if (path === 'late-sprite') { lateCallback = done; return; }
+            done(null, frame);
+        } },
         assetManager: { getBundle: () => undefined },
         Director: { EVENT_AFTER_DRAW: 'after-draw' }, director: { once: (event: string, fn: () => void) => { assert.equal(event, 'after-draw'); events.push(fn); } } };
     const { CocosAssetService } = load('assets/script/platform/cocos/CocosAssetService.ts', {
         cc,
+        '../../core/asset/AssetService': { AssetPriority },
         '../../core/asset/BundleCatalog': { bundleForPath: () => undefined },
+        '../../core/asset/ResourceLoadQueue': { ResourceLoadCancelledError, isResourceLoadCancelled },
         './AssetBundleLoader': load('assets/script/platform/cocos/AssetBundleLoader.ts', {
             cc, '../hotupdate/CocosBundleRegistry': { CocosBundleRegistry: { resolve: () => undefined } },
         }),
-        './SpriteFrameGuard': { reportDeadSpriteFrames: () => {} },
+        './SpriteFrameGuard': { reportDeadSpriteFrames: () => {}, installBrokenFrameWatch: () => {} },
     });
     const service = new CocosAssetService(), scope = new ResourceScope('battle');
     await service.load('sprite', Asset, { scope }); await service.load('sprite', Asset, { scope });
@@ -78,7 +85,19 @@ test('流程资源引用保留到延迟节点销毁和绘制结束，批量释�
     nodesDestroyed = true; events.shift()!();
     assert.equal(frame.refs, 0); assert.equal(frame.isValid, false);
     frame.isValid = true;
-    await service.load('late-sprite', Asset, { scope });
+    const closed = new ResourceScope('closed'); closed.dispose();
+    const cancelled = (error: unknown): boolean => isResourceLoadCancelled(error);
+    await assert.rejects(service.load('closed', Asset, { scope: closed }), cancelled);
+    await assert.rejects(service.loadDir('closed-dir', Asset, { scope: closed }), cancelled);
+    await assert.rejects(service.has('closed', Asset, { scope: closed }), cancelled);
+    assert.equal(lateCallback, null, '已释放作用域不应发起新加载');
+    const lateScope = new ResourceScope('late');
+    const late = service.load('late-sprite', Asset, { scope: lateScope });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.ok(lateCallback, '在途加载已进入引擎');
+    lateScope.dispose();
+    lateCallback!(null, frame);
+    await late;
     assert.equal(frame.refs, 1); events.shift()!(); assert.equal(frame.refs, 0);
 });
 
@@ -87,7 +106,6 @@ test('应用图标缓存持有 Cocos 引用，返回主界面复用有效帧，�
     const { loadArt } = load('assets/script/app/card/CardLineupIcons.ts', {
         cc: { SpriteFrame: Asset, resources: { load: (_path: string, _type: unknown, done: Function) => { calls++; done(null, frame); } } },
         '../ArtPaths': ArtPaths, '../HeadArt': { HeadArt: {} },
-        '../common/RoutedResource': { routedLoad: (_path: string, _type: unknown, done: Function) => { calls++; done(null, frame); } },
         '../common/SpriteFrameCache': loadSpriteFrameCache((_path: string, _type: unknown, done: Function) => { calls++; done(null, frame); }),
     });
     assert.equal(await loadArt('nav_shop', 'image/main/city'), frame); assert.equal(frame.refs, 1);
@@ -190,11 +208,13 @@ test('公共预下载用标准下载节奏保留低优先级，不继承每帧2�
         } } };
     const { CocosAssetService } = load('assets/script/platform/cocos/CocosAssetService.ts', {
         cc,
+        '../../core/asset/AssetService': { AssetPriority },
         '../../core/asset/BundleCatalog': { bundleForPath: () => undefined },
+        '../../core/asset/ResourceLoadQueue': { ResourceLoadCancelledError, isResourceLoadCancelled },
         './AssetBundleLoader': load('assets/script/platform/cocos/AssetBundleLoader.ts', {
             cc, '../hotupdate/CocosBundleRegistry': { CocosBundleRegistry: { resolve: () => undefined } },
         }),
-        './SpriteFrameGuard': { reportDeadSpriteFrames: () => {} },
+        './SpriteFrameGuard': { reportDeadSpriteFrames: () => {}, installBrokenFrameWatch: () => {} },
     });
     const service = new CocosAssetService();
     const scope = new ResourceScope('warm');
@@ -219,11 +239,13 @@ test('Cocos 适配器通过公开 loadAny 透传优先级和目录数组语义',
     } };
     const { CocosAssetService } = load('assets/script/platform/cocos/CocosAssetService.ts', {
         cc,
+        '../../core/asset/AssetService': { AssetPriority },
         '../../core/asset/BundleCatalog': { bundleForPath: () => undefined },
+        '../../core/asset/ResourceLoadQueue': { ResourceLoadCancelledError, isResourceLoadCancelled },
         './AssetBundleLoader': load('assets/script/platform/cocos/AssetBundleLoader.ts', {
             cc, '../hotupdate/CocosBundleRegistry': { CocosBundleRegistry: { resolve: () => undefined } },
         }),
-        './SpriteFrameGuard': { reportDeadSpriteFrames: () => {} },
+        './SpriteFrameGuard': { reportDeadSpriteFrames: () => {}, installBrokenFrameWatch: () => {} },
     });
     const service = new CocosAssetService();
     await service.load('shell', Asset, { priority: 100 });

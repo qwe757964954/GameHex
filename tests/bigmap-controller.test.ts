@@ -21,7 +21,7 @@ let cancelActiveBattle: (() => void) | undefined;
 /** 下一次开战回包的传输层结论；`server_error` = 服务端已用 CmdTips 提示过。 */
 let battleFailure: string | null = null;
 const battleRequests: Array<{ type: number; params: readonly string[]; cancelled: boolean }> = [];
-const { BigMapController } = loadBigMapController({
+const { BigMapController, BIGMAP_VISIBLE_POLL_INTERVAL_MS } = loadBigMapController({
     addEvent: (name, caller, listener) => activeNet.addEvent(name, caller, listener),
     removeCaller: (caller) => {
         activeNet.removeCaller(caller);
@@ -82,17 +82,17 @@ class Network implements IBigMapNetPort {
         for (const item of this.handlers.get(name) ?? []) item.callback.call(item.owner, message);
     }
 }
-function create(campRepository?: BigMapCampRepository) {
+function create(campRepository?: BigMapCampRepository, selfRoleId = '', returnHexId?: number) {
     battleFailure = null;
-    const model = new BigMapModel({ config, campRepository, storage: createMemoryBigMapStorage(), saveKey: 'mvc', now: () => 957600, adventureChapter: () => 3 });
+    const model = new BigMapModel({ config, campRepository, selfRoleId, canRequestBattle: !!selfRoleId, storage: createMemoryBigMapStorage(), saveKey: 'mvc', now: () => 957600, adventureChapter: () => 3 });
     const network = new Network();
     let ticks = () => {};
     let stopped = 0;
-    // 可见据点查询按 1s 限速（`BIGMAP_VISIBLE_REFRESH_INTERVAL_MS`），用例用可控时钟推进；
+    // 可见据点查询按 1s 限速（`BIGMAP_VISIBLE_REFRESH_INTERVAL_MS`）并按仓库 TTL 周期刷新，用例用可控时钟推进；
     // 不推进就等于「同一秒内的第二次上报只合并、不发」。
     let clock = 0;
     activeNet = network;
-    const controller = new BigMapController(model, { context: createControllerContext(), campRepository,
+    const controller = new BigMapController(model, { context: createControllerContext(), campRepository, returnHexId,
         now: () => clock,
         schedule: (callback) => { ticks = callback; return () => { stopped++; ticks = () => {}; }; } });
     const snapshots: IBigMapViewState[] = [];
@@ -103,7 +103,7 @@ function create(campRepository?: BigMapCampRepository) {
     controller.start();
     // 2026-12-08 起控制器默认落在基地界面（进大地图默认基地）。本文件的用例基本都从世界态起手，
     // 这里统一先切回世界，避免每条用例各写一遍；「切到基地」的断言仍按 世界 → 基地 走。
-    EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'mode', mode: 'world' } });
+    if (returnHexId === undefined) EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'mode', mode: 'world' } });
     return { model, network, controller, snapshots, tick: () => ticks(), stopped: () => stopped,
         advance: (ms: number) => { clock += ms; },
         intent: (intent: BigMapIntent) => EventMgr.instance.emit(BigMapUiEvent.Intent, { intent }),
@@ -207,6 +207,74 @@ test('驻守玩家入口可翻页，迁城先选格确认且拒绝城外位置�
         await new Promise((resolve) => setImmediate(resolve));
         assert.equal(h.controller.snapshot.ui.pendingCampMoveId, 0);
     } finally { h.dispose(); }
+});
+
+test('驻守挑战按玩家 ID 锁定，拦截本人、破防和替换目标，重试成功只交接一局', async () => {
+    const roleId = '18446744073709551615';
+    const fighter = { roleId, pos: 0, serverId: '1', roleName: '守军', img: '1', defenseHp: 100 };
+    const repository = new BigMapCampRepository({
+        fetchSimple: async () => null, fetchDetail: async () => null,
+        requestMove: async () => ({ status: 'unconfirmed' }),
+        fetchRoles: async campId => ({ campId, infos: [fighter, { ...fighter, roleId: '7', pos: fighter.pos + 1 }] }),
+    });
+    const h = create(repository, '7');
+    const territory = h.model.territoryRegions()[0];
+    const anchor = h.model.world.cities.get(territory.id).anchorHexId;
+    fighter.pos = territory.hexIds.find(id => id !== anchor);
+    const first = battleRequests.length;
+    const ready: { battleType: number; returnHexId: number }[] = [];
+    EventMgr.instance.on(BIGMAP_BATTLE_READY, event => ready.push(event), ready);
+    try {
+        await repository.refreshRoles(territory.id);
+        assert.equal(h.model.requestAttackPlayer(territory.id, '7').ok, false);
+        assert.equal(h.model.requestAttackPlayer(territory.id, '99').ok, false);
+        h.intent({ kind: 'worldTap', hexId: fighter.pos });
+        assert.equal(h.controller.snapshot.ui.campRoleId, roleId);
+        h.intent({ kind: 'attackPlayer', roleId });
+        assert.equal(h.controller.snapshot.ui.confirmingPlayerAttack, true);
+        h.intent({ kind: 'secondary' });
+        assert.equal(h.controller.snapshot.ui.confirmingPlayerAttack, false);
+        h.intent({ kind: 'attackPlayer', roleId });
+        const push = (info: typeof fighter) => h.network.emit('CmdSlgGameRoleInfoBroMsg', { eventType: 1, info });
+        push({ ...fighter, defenseHp: 0 });
+        h.intent({ kind: 'primary' });
+        assert.equal(battleRequests.length, first);
+        push({ ...fighter, roleId: '9' });
+        assert.equal(h.controller.snapshot.ui.campRoleIndex, -1);
+        h.intent({ kind: 'primary' });
+        assert.equal(battleRequests.length, first);
+        push(fighter);
+        h.intent({ kind: 'primary' });
+        h.intent({ kind: 'primary' });
+        assert.equal(battleRequests.length, first + 1);
+        assert.equal(battleRequests[first].type, 1005);
+        assert.equal(battleRequests[first].params.join(','), roleId);
+        h.network.emit(BATTLE_START_SETTLED, null);
+        assert.equal(h.controller.snapshot.ui.baseActionPending, false);
+        h.intent({ kind: 'primary' });
+        h.network.emit(BATTLE_START_SETTLED, { battleId: 'player' });
+        assert.equal(ready.length, 1);
+        assert.equal(ready[0].battleType, 1005);
+        assert.equal(ready[0].returnHexId, fighter.pos);
+        assert.equal(h.controller.snapshot.ui.enteringBattle, true);
+    } finally {
+        h.dispose();
+        EventMgr.instance.offTarget(ready);
+    }
+});
+
+test('玩家战返回直接进入世界并定位原格，格 0 有效', () => {
+    const h = create(undefined, '7', 0);
+    const commands = [];
+    EventMgr.instance.on(BigMapViewEvent.Command, ({ command }) => commands.push(command), commands);
+    try {
+        EventMgr.instance.emit(BigMapUiEvent.Ready);
+        assert.equal(h.controller.snapshot.ui.mode, 'world');
+        assert.ok(commands.some(command => command.kind === 'focusWorld' && command.hexId === 0));
+    } finally {
+        EventMgr.instance.offTarget(commands);
+        h.dispose();
+    }
 });
 
 test('出生广播补查未知据点且列表可循环查看，滑动时新城才补发名单', async () => {
@@ -319,7 +387,54 @@ test('写操作锁由 Controller 管理，重复点击不重复请求；失败�
     } finally { h.dispose(); }
 });
 
-test('按秒轮询已移除：只有新城进入视野才查一次，静止与基地模式都不再发请求', () => {
+test('在建资源建筑点击次按钮不触发实例 0 的收获请求', async () => {
+    const h = create();
+    let harvests = 0;
+    const detail = { name: '粮食田', buildingId: 71002, instanceId: 0, level: 0, targetLevel: 1, stored: 0, queueSlotIndex: 0 };
+    h.model.plotDetail = (() => detail) as any;
+    h.model.plotAnchorHexId = () => 12;
+    h.model.canCollectBuilding = () => true;
+    h.model.requestHarvest = async () => { harvests += 1; return { ok: true, message: '' }; };
+    try {
+        h.intent({ kind: 'mode', mode: 'base' });
+        h.intent({ kind: 'plotTap', hexId: 12 });
+        h.intent({ kind: 'secondary' });
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(harvests, 0);
+        assert.equal(h.controller.snapshot.ui.pendingMoveInstanceId, 0);
+    } finally {
+        h.dispose();
+    }
+});
+
+test('可见据点超过刷新窗口自动重查，Game 广播会立刻标记刷新', () => {
+    const h = create();
+    let polls = 0;
+    h.model.refreshVisibleCamps = async () => { polls += 1; };
+    try {
+        const ids = [...h.model.world.cities.keys()].slice(0, 1);
+        h.intent({ kind: 'visibleCamps', campIds: ids });
+        h.tick();
+        assert.equal(polls, 1);
+        h.advance(BIGMAP_VISIBLE_POLL_INTERVAL_MS - 1);
+        h.tick();
+        assert.equal(polls, 1);
+        h.advance(1);
+        h.tick();
+        assert.equal(polls, 2);
+        h.advance(BIGMAP_VISIBLE_POLL_INTERVAL_MS);
+        h.tick();
+        assert.equal(polls, 3);
+        h.advance(1000);
+        h.network.emit('CmdSlgGameInfoBroMsg', {});
+        h.tick();
+        assert.equal(polls, 4);
+    } finally {
+        h.dispose();
+    }
+});
+
+test('可见据点：新城或刷新窗口到期才补查，窗口内不重复，基地模式暂停并合并', () => {
     const h = create();
     let polls = 0;
     const batches: number[][] = [];
@@ -333,27 +448,30 @@ test('按秒轮询已移除：只有新城进入视野才查一次，静止与�
         h.tick();
         assert.equal(polls, 1, '首次进入视野查一次完整快照');
         assert.deepEqual(batches[0], [...new Set(first)]);
-        // 静止 150 秒（300 个 500ms 时钟）不允许再发任何一条 Req。
-        for (let i = 0; i < 300; i++) h.tick();
-        assert.equal(polls, 1, '静止期间不再周期轮询 Simple / RoleInfos');
+        h.advance(BIGMAP_VISIBLE_POLL_INTERVAL_MS - 1);
+        for (let i = 0; i < 100; i++) h.tick();
+        assert.equal(polls, 1, '刷新窗口内反复 tick 不重发');
         h.intent({ kind: 'visibleCamps', campIds: [...first].reverse() });
         h.tick();
         assert.equal(polls, 1, '同一集合反复上报不重发');
+        h.advance(1);
+        h.tick();
+        assert.equal(polls, 2, '刷新窗口到期自动重查');
+        assert.deepEqual([...batches[1]].sort((a, b) => a - b), [...new Set(first)].sort((a, b) => a - b));
         h.advance(1000);
         h.intent({ kind: 'visibleCamps', campIds: all });
         h.tick();
-        assert.equal(polls, 2, '新城进入视野才再查一次');
-        assert.deepEqual(batches[1], all, '使用最新完整可见集合');
-        // 基地模式暂停，但 pending 不丢：回到世界模式后合并补发。
+        assert.equal(polls, 3, '新城进入视野再查一次');
+        assert.deepEqual(batches[2], all, '使用最新完整可见集合');
         h.intent({ kind: 'visibleCamps', campIds: first });
         h.intent({ kind: 'mode', mode: 'base' });
         h.intent({ kind: 'visibleCamps', campIds: all });
         h.tick();
-        assert.equal(polls, 2, '基地模式暂停可见区域查询');
+        assert.equal(polls, 3, '基地模式暂停可见区域查询');
         h.advance(1000);
         h.intent({ kind: 'mode', mode: 'world' });
         h.tick();
-        assert.equal(polls, 3, '回到世界模式后补发合并的那一次');
+        assert.equal(polls, 4, '回到世界模式后补发合并的那一次');
     } finally { h.dispose(); }
 });
 
@@ -391,7 +509,7 @@ test('快速滑动的多次视野上报合并到Controller时钟一次查询，�
 });
 
 
-test('Simple 请求按最新可见集合整批发送，静止不重发；新增城时才再发一次', async () => {
+test('Simple 请求按最新可见集合整批发送，刷新窗口到期重查；新增城时带完整集合', async () => {
     let now = 0;
     const batches: number[][] = [];
     const repository = new BigMapCampRepository({
@@ -415,19 +533,21 @@ test('Simple 请求按最新可见集合整批发送，静止不重发；新增�
         assert.deepEqual(batches, [[ids[0], ids[1]].sort((a, b) => a - b)],
             '首查整批发送当前全部可见据点，不按缓存时间拆包');
         now = 60000;
-        for (let i = 0; i < 20; i++) h.tick();
+        h.advance(BIGMAP_VISIBLE_POLL_INTERVAL_MS);
+        h.tick();
         await new Promise((resolve) => setImmediate(resolve));
-        assert.equal(batches.length, 1, '去掉 5 秒轮询后静止期间零 Simple 请求');
+        assert.equal(batches.length, 2, '刷新窗口到期后整批重查');
+        assert.deepEqual(batches[1], [ids[0], ids[1]].sort((a, b) => a - b));
         h.advance(1000);
         h.intent({ kind: 'visibleCamps', campIds: ids });
         h.tick();
         await new Promise((resolve) => setImmediate(resolve));
-        assert.equal(batches.length, 2);
-        assert.deepEqual(batches[1], [...ids].sort((a, b) => a - b), '新增城时用最新完整集合');
+        assert.equal(batches.length, 3);
+        assert.deepEqual(batches[2], [...ids].sort((a, b) => a - b), '新增城时用最新完整集合');
     } finally { h.dispose(); }
 });
 
-test('角色广播驱动增量更新，静止期间不再拉 RoleInfos / Simple', () => {
+test('角色广播驱动增量更新，同一刷新窗口内不再额外拉 RoleInfos / Simple', () => {
     const h = create();
     let polls = 0;
     const eventTypes: number[] = [];
@@ -448,7 +568,7 @@ test('角色广播驱动增量更新，静止期间不再拉 RoleInfos / Simple'
         }
         assert.equal(eventTypes.length, 100, '攻击/复活/移动/出生四类事件都归一化并交给 Model');
         assert.deepEqual([...new Set(eventTypes)].sort(), [1, 2, 3, 4]);
-        assert.equal(polls, 1, '广播期间零据点轮询请求');
+        assert.equal(polls, 1, '同一刷新窗口内广播期间不额外发据点轮询请求');
     } finally { h.dispose(); }
 });
 
@@ -899,7 +1019,7 @@ test('Controller 将 SLG 仓储结构化结果统一映射为 UI 文案与奖励
         info: {
             builds: [
                 { buildInstId: 1, buildingId: config.mainBuildingId, position: 0, level: 1, state: 0 },
-                { buildInstId: 2, buildingId: grain.id, position: 1, level: 1, state: 0 },
+                { buildInstId: 2, buildingId: grain.id, position: 2, level: 1, state: 0 },
             ],
             queues: [],
             unlockQueue: 1,

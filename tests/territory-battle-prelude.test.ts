@@ -15,7 +15,7 @@ import {
     TERRITORY_HEX_SPAWN_STAGGER_MAX_SECONDS,
     TERRITORY_HEX_SPAWN_SECONDS,
 } from '../assets/script/app/territory/view/TerritoryHexSpawnCurve';
-import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 
 /**
  * 「首次触发战斗要保留关卡地块生成的效果」（用户 2026-11-02 原话）：

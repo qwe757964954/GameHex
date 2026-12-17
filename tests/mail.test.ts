@@ -610,7 +610,7 @@ test('C4 ⚠️ 几何：反解回画布像素后必须等于 FGUI XML 原值（
     assertCanvas(P, 'PanelBg', { left: 34, top: 155, w: 652, h: 970 });
     assertCanvas(P, 'TitleBg', { cx: 360, cy: 178, w: 420, h: 122 });
     assertCanvas(P, 'Title', { cx: 360, cy: 180, w: 262, h: 54 });
-    assertCanvas(P, 'CloseBtn', { cx: 658, cy: 193, w: 92, h: 91 });
+    // CloseBtn 2026-12-14 起统一成红色圆 X 64×64、贴面板底边下方居中（规范 §187），不再按 FGUI 右上角判
     assertCanvas(P, 'MailBanner', { left: 80, top: 246, w: 560, h: 106 });
     assertCanvas(P, 'TagRow', { left: 80, top: 362, w: 560, h: 70 });
     assertCanvas(P, 'RowView', { cx: 360, top: 442, w: 560, h: 456 });
@@ -623,7 +623,6 @@ test('C4 ⚠️ 几何：反解回画布像素后必须等于 FGUI XML 原值（
     assertCanvas(D, 'PanelBg', { left: 47, top: 243, w: 626, h: 791 });        // popBg `360,243 pivot .5,0`
     assertCanvas(D, 'TitleBg', { cx: 360, cy: 255.5, w: 344, h: 81 });
     assertCanvas(D, 'Title', { cx: 360, cy: 253, w: 240, h: 42 });
-    assertCanvas(D, 'CloseBtn', { cx: 641, cy: 253, w: 60, h: 60 });
     assertCanvas(D, 'MailTitle', { cx: 360, cy: 330, w: 300, h: 34 });
     assertCanvas(D, 'SplitLine', { left: 93, top: 337, w: 534, h: 14 });
     assertCanvas(D, 'ContentView', { left: 98, top: 361, w: 524, h: 400 });
@@ -664,9 +663,7 @@ test('C4b 邮件标题文字/关闭按钮对齐巡逻宝箱：字号 40、行高
     assert.equal(label._enableOutline, true);
     assert.equal(label._outlineWidth, 2);
     assert.deepEqual(label._outlineColor, { __type__: 'cc.Color', r: 92, g: 45, b: 12, a: 255 });
-    const close = P.pick('CloseBtn');
-    assert.equal(close._lpos.x, 298);
-    assert.equal(close._lpos.y, 447);
+    // 关闭按钮的形态与落点由 `tests/close-button-placement.test.ts` 全局守（规范 §187）
 });
 
 test('C5 ⚠️ 行模板：`_lpos.y = −54`、尺寸 560×108，行内节点按 v2 局部坐标落位', () => {

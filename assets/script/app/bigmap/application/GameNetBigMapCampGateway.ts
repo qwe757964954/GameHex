@@ -11,7 +11,6 @@ import {
     RequestSlgCampSimpleInfo,
 } from './RequestBigMapCampMsg';
 
-/** 复用游戏服 socket 与消息队列，会话生命周期交由 ScopedNetSender 管理。 */
 export class GameNetBigMapCampGateway implements IBigMapCampGateway {
     private readonly sender: ScopedNetSender;
 
@@ -40,8 +39,7 @@ export class GameNetBigMapCampGateway implements IBigMapCampGateway {
     }
 
     requestMove(body: IBigMapCampMoveRequest): Promise<ScopedRequestOutcome> {
-        //迁城是写操作：重发可能真的执行两次（服务端按先到先得或直接拒），
-        //与「领取/建造」同一口径 —— 关掉超时重发与重连恢复，并保留四态以区分 CmdTips 拒单。
+
         return this.sender.send(
             (receive) => new RequestSlgCampMove(
                 { campId: body.campId, pos: body.pos, moveType: body.moveType },

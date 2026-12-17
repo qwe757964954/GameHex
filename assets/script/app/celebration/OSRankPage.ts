@@ -177,7 +177,7 @@ export class OSRankPage extends PopupBase {
         // 等表期间面板可能已经关了；节点销毁后再往下写会把真正的原因盖掉。
         if (!this.isValid || !this.node.isValid) return;
 
-        const frames = new CelebrationFrames();
+        const frames = new CelebrationFrames(this.assets);
         await frames.preload(snapshot);
         if (!this.isValid || !this.node.isValid) {
             frames.dispose();

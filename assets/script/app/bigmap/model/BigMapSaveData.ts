@@ -1,9 +1,3 @@
-/**
- *内存存档结构 —— 纯数据 + 纯函数，不碰 `sys.localStorage`。
- *
- *联机态服务端是唯一真源，端上只把它当会话内状态容器；
- *保留 `normalizeBigMapSave` 是为了单测 / 编辑器预览读旧内存快照时能修脏档。
- */
 import {
     BigMapQueueState,
     BIGMAP_RES_ORDER,
@@ -12,20 +6,19 @@ import {
     type IBigMapConfig,
     type IBigMapQueueSlot,
 } from './BigMapTypes';
-import { bigMapClampQueueUnlocked, bigMapPlotCenterHexId, createBigMapBaseState } from './BigMapBase';
+import { bigMapClampQueueUnlocked, bigMapFootprintHexIds, bigMapPlotCenterHexId, createBigMapBaseState } from './BigMapBase';
 import { createBigMapBattleProgress, type IBigMapBattleProgress } from './BigMapBattle';
 import type { IBigMapCityDayScore, IBigMapDaySnapshot } from './BigMapSnapshot';
 
-/** 存档版本：结构变更时 +1；旧档缺的字段由 `normalizeBigMapSave` 统一补默认值（v2 加当日快照）。 */
 const BIGMAP_SAVE_VERSION = 2;
 
 export interface IBigMapSaveData {
     readonly version: number;
     readonly base: IBigMapBaseState;
     readonly battle: IBigMapBattleProgress;
-    /** 上次保存的逻辑秒（离线产出按它算）。 */
+
     readonly savedAt: number;
-    /** 最近一次当日战绩快照（22:00 定格）；没出过就是 `null`。 */
+
     readonly snapshot: IBigMapDaySnapshot | null;
 }
 
@@ -39,11 +32,6 @@ export function createBigMapSave(config: IBigMapConfig, now: number): IBigMapSav
     };
 }
 
-/**
- *快照清洗：结构不对就整份丢掉（快照只是展示用，丢了不影响玩法进度）。
- *
- *注意别「部分保留」：半份快照会让「昨日战绩」出现缺城或名次错位，比没有更容易误导。
- */
 function sanitizeSnapshot(raw: unknown): IBigMapDaySnapshot | null {
     if (!raw || typeof raw !== 'object') return null;
     const item = raw as Partial<IBigMapDaySnapshot>;
@@ -65,13 +53,11 @@ function sanitizeSnapshot(raw: unknown): IBigMapDaySnapshot | null {
     return { day: Math.round(day), at, totalWarScore: Math.max(0, Math.round(totalWarScore)), cities };
 }
 
-/** 读档取数：`Number()` 只算一次，非有限值一律回退（字符串数字照常转数字）。 */
 function finiteNumber(value: unknown, fallback: number): number {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-/** 脏档里的键值表：只留有限数字键值，负数夹到 0，避免字符串 / NaN 流进战斗公式。 */
 function finiteRecord(raw: unknown): Readonly<Record<number, number>> {
     if (!raw || typeof raw !== 'object') return {};
     const record: Record<number, number> = {};
@@ -101,7 +87,7 @@ function sanitizeBuilding(
     const item = raw as Partial<IBigMapBuildingInstance>;
     const buildingId = Number(item.buildingId);
     const levels = config.levels.get(buildingId);
-    //没有等级配置就没法落地，按「建筑不认识」处理；否则 `Math.max()` 会给空表返回 -Infinity。
+
     if (!levels || levels.size === 0) return null;
     const maxLevel = Math.max(...levels.keys());
     const level = clampInt(item.level, 1, maxLevel, 1);
@@ -118,11 +104,6 @@ function sanitizeBuilding(
     };
 }
 
-/**
- *队列槽清洗：只认「建造中 + 建筑有等级配置 + 有完成时刻」的槽，其余回空闲。
- *
- *`targetLevel` 夹到该建筑的最高级：脏档写 999 会在落地时造出配置外的等级。
- */
 function normalizeQueueSlot(
     slotIndex: number,
     raw: Partial<IBigMapQueueSlot> | undefined,
@@ -160,7 +141,6 @@ function normalizeQueueSlot(
     };
 }
 
-/** 修档：不认识的东西一律丢，认识的字段一律夹到合法区间。 */
 export function normalizeBigMapSave(
     raw: unknown,
     config: IBigMapConfig,
@@ -175,22 +155,42 @@ export function normalizeBigMapSave(
     const plotSize = config.queue.plotRows * config.queue.plotCols;
     const centerHexId = bigMapPlotCenterHexId(config.queue.plotRows, config.queue.plotCols);
     const rawBuildings = Array.isArray(baseRaw.buildings) ? baseRaw.buildings : [];
-    const buildings: IBigMapBuildingInstance[] = [];
+    const candidates = rawBuildings
+        .map((item) => sanitizeBuilding(item, config, now, plotSize, centerHexId))
+        .filter((item): item is IBigMapBuildingInstance => item !== null);
+    const mainFootprint = bigMapFootprintHexIds(
+        config.queue.plotRows,
+        config.queue.plotCols,
+        config.buildings.get(config.mainBuildingId)?.occupyHex ?? 1,
+        centerHexId,
+    );
+    const hasMain = candidates.some((item) => item.buildingId === config.mainBuildingId);
+    const reservedMainCells = hasMain ? null : new Set(mainFootprint);
+    const prioritized = hasMain
+        ? [...candidates.filter((item) => item.buildingId === config.mainBuildingId),
+            ...candidates.filter((item) => item.buildingId !== config.mainBuildingId)]
+        : candidates;
     const usedCells = new Set<number>();
     const usedIds = new Set<number>();
+    const accepted = new Set<IBigMapBuildingInstance>();
     let instanceSeq = 1;
-    for (const item of rawBuildings) {
-        const sanitized = sanitizeBuilding(item, config, now, plotSize, centerHexId);
-        if (!sanitized) continue;
-        //同格重复 / 同 id 重复都丢掉 —— 这两种脏数据会直接让建造区渲染错位。
-        if (usedCells.has(sanitized.hexId) || usedIds.has(sanitized.instanceId)) continue;
-        usedCells.add(sanitized.hexId);
+    for (const sanitized of prioritized) {
+        const footprint = bigMapFootprintHexIds(
+            config.queue.plotRows,
+            config.queue.plotCols,
+            config.buildings.get(sanitized.buildingId)?.occupyHex ?? 1,
+            sanitized.hexId,
+        );
+        if (footprint.some((hexId) => usedCells.has(hexId)
+            || (reservedMainCells !== null && reservedMainCells.has(hexId)))
+            || usedIds.has(sanitized.instanceId)) continue;
+        for (const hexId of footprint) usedCells.add(hexId);
         usedIds.add(sanitized.instanceId);
+        accepted.add(sanitized);
         instanceSeq = Math.max(instanceSeq, sanitized.instanceId);
-        buildings.push(sanitized);
     }
-    //没有主城就补一座（否则整条建造链都点不动）。
-    if (!buildings.some((item) => item.buildingId === config.mainBuildingId) && !usedCells.has(centerHexId)) {
+    const buildings = candidates.filter((item) => accepted.has(item));
+    if (!hasMain) {
         instanceSeq += 1;
         buildings.push({
             instanceId: instanceSeq,
@@ -200,13 +200,60 @@ export function normalizeBigMapSave(
             stored: 0,
             lastTickAt: now,
         });
+        for (const hexId of mainFootprint) usedCells.add(hexId);
     }
 
     const rawQueues = Array.isArray(baseRaw.queues) ? baseRaw.queues : [];
+    const queueUnlocked = bigMapClampQueueUnlocked(config, baseRaw.queueUnlocked);
     const queues: IBigMapQueueSlot[] = [];
+    const occupiedQueueCells = new Set(usedCells);
+    const upgradeTargets = new Set<number>();
+    const idleSlot = (slotIndex: number): IBigMapQueueSlot => normalizeQueueSlot(slotIndex, undefined, config, now, plotSize);
     for (let index = 0; index < config.queue.maxBuildQueue; index += 1) {
         const rawSlot = rawQueues.find((slot) => Number(slot?.slotIndex) === index);
-        queues.push(normalizeQueueSlot(index, rawSlot, config, now, plotSize));
+        const slot = normalizeQueueSlot(index, rawSlot, config, now, plotSize);
+        if (index >= queueUnlocked) {
+            queues.push(idleSlot(index));
+            continue;
+        }
+        if (slot.state !== BigMapQueueState.Building) {
+            queues.push(slot);
+            continue;
+        }
+        if (slot.instanceId > 0) {
+            const target = buildings.find((item) => item.instanceId === slot.instanceId && item.buildingId === slot.buildingId);
+            if (!target) {
+                queues.push(idleSlot(index));
+                continue;
+            }
+            if (upgradeTargets.has(slot.instanceId)) {
+                queues.push(idleSlot(index));
+                continue;
+            }
+            if (slot.targetLevel <= target.level) {
+                queues.push(idleSlot(index));
+                continue;
+            }
+            upgradeTargets.add(slot.instanceId);
+            queues.push(slot);
+            continue;
+        }
+        if (slot.anchorHexId === undefined) {
+            queues.push(idleSlot(index));
+            continue;
+        }
+        const footprint = bigMapFootprintHexIds(
+            config.queue.plotRows,
+            config.queue.plotCols,
+            config.buildings.get(slot.buildingId)?.occupyHex ?? 1,
+            slot.anchorHexId,
+        );
+        if (footprint.some((hexId) => occupiedQueueCells.has(hexId))) {
+            queues.push(idleSlot(index));
+            continue;
+        }
+        for (const hexId of footprint) occupiedQueueCells.add(hexId);
+        queues.push(slot);
     }
 
     const res = { ...fallback.base.res };
@@ -220,8 +267,8 @@ export function normalizeBigMapSave(
         instanceSeq,
         buildings,
         queues,
-        //队列数量是存档权威（文档口径：付费解锁，不来自建筑），只夹到合法区间。
-        queueUnlocked: bigMapClampQueueUnlocked(config, baseRaw.queueUnlocked),
+
+        queueUnlocked,
         res,
         stamina: clampInt(baseRaw.stamina, 0, config.stamina.staminaMax, config.stamina.staminaMax),
         staminaAt: finiteNumber(baseRaw.staminaAt, now),
@@ -232,7 +279,7 @@ export function normalizeBigMapSave(
         cityHp: finiteRecord(battleRaw.cityHp),
         cityWarScore: finiteRecord(battleRaw.cityWarScore),
         monsterWarScore: finiteRecord(battleRaw.monsterWarScore),
-        //只保留配置里存在的城池，防止删表后残留脏 id 卡住解锁链。
+
         occupiedCityIds: (Array.isArray(battleRaw.occupiedCityIds) ? battleRaw.occupiedCityIds : [])
             .map((id) => Number(id))
             .filter((id) => config.cities.has(id)),
@@ -251,7 +298,6 @@ export function normalizeBigMapSave(
     };
 }
 
-/** 序列化：只写必要字段，避免把整份配置/世界塞进存档。 */
 export function serializeBigMapSave(save: IBigMapSaveData): string {
     return JSON.stringify({
         version: save.version,
@@ -286,7 +332,6 @@ export function serializeBigMapSave(save: IBigMapSaveData): string {
     });
 }
 
-/** 反序列化：解析失败或结构不可用都退回新档，绝不抛错到界面；版本号由 `normalizeBigMapSave` 统一改写为当前版本。 */
 export function parseBigMapSave(
     text: string | null | undefined,
     config: IBigMapConfig,

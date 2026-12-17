@@ -28,21 +28,24 @@ export interface ITerritoryMonsterInfo {
     readonly stats: readonly string[];
     /** 技能栏唯一一格的标题（恒为 {@link TERRITORY_MONSTER_ATTACK_NAME}）。 */
     readonly attackName: string;
-    /** 该格的说明文案：卡名 + 普攻（见 {@link territoryMonsterAttackDescription}）。 */
+    /**
+     * 该格的说明文案：取对应卡牌普攻行的 `pvpSkill.desc`（如「挥锤砸击并配合盾击，命中处带出反击气刃。」）；
+     * 表里没填 / 查不到时退回 {@link territoryMonsterAttackDescription}（卡名 + 普攻）。
+     */
     readonly attackDescription: string;
 }
 
-/** 技能栏那一格的名字：守护怪只有普通攻击，不做技能链。 */
+/** 技能栏那一格的名字：守护怪只有普通攻击，所有怪物卡统一用这一个名字。 */
 export const TERRITORY_MONSTER_ATTACK_NAME = '普通攻击';
 
 /** 表里没名字时的占位（面板名牌与技能说明共用）。 */
 export const TERRITORY_MONSTER_NAME_FALLBACK = '守护怪';
 
 /**
- * 技能说明 = **卡名 + 普攻**（如 `菇八戒普攻`）。
+ * 技能说明兜底 = **卡名 + 普攻**（如 `菇八戒普攻`）。
  *
- * 不复用旧游戏的技能文案：那套描述里的名词（技能名 / 兵种称呼）在本项目里对不上，
- * 守护怪又只有普通攻击可讲，直接写「谁的普攻」最稳。卡名缺失走占位，不留空描述。
+ * `pvpSkill.desc` 没配（新卡还没写描述 / 表缺列）时用它，不留空描述
+ * （气泡会整块不弹）。卡名缺失走占位。
  */
 export function territoryMonsterAttackDescription(name: string): string {
     const trimmed = name.trim();
@@ -61,6 +64,8 @@ export interface ITerritoryMonsterInfoSource {
     readonly unitAttackInterval: number;
     readonly unitAttackRange: number;
     readonly unitMoveSpeed: number;
+    /** 对应卡牌普攻行的 `pvpSkill.desc`（可选；空 / 缺省退回卡名 + 普攻）。 */
+    readonly attackDescription?: string;
 }
 
 /** 与 `ZCBarracksInfo.trimNumber` 同一套写法：去掉无意义的尾零（`1.80` ⇒ `1.8`）。 */
@@ -86,6 +91,6 @@ export function buildTerritoryMonsterInfo(source: ITerritoryMonsterInfoSource): 
             trimNumber(Math.round(positive(source.unitMoveSpeed))),
         ],
         attackName: TERRITORY_MONSTER_ATTACK_NAME,
-        attackDescription: territoryMonsterAttackDescription(source.name ?? ''),
+        attackDescription: (source.attackDescription ?? '').trim() || territoryMonsterAttackDescription(source.name ?? ''),
     };
 }

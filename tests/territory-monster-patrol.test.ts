@@ -1,3 +1,6 @@
+import * as bundleCatalog from '../assets/script/core/asset/BundleCatalog';
+import * as resourcePlan from '../assets/script/app/zcds/model/ZCGameResourcePlan';
+import * as zcMapConfig from '../assets/script/app/zcds/model/ZCMapConfig';
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -17,7 +20,7 @@ import * as mapConfigModule from '../assets/script/app/territory/model/Territory
 import * as monsterBubbleModule from '../assets/script/app/territory/model/TerritoryMonsterBubble';
 import * as levelBubbleModule from '../assets/script/app/territory/model/TerritoryLevelBubble';
 import * as viewUtilModule from '../assets/script/app/territory/view/TerritoryViewUtil';
-import { TERRITORY_TEXTS } from '../assets/script/app/territory/application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 import * as tableParserModule from '../assets/script/app/zcds/model/ZCPvpTableParser';
 // @ts-ignore 编辑器与客户端使用同一组输入验证契约。
 import { normalizeTerritoryMap } from '../tools/map-editor/formats/territory-format.js';
@@ -46,11 +49,15 @@ test('章节加载按 monsterCard.id 预载巡逻模型，重复 ID 只加载一
     const loaded = loadTsModule<{ TerritoryChapterLoader: new (assets: unknown) => {
         load(chapter: number): Promise<{ art: {
             monsterPrefabs: Map<number, unknown>;
+            patrolRedSkeletons: Map<number, unknown>;
             monsterPrefabSizes: Map<number, number>;
             monsterOutlineMaterial: unknown;
         } }>;
     } }>('assets/script/app/territory/application/TerritoryChapterLoader.ts', { modules: {
-        cc: { Prefab: class {}, EffectAsset: class {}, Material: class { initialize() {} } },
+        '/BundleCatalog': bundleCatalog,
+        '/ZCGameResourcePlan': resourcePlan,
+        '/ZCMapConfig': zcMapConfig,
+        cc: { sp: { SkeletonData: class {} }, Prefab: class {}, EffectAsset: class {}, Material: class { initialize() {} } },
         '/TerritoryPageAssets': { loadTerritoryMapJson: async () => source, loadTerritoryBattleArt: async () => ({}) },
         '/TerritoryCampaignRepository': { loadTerritoryCampaign: async () => ({ stages: [], playerCardCount: 0 }) },
         '/TerritoryMapConfig': mapConfigModule,
@@ -76,6 +83,11 @@ test('章节加载按 monsterCard.id 预载巡逻模型，重复 ID 只加载一
     assert.equal(bundle.art.monsterPrefabSizes.get(50021), 1.5, 'monsterCard.prefabSize 要跟着 prefab 一起取出来');
     assert.equal(bundle.art.monsterOutlineMaterial, null, 'shader 没加载到 ⇒ 只压暗、不画红描边');
     assert.deepEqual(loads, ['skel/monster']);
+
+    monsterRow = { id: 50021, unitPrefabPath: 'skel/豌豆射手/豌豆射手' };
+    const red = await loader.load(1);
+    assert.equal(red.art.patrolRedSkeletons.get(50021), prefab);
+    assert.deepEqual(loads.slice(1), ['skel/豌豆射手/豌豆射手', 'units/faction/red/wdss']);
 
     monsterRow = { id: 50021, unitPrefabPath: 'skel/monster' };
     assert.equal((await loader.load(1)).art.monsterPrefabSizes.get(50021), 1, '表列留空 ⇒ 1（不缩放）');

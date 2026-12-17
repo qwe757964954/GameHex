@@ -24,10 +24,10 @@
 import type { TerritoryCampaignStage, TerritoryGuardMonster } from './TerritoryCampaignConfig';
 import type { ITerritoryMonsterInfo } from './TerritoryMonsterInfo';
 import { type TerritorySite, TERRITORY_SITE_TYPE } from './TerritoryMapConfig';
-import { gradeOf, maxGradeOf, type ITerritoryMonsterBoxGroup } from './TerritoryMonsterBoxConfig';
+import { gradeOf, lowestGradeOf, maxGradeOf, type ITerritoryMonsterBoxGroup } from './TerritoryMonsterBoxConfig';
 import { TERRITORY_MONSTER_BOX_SPEC } from './TerritoryMonsterBoxSpec';
 import type { ITerritoryChestRescueRule } from './TerritoryChestRescueConfig';
-import { chestRescueUnlockIcon } from './TerritoryChestRescueConfig';
+import { chestRescueUnlockIcon, TERRITORY_CHEST_UNLOCK_FEATURE_HERO } from './TerritoryChestRescueConfig';
 
 /** 怪物宝箱升级消耗资源 ID：银币（默认）与金币/幻灵玉（保底）。 */
 export const TERRITORY_MONSTER_BOX_SILVER_RES_ID = 7;
@@ -68,6 +68,20 @@ export interface ITerritoryMonsterBoxReward {
      * 不发放、不进背包。只有救援表（`monsterBoxRescue.unlockFeature`）会打上它。
      */
     readonly unlockFeature?: string;
+}
+
+/**
+ * 主角奖励格下标（`unlockFeature === 'hero'`）；`-1` = 这一格没有主角奖励。
+ *
+ * 面板的「救救我！」气泡挂在这一格的品质框上沿（`ChestDetailRewardItem.prefab` 的 Frame 顶）。
+ * 位置不能写死「第一个」：虽然 `mergeRescueRewards` 现在把它排在最前，但排序一旦调整，
+ * 写死 0 会让气泡指到别的道具上 —— 由 `unlockFeature` 标识决定才是真源。
+ */
+export function monsterBoxHeroRewardIndexOf(
+    rewards: readonly Pick<ITerritoryMonsterBoxReward, 'unlockFeature'>[] | null | undefined,
+): number {
+    if (!rewards) return -1;
+    return rewards.findIndex((reward) => reward.unlockFeature === TERRITORY_CHEST_UNLOCK_FEATURE_HERO);
 }
 
 /**
@@ -305,8 +319,11 @@ export function buildTerritoryMonsterBoxDetail(
     const isMax = maxLv > 0 && level >= maxLv;
     // 「升到下一级」的那行才是消耗 / 成功率 / 失败上限的来源
     const nextGrade = gradeOf(group, level + 1);
-    // 奖励池按**当前级**取（打赢这一级的巡逻野怪掉的就是它）
-    const currentGrade = gradeOf(group, level);
+    // 奖励池按**当前级**取（打赢这一级的巡逻野怪掉的就是它）；
+    // `lv = 0`（服务端「已生成、还没算等级」占位 / 快照未到）没有 grade 0 行，
+    // 退回该组最低档（初始态）—— 与地图宝箱「快照没到按 1 档画」同口径，
+    // 否则奖励池会被算空：救援格只剩主角那条额外奖励、普通格整个奖励栏收起。
+    const currentGrade = gradeOf(group, level) ?? (level <= 0 ? lowestGradeOf(group) : null);
     const failCount = input.failCount !== undefined ? Math.max(0, Math.floor(Number(input.failCount) || 0)) : -1;
     const maxFailTimes = nextGrade ? nextGrade.maxFailTimes : 0;
     const reachedFailLimit = maxFailTimes > 0 && failCount >= 0 && failCount >= maxFailTimes;

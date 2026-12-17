@@ -208,9 +208,9 @@ test('落点④⑤：异步据点压过巡逻野怪', () => {
 });
 
 test('落点⑤：巡逻野怪是最后一档，同类仍按"有建筑 → cellId 小的"', () => {
-    // 331 带建筑 69021、330 没有 ⇒ 取 331；只激活 330 时取 330。
-    assert.equal(focus({ progress: progressOf([331, 330]) }).cellId, 331);
-    const onlyPlain = focus({ progress: progressOf([330, 350]) });
+    // 350 带建筑 69021（片区中心格）、330 没有 ⇒ 取 350；都没建筑时按 cellId 升序。
+    assert.equal(focus({ progress: progressOf([350, 330]) }).cellId, 350);
+    const onlyPlain = focus({ progress: progressOf([330, 331]) });
     assert.equal(onlyPlain.cellId, 330, '都没建筑 ⇒ cellId 升序');
     assert.equal(onlyPlain.tier, TERRITORY_HOME_FOCUS_TIER.Patrol);
 });

@@ -152,9 +152,9 @@ test('接线：金币没有文字（加号 / 数字都不显示），只留硬�
         '不能用 node.active 关 Text —— 硬币是它的子节点，会一起消失');
 });
 
-test('曲线真源在 util 里、而且标注了「只往下」的口径', () => {
+test('曲线真源在 util 里、掉落位移只向下不向上', () => {
     const src = readFileSync(UTIL_PATH, 'utf8');
     assert.match(src, /export function floatTextGoldDrop\(/);
     assert.match(src, /FLOAT_TEXT_GOLD_DROP_PX/);
-    assert.match(src, /恒 `>= 0`/, '注释里要写清 drop 恒非负 —— 这是与"上飘"的分界线');
+    assert.match(src, /drop: FLOAT_TEXT_GOLD_DROP_PX \* \(1 - fall\)/);
 });

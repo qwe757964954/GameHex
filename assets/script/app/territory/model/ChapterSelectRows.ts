@@ -13,16 +13,32 @@ export enum CHAPTER_SELECT_STATE {
     Cleared = 'cleared',
 }
 
+/**
+ * 卡片上四个宝箱的达成格数（与效果图一致，纯展示用刻度）。
+ *
+ * 口径是**本章已通关格子数**（不是百分比）：第 1 章 100+ 格、第 2 章 122 格，
+ * 用绝对值玩家才对得上地图上数出来的格子。顺序必须严格递增，UI 按索引摆 4 个宝箱。
+ */
+export const CHAPTER_SELECT_CHEST_TIERS: readonly number[] = Object.freeze([25, 40, 60, 80]);
+
 export interface IChapterSelectRow {
     readonly chapterId: number;
-    /** 1-based 序号，直接上屏（序号块里的数字）。 */
+    /** 时间轴圆点显示的序号，从 1 开始。 */
     readonly index: number;
     readonly title: string;
     /** 已通关格子百分比 0..100；锁定行固定 0。 */
     readonly percent: number;
+    /** 本章已通关格子数，锁定行固定 0。 */
+    readonly count: number;
+    /** 本章全部格子数（完成度分母）；没有地图的章为 0。 */
+    readonly total: number;
+    /** `count` 达到第几个宝箱刻度（0..4，阶梯式）。 */
+    readonly chestLevel: number;
     readonly state: CHAPTER_SELECT_STATE;
-    /** 是否当前章节（外侧套金色高亮环）。 */
+    /** 是否当前章节，用于高亮标题和圆点。 */
     readonly current: boolean;
+    /** 是否已开放（服务端可切）；已开放 ⇒ 轴亮黄、宝箱可点亮。 */
+    readonly reached: boolean;
 }
 
 /** 弹窗关心的一章地图信息（从地图 JSON 裁剪，避免把整张地图塞进数据里）。 */
@@ -85,6 +101,24 @@ function passedCellSet(
 }
 
 /**
+ * 单章已通关格子数，供进度条和宝箱刻度使用。
+ *
+ * 分子口径同 {@link chapterPercentOf}：自己通了，或同一片战斗区域里有一格通了。
+ * 分母为 0（地图没站点 / 加载失败）时给 0。
+ */
+export function chapterPassedCount(
+    map: IChapterSelectMapInfo | null,
+    ownedCells: readonly number[],
+): number {
+    const siteCells = map?.siteCells;
+    if (!siteCells || siteCells.length === 0) return 0;
+    const passed = passedCellSet(map, ownedCells);
+    let hit = 0;
+    for (let i = 0; i < siteCells.length; i++) if (passed.has(siteCells[i])) hit++;
+    return hit;
+}
+
+/**
  * 单章完成度百分比 = **已通关格子数 / 本章全部格子数**。
  *
  * 分母 = 地图里的所有格子（`siteCells`，关卡 / 首领 / 异步据点 / 资源据点 / 宝箱都算），
@@ -100,10 +134,21 @@ export function chapterPercentOf(
 ): number {
     const siteCells = map?.siteCells;
     if (!siteCells || siteCells.length === 0) return 0;
-    const passed = passedCellSet(map, ownedCells);
-    let hit = 0;
-    for (const cellId of siteCells) if (passed.has(cellId)) hit++;
-    return Math.max(0, Math.min(100, Math.round((hit / siteCells.length) * 100)));
+    return Math.max(0, Math.min(100, Math.round((chapterPassedCount(map, ownedCells) / siteCells.length) * 100)));
+}
+
+/**
+ * 已通关格数落在第几个宝箱刻度之后（0..`CHAPTER_SELECT_CHEST_TIERS.length`）。
+ *
+ * 阶梯式：25 格点亮第 1 个、80 格点亮第 4 个；超过最后一档仍在最后一档。
+ */
+export function chapterChestLevelOf(count: number): number {
+    let level = 0;
+    for (let i = 0; i < CHAPTER_SELECT_CHEST_TIERS.length; i++) {
+        if (count < CHAPTER_SELECT_CHEST_TIERS[i]) break;
+        level = i + 1;
+    }
+    return level;
 }
 
 /**
@@ -161,17 +206,26 @@ export function buildChapterSelectRows(
         const unlocked = available.has(chapterId);
         const map = maps.get(chapterId) ?? null;
         const ownedCells = ownedCellsByChapter.get(chapterId) ?? [];
-        // 全部章节都占行：未解锁一律显示为锁定；地图有无只影响完成度分母，不影响是否展示。
-        const percent = unlocked ? chapterPercentOf(map, ownedCells) : 0;
+        // 全部章节都占行：未解锁一律显示为锁定；地图有无只影响分母，不影响是否展示。
+        // 锁定行不数格子 —— 存档里就算有残留，也不该点亮宝箱。
+        const count = unlocked ? chapterPassedCount(map, ownedCells) : 0;
+        const total = map?.siteCells.length ?? 0;
+        const percent = unlocked && total > 0
+            ? Math.max(0, Math.min(100, Math.round((count / total) * 100)))
+            : 0;
         rows.push({
             chapterId,
             index: rows.length + 1,
             title: chapterNames.get(chapterId) ?? map?.name ?? fallbackChapterTitle(chapterId),
             percent,
+            count,
+            total,
+            chestLevel: unlocked ? chapterChestLevelOf(count) : 0,
             state: !unlocked
                 ? CHAPTER_SELECT_STATE.Locked
                 : chapterClearedOf(map, ownedCells) ? CHAPTER_SELECT_STATE.Cleared : CHAPTER_SELECT_STATE.Progress,
             current: chapterId === currentChapterId,
+            reached: unlocked,
         });
     }
     return rows;

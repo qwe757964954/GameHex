@@ -27,7 +27,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { changedFiles, norm } from './verify.mjs';
+import { changedFiles, resolveGuardChangedFiles, norm } from './verify.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -516,8 +516,9 @@ export function newViolations(current, baseline) {
 
 // ---------------------------------------------------------------- 改动集
 
-export function changedSourceFiles(root) {
-    return changedFiles()
+export function changedSourceFiles(root, rawFiles = null) {
+    const list = Array.isArray(rawFiles) ? rawFiles : changedFiles();
+    return list
         .map((item) => norm(item))
         .filter((rel) => rel.startsWith('assets/script/'))
         .filter((rel) => SOURCE_EXTENSIONS.has(path.posix.extname(rel)))
@@ -590,7 +591,12 @@ export function runCli(argv, root = ROOT) {
         console.error('[constant] 基线缺失：先执行 node tools/verify/constant-guard.mjs baseline');
         return 2;
     }
-    const files = changedSourceFiles(root);
+    const { files: rawChanged, emptyStaged } = resolveGuardChangedFiles(flags);
+    if (emptyStaged) {
+        console.error('[constant] ❌ --staged 模式未读到任何暂存文件（tmp/svn-staged.txt 不存在或为空）');
+        return 2;
+    }
+    const files = changedSourceFiles(root, rawChanged);
     if (!files.length) {
         console.log('[constant] 改动集内没有 assets/script 源码，跳过');
         return 0;

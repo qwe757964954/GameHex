@@ -5,7 +5,7 @@
  * **种子路径不能被改坏**（49 条老测试护着），**两条路径必须产出同一种世界**。
  *
  * 关注点：
- * 1. 种子世界 → 导出布局 → 重建，逐格 deepEqual（含 1600 格地形）；
+ * 1. 种子世界 → 导出布局 → 重建，逐格 deepEqual（含 全部格地形）；
  * 2. 导出是幂等的，且手改地形能原样往返；
  * 3. 脏布局（重叠/越界/外键不存在）当场抛，不留给界面；
  * 4. 编辑器逻辑坐标 → 客户端渲染坐标是**非等比**缩放（M2 像素对拍的基准）。
@@ -57,7 +57,7 @@ test('种子世界 → 导出布局 → 重建：逐格完全一致', () => {
     const rebuilt = buildBigMapWorldFromLayout(config, layout);
 
     assert.deepEqual(flattenWorld(rebuilt), flattenWorld(original));
-    // 单独再钉一条：地形是 1600 格逐格比过的，不是只比了首尾。
+    // 单独再钉一条：地形是 全部格逐格比过的，不是只比了首尾。
     assert.equal(rebuilt.tiles.length, config.world.rows * config.world.cols);
     assert.deepEqual(rebuilt.tiles.map((tile) => tile.terrain), original.tiles.map((tile) => tile.terrain));
 });
@@ -128,7 +128,7 @@ test('尺寸对不上的布局不硬套，走兼容性判断拦下来', () => {
     const layout = exportBigMapLayout(buildBigMapWorld(config));
     assert.equal(isBigMapLayoutCompatible(layout, config), true);
 
-    const bigger = parseBigMapLayout({ ...layout, rows: 50, columns: 50 });
+    const bigger = parseBigMapLayout({ ...layout, rows: layout.rows + 1 });
     assert.equal(isBigMapLayoutCompatible(bigger, config), false);
     assert.throws(() => buildBigMapWorldFromLayout(config, bigger), /尺寸不一致/);
 });
@@ -284,14 +284,14 @@ test('运行时降级判据：没有布局 / 布局坏了 / 世界或尺寸不�
 
     // 4) 非世界 1 的尺寸必须与配置一致
     const otherWorldConfig = { ...config, world: { ...config.world, worldId: 2 } };
-    const resized = resolveBigMapLayout({ ...layout, worldId: 2, rows: 50, columns: 50 }, otherWorldConfig);
+    const resized = resolveBigMapLayout({ ...layout, worldId: 2, rows: layout.rows + 1 }, otherWorldConfig);
     assert.equal(resized.layout, null);
     assert.match(resized.reason, /不一致/);
 
-    // 5) 世界 1 的尺寸以布局为准（正式 bigMap 100×100，配置表仍是 40×40）
-    const world1Resized = resolveBigMapLayout({ ...layout, rows: 50, columns: 50 }, config);
+    // 5) 世界 1 的尺寸以布局为准
+    const world1Resized = resolveBigMapLayout({ ...layout, rows: layout.rows + 1 }, config);
     assert.ok(world1Resized.layout);
-    assert.equal(world1Resized.layout.rows, 50);
+    assert.equal(world1Resized.layout.rows, layout.rows + 1);
 
     // 6) 正常布局原样返回，reason 为空
     const ok = resolveBigMapLayout(JSON.parse(JSON.stringify(layout)), config);
@@ -304,7 +304,7 @@ test('布局优先：世界里的城池坐标真的来自布局，不是种子�
     const layout = exportBigMapLayout(seeded);
     // 把第一座城整体挪到另一个环上（占格块跟着平移，保证仍然连通、不重叠）。
     const target = layout.cities[0];
-    const shift = 40; // 一整行
+    const shift = layout.columns; // 一整行
     const moved: IBigMapLayout = {
         ...layout,
         cities: layout.cities.map((city, index) => (index === 0

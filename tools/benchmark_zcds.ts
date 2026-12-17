@@ -2,22 +2,20 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { ZCGameModel } from '../assets/script/app/zcds/model/ZCGameModel';
+import { ZCCombatEventType } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import { ZCTargetingSystem } from '../assets/script/app/zcds/model/systems/ZCTargetingSystem';
 import { ZCUnitTargeting } from '../assets/script/app/zcds/model/systems/ZCUnitTargeting';
 import { ownersForPlayerCount } from '../assets/script/app/zcds/model/ZCMapConfig';
 import type { ZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import { configureZCMap } from '../assets/script/app/zcds/model/ZCMapConfig';
-import { loadPvpTables, ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
+import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
+import { ZC_RUNTIME_TABLE_NAMES } from '../assets/script/app/zcds/application/ZCRuntimePrecompiler';
+import { readRefRows } from '../tests/helpers/ref-kvc';
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
-import type { ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
+import { ZCUnitBattleState, type ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import type { ZCGameRenderFrame } from '../assets/script/app/zcds/model/ZCGameRenderFrame';
 
-//  `pvpUnit` 已于 2026-09-20 并入 `pvpCard`（单位列内联、加 `unit` 前缀），表已下线。
-const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams'];
-loadPvpTables(Object.fromEntries(names.map(name => {
-    const table = JSON.parse(readFileSync(`assets/remoteRef/${name}.json`, 'utf8'));
-    return [name, Array.isArray(table) ? table : table.v.map((row: unknown[]) => Object.fromEntries(table.k.map((key: string, index: number) => [key, row[index]])))];
-})) as unknown as ZCPvpTables);
+loadPvpTables(Object.fromEntries(ZC_RUNTIME_TABLE_NAMES.map(name => [name, readRefRows(name)])) as unknown as ZCPvpTables);
 configureZCMap(JSON.parse(readFileSync('tests/fixtures/zcds-legacy-map.json', 'utf8')));
 const config = captureZCMatchConfig();
 
@@ -27,7 +25,7 @@ function createGame(count: number, dense: boolean, matchConfig: ZCMatchConfig = 
     const snapshot = ZCGameModel.createInitialState(random, matchConfig);
     const playable = matchConfig.map.hexes.filter(hex => hex.playable);
     const owners = ownersForPlayerCount(matchConfig.map.playerCount ?? 2);
-    const unitDefinitions = projectileOnly ? matchConfig.units.filter(unit => unit.attackProfile.mode === 'projectile') : matchConfig.units;
+    const unitDefinitions = projectileOnly ? matchConfig.units.filter(unit => unit.attackProfile.mode === ZCCombatEventType.Projectile) : matchConfig.units;
     if (!unitDefinitions.length) throw new Error('弹道基准缺少远程单位配置');
     snapshot.units = Array.from({ length: count }, (_, index): ZCUnitState => {
         const owner = owners[index % owners.length];
@@ -36,7 +34,7 @@ function createGame(count: number, dense: boolean, matchConfig: ZCMatchConfig = 
         return {
             id: index + 1, owner, unitId: definition.unitId, cardId: 'benchmark', tier: 1,
             sourceHexId: hex.id, targetHexId: null, progress: 0, hp: definition.maxHp, maxHp: definition.maxHp,
-            battleState: 'target', stateTime: 0, targetUnitId: null, targetWallHexId: null, targetBuildingHexId: null,
+            battleState: ZCUnitBattleState.Target, stateTime: 0, targetUnitId: null, targetWallHexId: null, targetBuildingHexId: null,
             nextAttackAt: 1.8, waitUntil: 0, attackHitDone: false, hatredUnitId: null, hatredUntil: 0,
             facingRadians: 0, deathRemoveAt: 0, marchAngle: null, freeX: hex.x, freeY: hex.y, completedAttackCount: 0,
         };

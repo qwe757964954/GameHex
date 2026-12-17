@@ -249,14 +249,25 @@ test('世界与基地共用一套 TopHud：玩家卡 + 5 格资源 + 基地队�
         assert.equal(iconFrame(name), uuid, `${name} 必须用 concept/top_* 设计切图，不能回落到背包道具图标`);
     }
     for (const name of ['GrainPlus', 'WoodPlus', 'IronPlus', 'StaminaPlus']) {
-        assert.equal(iconFrame(name), 'd2c42dfc-55c7-4861-b674-36532b03df7a@f9941', `${name} 使用设计稿绿色加号切图`);
+        assert.equal(iconFrame(name), 'd81867c6-e60b-42af-9766-9a9e28a42933@f9941', `${name} 统一使用 ArenaRoot 加号切图`);
         const transform = component(node(name), (item: any) => item.__type__ === 'cc.UITransform');
         assert.deepEqual([transform._contentSize.width, transform._contentSize.height], [28, 29],
-            `${name} 必须按设计稿 1x 尺寸落位，不能按切图 2x 放大盖住数值`);
+            `${name} 必须按 28×29 落位`);
+    }
+    for (const name of ['GrainPanel', 'WoodPanel', 'IronPanel', 'StaminaPanel', 'CoinPanel']) {
+        assert.equal(iconFrame(name), '14bf6f59-1e25-428c-b7be-5c2227e5d5e6@f9941', `${name} 统一使用 ArenaRoot 底条 hud_coin_bg`);
+        const transform = component(node(name), (item: any) => item.__type__ === 'cc.UITransform');
+        assert.deepEqual([transform._contentSize.width, transform._contentSize.height], [119, 32], `${name} 统一 119×32`);
+    }
+    for (const name of ['GrainValue', 'WoodValue', 'IronValue', 'StaminaValue', 'CoinValue']) {
+        const label = component(node(name), (item: any) => item.__type__ === 'cc.Label');
+        assert.equal(label._fontSize, 22, `${name} 统一 22 号字`);
+        assert.equal(label._isBold, true, `${name} 统一加粗`);
+        assert.equal(label._enableOutline, true, `${name} 统一黑描边`);
     }
     const coinSprite = component(node('CoinPanel'), (item: any) => item.__type__ === 'cc.Sprite');
     const grainSprite = component(node('GrainPanel'), (item: any) => item.__type__ === 'cc.Sprite');
-    assert.equal(coinSprite._spriteFrame.__id__, grainSprite._spriteFrame.__id__, '金币底板沿用资源胶囊底图');
+    assert.equal(coinSprite._spriteFrame.__uuid__, grainSprite._spriteFrame.__uuid__, '金币底板沿用资源胶囊底图');
     assert.deepEqual([coinSprite._color.r, coinSprite._color.g, coinSprite._color.b, coinSprite._color.a], [255, 255, 255, 255]);
     for (const name of ['CoinPanel', 'CoinIcon', 'CoinValue']) {
         assert.equal(node(name)._active, false, `${name} 在基地设计稿里不显示，世界模式由 render 展开`);

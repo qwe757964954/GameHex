@@ -5,7 +5,6 @@ import { GameNet } from '../../net/GameNet';
 import { ScopedNetSender, toCount, toIdString, ScopedRequestStatus } from '../../net/RequestGuard';
 import type { IBigMapCityRankBoard, IBigMapCityRankEntry, IBigMapRankProvider } from '../model/BigMapRank';
 
-/** 城池伤害榜按城去重并串行查询，共用真实宿主，避免视野预取相互取消。 */
 export class RemoteBigMapRankProvider implements IBigMapRankProvider {
     private readonly sender: ScopedNetSender;
     private readonly pending = new Map<number, Promise<IBigMapCityRankBoard | null>>();
@@ -46,7 +45,7 @@ export class RemoteBigMapRankProvider implements IBigMapRankProvider {
     private async load(cityId: number): Promise<IBigMapCityRankBoard | null> {
         const outcome = await this.sender.send<CmdGetRankRspMsg>(
             (receive) => new RequestGetRank(
-                //53 的 type 承载 campId；unionId 是联盟上下文，此榜不传。
+
                 { rankType: CmdRankType.SLG_CAMP_ROLE_HARM_RANK, showNum: 50, type: cityId },
                 this,
                 receive,

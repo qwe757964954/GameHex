@@ -15,10 +15,10 @@
 ⚠️ 运行时**只读 `pvpCard` 的这两列**（`ZCPvpTableParser`），`monsterCard` 那份没有代码消费；
    两边一起改是为了让源表自身自洽，不是为了让怪物换个动作。
 
-两个例外（不改、只报告）：
-  · 运动霸 68033 / 50035：attack 动画 1.0s **长于** `unitAttackInterval` 0.7s。
-    写下去会让「攻击态 1.0s」把 0.7s 的节拍拖成 1.0s ⇒ DPS 掉三成；
-    而且它的普攻本来就是冲刺（冲刺期循环播 attack 片段），不存在被砍断的问题。
+2026-12-15 口径：**全部卡牌统一按实测 `attack` 动画时长**（含运动霸 68033 / 50035，
+其 `attack` = 1.0s，不再保留旧的 0.667 占位）且 `unitAttackHitTime` 统一为 40%；
+1001 主角同步为 0.6 / 0.24。
+
   · 50017 机甲菇：`unitPrefabPath` 曾指向 **不存在的** `units/阿尔萨斯/阿尔萨斯`，
     当时按同名玩家卡 68015 的 prefab（`skel/机甲菇/机甲菇`）取值并打印告警。
     该路径已于 2026-11-18 修正（`tools/config/fix_monster_prefab_50017.py`）⇒ 现在直接读到
@@ -52,7 +52,7 @@ DOC = os.path.join(POW_ROOT, 'doc', '塔防数据配置')
 CLIENT_JSON = os.path.join(DOC, 'json', 'client')
 REMOTE_REF = os.path.join(PROJECT_ROOT, 'assets', 'remoteRef')
 RESOURCES = os.path.join(PROJECT_ROOT, 'assets', 'resources')
-BACKUP_DIR = os.path.join(PROJECT_ROOT, 'tmp', 'backup_card_anim_20261118')
+BACKUP_DIR = os.path.join(PROJECT_ROOT, 'tmp', 'backup_card_anim_20261215')
 
 HIT_RATIO = 0.4
 
@@ -64,11 +64,8 @@ TABLES = [
      'monsterCard.json'),
 ]
 
-#  刻意不改的卡：id → 原因
-SKIP = {
-    68033: '运动霸：attack 1.0s > attackInterval 0.7s，写下去 DPS 掉三成（普攻本来就是冲刺）',
-    50035: '运动霸：同上',
-}
+#  刻意不改的卡：id → 原因（2026-12-15 全部统一按实测动画时长，已清空）
+SKIP: dict[int, str] = {}
 #  prefab 路径失效、按同名玩家卡取值：卡 id → 借用的玩家卡 id
 BORROW = {50017: 68015}
 

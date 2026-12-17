@@ -77,7 +77,6 @@ export class Container extends ScriptObject {
     }
 
     collectObj<T>(obj: T, alias?: string): T {
-     //   this.log("collect " + obj["constructor"]["__cname"])
         this.assert(this.isStart == false, "container已启动，不能注册");
         this.collectObjAndAlias.push({ obj: obj, alias: alias });
         return obj;
@@ -86,7 +85,6 @@ export class Container extends ScriptObject {
     /**
      * 通过别名访问
      * @param alias
-     * @param field
      * @returns
      */
     getByAlias<T>(alias: string): T {
@@ -99,8 +97,7 @@ export class Container extends ScriptObject {
 
     /**
      * 通过类型访问
-     * @param clazz
-     * @param alias
+     * @param classOrAlias 类型或别名
      */
     get<T>(classOrAlias: Class<any> | string): T {
         let inject = this.collectMap.get(classOrAlias);

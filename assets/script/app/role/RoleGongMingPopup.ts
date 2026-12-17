@@ -1,4 +1,4 @@
-import { _decorator, Button, Color, Component, Label, Node } from 'cc';
+import { _decorator, Button, Label, Node } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupCloseReason, type IPopupOpenParams } from '../../framework/ui/PopupDef';
 import { roleRepository } from './RoleRepository';

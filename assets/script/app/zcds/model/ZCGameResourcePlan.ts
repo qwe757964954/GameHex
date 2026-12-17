@@ -1,25 +1,72 @@
+import type { ZCOwner } from './ZCMapConfig';
 import { zcWarmupEffectPaths } from './ZCEffectCatalog';
 import { ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from './ZCCombatCatalog';
+import type { ISessionWarmupPlan } from '../../../core/asset/SessionAssetService';
+import type { ConfigService } from '../../../core/config/ConfigService';
+import { PVP_CARD_TABLE, PVP_SKILL_TABLE } from '../../../core/config/TableNames';
+import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 
-/** 战斗外壳路径的唯一声明；预热只取公共子集，不构筑任何对局状态。*/
 export const ZC_BATTLE_SHELL_PATHS = {
-    // 棋盘图层顺序由 prefab 子节点声明。
+
     hud: 'ui/ZCGameHUD', board: 'ui/ZCGameBoard', hex: 'ui/ZCGameHex',
     unit: 'ui/ZCGameUnit', effect: 'ui/ZCGameEffect',
     wallLayer: 'ui/ZCGameWallLayer', floatText: 'ui/ZCGameFloatText',
     cardReveal: 'ui/ZCGameCardReveal', legendBanner: 'ui/ZCGameLegendBanner',
     killBanner: 'ui/ZCGameKillBanner',
-    // 神器发动横栏（「玩家名 使用了神器 【神器名】」）；与击杀横栏同一套四色底板。
+
     artifactBanner: 'ui/ZCGameArtifactBanner',
-    // 装饰 Sprite 的 CUSTOM 尺寸和不裁边由 prefab 声明。
+
     decor: 'ui/ZCGameDecor', spawnSelection: 'ui/ZCSpawnSelection',
-    spawnRegionHint: 'ui/SpawnRegionHint', bossPanel: 'ui/ZCBossPanel',
-    /**
-     * 兵营信息面板：随对局创建按需加载一次（不进首屏预热清单）。
-     * 定义仍放在这里，保证战斗 UI 路径只有这一份来源。
-    */
+    bossPanel: 'ui/ZCBossPanel',
+
     barracksInfo: 'ui/ZCBarracksInfo',
 } as const;
+
+const FACTION_MODELS: Readonly<Record<string, string>> = {
+    'skel/急冻瓜/急冻瓜': 'bdxg',
+    'skel/吉他手/吉他手': 'blk',
+    'skel/波利奥/波利奥': 'boluo',
+    'skel/磁电菇/磁电菇': 'cdg',
+    'skel/麻辣铁锅/麻辣铁锅': 'ctj',
+    'skel/篮球天才/篮球天才': 'cxk',
+    'skel/毒箭菇/毒箭菇': 'djg',
+    'skel/分裂蘑菇/分裂蘑菇': 'flg',
+    'skel/火龙果/火龙果': 'fxhlg',
+    'skel/菇八戒/菇八戒': 'gbj',
+    'skel/哈利波特/哈利波特': 'hali',
+    'skel/仙桃行者/仙桃行者': 'htzs',
+    'skel/火焰树妖/火焰树妖': 'huoju',
+    'skel/坚果/坚果': 'jianguo',
+    'skel/机甲菇/机甲菇': 'jjg',
+    'skel/科学家/科学家': 'kxj',
+    'skel/爆锤莲王/爆锤莲王': 'llh',
+    'skel/艺术家/艺术家': 'maike',
+    'skel/消灭学霸/消灭学霸': 'mb',
+    'skel/吞噬大嘴花/吞噬大嘴花': 'mds',
+    'skel/南瓜战神/南瓜战神': 'ngh',
+    'skel/杰克藕/杰克藕': 'ojzs',
+    'skel/大威天芦/大威天芦': 'phl',
+    'skel/风炮菇/风炮菇': 'ptg',
+    'skel/三叶小丑/三叶小丑': 'sanyecao',
+    'skel/水手蘑菇/水手蘑菇': 'ssg',
+    'skel/金发统领/金发统领': 'tlp',
+    'skel/豌豆射手/豌豆射手': 'wdss',
+    'skel/窝瓜人/窝瓜人': 'wgqs',
+    'skel/饥饿战士/饥饿战士': 'wmy',
+    'skel/香蕉雷神/香蕉雷神': 'xjls',
+    'skel/仙人侍卫/仙人侍卫': 'xrz',
+    'skel/椰蛋战士/椰蛋战士': 'yedanzhanshi',
+    'skel/玉林好汉/玉林好汉': 'yumi',
+    'skel/诅咒菇/诅咒菇': 'zzg',
+};
+const FACTION_COLORS: Readonly<Record<ZCOwner, string>> = {
+    player: 'blue', enemy: 'red', enemy2: 'yellow', enemy3: 'purple',
+};
+
+export function factionSkeletonPath(prefabPath: string, owner: ZCOwner): string | null {
+    const model = FACTION_MODELS[prefabPath];
+    return model ? `units/faction/${FACTION_COLORS[owner]}/${model}` : null;
+}
 
 const BATTLE_EFFECTS_DIRECTORY = 'units/effects';
 const BATTLE_PROJECTILES_DIRECTORY = 'units/projectiles';
@@ -31,53 +78,22 @@ export const ZC_BATTLE_FX_PATHS = {
     death: `${BATTLE_EFFECTS_DIRECTORY}/死亡特效/死亡特效`,
     buildingDestroy: `${BATTLE_EFFECTS_DIRECTORY}/建筑死亡特效/建筑死亡特效`,
     hitDirectory: `${BATTLE_EFFECTS_DIRECTORY}/受击特效`,
-    /**
-     * 大招通报预制体（底光骨架 + 形象 Sprite + 技能名 Label）。
-     * 由 ZCGame 按 Prefab 异步加载，不进 ZC_BATTLE_COMMON_PREFABS 首包预热。
-     */
+
     skillAnnounce: `${BATTLE_EFFECTS_DIRECTORY}/大招技能提示特效/大招技能提示特效`,
-    /**
-     * 胜负 UI 特效预制体（胜利 / 失败两段骨架，720 宽适配缩放）。
-     * 异步加载，不进首包预热。动画名见 ZCSettlementOutcomeStyle。
-     */
+
     settlementOutcome: `${BATTLE_EFFECTS_DIRECTORY}/胜利失败UI特效/胜利失败UI特效`,
-    /**
-     * 对局开始「开局对战」横幅预制体（骨架 + 720 宽适配）。异步加载后交给 HUD，不进首包预热。
-     */
+
     battleStartBanner: `${BATTLE_EFFECTS_DIRECTORY}/开局对战UI特效/开局对战UI特效`,
-    /**
-     * 塔防「BOSS 波来袭」预警 UI（骨架 + 720 宽适配，画布 496×496 ⇒ 缩放 1.4516）。
-     * 只在守城局加载（matchConfig.pveDefence）。动画名与判据见 ZCBossWarningStyle。
-     */
+
     bossWarningBanner: `${BATTLE_EFFECTS_DIRECTORY}/BOSS来袭UI特效/BOSS来袭UI特效`,
-    /**
-     * 神器「希瓦的守护」全屏水浪序列帧的壳：尺寸 + 锚点 + 缩放 + 一格 Sprite（330×578、_lscale = 1280÷578）。
-     * 35 帧由代码按 24fps 换 spriteFrame，不烘进 prefab，改帧数不用动资源。异步加载，不进首包预热。
-     */
+
     artifactWaterFx: `${BATTLE_EFFECTS_DIRECTORY}/神器水浪全屏特效/神器水浪全屏特效`,
 } as const;
 
-/**
- * 全屏水浪的序列帧目录（battle bundle 相对路径，35 张 330×578）。
- * 不在 ArtPaths 的 image/ 根下 —— 这是美术放在战斗 bundle units/projectiles/ 的，别为整齐挪目录（uuid 会全变）。
- * 加载走 ZCGameLoader.loadSortedSpriteFrames：扫全目录按名排序，目录里只许有这 35 张。
- */
 export const ZC_ARTIFACT_WATER_ART_ROOT = `${BATTLE_PROJECTILES_DIRECTORY}/全屏特效_水浪`;
 
-/**
- * 「冰山陨落」的序列帧目录（25 张 1665×1623）。与全屏水浪同一套「壳 + 扫目录帧」口径：
- * prefab 只做尺寸/锚点，帧由 loadSortedSpriteFrames 扫给 ZCIceSlamFrames，视图按 zcIceSlamFrame 换帧。
- * 目录里只许有这 25 张 197_*.png —— 混进旧备份会多播一帧、停顿点错位。
- */
 export const ZC_ICE_SLAM_ART_ROOT = `${BATTLE_PROJECTILES_DIRECTORY}/急冻瓜_冰山陨落`;
 
-/**
- * 「战士通用剑气」的序列帧目录（12 张 444×187，`070-1-Skill_1_23 … _34`）。
- * 与冰山陨落同一套「壳 + 扫目录帧」口径：prefab 只做尺寸/锚点，帧由 loadSortedSpriteFrames
- * 扫给 `ZCWarriorQiFrames`，视图按 `ZCWarriorQiFx.zcWarriorQiFrame` 分三段换帧。
- * 🔴 目录里只许有这 12 张，而且**不能放 `.pac`**：auto-atlas 的 `removeImageInBundle`
- * 会把原图移出 bundle，运行时扫目录一张都拿不到（症状是剑气整段不出现、零报错）。
- */
 export const ZC_WARRIOR_QI_ART_ROOT = `${BATTLE_PROJECTILES_DIRECTORY}/战士通用剑气`;
 
 export const ZC_BATTLE_DOWNLOAD_PREFABS = [
@@ -100,7 +116,6 @@ export const ZC_BATTLE_COMMON_PREFABS: readonly string[] = Array.from<string>(ZC
     ZC_BATTLE_COMMON_FX_PREFABS,
 );
 
-/** 只从表字段收集下载路径，不创建卡牌、地图或对局状态。*/
 export function buildZCBattleWarmupPaths(
     cards: readonly unknown[], skills: readonly unknown[], overrides: readonly unknown[],
 ): readonly string[] {
@@ -122,22 +137,36 @@ export function buildZCBattleWarmupPaths(
         const row = rowOf(value);
         if (!row) continue;
         add(row.effectPrefabPath);
-        // 命中附加表现（运动霸 203301「气浪」）要和 ZCGameLoader 的 effectPaths 收在同一份清单，
-        // 少一处就会出现「预下载有、实战没有」或者反过来。
+
         add(row.impactEffectPrefabPath);
     }
     for (const value of overrides) {
         const row = rowOf(value);
         if (row && row.enabled === 1 && row.statId === 'model') add(row.value);
     }
-    // 行为技能 / 追踪导弹的路径只在目录里登记，pvpSkill 表扫描收不到；
-    // 预热只取目录标记 `warmup: true` 的组，不能直接用全量目录（会改变首包路径集合）。
+
     for (const path of zcWarmupEffectPaths()) paths.add(path);
     return Array.from(paths);
 }
 
-/** 静默解析只覆盖公共外壳和单位模型，弹道仍按本局阵容取。*/
 export function buildZCBattleParsePaths(cards: readonly unknown[]): readonly string[] {
     return buildZCBattleWarmupPaths(cards, [], [])
         .filter(path => !path.startsWith(`${ZC_BATTLE_FX_PATHS.projectilesDirectory}/`));
+}
+
+export function createZCBattleWarmupPlan(configs: ConfigService, pinnedPaths: readonly string[]): ISessionWarmupPlan {
+    const pinned = new Set<string>(pinnedPaths);
+    return {
+        resolve: () => Promise.all([PVP_CARD_TABLE, PVP_SKILL_TABLE, 'pvpModifierOverride'].map(async name => {
+            try { return await configs.getTable<unknown>(name); }
+            catch (error) {
+                if (ZCDC_LOG_WARNINGS) console.warn(`[SessionAssets] 预下载清单读取失败：${name}`, error);
+                return [];
+            }
+        })).then(([cards, skills, overrides]) => ({
+            downloads: buildZCBattleWarmupPaths(cards, skills, overrides),
+            parsePaths: new Set(buildZCBattleParsePaths(cards)),
+        })),
+        isPinned: (path: string) => pinned.has(path),
+    };
 }

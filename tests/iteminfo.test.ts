@@ -159,8 +159,8 @@ test('B2 标题与占位文案复用老弹窗那套（不新造第二份）', ()
 // C 组：切图与九宫
 // ============================================================
 
-test('C1 五张切图齐全，且目录有 auto-atlas.pac（漏配引擎零报错）', () => {
-    const names = ['djxx_bg_01', 'djxx_bg_02', 'brn_hqtj', 'jiantou_03', 'title_line'];
+test('C1 四张切图齐全，且目录有 auto-atlas.pac（漏配引擎零报错）', () => {
+    const names = ['djxx_bg_01', 'djxx_bg_02', 'brn_hqtj', 'title_line'];
     for (const name of names) {
         assert.ok(existsSync(`${ART_DIR}/${name}.png`), `缺切图 ${name}.png`);
     }
@@ -184,8 +184,8 @@ test('C2 两张底图是九宫（border 有值且 packable=false，否则合图�
         assert.equal(data.borderRight, border, `${name} borderRight`);
         assert.equal(data.packable, false, `${name} 九宫图不许进图集`);
     }
-    // 整图（面板底 / 箭头 / 标题线）保持可合图
-    for (const name of ['djxx_bg_01', 'jiantou_03', 'title_line']) {
+    // 整图（面板底 / 标题线）保持可合图（箭头 jiantou_03 已并入 resources/image/login/login_arrow）
+    for (const name of ['djxx_bg_01', 'title_line']) {
         const meta = JSON.parse(readFileSync(`${ART_DIR}/${name}.png.meta`, 'utf8')) as {
             subMetas: Record<string, { userData: Record<string, unknown> }>;
         };
@@ -271,8 +271,8 @@ test('D3 物品格用公共 RewardItem：Goods 只是 100×100 宿主，Prefab �
         'ItemInfo 是 main-pages 包，绑 resources 的 prefab 就成了跨包引用 ⇒ 应运行时 load');
     const source = readFileSync(ITEM_INFO_PAGE_SRC, 'utf8');
     assert.match(source, /REWARD_ITEM_PATH = 'ui\/common\/RewardItem'/, '公共格路径只写一处');
-    assert.match(source, /UIResources\.loadAsync\(ItemInfoPage\.REWARD_ITEM_PATH\)/,
-        '要走 UIResources.loadAsync（内部即 resources.load + 缓存/bundle 判定），别裸调 resources.load');
+    assert.match(source, /UIResources\.loadAsync\(this\.assets, ItemInfoPage\.REWARD_ITEM_PATH\)/,
+        '要走 UIResources.loadAsync（内部经控制器 AssetService 与作用域加载 / bundle 判定），别裸调 resources.load');
 });
 
 test('D3b 公共奖励格自身完整：96×96 + RewardItemView 四件套非空（宿主依赖它的 render 接口）', () => {

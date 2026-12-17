@@ -38,6 +38,7 @@ import * as territoryNodeUI from '../assets/script/app/territory/model/Territory
 const PAGE = 'assets/script/app/main/MainTerritoryMap.ts';
 const MODEL = 'assets/script/app/territory/application/TerritoryModel.ts';
 const CLOUD_VIEW = 'assets/script/app/territory/view/TerritoryCloudView.ts';
+const FOG_FIELD = 'assets/script/app/territory/model/TerritoryCloudFogField.ts';
 const MAP_VIEW = 'assets/script/app/territory/view/TerritoryMapView.ts';
 
 function read(path: string): string {
@@ -320,10 +321,10 @@ test('★★★页面源码：电平边沿兜底 / 压画 / deferRender 三道�
         '转场必须先起手再推进');
 });
 
-test('★★★第 2 章云层间隔：地图视图把全量格心喂给挡云遮罩', () => {
+test('★★★第 2 章云层间距：地图视图把全量格心喂给迷雾场（预告 footprint 也挖空）', () => {
     const view = read(MAP_VIEW);
     assert.match(view, /this\.clouds\.setKeepOutPoints\(input\.layout\.points\);/,
-        '少了这一句，遮罩只认 cloudCells，预告 footprint 格就描不出 15px 间隔');
+        '少了这一句，迷雾场只认 cloudCells，预告 footprint 的格就挖不出间隔');
     const sync = view.slice(view.indexOf('    private syncClouds('));
     const syncBody = sync.slice(0, sync.indexOf('\n    }\n'));
     const injectAt = syncBody.indexOf('this.clouds.setKeepOutPoints');
@@ -331,16 +332,12 @@ test('★★★第 2 章云层间隔：地图视图把全量格心喂给挡云�
     const clearedAt = syncBody.indexOf('this.clouds.setChapterCleared(');
     assert.ok(injectAt > 0 && injectAt < clearedAt, '格心要在 sync 之前注入');
 
+    // 云海侧：`field.sync(...)` 的第 4 个实参就是这份全量格心（挡云遮罩已经整条删除）。
     const cloud = read(CLOUD_VIEW);
-    assert.match(cloud, /private forEachKeepOutCell\(visit: \(cell: ITerritoryCloudCell\) => void\): void \{/);
-    const loop = cloud.slice(cloud.indexOf('    private forEachKeepOutCell('));
-    const loopBody = loop.slice(0, loop.indexOf('\n    }\n'));
-    assert.match(loopBody, /for \(const cellId of this\.keepOutIds\)/,
-        '遍历的必须是「已揭示格」全集，不是只有内容的云格');
-    assert.match(loopBody, /source\.get\(cellId\)/);
-    const rebuild = cloud.slice(cloud.indexOf('    private rebuildKeepOut(): void {'));
-    assert.match(rebuild.slice(0, rebuild.indexOf('\n    }\n')), /this\.forEachKeepOutCell\(/);
-    const dissolve = cloud.slice(cloud.indexOf('    private syncDissolveKeepOut(): void {'));
-    assert.match(dissolve.slice(0, dissolve.indexOf('\n    }\n')), /this\.forEachKeepOutCell\(/,
-        '消散层那张「擦邻居」的遮罩也要用同一份格心');
+    assert.match(cloud, /this\.field\.sync\(\s*cells[\s\S]{0,200}this\.keepOutPoints/,
+        '迷雾场必须拿到全量格心，否则「已揭示但不在 cloudCells」的格挖不空');
+    const field = read(FOG_FIELD);
+    assert.match(field, /for \(const cellId of revealed\) \{/, '已揭示格要按全量格网补进挖空集合');
+    assert.match(field, /const point = allGridPoints\.get\(cellId\);/, '坐标只从全量格网里取');
+    assert.match(field, /for \(const cellId of previewCells\) \{/, '预告格同样要补，否则预告地形上压着雾');
 });

@@ -260,9 +260,25 @@ export function idleCappedMs(elapsedMs: number): number {
     return Math.min(Math.max(0, elapsedMs), HJ_MAX_IDLE_MS);
 }
 
-/** 进度条 0..1。 */
+/**
+ * 征收读条的**单位：一小时**（一条读满 = 攒够一小时，对应一次征收产出）。
+ *
+ * 服务端按整小时结算（`TERRITORY_IDLE_REWARD_INTERVAL_MS`），所以读条的满格只能是「一小时」：
+ * 满格 = 这一小时到账。写成「当天最长的 8 小时」时，挂 1 分钟只走 0.2%，玩家看不出反馈；
+ * 而 `Hang.prefab` 的 `ProgressBar` 是 FILLED 模式，引擎按 `fillRange = _totalLength × progress`
+ * 换算 —— `_totalLength` 一旦填成像素宽 289（而非 0..1 的 1），`1/289` 的进度就等于满格，
+ * 挂 1 分 40 秒条就满了，玩家会以为每分钟都能征收。
+ */
+export const HJ_IDLE_UNIT_MS = 60 * 60 * 1000;
+
+/**
+ * 进度条 0..1：**半小时半条、满一小时整条**，满格即「攒够一小时、可领取」。
+ *
+ * 满一小时之后条保持满格（不清零）—— 玩家顶着 `已征收 03:12:45` 看到空条会以为进度丢了；
+ * 到 8h 上限再叠 `MAX` 角标。
+ */
 export function idleProgress01(elapsedMs: number): number {
-    return idleCappedMs(elapsedMs) / HJ_MAX_IDLE_MS;
+    return Math.min(idleCappedMs(elapsedMs) / HJ_IDLE_UNIT_MS, 1);
 }
 
 /** 是否已封顶（决定 `maxImg`（MAX 标签）显示与 1s 定时器停不停）。 */
@@ -286,6 +302,9 @@ export function shouldTick(elapsedMs: number): boolean {
  * 口径：输入是毫秒；秒数 `Math.ceil` 进位（`3_599_999ms` → `01:00:00`）；
  * 负数归零；小时可超过 24；不做业务封顶（挂机 8h 封顶由 `idleCappedMs()` /
  * `cappedElapsedMsOf()` 先行处理）。与战令带「N天」前缀的格式不是同一个函数。
+ *
+ * ⚠️ 征收弹窗读条上那行「已征收 00:27:06」用的就是它（条按一小时读，字按累计时长读，
+ * 两者口径不同：条只读「本小时」，字读「累计」）。
  */
 export const formatHms = formatHmsMs;
 

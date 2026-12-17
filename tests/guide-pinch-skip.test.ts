@@ -124,7 +124,7 @@ test('接线守卫：render 并入保底位、hide 撤销、Advance 兜底限定
         'render 里要按 requireAction 武装保底');
     assert.match(viewText, /this\.canAdvance = state\.completeCond === 'click' \|\| this\.pinchSkipReady;/,
         '🔴 render 每帧重算 canAdvance，必须并入 pinchSkipReady，否则到点被下一帧打回 false');
-    assert.match(viewText, /hide\(\): void \{[\s\S]{0,300}?this\.disarmPinchSkip\(\);/,
+    assert.match(viewText, /hide\(\): void \{[\s\S]{0,900}?this\.disarmPinchSkip\(\);/,
         'hide 里要撤销：留着到点回调会在下次开层时误放行新步');
 
     const controllerText = readFileSync(CONTROLLER, 'utf8');

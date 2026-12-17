@@ -181,10 +181,10 @@ test('激活弹入 / 复位仍叠在归一化之上；选点阶段与正式对�
 
 test('归一化表只登记 hq（源码锚点，防止顺手塞别的类型把存量图一起改尺寸）', () => {
     const source = readFileSync('assets/script/app/zcds/view/ZCHexView.ts', 'utf8');
-    const block = source.slice(
-        source.indexOf('export const ZC_BUILDING_BASE_WIDTH'),
-        source.indexOf('/**', source.indexOf('export const ZC_BUILDING_BASE_WIDTH')),
-    );
+    const blockStart = source.indexOf('export const ZC_BUILDING_BASE_WIDTH');
+    const blockEnd = source.indexOf('export function zcBuildingWidthRatio', blockStart);
+    assert.ok(blockStart >= 0 && blockEnd > blockStart, '归一化表源码锚点必须存在');
+    const block = source.slice(blockStart, blockEnd);
     const keys = [...block.matchAll(/^\s{4}(\w+):\s*(\d+),?$/gm)].map((m) => m[1]);
     assert.deepEqual(keys, ['hq'], `表里只许登记 hq，实际 ${JSON.stringify(keys)}`);
     // 归一化必须真的落在唯一写入口里，而不是某个渲染分支临时乘一下。

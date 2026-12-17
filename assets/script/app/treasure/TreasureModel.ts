@@ -4,6 +4,7 @@ export interface ITreasureDefinition {
     readonly sortId: number;
     readonly quality: number;
     readonly attribute1: string;
+    readonly desc?: string;
 }
 
 /** 词条属性：`{"statId":"attack","value":57}`；json 列由导表压缩后即为对象，无需再 parse。*/

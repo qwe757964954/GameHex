@@ -21,19 +21,24 @@ import {
 } from './TerritoryChestAnimation';
 import type { TERRITORY_CHEST_TIER } from '../model/TerritoryChestTier';
 // 巡逻宝箱胜利结算的读条（比例 / 档位 / 文案 / 颜色全在 model 里判，读条组件只画）。
-import type { ITerritoryMonsterBoxSettleReadout } from '../model/TerritoryMonsterBoxSettle';
+import type {
+    ITerritoryMonsterBoxSettleReadout,
+    TERRITORY_MONSTER_BOX_SETTLE_TIER,
+} from '../model/TerritoryMonsterBoxSettle';
 // 非钱包类（卡牌碎片等）改道飞向底部卡牌入口，此处复用统一判断函数。
 import { isTerritoryHeroRewardResId } from './TerritoryHeroReward';
 // 建筑归一宽度（唯一真源）：表演里那只箱子必须与地图上静止的那只**同宽**，见 `CHEST_VISIBLE_WIDTH`。
 import { BUILDING_VISIBLE_WIDTH } from './TerritoryStationView';
+// 紫箱体量倍率：静止态（`territory_fixed_resource_v1`）与开箱表演同乘这一档（§233）。
+import { TERRITORY_FIXED_CHEST_ART_SCALE } from '../model/TerritoryMapConfig';
 import { TerritoryChestSettleBarView } from './TerritoryChestSettleBarView';
 import { TerritoryChestSlotView } from './TerritoryChestSlotView';
 import { TERRITORY_CHEST_FX_COLORS } from './TerritoryTheme';
 
 const { ccclass, property } = _decorator;
 
-/** 表演里的宝箱可见宽（像素）—— 与地图格子上那只静止宝箱同宽。 */
-const CHEST_VISIBLE_WIDTH = BUILDING_VISIBLE_WIDTH;
+/** 表演里的宝箱可见宽（像素）—— 与地图格子上那只静止紫箱同宽（含 §233 的 0.77 体量倍率）。 */
+const CHEST_VISIBLE_WIDTH = BUILDING_VISIBLE_WIDTH * TERRITORY_FIXED_CHEST_ART_SCALE;
 
 const RAY_COLOR = TERRITORY_CHEST_FX_COLORS.ray;
 const STAR_COLORS = TERRITORY_CHEST_FX_COLORS.stars;
@@ -54,10 +59,10 @@ export interface ITerritoryChestArt {
 
 // ── 巡逻宝箱读条 ──
 
-/** 章节宝箱开箱的表现层（`ui/territory/TerritoryChest.prefab` 的根组件）。 */
+/** 章节宝箱开箱的表现层（挂在 `resources/ui/main/MainTerritoryMap.prefab` 的 `TerritoryChest` 节点上）。 */
 @ccclass('TerritoryChestView')
 export class TerritoryChestView extends Component {
-    // prefab 引用（Inspector 里配；`TerritoryChest.prefab` 是唯一真源）
+    // prefab 引用（Inspector 里配；`MainTerritoryMap.prefab` 的 `TerritoryOverlay/TerritoryChest` 是唯一真源）
 
     @property({ type: UITransform, group: '根节点', tooltip: '根节点 UITransform：按视口写覆盖层尺寸' })
     rootTransform: UITransform = null!;
@@ -236,6 +241,11 @@ export class TerritoryChestView extends Component {
         this.resolveSettleBar().setArt(frame);
     }
 
+    /** 注入读条四档艺术字（页面资源就绪后调；缺哪档只是那一档不显图）。 */
+    setSettleTierArt(frames: Partial<Record<TERRITORY_MONSTER_BOX_SETTLE_TIER, SpriteFrame | null>> | null): void {
+        this.resolveSettleBar().setTierFrames(frames);
+    }
+
     /** 把读条推进一帧。 */
     private applySettleBar(t: number): void {
         const settleBar = this.resolveSettleBar();
@@ -278,6 +288,7 @@ export class TerritoryChestView extends Component {
         this.elapsed = 0;
         this.onDone = onDone ?? null;
         // 读条归零重来：上一场的 50% 不能带进这一场的第一帧（进度按 `elapsed` 重算）。
+        // 档位艺术字的清场由读条组件自己按「t 回到 0」判定（见 `TerritoryChestSettleBarView.render`）。
         this.settleReadout = readout ?? null;
         // 落地通知是**每场一次**：上一场同一资源已经通知过，不能带过来把这一场的第一枚吞掉。
         this.landedResIds.clear();

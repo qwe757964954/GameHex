@@ -163,9 +163,10 @@ test('相邻关系自动推导：势力范围相接的两城互为相邻', () =>
 
 test('势力范围一键铺：半径 1 = 中心 + 6 邻居，半径 2 = 19 格', () => {
     const { rows, cols } = config.world;
-    assert.equal(circleHexes(500, 0, rows, cols).length, 1);
-    assert.equal(circleHexes(500, 1, rows, cols).length, 7);
-    assert.equal(circleHexes(500, 2, rows, cols).length, 19);
+    const center = Math.floor(rows / 2) * cols + Math.floor(cols / 2);
+    assert.equal(circleHexes(center, 0, rows, cols).length, 1);
+    assert.equal(circleHexes(center, 1, rows, cols).length, 7);
+    assert.equal(circleHexes(center, 2, rows, cols).length, 19);
     // 角落会被边界裁掉，不能硬套 19。
     assert.ok(circleHexes(0, 2, rows, cols).length < 19);
 });

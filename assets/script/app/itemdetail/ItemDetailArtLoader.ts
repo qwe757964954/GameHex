@@ -1,7 +1,7 @@
 import type { SpriteFrame } from 'cc';
-import { createRoutedSpriteFrameCache } from '../common/SpriteFrameCache';
+import { createSessionSpriteFrameCache } from '../common/SpriteFrameCache';
 import { ART_ROOT, spriteFramePathOf } from '../ArtPaths';
-import { ID_ART_NAMES, qualityFrameArtPath, titleArtPathOf } from './ItemDetailArt';
+import { ID_ART_NAMES, qualityFrameArtPath } from './ItemDetailArt';
 import { qualityFrameSuffixOf } from './ItemDetailTable';
 
 /** 相对 `image/` 的路径 → `resources.load` 用的装配路径。 */
@@ -9,7 +9,7 @@ export function idFramePathOf(rel: string): string {
     return spriteFramePathOf(`${ART_ROOT}/${rel}`);
 }
 
-const cache = createRoutedSpriteFrameCache('ItemDetailArt');
+const cache = createSessionSpriteFrameCache('ItemDetailArt');
 
 /** 按相对 `image/` 的路径取图（动态图与表内图共用一条链）。 */
 export function loadIdArtByRel(rel: string): Promise<SpriteFrame | null> {
@@ -38,12 +38,6 @@ export function loadIdArt(key: string): Promise<SpriteFrame | null> {
     }
     return loadIdArtByRel(rel);
 }
-
-/** 品质缎带（`quality` 1..7 ⇒ gray..caise）。 */
-export function loadTitleArt(titleStep: string): Promise<SpriteFrame | null> {
-    return loadIdArtByRel(titleArtPathOf(titleStep));
-}
-
 /** 品质框（`quality` 1..8 ⇒ `cu_quality_01`..`08`）。 */
 export function loadQualityFrameArt(suffix: string): Promise<SpriteFrame | null> {
     return loadIdArtByRel(qualityFrameArtPath(suffix));

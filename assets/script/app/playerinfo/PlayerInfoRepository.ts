@@ -16,10 +16,12 @@
  * ① 区服名：没有 `server` 表 ⇒ `serverName` 恒空串。
  * ② 头像解锁：没有背包 getter ⇒ `unlocked` 默认全 true，`ownedResIds` 留作注入点。
  */
+import { sys } from 'cc';
 import type { INetRequestStatus } from '../../core/types/NetResult';
 import { FW } from '../../framework/FW';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { RESOURCE_ICON_ART_ROOT } from '../ArtPaths';
+import { cardRepository } from '../card/CardRepository';
 import {
     RequestCodeExchange,
     RequestRoleChangeImg,
@@ -35,6 +37,7 @@ import {
     buildHeadIdList,
     isHeadUnlocked,
     resolveExpMax,
+    resolveSessionServerName,
 } from './PlayerInfoTable';
 
 import { EQUIP_TABLE, GAME_CONFIG_TABLE, HEAD_TABLE, ITEM_TABLE, LEVEL_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
@@ -212,7 +215,11 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
         // `id` / `img` / `headFrame` 是 `sint64`，走 `toIdString` / `toCount`。
         const level = Math.max(1, row.lv);
         const exp = Math.max(0, row.exp);
-        const expMax = await this.expMaxOf(level);
+        const [expMax, power] = await Promise.all([
+            this.expMaxOf(level),
+            this.readSelfPower(),
+        ]);
+        const serverId = row.selectServerId ?? 0;
 
         return {
             isSelf: true,
@@ -224,10 +231,9 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
             level,
             exp,
             expMax,
-            serverId: row.selectServerId ?? 0,
-            // 缺口 ①：没有 `server` 表 ⇒ 区服名恒空串。
-            serverName: '',
-            power: 0,
+            serverId,
+            serverName: this.readSessionServerName(),
+            power,
             battleLevel: 0,
             unionName: '',
             freeRenameCount: Math.max(0, row.freeRenameCount),
@@ -243,7 +249,7 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
             // 不是靠返回值。
             const status = await GameNet.sendRequest(() =>
                     new RequestRoleInfoView(
-                        { roleId: toCount(roleId), serverId } as any,
+                        { roleId: toCount(roleId), serverId },
                         caller,
                         (r: CmdRoleInfoViewRspMsg) => { rsp = r ?? null; },
                     ),
@@ -363,7 +369,7 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
     }
 
     async changeHead(resId: number, caller?: object): Promise<PlayerInfoRequestResult> {
-        return this.send(() => new RequestRoleChangeImg({ resId } as any, caller, () => undefined));
+        return this.send(() => new RequestRoleChangeImg({ resId }, caller, () => undefined));
     }
 
     async redeem(code: string, caller?: object): Promise<PlayerInfoRequestResult> {
@@ -422,6 +428,26 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
         return this.levelExp.get(level + 1) ?? 0;
     }
 
+    /** 读取登录会话缓存里的区服名（无缓存或解析失败返回空串）。 */
+    private readSessionServerName(): string {
+        try {
+            return resolveSessionServerName(sys.localStorage?.getItem('login_session'));
+        } catch {
+            return '';
+        }
+    }
+
+    /** 读取当前阵容战力（与主界面顶栏同源）；读取失败退回 0。 */
+    private async readSelfPower(): Promise<number> {
+        const cached = cardRepository.getCachedLineupPower();
+        if (cached !== null && cached > 0) return cached;
+        try {
+            return await cardRepository.loadLineupPower();
+        } catch {
+            return 0;
+        }
+    }
+
     /** 统一发包 + 三态收口。 */
     private async send(make: () => any): Promise<PlayerInfoRequestResult> {
         return GameNet.sendRequest(make, { timeoutMs: WRITE_TIMEOUT_MS, tag: 'PlayerInfo' });
@@ -430,8 +456,3 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
 
 /** 全局单例（页面默认用它；测试可注入替身）。 */
 export const playerInfoRepository: IPlayerInfoRepository = new PlayerInfoRepositoryImpl();
-
-/** 空快照的只读出口（页面在 `loadSelf()` 还没回来时先用它铺空态）。 */
-export function emptyPlayerInfoSnapshot(): IPlayerInfoSnapshot {
-    return { ...EMPTY_SNAPSHOT };
-}

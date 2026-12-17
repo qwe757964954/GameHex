@@ -46,9 +46,9 @@ test('模型：推土机 3px、两道门 15px —— 与需求给的数一字不
     assert.equal(territoryBuildingLift(69025), 15, '69025 放大门 `gate_enlarge`：与添加门同数');
 });
 
-test('模型：据点帐篷 69004 上移 15px ——「建筑图标上移15px，使整体对地块居中」', () => {
+test('模型：关卡警示牌 69004 上移 15px ——「建筑图标上移15px，使整体对地块居中」', () => {
     assert.equal(territoryBuildingLift(69004), 15,
-        '69004 `territory_outpost_v1`：站点格（关卡营地）的帐篷，底部沙地底座压低 ⇒ 抬 15px');
+        '69004 `territory_outpost_v1`：站点格（关卡营地）的警示牌，底部基座压低 ⇒ 抬 15px');
 });
 
 test('模型：没配的建筑恒 0 —— 别的装饰件 / 站点建筑一个都不许被顺带挪动', () => {

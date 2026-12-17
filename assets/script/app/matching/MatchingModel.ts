@@ -63,7 +63,7 @@ export class MatchingModel {
     snapshot(): IMatchingViewState {
         const withPvp = applyPvpInfoToPlayerView(this.base, this.pvp, this.lookup);
         const mine = applyUnitToPlayerView(withPvp, this.accepted?.mine ?? null, this.lookup);
-        const empty: MatchPlayerData = { name: '', avatarIcon: '', power: 0, rank: '', trophy: 0, artifactName: '', artifactIcon: '', stats: [], cards: [] };
+        const empty: MatchPlayerData = { name: '', avatarIcon: '', power: 0, rank: '', trophy: 0, artifactName: '', artifactIcon: '', cards: [] };
         return {
             phase: this.phase,
             mine,

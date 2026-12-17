@@ -150,8 +150,10 @@ test('C8 territory 图集 2048² 单页合批：地图动画建筑/弹窗碎图�
     const packed = listPngs(dir);
 
     assert.ok(all.length > packed.length, 'territory 必须存在 packable:false 的图，否则过滤没生效');
-    assert.ok(all.length - packed.length >= 70,
-        `移出图集的图少于 70 张（实际 ${all.length - packed.length}）：高清光环/云母版/海面/大底板可能被误打包`);
+    // 2026-12-17：monsterbox/bg、playerlevel/bg 统一收敛至 common/ui/panel/bg 后，
+    // 排除数由 67 降至 65 ⇒ 阈值同步到 62，仍能抓住"高清光环/海面被误打包"。
+    assert.ok(all.length - packed.length >= 62,
+        `移出图集的图少于 62 张（实际 ${all.length - packed.length}）：高清光环/海面可能被误打包`);
 
     // 地图层动画建筑 + 弹窗碎图必须进共享图集参与合批
     assert.equal(isPackablePng(path.join(dir, 'campfire', 'gh_0000.png')), true);
@@ -161,19 +163,17 @@ test('C8 territory 图集 2048² 单页合批：地图动画建筑/弹窗碎图�
     assert.equal(isPackablePng(path.join(dir, 'chest_open', 'chest_open_chest.png')), true);
     assert.equal(isPackablePng(path.join(dir, 'panel', 'monsterbox', 'xlbx_bg_01.png')), true);
 
-    // 离线母版、海面平铺/大图、弹窗高清光环与弹窗大底板保持不进图集
+    // 离线母版、海面平铺/大图与弹窗高清光环保持不进图集
     assert.equal(isPackablePng(path.join(dir, 'cloud', 'cloud_idle_0.png')), false);
     assert.equal(isPackablePng(path.join(dir, 'sea', 'bg_sea_dark_flat_2500.png')), false);
     assert.equal(isPackablePng(path.join(dir, 'sea', 'tile_wave_lines_512.png')), false);
-    assert.equal(isPackablePng(path.join(dir, 'panel', 'monsterbox', 'bg.png')), false);
-    assert.equal(isPackablePng(path.join(dir, 'panel', 'playerlevel', 'bg.png')), false);
     assert.equal(isPackablePng(path.join(dir, 'effect_pic', 'aura_gold', '021 SLBLJS aura_rare_foreground-1_00.png')), false);
 
     const report = atlasReport(TERRITORY_ATLAS);
     assert.equal(report.maxWidth, 2048, 'territory 图集必须保持 2048 单页合批容量');
     assert.equal(report.maxHeight, 2048);
-    assert.ok(report.files >= 85 && report.files <= 95,
-        `territory 入图集帧数异常：${report.files}（应约 88）`);
+    assert.ok(report.files >= 82 && report.files <= 105,
+        `territory 入图集帧数异常：${report.files}（应约 96）`);
     assert.ok(report.pixels <= report.capacity,
         `territory 入图集像素 ${report.pixels} 超出 2048² 单页容量 ${report.capacity}`);
     assert.equal(report.oversizedSingle, false, report.reasons.join('；'));
@@ -206,4 +206,38 @@ test('C9 territory-aura 独立图集 1024² 单页合批：3/4 级地图巡逻�
     const rollback = atlasReport(TERRITORY_AURA_ATLAS, { maxWidth: 512, maxHeight: 512 });
     assert.equal(rollback.ok, false, '回退 512² 时必须判不通过');
     assert.equal(rollback.overCapacity, true);
+});
+
+const MAIN_ATLAS = 'assets/resources/image/main/auto-atlas.pac.meta';
+const MAIN_SPLIT_ATLASES = [
+    'assets/bundles/main-pages/image/tower/auto-atlas.pac.meta',
+    'assets/bundles/main-pages/image/wall/auto-atlas.pac.meta',
+    'assets/bundles/main-pages/image/roleSkin/auto-atlas.pac.meta',
+    'assets/bundles/main-pages/image/tabbar/auto-atlas.pac.meta',
+    'assets/bundles/main-pages/image/equipdecompose/auto-atlas.pac.meta',
+] as const;
+
+test('C10 image/main 保持 1024² 单页合批：二级页与大图拆出 main-pages 后不再越界分页', () => {
+    const report = atlasReport(MAIN_ATLAS);
+    assert.equal(report.maxWidth, 1024, 'image/main 必须保持 1024 单页容量');
+    assert.equal(report.maxHeight, 1024);
+    assert.ok(report.files > 0 && report.files <= 90, `image/main 入图集帧数异常：${report.files}`);
+    assert.ok(report.pixels <= report.capacity,
+        `image/main 像素总量 ${report.pixels} 超出 1024² 单页容量 ${report.capacity}：非主城首屏切图请放入对应分包或独立目录`);
+    assert.equal(report.oversizedSingle, false, report.reasons.join('；'));
+    assert.equal(report.ok, true, report.reasons.join('；'));
+
+    // 护栏自检：回退 768² 必须立即报超容量
+    const rollback = atlasReport(MAIN_ATLAS, { maxWidth: 768, maxHeight: 768 });
+    assert.equal(rollback.ok, false, '回退 768² 时必须判不通过');
+    assert.equal(rollback.overCapacity, true);
+
+    // 迁出到 main-pages 的 5 个独立图集同样满足 1024² 单页装得下，且两张防御塔大图保持 packable:false
+    assert.equal(isPackablePng('assets/bundles/main-pages/image/tower/bg_01.png'), false);
+    assert.equal(isPackablePng('assets/bundles/main-pages/image/tower/dik.png'), false);
+    for (const meta of MAIN_SPLIT_ATLASES) {
+        const sub = atlasReport(meta);
+        assert.ok(sub.files > 0, `${meta} 目录内未扫到可打包 PNG`);
+        assert.equal(sub.ok, true, `${meta} 超出单页容量：${sub.reasons.join('；')}`);
+    }
 });

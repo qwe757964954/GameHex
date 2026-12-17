@@ -83,37 +83,35 @@ function childNames(L: Obj[], node: Obj): string[] {
 // 1. 货币条 ResBar
 // ============================================================
 
-test('ResBar.prefab：三格几何、layer 与 @property 绑定逐条对上老端 127/273/420', () => {
+test('ResBar.prefab：三格几何、layer、Button 与 @property 绑定统一采用 ArenaRoot 样式', () => {
     const L = prefabOf(PREFAB.resBar);
     const root = L.find((o) => o && o.__type__ === 'cc.Node' && o._parent === null)!;
 
-    // 整条 552×106（老端 `组件_资源栏` 的 `mid` group）
+    // 整条 456×52（三格 152×52 横排，spacingX=0）
     const rt = compOf(L, root, 'cc.UITransform');
-    assert.deepEqual(rt._contentSize, { __type__: 'cc.Size', width: 552, height: 106 });
+    assert.deepEqual(rt._contentSize, { __type__: 'cc.Size', width: 456, height: 52 });
 
-    // 三格 left = 127 / 273 / 420（相对整条左边 ⇒ 中心 = left + 66）
     const expect = [
-        { name: 'Res0', left: 127 },
-        { name: 'Res1', left: 273 },
-        { name: 'Res2', left: 420 },
+        { name: 'Res0', x: -152 },
+        { name: 'Res1', x: 0 },
+        { name: 'Res2', x: 152 },
     ];
     for (const e of expect) {
         const cell = byName(L, e.name);
         const t = compOf(L, cell, 'cc.UITransform');
-        assert.deepEqual(t._contentSize, { __type__: 'cc.Size', width: 132, height: 40 }, `${e.name} 尺寸`);
+        assert.deepEqual(t._contentSize, { __type__: 'cc.Size', width: 152, height: 52 }, `${e.name} 尺寸`);
         assert.equal(t._anchorPoint.x, 0.5);
         assert.equal(t._anchorPoint.y, 0.5);
-        // 中心相对整条中心 = left + 66 - 276
-        assert.equal(cell._lpos.x, e.left + 66 - 276, `${e.name} 水平位置`);
-        assert.equal(cell._lpos.y, 25, `${e.name} 垂直位置`);
-        // 每格内部：底图 / 图标 / 数值 / 加号
+        assert.equal(cell._lpos.x, e.x, `${e.name} 水平位置`);
+        assert.equal(cell._lpos.y, 0, `${e.name} 垂直位置`);
         assert.deepEqual(childNames(L, cell), ['Bg', 'Icon', 'Value', 'Plus']);
-        const icon = byName(L, 'Icon') === undefined ? undefined : undefined;
         const slot = compOf(L, cell, '429383dc/9E+YZ980tIjNI1');
         assert.ok(L[slot.icon.__id__].__type__ === 'cc.Sprite', `${e.name}.icon 必须是 cc.Sprite 组件`);
         assert.ok(L[slot.valueLabel.__id__].__type__ === 'cc.Label', `${e.name}.valueLabel 必须是 cc.Label 组件`);
         assert.equal(L[slot.plus.__id__]._name, 'Plus', `${e.name}.plus 指向 Plus 节点`);
-        assert.equal(icon, undefined); // 占位：保持上面的断言分组清晰
+        const btn = compOf(L, cell, 'cc.Button');
+        assert.equal(btn._transition, 0, `${e.name} 内置 Button transition 必须为 NONE`);
+        assert.equal(btn._target, null, `${e.name} 内置 Button target 必须为 null`);
     }
 
     // layer：UI prefab 必须全 UI_2D（铁律 5）
@@ -168,7 +166,7 @@ test('天赋页全屏展示天赋树，底部与卡牌详情共用导航图和�
             compOf(card, source, 'cc.UITransform')._contentSize, target);
     }
     const emblem = byName(page, 'LevelEmblem');
-    assert.equal(spriteUuid(page, emblem), metaUuid(assetPath('image/main/tabbar/tab_talent_on.png.meta')));
+    assert.equal(spriteUuid(page, emblem), metaUuid(assetPath('image/tabbar/tab_talent_on.png.meta')));
     assert.deepEqual(compOf(page, emblem, 'cc.UITransform')._contentSize, { __type__: 'cc.Size', width: 52, height: 52 });
     assert.equal(emblem._lpos.y, 17);
     assert.equal(compOf(page, byName(page, 'LevelTabLabel'), 'cc.Label')._string, '天赋');
@@ -546,19 +544,16 @@ test('buildResBarSlots：格数、图标、加号只由 keys 决定，与 CmdRol
 });
 
 test('ResBar：拿不到 CmdRole 时也必须按 resKeys 摆骨架（不能退回 prefab 的三格全亮 + 加号全在）', () => {
-    // 2026-09-29：预览页没登录 ⇒ CmdRole 0 行 ⇒ buildResBarView 返回 null。
-    // 原实现此时直接 return、整条不渲染 ⇒ 天赋页顶部凭空多一格带加号的空货币格，
-    // 而且一句错都不报（端到端探针才逮到）。
     const src = readFileSync('assets/script/app/common/ResBar.ts', 'utf8');
-    assert.match(src, /view\?\.slots\s*\?\?\s*buildResBarSlots\(keys[,)]/,
-        '无数据时必须用 buildResBarSlots(keys[, iconOf]) 兜底，而不是整条跳过渲染');
-    assert.doesNotMatch(src, /if\s*\(!view\)\s*\{\s*console\.warn[^}]*return;/s,
+    assert.match(src, /buildResBarSlots\(config\.keys,\s*iconOf\)/,
+        '无数据时必须用 buildResBarSlots(config.keys, iconOf) 兜底，而不是整条跳过渲染');
+    assert.doesNotMatch(src, /if\s*\(!role\)\s*\{\s*console\.warn[^}]*return;/s,
         '不许回到「无数据就 return」——那样格数/加号会退回 prefab 默认值');
 });
 
 test('ResBar：三格以上的槽位必须整格隐藏（resKeys 不足 3 个时）', () => {
     const src = readFileSync('assets/script/app/common/ResBar.ts', 'utf8');
-    assert.match(src, /slot\.render\(slots\[i\]\s*\?\?\s*null\)/,
+    assert.match(src, /this\.renderSlot\(this\.slot2,\s*slots\[2\]\s*\?\?\s*null/,
         '多出来的槽位要传 null ⇒ MainResBarSlot.render 会整格隐藏');
 });
 

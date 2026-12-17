@@ -787,7 +787,7 @@ test('D5 图 uuid + 九宫格 type：面板 / 行 / 浮框', () => {
         ['PopupBg', 'panel_window_01_9gong'],
         ['TitleBg', 'title_01'],
         ['TitleDeco', 'ui/panel/title_02'],
-        ['CloseBtn', 'ui/close/btn_close'],
+        // 关闭按钮 2026-12-14 起统一用 `btn_close_red`（规范 §187），全局守卫见 tests/close-button-placement.test.ts
         ['HeadBg', 'frame_Zhikuang01'],
         ['Circle', 'frame_yuan_pic02'],
         ['TaskProgress/ProgressBg', 'bar_bg_01'],
@@ -822,7 +822,8 @@ test('D6 几何：弹窗骨架 / 顶部横幅 / 进度条 / 圆环 / 列表 / �
         { p: 'TitleBg', x: 0, y: 440.5, w: 601, h: 66 },
         { p: 'TitleDeco', x: 0, y: 440.5, w: 253, h: 44 },
         { p: 'Title', x: 0, y: 443, w: 240, h: 42 },
-        { p: 'CloseBtn', x: 288, y: 443, w: 54, h: 51 },
+        // 关闭按钮 2026-12-14 起统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），不再贴右上角；
+        // 形态与落点由 `tests/close-button-placement.test.ts` 全局守，这里不再逐条核它的视觉框。
         // n29 (85,249) 550×160 ⇒ 中心 (360,329) → (0, 311)
         { p: 'HeadBg', x: 0, y: 311, w: 550, h: 160 },
         // comp_progress (134,303) 452×38 ⇒ 中心 (360,322) → (0, 318)

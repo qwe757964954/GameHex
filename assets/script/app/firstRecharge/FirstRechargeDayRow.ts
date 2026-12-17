@@ -29,7 +29,7 @@ export interface IFirstRechargeDayRowData {
  *     └─ `SlotBar`   一排奖励格（`FirstRechargeSlot`，76×76，间距 5）
  *
  *  **牌宽是运行时算的，不在 prefab 上写死** —— 一天有几条奖励是**数据**定的
- *  （`config/firstRechargeNew.json` 是 `[3,2,2]`：第 1 天 3 条 → 269 宽，第 2/3 天各 2 条 → 186 宽）。
+ *  （`assets/remoteRef/firstRechargeNew.json` 是 `[3,2,2]`：第 1 天 3 条 → 269 宽，第 2/3 天各 2 条 → 186 宽）。
  *  老客户端靠 FairyGUI 的 `autoItemSize` 干这事，Cocos 的 `cc.Layout` 只支持等宽格子，
  *  所以日牌宽度按 `SlotBar` 的 Layout 结果算（见 `applyLayout`），本类只负责把结果写到节点上。
  *

@@ -15,39 +15,33 @@ import type { ZCRuntimeRules } from '../model/ZCGameRuntimeConfig';
 import { HeadArt } from '../../HeadArt';
 import { RefConfigService } from '../../../platform/config/RefConfigService';
 import { errorText, formatScale, round2, toColor, ZCTestKapaiStage } from './ZCTestKapaiStage';
+import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 
 const { ccclass, property } = _decorator;
 
-/** 布局配置路径（`assets/resources/config/testkapai`）。*/
 const LAYOUT_PATH = 'config/testkapai';
 
-/** 技能行数 = 场景里预建的 3 行；切卡只改文案与可用性，不建节点。*/
 const SKILL_ROW_COUNT = 3;
 
-/** 数值格数 = 场景里预建的 8 格（2 列 × 4 行）。*/
 const STAT_CELL_COUNT = 8;
 
-/** 伤害飘字池：场景预建 3 个 Label，循环复用。*/
 const FLOAT_COUNT = 3;
 const FLOAT_SECONDS = 0.7;
 const ROUND_READY_TEXT = '等待释放';
 
-/** 模型 / 特效覆盖的步进与边界。*/
 const SCALE_STEP = 0.1;
 const SCALE_MIN = 0.5;
 const SCALE_MAX = 2.5;
 
-/** 技能行运行时状态：`readyAt <= elapsed` 表示就绪；`charge` 是强化技的普攻累计次数。*/
 interface ISkillRuntime {
     readyAt: number;
     charge: number;
-    /** 已切换成冷却底色（只在进入冷却的那一帧重绘，避免每帧重建 Graphics）。*/
+
     dimmed: boolean;
-    /** 上一次写入的倒计时文案（0.1s 精度不变就不重复赋值）。*/
+
     cdText: string;
 }
 
-/** 场景里一行技能按钮的子节点引用（节点由 MCP 建在 TestKapai.scene 上）。*/
 interface ISkillRowView {
     readonly node: Node;
     readonly button: Button;
@@ -59,7 +53,6 @@ interface ISkillRowView {
     readonly cd: Label;
 }
 
-/** 飘字运行时状态。*/
 interface IFloatRuntime {
     readonly label: Label;
     readonly opacity: UIOpacity;
@@ -67,22 +60,8 @@ interface IFloatRuntime {
     active: boolean;
 }
 
-/**
- * TestKapai 手动验证场景的视图。
- *
- * 版式全部由 `TestKapai.scene` 承载（节点经 Cocos MCP 创建），本类**不创建任何 UI 节点**；
- * 只填文案、画底色 / 格子 / 范围圈、加载模型与特效。
- *
- * 三个直接可调项（覆盖仅本次会话有效）：
- * - 视图倍率：1.0 = 战场 1:1，2.0 / 4.2 只看细节；
- * - 模型 / 特效：模拟 `pvpCard.prefabSize` 与 `zcEffectNodeScaleOf` 改表后的观感；
- * - 伤害：乘在技能 `damageRate` 上，用真实公式复算。
- */
 @ccclass('TestKapaiView')
 export class TestKapaiView extends Component {
-    /* ------------------------------------------------------------------ *
-     * 场景引用（Inspector 必填；缺失即 prefab / 场景结构被改坏）
-     * ------------------------------------------------------------------ */
 
     @property(Node) backdrop: Node = null!;
 
@@ -156,10 +135,6 @@ export class TestKapaiView extends Component {
     @property(Sprite) logBg: Sprite = null!;
     @property(Label) logText: Label = null!;
 
-    /* ------------------------------------------------------------------ *
-     * 运行时
-     * ------------------------------------------------------------------ */
-
     private config: ITestKapaiConfig = EMPTY_TEST_KAPAI_CONFIG;
     private rules: Readonly<ZCRuntimeRules> | null = null;
     private cards: readonly ITestKapaiCard[] = [];
@@ -189,7 +164,6 @@ export class TestKapaiView extends Component {
     }
 
     protected onDestroy(): void {
-        this.unscheduleAllCallbacks();
         this.stage?.dispose();
         this.stage = null;
         this.skillRows.length = 0;
@@ -205,10 +179,6 @@ export class TestKapaiView extends Component {
         this.updateFloats();
         this.updateAutoAttack();
     }
-
-    /* ------------------------------------------------------------------ *
-     * 启动
-     * ------------------------------------------------------------------ */
 
     private async bootstrap(): Promise<void> {
         let raw: unknown = null;
@@ -294,8 +264,9 @@ export class TestKapaiView extends Component {
     private collectIssues(issues: readonly ITestKapaiIssue[]): void {
         for (const issue of issues) {
             this.issues.push(issue);
-            if (issue.level === ZCTestKapaiIssueLevel.Error) console.error(formatZCTestKapaiIssue(issue));
-            else console.warn(formatZCTestKapaiIssue(issue));
+            if (issue.level === ZCTestKapaiIssueLevel.Error) {
+                if (ZCDC_LOG_WARNINGS) console.error(formatZCTestKapaiIssue(issue));
+            } else if (ZCDC_LOG_WARNINGS) console.warn(formatZCTestKapaiIssue(issue));
         }
     }
 
@@ -303,19 +274,12 @@ export class TestKapaiView extends Component {
         return this.issues.some((issue) => issue.level === ZCTestKapaiIssueLevel.Error && issue.scope.startsWith('配置'));
     }
 
-    /** 清屏色走 Camera；再加一块根尺寸的底块兜住不同 clearFlags 的相机。*/
     private applyCameraBackground(): void {
         const scene = this.node.scene;
         const camera = scene ? scene.getComponentInChildren(Camera) : null;
         if (camera) camera.clearColor = toColor(this.config.palette.background);
     }
 
-    /**
-     * 把场景里的固定子节点缓存成运行时引用。
-     *
-     * 技能行 / 数值格 / 飘字的子节点名是场景契约（MCP 建树时按它命名），
-     * 这里只取值不兜底：名字对不上就直接抛错，避免"看起来能跑、其实少了一列数"。
-     */
     private cacheSceneRefs(): void {
         for (let index = 0; index < this.skillRowNodes.length && index < SKILL_ROW_COUNT; index += 1) {
             const node = this.skillRowNodes[index];
@@ -379,10 +343,6 @@ export class TestKapaiView extends Component {
         this.damageRate = this.config.debug.damageRate;
     }
 
-    /* ------------------------------------------------------------------ *
-     * 事件绑定与底色
-     * ------------------------------------------------------------------ */
-
     private bindChrome(): void {
         this.bindClick(this.prevButton, () => this.selectCard(this.cardIndex - 1));
         this.bindClick(this.nextButton, () => this.selectCard(this.cardIndex + 1));
@@ -413,14 +373,13 @@ export class TestKapaiView extends Component {
     }
 
     private bindClick(node: Node, handler: () => void): void {
-        // Button 由场景预挂；运行时只绑事件，不补组件、不建节点。
+
         const button = node.getComponent(Button);
         if (!button) throw new Error(`按钮 ${node.name} 未挂 cc.Button`);
         button.transition = Button.Transition.NONE;
         node.on(Button.EventType.CLICK, handler, this);
     }
 
-    /** 底色 / 面板 / 按钮统一在这里画；节点与尺寸来自场景，颜色来自配置。*/
     private paintChrome(): void {
         const palette = this.config.palette;
         paintNode(this.backdrop, palette.background, 0);
@@ -447,7 +406,6 @@ export class TestKapaiView extends Component {
         this.paintOptionButton(this.damage2, 2, this.damageRate);
     }
 
-    /** 选项按钮：值缺失就隐藏；当前值高亮。*/
     private paintOptionButton(node: Node, value: number | undefined, current: number): void {
         if (value === undefined) {
             node.active = false;
@@ -457,10 +415,6 @@ export class TestKapaiView extends Component {
         const active = Math.abs(value - current) < 1e-6;
         paintNode(node, active ? this.config.palette.buttonActive : this.config.palette.button, 8);
     }
-
-    /* ------------------------------------------------------------------ *
-     * 卡牌渲染
-     * ------------------------------------------------------------------ */
 
     private selectCard(index: number): void {
         if (!this.cards.length) return;
@@ -574,10 +528,6 @@ export class TestKapaiView extends Component {
         }
     }
 
-    /* ------------------------------------------------------------------ *
-     * 技能释放
-     * ------------------------------------------------------------------ */
-
     private castRow(index: number): void {
         const card = this.currentCard();
         if (!card || !card.playable) return;
@@ -598,7 +548,6 @@ export class TestKapaiView extends Component {
         this.flashTitle();
     }
 
-    /** 普攻命中后累计强化技次数；到门槛直接打出（与真实节拍一致）。*/
     private feedEmpoweredCharge(): void {
         const card = this.currentCard();
         if (!card) return;
@@ -618,7 +567,6 @@ export class TestKapaiView extends Component {
         }
     }
 
-    /** 一次真实伤害：真实公式 + 靶子扣血 + 飘字 + 特效 + 明细。*/
     private resolveHit(skill: ITestKapaiSkill): void {
         const card = this.currentCard();
         if (!card || !card.definition || !this.rules) return;
@@ -660,10 +608,6 @@ export class TestKapaiView extends Component {
             this.config.stage.guideColor,
         );
     }
-
-    /* ------------------------------------------------------------------ *
-     * 调试控制
-     * ------------------------------------------------------------------ */
 
     private setViewScale(scale: number): void {
         if (scale === this.viewScale) return;
@@ -770,7 +714,7 @@ export class TestKapaiView extends Component {
     }
 
     private setButtonText(node: Node, text: string): void {
-        node.getChildByName('Text')!.getComponent(Label)!.string = text;
+        node.getChildByName('Text').getComponent(Label).string = text;
     }
 
     private refreshStatus(): void {
@@ -793,10 +737,6 @@ export class TestKapaiView extends Component {
         this.stageStatus.string = text;
         this.stageStatus.color = toColor(color);
     }
-
-    /* ------------------------------------------------------------------ *
-     * 冷却 / 飘字 / 自动攻击
-     * ------------------------------------------------------------------ */
 
     private updateCooldowns(): void {
         for (let index = 0; index < this.skillRuntime.length; index += 1) {
@@ -830,7 +770,7 @@ export class TestKapaiView extends Component {
         const runtime = this.skillRuntime[index];
         const total = this.currentCard()?.skills[index]?.cooldownSeconds ?? 0;
         const ratio = total > 0 ? Math.max(0, Math.min(1, remain / total)) : 0;
-        const size = row.node.getComponent(UITransform)!.contentSize;
+        const size = row.node.getComponent(UITransform).contentSize;
         const maskHeight = size.height * ratio;
 
         if (!runtime.dimmed) {
@@ -840,8 +780,8 @@ export class TestKapaiView extends Component {
         }
         row.maskNode.active = maskHeight > 0.01;
         if (row.maskNode.active) {
-            const maskTransform = row.maskNode.getComponent(UITransform)!;
-            maskTransform.setContentSize(size.width, maskHeight);
+            const maskTransform = row.maskNode.getComponent(UITransform);
+            if (maskTransform) maskTransform.setContentSize(size.width, maskHeight);
             row.maskNode.setPosition(0, size.height / 2, 0);
             const maskColor = toColor(this.config.palette.buttonDisabled);
             maskColor.a = 64;
@@ -891,10 +831,6 @@ export class TestKapaiView extends Component {
         this.castRow(0);
     }
 
-    /* ------------------------------------------------------------------ *
-     * 日志与诊断
-     * ------------------------------------------------------------------ */
-
     private pushLog(line: string): void {
         this.logLines.unshift(line);
         if (this.logLines.length > 6) this.logLines.length = 6;
@@ -924,10 +860,6 @@ export class TestKapaiView extends Component {
     }
 }
 
-/* ------------------------------------------------------------------ *
- * 场景节点工具
- * ------------------------------------------------------------------ */
-
 function requiredNode(parent: Node, name: string): Node {
     const node = parent.getChildByName(name);
     if (!node) throw new Error(`${parent.name} 缺少子节点 ${name}（TestKapai 场景结构被改动？）`);
@@ -946,7 +878,6 @@ function requiredSprite(parent: Node): Sprite {
     return sprite;
 }
 
-/** 矩形底色只改 Sprite 的颜色；尺寸与版式由场景节点决定，不再画矢量图形。*/
 function paintNode(node: Node, color: string, _radius = 0): void {
     const sprite = node.getComponent(Sprite);
     if (!sprite) throw new Error(`${node.name} 缺 Sprite（底色应由 white.png 承载）`);
@@ -962,7 +893,6 @@ function round1(value: number): string {
     return value.toFixed(1);
 }
 
-/** 模型路径只留最后一段，避免 `skel/豌豆射手/豌豆射手` 把头部行撑爆。*/
 function shortName(prefabPath: string): string {
     const parts = prefabPath.split('/').filter(Boolean);
     return parts.length ? parts[parts.length - 1] : '';

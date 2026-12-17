@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseRoutes, parseRows, matchRoute, routeSources, selectTests } from '../tools/verify/verify.mjs';
+import { parseRoutes, parseRows, matchRoute, routeSources, selectTests, findStaleRouteEntries } from '../tools/verify/verify.mjs';
 
 const ROOT = join(__dirname, '..');
 const TABLE = join(ROOT, 'docs', 'agent', '规范路由与最小验证.md');
@@ -50,9 +50,21 @@ test('解析走结构识别：表头措辞被改写后仍能解析出同样的�
     assert.deepEqual(after.map((r) => r.tests), before.map((r) => r.tests), '绑定用例不应随表头措辞变化');
 });
 
+test('规范表不存在零命中 glob 或缺失测试文件', () => {
+    assert.deepEqual(findStaleRouteEntries(), [], '路由表第一列路径/glob 必须命中现存文件，绑定的测试文件必须存在');
+});
+
 test('改动文件能被路由到用例：bigmap 源码 ⇒ bigmap 用例集', () => {
     const selection = selectTests(['assets/script/app/bigmap/view/BigMapPage.ts']);
     assert.equal(selection.routeOk, true);
     assert.ok(selection.tests.some((t) => t.startsWith('tests/bigmap')),
         `应路由到 bigmap 用例，实际：${selection.tests.slice(0, 5).join(', ')}`);
+});
+
+test('非规范文档不得污染路由真源（排除测试基线红清单、reports、design、history）', () => {
+    const srcs = routeSources();
+    assert.ok(!srcs.includes('docs/agent/测试基线红清单.md'), '测试基线红清单不得混入路由真源');
+    assert.ok(srcs.every((s) => !s.startsWith('docs/reports/')), '历史报告不得混入路由真源');
+    assert.ok(srcs.every((s) => !s.startsWith('docs/design/')), '设计方案不得混入路由真源');
+    assert.ok(srcs.every((s) => !s.startsWith('docs/history/')), '归档文档不得混入路由真源');
 });

@@ -128,20 +128,33 @@ export const CHEST_OPEN_REVEAL = {
     bg: 0.16,
     /** 宝箱 scale 弹入（backOut）。 */
     chest: 0.46,
-    /** 单张卡片从 0.72 弹到 1。 */
-    card: 0.26,
-    /** 相邻两张的启动间隔。 */
-    cardStagger: 0.075,
+    /** 单张卡「打印」到位的时长（0.2 → 1，末段回弹；对齐「获得奖励」的 5 帧 pop）。 */
+    card: 0.1,
+    /** 相邻两张的启动间隔（用户口径 0.08s，逐张打印而不是齐刷）。 */
+    cardStagger: 0.08,
     /** 第一张卡延迟（等宝箱先落位）。 */
     cardDelay: 0.1,
+    /** 卡后柔光从全亮淡到 0 的时长（与卡同时起，卡打完后还残留一小段）。 */
+    glow: 0.2,
+    /** 打印完成后，四颗闪点从卡心飞向卡框外的时长（对齐「获得奖励」的 t=5 帧起星点）。 */
+    spark: 0.22,
     /** 「跳过」淡入时长（设计稿静止态带跳过 ⇒ 淡入后常驻，不再消失）。 */
     skipFade: 0.16,
 } as const;
 
-/** 全部卡片入场完成的时间点。 */
+/** 单张卡从「起手」到「光点都收干净」的总时长（闪点在打印完成后才起）。 */
+const CHEST_OPEN_CARD_TOTAL = Math.max(
+    CHEST_OPEN_REVEAL.card + CHEST_OPEN_REVEAL.spark,
+    CHEST_OPEN_REVEAL.glow,
+);
+
+/** 全部卡片入场完成的时间点（毫秒取整：浮点尾差会让 `=== 0.66` 这类守卫变红）。 */
 export function chestOpenRevealSecondsOf(total: number): number {
     if (total <= 0) return CHEST_OPEN_REVEAL.cardDelay;
-    return CHEST_OPEN_REVEAL.cardDelay + (total - 1) * CHEST_OPEN_REVEAL.cardStagger + CHEST_OPEN_REVEAL.card;
+    const seconds = CHEST_OPEN_REVEAL.cardDelay
+        + (total - 1) * CHEST_OPEN_REVEAL.cardStagger
+        + CHEST_OPEN_CARD_TOTAL;
+    return Math.round(seconds * 1000) / 1000;
 }
 
 /** 整段入场结束的时间点（= 收起动画落到静止态、放开空白点击关闭）。 */
@@ -179,67 +192,79 @@ export function chestOpenSkipAlphaOf(elapsed: number): number {
 
 /** 一张卡在每个时刻的**视觉量**（视图只负责写 transform，不做任何算术）。 */
 export interface IChestOpenCardVisual {
-    /** 卡片整体缩放（0.72 → 1，回弹到约 1.09）。 */
+    /** 卡片整体缩放（0.2 → 1，回弹到约 1.08；「打印」感而不是慢慢长大）。 */
     readonly scale: number;
     /** 不透明度 0..255。 */
     readonly opacity: number;
     /** 相对最终位置的竖直偏移（正 = 更低，用于「从下往上落位」）。 */
     readonly rise: number;
-    /** 本卡自己的入场进度 `0..1`（闪点轨迹按它算，`done` 之后恒 1）。 */
+    /** 本卡打印进度 `0..1`（缩放 / 落位按它算，`done` 之后恒 1）。 */
     readonly progress: number;
-    /** 卡后柔光的亮度 `0..1`（落位那一瞬最亮，随后淡掉）。 */
+    /** 卡后柔光的亮度 `0..1`（生成那一瞬最亮，随后淡掉）。 */
     readonly flash: number;
     /** 柔光的扩散倍数（1 = prefab 给的原始尺寸）。 */
     readonly flashScale: number;
+    /** 四颗闪点的飞行进度 `0..1`（打印完成后才起，卡静止后它们再收尾）。 */
+    readonly spark: number;
     /** 是否已完成（= 可停更）。 */
     readonly done: boolean;
 }
 
-/** 卡片起始缩放 / 上升距离。 */
-const CHEST_OPEN_CARD_FROM_SCALE = 0.72;
-const CHEST_OPEN_CARD_RISE = 16;
+/** 卡片起始缩放 / 上升距离 / 淡入到位时长。 */
+const CHEST_OPEN_CARD_FROM_SCALE = 0.2;
+const CHEST_OPEN_CARD_RISE = 10;
+const CHEST_OPEN_CARD_FADE = 0.03;
 
-/** 柔光：起手 0.86 倍 → 收尾 1.32 倍；亮度在前 62% 就淡完（再拖就是「卡上一坨白」）。 */
-const CHEST_OPEN_FLASH_FROM_SCALE = 0.86;
-const CHEST_OPEN_FLASH_TO_SCALE = 1.32;
-const CHEST_OPEN_FLASH_FADE = 0.62;
+/** 柔光：起手 0.95 倍 → 收尾 1.25 倍，整段 glow 时长内淡到 0。 */
+const CHEST_OPEN_FLASH_FROM_SCALE = 0.95;
+const CHEST_OPEN_FLASH_TO_SCALE = 1.25;
 
-/** 卡后柔光的亮度与扩散（`progress` = 本卡进度）。 */
-export function chestOpenCardFlashOf(progress: number): { readonly flash: number; readonly flashScale: number } {
-    const p = chestOpenClamp01(progress);
-    if (p >= 1) return { flash: 0, flashScale: CHEST_OPEN_FLASH_TO_SCALE };
+/**
+ * 卡后柔光的亮度与扩散。
+ *
+ * @param localSeconds 本卡从起手算起的秒数（不是 0..1 的进度 —— 柔光活得比打印长）。
+ */
+export function chestOpenCardFlashOf(localSeconds: number): { readonly flash: number; readonly flashScale: number } {
+    const t = chestOpenClamp01(localSeconds / CHEST_OPEN_REVEAL.glow);
+    if (t >= 1) return { flash: 0, flashScale: CHEST_OPEN_FLASH_TO_SCALE };
     return {
-        flash: 1 - chestOpenClamp01(p / CHEST_OPEN_FLASH_FADE),
-        flashScale: CHEST_OPEN_FLASH_FROM_SCALE + (CHEST_OPEN_FLASH_TO_SCALE - CHEST_OPEN_FLASH_FROM_SCALE) * p,
+        flash: 1 - t,
+        flashScale: CHEST_OPEN_FLASH_FROM_SCALE + (CHEST_OPEN_FLASH_TO_SCALE - CHEST_OPEN_FLASH_FROM_SCALE) * t,
     };
 }
 
 export function chestOpenCardVisualOf(elapsed: number, index: number): IChestOpenCardVisual {
+    const start = CHEST_OPEN_REVEAL.cardDelay + index * CHEST_OPEN_REVEAL.cardStagger;
+    const localSeconds = elapsed - start;
     const progress = chestOpenCardProgressOf(elapsed, index);
-    const flash = chestOpenCardFlashOf(progress);
     // 两端直接返回常量：`easeOutBack` 在 t=0/1 会差 1e-16，落到节点上是亚像素抖动
-    if (progress <= 0) {
+    if (localSeconds <= 0) {
         return {
             scale: CHEST_OPEN_CARD_FROM_SCALE, opacity: 0, rise: CHEST_OPEN_CARD_RISE,
-            progress: 0, flash: flash.flash, flashScale: flash.flashScale, done: false,
+            progress: 0, flash: 1, flashScale: CHEST_OPEN_FLASH_FROM_SCALE, spark: 0, done: false,
         };
     }
+    const flash = chestOpenCardFlashOf(localSeconds);
+    // 闪点在卡「打印」完成之后才起（与奖励弹窗 t=5 帧起星点同节奏）。
+    const spark = chestOpenClamp01((localSeconds - CHEST_OPEN_REVEAL.card) / CHEST_OPEN_REVEAL.spark);
+    const done = localSeconds >= CHEST_OPEN_CARD_TOTAL;
     if (progress >= 1) {
         return {
             scale: 1, opacity: 255, rise: 0,
-            progress: 1, flash: 0, flashScale: CHEST_OPEN_FLASH_TO_SCALE, done: true,
+            progress: 1, flash: flash.flash, flashScale: flash.flashScale, spark, done,
         };
     }
     const eased = chestOpenEaseOutBack(progress);
     return {
         scale: CHEST_OPEN_CARD_FROM_SCALE + (1 - CHEST_OPEN_CARD_FROM_SCALE) * eased,
-        // 不透明度比缩放**更快到位**（不然小卡先是最透的，看起来像没弹出来）。
-        opacity: Math.round(255 * chestOpenClamp01(progress * 2.2)),
+        // 生成那一瞬就到位（30ms）：柔光要跟卡同时亮，而不是卡半透时先看到一团光。
+        opacity: Math.round(255 * chestOpenClamp01(localSeconds / CHEST_OPEN_CARD_FADE)),
         rise: (1 - easing.quadOut(progress)) * CHEST_OPEN_CARD_RISE,
         progress,
         flash: flash.flash,
         flashScale: flash.flashScale,
-        done: false,
+        spark,
+        done,
     };
 }
 

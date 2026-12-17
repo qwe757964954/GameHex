@@ -34,18 +34,18 @@ function assertMissing(page: PageView, keys: string[]): void {
     for (const key of keys) assert.equal(page.script[key], undefined, `页面脚本仍保留并行数组 ${key}`);
 }
 
-const WALL = 'assets/resources/ui/Wall/WallPage.prefab';
-const TOWER = 'assets/resources/ui/Tower/TowerPage.prefab';
-const TREASURE = 'assets/resources/ui/Treasure/TreasurePage.prefab';
+const WALL = 'assets/bundles/main-pages/ui/Wall/WallPage.prefab';
+const TOWER = 'assets/bundles/main-pages/ui/Tower/TowerPage.prefab';
+const TREASURE = 'assets/bundles/main-pages/ui/Treasure/TreasurePage.prefab';
 
-test('城墙页：材料/技能/皮肤/主操作收敛为行组件，页面不再持有并行数组', () => {
+test('城墙页：顶部材料栏复用共享 ResBar，技能/皮肤/主操作收敛为行组件，页面不再持有并行数组', () => {
     const page = loadPage(WALL, 'assets/script/app/wall/view/WallPage.ts', 'WallPage');
-    assert.equal(arrayLength(page, 'materialItems'), 3);
+    assert.ok(page.script.topResBarNode, '页面缺少顶部共享 ResBar 节点引用');
     assert.equal(arrayLength(page, 'skillRows'), 4);
     assert.equal(arrayLength(page, 'skinCards'), 3);
     assert.ok(page.script.primaryAction, '页面缺少主操作组件引用');
     assertMissing(page, [
-        'materials', 'materialIcons', 'materialCounts',
+        'materials', 'materialItems', 'materialIcons', 'materialCounts',
         'skillButtons', 'skillActionSprites', 'skillNames', 'skillDetails', 'skillActions', 'skillCostIcons', 'skillRowArt',
         'skinButtons', 'skinNames', 'skinStars', 'skinStatuses', 'skinImages', 'skinSelections',
         'upgrade', 'upgradeArt', 'upgradeText', 'upgradeCost', 'upgradeIcon',
@@ -82,11 +82,11 @@ test('藏品页：图鉴与详情拆为区块组件，页面只做编排', () =>
 
 test('新组件统一用 @property 引用、render 幂等渲染并经 EventMgr 发意图', () => {
     const components = [
-        'assets/script/app/wall/view/WallMaterialItem.ts',
         'assets/script/app/wall/view/WallSkillRow.ts',
         'assets/script/app/wall/view/WallSkinCard.ts',
         'assets/script/app/wall/view/WallPrimaryAction.ts',
         'assets/script/app/tower/TowerCard.ts',
+        'assets/script/app/tower/TowerFormationCard.ts',
         'assets/script/app/tower/TowerSlot.ts',
         'assets/script/app/tower/TowerActionBar.ts',
         'assets/script/app/treasure/TreasureCatalogView.ts',

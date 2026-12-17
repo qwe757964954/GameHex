@@ -24,7 +24,6 @@ const EXPECTED_WARMUP = [
     'ui/ZCGameHex',
     'ui/ZCGameUnit',
     'ui/ZCGameEffect',
-    'ui/ZCGameWall',
     'ui/ZCGameWallLayer',
     'ui/ZCGameFloatText',
     'ui/ZCGameCardReveal',
@@ -236,7 +235,7 @@ test('路径语义键的字面量保持改造前快照', () => {
     assert.deepEqual(ZC_EFFECT_PATHS, PATH_LITERALS);
 });
 
-test('预热路径保持集合与顺序（含击杀 / 神器横栏；第 47 批起 32 条）', () => {
+test('预热路径保持集合与顺序（含击杀 / 神器横栏；第 47 批起 31 条）', () => {
     assert.deepEqual(buildZCBattleWarmupPaths([], [], []), EXPECTED_WARMUP);
 });
 

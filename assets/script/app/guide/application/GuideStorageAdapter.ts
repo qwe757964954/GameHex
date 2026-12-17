@@ -24,6 +24,8 @@ export function readGuideSaveOwner(): IGuideSaveOwner | null {
 export interface IGuidePersistence {
     readonly store: GuideSaveStore;
     readonly outbox: GuideSyncOutbox;
+    /** 账号会话键（serverId:roleId），用于去重同一登录会话内的远端引导查询。 */
+    readonly ownerKey: string;
 }
 
 /** 建存档与待发队列。省略 owner 时按当前登录角色解析。 */
@@ -32,8 +34,12 @@ export function createGuidePersistence(owner: IGuideSaveOwner | null = readGuide
         getItem: (key) => sys.localStorage.getItem(key),
         setItem: (key, value) => sys.localStorage.setItem(key, value),
     };
+    const ownerKey = owner?.roleId?.trim() && owner?.serverId?.trim()
+        ? `${owner.serverId.trim()}:${owner.roleId.trim()}`
+        : '';
     return {
         store: new GuideSaveStore(owner, storage),
         outbox: new GuideSyncOutbox(owner, storage),
+        ownerKey,
     };
 }

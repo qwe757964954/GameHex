@@ -10,6 +10,7 @@ import {
     territoryPatrolAnchorByCell,
     territoryPatrolAnchorCell,
 } from '../assets/script/app/territory/model/TerritoryMonsterPatrol';
+import { hexGridDistance } from '../assets/script/core/hex/HexGridLayout';
 import {
     loadTerritoryMapViewClass,
     mapInputWithProjection,
@@ -67,15 +68,15 @@ test('chapter_01：5 片巡逻区只有配了 patrolId 的 5 格承载 UI', () =
     const sites = loadChapter('chapter_01').sites;
     const patrolSites = sites.filter(s => s.type === 'patrolChest');
     const anchors = patrolSites.filter(s => !!s.patrolId).map(s => s.cellId).sort((a, b) => a - b);
-    assert.deepEqual(anchors, [128, 164, 208, 331, 387], '五片各有一格配了野怪 id');
-    assert.equal(patrolSites.length, 31, '五片一共 31 个站点格');
+    assert.deepEqual(anchors, [130, 203, 267, 350, 366], '五片各有一格配了野怪 id');
+    assert.equal(patrolSites.length, 29, '五片一共 29 个站点格');
 
     const muted = territoryNodeMutedCells(sites);
     for (const cellId of anchors) {
         assert.equal(muted.has(cellId), false, `${cellId} 配了野怪 id ⇒ 解锁 / 激活 icon 留在它身上`);
     }
     const mutedPatrol = patrolSites.filter(s => muted.has(s.cellId)).map(s => s.cellId);
-    assert.equal(mutedPatrol.length, 26, '其余 26 格不显示任何 UI');
+    assert.equal(mutedPatrol.length, 24, '其余 24 格不显示任何 UI');
     for (const cellId of mutedPatrol) {
         const target = patrolSites.find(s => s.cellId === cellId);
         assert.ok(target && !target.patrolId, `${cellId} 不该是承载格`);
@@ -93,7 +94,92 @@ test('chapter_01：锚点与后端上报 territoryPatrolAnchorCell 完全同源'
             `${site.cellId}：视图收敛与后端上报不许各写一套「谁才是那格」`,
         );
     }
-    assert.equal(byCell.size, 31, '31 个站点格（footprint 与 cellId 相同）全部有映射');
+    assert.equal(byCell.size, 29, '29 个站点格（footprint 与 cellId 相同）全部有映射');
+});
+
+/**
+ * 2026-12-15 用户：「让宝箱在怪物宝箱关联的格子 id 大概中心的位置；所有章节，所有怪物宝箱。」
+ *
+ * 宝箱模型 / 价格 / 锁只长在带 `patrolId` 的锚点格上（见上面的收敛用例）。锚点若落在片区
+ * 角落，整只宝箱就贴着片区边缘 —— 进图时读成「这一片没东西」。判据与
+ * `tools/map-editor/center_patrol_chests.py --strict` 完全同源：
+ *
+ * 1. 先取到片区内其它所有格的**六边步数之和**最小；
+ * 2. 并列取离**视图像素重心**最近（`hexGridLogicalPoint`：列距 36 / 行距 42 / 列相位 10.5）；
+ * 3. 仍并列取 `cellId` 小的。
+ *
+ * 真表守卫：改地图把锚点挪回角落、或并列时没落到视觉中心，都会先红在这里。
+ * 例外：`chapter_01 / patrolChest_200`（1001 救援宝箱）按 2026-12-15 晚间用户裁决固定在 267
+ * （预告只展示 267 / 247、手指引导点 267），与 `center_patrol_chests.PINNED_ANCHORS` 同源。
+ */
+const PINNED_PATROL_ANCHORS: Record<string, { siteId: string; cell: number }> = {
+    chapter_01: { siteId: 'patrolChest_200', cell: 267 },
+};
+
+test('★所有章节：每片巡逻宝箱的锚点都在片区的视觉中心格', () => {
+    for (const chapter of [1, 2, 3, 4, 5, 6, 7]) {
+        const map = JSON.parse(readFileSync(
+            `assets/resources/config/territory-maps/chapter_0${chapter}.json`, 'utf8',
+        )) as { rows: number; columns: number; sites: ISite[] };
+        const groups = new Map<string, ISite[]>();
+        for (const site of map.sites) {
+            if (site.type !== 'patrolChest') continue;
+            const members = groups.get(site.id) ?? [];
+            members.push(site);
+            groups.set(site.id, members);
+        }
+        assert.ok(groups.size > 0, `chapter_0${chapter} 应配置巡逻宝箱`);
+        for (const [siteId, members] of groups) {
+            const anchors = members.filter(site => !!site.patrolId);
+            assert.equal(anchors.length, 1, `chapter_0${chapter} 的 ${siteId} 应只有 1 个 patrolId 锚点`);
+            const anchor = anchors[0];
+            assert.ok(String(anchor.buildingId ?? '').trim(), `${siteId} 的锚点必须配装饰宝箱 buildingId`);
+            const siblings = members.filter(site => site !== anchor && String(site.buildingId ?? '').trim());
+            assert.deepEqual(siblings, [], `${siteId} 只有锚点能配 buildingId，兄弟格配了会长一排宝箱`);
+
+            const cells = new Set<number>();
+            for (const site of members) {
+                for (const cell of site.footprint?.length ? site.footprint : [site.cellId]) cells.add(cell);
+            }
+            const sumOf = (cell: number): number => {
+                const point = { row: Math.floor(cell / map.columns), column: cell % map.columns };
+                let sum = 0;
+                for (const other of cells) {
+                    sum += hexGridDistance(point, {
+                        row: Math.floor(other / map.columns), column: other % map.columns,
+                    });
+                }
+                return sum;
+            };
+            const pointOf = (cell: number): { x: number; y: number } => {
+                const row = Math.floor(cell / map.columns);
+                const column = cell % map.columns;
+                return {
+                    x: (column - (map.columns - 1) / 2) * 36,
+                    y: ((map.rows - 1) / 2 - row) * 42 + (column % 2 === 0 ? -10.5 : 10.5),
+                };
+            };
+            const points = Array.from(cells, pointOf);
+            const centerX = points.reduce((sum, point) => sum + point.x, 0) / points.length;
+            const centerY = points.reduce((sum, point) => sum + point.y, 0) / points.length;
+            const visualOf = (cell: number): number => {
+                const point = pointOf(cell);
+                return Math.hypot(point.x - centerX, point.y - centerY);
+            };
+            const pinned = PINNED_PATROL_ANCHORS[`chapter_0${chapter}`];
+            if (pinned && pinned.siteId === siteId) {
+                assert.equal(anchor.cellId, pinned.cell,
+                    `chapter_0${chapter} 的 ${siteId} 是固定锚点，必须留在 ${pinned.cell}`);
+                continue;
+            }
+            const target = Array.from(cells).sort((a, b) =>
+                sumOf(a) - sumOf(b) || visualOf(a) - visualOf(b) || a - b)[0];
+            assert.equal(anchor.cellId, target,
+                `chapter_0${chapter} 的 ${siteId} 锚点在 ${anchor.cellId}，不是片区的视觉中心格 ${target}`
+                + `（步数和 ${sumOf(anchor.cellId)} vs ${sumOf(target)}，视觉距离 `
+                + `${visualOf(anchor.cellId).toFixed(1)} vs ${visualOf(target).toFixed(1)}）`);
+        }
+    }
 });
 
 test('carrier：巡逻格（含 footprint）全部指向锚点，战斗节点映射不受影响', () => {
@@ -113,9 +199,9 @@ test('carrier：巡逻格（含 footprint）全部指向锚点，战斗节点映
 
 test('锁：同片 6 格被前置卡住 ⇒ 只在野怪 id 那格留一把', () => {
     const sites = loadChapter('chapter_01').sites as never;
-    // patrolChest_158：331 是锚点，其余 5 格都没配 patrolId。
+    // patrolChest_158：350 是锚点（片区中心格），其余 5 格都没配 patrolId。
     const locked = [331, 330, 350, 370, 390, 391];
-    assert.deepEqual(Array.from(territoryNodeLockCells(sites, locked)), [331],
+    assert.deepEqual(Array.from(territoryNodeLockCells(sites, locked)), [350],
         '参考异步 PVP：一片只画一处 UI，空地不画锁');
 });
 

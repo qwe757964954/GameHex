@@ -77,10 +77,6 @@ export const BT_TEXTS = {
     /** 请求失败。 */
     failedTip: COMMON_TEXTS.requestFailed,
 } as const;
-
-/** 文案表的键类型。 */
-export type BattleTokenTextKey = keyof typeof BT_TEXTS;
-
 /**
  * 占位符替换（唯一入口）。
  *

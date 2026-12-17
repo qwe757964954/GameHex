@@ -331,6 +331,7 @@
     var preview = null;
     items.forEach(function (item) { if (!item.empty && item.weight > 0 && (!preview || item.weight > preview.weight)) preview = item; });
     if (!preview) return 'chest';
+    if (preview.resourceType === 11 && resourceImages[RESOURCE_ASSETS[preview.icon]]) return preview.icon;
     if (preview.resourceType === 11 && RESOURCE_ASSETS['monster_' + preview.resId]) return 'monster_' + preview.resId;
     if (preview.resourceType === 7 && RESOURCE_ASSETS['gate_' + preview.effect]) return 'gate_' + preview.effect;
     return preview.resourceType === 1 && RESOURCE_ASSETS[preview.icon]
@@ -1393,6 +1394,7 @@
     if (!text) {
       delete passthrough[key];
       syncZoomInputs();
+      if (key === 'zoomMin') drawBackground();
       markDirty();
       return;
     }
@@ -1415,6 +1417,7 @@
     }
     passthrough[key] = value;
     syncZoomInputs();
+    if (key === 'zoomMin') drawBackground();
     markDirty();
   }
 
@@ -2667,11 +2670,12 @@
   function backgroundBounds() {
     var mapWidth = (COLS - 1) * HEX_COL + 2 * HEX_R;
     var mapHeight = (ROWS - 1) * HEX_ROW + 2 * HEX_HALF_H + 2 * HEX_PHASE;
-    var overview = Math.max(0.001, Math.min(1,
+    // 与 HUD 一致，神器和手动缩放在小地图上可以比开局全景更远。
+    var coverScale = Math.max(0.001, Math.min(1, zoomField('zoomMin', ZOOM_MIN_DEFAULT),
       (BACKGROUND_VIEW_WIDTH - 2 * BACKGROUND_OVERVIEW_PADDING) / mapWidth,
       (BACKGROUND_VIEW_HEIGHT - 2 * BACKGROUND_OVERVIEW_PADDING) / mapHeight));
-    var requiredWidth = Math.max(BACKGROUND_VIEW_WIDTH / overview, mapWidth + 2 * BACKGROUND_EDGE_X / overview);
-    var requiredHeight = Math.max(BACKGROUND_VIEW_HEIGHT / overview, mapHeight + 2 * BACKGROUND_EDGE_Y / overview);
+    var requiredWidth = Math.max(BACKGROUND_VIEW_WIDTH / coverScale, mapWidth + 2 * BACKGROUND_EDGE_X / coverScale);
+    var requiredHeight = Math.max(BACKGROUND_VIEW_HEIGHT / coverScale, mapHeight + 2 * BACKGROUND_EDGE_Y / coverScale);
     var size = backgroundSourceSize();
     var scale = Math.max(requiredWidth / size.width, requiredHeight / size.height);
     return { width: size.width * scale, height: size.height * scale };
@@ -3751,7 +3755,7 @@
   /**
    * 顶部「预设」下拉：选中即加载。
    *
-   * 高级设置里的卡片**继续保留**（删除 / 覆盖 / 另存为都在那），这里只解决「每次都要切到
+   * 高级设置里的卡片保留预设管理操作，这里只解决「每次都要切到
    * 高级设置才能换个图看」的问题。一个预设都没有时整个下拉隐藏，不占 header 位置。
    */
   function renderPresetPicker() {
@@ -3768,7 +3772,8 @@
   }
   function updateSaveButton() {
     var id = $('mapId').value.trim();
-    $('btnSavePreset').textContent = library[id] ? '覆盖预设「' + (library[id].name || id) + '」' : '保存当前为预设';
+    $('btnSavePreset').textContent = library[id] ? '覆盖预设' : '保存预设';
+    $('btnSavePreset').title = library[id] ? '覆盖预设「' + (library[id].name || id) + '」' : '保存当前为预设';
   }
   async function savePreset() {
     var data = buildJSON();

@@ -309,17 +309,18 @@ test('★★★「通过的动画只有首次通关播放」，切回已通过�
     const setBody = set.slice(0, set.indexOf('\n    }\n'));
     assert.match(setBody, /territoryCloudClearAction\(/);
     assert.match(setBody, /if \(action === TerritoryCloudClearAction\.Animate\) this\.startDismiss\(\);/);
-    assert.match(setBody, /else if \(action === TerritoryCloudClearAction\.Instant\) this\.dismissFillNow\(\);/);
+    assert.match(setBody, /else if \(action === TerritoryCloudClearAction\.Instant\) this\.dismissNow\(\);/);
     assert.ok(!/clearedChapterId|clearedSeen/.test(cloud),
         '基线的活归模型（`chapterClearPending`），视图别再自己记"上一拍通没通"');
 
-    // 瞬收只写**终态**：不拉镜头、不编波次，且必须把铺满层关掉。
-    const now = cloud.slice(cloud.indexOf('    private dismissFillNow(): void {'));
+    // 瞬收只写**终态**：不拉镜头、不编波次，且必须把云海关掉（Shader 侧进度写满 1）。
+    const now = cloud.slice(cloud.indexOf('    private dismissNow(): void {'));
     const nowBody = now.slice(0, now.indexOf('\n    }\n'));
     assert.match(nowBody, /this\.dollyElapsed = -1;/);
     assert.match(nowBody, /this\.fillFadeElapsed = -1;/);
     assert.match(nowBody, /this\.fillDismissed = true;/);
-    assert.match(nowBody, /this\.applyFillActive\(\);/);
+    assert.match(nowBody, /this\.writeMapParams\(1, 1\);/, '散雾进度要写满，否则下一帧雾又回来');
+    assert.match(nowBody, /this\.setCloudVisible\(false\);/);
 
     // 瞬收之后 `dismissing` 必须是 false —— 否则页面会一直"等云散完"、永远不换图。
     const dismissing = cloud.slice(cloud.indexOf('    get dismissing(): boolean {'));

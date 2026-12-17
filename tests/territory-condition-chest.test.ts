@@ -10,6 +10,7 @@ import {
     TERRITORY_CONDITION_FACE_MIN_MARGIN,
     territoryConditionBlockLayout,
 } from '../assets/script/app/territory/model/TerritoryConditionBadge';
+import { isTerritoryModelBuildingId, isTerritoryModelRewardId } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import {
     FakeColor,
     loadTerritoryStationModule,
@@ -321,6 +322,92 @@ test('★★★固定宝箱格可激活才传宝箱图标；关卡格同分支�
     assert.equal(noChestArt.isCondition, true, '缺图只影响那颗图标，价格行照旧');
 });
 
+/**
+ * 装饰模型格（2026-12-14 第 198 批，用户原话）：
+ * > 「放置了角色模型的地块（3001 和 3002）不显示宝箱 icon，统一处理 —— 以后建筑 id 填写
+ * >  3 开头（特殊处理一下）这一类的装饰，要展示模型的，就不显示宝箱 icon 了。」
+ *
+ * ⇒ 两个来源都算「这一格站模型」：① `buildingId` 以 `3` 开头的新号段；
+ * ② 预告表给这格配了卡牌形象（332 / 249 现在 `buildingId` 还是空串）。
+ * 命中就**只**摘那颗 `icon_baoxiang`：价格行、条件模式、地皮色照旧 —— 它仍是要花银币的宝箱据点。
+ */
+test('★★★装饰模型格（建筑 id 3 开头 / 站卡牌）不长宝箱小图标', () => {
+    // 号段：3 开头（含策划以后新加的 3003 / 3010）；现有 690xx 段与空值一律不算。
+    assert.equal(isTerritoryModelBuildingId('3001'), true);
+    assert.equal(isTerritoryModelBuildingId(' 3002 '), true);
+    assert.equal(isTerritoryModelBuildingId('3010'), true);
+    assert.equal(isTerritoryModelBuildingId('69004'), false, '690xx 是**贴图**建筑，照旧长宝箱图标');
+    assert.equal(isTerritoryModelBuildingId(''), false);
+    assert.equal(isTerritoryModelBuildingId(undefined), false);
+    assert.equal(isTerritoryModelBuildingId(3001 as unknown as string), false, '只认字符串（地图 JSON 的形态）');
+
+    // rewardId 号段（2026-12-15 第 232 批）：固定资源点奖励组 3001 / 3002 等 3 开头。
+    assert.equal(isTerritoryModelRewardId(3001), true);
+    assert.equal(isTerritoryModelRewardId(3002), true);
+    assert.equal(isTerritoryModelRewardId(3999), true);
+    assert.equal(isTerritoryModelRewardId(1011), false);
+    assert.equal(isTerritoryModelRewardId(1023), false, '银币宝箱不是模型宝箱');
+    assert.equal(isTerritoryModelRewardId(10016), false, '12 开头也不会误判');
+    assert.equal(isTerritoryModelRewardId(undefined), false);
+    assert.equal(isTerritoryModelRewardId(null), false);
+    assert.equal(isTerritoryModelRewardId(Number.NaN), false);
+    assert.equal(isTerritoryModelRewardId('3001' as unknown as number), false, '只认数值');
+
+    const MapView = loadTerritoryMapViewClass() as new () => {
+        stationRenderOf: (site: unknown, input: IRenderInput) => Record<string, unknown>;
+    };
+    const mapView = new MapView();
+    const art = { randomSilverIcon: 'silver-icon', chestIcon: 'chest-icon', fixedResource: 'fixed-chest' };
+    const input: IRenderInput = {
+        stageByCell: new Map(),
+        siteOpenableCells: [],
+        pendingFixedResourceCells: [],
+        art,
+        progress: { isCellUnlocked: () => false, isOwned: () => false },
+    };
+    const closed = { unlock: { silverCost: 10, staminaCost: 1 } };
+
+    // ① 建筑 id 填 3 开头 ⇒ 有图也不长宝箱小图标，其余一个都不动。
+    const model = stationRenderWithProjection(mapView)(
+        { id: 'fixedResource_332', type: 'fixedResource', cellId: 332, buildingId: '3001', ...closed }, input);
+    assert.equal(model.conditionChestIcon, null, '建筑 id 3 开头 ⇒ 只展示模型，不压宝箱图标');
+    assert.equal(model.isCondition, true, '条件模式照旧（价格行 + 气泡都在）');
+    assert.equal(model.caption, '10', '银币数字照旧 —— 摘掉的只是宝箱那颗图标');
+
+    // ② 332 / 249 这类「模型来自预告卡牌」的格：buildingId 还是空串，靠 bonusCards 兜住。
+    const card = stationRenderWithProjection(mapView)(
+        { id: 'fixedResource_249', type: 'fixedResource', cellId: 249, ...closed },
+        { ...input, bonusCards: [{ cellId: 249, cardId: 68011 }] });
+    assert.equal(card.conditionChestIcon, null, '这格站着水手菇 ⇒ 同样不压宝箱图标');
+    assert.equal(card.icon, null, '未解锁站模型格不展示宝箱大图（只展示模型，§222）');
+    assert.equal(card.caption, '10');
+
+    // ③ 同一张图里的**别的**宝箱格不受牵连（判据只看自己这一格）。
+    const plain = stationRenderWithProjection(mapView)(
+        { id: 'fixedResource_305', type: 'fixedResource', cellId: 305, ...closed },
+        { ...input, bonusCards: [{ cellId: 249, cardId: 68014 }] });
+    assert.equal(plain.conditionChestIcon, 'chest-icon', '没站模型、id 也不是 3 开头 ⇒ 宝箱图标照旧');
+
+    // ④ rewardId 3 开头（第 232 批）：没有预告卡牌 / 没有建筑 id，也按模型格处理 —— 不长小图标、不画宝箱。
+    const rewardModel = stationRenderWithProjection(mapView)(
+        { id: 'fixedResource_332', type: 'fixedResource', cellId: 332, rewardId: 3001, ...closed }, input);
+    assert.equal(rewardModel.conditionChestIcon, null, 'rewardId 3 开头 ⇒ 不压宝箱小图标（避免与模型重叠）');
+    assert.equal(rewardModel.icon, null, '未解锁 rewardId 3 开头不展示宝箱大图（只展示模型）');
+    assert.equal(rewardModel.caption, '10', '价格行照旧');
+
+    // ⑤ 解锁态（已解锁未领取）同样不画宝箱大图；普通宝箱照常画。
+    const openedInput: IRenderInput = {
+        ...input,
+        progress: { isCellUnlocked: () => true, isOwned: () => false },
+    };
+    const openedModel = stationRenderWithProjection(mapView)(
+        { id: 'fixedResource_332', type: 'fixedResource', cellId: 332, rewardId: 3001, ...closed }, openedInput);
+    assert.equal(openedModel.icon, null, '解锁态 rewardId 3 开头不展示宝箱（模型与宝箱不重叠）');
+    const openedPlain = stationRenderWithProjection(mapView)(
+        { id: 'fixedResource_305', type: 'fixedResource', cellId: 305, rewardId: 1011, ...closed }, openedInput);
+    assert.equal(openedPlain.icon, 'fixed-chest', '普通固定宝箱解锁态照旧展示宝箱大图');
+});
+
 // ============================================================
 // 五、结构守卫：接线别被"顺手改回去"
 // ============================================================
@@ -350,8 +437,13 @@ test('★★★数据：只有普通宝箱（fixedResource）分支传 condition
     const presentation = readFileSync('assets/script/app/territory/view/TerritoryStationPresentation.ts', 'utf8');
     const assigned = presentation.match(/conditionChestIcon:/g) ?? [];
     assert.equal(assigned.length, 1, `conditionChestIcon 只该赋值一次，实际 ${assigned.length} 处`);
-    assert.match(presentation, /site\.type === TERRITORY_SITE_TYPE\.FixedResource\s*\r?\n\s*\?\s*input\.art\.chestIcon/,
-        '只有普通宝箱长这颗图标：野怪宝箱（patrolChest）按 2026-11-18 需求不展示任何宝箱外观');
+    assert.match(presentation, /site\.type === TERRITORY_SITE_TYPE\.FixedResource\s*\r?\n\s*&&\s*!modelCell\s*\r?\n\s*\?\s*input\.art\.chestIcon/,
+        '只有普通宝箱且不是装饰模型格才长这颗图标（野怪宝箱按 2026-11-18 需求不展示任何宝箱外观）');
+    // 「站模型」判据只能有一个入口：3 开头号段 + 预告卡牌，两处必须同一函数。
+    const hosts = presentation.match(/function hostsStationModel\(/g) ?? [];
+    assert.equal(hosts.length, 1, 'hostsStationModel 只该有一份实现');
+    assert.match(presentation, /territoryCellHostsModel\(site\.buildingId, input\.bonusCards, site\.cellId, site\.rewardId\)/,
+        '号段 + rewardId + 卡牌三条口径必须走 model 的唯一谓词，别在视图里再写一次 startsWith / 循环');
     // 渲染契约只有一处声明（`TerritoryStationView` 的入参接口）。
     const declared = STATION_SRC.match(/readonly conditionChestIcon\?: SpriteFrame \| null;/g) ?? [];
     assert.equal(declared.length, 1);

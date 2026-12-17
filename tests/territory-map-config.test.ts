@@ -10,7 +10,7 @@ const chapterTwo = JSON.parse(readFileSync(assetUrl('config/territory-maps/chapt
 test('client territory config loads static chapter data', () => {
     const config = configureTerritoryMap(sample);
     assert.equal(config.mapKind, 'territoryChapter');
-    assert.equal(config.sites.length, 176);
+    assert.equal(config.sites.length, 172);
     assert.equal(config.startCellId, 367);
     assert.equal(config.sites[0].type, 'fixedResource');
     assert.ok(territoryNeighbors(config.startCellId, config).length > 0);
@@ -75,13 +75,42 @@ test('chapter two keeps the current editor site format in sync with the publishe
 });
 
 test('published later chapters stay byte-identical to their editor presets', () => {
-    for (const chapterId of [3, 4] as const) {
+    for (const chapterId of [3, 4, 5, 6, 7] as const) {
         const file = `chapter_${String(chapterId).padStart(2, '0')}.json`;
         const published = JSON.parse(readFileSync(new URL(`../assets/resources/config/territory-maps/${file}`, import.meta.url), 'utf8'));
         const preset = JSON.parse(readFileSync(new URL(`../tools/map-editor/presets/territory/${file}`, import.meta.url), 'utf8'));
         assert.equal(published.chapterId, chapterId);
         assert.ok(String(published.name).length > 0, `${file} 没名字`);
         assert.deepEqual(published, preset, `${file} 的编辑器预设与发布版不一致`);
+    }
+});
+
+test('七章地图的关卡类格子战斗 id 按章承接 levelInfo（10021 起第 3 章，异步据点同步顺延）', () => {
+    const payload = JSON.parse(readFileSync(new URL('../assets/remoteRef/levelInfo.json', import.meta.url), 'utf8'));
+    const levelChapter = new Map<number, number>(payload.v.map(
+        (values: unknown[]) => [Number(values[payload.k.indexOf('levelId')]), Number(values[payload.k.indexOf('levelChapter')])],
+    ));
+    for (let chapter = 1; chapter <= 7; chapter += 1) {
+        const file = `chapter_${String(chapter).padStart(2, '0')}.json`;
+        const preset = JSON.parse(readFileSync(new URL(`../tools/map-editor/presets/territory/${file}`, import.meta.url), 'utf8'));
+        const sites = preset.sites as Array<{ type: string; configId: string }>;
+        // 同一关会按格拆成多条 site（第一章旧结构），这里只比唯一 id 集合
+        const idsOf = (...types: string[]) => [...new Set(sites
+            .filter((site) => types.includes(site.type))
+            .map((site) => Number(site.configId)))].sort((a, b) => a - b);
+        const levelIds = idsOf('stage', 'boss');
+        const levelBase = 10001 + (chapter - 1) * 10;
+        assert.deepEqual(levelIds, Array.from({ length: 10 }, (_, i) => levelBase + i), `${file} 主线关卡 id 不是 ${levelBase} 起`);
+        const asyncBase = chapter === 1 ? 20001 : 20005 + (chapter - 2) * 3;
+        const asyncIds = idsOf('asyncPvp');
+        assert.deepEqual(
+            asyncIds,
+            Array.from({ length: 4 }, (_, i) => asyncBase + i).slice(0, asyncIds.length),
+            `${file} 异步据点 id 不是 ${asyncBase} 起`,
+        );
+        for (const id of [...levelIds, ...asyncIds]) {
+            assert.equal(levelChapter.get(id), chapter, `${file} 的 ${id} 不属于 levelChapter=${chapter}`);
+        }
     }
 });
 

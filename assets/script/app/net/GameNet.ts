@@ -70,8 +70,8 @@ export class GameNet extends ScriptObject {
      * 建连超时（毫秒）。
      *
      * 源工程靠 `ConnectingNetState` 里的 `ToolSet.addDelay(15000)` 兜超时，而 ToolSet 的定时器
-     * 挂在 `UpdateBeat` 上 —— Demo3.8 的 `window.frameworkUpdate`（framework/moduleMainframework.ts
-     * 里定义的那个）**没有任何地方调用**，UpdateBeat 不会走，框架层的 Timer 全是死的。
+     * 挂在 `UpdateBeat` 上 —— Demo3.8 未接入框架的 `window.frameworkUpdate`，
+     * 没有任何地方调用，UpdateBeat 不会走，框架层的 Timer 全是死的。
      * 所以这里不依赖框架定时器，自己用 setTimeout 兜一个，避免连接卡住时整个登录流程挂死。
      */
     private static readonly CONNECT_TIMEOUT_MS: number = 15000;

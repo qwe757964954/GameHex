@@ -30,7 +30,7 @@ import { NetRequestStatus } from '../net/RequestGuard';
 const { ccclass, property } = _decorator;
 
 /**
- * 「礼包」弹窗，对应 `assets/resources/ui/Gift/Gift.prefab`。
+ * 「礼包」弹窗，对应 `assets/bundles/main-pages/ui/Gift/Gift.prefab`。
  *
  * 页面容器 `PageRoot` 下包含超值礼包、累计充值和每日充值三页，底部页签切换。
  * 静态布局全部在 prefab 上；本类只负责取数、加载随数据变化的图片、组装视图模型，

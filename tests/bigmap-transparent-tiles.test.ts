@@ -62,8 +62,6 @@ function fixture(ground: unknown = { name: 'opaque-ground' }) {
     const theme = load('assets/script/app/bigmap/view/BigMapTheme.ts', { cc, '../model/BigMapTypes': bigMapTypes });
     const { BigMapWorldView } = load('assets/script/app/bigmap/view/BigMapWorldView.ts', {
         cc, '../../../framework/event/EventMgr': { EventMgr }, '../application/BigMapEvents': mvcEvents, '../model/BigMapWorld': {}, '../model/BigMapTerritoryColor': territoryColor, '../model/BigMapTypes': bigMapTypes,
-        // 名单角色标记要读血量文案（`BIGMAP_CAMP_ROLE_TEXT.hp`）；真模块依赖链在最小 cc 桩下不可用，给等价桩。
-        '../model/BigMapCampRoleInfo': { BIGMAP_CAMP_ROLE_TEXT: { hp: (value: number) => `HP ${value}` } },
         './BigMapWorldLayout': geometry, './BigMapTheme': theme, './BigMapWorldMarker': {},
         './BigMapWorldTemplates': {}, './BigMapBackgroundLayout': {},
     });
@@ -179,7 +177,13 @@ test('136条驻守信息各自落在自己的 pos 格，不生成玩家基地，
         && marker.appearance.width === geometry.BIGMAP_MARKER_BASE_WIDTH));
     assert.equal(roles[0].appearance.level, '8');
     assert.equal(roles[0].appearance.name, '驻守者');
-    assert.equal(roles[0].view.status, 'HP 100');
+    assert.equal(roles[0].icon.grayscale, false);
+    const firstRole = city.campRoles.find(role => role.pos === roles[0].hexId);
+    firstRole.defenseHp = 0;
+    firstRole.roleName = '新名字';
+    view.refresh();
+    assert.equal(roles[0].icon.grayscale, true);
+    assert.equal(roles[0].appearance.name, '新名字');
     const rolePortrait = { name: 'role-portrait' };
     view.setRolePortrait('1003', rolePortrait);
     assert.equal(roles[0].view.portrait, rolePortrait);

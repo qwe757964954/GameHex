@@ -1,3 +1,6 @@
+import * as bundleCatalog from '../assets/script/core/asset/BundleCatalog';
+import * as resourcePlan from '../assets/script/app/zcds/model/ZCGameResourcePlan';
+import * as zcMapConfig from '../assets/script/app/zcds/model/ZCMapConfig';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
@@ -345,6 +348,9 @@ test('loader 真把 BOSS 波那只怪物预载进来（与巡逻怪同一个 pre
             monsterPrefabSizes: Map<number, number>;
         } }>;
     } }>('assets/script/app/territory/application/TerritoryChapterLoader.ts', { modules: {
+        '/BundleCatalog': bundleCatalog,
+        '/ZCGameResourcePlan': resourcePlan,
+        '/ZCMapConfig': zcMapConfig,
         cc: { Prefab: class {}, EffectAsset: class {}, Material: class { initialize() {} } },
         '/TerritoryPageAssets': {
             // 本章只留一格普通站点：BOSS 的 prefab 必须靠 `campaign.stages` 那条路进来。

@@ -189,9 +189,14 @@ export class MainPage extends Component {
     territoryMap: MainTerritoryMap | null = null;
     private territoryPresented = false;
     private hudIntroInitialized = false;
-    private readonly treasureRepository = new NewTreasureRepository((goods) => {
+    private treasureRepository: NewTreasureRepository = new NewTreasureRepository((goods) => {
         EventMgr.instance.emit(CHEST_EVENTS.REWARDS, { goods });
     });
+    /** `true` = 本页自建（测试 / 独立预览），销毁时 dispose；`false` = 组合层注入的会话共享仓储，仅解绑回调。 */
+    private ownsTreasureRepository = true;
+    private readonly onTreasureSlotsChanged = (slots: readonly IChestSlotData[]): void => {
+        this.renderTreasureDisplay(slots);
+    };
     /** 运行时当前章节（来自 `TerritoryViewEvent.Render` 的 `state.chapterId`），弹窗标「当前章」用。 */
     private currentChapterId = 0;
     /** 章节弹窗行数据在途标记：挡连点，避免同一次点击并发拉两次地图。 */
@@ -281,13 +286,33 @@ export class MainPage extends Component {
     /** 图标按路径缓存（同一批奖励反复加载同一张图不值得）。 */
     private readonly chestIconCache = new Map<string, SpriteFrame>();
     private presentationResources: IControllerResources = null!;
-    initialize(resources: IControllerResources): void { this.presentationResources = resources; }
+    initialize(resources: IControllerResources, sharedTreasureRepository?: NewTreasureRepository): void {
+        this.presentationResources = resources;
+        if (sharedTreasureRepository && sharedTreasureRepository !== this.treasureRepository) {
+            if (this.ownsTreasureRepository) this.treasureRepository.dispose();
+            this.treasureRepository = sharedTreasureRepository;
+            this.ownsTreasureRepository = false;
+        }
+    }
     setDropFxHost(host: Node | null): void { this.dropFxHost = host; }
+
+    /** 切去其他主城页签时收起宝箱栏与详情弹窗，领地页保活挂起。 */
+    suspendForTabSwitch(): void {
+        if (this.chestBar?.opened) this.setChestPanelOpen(false);
+        if (this.detailSlot > 0) PopupManager.inst.get(ChestDetailPanel)?.close();
+    }
+
+    /** 从其他主城页签切回领地页：仅用内存快照同步刷新显示与开放闸门，不重发列表请求。 */
+    resumeFromTabSwitch(): void {
+        this.refreshTreasureDisplay();
+        this.refreshOpenGates();
+    }
 
     /** 领地视口 / 过场需要的 HUD 引用（全部来自 prefab 预绑定）。 */
     get territoryHudRefs(): Pick<ITerritoryHostHudRefs,
         'topHudTransform' | 'bottomInsetTransforms' | 'introTargets'> {
-        const taskTransform = this.mainTaskEntryView?.viewTransform ?? null;
+        const taskTransform = this.mainTaskEntryView?.viewTransform
+            ?? (this.mainTaskEntry?.isValid ? this.mainTaskEntry.getComponent(UITransform) : null);
         return {
             topHudTransform: this.topHudTransform,
             bottomInsetTransforms: [this.beginGameTransform, this.chestBarTransform, taskTransform],
@@ -371,7 +396,7 @@ export class MainPage extends Component {
         this.startButton.active = this.quickFindUnlocked;
         this.maskQuickFindForPopup();
         // 按钮的流光已经是美术自带的循环动画（`BeginGame/QuickFindSkeleton` 的 spine），
-        // 不再挂 `QuickFindIdleFx` 那套 `Graphics` —— 两套叠在一起会互相抢亮度。
+        // 不再挂旧版 `Graphics` 流光（已移除）—— 两套叠在一起会互相抢亮度。
         // 队列照拉：`open` 的开启条件是客户端显示闸，服务端不看；提前焐热，icon 长出来就有数据。
         void this.loadTreasureQueue();
         // 入场分两段：有地图宿主先摆「未入场」姿态，等 `presented` 起表；
@@ -432,7 +457,8 @@ export class MainPage extends Component {
         this.chestEntryFx?.dispose();
         this.chestEntryFx = null;
         EventMgr.instance.offTarget(this);
-        this.treasureRepository.dispose();
+        if (this.ownsTreasureRepository) this.treasureRepository.dispose();
+        else this.treasureRepository.detach(this.onTreasureSlotsChanged);
         GameNet.instance.removeCaller(this);
     }
 
@@ -758,7 +784,9 @@ export class MainPage extends Component {
     private async loadTreasureQueue(): Promise<void> {
         // 队列变化的回调同时刷宝箱栏与详情弹窗（激活回包 / 广播一到就同步，
         // 不等下一次 1s tick；「点击解锁后详情按钮同步刷新」）。
-        const result = await this.treasureRepository.load(this, (slots) => this.renderTreasureDisplay(slots));
+        const result = this.ownsTreasureRepository
+            ? await this.treasureRepository.load(this, this.onTreasureSlotsChanged)
+            : await this.treasureRepository.loadCached(this, this.onTreasureSlotsChanged);
         if (!this.isValid) return;
         if (result === 'offline') FW.showTip(MAIN_PAGE_TEXTS.treasureUnavailable);
         else if (result === 'failed') FW.showTip(MAIN_PAGE_TEXTS.treasureLoadFailed);

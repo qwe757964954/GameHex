@@ -78,7 +78,7 @@ test('网络只发布战斗结果，取消旧请求后可以立即开始新一�
 });
 
 test('SLG 开战使用字符串业务参数且不重发，取消后不消费回包', async () => {
-    for (const [type, id] of [[1003, 8001], [1004, 205]]) {
+    for (const [type, id] of [[1003, 8001], [1004, 205], [1005, '9007199254740993']] as const) {
         const f = slgFixture();
         const pending = f.request(type, [String(id)]);
         assert.equal(f.sent[0].allowRetry, false);
@@ -88,6 +88,20 @@ test('SLG 开战使用字符串业务参数且不重发，取消后不消费回�
         f.sent[0].reply({ battleId: 'late', startBattleInfo: { battleType: type, battleParams: [String(id)] } });
         f.complete();
         assert.equal(await pending, null);
+        assert.equal(f.last(), null);
+    }
+});
+
+test('玩家战按完整的 uint64 原串核对目标，拒绝串包，不写匹配缓存', async () => {
+    const id = '18446744073709551615';
+    for (const echoed of [id, '18446744073709551614']) {
+        const f = slgFixture();
+        const pending = f.request(1005, [id]);
+        assert.equal(f.sent[0].cmdReqMsg.startBattleInfo.battleParams[0], id);
+        assert.equal(f.sent[0].allowRetry, false);
+        f.sent[0].reply({ battleId: 'player', startBattleInfo: { battleType: 1005, battleParams: [echoed] } });
+        f.complete();
+        assert.equal(!!await pending, echoed === id);
         assert.equal(f.last(), null);
     }
 });

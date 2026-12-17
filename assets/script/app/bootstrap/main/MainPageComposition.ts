@@ -8,6 +8,7 @@ import { PopupBase } from '../../../framework/ui/PopupBase';
 import type { IPopupOpenParams } from '../../../framework/ui/PopupDef';
 import { AdventureEvent } from '../../adventure/application/AdventureEvents';
 import { AdventurePage } from '../../adventure/view/AdventurePage';
+import { FundController } from '../../fund/FundController';
 import { planFeatureLockRefresh } from '../../main/FeatureLockRefresh';
 import { StaminaHarvestPage } from '../../adventure/view/StaminaHarvestPage';
 import { CardLineupController } from '../../card/CardLineupController';
@@ -38,6 +39,7 @@ import { featureLevelStageLookup, featurePlayerState, queryChapterEntryVisibleSy
 import { findOpenRowByUrl, formatStageLevelTip, resolveFeatureLock, type FeatureLockState, type FeatureOpenRow } from '../../main/FeatureUnlock';
 import { ADVENTURE_CARD_FEATURE_URLS, FEATURE_LOCKED_TIP, FEATURE_URL, ROLE_NAV_FEATURE_URL } from '../../main/MainFeatureKeys';
 import { MainPage } from '../../main/MainPage';
+import { newTreasureRepository } from '../../main/NewTreasureSession';
 import { MAIN_JUMP_TEXTS } from '../../main/MainJump';
 import { MainTabHost } from '../../main/MainTabHost';
 import { readRoleRow } from '../../main/MainRoleRow';
@@ -69,7 +71,7 @@ import { TerritoryViewEvent } from '../../territory/application/TerritoryEvents'
 import { TowerPage } from '../../tower/TowerPage';
 import { WallPage } from '../../wall/view/WallPage';
 import { TreasurePage } from '../../treasure/TreasurePage';
-import { GuideComposition } from '../guide/GuideComposition';
+import type { IGuideHudRefs } from '../guide/GuideComposition';
 import { TerritoryHeroProgressSource } from './TerritoryHeroProgressSource';
 
 
@@ -81,6 +83,7 @@ export class MainPageComposition extends ControllerBase {
     /** 节流窗口内已排过一次尾部补拍（合并多次 `Render` 用）。 */
     private lockRefreshPending = false;
     private territoryView: MainTerritoryMap | null = null;
+    private mainPageView: MainPage | null = null;
     private cardController: CardLineupController | null = null;
     private rolePage: RolePage | null = null;
     private roleSkinRevision = 0;
@@ -92,6 +95,32 @@ export class MainPageComposition extends ControllerBase {
     private leagueJoin: LeagueJoinController | null = null;
     private leagueJoinView: ILeagueJoinView | null = null;
     get territory(): MainTerritoryMap | null { return this.territoryView; }
+    get guideHudRefs(): IGuideHudRefs | null {
+        const main = this.mainPageView;
+        if (!main) return null;
+        return {
+            topHud: main.topHud,
+            bottomHud: main.bottomHud,
+            beginGame: main.startButton,
+            taskEntry: main.mainTaskEntry,
+            // 战斗宝箱引导 9-1 的挖孔目标（`BottomHud/ChestEntry`）。
+            chestEntry: main.chestToggle,
+            topEntries: main.guideTopEntries,
+        };
+    }
+
+    /** 切去其他主城页签时挂起领地页：收起宝箱栏与领地弹窗，节点保活不销毁。 */
+    suspendTerritory(): void {
+        this.mainPageView?.suspendForTabSwitch();
+        this.territoryView?.suspendForTabSwitch();
+    }
+
+    /** 切回领地页时恢复显示：同步刷新缓存数据与开放闸门，不重发列表/地图请求。 */
+    resumeTerritory(): void {
+        this.territoryView?.resumeFromTabSwitch();
+        this.mainPageView?.resumeFromTabSwitch();
+        this.refreshTerritoryChapterEntry();
+    }
 
     /**
      * `root` 由 `MainTabsComposition` 实例化、挂载并销毁；本对象只读取组件、注入展示资源，不销毁借来的节点。
@@ -99,15 +128,6 @@ export class MainPageComposition extends ControllerBase {
     constructor(private readonly context: IControllerContext, private readonly root: Node, private readonly presented: () => void,
         private readonly requestOwner?: MainTabHost, private readonly previewRankMatch = false) {
         super(context, 'main-page');
-        this.listen(TerritoryViewEvent.Presented, this.onTerritoryPresented);
-        // 领地推关不写 `CmdBattleLevel`，通关只落在领地存档里 —— 角色页导航锁要跟着它走。
-        this.listen(TerritoryViewEvent.Render, this.onTerritoryRenderForLocks);
-        this.listen(CardLineupUiEvent.Output, this.onCardOutput);
-        this.listen(RoleEvent.Output, this.onRoleOutput);
-        this.listen(RoleSkinEvent.Equipped, this.onRoleSkinEquipped);
-        this.listen(StoreEvent.Output, this.onStoreOutput);
-        this.listen(LeagueTabEvent.Output, this.onLeagueTabOutput);
-        this.listen(LeagueJoinEvent.Output, this.onLeagueJoinOutput);
         try { this.prepareViews(root); }
         catch (error) {
             try { this.dispose(); }
@@ -131,14 +151,14 @@ export class MainPageComposition extends ControllerBase {
         const league = root.getComponent(LeagueTabPage);
         if (league) this.mountLeague(league);
         const main = root.getComponent(MainPage);
+        this.mainPageView = main;
         if (main) {
-            main.initialize(this.resources);
+            this.registerController(new FundController(this.context));
+            main.initialize(this.resources, newTreasureRepository);
             main.setDropFxHost(this.requestOwner?.hudTerritoryRefs?.rewardFxRoot ?? null);
         }
         this.territoryView = root.getComponentInChildren(MainTerritoryMap);
         if (this.territoryView) this.mountTerritory(this.territoryView, main);
-        const guide = this.createGuideComposition(main);
-        this.own(() => guide.dispose());
     }
 
     private mountAdventure(adventure: AdventurePage): void {
@@ -169,19 +189,6 @@ export class MainPageComposition extends ControllerBase {
         if (this.root.getComponent(AdventurePage)) this.onAdventureEntry(FEATURE_URL.Ranked);
     }
 
-    private createGuideComposition(main: MainPage | null): GuideComposition {
-        const hudRefs = main ? {
-            topHud: main.topHud,
-            bottomHud: main.bottomHud,
-            beginGame: main.startButton,
-            taskEntry: main.mainTaskEntry,
-            // 战斗宝箱引导 9-1 的挖孔目标（`BottomHud/ChestEntry`）。
-            chestEntry: main.chestToggle,
-            topEntries: main.guideTopEntries,
-        } : null;
-        return new GuideComposition(this.context, this.root, 'main', this.territoryView, hudRefs);
-    }
-
     private registerController(controller: { start(): void; dispose(): void }): void {
         this.own(() => controller.dispose());
         this.pendingStarts.push(() => controller.start());
@@ -197,6 +204,7 @@ export class MainPageComposition extends ControllerBase {
         void cls.open({ ...params, scope: this.scope }).catch(reportMainPageFailure);
     }
     private mountCard(card: CardLineupPage): void {
+        this.listen(CardLineupUiEvent.Output, this.onCardOutput);
         const controller = this.createCardController(card);
         this.cardController = controller;
         this.registerController(controller);
@@ -204,6 +212,10 @@ export class MainPageComposition extends ControllerBase {
     }
     private mountRole(role: RolePage): void {
         this.rolePage = role;
+        this.listen(RoleEvent.Output, this.onRoleOutput);
+        this.listen(RoleSkinEvent.Equipped, this.onRoleSkinEquipped);
+        // 领地推关不写 `CmdBattleLevel`，通关只落在领地存档里 —— 角色页导航锁要跟着它走。
+        this.listen(TerritoryViewEvent.Render, this.onTerritoryRenderForLocks);
         const controller = this.createRoleController();
         this.roleController = controller;
         this.registerController(controller);
@@ -214,6 +226,7 @@ export class MainPageComposition extends ControllerBase {
         this.pendingStarts.push(() => {
             this.listen(RoleEvent.PageActiveChanged, this.onRoleActiveChanged);
             GameNet.instance.addEvent('reconnectSuccessAndLogin', this, this.onRoleSessionRestored);
+            GameNet.instance.addEvent('CmdTowerDefenceActiveBroMsg', this, this.onTowerDefenceActive);
             this.own(() => GameNet.instance.removeCaller(this));
             if (role.enabledInHierarchy) void controller.refresh();
         });
@@ -304,17 +317,22 @@ export class MainPageComposition extends ControllerBase {
         page.applyNavLocks(locks);
     }
     private mountStore(store: StorePage): void {
+        this.listen(StoreEvent.Output, this.onStoreOutput);
         const controller = this.createStoreController(store);
         this.storeController = controller;
         this.registerController(controller);
     }
     private mountLeague(league: LeagueTabPage): void {
         this.leaguePage = league;
+        this.listen(LeagueTabEvent.Output, this.onLeagueTabOutput);
+        this.listen(LeagueJoinEvent.Output, this.onLeagueJoinOutput);
         const controller = this.createLeagueController();
         this.leagueController = controller;
         this.registerController(controller);
     }
     private mountTerritory(territory: MainTerritoryMap, main: MainPage | null): void {
+        this.listen(TerritoryViewEvent.Presented, this.onTerritoryPresented);
+        this.listen(TerritoryViewEvent.Render, this.onTerritoryRenderForLocks);
         const entry = this.createTerritoryEntry(territory);
         this.registerController(entry);
         territory.initialize(entry.resources, entry.saveOwner);
@@ -604,10 +622,12 @@ export class MainPageComposition extends ControllerBase {
         join?.dispose();
     }
     private createTerritoryEntry(territory: MainTerritoryMap): TerritoryEntry {
+        // MainTabsComposition 在页面构造后才消费焦点，地图与镜头使用同一次战斗的章节。
+        const battleReturnChapterId = this.requestOwner?.focusCellId?.chapterId;
         return new TerritoryEntry(this.context, (callback, seconds) => {
             territory.schedule(callback, seconds);
             return () => territory.unschedule(callback);
-        });
+        }, battleReturnChapterId);
     }
     private onRoleSkinEquipped(skinId: number | undefined): void {
         void this.presentRoleSkin(skinId).catch(reportMainPageFailure);
@@ -637,6 +657,10 @@ export class MainPageComposition extends ControllerBase {
     private onRoleSessionRestored(): void {
         if (this.rolePage?.enabledInHierarchy) void this.roleController.refresh(false);
     }
+    private onTowerDefenceActive(): void {
+        if (!this.rolePage || !this.rolePage.enabledInHierarchy || !this.roleController) return;
+        void this.roleController.refresh(false);
+    }
     dispose(): void {
         this.releaseInputs();
         this.disposeLeagueJoin();
@@ -647,6 +671,7 @@ export class MainPageComposition extends ControllerBase {
         this.leaguePage = null;
         this.leagueController = null;
         this.pendingStarts.length = 0;
+        this.mainPageView = null;
         this.territoryView = null;
         super.dispose();
     }

@@ -252,7 +252,7 @@ function loadPanelClass(emitted: string[]): new () => Record<string, any> {
     const EventMgr = { instance: { emit: (event: string, payload: { intent: { kind: string } }) => { assert.equal(event, TerritoryUiEvent.Intent); emitted.push(payload.intent.kind); }, on() {}, offTarget() {} } };
     const stub = (request: string) => {
         if (request === '../application/TerritoryEvents') return { TerritoryIntent, TerritoryUiEvent };
-        if (request === '../application/TerritoryTexts') return { TERRITORY_TEXTS: { asyncPlayerScout: '侦查' } };
+        if (request === '../model/TerritoryTexts') return { TERRITORY_TEXTS: { asyncPlayerScout: '侦查' } };
         if (request.includes('event/EventMgr')) return { EventMgr };
         if (request === '../../common/RewardItemView') return { RewardItemView };
         if (request === '../../../vscrollview/VScrollView') return { VirtualScrollView: class {} };

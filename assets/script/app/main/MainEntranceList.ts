@@ -1,7 +1,7 @@
 import { _decorator, CCInteger, Component, Node, Sprite, SpriteFrame, UITransform } from 'cc';
 import { MS_PER_DAY } from '../../core/time/TimeMs';
 import { ART_ROOT } from '../ArtPaths';
-import { createRoutedSpriteFrameCache } from '../common/SpriteFrameCache';
+import { createSessionSpriteFrameCache } from '../common/SpriteFrameCache';
 import { HeadArt } from '../HeadArt';
 import { IconArtResolver, loadIconByKey } from '../HeadArtModel';
 import { RefUtil } from '../../framework/ref/RefUtil';
@@ -147,23 +147,6 @@ export class MainEntranceList extends Component {
             // 红点表达式：策划在 open.json 上给每个入口配 `RDExpr` + `tlRDResId`（关注哪些子入口），
             // 聚合出「这个入口自己 + 它关注的所有入口」的红点求和式。见 `RdExprResolver`。
             this.rdExprByRefId = buildEntranceRdExprs(openRows);
-
-            // [DEBUG-ENTRANCE] 定位首充入口为何不显示，定位完可删
-            const target = openRows.find((r) => r.url === 'LayerFirstRecharge');
-            const blRows = CacheMgr.instance.getTlCmdBattleLevel() ?? [];
-            const blRow1 = CacheMgr.instance.getCmdBattleLevel(1);
-            console.log('[DEBUG-ENTRANCE] belond=', normalizeBelond(this.belond),
-                'openRows=', openRows.length,
-                'state=', JSON.stringify({
-                    hasRole: state.hasRole, roleLevel: state.roleLevel,
-                    rechargeCount: state.rechargeCount, firstRechargeId: state.firstRechargeId,
-                    firstRechargeNextExists: state.firstRechargeNextExists, createdDays: state.createdDays,
-                }),
-                'CmdBattleLevel行数=', blRows.length,
-                'getCmdBattleLevel(1)=', blRow1 ? JSON.stringify(blRow1) : 'null',
-                'isLevelPassed(1)=', isLevelPassed(1),
-                '首充可见=', target ? isEntranceRowVisible(target, byRefId, state) : '-',
-                '最终条目=', this.items.map((i) => `${i.refId}:${i.url}`).join(','));
 
             const resolver = await HeadArt.loadIconArtResolver();
             await Promise.all(this.items.map((item) => this.loadFrame(item, resolver)));
@@ -416,7 +399,7 @@ function buildEntranceRdExprs(rows: readonly OpenRowLike[]): ReadonlyMap<number,
     return out;
 }
 
-const entranceCache = createRoutedSpriteFrameCache('MainEntranceList');
+const entranceCache = createSessionSpriteFrameCache('MainEntranceList');
 
 function loadEntranceSprite(name: string, root: string = ENTRANCE_ART_ROOT): Promise<SpriteFrame | null> {
     return entranceCache.loadNamed(name, root);

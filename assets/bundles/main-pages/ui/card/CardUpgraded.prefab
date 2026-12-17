@@ -1291,7 +1291,7 @@
     "_string": "750",
     "_horizontalAlign": 0,
     "_verticalAlign": 1,
-    "_actualFontSize": 26,
+    "_actualFontSize": 27,
     "_fontSize": 26,
     "_fontFamily": "Microsoft YaHei",
     "_lineHeight": 26,
@@ -1904,7 +1904,7 @@
     "_string": "750",
     "_horizontalAlign": 0,
     "_verticalAlign": 1,
-    "_actualFontSize": 28,
+    "_actualFontSize": 29,
     "_fontSize": 28,
     "_fontFamily": "Microsoft YaHei",
     "_lineHeight": 28,
@@ -3441,7 +3441,7 @@
     },
     "_lpos": {
       "__type__": "cc.Vec3",
-      "x": -53,
+      "x": -55,
       "y": 50,
       "z": 0
     },
@@ -3482,8 +3482,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 140,
-      "height": 34
+      "width": 150,
+      "height": 40
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -3521,12 +3521,12 @@
     "_string": "椰蛋战士",
     "_horizontalAlign": 0,
     "_verticalAlign": 1,
-    "_actualFontSize": 35,
+    "_actualFontSize": 34,
     "_fontSize": 34,
     "_fontFamily": "Microsoft YaHei",
-    "_lineHeight": 31,
+    "_lineHeight": 40,
     "_overflow": 2,
-    "_enableWrapText": true,
+    "_enableWrapText": false,
     "_font": null,
     "_isSystemFontUsed": true,
     "_spacingX": 0,
@@ -3573,8 +3573,6 @@
       "__id__": 0
     },
     "fileId": "jCBF8xvS8foxXUt9r06/+w",
-    "instance": null,
-    "targetOverrides": null,
     "nestedPrefabInstanceRoots": null
   },
   {
@@ -4348,7 +4346,7 @@
     "_string": "战斗力增益",
     "_horizontalAlign": 0,
     "_verticalAlign": 1,
-    "_actualFontSize": 22,
+    "_actualFontSize": 23,
     "_fontSize": 22,
     "_fontFamily": "Microsoft YaHei",
     "_lineHeight": 28,

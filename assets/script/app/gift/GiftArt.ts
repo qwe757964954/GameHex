@@ -5,7 +5,7 @@
  * Sprite 使用 CUSTOM 尺寸，节点大小由 prefab 固定；不要按原图比例反推。
  */
 
-import { spriteFramePath } from '../ArtPaths';
+import { COMMON_ART_ROOT, spriteFramePath } from '../ArtPaths';
 import { resIconRoot } from '../common/ResTypes';
 import { resolveItemIconRef, type IItemIconRef } from '../common/RewardIcon';
 
@@ -93,10 +93,10 @@ export function giftCurrencyIconRef(): IItemIconRef {
 
 /** 与公共件逐字节相同的礼包图，删除副本后改走 `image/common`。 */
 export const GIFT_SHARED_ART: Readonly<Record<string, { root: string; name: string }>> = Object.freeze({
-    back: { root: 'image/common', name: 'ui/button/cu_btn_fan_hui' },
-    bottomBar: { root: 'image/common', name: 'cu_diban_bg' },
-    btnLingYu: { root: 'image/common', name: 'ui/button/cu_ty_btn27' },
-    btnBuy: { root: 'image/common', name: 'ui/button/cu_ty_btn22' },
+    back: { root: COMMON_ART_ROOT, name: 'ui/button/cu_btn_fan_hui' },
+    bottomBar: { root: COMMON_ART_ROOT, name: 'cu_diban_bg' },
+    btnLingYu: { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn27' },
+    btnBuy: { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn22' },
 });
 
 /** 取某个礼包美术图的装配路径；`key` 未知时返回 `null`。 */

@@ -307,14 +307,31 @@ function makeSkillPageView() {
     });
     const page = new module.CardSkillPage();
     const label = () => ({ string: '', color: null, node: { active: false, parent: { active: false } } });
+    const spriteNode = (extra: Record<string, unknown> = {}) => ({
+        grayscale: false, spriteFrame: null, node: { parent: { active: false } }, ...extra,
+    });
+    const nodeWith = (sprite: unknown, children: unknown[] = []) => ({
+        children,
+        getComponent: () => sprite,
+        on() {},
+    });
+    const buttonBg = spriteNode();
+    const coinPill = spriteNode();
+    const materialPill = spriteNode();
+    const coinIcon = spriteNode();
+    const materialIcon = spriteNode();
+    const upgradeNode = nodeWith(buttonBg, [
+        nodeWith(null, [nodeWith(coinPill, [nodeWith(coinIcon)])]),
+        nodeWith(null, [nodeWith(materialPill, [nodeWith(materialIcon)])]),
+    ]);
     Object.assign(page, {
         nameLabel: label(), kindLabel: label(), cooldownLabel: label(), cooldownValue: label(),
         upgradeLabel: label(), coinLabel: label(), materialLabel: label(),
-        coinIcon: { spriteFrame: null, node: { parent: { active: false } } },
-        materialIcon: { spriteFrame: null, node: { parent: { active: false } } },
+        coinIcon, materialIcon,
         // 颜色只验「用了哪一支」，给两个可区分的哨兵，不依赖真实 Color 实例。
         enoughColor: 'enough', insufficientColor: 'lack',
-        upgradeButton: { interactable: false, node: { on() {} } },
+        upgradeLabelColor: 'normal-label', disabledLabelColor: 'disabled-label',
+        upgradeButton: { interactable: false, node: upgradeNode },
         tierScroll: {
             renderItemFn: null,
             refreshList(count: number) {
@@ -324,7 +341,7 @@ function makeSkillPageView() {
         },
         skillSkin: { active: false },
     });
-    return { page, state };
+    return { page, state, upgradeSprites: [buttonBg, coinPill, materialPill, coinIcon, materialIcon] };
 }
 
 for (const kind of ['failed', 'offline', 'success'] as const) {
@@ -501,6 +518,36 @@ test('阵容纯数据刷新复用单位预览，换兵种、显式清空和空�
     assert.equal(slot.hero.spriteFrame, fallback, '无法显示模型时必须恢复静态立绘');
 });
 
+test('升级技能按钮：等级不满足 / 不可升级时整棵按钮置灰，可升级时恢复', () => {
+    const f = makeSkillPageView();
+    f.page.onInit();
+    const skill = SKILL_PAGE_TABLE.get(100101);
+    const frame = {} as import('cc').SpriteFrame;
+    const costs = [
+        { itemId: 7, name: '金币', need: 1000, owned: 1000, frame },
+        { itemId: 10300, name: '技能书', need: 3, owned: 1, frame },
+    ];
+
+    f.page.render({ rows: [{ skill, level: 1 }], heroLevel: 2, costs, canUpgrade: false });
+    assert.equal(f.page.upgradeButton.interactable, false);
+    assert.ok(f.upgradeSprites.every(s => s.grayscale === true), '底图、消耗底托与图标随按钮一起置灰');
+    assert.equal(f.page.upgradeLabel.color, 'disabled-label', '按钮文字同步压灰');
+    assert.equal(f.page.coinLabel.color, 'disabled-label', '消耗数量不能保持亮色');
+    assert.equal(f.page.materialLabel.color, 'disabled-label');
+
+    f.page.render({ rows: [{ skill, level: 1 }], heroLevel: 16, costs, canUpgrade: true });
+    assert.equal(f.page.upgradeButton.interactable, true);
+    assert.ok(f.upgradeSprites.every(s => s.grayscale === false), '可升级时恢复原色');
+    assert.equal(f.page.upgradeLabel.color, 'normal-label');
+    assert.equal(f.page.coinLabel.color, 'enough', '恢复消耗的语义色');
+    assert.equal(f.page.materialLabel.color, 'lack');
+
+    f.page.render(null);
+    assert.equal(f.page.upgradeButton.interactable, false);
+    assert.ok(f.upgradeSprites.every(s => s.grayscale === true), '关闭后回到置灰态');
+    assert.equal(f.page.upgradeLabel.color, 'disabled-label');
+});
+
 test('单技能皮肤：三个档位来自所选技能，关闭清空并禁用升级', () => {
     const f = makeSkillPageView();
     f.page.onInit(); f.page.onOpen();
@@ -524,7 +571,7 @@ test('技能消耗两组各按显式配对渲染，有数据 → 无数据 → �
     const coin = { itemId: 7, name: '金币', need: 1000, owned: 1000, frame };
     const material = { itemId: 10300, name: '技能书', need: 3, owned: 1, frame: null };
     const present = (costs: unknown[]) => ({
-        rows: [{ skill: SKILL_PAGE_TABLE.get(100101), level: 1 }], heroLevel: 20, costs,
+        rows: [{ skill: SKILL_PAGE_TABLE.get(100101), level: 1 }], heroLevel: 20, costs, canUpgrade: true,
     });
 
     f.page.render(present([coin, material]));
@@ -557,6 +604,7 @@ for (const [heroLevel, level, sends] of [[0, 1, 0], [13, 1, 0], [14, 1, 1], [19,
     test(`技能升级等级门槛：英雄${heroLevel}级、技能${level}档发包${sends}次`, async () => {
         const f = makeSkillController({ heroLevel, level });
         await f.controller.start();
+        assert.equal(lastPresentation(f).canUpgrade, sends === 1, '等级满足且可升级时按钮才可点，否则置灰');
         await f.controller.step(100101, 1);
         assert.equal(f.state.sends, sends);
         assert.equal(lastPresentation(f).busy, false);

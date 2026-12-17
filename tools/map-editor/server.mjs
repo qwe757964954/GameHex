@@ -4,6 +4,7 @@ import { mkdir, open, readFile, readdir, rename, stat, unlink, writeFile } from 
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { normalizeTerritoryMap, TerritoryValidationError } from './formats/territory-format.js';
+import { checkLayoutCatalog } from './formats/bigmap-catalog.js';
 import { BigmapValidationError, normalizeBigmapLayout } from './formats/bigmap-format.js';
 import { hexNeighbors } from './formats/hex-grid.js';
 
@@ -352,21 +353,10 @@ async function readBigmapPreset(id) {
 async function publishBigmapPreset(id) {
   const { layout, warnings } = await readBigmapPreset(id);
 
-  const cityIds = await readRefIdSet('bigmapCity', 'cityId');
-  if (cityIds) {
-    const missing = layout.cities.map((city) => city.cityId).filter((cityId) => !cityIds.has(cityId));
-    if (missing.length > 0) {
-      throw new BigmapValidationError(`布局里的城池 ${missing.join(',')} 不在 bigmapCity 中`);
-    }
-  }
-  const monsterIds = await readRefIdSet('bigmapMonster', 'monsterId');
-  if (monsterIds) {
-    const missing = [...new Set(layout.monsters.map((monster) => monster.monsterId))]
-      .filter((monsterId) => !monsterIds.has(monsterId));
-    if (missing.length > 0) {
-      throw new BigmapValidationError(`布局里的野怪 ${missing.join(',')} 不在 bigmapMonster 中`);
-    }
-  }
+  const catalog = checkLayoutCatalog(layout, await readRefIdSet('bigMapCamp', 'campId'),
+    await readRefIdSet('bigmapMonster', 'monsterId'));
+  if (catalog.issues.length) throw new BigmapValidationError(catalog.issues);
+  warnings.push(...catalog.warnings);
 
   await mkdir(bigmapResourceDir, { recursive: true });
   const target = join(bigmapResourceDir, `${id}.json`);
@@ -629,7 +619,7 @@ const server = createServer(async (req, res) => {
     // 根目录静态文件改成「后缀白名单 + 文件名不许带路径分隔符」，不再逐字枚举。
     // 之前是硬编码 /app.js、/territory.html…，每加一个页面都要改这一行；忘了就 404，
     // 而服务端**零报错**，看起来像「编辑器坏了」（2026-09-29 加 territory-issue-cells.js 踩过）。
-    const pageFile = /^\/([A-Za-z0-9_-]+\.(?:html|js))$/.exec(url.pathname);
+    const pageFile = /^\/([A-Za-z0-9_-]+\.(?:html|js|css))$/.exec(url.pathname);
     if (req.method === 'GET' && (url.pathname === '/' || formatModule || pageFile)) {
       const filename = url.pathname === '/' ? 'index.html'
         : formatModule ? `formats/${formatModule[1]}`
@@ -640,7 +630,7 @@ const server = createServer(async (req, res) => {
         if (error.code === 'ENOENT') { json(res, 404, { error: `静态文件不存在：${filename}` }); return; }
         throw error;
       }
-      res.writeHead(200, { 'Content-Type': filename.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.writeHead(200, { 'Content-Type': filename.endsWith('.js') ? 'text/javascript; charset=utf-8' : filename.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(content);
       return;
     }
@@ -708,13 +698,15 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/bigmap-config') {
-      // 编辑器要拉「有哪些城池 / 野怪可选」，以及地图尺寸与种子上限。
-      // 只读 remoteRef，不改表 —— 配置真源仍是导表链路。
-      // 表名跟着转表链路走：`doc/塔防数据配置/DM-*.xlsx` 导出的就是英文 camelCase 表名
-      // （`bigmapCity` 那套，见 MEMORY 规则 313）。写成旧的中文表名会读不到文件，
-      // 而 `readRefRows` / `readRefIdSet` 读不到时返回 null ⇒ 对账**静默跳过**，看起来一切正常。
       const world = (await readRefRows('bigmapWorld'))?.[0] ?? null;
-      const cities = (await readRefRows('bigmapCity')) ?? [];
+      const camps = (await readRefRows('bigMapCamp')) ?? [];
+      const levels = (await readRefRows('bigmapCityLevel') ?? []).map(row => Number(row.cityLevel)).sort((a, b) => a - b);
+      // 预览等级按章节取不超过章节的最高配置等级，见 withBigMapCampCities。
+      const cities = camps.map(camp => ({
+        cityId: camp.campId, cityName: camp.campName, layer: camp.occupyType, available: 1,
+        cityLevel: levels.filter(level => level <= camp.chapter).pop() ?? levels[0],
+        chapter: camp.chapter, size: camp.campSize,
+      }));
       const monsters = (await readRefRows('bigmapMonster')) ?? [];
       json(res, 200, { world, cities, monsters });
       return;

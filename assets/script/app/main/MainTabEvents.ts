@@ -12,6 +12,8 @@ export interface IMainTabSelectEvent {
 /** MainTabOutput 的 kind 取值。 */
 export enum MainTabOutput {
     ShowPage = 'showPage',
+    /** 复用主城会话内保活的领地页，不重新实例化或加载预制体。 */
+    ResumePage = 'resumePage',
     RenderNav = 'renderNav',
     /** `open` 表算出新的底栏锁态（与 `RenderNav` 分开：锁态变化不需要重画页面）。 */
     FeatureLocks = 'featureLocks',
@@ -22,6 +24,7 @@ export enum MainTabOutput {
 
 export type MainTabOutputEvent<T = unknown> =
     | { readonly kind: MainTabOutput.ShowPage; readonly tab: number; readonly page: T }
+    | { readonly kind: MainTabOutput.ResumePage; readonly tab: number }
     | { readonly kind: MainTabOutput.RenderNav; readonly tab: number }
     | {
         readonly kind: MainTabOutput.FeatureLocks;

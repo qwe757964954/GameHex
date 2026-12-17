@@ -10,6 +10,8 @@
 import { readFileSync } from 'node:fs';
 import * as assert from 'node:assert/strict';
 import test from 'node:test';
+import { TERRITORY_MONSTER_BOX_HERO_FRAME_TOP } from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
+import { territoryRescueBubbleLiftOf } from '../assets/script/app/territory/model/TerritoryChestRescueBubble';
 
 const PREFAB = 'assets/resources/ui/territory/TerritoryMonsterBoxPanel.prefab';
 const PANEL_TYPE = 'c4e8aH3K5NNbo9Rmnw7Dl0k';
@@ -187,4 +189,151 @@ test('奖励列表落在奖励框内：上下沿 -119.5 / -270.5，左右居中�
     assert.ok(Math.abs(bottom + 270.5) < 0.01, `奖励列表下沿应在 -270.5，实际 ${bottom}`);
     assert.ok(Math.abs(left + 265.5) < 0.01 && Math.abs(right - 265.5) < 0.01,
         `奖励列表应左右居中（-265.5~265.5），实际 ${left}~${right}`);
+});
+
+// ------------------------------------------------------------------
+// 按钮禁用遮暗：文字也要跟着一起暗（2026-12-15 第 216 批）
+// ------------------------------------------------------------------
+
+const PANEL_SRC_PATH = 'assets/script/app/territory/view/TerritoryMonsterBoxPanel.ts';
+
+/** 某节点自身 + 全部后代的节点集合（对应视图侧 `collectButtonVisuals` 的递归范围）。 */
+function nodeSubtree(root: IPrefabObject): Set<IPrefabObject> {
+    const out = new Set<IPrefabObject>([root]);
+    const visit = (node: IPrefabObject): void => {
+        for (const ref of node._children || []) {
+            const child = objects[ref.__id__];
+            out.add(child);
+            visit(child);
+        }
+    };
+    visit(root);
+    return out;
+}
+
+test('★按钮遮暗覆盖整棵按钮子树：开始挑战 / 升级宝箱 / 消耗 / 成功率都在按钮节点下', () => {
+    const panel = componentsOf(PANEL_TYPE)[0];
+    assert.ok(panel, '缺少面板组件');
+    const rootNodeOf = (key: string): IPrefabObject => {
+        const target = targetOf(panel, key);
+        return target.__type__ === 'cc.Node' ? target : objects[(target.node as { __id__: number }).__id__];
+    };
+    const nodeNamed = (name: string): IPrefabObject => {
+        const found = objects.find((object) => object.__type__ === 'cc.Node' && object._name === name);
+        assert.ok(found, `缺少节点 ${name}`);
+        return found!;
+    };
+    const battleTree = nodeSubtree(rootNodeOf('battleButton'));
+    const upgradeTree = nodeSubtree(rootNodeOf('upgradeButton'));
+
+    // 这两条是用户点名的「开始挑战」与「升级」两个按钮文案：它们必须在按钮子树内，
+    // 否则 `collectButtonVisuals` 递归不到 ⇒ 底图暗了、字还亮着。
+    assert.ok(battleTree.has(nodeNamed('BtnBattle_Label')), '「开始挑战」文字不在 BtnBattle 子树内，遮暗不到');
+    assert.ok(upgradeTree.has(nodeNamed('BtnUpgrade_Label')), '「升级宝箱」文字不在 BtnUpgrade 子树内，遮暗不到');
+    // 升级按钮上「相关」的消耗图标 / 数量 / 成功率块同理，必须一并随按钮遮暗。
+    for (const name of [
+        'BtnUpgrade_CostBg',
+        'BtnUpgrade_CostIcon',
+        'BtnUpgrade_CostLabel',
+        'RateGroup',
+        'RateBg',
+        'RateLabel',
+        'RateCaption',
+    ]) {
+        assert.ok(upgradeTree.has(nodeNamed(name)), `${name} 不在 BtnUpgrade 子树内，按钮遮暗时会漏掉它`);
+    }
+});
+
+test('★按钮遮暗覆盖 Label：collectButtonVisuals 同时收 Sprite 与 Label，tintButton 统一写 color', () => {
+    const src = readFileSync(PANEL_SRC_PATH, 'utf8');
+    // 视觉条目必须是 Sprite | Label 联合（只收 Sprite 就是这次「字不暗」的病灶）
+    assert.match(src, /readonly component: Sprite \| Label;/, 'IButtonVisual 的 component 必须是 Sprite | Label');
+    assert.match(src, /const label = node\.getComponent\(Label\);\s*\n\s*if \(label\) visuals\.push\(this\.buttonVisual\(label\)\);/,
+        'collectButtonVisuals 必须收子节点上的 Label');
+    assert.match(src, /const sprite = node\.getComponent\(Sprite\);\s*\n\s*if \(sprite\) visuals\.push\(this\.buttonVisual\(sprite\)\);/,
+        'collectButtonVisuals 必须继续收子节点上的 Sprite');
+    // 遮暗色 = 常态色 × BTN_DIM / 255（保留色相，白字落到按钮灰本身）
+    assert.match(src, /Math\.round\(\(normal\.r \* BTN_DIM\.r\) \/ 255\)/);
+    assert.match(src, /Math\.round\(\(normal\.g \* BTN_DIM\.g\) \/ 255\)/);
+    assert.match(src, /Math\.round\(\(normal\.b \* BTN_DIM\.b\) \/ 255\)/);
+    assert.match(src, /visual\.component\.color = usable \? visual\.normal : visual\.dim;/,
+        'tintButton 必须同时写回 normal / dim');
+    // 两个按钮的渲染都必须走整棵子树（而不是只 tint 底图 Sprite）
+    assert.match(src, /this\.tintButton\(this\.battleVisuals, battleUsable\);/);
+    assert.match(src, /this\.tintButton\(this\.upgradeVisuals, upgradeUsable\);/);
+});
+
+// ------------------------------------------------------------------
+// 弹窗「救救我！」气泡：主角奖励格上沿 + 间歇相位（2026-12-15 第 228 批）
+// ------------------------------------------------------------------
+
+const REWARD_ITEM_BASE_PREFAB = 'assets/resources/ui/common/RewardItem.prefab';
+const HERO_REWARD_ITEM_PREFAB = 'assets/resources/ui/main/ChestDetailRewardItem.prefab';
+const COORDINATOR_SRC_PATH = 'assets/script/app/territory/presentation/TerritoryDetailCoordinator.ts';
+
+
+test('★主角奖励格品质框上沿 = 66：预制覆盖值与气泡抬升常量同源', () => {
+    const base = JSON.parse(readFileSync(REWARD_ITEM_BASE_PREFAB, 'utf8')) as Array<Record<string, unknown>>;
+    const infoFileId = (object: Record<string, unknown>): string => {
+        const ref = (object._prefab ?? object.__prefab) as { __id__?: number } | undefined;
+        if (!ref || ref.__id__ === undefined) return '';
+        return String((base[ref.__id__] as { fileId?: string } | undefined)?.fileId ?? '');
+    };
+    const frameNode = base.find((object) => object.__type__ === 'cc.Node' && object._name === 'Frame');
+    assert.ok(frameNode, 'RewardItem.prefab 缺 Frame 节点');
+    const frameNodeId = infoFileId(frameNode!);
+    const frameComponents = ((frameNode!._components ?? []) as { __id__: number }[])
+        .map((ref) => base[ref.__id__]);
+    const frameTransform = frameComponents.find((component) => component.__type__ === 'cc.UITransform');
+    assert.ok(frameTransform, 'Frame 缺 UITransform');
+    const frameTransformId = infoFileId(frameTransform!);
+
+    const art = JSON.parse(readFileSync(HERO_REWARD_ITEM_PREFAB, 'utf8')) as Array<Record<string, unknown>>;
+    const overrideValue = (localId: string, property: string): Record<string, unknown> | undefined => {
+        for (const object of art) {
+            if (object.__type__ !== 'CCPropertyOverrideInfo') continue;
+            const targetRef = object.targetInfo as { __id__?: number } | undefined;
+            const target = targetRef?.__id__ !== undefined
+                ? (art[targetRef.__id__] as { localID?: string[] } | undefined) : undefined;
+            const path = object.propertyPath as string[] | undefined;
+            if (target?.localID?.[0] === localId && path?.[0] === property) {
+                return object.value as Record<string, unknown>;
+            }
+        }
+        return undefined;
+    };
+    // `ChestDetailRewardItem` 把内嵌 `RewardItem` 的 Frame 覆盖成 lpos.y=14 / 104×104
+    const lpos = overrideValue(frameNodeId, '_lpos');
+    const size = overrideValue(frameTransformId, '_contentSize');
+    assert.ok(lpos && size, '改奖励格几何后找不到 Frame 的覆盖值（`_lpos` / `_contentSize`）');
+    const frameTop = Number(lpos!.y) + Number(size!.height) / 2;
+    assert.equal(frameTop, 66, `Frame 上沿应为 66，实际 ${frameTop}`);
+    assert.equal(TERRITORY_MONSTER_BOX_HERO_FRAME_TOP, frameTop,
+        'TERRITORY_MONSTER_BOX_HERO_FRAME_TOP 必须等于预制实测的 Frame 上沿');
+    // 气泡中心相对框上沿：空隙 2 + 气泡半高（与地图同一把尺）
+    assert.equal(territoryRescueBubbleLiftOf(TERRITORY_MONSTER_BOX_HERO_FRAME_TOP),
+        TERRITORY_MONSTER_BOX_HERO_FRAME_TOP + 2 + 45 / 2);
+});
+
+test('★弹窗在主角奖励格上沿播「救救我！」气泡：复用地图气泡 + 主角格下标 + 交替相位', () => {
+    const panel = readFileSync(PANEL_SRC_PATH, 'utf8');
+    // 复用地图对白气泡（同一套宽度 / 九宫格渲染），不另造一套气泡
+    assert.match(panel, /import \{ TerritoryMonsterBubbleView \} from '\.\/TerritoryMonsterBubbleView';/);
+    assert.match(panel, /const RESCUE_BUBBLE_PREFAB_PATH = 'ui\/territory\/TerritoryMonsterBubble';/);
+    assert.match(panel, /const RESCUE_BUBBLE_FRAME_PATH = TERRITORY_DECORATION_BUBBLE_FRAME_PATH;/);
+    assert.match(panel, /bundle: bundleForPath\(RESCUE_BUBBLE_FRAME_PATH\)/);
+    assert.match(panel, /const RESCUE_BUBBLE_LIFT = territoryRescueBubbleLiftOf\(TERRITORY_MONSTER_BOX_HERO_FRAME_TOP\);/);
+    // 间歇节奏走与地图同一套交替相位；落点取主角格真实位置（滚动跟随 / 不可见时收起）
+    assert.match(panel, /territoryBubbleShowsRescue\(/);
+    assert.match(panel, /this\.rewardList\.getItemByIndex\(heroIndex\)/);
+    assert.match(panel, /item\.getWorldPosition\(_tmpRescueBubbleWorld\)/);
+    assert.match(panel, /hostTransform\.convertToNodeSpaceAR\(_tmpRescueBubbleWorld\)/);
+    assert.match(panel, /uiIdleShakeFactor\(elapsed\) \* TERRITORY_CHEST_BUBBLE_SHAKE_PX/);
+    // 必须由 update 驱动（不推就停在第一帧）
+    assert.match(panel, /this\.stepRescueBubble\(\);/);
+
+    const coordinator = readFileSync(COORDINATOR_SRC_PATH, 'utf8');
+    assert.match(coordinator, /heroRewardIndex: monsterBoxHeroRewardIndexOf\(detail\.rewards\)/);
+    assert.match(coordinator, /rescueBubbleText: detail\.rescue\?\.bubbleText \?\? ''/);
+    assert.match(coordinator, /rescueBubbleAlternation: territoryBubbleAlternationOf\(/);
 });

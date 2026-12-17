@@ -162,8 +162,10 @@ test('表里的 10-2 是旁支步：event / nextStep=end / 台词组 D18 / 焦�
     assert.equal(step.nextStep, 'end');
     assert.equal(step.dialogId, PREVIEW_GUIDE_DIALOG);
     assert.equal(step.focusNode, `Map/Level_${PREVIEW_GUIDE_LEVEL_ID}`);
-    // 主链收尾仍是 7-1：旁支排在它之后，`GuideProgress` 才不会被当成已完成前缀。
-    const lastMain = steps.map((item) => item.stepId).lastIndexOf('7-1');
+    // 旁支要排在主链收尾之后，`GuideProgress` 才不会把它当成已完成前缀
+    // （2026-12-14 起主链收尾是 `8-2 解救完成`：`6-2` 并入它，旧 `7-1` 早先已删）。
+    const lastMain = steps.map((item) => item.stepId).lastIndexOf('8-2');
+    assert.ok(lastMain >= 0);
     assert.ok(steps.indexOf(step) > lastMain);
 });
 

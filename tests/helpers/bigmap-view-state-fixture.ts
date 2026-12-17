@@ -7,7 +7,7 @@ export function bigMapViewStateFixture(fields: Record<string, any> = {}) {
         campRolesVisible: false, campRoleIndex: 0, pendingCampMoveId: 0, ...uiFields },
         plots: [], plotDetails: new Map(),
         cities: new Map(), monsters: new Map(),
-        territories: [], resources: [], buildMenu: [], queues: [], collectableBuildings: new Set(),
+        territories: [], territoryColorSlots: new Map(), playerBaseTerritorySlot: null, resources: [], buildMenu: [], queues: [], collectableBuildings: new Set(),
         placeableHexIds: [], moveableHexIds: [], buildingConfigs: new Map(), ...rest };
     return data;
 }

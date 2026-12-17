@@ -1,5 +1,4 @@
 import { ScriptObject } from "../base/ScriptObject";
-// import { Timer } from "../utils/Timer";
 
 /**
  * 通用对象池, 用来复用各种对象
@@ -59,20 +58,8 @@ export class Pool<T, T1 = any, T2 = any, T3 = any, T4 = any, T5 = any, T6 = any>
 
         Pool.tmPool.add(this)
 
-        // if (!Pool.poolTimer) {
-        //     // 一段时间检测一次,删除长时间不用的缓存
-        //     let timer = Timer.getTimer(Pool.timeUpdate, null, 3000, -1)
-        //     timer.start()
-        //     Pool.poolTimer = timer
-        // }
     }
 
-    // private static timeUpdate() {
-    //     let tmPool = Pool.tmPool;
-    //     tmPool.forEach((v1, v2, s) => {
-    //         v1.clear(3)
-    //     })
-    // }
 
     /**销毁前先全部回池 */
     destroy() {
@@ -258,7 +245,6 @@ export class Pool<T, T1 = any, T2 = any, T3 = any, T4 = any, T5 = any, T6 = any>
 
         if (t.fDestroy != null) {
             while (inCacheList.length > retainCount) {
-                // let ret = inCacheList.shift()
                 let ret = inCacheList.pop()
                 t.fDestroy(ret)
                 t.tmCache.delete(ret)

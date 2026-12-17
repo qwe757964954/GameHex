@@ -183,3 +183,30 @@ export function buildTerritoryMonsterPatrols(
     }
     return patrols;
 }
+
+/**
+ * 这一格是不是「预告披露中的巡逻宝箱」（2026-12-14 第 207 批）。
+ *
+ * 用户口径：*「1001 巡逻野怪宝箱预告优化，提前披露出 宝箱 icon 和救救我的对话气泡」*。
+ * 披露时机仍由预告表决定（第 1 章是 `previewId 11` 那一行；第 212 批起 `requirePreviewId = 0`
+ * ⇒ 进入游戏即披露，与关卡 1-1 同拍），
+ * 这里只回答「披露期该不该把真模型立出来」。
+ *
+ * 三条判据：
+ * ① 类型是 `patrolChest`；② 有 `patrolId` —— 一片巡逻区只有锚点格画模型
+ * （兄弟格 `buildingId` 为空，立箱子会长出一排，见 `patrolChestIconOf` 的注释）；
+ * ③ 这一格在 `previewCells` 里（= 本章预告规则算出来的披露集合，`previewCells ⊆ revealedCells`）。
+ *
+ * 2026-12-15 起消费方有三处，全部走这一个函数：
+ * · 视图 `stationRenderOf`（披露期立真模型）；`TerritoryMapView.renderGhost`（虚影让位）；
+ * · 模型 `TerritoryModel.selectSite` —— 已提前披露形象 ⇒ 巡逻宝箱一次点击「解锁 + 展开详情」。
+ * 放在 model 层是为了让视图与 Model 同源（原在 `view/TerritoryStationPresentation`，view 侧继续转出）。
+ */
+export function territoryPatrolChestPreview(
+    site: TerritorySite,
+    previewCells?: readonly number[] | null,
+): boolean {
+    if (site.type !== TERRITORY_SITE_TYPE.PatrolChest) return false;
+    if (!site.patrolId) return false;
+    return !!previewCells && previewCells.includes(site.cellId);
+}

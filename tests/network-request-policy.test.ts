@@ -130,9 +130,9 @@ function harness(delay: () => Promise<void> = async () => {}) {
     return { socket, state, makeRequest, Request, sent: () => sent, cacheUpdates: () => cacheUpdates, logs, tips };
 }
 
-test('只有巡逻宝箱升级把服务端的金币不足显示为银币不足', async () => {
+test('巡逻宝箱升级直接透传服务端提示：金币不足保持金币不足（不再改写成银币不足）', async () => {
     const requestMsg = load('assets/script/framework/net/RequestMsg.ts', () => ({ ScriptObject: class {} }));
-    const territoryTexts = await import('../assets/script/app/territory/application/TerritoryTexts');
+    const territoryTexts = await import('../assets/script/app/territory/model/TerritoryTexts');
     const { RequestTerritoryUpMonsterBoxLv } = load(
         'assets/script/app/territory/application/RequestTerritoryCellInfoMsg.ts',
         name => name.endsWith('/TerritoryTexts') ? territoryTexts : requestMsg,
@@ -158,7 +158,8 @@ test('只有巡逻宝箱升级把服务端的金币不足显示为银币不足',
         h.state.onReceiveMessage(new Uint8Array());
         assert.equal(await pending, false);
     }
-    assert.deepEqual(h.tips, ['银币不足', '已达失败上限', '金币不足']);
+    // 失败达上限后服务端按金币校验并下发「金币不足」：客户端原样透传，不改写成「银币不足」。
+    assert.deepEqual(h.tips, ['金币不足', '已达失败上限', '金币不足']);
 });
 
 test('取消排队请求立即结束等待，不发送；同队列下一条仍能发出', async () => {

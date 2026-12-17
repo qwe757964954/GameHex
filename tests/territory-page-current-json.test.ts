@@ -16,7 +16,7 @@ const presenter = read('../assets/script/app/territory/application/TerritoryMode
 const mapView = read('../assets/script/app/territory/view/TerritoryMapView.ts');
 const hexGridPool = read('../assets/script/app/territory/view/TerritoryHexGridPool.ts');
 const assets = read('../assets/script/app/territory/application/TerritoryPageAssets.ts');
-const texts = read('../assets/script/app/territory/application/TerritoryTexts.ts');
+const texts = read('../assets/script/app/territory/model/TerritoryTexts.ts');
 const prefab = JSON.parse(read('../assets/resources/ui/main/MainTerritoryMap.prefab')) as Array<Record<string, unknown>>;
 const stationPrefab = JSON.parse(read('../assets/resources/ui/territory/TerritoryStation.prefab')) as Array<Record<string, unknown>>;
 
@@ -73,9 +73,16 @@ test('territory map keeps battle-scale cells and supports two-axis drag within i
 });
 
 test('territory stations use dedicated 128px transparent building cuts instead of oversized concept slices', () => {
-    for (const art of ['territory_home_v1', 'territory_outpost_v1', 'territory_boss_v1']) {
+    // 站点切片（关卡营地 / 首领）：仍走 `image/territory/buildings/`。
+    for (const art of ['territory_outpost_v1', 'territory_boss_v1']) {
         assert.match(assets, new RegExp(`spriteFramePath\\(TERRITORY_BUILDING_ART_ROOT, '${art}'\\)`));
     }
+    // 起始格（初始基地）2026-12-14 第 205 批起用**主城美术** `image/buildings/base_main`
+    // （用户：「初始建筑icon使用这个图标base_main代替」）—— 换的是目录，不是口径：
+    // 它同样是 212×212 正方形透明底、`trimType=auto`、允许动态合图。
+    // 图名走常量（`TERRITORY_START_FALLBACK_ART`）：表里 69001 才是生效值，这里是兜底。
+    assert.match(assets, /spriteFramePath\(BUILDING_ART_ROOT, TERRITORY_START_FALLBACK_ART\)/,
+        '起始格兜底帧必须从 image/buildings/ 取 base_main（与 build 表 69001 / 大地图主城 71001 同一张）');
     // 概念稿切片（2.0 倍宽的大图）绝不能回流。
     for (const source of [assets, mapView, page]) assert.doesNotMatch(source, /territory-ui-v1\/slices/);
     // 三张切图都是**正方形透明底**的专用切图。画布尺寸**不是**唯一口径：
@@ -83,8 +90,15 @@ test('territory stations use dedicated 128px transparent building cuts instead o
     // 站点图标节点固定 128 + `sizeMode=CUSTOM` 等比缩放 ⇒ 画布多大都不影响落位。
     // ⚠️ meta 的 `subMetas.f9941.userData` 里 `width/height` 是 **trim 后**的可见尺寸，
     // 原图尺寸看 `rawWidth/rawHeight`。
-    for (const art of ['territory_home_v1', 'territory_outpost_v1', 'territory_boss_v1']) {
-        const meta = JSON.parse(read(`../assets/resources/image/territory/buildings/${art}.png.meta`)) as {
+    // ⚠️ 2026-12-14 第 218 批：关卡图标换成**细高的危险警示牌**（可见区 63×95）——
+    // 可见区可以非正方形，但**画布必须仍是正方形**（这条正是「非等比画布会被 CUSTOM 拉伸」
+    // 要拦的东西）：美术给的 63×95 是贴在 128×128 透明画布中央交付的。
+    for (const [dir, art] of [
+        ['territory/buildings', 'territory_outpost_v1'],
+        ['territory/buildings', 'territory_boss_v1'],
+        ['buildings', 'base_main'],
+    ] as const) {
+        const meta = JSON.parse(read(`../assets/resources/image/${dir}/${art}.png.meta`)) as {
             subMetas?: Record<string, {
                 userData?: { rawWidth?: number; rawHeight?: number; trimType?: string; packable?: boolean };
             }>;

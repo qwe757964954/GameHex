@@ -54,3 +54,58 @@ test('PopupSession dispatches by outputEvent without source matching and unsubsc
     assert.deepEqual(received, ['first']);
     assert.equal(disposed, 1);
 });
+
+test('PopupCompositionHost 延迟释放视觉资源时立即停输入，淡出收尾才释放 scope 且宿主销毁必兜底', async () => {
+    const received: string[] = [];
+    let onDisposeCount = 0;
+    let inputsReleased = 0;
+    let scopeDisposed = 0;
+    class DeferredSession extends PopupSession<
+        object,
+        { start(): void; releaseInputs(): void; dispose(): void },
+        string
+    > {
+        protected createController() {
+            return {
+                start() {},
+                releaseInputs() {
+                    inputsReleased += 1;
+                },
+                dispose() {
+                    scopeDisposed += 1;
+                },
+            };
+        }
+        protected handleOutput(output: string): void {
+            received.push(output);
+        }
+        protected onDispose(): void {
+            onDisposeCount += 1;
+        }
+    }
+
+    const host = new PopupCompositionHost(view => new DeferredSession({} as IControllerContext, view, 'popup.defer.output'));
+    const viewA = {};
+    await host.open(viewA, undefined);
+    EventMgr.instance.emit('popup.defer.output', 'before-close');
+    assert.deepEqual(received, ['before-close']);
+
+    const releaseA = host.close(viewA, true);
+    assert.equal(onDisposeCount, 1, '业务关闭立即执行 onDispose');
+    assert.equal(inputsReleased, 1, '业务关闭立即停止控制器输入');
+    assert.equal(scopeDisposed, 0, '淡出期间不得提前释放控制器视觉资源');
+    EventMgr.instance.emit('popup.defer.output', 'during-exit');
+    assert.deepEqual(received, ['before-close'], '业务关闭后立即停止接收输出');
+
+    releaseA();
+    releaseA();
+    assert.equal(onDisposeCount, 1, '收尾释放资源不得重复执行 onDispose');
+    assert.equal(scopeDisposed, 1, '淡出结束后精确释放一次控制器视觉资源');
+
+    const viewB = {};
+    await host.open(viewB, undefined);
+    host.close(viewB, true);
+    assert.equal(scopeDisposed, 1);
+    host.dispose();
+    assert.equal(scopeDisposed, 2, '宿主销毁必须冲刷尚未结束淡出的视觉资源');
+});

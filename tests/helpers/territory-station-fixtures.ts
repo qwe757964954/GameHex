@@ -19,6 +19,9 @@ import * as TerritoryChestBubble from '../../assets/script/app/territory/model/T
 import * as TerritoryLevelBubble from '../../assets/script/app/territory/model/TerritoryLevelBubble';
 import * as TerritoryMonsterBubble from '../../assets/script/app/territory/model/TerritoryMonsterBubble';
 import * as TerritoryTapShake from '../../assets/script/app/territory/model/TerritoryTapShake';
+// 原地割草机（69023）的间歇动画时间轴（2026-12-15）⇒ 给**真模块**：
+// 用例要按真曲线断言 3s 播 / 12s 冷却与 9Hz 抖动，抄一份数字就两边一起漂。
+import * as TerritoryMowerIdle from '../../assets/script/app/territory/model/TerritoryMowerIdle';
 // 体力气泡常驻摇晃的时间轴（2026-12-03「晃 0.3s + 停 3s」）⇒ 给**真模块**：
 // 用例要按真曲线断言「摆到 ±幅度 / 静止段恒 0 / 3 秒后重来」，抄一份就两边一起漂。
 import * as UIIdleShake from '../../assets/script/framework/ui/IdleShake';
@@ -301,6 +304,7 @@ export interface StationRenderContent {
     readonly conditionChestIcon?: unknown;
     /** 建筑表 `buildSize` 的大小倍率（`applyIconPlacement` 的第二乘数）。 */
     readonly iconScale?: number;
+    readonly iconHeightFit?: boolean;
     /** 底部对齐（69008~69015）：可见底边压格心，而不是可见中心压格心。 */
     readonly bottomAnchor?: boolean;
     /**
@@ -361,6 +365,7 @@ export interface StationRenderContent {
 }
 
 export interface StationView {
+    readonly cloudIconBounds: import('../../assets/script/app/territory/model/TerritoryCloudFogField').ITerritoryCloudIcon | null;
     node: FakeNode;
     button: FakeButton;
     iconSprite: FakeSprite;
@@ -524,6 +529,8 @@ export function loadTerritoryStationModule(): Record<string, unknown> {
             // 装饰建筑「点一下晃两下」的位移曲线（2026-12-03）⇒ 给**真模块**：
             // 用例要按真曲线断言「左右都到 / 0.3s 归位」，抄一份就变成自证。
             if (id.endsWith('/TerritoryTapShake')) return TerritoryTapShake;
+            // 原地割草机间歇动画（2026-12-15）⇒ 真模块。
+            if (id === '../model/TerritoryMowerIdle') return TerritoryMowerIdle;
             // 体力气泡的**常驻摇晃幅度**（2026-12-03）⇒ 给**真模块**（`TerritoryChestBubble` 已经在上面）。
             // 「晃一下停 3 秒」的时间轴 ⇒ 也给真模块：用例要按真曲线断言「摆到 ±4 / 停段恒 0」。
             if (id.endsWith('/IdleShake')) return UIIdleShake;

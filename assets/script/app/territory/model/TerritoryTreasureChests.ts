@@ -121,17 +121,19 @@ export function readTerritoryChapterChests(
 ): ITerritoryChapterChest[] {
     const boxes = readBoxes(boxRows);
     const queues = readQueues(queueRows);
-    const ordered: number[] = [];
+    const ordered: ITerritoryChapterChest[] = [];
     const seen = new Set<number>();
     for (const queue of queues) {
         if (!queue.win) continue;
         if (chapterId < queue.chapterFrom || chapterId > queue.chapterTo) continue;
         for (const boxId of queue.boxes) {
-            if (seen.has(boxId) || !boxes.has(boxId)) continue;
+            if (seen.has(boxId)) continue;
+            const box = boxes.get(boxId);
+            if (!box) continue;
             seen.add(boxId);
-            ordered.push(boxId);
+            ordered.push(box);
         }
     }
-    ordered.sort((a, b) => a - b);
-    return ordered.map((boxId) => boxes.get(boxId)!);
+    ordered.sort((a, b) => a.boxId - b.boxId);
+    return ordered;
 }

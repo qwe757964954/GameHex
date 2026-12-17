@@ -1,6 +1,5 @@
 import type { ZCStatusStatMods } from './ZCStatusEffect';
 
-/** 按词缀签名生成可复用的友军光环状态 ID */
 export function teamAuraStatusId(mods: ZCStatusStatMods): string {
     const parts = (Object.keys(mods) as (keyof ZCStatusStatMods)[])
         .filter((key) => (mods[key] ?? 0) !== 0)

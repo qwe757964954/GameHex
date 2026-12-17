@@ -20,6 +20,7 @@ import { VirtualScrollView } from '../../../vscrollview/VScrollView';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { AudioMgr } from '../../../framework/audio/AudioMgr';
 import { PopupBase } from '../../../framework/ui/PopupBase';
+import { uiIdleShakeFactor } from '../../../framework/ui/IdleShake';
 import { bundleForPath } from '../../../core/asset/BundleCatalog';
 import { GAME_AUDIO } from '../../ResConst';
 import { RewardItemView, type IRewardItemData } from '../../common/RewardItemView';
@@ -28,6 +29,19 @@ import { TerritoryUiEvent, TerritoryIntent } from '../application/TerritoryEvent
 import { GuideFocusAnchor } from '../../guide/ui/GuideFocusAnchor';
 import { requestGuideEventStep } from '../../guide/application/GuideEvents';
 import { TERRITORY_CHEST_RESCUE_FOCUS } from '../model/TerritoryChestRescueConfig';
+import {
+    territoryRescueBubbleLiftOf,
+} from '../model/TerritoryChestRescueBubble';
+import { TERRITORY_CHEST_BUBBLE_SHAKE_PX } from '../model/TerritoryChestBubble';
+import {
+    TERRITORY_BUBBLE_ALTERNATION_FALLBACK,
+    territoryBubbleShowsRescue,
+    type ITerritoryBubbleAlternation,
+} from '../model/TerritoryConditionBubble';
+import {
+    TERRITORY_DECORATION_BUBBLE_FRAME_PATH,
+} from '../model/TerritoryLevelBubble';
+import { TERRITORY_MONSTER_BOX_HERO_FRAME_TOP } from '../model/TerritoryMonsterBoxSpec';
 import {
     TERRITORY_MONSTER_BOX_AURA,
     territoryMonsterBoxAuraKey,
@@ -54,6 +68,7 @@ import {
 import { TERRITORY_THEME_TOKENS } from './TerritoryTheme';
 import { TerritoryMonsterBoxGuardSlot, type ITerritoryMonsterBoxGuard } from './TerritoryMonsterBoxGuardSlot';
 import { TerritoryMonsterInfoView } from './TerritoryMonsterInfoView';
+import { TerritoryMonsterBubbleView } from './TerritoryMonsterBubbleView';
 
 export type { ITerritoryMonsterBoxGuard };
 
@@ -75,6 +90,8 @@ export interface ITerritoryMonsterBoxContent {
     readonly upgradeCost: number;
     /** 消耗图标；`null` ⇒ 只显示数字。 */
     readonly costIcon: SpriteFrame | null;
+    /** `true` = 失败次数已达上限、本次升级消耗金币（保底态）：升级按钮底图换绿色。 */
+    readonly goldUpgrade?: boolean;
     /** 成功率（百分比，`90` ⇒ 90%）；`<= 0` ⇒ 不显示。 */
     readonly successRate: number;
     /** 已失败次数；`< 0` 表示服务端未提供。 */
@@ -94,15 +111,47 @@ export interface ITerritoryMonsterBoxContent {
     readonly upgradeAttempt?: ITerritoryMonsterBoxAttempt | null;
     /** 只采样宝箱图的 alpha 以生成白色剪影。缺省时省略叠层。 */
     readonly whiteMaskMaterial?: Material | null;
-    /** 救援格的强制引导台词组（`guideDialog.group`，如 `D14`）；空串 = 普通宝箱、不拉引导。 */
+    /** 救援格的强制引导台词组（`guideDialog.group`，如 `D19`）；空串 = 普通宝箱、不拉引导。 */
     readonly rescueDialogId?: string;
+    /** 主角奖励格下标（`unlockFeature === 'hero'`）；`-1` / 缺省 = 本格没有主角奖励。 */
+    readonly heroRewardIndex?: number;
+    /** 救援格「救救我！」气泡文案（`monsterBoxRescue.bubbleText`）；空串 / 缺省 = 不播。 */
+    readonly rescueBubbleText?: string;
+    /** 气泡露出 / 间隔节奏（同地图交替口径）；缺省 = `3s / 12s`。 */
+    readonly rescueBubbleAlternation?: ITerritoryBubbleAlternation;
 }
 
 /** SCALE 过渡没有禁用贴图，按钮置灰由视图负责。 */
 const BTN_DIM = TERRITORY_THEME_TOKENS.buttonDim;
+
+/**
+ * 按钮本体与子节点的常态 / 遮暗两套颜色。
+ *
+ * 按钮不可用时不只是背景压灰（`BTN_DIM`），文案、消耗图标、成功率块也必须一起变暗，
+ * 否则会出现「按钮底暗了、字还亮着」的割裂感。遮暗色 = 常态色 × `BTN_DIM / 255`
+ * （白色即 `BTN_DIM` 本身，彩色元素整体压暗但保留色相）。
+ */
+interface IButtonVisual {
+    readonly component: Sprite | Label;
+    readonly normal: Color;
+    readonly dim: Color;
+}
 const FAIL_LIMIT_LABEL = '失败上限';
 /** 复用卡牌升级的光带贴图，由 bundleForPath 路由到 main-pages。 */
 const SHINE_FRAME_PATH = 'image/showReward/shine/spriteFrame';
+/**
+ * 保底态（失败达上限、改花金币）时升级按钮换绿色底图。
+ * 与宝箱详情主按钮「加速」态同一张 `btn_speed_up`（与黄色 `btn_open` 同形状同尺寸 321×108），首包 resources。
+ */
+const GOLD_UPGRADE_FRAME_PATH = 'image/main/chest/detail/btn_speed_up/spriteFrame';
+
+/** 救援格「救救我！」气泡：复用地图对白气泡预制体与底图（同一套长相与宽度算法）。 */
+const RESCUE_BUBBLE_PREFAB_PATH = 'ui/territory/TerritoryMonsterBubble';
+const RESCUE_BUBBLE_FRAME_PATH = TERRITORY_DECORATION_BUBBLE_FRAME_PATH;
+/** 气泡中心相对主角品质框上沿的抬升（同地图口径：空隙 2 + 气泡半高）。 */
+const RESCUE_BUBBLE_LIFT = territoryRescueBubbleLiftOf(TERRITORY_MONSTER_BOX_HERO_FRAME_TOP);
+/** 世界坐标临时量（避免每帧 new Vec3）。 */
+const _tmpRescueBubbleWorld = new Vec3();
 
 /** 升级成功特效预制，随弹窗资源作用域加载。 */
 const UPGRADE_FX_PREFAB_PATH = 'ui/territory/TerritoryMonsterBoxUpgradeFx';
@@ -304,6 +353,17 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
     private shineFrame: SpriteFrame | null = null;
     private shineLoaded = false;
 
+    /** 救救我气泡（`RewardSection` 下的独立节点：奖励行带 Mask，挂在格里会被上沿裁掉）。 */
+    private rescueBubbleNode: Node | null = null;
+    private rescueBubbleView: TerritoryMonsterBubbleView | null = null;
+    private rescueBubblePrefab: Prefab | null = null;
+    private rescueBubbleFrame: SpriteFrame | null = null;
+    private rescueBubbleLoaded = false;
+    /** 当前已写进气泡的文案（相同就不重复 render，避免每帧重排 Label）。 */
+    private rescueBubbleShownText = '';
+    /** 间歇与抖动时钟起点（`performance.now()` 毫秒；每次打开 / 换格重置）。 */
+    private rescueBubbleStartedAt = 0;
+
     /** 升级成功字特效预制（随面板开放周期加载；拿不到就只少一场演出，等级与宝箱照常切）。 */
     private upgradeFxPrefab: Prefab | null = null;
     private upgradeFxLoaded = false;
@@ -339,16 +399,23 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.closeByButton();
     };
 
-    /** 两个按钮的常态颜色。 */
-    private battleTint = new Color(255, 255, 255, 255);
-    private upgradeTint = new Color(255, 255, 255, 255);
+    /** 两个按钮本体 + 子树上全部 Sprite / Label 的常态与遮暗色（`onInit` 收一次）。 */
+    private battleVisuals: IButtonVisual[] = [];
+    private upgradeVisuals: IButtonVisual[] = [];
+
+    /** 预制体上升级按钮的原底图（黄色）；离开保底态 / 换格时还原。 */
+    private upgradeDefaultFrame: SpriteFrame | null = null;
+    /** 保底态（金币升级）时换上的绿色底图；`null` = 还没加载到 / 加载失败（保持原底图）。 */
+    private goldUpgradeFrame: SpriteFrame | null = null;
+    private goldUpgradeFrameLoaded = false;
 
     protected onInit(): void {
         this.battleHomeX = this.battleButton.node.position.x;
         this.chestHomeY = this.chestSprite.node.position.y;
         this.chestHomeScale = this.chestSprite.node.scale.clone();
-        this.battleTint = this.battleSprite.color.clone();
-        this.upgradeTint = this.upgradeSprite.color.clone();
+        this.upgradeDefaultFrame = this.upgradeSprite.spriteFrame;
+        this.battleVisuals = this.collectButtonVisuals(this.battleButton.node, this.battleSprite);
+        this.upgradeVisuals = this.collectButtonVisuals(this.upgradeButton.node, this.upgradeSprite);
         // 奖励卡会被列表复用，渲染时按下标读取当前数据。
         this.rewardList.renderItemFn = this.renderRewardItem;
         this.battleButton.node.on(Button.EventType.CLICK, this.handleBattle, this);
@@ -401,6 +468,16 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         // 每次打开都会重建资源作用域，贴图与加载标记需一起重置。
         this.shineFrame = null;
         this.shineLoaded = false;
+        this.goldUpgradeFrame = null;
+        this.goldUpgradeFrameLoaded = false;
+        this.rescueBubblePrefab = null;
+        this.rescueBubbleFrame = null;
+        this.rescueBubbleLoaded = false;
+        this.rescueBubbleShownText = '';
+        this.rescueBubbleStartedAt = performance.now();
+        if (this.rescueBubbleNode?.isValid) this.rescueBubbleNode.destroy();
+        this.rescueBubbleNode = null;
+        this.rescueBubbleView = null;
         if (this.upgradeFx && this.upgradeFx.isValid) this.upgradeFx.destroy();
         this.upgradeFxPrefab = null;
         this.upgradeFxLoaded = false;
@@ -426,9 +503,20 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.requestRescueGuide();
     }
 
+    /**
+     * 这一格面板的强制介绍台词组（`ITerritoryMonsterBoxContent.rescueDialogId`，如 `D19`）；
+     * 空串 = 普通宝箱、面板里不拉引导。
+     *
+     * 引导层按它判断「这一格的介绍播过没有」：播过 ⇒ 关掉面板后不再把「点击打开宝箱」的
+     * 手指与气泡画回地图（规范 §213）。只暴露只读结果，组名仍由配置下发。
+     */
+    get rescueGuideGroup(): string {
+        return this.content?.rescueDialogId ?? '';
+    }
+
     private requestRescueGuide(): void {
         if (this.rescueGuideRequested) return;
-        const group = this.content?.rescueDialogId ?? '';
+        const group = this.rescueGuideGroup;
         if (!group) return;
         this.rescueGuideRequested = true;
         requestGuideEventStep(group);
@@ -441,6 +529,8 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
             this.clearNumberFx();
             // 换了一格 ⇒ 上一格的怪不能留在浮层上。
             this.closeMonsterInfo();
+            // 新一格的气泡从「第 1 秒」重新起播。
+            this.rescueBubbleStartedAt = performance.now();
         }
         this.content = content;
         this.whiteMaskMaterial = content.whiteMaskMaterial ?? null;
@@ -470,6 +560,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.syncMonsterInfoState();
         this.stepRateRoll();
         this.stepRewardShines();
+        this.stepRescueBubble();
         this.stepUpgradeFx();
         this.stepChestSuccessBounce();
         const roll = this.roll;
@@ -673,8 +764,39 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         }
     };
 
-    private tintButton(sprite: Sprite, normal: Color, usable: boolean): void {
-        sprite.color = usable ? normal : BTN_DIM;
+    private buttonVisual(component: Sprite | Label): IButtonVisual {
+        const normal = component.color.clone();
+        const dim = new Color(
+            Math.round((normal.r * BTN_DIM.r) / 255),
+            Math.round((normal.g * BTN_DIM.g) / 255),
+            Math.round((normal.b * BTN_DIM.b) / 255),
+            normal.a,
+        );
+        return { component, normal, dim };
+    }
+
+    /** 收录按钮本体（根 Sprite）与子树全部 Sprite / Label；根节点只记一次。 */
+    private collectButtonVisuals(root: Node, rootSprite: Sprite): IButtonVisual[] {
+        const visuals: IButtonVisual[] = [this.buttonVisual(rootSprite)];
+        const visit = (children: readonly Node[]): void => {
+            for (let index = 0; index < children.length; index += 1) {
+                const node = children[index];
+                const label = node.getComponent(Label);
+                if (label) visuals.push(this.buttonVisual(label));
+                const sprite = node.getComponent(Sprite);
+                if (sprite) visuals.push(this.buttonVisual(sprite));
+                visit(node.children);
+            }
+        };
+        visit(root.children);
+        return visuals;
+    }
+
+    private tintButton(visuals: readonly IButtonVisual[], usable: boolean): void {
+        for (let index = 0; index < visuals.length; index += 1) {
+            const visual = visuals[index];
+            visual.component.color = usable ? visual.normal : visual.dim;
+        }
     }
 
     private renderButtons(content: ITerritoryMonsterBoxContent): void {
@@ -683,10 +805,16 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.battleLabel.string = content.battleCaption;
         const battleUsable = content.battleEnabled && !busy;
         this.battleButton.interactable = battleUsable;
-        this.tintButton(this.battleSprite, this.battleTint, battleUsable);
+        this.tintButton(this.battleVisuals, battleUsable);
 
         const hasUpgrade = content.upgradeCost > 0 || content.upgrading === true || this.roll !== null;
         this.upgradeButton.node.active = hasUpgrade;
+        // 失败达上限改花金币（保底态）⇒ 升级按钮换绿色底图；其余情况还原预制体的黄色底图。
+        const goldUpgrade = content.goldUpgrade === true;
+        if (goldUpgrade) this.loadGoldUpgradeFrame();
+        this.upgradeSprite.spriteFrame = goldUpgrade
+            ? (this.goldUpgradeFrame ?? this.upgradeDefaultFrame)
+            : this.upgradeDefaultFrame;
         this.battleButton.node.setPosition(
             hasUpgrade ? this.battleHomeX : 0,
             this.battleButton.node.position.y,
@@ -699,7 +827,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         this.upgradeLabel.string = content.upgradeCaption;
         const upgradeUsable = !busy && content.upgradeCost > 0;
         this.upgradeButton.interactable = upgradeUsable;
-        this.tintButton(this.upgradeSprite, this.upgradeTint, upgradeUsable);
+        this.tintButton(this.upgradeVisuals, upgradeUsable);
 
         const hasCost = content.upgradeCost > 0;
         this.costLabel.string = hasCost ? String(Math.round(content.upgradeCost)) : '';
@@ -720,6 +848,23 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         } else {
             this.failLabel.string = hasFailLimit ? `${FAIL_LIMIT_LABEL}：${content.failLimit} 次` : '';
         }
+    }
+
+    /** 按需拉保底态绿色按钮底图（一次；失败就保留原底图，消耗数字 / 图标 / 成功率不受影响）。 */
+    private loadGoldUpgradeFrame(): void {
+        if (this.goldUpgradeFrameLoaded) return;
+        this.goldUpgradeFrameLoaded = true;
+        const scope = this.resourceScope;
+        this.assets.load(GOLD_UPGRADE_FRAME_PATH, SpriteFrame)
+            .then((frame) => {
+                if (scope.disposed || !this.isValid || !this.isPopupOpen || !frame?.isValid) return;
+                this.goldUpgradeFrame = frame;
+                if (this.content) this.renderButtons(this.content);
+            })
+            .catch((error: unknown) => {
+                // 关面板时作用域取消在途加载是收尾，不是缺图。
+                if (!scope.disposed) console.warn('[TerritoryMonsterBoxPanel] 绿色升级按钮底图加载失败，保留原底图', error);
+            });
     }
 
     /** 首次显示直接落值，重复渲染时保留同目标的滚动进度。 */
@@ -887,6 +1032,118 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         if (this.rateLabel && this.rateLabel.node && this.rateLabel.node.isValid) {
             this.rateLabel.node.setScale(1, 1, 1);
         }
+    }
+
+    // ── 救援格「救救我！」气泡（主角奖励格品质框上沿，间歇露出 + 抖动） ──
+
+    /** 按需拉气泡预制体与底图（一次；失败只少一颗气泡，奖励格与升级流程照常）。 */
+    private loadRescueBubbleAssets(): void {
+        if (this.rescueBubbleLoaded) return;
+        this.rescueBubbleLoaded = true;
+        const scope = this.resourceScope;
+        Promise.all([
+            this.assets.load(RESCUE_BUBBLE_PREFAB_PATH, Prefab),
+            this.assets.load(RESCUE_BUBBLE_FRAME_PATH, SpriteFrame, {
+                bundle: bundleForPath(RESCUE_BUBBLE_FRAME_PATH),
+            }),
+        ])
+            .then(([prefab, frame]) => {
+                if (scope.disposed || !this.isValid || !this.isPopupOpen) return;
+                this.rescueBubblePrefab = prefab?.isValid ? prefab : null;
+                this.rescueBubbleFrame = frame?.isValid ? frame : null;
+            })
+            .catch((error: unknown) => {
+                // 关面板时作用域取消在途加载（`ResourceLoadCancelledError`）是收尾，不是缺图。
+                if (!scope.disposed) {
+                    console.warn('[TerritoryMonsterBoxPanel] 救救我气泡资源加载失败，跳过气泡', error);
+                }
+            });
+    }
+
+    /**
+     * 逐帧推进「救救我！」气泡。
+     *
+     * ① 只有救援格（文案非空 + 存在主角奖励格）才播；普通宝箱整段不建节点；
+     * ② 露出 / 隐藏走与地图同一套交替相位（`territoryBubbleShowsRescue`，默认露 3s / 隐 12s）；
+     * ③ 落点 = 主角奖励格当前世界位置 → `RewardSection` 局部坐标 + 品质框上沿 + 气泡抬升；
+     *    第一格滚出视口时 `getItemByIndex` 返 null ⇒ 收起来，气泡不会留在原处指错格子；
+     * ④ 露出期间复用地图的 `uiIdleShakeFactor` 做横向间歇抖动。
+     */
+    private stepRescueBubble(): void {
+        const content = this.content;
+        const text = content?.rescueBubbleText?.trim() ?? '';
+        const heroIndex = content?.heroRewardIndex ?? -1;
+        if (!content || !text || heroIndex < 0) {
+            this.hideRescueBubble();
+            return;
+        }
+        this.loadRescueBubbleAssets();
+        const host = this.rewardSection;
+        const hostTransform = host?.isValid ? host.getComponent(UITransform) : null;
+        const item = hostTransform ? this.rewardList.getItemByIndex(heroIndex) : null;
+        if (!hostTransform || !item?.isValid) {
+            this.hideRescueBubble();
+            return;
+        }
+        const view = this.ensureRescueBubble(text);
+        if (!view) return;
+        const elapsed = (performance.now() - this.rescueBubbleStartedAt) / 1000;
+        const show = territoryBubbleShowsRescue(
+            elapsed,
+            content.rescueBubbleAlternation ?? TERRITORY_BUBBLE_ALTERNATION_FALLBACK,
+        );
+        view.node.active = show;
+        if (!show) return;
+        item.getWorldPosition(_tmpRescueBubbleWorld);
+        const local = hostTransform.convertToNodeSpaceAR(_tmpRescueBubbleWorld);
+        const shake = uiIdleShakeFactor(elapsed) * TERRITORY_CHEST_BUBBLE_SHAKE_PX;
+        view.setPosition(local.x + shake, local.y + RESCUE_BUBBLE_LIFT);
+    }
+
+    private hideRescueBubble(): void {
+        const node = this.rescueBubbleNode;
+        if (node?.isValid) node.active = false;
+    }
+
+    /** 懒建气泡节点（挂 `RewardSection` 最上层）；文案变化才重写 Label 与宽度。 */
+    private ensureRescueBubble(text: string): TerritoryMonsterBubbleView | null {
+        const host = this.rewardSection;
+        const prefab = this.rescueBubblePrefab;
+        const frame = this.rescueBubbleFrame;
+        if (!host?.isValid || !prefab || !frame) return null;
+        let node = this.rescueBubbleNode;
+        let view = this.rescueBubbleView;
+        if (!node?.isValid || !view || node.parent !== host) {
+            if (node?.isValid) node.destroy();
+            node = null;
+            view = null;
+            try {
+                node = instantiate(prefab);
+                view = node.getComponent(TerritoryMonsterBubbleView);
+                if (!view) {
+                    node.destroy();
+                    this.rescueBubbleNode = null;
+                    this.rescueBubbleView = null;
+                    return null;
+                }
+                node.layer = host.layer;
+                host.addChild(node);
+                node.active = false;
+                this.rescueBubbleShownText = '';
+            } catch (error) {
+                this.rescueBubbleNode = null;
+                this.rescueBubbleView = null;
+                console.warn('[TerritoryMonsterBoxPanel] 救救我气泡创建失败，跳过气泡', error);
+                return null;
+            }
+            this.rescueBubbleNode = node;
+            this.rescueBubbleView = view;
+        }
+        if (this.rescueBubbleShownText !== text) {
+            view.render(text, frame);
+            this.rescueBubbleShownText = text;
+        }
+        return view;
     }
 
     // ── 升级成功字特效（spine） ──

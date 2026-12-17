@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-    defenceMonsterScale, ZC_DEFENCE_SPAWN_INTERVAL_SECONDS, ZCGameModel,
+    defenceMonsterScale, ZC_DEFENCE_SPAWN_INTERVAL_SECONDS, ZC_DEFENCE_SPAWN_RADIUS, ZCGameModel,
 } from '../assets/script/app/zcds/model/ZCGameModel';
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import { configureZCMap } from '../assets/script/app/zcds/model/ZCMapConfig';
@@ -11,6 +11,7 @@ import { captureZCMatchConfig, type ZCMatchConfig, type ZCPveDefenceWave } from 
 import type { ZCHexState, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import type { ZCDeckCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 import type { ZCUnitTargeting } from '../assets/script/app/zcds/model/systems/ZCUnitTargeting';
+import { ZCSnapshotCodec } from '../assets/script/app/zcds/model/ZCSnapshotCodec';
 import { assetPath } from './helpers/asset-paths';
 
 function rows(name: string): Array<Record<string, unknown>> {
@@ -317,7 +318,34 @@ test('出怪表的怪物体型（monsterSize）要用上：BOSS 行放大模型�
     const minionUnit = units.find((unit) => unit.cardId === minion.id);
     assert.ok(bossUnit && minionUnit, '两波都要出场');
     assert.equal(bossUnit.gateScale, 2, 'BOSS 行的模型要按体型放大（gateScale 是视图缩放通道）');
+    assert.equal(bossUnit.defenceBoss, true, 'BOSS 行单位带首领标记（模型头顶不叠小血条）');
     assert.equal(minionUnit.gateScale, undefined, '普通行不许被放大');
+    assert.equal(minionUnit.defenceBoss, undefined, '普通行不带首领标记');
+});
+
+test('快照：首领标记 defenceBoss 随存读档保留，非布尔脏值被校验拒绝', () => {
+    const base = captureZCMatchConfig();
+    const playable = base.enemyDeck.filter((card) => card.unitId).slice(0, 1);
+    assert.equal(playable.length, 1);
+    const config = captureZCMatchConfig({
+        ...base,
+        enemyDeck: playable,
+        pveDefence: {
+            waves: [{ waveId: 1, showAtSeconds: .05, cardId: playable[0].id, monsterCount: 1, tier: 1, isBoss: true }],
+        },
+    });
+    const model = new ZCGameModel(null, () => .25, config);
+    model.tick(.05);
+    const boss = model.snapshot.units[0];
+    assert.equal(boss?.defenceBoss, true, 'BOSS 波单位带首领标记');
+    const saved = ZCSnapshotCodec.clone(model.snapshot);
+    assert.equal(saved.units[0].defenceBoss, true, '存档深拷贝保留标记');
+    const restored = new ZCGameModel(saved, () => .25, config);
+    assert.equal(restored.snapshot.units[0].defenceBoss, true, '读档后首领仍不叠小血条');
+    const dirty = ZCSnapshotCodec.clone(model.snapshot);
+    (dirty.units[0] as unknown as Record<string, unknown>).defenceBoss = 'yes';
+    assert.ok(ZCSnapshotCodec.errors(dirty, config).some((error) => error.includes('defenceBoss')),
+        '脏值被校验拒绝');
 });
 
 test('体型倍率：缺省 / 0 / 1 都不缩放，超上限封顶（防止表里手滑写大数）', () => {
@@ -613,44 +641,44 @@ test('波次模式我方建筑仍可受伤，普通对战敌方主城和城墙�
     assert.equal(home.owner, 'player');
 });
 
-test('塔防一波多只按 0.15s 逐只出怪，多只怪呈现两列错位队列行进（单只怪保持居中）', () => {
+test('塔防一波多只每只间隔 0.3s 逐只出怪，落点落在敌方基地直径 70px 圆内随机分布', () => {
     const config = defenceConfig([{ waveId: 1, showAtSeconds: .1, cardId: '', monsterCount: 4, tier: 1 }]);
-    const model = new ZCGameModel(null, () => .25, config);
+    let seed = 20261216;
+    const random = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+    };
+    const model = new ZCGameModel(null, random, config);
     model.tick(.1);
     const timeline = [model.snapshot.units.length];
-    for (let step = 0; step < 9; step += 1) {
+    for (let step = 0; step < 18; step += 1) {
         model.tick(.05);
         timeline.push(model.snapshot.units.length);
     }
-    // 触发那一拍出第一只，之后每 0.15s（= 3 拍）补一只：0.10 / 0.25 / 0.40 / 0.55。
-    assert.deepEqual(timeline, [1, 1, 1, 2, 2, 2, 3, 3, 3, 4], '同一波逐只出怪，不是同一帧一坨');
-    assert.equal(ZC_DEFENCE_SPAWN_INTERVAL_SECONDS, .15, '用户口径 0.1~0.2s');
+    // 触发那一拍出第一只，之后每 0.3s（= 6 拍）补一只：0.10 / 0.40 / 0.70 / 1.00。
+    assert.deepEqual(
+        timeline,
+        [1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4],
+        '同一波逐只出怪，且间隔由 0.15s 放大到 0.3s',
+    );
+    assert.equal(ZC_DEFENCE_SPAWN_INTERVAL_SECONDS, .3, '原 0.15s 上再增 0.15s');
+    assert.equal(ZC_DEFENCE_SPAWN_RADIUS, 35, '用户口径：以敌方基地为圆心、直径 70px');
 
-    // 多只小怪呈现两列错位行进（微小横向横移/抖动，左右两列各约 9px 偏移），避免重叠残影
     const home = config.map.hexes[config.map.enemyHomeId];
-    const goal = config.map.hexes[config.map.playerHomeId];
-    const axis = Math.atan2(goal.y - home.y, goal.x - home.x);
     const units = model.snapshot.units.filter((unit) => unit.battleState !== 'dead');
     assert.equal(units.length, 4);
-    const offsets = units.map((unit) => (unit.freeX - home.x) * Math.sin(axis) - (unit.freeY - home.y) * Math.cos(axis));
-    for (let i = 0; i < units.length; i += 1) {
-        const offset = offsets[i];
-        assert.ok(Math.abs(offset) >= 4 && Math.abs(offset) <= 12, `两列错位间距（当前偏离 ${offset.toFixed(2)}px）`);
-        assert.ok(units[i].facingRadians < 0, '朝向朝向目标行军半平面');
+    const points = units.map((unit) => ({
+        x: unit.freeX - home.x,
+        y: unit.freeY - home.y,
+        distance: Math.hypot(unit.freeX - home.x, unit.freeY - home.y),
+    }));
+    for (const point of points) {
+        assert.ok(point.distance > 0 && point.distance <= ZC_DEFENCE_SPAWN_RADIUS + 1e-6,
+            `落点须在直径 70px 圆内（当前 ${point.distance.toFixed(2)}px）`);
     }
-    // 偶数与奇数只分居主轴两侧（两列交替错位）
-    assert.ok(offsets[0] * offsets[1] < 0, '相邻两只分属左右两列');
-    assert.ok(offsets[0] * offsets[2] > 0, '同列保持同侧');
-    assert.ok(offsets[1] * offsets[3] > 0, '同列保持同侧');
-
-    // 单只怪物（如单体 BOSS）保持在出怪主轴正中，不偏移
-    const singleConfig = defenceConfig([{ waveId: 1, showAtSeconds: .1, cardId: '', monsterCount: 1, tier: 1 }]);
-    const singleModel = new ZCGameModel(null, () => .25, singleConfig);
-    singleModel.tick(.1);
-    const singleUnits = singleModel.snapshot.units.filter((unit) => unit.battleState !== 'dead');
-    assert.equal(singleUnits.length, 1);
-    const singleOffset = (singleUnits[0].freeX - home.x) * Math.sin(axis) - (singleUnits[0].freeY - home.y) * Math.cos(axis);
-    assert.ok(Math.abs(singleOffset) < 0.5, '单只怪保持轴线居中');
+    assert.equal(new Set(points.map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`)).size, 4,
+        '同一波怪物随机落在圆内不同点位，不再挤在同一处');
+    for (const unit of units) assert.ok(unit.facingRadians < 0, '朝向朝向目标行军半平面');
 });
 
 test('塔防末波还在排队出怪时不算击败 BOSS', () => {

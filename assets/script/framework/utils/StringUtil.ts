@@ -1,4 +1,4 @@
-import { formatLegacyRankAmount, formatNumberToKMBT, formatNumberToZH, formatNumberWithLimit } from '../../core/math/CompactNumber';
+import { formatLegacyRankAmount, formatNumberToKMBT, formatNumberToZH } from '../../core/math/CompactNumber';
 export class StringUtil {
     public static __cname: string = "StringUtil";
 
@@ -100,7 +100,7 @@ export class StringUtil {
     /**
      *
      * @param str 类似 "%s年%s月%s日"
-     * @param args 类似 "2018","2","14"
+     * @param tlStr 类似 ["2018","2","14"]
      */
     static formatS(str: string, tlStr: string[]) {
         if (str == null || str == "" || tlStr == null) {
@@ -126,7 +126,6 @@ export class StringUtil {
 
     static numberFormat(num: number, retain: number): string {
         return num.toString().match(/^\d+(?:\.\d{0,1})?/).toString();
-        //return num.toString().match(format).toString();
     }
 
     static numbebrToFloatStr(num: number, count: number = null): string {
@@ -160,16 +159,6 @@ export class StringUtil {
             }
         }
         return str
-    }
-
-    /**
-     * 过滤数组字 例如：forbidNumber（110000，100000，10000）=》 11万 （数字大于10万过滤）
-     * @param num  数字
-     * @param limitNumb 限制都少
-     * @param convertNumber 转换值 （目前支持万，千） 默认 万
-     */
-    static forbidNumber(num: number, limitNum: number = 10000, convertNumber: number = 1000): string {
-        return formatNumberWithLimit(num, limitNum, convertNumber);
     }
 
     /**不够位数,在前面填充0 */

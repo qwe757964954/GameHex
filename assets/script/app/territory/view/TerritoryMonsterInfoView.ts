@@ -43,11 +43,12 @@ export class TerritoryMonsterInfoView extends Component {
     @property({ type: Label, group: '节点引用', tooltip: 'SkillTip/TipTitle：技能名（恒为「普通攻击」）' })
     private tipTitle: Label = null!;
 
-    @property({ type: Label, group: '节点引用', tooltip: 'SkillTip/TipDesc：说明文案（卡名 + 普攻）' })
+    @property({ type: Label, group: '节点引用', tooltip: 'SkillTip/TipDesc：说明文案（卡牌普攻的 pvpSkill.desc，缺省退回卡名 + 普攻）' })
     private tipDesc: Label = null!;
 
     /** 当前牌的技能文案（`show()` 全量刷新，点技能格不再读模型）。 */
     private attackName = TERRITORY_MONSTER_ATTACK_NAME;
+    /** 由模型装配好的 `pvpSkill.desc`（缺省时为「卡名 + 普攻」兜底）。 */
     private attackDescription = '';
 
     /**

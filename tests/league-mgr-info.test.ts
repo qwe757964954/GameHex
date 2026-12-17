@@ -409,7 +409,7 @@ const U = {
     board: 'a295d231-ef9a-4bea-9818-0e0d85794ef0@f9941',   // panel_window_01_9gong
     title01: 'de242388-9444-451f-adff-78fe5a73e20d@f9941', // title_01
     title02: 'a957fd35-0792-4a27-9de3-85a44274a5d0@f9941', // title_02
-    close: 'ca6d0ca8-3ed8-4009-963d-d845eb296872@f9941',   // btn_close
+    close: '25830478-5b3e-489c-81ca-848e1d152794@f9941',   // btn_close_red（2026-12-14 统一，规范 §187）
     qizhi02: '82cd6fc7-5e51-4973-b8e2-48ec083d6d8f@f9941',
     lm07: 'c3707aad-313e-4a6a-a69e-366ba45fda45@f9941',
     qizhi06: '5753c0e9-3d98-4052-bf3f-abca2dda9683@f9941',
@@ -670,20 +670,19 @@ test('D11 ⚠️ 全部视觉框逐条对 FGUI 原 XML（管理 28 条 + 联盟�
     }, '联盟信息');
 });
 
-test('D11b ⚠️ 弹窗骨架「中心距 popBg 顶边」= 12.5 / 12.5 / 10 / 10；闭钮距右缘 32', () => {
-    // FGUI `组件_公共弹窗_新.xml`：title_brown 中心距顶 12.5、title 中心距顶 10、闭钮中心距顶 10。
+test('D11b ⚠️ 弹窗骨架「中心距 popBg 顶边」= 12.5 / 12.5 / 10', () => {
+    // FGUI `组件_公共弹窗_新.xml`：title_brown 中心距顶 12.5、title 中心距顶 10。
     // ⚠️ 本刀两张面板都**不**居中 —— 老端 `toFullCenterParent` 的接收者自身就是 720×1280，
     //    「居中」是恒等变换 ⇒ FGUI 里那对 xy 就是最终画布坐标（管理 y=185 / 联盟信息 y=254）。
+    // ⚠️ 关闭按钮 2026-12-14 起不再贴右上角（旧口径「中心距顶 10 / 中心 x = 648」已废）：
+    //    统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），由 `tests/close-button-placement.test.ts` 全局守。
     for (const [ctx, tag] of [[mgr, '管理'], [info, '联盟信息']] as const) {
         const popTop = ctx.P('PopupBg')!.top;
-        for (const [p, want] of [['TitleBg', 12.5], ['TitleDeco', 12.5], ['Title', 10], ['CloseBtn', 10]] as const) {
+        for (const [p, want] of [['TitleBg', 12.5], ['TitleDeco', 12.5], ['Title', 10]] as const) {
             const got = ctx.P(p)!.cy - popTop;
             assert.ok(near(got, want), `${tag} ${p} 中心距顶 ${got.toFixed(2)} 期望 ${want}`);
         }
         assert.ok(near(ctx.P('PopupBg')!.cx, 360), `${tag} popBg 水平居中`);
-        assert.ok(near(ctx.P('CloseBtn')!.cx, 648), `${tag} 闭钮中心 x = 648`);
-        assert.ok(near(ctx.P('PopupBg')!.left + ctx.P('PopupBg')!.vw - ctx.P('CloseBtn')!.cx, 32),
-            `${tag} 闭钮中心距弹窗右缘 32（与等级预览 / 申请列表同口径）`);
     }
 });
 
@@ -697,8 +696,7 @@ test('D12 ⚠️ 板根 y 是奇数高的产物：管理 −34.5、联盟信息 
         assert.ok(near(lpos(ctx.P('TitleBg')!.node).y, bar), `${tag} 标题条 y 应为 ${bar}`);
         assert.ok(near(lpos(ctx.P('TitleDeco')!.node).y, bar), `${tag} 标题装饰 y 应为 ${bar}`);
         assert.ok(near(lpos(ctx.P('Title')!.node).y, title), `${tag} 标题 y 应为 ${title}`);
-        assert.ok(near(lpos(ctx.P('CloseBtn')!.node).y, title), `${tag} 闭钮 y 应为 ${title}`);
-        assert.ok(near(lpos(ctx.P('CloseBtn')!.node).x, 288), `${tag} 闭钮 x 应为 288（画布 648）`);
+        // 闭钮 2026-12-14 起贴面板底边下方居中（规范 §187），不再跟标题 y / x=288
     }
 });
 
@@ -885,6 +883,7 @@ test('D19 ⚠️ prefab 里每个 spriteFrame 引用都能解析到「sprite-fra
     assert.equal(uuidOf(info.comp('PopupBg', 'cc.Sprite')), U.board);
     assert.equal(uuidOf(mgr.comp('TitleBg', 'cc.Sprite')), U.title01);
     assert.equal(uuidOf(mgr.comp('TitleDeco', 'cc.Sprite')), U.title02);
+    // 2026-12-14 起关闭按钮统一成 `btn_close_red`（规范 §187）
     assert.equal(uuidOf(mgr.comp('CloseBtn', 'cc.Sprite')), U.close);
     assert.equal(uuidOf(mgr.comp('CopyId', 'cc.Sprite')), U.copyid);
     assert.equal(uuidOf(info.comp('BannerBg', 'cc.Sprite')), U.jiao8);

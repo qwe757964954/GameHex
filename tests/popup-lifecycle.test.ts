@@ -1,5 +1,5 @@
 import { createControllerContext } from './helpers/controller-context';
-import { scopeAssetService } from '../assets/script/core/asset/AssetService';
+import { AssetPriority, scopeAssetService } from '../assets/script/core/asset/AssetService';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -18,7 +18,7 @@ function loadModule(path: string, dependencies: Record<string, unknown>): any {
             if (name.endsWith('/EventMgr')) return { EventMgr };
             if (name.endsWith('/PopupCompositionHost')) return { PopupCompositionHost };
             if (name.endsWith('/ResourceScope')) return { ResourceScope };
-            if (name.endsWith('/AssetService')) return { scopeAssetService };
+            if (name.endsWith('/AssetService')) return { scopeAssetService, AssetPriority };
             // 统一过渡（`UIMotionPlayer`）在本文件里不参与断言：桩成「播不上」，
             // 让关闭链路走同步销毁 / 回收，与加入过渡之前的行为逐条对齐。
             // 过渡本身的逐帧行为由 `tests/ui-motion.test.ts` 用假 `cc` 单独验证。

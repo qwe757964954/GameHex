@@ -715,7 +715,6 @@ export class Func {
     }
 
     // 返回2个向量的夹角
-    // let angel = Func.getVectorAngel(endX - x, endY - y)
     static getVectorAngel(x1: number, y1: number, x2: number = 1, y2: number = 0) {
         let math = Math
         let pi = math.PI
@@ -731,22 +730,6 @@ export class Func {
 
     // emoji
     static replaceEmojiCharacter(text: string) {
-        // if (!text || typeof (text) != "string" || Func.isAppEmojiStr(text)) {
-        //     return text;
-        // }
-        //扩展处理特殊字符的bug
-        //过滤0300-036F Combining Diacritical Marks
-        //过滤0590-1FFF-206f 很多种类型  中文位于\u4E00-\u9FA5
-        // var regRule = /[^\w\u0000-\u02FF\u0370-\u058A\u2070-\uFFFD]/g
-        // if (text.match(regRule)) {
-        //     text = text.replace(regRule, "*");
-        // }
-        // text = text.replace(/\uD83C[\uDF00-\uDFFF]|\uD83D[\uDC00-\uDE4F]|\uD83D[\ude80-\udeff]/g, "E");
-        // text = text.replace(/\uD83C[\uDF00-\uDFFF]|\uD83D[\uDC00-\uDE4F\ude80-\udeff]|[\u2600-\u2B55]/g, "E");
-
-        // if (Func.isEmojiCharacter(text)) {
-        //     text = "^-^";
-        // }
         return text
     }
 
@@ -821,9 +804,6 @@ export class Func {
         if (typeof id !== "string") {
             return false
         }
-        // if (id.length > 18) {
-        //     return false
-        // }
         var format =
             /^(([1][1-5])|([2][1-3])|([3][1-7])|([4][1-6])|([5][0-4])|([6][1-5])|([7][1])|([8][1-2]))\d{4}(([1][9]\d{2})|([2]\d{3}))(([0][1-9])|([1][0-2]))(([0][1-9])|([1-2][0-9])|([3][0-1]))\d{3}[0-9xX]$/
         //号码规则校验
@@ -853,9 +833,6 @@ export class Func {
         }
         // 毫秒
         if (now_time != null) {
-            // if (now_time == null) {
-            //     now_time = Date.now()
-            // }
             let idTime = new Date(year, month, date).getTime()
             if (idTime > now_time) {
                 return false

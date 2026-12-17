@@ -81,13 +81,13 @@ test('幂等：同一步重复完成返回 null，完成不等于服务端已发
 
     const again = progress.complete('2-3');
     assert.equal(again, null);
-    assert.equal(progress.current?.stepId, '3-1');
+    assert.equal(progress.current?.stepId, '4-1');
 });
 
 test('乱序回调拒绝：非当前步的完成事件不推进、不发奖', () => {
     const progress = new GuideProgress(STEPS);
     assert.equal(progress.complete('4-3'), null);
-    assert.equal(progress.complete('7-1'), null);
+    assert.equal(progress.complete('8-2'), null);
     assert.equal(progress.current?.stepId, '1-1');
     assert.deepEqual(progress.completedSteps, []);
 });
@@ -95,8 +95,8 @@ test('乱序回调拒绝：非当前步的完成事件不推进、不发奖', ()
 test('断线续跑：从存档步接着跑，不重放已完成的步，也不重复发奖', () => {
     const progress = new GuideProgress(STEPS, {
         currentStepId: '4-3',
-        completedSteps: ['1-1', '1-2', '2-1', '2-2', '3-1', '4-1', '4-2'],
-        grantedSteps: ['2-2', '3-1'],
+        completedSteps: ['1-1', '1-2', '2-1', '2-2', '4-1', '4-2'],
+        grantedSteps: ['2-2', '2-3'],
         skipped: false,
     });
 
@@ -104,7 +104,7 @@ test('断线续跑：从存档步接着跑，不重放已完成的步，也不�
 
     const done = progress.complete('4-3');
     assert.equal(done?.next?.stepId, '4-4');
-    assert.deepEqual(progress.grantedSteps, ['2-2', '3-1'], '旧标记只兼容读取，不增加到账记录');
+    assert.deepEqual(progress.grantedSteps, ['2-2', '2-3'], '旧标记只兼容读取，不增加到账记录');
 });
 
 test('存档里的步已失效（策划删/改名）：回退到首个未完成步，不卡死', () => {
@@ -144,17 +144,22 @@ test('强制步不可跳过：当前步 skipAble=0 时 skip 无效', () => {
     assert.equal(progress.wasSkipped, false);
 });
 
-test('跳过收尾步只标记完成，不在客户端生成奖励', () => {
+test('收尾步（8-2 解救完成）不可跳过：跳过整段引导只标记完成，不在客户端生成奖励', () => {
+    // 旧 `7-1`（点任务入口）是 `skipAble=1` 的收尾步，台词条上挂着「跳过」；
+    // 2026-12-14 收尾先落到 `6-2`，当天又把「拯救完成」并进 `8-2`（`D20` 三句 + 奖励）——
+    // 它没有焦点控件，玩家没有「跳过」这个入口，所以置 `skipAble=0`，只能走强制跳过（GM / DEBUG）。
     const progress = new GuideProgress(STEPS);
-    walkTo(progress, '7-1');
-    assert.equal(progress.current?.stepId, '7-1');
-    assert.equal(progress.canSkip, true);
+    walkTo(progress, '8-2');
+    assert.equal(progress.current?.stepId, '8-2');
+    assert.equal(progress.canSkip, false, '收尾是场真战斗，不给「跳过」口号');
 
     progress.skip();
+    assert.equal(progress.isFinished, false, '普通跳过在这一步无效');
+    progress.skip(true);
     assert.deepEqual(progress.grantedSteps, []);
     assert.equal(progress.isFinished, true);
     assert.equal(progress.wasSkipped, true);
-    progress.skip();
+    progress.skip(true);
     assert.deepEqual(progress.grantedSteps, []);
 });
 
@@ -233,7 +238,7 @@ test('2-2「打开宝箱」是纯引导步：弱引导（不压暗）、不带�
     // 链：翻第 1 块地 → 打开宝箱 → 奖励对话，三段首尾相接。
     assert.equal(flip.nextStep, '2-2');
     assert.equal(chest.nextStep, '2-3');
-    assert.equal(reward.nextStep, '3-1');
+    assert.equal(reward.nextStep, '4-1');
     // 第一次点宝箱就不压暗（用户 2026-11-17 第 13 条 ③）：只留手指 + 光圈，
     // 后面开箱粒子动画自己会接管画面，遮罩留着反而挡视线。
     assert.equal(chest.maskType, 'none');
@@ -241,12 +246,12 @@ test('2-2「打开宝箱」是纯引导步：弱引导（不压暗）、不带�
     assert.equal(chest.requireAction, 'click');
     // 这一步只有手指 + 气泡，没有台词；推进复用翻地事件，不另开事件名。
     assert.equal(chest.dialogId, '');
-    // 2-1 原来那句「看到那个亮起来的地块没」随改版删掉了 ⇒ 现在它也不带台词，
-    // 别跟着顺位到 D03（那会让奖励对话在翻地时就先播一遍）。
-    assert.equal(flip.dialogId, '');
+    // 2026-12-14 按 v02：「点击地块会获得【卡牌碎片】和【卡牌经验】」这句落在翻地那一步（`2-1`），
+    // 开宝箱与领奖两步都不念台词 —— 奖励对话由开箱演出自己播，别在这里再叠一句。
+    assert.equal(flip.dialogId, 'D03');
     assert.equal(chest.completeCond, 'tileFlipped');
     assert.deepEqual(chest.rewards, [], '奖励不走引导表：宝箱产出是服务端按格子发的');
-    assert.equal(reward.dialogId, 'D03');
+    assert.equal(reward.dialogId, '');
     // 奖励对话在宝箱页关掉之后才播 ⇒ 这一步不再指向弹窗（也就不会把立绘挡掉）。
     assert.equal(reward.focusNode, '');
     // 2026-11-17 表改版：卡牌碎片奖励挪到 4-4（通关结算那一步），2-3 只播台词。
@@ -254,17 +259,30 @@ test('2-2「打开宝箱」是纯引导步：弱引导（不压暗）、不带�
 });
 
 /**
- * 7-1 收尾：**挖孔高亮不变，孔外点击穿透**（用户 2026-11-25）。
+ * `holeThrough`（挖孔高亮 + 孔外点击穿透）仍要被解析器接住。
  *
- * 表里写的是 `holeThrough`。`parseStep` 对**不认识的值一律回落 `full`**
- * （宁可多压一层也不能静默变成不挡点击）⇒ 解析器漏接这个新值的话，7-1 会变成
- * 「全屏压暗 + 点哪都推不动台词」，玩家永远点不到任务入口。这条守的就是那个回落。
+ * 这一档是用户 2026-11-25 为 `7-1`（高亮任务入口、让玩家自己点）加的；那一步 2026-12-14
+ * 随「删除任务引导」整行删掉，表里暂时没人用它。但 `parseStep` 对**不认识的值一律回落 `full`**
+ * （宁可多压一层也不能静默变成不挡点击）⇒ 解析器一旦漏接，将来哪个 step 标成 holeThrough
+ * 就会退化成「全屏压暗 + 点哪都推不动台词」。这条守的是解析分支本身，不依赖表里还有行。
  */
-test('7-1 的遮罩解析成 holeThrough（新值没被解析器接住就会回落 full）', () => {
-    const step = STEPS.find((item: GuideStep) => item.stepId === '7-1');
-    assert.ok(step, '表里必须有 7-1');
-    assert.equal(step.maskType, 'holeThrough');
-    assert.equal(step.nextStep, GUIDE_STEP_END, '7-1 是最后一步');
+test('`holeThrough` 仍被解析成自身（表里暂时没有步用它，漏接就会回落 full）', () => {
+    const parsed = parseGuideSteps([{ stepId: '9-9', maskType: 'holeThrough' }]);
+    assert.equal(parsed[0].maskType, 'holeThrough');
+    assert.deepEqual(
+        STEPS.filter((item: GuideStep) => item.maskType === 'holeThrough').map((item: GuideStep) => item.stepId),
+        [], '7-1 删掉后表里不该再有 holeThrough（有新的就把它加进这条断言）');
+});
+
+test('主链尾巴：8-2 解救完成是最后一步，新手引导奖励挂在它身上', () => {
+    // 表里末尾还挂着 4 个 `event` 旁支步（8-1、9-1、9-2、10-2），这里只认主链。
+    const last = STEPS.filter((item: GuideStep) => item.triggerType !== 'event').slice(-1)[0];
+    assert.equal(last.stepId, '8-2');
+    assert.equal(last.nextStep, GUIDE_STEP_END);
+    assert.equal(last.completeCond, 'click', 'D20 三句要玩家读完点掉，不能一回城就自动完成');
+    assert.deepEqual(last.rewards, [{ resId: 10010, number: 30, pro: 10000 }], '新手引导奖励只在收尾步发一次');
+    // 旧 `7-1`（点任务入口）已删，别再出现在表里。
+    assert.equal(STEPS.some((item: GuideStep) => item.stepId === '7-1'), false);
 });
 
 /**

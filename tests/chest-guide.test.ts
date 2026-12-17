@@ -66,10 +66,11 @@ test('两步都配成旁支步：event / hole / 各指一处焦点 / nextStep=en
 
 test('旁支步排在主链之后：主链前缀 = 已完成前缀，插在中间会让服务端游标错位', () => {
     const ids = column(STEP_TABLE, 'stepId').map(String);
-    const lastMain = ids.indexOf('7-1');
+    // 2026-12-14 起主链最后一步是 `8-2 解救完成`（`6-2` 已并入它，旧 `7-1` 早先已删）。
+    const lastMain = ids.indexOf('8-2');
     assert.ok(lastMain >= 0);
     for (const stepId of [CHEST_GUIDE_STEPS.open, CHEST_GUIDE_STEPS.unlock]) {
-        assert.ok(ids.indexOf(stepId) > lastMain, `${stepId} 必须排在 7-1（主链最后一步）之后`);
+        assert.ok(ids.indexOf(stepId) > lastMain, `${stepId} 必须排在 8-2（主链最后一步）之后`);
     }
 });
 

@@ -12,6 +12,7 @@
  * 为什么不让 python 自己判：校验规则只有一份权威实现（`parseBigMapLayout`），
  * python 侧再抄一遍就是第三处漂移点。
  */
+import { checkLayoutCatalog } from './formats/bigmap-catalog';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parseBigMapLayout } from '../../assets/script/app/bigmap/model/BigMapLayout';
@@ -55,29 +56,8 @@ try {
     fail([(error as Error).message]);
 }
 
-const issues: string[] = [];
-const warnings: string[] = [];
-
-// 对账：布局里的 id 必须能在配置表里找到（否则进游戏是「图上有城、表里没数值」）。
-const cityIds = readRefIds('BigMap-城池配置', 'cityId');
-if (cityIds) {
-    const missing = layout.cities.map((city) => city.cityId).filter((cityId) => !cityIds.has(cityId));
-    if (missing.length > 0) issues.push(`布局里的城池 ${missing.join(',')} 不在 BigMap-城池配置 中`);
-    const placed = new Set(layout.cities.map((city) => city.cityId));
-    const unplaced = [...cityIds].filter((cityId) => !placed.has(cityId));
-    if (unplaced.length > 0) warnings.push(`配置里有 ${unplaced.length} 座城没在图上：${unplaced.join(',')}`);
-} else {
-    warnings.push('读不到 BigMap-城池配置，跳过城池对账');
-}
-
-const monsterIds = readRefIds('BigMap-野怪配置', 'monsterId');
-if (monsterIds) {
-    const missing = [...new Set(layout.monsters.map((monster) => monster.monsterId))]
-        .filter((monsterId) => !monsterIds.has(monsterId));
-    if (missing.length > 0) issues.push(`布局里的野怪 ${missing.join(',')} 不在 BigMap-野怪配置 中`);
-} else {
-    warnings.push('读不到 BigMap-野怪配置，跳过野怪对账');
-}
+const { issues, warnings } = checkLayoutCatalog(layout,
+    readRefIds('bigMapCamp', 'campId'), readRefIds('bigmapMonster', 'monsterId'));
 
 if (issues.length > 0) fail(issues);
 

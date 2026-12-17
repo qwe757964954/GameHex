@@ -21,7 +21,7 @@ import { EventMgr } from '../../assets/script/framework/event/EventMgr';
 import { ControllerBase } from '../../assets/script/framework/controller/ControllerBase';
 import { reportGuideComplete } from '../../assets/script/app/guide/application/GuideEvents';
 import { buildTerritoryViewState, isTerritoryChestActionable } from '../../assets/script/app/territory/application/TerritoryViewState';
-import { TERRITORY_TEXTS } from '../../assets/script/app/territory/application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../../assets/script/app/territory/model/TerritoryTexts';
 import * as territoryEvents from '../../assets/script/app/territory/application/TerritoryEvents';
 export const { TerritoryUiEvent, TerritoryViewEvent } = territoryEvents;
 export { territoryEvents };
@@ -264,10 +264,9 @@ export const nullArt = {
     background: null,
     tileLocked: null,
     tileCleared: null,
-    frameLocked: null,
+    tileGray: null,
     frameBoss: null,
     frameStage: null,
-    frameAsyncPvp: null,
     frameChest: null,
     start: null,
     stage: null,

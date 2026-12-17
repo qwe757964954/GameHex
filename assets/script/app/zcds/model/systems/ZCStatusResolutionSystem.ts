@@ -12,7 +12,6 @@ export interface IZCStatusResolutionContext extends Pick<IZCModelServices, 'stat
     presentHeal(unit: ZCUnitState, amount: number): void;
 }
 
-/** 推进状态效果；跨系统的伤害与表现由调用方处理。*/
 export class ZCStatusResolutionSystem {
     private readonly alive = new Map<string, ZCUnitState>();
     private readonly aliveIds: string[] = [];
@@ -23,7 +22,7 @@ export class ZCStatusResolutionSystem {
 
     tick(state: ZCSnapshot, dt: number, context: IZCStatusResolutionContext): void {
         const statusSystem = context.statusSystem;
-        // 每局独占 scratch；结算完成或抛错都释放单位引用，不进入快照。
+
         const { alive, aliveIds, previousMaxHp, tractionSources } = this;
         try {
             const statusIds = statusSystem.unitIdsWithStatuses(this.statusIds);
@@ -46,7 +45,7 @@ export class ZCStatusResolutionSystem {
                 if (statusSystem.hasAny(unitId)) previousMaxHp.set(unit.id, context.effectiveDefinition(unit).maxHp);
             }
             ZCStatusResolutionSystem.tickLegacyTraction(dt, alive, tractionSources, context);
-            // 到期帧的事件先结算，再移除最后一秒持续时间。
+
             for (const event of statusSystem.collectPeriodicEvents(state.elapsedSeconds, this.periodicEvents)) {
                 ZCStatusResolutionSystem.resolvePeriodicEvent(event, context);
             }
@@ -139,7 +138,7 @@ export class ZCStatusResolutionSystem {
 
     static healUnit(target: ZCUnitState, amount: number, context: IZCStatusResolutionContext): void {
         if (target.battleState === ZCUnitBattleState.Dead || !(amount > 0)) return;
-        // 治疗削弱：读取被治疗单位的 healTakenRate 修正（负值减疗，不产生反转伤害）。
+
         const rate = context.statusSystem.statModsOf(String(target.id)).healTakenRate ?? 0;
         const effective = rate === 0 ? amount : amount * Math.max(0, 1 + rate / 100);
         if (!(effective > 0)) return;

@@ -22,6 +22,8 @@ import * as territoryBuildingLiftModule from '../assets/script/app/territory/mod
 import * as territoryDecorationScatterModule from '../assets/script/app/territory/model/TerritoryDecorationScatter';
 // 巡逻宝箱 3/4 级光环的路径表（2026-12-03）：`loadTerritoryBattleArt` 照着它预载两个预制。
 import * as territoryMonsterBoxAuraModule from '../assets/script/app/territory/model/TerritoryMonsterBoxAura';
+// 原地割草机间歇动画（第 237 批）：`TerritoryPageAssets` 新 import 的帧数常量，纯模型零 cc ⇒ 真模块。
+import * as territoryMowerIdleModule from '../assets/script/app/territory/model/TerritoryMowerIdle';
 import { BATTLE_BUNDLE, bundleForPath } from '../assets/script/core/asset/BundleCatalog';
 
 /**
@@ -66,6 +68,8 @@ async function loadArt(makeAssets: (calls: { loaded: string[]; hasCalls: string[
         console: { warn: (...args: unknown[]) => warnings.push(args.map(String).join(' ')) },
         require: (id: string) => {
             if (id === 'cc') return { JsonAsset: class {}, SpriteFrame: class {} };
+            // 资源加载取消判据：`TerritoryPageAssets` 顶部静态 import，本用例不演取消 ⇒ 恒未取消。
+            if (id === '../../../core/asset/ResourceLoadQueue') return { isResourceLoadCancelled: () => false };
             if (id.endsWith('/MapMarkerBadge')) return MapMarkerBadge;
             if (id === '../model/TerritoryChestBubble') return TerritoryChestBubble;
             if (id === '../model/TerritoryLevelBubble') return TerritoryLevelBubble;
@@ -76,6 +80,12 @@ async function loadArt(makeAssets: (calls: { loaded: string[]; hasCalls: string[
             // 关卡营地两态外观（69004 暗版 / 亮版）：纯表 ⇒ 真模块。
             if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantModule;
             if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
+            // 起始格（初始基地）美术口径：纯常量、零 cc ⇒ 给真值（2026-12-14 第 205 批）。
+            if (id === '../model/TerritoryStartBuilding') return {
+                TERRITORY_START_BUILD_ID: 69001,
+                TERRITORY_START_FALLBACK_ART: 'base_main',
+                TERRITORY_START_BUILD_RESOURCE: 'image/buildings/base_main',
+            };
             if (id === '../model/TerritoryDecorationScatter') return territoryDecorationScatterModule;
             // 建筑表走 RefUtil，不是 AssetService；给空表让这轮只验气泡链路。
             if (id === '../../../framework/ref/RefUtil') return {
@@ -90,6 +100,7 @@ async function loadArt(makeAssets: (calls: { loaded: string[]; hasCalls: string[
                 RESOURCE_ICON_ART_ROOT: 'icons/resource',
                 TERRITORY_ART_ROOT: 'image/territory',
                 TERRITORY_BUILDING_ART_ROOT: 'image/territory/buildings',
+                TERRITORY_MOWER_SMOKE_ART_ROOT: 'image/territory/mower_smoke',
                 spriteFramePath: (root: string, name: string) => `${root}/${name}/spriteFrame`,
                 spriteFramePathOf: (path: string) => path.endsWith('/spriteFrame') ? path : `${path}/spriteFrame`,
             };
@@ -101,7 +112,9 @@ async function loadArt(makeAssets: (calls: { loaded: string[]; hasCalls: string[
             if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { modelTopOffset(): number | null { return null; } } };
             if (id === './TerritoryConditionBubbleView') return { TerritoryConditionBubbleView: class { sync() {} clear() {} applyAlternation() {} } };
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
-            if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class {} };throw new Error(`Unexpected dependency: ${id}`);
+            if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class {} };
+            if (id === '../model/TerritoryMowerIdle') return territoryMowerIdleModule;
+            throw new Error(`Unexpected dependency: ${id}`);
         },
     });
     const run = moduleExports.loadTerritoryBattleArt as (a: FakeAssets, bg: string) => Promise<Record<string, any>>;

@@ -1,5 +1,6 @@
-import { EffectAsset, JsonAsset, Prefab, SpriteFrame, type Material } from 'cc';
+import { EffectAsset, JsonAsset, Prefab, SpriteFrame, type Material, type sp } from 'cc';
 import type { AssetService } from '../../../core/asset/AssetService';
+import { isResourceLoadCancelled } from '../../../core/asset/ResourceLoadQueue';
 import { RefUtil } from '../../../framework/ref/RefUtil';
 import { MAP_MARKER_BUBBLE_FRAME_PASSED_PATH, MAP_MARKER_BUBBLE_FRAME_PENDING_PATH } from '../../common/MapMarkerBadge';
 import { TERRITORY_CHEST_BUBBLE_FRAME_PATH } from '../model/TerritoryChestBubble';
@@ -17,6 +18,7 @@ import {
 } from '../model/TerritoryMonsterBoxSpec';
 import { territorySeriesBuildingPrefabPath } from '../model/TerritorySeriesBuilding';
 import { territoryBuildingBeforeArt } from '../model/TerritoryBuildingVariant';
+import { TERRITORY_START_BUILD_ID, TERRITORY_START_FALLBACK_ART } from '../model/TerritoryStartBuilding';
 import {
     BUILDING_ART_ROOT,
     COMMON_ART_ROOT,
@@ -25,8 +27,10 @@ import {
     spriteFramePathOf,
     TERRITORY_ART_ROOT,
     TERRITORY_BUILDING_ART_ROOT,
+    TERRITORY_MOWER_SMOKE_ART_ROOT,
     TERRITORY_SEA_ART_ROOT,
 } from '../../ArtPaths';
+import { TERRITORY_MOWER_SMOKE_FRAME_COUNT } from '../model/TerritoryMowerIdle';
 
 /**
  * 领地页要用到的美术帧。取不到的项为 `null`，视图会退回矢量兜底（不阻断对局）。
@@ -37,6 +41,7 @@ import {
  */
 export interface ITerritoryBattleArt {
     readonly monsterPrefabs?: ReadonlyMap<number, Prefab>;
+    readonly patrolRedSkeletons?: ReadonlyMap<number, sp.SkeletonData>;
     /**
      * 巡逻野怪的体型系数（`monsterCard.prefabSize`，键 = `monsterCard.id`）。
      *
@@ -122,27 +127,34 @@ export interface ITerritoryBattleArt {
      */
     readonly decorationBubbleFrame?: SpriteFrame | null;
     /**
-     * **未通关**格的地皮（未解锁 / 已解锁未通关 / 中立格都用它）：`img_land_02` 橙色台面。
+     * **未通关**格的地皮（未解锁 / 已解锁未通关 / 中立格都用它）：`img_land_02` 红色台面。
      *
-     * 换口径：地皮由**两张成品美术图**按状态二选一，不再用一张灰度图 + 三色染色。
-     * 「锁住」不再换地皮，而是往格面框那层压一张灰（{@link frameLocked}）。
+     * 换口径：地皮由**三张成品美术图**按状态三选一，不再用一张灰度图 + 三色染色。
+     * 2026-12-14 第 209 批美术交了三张同构地皮（绿 / 红 / 灰，均 128×126、台面 95 + 侧壁 31），
+     * 「被前置卡住」重新回到地皮层（{@link tileGray}）。
      */
     readonly tileLocked: SpriteFrame | null;
     /** **已通关**格的地皮：`img_land_01` 草地块（128×126，台面 95 + 侧壁 31）。 */
     readonly tileCleared: SpriteFrame | null;
     /**
-     * **被锁住**那一格的「灰面」：`frame_04`（2026-12-02 新美术，126×95 半透明灰六边形）。
+     * **被前置卡住**格的整块灰地皮：`img_land_03`（2026-12-14 第 209 批新美术，128×126）。
      *
-     * 换口径：旧美术给的是**整块灰地皮**（`img_land_01_gray`，130×119 带侧壁），
-     * 新美术只给了**格面那一层**（与 `frame_01` / `frame_02` 同一套 126×95 半透明框，
-     * 中心近乎透明、边缘压深）。所以它**不再进 `tile*` 槽位**：
-     * · 塞进地皮槽会按整图居中对齐 ⇒ 格面比邻居低 15px、侧壁整块消失（读成"塌了一块"）；
-     * · 挂到格面框节点（`HEX_GRID_CONTENT_LIFT` 那层）才和地皮台面重合，也才盖得住 `img_land_02`。
+     * 口径来回走过一次，别再走回去：2026-12-02 美术只给了**格面那一层**（`frame_04`，
+     * 126×95 半透明），于是当时把「置灰」从地皮槽挪到了格面框节点（塞进地皮槽会按整图
+     * 居中对齐 ⇒ 格面比邻居低 15px、侧壁整块消失）。本次美术补了**带侧壁的完整灰地皮**，
+     * 三张地皮同画布同台面高度（实测 alpha 轮廓与 `img_land_01` 逐行一致），
+     * 所以它**回地皮槽**，框层不再压任何东西 —— 灰格与邻居同高同厚度。
      *
-     * 语义没变：**被前置卡住 / 随机格四周没开** ⇒ 整片压这一层灰 + 承载格一枚白锁。
-     * 取不到 ⇒ 该格不置灰（照旧是 `tileLocked` 台面），不阻断对局。
+     * 语义没变：**被前置卡住 / 随机格四周没开** ⇒ 整片换灰地皮 + 承载格一枚白锁。
+     * 取不到 ⇒ 该格退回 `tileLocked`（红台面）且不叠框，不阻断对局。
      */
-    readonly frameLocked: SpriteFrame | null;
+    readonly tileGray: SpriteFrame | null;
+    /**
+     * 主线连接路橙色地皮 `img_land_04`（128×126，素材＝占城玩法目录的橙色 `img_land_02.png`）。
+     * 初始生成点 + 已通过的主线关卡（战斗 id 10001 起）＋连接路改铺它；
+     * 未通过红格、巡逻宝箱、PVP 异步据点与卡住灰格保持原规则。可选，缺图退回原三态地皮。
+     */
+    readonly tileRoad?: SpriteFrame | null;
     /**
      * 未解锁格的锁标：`image/territory/icon_lock`（31×43，蓝湖 `大地图(1)` 同名切片）。
      *
@@ -169,8 +181,6 @@ export interface ITerritoryBattleArt {
      * **与首领同图（红）**：原来的 `frame_03` 紫框已被用户否掉。
      */
     readonly frameStage: SpriteFrame | null;
-    /** 异步关卡（`asyncPvp`）的框：`frame_02`（橙，2026-12-02 前是 `frame_04` 金）。 */
-    readonly frameAsyncPvp: SpriteFrame | null;
     /** 宝箱格（`fixedResource`）的框。 美术文件名是 `fram_02`（**少一个 e**），别"顺手改对"。 */
     readonly frameChest: SpriteFrame | null;
     /** 起始格：我方基地。 */
@@ -220,8 +230,8 @@ export interface ITerritoryBattleArt {
     /**
      * 建筑「**未通过**」时的那张图（`buildId → 帧`，与 {@link buildFrames} 同一种键）。
      *
-     * 目前只有 `69004` 据点帐篷（关卡图标）：暗版 `territory_outpost_v1_before` 与亮版
-     * `territory_outpost_v1` **同尺寸同可见框**，所以换图不影响任何几何常量。
+     * 目前只有 `69004` 关卡警示牌：灰版 `territory_outpost_v1_before` 与亮版
+     * `territory_outpost_v1` **同画布同可见区**（128×128 画布 / 可见区 63×95 居中），换图不影响几何常量。
      * 白名单在 `model/TerritoryBuildingVariant`；查不到就退回 {@link buildFrames}，
      * 空表 = 所有建筑单态（与引入两态外观之前逐像素一致）。
      *
@@ -284,6 +294,11 @@ export interface ITerritoryBattleArt {
      * 可选字段：老夹具 / 沙盒桩表构造美术包时不写这一项 ⇒ 行为与引入序列帧之前逐像素一致。
      */
     readonly seriesBuildings?: ReadonlyMap<number, Prefab>;
+    /**
+     * 原地割草机（随机格装饰 `69023`）间歇冒的浓烟 8 帧（`image/territory/mower_smoke`）。
+     * 随页面加载；缺帧 ⇒ 只抖不冒烟（视图降级，不阻断页面）。
+     */
+    readonly mowerSmokeFrames?: readonly SpriteFrame[];
     /**
      * **装饰建筑的点击文案**（`buildId → 文案`，表「气泡文案」列 `bubbleText`）。
      *
@@ -437,7 +452,7 @@ export function territoryMapPath(chapterId: number): string {
 const DEFAULT_TERRITORY_BG_NAME = 'bg_sea_dark_flat_2500';
 
 /** 海面波光层的 UV 滚动 effect（Sprite shader，加法混合 + repeat 平铺）。 */
-export const TERRITORY_SEA_WAVE_EFFECT_PATH = 'shaders/sea-wave-tile';
+const TERRITORY_SEA_WAVE_EFFECT_PATH = 'shaders/sea-wave-tile';
 
 /**
  * 领地模块的资源入口 —— 地图 JSON 与战斗美术**都从这里走 `AssetService`**。
@@ -455,7 +470,8 @@ export async function loadTerritoryMapJson(assets: AssetService, chapterId: numb
         const asset = await assets.load(path, JsonAsset);
         return asset.json;
     } catch (error) {
-        console.error(`[TerritoryPage] 地图资源加载失败：${path}`, error);
+        // 页面 scope 释放（退领地页 / 进战斗）会把在途加载取消：那是收尾，不是地图 JSON 缺失。
+        if (!isResourceLoadCancelled(error)) console.error(`[TerritoryPage] 地图资源加载失败：${path}`, error);
         return null;
     }
 }
@@ -464,7 +480,7 @@ export async function loadTerritoryBattleArt(
     assets: AssetService,
     backgroundPath: string,
 ): Promise<ITerritoryBattleArt> {
-    const [background, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildAssets, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestArt, seaWaves, conditionBubbleCheckFrame, conditionBubblePrefab] = await Promise.all([
+    const [background, tileLocked, tileCleared, tileGray, tileRoad, lockIcon, frameBoss, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildAssets, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestArt, seaWaves, conditionBubbleCheckFrame, conditionBubblePrefab, mowerSmokeFrames] = await Promise.all([
         // 地图 JSON 有 background 就按它走（spriteFramePathOf 对已带后缀的路径幂等），否则用默认的海面底图。
         // 默认图在 `image/territory/sea/` 下 ⇒ 用 `spriteFramePath(TERRITORY_SEA_ART_ROOT, …)`；
         // 漏了这层目录会在 bundle 索引里查不到（报 `Bundle resources doesn't contain …`，
@@ -472,33 +488,40 @@ export async function loadTerritoryBattleArt(
         backgroundPath
             ? loadFrame(assets, spriteFramePathOf(backgroundPath))
             : loadFrame(assets, spriteFramePath(TERRITORY_SEA_ART_ROOT, DEFAULT_TERRITORY_BG_NAME)),
-        // 地皮换成**两张成品美术图**（原先是单张 `img_land_01_gray` + 三色 tint）：
-        // · 未通关 ⇒ `img_land_02`（橙色台面，银币 icon + 数字就压在这张上）；· 已通关 ⇒ `img_land_01`（草地）。
-        // 两张都是 **128×126** 的 2.5D 立体图（2026-12-02 换图，原 126×117）：台面（可见六边形）
-        // 占画布上 95px，下面 31px 是侧壁（几何口径见 `HexGridLayout` 注释）。
+        // 地皮**三态三张成品图**（原先是单张 `img_land_01_gray` + 三色 tint）：
+        // · 未通关 ⇒ `img_land_02`（红台面，银币 icon + 数字就压在这张上）；· 已通关 ⇒ `img_land_01`（草地）；
+        // · 被前置卡住 ⇒ `img_land_03`（灰地皮）。
+        // 三张都是 **128×126** 的 2.5D 立体图（2026-12-14 第 209 批换红 / 补灰，同为 128×126）：
+        // 台面（可见六边形）占画布上 95px，下面 31px 是侧壁（几何口径见 `HexGridLayout` 注释）。
+        // 实测三张 alpha 轮廓与 2026-12-02 那张草地图**逐行一致**（差 1px 由补边对齐）⇒ 槽位可直接互换。
         // 不再染色（旧 `TERRITORY_COLORS.mapOwned/mapTarget/mapNeutral` 已删）——
         // 绿草地上再乘金色 tint 会发脏，状态全部交给「哪张地皮 + 哪个框」表达。
         loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'img_land_02')),
         loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'img_land_01')),
-        // 「锁住的格」那一层灰面：`frame_04`（126×95，与其它格面框同一套半透明框）。
-        // 2026-12-02 换图：旧的是整块灰地皮 `img_land_01_gray`，新美术只给格面 ⇒
-        // 它落 `frameLocked` 槽位（挂格面框节点），**不是**地皮槽位（原因见接口注释）。
-        // 原来占 `frame_04` 的「异步据点金框」改吃 `frame_02`（见下面第三条框）。
-        loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'frame_04')),
+        // 「被前置卡住」的整块灰地皮：`img_land_03`（2026-12-14 第 209 批）。
+        // 2026-12-02 那轮美术只给格面（`frame_04`），灰曾压到格面框节点上；本次补了带侧壁的
+        // 完整灰地皮 ⇒ 回地皮槽，**框层不再压任何东西**（原因见接口注释）。
+        loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'img_land_03')),
+        // 主线连接路橙色地皮：`img_land_04`（128×126，与前三张同构；素材为占城玩法橙色 `img_land_02`）。
+        // 只用于初始生成点 + 已通过主线关卡的连接路；缺图由视图退回原绿色 / 红色地皮。
+        loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'img_land_04')),
         // 前沿空锁格的锁标（蓝湖 `大地图(1)` 的 `icon_lock`，31×43 一像素不缩）。
         // 放在 `image/territory/` 根目录 ⇒ 与地块同进 `auto-atlas.pac`，同帧的锁和地皮能合批。
         loadFrame(assets, spriteFramePath(TERRITORY_ART_ROOT, 'icon_lock')),
-        // 格面高亮框：126×95 的六边形描边图（正好盖住 126×95 的格面），只在「已解锁未通关」时出现。
-        // 美术这批命名不统一，**逐字对照**别改：
-        // `frame_01`=首领+普通关卡(红，两槽共用同一帧实例，避免重复加载) /
-        // `frame_02`=异步关卡(橙) / `frame_04`=锁住(灰，走 `frameLocked`) /
-        // **`fram_02`=宝箱(蓝，少一个 e)**。
+        // 格面高亮框：126×95 的六边形描边图（正好盖住 126×95 的格面）。
+        // 2026-12-14 第 201 批起只剩两张在用（异步据点改吃红框，橙 `frame_02` 退役）：
+        // `frame_01`=红 —— 首领 / 普通关卡 / 异步据点 / 巡逻宝箱 / **要花银币的格**共用同一帧实例 /
+        // **`fram_02`=宝箱蓝（少一个 e）**。
+        // ⚠️ `frame_04`（126×95 灰框）自第 209 批起**不再加载**：「被卡住」改吃 `img_land_03` 地皮。
         loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'frame_01')),
-        // 异步据点的框：2026-12-02 起是 `frame_02`（橙，与地块同色系）。
-        // 旧口径用的是 `frame_04`（金），那张现在归「锁住」用，别再换回去。
-        loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'frame_02')),
         loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, 'fram_02')),
-        loadFrame(assets, spriteFramePath(TERRITORY_BUILDING_ART_ROOT, 'territory_home_v1')),
+        // 起始格（初始基地）的**兜底**帧：真正生效的是 `build` 表 69001 的 `buildresource`
+        // （见 `TERRITORY_START_BUILD_ID`，返回对象里 `start: 表帧 ?? 这一张`）。
+        // 2026-12-14 第 205 批换成主城美术 `image/buildings/base_main`
+        // （用户：「初始建筑icon使用这个图标base_main代替」）—— 与大地图主城 71001 同一张。
+        // 旧图 `image/territory/buildings/territory_home_v1`（蓝白补给箱）仍被大地图
+        // 「装饰雕像1」(71018) 引用，**不要删**。
+        loadFrame(assets, spriteFramePath(BUILDING_ART_ROOT, TERRITORY_START_FALLBACK_ART)),
         loadFrame(assets, spriteFramePath(TERRITORY_BUILDING_ART_ROOT, 'territory_outpost_v1')),
         loadFrame(assets, spriteFramePath(TERRITORY_BUILDING_ART_ROOT, 'territory_boss_v1')),
         loadFrame(assets, spriteFramePath(TERRITORY_BUILDING_ART_ROOT, 'territory_async_pvp_v1')),
@@ -550,11 +573,22 @@ export async function loadTerritoryBattleArt(
         // 子节点按名字（Frame / Fill / Icon / Value / Check）由视图取；四张图运行时写入。
         // 取不到时地图上不画条件气泡（`TerritoryConditionBubbleView` 整层空转），不阻断地图。
         assets.load('ui/territory/TerritoryConditionBubble', Prefab).catch(() => null),
+        // 原地割草机（69023）的 8 帧浓烟：128 小图，随页面加载；缺帧只不冒烟。
+        loadTerritoryMowerSmokeFrames(assets),
         // 3/4 级光环预制体与序列帧建筑**不在这里预载**：页面不知道本章有没有 3/4 级宝箱、
         // 也不知道地图上会不会出现篝火 / 木马。`MainTerritoryMap` 拿到本章状态后按实际
         // `monsterBoxLv` / `buildingId` 懒加载，避免每章常驻两档光环 + 全部序列帧。
     ]);
-    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, tileLocked, tileCleared, frameLocked, lockIcon, frameBoss, frameStage: frameBoss, frameAsyncPvp, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildBeforeFrames: buildAssets.beforeFrames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestFrames: patrolChestArt.frames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE, patrolChestAuras: new Map<TerritoryMonsterBoxAuraKey, Prefab>(), seriesBuildings: new Map<number, Prefab>(), buildBubbles: buildAssets.bubbles, seaWaves, conditionBubblePrefab, conditionBubbleCheckFrame };
+    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, tileLocked, tileCleared, tileGray, tileRoad, lockIcon, frameBoss, frameStage: frameBoss, frameChest, start: buildAssets.frames.get(TERRITORY_START_BUILD_ID) ?? start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildBeforeFrames: buildAssets.beforeFrames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestFrames: patrolChestArt.frames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE, patrolChestAuras: new Map<TerritoryMonsterBoxAuraKey, Prefab>(), seriesBuildings: new Map<number, Prefab>(), mowerSmokeFrames, buildBubbles: buildAssets.bubbles, seaWaves, conditionBubblePrefab, conditionBubbleCheckFrame };
+}
+
+/** 原地割草机（69023）的浓烟 8 帧（`image/territory/mower_smoke`，按帧序 `fx_smokeWheel_0..7`）。 */
+async function loadTerritoryMowerSmokeFrames(assets: AssetService): Promise<readonly SpriteFrame[]> {
+    const names = Array.from({ length: TERRITORY_MOWER_SMOKE_FRAME_COUNT }, (_, index) => `fx_smokeWheel_${index}`);
+    const frames = await Promise.all(
+        names.map((name) => loadFrame(assets, spriteFramePath(TERRITORY_MOWER_SMOKE_ART_ROOT, name))),
+    );
+    return frames.filter((frame): frame is SpriteFrame => frame !== null);
 }
 
 /**
@@ -584,7 +618,7 @@ async function loadTerritorySeaWaveEffect(assets: AssetService): Promise<EffectA
     try {
         return await assets.load(TERRITORY_SEA_WAVE_EFFECT_PATH, EffectAsset) ?? null;
     } catch (error) {
-        console.warn(`[TerritoryPage] 海面波光 shader 加载失败，本次只有静态底图：`
+        if (!isResourceLoadCancelled(error)) console.warn(`[TerritoryPage] 海面波光 shader 加载失败，本次只有静态底图：`
             + TERRITORY_SEA_WAVE_EFFECT_PATH, error);
         return null;
     }
@@ -608,7 +642,7 @@ export async function loadTerritoryPatrolChestAura(
     try {
         return await assets.load(path, Prefab) ?? null;
     } catch (error) {
-        console.warn(`[TerritoryPage] 巡逻宝箱光环预制体加载失败，跳过光环：${path}`, error);
+        if (!isResourceLoadCancelled(error)) console.warn(`[TerritoryPage] 巡逻宝箱光环预制体加载失败，跳过光环：${path}`, error);
         return null;
     }
 }
@@ -627,7 +661,7 @@ export async function loadTerritorySeriesBuilding(
     try {
         return await assets.load(path, Prefab) ?? null;
     } catch (error) {
-        console.warn(`[TerritoryPage] 序列帧建筑预制体加载失败，退回静态图：${path}`, error);
+        if (!isResourceLoadCancelled(error)) console.warn(`[TerritoryPage] 序列帧建筑预制体加载失败，退回静态图：${path}`, error);
         return null;
     }
 }

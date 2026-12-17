@@ -74,6 +74,38 @@ export const ROLE_EQUIP_PART_COUNT = 6;
 export const ROLE_GEM_SOCKET_COUNT = 5;
 
 /**
+ * 装备图标的统一缩放（§199）。
+ *
+ * 图标画布 100×100 而品质框的黑边内区只有 92：1.0 时美术画得满的图
+ * （`图标_装备_靴子6` 内容 88×86）会直接压在黑边上、底部还会盖住 `Lv.x`。
+ * ×0.9 后可见边长 90 / 最大内容 86.4，都在框内。
+ *
+ * ⚠️ 缩放要点在**中心**：`Role.prefab` 的 `Icon` 锚点 (0.5,0.5)、`lpos` (50,-50)。
+ * 锚点写 (0,1) 会把图标往左上角缩、右下空一条。
+ * ⚠️ 三处同值：本常量、`Role.prefab` 的 6 个 `Icon._lscale`、`RoleEquipSlot.onLoad` 的兜底赋值。
+ */
+export const ROLE_EQUIP_ICON_SCALE = 0.9;
+
+/** 图标可用边长：品质框 `_contentSize` 100 减去每个边 4 的黑描边（`rl_bag_quality_0*.png` 96 描边 4）。 */
+export const ROLE_EQUIP_ICON_SAFE_BOX = 92;
+
+/**
+ * 个别装备图标的视觉缩放覆盖（§225）：键 = `equip` 表的 `icon` 字段（即 `icons/equip` 下的文件名）。
+ *
+ * 统一 0.9 后 6 格图标盒一样大（内容 88×0.9），但 `图标_装备_靴子6` 的实心轮廓占
+ * 包围盒 72%（同页另外 5 件只有 23%～55%），整只靴子看起来仍比其他装备大一号。
+ * 在统一值基础上再 ×0.88（0.9 × 0.88 ≈ 0.79）后，与衣服 / 护腿的视觉体量齐平。
+ */
+export const ROLE_EQUIP_ICON_SCALE_OVERRIDES: Readonly<Record<string, number>> = {
+    '图标_装备_靴子6': 0.79,
+};
+
+/** 角色页单个装备格的图标缩放：有覆盖取覆盖值，否则取统一值 {@link ROLE_EQUIP_ICON_SCALE}。 */
+export function roleEquipIconScale(iconKey: string): number {
+    return ROLE_EQUIP_ICON_SCALE_OVERRIDES[iconKey] ?? ROLE_EQUIP_ICON_SCALE;
+}
+
+/**
  * 装备锻造页签：`Strengthen` = **等级 +1** 分页（界面文案「升级」，接口 `CmdEquipUpLevel*`），
  * `Upgrade` = **品阶 +1** 分页（界面文案「强化」，含洗炼，接口 `CmdEquipUpQualityReqMsg`）。
  *

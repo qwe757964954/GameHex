@@ -1,5 +1,5 @@
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
-import { scopeAssetService } from '../assets/script/core/asset/AssetService';
+import { AssetPriority, scopeAssetService } from '../assets/script/core/asset/AssetService';
 /**
  * 「点击空白关闭」的回归网（`framework/ui/PopupBase.ts`）。
  *
@@ -132,6 +132,8 @@ class StubNode {
 
 class StubComponent {
     node: StubNodeAny = null;
+    enabled = true;
+    get isValid(): boolean { return this.node ? this.node.isValid : true; }
 }
 class StubSprite {}
 class StubButton {}
@@ -139,12 +141,14 @@ class StubEditBox {}
 class StubMask {}
 class StubScrollView {}
 class StubPageView {}
+class StubBlockInputEvents extends StubComponent {}
 
 const ccStub = {
     _decorator: {
         ccclass: () => (cls: unknown) => cls,
         property: () => () => {},
     },
+    BlockInputEvents: StubBlockInputEvents,
     Button: StubButton,
     EditBox: StubEditBox,
     Mask: StubMask,
@@ -183,7 +187,7 @@ function loadPopupBase(): PopupBaseCtor {
         console,
         require: (name: string) => {
             if (name.endsWith('/ResourceScope')) return { ResourceScope };
-            if (name.endsWith('/AssetService')) return { scopeAssetService };
+            if (name.endsWith('/AssetService')) return { scopeAssetService, AssetPriority };
             if (name.endsWith('/ProcedureManager')) return { ProcedureManager: { instance: null } };
             if (name === 'cc') return ccStub;
             if (name === './PopupDef') return require('../assets/script/framework/ui/PopupDef');
@@ -231,8 +235,8 @@ function buildPopup() {
     return { layer, root, popup };
 }
 
-/** 造一个子节点（带 UITransform，可选 Sprite / Button）。 */
-function child(root: StubNode, name: string, w: number, h: number, opts: { sprite?: boolean; button?: boolean; y?: number } = {}) {
+/** 造一个子节点（带 UITransform，可选 Sprite / Button / BlockInputEvents）。 */
+function child(root: StubNode, name: string, w: number, h: number, opts: { sprite?: boolean; button?: boolean; block?: boolean; y?: number } = {}) {
     const n = new StubNode(name);
     n.position = { x: 0, y: opts.y ?? 0 };
     const ui = new StubUITransform();
@@ -241,6 +245,7 @@ function child(root: StubNode, name: string, w: number, h: number, opts: { sprit
     n.components.push(ui);
     if (opts.sprite) { const s = new StubSprite(); (s as any).node = n; n.components.push(s as any); }
     if (opts.button) { const b = new StubButton(); (b as any).node = n; n.components.push(b as any); }
+    if (opts.block) { const b = new StubBlockInputEvents(); b.node = n; n.components.push(b as any); }
     root.addChild(n);
     return n;
 }
@@ -426,4 +431,47 @@ test('C4 未打开的弹窗不响应（关闭后残留的触摸不能把它再�
 
     popup._onTouchEnd(touchAt(10, 5));
     assert.deepEqual(calls, []);
+});
+
+// ============================================================
+// D. 全屏 Dim 的 BlockInputEvents（第 204 批：异步据点弹窗点空白没反应）
+// ============================================================
+
+test('D1 全屏装饰底图上的 BlockInputEvents 必须被停用（否则它压在接收层上方，空白点击到不了）', () => {
+    const { root, popup } = buildPopup();
+    const dim = child(root, 'Dim', 720, 1280, { sprite: true, block: true });
+    child(root, 'Panel', 651, 717, { sprite: true, block: true }); // 内容板：它的拦截器要保持
+    const dimBlock = dim.getComponent(StubBlockInputEvents)!;
+
+    popup._bindBlankClose();
+
+    assert.equal(dimBlock.enabled, false,
+        'Dim 的 BlockInputEvents 会把触摸截在自己身上（propagationStopped），接收层永远收不到「点空白」');
+    const panelBlock = root.getChildByName('Panel').getComponent(StubBlockInputEvents)!;
+    assert.equal(panelBlock.enabled, true, '内容板上的拦截器不能动 —— 它正是「点内容不关窗」的实现');
+    assert.equal(root.getChildByName(CATCHER)!.listeners['touch-end']?.length ?? 0, 1, '停用遮罩后接收层照常绑定');
+});
+
+test('D2 关闭时还原被停用的遮罩拦截器（同一个 prefab 可能改用 closeOnBlank=false 再开一次）', () => {
+    const { root, popup } = buildPopup();
+    const dim = child(root, 'Dim', 720, 1280, { sprite: true, block: true });
+    const dimBlock = dim.getComponent(StubBlockInputEvents)!;
+
+    popup._bindBlankClose();
+    assert.equal(dimBlock.enabled, false);
+    popup._unbindBlankClose();
+    assert.equal(dimBlock.enabled, true, '不复原 ⇒ 遮罩不再挡点击，点击会漏给下层弹窗/主界面');
+});
+
+test('D3 空白点击要拦下触摸（不能让同一次点击继续漏给下层）', () => {
+    const { root, popup } = buildPopup();
+    child(root, 'Dim', 720, 1280, { sprite: true, block: true });
+    child(root, 'PopupBg', 640, 706, { sprite: true });
+    popup._bindBlankClose();
+    spyClose(popup);
+
+    const event = { ...touchAt(10, 5), propagationStopped: false } as any;
+    popup._onTouchStart(event);
+    assert.equal(event.propagationStopped, true, '按下就要拦：原来干这件事的是 Dim 的 BlockInputEvents');
+    popup._onTouchEnd(event);
 });

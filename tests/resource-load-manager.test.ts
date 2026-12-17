@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AssetLoadOptions, AssetService, AssetType } from '../assets/script/core/asset/AssetService';
-import { scopeAssetService } from '../assets/script/core/asset/AssetService';
+import { AssetPriority, scopeAssetService } from '../assets/script/core/asset/AssetService';
 import { ResourceLoadManager } from '../assets/script/core/asset/ResourceLoadManager';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 
@@ -144,6 +144,40 @@ test('同一个回调重复登记时只解除指定的那一次', () => {
     scope.defer(release); scope.defer(() => released.push('middle'));
     const remove = scope.defer(release); remove(); scope.dispose();
     assert.deepEqual(released, ['middle', 'asset']);
+});
+
+test('低优先级最多占满保留外并发槽，前台请求保留槽立即派发', async () => {
+    const f = fixture(4), scope = new ResourceScope('reserved');
+    const idle = ['a', 'b', 'c'].map(path => f.manager.load(path, Item, { scope, priority: AssetPriority.Deferred }));
+    assert.deepEqual(f.started, ['a', 'b', 'c']);
+    const queuedLow = f.manager.load('d', Item, { scope, priority: AssetPriority.Normal });
+    assert.deepEqual(f.started, ['a', 'b', 'c'], '低于 Foreground 的任务最多占用 max-1 个槽位');
+    const foreground = f.manager.load('fg', Item, { scope, priority: AssetPriority.Foreground });
+    assert.deepEqual(f.started, ['a', 'b', 'c', 'fg'], 'Foreground 任务使用保留槽立即派发');
+    f.finish('fg'); await foreground; await tick();
+    assert.deepEqual(f.started, ['a', 'b', 'c', 'fg'], 'Foreground 完成后低优先级任务仍不能占用保留槽');
+    f.finish('a'); await idle[0]; await tick();
+    assert.deepEqual(f.started, ['a', 'b', 'c', 'fg', 'd'], '低优先级槽空出后才继续派发低优先级任务');
+    f.finish('b'); f.finish('c'); f.finish('d'); await Promise.all([...idle, queuedLow]);
+    scope.dispose();
+});
+
+test('AssetPriority 梯度稳定且页面作用域默认按交互前置优先级注入', async () => {
+    assert.ok(AssetPriority.Foreground > AssetPriority.Deferred && AssetPriority.Deferred > AssetPriority.Normal);
+    assert.ok(AssetPriority.Normal > AssetPriority.Preload && AssetPriority.Preload > AssetPriority.Idle);
+    const options: AssetLoadOptions[] = [];
+    const assets = scopeAssetService({
+        load: async (_path, _type, value) => { options.push(value); return {}; },
+        loadDir: async (_path, _type, value) => { options.push(value); return []; },
+        has: async (_path, _type, value) => { options.push(value); return true; },
+        preload: async (_path, value) => { options.push(value); },
+    } as AssetService, new ResourceScope('page'));
+    await assets.load('a', Item);
+    await assets.load('b', Item, { priority: AssetPriority.Normal });
+    await assets.load('c', Item, { priority: AssetPriority.Idle });
+    await assets.preload('d');
+    assert.deepEqual(options.map(value => value.priority), [100, 0, -10, undefined],
+        '交互加载默认 Foreground，预下载不被抬成交互优先级');
 });
 
 test('AssetService 注入和页面作用域包装保留批量入口及真实资产归属', async () => {

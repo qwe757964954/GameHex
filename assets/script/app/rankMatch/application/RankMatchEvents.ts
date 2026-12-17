@@ -164,4 +164,7 @@ export const RANK_MATCH_TEXT = {
     seasonThemeName: '丛林争霸',
     winLabel: '胜利',
     loseLabel: '失败',
+    gradeUp: '段位晋级成功',
+    groupUp: '大段晋级成功',
+    formalUnlocked: '正式匹配已解锁',
 } as const;

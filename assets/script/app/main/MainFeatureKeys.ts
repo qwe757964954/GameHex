@@ -48,9 +48,6 @@ export const FEATURE_URL = {
     /** 挑战页卡片：排位赛（同上）。 */
     Ranked: 'FeatureRanked',
 } as const;
-
-export type FeatureKey = keyof typeof FEATURE_URL;
-
 /**
  * 挑战页（`ui/adventure/AdventurePage`）五张卡片的功能键列表，与 prefab 内各 `AdventureCard.featureUrl` 对应。
  */

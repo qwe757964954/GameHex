@@ -35,7 +35,7 @@
  * 是注释状态 ⇒ 本轮**不摆这个背景**（图仍备在目录里，`bt_bg.jpg`）。
  */
 
-import { spriteFramePath } from '../ArtPaths';
+import { COMMON_ART_ROOT, spriteFramePath } from '../ArtPaths';
 import type { IItemIconRef } from '../common/RewardIcon';
 import { COMMON_SPRITE_TYPE } from '../common/CommonArt';
 
@@ -108,8 +108,8 @@ export function btPageArtPath(artKey: string, part: BTPageArtPart): string {
 
 /** 取某个战令自有图的装配路径；`key` 未知时返回 `null`。 */
 export function btArtPath(key: string): string | null {
-    if (key === 'panelBg') return spriteFramePath('image/common', 'ui/panel/cu_tybg');
-    if (key === 'titleBg') return spriteFramePath('image/common', 'ui/panel/titlebg');
+    if (key === 'panelBg') return spriteFramePath(COMMON_ART_ROOT, 'ui/panel/cu_tybg');
+    if (key === 'titleBg') return spriteFramePath(COMMON_ART_ROOT, 'ui/panel/titlebg');
     const name = BT_ART_NAMES[key];
     if (!name) return null;
     return spriteFramePath(BT_ART_ROOT, name);
@@ -120,13 +120,13 @@ export function btArtPath(key: string): string | null {
 // ============================================================
 
 /** 底栏背景 —— 与庆典/角色共用 `common/cu_diban_bg`。 */
-export const BT_SHARED_BOTTOM_BAR = { root: 'image/common', name: 'cu_diban_bg' } as const;
+export const BT_SHARED_BOTTOM_BAR = { root: COMMON_ART_ROOT, name: 'cu_diban_bg' } as const;
 
 /**
  * 返回按钮 —— 与庆典/角色共用 `common/ui/button/cu_btn_fan_hui`。
  * FGUI 战令用的是公用组件 `组件/按钮/按钮_公共_通用.xml`，它的 `icon` 就是这张图。
  */
-export const BT_SHARED_BACK = { root: 'image/common', name: 'ui/button/cu_btn_fan_hui' } as const;
+export const BT_SHARED_BACK = { root: COMMON_ART_ROOT, name: 'ui/button/cu_btn_fan_hui' } as const;
 
 /** 「未解锁」遮罩圆 —— 与七日狂欢同一张（`公用0/散件_img/bb_pic24.png`）。 */
 export const BT_SHARED_LOCK_MASK = { root: 'image/sevenDay', name: 'sd_bb24' } as const;

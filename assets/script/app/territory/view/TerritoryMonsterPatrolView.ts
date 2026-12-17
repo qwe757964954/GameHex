@@ -10,7 +10,7 @@ import {
     territoryMonsterBubblePhaseSeconds,
     territoryMonsterBubbleVisible,
 } from '../model/TerritoryMonsterBubble';
-import { TERRITORY_TEXTS } from '../application/TerritoryTexts';
+import { TERRITORY_TEXTS } from '../model/TerritoryTexts';
 import type { ITerritoryMapLayout } from '../model/TerritoryMapLayout';
 import { TERRITORY_PATROL_COLORS } from './TerritoryTheme';
 import { TerritoryMonsterBubbleView } from './TerritoryMonsterBubbleView';
@@ -38,6 +38,7 @@ interface ITerritoryPatrolBubble {
 interface ITerritoryPatrolVisual {
     readonly node: Node;
     readonly skeleton: sp.Skeleton;
+    readonly originalData: sp.SkeletonData;
     readonly outline: ITerritoryPatrolOutline | null;
     /** 头顶气泡：底图没加载到 / 已通关 / 处在「间歇」时为 `null` 或不显示。 */
     bubble: ITerritoryPatrolBubble | null;
@@ -48,20 +49,21 @@ interface ITerritoryPatrolVisual {
     readonly monsterId: number;
     /** `monsterCard.prefabSize`（体型系数），建节点时按它算 `scale`；同一只怪不会中途变。 */
     readonly prefabSize: number;
-    readonly scale: number;
+    scale: number;
     /**
      * **脚底**相对节点位置的纵向偏移（地图像素，负数 = 在节点下方）。
      *
      * 骨架 artboard 的 `y × scale`：脚底对齐的骨架 `y = 0`（脚就在节点原点），
      * 居中骨架 `y = -height / 2`（脚在节点下方半身）。进度条按它贴到怪脚下（第 182d 批）。
      */
-    readonly footOffset: number;
+    footOffset: number;
     readonly route: readonly number[];
     readonly startedAt: number;
 }
 
 /** 由页面把「发布帧」的表现参数一次传进来；老调用方不传 = 不描边、无已通过片区、体型按 1。 */
 export interface ITerritoryPatrolRenderOptions {
+    readonly redSkeletons?: ReadonlyMap<number, sp.SkeletonData>;
     /** `null` = shader 没加载到 ⇒ 只压暗、不画描边（别退化成一只放大的红怪）。 */
     readonly outlineMaterial?: Material | null;
     /** 巡逻野怪的体型系数（`monsterCard.prefabSize`，键 = `monsterCard.id`）。 */
@@ -104,6 +106,8 @@ export class TerritoryMonsterPatrolView {
         const seen = new Set<number>();
         for (const patrol of patrols) {
             seen.add(patrol.cellId);
+            const cleared = clearedCells?.has(patrol.cellId) ?? false;
+            const redData = options.redSkeletons?.get(patrol.monsterId) ?? null;
             const prefabSize = prefabSizes?.get(patrol.monsterId) ?? 1;
             let visual = this.visuals.get(patrol.cellId);
             // 体型系数也参与「能不能复用」：同一格换成另一只怪要重建
@@ -121,6 +125,8 @@ export class TerritoryMonsterPatrolView {
                     node.destroy();
                     throw new Error(`[Territory] 巡逻野怪 ${patrol.monsterId} 缺少骨骼`);
                 }
+                const originalData = skeleton.skeletonData;
+                if (!cleared && redData) skeleton.skeletonData = redData;
                 const runtime = skeleton.skeletonData.getRuntimeData(true);
                 let hasIdle = false;
                 let hasMove = false;
@@ -142,8 +148,8 @@ export class TerritoryMonsterPatrolView {
                 const clip = patrol.route.length > 1 ? 'move' : 'idle';
                 skeleton.setAnimation(0, clip, true);
                 visual = {
-                    node, skeleton, monsterId: patrol.monsterId, prefabSize, scale,
-                    outline: this.attachOutline(node, prefab, material, clip),
+                    node, skeleton, originalData, monsterId: patrol.monsterId, prefabSize, scale,
+                    outline: this.attachOutline(node, prefab, material, clip, redData),
                     // 气泡按归一后身高 × 体型系数抬：大体型怪的气泡要跟着往上走
                     bubble: null,
                     bubbleLift: territoryMonsterBubbleLift(HEX_GRID_FACE_HEIGHT * 0.8 * prefabSize),
@@ -157,8 +163,7 @@ export class TerritoryMonsterPatrolView {
             if (!visual.bubble && this.bubbleFrame) {
                 visual.bubble = this.createBubble(now, patrol.cellId, patrol.monsterId);
             }
-            // 未通关为暗色与红描边，通关后恢复原色并收起副本轮廓；全量写回防状态残留。
-            this.applyLook(visual, clearedCells?.has(patrol.cellId) ?? false);
+            this.applyLook(visual, cleared, redData);
         }
         for (const [id, visual] of this.visuals) {
             if (seen.has(id)) continue;
@@ -188,7 +193,7 @@ export class TerritoryMonsterPatrolView {
 
     /** 建「整体外轮廓」副本 —— 与 `ZCUnitView.attachOutlineCopy` 同一形式 */
     private attachOutline(
-        node: Node, prefab: Prefab, material: Material | null, clip: string,
+        node: Node, prefab: Prefab, material: Material | null, clip: string, redData: sp.SkeletonData | null,
     ): ITerritoryPatrolOutline | null {
         if (!material) return null;
         const copy = instantiate(prefab);
@@ -197,6 +202,7 @@ export class TerritoryMonsterPatrolView {
             copy.destroy();
             return null;
         }
+        if (redData) skeleton.skeletonData = redData;
         ensureUiLayerRecursive(copy, this.parent.layer, UITransform);
         copy.setParent(node);
         copy.setSiblingIndex(0);
@@ -210,9 +216,20 @@ export class TerritoryMonsterPatrolView {
         return { node: copy, skeleton };
     }
 
-    private applyLook(visual: ITerritoryPatrolVisual, cleared: boolean): void {
-        // 通关 = 原色（`Color.WHITE`，与 `ZCUnitView.applyVisualTint` 的「正常态」同一份白）
-        visual.skeleton.color = cleared ? Color.WHITE : PATROL_DIM;
+    private applyLook(visual: ITerritoryPatrolVisual, cleared: boolean, redData: sp.SkeletonData | null): void {
+        const data = cleared || !redData ? visual.originalData : redData;
+        const skeleton = visual.skeleton;
+        if (skeleton.skeletonData !== data) {
+            // 诅咒菇等新旧骨架画布不同。换色时保留巡逻进度和动作相位，按新画布重新对齐脚底。
+            const time = skeleton.getCurrent(0)?.trackTime ?? 0;
+            skeleton.skeletonData = data;
+            const runtime = data.getRuntimeData(true);
+            visual.scale = HEX_GRID_FACE_HEIGHT * 0.8 / runtime.height * visual.prefabSize;
+            visual.footOffset = (Number.isFinite(runtime.y) ? runtime.y : 0) * visual.scale;
+            const entry = skeleton.setAnimation(0, visual.route.length > 1 ? 'move' : 'idle', true);
+            if (entry) entry.trackTime = time;
+        }
+        skeleton.color = cleared || redData ? Color.WHITE : PATROL_DIM;
         if (visual.outline) visual.outline.node.active = !cleared;
         // 这句挑衅只在还挡着路的时候说：通关片区那只怪已经转成原色
         visual.cleared = cleared;

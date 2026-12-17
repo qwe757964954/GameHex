@@ -215,6 +215,9 @@ test('接线条：守城局实例化首领条、非守城局销毁；顶部信�
     assert.match(game, /const progress = model\.defenceWaveProgress;\n?/, '按 defenceWaveProgress 判是否守城局');
     assert.match(game, /this\.bossPanel\?\.node\.destroy\(\)/, '非守城局要销毁（换局不能留残留）');
     assert.match(game, /this\.bossPanel\.render\(/, '每帧全量赋值');
+    assert.match(game, /this\.bossPanel\?\.advance\(dt\)/, '每帧推进首领条扣血白条时间轴（0.13s 追不上 0.15s 静态刷新）');
+    assert.match(panelSource, /private readonly damageTrail = new ZCHealthBarDamageTrail\(\)/, '首领条复用同一套白条实现');
+    assert.match(panelSource, /renderWithGeometry\(/, '大血条直接改 fillRange，走几何版白条入口');
     // 不能写位置：位置归 prefab 的 Widget（规则 215）
     const renderer = game.slice(game.indexOf('private renderBossPanel'), game.indexOf('private loadDefenceBossArt'));
     assert.doesNotMatch(renderer, /setPosition/, '实例化后不许再写 setPosition');

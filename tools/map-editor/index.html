@@ -68,7 +68,9 @@
   .rulerCorner { grid-area:3 / 1 / 4 / 2; display:grid; place-items:center; background:#111827; color:#94a3b8; font-size:8px; user-select:none; }
   #board { width: 100%; height: 100%; min-width: 0; min-height: 0; touch-action: none; display: block; background: #101826; }
   .minimap { position:absolute; z-index:2; right:12px; top:12px; box-sizing:border-box; width:168px; max-width:calc(100% - 24px); padding:8px; border:1px solid #475569; border-radius:8px; background:#111827ed; color:#cbd5e1; user-select:none; }
-  .minimapHeading { display:flex; justify-content:space-between; gap:4px; font-size:11px; }
+  .minimapHeading { cursor:pointer; font-size:12px; }
+  #miniMapZoom { float:right; }
+  .minimap:not([open]) { width:106px; }
   #miniMap { display:block; width:100%; height:138px; margin:6px 0; background:#0b1220; border-radius:4px; touch-action:none; cursor:crosshair; }
   #miniMap:focus-visible { outline:2px solid #60a5fa; outline-offset:2px; }
   .miniMapView { fill:#93c5fd33; stroke:#f8fafc; stroke-width:1.5px; vector-effect:non-scaling-stroke; pointer-events:none; }
@@ -513,16 +515,29 @@
   #openServer { color:#bfdbfe; }
   a { color:#93c5fd !important; }
 </style>
+  <link rel="stylesheet" href="editor.css">
+  <script defer src="editor-ui.js"></script>
 </head>
 <body>
 <div class="app">
   <header>
-    <h1>六边形地图编辑器</h1>
-    <a href="/territory.html" style="color:#2563eb;text-decoration:none">章节领地编辑器 →</a>
-    <span class="meta" id="metaInfo"></span>
-    <span class="dirtyBadge" id="dirtyBadge" hidden>未保存</span>
-    <span class="spacer"></span>
-    <span class="field">对局人数</span>
+    <div class="commandRow">
+      <h1>地图编辑器</h1>
+      <nav aria-label="地图类型"><span aria-current="page">对局</span><a href="territory.html" target="_blank" rel="noopener">章节领地</a><a href="bigmap.html" target="_blank" rel="noopener">大地图</a></nav>
+      <select id="presetPick" title="选择预设并立即加载" style="width:112px" hidden></select>
+      <input type="text" id="mapId" aria-label="预设 ID" title="修改 ID 可另存为新预设" value="river" placeholder="map-id">
+      <input type="text" id="mapName" aria-label="地图名称" title="地图名称" value="双岸河道" placeholder="地图名称">
+      <button class="btn primary" id="btnSavePreset" title="保存预设 (Ctrl+S)">保存预设</button>
+      <span class="dirtyBadge" id="dirtyBadge" hidden>未保存</span>
+      <div class="fileActions"><button class="btn" id="btnImport">导入 JSON</button>
+      <button class="btn small" id="btnHelp" title="编辑器说明（标题 / 规则 / 快捷键）">说明</button>
+      <button class="btn small" id="btnClearMap" type="button">清空地图</button>
+      <input type="file" id="fileInput" accept=".json,application/json" hidden></div>
+    </div>
+    <div class="viewRow">
+      <div class="historyActions"><button class="btn small" id="btnUndo" disabled>撤销</button>
+      <button class="btn small" id="btnRedo" disabled>重做</button></div>
+      <span class="field">对局人数</span>
     <div class="seg" id="segCount" style="width:118px">
       <button data-count="2" class="on">2 人</button>
       <button data-count="3">3 人</button>
@@ -550,15 +565,12 @@
       <label class="field mirrorToggle" title="显示场景装饰和资源图标；背景图由“显示背景图”单独控制，不修改地图数据" style="grid-column:1 / -1"><input type="checkbox" id="optShowArt" checked>显示美术资源</label>
     </div>
     </div>
-    <input type="text" id="mapName" value="双岸河道" placeholder="地图名称">
-    <input type="text" id="mapId" value="river" placeholder="map-id">
-    <select id="presetPick" title="选择预设并立即加载" style="width:112px" hidden></select>
-    <span class="field">缩放</span>
-    <input id="zoomSlider" type="range" min="40" max="600" step="10" value="100" style="width:110px" title="画布缩放 40% ~ 600%（滚轮也能缩，以光标为中心）">
-    <button class="btn small" id="btnHelp" title="编辑器说明（标题 / 规则 / 快捷键）">说明</button>
-    <button class="btn" id="btnImport">导入 JSON</button>
-    <button class="btn small" id="btnClearMap" type="button">清空地图</button>
-    <input type="file" id="fileInput" accept=".json,application/json" hidden>
+      <div class="viewActions">
+        <input id="zoomSlider" type="range" aria-label="画布缩放" min="40" max="600" step="10" value="100" style="width:110px" title="画布缩放 40% ~ 600%（滚轮也能缩，以光标为中心）">
+      <button class="btn small" id="btnFit">复位</button>
+        <button class="btn" type="button" id="focusMap" aria-pressed="false" title="隐藏或恢复两侧面板 (F)">专注画布</button>
+      </div>
+    </div>
   </header>
 
   <div class="body">
@@ -569,7 +581,7 @@
         <button class="toolCategoryTab" id="categoryDecor" type="button" role="tab" aria-selected="false"><span class="categoryIcon">✧</span>场景装饰</button>
         <button class="toolCategoryTab" id="categoryAdvanced" type="button" role="tab" aria-selected="false"><span class="categoryIcon">⚙</span>高级设置</button>
       </div>
-      <div class="toolStatusCard"><span class="statusLabel">当前工具</span><span id="toolStatus">分区 1 · 笔刷 1 格</span>
+      <div class="toolStatusCard"><span id="toolStatus">分区 1 · 笔刷 1 格</span>
         <div class="seg" id="paintModeControls" role="group" aria-label="画笔与擦除">
           <button id="btnPaintMode" type="button" class="on" aria-pressed="true">画笔 B</button><button id="btnEraseMode" type="button" aria-pressed="false">擦除 E</button>
         </div>
@@ -699,15 +711,6 @@
         <button class="btn small" id="btnClearResources" type="button" style="margin-top:7px">清空资源及塔位</button>
       </div>
 
-      <div class="group" id="groupHistory">
-        <div class="groupHeading"><h2>历史</h2><details class="helpTip"><summary aria-label="查看撤销说明">?</summary><div class="helpBubble"><code>Ctrl+Z</code> 撤销，<code>Ctrl+Shift+Z</code> 重做。一次连续笔画算一步，最多保留 80 步。</div></details></div>
-        <div class="librow">
-          <button class="btn small" id="btnUndo" disabled>撤销</button>
-          <button class="btn small" id="btnRedo" disabled>重做</button>
-          <button class="btn small" id="btnFit">复位</button>
-        </div>
-      </div>
-
       <div class="group" id="groupAdvancedMirror" data-tool-category="advanced" hidden>
         <div class="groupHeading"><h2>地图规则说明</h2></div>
         <p class="hint warn" id="hint2" hidden>
@@ -727,8 +730,6 @@
       <div class="group" id="groupPresets" data-tool-category="advanced" hidden>
         <div class="groupHeading"><h2>预设文件</h2></div>
         <div class="customs" id="customList"></div>
-        <button class="btn" id="btnSavePreset" style="width:100%">保存当前为预设</button>
-        <p class="flash" id="libFlash"></p>
         <a class="btn" id="openServer" href="http://127.0.0.1:8787/" hidden>在本地服务中继续编辑当前地图</a>
       </div>
 
@@ -753,22 +754,24 @@
       <svg id="rulerLeft" class="ruler rulerLeft" aria-hidden="true"></svg>
       <svg id="rulerRight" class="ruler rulerRight" aria-hidden="true"></svg>
       <div class="canvasViewport" id="mapViewport">
+      <p class="flash" id="libFlash" role="status"></p>
       <svg id="board" viewBox="-525 -925.5 1050 1851" preserveAspectRatio="xMidYMid meet"></svg>
       <span class="readout" id="cursorInfo">指针在棋盘外 · 笔刷 1×1</span>
       <span class="detailHint" id="detailHint" hidden>小格标注已隐藏</span>
-      <section class="minimap" aria-label="地图导航">
-        <div class="minimapHeading"><span>缩略图</span><span id="miniMapZoom">100%</span></div>
+      <details class="minimap" aria-label="地图导航" open>
+        <summary class="minimapHeading">缩略图<span id="miniMapZoom">100%</span></summary>
         <svg id="miniMap" role="img" aria-label="地图缩略图，点击或拖动定位，方向键移动，Home适应全图" tabindex="0" preserveAspectRatio="xMidYMid meet">
           <g id="miniMapTiles" pointer-events="none"></g><rect id="miniMapView" class="miniMapView"></rect>
         </svg>
         <small>点击／拖动定位</small>
-      </section>
+      </details>
       </div>
     </main>
 
     <aside class="right">
       <div class="group" id="groupMapSize">
         <div class="groupHeading"><h2>行列个数</h2></div>
+        <div id="metaInfo" class="hint"></div>
         <div class="sizeRow">
           <label>列<input type="number" id="inCols" value="11" min="4" max="60" step="1"></label>
           <label>行<input type="number" id="inRows" value="20" min="4" max="60" step="1"></label>

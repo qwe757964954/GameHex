@@ -151,7 +151,7 @@ export class RuntimeMailRepository implements IMailRepository {
     async reload(caller?: object): Promise<MailRequestResult> {
         return this.send(
             () =>
-                new RequestMailList({}, caller, (rsp: any) => {
+                new RequestMailList({}, caller, (rsp) => {
                     this.rows = normalizeMailRows(rsp?.tlCmdMailSimple);
                     this.fetched = true;
                 }),
@@ -165,7 +165,7 @@ export class RuntimeMailRepository implements IMailRepository {
         let detail: IMailDetail | null = null;
         const result = await this.send(
             () =>
-                new RequestMailRead({ id: mailId } as any, caller, (rsp: any) => {
+                new RequestMailRead({ id: mailId }, caller, (rsp) => {
                     detail = normalizeMailDetail(rsp?.cmdMail);
                     // 读一封会把它变成「已读」⇒ 顺手把列表快照里那条也标上，
                     // 免得关掉详情回到列表还显示「未读」（老端是 closeUI() 时重拉，两条路都对）
@@ -180,7 +180,7 @@ export class RuntimeMailRepository implements IMailRepository {
         const list = this.cleanIds(ids);
         if (!list.length) return NetRequestStatus.Failed;
         const result = await this.send(
-            () => new RequestMailDelete({ id: list } as any, caller),
+            () => new RequestMailDelete({ id: list }, caller),
             MAIL_WRITE_TIMEOUT_MS,
         );
         if (result === NetRequestStatus.Ok) {
@@ -197,7 +197,7 @@ export class RuntimeMailRepository implements IMailRepository {
         let rewards: IMailReward[] = [];
         const result = await this.send(
             () =>
-                new RequestMailTakeReward({ id: list } as any, caller, (rsp: any) => {
+                new RequestMailTakeReward({ id: list }, caller, (rsp) => {
                     // `CmdMailTakeRewardRspMsg.tlReward` 是**裸 `CmdGoods[]`**（不是 `CmdGoodsList`）
                     FW.ShowReward(rsp?.tlReward ?? []);
                     rewards = mailRewardsOfArray(rsp?.tlReward);

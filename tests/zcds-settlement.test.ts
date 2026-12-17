@@ -30,7 +30,7 @@ function load(file: string, dependencies: Record<string, unknown>) {
     runInNewContext(code, context); return context.exports;
 }
 const decorator = { ccclass: () => (value: unknown) => value, property: () => () => {} };
-const { ZCGameUiEvent } = load('assets/script/app/zcds/view/ZCGameHudEvents.ts', {});
+const { ZCGameUiEvent } = load('assets/script/app/zcds/application/ZCGameHudEvents.ts', {});
 
 /**
  * 弹窗替身：`open` 挂起（由用例手动兑现）。总线在**控制器自己**身上（`uiEvents`），订阅也在
@@ -46,7 +46,7 @@ test('战斗统计弹窗初始化绑定双页签与双虚拟列表，切页签�
         '../../../framework/ui/PopupBase': { PopupBase: class { canCloseOnBlank() { return true; } } },
         '../../../vscrollview/VScrollView': { VirtualScrollView: class {} },
         '../model/ZCDamageStats': DamageStats,
-        '../view/ZCGameHudEvents': { ZCGameUiEvent },
+        '../application/ZCGameHudEvents': { ZCGameUiEvent },
         './RunAwayUnitItem': { RunAwayUnitItem: class {} },
         '../view/ZCTheme': { ZC_EFFECT_COLORS: { idleSeat: { r: 120, g: 122, b: 128, a: 255 } } },
         '../../HeadArt': {},
@@ -106,7 +106,7 @@ test('战斗统计按单位渲染左右虚拟列表：数据刷新原位更新�
         '../../../framework/ui/PopupBase': { PopupBase: class {} },
         '../../../vscrollview/VScrollView': { VirtualScrollView: class {} },
         '../model/ZCDamageStats': DamageStats,
-        '../view/ZCGameHudEvents': { ZCGameUiEvent },
+        '../application/ZCGameHudEvents': { ZCGameUiEvent },
         './RunAwayUnitItem': { RunAwayUnitItem: class {} },
         '../view/ZCTheme': { ZC_EFFECT_COLORS: { idleSeat: { r: 120, g: 122, b: 128, a: 255 } } },
         '../../HeadArt': {},
@@ -161,7 +161,7 @@ test('敌方列跟随头像栏选中：默认席位序最小的敌方，切换�
         '../../../framework/ui/PopupBase': { PopupBase: class {} },
         '../../../vscrollview/VScrollView': { VirtualScrollView: class {} },
         '../model/ZCDamageStats': DamageStats,
-        '../view/ZCGameHudEvents': { ZCGameUiEvent },
+        '../application/ZCGameHudEvents': { ZCGameUiEvent },
         './RunAwayUnitItem': { RunAwayUnitItem: class {} },
         '../view/ZCTheme': { ZC_EFFECT_COLORS: { idleSeat: { r: 120, g: 122, b: 128, a: 255 } } },
         '../../HeadArt': {},

@@ -10,6 +10,7 @@ import { bigMapPrefabFixture } from './helpers/bigmap-prefab-fixture';
 import * as geometry from '../assets/script/app/bigmap/view/BigMapBasePresentation';
 import * as presentationText from '../assets/script/app/bigmap/view/BigMapPresentationText';
 import { bigMapFootprintHexIds } from '../assets/script/app/bigmap/model/BigMapBase';
+import { bigMapPlotFootprintHexIds } from '../assets/script/app/bigmap/application/BigMapViewState';
 
 class Vec { constructor(public x = 0, public y = 0, public z = 0) {} }
 class MockNode {
@@ -88,6 +89,7 @@ function harness(options: {
         if (id.endsWith('/BigMapBasePlot')) return { BigMapBasePlot: Plot };
         // 足迹展开是零引擎依赖的纯函数：用真实实现，别在桩里再抄一份。
         if (id.endsWith('/model/BigMapBase')) return { bigMapFootprintHexIds };
+        if (id.endsWith('/BigMapViewState')) return { bigMapPlotFootprintHexIds };
         if (id.endsWith('/BigMapBasePresentation')) return geometry;
         if (id.endsWith('/BigMapSkin')) return {
             // 选中双环 / 底光 / 进度环用到的色值都要给，否则 `strokeColor` 被赋成 undefined，
@@ -278,6 +280,22 @@ const iconScreenOf = (view: IView, hexId: number) => {
 };
 const stepView = (view: IView, dt: number) =>
     (view as unknown as { update(dt: number): void }).update(dt);
+
+test('移建松手后模型和足迹保留到确认，退出后清除', () => {
+    const h = harness({ buildingConfigs: new Map([[1, { canMove: true, occupyHex: 3 }]]), moveableHexIds: [211] });
+    const state = h.view as unknown as { plotGhost: Sprite; terrainByHex: Map<number, Sprite> };
+    h.render({ ui: { pendingMoveInstanceId: 7, aimPlotHexId: 211, selectedPlotHexId: 210 } });
+    assert.equal(state.plotGhost.node.active, true);
+    assert.equal(state.plotGhost.node.position.x, h.view.layout.points.get(211).x);
+    const footprint = bigMapFootprintHexIds(20, 20, 3, 211);
+    for (const id of footprint) {
+        assert.equal(state.terrainByHex.get(id).color, state.terrainByHex.get(211).color);
+    }
+    assert.notEqual(state.terrainByHex.get(211).color, state.terrainByHex.get(0).color);
+    h.render({ ui: { pendingMoveInstanceId: 0, aimPlotHexId: -1 } });
+    assert.equal(state.plotGhost.node.active, false);
+    assert.equal(state.terrainByHex.get(211).node.active, false);
+});
 
 test('按住可移动建筑不动 0.4s 触发移建，原格松手不移动', () => {
     const h = harness({ buildingConfigs: new Map([[1, { canMove: true }]]) });

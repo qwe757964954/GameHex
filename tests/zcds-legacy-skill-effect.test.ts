@@ -11,6 +11,7 @@ import {
     compileZCLegacyExpression,
     parseZCLegacySkillEffectConfig,
     parseZCLegacySkillViewBindings,
+    ZCLegacyAttributeBag,
     ZCLegacySkillEffectRuntime,
 } from '../assets/script/app/zcds/model/ZCLegacySkillEffect';
 
@@ -33,6 +34,42 @@ test('受限表达式支持旧客户端公式语法且不能越过白名单访�
     assert.equal(compileZCLegacyExpression('attr.randomInt(0,100)<=50')({ attr }), true);
     assert.throws(() => compileZCLegacyExpression('attr.constructor')({ attr }), /禁止访问成员/);
     assert.throws(() => compileZCLegacyExpression('globalThis.process()')({}), /非函数/);
+});
+
+test('属性按需读取，显式空值遮住默认值，继承属性不参与覆盖', () => {
+    const defaults = { 攻击: 12, 空串: 5, 空值: 5, 未定义: 5, 开关: true, 倍率: '1.25', 备注: '火' };
+    const overrides = Object.assign(Object.create({ 倍率: 3 }), {
+        攻击: 0, 空串: '', 空值: null, 未定义: undefined, 开关: false,
+    });
+    const bag = new ZCLegacyAttributeBag(defaults, overrides, () => .5);
+    for (const key of ['攻击', '空串', '空值', '未定义', '缺省']) assert.equal(bag.GetValue(key), 0);
+    assert.equal(bag.GetValue('开关'), false);
+    assert.equal(bag.GetValue('倍率'), 1.25);
+    assert.equal(bag.GetValue('备注'), '火');
+});
+
+test('连续施法只查公式引用的属性，攻击力和单位覆盖不串到下一次', () => {
+    const config = parseZCLegacySkillEffectConfig([], [{ key: '普攻', effects: [
+        { script: '基础伤害', effect: { 基础伤害: "attr.GetValue('角色攻击力') + attrBase.GetValue('基础攻击力') + attr.GetValue('加成')" } },
+    ] }], [], []);
+    let unusedReads = 0;
+    const runtime = new ZCLegacySkillEffectRuntime({
+        ...config,
+        attributes: {
+            角色攻击力: 1, 基础攻击力: 2, 加成: 3,
+            get 未引用() {
+                unusedReads++;
+                return 99;
+            },
+        },
+    });
+    const random = () => .5;
+    const attributes = Object.freeze({ 角色攻击力: 10, 基础攻击力: 20, 加成: 4 });
+    assert.equal(runtime.evaluate(['普攻'], { random, attributes, sourceAttack: 0 }).damage, 4);
+    assert.equal(runtime.evaluate(['普攻'], { random, attributes, sourceAttack: 50 }).damage, 104);
+    assert.equal(runtime.evaluate(['普攻'], { random, attributes }).damage, 34);
+    assert.equal(runtime.evaluate(['普攻'], { random }).damage, 6);
+    assert.equal(unusedReads, 0);
 });
 
 test('真实 skillView/skillEffect/skillAttr 可完整编译并复现长枪兵公式', () => {

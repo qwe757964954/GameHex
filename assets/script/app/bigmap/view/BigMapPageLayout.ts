@@ -14,7 +14,7 @@ import { Toast } from '../../common/Toast';
 const { ccclass, property } = _decorator;
 
 const BASE_REFERENCE_HEIGHT = 1610;
-/** 放置确认按钮：圆底半径、白色勾线宽、离底栏上沿的距离。 */
+
 const PLACE_CONFIRM_RADIUS = 42;
 const PLACE_CONFIRM_LINE = 9;
 const PLACE_CONFIRM_DOCK_GAP = 108;
@@ -30,7 +30,6 @@ interface IBigMapDockCard {
     readonly lockedReason?: string;
 }
 
-/** 持有页面预制体内部控件，负责渲染和输入；外部仅交付展示快照与资源。 */
 @ccclass('BigMapPageLayout')
 export class BigMapPageLayout extends Component {
     @property(BigMapBaseView) private baseView: BigMapBaseView = null!;
@@ -49,33 +48,17 @@ export class BigMapPageLayout extends Component {
     @property(Button) private exploreButton: Button = null!;
     @property({ type: Button, tooltip: 'BuildEntryButton：基地左侧「建造」入口；点击呼出/收起底部建造队列' })
     private buildEntryButton: Button = null!;
-    /**
-     *基地建筑卡（非模态贴底卡）。
-     *
-     *取代原先「点建筑就弹居中 `BigMapInfoPopup`」：那张弹窗有暗底和空白接收层，
-     *会把地图整块挡住，想连着升两座建筑必须先关再找。这里只是页面内的普通节点。
-     */
+
     @property(BigMapPlotCard) private plotCard: BigMapPlotCard = null!;
-    /**
-     *放置确认（唯一一颗 ✓）：摆放 / 移建态才出现，点它才真正落位。
-     *
-     *2026-12-08 用户口径（自选基地 UE）：拖动 / 点格只负责选位置，落位不给"松手即建"，
-     *避免手上还在挪位置的时候建筑已经飞出去了。
-     */
+
     @property(Button) private placeConfirmButton: Button = null!;
-    /** 同一节点的 Graphics：圆底 + 白色勾，绿 = 放得下，红 = 放不下。 */
+
     @property(Graphics) private placeConfirmGraphics: Graphics = null!;
 
-    /**
-     * 顶部 HUD（玩家卡 / 5 格资源 / 基地队列卡）。
-     *
-     * 世界与基地共用同一棵节点树、同一份渲染；模式差异只在
-     * `BigMapTopHud.render` 内切「队列卡是否显示」，不再维护两套 Label。
-     */
     @property(BigMapTopHud) private topHud: BigMapTopHud = null!;
-    /** 设计稿底部 720×559 建造面板，只在基地模式显示。 */
+
     @property(Node) private designDock: Node = null!;
-    /** 建造面板展开时的空白区域点击接收层：点击面板外空白处隐藏建造面板。 */
+
     @property(Button) private dockBlankCatcher: Button = null!;
 
     @property([Label]) private designCardNames: Label[] = [];
@@ -95,29 +78,34 @@ export class BigMapPageLayout extends Component {
     private dockCards: readonly IBigMapDockCard[] = [];
     private isUpgradeTab = false;
     private isDockOpen = false;
-    /** 上一帧的 `ui.buildMenuVisible`：空地入口把菜单从关到开时，面板必须回到「建造」页。 */
+
     private lastBuildMenuVisible = false;
     private latestState: IBigMapViewState | null = null;
     private dockButtonFrames: readonly SpriteFrame[] = [];
-    /** 建造面板是否盖住底栏；变化时通知入口收起 / 恢复主界面导航。 */
+
     private dockVisible = false;
     private dockVisibilityListener: ((visible: boolean) => void) | null = null;
 
-    /** 入口只关心「面板有没有盖住底栏」，不接触页面内部节点。 */
     setDockVisibilityListener(listener: ((visible: boolean) => void) | null): void {
         this.dockVisibilityListener = listener;
         listener?.(this.dockVisible);
     }
 
-    //仅保留输入所需的表现状态；初始化前不接收操作。
+    setEventScope(scope: string): void {
+        this.eventScope = scope;
+        this.baseView?.setEventScope?.(scope);
+        this.plotCard?.setEventScope?.(scope);
+    }
+
     private inputEnabled = false;
+    private eventScope = '';
     private mode: BigMapMode = BigMapMode.Base;
     private art: IBigMapArt | null = null;
     protected onLoad(): void {
         this.harvestButton.node.on(Button.EventType.CLICK, this.onHarvestClick, this);
         this.buildMenuButton.node.on(Button.EventType.CLICK, this.onBuildMenuClick, this);
         this.exploreButton.node.on(Button.EventType.CLICK, this.onExploreClick, this);
-        // 左侧建造入口与顶部队列卡共用同一套展开/收起逻辑，入口是两条、状态只有一份。
+
         this.buildEntryButton.node.on(Button.EventType.CLICK, this.onQueueClick, this);
         this.modeNode.on(Button.EventType.CLICK, this.onModeClick, this);
         this.baseBackButton.node.on(Button.EventType.CLICK, this.onModeClick, this);
@@ -152,7 +140,7 @@ export class BigMapPageLayout extends Component {
         const cardWidget = this.plotCard.node.getComponent(Widget);
         cardWidget.bottom = dockHeight + 12;
         cardWidget.updateAlignment();
-        //确认按钮贴在底栏上沿：页面是居中的节点树，位置按「页高 / 底栏高」算，不吃 Widget。
+
         const dockTop = (dockHeight - pageHeight) / 2 + dockHeight / 2;
         this.placeConfirmButton.node.setPosition(0, dockTop + PLACE_CONFIRM_DOCK_GAP, 0);
         this.placeConfirmButton.node.active = false;
@@ -184,7 +172,7 @@ export class BigMapPageLayout extends Component {
             this.isUpgradeTab = false;
             this.isDockOpen = false;
         }
-        // 空地入口（`buildMenuVisible` 关→开）是「要建东西」，不能沿用上次看过的升级页。
+
         if (data.ui.buildMenuVisible && !this.lastBuildMenuVisible) this.isUpgradeTab = false;
         this.lastBuildMenuVisible = data.ui.buildMenuVisible;
         if (data.ui.pendingBuildingId !== 0) {
@@ -200,15 +188,10 @@ export class BigMapPageLayout extends Component {
             this.refreshDock(data);
         }
         this.refreshPlaceConfirm(data);
-        this.baseView.render(data);
+
+        if (this.mode === BigMapMode.Base) this.baseView.render(data);
     }
 
-    /**
-     * 放置确认按钮：只在「摆放 / 移建」时出现，落点非法就压暗并禁点。
-     *
-     * 是否放得下直接用 controller 下发的预判集合（`placeableHexIds` / `moveableHexIds`），
-     * 这里不重跑规则 —— 绿了却点不动、或者点了才报错，都是玩家最讨厌的手感。
-     */
     private refreshPlaceConfirm(data: IBigMapViewState): void {
         const placing = data.ui.pendingBuildingId !== 0;
         const moving = data.ui.pendingMoveInstanceId !== 0;
@@ -220,7 +203,6 @@ export class BigMapPageLayout extends Component {
         if (active) this.drawPlaceConfirm(ok);
     }
 
-    /** 圆底 + 白勾：零美术资产，纯 Graphics（项目内按钮都这么画）。 */
     private drawPlaceConfirm(enabled: boolean): void {
         const graphics = this.placeConfirmGraphics;
         graphics.clear();
@@ -238,13 +220,13 @@ export class BigMapPageLayout extends Component {
     }
 
     private sendIntent(intent: BigMapIntentEvent): void {
-        if (this.inputEnabled) EventMgr.instance.emit(BigMapUiEvent.Intent, { intent });
+        if (!this.inputEnabled) return;
+        EventMgr.instance.emit(BigMapUiEvent.Intent, this.eventScope ? { intent, scope: this.eventScope } : { intent });
     }
     private onHarvestClick(): void { this.sendIntent({ kind: BigMapIntent.HarvestAll }); }
     private onPlaceConfirmClick(): void { this.sendIntent({ kind: BigMapIntent.PlaceConfirm }); }
     private onBuildMenuClick(): void {
-        // 页签只负责切页签：面板开合归锤子 / 队列卡 / 空白接收层。
-        // 这里再发 `ToggleBuildMenu`，「空地打开面板」那条路径（isDockOpen=false）会被整块收掉。
+
         if (!this.isUpgradeTab) return;
         this.isUpgradeTab = false;
         this.sendIntent({ kind: BigMapIntent.Clear });
@@ -299,17 +281,6 @@ export class BigMapPageLayout extends Component {
         this.refreshModeButton(this.mode);
     }
 
-    /**
-     * 模式按钮的图标 / 底框 / 文案（`applyMode` 与 `applyDockVisibility` 共用一套口径）。
-     *
-     * 🔴 2026-11-25 事故：prefab 里 `ModeIcon` / `ModeLabel` 两个子节点是**关**的。
-     * 图标靠 `fitBigMapSprite` 里的 `node.active = !!frame` 顺带打开了，文案没有人开 ——
-     * 结果就是「基地 / 大地图」四个字整条消失（用户截图：图标在、文字没了）。
-     * ⇒ 文案的显隐必须由这里显式写，别再指望 prefab 的 `_active`（深覆盖同理）。
-     *
-     * 文案先于美术写：`modeLabel.string` 是纯文本，不依赖任何贴图，
-     * 否则美术没加载完的那几帧，基地模式会停在 prefab 默认的「基地」两个字上。
-     */
     private refreshModeButton(mode: BigMapMode): void {
         this.modeLabel.node.active = true;
         this.modeLabel.string = mode === BigMapMode.World
@@ -339,7 +310,6 @@ export class BigMapPageLayout extends Component {
         this.sendIntent({ kind: BigMapIntent.Mode, mode: this.mode === BigMapMode.World ? BigMapMode.Base : BigMapMode.World });
     }
 
-    /** 固定尺寸、边距与资源均分由 prefab 的 Widget 管理。 */
     private applyNavigationHeight(navigationHeight: number): void {
         this.node.getComponent(Widget).updateAlignment();
         const modeWidget = this.modeNode.getComponent(Widget);
@@ -348,9 +318,7 @@ export class BigMapPageLayout extends Component {
         const exploreWidget = this.exploreButton.node.getComponent(Widget);
         exploreWidget.bottom = navigationHeight + 128;
         exploreWidget.updateAlignment();
-        // 锤子入口与探索按钮共用同一槽位（基地/世界互斥显示），
-        // 底边必须跟着 navigationHeight 一起抬高；写死 216 会在刘海屏
-        // （navigationHeight=150）压到下方「基地/大地图」切换按钮。
+
         const buildWidget = this.buildEntryButton.node.getComponent(Widget);
         buildWidget.bottom = navigationHeight + 128;
         buildWidget.updateAlignment();
@@ -361,7 +329,6 @@ export class BigMapPageLayout extends Component {
         if (content) this.plotCard.render(content);
     }
 
-    /** 页面加载好的玩家头像转交给顶部玩家卡（`MainResBar`），不二次请求。 */
     setPlayerPortrait(frame: SpriteFrame | null): void {
         this.topHud.setPlayerPortrait(frame);
     }
@@ -369,23 +336,18 @@ export class BigMapPageLayout extends Component {
     private applyMode(mode: BigMapMode, data?: IBigMapViewState): void {
         const base = mode === BigMapMode.Base;
         this.baseView.node.active = base;
-        // 顶栏两模式都显示；队列卡由 TopHud 按模式自行切换。
+
         this.topHud.node.active = true;
         const currentData = data ?? this.latestState;
         this.syncDock(base && (this.isDockOpen || (currentData?.ui.buildMenuVisible ?? false)), mode);
         this.exploreButton.node.active = !base;
-        //「建造」是基地专属入口：世界模式没有建造队列，锤子跟着收起。
+
         this.buildEntryButton.node.active = base;
-        //「一键收获」是世界玩法入口：基地模式收起，世界模式恢复。
-        // prefab 中该按钮 right=70：给 Canvas/GMButton（52 宽 + 右 10）再留 8px 间隙，避免压住 GM 入口。
+
         this.harvestButton.node.active = !base;
         this.refreshModeButton(mode);
     }
 
-    /**
-     * 建造面板显隐的唯一写入口：面板、空白接收层、模式按钮三者同口径，
-     * 并在「是否盖住底栏」变化时通知入口，让主界面导航收起 / 恢复。
-     */
     private syncDock(active: boolean, mode: BigMapMode): void {
         this.designDock.active = active;
         if (this.dockBlankCatcher) this.dockBlankCatcher.node.active = active;
@@ -395,12 +357,6 @@ export class BigMapPageLayout extends Component {
         this.dockVisibilityListener?.(active);
     }
 
-    /**
-     * 统一心跳：推进顶部 5 个资源格的反馈。
-     *
-     * 不用 tween：反馈驱动只记 elapsed，每帧向 MainResBarFeedback 纯函数要当帧值；
-     * TopHud 内部逐格 `step`，没有反馈时返回 false，不做额外节点操作。
-     */
     update(dt: number): void {
         this.topHud.step(dt);
     }
@@ -418,10 +374,18 @@ export class BigMapPageLayout extends Component {
 
         const selectedHexId = data.ui.selectedPlotHexId;
         const canInspect = !data.ui.baseActionPending && !data.ui.pendingBuildingId && !data.ui.pendingMoveInstanceId;
+        const anchorByHex = new Map<number, number>();
+        for (const plot of data.plots) {
+            anchorByHex.set(plot.hexId, plot.anchorHexId >= 0 ? plot.anchorHexId : plot.hexId);
+        }
+        const uniquePlotDetails = Array.from(data.plotDetails.entries()).filter(([hexId]) => {
+            const anchor = anchorByHex.get(hexId) ?? hexId;
+            return anchor === hexId || !data.plotDetails.has(anchor);
+        });
         const locked = this.isUpgradeTab ? undefined
             : data.buildMenu.find((entry) => !entry.unlocked && entry.count < entry.maxOwnNum);
         this.dockCards = this.isUpgradeTab
-            ? Array.from(data.plotDetails.entries()).sort(([a], [b]) => (
+            ? uniquePlotDetails.sort(([a], [b]) => (
                 Number(b === selectedHexId) - Number(a === selectedHexId) || a - b
             )).slice(0, this.designCardButtons.length).map(([hexId, detail]) => ({
                 name: detail.name, buildingId: detail.buildingId, level: detail.level || detail.targetLevel,

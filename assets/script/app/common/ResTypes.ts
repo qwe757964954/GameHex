@@ -10,7 +10,6 @@
  */
 import {
     COMMON_ICON_ART_ROOT,
-    RESBAR_ART_ROOT,
     RESOURCE_ICON_ART_ROOT,
     spriteFramePath,
     spriteFramePathOf,
@@ -23,6 +22,15 @@ export type { IResGoodsInfo };
 
 /** 顶部货币条最多几格（老端 `组件_资源栏` 里 `组件_资源信息` 的摆位上限）。 */
 export const RES_BAR_MAX_SLOTS = 3;
+
+/** 公共货币条槽位点击事件名与载荷（经 EventMgr 派发，source 为 ResBar 节点）。 */
+export enum ResBarEvent {
+    SlotClick = 'ResBar.SlotClick',
+}
+
+export interface IResBarSlotClickEvent {
+    readonly key: string;
+}
 
 /** 继承链最深几层（防表里配出环）。老端只有一层 `preResId`，这里放宽到 8 层够用。 */
 const MAX_PRE_DEPTH = 8;
@@ -59,7 +67,6 @@ export const FALLBACK_RES_ICON_ART: Readonly<Record<string, string>> = Object.fr
 export const ROLE_PROPERTY_ICON_ROOT_OVERRIDE: Readonly<Record<string, string>> = Object.freeze({
     '图标_联盟贡献': COMMON_ICON_ART_ROOT,
     '图标_补天神石': COMMON_ICON_ART_ROOT,
-    '图标_经验值': RESBAR_ART_ROOT,
 });
 
 /**

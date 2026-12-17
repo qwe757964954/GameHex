@@ -86,7 +86,7 @@ export class UpdateBeat {
 
     /**
      * 删除对象
-     * @param _Class UpdateBeat
+     * @param _updateClass UpdateBeat 返回的监听句柄
      */
     static removeListener(_updateClass: UpdateClass) {
         if (!_updateClass) {

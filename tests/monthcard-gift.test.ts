@@ -398,7 +398,7 @@ test('文案常量与老端 key 对得上（续费 / 每日奖励提示）', () 
 // ============================================================
 
 test('月卡的每张图都能落到正确目录，且两张卡面是两张不同的图', () => {
-    assert.equal(MONTHCARD_FRAME_NAMES.length, 12, `应当预加载 12 张月卡图，实际 ${MONTHCARD_FRAME_NAMES.length}`);
+    assert.equal(MONTHCARD_FRAME_NAMES.length, 11, `应当预加载 11 张月卡图，实际 ${MONTHCARD_FRAME_NAMES.length}`);
     assert.equal(new Set(MONTHCARD_FRAME_NAMES).size, MONTHCARD_FRAME_NAMES.length, '预加载清单里有重复项');
     for (const name of MONTHCARD_FRAME_NAMES) {
         const ref = monthCardArtRef(name);

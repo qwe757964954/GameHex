@@ -7,6 +7,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
+import { AssetPriority } from '../assets/script/core/asset/AssetService';
 
 function service(preload: (path: string, options?: { bundle?: string }) => Promise<void>) {
     const exports: Record<string, unknown> = {};
@@ -14,20 +15,19 @@ function service(preload: (path: string, options?: { bundle?: string }) => Promi
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText, { exports, console, setTimeout, clearTimeout, require(name: string) {
         if (name === 'cc') return { Prefab: class {} };
-        if (name.endsWith('/TableNames')) return { PVP_CARD_TABLE: 'pvpCard', PVP_SKILL_TABLE: 'pvpSkill' };
+        if (name.endsWith('/AssetService')) return { AssetPriority };
         if (name.endsWith('/ScopedAssetCache')) return { ScopedAssetCache };
-        if (name.endsWith('/ZCGameResourcePlan')) return resourcePlan;
         if (name.endsWith('/ResourceScope')) return { ResourceScope };
         if (name.endsWith('/BundleCatalog')) return { bundleForPath };
-        if (name.endsWith('/CardLineupIcons')) return { loadCommonArt: async () => ({}), releaseArtCache() {} };
-        if (name.endsWith('/RedDotArt')) return { releaseRedDotFrames() {} };
-        if (name.endsWith('/RewardItemArt')) return { releaseRewardItemArt() {} };
         throw new Error(`预热不应依赖战斗构筑模块: ${name}`);
     } });
-    const Service = exports.AppSessionAssetService as new (assets: object, configs: object) => {
+    const configs = { initialize: async () => {}, getTable: async () => [] };
+    const Service = exports.AppSessionAssetService as new (assets: object, configs: object, options?: object) => {
         prepare(): Promise<void>; warmup(): Promise<void>; pauseWarmup(): void; clear(): void; ready: boolean;
     };
-    return new Service({ preload, load: async () => ({}) }, { initialize: async () => {}, getTable: async () => [] });
+    return new Service({ preload, load: async () => ({}) }, configs, {
+        warmupPlan: resourcePlan.createZCBattleWarmupPlan(configs as never, resourcePlan.ZC_BATTLE_DOWNLOAD_PREFABS),
+    });
 }
 
 test('首屏完成后静默准备合并任务，文件下载限制并发二', async (t) => {

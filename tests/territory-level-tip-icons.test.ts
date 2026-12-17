@@ -125,7 +125,11 @@ test('关闭详情时取消尚未加载完成的巡逻宝箱弹窗', async () =>
         '../model/TerritoryMonsterBoxDetail': {
             monsterBoxRewardText: () => '',
             monsterBoxRewardAmounts: () => ({ base: '', add: '' }),
+            monsterBoxHeroRewardIndexOf: () => -1,
             TERRITORY_MONSTER_BOX_DIAMOND_RES_ID: 10,
+        },
+        '../model/TerritoryConditionBubble': {
+            territoryBubbleAlternationOf: () => ({ rescueSeconds: 3, conditionSeconds: 12 }),
         },
         '../view/BigMapPlayerLevelPanel': { BigMapPlayerLevelPanel: class {} },
         '../../main/LevelInfoPanel': { LevelInfoPanel: class {} },

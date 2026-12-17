@@ -13,6 +13,10 @@
 |---|---|
 | `doc/塔防数据配置/json/client/guideDialog.json` | 每行一个对象、`,\n` 连接、**空值键省略** |
 | `assets/remoteRef/guideDialog.json` | `{"k":[...],"v":[[...]],"c":1}`，`indent=0` + `separators=(',', ':')`、空值写 `null` |
+| `doc/塔防数据配置/json/sever/guideDialog.json` | 每行一个对象，**只留台词本身五列**（`id/group/order/speaker/content`） |
+
+服务端那份以前没人管（停在 11-16 的 44 行），2026-12-14 一并归到这个出口；`focusNode`/`optionKey`/`replyId`
+是纯客户端表现（光圈 / 选项 / 跳转），服务端不用。
 
 2026-12-10 那次全量导出把两份都按 eSon 原生形态重写过（client 变成「每行一个对象 + 空值键省略」，
 remoteRef 的 `k` 变成 `optionKey/replyId/focusNode` 排在尾部）。这两点都不影响语义（列存按 `k` 取值、
@@ -47,11 +51,14 @@ POW = os.path.abspath(os.path.join(PROJECT, '..'))
 XLSX = os.path.join(POW, 'doc', '塔防数据配置', 'X-新手引导.xlsx')
 CLIENT_JSON = os.path.join(POW, 'doc', '塔防数据配置', 'json', 'client', 'guideDialog.json')
 REMOTE_JSON = os.path.join(PROJECT, 'assets', 'remoteRef', 'guideDialog.json')
+SEVER_JSON = os.path.join(POW, 'doc', '塔防数据配置', 'json', 'sever', 'guideDialog.json')
 BACKUP = os.path.join(os.environ.get('TEMP', '.'), 'guide_dialog_backup')
 
 SHEET = '新手引导台词'
 # 表头顺序（也是 JSON 里每行的键顺序）；新增列只需在这里和表头同步。
 FIELDS = ('id', 'group', 'order', 'speaker', 'content', 'focusNode', 'optionKey', 'replyId')
+# 服务端口径：只留台词本身，表现类的三列（焦点 / 选项键 / 跳转）不给服务端。
+SERVER_FIELDS = ('id', 'group', 'order', 'speaker', 'content')
 INT_FIELDS = ('id', 'order', 'replyId')
 
 
@@ -88,15 +95,23 @@ def read_rows():
 
 
 def cell_empty(value):
-    """空值口径：`''` / `0` / `null` 在运行时一律当「没有」（`parseDialogLine` 只认非空整数 `replyId`）。"""
-    return value is None or value == '' or value == 0
+    """字符串列的空值口径：`''` / `None` 在运行时一律当「没有」。"""
+    return value is None or value == ''
+
+
+# 只有字符串列在导出时会被省略/写 null；`replyId` 这类整数列 eSon 恒写数值（空就是 `0`）。
+OPTIONAL_FIELDS = ('focusNode', 'optionKey')
 
 
 def dump_client(rows):
-    """每行一个对象、空值键省略 —— 与 eSon 全量导出后的 client 形态一致。"""
+    """每行一个对象 —— 与 eSon 全量导出后的 client 形态一致：字符串空值省键，整数列照写（`replyId`:0）。"""
     lines = []
     for row in rows:
-        out = {field: row.get(field) for field in FIELDS if not cell_empty(row.get(field))}
+        out = {}
+        for field in FIELDS:
+            value = row.get(field)
+            if field in INT_FIELDS or not cell_empty(value):
+                out[field] = value
         lines.append(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
     return '[' + ',\n'.join(lines) + ']'
 
@@ -117,9 +132,23 @@ def remote_keys(path):
 
 def dump_remote(rows, keys=None):
     keys = list(keys or FIELDS)
-    values = [[None if cell_empty(row.get(field)) else row.get(field) for field in keys] for row in rows]
+    values = []
+    for row in rows:
+        line = []
+        for field in keys:
+            value = row.get(field)
+            # 字符串列空着写 `null`（既有 remoteRef 口径）；整数列 `replyId` 照写 `0`。
+            line.append(None if field in OPTIONAL_FIELDS and cell_empty(value) else value)
+        values.append(line)
     payload = {'k': keys, 'v': values, 'c': 1}
     return json.dumps(payload, ensure_ascii=False, indent=0, separators=(',', ':'))
+
+
+def dump_sever(rows):
+    """服务端口径：每行一个对象，只留台词本身五列 —— 与既有 `json/sever/guideDialog.json` 对齐。"""
+    lines = [json.dumps({field: row.get(field) for field in SERVER_FIELDS}, ensure_ascii=False, separators=(',', ':'))
+             for row in rows]
+    return '[' + ',\n'.join(lines) + ']'
 
 
 def backup(path):
@@ -180,6 +209,7 @@ def main():
     keys = remote_keys(REMOTE_JSON)
     changed = write_if_changed(CLIENT_JSON, dump_client(rows), dry_run)
     changed = write_if_changed(REMOTE_JSON, dump_remote(rows, keys), dry_run) or changed
+    changed = write_if_changed(SEVER_JSON, dump_sever(rows), dry_run) or changed
     print('完成：%s' % ('有写入' if changed else '全部已是最新'))
 
 

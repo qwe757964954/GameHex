@@ -52,6 +52,16 @@ export const TERRITORY_MONSTER_BOX_MAX_LV = 4;
 export const TERRITORY_MONSTER_BOX_ART_SCALE = 0.82;
 
 /**
+ * 奖励格里「主角」品质框上沿相对格心的 y（px）。
+ *
+ * `ChestDetailRewardItem.prefab` 内嵌 `RewardItem.prefab`，把 Frame 覆盖成 `_lpos.y = 14`、
+ * `_contentSize = 104×104` ⇒ 上沿 = `14 + 104 / 2 = 66`；格高 151，视口顶在 +75.5。
+ * 弹窗里的「救救我！」气泡挂在这个上沿（`territoryRescueBubbleLiftOf(66)`），
+ * 改奖励格贴图 / 尺寸时必须一起复测（`tests/territory-monster-box-prefab-refs.test.ts` 守着）。
+ */
+export const TERRITORY_MONSTER_BOX_HERO_FRAME_TOP = 66;
+
+/**
  * 巡逻宝箱模型图的 `resources` 完整路径（带 `/spriteFrame`）。
  *
  * @param lv 宝箱等级（1~4）；越界 / 非数字按夹到最近一档处理 —— 等级来自服务端快照，

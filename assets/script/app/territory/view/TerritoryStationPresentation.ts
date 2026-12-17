@@ -4,7 +4,8 @@ import type { TerritoryCampaignStage } from '../model/TerritoryCampaignConfig';
 import type { ITerritoryBossGuard } from '../model/TerritoryBossGuard';
 import { territoryLevelBubbleText } from '../model/TerritoryLevelBubble';
 import { territoryMonsterBoxAuraKey } from '../model/TerritoryMonsterBoxAura';
-import { type TerritorySite, isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
+import { territoryCellHostsModel } from '../model/TerritoryBonusCard';
+import { type TerritorySite, isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_FIXED_CHEST_ART_SCALE, TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
 import type { ITerritoryMapArt } from './TerritoryMapArt';
 import type { ITerritoryMapRenderInput } from './TerritoryMapView';
 import type { ITerritoryStationRender } from './TerritoryStationView';
@@ -88,6 +89,57 @@ export function bossGuardOf(input: ITerritoryMapRenderInput, cellId: number): IT
     return null;
 }
 
+/**
+ * 这一格是否「**站模型**的装饰格」—— 两个来源，同一个表现口径：
+ *
+ * ① 建筑 id 以 `3` 开头（{@link isTerritoryModelBuildingId}，2026-12-14 起的号段，
+ *    策划以后直接往 `buildingId` 里填 `3001` / `3002` 这种）；
+ * ② 预告表给这一格配了卡牌形象（`input.bonusCards`，第 1 章 2026-12-17 对换后 332 = 分裂菇 / 249 = 水手菇）——
+ *    这两格现在还是 `buildingId = ""`，靠这条兜住「模型已经站在格上」的事实。
+ *
+ * 🔴 命中 ⇒ **不画那颗宝箱小图标**（`icon_baoxiang`，2026-11-10 给「可激活的宝箱格」加的那颗）：
+ * 模型本身就是这一格的外观，再在模型上方压一只宝箱，读起来像「蘑菇上摞了个箱子」。
+ * 只关这一颗图标：地皮色、价格行、气泡、交互全部照旧 —— 这些格仍然是要花银币解锁的宝箱据点。
+ */
+function hostsStationModel(site: TerritorySite, input: ITerritoryMapRenderInput): boolean {
+    return territoryCellHostsModel(site.buildingId, input.bonusCards, site.cellId, site.rewardId);
+}
+
+/**
+ * 这一格是不是「预告披露中的巡逻宝箱」（2026-12-14 第 207 批）。
+ *
+ * 用户口径：*「1001 巡逻野怪宝箱预告优化，提前披露出 宝箱 icon 和救救我的对话气泡」*。
+ * 披露时机仍由预告表决定（第 1 章是 `previewId 9` 那一行；第 212 批起 `requirePreviewId = 0`
+ * ⇒ 进入游戏即披露，与关卡 1-1 同拍），
+ * 这里只回答「披露期该不该把真模型立出来」。
+ *
+ * 三条判据：
+ * ① 类型是 `patrolChest`；② 有 `patrolId` —— 一片巡逻区只有锚点格画模型
+ * （兄弟格 `buildingId` 为空，立箱子会长出一排，见 `patrolChestIconOf` 的注释）；
+ * ③ 这一格在 `previewCells` 里（= 本章预告规则算出来的披露集合，`previewCells ⊆ revealedCells`）。
+ *
+ * 🔴 视图侧还有第二处消费：`TerritoryMapView.renderGhost` 要用**同一句判据**让 35% 虚影让位。
+ * 两边各写一遍的话，实心箱子会和淡影子叠成两只，而且只在「披露且未解锁」这一小段窗口出现，
+ * 平时跑不到、回归也测不出来。
+ */
+export function territoryPatrolChestPreview(
+    site: TerritorySite,
+    previewCells?: readonly number[] | null,
+): boolean {
+    if (site.type !== TERRITORY_SITE_TYPE.PatrolChest) return false;
+    if (!site.patrolId) return false;
+    return !!previewCells && previewCells.includes(site.cellId);
+}
+
+/**
+ * 站模型格（`3` 开头建筑 id / `3` 开头 rewardId / 预告表配了卡牌形象）**不展示宝箱**：
+ * 模型本身就是这一格的外观（2026-12-15 第 232 批；2026-12-16 合并冲突后恢复）。
+ *
+ * 口径：未解锁、已解锁未领取、已领取三态都不画宝箱大图与可激活小宝箱图标，
+ * 只由 `TerritoryMapView` 的卡牌形象（水手菇 / 分裂菇）站在格心；点击仍照常扣费/解锁，
+ * rewardId 3 开头的固定资源点由 Model 链式解锁 + 通关并只播粒子动画。
+ */
+
 /** 站点 → 画法。状态判定的唯一真源就在这里，视图只收结果。 */
 export function stationRenderOf(
     site: TerritorySite,
@@ -114,6 +166,8 @@ export function stationRenderOf(
             interactive: !mutedPending,
         };
     }
+    // 装饰模型格 / rewardId 3 开头：模型已经站在格上，不压宝箱小图标、解锁后也不画宝箱大图。
+    const modelCell = hostsStationModel(site, input);
     if (!isOpened) {
         const isOpenable = station.openable;
         const isPending = station.pending;
@@ -127,14 +181,24 @@ export function stationRenderOf(
         const previewAnchor = isPreviewBattleSite
             ? stationIconOf(site, stage, input.art) : null;
         const previewBubble = isPreviewBattleSite && previewAnchor !== null;
+        // 巡逻宝箱的「预告」：披露期就把真模型立出来（判据与 `renderGhost` 的让位同源）。
+        // 此前这一段只有虚影那层 35% 的影子，读不出「这是野怪宝箱、里面还关着人」。
+        const previewChest = territoryPatrolChestPreview(site, input.previewCells);
+        // 站模型格（249 / 332）：不展示宝箱，只展示模型（点击直接领奖，见 §222 / 12-16 恢复）。
         return {
             site,
-            icon: null,
+            icon: previewChest
+                ? patrolChestIconOf(site, station, input)
+                : null,
+            // 体量与解锁后同一档（`patrolChestIconScale` 是本片模型的共用倍率）；
+            // 不传会掉到 `buildScaleOf`（build 表的 1）⇒ 披露期与解锁后一大一小，切换那拍会跳。
+            iconScale: previewChest ? input.art.patrolChestIconScale ?? 1 : undefined,
             isCondition: true,
             isLoading: isPending,
             conditionIcon: input.art.randomSilverIcon,
-            // 固定宝箱格可激活时在价格行上方再加一颗宝箱图标。
+            // 固定宝箱格可激活时在价格行上方再加一颗宝箱图标（装饰模型格除外）。
             conditionChestIcon: site.type === TERRITORY_SITE_TYPE.FixedResource
+                && !modelCell
                 ? input.art.chestIcon ?? null
                 : null,
             conditionTextColor: station.silverRed
@@ -170,11 +234,13 @@ export function stationRenderOf(
         // 锚点格的宝箱图（兄弟格 / 这一档没图 ⇒ `null`）。光环挂在它后面判
         const patrolIcon = isPatrol ? patrolChestIconOf(site, station, input) : null;
         // 普通宝箱领取后清除宝箱图，状态只由地块颜色表达；
+        // 🔴 站模型格（卡牌奖励格 / rewardId 3 开头 / `3` 开头装饰）全程不展示宝箱（§222）：
+        // 模型站格子本身，点击由 Model 链式解锁+通关并只播粒子动画。
         return {
             site,
             icon: isPatrol
                 ? patrolIcon
-                : claimed ? null : stationIconOf(site, null, input.art),
+                : claimed || modelCell ? null : stationIconOf(site, null, input.art),
             // 巡逻宝箱的体量单独压一档（开盖版顶满格子的问题，见 art 侧的常量注释）；
             iconScale: isPatrol ? input.art.patrolChestIconScale ?? 1 : undefined,
             // 3/4 级序列帧光环（紫 / 金）：只给野怪宝箱，且等级由服务端快照定
@@ -314,10 +380,15 @@ export function stationIconOf(
     return art[TERRITORY_SITE_ART[site.type]] ?? art.stage;
 }
 
-/** 建筑体量倍率（表 `build.json` 的 `buildSize`，缺省 1）。 */
+/** 建筑体量倍率（表 `build.json` 的 `buildSize`，缺省 1）；固定资源宝箱回退图默认乘紫箱档 0.77。 */
 export function buildScaleOf(site: TerritorySite, art: ITerritoryMapArt): number {
     const buildingId = Number(site.buildingId);
-    if (!Number.isFinite(buildingId) || !site.buildingId) return 1;
+    if (!Number.isFinite(buildingId) || !site.buildingId) {
+        // 空 `buildingId` 的固定资源宝箱回退 `art.fixedResource`（紫箱 `territory_fixed_resource_v1`，
+        // 与表里 `69005` 同一张图）⇒ 必须同乘 `TERRITORY_FIXED_CHEST_ART_SCALE`（§233），
+        // 否则这些格按 1 归一，比配了 `69020` 的红/橙箱大一圈。
+        return site.type === TERRITORY_SITE_TYPE.FixedResource ? TERRITORY_FIXED_CHEST_ART_SCALE : 1;
+    }
     const scale = art.buildScales?.get(buildingId);
     return Number.isFinite(scale) && (scale as number) > 0 ? (scale as number) : 1;
 }

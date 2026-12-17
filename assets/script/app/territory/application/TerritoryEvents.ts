@@ -36,6 +36,11 @@ export const TerritoryUiEvent = {
      * 领地宝箱整段演出状态窗口。用于引导层避让，确保在开箱粒子与英雄结算弹窗全部完成后再推进引导。
      */
     ChestPresentation: 'territory:chest-presentation',
+    /**
+     * 进战斗 / 匹配的整页云层过场窗口（`playing: true` = 云层起演，`false` = 失败/取消还原）。
+     * 引导层在云盖上来时必须收层，不能把光圈 / 手指 / 气泡留在云层之上。
+     */
+    BattleCover: 'territory:battle-cover',
 } as const;
 export const TerritoryViewEvent = {
     Render: 'territory:render',

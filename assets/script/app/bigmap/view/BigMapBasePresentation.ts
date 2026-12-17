@@ -2,24 +2,14 @@ import {
     buildHexGridLayout, HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_HEIGHT, HEX_GRID_FACE_WIDTH,
 } from '../../../core/hex/HexGridLayout';
 
-/**
- * 基地地皮切片的整图尺寸：直接复用对局 `image/buildings/hex_flat` 的 130×119（面 123×90）。
- *
- * 2026-12-07 用户要求基地格子跟战斗格子一样扁平，随后改为直接用局内的白色透明格子：
- * 不再生成草地派生图，`hex_flat` 在运行时染 `BIGMAP_SKIN_COLORS.plotArea`（白色 + 80 alpha），
- * 六边格之间保留 1px 缝，沙地底图从缝里透出来形成格线。
- */
 export const BIGMAP_BASE_TILE_IMAGE_WIDTH = 130;
 export const BIGMAP_BASE_TILE_IMAGE_HEIGHT = 119;
-/** 片内可见台面（六边形）尺寸；格距 / 拾取 / 选中描边都按台面，而不是整图外框。 */
+
 export const BIGMAP_BASE_FACE_WIDTH = HEX_GRID_FACE_WIDTH;
 export const BIGMAP_BASE_FACE_HEIGHT = HEX_GRID_FACE_HEIGHT;
-/** 台面中心比整图中心高出的距离；贴图节点要反向下沉，台面才落在格心上。 */
+
 export const BIGMAP_BASE_CONTENT_LIFT = HEX_GRID_CONTENT_LIFT;
-/**
- *基地场景的最小画布：设计稿地皮按 130×119 原生尺寸 1:1 展示。
- *1280 覆盖 720×1610 的 1282 高浏览区，相机的 `minZoom` 不会被强行压到 0.89。
- */
+
 const BIGMAP_BASE_MAP_SIZE = 1280;
 
 export interface IBigMapPlotPosition {
@@ -37,13 +27,6 @@ export interface IBigMapBaseLayout {
     readonly mapSize: number;
 }
 
-/**
- *基地格心：直接复用领地/对局的 123×90 台面口径。
- *
- *2026-11-19 蓝湖「大地图(1)」把基地从旧的 235 大格改回原生切片；
- *2026-12-07 基地改扁平地皮后，格面仍是 123×90：列距 92.25、行距 90、相邻列差 45。
- * 贴图节点另下沉 {@link BIGMAP_BASE_CONTENT_LIFT}，建筑/拾取/描边全部用台面格心。
- */
 export function buildBigMapBaseLayout(
     cells: readonly IBigMapPlotPosition[],
 ): IBigMapBaseLayout {
@@ -58,7 +41,7 @@ export function buildBigMapBaseLayout(
     const paintOrder = Array.from(points.entries()).sort(([, first], [, second]) => (
         second.y - first.y || first.x - second.x
     )).map(([hexId]) => hexId);
-    //原图四周是装饰区；5×5 设计稿按 126 原图 1:1，大网格按 45% 竖屏留白继续放大画布。
+
     const mapSize = Math.max(BIGMAP_BASE_MAP_SIZE, source.width / 0.54, source.height / 0.45);
     return {
         points, tileWidth: BIGMAP_BASE_FACE_WIDTH, tileHeight: BIGMAP_BASE_FACE_HEIGHT,
@@ -93,15 +76,6 @@ export function zoomBigMapBaseCamera(
     });
 }
 
-/**
- *最近格吸附：给摆放用，不需要像素级精度。
- *
- *`pickBigMapBasePlot` 是精确命中六边形，六边形之间天然有空隙 —— 点偏一点就返回 -1，
- *玩家「明明点了那个格子」却什么都没发生（2026-11-11 反馈：找不到放置位置）。
- *摆放是「选落点」，吸到最近格更符合直觉。
- *
- *`tolerance` 之外返回 -1（点在整张基地图外，不该当作"放在这里"）。
- */
 export function bigMapNearestPlot(layout: IBigMapBaseLayout, x: number, y: number, tolerance: number): number {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !(tolerance > 0)) return -1;
     let best = -1;

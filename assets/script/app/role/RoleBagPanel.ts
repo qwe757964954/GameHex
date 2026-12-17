@@ -1,17 +1,10 @@
 import {
-    _decorator, Button, Component, Label, Node, type SpriteFrame, UITransform, Widget,
+    _decorator, Component, Label, Node, type SpriteFrame, Widget,
 } from 'cc';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { RoleEvent, RoleIntent } from './RoleEvents';
-import {
-    EQUIP_DECOMPOSE_MAX,
-    autoSelectDecompose,
-    decomposeFitsFilter,
-    toggleDecomposeSelection,
-    type IEquipDecomposeFilter,
-} from './EquipDecomposeTable';
 import { RoleBagKind, type IRoleDecomposeResult, type IRoleGemEntry, type IRoleBagEntry, type RoleBagTabId } from './RoleTypes';
 import { ItemInfoPage } from '../itemdetail/ItemInfoPage';
 import { roleRepository } from './RoleRepository';
@@ -23,18 +16,11 @@ import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
-/** 分解筛选的默认值（老端进入分解页时的初始档位：3 阶及以下 / 史诗及以下）。 */
-const DECOMPOSE_DEFAULT_RANK = 3;
-const DECOMPOSE_DEFAULT_QUALITY = 4;
-const DECOMPOSE_MAX_RANK = 6;
-const DECOMPOSE_MAX_QUALITY = 7;
-
 /**
  * 背包列表面板（挂 Role.prefab 内的 `BagPanel` 节点，全屏覆盖在角色主界面上）。
  *
  * 三个页签共用本面板：{@link show} 传 tab id，按 tab 取数、预加载图、重铺列表。
- * 装备页签额外提供**分解模式**（{@link enterDecompose}）：只铺背包中未穿戴的装备，
- * 点格勾选、底部操作条汇总返还、`分解`一次把整组 id 交给 Controller。
+ * 装备分解走独立弹窗 `EquipDecomposePopup`，本面板只负责回包后的列表刷新与提示。
  *
  * ## 列表：工程 `VirtualScrollView`（网格模式）
  *
@@ -65,11 +51,7 @@ export class RoleBagPanel extends Component {
     /** 当前顶部多占的高度（0 = 设计稿布局）。 */
     private topExtra = 0;
 
-    /** 缓存：Grid（Viewport）的 Widget —— 分解模式下收底，给操作条让位。 */
-    private viewportWidget: Widget = null!;
-    private viewportBottomBase = 0;
-
-    /** 缓存：EmptyTip 上的 Label（空态文案随页签 / 模式变化）。 */
+    /** 缓存：EmptyTip 上的 Label（空态文案随页签变化）。 */
     private emptyTipLabel: Label = null!;
 
     /** 当前展示条目（已排序）。 */
@@ -83,34 +65,8 @@ export class RoleBagPanel extends Component {
     /** {@link ensureInit} 是否跑过（幂等标记）。 */
     private inited = false;
 
-    /** 当前页签（分解模式只在 2 = 装备页签可用）。 */
+    /** 当前页签。 */
     private tab: RoleBagTabId = 1;
-
-    // ============================================================
-    // 分解模式
-    // ============================================================
-
-    private decomposing = false;
-    private decomposeBusy = false;
-    private decomposeRank = DECOMPOSE_DEFAULT_RANK;
-    private decomposeQuality = DECOMPOSE_DEFAULT_QUALITY;
-    /** 已勾选装备 uniqueId（全量；渲染时按当前筛选后的 entries 现取）。 */
-    private readonly selectedIds = new Set<string>();
-
-    @property({ type: Widget, tooltip: '分解操作条的底部定位' })
-    private bar: Widget = null!;
-
-    @property({ type: Label, tooltip: '分解操作条的收益汇总' })
-    private barSummary: Label = null!;
-
-    @property({ type: Button, tooltip: '关闭背包内的分解模式' })
-    private barCancel: Button = null!;
-
-    @property({ type: Button, tooltip: '确认分解已选装备' })
-    private barDecompose: Button = null!;
-
-    @property({ type: Label, tooltip: '分解按钮的数量文案' })
-    private barDecomposeLabel: Label = null!;
 
     // ============================================================
     // 生命周期
@@ -118,8 +74,6 @@ export class RoleBagPanel extends Component {
 
     protected onLoad(): void {
         this.ensureInit();
-        this.barCancel.node.on(Button.EventType.CLICK, this.onDecomposeCancel, this);
-        this.barDecompose.node.on(Button.EventType.CLICK, this.onDecomposeConfirm, this);
     }
 
     /**
@@ -137,8 +91,6 @@ export class RoleBagPanel extends Component {
         this.list = this.grid.getComponent(VirtualScrollView);
         this.panelWidget = this.node.getComponent(Widget);
         this.panelTopBase = this.panelWidget.top;
-        this.viewportWidget = this.grid.getComponent(Widget);
-        this.viewportBottomBase = this.viewportWidget.bottom;
         this.emptyTipLabel = this.emptyTip.getComponent(Label);
 
         // 两个回调只接一次（技能 §20.7：放 onOpen 会随每次打开重复叠加）。
@@ -150,24 +102,9 @@ export class RoleBagPanel extends Component {
     // 对外
     // ============================================================
 
-    /** 是否处于装备分解模式。 */
-    get isDecomposing(): boolean {
-        return this.decomposing;
-    }
-
-    /** 当前分解筛选（RolePage 用来刷新顶部按钮文案）。 */
-    get decomposeRankFilter(): number {
-        return this.decomposeRank;
-    }
-
-    get decomposeQualityFilter(): number {
-        return this.decomposeQuality;
-    }
-
     /** 切换页签并铺列表（列表区**常驻**在角色页下半屏，不是弹层）。 */
     async show(tab: RoleBagTabId, gemEquipId = 0): Promise<void> {
         this.ensureInit(); // 宿主可能还没激活过 ⇒ onLoad 没跑，这里兜住
-        if (this.decomposing) this.exitDecompose(false);
         this.tab = tab;
 
         const entries = roleRepository.bagEntries(tab);
@@ -199,79 +136,14 @@ export class RoleBagPanel extends Component {
         this.list.refreshViewportSize();
     }
 
-    /**
-     * 进入装备分解模式：只铺可分解（未穿戴）的背包装备，默认 3 阶 / 史诗及以下并自动勾选。
-     *
-     * 没有「正在分解」遮罩：请求期间只把底部按钮置灰，回包后直接退出模式 / 弹奖励。
-     */
-    async enterDecompose(): Promise<void> {
-        if (this.tab !== 2 || this.decomposing) return;
-        this.ensureInit();
-
-        this.decomposing = true;
-        this.decomposeBusy = false;
-        this.decomposeRank = DECOMPOSE_DEFAULT_RANK;
-        this.decomposeQuality = DECOMPOSE_DEFAULT_QUALITY;
-        this.selectedIds.clear();
-        this.bar.node.active = true;
-        this.setViewportBottom(this.bar.bottom + this.bar.getComponent(UITransform).height);
-        EventMgr.instance.emit(RoleEvent.DecomposeModeChanged);
-        await this.applyDecomposeFilter();
-    }
-
-    /** 退出分解模式；`restore = true` 时同时把列表恢复成完整装备背包。 */
-    exitDecompose(restore = true): void {
-        if (!this.decomposing) return;
-        this.decomposing = false;
-        this.decomposeBusy = false;
-        this.selectedIds.clear();
-        this.bar.node.active = false;
-        this.setViewportBottom(this.viewportBottomBase);
-        EventMgr.instance.emit(RoleEvent.DecomposeModeChanged);
-        if (restore) void this.show(this.tab);
-    }
-
-    /** 顶部「阶数」筛选：按 1..6 循环，切档后老端口径清空重选。 */
-    async cycleDecomposeRank(): Promise<void> {
-        if (!this.decomposing) return;
-        this.decomposeRank = this.decomposeRank >= DECOMPOSE_MAX_RANK ? 1 : this.decomposeRank + 1;
-        EventMgr.instance.emit(RoleEvent.DecomposeModeChanged);
-        await this.applyDecomposeFilter();
-    }
-
-    /** 顶部「品质」筛选：按 1..7 循环。 */
-    async cycleDecomposeQuality(): Promise<void> {
-        if (!this.decomposing) return;
-        this.decomposeQuality = this.decomposeQuality >= DECOMPOSE_MAX_QUALITY ? 1 : this.decomposeQuality + 1;
-        EventMgr.instance.emit(RoleEvent.DecomposeModeChanged);
-        await this.applyDecomposeFilter();
-    }
-
-    /** 顶部「全选」：把当前筛选命中的前 99 件全部勾上。 */
-    selectAllDecompose(): void {
-        if (!this.decomposing) return;
-        const filter = this.currentFilter();
-        this.selectedIds.clear();
-        for (const id of autoSelectDecompose(this.candidateFacts(), filter)) this.selectedIds.add(id);
-        this.list.refreshList(this.entries.length);
-        this.updateBar();
-    }
-
-    /** Controller 回包：成功退出模式并恢复列表，失败保留选择让玩家重试。 */
+    /** 装备分解弹窗回包：刷新背包列表并提示失败 / 无奖励。 */
     async finishDecompose(result: IRoleDecomposeResult): Promise<void> {
-        this.decomposeBusy = false;
         if (!this.isValid) return;
         if (result.status !== NetRequestStatus.Ok) {
             FW.showTip(ROLE_TEXTS.decomposeFailed);
-            if (this.decomposing) this.updateBar();
             return;
         }
-        const requested = this.selectedIds.size;
-        const removed = result.removedIds.length;
-        if (requested > removed) FW.showTip(ROLE_TEXTS.decomposePartial(requested - removed));
-        else if (result.rewards.length === 0) FW.showTip(ROLE_TEXTS.decomposeDone);
-
-        this.exitDecompose(false);
+        if (result.rewards.length === 0) FW.showTip(ROLE_TEXTS.decomposeDone);
         await this.show(this.tab);
         EventMgr.instance.emit(RoleEvent.EquipChanged);
     }
@@ -284,7 +156,6 @@ export class RoleBagPanel extends Component {
      */
     hide(): void {
         this.ensureInit();
-        this.exitDecompose(false);
         this.revision += 1;
         this.entries = [];
         this.iconFrames = [];
@@ -292,70 +163,10 @@ export class RoleBagPanel extends Component {
     }
 
     // ============================================================
-    // 内部：分解
-    // ============================================================
-
-    private currentFilter(): IEquipDecomposeFilter {
-        return { rank: this.decomposeRank, quality: this.decomposeQuality };
-    }
-
-    /** 可分解事实（与仓库 `decomposeCandidates()` 同序）。 */
-    private candidateFacts(): Array<{
-        uniqueId: string; rank: number; quality: number; decompose: number; equipped: boolean;
-    }> {
-        return roleRepository.decomposeCandidates().map(entry => ({
-            uniqueId: entry.uniqueId ?? '',
-            rank: entry.rank,
-            quality: entry.quality,
-            decompose: entry.decompose ?? 0,
-            equipped: entry.equipped,
-        }));
-    }
-
-    /** 切筛选 / 进入模式：重新取候选、过滤、自动勾选命中的前 99 件。 */
-    private async applyDecomposeFilter(): Promise<void> {
-        const filter = this.currentFilter();
-        const all = roleRepository.decomposeCandidates();
-        const filtered = all.filter(entry => decomposeFitsFilter(entry.rank, entry.quality, filter));
-
-        this.selectedIds.clear();
-        for (const id of autoSelectDecompose(this.candidateFacts(), filter)) this.selectedIds.add(id);
-
-        await this.present(filtered, ROLE_TEXTS.decomposeEmpty);
-        if (this.decomposing) this.updateBar();
-    }
-
-    private onDecomposeCancel(): void {
-        this.exitDecompose();
-    }
-
-    /** 请求发送：只把按钮置灰，不弹「正在分解」等待态。 */
-    private onDecomposeConfirm(): void {
-        if (this.decomposeBusy || this.selectedIds.size === 0) return;
-        this.decomposeBusy = true;
-        this.updateBar();
-        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Decompose, ids: Array.from(this.selectedIds) });
-    }
-
-    /** 底部操作条：已选件数 / 预计返还 / 分解按钮文案。 */
-    private updateBar(): void {
-        const summary = roleRepository.decomposeSummary(Array.from(this.selectedIds));
-        this.barSummary.string = ROLE_TEXTS.decomposeSelected(summary.count, EQUIP_DECOMPOSE_MAX, summary.gain);
-        this.barDecomposeLabel.string = ROLE_TEXTS.decomposeConfirm(summary.count);
-        this.barDecompose.interactable = summary.count > 0 && !this.decomposeBusy;
-    }
-
-    private setViewportBottom(bottom: number): void {
-        this.viewportWidget.bottom = bottom;
-        this.viewportWidget.updateAlignment();
-        this.list.refreshViewportSize();
-    }
-
-    // ============================================================
     // 内部：铺列表
     // ============================================================
 
-    /** 预加载图 + 铺列表（`show` 与分解筛选共用）。 */
+    /** 预加载图 + 铺列表。 */
     private async present(entries: IRoleBagEntry[], emptyText: string): Promise<boolean> {
         const rev = (this.revision += 1);
         this.entries = entries;
@@ -392,17 +203,16 @@ export class RoleBagPanel extends Component {
         }
 
         const gem = entry.kind === RoleBagKind.Gem ? entry as IRoleGemEntry : null;
-        const checked = this.decomposing && !!entry.uniqueId && this.selectedIds.has(entry.uniqueId);
         item.render(
             this.qualityFrames.get(entry.quality) ?? null,
             this.iconFrames[index] ?? null,
             {
-                selected: checked,
+                selected: false,
                 equipped: entry.equipped,
                 upMark: entry.upMark,
                 redDot: false,
                 masked: gem?.masked ?? false,
-                checked,
+                checked: false,
             },
             bagCountText(entry),
             bagRankText(entry),
@@ -411,26 +221,11 @@ export class RoleBagPanel extends Component {
 
     /**
      * 点一格：
-     * · 分解模式 → 勾选 / 取消（已穿戴的不会进候选列表）；
-     * · 道具 → 通用物品详情。装备与宝石走角色操作。
+     * · 道具 → 通用物品详情；装备与宝石走角色操作。
      */
     private onItemClick(index: number): void {
         const entry = this.entries[index];
         if (!entry) return;
-        if (this.decomposing) {
-            const id = entry.uniqueId ?? '';
-            if (!id || entry.equipped) return;
-            const result = toggleDecomposeSelection(Array.from(this.selectedIds), id, EQUIP_DECOMPOSE_MAX);
-            if (result.rejected === 'limit') {
-                FW.showTip(ROLE_TEXTS.decomposeLimit);
-                return;
-            }
-            this.selectedIds.clear();
-            for (const selected of result.selected) this.selectedIds.add(selected);
-            this.list.refreshList(this.entries.length);
-            this.updateBar();
-            return;
-        }
         if (entry.kind === RoleBagKind.Gem) {
             EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Gem, id: (entry as IRoleGemEntry).gemId });
             return;

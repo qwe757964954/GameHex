@@ -45,8 +45,8 @@
     },
     "_lscale": {
       "__type__": "cc.Vec3",
-      "x": 0.1703601108,
-      "y": 0.1703601108,
+      "x": 0.3404059040590406,
+      "y": 0.3404059040590406,
       "z": 1
     },
     "_mobility": 0,
@@ -73,8 +73,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 1665,
-      "height": 1623
+      "width": 833,
+      "height": 812
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",

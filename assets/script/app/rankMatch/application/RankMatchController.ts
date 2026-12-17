@@ -19,6 +19,7 @@ import {
     rankMatchFormatDateTime,
     rankMatchFormatPower,
     rankMatchGradeName,
+    rankMatchGradeNameForPoint,
     rankMatchGradeProgress,
     rankMatchSeasonCountdown,
     rankMatchSeasonTasks,
@@ -51,6 +52,7 @@ import type {
 import type { RankMatchReader } from './RankMatchRepository';
 
 const PAGE_SIZE = 5;
+const DEFAULT_LEADERBOARD_SHOW_NUM = 100;
 const RANK_GRADE_TABLE = 'rankGrade';
 const RANK_SEASON_REWARD_TABLE = 'rankSeasonReward';
 const RANK_DAILY_REWARD_TABLE = 'rankDailyReward';
@@ -95,9 +97,13 @@ export class RankMatchController {
     private page = 1;
     private busy = false;
     private loadingInfo = false;
+    private reloadInfoAfterLoading = false;
+    private pendingInvalidateReload = false;
+    private pendingLeaderboardReload = false;
     private disposed = false;
     private info: CmdRankMatchData | null = null;
     private leaderboardRows: readonly CmdRankMatchRankItem[] = [];
+    private leaderboardAll: readonly CmdRankMatchRankItem[] | null = null;
     private myRank: CmdRankMatchRankItem | null = null;
     private reportRows: readonly CmdRankMatchReport[] = [];
     private seasonInfo: CmdRankMatchSeasonInfo | null = null;
@@ -237,6 +243,7 @@ export class RankMatchController {
             if (!this.info && !this.loadingInfo) {
                 void this.loadInfo();
             }
+            this.leaderboardAll = null;
             void this.loadSection();
             return;
         }
@@ -303,6 +310,7 @@ export class RankMatchController {
     }
 
     private reloadAfterChallenge(notice: string): void {
+        this.pendingInvalidateReload = false;
         if (!this.loadingInfo) void this.loadInfo();
         void this.loadSection(notice);
     }
@@ -324,19 +332,26 @@ export class RankMatchController {
         if (!this.model.invalidate(message.batchVersion)) {
             return;
         }
-        if (this.section === RankMatchSection.Opponents && !this.busy) {
-            void this.loadSection();
+        this.clearTransientData();
+        if (this.loadingInfo) this.reloadInfoAfterLoading = true;
+        else void this.loadInfo();
+        this.pendingInvalidateReload = true;
+        if (this.busy) {
+            this.render();
             return;
         }
-        this.render();
+        this.flushInvalidateReload();
     }
 
     private onGradeUpPush(push: unknown): void {
         if (!push || typeof push !== 'object') {
             return;
         }
-        this.info = rankMatchApplyGradeUp(this.info, push as CmdRankMatchGradeUpBroMsg);
-        this.render();
+        const message = push as CmdRankMatchGradeUpBroMsg;
+        this.info = rankMatchApplyGradeUp(this.info, message);
+        const notice = message.isGroupUp ? RANK_MATCH_TEXT.groupUp
+            : message.oldGradeId !== message.newGradeId ? RANK_MATCH_TEXT.gradeUp : '';
+        this.afterInfoPush(notice);
     }
 
     private onFormalUnlockPush(push: unknown): void {
@@ -344,7 +359,38 @@ export class RankMatchController {
             return;
         }
         this.info = rankMatchApplyFormalUnlock(this.info, push as CmdRankMatchFormalUnlockBroMsg);
-        this.render();
+        this.afterInfoPush(RANK_MATCH_TEXT.formalUnlocked);
+    }
+
+    private afterInfoPush(notice: string): void {
+        this.leaderboardAll = null;
+        this.myRank = null;
+        if (this.section === RankMatchSection.Leaderboard) {
+            if (this.busy) {
+                this.pendingLeaderboardReload = true;
+                return;
+            }
+            void this.loadSection(notice);
+            return;
+        }
+        this.render(notice);
+    }
+
+    private clearTransientData(): void {
+        this.leaderboardAll = null;
+        this.leaderboardRows = [];
+        this.myRank = null;
+        this.seasonInfo = null;
+    }
+
+    private flushInvalidateReload(notice = ''): void {
+        if (!this.pendingInvalidateReload) {
+            return;
+        }
+        this.pendingInvalidateReload = false;
+        this.pendingLeaderboardReload = false;
+        this.clearTransientData();
+        void this.loadSection(notice);
     }
 
     private async loadInfo(): Promise<void> {
@@ -354,6 +400,12 @@ export class RankMatchController {
             return;
         }
         this.loadingInfo = false;
+        const reloadAgain = this.reloadInfoAfterLoading;
+        this.reloadInfoAfterLoading = false;
+        if (reloadAgain) {
+            void this.loadInfo();
+            return;
+        }
         if (result.status !== ScopedRequestStatus.Ok) {
             return;
         }
@@ -370,6 +422,18 @@ export class RankMatchController {
             return;
         }
         this.busy = false;
+        if (this.pendingInvalidateReload) {
+            this.flushInvalidateReload(notice);
+            return;
+        }
+        if (this.pendingLeaderboardReload) {
+            this.pendingLeaderboardReload = false;
+            this.leaderboardAll = null;
+            this.leaderboardRows = [];
+            this.myRank = null;
+            void this.loadSection(notice);
+            return;
+        }
         this.render(notice || status);
     }
 
@@ -386,6 +450,10 @@ export class RankMatchController {
             return;
         }
         this.busy = false;
+        if (this.pendingInvalidateReload) {
+            this.flushInvalidateReload();
+            return;
+        }
         if (result.status !== ScopedRequestStatus.Ok || !this.model.acceptBatch(revision, result.response)) {
             this.render(RANK_MATCH_TEXT.unavailable);
             return;
@@ -398,15 +466,25 @@ export class RankMatchController {
             case RankMatchSection.Opponents:
                 return this.readOpponents();
             case RankMatchSection.Leaderboard: {
-                const result = await this.repository.getLeaderboard(this.page, PAGE_SIZE);
-                if (this.disposed || result.status !== ScopedRequestStatus.Ok) {
-                    this.leaderboardRows = [];
-                    return RANK_MATCH_TEXT.unavailable;
+                let all = this.leaderboardAll;
+                if (all === null) {
+                    const configured = this.globalConfig?.rankShowCount ?? 0;
+                    const showNum = configured > 0 ? configured : DEFAULT_LEADERBOARD_SHOW_NUM;
+                    const result = await this.repository.getLeaderboard(showNum);
+                    if (this.disposed || result.status !== ScopedRequestStatus.Ok) {
+                        this.leaderboardAll = null;
+                        this.leaderboardRows = [];
+                        this.myRank = null;
+                        this.hasNext = false;
+                        return RANK_MATCH_TEXT.unavailable;
+                    }
+                    all = result.response.rankList;
+                    this.leaderboardAll = all;
+                    this.myRank = result.response.myRank;
                 }
-                const rows = result.response.rankList ?? [];
-                this.leaderboardRows = rows;
-                this.myRank = result.response.myRank ?? null;
-                this.hasNext = rows.length === PAGE_SIZE;
+                const start = (this.page - 1) * PAGE_SIZE;
+                this.leaderboardRows = all.slice(start, start + PAGE_SIZE);
+                this.hasNext = start + PAGE_SIZE < all.length;
                 return '';
             }
             case RankMatchSection.AttackReports:
@@ -591,7 +669,9 @@ export class RankMatchController {
         const myRankState: IRankMatchMyRankState | null = myRankSource
             ? {
                 rankText: String(myRankSource.rank),
-                nameText: rankMatchGradeName(this.grades, myRankSource.gradeId),
+                nameText: myRankSource.gradeId > 0
+                    ? rankMatchGradeName(this.grades, myRankSource.gradeId)
+                    : (rankMatchGradeNameForPoint(this.grades, myRankSource.point) || gradeProgress.currentName),
                 pointText: `${myRankSource.point} 分`,
                 avatarArt: this.resolveAvatarArt(myRankSource.avatar, 5),
             }

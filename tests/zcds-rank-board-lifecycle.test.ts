@@ -88,6 +88,7 @@ function fixture() {
     return { board, pending, frames, writes, owners,
         holdHeads() { holdHeads = true; }, finishHeadTable,
         close() { board.onClose?.(); board.resourceScope.dispose(); },
+        ready() { board.onViewReady?.(); },
         reopen() { board.resourceScope = new ResourceScope('rank-reopen'); },
         async finishLoads() {
             for (let round = 0; round < 5; round++) { pending.splice(0).forEach(request => request.finish()); await flush(); }
@@ -133,6 +134,7 @@ test('排行榜正常打开使用作用域资源，关闭释放所有帧', async
     const opening = h.board.onOpen({ seats: [{ headKey: 'hero' }] });
     await h.finishLoads();
     await opening;
+    h.ready();
     assert.ok(h.writes.includes('rows:1'));
     assert.ok(h.owners.length >= 10, '展示切图通过 AssetService 加载');
     h.close();
@@ -164,6 +166,7 @@ test('排行榜资源失败使用空帧继续打开，关闭仍完整释放', as
     failed.reject();
     await h.finishLoads();
     await opening;
+    h.ready();
     assert.ok(h.writes.includes('rows:0'));
     h.close();
     assert.ok(h.frames.every(frame => frame.refs === 0));

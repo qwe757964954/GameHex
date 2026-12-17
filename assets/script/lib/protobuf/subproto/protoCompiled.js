@@ -130807,6 +130807,11 @@ $root.com = (function() {
                  * @property {number} CmdNewTreasureInfoBroMsg=779511813 CmdNewTreasureInfoBroMsg value
                  * @property {number} CmdPvpHeroInfoBroMsg=1032394394 CmdPvpHeroInfoBroMsg value
                  * @property {number} CmdBattleResultBroMsg=921618703 CmdBattleResultBroMsg value
+                 * @property {number} CmdTowerDefenceActiveBroMsg=1868658327 CmdTowerDefenceActiveBroMsg value
+                 * @property {number} CmdRankMatchGradeUpBroMsg=1494861419 CmdRankMatchGradeUpBroMsg value
+                 * @property {number} CmdRankMatchFormalUnlockBroMsg=1775588916 CmdRankMatchFormalUnlockBroMsg value
+                 * @property {number} CmdRankMatchRefreshBroMsg=1278161118 CmdRankMatchRefreshBroMsg value
+                 * @property {number} CmdRankMatchInvalidateBroMsg=1567392028 CmdRankMatchInvalidateBroMsg value
                  * @property {number} CmdCelebrationUpdateDataBroMsg=1157544859 CmdCelebrationUpdateDataBroMsg value
                  * @property {number} CmdCelebrationBuyShopGoodsBroMsg=1919419092 CmdCelebrationBuyShopGoodsBroMsg value
                  * @property {number} CmdRechargeDailyUpdateBroMsg=161909789 CmdRechargeDailyUpdateBroMsg value
@@ -131166,6 +131171,11 @@ $root.com = (function() {
                     values[valuesById[779511813] = "CmdNewTreasureInfoBroMsg"] = 779511813;
                     values[valuesById[1032394394] = "CmdPvpHeroInfoBroMsg"] = 1032394394;
                     values[valuesById[921618703] = "CmdBattleResultBroMsg"] = 921618703;
+                    values[valuesById[1868658327] = "CmdTowerDefenceActiveBroMsg"] = 1868658327;
+                    values[valuesById[1494861419] = "CmdRankMatchGradeUpBroMsg"] = 1494861419;
+                    values[valuesById[1775588916] = "CmdRankMatchFormalUnlockBroMsg"] = 1775588916;
+                    values[valuesById[1278161118] = "CmdRankMatchRefreshBroMsg"] = 1278161118;
+                    values[valuesById[1567392028] = "CmdRankMatchInvalidateBroMsg"] = 1567392028;
                     values[valuesById[1157544859] = "CmdCelebrationUpdateDataBroMsg"] = 1157544859;
                     values[valuesById[1919419092] = "CmdCelebrationBuyShopGoodsBroMsg"] = 1919419092;
                     values[valuesById[161909789] = "CmdRechargeDailyUpdateBroMsg"] = 161909789;

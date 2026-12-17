@@ -28,6 +28,8 @@ export interface IMainTabControllerOptions<T> {
 export class MainTabController<T> extends ControllerBase {
     private readonly model = new MainTabModel();
     private pageScope: ResourceScope | null = null;
+    /** 领地页在主城流程内保活时的资源作用域，切回领地直接复用，退出主城统一释放。 */
+    private territoryScope: ResourceScope | null = null;
     private pendingScope: ResourceScope | null = null;
     private loading: Promise<void> | null = null;
 
@@ -57,6 +59,9 @@ export class MainTabController<T> extends ControllerBase {
         if (this.model.isTabLocked(event.tab)) return;
         const target = mainTabTarget(event.tab, this.model.unlockedTabs);
         if (!target || target.kind === MainTabTarget.Locked) return;
+        if (target.kind === MainTabTarget.Overlay && this.options.world.isWorldOpen()) return;
+        // 已停留在当前页签（且未盖世界覆盖层）：无实际切页，不上报点击也不重入切页流程。
+        if (target.kind === MainTabTarget.Page && !this.snapshot.worldVisible && event.tab === this.snapshot.currentTab) return;
         if (event.source !== 'route') this.options.telemetry.reportClick(event.tab);
         void this.switchTab(event.tab);
     }
@@ -85,6 +90,17 @@ export class MainTabController<T> extends ControllerBase {
                 this.options.warmup.settled();
                 return Promise.resolve();
             }
+            // 领地页已在主城内保活：零加载同步切回，释放当前次级页作用域即可。
+            if (tab === MainTab.Territory && this.territoryScope && !this.territoryScope.disposed) {
+                this.emitOutput({ kind: MainTabOutput.ResumePage, tab });
+                const previous = this.pageScope;
+                this.pageScope = null;
+                previous?.dispose();
+                this.model.commit(tab);
+                this.emitOutput({ kind: MainTabOutput.RenderNav, tab });
+                this.finish(revision);
+                return Promise.resolve();
+            }
             if (tab === MainTab.Hero) this.options.hero.prefetchHero();
             const scope = new ResourceScope(`main-tab:${tab}`);
             this.pendingScope = scope;
@@ -106,9 +122,18 @@ export class MainTabController<T> extends ControllerBase {
             if (!this.current(revision) || scope.disposed) return;
             this.emitOutput({ kind: MainTabOutput.ShowPage, tab, page });
             const previous = this.pageScope;
-            this.pageScope = scope;
-            adopted = true;
-            previous?.dispose();
+            if (tab === MainTab.Territory) {
+                const previousTerritory = this.territoryScope;
+                this.territoryScope = scope;
+                this.pageScope = null;
+                adopted = true;
+                previous?.dispose();
+                previousTerritory?.dispose();
+            } else {
+                this.pageScope = scope;
+                adopted = true;
+                previous?.dispose();
+            }
             this.model.commit(tab);
             this.emitOutput({ kind: MainTabOutput.RenderNav, tab });
         } catch (error) {
@@ -153,8 +178,10 @@ export class MainTabController<T> extends ControllerBase {
         super.dispose();
         this.pendingScope?.dispose();
         this.pageScope?.dispose();
+        this.territoryScope?.dispose();
         this.pendingScope = null;
         this.pageScope = null;
+        this.territoryScope = null;
         this.loading = null;
         this.options.world.closeWorld();
     }

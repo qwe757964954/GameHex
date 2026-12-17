@@ -61,6 +61,41 @@ export interface ITerritoryMapZoomOffset {
 }
 
 /**
+ * 领地地图相机快照（章节 + 倍率 + 滚动偏移）。
+ *
+ * 2026-12-16 用户：「点击任意【关卡】【据点】【巡逻野怪】进入战斗，从战斗场景返回领地时，
+ * 要保留进入战斗前的相机位置，不要直接返回初始的相机位置」。
+ *
+ * 战斗往返会销毁并重建主界面（页面、视图、ScrollView 全部重建），所以这份快照必须随
+ * 战斗入口参数带进对局、再由回城参数带回主界面（不落 localStorage、不建模块级暂存）。
+ */
+export interface ITerritoryMapCamera {
+    readonly chapterId: number;
+    readonly zoom: number;
+    readonly offsetX: number;
+    readonly offsetY: number;
+}
+
+/** 把相机快照的偏移夹进当前内容层 / 视口的可滚区间，脏值按 0 处理。 */
+export function territoryMapCameraOffset(
+    camera: Pick<ITerritoryMapCamera, 'zoom' | 'offsetX' | 'offsetY'>,
+    content: ITerritoryMapZoomSize,
+    viewport: ITerritoryMapZoomSize,
+): ITerritoryMapZoomOffset {
+    const zoom = territoryMapClampZoom(camera.zoom);
+    const contentWidth = Math.max(0, Number.isFinite(content.width) ? content.width : 0) * zoom;
+    const contentHeight = Math.max(0, Number.isFinite(content.height) ? content.height : 0) * zoom;
+    const viewWidth = Math.max(0, Number.isFinite(viewport.width) ? viewport.width : 0);
+    const viewHeight = Math.max(0, Number.isFinite(viewport.height) ? viewport.height : 0);
+    const x = Number.isFinite(camera.offsetX) ? camera.offsetX : 0;
+    const y = Number.isFinite(camera.offsetY) ? camera.offsetY : 0;
+    return {
+        x: Math.min(Math.max(0, contentWidth - viewWidth), Math.max(0, x)),
+        y: Math.min(Math.max(0, contentHeight - viewHeight), Math.max(0, y)),
+    };
+}
+
+/**
  * 锚点钉住：算出"缩放之后应该是多少滚动偏移"。
  *
  * 坐标系约定（`MapLayer` 是 `cc.ScrollView` 的 content，锚点居中）：
@@ -78,7 +113,7 @@ export interface ITerritoryMapZoomOffset {
  * 代进来，解出的 `offset` 与那条公式逐项相同（`lift` 是"停在中心偏上 100px"，
  * y 向上为正 ⇒ 锚点 y 取正数）。
  *
- * @param anchor 视口局部坐标，**原点在视口中心、y 向上**（与 `convertToNodeSpaceAR` 同向）。
+ * @param input 缩放输入（`anchor` 为视口局部坐标，**原点在视口中心、y 向上**，与 `convertToNodeSpaceAR` 同向）。
  */
 export function territoryMapZoomPinnedOffset(input: Readonly<{
     content: ITerritoryMapZoomSize;

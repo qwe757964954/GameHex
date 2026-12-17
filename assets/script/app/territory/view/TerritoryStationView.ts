@@ -1,4 +1,5 @@
 import { EventMgr } from '../../../framework/event/EventMgr';
+import type { ITerritoryCloudIcon } from '../model/TerritoryCloudFogField';
 import { _decorator, Animation, Button, Color, Component, instantiate, Label, Node, Sprite, UIOpacity, UITransform, type Prefab, type SpriteFrame, type Vec3 } from 'cc';
 import {
     MAP_MARKER_BADGE_BOLD, MAP_MARKER_BADGE_FONT_SIZE, MAP_MARKER_BADGE_GAP_PX, MAP_MARKER_BADGE_HEIGHT,
@@ -13,12 +14,19 @@ import {
 } from '../../../core/hex/ShakePresentation';
 import type { TerritorySite } from '../model/TerritoryMapConfig';
 import {
-    TERRITORY_PVP_BUBBLE_WIDTH, TERRITORY_PVP_BUBBLE_HEIGHT, TERRITORY_PVP_BUBBLE_SCALE,
-    TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE, territoryPvpBubblePortraitPosition,
-    TERRITORY_PVP_CLEAR_BUBBLE_WIDTH, TERRITORY_PVP_CLEAR_BUBBLE_HEIGHT,
-    TERRITORY_PVP_CLEAR_BUBBLE_ICON_SIZE, TERRITORY_PVP_CLEAR_BUBBLE_ICON_Y,
-    TERRITORY_DECORATION_BUBBLE_SECONDS, territoryDecorationBubbleText, territoryDecorationBubbleWidth,
-    TERRITORY_DECORATION_BUBBLE_BODY_CENTER_LIFT_Y, TERRITORY_DECORATION_BUBBLE_TEXT_Y,
+    TERRITORY_PVP_BUBBLE_WIDTH,
+    TERRITORY_PVP_BUBBLE_HEIGHT,
+    TERRITORY_PVP_BUBBLE_SCALE,
+    TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE,
+    territoryPvpBubblePortraitPosition,
+    TERRITORY_PVP_CLEAR_BUBBLE_WIDTH,
+    TERRITORY_PVP_CLEAR_BUBBLE_HEIGHT,
+    TERRITORY_PVP_CLEAR_BUBBLE_ICON_SIZE,
+    TERRITORY_PVP_CLEAR_BUBBLE_ICON_Y,
+    TERRITORY_DECORATION_BUBBLE_SECONDS,
+    territoryDecorationBubbleText,
+    territoryDecorationBubbleWidth,
+    TERRITORY_DECORATION_BUBBLE_TEXT_Y,
 } from '../model/TerritoryLevelBubble';
 // 说明气泡的字号 / 行高与巡逻野怪头顶那只**同源**（领地里「米白底对话」只有一种字）。
 import {
@@ -34,6 +42,12 @@ import { territorySeriesBottomLift } from '../model/TerritorySeriesBuilding';
 import { territoryMonsterBoxAuraMapPose } from '../model/TerritoryMonsterBoxAura';
 // 装饰建筑「点一下晃两下」的横向偏移（纯函数，见 §102）；与生成抖动是两条不同通道。
 import { TERRITORY_TAP_SHAKE_SECONDS, territoryTapShakeOffsetX } from '../model/TerritoryTapShake';
+import {
+    TERRITORY_MOWER_IDLE_PERIOD_SECONDS,
+    territoryMowerIdlePlayElapsed,
+    territoryMowerRumbleStretch,
+    territoryMowerSmokeFrameIndex,
+} from '../model/TerritoryMowerIdle';
 import { TERRITORY_CHEST_BUBBLE_SHAKE_PX } from '../model/TerritoryChestBubble';
 // 装饰树「格内散落」（69010~69013）：只借类型 —— 数量 / 落点 / 大小的口径全在模型里，
 // 视图这边一个数都不许自己算（抄一份就是两边各改一半也一起绿）。
@@ -116,6 +130,14 @@ export interface ITerritoryStationRender {
     /** 底部对齐**：把建筑图「可见底边」抬到格面中心，而不是默认的「可见中心」压格面中心。 */
     readonly bottomAnchor?: boolean;
     /**
+     * 归一系数按**可见高**算（而不是默认的「可见宽」）。
+     *
+     * 只管「细高」的图（`69004` 警示牌，宽高比 0.66）：按宽归一会让屏上高到 139px，
+     * 而格面只有 90 ⇒ 上下各压掉半格。白名单在 `model/TerritoryBuildingVariant`
+     * 的 `TERRITORY_BUILDING_HEIGHT_FIT_IDS`，调用方一律 `territoryBuildingHeightFit(buildId)`，别抄 id。
+     */
+    readonly iconHeightFit?: boolean;
+    /**
      * 格内散落的多棵装饰树（`69010~69013`，见 `model/TerritoryDecorationScatter`）。
      *
      * 非空 ⇒ `icon` 那张图只当**几何尺子 + 气泡锚点帧**，自己那张 `Sprite` 会被关掉，
@@ -128,6 +150,13 @@ export interface ITerritoryStationRender {
     readonly auraPrefab?: Prefab | null;
     /** 点一次播几轮**（剪辑整条算 1 轮）；`0` / 缺省 = 不响应点击（篝火那种常驻自播）。 */
     readonly seriesTapLoops?: number;
+    /**
+     * 这一格是**原地割草机**（随机格装饰 `69023`）：每 15s 前 3s 原地抖动 + 冒浓烟、后 12s 冷却。
+     * 判据在 `model/TerritoryMowerIdle`（`isTerritoryIdleMowerBuilding`）；缺省 / false = 老口径。
+     */
+    readonly mowerIdle?: boolean;
+    /** 原地割草机浓烟 8 帧（`image/territory/mower_smoke`）；缺省 / 空 ⇒ 只抖不冒烟。 */
+    readonly mowerSmokeFrames?: readonly SpriteFrame[] | null;
     /** 点击弹说明气泡**的文案（表「气泡文案」列 `bubbleText`）。 */
     readonly bubbleText?: string;
     /** 这一张建筑图再上移多少地图像素（正数 = 往上）。 */
@@ -362,10 +391,22 @@ export class TerritoryStationView extends Component {
 
     /** `Icon` 的基准缩放 —— `applyIconPlacement` 算出的「可见宽度归一化」系数。 */
     private iconBaseScale = 1;
+    private iconBounds: ITerritoryCloudIcon | null = null;
+
+    get cloudIconBounds(): ITerritoryCloudIcon | null {
+        return this.iconBounds;
+    }
     /** 建筑表 `buildSize` 的大小倍率（`render` 每帧从 `content.iconScale` 写入，缺省 1）。 */
     private iconSizeScale = 1;
     /** 这一格是否走底部对齐（`render` 每帧从 `content.bottomAnchor` 写入，缺省 `false`）。 */
     private bottomAnchored = false;
+    /**
+     * 归一系数按**可见高**算（`render` 每帧从 `content.iconHeightFit` 写入，缺省 `false`）。
+     *
+     * 白名单在 `model/TerritoryBuildingVariant`（`69004` 警示牌：宽高比 0.66）。
+     * 按可见宽归一那套对细高的图会把屏上高推到 139px（格面 90）⇒ 压邻格。
+     */
+    private iconHeightFit = false;
     /** 这一张建筑图再上移多少地图像素（`content.iconLift`，见 `model/TerritoryBuildingLift`）。 */
     private iconLift = 0;
     /** 本帧的装饰树丛（`content.scatter`）；空 = 一格一棵（老口径）。 */
@@ -415,6 +456,19 @@ export class TerritoryStationView extends Component {
     private silverChestPopCellId: number | null = null;
     /** 本帧的 pop 系数，乘进 `Icon` 的基准缩放（非退场期恒 1）。 */
     private silverChestPopScale = 1;
+
+    /** 这一格当前是不是原地割草机（`content.mowerIdle`；每帧 `render` 写）。 */
+    private mowerIdleActive = false;
+    /** 原地割草机的间歇动画时钟（秒，按 15s 周期取模）。 */
+    private mowerIdleElapsed = 0;
+    /** 原地抖动此刻的一拉一压倍率（乘进 `Icon` 的基准缩放；冷却 / 非割草机恒 1）。 */
+    private mowerIdleStretchX = 1;
+    private mowerIdleStretchY = 1;
+    /** 原地割草机浓烟帧表（`content.mowerSmokeFrames`，随格复用）。 */
+    private mowerSmokeFrames: readonly SpriteFrame[] | null = null;
+    /** 浓烟节点 / Sprite（挂在 `Icon` 下，懒建；换格时收起复用）。 */
+    private mowerSmokeNode: Node | null = null;
+    private mowerSmokeSprite: Sprite | null = null;
 
     /** 缓存生成淡入所需的视觉节点透明度组件，首次淡入时创建。 */
     private spawnOpacities: UIOpacity[] | null = null;
@@ -576,9 +630,13 @@ export class TerritoryStationView extends Component {
     private applyIconPlacement(): void {
         const offsets = this.localOffsets;
         const frame = this.iconSprite.spriteFrame;
-        if (!offsets) return;
+        if (!offsets) {
+            this.iconBounds = null;
+            return;
+        }
         const nodeSize = this.iconTransform.contentSize;
         if (!(nodeSize.width > 0) || !(nodeSize.height > 0)) {
+            this.iconBounds = null;
             this.setIconBase(
                 this.mapX + this.guideShiftX + offsets.icon.x,
                 this.mapY + this.guideShiftY + offsets.icon.y + this.iconLift,
@@ -590,6 +648,7 @@ export class TerritoryStationView extends Component {
         const trimmed = frame?.rect;
         // 帧缺失 / 画布或 trim 区尺寸非法（0）时，退回「只摆位置、不缩放」，不产出 NaN。
         if (!frame || !canvas || !trimmed || !(canvas.width > 0) || !(trimmed.width > 0)) {
+            this.iconBounds = null;
             this.applyIconScale(1);
             this.setIconBase(
                 this.mapX + this.guideShiftX + offsets.icon.x,
@@ -601,18 +660,28 @@ export class TerritoryStationView extends Component {
         const canvasScaleX = nodeSize.width / canvas.width;
         const canvasScaleY = nodeSize.height / canvas.height;
         const visibleWidth = trimmed.width * canvasScaleX;
-        // 归一系数（所有建筑可见宽一致）× `buildSize`（表里「模型大小」，这张图本身的体量倍率）。
-        const scale = (visibleWidth > 0 ? BUILDING_VISIBLE_WIDTH / visibleWidth : 1) * this.iconSizeScale;
+        const visibleHeight = trimmed.height * canvasScaleY;
+        // 归一系数（默认所有建筑可见**宽**一致；`iconHeightFit` 的细高图改成可见**高**一致）
+        // × `buildSize`（表里「模型大小」，这张图本身的体量倍率）。
+        const scale = this.iconNormFactor(visibleWidth, visibleHeight) * this.iconSizeScale;
         // 抵消 trim 偏移：可见区中心 = 节点中心 + offset * canvasScale * k
         const shiftX = frame.offset.x * canvasScaleX * scale;
         const shiftY = frame.offset.y * canvasScaleY * scale;
         // 底部对齐那一档：把可见区整体上抬半个可见高 ⇒ 可见底边从"格心下方半步"变成"正好落在格心"。
-        const visibleHeight = trimmed.height * canvasScaleY;
         const anchorLiftY = this.bottomAnchored
             ? visibleHeight * scale * 0.5 - TERRITORY_BOTTOM_ANCHOR_DROP_PX
             : 0;
         // 逐图微调（`model/TerritoryBuildingLift`）：地图像素，与 `anchorLiftY` 里的 18px 同一把尺子
         const iconLiftY = this.iconLift;
+        // trim 偏移已在节点摆位抵消。只用静态可见框，生成抖动不应逐帧推动云岸。
+        const x = offsets.icon.x + this.guideShiftX;
+        const y = offsets.icon.y + this.guideShiftY + anchorLiftY + iconLiftY;
+        const halfWidth = visibleWidth * scale * 0.5;
+        const halfHeight = visibleHeight * scale * 0.5;
+        const old = this.iconBounds;
+        if (!old || old.x !== x || old.y !== y || old.halfWidth !== halfWidth || old.halfHeight !== halfHeight) {
+            this.iconBounds = { x, y, halfWidth, halfHeight };
+        }
         this.applyIconScale(scale);
         this.setIconBase(
             this.mapX + this.guideShiftX + offsets.icon.x - shiftX,
@@ -668,10 +737,10 @@ export class TerritoryStationView extends Component {
     /** 把「基准缩放 × 抖动因子」写进 `Icon` 节点（唯一落到引擎的出口）。 */
     private writeIconScale(): void {
         const node = this.iconSprite.node;
-        // 三个独立因子，互不覆盖：归一基准 × 建筑生成抖动 × 银币宝箱退场 pop。
+        // 四个独立因子，互不覆盖：归一基准 × 建筑生成抖动 × 银币宝箱退场 pop × 原地割草机间歇抖动。
         const pop = this.silverChestPopScale;
-        const scaleX = this.iconBaseScale * this.buildingShakeX * pop;
-        const scaleY = this.iconBaseScale * this.buildingShakeY * pop;
+        const scaleX = this.iconBaseScale * this.buildingShakeX * this.mowerIdleStretchX * pop;
+        const scaleY = this.iconBaseScale * this.buildingShakeY * this.mowerIdleStretchY * pop;
         // 同值不写：站点每秒刷新一次，避免把整棵 layer 标脏（领地滑动的性能口径）。
         const current = node.scale;
         if (current && current.x === scaleX && current.y === scaleY) return;
@@ -791,6 +860,7 @@ export class TerritoryStationView extends Component {
         this.stepTapShake(deltaTime);
         this.stepChestBubbleShake(deltaTime);
         this.stepSilverChestPop(deltaTime);
+        this.stepMowerIdle(deltaTime);
         if (this.buildingShakeElapsed < 0) return;
         const elapsed = this.buildingShakeElapsed + deltaTime;
         if (elapsed >= SPAWN_SHAKE_TOTAL_SECONDS) {
@@ -829,6 +899,78 @@ export class TerritoryStationView extends Component {
         this.silverChestPopFrame = null;
         this.silverChestPopCellId = null;
         this.silverChestPopScale = 1;
+    }
+
+    /** 原地割草机（`69023`）的间歇动画：3s 播放（9Hz 一拉一压 + 浓烟 10fps）/ 12s 冷却。 */
+    private stepMowerIdle(deltaTime: number): void {
+        if (!this.mowerIdleActive) return;
+        const step = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0;
+        const elapsed = (this.mowerIdleElapsed + step) % TERRITORY_MOWER_IDLE_PERIOD_SECONDS;
+        this.mowerIdleElapsed = elapsed;
+        const local = territoryMowerIdlePlayElapsed(elapsed);
+        if (local < 0) {
+            if (this.mowerIdleStretchX !== 1 || this.mowerIdleStretchY !== 1) {
+                this.mowerIdleStretchX = 1;
+                this.mowerIdleStretchY = 1;
+                this.writeIconScale();
+            }
+            this.hideMowerSmoke();
+            return;
+        }
+        const stretch = territoryMowerRumbleStretch(local);
+        const scaleX = 1 + stretch;
+        const scaleY = 1 - stretch;
+        if (this.mowerIdleStretchX !== scaleX || this.mowerIdleStretchY !== scaleY) {
+            this.mowerIdleStretchX = scaleX;
+            this.mowerIdleStretchY = scaleY;
+            this.writeIconScale();
+        }
+        this.renderMowerSmoke(local);
+    }
+
+    /** 写原地割草机浓烟的当前帧；缺帧表 / 空表 ⇒ 只抖不冒烟（不建节点）。 */
+    private renderMowerSmoke(elapsed: number): void {
+        const frames = this.mowerSmokeFrames;
+        if (!frames || frames.length === 0) {
+            this.hideMowerSmoke();
+            return;
+        }
+        const node = this.ensureMowerSmokeNode();
+        const sprite = this.mowerSmokeSprite;
+        if (!sprite) return;
+        node.active = true;
+        sprite.spriteFrame = frames[territoryMowerSmokeFrameIndex(elapsed, frames.length)] ?? frames[0];
+    }
+
+    /**
+     * 懒建浓烟节点：与战斗推车同一套几何 —— `UITransform` 固定 128×128（= 烟帧画布），
+     * `Sprite.sizeMode = CUSTOM` + `trim = false`，挂在 `Icon` 下局部 `(0, 0)`：
+     * `Icon` 节点本身就是 128×128 画布中心（`TerritoryStation.prefab`），烟帧同为 128 画布 ⇒ 天然重合，
+     * 也自动继承 `Icon` 的位置 / 归一缩放 / 抖动量。
+     */
+    private ensureMowerSmokeNode(): Node {
+        const existing = this.mowerSmokeNode;
+        if (existing && existing.isValid) return existing;
+        const host = this.iconSprite.node;
+        const node = new Node('MowerSmoke');
+        node.layer = host.layer;
+        node.addComponent(UITransform).setContentSize(128, 128);
+        const sprite = node.addComponent(Sprite);
+        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        sprite.trim = false;
+        node.setParent(host);
+        node.setPosition(0, 0, 0);
+        node.setScale(1, 1, 1);
+        node.active = false;
+        this.mowerSmokeNode = node;
+        this.mowerSmokeSprite = sprite;
+        return node;
+    }
+
+    /** 收起浓烟（冷却 / 换格 / 拆视图共用）。 */
+    private hideMowerSmoke(): void {
+        const node = this.mowerSmokeNode;
+        if (node && node.isValid && node.active) node.active = false;
     }
 
     /** 未解锁格银币图标与数值的成对排布，render 与 setMapPosition 共用。 */
@@ -967,6 +1109,8 @@ export class TerritoryStationView extends Component {
         this.iconSizeScale = content.iconScale && content.iconScale > 0 ? content.iconScale : 1;
         // 同上：底部对齐也是 `applyIconPlacement` 的入参，晚写就晚一帧（池化复用时是"用上一格的口径"）。
         this.bottomAnchored = content.bottomAnchor === true;
+        // 归一系数按宽还是按高（细高的警示牌 69004 走按高），同一个理由必须在摆位之前写。
+        this.iconHeightFit = content.iconHeightFit === true;
         // 同上：逐图纵向微调也是 `applyIconPlacement` 的入参，晚写就晚一帧。
         const rawLift = Number(content.iconLift);
         this.iconLift = Number.isFinite(rawLift) ? rawLift : 0;
@@ -986,6 +1130,17 @@ export class TerritoryStationView extends Component {
             this.tapBubbleText = tapBubbleText;
             this.tapBubbleElapsed = -1;
         }
+        // 原地割草机（69023）：每 15s 前 3s 原地抖动 + 冒浓烟，后 12s 冷却回基准并收烟。
+        // 必须在 `applyIconPlacement`（→ `writeIconScale`）之前写：抖动量是基准缩放的乘子。
+        const mowerIdle = content.mowerIdle === true && !isHidden;
+        if (this.mowerIdleActive !== mowerIdle) {
+            this.mowerIdleActive = mowerIdle;
+            this.mowerIdleElapsed = 0;
+            this.mowerIdleStretchX = 1;
+            this.mowerIdleStretchY = 1;
+            if (!mowerIdle) this.hideMowerSmoke();
+        }
+        this.mowerSmokeFrames = mowerIdle ? content.mowerSmokeFrames ?? null : null;
         this.iconSprite.node.active = !isHidden;
         // 换帧后必须重算：不同建筑的 trim 偏移与画布尺寸都不同（见 applyIconPlacement）
         this.applyIconPlacement();
@@ -1126,7 +1281,7 @@ export class TerritoryStationView extends Component {
         this.chestBubbleLabel.string = text;
         // 覆盖色（体力不足的随机条件红）只在这一帧生效，下一帧换格必须写回 prefab 原色。
         const color = textColor ?? this.defaultChestBubbleTextColor;
-        if (color) this.chestBubbleLabel.color = color;
+        if (color && !this.chestBubbleLabel.color.equals(color)) this.chestBubbleLabel.color = color;
         this.applyLevelBubblePosition();
     }
 
@@ -1286,7 +1441,18 @@ export class TerritoryStationView extends Component {
     private visibleHeightByFrame(frame: SpriteFrame | null): number {
         const rect = frame?.rect;
         if (!rect || !(rect.width > 0) || !(rect.height > 0)) return 0;
-        return BUILDING_VISIBLE_WIDTH * (rect.height / rect.width) * this.iconSizeScale;
+        // 与 `applyIconPlacement` **同一个**归一系数：按可见宽归一时 84×(h/w)；
+        // 按可见高归一（`iconHeightFit`）时屏上高恒为 84 —— 手抄一份就会在细高图上偏出半格。
+        return rect.height * this.iconNormFactor(rect.width, rect.height) * this.iconSizeScale;
+    }
+
+    /**
+     * 归一系数：默认「可见宽 ⇒ `BUILDING_VISIBLE_WIDTH`」（所有建筑同宽）；
+     * {@link iconHeightFit} 时改成「可见高 ⇒ 同一个数」（细高的图按宽归一会高得离谱）。
+     */
+    private iconNormFactor(visibleWidth: number, visibleHeight: number): number {
+        const base = this.iconHeightFit ? visibleHeight : visibleWidth;
+        return base > 0 ? BUILDING_VISIBLE_WIDTH / base : 1;
     }
 
     /** 模型 prefab 里的 `bubbleAnchor`（局部 `y` = 可见顶，地图像素）；没有 ⇒ `null`。 */
@@ -1627,6 +1793,15 @@ export class TerritoryStationView extends Component {
         if (this.auraNode && this.auraNode.isValid) this.auraNode.destroy();
         this.auraNode = null;
         this.auraSource = null;
+        // 原地割草机浓烟节点也在 `Icon` 之下，拆掉并复位间歇状态。
+        if (this.mowerSmokeNode && this.mowerSmokeNode.isValid) this.mowerSmokeNode.destroy();
+        this.mowerSmokeNode = null;
+        this.mowerSmokeSprite = null;
+        this.mowerSmokeFrames = null;
+        this.mowerIdleActive = false;
+        this.mowerIdleElapsed = 0;
+        this.mowerIdleStretchX = 1;
+        this.mowerIdleStretchY = 1;
         // 点播轮数也要归零：命中区与视觉节点不在一棵树上，单留下它会让一个"已拆掉"的视图
         this.seriesTapLoops = 0;
         // 同理：气泡文案与倒计时都归零，否则拆掉的视图还"可点"（`button.interactable` 按它放开）
@@ -1652,5 +1827,12 @@ export class TerritoryStationView extends Component {
         this.spawnOpacities = null;
         this.site = null;
         this.lastContent = null;
+        this.mowerSmokeNode = null;
+        this.mowerSmokeSprite = null;
+        this.mowerSmokeFrames = null;
+        this.mowerIdleActive = false;
+        this.mowerIdleElapsed = 0;
+        this.mowerIdleStretchX = 1;
+        this.mowerIdleStretchY = 1;
     }
 }

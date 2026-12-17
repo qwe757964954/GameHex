@@ -5,19 +5,19 @@ import type {
     IHotUpdateReleasePointer,
 } from './HotUpdateTypes';
 
-const RELEASE_ID_PATTERN = /^[A-Za-z0-9._-]{1,96}$/;
+export const RELEASE_ID_PATTERN = /^[A-Za-z0-9._-]{1,96}$/;
 const BUNDLE_NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const VERSION_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
-const SUPPORTED_PLATFORMS = new Set<HotUpdatePlatform>(Object.values(HotUpdatePlatform));
+export const SUPPORTED_PLATFORMS = new Set<HotUpdatePlatform>(Object.values(HotUpdatePlatform));
 
-function requireObject(value: unknown, name: string): Record<string, any> {
+export function requireObject(value: unknown, name: string): Record<string, any> {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
         throw new Error(`${name} 必须是对象`);
     }
     return value as Record<string, any>;
 }
 
-function requireString(value: unknown, name: string): string {
+export function requireString(value: unknown, name: string): string {
     if (typeof value !== 'string' || !value.trim()) throw new Error(`${name} 必须是非空字符串`);
     return value;
 }

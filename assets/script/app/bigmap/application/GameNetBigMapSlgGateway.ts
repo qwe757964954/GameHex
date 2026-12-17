@@ -18,12 +18,6 @@ import {
     RequestSlgGameInfo,
 } from './RequestBigMapSlgMsg';
 
-/**
- *同一类问题只吼一次。
- *
- * 为什么必须留下这条日志：请求被拦下时界面只有一句提示，看不出它到底有没有发出去 ——
- * 2026-11-11 用户反馈「放置时提示正在同步、服务器没收到请求」，就是被这层静默挡住的。
- */
 const warnedOnce = new Set<string>();
 function warnOnce(reason: string): void {
     if (warnedOnce.has(reason)) return;
@@ -31,7 +25,6 @@ function warnOnce(reason: string): void {
     console.warn(`[BigMap] SLG ${reason}`);
 }
 
-/** 复用现有 Socket、缓存与广播分发；会话生命周期交由 ScopedNetSender 管理。 */
 export class GameNetBigMapSlgGateway implements IBigMapSlgGateway {
     private readonly sender: ScopedNetSender;
 
@@ -79,7 +72,7 @@ export class GameNetBigMapSlgGateway implements IBigMapSlgGateway {
             if (!value) throw new Error('[SLG] 非法建筑实例 ID');
             return value;
         };
-        /** 批量领取的实例列表：空数组、越界或非数字都拒绝，不编码截断。 */
+
         const ids = (): number[] => {
             const raw = body.buildInstIds;
             if (!Array.isArray(raw) || raw.length === 0) throw new Error('[SLG] 非法建筑实例 ID');

@@ -87,6 +87,3 @@ export interface IPopupOpenParams<T = any> {
     /** 关联作用域：已释放时直接返回 null；打开中或已打开期间释放会立即取消或强制关闭。 */
     scope?: ResourceScope;
 }
-
-/** PopupBase.open() 的等价别名，便于业务书写。 */
-export type PopupOpenParams<T = any> = IPopupOpenParams<T>;

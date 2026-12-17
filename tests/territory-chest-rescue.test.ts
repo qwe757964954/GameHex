@@ -232,7 +232,16 @@ test('★真表：巡逻宝箱 1-1 的解锁展示项是 18001 × 1、标识 her
         v: unknown[][];
     };
     const record = Object.fromEntries(table.k.map((key, index) => [key, table.v[0][index]]));
-    assert.equal(record.cellId, 387, '第一章那只带模型的巡逻宝箱');
+    // 12-14 承载格从 387 迁到 267（地图里两组巡逻宝箱对调了 `battleId`），12-15 曾随
+    // 「9 片并列锚点统一到视觉中心」迁到 246，晚间用户裁决全部迁回 267。
+    // 这条断言故意钉「表指向的格子确实还在地图上」—— 下次地图再挪格会先红在这里。
+    assert.equal(record.cellId, 267, '第一章那只带模型的巡逻宝箱');
+    const map = JSON.parse(readFileSync('assets/resources/config/territory-maps/chapter_01.json', 'utf8')) as {
+        sites: { type: string; cellId: number; buildingId?: string }[];
+    };
+    const site = (map.sites ?? []).find((entry) => entry.cellId === record.cellId);
+    assert.equal(site?.type, 'patrolChest', '救援格必须仍是巡逻宝箱站点');
+    assert.equal(site?.buildingId, '69021', '承载格要带模型，否则「箱子 + 主角」都没有落脚点');
     assert.equal(record.unlockFeature, 'hero');
     // 用户 12-09：「数量改为 1」。改数量要同步这条用例（面板直接读它显示）。
     assert.deepEqual((record.addReward as { resId: number; number: number }[]).map((item) => [item.resId, item.number]),

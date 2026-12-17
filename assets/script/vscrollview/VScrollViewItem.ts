@@ -1,9 +1,15 @@
-//@ts-ignore
-import { _decorator, Component, Node, EventTouch, Vec2, Label, Tween, tween, Vec3, settings, Sorting2D, RichText, sys } from 'cc';
+import { _decorator, Component, Node, EventTouch, Vec2, Label, settings, Sorting2D } from 'cc';
 const { ccclass } = _decorator;
 
 const hasSorting2d = Sorting2D !== undefined;
 // Sorting2D 在部分 Web 构建裁剪配置中可能为空；列表仍可正常工作，静默降级即可。
+
+/** sortingLayers 项目设置项的单条结构（引擎声明里 querySettings 默认返回 any，这里显式收口）。 */
+interface ISortingLayerSetting {
+  readonly id?: number;
+  readonly value: number;
+  readonly name?: string;
+}
 
 /**
  * 更改UI节点的渲染排序层级
@@ -15,7 +21,7 @@ export function changeUISortingLayer(sortingNode: Node, sortingLayer: number, so
   if (!hasSorting2d) {
     return;
   }
-  let sortingLayers = settings.querySettings('engine', 'sortingLayers') as any[];
+  let sortingLayers = settings.querySettings<ISortingLayerSetting[]>('engine', 'sortingLayers');
 
   //编辑器bug,默认有default,但是读取出来没有,需要自己配置一个后才会有默认数据.
   if (!sortingLayers || sortingLayers.length === 0) {
@@ -30,10 +36,8 @@ export function changeUISortingLayer(sortingNode: Node, sortingLayer: number, so
   }
   const sort2d = sortingNode.getComponent(Sorting2D) || sortingNode.addComponent(Sorting2D);
   if (sort2d) {
-    //@ts-ignore
     sort2d.sortingLayer = sortingLayer;
     if (sortingOrder !== undefined) {
-      //@ts-ignore
       sort2d.sortingOrder = sortingOrder;
     }
   }
@@ -89,7 +93,6 @@ export class VScrollViewItem extends Component {
 
   /**
    * 将所有子节点的 Label 组件渲染单独排序在一起,并且item的每个lable组件都独立一个orderNumber,以免交错断合批
-   * @param node
    */
   public onSortLayer() {
     let orderNumber = 1;

@@ -179,5 +179,5 @@ test('⑥ 播放时机与层级：只有真放出去才播，挂在 HUD 根最�
     //  可重入：连点两次先收旧的，不叠两层。
     assert.match(HUD_SOURCE, /this\.clearArtifactWaterFx\(\);\s*\n\s*const node = instantiate\(prefab\);/);
     //  帧序列走 deferred 批次（35 张、体积最大），不进首包。
-    assert.match(LOADER_SOURCE, /artifactWaterFrames: await this\.loadArtifactWaterFrames\(scope, BATTLE_DEFERRED_PRIORITY\)/);
+    assert.match(LOADER_SOURCE, /artifactWaterFrames: await this\.loadArtifactWaterFrames\(scope, AssetPriority\.Deferred\)/);
 });

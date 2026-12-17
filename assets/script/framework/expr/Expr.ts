@@ -318,8 +318,6 @@ class Wrap {
             let start = index - length
             let wrap = this.global.parenthesis[id]
             callback(start, length, wrap)
-            // let value = this.global.parenthesis[id].getValue()
-            // values.push([start, length, value])
         }
     }
 
@@ -369,7 +367,7 @@ class Wrap {
         }
 
         //数字
-        if (!isNaN(value as any)) {
+        if (!Number.isNaN(Number(value))) {
             return Number(value)
         }
 
@@ -462,8 +460,6 @@ function process(script: string, global: WrapGlobal) {
 
 
         //逻辑操作符分割，要支持多个表达式
-        // if (process_opera(wrap, "||")) break
-        // if (process_opera(wrap, "&&")) break
         if (process_opera_sample(wrap, ["||", "&&"])) break
 
         //操作符分割,必须保证结构是： 表达式 操作符 表达式 这样的结构

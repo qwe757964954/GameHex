@@ -20,9 +20,9 @@ export interface IZCDamageResolutionContext extends Pick<IZCModelServices, 'stat
     readonly damageDealt: Record<ZCOwner, number>;
     readonly damageTaken: Record<ZCOwner, number>;
     readonly rules?: Readonly<ZCRuntimeRules>;
-    /** 闪避和城墙反伤共用对局随机源，缺省时不抽签。*/
+
     readonly random?: () => number;
-    /** 受伤方的羁绊加成（坦克「受到伤害-12%」走 `damageTakenMultiplier`）；缺省不减伤。*/
+
     readonly bonuses?: (owner: ZCOwner) => ZCDeckBonuses;
     onCaptainDeath?(unit: ZCUnitState): void;
 }
@@ -33,13 +33,12 @@ export interface IZCDamageResult {
     readonly killed: boolean;
 }
 
-/** 伤害与死亡状态的纯结算；表现与奖励由调用方负责。*/
 export class ZCDamageResolutionSystem {
     static damageUnit(state: ZCSnapshot, target: ZCUnitState, damage: number,
         source: ZCDamageSource, context: IZCDamageResolutionContext): IZCDamageResult | null {
         if (target.battleState === ZCUnitBattleState.Dead || damage <= 0) return null;
         const takenMods = context.statusSystem.statModsOf(String(target.id));
-        // 闪避只对单位打单位的伤害生效；dodgePct 缺省 0 时不抽随机，既有随机序列不变。
+
         const dodgeChance = Math.max(0, Math.min(1, takenMods.dodgePct ?? 0));
         if (dodgeChance > 0 && source.kind === ZCDamageSourceKind.Unit && context.random && context.random() < dodgeChance) {
             if (ZCDC_LOG_DAMAGE_FLOAT) {
@@ -50,11 +49,9 @@ export class ZCDamageResolutionSystem {
             }
             return { damageBeforeHpCap: 0, applied: 0, killed: false };
         }
-        // 两个减免口径相加后统一乘：damageTakenPct 全伤害，damageTakenRangedPct 仅远程。
+
         const rangedReduce = source.ranged ? (takenMods.damageTakenRangedPct ?? 0) : 0;
-        // 羁绊减伤（坦克档位）与状态减免各乘各的：状态是百分点，羁绊是倍率（1 - 0.12）。
-        //  只对**单位来源**的伤害生效：神器 / 建筑是系统技能，数值走全局配置，
-        //  不该被某个席位的编队羁绊改写（否则跨阵营的全局技能会随卡组浮动）。
+
         const bondTaken = source.kind === ZCDamageSourceKind.Unit
             ? Math.max(0, context.bonuses?.(target.owner)?.damageTakenMultiplier ?? 1)
             : 1;
@@ -83,14 +80,14 @@ export class ZCDamageResolutionSystem {
                 target.hatredUnitId = sender.id;
             }
             target.hatredUntil = state.elapsedSeconds + (context.rules?.hatredSeconds ?? HATRED_SECONDS);
-            // 受击反弹：护体期间被打中，压攻击者 3 秒攻速。
+
             this.applyRetaliate(state, target, sender, context);
-            // 受伤反弹：尖刺风暴期间将实际受到的伤害按比例反弹给攻击者。
+
             this.applyReflect(state, target, sender, applied, context);
         }
         if (target.hp > 0) return { damageBeforeHpCap: scaledDamage, applied, killed: false };
         this.transferDeath(state, target, context);
-        // 击杀归因：仅统计打出最后一击的攻击者，自伤或非单位攻击不计入。
+
         if (sender && sender !== target) sender.killCount = (sender.killCount ?? 0) + 1;
         return { damageBeforeHpCap: scaledDamage, applied, killed: true };
     }
@@ -147,9 +144,6 @@ export class ZCDamageResolutionSystem {
         return { damageBeforeHpCap: damage, applied, killed: true };
     }
 
-    /**
-     * 受伤反弹：读受击方身上的 reflectRate，按实际掉血比例直接伤害攻击者（不递归、不重走减免）。
-     */
     private static applyReflect(state: ZCSnapshot, target: ZCUnitState, sender: ZCUnitState,
         applied: number, context: IZCDamageResolutionContext): void {
         const pct = Math.max(0, context.statusSystem.statModsOf(String(target.id)).reflectRate ?? 0);
@@ -165,11 +159,10 @@ export class ZCDamageResolutionSystem {
         if (!(sender.hp > 0)) this.transferDeath(state, sender, context);
     }
 
-    /** 单位阵亡的统一收尾逻辑（目标解绑、死亡状态切换与清理计时）。*/
     private static transferDeath(state: ZCSnapshot, target: ZCUnitState,
         context: IZCDamageResolutionContext): void {
         target.hp = 0;
-        // 单位死亡不是帧操作：协议只接受开发、技能与聊天。
+
         target.targetUnitId = null;
         target.targetWallHexId = null;
         target.targetBuildingHexId = null;
@@ -181,10 +174,6 @@ export class ZCDamageResolutionSystem {
         ZCCombatSystem.switchState(target, ZCUnitBattleState.Dead);
     }
 
-    /**
-     * 受击时给攻击者挂攻速减益（attackIntervalPct 为负即变慢）。
-     * 放在受伤结算而非护体触发，是因为只有真的挨打才知道攻击者是谁。
-    */
     private static applyRetaliate(state: ZCSnapshot, target: ZCUnitState, sender: ZCUnitState,
         context: IZCDamageResolutionContext): void {
         const pct = target.retaliateSlowPct ?? 0;
@@ -207,7 +196,6 @@ export class ZCDamageResolutionSystem {
         context.damageTaken[defender] += amount;
     }
 
-    /** 破门边与墙砖渲染共用顶面边口径，否则缺口会和单位错开一根。*/
     private static wallEdgeToward(unit: Pick<ZCUnitState, 'freeX' | 'freeY'>,
         center: { readonly x: number; readonly y: number }): number {
         return zcHexTopEdgeToward(unit.freeX, unit.freeY, center.x, center.y);

@@ -14,11 +14,11 @@ ch01 是「一格一个关卡、36 关」的老结构；ch02（笑脸章）才�
 | 项 | 口径 |
 | --- | --- |
 | 链长 | **10 个链点**：8 个 `stage` + 2 个 `boss`（第 5、10 个是 BOSS） |
-| 战斗 id | `10011 … 10020`，按链序递增；BOSS = `10015` / `10020` |
+| 战斗 id | 按章递增：第 N 章 `10001+(N-1)*10 … +9`（ch02=`10011…10020`、ch03=`10021…10030`、…），按链序递增；BOSS = 第 5、10 个 |
 | 解锁 | 第 i 关需要「上一关的 `cellId`」+「两关之间那道门的 `cellId`」；第 1 关只需要出生点 |
 | 门 | 相邻两关之间**恒定隔 1 格**，那一格是 `fixedResource`（大门），它自己也挂在上一关上 |
 | 距离 | 相邻两关地块之间 2~3 格（实测 ch02 全是 2）；中心间距 ≤ 6.6 |
-| 异步据点 | 战斗 id `20005 … 20007`，各占 4 格，挂在最近的链点下 |
+| 异步据点 | 战斗 id 按章递增：第 2 章 `20005…20007`，之后每章 +3（ch03=`20008…20010` … ch07=`20020…20022`），各占 4 格，挂在最近的链点下 |
 
 ## 笔刷数量（5 张图**逐项相同**，改就一起改）
 
@@ -121,10 +121,22 @@ assert STAGE_COUNT * STAGE_MIN + BOSS_COUNT * BOSS_MIN <= CHAIN_CELLS <= \
 #    现在是 121 个 `fixedResource` / 122 个候选格 / 涂色 300 格，由 `fill_chapter03_cells.py` 补的。
 #    本脚本是从图形**重新生成**的，`--only 03` 会把那 140 格覆盖回 51 + 52 —— 别对它跑。
 
-# 战斗 id 与 BOSS 位次（照 ch02：链序第 5、10 个是 BOSS）
-BATTLE_IDS = [10011 + i for i in range(CHAIN_COUNT)]          # 10011 … 10020
-BOSS_INDEXES = (4, 9)                                          # 10015 / 10020 是 BOSS
-ASYNC_BATTLE_IDS = [20005 + i for i in range(ASYNC_COUNT)]
+# 战斗 id 与 BOSS 位次（照 ch02：链序第 5、10 个是 BOSS；id 按章递增，不写死）
+BOSS_INDEXES = (4, 9)                                          # 第 5 / 10 个是 BOSS
+LEVEL_ID_BASE = 10001                                          # 第 1 章 10001…10010
+ASYNC_ID_BASE_CH2 = 20005                                      # 第 2 章 20005…20007，之后每章 +ASYNC_COUNT
+
+
+def battle_ids_for(chapter_id: int) -> list[int]:
+    """第 `chapter_id` 章的 10 个主线战斗 id（与 levelInfo.levelChapter 对齐）。"""
+    base = LEVEL_ID_BASE + (chapter_id - 1) * CHAIN_COUNT
+    return [base + i for i in range(CHAIN_COUNT)]
+
+
+def async_battle_ids_for(chapter_id: int) -> list[int]:
+    """第 `chapter_id` 章的 3 个异步据点战斗 id（ch02 起每章 +3）。"""
+    base = ASYNC_ID_BASE_CH2 + (chapter_id - 2) * ASYNC_COUNT
+    return [base + i for i in range(ASYNC_COUNT)]
 
 DEFAULTS = {'combatPower': 0, 'silverCost': 10, 'exploreSeconds': 2, 'staminaCost': 5}
 COST = {
@@ -920,7 +932,8 @@ def ellipse_anchors(mask_list: list[int], rx: float, ry: float,
 
 
 def plan_chain(mask_list: list[int], anchors: list[tuple[float, float]],
-               start_cell: int, tag: str) -> tuple[list[dict], list[int], set[int], set[int], list[str]]:
+               start_cell: int, tag: str,
+               chapter_id: int) -> tuple[list[dict], list[int], set[int], set[int], list[str]]:
     """① 切地盘 → ② 摊尺寸、按链序长 10 块 → ③ 平移收敛间隙。
 
     返回 `(chain, plan, used, protected, bad_pairs)`，**不写任何全局状态**，
@@ -976,7 +989,7 @@ def plan_chain(mask_list: list[int], anchors: list[tuple[float, float]],
             raise SystemExit(f'{tag} 第 {index + 1} 个链点只长出 {len(blob)}/{size} 格')
         counts[site_type] += 1
         chain.append(make_site(site_type, blob,
-                               {'configId': str(BATTLE_IDS[index])},
+                               {'configId': str(battle_ids_for(chapter_id)[index])},
                                site_id=f'{site_type}_{counts[site_type]}'))
 
     # ③ 平移收敛：相邻两关的间隙恒压到 2~3 格（2 格时中间那格正好是门）
@@ -992,7 +1005,7 @@ ANCHOR_RY = tuple(y / 10 for y in range(28, 98, 4))
 
 
 def choose_chain(mask_list: list[int], start_cell: int,
-                 tag: str) -> tuple[float, float, list[dict], list[int], set[int], set[int], list[str]]:
+                 tag: str, chapter_id: int) -> tuple[float, float, list[dict], list[int], set[int], set[int], list[str]]:
     """扫一遍椭圆半径，取「链间距修得最干净」的那组。
 
     🔴 为什么是"试算 + 真实评估"，不是"算个公式定半径"：
@@ -1009,7 +1022,7 @@ def choose_chain(mask_list: list[int], start_cell: int,
             if anchors is None:
                 continue
             try:
-                result = plan_chain(mask_list, anchors, start_cell, tag)
+                result = plan_chain(mask_list, anchors, start_cell, tag, chapter_id)
             except SystemExit:
                 continue
             score = len(result[4])
@@ -1034,7 +1047,7 @@ def build(spec: dict) -> tuple[dict, list[str]]:
         raise SystemExit('出生点没落在形状里')
 
     rx, ry, chain, plan, used, protected, bad_pairs = choose_chain(
-        mask_list, start_cell, spec['id'])
+        mask_list, start_cell, spec['id'], spec['chapterId'])
     if bad_pairs:
         raise SystemExit(f'{spec["id"]} 链间距修不好（rx={rx} ry={ry}）：'
                          + '；'.join(bad_pairs))
@@ -1080,7 +1093,7 @@ def build(spec: dict) -> tuple[dict, list[str]]:
                 used.intersection_update(snapshot)
                 continue
             picked.append(seed)
-            add('asyncPvp', blob, {'configId': str(ASYNC_BATTLE_IDS[len(picked) - 1])})
+            add('asyncPvp', blob, {'configId': str(async_battle_ids_for(spec['chapterId'])[len(picked) - 1])})
         if len(picked) == ASYNC_COUNT:
             return sites[sites_before:]
         used.intersection_update(used_before)
@@ -1196,10 +1209,16 @@ def check(data: dict, label: str = '') -> None:
         problems.append(f'涂色格 {len(painted)} != {TARGET_PAINTED}')
 
     # 同一站点多格必须同 configId（本来就是一条记录，这里只是防手改）
+    expected_battle_ids = battle_ids_for(data['chapterId'])
+    expected_async_ids = async_battle_ids_for(data['chapterId'])
     chain = sorted([s for s in sites if s['type'] in ('stage', 'boss')],
                    key=lambda s: int(s.get('configId') or 0))
-    if [int(s['configId']) for s in chain] != BATTLE_IDS:
-        problems.append(f'链序 configId 不是 {BATTLE_IDS[0]}…{BATTLE_IDS[-1]}')
+    if [int(s['configId']) for s in chain] != expected_battle_ids:
+        problems.append(f'链序 configId 不是 {expected_battle_ids[0]}…{expected_battle_ids[-1]}')
+    async_sites = sorted([s for s in sites if s['type'] == 'asyncPvp'],
+                         key=lambda s: int(s.get('configId') or 0))
+    if [int(s['configId']) for s in async_sites] != expected_async_ids:
+        problems.append(f'异步据点 configId 不是 {expected_async_ids[0]}…{expected_async_ids[-1]}')
     for index in range(len(chain) - 1):
         a, b = chain[index], chain[index + 1]
         ax = sum(px(c)[0] for c in a['footprint']) / len(a['footprint'])
@@ -1363,7 +1382,8 @@ def render_preview(data: dict, chain_ids: list[str], out_path: Path) -> None:
               ('异步', palette['asyncPvp']), ('资源', palette['fixedResource']),
               ('随机', palette['random'])]
     lx, ly = 20, height - 32
-    draw.text((20, 11), f"{data['id']} · {data['name']} · 20×20 · 链路 10011→10020",
+    battle_ids = battle_ids_for(data['chapterId'])
+    draw.text((20, 11), f"{data['id']} · {data['name']} · 20×20 · 链路 {battle_ids[0]}→{battle_ids[-1]}",
               font=title_font, fill=(226, 230, 238))
     for name, color in legend:
         draw.rounded_rectangle([lx, ly, lx + 15, ly + 15], radius=4, fill=color)

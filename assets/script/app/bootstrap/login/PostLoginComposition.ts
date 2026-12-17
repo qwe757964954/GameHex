@@ -10,6 +10,9 @@ import { resolvePostLoginIdentity } from '../../loading/PostLoginContract';
 import { PostLoginController } from '../../loading/PostLoginController';
 import { PostLoginEvent, PostLoginOutput, type PostLoginOutputEvent } from '../../loading/PostLoginEvents';
 import { GameNet } from '../../net/GameNet';
+import { resetGuideSessionSync } from '../../guide/application/GuideGateway';
+import { resetGameViewClickSession } from '../../main/GameViewClickService';
+import { newTreasureRepository } from '../../main/NewTreasureSession';
 import { TerritoryChapterInfoRepository } from '../../territory/application/TerritoryChapterInfoRepository';
 
 /** 每次进入持有独立控制器，启动遮罩仅在 Main 首屏完成后交给接续流程。 */
@@ -107,6 +110,9 @@ function bootstrapPostLoginIdentity(params: unknown): void {
         }
     }
     cardRepository.bindHeroSession(new PvpHeroService(GameNet.instance), owner);
+    newTreasureRepository.resetSession();
+    resetGuideSessionSync();
+    resetGameViewClickSession();
     if (!owner) {
         console.warn('[PostLoginComposition] 缺少有效角色身份，跳过章节汇总拉取');
         return;

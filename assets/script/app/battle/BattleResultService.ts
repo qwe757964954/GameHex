@@ -2,7 +2,7 @@ import { ProtoMgr } from '../../framework/net/ProtoMgr';
 import { GameNet } from '../net/GameNet';
 import { toCount } from '../net/RequestGuard';
 import { BATTLE_RESULT_WAIT_MS, battleResultOf, battleResultMessageName, type IZCChapterBattleResult } from './BattleResultTable';
-import { ZC_BATTLE_TYPE_CHAPTER, ZC_BATTLE_TYPE_RANK_MATCH } from './BattleStartModel';
+import { ZC_BATTLE_TYPE_CHAPTER, ZC_BATTLE_TYPE_RANK_MATCH, ZC_BATTLE_TYPE_SLG_PLAYER } from './BattleStartModel';
 
 export interface IZCChapterBattleOutcome extends IZCChapterBattleResult {
     /** CmdBattleResultBroMsg.code: 1 胜，2 负。 */
@@ -54,7 +54,7 @@ class BattleResultServiceClass {
     waitForBattleResult(battleType: number, timeoutMs: number = BATTLE_RESULT_WAIT_MS, caller?: object): Promise<IZCChapterBattleOutcome | null> {
         // 上一轮的等待器先作废（否则它永远悬着，调用方 await 卡死）。
         this.finish(null);
-        if (!battleResultMessageName(battleType)) return Promise.resolve(null);
+        if (battleType !== ZC_BATTLE_TYPE_SLG_PLAYER && !battleResultMessageName(battleType)) return Promise.resolve(null);
         this.waiterBattleType = battleType;
         this.waiterOwner = caller ?? null;
         return new Promise<IZCChapterBattleOutcome | null>((resolve) => {
@@ -86,11 +86,11 @@ class BattleResultServiceClass {
         const battleType = toCount(row.battleType);
         if (!this.waiter || battleType !== this.waiterBattleType) return;
         const messageName = battleResultMessageName(battleType);
-        if (!messageName) return;
         const code = toCount(row.code);
         if (code !== 1 && code !== 2) return;
 
-        const result = battleResultOf(battleType, this.decodeResultData(messageName, row.dataBytes));
+        // 1005 只认通用广播的胜负。协议未定义玩家战的 dataBytes，不能按据点奖励解码。
+        const result = battleResultOf(battleType, messageName ? this.decodeResultData(messageName, row.dataBytes) : null);
         if (battleType === ZC_BATTLE_TYPE_RANK_MATCH && !result.rankMatch) return;
         console.log(`[BattleResult] ${battleType} 结算广播到达：奖励 ${result.goods.length} 条`);
         this.finish({ ...result, code });

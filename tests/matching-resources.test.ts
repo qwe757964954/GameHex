@@ -131,7 +131,7 @@ test('我方卡牌不拿本地阵容快照兜底等级，等服务端开战快�
     assert.equal(data.cards[0].level, 0, '0 = 服务端还没回包，卡面不显示等级');
 });
 
-test('我方展示数据使用独立统计数组，不能修改下一次匹配的占位数据', () => {
+test('我方展示数据使用独立卡牌数组，不能修改下一次匹配的占位数据', () => {
     const { buildSelfPlayerData } = load<typeof import('../assets/script/app/matching/MatchSelfProfile')>('MatchSelfProfile', {
         cc: {}, '../net/CacheMgr': {}, '../net/RequestGuard': {}, '../HeadArtModel': { applyHeadArt() {} },
         '../card/CardRepository': { cardRepository: { getCachedLineupSnapshot: () => null } },
@@ -139,7 +139,11 @@ test('我方展示数据使用独立统计数组，不能修改下一次匹配�
         './MatchTypes': MatchTypes,
     });
     const first = buildSelfPlayerData(null);
-    first.stats.push({ icon: 'icon', value: 1 });
-    assert.equal(buildSelfPlayerData(null).stats.length, 0);
-    assert.equal(buildSelfPlayerData({ roleId: '1', name: '我方', avatarId: '' }).stats.length, 0);
+    assert.notEqual(first.cards, MatchTypes.LOCAL_PLAYER.cards);
+    (first.cards as MatchTypes.MatchCardData[]).push({
+        id: '101', rarity: 'blue', roleIcon: '', headIcon: 'head', headRoot: 'icons/head', level: 0,
+    });
+    assert.equal(MatchTypes.LOCAL_PLAYER.cards.length, 0);
+    assert.equal(buildSelfPlayerData(null).cards.length, 0);
+    assert.equal(buildSelfPlayerData({ roleId: '1', name: '我方', avatarId: '' }).cards.length, 0);
 });

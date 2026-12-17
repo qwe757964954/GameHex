@@ -2440,9 +2440,8 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "buildingId": "69021",
-      "battleId": 1010,
-      "patrolId": 50006
+      "buildingId": "",
+      "battleId": 1010
     },
     {
       "id": "patrolChest_109",
@@ -2479,8 +2478,9 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "buildingId": "",
-      "battleId": 1010
+      "buildingId": "69021",
+      "battleId": 1010,
+      "patrolId": 50006
     },
     {
       "id": "patrolChest_109",

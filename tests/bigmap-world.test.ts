@@ -29,8 +29,8 @@ import { loadBigMapConfig, makeUnlockContext } from './helpers/bigmap-fixtures';
 const config = loadBigMapConfig();
 
 test('12 张 BigMap 表全部解析成功且关键字段对得上', () => {
-    assert.equal(config.world.rows, 40);
-    assert.equal(config.world.cols, 40);
+    assert.equal(config.world.rows, 100);
+    assert.equal(config.world.cols, 100);
     assert.equal(config.world.npcBaseCount, 16);
     assert.equal(config.buildings.size, 23);
     assert.equal(config.cities.size, 25);

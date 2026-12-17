@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { ZCControlKind } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import test from 'node:test';
 import type { ZCUnitDefinition } from '../assets/script/app/zcds/model/ZCCombatCatalog';
-import type { ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
+import { ZCUnitBattleState, type ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import type { ZCMatchMap } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import { ZCMapGeometry } from '../assets/script/app/zcds/model/ZCMapGeometry';
 import { ZCTargetingSystem } from '../assets/script/app/zcds/model/systems/ZCTargetingSystem';
@@ -333,6 +333,48 @@ test('硬控期间仇恨窗口顺延：受控时间不损耗仇恨寿命，解�
 
     // 解控后成功锁定仇恨攻击者
     assert.equal(f.me.targetUnitId, f.attacker.id, '解控后应顺利反击仇恨目标');
+});
+
+test('冷却中只读取一次锁定目标，下一拍重算滞回距离，目标死亡后立即换敌', () => {
+    const f = fixture();
+    f.me.targetUnitId = f.attacker.id;
+    f.me.battleState = ZCUnitBattleState.Idle;
+    f.me.nextAttackAt = 10;
+    const current = f.targeting.current;
+    let reads = 0;
+    f.targeting.current = function (unit, out) {
+        reads++;
+        return current.call(this, unit, out);
+    };
+    ZCUnitSystem.update([f.me], .05, f.context);
+    assert.equal(reads, 1);
+    f.attacker.freeX = 120;
+    ZCUnitSystem.update([f.me], .05, f.context);
+    assert.equal(f.me.battleState, ZCUnitBattleState.Idle);
+    f.attacker.freeX = 150;
+    ZCUnitSystem.update([f.me], .05, f.context);
+    assert.equal(f.me.battleState, ZCUnitBattleState.Move);
+    f.attacker.hp = 0;
+    ZCUnitSystem.update([f.me], .05, f.context);
+    assert.equal(f.me.targetUnitId, f.nearest.id);
+    assert.equal(f.me.battleState, ZCUnitBattleState.Idle);
+});
+
+test('守家半径含边界，同距保留首个威胁，距离查询排除不可攻击的空军', () => {
+    const f = fixture();
+    f.attacker.freeX = 150;
+    f.nearest.freeX = -150;
+    f.attacker.targetWallHexId = 10;
+    f.nearest.targetBuildingHexId = 11;
+    f.setHexProvider(id => ({ id, owner: f.me.owner }));
+    assert.equal(f.targeting.findNearbyStructureBreaker(f.me), f.attacker);
+    f.attacker.freeX++;
+    assert.equal(f.targeting.findNearbyStructureBreaker(f.me), f.nearest);
+    assert.equal(f.targeting.nearestEnemyDistance(f.me), 150);
+    f.definition.canAttackAir = false;
+    f.definition.flying = true;
+    assert.equal(f.targeting.findNearbyStructureBreaker(f.me), null);
+    assert.equal(f.targeting.nearestEnemyDistance(f.me), Infinity);
 });
 
 test('近身拆家威胁打破追击锁：走位追人状态下近身敌人攻击我方城墙时转火守家', () => {

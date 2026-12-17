@@ -6,7 +6,7 @@ import { loadViews } from './helpers/zcds-view-fixtures';
 test('unit art queries use their injected match and missing art emits once', () => {
     const { load } = loadViews();
     const events = load('../../../framework/event/EventMgr').EventMgr.instance;
-    const intents = load('./ZCGameHudEvents').ZCGameUiEvent;
+    const intents = load('../application/ZCGameHudEvents').ZCGameUiEvent;
     const View = load('./ZCUnitView').ZCUnitView;
     const a = new View(), b = new View();
     const first = {}, second = {}, listener = {};

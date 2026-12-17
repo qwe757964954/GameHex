@@ -36,9 +36,7 @@ export class Byte {
         /**@private */
         this._allocated_ = 8;
         /**@private 原始数据。*/
-        //this._d_=null;
         /**@private DataView*/
-        //this._u8d_=null;
         /**@private */
         this._pos_ = 0;
         /**@private */

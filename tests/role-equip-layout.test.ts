@@ -32,11 +32,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { assetPath } from './helpers/asset-paths';
-import { ROLE_GEM_SOCKET_COUNT } from '../assets/script/app/role/RoleTypes';
+import { assetDirPaths, assetPath } from './helpers/asset-paths';
+import {
+    ROLE_EQUIP_ICON_SAFE_BOX,
+    ROLE_EQUIP_ICON_SCALE,
+    ROLE_GEM_SOCKET_COUNT,
+} from '../assets/script/app/role/RoleTypes';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PROJECT = join(HERE, '..');
@@ -147,17 +151,31 @@ test('★ 装备栏 6 格的框/图标/等级文字都在 com_goods 盒内（父
     }
 });
 
-test('★ 框/图标锚点与父同口径 (0,1) + lpos (0,0)：写成 (0.5,0.5) 会整体偏出半盒', () => {
+test('★ 品质框锚点与父同口径 (0,1) + lpos (0,0)：写成 (0.5,0.5) 会整体偏出半盒', () => {
     const arr = load(ROLE);
     const root = res(arr, arr[0].data)!;
     for (const i of SLOTS) {
-        const { frame, icon } = slotParts(arr, root, i);
-        for (const [label, node] of [['品质框', frame], ['图标', icon]] as const) {
-            const t = ui(arr, node)!;
-            assert.deepEqual([t._anchorPoint.x, t._anchorPoint.y], [0, 1], `Equip${i} ${label} 锚点`);
-            assert.deepEqual([node._lpos.x, node._lpos.y], [0, 0], `Equip${i} ${label} lpos`);
-            assert.deepEqual([t._contentSize.width, t._contentSize.height], [100, 100], `Equip${i} ${label} 尺寸`);
-        }
+        const { frame } = slotParts(arr, root, i);
+        const t = ui(arr, frame)!;
+        assert.deepEqual([t._anchorPoint.x, t._anchorPoint.y], [0, 1], `Equip${i} 品质框锚点`);
+        assert.deepEqual([frame._lpos.x, frame._lpos.y], [0, 0], `Equip${i} 品质框 lpos`);
+        assert.deepEqual([t._contentSize.width, t._contentSize.height], [100, 100], `Equip${i} 品质框尺寸`);
+    }
+});
+
+test('★ 图标锚点必须居中 (0.5,0.5) + lpos (50,-50)：缩放在锚点上做，写 (0,1) 会往左上缩', () => {
+    const arr = load(ROLE);
+    const root = res(arr, arr[0].data)!;
+    for (const i of SLOTS) {
+        const { goods, icon } = slotParts(arr, root, i);
+        const t = ui(arr, icon)!;
+        assert.deepEqual([t._anchorPoint.x, t._anchorPoint.y], [0.5, 0.5], `Equip${i} 图标锚点必须居中`);
+        // 100×100 的图标以 (50,-50) 落在 100×100、anchor(0,1) 的 com_goods 中心 ⇒ 视觉与旧的 (0,0) 完全等价。
+        assert.deepEqual([icon._lpos.x, icon._lpos.y], [50, -50], `Equip${i} 图标 lpos`);
+        assert.deepEqual([t._contentSize.width, t._contentSize.height], [100, 100], `Equip${i} 图标尺寸`);
+
+        // 容器仍保持 (0,1)：只有图标的锚点变了，别顺手把 com_goods 也改成居中。
+        assert.deepEqual([ui(arr, goods)!._anchorPoint.x, ui(arr, goods)!._anchorPoint.y], [0, 1], `Equip${i}/com_goods 锚点`);
     }
 });
 
@@ -208,6 +226,55 @@ test('层级序：图标在等级文字之前（文字压在图标上，反了�
             `Equip${i} 的 com_goods 子节点顺序应为 …Icon…LevelLabel，实际 ${JSON.stringify(names)}`,
         );
     }
+});
+
+test('★ 装备图标缩放统一 0.9：6 格 Icon._lscale 一致（§199；单图覆盖在 RoleEquipSlot.render 按 iconKey 写，§225）', () => {
+    const arr = load(ROLE);
+    const root = res(arr, arr[0].data)!;
+    for (const i of SLOTS) {
+        const { icon } = slotParts(arr, root, i);
+        assert.equal(ROLE_EQUIP_ICON_SCALE, 0.9);
+        assert.deepEqual(
+            [icon._lscale.x, icon._lscale.y],
+            [ROLE_EQUIP_ICON_SCALE, ROLE_EQUIP_ICON_SCALE],
+            `Equip${i} 图标缩放应为 ${ROLE_EQUIP_ICON_SCALE}`,
+        );
+
+        // 渲染后的可见边长（100 画布 × 缩放）必须落在品质框的黑边以内（96 框 − 每边 4 描边）。
+        const t = ui(arr, icon)!;
+        const visible = Math.max(t._contentSize.width, t._contentSize.height)
+            * Math.max(icon._lscale.x, icon._lscale.y);
+        assert.ok(
+            visible <= ROLE_EQUIP_ICON_SAFE_BOX,
+            `Equip${i} 图标可见边长 ${visible.toFixed(1)} 超过框内可用区 ${ROLE_EQUIP_ICON_SAFE_BOX}`,
+        );
+    }
+});
+
+test('★ 全部装备图标都在框内：任何一张的内容边长 ×0.9 都 ≤ 框内可用区（超了就得单独降）', () => {
+    const dirs = assetDirPaths('icons/equip');
+    assert.ok(dirs.length > 0, '找不到图标目录');
+    const worst: { name: string; size: number }[] = [];
+    for (const dir of dirs) {
+        for (const file of readdirSync(dir)) {
+            if (!file.endsWith('.png.meta')) continue;
+            const meta = JSON.parse(readFileSync(join(dir, file), 'utf8')) as Obj;
+            const frames = Object.values(meta.subMetas ?? {}) as Obj[];
+            const data = frames.map(f => f.userData ?? {}).find(u => typeof u.width === 'number');
+            if (!data) continue;
+            worst.push({ name: file, size: Math.max(data.width as number, data.height as number) });
+        }
+    }
+    assert.ok(worst.length >= 50, `装备图标应有 50+ 张，实际读到 ${worst.length} 张`);
+
+    worst.sort((a, b) => b.size - a.size);
+    const top = worst[0];
+    const visible = top.size * ROLE_EQUIP_ICON_SCALE;
+    assert.ok(
+        visible <= ROLE_EQUIP_ICON_SAFE_BOX,
+        `最大的一张 ${top.name} 内容 ${top.size} × ${ROLE_EQUIP_ICON_SCALE} = ${visible.toFixed(1)} 超过框内可用区 `
+        + `${ROLE_EQUIP_ICON_SAFE_BOX}：这张要单独降到 ${(ROLE_EQUIP_ICON_SAFE_BOX / top.size).toFixed(3)} 以下`,
+    );
 });
 
 test('背包列表项 RoleBagItem/QualityFrame 也必须是 CUSTOM（全项目不得再有 TRIMMED 的框/图标）', () => {

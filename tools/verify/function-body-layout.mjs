@@ -33,7 +33,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
-import { changedFiles, norm } from './verify.mjs';
+import { changedFiles, resolveGuardChangedFiles, norm } from './verify.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -461,8 +461,11 @@ function gitChangedFiles() {
     return out;
 }
 
-function changedSourceFiles() {
-    const candidates = [...changedFiles(), ...gitChangedFiles()]
+function changedSourceFiles(rawFiles = null, whitelistOnly = false) {
+    const rawList = Array.isArray(rawFiles)
+        ? (whitelistOnly ? rawFiles : [...rawFiles, ...gitChangedFiles()])
+        : [...changedFiles(), ...gitChangedFiles()];
+    const candidates = rawList
         .map(norm)
         .filter((file) => {
             if (!file) return false;
@@ -506,8 +509,13 @@ function printScan(results, collection, options = {}) {
     return { a, b, unreadable };
 }
 
-function runCheck() {
-    const files = changedSourceFiles();
+function runCheck(argv = []) {
+    const { files: rawChanged, useStaged, hasInjected, emptyStaged } = resolveGuardChangedFiles(argv);
+    if (emptyStaged) {
+        console.error('[layout] ❌ --staged 模式未读到任何暂存文件（tmp/svn-staged.txt 不存在或为空）');
+        return 2;
+    }
+    const files = changedSourceFiles(rawChanged, useStaged || hasInjected);
     console.log(`[layout] 增量检查：改动源码 ${files.length} 个`);
     if (!files.length) {
         console.log('[layout] ✅ 改动集内没有需要检查的 TS/JS 源码');
@@ -571,7 +579,7 @@ function runCli(argv) {
         console.log(`[layout] 基线已写入 ${norm(path.relative(ROOT, file))}（A 类 ${a.length} 处）`);
         return 0;
     }
-    if (mode === 'check') return runCheck();
+    if (mode === 'check') return runCheck(argv);
     if (mode === 'compare') return runCompare(argv[3], argv[4]);
     console.error(`未知模式：${mode}（可用：scan / check / baseline / compare）`);
     return 2;

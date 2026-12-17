@@ -1,7 +1,6 @@
 import {
     COMMON_ART_ROOT,
     SEVEN_DAY_ART_ROOT,
-    spriteFramePath,
 } from '../ArtPaths';
 
 /** `cc.Sprite._type` 数值映射（避免非视图文件为了 `0` / `1` import `cc`）。 */
@@ -25,8 +24,3 @@ export const COMMON_SHARED_ART = {
     redDotNew: { root: COMMON_ART_ROOT, name: 'cm_red_dot_new' },
     panelTitleBrown: { root: COMMON_ART_ROOT, name: 'ui/panel/cu_title_brown' },
 } as const;
-
-/** 把 `{ root, name }` 组装为 `resources.load` / bundle 加载路径。 */
-export function commonSharedArtPath(ref: { readonly root: string; readonly name: string }): string {
-    return spriteFramePath(ref.root, ref.name);
-}

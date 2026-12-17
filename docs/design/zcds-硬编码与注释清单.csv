@@ -1,6 +1,6 @@
 ﻿"编号","优先级","阶段","类别","文件","位置","现状与证据","建议动作","验证方式","风险"
 "H1-01","P1","P1 表现单一真源","表现资源","model/ZCVisualResourcePlan.ts","86-209","13 段 xxxUnits 分支，每段按 behaviorKey 补路径，并注释“漏收则静默失效”；effects 数组还有 30+ 行 has() ? PATH : null","改为按 behaviorKey 查 ZCEffectCatalog，一次遍历收集路径","改造前后 buildZCVisualResourcePlan 输出路径集合快照逐条相等","目录必须覆盖全部行为键；漏一个就是静默缺资源"
-"H1-02","P1","P1 表现单一真源","表现资源","model/ZCGameResourcePlan.ts","70-103","6 组手工 paths.add，按批次追加孢爆箭/菌毯/菌丝/冲锋/风弹/导弹路径","删除手工注册，改用 zcAllEffectPaths() 与表扫描并集","buildZCBattleWarmupPaths 输出去重集合与改造前完全一致","目录少登记会少预载；多登记只会多加载，行为不受影响"
+"H1-02","P1","P1 表现单一真源","表现资源","model/ZCGameResourcePlan.ts","70-103","6 组手工 paths.add，按批次追加孢爆箭/菌毯/菌丝/冲锋/风弹/导弹路径","删除手工注册，改用目录化资源枚举与表扫描并集（原 zcAllEffectPaths() 已于 2026-12-17 移除）","buildZCBattleWarmupPaths 输出去重集合与改造前完全一致","目录少登记会少预载；多登记只会多加载，行为不受影响"
 "H1-03","P1","P1 表现单一真源","表现资源","model/ZC*Fx.ts、view/ZCNeutralRewardFx.ts","16 个模块 / 1550 行","多数模块只有路径常量 + zcXxxEffectPath()；ZCNeutralRewardFx 是真正的视图类，不能合并","常量/取路径部分并入目录，模块降为 facade 或删除；视图类保留","现有特效相关 183 个 zcds 测试；按模块逐个删","被测试直接 import 的模块不能直接删，先保留 facade"
 "H1-04","P1","P1 表现单一真源","表现资源","zcds 多文件","14 条重复路径","同一 prefab 在 2~4 个模块重复出现，例如 普攻爆炸","目录只保留一条 prefabPath，其余引用 key","全量扫描路径字面量，重复数 14 → 0","路径字符串必须逐字一致，禁止顺手改资源名"
 "H2-01","P1","P1 表现单一真源","表现参数","model/ZCCombatEffectFlight.ts","82-319","FLIGHT/FACING/FADE/MISSILE 四张按路径索引表；函数分别查表","字段并入 ZCEffectSpec.flight / facingDegrees / fadeSeconds / missile","parity 测试逐 key 严格相等；zcds-combat-effect-flight 测试","同一路径多条 spec 时字段冲突，需要先定唯一性规则"

@@ -3,23 +3,25 @@
  * verify.mjs —— Demo3.8 验收流水线
  *
  * 存在理由：
- *   本工程基线长期带红（全量用例 4294 中 166 失败、assets/script 下 tsc 269 条错误），
- *   "跑一遍看绿不绿" 已经失去判定力 —— 改完之后没人能回答"这次改动引入回归了吗"。
- *   唯一有效判据是「相对基线是否新增」，本脚本把这条口径固化成命令。
+ *   本工程测试基线存在已知历史红灯，直接看「全绿」容易失真 —— 改完之后需要明确回答
+ *   「这次改动是否引入了新增失败用例或新增 tsc 错误」。唯一有效判据是「相对基线零新增」，
+ *   本脚本把这条口径固化成命令。
  *
  * 用法：
- *   node tools/verify/verify.mjs route       只打印"你动了这些文件 → 该跑这些用例"（不执行）
- *   node tools/verify/verify.mjs check       跑 diff 命中的最小用例集 + tsc，对比基线（推荐，快）
- *   node tools/verify/verify.mjs full        全量用例 + tsc，对比基线
- *   node tools/verify/verify.mjs baseline    重算并落盘基线快照
- *   node tools/verify/verify.mjs defs        改动集内互相引用的符号是否都有导出
- *   node tools/verify/verify.mjs gate       提交前一键：route → defs → check，并归档原始输出
+ *   node tools/verify/verify.mjs route [--staged]       打印改动文件命中的最小用例集（不执行）
+ *   node tools/verify/verify.mjs check [--staged]       跑命中的最小用例集 + tsc，对比基线（推荐，快）
+ *   node tools/verify/verify.mjs full                   全量用例 + tsc，对比基线
+ *   node tools/verify/verify.mjs baseline               重算并落盘基线快照
+ *   node tools/verify/verify.mjs defs [--staged]        改动集内互相引用的符号是否都有导出
+ *   node tools/verify/verify.mjs gate [--staged]        提交前一键：route → defs → check，并归档原始输出
  *
- * VERIFY_CHANGED_FILES：换行分隔的改动文件列表，供 CI 传 PR diff；设置后优先于 svn/git status。
+ * VERIFY_CHANGED_FILES：换行分隔的改动文件列表，设置后优先于暂存单与 svn/git status。
+ * --staged / VERIFY_STAGED=1：以 tmp/svn-staged.txt 作为改动白名单（共享工作副本防脏文件污染）；
+ *   暂存单不存在或为空时退出码 2，禁止回落成空集假绿。
  *
  * 退出码：0 = 相对基线零新增；1 = 有新增；2 = 工具自身出错
  *
- * 约定：本文件是 .mjs 不是 .ts —— 工程 tsconfig 无 include，放 .ts 会被全量编译扫进去。
+ * 约定：本文件保持纯 Node ESM（.mjs），不依赖 tsx 启动即可执行。
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -30,6 +32,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
 const BASELINE = path.join(ROOT, 'tmp', 'verify', 'baseline.json');
+const STAGED_FILE = path.join(ROOT, 'tmp', 'svn-staged.txt');
 
 /**
  * 路由表真源。历史教训：这张表 2026-10-31 从 AGENTS.md 整体迁到 docs/agent/ 下，
@@ -38,8 +41,18 @@ const BASELINE = path.join(ROOT, 'tmp', 'verify', 'baseline.json');
  */
 const ROUTE_SOURCES = ['AGENTS.md', 'docs/agent/规范路由与最小验证.md', 'docs/agent/规范路由与最小验证表.md'];
 
+/** 非路由真源文档（历史报告、设计方案、自动生成的红清单等），禁止混入自动路由扫描。 */
+const NON_ROUTE_PREFIXES = ['docs/reports/', 'docs/history/', 'docs/design/'];
+const NON_ROUTE_FILES = new Set(['docs/agent/测试基线红清单.md']);
+
+function isExcludedRouteDoc(rel) {
+  const key = norm(rel);
+  if (NON_ROUTE_FILES.has(key)) return true;
+  return NON_ROUTE_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
 /**
- * 路由表候选源 = 显式清单 ∪ 自动扫描（根目录 `*.md` + `docs/**\/*.md`）。
+ * 路由表候选源 = 显式清单 ∪ 自动扫描（根目录 `*.md` + `docs/**\/*.md`，排除历史报告/设计方案/红清单）。
  *
  * 只靠清单不够：这张表历史上已经整体搬过一次家（`AGENTS.md` → `docs/agent/`），
  * 搬家不会通知工具。自动扫描让「新放一份规范表」自动被看见，清单只负责排序优先。
@@ -49,7 +62,10 @@ function routeSources() {
   const out = ROUTE_SOURCES.slice();
   const push = (rel) => {
     const key = norm(rel);
-    if (!seen.has(key) && key.endsWith('.md')) { seen.add(key); out.push(key); }
+    if (!seen.has(key) && key.endsWith('.md') && !isExcludedRouteDoc(key)) {
+      seen.add(key);
+      out.push(key);
+    }
   };
   for (const entry of fs.readdirSync(ROOT, { withFileTypes: true })) {
     if (entry.isFile()) push(entry.name);
@@ -75,11 +91,45 @@ const run = (cmd, opts = {}) =>
 
 // ---------------------------------------------------------------- 改动文件
 
-function changedFiles() {
-  // CI 里工作树是干净的，必须允许把 PR diff 显式喂进来；否则 route/defs 会查 0 个文件（假绿）。
+/** 读取 tmp/svn-staged.txt（兼容无 BOM / 带 BOM UTF-16LE 与 UTF-8），返回相对仓库根的去重路径列表。 */
+function readStagedFiles(stageFile = STAGED_FILE) {
+  if (!fs.existsSync(stageFile)) return [];
+  const buffer = fs.readFileSync(stageFile);
+  if (buffer.length === 0) return [];
+
+  let content = '';
+  if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
+    content = buffer.subarray(2).toString('utf16le');
+  } else if (buffer.length >= 2 && buffer[1] === 0x00) {
+    content = buffer.toString('utf16le');
+  } else {
+    content = buffer.toString('utf8');
+  }
+
+  const seen = new Set();
+  const out = [];
+  for (const raw of content.split(/\r?\n/)) {
+    const cleaned = raw.replace(/[\0\r\n]/g, '').trim();
+    if (!cleaned) continue;
+    const abs = path.resolve(ROOT, cleaned);
+    const rel = norm(path.relative(ROOT, abs));
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    if (!seen.has(rel)) {
+      seen.add(rel);
+      out.push(rel);
+    }
+  }
+  return out;
+}
+
+function changedFiles(opts = {}) {
+  // CI / 外部注入白名单优先级最高，避免共享工作区脏文件或干净工作树导致误判。
   const injected = process.env.VERIFY_CHANGED_FILES;
   if (injected && injected.trim()) {
     return injected.split(/\r?\n/).map((l) => norm(l.trim())).filter(Boolean);
+  }
+  if (opts.staged || process.env.VERIFY_STAGED === '1') {
+    return readStagedFiles(opts.stageFile);
   }
   const svn = run('svn status');
   if (svn.status === 0 && svn.stdout.trim()) {
@@ -98,6 +148,19 @@ function changedFiles() {
       .map((l) => norm(l.slice(3)));
   }
   return [];
+}
+
+/**
+ * 供 verify / ast-guard / constant-guard / function-body-layout 共用的改动集解析入口。
+ * 当 `--staged` 或 `VERIFY_STAGED=1` 启用且无外部注入、且暂存单为空时，`emptyStaged` 为 true，
+ * 调用方必须返回退出码 2，避免空暂存单产出假绿。
+ */
+function resolveGuardChangedFiles(argv = [], opts = {}) {
+  const useStaged = argv.includes('--staged') || process.env.VERIFY_STAGED === '1';
+  const hasInjected = Boolean(process.env.VERIFY_CHANGED_FILES && process.env.VERIFY_CHANGED_FILES.trim());
+  const files = changedFiles({ staged: useStaged, stageFile: opts.stageFile });
+  const emptyStaged = Boolean(useStaged && !hasInjected && files.length === 0);
+  return { files, useStaged, hasInjected, emptyStaged };
 }
 
 // ------------------------------------------------- AGENTS.md 路由表 → 规则
@@ -185,6 +248,55 @@ function parseRoutes() {
     console.error(`[debug] 路由源：${found.join(' + ')}`);
   }
   return { rows: all, ok, sources: found };
+}
+
+/** 仅检查主路由表 `docs/agent/规范路由与最小验证.md`：第一列 glob 必须命中现存文件，绑定的用例文件必须存在。 */
+function findStaleRouteEntries() {
+  const rel = 'docs/agent/规范路由与最小验证.md';
+  const full = path.join(ROOT, rel);
+  if (!fs.existsSync(full)) return [{ source: rel, token: '(file)', reason: '路由表文件不存在' }];
+  const rows = parseRows(fs.readFileSync(full, 'utf8').split(/\r?\n/));
+  const list = [];
+  const skipDir = new Set(['node_modules', 'library', 'temp', 'build', '.git', '.codegraph', '.worktrees', 'tmp', 'outputs', 'logs']);
+  const files = [];
+  const walk = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, ent.name);
+      if (ent.isDirectory()) { if (!skipDir.has(ent.name)) walk(p); }
+      else files.push(norm(path.relative(ROOT, p)));
+    }
+  };
+  walk(ROOT);
+  const globToRe = (g) => {
+    let out = '';
+    for (let i = 0; i < g.length; i++) {
+      const ch = g[i];
+      if (ch === '*') {
+        if (g[i + 1] === '*') { out += '.*'; i++; }
+        else out += '[^/]*';
+      } else if (ch === '?') out += '[^/]';
+      else out += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    }
+    return new RegExp(`^${out}$`);
+  };
+  for (const row of rows) {
+    for (const raw of keysOf(row.paths)) {
+      const token = raw.trim();
+      if (!token || token.includes('...') || token.includes('…') || /[\s{}|]/.test(token)) continue;
+      if (!/^(?:assets|tools|tests|docs|config)\//.test(token) && !/\.(?:ts|json|prefab|meta|mjs)$/.test(token)) continue;
+      const clean = token.replace(/\/$/, '');
+      const matched = clean.includes('*') || clean.includes('?')
+        ? files.some((f) => globToRe(clean).test(f))
+        : clean.includes('/')
+          ? files.some((f) => f === clean || f.startsWith(`${clean}/`))
+          : files.some((f) => path.basename(f) === clean);
+      if (!matched) list.push({ source: rel, token, reason: '路由表第一列路径 / glob 零命中' });
+    }
+    for (const t of row.tests) {
+      if (!fs.existsSync(path.join(ROOT, t))) list.push({ source: rel, token: t, reason: '路由表绑定的测试文件不存在' });
+    }
+  }
+  return list;
 }
 
 function matchRoute(row, file) {
@@ -608,21 +720,33 @@ function runAllTests() {
 }
 
 /**
- * tsc 错误指纹刻意不含行列号 —— 文件头部增删一行会让全部 269 条错的行号整体位移，
- * 含行列号的 key 会虚报成"269 条新增"，判据直接失效。
+ * tsc 错误指纹刻意不含行列号 —— 文件头部增删一行不会让行号整体位移虚报新增。
+ * 同步检查主工程 tsconfig.json 与 core 严格锁 tools/verify/tsconfig.strict.json，
+ * 确保 verify check / gate 直接守住 core 层的 strict 类型契约。
  */
 function collectTsc() {
-  const r = run('npx tsc --noEmit');
-  const out = (r.stdout || '') + (r.stderr || '');
   const set = new Set();
   let total = 0;
-  for (const line of out.split(/\r?\n/)) {
-    if (!/^assets\/script\//.test(line)) continue;
-    const m = /^([\w\-./\\]+)\((\d+),(\d+)\):\s+(error TS\d+):\s*(.*)$/.exec(line);
-    if (!m) continue;
-    total++;
-    set.add(`${norm(m[1])}|${m[4]}|${m[5].trim().slice(0, 120)}`);
+  const parseErrors = (out, prefix = '') => {
+    for (const line of out.split(/\r?\n/)) {
+      const normalizedLine = line.replace(/\\/g, '/');
+      if (!/^assets\/script\//.test(normalizedLine)) continue;
+      const m = /^([\w\-./]+)\((\d+),(\d+)\):\s+(error TS\d+):\s*(.*)$/.exec(normalizedLine);
+      if (!m) continue;
+      total++;
+      set.add(`${prefix}${norm(m[1])}|${m[4]}|${m[5].trim().slice(0, 120)}`);
+    }
+  };
+
+  const mainRes = run('npx tsc --noEmit');
+  parseErrors(`${mainRes.stdout || ''}\n${mainRes.stderr || ''}`);
+
+  const strictConfig = path.join(ROOT, 'tools', 'verify', 'tsconfig.strict.json');
+  if (fs.existsSync(strictConfig)) {
+    const strictRes = run('npx tsc --noEmit -p tools/verify/tsconfig.strict.json');
+    parseErrors(`${strictRes.stdout || ''}\n${strictRes.stderr || ''}`, '[strict]');
   }
+
   return { fingerprints: [...set].sort(), total };
 }
 
@@ -792,7 +916,7 @@ function printRedList(argv) {
   console.log('| --- | --- | --- | --- | --- | --- | --- |');
   names.forEach((n, i) => {
     const files = attributed.get(n) ?? [];
-    const fileCell = files.length ? files.map((f) => `\`${f}\``).join('<br>') : '⚠️ 未定位';
+    const fileCell = files.length ? files.map((f) => `\`${norm(f).replace(/^tests\//, '')}\``).join('<br>') : '⚠️ 未定位';
     const verdict = (() => {
       if (offline) return '—';
       if (!files.length) return '—';
@@ -897,12 +1021,15 @@ function writeGateReport(files, outputs, bad, outDir = null) {
 }
 
 /** 提交前一键：逐道门跑一遍，汇总退出码并归档；任一门非 0 即不放行。 */
-function runGate(files) {
+function runGate(files, opts = {}) {
     const script = norm(path.join(ROOT, 'tools', 'verify', 'verify.mjs'));
+    const childEnv = opts.injectedFiles
+        ? { ...process.env, VERIFY_CHANGED_FILES: opts.injectedFiles.join('\n') }
+        : process.env;
     const outputs = [];
     let bad = 0;
     for (const step of GATE_STEPS) {
-        const r = run(`node "${script}" ${step.name}`);
+        const r = run(`node "${script}" ${step.name}`, { env: childEnv });
         const out = `${r.stdout || ''}${r.stderr || ''}`;
         const code = r.status == null ? 2 : r.status;
         if (code !== 0) bad++;
@@ -918,19 +1045,31 @@ function runGate(files) {
 /** CLI 主体，返回退出码（0 零新增 / 1 有新增 / 2 工具自身出错）。 */
 function runCli(argv) {
   const mode = argv[2] || 'check';
-  const files = changedFiles().filter((f) => /\.(ts|json|prefab|meta)$/.test(f));
+  const { files: rawChanged, useStaged, hasInjected, emptyStaged } = resolveGuardChangedFiles(argv);
+
+  if (emptyStaged && ['route', 'defs', 'check', 'gate'].includes(mode)) {
+    console.error('❌ --staged 模式未读到任何暂存文件（tmp/svn-staged.txt 不存在或为空）；请先执行 `node tools/dev/svn-stage.mjs add <文件>`');
+    return 2;
+  }
+
+  const files = rawChanged.filter((f) => /\.(ts|json|prefab|meta)$/.test(f));
 
   if (mode === 'route') {
+    const stale = findStaleRouteEntries();
     const sel = selectTests(files);
     printRouteHits(sel, files);
+    if (stale.length) {
+      console.error(`\n❌ 路由表过期项 ${stale.length} 条（改表后请同步源码/测试位置）：`);
+      stale.forEach((s) => console.error(`   ${s.token}：${s.reason}`));
+    }
     console.log(`\n应跑 ${sel.tests.length} 个用例：`);
     sel.tests.forEach((t) => console.log(`  ${t}`));
-    return sel.routeOk ? 0 : 2;
+    return sel.routeOk && !stale.length ? 0 : 2;
   }
 
   if (mode === 'defs') {
     // 主流程的 files 只看 ts/json/prefab/meta；定义检查还要覆盖 tests → tools/**/*.mjs 这类组合。
-    const defsFiles = changedFiles().filter((f) => /\.(ts|mjs)$/.test(f));
+    const defsFiles = rawChanged.filter((f) => /\.(ts|mjs)$/.test(f));
     const result = checkDefinitions(defsFiles);
     console.log(`[verify] 定义完整性：检查 ${result.checked} 个跨文件引用，跳过 ${result.skipped} 个`);
     if (!result.issues.length) {
@@ -943,7 +1082,7 @@ function runCli(argv) {
   }
 
   if (mode === 'gate') {
-    return runGate(files);
+    return runGate(files, useStaged && !hasInjected ? { injectedFiles: rawChanged } : {});
   }
 
   if (mode === 'reds') {
@@ -1105,7 +1244,7 @@ function runCli(argv) {
   return bad === 0 ? 0 : 1;
 }
 
-export { runCli, printRouteHits, parseRoutes, parseRows, routeSources, matchRoute, selectTests, norm, changedFiles, runGate, writeGateReport, checkDefinitions, exportedNamesOf, testCommand, tapSummaryOk, parseTestRun, splitTestBatches, baselineSentinelFiles, runBatchedTests, attributeFailures, appendAcceptLog, soloVerdicts };
+export { runCli, printRouteHits, parseRoutes, parseRows, routeSources, matchRoute, selectTests, norm, changedFiles, readStagedFiles, resolveGuardChangedFiles, runGate, writeGateReport, checkDefinitions, exportedNamesOf, testCommand, tapSummaryOk, parseTestRun, splitTestBatches, baselineSentinelFiles, runBatchedTests, attributeFailures, appendAcceptLog, soloVerdicts, findStaleRouteEntries };
 
 // 直接 `node tools/verify/verify.mjs …` 才跑 CLI；被 import 时只导出（供用例断言）。
 const invokedDirectly = process.argv[1]

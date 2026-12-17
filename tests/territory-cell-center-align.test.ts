@@ -81,7 +81,8 @@ const DECOR_MAX_VISIBLE_HEIGHT_RATIO = 1.05;
  * **按装饰件口径量**、但名字不带 `territory_decor_` 前缀的三张图（2026-12-02）。
  *
  * 随机据点的新装饰：推土机 `extension_down`（128 见方、trim 89×94 ⇒ 归一后 **84 × 88.7**，
- * 台面高 98.6%）、添加门 / 放大门 `gate_add` / `gate_enlarge`（116×89 ⇒ 84 × 64.4）、
+ * 台面高 98.6% —— 2026-12-14 第 200 批用户嫌大 ⇒ `buildSize 0.85`，屏上 71.4 × 75.4 = 79.4%）、
+ * 添加门 / 放大门 `gate_add` / `gate_enlarge`（116×89 ⇒ 84 × 64.4）、
  * 收音机 `syj`（归一后 84 × 77.0，台面高 85.6% —— 只比 0.85 的上限高 0.5px，
  * 那是「按 17 号字量出来的四舍五入」，不值得为它改尺寸）。
  *
@@ -302,11 +303,19 @@ test('★★★applyIconPlacement 必须同时做「可见宽度归一」与「t
         '要有 applyIconPlacement 作为图标落点/缩放的唯一写入口');
     const at = STATION_SRC.indexOf('private applyIconPlacement(');
     const body = STATION_SRC.slice(at, STATION_SRC.indexOf('\n    private ', at + 10));
-    // 缩放：按 trim 后可见宽反算。
+    // 缩放：按 trim 后可见宽反算（细高图 `iconHeightFit` 改按可见高，见 `iconNormFactor`）。
     assert.match(body, /const visibleWidth = trimmed\.width \* canvasScaleX;/,
         '必须用 trim 后的可见宽算缩放（用画布宽会把留白算进尺寸）');
-    assert.match(body, /BUILDING_VISIBLE_WIDTH \/ visibleWidth/,
-        '缩放必须归一到目标可见宽度');
+    assert.match(body, /const scale = this\.iconNormFactor\(visibleWidth, visibleHeight\) \* this\.iconSizeScale;/,
+        '缩放必须经 `iconNormFactor` 归一到目标尺寸（按宽 or 按高），再乘 `buildSize`');
+    // 归一函数本体：两档的分母都必须是 `BUILDING_VISIBLE_WIDTH`（不是别的魔法数）。
+    const normAt = STATION_SRC.indexOf('private iconNormFactor(');
+    assert.ok(normAt > 0, '要有 `iconNormFactor` 作为归一系数的唯一出口');
+    const normBody = STATION_SRC.slice(normAt, STATION_SRC.indexOf('\n    private ', normAt + 10));
+    assert.match(normBody, /this\.iconHeightFit \? visibleHeight : visibleWidth/,
+        '默认按可见宽、`iconHeightFit` 按可见高 —— 反过来会把所有建筑按高归一');
+    assert.match(normBody, /base > 0 \? BUILDING_VISIBLE_WIDTH \/ base : 1/,
+        '归一必须归一到 `BUILDING_VISIBLE_WIDTH`；除零兜底 1');
     // 偏移：抵消 trim 造成的可见区偏离。
     assert.match(body, /const shiftX = frame\.offset\.x \* canvasScaleX \* scale;/,
         '必须按 frame.offset 补偿 trim 偏移（否则同类建筑高低不齐）');
@@ -469,7 +478,7 @@ test('★★trim 偏移补偿量必须与 meta 实测一致（防止公式被改
 test('★★★buildSize 必须乘进缩放（不是替换归一系数）', () => {
     const at = STATION_SRC.indexOf('private applyIconPlacement(');
     const body = STATION_SRC.slice(at, STATION_SRC.indexOf('\n    private applyIconScale(', at));
-    assert.match(body, /BUILDING_VISIBLE_WIDTH \/ visibleWidth : 1\) \* this\.iconSizeScale/,
+    assert.match(body, /this\.iconNormFactor\(visibleWidth, visibleHeight\) \* this\.iconSizeScale/,
         'scale 必须是「归一系数 × iconSizeScale」—— 少了乘号，表里的 buildSize 就不生效');
 });
 
@@ -510,22 +519,27 @@ test('★★体量表：据点帐篷 69004 = 1.1（帐篷放大），首领 6900
         '69004 `territory_outpost_v1` 的体量必须是 1.1（12-11 用户「改 1.1 约回到原尺寸」）');
     assert.equal(sizeOf.get(69003), 2, '69003 首领建筑仍是 2 —— 别在改帐篷时顺手动了它');
     // 12-11：「新的宝箱图片 territory_fixed_resource_v1 和 territory_decor_12_v1 也统一改小成 0.95」。
-    // 两张新图都换过美术，0.95 是**屏上对齐**的那一档，改回 1 会明显偏大。
-    assert.equal(sizeOf.get(69005), 0.95, '69005 `territory_fixed_resource_v1` 体量 0.95');
+    // 12-15 用户：「紫色宝箱按照红色宝箱大小调整」⇒ 紫箱 `territory_fixed_resource_v1`（69005）改成 0.77：
+    // 红/橙箱 `coinBox`（69020，buildSize 1）的 rect 144 宽里含 33px 半透明外发光，实心仅 111 宽；
+    // 归一 84 后红箱实心约 64.75，紫箱无留白（130 即实心）按 0.95 是 79.8，明显大一圈。
+    // 取 111/144 ≈ 0.77 ⇒ 紫箱实心 64.7，与红箱对齐（见 `TERRITORY_FIXED_CHEST_ART_SCALE`）。
+    assert.equal(sizeOf.get(69005), 0.77, '69005 `territory_fixed_resource_v1` 体量 0.77（对齐红箱实心宽）');
     assert.equal(sizeOf.get(69019), 0.95, '69019 `territory_decor_12_v1` 体量 0.95');
     // 换算给后来人：归一后 84 宽，×1.2 ⇒ 100.8 × 92.5（台面 90 的 102.8%）；
     // 12-11 用户看着偏大 ⇒ ×1.1 ⇒ 92.4 × **84.8**（94.2%，落回 0.85 功能建筑上限以内）。
     // 2026-12-11：美术重画帐篷（可见框 158×134 → 158×145，`207,34,185,179` 同宽更扁）
     // ⇒ 归一后高从 71.3 涨到 77.1；两张（亮版 / `_before` 暗版）同框，一起算。
-    // 帐篷是**站在台面上的模型**（底部还有一圈沙地底座，`TERRITORY_BUILDING_LIFT_PX` 再抬 15px），
-    // 轻微越过格面上沿本来就是设计意图；再往上（例如 1.4 ⇒ 107.9）就真的「顶满格子」了，请先看截图。
+    // ⚠️ 2026-12-14 第 218 批：关卡图标由**帐篷换成细高警示牌**（63×95，宽高比 0.66）。
+    // 按可见宽归一会到 `84 / 0.66 × 1.1 ≈ 139`（台面 154%）⇒ 上下各压掉半格；
+    // 69004 因此进「按可见高归一」白名单（`TERRITORY_BUILDING_HEIGHT_FIT_IDS`）：
+    // 屏上可见高恒为 `84 × 1.1 = 92.4`，宽 `61.3`，与旧帐篷的 94.2% 同一档。
     const meta = readTrim('territory_outpost_v1');
     const placement = visiblePlacement(meta);
     // 缩放直接取表里的 `buildSize`（不另抄一份数）：改表后上面的 1.1 先红，复算跟着换。
-    const scale = (TARGET_VISIBLE_WIDTH / placement.visibleWidth) * sizeOf.get(69004)!;
+    const scale = (TARGET_VISIBLE_WIDTH / placement.visibleHeight) * sizeOf.get(69004)!;
     const height = placement.visibleHeight * scale;
-    assert.ok(Math.abs(height - 84.8) < 0.6,
-        `帐篷归一后可见高应按 84.8 复算（实得 ${height.toFixed(1)}）；改图了就同步这里的数`);
+    assert.ok(Math.abs(height - 92.4) < 0.6,
+        `警示牌归一后可见高应按 92.4 复算（实得 ${height.toFixed(1)}）；改图了就同步这里的数`);
     assert.ok(height < FACE_HEIGHT * 1.05,
         `帐篷可见高 ${height.toFixed(1)} 已达台面高 ${FACE_HEIGHT} 的 `
         + `${(height / FACE_HEIGHT * 100).toFixed(1)}%（越过 105% 就真的「顶满格子」，先看截图）`);
@@ -539,4 +553,15 @@ test('★★体量表：据点帐篷 69004 = 1.1（帐篷放大），首领 6900
         `装饰树 12 的屏上可见高应按 92.1 复算（实得 ${decorHeight.toFixed(1)}）`);
     assert.ok(decorHeight < FACE_HEIGHT * 1.05,
         `装饰树 12 屏上 ${decorHeight.toFixed(1)} 越过台面 105% —— 0.95 也该收不进来就先看截图`);
+
+    // 推土机 69023（2026-12-14 第 200 批）：「推车的大小改小成85%，并且整个图片需要相对地块居中」。
+    // 原 1 ⇒ 屏上 84 × 88.7（台面 95 的 93.4%，上下几乎贴满）；0.85 ⇒ 71.4 × **75.4**（79.4%）。
+    // 居中**不改**：可见框中心仍落在台面中心 —— `HEX_GRID_CONTENT_LIFT`(12.5) 是「锚点→台面中心」，
+    // 这张图另配的 3px 是「新地皮台面 15.5 − 12.5」的补偿（见 `TerritoryBuildingLift`），两者相加正好 15.5。
+    assert.equal(sizeOf.get(69023), 0.85, '69023 `extension_down` 体量 0.85（用户「推车改小成 85%」）');
+    const cartMeta = readTrim('extension_down');
+    const cartPlace = visiblePlacement(cartMeta);
+    const cartHeight = cartPlace.visibleHeight * (TARGET_VISIBLE_WIDTH / cartPlace.visibleWidth) * sizeOf.get(69023)!;
+    assert.ok(Math.abs(cartHeight - 75.4) < 0.8,
+        `推土机屏上可见高应按 75.4 复算（实得 ${cartHeight.toFixed(1)}）；改表了就同步这里的数`);
 });

@@ -25,7 +25,7 @@ import test from 'node:test';
 const PROJECT_ROOT = process.cwd();
 const PREFAB = 'assets/bundles/main-pages/ui/Role/EquipEvolve.prefab';
 const PAGE_SRC = 'assets/script/app/role/EquipEvolvePage.ts';
-const TABBAR_DIR = 'assets/resources/image/main/tabbar';
+const TABBAR_DIR = 'assets/bundles/main-pages/image/tabbar';
 
 type PrefabDoc = Array<Record<string, any>>;
 

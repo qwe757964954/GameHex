@@ -6,7 +6,7 @@
  *
  *  1. **美术口径**（解 PNG）：`TERRITORY_CHEST_ART_METRICS` 的每个数字都要与 `chest_seq_0.png`
  *     的 alpha 包围盒逐项相等；六帧必须同画布、同底边（否则开盖时箱体上下跳）。
- *  2. **换算**（纯函数）：目标可见宽 84 ⇒ 缩放 `84/138`、纵向补偿 `21×scale`。
+ *  2. **换算**（纯函数）：目标可见宽 `84 × 0.77` ⇒ 缩放 `目标/closedWidth`、补偿随缩放。
  *  3. **视图**（源码守卫）：归一必须走「可见宽」而不是「画布高」；位置必须带补偿；
  *     曾经的「可见高 132」不得回流。
  *
@@ -21,6 +21,7 @@ import {
     TERRITORY_CHEST_OPEN_FRAMES,
     territoryChestPlacement,
 } from '../assets/script/app/territory/view/TerritoryChestAnimation';
+import { TERRITORY_FIXED_CHEST_ART_SCALE } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { readPngAlphaBox } from './helpers/png-alpha';
 import { assetPath } from './helpers/asset-paths';
 
@@ -70,7 +71,7 @@ test('六帧同画布、同底边：底边不动，只有箱盖向上长（否�
 // 2. 换算：可见宽归一 + 视觉中心补偿
 // ============================================================
 
-test('目标可见宽 84 ⇒ 缩放 84/可见宽；补偿 = 可见中心与画布中心的差 × scale', () => {
+test('目标可见宽 = 84 × 0.77（对齐红箱实心宽）⇒ 缩放 = 目标/可见宽；补偿随缩放', () => {
     const metrics = TERRITORY_CHEST_ART_METRICS;
     const placement = territoryChestPlacement(metrics, TARGET_WIDTH, metrics.canvasWidth, metrics.canvasHeight);
     const scale = TARGET_WIDTH / metrics.closedWidth;
@@ -129,7 +130,8 @@ test('目标宽非法时退化成 1:1，不产出 NaN / 负数', () => {
 test('归一走「可见宽」而不是「画布高」：旧的 CHEST_VISIBLE_HEIGHT(132) 不得回流', () => {
     const body = stripped(VIEW_SRC);
     assert.doesNotMatch(body, /CHEST_VISIBLE_HEIGHT/, '「按画布高归一」已被废弃（会把箱子算大 1.4 倍）');
-    assert.match(body, /const CHEST_VISIBLE_WIDTH = BUILDING_VISIBLE_WIDTH/, '目标宽必须复用建筑归一宽（唯一真源）');
+    assert.match(body, /const CHEST_VISIBLE_WIDTH = BUILDING_VISIBLE_WIDTH \* TERRITORY_FIXED_CHEST_ART_SCALE/,
+        '目标宽必须复用建筑归一宽 × 紫箱体量（唯一真源，与地图上那只静止紫箱同宽）');
     assert.match(body, /territoryChestPlacement\(TERRITORY_CHEST_ART_METRICS, CHEST_VISIBLE_WIDTH/, '缩放与补偿必须来自 model');
 });
 
@@ -163,8 +165,12 @@ test('缺图时补偿归零（旧的锚点不能残留到下一章）', () => {
 
 /** 站点 `Icon` 节点的出厂尺寸（`TerritoryStation.prefab` 的 128×128，`sizeMode = CUSTOM`）。 */
 const STATION_ICON_NODE_SIZE = 128;
-/** 站点的目标可见宽（`TerritoryStationView.BUILDING_VISIBLE_WIDTH`）。 */
-const TARGET_WIDTH = readStationVisibleWidth();
+/**
+ * 站点的目标可见宽（`TerritoryStationView.BUILDING_VISIBLE_WIDTH × TERRITORY_FIXED_CHEST_ART_SCALE`）。
+ * 紫箱图与红/橙箱 `coinBox` 实心体量对齐后是 `84 × 0.77 = 64.68`（2026-12-15 用户「紫色宝箱按照
+ * 红色宝箱大小调整」，见 `TerritoryMapConfig.TERRITORY_FIXED_CHEST_ART_SCALE`）。
+ */
+const TARGET_WIDTH = readStationVisibleWidth() * TERRITORY_FIXED_CHEST_ART_SCALE;
 
 function readStationVisibleWidth(): number {
     const match = STATION_SRC.match(/export const BUILDING_VISIBLE_WIDTH = (\d+(?:\.\d+)?);/)
@@ -182,7 +188,7 @@ function readStationVisibleWidth(): number {
  * canvasScale = 节点尺寸 / 画布尺寸
  * 可见宽 = rect.width × canvasScale
  * k = BUILDING_VISIBLE_WIDTH / 可见宽
- * 最终可见 = 可见尺寸 × k
+ * 最终可见 = 可见尺寸 × k × `buildSize`（紫箱 69005 = 0.77）
  * ```
  *
  * `rect` 直接用 alpha 包围盒（这张图是自动裁边导入的，`rect` 就是可见区）。

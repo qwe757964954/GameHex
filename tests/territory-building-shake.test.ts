@@ -61,8 +61,10 @@ import * as territoryDecorationScatterModule from '../assets/script/app/territor
 // 镜头居中格的「引导抖动」（第 102 批）：`TerritoryMapView` 自己 import 了这个纯模型，
 // 沙盒的白名单漏了它 ⇒ 整片 `Unexpected dependency: ../model/TerritoryGuideShake`。
 import * as territoryGuideShakeModule from '../assets/script/app/territory/model/TerritoryGuideShake';
+// 原地割草机间歇动画（第 237 批）：`TerritoryMapView` 新 import 的 69023 判据，纯模型零 cc ⇒ 真模块。
+import * as territoryMowerIdleModule from '../assets/script/app/territory/model/TerritoryMowerIdle';
 import { TERRITORY_MONSTER_BOX_ART_SCALE } from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
-import { isTerritoryChestSite } from '../assets/script/app/territory/model/TerritoryMapConfig';
+import { isTerritoryChestSite, TERRITORY_FIXED_CHEST_ART_SCALE } from '../assets/script/app/territory/model/TerritoryMapConfig';
 
 const STATION_SRC = readFileSync('assets/script/app/territory/view/TerritoryStationView.ts', 'utf8');
 const MAP_VIEW_SRC = readFileSync('assets/script/app/territory/view/TerritoryMapView.ts', 'utf8');
@@ -358,6 +360,8 @@ function makeMapView() {
                     Stage: 'stage', Boss: 'boss', AsyncPvp: 'asyncPvp',
                     FixedResource: 'fixedResource', Bonus: 'bonus', PatrolChest: 'patrolChest',
                 },
+                // 2026-12-15 紫箱体量：`TerritoryStationPresentation.buildScaleOf` 运行时读它。
+                TERRITORY_FIXED_CHEST_ART_SCALE,
                 // 巡逻宝箱走「宝箱」分支（2026-11-20 起），`syncChestSpawnView` 会调它。
                 // 给**真模块**，别在这里再抄一份 fixedResource / patrolChest 名单。
                 isTerritoryChestSite,
@@ -503,6 +507,7 @@ if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantM
             if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
         if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
+            if (id === '../model/TerritoryMowerIdle') return territoryMowerIdleModule;
         throw new Error(`Unexpected dependency: ${id}`);
     }
     runInNewContext(code, {
@@ -781,4 +786,18 @@ test('★★★巡逻宝箱的专属倍率不被 buildScaleOf 覆盖（iconScale
     assert.equal(content.iconScale, TERRITORY_MONSTER_BOX_ART_SCALE,
         'MapView 必须 `base.iconScale ?? buildScaleOf`：无 buildingId 的巡逻宝箱'
         + '若被 buildScaleOf(=1) 覆盖，实机就回到满格体量（只测 stationRenderOf 会漏掉）');
+});
+
+test('★★★紫箱体量：空 buildingId 的固定资源宝箱回退 0.77，巡逻宝箱仍 1，配表 id 走 buildScales', () => {
+    const { buildScaleOf } = loadTerritoryStationPresentation();
+    assert.equal(typeof buildScaleOf, 'function', 'TerritoryStationPresentation 要导出 buildScaleOf');
+    const base = { buildingId: '', footprint: [1], unlock: { silverCost: 0, staminaCost: 0, requiredCells: [] } };
+    assert.equal(buildScaleOf({ ...base, type: 'fixedResource', id: 'f1', cellId: 1, configId: '' }, { buildScales: new Map() }),
+        TERRITORY_FIXED_CHEST_ART_SCALE, '无 buildingId 的紫箱（回退 art.fixedResource）必须乘 0.77，不能按 1');
+    assert.equal(buildScaleOf({ ...base, type: 'patrolChest', id: 'p1', cellId: 2, configId: '' }, { buildScales: new Map() }),
+        1, '巡逻宝箱没有 buildingId 时仍回退 1（专属倍率由 patrolChestIconScale 给）');
+    assert.equal(buildScaleOf(
+        { ...base, type: 'fixedResource', id: 'f2', cellId: 3, configId: '', buildingId: '69005' },
+        { buildScales: new Map([[69005, 0.77]]) },
+    ), 0.77, '配了 69005 的格走 build.json 的 buildSize（与 0.77 同一档）');
 });

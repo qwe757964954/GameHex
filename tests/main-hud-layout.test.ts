@@ -242,6 +242,13 @@ test('前提：ArenaRoot 是 ON_WINDOW_RESIZE、BottomHud 是 ALWAYS 且底对�
     assert.equal(bottomWidget._bottom, 0, '底边留 0：整条 HUD 贴屏幕底，导航栏压在上面');
 });
 
+test('销毁顺序：viewport 的 node 被清空时 onDisable 不抛错', () => {
+    const { layout } = buildPage();
+    layout.onEnable();
+    layout.viewport.node = null;
+    assert.doesNotThrow(() => layout.onDisable());
+});
+
 test('前提：页面根尺寸变化时确实挂了重排（源码守卫）', () => {
     const source = readFileSync('assets/script/app/main/MainHudLayout.ts', 'utf8');
     assert.match(source, /this\.viewport\.node\.on\(Node\.EventType\.SIZE_CHANGED, this\.applyLayout, this\)/,

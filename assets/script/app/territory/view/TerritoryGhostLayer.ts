@@ -3,6 +3,7 @@ import type { TerritoryCampaignStage } from '../model/TerritoryCampaignConfig';
 import type { ITerritoryMapPoint } from '../model/TerritoryMapLayout';
 import type { TerritorySite } from '../model/TerritoryMapConfig';
 import { territoryBuildingLift } from '../model/TerritoryBuildingLift';
+import { territoryBuildingHeightFit } from '../model/TerritoryBuildingVariant';
 import type { ITerritoryMapArt } from './TerritoryMapArt';
 import { buildScaleOf, stationIconOf } from './TerritoryStationPresentation';
 import { TerritoryStationView, territoryUsesBottomAnchor } from './TerritoryStationView';
@@ -121,6 +122,8 @@ export class TerritoryGhostLayer {
             icon: frame,
             iconScale: buildScaleOf(site, input.art),
             bottomAnchor: territoryUsesBottomAnchor(Number(site.buildingId)),
+            // 虚影与站点同口径（细高图按可见高归一，见 `model/TerritoryBuildingVariant`）。
+            iconHeightFit: territoryBuildingHeightFit(Number(site.buildingId)),
             iconLift: territoryBuildingLift(Number(site.buildingId)),
             caption: '',
             tint: TERRITORY_COLORS.locked,

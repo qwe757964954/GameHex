@@ -193,7 +193,7 @@ test('B2 图名别名：与大厅 / 商店 / 任务共用哪几张（别以为 F
     // 底栏 / 返回 / 帮助 都是全工程通用的那三张
     assert.equal(LEAGUE_NORTH_ART.northBottomBar, LEAGUE_HALL_ART.bottomBar);
     assert.equal(LEAGUE_NORTH_ART.northBottomBar, 'diban_BG');
-    assert.equal(LEAGUE_NORTH_ART.northBack, 'btn_FanHui');
+    assert.equal(LEAGUE_NORTH_ART.northBack, 'common/ui/button/cu_btn_fan_hui');
     assert.equal(LEAGUE_NORTH_ART.northHelp, 'zx_btn01');
     // 行底框 = 大厅等级行底框（frame_Zhikuang05 / 我的名次底板 frame_Zhikuang01）
     assert.equal(LEAGUE_NORTH_ART.northRowBg, 'frame_Zhikuang05');
@@ -943,7 +943,7 @@ const U: Readonly<Record<string, string>> = {
     TY_btn07: '0f92b28c-0dc5-49fe-b839-8fe1bdd20a37@f9941',
     TY_btn24: 'e9e34bdf-0a43-4854-9a7b-bccd2596b5e1@f9941',
     diban_BG: '9f8dde9a-b493-4c50-bf04-a6d220683183@f9941',
-    btn_FanHui: 'f5b84274-a67d-4d78-b14d-9336ee6a8b34@f9941',
+    cu_btn_fan_hui: 'aff3b867-b143-4bb3-9502-d13fd7fd04ed@f9941',
     // 左侧两个入口图标
     jl: '34ff3110-7d4d-4813-af85-410be95b8b68@f9941',
     ph: '381b93a0-63a4-4d26-bcbd-ac31f2d96b65@f9941',
@@ -1383,7 +1383,7 @@ test('D6 图 uuid + 九宫格 type：页签 / 两行 / 主面板', () => {
         ['RankBtn', 'ph'],
         ['RewardBtn', 'jl'],
         ['BottomBg', 'diban_BG'],
-        ['BackBtn', 'btn_FanHui'],
+        ['BackBtn', 'cu_btn_fan_hui'],
         ['DailySlot0', 'common_img_pzk_01'],
         ['DailySlot0/Icon', null],
         ['DailySlot1', 'common_img_pzk_01'],
@@ -1569,7 +1569,8 @@ test('D11 两个弹窗骨架：popBg **不在画布中心**（`n4` 组只占它�
         { p: 'TitleBg', x: 0, y: TOP_RANK - 12.5, w: 601, h: 66 },
         { p: 'TitleDeco', x: 0, y: TOP_RANK - 12.5, w: 253, h: 44 },
         { p: 'Title', x: 0, y: TOP_RANK - 10, w: 240, h: 42 },
-        { p: 'CloseBtn', x: 288, y: TOP_RANK - 10, w: 54, h: 51 },
+        // 关闭按钮 2026-12-14 起统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），不再贴右上角；
+        // 形态与落点由 `tests/close-button-placement.test.ts` 全局守，这里不再逐条核它的视觉框。
         // n5 BB_img03 (104,223) 488×32 ⇒ 中心 (348,239) ⇒ (−12, 401)
         { p: 'HeaderBar', x: -12, y: 401, w: 488, h: 32 },
         // list (85,270) 550×537，**锚点 (0.5,1)** ⇒ 顶边中点 (360,270) ⇒ (0, 370)
@@ -1606,7 +1607,8 @@ test('D11 两个弹窗骨架：popBg **不在画布中心**（`n4` 组只占它�
         { p: 'TitleBg', x: 0, y: TOP_REWARD - 12.5, w: 601, h: 66 },
         { p: 'TitleDeco', x: 0, y: TOP_REWARD - 12.5, w: 253, h: 44 },
         { p: 'Title', x: 0, y: TOP_REWARD - 10, w: 240, h: 42 },
-        { p: 'CloseBtn', x: 288, y: TOP_REWARD - 10, w: 54, h: 51 },
+        // 关闭按钮 2026-12-14 起统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），不再贴右上角；
+        // 形态与落点由 `tests/close-button-placement.test.ts` 全局守，这里不再逐条核它的视觉框。
         // list (85,246) 550×772，锚点 (0.5,1) ⇒ (0, 394)
         { p: 'RewardList', x: 0, y: 394, w: 550, h: 772, ax: 0.5, ay: 1 },
         { p: 'RewardList/content', x: 0, y: 0, w: 550, h: 772, ax: 0.5, ay: 1 },

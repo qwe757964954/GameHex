@@ -48,11 +48,35 @@
     .validation.error { border-color:#991b1b; background:#450a0a; color:#fecaca }
     #message { position:absolute; left:18px; bottom:12px; padding:8px 10px; background:#111827dd; border:1px solid var(--line); border-radius:5px }
   </style>
+  <link rel="stylesheet" href="editor.css">
+  <script defer src="editor-ui.js"></script>
 </head>
-<body>
+<body class="workspace territory">
   <header>
-    <h1>章节领地地图编辑器</h1><span id="dirtyBadge" class="dirtyBadge" hidden>未保存</span><select id="presetSelect" title="选择领地预设"><option value="">选择预设</option></select><button id="load">加载预设</button><button id="save">保存</button><button id="validate">校验</button><button id="publish">发布到客户端</button><button id="export">导出 JSON</button><button id="import">导入 JSON</button><button id="undo">撤销</button><button id="redo">重做</button><button id="fit">适应窗口</button><span class="muted">缩放</span><input id="zoomSlider" type="range" min="50" max="400" step="10" value="100" style="width:120px" title="50% ~ 400%（滚轮也能缩，以光标为中心）"><span id="zoomInfo" class="muted">100%</span>
-    <input id="file" type="file" accept=".json,application/json" hidden>
+    <div class="commandRow">
+      <h1>地图编辑器</h1>
+      <nav aria-label="地图类型"><a href="index.html" target="_blank" rel="noopener">对局</a><span aria-current="page">章节领地</span><a href="bigmap.html" target="_blank" rel="noopener">大地图</a></nav>
+      <select id="presetSelect" title="选择领地预设"><option value="">选择预设</option></select>
+      <button id="load">加载预设</button>
+      <button id="save">保存</button>
+      <button id="validate">校验</button>
+      <button id="publish">发布到客户端</button>
+      <span id="dirtyBadge" class="dirtyBadge" hidden>未保存</span>
+      <div class="fileActions"><button id="import">导入 JSON</button>
+      <button id="export">导出 JSON</button>
+      <input id="file" type="file" accept=".json,application/json" hidden></div>
+    </div>
+    <div class="viewRow">
+      <div class="historyActions"><button id="undo">撤销</button>
+      <button id="redo">重做</button></div>
+      <span class="gesture">滚轮缩放 · 中键拖动平移 · 右键拖动擦除</span>
+      <div class="viewActions">
+        <input id="zoomSlider" type="range" aria-label="画布缩放" min="50" max="400" step="10" value="100" style="width:120px" title="50% ~ 400%（滚轮也能缩，以光标为中心）">
+      <span id="zoomInfo" class="muted">100%</span>
+      <button id="fit">适应窗口</button>
+        <button class="btn" type="button" id="focusMap" aria-pressed="false" title="隐藏或恢复两侧面板 (F)">专注画布</button>
+      </div>
+    </div>
   </header>
   <div class="layout">
     <aside>
@@ -68,7 +92,10 @@
       <p class="muted">领地地图不设置对局人数、主城镜像或 void 格。所有格子均可开启；点击格子后在右侧填写站点配置。</p>
       <div id="status" class="muted"></div>
     </aside>
-    <main class="stage"><svg id="map" xmlns="http://www.w3.org/2000/svg"></svg><div id="message">就绪</div></main>
+    <div class="canvasArea"><main class="stage"><svg id="map" xmlns="http://www.w3.org/2000/svg"></svg></main>
+      <output id="cellInfo" hidden></output>
+      <div id="message" role="status">就绪</div>
+    </div>
     <aside class="right">
       <h3>选中格</h3><div id="cellInfo" class="muted">点击地图格子</div>
       <div id="validation" class="validation" hidden></div>

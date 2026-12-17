@@ -4,7 +4,6 @@ import { ZCBuildingType } from '../model/ZCGameTypes';
 import { mapToViewX, mapToViewY } from './ZCGameViewUtil';
 import { ZC_OUTLINE_HEX_POINTS } from './ZCOutlineLayer';
 
-/** 完整墙显示六边；新击破的墙只隐藏命中的一边；旧版整墙已毁状态保持全隐藏。*/
 export function shouldRenderWallEdge(
     wall: Readonly<{ wallHp: number; wallBreachedEdge?: number | null }>,
     edge: number,
@@ -22,7 +21,6 @@ interface ZCWallSegmentGeometry {
     readonly y: number;
 }
 
-/** Minimum cosine for matching an edge to a neighbor; false matches reach 0.737, valid matches >= 0.951.*/
 const WALL_EDGE_NEIGHBOR_MIN_ALIGNMENT = 0.85;
 
 export const ZC_WALL_PARTS = [
@@ -48,7 +46,6 @@ interface WallVertex {
 
 const WALL_VERTEX_KEY_SCALE = 100;
 
-/** 共用顶点按阵营隔离，量化仅用于消除格心运算产生的浮点尾差。 */
 function wallVertex(vertices: Map<string, WallVertex>, owner: ZCFaction, x: number, y: number): WallVertex {
     const key = owner + ':' + Math.round(x * WALL_VERTEX_KEY_SCALE) + ':' + Math.round(y * WALL_VERTEX_KEY_SCALE);
     const existing = vertices.get(key);
@@ -58,7 +55,6 @@ function wallVertex(vertices: Map<string, WallVertex>, owner: ZCFaction, x: numb
     return vertex;
 }
 
-/** 墙段和接头共用棋盘格面的定位，散图只负责墙体外观。 */
 export function buildZCWallPlacements(frame: ZCGameRenderFrame, geometry: ZCWallGeometry): ZCWallSpritePlacement[] {
     const placements: ZCWallSpritePlacement[] = [];
     const vertices = new Map<string, WallVertex>();
@@ -85,7 +81,7 @@ export function buildZCWallPlacements(frame: ZCGameRenderFrame, geometry: ZCWall
                 const start = wallVertex(vertices, wall.owner, startX, startY);
                 const end = wallVertex(vertices, wall.owner, endX, endY);
                 const port = 1 << direction;
-                // 分开的连通分组也可能提交同一条共边。
+
                 if (start.mask & port) continue;
                 start.mask |= port;
                 end.mask |= 1 << ((direction + 3) % 6);
@@ -97,12 +93,10 @@ export function buildZCWallPlacements(frame: ZCGameRenderFrame, geometry: ZCWall
     return placements.sort((a, b) => b.y - a.y || a.x - b.x || a.owner.localeCompare(b.owner));
 }
 
-/** 一局内缓存由棋盘格面派生的六条边。 */
 export class ZCWallGeometry {
     private map: readonly ZCHexConfig[] = [];
     private readonly cache = new Map<number, ReadonlyArray<ZCWallSegmentGeometry>>();
 
-    /** 换局换地图时更新底图并清空缓存（不同地图的邻居/坐标不同）。*/
     setMap(map: readonly ZCHexConfig[]): void {
         this.map = map;
         this.cache.clear();
@@ -112,22 +106,15 @@ export class ZCWallGeometry {
         this.cache.clear();
     }
 
-    /**
-     * 计算某格六条边的端点、排序深度及朝外的邻格 id。
-     * flat-top 六边形，顶点在左右（angle 0/π）。顶点取 `ZC_OUTLINE_HEX_POINTS`（与轮廓层同一份），
-     * 不另写 `R·cos/R·sin` 参数化 —— 写死那份不会跟着地块尺寸变，墙砖会画到格子外（零报错）。
-     * 法线取该边中点的方向（角平分），与逐边描线同一套。
-     */
     edges(hexId: number): ReadonlyArray<ZCWallSegmentGeometry> {
         const cached = this.cache.get(hexId);
         if (cached) return cached;
         const config = this.map[hexId];
-        // bit 号序（右边、右上、左上、左、左下、右下）与 appendEdges 一致：
-        // 每条边的两端 = 顶点[edge] → 顶点[edge+1]。
+
         const edges = Array.from({ length: 6 }, (_, edge) => {
             const from = ZC_OUTLINE_HEX_POINTS[edge];
             const to = ZC_OUTLINE_HEX_POINTS[(edge + 1) % ZC_OUTLINE_HEX_POINTS.length];
-            // 邻居判定用的法线取该边中点的方向（角平分），与逐边描线同一套。
+
             const midX = (from[0] + to[0]) / 2, midY = (from[1] + to[1]) / 2;
             const normal = Math.atan2(midY, midX);
             let adjacentId: number | null = null;

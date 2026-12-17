@@ -51,12 +51,27 @@ import { createLeagueCreatePopupComposition } from './LeagueCreatePopupCompositi
 import { createLeagueDonatePopupComposition } from './LeagueDonatePopupComposition';
 import { ensureZCRuntimeCompiled } from '../zcds/application/ZCRuntimePrecompiler';
 import { resetZCRuntime } from '../zcds/model/ZCGameRuntimeConfig';
+import { createZCBattleWarmupPlan, ZC_BATTLE_DOWNLOAD_PREFABS } from '../zcds/model/ZCGameResourcePlan';
 import { cardRepository } from '../card/CardRepository';
 import { createLineupPowerWatch, type ILineupPowerWatch } from '../card/LineupPowerWatch';
+import { releaseArtCache } from '../card/CardLineupIcons';
+import { releaseRedDotFrames } from '../common/RedDotArt';
+import { releaseRewardItemArt } from '../common/RewardItemArt';
+import { HeadArt } from '../HeadArt';
+import { bindSessionSpriteFrameSource, releaseAllSessionSpriteFrameCaches } from '../common/SpriteFrameCache';
 import { LineupPowerToast } from '../common/LineupPowerToast';
 
 const { ccclass } = _decorator;
 const RESOURCE_LOAD_CONCURRENCY = 4;
+
+/** 会话/本地预览退出时释放跨会话静态美术缓存与表解析任务。 */
+function releaseSessionArtCaches(): void {
+    releaseArtCache();
+    releaseRedDotFrames();
+    releaseRewardItemArt();
+    HeadArt.releaseSessionArt();
+    releaseAllSessionSpriteFrameCaches();
+}
 
 /**
  * 应用组合根：这是唯一可以同时了解 framework、platform 和具体业务流程的地方。
@@ -119,6 +134,8 @@ export class ProcedureBootstrap extends Component {
         if (rankPreview) {
             const scope = new ResourceScope('rank-match-preview');
             this.rankMatchPreviewScope = scope;
+            bindSessionSpriteFrameSource(manager.context.assets, scope);
+            scope.defer(releaseSessionArtCaches);
             void mountRankMatchPreview(manager.context, this.node, scope, rankPreview).catch(error => {
                 if (scope.disposed) return;
                 scope.dispose();
@@ -206,8 +223,13 @@ export class ProcedureBootstrap extends Component {
         const callbackOwners = GameNet.instance.callbackOwners;
         const sessionAssets = new AppSessionAssetService(assets, configs, {
             // 组合根注入：会话空闲期预编译运行时目录，退出登录复位；会话层不静态依赖战斗模块。
-            ensureCompiled: () => ensureZCRuntimeCompiled(configs),
-            reset: () => resetZCRuntime(),
+            runtimePrecompiler: {
+                ensureCompiled: () => ensureZCRuntimeCompiled(configs),
+                reset: () => resetZCRuntime(),
+            },
+            warmupPlan: createZCBattleWarmupPlan(configs, ZC_BATTLE_DOWNLOAD_PREFABS),
+            bindSessionArt: (sessionAssetsPort, scope) => bindSessionSpriteFrameSource(sessionAssetsPort, scope),
+            releaseSessionArt: releaseSessionArtCaches,
         });
         manager.configure({
             assets,

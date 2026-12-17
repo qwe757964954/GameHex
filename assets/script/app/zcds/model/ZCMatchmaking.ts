@@ -17,10 +17,6 @@ function winBalance(profile: ZCMatchProfile): number {
     return profile.wins - profile.losses;
 }
 
-/**
- * 选对手：真人局先比战力差再比胜负场差，PVE 只从关卡配好的机器人里挑。
- * 排序是确定性的，服务端给了候选池也能直接复用。
-*/
 export function selectZCOpponent(
     player: ZCMatchProfile,
     candidates: readonly ZCMatchProfile[],

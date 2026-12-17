@@ -76,26 +76,35 @@ test('① 竖直偏移只留一个出口，且不硬写进节点组装件', () =
 
 /* ------------------------------------- ② 什么时候播：全景停留那一拍 */
 
-test('② 窗口在 playMapIntro 里开：镜头摆到全景之后、起 tween 之前', () => {
+test('② 窗口在 playMapIntro 里开：镜头摆到全景之后、起镜头动画之前', () => {
     const body = playMapIntroBody();
     const hold = body.indexOf('this.mapIntroHolding = true;');
     const play = body.indexOf('this.playBattleStartEffect();');
-    const start = body.indexOf('this.mapIntroTween = tween(this.mapLayer)');
+    const start = body.indexOf('this.startCameraAnimation(');
     assert.ok(hold > 0, '全景停留期必须自己开窗（不是靠 mapIntroPlaying）');
     assert.ok(play > hold, '先开窗再起播');
-    assert.ok(start > play, '起播要在 tween 之前：同帧就播，别等第一帧 update');
+    assert.ok(start > play, '起播要在镜头动画之前：同帧就播，别等第一帧 update');
     //  「镜头最高」= 全景倍率已经设好的那一段，不是入场动画中途。
     assert.ok(body.indexOf('this.mapLayer.setScale(overviewScale, overviewScale, 1);') < hold);
+    const kind = body.indexOf("'mapIntro'", start);
+    const target = body.indexOf('settleScale,', start);
+    assert.ok(kind > start && target > kind, '镜头动画类型为 mapIntro，目标为对局机位');
+    assert.ok(body.indexOf('ZCGameHUDView.MAP_OVERVIEW_HOLD_SECONDS') > start
+        && body.indexOf('ZCGameHUDView.MAP_OVERVIEW_HOLD_SECONDS') < body.indexOf('ZCGameHUDView.MAP_ZOOM_DURATION_SECONDS'),
+    '全景停留时长取自 MAP_OVERVIEW_HOLD_SECONDS，推镜时长取自 MAP_ZOOM_DURATION_SECONDS');
 });
 
 test('② 推镜头一开始就关窗（要的是最高点那一拍，不是入场全程）', () => {
     const body = playMapIntroBody();
-    const close = body.indexOf('.call(() => { this.mapIntroHolding = false; })');
-    const zoom = body.indexOf('.to(ZCGameHUDView.MAP_ZOOM_DURATION_SECONDS, {');
-    assert.ok(close > 0, '关窗必须挂在 tween 上 —— 时间由 0.45s 停留常量决定');
-    //  顺序：delay(停留) → 关窗 → 推镜头。关窗写在推镜头之后就等于全场都能播。
-    assert.ok(body.indexOf('.delay(ZCGameHUDView.MAP_OVERVIEW_HOLD_SECONDS)') < close);
-    assert.ok(close < zoom, '推镜头之前就要关窗');
+    assert.ok(body.includes('ZCGameHUDView.MAP_OVERVIEW_HOLD_SECONDS'), '停留时长由 0.45s 常量决定');
+    assert.ok(body.includes('ZCGameHUDView.MAP_ZOOM_DURATION_SECONDS'), '推镜时长由 0.9s 常量决定');
+    const start = HUD_SOURCE.indexOf('private advanceCameraAnimation(): void {');
+    const end = HUD_SOURCE.indexOf('private completeCameraAnimation', start);
+    const updateBody = HUD_SOURCE.slice(start, end > start ? end : start + 1200);
+    const close = updateBody.indexOf('if (animation.kind === \'mapIntro\' && elapsed >= animation.delay) this.mapIntroHolding = false;');
+    const local = updateBody.indexOf('const local = elapsed - animation.delay;');
+    assert.ok(close > 0, '关窗由动画时钟推进到停留时长时触发');
+    assert.ok(local > close, '先关窗再开始推镜：关窗写在推镜进度之后就等于全场都能播');
     //  兜底：三条会掐断入场的路径也要关窗，否则窗口一直开着、补播会在推镜头之后触发。
     for (const anchor of [
         'private showSpawnSelectionMap(): void {',

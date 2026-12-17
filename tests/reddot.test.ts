@@ -332,9 +332,10 @@ const DOT_SOURCE = readFileSync(RED_DOT_TS, 'utf8');
 
 test('D1 取图路径必须是 `<root>/<name>/spriteFrame`（少这一段 = 静默留白 + 一条 warn）', () => {
     assert.ok(ART_SOURCE.includes("spriteFramePath(RED_DOT_ART_ROOT, name)"), 'redDotArtPath 必须走 spriteFramePath');
-    assert.match(ART_SOURCE, /createRoutedSpriteFrameCache\('RedDot'\)/);
+    assert.match(ART_SOURCE, /createSessionSpriteFrameCache\('RedDot'\)/);
     const loader = readFileSync('assets/script/app/common/SpriteFrameCache.ts', 'utf8');
-    assert.match(loader, /routedLoad\(path, SpriteFrame,/);
+    assert.match(loader, /bindSessionSpriteFrameSource\(assets: AssetService, scope: ResourceScope\)/);
+    assert.ok(!loader.includes('routedLoad'), '静态缓存入口必须走会话绑定的 AssetService，不能再绕过调度与作用域');
     assert.ok(!ART_SOURCE.includes('resources.load(artKey('), '不能拿裸路径去 load');
 });
 

@@ -94,8 +94,3 @@ export function registerRdVars(): string[] {
     );
     return done;
 }
-
-/** 测试 / 热重载用：允许重新注册。 */
-export function resetRdRegistryForTest(): void {
-    registered = false;
-}

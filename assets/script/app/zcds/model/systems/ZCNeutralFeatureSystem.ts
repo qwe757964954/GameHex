@@ -24,7 +24,6 @@ export interface IZCNeutralFeatureContext extends Pick<ZCMatchConfig, 'ownerBuil
     changed(): void;
 }
 
-/** 身份仍是出生格；战斗与渲染共享这一段逻辑时间轴。*/
 export function zcMonsterPosition(
     map: Pick<ZCMatchMap, 'hexes'>,
     hex: { readonly id: number; readonly neutralFeature?: { readonly claimed?: boolean; readonly patrol?: Readonly<IZCMonsterPatrolState> } },
@@ -37,7 +36,6 @@ export function zcMonsterPosition(
     return result;
 }
 
-/** 每局实例；资源的可恢复状态保存在格子快照，脚点仅缓存本逻辑拍。*/
 export class ZCNeutralFeatureSystem {
     private readonly previous = new Map<number, { x: number; y: number }>();
     private readonly geometry: ZCMapGeometry;
@@ -48,6 +46,8 @@ export class ZCNeutralFeatureSystem {
     private monsterTerritoryIds: ReadonlySet<number> | null = null;
     private readonly monsterTerritories = new Map<number, readonly number[]>();
     private readonly patrolMonsterIds: number[] = [];
+    private readonly retaliationIds = new Set<number>();
+    private readonly aliveRetaliationIds = new Set<number>();
     get patrolOrigins(): readonly number[] { return this.patrolMonsterIds; }
     constructor(private readonly map: ZCMatchMap, private readonly context: IZCNeutralFeatureContext) {
         this.geometry = new ZCMapGeometry(map);
@@ -56,6 +56,8 @@ export class ZCNeutralFeatureSystem {
     initialize(state: ZCSnapshot): void {
         this.previous.clear();
         this.patrolMonsterIds.length = 0;
+        this.retaliationIds.clear();
+        this.aliveRetaliationIds.clear();
         this.monsterHexes.length = 0;
         this.monsterTerritoryIds = null;
         this.monsterTerritories.clear();
@@ -74,7 +76,7 @@ export class ZCNeutralFeatureSystem {
             this.hasFeatures = true;
             if (item.resourceType === ZCNeutralResourceType.Gate) this.hasGates = true;
             if (hex.neutralFeature) {
-                // 旧对局的号角和割草机已消耗但未标记开发。只补结算一次，避免修复被打掉的墙。
+
                 const feature = hex.neutralFeature;
                 if (feature.claimed && (item.resourceType === ZCNeutralResourceType.Horn || item.resourceType === ZCNeutralResourceType.Extension)) {
                     if (!hex.developmentResolved && hex.owner !== 'neutral') {
@@ -199,12 +201,12 @@ export class ZCNeutralFeatureSystem {
         if (feature.lineProgress >= line.length) return;
         const progress = Math.min(line.length, (state.elapsedSeconds - feature.startedAt) * config.speed);
         const end = Math.min(line.length - 1, Math.floor(progress));
-        // 本拍要读很多次命中集合：先建 Set，避免每个单位都线性扫 `hitUnitIds`。
+
         const hitUnitIds = new Set(feature.hitUnitIds);
-        // 覆盖本拍扫过的整段；每个单位只受伤一次，伤害结算后再判断能否占地。
+
         for (let i = Math.floor(feature.lineProgress); i <= end; i += 1) {
             const hex = state.hexes[line[i]];
-            // 路径进度即结构命中记录；读档或同格多拍时不重复扣血。
+
             if (i > feature.lineProgress && hex.owner !== feature.mowerOwner
                 && (hex.wallHp > 0 || hex.building !== ZCBuildingType.None)) {
                 this.context.damageStructure(hex, feature.lineDamage, feature.mowerOwner, line[i - 1]);
@@ -216,8 +218,13 @@ export class ZCNeutralFeatureSystem {
                 feature.hitUnitIds.push(unit.id);
                 this.context.damageUnit(unit, feature.lineDamage, feature.mowerOwner);
             }
-            if (hex.owner === 'neutral' && hex.building === ZCBuildingType.None && !hex.neutralResourceId && hex.wallHp <= 0) {
+
+            if (hex.owner !== feature.mowerOwner && hex.building === ZCBuildingType.None
+                && !hex.neutralResourceId && hex.wallHp <= 0) {
                 this.context.capture(hex, feature.mowerOwner);
+
+                hex.captureOwner = null;
+                hex.captureSeconds = 0;
             }
         }
         feature.lineProgress = progress;
@@ -228,7 +235,6 @@ export class ZCNeutralFeatureSystem {
         }
     }
 
-    /** 每批只选一次出生格；出口兵营、普通兵团奖励和路过的单位不再传送。*/
     spawnHex(state: ZCSnapshot, barracks: ZCHexState): IZCBarracksSpawn {
         if ((this.map.playerCount ?? 2) !== 2 || barracks.owner === 'neutral') return { hexId: barracks.id };
         const entrance = state.hexes.find(hex => hex.owner === barracks.owner && hex.neutralFeature?.claimed
@@ -398,12 +404,6 @@ export class ZCNeutralFeatureSystem {
         if (unlocked.length !== previousCount) this.context.changed();
     }
 
-    /**
-     * 检查目标格子是否满足集火切换条件；返回 null 表示允许切换。
-     *
-     * 调用前会幂等刷新一次 unlockMonster 以确保同帧新建邻格已解锁；
-     * 开关切换与控制器提示文案共用此判据。
-     */
     focusBlockReason(state: ZCSnapshot, hex: ZCHexState, owner: ZCOwner): ZCMonsterFocusBlock | null {
         const item = neutralResourceItemOf(hex.neutralResourceId);
         if (item?.resourceType !== ZCNeutralResourceType.Monster || hex.neutralFeature.claimed) return ZCMonsterFocusBlock.NotAdjacent;
@@ -441,7 +441,6 @@ export class ZCNeutralFeatureSystem {
         return this.focusableMonsters.length > 0;
     }
 
-    /** Only live current attackers count; old hatred is not a retaliation order. */
     priorityTarget(state: ZCSnapshot, unit: ZCUnitState): number | null {
         if (!this.hasFocusableMonster()) return null;
         for (const hex of this.focusableMonsters) {
@@ -475,46 +474,56 @@ export class ZCNeutralFeatureSystem {
         const feature = hex.neutralFeature;
         const definition = this.context.monsterDefinition(findCatalogCard(config.resId));
         const center = this.map.hexes[hex.id];
-        const eligible = (unit: ZCUnitState) => unit.hp > 0 && unit.battleState !== ZCUnitBattleState.Dead
-            && (definition.canAttackAir || !this.context.definition(unit).flying);
-        const reachOf = (unit: ZCUnitState) => ZCTargetingSystem.attackReach(definition, this.context.definition(unit).bodyRadius,
-            this.context.rules?.combatDistanceScale ?? 1);
+        const scale = this.context.rules?.combatDistanceScale ?? 1;
         const retaliation = feature.retaliationUnitIds;
+        const retaliationIds = this.retaliationIds;
+        const aliveRetaliationIds = this.aliveRetaliationIds;
+        retaliationIds.clear();
+        aliveRetaliationIds.clear();
+        if (retaliation?.length) {
+            for (let index = 0; index < retaliation.length; index += 1) retaliationIds.add(retaliation[index]);
+        }
+        let preferred: ZCUnitState | null = null;
+        let fallback: ZCUnitState | null = null;
+        let best = Infinity;
+        let attacked = false;
+        const units = state.units;
+        for (let index = 0; index < units.length; index += 1) {
+            const unit = units[index];
+            if (!(unit.hp > 0 && unit.battleState !== ZCUnitBattleState.Dead)) continue;
+            const unitDefinition = this.context.definition(unit);
+            if (!definition.canAttackAir && unitDefinition.flying) continue;
+            const isRetaliation = retaliationIds.has(unit.id);
+            if (isRetaliation) aliveRetaliationIds.add(unit.id);
+            if (unit.targetBuildingHexId === hex.id
+                && (unit.battleState === ZCUnitBattleState.Attack || unit.battleState === ZCUnitBattleState.WaitAttack)) {
+                attacked = true;
+            }
+            const dx = unit.freeX - center.x;
+            const dy = unit.freeY - center.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            if (!isRetaliation && distance > ZCTargetingSystem.attackReach(definition, unitDefinition.bodyRadius, scale)) continue;
+            if (preferred === null && unit.id === feature.targetUnitId) preferred = unit;
+            if (distance < best || (distance === best && fallback !== null && unit.id < fallback.id)) {
+                fallback = unit;
+                best = distance;
+            }
+        }
         if (retaliation?.length) {
             let write = 0;
             for (let read = 0; read < retaliation.length; read += 1) {
                 const id = retaliation[read];
-                let alive = false;
-                for (const unit of state.units) {
-                    if (unit.id === id && eligible(unit)) {
-                        alive = true;
-                        break;
-                    }
-                }
-                if (alive) {
-                    if (write !== read) retaliation[write] = id;
-                    write += 1;
-                }
+                if (!aliveRetaliationIds.has(id)) continue;
+                if (write !== read) retaliation[write] = id;
+                write += 1;
             }
             retaliation.length = write;
         } else {
             feature.retaliationUnitIds = [];
         }
-        const inRange = (unit: ZCUnitState) => eligible(unit) && (feature.retaliationUnitIds.includes(unit.id)
-            || Math.sqrt((unit.freeX - center.x) ** 2 + (unit.freeY - center.y) ** 2) <= reachOf(unit));
-        let target = state.units.find(unit => unit.id === feature.targetUnitId && inRange(unit));
-        if (!target) {
-            let best = Infinity;
-            for (const unit of state.units) {
-                if (!inRange(unit)) continue;
-                const distance = Math.sqrt((unit.freeX - center.x) ** 2 + (unit.freeY - center.y) ** 2);
-                if (distance < best || (distance === best && target && unit.id < target.id)) { target = unit; best = distance; }
-            }
-            feature.targetUnitId = target?.id ?? null;
-        }
+        const target = preferred ?? fallback;
+        if (preferred === null) feature.targetUnitId = target ? target.id : null;
         const now = state.elapsedSeconds;
-        const attacked = state.units.some(unit => eligible(unit) && unit.targetBuildingHexId === hex.id
-            && (unit.battleState === ZCUnitBattleState.Attack || unit.battleState === ZCUnitBattleState.WaitAttack));
         if (target || attacked) {
             delete feature.disengagedAt;
             feature.regenUpdatedAt = now;
@@ -539,7 +548,7 @@ export class ZCNeutralFeatureSystem {
         if (!target || now + 1e-9 < feature.nextAttackAt) return;
         const dx = target.freeX - center.x;
         const dy = target.freeY - center.y;
-        // 与士兵一样取八方向。正上、正下或脚点重合时保留上次出手的朝向。
+
         const octant = Math.abs(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)));
         if (dx !== 0 && octant !== 2) feature.monsterFacing = dx < 0 ? -1 : 1;
         feature.nextAttackAt = now + definition.attackInterval;

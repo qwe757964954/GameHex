@@ -1,6 +1,5 @@
 import { ZCSkillStateMode } from '../../generated/refGen/ZCConfigEnums';
 
-/** 行为车道：attack / status / passive 由攻击系统、状态系统或 tick 无条件段消费；trigger 由 ZCSkillTriggerSystem 按位推进。 */
 export enum ZCSkillBehaviorLane {
     Attack = 'attack',
     Status = 'status',
@@ -15,11 +14,6 @@ export interface IZCSkillBehaviorEntry {
     readonly notes: string;
 }
 
-/**
- * 技能行为白名单的唯一真源：`ZCSkillRuntimeRegistry` 按 key 注册，`ZCStatSchema` 按同一集合校验配表。
- * 旧 skillEffect 的数值公式由 ZCLegacySkillEffect 的受限解释器执行，不在这里注册脚本行为。
- * counter 适用于“每 N 次攻击”；只有带前摇/引导/打断阶段的技能才使用 cast-fsm。
- */
 export const ZC_SKILL_BEHAVIORS: readonly IZCSkillBehaviorEntry[] = Object.freeze([
     { key: 'empowered_attack', stateMode: ZCSkillStateMode.Counter, lane: ZCSkillBehaviorLane.Attack, notes: '累计N次普攻后触发强化普攻' },
     { key: 'multi_projectile', stateMode: ZCSkillStateMode.Counter, lane: ZCSkillBehaviorLane.Attack, notes: '累计N次普攻后散射多枚弹道' },
@@ -58,5 +52,4 @@ export const ZC_SKILL_BEHAVIORS: readonly IZCSkillBehaviorEntry[] = Object.freez
     { key: 'counter_self_buff', stateMode: ZCSkillStateMode.None, lane: ZCSkillBehaviorLane.Trigger, notes: '累计普攻触发限时自我属性与体型增益' },
 ]);
 
-/** 行为键集合；schema 校验与注册表共用，新增行为只改 ZC_SKILL_BEHAVIORS 一处。 */
 export const ZC_SKILL_BEHAVIOR_KEYS: ReadonlySet<string> = new Set(ZC_SKILL_BEHAVIORS.map((entry) => entry.key));

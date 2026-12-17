@@ -1,4 +1,4 @@
-import { _decorator, Button, instantiate, Label, Layout, Node, Prefab, ScrollView, Sprite } from 'cc';
+import { _decorator, instantiate, Label, Layout, Node, Prefab, ScrollView, Sprite, UITransform } from 'cc';
 import { PopupBase, type PopupOpenContext } from '../../framework/ui/PopupBase';
 import { cardArtProvider } from './CardArtProvider';
 import { CardBondCard } from './CardBondCard';
@@ -12,21 +12,24 @@ const { ccclass, property } = _decorator;
 export class CardBondPage extends PopupBase {
     static prefabPath = 'ui/card/CardBond';
 
-    @property(Button) closeButton: Button = null!;
     @property(Sprite) icon: Sprite = null!;
     @property(Label) nameLabel: Label = null!;
     @property(Label) countLabel: Label = null!;
     @property([Label]) tierLabels: Label[] = [];
     @property([Label]) tierStatusLabels: Label[] = [];
+    @property([Sprite]) tierBadges: Sprite[] = [];
+    @property([Sprite]) tierFills: Sprite[] = [];
     @property([Node]) reachedIcons: Node[] = [];
     @property([Node]) lockedIcons: Node[] = [];
     @property(Layout) cardArea: Layout = null!;
+    @property(UITransform) cardBounds: UITransform = null!;
     @property(ScrollView) cardScroll: ScrollView = null!;
     @property(Label) emptyLabel: Label = null!;
     @property(Prefab) cardItem: Prefab = null!;
+    private maxColumns = 0;
 
     protected onInit(): void {
-        this.closeButton.node.on(Button.EventType.CLICK, this.closeByButton, this);
+        this.maxColumns = this.cardArea.constraintNum;
         this.emptyLabel.string = CARD_LINEUP_TEXTS.bondEmpty;
     }
 
@@ -42,9 +45,21 @@ export class CardBondPage extends PopupBase {
 
     protected async onViewReady(detail: ICardBondDetail | undefined, context: PopupOpenContext): Promise<void> {
         if (!detail) return;
-        const cardArt = detail.cards.map(async (item) => {
+        const count = detail.cards.length;
+        if (!count) {
+            await this.loadIcon(detail, context);
+            return;
+        }
+        // 先均分行数（5 张排 3+2），再按每行实有卡数分配槽宽，卡面保持原尺寸。
+        const grid = this.cardArea;
+        const columns = Math.ceil(count / Math.ceil(count / this.maxColumns));
+        grid.constraintNum = columns;
+        const width = this.cardBounds.width - grid.paddingLeft - grid.paddingRight;
+        const cardArt = detail.cards.map(async (item, index) => {
             const node = instantiate(this.cardItem);
-            this.cardArea.node.addChild(node);
+            const rowSize = Math.min(columns, count - Math.floor(index / columns) * columns);
+            node.getComponent(UITransform).width = (width - (rowSize - 1) * grid.spacingX) / rowSize;
+            grid.node.addChild(node);
             const view = node.getComponent(CardBondCard);
             view.render(item);
             const frames = await cardArtProvider.loadLineupCard(item.card, detail.art);
@@ -63,20 +78,26 @@ export class CardBondPage extends PopupBase {
     }
 
     private renderTiers(detail: ICardBondDetail): void {
+        const next = detail.tiers.find((tier) => !tier.reached);
         for (let index = 0; index < this.tierLabels.length; index += 1) {
             const label = this.tierLabels[index];
             const status = this.tierStatusLabels[index];
             const tier = detail.tiers[index];
+            const badge = this.tierBadges[index];
+            const fill = this.tierFills[index];
+            badge.node.active = !!tier;
             label.node.active = !!tier;
             status.node.active = !!tier;
             this.reachedIcons[index].active = tier?.reached === true;
             this.lockedIcons[index].active = !!tier && !tier.reached;
             if (!tier) continue;
             // 左列已经展示出战门槛，仅移除配表中重复的前缀。
-            label.string = tier.text.replace(/^出战\d+个[：:]/, '');
+            label.string = tier.text.replace(/^出战\d+个[：:]/, '').replace('，', '，\n');
             const progress = tier.reached ? tier.threshold : detail.deployed;
             status.string = `${progress}${CARD_LINEUP_TEXTS.bondCountSeparator}${tier.threshold}`;
-            status.color = tier.reached ? CARD_THEME_COLORS.bondTierReached : CARD_THEME_COLORS.bondTierLocked;
+            badge.color = tier.reached ? CARD_THEME_COLORS.bondTierReached
+                : tier === next ? CARD_THEME_COLORS.bondTierNext : CARD_THEME_COLORS.bondTierLocked;
+            fill.fillRange = progress / tier.threshold;
         }
     }
 }

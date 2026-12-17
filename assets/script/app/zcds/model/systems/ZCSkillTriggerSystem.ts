@@ -1,5 +1,3 @@
-/** 技能触发系统：驱动常驻被动、连发推进与主动技能触发 */
-
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
 import { missileLog, missileLogChanging, missileLogOnce } from '../../ZCMissileSkillDiagnostics';
 import { skillCastLogChanging, skillCastLogOnce, zcSkillCastWatched } from '../../ZCSkillCastDiagnostics';
@@ -68,59 +66,53 @@ export interface IZCSkillCastArgs {
 
 export interface IZCSkillTriggerContext {
     readonly statusSystem: ZCStatusSystem;
-    /** 按技能半径或模式选敌，缺省回退 inAttackRange */
+
     selectSkillTarget?(source: ZCUnitState, radius: number, mode?: number, canHit?: (x: number, y: number) => boolean): ZCUnitState | null;
-    /** key 格式须与攻击系统一致：`${unitId}:${attackSkillId}` */
+
     runtimeOf(unit: ZCUnitState): ZCSkillRuntimeDefinition | undefined;
     fireBurst(unit: ZCUnitState): void;
-    /** 返回 false 表示结算失败，CD 与次数由推进器处理。 */
+
     cast(key: ZCSkillCastKey, unit: ZCUnitState, runtime: ZCSkillRuntimeDefinition | undefined,
         args?: IZCSkillCastArgs): boolean;
-    /** 冲锋落点合法性校验 */
+
     hexIdAt?(x: number, y: number): number | null;
     currentTarget?(unit: ZCUnitState): { readonly x: number; readonly y: number } | null;
     readonly distanceScale?: number;
     healUnit?(unit: ZCUnitState, amount: number): void;
     strike?(unit: ZCUnitState, options: IZCStrikeOptions): number;
-    /** 瞬移并同步更新地块索引 */
-    /**
-     * 瞬移回调：需由调用方传入真实 behaviorKey（供五条位移车道共用时按 unitId:behaviorKey 匹配大招通报名称）。
-     */
+
     blinkTo?(unit: ZCUnitState, x: number, y: number, behaviorKey?: string): void;
-    /**
-     * 主动技能释放通报钩子，仅用于无专用 cast 回调的车道（self_cast 与 random_strike）。
-     */
+
     announceCast?(unit: ZCUnitState, behaviorKey: string): void;
-    /** 行为车道真实施法当拍上报一次技能音效（与大招品级通报解耦，全品级单位可用）。 */
+
     emitSkillAudio?(unit: ZCUnitState): void;
-    /** 世界坐标，缺省用 freeX/freeY */
+
     unitPosition?(unit: ZCUnitState): { readonly x: number; readonly y: number };
-    /** 普攻射程闸门：范围内有目标时才消耗 CD */
+
     inAttackRange?(unit: ZCUnitState): boolean;
-    /** 普攻射程上限（世界 px），用于钳制技能索敌半径 */
+
     attackReachOf?(unit: ZCUnitState): number;
-    /** 最近敌方距离（世界 px），用于收窄特定技能触发范围 */
+
     nearestEnemyDistance?(unit: ZCUnitState): number;
-    /** 单位常驻属性补丁，需与攻击系统共用同一数据源 */
+
     statPatchOf?(unit: ZCUnitState): ZCUnitStatPatch | undefined;
 }
 
 const TEAM_AURA_SECONDS = 0.6;
-/** 刷新周期 0.6s，确保友军离开范围后迅速失效 */
+
 const TEAM_BUFF_REFRESH_SECONDS = 0.6;
-/** 同卡多路被动光环按槽位下标共存 */
+
 const TEAM_AURA_SLOTS = 3;
-/** 多点打击打空重试退避与按 unit.id 错峰参数 */
+
 const STRIKE_RETRY_SECONDS = 0.2;
 const ZC_STRIKE_NUMB_STATUS_ID = ZC_EFFECT_STATUS_PREFIX.boltNumb;
 const STRIKE_RETRY_JITTER = 0.3;
 const STRIKE_RETRY_SLOTS = 4;
-/** 分身爆炸上限目标数 */
+
 const BLINK_CLONE_MAX_TARGETS = 6;
-/** 首轮冷却按 unit.id 错峰步长（秒），防同帧齐射 */
+
 const STRIKE_PHASE_STRIDE = 0.3;
 const STRIKE_PHASE_SLOTS = 8;
-
 
 const SKILL_LANE = {
     None: 0,
@@ -152,22 +144,12 @@ const SKILL_LANE = {
     LowHpGuard: 1 << 25,
 } as const;
 
-/**
- * 触发车道规格：车道位 + 触发策略 + 签名键 + 闸门种类 + 推进器。真源是配表声明的 behaviorKey。
- * attack / status / passive 不进触发循环；team_aura / passive_status 由 tick 无条件段推进。
- * 表序 = tick 内推进顺序（I1）：调序会改变 RNG 消费顺序，回放会断。
- * burst_aura 同时开 Burst / Venom：101803 登记为 burst_aura，两条车道各看签名键，缺省的那条早退。
- * secondary_fan / low_hp_guard 已登记独立 behaviorKey，但导表未发布，暂留 skill_params 兼容行；发布后删。
- * 普攻溅射三件套与连发由攻击系统消费，不再误开 SplashShot / Burst 车道。
- */
-/** 三种触发策略：cd = 冷却就绪放一次；perAttack = 按次数 / 间隔推进；always = 每拍无条件推进 */
 export enum ZCSkillTriggerKind {
     Cd = 'cd',
     PerAttack = 'perAttack',
     Always = 'always',
 }
 
-/** 推进器统一签名：位置参数对各车道一致，返回 true 表示状态系统有变更 */
 export type ZCSkillLaneAdvance = (
     state: ZCSnapshot,
     unit: ZCUnitState,
@@ -182,20 +164,20 @@ export type ZCSkillLaneAdvance = (
 
 export interface ZCSkillLaneSpec {
     readonly lane: number;
-    /** 哪些 behaviorKey 打开本车道 */
+
     readonly behaviorKeys: readonly string[];
     readonly trigger: ZCSkillTriggerKind;
-    /** 签名键：任一存在才算声明了该技能；S6 参数袋 schema 以此为每条车道的合法键 */
+
     readonly signatureKeys: readonly string[];
-    /** none = 不查闸门；release = 普攻射程；skill = 技能半径 + 目标模式 */
+
     readonly gate: 'none' | 'release' | 'skill';
     readonly radiusKeys?: readonly string[];
     readonly radiusFallback?: number;
-    /** 半径取值沿用 `||`（0 视为未配）而非 `??` 的车道 */
+
     readonly radiusZeroish?: boolean;
     readonly modeKeys?: readonly string[];
     readonly advance: ZCSkillLaneAdvance;
-    /** 仅 Burst / Venom 共用 applyBurstSkill 时区分子车道 */
+
     readonly burstLane?: 'burst' | 'venom';
 }
 
@@ -221,114 +203,212 @@ function writeSkillGateOrigin(unit: ZCUnitState, context: IZCSkillTriggerContext
     SKILL_GATE_FROM.y = position ? position.y : unit.freeY;
 }
 
+interface ISkillGateRuntime {
+    context: IZCSkillTriggerContext | null;
+    unit: ZCUnitState | null;
+    spec: ZCSkillLaneSpec | null;
+    params: Readonly<Record<string, number>> | undefined;
+    auraScale: number;
+    auraTriggerRange: number;
+    secondaryRadius: number;
+    checkedRelease: boolean;
+    releaseValue: boolean;
+}
+
+const SKILL_GATE_RUNTIME: ISkillGateRuntime = {
+    context: null,
+    unit: null,
+    spec: null,
+    params: undefined,
+    auraScale: 1,
+    auraTriggerRange: 0,
+    secondaryRadius: 0,
+    checkedRelease: false,
+    releaseValue: true,
+};
+
+function resetSkillGateRuntime(): void {
+    SKILL_GATE_RUNTIME.context = null;
+    SKILL_GATE_RUNTIME.unit = null;
+    SKILL_GATE_RUNTIME.spec = null;
+    SKILL_GATE_RUNTIME.params = undefined;
+    SKILL_GATE_RUNTIME.auraScale = 1;
+    SKILL_GATE_RUNTIME.auraTriggerRange = 0;
+    SKILL_GATE_RUNTIME.secondaryRadius = 0;
+    SKILL_GATE_RUNTIME.checkedRelease = false;
+    SKILL_GATE_RUNTIME.releaseValue = true;
+}
+
+function skillGateRelease(): boolean {
+    const state = SKILL_GATE_RUNTIME;
+    if (!state.checkedRelease) {
+        state.checkedRelease = true;
+        const context = state.context;
+        const unit = state.unit;
+        state.releaseValue = context && unit && context.inAttackRange ? context.inAttackRange(unit) : true;
+    }
+    return state.releaseValue;
+}
+
+function canHitSkillGateSelfAura(x: number, y: number): boolean {
+    const state = SKILL_GATE_RUNTIME;
+    const unit = state.unit;
+    const params = state.params;
+    if (!unit || !params) return false;
+    if (state.auraTriggerRange > 0 && Math.hypot(x - SKILL_GATE_FROM.x, y - SKILL_GATE_FROM.y) > state.auraTriggerRange) {
+        return false;
+    }
+    SKILL_GATE_TARGET.x = x;
+    SKILL_GATE_TARGET.y = y;
+    return zcGroundZoneReaches(
+        ZCTargetingSystem.auraShape(
+            SKILL_GATE_FROM,
+            unit.facingRadians,
+            params,
+            state.auraScale,
+            SKILL_GATE_TARGET,
+            SKILL_GATE_SHAPE,
+        ),
+        x,
+        y,
+    );
+}
+
+function canHitSkillGateSecondary(x: number, y: number): boolean {
+    return Math.hypot(x - SKILL_GATE_FROM.x, y - SKILL_GATE_FROM.y) <= SKILL_GATE_RUNTIME.secondaryRadius;
+}
+
+function skillGateCast(): boolean | ZCUnitState {
+    const state = SKILL_GATE_RUNTIME;
+    const context = state.context;
+    const unit = state.unit;
+    const spec = state.spec;
+    if (!context || !unit || !spec) return false;
+    if (context.selectSkillTarget) {
+        const scale = Math.max(1e-6, context.distanceScale ?? 1);
+        const mode = laneGateMode(state.params, spec);
+        const radius = laneGateRadius(state.params, spec) * scale;
+        if (spec.lane === SKILL_LANE.SelfAura && state.params) {
+            writeSkillGateOrigin(unit, context);
+            state.auraScale = scale;
+            state.auraTriggerRange = Math.max(0, state.params.auraTriggerRange ?? 0) * scale;
+            const search = ZCTargetingSystem.auraSearchRadius(state.params, scale) || radius;
+            return context.selectSkillTarget(unit, search, mode, canHitSkillGateSelfAura) ?? false;
+        }
+        if (spec.lane === SKILL_LANE.Secondary && context.attackReachOf && context.unitPosition) {
+            writeSkillGateOrigin(unit, context);
+            state.secondaryRadius = Math.max(1, context.attackReachOf(unit)
+                * Math.max(0.1, state.params?.secondaryRadiusScale ?? 1.4));
+            const configured = state.params?.secondaryRadius ?? state.params?.fanRadius;
+            const search = configured === undefined ? state.secondaryRadius : Math.min(radius, state.secondaryRadius);
+            return context.selectSkillTarget(unit, search, mode, canHitSkillGateSecondary) ?? false;
+        }
+        return context.selectSkillTarget(unit, radius, mode) ?? false;
+    }
+    return skillGateRelease();
+}
+
+function laneGateRadius(params: Readonly<Record<string, number>> | undefined, spec: ZCSkillLaneSpec): number {
+    const fallback = spec.radiusFallback ?? 150;
+    const keys = spec.radiusKeys;
+    if (!params || !keys) return fallback;
+    for (const key of keys) {
+        const value = params[key];
+        if (spec.radiusZeroish ? value : value !== undefined) return value;
+    }
+    return fallback;
+}
+
+function laneGateMode(params: Readonly<Record<string, number>> | undefined, spec: ZCSkillLaneSpec): number | undefined {
+    const keys = spec.modeKeys;
+    if (!params || !keys) return undefined;
+    for (const key of keys) {
+        const value = params[key];
+        if (value !== undefined) return value;
+    }
+    return undefined;
+}
+
+interface IDashChainPick {
+    id: number;
+    gap: number;
+}
+
+const DASH_CHAIN_POSITION = { x: 0, y: 0 };
+const DASH_CHAIN_PICK_POOL: IDashChainPick[] = [];
+const DASH_CHAIN_PICKS: IDashChainPick[] = [];
+
+function isDashChainAlive(target: ZCUnitState | undefined): target is ZCUnitState {
+    return !!target && target.battleState !== ZCUnitBattleState.Dead && target.hp > 0;
+}
+
+function dashChainUnitById(units: readonly ZCUnitState[], id: number): ZCUnitState | undefined {
+    for (let index = 0; index < units.length; index += 1) {
+        if (units[index].id === id) return units[index];
+    }
+    return undefined;
+}
+
+function writeDashChainPosition(context: IZCSkillTriggerContext, target: ZCUnitState): number {
+    const position = context.unitPosition ? context.unitPosition(target) : null;
+    DASH_CHAIN_POSITION.x = position ? position.x : target.freeX;
+    DASH_CHAIN_POSITION.y = position ? position.y : target.freeY;
+    return DASH_CHAIN_POSITION.x;
+}
+
+function dashChainPickCompare(a: IDashChainPick, b: IDashChainPick): number {
+    return a.gap - b.gap || a.id - b.id;
+}
+
 export class ZCSkillTriggerSystem {
     static tick(state: ZCSnapshot, dt: number, context: IZCSkillTriggerContext): void {
         if (!state.units.length) return;
         const now = state.elapsedSeconds;
         let statusChanged = false;
-        let gateUnit: ZCUnitState = null!;
-        let gateSpec: ZCSkillLaneSpec;
-        let gateParams: Readonly<Record<string, number>> | undefined;
-        let gateAuraScale = 1;
-        let gateAuraTriggerRange = 0;
-        let gateSecondaryRadius = 0;
-        let checkedRelease = false;
-        let releaseValue = true;
-        // 整帧共享闸门访问器与命中谓词，消除逐单位每拍新建闭包及临时几何对象的 GC 压力
-        const getRelease = (): boolean => {
-            if (!checkedRelease) {
-                checkedRelease = true;
-                releaseValue = context.inAttackRange ? context.inAttackRange(gateUnit) : true;
-            }
-            return releaseValue;
-        };
-        const canHitSelfAura = (x: number, y: number): boolean => {
-            if (gateAuraTriggerRange > 0 && Math.hypot(x - SKILL_GATE_FROM.x, y - SKILL_GATE_FROM.y) > gateAuraTriggerRange) {
-                return false;
-            }
-            SKILL_GATE_TARGET.x = x;
-            SKILL_GATE_TARGET.y = y;
-            return zcGroundZoneReaches(
-                ZCTargetingSystem.auraShape(
-                    SKILL_GATE_FROM,
-                    gateUnit.facingRadians,
-                    gateParams!,
-                    gateAuraScale,
-                    SKILL_GATE_TARGET,
-                    SKILL_GATE_SHAPE,
-                ),
-                x,
-                y,
-            );
-        };
-        const canHitSecondary = (x: number, y: number): boolean =>
-            Math.hypot(x - SKILL_GATE_FROM.x, y - SKILL_GATE_FROM.y) <= gateSecondaryRadius;
-        const getSkillGate: ZCSkillRelease = () => {
-            if (context.selectSkillTarget) {
-                const scale = Math.max(1e-6, context.distanceScale ?? 1);
-                const mode = this.laneGateMode(gateParams, gateSpec);
-                const radius = this.laneGateRadius(gateParams, gateSpec) * scale;
-                if (gateSpec.lane === SKILL_LANE.SelfAura && gateParams) {
-                    writeSkillGateOrigin(gateUnit, context);
-                    gateAuraScale = scale;
-                    gateAuraTriggerRange = Math.max(0, gateParams.auraTriggerRange ?? 0) * scale;
-                    const search = ZCTargetingSystem.auraSearchRadius(gateParams, scale) || radius;
-                    return context.selectSkillTarget(gateUnit, search, mode, canHitSelfAura) ?? false;
+        resetSkillGateRuntime();
+        SKILL_GATE_RUNTIME.context = context;
+        try {
+            for (const unit of state.units) {
+                if (unit.battleState === ZCUnitBattleState.Dead || unit.hp <= 0) continue;
+                const runtime = context.runtimeOf(unit);
+                const params = runtime?.parameters;
+                SKILL_GATE_RUNTIME.unit = unit;
+                SKILL_GATE_RUNTIME.checkedRelease = false;
+                SKILL_GATE_RUNTIME.releaseValue = true;
+
+                if (this.applyPassiveStatus(state, unit, runtime, context)) statusChanged = true;
+                this.applyHpRegen(unit, dt, now, context);
+                if (this.applyTeamAura(state, unit, runtime, context)) statusChanged = true;
+
+                const laneMask = this.computeSkillLaneMask(runtime);
+                for (const spec of ZCSkillTriggerSystem.LANES) {
+                    if ((laneMask & spec.lane) === 0) continue;
+                    SKILL_GATE_RUNTIME.spec = spec;
+                    SKILL_GATE_RUNTIME.params = params;
+                    const gate = spec.gate === 'skill' ? skillGateCast : skillGateRelease;
+                    if (spec.advance.call(this, state, unit, params, now, dt, context, runtime, gate, spec.burstLane) === true) {
+                        statusChanged = true;
+                    }
                 }
-                if (gateSpec.lane === SKILL_LANE.Secondary && context.attackReachOf && context.unitPosition) {
-                    writeSkillGateOrigin(gateUnit, context);
-                    gateSecondaryRadius = Math.max(1, context.attackReachOf(gateUnit)
-                        * Math.max(0.1, gateParams?.secondaryRadiusScale ?? 1.4));
-                    const configured = gateParams?.secondaryRadius ?? gateParams?.fanRadius;
-                    const search = configured === undefined ? gateSecondaryRadius : Math.min(radius, gateSecondaryRadius);
-                    return context.selectSkillTarget(gateUnit, search, mode, canHitSecondary) ?? false;
+
+                if (unit.shieldExpireAt != null) {
+                    this.expireShield(unit, now);
                 }
-                return context.selectSkillTarget(gateUnit, radius, mode) ?? false;
-            }
-            return getRelease();
-        };
-
-        for (const unit of state.units) {
-            if (unit.battleState === ZCUnitBattleState.Dead || unit.hp <= 0) continue;
-            const runtime = context.runtimeOf(unit);
-            const params = runtime?.parameters;
-            gateUnit = unit;
-            checkedRelease = false;
-            releaseValue = true;
-
-            if (this.applyPassiveStatus(state, unit, runtime, context)) statusChanged = true;
-            this.applyHpRegen(unit, dt, now, context);
-            if (this.applyTeamAura(state, unit, runtime, context)) statusChanged = true;
-
-            // 车道按表序推进（I1：顺序即 RNG 消费顺序）；闸门变量在每条车道调用前按规格就位
-            const laneMask = this.computeSkillLaneMask(runtime);
-            for (const spec of ZCSkillTriggerSystem.LANES) {
-                if ((laneMask & spec.lane) === 0) continue;
-                gateSpec = spec;
-                gateParams = params;
-                const gate = spec.gate === 'skill' ? getSkillGate : getRelease;
-                if (spec.advance.call(this, state, unit, params, now, dt, context, runtime, gate, spec.burstLane) === true) {
-                    statusChanged = true;
+                if ((unit.burstShotsLeft ?? 0) > 0) {
+                    this.advanceBurst(state, unit, now, context);
                 }
             }
-
-            if (unit.shieldExpireAt != null) {
-                this.expireShield(unit, now);
-            }
-            if ((unit.burstShotsLeft ?? 0) > 0) {
-                this.advanceBurst(state, unit, now, context);
-            }
+        } finally {
+            resetSkillGateRuntime();
         }
         if (statusChanged) state.statusEffects = context.statusSystem.exportSnapshot();
     }
 
-    /** 仅在真实出手后标记施法动作窗口，待触发重试时不调用 */
     private static markCastAction(unit: ZCUnitState, now: number, hold: boolean): void {
         unit.castActionUntil = now + ZC_SKILL_CAST_ACTION_SECONDS;
         if (hold) unit.castHoldUntil = now + ZC_SELF_CAST_HOLD_SECONDS;
     }
 
-    /** 跨整秒边界时按 maxHp 百分比回血 */
     private static applyHpRegen(
         unit: ZCUnitState,
         dt: number,
@@ -419,7 +499,6 @@ export class ZCSkillTriggerSystem {
         return applied;
     }
 
-    /** 团队范围增益：窗口期内刷新，脱离或到期失效，支持击杀延长 */
     private static applyTeamBuff(
         state: ZCSnapshot,
         unit: ZCUnitState,
@@ -442,7 +521,6 @@ export class ZCSkillTriggerSystem {
         if (attackSpeedPct) mods.attackIntervalPct = attackSpeedPct;
         if (!Object.keys(mods).length) return false;
 
-        // 首次仅初始化 CD
         if (unit.teamBuffReadyAt === undefined) {
             unit.teamBuffReadyAt = now + cooldown;
             return false;
@@ -450,7 +528,7 @@ export class ZCSkillTriggerSystem {
         if (!((unit.teamBuffWindowEnd ?? 0) > now) && now >= unit.teamBuffReadyAt) {
             unit.teamBuffWindowEnd = now + seconds;
             unit.teamBuffReadyAt = now + cooldown;
-            // 原地锁定播放前摇
+
             this.markCastAction(unit, now, true);
             context.emitSkillAudio?.(unit);
         }
@@ -489,13 +567,13 @@ export class ZCSkillTriggerSystem {
                         ally.teamBuffUntil += grant;
                         ally.teamBuffExtendUsed = used + grant;
                     }
-                    // 达上限后仍推进击杀基线，避免后续额度变更时补算历史击杀
+
                     ally.teamBuffKillBase = ally.killCount ?? 0;
                 }
             }
             const remaining = ally.teamBuffUntil - now;
             if (!(remaining > 0)) continue;
-            // 截断至个体截止时间，避免窗口结束后额外多挂一个刷新周期
+
             const result = context.statusSystem.apply(String(ally.id), statusId, {
                 at: state.elapsedSeconds,
                 durationSeconds: Math.min(TEAM_BUFF_REFRESH_SECONDS, remaining),
@@ -506,7 +584,6 @@ export class ZCSkillTriggerSystem {
         return applied;
     }
 
-    /** 清理到期限时护盾 */
     private static expireShield(unit: ZCUnitState, now: number): void {
         const expireAt = unit.shieldExpireAt;
         if (expireAt == null || now < expireAt) return;
@@ -526,7 +603,7 @@ export class ZCSkillTriggerSystem {
         if (now < (unit.burstNextAt ?? 0)) return;
         context.fireBurst(unit);
         unit.burstShotsLeft = left - 1;
-        // 用当前时刻推进，防卡顿补帧同帧齐发
+
         unit.burstNextAt = now + interval;
         if (unit.burstShotsLeft <= 0) {
             delete unit.burstShotsLeft;
@@ -559,7 +636,6 @@ export class ZCSkillTriggerSystem {
         this.markCastAction(unit, now, false);
     }
 
-    /** 低血护体：lowHpCooldown 为 0 表示整场仅触发一次 */
     private static applyLowHpGuard(
         state: ZCSnapshot,
         unit: ZCUnitState,
@@ -595,7 +671,7 @@ export class ZCSkillTriggerSystem {
             });
         }
         unit.lowHpGuardFiredAt = now;
-        // 护体期受击反制降攻速；有效期由伤害系统按时间戳判定，无需额外清理
+
         const retaliate = Math.max(0, Math.min(95, params.lowHpRetaliatePct ?? 0));
         if (retaliate > 0) {
             unit.retaliateSlowPct = retaliate;
@@ -607,7 +683,6 @@ export class ZCSkillTriggerSystem {
         return result.applied;
     }
 
-    /** 冷却型自身施法（不设普攻射程闸门） */
     private static applySelfCast(
         state: ZCSnapshot,
         unit: ZCUnitState,
@@ -627,7 +702,7 @@ export class ZCSkillTriggerSystem {
         unit.selfCastReadyAt = now + cooldown;
         this.markCastAction(unit, now, true);
         context.emitSkillAudio?.(unit);
-        //  CD 已消费 = 技能放出去了（判据与其它车道一致），补一条通报机会。
+
         context.announceCast?.(unit, ZC_EFFECT_BEHAVIOR_KEYS.selfCast);
 
         const seconds = Math.max(0, params.selfCastSeconds ?? 0);
@@ -666,7 +741,6 @@ export class ZCSkillTriggerSystem {
             context.healUnit(unit, unit.maxHp * selfHealPct / 100);
         }
 
-        // 友军治疗不含施法者自身（自身已单独结算 selfCastHealPct）
         const allyRadius = params.selfCastAllyRadius ?? 0;
         const allyHealPct = params.selfCastAllyHealPct ?? 0;
         const allyReach = allyRadius > 0 ? allyRadius * Math.max(1e-6, context.distanceScale ?? 1) : 0;
@@ -695,7 +769,7 @@ export class ZCSkillTriggerSystem {
             const reachSquared = allyReach * allyReach;
             for (const target of state.units) {
                 if (target === unit) {
-                    // 群体治疗配了半径时仅净化友军，无半径则走单体自净化
+
                     if (allyReach > 0) continue;
                 } else {
                     if (allyReach <= 0) continue;
@@ -716,11 +790,6 @@ export class ZCSkillTriggerSystem {
         return changed;
     }
 
-    /**
-     * 自身光环：到点在脚下开一片跟随本体的周期伤害区域，III 级附带自身增伤状态。
-     * 与 applySelfCast 的区别：主体是区域、增益是附带；两条车道各有 readyAt。
-     * 参数：auraCooldown / auraEvery / auraSeconds / auraInterval / auraRadius / auraDamageRate。
-    */
     private static applySelfAura(
         state: ZCSnapshot,
         unit: ZCUnitState,
@@ -735,9 +804,7 @@ export class ZCSkillTriggerSystem {
         const cooldown = Math.max(0, params.auraCooldown ?? 0);
         const every = Math.max(0, params.auraEvery ?? 0);
         if (!(cooldown > 0) && !(every > 0)) {
-            // 「整条车道没配」= 这张卡本来就没有光环（普通兵常态），不能按告警刷屏；
-            // 只有 params 里声明过 aura* 却缺关键参数才算配置不全。按 unitId 去重：每卡一行，
-            // 不再按实例 id 给每个兵各打一遍。
+
             const declared = params.auraCooldown !== undefined || params.auraEvery !== undefined
                 || params.auraSeconds !== undefined || params.auraInterval !== undefined
                 || params.auraRadius !== undefined || params.auraDamageRate !== undefined
@@ -775,7 +842,7 @@ export class ZCSkillTriggerSystem {
             }
             return false;
         }
-        // 配了专属触发半径时收窄判定（如喷火长度），与普攻射程串联
+
         const triggerRange = Math.max(0, params.auraTriggerRange ?? 0);
         if (typeof selection !== 'object' && triggerRange > 0 && context.nearestEnemyDistance) {
             const limit = triggerRange * Math.max(1e-6, context.distanceScale ?? 1);
@@ -802,7 +869,6 @@ export class ZCSkillTriggerSystem {
         else unit.auraFiredCount = Math.max(0, Math.round(unit.completedAttackCount ?? 0));
         this.markCastAction(unit, now, false);
 
-        // 光环附属增益（增伤/体型/反伤）同生命周期，合并为一条状态避免多图标到期错拍
         const selfDamagePct = Math.max(0, params.auraSelfDamagePct ?? 0);
         const bodySizePct = Math.max(0, params.auraBodySizePct ?? 0);
         const reflectPct = Math.max(0, params.auraReflectPct ?? 0);
@@ -830,7 +896,6 @@ export class ZCSkillTriggerSystem {
         return result.applied;
     }
 
-    /** 累计普攻自身增益（不设射程闸门） */
     private static applyCounterBuff(
         state: ZCSnapshot,
         unit: ZCUnitState,
@@ -846,7 +911,7 @@ export class ZCSkillTriggerSystem {
         if (!(every > 0)) return false;
         const done = unit.completedAttackCount ?? 0;
         const fired = unit.counterFiredCount;
-        // 首次只记计数基线，开局不直接放
+
         if (fired === undefined) { unit.counterFiredCount = done; return false; }
         if (done - fired < every) return false;
 
@@ -880,7 +945,7 @@ export class ZCSkillTriggerSystem {
         const result = context.statusSystem.apply(String(unit.id), statusId, {
             at: state.elapsedSeconds, durationSeconds: seconds,
         });
-        // 回血按增益生效后的 maxHp 计算
+
         const healPct = Math.max(0, params.counterHealMaxHpPct ?? 0);
         if (healPct > 0 && context.healUnit) context.healUnit(unit, unit.maxHp * healPct / 100);
         return result.applied;
@@ -899,7 +964,7 @@ export class ZCSkillTriggerSystem {
         if (!params) return;
         const cooldown = Math.max(0, params.boltCooldown ?? 0);
         if (!(cooldown > 0)) {
-            // 同光环：没声明过任何 bolt* 字段 = 这张卡没有五雷轰顶，静默。
+
             const declared = params.boltCooldown !== undefined || params.boltCount !== undefined
                 || params.boltDamageRate !== undefined || params.boltRadius !== undefined;
             if (declared && zcSkillCastWatched(unit.unitId)) {
@@ -1042,7 +1107,7 @@ export class ZCSkillTriggerSystem {
             }
             return;
         }
-        // 二次校验活体敌人，防止仅锁城墙时误触发
+
         const reach = context.attackReachOf?.(unit);
         const nearest = context.nearestEnemyDistance?.(unit);
         if (reach !== undefined && nearest !== undefined && !(nearest <= reach)) {
@@ -1151,10 +1216,6 @@ export class ZCSkillTriggerSystem {
         this.markCastAction(unit, now, false);
     }
 
-    /**
-     * 腾云驾雾（dash_chain）：强化攻击连环突进，按起手固定的目标列表依次位移打击后返回初目标位置。
-     * 结算走 strike 不推进普攻计数；中途目标死亡直接跳过该段。
-     */
     private static applyDashChain(
         state: ZCSnapshot,
         unit: ZCUnitState,
@@ -1171,39 +1232,44 @@ export class ZCSkillTriggerSystem {
         const scale = Math.max(1e-6, context.distanceScale ?? 1);
         const speed = speedTable * scale;
         if (!(speed > 0)) return;
-        const posOf = (target: ZCUnitState): { x: number; y: number } => (context.unitPosition
-            ? { ...context.unitPosition(target) }
-            : { x: target.freeX, y: target.freeY });
-        const alive = (target: ZCUnitState | undefined): target is ZCUnitState => !!target
-            && target.battleState !== ZCUnitBattleState.Dead && target.hp > 0;
-
         if (unit.dashChainPendingAt !== undefined) {
             const targetId = unit.dashChainTargetId;
             delete unit.dashChainPendingAt;
             delete unit.dashChainTargetId;
             const first = targetId === undefined
                 ? undefined
-                : state.units.find((candidate) => candidate.id === targetId);
-            if (!alive(first) || first.owner === unit.owner) {
+                : dashChainUnitById(state.units, targetId);
+            if (!isDashChainAlive(first) || first.owner === unit.owner) {
                 this.clearDashChain(unit);
                 return;
             }
-            const origin = posOf(first);
+            writeDashChainPosition(context, first);
+            const originX = DASH_CHAIN_POSITION.x;
+            const originY = DASH_CHAIN_POSITION.y;
             const want = Math.max(1, Math.round(params.dashChainCount ?? 1));
             const spread = Math.max(0, params.dashChainSpreadRadius ?? 0) * scale;
             const ids = [first.id];
             if (want > 1 && spread > 0) {
-                // 索敌圆心固定在初目标处，不从当前施法者位置量距
-                const picks: Array<{ id: number; gap: number }> = [];
+                const picks = DASH_CHAIN_PICKS;
+                picks.length = 0;
                 for (const candidate of state.units) {
                     if (candidate.id === first.id || candidate.owner === unit.owner) continue;
-                    if (!alive(candidate)) continue;
-                    const pos = posOf(candidate);
-                    const gap = Math.hypot(pos.x - origin.x, pos.y - origin.y);
+                    if (!isDashChainAlive(candidate)) continue;
+                    writeDashChainPosition(context, candidate);
+                    const gapX = DASH_CHAIN_POSITION.x - originX;
+                    const gapY = DASH_CHAIN_POSITION.y - originY;
+                    const gap = Math.sqrt(gapX * gapX + gapY * gapY);
                     if (gap > spread) continue;
-                    picks.push({ id: candidate.id, gap });
+                    let pick = DASH_CHAIN_PICK_POOL[picks.length];
+                    if (!pick) {
+                        pick = { id: 0, gap: 0 };
+                        DASH_CHAIN_PICK_POOL.push(pick);
+                    }
+                    pick.id = candidate.id;
+                    pick.gap = gap;
+                    picks.push(pick);
                 }
-                picks.sort((a, b) => a.gap - b.gap || a.id - b.id);
+                picks.sort(dashChainPickCompare);
                 for (const pick of picks) {
                     if (ids.length >= want) break;
                     ids.push(pick.id);
@@ -1211,13 +1277,13 @@ export class ZCSkillTriggerSystem {
             }
             unit.dashChainIds = ids;
             unit.dashChainIndex = 0;
-            unit.dashChainReturnX = origin.x;
-            unit.dashChainReturnY = origin.y;
+            unit.dashChainReturnX = originX;
+            unit.dashChainReturnY = originY;
             context.emitSkillAudio?.(unit);
             if (zcSkillCastWatched(unit.unitId)) {
                 skillCastLogChanging(`dash-begin:${unit.id}`, '施法',
                     `${unit.unitId}#${unit.id} 腾云驾雾起手：${ids.length} 段（${ids.join('→')}），`
-                    + `回程落点 ${origin.x.toFixed(1)},${origin.y.toFixed(1)}`);
+                    + `回程落点 ${originX.toFixed(1)},${originY.toFixed(1)}`);
             }
         }
 
@@ -1225,44 +1291,46 @@ export class ZCSkillTriggerSystem {
         const index = unit.dashChainIndex;
         if (!ids || index === undefined || index < 0) return;
 
-        const self = posOf(unit);
+        writeDashChainPosition(context, unit);
+        const selfX = DASH_CHAIN_POSITION.x;
+        const selfY = DASH_CHAIN_POSITION.y;
         const step = speed * dt;
 
-        // 全段完成后返回首个目标的初始位置
         if (index >= ids.length) {
             const backX = unit.dashChainReturnX;
             const backY = unit.dashChainReturnY;
             if (backX === undefined || backY === undefined) { this.clearDashChain(unit); return; }
-            if (this.advanceDashTo(unit, self, backX, backY, step, context, ZC_EFFECT_BEHAVIOR_KEYS.dashChain)) {
+            if (this.advanceDashTo(unit, selfX, selfY, backX, backY, step, context, ZC_EFFECT_BEHAVIOR_KEYS.dashChain)) {
                 this.clearDashChain(unit);
             }
             return;
         }
 
-        const victim = state.units.find((candidate) => candidate.id === ids[index]);
-        if (!alive(victim) || victim.owner === unit.owner) {
+        const victim = dashChainUnitById(state.units, ids[index]);
+        if (!isDashChainAlive(victim) || victim.owner === unit.owner) {
             unit.dashChainIndex = index + 1;
             return;
         }
-        const target = posOf(victim);
-        const dx = target.x - self.x;
-        const dy = target.y - self.y;
-        const length = Math.hypot(dx, dy);
+        writeDashChainPosition(context, victim);
+        const targetX = DASH_CHAIN_POSITION.x;
+        const targetY = DASH_CHAIN_POSITION.y;
+        const dx = targetX - selfX;
+        const dy = targetY - selfY;
+        const length = Math.sqrt(dx * dx + dy * dy);
         const stop = Math.max(0, params.dashChainStopDistance ?? 30) * scale;
-        const landX = length > stop && length > 1e-9 ? target.x - dx / length * stop : target.x;
-        const landY = length > stop && length > 1e-9 ? target.y - dy / length * stop : target.y;
-        if (!this.advanceDashTo(unit, self, landX, landY, step, context, ZC_EFFECT_BEHAVIOR_KEYS.dashChain)) return;
+        const landX = length > stop && length > 1e-9 ? targetX - dx / length * stop : targetX;
+        const landY = length > stop && length > 1e-9 ? targetY - dy / length * stop : targetY;
+        if (!this.advanceDashTo(unit, selfX, selfY, landX, landY, step, context, ZC_EFFECT_BEHAVIOR_KEYS.dashChain)) return;
 
         const damageRate = Math.max(0, params.dashChainDamageRate ?? 0);
         const hitRadius = Math.max(1, Math.max(0, params.dashChainHitRadius ?? 40) * scale);
         if (damageRate > 0) {
-            // origin 锚定目标坐标，防止贴脸时命中判定落到更近的旁侧单位
             context.strike(unit, {
                 count: 1, radius: hitRadius, damageRate, nearest: true,
-                origin: { x: target.x, y: target.y },
+                origin: { x: targetX, y: targetY },
             });
         }
-        // 纯表现事件，伤害已由 strike 结算
+
         state.combatEvents.push({
             id: state.nextCombatEventId++,
             type: ZCCombatEventType.Melee,
@@ -1274,10 +1342,10 @@ export class ZCSkillTriggerSystem {
             effectKey: null,
             projectileKey: null,
             effectPrefabPath: ZC_QUAKE_STRIKE_PREFAB_PATH,
-            fromX: self.x,
-            fromY: self.y,
-            toX: target.x,
-            toY: target.y,
+            fromX: selfX,
+            fromY: selfY,
+            toX: targetX,
+            toY: targetY,
             radius: 0,
             damage: 0,
             empowered: false,
@@ -1289,21 +1357,20 @@ export class ZCSkillTriggerSystem {
         unit.dashChainIndex = index + 1;
     }
 
-    private static advanceDashTo(unit: ZCUnitState, from: { readonly x: number; readonly y: number },
+    private static advanceDashTo(unit: ZCUnitState, fromX: number, fromY: number,
         x: number, y: number, step: number, context: IZCSkillTriggerContext,
         behaviorKey: string): boolean {
-        const dx = x - from.x;
-        const dy = y - from.y;
-        const distance = Math.hypot(dx, dy);
+        const dx = x - fromX;
+        const dy = y - fromY;
+        const distance = Math.sqrt(dx * dx + dy * dy);
         if (distance > step && distance > 1e-6) {
-            context.blinkTo(unit, from.x + dx / distance * step, from.y + dy / distance * step, behaviorKey);
+            context.blinkTo(unit, fromX + dx / distance * step, fromY + dy / distance * step, behaviorKey);
             return false;
         }
         context.blinkTo(unit, x, y, behaviorKey);
         return true;
     }
 
-    /** 清理序列字段（dashChainIndex 存在期间 ZCUnitSystem 会冻结单位） */
     private static clearDashChain(unit: ZCUnitState): void {
         delete unit.dashChainPendingAt;
         delete unit.dashChainTargetId;
@@ -1379,7 +1446,6 @@ export class ZCSkillTriggerSystem {
         this.markCastAction(unit, now, false);
     }
 
-    /** 精密陷阱 / 投掷陷阱（不设普攻射程闸门） */
     private static applyTrap(
         state: ZCSnapshot,
         unit: ZCUnitState,
@@ -1398,8 +1464,7 @@ export class ZCSkillTriggerSystem {
         }
         const cooldown = Math.max(0, params.trapCooldown ?? 0);
         if (!(cooldown > 0)) {
-            // 同光环 / 五雷：没声明过任何 trap* 字段 = 这张卡没有陷阱，静默。
-            // 直接读字段而不是 `Object.keys(...).some()` —— 后者每帧为每个单位分配一条键数组。
+
             const declared = params.trapEvery !== undefined || params.trapCooldown !== undefined
                 || params.trapRadius !== undefined || params.trapDamageRate !== undefined;
             if (declared && zcSkillCastWatched(unit.unitId)) {
@@ -1460,7 +1525,6 @@ export class ZCSkillTriggerSystem {
         this.markCastAction(unit, now, false);
     }
 
-    /** 范围投射物；参数使用 shot 前缀避免与普攻溅射键 splashRadius 混淆 */
     private static applySplashShot(
         state: ZCSnapshot,
         unit: ZCUnitState,
@@ -1574,7 +1638,7 @@ export class ZCSkillTriggerSystem {
             unit.barrageShotsLeft = count - 1;
             unit.barrageNextAt = now + interval;
         }
-        // 原地站定持续到本轮最后一发弹射结束
+
         this.markCastAction(unit, now, true);
         unit.castHoldUntil = now + interval * (count - 1) + ZC_SELF_CAST_HOLD_SECONDS;
     }
@@ -1606,7 +1670,6 @@ export class ZCSkillTriggerSystem {
         this.markCastAction(unit, now, false);
     }
 
-    /** 爆发护盾附带减伤状态；按持续时间直接生效，不因破盾提前移除 */
     private static burstGuardStatusId(
         params: Readonly<Record<string, number>> | undefined,
         context: IZCSkillTriggerContext,
@@ -1649,7 +1712,7 @@ export class ZCSkillTriggerSystem {
             return;
         }
         if (now < readyAt) return;
-        // 扇形半径常大于普攻射程，按自身半径独立判闸门
+
         const radiusTable = Math.max(0, params.fanRadius ?? 0);
         if (radiusTable > 0 && context.nearestEnemyDistance) {
             const limit = radiusTable * Math.max(1e-6, context.distanceScale ?? 1);
@@ -1702,7 +1765,8 @@ export class ZCSkillTriggerSystem {
         runtime: ZCSkillRuntimeDefinition | undefined,
         release: boolean | ZCSkillRelease,
     ): void {
-        if (!context.strike || !params) return;
+        const strike = context.strike;
+        if (!strike || !params) return;
         const count = Math.max(0, params.strikeCount ?? 0);
         const radius = Math.max(0, params.strikeRadius ?? 0);
         if (!(count >= 1) || !(radius > 0)) return;
@@ -1722,15 +1786,9 @@ export class ZCSkillTriggerSystem {
                 + ` nearest=${params.strikeNearest ?? 0} splash=${params.strikeSplashRadius ?? 0}`
                 + ` | 弹体=${missileFx.missilePrefabPath} 爆炸=${missileFx.impactPrefabPath}`);
         }
-        /**
-         * 这一发的作用中心（世界坐标），由 fire 通过 options.centerOut 回填。
-         * NaN = 这一发没落地（0 目标且非保底），圈心退回施法者。
-         */
+
         const strikeCenter = { x: Number.NaN, y: Number.NaN };
-        /**
-         * @param forceVisual 技能放出去之后的波次带 true：敌人被打光也把子弹抛完
-         *   （strikeTargets 跳过 0 目标早退）。首次施法不带，没目标整段不发、冷却不推进。
-         */
+
         const fire = (forceVisual = false): boolean => {
             const options: IZCStrikeOptions = {
                 count: Math.round(count),
@@ -1741,25 +1799,21 @@ export class ZCSkillTriggerSystem {
                 splashRadius: Math.max(0, params.strikeSplashRadius ?? 0) * scale,
                 splashDamageRate: Math.max(0, params.strikeSplashDamageRate ?? 0),
                 splashFalloff: Math.max(0, Math.min(1, params.strikeSplashFalloff ?? 0)),
-                // 需显式开启 strikeAppliesStatus；使用专用状态 ID 防止与普攻复用同一状态槽
+
                 statusId: (params.strikeAppliesStatus ?? 0) > 0 ? ZC_STRIKE_NUMB_STATUS_ID : undefined,
                 missilePrefabPath: missileFx?.missilePrefabPath,
                 impactPrefabPath: missileFx?.impactPrefabPath,
                 arcOffset: missileFx?.arcOffset ?? 0,
-                //  L3「导弹飞行速度提高 20%」（设计案第 50 行 M 列，落地）：
-                //  倍率只乘在登记速度上。没登记 `speed` 的（68024 急冻瓜）保持
-                //  `undefined`，继续回落 `attackProfile.projectileSpeed` —— 先乘再判空会
-                //  把 undefined 变成 NaN，弹体直接不动（配了但静默失效，第 82 条那种坑）。
+
                 missileSpeed: missileFx?.speed == null
                     ? undefined
                     : missileFx.speed * Math.max(0, params.strikeMissileSpeedRate ?? 1),
                 missileCount: missileFx?.count,
                 forceVisual: forceVisual || undefined,
-                //  这一发实际作用在哪 —— 范围指示白环的圆心。
-                //  由 `strikeTargets` 挑完人之后写回，与子弹同一份计算结果。
+
                 centerOut: strikeCenter,
             };
-            const hits = context.strike!(unit, options);
+            const hits = strike(unit, options);
             if (missileFx) {
                 missileLogChanging(`strike-fire:${unit.id}`,
                     '模型',
@@ -1777,23 +1831,16 @@ export class ZCSkillTriggerSystem {
         };
         const windowSeconds = Math.max(0, params.strikeSeconds ?? 0);
         const interval = Math.max(0.05, params.strikeInterval ?? 1);
-        /**
-         * 要不要画范围指示白环。白环只标「随机洒一片」的车道，缺省 1；
-         * 急冻光线配 strikeRing: 0 —— 它是朝目标连射，没有需要预示的散布区域。
-         * 三条推环分支都要过这个开关。
-         */
+
         const ringEnabled = (params.strikeRing ?? 1) > 0;
 
         const until = unit.strikeUntil;
         if (until != null && now < until) {
             if (now < (unit.strikeNextAt ?? 0)) return;
-            //  窗口内的每一波都保底：圈已经画在地上了，这一波哪怕一个敌人都没有也要把箭抛出去，
-            //  否则玩家看到的是「圈还在、箭没了」。见 `IZCStrikeOptions.forceVisual`。
+
             fire(true);
             unit.strikeNextAt = now + interval;
-            //   每波把圈挪到这一波的散布中心：敌人会走，
-            //  圈不跟就会出现「第一秒的圈、第五秒的箭」。`followCenter = true` ⇒
-            //  复用同一条事件（原地改坐标 + 续命），不会叠成年轮。
+
             if (ringEnabled) this.pushStrikeRangeRing(state, unit, params, radius, searchRadius, context, runtime, strikeCenter);
             return;
         }
@@ -1805,7 +1852,7 @@ export class ZCSkillTriggerSystem {
         if (cooldown > 0) {
             const readyAt = unit.strikeReadyAt;
             if (readyAt === undefined) {
-                // 追踪导弹按 unit.id 错开首轮相位
+
                 const phase = missileFx
                     ? (unit.id % STRIKE_PHASE_SLOTS) * STRIKE_PHASE_STRIDE
                     : 0;
@@ -1855,13 +1902,6 @@ export class ZCSkillTriggerSystem {
         return attempt() ? undefined : retryOnFailure;
     }
 
-    /**
-     * 戈壁箭雨的持续窗口一开就画一圈范围指示。
-     * 半径取实际搜索半径换回表值，不是裸 strikeRadius：被射程闸门收窄时圈要跟着小，
-     * 否则是「圈画到 210、实际只打到射程内」的假圈。寿命 = strikeSeconds，窗口关圈就没。
-     * 圆心是「这一发打在哪」，由 strikeTargets 挑完人后回填；外面重算会因随机挑人得到另一个质心。
-     * 0 目标且非保底时 center 是 NaN，退回施法者。
-     */
     private static pushStrikeRangeRing(
         state: ZCSnapshot,
         unit: ZCUnitState,
@@ -1875,15 +1915,13 @@ export class ZCSkillTriggerSystem {
         if (!zcRangeRingEnabledForUnit(unit.unitId)) return;
         const seconds0 = Math.max(0, params?.strikeSeconds ?? 0);
         if (!(seconds0 > 0)) return;
-        //   窗口内每波都会调到这里（为了跟随圆心），寿命必须取剩余窗口而不是整段
-        //  `strikeSeconds`：否则最后一波会把圈续到技能结束之后，玩家对着一个空圈继续等。
+
         const remaining = unit.strikeUntil != null ? Math.max(0, unit.strikeUntil - state.elapsedSeconds) : undefined;
         const seconds = remaining != null ? Math.min(seconds0, remaining) : seconds0;
         if (!(seconds > 0)) return;
         const scale = Math.max(1e-6, context.distanceScale ?? 1);
-        const centered = center != null && Number.isFinite(center.x) && Number.isFinite(center.y);
-        const position = centered
-            ? { x: center!.x, y: center!.y }
+        const position = center != null && Number.isFinite(center.x) && Number.isFinite(center.y)
+            ? { x: center.x, y: center.y }
             : (context.unitPosition ? context.unitPosition(unit) : { x: unit.freeX, y: unit.freeY });
         const worldRadius = searchRadiusWorld > 0 ? searchRadiusWorld : radiusTable * scale;
         pushSkillRangeRingEvent(state, {
@@ -1917,7 +1955,6 @@ export class ZCSkillTriggerSystem {
             ? { ...context.unitPosition(target) }
             : { x: target.freeX, y: target.freeY });
 
-        // 先结算到点分身再判本次冷却，防止往返与分身同帧时分身延迟一轮
         if (this.advanceDelayedStrike(unit, now, unit.blinkCloneAt, unit.blinkCloneX, unit.blinkCloneY,
             BLINK_CLONE_MAX_TARGETS, params.blinkCloneRadius, params.blinkCloneDamageRate, scale, context)) {
             delete unit.blinkCloneAt;
@@ -1955,11 +1992,7 @@ export class ZCSkillTriggerSystem {
         const dy = target.y - self.y;
         const length = Math.hypot(dx, dy);
         const stop = Math.max(0, params.blinkStopDistance ?? 30) * scale;
-        //  位移比例：`blinkSearchRadius` 管「找谁」、这一只管「走多远」。
-        //  两者别混 —— 缩短索敌半径只会「够不到远目标」，近目标照样贴脸闪。
-        //  缺省 1 ⇒ 逐字等于改前的落点（`reach = length − stop`）。
- //   贴脸分支（`length <= stop`）旧代码是「落到目标身上」= 走了 `length`，
-        //  这里同样把 `length` 当满程，ratio = 1 才会与改前一个像素都不差。
+
         const ratio = Math.max(0, Math.min(1, params.blinkTravelRatio ?? 1));
         const reach = length > stop ? length - stop : length;
         const travel = reach * ratio;
@@ -1968,7 +2001,6 @@ export class ZCSkillTriggerSystem {
         const hitRadius = Math.max(1, Math.max(0, params.blinkHitRadius ?? 40) * scale);
         const damageRate = Math.max(0, params.blinkDamageRate ?? 0);
 
-        // 出发地特效（必须在 blinkTo 前取 self 起点）
         state.combatEvents.push({
             id: state.nextCombatEventId++,
             type: ZCCombatEventType.Melee,
@@ -2073,7 +2105,6 @@ export class ZCSkillTriggerSystem {
         const damageRate = Math.max(0, params.singleDamageRate ?? 0);
         if (!(damageRate > 0)) return;
 
-        // 两端均填目标坐标，确保未在 ZCEffectCatalog 注册锚点的特效播在受击目标身上
         state.combatEvents.push({
             id: state.nextCombatEventId++,
             type: ZCCombatEventType.Melee,
@@ -2119,7 +2150,7 @@ export class ZCSkillTriggerSystem {
         const hits = context.strike(unit, {
             count: 1, radius: hitRadius, damageRate, nearest: true, statusId: stunStatusId,
         });
-        // 攻速增益仅在命中成功时付与自身
+
         const hastePct = Math.max(0, params.singleHastePct ?? 0);
         const hasteSeconds = Math.max(0, params.singleHasteSeconds ?? 0);
         if (hits > 0 && hastePct > 0 && hasteSeconds > 0) {
@@ -2158,11 +2189,7 @@ export class ZCSkillTriggerSystem {
         const readyAt = unit.chargeReadyAt;
         if (readyAt === undefined) { unit.chargeReadyAt = now + cooldown; return; }
         if (now < readyAt) return;
-        //  射程闸门（踩坑「无目标也释放了」）：冷却到点时必须有敌人进
-        //  普攻射程才冲。本条车道没有 `dashSearchRadius`，所以口径取与普攻同源的
-        //  `inAttackRange`（含 `attackRangePct` 与 `distanceScale`），不再自己定一个半径。
- //   位置必须在 `now < readyAt` 之后、`chargeReadyAt` 重写之前：闸门只挡住「这一拍要不要出手」，
-        //  不消费冷却 —— 敌人走进来时同一发还在，玩家不会因为空等而白丢一轮。
+
         if (!gate()) return;
         const damageRate = Math.max(0, params.chargeDamageRate ?? 0);
         if (!(damageRate > 0)) return;
@@ -2236,7 +2263,6 @@ export class ZCSkillTriggerSystem {
         this.markCastAction(unit, now, false);
         context.emitSkillAudio?.(unit);
 
-        // 易伤对目标（damageTakenPct 正），自减伤对自己（damageTakenPct 负）
         let statusId: string | undefined;
         const stunSeconds = Math.max(0, params.dashStunSeconds ?? 0);
         if (stunSeconds > 0) {
@@ -2325,7 +2351,6 @@ export class ZCSkillTriggerSystem {
         return found;
     }
 
-    /** 沿 heading 按格数截取合法可站立落点（limit 防止向最近敌人冲锋时穿背） */
     private static dashDestination(unit: ZCUnitState, heading: number, cells: number,
         limit: number, context: IZCSkillTriggerContext): { x: number; y: number } | null {
         const scale = Math.max(1e-6, context.distanceScale ?? 1);
@@ -2345,7 +2370,6 @@ export class ZCSkillTriggerSystem {
         return null;
     }
 
-    /** 残影锚点为 midpoint，需填起止两点；纯表现事件不结算伤害 */
     private static pushDashCastEvent(state: ZCSnapshot, unit: ZCUnitState,
         origin: { readonly x: number; readonly y: number },
         destination: { readonly x: number; readonly y: number },
@@ -2370,12 +2394,11 @@ export class ZCSkillTriggerSystem {
             empowered: false,
             audioCue: ZCCombatAudioCue.Mute,
             startedAt: now,
-            //  寿命 = 飞行段 + 命中段（1_24 → 1_34）。只给飞行段就是「永远停在定格帧」。
+
             durationSeconds: ZC_DASH_EFFECT_TOTAL_SECONDS,
-            //  位置插值只走飞行段：尾段这 0.42s 剑气停在落点劈，不该继续往前飘。
+
             flightSeconds: ZC_DASH_EFFECT_SECONDS,
-            //  剑气画布 123×141（≈1.4 个兵种高），压着冲锋线放会一半插进地面 ⇒ 抬到腰线。
-            //  见 `ZCDashFx.ZC_DASH_EFFECT_LIFT_PX`（屏幕竖直方向，不跟弹道转角）。
+
             visualLiftPx: ZC_DASH_EFFECT_LIFT_PX,
         });
     }
@@ -2400,10 +2423,6 @@ export class ZCSkillTriggerSystem {
         advance: ZCSkillTriggerSystem.applyBoltStrike,
     });
 
-    /**
-     * 触发车道表：顺序即 tick 推进顺序（I1），与 SKILL_LANE 位序一致；
-     * 每条车道的闸门、半径与签名键只在这里声明一次。新增车道 = 加一位 + 加一行。
-     */
     static readonly LANES: readonly ZCSkillLaneSpec[] = Object.freeze([
         {
             lane: SKILL_LANE.TeamBuff, behaviorKeys: ['team_buff'], trigger: ZCSkillTriggerKind.Cd,
@@ -2529,12 +2548,11 @@ export class ZCSkillTriggerSystem {
 
     private static readonly LANE_MASK_CACHE = new WeakMap<readonly string[], number>();
 
-    /** 按袋内全部 behaviorKeys 汇总车道位；冻结的键数组编译后不变，按它缓存，一袋只汇总一次。 */
     private static computeSkillLaneMask(runtime: ZCSkillRuntimeDefinition | undefined): number {
         if (!runtime) return SKILL_LANE.None;
         const bits = ZCSkillTriggerSystem.BEHAVIOR_BITS;
         const keys = runtime.behaviorKeys;
-        // 旧构造点 / 测试夹具只填了 behaviorKey
+
         if (!keys) return bits.get(runtime.behaviorKey) ?? SKILL_LANE.None;
         const cache = ZCSkillTriggerSystem.LANE_MASK_CACHE;
         const cached = cache.get(keys);
@@ -2547,27 +2565,6 @@ export class ZCSkillTriggerSystem {
         return mask;
     }
 
-    /** 技能闸门半径：按声明键序取第一个有效值；radiusZeroish 的车道沿用 `||` 语义（0 视为未配） */
-    private static laneGateRadius(params: Readonly<Record<string, number>> | undefined, spec: ZCSkillLaneSpec): number {
-        const fallback = spec.radiusFallback ?? 150;
-        const keys = spec.radiusKeys;
-        if (!params || !keys) return fallback;
-        for (const key of keys) {
-            const value = params[key];
-            if (spec.radiusZeroish ? value : value !== undefined) return value;
-        }
-        return fallback;
-    }
-
-    private static laneGateMode(params: Readonly<Record<string, number>> | undefined, spec: ZCSkillLaneSpec): number | undefined {
-        const keys = spec.modeKeys;
-        if (!params || !keys) return undefined;
-        for (const key of keys) {
-            const value = params[key];
-            if (value !== undefined) return value;
-        }
-        return undefined;
-    }
 }
 
 function isDebuffStatus(statusSystem: ZCStatusSystem, defId: string): boolean {

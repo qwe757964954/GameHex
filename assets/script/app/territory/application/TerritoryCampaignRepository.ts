@@ -6,7 +6,7 @@ import {
     readTerritoryIdleRewardMaxHours,
     readTerritoryLevelAutoStart,
 } from '../model/TerritoryCampaignConfig';
-import { GAME_CONFIG_TABLE, ITEM_TABLE, LEVEL_INFO_TABLE, PVP_CARD_TABLE, ROLE_PROPERTY_TABLE } from '../../../core/config/TableNames';
+import { GAME_CONFIG_TABLE, ITEM_TABLE, LEVEL_INFO_TABLE, PVP_CARD_TABLE, PVP_SKILL_TABLE, ROLE_PROPERTY_TABLE } from '../../../core/config/TableNames';
 import {
     lowestGradeOf,
     readTerritoryMonsterBoxGroups,
@@ -30,8 +30,15 @@ import {
     type ITerritoryChapterChest,
 } from '../model/TerritoryTreasureChests';
 
-/** 拉取领地/冒险页用到的全部已发布 PVP 表。 */
-export async function loadTerritoryCampaign(chapterId: number): Promise<{
+/** 章节级不可变配置解析缓存（与账号无关，按 chapterId 复用，避免切章 / 战后回城反复解析 14 张表）。 */
+const campaignCache = new Map<number, Promise<ITerritoryCampaignData>>();
+
+/** 清空章节配置解析缓存（测试或热更后复位）。 */
+export function clearTerritoryCampaignCache(): void {
+    campaignCache.clear();
+}
+
+export interface ITerritoryCampaignData {
     stages: TerritoryCampaignStage[];
     playerCardCount: number;
     idleRewardMaxHours: number;
@@ -87,8 +94,22 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
      * （图标 + 格下方宝箱名）。空数组 = 该章没配队列 / 表缺失 ⇒ 那一块留空。
      */
     treasureChests: readonly ITerritoryChapterChest[];
-}> {
-    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, gameConfig, monsterBoxes, itemBoxPros, previews, chestRescues, treasureBoxes, treasureQueues] = await Promise.all([
+}
+
+/** 拉取领地/冒险页用到的全部已发布 PVP 表（同章命中内存解析缓存）。 */
+export function loadTerritoryCampaign(chapterId: number): Promise<ITerritoryCampaignData> {
+    const cached = campaignCache.get(chapterId);
+    if (cached) return cached;
+    const task = fetchTerritoryCampaign(chapterId).catch((error) => {
+        if (campaignCache.get(chapterId) === task) campaignCache.delete(chapterId);
+        throw error;
+    });
+    campaignCache.set(chapterId, task);
+    return task;
+}
+
+async function fetchTerritoryCampaign(chapterId: number): Promise<ITerritoryCampaignData> {
+    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, pvpSkills, gameConfig, monsterBoxes, itemBoxPros, previews, chestRescues, treasureBoxes, treasureQueues] = await Promise.all([
         RefUtil.instance.getRefAllAsync(LEVEL_INFO_TABLE),
         RefUtil.instance.getRefAllAsync('monsterCard'),
         RefUtil.instance.getRefAllAsync('npcTeam'),
@@ -96,6 +117,8 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
         RefUtil.instance.getRefAllAsync('defenceModWave'),
         RefUtil.instance.getRefAllAsync(ITEM_TABLE),
         RefUtil.instance.getRefAllAsync(ROLE_PROPERTY_TABLE),
+        // 普攻描述（`pvpSkill.desc`）：缺表只让守护怪说明退回「卡名 + 普攻」，不阻断整章加载。
+        RefUtil.instance.getRefAllAsync(PVP_SKILL_TABLE).catch(() => []),
         RefUtil.instance.getRefAllAsync(GAME_CONFIG_TABLE),
         // 缺这张表只让巡逻宝箱绑不到关卡（按钮置灰），不阻断整章加载。
         RefUtil.instance.getRefAllAsync('monsterBox').catch(() => []),
@@ -111,7 +134,7 @@ export async function loadTerritoryCampaign(chapterId: number): Promise<{
     ]);
     const monsterBoxGroups = readTerritoryMonsterBoxGroups(monsterBoxes);
     return {
-        ...buildTerritoryCampaign(levels, monsters, teams, cards, chapterId, defenceWaves, items, roleProperties),
+        ...buildTerritoryCampaign(levels, monsters, teams, cards, chapterId, defenceWaves, items, roleProperties, pvpSkills),
         idleRewardMaxHours: readTerritoryIdleRewardMaxHours(gameConfig),
         levelAutoStart: readTerritoryLevelAutoStart(gameConfig),
         patrolLevelIdByBattleId: patrolLevelIdMapOf(monsterBoxGroups),

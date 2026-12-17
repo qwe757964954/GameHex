@@ -43,7 +43,6 @@ import type { ILevelRow, IPlanRow, IRewardRow } from './BattleTokenTable';
 import {
     BT_CFG_LEVEL_UP_COST,
     BT_CFG_MAX_LEVEL,
-    BT_CFG_RESET_COST,
     BT_FALLBACK_MAX_LEVEL,
     buildLevelRows,
     endSecondsOf,
@@ -279,12 +278,6 @@ export function stateOf(snapshot: IBattleTokenSnapshot, type: number): ITokenSta
         type, level: 0, exp: 0, endSeconds: 0, planStates: new Map<number, IPlanState>(),
     };
 }
-
-/** 取某档位的状态（`resId` = `battleTokenPlan.resId`）。 */
-export function planStateOf(state: ITokenState, resId: number): IPlanState | null {
-    return state.planStates.get(resId) ?? null;
-}
-
 /** 该类型的等级上限（配置缺失时兜底 50）。 */
 export function maxLevelOf(snapshot: IBattleTokenSnapshot): number {
     const v = snapshot.config.get(BT_CFG_MAX_LEVEL);
@@ -298,14 +291,6 @@ export function levelUpCostOf(snapshot: IBattleTokenSnapshot): number {
     const n = typeof v === 'number' ? v : Number(v);
     return Number.isFinite(n) && n > 0 ? n : 0;
 }
-
-/** 重置所需消耗（配置缺失时兜底 0）。 */
-export function resetCostOf(snapshot: IBattleTokenSnapshot): number {
-    const v = snapshot.config.get(BT_CFG_RESET_COST);
-    const n = typeof v === 'number' ? v : Number(v);
-    return Number.isFinite(n) && n > 0 ? n : 0;
-}
-
 /**
  * 付费档位在按钮上显示的金额文案。
  *

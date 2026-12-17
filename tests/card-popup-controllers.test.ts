@@ -129,7 +129,7 @@ function upgradeFixture(upgraded = false, initialLevel = 0) {
         loadMaterialIcon: async (_ids: readonly string[]): Promise<ICardMaterialIcon | null> => null,
         loadLineupSnapshot: (): CardLineupData | null => null,
         loadDetailNavigation: async () => ({ catalog: [] as readonly ZCDeckCard[], heroLevels: new Map<string, number>(), heroListKnown: true }),
-        loadCardDetail: async (_id: string, _level: number): Promise<CardDetailPresentation> => ({ stats: [], powerText: '', critDamageGain: 0, chain: [{ skillId: 100101, name: '技能', unlockLevel: 3, unlocked: false, empty: false }], milestones: [] }),
+        loadCardDetail: async (_id: string, _level: number): Promise<CardDetailPresentation> => ({ stats: [], powerText: '', critDamageGain: 0, chain: [{ skillId: 100101, name: '技能', unlockLevel: 3, tier: 0, unlocked: false, empty: false }], milestones: [] }),
         upgradeHero: async (_id: number, caller: object) => { calls++; assert.equal(caller, controller); return pending.promise; },
         applyHeroLevel: (id: number, level: number) => applied.push({ id, level }) };
     const dataCard = upgraded
@@ -747,7 +747,7 @@ test('切卡数据全部就绪后原位提交，等待期间不闪空且关闭�
             status.resolve({ ...upgradeStatus(7), cardId: '2' }); await tick();
             assert.equal(h.states.length, count, '只到升级状态时不能提前切换标题和卡面');
             if (close) h.controller.dispose();
-            detail.resolve({ stats: [], powerText: 'card-2', critDamageGain: 0, chain: [{ skillId: 100101, name: '技能', unlockLevel: 3, unlocked: false, empty: false }], milestones: [] }); await tick();
+            detail.resolve({ stats: [], powerText: 'card-2', critDamageGain: 0, chain: [{ skillId: 100101, name: '技能', unlockLevel: 3, tier: 0, unlocked: false, empty: false }], milestones: [] }); await tick();
             assert.equal(h.states.length, count + (close ? 0 : 1));
             if (!close) {
                 assert.equal(h.states.at(-1).cardId, '2');

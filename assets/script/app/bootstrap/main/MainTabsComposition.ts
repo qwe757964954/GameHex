@@ -6,6 +6,9 @@ import { MainTab, MainTabHost } from '../../main/MainTabHost';
 import { MainTabEvent, type MainTabOutputEvent, MainTabOutput } from '../../main/MainTabEvents';
 import { MainPageComposition } from './MainPageComposition';
 import { MainChestRewardCoordinator } from './MainChestRewardCoordinator';
+import { GuideComposition, type IGuideHudRefs } from '../guide/GuideComposition';
+import { resetGuideSessionSync } from '../../guide/application/GuideGateway';
+import { newTreasureRepository } from '../../main/NewTreasureSession';
 import { BigMapEntry } from '../../bigmap/application/BigMapEntry';
 import { fetchFormations } from '../../card/FormationService';
 import { cardRepository } from '../../card/CardRepository';
@@ -60,8 +63,12 @@ const JUMP_POPUPS = {
 export class MainTabsComposition extends ControllerBase {
     readonly tabs: MainTabController<Prefab>;
     private readonly chestRewards: MainChestRewardCoordinator | null;
-    /** 当前 tab 页：节点由本组合实例化并挂载，切页 / 退出时也由本组合销毁。 */
+    /** 当前展示的 tab 页：次级页切走销毁，领地页在主城生命周期内保活。 */
     private page: TabPage | null = null;
+    /** 主城内常驻保活的领地母页：切回领地零加载瞬切，离开主城流程统一销毁。 */
+    private territoryPage: TabPage | null = null;
+    /** 主界面级引导组合：全主城只创建一份，切 Tab 仅切换页面宿主，不重建引导层与重复查进度。 */
+    private guide: GuideComposition | null = null;
     private backgroundWarmupActive = false;
     private afterDrawWarmup: (() => void) | null = null;
     private jumpInProgress = false;
@@ -76,17 +83,23 @@ export class MainTabsComposition extends ControllerBase {
     /** 切到领地后待补发的一次聚焦（快速寻敌 / 翻开地块），见 `applyTerritoryFocus`。 */
     private pendingFocus: { readonly intent: TerritoryIntent; readonly revision: number } | null = null;
 
-    constructor(private readonly context: IControllerContext, private readonly host: MainTabHost) {
+    constructor(
+        private readonly context: IControllerContext, private readonly host: MainTabHost,
+        private slgReturnHexId?: number,
+    ) {
         super(context, 'main-tabs-composition');
         this.tabs = this.createController();
         this.chestRewards = this.createChestRewards();
         // ResourceScope 按登记逆序逐项释放并隔离失败，这里只登记句柄，不再手写释放顺序。
+        this.own(() => this.guide?.dispose());
         this.own(() => this.chestRewards?.dispose());
         this.own(() => this.releaseCurrentPage());
         this.own(() => this.tabs.dispose());
         this.own(() => GameNet.instance.removeCaller(this.host));
+        this.own(() => GameNet.instance.removeEvent?.('reconnectSuccessAndLogin', this, this.onSessionRestored));
         this.own(() => this.context.sessionAssets.pauseWarmup?.());
         this.own(() => this.cancelBackgroundWarmup());
+        GameNet.instance.addEvent?.('reconnectSuccessAndLogin', this, this.onSessionRestored);
         this.listen(MainTabEvent.Warmup, this.onWarmup);
         this.listen(MainTabEvent.Output, this.onTabOutput);
         this.listen(MAIN_JUMP_EVENT, this.onJump);
@@ -106,11 +119,15 @@ export class MainTabsComposition extends ControllerBase {
         return new MainTabController(this.context, {
             assetType: Prefab,
             world: {
-                openWorld: () => BigMapEntry.shared().open(this.context.configs, {
-                    parent: this.host.node,
-                    navigation: this.host,
-                    onClose: () => this.tabs.worldClosed(),
-                }),
+                openWorld: () => {
+                    // 仅消费本局返回位置，之后从底栏重新进入仍走基地默认入口。
+                    const returnHexId = this.slgReturnHexId;
+                    this.slgReturnHexId = undefined;
+                    return BigMapEntry.shared().open(this.context.configs, {
+                        parent: this.host.node, navigation: this.host, returnHexId,
+                        onClose: () => this.tabs.worldClosed(),
+                    });
+                },
                 closeWorld: () => BigMapEntry.shared().close(),
                 isWorldOpen: () => BigMapEntry.shared().isOpen
             },
@@ -130,10 +147,14 @@ export class MainTabsComposition extends ControllerBase {
         if (this.isDisposed) return;
         switch (output.kind) {
             case MainTabOutput.ShowPage:
-                this.showPage(output.page);
+                this.showPage(output.tab, output.page);
                 if (this.rankMatchReturnRevision === this.tabs.snapshot.revision && output.tab === MainTab.Challenge) {
                     this.page.composition.reopenRankMatch();
                 }
+                this.rankMatchReturnRevision = null;
+                return;
+            case MainTabOutput.ResumePage:
+                this.resumeTerritoryPage();
                 this.rankMatchReturnRevision = null;
                 return;
             case MainTabOutput.RenderNav:
@@ -265,18 +286,65 @@ export class MainTabsComposition extends ControllerBase {
         this.page?.composition.reopenRankMatch();
     }
 
-    private showPage(prefab: Prefab): void {
+    private showPage(tab: number, prefab: Prefab): void {
         const previous = this.page;
         const node = instantiate(prefab);
         const wasTerritoryPresented = this.territoryPresented;
-        this.territoryPresented = false;
+        if (tab === MainTab.Territory) this.territoryPresented = false;
+        let next: TabPage;
         try {
-            this.page = { composition: this.createPage(node), node };
+            next = { composition: this.createPage(node), node };
+            this.page = next;
         } catch (error) {
-            this.territoryPresented = wasTerritoryPresented;
+            if (tab === MainTab.Territory) this.territoryPresented = wasTerritoryPresented;
             throw error;
         }
-        this.releasePage(previous);
+        if (tab === MainTab.Territory) {
+            const oldTerritory = this.territoryPage;
+            this.territoryPage = next;
+            if (oldTerritory && oldTerritory !== previous) this.releasePage(oldTerritory);
+        }
+        if (previous && previous === this.territoryPage) {
+            this.suspendTerritoryPage(previous);
+        } else {
+            this.releasePage(previous);
+        }
+        this.syncGuideHost(next, tab === MainTab.Territory);
+    }
+
+    private resumeTerritoryPage(): void {
+        const retained = this.territoryPage;
+        if (!retained || !retained.node.isValid) return;
+        const previous = this.page;
+        this.page = retained;
+        retained.node.active = true;
+        retained.composition?.resumeTerritory?.();
+        if (previous && previous !== retained) this.releasePage(previous);
+        this.syncGuideHost(retained, true);
+        if (this.territoryPresented) {
+            void Promise.resolve().then(() => this.applyTerritoryFocus());
+        }
+    }
+
+    private suspendTerritoryPage(page: TabPage): void {
+        page.composition?.suspendTerritory?.();
+        if (page.node.isValid) page.node.active = false;
+    }
+
+    private syncGuideHost(page: TabPage, isTerritory: boolean): void {
+        if (typeof GuideComposition !== 'function') return;
+        const territory = page.composition?.territory ?? null;
+        const hudRefs: IGuideHudRefs | null = page.composition?.guideHudRefs ?? null;
+        if (!this.guide || this.guide.isDisposed) {
+            this.guide = new GuideComposition(this.context, page.node, 'main', territory, hudRefs);
+            return;
+        }
+        this.guide.setPageHost(page.node, territory, hudRefs, isTerritory ? this.territoryPresented : true);
+    }
+
+    private onSessionRestored(): void {
+        resetGuideSessionSync?.();
+        newTreasureRepository?.markStale?.();
     }
 
     private onJump(intent: MainJumpIntent, source?: object): void {
@@ -379,6 +447,9 @@ export class MainTabsComposition extends ControllerBase {
     /** 构造 → 焦点 → 挂载 → 启动；任一步失败都回收半成品，包括本组合实例化的页面节点。 */
     private createPage(node: Node): MainPageComposition {
         let composition: MainPageComposition | null = null;
+        // 一次性口令：与 `focusCellId` 同拍取走并清空，构造前先拿到（页面首屏就消费）。
+        const returnCamera = this.host.returnCamera;
+        this.host.returnCamera = null;
         try {
             composition = new MainPageComposition(this.context, node, () => this.host.resolveFirstScreen(), this.host);
             const map = composition.territory;
@@ -386,6 +457,7 @@ export class MainTabsComposition extends ControllerBase {
                 const focus = this.host.focusCellId;
                 this.host.focusCellId = null;
                 if (focus) map.setFocusCell(focus.chapterId, focus.cellId);
+                if (returnCamera) map.setReturnCamera(returnCamera);
             }
             this.host.mountPage(node);
             composition.start();
@@ -397,8 +469,11 @@ export class MainTabsComposition extends ControllerBase {
     }
     private releaseCurrentPage(): void {
         const page = this.page;
+        const territory = this.territoryPage;
         this.page = null;
+        this.territoryPage = null;
         this.releasePage(page);
+        if (territory && territory !== page) this.releasePage(territory);
     }
     /** 页面唯一销毁点：先组合、后节点；两层失败都只记录，不阻断切页或退出。 */
     private releasePage(page: TabPage | null): void {

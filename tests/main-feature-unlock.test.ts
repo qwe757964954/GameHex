@@ -61,7 +61,8 @@ const MONSTER_BOX_TABLE_FILE = 'assets/remoteRef/monsterBox.json';
  *
  * 不写死数字：这三段是连着的，中间任何一跳改了，「打赢第一个巡逻宝箱」就会静默变成
  * 「打某个别的关」——
- *   ① 地图上第一片巡逻宝箱（`patrolChest`，按 `id` 尾号最小的一组，如 `patrolChest_155`）；
+ *   ① 地图上第一个巡逻宝箱组（`patrolChest` 中 `battleId` 最小的一组，当前是救援宝箱 1001；
+ *      不按 `site.id` 尾号判，12-14 起 `patrolChest_155` 与 `patrolChest_200` 的 `battleId` 已对调）；
  *   ② 它配的 `battleId` 是**宝箱组 id**，不是关卡 id；
  *   ③ 领地侧按该组 `monsterBox` 的**最低关卡**绑关卡（`patrolLevelIdByBattleId`）⇒ 60001。
  * 打赢任意品级都归档这一个 id（通关落盘按格子判，`passedTerritoryLevelIds`），
@@ -71,15 +72,12 @@ function readFirstPatrolChestLevelId(): number {
     const map = JSON.parse(readFileSync(CHAPTER_ONE_MAP_FILE, 'utf8')) as {
         sites?: { id?: string; type?: string; battleId?: number }[];
     };
-    const groups = new Map<number, number>();   // 巡逻组尾号 → battleId
+    let battleId = Number.POSITIVE_INFINITY;
     for (const site of map.sites ?? []) {
         if (site.type !== 'patrolChest' || !(Number(site.battleId) > 0)) continue;
-        const order = Number(/(\d+)\s*$/.exec(String(site.id ?? ''))?.[1] ?? 0);
-        const seen = groups.get(order);
-        if (seen === undefined || Number(site.battleId) < seen) groups.set(order, Number(site.battleId));
+        battleId = Math.min(battleId, Number(site.battleId));
     }
-    const battleId = groups.get(Math.min(...groups.keys()));
-    if (!battleId) throw new Error('第一章地图里没有巡逻宝箱');
+    if (!Number.isFinite(battleId)) throw new Error('第一章地图里没有巡逻宝箱');
 
     const raw = JSON.parse(readFileSync(MONSTER_BOX_TABLE_FILE, 'utf8')) as { k: string[]; v: unknown[][] };
     const at = (row: unknown[], key: string) => row[raw.k.indexOf(key)];

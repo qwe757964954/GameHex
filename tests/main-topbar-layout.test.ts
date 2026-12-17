@@ -53,6 +53,27 @@ function horizontalRect(objects: Raw[], name: string): Rect {
     return { left, right: left + width, width };
 }
 
+test('顶栏好友和邮件分别绑定自己图标右上角的通用红点', () => {
+    const objects = loadPrefab();
+    const top = findNode(objects, 'TopHud');
+    const entries = top._components
+        .map((ref: { __id__: number }) => objects[ref.__id__])
+        .find((component: Raw) => component.friendButton && component.mailButton);
+    assert.ok(entries);
+    for (const key of ['friend', 'mail']) {
+        const button = objects[entries[key + 'Button'].__id__];
+        const dot = objects[entries[key + 'RedDot'].__id__];
+        const node = objects[dot.node.__id__];
+        assert.equal(node._parent.__id__, button.node.__id__);
+        assert.equal(node._active, false);
+        assert.ok(node._lpos.x > 0 && node._lpos.y > 0);
+        assert.equal(componentOf(objects, node, dot.__type__), dot);
+        assert.equal(objects[dot.spine.__id__].__type__, 'sp.Skeleton');
+        assert.equal(objects[dot.icon.__id__].__type__, 'cc.Sprite');
+        assert.equal(objects[dot.titleLabel.__id__].__type__, 'cc.Label');
+    }
+});
+
 test('战力图标必须画在战力底条**之上**（不许被底条盖住）', () => {
     const objects = loadPrefab();
     const top = findNode(objects, 'TopHud');

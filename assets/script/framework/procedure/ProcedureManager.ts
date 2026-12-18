@@ -59,9 +59,12 @@ export class ProcedureManager extends Component {
     }
     private completedToken = 0;
     private pendingSwitch: PendingSwitch | null = null;
+    // 成功切出通知、离开和进入会同步调用业务代码。交接完成前只记录最后一次导航。
+    private committing = false;
+    private queuedSwitch: { type: new (...args: any[]) => ProcedureBase; params: unknown } | null = null;
 
     /**
-     * 本次流程切换的落定回调。进入成功传 `true`；预加载失败 / 被新的切换顶掉传 `false`。
+     * 本次流程切换的落定回调。预加载完成、即将切出传 `true`；预加载失败 / 被新的切换顶掉传 `false`。
      *
      * ## 为什么需要这个钩子
      *
@@ -87,6 +90,7 @@ export class ProcedureManager extends Component {
         if (ProcedureManager._instance === this) {
             ProcedureManager._instance = null;
         }
+        this.queuedSwitch = null;
         this.switchToken += 1;
         this.completedToken = this.switchToken;
         this.cancelPendingSwitch();
@@ -177,6 +181,10 @@ export class ProcedureManager extends Component {
      * 若预加载期间再次发起切换，旧切换作废（以最后一次为准）。
      */
     changeProcedure<T extends ProcedureBase>(type: new (...args: any[]) => T, params?: any): void {
+        if (this.committing) {
+            this.queuedSwitch = { type, params };
+            return;
+        }
         let next = this.procedures.get(type) as ProcedureBase | undefined;
         if (!next) {
             next = this.registerProcedure(type);
@@ -190,7 +198,9 @@ export class ProcedureManager extends Component {
             return;
         }
 
+        const beforeCancel = this.switchToken;
         this.cancelPendingSwitch();
+        if (this.switchToken !== beforeCancel) return;
         const token = ++this.switchToken;
         const context: ProcedurePreloadContext = {
             resources: new ResourceScope(`procedure:${next.className}:${token}`),
@@ -224,38 +234,51 @@ export class ProcedureManager extends Component {
         if (token !== this.switchToken || context.cancelled || this.pendingSwitch?.token !== token) {
             return;
         }
-        // 通知覆盖页：这一刻才真正切走。放在 `onLeave` 之前 —— 宿主页面还活着，
-        // 覆盖页关闭时回调宿主刷新底栏才不会碰到已销毁的节点。
-        this.settleSwitch(true);
-        const previous = this.current;
+        // 交接开始即脱离可取消的预加载槽位，避免 onEnter 里的新导航释放正在使用的资源。
+        this.pendingSwitch = null;
+        this.committing = true;
         try {
-            previous?.onLeave();
-        } finally {
-            if (previous) this._context?.callbackOwners?.removeCallerListener(previous);
-        }
-        this.current = next;
-        next._adoptResourceScope(context.resources);
-        //  onEnter 是同步的，但里面会 addComponent / 建对局模型 —— 一旦抛错，异常会顺着
-        // async 的 runSwitch 变成 **unhandled promise rejection**：控制台既没有 error 日志，
-        // 也没有进入游戏，只有最后一条「离开 xxx 流程」——排查成本极高
-        // （2026-09-16 web-mobile 上就是被这个吞掉了 createPvpTileTypes 的 TypeError）。
-        // 所以这里显式落日志；并用 finally 保证 switching 状态一定复位，
-        // 否则 pendingSwitch 不清空，后续所有 navigate 都会被上面的去重分支静默挡掉。
-        try {
-            next.onEnter(params);
-        } catch (error) {
-            console.error(`[ProcedureManager] ${next.className}.onEnter 失败，已清理流程并释放资源`, error);
+            // 覆盖页必须在旧宿主离开之前同步关闭。true 表示开始切出。
+            this.settleSwitch(true);
+            if (token !== this.switchToken) return;
+            const previous = this.current;
             try {
-                next.onLeave();
-            } catch (cleanupError) {
-                console.error(`[ProcedureManager] ${next.className}.onLeave 清理失败`, cleanupError);
+                previous?.onLeave();
+            } catch (error) {
+                console.error(`[ProcedureManager] ${previous?.className}.onLeave 失败`, error);
+                this.current = null;
+                previous?.releaseResourceScope();
+                this.releasePreload(next, context);
+                return;
+            } finally {
+                if (previous) this._context?.callbackOwners?.removeCallerListener(previous);
             }
-            this._context?.callbackOwners?.removeCallerListener(next);
-            context.resources.dispose();
-            if (this.current === next) this.current = null;
+            if (token !== this.switchToken) return;
+            this.current = next;
+            try {
+                next._adoptResourceScope(context.resources);
+                next.onEnter(params);
+            } catch (error) {
+                console.error(`[ProcedureManager] ${next.className}.onEnter 失败`, error);
+                try {
+                    next.onLeave();
+                } catch (cleanupError) {
+                    console.error(`[ProcedureManager] ${next.className}.onLeave 清理失败`, cleanupError);
+                }
+                this._context?.callbackOwners?.removeCallerListener(next);
+                context.resources.dispose();
+                this.current = null;
+            }
         } finally {
-            this.pendingSwitch = null;
-            this.completedToken = token;
+            this.committing = false;
+            const queued = this.queuedSwitch;
+            this.queuedSwitch = null;
+            if (token === this.switchToken) {
+                this.completedToken = token;
+                if (queued) this.changeProcedure(queued.type, queued.params);
+            } else {
+                context.resources.dispose();
+            }
         }
     }
 
@@ -263,16 +286,19 @@ export class ProcedureManager extends Component {
         const pending = this.pendingSwitch;
         if (!pending) return;
         this.pendingSwitch = null;
-        pending.context.cancelled = true;
-        pending.context.resources.dispose();
-        try {
-            pending.next.onPreloadCancelled?.(pending.context);
-        } catch (error) {
-            console.error(`[ProcedureManager] 清理过期预加载失败：${pending.next.className}`, error);
-        }
-        this._context?.callbackOwners?.removeCallerListener(pending.next);
-        // 被新的切换顶掉 / 预加载失败 / 管理器销毁 —— 都算「没进去」，覆盖页据此撤掉等待态。
+        this.releasePreload(pending.next, pending.context);
         this.settleSwitch(false);
+    }
+
+    private releasePreload(next: ProcedureBase, context: ProcedurePreloadContext): void {
+        context.cancelled = true;
+        context.resources.dispose();
+        try {
+            next.onPreloadCancelled?.(context);
+        } catch (error) {
+            console.error(`[ProcedureManager] 清理过期预加载失败：${next.className}`, error);
+        }
+        this._context?.callbackOwners?.removeCallerListener(next);
     }
 
     /** 当前流程。 */

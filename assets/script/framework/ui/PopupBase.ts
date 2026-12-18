@@ -93,6 +93,7 @@
  * ==================================================================
  */
 
+import { devLog } from '../log/DevLog';
 import {
     _decorator,
     BlockInputEvents,
@@ -428,7 +429,7 @@ export class PopupBase extends Component {
         const ctor = this as unknown as typeof PopupBase;
         const className = this.name || 'PopupBase';
         const prefabPath = ctor.prefabPath || '(dynamic)';
-        console.log(`[PopupBase] 打开弹窗: ${className} | prefab: ${prefabPath}`);
+        devLog(`[PopupBase] 打开弹窗: ${className} | prefab: ${prefabPath}`);
         return PopupManager.inst.openAsync(this, params);
     }
 
@@ -537,7 +538,7 @@ export class PopupBase extends Component {
     public async _internalOpen(serialId: number, params: IPopupOpenParams, layer: PopupLayer): Promise<void> {
         const prefabPath = (this.constructor as typeof PopupBase).prefabPath || '(dynamic)';
         const layerLabel = layer === PopupLayer.Normal ? 'NORMAL' : layer === PopupLayer.System ? 'SYSTEM' : 'TOP';
-        console.log(`[PopupBase] 弹窗加载就绪: ${this.className} | layer: ${layerLabel} | prefab: ${prefabPath} | serial: ${serialId}`);
+        devLog(`[PopupBase] 弹窗加载就绪: ${this.className} | layer: ${layerLabel} | prefab: ${prefabPath} | serial: ${serialId}`);
         this._openContext?.cancel();
         this._resourceScope.dispose();
         this._resourceScope = new ResourceScope(`popup:${this.className}`);

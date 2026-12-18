@@ -1,3 +1,4 @@
+import { devLog } from '../../framework/log/DevLog';
 import { game, native, sys } from 'cc';
 
 /** 与 localStorage 键名一致；main.js 的注入片段读同一个键，改名会直接导致热更不生效。 */
@@ -251,7 +252,7 @@ export class CocosNativeHotUpdateHost implements INativeHotUpdateHost {
     }
 
     info(message: string): void {
-        console.log('[NativeHotUpdate]', message);
+        devLog('[NativeHotUpdate]', message);
     }
 
     warn(message: string, error?: unknown): void {

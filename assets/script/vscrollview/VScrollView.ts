@@ -12,15 +12,22 @@ import {
   Node,
   Prefab,
   ScrollView,
-  tween,
   UITransform,
   Vec2,
-  Vec3,
   Widget,
 } from 'cc';
 import { VScrollViewItem } from './VScrollViewItem';
 
 const { ccclass, property, menu } = _decorator;
+
+/** 滚动动画进度：smoothstep 缓入缓出。 */
+export function scrollSmoothProgress(elapsed: number, duration: number): number {
+  if (!(duration > 0)) return 1;
+  if (!Number.isFinite(elapsed) || elapsed <= 0) return 0;
+  if (elapsed >= duration) return 1;
+  const t = elapsed / duration;
+  return t * t * (3 - 2 * t);
+}
 
 class InternalNodePool {
   private pools: Map<number, Node[]> = new Map();
@@ -640,7 +647,14 @@ export class VirtualScrollView extends Component {
   private _slotPrefabIndices: number[] = [];
   private _needAnimateIndices: Set<number> = new Set();
   private _initSortLayerFlag: boolean = true;
-  private _scrollTween: any = null;
+  private _scrollClock = 0;
+  private _scrollAnimation: {
+    startedAt: number;
+    duration: number;
+    fromPos: number;
+    toPos: number;
+    onComplete: (() => void) | null;
+  } | null = null;
   private _tmpMoveVec2 = new Vec2();
   private _layoutPassDepth: number = 0;
   private _hasPendingVisibleUpdate: boolean = false;
@@ -963,6 +977,7 @@ export class VirtualScrollView extends Component {
   }
 
   onDestroy() {
+    this._scrollAnimation = null;
     this._pendingStartOperations.length = 0;
     this._isStarted = false;
     this._hasPendingTotalCount = false;
@@ -1380,11 +1395,16 @@ export class VirtualScrollView extends Component {
   }
 
   update(dt: number) {
+    const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+    this._scrollClock += step;
+    const hadScrollAnimation = this._scrollAnimation !== null;
+    if (hadScrollAnimation) this._advanceScrollAnimation();
+    if (hadScrollAnimation) return;
     if (this.nativeScrollView) {
       if (this._isStarted) this._updateVisible(false);
       return;
     }
-    if (!this.content || this._isTouching || this._scrollTween) return;
+    if (!this.content || this._isTouching || this._scrollAnimation) return;
     let pos = this._getContentMainPos();
     let a = 0;
 
@@ -1760,12 +1780,26 @@ export class VirtualScrollView extends Component {
     }
   }
 
+  private _advanceScrollAnimation(): void {
+    const animation = this._scrollAnimation;
+    if (!animation) return;
+    const progress = scrollSmoothProgress(this._scrollClock - animation.startedAt, animation.duration);
+    this._setContentMainPos(animation.fromPos + (animation.toPos - animation.fromPos) * progress);
+    if (progress >= 1) {
+      this._scrollAnimation = null;
+      this._velocity = 0;
+      this._updateVisible(true);
+      const complete = animation.onComplete;
+      animation.onComplete = null;
+      complete?.();
+    } else {
+      this._updateVisible(false);
+    }
+  }
+
   private _scrollToPosition(targetPos: number, animate = false, duration?: number, onComplete?: () => void) {
     targetPos = math.clamp(targetPos, this._boundsMin, this._boundsMax);
-    if (this._scrollTween) {
-      this._scrollTween.stop();
-      this._scrollTween = null;
-    }
+    this._scrollAnimation = null;
     this._velocity = 0;
     this._isTouching = false;
     this._activeTouchId = -1;
@@ -1777,29 +1811,23 @@ export class VirtualScrollView extends Component {
     } else {
       const currentPos = this._getContentMainPos();
       const distance = Math.abs(targetPos - currentPos);
-      // 如果提供了 duration 则使用，否则根据距离自动计算
-      const finalDuration = duration !== undefined ? duration : Math.max(0.2, distance / 3000);
-      const targetVec = this._isVertical() ? new Vec3(0, targetPos, 0) : new Vec3(targetPos, 0, 0);
+      const rawDuration = duration !== undefined ? duration : Math.max(0.2, distance / 3000);
+      const finalDuration = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 0;
       const content = this.content;
       if (!content) return;
-      this._scrollTween = tween(content)
-        .to(
-          finalDuration,
-          { position: targetVec },
-          {
-            easing: 'smooth',
-            onUpdate: () => {
-              this._updateVisible(false);
-            },
-          }
-        )
-        .call(() => {
-          this._updateVisible(true);
-          this._scrollTween = null;
-          this._velocity = 0;
-          onComplete?.();
-        })
-        .start();
+      if (finalDuration === 0) {
+        this._setContentMainPos(this.pixelAlign ? Math.round(targetPos) : targetPos);
+        this._updateVisible(true);
+        onComplete?.();
+        return;
+      }
+      this._scrollAnimation = {
+        startedAt: this._scrollClock,
+        duration: finalDuration,
+        fromPos: currentPos,
+        toPos: targetPos,
+        onComplete: onComplete ?? null,
+      };
     }
   }
 
@@ -1877,10 +1905,7 @@ export class VirtualScrollView extends Component {
 
   private _flashToPosition(targetPos: number) {
     targetPos = math.clamp(targetPos, this._boundsMin, this._boundsMax);
-    if (this._scrollTween) {
-      this._scrollTween.stop();
-      this._scrollTween = null;
-    }
+    this._scrollAnimation = null;
     this._velocity = 0;
     this._isTouching = false;
     this._activeTouchId = -1;
@@ -1977,10 +2002,7 @@ export class VirtualScrollView extends Component {
     this._activeTouchId = this._extractTouchId(e);
     this._velocity = 0;
     this._velSamples.length = 0;
-    if (this._scrollTween) {
-      this._scrollTween.stop();
-      this._scrollTween = null;
-    }
+    this._scrollAnimation = null;
   }
 
   private _onMove(e: EventTouch) {
@@ -2742,7 +2764,7 @@ export class VirtualScrollView extends Component {
     if (!this.enablePageSnap) return;
 
     // 如果正在 tween 吸附中，不重复执行
-    if (this._scrollTween) return;
+    if (this._scrollAnimation) return;
 
     const nearestPage = this._getNearestPageIndex();
     const targetPage = math.clamp(nearestPage, 0, this._getMaxPageIndex());
@@ -2766,7 +2788,7 @@ export class VirtualScrollView extends Component {
    */
   private _performPageSnapByDistance() {
     if (!this.enablePageSnap) return;
-    if (this._scrollTween) return;
+    if (this._scrollAnimation) return;
 
     const currentPos = this._getContentMainPos();
     const dragDistance = currentPos - this._pageStartPos; // 滑动距离

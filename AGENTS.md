@@ -13,7 +13,7 @@ Cocos Creator 3.8.8 + TypeScript。
 ## 目录与文件归属
 
 - 根目录仅放工程入口与配置（`AGENTS.md`、`README.md`、`package*.json`、`tsconfig.json`、`.gitignore`、`.mcp.json`、`funplay-cocos-mcp.config.json`），提交前跑 `npm run verify:hygiene`。
-- 文档进 `docs/`，测试平铺 `tests/`，日志进 `logs/YYYY-MM-DD/`，临时与产物进 `tmp/`、`outputs/`。
+- 文档进 `docs/`，测试平铺 `tests/`，脚本进 `tools/<域>/`（白名单见 [tools/README](tools/README.md)），日志进 `logs/YYYY-MM-DD/`，临时与产物进 `tmp/`、`outputs/`（`tmp/` 规则见 [tmp目录规范](docs/agent/tmp目录规范.md)）。
 
 ## 工程约束与业务需求
 

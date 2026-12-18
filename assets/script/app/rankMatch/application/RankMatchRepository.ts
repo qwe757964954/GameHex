@@ -4,8 +4,9 @@ import { CmdRankMatchReportType, CmdRankType } from '../../generated/netProto/Cm
 import { RequestGetRank } from '../../generated/requestMsg/RequestRankMsg';
 import { readRoleRow } from '../../main/MainRoleRow';
 import { GameNet } from '../../net/GameNet';
-import { ScopedNetSender, ScopedRequestStatus, toIdString } from '../../net/RequestGuard';
-import type { ScopedRequestOutcome } from '../../net/RequestGuard';
+import { ScopedNetSender, ScopedRequestStatus } from '../../net/ScopedNetSender';
+import type { ScopedRequestOutcome } from '../../net/ScopedNetSender';
+import { toIdString } from '../../net/RequestGuard';
 import { READ_TIMEOUT_MS_LONG, WRITE_TIMEOUT_MS } from '../../net/Timeouts';
 import { rankMatchLeaderboardFromRoles } from '../model/RankMatchModel';
 import type { IRankMatchLeaderboardSnapshot } from '../model/RankMatchModel';
@@ -98,7 +99,6 @@ export class RankMatchRepository {
         writes = false,
     ): Promise<ScopedRequestOutcome<IRankMatchProtocols[TName][1]>> {
         const timeoutMs = writes ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS_LONG;
-        // 预检过期后连队列中的请求也作废，扣费请求在发送后不得自动重发。
         return this.sender.send<IRankMatchProtocols[TName][1]>(
             receive => new RankMatchRequest(name, data, this.caller, receive),
             { timeoutMs, expiresMs: timeoutMs, allowRetry: !writes, tag: name },

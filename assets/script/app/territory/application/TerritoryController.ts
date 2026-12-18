@@ -1,5 +1,6 @@
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
-import { reportGuideComplete } from '../../guide/application/GuideEvents';
+import { GuideEvent, GuideOutput, isGuideEventStepPlayed, reportGuideComplete, requestGuideEventStep, type GuideOutputEvent } from '../../guide/application/GuideEvents';
+import { BOSS_10005_LEVEL_ID, BOSS_10005_PRE_DIALOG, BOSS_10005_PRE_STEP } from '../../guide/model/GuideBoss10005Config';
 import { guideClickTrace } from '../../guide/application/GuideClickProbe';
 import { GameNet } from '../../net/GameNet';
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -10,7 +11,7 @@ import type {
     TerritoryModelOutputEvent,
 } from './TerritoryModel';
 import type { TerritoryCellRepository } from './TerritoryCellRepository';
-import { TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent, type ITerritoryIntentEvent, type TerritoryViewCommandEvent, TerritoryIntent } from './TerritoryEvents';
+import { TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent, type ITerritoryIntentEvent, type TerritoryIntentEvent, type TerritoryViewCommandEvent, TerritoryIntent } from './TerritoryEvents';
 import { buildTerritoryViewState, isTerritoryChestActionable } from './TerritoryViewState';
 import { TERRITORY_TEXTS } from '../model/TerritoryTexts';
 import { isTerritoryBattleSite, type TerritorySite } from '../model/TerritoryMapConfig';
@@ -27,12 +28,11 @@ export interface ITerritoryControllerOptions {
     };
 }
 
-/** Owns all business inputs and clocks. Views only send intents. */
 export class TerritoryController extends ControllerBase {
     private ticking = false;
     private stopOutput: (() => void) | null = null;
+    private pendingBossPreBattleIntent: TerritoryIntentEvent | null = null;
 
-    /** Model 由 `TerritoryEntry` 装配好传进来；Controller 只消费，不再参与构造。 */
     constructor(private readonly model: TerritoryModel, private readonly options: ITerritoryControllerOptions) {
         super(options.context, 'territory-controller');
     }
@@ -51,7 +51,6 @@ export class TerritoryController extends ControllerBase {
     private bindNetworkEvents(): void {
         GameNet.instance.addEvent('CmdCityChapterPassCellBroMsg', this, this.onPassCellsBro);
         GameNet.instance.addEvent('CmdCityChapterCellInfoRspMsg', this, this.onCellInfo);
-        // 写请求只发不等：回包全部走事件通道，解成结构化结果后回灌 Model。
         GameNet.instance.addEvent('CmdCityChapterUnlockCellRspMsg', this, this.onUnlockRsp);
         GameNet.instance.addEvent('CmdCityChapterPassCellRspMsg', this, this.onPassRsp);
         GameNet.instance.addEvent('CmdCityChapterSweepRspMsg', this, this.onSweepRsp);
@@ -89,6 +88,37 @@ export class TerritoryController extends ControllerBase {
         this.listen(TerritoryUiEvent.Intent, this.onIntent);
         this.listen(TerritoryUiEvent.Ready, this.onReady);
         this.listen(TerritoryUiEvent.Disposed, this.onDisposed);
+        this.listen(GuideEvent.Output, this.onGuideOutput);
+    }
+
+    private onGuideOutput(output: GuideOutputEvent): void {
+        if (output.kind !== GuideOutput.Render) return;
+        if (!output.detachedEnded || output.completedStepId !== BOSS_10005_PRE_STEP) return;
+        const pending = this.pendingBossPreBattleIntent;
+        if (!pending) return;
+        this.pendingBossPreBattleIntent = null;
+        this.onIntent({ intent: pending });
+    }
+
+    private holdForBossPreBattle(levelId: number, intent: TerritoryIntentEvent): boolean {
+        if (levelId !== BOSS_10005_LEVEL_ID || isGuideEventStepPlayed(BOSS_10005_PRE_DIALOG)) return false;
+        if (!this.playBossPreBattleDialog()) return false;
+        this.pendingBossPreBattleIntent = intent;
+        return true;
+    }
+
+    private playBossPreBattleDialog(): boolean {
+        let entered = false;
+        const probe = (output: GuideOutputEvent): void => {
+            if (output.kind === GuideOutput.Render && output.state.stepId === BOSS_10005_PRE_STEP) entered = true;
+        };
+        EventMgr.instance.on(GuideEvent.Output, probe, this);
+        try {
+            requestGuideEventStep(BOSS_10005_PRE_DIALOG);
+        } finally {
+            EventMgr.instance.off(GuideEvent.Output, probe, this);
+        }
+        return entered;
     }
     private onReady(): void {
         this.publish();
@@ -110,16 +140,12 @@ export class TerritoryController extends ControllerBase {
                         }
                     }
                 }
-                // 新手引导：关卡点击完成 siteTap；宝箱据点两步（翻出/点开）均完成 tileFlipped。
-                // 必须在操作切实受理后上报，防止未响应时误推引导进度。
                 const canFlip = isTerritoryChestActionable(this.model.state, intent.cellId);
+                if (site && this.holdForBossPreBattle(this.autoStartBattleLevelOf(site), intent)) break;
                 if (site && this.model.selectSite(site)) {
                     if (canFlip) reportGuideComplete('tileFlipped');
                     else if (isTerritoryBattleSite(site)) reportGuideComplete('siteTap');
                 } else {
-                    // 探针⑤：站点命中、但模型拒收（银币不足 / 锁定 / 这一步本来就不能翻）。
-                    // 🔴 不能把上报改成 `accepted` 变量：上面两行被 `guide-wiring` 按源码钉死
-                    // （上报必须与 `selectSite` 的返回值同表达式），所以探针只能挂在 else 里。
                     guideClickTrace('controller 拒收', {
                         kind: intent.kind, cell: intent.cellId, site: Boolean(site), canFlip,
                     });
@@ -127,15 +153,12 @@ export class TerritoryController extends ControllerBase {
                 break;
             }
             case TerritoryIntent.RandomTap: {
-                // 新手引导：随机资源点开始翻开时上报 tileFlipped。
                 if (this.model.selectRandomResource(intent.cellId)) reportGuideComplete('tileFlipped');
                 break;
             }
             case TerritoryIntent.ClaimIdleRewards: void this.model.claimIdleRewards(this.options.now?.() ?? Date.now()); break;
             case TerritoryIntent.SweepChapter: void this.model.sweepIdleRewards(intent.times); break;
-            // 升级怪物宝箱：消耗与成功判定全在服务端（`CmdCityChapterUpMonsterBoxLvReqMsg`）。
             case TerritoryIntent.UpgradeMonsterBox: void this.model.upgradeMonsterBox(intent.cellId); break;
-            // 动画演完 ⇒ 才落地结果（失败弹 toast；成功主反馈是视图播的字特效，见 `TerritoryIntent` 注释）。
             case TerritoryIntent.MonsterBoxRollSettled: this.model.notifyMonsterBoxRollSettled(intent.cellId, intent.fxPlayed); break;
             case TerritoryIntent.Chapter: this.model.switchChapter(intent.offset); break;
             case TerritoryIntent.SelectChapter: this.model.selectChapter(intent.chapterId); break;
@@ -146,9 +169,9 @@ export class TerritoryController extends ControllerBase {
             }
             case TerritoryIntent.Battle: {
                 const canStart = this.model.canRequestBattle ? this.model.canRequestBattle() : true;
+                if (canStart && this.holdForBossPreBattle(this.detailBattleLevelIdOf(), intent)) break;
                 if (canStart) this.command({ kind: TerritoryViewCommand.PrepareBattle });
                 this.model.requestBattle();
-                // 新手引导 5-2「进入战斗」：仅在开战流程真正受理时上报。
                 if (canStart) reportGuideComplete('battleStarted');
                 break;
             }
@@ -163,17 +186,20 @@ export class TerritoryController extends ControllerBase {
                 if (cellId !== null) this.command({ kind: TerritoryViewCommand.FocusCell, cellId });
                 break;
             }
-            // 翻开地块类任务的「前往」：只指路，不选点、不开详情。
             case TerritoryIntent.FocusNextUnlock: this.command({ kind: TerritoryViewCommand.FocusNextUnlock }); break;
         }
+    }
+    private autoStartBattleLevelOf(site: TerritorySite): number {
+        return this.model.pendingAutoStartBattleLevel(site);
+    }
+    private detailBattleLevelIdOf(): number {
+        return this.model.detailBattleLevelId;
     }
     private onOutput(output: TerritoryModelOutputEvent): void {
         if (output.kind === TerritoryModelOutput.Navigate) {
             const ready = this.options.battle?.prepare(output.payload, this.scope);
             this.command({ kind: TerritoryViewCommand.Navigate, payload: output.payload, ready });
         } else if (output.kind === TerritoryModelOutput.Changed) this.publish(output.isInitialCellSync);
-        // 模型判定出来的焦点格（点击被前置挡住）⇒ 翻成视图命令；`notice` 原样带过去，
-        // 页面据此决定到位后要不要抖一下。
         else if (output.kind === TerritoryModelOutput.FocusCell) {
             this.command({ kind: TerritoryViewCommand.FocusCell, cellId: output.cellId, notice: output.notice });
         } else this.command(output);
@@ -197,6 +223,7 @@ export class TerritoryController extends ControllerBase {
     }
     dispose(): void {
         this.releaseInputs();
+        this.pendingBossPreBattleIntent = null;
         this.model.dispose();
         this.stopOutput?.();
         this.stopOutput = null;

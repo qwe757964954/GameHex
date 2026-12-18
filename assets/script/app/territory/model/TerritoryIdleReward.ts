@@ -2,24 +2,15 @@ import type { TerritoryCampaignReward } from './TerritoryCampaignConfig';
 
 export const TERRITORY_IDLE_REWARD_INTERVAL_MS = 60 * 60 * 1000;
 
-/** roleProperty: gold = 银币。 */
 export const TERRITORY_SILVER_RES_ID = 7;
-/** roleProperty: end = 体力。 */
 export const TERRITORY_STAMINA_RES_ID = 9;
 
-/**
- * 挂机奖励去向（禁止写 `'wallet.silver'` 这类裸字面量）。
- *
- * **键是合法标识符，值是存档里的真实路径**（`save.wallet.silver` / `save.wallet.stamina`）——
- * `TerritorySaveStore` 的 switch 按**值**匹配，存档路径由值携带，改名只动键。
- */
 export enum TERRITORY_IDLE_REWARD_DESTINATION {
     WalletSilver = 'wallet.silver',
     WalletStamina = 'wallet.stamina',
     Inventory = 'inventory',
 }
 
-/** 银币 / 体力直接进钱包，其余资源进领地背包。 */
 export function idleRewardDestinationOf(resId: number): TERRITORY_IDLE_REWARD_DESTINATION {
     if (resId === TERRITORY_SILVER_RES_ID) return TERRITORY_IDLE_REWARD_DESTINATION.WalletSilver;
     if (resId === TERRITORY_STAMINA_RES_ID) return TERRITORY_IDLE_REWARD_DESTINATION.WalletStamina;
@@ -49,7 +40,6 @@ function safeTimestamp(value: unknown): number | null {
     return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : null;
 }
 
-/** 只为新占领或迁移的据点建立起点，不消费已有累计时间，也不发奖。 */
 export function initializeTerritoryIdleRewards(
     claimedAtByLevel: Readonly<Record<string, number>>,
     sources: readonly TerritoryIdleRewardSource[],
@@ -65,10 +55,6 @@ export function initializeTerritoryIdleRewards(
     return ledger;
 }
 
-/**
- * Settles each occupied level independently. Missing ledger entries are initialized
- * at `now`, so migrated saves and newly occupied sites never earn retroactive rewards.
- */
 export function settleTerritoryIdleRewards(
     claimedAtByLevel: Readonly<Record<string, number>>,
     sources: readonly TerritoryIdleRewardSource[],
@@ -115,7 +101,6 @@ export function settleTerritoryIdleRewards(
             }
         }
 
-        // Once the cap is exceeded, overflow time is discarded; otherwise keep a partial hour.
         nextLedger[key] = elapsedHours > cap
             ? timestamp
             : previous + hours * TERRITORY_IDLE_REWARD_INTERVAL_MS;

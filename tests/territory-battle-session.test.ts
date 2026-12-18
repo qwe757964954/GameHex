@@ -11,7 +11,8 @@ import type { ITerritoryNavigateBattlePayload, TerritoryModelOutput } from '../a
 import type { ZCGameEntryParams } from '../assets/script/app/zcds/application/ZCGameEntry';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { ControllerBase, createScopedResources } from '../assets/script/framework/controller/ControllerBase';
-import { reportGuideComplete } from '../assets/script/app/guide/application/GuideEvents';
+import { GuideEvent, GuideOutput, isGuideEventStepPlayed, reportGuideComplete, requestGuideEventStep } from '../assets/script/app/guide/application/GuideEvents';
+import { BOSS_10005_LEVEL_ID, BOSS_10005_PRE_DIALOG, BOSS_10005_PRE_STEP } from '../assets/script/app/guide/model/GuideBoss10005Config';
 import { buildTerritoryViewState, isTerritoryChestActionable } from '../assets/script/app/territory/application/TerritoryViewState';
 import { isTerritoryBattleSite } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
@@ -25,7 +26,8 @@ type TerritoryControllerCtor = typeof import('../assets/script/app/territory/app
 const { exports: controllerExports, unresolved: controllerUnresolved } = loadTsModule<{ TerritoryController: TerritoryControllerCtor }>(
     'assets/script/app/territory/application/TerritoryController.ts', { modules: {
         '/ControllerBase': { ControllerBase },
-        '/GuideEvents': { reportGuideComplete },
+        '/GuideEvents': { GuideEvent, GuideOutput, isGuideEventStepPlayed, reportGuideComplete, requestGuideEventStep },
+        '/GuideBoss10005Config': { BOSS_10005_LEVEL_ID, BOSS_10005_PRE_DIALOG, BOSS_10005_PRE_STEP },
         // 点击链路探针：控制器 / 地图只打 `[guide-click]` 日志，桩成空实现即可。
         '/GuideClickProbe': { guideClickTrace() {}, guideClickTraceOnce() {} },
         '/GameNet': { GameNet: { instance: { addEvent() {}, removeCaller() {} } } },
@@ -64,7 +66,7 @@ function fixture(failure = false, battleReturnChapterId?: number) {
         '../../../core/asset/ResourceScope': { ResourceScope },
         '../../../framework/controller/ControllerBase': { ControllerBase, createScopedResources },
         '../../main/MainRoleRow': { readRoleRow: () => ({ id: 'captured-role', selectServerId: '17' }) },
-        '../../net/CacheMgr': { CacheMgr: { instance: { setEventUpdate() {}, removeEventUpdate() {} } } },
+        '../../cache/CacheMgr': { CacheMgr: { instance: { setEventUpdate() {}, removeEventUpdate() {} } } },
         '../../net/GameNet': { GameNet: { instance: { addEvent() {}, removeCaller() {} } } },
         '../../net/RequestGuard': requestGuard,
         './TerritoryModel': { TerritoryModel: class {

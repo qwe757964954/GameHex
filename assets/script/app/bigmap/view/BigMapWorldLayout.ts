@@ -81,7 +81,7 @@ export interface IBigMapMarkerHitArea {
 
 const BIGMAP_MARKER_ICON_LIFT = 24;
 
-export const BIGMAP_MARKER_FOOT_LIFT = 16;
+const BIGMAP_MARKER_FOOT_LIFT = 16;
 
 export const BIGMAP_MARKER_BADGE_WIDTH = 202;
 export const BIGMAP_MARKER_BADGE_HEIGHT = 56;

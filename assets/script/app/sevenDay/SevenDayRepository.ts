@@ -1,29 +1,8 @@
 import type { INetRequestStatus } from '../../core/types/NetResult';
-/**
- * 七日狂欢的数据端口 —— **表 + 服务器状态 + 网络请求** 三合一的 Repository。
- *
- * 与 `FirstRechargeRepository` 同一套分层：页面只依赖本文件的接口，
- * 判定逻辑全在 `SevenDayTable`（纯函数、可单测），本文件只负责「把数据搬进来」。
- *
- * 数据来源：
- *   ① 配置表 `sevenDayTask` / `sevenDayShop` / `sevenDayPoint`（`assets/remoteRef/*.json`，走 `RefUtil`）；
- *   ② 服务器状态 `CmdSevenDayInfo`；
- *   ③ 请求 `CmdSevenDayInfo` / `…TakeTaskReward` / `…ShopBuy` / `…TakePointReward`。
- *
- *  ⚠️ **服务器状态是内存持有的，不走 `CacheMgr`**（与首充不同，这点是老端口径）：
- *  `assets/resources/config/protoCache.json` 里**没有** `CmdSevenDayInfo` —— 服务端不推这张表，
- *  它是随每个响应体回来的。所以 `GameCache` 那套「按 key 查」用不上，本类自己存一份快照，
- *  四条 rsp 谁回来就用谁带的 `cmdSevenDayInfo` 整体覆盖。
- *  （首充那张 `CmdFirstRechargeNew` 在 protoCache 里，所以那边走 `CacheMgr` —— 别照抄错。）
- *
- *  ⚠️ 内存态是**模块级单例**的字段，退出界面不清：老端 `ModelSevenday` 也活在常驻 ModelMgr 里，
- *  清了会导致「关掉再打开先闪一帧全未完成」。
- */
 
-import { FW } from '../../framework/FW';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { readRefRows } from '../common/TableRead';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { GameNet } from '../net/GameNet';
 import { toCount, toIdString, NetRequestStatus } from '../net/RequestGuard';
 import {
@@ -54,51 +33,43 @@ import {
 
 import { ITEM_TABLE } from '../../core/config/TableNames';
 import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';
-/** 一次界面刷新要的全部数据。 */
 export interface ISevenDaySnapshot {
     readonly tasks: readonly ISevenDayTaskRow[];
     readonly shops: readonly ISevenDayShopRow[];
     readonly boxes: readonly ISevenDayPointRow[];
-    /** `item` 表（奖励展示用：品质 + 图标名）。 */
     readonly items: ReadonlyMap<number, ISevenDayItemInfo>;
     readonly state: ISevenDayServerState;
-    /** 创角第几天（1 起）。 */
     readonly curDay: number;
-    /** 任务 / 商品表实际配置的天数（天数按钮按它渲染）。 */
     readonly taskMaxDay: number;
-    /** 活动结束时间（毫秒）；算不出来时是 `0`。 */
     readonly endTimeMs: number;
-    /** 这次快照的时间基准（毫秒）。 */
     readonly now: number;
+    readonly version: number;
 }
 
-/** 请求结果：三态，页面据此决定提示文案。 */
 export type SevenDayRequestResult = INetRequestStatus;
 
-export interface ISevenDayRepository {
-    /** 读表 + 读内存状态，组装一次快照；**不发请求**。 */
-    load(nowMs?: number): Promise<ISevenDaySnapshot>;
-    /** 打开界面时向服务端要一次最新状态；失败不抛错。 */
-    refreshFromServer(caller?: object): Promise<boolean>;
-    /** 领取第 `day` 天的任务奖励（服务端按天结算）。 */
-    claimTaskReward(day: number, caller?: object): Promise<SevenDayRequestResult>;
-    /** 购买一个商品（`id` = `sevenDayShop.id`）。 */
-    buyShop(id: number, caller?: object): Promise<SevenDayRequestResult>;
-    /** 领取一个积分宝箱（`resId` = `sevenDayPoint.resId`）。 */
-    claimBox(resId: number, caller?: object): Promise<SevenDayRequestResult>;
-    /** 当前内存里的服务器状态（调试 / 测试用）。 */
-    peekState(): ISevenDayServerState;
+export interface ISevenDayWriteResult {
+    readonly status: SevenDayRequestResult;
+    readonly goods: CmdGoods[];
+    readonly aligned: boolean;
 }
 
-/** 请求超时（与首充同口径：读 800ms / 写 5000ms）。 */
+interface ISevenDayWriteResponse {
+    readonly cmdSevenDayInfo?: unknown;
+    readonly tlCmdGoods?: CmdGoods[] | null;
+}
 
-/** 读一张分表的全部行；表缺失时返回空数组。 */
+export interface ISevenDayRepository {
+    load(nowMs?: number): Promise<ISevenDaySnapshot>;
+    refreshFromServer(caller?: object): Promise<boolean>;
+    claimTaskReward(day: number, caller?: object): Promise<ISevenDayWriteResult>;
+    buyShop(id: number, caller?: object): Promise<ISevenDayWriteResult>;
+    claimBox(resId: number, caller?: object): Promise<ISevenDayWriteResult>;
+    reset(): void;
+}
+
 const readRows = (table: string): Promise<unknown[]> => readRefRows(RefUtil.instance, table);
 
-/**
- * 创角时间（毫秒）。读不到返回 `0` —— 此时 `deriveCurDay` 会退化成「第 1 天」，
- * 界面只解锁第一天，不会把所有天都点亮（那是更危险的失败方向）。
- */
 function readCreateTimeMs(): number {
     try {
         const rows = CacheMgr.instance.getTlCmdRole() ?? [];
@@ -113,7 +84,6 @@ function readCreateTimeMs(): number {
     return 0;
 }
 
-/** 把 `CmdSevenDayInfo`（`unknown` 形状）收敛成 `ISevenDayServerState`。 */
 export function normalizeServerState(info: unknown): ISevenDayServerState {
     if (!info || typeof info !== 'object') return EMPTY_SEVEN_DAY_STATE;
     const raw = info as Record<string, unknown>;
@@ -153,10 +123,11 @@ export function normalizeServerState(info: unknown): ISevenDayServerState {
     return { point, takenBoxIds, tasks, shops };
 }
 
-/** 生产环境 Repository。 */
 export class RuntimeSevenDayRepository implements ISevenDayRepository {
-    /** 服务器状态快照（模块级单例共享，见文件头说明）。 */
     private state: ISevenDayServerState = EMPTY_SEVEN_DAY_STATE;
+    private version = 0;
+    private itemRowsSource: readonly unknown[] | null = null;
+    private itemsCache: ReadonlyMap<number, ISevenDayItemInfo> | null = null;
 
     async load(nowMs: number = Date.now()): Promise<ISevenDaySnapshot> {
         const [taskRows, shopRows, pointRows, itemRows] = await Promise.all([
@@ -170,82 +141,102 @@ export class RuntimeSevenDayRepository implements ISevenDayRepository {
         const shops = parseShopRows(shopRows);
         const boxes = parsePointRows(pointRows);
         const createTimeMs = readCreateTimeMs();
+        const taskMaxDay = deriveTaskMaxDay(tasks, shops);
 
         return {
             tasks,
             shops,
             boxes,
-            items: parseItemRows(itemRows),
+            items: this.parseItems(itemRows),
             state: this.state,
             curDay: deriveCurDay(createTimeMs, nowMs),
-            taskMaxDay: deriveTaskMaxDay(tasks, shops),
-            endTimeMs: deriveEndTimeMs(createTimeMs, SEVEN_DAY_FALLBACK_MAX_DAY),
+            taskMaxDay,
+            endTimeMs: deriveEndTimeMs(createTimeMs, taskMaxDay > 0 ? taskMaxDay : SEVEN_DAY_FALLBACK_MAX_DAY),
             now: nowMs,
+            version: this.version,
         };
     }
 
-    peekState(): ISevenDayServerState {
-        return this.state;
+    private parseItems(rows: readonly unknown[]): ReadonlyMap<number, ISevenDayItemInfo> {
+        if (this.itemsCache && this.itemRowsSource === rows) return this.itemsCache;
+        const parsed = parseItemRows(rows);
+        this.itemRowsSource = rows;
+        this.itemsCache = parsed;
+        return parsed;
+    }
+
+    reset(): void {
+        this.state = EMPTY_SEVEN_DAY_STATE;
+        this.version += 1;
     }
 
     async refreshFromServer(caller?: object): Promise<boolean> {
+        let applied = false;
         const status = await GameNet.sendRequest(
             () => new RequestSevenDayInfo({}, caller, (rsp) => {
-                this.applyServerInfo(rsp?.cmdSevenDayInfo);
+                if (!rsp || !rsp.cmdSevenDayInfo) return;
+                this.applyServerInfo(rsp.cmdSevenDayInfo);
+                applied = true;
             }),
             { timeoutMs: READ_TIMEOUT_MS, tag: 'SevenDay' },
         );
-        return status === NetRequestStatus.Ok;
+        return status === NetRequestStatus.Ok && applied;
     }
 
-    async claimTaskReward(day: number, caller?: object): Promise<SevenDayRequestResult> {
+    async claimTaskReward(day: number, caller?: object): Promise<ISevenDayWriteResult> {
         return this.writeRequest(
             (cb) => new RequestSevenDayTakeTaskReward({ day }, caller, cb),
             '领取任务奖励',
+            caller,
         );
     }
 
-    async buyShop(id: number, caller?: object): Promise<SevenDayRequestResult> {
+    async buyShop(id: number, caller?: object): Promise<ISevenDayWriteResult> {
         return this.writeRequest(
             (cb) => new RequestSevenDayShopBuy({ id }, caller, cb),
             '购买商品',
+            caller,
         );
     }
 
-    async claimBox(resId: number, caller?: object): Promise<SevenDayRequestResult> {
+    async claimBox(resId: number, caller?: object): Promise<ISevenDayWriteResult> {
         return this.writeRequest(
             (cb) => new RequestSevenDayTakePointReward({ resId }, caller, cb),
             '领取积分宝箱',
+            caller,
         );
     }
 
-    /** 写请求的公共壳：离线早退、超时兜底、成功后覆盖快照。 */
     private async writeRequest(
-        build: (cb: (rsp: any) => void) => unknown,
+        build: (cb: (rsp: ISevenDayWriteResponse | null | undefined) => void) => unknown,
         label: string,
-    ): Promise<SevenDayRequestResult> {
+        caller?: object,
+    ): Promise<ISevenDayWriteResult> {
         let applied = false;
-        const callback = (rsp: any): void => {
-            if (rsp) {
-                // 服务端在 rsp 里回带整份新状态 —— 直接覆盖，不做增量合并（老端同）。
-                this.applyServerInfo(rsp.cmdSevenDayInfo);
-                FW.ShowReward(rsp.tlCmdGoods ?? []);
-                applied = true;
-            }
+        let goods: CmdGoods[] = [];
+        const callback = (rsp: ISevenDayWriteResponse | null | undefined): void => {
+            if (!rsp || !rsp.cmdSevenDayInfo) return;
+            this.applyServerInfo(rsp.cmdSevenDayInfo);
+            goods = rsp.tlCmdGoods ?? [];
+            applied = true;
         };
 
         const status = await GameNet.sendRequest(
             () => build(callback),
             { timeoutMs: WRITE_TIMEOUT_MS, tag: `SevenDay:${label}` },
         );
-        if (status !== NetRequestStatus.Ok) return status;
-        return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
+        if (status === NetRequestStatus.Ok && applied) {
+            return { status: NetRequestStatus.Ok, goods, aligned: true };
+        }
+        const aligned = await this.refreshFromServer(caller);
+        const resultStatus = status === NetRequestStatus.Ok ? NetRequestStatus.Failed : status;
+        return { status: resultStatus, goods: [], aligned };
     }
 
-    /** 用服务端下发的整份信息覆盖本地快照。 */
     applyServerInfo(info: unknown): void {
         if (!info) return;
         this.state = normalizeServerState(info);
+        this.version += 1;
     }
 }
 

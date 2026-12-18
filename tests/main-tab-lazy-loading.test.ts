@@ -1,4 +1,5 @@
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
+import { OfferController } from '../assets/script/app/main/OfferController';
 import { MainTabController } from '../assets/script/app/main/MainTabController';
 import { MainTab, isMainTabLocked } from '../assets/script/app/main/MainTabModel';
 import { MainTabEvent, MainTabOutput } from '../assets/script/app/main/MainTabEvents';
@@ -21,7 +22,7 @@ function harness(worldGate?: Promise<void>) {
     const afterDraw = new Set<() => void>();
     let worldOpened = false, warmups = 0, battleWarmups = 0, firstRechargeChecks = 0, pauses = 0, worldOpenCalls = 0;
     let buttonSelect: (() => void) | undefined;
-    const buttons: { tabType: number; select?: () => void; setEnabled(): void; bindSelect(callback: () => void): void; bindRedDotExpr(): void; node: { position: { x: number }; on(event: string, handler: () => void): void } }[] = [6].map(tabType => ({ tabType, node: { position: { x: 0 }, on(_event, handler) { buttonSelect = handler; } }, setEnabled() {}, bindSelect(callback) { this.select = callback; }, bindRedDotExpr() {} }));
+    const buttons: { tabType: number; select?: () => void; setEnabled(): void; bindSelect(callback: () => void): void; bindRedDotExpr(): void; node: { position: { x: number }; on(event: string, handler: (button?: { node: unknown }) => void, target?: unknown): void } }[] = [6].map(tabType => ({ tabType, node: { position: { x: 0 }, on(_event, handler, target) { buttonSelect = () => handler.call(target, { node: buttons[0].node }); } }, setEnabled() {}, bindSelect(callback) { this.select = callback; }, bindRedDotExpr() {} }));
     const requests: { path: string; bundle: string | undefined; scope: ResourceScope; resolve(value: object): void; reject(error: Error): void }[] = [];
     const pages: { name: string; active: boolean; destroyed: boolean }[] = [];
     const lifecycleCalls: string[] = [];
@@ -43,6 +44,7 @@ function harness(worldGate?: Promise<void>) {
             resumeTerritory() { lifecycleCalls.push(`resume:${this.node.name ?? ''}`); }
             dispose() { lifecycleCalls.push(`dispose:${this.node.name ?? ''}`); } // 页面节点由创建并挂载它的 MainTabsComposition 销毁
         } };
+        if (name.endsWith('/OfferController')) return { OfferController };
         if (name.endsWith('/MainTabController')) return { MainTabController };
         if (name.endsWith('/MainTabModel')) return { MainTab, isMainTabLocked, mainTabFeatureUrl: () => null };
         if (name.endsWith('/MainTabEvents')) return { MainTabEvent, MainTabOutput };

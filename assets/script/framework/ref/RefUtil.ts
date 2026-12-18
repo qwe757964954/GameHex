@@ -1,3 +1,4 @@
+import { devLog } from '../log/DevLog';
 import { assetManager, JsonAsset, path, resources } from 'cc';
 import { loadAssetBundle } from '../../platform/cocos/AssetBundleLoader';
 import { ScriptObject } from "../base/ScriptObject";
@@ -122,20 +123,20 @@ export class RefUtil extends ScriptObject {
      * 返回配置表的原始数据
      * @param resName 配置表名字,不需要后缀
      */
-    public getRefAll(resName: string): any[] {
+    public getRefAll(resName: string): any[] | undefined {
         let refAsset = this.getRefAssetCache(resName)
         if (!refAsset) {
-            return
+            return undefined
         }
         refAsset.updateUseTime()
         this.checkTimeout()
         return refAsset.data
     }
 
-    public async getRefAllAsync(resName: string): Promise<any[]> {
+    public async getRefAllAsync(resName: string): Promise<any[] | undefined> {
         let refAsset = await this.getRefAssetCacheAsync(resName)
         if (!refAsset) {
-            return
+            return undefined
         }
         refAsset.updateUseTime()
         this.checkTimeout()
@@ -146,10 +147,10 @@ export class RefUtil extends ScriptObject {
      * 同步读取已就绪的配置表；未加载时返回 undefined，不按配置错误上报。
      * 首帧快照这类「有就带上、没有就留空」的可选数据用这个，别用 getRefAll 把正常未就绪打 console.error。
      */
-    public tryGetRefAll(resName: string): any[] {
+    public tryGetRefAll(resName: string): any[] | undefined {
         let refAsset = this.getRefAssetCache(resName, true)
         if (!refAsset) {
-            return
+            return undefined
         }
         refAsset.updateUseTime()
         this.checkTimeout()
@@ -211,10 +212,10 @@ export class RefUtil extends ScriptObject {
         key1?: string | number,
         key2?: string | number,
         key3?: string | number
-    ): any[] {
+    ): any[] | null | undefined {
         let refAsset = this.getRefAssetCache(resName)
         if (!refAsset) {
-            return
+            return undefined
         }
         refAsset.updateUseTime()
         this.checkTimeout()
@@ -227,10 +228,10 @@ export class RefUtil extends ScriptObject {
         key1?: string | number,
         key2?: string | number,
         key3?: string | number
-    ): Promise<any[]> {
+    ): Promise<any[] | null | undefined> {
         let refAsset = await this.getRefAssetCacheAsync(resName)
         if (!refAsset) {
-            return
+            return undefined
         }
         refAsset.updateUseTime()
         this.checkTimeout()
@@ -238,12 +239,12 @@ export class RefUtil extends ScriptObject {
     }
 
     /** quiet=true 时未加载直接返回 undefined，不打配置错误日志，供 tryGetRefAll 的可选读使用。 */
-    private getRefAssetCache(resName: string, quiet = false) {
-        let refCache = this.tmCache[resName]
+    private getRefAssetCache(resName: string, quiet = false): RefAssetCache | undefined {
+        let refCache: RefAssetCache | undefined = this.tmCache[resName]
         if (!refCache) {
             let data = this.getAssetData(resName)
             if (data == null && quiet) {
-                return
+                return undefined
             }
             refCache = this.createRefAssetCache(resName, data)
             if (refCache) {
@@ -253,8 +254,8 @@ export class RefUtil extends ScriptObject {
         return refCache
     }
 
-    private async getRefAssetCacheAsync(resName: string) {
-        let refCache = this.tmCache[resName]
+    private async getRefAssetCacheAsync(resName: string): Promise<RefAssetCache | undefined> {
+        let refCache: RefAssetCache | undefined = this.tmCache[resName]
         if (!refCache) {
             let data = this.getAssetData(resName)
             if (!data) {
@@ -268,10 +269,10 @@ export class RefUtil extends ScriptObject {
         return refCache
     }
 
-    private createRefAssetCache(resName: string, data: { [key: string]: any }) {
+    private createRefAssetCache(resName: string, data: { [key: string]: any } | undefined) {
         if (data == null) {
             console.error("配置还没有加载: " + resName)
-            return
+            return undefined
         }
         let refCache = new RefAssetCache()
 
@@ -280,13 +281,13 @@ export class RefUtil extends ScriptObject {
         return refCache
     }
 
-    private tmJsonData = {}
+    private tmJsonData: Record<string, any[]> = {}
     /**
      * 配置表原始数据
      * @param resName 配置文件名,不用后缀
      * @returns 返回配置表原始数据
      */
-    private getAssetData(resName: string): any[] {
+    private getAssetData(resName: string): any[] | undefined {
         let t = this
         let data = t.getAssetData_(resName)
         if (data != null) {
@@ -298,7 +299,7 @@ export class RefUtil extends ScriptObject {
             let refPathAll = FW.GetRefPath(resNameAll)
             let tmAllData = this.getResData(refPathAll)
             if (!tmAllData) {
-                return
+                return undefined
             }
 
             let func = this._fixConfigCallback
@@ -325,7 +326,7 @@ export class RefUtil extends ScriptObject {
         }
         return data
     }
-    private getAssetData_(resName: string): any[] {
+    private getAssetData_(resName: string): any[] | undefined {
         let data = this.tmJsonData[resName]
         if (data != null) {
             return data
@@ -374,7 +375,7 @@ export class RefUtil extends ScriptObject {
             result = data_
         }
         //合并Ref数据
-        result = MergeKeyRefMgr.inst().Merge(resName, result)
+        result = MergeKeyRefMgr.inst().Merge(resName, result) ?? result
 
         //重定向Ref数据结构
         result = RedirectRefMgr.inst().Redirect(resName, result)
@@ -393,7 +394,7 @@ export class RefUtil extends ScriptObject {
                 let tmValueKey = data_.vk // || RefUtil.tmEmpty
                 for (let i = 0, len = tltlValue.length; i < len; i++) {
                     let tlValue = tltlValue[i]
-                    let kValue = {}
+                    const kValue: Record<string, any> = {}
                     for (let j = 0, len2 = tlValue.length; j < len2; j++) {
                         let key = tlKey[j]
                         if (key != null) {
@@ -412,7 +413,7 @@ export class RefUtil extends ScriptObject {
                                     if (v?.length) {
                                         let x_len = v.length
                                         if (x_len > 0) {
-                                            let vv = {}
+                                            const vv: Record<string, any> = {}
                                             for (let x = 0; x < x_len; x++) {
                                                 let v_t = v[x]
                                                 vv[tlValueKey[x]] = v_t
@@ -439,7 +440,7 @@ export class RefUtil extends ScriptObject {
         let tmMergeRef = RefUtil.tmMergeRef
         let refSmallAllName = "refSmallAll.json"
         let refSmallMainFileName = path.mainFileName(refSmallAllName)
-        console.log("loading ref: " + refSmallMainFileName)
+        devLog("loading ref: " + refSmallMainFileName)
         let jsonasset = await loadRemoteRefJson(refSmallMainFileName)
         if (jsonasset) {
             let tmSmallAll = jsonasset.json
@@ -499,7 +500,7 @@ export class RefUtil extends ScriptObject {
             if (time > refAsset.lastUseTime) {
                 refAsset.destroy()
                 delete tmCache[k]
-                console.log("配置表缓存长时间未使用，移除出缓存: " + k)
+                devLog("配置表缓存长时间未使用，移除出缓存: " + k)
             }
         }
     }
@@ -508,9 +509,9 @@ export class RefUtil extends ScriptObject {
 
 export class RefAssetCache {
 
-    path: string;
+    path: string = '';
     data: any;
-    lastUseTime: number;
+    lastUseTime: number = 0;
 
     private tmCachOne: { [key: string]: { [key: string]: any } } = {}
     private tmCachList: { [key: string]: { [key: string]: any[] } } = {}
@@ -520,10 +521,10 @@ export class RefAssetCache {
     }
 
     destroy() {
-        this.tmCachOne = null;
-        this.tmCachList = null;
+        this.tmCachOne = {};
+        this.tmCachList = {};
         this.data = null;
-        this.path = null;
+        this.path = '';
     }
 
     public updateUseTime() {
@@ -563,9 +564,10 @@ export class RefAssetCache {
      * @param key2 对应keyFields[1]的值
      * @param key3 对应keyFields[2]的值
      */
-    getTlRef(keyFields?: string[] | string, key1?: string | number, key2?: string | number, key3?: string | number): any[] {
+    getTlRef(keyFields?: string[] | string, key1?: string | number, key2?: string | number, key3?: string | number): any[] | null {
         if (!keyFields || keyFields.length <= 0) {
             console.error('getTlRef配置表获取异常keyFields null:' + this.path)
+            return null
         }
         if (key1 == null) {
             console.error('getTlRef配置表获取异常key1 null:' + this.path)
@@ -638,12 +640,13 @@ export class RefAssetCache {
                 hashKey = args.join("_");
             } else {
                 console.warn("getRefFieldKey args null");
+                hashKey = '';
             }
         }
         return hashKey;
     }
 
-    private getRefValueKey(key1?: string | number, key2?: string | number, key3?: string | number): string | number {
+    private getRefValueKey(key1: string | number, key2?: string | number, key3?: string | number): string | number {
         let hashKey: string;
         if (key2 != null) {
             let tlKey: (string | number)[] = [key1, key2];
@@ -659,7 +662,7 @@ export class RefAssetCache {
 
     private getRefValueKeyByField(obj: { [key: string]: string | number }, keyFields: string[] | string): string {
         let keyObj: string | number;
-        let keyField: string;
+        let keyField = '';
         if (typeof (keyFields) == "string") {
             keyField = keyFields
             keyObj = obj[keyField]

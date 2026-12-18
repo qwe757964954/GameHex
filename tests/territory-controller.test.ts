@@ -9,7 +9,8 @@ import { formatHms } from '../assets/script/app/hang/HangTable';
 import { TERRITORY_IDLE_REWARD_INTERVAL_MS } from '../assets/script/app/territory/model/TerritoryIdleReward';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
-import { GuideEvent, reportGuideComplete } from '../assets/script/app/guide/application/GuideEvents';
+import { GuideEvent, GuideOutput, bindGuideEventPlayedQuery, isGuideEventStepPlayed, reportGuideComplete, requestGuideEventStep } from '../assets/script/app/guide/application/GuideEvents';
+import { BOSS_10005_LEVEL_ID, BOSS_10005_PRE_DIALOG, BOSS_10005_PRE_STEP } from '../assets/script/app/guide/model/GuideBoss10005Config';
 import { guideClickTrace, guideClickTraceOnce } from '../assets/script/app/guide/application/GuideClickProbe';
 import { buildTerritoryViewState, isTerritoryChestActionable } from '../assets/script/app/territory/application/TerritoryViewState';
 import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
@@ -29,7 +30,8 @@ let activeNet: IControllerNetPort = { addEvent() {}, removeCaller() {} };
 const { exports: controllerExports, unresolved: controllerUnresolved } = loadTsModule<{ TerritoryController: TerritoryControllerCtor }>(
     'assets/script/app/territory/application/TerritoryController.ts', { modules: {
         '/ControllerBase': { ControllerBase },
-        '/GuideEvents': { GuideEvent, reportGuideComplete },
+        '/GuideEvents': { GuideEvent, GuideOutput, isGuideEventStepPlayed, reportGuideComplete, requestGuideEventStep },
+        '/GuideBoss10005Config': { BOSS_10005_LEVEL_ID, BOSS_10005_PRE_DIALOG, BOSS_10005_PRE_STEP },
         // 点击链路探针（`[guide-click]`）：控制器里只在"拒收"分支打日志，桩给它真实现即可。
         '/GuideClickProbe': { guideClickTrace, guideClickTraceOnce },
         '/GameNet': { GameNet: { instance: {
@@ -63,6 +65,8 @@ function harness() {
         applyPassCellsBro(chapter: number, ids: number[]) { calls.push(['pass', chapter, ids]); },
         applyCellInfoState(state: unknown) { calls.push(['cells', state]); },
         focusCurrentLevel() { return 7; },
+        pendingAutoStartBattleLevel(_site: unknown) { return 0; },
+        detailBattleLevelId: 0,
         claimIdleRewards(now: number) { calls.push(['claimIdleRewards', now]); },
         sweepIdleRewards(times: number) { calls.push(['sweepIdleRewards', times]); },
     };
@@ -331,4 +335,110 @@ test('开战条件不满足时不提前派发 PrepareBattle 或上报 battleStar
         assert.deepEqual(guides, []);
         assert.equal(h.calls.at(-1), 'battle-rejected');
     } finally { EventMgr.instance.offTarget(owner); h.controller.dispose(); }
+});
+
+test('10005 战前引导（12-1 / D26）：点格子先播对话并拦下解锁直开，对话点完重放这次点击', () => {
+    const h = harness(), owner = {};
+    const requests: string[] = [];
+    const renders: unknown[] = [];
+    let played = false;
+    bindGuideEventPlayedQuery(group => group === 'D26' && played);
+    // 模拟引导层接住请求：`enterEvent('12-1')` → `publish()` 同步放出 12-1 状态。
+    EventMgr.instance.on(GuideEvent.PlayEventStep, (payload: { dialogId: string }) => requests.push(payload.dialogId), owner);
+    EventMgr.instance.on(GuideEvent.PlayEventStep, (payload: { dialogId: string }) => {
+        if (payload.dialogId !== 'D26') return;
+        EventMgr.instance.emit(GuideEvent.Output, {
+            kind: GuideOutput.Render,
+            state: { stepId: '12-1', flowName: '首领战前', maskType: 'none', focusNode: '',
+                dialogId: 'D26', requireAction: 'click', completeCond: 'click', isFirstRun: true,
+                finished: false, skipped: false },
+        });
+    }, owner);
+    EventMgr.instance.on(GuideEvent.Output, (output: unknown) => renders.push(output), owner);
+    const site = { cellId: 42, type: 'boss' };
+    Object.assign(h.model.state, { map: { sites: [site] } });
+    (h.model as Record<string, unknown>).pendingAutoStartBattleLevel = (target: unknown) => target === site ? 10005 : 0;
+    try {
+        h.controller.start();
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.SiteTap, cellId: 42 } });
+        assert.deepEqual(requests, ['D26'], '先请求播战前对话');
+        assert.equal(h.calls.some(call => Array.isArray(call) && call[0] === 'site'), false,
+            '对话没播完不许把点击交给 Model（解锁直开一受理就进云层过场，引导层会被藏掉）');
+        // 玩家点完对话：`playedEvents` 先落盘，再发旁支结束的输出。
+        played = true;
+        EventMgr.instance.emit(GuideEvent.Output, {
+            kind: GuideOutput.Render, detachedEnded: true, completedStepId: '12-1',
+            state: { stepId: '', flowName: '', maskType: 'none', focusNode: '', dialogId: '',
+                requireAction: 'none', completeCond: '', isFirstRun: true, finished: true, skipped: false },
+        });
+        assert.deepEqual(h.calls.filter(call => Array.isArray(call) && call[0] === 'site'), [['site', site]],
+            '点完对话重放这次点击（此时已记为播过，门控放行）');
+        assert.deepEqual(requests, ['D26'], '只播一次，重放不再请求');
+    } finally {
+        bindGuideEventPlayedQuery(null);
+        EventMgr.instance.offTarget(owner);
+        h.controller.dispose();
+    }
+});
+
+test('10005 战前引导（12-1 / D26）：引导层接不住请求（未启用 / 没配表）时放行，不让开战变死键', () => {
+    const h = harness(), owner = {};
+    const requests: string[] = [];
+    bindGuideEventPlayedQuery(group => group === 'D26' && false);
+    EventMgr.instance.on(GuideEvent.PlayEventStep, (payload: { dialogId: string }) => requests.push(payload.dialogId), owner);
+    const site = { cellId: 42, type: 'boss' };
+    Object.assign(h.model.state, { map: { sites: [site] } });
+    (h.model as Record<string, unknown>).pendingAutoStartBattleLevel = (target: unknown) => target === site ? 10005 : 0;
+    try {
+        h.controller.start();
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.SiteTap, cellId: 42 } });
+        assert.deepEqual(requests, ['D26'], '仍然先尝试请求对话');
+        assert.deepEqual(h.calls.filter(call => Array.isArray(call) && call[0] === 'site'), [['site', site]],
+            '没人接住对话就照常走原流程');
+    } finally {
+        bindGuideEventPlayedQuery(null);
+        EventMgr.instance.offTarget(owner);
+        h.controller.dispose();
+    }
+});
+
+test('10005 战前引导（12-1 / D26）：「开始战斗」按钮（重打 10005）同样先播对话再放行', () => {
+    const h = harness(), owner = {};
+    const requests: string[] = [];
+    const commands: string[] = [];
+    let played = false;
+    bindGuideEventPlayedQuery(group => group === 'D26' && played);
+    EventMgr.instance.on(GuideEvent.PlayEventStep, (payload: { dialogId: string }) => requests.push(payload.dialogId), owner);
+    EventMgr.instance.on(GuideEvent.PlayEventStep, (payload: { dialogId: string }) => {
+        if (payload.dialogId !== 'D26') return;
+        EventMgr.instance.emit(GuideEvent.Output, {
+            kind: GuideOutput.Render,
+            state: { stepId: '12-1', flowName: '首领战前', maskType: 'none', focusNode: '',
+                dialogId: 'D26', requireAction: 'click', completeCond: 'click', isFirstRun: true,
+                finished: false, skipped: false },
+        });
+    }, owner);
+    EventMgr.instance.on(TerritoryViewEvent.Command, (event: { command: { kind: string } }) => {
+        commands.push(event.command.kind);
+    }, owner);
+    (h.model as Record<string, unknown>).detailBattleLevelId = 10005;
+    try {
+        h.controller.start();
+        EventMgr.instance.emit(TerritoryUiEvent.Intent, { intent: { kind: TerritoryIntent.Battle } });
+        assert.deepEqual(requests, ['D26']);
+        assert.deepEqual(commands, [], '对话没播完不许 PrepareBattle');
+        assert.equal(h.calls.includes('battle'), false, '对话没播完不许发开战请求');
+        played = true;
+        EventMgr.instance.emit(GuideEvent.Output, {
+            kind: GuideOutput.Render, detachedEnded: true, completedStepId: '12-1',
+            state: { stepId: '', flowName: '', maskType: 'none', focusNode: '', dialogId: '',
+                requireAction: 'none', completeCond: '', isFirstRun: true, finished: true, skipped: false },
+        });
+        assert.deepEqual(commands, [TerritoryViewCommand.PrepareBattle], '点完对话重放「开始战斗」');
+        assert.equal(h.calls.at(-1), 'battle');
+    } finally {
+        bindGuideEventPlayedQuery(null);
+        EventMgr.instance.offTarget(owner);
+        h.controller.dispose();
+    }
 });

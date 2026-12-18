@@ -88,7 +88,7 @@ const close = (actual: number, expected: number, message: string): void => {
  * 为什么不用「alpha 包围盒」：主体外面还有一圈 alpha≈8~30 的柔光，逐帧宽窄不一
  * （新素材能探出 27~72px），拿包围盒当判据会把柔光的呼吸也算成"光束在伸缩"。
  * 阈值取峰值的 12%（下限 200）后柔光被切掉，只剩真正看得见的那一段。
- * 与 `tools/build_laser_beam_fx.py` 的 `body_span()` 同一口径 —— 那边是生产判据，这边是回归判据。
+ * 与 `tools/fx/build_laser_beam_fx.py` 的 `body_span()` 同一口径 —— 那边是生产判据，这边是回归判据。
  */
 function beamBodySpan(file: string): { left: number; right: number } {
     const { width, height, pixels } = decodePngRgba(file);

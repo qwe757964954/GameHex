@@ -1,4 +1,4 @@
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { toCount } from '../net/RequestGuard';
 
 /** 单关进度行的最小形状（协议里的 `CmdBattleLevel`）。 */

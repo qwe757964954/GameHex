@@ -29,27 +29,26 @@ const HALL_TAB_ARTS = [
 ] as const;
 
 const SLICED_ART_NAMES: ReadonlySet<string> = new Set<string>([
-    'frame_Zhikuang02', // frame_Zhikuang02  112,22,63,44
-    'frame_Dikuang03', // frame_Dikuang03  147,110,100,112
-    'lm_pic07', // lm_pic07         121,46,13,13
-    'frame_shurukuang', // frame_shurukuang 13,12,5,7
-    'diban_BG', // diban_BG         347,69,38,7
-    'bar_bg_01', // bar_bg_01        15,16,9,11
-    'frame_Zhikuang01', // frame_Zhikuang01 38,28,76,56
-    'white_jiao8', // white_jiao8      13,9,0,6
-    'TY_btn07', // TY_btn07         15,11,4,9
-    'panel_window_01_9gong', // panel_window_01_9gong 129,128,123,36（第四刀新增）
-    'TY_btn06', // TY_btn06         14,11,4,12（第五刀新增）
-    'shaixuan_dikuang', // shaixuan_dikuang 10,13,17,14（第五刀新增）
-    'TY_btn21', // TY_btn21         56,19,112,38（P3 新增；显示 300×130）
-    'frame_Dikuang01', // frame_Dikuang01 105,124,190,344（P4 新增；显示 581×533）
-    'panel_window_02_9gong', // panel_window_02_9gong 85,117,183,56（P6 新增；显示 720×660）
-    'frame_01_9gong', // frame_01_9gong  160,127,57,50（P6 新增；显示 680×545）
-    'frame_Zhikuang05', // frame_Zhikuang05 148,21,33,42（P6 新增；英雄共鸣 / 今日挑战奖励两块小底板）
-    'frame_Zhikuang04', // frame_Zhikuang04 103,39,104,78（P6 新增；属性区那片羊皮纸 600×187）
+    'frame_Zhikuang02',
+    'frame_Dikuang03',
+    'lm_pic07',
+    'frame_shurukuang',
+    'diban_BG',
+    'bar_bg_01',
+    'frame_Zhikuang01',
+    'white_jiao8',
+    'TY_btn07',
+    'panel_window_01_9gong',
+    'TY_btn06',
+    'shaixuan_dikuang',
+    'TY_btn21',
+    'frame_Dikuang01',
+    'panel_window_02_9gong',
+    'frame_01_9gong',
+    'frame_Zhikuang05',
+    'frame_Zhikuang04',
 ]);
 
-/** 联盟主壳与旗帜图名。 */
 export const LEAGUE_MAIN_ART = {
     bg: 'lm_bg01',
     infoBg: 'lm_pic10',
@@ -65,7 +64,6 @@ export const LEAGUE_MAIN_ART = {
     bannerDefaultColor: 0,
 } as const;
 
-/** 联盟大厅底图、页签图标与九宫格集合。 */
 export const LEAGUE_HALL_ART = {
     hallBg: 'lm_bg02',
     hallFrame: 'lm_kj_pic08',
@@ -87,7 +85,6 @@ export const LEAGUE_HALL_ART = {
     sliced: SLICED_ART_NAMES,
 } as const;
 
-/** 公共弹窗骨架、等级/成员/申请/创建/加入与联盟任务用图与色号。 */
 export const LEAGUE_POPUP_ART = {
     popupArtRoot: COMMON_ART_ROOT,
     popupBoard: 'panel_window_01_9gong',
@@ -170,7 +167,6 @@ export const LEAGUE_POPUP_ART = {
     },
 } as const;
 
-/** 联盟商店、捐献与每日砍价用图与色号。 */
 export const LEAGUE_STORE_ART = {
     storeRowBg: 'frame_Zhikuang01',
     storeRowTitleBar: 'BB_img03',
@@ -191,7 +187,6 @@ export const LEAGUE_STORE_ART = {
     resourceIconArtRoot: RESOURCE_ICON_ART_ROOT,
 } as const;
 
-/** 北伐中原用图与页签色板。 */
 export const LEAGUE_NORTH_ART = {
     northBg: 'lm_bg03',
     northBoard: 'panel_window_02_9gong',
@@ -227,7 +222,6 @@ export const LEAGUE_NORTH_ART = {
     northRewardBtn: 'TY_btn07',
 } as const;
 
-/** 按钮正常/置灰 RGBA 染色，供调用点 `new Color(...LEAGUE_TINT.GRAY)`。 */
 export const LEAGUE_TINT = {
     NORMAL: [255, 255, 255, 255],
     GRAY: [132, 132, 132, 255],
@@ -289,3 +283,4 @@ export function leagueRewardIconRef(
 }
 
 export type { IActivityGoodsInfo as ILeagueGoodsInfo };
+

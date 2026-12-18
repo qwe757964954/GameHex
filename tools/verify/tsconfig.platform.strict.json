@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "ES2020",
+    "moduleResolution": "node",
+    "lib": ["ES2022", "DOM"],
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "types": [
+      "../../temp/declarations/cc.custom-macro",
+      "../../temp/declarations/cc",
+      "../../temp/declarations/jsb",
+      "../../temp/declarations/cc.env",
+      "long"
+    ]
+  },
+  "include": [
+    "../../assets/script/platform/**/*.ts"
+  ]
+}

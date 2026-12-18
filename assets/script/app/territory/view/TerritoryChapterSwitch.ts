@@ -1,6 +1,3 @@
-/**
- * 章节切换转场的纯时间轴与状态步进（按进度采样）。
- */
 
 import { easing } from 'cc';
 import { clamp01Finite } from '../../../core/math/Scalar';
@@ -42,7 +39,6 @@ export interface ITerritoryChapterSwitchStepResult {
     readonly endReason: 'rendered' | 'reverted' | 'timeout' | null;
 }
 
-/** 推进章节切换状态机一帧，复用 `TerritoryBattleIntro` 云曲线计算位移与遮罩帧参数。 */
 export function stepTerritoryChapterSwitch(
     state: ITerritoryChapterSwitchState,
     dt: number,

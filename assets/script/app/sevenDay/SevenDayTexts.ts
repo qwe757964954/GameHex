@@ -1,6 +1,5 @@
 import { COMMON_TEXTS } from '../common/CommonTexts';
 
-/** 七日狂欢固定文案。带 {0} 模板由调用方 replace。 */
 export const SEVEN_DAY_TEXTS = {
     title: '七日狂欢',
     timePrefix: '剩余时间:',
@@ -19,6 +18,10 @@ export const SEVEN_DAY_TEXTS = {
     taskFight: '通关第{0}关',
     taskUnFight: '未通关',
     discount: '{0}折',
+    remainEnded: '已结束',
+    remainDay: '{0}天{1}时',
+    remainHour: '{0}时{1}分',
+    remainMinute: '{0}分{1}秒',
     countPrefix: 'x',
     empty: '暂无活动配置',
     offline: '未连接游戏服',

@@ -2,12 +2,6 @@ import { easing } from 'cc';
 import { sinNoise01 as coverNoise } from '../../../core/math/DeterministicNoise';
 import { clamp01Finite } from '../../../core/math/Scalar';
 
-/**
- * 进战斗 / 匹配整页过场的时间轴、姿态采样与云盖层点阵生成（纯函数）。
- *
- * 三段：out（UI 四向推出、地块缩小淡出、云收拢）→ hold（静待回包与资源）→ in（云向四周散开淡出）。
- * 盖层使用纯云体 `cloud_body_0`，避免合并图黑影在密铺时叠暗画面。
- */
 
 export const TERRITORY_BATTLE_INTRO_OUT_SECONDS = 0.55;
 export const TERRITORY_BATTLE_INTRO_IN_SECONDS = 0.45;
@@ -111,7 +105,6 @@ export interface ITerritoryBattleIntroStepResult {
     readonly finished: boolean;
 }
 
-/** 推进整页过场状态机一帧，返回本帧需要执行的副作用指令（纯状态演算）。 */
 export function stepTerritoryBattleIntro(
     state: ITerritoryBattleIntroTimeline,
     dt: number,

@@ -1,4 +1,4 @@
-import { _decorator, Button, Component, Label, Node, UIOpacity } from 'cc';
+import { _decorator, Button, Component, game, Label, Node, UIOpacity } from 'cc';
 import type { IIconLoader } from '../common/SpriteFrameCache';
 import { MatchPlayerItem } from './MatchPlayerItem';
 import { matchRevealDelays } from './MatchReveal';
@@ -6,11 +6,9 @@ import { MATCH_TEXT, MatchPhase, type MatchPlayerData } from './MatchTypes';
 import type { IMatchingViewState } from './MatchingModel';
 import { matchingTipOffsetY, matchingTipOpacity, matchingTipProgress, matchingWaveOffset } from './MatchingTimeline';
 const { ccclass, property } = _decorator;
-/**
- * 匹配页只渲染快照、驱动视觉时间轴；搜索及开战由外部控制器负责。
- *
- * 信息条按 `state.slots` 布局，已确认的对手资料来自 `state.opponents`。
- */
+
+const TIP_INTERVAL_SECONDS = 3;
+
 @ccclass('MatchingPage')
 export class MatchingPage extends Component {
     @property({ type: Label, tooltip: 'StatusLabel：顶部状态标题' })
@@ -44,16 +42,8 @@ export class MatchingPage extends Component {
     private tipTransition: { startedAt: number; direction: number; targetIndex: number; switched: boolean } | null = null;
     private waveStartedAt = 0;
     private waveNodes: { node: Node; x: number; y: number }[] = [];
-    /**
-     * 逐条揭示的**版本号**：每次重新排揭示计划就 +1，旧的 `scheduleOnce` 回来时对不上就作废。
-     *
-     * 页面会在"回包""PVP 资料回来"这些时机被 `render` 好几次，已经揭示过的那几条要
-     * **原地刷新**（不能重播动画，否则每来一次数据整列就抖一遍）。
-     */
     private revealToken = 0;
-    /** 每个信息条是否已经揭示出数据（index 0 = 我方，恒为 `true`）。 */
     private revealed: boolean[] = [];
-    /** 这次排计划时一共有几个对手（回包后席位变多时用来发现"多出来的那几条"）。 */
     private revealSlots = 0;
     get currentPhase(): MatchPhase { return this.phase; }
     get matchedOpponents(): readonly MatchPlayerData[] { return this.opponents; }
@@ -75,8 +65,8 @@ export class MatchingPage extends Component {
         this.tipArrowL.active = this.tipArrowR.active = this.tips.length > 1;
         this.tipText.string = this.tips[0] ?? '';
         this.waveNodes = this.statusLabel.node.children.map(node => ({ node, x: node.position.x, y: node.position.y }));
-        this.waveStartedAt = Date.now() / 1000;
-        this.tipNextAt = this.waveStartedAt + 3;
+        this.waveStartedAt = this.frameSeconds();
+        this.tipNextAt = this.waveStartedAt + TIP_INTERVAL_SECONDS;
     }
     render(state: IMatchingViewState): void {
         this.phase = state.phase;
@@ -90,7 +80,6 @@ export class MatchingPage extends Component {
         }
         void this.itemViews[0].refresh(state.mine);
         if (state.phase !== MatchPhase.Matched) {
-            // 回到搜索态：撤销还没揭示的那几条，全部回到"放大镜"。
             this.revealToken += 1;
             this.revealed = this.itemViews.map(() => false);
             for (let i = 1; i < this.itemViews.length; i++) {
@@ -99,28 +88,18 @@ export class MatchingPage extends Component {
             }
             return;
         }
-        // 已经排过揭示计划 ⇒ 这次只是数据刷新（PVP 资料 / 头像迟到的那些）：
-        // 已揭示的条目原地换内容，没揭示的继续等自己那一拍，**不重播**动画。
         if (this.revealed.some(Boolean)) {
             for (let i = 1; i < this.itemViews.length; i++) {
                 const data = this.opponents[i - 1];
                 if (!data) { this.itemViews[i].setSearching(true); continue; }
-                // 兜底：第一次排计划时还没有这条，现在回包补齐了 —— 立刻揭示（否则永远卡在放大镜）。
                 if (i > this.revealSlots) { this.revealSlot(i); continue; }
-                if (!this.revealed[i]) { this.itemViews[i].setSearching(true); continue; }
-                void this.itemViews[i].refresh(data);
+                if (!this.revealed[i]) this.itemViews[i].setSearching(true);
             }
             return;
         }
         this.scheduleReveals();
     }
 
-    /**
-     * 逐条揭示：第一个对手和"匹配成功"同帧，之后每条隔一个随机 `[0.15, 0.5]` 秒出现。
-     *
-     * 节奏口径全在 `MatchReveal`（含"总时长必须装得下停留时间"的验算），这里只负责排定时器。
-     * 还没轮到的条目**保持"匹配中"的放大镜**，所以观感是"一条条加载好"，而不是"整列空着等"。
-     */
     private scheduleReveals(): void {
         const token = ++this.revealToken;
         this.revealed = this.itemViews.map(() => false);
@@ -138,7 +117,6 @@ export class MatchingPage extends Component {
         });
     }
 
-    /** 揭示第 `slot` 条（0 = 我方）：从"匹配中"切到数据态，并弹一下。 */
     private revealSlot(slot: number): void {
         const view = this.itemViews[slot];
         const data = this.opponents[slot - 1];
@@ -150,9 +128,8 @@ export class MatchingPage extends Component {
     }
 
     update(): void {
-        const now = Date.now() / 1000;
+        const now = this.frameSeconds();
         if (this.phase === MatchPhase.Searching) {
-            // 手写循环替代 forEach 箭头函数：改前每帧新建一个闭包，改后 update 零临时对象。
             const waves = this.waveNodes;
             for (let index = 0; index < waves.length; index += 1) {
                 const wave = waves[index];
@@ -173,21 +150,28 @@ export class MatchingPage extends Component {
                 this.tipOpacity.opacity = 255;
                 this.tipText.node.setPosition(0, 0, 0);
                 this.tipTransition = null;
-                this.tipNextAt = now + 3;
+                this.tipNextAt = now + TIP_INTERVAL_SECONDS;
             }
-        } else if (now >= this.tipNextAt) this.stepTip(1);
+        } else if (this.tips.length > 1 && now >= this.tipNextAt) this.stepTip(1);
     }
-    private readonly previousTip = (): void => this.stepTip(-1);
-    private readonly nextTip = (): void => this.stepTip(1);
+    private previousTip(): void {
+        this.stepTip(-1);
+    }
+    private nextTip(): void {
+        this.stepTip(1);
+    }
     private stepTip(step: number): void {
         if (this.tipTransition || this.tips.length < 2) return;
         const targetIndex = (this.tipIndex + step + this.tips.length) % this.tips.length;
         this.tipTransition = {
-            startedAt: Date.now() / 1000,
+            startedAt: this.frameSeconds(),
             direction: step > 0 ? 1 : -1,
             targetIndex,
             switched: false,
         };
+    }
+    private frameSeconds(): number {
+        return game.totalTime / 1000;
     }
     protected onDestroy(): void {
         this.revealToken += 1;

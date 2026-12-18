@@ -1,6 +1,7 @@
 import { _decorator, Color, Component, instantiate, Material, Node, Prefab, sp, Sprite, UIOpacity, UITransform } from 'cc';
 import { CardGlowSync } from './CardGlowSync';
 import { cardPreviewFactor } from './CardPreviewScale';
+import { CARD_THEME_COLORS } from './CardTheme';
 
 const { ccclass } = _decorator;
 const SPINE_VISIBLE_HEIGHT_RATIO = 0.97;
@@ -48,6 +49,7 @@ export class CardUnitPreview {
     private glowNode: Node | null = null;
     private glowSkeleton: sp.Skeleton | null = null;
     private glowOpacity: UIOpacity | null = null;
+    private readonly glowTint = CARD_THEME_COLORS.normal.clone();
     private visualSkeleton: sp.Skeleton | null = null;
     /** 骨架 canvas 高（建节点时读一次，之后只按体型系数重乘，不重建）；NaN = 尚未建立预览。 */
     private sourceHeight = Number.NaN;
@@ -190,7 +192,8 @@ export class CardUnitPreview {
 
     private applyGlowStyle(skeleton: sp.Skeleton, material: Material, tint: Readonly<Color>): void {
         if (skeleton.customMaterial !== material) skeleton.customMaterial = material;
-        skeleton.color = new Color(tint.r, tint.g, tint.b, tint.a);
+        this.glowTint.set(tint.r, tint.g, tint.b, tint.a);
+        skeleton.color = this.glowTint;
     }
 
     /** 发光层的不透明度（0..1）；0 时整层不参与渲染。 */

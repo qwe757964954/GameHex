@@ -2,7 +2,7 @@ import { SpriteFrame } from 'cc';
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { readItemCounts } from '../card/ItemBag';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { GameNet } from '../net/GameNet';
 import { toCount } from '../net/RequestGuard';
 import { TreasureEvent, TreasureIntent, TreasureOutput, type TreasureIntentEvent, type TreasureOutputEvent } from './TreasureEvents';

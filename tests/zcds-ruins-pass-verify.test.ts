@@ -10,7 +10,7 @@ import type { ZCUnitState, ZCOwner } from '../assets/script/app/zcds/model/ZCGam
 import { assetPath } from './helpers/asset-paths';
 
 const tableNames = [
-    'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
+    'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpSkillBinding', 'skillAttrModifier', 'pvpAttrMap',
     'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
 ];
 const tables = Object.fromEntries(tableNames.map((name) => {

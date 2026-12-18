@@ -14,7 +14,7 @@
 import { LEVEL_INFO_TABLE, OPEN_TABLE } from '../../core/config/TableNames';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { createTerritorySaveStore, readTerritorySaveOwner } from '../territory/application/TerritorySaveStoreAdapter';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { isLevelPassed } from './BattleLevelPassed';
 import { isChapterEntryVisible } from './ChapterEntryGate';
 import {

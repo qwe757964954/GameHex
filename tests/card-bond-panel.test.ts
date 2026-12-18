@@ -142,6 +142,17 @@ test('羁绊详情面板预制体：根挂 CardBondPage，三档 Label + Grid �
     assert.equal(script!.cardItem.__expectedType__, 'cc.Prefab');
     assert.equal(script!.closeButton, undefined, '羁绊详情只需点空白关闭');
     assert.equal(nodeNamed('CloseBtn'), undefined);
+
+    const titleMeta = JSON.parse(readFileSync('assets/resources/image/common/ui/panel/title.png.meta', 'utf8')) as { uuid: string };
+    const titlePlate = nodeNamed('TitlePlate')!;
+    const titleSprite = titlePlate._components
+        .map((ref: { __id__: number }) => at(ref.__id__))
+        .find((component: Record<string, any>) => component.__type__ === 'cc.Sprite');
+    assert.equal(titleSprite!._spriteFrame.__uuid__, `${titleMeta.uuid}@f9941`, '标题木牌统一引用公共 420 title');
+    const titleSize = titlePlate._components
+        .map((ref: { __id__: number }) => at(ref.__id__))
+        .find((component: Record<string, any>) => component.__type__ === 'cc.UITransform')!._contentSize;
+    assert.deepEqual([titleSize.width, titleSize.height], [646, 139], '换公共皮后保留原 646×139 布局尺寸');
     for (const ref of script!.tierLabels) {
         const label = at(ref.__id__);
         const row = at(label.node.__id__);

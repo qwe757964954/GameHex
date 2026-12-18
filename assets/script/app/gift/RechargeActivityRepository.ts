@@ -1,13 +1,8 @@
-/**
- * 累计充值的数据端口：读取活动相关配置和 `CmdActivity` 缓存，并发送领奖请求。
- *
- * 活动进度挂在 `CmdActivity.detail` 上，没有独立的拉取请求；缓存为空时界面按无活动处理。
- */
 
 import { FW } from '../../framework/FW';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { readRefRows } from '../common/TableRead';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { GameNet } from '../net/GameNet';
 import type { IRechargeActivityInfo, IRechargeTotalPageView } from './RechargeActivityTable';
 import {
@@ -25,30 +20,24 @@ import { RequestTakeRechargeGiftActReward } from './RequestRechargeActivityMsg';
 import { ACTIVITY_TABLE, ACTIVITY_TAB_TABLE, ITEM_TABLE } from '../../core/config/TableNames';
 import type { INetRequestStatus } from '../../core/types/NetResult';
 import { WRITE_TIMEOUT_MS } from '../net/Timeouts';
-/** 一次界面快照。 */
 export interface IRechargeActivitySnapshot {
-    /** 页签 `id` → 该页签的视图。 */
     readonly pages: ReadonlyMap<number, IRechargeTotalPageView>;
     readonly activities: readonly IRechargeActivityInfo[];
     readonly items: ReadonlyMap<number, { readonly quality: number; readonly icon: string }>;
     readonly advancedTabVisible: boolean;
-    /** 两个充值页签是否有可领奖励，供 `RdVars` 的礼包聚合红点使用。 */
     readonly hasRedDot: boolean;
 }
 
 export type RechargeActivityRequestResult = INetRequestStatus;
 
 export interface IRechargeActivityRepository {
-    /** 读表 + 读缓存，组装一次快照；不发请求。 */
     load(): Promise<IRechargeActivitySnapshot>;
-    /** 领某档位的累计充值奖励。 */
     claim(activityId: number, rechargeProcess: number, caller?: object): Promise<RechargeActivityRequestResult>;
 }
 
 
 const readRows = (table: string): Promise<unknown[]> => readRefRows(RefUtil.instance, table);
 
-/** 读 `CmdActivity` 缓存；拿不到返回空数组。 */
 function readCmdActivities(): unknown[] {
     try {
         return CacheMgr.instance.getTlCmdActivity() ?? [];

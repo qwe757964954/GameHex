@@ -10,7 +10,7 @@ import type { ZCBattlePopupCommand } from '../assets/script/app/zcds/application
 import type { IZCDamageStatsSeats, IZCDamageStatsUnit } from '../assets/script/app/zcds/application/ZCBattleRuntimeContract';
 import { type ITestBattlePopup, type ITestDamageStatsPopup, runtimeFixture, flush, deferred } from './helpers/battle-runtime';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
-import { ZC_BATTLE_DEBUG_EVENTS, ZC_BATTLE_EVENTS } from '../assets/script/app/zcds/application/ZCBattleEvents';
+import { ZC_BATTLE_EVENTS } from '../assets/script/app/zcds/application/ZCBattleEvents';
 import { ZCGameUiEvent } from '../assets/script/app/zcds/application/ZCGameHudEvents';
 import type { IZCChapterBattleOutcome } from '../assets/script/app/battle/BattleResultService';
 import { GAME_AUDIO } from '../assets/script/app/ResConst';
@@ -185,11 +185,11 @@ test('固定与自选出生点在开战时打印一份最终配置，后续帧�
 
 test('GM 加金币经事件修改当前模型并即时渲染，选点阶段拒绝，退出后解除', () => {
     const target = {}, messages: string[] = [];
-    EventMgr.instance.on(ZC_BATTLE_DEBUG_EVENTS.ADD_GOLD_RESULT, ({ message }) => messages.push(message), target);
+    EventMgr.instance.on(ZCGameUiEvent.DebugAddGoldResult, ({ message }) => messages.push(message), target);
     try {
         const selecting = runtimeFixture({}, true);
         try {
-            EventMgr.instance.emit(ZC_BATTLE_DEBUG_EVENTS.ADD_GOLD, 123);
+            EventMgr.instance.emit(ZCGameUiEvent.DebugAddGold, 123);
             assert.match(messages.at(-1), /出生点/);
             assert.equal(selecting.runtime.currentModel, null);
         } finally { selecting.dispose(); }
@@ -198,17 +198,17 @@ test('GM 加金币经事件修改当前模型并即时渲染，选点阶段拒�
         const before = model.snapshot.playerGold;
         try {
             h.calls.length = 0;
-            EventMgr.instance.emit(ZC_BATTLE_DEBUG_EVENTS.ADD_GOLD, 123);
+            EventMgr.instance.emit(ZCGameUiEvent.DebugAddGold, 123);
             assert.equal(model.snapshot.playerGold, before + 123);
             assert.ok(h.calls.includes('all'));
             assert.match(messages.at(-1), /增加 123/);
             h.calls.length = 0;
-            EventMgr.instance.emit(ZC_BATTLE_DEBUG_EVENTS.ADD_GOLD, -1);
+            EventMgr.instance.emit(ZCGameUiEvent.DebugAddGold, -1);
             assert.equal(model.snapshot.playerGold, before + 123);
             assert.equal(h.calls.length, 0);
         } finally { h.dispose(); }
         const count = messages.length;
-        EventMgr.instance.emit(ZC_BATTLE_DEBUG_EVENTS.ADD_GOLD, 123);
+        EventMgr.instance.emit(ZCGameUiEvent.DebugAddGold, 123);
         assert.equal(messages.length, count);
         assert.equal(model.snapshot.playerGold, before + 123);
     } finally { EventMgr.instance.offTarget(target); }

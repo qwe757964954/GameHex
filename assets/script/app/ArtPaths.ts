@@ -360,7 +360,7 @@ export const HEX_GROUND_GLOW_ART_ROOT = `${ART_ROOT}/effects/hex_ground_glow`;
  * 视图只按 10fps 选帧，不许在节点上再叠 scale / opacity 动画。只有对局在用（`ZCHexView`）。
  *
  * 🔴 落地的图**被处理过**：美术原稿中心那块六边形是**实心**的（画的是「地块本体」参考色），
- * 直接盖到地块上会把整块地皮盖成淡紫。`tools/gen_hex_pulse_layer.py` 把本体压到
+ * 直接盖到地块上会把整块地皮盖成淡紫。`tools/art/gen_hex_pulse_layer.py` 把本体压到
  * **35% 不透明度**（`BODY_ALPHA`）—— 比彻底挖空更实一点、又能透出地块的阵营色与图标，
  * 外圈的波原样保留。帧数与 320 画布不变 ⇒ 换图时**要么**用同款处理后的图，
  * **要么**把本路径指回去再改视图。

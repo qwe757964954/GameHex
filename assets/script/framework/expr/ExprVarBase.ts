@@ -18,7 +18,7 @@ export abstract class ExprVarBase extends ScriptObject {
     private isWatch = false
     private result: any
 
-    protected toolSet: ToolSet
+    protected toolSet: ToolSet | null = null
 
     //#region 
     Enter(expr: Expr) {
@@ -40,7 +40,9 @@ export abstract class ExprVarBase extends ScriptObject {
                 this.isWatch = false
                 this.result = null
                 this.OnExit()
-                ToolSet.destroyToolSet(this.toolSet)
+                if (this.toolSet) {
+                    ToolSet.destroyToolSet(this.toolSet)
+                }
                 this.toolSet = null
             }
         }
@@ -51,7 +53,7 @@ export abstract class ExprVarBase extends ScriptObject {
 
     //#endregion
 
-    private varName: TExprVarName
+    private varName: TExprVarName = ""
     private p1: any
     private p2: any
     private p3: any

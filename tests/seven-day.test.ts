@@ -71,6 +71,19 @@ import type {
 } from '../assets/script/app/sevenDay/SevenDayTable';
 import { SEVEN_DAY_TEXTS } from '../assets/script/app/sevenDay/SevenDayTexts';
 import { SevenDayBoxSlot, SevenDayDay } from '../assets/script/app/sevenDay/SevenDayTypes';
+import { SevenDaySessionCoordinator, type ISevenDayViewState } from '../assets/script/app/sevenDay/SevenDaySessionCoordinator';
+import {
+    buildSevenDayBoxView,
+    buildSevenDayDayTabView,
+    buildSevenDayRowView,
+    resolveSelectedDay,
+} from '../assets/script/app/sevenDay/SevenDayViewState';
+import type {
+    ISevenDayRepository,
+    ISevenDaySnapshot,
+    ISevenDayWriteResult,
+} from '../assets/script/app/sevenDay/SevenDayRepository';
+import { NetRequestStatus } from '../assets/script/core/types/NetResult';
 import { SEVEN_DAY_ART_ROOT } from '../assets/script/app/ArtPaths';
 import {
     QUALITY_FRAME_NAMES,
@@ -274,6 +287,12 @@ test('formatRemain 四档粒度（对齐老端 timeSec2HMSStr14）', () => {
     assert.equal(formatRemain(59 * sec), '00分59秒');
     assert.equal(formatRemain(0), '已结束');
     assert.equal(formatRemain(-1), '已结束');
+    const table = readFileSync('assets/script/app/sevenDay/SevenDayTable.ts', 'utf8');
+    assert.match(table, /SEVEN_DAY_TEXTS\.remainDay/, '倒计时文案没走文案表');
+    assert.match(table, /SEVEN_DAY_TEXTS\.remainHour/);
+    assert.match(table, /SEVEN_DAY_TEXTS\.remainMinute/);
+    assert.match(table, /SEVEN_DAY_TEXTS\.remainEnded/);
+    assert.equal(/['"]已结束['"]/.test(table), false, 'SevenDayTable 又硬编码中文文案');
 });
 
 // ============================================================
@@ -866,6 +885,7 @@ test('四条请求的协议名与老端一一对应（名字改了服务端就�
     assert.match(request, /class RequestSevenDayTakeTaskReward extends RequestMsg/);
     assert.match(request, /class RequestSevenDayShopBuy extends RequestMsg/);
     assert.match(request, /class RequestSevenDayTakePointReward extends RequestMsg/);
+    assert.equal(request.match(/this\.allowRetry = false;/g)?.length, 3, '三条非幂等写请求必须关闭自动重试');
 });
 
 test('Repository：状态内存持有（不走 CacheMgr）+ 四表并发读 + 读写超时兜底', () => {
@@ -883,12 +903,26 @@ test('Repository：状态内存持有（不走 CacheMgr）+ 四表并发读 + �
     // 跨 feature 的 item 表名走 core 常量，避免与 itemdetail / gift 各写一份字面量。
     assert.match(repository, /ITEM_TABLE/, '没读到 item 表');
     // `GameNet.send` 没有按请求的超时 → 统一走公共发包壳，否则面板停在占位外观
-    assert.match(repository, /sendGameRequest\(/);
+    assert.match(repository, /GameNet\.sendRequest\(/);
     assert.match(repository, /READ_TIMEOUT_MS/);
     assert.match(repository, /WRITE_TIMEOUT_MS/);
     // uint64 一律走字符串（经 number 会超 2^53 静默丢精度）
     assert.match(repository, /toIdString\(/);
     assert.match(repository, /toCount\(/);
+    assert.match(repository, /reset\(\): void \{\s*this\.state = EMPTY_SEVEN_DAY_STATE;\s*this\.version \+= 1;\s*\}/, '缺少会话态重置');
+    assert.equal(/peekState/.test(repository), false, '无调用方的 peekState 应删除');
+    assert.match(repository, /if \(!rsp \|\| !rsp\.cmdSevenDayInfo\) return;/, '写响应缺 cmdSevenDayInfo 不能算成功应用');
+    assert.equal(/rsp\?\.cmdSevenDayInfo/.test(repository), false, '刷新响应又用静默 ?. 掩盖缺字段');
+    assert.equal(/\bany\b/.test(repository), false, 'Repository 不能用 any 逃避响应类型');
+    assert.equal(/FW\.ShowReward|from '\.\.\/\.\.\/framework\/FW'/.test(repository), false, 'Repository 不再直接弹奖励');
+    assert.match(repository, /return \{ status: NetRequestStatus\.Ok, goods, aligned: true \};/, '写成功要返回 goods');
+    assert.match(repository, /const aligned = await this\.refreshFromServer\(caller\);/, '写失败/超时要刷新对齐一次');
+    assert.match(repository, /readonly version: number;/, '快照要带会话状态版本号');
+    assert.match(repository, /version: this\.version/, 'load 要带出当前状态版本');
+    assert.match(repository, /this\.version \+= 1;/, '应用服务端状态要递增版本');
+    assert.match(repository, /deriveEndTimeMs\(createTimeMs, taskMaxDay > 0 \? taskMaxDay : SEVEN_DAY_FALLBACK_MAX_DAY\)/, '活动结束时间应优先用配置天数');
+    const bootstrap = readFileSync('assets/script/app/bootstrap/ProcedureBootstrap.ts', 'utf8');
+    assert.match(bootstrap, /sevenDayRepository\.reset\(\)/, '会话退出必须清空七日内存态');
 });
 
 test('入口接线：MainEntranceRoute 的白名单 + MainEntranceList 的类映射都要有 sevenDay', () => {
@@ -913,16 +947,21 @@ test('弹窗类契约：prefabPath 指向新 prefab，且路径真的存在', ()
 });
 
 test('界面文案全部来自 SEVEN_DAY_TEXTS（别把中文散到 prefab 的 Label 上）', () => {
-    // 唯一持有文案表的是页面；三个子组件通过 `render(...)` 的参数收文案，自己不造字符串。
+    // 唯一持有文案表的是展示投影与协调器；子组件通过 `render(...)` 的参数收文案，自己不造字符串。
     const page = readFileSync('assets/script/app/sevenDay/SevenDayPage.ts', 'utf8');
-    assert.match(page, /import \{ SEVEN_DAY_TEXTS \} from '\.\/SevenDayTexts'/);
+    const viewState = readFileSync('assets/script/app/sevenDay/SevenDayViewState.ts', 'utf8');
+    const coordinator = readFileSync('assets/script/app/sevenDay/SevenDaySessionCoordinator.ts', 'utf8');
+    const table = readFileSync('assets/script/app/sevenDay/SevenDayTable.ts', 'utf8');
+    assert.match(viewState, /import \{ SEVEN_DAY_TEXTS \} from '\.\/SevenDayTexts'/);
+    assert.match(coordinator, /import \{ SEVEN_DAY_TEXTS \} from '\.\/SevenDayTexts'/);
+    assert.match(viewState, /const texts = SEVEN_DAY_TEXTS;/);
 
-    // 页面确实把文案表用起来了（不是 import 了摆着）。两种写法都算数：
-    // 直接 `SEVEN_DAY_TEXTS.xxx`，或页内别名 `const texts = SEVEN_DAY_TEXTS;` 后的 `texts.xxx`
-    // （`buildRowView` 用的就是别名 —— 只认一种写法会把「用对了」判成红的）。
-    assert.match(page, /const texts = SEVEN_DAY_TEXTS;/);
     const consumed = (key: string): boolean =>
-        page.includes(`SEVEN_DAY_TEXTS.${key}`) || page.includes(`texts.${key}`);
+        page.includes(`SEVEN_DAY_TEXTS.${key}`)
+        || viewState.includes(`SEVEN_DAY_TEXTS.${key}`)
+        || viewState.includes(`texts.${key}`)
+        || coordinator.includes(`SEVEN_DAY_TEXTS.${key}`)
+        || table.includes(`SEVEN_DAY_TEXTS.${key}`);
     /**
      * 刻意还没接上的键（必须写清原因，别默默堆着 —— 没人管的键就是下一处漏文案的入口）。
      */
@@ -980,64 +1019,134 @@ test('行内按钮真的接了点击（别只画按钮不发请求）', () => {
     const row = readFileSync('assets/script/app/sevenDay/SevenDayRewardRow.ts', 'utf8');
     assert.match(row, /import \{[^}]*\bButton\b[^}]*\} from 'cc'/, 'Button 没从 cc 里 import（会运行时炸）');
     assert.match(row, /this\.actionButton\.on\(Button\.EventType\.CLICK/, '行的按钮没绑 CLICK');
-    assert.match(row, /onAction: \(\(\) => void\) \| null/, 'onAction 回调字段没了');
-    assert.match(row, /this\.onAction\?\.\(\)/, '绑了监听但没把回调透出去');
+    assert.match(row, /onAction: \(\(index: number\) => void\) \| null/, 'onAction 回调字段没了');
+    assert.match(row, /this\.onAction\?\.\(this\.actionIndex\)/, '绑了监听但没把回调透出去');
+    assert.match(row, /private slotsCache: SevenDayRewardSlot\[\] \| null = null;/, '奖励格每次 render 都在重建缓存');
+    assert.doesNotMatch(row, /getComponentsInChildren\(SevenDayRewardSlot\)\s*\.slice\(\)/, '奖励格查询仍在每次 render 复制数组');
 
     const page = readFileSync('assets/script/app/sevenDay/SevenDayPage.ts', 'utf8');
-    assert.match(page, /view\.onAction = \(\) => \{/, '页面没给行按钮设回调');
-    // 回调必须**按 index 现取**，不能捕获渲染那一刻的 row（虚拟列表会复用节点到别的下标）
-    assert.match(page, /const current = this\.rows\[index\];/, 'onAction 没按 index 现取当前行');
-    assert.match(page, /private async onRowAction\(row: SevenDayListRowEvent\)/, '没有 onRowAction');
+    const coordinator = readFileSync('assets/script/app/sevenDay/SevenDaySessionCoordinator.ts', 'utf8');
+    assert.match(page, /private readonly onRowActionIndex = \(index: number\): void => \{\s*this\.coordinator\.activateRow\(index\);/, '页面没把行点击转给协调器');
+    assert.equal(/view\.onAction = \(\) => \{/.test(page), false, 'renderRow 又每次创建闭包了');
+    assert.match(page, /view\.setActionIndex\(index\);/, '页面没同步行下标');
+    assert.match(page, /view\.onAction = this\.onRowActionIndex;/, '页面没给行按钮设复用回调');
+    assert.match(coordinator, /activateRow\(index: number\): void \{/, '没有行点击入口');
+    assert.match(coordinator, /const row = this\.rows\[index\];/, '行点击没按 index 现取当前行');
     // 参数口径：领任务奖励传的是**天**（不是任务 id）
-    assert.match(page, /claimTaskReward\(row\.task\.days/, '领任务奖励传的应是天（老端口径）');
-    assert.match(page, /buyShop\(row\.shop\.id/, '买商品传的应是 sevenDayShop.id');
-    assert.match(page, /requestMainJump\(this, \{ goto: row\.task\.goto \}\)/);
+    assert.match(coordinator, /claimTaskReward\(row\.task\.days/, '领任务奖励传的应是天（老端口径）');
+    assert.match(coordinator, /buyShop\(row\.shop\.id/, '买商品传的应是 sevenDayShop.id');
+    assert.match(coordinator, /this\.ports\.requestJump\(row\.task\.goto\)/);
     // 宝箱与行按钮共用同一段写请求壳（别各写一份漏掉 busy 复位 / alive 判定）
-    assert.match(page, /private async runWrite\(write: \(\) => Promise<SevenDayRequestResult>\)/, '没有公共写请求壳');
-    assert.equal(page.match(/await this\.runWrite\(/g)?.length, 3, '三条写路径（领任务/买商品/领宝箱）应共用 runWrite');
+    assert.match(coordinator, /private async runWrite\(write: \(\) => Promise<ISevenDayWriteResult>\)/, '没有公共写请求壳');
+    assert.equal(coordinator.match(/this\.runWrite\(/g)?.length, 3, '三条写路径（领任务/买商品/领宝箱）应共用 runWrite');
 });
 
-test('列表行渲染不许闭包捕获 present() 的入参（否则 reload 后界面永远停在第一份快照）', () => {
+test('写请求壳：busy 保持到 reload 结束；reload / 写失败都有提示兜底', () => {
+    const coordinator = readFileSync('assets/script/app/sevenDay/SevenDaySessionCoordinator.ts', 'utf8');
+    const runStart = coordinator.indexOf('private async runWrite(');
+    const runEnd = coordinator.indexOf('private setHint(');
+    const runWrite = coordinator.slice(runStart, runEnd);
+    assert.ok(runStart > 0 && runEnd > runStart, '没找到 runWrite');
+    assert.match(runWrite, /try\s*\{/);
+    assert.match(runWrite, /finally\s*\{[\s\S]*this\.busy = false;/, 'busy 必须在 finally 复位');
+    assert.ok(runWrite.indexOf('await this.reload()') < runWrite.indexOf('finally'), 'reload 完成前 busy 不能提前复位');
+    assert.match(runWrite, /catch \(error\)[\s\S]*SEVEN_DAY_TEXTS\.failed/, '写请求异常要提示失败');
+
+    const reloadStart = coordinator.indexOf('private async reload(');
+    const reloadEnd = coordinator.indexOf('private async safePresent(');
+    const reload = coordinator.slice(reloadStart, reloadEnd);
+    assert.ok(reloadStart > 0 && reloadEnd > reloadStart, '没找到 reload');
+    assert.match(reload, /try\s*\{[\s\S]*await this\.ports\.repo\.load\(\)/, 'reload 没包 try');
+    assert.match(reload, /catch \(error\)[\s\S]*SEVEN_DAY_TEXTS\.failed/, 'reload 失败要提示');
+
+    const openStart = coordinator.indexOf('async open()');
+    const openEnd = coordinator.indexOf('tick()');
+    const onOpen = coordinator.slice(openStart, openEnd);
+    assert.ok(openStart > 0 && openEnd > openStart, '没找到 open');
+    assert.match(onOpen, /const refreshed = await this\.ports\.repo\.refreshFromServer\(this\.ports\.caller\);/);
+    assert.match(onOpen, /if \(!refreshed\) this\.setHint\(SEVEN_DAY_TEXTS\.offline, true\);/, '刷新失败没落 offline 提示');
+});
+
+test('品质框渲染全量赋值：缺品质帧时还原 prefab 默认框，不残留上一行', () => {
+    for (const file of ['SevenDayRewardSlot.ts', 'SevenDayPointBox.ts']) {
+        const source = readFileSync(`assets/script/app/sevenDay/${file}`, 'utf8');
+        assert.match(source, /defaultFrameCaptured/, `${file} 没缓存默认品质框`);
+        assert.match(source, /spriteFrame = qualityFrame \?\? this\.defaultFrame;/, `${file} 品质框不是全量赋值`);
+        assert.equal(
+            /if \(qualityFrame\)\s*this\.(?:frame|qualityFrame)\.spriteFrame = qualityFrame;/.test(source),
+            false,
+            `${file} 又退回条件赋值`,
+        );
+    }
+});
+
+test('页面层规范：页面只做绑定渲染，计时/展示契约/空态收敛在 Coordinator 与 ViewState', () => {
+    const page = readFileSync('assets/script/app/sevenDay/SevenDayPage.ts', 'utf8');
+    const coordinator = readFileSync('assets/script/app/sevenDay/SevenDaySessionCoordinator.ts', 'utf8');
+    const viewState = readFileSync('assets/script/app/sevenDay/SevenDayViewState.ts', 'utf8');
+    const row = readFileSync('assets/script/app/sevenDay/SevenDayRewardRow.ts', 'utf8');
+    assert.equal(/Date\.now\(\)/.test(page), false, '页面可视计时又用了 Date.now()');
+    assert.match(page, /frameTimeMs: \(\) => game\.totalTime/);
+    const pageRenderStart = page.indexOf('private renderView(');
+    const pageRenderEnd = page.indexOf('private renderRow(');
+    const renderView = page.slice(pageRenderStart, pageRenderEnd);
+    assert.ok(pageRenderStart > 0 && pageRenderEnd > pageRenderStart, '没找到 renderView');
+    assert.match(renderView, /this\.tabBar\.active = view\.showTabBar;/);
+    assert.match(renderView, /this\.rowList\.refreshList\(view\.rowCount\);/);
+    assert.match(page, /this\.pointLabel\.string = view\.pointText;/);
+    assert.equal(/private (?:presentEmpty|presentBoxes|loadIconFrames|runWrite|reload)\(/.test(page), false, 'Page 不应再持有展示编排');
+    assert.match(coordinator, /private frameNowMs\(\): number/);
+    assert.match(coordinator, /this\.snapshotFrameTimeMs = this\.ports\.frameTimeMs\(\);/);
+    assert.equal(/Date\.now\(\)/.test(coordinator), false, '协调器可视计时也不能用 Date.now()');
+    assert.match(viewState, /\/ DAY_MS/);
+    assert.match(viewState, /export function formatSevenDayTime/);
+    assert.match(viewState, /export function deriveSevenDayCurDay/);
+    assert.match(row, /import type \{ ISevenDayRewardRowView \} from '\.\/SevenDayViewState'/);
+    assert.match(viewState, /export interface ISevenDayRewardRowView \{/);
+    assert.match(coordinator, /private tabs: ISevenDayTabGroup\[\] = \[\];/);
+    assert.match(viewState, /const TASK_PROGRESS_TEMPLATES = \{/);
+    assert.match(viewState, /function formatFightLevel\(level: number\): string/);
+    const emptyStart = coordinator.indexOf('private presentEmpty(): void {');
+    const emptyEnd = coordinator.indexOf('private async ensureQualityFrames()', emptyStart);
+    const presentEmpty = coordinator.slice(emptyStart, emptyEnd);
+    assert.match(presentEmpty, /this\.rows = \[\];/);
+    assert.match(presentEmpty, /this\.rowContext = null;/);
+    assert.match(presentEmpty, /this\.mode = 'empty';/);
+    assert.equal(/!this\.node \|\|/.test(page), false, 'alive 又写了多余的 node 判空');
+    assert.match(page, /this\.coordinator\.dispose\(\);/);
+});
+
+test('列表行渲染从当前 Coordinator 上下文现取，不闭包捕获旧快照', () => {
     // 真实踩过的坑：`renderItemFn` 只挂一次，闭包里捕获了第一次 `presentRows(snapshot, …)` 的
     // `snapshot` / 预加载图 ⇒ 后续每次 reload 都用**第一份**快照渲染。
-    // 症状极其隐蔽：数据层已经变了（`this.rows` 都换了新数组、`setTotalCount` 也确实重铺了），
-    // 但行上的文案 / 进度 / 红点一动不动 —— 表现为「领奖成功后按钮还是『领取』」。
-    // 单测挡不住（要跑引擎才知道），所以这里把「现取」这个形状钉死。
     const page = readFileSync('assets/script/app/sevenDay/SevenDayPage.ts', 'utf8');
-    assert.match(page, /private rowContext: \{/, '没有存「本趟渲染上下文」的字段');
-    assert.match(page, /this\.rowContext = \{ snapshot, qualityFrames, iconFrames \};/);
+    const coordinator = readFileSync('assets/script/app/sevenDay/SevenDaySessionCoordinator.ts', 'utf8');
     assert.match(page, /this\.rowList\.renderItemFn = \(node, index\) => this\.renderRow\(node, index\);/,
         'renderItemFn 应委托给方法（在里面现取上下文），不要内联闭包');
     assert.match(page, /private renderRow\(node: Node, index: number\): void \{/);
-    assert.match(page, /const context = this\.rowContext;/, 'renderRow 没现取上下文');
-    assert.match(page, /view\.render\(this\.buildRowView\(context\.snapshot, row, context\.qualityFrames, context\.iconFrames\)\)/,
-        '行渲染应使用现取的上下文，而不是闭包里的 snapshot');
-    // 反向：不许再出现「用闭包里的 snapshot 铺行」的写法
-    assert.equal(/view\.render\(this\.buildRowView\(snapshot,/.test(page), false,
-        'renderItemFn 仍在闭包捕获 presentRows 的 snapshot 参数');
+    assert.match(page, /const rowView = this\.coordinator\.rowViewAt\(index\);/, 'renderRow 没向协调器现取当前行');
+    assert.equal(/this\.rowContext/.test(page), false, 'Page 不再持有渲染上下文');
+    assert.match(page, /view\.render\(rowView\);/);
+    assert.match(coordinator, /this\.rowContext = \{ snapshot, qualityFrames, iconFrames \};/);
+    assert.match(
+        coordinator,
+        /return buildSevenDayRowView\(\s*this\.rowContext\.snapshot,\s*row,\s*this\.rowContext\.qualityFrames,\s*this\.rowContext\.iconFrames,?\s*\)/,
+    );
 });
 
 test('图标预加载按「这一趟算出来的行」，不是 this.rows（否则首次打开图标全部不加载）', () => {
-    // 踩过的坑：`loadIconFrames(snapshot)` 在 `presentRows` **之前** await，
-    // 而它内部读的是 `this.rows` —— 那一刻 `this.rows` 还是**上一帧**的行（首次打开更是空数组）
-    // ⇒ 一个图标都不预加载，界面静默只画品质框。不抛错、不告警，只有端到端探针能逮住。
-    const page = readFileSync('assets/script/app/sevenDay/SevenDayPage.ts', 'utf8');
-
-    // ① 行要在预加载之前算好，并作为参数传进去
-    //    ⚠️ 锚点用 `const rows = SevenDayPage.SHOW_PAGE_TAB_BAR`：行的来源是**分支**的
-    //    （默认 `listRowsOfDay`，打开页签栏才是 `listRowsOfTab`），别再写死某一路的函数名。
-    const rowsIndex = page.indexOf('const rows = SevenDayPage.SHOW_PAGE_TAB_BAR');
-    const loadIndex = page.indexOf('this.loadIconFrames(snapshot, rows)');
+    // 踩过的坑：图标预加载在 rows 算出来之前读旧 this.rows ⇒ 一个图标都不预加载。
+    const coordinator = readFileSync('assets/script/app/sevenDay/SevenDaySessionCoordinator.ts', 'utf8');
+    const rowsIndex = coordinator.indexOf('const rows = listSevenDayRows(');
+    const loadIndex = coordinator.indexOf('this.ensureIconFrames(snapshot, rows)');
     assert.ok(rowsIndex > 0, '`present()` 里没先把行算出来');
-    assert.ok(loadIndex > rowsIndex, '`rows` 必须在 `loadIconFrames` 之前算好并传进去');
-
-    // ② 预加载函数不许再自己读 `this.rows`
+    assert.ok(loadIndex > rowsIndex, '`rows` 必须在 ensureIconFrames 之前算好并传进去');
     assert.match(
-        page,
-        /private async loadIconFrames\(\s*snapshot: ISevenDaySnapshot,\s*rows: readonly SevenDayListRow\[\],?\s*\)/,
-        'loadIconFrames 应该按入参 rows 预加载',
+        coordinator,
+        /private async ensureIconFrames\(\s*snapshot: ISevenDaySnapshot,\s*rows: readonly SevenDayListRowEvent\[\],?\s*\)/,
+        'ensureIconFrames 应该按入参 rows 预加载',
     );
-    assert.equal(/for \(const row of this\.rows\)/.test(page), false, 'loadIconFrames 又去读 this.rows 了');
+    assert.equal(/collectSevenDayIconRefs\(snapshot, this\.rows\)/.test(coordinator), false, '图标收集又去读 this.rows 了');
 });
 
 // ============================================================
@@ -1048,6 +1157,9 @@ test('带占位符的模板必须真的含 {0}/{1}（少了就会把占位符原
     assert.ok(SEVEN_DAY_TEXTS.taskProgress.includes('{0}') && SEVEN_DAY_TEXTS.taskProgress.includes('{1}'));
     assert.ok(SEVEN_DAY_TEXTS.taskFight.includes('{0}'));
     assert.ok(SEVEN_DAY_TEXTS.discount.includes('{0}'));
+    assert.ok(SEVEN_DAY_TEXTS.remainDay.includes('{0}') && SEVEN_DAY_TEXTS.remainDay.includes('{1}'));
+    assert.ok(SEVEN_DAY_TEXTS.remainHour.includes('{0}') && SEVEN_DAY_TEXTS.remainHour.includes('{1}'));
+    assert.ok(SEVEN_DAY_TEXTS.remainMinute.includes('{0}') && SEVEN_DAY_TEXTS.remainMinute.includes('{1}'));
 });
 
 test('任务/商品按钮文案与状态枚举一一对应（四态 / 三态都有人管）', () => {
@@ -1401,27 +1513,33 @@ test('宝箱「达标积分」数字要画在装饰件之上（FGUI displayList 
 });
 
 test('图标预加载必须**两路**都收：列表行 + 底部宝箱（只收行 ⇒ 宝箱物品图静默不加载）', () => {
-    // `loadIconFrames` 的入口参数是「这一趟算出来的行」，但奖励来源有**两处**：
+    // `collectSevenDayIconRefs` 的入口参数是「这一趟算出来的行」，但奖励来源有**两处**：
     // 列表行（task/shop）与底部积分宝箱（`snapshot.boxes`）。只收行的话，宝箱里那件物品的图
     // 永远进不了缓存 —— 症状是「宝箱只剩品质框、物品位置空着」，不报错也不告警。
-    const page = readFileSync('assets/script/app/sevenDay/SevenDayPage.ts', 'utf8');
+    const viewState = readFileSync('assets/script/app/sevenDay/SevenDayViewState.ts', 'utf8');
+    const coordinator = readFileSync('assets/script/app/sevenDay/SevenDaySessionCoordinator.ts', 'utf8');
     assert.match(
-        page,
+        viewState,
         /for \(const box of snapshot\.boxes\) collect\(box\.reward\[0\]\);/,
-        'loadIconFrames 没收集宝箱奖励',
+        'collectSevenDayIconRefs 没收集宝箱奖励',
     );
-    assert.match(page, /this\.presentBoxes\(snapshot, iconFrames\)/, 'presentBoxes 没拿到 iconFrames');
     assert.match(
-        page,
-        /this\.iconFrameOf\(row\.reward\[0\], snapshot, iconFrames\)/,
-        '宝箱 render 没拿到图标帧（预加载了也白搭）',
+        viewState,
+        /qualityFrame: qualityFrameOf\(row\.reward\[0\], snapshot, qualityFrames\)/,
+        '宝箱品质框没传 qualityFrames（会恒为 null）',
     );
-    // 反向：宝箱渲染不许退回到「不传图标」的那个签名
     assert.equal(
-        /boxes\[index\]\.render\(\s*row\.point,[\s\S]{0,120}?qualityFrame,\s*\)/.test(page),
+        /qualityFrameOf\([^)\n]*,\s*null\)/.test(viewState),
         false,
-        '宝箱 render 又变回 4 参了（图标位被丢掉）',
+        '宝箱品质框又传回 null 了（prefab 静态帧会盖掉所有档位）',
     );
+    assert.match(
+        viewState,
+        /iconFrame: iconFrameOf\(row\.reward\[0\], snapshot, iconFrames\)/,
+        '宝箱展示数据没拿到图标帧（预加载了也白搭）',
+    );
+    assert.match(coordinator, /this\.ensureIconFrames\(snapshot, rows\)/);
+    assert.match(coordinator, /this\.rowContext = \{ snapshot, qualityFrames, iconFrames \};/);
 });
 
 test('宝箱 `redDot` 必须判空（prefab 里刻意没有这个节点，无条件写会 TypeError 把整页带崩）', () => {
@@ -1432,7 +1550,7 @@ test('宝箱 `redDot` 必须判空（prefab 里刻意没有这个节点，无条
         .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line));
 
     assert.ok(
-        code.some((line) => /if \(this\.redDot\) this\.redDot\.active = state === 'claimable';/.test(line)),
+        code.some((line) => /if \(this\.redDot\) this\.redDot\.active = state === SevenDayBoxState\.Claimable;/.test(line)),
         '宝箱红点没有判空',
     );
     const unconditional = code.filter((line) => /^\s*this\.redDot\.active\s*=/.test(line));
@@ -1691,20 +1809,338 @@ test('界面默认走单列表：`SHOW_PAGE_TAB_BAR = false` + 行来自 `listRo
     //   ① 开关是 false；② 默认分支走 `listRowsOfDay`；③ `tabBar` 在**代码**里关
     //      （只靠 prefab 关的话，别人把 `_active` 改回 true 就「页签露出来 + 列表压住它」）。
     const page = readFileSync('assets/script/app/sevenDay/SevenDayPage.ts', 'utf8');
+    const viewState = readFileSync('assets/script/app/sevenDay/SevenDayViewState.ts', 'utf8');
     assert.ok(
         page.includes('private static readonly SHOW_PAGE_TAB_BAR = false;'),
         '页签栏开关被打开或删掉了（老端口径 = 不显示）',
     );
     assert.ok(
-        page.includes(': listRowsOfDay(snapshot.tasks, this.selectedDay, snapshot.state);'),
+        page.includes('showPageTabBar: SevenDayPage.SHOW_PAGE_TAB_BAR,'),
+        '页面没把页签栏开关交给协调器',
+    );
+    assert.ok(
+        viewState.includes(': listRowsOfDay(snapshot.tasks, selectedDay, snapshot.state);'),
         '默认分支没走 `listRowsOfDay`（会不会只剩一个 typeName 的行？）',
     );
     assert.ok(
-        page.includes('this.tabBar.active = SevenDayPage.SHOW_PAGE_TAB_BAR;'),
-        '页签栏没有在代码里关掉',
+        page.includes('this.tabBar.active = view.showTabBar;'),
+        '页签栏没有按 viewState 关掉',
     );
     assert.ok(
-        page.includes('listRowsOfTab(snapshot.tasks, snapshot.shops, this.selectedDay, this.selectedTab, snapshot.state)'),
+        viewState.includes('listRowsOfTab(snapshot.tasks, snapshot.shops, selectedDay, selectedTab, snapshot.state)'),
         '`listRowsOfTab` 那条分支被删了（将来要恢复页签就没路可走）',
     );
+});
+
+// ============================================================
+// F. 纯 TS 展示投影与协调器行为（可控 Promise / 帧时钟）
+// ============================================================
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => {
+        resolve = r;
+    });
+    return { promise, resolve };
+}
+
+async function flushMicrotasks(): Promise<void> {
+    await Promise.resolve();
+    await Promise.resolve();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+function snapOf(overrides: Partial<ISevenDaySnapshot> = {}): ISevenDaySnapshot {
+    return {
+        tasks: [],
+        shops: [],
+        boxes: [],
+        items: new Map(),
+        state: stateOf(),
+        curDay: 1,
+        taskMaxDay: 7,
+        endTimeMs: 0,
+        now: todayStart(),
+        version: 1,
+        ...overrides,
+    };
+}
+
+class FakeSevenDayRepo implements ISevenDayRepository {
+    snapshot: ISevenDaySnapshot = snapOf();
+    refreshResults: boolean[] = [];
+    refreshCalls = 0;
+    loadCalls = 0;
+    loadHook: (() => Promise<ISevenDaySnapshot>) | null = null;
+    writeResult: ISevenDayWriteResult = { status: NetRequestStatus.Ok, goods: [], aligned: true };
+    writeHook: (() => Promise<ISevenDayWriteResult>) | null = null;
+    claimCalls: number[] = [];
+    buyCalls: number[] = [];
+    boxCalls: number[] = [];
+
+    async load(): Promise<ISevenDaySnapshot> {
+        this.loadCalls++;
+        if (this.loadHook) {
+            const hook = this.loadHook;
+            this.loadHook = null;
+            return hook();
+        }
+        return this.snapshot;
+    }
+
+    async refreshFromServer(): Promise<boolean> {
+        this.refreshCalls++;
+        if (this.refreshResults.length > 0) return this.refreshResults.shift() === true;
+        return true;
+    }
+
+    private async write(calls: number[], id: number): Promise<ISevenDayWriteResult> {
+        calls.push(id);
+        if (this.writeHook) {
+            const hook = this.writeHook;
+            this.writeHook = null;
+            return hook();
+        }
+        return this.writeResult;
+    }
+
+    async claimTaskReward(day: number): Promise<ISevenDayWriteResult> {
+        return this.write(this.claimCalls, day);
+    }
+
+    async buyShop(id: number): Promise<ISevenDayWriteResult> {
+        return this.write(this.buyCalls, id);
+    }
+
+    async claimBox(resId: number): Promise<ISevenDayWriteResult> {
+        return this.write(this.boxCalls, resId);
+    }
+
+    reset(): void {}
+}
+
+function createCoordinatorFixture(repo: FakeSevenDayRepo, showPageTabBar = false) {
+    let frameMs = 0;
+    let alive = true;
+    const views: ISevenDayViewState[] = [];
+    const rewards: unknown[][] = [];
+    const jumps: number[] = [];
+    const coordinator = new SevenDaySessionCoordinator({
+        repo,
+        caller: {},
+        isAlive: () => alive,
+        frameTimeMs: () => frameMs,
+        loadQualityFrames: async () => new Map(),
+        loadIconFrame: async () => null,
+        showReward: (goods) => {
+            rewards.push(goods as unknown[]);
+        },
+        requestJump: (goto) => {
+            jumps.push(goto);
+        },
+        showPageTabBar,
+    });
+    coordinator.setViewListener((view) => views.push(view));
+    return {
+        coordinator,
+        views,
+        rewards,
+        jumps,
+        advanceFrame(ms: number): void {
+            frameMs += ms;
+        },
+        setAlive(value: boolean): void {
+            alive = value;
+        },
+    };
+}
+
+test('ViewState：行/宝箱/页签展示投影与选天钳制（纯函数，不依赖引擎）', () => {
+    const reward = [{ resId: 10001, number: 1 }];
+    const snapshot = snapOf({
+        tasks: [task({ resId: 1, days: 1, type: 2, typeName: '今日福利', name: '任务一', reward })],
+        boxes: [box(1, 10), { resId: 2, point: 25, reward }],
+        items: parseItemRows([{ resId: 10001, name: '道具', icon: '', quality: 5 }]),
+        state: stateOf({ tasks: [[1, 1, SEVEN_DAY_STATE_FINISH]], point: 10 }),
+        curDay: 1,
+        taskMaxDay: 1,
+    });
+    const frame = { fake: true } as never;
+    const qualityFrames = new Map([['common_img_pzk_04', frame]]);
+    const rows = listRowsOfDay(snapshot.tasks, 1, snapshot.state);
+    const row = buildSevenDayRowView(snapshot, rows[0]!, qualityFrames, new Map());
+    assert.equal(row.action.text, SEVEN_DAY_TEXTS.taskClaim);
+    assert.equal(row.action.redDot, true);
+    assert.equal(row.qualityFrame, frame);
+
+    const boxView = buildSevenDayBoxView(snapshot, 1, qualityFrames, new Map());
+    assert.equal(boxView.hidden, false);
+    assert.equal(boxView.need, 25);
+    assert.equal(boxView.state, 'locked');
+    assert.equal(boxView.qualityFrame, frame);
+    assert.equal(buildSevenDayBoxView(snapshot, 9, qualityFrames, new Map()).hidden, true);
+
+    const dayTab = buildSevenDayDayTabView(snapshot, 1, 1);
+    assert.equal(dayTab.hidden, false);
+    assert.equal(dayTab.selected, true);
+    assert.equal(dayTab.label, '第1天');
+    assert.equal(resolveSelectedDay(snapshot, 0), 1);
+    assert.equal(resolveSelectedDay(snapshot, 99), 1);
+});
+
+test('Coordinator：open 先刷新后重载；离线刷新失败落 offline 提示', async () => {
+    const repo = new FakeSevenDayRepo();
+    repo.snapshot = snapOf({ tasks: [task({ resId: 1, days: 1, type: 2 })], curDay: 1, taskMaxDay: 1 });
+    repo.refreshResults = [false];
+    const fixture = createCoordinatorFixture(repo);
+    await fixture.coordinator.open();
+    assert.equal(repo.refreshCalls, 1);
+    assert.equal(repo.loadCalls, 1);
+    const view = fixture.views[fixture.views.length - 1]!;
+    assert.equal(view.mode, 'content');
+    assert.equal(view.hintText, SEVEN_DAY_TEXTS.offline);
+    assert.equal(view.hintError, true);
+    assert.equal(view.rowCount, 1);
+});
+
+test('Coordinator：写请求在途/重载在途重复点击只发一次请求，成功才弹奖励', async () => {
+    const taskRow = task({ resId: 1, days: 1, type: 2, reward: [] });
+    const snapshot = snapOf({
+        tasks: [taskRow],
+        curDay: 1,
+        taskMaxDay: 1,
+        state: stateOf({ tasks: [[1, 1, SEVEN_DAY_STATE_FINISH]] }),
+    });
+    const repo = new FakeSevenDayRepo();
+    repo.snapshot = snapshot;
+    const fixture = createCoordinatorFixture(repo);
+    await fixture.coordinator.open();
+
+    const claim = deferred<ISevenDayWriteResult>();
+    repo.writeHook = () => claim.promise;
+    fixture.coordinator.activateRow(0);
+    fixture.coordinator.activateRow(0);
+    assert.deepEqual(repo.claimCalls, [1], '在途重复点击不能重复发请求');
+
+    const reload = deferred<ISevenDaySnapshot>();
+    repo.loadHook = () => reload.promise;
+    const goods = [{ resId: 7 }] as unknown as ISevenDayWriteResult['goods'];
+    claim.resolve({ status: NetRequestStatus.Ok, goods, aligned: true });
+    await flushMicrotasks();
+    assert.equal(repo.loadCalls, 2, '写成功后应重载一次');
+    fixture.coordinator.activateRow(0);
+    assert.deepEqual(repo.claimCalls, [1], 'reload 完成前 busy 不能提前复位');
+
+    reload.resolve(snapshot);
+    await flushMicrotasks();
+    assert.deepEqual(fixture.rewards, [goods], '写成功要展示奖励');
+    assert.equal(fixture.coordinator.viewState.hintText, '');
+});
+
+test('Coordinator：写失败/超时对齐重载新状态并保留失败提示', async () => {
+    const taskRow = task({ resId: 1, days: 1, type: 2, reward: [] });
+    const before = snapOf({
+        tasks: [taskRow],
+        curDay: 1,
+        taskMaxDay: 1,
+        state: stateOf({ tasks: [[1, 1, SEVEN_DAY_STATE_FINISH]], point: 0 }),
+    });
+    const after = snapOf({
+        tasks: [taskRow],
+        curDay: 1,
+        taskMaxDay: 1,
+        state: stateOf({ tasks: [[1, 1, SEVEN_DAY_STATE_REWARDED]], point: 30 }),
+    });
+    const repo = new FakeSevenDayRepo();
+    repo.snapshot = before;
+    const fixture = createCoordinatorFixture(repo);
+    await fixture.coordinator.open();
+
+    repo.snapshot = after;
+    repo.writeResult = { status: NetRequestStatus.Failed, goods: [], aligned: true };
+    fixture.coordinator.activateRow(0);
+    await flushMicrotasks();
+    assert.equal(repo.loadCalls, 2, '写失败对齐后应重载一次');
+    const view = fixture.views[fixture.views.length - 1]!;
+    assert.equal(view.pointText, '30');
+    assert.equal(view.hintText, SEVEN_DAY_TEXTS.failed);
+    assert.equal(view.hintError, true);
+    assert.deepEqual(fixture.rewards, []);
+});
+
+test('Coordinator：写成功但 reload 失败要落失败提示，且 busy 复位允许重试', async () => {
+    const taskRow = task({ resId: 1, days: 1, type: 2, reward: [] });
+    const snapshot = snapOf({
+        tasks: [taskRow],
+        curDay: 1,
+        taskMaxDay: 1,
+        state: stateOf({ tasks: [[1, 1, SEVEN_DAY_STATE_FINISH]] }),
+    });
+    const repo = new FakeSevenDayRepo();
+    repo.snapshot = snapshot;
+    const fixture = createCoordinatorFixture(repo);
+    await fixture.coordinator.open();
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+        repo.loadHook = async () => {
+            throw new Error('reload boom');
+        };
+        fixture.coordinator.activateRow(0);
+        await flushMicrotasks();
+        assert.equal(fixture.coordinator.viewState.hintText, SEVEN_DAY_TEXTS.failed);
+        assert.equal(fixture.coordinator.viewState.hintError, true);
+        fixture.coordinator.activateRow(0);
+        await flushMicrotasks();
+        assert.deepEqual(repo.claimCalls, [1, 1], 'reload 失败后 busy 必须复位才能重试');
+    } finally {
+        console.error = originalError;
+    }
+});
+
+test('Coordinator：帧时钟驱动倒计时更新与跨天重载', async () => {
+    const snapshot = snapOf({
+        tasks: [task({ resId: 1, days: 1, type: 2, reward: [] })],
+        curDay: 1,
+        taskMaxDay: 2,
+        endTimeMs: todayStart() + 65000,
+        now: todayStart(),
+    });
+    const repo = new FakeSevenDayRepo();
+    repo.snapshot = snapshot;
+    const fixture = createCoordinatorFixture(repo);
+    await fixture.coordinator.open();
+    assert.equal(fixture.views[fixture.views.length - 1]!.timeText, '01分05秒');
+
+    fixture.advanceFrame(1000);
+    fixture.coordinator.tick();
+    assert.equal(fixture.views[fixture.views.length - 1]!.timeText, '01分04秒');
+
+    const loadsBefore = repo.loadCalls;
+    fixture.advanceFrame(86400000);
+    fixture.coordinator.tick();
+    await flushMicrotasks();
+    assert.equal(repo.loadCalls, loadsBefore + 1, '跨天要重载一次');
+});
+
+test('Coordinator：未解锁的天只提示不改选中；已解锁的天切换后重建当天行', async () => {
+    const day1 = task({ resId: 1, days: 1, type: 2, name: 'day-1' });
+    const day2 = task({ resId: 2, days: 2, type: 2, name: 'day-2' });
+    const lockedRepo = new FakeSevenDayRepo();
+    lockedRepo.snapshot = snapOf({ tasks: [day1, day2], curDay: 1, taskMaxDay: 2 });
+    const locked = createCoordinatorFixture(lockedRepo);
+    await locked.coordinator.open();
+    locked.coordinator.selectDay(2);
+    assert.equal(locked.coordinator.viewState.dayTabs[0]!.selected, true);
+    assert.equal(locked.coordinator.viewState.hintText, SEVEN_DAY_TEXTS.dayLocked);
+
+    const repo = new FakeSevenDayRepo();
+    repo.snapshot = snapOf({ tasks: [day1, day2], curDay: 2, taskMaxDay: 2 });
+    const fixture = createCoordinatorFixture(repo);
+    await fixture.coordinator.open();
+    assert.equal(fixture.coordinator.rowViewAt(0)!.title, 'day-2');
+    fixture.coordinator.selectDay(1);
+    await flushMicrotasks();
+    assert.equal(fixture.coordinator.rowViewAt(0)!.title, 'day-1');
+    assert.equal(fixture.coordinator.viewState.dayTabs[0]!.selected, true);
 });

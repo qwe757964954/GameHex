@@ -1,3 +1,4 @@
+import { devLog } from './log/DevLog';
 import { view, Rect } from 'cc';
 import { EDITOR, HTML5 } from 'cc/env';
 import { FW } from "./FW";
@@ -377,7 +378,7 @@ export class Func {
         } else if (v && v.toString) {
             return v.toString()
         }
-        console.log(v)
+        devLog(v)
         return "toString fail"
     }
 

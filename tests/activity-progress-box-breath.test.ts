@@ -61,7 +61,7 @@ function createBox() {
     };
     const chestIcon = {
         sizeMode: 1,
-        spriteFrame: null,
+        spriteFrame: { face: 'default' } as unknown,
         color: null,
         node: { getComponent: () => ({ width: 0, height: 0, setContentSize(w: number, h: number) { this.width = w; this.height = h; } }) },
     };
@@ -160,4 +160,13 @@ test('非法 dt 不推进呼吸时钟', () => {
     approximate(button.scale.x, 1, '仍停在起点');
     step(box, 0.25);
     approximate(button.scale.x, 1.05, '随后正常推进');
+});
+
+test('切态缺图恢复预制体默认宝箱帧，不残留上一态', () => {
+    const { box, chestIcon, art } = createBox();
+    const defaultFace = chestIcon.spriteFrame;
+    box.render(100, PhaseStub.Claimable, art, '可领取');
+    assert.equal(chestIcon.spriteFrame, art.claimable);
+    box.render(100, PhaseStub.Taken, { taken: null, claimable: null, locked: null }, '');
+    assert.equal(chestIcon.spriteFrame, defaultFace);
 });

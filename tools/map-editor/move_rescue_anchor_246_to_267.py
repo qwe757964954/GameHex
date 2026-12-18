@@ -22,7 +22,7 @@
 | `doc/塔防数据配置/json/sever/territorymap/chapter_01.json` | 同上同步发布 |
 
 配套表（`PVP-建筑.xlsx` B7 / 两份 `monsterBoxRescue.json`）由
-`tools/config/move_rescue_box_cell_246_to_267.py` 同步迁移。
+`tools/config/patches/move_rescue_box_cell_246_to_267.py` 同步迁移。
 
 ## 用法
 

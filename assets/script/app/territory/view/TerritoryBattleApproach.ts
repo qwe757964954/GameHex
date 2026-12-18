@@ -1,6 +1,5 @@
 import { easing } from 'cc';
 
-/** 首次解锁关卡自动进战斗时的镜头推进与前奏判定（纯函数采样）。 */
 export const TERRITORY_BATTLE_APPROACH_SECONDS = 1.2;
 export const TERRITORY_BATTLE_APPROACH_IN_SECONDS = 0.6;
 export const TERRITORY_BATTLE_APPROACH_HOLD_UNTIL = 1.0;
@@ -20,7 +19,6 @@ function phase(elapsed: number, start: number, seconds: number): number | null {
     return p <= 0 ? 0 : p >= 1 ? 1 : p;
 }
 
-/** 计算 elapsed 秒时的推镜倍率、对焦比例与完成状态。 */
 export function territoryBattleApproachFx(elapsed: number): ITerritoryBattleApproachFx {
     const t = Number.isFinite(elapsed) && elapsed > 0 ? elapsed : 0;
     const zoom = TERRITORY_BATTLE_APPROACH_ZOOM;
@@ -37,7 +35,6 @@ export function territoryBattleApproachFx(elapsed: number): ITerritoryBattleAppr
     return { scale, focus, done: t >= TERRITORY_BATTLE_APPROACH_SECONDS };
 }
 
-/** 前奏地块生成等待上限 / 起播宽限 / 推镜收尾留白 / 推镜段总时长（秒）。 */
 export const TERRITORY_BATTLE_PRELUDE_SPAWN_MAX_SECONDS = 1.2;
 export const TERRITORY_BATTLE_PRELUDE_SPAWN_GRACE_SECONDS = 0.12;
 export const TERRITORY_BATTLE_PRELUDE_APPROACH_TAIL_SECONDS = 0.05;

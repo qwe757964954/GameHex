@@ -14,7 +14,7 @@ import * as audioSettings from '../assets/script/framework/audio/AudioSettingTab
 import { GAME_AUDIO } from '../assets/script/app/ResConst';
 import { PostLoginController } from '../assets/script/app/loading/PostLoginController';
 import { PostLoginEvent, PostLoginOutput } from '../assets/script/app/loading/PostLoginEvents';
-import { resolvePostLoginIdentity } from '../assets/script/app/loading/PostLoginContract';
+import { resolvePostLoginIdentity, normalizedProgress } from '../assets/script/app/loading/PostLoginContract';
 import type { PostLoginIdentity } from '../assets/script/app/loading/PostLoginContract';
 import { createControllerContext } from './helpers/controller-context';
 import { assetPath } from './helpers/asset-paths';
@@ -25,7 +25,7 @@ function loadPostLogin(options: { startRatio?: number; saved?: string; load?: ()
     const navigations: Array<{ route: string; params: unknown }> = [];
     const owners: string[][] = [];
     const heroSessions: Array<{ session: object; owner: PostLoginIdentity | null }> = [];
-    let releases = 0, oldReleases = 0, audio = 0, reads = 0;
+    let releases = 0, oldReleases = 0, audio = 0, reads = 0, resourceReleases = 0;
     const ui = {
         show() {}, release() { releases++; },
         setStatus(message: string) { statuses.push(message); },
@@ -44,6 +44,8 @@ function loadPostLogin(options: { startRatio?: number; saved?: string; load?: ()
             if (name.endsWith('/PostLoginController')) return options.controllerError
                 ? { PostLoginController: class { constructor() { throw options.controllerError; } } } : { PostLoginController };
             if (name.endsWith('/CardRepository')) return { cardRepository: { bindHeroSession: (session, owner) => heroSessions.push({ session, owner }) } };
+            if (name.endsWith('/ChatRepository')) return { chatRepository: { reset() {} } };
+            if (name.endsWith('/LimitTimeActRepository')) return { limitTimeActRepository: { reset() {} } };
             if (name.endsWith('/PvpHeroService')) return { PvpHeroService: class {} };
             if (name.endsWith('/GameNet')) return { GameNet: { instance: {} } };
             if (name.endsWith('/PostLoginContract')) return { resolvePostLoginIdentity };
@@ -56,7 +58,9 @@ function loadPostLogin(options: { startRatio?: number; saved?: string; load?: ()
             if (name.endsWith('/MainTabHost') || name.endsWith('/MainTabsComposition')) return {};
             if (name.endsWith('/GuideGateway')) return { resetGuideSessionSync() {} };
             if (name.endsWith('/GameViewClickService')) return { resetGameViewClickSession() {} };
+            if (name.endsWith('/FriendRepository')) return { friendRepository: { resetSession() {} } };
             if (name.endsWith('/NewTreasureSession')) return { newTreasureRepository: { resetSession() {} } };
+            if (name.endsWith('/MailRepository')) return { mailRepository: { resetSession() {} } };
             if (name.endsWith('/TerritoryChapterInfoRepository')) return { TerritoryChapterInfoRepository: { instance: {
                 bindOwner: (...values: string[]) => owners.push(values), refresh: async () => {},
             } } };
@@ -72,7 +76,7 @@ function loadPostLogin(options: { startRatio?: number; saved?: string; load?: ()
                 protected assets = services.assets;
                 protected configs = services.configs;
                 protected sessionAssets = services.sessionAssets;
-                protected releaseResourceScope() {}
+                protected releaseResourceScope() { resourceReleases += 1; }
                 protected onDestroy() {}
                 log() {}
             } };
@@ -92,7 +96,7 @@ function loadPostLogin(options: { startRatio?: number; saved?: string; load?: ()
         heroSessions,
         enterMain: () => new (load('assets/script/app/procedure/ProcedureMain.ts').ProcedureMain)().onEnter(),
         preload: (context = { resources: preload, cancelled: false }) => procedure.onPreload(undefined, context),
-        get releases() { return releases; }, get oldReleases() { return oldReleases; }, get audio() { return audio; }, get reads() { return reads; } };
+        get releases() { return releases; }, get oldReleases() { return oldReleases; }, get audio() { return audio; }, get reads() { return reads; }, get resourceReleases() { return resourceReleases; } };
 }
 
 test('PostLogin 导航 Main 只传入口数据，加载事件继续推进同一条进度', async () => {
@@ -115,6 +119,7 @@ test('PostLogin 订阅 Main 失败事件显示错误，离开后不再接收加�
     const h = loadPostLogin();
     await h.preload();
     h.procedure.onEnter();
+    await new Promise<void>((resolve) => setImmediate(resolve));
     h.bus.emit('main-loading:failed', 'asset failure');
     assert.equal(h.statuses.at(-1), '加载失败，请重新进入游戏');
     h.procedure.onLeave();
@@ -135,6 +140,18 @@ test('销毁 PostLogin 会解除事件订阅并取消未完成的会话准备', 
     await new Promise<void>((resolve) => setImmediate(resolve));
     assert.deepEqual([h.ratios.length, h.statuses.length], counts);
     assert.deepEqual(h.navigations, []);
+});
+
+test('PostLogin onLeave 抛错仍清空组合并释放资源作用域', async () => {
+    const h = loadPostLogin();
+    const context = { resources: new ResourceScope('post-login-leave-error'), cancelled: false };
+    await h.procedure.onPreload(undefined, context);
+    const composition = h.procedure.composition;
+    composition.leave = () => { throw new Error('leave failed'); };
+    assert.throws(() => h.procedure.onLeave(), /leave failed/);
+    assert.equal(h.procedure.composition, null);
+    assert.equal(h.resourceReleases, 1);
+    context.resources.dispose();
 });
 
 test('LaunchProgress 是首包 prefab：启动图 + 进度条，全 UI_2D 且组件引用齐全', () => {
@@ -178,6 +195,17 @@ test('LaunchProgress 是首包 prefab：启动图 + 进度条，全 UI_2D 且组
         const target = prefab[page[field].__id__];
         assert.ok(target.node && target.node.__id__ !== undefined, `${field} 必须指向挂在节点上的真实组件`);
     }
+    const rootIndex = prefab.indexOf(byName.get('LaunchProgress'));
+    const buttonIndex = prefab.findIndex((item) => item.__type__ === 'cc.Button');
+    assert.ok(buttonIndex >= 0, 'LaunchProgress 根节点必须挂 cc.Button 承载全屏重试点击');
+    const button = prefab[buttonIndex];
+    assert.equal(button.node?.__id__, rootIndex);
+    assert.equal(button._interactable, true);
+    assert.equal(button._transition, 0, 'Button 使用 NONE 过渡，避免遮挡层出现缩放/变色');
+    assert.equal(button._target, null, 'Button target 置空，由运行时绑定具名 CLICK 回调');
+    assert.deepEqual(button.clickEvents, [], 'prefab 不保存序列化点击事件');
+    assert.equal(prefab[button.__prefab?.__id__]?.__type__, 'cc.CompPrefabInfo');
+    assert.ok(byName.get('LaunchProgress')._components.some((ref: { __id__: number }) => ref.__id__ === buttonIndex));
 });
 
 test('LaunchProgressUI 是 prefab 封装：ensure 复用 / createFromPrefab 实例化，不再动态画几何', () => {
@@ -192,6 +220,10 @@ test('LaunchProgressUI 是 prefab 封装：ensure 复用 / createFromPrefab 实�
     // 生命周期：登录页期间 hide、进入 Main 后 release 销毁。
     assert.match(source, /hide\(\): void/);
     assert.match(source, /release\(\): void/);
+    assert.match(source, /bindRetry\(handler: \(\) => void, target: object\): void/);
+    assert.match(source, /unbindRetry\(handler: \(\) => void, target: object\): void/);
+    assert.match(source, /Button\.EventType\.CLICK/);
+    assert.match(source, /Button\.Transition\.NONE/);
     // 跨流程存活：节点比加载它的流程作用域活得久（onLeave 只 hide），prefab 必须自己持引用，
     // 否则 `releaseResourceScope()` 会把它连同底图/进度条切图一起 decRef 到 0 ⇒ 节点 active 但挂着死帧。
     assert.match(source, /prefab\.addRef\(\)/, '实例化时没接管 prefab 引用');
@@ -393,4 +425,267 @@ test('启动图与登录底图共用 login_bg，不保留重复的启动图副�
     assert.equal(existsSync('settings/splash_login.jpg'), false);
     assert.equal(existsSync('settings/登录启动图.jpg'), false);
     assert.equal(existsSync('settings/login_bg.jpg'), false);
+});
+
+function loadLaunchProgressRuntime() {
+    const visible = { width: 720, height: 1280 };
+    const viewListeners = new Map<string, Array<{ callback: () => void; target: unknown }>>();
+    const view = {
+        getVisibleSize: () => visible,
+        on(event: string, callback: () => void, target?: unknown): void {
+            const list = viewListeners.get(event) ?? [];
+            list.push({ callback, target });
+            viewListeners.set(event, list);
+        },
+        off(event: string, callback: () => void, target?: unknown): void {
+            const list = viewListeners.get(event) ?? [];
+            viewListeners.set(event, list.filter(entry => entry.callback !== callback || entry.target !== target));
+        },
+        emit(event: string): void {
+            for (const entry of [...(viewListeners.get(event) ?? [])]) entry.callback.call(entry.target);
+        },
+        listenerCount(event: string): number {
+            return (viewListeners.get(event) ?? []).length;
+        },
+    };
+    const drawCallbacks: Array<() => void> = [];
+    class Director { static EVENT_AFTER_DRAW = 'director:after-draw'; }
+    const director = {
+        once(event: string, callback: () => void): void {
+            if (event === Director.EVENT_AFTER_DRAW) drawCallbacks.push(callback);
+        },
+    };
+    const flushDraw = (): void => {
+        for (const callback of drawCallbacks.splice(0)) callback();
+    };
+    class NodeStub {
+        static EventType = { SIZE_CHANGED: 'size-changed' };
+        name = '';
+        active = true;
+        isValid = true;
+        parent: NodeStub | null = null;
+        children: NodeStub[] = [];
+        position = { x: 0, y: 0, z: 0 };
+        scale = { x: 1, y: 1, z: 1 };
+        components: Array<{ node?: NodeStub; onDestroy?: () => void }> = [];
+        private listeners = new Map<string, Array<{ callback: () => void; target: unknown }>>();
+        setParent(parent: NodeStub): void {
+            this.parent = parent;
+            parent.children.push(this);
+        }
+        setPosition(x: number, y: number, z: number): void {
+            this.position = { x, y, z };
+        }
+        setScale(x: number, y: number, z: number): void {
+            this.scale = { x, y, z };
+        }
+        getChildByName(name: string): NodeStub | null {
+            return this.children.find(child => child.name === name) ?? null;
+        }
+        getComponent<T>(Type: new (...args: any[]) => T): T | null {
+            return (this.components.find(component => component instanceof Type) as T | undefined) ?? null;
+        }
+        addComponent<T>(Type: new (...args: any[]) => T): T {
+            const component = new Type();
+            (component as { node?: NodeStub }).node = this;
+            this.components.push(component);
+            return component;
+        }
+        on(event: string, callback: () => void, target?: unknown): void {
+            const list = this.listeners.get(event) ?? [];
+            list.push({ callback, target });
+            this.listeners.set(event, list);
+        }
+        off(event: string, callback: () => void, target?: unknown): void {
+            const list = this.listeners.get(event) ?? [];
+            this.listeners.set(event, list.filter(entry => entry.callback !== callback || entry.target !== target));
+        }
+        emit(event: string): void {
+            for (const entry of [...(this.listeners.get(event) ?? [])]) entry.callback.call(entry.target);
+        }
+        destroy(): void {
+            if (!this.isValid) return;
+            this.isValid = false;
+            for (const component of this.components) component.onDestroy?.();
+        }
+    }
+    class ComponentStub { node!: NodeStub; }
+    class SpriteStub {
+        static Type = { FILLED: 3 };
+        static FillType = { HORIZONTAL: 0 };
+        fillRange = 0;
+        node = new NodeStub();
+        spriteFrame: { originalSize: { width: number; height: number } } | null = {
+            originalSize: { width: 720, height: 1610 },
+        };
+    }
+    class LabelStub {
+        string = '';
+        node = new NodeStub();
+    }
+    class ButtonStub {
+        static EventType = { CLICK: 'click' };
+        static Transition = { NONE: 0 };
+        transition = 1;
+        target: unknown = 'self';
+        node!: NodeStub;
+    }
+    class PrefabStub {
+        isValid = true;
+        refs = 0;
+        addRef(): void { this.refs += 1; }
+        decRef(): void { this.refs -= 1; }
+    }
+    let loadedPage: any = null;
+    const cc = {
+        _decorator: { ccclass: () => (value: unknown) => value, property: () => () => undefined },
+        Component: ComponentStub,
+        Label: LabelStub,
+        Node: NodeStub,
+        Sprite: SpriteStub,
+        Button: ButtonStub,
+        view,
+        Director,
+        director,
+        Prefab: PrefabStub,
+        instantiate: (_prefab: PrefabStub): NodeStub => {
+            const node = new NodeStub();
+            node.name = 'LaunchProgress';
+            const page = new loadedPage();
+            page.node = node;
+            page.splashBg = new SpriteStub();
+            page.progressTrack = new SpriteStub();
+            page.progressFill = new SpriteStub();
+            page.progressLabel = new LabelStub();
+            page.statusLabel = new LabelStub();
+            node.components.push(page);
+            return node;
+        },
+    };
+    const load = (file: string): any => {
+        const exports: Record<string, any> = {};
+        const context = {
+            exports,
+            console: { warn() {}, error() {} },
+            require(name: string) {
+                if (name === 'cc') return cc;
+                if (name === './PostLoginContract') return { normalizedProgress };
+                if (name === './LaunchProgressPage') return { LaunchProgressPage: loadedPage };
+                throw new Error(`unexpected dependency: ${name}`);
+            },
+        };
+        const code = ts.transpileModule(readFileSync(file, 'utf8'), {
+            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+        }).outputText;
+        runInNewContext(code, context);
+        return exports;
+    };
+    loadedPage = load('assets/script/app/loading/LaunchProgressPage.ts').LaunchProgressPage;
+    return {
+        LaunchProgressPage: loadedPage,
+        LaunchProgressUI: load('assets/script/app/loading/LaunchProgressUI.ts').LaunchProgressUI,
+        PrefabStub,
+        NodeStub,
+        ButtonStub,
+        visible,
+        view,
+        flushDraw,
+    };
+}
+
+test('LaunchProgressPage 保存当前进度、NaN 归零并在尺寸变化时重算布局', () => {
+    const runtime = loadLaunchProgressRuntime();
+    const page = new runtime.LaunchProgressPage();
+    const node = new runtime.NodeStub();
+    const trackNode = new runtime.NodeStub();
+    const labelNode = new runtime.NodeStub();
+    const statusNode = new runtime.NodeStub();
+    page.node = node;
+    page.splashBg = { node: new runtime.NodeStub(), spriteFrame: { originalSize: { width: 720, height: 1610 } } };
+    page.progressTrack = { node: trackNode };
+    page.progressFill = { fillRange: 0 };
+    page.progressLabel = { string: '', node: labelNode };
+    page.statusLabel = { string: '', node: statusNode };
+    page.onLoad();
+    assert.equal(runtime.view.listenerCount('canvas-resize'), 1);
+    page.setProgress(0.6);
+    assert.equal(page.currentRatio, 0.6);
+    assert.equal(page.progressFill.fillRange, 0.6);
+    assert.equal(page.progressLabel.string, '60%');
+    page.setProgress(Number.NaN);
+    assert.equal(page.currentRatio, 0);
+    assert.equal(page.progressFill.fillRange, 0);
+    assert.equal(page.progressLabel.string, '0%');
+    page.setProgress(null);
+    assert.equal(page.currentRatio, 0);
+    assert.equal(page.progressLabel.string, '');
+    page.setProgress(1.5);
+    assert.equal(page.currentRatio, 1);
+    runtime.visible.height = 1610;
+    node.emit('size-changed');
+    assert.equal(trackNode.position.y, -569);
+    assert.equal(labelNode.position.y, -569);
+    assert.equal(statusNode.position.y, -463.5);
+    let cleaned = 0;
+    page.setPrefabCleanup(() => { cleaned += 1; });
+    page.onDestroy();
+    assert.equal(cleaned, 1);
+    assert.equal(runtime.view.listenerCount('canvas-resize'), 0);
+});
+
+test('LaunchProgressUI 复用页面进度字段、release 与外部销毁都归还 prefab 引用', () => {
+    const runtime = loadLaunchProgressRuntime();
+    const host = new runtime.NodeStub();
+    const prefab = new runtime.PrefabStub();
+    const ui = runtime.LaunchProgressUI.createFromPrefab(prefab, host);
+    assert.ok(ui);
+    assert.equal(prefab.refs, 1);
+    ui.setProgress(0.5);
+    assert.equal(ui.currentRatio, 0.5);
+    const ensured = runtime.LaunchProgressUI.ensure(host);
+    assert.ok(ensured);
+    assert.equal(ensured.currentRatio, 0.5);
+    ensured.setProgress(null);
+    assert.equal(ensured.currentRatio, 0);
+    ensured.setProgress(0.4);
+    ui.release();
+    runtime.flushDraw();
+    assert.equal(prefab.refs, 0);
+
+    const invalidNodePrefab = new runtime.PrefabStub();
+    const invalidNodeUI = runtime.LaunchProgressUI.createFromPrefab(invalidNodePrefab, host);
+    assert.equal(invalidNodePrefab.refs, 1);
+    invalidNodeUI.node.isValid = false;
+    invalidNodeUI.release();
+    runtime.flushDraw();
+    assert.equal(invalidNodePrefab.refs, 0);
+
+    const destroyedPrefab = new runtime.PrefabStub();
+    const destroyedUI = runtime.LaunchProgressUI.createFromPrefab(destroyedPrefab, host);
+    assert.equal(destroyedPrefab.refs, 1);
+    destroyedUI.node.destroy();
+    runtime.flushDraw();
+    assert.equal(destroyedPrefab.refs, 0);
+});
+
+test('LaunchProgressUI bindRetry 补齐根节点 cc.Button 并绑定/解绑 CLICK', () => {
+    const runtime = loadLaunchProgressRuntime();
+    const host = new runtime.NodeStub();
+    const ui = runtime.LaunchProgressUI.createFromPrefab(new runtime.PrefabStub(), host);
+    let clicks = 0;
+    const target = { onRetry: () => { clicks += 1; } };
+
+    ui.bindRetry(target.onRetry, target);
+    const button = ui.node.getComponent(runtime.ButtonStub);
+    assert.ok(button, '根节点缺少 Button 时运行时补齐 cc.Button');
+    assert.equal(button.transition, 0);
+    assert.equal(button.target, null);
+    assert.equal(ui.node.getComponent(runtime.ButtonStub), button, '重复绑定复用同一个 Button 组件');
+    ui.bindRetry(target.onRetry, target);
+    ui.node.emit('click');
+    assert.equal(clicks, 1, '重复 bindRetry 只派发一次');
+    ui.unbindRetry(target.onRetry, target);
+    ui.node.emit('click');
+    assert.equal(clicks, 1, 'unbindRetry 后不再派发点击');
+    ui.release();
 });

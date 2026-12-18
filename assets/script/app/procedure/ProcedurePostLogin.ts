@@ -1,7 +1,6 @@
 import { ProcedureBase, type ProcedurePreloadContext } from '../../framework/procedure/ProcedureBase';
 import { PostLoginComposition } from '../bootstrap/login/PostLoginComposition';
 
-/** 流程只转发生命周期，登录后加载会话由外部组合层持有。 */
 export class ProcedurePostLogin extends ProcedureBase {
     public static __cname = 'ProcedurePostLogin';
     private composition: PostLoginComposition | null = null;
@@ -18,9 +17,13 @@ export class ProcedurePostLogin extends ProcedureBase {
     }
     onPreloadCancelled(): void { this.disposeComposition(); }
     onLeave(): void {
-        this.composition?.leave();
-        this.composition = null;
-        this.releaseResourceScope();
+        try {
+            const composition = this.composition;
+            if (composition) composition.leave();
+        } finally {
+            this.composition = null;
+            this.releaseResourceScope();
+        }
     }
     protected onDestroy(): void { this.disposeComposition(); super.onDestroy(); }
     private disposeComposition(): void { this.composition?.dispose(); this.composition = null; }

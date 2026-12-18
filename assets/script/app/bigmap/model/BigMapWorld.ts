@@ -81,6 +81,7 @@ function claimFootprint(
     const queue: number[] = [anchorHexId];
     while (queue.length > 0 && claimed.length < size) {
         const hexId = queue.shift();
+        if (hexId === undefined) break;
         if (taken.has(hexId) || (canClaim && !canClaim(hexId))) continue;
         taken.add(hexId);
         claimed.push(hexId);

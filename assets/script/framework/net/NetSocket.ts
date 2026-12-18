@@ -1,6 +1,7 @@
 import { Container } from "../container/Container";
 import { EventProxy } from "../event/EventProxy";
 import { FW } from "../FW";
+import { NetFailureReason } from '../../core/types/NetResult';
 import { TaskQueue } from "../task/TaskQueue";
 import { NetSocketBase, NetStateType } from "./NetSocketBase";
 import { NetworkRequest } from "./NetworkRequest";
@@ -43,7 +44,6 @@ export class NetSocket extends NetSocketBase {
         for (let state of this.tmState.values()) {
             state.socket = this
         }
-        NetSocket.msgEventProxy.addListener("reconnectSuccessAndLogin", this, this.sendData)
     }
 
     destroy() {
@@ -55,7 +55,6 @@ export class NetSocket extends NetSocketBase {
             resolve(false);
             t.resolve = null;
         }
-        NetSocket.msgEventProxy.removeListener("reconnectSuccessAndLogin", this, this.sendData)
         this.ClearAllRequest();
         super.destroy();
     }
@@ -177,7 +176,7 @@ export class NetSocket extends NetSocketBase {
     addNetworkRequest(request: NetworkRequest<any, any>, sendNow: boolean = false, recoveryLogin: boolean = false) {
         if (request.cancelled) { request.returnToPool(); return false; }
         if (this.businessPaused && !recoveryLogin) {
-            request.onReject('offline');
+            request.onReject(NetFailureReason.Offline);
             return false;
         }
         if (sendNow) {
@@ -185,7 +184,7 @@ export class NetSocket extends NetSocketBase {
             if (state instanceof ConnectedNetState) {
                 return state.addNetworkRequest(request, true)
             }
-            request.onReject('offline');
+            request.onReject(NetFailureReason.Offline);
             return false;
         } else {
             let tlRequest = this.tlRequest
@@ -218,7 +217,7 @@ export class NetSocket extends NetSocketBase {
                 continue
             }
             if (request.canSend && !request.canSend()) {
-                request.onReject('cancelled');
+                request.onReject(NetFailureReason.Cancelled);
                 continue;
             }
             state = this.getState()
@@ -230,7 +229,7 @@ export class NetSocket extends NetSocketBase {
             if (!isOk) {
                 if (!request.data || request.isInUse === false) continue;
                 if (request?.messageName == NetSocket.heartbeatMsgName) {
-                    request.onReject("send fail")
+                    request.onReject(NetFailureReason.SendFail);
                 } else {
                     t.tlRequest.unshift(request)
                 }
@@ -272,11 +271,17 @@ export class NetSocket extends NetSocketBase {
     private isSending = false;
     hasUnconfirmedRequests = false;
 
-    pauseBusiness(): void {
+    pauseBusiness(dropUnsent: boolean = true): void {
         this.businessPaused = true;
+        if (!dropUnsent) return;
         const dropped = this.tlRequest.filter(request => request.allowRetry === false);
         this.tlRequest = this.tlRequest.filter(request => request.allowRetry !== false);
-        for (const request of dropped) request.onReject('offline');
+        for (const request of dropped) request.onReject(NetFailureReason.Offline);
+    }
+
+    resumeBusiness(): void {
+        this.businessPaused = false;
+        void this.sendData();
     }
 
     ReconnectNetStateToRestoreRequest(request: NetworkRequest<any, any>) {

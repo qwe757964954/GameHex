@@ -209,7 +209,8 @@ function loadMapView() {
             if (id === './TerritoryMonsterPatrolView') return { TerritoryMonsterPatrolView: class {} };
             if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class { sync() {} clear() {} } };
 
-            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { sync() {} clear() {} modelTopOffset(): number | null { return null; } } };
+            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { sync() {} clear() {} modelTopOffset(): number | null { return null; } modelTopAnchor(): { x: number; y: number } | null { return null; } step() {} hasVisuals = false; hasVisual(): boolean { return false; } playPop(): boolean { return false; } setPopSettledHandler(): void {} } };
+            if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };
             if (id === './TerritoryConditionBubbleView') return { TerritoryConditionBubbleView: class { sync() {} clear() {} applyAlternation() {} } };
             if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class { sync() {} step() {} clear() {} } };
             // 喷发粒子（2026-10-16 row17）：夹具只关心地皮 / 格面框，给个空壳即可。
@@ -421,12 +422,12 @@ if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantM
             }
             if (id === './TerritoryViewUtil') return territoryViewUtilSandbox;
             if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
-            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { modelTopOffset(): number | null { return null; } } };
+            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { modelTopOffset(): number | null { return null; } modelTopAnchor(): { x: number; y: number } | null { return null; } } };
             if (id === './TerritoryConditionBubbleView') return { TerritoryConditionBubbleView: class { sync() {} clear() {} applyAlternation() {} } };
             if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class { sync() {} step() {} clear() {} } };
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
             if (id === '../model/TerritoryMowerIdle') return territoryMowerIdleModule;
-            throw new Error(`Unexpected dependency: ${id}`);
+            if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };throw new Error(`Unexpected dependency: ${id}`);
     };
     runInNewContext(code, {
         exports: moduleExports,

@@ -332,7 +332,7 @@ function createPageHarness() {
             dispose(): void { this.ready = false; }
         } };
         if (name === '../../framework/ui/PopupManager') return { PopupManager: { inst: { get: () => null } } };
-        if (name === '../net/CacheMgr') return { CacheMgr: { instance: {
+        if (name === '../cache/CacheMgr') return { CacheMgr: { instance: {
             setEventUpdate: () => undefined, removeEventUpdate: () => undefined,
         } } };
         if (name === '../net/GameNet') return { GameNet: { instance: { removeCaller: () => undefined } } };

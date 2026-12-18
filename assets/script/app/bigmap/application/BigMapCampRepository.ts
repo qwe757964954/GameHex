@@ -1,5 +1,6 @@
 import { ResourceScope } from '../../../core/asset/ResourceScope';
-import { type ScopedRequestOutcome, withTimeout, ScopedRequestStatus } from '../../net/RequestGuard';
+import { type ScopedRequestOutcome, ScopedRequestStatus } from '../../net/ScopedNetSender';
+import { withTimeout } from '../../net/RequestGuard';
 import { isBigMapCampId, normalizeBigMapCampInfos, type IBigMapCampInfo } from '../model/BigMapCampInfo';
 import { normalizeBigMapCampRoleInfos, type IBigMapCampRoleInfo, type IBigMapRoleEvent } from '../model/BigMapCampRoleInfo';
 import {

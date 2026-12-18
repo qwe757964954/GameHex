@@ -11,7 +11,7 @@ export class Task extends ScriptObject {
     static get instance(): Task {
         if (Task._instance == null) {
             Task._instance = new Task();
-            window["fw_task"] = Task._instance
+            (window as unknown as Record<string, unknown>)["fw_task"] = Task._instance;
         }
         return Task._instance
     }
@@ -33,12 +33,11 @@ export class Task extends ScriptObject {
             return Promise.resolve();
         }
         return new Promise<void>((resolve) => {
-            let frameTimer = Timer.getTimer(() => {
+            const frameTimer = Timer.getTimer(() => {
                 resolve();
-                frameTimer.stop();
-                frameTimer = null;
-            }, caller, time, 1)
-            frameTimer.start()
+                frameTimer?.stop();
+            }, caller, time, 1);
+            frameTimer?.start();
         })
     }
 
@@ -51,12 +50,11 @@ export class Task extends ScriptObject {
      */
     delayFrame(nFrame: number, caller?: destroyable): Promise<void> {
         return new Promise<void>((resolve) => {
-            let frameTimer = FrameTimer.getFrameTimer(() => {
+            const frameTimer = FrameTimer.getFrameTimer(() => {
                 resolve();
                 frameTimer.stop();
-                frameTimer = null;
-            }, caller, nFrame)
-            frameTimer.start()
+            }, caller, nFrame);
+            frameTimer.start();
         })
     }
 
@@ -74,19 +72,19 @@ export class Task extends ScriptObject {
         if (ret) {
             return Promise.resolve()
         }
-        let timeNow: number;
-        if (timeout != null && timeout > 0) {
-            timeNow = Date.now()
+        let timeNow: number | null = null;
+        const timeoutMs = timeout ?? 0;
+        if (timeoutMs > 0) {
+            timeNow = Date.now();
         }
         return new Promise<void>((resolve) => {
-            let frameTimer = FrameTimer.getFrameTimer(() => {
+            const frameTimer = FrameTimer.getFrameTimer(() => {
                 if (caller != null) { ret = condition.call(caller); } else { ret = condition(); }
-                if (ret || (timeNow != null && (Date.now() - timeNow) > timeout)) {
+                if (ret || (timeNow != null && (Date.now() - timeNow) > timeoutMs)) {
                     frameTimer.stop();
-                    frameTimer = null;
                     resolve();
                 }
-            }, caller, nFrame, -1)
+            }, caller, nFrame, -1);
             frameTimer.start();
         })
     }

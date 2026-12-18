@@ -6,9 +6,6 @@ import { ACTIVITY_ART_ROOT } from '../ArtPaths';
 import { qualityFrameName } from '../common/QualityFrameArt';
 import {
     ACTIVITY_ART_NAMES,
-    ACTIVITY_ART_ROOTS,
-    ACTIVITY_TITLE_ART,
-    ACTIVITY_TITLE_ART_ROOT,
     boxArtKey,
     buttonArtKey,
 } from './LayerActivityArt';
@@ -32,49 +29,8 @@ import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 「活动 → 每日任务」弹窗（`assets/bundles/main-pages/ui/Activity/Activity.prefab`）。
- *
- * 版面照搬 FGUI 包「活动」的 `组件/组件_活动_首页.xml`（720×1280，与画布 1:1）+
- * `组件/组件_活动_内容.xml`（页签内容层），效果图 = `zarts/.../塔防/H_活动/活动效果图.jpg`：
- *   - 整块木框底板（`act_panel_bg`）+ 顶部标题横幅「每日任务」+ 右上角关闭；
- *   - 横幅下方一张顶部装饰图（`act_top_bg`）；
- *   - 周活跃一横条：左边徽章 + 当前积分 + 「周活跃」，右边一根进度条 + 一列达标宝箱；
- *   - 下面可滚动的任务行列表（行 = 底框 + 标题飘带 + 「名字 (进度/目标)」 + 奖励格 + 右侧按钮）。
- *
- *  **分层**（与 `SevenDayPage` 同一套）：
- *    数据与判定  `LayerActivityTable`（纯函数）+ `LayerActivityRepository`（表 / 缓存 / 请求）
- *    版面公式    `LayerActivityLayout`（FGUI 坐标 → Cocos 坐标）
- *    子视图      `ActivityTaskRow`（一行，内含 `ActivityRewardSlot`）、`ActivityProgressBox`（一宝箱）
- *    本类        只做「取数 → 铺到子视图」和「点击 → 发请求 → 重新取数」
- *
- * 项目约定：**样式与布局全在 prefab 的 Inspector 上**；只有「随数据变化的东西」
- *  （行数、进度条宽度、宝箱位置、按钮三态）才在代码里算。
- *
- * ## ⚠️ 页签栏只做了「每日任务」一个
- *
- *  FGUI `组件_活动_首页` 里**没有页签节点** —— 老端的页签栏是由它那套 `GameLayerUI`
- *  运行时注入的（`LayerActivityUI.InitTabList` + `TabProxy`），而老端 `InitTabProxy()`
- *  实际只 `addTab(TabDayChallengeActTask)`，另外三个是注释掉的。
- *  Demo3.8 没有那套框架，也没有页签底图，所以这里按老端**已落地的形态**做单页签，
- *  不做「4 个页签里 3 个点不动」的假壳子。
- *
- * ## ⚠️ 领奖后的刷新靠缓存事件，不靠请求的 Promise
- *
- *  两条领奖协议的响应体只有奖励、没有活动状态（见 `RequestActivityMsg`），
- *  所以 `claimTask/claimBox` 成功后**不能**只靠 `await` 完就地重取 —— 那时缓存还没更新，
- *  界面看起来像"点了没反应"。这里在 `onOpen` 订阅 `CmdActivity` 的缓存变更
- *  （`LayerActivityRepository.subscribe`），服务端把新状态推进缓存后再重铺一次。
- */
 @ccclass('LayerActivityPage')
 export class LayerActivityPage extends PopupBase {
-    /**
-     * 弹窗预制体在 resources 下的路径（`PopupManager` 用它加载）。
-     *
-     * ⚠️ 目录名**必须**与磁盘一致（`assets/resources/ui/Activity/`，A 大写）：
-     * Android / iOS 的热更新 zip 内路径**大小写敏感**，写成 `ui/activity/...`
-     * 在编辑器里照样能跑（Windows 不敏感），真机上才会 `resources.load` 失败变空弹窗。
-     */
     static prefabPath = 'ui/Activity/Activity';
 
     @property({ type: Node, tooltip: 'CloseBtn：右上角关闭按钮（挂 cc.Button）' })
@@ -107,41 +63,29 @@ export class LayerActivityPage extends PopupBase {
     @property({ type: Color, tooltip: '提示文字异常态颜色；正常态取 prefab Label 颜色' })
     hintErrorColor: Color = new Color(226, 88, 74, 255);
 
-    /** 数据端口；测试可替换。 */
     private repo: IActivityRepository = activityRepository;
-    /** 提示文字正常态颜色：从 prefab Label 上取。 */
+
     private readonly hintIdleColor = new Color();
 
     private closeAction: Button | null = null;
     private snapshot: IActivitySnapshot | null = null;
     private busy = false;
-    /** 取消缓存订阅（`onOpen` 建、`onClose` 拆）。 */
+
     private unsubscribe: (() => void) | null = null;
 
-    /** 每次「取数 → 铺界面」递增，用来丢弃过期的异步结果。 */
     private presentRevision = 0;
     private loadRevision = 0;
-    /** 当前列表数据（`renderItemFn` 按 index 取）。 */
+
     private rows: IActivityTaskRow[] = [];
-    /** 已加载的活动美术（`ACTIVITY_ART_NAMES` 的 key → SpriteFrame），首次用到后缓存。 */
+
+    private readonly rowActionHandlers = new WeakMap<ActivityTaskRow, { index: number; handler: () => void }>();
+
     private art: Map<string, SpriteFrame> | null = null;
-    /** 品质框（4 档固定图），首次用到后缓存。 */
+
     private qualityFrames: Map<string, SpriteFrame> | null = null;
-    /**
-     * 「这一趟」预加载好的道具图标（按 `resId`）。
-     *
-     * ⚠️ `rowContext.iconFrames` 是给**行渲染**用的（`renderItemFn` 要现取）；
-     *    这个字段是给**点击**用的（`openBoxPreview` 要点宝箱时立刻拿图，不能再 `await`）。
-     *    两者是同一份 Map，只是生命周期不同 —— 别只留一个。
-     */
+
     private iconFrames: Map<number, SpriteFrame> | null = null;
 
-    /**
-     * 「这一趟」渲染要用的上下文。
-     *
-     * ⚠️ `renderItemFn` 是长驻回调，必须从这里**现取** snapshot / 预加载图，
-     *    不能闭包捕获 `present()` 的入参（否则后续 reload 都拿第一份快照渲染）。
-     */
     private rowContext: {
         readonly snapshot: IActivitySnapshot;
         readonly qualityFrames: Map<string, SpriteFrame>;
@@ -153,17 +97,14 @@ export class LayerActivityPage extends PopupBase {
         this.titleLabel.string = ACTIVITY_TEXTS.title;
         this.closeAction = this.closeButton.getComponent(Button);
         this.closeAction?.node.on(Button.EventType.CLICK, this.onCloseClick, this);
-        // 宝箱模板只用来 clone，永远不进渲染
         this.boxTemplate.active = false;
-        // 「点空白关闭」的内容区（见 bindBlankContent 的说明），必须早于任何布局改动
         this.bindBlankContent();
     }
 
     protected async onOpen(): Promise<void> {
         this.busy = false;
         this.setHint('');
-        // 领奖后服务端只把新状态推进 `CmdActivity`，不挂在响应体上 ⇒ 必须订阅缓存变更。
-        this.unsubscribe = this.repo.subscribe(this, () => this.onActivityCacheChanged());
+        this.unsubscribe = this.repo.subscribe(this, this.onActivityCacheChanged);
         await this.reload();
     }
 
@@ -172,14 +113,9 @@ export class LayerActivityPage extends PopupBase {
         this.unsubscribe = null;
     }
 
-    /** 供测试注入替身 Repository。 */
     setRepository(repository: IActivityRepository): void {
         this.repo = repository;
     }
-
-    // ============================================================
-    // 取数与渲染
-    // ============================================================
 
     private async reload(): Promise<void> {
         const revision = ++this.loadRevision;
@@ -193,62 +129,59 @@ export class LayerActivityPage extends PopupBase {
         const snapshot = this.snapshot;
         if (!snapshot) return;
         const revision = ++this.presentRevision;
-
         if (snapshot.tasks.length === 0 && snapshot.boxes.length === 0) {
-            this.presentEmpty();
+            this.presentEmpty(snapshot);
             return;
         }
-
-        //  美术必须先 **await 完**再铺界面：行渲染是同步的，在里面现加载会在滚动时
-        //  先闪一帧上一行的图（`VScrollView` 回收残影同款缺陷）。
-        // ⚠️ 行数据要**先**算出来：`loadIconFrames` 得按「当前的行」决定预加载哪些图标，
-        //    而它在 `presentRows` 之前 await。若在那里面读 `this.rows`，拿到的是**上一帧**
-        //    的行（首次打开时还是空数组）—— 症状是所有奖励图标都不加载、静默只画品质框。
         const rows = snapshot.tasks.slice();
-
-        const [art, qualityFrames, iconFrames] = await Promise.all([
+        const [, qualityFrames, iconFrames] = await Promise.all([
             this.loadArtFrames(),
             this.loadQualityFrames(),
             this.loadIconFrames(snapshot, rows),
         ]);
         if (!this.alive || revision !== this.presentRevision) return;
-
-        this.presentRows(snapshot, rows, art, qualityFrames, iconFrames);
+        this.presentRows(snapshot, rows, qualityFrames, iconFrames);
         this.presentStrip(snapshot);
         this.coinLabel.string = String(snapshot.state.coin);
+        this.setHint('');
     }
 
     private presentRows(
         snapshot: IActivitySnapshot,
         rows: IActivityTaskRow[],
-        art: Map<string, SpriteFrame>,
         qualityFrames: Map<string, SpriteFrame>,
         iconFrames: Map<number, SpriteFrame>,
     ): void {
         this.rows = rows;
-        // 点击路径（`openBoxPreview`）要用的那份图标表 —— 与 `rowContext.iconFrames` 同一份
         this.iconFrames = iconFrames;
-        // ⚠️ `renderItemFn` 是**长驻**回调（只挂一次），每次被调用时要用「**这一趟**」的
-        //    snapshot / 预加载图，所以只能存到字段里**现取**，绝不能闭包捕获入参 ——
-        //    闭包捕获会让后续每次 reload 都拿**第一次**的 snapshot 渲染：
-        //    症状是「领奖成功后行文案永远停在『领取』、进度永远不动」。
         this.rowContext = { snapshot, qualityFrames, iconFrames };
-
         const list = this.rowList;
-        // `renderItemFn` 是普通属性赋值，不是事件订阅；每次铺列表写同一组回调，行数据现取。
         list.renderItemFn = (node, index) => this.renderRow(node, index);
         list.refreshList(this.rows);
     }
 
-    /** 虚拟列表的行渲染（被 clone 复用的槽位 → 每次都按当前 `this.rows` / `rowContext` 重铺）。 */
+    private bindRowAction(view: ActivityTaskRow, rowIndex: number): void {
+        let binding = this.rowActionHandlers.get(view);
+        if (!binding) {
+            const entry: { index: number; handler: () => void } = {
+                index: rowIndex,
+                handler: () => {
+                    const index = entry.index;
+                    const current = this.rows[index];
+                    if (current) void this.onRowAction(current);
+                },
+            };
+            binding = entry;
+            this.rowActionHandlers.set(view, entry);
+        } else {
+            binding.index = rowIndex;
+        }
+        view.onAction = binding.handler;
+    }
+
     private renderRow(node: Node, index: number): void {
         const view = node.getComponent(ActivityTaskRow);
-        // 回调按 **index 现取** `this.rows[index]`，不能闭包捕获 `row` ——
-        // 同一个实例会被复用到别的下标。
-        view.onAction = () => {
-            const current = this.rows[index];
-            if (current) void this.onRowAction(current);
-        };
+        this.bindRowAction(view, index);
         const context = this.rowContext;
         const row = this.rows[index];
         if (!context || !row) {
@@ -259,7 +192,6 @@ export class LayerActivityPage extends PopupBase {
         view.render(this.buildRowView(context.snapshot, row, context.qualityFrames, context.iconFrames, view.slotCount));
     }
 
-    /** 把一行数据翻译成 `ActivityTaskRow.render()` 要的视图模型。 */
     private buildRowView(
         snapshot: IActivitySnapshot,
         row: IActivityTaskRow,
@@ -269,28 +201,21 @@ export class LayerActivityPage extends PopupBase {
     ): IActivityTaskRowView {
         const phase = taskPhaseOf(row, snapshot.state);
         const texts = ACTIVITY_TEXTS;
-
         if (row.rewards.length > maxSlots) {
-            // 不静默截断：超出 prefab 槽位数的奖励会被丢掉，必须留痕（改 prefab 加槽位才行）
             console.warn(
                 `[Activity] 任务 ${row.resId} 有 ${row.rewards.length} 条奖励，`
                 + `超过行模板的 ${maxSlots} 个槽位，多余的不会显示`,
             );
         }
-
         const slots: IActivityRewardSlotView[] = [];
         for (let index = 0; index < Math.min(row.rewards.length, maxSlots); index++) {
             const reward = row.rewards[index];
             slots.push({
                 qualityFrame: this.qualityFrameOf(reward.resId, snapshot, qualityFrames),
                 iconFrame: iconFrames.get(reward.resId) ?? null,
-                // 数量走全工程同一条口径（`0 ⇒ ''`、纯整数不缩写）。
-                // ⚠️ 不能直接 `String(reward.number)`：那样 `number` 为 0 的条目会画出一个「0」，
-                //    而 FGUI `Goods.GetNumberStr()` 对 0 是**空串**。
                 numberText: itemNumberTextOf(reward.number),
             });
         }
-
         const tone = phase === ActivityTaskPhase.Claimable ? 'green' : phase === ActivityTaskPhase.Goto ? 'blue' : 'gray';
         return {
             title: taskProgressText(row, snapshot.state, texts.taskProgress),
@@ -300,7 +225,6 @@ export class LayerActivityPage extends PopupBase {
                         : texts.taskUndone,
             actionFrame: this.artFrameOf(buttonArtKey(tone)),
             actionEnabled: phase === ActivityTaskPhase.Claimable || phase === ActivityTaskPhase.Goto,
-            // 已领取整块换成印章（FGUI `状态` 控制器第 2 页）
             actionVisible: phase !== ActivityTaskPhase.Taken,
             redDot: taskHasRedDot(row, snapshot.state),
             taken: phase === ActivityTaskPhase.Taken,
@@ -308,30 +232,15 @@ export class LayerActivityPage extends PopupBase {
         };
     }
 
-    /** 周活跃一整条：进度条填充宽度 + 按 `cost` 比例定位的宝箱。 */
     private presentStrip(snapshot: IActivitySnapshot): void {
         const boxes = snapshot.boxes;
         const costMax = lastBoxCost(boxes);
-
-        // 填充条的锚点是 (0, 0.5)，所以它的 x 就是**条的左端**、宽度 = 填充比例 × 条宽。
-        // 两个数都从版面常量取：改条宽时 prefab 不会跟着漂。
         this.barFill.setPosition(ACTIVITY_BAR_LAYOUT.barLeft, ACTIVITY_BAR_LAYOUT.barCenterY, 0);
         const fill = this.barFill.getComponent(UITransform);
         fill.setContentSize(barFillWidth(barRatioOf(snapshot.state, boxes)), ACTIVITY_BAR_LAYOUT.barHeight);
-
         this.rebuildBoxes(boxes, snapshot.state, costMax);
     }
 
-    /**
-     * 按当前表行数重建宝箱。
-     *
-     * ## 为什么是运行时 clone 而不是 prefab 里摆死 N 个
-     *
-     *  七日狂欢是「prefab 摆 5 个、多的藏掉」—— 因为它那边宝箱档位数是策划固定 5。
-     *  每日任务的进度宝箱是**表驱动、行数可变**的（当前 8 行），老端自己也是走虚拟列表。
-     *  prefab 摆死就会在表加行时**静默少显示几个**，正是规则里反复提的那类缺陷。
-     *  所以这里只摆一个隐藏模板，运行时按行数 clone；模板的样式仍然全在 prefab 上。
-     */
     private rebuildBoxes(
         boxes: readonly IActivityProgressRow[],
         state: IActivityServerState,
@@ -340,19 +249,15 @@ export class LayerActivityPage extends PopupBase {
         const row = this.boxRow;
         const template = this.boxTemplate;
         if (!row || !template) return;
-
-        // 先清掉上一趟 clone 出来的（模板本身保留，且必须留在容器里）
         for (const child of row.children.slice()) {
             if (child === template) continue;
             child.destroy();
         }
-
         const boxArt: IActivityBoxArt = {
             taken: this.artFrameOf(boxArtKey(ActivityBoxPhase.Taken)),
             claimable: this.artFrameOf(boxArtKey(ActivityBoxPhase.Claimable)),
             locked: this.artFrameOf(boxArtKey(ActivityBoxPhase.Locked)),
         };
-
         for (let index = 0; index < boxes.length; index++) {
             const data = boxes[index];
             const node = instantiate(template);
@@ -362,20 +267,14 @@ export class LayerActivityPage extends PopupBase {
             const transform = node.getComponent(UITransform);
             transform.setContentSize(ACTIVITY_BAR_LAYOUT.chestNodeWidth, ACTIVITY_BAR_LAYOUT.chestNodeHeight);
             node.setPosition(chestOffsetX(chestRatioOf(data, costMax)), ACTIVITY_BAR_LAYOUT.chestCenterY, 0);
-
             const view = node.getComponent(ActivityProgressBox);
-            // 宝箱图尺寸跟着「条宽 ÷ 档位数」走，不写死在 prefab 上（改表加档位不会叠图）
             view.applyArtSize(ACTIVITY_BAR_LAYOUT.chestArtSize);
-            // 锚点取 `chestButton`（72×72 的宝箱本体）而不是外层 `BoxN`（72×92）：
-            // 外层那 92 高是为了「可领取」字样与达标积分的节点框不被裁，比宝箱图**高 10px**
-            // ⇒ 拿它当锚点，气泡会整体偏高 10px。
             view.onClick = () => void this.onBoxClick(index, data, view.chestButton ?? node);
             view.render(data.cost, boxPhaseOf(data, index, state), boxArt, ACTIVITY_TEXTS.taskClaim);
         }
     }
 
-    /** 一条都没有（表没读到）时的样子：清空列表 + 提示。 */
-    private presentEmpty(): void {
+    private presentEmpty(snapshot: IActivitySnapshot): void {
         this.rows = [];
         this.rowContext = null;
         this.rowList.refreshList([]);
@@ -383,45 +282,34 @@ export class LayerActivityPage extends PopupBase {
         this.barFill.setPosition(ACTIVITY_BAR_LAYOUT.barLeft, ACTIVITY_BAR_LAYOUT.barCenterY, 0);
         const fill = this.barFill.getComponent(UITransform);
         fill.setContentSize(0, ACTIVITY_BAR_LAYOUT.barHeight);
-        this.coinLabel.string = '0';
+        this.coinLabel.string = String(snapshot.state.coin);
         this.setHint(ACTIVITY_TEXTS.empty);
     }
 
     private clearBoxes(): void {
         const row = this.boxRow;
+        if (!row) return;
         for (const child of row.children.slice()) {
             if (child === this.boxTemplate) continue;
             child.destroy();
         }
     }
 
-    // ============================================================
-    // 交互
-    // ============================================================
-
     private onCloseClick(): void {
         this.closeByButton();
     }
 
-    /**
-     * 缓存里的 `CmdActivity` 变了。
-     *
-     * 只有在「每日挑战那条活动的状态确实变了」时才重铺 —— 活动缓存是**所有活动共用**的，
-     * 别的活动（月卡 / 充值好礼…）变化不该让这个界面白刷一遍。
-     */
     private onActivityCacheChanged(): void {
         if (!this.isPopupOpen || this.busy) return;
-        const current = stateSignatureOf(this.snapshot?.state ?? EMPTY_ACTIVITY_STATE);
-        if (stateSignatureOf(this.repo.peekState()) === current) return;
+        if (!this.hasPendingCacheChange()) return;
         void this.reload();
     }
 
-    /**
-     * 行内按钮（`领取` / `前往`）。
-     *
-     * ⚠️ 参数是**从 `this.rows` 现取的当前行**，不是渲染时捕获的那份 —— 虚拟列表复用节点，
-     * 捕获会点到别的行。
-     */
+    private hasPendingCacheChange(): boolean {
+        const current = stateSignatureOf(this.snapshot?.state ?? EMPTY_ACTIVITY_STATE);
+        return stateSignatureOf(this.repo.peekState()) !== current;
+    }
+
     private async onRowAction(row: IActivityTaskRow): Promise<void> {
         const snapshot = this.snapshot;
         if (this.busy || !snapshot) return;
@@ -429,7 +317,6 @@ export class LayerActivityPage extends PopupBase {
             this.setHint(ACTIVITY_TEXTS.notOpen, true);
             return;
         }
-
         const phase = taskPhaseOf(row, snapshot.state);
         if (phase === ActivityTaskPhase.Claimable) {
             await this.runWrite(() => this.repo.claimTask(row.resId, this));
@@ -438,22 +325,8 @@ export class LayerActivityPage extends PopupBase {
         if (phase === ActivityTaskPhase.Goto) {
             requestMainJump(this, { goto: row.goto });
         }
-        // `undone` / `taken` 的按钮本来就是 `interactable=false`
     }
 
-    /**
-     * 点一个周活跃宝箱。
-     *
-     * 老端 `TabDayChallengeActTask.InitList`：
-     * ```
-     * box.setClick(() => {
-     *     if (canDoReward) RequestActivityTakeDayActProgressReward(voActivity.GetId(), ref.id);
-     *     else           CtrlAlert.OpenPanelRewards(this.proxy, tlGoods, box);   // 弹奖励预览
-     * });
-     * ```
-     * ⇒ **可领取 ⇒ 领；不可领取 / 已领取 ⇒ 弹「里面有什么」的预览气泡**。
-     *   本端早先版本后一支是**静默 `return`**（点了完全没反应），这一刀补上（`openBoxPreview`）。
-     */
     private async onBoxClick(index: number, data: IActivityProgressRow, anchorNode: Node | null): Promise<void> {
         const snapshot = this.snapshot;
         if (this.busy || !snapshot) return;
@@ -468,45 +341,25 @@ export class LayerActivityPage extends PopupBase {
         await this.runWrite(() => this.repo.claimBox(data.id, this));
     }
 
-    /**
-     * 弹「奖励预览」浮动气泡（`RewardPreviewPage`）。
-     *
-     * ## 为什么整个流程是**同步**的
-     *
-     * 品质框（4 张固定图）与道具图标（按 `resId`）在 `present()` 里已经加载并缓存住了
-     * （见 `loadIconFrames` —— 宝箱奖励与任务奖励共用同一趟预加载）。
-     * ⇒ 这里一个 `await` 都不需要。**这是有意的**：一旦变成异步，「点了没反应」就会
-     *   以「加载失败」的形式重新出现，而这一刀修的正是这个病。
-     *   真到了「图没缓存住」的极端情况，也是降级成「只画品质框」而不是「什么都不弹」。
-     *
-     * ## 锚点
-     *
-     * 用 `getBoundingBoxToWorld()` 的**真实世界盒**。⚠️ 传进来的是 `chestButton`（72×72），
-     * 不是外层 `BoxN` —— 理由见 `rebuildBoxes`。
-     */
     private openBoxPreview(data: IActivityProgressRow, anchorNode: Node | null): void {
         const snapshot = this.snapshot;
         if (!snapshot) return;
-
         const rewards = data.rewards;
         if (rewards.length === 0) {
             this.setHint(ACTIVITY_TEXTS.boxRewardEmpty, true);
             return;
         }
         if (rewards.length > ACTIVITY_PREVIEW_LAYOUT.maxCells) {
-            // 不静默截断：气泡只摆了这么多格，超出的要看得到（改 prefab 的 `Bubble/Cells` 才能加）
             console.warn(
                 `[Activity] 宝箱 ${data.id} 有 ${rewards.length} 条奖励，`
                 + `超过预览气泡的 ${ACTIVITY_PREVIEW_LAYOUT.maxCells} 格，多余的不会显示`,
             );
         }
-
         const box = anchorNode?.getComponent(UITransform)?.getBoundingBoxToWorld();
         if (!box) {
             this.setHint(ACTIVITY_TEXTS.failed, true);
             return;
         }
-
         const qualityFrames = this.qualityFrames ?? new Map<string, SpriteFrame>();
         const cells: IRewardPreviewCell[] = [];
         for (let i = 0; i < Math.min(rewards.length, ACTIVITY_PREVIEW_LAYOUT.maxCells); i += 1) {
@@ -519,19 +372,12 @@ export class LayerActivityPage extends PopupBase {
                 number: reward.number,
             });
         }
-
         RewardPreviewPage.showAt({
             cells,
             anchor: { left: box.x, bottom: box.y, width: box.width, height: box.height },
         });
     }
 
-    /**
-     * 写请求的公共壳：置忙、发请求、按结果给提示、成功后重取数。
-     *
-     * 两条写路径共用同一段，避免各写一份漏掉 `busy` 复位或 `alive` 判定
-     * （页面在请求返回前被关掉时 `setHint` 会写到已销毁的 Label 上）。
-     */
     private async runWrite(write: () => Promise<ActivityRequestResult>): Promise<void> {
         if (this.busy) return;
         this.busy = true;
@@ -540,45 +386,41 @@ export class LayerActivityPage extends PopupBase {
         if (!this.alive) return;
         if (result === NetRequestStatus.Offline) {
             this.setHint(ACTIVITY_TEXTS.offline, true);
+            await this.reloadIfCacheChanged();
             return;
         }
         if (result === ActivityRequestExtra.NoInstance) {
             this.setHint(ACTIVITY_TEXTS.notOpen, true);
+            await this.reloadIfCacheChanged();
             return;
         }
         if (result === NetRequestStatus.Failed) {
             this.setHint(ACTIVITY_TEXTS.failed, true);
+            await this.reloadIfCacheChanged();
             return;
         }
         this.setHint('');
-        // 成功只是"请求发出去了"：新状态要等服务端推 `CmdActivity`，
-        // 由 `onActivityCacheChanged` 触发重铺。这里再主动取一次，覆盖"推得比响应快"的情况。
         await this.reload();
     }
 
-    // ============================================================
-    // 美术
-    // ============================================================
+    private async reloadIfCacheChanged(): Promise<void> {
+        if (!this.hasPendingCacheChange()) return;
+        await this.reload();
+    }
 
-    /** 活动自己的图（按钮底 / 宝箱 / 对勾 / 红点…），一次全加载后缓存。 */
     private async loadArtFrames(): Promise<Map<string, SpriteFrame>> {
         const cached = this.art;
         if (cached) return cached;
         const frames = new Map<string, SpriteFrame>();
         const entries = Object.entries(ACTIVITY_ART_NAMES);
         await Promise.all(entries.map(async ([key, name]) => {
-            const root = ACTIVITY_ART_ROOTS[key] ?? ACTIVITY_ART_ROOT;
-            const frame = await loadArt(name, root);
+            const frame = await loadArt(name, ACTIVITY_ART_ROOT);
             if (frame) frames.set(key, frame);
         }));
-        // 标题横幅在 image/common（不在活动目录里，见 LayerActivityArt 的说明）
-        const title = await loadArt(ACTIVITY_TITLE_ART, ACTIVITY_TITLE_ART_ROOT);
-        if (title) frames.set('title', title);
         this.art = frames;
         return frames;
     }
 
-    /** 品质框（只有 4 张固定图），首次加载后缓存在实例上。 */
     private async loadQualityFrames(): Promise<Map<string, SpriteFrame>> {
         const cached = this.qualityFrames;
         if (cached) return cached;
@@ -587,13 +429,6 @@ export class LayerActivityPage extends PopupBase {
         return frames;
     }
 
-    /**
-     * 预加载当前各行奖励的图标；解析不出路径的条目直接跳过（奖励格降级成「只画品质框」）。
-     *
-     * ⚠️ 走 `resolveRewardIconRef` 而不是 `resolveItemIconRef`：奖励里混着**货币 / 属性类**
-     * （活跃度 15 每条任务都有），它们在 `roleProperty` 表、图标是 FGUI 组件名。
-     * 只查 `item` 的话 10 个格子里 8 个没有图标，而且不报错。
-     */
     private async loadIconFrames(
         snapshot: IActivitySnapshot,
         rows: readonly IActivityTaskRow[],
@@ -608,13 +443,8 @@ export class LayerActivityPage extends PopupBase {
             }
         };
         for (const row of rows) want(row.rewards);
-        // ⚠️ **宝箱奖励也要一起预加载**：点宝箱会弹「奖励预览」气泡（`RewardPreviewPage`），
-        //    它用的就是这一份 `iconFrames`；漏了的话气泡里只会画出品质框、没有道具图
-        //    （而且不报错 —— 静默降级）。宝箱与任务的奖励有交叠但不相同
-        //    （如 `10012` / `18001` 只在 `dayChallengeActTaskProgress` 里出现）。
         for (const box of snapshot.boxes) want(box.rewards);
         if (wanted.size === 0) return frames;
-
         await Promise.all(Array.from(wanted.entries()).map(async ([resId, ref]) => {
             const frame = await loadArt(ref.name, ref.root);
             if (frame) frames.set(resId, frame);
@@ -622,12 +452,10 @@ export class LayerActivityPage extends PopupBase {
         return frames;
     }
 
-    /** 取一张已加载的活动美术；没加载到返回 `null`（调用方保留 prefab 上的静态图）。 */
     private artFrameOf(key: string): SpriteFrame | null {
         return this.art?.get(key) ?? null;
     }
 
-    /** 奖励 → 品质框；`item` / `roleProperty` 两张表都查不到时按品质 1 兜底。 */
     private qualityFrameOf(
         resId: number,
         snapshot: IActivitySnapshot,
@@ -643,32 +471,6 @@ export class LayerActivityPage extends PopupBase {
         this.hintLabel.color = error ? this.hintErrorColor : this.hintIdleColor;
     }
 
-    // ============================================================
-    // 长屏适配 / 点空白关闭
-    // ============================================================
-
-    /**
-     * 显式点名「内容区」—— 点这些**以外**的地方才算点空白（`PopupBase` 的契约）。
-     *
-     * ## 为什么必须显式点名，不能靠 `PopupBase` 自动推断
-     *
-     * 自动推断的规则是「全部激活的直接子节点，排掉全屏装饰底图」，而底图判据里有一条
-     * **宽高都 ≥ 设计分辨率 90%（648×1152）**。`PanelBg` 在设计分辨率下是 720×1020 ——
-     * **高差 132，过不了这一条** ⇒ 它被当成「内容」⇒ 整屏都算内容 ⇒ **点哪儿都不关**。
-     * （`SevenDayPage` 是同一个病，2026-09-28 已按用户要求修过。）
-     * 长屏适配把面板拉到 720×1225 之后确实能过判据，但 720×1280 的机型上照样过不了，
-     * 所以这里**显式点名**，与屏幕高度无关。
-     *
-     * ## 为什么是这几个
-     *
-     * `CloseBtn`（`cc.Button`）/ `RowView`（`ScrollView` + `Mask`）/ 宝箱（`ActivityProgressBox`
-     * 在按钮节点上挂了 `TOUCH_END`）都在自己节点上注册了触摸监听 ⇒ 命中目标是**它们**、
-     * 事件沿父链冒泡，冒不到 index 0 的全屏接收层 ⇒ 点它们**本来就不会**被算成空白。
-     * 列在这里是让语义显式，并挡掉「它们之间的小缝隙」被误判成空白。
-     *
-     * ⚠️ `contentNodes` 是 `PopupBase` 上的 `@property([Node])`，本来该在 Inspector 里配；
-     *    这里写在代码里是因为 MCP 的 `nodeArray` 写入链路在旧版扩展上不稳（见 `SevenDayPage` 同款注释）。
-     */
     private bindBlankContent(): void {
         const interactive: Node[] = [];
         for (const node of [this.closeButton, this.progressStrip, this.rowList.node]) {
@@ -676,10 +478,6 @@ export class LayerActivityPage extends PopupBase {
         }
         this.contentNodes = interactive;
     }
-
-    // ============================================================
-    // 杂项
-    // ============================================================
 
     private get alive(): boolean {
         return this.isPopupOpen && (!this.node || this.node.isValid);

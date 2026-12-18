@@ -47,8 +47,14 @@ class NodeStub {
     }
 }
 
+class HeaderStub {
+    private closeHandler: (() => void) | null = null;
+    bindClose(handler: (() => void) | null): void { this.closeHandler = handler; }
+    emitClose(): void { this.closeHandler?.(); }
+}
+
 interface ICreateViewHarness {
-    closeButton: NodeStub;
+    header: HeaderStub;
     nameInput: { node: NodeStub; string: string };
     bannerList: {
         isValid: boolean;
@@ -65,6 +71,7 @@ interface ICreateViewHarness {
     costNeedLabel: { string: string };
     node: { getChildByName(): null; isValid: boolean };
     closed: number;
+    onCloseByButton?: () => void;
     onInit(): void;
     render(state: ILeagueCreateViewState): void;
 }
@@ -78,7 +85,8 @@ function pageImports(): Record<string, unknown> {
             Color: class { constructor(..._args: number[]) {} },
         },
         EventMgr: { EventMgr },
-        PopupBase: { PopupBase: class { closed = 0; closeByButton() { this.closed += 1; } } },
+        PopupBase: { PopupBase: class { closed = 0; onCloseByButton?: () => void; closeByButton() { this.closed += 1; this.onCloseByButton?.(); } } },
+        PanelHeader: { PanelHeader: HeaderStub },
         VScrollView: { VirtualScrollView: class {} },
         CardLineupIcons: { loadArt: async () => null },
         LeagueArt: {
@@ -103,7 +111,7 @@ function pageImports(): Record<string, unknown> {
 
 function makeView(Page: new () => ICreateViewHarness): ICreateViewHarness {
     const view = new Page();
-    view.closeButton = new NodeStub();
+    view.header = new HeaderStub();
     view.nameInput = { node: new NodeStub(), string: '' };
     view.bannerList = {
         isValid: true, refreshList() {}, getItemByIndex: () => null,
@@ -159,10 +167,15 @@ function compositionHarness() {
         },
     });
     const host = new PopupCompositionHost<object>(view => createLeagueCreatePopupComposition(context, view));
+    const newView = () => {
+        const view = makeView(LeagueCreatePage);
+        view.onCloseByButton = () => { host.close(view, true); };
+        return view;
+    };
     return {
         LeagueCreatePage, host, tips, cancelled, joined, costCalls, createCalls, makeCost,
         factory: createLeagueCreatePopupComposition, context,
-        newView: () => makeView(LeagueCreatePage),
+        newView,
         close: () => { host.dispose(); EventMgr.instance.offTarget(joinedTarget); },
     };
 }
@@ -192,7 +205,7 @@ test('真创建页只派发意图，render 按状态绝对赋值，不持有回�
         assert.equal(view.nameInput.string, '重开');
         assert.equal(view.quickJoinCheck.active, true);
         assert.equal(view.costButton.getComponent().interactable, true);
-        view.closeButton.emit('click');
+        view.header.emitClose();
         assert.equal(view.closed, 1);
     } finally { EventMgr.instance.offTarget(target); }
 });

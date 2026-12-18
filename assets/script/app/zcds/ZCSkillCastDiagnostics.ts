@@ -1,6 +1,6 @@
 import { ZCDC_LOG_SKILL_ANNOUNCE, ZCDC_LOG_SKILL_CAST } from './ZCDCLogSwitch';
 
-export const ZC_SKILL_CAST_WATCH_UNITS: readonly string[] = Object.freeze([]);
+const ZC_SKILL_CAST_WATCH_UNITS: readonly string[] = Object.freeze([]);
 
 export function zcSkillCastWatched(unitId: string | number | null | undefined): boolean {
     if (!ZCDC_LOG_SKILL_CAST || unitId == null) return false;

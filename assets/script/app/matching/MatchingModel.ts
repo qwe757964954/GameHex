@@ -9,10 +9,9 @@ export interface IMatchingViewState {
     readonly phase: MatchPhase;
     readonly mine: MatchPlayerData;
     readonly opponents: readonly MatchPlayerData[];
-    /** 展示席位数，按预期席位与已确认参战人数取较大值，再由 MatchSlots 限定范围。 */
     readonly slots: number;
 }
-/** 本轮匹配的权威数据；不读全局最近开战缓存。 */
+
 export class MatchingModel {
     private accepted: {
         readonly battle: ZCBattleStart;
@@ -46,14 +45,12 @@ export class MatchingModel {
         if (!battle) return MatchRejectReason.Rejected;
 
         const { mine } = splitBattleUnits(battle.units, this.selfRoleId);
-        // 匹配页展示除我方外的所有参战单元，splitBattleUnits.enemy 只代表其中一个。
         const opponents = battle.units.filter(unit => unit !== mine);
         if (!mine || opponents.length === 0) return MatchRejectReason.Rejected;
         this.accepted = { battle, mine, opponents };
         return this.phase;
     }
 
-    /** 仅在本次输入使阶段推进到 matched 时返回 true。 */
     elapseMinimumSearchTime(): boolean {
         if (this.hasElapsedMinimumSearchTime) return false;
         this.hasElapsedMinimumSearchTime = true;

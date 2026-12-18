@@ -42,7 +42,7 @@ const IMPACT = `${PROJECTILES}/冰法师通用子弹命中`;
 const VIEW_SOURCE = read('assets/script/app/zcds/view/ZCCombatEffectView.ts');
 
 /**
- * 生成脚本的裁切口径（`tools/build_ice_mage_bullet_fx.py` 的 `SETS`）。
+ * 生成脚本的裁切口径（`tools/fx/build_ice_mage_bullet_fx.py` 的 `SETS`）。
  *
  * 这些数不是随手写的：`union` 是逐帧 alpha>8 框的**并集**（逐帧裁会抖），
  * `canvas_h` 固定 256（长边），宽 = round(并集宽 × 256 / 并集高)。

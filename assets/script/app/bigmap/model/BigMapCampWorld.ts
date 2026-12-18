@@ -33,7 +33,7 @@ export function completeBigMapCampLayout(config: IBigMapConfig, layout: IBigMapL
     if (layout.cities.some((city) => ids.get(city.cityId) !== city.cityId)) {
         if (new Set(ids.values()).size !== ids.size) throw new Error('[BigMap] 布局城池标签映射到重复 campId');
         layout = { ...layout,
-            cities: layout.cities.map((city) => ({ ...city, cityId: ids.get(city.cityId),
+            cities: layout.cities.map((city) => ({ ...city, cityId: ids.get(city.cityId) ?? city.cityId,
                 adjacentCityIds: city.adjacentCityIds.map((id) => ids.get(id) ?? id),
             })),
             spawnZones: layout.spawnZones.map((zone) => ({ ...zone, cityId: ids.get(zone.cityId) ?? zone.cityId })),

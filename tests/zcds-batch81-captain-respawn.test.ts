@@ -202,7 +202,7 @@ test('预制体：RespawnBadge 挂在 ZCGameHex 下，环是 FILLED RADIAL，头
         .filter((entry: any) => entry.o.__type__ === type);
 
     const badge = byType('cc.Node').find((entry: any) => entry.o._name === 'RespawnBadge');
-    assert.ok(badge, '缺 RespawnBadge 节点（跑 python tools/add_hex_respawn_badge.py 会补）');
+    assert.ok(badge, '缺 RespawnBadge 节点（跑 python tools/ui/add_hex_respawn_badge.py 会补）');
     assert.equal(badge.o._active, false, '默认必须关着：每格都挂着它，只有一座基地会开');
     assert.equal(badge.o._parent.__id__, 1, '必须是根节点 ZCGameHex 的子节点（跟随地块移动）');
 

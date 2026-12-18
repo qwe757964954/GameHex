@@ -1,13 +1,3 @@
-/**
- * 资源 / 货币口径的唯一出口（零引擎依赖，可被 Node 用例直接 import）。
- *
- * 真源是 `roleProperty.json`：`resId` / `key` / `name` / `icon`（FGUI 裸组件名）/ `quality`。
- * 本文件负责「数字 ↔ key ↔ 图标名」互查，以及 `open.json` 决定「显示哪几格」：
- * 自己有 `resShowType` 就用自己，否则沿 `preResId` 继承（老端 `GetTlShowType` 口径）。
- * 图标目录由 `ArtPaths` + `resIconRoot` 解析，视觉装配仍走既有 `resolveRewardIconRef` 链路。
- *
- * 手抄映射只作登录前兜底（`FALLBACK_RES_ICON_ART`），表落地后以表为准。
- */
 import {
     COMMON_ICON_ART_ROOT,
     RESOURCE_ICON_ART_ROOT,
@@ -20,10 +10,8 @@ import type { IResGoodsInfo } from '../../core/types/Reward';
 
 export type { IResGoodsInfo };
 
-/** 顶部货币条最多几格（老端 `组件_资源栏` 里 `组件_资源信息` 的摆位上限）。 */
 export const RES_BAR_MAX_SLOTS = 3;
 
-/** 公共货币条槽位点击事件名与载荷（经 EventMgr 派发，source 为 ResBar 节点）。 */
 export enum ResBarEvent {
     SlotClick = 'ResBar.SlotClick',
 }
@@ -32,10 +20,8 @@ export interface IResBarSlotClickEvent {
     readonly key: string;
 }
 
-/** 继承链最深几层（防表里配出环）。老端只有一层 `preResId`，这里放宽到 8 层够用。 */
 const MAX_PRE_DEPTH = 8;
 
-/** `roleProperty` 行：只声明本模块用到的字段，避免把生成类型拖进来。 */
 export interface IResPropertyRow {
     readonly resId?: unknown;
     readonly key?: unknown;
@@ -44,7 +30,6 @@ export interface IResPropertyRow {
     readonly quality?: unknown;
 }
 
-/** `open.json` 行：本模块只用这三个字段。 */
 export interface IOpenRefRow {
     readonly refId?: unknown;
     readonly resShowType?: unknown;
@@ -52,10 +37,6 @@ export interface IOpenRefRow {
     readonly url?: unknown;
 }
 
-/**
- * `key` → 图标名兜底表。只在 `roleProperty` 表读不到（登录前 / 表未落地）时用。
- * 真源是表：`tests/res-types.test.ts` 会拿这张表与 `roleProperty.json` 逐条比对，防止手抄漂移。
- */
 export const FALLBACK_RES_ICON_ART: Readonly<Record<string, string>> = Object.freeze({
     gold: '图标_铜币',
     gem: '图标_灵石',
@@ -69,17 +50,10 @@ export const ROLE_PROPERTY_ICON_ROOT_OVERRIDE: Readonly<Record<string, string>> 
     '图标_补天神石': COMMON_ICON_ART_ROOT,
 });
 
-/**
- * 裸图标名 → 该去哪个目录取。**默认 `icons/resource`，例外查 {@link ROLE_PROPERTY_ICON_ROOT_OVERRIDE}**。
- *
- * 与 `common/RewardIcon.resolveRewardIconRef` 的 `roleProperty` 支**同口径** ——
- * 改这里就是改全工程，调用方别再写死目录。
- */
 export function resIconRoot(name: string): string {
     return ROLE_PROPERTY_ICON_ROOT_OVERRIDE[name] ?? RESOURCE_ICON_ART_ROOT;
 }
 
-/** `resKeys` 文本 → 键数组（逗号分隔，去空白 / 去空串；顺序即从左到右）。 */
 export function parseResKeys(text: string): readonly string[] {
     if (!text) return [];
     return text
@@ -88,12 +62,10 @@ export function parseResKeys(text: string): readonly string[] {
         .filter((one) => one !== '');
 }
 
-/** 文本字段安全取值（非字符串 / 空串一律当没有）。 */
 function textOf(value: unknown): string {
     return typeof value === 'string' ? value.trim() : '';
 }
 
-/** `resId` → `key`；查不到返回空串（**不抛**：表里还没登记的新货币要能安静跳过）。 */
 export function resKeyOfRefId(rows: readonly IResPropertyRow[] | null | undefined, refId: unknown): string {
     const want = toCount(refId);
     if (!rows || want <= 0) return '';
@@ -104,7 +76,6 @@ export function resKeyOfRefId(rows: readonly IResPropertyRow[] | null | undefine
     return '';
 }
 
-/** `key` → `icon`（FGUI 裸组件名）；查不到返回空串。 */
 export function resIconOfKey(rows: readonly IResPropertyRow[] | null | undefined, key: unknown): string {
     const want = textOf(key);
     if (!rows || want === '') return '';
@@ -115,7 +86,6 @@ export function resIconOfKey(rows: readonly IResPropertyRow[] | null | undefined
     return '';
 }
 
-/** `key` → `resId`；查不到返回 0（礼包那类按 `resId` 组装的场景要反查）。 */
 export function resRefIdOfKey(rows: readonly IResPropertyRow[] | null | undefined, key: unknown): number {
     const want = textOf(key);
     if (!rows || want === '') return 0;
@@ -126,16 +96,12 @@ export function resRefIdOfKey(rows: readonly IResPropertyRow[] | null | undefine
     return 0;
 }
 
-/**
- * `key` → 图标名。**表优先，表缺失/未登记时落兜底白名单**（登录前也要有图，规则 140）。
- */
 export function resIconArt(key: unknown, rows?: readonly IResPropertyRow[] | null): string {
     const name = textOf(key);
     if (name === '') return '';
     return resIconOfKey(rows, name) || FALLBACK_RES_ICON_ART[name] || '';
 }
 
-/** 在 `open.json` 全表里按 `refId` 取行。 */
 export function openRowOfRefId(
     openRows: readonly IOpenRefRow[] | null | undefined,
     refId: unknown,
@@ -149,7 +115,6 @@ export function openRowOfRefId(
     return null;
 }
 
-/** `open.json` 一行的 `resShowType` → 数字数组（非数组 / 空 ⇒ 空数组）。 */
 export function resShowTypeOf(row: IOpenRefRow | null | undefined): readonly number[] {
     const raw = row?.resShowType;
     if (!Array.isArray(raw)) return [];
@@ -161,14 +126,6 @@ export function resShowTypeOf(row: IOpenRefRow | null | undefined): readonly num
     return out;
 }
 
-/**
- * `refId` → 货币条要显示的 `key` 列表（顺序即从左到右）。
- *
- * 规则对齐老端 `ModelSystem.GetTlShowType()`：自己的 `resShowType` 非空就用它；
- * 否则沿 `preResId` 继承（递归，`MAX_PRE_DEPTH` 封顶）；都没有返回空数组。
- * 查不到 `key` 的 `resId` 跳过 —— 没有 key 就取不到数值，硬占一格只会显示 0；
- * 用 `resolveResBarCells` + `unknownResIds` 可以把这些格子列出来催表。
- */
 export function resolveResBarRefIds(
     refId: unknown,
     openRows: readonly IOpenRefRow[] | null | undefined,
@@ -179,13 +136,11 @@ export function resolveResBarRefIds(
         if (!row) return [];
         const showType = resShowTypeOf(row);
         if (showType.length > 0) return showType;
-        // 自己没有 ⇒ 继承前置系统（老端 GetPreTlShowType）
         current = toCount(row.preResId);
     }
     return [];
 }
 
-/** `item` 表行：本模块只用这几个字段（`icon` 是**相对 resources 的路径**）。 */
 export interface IItemRefRow {
     readonly resId?: unknown;
     readonly name?: unknown;
@@ -193,7 +148,6 @@ export interface IItemRefRow {
     readonly quality?: unknown;
 }
 
-/** `item` 全表 → `resId` → 展示字段；同 resId 后写覆盖（与 activity 口径一致）。 */
 export function parseItemRows(rows: readonly unknown[]): Map<number, IResGoodsInfo> {
     const parsed = parseRowsToMap(rows, (row) => {
         const resId = toCount(row.resId);
@@ -213,7 +167,6 @@ export function parseItemRows(rows: readonly unknown[]): Map<number, IResGoodsIn
     return map;
 }
 
-/** `roleProperty` 全表 → `resId` → 展示字段；同 resId 后写覆盖。 */
 export function parseRolePropertyRows(rows: readonly unknown[]): Map<number, IResGoodsInfo> {
     const map = new Map<number, IResGoodsInfo>();
     for (const raw of rows ?? []) {
@@ -231,7 +184,6 @@ export function parseRolePropertyRows(rows: readonly unknown[]): Map<number, IRe
     return map;
 }
 
-/** 一个奖励 `resId` 的展示信息：`item` 表优先，查不到再回落 `roleProperty`。 */
 export function rewardGoodsOf(
     resId: number,
     items: ReadonlyMap<number, IResGoodsInfo>,
@@ -239,38 +191,21 @@ export function rewardGoodsOf(
 ): IResGoodsInfo | null {
     return items.get(resId) ?? resources.get(resId) ?? null;
 }
-/** IResBarCell 的 kind 取值。 */
 export enum ResBarCell {
     RoleProperty = 'roleProperty',
     Item = 'item',
     Unknown = 'unknown',
 }
 
-
-
-/**
- * 货币条上的一格 —— 「谁 / 图标画什么 / 数值从哪取」。
- *
- * 口径对齐老端 `ModelGoods.GetGoodsTypeByResId` 的两支（`GetGoodsIconKeyByRefId` 同款分流）：
- *
- * | `kind` | 判定 | `icon` 是 | 数值来源 |
- * |---|---|---|---|
- * | `roleProperty` | `roleProperty.resId` 查得到 | FGUI 裸名（落 `icons/resource/`） | `CmdRole[key]` |
- * | `item` | 否则 `item.resId` 查得到 | **相对 resources 的路径** | 道具数量（需背包数据源） |
- * | `unknown` | 两张表都没有 | —— | 没有（调用方跳过 + 留痕） |
- */
 export interface IResBarCell {
     readonly refId: number;
     readonly kind: ResBarCell.RoleProperty | ResBarCell.Item | ResBarCell.Unknown;
-    /** `kind = roleProperty` 时的 `CmdRole` 字段名；其它情况空串。 */
     readonly key: string;
-    /** `kind = roleProperty` 时是 FGUI 裸名，`kind = item` 时是资源路径。 */
     readonly icon: string;
     readonly iconIsPath: boolean;
     readonly name: string;
 }
 
-/** `item.resId` → 行；查不到返回 `null`。 */
 export function itemRowOfResId(
     rows: readonly IItemRefRow[] | null | undefined,
     resId: unknown,
@@ -284,7 +219,6 @@ export function itemRowOfResId(
     return null;
 }
 
-/** 单个 `refId` → 一格描述（`roleProperty` 优先，其次 `item`，都没有给 `unknown`）。 */
 export function resBarCellOfRefId(
     refId: number,
     propRows: readonly IResPropertyRow[] | null | undefined,
@@ -315,17 +249,6 @@ export function resBarCellOfRefId(
     return { refId, kind: ResBarCell.Unknown, key: '', icon: '', iconIsPath: false, name: '' };
 }
 
-/**
- * {@link IResBarCell} → 可交给 `AssetService.load` 的装配路径（已带 `/spriteFrame`）；
- * 解析不出（kind = unknown / 表里没填 icon）返回空串。
- *
- * 两种 icon 的拼法不同：`roleProperty` 是 FGUI 裸名，拼 `spriteFramePath(resIconRoot(name), name)`；
- * `item` 是相对某个 bundle 的路径（如 `icons/item/图标_兵书弓兵`），拼 `spriteFramePathOf(path)`。
- * 少拼 `/spriteFrame` 会报 `Bundle resources doesn't contain …`（不是 404）；
- * 把 item 图当 resources 相对路径则静默返回 null，表现是飘字 / 喷发颗粒没有图标。
- *
- * bundle 路由不在这里做：`CocosAssetService` 按路径前缀查 `BundleCatalog` 自动选 bundle。
- */
 export function resBarIconSpritePath(cell: IResBarCell | null | undefined): string {
     const name = textOf(cell?.icon);
     if (!name) return '';
@@ -334,12 +257,6 @@ export function resBarIconSpritePath(cell: IResBarCell | null | undefined): stri
         : spriteFramePath(resIconRoot(name), name);
 }
 
-/**
- * `refId`（`open.json` 的页面/弹窗）→ **货币条要摆的格子列表**（顺序 = 从左到右）。
- *
- * `unknown` 的格子**也会返回**（由调用方决定跳过还是占位）—— 静默丢掉会让"少了哪一格"
- * 变得无从查起；`tests/res-types.test.ts` 会把当前 `unknown` 清单钉成快照。
- */
 export function resolveResBarCells(
     refId: unknown,
     openRows: readonly IOpenRefRow[] | null | undefined,
@@ -356,7 +273,6 @@ export function resolveResBarCells(
     return cells;
 }
 
-/** 格子列表里 `kind = unknown` 的 `refId`（**表缺口清单**，用于催表/守卫）。 */
 export function unknownResIds(cells: readonly IResBarCell[]): readonly number[] {
     return cells.filter((cell) => cell.kind === ResBarCell.Unknown).map((cell) => cell.refId);
 }

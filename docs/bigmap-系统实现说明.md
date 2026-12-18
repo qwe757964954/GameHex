@@ -32,10 +32,10 @@
 ## 2. 数值推算（第一版，全部可改配置）
 
 正式流程是「策划 Excel → eSon 导表 → `assets/remoteRef/*.json`」。本次本机没有 eSon 源目录
-（`D:/City1001/doc/塔防数据配置` 不存在），所以用一次性脚本 `tools/config/gen_bigmap_tables.py`
+（`D:/City1001/doc/塔防数据配置` 不存在），所以用一次性脚本 `tools/config/patches/gen_bigmap_tables.py`
 把**推算数值**直接写成项目统一的 `{"k":[...],"v":[[...]]}` 压缩格式。
 
-**改公式 → 改脚本常量 → `python tools/config/gen_bigmap_tables.py` 重跑即可**，不要手改 JSON。
+**改公式 → 改脚本常量 → `python tools/config/patches/gen_bigmap_tables.py` 重跑即可**，不要手改 JSON。
 脚本写盘前会校验「表头字段数 == 每行值个数」，防止解压后整行错位这种极难发现的脏数据。
 
 ### 2.1 建筑
@@ -312,7 +312,7 @@ npx tsx tools/map-editor/verify_bigmap_world.ts                  # 校验布局�
 重新生成这张图（只出图，不动游戏代码）：
 
 ```
-python tools/preview_world_ui_hud.py
+python tools/preview/preview_world_ui_hud.py
 ```
 
 ### 5.3 详情弹窗「一条中线竖排」（2026-10-22 第九轮）
@@ -350,7 +350,7 @@ python tools/preview_world_ui_hud.py
 改前改后（① 老排法三样各偏 ② 据点 3 行 ③ 城池 9 行图标让位；橙虚线 = 卡片中线；示意图已不在仓库内，按下列断言验收）。
 
 ```
-npx tsx tools/preview_bigmap_info_layout_curves.ts && python tools/preview_bigmap_info_layout.py
+npx tsx tools/preview/preview_bigmap_info_layout_curves.ts && python tools/preview/preview_bigmap_info_layout.py
 ```
 
 ---

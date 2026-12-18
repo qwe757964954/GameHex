@@ -33,6 +33,7 @@ import * as territoryMonsterBoxAuraModule from '../assets/script/app/territory/m
 import * as territoryLockShakeModule from '../assets/script/app/territory/model/TerritoryLockShake';
 import * as territoryMapBackgroundModule from '../assets/script/app/territory/model/TerritoryMapBackground';
 // 原地割草机间歇动画（第 237 批）：`TerritoryPageAssets` 新 import 的帧数常量，纯模型零 cc ⇒ 给真模块。
+import * as characterEmote from '../assets/script/app/territory/model/TerritoryCharacterEmote';
 import * as territoryMowerIdleModule from '../assets/script/app/territory/model/TerritoryMowerIdle';
 
 test('locked sites show only the silver icon and amount, and random sites hide the caption after opening', () => {
@@ -401,6 +402,7 @@ if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantM
             if (id === '../model/TerritoryMonsterBoxAura') return territoryMonsterBoxAuraModule;
         if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
+            if (id === '../model/TerritoryCharacterEmote') return characterEmote;
             if (id === '../model/TerritoryMowerIdle') return territoryMowerIdleModule;
             throw new Error(`Unexpected dependency: ${id}`);
         },

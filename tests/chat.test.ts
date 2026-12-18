@@ -79,6 +79,8 @@ import {
     normalizeRecruits,
     normalizeSpeaker,
     parseEmoji,
+    parseRichText,
+    selectPrivateRoleId,
     TF_BATTLE_TYPE_CHAPTER,
     toIdString,
     type IChatMessage,
@@ -310,6 +312,17 @@ test('A11 `nextPrivateRoleId`：当前项还在就保留，否则退回第一个
     assert.equal(nextPrivateRoleId([], '10001'), '');
 });
 
+test('A11b `selectPrivateRoleId`：合法目标未在缓存也保留，系统/自己/非法退回联系人', () => {
+    const rows = [role({ roleId: '10001' }), role({ roleId: '10002' })];
+    assert.equal(selectPrivateRoleId(rows, '10002', '10009'), '10002');
+    assert.equal(selectPrivateRoleId(rows, '10003', '10009'), '10003', '合法但未缓存的目标必须保留');
+    assert.equal(selectPrivateRoleId([], '10003', '10009'), '10003');
+    assert.equal(selectPrivateRoleId(rows, '9999', '10009'), '10001', '系统 id 退回第一个联系人');
+    assert.equal(selectPrivateRoleId(rows, '10009', '10009'), '10001', '自己退回第一个联系人');
+    assert.equal(selectPrivateRoleId(rows, '', '10009'), '10001');
+    assert.equal(selectPrivateRoleId([], '', '10009'), '');
+});
+
 test('A12 `normalizeChatRole`：`roleId` 走 `toIdString`，缺 id 返 null', () => {
     const parsed = normalizeChatRole({ roleId: longLike('10001'), name: '甲', img: longLike('201'), serverId: longLike('3') });
     assert.ok(parsed);
@@ -445,6 +458,15 @@ test('A20 `emojiTags` / `EMOJI_COUNT`：0..43 共 44 个', () => {
 test('A21 `atTag`：富文本标签逐字对上老端', () => {
     assert.equal(atTag('甲'), '[color=#00ff00]@甲[/color]');
     assert.equal(atTag(''), '[color=#00ff00]@[/color]');
+});
+
+test('A21b `parseRichText`：老端 [color] 标签转 cc.RichText 标签，正文 < 转全角防注入', () => {
+    const srcOf = (i: number) => `image/chat/ct_emoji_${i}/spriteFrame`;
+    assert.equal(parseRichText(atTag('甲'), srcOf), '<color=#00ff00>@甲</color>');
+    assert.equal(parseRichText('[color=#123456]x[/color]', srcOf), '<color=#123456>x</color>');
+    assert.equal(parseRichText('笑[:0]', srcOf), "笑<img src='image/chat/ct_emoji_0/spriteFrame'/>");
+    assert.equal(parseRichText('<size=80>刷屏</size>', srcOf), '＜size=80>刷屏＜/size>');
+    assert.equal(parseRichText('', srcOf), '');
 });
 
 test('A22 战区消息统一换系统头像（老端 `headIcon = 70003`）', () => {
@@ -611,6 +633,7 @@ const SCRIPT_FILES: Readonly<Record<string, string>> = {
     ChatAtRow: 'assets/script/app/chat/ChatAtRow.ts',
     ChatEmojiItem: 'assets/script/app/chat/ChatEmojiItem.ts',
     FriendTabButton: 'assets/script/app/friend/FriendTabButton.ts',
+    PanelHeader: 'assets/script/app/common/PanelHeader.ts',
     VScrollView: 'assets/script/vscrollview/VScrollView.ts',
 };
 
@@ -733,7 +756,7 @@ test('C3 ⚠️ 每个脚本组件的 `__type__` 都能从 `.ts.meta` 反解，�
         Object.fromEntries([...counts.entries()].sort()),
         {
             ChatAtRow: 1, ChatBubble: 1, ChatEmojiItem: 1, ChatPage: 1, ChatPrivateBubble: 1,
-            ChatPrivateHead: 1, ChatRecruitRow: 1, FriendTabButton: 1, VScrollView: 7,
+            ChatPrivateHead: 1, ChatRecruitRow: 1, FriendTabButton: 1, PanelHeader: 1, VScrollView: 7,
         },
     );
     // 页面脚本挂在根上
@@ -1005,7 +1028,7 @@ test('C9 ⚠️ 4 个正文节点必须是 `cc.RichText`（表情与艾特靠它
 
 test('C10 `ChatPage` 的 24 个 `@property` 全部解析（漏绑 = 运行时 `null` 崩）', () => {
     const EXPECT_PROPS: readonly string[] = [
-        'closeButton',
+        'header',
         'tabList', 'rowList', 'applyList', 'privateList', 'headList', 'emojiList', 'roleList',
         'bottomBg', 'emptyLabel', 'silentLabel',
         'inputBar', 'inputBox', 'emojiButton', 'sendButton', 'atButton',
@@ -1038,7 +1061,7 @@ test('C10 `ChatPage` 的 24 个 `@property` 全部解析（漏绑 = 运行时 `n
     assert.equal(typeOf('emptyLabel'), 'cc.Label');
     assert.equal(typeOf('inputBox'), 'cc.EditBox');
     assert.equal(typeOf('privateInputBox'), 'cc.EditBox');
-    assert.equal(typeOf('closeButton'), 'cc.Node');
+    assert.equal(typeOf('header'), CID_OF.PanelHeader);
     assert.equal(typeOf('emojiPopup'), 'cc.Node');
     // 7 个列表都指向带 VScrollView 的节点
     for (const key of ['tabList', 'rowList', 'applyList', 'privateList', 'headList', 'emojiList', 'roleList']) {

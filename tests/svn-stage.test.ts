@@ -2,25 +2,34 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
-import {
-  addFiles,
-  removeFiles,
-  loadStagedFiles,
-  saveStagedFiles,
-  clearFiles,
-  pruneFiles,
-  commitFiles,
-  pickFiles,
-} from '../tools/dev/svn-stage.mjs';
+import { execFile, execSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 
-const ROOT = process.cwd();
+// 工具在模块初始化时捕获 cwd。只在测试进程的独立目录加载副本，避免触碰真实暂存单。
+const originalRoot = process.cwd();
+const ROOT = fs.mkdtempSync(path.join(tmpdir(), 'city-svn-stage-'));
+let api: typeof import('../tools/dev/svn-stage.mjs');
+test.before(async () => {
+  for (const rel of ['tools/dev/svn-stage.mjs', 'tools/check-root-hygiene.mjs', 'package.json', 'AGENTS.md',
+    'assets/script/app/ArtPaths.ts', 'assets/script/app/ArtPaths.ts.meta']) {
+    const target = path.join(ROOT, rel);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.join(originalRoot, rel), target);
+  }
+  process.chdir(ROOT);
+  api = await import(pathToFileURL(path.join(ROOT, 'tools/dev/svn-stage.mjs')).href);
+});
+test.after(() => {
+  process.chdir(originalRoot);
+  fs.rmSync(ROOT, { recursive: true, force: true });
+});
+
 const TMP_DIR = path.join(ROOT, 'tmp');
 const STAGE_FILE = path.join(TMP_DIR, 'svn-staged.txt');
 
 test('svn-stage: 增量暂存、去重与伴生 meta 识别', () => {
-  const originalContent = fs.existsSync(STAGE_FILE) ? fs.readFileSync(STAGE_FILE) : null;
-
+  const { addFiles, removeFiles, loadStagedFiles, saveStagedFiles, clearFiles, commitFiles, pickFiles } = api;
   try {
     clearFiles();
     assert.equal(loadStagedFiles().length, 0, '清理后清单应为空');
@@ -64,13 +73,19 @@ test('svn-stage: 增量暂存、去重与伴生 meta 识别', () => {
 
     // 6. 校验英文日志被拦截
     assert.throws(() => {
-      execSync('node tools/dev/svn-stage.mjs commit -m "English log test"', { stdio: 'pipe' });
+      execSync('node tools/dev/svn-stage.mjs commit --dry-run -m "English log test"', { stdio: 'pipe' });
     }, /Command failed/, '包含英文的日志必须被拦截并退出');
 
     // 7. 测试 pickFiles 秒级抓取
-    const picked = pickFiles('tools/dev');
+    const relPath = 'tools/dev/svn-stage.mjs';
+    const picked = pickFiles('tools/dev', {
+      vcsStatusMap: new Map([[relPath, { relPath, statusCode: 'M' }]]),
+    });
     assert.ok(picked.length > 0, '应成功抓取 tools/dev 下的改动');
     assert.ok(picked.some((p) => p.endsWith('svn-stage.mjs')), '应包含当前改动脚本');
+
+    assert.deepEqual(pickFiles('tools/dev', { vcsStatusMap: new Map() }), [], '模拟干净工作区必须返回空集');
+    addFiles(['package.json']);
 
     // 8. 测试 commit --all 一键秒级对齐并 dry-run 验证
     assert.doesNotThrow(() => {
@@ -83,16 +98,12 @@ test('svn-stage: 增量暂存、去重与伴生 meta 识别', () => {
     assert.ok(sanitized.every((p) => !p.includes('\0') && !p.includes('\r')), '暂存单应彻底过滤清洗坏字符');
     assert.ok(sanitized.some((p) => p.endsWith('AGENTS.md')), '清洗后合法路径应保留');
   } finally {
-    if (originalContent !== null) {
-      fs.writeFileSync(STAGE_FILE, originalContent);
-    } else {
-      clearFiles();
-    }
+    clearFiles();
   }
 });
 
 test('svn-stage: pruneFiles 剔除不存在与已提交 clean 项，保留 SVN 变动项与删除态', () => {
-  const originalContent = fs.existsSync(STAGE_FILE) ? fs.readFileSync(STAGE_FILE) : null;
+  const { pruneFiles, loadStagedFiles, saveStagedFiles, clearFiles } = api;
   try {
     const activeFile = path.resolve(ROOT, 'package.json');
     const cleanFile = path.resolve(ROOT, 'AGENTS.md');
@@ -112,10 +123,26 @@ test('svn-stage: pruneFiles 剔除不存在与已提交 clean 项，保留 SVN �
     assert.deepEqual(res.kept, [activeFile, svnDeletedFile], '应保留 SVN M 态和 D 态文件');
     assert.deepEqual(loadStagedFiles(), [activeFile, svnDeletedFile]);
   } finally {
-    if (originalContent !== null) {
-      fs.writeFileSync(STAGE_FILE, originalContent);
-    } else {
-      clearFiles();
-    }
+    clearFiles();
   }
+});
+
+test('并发临时工作区互不覆盖，原暂存单逐字节保持不变', async () => {
+    api.saveStagedFiles(['package.json']);
+    const before = fs.readFileSync(STAGE_FILE);
+    const script = path.join(ROOT, 'tools/dev/svn-stage.mjs');
+    const workspaces = ['first', 'second'].map(name => path.join(ROOT, name));
+    const results = await Promise.all(workspaces.map((cwd, index) => {
+        fs.mkdirSync(cwd);
+        const file = 'fixture-' + index + '.ts';
+        fs.writeFileSync(path.join(cwd, file), '');
+        return new Promise<string>((resolve, reject) => {
+            execFile(process.execPath, [script, 'add', file], { cwd }, error => {
+                if (error) reject(error);
+                else resolve(fs.readFileSync(path.join(cwd, 'tmp/svn-staged.txt'), 'utf16le').trim());
+            });
+        });
+    }));
+    assert.deepEqual(results, workspaces.map((cwd, index) => path.join(cwd, 'fixture-' + index + '.ts')));
+    assert.deepEqual(fs.readFileSync(STAGE_FILE), before);
 });

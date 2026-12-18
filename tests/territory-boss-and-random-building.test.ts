@@ -154,10 +154,14 @@ test('★★所有战斗站点（stage/boss/asyncPvp）都走开战流程，绝�
     }
     // 🔴 2026-10-29 口径：「**只有解锁那一次**直开，之后仍弹窗」——
     // 锁态分支走 `handleUnlockThenBattle`（解锁成功立刻发开战），已解锁才 `detailSite = site`。
-    assert.match(code, /this\.handleUnlockThenBattle\(site, lockedStage\)/,
+    // 2026-12-17：直开判据收口到 `autoStartStageOf`（开关 + 直开名单 + 关卡绑定一处算），
+    // 解锁直开与 Controller 的 10005 战前对话门控（`pendingAutoStartBattleLevel`）读同一份。
+    assert.match(code, /const lockedStage = this\.autoStartStageOf\(site\);/,
+        '直开判据必须从 autoStartStageOf 取（不再在 selectSite 里自行拼 开关 && 名单 && stage）');
+    assert.match(code, /if \(lockedStage\) \{\s*\n\s*void this\.handleUnlockThenBattle\(site, lockedStage\);/,
         '锁着的主线关卡必须走「解锁 + 立刻开战」（解锁那一次直开）');
-    // 2026-11-11 用户「触发异步据点也是直接进入战斗」：直开名单扩到全部战斗站点。
-    assert.match(code, /lockedStage && this\.isAutoStartSite\(site\)/,
+    const autoStartStage = codeOf(memberOf(src, 'private autoStartStageOf(site: TerritorySite): TerritoryCampaignStage | null'));
+    assert.match(autoStartStage, /if \(!this\.levelAutoStart \|\| !this\.isAutoStartSite\(site\)\) return null;/,
         '解锁那一次直开必须走 isAutoStartSite（含 asyncPvp）；绑不到关卡的格没有 battleParams');
     const autoStartSite = codeOf(memberOf(src, 'private isAutoStartSite(site: TerritorySite): boolean'));
     assert.match(autoStartSite, /this\.isBattleSite\(site\)/,

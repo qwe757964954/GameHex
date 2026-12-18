@@ -27,13 +27,15 @@ function fixture(t: { after(callback: () => void): void }, ready?: Promise<unkno
     const leaves: IMatchingLeave[] = [];
     const calls: string[] = [];
     const callers: object[] = [];
+    const battleCallers: object[] = [];
     const removed: object[] = [];
     let releases = 0;
     let cancelled = false;
     let cancelBattleRequest: (() => void) | undefined;
     const session = { ready: ready ?? Promise.resolve() };
     const MatchingController = loadMatchingController({
-        '../battle/BattleStartService': { requestBattleStart() {
+        '../battle/BattleStartService': { requestBattleStart(_battleType: number, _battleParams: readonly string[], caller?: object) {
+            battleCallers.push(caller);
             const publish = (battle: Awaited<typeof request.promise>) => {
                 if (!cancelled) EventMgr.instance.emit(BATTLE_START_SETTLED, battle);
                 return battle;
@@ -51,7 +53,7 @@ function fixture(t: { after(callback: () => void): void }, ready?: Promise<unkno
             },
             removeCaller(caller: object) {
                 EventMgr.instance.offTarget(caller);
-                cancelBattleRequest?.();
+                if (battleCallers.includes(caller)) cancelBattleRequest?.();
                 removed.push(caller);
             },
         } } },
@@ -79,7 +81,7 @@ function fixture(t: { after(callback: () => void): void }, ready?: Promise<unkno
         bus.offTarget(subscriber);
         controller.dispose();
     });
-    return { controller, request, states, leaves, calls, session, callers, removed,
+    return { controller, request, states, leaves, calls, callers, battleCallers, session, removed,
         get releases() { return releases; }, get cancelled() { return cancelled; } };
 }
 
@@ -89,6 +91,7 @@ test('收到服务端确认并满足最低搜索时间后，发布匹配结果�
         h.controller.start();
         assert.equal(h.states[0].phase, 'searching');
         assert.deepEqual(h.callers, [h.controller]);
+        assert.deepEqual(h.battleCallers, [h.controller]);
         const data = battle();
         assert.ok(data);
         if (serverFirst) { h.request.resolve(data); await tick(); }

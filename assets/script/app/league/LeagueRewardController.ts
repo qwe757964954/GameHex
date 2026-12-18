@@ -16,7 +16,6 @@ export interface ILeagueRewardControllerOptions {
     readonly repository: Pick<ILeagueRepository, 'buyStoreGoods' | 'requestBargain' | 'requestTaskReward' | 'requestTaskProgressReward' | 'requestSweep'>;
 }
 
-/** 弹窗会话持有请求与奖励展示；页面只发意图、接收刷新结果。 */
 export class LeagueRewardController extends ControllerBase {
     private busy = false;
 

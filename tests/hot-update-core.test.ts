@@ -238,12 +238,22 @@ test('热更 UI：首包 LaunchProgress prefab 预载，复用启动 UI 做权�
     // 只有 Android/iOS 且配置启用才走热更；web/调试/小游戏等平台跳过更新直接进登录。
     assert.match(source, /!config\.enabled \|\| !config\.enabledPlatforms\.includes\(platform\)/);
     assert.match(source, /跳过更新流程/);
-    // 复用启动 UI：ensure(host) + 点击重试仍挂在同一节点上。
+    // 复用启动 UI：ensure(host) + 点击重试经 LaunchProgressUI 收口，不直接操作 Button/节点事件。
     assert.match(source, /LaunchProgressUI\.ensure\(this\.host\)/);
-    assert.match(source, /launchUI\.node\.on\(Node\.EventType\.TOUCH_END, this\.onRetry, this\)/);
+    assert.match(source, /this\.launchUI\.bindRetry\(this\.onRetry, this\)/);
+    assert.match(source, /this\.launchUI\.unbindRetry\(this\.onRetry, this\)/);
+    assert.doesNotMatch(source, /TOUCH_END|addComponent\(Button\)|getComponent\(Button\)/);
+    const uiSource = readFileSync('assets/script/app/loading/LaunchProgressUI.ts', 'utf8');
+    assert.match(uiSource, /getComponent\(Button\)/);
+    assert.match(uiSource, /addComponent\(Button\)/);
+    assert.match(uiSource, /Button\.Transition\.NONE/);
+    assert.match(uiSource, /button\.target = null/);
+    assert.match(uiSource, /Button\.EventType\.CLICK/);
     // 进度映射：热更实际进度 × 热更权重段；无确定进度（检查/校验/提交）归零不显示百分比。
     assert.match(source, /setProgress\(progress\.total\s*\?[\s\S]*?\/ progress\.total\) \* LAUNCH_UPDATE_WEIGHT\s*: null\)/);
-    assert.match(source, /setProgress\(\(\(progress\.percent \?\? progress\.percentByFile \?\? 0\) \/ 100\) \* LAUNCH_UPDATE_WEIGHT\)/);
+    assert.match(source, /const percent = progress\.percent \?\? progress\.percentByFile \?\? 0/);
+    assert.match(source, /setStatus\(`正在下载资源更新 \$\{Math\.round\(percent\)\}%/);
+    assert.match(source, /setProgress\(\(percent \/ 100\) \* LAUNCH_UPDATE_WEIGHT\)/);
     // 热更完成进入登录前把进度停在权重段终点，供登录后加载续走。
     assert.match(source, /setProgress\(LAUNCH_UPDATE_WEIGHT\);\s*this\.navigate\(GameRoute\.Login\)/);
     // 生命周期：onLeave 只隐藏不销毁（留给 ProcedurePostLogin），销毁由登录后加载负责。

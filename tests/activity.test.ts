@@ -20,6 +20,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import {
     ACTIVITY_BAR_LAYOUT,
     ACTIVITY_PREVIEW_LAYOUT,
@@ -114,6 +116,9 @@ import {
 import { resolveRewardIconRef } from '../assets/script/app/common/RewardIcon';
 import { RESOURCE_ICON_ART_ROOT } from '../assets/script/app/ArtPaths';
 import { assetPath } from './helpers/asset-paths';
+import * as ActivityTableModule from '../assets/script/app/activity/LayerActivityTable';
+import * as TableNames from '../assets/script/core/config/TableNames';
+import { NetRequestStatus, toCount } from '../assets/script/app/net/RequestGuard';
 
 // ============================================================
 // 真实资源
@@ -1336,4 +1341,396 @@ test('活动任务前往使用当前虚拟列表行的跳转编号', () => {
     const page = readFileSync('assets/script/app/activity/LayerActivityPage.ts', 'utf8');
     assert.match(page, /requestMainJump\(this, \{ goto: row\.goto \}\)/);
     assert.match(page, /this\.rows\[index\]/);
+});
+
+function transpileActivityModule(relativePath: string, mocks: Record<string, unknown>): Record<string, any> {
+    const exports: Record<string, any> = {};
+    const code = ts.transpileModule(readFileSync(relativePath, 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
+    }).outputText;
+    runInNewContext(code, {
+        exports,
+        console,
+        require: (name: string) => {
+            if (Object.prototype.hasOwnProperty.call(mocks, name)) return mocks[name];
+            throw new Error(`unexpected import ${name} in ${relativePath}`);
+        },
+    });
+    return exports;
+}
+
+test('C. RuntimeActivityRepository：peekState 实时读取缓存，订阅同时覆盖 CmdActivity / CmdRole', async () => {
+    let activityCmds: unknown[] = [{
+        activityRefId: 900, openResId: 1234,
+        detail: { dayChallengeActDetail: {
+            tlDayChallengeTask: [{ resId: 1, process: 20, state: ACTIVITY_STATE_FINISH }],
+            tlProgressInfo: [0],
+        } },
+    }];
+    let roleRows: unknown[] = [{ activityCoin: 60 }];
+    const claimedResIds: number[] = [];
+    const listeners = new Map<string, Array<{ caller: object; listener: () => void }>>();
+    const cache = {
+        getTlCmdActivity: () => activityCmds,
+        getTlCmdRole: () => roleRows,
+        setEventChange(cacheName: string, caller: object, listener: () => void) {
+            const list = listeners.get(cacheName) ?? [];
+            list.push({ caller, listener });
+            listeners.set(cacheName, list);
+        },
+        removeEventChange(cacheName: string, caller: object, listener: () => void) {
+            const list = listeners.get(cacheName) ?? [];
+            listeners.set(cacheName, list.filter((item) => item.caller !== caller || item.listener !== listener));
+        },
+    };
+    const tables: Record<string, unknown[]> = {
+        dayChallengeActTask: [],
+        dayChallengeActTaskProgress: [],
+        [TableNames.ACTIVITY_TAB_TABLE]: [],
+        [TableNames.ACTIVITY_TABLE]: [{ resId: 900, type: DAY_CHALLENGE_ACT_TYPE }],
+        [TableNames.ITEM_TABLE]: [],
+        [TableNames.ROLE_PROPERTY_TABLE]: [],
+    };
+    const repoExports = transpileActivityModule('assets/script/app/activity/LayerActivityRepository.ts', {
+        '../../framework/FW': { FW: { ShowReward() {} } },
+        '../../framework/ref/RefUtil': { RefUtil: { instance: {} } },
+        '../common/TableRead': { readRefRows: async (_ref: unknown, table: string) => tables[table] ?? [] },
+        '../cache/CacheMgr': { CacheMgr: { instance: cache } },
+        '../net/GameNet': { GameNet: { sendRequest: async (build: () => unknown) => { build(); return NetRequestStatus.Ok; } } },
+        '../net/RequestGuard': { toCount, NetRequestStatus },
+        './LayerActivityTable': ActivityTableModule,
+        './RequestActivityMsg': {
+            RequestTakeDayActProgressReward: class {
+                constructor(data: { resId: number }, _caller?: object, cb?: (rsp: unknown) => void) {
+                    claimedResIds.push(data.resId);
+                    cb?.({ tlCmdGoods: [] });
+                }
+            },
+            RequestTakeDayChallengeActReward: class {
+                constructor(data: { resId: number }, _caller?: object, cb?: (rsp: unknown) => void) {
+                    claimedResIds.push(data.resId);
+                    cb?.({ tlReward: [] });
+                }
+            },
+        },
+        '../../core/config/TableNames': TableNames,
+        '../net/Timeouts': { WRITE_TIMEOUT_MS: 1000 },
+    });
+    const repo = new repoExports.RuntimeActivityRepository();
+    const loaded = await repo.load();
+    assert.equal(loaded.state.instanceId, 1234);
+    assert.equal(loaded.state.coin, 60);
+    assert.equal(stateSignatureOf(repo.peekState()), stateSignatureOf(loaded.state));
+
+    activityCmds = [{
+        activityRefId: 900, openResId: 1234,
+        detail: { dayChallengeActDetail: {
+            tlDayChallengeTask: [{ resId: 1, process: 20, state: ACTIVITY_STATE_REWARDED }],
+            tlProgressInfo: [0],
+        } },
+    }];
+    roleRows = [{ activityCoin: 120 }];
+    const live = repo.peekState();
+    assert.notEqual(stateSignatureOf(live), stateSignatureOf(loaded.state));
+    assert.equal(live.tasks.get(1)?.state, ACTIVITY_STATE_REWARDED);
+    assert.equal(live.coin, 120);
+
+    const caller = {};
+    const listener = () => {};
+    const unsubscribe = repo.subscribe(caller, listener);
+    assert.deepEqual(Array.from(listeners.keys()).sort(), ['CmdActivity', 'CmdRole']);
+    unsubscribe();
+    unsubscribe();
+    assert.equal(listeners.get('CmdActivity')?.length, 0);
+    assert.equal(listeners.get('CmdRole')?.length, 0);
+
+    activityCmds = [
+        {
+            activityRefId: 901, openResId: 9999,
+            detail: { dayChallengeActDetail: { tlDayChallengeTask: [], tlProgressInfo: [] } },
+        },
+        {
+            activityRefId: 900, openResId: 1234,
+            detail: { dayChallengeActDetail: { tlDayChallengeTask: [], tlProgressInfo: [] } },
+        },
+    ];
+    await repo.load();
+    assert.equal(await repo.claimTask(1), NetRequestStatus.Ok);
+    assert.deepEqual(claimedResIds, [1234], '领奖必须使用 type=1001 活动条目的 openResId');
+
+    activityCmds = [{
+        activityRefId: 901, openResId: 9999,
+        detail: { dayChallengeActDetail: { tlDayChallengeTask: [], tlProgressInfo: [] } },
+    }];
+    await repo.load();
+    assert.equal(await repo.claimTask(1), repoExports.ActivityRequestExtra.NoInstance);
+    assert.deepEqual(claimedResIds, [1234], '非 1001 类型条目不得触发领奖请求');
+});
+
+test('D. 活动页：订阅传具名方法，缓存签名变化才触发重载', async () => {
+    const pageExports = transpileActivityModule('assets/script/app/activity/LayerActivityPage.ts', {
+        cc: {
+            _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },
+            Button: { EventType: { CLICK: 'click' } },
+            Color: class { set() {} },
+            instantiate: () => null,
+            Label: class {},
+            Node: class {},
+            SpriteFrame: class {},
+            UITransform: class {},
+        },
+        '../../framework/ui/PopupBase': { PopupBase: class {} },
+        '../card/CardLineupIcons': { loadArt: async () => null },
+        '../../vscrollview/VScrollView': { VirtualScrollView: class {} },
+        '../ArtPaths': { ACTIVITY_ART_ROOT: 'image/activity' },
+        '../common/QualityFrameArt': { qualityFrameName: (quality: number) => `q${quality}` },
+        './LayerActivityArt': { ACTIVITY_ART_NAMES: {}, boxArtKey: () => 'boxTaken', buttonArtKey: () => 'btnGreen' },
+        '../common/RewardIcon': { resolveRewardIconRef: () => null },
+        './LayerActivityRepository': { activityRepository: {}, ActivityRequestExtra: { NoInstance: 'noInstance' } },
+        '../common/QualityFrameLoader': { loadQualityFrameMap: async () => new Map() },
+        '../main/MainJump': { requestMainJump() {} },
+        '../itemdetail/ItemDetailTable': { itemNumberTextOf: (number: number) => String(number) },
+        './ActivityProgressBox': { ActivityProgressBox: class {} },
+        './ActivityTaskRow': { ActivityTaskRow: class {} },
+        './LayerActivityLayout': { ACTIVITY_BAR_LAYOUT: { barLeft: 0, barCenterY: 0, barHeight: 24 } },
+        './RewardPreviewPage': { RewardPreviewPage: class {} },
+        './LayerActivityTable': ActivityTableModule,
+        './LayerActivityTexts': { ACTIVITY_TEXTS },
+        '../net/RequestGuard': { NetRequestStatus },
+    });
+    const page = new pageExports.LayerActivityPage();
+    const stateOf = (coin: number) => ({ instanceId: 1, tasks: new Map(), claimedBoxes: [], coin });
+    let peek = stateOf(10);
+    const subscriptions: Array<{ caller: object; listener: () => void }> = [];
+    let unsubscribed = 0;
+    page.repo = {
+        subscribe(caller: object, listener: () => void) {
+            subscriptions.push({ caller, listener });
+            return () => { unsubscribed += 1; };
+        },
+        load: async () => { throw new Error('不应直接调用 load'); },
+        peekState: () => peek,
+        claimTask: async () => NetRequestStatus.Ok,
+        claimBox: async () => NetRequestStatus.Ok,
+    };
+    page.hintLabel = { string: '', color: {} };
+    let reloads = 0;
+    page.reload = async () => { reloads += 1; };
+    await page.onOpen();
+    assert.equal(reloads, 1);
+    assert.equal(subscriptions.length, 1);
+    assert.equal(subscriptions[0].caller, page);
+    assert.equal(subscriptions[0].listener, page.onActivityCacheChanged);
+
+    page.isPopupOpen = true;
+    page.snapshot = { state: stateOf(10), tasks: [], boxes: [] };
+    subscriptions[0].listener.call(subscriptions[0].caller);
+    assert.equal(reloads, 1, '签名没变不应重载');
+    peek = stateOf(20);
+    subscriptions[0].listener.call(subscriptions[0].caller);
+    assert.equal(reloads, 2, '缓存状态变化必须触发重载');
+    page.busy = true;
+    peek = stateOf(30);
+    subscriptions[0].listener.call(subscriptions[0].caller);
+    assert.equal(reloads, 2, '请求进行中不应重载');
+    page.busy = false;
+    page.onClose();
+    assert.equal(unsubscribed, 1);
+});
+
+test('B. ActivityRewardSlot：没有品质框时恢复预制体默认框，不残留上一格', () => {
+    const slotExports = transpileActivityModule('assets/script/app/activity/ActivityRewardSlot.ts', {
+        cc: {
+            _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },
+            Component: class {},
+            Label: class {},
+            Sprite: class {},
+            SpriteFrame: class {},
+        },
+    });
+    const slot = new slotExports.ActivityRewardSlot();
+    const defaultFrame = { name: 'default' };
+    const qualityFrame = { name: 'quality' };
+    slot.frame = { spriteFrame: defaultFrame };
+    slot.icon = { spriteFrame: null, node: { active: false } };
+    slot.num = { string: '', node: { active: false } };
+    slot.onLoad();
+    slot.render(qualityFrame, null, '3');
+    assert.equal(slot.frame.spriteFrame, qualityFrame);
+    assert.equal(slot.icon.node.active, false);
+    assert.equal(slot.num.string, '3');
+    assert.equal(slot.num.node.active, true);
+    slot.render(null, null, '');
+    assert.equal(slot.frame.spriteFrame, defaultFrame);
+    assert.equal(slot.num.node.active, false);
+});
+
+test('B. ActivityTaskRow：条件换图不残留旧帧，槽位列表只采集一次', () => {
+    const rowExports = transpileActivityModule('assets/script/app/activity/ActivityTaskRow.ts', {
+        cc: {
+            _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },
+            Button: { EventType: { CLICK: 'click' } },
+            Component: class {},
+            Label: class {},
+            Node: class {},
+            Sprite: class {},
+            SpriteFrame: class {},
+        },
+        '../common/RedDot': { RedDot: class {} },
+        './ActivityRewardSlot': { ActivityRewardSlot: class {} },
+    });
+    const row = new rowExports.ActivityTaskRow();
+    const defaultActionFrame = { name: 'defaultAction' };
+    const actionFrame = { name: 'action' };
+    const button = { interactable: true };
+    const slotA = {
+        node: { position: { x: 10 }, active: true },
+        rendered: null as unknown,
+        hideCalled: false,
+        render(qualityFrame: unknown, iconFrame: unknown, numberText: string) {
+            this.rendered = { qualityFrame, iconFrame, numberText };
+        },
+        hide() { this.hideCalled = true; },
+    };
+    const slotB = {
+        node: { position: { x: 20 }, active: true },
+        rendered: null as unknown,
+        hideCalled: false,
+        render(qualityFrame: unknown, iconFrame: unknown, numberText: string) {
+            this.rendered = { qualityFrame, iconFrame, numberText };
+        },
+        hide() { this.hideCalled = true; },
+    };
+    let scans = 0;
+    row.titleLabel = { string: '' };
+    row.actionLabel = { string: '' };
+    row.actionBackground = { spriteFrame: defaultActionFrame };
+    row.actionButton = { active: true, on() {}, getComponent: () => button };
+    row.actionRedDot = { setRedDot() {} };
+    row.takenStamp = { active: false };
+    row.rewardBar = { getComponentsInChildren: () => { scans += 1; return [slotB, slotA]; } };
+    row.onLoad();
+    const view = {
+        title: '标题',
+        actionText: '领取',
+        actionFrame: actionFrame as { name: string } | null,
+        actionEnabled: true,
+        actionVisible: true,
+        redDot: true,
+        taken: false,
+        slots: [{ qualityFrame: { name: 'q' }, iconFrame: null, numberText: '2' }],
+    };
+    assert.equal(row.slotCount, 2);
+    assert.equal(scans, 1);
+    row.render(view);
+    assert.equal(row.actionBackground.spriteFrame, actionFrame);
+    assert.deepEqual(slotA.rendered, { qualityFrame: { name: 'q' }, iconFrame: null, numberText: '2' });
+    assert.equal(slotA.node.active, true);
+    assert.equal(slotB.hideCalled, true);
+    view.actionFrame = null;
+    row.render(view);
+    assert.equal(row.actionBackground.spriteFrame, defaultActionFrame);
+    assert.equal(scans, 1, '重复渲染不得再次扫描槽位');
+});
+
+function transpileActivityPageModule(): Record<string, any> {
+    return transpileActivityModule('assets/script/app/activity/LayerActivityPage.ts', {
+        cc: {
+            _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },
+            Button: { EventType: { CLICK: 'click' } },
+            Color: class { set() {} },
+            instantiate: () => null,
+            Label: class {},
+            Node: class {},
+            SpriteFrame: class {},
+            UITransform: class {},
+        },
+        '../../framework/ui/PopupBase': { PopupBase: class {} },
+        '../card/CardLineupIcons': { loadArt: async () => null },
+        '../../vscrollview/VScrollView': { VirtualScrollView: class {} },
+        '../ArtPaths': { ACTIVITY_ART_ROOT: 'image/activity' },
+        '../common/QualityFrameArt': { qualityFrameName: (quality: number) => `q${quality}` },
+        './LayerActivityArt': { ACTIVITY_ART_NAMES: {}, boxArtKey: () => 'boxTaken', buttonArtKey: () => 'btnGreen' },
+        '../common/RewardIcon': { resolveRewardIconRef: () => null },
+        './LayerActivityRepository': { activityRepository: {}, ActivityRequestExtra: { NoInstance: 'noInstance' } },
+        '../common/QualityFrameLoader': { loadQualityFrameMap: async () => new Map() },
+        '../main/MainJump': { requestMainJump() {} },
+        '../itemdetail/ItemDetailTable': { itemNumberTextOf: (number: number) => String(number) },
+        './ActivityProgressBox': { ActivityProgressBox: class {} },
+        './ActivityTaskRow': { ActivityTaskRow: class {} },
+        './LayerActivityLayout': { ACTIVITY_BAR_LAYOUT: { barLeft: 0, barCenterY: 0, barHeight: 24 } },
+        './RewardPreviewPage': { RewardPreviewPage: class {} },
+        './LayerActivityTable': ActivityTableModule,
+        './LayerActivityTexts': { ACTIVITY_TEXTS },
+        '../net/RequestGuard': { NetRequestStatus },
+    });
+}
+
+function createActivityPageForTest(): {
+    page: any;
+    hintLabel: { string: string; color: unknown };
+    idleColor: { name: string };
+    errorColor: { name: string };
+} {
+    const page = new (transpileActivityPageModule().LayerActivityPage)();
+    const idleColor = { name: 'idle' };
+    const errorColor = { name: 'error' };
+    const hintLabel = { string: '', color: idleColor };
+    page.hintLabel = hintLabel;
+    page.hintIdleColor = idleColor;
+    page.hintErrorColor = errorColor;
+    page.coinLabel = { string: '' };
+    page.isPopupOpen = true;
+    page.node = { isValid: true };
+    return { page, hintLabel, idleColor, errorColor };
+}
+
+test('D. 活动页：成功刷新清空旧错误提示，空态显示真实积分', async () => {
+    const { page, hintLabel, idleColor, errorColor } = createActivityPageForTest();
+    page.setHint(ACTIVITY_TEXTS.offline, true);
+    assert.equal(hintLabel.color, errorColor);
+
+    page.loadArtFrames = async () => new Map();
+    page.loadQualityFrames = async () => new Map();
+    page.loadIconFrames = async () => new Map();
+    page.presentRows = () => {};
+    page.presentStrip = () => {};
+    page.snapshot = { state: stateOf({ coin: 25 }), tasks: [REAL_TASK_ROWS[0]], boxes: [] };
+    await page.present();
+    assert.equal(hintLabel.string, '');
+    assert.equal(hintLabel.color, idleColor);
+    assert.equal(page.coinLabel.string, '25');
+
+    page.rowList = { refreshList() {} };
+    page.boxRow = null;
+    page.boxTemplate = null;
+    page.barFill = { setPosition() {}, getComponent: () => ({ setContentSize() {} }) };
+    page.snapshot = { state: stateOf({ coin: 60 }), tasks: [], boxes: [] };
+    await page.present();
+    assert.equal(page.coinLabel.string, '60');
+    assert.equal(hintLabel.string, ACTIVITY_TEXTS.empty);
+});
+
+test('D. 活动页：写请求进行中缓存变化，失败返回后补一次刷新', async () => {
+    const { page, hintLabel } = createActivityPageForTest();
+    let peek = stateOf({ coin: 10 });
+    let reloads = 0;
+    page.repo = { peekState: () => peek };
+    page.snapshot = { state: stateOf({ coin: 10 }), tasks: [], boxes: [] };
+    page.reload = async () => { reloads += 1; };
+
+    await page.runWrite(async () => {
+        peek = stateOf({ coin: 20 });
+        page.onActivityCacheChanged();
+        assert.equal(reloads, 0, '请求进行中不应并发刷新');
+        return NetRequestStatus.Failed;
+    });
+    assert.equal(page.busy, false);
+    assert.equal(reloads, 1);
+    assert.equal(hintLabel.string, ACTIVITY_TEXTS.failed);
+
+    peek = page.snapshot.state;
+    await page.runWrite(async () => NetRequestStatus.Offline);
+    assert.equal(reloads, 1, '缓存未变化时失败分支不刷新');
+    assert.equal(hintLabel.string, ACTIVITY_TEXTS.offline);
 });

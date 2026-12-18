@@ -12,12 +12,6 @@ export interface ILeagueCreateControllerOptions {
     readonly repository: Pick<ILeagueRepository, 'createCost' | 'requestCreat'>;
 }
 
-/**
- * 创建联盟的业务编排：守卫链、费用复读、发包、成功通知。
- *
- * 与 `LeagueEditController` 同构 —— 每次打开由外部 Composition 新建一个实例，
- * 关闭即 `dispose()`，`removeCaller(this)` 作废在飞请求，迟到回包不再上屏。
- */
 export class LeagueCreateController extends ControllerBase {
     private submitting = false;
 
@@ -27,7 +21,6 @@ export class LeagueCreateController extends ControllerBase {
 
     start(): void {
         this.listen(LeagueCreateEvent.Intent, this.onIntent);
-        // PopupManager 在 view.onOpen 之后才打开组合会话 ⇒ 首屏状态与取数都由这里主动推。
         this.publish();
         void this.refreshCost();
     }
@@ -65,13 +58,6 @@ export class LeagueCreateController extends ControllerBase {
         }
     }
 
-    /**
-     * 老端 `onClickCreat()` 的守卫链：防连点 → 空名 → 现读消耗 → 钱够 → 发包。
-     *
-     * 提交时**重新读一次** `createCost()`：表可热更、金币也可能刚被花掉。
-     * 每个 `await` 后都用 `isDisposed` + `model.name !== name` 作废迟到结果
-     * （结果回来时输入框已被改动 ⇒ 放弃，同老端 `input.text != labName`）。
-     */
     private async submit(name: string, quickJoin: boolean): Promise<void> {
         if (this.submitting) return;
         const { model, repository } = this.options;
@@ -95,8 +81,8 @@ export class LeagueCreateController extends ControllerBase {
             const result = await repository.requestCreat(model.banner, name, quickJoin, this);
             if (this.isDisposed || model.name !== name) return;
             if (result === NetRequestStatus.Ok) {
-                this.emitOutput({ kind: LeagueCreateOutput.Close });
                 this.emitOutput({ kind: LeagueCreateOutput.Joined });
+                this.emitOutput({ kind: LeagueCreateOutput.Close });
                 return;
             }
             this.emitOutput({ kind: LeagueCreateOutput.Tip, text: result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
@@ -111,7 +97,6 @@ export class LeagueCreateController extends ControllerBase {
         }
     }
 
-    /** 老端 `ModelGoods.CheckHaveEnoughCostAndOpenAlert()` 的三级兜底。 */
     private costTip(cost: ILeagueCostView): string {
         if (cost.unenoughTips) return cost.unenoughTips;
         if (cost.name) return fillLeagueText(LEAGUE_TEXTS.cost.notEnoughTemplate, cost.name);

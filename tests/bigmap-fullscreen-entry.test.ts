@@ -1,5 +1,6 @@
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
 import { MainTabEvent, MainTabOutput } from '../assets/script/app/main/MainTabEvents';
+import { OfferController } from '../assets/script/app/main/OfferController';
 import { MainTabController } from '../assets/script/app/main/MainTabController';
 import { MainTab } from '../assets/script/app/main/MainTabModel';
 import { createControllerContext } from './helpers/controller-context';
@@ -51,6 +52,7 @@ async function makeHost(currentTab = 3, returnHexId?: number) {
             if (name.endsWith('/MainTabHost')) return { MainTab };
             if (name.endsWith('/MainPageComposition')) return { MainPageComposition: class { territory = null; start() {} dispose() {} } };
             if (name.endsWith('/ComponentController')) return componentControllerModule(context);
+            if (name.endsWith('/OfferController')) return { OfferController };
             if (name.endsWith('/MainTabController')) return { MainTabController };
             if (name.endsWith('/MainTabModel')) return { MainTab };
             // 回城 / 快速寻敌那条链订阅「领地页已挂载」；本文件只关心底栏切页。

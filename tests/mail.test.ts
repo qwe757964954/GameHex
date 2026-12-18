@@ -64,7 +64,6 @@ import {
     autoDeleteArgs,
     buildMailRowView,
     detailButtonText,
-    isLongText,
     mailRewardsOf,
     mailRewardsOfArray,
     mailStateOf,
@@ -79,7 +78,6 @@ import {
     pickTakeIds,
     plainMailContent,
     sortMails,
-    splitMailLines,
 } from '../assets/script/app/mail/MailTable';
 import {
     MAIL_TEXTS,
@@ -320,13 +318,10 @@ test('A12 ⚠️ `gameConfig` 现值就是 50 / 40 —— 与 FGUI 文案「超�
         '超过40天未领取或未领取总数超出50的将会自动删除');
 });
 
-test('A13 `plainMailContent` / `splitMailLines`：`<br/>` 是换行（普通 Label 不认，必须换掉）', () => {
+test('A13 `plainMailContent`：`<br/>` 是换行（普通 Label 不认，必须换掉）', () => {
     assert.equal(plainMailContent('a<br/>b'), 'a\nb');
     assert.equal(plainMailContent('<br/>a<br/><br/>b'), '\na\n\nb');
-    assert.deepEqual(splitMailLines('a<br/>b'), ['a', 'b']);
     assert.equal(plainMailContent(undefined as unknown as string), '');
-    assert.equal(isLongText('一二三'), false);
-    assert.equal(isLongText('一二三<br/>四'), true);
 });
 
 test('A14 `mailRewardsOf`：`CmdGoodsList.tlCmdGoods`；`number` 是字符串的 Long', () => {
@@ -859,7 +854,7 @@ test('D2 ⚠️ 4 个协议类名与老端一致（改一个字母就是静默�
         CmdMailDeleteRspMsg: 172353567, CmdMailTakeRewardRspMsg: 555367350,
     })) {
         assert.ok(cmd.includes(name), `Cmd.d.ts 里没有 ${name}`);
-        assert.ok(text.includes(String(id)), `RequestMailMsg 文件头没记下 ${name} = ${id}`);
+        assert.ok(cmd.includes(`${name} = ${id}`), `Cmd.d.ts 里 ${name} 的 MessageId 不是 ${id}`);
     }
 });
 
@@ -870,7 +865,8 @@ test('mail › D3 ⚠️ 写请求必须走 `sendGameRequest`（超时 / 离线 
     assert.ok(text.includes(`import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from '../net/Timeouts';`), '超时常量走公共真源');
     assert.ok(/MAIL_READ_TIMEOUT_MS\s*=\s*READ_TIMEOUT_MS/.test(text), '读超时导出必须复用公共真源');
     assert.ok(/MAIL_WRITE_TIMEOUT_MS\s*=\s*WRITE_TIMEOUT_MS/.test(text), '写超时导出必须复用公共真源');
-    assert.ok(text.includes('reset()'), 'Repository 必须有 reset（换号 / 重登要清本地快照）');
+    assert.ok(text.includes('resetSession()'), 'Repository 必须有 resetSession（换号 / 重登要清本地快照）');
+    assert.ok(text.includes('resetSession(): void'), 'resetSession 必须暴露到 IMailRepository 接口');
 });
 
 test('D4 ⚠️ 邮件**不走 `GameCache`**：Repository 自己存快照（`CmdCache` 里没有 mail 条目）', () => {
@@ -893,9 +889,10 @@ test('D5 ⚠️ `id` 一律走 `toIdString`；发包传**十进制字符串**（
 
 test('D6 ⚠️ `renderItemFn` 只绑**一次**（在 `onInit`）—— 绑在 `onOpen` 会让复用行串数据', () => {
     const text = src('MailPage.ts');
-    const onInit = text.slice(text.indexOf('protected onInit'));
-    const onOpen = text.slice(text.indexOf('protected async onOpen'), text.indexOf('protected async onOpen') + 1200);
+    const onInit = text.slice(text.indexOf('protected onInit'), text.indexOf('protected async onViewReady'));
     assert.ok(onInit.includes('renderItemFn'), 'renderItemFn 应当在 onInit 里绑');
+    assert.equal((text.match(/renderItemFn\s*=/g) ?? []).length, 1, 'renderItemFn 只许赋值一次');
+    const onOpen = text.slice(text.indexOf('protected async onOpen'), text.indexOf('protected async onViewReady'));
     assert.equal(onOpen.includes('renderItemFn ='), false, 'onOpen 里不许重绑 renderItemFn');
 });
 
@@ -964,12 +961,21 @@ test('D12 `open.json` 里 `LayerMail` 已登记（refId=301 / belond=3 / order=7
     assert.deepEqual(row.condition, [], 'condition 应为空');
 });
 
-test('D13 有意的四处偏离都写在文件头（正文高度 400/580、不做滚动、不带富文本）', () => {
+test('D13 详情正文高度口径（有奖励 400 / 无奖励 580，由 applyContentHeight 切换）', () => {
     const text = src('MailDetailPage.ts');
-    assert.ok(text.includes('长文本不做滚动列表'));
-    assert.ok(text.includes('无奖励时拉到 580') || text.includes('无奖励时把它拉到 580') || text.includes('applyContentHeight'));
+    assert.ok(text.includes('applyContentHeight'), '详情页应通过 applyContentHeight 切换正文高度');
     assert.equal(MAIL_CONTENT_HEIGHT_WITH_REWARD, 400);
     assert.equal(MAIL_CONTENT_HEIGHT_NO_REWARD, 580);
+});
+
+test('D15 换号 / 重登重置入口登记：ProcedureLogin 与 PostLoginComposition 都调用 mailRepository.resetSession()', () => {
+    for (const file of [
+        'assets/script/app/procedure/ProcedureLogin.ts',
+        'assets/script/app/bootstrap/login/PostLoginComposition.ts',
+    ]) {
+        const text = readFileSync(file, 'utf8');
+        assert.ok(text.includes('mailRepository.resetSession()'), `${file} 缺 mailRepository.resetSession()`);
+    }
 });
 
 test('D14 判定与美术 / 文案分层：`MailTable` 不 import `cc` / `MailArt` / `MailTexts`（保住可单测）', () => {
@@ -999,7 +1005,6 @@ test('E1 文案表键齐全（值不许空串）', () => {
         empty: MAIL_TEXTS.empty,
         autoDelete: MAIL_TEXTS.templates.autoDelete,
         read: MAIL_TEXTS.state.read,
-        taken: MAIL_TEXTS.state.taken,
         deleteConfirm: MAIL_TEXTS.deleteConfirm.content,
     })) {
         assert.ok(typeof value === 'string' && value.length > 0, `${name} 是空文案`);

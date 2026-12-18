@@ -1,9 +1,12 @@
 
 import { view, macro, assetManager, director } from 'cc';
 import * as env from 'cc/env';
+import { devLog, setDevLogEnabled } from '../framework/log/DevLog';
 
 /** `cc/env` 声明里没有、但微信小游戏运行时存在的子平台开关。 */
 const envExtra = env as unknown as { readonly WECHAT_GAME_SUB?: boolean };
+
+setDevLogEnabled(env.DEBUG === true);
 
 export type saveType = boolean | string | number;
 
@@ -126,8 +129,8 @@ export class EngineMain {
                 if (wx) {
                     try {
                         const winInfo = wx.getSystemInfoSync()
-                        console.log("getSystemInfoSync")
-                        console.log(winInfo)
+                        devLog("getSystemInfoSync")
+                        devLog(winInfo)
 
                         EngineMain.wxInfoPlatform = winInfo.platform;
                         EngineMain.wxScreenWidth = winInfo.screenWidth;
@@ -152,29 +155,18 @@ export class EngineMain {
 
         EngineMain.fpsFrameRate = EngineMain.getDefFPS()
 
-        console.log("")
-        console.log("微信平台默认开启,: ", macro.CLEANUP_IMAGE_CACHE);
-        console.log("engine name: ", eng.engineName);
-        console.log("engine version: ", eng.engineVersion);
-        console.log("os: ", eng.os);
-        console.log("isPC: ", eng.isPC);
-        console.log("isMobile: ", eng.isMobile);
-        console.log("isIOS: ", eng.isIOS);
-        console.log("isAndroid: ", eng.isAndroid);
-        console.log("isLinux: ", eng.isLinux);
-        console.log("isNative: ", eng.isNative);
-        console.log("isBrowser: ", eng.isBrowser);
-        // console.log("CC_WECHATGAME: ", CC_WECHATGAME);
-        // removed: cc.sys X (CC 3.x removes platform constant)
-        // removed: cc.sys X (CC 3.x removes platform constant)
-        // removed: cc.sys X (CC 3.x removes platform constant)
-        // removed: cc.sys X (CC 3.x removes platform constant)
-
-        // removed: cc.sys X (CC 3.x removes platform constant)
-        // removed: cc.sys X (CC 3.x removes platform constant)
-        // removed: cc.sys X (CC 3.x removes platform constant)
-        // removed: cc.sys X (CC 3.x removes platform constant)
-        // removed: cc.sys X (CC 3.x removes platform constant)
+        devLog("")
+        devLog("微信平台默认开启,: ", macro.CLEANUP_IMAGE_CACHE);
+        devLog("engine name: ", eng.engineName);
+        devLog("engine version: ", eng.engineVersion);
+        devLog("os: ", eng.os);
+        devLog("isPC: ", eng.isPC);
+        devLog("isMobile: ", eng.isMobile);
+        devLog("isIOS: ", eng.isIOS);
+        devLog("isAndroid: ", eng.isAndroid);
+        devLog("isLinux: ", eng.isLinux);
+        devLog("isNative: ", eng.isNative);
+        devLog("isBrowser: ", eng.isBrowser);
 
         let tlInfo: string[] = [eng.engineVersion, eng.os, "unknown"]
         if (eng.isPC) { tlInfo.push("isPC") }
@@ -196,8 +188,8 @@ export class EngineMain {
 
         EngineMain.getFPSFrameRate()
 
-        console.log(sDeviceInfo)
-        console.log("")
+        devLog(sDeviceInfo)
+        devLog("")
 
     }
 
@@ -363,7 +355,7 @@ export class EngineMain {
         }
         let wx = window["wx"];
         if (wx && wx.triggerGC) {
-            console.log('Memory triggerGC')
+            devLog('Memory triggerGC')
             wx.triggerGC();
         }
     }

@@ -167,12 +167,13 @@ export function ccStub(parts: Record<string, unknown> = {}): Record<string, unkn
         Vec3: FakeVec3,
         Color: FakeColor,
         UITransform: class {},
-        Button: class { static EventType = { CLICK: 'click' }; },
+        Button: class { static EventType = { CLICK: 'click' }; static Transition = { NONE: 0 }; },
         Sprite: class {},
         Label: class {},
         Widget: class {},
         UIOpacity: class {},
         EventTouch: class {},
+        game: { totalTime: 0 },
         ...parts,
     };
 }

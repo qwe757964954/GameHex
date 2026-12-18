@@ -1,18 +1,10 @@
 import { _decorator, Button, Component, Label, Node, Sprite } from 'cc';
 import { RoleBagArtKind, loadRoleBagIconSprite, loadRoleQualityFrame } from './RoleArtLoader';
-import { roleRepository } from './RoleRepository';
 import { ROLE_TEXTS } from './RoleTexts';
 import type { IRoleGemEntry, IRoleGemSocket } from './RoleTypes';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 装备详情「宝石镶嵌」页的单行槽位卡片。
- *
- * 空槽显示槽位序号角标、「N号插槽」、「未镶嵌宝石（点击镶嵌）」与「镶嵌」按钮；
- * 已镶嵌行显示品质底、宝石名、属性摘要与「替换」按钮。
- * 点击整行或操作按钮都不直接改数据，而是把孔位意图交回宿主弹窗，由角色控制器统一处理。
- */
 @ccclass('RoleEquipGemItem')
 export class RoleEquipGemItem extends Component {
     @property({ type: Button, tooltip: '整行点击触发镶嵌 / 替换' })
@@ -44,6 +36,7 @@ export class RoleEquipGemItem extends Component {
 
     private currentSocket: IRoleGemSocket | null = null;
     private actionCallback: (socket: IRoleGemSocket) => void = null!;
+    private findGem: ((id: string) => IRoleGemEntry | null) | null = null;
     private renderRevision = 0;
 
     protected onLoad(): void {
@@ -55,17 +48,19 @@ export class RoleEquipGemItem extends Component {
         socket: IRoleGemSocket | null | undefined,
         onAction: (socket: IRoleGemSocket) => void,
         slotOrder = 1,
+        findGem?: (id: string) => IRoleGemEntry | null,
     ): void {
         const revision = ++this.renderRevision;
         this.currentSocket = socket ?? null;
         this.actionCallback = onAction;
+        this.findGem = findGem ?? null;
         this.node.active = true;
 
         const order = socket?.order || slotOrder;
         this.orderLabel.string = String(order);
         this.rowButton.interactable = !!socket;
 
-        const gem = socket?.gemId ? roleRepository.findGem(socket.gemId) : null;
+        const gem = socket?.gemId ? this.findGem?.(socket.gemId) ?? null : null;
         if (!gem) {
             this.renderEmpty(order, !!socket);
             return;
@@ -77,6 +72,7 @@ export class RoleEquipGemItem extends Component {
 
     private renderEmpty(order: number, showAction: boolean): void {
         this.qualitySprite.node.active = false;
+        this.qualitySprite.spriteFrame = null;
         this.gemSprite.node.active = false;
         this.gemSprite.spriteFrame = null;
         this.emptyRing.active = true;
@@ -88,7 +84,9 @@ export class RoleEquipGemItem extends Component {
 
     private renderGem(gem: IRoleGemEntry): void {
         this.qualitySprite.node.active = true;
+        this.qualitySprite.spriteFrame = null;
         this.gemSprite.node.active = true;
+        this.gemSprite.spriteFrame = null;
         this.emptyRing.active = false;
         this.nameLabel.string = gem.name;
         this.attrLabel.string = gem.desc;

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
-import { NetRequestStatus, sendGameRequest, sendGameRequestResult, withTimeout } from '../assets/script/app/net/RequestGuard';
+import { NetFailureReason, NetRequestStatus, sendGameRequest, sendGameRequestResult, withTimeout } from '../assets/script/app/net/RequestGuard';
 import type { GameRequestStatus, IGameRequestOptions } from '../assets/script/app/net/RequestGuard';
 import { TMap } from '../assets/script/framework/collection/TMap';
 
@@ -92,7 +92,7 @@ function harness(delay: () => Promise<void> = async () => {}) {
     const fw = { FW: { ignoreShowloadingNet: [], Task: { delay }, showTip: (tip: string) => tips.push(tip),
         CacheMgr: { handleCmdCache: () => { cacheUpdates++; } } } };
     const Request = load('assets/script/framework/net/NetworkRequest.ts', (name) =>
-        name.endsWith('/FW') ? fw : { ScriptObject: class {} }).NetworkRequest as new () => IRequest;
+        name.endsWith('/FW') ? fw : name.endsWith('/NetResult') ? { NetFailureReason } : { ScriptObject: class {} }).NetworkRequest as new () => IRequest;
     const Connected = load('assets/script/framework/net/state/ConnectedNetState.ts', (name) => {
         if (name.endsWith('/BaseNetState')) return { BaseNetState: class {
             isSwitchFinish = true; error() {} warn() {}
@@ -102,6 +102,8 @@ function harness(delay: () => Promise<void> = async () => {}) {
         if (name.endsWith('/NetSocket')) return { NetSocket: { heartbeatMsgName: 'heartbeat', msgEventProxy: { execute() {} } } };
         if (name.endsWith('/NetSocketBase')) return { NetStateType };
         if (name.endsWith('/FW')) return fw;
+        if (name.endsWith('/NetResult')) return { NetFailureReason };
+        if (name.endsWith('/log/DevLog')) return { devLog: () => {} };
         return {};
     }).ConnectedNetState as new () => IState;
     const Socket = load('assets/script/framework/net/NetSocket.ts', (name) => {
@@ -115,6 +117,7 @@ function harness(delay: () => Promise<void> = async () => {}) {
         if (name.endsWith('/EventProxy')) return { EventProxy: class { addListener() {} } };
         if (name.endsWith('/TaskQueue')) return { TaskQueue: class {} };
         if (name.endsWith('/FW')) return fw;
+        if (name.endsWith('/NetResult')) return { NetFailureReason };
         return {};
     }).NetSocket as new (name: string, container: object) => ISocket;
     const socket = new Socket('test', {});
@@ -246,7 +249,7 @@ test('已发送请求取消后迟到回包仍更新公共缓存，等待保持�
 
 test('GameNet request 统一连接判定与超时取消，send 和 sendNow 保留真实请求取消能力', async () => {
     const Request = load('assets/script/framework/net/NetworkRequest.ts', (name) =>
-        name.endsWith('/ScriptObject') ? { ScriptObject: class {} } : {}).NetworkRequest;
+        name.endsWith('/ScriptObject') ? { ScriptObject: class {} } : name.endsWith('/NetResult') ? { NetFailureReason } : {}).NetworkRequest;
     const Proxy = { addCallerCleanup: () => () => {} };
     interface IGameNet {
         request(msg: object, options?: IGameRequestOptions): Promise<GameRequestStatus>;
@@ -299,7 +302,7 @@ test('GameNet request 统一连接判定与超时取消，send 和 sendNow 保�
     write.cancel?.();
     assert.equal(await write, false);
     Object.assign(net, { _protoMgr: { getMessageId: () => 0 } });
-    await assert.rejects(net.send({ getReqMsgProtoName: () => 'UnknownReqMsg' }), /协议编码失败/);
+    assert.equal(await net.send({ getReqMsgProtoName: () => 'UnknownReqMsg' }), false);
     Object.assign(net, { _netSocket: socket });
     socket.isSocketConnected = true;
     assert.equal(await net.request(message), 'failed');
@@ -386,8 +389,8 @@ test('GM 请求复用共享入口：离线不发送，列表成功或失败都�
             sendRequest: (make: () => unknown, options?: unknown) => sendGameRequest(net, make, options),
             instance: net,
         } };
-        if (name.endsWith('/RequestGuard')) return { NetRequestStatus, sendGameRequest };
-        if (name.endsWith('/NetResult')) return { NetRequestStatus };
+        if (name.endsWith('/RequestGuard')) return { NetFailureReason, NetRequestStatus, sendGameRequest };
+        if (name.endsWith('/NetResult')) return { NetFailureReason, NetRequestStatus };
         if (name.endsWith('/RequestSystemMsg')) return { RequestGmList: Request, RequestSystemGm: Request };
         return {};
     }).GMCommandTable as typeof import('../assets/script/app/gm/GMCommandTable').GMCommandTable;

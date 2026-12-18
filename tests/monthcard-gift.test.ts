@@ -18,13 +18,14 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { spriteFramePathOf } from '../assets/script/app/ArtPaths';
+import { spriteFramePath, spriteFramePathOf } from '../assets/script/app/ArtPaths';
 import {
     MONTHCARD_ART,
     MONTHCARD_FRAME_NAMES,
     backgroundArtForType,
+    currencyRewardFramePath,
+    dotArtForType,
     monthCardArtRef,
-    monthCardFramePath,
 } from '../assets/script/app/monthcard/MonthCardGiftArt';
 import {
     MONTHCARD_ENTRY_LAYOUT,
@@ -58,16 +59,21 @@ import {
     buildView,
     buildViews,
     boughtTagDyOf,
-    currencyRewardFramePath,
     formatRemain,
     layoutDyOf,
     mustTakeDailyRewardFirst,
     phaseOf,
-    startOfDay,
-    toMillis,
 } from '../assets/script/app/monthcard/MonthCardGiftTable';
+import { startOfDay, toMillis } from '../assets/script/core/time/TimeMs';
 import type { IMonthCardGift } from '../assets/script/app/monthcard/MonthCardGiftTable';
-import { MONTHCARD_TEXTS } from '../assets/script/app/monthcard/MonthCardGiftTexts';
+import { MONTHCARD_TEXTS, remainText } from '../assets/script/app/monthcard/MonthCardGiftTexts';
+import { MonthCardGiftController } from '../assets/script/app/monthcard/MonthCardGiftController';
+import { MonthCardGiftEvent, MonthCardGiftIntentKind, MonthCardGiftOutputKind, type MonthCardGiftOutputEvent } from '../assets/script/app/monthcard/MonthCardGiftEvents';
+import type { IMonthCardGiftRepository } from '../assets/script/app/monthcard/MonthCardGiftRepository';
+import { OfferController, type OfferPorts } from '../assets/script/app/main/OfferController';
+import { EventMgr } from '../assets/script/framework/event/EventMgr';
+import { NetRequestStatus } from '../assets/script/app/net/RequestGuard';
+import { createControllerContext } from './helpers/controller-context';
 import { RES_BAR_ICON_ART } from '../assets/script/app/main/MainResBarTypes';
 import { resIconRoot } from '../assets/script/app/common/ResTypes';
 import { assetPath } from './helpers/asset-paths';
@@ -102,6 +108,15 @@ test('formatRemain 在「整 1 天」处切换单位：> 86400 秒给天数，�
 
     // 已过期（负数）按 0 处理，不出现 "-1" 这种文案
     assert.deepEqual(formatRemain(-5000), { day: '00:00:00', isDayUnit: false });
+});
+
+test('remainText：天数单位才拼「天」，≤1 天的 HH:mm:ss 不拼后缀', () => {
+    assert.equal(remainText(2 * DAY_MS), '剩余2天');
+    assert.equal(remainText(DAY_MS + 1000), '剩余1天');
+    assert.equal(remainText(DAY_MS), '剩余24:00:00');
+    assert.equal(remainText(3599000), '剩余00:59:59');
+    assert.equal(remainText(0), '剩余00:00:00');
+    assert.equal(remainText(-5000), '剩余00:00:00');
 });
 
 test('startOfDay 取本地时区当天 0 点', () => {
@@ -157,9 +172,9 @@ test('⚠️ 真实表：价格取 payChannel.rmb（= 30），不是 monthCardAc
     const premium = gifts.find((gift) => gift.type === MONTH_CARD_TYPE_PREMIUM)!;
     assert.equal(welfare.title, '福利月卡');
     assert.equal(premium.title, '超值月卡');
-    assert.equal(welfare.dotArt, MONTHCARD_ART.dotNormal);
-    assert.equal(premium.dotArt, MONTHCARD_ART.dotRich);
-    assert.notEqual(welfare.dotArt, premium.dotArt, '两张卡的特权行点图必须是两张图');
+    assert.equal(dotArtForType(welfare.type), MONTHCARD_ART.dotNormal);
+    assert.equal(dotArtForType(premium.type), MONTHCARD_ART.dotRich);
+    assert.notEqual(dotArtForType(MONTH_CARD_TYPE_WELFARE), dotArtForType(MONTH_CARD_TYPE_PREMIUM), '两张卡的特权行点图必须是两张图');
     assert.ok(welfare.plan < premium.plan, 'buildGifts 要按 plan 升序，列表顺序跟它走');
 });
 
@@ -398,12 +413,16 @@ test('文案常量与老端 key 对得上（续费 / 每日奖励提示）', () 
 // ============================================================
 
 test('月卡的每张图都能落到正确目录，且两张卡面是两张不同的图', () => {
-    assert.equal(MONTHCARD_FRAME_NAMES.length, 11, `应当预加载 11 张月卡图，实际 ${MONTHCARD_FRAME_NAMES.length}`);
-    assert.equal(new Set(MONTHCARD_FRAME_NAMES).size, MONTHCARD_FRAME_NAMES.length, '预加载清单里有重复项');
-    for (const name of MONTHCARD_FRAME_NAMES) {
+    assert.deepEqual(Array.from(MONTHCARD_FRAME_NAMES), [
+        MONTHCARD_ART.bgNormal,
+        MONTHCARD_ART.bgRich,
+        MONTHCARD_ART.dotNormal,
+        MONTHCARD_ART.dotRich,
+    ], '运行期帧清单只应包含 Entry 实际取图的 4 张');
+    for (const name of Object.values(MONTHCARD_ART)) {
         const ref = monthCardArtRef(name);
         assertSpriteExists(ref.root, ref.name, `月卡图（${name}）`);
-        assert.equal(monthCardFramePath(name), spritePath(ref.root, ref.name));
+        assert.equal(spriteFramePath(ref.root, ref.name), spritePath(ref.root, ref.name));
     }
 
     // 卡面按类型分流：两张卡是两套图（不是染色）
@@ -637,16 +656,16 @@ test('月卡购买：rsp.ret 为真后必须触发支付（FW.pay(payId, "common
 
 test('月卡购买成功：靠 CmdCardBuyBroMsg 广播弹奖励（不是 rsp.ret 弹，那只是「受理」）', () => {
     const repository = src('MonthCardGiftRepository.ts');
-    // 老端 `ModelMonthCard.enter()` 挂 `CmdCardBuyBroMsg`：服务端真发货（endTime 已加、buyReward 已发）
-    // 后才广播；rsp.ret 只代表「受理了请求」（还没付款）。所以奖励弹窗必须挂广播，不能挂在 rsp 回调里。
     assert.match(repository, /addEvent\('CmdCardBuyBroMsg'/);
     assert.match(repository, /msg\?\.tlRewards/);
 
-    // 广播回调在 Page 里：飘字 + 弹奖励 + 重刷（老端 `FW.showTip` + `FW.ShowReward(broMsg.tlRewards)`）
-    const page = src('MonthCardGiftPage.ts');
-    assert.match(page, /FW\.showTip\(MONTHCARD_TEXTS\.buySuccess\)/);
-    assert.match(page, /if \(goods\.length > 0\) FW\.ShowReward\(goods\)/);
-    assert.match(page, /this\.repo\.listen\(this, this\.onBuySettled\)/);
+    const controller = src('MonthCardGiftController.ts');
+    assert.match(controller, /OfferEvent\.MonthDelivered/);
+    assert.match(controller, /MONTHCARD_TEXTS\.buySuccess/);
+    assert.match(controller, /MonthCardGiftOutputKind\.Reward/);
+    const composition = readFileSync('assets/script/app/bootstrap/MonthCardGiftPopupComposition.ts', 'utf8');
+    assert.match(composition, /FW\.showTip\(output\.text\)/);
+    assert.match(composition, /FW\.ShowReward\(output\.goods\)/);
 });
 
 test('月卡领取每日奖励：响应里的 tlReward 要弹奖励（老端 ModelActivity 直接 FW.ShowReward）', () => {
@@ -655,6 +674,98 @@ test('月卡领取每日奖励：响应里的 tlReward 要弹奖励（老端 Mod
     // `CmdTakeMonthCardActRewardRspMsg` 只有 `tlReward` 一个字段、没有 ret，成功判据是「响应到达」。
     assert.match(repository, /responded = true;/);
     assert.match(repository, /if \(goods && goods\.length > 0\) FW\.ShowReward\(goods\)/);
+});
+
+test('月卡控制器：写请求宿主为 OfferController，Started 锁按钮并乐观领取，广播履约发奖重刷', async t => {
+    const outputs: MonthCardGiftOutputEvent[] = [];
+    const collector = {};
+    EventMgr.instance.on(MonthCardGiftEvent.Output, (output: MonthCardGiftOutputEvent) => outputs.push(output), collector);
+    const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+    let delivery: ((goods: CmdGoods[]) => void) | null = null;
+    let listenedCaller: object | null = null;
+    const calls: unknown[][] = [];
+    let snapshot: IMonthCardGiftSnapshot = {
+        gifts: [fakeGift({ plan: 1, type: MONTH_CARD_TYPE_PREMIUM }, 1)],
+        states: new Map([[1, { claimedToday: false, activityResId: 41005 }]]),
+        endTimes: new Map([[1, Date.now() + 10 * DAY_MS]]),
+        now: Date.now(),
+    };
+    const repo: IMonthCardGiftRepository = {
+        async load() {
+            return snapshot;
+        },
+        async buy(type: number, payId: number, caller?: object) {
+            calls.push(['buy', type, payId, caller]);
+            return NetRequestStatus.Ok;
+        },
+        async claim(activityResId: number, caller?: object) {
+            calls.push(['claim', activityResId, caller]);
+            snapshot = { ...snapshot, states: new Map([[1, { claimedToday: true, activityResId }]]) };
+            return NetRequestStatus.Ok;
+        },
+        listen(caller: object, onReward: (goods: CmdGoods[]) => void) {
+            listenedCaller = caller;
+            delivery = onReward;
+        },
+        unlisten(caller: object) {
+            calls.push(['unlisten', caller]);
+        },
+    };
+    const offer = new OfferController(createControllerContext(), {
+        battle: { openPlan: async () => NetRequestStatus.Ok, takeReward: async () => NetRequestStatus.Ok },
+        first: { buy: async () => NetRequestStatus.Ok, claim: async () => NetRequestStatus.Ok },
+        month: { buy: repo.buy, claim: repo.claim, listen: repo.listen, unlisten: repo.unlisten },
+        gift: { buyGift: async () => NetRequestStatus.Ok },
+        total: { claim: async () => NetRequestStatus.Ok },
+        daily: { claimAcc: async () => NetRequestStatus.Ok, claimDay: async () => NetRequestStatus.Ok },
+    });
+    offer.start();
+    const controller = new MonthCardGiftController(createControllerContext(), repo);
+    t.after(() => {
+        controller.dispose();
+        offer.dispose();
+        EventMgr.instance.offTarget(collector);
+    });
+    const lastRender = () => {
+        const output = outputs.at(-1);
+        if (!output || output.kind !== MonthCardGiftOutputKind.Render) throw new Error('expected render output');
+        return output.state;
+    };
+
+    await controller.start();
+    assert.equal(listenedCaller, controller);
+    assert.equal(lastRender().views[0].phase, 'claimable');
+
+    EventMgr.instance.emit(MonthCardGiftEvent.Intent, { kind: MonthCardGiftIntentKind.Claim, plan: 999 });
+    const invalidOutput = outputs.at(-1);
+    assert.equal(invalidOutput?.kind, MonthCardGiftOutputKind.Tip);
+    assert.equal(invalidOutput?.kind === MonthCardGiftOutputKind.Tip ? invalidOutput.text : '', MONTHCARD_TEXTS.activityUnavailable);
+    assert.deepEqual(calls, [], '缺少活动状态时不能提交领取请求');
+
+    EventMgr.instance.emit(MonthCardGiftEvent.Intent, { kind: MonthCardGiftIntentKind.Claim, plan: 1 });
+    assert.equal(lastRender().busy, true);
+    assert.equal(lastRender().views[0].claimedToday, true, 'Started 先乐观标记已领取');
+    await flush();
+    assert.deepEqual(calls[0], ['claim', 41005, offer], '请求宿主必须是长生命周期的 OfferController');
+    assert.equal(lastRender().busy, false);
+    assert.equal(lastRender().views[0].claimedToday, true);
+
+    EventMgr.instance.emit(MonthCardGiftEvent.Intent, { kind: MonthCardGiftIntentKind.Buy, plan: 1 });
+    assert.equal(lastRender().busy, true);
+    await flush();
+    assert.deepEqual(calls[1], ['buy', MONTH_CARD_TYPE_PREMIUM, 9, offer]);
+    assert.equal(lastRender().busy, false);
+
+    const goods = [{ resId: 7, number: 1 }] as unknown as CmdGoods[];
+    assert.ok(delivery);
+    delivery(goods);
+    await flush();
+    assert.ok(outputs.some((output) => output.kind === MonthCardGiftOutputKind.Tip && output.text === MONTHCARD_TEXTS.buySuccess));
+    assert.ok(outputs.some((output) => output.kind === MonthCardGiftOutputKind.Reward && output.goods === goods));
+
+    controller.dispose();
+    assert.deepEqual(calls.at(-1), ['unlisten', controller]);
 });
 
 // ============================================================
@@ -677,6 +788,5 @@ function fakeGift(overrides: Partial<IMonthCardGift> = {}, dayRewardCount = 0): 
         privileges: overrides.privileges ?? [],
         buyReward: overrides.buyReward ?? null,
         dayRewards,
-        dotArt: overrides.dotArt ?? MONTHCARD_ART.dotNormal,
     };
 }

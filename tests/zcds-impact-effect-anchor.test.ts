@@ -77,7 +77,7 @@ test('配表：30713 是 0.5，且全表只有它是非 0 / 非空', () => {
 });
 
 test('加列脚本与列值不许漂移（源表改列名 / 改值时两处一起改）', () => {
-    const source = readFileSync('tools/config/add_pvp_skill_anchor_column.py', 'utf8');
+    const source = readFileSync('tools/config/patches/add_pvp_skill_anchor_column.py', 'utf8');
     assert.match(source, /FIELD = 'impactEffectAnchor'/, '脚本里的字段名必须与解析层一致');
     assert.match(source, /HEADER_NOTE/, '说明行必须写（不然策划不知道 0.5 是什么）');
     assert.match(source, /VALUES = \{30713: 0\.5\}/, '脚本里记的落点必须与表值一致');

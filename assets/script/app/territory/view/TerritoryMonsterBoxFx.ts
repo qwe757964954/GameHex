@@ -1,7 +1,6 @@
 import { easing } from 'cc';
 import { clamp01Finite as clamp01 } from '../../../core/math/Scalar';
 
-/** 巡逻宝箱面板数字反馈时间轴：成功率滚动、奖励数字刷光、奖励数字弹跳。 */
 export const TERRITORY_MONSTER_BOX_FX = {
     rateRollSeconds: 0.36,
     ratePunchPeak: 1.12,
@@ -19,7 +18,6 @@ export const TERRITORY_MONSTER_BOX_FX = {
     upgradeFxSeconds: 1.12,
 } as const;
 
-/** 奖励卡绿色增量文案颜色（纯 RGB，适配深色面板底）。 */
 export const TERRITORY_MONSTER_BOX_GAIN_RGB: readonly [number, number, number] = Object.freeze([46, 204, 82] as const);
 
 function outCubic(t: number): number {
@@ -49,7 +47,6 @@ export function monsterBoxRewardPunchAt(elapsed: number): number {
     return 1 + (rewardPunchPeak - 1) * easing.sineOut(2 * elapsed / rewardPunchSeconds);
 }
 
-/** 刷光进度（0..1）；未开始或已结束返回 -1。 */
 export function monsterBoxShineProgressAt(elapsed: number): number {
     const { shineSeconds } = TERRITORY_MONSTER_BOX_FX;
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= shineSeconds) return -1;

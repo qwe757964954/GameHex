@@ -180,6 +180,7 @@ test('空台词 click 步（2-3）让位重画后仍铺满整屏点击区：领�
     ).outputText, {
         exports,
         console: { log() {}, warn() {} },
+        devLog: () => {},
         GuideMaskType,
         buildGuideDialogScript: (lines: readonly unknown[]) => lines.slice(),
     });
@@ -245,4 +246,17 @@ test('空台词 click 步（2-3）让位重画后仍铺满整屏点击区：领�
     dialog.render({ ...dialogStep });
     assert.equal(dialog.dialogClosed, true, '有台词的步恢复时照旧不重念');
     assert.deepEqual(dialog.playedCalls, [0], '只念过一次（首次渲染）');
+
+    const clickView = createView();
+    clickView.groups.set('D02', [{}, {}, {}]);
+    const clickStep = {
+        stepId: '1-2', finished: false, flowName: '苏醒', maskType: GuideMaskType.Full,
+        focusNode: '', dialogId: 'D02', requireAction: 'click', completeCond: 'click',
+        dialogProgress: { index: 0, dialogClosed: false },
+    };
+    clickView.render(clickStep);
+    assert.equal(clickView.dialogClosed, true, '有台词的 click 步恢复照旧不重念');
+    assert.equal(clickView.canAdvance, true);
+    assert.equal(clickView.needsFullScreenBlock(), true, '对话收起后整屏点击区必须仍在，否则无法推进');
+    assert.deepEqual(clickView.playedCalls, [], '不重播台词');
 });

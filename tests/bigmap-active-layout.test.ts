@@ -20,6 +20,7 @@ function loadLoader() {
         if (name === '../model/BigMapLayout') return layoutModel;
         if (name === '../model/BigMapCampWorld') return campWorld;
         if (name === '../../../core/asset/ResourceLoadQueue') return { isResourceLoadCancelled };
+        if (name === '../../../framework/log/DevLog') return { devLog: () => {} };
         throw new Error(`Unexpected dependency: ${name}`);
     } });
     return module.exports as {

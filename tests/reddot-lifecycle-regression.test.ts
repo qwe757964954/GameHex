@@ -48,7 +48,7 @@ function loadRdVarClasses() {
         },
         emit(cacheName: string): void {
             for (const item of [...(listeners.get(cacheName) ?? [])]) {
-                item.fn();
+                item.fn.call(item.caller);
             }
         },
         count(cacheName: string): number {
@@ -83,7 +83,7 @@ function loadRdVarClasses() {
         console,
         require(name: string) {
             if (name === '../../framework/expr/ExprVarBase') return { ExprVarBase: FakeExprVarBase };
-            if (name === '../net/CacheMgr') return { CacheMgr: { instance: fakeCacheMgr } };
+            if (name === '../cache/CacheMgr') return { CacheMgr: { instance: fakeCacheMgr } };
             throw new Error(`Unexpected RdVarBase import: ${name}`);
         },
     });
@@ -196,6 +196,46 @@ test('RdAsyncClientVar：loadSnapshot 在途收到缓存推送不得吞更新，
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(v.value, 1, '最终必须收敛到最新缓存值，不得停留在 0');
     assert.equal(loadCalls, 2, '无新推送后不再重复拉取');
+
+    v.exit();
+    v.destroy();
+});
+
+test('RdAsyncClientVar：快照装载抛错时清零旧值并标脏，后续缓存推送可重试', async () => {
+    const { RdAsyncClientVar, fakeCacheMgr } = loadRdVarClasses();
+    let fail = false;
+    let loadCalls = 0;
+    class AsyncVar extends RdAsyncClientVar {
+        protected GetWatchCacheNames(): readonly string[] {
+            return ['CmdActivity'];
+        }
+        protected async loadSnapshot(): Promise<boolean> {
+            loadCalls += 1;
+            await new Promise<void>((resolve) => setImmediate(resolve));
+            if (this.destroyed) return false;
+            if (fail) throw new Error('boom');
+            this.hasRedDot = true;
+            return true;
+        }
+    }
+    const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+    const v = new AsyncVar();
+    v.enter();
+    await flush();
+    assert.equal(v.hasRedDot, true);
+
+    const dirtyBefore = v.dirtyCount;
+    fail = true;
+    fakeCacheMgr.emit('CmdActivity');
+    await flush();
+    assert.equal(v.hasRedDot, false, '装载失败必须清掉旧快照值');
+    assert.ok(v.dirtyCount > dirtyBefore, '装载失败必须标脏重算界面显示');
+
+    fail = false;
+    fakeCacheMgr.emit('CmdActivity');
+    await flush();
+    assert.equal(v.hasRedDot, true, '下一次缓存推送必须能重试成功');
+    assert.equal(loadCalls, 3);
 
     v.exit();
     v.destroy();

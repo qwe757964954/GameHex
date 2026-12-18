@@ -7,7 +7,7 @@
 import { _decorator, Button, Component, Label, Sprite, type SpriteFrame } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { RefUtil } from '../../framework/ref/RefUtil';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { HeadArt } from '../HeadArt';
 import { PlayerInfoPage } from '../playerinfo/PlayerInfoPage';
 import { cardRepository } from '../card/CardRepository';

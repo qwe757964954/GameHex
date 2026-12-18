@@ -110,18 +110,17 @@ test('② 时间轴：视图与模型同一个帧数常量（不再读 frames.le
         '按 frames.length 算时间轴，美术补删一张停帧窗口就漂');
 });
 
-test('② 接线与诊断：按路径调换帧、失败诊断不再被日志开关吞掉', () => {
+test('② 接线与诊断：按路径调换帧、统一警告默认开启并对同一错误去重', () => {
     const view = readFileSync(EFFECT_VIEW, 'utf8');
     assert.match(view, /if \(zcIsIceSlamPrefabPath\(event\.effectPrefabPath\)\) this\.applyIceSlamFrames\(event, now\);/,
         'render 必须按路径调换帧（可选字段丢了就整段不播，用户为这条报了三次）');
     assert.ok(!view.includes('event.iceSlamHoldSeconds !== undefined'),
         '反向守卫：不能再拿可选字段当「要不要换帧」的判据');
 
-    //  诊断必须真的能打出来：`warnIceSlamOnce` 里不许再判开关。
     const warn = view.slice(view.indexOf('function warnIceSlamOnce'), view.indexOf('let iceSlamTraceStart'));
-    assert.match(warn, /console\.warn\(/, '失败要喊');
-    assert.ok(!/ZCDC_LOG_WARNINGS/.test(warn),
-        '🔴 诊断挂在 ZCDC_LOG_WARNINGS 后面 = 正式包里一条都看不到（前两轮就是因此定不了位）');
+    const switches = readFileSync('assets/script/app/zcds/ZCDCLogSwitch.ts', 'utf8');
+    assert.match(switches, /^export const ZCDC_LOG_WARNINGS = true;/m, '正式构建也必须开启警告');
+    assert.match(warn, /if \(!ZCDC_LOG_WARNINGS\) return;\s*if \(warnedIceSlam\.has\(message\)\) return;\s*warnedIceSlam\.add\(message\);\s*console\.warn\(/);
     //  自证用的两行：进去了一次、推进了一帧
     assert.match(view, /\[冰山陨落\] 开始换帧/);
     assert.match(view, /\[冰山陨落\] 已推进到第 /);

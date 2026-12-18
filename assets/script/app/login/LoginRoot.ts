@@ -1,5 +1,6 @@
 import { sys } from 'cc';
 import type { GameNet, ReconnectLoginResult } from '../net/GameNet';
+import { resolvePostLoginIdentity } from '../loading/PostLoginContract';
 import { withTimeout } from '../net/RequestGuard';
 type LoginNetwork = Pick<GameNet, 'prepare' | 'connectServer' | 'closeSocket' | 'sendNow' | 'configureReconnectLogin' | 'removeCaller'>;
 import {
@@ -91,17 +92,37 @@ export class LoginRoot {
 
     restoreAccount(): { account: string; password: string } {
         const account = sys.localStorage.getItem('account_num') || '';
-        const password = sys.localStorage.getItem('password_num') || '';
+        // 旧版本持久化了完整登录响应；升级后只保留展示所需身份。
+        sys.localStorage.removeItem('password_num');
+        const saved = sys.localStorage.getItem('login_session');
+        if (saved !== null) {
+            try {
+                this.saveIdentity(JSON.parse(saved));
+            } catch {
+                sys.localStorage.removeItem('login_session');
+            }
+        }
         const serverId = Number(sys.localStorage.getItem('select_server_id'));
         if (Number.isFinite(serverId) && serverId > 0) this.selectedServerId = serverId;
-        return { account, password };
+        return { account, password: '' };
     }
 
-    persistLogin(account: string, password: string, session: unknown): void {
-        sys.localStorage.setItem('account_num', account);
-        sys.localStorage.setItem('password_num', password);
+    private saveIdentity(session: ActionLogin): void {
+        if (!resolvePostLoginIdentity({ session }, null)) {
+            sys.localStorage.removeItem('login_session');
+            return;
+        }
+        const { roleId, selectServerId, serverAddress } = session;
+        const name = serverAddress?.name;
+        sys.localStorage.setItem('login_session', JSON.stringify({
+            roleId, selectServerId, serverAddress: { name: typeof name === 'string' ? name : '' },
+        }));
+    }
+
+    private persistLogin(account: string | null, session: ActionLogin): void {
+        if (account !== null) sys.localStorage.setItem('account_num', account);
         sys.localStorage.setItem('select_server_id', String(this.selectedServerId));
-        sys.localStorage.setItem('login_session', JSON.stringify(session));
+        this.saveIdentity(session);
     }
 
     setSelectedServer(id: number): void {
@@ -195,7 +216,7 @@ export class LoginRoot {
                 sdkType: config.sdkType ?? '',
             });
 
-            this.persistLogin(account, password, session);
+            this.persistLogin(account, session);
             return { ok: true, session, user };
         } catch (error) {
             return { ok: false, reason: error instanceof Error ? error.message : String(error) };
@@ -252,9 +273,7 @@ export class LoginRoot {
                 sdkType: config.sdkType ?? '',
             });
 
-            // 渠道登录不存账号密码，仅存会话和服务器
-            sys.localStorage.setItem('select_server_id', String(this.selectedServerId));
-            sys.localStorage.setItem('login_session', JSON.stringify(session));
+            this.persistLogin(null, session);
             return { ok: true, session, user };
         } catch (error) {
             return { ok: false, reason: error instanceof Error ? error.message : String(error) };
@@ -283,7 +302,6 @@ export class LoginRoot {
             await gateway.registerAccount(config, account, password);
             if (this.disposed) return { ok: false, reason: 'disposed' };
             sys.localStorage.setItem('account_num', account);
-            sys.localStorage.setItem('password_num', password);
             return { ok: true };
         } catch (error) {
             return { ok: false, reason: error instanceof Error ? error.message : String(error) };

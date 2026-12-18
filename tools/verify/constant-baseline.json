@@ -2,7 +2,7 @@
   "note": "存量常量违规基线（净额快照，无行号）。重算：node tools/verify/constant-guard.mjs baseline",
   "version": 2,
   "files": {
-    "assets/script/app/activity/LayerActivityArt.ts": 4,
+    "assets/script/app/activity/LayerActivityArt.ts": 1,
     "assets/script/app/activity/LayerActivityLayout.ts": 2,
     "assets/script/app/activity/LayerActivityRepository.ts": 1,
     "assets/script/app/activity/LayerActivityTable.ts": 4,
@@ -16,8 +16,8 @@
     "assets/script/app/battle/BattleStatisticsModel.ts": 1,
     "assets/script/app/battletoken/BattleTokenArt.ts": 9,
     "assets/script/app/battletoken/BattleTokenRepository.ts": 3,
-    "assets/script/app/battletoken/BattleTokenTable.ts": 18,
-    "assets/script/app/battletoken/BattleTokenTexts.ts": 1,
+    "assets/script/app/battletoken/BattleTokenTable.ts": 14,
+    "assets/script/app/battletoken/BattleTokenTexts.ts": 6,
     "assets/script/app/bigmap/application/BigMapActionText.ts": 1,
     "assets/script/app/bigmap/application/BigMapArtCatalog.ts": 22,
     "assets/script/app/bigmap/application/BigMapCampRepository.ts": 1,
@@ -39,7 +39,7 @@
     "assets/script/app/bigmap/view/BigMapPresentationText.ts": 1,
     "assets/script/app/bigmap/view/BigMapTheme.ts": 19,
     "assets/script/app/bigmap/view/BigMapTopHudTypes.ts": 2,
-    "assets/script/app/bigmap/view/BigMapWorldLayout.ts": 9,
+    "assets/script/app/bigmap/view/BigMapWorldLayout.ts": 8,
     "assets/script/app/bootstrap/RankMatchPreview.ts": 2,
     "assets/script/app/card/CardArtConfig.ts": 2,
     "assets/script/app/card/CardArtProvider.ts": 1,
@@ -47,7 +47,7 @@
     "assets/script/app/card/CardDetailHexSlot.ts": 4,
     "assets/script/app/card/CardLevelAttr.ts": 1,
     "assets/script/app/card/CardLineupCard.ts": 1,
-    "assets/script/app/card/CardLineupPowerFx.ts": 6,
+    "assets/script/app/card/CardLineupPowerFx.ts": 5,
     "assets/script/app/card/CardLineupTexts.ts": 1,
     "assets/script/app/card/CardLineupTypes.ts": 2,
     "assets/script/app/card/CardMineUpgrade.ts": 1,
@@ -67,6 +67,7 @@
     "assets/script/app/celebration/CelebrationRepository.ts": 2,
     "assets/script/app/celebration/CelebrationTable.ts": 2,
     "assets/script/app/celebration/CelebrationTexts.ts": 1,
+    "assets/script/app/celebration/CelebrationTheme.ts": 1,
     "assets/script/app/celebration/OSRankPage.ts": 1,
     "assets/script/app/chat/ChatArt.ts": 3,
     "assets/script/app/chat/ChatRepository.ts": 3,
@@ -76,11 +77,11 @@
     "assets/script/app/common/CommonTexts.ts": 1,
     "assets/script/app/common/CommonTheme.ts": 1,
     "assets/script/app/common/GemReward.ts": 2,
-    "assets/script/app/common/LineupPowerToastFx.ts": 35,
+    "assets/script/app/common/LineupPowerToastFx.ts": 29,
     "assets/script/app/common/LockBreak.ts": 2,
     "assets/script/app/common/MapMarkerBadge.ts": 11,
     "assets/script/app/common/QualityFrameArt.ts": 2,
-    "assets/script/app/common/RedDotArt.ts": 5,
+    "assets/script/app/common/RedDotArt.ts": 4,
     "assets/script/app/common/RedDotState.ts": 5,
     "assets/script/app/common/ResTypes.ts": 3,
     "assets/script/app/common/RewardFxArt.ts": 3,
@@ -96,7 +97,7 @@
     "assets/script/app/friend/FriendTable.ts": 4,
     "assets/script/app/friend/FriendTexts.ts": 2,
     "assets/script/app/fund/FundModel.ts": 1,
-    "assets/script/app/gift/GiftArt.ts": 5,
+    "assets/script/app/gift/GiftArt.ts": 4,
     "assets/script/app/gift/GiftRepository.ts": 1,
     "assets/script/app/gift/GiftTable.ts": 8,
     "assets/script/app/gift/GiftTexts.ts": 2,
@@ -110,7 +111,7 @@
     "assets/script/app/guide/model/GuideLineupConfig.ts": 6,
     "assets/script/app/guide/model/GuidePresentation.ts": 6,
     "assets/script/app/guide/model/GuideSaveStore.ts": 2,
-    "assets/script/app/guide/model/GuideStepConfig.ts": 4,
+    "assets/script/app/guide/model/GuideStepConfig.ts": 2,
     "assets/script/app/guide/model/GuideSyncOutbox.ts": 1,
     "assets/script/app/hang/HangArt.ts": 15,
     "assets/script/app/hang/HangEntryButton.ts": 2,
@@ -154,6 +155,7 @@
     "assets/script/app/mail/MailTable.ts": 12,
     "assets/script/app/mail/MailTexts.ts": 1,
     "assets/script/app/main/ChapterEntryGate.ts": 1,
+    "assets/script/app/main/ChapterSelectTexts.ts": 1,
     "assets/script/app/main/ChestDropFlight.ts": 10,
     "assets/script/app/main/ChestEntryFx.ts": 1,
     "assets/script/app/main/ChestEntryGate.ts": 4,
@@ -161,7 +163,7 @@
     "assets/script/app/main/ChestGuideConfig.ts": 4,
     "assets/script/app/main/ChestTypes.ts": 4,
     "assets/script/app/main/FeatureLockRefresh.ts": 1,
-    "assets/script/app/main/FeatureUnlock.ts": 2,
+    "assets/script/app/main/FeatureUnlock.ts": 1,
     "assets/script/app/main/GameViewClickService.ts": 1,
     "assets/script/app/main/HeroFragmentBadge.ts": 1,
     "assets/script/app/main/MainEntranceRoute.ts": 1,
@@ -178,8 +180,7 @@
     "assets/script/app/main/MainTabItems.ts": 1,
     "assets/script/app/main/NewTreasureSession.ts": 1,
     "assets/script/app/main/QuickFindGate.ts": 1,
-    "assets/script/app/main/QuickFindIdleTimeline.ts": 6,
-    "assets/script/app/main/TerritoryPreviewGuideConfig.ts": 3,
+    "assets/script/app/main/TerritoryPreviewGuideConfig.ts": 2,
     "assets/script/app/maintask/MainTaskArt.ts": 3,
     "assets/script/app/maintask/MainTaskClaimFxSpec.ts": 3,
     "assets/script/app/maintask/MainTaskPalette.ts": 1,
@@ -192,7 +193,7 @@
     "assets/script/app/matching/MatchTypes.ts": 5,
     "assets/script/app/mine/MineEvents.ts": 1,
     "assets/script/app/mine/MineRepository.ts": 1,
-    "assets/script/app/monthcard/MonthCardGiftArt.ts": 4,
+    "assets/script/app/monthcard/MonthCardGiftArt.ts": 3,
     "assets/script/app/monthcard/MonthCardGiftLayout.ts": 1,
     "assets/script/app/monthcard/MonthCardGiftRepository.ts": 1,
     "assets/script/app/monthcard/MonthCardGiftTable.ts": 5,
@@ -224,7 +225,7 @@
     "assets/script/app/sevenDay/SevenDayTable.ts": 7,
     "assets/script/app/sevenDay/SevenDayTexts.ts": 1,
     "assets/script/app/showReward/ShowRewardArt.ts": 3,
-    "assets/script/app/showReward/ShowRewardTable.ts": 4,
+    "assets/script/app/showReward/ShowRewardTable.ts": 5,
     "assets/script/app/showReward/ShowRewardTexts.ts": 2,
     "assets/script/app/store/StoreAd.ts": 3,
     "assets/script/app/store/StoreCostTable.ts": 1,
@@ -235,7 +236,6 @@
     "assets/script/app/store/StoreTexts.ts": 3,
     "assets/script/app/store/StoreTheme.ts": 1,
     "assets/script/app/territory/application/TerritoryEvents.ts": 3,
-    "assets/script/app/territory/application/TerritoryTexts.ts": 9,
     "assets/script/app/territory/model/ChapterSelectRows.ts": 1,
     "assets/script/app/territory/model/TerritoryBuildingLift.ts": 1,
     "assets/script/app/territory/model/TerritoryBuildingVariant.ts": 2,
@@ -250,32 +250,33 @@
     "assets/script/app/territory/model/TerritoryChestTier.ts": 2,
     "assets/script/app/territory/model/TerritoryCloudFogField.ts": 1,
     "assets/script/app/territory/model/TerritoryConditionBadge.ts": 4,
-    "assets/script/app/territory/model/TerritoryConditionBubble.ts": 25,
-    "assets/script/app/territory/model/TerritoryDecorationScatter.ts": 9,
-    "assets/script/app/territory/model/TerritoryGuideShake.ts": 9,
+    "assets/script/app/territory/model/TerritoryConditionBubble.ts": 24,
+    "assets/script/app/territory/model/TerritoryDecorationScatter.ts": 8,
+    "assets/script/app/territory/model/TerritoryGuideShake.ts": 8,
     "assets/script/app/territory/model/TerritoryIdleReward.ts": 3,
-    "assets/script/app/territory/model/TerritoryLevelBubble.ts": 31,
+    "assets/script/app/territory/model/TerritoryLevelBubble.ts": 30,
     "assets/script/app/territory/model/TerritoryLockShake.ts": 4,
-    "assets/script/app/territory/model/TerritoryMainRoad.ts": 3,
+    "assets/script/app/territory/model/TerritoryMainRoad.ts": 1,
     "assets/script/app/territory/model/TerritoryMapBackground.ts": 3,
     "assets/script/app/territory/model/TerritoryMapConfig.ts": 4,
     "assets/script/app/territory/model/TerritoryMapLayout.ts": 9,
     "assets/script/app/territory/model/TerritoryMapZoom.ts": 4,
     "assets/script/app/territory/model/TerritoryMonsterBoxAura.ts": 1,
-    "assets/script/app/territory/model/TerritoryMonsterBoxDetail.ts": 2,
+    "assets/script/app/territory/model/TerritoryMonsterBoxDetail.ts": 1,
     "assets/script/app/territory/model/TerritoryMonsterBoxSettle.ts": 6,
     "assets/script/app/territory/model/TerritoryMonsterBoxSpec.ts": 5,
     "assets/script/app/territory/model/TerritoryMonsterBubble.ts": 8,
     "assets/script/app/territory/model/TerritoryMonsterInfo.ts": 3,
     "assets/script/app/territory/model/TerritoryMonsterPatrol.ts": 5,
-    "assets/script/app/territory/model/TerritoryMowerIdle.ts": 10,
-    "assets/script/app/territory/model/TerritoryPreview.ts": 4,
+    "assets/script/app/territory/model/TerritoryMowerIdle.ts": 7,
+    "assets/script/app/territory/model/TerritoryPreview.ts": 3,
     "assets/script/app/territory/model/TerritoryPreviewConfig.ts": 2,
     "assets/script/app/territory/model/TerritoryRequestStatus.ts": 1,
     "assets/script/app/territory/model/TerritorySeaWaves.ts": 4,
     "assets/script/app/territory/model/TerritorySeriesBuilding.ts": 2,
     "assets/script/app/territory/model/TerritoryStartBuilding.ts": 3,
-    "assets/script/app/territory/model/TerritoryTapShake.ts": 3,
+    "assets/script/app/territory/model/TerritoryTapShake.ts": 2,
+    "assets/script/app/territory/model/TerritoryTexts.ts": 9,
     "assets/script/app/territory/model/TerritoryTreasureChests.ts": 3,
     "assets/script/app/territory/view/TerritoryBattleApproach.ts": 9,
     "assets/script/app/territory/view/TerritoryBattleIntro.ts": 23,
@@ -284,7 +285,6 @@
     "assets/script/app/territory/view/TerritoryChestAnimation.ts": 9,
     "assets/script/app/territory/view/TerritoryChestOpenArt.ts": 4,
     "assets/script/app/territory/view/TerritoryChestOpenLayout.ts": 4,
-    "assets/script/app/territory/view/TerritoryChestRescueHeroView.ts": 1,
     "assets/script/app/territory/view/TerritoryCloud.ts": 8,
     "assets/script/app/territory/view/TerritoryCloudView.ts": 2,
     "assets/script/app/territory/view/TerritoryGhostLayer.ts": 1,
@@ -308,7 +308,7 @@
     "assets/script/app/treasure/TreasureQualityHeading.ts": 1,
     "assets/script/app/wall/view/WallTheme.ts": 11,
     "assets/script/app/wall/WallEvents.ts": 1,
-    "assets/script/app/zcds/application/ZCBattleEvents.ts": 2,
+    "assets/script/app/zcds/application/ZCBattleEvents.ts": 1,
     "assets/script/app/zcds/application/ZCBattleRuntimeController.ts": 1,
     "assets/script/app/zcds/application/ZCRuntimePrecompiler.ts": 1,
     "assets/script/app/zcds/model/systems/ZCAttackResolutionSystem.ts": 1,
@@ -356,11 +356,11 @@
     "assets/script/app/zcds/model/ZCTestKapaiModel.ts": 1,
     "assets/script/app/zcds/model/ZCTrapFx.ts": 7,
     "assets/script/app/zcds/model/ZCUnitCastAction.ts": 2,
-    "assets/script/app/zcds/model/ZCWarriorQiFx.ts": 4,
+    "assets/script/app/zcds/model/ZCWarriorQiFx.ts": 3,
     "assets/script/app/zcds/model/ZCWindBarrageFx.ts": 9,
     "assets/script/app/zcds/ui/ZCSettlementStyle.ts": 1,
     "assets/script/app/zcds/view/ZCArtifactChargeFlyFx.ts": 5,
-    "assets/script/app/zcds/view/ZCBarracksInfoView.ts": 4,
+    "assets/script/app/zcds/view/ZCBarracksInfoView.ts": 2,
     "assets/script/app/zcds/view/ZCBattleStartStyle.ts": 4,
     "assets/script/app/zcds/view/ZCBeamEffect.ts": 1,
     "assets/script/app/zcds/view/ZCBossWarningStyle.ts": 3,
@@ -370,7 +370,7 @@
     "assets/script/app/zcds/view/ZCGameHUDView.ts": 11,
     "assets/script/app/zcds/view/ZCGameKillBannerView.ts": 4,
     "assets/script/app/zcds/view/ZCGameLegendBannerView.ts": 4,
-    "assets/script/app/zcds/view/ZCGameViewUtil.ts": 56,
+    "assets/script/app/zcds/view/ZCGameViewUtil.ts": 53,
     "assets/script/app/zcds/view/ZCHexClickFx.ts": 1,
     "assets/script/app/zcds/view/ZCHexView.ts": 7,
     "assets/script/app/zcds/view/ZCHudBossPanel.ts": 1,
@@ -381,13 +381,12 @@
     "assets/script/app/zcds/view/ZCSkillAnnounceStyle.ts": 13,
     "assets/script/app/zcds/view/ZCSlowFootprintFx.ts": 9,
     "assets/script/app/zcds/view/ZCSpawnSelectionView.ts": 2,
-    "assets/script/app/zcds/view/ZCTheme.ts": 19,
+    "assets/script/app/zcds/view/ZCTheme.ts": 25,
     "assets/script/app/zcds/view/ZCUISpineBannerStyle.ts": 1,
     "assets/script/app/zcds/view/ZCUnitView.ts": 2,
     "assets/script/app/zcds/view/ZCWallGeometry.ts": 1,
     "assets/script/app/zcds/ZCDCLogSwitch.ts": 8,
     "assets/script/app/zcds/ZCGame.ts": 1,
-    "assets/script/app/zcds/ZCSkillCastDiagnostics.ts": 1,
     "assets/script/core/asset/AssetService.ts": 1,
     "assets/script/core/asset/BundleCatalog.ts": 5,
     "assets/script/core/config/TableNames.ts": 23,
@@ -398,23 +397,13 @@
     "assets/script/core/update/HotUpdateManifest.ts": 2,
     "assets/script/core/update/HotUpdateTypes.ts": 2,
     "assets/script/framework/audio/AudioSettingTable.ts": 2,
-    "assets/script/framework/ui/IdleFloat.ts": 3,
-    "assets/script/framework/ui/IdleShake.ts": 5,
+    "assets/script/framework/ui/IdleFloat.ts": 2,
+    "assets/script/framework/ui/IdleShake.ts": 4,
     "assets/script/framework/ui/PopupBase.ts": 1,
     "assets/script/framework/ui/PopupDef.ts": 3,
     "assets/script/framework/ui/UIMotion.ts": 4
   },
   "groups": {
-    "C1": {
-      "assets/script/app/common/RedDotArt.ts": [
-        "RED_DOT_SPINE_SIZE"
-      ],
-      "assets/script/app/main/QuickFindIdleTimeline.ts": [
-        "QUICK_FIND_EDGE_RGB",
-        "QUICK_FIND_SHEEN_RGB",
-        "QUICK_FIND_SPARK_RGB"
-      ]
-    },
     "C11": {
       "assets/script/app/HeadArtModel.ts": [
         "EMPTY_ICON_ART"
@@ -451,11 +440,7 @@
         "BT_CFG_RESET_COST",
         "BT_MAX_LEVEL_EXP",
         "BT_PLAN_ADVANCED",
-        "BT_QIPAO_H",
-        "BT_SUPPORTED_TYPES",
-        "BT_TYPE_LOTTERY1",
-        "BT_TYPE_PASS",
-        "BT_TYPE_SIGN_IN"
+        "BT_QIPAO_H"
       ],
       "assets/script/app/bigmap/application/BigMapArtCatalog.ts": [
         "BIGMAP_COMMON_ART_ROOT",
@@ -508,6 +493,7 @@
       ],
       "assets/script/app/card/CardDetailHexSlot.ts": [
         "LOCK_SHARD_COUNT",
+        "LOCK_SHATTER_AT",
         "SKILL_UNLOCK_SECONDS"
       ],
       "assets/script/app/card/CardLineupCard.ts": [
@@ -603,6 +589,7 @@
         "LINEUP_POWER_POP_FROM",
         "LINEUP_POWER_POP_SECONDS",
         "LINEUP_POWER_STREAK_TAIL_SECONDS",
+        "LINEUP_POWER_TEXT_START_X",
         "LINEUP_POWER_TOAST_UI_SCALE"
       ],
       "assets/script/app/common/LockBreak.ts": [
@@ -700,6 +687,9 @@
         "HJ_ENTRY_SHAKE_DEG",
         "HJ_ENTRY_SHAKE_SEGMENT_SECONDS"
       ],
+      "assets/script/app/hang/HangPage.ts": [
+        "HJ_AD_PLAYBACK_AVAILABLE"
+      ],
       "assets/script/app/hang/HangRepository.ts": [
         "HJ_AD_TYPE_SWEEP",
         "HJ_JUMP_TYPE_HANG",
@@ -710,6 +700,7 @@
         "HJ_END_RES_ID",
         "HJ_FALLBACK_INCOME_LEVEL",
         "HJ_FALLBACK_SWEEP_FREE_TIMES",
+        "HJ_IDLE_UNIT_MS",
         "HJ_INSTANCE_TYPE_NORMAL",
         "HJ_INTERACT_TYPE_AFK_BLDG",
         "HJ_MAX_IDLE_MS",
@@ -730,7 +721,8 @@
         "CARD_ITEM_FRAME_STEP_MAX",
         "CARD_ITEM_FRAME_STEP_SHIFT",
         "QUALITY_FRAME_COUNT",
-        "QUALITY_NAME_FALLBACK"
+        "QUALITY_NAME_FALLBACK",
+        "TITLE_ART_STEPS"
       ],
       "assets/script/app/itemdetail/ItemInfoTable.ts": [
         "ITEM_INFO_PANEL_HEIGHT",
@@ -860,6 +852,7 @@
         "MONTHCARD_LAYOUT_DY"
       ],
       "assets/script/app/rd/RdTypes.ts": [
+        "RD_ALL_VAR_NAMES",
         "RD_REGISTERED_VAR_NAMES",
         "RD_SERVER_TYPE"
       ],
@@ -890,6 +883,7 @@
         "SR_ART_TILED"
       ],
       "assets/script/app/showReward/ShowRewardTable.ts": [
+        "FGUI_FPS",
         "SR_STAGGER_MS",
         "SR_STAR_COUNT"
       ],
@@ -1220,6 +1214,7 @@
         "ZC_ARTIFACT_CHARGE_GAIN_SECONDS",
         "ZC_CARD_AXIS_RATIO",
         "ZC_CARD_START_RATIO",
+        "ZC_HEX_PULSE_SECONDS",
         "ZC_NEUTRAL_REWARD_TOTAL_SECONDS",
         "ZC_SKILL_ANNOUNCE_HOLD_SECONDS"
       ],
@@ -1524,94 +1519,11 @@
       ]
     },
     "C2": {
-      "assets/script/app/bigmap/view/BigMapWorldLayout.ts": [
-        "BIGMAP_MARKER_FOOT_LIFT"
+      "assets/script/app/celebration/CelebrationArt.ts": [
+        "OS_POWER_TEXT_REACHED"
       ],
-      "assets/script/app/card/CardLineupPowerFx.ts": [
-        "LINEUP_POWER_DELTA_RISE"
-      ],
-      "assets/script/app/common/LineupPowerToastFx.ts": [
-        "LINEUP_POWER_ART_SAFE_PAD",
-        "LINEUP_POWER_ART_SAFE_RATIO",
-        "LINEUP_POWER_DELTA_FADE_SECONDS",
-        "LINEUP_POWER_GAIN_RGB",
-        "LINEUP_POWER_LAND_BURST_PEAK_ALPHA",
-        "LINEUP_POWER_LOSS_RGB"
-      ],
-      "assets/script/app/gift/GiftArt.ts": [
-        "GIFT_SHARED_ART"
-      ],
-      "assets/script/app/guide/model/GuideStepConfig.ts": [
-        "GUIDE_BATTLE_CAMERA_HOLD_STEPS",
-        "GUIDE_BATTLE_TUTORIAL_STEPS"
-      ],
-      "assets/script/app/main/FeatureUnlock.ts": [
-        "FEATURE_UNLOCKED"
-      ],
-      "assets/script/app/main/QuickFindIdleTimeline.ts": [
-        "QUICK_FIND_CORNER_RADIUS_PX",
-        "QUICK_FIND_IDLE",
-        "QUICK_FIND_SPARK"
-      ],
-      "assets/script/app/main/TerritoryPreviewGuideConfig.ts": [
-        "PREVIEW_GUIDE_FRAME_MARGIN"
-      ],
-      "assets/script/app/monthcard/MonthCardGiftArt.ts": [
-        "MONTHCARD_SHARED_ART"
-      ],
-      "assets/script/app/territory/model/TerritoryConditionBubble.ts": [
-        "TERRITORY_CONDITION_TRAIL_SPAN"
-      ],
-      "assets/script/app/territory/model/TerritoryDecorationScatter.ts": [
-        "TERRITORY_SCATTER_JITTER_Y"
-      ],
-      "assets/script/app/territory/model/TerritoryGuideShake.ts": [
-        "TERRITORY_GUIDE_TILE_HALF_CYCLES"
-      ],
-      "assets/script/app/territory/model/TerritoryLevelBubble.ts": [
-        "TERRITORY_PVP_BUBBLE_BADGE_SCALE"
-      ],
-      "assets/script/app/territory/model/TerritoryMainRoad.ts": [
-        "TERRITORY_MAINLINE_LEVEL_ID_MAX",
-        "TERRITORY_MAINLINE_LEVEL_ID_MIN"
-      ],
-      "assets/script/app/territory/model/TerritoryMonsterBoxDetail.ts": [
-        "TERRITORY_MONSTER_BOX_SILVER_RES_ID"
-      ],
-      "assets/script/app/territory/model/TerritoryMowerIdle.ts": [
-        "TERRITORY_MOWER_RUMBLE_SETTLE_SECONDS",
-        "TERRITORY_MOWER_RUMBLE_STRETCH",
-        "TERRITORY_MOWER_RUMBLE_SUSTAIN"
-      ],
-      "assets/script/app/territory/model/TerritoryPreview.ts": [
-        "TERRITORY_PREVIEW_PATROL_GROUP_CELLS"
-      ],
-      "assets/script/app/territory/model/TerritoryTapShake.ts": [
-        "TERRITORY_TAP_SHAKE_HALF_CYCLES"
-      ],
-      "assets/script/app/territory/view/TerritoryChestRescueHeroView.ts": [
-        "TERRITORY_RESCUE_HERO_OFFSET_X"
-      ],
-      "assets/script/app/zcds/ZCSkillCastDiagnostics.ts": [
-        "ZC_SKILL_CAST_WATCH_UNITS"
-      ],
-      "assets/script/app/zcds/model/ZCWarriorQiFx.ts": [
-        "ZC_WARRIOR_QI_FPS"
-      ],
-      "assets/script/app/zcds/view/ZCBarracksInfoView.ts": [
-        "ZC_BARRACKS_TIP_DESC_COLORS",
-        "ZC_BARRACKS_TIP_NUMBER_COLOR"
-      ],
-      "assets/script/app/zcds/view/ZCGameViewUtil.ts": [
-        "ZC_MOWER_RUMBLE_SETTLE_SECONDS",
-        "ZC_MOWER_SMOKE_FPS",
-        "ZC_MOWER_SMOKE_FRAME_COUNT"
-      ],
-      "assets/script/framework/ui/IdleFloat.ts": [
-        "UI_IDLE_FLOAT_EPSILON"
-      ],
-      "assets/script/framework/ui/IdleShake.ts": [
-        "UI_IDLE_SHAKE_EPSILON"
+      "assets/script/app/common/RedDotArt.ts": [
+        "RED_DOT_ART_NAMES"
       ]
     },
     "C3": {
@@ -1631,10 +1543,6 @@
       ],
       "assets/script/app/bigmap/application/BigMapController.ts": [
         "BIGMAP_VISIBLE_REFRESH_INTERVAL_MS"
-      ],
-      "assets/script/app/bigmap/view/BigMapBasePresentation.ts": [
-        "BIGMAP_BASE_TILE_IMAGE_HEIGHT",
-        "BIGMAP_BASE_TILE_IMAGE_WIDTH"
       ],
       "assets/script/app/card/CardMineUpgrade.ts": [
         "MINE_MIN_LEVEL"
@@ -1774,24 +1682,13 @@
         "this.strokeTerritory(edges, new Color(tint.r, tint.g, tint.b, BIGMAP_TERRITORY_STROKE_ALPHA), 6);"
       ],
       "assets/script/app/card/CardDetailHexSlot.ts": [
-        "graphics.fillColor = new Color(176, 226, 255, 210);",
-        "graphics.strokeColor = new Color(255, 255, 255, 235);",
-        "private readonly shockColor = new Color(255, 255, 255, 255);",
-        "private readonly tint = new Color(255, 255, 255, 255);",
         "unlockedColor: Color = new Color(255, 239, 202, 255);"
       ],
       "assets/script/app/card/CardDetailMilestoneRow.ts": [
         "boostNumberColor: Color = new Color(24, 115, 30, 255);",
         "lockedColor: Color = new Color(124, 106, 83, 255);",
         "plainNumberColor: Color = new Color(28, 74, 168, 255);",
-        "private readonly lockedBackground = new Color(146, 129, 96, 255);",
-        "private readonly unlockedBackground = new Color(255, 255, 255, 255);",
         "unlockedColor: Color = new Color(62, 38, 19, 255);"
-      ],
-      "assets/script/app/card/CardLineupPowerFeedback.ts": [
-        "deltaLabel.color = new Color(color.r, color.g, color.b, Math.round(255 * fx.alpha));",
-        "this.gainColor = new Color(GAIN_COLOR[0], GAIN_COLOR[1], GAIN_COLOR[2], 255);",
-        "this.lossColor = new Color(LOSS_COLOR[0], LOSS_COLOR[1], LOSS_COLOR[2], 255);"
       ],
       "assets/script/app/card/CardSkillPage.ts": [
         "@property(Color) enoughColor = new Color(255, 255, 255, 255);",
@@ -1805,29 +1702,16 @@
         "boostNumberColor: Color = new Color(24, 115, 30, 255);",
         "plainNumberColor: Color = new Color(28, 74, 168, 255);"
       ],
-      "assets/script/app/card/CardUnitPreview.ts": [
-        "skeleton.color = new Color(tint.r, tint.g, tint.b, tint.a);"
-      ],
       "assets/script/app/card/CardUpgradePage.ts": [
         "critColor: Color = new Color(97, 19, 4, 255);",
         "disabledUpgradeLabelColor: Color = new Color(255, 255, 255, 160);",
         "enoughColor: Color = new Color(104, 218, 59, 255);",
         "idleColor: Color = new Color(176, 168, 150, 255);",
-        "lackColor: Color = new Color(226, 88, 74, 255);",
-        "sprite.color = new Color(spec.rgb[0], spec.rgb[1], spec.rgb[2], Math.round(255 * spec.alpha));"
-      ],
-      "assets/script/app/card/CardUpgradedPage.ts": [
-        "sprite.color = new Color(spec.rgb[0], spec.rgb[1], spec.rgb[2], Math.round(255 * spec.alpha));"
+        "lackColor: Color = new Color(226, 88, 74, 255);"
       ],
       "assets/script/app/card/LineupBoardPage.ts": [
         "presetActiveColor: Color = new Color(216, 178, 96, 255);",
         "presetIdleColor: Color = new Color(92, 70, 48, 255);"
-      ],
-      "assets/script/app/celebration/OSRankItem.ts": [
-        "return new Color(rgb[0], rgb[1], rgb[2], 255);"
-      ],
-      "assets/script/app/celebration/OSShopItem.ts": [
-        "const tint = new Color(...osTint(vis.buyGrayed), 255);"
       ],
       "assets/script/app/common/LineupPowerToast.ts": [
         "private readonly tintColor = new Color(255, 255, 255, 255);",
@@ -1911,8 +1795,7 @@
         "private readonly hintIdleColor = new Color();"
       ],
       "assets/script/app/showReward/ShowRewardItem.ts": [
-        "const color = new Color(sprite.color);",
-        "const color = new Color(this.glow.color);"
+        "this.glow.color = new Color(current.r, current.g, current.b, alpha);"
       ],
       "assets/script/app/territory/view/TerritoryBattleCover.ts": [
         "private readonly tint = new Color(255, 255, 255, 255);"
@@ -1933,99 +1816,6 @@
       "assets/script/app/treasure/TreasureCell.ts": [
         "const LOCKED_BACKGROUND = Object.freeze(new Color(142, 128, 124));",
         "const LOCKED_ICON = Object.freeze(new Color(112, 108, 110));"
-      ],
-      "assets/script/app/zcds/ui/ZCTestKapaiStage.ts": [
-        "grid.fillColor = new Color(cellColor.r, cellColor.g, cellColor.b, 55);",
-        "return new Color(r, g, b, Number.isFinite(a) ? a : 255);"
-      ],
-      "assets/script/app/zcds/view/ZCArtifactChargeFlyFx.ts": [
-        "graphics.fillColor = new Color(color.r, color.g, color.b, Math.round(255 * clamp01(alpha)));",
-        "graphics.strokeColor = new Color(color.r, color.g, color.b, Math.round(255 * clamp01(alpha)));"
-      ],
-      "assets/script/app/zcds/view/ZCBarracksSkillItemView.ts": [
-        "const LOCKED_TINT = new Color(104, 116, 108, 255);",
-        "const UNLOCKED_TINT = new Color(255, 255, 255, 255);"
-      ],
-      "assets/script/app/zcds/view/ZCCombatEffectView.ts": [
-        "const BEAM_FALLBACK_COLOR = new Color(150, 240, 255);",
-        "private readonly genericTint = new Color(255, 229, 148);",
-        "private readonly tintScratch = new Color(255, 255, 255, 255);"
-      ],
-      "assets/script/app/zcds/view/ZCFloatTextView.ts": [
-        "private readonly tint = new Color();"
-      ],
-      "assets/script/app/zcds/view/ZCGameHUDView.ts": [
-        ": new Color(255, 255, 255, 255);",
-        "? new Color(rest.r, rest.g, rest.b, rest.a)",
-        "burst.strokeColor = new Color(ARTIFACT_GLOW_RGB.r, ARTIFACT_GLOW_RGB.g, ARTIFACT_GLOW_RGB.b, 255);",
-        "glow.strokeColor = new Color(ARTIFACT_GLOW_RGB.r, ARTIFACT_GLOW_RGB.g, ARTIFACT_GLOW_RGB.b, 255);"
-      ],
-      "assets/script/app/zcds/view/ZCGameHudPlayerRow.ts": [
-        "this.nameText.color = new Color(tint.r, tint.g, tint.b, tint.a);"
-      ],
-      "assets/script/app/zcds/view/ZCGameLegendBannerView.ts": [
-        "private readonly roleColorScratch = new Color(255, 255, 255, 255);"
-      ],
-      "assets/script/app/zcds/view/ZCGameRenderWorld.ts": [
-        "private readonly skillAnnounceTint = new Color(255, 255, 255, 255);",
-        "private static readonly CLAIMABLE_TILE_CORE_STYLE = { lineWidth: 2.5, color: new Color(255, 255, 255, 255) };",
-        "private static readonly CLAIMABLE_TILE_GLOW_STYLE = { lineWidth: 5, color: new Color(255, 255, 255, 64) };"
-      ],
-      "assets/script/app/zcds/view/ZCHexClickFx.ts": [
-        "graphics.fillColor = new Color(color.r, color.g, color.b, Math.round(255 * clamp01(alpha)));",
-        "graphics.strokeColor = new Color(color.r, color.g, color.b, Math.round(255 * clamp01(alpha)));"
-      ],
-      "assets/script/app/zcds/view/ZCHexView.ts": [
-        "graphics.strokeColor = new Color(red, green, blue, Math.round(255 * alpha * rings[index]));",
-        "graphics.strokeColor = new Color(red, green, blue, Math.round(255 * alpha));",
-        "private readonly groundGlowTintColor = new Color(255, 255, 255, HEX_FLIP_GROUND_GLOW_ALPHA);",
-        "private readonly pulseTintColor = new Color(255, 255, 255, 255);",
-        "return new Color(",
-        "return new Color(color.r, color.g, color.b, ZCHexView.TERRITORY_FILL_ALPHA);",
-        "return new Color(color.r, color.g, color.b, alpha);",
-        "return new Color(shade.r, shade.g, shade.b, ZCHexView.NEUTRAL_FILL_ALPHA);"
-      ],
-      "assets/script/app/zcds/view/ZCOutlineLayer.ts": [
-        "const scratchStyle: { lineWidth: number; color: Color } = { lineWidth: 0, color: new Color() };",
-        "scratchStyle.color = new Color(",
-        "scratchStyle.color = new Color(color.r, color.g, color.b, 255);"
-      ],
-      "assets/script/app/zcds/view/ZCSlowFootprintFx.ts": [
-        "const color = new Color("
-      ]
-    },
-    "C6": {
-      "assets/script/app/bootstrap/RankMatchPreview.ts": [
-        "rankMatchOfflineReader"
-      ],
-      "assets/script/app/guide/model/GuideStepConfig.ts": [
-        "GUIDE_BATTLE_CAMERA_HOLD_STEPS",
-        "GUIDE_BATTLE_TUTORIAL_STEPS",
-        "GUIDE_CLAIMABLE_HIGHLIGHT_STEPS"
-      ],
-      "assets/script/app/main/QuickFindIdleTimeline.ts": [
-        "QUICK_FIND_EDGE_RGB",
-        "QUICK_FIND_SHEEN_RGB",
-        "QUICK_FIND_SPARK_RGB"
-      ],
-      "assets/script/app/role/RoleTypes.ts": [
-        "ROLE_EQUIP_ICON_SCALE_OVERRIDES"
-      ],
-      "assets/script/app/territory/model/TerritoryMonsterBoxSettle.ts": [
-        "TERRITORY_MONSTER_BOX_SETTLE_LABEL",
-        "TERRITORY_MONSTER_BOX_SETTLE_RGB",
-        "TERRITORY_MONSTER_BOX_SETTLE_TIER_ART",
-        "TERRITORY_MONSTER_BOX_SETTLE_TIER_HEIGHT"
-      ],
-      "assets/script/app/territory/model/TerritoryPreview.ts": [
-        "TERRITORY_PREVIEW_PATROL_GROUP_CELLS",
-        "TERRITORY_PREVIEW_PATROL_VISIBLE_CELLS"
-      ],
-      "assets/script/app/territory/model/TerritorySeaWaves.ts": [
-        "TERRITORY_SEA_WAVE_LAYERS"
-      ],
-      "assets/script/app/zcds/view/ZCSlowFootprintFx.ts": [
-        "SLOW_FOOTPRINT_RGB"
       ]
     },
     "C8": {
@@ -2037,15 +1827,9 @@
       ],
       "assets/script/app/fund/FundModel.ts": [
         "assets/script/app/battletoken/BattleTokenTexts.ts"
-      ],
-      "assets/script/app/main/ChapterSelectItem.ts": [
-        "assets/script/app/territory/application/TerritoryTexts.ts"
       ]
     },
     "C9": {
-      "assets/script/app/battletoken/BattleTokenTable.t": [
-        "C9|assets/script/app/battletoken/BattleTokenTable.ts"
-      ],
       "assets/script/app/bigmap/application/BigMapArtCatalog.t": [
         "C9|assets/script/app/bigmap/application/BigMapArtCatalog.ts"
       ],

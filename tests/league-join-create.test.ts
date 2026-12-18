@@ -800,7 +800,7 @@ test('D17 @property 绑定：加入页 5 / 创建页 9 / 容器页 2（逐条对
     }
     const cc = create.comp('', cidOf(CREATE_PAGE_TS))!;
     for (const [prop, want] of [
-        ['closeButton', 'LeagueCreate/CloseBtn'],
+        ['header', 'LeagueCreate/TitleBg'],
         ['nameInput', 'LeagueCreate/Input'],
         ['bannerList', 'LeagueCreate/BannerListView'],
         ['quickJoinBox', 'LeagueCreate/QuickJoinBox'],
@@ -846,7 +846,7 @@ test('D18 ⚠️ prefab 里每个 `cc.Button` 都必须被某个 `@property` 覆
 
     const cButtons = buttonsOf(create);
     assert.equal(cButtons.length, 3, `创建页应 3 个 cc.Button（CloseBtn / BtnCreate / QuickJoinBox），实得 ${cButtons.length}`);
-    const cCovered = covered(create, [create.comp('', cidOf(CREATE_PAGE_TS))!]);
+    const cCovered = covered(create, [create.comp('', cidOf(CREATE_PAGE_TS))!, create.comp('TitleBg', cidOf('assets/script/app/common/PanelHeader.ts'))!]);
     for (const b of cButtons) assert.ok(cCovered.has(b), `创建页按钮 ${b} 没被任何 @property 引用（死按钮）`);
 });
 

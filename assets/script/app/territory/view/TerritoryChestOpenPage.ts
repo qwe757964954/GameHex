@@ -3,6 +3,7 @@ import {
     Button,
     CCFloat,
     CCInteger,
+    game,
     instantiate,
     Label,
     Layout,
@@ -210,7 +211,7 @@ export class TerritoryChestOpenPage extends PopupBase {
 
     protected update(dt: number): void {
         if (!this._revealPlaying || this.isCovered) return;
-        this._revealElapsed = (performance.now() - this._revealStartedAt) / 1000;
+        this._revealElapsed = (game.totalTime - this._revealStartedAt) / 1000;
         this.applyReveal();
         if (this._revealElapsed >= chestOpenRevealDoneSecondsOf(this._cards.length)) this.finishReveal();
     }
@@ -363,7 +364,7 @@ export class TerritoryChestOpenPage extends PopupBase {
     private startReveal(): void {
         this._waitingToOpen = false;
         this.cardsRoot.active = true;
-        this._revealStartedAt = performance.now();
+        this._revealStartedAt = game.totalTime;
         this.chestNode.active = true;
         this.skipButton.node.active = true;
         this.closeButton.node.active = false;

@@ -97,7 +97,7 @@ export class MainTabHost extends Component {
             const tab = button.tabType;
             // 未开放的格子保持可见但压暗 + 挂锁；点击照接，锁格弹提示、不派发切页。
             button.setEnabled(!this.isTabLocked(tab));
-            button.node.on(Button.EventType.CLICK, () => { this.onTabClicked(tab); });
+            button.node.on(Button.EventType.CLICK, this.onTabButtonClick, this);
         }
     }
 
@@ -107,6 +107,13 @@ export class MainTabHost extends Component {
      * 为什么绑 `node` 而不走 `TabButton.bindSelect`：后者在禁用态直接 return，
      * 锁格点了会毫无反应 —— 玩家只会以为界面卡了。
      */
+    private onTabButtonClick(button?: Button): void {
+        const node = button?.node;
+        if (!node) return;
+        const item = this.navItems.find(entry => entry.node === node);
+        if (item) this.onTabClicked(item.tabType);
+    }
+
     private onTabClicked(tab: number): void {
         if (tab < 0) return;
         const lock = this.featureLocks.get(tab);

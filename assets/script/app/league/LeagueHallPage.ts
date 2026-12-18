@@ -1,8 +1,3 @@
-/**
- * 联盟大厅母面板。三个页签用容器 active 切换，首次切到才拉数据。
- * 详情/动态/全服列表的行模板内联在 prefab；复制 ID 和微信已接通。
- */
-
 import { _decorator, Button, EditBox, Label, Node, Sprite, SpriteFrame, UITransform, Vec3 } from 'cc';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
@@ -34,33 +29,22 @@ import { LeagueMemberRow } from './LeagueMemberRow';
 import { LeagueMgrPage } from './LeagueMgrPage';
 import { LeagueOpsBar, LeagueOpsAction } from './LeagueOpsBar';
 import { LeagueUnionRow } from './LeagueUnionRow';
-import { LEAGUE_TEXTS } from './LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 import { copyLeagueText } from './LeagueClipboard';
 import { CommonTips } from '../common/CommonTips';
 import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
-/** 一个页签按钮内部的四个状态子节点名（口径同 FGUI `按钮_大厅页签`）。 */
 const TAB_UP_NODES = ['BgUp', 'IconUp'] as const;
 const TAB_DOWN_NODES = ['BgDown', 'IconDown'] as const;
 
-/** 进度条满宽（与 prefab 里 `Progress/ProgressFill` 的 contentSize.width 一致）。 */
 const PROGRESS_FULL_WIDTH = 383;
 
-/** 页签下标（与 `LEAGUE_HALL_TABS` 同序）。 */
 const TAB_DETAIL = 0;
 const TAB_LOG = 1;
-/**
- * 操作浮层的中心相对「被点行的竖向中点」的偏移（正数 = 浮层往下挪）。
- *
- * 老端 `comp_ctrl.y = local.y`（该行中点在详情组件里的 y），浮层高 100、pivot 0.5
- * ⇒ 浮层中心 = 行中点 + 50（FGUI y 向下）。本端 y 轴朝上 ⇒ 等价的 cocos 偏移就是
- * **−50**。0.8 的缩放是绕中心做的，不改变中心位置。
- */
 const OPS_BAR_CENTER_OFFSET = 50;
 
-/** 拿不到行 / 容器变换时的兜底 y（浮层原本的设计位，别把界面炸掉）。 */
 const OPS_BAR_FALLBACK_Y = 35;
 
 const _rowWorld = new Vec3();
@@ -68,7 +52,6 @@ const _pageLocal = new Vec3();
 
 @ccclass('LeagueHallPage')
 export class LeagueHallPage extends PopupBase {
-    /**  目录名大小写必须与磁盘一致（`assets/resources/ui/League/`）。 */
     static prefabPath = 'ui/League/LeagueHall';
 
     @property({ type: Node, tooltip: 'Banner：联盟旗帜容器' })
@@ -155,46 +138,33 @@ export class LeagueHallPage extends PopupBase {
     @property({ type: LeagueOpsBar, tooltip: 'TabDetail/OpsBar：角色操作浮层' })
     opsBar: LeagueOpsBar = null!;
 
-    /** 当前选中的页签下标（0=详情 / 1=动态 / 2=全服联盟）。 */
     selectedTab = 0;
 
-    /** 三个页签按钮（按 `LEAGUE_HALL_TABS` 序）。 */
     private tabButtons: Node[] = [];
 
-    /** 三个内容容器（按 `LEAGUE_HALL_TABS` 序）。 */
     private tabPages: Node[] = [];
 
-    /** 旗面八张图（首次用到后缓存）。 */
     private bannerFrames: (SpriteFrame | null)[] | null = null;
+    private bannerRevision = 0;
 
-    /** 数据端口（默认走模块单例；单测/探针可替换）。 */
     protected repository: ILeagueRepository = leagueRepository;
 
-    /** 最近一次快照（行渲染按它现取）。 */
     private snapshot: ILeagueSnapshot | null = null;
 
-    /** 三张列表各自的视图模型。 */
     private memberRows: ILeagueMemberView[] = [];
     private logRows: ILeagueLogView[] = [];
     private serverRows: ILeagueUnionView[] = [];
 
-    /** `position → 权限`（`unionOfficial` 表）。 */
     private officialPowers: ReadonlyMap<number, ILeagueOfficialRow> = new Map();
 
-    /** 操作浮层当前针对的成员。 */
     private selectedMember: ILeagueMemberView | null = null;
 
-    /** 哪个页签已经取过数（老端的 tab 组件建一次 ⇒ 这里等价于「请求过一次且成功」）。 */
     private tabRequested: boolean[] = [false, false, false];
 
-    /** 快照加载代次：只用于让先发起的 `activateTab` / `reloadCurrentTab` 让位给后发起的。 */
     private revision = 0;
 
-    /** 按钮 / 列表回调只绑一次（`onLoad` 与 `onOpen` 都会兜一次）。 */
     private bound = false;
     private listsBound = false;
-
-    // 生命周期
 
     onLoad(): void {
         this.ensureBound();
@@ -204,12 +174,6 @@ export class LeagueHallPage extends PopupBase {
         void this.applyTabIconArt();
     }
 
-    /**
-     * 首屏取数。
-     *
-     * 不放 `onLoad`：`onLoad` 由引擎在节点激活时调，而 `onOpen` 才由弹窗管理器调，
-     * 两者先后不确定（管理器可能先 `onInit` 再入场景）。取数放 `onOpen` 更贴「面板被打开」。
-     */
     protected onOpen(): void {
         this.ensureBound();
         void this.activateTab(this.selectedTab);
@@ -223,14 +187,6 @@ export class LeagueHallPage extends PopupBase {
         super.onDestroy();
     }
 
-    // 按钮接线
-
-    /**
-     * 按钮 / 列表接线（`onLoad` 与 `onOpen` 都会兜一次，所以必须幂等）。
-     *
-     * 顺序有讲究：`tabButtons/tabPages` 必须在 `bindButtons()` **之前**填好，
-     * 否则「页签按钮一个都没接上」—— 而且不报错（`for` 循环跑了个空数组）。
-     */
     private ensureBound(): void {
         if (!this.tabButtons.length) {
             this.tabButtons = [this.tabDetailButton, this.tabLogButton, this.tabAllServerButton];
@@ -240,15 +196,12 @@ export class LeagueHallPage extends PopupBase {
         this.bindLists();
     }
 
-    /** 按名字接按钮；节点有 `cc.Button` 走 CLICK，否则退回 `TOUCH_END`（缺节点只 warn）。 */
     private bindButtons(): void {
         if (this.bound) return;
         this.bound = true;
 
         this.onClick(this.backButton, () => this.close());
-        // 老端 `btn_mgr` → `OpenLayerLeagueHallMgr`（管理面板已落地）
         this.onClick(this.mgrButton, () => void LeagueMgrPage.open());
-        // 老端 `btn_help` → `OpenLayerLeagueLevelPreview`（等级预览已落地）
         this.onClick(this.helpButton, () => this.openLevelPreview());
         this.onClick(this.copyIdButton, () => this.onCopyId());
         this.onClick(this.copyWxButton, () => this.onCopyWx());
@@ -261,12 +214,6 @@ export class LeagueHallPage extends PopupBase {
         }
     }
 
-    /**
-     * 列表回调 + 查询框监听。
-     *
-     * `renderItemFn` **只能绑一次**（放 `onLoad` / `onOpen` 都会随每次打开重复叠加，
-     * 叠加后同一帧会被渲染 N 次）。
-     */
     private bindLists(): void {
         if (!this.listsBound) {
             this.listsBound = true;
@@ -279,8 +226,6 @@ export class LeagueHallPage extends PopupBase {
 
             const input = this.searchInput;
             if (input) {
-                // 老端 `onInputTextChange`：非正整数就清空（FGUI 的 `restrict="[0-9]"` 只挡键盘，
-                // 粘贴等旁路仍会漏进来）。
                 input.node.on('text-changed', this.onSearchTextChanged, this);
             }
         }
@@ -294,22 +239,18 @@ export class LeagueHallPage extends PopupBase {
             return;
         }
         const button = node.getComponent(Button);
-        if (button) button.node.on(Button.EventType.CLICK, handler, this);
-        else node.on(Node.EventType.TOUCH_END, handler, this);
+        if (!button) {
+            console.warn('[LeagueHall] 按钮节点缺少 cc.Button，点击不会生效');
+            return;
+        }
+        button.node.on(Button.EventType.CLICK, handler, this);
     }
 
-    // 页签
-
-    /**
-     * 切换页签（同步部分 = 切容器 + 切按钮态；随后异步取数）。
-     * 越界按下标夹取（外部调用不应把界面切崩）。
-     */
     selectTab(index: number): void {
         this.applyTabState(index);
         void this.activateTab(this.selectedTab);
     }
 
-    /** 纯同步的页签态（`onLoad` 用它初始化，不发请求）。 */
     private applyTabState(index: number): void {
         const clamped = Math.min(Math.max(Math.trunc(index), 0), LEAGUE_TEXTS.hall.tabs.length - 1);
         this.selectedTab = clamped;
@@ -320,12 +261,10 @@ export class LeagueHallPage extends PopupBase {
         for (let i = 0; i < this.tabButtons.length; i += 1) {
             this.applyTabButtonState(this.tabButtons[i], i === clamped);
         }
-        // 浮层是「详情页签里贴着某一行」的东西 ⇒ 切走页签必须收起
         this.opsBar.hide();
         this.selectedMember = null;
     }
 
-    /** 单个页签按钮的选中态：`BgUp/IconUp` 与 `BgDown/IconDown` 两组互斥。 */
     private applyTabButtonState(button: Node | null, selected: boolean): void {
         if (!button) return;
         for (const name of TAB_UP_NODES) {
@@ -338,19 +277,17 @@ export class LeagueHallPage extends PopupBase {
         }
     }
 
-    /**
-     * 取该页签的数据（老端每个 tab 组件 `initAsync` 各发一条请求）。
-     *
-     * 只在**第一次切到**该页签时发；请求失败（离线 / 超时）不标记已请求，
-     * 下次切回来会重试（比老端「发一次就再也不发」更稳）。
-     */
     private async activateTab(index: number): Promise<void> {
         const revision = ++this.revision;
 
         if (!this.tabRequested[index]) {
             const result = await this.requestTab(index);
             if (!this.alive || revision !== this.revision) return;
-            if (result === NetRequestStatus.Ok) this.tabRequested[index] = true;
+            if (result !== NetRequestStatus.Ok) {
+                this.reportResult(result);
+                return;
+            }
+            this.tabRequested[index] = true;
         }
 
         const snapshot = await this.repository.load();
@@ -359,12 +296,11 @@ export class LeagueHallPage extends PopupBase {
     }
 
     private requestTab(index: number): Promise<LeagueRequestResult> {
-        if (index === TAB_DETAIL) return this.repository.requestDetail();
-        if (index === TAB_LOG) return this.repository.requestLog();
-        return this.repository.requestList();
+        if (index === TAB_DETAIL) return this.repository.requestDetail(this);
+        if (index === TAB_LOG) return this.repository.requestLog(this);
+        return this.repository.requestList(this);
     }
 
-    /** 快照落库 + 铺当前页签。 */
     private applySnapshot(snapshot: ILeagueSnapshot, index: number): void {
         this.snapshot = snapshot;
         this.officialPowers = snapshot.officialPowers;
@@ -372,7 +308,6 @@ export class LeagueHallPage extends PopupBase {
         this.presentTab(index);
     }
 
-    /** 只要数据变了就重铺（写操作成功后调）。 */
     private async reloadCurrentTab(): Promise<void> {
         const revision = ++this.revision;
         const index = this.selectedTab;
@@ -387,9 +322,6 @@ export class LeagueHallPage extends PopupBase {
         else this.presentUnions();
     }
 
-    // 头部信息
-
-    /** 头部信息（数据没回来前 = 占位串）。 */
     private applyHeaderPlaceholder(): void {
         const p = LEAGUE_TEXTS.hall.placeholder;
         this.nameLabel.string = p.name;
@@ -403,11 +335,9 @@ export class LeagueHallPage extends PopupBase {
         );
     }
 
-    /** 头部信息（真值口径同老端 `updateView`）。 */
     private applyHeader(snapshot: ILeagueSnapshot): void {
         const union = snapshot.myUnion;
         if (!union) {
-            // 未入盟 / 还没推回来 ⇒ 保持占位（老端这里是 `unload()`，见类头的「有意偏差」）
             return;
         }
         this.nameLabel.string = union.name;
@@ -422,7 +352,6 @@ export class LeagueHallPage extends PopupBase {
         void this.applyBannerColor(union.icon);
     }
 
-    /** 经验进度条：按 `exp/maxExp` 改填充宽度 + 写数值文本。 */
     applyProgress(exp: number, maxExp: number): void {
         const safeMax = maxExp > 0 ? maxExp : 1;
         const ratio = Math.min(Math.max(exp / safeMax, 0), 1);
@@ -431,18 +360,17 @@ export class LeagueHallPage extends PopupBase {
         this.progressLabel.string = `${exp}/${maxExp}`;
     }
 
-    /** 切旗帜颜色（FGUI `颜色` controller 8 色，下标 = `CmdUnion.icon`）。 */
     async applyBannerColor(colorIndex: number): Promise<void> {
+        const revision = ++this.bannerRevision;
         if (!this.bannerFrames) {
             const frames = await loadLeagueBannerFrames();
-            if (!this.alive) return;
+            if (!this.alive || revision !== this.bannerRevision) return;
             this.bannerFrames = frames;
         }
         const frame = this.bannerFrames[colorIndex] ?? null;
-        if (frame) this.bannerColor.spriteFrame = frame;
+        this.bannerColor.spriteFrame = frame;
     }
 
-    /** 三个页签按钮的底图 + 图标（选中 / 未选中各一套），按 `LEAGUE_HALL_TAB_ARTS` 取图。 */
     private async applyTabIconArt(): Promise<void> {
         const upBg = await loadArt(LEAGUE_HALL_ART.tabUp, LEAGUE_ART_ROOT);
         const downBg = await loadArt(LEAGUE_HALL_ART.tabDown, LEAGUE_ART_ROOT);
@@ -464,8 +392,6 @@ export class LeagueHallPage extends PopupBase {
         }
     }
 
-    // 详情页签（成员）
-
     private presentMembers(): void {
         const snapshot = this.snapshot;
         this.memberRows = snapshot
@@ -474,7 +400,6 @@ export class LeagueHallPage extends PopupBase {
         this.refreshList(this.memberList, this.memberRows.length);
     }
 
-    /** 虚拟列表的行渲染（槽位被 clone 复用 ⇒ 回调里按 index **现取**）。 */
     private renderMemberRow(node: Node, index: number): void {
         const row = node.getComponent(LeagueMemberRow);
         const view = this.memberRows[index];
@@ -487,7 +412,6 @@ export class LeagueHallPage extends PopupBase {
         void this.loadMemberAvatar(row, view);
     }
 
-    /** 头像异步取图（令牌由行脚本管，防「A 的头像贴到 B 身上」）。 */
     private async loadMemberAvatar(row: LeagueMemberRow, view: ILeagueMemberView): Promise<void> {
         const token = row.avatarToken;
         const frame = await HeadArt.loadHeadFrame(view.img);
@@ -495,11 +419,6 @@ export class LeagueHallPage extends PopupBase {
         row.applyAvatar(frame, token);
     }
 
-    /**
-     * 点成员行 ⇒ 在该行位置弹出角色操作浮层（老端 `itemClick`）。
-     *
-     * 浮层展开时它自带一层全屏遮罩：**先收起、本次点击不透传**（不然点页签会「既收起又切页」）。
-     */
     private onMemberClick(node: Node, index: number): void {
         if (this.opsBar.isOpen) {
             this.opsBar.hide();
@@ -513,12 +432,6 @@ export class LeagueHallPage extends PopupBase {
         this.opsBar.show(actions, this.placeOpsBar(node));
     }
 
-    /**
-     * 浮层该贴在哪儿：**该行竖向中点**（横向不动，见 `OPS_BAR_CENTER_OFFSET`）。
-     *
-     * 老端是在 FGUI 的局部坐标里直接 `ctrl.y = local.y`；本端把「行的世界坐标」换算回
-     * `TabDetail` 的局部坐标（两层 content 的锚点由引擎算，别自己手推）。
-     */
     private placeOpsBar(rowNode: Node): number {
         const rowTransform = rowNode.getComponent(UITransform);
         const pageTransform = this.tabDetailPage.getComponent(UITransform);
@@ -527,8 +440,6 @@ export class LeagueHallPage extends PopupBase {
         pageTransform.convertToNodeSpaceAR(_rowWorld, _pageLocal);
         return _pageLocal.y - OPS_BAR_CENTER_OFFSET;
     }
-
-    // 动态页签（日志）
 
     private presentLogs(): void {
         const snapshot = this.snapshot;
@@ -547,12 +458,9 @@ export class LeagueHallPage extends PopupBase {
         row.render(view);
     }
 
-    // 全服页签（联盟列表 + 搜索）
-
     private presentUnions(): void {
         const snapshot = this.snapshot;
         const key = this.searchInput.string ?? '';
-        // 老端 `GetCmdUnionListBySearch`：命中过搜索缓存就只显示那一条，否则显示全部
         const rows = snapshot
             ? pickUnionListForSearch(snapshot.unions, this.repository.cachedSearch(key))
             : [];
@@ -572,7 +480,6 @@ export class LeagueHallPage extends PopupBase {
         void this.loadUnionBanner(row, view);
     }
 
-    /** 旗面按颜色下标**换图**（FGUI 是 `gearIcon` 换图，不是给一张图染色）。 */
     private async loadUnionBanner(row: LeagueUnionRow, view: ILeagueUnionView): Promise<void> {
         const token = row.bannerToken;
         const frame = await loadArt(leagueBannerArt(view.icon), LEAGUE_ART_ROOT);
@@ -580,13 +487,11 @@ export class LeagueHallPage extends PopupBase {
         row.applyBanner(frame, token);
     }
 
-    /** 查询框输入：非正整数就地清空（老端 `onInputTextChange` 逐字照搬）。 */
     private onSearchTextChanged(): void {
         const input = this.searchInput;
         if (!isLeagueSearchId(input.string)) input.string = '';
     }
 
-    /** 点「查询」：空输入提示；否则按 id 搜，回来后按缓存重铺列表。 */
     private async onSearchClick(): Promise<void> {
         if (this.opsBar.isOpen) {
             this.opsBar.hide();
@@ -598,20 +503,12 @@ export class LeagueHallPage extends PopupBase {
             return;
         }
         const revision = ++this.revision;
-        const result = await this.repository.search(key);
+        const result = await this.repository.search(key, this);
         if (!this.alive || revision !== this.revision) return;
         this.reportResult(result);
         this.presentUnions();
     }
 
-    /**
-     * 点全服列表里的某一行 ⇒ 开「联盟信息」。
-     *
-     * 传的是**行视图对象本身**，不是 id：全服列表的 `CmdUnion` 来自
-     * `RequestUnionSearch` 的 Rsp，而 `LeagueRepository` **刻意不**把搜索结果写进
-     * 缓存表（免得抢「我所在的联盟」那个 `tlKey`）⇒ 详情面板回缓存查是查不到的。
-     * 这就是 `ILeagueUnionView` 带 `wxChat` / `declaration` 两个字段的原因。
-     */
     private onUnionClick(_node: Node, index: number): void {
         if (this.opsBar.isOpen) {
             this.opsBar.hide();
@@ -622,8 +519,6 @@ export class LeagueHallPage extends PopupBase {
         void LeagueInfoPage.open({ userData: { union: view } });
     }
 
-    // 角色操作浮层
-
     private onOpsAction(action: LeagueOpsAction): void {
         const view = this.selectedMember;
         this.selectedMember = null;
@@ -633,42 +528,38 @@ export class LeagueHallPage extends PopupBase {
                 this.onShowMember(view);
                 return;
             case LeagueOpsAction.ToLeader:
-                void this.runMemberOp((id) => this.repository.appointLeader(id), view);
+                void this.runMemberOp((id) => this.repository.appointLeader(id, this), view);
                 return;
             case LeagueOpsAction.ToAdmin:
-                void this.runMemberOp((id) => this.repository.appointAdmin(id), view);
+                void this.runMemberOp((id) => this.repository.appointAdmin(id, this), view);
                 return;
             case LeagueOpsAction.UnAdmin:
-                void this.runMemberOp((id) => this.repository.dismissAdmin(id), view);
+                void this.runMemberOp((id) => this.repository.dismissAdmin(id, this), view);
                 return;
             case LeagueOpsAction.Kick:
-                void this.runMemberOp((id) => this.repository.kick(id), view);
+                void this.runMemberOp((id) => this.repository.kick(id, this), view);
                 return;
             default:
                 return;
         }
     }
 
-    /** 复制联盟 ID（老端没接线，本端接通）。 */
     private onCopyId(): void {
-        this.copyField(this.snapshot?.myUnion?.id ?? '', '联盟ID');
+        this.copyField(this.snapshot?.myUnion?.id ?? '', LEAGUE_TEXTS.hall.copy.unionId);
     }
 
-    /** 复制联盟微信号（老端没接线，本端接通）。 */
     private onCopyWx(): void {
-        this.copyField(this.snapshot?.myUnion?.wxChat ?? '', '微信号');
+        this.copyField(this.snapshot?.myUnion?.wxChat ?? '', LEAGUE_TEXTS.hall.copy.wxChat);
     }
 
-    /** 字段为空给提示、否则走安全复制通道。 */
     private copyField(value: string, label: string): void {
         if (!value) {
-            FW.showTip(`${label}为空`);
+            FW.showTip(fillLeagueText(LEAGUE_TEXTS.hall.copy.emptyTemplate, label));
             return;
         }
         copyLeagueText(value);
     }
 
-    /** 查看：看自己 ⇒ 明确提示（老端 `CLICK_TIP_0`）；看别人 ⇒ 用联盟自有数据弹轻量资料卡（老端 `openOtherPlayerInfo` 本工程未移植）。 */
     private onShowMember(view: ILeagueMemberView): void {
         if (view.roleId === this.snapshot?.selfRoleId) {
             FW.showTip(LEAGUE_TEXTS.tip.viewSelf);
@@ -677,27 +568,26 @@ export class LeagueHallPage extends PopupBase {
         this.showMemberCard(view);
     }
 
-    /** 看成员：老端走通用玩家信息面板（未移植），这里用联盟已有字段拼一张轻量资料卡。 */
     private showMemberCard(view: ILeagueMemberView): void {
+        const card = LEAGUE_TEXTS.hall.memberCard;
         const positionText = view.position === LeaguePosition.LEADER
             ? LEAGUE_TEXTS.position.leader
             : view.position === LeaguePosition.ADMIN
                 ? LEAGUE_TEXTS.position.admin
-                : '成员';
+                : card.member;
         const lines = [
-            `名称：${view.name}`,
-            `等级：${view.levelText}`,
-            `战力：${view.powerText}`,
-            `职位：${positionText}`,
-            `贡献：${view.contributeText}`,
-            `状态：${view.timeText}`,
+            fillLeagueText(card.nameLine, view.name),
+            fillLeagueText(card.levelLine, view.levelText),
+            fillLeagueText(card.powerLine, view.powerText),
+            fillLeagueText(card.positionLine, positionText),
+            fillLeagueText(card.contributeLine, view.contributeText),
+            fillLeagueText(card.statusLine, view.timeText),
         ];
         void CommonTips.open({
-            userData: { title: '成员信息', content: lines.join('\n'), showCancel: false },
+            userData: { title: card.title, content: lines.join('\n'), showCancel: false },
         });
     }
 
-    /** 写操作：发出去 → 三态提示 → 重新读缓存铺界面。 */
     private async runMemberOp(
         send: (memberId: string) => Promise<LeagueRequestResult>,
         view: ILeagueMemberView,
@@ -709,19 +599,15 @@ export class LeagueHallPage extends PopupBase {
         if (result === NetRequestStatus.Ok) await this.reloadCurrentTab();
     }
 
-    /** 三态归一：只有 `'ok'` 静默。 */
     private reportResult(result: LeagueRequestResult): void {
         if (result === NetRequestStatus.Ok) return;
         FW.showTip(result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
     }
 
-    // 公共小工具
-
     private openLevelPreview(): void {
         void LeagueLevelPreviewPage.open({});
     }
 
-    /** 铺列表（`VirtualScrollView` 会在 `start()` 就绪后自动补跑待铺条数）。 */
     private refreshList(list: VirtualScrollView | null, count: number): void {
         if (!list || !list.isValid) return;
         list.refreshList(count);
@@ -732,7 +618,6 @@ export class LeagueHallPage extends PopupBase {
         return this.isPopupOpen && (!this.node || this.node.isValid);
     }
 
-    /** 旗帜底图 / 外框图名（供需要按名取图的调用方）。 */
     static bannerBaseArt(): string {
         return LEAGUE_MAIN_ART.bannerBase;
     }
@@ -741,7 +626,6 @@ export class LeagueHallPage extends PopupBase {
     }
 }
 
-/** 详情行「离线时长」的三档模板。 */
 const LEAGUE_OFFLINE_TEXTS = {
     onlineText: LEAGUE_TEXTS.member.online,
     days: LEAGUE_TEXTS.offline.days,
@@ -749,21 +633,18 @@ const LEAGUE_OFFLINE_TEXTS = {
     minutes: LEAGUE_TEXTS.offline.minutes,
 } as const;
 
-/** 动态行的三句模板。 */
 const LEAGUE_LOG_TEXTS = {
     join: LEAGUE_TEXTS.log.join,
     kick: LEAGUE_TEXTS.log.kick,
     quit: LEAGUE_TEXTS.log.quit,
 } as const;
 
-/** 全服行的三段前缀。 */
 const LEAGUE_UNION_TEXTS = {
     levelSuffix: LEAGUE_TEXTS.hall.lvSuffix,
     leaderPrefix: LEAGUE_TEXTS.union.leaderPrefix,
     memberPrefix: LEAGUE_TEXTS.union.memberPrefix,
 } as const;
 
-/** 给节点上的 `cc.Sprite` 换帧（节点没有 Sprite 时静默跳过）。 */
 function setSprite(node: Node | null, frame: SpriteFrame | null): void {
     if (!node || !frame) return;
     const sprite = node.getComponent(Sprite);

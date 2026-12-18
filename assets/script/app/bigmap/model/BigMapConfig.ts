@@ -499,8 +499,8 @@ function parseCityLevel(row: BigMapRow): IBigMapCityLevelConfig {
 
 function parseCity(row: BigMapRow, cityLevels: ReadonlyMap<number, IBigMapCityLevelConfig>): IBigMapCityConfig {
     const cityLevel = int(row, 'cityLevel');
-    if (!cityLevels.has(cityLevel)) throw new Error(`[BigMap] 城池等级 ${cityLevel} 未配置`);
     const level = cityLevels.get(cityLevel);
+    if (!level) throw new Error(`[BigMap] 城池等级 ${cityLevel} 未配置`);
     const available = flag(row, 'available');
     const layer = int(row, 'layer');
 

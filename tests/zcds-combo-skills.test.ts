@@ -1,3 +1,5 @@
+import { ZCStatOperation } from '../assets/script/app/generated/refGen/ZCConfigEnums';
+import { configSource } from './helpers/config-source';
 /**
  * 第 6 批：连击（`蔓生连打` / `蔓生三连`）。落地时 6 条，第 7 批把 **68009 的 100901 整条换成
  * 「破阵投枪」**（见 `zcds-lance-skills.test.ts`），这里剩 5 条。
@@ -25,7 +27,7 @@ import {
 } from '../assets/script/app/zcds/model/systems/ZCAttackResolutionSystem';
 
 const REMOTE = 'assets/remoteRef';
-const CLIENT = 'D:/Alan/Project/POW/doc/塔防数据配置/json/client';
+const CLIENT = configSource('client');
 
 function remoteRows(name: string): Array<Record<string, unknown>> {
     //  两种落盘形态都要吃：`armySkillLevelUp` 是列存 `{k,v}`，`pvpSkillPlan`
@@ -68,7 +70,7 @@ test('5 条连击：段数走 attackCount、递减走 comboDamage / comboFalloff
                 assert.equal(String(row.unitId), spec.card);
                 assert.equal(row.skillName, spec.name);
                 assert.equal(row.statId, 'attackCount', '段数只能走 attackCount ⇒ multiHitFlat');
-                assert.equal(row.operation, 'add');
+                assert.equal(row.operation, ZCStatOperation.Add);
                 assert.equal(Number(row.value), spec.hits, `${spec.chain} 的额外段数`);
                 assert.equal(Number(row.unlockHeroLevel), spec.levels[index], `${spec.chain} L${index + 1} 解锁档位`);
                 const params = JSON.parse(String(row.skillParamJson)) as Record<string, number>;
@@ -115,7 +117,7 @@ test('尾巴落位：有子链走子链槽位，没子链走 mix；子链与主�
         assert.equal(tiers.length, 3, `${chainId} 三档齐备`);
         for (const [index, row] of tiers.entries()) {
             assert.equal(row.statId, statId, `${chainId} 承载的属性`);
-            assert.equal(row.operation, 'addRate');
+            assert.equal(row.operation, ZCStatOperation.AddRate);
             assert.equal(Number(row.value), value);
             assert.equal(Number(row.unlockHeroLevel), levels[index], `${chainId} 子链必须与主链同档解锁`);
             //  子链不能再带 combo 参数：它按 `unitId:pvpSkillId` 覆盖合并，写重了谁赢看行序。

@@ -1,3 +1,4 @@
+import { configSource } from './helpers/config-source';
 import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -44,7 +45,7 @@ import {
  * 蓝色不能写进目录（同一个 prefab 被火焰树妖用着）、每块区域必须独立成 zone。
  */
 
-const CLIENT_DIR = 'D:/Alan/Project/POW/doc/塔防数据配置/json/client';
+const CLIENT_DIR = configSource('client');
 
 interface ITableRow {
     [key: string]: unknown;

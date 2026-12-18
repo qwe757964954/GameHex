@@ -28,7 +28,7 @@ export class ExprVarMgr extends ScriptObject {
         super.onDestroy()
     }
 
-    Hash(...args): TExprHash {
+    Hash(...args: any[]): TExprHash {
         let result = ""
         for (let item of args) {
             if (item != null) {
@@ -58,20 +58,24 @@ export class ExprVarMgr extends ScriptObject {
                 FW.Log.error("ExprVarMgr 尚未注册该值:" + name)
                 clazz = this.GetVarClass("close")
             }
-            try {
-                Var = new clazz()
-                Var.Setup(name, p1, p2, p3)
-                this.tmVar.set(hash, Var)
+            if (clazz) {
+                try {
+                    Var = new clazz()
+                    Var.Setup(name, p1, p2, p3)
+                    this.tmVar.set(hash, Var)
 
-                // 注入
-                Container.inst().inject(Var)
-            } catch (e) {
-                FW.Log.warn(`初始化 ExprVar 失败, ${[name, p1, p2, p3].join(",")}`)
-                if (e) FW.Log.error(e)
+                    // 注入
+                    Container.inst().inject(Var)
+                } catch (e) {
+                    FW.Log.warn(`初始化 ExprVar 失败, ${[name, p1, p2, p3].join(",")}`)
+                    if (e) FW.Log.error(e)
+                }
             }
 
         }
-        Var.AddRef()
+        if (Var) {
+            Var.AddRef()
+        }
         return Var
     }
 

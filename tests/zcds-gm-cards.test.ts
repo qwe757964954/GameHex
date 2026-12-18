@@ -5,7 +5,6 @@ import test from 'node:test';
 import ts from 'typescript';
 import { runInNewContext } from 'node:vm';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
-import { ZC_BATTLE_DEBUG_EVENTS } from '../assets/script/app/zcds/application/ZCBattleEvents';
 import { ZCGameUiEvent } from '../assets/script/app/zcds/application/ZCGameHudEvents';
 import { configureZCMap, ZCGameModel, type ZCMapLayout } from '../assets/script/app/zcds/model/ZCGameModel';
 import { getPlayerDeck, getEnemyDeck } from '../assets/script/app/zcds/model/ZCCombatCatalog';
@@ -17,7 +16,7 @@ function rows(name: string) {
     return Array.isArray(value) ? value : value.v.map((row: unknown[]) =>
         Object.fromEntries(value.k.map((key: string, i: number) => [key, row[i]])));
 }
-const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
+const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpSkillBinding', 'skillAttrModifier', 'pvpAttrMap',
     'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams'];
 loadPvpTables(Object.fromEntries(names.map(name => [name, rows(name)])) as ZCPvpTables);
 configureZCMap(JSON.parse(readFileSync('tests/fixtures/zcds-legacy-map.json', 'utf8')) as ZCMapLayout);
@@ -133,7 +132,6 @@ test('GM 本地指令不联网，参数错误与无对局有反馈，结果监�
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText, { exports, console, require(name: string) {
         if (name.endsWith('/EventMgr')) return { EventMgr };
-        if (name.endsWith('/ZCBattleEvents')) return { ZC_BATTLE_DEBUG_EVENTS };
         if (name.endsWith('/ZCGameHudEvents')) return { ZCGameUiEvent };
         if (name.endsWith('/GameNet')) return { GameNet: { get instance() { throw new Error('本地发卡不应联网'); } } };
         return {};

@@ -24,7 +24,7 @@ interface FieldInfo {
 
 export class GameCache extends ScriptObject {
     public static __cname: string = "GameCache";
-    private _isReq: boolean;
+    private _isReq: boolean = false;
     /**是否订阅了缓存
      * 如果还没有订阅的数据,收到缓存也不要保存
      */
@@ -44,10 +44,10 @@ export class GameCache extends ScriptObject {
     /**缓存key的类名
      * "CmdHero_Key"
      */
-    protected cacheKeyName: string;
+    protected cacheKeyName: string = '';
 
     /**缓存key的类的字段列表 */
-    private tlKeyField: string[];
+    private tlKeyField: string[] = [];
 
     /**缓存key的proto类 */
     private keyClass: any;
@@ -104,18 +104,11 @@ export class GameCache extends ScriptObject {
         this.destroyed = true
 
         this.tlLastCacheKey.length = 0
-        this.tlLastCacheKey = null
-
         this.tmNowCacheKey.clear()
-        this.tmNowCacheKey = null
-
         this.dictionary.clear()
-        this.dictionary = null
         this.fieldDictionary.clear()
-        this.fieldDictionary = null
         this.eventProxy.destroy()
-        this.eventProxy = null
-        this._isReq = null
+        this._isReq = false
 
         super.destroy()
     }
@@ -173,7 +166,6 @@ export class GameCache extends ScriptObject {
     deleteByUint8Array(data: Uint8Array) {
         let obj = ProtoMgr.get().decodeDataByName(this.cacheKeyName, data);
         let hashKey = this.hashKey(obj)
-    //    console.log("deleteByUint8Array", this.cacheName)
         this.tmNowCacheKey.set(hashKey, true)
         this.delete(obj);
         // FW.LWX.info("cache delete", obj)
@@ -186,7 +178,6 @@ export class GameCache extends ScriptObject {
         let key = this.hashKey(obj)
         let old = this.dictionary.get(key)
         this.tmNowCacheKey.set(key, true)
-  //      console.log("deaddOrUpdateleteByUint8Array", this.cacheName, key, obj)
         if (old != null) {
             this.update(key, obj)
         } else {
@@ -217,10 +208,8 @@ export class GameCache extends ScriptObject {
         let keyData: Uint8Array = cmdCacheUpdateByField.key;
         let oldObj = null;
 
-        let keyData_: string
-        if (keyData == null) {
-            keyData_ = null
-        } else {
+        let keyData_: any = null;
+        if (keyData != null) {
             keyData_ = this.keyClass.decode(keyData);
         }
         let hashKey_ = this.hashKey(keyData_);
@@ -253,8 +242,8 @@ export class GameCache extends ScriptObject {
         let fieldDictionary = this.fieldDictionary
         let fieldNumber: number;
 
-        let changeFieldMap = {};
-        let changeFieldMapOld = {};
+        let changeFieldMap: Record<string, unknown> = {};
+        let changeFieldMapOld: Record<string, unknown> = {};
         let obj;
         for (let i = 0; i < len; i++) {
             cmdCacheFieldData = tlCmdCacheFieldData[i];

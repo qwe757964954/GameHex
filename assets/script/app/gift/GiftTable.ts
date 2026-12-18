@@ -1,100 +1,61 @@
-/**
- * 礼包商店的数据口径。纯函数、无引擎依赖，可直接在 Node 单测中运行。
- *
- * 关键约定：
- * - `giftShop.type` 决定子页签；`desc` 是商品名，表里的 `title` 只是分组名，解析时丢弃。
- * - `priceType = 10` 对应 `roleProperty.coin`，界面统一称“幻灵玉”。
- * - `item` 表主键是 `resId`；货币/资源档 6~10 的图走 `image/main/resbar`。
- *
- * 子页签由 `GIFT_SUB_TAB_ORDER` 与表内实际数据取交集，不跟随表行顺序。
- */
-
 import { parseRewardAmounts } from '../../core/table/RewardRows';
 import { toCount } from '../../core/value/Coerce';
 import { formatText, GIFT_TEXTS } from './GiftTexts';
 
-/** 一条奖励：`{ resId, number }`。 */
 export interface IGiftReward {
     readonly resId: number;
     readonly number: number;
 }
 
-/** 配置表 `giftShop` 的一行（归一化后）。 */
 export interface IGiftShopRow {
-    /** 请求 `CmdShopBuy` 时传的 `id`。 */
     readonly id: number;
-    /** `1` 每日 / `2` 周常 / `3` 月度 / `4` 终身（= 老端 `GiftType`）。 */
     readonly type: number;
-    /** 商品名 —— 行标题显示的就是它。 */
     readonly desc: string;
     readonly rewards: readonly IGiftReward[];
-    /** 货币 `resId`；`10` = 幻灵玉（`roleProperty.coin`）。 */
     readonly priceType: number;
-    /** 实付数量；`0` = 免费。 */
     readonly cost: number;
-    /** 限购次数；`0` = 不限购。 */
     readonly limit: number;
-    /** 折扣（十分制的「几折」）：`0` = 不打折；`5` → 「5折」。表里实测取值 `0~7`。 */
     readonly discount: number;
 }
 
-/** 配置表 `payChannel` 的一行（归一化后）。 */
 export interface IPayChannelRow {
-    /** 请求支付时传的 `id`（老端 `SDKMgr.pay(ref.id, "common", 0)`）。 */
     readonly id: number;
     readonly key: string;
     readonly type: number;
     readonly name: string;
-    /** 人民币价格（元）。 */
     readonly rmb: number;
     readonly productid: number;
-    /** 到账数量。 */
     readonly coin: number;
-    /** 首次购买的额外赠送数量。 */
     readonly coin2: number;
-    /** 老端图标名 —— Demo3.8 里没落这套图，**不用它**，界面按 `gf_icon_stone` 统一画。 */
     readonly path: string;
-    /** `1` 才在灵玉直冲页显示（全表只有 6 行是 `1`）。 */
     readonly isShow: number;
 }
 
-/** 商品行三态（对应 FGUI `状态` 控制器的三个 page）。 */
 export enum GiftShopState {
     Free = 'free',
     Buyable = 'buyable',
     SoldOut = 'soldOut',
 }
 
-/** `CmdShopType.gift` —— 礼包商店的类型号（协议里是 enum，这里收成常量以免依赖生成代码）。 */
 export const GIFT_SHOP_TYPE = 5;
 
-/** 老端 `GiftType`。 */
 export const GIFT_TYPE_DAILY = 1;
 export const GIFT_TYPE_WEEK = 2;
 export const GIFT_TYPE_MONTH = 3;
 export const GIFT_TYPE_ONCE = 4;
 
-/**
- * 「超值礼包」页开启的子页签（按 `type` 排序）。
- *
- * `416` 终身礼包、`417` 连充礼包在 `open.json` 中未开启，因此不列入。
- */
 export const GIFT_SUB_TAB_ORDER: readonly number[] = Object.freeze([
     GIFT_TYPE_DAILY,
     GIFT_TYPE_WEEK,
     GIFT_TYPE_MONTH,
 ]);
 
-/** 一个子页签的展示信息。 */
 export interface IGiftSubTab {
-    /** `giftShop.type`。 */
     readonly type: number;
     readonly name: string;
-    /** 页签标题图在 `GiftArt` 里的键（`daily` / `week` / `month` / `once`）。 */
     readonly artKey: string;
 }
 
-/** `type` → 页签展示信息。表里没有的号返回 `null`。 */
 export function giftSubTabOf(type: number): IGiftSubTab | null {
     switch (type) {
         case GIFT_TYPE_DAILY:
@@ -110,11 +71,6 @@ export function giftSubTabOf(type: number): IGiftSubTab | null {
     }
 }
 
-/**
- * 实际显示的子页签：`GIFT_SUB_TAB_ORDER` 中表内有数据的项。
- *
- * 顺序固定按 `GIFT_SUB_TAB_ORDER`，不随配置表行序变化。
- */
 export function listSubTabs(rows: readonly IGiftShopRow[]): readonly IGiftSubTab[] {
     const present = new Set<number>();
     for (const row of rows) present.add(row.type);
@@ -128,7 +84,6 @@ export function listSubTabs(rows: readonly IGiftShopRow[]): readonly IGiftSubTab
     return tabs;
 }
 
-/** 取某个子页签下的全部商品（保持表里的行序）。 */
 export function listGiftOfType(
     rows: readonly IGiftShopRow[],
     type: number,
@@ -136,20 +91,14 @@ export function listGiftOfType(
     return rows.filter((row) => row.type === type);
 }
 
-// ============================================================
-// 表行解析
-// ============================================================
-
 function asString(value: unknown): string {
     return typeof value === 'string' ? value : '';
 }
 
-/** 奖励数组：老端存 `{ resId, number }`，`resId <= 0` 或数量为 0 的条目丢掉。 */
 function parseRewards(value: unknown): readonly IGiftReward[] {
     return parseRewardAmounts(value);
 }
 
-/** 解析 `giftShop` 一行；`id` 非法或缺 `desc` 时返回 `null`（跳过该行）。 */
 export function parseGiftShopRow(raw: unknown): IGiftShopRow | null {
     if (!raw || typeof raw !== 'object') return null;
     const row = raw as Record<string, unknown>;
@@ -161,7 +110,6 @@ export function parseGiftShopRow(raw: unknown): IGiftShopRow | null {
     if (type <= 0) return null;
 
     const desc = asString(row.desc);
-    // `desc` 是行标题唯一来源，没有它就画不出东西 —— 直接判非法，别产出空行。
     if (!desc) return null;
 
     return {
@@ -176,7 +124,6 @@ export function parseGiftShopRow(raw: unknown): IGiftShopRow | null {
     };
 }
 
-/** 批量解析 `giftShop`；非法行跳过，**不抛异常**。 */
 export function parseGiftShopRows(rows: readonly unknown[]): readonly IGiftShopRow[] {
     const out: IGiftShopRow[] = [];
     for (const raw of rows) {
@@ -186,7 +133,6 @@ export function parseGiftShopRows(rows: readonly unknown[]): readonly IGiftShopR
     return out;
 }
 
-/** 解析 `payChannel` 一行；`id` / `rmb` 非法时返回 `null`。 */
 function parsePayChannelRow(raw: unknown): IPayChannelRow | null {
     if (!raw || typeof raw !== 'object') return null;
     const row = raw as Record<string, unknown>;
@@ -211,7 +157,6 @@ function parsePayChannelRow(raw: unknown): IPayChannelRow | null {
     };
 }
 
-/** 批量解析 `payChannel`。 */
 export function parsePayChannelRows(rows: readonly unknown[]): readonly IPayChannelRow[] {
     const out: IPayChannelRow[] = [];
     for (const raw of rows) {
@@ -221,10 +166,6 @@ export function parsePayChannelRows(rows: readonly unknown[]): readonly IPayChan
     return out;
 }
 
-/**
- * 灵玉直冲页要显示的档位：只留 `isShow === 1`，按 `rmb` 升序。
- * `payChannel` 有数百行，但 `isShow` 只有 6 行为 `1`。
- */
 export function visiblePayChannels(
     rows: readonly IPayChannelRow[],
 ): readonly IPayChannelRow[] {
@@ -233,43 +174,24 @@ export function visiblePayChannels(
         .sort((a, b) => a.rmb - b.rmb || a.id - b.id);
 }
 
-// ============================================================
-// 状态与文案
-// ============================================================
-
-/**
- * 商品行的三态。
- *
- * 语义照 `SubTabSpecialGiftBase.InitList()`：
- *   - `limit > 0 && buyTimes >= limit` → **售罄**（优先判，售罄时不再看 `cost`）
- *   - 否则 `cost > 0` → **可购买**；`cost === 0` → **免费**
- */
 export function giftShopStateOf(row: IGiftShopRow, buyTimes: number): GiftShopState {
     const bought = Number.isFinite(buyTimes) && buyTimes > 0 ? buyTimes : 0;
     if (row.limit > 0 && bought >= row.limit) return GiftShopState.SoldOut;
     return row.cost > 0 ? GiftShopState.Buyable : GiftShopState.Free;
 }
 
-/**
- * 折扣文案；`discount <= 0` 或 `>= 10` 时返回空串。
- * 表内取值为 `0~7`，`1~7` 都应显示。
- */
 export function discountTextOf(discount: number): string {
     if (!Number.isFinite(discount)) return '';
     if (discount <= 0 || discount >= 10) return '';
     return formatText(GIFT_TEXTS.discount, discount);
 }
 
-/** 限购文案；`limit <= 0` 时返回空串（= 不限购，不显示）。 */
 export function limitTextOf(buyTimes: number, limit: number): string {
     if (!Number.isFinite(limit) || limit <= 0) return '';
     const bought = Number.isFinite(buyTimes) && buyTimes > 0 ? buyTimes : 0;
     return formatText(GIFT_TEXTS.limitSale, bought, limit);
 }
 
-/**
- * 商品行排序：还能买的在前，同组按 `id` 升序。
- */
 export function sortGiftRows(
     rows: readonly IGiftShopRow[],
     buyTimesOf: (id: number) => number,
@@ -282,25 +204,16 @@ export function sortGiftRows(
     });
 }
 
-/** 人民币价格文案：`6` → `¥6`。 */
 export function payPriceText(rmb: number): string {
     if (!Number.isFinite(rmb) || rmb <= 0) return '';
-    // 整数不显示小数点（表里全是整数；留这个分支是防策划填 6.5 之类）
     return Number.isInteger(rmb) ? `¥${rmb}` : `¥${rmb.toFixed(2)}`;
 }
 
-/** 灵玉档位到账文案：`60` → `60`（纯数字，单位由图/标题表达）。 */
 export function payCoinText(coin: number): string {
     if (!Number.isFinite(coin) || coin <= 0) return '0';
     return `${Math.floor(coin)}`;
 }
 
-/**
- * 把服务端 `CmdShop`（`unknown` 形状）收敛成 `id → 已购次数`。
- *
- * `CmdShop.tlCmdShopGoods` 是 `CmdShopGoods[]`，每项 `{ id, buyTimes, ... }`。
- * 缺字段 / 非法行一律跳过 —— 宁可少显示已购次数，也不要让整页渲染不出来。
- */
 export function normalizeShopGoods(shop: unknown): ReadonlyMap<number, number> {
     const out = new Map<number, number>();
     if (!shop || typeof shop !== 'object') return out;
@@ -318,24 +231,13 @@ export function normalizeShopGoods(shop: unknown): ReadonlyMap<number, number> {
     return out;
 }
 
-// ============================================================
-// `item` 表（奖励图标 / 品质）
-// ============================================================
-
-/**
- * `item` 表里礼包用得到的字段。
- *
- * 主键列是 `resId`，不是 `id`。用错列不会报错，只会让奖励格全部查不到图。
- */
 export interface IGiftItemInfo {
     readonly resId: number;
     readonly name: string;
-    /** `item.icon` 原样带出（2026-09-23 起是相对 `assets/resources/` 的资源路径）。 */
     readonly icon: string;
     readonly quality: number;
 }
 
-/** 解析 `item` 表一行；`resId` 非法时返回 `null`。 */
 function parseGiftItemRow(raw: unknown): IGiftItemInfo | null {
     if (!raw || typeof raw !== 'object') return null;
     const row = raw as Record<string, unknown>;
@@ -349,7 +251,6 @@ function parseGiftItemRow(raw: unknown): IGiftItemInfo | null {
     };
 }
 
-/** 批量解析 `item` 表（`resId` 去重，先出现的胜）。 */
 export function parseGiftItemRows(rows: readonly unknown[]): ReadonlyMap<number, IGiftItemInfo> {
     const out = new Map<number, IGiftItemInfo>();
     for (const raw of rows) {
@@ -359,39 +260,19 @@ export function parseGiftItemRows(rows: readonly unknown[]): ReadonlyMap<number,
     return out;
 }
 
-/** `priceType` 的货币 id：`10` = `roleProperty.coin`，界面称“幻灵玉”。 */
 export const GIFT_CURRENCY_RES_ID = 10;
 
-// ============================================================
-// 展示组合（纯函数，页面直接拿去铺 UI）
-// ============================================================
-
-/** 购买按钮的文案 + 要不要画货币图标。 */
 export interface IGiftBuyButton {
     readonly text: string;
-    /** `true` 时按钮文案是**裸数字**、货币靠左边的小图标表达（老端就是这套）。 */
     readonly showIcon: boolean;
 }
 
 export interface IGiftBuyButtonOptions {
-    /** 「免费」两个字（来自 `GiftTexts`，避免本文件依赖文案表）。 */
     readonly freeText: string;
-    /** 货币名 —— 只在拿不到货币图标时才会被拼进文案。 */
     readonly currencyName: string;
-    /** 货币图标是否加载成功。 */
     readonly hasCurrencyIcon: boolean;
 }
 
-/**
- * 购买按钮怎么画。
- *
- * 老端 `SubTabSpecialGiftBase.InitList()`：
- *   `cost > 0` → `btn_buy.免费 = 否`，`btn_buy.title = cost`（**裸数字**）+ 货币图标
- *   `cost == 0` → `btn_buy.免费 = 是`（只显示「免费」）
- * 售罄时整个按钮被 `gearDisplay` 藏掉，所以这里不管售罄态。
- *
- * Demo3.8 不保证一定拿得到货币图标，所以补一条降级：拿不到就写「60幻灵玉」。
- */
 export function giftBuyButtonOf(
     row: IGiftShopRow,
     buyTimes: number,
@@ -404,19 +285,11 @@ export function giftBuyButtonOf(
     return { text: `${row.cost}${options.currencyName}`, showIcon: false };
 }
 
-/** 灵玉直冲页要铺的一张卡。 */
 export interface IGiftLingYuCard {
     readonly row: IPayChannelRow;
-    /** `CmdRole.tlExtraId` 里**没有**本档位 ⇒ 首充双倍还没用掉。 */
     readonly firstBuy: boolean;
 }
 
-/**
- * 灵玉直冲页的卡片列表：`isShow === 1` 的档位 + 首充标记。
- *
- * 首充口径照老端 `VORole.CheckIsFirstBuy(payChannelId)` —— **没买过才算 true**：
- *   `return tlExtraId.indexOf(payChannelId) == -1`
- */
 export function listLingYuCards(
     rows: readonly IPayChannelRow[],
     paidChannelIds: ReadonlySet<number> = new Set<number>(),
@@ -427,7 +300,6 @@ export function listLingYuCards(
     }));
 }
 
-/** 从 `CmdRole.tlExtraId` 收敛出「已买过的档位 id 集合」；形状不对返回空集。 */
 export function normalizePaidChannelIds(role: unknown): ReadonlySet<number> {
     const out = new Set<number>();
     if (!role || typeof role !== 'object') return out;
@@ -440,12 +312,6 @@ export function normalizePaidChannelIds(role: unknown): ReadonlySet<number> {
     return out;
 }
 
-/**
- * 一批商品行要用到的全部奖励 `resId`（去重，按出现顺序）。
- *
- * 宿主拿它去**预加载图标** —— 必须在铺列表**之前** await 完：行渲染是同步的，
- * 边渲染边加载会先闪一帧上一行的图（`VScrollView` 回收残影同款缺陷）。
- */
 export function collectGiftRewardResIds(rows: readonly IGiftShopRow[]): readonly number[] {
     const out: number[] = [];
     const seen = new Set<number>();
@@ -459,12 +325,6 @@ export function collectGiftRewardResIds(rows: readonly IGiftShopRow[]): readonly
     return out;
 }
 
-/**
- * 大页签定义。
- *
- * `special` 对应 `open.json` 的 409；`total` / `daily` 是充值活动页，不在该表中，
- * `resId` 记 `0`。
- */
 export enum GiftMainTabKey {
     Special = 'special',
     Total = 'total',
@@ -473,7 +333,6 @@ export enum GiftMainTabKey {
 
 export interface IGiftMainTab {
     readonly key: GiftMainTabKey;
-    /** `open.json` 中的 `resId`；非入口页为 `0`。 */
     readonly resId: number;
 }
 

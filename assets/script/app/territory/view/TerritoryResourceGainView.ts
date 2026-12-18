@@ -7,7 +7,6 @@ import {
 
 const { ccclass, property } = _decorator;
 
-/** 领地「资源获得」读数 —— icon + 数字从起点升起、边升边淡出。 */
 @ccclass('TerritoryResourceGainView')
 export class TerritoryResourceGainView extends Component {
     @property({ type: Sprite, group: '节点引用', tooltip: 'Icon：资源图标（银币 / 体力）' })
@@ -19,11 +18,9 @@ export class TerritoryResourceGainView extends Component {
     @property({ type: UIOpacity, group: '节点引用', tooltip: '挂在根节点上的 cc.UIOpacity（整条一起淡出）' })
     opacity: UIOpacity = null!;
 
-    /** < 0 = 空闲（可被复用）。 */
     private elapsed = -1;
     private baseY = 0;
 
-    /** 从节点当前的 y 起飘。 */
     play(frame: SpriteFrame | null, amount: number): void {
         this.baseY = this.node.position.y;
         this.elapsed = 0;
@@ -34,14 +31,12 @@ export class TerritoryResourceGainView extends Component {
         this.apply(territoryGainFx(0) as ITerritoryGainFx);
     }
 
-    /** 按本次文本的实测宽度把 icon + 数字整组重新居中（组中心恒在节点原点）。 */
     private layoutContent(): void {
         const icon = this.iconSprite.node;
         const amount = this.amountLabel.node;
         const iconSize = icon.getComponent(UITransform);
         const amountSize = amount.getComponent(UITransform);
         this.amountLabel.updateRenderData(true);
-        // 宽度为 0 / NaN（首帧还没排版）⇒ 返回 null，保持 prefab 摆位，别把整组甩到左边。
         const x = territoryGainContentX(
             iconSize.width,
             amountSize.width,
@@ -53,7 +48,6 @@ export class TerritoryResourceGainView extends Component {
         amount.setPosition(x.textX, amount.position.y, 0);
     }
 
-    /** 每帧推进。@returns 是否还在播（false = 已播完，调用方可回收）。 */
     step(dt: number): boolean {
         if (this.elapsed < 0) return false;
         this.elapsed += dt;
@@ -66,7 +60,6 @@ export class TerritoryResourceGainView extends Component {
         return true;
     }
 
-    /** 立刻收尾（换章 / 重渲染前调）：节点回池，位置留给下次 play 重设。 */
     stop(): void {
         this.elapsed = -1;
         this.node.active = false;

@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseRoutes, parseRows, matchRoute, routeSources, selectTests, findStaleRouteEntries } from '../tools/verify/verify.mjs';
+import { runCli, parseRoutes, parseRows, matchRoute, routeSources, selectTests, findStaleRouteEntries } from '../tools/verify/verify.mjs';
 
 const ROOT = join(__dirname, '..');
 const TABLE = join(ROOT, 'docs', 'agent', '规范路由与最小验证.md');
@@ -67,4 +67,21 @@ test('非规范文档不得污染路由真源（排除测试基线红清单、re
     assert.ok(srcs.every((s) => !s.startsWith('docs/reports/')), '历史报告不得混入路由真源');
     assert.ok(srcs.every((s) => !s.startsWith('docs/design/')), '设计方案不得混入路由真源');
     assert.ok(srcs.every((s) => !s.startsWith('docs/history/')), '归档文档不得混入路由真源');
+});
+
+test('仅改门禁脚本时 CLI 仍选中门禁与路由测试', (t) => {
+    const previous = process.env.VERIFY_CHANGED_FILES;
+    const lines: string[] = [];
+    t.mock.method(console, 'log', (...args: unknown[]) => { lines.push(args.join(' ')); });
+    try {
+        process.env.VERIFY_CHANGED_FILES = 'tools/verify/strict-check.mjs';
+        assert.equal(runCli(['node', 'verify.mjs', 'route']), 0);
+        const output = lines.join('\n');
+        assert.match(output, /tools\/verify\/strict-check\.mjs/);
+        assert.match(output, /tests\/verify-gate\.test\.ts/);
+        assert.match(output, /tests\/verify-route\.test\.ts/);
+    } finally {
+        if (previous === undefined) delete process.env.VERIFY_CHANGED_FILES;
+        else process.env.VERIFY_CHANGED_FILES = previous;
+    }
 });

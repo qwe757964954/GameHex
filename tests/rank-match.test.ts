@@ -26,13 +26,14 @@ import { RankMatchController } from '../assets/script/app/rankMatch/application/
 import type { IRankMatchPushPort } from '../assets/script/app/rankMatch/application/RankMatchController';
 import {
     RANK_MATCH_EVENT,
+    RANK_MATCH_TEXT,
     RankMatchAction,
     RankMatchMainTab,
     RankMatchSection,
 } from '../assets/script/app/rankMatch/application/RankMatchEvents';
 import type { IRankMatchViewState } from '../assets/script/app/rankMatch/application/RankMatchEvents';
 import type { RankMatchReader } from '../assets/script/app/rankMatch/application/RankMatchRepository';
-import { ScopedRequestStatus } from '../assets/script/app/net/RequestGuard';
+import { ScopedRequestStatus } from '../assets/script/app/net/ScopedNetSender';
 import { CmdRankMatchReportType, CmdRankMatchTargetType, CmdRankType } from '../assets/script/app/generated/netProto/CmdInterface';
 import protobufRoot from '../assets/script/lib/protobuf/protoCompiledStatic';
 
@@ -116,13 +117,28 @@ test('computes grade progress, countdown, reward bracket, guards, and season tas
     assert.equal(freeRefresh.allowed, true);
     assert.equal(freeRefresh.isFree, true);
     assert.equal(freeRefresh.buttonText, '换一批');
+    assert.equal(freeRefresh.reason, '');
 
     const paidRefresh = rankMatchEvaluateRefresh({
         batchVersion: 1, freeRefreshLeft: 0, costRefresh: 30, challengeLeft: 3, targets: [opp],
     }, false);
-    assert.equal(paidRefresh.allowed, false);
+    assert.equal(paidRefresh.allowed, true);
     assert.equal(paidRefresh.isFree, false);
+    assert.equal(paidRefresh.cost, 30);
     assert.equal(paidRefresh.buttonText, '换一批(30)');
+    assert.equal(paidRefresh.reason, '');
+
+    const noCostRefresh = rankMatchEvaluateRefresh({
+        batchVersion: 1, freeRefreshLeft: 0, costRefresh: 0, challengeLeft: 3, targets: [opp],
+    }, false);
+    assert.equal(noCostRefresh.allowed, false);
+    assert.equal(noCostRefresh.reason, '换批次数不足');
+
+    const busyRefresh = rankMatchEvaluateRefresh({
+        batchVersion: 1, freeRefreshLeft: 2, costRefresh: 30, challengeLeft: 3, targets: [opp],
+    }, true);
+    assert.equal(busyRefresh.allowed, false);
+    assert.match(busyRefresh.reason, /稍候/);
 
     const tasks = rankMatchSeasonTasks({
         point: 1460, rank: 28, gradeId: 1006, seasonId: 1, seasonEndTime: null as unknown as Long,
@@ -132,7 +148,19 @@ test('computes grade progress, countdown, reward bracket, guards, and season tas
     assert.equal(tasks.tasks[0].achieved, false);
     assert.equal(tasks.tasks[1].label, '• 排位赛胜场达10次 (已完成)');
     assert.equal(tasks.tasks[1].achieved, true);
-    assert.equal(tasks.allAchieved, true);
+    assert.equal(tasks.allAchieved, false);
+
+    const tasksDone = rankMatchSeasonTasks({
+        point: 1460, rank: 28, gradeId: 1006, seasonId: 1, seasonEndTime: null as unknown as Long,
+        bestRank: 24, unlocked: true, winCount: 10, loseCount: 10, challengeLeft: 3,
+    });
+    assert.equal(tasksDone.allAchieved, true);
+
+    const tasksChallengeOnly = rankMatchSeasonTasks({
+        point: 1460, rank: 28, gradeId: 1006, seasonId: 1, seasonEndTime: null as unknown as Long,
+        bestRank: 24, unlocked: true, winCount: 0, loseCount: 20, challengeLeft: 3,
+    });
+    assert.equal(tasksChallengeOnly.allAchieved, false);
 
     const infoBase: CmdRankMatchData = {
         point: 1460, rank: 28, gradeId: 1005, seasonId: 1, seasonEndTime: null as unknown as Long,
@@ -460,6 +488,7 @@ test('RankMatchController orchestrates tabs, refresh, overlays, broadcasts, and 
                     { gradeId: 1007, gradeName: '暴城Ⅰ', minPoint: 1700, maxPoint: 2100 },
                 ] as unknown as readonly T[];
             }
+            if (name === 'rankGlobal') return [{ matchFreeRefresh: 3, matchRefreshCost: 30, rankShowCount: 100 }] as unknown as readonly T[];
             return [];
         },
     };
@@ -488,7 +517,7 @@ test('RankMatchController orchestrates tabs, refresh, overlays, broadcasts, and 
 
     // A reader-only session cannot launch a battle.
     EventMgr.instance.emit(RANK_MATCH_EVENT.intent, { action: RankMatchAction.Challenge, slot: 1 }, source);
-    assert.match(latest().status, /本地预览/);
+    assert.match(latest().notice, /本地预览/);
 
     // Switch to Season and open/close reward preview overlay
     EventMgr.instance.emit(RANK_MATCH_EVENT.intent, RankMatchSection.Season, source);
@@ -562,6 +591,7 @@ test('RankMatchController reloads opponents after an invalidate broadcast interr
             if (name === 'rankGrade') {
                 return [{ gradeId: 1006, gradeName: '暴区Ⅲ', minPoint: 1350, maxPoint: 1700 }] as unknown as readonly T[];
             }
+            if (name === 'rankGlobal') return [{ matchFreeRefresh: 3, matchRefreshCost: 30, rankShowCount: 100 }] as unknown as readonly T[];
             return [];
         },
     };
@@ -655,6 +685,7 @@ test('RankMatchController refreshes current non-opponent tab, season info, and l
                     { gradeId: 1006, gradeName: '暴区Ⅲ', minPoint: 1350, maxPoint: 1700 },
                 ] as unknown as readonly T[];
             }
+            if (name === 'rankGlobal') return [{ matchFreeRefresh: 3, matchRefreshCost: 30, rankShowCount: 100 }] as unknown as readonly T[];
             return [];
         },
     };
@@ -705,6 +736,7 @@ test('RankMatchController applies grade-up/formal-unlock broadcasts, clears lead
         removeCaller() { pushHandlers.clear(); },
     };
     let leaderCalls = 0;
+    let failLeaderboard = false;
     const reader: RankMatchReader = {
         async getInfo() {
             return {
@@ -723,6 +755,9 @@ test('RankMatchController applies grade-up/formal-unlock broadcasts, clears lead
         },
         async getLeaderboard() {
             leaderCalls += 1;
+            if (failLeaderboard) {
+                return { status: ScopedRequestStatus.Unconfirmed };
+            }
             return {
                 status: ScopedRequestStatus.Ok,
                 response: {
@@ -752,6 +787,7 @@ test('RankMatchController applies grade-up/formal-unlock broadcasts, clears lead
                     { gradeId: 1007, gradeName: '暴城Ⅰ', minPoint: 1700, maxPoint: 2100 },
                 ] as unknown as readonly T[];
             }
+            if (name === 'rankGlobal') return [{ matchFreeRefresh: 3, matchRefreshCost: 30, rankShowCount: 100 }] as unknown as readonly T[];
             return [];
         },
     };
@@ -769,7 +805,8 @@ test('RankMatchController applies grade-up/formal-unlock broadcasts, clears lead
     await flush();
     let latest = rendered[rendered.length - 1];
     assert.equal(latest.header.gradeName, '暴区Ⅲ');
-    assert.equal(latest.status, '大段晋级成功');
+    assert.equal(latest.notice, '大段晋级成功');
+    assert.equal(latest.status, '');
     assert.equal(leaderCalls, 2, 'grade-up must invalidate cached leaderboard while on leaderboard tab');
     assert.equal(latest.leaderboard.rows[0].name, '榜首2');
 
@@ -777,17 +814,295 @@ test('RankMatchController applies grade-up/formal-unlock broadcasts, clears lead
     await flush();
     latest = rendered[rendered.length - 1];
     assert.equal(latest.header.gradeName, '暴城Ⅰ');
-    assert.equal(latest.status, '段位晋级成功');
+    assert.equal(latest.notice, '段位晋级成功');
+    assert.equal(latest.status, '');
     assert.equal(leaderCalls, 3);
 
     unlock.handler.call(unlock.caller, { rank: 9 });
     await flush();
     latest = rendered[rendered.length - 1];
     assert.equal(latest.header.rankText, '第9名');
-    assert.equal(latest.status, '正式匹配已解锁');
+    assert.equal(latest.notice, '正式匹配已解锁');
+    assert.equal(latest.status, '');
     assert.equal(leaderCalls, 4, 'formal unlock must invalidate cached leaderboard');
+
+    failLeaderboard = true;
+    gradeUp.handler.call(gradeUp.caller, { oldGradeId: 1007, newGradeId: 1008, isGroupUp: false });
+    await flush();
+    latest = rendered[rendered.length - 1];
+    assert.equal(latest.status, RANK_MATCH_TEXT.unavailable);
+    assert.equal(latest.notice, '段位晋级成功');
+    assert.equal(latest.emptyText, '');
+    assert.equal(latest.canReload, true);
+
+    failLeaderboard = false;
+    EventMgr.instance.emit(RANK_MATCH_EVENT.intent, RankMatchAction.Reload, source);
+    await flush();
+    latest = rendered[rendered.length - 1];
+    assert.equal(latest.status, '');
+    assert.equal(latest.notice, '');
+    assert.equal(leaderCalls, 6);
     controller.dispose();
     EventMgr.instance.offTarget(source);
+});
+
+test('RankMatchController allows paid refresh after free refreshes and reports rejection', async () => {
+    const source = {};
+    const rendered: IRankMatchViewState[] = [];
+    const listener = (state: IRankMatchViewState, emitter: object): void => {
+        if (emitter === source) rendered.push(state);
+    };
+    EventMgr.instance.on(RANK_MATCH_EVENT.render, listener, source);
+    let refreshCalls = 0;
+    const info: CmdRankMatchData = {
+        point: 1460, rank: 28, gradeId: 1006, seasonId: 1, seasonEndTime: 0 as unknown as Long,
+        bestRank: 20, unlocked: true, winCount: 12, loseCount: 6, challengeLeft: 3,
+    };
+    const reader: RankMatchReader = {
+        async getInfo() { return { status: ScopedRequestStatus.Ok, response: { info } }; },
+        async getOpponents() {
+            return {
+                status: ScopedRequestStatus.Ok,
+                response: {
+                    batchVersion: 1, freeRefreshLeft: 0, costRefresh: 30, challengeLeft: 3,
+                    targets: [target(1, REAL, '青松')],
+                },
+            };
+        },
+        async refreshOpponents() {
+            refreshCalls += 1;
+            if (refreshCalls === 1) return { status: ScopedRequestStatus.Rejected };
+            return {
+                status: ScopedRequestStatus.Ok,
+                response: {
+                    batchVersion: 2, freeRefreshLeft: 0, costRefresh: 30, challengeLeft: 2,
+                    targets: [target(1, REAL, '长风')],
+                },
+            };
+        },
+        async getLeaderboard() { return { status: ScopedRequestStatus.Ok, response: { myRank: null, rankList: [] } }; },
+        async getReports() { return { status: ScopedRequestStatus.Ok, response: { reports: [] } }; },
+        async getSeason() {
+            return {
+                status: ScopedRequestStatus.Ok,
+                response: { info: {
+                    seasonId: 1, seasonEndTime: 0 as unknown as Long,
+                    lastSeasonRank: 0, lastSeasonGradeId: 0, nextDailySettleTime: 0 as unknown as Long,
+                } },
+            };
+        },
+        dispose() {},
+    };
+    const configs: Pick<ConfigService, 'getTable'> = {
+        async getTable<T>(name: string): Promise<readonly T[]> {
+            if (name === 'rankGrade') {
+                return [{ gradeId: 1006, gradeName: '暴区Ⅲ', minPoint: 1350, maxPoint: 1700 }] as unknown as readonly T[];
+            }
+            if (name === 'rankGlobal') return [{ matchFreeRefresh: 3, matchRefreshCost: 30, rankShowCount: 100 }] as unknown as readonly T[];
+            return [];
+        },
+    };
+    const controller = new RankMatchController(source, configs as ConfigService, reader, '', null);
+    await controller.start();
+    await flush();
+    const latest = (): IRankMatchViewState => rendered[rendered.length - 1];
+    assert.equal(latest().opponents.canRefresh, true);
+    assert.equal(latest().opponents.refreshButtonText, '换一批(30)');
+    assert.equal(latest().opponents.refreshInfoText, '换批消耗 30');
+
+    EventMgr.instance.emit(RANK_MATCH_EVENT.intent, RankMatchAction.RefreshOpponents, source);
+    await flush();
+    assert.equal(refreshCalls, 1);
+    assert.equal(latest().notice, RANK_MATCH_TEXT.refreshRejected);
+    assert.equal(latest().status, '');
+    assert.deepEqual(latest().opponents.rows.map(row => row.name), ['青松']);
+    assert.equal(latest().opponents.canRefresh, true);
+
+    EventMgr.instance.emit(RANK_MATCH_EVENT.intent, RankMatchAction.RefreshOpponents, source);
+    await flush();
+    assert.equal(refreshCalls, 2);
+    assert.deepEqual(latest().opponents.rows.map(row => row.name), ['长风']);
+    assert.equal(latest().opponents.challengeLeftText, '挑战次数 2');
+    assert.equal(latest().notice, '');
+    assert.equal(latest().status, '');
+    controller.dispose();
+    EventMgr.instance.offTarget(source);
+});
+
+test('RankMatchController resyncs after an unconfirmed refresh and blocks another refresh until aligned', async () => {
+    const source = {};
+    const rendered: IRankMatchViewState[] = [];
+    const listener = (state: IRankMatchViewState, emitter: object): void => {
+        if (emitter === source) rendered.push(state);
+    };
+    EventMgr.instance.on(RANK_MATCH_EVENT.render, listener, source);
+    let infoCalls = 0;
+    let opponentCalls = 0;
+    let refreshCalls = 0;
+    const resync = deferred<CmdRankMatchListRspMsg>();
+    const info: CmdRankMatchData = {
+        point: 1460, rank: 28, gradeId: 1006, seasonId: 1, seasonEndTime: 0 as unknown as Long,
+        bestRank: 20, unlocked: true, winCount: 12, loseCount: 6, challengeLeft: 3,
+    };
+    const reader: RankMatchReader = {
+        async getInfo() {
+            infoCalls += 1;
+            return { status: ScopedRequestStatus.Ok, response: { info } };
+        },
+        async getOpponents() {
+            opponentCalls += 1;
+            if (opponentCalls === 1) {
+                return { status: ScopedRequestStatus.Ok, response: batch(1, [target(1, REAL, '青松')]) };
+            }
+            const response = await resync.promise;
+            return { status: ScopedRequestStatus.Ok, response };
+        },
+        async refreshOpponents() {
+            refreshCalls += 1;
+            return { status: ScopedRequestStatus.Unconfirmed };
+        },
+        async getLeaderboard() { return { status: ScopedRequestStatus.Ok, response: { myRank: null, rankList: [] } }; },
+        async getReports() { return { status: ScopedRequestStatus.Ok, response: { reports: [] } }; },
+        async getSeason() {
+            return {
+                status: ScopedRequestStatus.Ok,
+                response: { info: {
+                    seasonId: 1, seasonEndTime: 0 as unknown as Long,
+                    lastSeasonRank: 0, lastSeasonGradeId: 0, nextDailySettleTime: 0 as unknown as Long,
+                } },
+            };
+        },
+        dispose() {},
+    };
+    const configs: Pick<ConfigService, 'getTable'> = {
+        async getTable<T>(name: string): Promise<readonly T[]> {
+            if (name === 'rankGrade') {
+                return [{ gradeId: 1006, gradeName: '暴区Ⅲ', minPoint: 1350, maxPoint: 1700 }] as unknown as readonly T[];
+            }
+            if (name === 'rankGlobal') return [{ matchFreeRefresh: 3, matchRefreshCost: 30, rankShowCount: 100 }] as unknown as readonly T[];
+            return [];
+        },
+    };
+    const controller = new RankMatchController(source, configs as ConfigService, reader, '', null);
+    await controller.start();
+    await flush();
+    const latest = (): IRankMatchViewState => rendered[rendered.length - 1];
+    assert.deepEqual(latest().opponents.rows.map(row => row.name), ['青松']);
+    assert.equal(latest().opponents.canRefresh, true);
+
+    EventMgr.instance.emit(RANK_MATCH_EVENT.intent, RankMatchAction.RefreshOpponents, source);
+    EventMgr.instance.emit(RANK_MATCH_EVENT.intent, RankMatchAction.RefreshOpponents, source);
+    await flush();
+    assert.equal(refreshCalls, 1);
+    assert.equal(opponentCalls, 2, 'unconfirmed refresh must resync opponents');
+    assert.equal(infoCalls, 2, 'unconfirmed refresh must resync info');
+    assert.equal(latest().status, RANK_MATCH_TEXT.accessing);
+    assert.equal(latest().opponents.canRefresh, false);
+    assert.equal(latest().opponents.rows.length, 0);
+
+    EventMgr.instance.emit(RANK_MATCH_EVENT.intent, RankMatchAction.RefreshOpponents, source);
+    assert.equal(refreshCalls, 1);
+
+    resync.resolve({
+        batchVersion: 3, freeRefreshLeft: 1, costRefresh: 30, challengeLeft: 3,
+        targets: [target(1, REAL, '新对手')],
+    });
+    await flush();
+    const finalState = latest();
+    assert.equal(finalState.status, '');
+    assert.equal(finalState.notice, RANK_MATCH_TEXT.refreshUnconfirmed);
+    assert.deepEqual(finalState.opponents.rows.map(row => row.name), ['新对手']);
+    assert.equal(finalState.opponents.canRefresh, true);
+    assert.equal(refreshCalls, 1);
+    controller.dispose();
+    EventMgr.instance.offTarget(source);
+});
+
+test('RankMatchController surfaces core config failures and recovers on reload', async () => {
+    const source = {};
+    const rendered: IRankMatchViewState[] = [];
+    const listener = (state: IRankMatchViewState, emitter: object): void => {
+        if (emitter === source) rendered.push(state);
+    };
+    EventMgr.instance.on(RANK_MATCH_EVENT.render, listener, source);
+    const errors: unknown[][] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => { errors.push(args); };
+    let gradeCalls = 0;
+    let infoCalls = 0;
+    let opponentCalls = 0;
+    const info: CmdRankMatchData = {
+        point: 1460, rank: 28, gradeId: 1006, seasonId: 1, seasonEndTime: 0 as unknown as Long,
+        bestRank: 20, unlocked: true, winCount: 12, loseCount: 6, challengeLeft: 3,
+    };
+    const reader: RankMatchReader = {
+        async getInfo() {
+            infoCalls += 1;
+            return { status: ScopedRequestStatus.Ok, response: { info } };
+        },
+        async getOpponents() {
+            opponentCalls += 1;
+            return { status: ScopedRequestStatus.Ok, response: batch(1, [target(1, REAL, '青松')]) };
+        },
+        async refreshOpponents() { return { status: ScopedRequestStatus.Ok, response: batch(2, []) }; },
+        async getLeaderboard() { return { status: ScopedRequestStatus.Ok, response: { myRank: null, rankList: [] } }; },
+        async getReports() { return { status: ScopedRequestStatus.Ok, response: { reports: [] } }; },
+        async getSeason() {
+            return {
+                status: ScopedRequestStatus.Ok,
+                response: { info: {
+                    seasonId: 1, seasonEndTime: 0 as unknown as Long,
+                    lastSeasonRank: 0, lastSeasonGradeId: 0, nextDailySettleTime: 0 as unknown as Long,
+                } },
+            };
+        },
+        dispose() {},
+    };
+    const configs: Pick<ConfigService, 'getTable'> = {
+        async getTable<T>(name: string): Promise<readonly T[]> {
+            if (name === 'rankGrade') {
+                gradeCalls += 1;
+                if (gradeCalls === 1) throw new Error('config down');
+                if (gradeCalls === 2) return [];
+                return [{ gradeId: 1006, gradeName: '暴区Ⅲ', minPoint: 1350, maxPoint: 1700 }] as unknown as readonly T[];
+            }
+            if (name === 'rankGlobal') return [{ matchFreeRefresh: 3, matchRefreshCost: 30, rankShowCount: 100 }] as unknown as readonly T[];
+            return [];
+        },
+    };
+    let controller: RankMatchController | null = null;
+    try {
+        controller = new RankMatchController(source, configs as ConfigService, reader, '', null);
+        await controller.start();
+        await flush();
+        const latest = (): IRankMatchViewState => rendered[rendered.length - 1];
+        assert.equal(latest().status, RANK_MATCH_TEXT.configFailed);
+        assert.equal(latest().notice, '');
+        assert.equal(latest().canReload, true);
+        assert.equal(infoCalls, 0);
+        assert.equal(opponentCalls, 0);
+        assert.ok(errors.length > 0);
+
+        EventMgr.instance.emit(RANK_MATCH_EVENT.intent, RankMatchAction.Reload, source);
+        await flush();
+        assert.equal(latest().status, RANK_MATCH_TEXT.configFailed);
+        assert.equal(latest().canReload, true);
+        assert.equal(infoCalls, 0);
+        assert.equal(opponentCalls, 0);
+
+        EventMgr.instance.emit(RANK_MATCH_EVENT.intent, RankMatchAction.Reload, source);
+        await flush();
+        assert.equal(latest().status, '');
+        assert.equal(latest().notice, '');
+        assert.equal(infoCalls, 1);
+        assert.equal(opponentCalls, 1);
+        assert.deepEqual(latest().opponents.rows.map(row => row.name), ['青松']);
+        assert.equal(latest().opponents.canRefresh, true);
+    } finally {
+        console.error = originalError;
+        controller?.dispose();
+        EventMgr.instance.offTarget(source);
+    }
 });
 
 test('RankMatch.prefab adheres to Cocos UI_2D, Button NONE, and CUSTOM Sprite trim=false guards', () => {

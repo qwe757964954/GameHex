@@ -1,3 +1,4 @@
+import { configSource } from './helpers/config-source';
 /**
  * 第 18 批（2026-11-19）：103503「射线集束」（科学家 68035）—— 新增 `ray_beam` 车道。
  *
@@ -64,7 +65,7 @@ function readRows(name: string): Array<Record<string, unknown>> {
 
 function readClient(name: string): Array<Record<string, unknown>> {
     const source = JSON.parse(readFileSync(
-        `D:/Alan/Project/POW/doc/塔防数据配置/json/client/${name}.json`, 'utf8')) as
+        `${configSource('client')}/${name}.json`, 'utf8')) as
         | Array<Record<string, unknown>>
         | { data: Array<Record<string, unknown>> };
     return Array.isArray(source) ? source : source.data;

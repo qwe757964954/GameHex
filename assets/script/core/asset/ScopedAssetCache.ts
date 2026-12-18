@@ -18,6 +18,7 @@ interface IAssetCacheEntry {
     readonly key: string;
     readonly type: unknown;
     readonly scope: ResourceScope;
+    readonly pinnedScopes: Set<ResourceScope>;
     task: Promise<unknown>;
     users: number;
     priority: number;
@@ -82,6 +83,24 @@ export class ScopedAssetCache implements AssetService {
         return true;
     }
 
+    isCached<T>(path: string, type: AssetType<T>, options: AssetLoadOptions = {}): boolean {
+        return this.entriesByKey.get(this.cacheKey('asset', path, options))?.has(type) ?? false;
+    }
+
+    async pin<T>(path: string, type: AssetType<T>, options: AssetLoadOptions): Promise<boolean> {
+        const scope = options.scope;
+        if (!scope || scope.disposed) return false;
+        const entry = this.entriesByKey.get(this.cacheKey('asset', path, options))?.get(type);
+        if (!entry) return false;
+        if (entry.pinnedScopes.has(scope)) return true;
+        entry.pinnedScopes.add(scope);
+        scope.defer(() => {
+            if (!entry.pinnedScopes.delete(scope)) return;
+            entry.lastUsed = this.now();
+        });
+        return true;
+    }
+
     has<T>(path: string, type: AssetType<T>, options: AssetLoadOptions = {}): Promise<boolean> {
         if (options.scope?.disposed) return Promise.reject(new ResourceLoadCancelledError());
         return this.delegate.has(path, type, options);
@@ -96,7 +115,7 @@ export class ScopedAssetCache implements AssetService {
         const now = this.now();
         for (let index = this.entries.length - 1; index >= 0; index -= 1) {
             const entry = this.entries[index];
-            if (entry.users === 0 && now - entry.lastUsed >= this.options.idleMs) {
+            if (entry.users === 0 && entry.pinnedScopes.size === 0 && now - entry.lastUsed >= this.options.idleMs) {
                 this.retire(entry);
                 continue;
             }
@@ -130,7 +149,7 @@ export class ScopedAssetCache implements AssetService {
             if (this.entries.length >= this.options.maxEntries) {
                 let idle: IAssetCacheEntry | null = null;
                 for (const item of this.entries) {
-                    if (item.users > 0) continue;
+                    if (item.users > 0 || item.pinnedScopes.size > 0) continue;
                     if (!idle || item.lastUsed < idle.lastUsed) idle = item;
                 }
                 if (idle) this.retire(idle);
@@ -138,7 +157,7 @@ export class ScopedAssetCache implements AssetService {
             }
             const scope = new ResourceScope(`asset-cache:${path}`);
             const created: IAssetCacheEntry = {
-                key, type, scope, task: Promise.resolve(), users: 0,
+                key, type, scope, pinnedScopes: new Set<ResourceScope>(), task: Promise.resolve(), users: 0,
                 priority: options.priority ?? AssetPriority.Foreground, lastUsed: this.now(),
                 leaseStartedAt: 0, leaseOwner: '', leaseWarned: false, retired: false,
             };

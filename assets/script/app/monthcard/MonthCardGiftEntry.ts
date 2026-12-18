@@ -1,33 +1,32 @@
 import { _decorator, Button, Color, Component, Label, Node, RichText, Sprite, SpriteFrame, sp } from 'cc';
+import { EventMgr } from '../../framework/event/EventMgr';
 import { RedDot } from '../common/RedDot';
-import { backgroundArtForType, MONTHCARD_ART } from './MonthCardGiftArt';
+import { backgroundArtForType, dotArtForType, MONTHCARD_ART } from './MonthCardGiftArt';
+import { MonthCardGiftEvent, MonthCardGiftIntentKind, type MonthCardGiftIntentEvent } from './MonthCardGiftEvents';
 import { MONTHCARD_ENTRY_LAYOUT } from './MonthCardGiftLayout';
 import { MonthCardGiftPrivilegeRow } from './MonthCardGiftPrivilegeRow';
 import { MonthCardGiftSlot } from './MonthCardGiftSlot';
-import { MONTH_CARD_TYPE_PREMIUM, MONTH_CARD_TYPE_WELFARE, formatRemain, type IMonthCardGiftView, MonthCardGiftPhase } from './MonthCardGiftTable';
-import { MONTHCARD_TEXTS } from './MonthCardGiftTexts';
+import { MONTH_CARD_TYPE_PREMIUM, MONTH_CARD_TYPE_WELFARE, MonthCardGiftPhase, type IMonthCardGiftView } from './MonthCardGiftTable';
+import { MONTHCARD_TEXTS, remainText } from './MonthCardGiftTexts';
 
 const { ccclass, property } = _decorator;
 
-/** 一次刷新要用的全部美术（由页面预加载）。 */
 export interface IMonthCardGiftEntryArt {
     readonly frames: ReadonlyMap<string, SpriteFrame>;
     readonly rewardIcons: ReadonlyMap<number, SpriteFrame>;
 }
 
-/** 标题/描述文字颜色（随卡类型切换）。 */
 const MONTHCARD_TEXT_COLORS: Readonly<Record<number, {
     readonly titleFill: string;
-    readonly titleOutline: string;
     readonly descFill: string;
     readonly descOutline: string;
 }>> = {
     [MONTH_CARD_TYPE_WELFARE]: {
-        titleFill: '#f6e078', titleOutline: '#170d1a',
+        titleFill: '#f6e078',
         descFill: '#e5ebfe', descOutline: '#160e08',
     },
     [MONTH_CARD_TYPE_PREMIUM]: {
-        titleFill: '#ffee72', titleOutline: '#000000',
+        titleFill: '#ffee72',
         descFill: '#e3dae6', descOutline: '#000000',
     },
 };
@@ -51,105 +50,99 @@ function descSegment(text: string, fill: string, outline: string): string {
     return `<outline color=${outline} width=${MONTHCARD_DESC_OUTLINE_WIDTH}><color=${fill}>${text}</color></outline>`;
 }
 
-/**
- * 月卡礼包的一个条目（633×380）。
- */
 @ccclass('MonthCardGiftEntry')
 export class MonthCardGiftEntry extends Component {
     @property({ type: Sprite, tooltip: 'Bg：卡面' })
-    bg: Sprite = null;
+    bg: Sprite = null!;
 
     @property({ type: Node, tooltip: 'SpNode：yueka spine 容器' })
     spNode: Node = null!;
 
     @property({ type: Node, tooltip: 'BtnBuy：主按钮' })
-    btnBuy: Node = null;
+    btnBuy: Node = null!;
 
     @property({ type: Label, tooltip: 'BtnBuy/Label：按钮文案' })
-    btnBuyLabel: Label = null;
+    btnBuyLabel: Label = null!;
 
     @property({ type: Node, tooltip: 'BoughtTag：已购买角标' })
-    boughtTag: Node = null;
+    boughtTag: Node = null!;
 
     @property({ type: Label, tooltip: 'LbTime：剩余时间' })
-    lbTime: Label = null;
+    lbTime: Label = null!;
 
     @property({ type: RichText, tooltip: 'DescTitle：有效期说明' })
-    descTitle: RichText = null;
+    descTitle: RichText = null!;
 
     @property({ type: Node, tooltip: 'BtnTaken：已领取按钮（恒隐藏）' })
-    btnTaken: Node = null;
+    btnTaken: Node = null!;
 
     @property({ type: Node, tooltip: 'BtnReward：领取按钮' })
-    btnReward: Node = null;
+    btnReward: Node = null!;
 
     @property({ type: RedDot, tooltip: 'BtnReward/RedDot：领取红点（工程通用红点）' })
-    redDot: RedDot = null;
+    redDot: RedDot = null!;
 
     @property({ type: Node, tooltip: 'GainBubble：立即获得气泡' })
     gainBubble: Node = null!;
 
     @property({ type: Node, tooltip: 'GainLabel：立即获得文案' })
-    gainLabel: Node = null;
+    gainLabel: Node = null!;
 
     @property({ type: MonthCardGiftSlot, tooltip: 'GainGoods：购买即时奖励' })
-    gainGoods: MonthCardGiftSlot = null;
+    gainGoods: MonthCardGiftSlot = null!;
 
     @property({ type: Node, tooltip: 'DayBg：每日奖励区底' })
-    dayBg: Node = null;
+    dayBg: Node = null!;
 
     @property({ type: Node, tooltip: 'DayDot：每日领取前的点' })
-    dayDot: Node = null;
+    dayDot: Node = null!;
 
     @property({ type: Node, tooltip: 'DayLabel：每日领取文案' })
-    dayLabel: Node = null;
+    dayLabel: Node = null!;
 
     @property({ type: Node, tooltip: 'DayRewardList：每日奖励格容器' })
-    dayList: Node = null;
+    dayList: Node = null!;
 
     @property({ type: Node, tooltip: 'PrivilegeList：特权行容器' })
-    privilegeList: Node = null;
+    privilegeList: Node = null!;
 
     @property({ type: Label, tooltip: 'Title：卡名' })
-    titleLabel: Label = null;
+    titleLabel: Label = null!;
 
     private view: IMonthCardGiftView | null = null;
     private privilegeRows: MonthCardGiftPrivilegeRow[] = [];
     private daySlots: MonthCardGiftSlot[] = [];
     private skeleton: sp.Skeleton = null!;
+    private buyButton: Button = null!;
+    private rewardButton: Button = null!;
     private bubbleAngle = 0;
-
-    onBuy: ((view: IMonthCardGiftView) => void) | null = null;
-    onClaim: ((view: IMonthCardGiftView) => void) | null = null;
 
     protected onLoad(): void {
         this.privilegeRows = this.privilegeList.getComponentsInChildren(MonthCardGiftPrivilegeRow);
         this.daySlots = this.dayList.getComponentsInChildren(MonthCardGiftSlot);
         this.skeleton = this.spNode.getComponent(sp.Skeleton);
-        const buyButton = this.btnBuy.getComponent(Button);
-        buyButton.node.on(Button.EventType.CLICK, this.handleBuyClick, this);
-        const rewardButton = this.btnReward.getComponent(Button);
-        rewardButton.node.on(Button.EventType.CLICK, this.handleClaimClick, this);
+        this.buyButton = this.btnBuy.getComponent(Button);
+        this.buyButton.node.on(Button.EventType.CLICK, this.handleBuyClick, this);
+        this.rewardButton = this.btnReward.getComponent(Button);
+        this.rewardButton.node.on(Button.EventType.CLICK, this.handleClaimClick, this);
     }
 
-    /** 把一张卡的视图铺到界面上。 */
-    applyView(view: IMonthCardGiftView, art: IMonthCardGiftEntryArt): void {
+    applyView(view: IMonthCardGiftView, art: IMonthCardGiftEntryArt, busy: boolean): void {
         this.view = view;
         const gift = view.gift;
         const dy = view.layoutDy;
         const colors = MONTHCARD_TEXT_COLORS[gift.type] ?? MONTHCARD_TEXT_COLORS[MONTH_CARD_TYPE_WELFARE];
+        this.buyButton.interactable = !busy;
+        this.rewardButton.interactable = !busy;
 
-        // 卡面
         const bgFrame = art.frames.get(backgroundArtForType(gift.type));
         if (bgFrame) this.bg.spriteFrame = bgFrame;
 
-        // 卡名
         this.titleLabel.string = gift.title;
         const titlePos = MONTHCARD_ENTRY_LAYOUT.titlePos[gift.type] ?? MONTHCARD_ENTRY_LAYOUT.titlePos[MONTH_CARD_TYPE_WELFARE];
         this.titleLabel.node.setPosition(titlePos.x, titlePos.y, 0);
         this.titleLabel.color = hexColor(colors.titleFill);
 
-        // 有效期说明
         this.descTitle.string = [
             descSegment(MONTHCARD_TEXTS.descPrefix, colors.descFill, colors.descOutline),
             descSegment(String(gift.continueDays), MONTHCARD_DESC_HIGHLIGHT, colors.descOutline),
@@ -157,7 +150,6 @@ export class MonthCardGiftEntry extends Component {
         ].join('');
         this.descTitle.node.setPosition(MONTHCARD_ENTRY_LAYOUT.descPos.x, MONTHCARD_ENTRY_LAYOUT.descPos.y - dy, 0);
 
-        // 已购买区
         const bought = view.bought;
         this.boughtTag.active = bought;
         this.boughtTag.setPosition(
@@ -169,24 +161,16 @@ export class MonthCardGiftEntry extends Component {
         this.lbTime.node.setPosition(MONTHCARD_ENTRY_LAYOUT.timePos.x, MONTHCARD_ENTRY_LAYOUT.timePos.y - dy, 0);
         this.presentRemain(view.remainMs);
 
-        // spine：已购买 + 至尊月卡 + 今日未领
         const spin = bought && gift.type === MONTH_CARD_TYPE_PREMIUM && !view.claimedToday;
         this.spNode.active = spin;
         if (spin) {
-            // ⚠️ 别拿 `'animation'` 当兜底名：`skel/yueka/yueka.skel` 里**没有**这个动画
-            // ⇒ 每调一次 `applyView` 就打一条「Spine: Animation not found: animation」
-            // （2026-10-14 战斗结束回主界面时被成片刷出来）。
-            // 动画名口径与 `ZCHexView.readIdleClip` / `ZCUnitView` 一致：**只能走 `getRuntimeData()`**
-            // （`sp.Skeleton.findAnimation()` 依赖 `onLoad` 之后的 `_skeleton`，绑定时取不到）。
             const current = this.skeleton.animation
                 || this.skeleton.skeletonData.getRuntimeData(true).animations[0].name;
-            if (current) this.skeleton.setAnimation(0, current, true);
+            if (current && this.skeleton.animation !== current) this.skeleton.setAnimation(0, current, true);
         }
 
-        // 操作槽位
         this.presentSlot(view, dy);
 
-        // 每日奖励
         const hasDayReward = gift.dayRewards.length > 0;
         this.dayBg.active = hasDayReward;
         this.dayDot.active = hasDayReward;
@@ -201,21 +185,18 @@ export class MonthCardGiftEntry extends Component {
             for (const slot of this.daySlots) slot.hide();
         }
 
-        // 购买即时奖励
         const buyReward = gift.buyReward;
         const hasBuyReward = buyReward !== null;
         this.gainBubble.active = hasBuyReward;
         this.gainLabel.active = hasBuyReward;
         this.gainGoods.node.active = hasBuyReward;
         if (buyReward) {
-            this.gainGoods.render(art.rewardIcons.get(buyReward.resId) ?? null, null, String(buyReward.number));
+            this.gainGoods.render(art.rewardIcons.get(buyReward.resId) ?? null, String(buyReward.number));
         }
 
-        // 特权列表
         this.presentPrivileges(view, art);
     }
 
-    /** 操作槽位三态。 */
     private presentSlot(view: IMonthCardGiftView, dy: number): void {
         this.btnTaken.active = false;
 
@@ -239,7 +220,6 @@ export class MonthCardGiftEntry extends Component {
         }
     }
 
-    /** 每日奖励格。 */
     private presentDayRewards(view: IMonthCardGiftView, art: IMonthCardGiftEntryArt): void {
         const rewards = view.gift.dayRewards;
         const slots = this.daySlots;
@@ -250,18 +230,13 @@ export class MonthCardGiftEntry extends Component {
                 continue;
             }
             slots[index].node.active = true;
-            slots[index].render(
-                art.rewardIcons.get(reward.resId) ?? null,
-                null,
-                String(reward.number),
-            );
+            slots[index].render(art.rewardIcons.get(reward.resId) ?? null, String(reward.number));
         }
     }
 
-    /** 特权行。 */
     private presentPrivileges(view: IMonthCardGiftView, art: IMonthCardGiftEntryArt): void {
         const privileges = view.gift.privileges;
-        const dotFrame = art.frames.get(view.gift.dotArt) ?? null;
+        const dotFrame = art.frames.get(dotArtForType(view.gift.type)) ?? null;
         const rows = this.privilegeRows;
         for (let index = 0; index < rows.length; index++) {
             const privilege = privileges[index];
@@ -274,7 +249,6 @@ export class MonthCardGiftEntry extends Component {
         }
     }
 
-    /** 每秒刷新倒计时；刚过期返回 true。 */
     tickRemain(nowMs: number): boolean {
         const view = this.view;
         if (!view || !view.bought) return false;
@@ -288,11 +262,9 @@ export class MonthCardGiftEntry extends Component {
     }
 
     private presentRemain(remainMs: number): void {
-        const { day } = formatRemain(remainMs);
-        this.lbTime.string = `${MONTHCARD_TEXTS.remainPrefix}${day}${MONTHCARD_TEXTS.remainSuffix}`;
+        this.lbTime.string = remainText(remainMs);
     }
 
-    /** 气泡自转。 */
     protected update(dt: number): void {
         if (!this.gainBubble.activeInHierarchy) return;
         this.bubbleAngle = (this.bubbleAngle + (360 / MONTHCARD_BUBBLE_SPIN_SECONDS) * dt) % 360;
@@ -300,10 +272,20 @@ export class MonthCardGiftEntry extends Component {
     }
 
     private handleBuyClick(): void {
-        if (this.view) this.onBuy?.(this.view);
+        const view = this.view;
+        if (!view) return;
+        EventMgr.instance.emit(MonthCardGiftEvent.Intent, {
+            kind: MonthCardGiftIntentKind.Buy,
+            plan: view.gift.plan,
+        } satisfies MonthCardGiftIntentEvent);
     }
 
     private handleClaimClick(): void {
-        if (this.view) this.onClaim?.(this.view);
+        const view = this.view;
+        if (!view) return;
+        EventMgr.instance.emit(MonthCardGiftEvent.Intent, {
+            kind: MonthCardGiftIntentKind.Claim,
+            plan: view.gift.plan,
+        } satisfies MonthCardGiftIntentEvent);
     }
 }

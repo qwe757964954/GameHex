@@ -17,12 +17,15 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
     buildProbabilitySections,
     canBuyWithLimit,
     formatProbabilityText,
     isCooldownOver,
+    nextBuyTimeSeconds,
+    parseGemBoxRewardRows,
     resolveCoinBranch,
     resolveDrawCost,
     type IGemBoxCostRow,
@@ -151,6 +154,17 @@ test('D2 到点前拦住、到点后放行', () => {
     assert.equal(isCooldownOver(990, 1000), true);
 });
 
+test('D3 服务端毫秒 nextBuyTime 换算为秒后再参与冷却判断', () => {
+    const nowSec = 1766000000;
+    const nextMs = (nowSec + 5400) * 1000 + 999;
+    assert.equal(nextBuyTimeSeconds(nextMs), nowSec + 5400);
+    assert.equal(nextBuyTimeSeconds({ toNumber: () => nextMs }), nowSec + 5400);
+    assert.equal(nextBuyTimeSeconds(0), 0);
+    assert.equal(nextBuyTimeSeconds(undefined), 0);
+    assert.equal(isCooldownOver(nextBuyTimeSeconds(nextMs), nowSec), false);
+    assert.equal(isCooldownOver(nextBuyTimeSeconds(nextMs), nowSec + 5400), true);
+});
+
 // ============================================================
 // E. 概率说明（本端从 `gemBox` 表当场生成）
 // ============================================================
@@ -192,6 +206,27 @@ test('E4 段落拼成整段文本：每段带【标题】、段间空行', () =>
         { heading: 'B', lines: ['b1'] },
     ]);
     assert.equal(text, '【A】\na1\na2\n\n【B】\nb1');
+});
+
+test('E5 真实 gemBox 表：必得奖励读 number，稀有奖励读 num 且数量不为 0', () => {
+    const rows = JSON.parse(readFileSync('assets/remoteRef/gemBox.json', 'utf8')) as {
+        id: number;
+        rewards: unknown;
+        rareRewards: unknown;
+    }[];
+    const high = rows.find((row) => row.id === 2);
+    assert.ok(high);
+    const rewards = parseGemBoxRewardRows(high.rewards);
+    const rareRewards = parseGemBoxRewardRows(high.rareRewards);
+    assert.deepEqual(rewards, [{ resId: 10023, number: 1 }]);
+    assert.deepEqual(rareRewards, [
+        { resId: 11003, number: 1, pro: 40 },
+        { resId: 11004, number: 1, pro: 4 },
+        { resId: 11005, number: 1, pro: 16 },
+        { resId: 11006, number: 1, pro: 2 },
+    ]);
+    const sections = buildProbabilitySections(rewards, rareRewards, (resId) => `物品${resId}`);
+    assert.equal(sections[1].lines[0], '物品11003 x1    权重 40');
 });
 
 // ============================================================
@@ -261,4 +296,16 @@ test('H3 `ad` 表上限：有行取 limit、`limit<=0` 与缺行都退到 1（�
     assert.equal(storeAdLimit(rows, 2), 1, 'limit=0 会让文案变成 1/0，必须退到 1');
     assert.equal(storeAdLimit(rows, 9), 1, '表里没有这一行时退到 1');
     assert.equal(storeAdLimit([], 1), 1);
+});
+
+test('I1 金币商店冷却走毫秒归一化，关卡礼包限购走 CmdGuanKaGift.buyCount', () => {
+    const repository = readFileSync('assets/script/app/store/StoreRepository.ts', 'utf8');
+    const actions = readFileSync('assets/script/app/store/StoreActions.ts', 'utf8');
+    assert.ok(repository.includes('nextBuyTime: nextBuyTimeSeconds(goods.nextBuyTime)'));
+    assert.ok(repository.includes('CacheMgr.instance.getCmdGuanKaGift(resId)'));
+    assert.ok(repository.includes('gift?.buyCount'));
+    assert.ok(repository.includes('parseGemBoxRewardRows(row.rewards)'));
+    assert.ok(repository.includes('parseGemBoxRewardRows(row.rareRewards)'));
+    assert.ok(actions.includes('storeRepository.guanKaGiftBuyTimes(id)'));
+    assert.ok(!actions.includes('shopGoods(STORE_SHOP_TYPE.gift'));
 });

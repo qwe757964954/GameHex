@@ -4,6 +4,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
+import { OfferController } from '../assets/script/app/main/OfferController';
 import { MainTabController } from '../assets/script/app/main/MainTabController';
 import { MainTab } from '../assets/script/app/main/MainTabModel';
 import { MainTabEvent } from '../assets/script/app/main/MainTabEvents';
@@ -21,7 +22,7 @@ function fixture(hasSnapshot = true, cachedHeroes: unknown = null, artConfig: Pr
         { id: 'mine', type: ZCCardType.Mine },
     ] as ZCDeckCard[];
     const imports: Record<string, unknown> = {
-        ControllerBase: { ControllerBase }, MainTabController: { MainTabController }, MainTabHost: { MainTab },
+        ControllerBase: { ControllerBase }, OfferController: { OfferController }, MainTabController: { MainTabController }, MainTabHost: { MainTab },
         MainTabEvents: { MainTabEvent },
         FormationService: { fetchFormations: () => { requested.push('formations'); return Promise.resolve([]); } },
         CardRepository: { cardRepository: {

@@ -5,10 +5,10 @@ import { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupCloseReason, type IPopupOpenParams } from '../../framework/ui/PopupDef';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
-import { roleRepository } from './RoleRepository';
 import { RoleBagKind } from './RoleTypes';
 import { RoleEvent, RoleIntent } from './RoleEvents';
-import { ROLE_TEXTS } from './RoleTexts';
+import { ROLE_TEXTS, rolePartName, roleQualityName } from './RoleTexts';
+import type { IRoleUiPort } from './RoleUiPort';
 import { RoleBagArtKind, loadRoleBagIconSprite, loadRoleQualityFrame } from './RoleArtLoader';
 import { type IRoleEquipGrowth, type IRoleGemSocket, RoleGemChange } from './RoleTypes';
 import { RoleEquipGemItem } from './RoleEquipGemItem';
@@ -21,26 +21,8 @@ const { ccclass, property } = _decorator;
 export interface IRoleEquipInfoPopupOpenParams {
     partId: number;
     bagUniqueId?: string;
+    port: IRoleUiPort;
 }
-
-const PART_NAMES: Readonly<Record<number, string>> = {
-    1: '头盔',
-    2: '胸甲',
-    3: '武器',
-    4: '护腿',
-    5: '护腕',
-    6: '靴子',
-};
-
-const QUALITY_NAMES: Readonly<Record<number, string>> = {
-    1: '普通',
-    2: '精良',
-    3: '优秀',
-    4: '史诗',
-    5: '传说',
-    6: '绝世',
-    7: '神话',
-};
 
 const CREAM = ROLE_THEME_COLORS.equipCream;
 const INK = ROLE_THEME_COLORS.equipInk;
@@ -54,12 +36,6 @@ enum EquipDetailTab {
     Gem = 'gem',
 }
 
-/**
- * 装备详情卡片弹窗（第四版布局）。
- *
- * 复用巡逻宝箱同源切图：米纸面板、木牌标题、红圆关闭、内衬板、行式属性、蓝/橙按钮。
- * 顶部两页签使用角色页现有灰轨与橙色选中态；等级使用卡牌升级的蓝色盾牌。
- */
 @ccclass('RoleEquipInfoPopup')
 export class RoleEquipInfoPopup extends PopupBase {
     static prefabPath = 'ui/Role/RoleEquipInfoPopup';
@@ -171,7 +147,9 @@ export class RoleEquipInfoPopup extends PopupBase {
     private currentGrowth: IRoleEquipGrowth | null = null;
     private currentTab: EquipDetailTab = EquipDetailTab.Equip;
     private sessionRevision = 0;
+    private viewRevision = 0;
     private isClearingGems = false;
+    private port: IRoleUiPort | null = null;
 
     protected onInit(): void {
         this.bindEvents();
@@ -182,8 +160,13 @@ export class RoleEquipInfoPopup extends PopupBase {
     ): Promise<void> {
         const data = (params && 'userData' in params ? params.userData : params) as
             IRoleEquipInfoPopupOpenParams | undefined;
-        this.currentPartId = data?.partId && data.partId >= 1 && data.partId <= 6 ? data.partId : 1;
-        this.currentBagId = data?.bagUniqueId ?? null;
+        if (!data?.port) {
+            this.close();
+            return;
+        }
+        this.port = data.port;
+        this.currentPartId = data.partId && data.partId >= 1 && data.partId <= 6 ? data.partId : 1;
+        this.currentBagId = data.bagUniqueId ?? null;
         this.currentTab = EquipDetailTab.Equip;
         this.isClearingGems = false;
         this.btnDestroyGems.interactable = true;
@@ -245,8 +228,10 @@ export class RoleEquipInfoPopup extends PopupBase {
     }
 
     public async refresh(): Promise<void> {
+        const port = this.port;
+        if (!port) return;
         const revision = ++this.sessionRevision;
-        const growth = await roleRepository.equipmentGrowth(
+        const growth = await port.equipmentGrowth(
             this.currentBagId,
             this.currentBagId ? null : this.currentPartId,
         );
@@ -259,8 +244,11 @@ export class RoleEquipInfoPopup extends PopupBase {
     }
 
     private renderView(): void {
+        const port = this.port;
+        if (!port) return;
         const growth = this.currentGrowth;
-        const partName = PART_NAMES[this.currentPartId] || '装备';
+        const partName = rolePartName(this.currentPartId);
+        const renderRevision = ++this.viewRevision;
 
         this.titleLabel.string = partName;
 
@@ -286,23 +274,23 @@ export class RoleEquipInfoPopup extends PopupBase {
         let iconKey: string | null = null;
         let quality = growth.rank || 1;
         if (this.currentBagId) {
-            const bagEntry = roleRepository.findBagEntry(RoleBagKind.Equip, this.currentBagId);
+            const bagEntry = port.findBagEntry(RoleBagKind.Equip, this.currentBagId);
             iconKey = bagEntry?.iconKey ?? null;
             if (bagEntry?.quality) quality = bagEntry.quality;
         }
         if (!iconKey) {
-            const part = roleRepository.equipParts().find(item => item.partId === this.currentPartId);
+            const part = port.equipParts().find(item => item.partId === this.currentPartId);
             iconKey = part?.entry?.iconKey ?? null;
             if (part?.entry?.quality) quality = part.entry.quality;
         }
 
-        const qualityName = QUALITY_NAMES[quality] ?? '普通';
+        const qualityName = roleQualityName(quality);
         const equipName = growth.name || partName;
         this.nameLabel.string = equipName;
         this.qualityChipLabel.string = qualityName;
         this.qualityChipBg.color = QUALITY_CHIP_COLORS[quality] ?? CHIP_GRAY;
         this.partChipLabel.string = partName;
-        this.statusChipLabel.string = growth.worn ? '已装备' : '背包中';
+        this.statusChipLabel.string = growth.worn ? ROLE_TEXTS.equipStatusEquipped : ROLE_TEXTS.equipStatusBag;
         this.statusChipBg.color = growth.worn ? CHIP_GREEN : CHIP_PART;
 
         this.levelBadge.active = growth.level > 0;
@@ -312,11 +300,12 @@ export class RoleEquipInfoPopup extends PopupBase {
         this.iconSprite.node.active = !!iconKey;
         this.iconSprite.spriteFrame = null;
         void loadRoleQualityFrame(quality).then(frame => {
-            if (this.isValid && frame) this.iconFrame.spriteFrame = frame;
+            if (this.isValid && frame && renderRevision === this.viewRevision) this.iconFrame.spriteFrame = frame;
         });
         if (iconKey) {
             void loadRoleBagIconSprite(RoleBagArtKind.Equip, iconKey).then(frame => {
-                if (this.isValid && frame && this.iconSprite.node.active) {
+                if (this.isValid && frame && renderRevision === this.viewRevision
+                    && this.iconSprite.node.active) {
                     this.iconSprite.spriteFrame = frame;
                 }
             });
@@ -374,10 +363,11 @@ export class RoleEquipInfoPopup extends PopupBase {
     }
 
     private renderGems(): void {
-        const part = roleRepository.equipParts().find(item => item.partId === this.currentPartId);
+        const port = this.port;
+        const part = port?.equipParts().find(item => item.partId === this.currentPartId);
         const sockets = part?.sockets ?? [];
         for (let i = 0; i < this.gemItems.length; i++) {
-            this.gemItems[i].setData(sockets[i], this.handleGemActionBound, i + 1);
+            this.gemItems[i].setData(sockets[i], this.handleGemActionBound, i + 1, port?.findGem ?? undefined);
         }
     }
 
@@ -385,7 +375,6 @@ export class RoleEquipInfoPopup extends PopupBase {
         this.handleGemAction(socket);
     };
 
-    /** 交给角色控制器统一处理：空槽进入选宝石，已镶嵌进入卸下/替换选择。 */
     private handleGemAction(socket: IRoleGemSocket): void {
         this.close(PopupCloseReason.Manual);
         EventMgr.instance.emit(RoleEvent.Intent, {
@@ -407,9 +396,10 @@ export class RoleEquipInfoPopup extends PopupBase {
     }
 
     private async onDestroyOrDownClick(): Promise<void> {
+        const port = this.port;
         const context = this.popupOpenContext;
-        if (!context || this.currentTab !== 'gem' || this.isClearingGems) return;
-        const part = roleRepository.equipParts().find(item => item.partId === this.currentPartId);
+        if (!port || !context || this.currentTab !== 'gem' || this.isClearingGems) return;
+        const part = port.equipParts().find(item => item.partId === this.currentPartId);
         this.isClearingGems = true;
         this.btnDestroyGems.interactable = false;
         let removed = 0;
@@ -417,7 +407,7 @@ export class RoleEquipInfoPopup extends PopupBase {
         try {
             for (const socket of part?.sockets ?? []) {
                 if (!socket.gemId) continue;
-                const status = await roleRepository.changeGem({
+                const status = await port.changeGem({
                     kind: RoleGemChange.Down,
                     payload: { equipId: socket.equipId, page: socket.page, order: socket.order },
                 }, this);
@@ -426,7 +416,7 @@ export class RoleEquipInfoPopup extends PopupBase {
                 if (context.cancelled || failure) break;
             }
             if (removed > 0) {
-                await roleRepository.load();
+                await port.load(this);
                 EventMgr.instance.emit(RoleEvent.GemChanged);
                 if (context.cancelled) return;
                 await this.refresh();
@@ -434,7 +424,7 @@ export class RoleEquipInfoPopup extends PopupBase {
             if (context.cancelled) return;
             if (!failure) FW.showTip(ROLE_TEXTS.gemPlanCleared);
             else if (removed > 0) FW.showTip(ROLE_TEXTS.gemPlanPartiallyCleared);
-            else FW.showTip(failure === 'offline' ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
+            else FW.showTip(failure === NetRequestStatus.Offline ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
         } finally {
             if (!context.cancelled) {
                 this.isClearingGems = false;

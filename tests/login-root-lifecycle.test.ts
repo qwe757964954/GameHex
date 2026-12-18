@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import * as PostLoginContract from '../assets/script/app/loading/PostLoginContract';
 import * as LoginProtocol from '../assets/script/app/login/LoginProtocol';
 import { withTimeout } from '../assets/script/app/net/RequestGuard';
 import { LoginStatus } from '../assets/script/app/generated/netProto/CmdInterface';
@@ -16,7 +17,9 @@ function fixture(block = '', storage = new Map<string, string>()) {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText, { exports, console, require(name: string) {
         if (name === 'cc') return { sys: { localStorage: { getItem: (key: string) => storage.get(key) ?? null,
+            removeItem: (key: string) => { storage.delete(key); },
             setItem: (key: string, value: string) => { writes.push(key); storage.set(key, value); } } } };
+        if (name === '../loading/PostLoginContract') return PostLoginContract;
         if (name === './LoginProtocol') return LoginProtocol;
         if (name === './ProtocolCodec') return { ProtocolCodec: class { validate() { return { hasClientEnvelope: true, hasServerEnvelope: true, hasRoleLogin: true }; } } };
         if (name.endsWith('/CmdInterface')) return { LoginStatus };
@@ -27,10 +30,11 @@ function fixture(block = '', storage = new Map<string, string>()) {
     } });
     const step = async (name: string, value?: unknown) => { calls.push(name); if (block === name) await gate.promise; return value; };
     const config = { url: 'center', backstageurl: 'backstage', channelCode: 1, channel: 'test' };
-    const session = { roleId: 1, time: 1, token: 't', selectServerId: 1, serverAddress: { host: 'localhost', port: 1234 } };
+    const session = { roleId: 1, time: 1, token: 't', gameSecret: 'secret', gamePaySecret: 'pay', selectServerId: 1, serverAddress: { name: 'One', host: 'localhost', port: 1234 } };
     const root = new exports.LoginRoot();
     root.configureGateway({
         bootstrap: () => step('bootstrap', { background: { gameConfig: config }, servers: [{ serverId: '1', name: 'one', status: 0 }] }),
+        loginWithPlatform: () => step('platform', { code: 'code' }),
         loginAccount: () => step('account', { code: 'code' }), queryRecentServers: () => step('recent', { roleServerList: [], recentServerId: 5 }),
         loginServer: () => step('loginServer'), enterServer: () => step('enterServer', session), registerAccount: () => step('register'),
     });
@@ -95,4 +99,44 @@ test('角色重登录只接受明确成功，封禁结束本次会话', async ()
     assert.equal((await h.reconnect()).ok, false);
     h.setLoginStatus(LoginStatus.BAN);
     assert.equal((await h.reconnect()).requiresLogin, true);
+});
+
+test('存量凭据迁移清除密码与旧会话密钥，保留完整角色及区服展示字段', () => {
+    const storage = new Map([['account_num', 'demo'], ['password_num', 'old'], ['login_session', JSON.stringify({
+        roleId: '1234567890123456789', selectServerId: 2, token: 'secret', gameSecret: 'secret',
+        serverAddress: { name: 'Two', host: 'private' },
+    })]]);
+    const { root } = fixture('', storage);
+    assert.deepEqual({ ...root.restoreAccount() }, { account: 'demo', password: '' });
+    assert.equal(storage.has('password_num'), false);
+    assert.deepEqual(JSON.parse(storage.get('login_session') ?? 'null'), {
+        roleId: '1234567890123456789', selectServerId: 2, serverAddress: { name: 'Two' },
+    });
+    storage.set('login_session', JSON.stringify({ roleId: 0, selectServerId: 1, token: 'secret' }));
+    root.restoreAccount();
+    assert.equal(storage.has('login_session'), false);
+    storage.set('login_session', '{bad');
+    fixture('', storage).root.restoreAccount();
+    assert.equal(storage.has('login_session'), false);
+});
+
+test('注册、账号和渠道登录只缓存展示字段，重启不回填密码', async () => {
+    for (const platform of [false, true]) {
+        const storage = new Map<string, string>();
+        const { root, net } = fixture('', storage);
+        await root.bootstrap();
+        root.configurePlatformLogin({ fetchCode: async () => 'dummy' });
+        if (!platform) {
+            assert.equal((await root.register('demo', 'canary')).ok, true);
+            assert.equal(storage.has('password_num'), false);
+        }
+        const result = await (platform ? root.loginWithPlatform(net) : root.login('demo', 'canary', net));
+        assert.equal(result.ok, true);
+        assert.equal(result.session.token, 't', '活动会话仍可重连');
+        assert.deepEqual(JSON.parse(storage.get('login_session') ?? 'null'), {
+            roleId: 1, selectServerId: 1, serverAddress: { name: 'One' },
+        });
+        assert.equal(storage.has('password_num'), false);
+        assert.equal(fixture('', storage).root.restoreAccount().password, '');
+    }
 });

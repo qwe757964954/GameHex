@@ -27,12 +27,22 @@ interface IChapterInfoShape {
     readonly selectChapter?: number;
 }
 
+interface IChapterInfoRepositoryStorage {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+}
+
 interface IChapterInfoRepository {
     bindOwner(roleId: string, serverId: string): void;
     refresh(): Promise<void>;
     applyIdleTime(seconds: number): void;
     readonly current: { idleTime: number; chapters: readonly number[]; selectChapter: number } | null;
     readonly selectedChapter: number;
+}
+
+interface IChapterInfoRepositoryClass {
+    readonly instance: IChapterInfoRepository;
+    create(storage: IChapterInfoRepositoryStorage): IChapterInfoRepository;
 }
 
 /** 在沙箱里跑真 `TerritoryChapterInfoRepository`，桩掉 cc / 网络。 */
@@ -49,13 +59,9 @@ function loadChapterInfoRepository(response: IChapterInfoShape, options: { reado
             this.callback = callback;
         }
     }
-    const loaded = loadTsModule<{ TerritoryChapterInfoRepository: { instance: IChapterInfoRepository } }>(
+    const loaded = loadTsModule<{ TerritoryChapterInfoRepository: IChapterInfoRepositoryClass }>(
         'assets/script/app/territory/application/TerritoryChapterInfoRepository.ts', {
             modules: {
-                cc: { sys: { localStorage: {
-                    getItem: (key: string) => storage.get(key) ?? null,
-                    setItem: (key: string, value: string) => { storage.set(key, value); },
-                } } },
                 '/GameNet': { GameNet: {
                     instance: {
                         addEvent(name: string, _caller: unknown, listener: (msg: unknown) => void) {
@@ -78,6 +84,12 @@ function loadChapterInfoRepository(response: IChapterInfoShape, options: { reado
                         return 'ok';
                     },
                 } },
+                '/TerritorySaveStoreAdapter': {
+                    createTerritoryChapterInfoStorage: () => ({
+                        getItem: (key: string) => storage.get(key) ?? null,
+                        setItem: (key: string, value: string) => { storage.set(key, value); },
+                    }),
+                },
                 '/RequestTerritoryChapterInfoMsg': { RequestCityChapterInfo },
                 '/TerritoryChapterInfo': { normalizeChapterInfo, resolveSelectedChapter },
                 '/Timeouts': { READ_TIMEOUT_MS_LONG: 5000 },
@@ -97,6 +109,7 @@ function loadChapterInfoRepository(response: IChapterInfoShape, options: { reado
     assert.deepEqual(loaded.unresolved, [], '桩表必须完整，漏桩会在用例里变成静默 undefined');
     return {
         repository: loaded.exports.TerritoryChapterInfoRepository.instance,
+        repositoryClass: loaded.exports.TerritoryChapterInfoRepository,
         storage,
         reply(payload: IChapterInfoShape) { reply = { info: { idleTime: 0, chapters: [1], ...payload } }; },
         resolvePending() {
@@ -204,6 +217,20 @@ test('★切账号后在途 refresh 回包作废，不写进新账号快照', as
 
     assert.equal(h.repository.current, null, 'A 的回包不能落到 B 的内存快照');
     assert.equal(h.storage.size, 0, 'A 的数据不能写进 B 的命名空间');
+});
+
+test('★仓储存储通过注入适配器读写快照，不直接依赖 cc.sys', async () => {
+    const h = loadChapterInfoRepository({});
+    const injected = new Map<string, string>();
+    const repository = h.repositoryClass.create({
+        getItem: (key: string) => injected.get(key) ?? null,
+        setItem: (key: string, value: string) => { injected.set(key, value); },
+    });
+    repository.bindOwner('role-1', 'server-1');
+    await repository.refresh();
+    assert.equal(repository.current?.chapters.length, 1);
+    assert.equal(injected.size, 1, '快照必须写到注入的存储适配器');
+    assert.equal(h.storage.size, 0, '默认单例的存储不应被独立注入实例污染');
 });
 
 test('★normalizeChapterInfo：selectChapter 只收正整数，缺失 / 非法归 0', () => {

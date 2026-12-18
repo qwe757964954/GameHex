@@ -30,15 +30,6 @@ export interface TerritoryBattleRecord {
     status: TERRITORY_BATTLE_STATUS;
     startedAt: number;
     resolvedAt?: number;
-    /**
-     * 这一局服务端实际下发的物品（**只写胜利那次**）。
-     *
-     * 为什么必须落盘：巡逻宝箱的奖励在打掉宝箱时由服务端结算，客户端唯一能看到它的时刻
-     * 就是战斗结束那一下（`CmdBattleResultBroMsg`）。而「回主页播开箱 + 读条」发生在
-     * **下一个场景**里，存档不带过来就彻底丢了（回包不会被重放）。
-     *
-     * 同样用 `number` 而不是 `amount`：与协议 `CmdGoods` 同形，写盘 / 读盘都不必转换。
-     */
     goods?: { resId: number; number: number }[];
 }
 
@@ -48,9 +39,7 @@ export interface TerritoryChapterSave {
     wallet: TerritoryWallet;
     inventory: Record<string, number>;
     idleRewardAtByLevel: Record<string, number>;
-    /** 本地生成的随机资源位置；服务端发布该状态后由快照接管。 */
     randomResourceCells?: number[];
-    /** 巡逻宝箱升级连续失败计数（cellId → 失败次数），按账号与章节作用域隔离保存。 */
     monsterBoxFailCounts?: Record<string, number>;
     battle?: TerritoryBattleRecord;
 }
@@ -71,12 +60,6 @@ function amount(value: unknown): number {
     return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
 }
 
-/**
- * 战斗结算物品归一化：`resId` 非正 / 数量非正的行丢掉，同一 `resId` 合并成一行。
- *
- * 合并是必要的：协议里同一种资源可以分多行下发（`CmdGoods` 没有去重约束），
- * 存档里留两行会让「读条实际值」重复计入同一种资源的折算条数。
- */
 function readBattleGoods(
     raw: readonly { readonly resId?: unknown; readonly number?: unknown }[] | undefined,
 ): { resId: number; number: number }[] {
@@ -100,8 +83,6 @@ function readBattleGoods(
 }
 
 function clone<T>(value: T): T {
-    // 存档里都是 JSON 可序列化的普通对象/数组：优先 structuredClone（不生成中间字符串），
-    // 旧环境没有它时退回 JSON 往返，保持原有语义。
     if (typeof structuredClone === 'function') return structuredClone(value);
     return JSON.parse(JSON.stringify(value)) as T;
 }
@@ -143,14 +124,7 @@ function timestampRecord(value: unknown): Record<string, number> {
     return result;
 }
 
-/**
- * 领地本地存档。
- *
- * 服务端领地协议接入后只需替换这一层。localStorage 不可用（隐私模式 / 禁 cookie）时
- * 退回进程内 Map，本次会话不丢存档，但不会跨启动保留。
- */
 export class TerritorySaveStore {
-    /** localStorage 不可用时的内存兜底；归属本类，不泄漏到模块作用域。 */
     private static readonly memoryFallback = new Map<string, string>();
     private readonly namespace: string;
     private readonly storage: ITerritoryStorage | null;
@@ -159,19 +133,12 @@ export class TerritorySaveStore {
         if (owner && (!owner.roleId.trim() || !owner.serverId.trim())) {
             throw new Error('领地存档缺少角色或区服身份');
         }
-        // 无法确定归属的 v1 无作用域存档只保留，不导入任何角色；预览不写持久存储。
         this.namespace = owner
             ? `server:${encodeURIComponent(owner.serverId)}:role:${encodeURIComponent(owner.roleId)}:`
             : 'preview:';
         this.storage = owner ? storage : null;
     }
 
-    /**
-     * 账号级「已通关的领地关卡」（**不分章节**，见 {@link TERRITORY_PASSED_LEVELS_KEY}）。
-     *
-     * 存档损坏 / 写成非数组时给空表而不是抛：它只决定「某个入口晚一点出现」，
-     * 不该连累领地页整页加载失败。
-     */
     loadPassedLevels(): number[] {
         const parsed = this.readJson(this.passedLevelsKey());
         if (!Array.isArray(parsed)) return [];
@@ -183,11 +150,6 @@ export class TerritorySaveStore {
         return result;
     }
 
-    /**
-     * 把这几关记成「已通关」，返回这次**真正新增**的那些（幂等）。
-     *
-     * 幂等是必须的：条件判定每次渲染都会走一遍，没有新增就不该写盘。
-     */
     markLevelsPassed(levelIds: readonly number[]): number[] {
         const passed = this.loadPassedLevels();
         const known = new Set(passed);
@@ -202,7 +164,6 @@ export class TerritorySaveStore {
         return added;
     }
 
-    /** 章节预览只读已有进度。load 会为尚未进入的章节建档，提前固定钱包初值。 */
     loadOwnedCells(chapterId: number): readonly number[] {
         const save = this.readJson(this.key(chapterId));
         if (!save || typeof save !== 'object' || !('progress' in save)) return [];
@@ -352,13 +313,11 @@ export class TerritorySaveStore {
         return { ok: true, save };
     }
 
-    /** 战斗流程在结算出现时写回；领地页下次打开时负责转成探索/占领进度。 */
     resolveBattle(
         chapterId: number,
         cellId: number,
         levelId: number,
         victory: boolean,
-        /** 这一局实际到手的物品（缺省 / 空 ⇒ 回图时不播开箱读条，胜负照旧落档）。 */
         goods?: readonly { readonly resId?: unknown; readonly number?: unknown }[],
     ): TerritoryChapterSave {
         const save = this.load(chapterId);
@@ -371,7 +330,6 @@ export class TerritorySaveStore {
             status: victory ? TERRITORY_BATTLE_STATUS.Victory : TERRITORY_BATTLE_STATUS.Defeat,
             startedAt: current?.startedAt ?? Date.now(),
             resolvedAt: Date.now(),
-            // 空数组不落键：老存档 / 老用例的 deepEqual 口径不受影响。
             ...(drops.length > 0 ? { goods: drops } : {}),
         };
         this.save(chapterId, save);
@@ -392,19 +350,10 @@ export class TerritorySaveStore {
         this.writeRaw(this.key(chapterId), JSON.stringify(state));
     }
 
-    /**
-     * 账号级成就的 key：故意不带 chapterId，避免切章后查不到。
-     */
     private passedLevelsKey(): string {
         return `${TERRITORY_PASSED_LEVELS_KEY}.${this.namespace}`;
     }
 
-    /**
-     * 账号级「已激活的领地关卡」（**不分章节**，见 {@link TERRITORY_ACTIVATED_LEVELS_KEY}）。
-     *
-     * 与 {@link loadPassedLevels} 一一对应，判据换成「花银币激活」。
-     * 存档损坏 / 写成非数组时同样给空表而不是抛 —— 它只决定「快速寻敌按钮晚一点出现」。
-     */
     loadActivatedLevels(): number[] {
         const parsed = this.readJson(this.activatedLevelsKey());
         if (!Array.isArray(parsed)) return [];
@@ -416,11 +365,6 @@ export class TerritorySaveStore {
         return result;
     }
 
-    /**
-     * 把这几关记成「已激活」，返回这次**真正新增**的那些（幂等）。
-     *
-     * 幂等是必须的：`MainPage` 每次领地渲染都会整批记一遍，没有新增就不该写盘。
-     */
     markLevelsActivated(levelIds: readonly number[]): number[] {
         const activated = this.loadActivatedLevels();
         const known = new Set(activated);
@@ -439,7 +383,6 @@ export class TerritorySaveStore {
         return `${TERRITORY_ACTIVATED_LEVELS_KEY}.${this.namespace}`;
     }
 
-    /** 读原始串：优先读真实 storage，仅在无 storage 或读写异常时回退内存兜底。 */
     private readRaw(key: string): string | null {
         if (this.storage) {
             try {

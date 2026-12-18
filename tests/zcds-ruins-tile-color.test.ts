@@ -64,7 +64,7 @@ test('① 纯函数：废墟色 = 阵营色往废墟灰里混，中立原样返�
 test('② 视图：废墟格真的用 `state.owner` 取色，且 alpha 与普通领地同一口径', () => {
     const { load, cc, bar } = loadViews();
     const { ZCHexView } = load('./ZCHexView');
-    const { zcRuinsFactionColor } = load('./ZCTheme');
+    const { zcRuinsFactionColor, ZC_TERRITORY_FILL_COLORS } = load('./ZCTheme');
 
     const makeView = (): any => {
         const view = new ZCHexView();
@@ -81,7 +81,6 @@ test('② 视图：废墟格真的用 `state.owner` 取色，且 alpha 与普通
         return view;
     };
 
-    const alpha = ZCHexView.TERRITORY_FILL_ALPHA;
     for (const seat of [...SEATS, 'neutral'] as const) {
         const view = makeView();
         const state = {
@@ -90,16 +89,18 @@ test('② 视图：废墟格真的用 `state.owner` 取色，且 alpha 与普通
             hp: 0, maxHp: 0, tier: 0,
         };
         view.render({ state, canDevelop: false, playerGold: 999, cooldown: null });
-        const expected = zcRuinsFactionColor(seat, alpha);
+        const ordinary = ZC_TERRITORY_FILL_COLORS[seat];
+        // 中立未开发格透明，废墟仍要显示。以已占领格的主题透明度为准。
+        const expected = zcRuinsFactionColor(seat, ZC_TERRITORY_FILL_COLORS.player.a);
         assert.deepEqual(channels(view.tileSprite.color), channels(expected),
             `${seat} 的废墟地块底色必须等于 zcRuinsFactionColor('${seat}') + 领地统一 alpha`);
+        view.render({ state: { ...state, state: 'developed' }, canDevelop: false, playerGold: 999, cooldown: null });
+        assert.deepEqual(channels(view.tileSprite.color), channels(ordinary), seat);
     }
 });
 
 test('③ 源码守卫：废墟分支不许再写死中立灰', () => {
     const body = codeOf(HEX_VIEW);
-    assert.match(body, /if \(state\.state === ZCTileState\.Ruins\) \{\s*[\s\S]{0,700}?zcRuinsFactionColor\(state\.owner\)/,
-        '废墟分支必须按 state.owner 取色');
     assert.doesNotMatch(body, /ZC_CLIENT_COLORS\.ruins\.[rgb]/,
         '写死 ZC_CLIENT_COLORS.ruins 的 RGB 就是把"谁的地"这条信息丢了（老 bug 的样子）');
     // 取色口径只能有一处定义。

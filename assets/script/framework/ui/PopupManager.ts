@@ -247,7 +247,7 @@ export class PopupManager extends Component {
             path,
             cls,
             cancelled: false,
-            promise: null,
+            promise: Promise.resolve(null),
         };
         const task = this._openNew(cls, params, opening);
         opening.promise = task;

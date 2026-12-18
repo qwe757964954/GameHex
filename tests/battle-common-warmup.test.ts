@@ -34,10 +34,9 @@ function fixture(now: () => number = Date.now) {
     return { service, requests, complete() { for (const finish of finishes.splice(0)) finish(); } };
 }
 
-test('登录不解析战斗，兼容预热入口只下载文件且重复触发合并', async () => {
+test('登录不解析战斗，重复触发预热合并任务且只下载文件', async () => {
     const f = fixture(); await f.service.prepare(); assert.deepEqual(f.requests, []);
-    assert.equal(typeof f.service.warmupBattle, 'function');
-    const a = f.service.warmupBattle(), b = f.service.warmupBattle(); assert.equal(a, b);
+    const a = f.service.warmup(), b = f.service.warmup(); assert.equal(a, b);
     await new Promise(resolve => setImmediate(resolve)); assert.equal(f.requests.length, 2);
     f.service.pauseWarmup(); f.complete(); await a;
     assert.equal(f.requests.length, 2, '暂停后不再派发下一项');
@@ -60,10 +59,9 @@ test('短期缓存跨过两分钟浏览间隔仍可复用，十分钟空闲后�
 
 test('退出登录与迟到解析交错，新会话仍可预热且旧结果不入缓存', async () => {
     const f = fixture(); await f.service.prepare();
-    assert.equal(typeof f.service.warmupBattle, 'function');
-    const old = f.service.warmupBattle(); await new Promise(resolve => setImmediate(resolve));
+    const old = f.service.warmup(); await new Promise(resolve => setImmediate(resolve));
     f.service.clear(); await f.service.prepare(); f.complete(); await old;
     assert.equal(f.service.reusableAssets.stats.entries, 0);
-    const fresh = f.service.warmupBattle(); await new Promise(resolve => setImmediate(resolve));
+    const fresh = f.service.warmup(); await new Promise(resolve => setImmediate(resolve));
     assert.equal(f.requests.length, 4); f.service.pauseWarmup(); f.complete(); await fresh; f.service.clear();
 });

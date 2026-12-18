@@ -1,5 +1,7 @@
 import { ControllerBase, type IControllerContext } from '../../framework/controller/ControllerBase';
 import { EventMgr } from '../../framework/event/EventMgr';
+import { reportGuideComplete } from '../guide/application/GuideEvents';
+import { LINEUP_GUIDE_DEPLOY_COND } from '../guide/model/GuideLineupConfig';
 import { CardLineupEvent } from './CardLineupEvents';
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 import {
@@ -64,6 +66,10 @@ export class LineupBoardController extends ControllerBase {
                 break;
             case LineupBoardIntent.Toggle:
                 this.options.model.toggle(event.cardId);
+                // 布阵弹窗弱引导（`11-5`，§232）：点完下阵再点新卡即为「上阵」这一下。
+                if (this.options.model.snapshot?.deployedIds.has(event.cardId)) {
+                    reportGuideComplete(LINEUP_GUIDE_DEPLOY_COND);
+                }
                 this.publish();
                 break;
             case LineupBoardIntent.Reset:

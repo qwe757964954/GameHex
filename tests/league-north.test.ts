@@ -656,18 +656,20 @@ test('C18 真表探针：`guankaReward` 1632 行里恰好 10 关带 `tlBoss`，�
 // ============================================================
 
 test('E1 三个主脚本：是 PopupBase、prefabPath 大小写正确、标题取常量', () => {
-    for (const [path, prefab, title] of [
-        [PAGE_TS, 'LeagueNorthExpedition', '北伐中原'],
-        [RANK_PAGE_TS, 'LeagueNorthRank', '排名'],
-        [REWARD_PAGE_TS, 'LeagueNorthReward', '联合战线奖励'],
+    for (const [path, prefab, titleSource] of [
+        [PAGE_TS, 'LeagueNorthExpedition', "return '北伐中原';"],
+        [RANK_PAGE_TS, 'LeagueNorthRank', "return '排名';"],
+        [REWARD_PAGE_TS, 'LeagueNorthReward', 'return LEAGUE_TEXTS.north.rewardTitle;'],
     ] as const) {
         const code = readFileSync(path, 'utf8');
         assert.ok(code.includes('extends PopupBase'), `${path} 应继承 PopupBase`);
         assert.ok(code.includes(`static prefabPath = 'ui/League/${prefab}'`),
             `${path} 的 prefabPath 应写死为 ui/League/${prefab}（真机 zip 路径大小写敏感）`);
         assert.ok(code.includes('static get titleText()'), `${path} 应暴露静态标题`);
-        assert.ok(code.includes(title), `${path} 的标题应取常量（${title}）`);
+        assert.ok(code.includes(titleSource), `${path} 的标题应返回 ${titleSource}`);
     }
+    assert.ok(readFileSync('assets/script/app/league/LeagueTexts.ts', 'utf8').includes("rewardTitle: '联合战线奖励'"),
+        'north.rewardTitle 常量应为「联合战线奖励」');
 });
 
 test('E2 主面板：进面板先发 `requestActList(NORTHERN_EXPEDITION)` 再读数', () => {
@@ -736,6 +738,21 @@ test('E5 排行页：唯一「请求-响应」式；`!ok` 保留上一趟 + 提�
     assert.ok(code.includes('this.heroItem.getComponent(LeagueNorthRankRow)'),
         'HeroItem 是嵌套实例 ⇒ 绑节点、运行时 getComponent（同 P5 宝箱）');
     assert.ok(code.includes('this.myBg.active = visible'), '没有 myRank 时整块藏掉（老端这里会抛）');
+});
+
+test('E5b 排行页切页签先清旧数据：新页签失败也不拿旧行配新表头', () => {
+    const code = readFileSync(RANK_PAGE_TS, 'utf8');
+    const onTab = code.slice(code.indexOf('private async onTabClick('), code.indexOf('private applyTabPage('));
+    const clearRows = onTab.indexOf('this.rows = [];');
+    const clearMine = onTab.indexOf('this.myRow = null;');
+    const refresh = onTab.indexOf('this.refreshList();');
+    const request = onTab.indexOf('await this.reload();');
+    assert.ok(clearRows > 0 && clearMine > 0 && refresh > 0, '切页签要立即清空旧行与我的名次并重铺列表');
+    assert.ok(clearRows < refresh && clearMine < refresh && refresh < request, '清旧数据必须在发起新页签请求前');
+    const reload = code.slice(code.indexOf('private async reload('), code.indexOf('private loadArtFrames('));
+    const okAt = reload.indexOf('if (snapshot.ok)');
+    const artAt = reload.indexOf('this.art = art;');
+    assert.ok(artAt > okAt, '失败时保留原美术口径，只有成功才替换');
 });
 
 test('E6 奖励页：切页签**不发包**（两档一次读全），领奖走 `requestTaskReward`', () => {
@@ -1220,8 +1237,8 @@ test('D1 六张 prefab + 六份 `.ts.meta` 在磁盘上；三张**叶子组件**
     //    ① 两个行 prefab 的根高 = `VScrollView.itemMainSize`（`_initFixedSizeMode` 读
     //       `itemNode` 实例的 `UITransform.height` 算 `stride = itemMainSize + spacing`）
     //       ⇒ 停在 100 会让 130 / 160 高的行**互相压叠**、可视行数也算多；
-    //    ② 页签的根 = **点击热区**（`LeagueNorthTab` 根上没有 `cc.Button` ⇒ 走
-    //       `Node.TOUCH_END`，而 `UITransform.hitTest` 只认节点**自己**的矩形、不含子节点）
+    //    ② 页签的根 = **点击热区**（根节点挂 `cc.Button`，事件走 Button CLICK；
+    //       `UITransform.hitTest` 只认节点**自己**的矩形、不含子节点）
     //       ⇒ 100×100 时 224×79 的底图左右各有一截点不动；
     //    ③ 父 prefab 里的嵌套实例壳**不序列化 `UITransform`** ⇒ 量到的壳尺寸恒为 0，
     //       所以这三条只能在**源 prefab 的根**上查（也是 `setRootSize` 存在的理由）。
@@ -1286,12 +1303,12 @@ test('D3 节点树规模 + 根上只挂本页脚本；自定义 cid 集合恰好
     // ⚠️ 排行页的两颗页签 + 行模板都是**嵌套实例**：它们的脚本组件在**源 prefab** 里
     //    ⇒ 本文件只应有 `VScrollView` + 本页脚本（`LeagueNorthTab` / `LeagueNorthRankRow`
     //    的 cid 一个都不该出现，出现了就说明有人把实例拆成了内联节点）。
-    assert.deepEqual([...rankPopDoc.customCids].sort(), [cidOf(RANK_PAGE_TS), cidOf(VSCROLL_TS)].sort());
+    assert.deepEqual([...rankPopDoc.customCids].sort(), [cidOf(RANK_PAGE_TS), cidOf(VSCROLL_TS), cidOf('assets/script/app/common/PanelHeader.ts')].sort());
 
     assert.equal(rewardPopDoc.rootName, 'LeagueNorthReward');
     // 11 = 根 + 顶层 8 + 列表 content 1 + 行模板实例 1
     assert.equal(rewardPopDoc.nodes.length, 11, `LeagueNorthReward 节点数变了（实得 ${rewardPopDoc.nodes.length}）`);
-    assert.deepEqual([...rewardPopDoc.customCids].sort(), [cidOf(REWARD_PAGE_TS), cidOf(VSCROLL_TS)].sort());
+    assert.deepEqual([...rewardPopDoc.customCids].sort(), [cidOf(REWARD_PAGE_TS), cidOf(VSCROLL_TS), cidOf('assets/script/app/common/PanelHeader.ts')].sort());
 });
 
 test('D4 全 UI_2D（`create` 会把根 layer 重置成 DEFAULT，不报错但整棵不渲染）', () => {
@@ -1770,7 +1787,7 @@ test('D14 `@property` 逐条：主面板 18 + 排行页 9 + 奖励页 4 + 两行
     ], 'LeagueNorthExpeditionPage');
 
     assertBinds(rankPopDoc, RANK_PAGE_TS, '', [
-        ['closeButton', 'CloseBtn'],
+        ['header', 'TitleBg'],
         ['tabRank', 'TabRank'],
         ['tabProgress', 'TabProgress'],
         ['rankList', 'RankList'],
@@ -1782,7 +1799,7 @@ test('D14 `@property` 逐条：主面板 18 + 排行页 9 + 奖励页 4 + 两行
     ], 'LeagueNorthRankPage');
 
     assertBinds(rewardPopDoc, REWARD_PAGE_TS, '', [
-        ['closeButton', 'CloseBtn'],
+        ['header', 'TitleBg'],
         ['tabLeague', 'TabLeague'],
         ['tabRole', 'TabRole'],
         ['rewardList', 'RewardList'],

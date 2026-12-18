@@ -10,17 +10,10 @@ import {
 const { ccclass, property } = _decorator;
 
 const HEX_FRAME_NODE_NAME = 'Frame';
-/** 「新地皮」临时节点名（首次翻格按需挂载，不预建 400 格）。 */
 const HEX_REVEAL_NODE_NAME = 'Reveal';
-/** 「新/旧地皮」临时换色节点名（首次换色按需挂载；New 在下、Old 在上）。 */
 const HEX_RECOLOR_NEW_NODE_NAME = 'RecolorNew';
 const HEX_RECOLOR_OLD_NODE_NAME = 'RecolorOld';
 
-/**
- * 六边格预制体 Item 组件（`ui/territory/TerritoryHex.prefab` 根组件）。
- * 封装单格节点与子节点的全部渲染与状态修改：层级同步、回池复位、地皮/格面框更新、
- * 翻格/换色/生成表现写入，避免对象池与动画协作者从外部直接操纵格内节点与子组件。
- */
 @ccclass('TerritoryHexItem')
 export class TerritoryHexItem extends Component {
     @property({ type: UITransform, tooltip: '地皮根节点 UITransform' })
@@ -50,7 +43,6 @@ export class TerritoryHexItem extends Component {
     private recolorNewSprite: Sprite | null = null;
     private recolorNewOpacity: UIOpacity | null = null;
 
-    /** 纯单测夹具未传 `hexPrefab` 时的兜底构建，与预制体保持同等组件结构。 */
     static createFallback(layer: number): TerritoryHexItem {
         const node = new Node('Hex');
         node.layer = layer;
@@ -85,12 +77,10 @@ export class TerritoryHexItem extends Component {
         return item;
     }
 
-    /** 当前地皮贴图帧（只读）。 */
     get groundFrame(): SpriteFrame | null {
         return this.groundSprite?.spriteFrame ?? null;
     }
 
-    /** 同步整格与子节点的渲染层。 */
     applyLayer(layer: number): void {
         if (this.node.layer !== layer) this.node.layer = layer;
         for (const child of this.node.children) {
@@ -98,7 +88,6 @@ export class TerritoryHexItem extends Component {
         }
     }
 
-    /** 出池激活并挂入网格层（内置回池复位与格面框台面落点对齐）。 */
     prepareForCell(cellId: number, gridLayer: Node): void {
         this.resetForPool();
         this.node.name = `Hex_${cellId}`;
@@ -106,13 +95,11 @@ export class TerritoryHexItem extends Component {
         this.node.setParent(gridLayer);
     }
 
-    /** 回池收纳：停用并移入对象池容器。 */
     recycleToPool(poolRoot: Node): void {
         this.node.active = false;
         this.node.setParent(poolRoot);
     }
 
-    /** 回池/出池复位整格状态（缩放、地皮、格面框、透明度与动画临时子节点）。 */
     resetForPool(): void {
         this.node.setScale(1, 1, 1);
         if (this.groundSprite) {
@@ -145,7 +132,6 @@ export class TerritoryHexItem extends Component {
         this.recolorNewOpacity = null;
     }
 
-    /** 渲染地皮帧并同步节点尺寸（幂等）。 */
     applyGroundFrame(frame: SpriteFrame | null): void {
         const sprite = this.groundSprite;
         if (!sprite) return;
@@ -158,7 +144,6 @@ export class TerritoryHexItem extends Component {
         this.groundTransform.setContentSize(width, height);
     }
 
-    /** 渲染格面状态框并同步框体显隐与尺寸（幂等）。 */
     applyBorderFrame(frame: SpriteFrame | null): void {
         const sprite = this.frameSprite;
         if (!sprite) return;
@@ -173,25 +158,21 @@ export class TerritoryHexItem extends Component {
         this.frameTransform.setContentSize(width, height);
     }
 
-    /** 控制地皮精灵开关（幂等；换色期间隐藏格根地皮避免垫底闪烁）。 */
     setGroundVisible(visible: boolean): void {
         const sprite = this.groundSprite;
         if (sprite && sprite.isValid !== false) sprite.enabled = visible;
     }
 
-    /** 仅切换地皮精灵帧（翻格换脸/收口使用，不改尺寸）。 */
     setGroundSpriteFrame(frame: SpriteFrame | null): void {
         const sprite = this.groundSprite;
         if (sprite && sprite.isValid !== false) sprite.spriteFrame = frame;
     }
 
-    /** 绑定地皮自定义材质（翻格碎裂着色器使用）。 */
     setGroundMaterial(material: Material | null): void {
         const sprite = this.groundSprite;
         if (sprite && sprite.isValid !== false) sprite.customMaterial = material;
     }
 
-    /** 若当前仍挂着指定自定义材质则摘回 null，恢复静态合批。 */
     clearGroundMaterial(expected: Material): void {
         const sprite = this.groundSprite;
         if (sprite && sprite.isValid !== false && sprite.customMaterial === expected) {
@@ -199,7 +180,6 @@ export class TerritoryHexItem extends Component {
         }
     }
 
-    /** 取格子的世界空间半尺寸（供翻格碎裂着色器做格内归一化）。 */
     readWorldHalfSize(): { x: number; y: number } {
         const transform = this.groundTransform?.isValid !== false
             ? this.groundTransform
@@ -212,7 +192,6 @@ export class TerritoryHexItem extends Component {
         };
     }
 
-    /** 翻格原地碎裂期间保持格根位置与单位缩放，防止偏移。 */
     applyFlipTransform(x: number, y: number, z: number): void {
         const node = this.node;
         if (!node || node.isValid === false) return;
@@ -220,7 +199,6 @@ export class TerritoryHexItem extends Component {
         if (node.scale.x !== 1 || node.scale.y !== 1) node.setScale(1, 1, 1);
     }
 
-    /** 翻格收口：复位格根位置缩放、收起新地皮层、落回新帧并摘掉自定义材质。 */
     settleFlip(x: number, y: number, z: number, toFrame: SpriteFrame | null, material: Material): void {
         const node = this.node;
         if (node && node.isValid !== false) {
@@ -232,14 +210,12 @@ export class TerritoryHexItem extends Component {
         this.clearGroundMaterial(material);
     }
 
-    /** 首次翻格按需挂载新地皮叠加层并复用。 */
     prepareReveal(): boolean {
         if (!this.groundSprite) return false;
         this.revealSprite = this.ensureOverlaySprite(HEX_REVEAL_NODE_NAME);
         return true;
     }
 
-    /** 翻格「新地皮从格心放大填充」：缩放只写在 Reveal 子节点，不动格根。 */
     applyRevealVisual(scale: number, frame: SpriteFrame | null): void {
         const reveal = this.revealSprite;
         if (!reveal || !reveal.node || reveal.node.isValid === false) return;
@@ -250,7 +226,6 @@ export class TerritoryHexItem extends Component {
         if (reveal.node.scale.x !== scale) reveal.node.setScale(scale, scale, 1);
     }
 
-    /** 收起翻格新地皮层并复位缩放。 */
     hideRevealVisual(): void {
         const reveal = this.revealSprite;
         if (!reveal || !reveal.node || reveal.node.isValid === false) return;
@@ -258,7 +233,6 @@ export class TerritoryHexItem extends Component {
         if (reveal.node.scale.x !== 1 || reveal.node.scale.y !== 1) reveal.node.setScale(1, 1, 1);
     }
 
-    /** 首次换色按需准备 `RecolorNew`（下）与 `RecolorOld`（上）临时层并写入目标帧。 */
     prepareRecolor(from: SpriteFrame, to: SpriteFrame): boolean {
         if (!this.groundSprite) return false;
         const newSprite = this.ensureOverlaySprite(HEX_RECOLOR_NEW_NODE_NAME, 0);
@@ -272,14 +246,12 @@ export class TerritoryHexItem extends Component {
         return true;
     }
 
-    /** 写入一帧换色表现：隐藏格根地皮并分别更新新旧临时层，不改动格根缩放。 */
     applyRecolorFrame(outScale: number, outOpacity: number, inScale: number, inOpacity: number): void {
         this.setGroundVisible(false);
         this.applyOverlayPose(this.recolorOldSprite?.node ?? null, this.recolorOldOpacity, outScale, outOpacity);
         this.applyOverlayPose(this.recolorNewSprite?.node ?? null, this.recolorNewOpacity, inScale, inOpacity);
     }
 
-    /** 换色收口：恢复格根地皮为新帧，收起并复位两个临时层。 */
     settleRecolor(toFrame: SpriteFrame): void {
         const ground = this.groundSprite;
         if (ground?.isValid !== false && ground) {
@@ -290,7 +262,6 @@ export class TerritoryHexItem extends Component {
         this.hideOverlayPose(this.recolorNewSprite?.node ?? null, this.recolorNewOpacity);
     }
 
-    /** 写入一帧新地块生成表现（整格缩放 + 透明度）。 */
     applySpawnVisual(scale: number, opacity: number): void {
         const node = this.node;
         if (!node || node.isValid === false) return;
@@ -299,7 +270,6 @@ export class TerritoryHexItem extends Component {
         if (target) target.opacity = Math.round(opacity * 255);
     }
 
-    /** 生成动画收口：整格缩放置回 1、透明度置满。 */
     resetSpawnVisual(): void {
         const node = this.node;
         if (node && node.isValid !== false && (node.scale.x !== 1 || node.scale.y !== 1)) {
@@ -316,7 +286,6 @@ export class TerritoryHexItem extends Component {
         return this.groundOpacity;
     }
 
-    /** 按需创建并复用格内临时叠加 Sprite（翻格新地皮 / 换色前后层）。 */
     private ensureOverlaySprite(name: string, siblingIndex?: number): Sprite {
         const existingNode = this.node.getChildByName(name);
         const existing = existingNode?.getComponent(Sprite);

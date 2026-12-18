@@ -1,8 +1,3 @@
-/**
- * 联盟商店列表行。购买按钮按 canBuy 置灰并保持可点，红点恒隐藏。
- * 点击由行脚本绑定，虚拟列表复用时读取当前数据。
- */
-
 import { _decorator, Button, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { LEAGUE_THEME_COLORS } from './LeagueTheme';
 import type { ILeagueStoreRowView } from './LeagueTable';
@@ -33,13 +28,10 @@ export class LeagueStoreRow extends Component {
     @property({ type: Node, tooltip: 'btnBuy/com_rd：红点（ 恒隐藏 —— 老端那两行是注释掉的）' })
     redDot: Node = null!;
 
-    /** 点「购买」的回调（`view` 是**点击那一刻**这一槽位上的行数据）。 */
     onBuy: ((view: ILeagueStoreRowView) => void) | null = null;
 
-    /** 当前铺在这一行上的商品（`null` = 空槽）。 */
     private current: ILeagueStoreRowView | null = null;
     private bound = false;
-    /** 本行按钮的底图 Sprite（`grayed` 要染它，不是染整个节点）。 */
     private buttonSprite: Sprite | null = null;
 
     protected onLoad(): void {
@@ -48,26 +40,16 @@ export class LeagueStoreRow extends Component {
     }
 
     protected onDestroy(): void {
-        // 判 `isValid` 后再摘：宿主销毁时子节点可能已先被拆
         if (this.buyButton.isValid) {
             const button = this.buyButton.getComponent(Button);
             button.node.off(Button.EventType.CLICK, this.onBuyClick, this);
         }
     }
 
-    /** 当前行的商品 id（没铺数据时 = 0）。 */
     get goodsId(): number {
         return this.current?.id ?? 0;
     }
 
-    /**
-     * 铺一行（所有状态**绝对赋值**）。
-     *
-     * @param view         行视图（`null` ⇒ 藏掉整行）
-     * @param qualityFrame 奖励格品质框（`null` ⇒ 保留静态框）
-     * @param iconFrame    奖励格图标（`null` ⇒ 隐藏图标）
-     * @param priceFrame   货币图标（`null` ⇒ 保留静态图）
-     */
     render(
         view: ILeagueStoreRowView | null,
         qualityFrame: SpriteFrame | null,
@@ -90,24 +72,16 @@ export class LeagueStoreRow extends Component {
         this.costLabel.string = String(view.cost);
         if (priceFrame) this.priceIcon.spriteFrame = priceFrame;
 
-        // **不把 `interactable` 关掉**（虽然老端的按钮是「灰」的）：
-        // FGUI 的 `grayed` 只影响渲染，**点得动** —— 所以老端在 click 里自己分了三支：
-        // 「卖完 ⇒ 提示已售罄 / 钱不够 ⇒ 提示不足 / 都 OK ⇒ 发包」（见类头）。
-        // 本端若在这里 `interactable = false`，那两条提示就永远出不来（表现成「点了没反应」，
-        // 比老端少了反馈）。⇒ 只染灰，点击交给宿主 `onBuy` 分三支。
         if (this.buttonSprite) this.buttonSprite.color = view.canBuy ? LEAGUE_THEME_COLORS.normal : LEAGUE_THEME_COLORS.gray;
 
-        // 红点恒关（老端那两行是注释掉的，见类头）
         this.redDot.active = false;
     }
 
-    /** 整行藏掉（列表数据不足时由宿主调用）。 */
     hide(): void {
         this.current = null;
         this.node.active = false;
     }
 
-    /** 按钮只绑一次（克隆体各绑自己的，`bound` 保证只绑一次）。 */
     private bind(): void {
         if (this.bound) return;
         this.bound = true;
@@ -115,7 +89,6 @@ export class LeagueStoreRow extends Component {
         button.node.on(Button.EventType.CLICK, this.onBuyClick, this);
     }
 
-    /** 只有一个出口：空槽（`current === null`）时点一次不发。 */
     private onBuyClick(): void {
         const view = this.current;
         if (!view) return;

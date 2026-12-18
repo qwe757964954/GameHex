@@ -1,3 +1,4 @@
+import { devLog } from '../../framework/log/DevLog';
 import { _decorator, Button, Component, EventTouch, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Vec2, Vec3 } from 'cc';
 import type { IControllerResources } from '../../framework/controller/ControllerBase';
 import { ResourceScope } from '../../core/asset/ResourceScope';
@@ -35,7 +36,7 @@ import { TerritoryUiEvent, TerritoryViewEvent, type ITerritoryRenderEvent, Terri
 import type { ITerritoryProgressView } from '../territory/application/TerritoryViewState';
 import type { TerritoryCampaignStage } from '../territory/model/TerritoryCampaignConfig';
 import { RefUtil } from '../../framework/ref/RefUtil';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { toCount } from '../net/RequestGuard';
 import { battleLevelPassDetail, isLevelPassed } from './BattleLevelPassed';
 import {
@@ -599,7 +600,7 @@ export class MainPage extends Component {
         if (isChestEntryVerdictProvisional(reports, this.territorySnapshotReady())) {
             if (!MainPage.chestEntryWaitingLogged) {
                 MainPage.chestEntryWaitingLogged = true;
-                console.log('[MainPage] 战斗宝箱入口：领地格子还没到，等地图刷一帧后再判（不是没通关）');
+                devLog('[MainPage] 战斗宝箱入口：领地格子还没到，等地图刷一帧后再判（不是没通关）');
             }
             return;
         }
@@ -704,7 +705,7 @@ export class MainPage extends Component {
         for (const levelId of fresh) activated.add(levelId);
         const added = this.territoryArchive().markLevelsActivated(Array.from(activated));
         if (added.length) {
-            console.log(`[MainPage] 领地关卡 ${added.join('/')} 已激活，记成跨章成就（切章后快速寻敌不消失）`);
+            devLog(`[MainPage] 领地关卡 ${added.join('/')} 已激活，记成跨章成就（切章后快速寻敌不消失）`);
         }
     }
 
@@ -729,7 +730,7 @@ export class MainPage extends Component {
         //    展开不了迭代器 ⇒ 传进去的是「装着 Set 本身」的数组，静默一条都记不上。
         const added = this.territoryArchive().markLevelsPassed(Array.from(passed));
         if (added.length) {
-            console.log(`[MainPage] 领地关卡 ${added.join('/')} 已通关，记成跨章成就（切章后战斗宝箱入口不再丢）`);
+            devLog(`[MainPage] 领地关卡 ${added.join('/')} 已通关，记成跨章成就（切章后战斗宝箱入口不再丢）`);
         }
     }
 

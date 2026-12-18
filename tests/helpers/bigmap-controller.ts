@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { loadTsModule } from './cc-sandbox';
 import { ControllerBase } from '../../assets/script/framework/controller/ControllerBase';
 import { EventMgr } from '../../assets/script/framework/event/EventMgr';
+import { NetFailureReason } from '../../assets/script/core/types/NetResult';
 import * as bigMapWorld from '../../assets/script/app/bigmap/model/BigMapWorld';
 import * as bigMapCampRoleInfo from '../../assets/script/app/bigmap/model/BigMapCampRoleInfo';
 import * as bigMapCampMove from '../../assets/script/app/bigmap/model/BigMapCampMove';
@@ -40,6 +41,7 @@ export function loadBigMapController(net: IBigMapNetPort = EMPTY_NET,
             '/GameNet': { GameNet: { instance: net } },
             '/BattleStartModel': battleStartModel,
             '/BattleStartService': { requestBattleStart: request },
+            '/RequestGuard': { NetFailureReason },
             '/BigMapBattle': bigMapBattle,
             '/BigMapWorld': bigMapWorld,
             '/BigMapCampRoleInfo': bigMapCampRoleInfo,

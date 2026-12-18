@@ -1,7 +1,8 @@
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
+import { NetFailureReason } from '../../../core/types/NetResult';
 import type { RequestMsg } from '../../../framework/net/RequestMsg';
 import { GameNet } from '../../net/GameNet';
-import { ScopedNetSender, ScopedRequestStatus } from '../../net/RequestGuard';
+import { ScopedNetSender, ScopedRequestStatus } from '../../net/ScopedNetSender';
 import { bigMapServerInstanceId, bigMapServerUint, BigMapSlgRequestName } from '../model/BigMapServerState';
 import type {
     IBigMapSlgGateway, IBigMapSlgRequestBody, IBigMapSlgRequestName, IBigMapSlgRequestOutcome,
@@ -101,29 +102,29 @@ export class GameNetBigMapSlgGateway implements IBigMapSlgGateway {
 
     private reportBlock(
         name: IBigMapSlgRequestName,
-        status: Exclude<ScopedRequestStatus, 'ok'>,
-        failure: string | null,
+        status: Exclude<ScopedRequestStatus, ScopedRequestStatus.Ok>,
+        failure: NetFailureReason | null,
     ): void {
         if (status === ScopedRequestStatus.Rejected) {
             console.warn(`[BigMap] SLG ${name} 被服务端拒绝：CmdTips 已提示原因，基地快照不变`);
             return;
         }
-        if (failure === 'disposed') {
+        if (failure === NetFailureReason.Disposed) {
             return;
         }
-        if (failure === 'owner_switched') {
+        if (failure === NetFailureReason.OwnerSwitched) {
             warnOnce('存档已切换 / 页面已关闭：请求没有发出');
             return;
         }
-        if (failure === 'offline') {
+        if (failure === NetFailureReason.Offline) {
             warnOnce('网络未连接：请求没有发出');
             return;
         }
-        if (failure === 'cancelled' || failure === 'send fail') {
+        if (failure === NetFailureReason.Cancelled || failure === NetFailureReason.SendFail) {
             warnOnce(`发送失败 ${name}（${failure}）：请求没有发出`);
             return;
         }
-        if (failure === 'owner_changed') {
+        if (failure === NetFailureReason.OwnerChanged) {
             warnOnce('存档已切换 / 页面已关闭：回包不交付');
             return;
         }

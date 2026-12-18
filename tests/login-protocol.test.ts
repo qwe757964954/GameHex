@@ -24,7 +24,7 @@ const servers: ServerInfoData[] = [
 
 test('URL helpers preserve the legacy endpoint contract', () => {
     assert.equal(joinUrl('http://center/', '/center/action/login'), 'http://center/center/action/login');
-    assert.equal(withQuery('http://center/login', { account: 'a+b', password: '中 文' }), 'http://center/login?account=a%2Bb&password=%E4%B8%AD%20%E6%96%87');
+    assert.equal(withQuery('http://center/login', { account: 'a+b', label: '中 文' }), 'http://center/login?account=a%2Bb&label=%E4%B8%AD%20%E6%96%87');
 });
 
 test('recommended server prefers recent and otherwise newest available', () => {
@@ -40,22 +40,29 @@ test('full server remains available to an existing role', () => {
 });
 
 test('gateway follows account, recent-server and two-phase server login protocol', async () => {
-    const urls: string[] = [];
-    const gateway = new LoginGateway(async (url) => {
-        urls.push(url);
-        if (url.includes('/account/login')) return { result: true, content: { code: 'u1', token: 'tk', time: 10 } };
-        return { result: true, content: { roleId: 7, token: 'tk', time: 10, selectServerId: 3, serverAddress: {} } };
+    const sent: NetworkRequest[] = [];
+    const gateway = new LoginGateway({
+        async requestJson<T>(request: NetworkRequest) {
+            sent.push(request);
+            return { result: true, content: request.url.includes('/account/login')
+                ? { code: 'u1', token: 'tk', time: 10 }
+                : { roleId: 7, token: 'tk', time: 10, selectServerId: 3 } } as T;
+        },
     });
-    const config = { url: 'http://center', backstageurl: 'http://cdn', channelCode: 0, isWss: false };
+    const config = { url: 'https://center', backstageurl: 'https://cdn', channelCode: 0 };
     const user = await gateway.loginAccount(config, 'demo', 'pw');
     await gateway.queryRecentServers(config, user);
     await gateway.loginServer(config, user, 3);
     await gateway.enterServer(config, user, 3);
 
-    assert.match(urls[0], /center\/account\/login\?account=demo&password=pw/);
-    assert.match(urls[1], /type=recentserverlist/);
-    assert.match(urls[2], /type=sdkAndRoleList/);
-    assert.match(urls[3], /type=roleLoginServer/);
+    assert.deepEqual(sent.map(r => new URLSearchParams(r.body).get('type')),
+        [null, 'recentserverlist', 'sdkAndRoleList', 'roleLoginServer']);
+    assert.equal(new URLSearchParams(sent[2].body).get('token'), 'tk');
+    assert.equal(new URLSearchParams(sent[3].body).get('selectServerId'), '3');
+    for (const request of sent) {
+        assert.equal(request.method, 'POST');
+        assert.equal(new URL(request.url).search, '');
+    }
 });
 
 test('gateway sends HTTP details through the NetworkTransport port', async () => {
@@ -67,11 +74,18 @@ test('gateway sends HTTP details through the NetworkTransport port', async () =>
         },
     };
     const gateway = new LoginGateway(transport);
-    await gateway.loginAccount({ url: 'http://center', backstageurl: 'http://cdn', channelCode: 0 }, 'demo', 'pw');
-
-    assert.equal(requests.length, 1);
-    assert.equal(requests[0].method, 'GET');
-    assert.match(requests[0].url, /center\/account\/login/);
+    const config = { url: 'https://center', backstageurl: 'https://cdn', channelCode: 0 };
+    const password = '密 码+&=?';
+    await gateway.loginAccount(config, 'a+b', password);
+    await gateway.registerAccount(config, 'a+b', password);
+    assert.deepEqual(requests.map(r => r.url), ['login', 'register'].map(p => 'https://center/center/account/' + p));
+    for (const request of requests) {
+        assert.equal(request.method, 'POST');
+        assert.match(request.headers?.['Content-Type'] ?? '', /^application\/x-www-form-urlencoded/);
+        const form = new URLSearchParams(request.body);
+        assert.equal(form.get('account'), 'a+b');
+        assert.equal(form.get('password'), password);
+    }
 });
 
 test('随包 protobuf 静态模块包含信封与角色登录协议，且不含动态代码生成', () => {

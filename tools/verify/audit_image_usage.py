@@ -58,7 +58,7 @@ DIRECTORY_CONSUMERS = [    ('assets/script/app/zcds/application/ZCGameLoader.ts'
 
 
 # 非运行时资源：拆图母版，保留给工具链复现，不作为“未引用”候选。
-# cloud_idle_0..4 / cloud_dissolve_0..1 是 `tools/split_cloud_layers.py` 的输入，
+# cloud_idle_0..4 / cloud_dissolve_0..1 是 `tools/art/split_cloud_layers.py` 的输入，
 # `tests/territory-cloud.test.ts` 会断言这些母版仍在；运行时已改用 body/shadow 拆图产物。
 TOOL_MASTER_PATTERNS = [
     re.compile(r'assets/resources/image/territory/cloud/cloud_(?:idle|dissolve)_\d+\.png$'),
@@ -208,7 +208,7 @@ def audit(root):
                 for pattern in TOOL_MASTER_PATTERNS:
                     if pattern.fullmatch(relative):
                         reason = {'kind': 'tool-master',
-                                  'consumer': 'tools/split_cloud_layers.py'}
+                                  'consumer': 'tools/art/split_cloud_layers.py'}
                         break
         record = {'path': relative, 'bytes': image.stat().st_size}
         if reason:

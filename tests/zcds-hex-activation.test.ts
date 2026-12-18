@@ -19,6 +19,7 @@ test('巡逻表现：模型、血条同移且幂等，地格不动，归零不�
     view.healthBar = { node: new FakeNode('hp') };
     view.healthBar.node.setPosition(0, 60, 0);
     const monster = new FakeNode('monster');
+    view.node.addChild(monster);
     view.resourceUnitNodes.push(monster);
     view.renderMonsterPatrol(0, 0);
     const baseY = monster.position.y;
@@ -84,6 +85,9 @@ function readPvpTables(): ZCPvpTables {
         pvpSkill: readPvpRef('pvpSkill'),
         pvpCounter: readPvpRef('pvpCounter'),
         pvpBond: readPvpRef('pvpBond'),
+        pvpSkillBinding: readPvpRef('pvpSkillBinding'),
+        skillAttrModifier: readPvpRef('skillAttrModifier'),
+        pvpAttrMap: readPvpRef('pvpAttrMap'),
         pvpTile: readPvpRef('pvpTile'),
         pvpPity: readPvpRef('pvpPity'),
         pvpTileGen: readPvpRef('pvpTileGen'),
@@ -499,6 +503,10 @@ test('renderActivation：点击动画位置恒在布局原位、只有缩放在�
     view.node.setPosition(300, 500, 0);
     // `applyBuildingScale` 每帧都会写建筑节点，给它一个桩免得走空引用。
     view.buildingSprite = { node: new FakeNode() };
+    view.groundGlow = {
+        node: new FakeNode('GroundGlow'), enabled: true, spriteFrame: null,
+        color: { r: 255, g: 255, b: 255, a: 255 }, customMaterial: null,
+    };
     const activation = { id: 1, hexId: 7, startedAt: 10, durationSeconds: ZC_HEX_ACTIVATION_SECONDS };
 
     // 点击动画中段：位置完全不动（不抬起），只有缩放在收（脉冲 ∥ 缩没两条曲线的乘积）。
@@ -529,6 +537,10 @@ test('点击动画在原地进行：位置全程钉在布局原位，格根缩�
     const mod = load('./ZCHexView');
     const view = new mod.ZCHexView();
     view.buildingSprite = { node: new FakeNode() };
+    view.groundGlow = {
+        node: new FakeNode('GroundGlow'), enabled: true, spriteFrame: null,
+        color: { r: 255, g: 255, b: 255, a: 255 }, customMaterial: null,
+    };
     view.node.setPosition(0, 0, 0);
     const activation = { id: 1, hexId: 3, startedAt: 0, durationSeconds: ZC_HEX_ACTIVATION_SECONDS };
 
@@ -568,6 +580,10 @@ test('对局全程不挂翻转材质：底图 customMaterial 恒为 null，视�
     const mod = load('./ZCHexView');
     const view = new mod.ZCHexView();
     view.buildingSprite = { node: new FakeNode() };
+    view.groundGlow = {
+        node: new FakeNode('GroundGlow'), enabled: true, spriteFrame: null,
+        color: { r: 255, g: 255, b: 255, a: 255 }, customMaterial: null,
+    };
     view.node.setPosition(300, 500, 0);
     const tileSprite: any = { node: new FakeNode(), enabled: true, spriteFrame: null, color: null, customMaterial: null };
     view.tileSprite = tileSprite;
@@ -886,6 +902,10 @@ test('脉冲段不置顶：地块始终留在 HexLayer 原索引，事件过期�
 
     const view = new mod.ZCHexView();
     view.buildingSprite = { node: new FakeNode() };
+    view.groundGlow = {
+        node: new FakeNode('GroundGlow'), enabled: true, spriteFrame: null,
+        color: { r: 255, g: 255, b: 255, a: 255 }, customMaterial: null,
+    };
     const sibling = new FakeNode('Hex_other');
     sibling.setParent(hexLayer);
     hexLayer.addChild(view.node); // view.node 在 HexLayer 里的索引 = 1
@@ -933,7 +953,12 @@ test('接线：地块激活表现挂在 renderDynamic（每帧），并保留静
         .join('\n');
     assert.ok(body.includes('renderHexActivations(frame)'), 'renderDynamic 必须每帧推进地块激活表现');
     // 静态刷新那条兜底仍在（激活事件过期后 ≤0.15s 内把地块复位）。
-    assert.ok(source.includes('activation: hex.activation'),
+    const staticStart = source.indexOf('private renderHexSystem(frame: ZCGameRenderFrame): void {');
+    assert.ok(staticStart > 0, 'renderHexSystem 必须存在');
+    const staticBody = source.slice(staticStart, source.indexOf('\n    }', staticStart))
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/[^\n]*/g, '');
+    assert.match(staticBody, /renderArgs\.activation\s*=\s*hex\.activation;/,
         '静态刷新要按当前快照喂激活事件（过期后兜底复位）');
 });
 

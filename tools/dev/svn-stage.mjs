@@ -324,10 +324,25 @@ export function commitFiles(args) {
   if (isAll) {
     files = loadStagedFiles();
   } else {
-    // 过滤掉磁盘不存在或损坏的路径
+    // 增量提交同样要带上已 svn delete 的路径：磁盘上已不存在，但 SVN 状态必须是 D 态
+    let svnStatusByPath = new Map();
+    try {
+      const svnOut = execSync('svn status', { encoding: 'utf8' });
+      for (const line of svnOut.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        const match = line.match(/^(.{1,7})\s+(.+)$/);
+        if (match) svnStatusByPath.set(path.resolve(ROOT, match[2].trim()), match[1].trim());
+      }
+    } catch {
+      svnStatusByPath = new Map();
+    }
+
+    // 过滤掉磁盘不存在且非 SVN 删除态、或包含坏字符的路径
     const rawFiles = loadStagedFiles().filter((f) => {
       try {
-        return fs.existsSync(f) && !f.includes('\0') && !f.includes('\r') && !f.includes('\n');
+        if (f.includes('\0') || f.includes('\r') || f.includes('\n')) return false;
+        if (fs.existsSync(f)) return true;
+        return (svnStatusByPath.get(path.resolve(f)) || '').startsWith('D');
       } catch {
         return false;
       }
@@ -335,23 +350,9 @@ export function commitFiles(args) {
 
     // 获取 SVN 中真正有状态变动的文件（M/A/D/?/!等），过滤未变动的 clean 文件
     if (!isDryRun) {
-      try {
-        const svnOut = execSync('svn status', { encoding: 'utf8' });
-        const svnChangedSet = new Set(
-          svnOut
-            .split(/\r?\n/)
-            .filter((line) => line.trim().length > 0)
-            .map((line) => {
-              const match = line.match(/^.{1,8}\s+(.+)$/);
-              return match ? path.resolve(ROOT, match[1].trim()) : null;
-            })
-            .filter(Boolean)
-        );
-        const filtered = rawFiles.filter((f) => svnChangedSet.has(f));
-        files = filtered.length > 0 ? filtered : rawFiles;
-      } catch {
-        files = rawFiles;
-      }
+      const svnChangedSet = new Set(svnStatusByPath.keys());
+      const filtered = rawFiles.filter((f) => svnChangedSet.has(path.resolve(f)));
+      files = filtered.length > 0 ? filtered : rawFiles;
     } else {
       files = rawFiles;
     }

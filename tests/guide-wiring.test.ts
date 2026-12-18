@@ -302,8 +302,8 @@ test('立绘不按 maskType 一刀切：hole 步先换边、两侧都挡才收�
         '值没变不写节点（逐帧调用）');
 });
 
-test('更换阵容引导（11-1 / D21）：332 通关成功上报旁支、按钮挂锚点、点击上报完成判据', () => {
-    // 触发：只有 `applyFixedResourcePass` 成功分支（失败 return 之后）且格号 = 332 才点名播旁支。
+test('解锁分裂菇 + 更换阵容引导（11-1~11-5 / D21~D25）：332 通关上报起点，锚点 / 判据按段落在业务动作上', () => {
+    // 触发：只有 `applyFixedResourcePass` 成功分支（失败 return 之后）且格号 = 332 才点名播旁支（11-1）。
     const model = read('assets/script/app/territory/application/TerritoryModel.ts');
     const pass = model.slice(model.indexOf('private applyFixedResourcePass('));
     assert.ok(pass.length > 0, 'applyFixedResourcePass 不见了');
@@ -312,27 +312,75 @@ test('更换阵容引导（11-1 / D21）：332 通关成功上报旁支、按钮
         '332 通关回包成功才播 D21（失败 / 非 332 不许播）');
     assert.doesNotMatch(model, /requestGuideEventStep\('D21'\)/, '脚本常量不许写死台词组 id');
 
-    // 目标：卡牌阵容页的「队伍编辑」按钮挂锚点（与表里 focusNode 同源），点击上报完成判据。
+    // 配置常量：分裂菇卡 id、三个焦点、各段完成判据与步骤 id 都和表里同源（不散落硬编码）。
+    const lineup = read('assets/script/app/guide/model/GuideLineupConfig.ts');
+    assert.match(lineup, /export const LINEUP_GUIDE_CARD_ID = '68014';/, '分裂菇卡牌 id 必须与 pvpCard 表一致');
+    assert.match(lineup, /export const LINEUP_GUIDE_CARD_FOCUS = `CardList\/Card_\$\{LINEUP_GUIDE_CARD_ID\}`;/,
+        '分裂菇卡焦点与 `CardLineupCard` 运行时锚点（`CardList/Card_<id>`）同源');
+    assert.match(lineup, /export const LINEUP_GUIDE_UNLOCK_FOCUS = 'CardDetail\/BtnUpgrade';/);
+    assert.match(lineup, /export const LINEUP_GUIDE_BACK_FOCUS = 'CardDetail\/Back';/);
+    assert.match(lineup, /export const LINEUP_GUIDE_BACK_COND = 'cardDetailBackTapped';/);
+    assert.match(lineup, /export const LINEUP_GUIDE_DEPLOY_COND = 'lineupCardDeployed';/);
+    for (const id of ['11-1', '11-2', '11-3', '11-4', '11-5']) {
+        assert.match(lineup, new RegExp(`export const LINEUP_GUIDE_STEP_[A-Z]+ = '${id}';`), `缺少步骤常量 ${id}`);
+    }
+
+    // 第一段（11-1）：分裂菇卡由 `CardLineupCard` 运行时锚点单孔高亮（`CardList/Card_68014`）。
+    assert.match(read('assets/script/app/card/CardLineupCard.ts'),
+        /this\.guideAnchor\.key = `CardList\/Card_\$\{card\.id\}`;/);
+    assert.match(read('assets/script/app/bootstrap/guide/GuideComposition.ts'),
+        /const alsoCard = anchor\.alsoKey \? \/\^CardList\\\/Card_\(\\d\+\)\$\/\.exec\(anchor\.alsoKey\) : null;[\s\S]{0,160}?revealGuideCard\(alsoCard\[1\]\)/,
+        '第二个孔是虚拟卡库里的卡时也要先滚进视口（`alsoKey` 口径仍保留给多孔面板）');
+
+    // 第三段（11-3）：详情页返回按钮在 `onInit` 运行时挂锚点，点击上报 `cardDetailBackTapped:<当前卡 id>`。
+    const detail = read('assets/script/app/card/CardUpgradePage.ts');
+    assert.match(detail,
+        /const backAnchor = this\.closeButton\.node\.getComponent\(GuideFocusAnchor\) \?\? this\.closeButton\.node\.addComponent\(GuideFocusAnchor\);/,
+        '详情页返回按钮必须挂 GuideFocusAnchor');
+    assert.match(detail, /backAnchor\.key = LINEUP_GUIDE_BACK_FOCUS;/, '返回按钮锚点 key 与 guideStep.focusNode 同源');
+    assert.match(detail, /private onCloseClick\(\): void \{[\s\S]{0,220}?reportGuideComplete\(LINEUP_GUIDE_BACK_COND, cardId\);/,
+        '点返回必须上报 cardDetailBackTapped（11-3 的完成判据）');
+
+    // 第四段（11-4）：卡牌页「队伍编辑」按钮只亮自己（不再双孔指分裂菇卡），点击上报 teamEditTapped。
     const page = read('assets/script/app/card/CardLineupPage.ts');
     assert.match(page, /node\.getComponent\(GuideFocusAnchor\) \?\? node\.addComponent\(GuideFocusAnchor\)/,
         '队伍编辑按钮必须在页面加载时挂 GuideFocusAnchor');
     assert.match(page, /anchor\.key = LINEUP_GUIDE_FOCUS/, '锚点 key 必须与 guideStep.focusNode 同源');
-    assert.match(page, /anchor\.alsoKey = LINEUP_GUIDE_CARD_FOCUS/,
-        '「队伍编辑」锚点的第二个孔要指向分裂菇卡牌（`CardList/Card_68014`），否则只亮按钮不亮新伙伴');
-    assert.match(page, /anchor\.handKey = LINEUP_GUIDE_CARD_FOCUS/,
-        '手指优先指分裂菇卡牌（先解锁它），队伍编辑按钮只亮孔不落手指');
-    const lineup = read('assets/script/app/guide/model/GuideLineupConfig.ts');
-    assert.match(lineup, /export const LINEUP_GUIDE_CARD_ID = '68014';/, '分裂菇卡牌 id 必须与 pvpCard 表一致');
-    assert.match(lineup, /export const LINEUP_GUIDE_CARD_FOCUS = `CardList\/Card_\$\{LINEUP_GUIDE_CARD_ID\}`;/,
-        '第二孔 key 与 `CardLineupCard` 运行时锚点（`CardList/Card_<id>`）同源');
-    assert.match(read('assets/script/app/bootstrap/guide/GuideComposition.ts'),
-        /const alsoCard = anchor\.alsoKey \? \/\^CardList\\\/Card_\(\\d\+\)\$\/\.exec\(anchor\.alsoKey\) : null;[\s\S]{0,160}?revealGuideCard\(alsoCard\[1\]\)/,
-        '第二孔是虚拟卡库里的卡时也要先滚进视口（同主焦点 CardList 焦点口径）');
-    assert.match(page, /private onTeamEditClick\(\): void \{[\s\S]{0,240}?reportGuideComplete\(LINEUP_GUIDE_COND\)/,
-        '点「队伍编辑」必须上报 teamEditTapped（11-1 的完成判据）');
+    assert.doesNotMatch(page, /anchor\.(alsoKey|handKey) = /,
+        '解锁分裂菇已拆成前一段（11-1 单独亮卡），队伍编辑步只挖按钮这一个孔');
+    assert.match(page, /private onTeamEditClick\(\): void \{[\s\S]{0,260}?reportGuideComplete\(LINEUP_GUIDE_COND\)/,
+        '点「队伍编辑」必须上报 teamEditTapped（11-4 的完成判据）');
 
-    // 跨页：人在领地图时焦点退回底栏「英雄」页签（Main/CardEntry），切页后再命中按钮锚点。
-    assert.match(read('assets/script/app/bootstrap/guide/GuideComposition.ts'),
+    // 第五段（11-5）：布阵弹窗里把卡点上阵后上报 lineupCardDeployed（下阵不报）。
+    assert.match(read('assets/script/app/card/LineupBoardController.ts'),
+        /case LineupBoardIntent\.Toggle:[\s\S]{0,380}?deployedIds\.has\(event\.cardId\)[\s\S]{0,180}?reportGuideComplete\(LINEUP_GUIDE_DEPLOY_COND\);/,
+        '布阵弹窗里点上阵（deployedIds 命中）才上报完成判据');
+
+    // 组合层：分段接续 / 解锁页整层让位 / 详情内焦点按同卡匹配 / 弱引导等弹窗真正打开。
+    const composition = read('assets/script/app/bootstrap/guide/GuideComposition.ts');
+    assert.match(composition, /if \(completedStepId === LINEUP_GUIDE_STEP_CARD\) return LINEUP_GUIDE_STEP_UNLOCK;/,
+        '11-1 完成同拍接 11-2（详情页解锁按钮）');
+    assert.match(composition, /if \(completedStepId === LINEUP_GUIDE_STEP_BACK\) return LINEUP_GUIDE_STEP_EDIT;/,
+        '11-3 完成同拍接 11-4（队伍编辑按钮）');
+    assert.match(composition, /if \(completedStepId === LINEUP_GUIDE_STEP_UNLOCK\) this\.afterUnlockCloseStepId = LINEUP_GUIDE_STEP_BACK;/,
+        '11-2 完成后先收层，等新英雄解锁页关闭才亮 11-3');
+    assert.match(composition, /if \(completedStepId === LINEUP_GUIDE_STEP_EDIT\) this\.afterBoardOpenStepId = LINEUP_GUIDE_STEP_BOARD;/,
+        '11-4 完成后先收层，等布阵弹窗打开才切 11-5 弱引导');
+    assert.match(composition, /if \(this\.popupManager\.get\(CardUnlockedPage\)\) \{\s*\n\s*view\.hide\(\);/,
+        '新英雄解锁页整屏开着时引导层必须整层收起，不能把 holeLock 遮罩压在解锁页上');
+    assert.match(composition, /if \(source instanceof CardUnlockedPage\) \{[\s\S]{0,180}?if \(!opened && this\.enterStepAfterUnlockClose\(\)\) return;/,
+        '解锁页关闭那一拍接 11-3（enterEvent 已同步重画，不重复画）');
+    assert.match(composition, /if \(source instanceof LineupBoardPage\) \{[\s\S]{0,180}?if \(opened && this\.enterStepAfterBoardOpen\(\)\) return;/,
+        '布阵弹窗真正打开那一拍才接 11-5');
+    assert.match(composition, /const detailFocus = state\.focusNode\.startsWith\('CardDetail\/'\);/,
+        '详情页内焦点（解锁 / 返回）都按「同一张卡」的详情弹窗匹配');
+    assert.match(composition, /const requiredCard = \/\^\(\?:cardLevelUp\|cardDetailBackTapped\):\(\\d\+\)\$\/\.exec\(state\.completeCond\)\?\.\[1\];/,
+        '卡 id 从完成判据后缀取（cardLevelUp / cardDetailBackTapped）');
+    assert.match(composition, /if \(\(key\.startsWith\('CardList\/'\) \|\| key\.startsWith\('CardDetail\/'\)\) && !this\.popupManager\.get\(CardUpgradePage\)\) \{/,
+        '详情页不在前台时 CardList / CardDetail 焦点都要退回可点的目标');
+
+    // 跨页：人在领地图时焦点退回底栏「英雄」页签（Main/CardEntry），切页后再命中锚点。
+    assert.match(composition,
         /if \(key === LINEUP_GUIDE_FOCUS && \(!this\.root\?\.isValid \|\| !this\.root\.getComponent\(CardLineupPage\)\)\) \{\s*\n\s*return 'Main\/CardEntry';/,
         '阵容页不在前台时焦点要退回底栏英雄入口');
 });
@@ -344,10 +392,52 @@ test('切页 setPageHost 先收起当前步台词再重画：引导层跨页复�
     const start = composition.indexOf('setPageHost(');
     assert.ok(start > 0, 'GuideComposition.setPageHost 不见了');
     const body = composition.slice(start, composition.indexOf('loadAndStartGuide', start));
-    assert.match(body, /const keepLineupDialog = this\.latestState\?\.focusNode === LINEUP_GUIDE_FOCUS[\s\S]{0,160}?getComponent\(CardLineupPage\)/,
-        '更换阵容引导（11-1 / D21）落回阵容页时要保留未收起的台词条，跟双孔高亮同步展示');
+    assert.match(body, /const keepLineupDialog = \(focusNode === LINEUP_GUIDE_FOCUS[\s\S]{0,220}?getComponent\(CardLineupPage\)/,
+        '更换阵容引导（11-1~11-5）落回卡牌页（卡牌列表 / 详情 / 队伍编辑焦点）时要保留未收起的台词条');
     assert.match(body, /if \(!keepLineupDialog\) this\.view\?\.hide\(\);/,
         '切页必须先 hide 收起当前步台词（除换阵引导落回阵容页）；`hide()` 会把断点按「已收起」记进 playedProgress 与存档');
     assert.ok(body.indexOf('this.view?.hide();') < body.indexOf('this.renderState(this.latestState)'),
         '先 hide 记断点，再按新宿主重画同一步（只恢复光圈 / 手指）');
+});
+
+test('10005 首领战前 / 战后引导（12-1 / 13-1、D26 / D27）：配置常量、战前门控与战后点名请求都落在业务动作上', () => {
+    // 配置常量单一真源（关卡 id / 步骤 id / 台词组 id 不散落硬编码）。
+    const config = read('assets/script/app/guide/model/GuideBoss10005Config.ts');
+    assert.match(config, /export const BOSS_10005_LEVEL_ID = 10005;/);
+    assert.match(config, /export const BOSS_10005_PRE_STEP = '12-1';/);
+    assert.match(config, /export const BOSS_10005_PRE_DIALOG = 'D26';/);
+    assert.match(config, /export const BOSS_10005_POST_STEP = '13-1';/);
+    assert.match(config, /export const BOSS_10005_POST_DIALOG = 'D27';/);
+
+    // 战后：`applyStoredBattleResult` 的胜利分支在 `clearBattle` 之前点名请求 D27。
+    const model = read('assets/script/app/territory/application/TerritoryModel.ts');
+    assert.match(model,
+        /if \(battle\.levelId === BOSS_10005_LEVEL_ID && !isGuideEventStepPlayed\(BOSS_10005_POST_DIALOG\)\) \{\s*\n\s*requestGuideEventStep\(BOSS_10005_POST_DIALOG\);/,
+        '10005 胜利兑现时点名请求 D27（播过就不再请求）');
+    assert.doesNotMatch(model, /requestGuideEventStep\('D2[67]'\)/, '脚本常量不许写死台词组 id');
+    assert.match(model, /pendingAutoStartBattleLevel\(site: TerritorySite\): number \{/,
+        '解锁直开 10005 前的判据由 Model 提供（与 selectSite 读同一个 autoStartStageOf）');
+    assert.match(model, /private autoStartStageOf\(site: TerritorySite\): TerritoryCampaignStage \| null \{/);
+    assert.match(model, /const lockedStage = this\.autoStartStageOf\(site\);/);
+
+    // 战前：Controller 在真正开战（selectSite / PrepareBattle / requestBattle）之前拦下并先播 D26，
+    // 对话点完（`detachedEnded && completedStepId === '12-1'`）再把原意图原样重放。
+    const controller = read('assets/script/app/territory/application/TerritoryController.ts');
+    assert.match(controller,
+        /case TerritoryIntent\.SiteTap:[\s\S]*?if \(site && this\.holdForBossPreBattle\(this\.autoStartBattleLevelOf\(site\), intent\)\) break;\s*\n\s*if \(site && this\.model\.selectSite\(site\)\) \{/,
+        '点格子解锁直开 10005 前必须先进门控（拦在 selectSite 之前，开战时云层会藏掉引导层）');
+    assert.match(controller,
+        /case TerritoryIntent\.Battle: \{[\s\S]*?if \(canStart && this\.holdForBossPreBattle\(this\.detailBattleLevelIdOf\(\), intent\)\) break;\s*\n\s*if \(canStart\) this\.command\(\{ kind: TerritoryViewCommand\.PrepareBattle \}\);/,
+        '「开始战斗」按钮同样先播 D26（重打 10005 走关卡详情面板这条路）');
+    assert.match(controller,
+        /private holdForBossPreBattle\(levelId: number, intent: TerritoryIntentEvent\): boolean \{\s*\n\s*if \(levelId !== BOSS_10005_LEVEL_ID \|\| isGuideEventStepPlayed\(BOSS_10005_PRE_DIALOG\)\) return false;/,
+        '门控只拦 10005 且只拦一次（播过就不拦）');
+    assert.match(controller, /this\.pendingBossPreBattleIntent = intent;/);
+    assert.match(controller,
+        /private onGuideOutput\(output: GuideOutputEvent\): void \{\s*\n\s*if \(output\.kind !== GuideOutput\.Render\) return;\s*\n\s*if \(!output\.detachedEnded \|\| output\.completedStepId !== BOSS_10005_PRE_STEP\) return;/,
+        '对话点完（旁支结束）才重放被拦下的开战意图');
+    assert.match(controller, /this\.listen\(GuideEvent\.Output, this\.onGuideOutput\);/,
+        'Controller 必须订阅引导输出才能接续');
+    assert.match(controller, /requestGuideEventStep\(BOSS_10005_PRE_DIALOG\);/);
+    assert.doesNotMatch(controller, /requestGuideEventStep\('D26'\)/, '脚本常量不许写死台词组 id');
 });

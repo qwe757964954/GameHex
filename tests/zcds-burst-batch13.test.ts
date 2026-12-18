@@ -1,3 +1,7 @@
+import { assertRegisteredSkill } from './helpers/skill-registration';
+import { ZCCombatEventType } from '../assets/script/app/generated/refGen/ZCConfigEnums';
+import { recordRuntime } from './helpers/runtime-status';
+import { configSource } from './helpers/config-source';
 import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -64,7 +68,7 @@ function readRows(name: string): Array<Record<string, unknown>> {
 
 function readClient(name: string): Array<Record<string, unknown>> {
     const source = JSON.parse(readFileSync(
-        `D:/Alan/Project/POW/doc/塔防数据配置/json/client/${name}.json`, 'utf8')) as
+        `${configSource('client')}/${name}.json`, 'utf8')) as
         | Array<Record<string, unknown>>
         | { data: Array<Record<string, unknown>> };
     return Array.isArray(source) ? source : source.data;
@@ -245,13 +249,8 @@ test('K 表（armySkillLevelUp）：名字/描述/修改器号三档都指向新
 // ────────────────────────────────────────────── 二、登记（漏一处就静默不跑）
 
 test('burst_aura / burst_knockback 必须双登记 + 表现路径进加载清单', () => {
-    const schemaSource = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCStatSchema.ts'), 'utf8');
-    const runtimeSource = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCSkillRuntime.ts'), 'utf8');
     for (const key of ['burst_aura', 'burst_knockback']) {
-        assert.match(schemaSource, new RegExp(`SKILL_BEHAVIORS = new Set\\(\\[[\\s\\S]*?'${key}'[\\s\\S]*?\\]\\)`),
-            `ZCStatSchema.SKILL_BEHAVIORS 缺 ${key}`);
-        assert.match(runtimeSource, new RegExp(`key:\\s*'${key}'`),
-            `ZCSkillRuntime 没注册 ${key} ⇒ 参数永远进不了运行时`);
+        assertRegisteredSkill(key);
     }
     assert.equal(zcIsBurstBehavior('burst_aura'), true);
     assert.equal(zcIsBurstBehavior('burst_knockback'), true);
@@ -380,7 +379,7 @@ test('菌毯爆发：全向命中半径 150 内的敌人，并给自己套 12% �
     assert.equal(ZCSkillResolutionSystem.castBurstSkill(state, caster, context, skillRuntimeForTest(caster, context)), true);
     assert.equal(state.combatEvents.length, 1);
     const event = state.combatEvents[0];
-    assert.equal(event.type, 'area');
+    assert.equal(event.type, ZCCombatEventType.Area);
     assert.equal(event.effectPrefabPath, ZC_EFFECT_PATHS.burstImpact);
     assert.equal(event.fromX, 0, '圆心恒等于自己');
     assert.equal(event.toX, 0);
@@ -467,7 +466,7 @@ function triggerHarness(params: Record<string, number>) {
             statModsOf: () => ({}),
             exportSnapshot: () => ({ nextUid: 1, units: [] }),
             hasDef: () => false,
-            register: (definition: Record<string, unknown>) => { registered.push(definition); },
+            ...recordRuntime(definition => { registered.push(definition); }),
         },
         runtimeOf: () => runtime,
         fireBurst: () => undefined,

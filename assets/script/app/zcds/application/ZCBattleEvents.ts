@@ -18,24 +18,6 @@ export const ZC_BATTLE_EVENTS = {
     DAMAGE_POPUP_STATE: 'zcds:battle:damage-popup-state',
 } as const;
 
-export const ZC_BATTLE_DEBUG_EVENTS = {
-
-    ADD_GOLD: 'zcgame-debug-add-gold',
-    ADD_GOLD_RESULT: 'zcgame-debug-add-gold-result',
-
-    DRAW_CARD: 'zcgame-debug-draw-card',
-    DRAW_CARD_RESULT: 'zcgame-debug-draw-card-result',
-} as const;
-
-export interface IZCDebugDrawCardIntent {
-    readonly cardId: string;
-    readonly count: number;
-}
-
-export interface IZCDebugDrawCardResult {
-    readonly message: string;
-}
-
 export enum ZCBattlePopupPhase {
     Runtime = 'runtime',
     Settlement = 'settlement',

@@ -222,9 +222,9 @@ export class CardDetailHexSlot extends Button {
     private shockRing: Node | null = null;
     private shockGraphics: Graphics | null = null;
     /** 白环每帧复用的颜色（`Graphics` 的 setter 会拷贝，复用安全）。 */
-    private readonly shockColor = new Color(255, 255, 255, 255);
+    private readonly shockColor = CARD_THEME_COLORS.normal.clone();
     /** 每帧复用的颜色，别在 `update` 里 new（每秒 60 个垃圾对象）。 */
-    private readonly tint = new Color(255, 255, 255, 255);
+    private readonly tint = CARD_THEME_COLORS.normal.clone();
 
     /**
      * 播「解锁」演出（锁摇晃蓄力 → 碎开掉落 → 图标点亮）。`skillId` 用来识别换格：
@@ -393,8 +393,8 @@ export class CardDetailHexSlot extends Button {
             node.addComponent(UITransform).setContentSize(SHARD_OUTER_RADIUS * 2, SHARD_OUTER_RADIUS * 2);
             const graphics = node.addComponent(Graphics);
             const outline = lockShardOutline(index);
-            graphics.fillColor = new Color(176, 226, 255, 210);
-            graphics.strokeColor = new Color(255, 255, 255, 235);
+            graphics.fillColor = CARD_THEME_COLORS.lockShardFill;
+            graphics.strokeColor = CARD_THEME_COLORS.lockShardStroke;
             graphics.lineWidth = 2;
             graphics.moveTo(outline[0][0], outline[0][1]);
             for (let point = 1; point < outline.length; point += 1) {

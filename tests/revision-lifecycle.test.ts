@@ -32,6 +32,7 @@ function loadPageClass(): new () => any {
                 };
             }
             if (name.endsWith('/PopupBase')) return { PopupBase };
+            if (name.endsWith('/PanelHeader')) return { PanelHeader: class {} };
             if (name.endsWith('/VScrollView')) return { VirtualScrollView: class {} };
             if (name.endsWith('/FriendRepository')) return { friendRepository: {} };
             if (name.endsWith('/FriendApplyRow')) return { FriendApplyRow: class {} };

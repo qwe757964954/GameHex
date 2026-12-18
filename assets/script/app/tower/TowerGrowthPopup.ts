@@ -2,7 +2,7 @@ import { _decorator, Button, Component, Label, Layout, Node, Sprite, SpriteFrame
 import { EventMgr } from '../../framework/event/EventMgr';
 import { TowerEvent, TowerIntent, type TowerIntentEvent } from './TowerEvents';
 import { TowerGrowthTab, towerQualityFrameIndex, type TowerGrowthAttribute, type TowerGrowthView } from './TowerModel';
-import { TOWER_GROWTH_COLORS } from './TowerTheme';
+import { TOWER_GROWTH_COLORS, towerGrowthQualityColor } from './TowerTheme';
 
 const { ccclass, property } = _decorator;
 /** 未激活/满品时升品页只展示当前塔卡，整体右移半个卡位与单卡页对齐。 */
@@ -125,11 +125,13 @@ export class TowerGrowthPopup extends Component {
         this.gradeLevelBg.node.active = view.owned;
         this.gradeLevelLabel.string = levelText;
         this.gradeName.string = view.name;
+        this.gradeName.color = towerGrowthQualityColor(view.quality);
         this.nextFrame.spriteFrame = this.qualityFrame(view.nextQuality);
         this.nextIcon.spriteFrame = towerFrame;
         this.nextLevelBg.node.active = view.owned;
         this.nextLevelLabel.string = levelText;
         this.nextName.string = view.name;
+        this.nextName.color = towerGrowthQualityColor(view.nextQuality);
         this.gradeInheritValue.string = `+${view.inherit}%`;
         this.gradeInheritNextValue.string = `+${view.nextInherit}%`;
         this.gradeInheritArrow.active = view.inheritCompare;
@@ -156,6 +158,7 @@ export class TowerGrowthPopup extends Component {
         this.levelIcon.spriteFrame = towerFrame;
         this.levelLevelLabel.string = `${view.level}级`;
         this.levelName.string = view.name;
+        this.levelName.color = towerGrowthQualityColor(view.quality);
         this.levelInheritValue.string = `+${view.inherit}%`;
         this.renderBonus({
             nowLabel: this.levelBonusNowLabel, nowValue: this.levelBonusNowValue, arrow: this.levelBonusArrow,

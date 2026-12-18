@@ -1,0 +1,44 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "target": "ES2022",
+    "module": "ES2020",
+    "moduleResolution": "node",
+    "lib": ["ES2022", "DOM"],
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "types": [
+      "../../temp/declarations/cc.custom-macro",
+      "../../temp/declarations/cc",
+      "../../temp/declarations/jsb",
+      "../../temp/declarations/cc.env",
+      "long"
+    ]
+  },
+  "include": [
+    "../../assets/script/framework/dts/Class.d.ts",
+    "../../assets/script/framework/dts/Func.d.ts",
+    "../../assets/script/framework/ref/ref_file.d.ts",
+    "../../assets/script/app/generated/netProto/Cmd.d.ts",
+    "../../assets/script/app/generated/refGen/ref_type_all.d.ts",
+    "../../assets/script/framework/audio/**/*.ts",
+    "../../assets/script/framework/base/**/*.ts",
+    "../../assets/script/framework/cache/**/*.ts",
+    "../../assets/script/framework/collection/**/*.ts",
+    "../../assets/script/framework/container/**/*.ts",
+    "../../assets/script/framework/controller/**/*.ts",
+    "../../assets/script/framework/dataBinder/**/*.ts",
+    "../../assets/script/framework/event/**/*.ts",
+    "../../assets/script/framework/expr/**/*.ts",
+    "../../assets/script/framework/fsm/**/*.ts",
+    "../../assets/script/framework/localstorage/**/*.ts",
+    "../../assets/script/framework/log/**/*.ts",
+    "../../assets/script/framework/pool/**/*.ts",
+    "../../assets/script/framework/procedure/**/*.ts",
+    "../../assets/script/framework/ref/**/*.ts",
+    "../../assets/script/framework/task/**/*.ts",
+    "../../assets/script/framework/ui/**/*.ts"
+  ]
+}

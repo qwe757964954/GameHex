@@ -1,3 +1,4 @@
+import { devLog } from '../../framework/log/DevLog';
 import { ProtoMgr } from '../../framework/net/ProtoMgr';
 import { GameNet } from '../net/GameNet';
 import { toCount } from '../net/RequestGuard';
@@ -92,7 +93,7 @@ class BattleResultServiceClass {
         // 1005 只认通用广播的胜负。协议未定义玩家战的 dataBytes，不能按据点奖励解码。
         const result = battleResultOf(battleType, messageName ? this.decodeResultData(messageName, row.dataBytes) : null);
         if (battleType === ZC_BATTLE_TYPE_RANK_MATCH && !result.rankMatch) return;
-        console.log(`[BattleResult] ${battleType} 结算广播到达：奖励 ${result.goods.length} 条`);
+        devLog(`[BattleResult] ${battleType} 结算广播到达：奖励 ${result.goods.length} 条`);
         this.finish({ ...result, code });
     }
 

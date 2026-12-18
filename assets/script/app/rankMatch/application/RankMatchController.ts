@@ -6,7 +6,8 @@ import { HEAD_TABLE, ICON_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../.
 import { createHeadArtResolver, EMPTY_HEAD_ART } from '../../HeadArtModel';
 import type { HeadArtResolver, HeadRow, IconRow } from '../../HeadArtModel';
 import { CmdRankMatchReportType } from '../../generated/netProto/CmdInterface';
-import { ScopedRequestStatus } from '../../net/RequestGuard';
+import { ScopedRequestStatus } from '../../net/ScopedNetSender';
+import { NetFailureReason } from '../../net/RequestGuard';
 import {
     RankMatchModel,
     rankMatchApplyFormalUnlock,
@@ -100,6 +101,7 @@ export class RankMatchController {
     private reloadInfoAfterLoading = false;
     private pendingInvalidateReload = false;
     private pendingLeaderboardReload = false;
+    private pendingNotice = '';
     private disposed = false;
     private info: CmdRankMatchData | null = null;
     private leaderboardRows: readonly CmdRankMatchRankItem[] = [];
@@ -110,6 +112,9 @@ export class RankMatchController {
     private overlay: IRankMatchOverlayState | null = null;
     private hasNext = false;
     private status = '';
+    private notice = '';
+    private infoFailed = false;
+    private configsReady = false;
     private grades: readonly RankMatchGradeRow[] = [];
     private seasonRewards: readonly IRankMatchRewardTierRow[] = [];
     private dailyRewards: readonly IRankMatchRewardTierRow[] = [];
@@ -134,11 +139,17 @@ export class RankMatchController {
     async start(): Promise<void> {
         this.busy = true;
         this.bindEvents();
-        this.render(RANK_MATCH_TEXT.accessing);
-        await this.loadConfigs();
+        this.render(RANK_MATCH_TEXT.accessing, '');
+        const ready = await this.loadConfigs();
         if (this.disposed) {
             return;
         }
+        if (!ready) {
+            this.busy = false;
+            this.render(RANK_MATCH_TEXT.configFailed, '');
+            return;
+        }
+        this.configsReady = true;
         void this.loadInfo();
         void this.loadSection();
     }
@@ -163,44 +174,58 @@ export class RankMatchController {
         this.pushPort.addEvent('CmdRankMatchFormalUnlockBroMsg', this, this.onFormalUnlockPush);
     }
 
-    private async loadConfigs(): Promise<void> {
-        const readOptional = async <T>(table: string): Promise<readonly T[]> => {
+    private async loadConfigs(): Promise<boolean> {
+        const read = async <T>(table: string, required: boolean): Promise<readonly T[] | null> => {
             try {
                 const rows = await this.configs.getTable<T>(table);
-                return Array.isArray(rows) ? rows : [];
-            } catch {
-                return [];
+                if (!Array.isArray(rows)) {
+                    throw new Error('配置表返回值不是数组');
+                }
+                return rows;
+            } catch (error) {
+                if (required) {
+                    console.error(`[RankMatchController] 排位配置读取失败: ${table}`, error);
+                } else {
+                    console.warn(`[RankMatchController] 排位展示配置读取失败: ${table}`, error);
+                }
+                return null;
             }
         };
         const [grades, seasonRewards, dailyRewards, globals, items, roleProps, heads, icons] = await Promise.all([
-            readOptional<RankMatchGradeRow>(RANK_GRADE_TABLE),
-            readOptional<IRankMatchRewardTierRow>(RANK_SEASON_REWARD_TABLE),
-            readOptional<IRankMatchRewardTierRow>(RANK_DAILY_REWARD_TABLE),
-            readOptional<IRankMatchGlobalRow>(RANK_GLOBAL_TABLE),
-            readOptional<INameTableRow>(ITEM_TABLE),
-            readOptional<INameTableRow>(ROLE_PROPERTY_TABLE),
-            readOptional<HeadRow>(HEAD_TABLE),
-            readOptional<IconRow>(ICON_TABLE),
+            read<RankMatchGradeRow>(RANK_GRADE_TABLE, true),
+            read<IRankMatchRewardTierRow>(RANK_SEASON_REWARD_TABLE, true),
+            read<IRankMatchRewardTierRow>(RANK_DAILY_REWARD_TABLE, true),
+            read<IRankMatchGlobalRow>(RANK_GLOBAL_TABLE, true),
+            read<INameTableRow>(ITEM_TABLE, false),
+            read<INameTableRow>(ROLE_PROPERTY_TABLE, false),
+            read<HeadRow>(HEAD_TABLE, false),
+            read<IconRow>(ICON_TABLE, false),
         ]);
         if (this.disposed) {
-            return;
+            return false;
+        }
+        if (grades === null || seasonRewards === null || dailyRewards === null || globals === null
+            || grades.length === 0 || globals.length === 0) {
+            console.error('[RankMatchController] 排位核心配置不可用');
+            return false;
         }
         this.grades = grades;
         this.seasonRewards = seasonRewards;
         this.dailyRewards = dailyRewards;
         this.globalConfig = globals[0] ?? null;
-        this.headArt = createHeadArtResolver(heads, icons);
+        this.headArt = createHeadArtResolver(heads ?? [], icons ?? []);
         this.itemNames = new Map<number, string>([[RANK_COIN_RES_ID, '排位币']]);
-        for (const row of roleProps) {
+        for (const row of roleProps ?? []) {
             if (row?.resId && row.name) {
                 this.itemNames.set(row.resId, row.name);
             }
         }
-        for (const row of items) {
+        for (const row of items ?? []) {
             if (row?.resId && row.name) {
                 this.itemNames.set(row.resId, row.name);
             }
         }
+        return true;
     }
 
     private onIntent(intent: RankMatchIntent, source: object): void {
@@ -240,11 +265,7 @@ export class RankMatchController {
             return;
         }
         if (intent === RankMatchAction.Reload) {
-            if (!this.info && !this.loadingInfo) {
-                void this.loadInfo();
-            }
-            this.leaderboardAll = null;
-            void this.loadSection();
+            void this.reload();
             return;
         }
         if (intent === RankMatchAction.PreviousPage) {
@@ -276,29 +297,29 @@ export class RankMatchController {
         if (this.busy || this.section !== RankMatchSection.Opponents) return;
         const battle = this.battle;
         if (!battle) {
-            this.render(RANK_MATCH_TEXT.challengePreview);
+            this.showNotice(RANK_MATCH_TEXT.challengePreview);
             return;
         }
         const batch = this.model.batch;
         const target = batch?.targets.find(item => item.slot === slot) ?? null;
         const guard = rankMatchEvaluateChallenge(target, batch?.challengeLeft ?? 0, false);
         if (guard.allowed === false) {
-            this.render(guard.reason);
+            this.showNotice(guard.reason);
             return;
         }
         if (!battle.isConnected) {
-            this.render(RANK_MATCH_TEXT.challengeOffline);
+            this.showNotice(RANK_MATCH_TEXT.challengeOffline);
             return;
         }
         this.busy = true;
-        this.render(RANK_MATCH_TEXT.challenging);
+        this.render(RANK_MATCH_TEXT.challenging, '');
         const request = battle.start(guard.params, this);
         this.challengeRequest = request;
         const result = await request;
         if (this.disposed || this.challengeRequest !== request) return;
         this.challengeRequest = null;
         if (!result) {
-            const notice = request.failure === 'server_error' ? RANK_MATCH_TEXT.challengeRejected
+            const notice = request.failure === NetFailureReason.ServerError ? RANK_MATCH_TEXT.challengeRejected
                 : battle.isConnected ? RANK_MATCH_TEXT.challengeFailed : RANK_MATCH_TEXT.challengeOffline;
             this.reloadAfterChallenge(notice);
             return;
@@ -311,6 +332,8 @@ export class RankMatchController {
 
     private reloadAfterChallenge(notice: string): void {
         this.pendingInvalidateReload = false;
+        this.pendingLeaderboardReload = false;
+        this.pendingNotice = '';
         if (!this.loadingInfo) void this.loadInfo();
         void this.loadSection(notice);
     }
@@ -337,7 +360,7 @@ export class RankMatchController {
         else void this.loadInfo();
         this.pendingInvalidateReload = true;
         if (this.busy) {
-            this.render();
+            this.render(this.status, '');
             return;
         }
         this.flushInvalidateReload();
@@ -368,12 +391,13 @@ export class RankMatchController {
         if (this.section === RankMatchSection.Leaderboard) {
             if (this.busy) {
                 this.pendingLeaderboardReload = true;
+                this.pendingNotice = notice;
                 return;
             }
             void this.loadSection(notice);
             return;
         }
-        this.render(notice);
+        this.showNotice(notice);
     }
 
     private clearTransientData(): void {
@@ -389,6 +413,7 @@ export class RankMatchController {
         }
         this.pendingInvalidateReload = false;
         this.pendingLeaderboardReload = false;
+        this.pendingNotice = '';
         this.clearTransientData();
         void this.loadSection(notice);
     }
@@ -407,16 +432,20 @@ export class RankMatchController {
             return;
         }
         if (result.status !== ScopedRequestStatus.Ok) {
+            this.info = null;
+            this.infoFailed = true;
+            this.render();
             return;
         }
         this.info = result.response.info;
+        this.infoFailed = false;
         this.render();
     }
 
     private async loadSection(notice = ''): Promise<void> {
         this.busy = true;
         this.hasNext = false;
-        this.render(RANK_MATCH_TEXT.accessing);
+        this.render(RANK_MATCH_TEXT.accessing, '');
         const status = await this.readSection();
         if (this.disposed) {
             return;
@@ -428,22 +457,25 @@ export class RankMatchController {
         }
         if (this.pendingLeaderboardReload) {
             this.pendingLeaderboardReload = false;
+            const pendingNotice = this.pendingNotice || notice;
+            this.pendingNotice = '';
             this.leaderboardAll = null;
             this.leaderboardRows = [];
             this.myRank = null;
-            void this.loadSection(notice);
+            void this.loadSection(pendingNotice);
             return;
         }
-        this.render(notice || status);
+        this.render(status, notice);
     }
 
     private async refreshOpponents(): Promise<void> {
         const guard = rankMatchEvaluateRefresh(this.model.batch, this.busy);
         if (!guard.allowed) {
+            this.showNotice(guard.reason);
             return;
         }
         this.busy = true;
-        this.render(RANK_MATCH_TEXT.accessing);
+        this.render(RANK_MATCH_TEXT.accessing, '');
         const revision = this.model.beginRead();
         const result = await this.repository.refreshOpponents();
         if (this.disposed) {
@@ -454,11 +486,50 @@ export class RankMatchController {
             this.flushInvalidateReload();
             return;
         }
-        if (result.status !== ScopedRequestStatus.Ok || !this.model.acceptBatch(revision, result.response)) {
-            this.render(RANK_MATCH_TEXT.unavailable);
+        if (result.status === ScopedRequestStatus.Ok && this.model.acceptBatch(revision, result.response)) {
+            this.render('', '');
             return;
         }
-        this.render('');
+        if (result.status === ScopedRequestStatus.Rejected) {
+            this.render('', RANK_MATCH_TEXT.refreshRejected);
+            return;
+        }
+        if (result.status === ScopedRequestStatus.Offline) {
+            this.render('', RANK_MATCH_TEXT.refreshOffline);
+            return;
+        }
+        this.model.clearBatch();
+        this.reloadAfterRefreshUnconfirmed();
+    }
+
+    private reloadAfterRefreshUnconfirmed(): void {
+        this.pendingInvalidateReload = false;
+        this.pendingLeaderboardReload = false;
+        this.pendingNotice = '';
+        if (!this.loadingInfo) void this.loadInfo();
+        void this.loadSection(RANK_MATCH_TEXT.refreshUnconfirmed);
+    }
+
+    private async reload(): Promise<void> {
+        if (!this.configsReady) {
+            this.busy = true;
+            this.render(RANK_MATCH_TEXT.accessing, '');
+            const ready = await this.loadConfigs();
+            if (this.disposed) {
+                return;
+            }
+            if (!ready) {
+                this.busy = false;
+                this.render(RANK_MATCH_TEXT.configFailed, '');
+                return;
+            }
+            this.configsReady = true;
+        }
+        if (!this.info && !this.loadingInfo) {
+            void this.loadInfo();
+        }
+        this.leaderboardAll = null;
+        void this.loadSection();
     }
 
     private async readSection(): Promise<string> {
@@ -634,8 +705,16 @@ export class RankMatchController {
         return lines.join('\n');
     }
 
-    private render(status = this.status): void {
+    private showNotice(notice: string): void {
+        this.render(this.status, notice);
+    }
+
+    private render(status: string = this.status, notice: string = this.notice): void {
         this.status = status;
+        this.notice = notice;
+        const displayStatus = this.status
+            || (this.loadingInfo ? RANK_MATCH_TEXT.accessing : '')
+            || (this.infoFailed ? RANK_MATCH_TEXT.unavailable : '');
         const info = this.info;
         const batch = this.model.batch;
         const gradeId = info?.gradeId ?? 1001;
@@ -704,7 +783,7 @@ export class RankMatchController {
         const activeTab = this.mainTabOfSection();
 
         let emptyText = '';
-        if (!status) {
+        if (!displayStatus) {
             if (activeTab === RankMatchMainTab.Opponents && opponentRows.length === 0) {
                 emptyText = RANK_MATCH_TEXT.empty;
             } else if (activeTab === RankMatchMainTab.Leaderboard && leaderboardRows.length === 0) {
@@ -757,9 +836,10 @@ export class RankMatchController {
                 showAchievedStamp: tasksSummary.allAchieved,
             },
             overlay: this.overlay,
-            status,
+            status: displayStatus,
+            notice: this.notice,
             emptyText,
-            canReload: !this.busy,
+            canReload: !this.busy && !this.loadingInfo,
         };
 
         EventMgr.instance.emit(RANK_MATCH_EVENT.render, state, this.source);

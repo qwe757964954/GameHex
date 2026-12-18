@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { sendGameRequest } from '../assets/script/app/net/RequestGuard';
+import { NetFailureReason, sendGameRequest, sendGameRequestResult } from '../assets/script/app/net/RequestGuard';
 
 test('sendGameRequest: 离线不发送，发送结果映射三态', async () => {
     let sends = 0;
@@ -59,6 +59,29 @@ test('sendGameRequest: 保留消息对象，超时取消真实发送 Promise，�
  * 一旦这里 import 了 GameNet（哪怕只是为了给 net 参数加默认值），
  * GameNet → RequestGuard → GameNet 成环，且 `cc` 被带进 Node 进程，整套用例连 import 都过不去。
  */
+test('sendGameRequestResult 透传共享失败原因枚举', async () => {
+    const failures: Array<NetFailureReason | null> = [];
+    let published: unknown = undefined;
+    const message = { fErrorCallback: null as ((reason: NetFailureReason | null) => void) | null };
+    const result = sendGameRequestResult({
+        isConnected: true,
+        async send(req: typeof message) {
+            req.fErrorCallback?.(NetFailureReason.ServerError);
+            return false;
+        },
+    }, receive => {
+        (message as typeof message & { fCallback?: (rsp: unknown) => void }).fCallback = receive;
+        return message;
+    }, {
+        event: 'TestEvent',
+        decode: () => 'decoded',
+        onFailure: reason => { failures.push(reason); },
+    }, (_event, value) => { published = value; });
+    assert.equal(await result, null);
+    assert.deepEqual(failures, [NetFailureReason.ServerError]);
+    assert.equal(published, null);
+});
+
 test('RequestGuard 必须保持零引擎依赖：不引 GameNet / 不引 cc / net 不设默认值', () => {
     const src = readFileSync('assets/script/app/net/RequestGuard.ts', 'utf8');
     assert.doesNotMatch(src, /from '\.\/GameNet'/, 'RequestGuard 不能 import GameNet：会与 GameNet 成环');

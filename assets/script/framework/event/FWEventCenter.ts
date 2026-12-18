@@ -34,7 +34,6 @@ export class FWEventCenter extends ScriptObject {
     destroy() {
         if (this._eventProxy) {
             this._eventProxy.destroy()
-            this._eventProxy = null
         }
         super.destroy()
     }

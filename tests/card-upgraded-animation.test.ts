@@ -682,7 +682,7 @@ test('光柱按分层建节点：三层挂在同一个父节点上，位移只�
     // 行程按最宽那层算：窄层要跟着宽层一起进出框
     assert.match(pageSource, /const streakWidth = specs\.reduce\(\(widest, spec\) => Math\.max\(widest, spec\.width\), 0\);/);
     // 层的相对亮度写在 sprite 颜色上，包络再乘到每层自己的 UIOpacity 上
-    assert.match(pageSource, /sprite\.color = new Color\(spec\.rgb\[0\], spec\.rgb\[1\], spec\.rgb\[2\], Math\.round\(255 \* spec\.alpha\)\);/);
+    assert.match(pageSource, /layerColor\.set\(spec\.rgb\[0\], spec\.rgb\[1\], spec\.rgb\[2\], Math\.round\(255 \* spec\.alpha\)\);\s*sprite\.color = layerColor;/);
     assert.match(pageSource, /private applyShineAlpha\(streak: IShineStreak, byte: number\): void \{/);
     assert.match(pageSource, /if \(layer\.opacity\.isValid\) layer\.opacity\.opacity = byte;/,
         '同一拍的亮度要写到每一层：三层的相对亮度靠 sprite 颜色区分，包络必须一致');

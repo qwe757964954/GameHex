@@ -75,7 +75,7 @@ export function buildBigMapCityRankBoard(
     return {
         cityId: city.cityId,
         entries,
-        playerRank: playerEntry.rank,
+        playerRank: playerEntry ? playerEntry.rank : entries.length,
 
         attackerCount: entries.filter((entry) => entry.warScore > 0).length,
         topWarScore: entries[0]?.warScore ?? 0,

@@ -9,12 +9,12 @@ export type BindListener<T = any> = (data: T) => void
  */
 export class DataBinder<T = any> extends ScriptObject {
     public static __cname: string = "DataBinder";
-    private data: T = null
+    private data: T | undefined = undefined
     private tmListener = new Set<BindListener<T>>()
-    private init: T
+    private init: T | undefined
     //移除对象的回调
-    private removeCb: (v: T) => void = null
-    constructor(init?: T, removeCb?: (v: T) => void) {
+    private removeCb: ((v: T | undefined) => void) | undefined = undefined
+    constructor(init?: T, removeCb?: (v: T | undefined) => void) {
         super()
         this.init = init
         this.removeCb = removeCb
@@ -22,14 +22,13 @@ export class DataBinder<T = any> extends ScriptObject {
 
     destroy() {
         this.tmListener.clear()
-        this.tmListener = null
         super.destroy()
     }
 
     /**
      * 获取数据
      */
-    get(): T {
+    get(): T | undefined {
         return this.data
     }
 
@@ -37,7 +36,7 @@ export class DataBinder<T = any> extends ScriptObject {
      * 修改数据
      * @param data 
      */
-    set(data: T) {
+    set(data: T | undefined) {
         //移除旧数据
         if (this.data != data && this.removeCb != null) {
             this.removeCb(this.data)
@@ -59,7 +58,7 @@ export class DataBinder<T = any> extends ScriptObject {
             this.error("重复添加")
         }
         this.tmListener.add(l)
-        l(this.data)
+        l(this.data as T)
         return l
     }
 
@@ -81,7 +80,7 @@ export class DataBinder<T = any> extends ScriptObject {
      */
     private notify() {
         for (let l of this.tmListener) {
-            l(this.data)
+            l(this.data as T)
         }
     }
 }

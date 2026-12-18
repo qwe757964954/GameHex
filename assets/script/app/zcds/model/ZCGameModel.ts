@@ -1,3 +1,4 @@
+import { devLog } from '../../../framework/log/DevLog';
 import { ZCCardRarity, ZCCombatEventType } from './ZCCombatCatalog';
 import {
     ZCActionFailureReason, ZCBuildingType, ZCCombatAudioCue, ZCCombatFloatTextKind, ZCCombatTargetKind,
@@ -3230,7 +3231,7 @@ export class ZCGameModel {
         if (this.mineIncomeLogged.has(key)) return;
         this.mineIncomeLogged.add(key);
         const levelText = level === 'none' ? '（未下发）' : `Lv${level}`;
-        console.log(`[金矿诊断] ${owner} ${card.id} ${levelText} → 每次产金 ${amount ?? (card.buildDigGoldNum ?? 0)}`
+        devLog(`[金矿诊断] ${owner} ${card.id} ${levelText} → 每次产金 ${amount ?? (card.buildDigGoldNum ?? 0)}`
             + `（卡表 ${card.buildDigGoldNum ?? 0}，${source}）`);
     }
 

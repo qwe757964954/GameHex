@@ -12,7 +12,7 @@ import {
     type IControllerResources,
 } from '../../../framework/controller/ControllerBase';
 import { readRoleRow } from '../../main/MainRoleRow';
-import { CacheMgr } from '../../net/CacheMgr';
+import { CacheMgr } from '../../cache/CacheMgr';
 import { GameNet } from '../../net/GameNet';
 import { toCount, toIdString } from '../../net/RequestGuard';
 import { TerritoryController, type ITerritoryControllerOptions } from './TerritoryController';
@@ -26,15 +26,8 @@ import type { ITerritorySaveOwner, TerritoryWallet } from '../model/TerritorySav
 
 type ITerritoryBattlePort = NonNullable<ITerritoryControllerOptions['battle']>;
 
-/**
- * Composition root, one instance per mounted chapter page.
- *
- * 页面 scope、Model、Controller、Repository 全在这里装配一次：Model 由本类构造后交给
- * Controller 消费，Controller 不再参与装配；页面 scope 也归本类，销毁时统一释放。
- */
 export class TerritoryEntry {
     readonly controller: TerritoryController;
-    /** 页面作用域下的展示资源；章节美术（Model）与地块 / 宝箱 / 云（View）共用这一个 scope。 */
     readonly resources: IControllerResources;
     readonly saveOwner: ITerritorySaveOwner | null;
     private readonly scope = new ResourceScope('territory-page');
@@ -56,19 +49,13 @@ export class TerritoryEntry {
         try {
             const repository = TerritoryChapterInfoRepository.instance;
             const chapters = repository.availableChapters;
-            // 战斗返回只覆盖本次进图。不可切的章节和普通登录沿用服务端选择。
             const selectedChapter = resolveSelectedChapter(battleReturnChapterId, chapters) || repository.selectedChapter;
-            // caller 在构造时注入（本页宿主）：仓储本身就是网关端口，不再套一层转发 lambda。
             const cells = new TerritoryCellRepository(this);
             this.scope.defer(() => cells.cancelBattleStart());
             const model = this.createModel(this.resources, cells, chapters, selectedChapter);
-            // 写请求被服务端拒绝时下发的是 `CmdTips`、**不派发 Rsp 事件** ⇒ 业务侧收不到任何
-            // 信号，只能等 5 秒硬超时（玩家看到的是「菊花一直转」）。仓储把 `fErrorCallback`
-            // 接出来，这里直接回灌 Model 当场收尾。
             cells.onWriteError = (requestName, reason) => model.applyWriteError(requestName, reason);
             controller = new TerritoryController(model, this.createControllerOptions(context, schedule, cells));
         } catch (error) {
-            // 装配失败时本类不会再被持有，页面 scope 必须当场释放，否则章节美术引用漏到场景卸载。
             this.chapterLoader.dispose();
             this.scope.dispose();
             throw error;
@@ -85,9 +72,7 @@ export class TerritoryEntry {
             selectedChapter,
             walletSeed: () => this.readWallet() ?? { ...TERRITORY_FALLBACK_WALLET },
             readServerWallet: () => this.readWallet(),
-            // 章节级挂机起点只读账号单例（登录后已拉过一次），Model 不再重复发 Info 请求。
             readServerIdleTimeSeconds: () => TerritoryChapterInfoRepository.instance.current?.idleTime ?? null,
-            // 领奖回包的 `idleTime` 是新起点：写回单例，弹窗 / 金币车下一次读就是新值。
             writeServerIdleTimeSeconds: (seconds) => TerritoryChapterInfoRepository.instance.applyIdleTime(seconds),
         });
     }
@@ -129,13 +114,6 @@ export class TerritoryEntry {
         };
     }
 
-    /**
-     * 校验 `EnterBattle` 意图是否对应最近一次 `prepare` 预加载的战斗。
-     *
-     * 视图在 `onNavigateToBattle` 中会浅拷贝 `payload` 以写入 `pve.territoryCamera`
-     * （保留进战前的领地相机位置），`enter` 收到的不再是同一外层引用；
-     * 仅做引用判等会把首领关 / 怪物宝箱直进战场的导航静默丢弃，触发过场 6 秒超时退回领地。
-     */
     private matchesPreparedBattle(payload: ITerritoryNavigateBattlePayload): boolean {
         const prepared = this.battlePayload;
         if (!prepared) return false;

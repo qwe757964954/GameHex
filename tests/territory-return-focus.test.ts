@@ -58,11 +58,10 @@ test('首屏 renderAll：有焦点格就居中它，否则固定回初始视角�
     assert.match(body, /focus\.chapterId === state\.chapterId/,
         '章节对不上就别用 —— 拿别的章的地图算坐标只会把相机甩到角落');
     // 2026-12-09 用户口径：「领地系统从别的界面切换回来时，镜头位置保持默认位置，不然画面会跳」。
-    // 页面每次切页都是整页重建，没有焦点格时必须回**初始视角**（章节建筑居中 =
-    // `previewGuideHomeCell`，与预告引导演完回位同一格），不许再按七档追「接下来该做的那一格」
-    // —— 那一格常常离初始视角很远，现场就是「切回来画面一跳」。
-    assert.match(body, /previewGuideHomeCell\(state\.stageByCell, state\.map\.sites, state\.map\.startCellId\)/,
-        '普通进页 / 换章固定回章节建筑居中（初始视角）');
+    // 2026-12-17 默认位置改成 `territoryDefaultCameraCell`：本章最新一个「已解锁未通过」的关卡，
+    // 没有就用最近一个已通过的关卡；仍然不许按七档追「接下来该做的那一格」。
+    assert.match(body, /territoryDefaultCameraCell\(\s*state\.map\.sites, state\.stageByCell, state\.progress, state\.map\.startCellId\)/,
+        '普通进页 / 换章 / 从其他界面切回固定落到默认相机格（最新已解锁未通过关卡，退最近已通过）');
     // 守卫只看**代码**：本方法里还有解释「为什么不再按七档」的注释，先剥掉注释再断言，
     // 否则注释里的那个函数名会把自己顶红（同 `main-quick-find-idle-fx` 的坑）。
     const code = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -76,14 +75,14 @@ test('首屏 renderAll：有焦点格就居中它，否则固定回初始视角�
         '倍率复位必须排在 scrollToCell 之前');
 });
 
-test('初始视角只认 `previewGuideHomeCell`：进页面与预告演完回位是同一格', () => {
+test('默认视角只认 `territoryDefaultCameraCell`：进页面与预告演完回位是同一格', () => {
     const source = page();
     const render = source.slice(source.indexOf('private renderAll('));
     const restoreAt = source.indexOf('restorePreviewGuideCamera(): void {');
     assert.ok(restoreAt > 0, '要有预告回位');
     const restore = source.slice(restoreAt, source.indexOf('\n    private ', restoreAt + 10));
-    assert.match(restore, /previewGuideHomeCell\(state\.stageByCell, state\.map\.sites, state\.map\.startCellId\)/);
-    assert.ok(render.indexOf('previewGuideHomeCell(') > 0, '进页面那一拍也走同一个函数');
+    assert.match(restore, /territoryDefaultCameraCell\(\s*state\.map\.sites, state\.stageByCell, state\.progress, state\.map\.startCellId\)/);
+    assert.ok(render.indexOf('territoryDefaultCameraCell(') > 0, '进页面那一拍也走同一个函数');
 });
 
 test('scrollToCell：视口没撑开时先滚一次、再补滚修正，重试有上限', () => {

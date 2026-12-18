@@ -8,16 +8,6 @@ import { STORE_GIFT_ROW, storeQualityFrame, type IStoreGoodsRow } from './StoreS
 
 const { ccclass, property } = _decorator;
 
-/**
- * 黑市宝物的一张卡（`StoreGoods/List/Card0..6`）。
- *
- * 价格条的「币种图标 + 数字」要当**一个整体**横向居中：水平位置靠 `Price/Icon` 与
- * `Price/Value` 的实测宽度算（`storeCostRowX`，纯函数），竖直位置由 prefab 摆好，这里不碰。
- *
- * ⚠️ 必须 `updateRenderData(true)`：`overflow = NONE` 时 Label 是**延迟**把实测宽度写回
- * `UITransform` 的，不逼一下读到的是上一句的宽度（数字看着像"跳到一半"）——
- * 与 `TerritoryResourceGainView.layoutContent` 同一个坑。
- */
 @ccclass('StoreGoodsCard')
 export class StoreGoodsCard extends Component {
     @property({ type: Label, tooltip: 'Name：物品名' })
@@ -53,13 +43,9 @@ export class StoreGoodsCard extends Component {
     @property({ type: Node, tooltip: 'Price：价格条按钮' })
     priceButton: Node = null!;
 
-    /** 段页注入，用于把点击意图带商城根页身份派发出去。 */
     private page: StoreSectionPage = null!;
-    /** 本卡在段内的序号。 */
     private index = 0;
-    /** resourceShop.id。 */
     private rowId = 0;
-    /** 日志用的行名。 */
     private label = '';
 
     onLoad(): void {
@@ -78,7 +64,6 @@ export class StoreGoodsCard extends Component {
 
         this.nameLabel.string = row.name;
         this.itemCount.string = `×${row.number}`;
-        // 老端 `text_remainTime` 的变量是 `限购{剩余}/{上限}次`；静态视图按「未买过」= 满额。
         this.remainLabel.string = `限购${row.limit - row.bought}/${row.limit}次`;
         this.priceValue.string = row.price;
         applyStoreIcon(this.itemIcon, row.iconPath, this);
@@ -89,7 +74,6 @@ export class StoreGoodsCard extends Component {
         this.centerPriceRow();
     }
 
-    /** 量不到宽度（首帧未排版 / 空串）⇒ 原样保留 prefab 摆位，不把整组甩到左边。 */
     private centerPriceRow(): void {
         this.priceValue.updateRenderData(true);
         const x = storeCostRowX(

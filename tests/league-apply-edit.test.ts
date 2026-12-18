@@ -401,7 +401,7 @@ test('D6 @property 绑定：申请页 4 + 行 6 / 编辑页 4（逐条对节点�
     const listCid = cidOf(APPLY_LIST_PAGE_TS);
     const listComp = apply.comp('', listCid)!;
     for (const [prop, want] of [
-        ['closeButton', 'LeagueApplyList/CloseBtn'],
+        ['header', 'LeagueApplyList/TitleBg'],
         ['allAgreeButton', 'LeagueApplyList/BtnAllAgree'],
         ['allRejectButton', 'LeagueApplyList/BtnAllReject'],
         ['applyList', 'LeagueApplyList/ApplyListView'],
@@ -421,7 +421,7 @@ test('D6 @property 绑定：申请页 4 + 行 6 / 编辑页 4（逐条对节点�
     }
     const editComp = edit.comp('', cidOf(EDIT_PAGE_TS))!;
     for (const [prop, want] of [
-        ['closeButton', 'LeagueEdit/CloseBtn'],
+        ['header', 'LeagueEdit/TitleBg'],
         ['sureButton', 'LeagueEdit/BtnSure'],
         ['cancelButton', 'LeagueEdit/BtnCancel'],
         ['inputField', 'LeagueEdit/Input'],
@@ -452,9 +452,10 @@ test('D8 ⚠️ prefab 里每个 `cc.Button` 都必须被某个 `@property` 覆�
         }
         return out;
     };
+    const headerCid = cidOf('assets/script/app/common/PanelHeader.ts');
     const listComp = apply.comp('', cidOf(APPLY_LIST_PAGE_TS))!;
     const rowComp = apply.comp('ApplyListView/content/ApplyRow', cidOf(APPLY_ROW_TS))!;
-    const covered = reachable(apply, [listComp, rowComp]);
+    const covered = reachable(apply, [listComp, rowComp, apply.comp('TitleBg', headerCid)!]);
     const buttons = [...apply.byPath.entries()]
         .filter(([, r]) => ((r.node._components ?? []) as unknown[]).map(apply.at).some((c) => c?.__type__ === 'cc.Button'))
         .map(([p]) => p);
@@ -462,7 +463,8 @@ test('D8 ⚠️ prefab 里每个 `cc.Button` 都必须被某个 `@property` 覆�
     for (const b of buttons) assert.ok(covered.has(b), `按钮 ${b} 没有被任何 @property 引用（死按钮）`);
     // 编辑信息：3 个按钮
     const editComp = edit.comp('', cidOf(EDIT_PAGE_TS))!;
-    const coveredEdit = new Set(Object.values(editComp).map((v) => edit.refPath(v)).filter(Boolean) as string[]);
+    const editHeader = edit.comp('TitleBg', headerCid)!;
+    const coveredEdit = new Set([...Object.values(editComp), ...Object.values(editHeader)].map((v) => edit.refPath(v)).filter(Boolean) as string[]);
     const buttonsEdit = [...edit.byPath.entries()]
         .filter(([, r]) => ((r.node._components ?? []) as unknown[]).map(edit.at).some((c) => c?.__type__ === 'cc.Button'))
         .map(([p]) => p);
@@ -753,7 +755,6 @@ test('E3 编辑信息视图只渲染并派发意图，保留统一参数与 pref
     assert.match(src, /emit\(LeagueEditEvent\.Intent, \{ kind: LeagueEditIntent\.Submit, [^}]+\}\)/);
     assert.match(src, /emit\(LeagueEditEvent\.Intent, \{ kind: LeagueEditIntent\.Change, [^}]+\}\)/);
     assert.match(src, /ILeagueEditParams/);
-    assert.match(readFileSync(EDIT_PAGE_TS, 'utf8'), /无 SDK/);
 });
 
 test('E4 ⚠️ 行组件 `render()` 绝对赋值 + 头像令牌防串（槽位会被 clone 复用）', () => {

@@ -3,11 +3,6 @@ import { GiftRewardSlot } from './GiftRewardSlot';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 累计充值页顶部的一个宝箱。
- *
- * 已领取时显示开启图且不可点；达到档位但未领取时可点；未达标时不可点。
- */
 @ccclass('RechargeChest')
 export class RechargeChest extends Component {
     @property({ type: Node, tooltip: 'Closed：未开启宝箱图' })
@@ -25,11 +20,14 @@ export class RechargeChest extends Component {
     @property({ type: Label, tooltip: 'Progress：`M/N` 进度文本' })
     progressLabel: Label = null!;
 
-    /** 宿主点宝箱时回调。 */
     onAction: (() => void) | null = null;
 
     protected onLoad(): void {
-        this.button.node.on(Button.EventType.CLICK, () => this.onAction?.());
+        this.button.node.on(Button.EventType.CLICK, this.onButtonClick, this);
+    }
+
+    private onButtonClick(): void {
+        this.onAction?.();
     }
 
     render(
@@ -39,7 +37,6 @@ export class RechargeChest extends Component {
         qualityFrame: SpriteFrame | null,
         iconFrame: SpriteFrame | null,
     ): void {
-        // 奖励格和进度文本是宝箱节点的兄弟，显隐必须一起处理。
         this.node.active = true;
         this.goods.node.active = true;
         this.progressLabel.node.active = true;

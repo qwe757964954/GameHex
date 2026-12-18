@@ -1,23 +1,19 @@
 import type { Color, Node, sp, Sprite, UIOpacity, UITransform } from 'cc';
 import { clamp01Finite } from '../../../core/math/Scalar';
 
-/** 将帧增量规范为非负有限秒数，脏值按 0 处理。 */
 export function sanitizeDelta(dt: number): number {
     return Number.isFinite(dt) && dt > 0 ? dt : 0;
 }
 
-/** 将 [0, 1] 浮点透明度换算为 0~255 字节。 */
 export function opacityByteOf(alpha01: number): number {
     return Math.round(clamp01Finite(alpha01) * 255);
 }
 
-/** 幂等写入 UIOpacity 透明度（入参按 [0, 1] 夹取）。 */
 export function applyUiOpacity(opacity: UIOpacity | null | undefined, alpha01: number): void {
     if (!opacity || !opacity.isValid) return;
     opacity.opacity = opacityByteOf(alpha01);
 }
 
-/** 幂等写入 Sprite 透明度（复用调用方 scratchColor，避免热路径分配 Color）。 */
 export function applySpriteAlpha(
     sprite: Sprite | null | undefined,
     alpha01: number,
@@ -31,7 +27,6 @@ export function applySpriteAlpha(
     sprite.color = scratchColor;
 }
 
-/** 统一推进地格多动画活跃表：剔除失效节点、累加 dt、收口或写入当前帧。 */
 export function stepActiveItems<T extends { readonly node: Node; elapsed: number }>(
     actives: T[],
     dt: number,
@@ -58,7 +53,6 @@ export function stepActiveItems<T extends { readonly node: Node; elapsed: number
     return actives.length > 0;
 }
 
-/** 递归为 Spine 等动态预制体节点统一图层并确保挂有 UITransform。 */
 export function ensureUiLayerRecursive(
     child: Node,
     layer: number,
@@ -69,7 +63,6 @@ export function ensureUiLayerRecursive(
     for (const item of child.children) ensureUiLayerRecursive(item, layer, transformCtor);
 }
 
-/** 选取骨骼默认待机动画名：优先 `idle`，其次首条动画，无动画时返回空串。 */
 export function resolveIdleSkeletonClip(skeleton: sp.Skeleton): string {
     const runtime = skeleton.skeletonData?.getRuntimeData(true);
     const animations = runtime?.animations;
@@ -80,7 +73,6 @@ export function resolveIdleSkeletonClip(skeleton: sp.Skeleton): string {
     return animations[0].name;
 }
 
-/** 选取骨骼攻击动画名：只认 `attack`，没有时返回空串（该模型只播待机）。 */
 export function resolveAttackSkeletonClip(skeleton: sp.Skeleton): string {
     const runtime = skeleton.skeletonData?.getRuntimeData(true);
     const animations = runtime?.animations;
@@ -91,7 +83,19 @@ export function resolveAttackSkeletonClip(skeleton: sp.Skeleton): string {
     return '';
 }
 
-/** 读取骨骼某条动画的时长（秒）；取不到 / 非正数返回 0（调用方给兜底）。 */
+export function resolveMoveSkeletonClip(skeleton: sp.Skeleton): string {
+    const runtime = skeleton.skeletonData?.getRuntimeData(true);
+    const animations = runtime?.animations;
+    if (!animations || animations.length === 0) return '';
+    for (let i = 0; i < animations.length; i += 1) {
+        if (animations[i].name === 'move') return 'move';
+    }
+    for (let i = 0; i < animations.length; i += 1) {
+        if (animations[i].name === 'walk') return 'walk';
+    }
+    return '';
+}
+
 export function skeletonClipSeconds(skeleton: sp.Skeleton, clip: string): number {
     if (!clip) return 0;
     const runtime = skeleton.skeletonData?.getRuntimeData(true);

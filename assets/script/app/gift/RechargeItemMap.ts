@@ -1,4 +1,3 @@
-/** `item` 表 → `resId` 到品质/图标的映射，供累计充值和每日充值共用。 */
 export function parseRechargeItemMap(
     rows: readonly unknown[],
 ): Map<number, { quality: number; icon: string }> {

@@ -1,3 +1,4 @@
+import { configSource } from './helpers/config-source';
 /**
  * 养成「升级成功 / 升级失败」通用反馈（用户 2026-11-26）。
  *
@@ -14,13 +15,14 @@
  *   · 播完不收节点 ⇒ 字停在最后一帧、一直糊在屏幕中间。
  *
  * 所以两头都钉：**配置落点**（三份 JSON + 磁盘 mp3）与**每个入口播哪个 key / 哪条动画**。
- * 源表 `Y-音频.xlsx` 由 `tools/config/patch_audio_config.py` 自带回读守卫，这里不重复解析 zip。
+ * 源表 `Y-音频.xlsx` 由 `tools/config/patches/patch_audio_config.py` 自带回读守卫，这里不重复解析 zip。
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { assetPath } from './helpers/asset-paths';
 import { GAME_AUDIO } from '../assets/script/app/ResConst';
+import * as RoleActions from '../assets/script/app/role/RoleActions';
 import {
     UI_UPGRADE_ANIMATION,
     UI_UPGRADE_FX_PREFAB,
@@ -55,7 +57,7 @@ test('A2｜远端 / client / refSmallAll 三处都登记了这两条（少一处
 
     // 转表产物（策划改表 → 导出，客户端与工程内两份必须一致）
     const client = JSON.parse(
-        read('D:/Alan/Project/POW/doc/塔防数据配置/json/client/audioConfig.json'),
+        read(`${configSource('client')}/audioConfig.json`),
     ) as Array<{ key: string; value: string }>;
     const clientByKey = new Map(client.map((row) => [row.key, row.value]));
     assert.equal(clientByKey.get(SUCCESS_KEY), GAME_AUDIO.upgradeSuccess);
@@ -182,9 +184,10 @@ test('C4｜宝石镶嵌成功播通用成功音；卸下不播', () => {
     // 角色页那套（背包选宝石 → 镶嵌）走控制器的 `IRoleGemOperations.change`：
     // 组合层包一层，落定成功后播；卸下不播。控制器本身不引 `AudioMgr`（链上带 cc，node 用例会跑不起来）。
     const composition = read('assets/script/app/bootstrap/main/MainPageComposition.ts');
-    assert.match(composition,
-        /async change\(change, caller\) \{[\s\S]{0,400}?const status = await roleRepository\.changeGem\(change, caller\);[\s\S]{0,200}?if \(status === NetRequestStatus\.Ok && change\.kind !== 'down'\) FW\.playSound\(GAME_AUDIO\.upgradeSuccess\);/,
+    assert.ok(composition.includes('isGemInlaySuccess(change)'),
         '组合层必须把「镶嵌成功」接到真实播放，且卸下不响');
+    assert.equal(RoleActions.isGemInlaySuccess({ kind: 'up' } as never), true);
+    assert.equal(RoleActions.isGemInlaySuccess({ kind: 'down' } as never), false);
     assert.doesNotMatch(ROLE_CONTROLLER_SRC, /AudioMgr|playSound/,
         '控制器不许自己引音频（`AudioMgr` 带 cc）');
 });

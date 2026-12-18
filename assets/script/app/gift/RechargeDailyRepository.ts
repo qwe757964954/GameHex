@@ -1,12 +1,8 @@
-/**
- * 每日充值的数据端口：读取 `rechargeDaily` 表、`CmdRechargeDaily` 缓存和 `item` 表，
- * 并发送单日/累计奖励的领取请求。
- */
 
 import { FW } from '../../framework/FW';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { readRefRows } from '../common/TableRead';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { GameNet } from '../net/GameNet';
 import type { IRechargeDailyRoundView } from './RechargeDailyTable';
 import {
@@ -23,7 +19,6 @@ import {
 import { ITEM_TABLE } from '../../core/config/TableNames';
 import type { INetRequestStatus } from '../../core/types/NetResult';
 import { WRITE_TIMEOUT_MS } from '../net/Timeouts';
-/** 一次界面快照。 */
 export interface IRechargeDailySnapshot {
     readonly rounds: readonly IRechargeDailyRoundView[];
     readonly items: ReadonlyMap<number, { readonly quality: number; readonly icon: string }>;
@@ -32,18 +27,14 @@ export interface IRechargeDailySnapshot {
 export type RechargeDailyRequestResult = INetRequestStatus;
 
 export interface IRechargeDailyRepository {
-    /** 读表 + 读缓存，组装一次快照；不发请求。 */
     load(): Promise<IRechargeDailySnapshot>;
-    /** 领某档某天的每日奖励。 */
     claimDay(round: number, day: number, caller?: object): Promise<RechargeDailyRequestResult>;
-    /** 领某档累计第 day 天的奖励。 */
     claimAcc(round: number, day: number, caller?: object): Promise<RechargeDailyRequestResult>;
 }
 
 
 const readRows = (table: string): Promise<unknown[]> => readRefRows(RefUtil.instance, table);
 
-/** 读 CmdRechargeDaily 第一行；拿不到返回 null。 */
 function readCmd(): unknown {
     try {
         const rows = CacheMgr.instance.getTlCmdRechargeDaily() ?? [];
@@ -66,7 +57,6 @@ export class RuntimeRechargeDailyRepository implements IRechargeDailyRepository 
         const rows = parseRechargeDailyRows(rowArr);
         const progresses = readRoundProgresses(readCmd());
 
-        // 表里出现的每个 round 都要生成视图，即使缓存为空。
         const rounds = Array.from(new Set(rows.map((row) => row.round)))
             .sort((a, b) => a - b)
             .map((round) => buildRoundView(round, rows, progresses.get(round)));

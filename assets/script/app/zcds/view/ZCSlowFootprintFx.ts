@@ -15,7 +15,7 @@ export const SLOW_FOOTPRINT_TRAIL_PX = 30;
 
 export const SLOW_FOOTPRINT_STEP_PX = 0.6;
 
-export const SLOW_FOOTPRINT_RGB: readonly [number, number, number] = [96, 190, 255];
+export const SLOW_FOOTPRINT_RGB: readonly [number, number, number] = Object.freeze([96, 190, 255]);
 export const SLOW_FOOTPRINT_MAX_ALPHA = 0.72;
 
 export const SLOW_FOOTPRINT_ALPHA_STEPS = 6;

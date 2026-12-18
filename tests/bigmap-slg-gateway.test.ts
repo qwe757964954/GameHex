@@ -1,10 +1,12 @@
 import * as requestGuard from '../assets/script/app/net/RequestGuard';
+import * as scopedSender from '../assets/script/app/net/ScopedNetSender';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 import * as serverState from '../assets/script/app/bigmap/model/BigMapServerState';
+import { NetFailureReason } from '../assets/script/core/types/NetResult';
 import type { IBigMapSlgGateway } from '../assets/script/app/bigmap/application/BigMapSlgRepository';
 import { sendGameRequest } from '../assets/script/app/net/RequestGuard';
 
@@ -55,6 +57,8 @@ function harness() {
     };
     const exports = loadModule('assets/script/app/bigmap/application/GameNetBigMapSlgGateway.ts', (name) => {
         if (name.endsWith('/RequestGuard')) return requestGuard;
+        if (name.endsWith('/ScopedNetSender')) return scopedSender;
+        if (name.endsWith('/NetResult')) return { NetFailureReason };
         if (name.endsWith('/GameNet')) return { GameNet: { sendRequest: function (make, options) { return sendGameRequest(this.instance, make, options); }, instance: net } };
         if (name === './RequestBigMapSlgMsg') return requests;
         if (name.endsWith('/BigMapServerState')) return serverState;
@@ -116,6 +120,9 @@ test('所有建筑写请求拒绝超出uint32范围或非数字的实例ID，不
         await assert.rejects(h.gateway.request('CmdSlgBuildCollectReqMsg', { buildInstIds: [id] }), /实例/);
     }
     await assert.rejects(h.gateway.request('CmdSlgBuildCollectReqMsg', { buildInstIds: [] }), /实例/);
+    assert.equal(h.calls.length, 0);
+    h.net.isConnected = false;
+    await assert.rejects(h.gateway.request('CmdSlgBuildUpgradeReqMsg', { buildInstId: -1, position: 0, instant: 0 }), /实例/);
     assert.equal(h.calls.length, 0);
 });
 

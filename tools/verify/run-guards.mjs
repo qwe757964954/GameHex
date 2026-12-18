@@ -37,6 +37,18 @@ export function buildGuardSteps(argv = []) {
             args: [path.join(ROOT, 'tools', 'check-root-hygiene.mjs')],
         },
         {
+            name: 'tmp-hygiene',
+            label: 'tmp 目录卫生',
+            cmd: process.execPath,
+            args: [path.join(ROOT, 'tools', 'check-tmp-hygiene.mjs')],
+        },
+        {
+            name: 'tools-hygiene',
+            label: 'tools 目录卫生',
+            cmd: process.execPath,
+            args: [path.join(ROOT, 'tools', 'check-tools-hygiene.mjs')],
+        },
+        {
             name: 'function-body-layout',
             label: '函数体换行',
             cmd: process.execPath,
@@ -55,10 +67,10 @@ export function buildGuardSteps(argv = []) {
             args: [path.join(ROOT, 'tools', 'verify', 'ast-guard.mjs'), 'check', ...stagedFlags],
         },
         {
-            name: 'core-strict',
-            label: 'core 严格类型',
+            name: 'strict-types',
+            label: 'core/platform 严格类型',
             cmd: process.execPath,
-            args: [TSC_BIN, '--noEmit', '-p', path.join(ROOT, 'tools', 'verify', 'tsconfig.strict.json')],
+            args: [path.join(ROOT, 'tools', 'verify', 'strict-check.mjs')],
         },
     ];
 

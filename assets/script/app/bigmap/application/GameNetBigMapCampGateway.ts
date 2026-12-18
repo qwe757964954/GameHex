@@ -1,7 +1,7 @@
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import type { RequestMsg } from '../../../framework/net/RequestMsg';
 import { GameNet } from '../../net/GameNet';
-import { ScopedNetSender, type ScopedRequestOutcome, ScopedRequestStatus } from '../../net/RequestGuard';
+import { ScopedNetSender, type ScopedRequestOutcome, ScopedRequestStatus } from '../../net/ScopedNetSender';
 import type { IBigMapCampMoveRequest } from '../model/BigMapCampMove';
 import type { IBigMapCampGateway } from './BigMapCampRepository';
 import {

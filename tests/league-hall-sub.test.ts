@@ -371,18 +371,20 @@ test('D4 顶层渲染序：底板最底、闭钮在标题之后、列表最后',
 
 test('D5 ⚠️ 三个脚本的 cid 都能从各自 `.ts.meta` 反解（抄错会变成 MissingScript）', () => {
     // 三个：列表容器的 `VirtualScrollView` + 行模板的 `LeagueLevelRow` + 弹窗本体的 `LeagueLevelPreviewPage`
-    assert.equal(customCids.length, 3, `应有 3 个自定义脚本组件，实得：${customCids.join(', ')}`);
+    assert.equal(customCids.length, 4, `应有 4 个自定义脚本组件，实得：${customCids.join(', ')}`);
     const wantRoot = cidOf(PREVIEW_PAGE_TS);
     const wantRow = cidOf(ROW_TS);
     const wantScroll = cidOf(VSCROLL_TS);
-    for (const cid of [wantRoot, wantRow, wantScroll]) assert.equal(String(cid).length, 23, `cid 长 23，实得 ${String(cid).length}`);
-    assert.equal(new Set([wantRoot, wantRow, wantScroll]).size, 3, '三个脚本的 cid 不能相同');
-    assert.deepEqual([...customCids].sort(), [wantRoot, wantRow, wantScroll].sort(), 'cid 与三个 .ts.meta 的反解值必须一致');
-    // 宿主：主脚本在根、行脚本在 LevelRow、虚拟列表在 RowView
+    const wantHeader = cidOf('assets/script/app/common/PanelHeader.ts');
+    for (const cid of [wantRoot, wantRow, wantScroll, wantHeader]) assert.equal(String(cid).length, 23, `cid 长 23，实得 ${String(cid).length}`);
+    assert.equal(new Set([wantRoot, wantRow, wantScroll, wantHeader]).size, 4, '四个脚本的 cid 不能相同');
+    assert.deepEqual([...customCids].sort(), [wantRoot, wantRow, wantScroll, wantHeader].sort(), 'cid 与四个 .ts.meta 的反解值必须一致');
+    // 宿主：主脚本在根、行脚本在 LevelRow、虚拟列表在 RowView、标题栏在 TitleBg
     const hostNameOf = (cid: string) => at(prefab.find((e) => e?.__type__ === cid)!.node)!._name;
     assert.equal(hostNameOf(wantRoot), 'LeagueLevelPreview', '主脚本必须挂在根节点上');
     assert.equal(hostNameOf(wantRow), 'LevelRow', '行脚本必须挂在 LevelRow 上');
     assert.equal(hostNameOf(wantScroll), 'RowView', 'VirtualScrollView 必须挂在 RowView 上');
+    assert.equal(hostNameOf(wantHeader), 'TitleBg', 'PanelHeader 必须挂在 TitleBg 上');
 });
 
 test('D6 6 个 @property 全部绑到正确的宿主节点（根 2 + 行 4）', () => {
@@ -399,7 +401,7 @@ test('D6 6 个 @property 全部绑到正确的宿主节点（根 2 + 行 4）', 
         }
     };
     checkBind(cidOf(PREVIEW_PAGE_TS), {
-        closeButton: 'LeagueLevelPreview/CloseBtn',
+        header: 'LeagueLevelPreview/TitleBg',
         levelList: 'LeagueLevelPreview/RowView',
     });
     checkBind(cidOf(ROW_TS), {

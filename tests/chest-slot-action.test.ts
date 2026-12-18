@@ -83,7 +83,7 @@ function createPage() {
         if (name === '../itemdetail/ItemDetailArtLoader') return { itemQualityFrameRelPath: () => 'image/frame' };
         if (name === '../../framework/event/EventMgr') return { EventMgr: { instance: { offTarget() {} } } };
         if (name === '../net/GameNet') return { GameNet: { instance: { removeCaller() {} } } };
-        if (name === '../net/CacheMgr') return { CacheMgr: { instance: { setEventUpdate() {}, removeEventUpdate() {} } } };
+        if (name === '../cache/CacheMgr') return { CacheMgr: { instance: { setEventUpdate() {}, removeEventUpdate() {} } } };
         if (name === '../../framework/FW') return { FW: { showTip: (text: string) => { tips.push(text); } } };
         // 战斗宝箱引导：页面只上报 + 请求，不在这里验（`tests/chest-guide.test.ts` 另测）。
         if (name === '../guide/application/GuideEvents') {

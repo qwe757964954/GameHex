@@ -174,8 +174,10 @@ test('presenter exposes missing random-pool state safely', () => {
     const mapViewCode = mapView.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
     assert.doesNotMatch(mapViewCode, /drawRoutes|routeGraphics|RouteLayer/);
     // 随机名额池还没发布时，HUD 要把「有几个候选格」如实说出来（Presenter 侧）。
-    assert.match(presenter, /random\?\.candidateCells\.length/);
-    assert.match(presenter, /TERRITORY_TEXTS\.randomCostHint/);
+    const projection = read('../assets/script/app/territory/application/TerritoryProjection.ts');
+    assert.match(presenter, /return buildTerritoryHud\(\{/);
+    assert.match(projection, /random\?\.candidateCells\.length/);
+    assert.match(projection, /TERRITORY_TEXTS\.randomCostHint/);
 });
 
 test('★★地图底图随格子一起滑动，且格子画在背景上', () => {

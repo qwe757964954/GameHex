@@ -2,7 +2,7 @@ import { ControllerBase, type IControllerContext } from '../../framework/control
 import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { CommonTips } from '../common/CommonTips';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { GameNet } from '../net/GameNet';
 import { NetRequestStatus } from '../net/RequestGuard';
 import { BT_TEXTS } from '../battletoken/BattleTokenTexts';

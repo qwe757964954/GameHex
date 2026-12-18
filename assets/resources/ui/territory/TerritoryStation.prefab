@@ -775,7 +775,7 @@
         "__id__": 47
       }
     ],
-    "_active": true,
+    "_active": false,
     "_components": [
       {
         "__id__": 59
@@ -808,8 +808,8 @@
     },
     "_lscale": {
       "__type__": "cc.Vec3",
-      "x": 0.9,
-      "y": 0.9,
+      "x": 0.85,
+      "y": 0.85,
       "z": 1
     },
     "_mobility": 0,
@@ -1128,8 +1128,8 @@
     },
     "_lscale": {
       "__type__": "cc.Vec3",
-      "x": 1.1111,
-      "y": 1.1111,
+      "x": 1.1765,
+      "y": 1.1765,
       "z": 1
     },
     "_mobility": 0,
@@ -1558,7 +1558,7 @@
         "__id__": 75
       }
     ],
-    "_active": true,
+    "_active": false,
     "_components": [
       {
         "__id__": 81
@@ -2252,7 +2252,7 @@
     },
     "clickEvents": [],
     "_interactable": true,
-    "_transition": 0,
+    "_transition": 3,
     "_normalColor": {
       "__type__": "cc.Color",
       "r": 255,

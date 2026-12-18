@@ -21,10 +21,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { ccStub, loadTsModule } from './helpers/cc-sandbox';
+import { NetRequestStatus } from '../assets/script/core/types/NetResult';
+import * as RoleActions from '../assets/script/app/role/RoleActions';
+import { RoleEvent, RoleIntent } from '../assets/script/app/role/RoleEvents';
+import * as RoleTypes from '../assets/script/app/role/RoleTypes';
+import { ROLE_TEXTS } from '../assets/script/app/role/RoleTexts';
 
 const PROJECT_ROOT = process.cwd();
 const PREFAB = 'assets/bundles/main-pages/ui/Role/EquipEvolve.prefab';
-const PAGE_SRC = 'assets/script/app/role/EquipEvolvePage.ts';
 const TABBAR_DIR = 'assets/bundles/main-pages/image/tabbar';
 
 type PrefabDoc = Array<Record<string, any>>;
@@ -71,20 +76,37 @@ function iconUuid(doc: PrefabDoc, path: string): string {
     return comp!._spriteFrame.__uuid__;
 }
 
-/** 取一个实例方法的方法体源码（到下一个「同级或更外层缩进的花括号收尾」为止）。 */
-function methodBody(src: string, name: string): string {
-    const start = src.indexOf(`private async ${name}(`);
-    assert.ok(start >= 0, `源码里找不到 ${name}`);
-    const open = src.indexOf('{', start);
-    let depth = 0;
-    for (let i = open; i < src.length; i += 1) {
-        if (src[i] === '{') depth += 1;
-        else if (src[i] === '}') {
-            depth -= 1;
-            if (depth === 0) return src.slice(open, i + 1);
-        }
-    }
-    throw new Error(`${name} 方法体没闭合`);
+function loadEvolvePage() {
+    const tips: string[] = [];
+    const { exports, unresolved } = loadTsModule<{ EquipEvolvePage: new () => Record<string, any> }>(
+        'assets/script/app/role/EquipEvolvePage.ts',
+        {
+            modules: {
+                cc: ccStub(),
+                '/PopupBase': { PopupBase: class { popupOpenContext = null; } },
+                '/AudioMgr': { AudioMgr: { instance: { playSound: async () => true } } },
+                '/RedDot': { RedDot: class {} },
+                '/EventMgr': { EventMgr: { instance: { on() {}, off() {}, emit() {} } } },
+                '/FW': { FW: { showTip: (text: string) => tips.push(text) } },
+                '/ResConst': { GAME_AUDIO: { upgradeSuccess: 'upgradeSuccess' } },
+                '/common/UiUpgradeFx': { UiUpgradeFx: class { load() {} play() {} step() {} reset() {} } },
+                '/common/UiUpgradeFxTable': { UI_UPGRADE_ANIMATION: { LevelUp: 'shengji', RankUp: 'shengjie', StarUp: 'shengxing' } },
+                '/RoleActions': RoleActions,
+                '/RoleEvents': { RoleEvent, RoleIntent },
+                '/RoleTypes': RoleTypes,
+                '/RoleTexts': { ROLE_TEXTS },
+                '/RoleArtLoader': { loadRoleBagIconSprite: async () => null },
+                '/itemdetail/ItemDetailArtLoader': { loadItemIconArt: async () => null },
+                '/EquipWashPopup': { EquipWashPopup: { open() {} } },
+                '/EquipEvolveAttrItem': { EquipEvolveAttrItem: class {} },
+                '/EquipEvolveCostItem': { EquipEvolveCostItem: class {} },
+                '/EquipEvolveSlotItem': { EquipEvolveSlotItem: class {} },
+                '/RequestGuard': { NetRequestStatus },
+            },
+        },
+    );
+    assert.deepEqual(unresolved, [], '漏桩会让用例测空气');
+    return { page: new exports.EquipEvolvePage(), tips };
 }
 
 // ============================================================
@@ -144,24 +166,53 @@ test('品阶页按钮文案是强化，底部说明同步成「强化后的装�
 // 三、字特效跟行为走：等级播 shengji(LevelUp)，品阶播 shengjie(RankUp)
 // ============================================================
 
-test('字特效与行为同向：等级 +1 播 LevelUp，品阶 +1 播 RankUp', () => {
-    const src = readFileSync(join(PROJECT_ROOT, PAGE_SRC), 'utf8');
-    // 等级：`CmdEquipUpLevelReqMsg` / `CmdEquipUpLevelAllReqMsg` 两处
-    const single = methodBody(src, 'onBuildClick');
-    const all = methodBody(src, 'onBuildAllClick');
-    const quality = methodBody(src, 'onUpClick');
-    assert.ok(single.includes('CmdEquipUpLevelReqMsg'), 'onBuildClick 必须是等级接口');
-    assert.ok(single.includes('UI_UPGRADE_ANIMATION.LevelUp'), '等级 +1 要播「升级」字特效');
-    assert.ok(!single.includes('UI_UPGRADE_ANIMATION.RankUp'), '等级 +1 不该播「升阶」');
-    assert.ok(all.includes('CmdEquipUpLevelAllReqMsg'), 'onBuildAllClick 必须是一键等级接口');
-    assert.ok(all.includes('UI_UPGRADE_ANIMATION.LevelUp'), '一键升级同样播「升级」');
-    assert.ok(quality.includes('CmdEquipUpQualityReqMsg'), 'onUpClick 必须是品阶接口');
-    assert.ok(quality.includes('UI_UPGRADE_ANIMATION.RankUp'), '品阶 +1 要播「升阶」字特效');
-    assert.ok(!quality.includes('UI_UPGRADE_ANIMATION.LevelUp'), '品阶 +1 不该播「升级」');
+test('字特效与行为同向：等级 +1 通过升级端口并播 LevelUp，品阶 +1 通过品阶端口并播 RankUp', async () => {
+    const { page } = loadEvolvePage();
+    const protocols: unknown[] = [];
+    const animations: string[] = [];
+    page.currentGrowth = { baseId: 7 };
+    page.refreshCurrentPart = async () => {};
+    page.playGrowthSuccess = (animation: string) => animations.push(animation);
+    page.port = {
+        requestEquipLevel: async (baseId: number, caller: unknown) => {
+            protocols.push(['level', baseId, caller === page]);
+            return NetRequestStatus.Ok;
+        },
+        requestEquipLevelAll: async (caller: unknown) => {
+            protocols.push(['levelAll', caller === page]);
+            return NetRequestStatus.Ok;
+        },
+        requestEquipQuality: async (baseId: number, caller: unknown) => {
+            protocols.push(['quality', baseId, caller === page]);
+            return NetRequestStatus.Ok;
+        },
+    };
+    await page.onBuildClick();
+    await page.onBuildAllClick();
+    await page.onUpClick();
+    assert.deepEqual(protocols, [['level', 7, true], ['levelAll', true], ['quality', 7, true]]);
+    assert.deepEqual(animations, ['shengji', 'shengji', 'shengjie']);
+
+    const sent: unknown[] = [];
+    const requester = {
+        request: async (proto: string, payload: unknown) => {
+            sent.push([proto, payload]);
+            return NetRequestStatus.Ok;
+        },
+    };
+    await RoleActions.requestEquipLevel(requester, 7, page);
+    await RoleActions.requestEquipLevelAll(requester, page);
+    await RoleActions.requestEquipQuality(requester, 7, page);
+    assert.deepEqual(sent, [
+        ['CmdEquipUpLevelReqMsg', { id: 7, type: 0 }],
+        ['CmdEquipUpLevelAllReqMsg', {}],
+        ['CmdEquipUpQualityReqMsg', { equipId: 7 }],
+    ]);
 });
 
 test('帮助提示按新口径：升级提基础属性、强化提品阶', () => {
-    const src = readFileSync(join(PROJECT_ROOT, PAGE_SRC), 'utf8');
-    assert.ok(src.includes('装备升级可提升基础属性，强化可提升品阶并解锁更多附加洗炼词条'),
-        '帮助文案要与按钮文案同向（老文案是「装备强化可提升基础属性，升品可提升品阶…」）');
+    const { page, tips } = loadEvolvePage();
+    page.onHelpClick();
+    assert.deepEqual(tips, [ROLE_TEXTS.equipGrowthHelp]);
+    assert.equal(ROLE_TEXTS.equipGrowthHelp, '装备升级可提升基础属性，强化可提升品阶并解锁更多附加洗炼词条');
 });

@@ -294,7 +294,10 @@ test('★视图只为 previewBubble / BOSS 承重格的实测锚点放宽两条�
 });
 
 test('★异步据点并入「解锁即直开」，已解锁 / 已通关仍弹侦查面板', () => {
-    assert.match(MODEL_SRC, /if \(this\.levelAutoStart && lockedStage && this\.isAutoStartSite\(site\)\)/);
+    // 2026-12-17：直开判据收口到 `autoStartStageOf`（开关 + 直开名单 + 关卡绑定一处算）。
+    assert.match(MODEL_SRC, /if \(!this\.levelAutoStart \|\| !this\.isAutoStartSite\(site\)\) return null;/);
+    assert.match(MODEL_SRC, /if \(lockedStage\) \{\s*\n\s*void this\.handleUnlockThenBattle\(site, lockedStage\);/,
+        '锁着的战斗站点走「解锁即开战」');
     const at = MODEL_SRC.indexOf('private isAutoStartSite(');
     assert.ok(at > 0, '直开名单要有独立真源');
     const method = MODEL_SRC.slice(at, MODEL_SRC.indexOf('\n    }', at));

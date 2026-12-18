@@ -12,9 +12,12 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
+    formatFreeRenameTips,
     formatServerDisplay,
+    isHeadUnlocked,
+    PLATFORM_HEAD_ID,
     resolveSessionServerName,
     writeFailText,
 } from '../assets/script/app/playerinfo/PlayerInfoTable';
@@ -72,6 +75,23 @@ test('resolveSessionServerName / formatServerDisplay：优先区服名，缺省�
 // ============================================================
 // B. 合并版 PlayerInfo.prefab 静态结构对账
 // ============================================================
+
+test('⚠️ 空值与平台头像边界：空串/null 不能被当成平台头像解锁', () => {
+    assert.equal(isHeadUnlocked(PLATFORM_HEAD_ID, new Set()), true);
+    assert.equal(isHeadUnlocked('', new Set()), false);
+    assert.equal(isHeadUnlocked('  ', new Set()), false);
+    assert.equal(isHeadUnlocked(null, new Set()), false);
+    assert.equal(isHeadUnlocked(undefined, new Set()), false);
+    assert.equal(isHeadUnlocked(1001, new Set([1001])), true);
+    assert.equal(isHeadUnlocked(1001, [1001]), true);
+    assert.equal(isHeadUnlocked(1001, []), false);
+});
+
+test('formatFreeRenameTips 前缀取自单一文案常量，非法计数回落 0', () => {
+    assert.equal(formatFreeRenameTips(3), `${PLAYER_INFO_TEXTS.renameFreeTipsPrefix}3`);
+    assert.equal(formatFreeRenameTips(-1), `${PLAYER_INFO_TEXTS.renameFreeTipsPrefix}0`);
+    assert.equal(formatFreeRenameTips(Number.NaN), `${PLAYER_INFO_TEXTS.renameFreeTipsPrefix}0`);
+});
 
 const PREFAB = JSON.parse(readFileSync(assetPath('ui/PlayerInfo/PlayerInfo.prefab'), 'utf8')) as any[];
 
@@ -145,8 +165,8 @@ test('★ PlayerInfo.prefab 全部 EditBox 的文本与占位标签锚点均为 
 test('★ 四个失败提示都经 writeFailText（offline 与 failed 分开）', () => {
     const EXPECT: Array<[string, RegExp, string]> = [
         ['PlayerInfoPage.ts', /Toast\.show\(writeFailText\(result, PLAYER_INFO_TEXTS\.changeHeadFailed\)\)/, '换头像'],
-        ['PlayerInfoPage.ts', /Toast\.show\(writeFailText\(result, PLAYER_INFO_TEXTS\.renameRequestFailed\)\)/, '改名'],
-        ['PlayerInfoPage.ts', /Toast\.show\(writeFailText\(result, PLAYER_INFO_TEXTS\.redeemFailed\)\)/, '兑换码'],
+        ['PlayerInfoRenameSection.ts', /Toast\.show\(writeFailText\(result, PLAYER_INFO_TEXTS\.renameRequestFailed\)\)/, '改名'],
+        ['PlayerInfoRedeemSection.ts', /Toast\.show\(writeFailText\(result, PLAYER_INFO_TEXTS\.redeemFailed\)\)/, '兑换码'],
         ['PlayerInfoOtherPage.ts', /Toast\.show\(writeFailText\(other\.status, PLAYER_INFO_TEXTS\.otherLoadFailed\)\)/, '他人信息'],
     ];
     const miss: string[] = [];
@@ -171,6 +191,15 @@ test('⚠️ 反向：个人信息页直呼 this.xxx.on(CLICK, this.handler, thi
     assert.deepEqual(misses, [], misses.join('；'));
 });
 
+test('⚠️ 反向：playerinfo 生产脚本不引用已删除的注释编号（文件头 / 注释）', () => {
+    const bad: string[] = [];
+    for (const file of readdirSync(ROOT).filter((name) => name.endsWith('.ts'))) {
+        const code = src(file);
+        if (/文件头/.test(code)) bad.push(file);
+    }
+    assert.deepEqual(bad, [], `tooltip 仍引用已删除的章节注释：${bad.join('、')}`);
+});
+
 test('⚠️ 反向：不许再出现裸的失败文案（绕过 writeFailText）', () => {
     const BARE = ['changeHeadFailed', 'renameRequestFailed', 'redeemFailed', 'otherLoadFailed'];
     const ALLOWED: Record<string, Record<string, number>> = {
@@ -178,7 +207,7 @@ test('⚠️ 反向：不许再出现裸的失败文案（绕过 writeFailText�
     };
 
     const bad: string[] = [];
-    for (const file of ['PlayerInfoPage.ts', 'PlayerInfoOtherPage.ts']) {
+    for (const file of ['PlayerInfoPage.ts', 'PlayerInfoOtherPage.ts', 'PlayerInfoRenameSection.ts', 'PlayerInfoRedeemSection.ts']) {
         const code = stripComments(src(file));
         for (const key of BARE) {
             const count = code.match(new RegExp(`Toast\\.show\\(PLAYER_INFO_TEXTS\\.${key}\\)`, 'g'))?.length ?? 0;
@@ -197,6 +226,21 @@ test('⚠️ 反向：`send()` 必须走公共发包壳（offline 由壳统一�
     const code = stripComments(readFileSync('assets/script/app/playerinfo/PlayerInfoRepository.ts', 'utf8'));
     assert.match(code, /GameNet\.sendRequest\(make/, '`PlayerInfoRepository.send` 没走公共发包壳');
     assert.match(code, /tag: 'PlayerInfo'/, '必须带 PlayerInfo tag');
+});
+
+test('⚠️ 反向：他人信息按十进制字符串传 roleId，请求挂 caller，关闭时 removeCaller', () => {
+    const repo = stripComments(src('PlayerInfoRepository.ts'));
+    assert.match(repo, /toIdString\(roleId\)/, 'loadOther 未用 toIdString 保留 uint64 精度');
+    assert.doesNotMatch(repo, /roleId:\s*toCount\(roleId\)/, 'loadOther 不能把 roleId 转成 number');
+
+    const other = stripComments(src('PlayerInfoOtherPage.ts'));
+    assert.match(other, /loadOther\(this\.roleId,\s*this\.serverId,\s*this\)/, 'loadOther 未挂 caller');
+    assert.match(other, /friendRepo\.remove\(\[this\.roleId\],\s*this\)/, '删好友未挂 caller');
+    assert.match(other, /friendRepo\.apply\(this\.roleId,\s*this\)/, '加好友未挂 caller');
+    assert.match(other, /friendRepo\.blackRemove\(this\.roleId,\s*this\)/, '解除拉黑未挂 caller');
+    assert.match(other, /friendRepo\.black\(this\.roleId,\s*this\)/, '拉黑未挂 caller');
+    assert.match(other, /GameNet\.instance\.removeCaller\(this\)/, '关闭弹窗未取消请求');
+    assert.doesNotMatch(other, /const id = String\(other\.snapshot\.img\)/, '平台头像 img=0 不应进入 loadHeadFrame');
 });
 
 test('已合并淘汰的独立 Setting / ChangeHead / Rename 预制体、脚本与旧图均已清理', () => {

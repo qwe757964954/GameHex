@@ -7,11 +7,6 @@ export { GuideUpdateResult };
 
 const GUIDE_FUNCTION_ID = 1;
 
-/**
- * 账号会话级远端游标缓存（ownerKey → 最近一次服务端确认的游标，null = 0/0 尚未开始）。
- * 同一登录会话内只需查一次 CmdFunctionGuideInfoReqMsg，切 Tab / 战后回城不再重复请求；
- * 登出、切号或断线重连时通过 resetGuideSessionSync() 清空。
- */
 const syncedGuideCursors = new Map<string, CmdFunctionGuideInfo | null>();
 
 export function resetGuideSessionSync(): void {
@@ -19,7 +14,6 @@ export function resetGuideSessionSync(): void {
 }
 
 export interface IGuideGatewayOptions {
-    /** 非空时启用登录会话级查询去重（serverId:roleId）。 */
     readonly sessionOwnerKey?: string;
 }
 
@@ -37,7 +31,6 @@ export class RequestFunctionGuideUpdate extends RequestMsg<CmdFunctionGuideUpdat
     getReqMsgProtoName(): ReqMsgProtoName { return 'CmdFunctionGuideUpdateReqMsg'; }
 }
 
-/** 请求按顺序发送，避免快速推进时较旧的进度最后抵达服务端。 */
 export class GameNetGuideGateway implements IGuideGateway {
     private disposed = false;
     private pending: Promise<unknown> = Promise.resolve();
@@ -86,7 +79,6 @@ export class GameNetGuideGateway implements IGuideGateway {
                 return null;
             }
             if (info.step1 === 0 && info.step2 === 0) {
-                // 0/0 = 建号后尚未开始（契约待后端确认）。不要当成第 0 步交给校正逻辑。
                 console.info('[GuideProto] 服务端无引导进度');
                 if (this.sessionOwnerKey) syncedGuideCursors.set(this.sessionOwnerKey, null);
                 return null;
@@ -107,7 +99,6 @@ export class GameNetGuideGateway implements IGuideGateway {
         const step1 = Number(parts[1]);
         const step2 = Number(parts[2]);
         if (step1 === 0 || step2 === 0 || Math.max(step1, step2) > 0xffffffff) return GuideUpdateResult.Invalid;
-        // 按刚完成的 stepId 拆分上报；远端游标按「最后已完成步」解释，待后端确认语义。
         const payload: CmdFunctionGuideUpdateReqMsg = { info: { funcId: GUIDE_FUNCTION_ID, step1, step2 } };
         console.info(`[GuideProto] 更新请求 localCompletedStep=${completedStepId}`, JSON.stringify(payload));
         let response: CmdFunctionGuideUpdateRspMsg | null = null;

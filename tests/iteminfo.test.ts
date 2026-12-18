@@ -30,8 +30,8 @@ import {
     ITEM_INFO_PANEL_WIDTH,
     ITEM_INFO_REWARD_ITEM_SIZE,
     ITEM_INFO_REWARD_SLOT_SIZE,
-    itemTypeNameOf,
 } from '../assets/script/app/itemdetail/ItemInfoTable';
+import { parseItemTypeRows } from '../assets/script/app/itemdetail/ItemDetailTable';
 import {
     ITEM_INFO_MAX_ROWS,
     ITEM_INFO_PLATE_WIDTH,
@@ -123,16 +123,29 @@ test('A3 面板/底板/行 的宽度关系：底板包住行、面板包住底�
     assert.equal(ITEM_INFO_PLATE_WIDTH - ITEM_INFO_ROW_WIDTH, 23);
 });
 
-test('A4 类型名按 `itemType.json` 的 `type` 列口径；未登记/非法返回空串（页面据此藏掉整行）', () => {
-    assert.equal(itemTypeNameOf(1), '普通');
-    assert.equal(itemTypeNameOf(5), '技能书');
-    assert.equal(itemTypeNameOf(8), '装备图纸');
-    assert.equal(itemTypeNameOf(10), '灵兽');
-    assert.equal(itemTypeNameOf(0), '');
-    assert.equal(itemTypeNameOf(11), '');
-    assert.equal(itemTypeNameOf(Number.NaN), '');
+test('A4 类型名按 itemType.json 表解析；未登记/非法返回空串（页面据此藏掉整行）', () => {
+    const rows = JSON.parse(readFileSync('assets/remoteRef/itemType.json', 'utf8')) as unknown[];
+    const names = parseItemTypeRows(rows);
+    assert.equal(names.get(1), '普通物品');
+    assert.equal(names.get(5), '技能书');
+    assert.equal(names.get(8), '装备图纸');
+    assert.equal(names.get(10), '灵兽');
+    assert.equal(names.get(11), '客户端展示类型');
+    assert.equal(names.get(12), '武将');
+    assert.equal(names.get(13), '军师');
+    assert.equal(names.get(0), undefined);
+    assert.equal(names.get(Number.NaN), undefined);
+
+    const parsed = parseItemTypeRows([
+        { type: 5, name: '技能书' },
+        { type: 0, name: '无类型' },
+        { type: 2, name: '' },
+        'x',
+        null,
+    ]);
+    assert.deepEqual([...parsed.entries()], [[5, '技能书']]);
     // 兵种经验（16003）在表里是 type=5，页面上就该显示「技能书」而不是设计稿示意的「消耗品」
-    assert.equal(itemTypeNameOf(5), '技能书');
+    assert.equal(names.get(5), '技能书');
 });
 
 // ============================================================

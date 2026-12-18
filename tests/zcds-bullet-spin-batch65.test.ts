@@ -1,3 +1,4 @@
+import { configSource } from './helpers/config-source';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -36,7 +37,7 @@ import { ZCCombatEventType } from '../assets/script/app/zcds/model/ZCCombatCatal
  */
 
 const ROOT = join(__dirname, '..');
-const CLIENT_PVP_SKILL = 'D:/Alan/Project/POW/doc/塔防数据配置/json/client/pvpSkill.json';
+const CLIENT_PVP_SKILL = `${configSource('client')}/pvpSkill.json`;
 
 function readRows(relative: string): Array<Record<string, any>> {
     const source = JSON.parse(readFileSync(join(ROOT, relative), 'utf8')) as

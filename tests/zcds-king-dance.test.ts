@@ -1,3 +1,6 @@
+import { assertRegisteredSkill } from './helpers/skill-registration';
+import { ZCSkillStateMode } from '../assets/script/app/generated/refGen/ZCConfigEnums';
+import { configSource } from './helpers/config-source';
 import { summonForTest } from './helpers/zcds-skill-runtime';
 /**
  * 艺术家（68031）「舞王召唤」103103（2026-11-18，第 17 批）—— 纯新增 `summon_unit` 车道。
@@ -82,7 +85,7 @@ function readRows(name: string): Array<Record<string, unknown>> {
 
 function readClient(name: string): Array<Record<string, unknown>> {
     const source = JSON.parse(readFileSync(
-        `D:/Alan/Project/POW/doc/塔防数据配置/json/client/${name}.json`, 'utf8')) as
+        `${configSource('client')}/${name}.json`, 'utf8')) as
         | Array<Record<string, unknown>>
         | { data: Array<Record<string, unknown>> };
     return Array.isArray(source) ? source : source.data;
@@ -173,7 +176,7 @@ test('103103 三档：整袋换成 summon_unit，旧 self_cast 三个键一个�
             }
             assert.equal(row.behaviorKey, 'summon_unit', '车道必须真的换掉（不是只改 desc）');
             assert.equal(row.skillKind, 'active_cd');
-            assert.equal(row.stateMode, 'none');
+            assert.equal(row.stateMode, ZCSkillStateMode.None);
             assert.equal(Number(row.unitId), Number(UNIT_ID));
             assert.equal(Number(row.pvpSkillId), SKILL_ID);
             assert.equal(Number(row.unlockHeroLevel), UNLOCKS[index]);
@@ -222,13 +225,9 @@ test('同卡另三条链没被带动（这袋共用 68031:30706）', () => {
 
 // ────────────────────────────────────────────── 二、车道接线与快照
 
-test('车道注册三处齐全：运行时 / 行为键白名单 / 触发系统', () => {
-    const runtime = readFileSync('assets/script/app/zcds/model/ZCSkillRuntime.ts', 'utf8');
-    assert.match(runtime, /key:\s*'summon_unit'/, '参数永远进不了运行时');
-    const schema = readFileSync('assets/script/app/zcds/model/ZCStatSchema.ts', 'utf8');
-    assert.match(schema, /'summon_unit'/, 'behaviorKey 不在白名单 ⇒ 计划行会被判非法');
-    const trigger = readFileSync('assets/script/app/zcds/model/systems/ZCSkillTriggerSystem.ts', 'utf8');
-    assert.match(trigger, /applySummonUnit\(unit, params, now, context\)/, 'tick 里要真的被调用');
+test('舞王召唤使用配置白名单中已注册的运行时行为', () => {
+    // 触发系统由下方直接驱动 tick 的冷却、召唤及拒绝用例验证。
+    assertRegisteredSkill('summon_unit');
 });
 
 const SUMMON_SNAPSHOT_FIELDS = [

@@ -69,7 +69,7 @@ python tools/map-editor/center_patrol_chests.py --check    # 只校验，不写�
 `tests/territory-patrol-node-ui.test.ts`「★所有章节：每片巡逻宝箱的锚点都在片区的视觉中心格」。
 
 ⚠️ 1001 救援宝箱所在的 `patrolChest_200` 换锚点（267 → 246）时，必须同时跑
-`python tools/config/move_rescue_box_cell_267_to_246.py --apply`，把 `PVP-建筑.xlsx` 救援宝箱 B7 与两份
+`python tools/config/patches/move_rescue_box_cell_267_to_246.py --apply`，把 `PVP-建筑.xlsx` 救援宝箱 B7 与两份
 `monsterBoxRescue.json` 一起迁；6-1 引导的 `Map/Chest_Rescue` 是逻辑焦点，会跟着表走。
 
 巡逻野怪的消失按**战斗 ID** 判定，与关卡同口径：一片巡逻区（同 `site.id`）共用同一个 `battleId`，格子的占点状态共享 —— 任一格已占点即整片通过，该场战斗的巡逻野怪停止出现。同片任一格命中（解锁 / 开战）都按「带 `patrolId` 的那一格」上报后端（怪物配置绑在那格）。宝箱奖励规则另行接入。

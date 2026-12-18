@@ -6,19 +6,10 @@ export const RoleEvent = {
     Output: 'role:output',
     WashConfirmed: 'role:washConfirmed',
     GemChanged: 'role:gemChanged',
-    /** 锻造写入已落地，控制器据此刷新角色页的红点、装备栏和背包。 */
     EquipChanged: 'role:equipChanged',
-    /**
-     * 禁军天赋激活落地（2026-12-10 第 181 批）。
-     *
-     * 只给「战力变化横幅」用：天赋页是老风格（`PopupBase` 直接调仓库），没有控制器可广播，
-     * 所以在写入成功那一拍补一个事件；不要指望它承担角色页刷新（那边走自己的 `refresh()`）。
-     */
     TalentChanged: 'role:talentChanged',
-    /** 装备分解弹窗的装备格点击。载荷为装备唯一 ID，来源为点击的格子实例。 */
     DecomposeItemClick: 'role:decomposeItemClick',
 } as const;
-/** IRoleIntent 的 kind 取值。 */
 export enum RoleIntent {
     Bag = 'bag',
     Nav = 'nav',
@@ -32,8 +23,6 @@ export enum RoleIntent {
     GemFilter = 'gemFilter',
 }
 
-
-/** 角色页派发给控制器的交互意图，涵盖导航、背包和养成操作。 */
 export type RoleIntentEvent =
     | { readonly kind: RoleIntent.Bag; readonly tab: RoleBagTabId }
     | { readonly kind: RoleIntent.Nav; readonly navId: RoleNavId }
@@ -45,7 +34,6 @@ export type RoleIntentEvent =
     | { readonly kind: RoleIntent.Equip; readonly id: string; readonly manage?: boolean }
     | { readonly kind: RoleIntent.EquipPart; readonly partId: number }
     | { readonly kind: RoleIntent.GemFilter };
-/** RoleOutput 的 kind 取值。 */
 export enum RoleOutput {
     Render = 'render',
     SelectBag = 'selectBag',
@@ -63,8 +51,6 @@ export enum RoleOutput {
     Failed = 'failed',
     DecomposeDone = 'decomposeDone',
 }
-
-
 
 export type RoleOutputEvent<T = IRoleSnapshot> =
     | { readonly kind: RoleOutput.Render; readonly snapshot: T }

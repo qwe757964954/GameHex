@@ -2,10 +2,11 @@ import {
     _decorator, Button, instantiate, Label, Node, UITransform,
 } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
+import type { IPopupOpenParams } from '../../framework/ui/PopupDef';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { roleRepository } from './RoleRepository';
+import type { IRoleUiPort } from './RoleUiPort';
 import { RoleEvent, type RoleOutputEvent, RoleIntent, RoleOutput } from './RoleEvents';
 import { EquipDecomposeFilterPickEvent, EquipDecomposeFilterRow } from './EquipDecomposeFilterRow';
 import { EquipDecomposeItem, type IEquipDecomposeItemViewData } from './EquipDecomposeItem';
@@ -31,15 +32,10 @@ enum FilterMenu {
     Quality = 'quality',
 }
 
-/**
- * 装备分解弹窗（按蓝湖效果稿 `0dbb5bbb` 重建）。
- *
- * 结构：木质标题牌 + 面板、「分解获得」奖励条、装备网格、底部两颗筛选下拉与分解按钮。
- * 进入时**不筛**（按钮显示「全部」）；阶下拉只列背包实际出现的阶，品质下拉 1..7。
- * 任何档位（含「全部」）都按当前筛选重算自动勾选命中项（99 上限沿用
- * `EquipDecomposeTable`），因此进入弹窗等同于「全部 / 全部」全选。分解请求仍经
- * `RoleEvent.Intent` 交给 Controller，回包 `decomposeDone` 由本弹窗收口。
- */
+export interface IEquipDecomposeOpenParams {
+    port: IRoleUiPort;
+}
+
 @ccclass('EquipDecomposePopup')
 export class EquipDecomposePopup extends PopupBase {
     static prefabPath = 'ui/Role/EquipDecomposePopup';
@@ -105,13 +101,16 @@ export class EquipDecomposePopup extends PopupBase {
     private refreshRevision = 0;
     private items: readonly IEquipDecomposeItemViewData[] = [];
     private readonly itemViews = new Map<Node, EquipDecomposeItem>();
+    private port: IRoleUiPort | null = null;
 
     protected onInit(): void {
         this.grid.renderItemFn = this.renderGridItem.bind(this);
         this.bindEvents();
     }
 
-    protected onOpen(): Promise<void> {
+    protected onOpen(params?: IPopupOpenParams<IEquipDecomposeOpenParams> | IEquipDecomposeOpenParams): Promise<void> {
+        const data = (params && 'userData' in params ? params.userData : params) as IEquipDecomposeOpenParams | undefined;
+        this.port = data?.port ?? this.port;
         this.rankLimit = -1;
         this.qualityLimit = -1;
         this.decomposePending = false;
@@ -134,7 +133,6 @@ export class EquipDecomposePopup extends PopupBase {
         super.onDestroy();
     }
 
-    /** 下拉展开时，空白点击先收下拉，不直接关弹窗。 */
     protected canCloseOnBlank(): boolean {
         if (this.menu !== null) {
             this.hideFilterLists();
@@ -144,12 +142,28 @@ export class EquipDecomposePopup extends PopupBase {
     }
 
     private bindEvents(): void {
-        this.btnClose.node.on(Button.EventType.CLICK, () => this.close(), this);
-        this.btnRankFilter.node.on(Button.EventType.CLICK, () => this.toggleMenu(FilterMenu.Rank), this);
-        this.btnQualityFilter.node.on(Button.EventType.CLICK, () => this.toggleMenu(FilterMenu.Quality), this);
+        this.btnClose.node.on(Button.EventType.CLICK, this.onCloseButtonClick, this);
+        this.btnRankFilter.node.on(Button.EventType.CLICK, this.onRankFilterClick, this);
+        this.btnQualityFilter.node.on(Button.EventType.CLICK, this.onQualityFilterClick, this);
         this.rankList.node.on(EquipDecomposeFilterPickEvent.TYPE, this.pickRank, this);
         this.qualityList.node.on(EquipDecomposeFilterPickEvent.TYPE, this.pickQuality, this);
-        this.btnConfirm.node.on(Button.EventType.CLICK, () => this.confirm(), this);
+        this.btnConfirm.node.on(Button.EventType.CLICK, this.onConfirmButtonClick, this);
+    }
+
+    private onCloseButtonClick(): void {
+        this.close();
+    }
+
+    private onRankFilterClick(): void {
+        this.toggleMenu(FilterMenu.Rank);
+    }
+
+    private onQualityFilterClick(): void {
+        this.toggleMenu(FilterMenu.Quality);
+    }
+
+    private onConfirmButtonClick(): void {
+        this.confirm();
     }
 
     private toggleMenu(menu: FilterMenu): void {
@@ -170,7 +184,6 @@ export class EquipDecomposePopup extends PopupBase {
         this.renderFilterChecks();
     }
 
-    /** 阶下拉只列背包实际出现的阶；「全部」(-1) 固定在首位。 */
     private syncFilterOptions(entries: readonly IRoleBagEntry[]): void {
         this.syncRankRows(decomposeRankOptions(this.candidateFacts(entries)));
         this.buildQualityRows();
@@ -192,7 +205,6 @@ export class EquipDecomposePopup extends PopupBase {
                 value,
             ));
         }
-        // 已选阶被分解完 ⇒ 回到「全部」，避免按钮文案指向不存在的档位
         if (!values.includes(this.rankLimit)) this.rankLimit = -1;
         this.layoutFilterRows(this.rankList, this.rankRows);
     }
@@ -271,7 +283,6 @@ export class EquipDecomposePopup extends PopupBase {
 
     private onFilterChanged(): void {
         this.hideFilterLists();
-        // 切档（含回到「全部」）都按当前筛选重算勾选：命中项自动全选，最多 99 件
         this.selectFiltered();
         this.renderFilterTitles();
         void this.refresh();
@@ -293,10 +304,9 @@ export class EquipDecomposePopup extends PopupBase {
         }));
     }
 
-    /** 按当前筛选全选命中项（「全部」即全选），最多 99 件。 */
     private selectFiltered(): void {
         this.selectedIds.clear();
-        const entries = roleRepository.decomposeCandidates();
+        const entries = this.port?.decomposeCandidates() ?? [];
         for (const id of autoSelectDecompose(this.candidateFacts(entries), this.filter())) {
             this.selectedIds.add(id);
         }
@@ -320,9 +330,9 @@ export class EquipDecomposePopup extends PopupBase {
 
     private async refresh(): Promise<void> {
         const context = this.popupOpenContext;
-        if (!context || context.cancelled) return;
+        if (!context || context.cancelled || !this.port) return;
         const revision = ++this.refreshRevision;
-        const all = roleRepository.decomposeCandidates();
+        const all = this.port.decomposeCandidates();
         this.syncFilterOptions(all);
         const filter = this.filter();
         const filtered = all.filter(entry => decomposeFitsFilter(entry.rank, entry.quality, filter));
@@ -337,7 +347,6 @@ export class EquipDecomposePopup extends PopupBase {
                 iconFrame,
                 qualityFrame,
                 rankText: bagRankText(entry),
-                // 暂无可独立读取的装备等级，右下角先复用品阶。
                 levelText: entry.rank > 0 ? `Lv.${entry.rank}` : '',
             };
         }));
@@ -378,12 +387,12 @@ export class EquipDecomposePopup extends PopupBase {
     }
 
     private renderSummary(): void {
-        const summary = roleRepository.decomposeSummary(Array.from(this.selectedIds));
+        const summary = this.port?.decomposeSummary(Array.from(this.selectedIds))
+            ?? { ids: [], count: 0, gain: 0, resId: 0 };
         this.renderReward(summary.gain);
         this.renderControls(summary.count > 0);
     }
 
-    /** 奖励条按实际返还物数量居中排布（当前只返还精炼石，1 格居中；稿中的 3 格是模拟数据）。 */
     private renderReward(gain: number): void {
         for (const child of this.rewardContent.children.slice()) {
             child.removeFromParent();
@@ -423,7 +432,6 @@ export class EquipDecomposePopup extends PopupBase {
             this.close();
             return;
         }
-        // 失败提示由 RolePage → RoleBagPanel.finishDecompose 统一收口，这里只恢复可用态。
         this.renderControls();
         void this.refresh();
     }

@@ -19,7 +19,7 @@ import { buildSettlementMvp } from '../assets/script/app/zcds/model/ZCSettlement
  *  ③ `damageStats` 的 owner 口径不受影响（老结算 / 统计上报还在用）。
  */
 
-const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams'];
+const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpSkillBinding', 'skillAttrModifier', 'pvpAttrMap', 'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams'];
 const tables = Object.fromEntries(names.map((name) => {
     const source = JSON.parse(readFileSync(`assets/remoteRef/${name}.json`, 'utf8'));
     return [name, Array.isArray(source)

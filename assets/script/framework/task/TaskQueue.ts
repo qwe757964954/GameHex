@@ -1,10 +1,26 @@
 import { ScriptObject } from "../base/ScriptObject";
 
+interface ITaskWrap {
+    task: Function;
+    _caller: any;
+    _cancelCaller: any;
+    cancelCallback: Function | null;
+    resolve?: (value?: any) => void;
+    p1?: any;
+    p2?: any;
+    p3?: any;
+    p4?: any;
+    p5?: any;
+    p6?: any;
+    destroyed?: boolean;
+    isFulfilled?: boolean;
+}
+
 export class TaskQueue extends ScriptObject {
     public static __cname: string = "TaskQueue";
     // 任务队列
-    private _queue = [];
-    private _resolve: (value?: void) => void = null;
+    private _queue: ITaskWrap[] = [];
+    private _resolve: ((value?: void) => void) | null = null;
     private _stopping = false;
 
     // 队列长度为0了,但可能最后一个还在运行await,所以加入busy判断更准确
@@ -21,10 +37,10 @@ export class TaskQueue extends ScriptObject {
     destroy(): void {
         let t = this;
         t.onStop();
-        t._queue = null;
+        t._queue.length = 0;
         t._resolve = null;
-        t._stopping = null;
-        t._isBusy = null;
+        t._stopping = false;
+        t._isBusy = false;
         super.destroy();
     }
 
@@ -105,8 +121,9 @@ export class TaskQueue extends ScriptObject {
             }
 
             //执行队列里面的所有任务
-            while (t._queue && t._queue.length > 0) {
-                let taskWrap = t._queue.shift()
+            while (t._queue.length > 0) {
+                const taskWrap = t._queue.shift();
+                if (!taskWrap) continue;
                 let ret: any
                 let task = taskWrap.task as Function
                 let caller = taskWrap._caller
@@ -117,13 +134,14 @@ export class TaskQueue extends ScriptObject {
 
                         let p1 = await task.call(caller, taskWrap.p1, taskWrap.p2, taskWrap.p3, taskWrap.p4, taskWrap.p5, taskWrap.p6)
                         //此时有可能已经被回收
-                        if (!!t.isValid == false) {
+                        if (!t.isValid) {
                             return
                         }
                         let p2 = t.stopRace(taskWrap)
                         let temp = await Promise.race([p1, p2]);
-                        //此时有可能已经被回收
-                        if (!!t.isValid == false) {
+                        //此时有可能已经被回收（getter 在 await 后可能已失效）
+                        const stillValid: boolean = t.isValid;
+                        if (!stillValid) {
                             return
                         }
                         if (temp && temp.taskQueueIsStop) {
@@ -137,8 +155,7 @@ export class TaskQueue extends ScriptObject {
                 }
                 taskWrap.destroyed = true;
                 if (taskWrap.resolve) {
-                    taskWrap.resolve(ret)
-                    taskWrap = null;
+                    taskWrap.resolve(ret);
                 }
             }
             if (t._stopping) {
@@ -151,9 +168,9 @@ export class TaskQueue extends ScriptObject {
     /**
      * 插入一个任务到队列
      */
-    queue(caller: any, task: (p1?: any, p2?: any, p3?: any, p4?: any, p5?: any, p6?: any) => Promise<any>, p1?: any, p2?: any, p3?: any, p4?: any, p5?: any, p6?: any): Promise<any> {
-        if (this._queue == null) {
-            return
+    queue(caller: any, task: (p1?: any, p2?: any, p3?: any, p4?: any, p5?: any, p6?: any) => Promise<any>, p1?: any, p2?: any, p3?: any, p4?: any, p5?: any, p6?: any): Promise<any> | undefined {
+        if (this.destroyed) {
+            return undefined;
         }
         return this.queue2(caller, task, null, null, p1, p2, p3, p4, p5, p6)
     }
@@ -161,28 +178,29 @@ export class TaskQueue extends ScriptObject {
     /**
      * 插入一个任务到队列(支持中途取消任务,取消后执行取消回调)
      */
-    queue2(caller: any, task: (p1?: any, p2?: any, p3?: any, p4?: any, p5?: any, p6?: any) => Promise<any>, cancelCaller: any, cancelCallback: () => Promise<any>, p1?: any, p2?: any, p3?: any, p4?: any, p5?: any, p6?: any): Promise<any> {
+    queue2(caller: any, task: (p1?: any, p2?: any, p3?: any, p4?: any, p5?: any, p6?: any) => Promise<any>, cancelCaller: any, cancelCallback: (() => Promise<any>) | null, p1?: any, p2?: any, p3?: any, p4?: any, p5?: any, p6?: any): Promise<any> | undefined {
         let t = this;
-        if (t._queue == null) {
-            return
+        if (t.destroyed) {
+            return undefined;
         }
         return new Promise<any>((resolve) => {
             //插入任务队列
-            let taskWrap: any = {}
-            taskWrap.task = task
-            taskWrap._caller = caller
-            taskWrap._cancelCaller = cancelCaller
-            taskWrap.cancelCallback = cancelCallback
-            taskWrap.resolve = resolve
-            taskWrap.p1 = p1
-            taskWrap.p2 = p2
-            taskWrap.p3 = p3
-            taskWrap.p4 = p4
-            taskWrap.p5 = p5
-            taskWrap.p6 = p6
-            t._queue.push(taskWrap)
+            const taskWrap: ITaskWrap = {
+                task,
+                _caller: caller,
+                _cancelCaller: cancelCaller,
+                cancelCallback,
+                resolve,
+                p1,
+                p2,
+                p3,
+                p4,
+                p5,
+                p6,
+            };
+            t._queue.push(taskWrap);
 
-            t.runQueue()
+            t.runQueue();
         })
     }
 
@@ -193,12 +211,9 @@ export class TaskQueue extends ScriptObject {
         }
         t._stopping = true;
 
-        if (t._queue == null) {
-            return
-        }
-
         while (t._queue.length > 0) {
-            let taskWrap = t._queue.shift()
+            const taskWrap = t._queue.shift();
+            if (!taskWrap) continue;
             let ret: any
             let caller = taskWrap._caller
             if (caller == null || (caller != null && caller.destroyed !== true)) {
@@ -206,8 +221,7 @@ export class TaskQueue extends ScriptObject {
             }
             taskWrap.destroyed = true;
             if (taskWrap.resolve) {
-                taskWrap.resolve(ret)
-                taskWrap = null;
+                taskWrap.resolve(ret);
             }
         }
 

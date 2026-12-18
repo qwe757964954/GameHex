@@ -1,56 +1,21 @@
-import { _decorator, Button, Color, Label, Node, SpriteFrame } from 'cc';
+import { _decorator, Button, Color, game, Label, Node } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
+import { FW } from '../../framework/FW';
 import { requestMainJump } from '../main/MainJump';
 import { loadArt } from '../card/CardLineupIcons';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { qualityFrameName } from '../common/QualityFrameArt';
-import { resolveItemIconRef } from '../common/RewardIcon';
-import { sevenDayRepository, type ISevenDayRepository, type ISevenDaySnapshot, type SevenDayRequestResult } from './SevenDayRepository';
+import { sevenDayRepository, type ISevenDayRepository } from './SevenDayRepository';
 import { loadQualityFrameMap } from '../common/QualityFrameLoader';
+import { SevenDaySessionCoordinator, type ISevenDayViewState } from './SevenDaySessionCoordinator';
 import { SevenDayDayTab } from './SevenDayDayTab';
 import { SevenDayPageTab } from './SevenDayPageTab';
 import { SevenDayPointBox } from './SevenDayPointBox';
 import { SevenDayRewardRow } from './SevenDayRewardRow';
-import { boxProgressOf, boxStateOf, dayHasRedDot, dayLabelOf, discountText, formatRemain, isDayUnlocked, listDayTabs, listRowsOfDay, listRowsOfTab, shopStateOf, taskProgressText, taskStateOf, type SevenDayListRowEvent, SevenDayListRow, SevenDayBoxState, SevenDayShopState, SevenDayTaskState } from './SevenDayTable';
-import type { SevenDayDay } from './SevenDayTypes';
-import { SEVEN_DAY_TEXTS } from './SevenDayTexts';
-import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 「七日狂欢」弹窗（`assets/bundles/main-pages/ui/SevenDay/SevenDay.prefab`）。
- *
- * 版面照搬 FGUI 包「七日狂欢」（`zarts/.../assets/七日狂欢/组件/组件_七日狂欢_主界面.xml`，
- * 720×1280 与画布 1:1），效果图 = `zarts/.../塔防/Q_七日狂欢/七日狂欢效果图.jpg`：
- *   - 上半是背景 + 人物 + 标题美术字，右上角关闭；
- *   - 左侧「剩余时间:」+ 倒计时；
- *   - 两排交错的 7 个天数按钮（第 1/3/5/7 天在上排、第 2/4/6 天在下排，右高左低）；
- *   - 中部三页签（今日福利 / 今日挑战 / 半价礼包）+ 可滚动的奖励行列表；
- *   - 底部一排 5 个积分宝箱 + 当前积分。
- *
- *  **分层**（与 `FirstRechargePage` 同一套）：
- *    数据与判定  `SevenDayTable`（纯函数）+ `SevenDayRepository`（表 / 内存状态 / 请求）
- *    子视图      `SevenDayDayTab`（一天）、`SevenDayPageTab`（一页签）、
- *                `SevenDayRewardRow`（一行，内含 `SevenDayRewardSlot`）、`SevenDayPointBox`（一宝箱）
- *    本类        只做「取数 → 铺到子视图」和「点击 → 发请求 → 重新取数」
- *
- *  项目约定：**样式与布局全在 prefab 的 Inspector 上**；只有「随数据变化的东西」
- *  （行数、进度宽度、按钮三态）才在代码里算。
- *
- *  ⚠️ 列表用项目自带的虚拟列表（`VirtualScrollView`，规则 8）：prefab 里的 `RowView/RowTemplate`
- *  就是它的模板节点，运行时被 clone 复用。**别改成 `cc.ScrollView` + 预摆 N 行** ——
- *  行数上限虽然只有 9（表里最多的一天），但奖励会随版本变，硬编码会静默截断。
- */
 @ccclass('SevenDayPage')
 export class SevenDayPage extends PopupBase {
-    /**
-     * 弹窗预制体在 resources 下的路径（`PopupManager` 用它加载）。
-     *
-     * ⚠️ 目录名**必须**与磁盘一致（`assets/resources/ui/SevenDay/`，S 与 D 大写）：
-     * Android / iOS 的热更新 zip 内路径**大小写敏感**，写成 `ui/sevenDay/...`
-     * 在编辑器里照样能跑（Windows 不敏感），真机上才会 `resources.load` 失败变空弹窗。
-     */
     static prefabPath = 'ui/SevenDay/SevenDay';
 
     @property({ type: Node, tooltip: 'CloseBtn：右上角关闭按钮（挂 cc.Button）' })
@@ -83,557 +48,134 @@ export class SevenDayPage extends PopupBase {
     @property({ type: Color, tooltip: '提示文字异常态颜色；正常态取 prefab Label 颜色' })
     hintErrorColor: Color = new Color(226, 88, 74, 255);
 
-    /** 数据端口；测试可替换。 */
-    private repo: ISevenDayRepository = sevenDayRepository;
-
-    /**
-     * 页签栏开关 —— **默认关，这是老端口径**（2026-09-26 按用户要求完全对齐老端实拍）。
-     *
-     * FGUI 原稿里 `<list name="list_tab" … visible="false">`，老端 `listTab.update([SevenDayTab.task])`
-     * 只喂一个页签、`selectTab` 恒为 `SevenDayTab.task` ⇒ 界面上**没有页签栏**，只有一个混合列表
-     * = 当天全部任务（今日福利 + 今日挑战混排，见 `listRowsOfDay`；day1 共 10 条）。
-     *
-     * 置 `true` 会恢复「按 `typeName` 分组」的 3 页签（`listDayTabs` / `listRowsOfTab` 一直都在），
-     * 但**必须同时**把 `RowView` 的顶边从 392 改回 450 —— 页签栏占 382..450，不然列表压住它。
-     * 这条开关与 `SevenDayTable.ts` 文件头、`tests/seven-day.test.ts` 的契约用例三处要一起改。
-     */
     private static readonly SHOW_PAGE_TAB_BAR = false;
 
-    private snapshot: ISevenDaySnapshot | null = null;
-    /** 当前选中的天（1-based）。`0` = 还没定（首帧按创角第几天）。 */
-    private selectedDay = 0;
-    /** 当前选中的页签名（`typeName`）；空串 = 还没定（取当天第一个页签）。 */
-    private selectedTab = '';
-    private busy = false;
-    private elapsed = 0;
-    /** 品质框（4 档固定图），首次用到后缓存 —— 与档位无关，不用每次重载。 */
-    private qualityFrames: Map<string, SpriteFrame> | null = null;
-
-    /** 每次「取数 → 铺界面」递增，用来丢弃过期的异步结果。 */
-    private presentRevision = 0;
-    private loadRevision = 0;
-    /** 列表数据（`renderItemFn` 按 index 取）。 */
-    private rows: SevenDayListRowEvent[] = [];
-    /** 提示文字正常态颜色：从 prefab Label 上取。 */
+    private repo: ISevenDayRepository = sevenDayRepository;
     private readonly hintIdleColor = new Color();
-    /**
-     * 「这一趟」渲染要用的上下文。
-     *
-     * ⚠️ `renderItemFn` 是长驻回调，必须从这里**现取** snapshot / 预加载图，
-     *    不能闭包捕获 `present()` 的入参（否则后续 reload 都拿第一份快照渲染，见 `presentRows`）。
-     */
-    private rowContext: {
-        readonly snapshot: ISevenDaySnapshot;
-        readonly qualityFrames: Map<string, SpriteFrame>;
-        readonly iconFrames: Map<number, SpriteFrame>;
-    } | null = null;
+    private lastDataRevision = -1;
+    private readonly coordinator = new SevenDaySessionCoordinator({
+        repo: this.repo,
+        caller: this,
+        isAlive: () => this.isPopupOpen && this.isValid,
+        frameTimeMs: () => game.totalTime,
+        loadQualityFrames: () => loadQualityFrameMap(),
+        loadIconFrame: (ref) => loadArt(ref.name, ref.root),
+        showReward: (goods) => {
+            FW.ShowReward(goods);
+        },
+        requestJump: (goto) => {
+            requestMainJump(this, { goto });
+        },
+        showPageTabBar: SevenDayPage.SHOW_PAGE_TAB_BAR,
+    });
+    private readonly onRowActionIndex = (index: number): void => {
+        this.coordinator.activateRow(index);
+    };
 
     protected onInit(): void {
         this.hintIdleColor.set(this.hintLabel.color);
-
-        // 「点空白关闭」的内容区（`PopupBase.contentNodes`）在 prefab 上配好：
-        // CloseBtn / DayBar / TabBar / RowView / BoxBar。代码不再回填一份 ——
-        // 那样改结构要改两处，且代码里的那份会盖掉 Inspector 的配置。
+        this.coordinator.setViewListener((view) => this.renderView(view));
         this.closeButton.on(Button.EventType.CLICK, this.onCloseClick, this);
         this.rowList.renderItemFn = (node, index) => this.renderRow(node, index);
 
-        // 三个 item 组一律「一个具名方法管一组」：点的是谁由 item 自己在 prefab 上配的身份
-        // （`SevenDayDayTab.day` / `SevenDayPointBox.slot`）给出，不写闭包去捕获实例。
         for (const tab of this.dayTabs) tab.node.on(Button.EventType.CLICK, this.onDayClick, this);
         for (const tab of this.pageTabs) tab.node.on(Button.EventType.CLICK, this.onPageTabClick, this);
         for (const box of this.boxes) box.boxButton.on(Button.EventType.CLICK, this.onBoxClick, this);
     }
 
     protected async onOpen(): Promise<void> {
-        this.busy = false;
-        this.selectedTab = '';
-        this.setHint('');
-        // 打开时向服务端要一次最新状态；连不上就跳过（继续用内存快照渲染，不弹错）。
-        await this.repo.refreshFromServer(this);
-        if (!this.alive) return;
-        await this.reload();
+        await this.coordinator.open();
     }
 
-    /** 供测试注入替身 Repository。 */
     setRepository(repository: ISevenDayRepository): void {
         this.repo = repository;
+        this.coordinator.setRepository(repository);
     }
 
-    /** 倒计时每秒走一格；跨天时整体重算（替代老端的 `theNextDay` 事件）。 */
-    protected update(deltaTime: number): void {
-        this.elapsed += deltaTime;
-        if (this.elapsed < 1) return;
-        this.elapsed = 0;
-        const snapshot = this.snapshot;
-        if (!snapshot) return;
-        this.presentTime(snapshot);
-        // 跨天：创角第几天变了就把整个界面重铺一次（新的天解锁、旧的天按钮状态变）
-        const nextCurDay = deriveCurDayOf(snapshot, Date.now());
-        if (nextCurDay !== snapshot.curDay && !this.busy) {
-            void this.reload();
-        }
+    protected update(_deltaTime: number): void {
+        this.coordinator.tick();
     }
 
-    // ============================================================
-    // 取数与渲染
-    // ============================================================
-
-    private async reload(): Promise<void> {
-        const revision = ++this.loadRevision;
-        const snapshot = await this.repo.load();
-        if (!this.alive || revision !== this.loadRevision) return;
-        this.snapshot = snapshot;
-
-        if (snapshot.tasks.length === 0 && snapshot.shops.length === 0) {
-            this.presentEmpty();
-            return;
-        }
-        // 首次（或换了天后）校准选中的天与页签
-        if (this.selectedDay <= 0) this.selectedDay = snapshot.curDay;
-        if (this.selectedDay > snapshot.taskMaxDay && snapshot.taskMaxDay > 0) {
-            this.selectedDay = snapshot.taskMaxDay;
-        }
-        await this.present();
+    onDestroy(): void {
+        this.coordinator.dispose();
+        super.onDestroy();
     }
 
-    private async present(): Promise<void> {
-        const snapshot = this.snapshot;
-        if (!snapshot) return;
-        const revision = ++this.presentRevision;
-
-        const tabs = SevenDayPage.SHOW_PAGE_TAB_BAR
-            ? listDayTabs(snapshot.tasks, snapshot.shops, this.selectedDay)
-            : [];
-        if (tabs.length === 0) {
-            this.selectedTab = '';
-        } else if (!tabs.some((tab) => tab.typeName === this.selectedTab)) {
-            const firstTab = tabs[0];
-            if (firstTab) this.selectedTab = firstTab.typeName;
-        }
-
-        this.presentTime(snapshot);
-        this.presentDayTabs(snapshot);
-        this.presentPageTabs(snapshot, tabs);
-
-        //  品质框与图标必须先 **await 完**再铺界面：行渲染是同步的，在里面现加载会在滚动时
-        //  先闪一帧上一行的图（`VScrollView` 回收残影同款缺陷）。
-        // ⚠️ 行数据要**先**算出来：`loadIconFrames` 得按「这一趟的行」决定预加载哪些图标，
-        //    而它在 `presentRows` 之前 await。若在那里面读 `this.rows`，拿到的是**上一帧**的行
-        //    （首次打开时还是空数组）—— 症状是所有奖励图标都不加载、静默只画品质框，不报错。
-        // ⚠️ 默认（页签栏关）走 `listRowsOfDay`：老端 `GetTlRefSevenDay(day, task)` 口径，
-        //    当天全部 `type=2` 一个列表混排。别再改回 `listRowsOfTab`（那会只剩一个 typeName 的行）。
-        const rows = SevenDayPage.SHOW_PAGE_TAB_BAR
-            ? listRowsOfTab(snapshot.tasks, snapshot.shops, this.selectedDay, this.selectedTab, snapshot.state)
-            : listRowsOfDay(snapshot.tasks, this.selectedDay, snapshot.state);
-
-        const [qualityFrames, iconFrames] = await Promise.all([
-            this.loadQualityFrames(),
-            this.loadIconFrames(snapshot, rows),
-        ]);
-        if (!this.alive || revision !== this.presentRevision) return;
-
-        this.presentRows(snapshot, rows, qualityFrames, iconFrames);
-        this.presentBoxes(snapshot, iconFrames);
-        this.pointLabel.string = String(snapshot.state.point);
-    }
-
-    private presentTime(snapshot: ISevenDaySnapshot): void {
-        this.timeLabel.string = snapshot.endTimeMs > 0
-            ? formatRemain(snapshot.endTimeMs - Date.now())
-            : '';
-    }
-
-    private presentDayTabs(snapshot: ISevenDaySnapshot): void {
+    private renderView(view: ISevenDayViewState): void {
+        this.timeLabel.string = view.timeText;
+        this.setHint(view.hintText, view.hintError);
+        if (view.dataRevision === this.lastDataRevision) return;
+        this.lastDataRevision = view.dataRevision;
+        this.tabBar.active = view.showTabBar;
         for (const tab of this.dayTabs) {
-            const day = tab.day;
-            // 表里配了几天就显示几天（老端 `GetTaskMaxDay`）
-            if (snapshot.taskMaxDay > 0 && day > snapshot.taskMaxDay) {
+            const item = view.dayTabs[tab.day - 1];
+            if (!item || item.hidden) {
                 tab.hide();
                 continue;
             }
             tab.node.active = true;
-            tab.render(
-                dayLabelOf(day, SEVEN_DAY_TEXTS.dayPrefix, SEVEN_DAY_TEXTS.daySuffix),
-                isDayUnlocked(day, snapshot.curDay),
-                day === this.selectedDay,
-                dayHasRedDot(snapshot.tasks, day, snapshot.curDay, snapshot.state),
-            );
+            tab.render(item.label, item.unlocked, item.selected, item.hasRedDot);
         }
-    }
-
-    private presentPageTabs(snapshot: ISevenDaySnapshot, tabs: readonly { readonly typeName: string }[]): void {
-        // 老端口径：页签栏整块不显示（FGUI 原稿 `list_tab` 就是 `visible="false"`，见 `SHOW_PAGE_TAB_BAR`）。
-        // ⚠️ 必须在**代码里**关，不能只靠 prefab 关 —— 否则有人把 prefab 的 `_active` 改回 true
-        //    就会「页签露出来 + 列表压住它」（`RowView` 顶边 392 < 页签底边 450）。
-        this.tabBar.active = SevenDayPage.SHOW_PAGE_TAB_BAR;
-        if (!SevenDayPage.SHOW_PAGE_TAB_BAR) {
-            for (const tab of this.pageTabs) tab.hide();
-            return;
-        }
-        const views = this.pageTabs;
-        for (let index = 0; index < views.length; index++) {
-            const tab = tabs[index];
-            if (!tab) {
-                views[index].hide();
+        for (let index = 0; index < this.pageTabs.length; index++) {
+            const tab = this.pageTabs[index];
+            const item = view.pageTabs[index];
+            if (!item || item.hidden) {
+                tab.hide();
                 continue;
             }
-            views[index].node.active = true;
-            views[index].render(
-                tab.typeName,
-                tab.typeName === this.selectedTab,
-                this.tabHasRedDot(snapshot, tab.typeName),
-            );
+            tab.node.active = true;
+            tab.render(item.typeName, item.selected, item.hasRedDot);
         }
-    }
-
-    private presentRows(
-        snapshot: ISevenDaySnapshot,
-        rows: SevenDayListRowEvent[],
-        qualityFrames: Map<string, SpriteFrame>,
-        iconFrames: Map<number, SpriteFrame>,
-    ): void {
-        // 行由 `present()` 提前算好传进来（图标预加载要用同一份，见那里的注释）。
-        this.rows = rows;
-        // 长驻回调必须从字段取当前快照，不能闭包捕获本次入参，否则后续刷新会一直用第一份数据。
-        this.rowContext = { snapshot, qualityFrames, iconFrames };
-        this.rowList.refreshList(this.rows);
-    }
-
-    /** 虚拟列表的行渲染（被 clone 复用的槽位 → 每次都按当前 `this.rows` / `rowContext` 重铺）。 */
-    private renderRow(node: Node, index: number): void {
-        const view = node.getComponent(SevenDayRewardRow);
-        // 回调按 **index 现取** `this.rows[index]`，不能闭包捕获 `row` ——
-        // 同一个实例会被复用到别的下标（`renderItemFn` 每次重铺都会重新赋值）。
-        view.onAction = () => {
-            const current = this.rows[index];
-            if (current) void this.onRowAction(current);
-        };
-        const context = this.rowContext;
-        const row = this.rows[index];
-        if (!context || !row) {
-            view.hide();
-            return;
-        }
-        node.active = true;
-        view.render(this.buildRowView(context.snapshot, row, context.qualityFrames, context.iconFrames));
-    }
-
-    /** 把一行数据翻译成 `SevenDayRewardRow.render()` 要的视图模型。 */
-    private buildRowView(
-        snapshot: ISevenDaySnapshot,
-        row: SevenDayListRowEvent,
-        qualityFrames: Map<string, SpriteFrame>,
-        iconFrames: Map<number, SpriteFrame>,
-    ): Parameters<SevenDayRewardRow['render']>[0] {
-        const texts = SEVEN_DAY_TEXTS;
-        if (row.kind === SevenDayListRow.Task) {
-            const task = row.task;
-            const state = taskStateOf(task, snapshot.state);
-            const reward = task.reward[0];
-            return {
-                title: task.name,
-                progress: taskProgressText(
-                    task,
-                    snapshot.state,
-                    { progress: texts.taskProgress, fight: texts.taskFight, unFight: texts.taskUnFight },
-                    // 关卡号 → 关卡名：Demo3.8 还没有「章节-关卡」映射，直接回数字，
-                    // 由 `taskFight` 模板拼成「通关第N关」。
-                    (level) => String(level),
-                ),
-                action: {
-                    text: state === SevenDayTaskState.Claimable ? texts.taskClaim
-                        : state === SevenDayTaskState.Taken ? texts.taskTaken
-                            : state === SevenDayTaskState.Goto ? texts.taskGoto
-                                : texts.taskUndone,
-                    tone: state === SevenDayTaskState.Undone ? 'red' : 'green',
-                    // 未完成 / 已领取都不可点
-                    enabled: state === SevenDayTaskState.Claimable || state === SevenDayTaskState.Goto,
-                    redDot: state === SevenDayTaskState.Claimable,
-                },
-                discount: '',
-                soldOut: false,
-                taken: state === SevenDayTaskState.Taken,
-                qualityFrame: this.qualityFrameOf(reward, snapshot, qualityFrames),
-                iconFrame: this.iconFrameOf(reward, snapshot, iconFrames),
-            };
-        }
-
-        const shop = row.shop;
-        const state = shopStateOf(shop, snapshot.state);
-        const reward = shop.rewards[0];
-        return {
-            title: shop.name,
-            progress: '',
-            action: {
-                text: state === SevenDayShopState.SoldOut ? texts.shopSoldOut
-                    : state === SevenDayShopState.Free ? texts.shopFree
-                        : texts.shopBuy,
-                tone: state === SevenDayShopState.Free ? 'green' : 'blue',
-                enabled: state !== SevenDayShopState.SoldOut,
-                redDot: state === SevenDayShopState.Free,
-            },
-            discount: discountText(shop.discount, texts.discount),
-            soldOut: state === SevenDayShopState.SoldOut,
-            taken: false,
-            qualityFrame: this.qualityFrameOf(reward, snapshot, qualityFrames),
-            iconFrame: this.iconFrameOf(reward, snapshot, iconFrames),
-        };
-    }
-
-    private presentBoxes(snapshot: ISevenDaySnapshot, iconFrames: Map<number, SpriteFrame>): void {
         for (const box of this.boxes) {
-            const slot = box.slot;
-            const row = snapshot.boxes[slot];
-            if (!row) {
+            const item = view.boxes[box.slot];
+            if (!item || item.hidden) {
                 box.hide();
                 continue;
             }
             box.node.active = true;
-            const state = boxStateOf(row, snapshot.state);
-            const qualityFrame = this.qualityFrameOf(row.reward[0], snapshot, null);
-            box.render(
-                row.point,
-                boxProgressOf(slot, snapshot.boxes, snapshot.state.point),
-                state,
-                qualityFrame,
-                // 宝箱里的奖励物品（图一里三个宝箱都带物品图；老端 `com_goods` 就是干这个的）
-                this.iconFrameOf(row.reward[0], snapshot, iconFrames),
-            );
+            box.render(item.need, item.progress, item.state, item.qualityFrame, item.iconFrame);
         }
+        this.pointLabel.string = view.pointText;
+        this.rowList.refreshList(view.rowCount);
     }
 
-    /** 一档都没有（表没读到）时的样子：全部隐藏 + 提示。 */
-    private presentEmpty(): void {
-        for (const tab of this.dayTabs) tab.hide();
-        for (const tab of this.pageTabs) tab.hide();
-        for (const box of this.boxes) box.hide();
-        this.rowList.refreshList([]);
-        this.pointLabel.string = '0';
-        this.timeLabel.string = '';
-        this.setHint(SEVEN_DAY_TEXTS.empty);
+    private renderRow(node: Node, index: number): void {
+        const view = node.getComponent(SevenDayRewardRow);
+        view.setActionIndex(index);
+        view.onAction = this.onRowActionIndex;
+        const rowView = this.coordinator.rowViewAt(index);
+        if (!rowView) {
+            view.hide();
+            return;
+        }
+        node.active = true;
+        view.render(rowView);
     }
-
-    // ============================================================
-    // 交互
-    // ============================================================
 
     private onCloseClick(): void {
         this.closeByButton();
     }
 
-    /**
-     * 天球点击（7 个按钮共用这一个具名方法）。
-     *
-     * ⚠️ `Button.EventType.CLICK` 派发的第一个参数是 **Button 组件**，不是 `Event`
-     *    （引擎 `button.ts`：`this.node.emit(Button.EventType.CLICK, this)`）——
-     *    所以别去找 `event.currentTarget`。
-     */
     private onDayClick(button: Button): void {
         const tab = button.node.getComponent(SevenDayDayTab);
         if (!tab) return;
-        this.selectDay(tab.day);
-    }
-
-    private selectDay(day: SevenDayDay): void {
-        const snapshot = this.snapshot;
-        if (!snapshot) return;
-        if (!isDayUnlocked(day, snapshot.curDay)) {
-            // 老端同：未解锁的天点了只提示，不切页（且要把选中态弹回原来那天）
-            this.setHint(SEVEN_DAY_TEXTS.dayLocked);
-            this.presentDayTabs(snapshot);
-            return;
-        }
-        if (day === this.selectedDay) return;
-        this.selectedDay = day;
-        // 换天时页签要重选（不同天的 typeName 集合可能不同）
-        this.selectedTab = '';
-        this.setHint('');
-        void this.present();
+        this.coordinator.selectDay(tab.day);
     }
 
     private onPageTabClick(button: Button): void {
         const tab = button.node.getComponent(SevenDayPageTab);
         if (!tab) return;
-        const name = tab.typeName;
-        if (name.length === 0 || name === this.selectedTab) return;
-        this.selectedTab = name;
-        void this.present();
+        this.coordinator.selectPageTab(tab.typeName);
     }
 
-    private async onBoxClick(button: Button): Promise<void> {
-        // 宝箱的 Button 挂在 `BoxBtn` 子节点上，按「哪个按钮节点属于哪个宝箱」反查实例
-        // （`boxButton` 是 prefab 上绑好的引用，比赌父子层级稳）。
+    private onBoxClick(button: Button): void {
         const box = this.boxes.find((entry) => entry.boxButton === button.node);
         if (!box) return;
-
-        const snapshot = this.snapshot;
-        if (this.busy || !snapshot) return;
-        const row = snapshot.boxes[box.slot];
-        if (!row) return;
-
-        // 只有「可领取」才发请求；未开启 / 已领取都只提示（老端：可领取时领，否则弹奖励预览）
-        if (boxStateOf(row, snapshot.state) !== SevenDayBoxState.Claimable) return;
-        await this.runWrite(() => this.repo.claimBox(row.resId, this));
-    }
-
-    /**
-     * 行内按钮（任务「领取 / 前往」、商品「购买 / 免费」）。
-     *
-     * ⚠️ 参数是**从 `this.rows` 现取的当前行**，不是渲染时捕获的那份 —— 虚拟列表复用节点，
-     * 捕获会点到别的行（见 `SevenDayRewardRow.onAction` 的注释）。
-     */
-    private async onRowAction(row: SevenDayListRowEvent): Promise<void> {
-        const snapshot = this.snapshot;
-        if (this.busy || !snapshot) return;
-
-        if (row.kind === SevenDayListRow.Task) {
-            const state = taskStateOf(row.task, snapshot.state);
-            if (state === SevenDayTaskState.Claimable) {
-                // 老端口径：领任务奖励传的是**天**，服务端按该天所有已完成任务一起结算
-                await this.runWrite(() => this.repo.claimTaskReward(row.task.days, this));
-                return;
-            }
-            if (state === SevenDayTaskState.Goto) {
-                requestMainJump(this, { goto: row.task.goto });
-            }
-            // `undone` / `taken` 的按钮本来就是 `interactable=false`
-            return;
-        }
-
-        const state = shopStateOf(row.shop, snapshot.state);
-        if (state === SevenDayShopState.SoldOut) return;
-        // 「免费」与「可购买」走同一条请求（老端也是同一个 `buyShop`，`cost <= 0` 由服务端判定）
-        await this.runWrite(() => this.repo.buyShop(row.shop.id, this));
-    }
-
-    /**
-     * 写请求的公共壳：置忙、发请求、按结果给提示、成功后重取数。
-     *
-     * 四条写路径（领任务奖励 / 买商品 / 领宝箱）**共用同一段**，避免各写一份漏掉
-     * `busy` 复位或 `alive` 判定（页面在请求返回前被关掉时 `setHint` 会写到已销毁的 Label 上）。
-     */
-    private async runWrite(write: () => Promise<SevenDayRequestResult>): Promise<void> {
-        if (this.busy) return;
-        this.busy = true;
-        const result = await write();
-        this.busy = false;
-        if (!this.alive) return;
-        if (result === NetRequestStatus.Offline) {
-            this.setHint(SEVEN_DAY_TEXTS.offline, true);
-            return;
-        }
-        if (result === NetRequestStatus.Failed) {
-            this.setHint(SEVEN_DAY_TEXTS.failed, true);
-            return;
-        }
-        this.setHint('');
-        await this.reload();
-    }
-
-    // ============================================================
-    // 工具
-    // ============================================================
-
-    /** 某页签当天是否有红点（任务页签看可领取；宝箱红点归到底部，不重复画）。 */
-    private tabHasRedDot(snapshot: ISevenDaySnapshot, typeName: string): boolean {
-        // 老端 `hasRedDot(selectDay, tab)` 里的 `ref.days > curDay` 过滤这里**不用再写**：
-        // `selectedDay` 恒 `<= curDay`（初值取 `curDay`，且 `onDayClick` 拦掉了未解锁的天）。
-        for (const task of snapshot.tasks) {
-            if (task.days !== this.selectedDay || task.typeName !== typeName) continue;
-            if (taskStateOf(task, snapshot.state) === SevenDayTaskState.Claimable) return true;
-        }
-        return false;
-    }
-
-    /**
-     * 奖励 → 品质框。
-     *
-     * `qualityFrames` 传 `null` 时（宝箱那条路）**返回 `null`** —— 让节点保留 prefab 上的静态框，
-     * 而不是去查一个没预加载的 map（那会给出 `undefined`，`Sprite.spriteFrame = undefined`
-     * 在部分版本上会抛）。
-     */
-    private qualityFrameOf(
-        reward: { readonly resId: number } | undefined,
-        snapshot: ISevenDaySnapshot,
-        qualityFrames: Map<string, SpriteFrame> | null,
-    ): SpriteFrame | null {
-        if (!reward || !qualityFrames) return null;
-        const info = snapshot.items.get(reward.resId);
-        const quality = info ? info.quality : 1;
-        return qualityFrames.get(qualityFrameName(quality)) ?? null;
-    }
-
-    private iconFrameOf(
-        reward: { readonly resId: number } | undefined,
-        snapshot: ISevenDaySnapshot,
-        iconFrames: Map<number, SpriteFrame>,
-    ): SpriteFrame | null {
-        if (!reward) return null;
-        return iconFrames.get(reward.resId) ?? null;
-    }
-
-    /**
-     * 预加载当前页签各行奖励的图标；解析不出路径的条目直接跳过（奖励格降级成「只画品质框」）。
-     *
-     * ⚠️ 别在这里加 `SEVEN_DAY_ITEM_ICON_MAP.size === 0 → 早退`：白名单**现在就是空的**，
-     *    图标靠 `item.icon` 的资源路径直通（见 `common/RewardIcon.splitIconPath`），
-     *    加那条早退会让所有图标静默消失。
-     */
-    private async loadIconFrames(
-        snapshot: ISevenDaySnapshot,
-        rows: readonly SevenDayListRowEvent[],
-    ): Promise<Map<number, SpriteFrame>> {
-        const frames = new Map<number, SpriteFrame>();
-        const wanted = new Map<number, { root: string; name: string }>();
-        const collect = (reward: { readonly resId: number } | undefined): void => {
-            if (!reward || wanted.has(reward.resId)) return;
-            const info = snapshot.items.get(reward.resId);
-            const ref = info ? resolveItemIconRef(info.icon) : null;
-            if (ref) wanted.set(reward.resId, ref);
-        };
-        for (const row of rows) {
-            collect(row.kind === SevenDayListRow.Task ? row.task.reward[0] : row.shop.rewards[0]);
-        }
-        // ⚠️ 奖励来源有**两处**：列表行 + 底部积分宝箱。只收行的话，宝箱里那件物品的图永远
-        //    加载不出来（症状：宝箱只剩品质框、物品位置空着，不报错也不告警）。
-        for (const box of snapshot.boxes) collect(box.reward[0]);
-        if (wanted.size === 0) return frames;
-
-        await Promise.all(Array.from(wanted.entries()).map(async ([resId, ref]) => {
-            const frame = await loadArt(ref.name, ref.root);
-            if (frame) frames.set(resId, frame);
-        }));
-        return frames;
-    }
-
-    /** 品质框（只有 4 张固定图），首次加载后缓存在实例上。 */
-    private async loadQualityFrames(): Promise<Map<string, SpriteFrame>> {
-        const cached = this.qualityFrames;
-        if (cached) return cached;
-        const frames = await loadQualityFrameMap();
-        this.qualityFrames = frames;
-        return frames;
+        this.coordinator.activateBox(box.slot);
     }
 
     private setHint(text: string, error: boolean = false): void {
         this.hintLabel.string = text;
         this.hintLabel.color = error ? this.hintErrorColor : this.hintIdleColor;
     }
-
-    /** 关闭后使所有在途结果失效：`isPopupOpen` 立即转 false。 */
-    onDestroy(): void {
-        super.onDestroy();
-    }
-
-    private get alive(): boolean {
-        return this.isPopupOpen && (!this.node || this.node.isValid);
-    }
-}
-
-/** 用「现在」重算创角第几天（跨天检测用）。 */
-function deriveCurDayOf(snapshot: ISevenDaySnapshot, nowMs: number): number {
-    // snapshot.curDay 是「now 时刻」的天数；这里只需要「有没有变」，用时间差推就行：
-    // 每过满一天 curDay 才会变，所以用 (now - snapshot.now) 与一天的商做增量。
-    const elapsedDays = Math.floor((nowMs - snapshot.now) / 86400000);
-    return snapshot.curDay + elapsedDays;
 }

@@ -22,7 +22,6 @@ import * as levelBubbleModule from '../assets/script/app/territory/model/Territo
 import * as viewUtilModule from '../assets/script/app/territory/view/TerritoryViewUtil';
 import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 import * as tableParserModule from '../assets/script/app/zcds/model/ZCPvpTableParser';
-// @ts-ignore 编辑器与客户端使用同一组输入验证契约。
 import { normalizeTerritoryMap } from '../tools/map-editor/formats/territory-format.js';
 
 /**
@@ -221,6 +220,7 @@ interface IPatrolViewLike {
         options?: { outlineMaterial?: unknown; prefabSizes?: ReadonlyMap<number, number>; clearedCells?: ReadonlySet<number> }): void;
     step(now: number): void;
     clear(): void;
+    modelTopAnchor(cellId: number): { readonly x: number; readonly y: number } | null;
 }
 
 /**
@@ -294,6 +294,39 @@ function createPatrolSandbox(): { view: IPatrolViewLike; nodes: IPatrolFakeNode[
     assert.deepEqual(loaded.unresolved, []);
     return { view: new loaded.exports.TerritoryMonsterPatrolView({ layer: 1 }), nodes };
 }
+
+test('★ 点击模型锚点：modelTopAnchor 跟巡逻位置走、头顶按对话气泡同一把尺；路线格认同一只怪', () => {
+    const { view, nodes } = createPatrolSandbox();
+    const map = configureTerritoryMap(sourceMap());
+    const layout = buildTerritoryMapLayout(map);
+    const patrols = buildTerritoryMonsterPatrols(map, new TerritoryProgress(map, { unlockedCells: [1, 2, 5] }));
+    const prefabs = new Map([[50021, {}]]);
+    view.sync(map, layout, patrols, prefabs, 1000);
+    const anchor = view.modelTopAnchor(1);
+    assert.ok(anchor !== null, '有怪的承载格 ⇒ 有锚点');
+    const headTop = hexLayout.HEX_GRID_FACE_HEIGHT * 0.8 * monsterBubbleModule.TERRITORY_MONSTER_BUBBLE_HEAD_RATIO;
+    assert.equal(anchor!.x, nodes[0].position.x);
+    assert.ok(Math.abs(anchor!.y - (nodes[0].position.y + headTop)) < 1e-9,
+        `y = 模型节点位置 + 头皮高度（实得 ${anchor!.y}）`);
+
+    // 路线上的其他格也认同一只怪（怪正站在哪，表情就弹在它头顶上方）。
+    const routeCell = patrols[0].route[1];
+    assert.notEqual(routeCell, 1);
+    const visited = view.modelTopAnchor(routeCell);
+    assert.ok(visited !== null, '路线经过的格点击也返回同一只怪的锚点');
+    assert.equal(visited!.x, anchor!.x);
+    assert.equal(view.modelTopAnchor(6), null, '别的片区 / 没有怪 ⇒ null');
+
+    // 走动中锚点跟随节点实时位置，不固定在承载格。
+    view.step(1000 + TERRITORY_MONSTER_PATROL_STEP_MS / 2);
+    const moving = view.modelTopAnchor(1);
+    assert.ok(moving !== null);
+    assert.equal(moving!.x, nodes[0].position.x);
+    assert.ok(Math.abs(moving!.y - (nodes[0].position.y + headTop)) < 1e-9, 'y 跟着节点走');
+
+    view.clear();
+    assert.equal(view.modelTopAnchor(1), null, 'clear 后不再给锚点');
+});
 
 test('巡逻表现按绝对时间移动，重复渲染不中断，撤销与换章清理旧模型', () => {
     const { view, nodes } = createPatrolSandbox();

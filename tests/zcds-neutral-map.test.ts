@@ -10,7 +10,7 @@ import { ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 
 //  `pvpUnit` 已于 2026-09-20 并入 `pvpCard`（单位列内联、加 `unit` 前缀），表已下线。
 const tableNames = [
-    'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
+    'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpSkillBinding', 'skillAttrModifier', 'pvpAttrMap',
     'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
 ] as const;
 const tables = Object.fromEntries(tableNames.map((name) => {

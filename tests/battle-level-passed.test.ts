@@ -60,7 +60,7 @@ function loadModule(tables: ILevelTables): IBattleLevelPassed {
     runInNewContext(code, {
         exports,
         require: (name: string) => {
-            if (name === '../net/CacheMgr') return { CacheMgr: { instance } };
+            if (name === '../cache/CacheMgr') return { CacheMgr: { instance } };
             if (name === '../net/RequestGuard') return { toCount };
             return {};
         },

@@ -45,6 +45,7 @@ function loadModule(path: string, dependencies: Record<string, unknown>): any {
             if (name.endsWith('/ResourceScope')) return { ResourceScope };
             if (name.endsWith('/AssetService')) return { scopeAssetService };
             if (name.endsWith('/ProcedureManager')) return { ProcedureManager: { instance: null } };
+            if (name.endsWith('/log/DevLog')) return { devLog: () => {} };
             const key = resolveSpecifier(path, name);
             assert.ok(key in dependencies, `${path} 引用了未提供的依赖：${name}（解析为 ${key}）`);
             return dependencies[key];

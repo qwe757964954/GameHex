@@ -1,5 +1,3 @@
-/** 角色与装备/宝石系统静态 UI 配色真源（预冻结 cc.Color 实例）。 */
-
 import { Color } from 'cc';
 
 export const ROLE_THEME_COLORS = Object.freeze({

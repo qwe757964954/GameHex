@@ -2,7 +2,7 @@
  * 分支对话（用户 2026-12-07）：系统说完一句 → 玩家从几个选项里挑一句 → 系统按选项给反馈。
  *
  * 表结构是「线性行 + 两条引用列」（`optionKey` / `replyId`，见
- * `tools/config/apply_guide_dialog_choices.py`），播出前由 `buildGuideDialogScript`
+ * `tools/config/patches/apply_guide_dialog_choices.py`），播出前由 `buildGuideDialogScript`
  * 编成「台词拍 / 选项拍」两种。这里守三件事：
  * ① 被引用的反馈行不许混进主序列（否则玩家还没选，系统就把两条反馈都念完了）；
  * ② 选项按钮的位置与宽度（叠在对话条上沿往上，第一颗在最上面）；

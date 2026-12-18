@@ -28,7 +28,6 @@ export interface ITerritoryHudOptions {
     readonly inventorySummary: string;
 }
 
-/** 纯函数：组装主城领地 HUD 展示数据。 */
 export function buildTerritoryHud(options: ITerritoryHudOptions): ITerritoryHudRender {
     const { map, availableChapters, currentChapterId, completion, playerCardCount, wallet, resultNotice, inventorySummary } = options;
     const chapterIndex = availableChapters.indexOf(currentChapterId);
@@ -59,7 +58,6 @@ export interface ITerritoryLevelInfoOptions {
     readonly startingBattle: boolean;
 }
 
-/** 纯函数：组装关卡/首领详情弹窗展示数据。 */
 export function buildTerritoryLevelInfo(options: ITerritoryLevelInfoOptions): ITerritoryLevelInfoContent | null {
     const { site, stage, progress, pendingFixedResourceCells, startingBattle } = options;
     if (!site) return null;
@@ -85,8 +83,6 @@ export function buildTerritoryLevelInfo(options: ITerritoryLevelInfoOptions): IT
     const passed = !!progress && !!site && progress.isAreaPassed(site.cellId);
     const unlocked = !!progress && !!site && (progress.isCellUnlocked(site.cellId) || passed);
 
-    // 占据奖励优先用表里「关卡挂机奖励展示」那句策划文案（`levelInfo.idleRewardShow`），
-    // 它能带上「解锁【商店】」这类硬币之外的信息；没配才退回按硬币拼的兜底。
     const idleRewardShow = stage?.idleRewardShow?.trim() ?? '';
 
     return {
@@ -105,7 +101,6 @@ export function buildTerritoryLevelInfo(options: ITerritoryLevelInfoOptions): IT
     };
 }
 
-/** 纯函数：组装关卡提示弹窗展示数据（敌军阵容与说明）。 */
 export function buildTerritoryLevelTip(
     info: ITerritoryLevelInfoContent | null,
     stage: TerritoryCampaignStage | null,
@@ -134,19 +129,15 @@ export interface ITerritoryPlayerStageOptions {
     readonly stage: TerritoryCampaignStage | null;
     readonly pendingFixedResourceCells: ReadonlySet<number>;
     readonly startingBattle: boolean;
-    /** 本章「战斗奖励」可能掉落的宝箱（`X-新宝箱配置`）；空数组 ⇒ 第二块留空。 */
     readonly treasureChests?: readonly ITerritoryChapterChest[];
 }
 
-/** 纯函数：组装异步 PVP 关卡详情展示数据。 */
 export function buildTerritoryPlayerStage(options: ITerritoryPlayerStageOptions): ITerritoryPlayerStageContent | null {
     const { site, stage, pendingFixedResourceCells, startingBattle, treasureChests } = options;
     if (!site || site.type !== TERRITORY_SITE_TYPE.AsyncPvp) return null;
     return {
         title: TERRITORY_UNBOUND_TYPE_NAMES.asyncPvp,
-        // 「据点描述」直接用关卡表的「关卡目标描述」（`levelInfo.idleDesc`，异步据点关配「战胜对手获得宝箱」）。
         description: stage?.idleDesc ?? '',
-        // 「战斗奖励」= 本章胜利类队列里出现过的宝箱（不是箱里的道具），图标 + 格下方宝箱名。
         chests: treasureChests ?? [],
         scoutCost: TERRITORY_ASYNC_SCOUT_STAMINA,
         fightCost: stage ? Math.max(0, Math.round(stage.staminaCost)) : 0,
@@ -155,7 +146,6 @@ export function buildTerritoryPlayerStage(options: ITerritoryPlayerStageOptions)
     };
 }
 
-/** 纯函数：格式化领地库存汇总文案。 */
 export function buildTerritoryInventorySummary(
     saveState: TerritoryChapterSave | null,
     idleRewardNames: ReadonlyMap<number, string>,
@@ -173,7 +163,6 @@ export function buildTerritoryInventorySummary(
     return parts.join('  ');
 }
 
-/** 纯函数：建立关卡掉落物名称映射字典。 */
 export function buildTerritoryIdleRewardNames(
     stages: readonly { readonly stage: TerritoryCampaignStage }[],
 ): Map<number, string> {

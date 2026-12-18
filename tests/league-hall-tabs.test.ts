@@ -626,8 +626,6 @@ test('C4 ⚠️ 请求体口径：踢人 / 任命 / 申请审批 用的字段名
 test('C5 ⚠️ `memberId` 必须发**十进制字符串**（`LongBits.from` 把普通对象当 zero ⇒ id 静默变 0）', () => {
     assert.ok(REPO_SRC.includes('const id = toIdString(memberId)'), '发之前必须过 toIdString');
     assert.ok(REPO_SRC.includes(`if (!id || id === '0') return Promise.resolve(NetRequestStatus.Failed)`), 'id 认不出来就别发');
-    // 批量 / 数组请求体：联盟这边只有 `unionIds`（加入联盟），本刀不用，但别写成单个
-    assert.ok(MSG_SRC.includes('unionIds'), '加入联盟是数组请求体');
 });
 
 test('C6 任命 / 卸任共用 `officialId + type`（`type=false` 即卸任）', () => {
@@ -658,7 +656,7 @@ test('C7 读缓存走 `CacheMgr` 的 5 张表；缺失不抛', () => {
 
 test('C8 ⚠️ 搜索缓存**独立存放**，不补写进 `CmdUnion` 缓存表', () => {
     assert.ok(REPO_SRC.includes('private readonly searchCache = new Map<string, ILeagueUnionRow>()'));
-    assert.ok(REPO_SRC.includes('this.searchCache.set(unionId, row)'), '搜索的键是**输入原串**');
+    assert.ok(REPO_SRC.includes('this.searchCache.set(id, row)'), '搜索缓存的键用归一后的 id（与请求一致）');
     assert.ok(REPO_SRC.includes('cachedSearch(key: string)'));
     assert.ok(REPO_SRC.includes('clearSearchCache()'));
     // 绝不能往 `CmdUnion` 缓存写别人的联盟（会和「我的联盟」抢同一个 tlKey）
@@ -1066,12 +1064,13 @@ test('E1 三张列表的回调都接了；`renderItemFn` 只绑一次（`listsBo
 
 test('E2 三个页签各自的取数：详情 / 动态 / 全服（且第一次切到才发）', () => {
     const src = stripComments(PAGE_SRC);
-    assert.ok(src.includes('return this.repository.requestDetail()'), '详情页签没请求成员列表');
-    assert.ok(src.includes('return this.repository.requestLog()'), '动态页签没请求动态');
-    assert.ok(src.includes('return this.repository.requestList()'), '全服页签没请求联盟列表');
+    assert.ok(src.includes('return this.repository.requestDetail(this)'), '详情页签没请求成员列表（带 caller）');
+    assert.ok(src.includes('return this.repository.requestLog(this)'), '动态页签没请求动态（带 caller）');
+    assert.ok(src.includes('return this.repository.requestList(this)'), '全服页签没请求联盟列表（带 caller）');
     assert.ok(src.includes('if (!this.tabRequested[index])'), '必须有「首次才请求」判据（否则每次切页都重发）');
-    // 请求成功才标记（失败要在下次切回来时重试）
-    assert.ok(src.includes("if (result === NetRequestStatus.Ok) this.tabRequested[index] = true"), '请求成功才记已请求');
+    assert.ok(/if \(result !== NetRequestStatus\.Ok\) \{[\s\S]{0,160}?this\.reportResult\(result\);[\s\S]{0,40}?return;/.test(src),
+        '首次取数失败要提示并中止本页签铺盘，不能静默');
+    assert.ok(src.includes('this.tabRequested[index] = true'), '请求成功后才记已请求');
     // 取数前必须 +revision，回来先比（防在飞的异步结果铺到已切换的页签上）
     assert.ok(src.includes('const revision = ++this.revision'), '取数必须带 revision 令牌');
 });
@@ -1080,7 +1079,7 @@ test('E3 全服搜索：数字守卫 / 空输入提示 / 走 Repository / 命中
     const src = stripComments(PAGE_SRC);
     assert.ok(src.includes('isLeagueSearchId(input.string)'), '查询框必须做「非正整数就清空」守卫');
     assert.ok(src.includes('FW.showTip(LEAGUE_TEXTS.tip.inputUnionId)'), '空输入必须提示');
-    assert.ok(src.includes('this.repository.search(key)'), '查询必须走 Repository（不要自己 new 请求类）');
+    assert.ok(src.includes('this.repository.search(key, this)'), '查询必须走 Repository（并带 caller）');
     assert.ok(src.includes('pickUnionListForSearch(snapshot.unions, this.repository.cachedSearch(key))'),
         '列表口径必须是「命中搜索缓存就只回那一条」');
     // 三态提示

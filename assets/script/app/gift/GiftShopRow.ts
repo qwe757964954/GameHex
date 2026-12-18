@@ -3,41 +3,23 @@ import { GiftRewardSlot } from './GiftRewardSlot';
 
 const { ccclass, property } = _decorator;
 
-/** 奖励格要画的图（宿主已预加载好）。 */
 export interface IGiftRewardView {
     readonly qualityFrame: SpriteFrame | null;
     readonly iconFrame: SpriteFrame | null;
 }
 
-/** 一行商品要铺的视图模型（由 `GiftSpecialView` 的宿主组装好）。 */
 export interface IGiftShopRowView {
-    /** `giftShop.id` —— 点按钮时回传给宿主的身份（虚拟列表复用节点，只能靠它认行）。 */
     readonly id: number;
-    /** 商品名 —— `giftShop.desc`（**不是** `title`）。 */
     readonly title: string;
-    /** 限购文案，空串 = 整块隐藏。 */
     readonly limitText: string;
-    /** 折扣文案，空串 = 不显示折扣角标。 */
     readonly discountText: string;
     readonly soldOut: boolean;
-    /** 购买按钮文案（`免费` 或裸数字 / `60幻灵玉`）。 */
     readonly buyText: string;
-    /** `true` 时按钮文案是裸数字、货币靠左侧小图标表达。 */
     readonly showIcon: boolean;
     readonly currencyFrame: SpriteFrame | null;
     readonly rewards: readonly IGiftRewardView[];
 }
 
-/**
- * 商品列表的一行，同时充当虚拟列表模板。
- *
- * 售卖状态互斥：
- * - 售罄：隐藏购买按钮，显示已售罄标，折扣角标也隐藏；
- * - 免费：按钮显示“免费”，无货币图标；
- * - 购买：按钮显示价格，带货币图标。
- *
- * 行节点会被虚拟列表复用，`render()` 每次都要全量赋值，不能依赖上一帧状态。
- */
 @ccclass('GiftShopRow')
 export class GiftShopRow extends Component {
     @property({ type: Label, tooltip: 'Title：商品名（`giftShop.desc`）' })
@@ -70,10 +52,8 @@ export class GiftShopRow extends Component {
     @property({ type: Node, tooltip: 'SoldOutIcon：已售罄标（售罄时按钮整块让位给它）' })
     soldOutIcon: Node = null!;
 
-    /** 按钮点击回调，由宿主在每次铺行时重设，回调内按索引读取当前行。 */
     onAction: (() => void) | null = null;
 
-    /** 奖励格，按 x 坐标从左到右排序。 */
     private slots: GiftRewardSlot[] = [];
 
     protected onLoad(): void {
@@ -86,7 +66,6 @@ export class GiftShopRow extends Component {
         this.onAction?.();
     }
 
-    /** 铺一行；虚拟列表会复用本组件，所有状态必须绝对赋值。 */
     render(view: IGiftShopRowView): void {
         this.titleLabel.string = view.title;
 
@@ -115,7 +94,6 @@ export class GiftShopRow extends Component {
         }
     }
 
-    /** 整行藏掉（列表数据不足时由宿主调用）。 */
     hide(): void {
         this.node.active = false;
     }

@@ -35,7 +35,7 @@ function createPage() {
         if (name === '../../framework/event/EventMgr') return { EventMgr: { instance: { offTarget() {} } } };
         if (name === '../net/GameNet') return { GameNet: { instance: { removeCaller() {} } } };
         // `onDestroy` 会退订关卡缓存（战斗宝箱入口的开启动条件看 `CmdBattleLevel`）
-        if (name === '../net/CacheMgr') return { CacheMgr: { instance: { setEventUpdate() {}, removeEventUpdate() {} } } };
+        if (name === '../cache/CacheMgr') return { CacheMgr: { instance: { setEventUpdate() {}, removeEventUpdate() {} } } };
         // 🔴 别让未知模块落进下面那个 `{}`：`FW` 少了就是「点了解锁什么也没发生」，
         //    而那是**运行时**才炸的 TypeError（2026-11-23 补）。
         if (name === '../../framework/FW') return { FW: { showTip: (text: string) => { tips.push(text); } } };

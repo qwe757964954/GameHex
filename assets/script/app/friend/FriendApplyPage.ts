@@ -1,19 +1,5 @@
-/**
- * 「好友申请」弹窗（`assets/bundles/main-pages/ui/Friend/FriendApply.prefab`）。
- *
- * 由 `FriendPage.onApplyListClick` 打开；关掉时 `PopupManager` 会给主容器补发 reveal，
- * 主容器 `onReveal` 重新取数（同意 / 拒绝后好友数会变）。本弹窗每次打开也重新取数。
- *
- * 两处有意不跟老端：
- *   1. 老端空态会把 list 节点一起隐藏。这里只 `refreshList([])`，不动 list 的 active ——
- *      `VirtualScrollView` 的槽位在 `start()` 里建，节点被 `PopupManager` 回收并隐藏后再复用
- *      不会重跑 `start()`，一隐藏就等于把「槽位已建好」的前提打掉，下次有数据会铺在
- *      不存在的槽位上（不报错，列表空白）。
- *   2. 老端两个一键按钮的前置条件写的是「今日领取次数 <= 0 则 return」（从「领取粮草」复制来的，
- *      申请列表跟领取次数无关）。这里只要列表有数据就发请求，没数据时按钮本来就隐藏。
- */
-
 import { _decorator, Button, Label, Node } from 'cc';
+import { PanelHeader } from '../common/PanelHeader';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
@@ -30,14 +16,10 @@ const { ccclass, property } = _decorator;
 
 @ccclass('FriendApplyPage')
 export class FriendApplyPage extends PopupBase {
-    /**
-     * 目录名大小写必须与磁盘一致（`ui/Friend/`）：热更新 zip 内路径大小写敏感，
-     * 在 Windows 编辑器里怎么写都能跑，真机上 `resources.load` 才会失败。
-     */
     static prefabPath = 'ui/Friend/FriendApply';
 
-    @property({ type: Node, tooltip: 'Popup/CloseBtn：右上关闭按钮（挂 cc.Button）' })
-    closeButton: Node = null;
+    @property({ type: PanelHeader, tooltip: 'Popup/TitleBg：标题栏（木牌 + 标题 + 关闭钮）' })
+    header: PanelHeader = null!;
 
     @property({ type: VirtualScrollView, tooltip: 'Popup/RowView：申请列表（虚拟列表 + Mask）' })
     applyList: VirtualScrollView = null;
@@ -57,33 +39,23 @@ export class FriendApplyPage extends PopupBase {
     @property({ type: Label, tooltip: 'Popup/EmptyLabel：「暂无申请」（没有申请时才显示）' })
     emptyLabel: Label = null;
 
-    /** 数据端口；测试可注入替身。 */
     private repo: IFriendRepository = friendRepository;
 
     private snapshot: IFriendSnapshot | null = null;
 
-    /** 本趟列表的视图模型（`renderItemFn` 按 index 现取）。 */
     private rows: IFriendRowView[] = [];
 
-    /** 与 `rows` 下标一一对应的 id（回调靠它认行）。 */
     private rowIds: string[] = [];
 
-    /** 请求未返回时忽略后续点击。 */
     private busy = false;
 
-    /** 每次取数递增，用来作废在飞的异步结果。 */
     private revision = 0;
 
-    // ============================================================
-    // 生命周期
-    // ============================================================
-
     protected onInit(): void {
-        this.bind(this.closeButton, this.onCloseClick);
+        this.header.bindClose(() => this.onCloseClick());
         this.bind(this.refuseOneKeyButton, this.onRefuseOneKeyClick);
         this.bind(this.agreeOneKeyButton, this.onAgreeOneKeyClick);
 
-        // 回调只在 onInit 接一次（放 onOpen 会随每次打开重复叠加）。
         this.applyList.renderItemFn = (node, index) => this.renderRow(node, index);
     }
 
@@ -92,14 +64,9 @@ export class FriendApplyPage extends PopupBase {
         await this.reload();
     }
 
-    /** 供测试注入替身 Repository。 */
     setRepository(repository: IFriendRepository): void {
         this.repo = repository;
     }
-
-    // ============================================================
-    // 取数与铺界面
-    // ============================================================
 
     private async reload(): Promise<void> {
         const revision = ++this.revision;
@@ -117,8 +84,6 @@ export class FriendApplyPage extends PopupBase {
         const data = snapshot.applyRows;
         const hasData = data.length > 0;
 
-        // 有数据时显示两个一键按钮，没有时显示「暂无申请」。
-        // 只切按钮 / 空态文案，不动 list 节点本身的 active（原因见文件头）。
         this.refuseOneKeyButton.active = hasData;
         this.agreeOneKeyButton.active = hasData;
         this.refuseOneKeyLabel.string = FRIEND_TEXTS.buttons.refuseOneKey;
@@ -131,8 +96,6 @@ export class FriendApplyPage extends PopupBase {
         for (let index = 0; index < data.length; index++) {
             const row = data[index];
             ids.push(row.id);
-            // `kind = Add`：`FriendApplyRow` 不消费按钮语义，但等级 / 名字 / 战力 / 头像要，
-            // 所以仍走同一个纯函数拿一份结构完整的视图模型。
             views.push(buildFriendRowView(FriendTab.Add, row, FRIEND_ROW_TEXTS, {
                 nowMs: snapshot.now,
                 deleteMode: false,
@@ -145,12 +108,10 @@ export class FriendApplyPage extends PopupBase {
         this.rows = views;
         this.rowIds = ids;
 
-        // 申请列表不长，但换过数据后仍要回顶（拒掉最后一条后再收到新申请时不会停在越界位置）。
         this.applyList.refreshList(views);
         this.applyList.scrollToTop(false);
     }
 
-    /** 虚拟列表的行渲染（槽位被 clone 复用 ⇒ 回调里按 index 现取）。 */
     private renderRow(node: Node, index: number): void {
         const row = node.getComponent(FriendApplyRow);
 
@@ -166,43 +127,31 @@ export class FriendApplyPage extends PopupBase {
         row.render(view);
     }
 
-    /** 回调里 `index` 可能已经越界（列表刚变短）—— 取不到 id 就什么都不做。 */
     private dispatchRow(id: string | undefined, action: (id: string) => void): void {
         if (!id) return;
         action(id);
     }
 
-    // ============================================================
-    // 交互
-    // ============================================================
-
     private onCloseClick(): void {
         this.closeByButton();
     }
 
-    /** 同意某人（老端 `按钮_添加` → `requetAdd`）。 */
     private async onAgree(id: string): Promise<void> {
-        await this.runRequest(this.repo.agree(id, this), FRIEND_TEXTS.tips.agreeOk);
+        await this.runRequest(() => this.repo.agree(id, this), FRIEND_TEXTS.tips.agreeOk);
     }
 
-    /** 拒绝某人（老端 `按钮_拒绝` → `requetRefuse`）。 */
     private async onReject(id: string): Promise<void> {
-        await this.runRequest(this.repo.refuse(id, this), FRIEND_TEXTS.tips.refuseOk);
+        await this.runRequest(() => this.repo.refuse(id, this), FRIEND_TEXTS.tips.refuseOk);
     }
 
     private async onAgreeOneKeyClick(): Promise<void> {
-        await this.runRequest(this.repo.agreeOneKey(this), FRIEND_TEXTS.tips.agreeOneKeyOk);
+        await this.runRequest(() => this.repo.agreeOneKey(this), FRIEND_TEXTS.tips.agreeOneKeyOk);
     }
 
     private async onRefuseOneKeyClick(): Promise<void> {
-        await this.runRequest(this.repo.refuseOneKey(this), FRIEND_TEXTS.tips.refuseOneKeyOk);
+        await this.runRequest(() => this.repo.refuseOneKey(this), FRIEND_TEXTS.tips.refuseOneKeyOk);
     }
 
-    // ============================================================
-    // 工具
-    // ============================================================
-
-    /** 给一个按钮节点接点击（只接一次，在 `onInit` 里调）。 */
     private bind(node: Node, handler: () => void): void {
         const button = node.getComponent(Button);
         if (!button) {
@@ -212,24 +161,26 @@ export class FriendApplyPage extends PopupBase {
         button.node.on(Button.EventType.CLICK, handler, this);
     }
 
-    /** 发一次请求 + 三态提示 + 成功后重新取数。 */
-    private async runRequest(task: Promise<FriendRequestResult>, okTip: string): Promise<void> {
+    private async runRequest(make: () => Promise<FriendRequestResult>, okTip: string): Promise<void> {
         if (this.busy) return;
         this.busy = true;
-        const result = await task;
-        this.busy = false;
-        if (!this.alive) return;
+        try {
+            const result = await make();
+            if (!this.alive) return;
 
-        if (result === NetRequestStatus.Offline) {
-            FW.showTip(FRIEND_TEXTS.tips.offline);
-            return;
+            if (result === NetRequestStatus.Offline) {
+                FW.showTip(FRIEND_TEXTS.tips.offline);
+                return;
+            }
+            if (result === NetRequestStatus.Failed) {
+                FW.showTip(FRIEND_TEXTS.tips.requestFailed);
+                return;
+            }
+            FW.showTip(okTip);
+            await this.reload();
+        } finally {
+            this.busy = false;
         }
-        if (result === NetRequestStatus.Failed) {
-            FW.showTip(FRIEND_TEXTS.tips.requestFailed);
-            return;
-        }
-        FW.showTip(okTip);
-        await this.reload();
     }
 
     private get alive(): boolean {

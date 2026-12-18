@@ -43,6 +43,9 @@ function loadSlotModule(): {
         set(r: number, g: number, b: number, a: number): this {
             this.r = r; this.g = g; this.b = b; this.a = a; return this;
         }
+        clone(): Color {
+            return new Color(this.r, this.g, this.b, this.a);
+        }
     }
     const cc = {
         _decorator: { ccclass: () => (target: unknown) => target, property: () => () => undefined },
@@ -58,7 +61,14 @@ function loadSlotModule(): {
     }).outputText, {
         exports,
         require: (id: string) => (id === './CardTheme'
-            ? { CARD_THEME_COLORS: { hexSlotDimTint: new Color(86, 78, 68, 255) } }
+            ? {
+                CARD_THEME_COLORS: {
+                    normal: new Color(255, 255, 255, 255),
+                    hexSlotDimTint: new Color(86, 78, 68, 255),
+                    lockShardFill: new Color(176, 226, 255, 210),
+                    lockShardStroke: new Color(255, 255, 255, 235),
+                },
+            }
             : cc),
     });
     return exports as ReturnType<typeof loadSlotModule>;

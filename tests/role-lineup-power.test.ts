@@ -29,9 +29,11 @@ interface ISnapshotLike {
 
 interface IRepositoryLike {
     load(): Promise<ISnapshotLike>;
+    bagEntries(tab: number): readonly unknown[];
+    reset(): void;
 }
 
-function loadRepository(power: number, cachedPower: number | null = null, missingConfig = false) {
+function loadRepository(power: number, cachedPower: number | null = null, missingConfig = false, parts: unknown[] = []) {
     const counter = { powerCalls: 0 };
     const warnings: string[] = [];
     const { exports, unresolved } = loadTsModule<{ roleRepository: IRepositoryLike }>('assets/script/app/role/RoleRepository.ts', {
@@ -50,13 +52,14 @@ function loadRepository(power: number, cachedPower: number | null = null, missin
                     instance: {
                         getTlCmdGem: () => missingConfig ? [{ id: 1002001, resId: 1000000, attribute: 2001, num: 1 }] : [],
                         getTlCmdEquipItem: () => missingConfig ? [{ resId: 401001 }, { resId: 401001 }] : [],
-                        getTlCmdEquipPart: () => [],
+                        getTlCmdEquipPart: () => parts,
                         getTlCmdEquipPage: () => [],
                         getTlCmdRole: () => [],
                     },
                 },
             },
             '/RequestGuard': { toCount: (value: unknown) => Number(value) || 0, toIdString: String },
+            '/RoleGateway': { RoleGateway: class {} },
             '/GameNet': { GameNet: {} },
             '/RequestMsg': { RequestMsg: class {} },
             '/CardRepository': {
@@ -115,4 +118,17 @@ test('角色背包按配置表汇总缺失 ID，同一 ID 每次刷新只打印�
     assert.match(warnings[0], /item.*100001/);
     assert.doesNotMatch(warnings[0], /70001/);
     assert.equal(warnings[0].match(/401001/g)?.length, 1);
+});
+
+test('装备槽位数据缺 equip 时角色快照读取不崩溃', async () => {
+    const { repository } = loadRepository(0, null, false, [{ equipId: 1 }, { equipId: 2, equip: null }]);
+    const snapshot = await repository.load();
+    assert.deepEqual(Object.values(snapshot.bagCounts), [0, 0, 0]);
+});
+
+test('reset 清空仓库缓存并取消迟到快照写入', async () => {
+    const { repository } = loadRepository(0, null, false, [{ equipId: 1, equip: null }]);
+    await repository.load();
+    repository.reset();
+    assert.deepEqual(repository.bagEntries(1), []);
 });

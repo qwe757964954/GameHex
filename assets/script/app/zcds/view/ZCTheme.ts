@@ -73,7 +73,7 @@ export function zcTowardWhite(color: Color, amount: number): Color {
     return new Color(mix(color.r), mix(color.g), mix(color.b), color.a);
 }
 
-export const ZC_TERRITORY_FILL_ALPHA = 150;
+const ZC_TERRITORY_FILL_ALPHA = 150;
 
 export function zcMutableColor(r = 255, g = 255, b = 255, a = 255): Color {
     return new Color(r, g, b, a);

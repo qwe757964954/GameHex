@@ -18,11 +18,6 @@ export interface ITerritoryBattleCoverOptions {
     readonly anchor?: Node | null;
 }
 
-/**
- * 过场云盖层驱动器：绑定全局静态转场层（`Root.scene/Canvas/TerritoryBattleCover`），
- * 通过代码工厂生成/复用云块节点，驱动整屏散拢、逐朵淡出与待机切帧，
- * 并在跨流程交接时通过显式引用计数维持云帧生命周期。
- */
 export class TerritoryBattleCover {
     private readonly explicitLayer: TerritoryBattleCoverLayer | null;
     private readonly anchor: Node | null;
@@ -79,7 +74,6 @@ export class TerritoryBattleCover {
         return { width: this.width, height: this.height };
     }
 
-    /** 替换注入帧；设为空数组时先清精灵引用并隐藏层再归还计数，防渲染读取已释放纹理。 */
     setFrames(frames: readonly SpriteFrame[]): void {
         const next = Array.isArray(frames) ? frames : [];
         const hasNext = next.some((frame) => !!frame?.isValid);
@@ -113,7 +107,6 @@ export class TerritoryBattleCover {
         }
     }
 
-    /** 按指定尺寸铺设云层（同尺寸优先复用全局层既有云块）；缺失帧或全局转场层时返回 false。 */
     build(width: number, height: number, placement: TerritoryBattleCoverPlacement = 'above'): boolean {
         if (!this.held.length) return false;
         if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) return false;
@@ -175,23 +168,19 @@ export class TerritoryBattleCover {
         this.writeFrames(territoryBattleIntroCoverFrameStep(this.clock));
     }
 
-    /** 推进待机云帧节拍。 */
     step(dt: number): void {
         if (!this.isLayerOwned() || !this.layer?.isValid || !this.layer.active) return;
         this.clock += sanitizeDelta(dt);
         this.writeFrames(territoryBattleIntroCoverFrameStep(this.clock));
     }
 
-    /** 接续上一流程带过来的待机步进，消除跨流程切帧闪烁。 */
     setBaseStep(step: number): void {
         const value = Number.isFinite(step) && step > 0 ? step : 0;
-        // 加微小数防止整数步进乘除帧间隔后的 IEEE 754 向下取整偏差。
         this.clock = (value + 0.001) * TERRITORY_BATTLE_INTRO_COVER_FRAME_SECONDS;
         this.writtenStep = -1;
         this.writeFrames(territoryBattleIntroCoverFrameStep(this.clock));
     }
 
-    /** 写入当帧全层扩散倍率、整层不透明度与散场进度。 */
     apply(spread: number, opacity: number, release: number = 0): void {
         if (!this.isLayerOwned() || !this.layer?.isValid) return;
         this.applySpread(Number.isFinite(spread) && spread > 0 ? spread : 1);

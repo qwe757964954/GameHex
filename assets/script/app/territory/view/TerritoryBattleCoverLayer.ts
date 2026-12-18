@@ -5,7 +5,6 @@ import { applyUiOpacity } from './TerritoryViewUtil';
 
 const { ccclass, property } = _decorator;
 
-/** 转场云层相对流程宿主（`Canvas/Procedure`）的层级摆位。 */
 export type TerritoryBattleCoverPlacement = 'above' | 'below';
 
 export interface ITerritoryBattleCoverPuffCache {
@@ -13,11 +12,6 @@ export interface ITerritoryBattleCoverPuffCache {
     readonly items: TerritoryCloudItemView[];
 }
 
-/**
- * 全局单一过场云盖层容器组件（静态挂于 `Root.scene/Canvas/TerritoryBattleCover`）。
- * 统一承载领地切章、领地进战与匹配切战场的整屏云盖层：管理归属权、云块缓存复用、
- * 相对流程宿主的层级摆位、透明度与显隐，常驻场景不随业务页面销毁。
- */
 @ccclass('TerritoryBattleCoverLayer')
 export class TerritoryBattleCoverLayer extends Component {
     private static _instance: TerritoryBattleCoverLayer | null = null;
@@ -60,7 +54,6 @@ export class TerritoryBattleCoverLayer extends Component {
         this.onOverlayTakeover = callback;
     }
 
-    /** 声明当前云层归属；若上一宿主仍挂有跨流程散场驱动器，先通知其让出并释放旧帧计数。 */
     claim(owner: object): void {
         if (this.owner && this.owner !== owner) {
             const takeover = this.onOverlayTakeover;
@@ -80,7 +73,6 @@ export class TerritoryBattleCoverLayer extends Component {
         if (this.owner === owner) this.owner = null;
     }
 
-    /** 尺寸一致且全部云块节点有效时直接复用，避免领地→匹配同屏重建 300+ 节点。 */
     getReusablePuffs(width: number, height: number): ITerritoryBattleCoverPuffCache | null {
         if (this.builtWidth !== width || this.builtHeight !== height) return null;
         const clouds = this.builtClouds;
@@ -105,7 +97,6 @@ export class TerritoryBattleCoverLayer extends Component {
         this.builtItems = items.slice();
     }
 
-    /** 清空动态云块并隐藏容器，但保留静态场景节点本身供后续流程复用。 */
     clearPuffs(): void {
         const items = this.builtItems;
         this.builtItems = [];
@@ -131,7 +122,6 @@ export class TerritoryBattleCoverLayer extends Component {
         this.setVisible(false);
     }
 
-    /** 将本层排到流程宿主紧邻的上方（盖住流程、压在弹窗下）或紧邻下方（匹配 UI 背后）。 */
     placeRelativeTo(anchor: Node | null, placement: TerritoryBattleCoverPlacement): void {
         const node = this.node;
         const parent = node?.parent;

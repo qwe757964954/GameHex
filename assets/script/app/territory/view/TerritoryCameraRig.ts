@@ -8,9 +8,6 @@ interface ITerritoryChestCameraBase {
     readonly baseScale: Vec3;
 }
 
-/**
- * 地图内容层推镜控制器：记录开演前基准坐标，按 `(scale, focus)` 写偏移并在收工时原样还原。
- */
 export class TerritoryCameraRig {
     private base: ITerritoryChestCameraBase | null = null;
     private active = false;
@@ -19,7 +16,6 @@ export class TerritoryCameraRig {
         return this.active;
     }
 
-    /** 开演前采样一次 `MapLayer` 与焦点在覆盖层坐标系的基准；采样失败时清空激活态。 */
     capture(layer: Node, overlayTransform: UITransform | null, origin: Vec3): void {
         if (!overlayTransform || !overlayTransform.isValid || !layer?.isValid) {
             this.base = null;
@@ -36,7 +32,6 @@ export class TerritoryCameraRig {
         this.active = true;
     }
 
-    /** 将 `scale` 与 `focus`（0 = 原位，1 = 屏幕中心）写入 `MapLayer`，热点内不分配 Vec3。 */
     apply(layer: Node, scale: number, focus: number, origin?: Vec3): void {
         const base = this.base;
         if (!base || !this.active || !layer?.isValid) return;
@@ -56,7 +51,6 @@ export class TerritoryCameraRig {
         );
     }
 
-    /** 幂等还原 `MapLayer` 位置与缩放；须在放开输入锁之前调用。 */
     restore(layer: Node): void {
         this.active = false;
         const base = this.base;

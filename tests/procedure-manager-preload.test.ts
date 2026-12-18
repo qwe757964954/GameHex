@@ -279,3 +279,105 @@ test('ProcedureManager.update 每帧驱动 UpdateBeat（首个流程进来之前
     assert.equal(counter.calls[1], 0.02, '传下去的 dt 必须是同一帧的 dt（计时器按秒计时）');
     assert.ok(probe.updates.length >= 1, '同一个 dt 仍然照常切分给流程的 onUpdate');
 });
+
+function switchFixture() {
+    const errors: unknown[] = [];
+    const released: object[] = [];
+    const context = {
+        exports: {} as { ProcedureManager: new () => import('../assets/script/framework/procedure/ProcedureManager').ProcedureManager },
+        require: requireWithUpdateBeat(trampolineCounter()),
+        console: { error(...args: unknown[]) { errors.push(args); } },
+    };
+    runInNewContext(ts.transpileModule(readFileSync('assets/script/framework/procedure/ProcedureManager.ts', 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
+    }).outputText, context);
+    const manager = new context.exports.ProcedureManager();
+    manager.configure({ callbackOwners: { removeCallerListener: (owner: object) => released.push(owner) },
+        sessionAssets: { clear() {} } } as unknown as Parameters<typeof manager.configure>[0]);
+    class Step {
+        className = this.constructor.name;
+        scope: ResourceScope | null = null;
+        releases = 0;
+        cancelled = 0;
+        enters = 0;
+        onInit() {}
+        onPreload(_: unknown, ctx: { resources: ResourceScope }) {
+            ctx.resources.defer(() => { this.releases++; });
+        }
+        onPreloadCancelled() { this.cancelled++; }
+        _adoptResourceScope(scope: ResourceScope) { this.scope = scope; }
+        onEnter() { this.enters++; }
+        releaseResourceScope() { this.scope?.dispose(); }
+        onLeave() { this.releaseResourceScope(); }
+        destroy() { this.releaseResourceScope(); }
+    }
+    const go = (type: typeof Step) => manager.changeProcedure(type as unknown as Parameters<typeof manager.changeProcedure>[0]);
+    return { manager, errors, released, Step, go };
+}
+
+const flushSwitch = () => new Promise<void>(resolve => setImmediate(resolve));
+
+for (const trigger of ['settled', 'leave', 'enter']) {
+    test(`流程提交期间 ${trigger} 同步导航只保留最后目标，已接管资源不被取消`, async () => {
+        const { manager, Step, go, errors } = switchFixture();
+        const actions: string[] = [];
+        class Ignored extends Step { onEnter() { actions.push('ignored'); } }
+        class Last extends Step { onEnter() { actions.push('last'); } }
+        const follow = () => { go(Ignored); go(Last); };
+        class First extends Step {
+            onLeave() { super.onLeave(); if (trigger === 'leave') follow(); }
+        }
+        class Middle extends Step {
+            onEnter() {
+                if (trigger === 'enter') follow();
+                actions.push(this.scope?.disposed ? 'disposed' : 'middle');
+            }
+        }
+        go(First);
+        await flushSwitch();
+        const events: boolean[] = [];
+        manager.subscribeSwitchSettled(entered => {
+            events.push(entered);
+            if (trigger === 'settled' && events.length === 1) follow();
+        });
+        go(Middle);
+        await flushSwitch();
+        assert.deepEqual(errors, []);
+        assert.deepEqual(actions, ['middle', 'last']);
+        assert.deepEqual(events, [true, true]);
+        assert.ok(manager.currentProcedure instanceof Last);
+        assert.equal(manager.switching, false);
+        manager.onDestroy();
+    });
+}
+
+test('离开抛错释放未接管资源并解绑，允许重试同一目标', async () => {
+    const { manager, Step, go, errors, released } = switchFixture();
+    class First extends Step {
+        onLeave() { throw new Error('leave failed'); }
+    }
+    let target: Step;
+    class Next extends Step {
+        constructor() { super(); target = this; }
+    }
+    go(First);
+    await flushSwitch();
+    const first = manager.currentProcedure;
+    go(Next);
+    await flushSwitch();
+    assert.equal(errors.length, 1);
+    assert.equal(manager.switching, false);
+    assert.ok(first instanceof First);
+    assert.equal(first.releases, 1, '原流程在清理前抛错也必须释放资源');
+    assert.equal(target.releases, 1);
+    assert.equal(target.cancelled, 1);
+    assert.equal(target.enters, 0);
+    assert.ok(released.includes(first));
+    assert.ok(released.includes(target));
+    go(Next);
+    await flushSwitch();
+    assert.equal(manager.currentProcedure, target);
+    assert.equal(target.enters, 1);
+    assert.equal(target.scope?.disposed, false);
+    manager.onDestroy();
+});

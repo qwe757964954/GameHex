@@ -35,7 +35,8 @@ test('救援主角：片区通过后才出现，卡号取 heroCardId', () => {
     const rules = new Map([[387, ruleOf(387, 1001)]]);
     assert.deepEqual(buildTerritoryChestRescueHeroes(rules, NOT_PASSED), [], '箱盖还盖着时主角不许站外面');
     const heroes = buildTerritoryChestRescueHeroes(rules, PASSED);
-    assert.deepEqual(heroes, [{ cellId: 387, cardId: 1001 }]);
+    assert.deepEqual(heroes, [{ cellId: 387, cardId: 1001, rescueCellId: 387 }],
+        '无关卡绑定时目的地退回救援格（老口径），救援格号另存给开箱点名 / 台词查表');
 });
 
 test('救援主角：只认救援表的格，同组的另外三格不站人', () => {

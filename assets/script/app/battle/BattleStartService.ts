@@ -1,6 +1,6 @@
 import { RequestFinishBattle, RequestStartBattle } from '../generated/requestMsg/RequestBattleMsg';
 import { GameNet } from '../net/GameNet';
-import { toCount, withTimeout, type CancellableRequest, NetRequestStatus } from '../net/RequestGuard';
+import { NetFailureReason, toCount, withTimeout, type CancellableRequest, NetRequestStatus } from '../net/RequestGuard';
 import type { ZCBattleStart } from './BattleStartModel';
 import {
     BATTLE_START_SETTLED, ZC_BATTLE_TYPE_PVP, ZC_BATTLE_TYPE_RANK_MATCH, ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER,
@@ -23,11 +23,11 @@ let lastResult: ZCBattleStart | null = null;
 /**
  * 开战请求句柄。
  *
- * `failure === 'server_error'` 表示服务端已用 `CmdTips` 提示过原因（行动力不足等），
+ * `failure === NetFailureReason.ServerError` 表示服务端已用 `CmdTips` 提示过原因（行动力不足等），
  * 业务层不要再补一条通用失败文案；超时 / 离线时为 `null`，仍需本地兜底提示。
  */
 export interface IBattleStartRequest extends CancellableRequest<ZCBattleStart | null> {
-    readonly failure: string | null;
+    readonly failure: NetFailureReason | null;
 }
 
 /** 同参数的重复开战共用同一个在途请求。 */
@@ -52,7 +52,7 @@ export function requestBattleStart(
     const isRankMatch = battleType === ZC_BATTLE_TYPE_RANK_MATCH;
     const isScoped = isSlg || isRankMatch;
     if (blocked) console.warn('[BattleStartService] 有开战请求尚未结束');
-    let failure: string | null = null;
+    let failure: NetFailureReason | null = null;
     const settled = GameNet.requestResult<CmdStartBattleRspMsg, ZCBattleStart>(blocked ? null : receive => {
         const request = new RequestStartBattle(
             { startBattleInfo: { battleType, battleParams: Array.from(battleParams) }, version: '1.0.1' },
@@ -78,7 +78,7 @@ export function requestBattleStart(
         },
     });
     const result = settled as IBattleStartRequest;
-    Object.defineProperty(result, 'failure', { get: (): string | null => failure, configurable: true });
+    Object.defineProperty(result, 'failure', { get: (): NetFailureReason | null => failure, configurable: true });
     if (blocked) return result;
     const release = (): void => {
         if (pending?.result === result) pending = null;

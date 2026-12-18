@@ -1,11 +1,4 @@
-﻿/**
- * 排位赛弹窗意图与视图状态契约（纯 TS，不引用 cc）。
- *
- * View 通过 `RANK_MATCH_EVENT.intent` 派发用户操作意图；
- * Controller 订阅后调用 Model / Repository，并通过 `RANK_MATCH_EVENT.render` 发布只读 ViewState。
- */
-
-export enum RankMatchSection {
+﻿export enum RankMatchSection {
     Opponents = 'opponents',
     Leaderboard = 'leaderboard',
     AttackReports = 'attack-reports',
@@ -143,6 +136,7 @@ export interface IRankMatchViewState {
     readonly season: IRankMatchSeasonState;
     readonly overlay: IRankMatchOverlayState | null;
     readonly status: string;
+    readonly notice: string;
     readonly emptyText: string;
     readonly canReload: boolean;
 }
@@ -150,6 +144,10 @@ export interface IRankMatchViewState {
 export const RANK_MATCH_TEXT = {
     accessing: '正在读取排位赛数据…',
     unavailable: '数据暂时无法读取，请点击重试',
+    configFailed: '排位配置读取失败，请点击重试',
+    refreshRejected: '换批失败，请稍后重试',
+    refreshOffline: '网络未连接，请连接后重试',
+    refreshUnconfirmed: '换批结果未确认，已重新同步对手列表',
     empty: '暂无记录',
     challengeButton: '挑战',
     challenging: '正在发起排位挑战…',

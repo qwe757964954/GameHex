@@ -4,9 +4,10 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { readItemCounts } from '../card/ItemBag';
 import { CmdShopType } from '../generated/netProto/CmdInterface';
 import { readRoleRow } from '../main/MainRoleRow';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { GameNet } from '../net/GameNet';
-import { toCount, type GameRequestStatus, NetRequestStatus, ScopedNetSender, ScopedRequestStatus } from '../net/RequestGuard';
+import { ScopedNetSender, ScopedRequestStatus } from '../net/ScopedNetSender';
+import { toCount, type GameRequestStatus, NetRequestStatus } from '../net/RequestGuard';
 import { RequestShopBuy } from '../net/RequestShopMsg';
 import { WRITE_TIMEOUT_MS } from '../net/Timeouts';
 import {

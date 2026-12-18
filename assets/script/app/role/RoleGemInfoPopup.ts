@@ -5,10 +5,11 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { GAME_AUDIO } from '../ResConst';
 import { CommonTips } from '../common/CommonTips';
-import { roleRepository } from './RoleRepository';
+import { gemLockTransition, roleRequestTip } from './RoleActions';
 import { RoleEvent } from './RoleEvents';
 import { getGemChange } from './RoleTable';
-import { ROLE_TEXTS } from './RoleTexts';
+import { ROLE_TEXTS, rolePartIdByName } from './RoleTexts';
+import type { IRoleUiPort } from './RoleUiPort';
 import { RoleBagArtKind, loadRoleBagIconSprite, loadRoleQualityFrame, loadGemDetailHeader, hasGemDetailHeader } from './RoleArtLoader';
 import { type IRoleGemEntry, type IRoleGemGrowth, type IRoleGemSocket, type RoleGemChangeEvent, RoleGemChange } from './RoleTypes';
 import { RoleGemSocketTile } from './RoleGemSocketTile';
@@ -21,31 +22,12 @@ const { ccclass, property } = _decorator;
 export interface IRoleGemInfoPopupOpenParams {
     gemId: string;
     onlyShow?: boolean;
+    port: IRoleUiPort;
 }
-
-/** 宝石配置的 `equipId` 指向基础装备 resId；优先按部位名定位，避免高阶装备 resId 不同时找不到槽位。 */
-const PART_ID_BY_NAME: Readonly<Record<string, number>> = {
-    头盔: 1,
-    胸甲: 2,
-    武器: 3,
-    护腿: 4,
-    护腕: 5,
-    靴子: 6,
-};
 
 const LOCKED_TINT = ROLE_THEME_COLORS.gemLockedTint;
 const UNLOCKED_TINT = ROLE_THEME_COLORS.white;
 
-/**
- * 宝石详情弹窗（蓝湖「宝石镶嵌」版）。
- *
- * 左侧 316×475 道具信息卡：品质色头部（白品质不铺色板）放品质底 + 宝石图标 + 名称 / 数量，
- * 正文「宝石效果」，底部单颗金色「镶嵌」；右上角锁形按钮。
- * 右侧 322×460 孔位列表：有宝石显示图标 + 效果 + 行内「镶嵌」，空槽显示加号 + 「点击镶嵌宝石」。
- *
- * 行点击：非当前宝石 → 切换查看；当前宝石 → 卸下确认；空槽 → 把当前宝石镶入。
- * 行内「镶嵌」：把当前宝石镶进该孔，已有宝石时二次确认替换。
- */
 @ccclass('RoleGemInfoPopup')
 export class RoleGemInfoPopup extends PopupBase {
     static prefabPath = 'ui/Role/RoleGemInfoPopup';
@@ -105,6 +87,9 @@ export class RoleGemInfoPopup extends PopupBase {
     private currentSkillName = '';
     private currentSockets: readonly IRoleGemSocket[] = [];
     private downBusy = false;
+    private lockBusy = false;
+    private readOnly = false;
+    private port: IRoleUiPort | null = null;
     private refreshRevision = 0;
 
     protected onInit(): void {
@@ -116,12 +101,15 @@ export class RoleGemInfoPopup extends PopupBase {
     ): Promise<void> {
         const data = (params && 'userData' in params ? params.userData : params) as
             IRoleGemInfoPopupOpenParams | undefined;
-        if (!data?.gemId) {
+        if (!data?.gemId || !data.port) {
             this.close();
             return;
         }
+        this.port = data.port;
+        this.readOnly = data.onlyShow === true;
         this.currentGemId = data.gemId;
         this.downBusy = false;
+        this.lockBusy = false;
         this.contentNodes = [this.popBg];
         await this.refresh();
     }
@@ -140,20 +128,19 @@ export class RoleGemInfoPopup extends PopupBase {
     }
 
     public async refresh(): Promise<void> {
+        const port = this.port;
         const context = this.popupOpenContext;
-        if (!context) return;
+        if (!port || !context) return;
         const revision = ++this.refreshRevision;
-        let gem = roleRepository.findGem(this.currentGemId);
+        let gem = port.findGem(this.currentGemId);
         if (!gem) {
-            // 奖励格 / 邮件等入口可能早于角色页首屏：`describeGem` 要等一次快照加载才就绪，
-            // 直接渲染会停在空白。补一次快照（幂等）后再解析；仍失败就关窗，不留白板。
             try {
-                await roleRepository.load();
+                await port.load(this);
             } catch (error) {
                 console.warn('[RoleGemInfoPopup] 宝石数据加载失败', error);
             }
             if (context.cancelled || revision !== this.refreshRevision) return;
-            gem = roleRepository.findGem(this.currentGemId);
+            gem = port.findGem(this.currentGemId);
         }
         this.currentGem = gem;
         if (!gem) {
@@ -164,19 +151,19 @@ export class RoleGemInfoPopup extends PopupBase {
 
         const skillId = gem.skillId ?? 0;
         const [growth, filters, skillName] = await Promise.all([
-            roleRepository.gemGrowth(this.currentGemId),
-            roleRepository.gemFilters(),
+            port.gemGrowth(this.currentGemId),
+            port.gemFilters(),
             skillId > 0
-                ? roleRepository.gemSkillName(skillId).catch(() => '')
+                ? port.gemSkillName(skillId).catch(() => '')
                 : Promise.resolve(''),
         ]);
         if (context.cancelled || revision !== this.refreshRevision) return;
 
         this.currentGrowth = growth;
         this.currentSkillName = skillName;
-        this.currentPartName = filters.find(filter => filter.id === gem.equipId)?.name || '通用';
-        const parts = roleRepository.equipParts();
-        const partId = PART_ID_BY_NAME[this.currentPartName] ?? 0;
+        this.currentPartName = filters.find(filter => filter.id === gem.equipId)?.name || ROLE_TEXTS.gemGenericPart;
+        const parts = port.equipParts();
+        const partId = rolePartIdByName(this.currentPartName);
         const part = (partId > 0 ? parts.find(item => item.partId === partId) : undefined)
             ?? parts.find(item => item.sockets.some(socket => socket.equipId === gem.equipId));
         this.currentSockets = part?.sockets ?? [];
@@ -185,38 +172,39 @@ export class RoleGemInfoPopup extends PopupBase {
 
     private renderView(): void {
         const gem = this.currentGem;
-        if (!gem) return;
+        const port = this.port;
+        if (!gem || !port) return;
 
         this.nameLabel.string = gem.name;
-        // 半角冒号：系统字体（宋体一类）的全角「：」字身靠左、右侧空半格，和数字之间会拉开一大截；
-        // 半角「:」左右留白均匀，视觉上才居中。
-        this.subLabel.string = `数量:${gem.count}`;
-        this.effectTitleLabel.string = '宝石效果';
+        this.subLabel.string = ROLE_TEXTS.gemCountLine(gem.count);
+        this.effectTitleLabel.string = ROLE_TEXTS.gemDescTitle;
 
-        const lines = [gem.desc || '暂无效果说明'];
+        const lines = [gem.desc || ROLE_TEXTS.gemNoEffect];
         if (this.currentSkillName) lines.push(ROLE_TEXTS.gemSkill(this.currentSkillName));
         const pending = this.currentGrowth?.pendingAttribute;
-        if (pending) lines.push(`待保存属性：${pending}`);
+        if (pending) lines.push(ROLE_TEXTS.gemPendingAttribute(pending));
         this.effectLabel.string = lines.join('\n');
 
         for (let i = 0; i < this.socketTiles.length; i++) {
             this.socketTiles[i].setData(
                 this.currentSockets[i] ?? null,
-                socket => this.onSocketClick(socket),
+                this.readOnly ? undefined : socket => this.onSocketClick(socket),
                 gem.gemId,
-                socket => this.onSocketInlayClick(socket),
+                this.readOnly ? undefined : socket => this.onSocketInlayClick(socket),
+                port.findGem,
             );
         }
 
+        const gemId = gem.gemId;
         this.iconFrame.node.active = true;
         this.iconSprite.node.active = true;
         this.iconSprite.spriteFrame = null;
         void loadRoleQualityFrame(gem.quality || 1).then(frame => {
-            if (this.isValid && frame) this.iconFrame.spriteFrame = frame;
+            if (this.isValid && frame && this.currentGem?.gemId === gemId) this.iconFrame.spriteFrame = frame;
         });
         if (gem.iconKey) {
             void loadRoleBagIconSprite(RoleBagArtKind.Gem, gem.iconKey).then(frame => {
-                if (this.isValid && frame) this.iconSprite.spriteFrame = frame;
+                if (this.isValid && frame && this.currentGem?.gemId === gemId) this.iconSprite.spriteFrame = frame;
             });
         }
 
@@ -234,43 +222,67 @@ export class RoleGemInfoPopup extends PopupBase {
             }
         }
 
-        const isLocked = this.currentGrowth?.lock === 1;
-        if (this.lockIconSprite) this.lockIconSprite.color = isLocked ? LOCKED_TINT : UNLOCKED_TINT;
-        if (this.btnOnLabel) this.btnOnLabel.string = gem.equipped ? '已镶嵌' : '镶嵌';
-        if (this.btnOn) this.btnOn.interactable = !gem.equipped;
+        const transition = gemLockTransition(this.currentGrowth?.lock ?? 0);
+        if (this.lockIconSprite) this.lockIconSprite.color = transition.locked ? LOCKED_TINT : UNLOCKED_TINT;
+        this.btnLock.node.active = !this.readOnly;
+        this.btnLock.interactable = !this.readOnly && !this.lockBusy;
+        this.btnOn.node.active = !this.readOnly;
+        if (this.btnOnLabel) this.btnOnLabel.string = gem.equipped ? ROLE_TEXTS.gemEquippedLabel : ROLE_TEXTS.gemOn;
+        if (this.btnOn) this.btnOn.interactable = !this.readOnly && !gem.equipped;
 
         this.hideReplacePanel();
     }
 
-    /** 成功镶嵌和替换共用升级成功音效。 */
     private playInlaidSound(): void {
         FW.playSound(GAME_AUDIO.upgradeSuccess);
     }
 
     private async onLockClick(): Promise<void> {
-        if (!this.currentGem) return;
-        const isLocked = this.currentGrowth?.lock === 1;
-        const targetLock = isLocked ? 0 : 1;
-
-        if (isLocked && this.currentGem.equipped) {
-            FW.showTip(ROLE_TEXTS.gemUnlockWorn);
+        const port = this.port;
+        const gem = this.currentGem;
+        if (!port || !gem || this.readOnly || this.lockBusy) return;
+        const transition = gemLockTransition(this.currentGrowth?.lock ?? 0);
+        if (transition.confirmWorn) {
+            void CommonTips.open({
+                userData: {
+                    title: ROLE_TEXTS.gemUnlock,
+                    content: ROLE_TEXTS.gemUnlockWorn,
+                    sureText: ROLE_TEXTS.gemUnlock,
+                    onSure: () => { void this.applyGemLock(transition.targetLock); },
+                },
+            });
+            return;
         }
+        await this.applyGemLock(transition.targetLock);
+    }
 
-        const status = await roleRepository.requestGrowth('CmdGemLockReqMsg', {
-            id: this.currentGem.gemId,
-            lock: targetLock,
-        }, this);
-
-        if (status === NetRequestStatus.Ok) {
+    private async applyGemLock(targetLock: number): Promise<void> {
+        const port = this.port;
+        const gem = this.currentGem;
+        if (!port || !gem || this.lockBusy) return;
+        this.lockBusy = true;
+        this.btnLock.interactable = false;
+        try {
+            const status = await port.requestGemLock(gem.gemId, targetLock, this);
+            if (!this.isValid || !this.isPopupOpen) return;
+            if (status !== NetRequestStatus.Ok) {
+                FW.showTip(roleRequestTip(status));
+                return;
+            }
             FW.showTip(targetLock === 1 ? '宝石已锁定' : '宝石已解锁');
             EventMgr.instance.emit(RoleEvent.GemChanged);
             await this.refresh();
+        } finally {
+            if (this.isValid) {
+                this.lockBusy = false;
+                this.btnLock.interactable = !this.readOnly;
+            }
         }
     }
 
     private async onInlayClick(): Promise<void> {
         const gem = this.currentGem;
-        if (!gem || gem.equipped || this.downBusy) return;
+        if (!gem || gem.equipped || this.downBusy || this.readOnly) return;
         if (!this.currentSockets.length) {
             FW.showTip(ROLE_TEXTS.gemUnavailable);
             return;
@@ -285,12 +297,12 @@ export class RoleGemInfoPopup extends PopupBase {
         this.showReplacePanel(this.currentSockets);
     }
 
-    /** 空槽点击 / 行内镶嵌共用：把当前查看的宝石镶进指定孔位（空槽由服务端落到第一个空位）。 */
     private async inlayInto(socket: IRoleGemSocket): Promise<void> {
+        const port = this.port;
         const gem = this.currentGem;
-        if (!gem || this.downBusy) return;
+        if (!port || !gem || this.downBusy || this.readOnly) return;
         if (gem.equipped) {
-            FW.showTip('该宝石已镶嵌');
+            FW.showTip(ROLE_TEXTS.gemInlaid);
             return;
         }
         const change = getGemChange(this.currentSockets, socket, gem);
@@ -300,9 +312,9 @@ export class RoleGemInfoPopup extends PopupBase {
         }
         this.downBusy = true;
         try {
-            const status = await roleRepository.changeGem(change, this);
+            const status = await port.changeGem(change, this);
             if (status !== NetRequestStatus.Ok) {
-                if (this.isValid) FW.showTip(status === NetRequestStatus.Offline ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
+                if (this.isValid) FW.showTip(roleRequestTip(status));
                 return;
             }
             FW.showTip(ROLE_TEXTS.gemChanged);
@@ -314,35 +326,35 @@ export class RoleGemInfoPopup extends PopupBase {
         }
     }
 
-    /** 行内「镶嵌」：这一孔已有别的宝石时先确认替换。 */
     private onSocketInlayClick(socket: IRoleGemSocket): void {
         const gem = this.currentGem;
-        if (!gem || this.downBusy) return;
+        if (!gem || this.downBusy || this.readOnly) return;
         if (socket.gemId === gem.gemId) {
-            FW.showTip('该宝石已镶嵌');
+            FW.showTip(ROLE_TEXTS.gemInlaid);
             return;
         }
         if (!socket.gemId) {
             void this.inlayInto(socket);
             return;
         }
-        const old = roleRepository.findGem(socket.gemId);
+        const old = this.port?.findGem(socket.gemId);
         void CommonTips.open({
             userData: {
-                title: '替换宝石',
+                title: ROLE_TEXTS.gemReplacePanelTitle,
                 content: `第 ${socket.order} 孔已有「${old?.name ?? '宝石'}」，确定用「${gem.name}」替换？`,
-                sureText: '替换',
+                sureText: ROLE_TEXTS.gemReplaceConfirm,
                 onSure: () => { void this.replaceSocket(socket); },
             },
         });
     }
 
     private async replaceSocket(socket: IRoleGemSocket): Promise<void> {
+        const port = this.port;
         const gem = this.currentGem;
-        if (!gem || this.downBusy) return;
+        if (!port || !gem || this.downBusy || this.readOnly) return;
         this.downBusy = true;
         try {
-            const status = await roleRepository.changeGem({
+            const status = await port.changeGem({
                 kind: RoleGemChange.Replace,
                 payload: {
                     equipId: socket.equipId,
@@ -352,7 +364,7 @@ export class RoleGemInfoPopup extends PopupBase {
                 },
             }, this);
             if (status !== NetRequestStatus.Ok) {
-                if (this.isValid) FW.showTip(status === NetRequestStatus.Offline ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
+                if (this.isValid) FW.showTip(roleRequestTip(status));
                 return;
             }
             FW.showTip(ROLE_TEXTS.gemChanged);
@@ -373,7 +385,7 @@ export class RoleGemInfoPopup extends PopupBase {
         this.replacePanel.render({
             options: sockets.map(socket => ({
                 socket,
-                gem: socket.gemId ? roleRepository.findGem(socket.gemId) : null,
+                gem: socket.gemId ? this.port?.findGem(socket.gemId) ?? null : null,
             })),
             incoming: gem,
             partName: this.currentPartName,
@@ -392,13 +404,14 @@ export class RoleGemInfoPopup extends PopupBase {
     }
 
     private async executeReplace(socket: IRoleGemSocket): Promise<void> {
+        const port = this.port;
         const context = this.popupOpenContext;
         const gem = this.currentGem;
-        if (!context || context.cancelled || !gem || this.downBusy) return;
+        if (!port || !context || context.cancelled || !gem || this.downBusy || this.readOnly) return;
         this.downBusy = true;
         this.replacePanel.setSubmitting(true);
         try {
-            const status = await roleRepository.changeGem({
+            const status = await port.changeGem({
                 kind: RoleGemChange.Replace,
                 payload: {
                     equipId: socket.equipId,
@@ -414,6 +427,8 @@ export class RoleGemInfoPopup extends PopupBase {
                 this.playInlaidSound();
                 EventMgr.instance.emit(RoleEvent.GemChanged);
                 this.close();
+            } else {
+                FW.showTip(roleRequestTip(status));
             }
         } finally {
             if (!context.cancelled) {
@@ -423,16 +438,8 @@ export class RoleGemInfoPopup extends PopupBase {
         }
     }
 
-    /**
-     * 点击孔位行：
-     * - 空槽 → 把当前查看的宝石镶进该部位；
-     * - 非当前查看的宝石 → 切成查看对象（左栏详情跟随，右栏该行暖金高亮）；
-     * - 当前查看的宝石 → 二次确认后按 `CmdGemDownReqMsg` 卸下。
-     *
-     * 镶嵌 / 卸下请求进行中不接切换，避免请求回来时详情已被换掉。
-     */
     private onSocketClick(socket: IRoleGemSocket): void {
-        if (this.downBusy) return;
+        if (this.downBusy || this.readOnly) return;
         if (!socket.gemId) {
             void this.inlayInto(socket);
             return;
@@ -443,13 +450,12 @@ export class RoleGemInfoPopup extends PopupBase {
             void this.refresh();
             return;
         }
-        // 用统一入口生成卸下参数：槽位若已被刷新掉（换页/换装），这里直接判无效，不发请求。
         const change = getGemChange(this.currentSockets, socket, null);
         if (!change) {
             FW.showTip(ROLE_TEXTS.gemInvalid);
             return;
         }
-        const gem = roleRepository.findGem(socket.gemId);
+        const gem = this.port?.findGem(socket.gemId);
         const gemName = gem ? gem.name : ROLE_TEXTS.gemUnknown(socket.gemId);
         void CommonTips.open({
             userData: {
@@ -462,17 +468,16 @@ export class RoleGemInfoPopup extends PopupBase {
     }
 
     private async downSocketGem(change: RoleGemChangeEvent): Promise<void> {
+        const port = this.port;
+        if (!port || this.downBusy || this.readOnly) return;
         this.downBusy = true;
         try {
-            const status = await roleRepository.changeGem(change, this);
+            const status = await port.changeGem(change, this);
             if (status !== NetRequestStatus.Ok) {
-                if (this.isValid) {
-                    FW.showTip(status === NetRequestStatus.Offline ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
-                }
+                if (this.isValid) FW.showTip(roleRequestTip(status));
                 return;
             }
-            // 与「装备详情·清空方案」同一口径：先重新解析孔位，再让角色页跟着刷新。
-            await roleRepository.load();
+            await port.load(this);
             EventMgr.instance.emit(RoleEvent.GemChanged);
             if (!this.isValid || !this.isPopupOpen) return;
             FW.showTip(ROLE_TEXTS.gemChanged);

@@ -1,25 +1,3 @@
-/**
- * 「邮件」主容器（老端 `LayerMail`）。
- *
- * v2 结构：`PanelBg(652×970) → TitleBg(420×122) → Title → CloseBtn(92×91) → MailBanner(560×106)
- * → TagRow(200×70 标签) → RowView(560×456) → BatchRemoveBtn(231×108) → GetOneKeyBtn(321×108)
- * → EmptyLabel / AutoDeleteLabel`。
- *
- * **不加任何整体偏移**：原稿 `popBg xy=13,128 size=680,946` 就是 **720×1280 画布坐标**。
- * 早期笔记里「原稿是 706×1202 ⇒ 整体 `(+7,+39)`」的推导**是错的** —— 那个 706 只是
- * `group n47_fokg` 框住了 popBg 自己（普通组的框 = 成员并集，不是独立证据）；
- * 全工程 249 个 `size="720,1280"` 组件里 194 个对称于 720 ⇒ 基准就是 720。
- * 三条反证见 `tmp/_mail_geom_check.mjs`（120 项）与 `tests/mail.test.ts` C4（容差 0.5px）。
- *
- * ## 三条时序铁律（都在本文件里，且都**静默失效**）
- *
- * ① `rowList.renderItemFn` **只在 `onInit` 里绑一次**，回调按 `index` 现取 `this.rows[index]`
- * —— 禁闭包捕获本趟入参（否则 reload 后界面永远停在第一份快照）。
- * ② `VirtualScrollView` 在 `start()` 里建槽位，而 `onOpen` 早于 `start()`
- * ⇒ 必须 `await this.nextPopupFrame()` 再 `refreshList`，否则列表**一片空白**。
- * ③ 行底图必须在 `refreshList` **之前**取完（`loadRowArt`），否则复用条目会闪上一行的图。
- */
-
 import {_decorator, Button, Label, Node} from 'cc';
 import { loadArt } from '../card/CardLineupIcons';
 import { CommonTips } from '../common/CommonTips';
@@ -56,56 +34,50 @@ export class MailPage extends PopupBase {
     header: PanelHeader = null!;
 
     @property({ type: VirtualScrollView, tooltip: 'RowView：邮件列表（自带虚拟列表 + Mask）' })
-    rowList: VirtualScrollView = null;
+    rowList: VirtualScrollView = null!;
 
     @property({ type: Button, tooltip: 'BatchRemoveBtn：一键删除' })
     batchRemoveButton: Button = null!;
 
     @property({ type: Label, tooltip: 'BatchRemoveBtn/Label：文案' })
-    batchRemoveLabel: Label = null;
+    batchRemoveLabel: Label = null!;
 
     @property({ type: Button, tooltip: 'GetOneKeyBtn：一键领取' })
     getOneKeyButton: Button = null!;
 
     @property({ type: Label, tooltip: 'GetOneKeyBtn/Label：文案' })
-    getOneKeyLabel: Label = null;
+    getOneKeyLabel: Label = null!;
 
     @property({ type: Label, tooltip: 'EmptyLabel：邮箱内没有任何信件' })
-    emptyLabel: Label = null;
+    emptyLabel: Label = null!;
 
     @property({ type: Label, tooltip: 'AutoDeleteLabel：自动删除提示（带配置占位）' })
-    autoDeleteLabel: Label = null;
+    autoDeleteLabel: Label = null!;
 
     @property({ type: Label, tooltip: 'MailBanner/BannerSub：收件箱摘要（共 N 封 · M 封可领取）' })
-    bannerSubLabel: Label = null;
+    bannerSubLabel: Label = null!;
 
     @property({ type: Node, tooltip: 'MailBanner/UnreadChip：未读药丸（未读为 0 时隐藏）' })
-    unreadChip: Node = null;
+    unreadChip: Node = null!;
 
     @property({ type: Label, tooltip: 'MailBanner/UnreadChipLabel：未读数' })
-    unreadChipLabel: Label = null;
+    unreadChipLabel: Label = null!;
 
     @property({ type: Label, tooltip: 'TagRow/TagCount：标签后的邮件总数' })
-    tagCountLabel: Label = null;
+    tagCountLabel: Label = null!;
 
-    /** 数据端口（测试 / 探针用 `setRepository` 换掉）。 */
     private repo: IMailRepository = mailRepository;
 
     private snapshot: IMailSnapshot | null = null;
-    /** 本趟列表的视图模型（`renderItemFn` 按 index 现取）。 */
     private rows: IMailRowView[] = [];
     private rowArt: IMailRowArt = { unread: null, read: null };
-    /** 同一次刷新里有并发（`onOpen` + `onClose` 回调）时只跑一趟。 */
     private busy = false;
-    /** 行内领取请求未返回时忽略连点。 */
-    private taking = false;
+    private reloadPending = false;
+    private acting = false;
 
-    /** 供测试 / 探针注入替身 Repository。 */
     setRepository(repository: IMailRepository): void {
         this.repo = repository;
     }
-
-    // PopupBase 生命周期
 
     protected onInit(): void {
         this.batchRemoveLabel.string = MAIL_TEXTS.buttons.deleteOneKey;
@@ -115,49 +87,46 @@ export class MailPage extends PopupBase {
         this.batchRemoveButton.node.on(Button.EventType.CLICK, this.onBatchRemove, this);
         this.getOneKeyButton.node.on(Button.EventType.CLICK, this.onGetOneKey, this);
 
-        // `renderItemFn` 是普通属性赋值，不是事件订阅；`onInit` 只跑一次，直接写回调。
-        if (this.rowList) {
-            this.rowList.renderItemFn = (node, index) => this.renderRow(node, index);
-        }
-    }
-
-    protected async onOpen(): Promise<void> {
-        // 初始数据准备完成；首帧列表刷新统一由 onViewReady 调度
+        this.rowList.renderItemFn = (node, index) => this.renderRow(node, index);
     }
 
     protected async onViewReady(): Promise<void> {
         await this.reload();
     }
 
-    /** 从详情返回时刷新（详情会把邮件标成已读）。 */
     protected onReveal(): void {
         void this.reload();
     }
 
-    // 数据 → 列表
-
-    /** 读数据 → 预取行底图 → 铺列表。不抛。 */
     async reload(): Promise<void> {
-        if (this.busy) return;
+        if (this.busy) {
+            this.reloadPending = true;
+            return;
+        }
         this.busy = true;
         try {
             const snapshot = await this.repo.load(this);
             if (!this.isValid) return;
             this.snapshot = snapshot;
 
-            // 铁律 ③：图要在 `refreshList` 之前取完
             await this.loadRowArt();
             if (!this.isValid) return;
 
             this.present(snapshot);
+            if (snapshot.listStatus !== NetRequestStatus.Ok) {
+                FW.showTip(snapshot.listStatus === NetRequestStatus.Offline ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
+            }
         } catch (error) {
             console.error('[Mail] 刷新失败', error);
         } finally {
             this.busy = false;
+            if (this.reloadPending) {
+                this.reloadPending = false;
+                if (this.isValid) void this.reload();
+            }
         }
     }
 
-    /** 两张行底图（未读 / 已读），带缓存。 */
     private async loadRowArt(): Promise<void> {
         if (this.rowArt.unread && this.rowArt.read) return;
         const unreadRef = mailRowArt(MAIL_STATE_UNREAD);
@@ -171,9 +140,7 @@ export class MailPage extends PopupBase {
         if (!read) console.warn('[Mail] 已读行底图取不到');
     }
 
-    /** 铺列表 + 空态 + 自动删除提示。 */
     private present(snapshot: IMailSnapshot): void {
-        // 文案模板一律从 `MailTexts` 取（`MailTable` 里一个中文字面量都没有）
         const texts = {
             readText: MAIL_TEXTS.state.read,
             timeDays: MAIL_TEXTS.time.days,
@@ -183,18 +150,15 @@ export class MailPage extends PopupBase {
         };
         this.rows = snapshot.rows.map((row) => buildMailRowView(row, texts, snapshot.now));
 
-        const list = this.rowList;
-        if (list && list.isValid) {
-            list.refreshList(this.rows);
-            list.scrollToTop(false);
-        }
+        this.rowList.refreshList(this.rows);
+        this.rowList.scrollToTop(false);
 
-        const empty = this.rows.length === 0;
+        const loaded = snapshot.listStatus === NetRequestStatus.Ok;
+        const empty = loaded && this.rows.length === 0;
         this.emptyLabel.node.active = empty;
-        this.autoDeleteLabel.node.active = !empty;
+        this.autoDeleteLabel.node.active = loaded && !empty;
         this.autoDeleteLabel.string = formatText(MAIL_TEXTS.templates.autoDelete, ...autoDeleteArgs(snapshot.config));
 
-        // v2 收件箱横幅 / 标签计数：只读快照，不额外请求
         const total = this.rows.length;
         const takeable = this.rows.filter((row) => row.takeable).length;
         const unread = snapshot.rows.filter((row) => !row.read).length;
@@ -204,9 +168,8 @@ export class MailPage extends PopupBase {
         this.unreadChipLabel.string = formatText(MAIL_TEXTS.templates.unread, unread);
     }
 
-    /** 渲染一条（列表在条目激活前回调；`index` 越界时整行藏掉）。 */
-    private renderRow(node: any, index: number): void {
-        const row = node?.getComponent?.(MailRow) as MailRow | null;
+    private renderRow(node: Node, index: number): void {
+        const row = node.getComponent(MailRow);
         if (!row) return;
         const view = this.rows[index];
         if (!view) {
@@ -214,23 +177,17 @@ export class MailPage extends PopupBase {
             return;
         }
         row.node.active = true;
-        // 回调每次重设（同一实例会被复用到别的下标）
         row.onOpen = (id) => this.openDetail(id);
         row.onClaim = (id) => void this.takeOne(id);
         row.render(view, this.rowArt);
     }
 
-    // 交互
-
     private onCloseClick(): void {
         this.closeByButton();
     }
 
-    /**
-     * 一键删除：只删**已读且已领**的（老端 `read + take == 0`）。
-     * 没有可删的 ⇒ 直接提示；有 ⇒ 弹二次确认。
-     */
     private onBatchRemove(): void {
+        if (this.acting) return;
         const ids = pickDeletableIds(this.snapshot?.rows ?? []);
         if (ids.length === 0) {
             FW.showTip(MAIL_TEXTS.tips.noDeletable);
@@ -249,38 +206,47 @@ export class MailPage extends PopupBase {
     }
 
     private async runDelete(ids: readonly string[]): Promise<void> {
-        const result = await this.repo.deleteMails(ids, this);
-        if (!this.isValid) return;
-        if (result === NetRequestStatus.Ok) {
-            FW.showTip(MAIL_TEXTS.tips.deleteOk);
-            await this.reload();
-            return;
+        if (this.acting) return;
+        this.acting = true;
+        try {
+            const result = await this.repo.deleteMails(ids, this);
+            if (!this.isValid) return;
+            if (result === NetRequestStatus.Ok) {
+                FW.showTip(MAIL_TEXTS.tips.deleteOk);
+                await this.reload();
+                return;
+            }
+            FW.showTip(result === NetRequestStatus.Offline ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
+        } finally {
+            this.acting = false;
         }
-        FW.showTip(result === NetRequestStatus.Offline ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
     }
 
-    /** 一键领取：收所有**还没领**的（老端 `!cmd.take`）。 */
     private async onGetOneKey(): Promise<void> {
+        if (this.acting) return;
         const ids = pickTakeIds(this.snapshot?.rows ?? []);
         if (ids.length === 0) {
             FW.showTip(MAIL_TEXTS.tips.takeNone);
             return;
         }
-        const outcome = await this.repo.takeRewards(ids, this);
-        if (!this.isValid) return;
-        if (outcome.result !== NetRequestStatus.Ok) {
-            FW.showTip(outcome.result === NetRequestStatus.Offline ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
-            return;
+        this.acting = true;
+        try {
+            const outcome = await this.repo.takeRewards(ids, this);
+            if (!this.isValid) return;
+            if (outcome.result !== NetRequestStatus.Ok) {
+                FW.showTip(outcome.result === NetRequestStatus.Offline ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
+                return;
+            }
+            FW.showTip(MAIL_TEXTS.tips.takeOk);
+            await this.reload();
+        } finally {
+            this.acting = false;
         }
-        // 领到了东西才提示成功（`rewards` 为空 = 服务端认为没有可领的，也算成功一次请求）
-        FW.showTip(MAIL_TEXTS.tips.takeOk);
-        await this.reload();
     }
 
-    /** 行内「领取」：只领当前这一封；成功后刷新列表（与一键领取同一套提示）。 */
     private async takeOne(id: string): Promise<void> {
-        if (this.taking) return;
-        this.taking = true;
+        if (this.acting) return;
+        this.acting = true;
         try {
             const outcome = await this.repo.takeRewards([id], this);
             if (!this.isValid) return;
@@ -291,11 +257,10 @@ export class MailPage extends PopupBase {
             FW.showTip(MAIL_TEXTS.tips.takeOk);
             await this.reload();
         } finally {
-            this.taking = false;
+            this.acting = false;
         }
     }
 
-    /** 打开详情；关掉后刷新一次（详情把它标成已读）。 */
     private openDetail(id: string): void {
         void MailDetailPage.open({
             userData: { id },

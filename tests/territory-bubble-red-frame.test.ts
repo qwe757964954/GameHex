@@ -24,6 +24,8 @@ import * as territoryDecorationScatterModule from '../assets/script/app/territor
 import * as territoryMonsterBoxAuraModule from '../assets/script/app/territory/model/TerritoryMonsterBoxAura';
 // 原地割草机间歇动画（第 237 批）：`TerritoryPageAssets` 新 import 的帧数常量，纯模型零 cc ⇒ 真模块。
 import * as territoryMowerIdleModule from '../assets/script/app/territory/model/TerritoryMowerIdle';
+// 角色点击表情（第 262 批）：`loadTerritoryBattleArt` 新 import 的 5 条表情路径，纯模型零 cc ⇒ 真模块。
+import * as territoryCharacterEmoteModule from '../assets/script/app/territory/model/TerritoryCharacterEmote';
 import { BATTLE_BUNDLE, bundleForPath } from '../assets/script/core/asset/BundleCatalog';
 
 /**
@@ -109,11 +111,13 @@ async function loadArt(makeAssets: (calls: { loaded: string[]; hasCalls: string[
             }
             if (id === './TerritoryViewUtil') return territoryViewUtilSandbox;
             if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
-            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { modelTopOffset(): number | null { return null; } } };
+            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { modelTopOffset(): number | null { return null; } modelTopAnchor(): { x: number; y: number } | null { return null; } } };
+            if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };
             if (id === './TerritoryConditionBubbleView') return { TerritoryConditionBubbleView: class { sync() {} clear() {} applyAlternation() {} } };
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
             if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class {} };
             if (id === '../model/TerritoryMowerIdle') return territoryMowerIdleModule;
+            if (id === '../model/TerritoryCharacterEmote') return territoryCharacterEmoteModule;
             throw new Error(`Unexpected dependency: ${id}`);
         },
     });
@@ -151,6 +155,12 @@ test('★bundle 索引查不到（has=false）时，未通关红图仍然加载�
         '问号徽标底图必须真的被 load 过');
     assert.equal(calls.loaded.includes(TerritoryLevelBubble.TERRITORY_PVP_CLEAR_BUBBLE_ICON_PATH), true,
         '灰盾问号必须真的被 load 过');
+    assert.equal(art.characterEmoteFrames.length, territoryCharacterEmoteModule.TERRITORY_CHARACTER_EMOTE_PATHS.length,
+        '5 张角色表情必须全部进 art（缺一就少一枚表情）');
+    for (const path of territoryCharacterEmoteModule.TERRITORY_CHARACTER_EMOTE_PATHS) {
+        assert.equal(art.characterEmoteFrames.some((frame: { path: string }) => frame.path === path), true,
+            `表情 ${path} 必须真的被 load 过`);
+    }
     for (const path of [
         TerritoryLevelBubble.TERRITORY_PVP_BUBBLE_AVATAR_FRAME_PATH,
         TerritoryLevelBubble.TERRITORY_PVP_BUBBLE_LEVEL_FRAME_PATH,

@@ -188,8 +188,8 @@ test('未领取的宝箱格保留图标和交互，地图上不显示「可领�
     assert.match(body, /icon:\s*isPatrol\s*\n?\s*\?\s*patrolIcon\s*\n?\s*:/,
         '锚点格用上面那颗 patrolIcon（别在 return 里再算一遍）');
     assert.match(body, /badge:\s*''/, '不再生成状态角标');
-    assert.match(body, /interactive:\s*!claimed && !pending/,
-        '已领取不可点（否则会重复发通关请求）');
+    assert.match(body, /interactive:\s*modelCell \? !pending : !claimed && !pending/,
+        '已领取普通宝箱不可点（否则会重复发通关请求）；站模型格（332/249）领完后仍可点模型弹表情');
     assert.match(body, /tint:\s*claimed \? TERRITORY_COLORS\.cleared/,
         '已领取仍用「已通关」绿色地块表达 —— 这是清空后唯一的视觉标记');
 });

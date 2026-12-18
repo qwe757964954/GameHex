@@ -2,10 +2,6 @@ import { _decorator, Component, Label, type Node, Sprite, UIOpacity, type Sprite
 
 const { ccclass, property } = _decorator;
 
-/**
- * 领地宝箱飞行/喷泉粒子 Item 组件（`FountainSlot` / `FlySlot` 模板根组件）。
- * 自洽管理贴图、坐标、缩放、旋转、透明度与数量文本，外部不再直接触碰内部子组件。
- */
 @ccclass('TerritoryChestSlotView')
 export class TerritoryChestSlotView extends Component {
     @property({ type: Sprite, tooltip: '奖励图标 Sprite' })

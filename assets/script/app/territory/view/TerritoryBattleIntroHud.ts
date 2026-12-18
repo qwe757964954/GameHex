@@ -2,7 +2,6 @@ import { type Node, type UIOpacity, type Vec3 } from 'cc';
 import { territoryBattleIntroDirVector, type TerritoryBattleIntroDir } from './TerritoryBattleIntro';
 import { applyUiOpacity } from './TerritoryViewUtil';
 
-/** 过场单件 HUD 句柄：开演时定格基准位置、方向与预绑的 UIOpacity。 */
 export interface ITerritoryBattleIntroHud {
     readonly node: Node;
     readonly base: Vec3;
@@ -10,7 +9,6 @@ export interface ITerritoryBattleIntroHud {
     readonly opacity: UIOpacity;
 }
 
-/** 从预绑 UIOpacity 创建过场 HUD 句柄，避免运行时按节点名查找或 getComponent。 */
 export function acquireIntroHud(
     opacity: UIOpacity | null | undefined,
     dir: TerritoryBattleIntroDir,
@@ -27,7 +25,6 @@ export function acquireIntroHud(
     };
 }
 
-/** 写入单帧 HUD 推出偏移与透明度。 */
 export function applyIntroHud(handle: ITerritoryBattleIntroHud, distance: number, opacity01: number): void {
     const node = handle.node;
     if (!node?.isValid) return;
@@ -37,7 +34,6 @@ export function applyIntroHud(handle: ITerritoryBattleIntroHud, distance: number
     applyUiOpacity(handle.opacity, opacity01);
 }
 
-/** 复原 HUD 基准位置与全不透明状态。 */
 export function releaseIntroHud(handle: ITerritoryBattleIntroHud): void {
     const node = handle.node;
     if (!node?.isValid) return;

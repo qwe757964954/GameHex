@@ -1,3 +1,6 @@
+import { assertRegisteredSkill } from './helpers/skill-registration';
+import { recordRuntime } from './helpers/runtime-status';
+import { configSource } from './helpers/config-source';
 import assert from 'node:assert/strict';
 import { ZCControlKind } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import { readFileSync } from 'node:fs';
@@ -72,7 +75,7 @@ function readRows(name: string): Array<Record<string, unknown>> {
 
 function readClient(name: string): Array<Record<string, unknown>> {
     const source = JSON.parse(readFileSync(
-        `D:/Alan/Project/POW/doc/塔防数据配置/json/client/${name}.json`, 'utf8')) as
+        `${configSource('client')}/${name}.json`, 'utf8')) as
         | Array<Record<string, unknown>>
         | { data: Array<Record<string, unknown>> };
     return Array.isArray(source) ? source : source.data;
@@ -263,13 +266,8 @@ test('K 表（armySkillLevelUp）：名字/描述/修改器号三档都指向新
 // ────────────────────────────────────────────── 二、登记与表现
 
 test('charge_shield / legacy_dash 必须双登记 + 两个 prefab 都进加载清单', () => {
-    const schemaSource = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCStatSchema.ts'), 'utf8');
-    const runtimeSource = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCSkillRuntime.ts'), 'utf8');
     for (const key of [ZC_CHARGE_SHIELD_BEHAVIOR_KEY, ZC_LEGACY_DASH_BEHAVIOR_KEY]) {
-        assert.match(schemaSource, new RegExp(`SKILL_BEHAVIORS = new Set\\(\\[[\\s\\S]*?'${key}'[\\s\\S]*?\\]\\)`),
-            `ZCStatSchema.SKILL_BEHAVIORS 缺 ${key}`);
-        assert.match(runtimeSource, new RegExp(`key:\\s*'${key}'`),
-            `ZCSkillRuntime 没注册 ${key} ⇒ 参数永远进不了运行时`);
+        assertRegisteredSkill(key);
     }
     assert.equal(zcIsChargeBehavior(ZC_CHARGE_SHIELD_BEHAVIOR_KEY), true);
     assert.equal(zcIsChargeBehavior(ZC_LEGACY_DASH_BEHAVIOR_KEY), true);
@@ -508,7 +506,7 @@ function harness(params: Record<string, number>, behaviorKey: string, chain: num
             statModsOf: () => ({}),
             exportSnapshot: () => ({ nextUid: 1, units: [] }),
             hasDef: (id: string) => registered.has(id),
-            register: (definition: Record<string, unknown>) => { registered.set(String(definition.id), definition); },
+            ...recordRuntime(definition => { registered.set(String(definition.id), definition); }),
             apply: (unitId: string, id: string) => { applied.push({ unitId, id }); return { applied: true }; },
         },
         //  表值 px → 世界 px（与实战同一条口径）。缺了它默认 1，`dashCells` 会放大 3.3 倍。

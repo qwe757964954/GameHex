@@ -1,3 +1,5 @@
+import { ZCStatOperation } from '../assets/script/app/generated/refGen/ZCConfigEnums';
+import { configSource } from './helpers/config-source';
 /**
  * 第 8 批：新车道被动（100601 孢子回流 / 101602 巨囊弹体）。
  *
@@ -32,7 +34,7 @@ import {
 } from '../assets/script/app/zcds/model/systems/ZCAttackResolutionSystem';
 
 const REMOTE = 'assets/remoteRef';
-const CLIENT = 'D:/Alan/Project/POW/doc/塔防数据配置/json/client';
+const CLIENT = configSource('client');
 
 function remoteRows(name: string): Array<Record<string, unknown>> {
     const source = JSON.parse(readFileSync(`${REMOTE}/${name}.json`, 'utf8')) as { k: string[]; v: unknown[][] };
@@ -68,7 +70,7 @@ test('3 条新车道：主链 statId 走 add、三档数值与解锁等级对齐
                 assert.equal(String(row.unitId), spec.card, `${spec.chain} L${index + 1} 挂错卡`);
                 assert.equal(row.statId, spec.statId, `${spec.chain} L${index + 1} 的 statId`);
                 //  三个字段都没有基础值 ⇒ 只能是 `add`。写 `addRate` 会乘 baseValue(0) 恒为 0。
-                assert.equal(row.operation, 'add', `${spec.chain} L${index + 1} 必须是 add`);
+                assert.equal(row.operation, ZCStatOperation.Add, `${spec.chain} L${index + 1} 必须是 add`);
                 assert.equal(Number(row.value), spec.values[index], `${spec.chain} L${index + 1} 数值`);
                 assert.equal(Number(row.unlockHeroLevel), spec.levels[index], `${spec.chain} L${index + 1} 解锁等级`);
             }
@@ -106,7 +108,7 @@ test('101602 巨囊弹体：体积倍率 + 溅射 30/34/38，旧的攻速尾巴�
         assert.equal(slot.length, 3);
         for (const row of slot) {
             assert.equal(row.statId, 'damageRate');
-            assert.equal(row.operation, 'addRate');
+            assert.equal(row.operation, ZCStatOperation.AddRate);
             assert.equal(Number(row.value), 0.08, '伤害尾巴三档不变 = 8%');
         }
     }

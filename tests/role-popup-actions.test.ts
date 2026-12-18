@@ -5,7 +5,8 @@ import { NetRequestStatus } from '../assets/script/core/types/NetResult';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { RoleEvent, RoleIntent } from '../assets/script/app/role/RoleEvents';
 import { RoleSkinEvent, RoleSkinOutput } from '../assets/script/app/role/RoleSkinEvents';
-import { ROLE_TEXTS, roleQualityName } from '../assets/script/app/role/RoleTexts';
+import { ROLE_TEXTS, rolePartIdByName, rolePartName, roleQualityName } from '../assets/script/app/role/RoleTexts';
+import * as RoleActions from '../assets/script/app/role/RoleActions';
 import * as MilitiaTypes from '../assets/script/app/role/MilitiaTypes';
 import * as RoleTypes from '../assets/script/app/role/RoleTypes';
 import type { IEquipWashPopupOpenParams } from '../assets/script/app/role/EquipWashPopup';
@@ -41,8 +42,11 @@ function loadPopup<T>(name: string, modules: Record<string, unknown>) {
                 '/RequestGuard': { NetRequestStatus },
                 '/RoleTypes': RoleTypes,
                 '/MilitiaTypes': MilitiaTypes,
-                '/RoleTexts': { ROLE_TEXTS, roleQualityName },
+                '/RoleActions': RoleActions,
+                '/RoleTexts': { ROLE_TEXTS, rolePartIdByName, rolePartName, roleQualityName },
                 '/RoleArtLoader': {},
+                '/RewardItemEvents': { REWARD_ITEM_DETAIL_INTENT: {} },
+                '/RefEnum': { roleProperty: {} },
                 '../itemdetail/ItemDetailArtLoader': {},
                 '../common/RedDot': { RedDot: class RedDot {} },
                 // 洗炼对比行：默认空桩；真正验行为的用例会把真实组件模块传进来覆盖
@@ -83,26 +87,26 @@ test('锻造切换部位后，洗炼回包仍使用请求装备及其原词条�
     const previews: IEquipWashPopupOpenParams[] = [];
     const { popup } = loadPopup<{
         currentGrowth: { baseId: number; name: string; rank: number; level: number; effects: string[]; washValues: number[] };
+        port: Record<string, unknown>;
         onWashClick(): Promise<void>;
     }>('EquipEvolvePage', {
-        '/RoleRepository': {
-            roleRepository: {
-                requestGrowth: (_proto: string, payload: typeof request, _caller: object, receive: typeof respond) => {
-                    request.equipId = payload.equipId;
-                    return new Promise<Status>(resolve => {
-                        respond = response => {
-                            receive(response);
-                            resolve('ok');
-                        };
-                    });
-                },
-            },
-        },
         '/EquipWashPopup': { EquipWashPopup: { open: ({ userData }: { userData: IEquipWashPopupOpenParams }) => previews.push(userData) } },
         '/EquipEvolveAttrItem': {},
         '/EquipEvolveCostItem': {},
         '/EquipEvolveSlotItem': {},
     });
+    popup.port = {
+        equipmentWashAttributes: async (_ids: number[], values: number[]) => values.map(value => String(value)),
+        requestEquipWashPreview: (baseId: number, _caller: object, apply: (response: CmdEquipWashRspMsg) => void) => {
+            request.equipId = baseId;
+            return new Promise<Status>(resolve => {
+                respond = response => {
+                    apply(response);
+                    resolve('ok');
+                };
+            });
+        },
+    };
     const helmet = { baseId: 1, name: '头盔', rank: 2, level: 4, effects: ['攻击 +25'], washValues: [25] };
     popup.currentGrowth = helmet;
     const requestPending = popup.onWashClick();
@@ -122,9 +126,7 @@ test('锻造切换部位后，洗炼回包仍使用请求装备及其原词条�
         onOpen(data: IEquipWashPopupOpenParams): Promise<void>;
         renderAttributeLists(): void;
         newEffects: readonly string[];
-    }>('EquipWashPopup', {
-        '/RoleRepository': { roleRepository: { equipmentWashAttributes: async (_ids: number[], values: number[]) => values.map(value => String(value)) } },
-    });
+    }>('EquipWashPopup', {});
     wash.nameLabel = wash.qualityLabel = wash.lvLabel = { string: '' };
     wash.renderAttributeLists = () => {};
     await wash.onOpen(previews[0]);
@@ -161,7 +163,7 @@ test('洗炼对比词条写进行组件的 label，空词条整行收起', () =>
         nowAttrItems: IRow[];
         nextAttrItems: IRow[];
         renderAttributeLists(): void;
-    }>('EquipWashPopup', { '/RoleRepository': {}, '/EquipWashAttrItem': attrItem.exports });
+    }>('EquipWashPopup', { '/EquipWashAttrItem': attrItem.exports });
 
     const makeRow = (): IRow => {
         const row = new attrItem.exports.EquipWashAttrItem();
@@ -183,9 +185,36 @@ test('洗炼对比词条写进行组件的 label，空词条整行收起', () =>
     assert.deepEqual(next.map(row => row.node.active), [true, false, false, false]);
 });
 
+test('洗炼弹窗空白关闭按保留原属性提交，提交中重复关闭不重复发包', async () => {
+    const calls: Array<[number, boolean, boolean]> = [];
+    let finish: (status: Status) => void = () => assert.fail('洗炼确认请求未发出');
+    const { popup, tips } = loadPopup<Record<string, any>>('EquipWashPopup', {});
+    popup.isValid = true;
+    popup.isPopupOpen = true;
+    popup.equipId = 3;
+    popup.closeBtn = { interactable: true };
+    popup.washBtn = { interactable: true };
+    popup.cancelBtn = { interactable: true };
+    popup.port = {
+        confirmEquipWash: (equipId: number, change: boolean, caller: unknown) => {
+            calls.push([equipId, change, caller === popup]);
+            return new Promise<Status>(resolve => { finish = resolve; });
+        },
+    };
+    assert.equal(popup.canCloseOnBlank(), false);
+    assert.deepEqual(calls, [[3, false, true]]);
+    assert.equal(popup.closeBtn.interactable, false);
+    popup.canCloseOnBlank();
+    popup.onCancelClick();
+    assert.equal(calls.length, 1, '提交中空白关闭 / 取消不能再发协议');
+    finish('ok');
+    await tick();
+    assert.deepEqual(tips, [ROLE_TEXTS.equipKeepWash]);
+    assert.equal(popup.popupOpenContext.cancelled, true);
+});
+
 test('装备详情的背包操作入口传递当前装备 ID', () => {
     const { popup } = loadPopup<{ currentBagId: string; onForgeClick(): void }>('RoleEquipInfoPopup', {
-        '/RoleRepository': {},
         '/RoleEquipGemItem': {},
         '/RoleStatRow': {},
     });
@@ -211,8 +240,7 @@ test('装备详情宝石槽位空槽展示编号与点击提示，已镶嵌展�
             modules: {
                 cc: ccStub(),
                 '/RoleArtLoader': { RoleBagArtKind: { Gem: 'gem' }, loadRoleBagIconSprite: async () => null, loadRoleQualityFrame: async () => null },
-                '/RoleRepository': { roleRepository: { findGem: (id: string) => gemMap.get(id) ?? null } },
-                '/RoleTexts': { ROLE_TEXTS },
+                '/RoleTexts': { ROLE_TEXTS, rolePartIdByName, rolePartName, roleQualityName },
             },
         },
     );
@@ -231,8 +259,9 @@ test('装备详情宝石槽位空槽展示编号与点击提示，已镶嵌展�
     item.actionLabel = { string: '' };
 
     const clicked: number[] = [];
+    const findGem = (id: string) => gemMap.get(id) ?? null;
     const emptySocket = { page: 1, equipId: 401113, order: 2, gemId: '' };
-    item.setData(emptySocket, (s: { order: number }) => clicked.push(s.order), 2);
+    item.setData(emptySocket, (s: { order: number }) => clicked.push(s.order), 2, findGem);
     assert.equal(item.orderLabel.string, '2');
     assert.equal(item.nameLabel.string, '2号插槽');
     assert.equal(item.attrLabel.string, '未镶嵌宝石（点击镶嵌）');
@@ -243,7 +272,7 @@ test('装备详情宝石槽位空槽展示编号与点击提示，已镶嵌展�
     assert.deepEqual(clicked, [2]);
 
     const occupiedSocket = { page: 1, equipId: 401113, order: 3, gemId: 'g-1' };
-    item.setData(occupiedSocket, (s: { order: number }) => clicked.push(s.order), 3);
+    item.setData(occupiedSocket, (s: { order: number }) => clicked.push(s.order), 3, findGem);
     assert.equal(item.orderLabel.string, '3');
     assert.equal(item.nameLabel.string, '紫水晶');
     assert.equal(item.attrLabel.string, '攻击 +15%');
@@ -254,7 +283,6 @@ test('装备详情宝石槽位空槽展示编号与点击提示，已镶嵌展�
 
 test('装备详情附加属性为空时展示空态卡片，有词条时切回属性行列表', () => {
     const { popup } = loadPopup<Record<string, any>>('RoleEquipInfoPopup', {
-        '/RoleRepository': {},
         '/RoleEquipGemItem': {},
         '/RoleStatRow': {
             RoleStatTone: { Normal: 'normal', Attack: 'attack', Life: 'life', Defense: 'defense', Gem: 'gem' },
@@ -293,21 +321,20 @@ test('清空宝石首孔失败和部分成功时分别反馈，且停止后续�
         let loads = 0;
         const { popup, tips } = loadPopup<{
             currentTab: string; currentPartId: number; btnDestroyGems: { interactable: boolean };
+            port: Record<string, unknown>;
             onDestroyOrDownClick(): Promise<void>; refresh(): Promise<void>;
         }>('RoleEquipInfoPopup', {
-            '/RoleRepository': {
-                roleRepository: {
-                    equipParts: () => [{ partId: 3, sockets: [1, 2, 3].map(order => ({ order, gemId: `gem-${order}` })) }],
-                    changeGem: async ({ payload }: { payload: { order: number } }) => {
-                        orders.push(payload.order);
-                        return outcomes[orders.length - 1];
-                    },
-                    load: async () => { loads++; },
-                },
-            },
             '/RoleEquipGemItem': {},
             '/RoleStatRow': {},
         });
+        popup.port = {
+            equipParts: () => [{ partId: 3, sockets: [1, 2, 3].map(order => ({ order, gemId: `gem-${order}` })) }],
+            changeGem: async (change: { payload: { order: number } }) => {
+                orders.push(change.payload.order);
+                return outcomes[orders.length - 1];
+            },
+            load: async () => { loads++; },
+        };
         popup.currentTab = 'gem';
         popup.currentPartId = 3;
         popup.btnDestroyGems = { interactable: true };

@@ -79,7 +79,7 @@ test('P2-11 渲染中立特性：静态帧建索引，动态帧只遍历有特�
 
 test('P2-14 EventBus：emit 直接读 active 标记，不做逐 handler Map.get + includes', () => {
     const source = read('assets/script/framework/event/EventBus.ts');
-    const emit = bodyOf(source, 'emit(event: E, payload?: any): void {', 200);
+    const emit = bodyOf(source, 'emit(event: E, payload?: any, source?: object): void {', 260);
     assert.match(emit, /if \(item\.active\) item\.handler\.call/, 'active 快照');
     assert.doesNotMatch(emit, /\.includes\(/, '不得逐 handler includes');
     assert.equal((emit.match(/this\.handlers\.get\(event\)/g) ?? []).length, 1, '事件级 Map.get 只做一次');
@@ -100,18 +100,24 @@ test('P2-7 存档：优先 structuredClone，去掉多余的 JSON 往返', () =>
     assert.match(source, /battle: parsed\.battle/, '解析结果直接使用');
 });
 
-test('P2-13 领地站点：候选格判断预建 Set', () => {
+test('P2-13 领地站点：候选格判断复用缓存 Set', () => {
     const source = read('assets/script/app/territory/view/TerritoryMapView.ts');
-    assert.match(source, /const openableCells = new Set\(input\.randomResourceOpenableCells\);/, '可开集合');
-    assert.match(source, /const pendingCells = new Set\(input\.pendingRandomResourceCells\);/, '待定集合');
+    assert.match(source, /const openableCells = this\.resolveOpenableCells\(input\.randomResourceOpenableCells\);/, '可开集合');
+    assert.match(source, /const pendingCells = this\.resolvePendingCells\(input\.pendingRandomResourceCells\);/, '待定集合');
+    assert.match(source, /private resolveOpenableCells\(cells: readonly number\[\]\): ReadonlySet<number>/, '可开集合缓存入口');
+    assert.match(source, /private resolvePendingCells\(cells: readonly number\[\]\): ReadonlySet<number>/, '待定集合缓存入口');
+    assert.match(source, /this\.cachedOpenableCells\.clear\(\);/, '缓存 Set 原地复用');
     assert.match(source, /openableCells\.has\(cellId\)/, 'O(1) 判断');
     assert.doesNotMatch(source, /input\.randomResourceOpenableCells\.includes\(cellId\)/, '不得逐格 includes');
 });
 
-test('P2-16 基地态 Graphics：复用 Set，只清已画过的格', () => {
+test('P2-16 基地态 Graphics：按选择签名变化才重绘', () => {
     const source = read('assets/script/app/bigmap/view/BigMapBaseView.ts');
-    assert.match(source, /private readonly selectionPainted = new Set<number>\(\);/, '描边缓存');
-    assert.match(source, /if \(wasPainted \|\| isSelected\) slot\.selection\.clear\(\);/, '按需 clear');
+    assert.match(source, /private readonly selectionSignatures = new Map<number, string>\(\);/, '描边签名缓存');
+    assert.match(source, /const previousSelection = this\.selectionSignatures\.get\(cell\.hexId\);/, '读取上次签名');
+    assert.match(source, /if \(previousSelection !== selectionSignature\)/, '签名不变不重绘');
+    assert.match(source, /if \(previousSelection !== undefined \|\| selectionSignature !== ''\) slot\.selection\.clear\(\);/, '按需 clear');
+    assert.match(source, /this\.selectionSignatures\.set\(cell\.hexId, selectionSignature\);/, '记录签名');
     assert.doesNotMatch(source, /for \(const cell of this\.cells\) \{[\s\S]{0,200}slot\.selection\.clear\(\);[\s\S]{0,40}if \(isSelected\)/,
         '不得每格无条件 clear');
 });

@@ -6,7 +6,9 @@ import { runInNewContext } from 'node:vm';
 import * as ts from 'typescript';
 import { TMap } from '../assets/script/framework/collection/TMap';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
-import { ScopedNetSender, withTimeout } from '../assets/script/app/net/RequestGuard';
+import { NetFailureReason } from '../assets/script/core/types/NetResult';
+import { withTimeout } from '../assets/script/app/net/RequestGuard';
+import { ScopedNetSender } from '../assets/script/app/net/ScopedNetSender';
 
 function load<T>(path: string, name: string): new () => T {
     const exported: Record<string, new () => T> = {};
@@ -311,4 +313,90 @@ test('ScopedNetSender 在同一个 ResourceScope 多次释放下仅注销一次�
     scope.dispose();
     assert.equal(sender.disposed, true);
     assert.deepEqual(removed, [owner]);
+});
+
+test('ScopedNetSender 统一失败原因、离线校验与释放边界', async () => {
+    const scope = new ResourceScope('scoped-net-edge');
+    const owner = {};
+    const removed: object[] = [];
+    const blocks: Array<{ status: string; failure: NetFailureReason | null }> = [];
+    let current = true;
+    let connected = true;
+    let mode: 'ok' | 'reject' = 'ok';
+    let rejectReason: NetFailureReason | null = null;
+    let makeCalls = 0;
+    const net = {
+        get isConnected() { return connected; },
+        removeCaller(caller: object) {
+            removed.push(caller);
+        },
+        async send(req: {
+            fCallback: (rsp: unknown) => void;
+            fErrorCallback?: (reason: NetFailureReason | null) => void;
+            canSend?: () => boolean;
+        }) {
+            if (mode === 'ok') {
+                req.fCallback({ x: 1 });
+                return true;
+            }
+            req.fErrorCallback?.(rejectReason);
+            return false;
+        },
+    };
+    const sender = new ScopedNetSender(() => net, owner, { scope, isAlive: () => current });
+    const make = (receive: (rsp: unknown) => void) => {
+        makeCalls += 1;
+        return {
+            allowRetry: true,
+            canSend: null,
+            fErrorCallback: (_reason: NetFailureReason | null) => {},
+            fCallback: receive,
+        };
+    };
+    const block = (status: string, failure: NetFailureReason | null): void => {
+        blocks.push({ status, failure });
+    };
+
+    connected = false;
+    await assert.rejects(sender.send(() => {
+        makeCalls += 1;
+        throw new Error('bad request');
+    }, { releaseCallerOnSettled: true, onBlock: block }), /bad request/);
+    assert.equal(removed.length, 1);
+
+    connected = false;
+    assert.deepEqual(await sender.send(make, { releaseCallerOnSettled: true, onBlock: block }), { status: 'offline' });
+    assert.equal(makeCalls, 2);
+    assert.equal(removed.length, 2);
+    assert.deepEqual(blocks.at(-1), { status: 'offline', failure: NetFailureReason.Offline });
+
+    connected = true;
+    current = false;
+    assert.deepEqual(await sender.send(make, { releaseCallerOnSettled: true, onBlock: block }), { status: 'offline' });
+    assert.equal(removed.length, 3);
+    assert.deepEqual(blocks.at(-1), { status: 'offline', failure: NetFailureReason.OwnerSwitched });
+
+    current = true;
+    mode = 'reject';
+    rejectReason = NetFailureReason.ServerError;
+    assert.deepEqual(await sender.send(make, { releaseCallerOnSettled: true, onBlock: block }), { status: 'rejected' });
+    assert.equal(removed.length, 4);
+    assert.deepEqual(blocks.at(-1), { status: 'rejected', failure: NetFailureReason.ServerError });
+
+    rejectReason = NetFailureReason.Timeout;
+    assert.deepEqual(await sender.send(make, { releaseCallerOnSettled: true, onBlock: block }), { status: 'unconfirmed' });
+    assert.equal(removed.length, 5);
+    assert.deepEqual(blocks.at(-1), { status: 'unconfirmed', failure: NetFailureReason.Timeout });
+
+    rejectReason = NetFailureReason.Cancelled;
+    assert.deepEqual(await sender.send(make, { releaseCallerOnSettled: true, onBlock: block }), { status: 'offline' });
+    assert.equal(removed.length, 6);
+    assert.deepEqual(blocks.at(-1), { status: 'offline', failure: NetFailureReason.Cancelled });
+
+    sender.dispose();
+    assert.equal(removed.length, 7);
+    connected = true;
+    assert.deepEqual(await sender.send(make, { releaseCallerOnSettled: true, onBlock: block }), { status: 'offline' });
+    assert.equal(removed.length, 7);
+    assert.deepEqual(blocks.at(-1), { status: 'offline', failure: NetFailureReason.Disposed });
 });

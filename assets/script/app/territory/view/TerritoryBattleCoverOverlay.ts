@@ -7,16 +7,10 @@ import { sanitizeDelta } from './TerritoryViewUtil';
 
 const { ccclass } = _decorator;
 
-/** 切换落定后等待首帧战场渲染的缓冲时长（秒）。 */
 const TERRITORY_BATTLE_COVER_RELEASE_DELAY = 0.1;
 
-/** 切换长时间未落定时的兜底散场超时（秒）。 */
 const TERRITORY_BATTLE_COVER_RELEASE_MAX_WAIT = 3;
 
-/**
- * 跨流程云盖层宿主组件（与 `TerritoryBattleCoverLayer` 同挂于 `Root.scene/Canvas/TerritoryBattleCover`，默认禁用）。
- * 切场景交接时直接将全局转场层提到流程宿主之上并启用本组件，直至目标流程落定后驱动 `in` 段散尽并复位常驻节点。
- */
 @ccclass('TerritoryBattleCoverOverlay')
 export class TerritoryBattleCoverOverlay extends Component {
     private cover: TerritoryBattleCover | null = null;
@@ -54,13 +48,11 @@ export class TerritoryBattleCoverOverlay extends Component {
         return !!this.cover?.built && !!this.node?.isValid;
     }
 
-    /** 在发起 navigate 之后调用，监听本次流程切换结果并在落定或超时后散云。 */
     arm(): void {
         if (this.armedAt >= 0 || !this.node?.isValid) return;
         this.armedAt = this.elapsed;
         this.keepOnTop();
 
-        // 没有进行中的切换 = 已经落定（dispose 发生在 settle 之后），别再等一个不会来的回调。
         if (!ProcedureManager.instance.switching) {
             this.settledAt = this.elapsed;
             return;

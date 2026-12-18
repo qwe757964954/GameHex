@@ -1,3 +1,5 @@
+import { recordRuntime } from './helpers/runtime-status';
+import { configSource } from './helpers/config-source';
 /**
  * 第 17 批尾段（2026-11-18）：「未实现主动」最后四条一次落地。
  *
@@ -52,7 +54,7 @@ function readRows(name: string): Array<Record<string, unknown>> {
 
 function readClient(name: string): Array<Record<string, unknown>> {
     const source = JSON.parse(readFileSync(
-        `D:/Alan/Project/POW/doc/塔防数据配置/json/client/${name}.json`, 'utf8')) as
+        `${configSource('client')}/${name}.json`, 'utf8')) as
         | Array<Record<string, unknown>>
         | { data: Array<Record<string, unknown>> };
     return Array.isArray(source) ? source : source.data;
@@ -337,9 +339,9 @@ function fakeStatuses() {
         statusSystem: {
             statModsOf: () => ({}),
             hasDef: (id: string) => defs.has(id),
-            register: (def: { id: string; statMods: Record<string, number>; durationSeconds: number }) => {
+            ...recordRuntime(def => {
                 defs.set(def.id, def);
-            },
+            }),
             apply: (unitId: string, id: string, options: { durationSeconds?: number }) => {
                 applied.push({ unitId, id, duration: options?.durationSeconds ?? 0 });
                 return { applied: true };

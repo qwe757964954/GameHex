@@ -24,13 +24,11 @@ const PROGRESS_TRACK_DEFAULT_WIDTH = 496;
 export class RankMatchPage extends PopupBase {
     static prefabPath = 'ui/adventure/RankMatch';
 
-    // Shared header & chrome
     @property(Button) closeButton: Button = null!;
     @property(Label) pointValueLabel: Label = null!;
     @property(Label) rankValueLabel: Label = null!;
     @property(Label) previewTagLabel: Label = null!;
 
-    // 4 main tabs
     @property(Button) opponentsTabBtn: Button = null!;
     @property(Button) leaderboardTabBtn: Button = null!;
     @property(Button) reportsTabBtn: Button = null!;
@@ -41,13 +39,11 @@ export class RankMatchPage extends PopupBase {
     @property(SpriteFrame) tabActiveFrame: SpriteFrame = null!;
     @property(SpriteFrame) tabInactiveFrame: SpriteFrame = null!;
 
-    // 4 tab content roots
     @property(Node) opponentsView: Node = null!;
     @property(Node) leaderboardView: Node = null!;
     @property(Node) reportsView: Node = null!;
     @property(Node) seasonView: Node = null!;
 
-    // Opponents tab
     @property(Label) challengeCountLabel: Label = null!;
     @property(Label) freeRefreshLabel: Label = null!;
     @property([RankMatchOpponentRow]) opponentRows: RankMatchOpponentRow[] = [];
@@ -56,7 +52,6 @@ export class RankMatchPage extends PopupBase {
     @property(Label) refreshBatchLabel: Label = null!;
     @property(Button) lockedActionBtn: Button = null!;
 
-    // Leaderboard tab
     @property([RankMatchLeaderboardRow]) leaderboardRows: RankMatchLeaderboardRow[] = [];
     @property([SpriteFrame]) rankMedalFrames: SpriteFrame[] = [];
     @property(Node) myRankBarNode: Node = null!;
@@ -69,7 +64,6 @@ export class RankMatchPage extends PopupBase {
     @property(Button) leaderboardNextBtn: Button = null!;
     @property(Sprite) leaderboardNextBg: Sprite = null!;
 
-    // Reports tab
     @property(Button) attackSubTabBtn: Button = null!;
     @property(Button) defenseSubTabBtn: Button = null!;
     @property(Node) attackSubTabActiveBg: Node = null!;
@@ -86,7 +80,6 @@ export class RankMatchPage extends PopupBase {
     @property(Button) reportsNextBtn: Button = null!;
     @property(Sprite) reportsNextBg: Sprite = null!;
 
-    // Season tab
     @property(Label) seasonTitleLabel: Label = null!;
     @property(Label) seasonCountdownLabel: Label = null!;
     @property(Label) currentGradeLabel: Label = null!;
@@ -105,7 +98,6 @@ export class RankMatchPage extends PopupBase {
     @property([Label]) seasonTaskLabels: Label[] = [];
     @property(Node) achievedStampNode: Node = null!;
 
-    // Status & Empty & Overlay
     @property(Node) emptyStateNode: Node = null!;
     @property(Label) emptyStateLabel: Label = null!;
     @property(Node) statusBarNode: Node = null!;
@@ -333,8 +325,10 @@ export class RankMatchPage extends PopupBase {
         this.emptyStateLabel.string = state.emptyText;
 
         const hasStatus = state.status.length > 0;
-        this.statusBarNode.active = hasStatus;
-        this.statusLabel.string = state.status;
+        const feedback = hasStatus ? state.status : state.notice;
+        const hasFeedback = feedback.length > 0;
+        this.statusBarNode.active = hasFeedback;
+        this.statusLabel.string = feedback;
         this.reloadBtn.node.active = hasStatus && state.canReload;
         this.reloadBtn.interactable = state.canReload;
 

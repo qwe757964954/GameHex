@@ -701,7 +701,7 @@ test('软控 numb：被麻痹的单位不进入 attack，但移动分支照常�
 //
 // 背景：`磁电菇_劈雷技能/`（20 张 png）与 `雷电冲击/`（18 张 png）原本**只有散帧**，
 // 没有 prefab / anim / pac。在此之前两条技能只能借别人的预制体占位
-// （`雷法师_武将闪电` / `持续光环伤害效果`）。生成器 = `tools/build_magdi_strike_fx.py`。
+// （`雷法师_武将闪电` / `持续光环伤害效果`）。生成器 = `tools/fx/build_magdi_strike_fx.py`。
 //
 // 这一段钉住三件最容易静默失败的事：
 //  ① 散图 meta 必须带 `f9941` sprite-frame 子资源 —— 默认导成 `type: texture` 时

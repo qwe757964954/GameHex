@@ -5,7 +5,6 @@ import { RechargeDailyButtonKey } from './RechargeDailyTable';
 
 const { ccclass, property } = _decorator;
 
-/** 每日充值一行的四态按钮文案（由宿主从 `GiftTexts.RECHARGE_TEXTS` 组装后传进来）。 */
 export interface IRechargeDailyButtonTexts {
     readonly locked: string;
     readonly goto: string;
@@ -13,12 +12,6 @@ export interface IRechargeDailyButtonTexts {
     readonly taken: string;
 }
 
-/**
- * 每日充值页的一行，由虚拟列表复用。
- *
- * 未开启、前往充值、领取、已领取四态互斥，每帧全量赋值；
- * 进度条只在「前往充值」态显示。
- */
 @ccclass('RechargeDailyRow')
 export class RechargeDailyRow extends Component {
     @property({ type: Label, tooltip: 'Desc：行描述' })
@@ -54,13 +47,16 @@ export class RechargeDailyRow extends Component {
     @property({ type: Label, tooltip: 'TakenText：已领取文字' })
     takenText: Label = null!;
 
-    /** 宿主点按钮时回调；回调按索引读取当前行。 */
     onAction: (() => void) | null = null;
 
     protected onLoad(): void {
         for (const button of [this.btnGoto, this.btnClaim]) {
-            button.node.on(Button.EventType.CLICK, () => this.onAction?.());
+            button.node.on(Button.EventType.CLICK, this.onActionClick, this);
         }
+    }
+
+    private onActionClick(): void {
+        this.onAction?.();
     }
 
     render(

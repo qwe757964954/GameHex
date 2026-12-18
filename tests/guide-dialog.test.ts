@@ -1,7 +1,7 @@
 /**
  * 引导台词与立绘配置的判据。
  *
- * 台词表是从设计案「NPC与文案」页提取的（当前 40 句 / 17 组）—— 这里用真表当夹具，
+ * 台词表是从设计案「NPC与文案」页提取的（当前 49 句 / 23 组）—— 这里用真表当夹具，
  * 表被改坏（丢句 / 组错 / 说话人写错）会直接红。
  */
 
@@ -25,7 +25,7 @@ const LINES = parseGuideDialogLines(RAW.v.map((row) => {
     return out;
 }));
 
-test('真表：40 句全部解析成功，id 是数字且不重复', () => {
+test('真表：49 句全部解析成功，id 是数字且不重复', () => {
     // 第 22 条把抽卡那组三句并成一句 ⇒ 24 → 22；2026-11-18 夜里精简到 20 句；
     // 2026-11-24 上午砍到 18 句；2026-12-04 换「卡牌系统」口径时删掉两处捧哏（`会发霉？` /
     // `你本来就一条胳膊`），并插入 1-1 战场教学两句（缩放 / 抽卡规则）⇒ 16 句。
@@ -39,13 +39,17 @@ test('真表：40 句全部解析成功，id 是数字且不重复', () => {
     // 救援段拆成 `6-1 前往救援` + `6-2 拯救完成` 并复用 `D19/D20`（旧 `D14/D15` 退役），
     // `D03` 补回（v02 漏了它，`2-1` 的 `dialogId` 不能悬空）⇒ 38 句 / 16 组。
     // 2026-12-15 加更换阵容引导（`11-1` / `D21`：分裂菇入伙 → 点「队伍编辑」）⇒ 40 句 / 17 组。
-    assert.equal(LINES.length, 40);
+    // 2026-12-16 拆成「解锁分裂菇 + 上阵」两段（`11-1~11-5` / `D21~D25`，`holeLock` 不翻句 ⇒
+    // 每组只留一句）⇒ D21 删掉念不到的第二句、补 D22~D25 四组 ⇒ 43 句 / 21 组。
+    // 2026-12-17 加 10005 首领战前 / 战后两段（`12-1` / `D26` 5 句含 2 选项 2 应答、`13-1` / `D27` 1 句）
+    // ⇒ 49 句 / 23 组。
+    assert.equal(LINES.length, 49);
     assert.equal(LINES.every((line) => typeof line.id === 'number' && Number.isSafeInteger(line.id)), true);
     const ids = new Set(LINES.map((line) => line.id));
-    assert.equal(ids.size, 40);
-    // id = 组序号 × 100 + 句序号 ⇒ 首句 101、末句 2102（更换阵容 D21 排到最后）
+    assert.equal(ids.size, 49);
+    // id = 组序号 × 100 + 句序号 ⇒ 首句 101、末句 2701（10005 战后 D27 排到最后）
     assert.equal(LINES[0].id, 101);
-    assert.equal(LINES[LINES.length - 1].id, 2102);
+    assert.equal(LINES[LINES.length - 1].id, 2701);
 });
 
 test('抽卡展示组只剩一句：战斗里那张卡只活 1.156s，第二句根本来不及读（第 22 条）', () => {
@@ -62,15 +66,16 @@ test('抽卡展示组只剩一句：战斗里那张卡只活 1.156s，第二句�
     assert.match(drawn[0].content, /自动投入战斗/);
 });
 
-test('真表：17 个台词组，组号在 D04 / D13~D15 处留洞（删组不重排）', () => {
+test('真表：23 个台词组，组号在 D04 / D13~D15 处留洞（删组不重排）', () => {
     const groups = groupGuideDialogLines(LINES);
-    assert.equal(groups.size, 17);
+    assert.equal(groups.size, 23);
     const keys = [...groups.keys()].sort();
     // 2026-12-14 起洞有三处：`D04`（随 `3-1` 删）、`D13`（随 `7-1` 删）、`D14/D15`（救援段改挂 `D19/D20`）。
     // 组号**故意不顺位前移**：`D05…D20` 是一批代码常量 / 用例、以及服务端日志里在用的标识，
     // 重排会把 `D05→D04`、`501→401` 整表位移，收益为零。
     assert.deepEqual(keys, ['D01', 'D02', 'D03', 'D05', 'D06', 'D07', 'D08',
-        'D09', 'D10', 'D11', 'D12', 'D16', 'D17', 'D18', 'D19', 'D20', 'D21']);
+        'D09', 'D10', 'D11', 'D12', 'D16', 'D17', 'D18', 'D19', 'D20', 'D21',
+        'D22', 'D23', 'D24', 'D25', 'D26', 'D27']);
 });
 
 test('真表：每组 1~7 句，且组内按 order 升序、首句 order 恒为 1', () => {
@@ -152,9 +157,9 @@ test('立绘来源：D02 组 = 两选(冒险家/无立绘) → 两句反馈(豌�
     );
 });
 
-test('立绘来源：D20 3 句静图(艾莉丝) → 骨骼(豌豆游侠) ×2；末组 D21 两句都是骨骼(豌豆游侠)', () => {
+test('立绘来源：D20 3 句静图(艾莉丝) → 骨骼(豌豆游侠) ×2；末五组 D21~D25 各一句都是骨骼(豌豆游侠)', () => {
     // 2026-12-14：`D20`（救出艾莉丝）：她说一句 → 系统播报入队 → 指路去「角色」页。
-    // 2026-12-15：`D21`（更换阵容）两句都是豌豆游侠播报。
+    // 2026-12-15：`D21`（更换阵容）两句都是豌豆游侠播报；12-16 拆段后 D21~D25 各一句（强制步不翻句）。
     const groups = groupGuideDialogLines(LINES);
     const d20 = groups.get('D20');
     assert.ok(d20);
@@ -162,13 +167,45 @@ test('立绘来源：D20 3 句静图(艾莉丝) → 骨骼(豌豆游侠) ×2；�
         d20.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
         ['sprite', 'prefab', 'prefab'],
     );
-    const last = groups.get('D21');
-    assert.ok(last);
-    assert.deepEqual(last.map((line) => line.id), [2101, 2102]);
-    assert.deepEqual(
-        last.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
-        ['prefab', 'prefab'],
-    );
+    for (const [group, id] of [['D21', 2101], ['D22', 2201], ['D23', 2301], ['D24', 2401], ['D25', 2501]] as const) {
+        const lines = groups.get(group);
+        assert.ok(lines, `${group} 缺失`);
+        assert.deepEqual(lines.map((line) => line.id), [id]);
+        assert.deepEqual(
+            lines.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
+            ['prefab'],
+        );
+    }
+    assert.match(groups.get('D21')![0].content, /点击分裂菇卡牌/);
+    assert.equal(groups.get('D24')![0].content, '点击「队伍编辑」按钮，调整上阵阵容。');
+    assert.equal(groups.get('D25')![0].content, '点击下阵绿品卡牌，再点击新卡牌即可上阵。');
+});
+
+test('10005 首领战前 / 战后台词组（D26 五句含两选两应答、D27 一句）：文案与立绘来源钉住', () => {
+    const groups = groupGuideDialogLines(LINES);
+    const d26 = groups.get('D26');
+    assert.ok(d26, 'D26 缺失');
+    assert.deepEqual(d26.map((line) => line.id), [2601, 2602, 2603, 2604, 2605]);
+    assert.deepEqual(d26.map((line) => line.speaker), ['豌豆游侠', '冒险家', '冒险家', '豌豆游侠', '豌豆游侠']);
+    assert.deepEqual(d26.map((line) => line.optionKey), ['', 'a', 'b', '', '']);
+    assert.deepEqual(d26.map((line) => line.replyId), [0, 2604, 2605, 0, 0]);
+    assert.deepEqual(d26.map((line) => line.content), [
+        '终于来打这个大家伙了',
+        '手拿把捏，出战',
+        '上吧，小豌豆，决定就是你了',
+        '等等我，一起',
+        '呵呵呵',
+    ]);
+    // 冒险家（玩家本人）无立绘，豌豆游侠是骨骼。
+    assert.deepEqual(d26.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
+        ['prefab', null, null, 'prefab', 'prefab']);
+
+    const d27 = groups.get('D27');
+    assert.ok(d27, 'D27 缺失');
+    assert.deepEqual(d27.map((line) => line.id), [2701]);
+    assert.equal(d27[0].speaker, '豌豆游侠');
+    assert.equal(d27[0].content, '没想到我们已经这么强了，轻轻松松就解决了他');
+    assert.deepEqual(d27.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null), ['prefab']);
 });
 
 test('无立绘的台词只能是冒险家（玩家本人），女主静图只给艾莉丝', () => {

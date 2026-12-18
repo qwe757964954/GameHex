@@ -3,19 +3,16 @@ import {
     SEVEN_DAY_ART_ROOT,
 } from '../ArtPaths';
 
-/** `cc.Sprite._type` 数值映射（避免非视图文件为了 `0` / `1` import `cc`）。 */
 export const COMMON_SPRITE_TYPE = {
     SIMPLE: 0,
     SLICED: 1,
 } as const;
 
-/** 通用置灰三通道 RGB（零引擎依赖）。 */
 export const COMMON_TINT = {
     NORMAL: [255, 255, 255] as readonly [number, number, number],
     GRAY: [132, 132, 132] as readonly [number, number, number],
 } as const;
 
-/** 跨 feature 复用的公共贴图定位。 */
 export const COMMON_SHARED_ART = {
     closeBtn: { root: COMMON_ART_ROOT, name: 'ui/close/cu_btn_close_01' },
     checkMark: { root: SEVEN_DAY_ART_ROOT, name: 'sd_check' },

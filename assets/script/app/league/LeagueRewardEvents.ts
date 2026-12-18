@@ -21,18 +21,14 @@ export const LeagueRewardEvent = {
     NorthReward: rewardChannel('north-reward'),
     NorthExpedition: rewardChannel('north-expedition'),
 } as const;
-/** LeagueRewardOutput 的 kind 取值。 */
 export enum LeagueRewardOutput {
     Reward = 'reward',
 }
-
-
 
 export type LeagueRewardOutputEvent = {
     readonly kind: LeagueRewardOutput.Reward;
     readonly rewards: CmdGoods[];
 };
-/** LeagueRewardAction 的 kind 取值。 */
 export enum LeagueRewardAction {
     Store = 'store',
     Bargain = 'bargain',
@@ -40,8 +36,6 @@ export enum LeagueRewardAction {
     Progress = 'progress',
     Sweep = 'sweep',
 }
-
-
 
 export type LeagueRewardActionEvent =
     | { readonly kind: LeagueRewardAction.Store; readonly id: number }

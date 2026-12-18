@@ -203,6 +203,11 @@ test('tower growth popup binds buttons in onLoad and renders all dynamic states'
     ]);
     const colors = themeResult.exports.TOWER_GROWTH_COLORS;
     const rgba = (color: { r: number; g: number; b: number }) => [color.r, color.g, color.b];
+    assert.deepEqual(
+        [colors.qualityFine, colors.qualityGood, colors.qualityEpic, colors.qualityLegend].map(rgba),
+        [[82, 172, 255], [132, 218, 38], [208, 112, 244], [255, 189, 13]],
+        '塔名字色按蓝湖升品标注：精良蓝/优秀绿/史诗紫/传说绝世金',
+    );
 
     // 未激活升品页：单卡居中、隐藏等级角标/下一塔卡/箭头、技能全解锁、按钮「激活」
     const inactive = buildTowerGrowthView(view(69003), TowerGrowthTab.Grade);
@@ -228,6 +233,7 @@ test('tower growth popup binds buttons in onLoad and renders all dynamic states'
     assert.equal(p.nextIcon.spriteFrame, towerFrame);
     assert.equal(p.nextFrame.spriteFrame, q2);
     assert.equal(p.gradeName.string, '守卫塔');
+    assert.deepEqual(rgba(p.gradeName.color), rgba(colors.qualityEpic), '史诗品质塔名紫色');
     assert.equal(p.gradeInheritValue.string, `+${inactive.inherit}%`);
     assert.equal(p.gradeInheritArrow.active, false);
     assert.equal(p.gradeInheritNextLabel.node.active, false);
@@ -262,6 +268,8 @@ test('tower growth popup binds buttons in onLoad and renders all dynamic states'
     assert.equal(p.gradeLevelLabel.string, '10级');
     assert.equal(p.nextLevelLabel.string, '10级');
     assert.equal(p.nextName.string, '普通箭塔');
+    assert.deepEqual(rgba(p.gradeName.color), rgba(colors.qualityFine), '精良品质塔名蓝色');
+    assert.deepEqual(rgba(p.nextName.color), rgba(colors.qualityGood), '升品后优秀品质塔名绿色');
     assert.equal(p.gradeFrame.spriteFrame, q4);
     assert.equal(p.gradeIcon.spriteFrame, towerFrame);
     assert.equal(p.nextFrame.spriteFrame, q3);
@@ -321,6 +329,7 @@ test('tower growth popup binds buttons in onLoad and renders all dynamic states'
     assert.equal(p.levelIcon.spriteFrame, towerFrame);
     assert.equal(p.levelLevelLabel.string, '10级');
     assert.equal(p.levelName.string, '普通箭塔');
+    assert.deepEqual(rgba(p.levelName.color), rgba(colors.qualityFine), '升级页塔名同步当前品质蓝色');
     assert.equal(p.levelInheritValue.string, '+25%');
     assert.equal(p.levelBonusNowValue.string, '+41');
     assert.equal(p.levelBonusNextValue.string, '+43');
@@ -353,6 +362,7 @@ test('tower growth popup binds buttons in onLoad and renders all dynamic states'
     assert.equal(p.levelCostIcon2.node.active, false);
     assert.equal(p.levelCostRow1.node.active, false);
     assert.equal(p.levelCostRow2.node.active, false);
+    assert.deepEqual(rgba(p.levelName.color), rgba(colors.qualityLegend), '满级绝世品质塔名金色');
 
     // pending 时页签与按钮均不可点；传 null 隐藏整个弹窗
     p.render(grade, true, towerFrame, pieceFrame);
@@ -725,12 +735,26 @@ test('growth popup binds Lanhu slices at design positions and exposes both tabs'
     const panelWidget = prefab[panelRoot._components.map((ref: { __id__: number }) => ref.__id__).find((id: number) => prefab[id].__type__ === 'cc.Widget')!];
     assert.equal(panelWidget._alignFlags, 41);
     assert.equal(spriteUuidOf(childNamed(panelRoot, 'PanelBg')), metaSfUuid('assets/bundles/main-pages/image/tower/growth_bg.png'));
-    assert.equal(spriteUuidOf(childNamed(panelRoot, 'TitleBoard')), metaSfUuid('assets/bundles/main-pages/image/tower/growth_title.png'));
+    assert.equal(spriteUuidOf(childNamed(panelRoot, 'TitleBoard')), metaSfUuid('assets/resources/image/common/ui/panel/title.png'));
+    const titleBoardTransform = prefab[childNamed(panelRoot, 'TitleBoard')._components.map((ref: { __id__: number }) => ref.__id__).find((id: number) => prefab[id].__type__ === 'cc.UITransform')!];
+    assert.deepEqual([titleBoardTransform._contentSize.width, titleBoardTransform._contentSize.height], [425, 122], 'TitleBoard 保持蓝湖 425×122 几何，不因 420 公共皮改布局');
     assert.deepEqual([childNamed(panelRoot, 'PanelBg')._lpos.x, childNamed(panelRoot, 'PanelBg')._lpos.y], [-5, -772.5]);
     assert.deepEqual([childNamed(panelRoot, 'TitleBoard')._lpos.x, childNamed(panelRoot, 'TitleBoard')._lpos.y], [-4.5, -298]);
     assert.equal(childNamed(panelRoot, 'Title')._lpos.y, -303);
     assert.equal(prefab[popup.tabGradeLabel.__id__]._string, '升品');
     assert.equal(prefab[popup.tabLevelLabel.__id__]._string, '升级');
+    // 蓝湖更新：塔名 26 号微软雅黑粗体 + 2px 黑描边，默认传说品质金色；运行时按品质改填充色
+    for (const key of ['gradeName', 'nextName', 'levelName']) {
+        const label = prefab[popup[key].__id__];
+        assert.equal(label.__type__, 'cc.Label');
+        assert.equal(label._fontFamily, 'Microsoft YaHei');
+        assert.equal(label._fontSize, 26);
+        assert.equal(label._isBold, true);
+        assert.equal(label._enableOutline, true);
+        assert.equal(label._outlineWidth, 2);
+        assert.deepEqual([label._outlineColor.r, label._outlineColor.g, label._outlineColor.b], [0, 0, 0]);
+        assert.deepEqual([label._color.r, label._color.g, label._color.b], [255, 189, 13]);
+    }
 
     // 底部页签与按钮（阴影 + 主按钮）
     const tabGrade = childNamed(panelRoot, 'TabGrade');

@@ -1,3 +1,5 @@
+import { ZCCombatEventType } from '../assets/script/app/generated/refGen/ZCConfigEnums';
+import { configSource } from './helpers/config-source';
 import { summonForTest } from './helpers/zcds-skill-runtime';
 /**
  * 分裂菇（68014）「一人成军」101404 的分身口径补全（2026-11-19 第 26 批）。
@@ -65,7 +67,7 @@ function readRows(name: string): Array<Record<string, unknown>> {
 
 function readClient(name: string): Array<Record<string, unknown>> {
     const source = JSON.parse(readFileSync(
-        `D:/Alan/Project/POW/doc/塔防数据配置/json/client/${name}.json`, 'utf8')) as
+        `${configSource('client')}/${name}.json`, 'utf8')) as
         | Array<Record<string, unknown>>
         | { data: Array<Record<string, unknown>> };
     return Array.isArray(source) ? source : source.data;
@@ -465,7 +467,7 @@ test('跟随型舞伴仍然不动：短路对它们原样有效', () => {
 const SPAWN_FX_PATH = 'units/projectiles/分裂菇_生成分身/分裂菇_生成分身';
 /** 设计口径「以本体为圆心，20px 为半径的圆内」（逻辑 px）。*/
 const SCATTER_RADIUS = 20;
-/** 26 帧 ÷ 24fps，与 `tools/build_fission_spawn_fx.py` 的 `_duration` 必须一致。*/
+/** 26 帧 ÷ 24fps，与 `tools/fx/build_fission_spawn_fx.py` 的 `_duration` 必须一致。*/
 const SPAWN_FX_SECONDS = 26 / 24;
 
 /** 只施法、不推进时钟：拿到「排队中」的原始队列。*/
@@ -515,7 +517,7 @@ test('分身生成：0.1s 一只、先播 0.32s 特效再出现', () => {
     assert.equal(clonesOf(model).length, 0, '特效在播，分身还没出来');
     const fx = state.combatEvents.filter((event) => event.effectPrefabPath === SPAWN_FX_PATH);
     assert.equal(fx.length, 4, '到 0.30s 正好 4 条特效事件');
-    assert.equal(fx[0].type, 'area');
+    assert.equal(fx[0].type, ZCCombatEventType.Area);
     assert.ok(Math.abs(fx[0].durationSeconds - SPAWN_FX_SECONDS) < 1e-9, '寿命 = 26 帧 ÷ 24fps');
     assert.equal(fx[0].fromX, pending[0].x, '特效落在这一只的出生坐标上');
     assert.equal(fx[0].fromY, pending[0].y);

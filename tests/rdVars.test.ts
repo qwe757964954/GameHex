@@ -8,13 +8,11 @@
  * 分三段：
  *   A. `battleTokenRedDot` —— 战令入口「有没有可领」。
  *   B. `friendRedDot` —— 好友入口「有申请 or 体力可领」。
- *   C. ⭐ **源码对账** —— `RdVars.ts` 的注册表键 ←→ `RdTypes.RD_CLIENT_VARS` 的 `impl: 'ready'`。
- *      这条是「文档说接了、代码没接」（或反过来）唯一能在跑起来之前逮住它的手段：
- *      键名写错 ⇒ `RegistVarClass` 照样成功（不校验）⇒ 运行时 `new undefined()` 抛异常被
- *      `catch` 掉 ⇒ **红点静默不亮、界面无感**（见 `RdRegistry` 文件头）。
+ *   C. ⭐ **运行时装配对账** —— 用 VM 加载真实 `RdVars.ts`（mock 仓库与判定），验证注册表键、
+ *      `__cname`、监听缓存、判定入参与共享快照装载。
  *
- * ⚠️ 本文件**不能** import `RdVars.ts` 本身（它 import 各模块 Repository，链上有 `cc`），
- * 所以 C 段走**源码文本**解析 —— 与 `battletoken.test.ts` D 段同一手法。
+ * ⚠️ 本文件**不能**直接 import `RdVars.ts`（它 import 各模块 Repository，链上有 `cc`），
+ * 所以 C 段走 VM 转译加载 + 模块 mock。
  *
  * 口径真源：
  *   - 判定：`BattleTokenTable.hasClaimableRedDot` / `FriendTable.canGetEnd`（各有自己的单测）
@@ -25,6 +23,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 
 import {
     BT_DEFAULT_TYPE,
@@ -47,7 +47,7 @@ import {
     type IRdPlanStateLike,
     type IRdTokenStateLike,
 } from '../assets/script/app/rd/RdJudgements';
-import { parseRdVarNames, RD_CLIENT_VARS } from '../assets/script/app/rd/RdTypes';
+import { normalizeRdCount, parseRdVarNames, RD_CLIENT_VARS } from '../assets/script/app/rd/RdTypes';
 
 // ============================================================
 // 夹具
@@ -372,121 +372,284 @@ test('D5 ⚠️ 老端的「捐献」判据本端**有意不接**（广告链路
     assert.equal(leagueRedDot({ donate: true } as unknown as ILeagueRedDotLike), false);
 });
 
-// ============================================================
-// C. RdVars.ts ←→ RdTypes.RD_CLIENT_VARS 源码对账
-// ============================================================
-
-const RD_VARS_SRC = readFileSync('assets/script/app/rd/RdVars.ts', 'utf8');
-
-/**
- * 从 `RdVars.ts` 源码里抠出 `RD_CLIENT_VAR_CLASSES` 的键。
- *
- * 不做 AST：对象字面量里每行只有「`名字,`」或「`名字: 类,`」两种形态（见文件尾），
- * 剥掉行内注释后按行解析；出现解析不了的行就**直接失败**（别静默少收一个名字）。
- */
-function readClientVarClassKeys(source: string): string[] {
-    const anchor = source.indexOf('export const RD_CLIENT_VAR_CLASSES');
-    assert.ok(anchor > 0, 'RdVars.ts 里找不到 RD_CLIENT_VAR_CLASSES');
-    const open = source.indexOf('{', anchor);
-    const tail = source.slice(open);
-    const closeMatch = /\r?\n\}\)?;/.exec(tail);
-    const close = closeMatch ? open + closeMatch.index : -1;
-    assert.ok(open > anchor && close > open, 'RD_CLIENT_VAR_CLASSES 的对象字面量边界没找到');
-
-    const keys: string[] = [];
-    for (const rawLine of source.slice(open + 1, close).split('\n')) {
-        const line = rawLine.replace(/\/\/.*$/, '').trim();
-        if (!line) continue;
-        const match = /^([A-Za-z_$][\w$]*)\s*(?::[^,]*)?,?$/.exec(line);
-        // 解析不了就**当场炸**：静默少收一个名字 = 守卫失效（注册表缺项却全绿）
-        if (!match) throw new Error(`RD_CLIENT_VAR_CLASSES 里有解析不了的行：${rawLine.trim()}`);
-        keys.push(match[1]);
-    }
-    return keys.sort();
+function transpileRdModule(path: string): string {
+    return ts.transpileModule(readFileSync(path, 'utf8'), {
+        compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            target: ts.ScriptTarget.ES2020,
+        },
+    }).outputText;
 }
 
-test('C1 ⭐ 注册表键 == RD_CLIENT_VARS 里标 ready 的名字（键名写错 = 该变量静默不亮）', () => {
-    const impl = readClientVarClassKeys(RD_VARS_SRC);
+function createRdVarsHarness() {
+    const loadCalls: Record<string, number> = { recharge: 0, activity: 0, battleToken: 0, friend: 0, league: 0, equip: 0 };
+    const pending: Record<string, Array<() => void>> = {
+        recharge: [],
+        activity: [],
+        battleToken: [],
+        friend: [],
+        league: [],
+        equip: [],
+    };
+    const deferred = new Set<string>();
+    const calls = {
+        task: [] as unknown[][],
+        battleToken: [] as unknown[][],
+        friend: [] as unknown[][],
+        league: [] as unknown[][],
+        typeArgs: [] as unknown[],
+    };
+    const results = { battleToken: true, friend: true, league: true };
+    const snapshots: Record<string, () => unknown> = {
+        recharge: () => ({ hasRedDot: true }),
+        activity: () => ({ tasks: [] as Array<{ claim?: boolean }>, state: { marker: 1 } }),
+        battleToken: () => ({ plans: [{ id: 'p' }], rewards: [{ id: 'r' }], states: new Map<number, unknown>(), maxLevel: 7 }),
+        friend: () => ({ applyRows: [{ id: 'a' }], friendRows: [{ id: 'f' }], config: { takeEndTimes: 5 } }),
+        league: () => ({ discount: true, task: false, north: false }),
+        equip: () => ({ any: true }),
+    };
+    const makeLoader = (key: string) => () => {
+        loadCalls[key] += 1;
+        const value = snapshots[key]();
+        if (!deferred.has(key)) return Promise.resolve(value);
+        return new Promise((resolve) => pending[key].push(() => resolve(value)));
+    };
+    const flush = (key: string): void => {
+        const list = pending[key];
+        pending[key] = [];
+        for (const resolve of list) resolve();
+    };
+    const repositories = {
+        recharge: { load: makeLoader('recharge') },
+        activity: { load: makeLoader('activity') },
+        battleToken: { load: makeLoader('battleToken') },
+        friend: { load: makeLoader('friend') },
+        league: { loadLeagueEntryRedDots: makeLoader('league') },
+        equip: { equipRedDots: makeLoader('equip') },
+    };
+    class FakeExprVarBase {
+        destroyed = false;
+        p1: unknown;
+        MarkDirty(): void {}
+        Setup(_name: string, p1?: unknown): void {
+            this.p1 = p1;
+        }
+        GetP1(): unknown {
+            return this.p1;
+        }
+        protected OnEnter(): void {}
+        protected OnExit(): void {}
+        protected onDestroy(): void {}
+    }
+    const clientExports: Record<string, any> = {};
+    runInNewContext(transpileRdModule('assets/script/app/rd/RdClientVar.ts'), {
+        exports: clientExports,
+        console,
+        require(name: string) {
+            if (name === '../../framework/FW') return { FW: { ExprMgr: { GetResult: () => 0 } } };
+            if (name === './RdTypes') return { normalizeRdCount };
+            if (name === './RdVarBase') return { RdVarBase: FakeExprVarBase };
+            throw new Error(`Unexpected RdClientVar import: ${name}`);
+        },
+    });
+    const varsExports: Record<string, any> = {};
+    runInNewContext(transpileRdModule('assets/script/app/rd/RdVars.ts'), {
+        exports: varsExports,
+        console,
+        require(name: string) {
+            if (name === '../activity/LayerActivityRepository') return { activityRepository: repositories.activity };
+            if (name === '../activity/LayerActivityTable') {
+                return {
+                    taskHasRedDot: (task: { claim?: boolean }, state: unknown) => {
+                        calls.task.push([task, state]);
+                        return task.claim === true;
+                    },
+                };
+            }
+            if (name === '../battletoken/BattleTokenRepository') {
+                return {
+                    battleTokenRepository: repositories.battleToken,
+                    maxLevelOf: (snap: { maxLevel: number }) => snap.maxLevel,
+                };
+            }
+            if (name === '../battletoken/BattleTokenTable') {
+                return {
+                    battleTokenRdType: (raw: unknown) => {
+                        calls.typeArgs.push(raw);
+                        return Number(raw) || BT_DEFAULT_TYPE;
+                    },
+                };
+            }
+            if (name === '../friend/FriendRepository') return { friendRepository: repositories.friend };
+            if (name === '../gift/RechargeActivityRepository') return { rechargeActivityRepository: repositories.recharge };
+            if (name === '../league/LeagueRepository') return { leagueRepository: repositories.league };
+            if (name === '../role/RoleRepository') return { roleRepository: repositories.equip };
+            if (name === './RdJudgements') {
+                return {
+                    battleTokenRedDot: (...args: unknown[]) => {
+                        calls.battleToken.push(args);
+                        return results.battleToken;
+                    },
+                    friendRedDot: (...args: unknown[]) => {
+                        calls.friend.push(args);
+                        return results.friend;
+                    },
+                    leagueRedDot: (...args: unknown[]) => {
+                        calls.league.push(args);
+                        return results.league;
+                    },
+                };
+            }
+            if (name === './RdClientVar') return clientExports;
+            throw new Error(`Unexpected RdVars import: ${name}`);
+        },
+    });
+    return { varsExports, loadCalls, calls, results, snapshots, deferred, flush };
+}
+
+test('C1 运行时注册表键与 RD_CLIENT_VARS 的 ready 完全一致', () => {
+    const harness = createRdVarsHarness();
+    const impl = Object.keys(harness.varsExports.RD_CLIENT_VAR_CLASSES).sort();
     const ready = Object.entries(RD_CLIENT_VARS)
         .filter(([, spec]) => spec.impl === 'ready')
         .map(([name]) => name)
         .sort();
-    assert.deepEqual(
-        impl,
-        ready,
-        '两边对不上：\n' +
-            `  只有实现类：${impl.filter((n) => !ready.includes(n)).join(', ') || '（无）'}\n` +
-            `  只有 ready 标注：${ready.filter((n) => !impl.includes(n)).join(', ') || '（无）'}\n` +
-            '→ 改了 impl 就要同步 RdVars.ts 的 RD_CLIENT_VAR_CLASSES（反之亦然）',
-    );
+    assert.deepEqual(impl, ready);
 });
 
-test('C2 ⭐ 每个键名都得在 RdVars.ts 里真有 `class <键名>`（注册不校验类是否存在）', () => {
-    const missing: string[] = [];
-    for (const key of readClientVarClassKeys(RD_VARS_SRC)) {
-        if (!new RegExp(`\\bclass\\s+${key}\\b`).test(RD_VARS_SRC)) missing.push(key);
+test('C2 每个实现类都可构造且 __cname 与键名一致', () => {
+    const harness = createRdVarsHarness();
+    for (const [name, clazz] of Object.entries(harness.varsExports.RD_CLIENT_VAR_CLASSES) as Array<[string, any]>) {
+        assert.equal(typeof clazz, 'function', `${name} 不是构造函数`);
+        assert.equal(clazz.__cname, name, `${name} 的 __cname 不匹配`);
+        const instance = new clazz();
+        assert.equal(instance.constructor.name, name, `${name} 的构造器名不匹配`);
     }
-    assert.deepEqual(
-        missing,
-        [],
-        `RD_CLIENT_VAR_CLASSES 里这些键在 RdVars.ts 里找不到同名 class：${missing.join(', ')}\n` +
-            '→ 变量名对不上类名，注册照样「成功」，运行时才抛异常被吞 ⇒ 红点静默不亮',
-    );
 });
 
-test('C3 每个实现类的 `static __cname` 必须等于它的键（复制粘贴最容易漏改这一行）', () => {
-    const wrong: string[] = [];
-    for (const key of readClientVarClassKeys(RD_VARS_SRC)) {
-        const expect = `static __cname: string = '${key}'`;
-        if (!RD_VARS_SRC.includes(expect)) wrong.push(key);
+test('C3 监听缓存与判定接线按运行时行为验证', async () => {
+    const harness = createRdVarsHarness();
+    const classes = harness.varsExports.RD_CLIENT_VAR_CLASSES;
+    const watchMap: Record<string, readonly string[]> = {
+        RDActivity: ['CmdActivity'],
+        RDActivityEvenyDayTask: ['CmdActivity'],
+        RDBattleToken: ['CmdBattleToken'],
+        RDFriend: ['CmdFriendApply', 'CmdFriend'],
+        RDLeague: ['CmdRoleUnion', 'CmdTask', 'CmdUnionActivity'],
+        RDEquipLevelUp: ['CmdEquipPart', 'CmdEquipPage', 'CmdItem', 'CmdRole'],
+        RDGift: ['CmdActivity'],
+        RDGiftOnce: ['CmdActivity'],
+        RDGiftWeek: ['CmdActivity'],
+        RDGiftDaily: ['CmdActivity'],
+        RDGiftMonth: ['CmdActivity'],
+    };
+    for (const [name, expected] of Object.entries(watchMap)) {
+        const instance = new classes[name]();
+        assert.deepEqual(Array.from(instance.GetWatchCacheNames()), expected, `${name} 监听缓存不匹配`);
     }
-    assert.deepEqual(wrong, [], `这些类的 __cname 与键名对不上：${wrong.join(', ')}`);
+
+    const activitySnapshot = { tasks: [{ claim: false }, { claim: true }], state: { marker: 1 } };
+    harness.snapshots.activity = () => activitySnapshot;
+    for (const name of ['RDActivity', 'RDActivityEvenyDayTask']) {
+        const instance = new classes[name]();
+        assert.equal(await instance.loadSnapshot(), true);
+        assert.equal(instance.hasRedDot, true, `${name} 必须使用 taskHasRedDot`);
+    }
+    assert.equal(harness.calls.task.length, 4);
+    assert.deepEqual(harness.calls.task.slice(0, 2).map((item) => item[0]), activitySnapshot.tasks);
+    for (const call of harness.calls.task) assert.equal(call[1], activitySnapshot.state);
+
+    harness.snapshots.recharge = () => ({ hasRedDot: true });
+    for (const name of ['RDGift', 'RDGiftOnce', 'RDGiftWeek', 'RDGiftDaily', 'RDGiftMonth']) {
+        const instance = new classes[name]();
+        assert.equal(await instance.loadSnapshot(), true);
+        assert.equal(instance.hasRedDot, true, `${name} 必须读取充值礼包快照`);
+    }
+    harness.snapshots.recharge = () => ({ hasRedDot: false });
+    const giftOff = new classes.RDGift();
+    await giftOff.loadSnapshot();
+    assert.equal(giftOff.hasRedDot, false);
+
+    const tokenSnapshot = { plans: [{ id: 'p' }], rewards: [{ id: 'r' }], states: new Map([[2, { level: 1 }]]), maxLevel: 7 };
+    harness.snapshots.battleToken = () => tokenSnapshot;
+    harness.results.battleToken = true;
+    const token = new classes.RDBattleToken();
+    token.Setup('RDBattleToken', '3');
+    assert.equal(await token.loadSnapshot(), true);
+    assert.equal(token.hasRedDot, true);
+    assert.deepEqual(harness.calls.typeArgs, ['3']);
+    const tokenCall = harness.calls.battleToken.at(-1) as [Record<string, unknown>, number];
+    assert.equal(tokenCall[1], 3);
+    assert.equal(tokenCall[0].plans, tokenSnapshot.plans);
+    assert.equal(tokenCall[0].rewards, tokenSnapshot.rewards);
+    assert.equal(tokenCall[0].states, tokenSnapshot.states);
+    assert.equal(tokenCall[0].maxLevel, 7);
+    harness.results.battleToken = false;
+    await token.loadSnapshot();
+    assert.equal(token.hasRedDot, false, '战令结果必须由 battleTokenRedDot 决定');
+
+    const friendSnapshot = { applyRows: [{ id: 'a' }, { id: 'b' }], friendRows: [{ id: 'f' }], config: { takeEndTimes: 5 } };
+    harness.snapshots.friend = () => friendSnapshot;
+    harness.results.friend = true;
+    const friend = new classes.RDFriend();
+    assert.equal(await friend.loadSnapshot(), true);
+    assert.equal(friend.hasRedDot, true);
+    assert.deepEqual(harness.calls.friend.at(-1), [2, friendSnapshot.friendRows, 5]);
+    harness.results.friend = false;
+    await friend.loadSnapshot();
+    assert.equal(friend.hasRedDot, false, '好友结果必须由 friendRedDot 决定');
+
+    const dots = { discount: true, task: false, north: false };
+    harness.snapshots.league = () => dots;
+    harness.results.league = true;
+    const league = new classes.RDLeague();
+    assert.equal(await league.loadSnapshot(), true);
+    assert.equal(league.hasRedDot, true);
+    assert.deepEqual(harness.calls.league.at(-1), [dots]);
+    harness.results.league = false;
+    await league.loadSnapshot();
+    assert.equal(league.hasRedDot, false, '联盟结果必须由 leagueRedDot 决定');
+
+    harness.snapshots.equip = () => ({ any: true });
+    const equip = new classes.RDEquipLevelUp();
+    assert.equal(await equip.loadSnapshot(), true);
+    assert.equal(equip.hasRedDot, true);
+    harness.snapshots.equip = () => ({ any: false });
+    await equip.loadSnapshot();
+    assert.equal(equip.hasRedDot, false);
 });
 
-test('C4 判据不许写回 RdVars.ts（那里的 import 链带 `cc`，判定会脱离本文件的回归网）', () => {
-    // 只扫**代码行**（本文件的注释里会正常提到这些名字，扫注释太脆）
-    const codeOnly = RD_VARS_SRC.split('\n')
-        .filter((line) => !/^\s*(\*|\/\*|\/\/)/.test(line))
-        .map((line) => line.replace(/\/\/.*$/, ''))
-        .join('\n');
+test('C4 同缓存并发装载共享一次仓库请求，完成后可再次刷新', async () => {
+    const harness = createRdVarsHarness();
+    const classes = harness.varsExports.RD_CLIENT_VAR_CLASSES;
+    harness.deferred.add('recharge');
+    harness.snapshots.recharge = () => ({ hasRedDot: true });
+    const gift = new classes.RDGift();
+    const giftOnce = new classes.RDGiftOnce();
+    const first = gift.loadSnapshot();
+    const second = giftOnce.loadSnapshot();
+    assert.equal(harness.loadCalls.recharge, 1);
+    harness.flush('recharge');
+    assert.equal(await first, true);
+    assert.equal(await second, true);
+    assert.equal(gift.hasRedDot, true);
+    assert.equal(giftOnce.hasRedDot, true);
+    harness.deferred.delete('recharge');
+    const third = giftOnce.loadSnapshot();
+    assert.equal(harness.loadCalls.recharge, 2);
+    assert.equal(await third, true);
 
-    // 允许：只调 `RdJudgements` 的两个组装函数。
-    // 禁止：直接出现底层判据函数名 / 字段名 —— 那是「把判定重写了一遍」的信号。
-    const forbidden = [
-        'hasClaimableRedDot',
-        'canGetEnd',
-        'todayReceive',
-        'todayTake',
-        'takenLevels',
-        'cmdOpenFlags',
-    ];
-    const found = forbidden.filter((token) => codeOnly.includes(token));
-    assert.deepEqual(found, [], `RdVars.ts 的代码里出现了判据符号：${found.join(', ')} → 判定应留在 RdJudgements.ts`);
-    assert.ok(
-        codeOnly.includes("from './RdJudgements'"),
-        'RdVars.ts 没 import RdJudgements —— 判定可能又被写回本文件了',
-    );
-});
-
-/**
- * C5 —— 页内四格的那条「隐式」依赖：`RDBattleTokenVar` 得把表达式参数喂进判定。
- *
- * 为什么单测逮不住：A10 直接调 `battleTokenRedDot(input, type)`，天然是对的；
- * 而**接线**在 `RdVars` 里（读 `GetP1()` → 传给判定）。接线漏了的表现是
- * **页内四格全按默认页（通行证）算** —— 四格一起亮或一起灭，不报错、不崩。
- * 这类「判据对了但没接上」只能靠源码对账。
- */
-test('C5 ⭐ `RDBattleTokenVar` 必须把表达式参数喂进判定（漏了 = 四格一起亮，静默）', () => {
-    const anchor = RD_VARS_SRC.indexOf('class RDBattleTokenVar');
-    assert.ok(anchor > 0, 'RdVars.ts 里找不到 RDBattleTokenVar');
-    const end = RD_VARS_SRC.indexOf('\n}', anchor);
-    assert.ok(end > anchor, 'RDBattleTokenVar 的类体边界没找到');
-    const body = RD_VARS_SRC.slice(anchor, end);
-
-    assert.ok(body.includes('GetP1()'), 'RDBattleTokenVar 没读表达式参数 ⇒ 页内四格会全按默认页算');
-    assert.ok(body.includes('battleTokenRdType('), '参数解析必须走 battleTokenRdType（非法值回落默认页、不抛）');
-    assert.ok(
-        /battleTokenRedDot\(\s*\{[\s\S]*?\},\s*type,?\s*\)/.test(body),
-        '`battleTokenRedDot(...)` 少了 `type` 实参 ⇒ 参数读了却没用上',
-    );
+    harness.deferred.add('battleToken');
+    harness.snapshots.battleToken = () => ({ plans: [], rewards: [], states: new Map(), maxLevel: 3 });
+    const tokenA = new classes.RDBattleToken();
+    const tokenB = new classes.RDBattleToken();
+    tokenA.Setup('RDBattleToken', '3');
+    tokenB.Setup('RDBattleToken', '4');
+    const loadA = tokenA.loadSnapshot();
+    const loadB = tokenB.loadSnapshot();
+    assert.equal(harness.loadCalls.battleToken, 1);
+    assert.deepEqual(harness.calls.typeArgs, ['3', '4']);
+    harness.flush('battleToken');
+    assert.equal(await loadA, true);
+    assert.equal(await loadB, true);
 });

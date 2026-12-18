@@ -114,8 +114,8 @@ export abstract class ProcedureBase extends ScriptObject {
         this.resourceScope = scope;
     }
 
-    /** 子类应先销毁使用资源的节点，再调用本方法。 */
-    protected releaseResourceScope(): void {
+    /** 正常离开时由流程销毁节点后调用，离开抛错时由管理器兜底释放。 */
+    releaseResourceScope(): void {
         this.resourceScope?.dispose();
         this.resourceScope = null;
     }

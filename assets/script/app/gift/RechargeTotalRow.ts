@@ -4,17 +4,11 @@ import { RechargeRowState } from './RechargeActivityTable';
 
 const { ccclass, property } = _decorator;
 
-/** 累计充值一行的按钮文案（由宿主从 `GiftTexts.RECHARGE_TEXTS` 组装后传进来）。 */
 export interface IRechargeTotalRowTexts {
     readonly claim: string;
     readonly goto: string;
 }
 
-/**
- * 累计充值页的一行，由虚拟列表复用。
- *
- * 领取、前往、已领取三态互斥；奖励格固定 5 个，不足的隐藏且不重排。
- */
 @ccclass('RechargeTotalRow')
 export class RechargeTotalRow extends Component {
     @property({ type: Label, tooltip: 'Title：档位标题' })
@@ -59,12 +53,15 @@ export class RechargeTotalRow extends Component {
     @property({ type: Label, tooltip: 'Limit/Value：已购/上限' })
     limitValue: Label = null!;
 
-    /** 宿主点按钮时回调，按当前状态分派领取或前往。 */
     onAction: (() => void) | null = null;
 
     protected onLoad(): void {
-        this.btnClaim.node.on(Button.EventType.CLICK, () => this.onAction?.());
-        this.btnUndone.node.on(Button.EventType.CLICK, () => this.onAction?.());
+        this.btnClaim.node.on(Button.EventType.CLICK, this.onActionClick, this);
+        this.btnUndone.node.on(Button.EventType.CLICK, this.onActionClick, this);
+    }
+
+    private onActionClick(): void {
+        this.onAction?.();
     }
 
     render(

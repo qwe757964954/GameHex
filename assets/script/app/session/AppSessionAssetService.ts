@@ -1,7 +1,7 @@
 import { Prefab } from 'cc';
 import type { ConfigService } from '../../core/config/ConfigService';
 import { AssetPriority, type AssetService } from '../../core/asset/AssetService';
-import type { ISessionWarmupPlan, ISessionWarmupPlanResult, SessionAssetService, SessionLoadProgress } from '../../core/asset/SessionAssetService';
+import type { ISessionWarmupPlan, ISessionWarmupPlanResult, ISessionWarmupProgress, SessionAssetService, SessionLoadProgress } from '../../core/asset/SessionAssetService';
 import { ScopedAssetCache } from '../../core/asset/ScopedAssetCache';
 import { ResourceScope } from '../../core/asset/ResourceScope';
 import { bundleForPath } from '../../core/asset/BundleCatalog';
@@ -13,27 +13,18 @@ const BATTLE_CACHE_IDLE_MS = 10 * 60 * 1000;
 const BATTLE_LOAD_CONCURRENCY = 4;
 const BATTLE_LEASE_WARN_MS = 30 * 60 * 1000;
 
-/**
- * 对局运行时预编译端口：由组合根注入，避免会话层静态依赖战斗模块（见公共预热守卫）。
- * ensureCompiled 返回 false 表示会话已失效；reset 清除目录并使在途编译失效。
- */
 export interface IRuntimePrecompilePort {
     ensureCompiled(): Promise<boolean>;
     reset(): void;
 }
 
-/** 会话服务的可选端口，全部由组合根注入，会话层不静态依赖具体玩法或业务缓存模块。 */
 export interface IAppSessionAssetOptions {
     readonly runtimePrecompiler?: IRuntimePrecompilePort;
-    /** 空闲预热的下载/解析清单来源；省略时预热为空操作。 */
     readonly warmupPlan?: ISessionWarmupPlan;
-    /** 把会话资产与作用域绑定给全局美术缓存入口（组合根注入）。 */
     readonly bindSessionArt?: (assets: AssetService, scope: ResourceScope) => void;
-    /** 退出登录或重新准备会话时释放业务静态美术缓存（组合根组装各模块释放函数）。 */
     readonly releaseSessionArt?: () => void;
 }
 
-/** 应用登录会话内常驻的配置和首屏动态美术。 */
 export class AppSessionAssetService implements SessionAssetService {
     readonly reusableAssets: ScopedAssetCache;
     private warmupPlanTask: Promise<ISessionWarmupPlanResult> | null = null;
@@ -68,7 +59,7 @@ export class AppSessionAssetService implements SessionAssetService {
         return this._ready;
     }
 
-    get warmupProgress(): { completed: number; total: number; parsed: number; cached: number; pinned: number } {
+    get warmupProgress(): ISessionWarmupProgress {
         return { completed: this.warmedPaths.size, total: this.warmupTotal,
             parsed: this.parsedPaths.size, cached: this.reusableAssets.stats.entries, pinned: this.pinnedPaths.size };
     }
@@ -89,6 +80,7 @@ export class AppSessionAssetService implements SessionAssetService {
             .then(() => {
                 if (this.scope !== scope || scope.disposed) throw new Error('会话资源加载已取消');
                 this._ready = true;
+                onProgress?.({ completed: 1, total: 1, ratio: 1, message: '基础资源已就绪' });
                 this.ensureCachePruning();
             })
             .catch((error) => {
@@ -116,6 +108,7 @@ export class AppSessionAssetService implements SessionAssetService {
         this.warmupTotal = 0;
         this.pendingWarmPaths.clear();
         this.warmupPlanTask = null;
+        this.warmParseTail = Promise.resolve();
         this.reusableAssets.clear();
         if (this.cachePruneTimer !== null) clearTimeout(this.cachePruneTimer);
         this.cachePruneTimer = null;
@@ -135,11 +128,12 @@ export class AppSessionAssetService implements SessionAssetService {
         this.warmParseScope = parseScope;
         const isCurrent = (): boolean => this.scope === scope && !scope.disposed && revision === this.warmRevision;
         const task = (async () => {
-            // 空闲期先完成 PVP 运行时预编译（CPU 密集）；失败只告警，进对局时仍会兜底重编译。
-            const compiled = await this.options.runtimePrecompiler?.ensureCompiled().catch((error) => {
+            let compiled: boolean | undefined;
+            try {
+                compiled = await this.options.runtimePrecompiler?.ensureCompiled();
+            } catch (error) {
                 console.warn('[SessionAssets] PVP 运行时预编译失败', error);
-            });
-            // false = 会话已 reset、在途编译作废，预热清单不必再拉；失败与无端口仍按原路径兜底。
+            }
             if (compiled === false || !isCurrent()) return;
             const plan = await this.loadWarmupPlan();
             if (!isCurrent()) return;
@@ -151,16 +145,14 @@ export class AppSessionAssetService implements SessionAssetService {
                 while (isCurrent() && cursor < paths.length) {
                     const path = paths[cursor++];
                     if (!this.warmedPaths.has(path)) await this.downloadWarmPath(path, scope, isCurrent);
-                    if (isCurrent() && this.warmedPaths.has(path) && plan.parsePaths.has(path)) {
-                        // 解析由单通道串行推进；下载名额不等它，避免慢 Prefab 堵住预下载。
+                    if (isCurrent() && this.warmedPaths.has(path) && plan.parsePaths.has(path)
+                        && (!this.isWarmCached(path) || (this.options.warmupPlan?.isPinned(path) === true && !this.pinnedPaths.has(path)))) {
                         parseTasks.push(this.queueWarmParse(path, parseScope, isCurrent));
                     }
-                    // 每项让出事件循环，前台导航有机会暂停后续派发。
                     if (isCurrent()) await new Promise<void>(resolve => setTimeout(resolve, 0));
                 }
             };
             await Promise.all(Array.from({ length: WARMUP_CONCURRENCY }, worker));
-            // 下载结束并不代表解析结束，释放作用域前必须同时收拢两条通道。
             await Promise.all(parseTasks);
         })().finally(() => {
             parseScope.dispose();
@@ -171,28 +163,28 @@ export class AppSessionAssetService implements SessionAssetService {
         return task;
     }
 
-    /** 兼容旧入口；由主界面绘制后统一触发，详情页不直接调用。 */
-    warmupBattle(): Promise<void> {
-        return this.warmup();
+    private isWarmCached(path: string): boolean {
+        if (!this.parsedPaths.has(path)) return false;
+        return this.reusableAssets.isCached(path, Prefab, { bundle: bundleForPath(path) });
     }
 
     private loadWarmupPlan(): Promise<ISessionWarmupPlanResult> {
-        if (!this.warmupPlanTask) {
-            const emptyPlan = (): ISessionWarmupPlanResult => ({ downloads: [], parsePaths: new Set<string>() });
-            const plan = this.options.warmupPlan;
-            this.warmupPlanTask = plan ? plan.resolve().catch((error) => {
-                console.warn('[SessionAssets] 预下载清单读取失败', error);
-                return emptyPlan();
-            }) : Promise.resolve(emptyPlan());
-        }
-        return this.warmupPlanTask;
+        if (this.warmupPlanTask) return this.warmupPlanTask;
+        const emptyPlan = (): ISessionWarmupPlanResult => ({ downloads: [], parsePaths: new Set<string>() });
+        const plan = this.options.warmupPlan;
+        const task = plan ? Promise.resolve().then(() => plan.resolve()).catch((error) => {
+            console.warn('[SessionAssets] 预下载清单读取失败', error);
+            if (this.warmupPlanTask === task) this.warmupPlanTask = null;
+            return emptyPlan();
+        }) : Promise.resolve(emptyPlan());
+        this.warmupPlanTask = task;
+        return task;
     }
 
     private async downloadWarmPath(path: string, scope: ResourceScope, isCurrent: () => boolean): Promise<void> {
         const preload = this.assets.preload;
         if (!preload) return;
         try {
-            // 暂停只停派发，引擎中已开始的下载仍占用两个后台名额。
             while (!this.pendingWarmPaths.has(path) && this.pendingWarmPaths.size >= WARMUP_CONCURRENCY) {
                 await Promise.race(this.pendingWarmPaths.values()).catch(() => {});
                 if (!isCurrent()) return;
@@ -205,7 +197,6 @@ export class AppSessionAssetService implements SessionAssetService {
             }
             try {
                 await pending;
-                // 暂停不丢弃已下载文件；退出登录的迟到结果不属于新会话。
                 if (this.scope === scope && !scope.disposed) this.warmedPaths.add(path);
             } finally {
                 if (this.pendingWarmPaths.get(path) === pending) this.pendingWarmPaths.delete(path);
@@ -226,8 +217,7 @@ export class AppSessionAssetService implements SessionAssetService {
                     this.parsedPaths.add(path);
                     const session = this.scope;
                     if (session && !session.disposed && this.options.warmupPlan?.isPinned(path) && !this.pinnedPaths.has(path)) {
-                        // 同一缓存项多一份会话租约，不增加缓存条目或额外加载。
-                        const pinned = await this.reusableAssets.warm(path, Prefab, { scope: session, bundle: bundleForPath(path), priority: AssetPriority.Idle });
+                        const pinned = await this.reusableAssets.pin(path, Prefab, { scope: session, bundle: bundleForPath(path), priority: AssetPriority.Idle });
                         if (pinned && this.scope === session && !session.disposed) this.pinnedPaths.add(path);
                     }
                 }
@@ -260,6 +250,5 @@ export class AppSessionAssetService implements SessionAssetService {
     private async prepareConfig(onProgress?: (progress: SessionLoadProgress) => void): Promise<void> {
         onProgress?.({ completed: 0, total: 1, ratio: 0, message: '正在准备登录后基础资源' });
         await this.configs.initialize();
-        onProgress?.({ completed: 1, total: 1, ratio: 1, message: '正在初始化基础配置' });
     }
 }

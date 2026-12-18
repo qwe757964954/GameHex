@@ -1,5 +1,6 @@
 import { ScriptObject } from "../base/ScriptObject";
 import type { ICallbackOwnerRegistry } from '../../core/runtime/CallbackOwner';
+import { NetFailureReason } from '../../core/types/NetResult';
 import { RequestMsg } from "./RequestMsg";
 
 export class NetworkRequest<CmdReqMsg, CmdRspMsg> extends ScriptObject {
@@ -117,7 +118,7 @@ export class NetworkRequest<CmdReqMsg, CmdRspMsg> extends ScriptObject {
                     this.returnToPool();
                 }
             };
-            this.reject = (message: string): void => {
+            this.reject = (message: NetFailureReason | null): void => {
                 if (settled) { if (this.cancelled) this.returnToPool(); return; }
                 settled = true;
                 try {
@@ -141,7 +142,7 @@ export class NetworkRequest<CmdReqMsg, CmdRspMsg> extends ScriptObject {
         this.cancelCallback?.();
     }
 
-    onReject(errMsg: string) {
+    onReject(errMsg: NetFailureReason | null) {
         if (!this.reject) {
             return
         }
@@ -149,7 +150,7 @@ export class NetworkRequest<CmdReqMsg, CmdRspMsg> extends ScriptObject {
     }
 
     onTimeOut() {
-        this.onReject("timeout");
+        this.onReject(NetFailureReason.Timeout);
     }
 
 

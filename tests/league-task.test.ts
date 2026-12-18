@@ -133,10 +133,12 @@ test('A2 ⚠️ 广告行模板：FGUI 静态串带半角冒号、代码模板�
     assert.notEqual(LEAGUE_TEXTS.task.adTextTemplate, '每日观看广告跳过剩余次数:{0}/{1}');
 });
 
-test('A3 广告能力闸 = true（已接通 ⇒ 整行显形 + `btn_adv` 有条件显示）', () => {
-    // 广告播放由 `LeagueAd.playLeagueAd()` 承接（Mock，无 SDK），次数按 `ad` 表 + `CmdAdvert` 推导
-    // ⇒ 闸打开后底部那行显示**真值**，不再是隐藏 / 假的 0/0。
-    assert.equal(LEAGUE_TEXTS.adPlaybackAvailable, true, '广告已接通，别再关着');
+test('A3 广告能力闸：仅调试构建启用 Mock 播放，发布构建显式关闭且不发奖', () => {
+    const ad = readFileSync('assets/script/app/league/LeagueAd.ts', 'utf8');
+    assert.ok(ad.includes("import { DEBUG } from 'cc/env';"), '能力闸要读构建环境 DEBUG');
+    assert.ok(/LEAGUE_AD_MOCK_ENABLED = DEBUG === true/.test(ad), '只有调试构建允许 Mock 广告');
+    assert.ok(/if \(!LEAGUE_AD_MOCK_ENABLED\) return false;/.test(ad), '发布构建不得放行 Mock 播放');
+    assert.equal('adPlaybackAvailable' in LEAGUE_TEXTS, false, '广告能力不能写死在文案表里');
 });
 
 // ============================================================
@@ -740,9 +742,9 @@ test('D2 节点树规模 + 根上只挂本页脚本；脚本 cid 集合恰好等
     //   （Reward/Goods/Goods-Icon/Goods-Count/ClickClose）
     assert.equal(task.nodes.length, 45, `LeagueTask.prefab 节点数变了 —— 对一下规格表（45 = 44 + 根）`);
     assert.equal(task.rootName, 'LeagueTask');
-    const want = [PAGE_TS, ROW_TS, SLOT_TS, VSCROLL_TS].map(cidOf).sort();
+    const want = [PAGE_TS, ROW_TS, SLOT_TS, VSCROLL_TS, 'assets/script/app/common/PanelHeader.ts'].map(cidOf).sort();
     assert.deepEqual([...task.customCids].sort(), want,
-        `LeagueTask.prefab 里的自定义组件应恰好是这 4 个，实得 ${task.customCids.join(', ')}`);
+        `LeagueTask.prefab 里的自定义组件应恰好是这 5 个，实得 ${task.customCids.join(', ')}`);
 
     assert.equal(box.rootName, 'LeagueTaskBox');
     // 5 = 4 + 根：Box / Value / Check / RedDot
@@ -1005,7 +1007,7 @@ test('D11 虚拟列表装配 + 嵌套实例（3 个宝箱 / 1 颗红点）+ Butt
 
 test('D12 `@property` 逐条：主脚本 12 + 行脚本 11 + 三个奖励格各 2', () => {
     assertBinds(task, PAGE_TS, '', [
-        ['closeButton', 'CloseBtn'],
+        ['header', 'TitleBg'],
         ['taskList', 'TaskListView'],
         ['progressFill', 'TaskProgress/ProgressFill'],
         ['progressLabel', 'TaskProgress/ProgressLabel'],
@@ -1100,6 +1102,11 @@ test('E4 防连点 + 写后三态收口（`ok` 重读、`offline` / 其它各给
     assert.equal(gates.length, 3, `三个写操作都要过防连点门，实得 ${gates.length} 处`);
     const resets = code.match(/this\.busy = false;/g) ?? [];
     assert.equal(resets.length, 3, `领奖完成、广告 finally 与关窗都要复位 busy，实得 ${resets.length} 处`);
+    const watch = code.slice(code.indexOf('private async watchAd('), code.indexOf('private async onBoxClick('));
+    assert.ok(/const watched = await playLeagueAd\(\);\s*\n\s*if \(!this\.alive\) return;\s*\n\s*if \(!watched\)/.test(watch),
+        '广告播完先判页面存活，关页不再提示或发包');
+    assert.ok(/const result = await this\.repository\.requestTaskAdvert\(view\.resId, this\);\s*\n\s*if \(!this\.alive\) return;/.test(watch),
+        '广告请求回来先判页面存活再收口');
 });
 
 test('E5 宝箱点击三支 + 浮框定位（`reward.y = box.y + 105`）+ 「前往」只提示不关面板', () => {
@@ -1143,7 +1150,7 @@ test('E6 LeagueRepository：`loadTask` 只读缓存、`progressValue = min(done,
     assert.ok(/progressValue: Math\.min\(done, total\)/.test(body), '老端那句 `Math.min(done, total)` 不是多余的');
     assert.ok(/progressMax: total/.test(body));
     assert.ok(/showAd: countOf\(roleUnion\?\.todayTaskAdvTimes\) <= 0/.test(body), '「显示广告」的门是 `todayTaskAdvTimes <= 0`');
-    assert.ok(/adAvailable: LEAGUE_TEXTS\.adPlaybackAvailable/.test(body), '广告能力闸应直连常量');
+    assert.ok(/adAvailable: leagueAdPlaybackAvailable/.test(body), '广告能力闸应直连 LeagueAd 能力导出');
     assert.ok(/hasRedDot: hasLeagueTaskRedDot\(/.test(body));
     assert.ok(!/Request[A-Za-z]*Task/.test(body), 'loadTask 不该发任何请求');
 
@@ -1170,7 +1177,7 @@ test('E7 LeagueTaskRow：5 处显隐绝对赋值 + 红点走 `setRedDot` + 三�
     for (const line of [
         'this.getButton.active = canReward;',
         'this.goButton.active = undone;',
-        'this.advButton.active = undone && showAd && LEAGUE_TEXTS.adPlaybackAvailable;',
+        'this.advButton.active = undone && showAd && leagueAdPlaybackAvailable;',
         'this.doneTag.active = rewarded;',
         'this.progressNode.active = !rewarded;',
     ]) {
@@ -1186,7 +1193,7 @@ test('E7 LeagueTaskRow：5 处显隐绝对赋值 + 红点走 `setRedDot` + 三�
     assert.deepEqual(redDotProps, ['getRedDot'],
         '只该有 `getRedDot` 一颗（老端从没驱动过 `btn_go` / `btn_adv` 的红点）');
     // ③ `btn_adv` 恒灭（第三道门直接关死）
-    assert.ok(row.includes('LEAGUE_TEXTS.adPlaybackAvailable'), '`btn_adv` 的可见性要过广告能力闸');
+    assert.ok(row.includes('leagueAdPlaybackAvailable'), '`btn_adv` 的可见性要过广告能力闸');
     // 进度条满宽是常量、不现算（现算会越缩越小）
     assert.ok(/export const LEAGUE_TASK_ROW_PROGRESS_FULL_WIDTH = 156;/.test(row));
     // 三颗按钮各绑一次；空槽点了不发
@@ -1245,7 +1252,7 @@ test('E10 ⚠️ LeagueTaskBox.onDestroy 只能碰「还活着」的引用：不
     // 只读 `chest.node` 这个**可空**引用（读属性不抛），为 null 就跳过
     assert.ok(/const node = this\.chest \? this\.chest\.node : null;/.test(body),
         '要读 `chest.node` 这个可空引用，不能直接解引用（`this.chest.node` 可能已是 null）');
-    assert.ok(/if \(node\) Tween\.stopAllByTarget\(node\);/.test(body), 'tween 仍要停，但要判空');
+    assert.ok(/if \(node && node\.isValid\) node\.setScale\(1, 1, 1\);/.test(body), '停呼吸并归位要判节点有效');
     // 顺手把宿主回调摘掉（不然组件销毁后还攥着外部闭包）
     assert.ok(body.includes('this.current = null;') && body.includes('this.onBoxClick = null;'),
         'onDestroy 要把 `current` / `onBoxClick` 摘掉');

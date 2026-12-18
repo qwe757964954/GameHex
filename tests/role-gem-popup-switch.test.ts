@@ -14,12 +14,14 @@ import { ccStub, loadTsModule } from './helpers/cc-sandbox';
 import { NetRequestStatus } from '../assets/script/core/types/NetResult';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { RoleEvent } from '../assets/script/app/role/RoleEvents';
-import { ROLE_TEXTS, roleQualityName } from '../assets/script/app/role/RoleTexts';
+import { ROLE_TEXTS, rolePartIdByName, roleQualityName } from '../assets/script/app/role/RoleTexts';
 import { getGemChange } from '../assets/script/app/role/RoleTable';
 import * as RoleTypes from '../assets/script/app/role/RoleTypes';
 import type { IRoleGemEntry, IRoleGemSocket } from '../assets/script/app/role/RoleTypes';
+import * as RoleActions from '../assets/script/app/role/RoleActions';
 
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
+const themeColors = { gemLockedTint: { tint: 'locked' }, white: { tint: 'white' } };
 
 class PopupStub {
     popupOpenContext = { cancelled: false, onCancel: () => () => {} };
@@ -88,17 +90,26 @@ function loadPopup() {
     const sockets = [socketOf('B', 1), socketOf('', 2), socketOf('', 3), socketOf('', 4), socketOf('', 5)];
     const tiles = Array.from({ length: 5 }, (_unused, index) => ({
         viewed: '',
+        click: undefined as unknown,
+        inlay: undefined as unknown,
         data: null as IRoleGemSocket | null,
-        setData: (_socket: IRoleGemSocket | null, _click: unknown, viewed: string, _inlay: unknown) => {
+        setData: (_socket: IRoleGemSocket | null, click: unknown, viewed: string, inlay: unknown) => {
             tiles[index].viewed = viewed;
-        },    }));
+            tiles[index].click = click;
+            tiles[index].inlay = inlay;
+        },
+    }));
 
+    const locks: number[] = [];
     const repository = {
         findGem: (id: string) => gems.get(id) ?? null,
-        gemGrowth: async () => ({ lock: 2, refineCost: 1, pendingAttribute: '' }),
+        gemGrowth: async (id: string) => ({ lock: id === 'B' ? 2 : 0, refineCost: 1, pendingAttribute: '' }),
         gemFilters: async () => [{ id: 1, name: '头盔' }],
         equipParts: () => [{ partId: 1, sockets }],
         gemSkillName: async (id: number) => (id === 30031 ? '惊雷咒' : ''),
+        requestGemLock: async (_gemId: string, lock: number) => { locks.push(lock); return 'ok'; },
+        changeGem: async () => 'ok',
+        load: async () => undefined,
     };
 
     const { exports, unresolved } = loadTsModule<{ RoleGemInfoPopup: new () => any }>(
@@ -121,9 +132,10 @@ function loadPopup() {
                     },
                 },
                 '/RoleEvents': { RoleEvent },
-                '/NetResult': { NetRequestStatus },
+                '/RoleActions': RoleActions,
+                '/RequestGuard': { NetRequestStatus },
                 '/RoleTypes': RoleTypes,
-                '/RoleTexts': { ROLE_TEXTS, roleQualityName },
+                '/RoleTexts': { ROLE_TEXTS, roleQualityName, rolePartIdByName },
                 '/RoleArtLoader': {
                     loadRoleBagIconSprite: async () => null,
                     loadRoleQualityFrame: async () => null,
@@ -131,10 +143,9 @@ function loadPopup() {
                     hasGemDetailHeader: (quality: number) => quality > 1,
                 },
                 '/RoleTable': { getGemChange },
-                '/RoleRepository': { roleRepository: repository },
                 '/RoleGemSocketTile': { RoleGemSocketTile: class {} },
                 '/RoleGemReplacePanel': { RoleGemReplacePanel: class {} },
-                '/RoleTheme': { ROLE_THEME_COLORS: { gemLockedTint: {}, white: {} } },
+                '/RoleTheme': { ROLE_THEME_COLORS: themeColors },
             },
         },
     );
@@ -169,16 +180,19 @@ function loadPopup() {
         currentSkillName: '',
         currentSockets: [],
         downBusy: false,
+        lockBusy: false,
+        readOnly: false,
+        port: repository,
         refreshRevision: 0,
     });
-    return { popup, opens, tips, tiles, sockets };
+    return { popup, opens, tips, tiles, sockets, repository, locks };
 }
 
 test('宝石详情：点别的孔位先切详情，再点当前孔位才进卸下确认', async () => {
-    const { popup, opens, tiles, sockets } = loadPopup();
+    const { popup, opens, tiles, sockets, repository } = loadPopup();
 
     popup.onInit();
-    await popup.onOpen({ gemId: 'A' });
+    await popup.onOpen({ gemId: 'A', port: repository });
     assert.equal(popup.replaceRoot.active, false);
     assert.equal(popup.currentGemId, 'A');
     assert.equal(popup.subLabel.string, '数量:2');
@@ -203,8 +217,43 @@ test('宝石详情：点别的孔位先切详情，再点当前孔位才进卸�
 });
 
 test('宝石详情：技能类宝石把「生效技能」并入效果文案', async () => {
-    const { popup } = loadPopup();
-    await popup.onOpen({ gemId: 'C' });
+    const { popup, repository } = loadPopup();
+    await popup.onOpen({ gemId: 'C', port: repository });
     assert.equal(popup.currentSkillName, '惊雷咒');
     assert.match(popup.effectLabel.string, new RegExp(ROLE_TEXTS.gemSkill('惊雷咒')));
+});
+
+test('宝石详情：已镶嵌锁定宝石显示锁定态，解锁需确认全部卸下后发送 lock=2', async () => {
+    const { popup, opens, repository, locks } = loadPopup();
+    popup.onInit();
+    await popup.onOpen({ gemId: 'B', port: repository });
+    assert.equal(popup.lockIconSprite.color, themeColors.gemLockedTint);
+    await popup.onLockClick();
+    assert.equal(opens.length, 1);
+    assert.equal(opens[0].userData.content, ROLE_TEXTS.gemUnlockWorn);
+    assert.equal(locks.length, 0);
+    opens[0].userData.onSure();
+    await tick();
+    assert.deepEqual(locks, [2]);
+});
+
+test('宝石详情：读锁请求失败给出提示且不刷新', async () => {
+    const { popup, repository, tips } = loadPopup();
+    repository.requestGemLock = async () => 'offline';
+    popup.onInit();
+    await popup.onOpen({ gemId: 'A', port: repository });
+    await popup.onLockClick();
+    assert.ok(tips.includes(ROLE_TEXTS.offline));
+});
+
+test('宝石详情：奖励只读模式隐藏操作按钮且不注入孔位回调', async () => {
+    const { popup, repository } = loadPopup();
+    popup.onInit();
+    await popup.onOpen({ gemId: 'A', onlyShow: true, port: repository });
+    assert.equal(popup.readOnly, true);
+    assert.equal(popup.btnLock.node.active, false);
+    assert.equal(popup.btnOn.node.active, false);
+    assert.equal(popup.btnOn.interactable, false);
+    assert.ok(popup.socketTiles.every((tile: { click: unknown; inlay: unknown }) =>
+        tile.click === undefined && tile.inlay === undefined));
 });

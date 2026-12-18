@@ -338,10 +338,15 @@ test('天赋总览直接绑定虚拟列表和关闭按钮组件', () => {
     for (const [field, name, type] of [
         ['attrList', 'AttrList', '544earF5qRLB4JTuTnSr11+'],
         ['descList', 'List', '544earF5qRLB4JTuTnSr11+'],
-        ['closeButton', 'CloseBtn', 'cc.Button'],
     ]) {
         assert.equal(prefab[page[field].__id__], compOf(prefab, byName(prefab, name), type));
     }
+    const header = prefab[page.header.__id__];
+    assert.ok(header, '缺少 PanelHeader');
+    assert.equal(prefab[header.node.__id__], byName(prefab, 'TitleBg'));
+    assert.equal(prefab[header.titlePlate.__id__], compOf(prefab, byName(prefab, 'TitleBg'), 'cc.Sprite'));
+    assert.equal(prefab[header.titleLabel.__id__], compOf(prefab, byName(prefab, 'Title'), 'cc.Label'));
+    assert.equal(prefab[header.closeButton.__id__], compOf(prefab, byName(prefab, 'CloseBtn'), 'cc.Button'));
     const attrs = prefab[page.attrList.__id__];
     const descs = prefab[page.descList.__id__];
     assert.equal(attrs.gridCount, 2);
@@ -499,6 +504,7 @@ test('天赋总览提交列表条数前已准备好行数据和空态提示', as
             '/VScrollView': {},
             '/MilitiaAttrItem': {},
             '/MilitiaRepository': { militiaRepository: { loadTables: async () => {}, overview: () => overview } },
+            '/PanelHeader': { PanelHeader: class {} },
             '/RoleTexts': { ROLE_TEXTS },
         } },
     );
@@ -516,7 +522,7 @@ test('天赋总览提交列表条数前已准备好行数据和空态提示', as
     const page = new exports.MilitiaTalentOverviewPage();
     page.attrList = createList();
     page.descList = createList();
-    page.closeButton = { node: { on() {} } };
+    page.header = { bindClose() {} };
     page.onInit();
 
     await page.refresh();

@@ -55,6 +55,11 @@ runInNewContext(ts.transpileModule(
              this.pinchSkipStep = '';
              this.pinchSkipReady = false;
              this.canAdvance = false;
+             this.dialogClosed = false;
+             this.focusKey = '';
+             this.focusRing = { active: false };
+             this.dialogBox = { active: true };
+             this.blockerNode = { active: true };
              this.timers = [];
              this.layoutCalls = 0;
          }
@@ -62,12 +67,13 @@ runInNewContext(ts.transpileModule(
          unschedule(cb) { this.timers = this.timers.filter(item => item.cb !== cb); }
          layoutBlocker() { this.layoutCalls += 1; }
          fire() { const pending = this.timers; this.timers = []; for (const item of pending) item.cb(); }
+         ${memberText('needsFullScreenBlock')}
          ${memberText('armPinchSkip')}
          ${memberText('onPinchSkipArmed')}
          ${memberText('disarmPinchSkip')}
      };`,
     { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } },
-).outputText, { exports: pinchExports, console });
+).outputText, { exports: pinchExports, console, devLog: () => {} });
 
 const makeHost = (): Record<string, any> => new pinchExports.Cls!() as Record<string, any>;
 
@@ -87,6 +93,22 @@ test('双指步：武装后先不动，到点才放行，并补铺一次点击�
     assert.equal(host.canAdvance, true, '到点后 onTap 要能走 Advance');
     assert.equal(host.layoutCalls, 1,
         '到点必须补铺点击区：对话条已收时 canAdvance 原本为 false，整屏没有能触发 onTap 的地方');
+});
+
+test('台词先被收起、2.5s 到点：点击区仍要重新点亮，否则保底点不到', () => {
+    const host = makeHost();
+    host.dialogClosed = true;
+    host.dialogBox.active = false;
+    host.blockerNode.active = false;
+    host.armPinchSkip('4-3', true);
+
+    host.fire();
+
+    assert.equal(host.pinchSkipReady, true);
+    assert.equal(host.canAdvance, true);
+    assert.equal(host.needsFullScreenBlock(), true, '对话收起不能把整屏拦截判没');
+    assert.equal(host.blockerNode.active, true, '对话条已收也要恢复点击区');
+    assert.equal(host.layoutCalls, 1);
 });
 
 test('同一步重复 render 不重置倒计时（否则永远到不了点）', () => {

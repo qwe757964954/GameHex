@@ -1,6 +1,5 @@
 import { COMMON_TEXTS } from '../common/CommonTexts';
 
-/** 首充礼包固定文案：前后缀直接拼接，不含占位符。 */
 export const FIRST_RECHARGE_TEXTS = {
     title: '首充礼包',
     gainPrefix: '获得限定皮肤：',

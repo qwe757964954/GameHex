@@ -1,10 +1,11 @@
 import { _decorator, Button, Label, Node, Sprite, SpriteFrame, UITransform } from 'cc';
 import { TICK_SECONDS } from '../../core/time/TimeMs';
+import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { isResourceLoadCancelled } from '../../core/asset/ResourceLoadQueue';
 import { spriteFramePath } from '../ArtPaths';
-import { QUALITY_FRAME_NAMES, QUALITY_FRAME_ROOT, qualityFrameName, qualityFramePath } from '../common/QualityFrameArt';
+import { QUALITY_FRAME_NAMES, QUALITY_FRAME_ROOT, qualityFramePath } from '../common/QualityFrameArt';
 import { resolveRewardIconRef } from '../common/RewardIcon';
 import {
     BT_SHARED_CHECK,
@@ -12,106 +13,46 @@ import {
     btPageArtPath,
     btSharedPath, BTPageArtPart,
 } from './BattleTokenArt';
-import { BT_DEFAULT_TYPE, BT_EXP_COST_RES_ID, BT_TABS, BT_TYPE_END, BT_TYPE_LEVEL_FUND, artKeyOf, battleTokenTabRdExpr, countdownText, expMaxOf, hintBoxOf, isSupportedTab, isThreePlan, pageHintOf, plansOfType, priceOf, qipaoBoxOf, scrollTargetIndex, type ILevelRow, type IPlanRow, PlanPrice } from './BattleTokenTable';
-import { battleTokenRepository, goodsOf, levelUpCostOf, maxLevelOf, payRmbOf, rowsOf, stateOf, type IBattleTokenSnapshot, type IPlanState, type ITokenState, BattleTokenExtraResult } from './BattleTokenRepository';
+import { BT_DEFAULT_TYPE, BT_EXP_COST_RES_ID, BT_TABS, BT_TYPE_END, BT_TYPE_LEVEL_FUND, artKeyOf, battleTokenTabRdExpr, countdownText, currentClaimLv, expMaxOf, hintBoxOf, isSupportedTab, isThreePlan, pageHintOf, plansOfType, priceOf, qipaoBoxOf, scrollTargetIndex, type ILevelRow, type IPlanRow, PlanPrice } from './BattleTokenTable';
+import { battleTokenRepository, goodsOf, levelUpCostOf, maxLevelOf, payRmbOf, rowsOf, stateOf, type IBattleTokenSnapshot, type IPlanState, type ITokenState, type BattleTokenRequestResult, BattleTokenExtraResult } from './BattleTokenRepository';
 import { BT_TEXTS, btMoneyText } from './BattleTokenTexts';
 import { BattleTokenBuyButton } from './BattleTokenBuyButton';
 import { BattleTokenProgressBar } from './BattleTokenProgressBar';
 import { BattleTokenRow, type IRowContext } from './BattleTokenRow';
 import { TabButton } from '../common/TabButton';
+import { EventMgr } from '../../framework/event/EventMgr';
+import { OfferAction, OfferEvent, OfferState, submitOffer, type OfferOutput } from '../main/OfferEvents';
 import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
-/** 倒计时刷新间隔（秒）。 */
-/**
- * 战令主控 —— 挂在 `assets/bundles/main-pages/ui/BattleToken/BattleToken.prefab` 的根节点上。
- *
- * ## 一个 prefab 装下「外壳 + 内容」
- *
- * 老端是**两个** FGUI 组件叠在一起：
- *   - `组件_战令`（`LayerBattleToken`，`sortingOrder = 1`）—— 底栏：返回 + 4 个页签 + 背影
- *   - `组件_超值战令`（`TabBattleTokenPage`）—— 内容页：页头三图 + 提示 + 购买行 + 列表 + 经验条
- *
- * 移植时合成**一个 prefab 的两个子树**（`PageRoot` 排在前、底栏排在后 ⇒ 底栏盖在内容上，
- * 与老端 `sortingOrder = 1` 等效）。4 个页签共用**同一份**内容节点，切页只换图 / 换数据，
- * 与老端「一个 `TabBattleTokenPage` 实例被 4 个 tab 复用」完全一致。
- *
- * ## ⚠️ 底栏 4 个页签 = 工程共用的 `ui/common/TabButton.prefab`
- *
- * 2026-09-28 起，底栏不再用战令私有脚本：`TabBar` 的四个子节点换成**共用页签组件**
- * `TabButton`（与主界面底栏六格是同一个 prefab，依据见 `TabButton.ts` 的文件头 ——
- * 老端 `按钮_首页_菜单.xml` 本来就同时被这两处引用）。
- *
- * 差异只在实例参数里，不在代码里：
- * | 参数 | 战令四格 | 主界面六格 |
- * |---|---|---|
- * | `tabType` | `CmdBattleTokenType`（1/2/3/4） | 0 |
- * | `iconRaiseY` | 26（选中时图标上浮） | 0 |
- * | `offIcon` / `onIcon` | `ui/Gift/art/<artKey>_1` / `<artKey>` | 运行时 `setIconFrame` |
- *
- * ⚠️ **`iconRaiseY = 26` 而不是 36**：Icon 节点是「底边对齐」（锚点 `(0.5,0)`，老端 FGUI
- * 的 loader 本来就是 `pivot="0.5,1"`）。选中时字号 80 的图换成 100 的图，**底边**从
- * −42.5 抬到 −16.5 ⇒ 位移 26；若按「中心位移」写就会多抬 5px（图变高带来的 10/2）。
- *
- * ## ⚠️ 页头三张图是**按页签换图**，不是 4 套节点
- *
- * FGUI 用三处 `gearIcon controller="标签"` 在 4 张图之间切：
- *   - `img_header`（353×357 @ 20,29）→ 角色立绘 `bt_<artKey>_hero`
- *   - `title_icon`（406×167 @ 314,32）→ 标题 logo `bt_<artKey>_title`
- *   - `n125`（720×484 @ 0,0）→ 页头背景 `bt_<artKey>_headbg`
- *
- * ⚠️ 立绘的**原图尺寸每个页签都不同**（txz 353×357 / ggl 303×391 / djjj 338×346 / qrdl 440×454），
- * 但 FGUI 里 `img_header` 的显示尺寸**恒为 353×357**（`align="center" vAlign="middle" fill="scale"`）
- * ⇒ 换图时**只换帧、不改节点尺寸**，否则各页人物大小不一致。
- *
- * ## ⚠️ 只有通行证（`type = 1`）有经验条和「已消耗」
- *
- * FGUI 里 `progress` / `costIcon` / `文本_消耗` / `n138`（已消耗：）四处都挂
- * `gearDisplay controller="标签" pages="1"` ⇒ **只在通行证页显示**。
- *
- * ## ⚠️ 列表有两个（不是一套节点改格子数）
- *
- * FGUI 本身就是两个 `list`：`list`（3 格，`gearDisplay pages="1"` = 「个数=三个」）与
- * `list2`（2 格，`pages="0"`）—— 底板图（`zhanl3` / `zhanl1`）与格位 `xy` 都不同。
- * 移植照抄成两个 `VirtualScrollView` + 两个模板 prefab，按 `isThreePlan(type)` 显隐。
- */
 @ccclass('BattleTokenPage')
 export class BattleTokenPage extends PopupBase {
-    /**
-     * 弹窗预制体在 resources 下的路径（`PopupManager` 用它加载）。
-     *
-     * ⚠️ 目录名**必须**与磁盘一致（`assets/resources/ui/BattleToken/`，B 与 T 大写）：
-     * Android / iOS 的热更新 zip 内路径**大小写敏感**，写成 `ui/battletoken/...`
-     * 在编辑器里照样能跑（Windows 不敏感），真机上才会 `resources.load` 失败变空弹窗。
-     */
     static prefabPath = 'ui/BattleToken/BattleToken';
 
-    // ---------------- 底栏 ----------------
     @property({ type: Node, tooltip: '返回按钮（FGUI 按钮_返回）' })
     backButton: Node = null!;
 
     @property({ type: Node, tooltip: '内容页根（长屏时贴顶）' })
-    pageRoot: Node = null;
+    pageRoot: Node = null!;
 
     @property({ type: Node, tooltip: '中间面板底（长屏时随列表向下拉伸）' })
-    panelBg: Node = null;
+    panelBg: Node = null!;
 
     @property({ type: Node, tooltip: '底栏底图（长屏时贴底）' })
-    bottomBar: Node = null;
+    bottomBar: Node = null!;
 
     @property({ type: Node, tooltip: '底部页签容器（长屏时贴底）' })
-    tabBar: Node = null;
+    tabBar: Node = null!;
 
-    // ---------------- 页头 ----------------
     @property({ type: Sprite, tooltip: '页头背景（720×484，按页签换帧）' })
-    headBg: Sprite = null;
+    headBg: Sprite = null!;
 
     @property({ type: Sprite, tooltip: '角色立绘（显示尺寸恒 353×357）' })
-    hero: Sprite = null;
+    hero: Sprite = null!;
 
     @property({ type: Sprite, tooltip: '标题 logo（406×167）' })
-    titleIcon: Sprite = null;
+    titleIcon: Sprite = null!;
 
     @property({ type: Node, tooltip: '标题条底板（FGUI n127，`pages="1,3,0"` ⇒ 等级基金不显示）' })
     titleBg: Node = null!;
@@ -125,7 +66,6 @@ export class BattleTokenPage extends PopupBase {
     @property({ type: Label, tooltip: '倒计时（FGUI 文本_倒计时）' })
     countdownLabel: Label = null!;
 
-    // ---------------- 通行证专有 ----------------
     @property({ type: Node, tooltip: '整块「经验条 + 已消耗」容器（只在通行证页显示）' })
     expGroup: Node = null!;
 
@@ -139,69 +79,60 @@ export class BattleTokenPage extends PopupBase {
     consumedValue: Label = null!;
 
     @property({ type: Sprite, tooltip: '消耗的道具图标（FGUI costIcon）' })
-    costIcon: Sprite = null;
+    costIcon: Sprite = null!;
 
-    // ---------------- 购买行 ----------------
     @property({ type: BattleTokenBuyButton, tooltip: '方案 1（免费 / 基础）' })
-    plan1Btn: BattleTokenBuyButton = null;
+    plan1Btn: BattleTokenBuyButton = null!;
 
     @property({ type: BattleTokenBuyButton, tooltip: '方案 2（只有通行证有第 3 个方案时才会出现）' })
-    plan2Btn: BattleTokenBuyButton = null;
+    plan2Btn: BattleTokenBuyButton = null!;
 
     @property({ type: BattleTokenBuyButton, tooltip: '方案 3（仅通行证）' })
-    plan3Btn: BattleTokenBuyButton = null;
+    plan3Btn: BattleTokenBuyButton = null!;
 
-    // ---------------- 列表 ----------------
     @property({ type: VirtualScrollView, tooltip: '三方案列表（通行证用）' })
     list3: VirtualScrollView = null!;
 
     @property({ type: VirtualScrollView, tooltip: '两方案列表（其余 3 个页签用）' })
     list2: VirtualScrollView = null!;
 
-    // ---------------- 运行时 ----------------
     private _snapshot: IBattleTokenSnapshot | null = null;
     private _type = BT_DEFAULT_TYPE;
-    private _rows: readonly ILevelRow[] = [];
+    private _pendingType = BT_DEFAULT_TYPE;
+    private _revision = 0;
     private _rowContext: IRowContext | null = null;
     private _frames = new Map<string, SpriteFrame>();
+    private _pendingFrames = new Map<string, Promise<SpriteFrame | null>>();
     private _tick = 0;
-    private _busy = false;
+    private _closed = false;
     private plansThree: Node | null = null;
     private plansTwo: Node | null = null;
 
-    /**
-     * 底栏 4 个页签 —— **运行时**从 `tabBar` 收集（见 `collectTabButtons`），不走 Inspector 数组。
-     *
-     * 4 个页签的语义由各自的 `tabType` 决定（`_applyTabSelection` 是相等比较、`_wireStatic`
-     * 逐个按 `tabType` 接线），**与子节点顺序无关** ⇒ 不需要手工维护一份绑定数组。
-     * 与 `MainTabHost` 收集六格 `TabButton` 是同一套做法。
-     */
     private _tabButtons: readonly TabButton[] = [];
 
     protected onInit(): void {
+        EventMgr.instance.on(OfferEvent.Output, this.onOfferOutput, this);
         this.plansThree = this.plan1Btn.node.parent;
         this.plansTwo = this.plansThree?.parent?.getChildByName('PlansTwo') ?? null;
         this._wireStatic();
     }
 
-    /**
-     * 每次打开：**重新**读一次缓存（`CacheMgr` 里的 `CmdBattleToken` 由服务端另推）——
-     * 不在 `_snapshot` 上做跨次缓存的复用，否则关了再开还是上一轮的数据。
-     */
     protected async onOpen(): Promise<void> {
-        this._busy = false;
+        this._closed = false;
         this._snapshot = null;
         this._type = BT_DEFAULT_TYPE;
+        this._pendingType = BT_DEFAULT_TYPE;
+        this._frames.clear();
+        this._pendingFrames.clear();
         await this._loadAndShow(BT_DEFAULT_TYPE);
     }
 
-    /**
-     * 倒计时每秒走一格。
-     *
-     * ⚠️ 用 `update` 累加而不是 `schedule`：`schedule` 挂在组件上、节点被 `PopupManager`
-     * 回收（`active = false`）时**不会自动停**（`onDisable` 才停），而 `update` 天然只在
-     * 节点激活时跑 —— 少一条「关了还每秒刷一次」的时序坑。
-     */
+    onDestroy(): void {
+        EventMgr.instance.emit(OfferEvent.Close, this);
+        EventMgr.instance.offTarget(this);
+        super.onDestroy();
+    }
+
     protected update(deltaTime: number): void {
         if (!this._snapshot) return;
         this._tick += deltaTime;
@@ -211,14 +142,15 @@ export class BattleTokenPage extends PopupBase {
     }
 
     protected onClose(): void {
+        EventMgr.instance.emit(OfferEvent.Close, this);
+        this._closed = true;
+        this._revision++;
+        this._snapshot = null;
+        this._rowContext = null;
         this._tick = 0;
-        this._busy = false;
         this._frames.clear();
+        this._pendingFrames.clear();
     }
-
-    // ============================================================
-    // 静态接线（只做一次）
-    // ============================================================
 
     private _wireStatic(): void {
         this.backButton.on(Button.EventType.CLICK, this._onBack, this);
@@ -226,110 +158,104 @@ export class BattleTokenPage extends PopupBase {
         for (const btn of this._tabButtons) {
             const type = btn.tabType;
             btn.bindSelect(() => { void this._loadAndShow(type); });
-            // 页签红点：后端推送 → 变量标脏 → 表达式重算 → `RedDot.setRedDot`。
-            // 组件自己持有绑定器并在 `onDestroy` 解绑，这里只喂表达式（与主界面六格同一条通路）。
             btn.bindRedDotExpr(battleTokenTabRdExpr(type));
         }
         this.consumedLabel.string = BT_TEXTS.consumedLabel;
     }
 
     private _onBack = (): void => {
-        // 老端走 `unload()` 卸 layer ⇒ 这里交给 `PopupManager` 统一出栈 / 回收（`PopupBase.closeByButton`）。
         this.closeByButton();
     };
 
-    // ============================================================
-    // 加载 + 切页
-    // ============================================================
-
     private async _loadAndShow(type: number): Promise<void> {
         if (!isSupportedTab(type)) return;
-        this._type = type;
-
-        if (!this._snapshot) {
-            this._snapshot = await battleTokenRepository.load();
-            await this._preloadCommonFrames();
+        this._pendingType = type;
+        const revision = ++this._revision;
+        for (const btn of [this.plan1Btn, this.plan2Btn, this.plan3Btn]) {
+            if (!btn) continue;
+            btn.bindBuy(null);
+            btn.button.interactable = false;
         }
-        const snapshot = this._snapshot;
+        let snapshot = this._snapshot;
+        try {
+            if (!snapshot) {
+                snapshot = await battleTokenRepository.load();
+                if (revision !== this._revision) return;
+                await this._preloadCommonFrames(snapshot);
+                if (revision !== this._revision) return;
+            }
+            const rows = rowsOf(snapshot, type);
+            await this._preloadRowFrames(snapshot, rows, type);
+            if (revision !== this._revision) return;
 
+            this._snapshot = snapshot;
+            this._type = type;
+            this._applyTabSelection(type);
+            this._applyHead(type);
+            this._rebuildList(snapshot, type, rows, revision);
+            this._applyBuyRow(snapshot, type, revision);
+            this._applyCountdown();
+        } catch (error) {
+            if (revision !== this._revision) return;
+            console.warn('[BattleToken] 加载失败', error);
+            FW.showTip(BT_TEXTS.failedTip);
+            this._recoverAfterLoadFailure(revision);
+        }
+    }
+
+    private _recoverAfterLoadFailure(revision: number): void {
+        this._pendingType = this._type;
+        const snapshot = this._snapshot;
+        if (!snapshot) return;
+        const type = this._type;
+        const rows = rowsOf(snapshot, type);
         this._applyTabSelection(type);
         this._applyHead(type);
-        await this._rebuildList(snapshot, type);
-        this._applyBuyRow(snapshot, type);
+        this._rebuildList(snapshot, type, rows, revision);
+        this._applyBuyRow(snapshot, type, revision);
         this._applyCountdown();
     }
 
-    /** 底栏选中态（4 个都写，规则 10）。 */
     private _applyTabSelection(type: number): void {
         for (const btn of this._tabButtons) {
             btn.setSelected(btn.tabType === type);
         }
     }
 
-    /** 页头三图 + 提示 + 「通行证专有」的显隐。 */
     private _applyHead(type: number): void {
         const artKey = artKeyOf(type);
         this._setFrame(this.headBg, btPageArtPath(artKey, BTPageArtPart.HeadBg));
         this._setFrame(this.hero, btPageArtPath(artKey, BTPageArtPart.Hero));
         this._setFrame(this.titleIcon, btPageArtPath(artKey, BTPageArtPart.Title));
 
-        // 说明文字：文案 + **框尺寸**都要按页签换（FGUI n13 的 `gearText` + `gearSize`）。
-        // 七日登录那页的框是 `gearSize` 的 default `425,42`（比通行证的 230,71 宽而矮），
-        // 不跟着改就会把「持续登录 每日领取丰厚奖励」折进 230 宽里 ⇒ 静默变两行 / 缩小字号。
         this.hintLabel.string = pageHintOf(type);
         const hintBox = hintBoxOf(type);
         this.hintLabel.node.getComponent(UITransform).setContentSize(hintBox.w, hintBox.h);
-        // 说明气泡：FGUI `n141` 的 `gearSize pages="1,3"` ⇒ 七日登录 378 宽、其余 330 宽；
-        // 高度恒 195（`scale (1,0.6)` 在 prefab 上，**不要在这里改高度**）。
         const qipaoBox = qipaoBoxOf(type);
         this.qipao.getComponent(UITransform).setContentSize(qipaoBox.w, qipaoBox.h);
 
-        // FGUI `n127`（标题条）与 `文本_倒计时` 都挂 `gearDisplay controller="标签" pages="1,3,0"`
-        // ⇒ 通行证(page 1) / 七日登录(3) / 过关令(0) 显示，**等级基金(2) 不显示**
-        // （老端也刚好不给 levelFund 起定时器：`if (type != battleToken_levelFund) addTimer(...)`）。
-        // ⚠️ 别按「通行证不显示」写 —— 那正好反了，而且不报错、只是少一条底 + 多一条倒计时。
         const showTitleBar = type !== BT_TYPE_LEVEL_FUND;
         this.titleBg.active = showTitleBar;
         this.countdownLabel.node.active = showTitleBar;
 
-        // FGUI `progress` / `costIcon` / `文本_消耗` / `n138`（已消耗：）都是 `pages="1"` ⇒ 只在通行证
         this.expGroup.active = type === BT_TYPE_END;
     }
 
-    /** 通行证页的经验条 + 已消耗。 */
     private _applyHeadExp(state: ITokenState, maxLevel: number, levelUpCost: number): void {
         if (this._type !== BT_TYPE_END || !this._snapshot) return;
         const level = state.level;
         const exp = state.exp;
-        // 满级时 `max` 换成写死的 1000（老端 `VOBattleToken.GetExpMax()`），由 `expMaxOf` 负责
         const expMax = expMaxOf(level, maxLevel, levelUpCost);
-        // ⚠️ 条上的文案是 **`value/max`**：FGUI 那个进度条组件是
-        //    `组件/进度条/进度条01_公用_数值.xml`，`<ProgressBar titleType="valueAndmax"/>`
-        //    ⇒ `GProgressBar.update()` 自己写成 `value + "/" + max`（老端只设 value/max、不碰 title）。
-        //    只写 `${exp}` 不报错，只是和 FGUI 显示的不一样。
         this.expBar.setProgress(exp, expMax, `${exp}/${expMax}`);
         this.consumedValue.string = `${exp}`;
-        // 消耗图标：老端 `GetGoodsIconKeyByRefId(roleProperty.end)`，`end = 9`（体力）。
-        // ⚠️ 这一张**不在奖励表里** ⇒ `_preloadCommonFrames` 必须显式带上（见那里的注释）。
         this._setFrame(this.costIcon, this._iconPathOf(BT_EXP_COST_RES_ID));
     }
 
-    // ============================================================
-    // 列表
-    // ============================================================
-
-    private async _rebuildList(snapshot: IBattleTokenSnapshot, type: number): Promise<void> {
+    private _rebuildList(snapshot: IBattleTokenSnapshot, type: number, rows: readonly ILevelRow[], revision: number): void {
         const three = isThreePlan(type);
         const state = stateOf(snapshot, type);
         const maxLevel = maxLevelOf(snapshot);
         const level = state.level;
-        const rows = rowsOf(snapshot, type);
-
-        // ⚠️ 先把这一趟的数据存进字段，**再 await 预加载**（规则 55：异步预加载若在本行之前
-        //    `await`，`refreshList` 会读到上一帧 / 空的 `this.rows` ⇒ 一项都不加载）
-        this._rows = rows;
-
-        await this._preloadRowFrames(snapshot, rows, type);
 
         const plans = plansOfType(snapshot.plans, type);
         const opened: boolean[] = [];
@@ -341,30 +267,32 @@ export class BattleTokenPage extends PopupBase {
         }
 
         this._rowContext = {
-            rows: this._rows,
+            rows,
             plans,
             level,
             opened,
             takenLevels: taken,
             qualityOf: (resId) => goodsOf(snapshot, resId)?.quality ?? 1,
             iconOf: (resId) => this._rewardIcon(resId),
-            frameOf: (quality) => this._frames.get(qualityFrameName(quality)) ?? null,
-            onTake: (order, index, resId) => { void this._takeReward(index, resId); },
+            frameOf: (quality) => this._frameOrNull(qualityFramePath(quality)),
+            onTake: (_order, index, resId) => {
+                if (this._revision === revision) submitOffer(this, {
+                    kind: OfferAction.BattleClaim, type: this._type, resId, level: index + 1,
+                });
+            },
         };
 
-        // 两个列表都用同一行渲染；`renderItemFn` 是普通属性赋值，不是事件订阅。
         this.list3.node.active = three;
         this.list3.renderItemFn = (node, index) => this._renderRow(node, index);
-        if (three) this.list3.refreshList(this._rows as unknown[]);
+        if (three) this.list3.refreshList(rows as unknown[]);
         this.list2.node.active = !three;
         this.list2.renderItemFn = (node, index) => this._renderRow(node, index);
-        if (!three) this.list2.refreshList(this._rows as unknown[]);
+        if (!three) this.list2.refreshList(rows as unknown[]);
 
         this._applyHeadExp(state, maxLevel, levelUpCostOf(snapshot));
-        this._scrollToClaim(rows, state, opened, taken, maxLevel);
+        this._scrollToClaim(rows, level, opened, taken, maxLevel);
     }
 
-    /** 虚拟列表的行渲染（**每次现取 `this._rowContext`**，禁闭包捕获）。 */
     private _renderRow(node: Node, index: number): void {
         const view = node.getComponent(BattleTokenRow);
         if (!view || !this._rowContext) {
@@ -374,35 +302,21 @@ export class BattleTokenPage extends PopupBase {
         view.render(index, this._rowContext);
     }
 
-    /** 滚到「当前可领取」那一行（老端 `UpdateList` 的 `scrollToView`）。 */
     private _scrollToClaim(
         rows: readonly ILevelRow[],
-        state: ITokenState,
+        level: number,
         opened: readonly boolean[],
         taken: readonly (readonly number[] | null)[],
         maxLevel: number,
     ): void {
         const list = isThreePlan(this._type) ? this.list3 : this.list2;
         if (!list || !rows.length) return;
-        let claimLv = state.level;
-        outer: for (const row of rows) {
-            for (let i = 0; i < opened.length; i++) {
-                if (!opened[i]) continue;
-                if (!(state.level > row.index)) continue;
-                const t = taken[i];
-                if (t && !t.includes(row.index + 1)) { claimLv = row.index + 1; break outer; }
-            }
-        }
+        const claimLv = currentClaimLv(rows, level, opened, taken);
         const target = scrollTargetIndex(claimLv, Math.min(maxLevel, rows.length));
-        const anyList = list as unknown as { scrollToIndex?: (i: number, animated?: boolean) => void };
-        if (typeof anyList.scrollToIndex === 'function') anyList.scrollToIndex(target, false);
+        list.scrollToIndex(target, false);
     }
 
-    // ============================================================
-    // 购买行
-    // ============================================================
-
-    private _applyBuyRow(snapshot: IBattleTokenSnapshot, type: number): void {
+    private _applyBuyRow(snapshot: IBattleTokenSnapshot, type: number, revision: number): void {
         const plans = plansOfType(snapshot.plans, type);
         const state = stateOf(snapshot, type);
         const three = isThreePlan(type);
@@ -416,7 +330,6 @@ export class BattleTokenPage extends PopupBase {
             btn.node.active = show;
             if (!show || !plan) continue;
 
-            // 两方案 / 三方案各有一套 prefab Layout 容器；换父节点后由 Layout 排布。
             const parent = three ? this.plansThree : this.plansTwo;
             if (parent && btn.node.parent !== parent) btn.node.setParent(parent);
             btn.node.setSiblingIndex(i);
@@ -424,8 +337,6 @@ export class BattleTokenPage extends PopupBase {
             const ps = state.planStates.get(plan.resId) ?? null;
             const unlocked = !!ps?.open;
             const price = priceOf(plan);
-            // ⚠️ 红底的是**方案 2（`order 3` / Advanced）**，即下标 2 —— FGUI `按钮.方案2`
-            //    挂 `controller="颜色,1"`；写成下标 1 会把「基础」画成红色、不报错。
             const red = i === 2;
             const iconFrame = price.kind === PlanPrice.Item
                 ? this._frameOrNull(this._iconPathOf(price.resId))
@@ -435,58 +346,41 @@ export class BattleTokenPage extends PopupBase {
                 : (price.kind === PlanPrice.Item ? `${price.num}` : BT_TEXTS.freeTitle);
 
             btn.render(price.kind, text, iconFrame, unlocked, red);
-            // 免费档在 FGUI 里是 `touchable="false"` 的展示条（老端也没给它 setClick）⇒ 不可点
-            if (price.kind === PlanPrice.Free) {
+            if (price.kind === PlanPrice.Free || unlocked) {
                 btn.bindBuy(null);
-                if (btn.button) btn.button.interactable = false;
+                btn.button.interactable = false;
             } else {
                 const payChannelId = price.kind === PlanPrice.Rmb ? price.rmb : 0;
-                btn.bindBuy(() => { void this._buy(plan.resId, payChannelId, unlocked); });
+                btn.button.interactable = true;
+                btn.bindBuy(() => {
+                    if (this._revision === revision) submitOffer(this, {
+                        kind: OfferAction.BattleBuy, resId: plan.resId, payChannelId,
+                    });
+                });
             }
         }
     }
 
-    private async _buy(resId: number, payChannelId: number, alreadyOpen: boolean): Promise<void> {
-        if (this._busy) return;
-        if (alreadyOpen) {
-            console.warn('[BattleToken]', BT_TEXTS.alreadyOpen);
+    private onOfferOutput({ owner, status }: OfferOutput): void {
+        if (owner !== this || this._closed || status === OfferState.Started
+            || status === OfferState.Taken || status === OfferState.TakeDailyFirst) return;
+        this._showResultTip(status);
+        this._snapshot = null;
+        void this._loadAndShow(this._pendingType);
+    }
+
+    private _showResultTip(result: BattleTokenRequestResult | OfferState.Invalid): void {
+        if (result === NetRequestStatus.Ok) return;
+        if (result === NetRequestStatus.Offline) {
+            FW.showTip(BT_TEXTS.offlineTip);
             return;
         }
-        this._busy = true;
-        try {
-            const result = await battleTokenRepository.openPlan(resId, payChannelId, this);
-            if (result === BattleTokenExtraResult.Rejected) {
-                console.warn('[BattleToken]', BT_TEXTS.alreadyOpen);
-            } else if (result === NetRequestStatus.Offline) {
-                console.warn('[BattleToken]', BT_TEXTS.offlineTip);
-            } else if (result === NetRequestStatus.Failed) {
-                console.warn('[BattleToken]', BT_TEXTS.failedTip);
-            }
-            // 状态由服务端**另推** `CmdBattleToken`，重新读一次快照
-            this._snapshot = null;
-            await this._loadAndShow(this._type);
-        } finally {
-            this._busy = false;
+        if (result === BattleTokenExtraResult.Rejected) {
+            FW.showTip(BT_TEXTS.alreadyOpen);
+            return;
         }
+        FW.showTip(BT_TEXTS.failedTip);
     }
-
-    private async _takeReward(index: number, resId: number): Promise<void> {
-        if (this._busy || !this._snapshot) return;
-        this._busy = true;
-        try {
-            const result = await battleTokenRepository.takeReward(this._type, resId, index + 1, this);
-            if (result === NetRequestStatus.Offline) console.warn('[BattleToken]', BT_TEXTS.offlineTip);
-            else if (result === NetRequestStatus.Failed) console.warn('[BattleToken]', BT_TEXTS.failedTip);
-            this._snapshot = null;
-            await this._loadAndShow(this._type);
-        } finally {
-            this._busy = false;
-        }
-    }
-
-    // ============================================================
-    // 倒计时
-    // ============================================================
 
     private _applyCountdown(): void {
         if (!this._snapshot) return;
@@ -495,37 +389,18 @@ export class BattleTokenPage extends PopupBase {
         this.countdownLabel.string = countdownText(state.endSeconds, nowSec);
     }
 
-    // ============================================================
-    // 图（加载 + 缓存）
-    // ============================================================
-
-    /**
-     * 页头 12 张 + 品质框 4 张 + 复用的 3 张（对勾 / 遮罩圆 / 底栏）+ 战令自有小件。
-     *
-     * ⚠️ **预加载集合 = 界面会 `_setFrame()` 的每一处**（规则 60 的同族）：`_setFrame` 只从
-     * `this._frames` 里取帧，取不到就**静默跳过**（保留 prefab 上的空帧）。
-     * 页头的「已消耗：」小图标（`BT_EXP_COST_RES_ID` = 体力 9）**不在任何 `row.resIds` 里**，
-     * 早期只加载了奖励与按钮固定图 ⇒ 它永久留白（不报错、单测测不出，只有端到端探针能逮）。
-     */
-    private async _preloadCommonFrames(): Promise<void> {
+    private async _preloadCommonFrames(snapshot: IBattleTokenSnapshot): Promise<void> {
         const paths: string[] = [];
         for (const tab of BT_TABS) {
             paths.push(btPageArtPath(tab.artKey, BTPageArtPart.Title), btPageArtPath(tab.artKey, BTPageArtPart.HeadBg), btPageArtPath(tab.artKey, BTPageArtPart.Hero));
         }
         for (const name of QUALITY_FRAME_NAMES) paths.push(spriteFramePath(QUALITY_FRAME_ROOT, name));
-        for (const path of [btSharedPath(BT_SHARED_CHECK), btSharedPath(BT_SHARED_LOCK_MASK), qualityFramePath(1)]) paths.push(path);
-        const costPath = this._iconPathOf(BT_EXP_COST_RES_ID);
+        paths.push(btSharedPath(BT_SHARED_CHECK), btSharedPath(BT_SHARED_LOCK_MASK));
+        const costPath = this._iconPathOf(BT_EXP_COST_RES_ID, snapshot);
         if (costPath) paths.push(costPath);
         await Promise.all(paths.map((p) => this._loadFrame(p)));
     }
 
-    /**
-     * 本趟列表要用的图。
-     *
-     * ⚠️ **预加载集合 = 奖励 resId ∪ 按钮要用的固定图**（规则 60）：购买按钮左侧的货币 /
-     * 道具图标**不在 `row.resIds` 里**（它来自 `battleTokenPlan.openCostItemResId`）——
-     * 只传奖励会让那几个按钮**静默降级**成「只有数字没有图标」，单测测不出、只有端到端探针能逮。
-     */
     private async _preloadRowFrames(
         snapshot: IBattleTokenSnapshot,
         rows: readonly ILevelRow[],
@@ -534,14 +409,14 @@ export class BattleTokenPage extends PopupBase {
         const paths = new Set<string>();
         for (const row of rows) {
             for (const resId of row.resIds) {
-                const p = this._iconPathOf(resId);
+                const p = this._iconPathOf(resId, snapshot);
                 if (p) paths.add(p);
             }
         }
         for (const plan of plansOfType(snapshot.plans, type)) {
             const price = priceOf(plan);
             if (price.kind === PlanPrice.Item) {
-                const p = this._iconPathOf(price.resId);
+                const p = this._iconPathOf(price.resId, snapshot);
                 if (p) paths.add(p);
             }
         }
@@ -549,60 +424,49 @@ export class BattleTokenPage extends PopupBase {
     }
 
     private _loadFrame(path: string): Promise<SpriteFrame | null> {
-        const key = this._keyOf(path);
-        const cached = this._frames.get(key);
+        const cached = this._frames.get(path);
         if (cached) return Promise.resolve(cached);
-        // 必须带 `/spriteFrame`（规则 57）：裸路径会报
-        // `Bundle resources doesn't contain xxx`，且只是静默留白 + 一条 warn。
-        return this.assets.load(path, SpriteFrame).then((frame) => {
-            if (this.resourceScope.disposed) return null;
-            this._frames.set(key, frame);
+        const pending = this._pendingFrames.get(path);
+        if (pending) return pending;
+        const scope = this.resourceScope;
+        const request: Promise<SpriteFrame | null> = this.assets.load(path, SpriteFrame).then((frame) => {
+            if (scope.disposed || scope !== this.resourceScope) return null;
+            this._frames.set(path, frame);
             return frame;
         }, (error: unknown) => {
-            if (!isResourceLoadCancelled(error)) console.warn('[BattleToken] 加载图失败', path, error);
+            if (!isResourceLoadCancelled(error) && scope === this.resourceScope) console.warn('[BattleToken] 加载图失败', path, error);
             return null;
         });
+        this._pendingFrames.set(path, request);
+        const clear = (): void => {
+            if (this._pendingFrames.get(path) === request) this._pendingFrames.delete(path);
+        };
+        void request.then(clear, clear);
+        return request;
     }
 
-    private _keyOf(path: string): string {
-        return path;
-    }
-
-    /** 一个奖励 `resId` 的图标装配路径（两支分流；解析不出返回 `null`）。 */
-    private _iconPathOf(resId: number): string | null {
-        if (!this._snapshot || resId <= 0) return null;
-        const goods = goodsOf(this._snapshot, resId);
+    private _iconPathOf(resId: number, snapshot = this._snapshot): string | null {
+        if (!snapshot || resId <= 0) return null;
+        const goods = goodsOf(snapshot, resId);
         if (!goods || !goods.icon) return null;
-        // 复用活动的统一入口（`item` 直通 / `roleProperty` 落 `icons/resource`）
         const ref = resolveRewardIconRef(goods);
         return ref ? spriteFramePath(ref.root, ref.name) : null;
     }
 
     private _rewardIcon(resId: number): SpriteFrame | null {
         const path = this._iconPathOf(resId);
-        return path ? this._frames.get(this._keyOf(path)) ?? null : null;
+        return path ? this._frames.get(path) ?? null : null;
     }
 
     private _frameOrNull(path: string | null): SpriteFrame | null {
-        return path ? this._frames.get(this._keyOf(path)) ?? null : null;
+        return path ? this._frames.get(path) ?? null : null;
     }
 
-    private _setFrame(sprite: Sprite | null, path: string | null): void {
-        if (!sprite) return;
-        const frame = this._frameOrNull(path);
-        if (frame) sprite.spriteFrame = frame;
+    private _setFrame(sprite: Sprite, path: string | null): void {
+        sprite.spriteFrame = this._frameOrNull(path);
     }
 }
 
-/**
- * 底栏页签：从 `tabBar` 收集子 `TabButton`（工程共用的页签组件 `ui/common/TabButton.prefab`）。
- *
- * 为什么不走 `@property` 数组：`TabBar` 的子节点一改（换 prefab 源、增删页签），
- * Inspector 里的数组就变成**悬空引用**——界面照常打开、页签点不动、零报错。
- * 这里从**已绑定的** `tabBar` 现场收集，节点一改自动跟上。
- *
- * 取不到只打一条 warn（不许静默）：`tabBar` 没绑 / 子节点上没挂 `TabButton` 都会落到这里。
- */
 function collectTabButtons(tabBar: Node | null): readonly TabButton[] {
     if (!tabBar || !tabBar.isValid) {
         console.warn('[BattleToken] tabBar 未装配，底栏页签不可点 —— 检查 BattleToken.prefab 的 `tabBar` 绑定');

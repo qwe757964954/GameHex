@@ -32,7 +32,7 @@
 | 自选主城（选择基地模式） | `ZCSpawnSelection.defaultHexFor`、`isPlacing` / `borrowSpawnConfirmButton` | `tests/zcds-spawn-base-confirm.test.ts` |
 | 战斗飘字「快进慢出」与收尾漂移 | `ZCFloatTextView` / `floatTextEntrance`、`floatTextFade`、`floatTextDrift` | `tests/zcds-float-text-gold-icon.test.ts`、`tests/zcds-progress.test.ts` |
 | **伤害飘字的纵向方向**（我方造成向上飞 / 挨打向下坠，镜像同距，2026-11-23，见 §6.5） | `ZCFloatTextView.damageTravelSign` / `dealtByPlayer`、`takenFromPlayer` | `tests/zcds-damage-float-text.test.ts` |
-| **头像列可以填直路径**（key 优先、落空按路径拆；打表统一 `icons/cardHead`，2026-11-23，见 §38） | `HeadArtModel.iconArtTargetOfPath` / `createIconArtResolver` / `tools/config/sync_monster_head_icon.py` | `tests/card-head-icon.test.ts` |
+| **头像列可以填直路径**（key 优先、落空按路径拆；打表统一 `icons/cardHead`，2026-11-23，见 §38） | `HeadArtModel.iconArtTargetOfPath` / `createIconArtResolver` / `tools/config/patches/sync_monster_head_icon.py` | `tests/card-head-icon.test.ts` |
 | **战斗统计面板：开局铺满阵容 / 数值降序 / 敌方头像切换**（2026-11-24，见 §41） | `ZCDamageStats.compareDamageStatsRows` / `buildDamageStatsColumns`（第三参 `enemyOwner`）/ `ZCBattleRuntimeController.damageUnits`（补阵容）/ `GameRunAway.prefab` 的 `EnemySeats` | `tests/zcds-damage-stats.test.ts`、`tests/zcds-settlement.test.ts`、`tests/battle-runtime-controller.test.ts` |
 | **结算页 MVP 徽标坐标归 prefab**（自适应「推徽标」会把徽标拽回旧坐标，2026-11-24，见 §42） | `ZCSettlementMvpActor`（只摆立绘，不碰 `MvpBlock` 其它子节点）/ `ZC_SETTLEMENT_STYLE.mvpArt.maxHeadTopInBlock` / `ZCSettlement.prefab` 的 `MvpBlock` | `tests/zcds-settlement-page.test.ts` |
 | **伤害统计的柱子 = 占全队总量的占比**（分母从「列内最大值」改成「该席位全队合计」，2026-11-24，见 §43） | `ZCDamageStats.damageStatsBarRatio(value, total)` / `buildDamageStatsColumns` 的 `totalOwn` / `totalEnemy` / `RunAwayUnitItem.render(value, total, …)` | `tests/zcds-damage-stats.test.ts`、`tests/zcds-settlement.test.ts` |
@@ -40,25 +40,25 @@
 | 胜利结算三段式扫场（铺场/回正/脉冲） | `ZCVictorySweep` / `zcDeepFactionColor`、`setSweepOwner`、`appendHexPulseOutlineSegments` | `tests/zcds-progress.test.ts`、`tests/zcds-outline-layer.test.ts` |
 | **结算胜负 UI 特效与地块翻转同起同落**（胜利/失败两段骨架、720 宽铺满、时长 = 扫场总时长，2026-11-25，见 §46） | `ZCGame.playOutcomeEffect` / `advanceOutcomeEffect`、`ZCGameRenderWorld.victorySweepSeconds`、`ZCSettlementOutcomeStyle`、`view/ZCUISpineBannerFx`、`model/ZCUISpineBannerStyle`、`ZC_BATTLE_FX_PATHS.settlementOutcomeSkeleton` | `tests/zcds-outcome-effect.test.ts` |
 | **对局开始「开局对战」横幅**（全景停留 0.45s 内播一次、推镜头即关窗、720 宽铺满，2026-11-25，见 §48） | `ZCGameHUDView.playMapIntro` / `setBattleStartEffect` / `playBattleStartEffect`、`ZCBattleStartStyle`、`view/ZCUISpineBannerFx`、`ZC_BATTLE_FX_PATHS.battleStartBanner` | `tests/zcds-battle-start.test.ts` |
-| **冰法师通用子弹**（急冻瓜【急冻光线】弹体 + 【冰山陨落】落地一击共用；循环序列帧、朝向 −90°、落地 180°，2026-11-25，见 §50） | `ZC_EFFECT_PATHS.iceMageBullet` / `.iceMageBulletImpact`、`ZC_EFFECT_MISSILE_BY_UNIT['68024']`、`ZCSelfAuraFx.ZC_SELF_AURA_LANDING_ANGLE_DEGREES`、`tools/build_ice_mage_bullet_fx.py` | `tests/zcds-ice-mage-bullet-batch51.test.ts` |
+| **冰法师通用子弹**（急冻瓜【急冻光线】弹体 + 【冰山陨落】落地一击共用；循环序列帧、朝向 −90°、落地 180°，2026-11-25，见 §50） | `ZC_EFFECT_PATHS.iceMageBullet` / `.iceMageBulletImpact`、`ZC_EFFECT_MISSILE_BY_UNIT['68024']`、`ZCSelfAuraFx.ZC_SELF_AURA_LANDING_ANGLE_DEGREES`、`tools/fx/build_ice_mage_bullet_fx.py` | `tests/zcds-ice-mage-bullet-batch51.test.ts` |
 | **区域洒弹：子弹从区域上方垂直下落**（篮球天才 / 急冻瓜 / 杰克藕；纯表现，判定圆心仍是落点，2026-11-25，见 §51） | `model/ZCProjectileDropStyle.ts`（`ZC_BULLET_DROP_UNITS` / `ZC_BULLET_DROP_HEIGHT_PX` / `zcBulletDropHeightOf` / `zcBulletDropOffsetPx`）→ `ZCGameTypes.dropFromPx` → `ZCCombatEffectView` / `ZCSkillResolutionSystem`（self_aura 落地 · `random_strike`）/ `ZCGroundZoneSystem.resolveWave` | `tests/zcds-bullet-drop-batch52.test.ts` |
 | **角色前后关系：层 + 屏幕 y**（分身垫底 / 地面按 y / 飞行与中立野怪整体在地面之上，y 大的先画，与墙砖同口径；2026-11-26 第 55 批，见 §54） | `model/ZCCharacterDrawOrder.ts`（`zcCharacterTierOf` / `zcCharacterDrawOrder` / `ZC_CHARACTER_TIER_SUMMON&#124;GROUND&#124;AIR`）、`ZCGameRenderWorld.characterLayer` / `ensureCharacterLayer` / `attachToCharacterLayer` / `renderCharacterOrder`、`ZCHexView.setCharacterLayer` / `syncMonsterTrailingNodes` / `monsterBodyNode` / `monsterTrailingNodes` | `tests/zcds-character-draw-order-batch55.test.ts`、`tests/zcds-resource-unit-preview.test.ts` |
 | **野怪三态染色 + 集火特效贴血条 3px**（未激活压亮且**不压透** / 激活暗红 / 被玩家方打下回原色并播一次出生特效，2026-11-26，见 §53） | `model/ZCMonsterPresentation.ts`（`zcMonsterTintStateOf` / `ZC_MONSTER_TINTS` / `zcMonsterFocusSpineY` / `zcMonsterFocusButtonY`）、`ZCHexView.positionMonsterHeader` / `noteMonsterCapture` / `consumeMonsterCapturedFx` / `monsterFxHost`、`ZCGameRenderWorld.renderNeutralFeatures`（`effectPool.playSpawnFx`） | `tests/zcds-monster-status-batch53.test.ts`、`tests/zcds-resource-unit-preview.test.ts` |
 | **集火：特效美术底边贴血条 3px + 放大 1.5 + 点击提示**（锚点要减 `\|bounds.y\|×scale`；按钮恒可点，「能不能集火」由模型判原因弹吐司；2026-11-26 第 56 批，见 §57） | `model/ZCMonsterPresentation.ts`（`zcMonsterFocusSpineArtLiftPx` / `zcMonsterFocusSpineScale` / `ZC_MONSTER_FOCUS_SPINE_SCALE` / `ZC_MONSTER_FOCUS_TOAST` / `IZCMonsterFocusToggleResult`）、`systems/ZCNeutralFeatureSystem.focusBlockReason` / `toggleFocus`、`ZCGameModel.toggleMonsterFocusResult`、`ZCHexView.monsterFocusSpineArtLiftValue` / `monsterSpineBaseScale` / `renderMonsterFocus`、`ZCBattleRuntimeController.onMonsterFocus` / `showMonsterFocusToast`、`IZCBattleRuntimeServices.toast`、`BattleComposition.createRuntimeServices` | `tests/zcds-monster-focus-batch56.test.ts`、`tests/zcds-monster-status-batch53.test.ts`、`tests/zcds-resource-unit-preview.test.ts` |
 | **塔防 BOSS 波预警 UI 特效**（720 宽 = `_lscale 720÷画布`；按 `currentWaveIsBoss` + `waveId` 去重；只在守城局加载；2026-11-26 第 57 批，见 §58） | `assets/bundles/battle/units/effects/BOSS来袭UI特效/BOSS来袭UI特效.prefab`、`model/ZCBossWarningStyle.ts`（`ZC_BOSS_WARNING_ANIMATION` / `zcShouldPlayBossWarning`）、`model/ZCGameResourcePlan.ZC_BATTLE_FX_PATHS.bossWarningBanner`、`ZCGame.loadBossWarningBanner`、`ZCGameHUDView.setBossWarningEffect` / `playBossWarningEffect`、`ZCUISpineBannerFx` / `ZCUISpineBannerStyle.zcUiBannerScale` | `tests/zcds-boss-warning-batch57.test.ts`、`tests/zcds-battle-start.test.ts`、`tests/zcds-outcome-effect.test.ts` |
-| **弹道雨连发 + 起点抬 25px + 白环 150px/s 滑动 + 子弹 70%**（逐颗 0.1s 出手但伤害仍在施法那拍结算；圈换目标滑过去不瞬移；七颗 prefab 与拖尾同缩 70%；起点 = 角色图片中心 +5px；2026-11-26 第 58 批，见 §60） | `ZCProjectileDropStyle.ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS` / `ZC_BULLET_RAIN_ORIGIN_LIFT_PX`、`systems/ZCSkillResolutionSystem.strikeTargets`（`fireAt`）、`systems/ZCGroundZoneSystem`（zone 叠加抬升）、`ZCSkillRangeRingFx.ZC_SKILL_RANGE_RING_SLIDE_SPEED`、`ZCGameTypes.ZCCombatEvent.slideFrom*/slideStartAt/slideSeconds`、`view/ZCCombatEffectSlide.zcCombatEffectSlidePoint`、`view/ZCCombatEffectView`、`ZCEffectCatalog.ZC_EFFECT_TRAIL_SPECS`、`tools/build_card_bullet_fx.py` | `tests/zcds-bullet-rain-batch55.test.ts`、`tests/zcds-card-bullet-batch57.test.ts`、`tests/zcds-bullet-drop-batch52.test.ts`、`tests/zcds-combat-effect-placement.test.ts` |
+| **弹道雨连发 + 起点抬 25px + 白环 150px/s 滑动 + 子弹 70%**（逐颗 0.1s 出手但伤害仍在施法那拍结算；圈换目标滑过去不瞬移；七颗 prefab 与拖尾同缩 70%；起点 = 角色图片中心 +5px；2026-11-26 第 58 批，见 §60） | `ZCProjectileDropStyle.ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS` / `ZC_BULLET_RAIN_ORIGIN_LIFT_PX`、`systems/ZCSkillResolutionSystem.strikeTargets`（`fireAt`）、`systems/ZCGroundZoneSystem`（zone 叠加抬升）、`ZCSkillRangeRingFx.ZC_SKILL_RANGE_RING_SLIDE_SPEED`、`ZCGameTypes.ZCCombatEvent.slideFrom*/slideStartAt/slideSeconds`、`view/ZCCombatEffectSlide.zcCombatEffectSlidePoint`、`view/ZCCombatEffectView`、`ZCEffectCatalog.ZC_EFFECT_TRAIL_SPECS`、`tools/fx/build_card_bullet_fx.py` | `tests/zcds-bullet-rain-batch55.test.ts`、`tests/zcds-card-bullet-batch57.test.ts`、`tests/zcds-bullet-drop-batch52.test.ts`、`tests/zcds-combat-effect-placement.test.ts` |
 | **集火按钮「可激活即点亮」**（灰只跟**解锁**走，`idle` 回原色；文案抬到按钮框上沿之上；2026-11-30 第 70 批，见 §78。§57.7 的「idle 也压灰」已作废） | `model/ZCMonsterPresentation.zcMonsterFocusSpineVisualOf` / `ZC_MONSTER_FOCUS_LABEL_GAP` / `zcMonsterFocusLabelY`、`ZCHexView.renderMonsterFocus` / `applyMonsterFocusSpine` / `positionMonsterHeader` | `tests/zcds-batch70-focus-lit-label-up.test.ts`、`tests/zcds-monster-focus-grey-batch59.test.ts`、`tests/zcds-resource-unit-preview.test.ts` |
 | **神器「希瓦的守护」全屏水浪 + 蓝字伤害 + 延迟结算**（35 帧序列帧、cover 铺满 = `max(w/330, h/578)`；伤害独立一档 `artifact`，`#4495df` + 暴击字号；**点下去只排队，等特效播完 35/24≈1.458s 才扣血 + 冻结**，队列是数组、flush 必须在本步最后；2026-11-27 第 60/61 批，见 §64 / §64.6） | `model/ZCArtifactWaterStyle.ts`（`zcArtifactWaterScale` / `zcArtifactWaterFrame` / `ZC_ARTIFACT_WATER_FRAME_COUNT` / `ZC_ARTIFACT_WATER_IMPACT_SECONDS`）、`assets/bundles/battle/units/effects/神器水浪全屏特效/神器水浪全屏特效.prefab`、`ZCGameResourcePlan.ZC_ARTIFACT_WATER_ART_ROOT` / `.artifactWaterFx`、`ZCGameLoader`（deferred 批次）、`ZCGameHUDView.setArtifactWaterEffect` / `setArtifactWaterFrames` / `playArtifactWater`、`IZCBattleView.playArtifactWater?` / `ZCBattleRuntimeController.onUseArtifact`、`systems/ZCArtifactSystem.activate` / `applyEffect`、`ZCGameModel.useArtifact` / `flushArtifactImpacts` / `resolveArtifactImpact`、`ZCGameTypes.artifactPendingAt`、`ZCSnapshotCodec`、`ZCCombatFloatTextKind.Artifact` / `ZCFloatTextView.ARTIFACT_COLOR` | `tests/zcds-artifact-water-batch60.test.ts`、`tests/zcds-model.test.ts`（第 69 条）、`tests/zcds-system-extraction.test.ts`、`tests/zcds-game-preload.test.ts` |
-| **神器发动横栏：只给敌方，玩家自己只播特效**（本地玩家播序列帧、**不出横栏**；2/3/4 号不播特效、出「玩家名 使用了神器 【神器名】」细长横幅，**底板 / 头像框 / 头像三者同席位**：`kill_banner_01..04` 四色底 + `zd_txk_01..04` 四色盘 + 该玩家头像，抬头 2.1°、文字让开头像盘，**伤害/冻结照旧**；2026-12-04，见 §112） | `model/ZCGameTypes.ZCArtifactCast`、`ZCBattlePresentationQueue.pushArtifactCast` / `ZC_ARTIFACT_CAST_SECONDS`、`ZCGameModel.useArtifact` / `advanceAiArtifacts`、`ZCGameRuntimeConfig.IZCCarriedArtifact.name`、`ZCGameRenderFrame.artifactCasts`、`view/ZCGameArtifactBannerView`、`view/ZCGameKillBannerView`（版面常量 + 头像弹入曲线）、`assets/bundles/battle/ui/ZCGameArtifactBanner.prefab`、`tools/build_artifact_banner_prefab.py`、`ZCGameRenderWorld.renderArtifactBanners` / `refreshLegendCardArt`、`ZC_BATTLE_SHELL_PATHS.artifactBanner` → `ZCGameLoader` → `ZCGame` | `tests/zcds-artifact-banner.test.ts`、`tests/zcds-client-combat-config.test.ts`、`tests/zcds-game-preload.test.ts`、`tests/zcds-effect-path-parity.test.ts` |
+| **神器发动横栏：只给敌方，玩家自己只播特效**（本地玩家播序列帧、**不出横栏**；2/3/4 号不播特效、出「玩家名 使用了神器 【神器名】」细长横幅，**底板 / 头像框 / 头像三者同席位**：`kill_banner_01..04` 四色底 + `zd_txk_01..04` 四色盘 + 该玩家头像，抬头 2.1°、文字让开头像盘，**伤害/冻结照旧**；2026-12-04，见 §112） | `model/ZCGameTypes.ZCArtifactCast`、`ZCBattlePresentationQueue.pushArtifactCast` / `ZC_ARTIFACT_CAST_SECONDS`、`ZCGameModel.useArtifact` / `advanceAiArtifacts`、`ZCGameRuntimeConfig.IZCCarriedArtifact.name`、`ZCGameRenderFrame.artifactCasts`、`view/ZCGameArtifactBannerView`、`view/ZCGameKillBannerView`（版面常量 + 头像弹入曲线）、`assets/bundles/battle/ui/ZCGameArtifactBanner.prefab`、`tools/ui/build_artifact_banner_prefab.py`、`ZCGameRenderWorld.renderArtifactBanners` / `refreshLegendCardArt`、`ZC_BATTLE_SHELL_PATHS.artifactBanner` → `ZCGameLoader` → `ZCGame` | `tests/zcds-artifact-banner.test.ts`、`tests/zcds-client-combat-config.test.ts`、`tests/zcds-game-preload.test.ts`、`tests/zcds-effect-path-parity.test.ts` |
 | **可开发格价格数字「刚买得起」弹一次**（金币 `false → true` 的上升沿才弹；只弹 `IconLabel`、峰值 1.2 × 0.26s 正弦半波；首帧只记基线避免开局齐跳；0.15s 静态刷新播不出 ⇒ 挂逐帧集合；2026-12-04，见 §114） | `view/ZCHexView`（`ZC_HEX_PRICE_PULSE_SECONDS` / `ZC_HEX_PRICE_PULSE_PEAK` / `zcPricePulseScale` / `watchPricePulse` / `isPricePulsing` / `advancePricePulse` / `applyPricePulse`）、`ZCGameRenderWorld.renderPricePulses` / `pricePulseHexes` | `tests/zcds-hex-price-pulse.test.ts` |
 | **战斗底图与领地底图分家**（战斗换成无细碎装饰的 `zdbg1_battle`，旧 `zdbg1` 只留领地 / 地图编辑器；同 2304×2560，`fitMapBackground` 不用改，2026-12-04，见 §115） | `assets/resources/image/zdbg1_battle.png` + 手写 meta（`uuid@f9941`）、`assets/bundles/battle/ui/ZCGameHUD.prefab` 的 `Background._spriteFrame` | `tests/zcds-map-scroll-background.test.ts`、`tests/main-tab-adventure-route.test.ts`、`tests/territory-map-config.test.ts` |
 | **神器演出的镜头：拉到最高档 → 落回初始档**（玩家点神器拉远到 `zoomMin`；特效 1.458s + 扣血飘字 0.85s 播完再回落；**初始镜头改成倍率区间中点**（0.9），不再是 1，2026-12-04，见 §116） | `view/ZCGameViewUtil.zcMapSettleScaleOf`、`ZCGameHUDView.mapSettleScale` / `playArtifactCamera` / `returnArtifactCamera` / `stopArtifactCamera` / `artifactCameraBusy` | `tests/zcds-hud.test.ts` |
-| **神器按钮可释放时的 3px 边缘光呼吸**（判据与图标去灰同一个 `artifactReady`；Graphics 描边线宽 3、半径 = 按钮宽/2 + 1.5；1.8s 一轮 `0.5−0.5cos`，亮度 46~235，只写 UIOpacity；路径只在启动画一次，2026-12-04，见 §117） | `ZCGameHUDView.artifactGlow` / `artifactGlowOpacity` / `zcArtifactGlowOpacity` / `ARTIFACT_GLOW_*` / `applyArtifactGlow` / `drawArtifactGlow`、`assets/bundles/battle/ui/ZCGameHUD.prefab` 的 `BottomInfoPanel/ArtifactButton/Glow`、`tools/add_artifact_button_glow.py` | `tests/zcds-hud.test.ts` |
+| **神器按钮可释放时的 3px 边缘光呼吸**（判据与图标去灰同一个 `artifactReady`；Graphics 描边线宽 3、半径 = 按钮宽/2 + 1.5；1.8s 一轮 `0.5−0.5cos`，亮度 46~235，只写 UIOpacity；路径只在启动画一次，2026-12-04，见 §117） | `ZCGameHUDView.artifactGlow` / `artifactGlowOpacity` / `zcArtifactGlowOpacity` / `ARTIFACT_GLOW_*` / `applyArtifactGlow` / `drawArtifactGlow`、`assets/bundles/battle/ui/ZCGameHUD.prefab` 的 `BottomInfoPanel/ArtifactButton/Glow`、`tools/ui/add_artifact_button_glow.py` | `tests/zcds-hud.test.ts` |
 | **神器扣血飘字只给本机自己**（本机放 → 全场蓝字；别人放 → 只有砸到本机才红字，砸第三方只结算不出数字；血条 / 受击 / 统计照旧；2026-12-04，见 §118） | `model/ZCGameTypes.ZCDamageSource.muteFloatText`、`ZCGameModel.resolveArtifactImpact` / `damageUnit` | `tests/zcds-artifact-float-text.test.ts`、`tests/zcds-model.test.ts` |
 | **减速单位脚底蓝色脚印粒子**（判据 = 移速净值为负；每 0.11s 落一枚、左右脚 ±6px、寿命 0.34s、30×20 矩形内；整层一个 Graphics，懒建，2026-12-04，见 §119） | `model/ZCStatusEffect.isMoveSlowed`、`ZCGameRenderFrame.slowedUnitIds`、`ZCGameModel.refreshSlowedUnits`、`view/ZCSlowFootprintFx`、`ZCGameRenderWorld.slowFootprints` / `renderUnitSystem` | `tests/zcds-slow-footprint.test.ts` |
-| **神器 ×N 角标回到图标右下 + 拿到一次时的爆发光环**（`ArtifactCountLabel` 从按钮上方 `(0,82)` 改到 `(36,−30)`；×N 上涨那一拍播 0.45s 扩散环：与呼吸光同半径起手、scale 1→1.55、235→0 淡出、线宽 5；呼吸光同时由 46~235 提亮到 120~255，2026-12-07，见 §129 / §117 修订） | `view/ZCGameHUDView.zcArtifactBurstOpacity` / `zcArtifactBurstScale` / `artifactGlowRadius` / `startArtifactBurst` / `advanceArtifactBurst`、`assets/bundles/battle/ui/ZCGameHUD.prefab` 的 `ArtifactButton/GlowBurst` 与 `ArtifactCountLabel`、`tools/add_artifact_button_burst.py` | `tests/zcds-hud.test.ts` |
-| **兵营面板「被动」蓝药丸底框 + 撤掉「N 级解锁」**（文案收进 `PassiveTag`(52×25 @0,-34) → `Plate` 蓝药丸 + 白字；底图 `image/barracks/barracks_skill_kind.png` 复制自卡牌详情 `frame_s_01`，不跨 bundle；未解锁只剩「压暗图标 + 锁」，解锁等级只在卡牌详情说，2026-12-08，见 §130） | `assets/bundles/battle/ui/ZCBarracksInfo.prefab` 的 `Skill*/PassiveTag`、`view/ZCBarracksSkillItemView.passiveNode`、`view/ZCBarracksInfoView.showSkill`（气泡只讲描述；2026-12-09 起描述改 RichText、名字橙色、数字上蓝，见 §130.5）、`assets/bundles/battle/image/barracks/barracks_skill_kind.png`、`tools/add_barracks_passive_plate.py` | `tests/zcds-barracks-info-prefab.test.ts` |
-| **战斗内圆形头像必须圆裁**（HUD 玩家行 / 排行榜行的 `HeadFrame/HeadIcon` 曾漏挂 `CircleAvatar`，方图四角溢出 `zd_txk_*` 圆盘；两个 prefab 补组件，参数与三张 banner 同源，`tools/add_hud_avatar_circle.py` 幂等写入，2026-12-07，见 §128） | `assets/bundles/battle/ui/ZCGameHudPlayerRow.prefab`、`ZCGameRankRow.prefab` 的 `HeadFrame/HeadIcon`（组件 `CircleAvatar`）、`assets/script/engine/CircleAvatar.ts`、`tools/add_hud_avatar_circle.py` | `tests/zcds-hud-avatar-circle.test.ts` |
+| **神器 ×N 角标回到图标右下 + 拿到一次时的爆发光环**（`ArtifactCountLabel` 从按钮上方 `(0,82)` 改到 `(36,−30)`；×N 上涨那一拍播 0.45s 扩散环：与呼吸光同半径起手、scale 1→1.55、235→0 淡出、线宽 5；呼吸光同时由 46~235 提亮到 120~255，2026-12-07，见 §129 / §117 修订） | `view/ZCGameHUDView.zcArtifactBurstOpacity` / `zcArtifactBurstScale` / `artifactGlowRadius` / `startArtifactBurst` / `advanceArtifactBurst`、`assets/bundles/battle/ui/ZCGameHUD.prefab` 的 `ArtifactButton/GlowBurst` 与 `ArtifactCountLabel`、`tools/ui/add_artifact_button_burst.py` | `tests/zcds-hud.test.ts` |
+| **兵营面板「被动」蓝药丸底框 + 撤掉「N 级解锁」**（文案收进 `PassiveTag`(52×25 @0,-34) → `Plate` 蓝药丸 + 白字；底图 `image/barracks/barracks_skill_kind.png` 复制自卡牌详情 `frame_s_01`，不跨 bundle；未解锁只剩「压暗图标 + 锁」，解锁等级只在卡牌详情说，2026-12-08，见 §130） | `assets/bundles/battle/ui/ZCBarracksInfo.prefab` 的 `Skill*/PassiveTag`、`view/ZCBarracksSkillItemView.passiveNode`、`view/ZCBarracksInfoView.showSkill`（气泡只讲描述；2026-12-09 起描述改 RichText、名字橙色、数字上蓝，见 §130.5）、`assets/bundles/battle/image/barracks/barracks_skill_kind.png`、`tools/ui/add_barracks_passive_plate.py` | `tests/zcds-barracks-info-prefab.test.ts` |
+| **战斗内圆形头像必须圆裁**（HUD 玩家行 / 排行榜行的 `HeadFrame/HeadIcon` 曾漏挂 `CircleAvatar`，方图四角溢出 `zd_txk_*` 圆盘；两个 prefab 补组件，参数与三张 banner 同源，`tools/ui/add_hud_avatar_circle.py` 幂等写入，2026-12-07，见 §128） | `assets/bundles/battle/ui/ZCGameHudPlayerRow.prefab`、`ZCGameRankRow.prefab` 的 `HeadFrame/HeadIcon`（组件 `CircleAvatar`）、`assets/script/engine/CircleAvatar.ts`、`tools/ui/add_hud_avatar_circle.py` | `tests/zcds-hud-avatar-circle.test.ts` |
 | **防御塔点位被某一方「点亮」后的地块底色**（塔位是中立格：35s 时间闸 + 邻接才「可激活」，底色换成**点亮方**阵营色；未点亮仍铺 `lock_gride` 灰面，2026-12-07，见 §120） | `model/ZCGameModel.towerUnlockOwnerOf` / `ZCGameRenderFrame.ZCGameRenderHex.towerUnlockOwner`、`view/ZCGameViewUtil.territoryTintOwner`、`ZCHexView.renderTerrain` / `neutralInactiveTileFrame` / `contentSignature`、`ZCGameRenderWorld.territoryOwnerForHex` | `tests/zcds-tower-unlock-tint.test.ts`、`tests/zcds-batch75-neutral-inactive.test.ts` |
 | **大招通报：传说卡放主动技**（卡面图 + 技能名，白字粗体 + 黑描边 2px、每条主动技各一次、串行各 2.3s；事件路径 + **行为车道路径**，2026-11-25，见 §45 / §45.1） | `ZCGameModel.announceLegendSkillCasts` / `isActiveSkillCast` / `announceActiveCast` / `castSkill`、`ZCSkillTriggerSystem` 的 `blinkTo(…, behaviorKey)` / `announceCast`、`zcAnnounceSkillNameIndex`、`ZCBattlePresentationQueue.pushSkillAnnounce`（串行游标）、`ZCSkillAnnounceStyle`、`view/ZCSkillAnnounceFx`、`ZC_BATTLE_FX_PATHS.skillAnnounceSkeleton`、美术交付物 `units/effects/大招技能提示特效/大招技能提示特效.prefab`（§45.2，运行时**不读**它）、日志档 `ZCDC_LOG_SKILL_ANNOUNCE` | `tests/zcds-skill-announce.test.ts` |
 | **废墟地块底色按归属方混合灰**（2026-10-29） | `ZCTheme.zcRuinsFactionColor` / `ZCHexView.territoryTint`（`ZCHexView.TERRITORY_FILL_ALPHA`） | `tests/zcds-ruins-tile-color.test.ts` |
@@ -94,18 +94,18 @@
 | **巡逻宝箱升级摇奖 + 守护怪头像**（空星槽里虚影呼吸（周期 0.4→0.833s）+ 宝箱**原地 7Hz 颤动**（水平 ±4 / 垂直 ±2 / 缩放 ±8%）+ 逐渐叠纯白；**成功顿 5 帧再换图**、**失败减速泄劲**；落点等回包、最短演满 1.2s；结果 toast 挂**演完**；守护怪读 `levelInfo.levelMonsterGroup` → `monsterCard.headIcon`；2026-11-24 三轮改版，见 §3.53） | `model/TerritoryMonsterBoxRoll`（`monsterBoxPulseAt` / `monsterBoxShakeXAt` · `YAt` · `ScaleAt` / `monsterBoxRollPose`）/ `model/TerritoryCampaignConfig.readTerritoryGuardMonsters` / `model/TerritoryMonsterBoxDetail`（`guards[].headIcon` · `upgradeAttempt`）/ `application/TerritoryModel`（`noteMonsterBoxAttempt` / `notifyMonsterBoxRollSettled`）/ `view/TerritoryMonsterBoxPanel`（`startRoll` / `update` / `applyRollPose` / `prepareStarGhost` / `ensureChestWhite` / `notifyRollSettled`）/ `TerritoryDetailCoordinator.monsterBoxContentOf`（`whiteMaskMaterial`）/ `MainTerritoryMap.prefillMonsterBoxGuardIcons` | `tests/territory-monster-box-roll.test.ts`、`tests/territory-monster-box-prefab-refs.test.ts`、`tests/territory-monster-box-guards.test.ts`、`tests/territory-monster-box-detail.test.ts` |
 | **巡逻宝箱奖励数字变了「放大 1.2 再缩回」**（用户 12-03：「数字发生变化时，放大1.2跳动，再缩回原大小的动画」；与「数字刷光」**同一条 `rewardSignature` 记录**驱动、但**两条曲线**：弹跳 `sineOut` 0.3s（半程=峰值 1.2）、光带 0.46s —— 🔴 别把弹跳并进 `progress`，会被拉长到扫完；只动 `scale` 不动 `position`（`RewardItemView` 排布吃 `contentSize`）；收尾靠 `destroyShine` 统一 `setScale(1,1,1)`，否则池化节点把 1.2 传给下一张卡；贴图没加载到也要弹；见 §101） | `view/TerritoryMonsterBoxFx`（`TERRITORY_MONSTER_BOX_FX.rewardPunchPeak/rewardPunchSeconds`、`monsterBoxRewardPunchAt`）/ `view/TerritoryMonsterBoxPanel.stepRewardShines`·`applyRewardPunch`·`destroyShine` | `tests/territory-monster-box-fx.test.ts`（+4 条） |
 | 🔴 **异步 PVP 战斗结束「掉落宝箱获得」动画**（一枚 `hud_chest` 带**三角形拖尾**沿二次贝塞尔弧线从地图胜利格心飞进 `BottomHud/ChestEntry`；飞入后目标 icon 抖「先 Y 后 X」、最后一颗绿点**落地那一拍**才点亮。🔴 11-23 修：触发只认 `victoryBattleCells`（战斗结算存档的一次性边沿），**不认** `victoryClaimCells` —— 服务端 `passCells` 先落 owned ⇒ `startExplore` 被拒 ⇒ 本地零收地，旧口径恒空导致动画静默消失；格心必须在 `scrollToCell` 之后量。回城是全量重拉队列，没有「本次新增一个」的增量信号；绿点用 `chestDropPending` 闩压住，别让数据先亮。11-23 深夜加固：`play()` 返回 true 才落「已播过」的闩；控制台留 5 条 `[ChestDrop]` 排障锚点（哪行出现 = 卡在哪环，见 §3.54 七）。🔴 11-23 三次：触发**白名单只认 `asyncPvp`**，删掉 `pvpCell ?? claimCells[0]` 兜底 —— `resolveBattle()` 是所有 `pve` 战斗共用收尾口，塔防（`defence`）/ 普通关（`match`）回城也非空，兜底会让它们一起播（见 §3.54 八）。2026-11-22，见 §3.54） | `main/ChestDropFlight`（`chestDropFlightFrame` / `chestDropTrailQuads` / `chestDropHitScale`）/ `main/ChestDropFlightView` / `MainPage.onChestDropFlight`、`tryStartChestDrop`、`onChestDropLanded`、`renderChests` / `MainTerritoryMap.emitChestDropFlight` / `TerritoryMapView.cellWorldPoint` / `ChestEvents.DROP_FLIGHT` / `TerritoryModel.applyStoredBattleResult`、`victoryBattleCells` | `tests/chest-drop-flight.test.ts`、`tests/chest-drop-flight-trigger.test.ts` |
-| **宝箱详情主按钮加速态**（绿底 `btn_speed_up` + 播放 icon `chest_bolt`；解锁 / 开启仍黄色；**点解锁后整颗按钮同步刷新**，不再只刷倒计时；2026-11-11） | `ChestDetailPanel.applyOpenButton`（唯一写入口）/ `updateCountdown(秒, 计时中, {caption, speedUp})` / `MainPage.chestDetailContentOf`（`openSpeedUp`）、`refreshChestDetailCountdown`、`loadTreasureQueue`（回调改 `refreshTreasureDisplay`）/ `tools/gen_chest_speed_up_button.py`、`tools/patch_chest_detail_speed_up_prefab.py` | `tests/chest-detail-speed-up.test.ts`、`tests/chest-detail-panel.test.ts`、`tests/chest-detail-lifecycle.test.ts` |
-| **预告关卡红色编号气泡 + 异步据点解锁即直开**（预告整关 footprint 只给**虚影承载格**挂一颗红 `frame_02`；气泡按虚影帧抬高，未解锁仍是锁/价格；`asyncPvp` 并入「花银币解锁那一次直开」，已解锁仍弹侦查面板；2026-11-11） | `TerritoryMapView.stationRenderOf`（`isPreviewBattleSite` / `previewBubble` / `levelBubbleAnchorFrame`）/ `TerritoryStationView.renderLevelBubble`、`previewAnchorScale`、`applyLevelBubblePosition` / `TerritoryModel.selectSite`、`isAutoStartSite` / `tools/patch_territory_preview_bubble.py` | `tests/territory-preview-bubble.test.ts`、`tests/territory-presenter-battle.test.ts`、`tests/territory-presenter-chapter.test.ts`、`tests/territory-presenter-resource.test.ts`、`tests/territory-boss-and-random-building.test.ts`、`tests/territory-chest-bubble.test.ts` |
+| **宝箱详情主按钮加速态**（绿底 `btn_speed_up` + 播放 icon `chest_bolt`；解锁 / 开启仍黄色；**点解锁后整颗按钮同步刷新**，不再只刷倒计时；2026-11-11） | `ChestDetailPanel.applyOpenButton`（唯一写入口）/ `updateCountdown(秒, 计时中, {caption, speedUp})` / `MainPage.chestDetailContentOf`（`openSpeedUp`）、`refreshChestDetailCountdown`、`loadTreasureQueue`（回调改 `refreshTreasureDisplay`）/ `tools/art/gen_chest_speed_up_button.py`、`tools/ui/patch_chest_detail_speed_up_prefab.py` | `tests/chest-detail-speed-up.test.ts`、`tests/chest-detail-panel.test.ts`、`tests/chest-detail-lifecycle.test.ts` |
+| **预告关卡红色编号气泡 + 异步据点解锁即直开**（预告整关 footprint 只给**虚影承载格**挂一颗红 `frame_02`；气泡按虚影帧抬高，未解锁仍是锁/价格；`asyncPvp` 并入「花银币解锁那一次直开」，已解锁仍弹侦查面板；2026-11-11） | `TerritoryMapView.stationRenderOf`（`isPreviewBattleSite` / `previewBubble` / `levelBubbleAnchorFrame`）/ `TerritoryStationView.renderLevelBubble`、`previewAnchorScale`、`applyLevelBubblePosition` / `TerritoryModel.selectSite`、`isAutoStartSite` / `tools/oneoff/patch_territory_preview_bubble.py` | `tests/territory-preview-bubble.test.ts`、`tests/territory-presenter-battle.test.ts`、`tests/territory-presenter-chapter.test.ts`、`tests/territory-presenter-resource.test.ts`、`tests/territory-boss-and-random-building.test.ts`、`tests/territory-chest-bubble.test.ts` |
 | **地块预告表（territoryPreview）驱动「关卡预告」**（旧口径在代码里写死「本章第 1 关 + 全部首领、前一项通过才披露下一项」，地图 configId 与 levelInfo 一对不上就整链静默变空 ⇒ 实机读成「预告没了」；现改由 `PVP-关卡.xlsx` 新页签「地块预告表」配置：previewType 1=关卡（填关卡 id，整关 footprint 全展示）/ 2=地块（填格子 id，只露这一格），requirePreviewId 不填=直接展示、填了=等**那条**预告的目标解锁（关卡类看通关、地块类看解锁/通关）；**表空 ⇒ 回退旧推导**，老章节行为不变；2026-12-07 第 124 批，见 §121；2026-12-11 第 188 批删掉第 2 章那三行、卡牌格的闸改成 `previewCells`，见 §177；同日第 189 批预告格「云整朵让开」，见 §178；第 190 批旁支步改号 `10-1 → 10-2`（**挪时机必须换步号**，否则老存档静默吞掉），见 §179） | `model/TerritoryPreviewConfig`（`readTerritoryPreviewRules` / `TERRITORY_PREVIEW_TYPE` / `TERRITORY_PREVIEW_TABLE`）/ `model/TerritoryPreview`（`territoryPreviewRuleCells`；`territoryPreviewCells` 按 rules 分流）/ `application/TerritoryCampaignRepository`（`previewRules`，缺表不阻断）/ `TerritoryModel.previewCellsNow` / `TerritoryChapterLoader` | `tests/territory-preview-config.test.ts`（14 条）、`tests/territory-preview.test.ts`、`tests/territory-preview-bubble.test.ts` |
 | 🔴 **PVP 红气泡里的头像按「红色圆角主体」居中**（`frame_02` 94×45 的圆角主体只到 raw 行 36，`37..44` 是 8px 小尖角 ⇒ `SLICED` 上下切边 1:1 ⇒ 主体中心恒比**节点中心**高 `4px`；头像 `icon_hero_head_40018` 是 auto trim（`offset = -2/-13.5`）+ `trim=false` ⇒ 可见中心比节点中心低 `13.5×46/204 ≈ 3.04px`。旧 `PORTRAIT_Y = 3` 只补了 trim ⇒ 头像贴红框下沿、上方空一大片红。落点统一走 `territoryPvpBubblePortraitPosition(frame, size)`，x / y 都按帧几何算，缺帧兜底与真帧同源；2026-11-23，见 §3.55） | `model/TerritoryLevelBubble`（`FRAME_HEIGHT` / `BODY_BOTTOM_ROW` / `TAIL_ROWS` / `BODY_CENTER_LIFT_Y` / `territoryPvpBubblePortraitPosition`）/ `TerritoryStationView.applyLevelBubbleLayout` / `frame_02.png.meta`、`icon_hero_head_40018.png.meta` | `tests/territory-pvp-bubble-portrait-align.test.ts`、`tests/territory-station-batching.test.ts`、`tests/territory-chest-bubble.test.ts` |
 | **章节通关判据 = 通过本章最后一个首领关**（异步据点不参与；无首领退回全占领；2026-11-04） | `model/TerritoryStageBinding.chapterFinalBossCell`（取 `stage.stage` 最大，同级比 `levelId` 再比 `cellId`）/ `TerritoryModel.chapterCompletion`（`bossCellId` + `progress.isAreaPassed`）/ `model/ChapterSelectRows.chapterClearedOf` / `ChapterSelectLoader.finalBossLevelIdOf`（`levelMod === 2`）与 `finalBossCells` | `tests/territory-stage-binding.test.ts`、`tests/territory-presenter-battle.test.ts`、`tests/territory-presenter-chapter.test.ts`、`tests/territory-presenter-resource.test.ts`、`tests/chapter-select.test.ts` |
 | **整章云散回收 + 章节切换镜头 + 散雾只给首次通关演**（模型只发 `chapterSwitch` 命令 → 页面压住换图保住云散 → `lead/cover/wait/reveal` 四段；**模型命令只认按钮来源**，首通自动推进由页面补起同一段转场（§3.40）；散雾主判**边沿** `chapterClearPending`、辅以同章 `chapterCleared false→true` 电平兜底，**换章那一帧不认**；2026-11-04 / 11-05 / 11-11） | `model/TerritoryChapterSwitch`（四段时长 / `lead` 相机先行 / `rise` / `sink` / `reveal` 曲线）/ `model/TerritoryCloud.territoryCloudClearAction`（`none` / `animate` / `instant`）/ `TerritoryModel.noteChapterJustCleared`、`emitStateChange`（发一拍就消费）/ `MainTerritoryMap.beginChapterSwitch`、`stepChapterSwitch`（`lead`/`cover`/`wait`/`reveal`）、`writeChapterSwitchLead`、`renderAll`（`chapterSwapPending` / `firstClearEdge`）/ `TerritoryMapView.beginChapterSwitch`、`setChapterSwitchOffset`、`syncClouds` / `TerritoryCloudView.setChapterCleared(cleared, animate)`、`dismissFillNow`、`dismissing` | `tests/territory-chapter-switch.test.ts`、`tests/territory-cloud.test.ts`、`tests/territory-battle-prelude.test.ts`、`tests/territory-chapter-clear-followup.test.ts` |
-| 🔴 **SVN 合并后「章节通关动画丢失」+「第 2 章云层贴地块」**（首通编排：边沿丢了也能靠同章电平兜底 → 云散演完 → **补起切换转场** → 云盖满才画新章；云层 15px 间隔按**全量格心 × 所有已揭示格**描，不再只按 `cloudCells`；2026-11-11，见 §3.40） | `MainTerritoryMap.renderAll`（`firstClearEdge` / `clearSignal` / `chapterClearFollowup` / `chapterClearSwitch`）、`update`（`chapterSwapPending` ①-a/b/c）、`beginChapterSwitch(..., deferRender)` / `TerritoryMapView.syncClouds`（`setKeepOutPoints(input.layout.points)`）/ `TerritoryCloudView.setKeepOutPoints`、`forEachKeepOutCell` / `tools/patch_chapter_clear_followup.py`、`tools/patch_territory_cloud_gap.py` | `tests/territory-chapter-clear-followup.test.ts`、`tests/territory-cloud.test.ts`（4 条挡云间隔）、`tests/territory-chapter-switch.test.ts` |
-| 🔴 **飞舞的奖励图标画在所有 UI 之上**（页面内 `TerritoryOverlay` 盖不过 `BottomHud` 聊天框与 `BottomNav` 底栏 ⇒ 粒子层挂 `MainRoot` 最后一位；**页面只找根、视图建层**，不许页面 `new Node`；只迁「飞向英雄按钮」那批，格心喷发与开箱表演原层不动；2026-11-11，见 §3.41） | `MainTerritoryMap.rewardFxRoot()`（找 `MainTabHost.navBar.parent`） / `TerritoryMapView.mountRewardFxLayer`、`disposeRewardFxLayer`、`setRewardFxHost`、`rewardFxLayer`、`cellPointInNode` / `tools/patch_territory_reward_fx_layer.py` | `tests/territory-reward-fx-layer.test.ts`、`tests/territory-page-split.test.ts`、`tests/territory-battle-intro.test.ts` |
+| 🔴 **SVN 合并后「章节通关动画丢失」+「第 2 章云层贴地块」**（首通编排：边沿丢了也能靠同章电平兜底 → 云散演完 → **补起切换转场** → 云盖满才画新章；云层 15px 间隔按**全量格心 × 所有已揭示格**描，不再只按 `cloudCells`；2026-11-11，见 §3.40） | `MainTerritoryMap.renderAll`（`firstClearEdge` / `clearSignal` / `chapterClearFollowup` / `chapterClearSwitch`）、`update`（`chapterSwapPending` ①-a/b/c）、`beginChapterSwitch(..., deferRender)` / `TerritoryMapView.syncClouds`（`setKeepOutPoints(input.layout.points)`）/ `TerritoryCloudView.setKeepOutPoints`、`forEachKeepOutCell` / `tools/oneoff/patch_chapter_clear_followup.py`、`tools/oneoff/patch_territory_cloud_gap.py` | `tests/territory-chapter-clear-followup.test.ts`、`tests/territory-cloud.test.ts`（4 条挡云间隔）、`tests/territory-chapter-switch.test.ts` |
+| 🔴 **飞舞的奖励图标画在所有 UI 之上**（页面内 `TerritoryOverlay` 盖不过 `BottomHud` 聊天框与 `BottomNav` 底栏 ⇒ 粒子层挂 `MainRoot` 最后一位；**页面只找根、视图建层**，不许页面 `new Node`；只迁「飞向英雄按钮」那批，格心喷发与开箱表演原层不动；2026-11-11，见 §3.41） | `MainTerritoryMap.rewardFxRoot()`（找 `MainTabHost.navBar.parent`） / `TerritoryMapView.mountRewardFxLayer`、`disposeRewardFxLayer`、`setRewardFxHost`、`rewardFxLayer`、`cellPointInNode` / `tools/oneoff/patch_territory_reward_fx_layer.py` | `tests/territory-reward-fx-layer.test.ts`、`tests/territory-page-split.test.ts`、`tests/territory-battle-intro.test.ts` |
 | 🔴 **SVN 合并后「未通关预告气泡变回蓝色」**（根因**不在**判据 / 路径 / 资源：`TerritoryPageAssets.loadFrame` 用 `assets.has()` 查 bundle 索引、查不到就静默 `return null` ⇒ `levelBubblePendingFrame = null` ⇒ `stationRenderOf` 两条未通关分支一起回退蓝 `frame_03`；改为**只由 `load` 判加载**、`has` 降级成失败后的日志；旧夹具一律 `has: () => true`，所以 12 条专项全绿也盖不住实机；2026-11-11，见 §3.42） | `TerritoryPageAssets.loadFrame` / `common/MapMarkerBadge.MAP_MARKER_BUBBLE_FRAME_{PASSED,PENDING}_PATH` / `TerritoryMapView.stationRenderOf`（`previewBubble` 与 `claimed` 两条分支） | `tests/territory-bubble-red-frame.test.ts`、`tests/territory-preview-bubble.test.ts`、`tests/territory-random-resource-render.test.ts` |
 | ❌ **【已作废，§79 取代】新手引导收起底部 UI 时云层要继续铺到屏幕底**（真因**不是** inset / 留白：`CloudFillLayer` 是 `MapLayer` 的孩子，被 `MapViewport` 的 rect `Mask` 裁在视口底边，而视口 Widget `bottom = 168` ⇒ 底栏一收就露出整条 `zdbg1` 橙色裸底图；须在**页面根第 0 个孩子**建 `CloudBottomStrip` 补 Mask 外那一截，只在底栏 `active = false` 时点亮，淡出跟着铺满层收；2026-11-17，见 §3.43） | `model/TerritoryCloud.territoryCloudBottomStripPoints`（**已删除**）/ `TerritoryCloudView.setBottomStripEnabled`、`buildBottomStrip`、`syncBottomStripAlpha`（**已删除**）/ `TerritoryMapView.setBottomCloudFillVisible`（**已删除**）/ `MainTerritoryMap.syncBottomCloudFill`（**已删除**）⇒ 现改为 `TerritoryMapView.rebuildPageBackground`、`stepPageBackground` + `model/TerritoryMapBackground`（见 §79） | `tests/territory-cloud.test.ts`（**已删除**）、`tests/territory-page-background.test.ts` |
 | 🔴 **云只铺「未解锁的地块」、白云之间「轻微重叠」（横 76 / 纵 16 恒定 + **隔列上移半个行距**，几乎连成一片且成棱形格）、云和影子都不切割**（老铺法按蜂窝格距 92.25/90 密铺、云体却是 200×120 ⇒ 纵向叠 30px、整片叠成白；现在 `territoryCloudSlots` 按「**地块格心** + 已解锁集合」平铺，**步长 = 云体 − 重叠**（第四轮：包围盒 200×120 里"实"的只有 ~140×104，留 1~3px 缝时视觉缝反而 ~65px）；**等距格**（相位全片唯一、不必试）× **菱形收口**（装饰云按离中心的高度收窄）+ **隔列上移半个行距**（见十三）；压已解锁格只看「云边越过格心 ≤ 16px」（KISS）；`CloudFillLayer` 与 `CloudShadow` 都已搬到 `CloudKeepOut` 外面（影子和云都允许搭在地块上）；逐格云降级成"解锁那一下的消散替身"，平时 `active=false`；**全解锁那一帧必须冻结铺法**，否则 2s 雾散变成 0 帧；2026-11-27 第四轮，见 §3.59 八/九；🔴 **2026-11-30 第五轮：解锁消散 = 云体原地缩小淡出 + 以地块为圆心的炸开环**（`CloudBurstLayer` 不挂遮罩、排在消散层**之前**＝环画在云下面，否则糊成一片且环洞把云挖穿），见 §3.59 十；🔴 **2026-11-30 第六轮：上下排行距 `ROW_OVERLAP` 34~46 → 44~50**（行距 74~86 → 70~76，最宽竖缝 19px → 6px，区间宽度也从 12 收到 6；上限别越过 54），见 §3.59 十一；🔴 **2026-12-01 第九轮：隔列上移半个行距 + 纵向重叠 47 → 16（行距 104，底顶相接）**，见 §3.59 十三） | `model/TerritoryCloud.territoryCloudSlots`、`TERRITORY_CLOUD_SLOT_OVERLAP_MIN/MAX`、`TERRITORY_CLOUD_ROW_OVERLAP_MIN/MAX`、`TERRITORY_CLOUD_KISS_PX`、`TERRITORY_CLOUD_CLAIM_SLACK_PX`、`TERRITORY_CLOUD_SLOT_OVERLAP`、`TERRITORY_CLOUD_ROW_OVERLAP`、`TERRITORY_CLOUD_DIAMOND_RING_COLUMNS`、`TERRITORY_CLOUD_COLUMN_STAGGER`、`TERRITORY_CLOUD_FALLBACK_KISS_PX`、`ITerritoryCloudSlot` / `TerritoryCloudView.attach`、`rebuildFillPoints`、`rebuildFill`、`slotAnchors`、`slotsDirty`、`setKeepOutPoints`、`clearFill`、`fillLayerNode`、`shadowLayerNode`、`burstLayerNode`、`createBurstSprite`、`TERRITORY_CLOUD_BURST_NODE`、`TERRITORY_CLOUD_DISSOLVE_BURST_START/END/HOLD/ANCHOR_Y` / `TerritoryMapView` 无需改动（每帧喂 `setKeepOutPoints`） | `tests/territory-cloud.test.ts`（70 条）、`tests/territory-cloud.test.ts`（24 条）；`tests/territory-cloud.test.ts` 已删（§79 作废，复活过一次，红 9 条） |
-| 🔴 **云块「让位」：压住已解锁地块 ≥25%（2026-12-04 从 50% 降下来，§93.10）⇒ 换 `cloud_idle_1..4`（**选哪张看「换完能露出多少」，不是「压在哪侧」**；方位表只当兜底，§93.11）**（上→2 / 右→3 / 下→1 / 左→4，多侧并列按 上→右→下→左；表里是**反侧**＝吃掉压着地块的那一瓣；变体已按 `tools/split_cloud_layers.py` **拆成体/影两层**，五张影子互不相同 ⇒ 体影只能**同下标配对**；判定必须用**全量格网** `layout.points`，只用 `cloudCells` 会漏掉「预告 footprint」那些画成地块却不在云格里的格；2026-12-01，见 §93） | `model/TerritoryCloud.territoryCloudBlockVariant`、`TERRITORY_CLOUD_BLOCK_VARIANT_BY_SIDE`、`TERRITORY_CLOUD_BLOCK_COVER_RATIO`、`TERRITORY_CLOUD_COVER_SIDE_PRIORITY`、`revealedCoverCells`、`ITerritoryCloudSlot.variant` / `TerritoryCloudView.setFrames`（`blockBodies` / `blockShadows`）、`blockVariantFrame`、`blockVariantShadow`、`writeBlockVariant`、`applyBlockVariants` / `MainTerritoryMap.loadCloudArt`（`cloud_body_` / `cloud_shadow_` 两组合，`setBattleCloudFrames(body.slice(0, 1))`）/ `tools/split_cloud_layers.py` | `tests/territory-cloud.test.ts`（让位 5 条） |
+| 🔴 **云块「让位」：压住已解锁地块 ≥25%（2026-12-04 从 50% 降下来，§93.10）⇒ 换 `cloud_idle_1..4`（**选哪张看「换完能露出多少」，不是「压在哪侧」**；方位表只当兜底，§93.11）**（上→2 / 右→3 / 下→1 / 左→4，多侧并列按 上→右→下→左；表里是**反侧**＝吃掉压着地块的那一瓣；变体已按 `tools/art/split_cloud_layers.py` **拆成体/影两层**，五张影子互不相同 ⇒ 体影只能**同下标配对**；判定必须用**全量格网** `layout.points`，只用 `cloudCells` 会漏掉「预告 footprint」那些画成地块却不在云格里的格；2026-12-01，见 §93） | `model/TerritoryCloud.territoryCloudBlockVariant`、`TERRITORY_CLOUD_BLOCK_VARIANT_BY_SIDE`、`TERRITORY_CLOUD_BLOCK_COVER_RATIO`、`TERRITORY_CLOUD_COVER_SIDE_PRIORITY`、`revealedCoverCells`、`ITerritoryCloudSlot.variant` / `TerritoryCloudView.setFrames`（`blockBodies` / `blockShadows`）、`blockVariantFrame`、`blockVariantShadow`、`writeBlockVariant`、`applyBlockVariants` / `MainTerritoryMap.loadCloudArt`（`cloud_body_` / `cloud_shadow_` 两组合，`setBattleCloudFrames(body.slice(0, 1))`）/ `tools/art/split_cloud_layers.py` | `tests/territory-cloud.test.ts`（让位 5 条） |
 | 🔴 **云要「浮在地块之上」：层序改成 白云 → 影子 → 地块（建筑+装饰）→ UI**（老口径把云插在 `GridLayer` 后一位 ⇒ 建筑/装饰压在云上，读成「云在建筑背后」没有体积感。改成整组（挡云遮罩/影子/铺满/云/消散）排在 `StationCaptionLayer` 之前；价格、关卡编号气泡、锁标、命中层是**读信息**的 UI，故意留在云上；`StationGhostLayer` 的懒建锚点也改取 `clouds.keepOutNode`，否则虚影会浮到云上；2026-11-27） | `TerritoryCloudView.attach(hexLayer, insertBefore?)`（跨父锚点忽略、退回 `hexLayer + 1`）/ `TerritoryMapView.initialize`（`attach(this.gridLayer, this.stationCaptionLayer)`）、`ensureGhostLayer` | `tests/territory-cloud.test.ts`（层序 3 条 + 接线 1 条） |
 | **铺满背景的雾（铺满层）**：盖住"没有内容"的空格与内容层那圈留白；换章那一帧必须**当场重建**（2026-10-26 / 11-06） | `model/TerritoryCloud.territoryCloudFillPoints` / `TerritoryCloudView.setFillArea`、`setFillOccupied`（判据是 `fillAreaReady`，**不是** `fillKey`）、`rebuildFill`、`applyFillActive` / `TerritoryMapView.syncContentSize`、`syncClouds`、`syncGrid`（`reset()`） | `tests/territory-cloud.test.ts` |
 | **静态云的待机波动**（常驻"呼吸"：从左往右逐列扫过去，每列抽 2~5 朵左-右-左-右摆 5px、同时缩到该朵自己的下限 0.93~0.98 再回正；🔴 **两波交叠 ⇒ 没有冷却**：前一波还剩 3s（`OVERLAP_SECONDS`，且 ≤ 一波×25%）时后一波已从左边起手，屏幕上没有全静的帧；🔴 两波**不许共用一朵云**（`exclude`，否则两个时间轴抢同一只节点）；🔴 调度在模型 `territoryCloudIdleTick`，「当前一波」不再是唯一 ⇒ 状态收进 `ITerritoryCloudIdleSchedule`；2026-12-03 第 96 批，见 §90.10） | `model/TerritoryCloudIdle`（`territoryCloudIdleColumns` / `-Wave` / `-Pose` / **`-Tick`** / `-Overlap`，零 `cc`）/ `TerritoryCloudView.stepCloudIdle`、`applyIdlePose`、`endIdleWave`、`rebindIdleWave`、`resetIdle` | `tests/territory-cloud.test.ts`（33 条，⑥ 组 = 波次调度）、`tests/territory-cloud.test.ts`（真跑 `step` 那条） |
@@ -533,11 +533,11 @@ tests/zcds-neutral-reward-fx.test.ts 覆盖正式装配的金币栏目标、真�
   `220 × 0.3 = 66` 起点、`reach = 15.3` 终点 ⇒ 冲锋段 ≈ 50.7 世界 px，
   按 `moveSpeed 25 × 4 = 100 px/s` 约 **0.51s**（30fps 下 15 帧），「起冲 → 追过去 → 撞上」三段才读得出来。
   冲锋段（0.51s）**必须短于攻速（0.7s）**，否则收场瞬间冷却就到期，画面上根本看不到待机那一段。
-  - 表值 `chargeDistance` 已于 **2026-11-02 由设计案的 120 改成 220**（`tools/config/set_yundongba_dash_distance.py`
+  - 表值 `chargeDistance` 已于 **2026-11-02 由设计案的 120 改成 220**（`tools/config/patches/set_yundongba_dash_distance.py`
     三处同写：表源 xlsx S 列 + `json/client/pvpSkill.json` + `assets/remoteRef/pvpSkill.json`）。
     这一条**偏离了设计案原值**，需要策划同步到 `pvpSkill` 真源，否则下次拉远端 ref 会被打回 120。
-  - `unitAttackInterval` 于 **2026-11-03 由 1.8 改成 0.7**（`tools/config/set_yundongba_attack_interval.py`
-    + `tools/config/write_card_interval.js`，同样是表源 + 两份 json 三处同写）。
+  - `unitAttackInterval` 于 **2026-11-03 由 1.8 改成 0.7**（`tools/config/patches/set_yundongba_attack_interval.py`
+    + `tools/config/patches/write_card_interval.js`，同样是表源 + 两份 json 三处同写）。
 - ⚠️ `chargeDistance` / `unitAttackInterval` / `attackRange` 都是 `pvpSkill` / `pvpCard` 的**远端表值**
   （`assets/remoteRef/*.json` 只是本地副本，`RefUtil` 拉的是 `refSmallAll`）—— 单侧改会被覆盖。
 - **判据**：`tests/zcds-charge.test.ts`（27 条）—— ①起手距离几何 ②三个门槛各自失效 ③碰撞半径 /
@@ -820,7 +820,7 @@ rotation = 360 · spinHz · t + phase°                                        s
 - 逐帧 `step(dt)` 由 `TerritoryMapView.update` 推进，**禁用 tween**（池化复用的节点上挂 tween 会在回收后继续跑，规则 106 / 247）。`stop()` 把容器**和每颗粒子**一起复位（只收容器会留下上一喷的残影）。
 - `step` 的收尾判据是 `apply()` 返回「还有没有活着的粒子」，`TOTAL_SECONDS` 只作硬上限兜底 —— 死等上限会让容器白挂 0.3s 空帧。
 - 🔴 **粒子实例必须是 `GainLayer` 的第一个子节点**（`TerritoryMapView.acquireBurst` 里 `instantiate` 后 `setSiblingIndex(0)`）：子节点顺序 = 渲染顺序，飘字节点是后建的，排在后面 ⇒ 粒子画在「+N 读数」**之下**。
-- **为什么建 prefab**：12 颗是同一个模板的重复，节点、`Sprite`、`UIOpacity` 全在 Inspector 里可见可改，尺寸 / CUSTOM / trim 不用读代码猜；图仍由 `play()` 注入，prefab 里不写死帧。生成脚本：`tools/gen_territory_gain_burst_prefab.py`（幂等；粒子数从 `TERRITORY_GAIN_BURST_COUNT` 读取，改 `ICON_SIZE` 或模型常量后重跑）。
+- **为什么建 prefab**：12 颗是同一个模板的重复，节点、`Sprite`、`UIOpacity` 全在 Inspector 里可见可改，尺寸 / CUSTOM / trim 不用读代码猜；图仍由 `play()` 注入，prefab 里不写死帧。生成脚本：`tools/ui/gen_territory_gain_burst_prefab.py`（幂等；粒子数从 `TERRITORY_GAIN_BURST_COUNT` 读取，改 `ICON_SIZE` 或模型常量后重跑）。
 
 #### 六、判据
 
@@ -1242,7 +1242,7 @@ node.setPosition(mapX - shiftX, mapY - shiftY + anchorLiftY, mapZ);
 `territoryUsesBottomAnchor()` 白名单内的四棵棕榈树（**没有**扩大到屋子 / 哨站 / 树桩），
 也没改缩放、横向落点、trim 补偿。
 同步改了三处真源：`TerritoryStationView.ts` 常量、`tests/territory-bottom-anchor.test.ts`
-全部抬升量数值、`tools/preview_decor_alignment.py` 的 `BOTTOM_ANCHOR_DROP`（逐图对位图脚本必须与线上同值）。
+全部抬升量数值、`tools/preview/preview_decor_alignment.py` 的 `BOTTOM_ANCHOR_DROP`（逐图对位图脚本必须与线上同值）。
 ⚠️ 若后续口径是「总偏移改成 N px」而不是「再往下 N px」，只需把这一个常量改成 N 并同步这两处。
 
 #### 三、🔴 不要走「让美术把内容往下平移」这条路
@@ -1252,7 +1252,7 @@ node.setPosition(mapX - shiftX, mapY - shiftY + anchorLiftY, mapZ);
 
 #### 四、第二轮的取舍：谁留、谁退回居中
 
-用户按**逐图对位图**验收；对位图由 `python tools/preview_decor_alignment.py rules` 生成，输出不入库：
+用户按**逐图对位图**验收；对位图由 `python tools/preview/preview_decor_alignment.py rules` 生成，输出不入库：
 
 | buildId | 素材 | buildSize | 验收 | 现在 |
 | :-- | :-- | :-- | :-- | :-- |
@@ -3852,7 +3852,7 @@ fixedResource ⇒ art.fixedResource ⇒ image/territory/buildings/territory_fixe
 
 #### 评估结论：**做不出同款序列帧，采用用户给的兜底 pop**
 
-先盘素材（`tools/gen_chest_open_frames.py` 是唯一已有的序列帧烘焙工具）：
+先盘素材（`tools/art/gen_chest_open_frames.py` 是唯一已有的序列帧烘焙工具）：
 
 | 素材 | 尺寸 | 状态 | 能不能补帧 |
 | :--- | :--- | :--- | :--- |
@@ -4006,7 +4006,7 @@ entries.filter(isTerritoryHeroRewardResId)
 
 > **2026-12-07 代码创建 UI → prefab**（观感与时长不变，与 `TerritoryGainBurst` 同批迁移）：
 > ① 节点树 / 组件全进 `ui/territory/TerritoryHeroFlight.prefab`（生成脚本
->    `tools/gen_territory_hero_flight_prefab.py`，幂等重写 prefab + meta）：根 56×56 + 8 个槽位，
+>    `tools/ui/gen_territory_hero_flight_prefab.py`，幂等重写 prefab + meta）：根 56×56 + 8 个槽位，
 >    每个槽位预挂 `Sprite`（CUSTOM + `_isTrimmedMode=false` + 无图）和 `UIOpacity`；
 >    `TerritoryHeroFlight` 改为 `@ccclass` 的 `Component`，`@property icons: Sprite[]` 直接取引用，
 >    **代码不再 `new Node` / `addComponent`**；
@@ -4098,7 +4098,7 @@ after  = evaluateUpgrade(表, cardId, 等级, 当前背包 + 本次增量)
 | `chest/chest_btn_green.png`（绿，栏位按钮） | 130×54 | 只有一半大，直接放大到 255×108 会把描边和圆角拉伸变形 |
 | **`chest/detail/btn_speed_up.png`（新）** | **321×108** | **按 `btn_open.png` 只换色相**（+65°，主体 43°→108° 与栏位绿同色相；s/v 收敛到蓝色那颗的量级），几何逐像素不变 |
 
-`tools/gen_chest_speed_up_button.py` 可复现：meta 从 `btn_open.png.meta` 克隆，**固定 uuid**
+`tools/art/gen_chest_speed_up_button.py` 可复现：meta 从 `btn_open.png.meta` 克隆，**固定 uuid**
 `b6c1e904-…`，尺寸 / 九宫格 / 顶点数据全抄，只换 uuid / displayName / 内部引用 ⇒ 重跑不会
 弄脏 prefab 引用。⚠️ Windows 上写 prefab 必须 `newline='\n'`（原文件 LF），否则整份大 diff。
 
@@ -4231,7 +4231,7 @@ const visible = text !== '' && frame !== null
 - 🔴 `tests/territory-chest-bubble.test.ts`「气泡尺寸按底图走」用 `slice(at, at + 2600)`
   **固定字符窗口**取 `renderLevelBubble` 函数体；本轮加注释把窗口撑短，明明代码还在却报红。
   已改成按 `\n    private ` 找函数体边界 —— 以后再加注释不会再假红。
-- 三份应用源码与相关测试都是 **CRLF**；改动走 `tools/patch_territory_preview_bubble.py`
+- 三份应用源码与相关测试都是 **CRLF**；改动走 `tools/oneoff/patch_territory_preview_bubble.py`
   按 bytes 替换并自动保持行尾（带 `already` 幂等标记，可重复跑）。
 - 结果：定向 4 个文件 **162/162 绿**；领地全量 `tests/territory-*.test.ts`
   **1049 条 / 1046 绿 / 3 红**，3 红全是既有（campaign 缺 battle card、`gradeProModifier`
@@ -4348,7 +4348,7 @@ this.clouds.sync(this.cloudCells, revealed, pockets, ...);
 `tests/territory-cloud.test.ts` 补 4 条：footprint 格不在 `cloudCells` 也有 15px 轮廓、
 换章换了坐标系但 `revealed` 没变也要重描、消散层遮罩同源、三章真表佐证。
 
-工具：`tools/patch_chapter_clear_followup.py`（8 个 hunk）、`tools/patch_territory_cloud_gap.py`（4 个文件），
+工具：`tools/oneoff/patch_chapter_clear_followup.py`（8 个 hunk）、`tools/oneoff/patch_territory_cloud_gap.py`（4 个文件），
 都按 **bytes 精确替换**并自动保持 `MainTerritoryMap.ts` / `TerritoryMapView.ts` 的 CRLF、
 新 TS / 用例的 LF，带 `already` 幂等标记可重复跑（沿用 §3.39 的行尾教训）。
 
@@ -4414,7 +4414,7 @@ prefab 实测（`assets/resources/ui/main/`）：
 - 领地全量 `tests/territory-*.test.ts` **1087 / 1087 绿**；广域
   `chest-*` + `main-*` + `tab-button` + `new-treasure*` + `territory-*` **1294 / 1294 绿**；
   `tsc --noEmit` 两份应用源码与新用例**零错误**。
-- 工具 `tools/patch_territory_reward_fx_layer.py`：从原始状态**一次到位**（按 bytes 替换、自动保持 CRLF / LF、
+- 工具 `tools/oneoff/patch_territory_reward_fx_layer.py`：从原始状态**一次到位**（按 bytes 替换、自动保持 CRLF / LF、
   `already` 幂等标记），重复执行会输出 `skipped`。
 - ⚠️ VM 沙箱里建的对象与本文件**不同 realm**，`deepStrictEqual` 会因原型不同而假红 ⇒
   坐标断言一律逐字段比（`assert.equal(point.x, …)`）。
@@ -4984,7 +4984,7 @@ ch6 14+6、ch5 12+8（十字/放射状岛形那两个方向实在没有可吃的
 | :--- | :--- | :--- |
 | 地图预设 + 发布 | `tools/map-editor/presets/territory/*.json` → `assets/resources/config/territory-maps/` + 策划 `sever/territorymap/` | `tools/map-editor/add_patrol_chests.py --preview`（会出 `tmp/patrol_preview_chapter_XX.png` 改前/改后对照图） |
 | 巡逻野怪 id 重算 | 同上 | `tools/map-editor/reassign_patrol_ids.py [--dry-run]`（真源 `patrol_monster_source.py`） |
-| 宝箱表 | 源表 `PVP-关卡.xlsx`（`sheet9.xml`，zip 级手术 + `inlineStr`）/ `json/{client,sever}/monsterBox.json` / `assets/remoteRef/monsterBox.json` | `tools/config/add_patrol_monsterbox.py [--check]` |
+| 宝箱表 | 源表 `PVP-关卡.xlsx`（`sheet9.xml`，zip 级手术 + `inlineStr`）/ `json/{client,sever}/monsterBox.json` / `assets/remoteRef/monsterBox.json` | `tools/config/patches/add_patrol_monsterbox.py [--check]` |
 
 `add_patrol_chests.py` 的几何常量全部来自 `HexGridLayout.ts`（`92.25 / 90 / ±22.5`）与
 `territory_format._neighbors`，**不要拿编辑器截图像素反推格号**（编辑器是正六边形、游戏是压扁的，
@@ -5859,7 +5859,7 @@ MainRoot
 - 🔴 **落地的图被处理过（本体压到 35% 不透明度）**：美术原稿中心那块六边形是**实心不透明**的
   （画的是「地块本体」参考色 `#D9CDE2`），5 帧都带着它。直接盖到地块上会把整块地皮盖成淡紫、播完再弹回
   原色 —— 等于闪屏；但**彻底挖空**（alpha=0）又显得中间空得发虚（2026-10-19 先试过这一版）。
-  最终口径：`tools/gen_hex_pulse_layer.py` 按第 0 帧量出的本体多边形（165×144 平顶六边形）**向心内缩
+  最终口径：`tools/art/gen_hex_pulse_layer.py` 按第 0 帧量出的本体多边形（165×144 平顶六边形）**向心内缩
   `3px`**（留出帧 0 的贴边亮边），把这一区的 alpha **乘 `BODY_ALPHA = 0.35`**，外圈的波**原样不动**
   （它自带 70%→15% 的逐帧淡出）。⇒ 地块的阵营色 / 图标 / 价格透得出来，波又有个「发光的本体」托底。
   换图时**必须**重跑这个脚本（或在美术侧直接出「本体 35%」的图），否则会退化成「点击闪一下淡紫」。
@@ -5885,7 +5885,7 @@ MainRoot
   但**代码不再加载**（`ZCGameLoader` 已删 `loadHexPulseMaterial`）。
   真要回退得先恢复图片目录，再把 `HEX_FLIP_PULSE_ART_ROOT` 指回去并恢复那条材质链 —— 别只改一半。
 - **判据**：`tests/zcds-hex-activation.test.ts`（`pulseFrame` 等宽推进 / 播完退场 / 对齐缩放恒定 / 旧材质链已删）。
-  本体透明度属于美术产物，靠 `tools/gen_hex_pulse_layer.py` 写出的 `_preview_dark.png` / `_preview_tile.png` 肉眼验收（预览输出不入库）。
+  本体透明度属于美术产物，靠 `tools/art/gen_hex_pulse_layer.py` 写出的 `_preview_dark.png` / `_preview_tile.png` 肉眼验收（预览输出不入库）。
 
 ## 9. 体验反馈专项（row8~row13）：结算扫场 / 描边同步 / 金矿提示 / 横幅扇入 / 产金抖动
 
@@ -6062,8 +6062,8 @@ MainRoot
   以及 `configureZCMap` → 运行时绑定 → `captureZCMatchConfig` 快照三跳，外加地图目录逐张过一遍。
 - `tests/zcds-hud.test.ts`：一键复位回到开局点位 + 主城在中心下方 100px、倍率区间夹取（滚轮与双指）、
   锚点钉住、双指不算点选、复位收掉结算镜头、缺省口径只有一份。
-- `tests/zcds-hud-multiteam.test.ts`：`leftPanel` 五按钮几何（72×370、沿 y 等距 72、
-  `ResetCameraBtn` 64×64 @ y-144 且 `_lscale = 0.7`）。
+- `tests/zcds-hud-multiteam.test.ts`：`leftPanel` 四按钮几何（72×298、沿 y 等距 72、
+  `ResetCameraBtn` 50×50 @ y-108、相机图标 `common_icon_xj`、`_sizeMode=CUSTOM` 且 `_isTrimmedMode=false`，`_lscale = 0.9`）。
 - `tests/zcds-rank-board-wiring.test.ts`：`ResetCameraBtn → onResetCameraClick → emit(ResetCamera)
   → ZCGame.onHudResetCamera → hudView.resetCamera()` 四环逐条。
 
@@ -6316,22 +6316,22 @@ Creator 的规则是「被多个包引用时，资源存进**优先级高**的�
 修改器号段：101603 = **94016031~33**，101604 = **94016041~43**（与 101601 的 94016011~13、
 101602 的 94016021~23 同一套编号法）。解锁等级以 K 表为唯一真源（101603 = 9/18/24，101604 = 0/20/25）。
 
-一键落地：`node tools/config/patch_magdi_mushroom.js assets/remoteRef "../doc/塔防数据配置/json/client"`
-（幂等，重复跑只校正解锁等级）+ `python tools/config/patch_magdi_mushroom_k.py`（K 表 B/C 两列，zip 级手术）。
+一键落地：`node tools/config/patches/patch_magdi_mushroom.js assets/remoteRef "../doc/塔防数据配置/json/client"`
+（幂等，重复跑只校正解锁等级）+ `python tools/config/patches/patch_magdi_mushroom_k.py`（K 表 B/C 两列，zip 级手术）。
 
 判据：`tests/zcds-magdi-mushroom.test.ts`（**25 条** —— 配表 / 两份产物互校 / K 表 6 行 / 双登记 /
 每道独立伤害与排布 / 无目标不放 / 待触发不消费 CD / 累计 8 次 / 每波 5 人 / 逐目标掷骰 /
 软控只挡普攻不冻移动；后 7 条盯两套特效预制体：三件套齐备 / 屏上尺寸对得上判定半径 /
 帧数与 `wrapMode` / 「第 5 帧判伤」/ `f9941` 子资源 / 两条路径进得了本局加载清单）。
 
-一键重建特效：`python tools/build_magdi_strike_fx.py`（幂等，复用已有 uuid；源散图在
+一键重建特效：`python tools/fx/build_magdi_strike_fx.py`（幂等，复用已有 uuid；源散图在
 `tmp/projectile_src/<目录>/`，原始尺寸备份在 `tmp/fx_backup/`）。
 
 
 ### 14.5 两套特效的预制体（2026-11-11 补齐）
 
 美术原本只丢了散帧，两个目录里**没有 prefab / anim / pac** ⇒ 两条技能只能借别人的预制体占位
-（`雷法师_武将闪电` / `持续光环伤害效果`）。现在由 `tools/build_magdi_strike_fx.py` 生成三件套：
+（`雷法师_武将闪电` / `持续光环伤害效果`）。现在由 `tools/fx/build_magdi_strike_fx.py` 生成三件套：
 
 | 目录 | 帧 | sample | wrapMode | 动画时长 | 画布 | 烘焙缩放 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -6434,13 +6434,13 @@ Creator 的规则是「被多个包引用时，资源存进**优先级高**的�
 喷射火焰（102603 身前圆形）仍然是圆 —— 设计原文就写的「圆形区域」。
 守卫 `tests/zcds-magdi-mushroom.test.ts` 第八节 4 条（配表 / 几何 / 结算 / 代码接线）
 + 第九节 3 条（旋转几何 / 事件抄角度 / 代码接线）；
-一键 `python tools/config/patch_magdi_rect_judgment.py`（尺寸）与
-`python tools/config/patch_magdi_aura_facing.py`（起点与朝向），两者幂等、都先做逐字节 round-trip 自检再写。
+一键 `python tools/config/patches/patch_magdi_rect_judgment.py`（尺寸）与
+`python tools/config/patches/patch_magdi_aura_facing.py`（起点与朝向），两者幂等、都先做逐字节 round-trip 自检再写。
 
 🔴 **描述有两份，改数值时必须一起改**：`armySkillLevelUp.desc`（卡片 UI 真读，
 `CardSkillDescMarkup` 就是拿它转 RichText）+ **`pvpSkillPlan.desc`**（没有代码消费，但会被人读）。
 只改前者会出现「同一行里 `boltSpacing: 60` 配着『每道间隔 30px』」这种自相矛盾的状态 ——
-2026-11-11 第三轮就踩过，靠 `tools/config/patch_magdi_plan_desc_round3.py` 补的。
+2026-11-11 第三轮就踩过，靠 `tools/config/patches/patch_magdi_plan_desc_round3.py` 补的。
 `pvpSkillPlan` 要按 **`modifierId`** 定位，`pvpSkillId`（30231）被 101603/101604 两条链共用、**不唯一**。
 
 ✅ **源表已补齐（2026-11-11 17:4x）**：`J-技能表.xlsx / PVP技能配置` 原本**没有 101603/101604 这 6 行**
@@ -6448,14 +6448,14 @@ Creator 的规则是「被多个包引用时，资源存进**优先级高**的�
 eSon 打表以 Excel 为准重生成 JSON，这 6 行会被整块刷掉。现已追加到 **2213~2218** 行，
 `dimension` 同步到 `A1:AC2218`，29 列逐格与 JSON 对拍一致。
 
-- 一键 `python tools/config/patch_magdi_skill_rows_excel.py`，**zip 级手术**：只重写
+- 一键 `python tools/config/patches/patch_magdi_skill_rows_excel.py`，**zip 级手术**：只重写
   `xl/worksheets/sheet9.xml`，其余 51 个成员逐字节复制；按成长技能链取行、已进表的自动跳过（幂等）。
 - 页内两种编码：**表头行 `t="s"`（共享字符串）、数据行 `t="inlineStr"`** —— 读表头要解
   `sharedStrings.xml`，写数据行不碰它、样式逐列沿用末行。
 - ⚠️ `export_tafang.mjs --validate-only` 校验的是 `assets/remoteRef`（不是 xlsx），所以补行不改变
   校验结果；它的错误行走 stderr。
 - ✅ **68026 麻辣铁锅那 9 行也已进表（2026-11-12）**：`94026031~33` / `94026041~43` / `97026011~13`。
-  命令行直接传链号即可：`python tools/config/patch_magdi_skill_rows_excel.py 102603 102604 372601`。
+  命令行直接传链号即可：`python tools/config/patches/patch_magdi_skill_rows_excel.py 102603 102604 372601`。
 - 🔴 脚本原先是**只追加**（已存在的键整段 skip）⇒ 改已有行的数值时它会打印 `[skip]` 然后什么都不做，
   源表静默停在旧值。现已改成 **upsert**（原地重写 + 缺的补末尾），回读逐格对拍。
 
@@ -6687,7 +6687,7 @@ auto-atlas 每页只装得下 4 帧 ⇒ **8 页 1024²（≈32 MB 显存）**。
 **158×145**、根 `_lscale` **1**、`_contentSize` 158×145（`_lpos` 仍是 (0,0)：裁切框左右各留
 6 画布 px 透明边，内容中心 = 画布中心）。纹理 22.58 MB → **2.80 MB**，PNG 4.21 MB → **0.81 MB**，
 auto-atlas **一页装完（≈4 MB）**。屏上直径仍是 153.75px（可见并集 437/449 画布 px ⇒ 158 画布下 153.78）。
-重烘命令 = `python tools/resize_fx_frames.py --dir <atlas> --width 158 --height 145`
+重烘命令 = `python tools/fx/resize_fx_frames.py --dir <atlas> --width 158 --height 145`
 （预乘 alpha + LANCZOS，逐帧 meta 的 `rawWidth/width/vertices` 一起重算）。
 
 **喷射火焰的 39 帧怎么来的**：设计案表现列写「需要延长时间时使用循环帧 11-17」。
@@ -6712,7 +6712,7 @@ auto-atlas **一页装完（≈4 MB）**。屏上直径仍是 153.75px（可见�
 第四轮按「铺满判定范围」反算缩放，只要可见并集的量法差一点，尾巴就离开角色一大截。
 ~~第五轮：并集左缘 68 当尾部 ⇒ 384 逻辑 px、`_lpos = (-109.2625, -58)`~~ —— **也已作废**（见 §15.9）。
 ~~第六轮：自然尺寸 1 + 稳态长度 ⇒ 274 逻辑 px、`_lpos = (-67.2, -11)`~~ —— **也已作废**（见 §15.10）。
-`tools/build_maladi_guo_fx.py` 已同步（`reach_logic_px=350` + `pin_tail_y_zero` + `tail_policy='steady'`）。
+`tools/fx/build_maladi_guo_fx.py` 已同步（`reach_logic_px=350` + `pin_tail_y_zero` + `tail_policy='steady'`）。
 
 朝向：`area` 事件由模型写 `angleDegrees`（`auraFaceTarget: 1`），宿主节点整体旋转，
 各方向都跟着转，不再依赖美术摆正。
@@ -6766,10 +6766,10 @@ auto-atlas **一页装完（≈4 MB）**。屏上直径仍是 153.75px（可见�
 叫「命中爆炸」的那组是 `burst*`，与「溅射」是两套东西）。设计案已于 2026-11-11 修正。
 
 一键：
-`node tools/config/patch_maladi_guo.js assets/remoteRef "<client json dir>"`（幂等 + 逐表 try/catch，
-能吃掉 SVN 冲突态的 `pvpSkillPlan.json`）、`python tools/config/patch_maladi_spray_range.py`
-（102603 的触发距离 / 抬升 / 两份描述，见 §15.8）、`python tools/config/patch_skill_design_maladi.py`
-（回填设计案 127~131 行的 K/L/M/N/O/P/S）、`python tools/build_maladi_guo_fx.py`（两套特效 + 一份派生）。
+`node tools/config/patches/patch_maladi_guo.js assets/remoteRef "<client json dir>"`（幂等 + 逐表 try/catch，
+能吃掉 SVN 冲突态的 `pvpSkillPlan.json`）、`python tools/config/patches/patch_maladi_spray_range.py`
+（102603 的触发距离 / 抬升 / 两份描述，见 §15.8）、`python tools/config/patches/patch_skill_design_maladi.py`
+（回填设计案 127~131 行的 K/L/M/N/O/P/S）、`python tools/fx/build_maladi_guo_fx.py`（两套特效 + 一份派生）。
 守卫 `tests/zcds-maladi-guo.test.ts`（13 条）。
 
 ### 15.7 普攻「穿透目标不结算」的真因：偶数弹的扇形没有一发对准目标（2026-11-11 第四轮）
@@ -6797,7 +6797,7 @@ auto-atlas **一页装完（≈4 MB）**。屏上直径仍是 153.75px（可见�
 | Lv25 / Lv30（`0°`，本版） | 3 | 0 / 0 / 0 | **3 条** | **468** |
 
 修法：`97026011~13` 三行 `value` 20 → **0**（`halfSpan = 0` ⇒ 全部子弹走 `aim`，任何距离必中）。
-一键 `python tools/config/patch_maladi_bullet_angle.py`（幂等，两份产物先跑 round-trip 自检）。
+一键 `python tools/config/patches/patch_maladi_bullet_angle.py`（幂等，两份产物先跑 round-trip 自检）。
 
 🔴 **不是「命中圈只有 3 逻辑 px」。** 那条推测（上一轮写的）实测**不成立**：ZC 运行时表清单
 （`ZC_RUNTIME_TABLE_NAMES`）里**没有 `monsterCard`**，战斗单位一律来自 `pvpCard`；
@@ -6887,7 +6887,7 @@ auto-atlas **一页装完（≈4 MB）**。屏上直径仍是 153.75px（可见�
 **描述同步**：`pvpSkillPlan.desc`（给人看）与 `armySkillLevelUp.desc`（卡片 UI 真读，
 `CardSkillDescMarkup`）两份都要带触发距离 —— 只改一份，玩家看到的还是旧数字。
 
-一键 `python tools/config/patch_maladi_spray_range.py`（四份文件先跑 round-trip 自检，
+一键 `python tools/config/patches/patch_maladi_spray_range.py`（四份文件先跑 round-trip 自检，
 K 表的「每个标量独占一行 + 空数组压成 `[]`」排版必须逐字节还原）。
 `patch_maladi_guo.js` 已同步同一组常量（`SPRAY_REACH / SPRAY_FORWARD / SPRAY_VISUAL_LIFT`），
 重跑它与 Python 脚本的产物**逐字节一致**。
@@ -6898,7 +6898,7 @@ K 表的「每个标量独占一行 + 空数组压成 `[]`」排版必须逐字�
 离角色很远（相距 60px）」。
 
 **真因不是触发距离没匹配，而是锚点选错了帧。** 逐帧量可见左缘（`alpha > 60`，源 px，
-`tools/build_maladi_guo_fx.py` 里的 `content_box` 口径）：
+`tools/fx/build_maladi_guo_fx.py` 里的 `content_box` 口径）：
 
 | 帧 | 可见左缘（源 px） |
 | :--- | :--- |
@@ -7054,7 +7054,7 @@ ph_03 … ph_09  × 4   ← 循环段（`sample 12`）连铺 4 圈
 塞进"循环段"里火焰每圈都会缩成小火苗再"嘭"地涨回来 —— 一次喷火闪三下。收火本身是
 区域到期时 `holdVisual` 事件整体摘掉、节点直接销毁完成的，不需要美术演一遍。
 
-**几何反算**（`tools/build_maladi_guo_fx.py`，`SETS[0]`）：
+**几何反算**（`tools/fx/build_maladi_guo_fx.py`，`SETS[0]`）：
 
 | 量 | 旧 | 新 |
 | :--- | :--- | :--- |
@@ -7176,12 +7176,12 @@ if (!approaching) zone.remainingSeconds -= dt;       // ← 读秒与位移彻�
 ### 16.6 配表与产物落点
 
 - 两份 JSON（`assets/remoteRef` / `doc/塔防数据配置/json/client`）的 `pvpSkillPlan` +
-  `armySkillLevelUp`：`tools/config/patch_deer_tracking_bolt.js`（幂等，带三档偏差 + 两份一致自查）；
+  `armySkillLevelUp`：`tools/config/patches/patch_deer_tracking_bolt.js`（幂等，带三档偏差 + 两份一致自查）；
 - 源表 `J-技能表.xlsx / PVP技能配置`：`patch_magdi_skill_rows_excel.py 103405`（upsert 3 行）；
 - 源表 `K-卡牌升级.xlsx / 卡牌技能升级表` B/C：`patch_skill_k_desc_excel.py 103405`；
 - 技能设计案第 **171** 行：`patch_skill_design_deer_tracking.py`
   （顺带修掉 G 列链号笔误 103404 → **103405**，K/L/M/N/O/P 从空补全，S 待规划 → 已实现）；
-- prefab：`tools/build_deer_guard_fx.py`（`fx_火船` `_active=False`）。
+- prefab：`tools/fx/build_deer_guard_fx.py`（`fx_火船` `_active=False`）。
 
 新描述：**「累计8次普攻召唤小鹿：从身前15px生成并追踪最近的敌人，前段70px/s行走、
 贴近后140px/s加速并燃起火焰，接触敌人造成 600/700/800 点伤害后消失；目标阵亡会自动转向最近的敌人」**
@@ -7250,7 +7250,7 @@ if (!approaching) zone.remainingSeconds -= dt;       // ← 读秒与位移彻�
 2. **触碰只打第一个**：同一帧两个人一起踩进来，也只由先到的那个引爆。全打一遍等于白送一份额外伤害，
    与设计案「收到 1 次伤害」不符。
 
-### 17.4 三个预制体（`tools/build_scientist_trap_fx.py`）
+### 17.4 三个预制体（`tools/fx/build_scientist_trap_fx.py`）
 
 | 预制体 | 帧 | sample | wrapMode | 时长 | 烘焙缩放 / 画布 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -7267,7 +7267,7 @@ if (!approaching) zone.remainingSeconds -= dt;       // ← 读秒与位移彻�
 ### 17.5 配表与产物落点
 
 - 两份 JSON（`assets/remoteRef` / `doc/塔防数据配置/json/client`）的 `pvpSkillPlan` + `armySkillLevelUp`：
-  `tools/config/patch_scientist_trap.js`（幂等；自查「三档参数齐 / 无旧键 / 两份逐格一致 / `statusId` 已清空」）；
+  `tools/config/patches/patch_scientist_trap.js`（幂等；自查「三档参数齐 / 无旧键 / 两份逐格一致 / `statusId` 已清空」）；
 - 源表 `J-技能表.xlsx / PVP技能配置`：`patch_magdi_skill_rows_excel.py 103504`（upsert 3 行）；
 - 源表 `K-卡牌升级.xlsx / 卡牌技能升级表` B/C：`patch_skill_k_desc_excel.py 103504`；
 - 技能设计案第 **175** 行：`patch_skill_design_scientist_trap.py`
@@ -7326,7 +7326,7 @@ if (!approaching) zone.remainingSeconds -= dt;       // ← 读秒与位移彻�
 改成按峰值重烘：裁可见并集 `(69,31)-(1235,1197)` → 1166×1166 → 重采样 80×80，
 于是 `_lscale = 1`、`_contentSize = 80×80`、auto-atlas 一页（0.44 MB）；
 18 张 PNG 5.57 MB → 94 KB。屏上尺寸与旧版一致（1166 × 80/1166 = 80px）。
-重烘命令见 `tools/build_blink_fx.py` 文件头，原始帧备份在 `tmp/fx_src_backup/瞬间移动特效/`。
+重烘命令见 `tools/fx/build_blink_fx.py` 文件头，原始帧备份在 `tmp/fx_src_backup/瞬间移动特效/`。
 
 ### 18.2 只在「真放出去」之后写
 
@@ -7444,9 +7444,9 @@ if (!approaching) zone.remainingSeconds -= dt;       // ← 读秒与位移彻�
 
 ### 19.9 本轮脚本
 
-- `tools/config/patch_multi_target_falloff.py` —— 穿透 / 溅射 / 处决，三写（remoteRef + client + `J-技能表.xlsx` sheet9 的 Z/AC、`K-卡牌升级.xlsx` sheet2 的 C）。
-- `tools/config/patch_bullet_falloff.py` —— 多弹 `bulletFalloff`，三写（同上，只动 AC）。
-- `tools/config/patch_design_doc_multitarget.py` —— 设计案回填（zip 级手术，`--check` 干跑）。
+- `tools/config/patches/patch_multi_target_falloff.py` —— 穿透 / 溅射 / 处决，三写（remoteRef + client + `J-技能表.xlsx` sheet9 的 Z/AC、`K-卡牌升级.xlsx` sheet2 的 C）。
+- `tools/config/patches/patch_bullet_falloff.py` —— 多弹 `bulletFalloff`，三写（同上，只动 AC）。
+- `tools/config/patches/patch_design_doc_multitarget.py` —— 设计案回填（zip 级手术，`--check` 干跑）。
 - 验法：源表 2209 行 × Z/AC 两列**逐格对拍 0 不一致**；`npx tsc --noEmit` 0 error；`tests/zcds-*.test.ts` 1446 条 / 1439 绿 / 7 红（7 红是改动前既有的）。
 - 顺手修掉一条既有红：`remoteRef` vs `client` 互校里 `96802501~50.pvpSkillId` 长期是 `30171`（remoteRef）对 `30858`（client）。`patch_bullet_falloff.py` 按 client 全量重建 remoteRef（不再「只改有变化的行」）后自动对齐 —— 68025 的普攻就是自己的 30858，`30171` 是长枪兵的历史值，属于 remoteRef 陈旧。
 
@@ -7513,7 +7513,7 @@ if (!approaching) zone.remainingSeconds -= dt;       // ← 读秒与位移彻�
 
 ### 20.5 配表与源表
 
-- `tools/config/patch_passive_redesign_batch4.js`（幂等）：主判据写 `statId/operation/value`，
+- `tools/config/patches/patch_passive_redesign_batch4.js`（幂等）：主判据写 `statId/operation/value`，
   第二个判据与暴击率写 `mix.<statId>` / `mix.critRate`；**已有行的 `modifierId` 一律不动**
   （`cardLevelUp.skillList` 引用它），只有整条链新建时按 `94000000 + (链 % 10000) * 10 + 档位` 生成。
 - `patch_passive_redesign_tails.js`：7 条带混搭尾的链；并把「清 `mix.*`」改成**只清自己拥有的 5 个 statId**
@@ -7582,11 +7582,11 @@ A→B 读作「A 克 B」。职业链去掉闭环重复点 = **坦克→射手�
 
 **改法（三处，脚本幂等）：**
 
-1. `tools/config/patch_counter_chain_design.js` —— 两份 `pvpCounter.json`
+1. `tools/config/patches/patch_counter_chain_design.js` —— 两份 `pvpCounter.json`
    （`assets/remoteRef` 列存 / `doc/塔防数据配置/json/client` 行存）。
    守卫以「`dimension` + 攻方」为键，只比 `defender` 与 `damageMultiplier`——
    🔴 别拿「维度|攻方|守方」整体比，一换守方就全表不匹配、脚本静默无操作。
-2. `tools/config/patch_counter_chain_design_excel.py` —— 源表 `PVP-克制羁绊.xlsx / 克制`，
+2. `tools/config/patches/patch_counter_chain_design_excel.py` —— 源表 `PVP-克制羁绊.xlsx / 克制`，
    zip 级手术只换 `xl/worksheets/sheet1.xml` 里 C7/C8/C9 三个共享字符串**索引**
    （坦克 14 / 战士 15 / 射手 16 / 法师 17），不碰 `sharedStrings.xml`；带 `--check` 干跑 + 回读校验，
    二次运行为 `[skip]`。
@@ -7657,7 +7657,7 @@ A→B 读作「A 克 B」。职业链去掉闭环重复点 = **坦克→射手�
 
 ### 21.5 工具链
 
-1. `tools/config/patch_passive_redesign_batch5.js` —— 两份 `pvpSkillPlan.json`
+1. `tools/config/patches/patch_passive_redesign_batch5.js` —— 两份 `pvpSkillPlan.json`
    + 两份 `armySkillLevelUp.json`（主链 27 行 ×2、子链槽位 45 行 ×2）。幂等：重跑 md5 零差异。
 2. `patch_magdi_skill_rows_excel.py <24 个链号>` —— `J-技能表 / PVP技能配置` 72 行（含子链），
    应输出「原地重写 72 行、追加 0 行」；出现「追加」说明有行的 modifierId 与 JSON 不一致。
@@ -7752,7 +7752,7 @@ A→B 读作「A 克 B」。职业链去掉闭环重复点 = **坦克→射手�
 
 ### 22.7 工具链（幂等）
 
-1. `tools/config/patch_lance_batch7.js` —— 两份 `pvpSkillPlan.json` + 两份 `armySkillLevelUp.json`
+1. `tools/config/patches/patch_lance_batch7.js` —— 两份 `pvpSkillPlan.json` + 两份 `armySkillLevelUp.json`
    （主链 15 行 ×2、子链槽位 24 行 ×2）。守卫：全表扫 `lanceEvery`，同 `unitId` >1 条链直接 throw。
 2. `patch_magdi_skill_rows_excel.py <13 个链号>` —— 39 行原地重写、29 列逐格对拍。
 3. `patch_passive_redesign_k.py --all` —— 420 行、改 30 格。
@@ -7850,7 +7850,7 @@ context.healUnit?.(unit, unit.maxHp * rate / 100 * ticks);
 
 ### 23.6 工具链（幂等）
 
-1. `tools/config/patch_regen_size_cd_batch8.js` —— 两份 `pvpSkillPlan.json` + 两份 `armySkillLevelUp.json`
+1. `tools/config/patches/patch_regen_size_cd_batch8.js` —— 两份 `pvpSkillPlan.json` + 两份 `armySkillLevelUp.json`
    （主链 9 行 ×2、子链槽位 6 行 ×2）。
 2. `patch_magdi_skill_rows_excel.py 100601 101602 191602 102401 192401` —— J 表 15 行、29 列逐格对拍。
 3. `patch_passive_redesign_k.py --all` —— K 表 420 行、改 18 格。
@@ -7969,7 +7969,7 @@ private static lifestealSpreadRateOf(unit, context): number {   // 读 skillPara
 
 ### 24.7 工具链（幂等）
 
-1. `tools/config/patch_pilot_batch9.js` —— 两份 `pvpSkillPlan.json`（101702 重建 6 行 / 102001 文案 3 行 /
+1. `tools/config/patches/patch_pilot_batch9.js` —— 两份 `pvpSkillPlan.json`（101702 重建 6 行 / 102001 文案 3 行 /
    102403+102404 新增 6 行）+ 两份 `armySkillLevelUp.json`（24 行）。
    🔴 跨产物校验用**键序无关**的逐格比较，且列集合取**表头全列**：
    client 那份里没写过的列（如 `statusStatJson`）不出现在对象上，用 `Object.keys(row)` 会比出假差异。
@@ -8071,7 +8071,7 @@ Q3 文案、K 表三条链）+ 结算 7（扩散段折算三态、`auraSlowRatio
 
 ### 25.6 工具链（幂等，注意顺序）
 
-1. `tools/config/patch_ally_pierce_batch10.js` —— 两份 `pvpSkillPlan.json`（主链 3 + 子链 3）
+1. `tools/config/patches/patch_ally_pierce_batch10.js` —— 两份 `pvpSkillPlan.json`（主链 3 + 子链 3）
    + 两份 `armySkillLevelUp.json`（6 行）+ 全表守卫。
 2. `patch_magdi_skill_rows_excel.py 102401 192401` —— J 表 6 行、29 列逐格对拍。
 3. `patch_passive_redesign_k.py --all` —— K 表 420 行、改 6 格。
@@ -8116,7 +8116,7 @@ Q3 文案、K 表三条链）+ 结算 7（扩散段折算三态、`auraSlowRatio
 └── <set>.prefab (+ prefab meta)
 ```
 
-生成器 = `tools/build_dawtianlu_flame_aura_fx.py`（幂等，换美术后重跑）。
+生成器 = `tools/fx/build_dawtianlu_flame_aura_fx.py`（幂等，换美术后重跑）。
 
 三件套的三个静默坑（散图 meta 必须 `type:"sprite-frame"` + `f9941`；`pac.meta` 三处必须 `false`）
 与 §14.5 同源，这里不重复。
@@ -8189,10 +8189,10 @@ Q3 文案、K 表三条链）+ 结算 7（扩散段折算三态、`auraSlowRatio
 
 ### 26.8 工具链
 
-1. `tools/build_dawtianlu_flame_aura_fx.py` —— 30 帧 → atlas + anim + prefab；
+1. `tools/fx/build_dawtianlu_flame_aura_fx.py` —— 30 帧 → atlas + anim + prefab；
    源散图搬进 `tmp/projectile_src/大威天芦_火焰光环/`（`keep_all=False`，不留死资源）。
 2. `ZCSelfAuraFx.ts` —— 加 `'68025'` 覆盖；`ZCCombatEffectScale.ts` —— 给老光柱那条加退场注释。
-3. `tools/config/patch_skill_design2_flame_aura.py` —— 设计案 102503 两格（O 表现 + P 落地口径），
+3. `tools/config/patches/patch_skill_design2_flame_aura.py` —— 设计案 102503 两格（O 表现 + P 落地口径），
    顺手订正 P 列两处历史笔误：`auraRadius` 60 → 200、`unlockHeroLevel` 9/18/24 → 9/18/27。
 4. J / K 表已核对（`patch_magdi_skill_rows_excel.py 102503` 回读通过、`patch_passive_redesign_k.py --all` 无差异）。
 
@@ -8272,11 +8272,11 @@ onHitStatusId: options.statusId,   // pushProjectile 时随弹体快照
 
 ### 27.6 工具链
 
-1. `tools/config/patch_splash_shot_batch12.js` —— 两份 `pvpSkillPlan.json` 各 3 档 + 裸键守卫
-2. `tools/config/patch_magdi_skill_rows_excel.py 101303 101104` —— J 表补 6 行
-3. `tools/config/patch_splash_shot_k.py` —— `armySkillLevelUp.json` 两份 + K 表 B/C/K/M
+1. `tools/config/patches/patch_splash_shot_batch12.js` —— 两份 `pvpSkillPlan.json` 各 3 档 + 裸键守卫
+2. `tools/config/patches/patch_magdi_skill_rows_excel.py 101303 101104` —— J 表补 6 行
+3. `tools/config/patches/patch_splash_shot_k.py` —— `armySkillLevelUp.json` 两份 + K 表 B/C/K/M
    （**改写**既有行：这两条链原来是「愈合 / 寒冰箭」）
-4. `tools/config/patch_skill_design2_splash_shot.py` —— 设计案 O/P/S 三格（S 改「已实现」）
+4. `tools/config/patches/patch_skill_design2_splash_shot.py` —— 设计案 O/P/S 三格（S 改「已实现」）
 
 ### 27.7 用例
 
@@ -8376,11 +8376,11 @@ zcBurstEffectScale(120);   // → 0.654
 
 ### 28.6 工具链
 
-1. `tools/config/patch_burst_batch13.js` —— 两份 `pvpSkillPlan` 各 3 行。
-2. `tools/config/patch_magdi_skill_rows_excel.py 101504 101804` —— J 表补 6 行。
-3. `tools/config/patch_burst_k.py` —— `armySkillLevelUp` 两份 + K 表 B/C/K/M（**改写**既有行：
+1. `tools/config/patches/patch_burst_batch13.js` —— 两份 `pvpSkillPlan` 各 3 行。
+2. `tools/config/patches/patch_magdi_skill_rows_excel.py 101504 101804` —— J 表补 6 行。
+3. `tools/config/patches/patch_burst_k.py` —— `armySkillLevelUp` 两份 + K 表 B/C/K/M（**改写**既有行：
    两条链原来是「天灾降临 / 蛇首狂舞」）。
-4. `tools/config/patch_skill_design2_burst13.py` —— 设计案第 76 / 91 行 O + P + S 三格。
+4. `tools/config/patches/patch_skill_design2_burst13.py` —— 设计案第 76 / 91 行 O + P + S 三格。
 
 ### 28.7 用例
 
@@ -8640,13 +8640,13 @@ distance = hypot(x - (ox + spanX * t), y - (oy + spanY * t));
 
 ### 30.8 工具链
 
-1. `tools/config/patch_charge_dash_batch15.js` —— 两份 `pvpSkillPlan` 各 3 + 3 + 3 行。
+1. `tools/config/patches/patch_charge_dash_batch15.js` —— 两份 `pvpSkillPlan` 各 3 + 3 + 3 行。
    守卫：9 个裸键（含 `lanceDamageRate` / `lancePierceCount`）/ 每条链必须带自己的 CD 键 /
    回读断言「68027 的普攻溅射仍是 38/46/55、投枪仍是每 4/3/2 次」。
-2. `tools/config/patch_magdi_skill_rows_excel.py 101204 102303 102703` —— J 表补 9 行（29 列逐格对拍）。
-3. `tools/config/patch_charge_dash_k.py` —— `armySkillLevelUp` 两份（name/desc/modfiy）
+2. `tools/config/patches/patch_magdi_skill_rows_excel.py 101204 102303 102703` —— J 表补 9 行（29 列逐格对拍）。
+3. `tools/config/patches/patch_charge_dash_k.py` —— `armySkillLevelUp` 两份（name/desc/modfiy）
    + `K-卡牌升级.xlsx` 的 B/C/K/M 四列（**改写**既有占位行）。
-4. `tools/config/patch_skill_design2_charge_dash15.py` —— 设计案第 61 / 115 / 135 行 O + P + S。
+4. `tools/config/patches/patch_skill_design2_charge_dash15.py` —— 设计案第 61 / 115 / 135 行 O + P + S。
 
 ### 30.9 用例
 
@@ -8689,7 +8689,7 @@ III 级减伤负值 / 尖刺冲锋面朝 & 易伤正值 & III 级护盾 & L1 照
 
 - 源表 `PVP-技能.xlsx`（技能配置）**V 列**，四行头齐全：中文名「命中附加特效落点」/ 说明 / 字段名 /
   类型 `float`。只有 `30713`（运动霸普攻）填 `0.5`；其余 77 行留空 ⇒ 存量三条爆点类特效逐字不变。
-- 加列脚本 `tools/config/add_pvp_skill_anchor_column.py`（默认预演，`--apply` 才写，幂等）。
+- 加列脚本 `tools/config/patches/add_pvp_skill_anchor_column.py`（默认预演，`--apply` 才写，幂等）。
 - 三写：源表 V 列 + client `pvpSkill.json`（只有 30713 那一行有这个键）+ `assets/remoteRef/pvpSkill.json`
   （列存：`k` 末尾加一列、**每行都要补一格**，否则列宽不齐）。
 - 类型声明 `ref_type_all.d.ts` 由 `ref_ref_type_all_gen.py … --table pvpSkill` 重生成。
@@ -8744,7 +8744,7 @@ export function zcImpactEffectAnchor(ratio, fromX, fromY, toX, toY) {
 2026-11-18 一并修正为 `skel/机甲菇/机甲菇`（与同名玩家卡 `68015` 一致），
 攻击动画时长 1.1s / 命中时点 0.44s 不变（同一副骨架，上一轮就是按它借的值）。
 
-- 工具：`tools/config/fix_monster_prefab_50017.py`（默认预演，`--apply` 才写；幂等）。
+- 工具：`tools/config/patches/fix_monster_prefab_50017.py`（默认预演，`--apply` 才写；幂等）。
 - 三写：源表 `PVP-怪物卡牌.xlsx` 的 `AF23` / client `monsterCard.json` / `assets/remoteRef/monsterCard.json`。
 - 守卫：`tests/card-unit-preview-assets.test.ts` 现在把怪物卡也一起扫 ——
   35 张兵种卡的 prefab 必须存在且带 `idle`，并单独钉住 `50017 === 'skel/机甲菇/机甲菇'`。
@@ -8768,7 +8768,7 @@ export function zcImpactEffectAnchor(ratio, fromX, fromY, toX, toY) {
 ### 32.1 先纠一处名字：这两张卡现在播的不是 `磁电菇_子弹命中`
 
 - 两张卡共用普攻行 `pvpSkill 30231「雷法师普攻」`（`pvpCard.unitSkillId = 30231`，全表只有它俩）；
-- 11-06 雷电系换皮（`tools/config/patch_leidan_art.js`）已把这条的
+- 11-06 雷电系换皮（`tools/config/patches/patch_leidan_art.js`）已把这条的
   `impactEffectPrefabPath` 从 `磁电菇_子弹命中` 换成 `雷弹命中`；
 - `磁电菇_子弹命中` 现在只挂在 `30717 杰克藕普攻` 上。
 
@@ -9063,7 +9063,7 @@ zcCombatEffectGrowFactor(growSeconds, ageSeconds, growFrom)
 裁剪框从 171 长到 912）。2026-11-26 按屏上尺寸重烘为 **156×156**：最大那帧屏上
 120×116 px，prefab `_lscale` = 1、`UITransform` = 156×156，目录里没有 `nodeScale`
 —— 尺寸全在贴图里，不再靠缩放凑。
-prefab / anim 由 `tools/build_fission_spawn_fx.py` 生成，三条硬要求：
+prefab / anim 由 `tools/fx/build_fission_spawn_fx.py` 生成，三条硬要求：
 `_sizeMode=0`（CUSTOM，序列帧尺寸不跟着 frame 变）、`_isTrimmedMode=false`
 （每帧按整张画布画进同一个 contentSize，帧间不抽动）、`wrapMode=1`（一次性，不循环）。
 clip 的 `_duration` 按 26 拍排（1.0833 = 26/24），26 帧每拍一格。
@@ -9445,7 +9445,7 @@ export const ZC_EMPOWERED_FX_OVERRIDES: Readonly<Record<number, string>> = {
 
 🔴 这是「先定美术、再反推数值」的顺序，与 §34.6（舞伴拴绳拿判定半径 60 去套可见环、
 差 1.79 倍）正好相反。改画布尺寸必须同步改 `skillParamJson.quakeRadius`（以及
-`tools/build_xiantao_quake_fx.py` 的 `CANVAS_W/CANVAS_H`），否则「看着没打到却掉血」。
+`tools/fx/build_xiantao_quake_fx.py` 的 `CANVAS_W/CANVAS_H`），否则「看着没打到却掉血」。
 
 ### 37.6 用例
 
@@ -9470,7 +9470,7 @@ export const ZC_EMPOWERED_FX_OVERRIDES: Readonly<Record<number, string>> = {
 改法极简：`pvpSkill 30718 仙桃行者普攻` 的 `effectPrefabPath` 从空改成
 `units/projectiles/长枪兵普攻_刀光/长枪兵普攻_刀光`（三写：`PVP-技能.xlsx` 行 64 / `remoteRef/pvpSkill.json` / `client/pvpSkill.json`）。
 
-⚠️ 这一列中途曾经填成过 `长枪兵_武将技能`（地面枪阵那份），已回退。`tools/config/patch_xiantao_spear_fx.js`
+⚠️ 这一列中途曾经填成过 `长枪兵_武将技能`（地面枪阵那份），已回退。`tools/config/patches/patch_xiantao_spear_fx.js`
 的 `PREVIOUS_FX` 常量允许从那个误配值改回来，重跑是幂等的。
 
 **② 刀光**不登记**目录 —— 锚点 / 层 / 尺寸 / 寿命全走兜底。**
@@ -9576,7 +9576,7 @@ resolve: (iconKey) => targets.get(iconKey) ?? iconArtTargetOfPath(iconKey)
 
 ### 38.3 打表脚本
 
-`tools/config/sync_monster_head_icon.py`（默认预演，`--apply` 真写）：
+`tools/config/patches/sync_monster_head_icon.py`（默认预演，`--apply` 真写）：
 
 - 只动 `headIcon` 一列 + 第 4 行的列说明；xlsx 走 **zip 级 `set_cell`**，其余字节原样；
 - 换目录前先查 `icons/cardHead/<名>.png` **是否存在**，缺图的行原样保留并打印告警
@@ -9597,7 +9597,7 @@ resolve: (iconKey) => targets.get(iconKey) ?? iconArtTargetOfPath(iconKey)
 
 新卡 `50038 冰霜巨龙`、`50039 独眼巨人` 的 `unitAttackHitTime` 还停在整表占位值 `0.493`，
 `card-attack-anim-timing` 直接红。按既有口径「命中时点 = 攻击动画时长 × 40%」用
-`python tools/config/sync_card_attack_anim.py --apply` 回填（它会**现测骨架**，不是手抄）：
+`python tools/config/patches/sync_card_attack_anim.py --apply` 回填（它会**现测骨架**，不是手抄）：
 
 | 卡 | 动画时长 | 命中帧（旧 → 新） |
 | :--- | :--- | :--- |
@@ -9890,7 +9890,7 @@ for (let index = 0; index < count; index += 1) {
   pvpCard.unitAttack」、P 列才是 `fan_slow` 那条主动技）。本批只改 P/Q（名字 + 状态→已实现），
   G 列属于普攻槽，需求没提就没动。
 - `assets/remoteRef/armySkillLevelUp.json` 的 `modfiy` 整列曾被外部进程清空（420 行全 `[]`），
-  已用 `node tools/config/sync_army_skill_modfiy.js` 按「union + 死引用过滤」修回（改 342 格）。
+  已用 `node tools/config/patches/sync_army_skill_modfiy.js` 按「union + 死引用过滤」修回（改 342 格）。
   同一份文件里 103103 的 `desc` 仍比 client 少一句（「本体脚底同时展开持续光…」），
   属外部回滚残留，不影响本批用例，待单独确认后同步。
 - 🔴 `zcds-model:1022`「remoteRef 与转表产物逐格一致」本轮红，**75 处漂移全在本批之外**
@@ -10364,7 +10364,7 @@ root 内容 165×205；四个节点 `_layer` 全是 `33554432`(UI_2D)、`_lscale
 | 全表 `fire_zone` 行 | **0** | 3 |
 
 ⇒ 索引里压根没有 `68035:fire_zone` 这个键，四道门全在「名字没查到」那一关掉光，**一条都不播**。
-不是代码问题，是表没同步。同步用 `tools/config/sync_pvp_skill_plan_from_client.py`
+不是代码问题，是表没同步。同步用 `tools/config/patches/sync_pvp_skill_plan_from_client.py`
 （保留该表现有形态：`[` + 行对象 `,\n` 分隔 + `]`，**不是** `{k,v,c}` 列存），
 它带三个闸：序列化自检（重建 client 原文必须逐字节相同）、行集合、逐格比对。
 
@@ -10373,7 +10373,7 @@ root 内容 165×205；四个节点 `_layer` 全是 `33554432`(UI_2D)、`_lscale
 - **`pvpCard.headIcon` 指错目录**：remoteRef 那 35 行还是 `icons/head/xxx`（= `HEAD_ART_ROOT`，
   **玩家头像**），而卡面是 `icons/cardHead`（`CARD_HEAD_ART_ROOT`）。`iconArtTargetOfPath`
   两个目录都在白名单里 ⇒ 不报错、不退占位图，**只是把玩家头像当卡面**（立绘 / 卡牌阵容 /
-  通报的卡面图全读这一格）。同步脚本 `tools/config/sync_pvp_card_desc.js`（只动
+  通报的卡面图全读这一格）。同步脚本 `tools/config/patches/sync_pvp_card_desc.js`（只动
   `description` + `headIcon` 两列，其余列有线上手动调整的历史，整表覆盖会抹掉）。
 - **数据到位才会踩到的源码 bug**：`ZCGameModel.pushSummonAuraZone` 里
   `(params as any)?.summonAuraFx ?? …` —— `params` 是 `summonUnits` 的局部变量，本方法里
@@ -10466,7 +10466,7 @@ root 内容 165×205；四个节点 `_layer` 全是 `33554432`(UI_2D)、`_lscale
 
 ### 47.3 格式一致的预制体
 
-由 `tools/build_warrior_qi_fx.py` 生成（与第 45/46 批同一套 `build_dart_attack_fx` 底座），
+由 `tools/fx/build_warrior_qi_fx.py` 生成（与第 45/46 批同一套 `build_dart_attack_fx` 底座），
 产出三件套 + prefab：
 
 ```
@@ -10766,7 +10766,7 @@ this.monsterFocusLabel.string = unlocked
 ### 50.1 一个 Set 两套产物
 
 素材在 `units/projectiles/` 下**平铺散图**（不是 spine），用
-`tools/build_ice_mage_bullet_fx.py` 生成两套同构产物（底座是 `build_dart_attack_fx.py`，
+`tools/fx/build_ice_mage_bullet_fx.py` 生成两套同构产物（底座是 `build_dart_attack_fx.py`，
 与 `战士通用剑气` / `玉米射手_普攻` 完全一致）：
 
 | Set | 用在哪 | 帧 | 采样 | 屏上 |
@@ -11636,7 +11636,7 @@ BOSS 波可能比 prefab 先到，尤其第一波就是 BOSS 的短局。
 | 玉林好汉（普攻 30716） | 68004 | 配表 | `玉林好汉_子弹` | — |
 | 诅咒菇（破阵术） | 68018 | `ZCLanceFx` | `诅咒菇_子弹`（**紫**拖尾） | — |
 
-### 59.1 一条命令出七个：`tools/build_card_bullet_fx.py`
+### 59.1 一条命令出七个：`tools/fx/build_card_bullet_fx.py`
 
 素材是七张 215×215 碎图，直接批量生成，**别手改 prefab**（手改的下一张就会漂）：
 
@@ -11777,7 +11777,7 @@ pushSkillRangeRingEvent(state, options, followCenter = true);
 | :- | :--- | :--- |
 | 1 | 逐颗出手、间隔 0.1s | `ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS`，三条推送通道各加 `fireAt`（§60.1） |
 | 2 | 白环换目标 150px/s 滑动 | `ZC_SKILL_RANGE_RING_SLIDE_SPEED` + 事件四个 slide 字段 + `ZCCombatEffectSlide`（§60.2） |
-| 3 | 子弹缩到 70%、拖尾同步 | `tools/build_card_bullet_fx.py` 两个常量 + `ZC_EFFECT_TRAIL_SPECS` 七条几何（§60.3） |
+| 3 | 子弹缩到 70%、拖尾同步 | `tools/fx/build_card_bullet_fx.py` 两个常量 + `ZC_EFFECT_TRAIL_SPECS` 七条几何（§60.3） |
 | 4 | 起点 = 角色图片中心 +5px | `ZC_BULLET_RAIN_ORIGIN_LIFT_PX = 25`（§60.4） |
 
 ### 60.1 逐颗出手：只错开**表现时刻**，伤害仍在施法那一拍一次性结算
@@ -11832,7 +11832,7 @@ alive.fromX = x; alive.fromY = y; alive.toX = x; alive.toY = y;    // to 立刻�
 
 ### 60.3 七颗子弹缩到 70%：只改生成器两个常量，拖尾必须同步
 
-`tools/build_card_bullet_fx.py`：
+`tools/fx/build_card_bullet_fx.py`：
 
 ```python
 TARGET_EQUIV_DIAMETER = 33.6   # 48 × 70%
@@ -12013,7 +12013,7 @@ const fxPrefabPath = lance ? activeProfile.effectPrefabPath
 
 ### 62.1 四份产物（一条命令生成，别手改 prefab）
 
-生成器 `tools/build_mushroom_bullet_fx.py` 继承 `build_dart_attack_fx`（模板 `玉米射手_普攻`、
+生成器 `tools/fx/build_mushroom_bullet_fx.py` 继承 `build_dart_attack_fx`（模板 `玉米射手_普攻`、
 根位置 `(0,0)`、不给 `PREFAB_COLOR`），一套图 = 并集裁切 → `atlas/*.png` + `.pac` +
 `anim/<set>-loop|once.anim` + `<set>.prefab`（两级：根 + `offset`，`offset` 是尺寸真源）。
 
@@ -12478,14 +12478,14 @@ const fxPrefabPath = lance ? activeProfile.effectPrefabPath
 
 连带：`TERRITORY_CLOUD_FILL_FADE_SECONDS` 从写死 `0.5` 改成**引用** `DISSOLVE_SECONDS`
 （它的文档口径就是"与最后一朵云同长"）。用例 78/78、`tsc` 0 错；
-看图 `python tools/preview_cloud_dissolve.py`。推导与调参口见 §8.20。
+看图 `python tools/preview/preview_cloud_dissolve.py`。推导与调参口见 §8.20。
 
 #### 十一、第六轮：上下排行距压到"绿圈"那档（2026-11-30 同日）
 
 > 用户原话：「云层上下排的间隔改成绿色框内靠齐，上下排允许的最大间隔参考绿色圈内的大小」
 
 第十三轮的行重叠 `34~46` 是**肉眼看**定的，实机仍有几处排间大空档。这轮改成**量**：
-`tools/preview_cloud_field.py` 按 `territoryCloudSlots` 真口径铺真美术帧 + 垫同尺度蜂窝地块，
+`tools/preview/preview_cloud_field.py` 按 `territoryCloudSlots` 真口径铺真美术帧 + 垫同尺度蜂窝地块，
 量「各列被云夹住的最长竖缝」（画幅左右各留 80px 不量）：
 
 | `ROW_OVERLAP` | 行距 | 最宽竖缝 | 平均 |
@@ -12570,7 +12570,7 @@ const fxPrefabPath = lance ? activeProfile.effectPrefabPath
 | 纵向重叠 | 47 → **16**（行距 73 → **104**） | 交错接管补缝之后，叠压可以还给美术：只让两个圆角尖搭 16px = **底顶相接**，不再互相遮挡 |
 | 护栏 | `ROW_OVERLAP_MIN/MAX` 44/50 → **8/24** | 老的 44~50 是"没有交错时"的必需量，现在这个区间就是"底顶相接"那一档 |
 
-🔴 两个数**必须配套**，单独改一个都会退化成老毛病（扫过一遍参数，`tools/preview_cloud_lattice.py`）：
+🔴 两个数**必须配套**，单独改一个都会退化成老毛病（扫过一遍参数，`tools/preview/preview_cloud_lattice.py`）：
 
 | 纵向重叠 | 行距 | 交错 0.5 | 交错 0.4 | 交错 0.6 | **不交错** |
 | --- | --- | --- | --- | --- | --- |
@@ -13026,11 +13026,11 @@ L3 正右 **87.64px** 就是用户口径的「最长 90px」（`attackReach = (4
 
 ### 67.1 脚本一行没改 —— 它本来就扫目录
 
-`tools/build_card_bullet_fx.py` 是 `sorted(os.listdir(SRC_DIR))` 全量扫 png，所以三张新图放进
+`tools/fx/build_card_bullet_fx.py` 是 `sorted(os.listdir(SRC_DIR))` 全量扫 png，所以三张新图放进
 `assets/bundles/battle/units/projectiles/卡牌常用子弹物件/` 之后再跑一次就产出三份 prefab：
 
 ```
-python tools/build_card_bullet_fx.py
+python tools/fx/build_card_bullet_fx.py
 ```
 
 | prefab | 画布 | bbox | scale | 屏上 | 拖尾 startX / length（根半宽） |
@@ -13626,7 +13626,7 @@ scale(t) = 1 + A · (1 − t/T) · sin(2π · HOPS · t/T)      t ∈ [0, T)
 FIRE_SCALE = 95.9 / 202 / 0.145985 = 3.25   （1.2 → 3.25，可见宽 35.4 → 95.8）
 ```
 
-- 🔴 **改两处**：`tools/build_deer_guard_fx.py` 的 `FIRE_SCALE` + prefab 里 `fx_火船._lscale`。
+- 🔴 **改两处**：`tools/fx/build_deer_guard_fx.py` 的 `FIRE_SCALE` + prefab 里 `fx_火船._lscale`。
   只改 prefab ⇒ 下次重跑脚本就回退；只改脚本 ⇒ 当前 prefab 不变（这批不重跑，见下条）。
 - 🔴 **本批没有重跑脚本**：`build_deer_guard_fx.py` 的 `file_id()` 与 prefab `.meta` 都是
   `uuid4()`，重跑会把每个 `CompPrefabInfo` 的 fileId 与 prefab uuid 全换一遍（diff 炸开、SVN 噪声）。
@@ -15607,7 +15607,7 @@ export const ZC_NEUTRAL_INACTIVE_TILE_ART = 'lock_gride';   // 第 75 批是 'mo
 
 （"分界"= 云心到地块中心的距离，像素；超了就不换图。）
 
-### 93.4 变体也要拆成「云体 + 影子」两层（`tools/split_cloud_layers.py`）
+### 93.4 变体也要拆成「云体 + 影子」两层（`tools/art/split_cloud_layers.py`）
 
 `cloud_idle_0…4` 是**云体+影子烤在一起**的合并图（`cloud_idle_0` 与「`cloud_shadow_0` 叠在
 `cloud_body_0` 上」逐像素相同，48000 像素 0 差异）。第一版直接拿合并图当「让位」帧、再用
@@ -15615,7 +15615,7 @@ export const ZC_NEUTRAL_INACTIVE_TILE_ART = 'lock_gride';   // 第 75 批是 'mo
 层序也不一致）。**用户要求把影子切出来、分成两张图**，于是走既有工具：
 
 ```
-python tools/split_cloud_layers.py
+python tools/art/split_cloud_layers.py
 ```
 
 | 源 | 云体 | 影子 |
@@ -15650,7 +15650,7 @@ python tools/split_cloud_layers.py
 但**不在** `cloudCells` 里（`sites` / `randomSites.candidateCells` / 起始格才有）。只按云格算，
 那半张图的云会一片都不让位 —— 正是用户看到"云还压着已解锁地块"的主要来源。
 
-实测（`tools/preview_cloud_variant_dump.ts` 的场景，104 地块 / 32 已解锁 / 70 朵云）：
+实测（`tools/preview/preview_cloud_variant_dump.ts` 的场景，104 地块 / 32 已解锁 / 70 朵云）：
 
 | 口径 | 换图朵数 |
 | :-- | :-- |
@@ -15695,8 +15695,8 @@ python tools/split_cloud_layers.py
 ### 93.8 离线判图工具
 
 ```
-npx tsx tools/preview_cloud_variant_dump.ts     # 导出真铺法 → tmp/slots_variants.json
-python tools/preview_cloud_variant.py           # → docs/章节地图云块让位对比.png
+npx tsx tools/preview/preview_cloud_variant_dump.ts     # 导出真铺法 → tmp/slots_variants.json
+python tools/preview/preview_cloud_variant.py           # → docs/章节地图云块让位对比.png
 ```
 
 两段式是故意的：铺法必须用 `territoryCloudSlots` 的真实现，在 Python 里重写一遍必然漂移
@@ -15725,7 +15725,7 @@ python tools/preview_cloud_variant.py           # → docs/章节地图云块让
 
 `buries` 那条否决（`TERRITORY_CLOUD_KISS_PX = 16`）只丢掉"压过已解锁格心 16px 以上"的整朵，
 **幸存下来的云正好是一大片 25%~50% 的擦边云** —— 它们在旧门槛下全部保持整朵。用
-`tools/preview_cloud_variant_dump.ts` 的场景（16×16 菱形地块、32 格已解锁、69 朵云）实扫：
+`tools/preview/preview_cloud_variant_dump.ts` 的场景（16×16 菱形地块、32 格已解锁、69 朵云）实扫：
 
 | 门槛 | 换图朵数 | 说明 |
 | :-- | :-- | :-- |
@@ -15817,7 +15817,7 @@ TERRITORY_CLOUD_VARIANT_SWITCH_MIN_RATIO = 0.15   // 换向至少要让地块多
 
 #### 影响面：69 朵场景下 6 朵换向
 
-`tools/preview_cloud_variant_dump.ts` 的场景（16×16 菱形地块 / 32 格已解锁 / 69 朵云）：
+`tools/preview/preview_cloud_variant_dump.ts` 的场景（16×16 菱形地块 / 32 格已解锁 / 69 朵云）：
 
 | 口径 | 换图朵数 | 1 / 2 / 3 / 4 |
 | :-- | :-- | :-- |
@@ -15894,8 +15894,8 @@ ZCGameRenderWorld.renderCaptainRespawns（renderDynamic，每帧）──> advan
 ### 94.3 预制体：节点是脚本插的，可重跑
 
 ```
-python tools/add_hex_respawn_badge.py          # 幂等：已在就跳过
-python tools/add_hex_respawn_badge.py --check   # 只校验
+python tools/ui/add_hex_respawn_badge.py          # 幂等：已在就跳过
+python tools/ui/add_hex_respawn_badge.py --check   # 只校验
 ```
 
 `RespawnBadge`（`(0, 66)`，`_active = false`）→ `Ring`（`jindutiao_01`，`Sprite` FILLED + RADIAL，
@@ -17473,7 +17473,7 @@ A = 4 地图像素，HALF_CYCLES = 5（2.5 个完整来回）
 约 111px（`Icon 128 × 128/192 × 0.49`），320 帧在那里是 3 倍过采样，低配后单档显存从
 约 12.3MB 降到约 1.97MB。
 
-生成脚本：`tools/build_monster_box_aura.py`（帧率 / 尺寸 / 帧目录都在脚本顶部常量里，改完重跑；
+生成脚本：`tools/fx/build_monster_box_aura.py`（帧率 / 尺寸 / 帧目录都在脚本顶部常量里，改完重跑；
 **别手改 JSON** —— 30 条 `_values` 手抄一定会错一帧，而且不报错）。
 
 | 字段 | 值 | 为什么 |
@@ -18779,7 +18779,7 @@ private scrollToCell(cellId, layout, retry = 0, seconds = TERRITORY_MAP_SCROLL_S
 
 结构照 `ZCGameKillBanner` 逐层对齐：`Root(UITransform + UIOpacity + 视图)` →
 `Slant(2.1°)` → `Plate` + `Name`；`Portrait` **挂在根上、不跟抬头转** → `Disc` + `Head`。
-共 7 节点 43 个 JSON 对象，由 `tools/build_artifact_banner_prefab.py` 幂等生成。
+共 7 节点 43 个 JSON 对象，由 `tools/ui/build_artifact_banner_prefab.py` 幂等生成。
 
 | 项 | 值 | 为什么 |
 | :-- | :-- | :-- |
@@ -19724,7 +19724,7 @@ territoryPrerequisiteFocus(blockerCellIds, sites, stageByCell)
 
 ### 128.2 落法
 
-`tools/add_hud_avatar_circle.py`（幂等）在两份 prefab 的 `HeadIcon` 上插入 `CircleAvatar` 组件
+`tools/ui/add_hud_avatar_circle.py`（幂等）在两份 prefab 的 `HeadIcon` 上插入 `CircleAvatar` 组件
 （`radius 0.5` / `feather 0.4` / `cover true`，与 banner 同值），只新增 2 个对象 + 1 条 `_components` 引用，
 其余字节不动（备份在 `tmp/prefab-bak/`）。压缩 uuid 的映射规则**不从代码推导**，直接从
 `ZCGameKillBanner.prefab` 里读已挂好的 `__type__`（`01878nXjfNErJIegipglTTn`）。
@@ -19929,7 +19929,7 @@ BOSS 格正好踩中 ⇒ 会出现「1-5 那颗气泡凭空消失」。新增一
 🔴 爆发时钟 `artifactClock` 在 `update` 里**无条件推进**：`artifactGlowActive` 为 false 时（次数用光）
 也要能把上一发的扩散收干净，否则下一次可用时会看到半截残留的环。
 
-节点由 `tools/add_artifact_button_burst.py` 幂等插入（`ArtifactButton/GlowBurst`，排在 `Glow` 之后、按钮最后），
+节点由 `tools/ui/add_artifact_button_burst.py` 幂等插入（`ArtifactButton/GlowBurst`，排在 `Glow` 之后、按钮最后），
 半径与线宽在视图里按 `ARTIFACT_BURST_WIDTH_PX` 重画 —— prefab 上预画的那圈只为编辑器可见。
 
 ### 129.3 判据（`tests/zcds-hud.test.ts`）
@@ -20970,7 +20970,7 @@ ChestEntry
 ### 145.1 锁位置：真源是 prefab 的 `_lpos`，不是组件
 
 `RoleNavItem.setFeatureLock` 只负责开关，锁在哪儿由 `Role.prefab` 七个 `LockIcon` 的 `_lpos` 决定，
-生成源是 `tools/add_role_nav_lock.py`。老版把中心放在 `(17, 43)` —— 格子 `anchor=(0,1)`（原点在左上角、
+生成源是 `tools/ui/add_role_nav_lock.py`。老版把中心放在 `(17, 43)` —— 格子 `anchor=(0,1)`（原点在左上角、
 y **向上**为正），43 意味着锁中心在图标顶边**上方 33px**，截图里就是一只飘在空中的锁。
 
 新口径「贴图标右上角、轻微重叠」：
@@ -22676,7 +22676,7 @@ v3 文档开篇即此原则：**屏幕上每一道波浪、每个光点都来自
 新预告 ⇒ **必须同时给这一步换新步号**，否则老存档会在推镜前把它挡掉（12-11 用户报的「通过 1-2 后
 BOSS 关预告对话丢失」正是这个坑，见 §179）。
 
-### 173.2 配表（`PVP-关卡.xlsx / 地块预告表`，源表；脚本 `tools/config/apply_patrol_preview.py`）
+### 173.2 配表（`PVP-关卡.xlsx / 地块预告表`，源表；脚本 `tools/config/patches/apply_patrol_preview.py`）
 
 | previewId | 类型 | 目标 | 前置 | 作用 |
 | --- | --- | --- | --- | --- |
@@ -22862,8 +22862,8 @@ BOSS 关预告对话丢失」正是这个坑，见 §179）。
 | `PVP-关卡.xlsx / 关卡地图格子奖励` | 3001 → 水手菇碎片 18013 ×10、3002 → 分裂菇碎片 18016 ×10（3001 原本误配成 18014「菇八戒」） |
 | `chapter_01.json`（preset → 发布） | 249 / 332 由 `bonus` 改成 `fixedResource`，`configId` 跟类型改名，加 `rewardId` 3001 / 3002；`requiredCells` 保持运行时的 `[288]` / `[310]`（= 1-2 的格），`requiredOpenedCellCount` 70 / 48 不变 |
 
-脚本：`tools/config/apply_bonus_preview.py`（追加两行）、`tools/config/add_preview_card_column.py`（加列 + 备注右移）、
-`tools/config/sync_patrol_preview_json.py`（5 列同步两份 JSON）、`tools/map-editor/copy_territory_maps.py --id chapter_01`（发布）。
+脚本：`tools/config/patches/apply_bonus_preview.py`（追加两行）、`tools/config/patches/add_preview_card_column.py`（加列 + 备注右移）、
+`tools/config/patches/sync_patrol_preview_json.py`（5 列同步两份 JSON）、`tools/map-editor/copy_territory_maps.py --id chapter_01`（发布）。
 
 ### 174.3 🔴 章节 json 必须走 preset + 发布，别手改运行时
 
@@ -23185,7 +23185,7 @@ opacity = mix(lo, hi, clamp(field, 0.0, 1.0));
   卡牌两格）一个不动 —— 重排要连带改三处 `requirePreviewId`，收益为零、出错概率不为零。
 - 第 2 章从此**一行预告都没有** ⇒ 不进 `previewCells` ⇒ 开局不再整关展示、BOSS 不再提前露虚影，
   只按「已解锁 / 起始区域」正常显示。
-- 脚本 `tools/config/remove_chapter2_preview.py`（zip 级只换 `xl/worksheets/sheet9.xml`，
+- 脚本 `tools/config/patches/remove_chapter2_preview.py`（zip 级只换 `xl/worksheets/sheet9.xml`，
   不 `wb.save()`；幂等：三个关卡号都不在表里就跳过）；改完 `sync_patrol_preview_json.py` 重出两份 JSON。
 
 ### 177.2 🔴 卡牌格的门槛从 `revealedCells` 改成 `previewCells`
@@ -23273,9 +23273,9 @@ opacity = mix(lo, hi, clamp(field, 0.0, 1.0));
 
 - 改的是源表 `X-新手引导.xlsx` 步骤页 `B28`：它走共享字符串 `sharedStrings.xml` 第 **129** 项，
   且**只被 `B28` 引用一次** ⇒ 只改那一项文本，不新增 `<si>`、不动 `count` / `uniqueCount`、
-  不碰 sheet XML（`t="s"` 保持不变）。脚本 `tools/config/rename_preview_guide_step.py`（幂等、
+  不碰 sheet XML（`t="s"` 保持不变）。脚本 `tools/config/patches/rename_preview_guide_step.py`（幂等、
   `--dry-run`、改前备份 `%TEMP%/guide_step_rename_backup`）。
-- 改完必须跑 `tools/config/export_guide_step.py` 重出 `assets/remoteRef/guideStep.json` 与
+- 改完必须跑 `tools/config/patches/export_guide_step.py` 重出 `assets/remoteRef/guideStep.json` 与
   `doc/塔防数据配置/json/client/guideStep.json`（源表是唯一真源，不手改 JSON）。
 - 代码侧只改注释里的步号（`10-1` → `10-2`）：`PREVIEW_GUIDE_DIALOG = 'D18'` 是按**台词组**反查，
   号变了不用改代码。
@@ -24147,7 +24147,7 @@ freeCenter = (−108.8 + 270) / 2 = 80.6           // 可用区中点
 - 文案变长到 16 字 ⇒ `TERRITORY_DECORATION_BUBBLE_MAX_WIDTH` **300 → 320**
   （16×17 + 左右各 16 = 304，300 会把最后一个字压进 SHRINK；320 仍只是「三个格子宽」）。
 
-**工具**：`tools/config/apply_build_resource.py --build-id 69001 --icon image/buildings/base_main`
+**工具**：`tools/config/patches/apply_build_resource.py --build-id 69001 --icon image/buildings/base_main`
 （zip 级改 C 列，不 `wb.save()`）。导出必须单簿 + 压缩：
 
 ```
@@ -24189,12 +24189,12 @@ python tools/ref/ref_compress_json.py "$TMP/json/client" --table build
 | `新手引导步骤` | 删掉 `3-1` 整行；`2-3` 的 `nextStep`（L 列）由 `3-1` 改成 `4-1` |
 | `新手引导台词` | 删掉 `D04` 那一行（`401`） |
 
-脚本：`tools/config/remove_guide_step_3_1.py`（幂等 / `--dry-run` / 备份到
+脚本：`tools/config/patches/remove_guide_step_3_1.py`（幂等 / `--dry-run` / 备份到
 `%TEMP%/guide_drop_3_1_backup`）。改完必须重出三份 JSON：
 
 ```
-python tools/config/export_guide_step.py
-python tools/config/apply_guide_dialog_from_xlsx.py
+python tools/config/patches/export_guide_step.py
+python tools/config/patches/apply_guide_dialog_from_xlsx.py
 ```
 
 🔴 **必须是"删整行"，不是"清空格子"**：`export_guide_step.py` 逐行读到空 `stepId` 就 `break`，
@@ -24401,7 +24401,7 @@ python tools/config/apply_guide_dialog_from_xlsx.py
 | `PVP-建筑.xlsx` · `救援宝箱` | `B7` | 387 → 267 | `monsterBoxRescue.json`（气泡 / `D14` 强制引导 / `D15` 开箱后台词 / 站主角） |
 | `PVP-关卡.xlsx` · `地块预告表` | `C14`（`previewId 11`） | 387 → 267 | `territoryPreview.json`（1-1 通过披露 ⇒ 195.2 那三条表现跟着走） |
 
-写盘走 `tools/config/move_rescue_box_cell.py`（zip 级只换两个 `<v>`，不 `wb.save()`；幂等 + 备份）。
+写盘走 `tools/config/patches/move_rescue_box_cell.py`（zip 级只换两个 `<v>`，不 `wb.save()`；幂等 + 备份）。
 
 🔴 **别只改 JSON 不改 xlsx**：`monsterBoxRescue` / `territoryPreview` 都是导表产物，下次
 `npm run config:export` 会把 JSON 覆盖回 xlsx 里的旧格。
@@ -24438,7 +24438,7 @@ python tools/config/apply_guide_dialog_from_xlsx.py
 （既没虚影也没模型，玩家看不到那里有宝箱）。`previewId` 留洞不重排（`4/5/6` 是历史洞、
 `12/13` 已给卡牌奖励格），所以第 5 格取 **`14`**。
 🔴 `requirePreviewId` 一律 `1`（通关 `10001` 后披露），与新 `unlock.requiredCells: [327]` 对齐。
-🔴 写盘走 `tools/config/update_patrol_preview_cells.py`（`--check` / `--apply`）。源表是 zip 级
+🔴 写盘走 `tools/config/patches/update_patrol_preview_cells.py`（`--check` / `--apply`）。源表是 zip 级
 手术：`C11/C12/C13` 只换 `<v>`（样式 `s="6"` 不动）；备注列 `F` 是共享串 ⇒ **新增 5 条 `<si>`
 追加到 sst 末尾**（不改原有 si 文本，索引可能被别的单元格共用），`count` / `uniqueCount` 各 `+5`；
 新行插在 `</sheetData>` 前；`<dimension>` 到 `A1:F17`。同一脚本同步 `json/client` 与
@@ -24457,9 +24457,9 @@ python tools/config/apply_guide_dialog_from_xlsx.py
 
 - **配表**：`PVP-关卡.xlsx` · 地块预告表 5 行（`previewId 8/9/10/11/14`）的 `requirePreviewId`
   `1 → 0`（＝不填前置、直接展示，与 `previewId 1` 关卡 1-1 同拍）；备注改为
-  「进入游戏即预告（与 1-1 同时），锁着」。脚本 `tools/config/patrol_preview_open_early.py`
+  「进入游戏即预告（与 1-1 同时），锁着」。脚本 `tools/config/patches/patrol_preview_open_early.py`
   （zip 级只换 D 列 `<v>` + 5 条共享串文本，幂等 + 备份）；再用本表打表工具
-  `tools/config/sync_patrol_preview_json.py` 落 `json/client` 与 `assets/remoteRef`。
+  `tools/config/patches/sync_patrol_preview_json.py` 落 `json/client` 与 `assets/remoteRef`。
   验证：`npm run config:validate` 通过；`export_tafang.mjs --no-publish` dry-run 产出的
   `territoryPreview.json` 与当前产物同构（全量导表现在能跑通，但会重导别人在途的表 ⇒ 本表仍走单表 sync）。
 - **行为侧零改动**（链路本来就全吃 `previewCells`）：披露 → `territoryRevealedCells` 无条件并入
@@ -25580,7 +25580,7 @@ if (shown.focusNode.startsWith('Map/Chest') && this.popupManager.get(TerritoryMo
 - `PVP-建筑.xlsx` 救援宝箱 `B7`：267 → 246（zip 级手术，不 `wb.save()`）。
 - `assets/remoteRef/monsterBoxRescue.json`、`doc/塔防数据配置/json/client/monsterBoxRescue.json`：
   `cellId 267 → 246`。
-  脚本：`python tools/config/move_rescue_box_cell_267_to_246.py --check` / `--apply`（幂等）。
+  脚本：`python tools/config/patches/move_rescue_box_cell_267_to_246.py --check` / `--apply`（幂等）。
 - 🔴 `territoryPreview` **不动**：5 行 226/246/247/267/287 是「每格一条预告」，246 本来就有
   `previewId 9`；锚点在组内换格不改预告集合，`PVP-关卡.xlsx C14` 保持 267。
 - 6-1 引导**自动跟随**：`focusNode = Map/Chest_Rescue` 是逻辑焦点，`guideMapFocusCells` 直接读
@@ -25965,7 +25965,7 @@ if (shown.focusNode.startsWith('Map/Chest') && this.popupManager.get(TerritoryMo
 
 * 来源：`F:/豆包生成/角色attack普攻描述.xlsx` 的「普通攻击描述」列，按「普攻技能/特效依据」
   列里的 skillId 落到对应 `pvpSkill` 行（32 个普攻行；强化技 / 武将技 / 守卫塔行留空）。
-* 脚本 `tools/config/add_pvp_skill_desc_column.py`（预演 / `--apply`，幂等）：
+* 脚本 `tools/config/patches/add_pvp_skill_desc_column.py`（预演 / `--apply`，幂等）：
   * 源表 `D:/Alan/Project/POW/doc/塔防数据配置/PVP-技能.xlsx` 的 W 列（行 2~6 表头 + 32 数据格，inlineStr），
     备份 `tmp/backup_pvp_skill_desc_20261216/`；
   * 转表产物 `doc/塔防数据配置/json/client/pvpSkill.json`：32 行补 `"desc":"..."`，其余行不写键；
@@ -26373,10 +26373,170 @@ if (shown.focusNode.startsWith('Map/Chest') && this.popupManager.get(TerritoryMo
 - 用户：「将水手菇和分裂菇的模型对换下，换阵的引导卡牌改成分裂菇，引导表的水手菇的名字文案也要改，看下关卡预告的配置要不要同步修改，检查下哪些配置需要同步修改，chapter01的格子奖励我已经对换了」。
 - 现状（用户已在 preset 对换，未发布）：`tools/map-editor/presets/territory/chapter_01.json` 里 249 → `rewardId 3001`（水手菇碎片 18013）、332 → `rewardId 3002`（分裂菇碎片 18016）；已跑 `copy_territory_maps.py --id chapter_01` 发布到 `assets/resources/config/territory-maps/chapter_01.json` 与策划 `sever/territorymap/`（同一拍还带出 preset 里 `randomSites.buildingIds` 的 69024 由 312 挪到 352）。
 - 同步对换点（检查结果）：
-  1. **预告表卡牌形象**（这决定格上站哪张卡 = 模型）：`PVP-关卡.xlsx / 地块预告表` 12 行（332）`previewCardId` 68011 → **68014（分裂菇）**、13 行（249）68014 → **68011（水手菇）**，F 列备注同步；两份导出 JSON `json/client/territoryPreview.json`、`assets/remoteRef/territoryPreview.json` 已重写（写json 由 `tools/config/swap_preview_cards_332_249.py` 完成；⚠️ `PVP-关卡.xlsx` 正被 Excel 占用时该脚本会跳过源表并提示，关闭 Excel 后重跑即可补写 E15/E16 + 备注）。
+  1. **预告表卡牌形象**（这决定格上站哪张卡 = 模型）：`PVP-关卡.xlsx / 地块预告表` 12 行（332）`previewCardId` 68011 → **68014（分裂菇）**、13 行（249）68014 → **68011（水手菇）**，F 列备注同步；两份导出 JSON `json/client/territoryPreview.json`、`assets/remoteRef/territoryPreview.json` 已重写（写json 由 `tools/config/patches/swap_preview_cards_332_249.py` 完成；⚠️ `PVP-关卡.xlsx` 正被 Excel 占用时该脚本会跳过源表并提示，关闭 Excel 后重跑即可补写 E15/E16 + 备注）。
   2. **换阵引导卡牌**（`11-1` / `D21`，332 通关成功触发）：`GuideLineupConfig.LINEUP_GUIDE_CARD_ID` `'68011'` → `'68014'`（`LINEUP_GUIDE_CARD_FOCUS` 自动变 `CardList/Card_68014`），双孔 / `handKey` / `revealGuideCard` 随之指分裂菇。
   3. **引导表文案**：`X-新手引导.xlsx / 新手引导台词` D21 2101「水手菇入伙啦！…」→「分裂菇入伙啦！…」、2102（源表此前已改为「点底栏「英雄」，先点击[水手菇]解锁，再点「队伍编辑」调整阵容。」）→「…先点击[分裂菇]解锁…」；跑 `apply_guide_dialog_from_xlsx.py` 重导 `json/client/guideDialog.json`、`assets/remoteRef/guideDialog.json`、`json/sever/guideDialog.json`（2102 随之补齐为源表新文案）。
   4. 无需改：`guideStep 11-1`（focusNode `CardLineup/TeamEdit`、dialogId D21、completeCond `teamEditTapped` 不变）；`levelMapGrideReward` 3001/3002 与碎片道具 18013/18016 本身不变（只是 249/332 引用互换）；`sever/territoryPreview.json` 只含 previewId/type/target/requirePreviewId（且是旧版），不含 `previewCardId`，不写。
   5. 代码注释同步：`TerritoryBonusCard` / `TerritoryViewState` / `TerritoryMapView` / `TerritoryPreviewConfig` / `TerritoryStationPresentation` / `MainTerritoryMap` / `CardLineupPage` / `GuideLineupConfig` 的 332 水手菇 / 249 分裂菇 → 332 分裂菇 / 249 水手菇。
 - 测试：`territory-bonus-card` 期望改为 `{332:68014,249:68011}`、`rewardId {332:3002,249:3001}`；`guide-composition`、`guide-wiring` 断言 68014；`territory-unlock-reward-routing`、`territory-condition-chest` 夹具同步。11 个引导/领地测试文件 227/227 绿；`tsc --noEmit` 0；`verify:hygiene` OK。
 - 补记（12-17 10:59 后）：用户关闭 Excel 后已重跑 `swap_preview_cards_332_249.py`，`PVP-关卡.xlsx / 地块预告表` E15 = 68014、F15 备注「分裂菇 68014」，E16 = 68011、F16 备注「水手菇 68011」，与两份 `territoryPreview.json` 一致。顺带修掉脚本备注判断的 bug：原按「sst 里有没有新文本」判断，而两条备注互为对方目标文本 ⇒ 恒跳过；现改为按 F15/F16 的 si 引用取当前文本、与旧值对上才互换。再跑一次输出 `[skip]` 已幂等。
+
+## 246. 已通过关卡只留最新气泡；领地默认相机改为「最新已解锁未通过关卡」居中（2026-12-17 第 260 批）
+
+用户：「其他已通过的关卡不展示气泡，只展示最新一个已通过的气泡，以及还未通过的关卡的气泡；
+领地相机的默认位置由初始位置改成一个进入关卡所在的章节最新一个未通过的关卡居中显示
+（没有解锁的未通过关卡，就用最近1个已通过的做居中），从其他界面切换到领地也是这个相机位置」。
+
+- **关卡编号气泡**：`model/TerritoryLevelBubble.ts` 新增 `territoryLatestPassedStageLevelId(sites, stageByCell, progress)`
+  —— 主线 `stage`/`boss` 站点里 `isAreaPassed` 且 `stage`（次 `levelId`）最大的一关，未通过返回 `0`，跳过 `isDisabled`。
+  `TerritoryMapView.syncStations` 每轮算一次并透传给 `stationRenderOf(..., latestPassedStageLevelId)`；
+  `TerritoryStationPresentation` 的已通过分支只对「主线且非最新」关卡把 `levelBubble` 置 `undefined`
+  （视图据文案为空整颗收起，连底图一起藏），最新已通过关卡保留蓝气泡，未通过（含预告红气泡）照旧。
+  异步据点 PVP / 问号徽标不受影响；`latestPassedStageLevelId = 0`（老夹具单站调用）不隐藏。
+- **默认相机**：`model/TerritoryHomeFocus.ts` 新增 `territoryDefaultCameraCell(sites, stageByCell, progress, startCellId)`：
+  1) 已解锁（`isCellUnlocked`）且未通过（`!isAreaPassed`）的关卡里取最新一关的承载格（优先 `buildingId`）；
+  2) 没有则取最近 1 个已通过关卡的承载格；
+  3) 两者皆无（新章未买关）回退原初始位置：本章第一关承载格（优先 `buildingId`），无绑定回 `startCellId`。
+  `MainTerritoryMap.renderAll` 的 `resetScroll` 默认落点与 `restorePreviewGuideCamera`（预告演完回位）
+  都改调它；`focusCell` 与战斗返回 `returnCamera` 分支仍优先于默认相机。只认 `stage`/`boss`，
+  异步据点 / 巡逻宝箱不参与；缺进度/绑定返回 `startCellId`。
+- 判据：`tests/territory-stage-bubble-latest.test.ts`（新增 4 条：纯函数 + 旧/新已通过气泡 + 未通过/预告气泡 + 接线）、
+  `tests/territory-default-camera.test.ts`（新增 7 条：最新已解锁未通过 / 多关取最新 / 无解锁退最近已通过 / 新章退第一关 /
+  多格优先建筑 / 缺数据兜底 / 接线）；`territory-return-focus`、`territory-preview-guide` 源码守卫改认新默认函数；
+  `territory-guide-advance` 夹具按新默认相机调整初始解锁集（默认仅解锁 10，需要下一关 20 的用例显式传入）。
+  验证：直接相关 14 文件 169/169 绿；新增与调整后 25/25 绿；`npx tsc --noEmit` 0；`npm run verify:hygiene` OK。
+
+## 247. 女主角位置：解锁后站「最新已通过关卡承载格」，通过新关卡走过去（2026-12-17 第 261 批）
+
+用户：
+> 「女主角解锁后出现在最新一个（已通过的关卡地块上，层级在关卡图标的上层）；
+> 当玩家通过新的关卡时，女主角会移动到新关卡（播放walk动画，移动速度=50px），
+> 先播放地块生成动效，动效结束，女主角再移动；移动到新关卡在原地播放待机动作」。
+
+- **模型**：`model/TerritoryChestRescueHero.ts`
+  - `ITerritoryChestRescueHero` 扩为 `{ cellId（目的地格）, cardId, rescueCellId（救援表格号 / 稳定身份） }`；
+  - 新增 `territoryRescueHeroStageCell(sites, stageByCell, progress)`：复用 `territoryLatestPassedStageLevelId`
+    取最新已通过主线关卡的 `levelId`，再在该关 `stage` / `boss` 站点里优先挑配了 `buildingId` 的承载格
+    （与 `territoryDefaultCameraCell` / `territoryNodeCarrierByCell` 同口径，同档 `cellId` 升序）；
+  - `buildTerritoryChestRescueHeroes(rules, progress, sites?, stageByCell?)` 解锁后目的地 = 该承载格，
+    无关卡绑定 / 还没通过任何关卡退回救援格；`rescueCellId` 始终是救援表格号。
+- **视图状态**：`TerritoryViewState.buildTerritoryViewState` 把 `state.map?.sites` 与
+  `state.stageByCell ?? EMPTY_STAGE_BY_CELL` 传进 `buildTerritoryChestRescueHeroes`（与 `progress` 同一拍快照）。
+- **视图**：`view/TerritoryChestRescueHeroView.ts`
+  - `visuals` 改按**救援格号**（稳定身份）索引；目的地换格时复用同一节点走过去，不重建、不瞬移；
+    首次出现（解锁 / 进页面）直接站在目的地格；目标格换格后先置 `waitingMove`，等 `sync` 第 5 参
+    `canStartMove(目标格)` 放行才起走；到达精确落位、重置待机计时并 `setAnimation(idle)`；
+  - 行走：`TERRITORY_RESCUE_HERO_MOVE_SPEED = 50` px/s 直线步进；`resolveMoveSkeletonClip` 只认 `move`
+    （兼容 `walk`），没有行走动画的模型位置照走、保持待机；`step` 里行走中不推进 idle/attack 切段；
+  - 层级：节点仍排在 `StationIconLayer` 末尾（`setSiblingIndex(parent.children.length - 1)`，压在关卡图标上层）；
+  - `playPop(cellId)` / `hasVisual(cellId)` 仍按救援格号点名（目的地已换格也命中），`modelTopOffset(cellId)`
+    只按当前目的地格回答；弹出播完回调仍回传救援格号（页面拿它查 `afterDialogId` / D20）。
+  - `view/TerritoryViewUtil.ts` 新增 `resolveMoveSkeletonClip`（`move` 优先、兼容 `walk`）。
+- **地图视图**：`TerritoryMapView.renderMap` 给 `rescueHeroView.sync` 传 `(cellId) => this.canRescueHeroStartMove(cellId)`；
+  `canRescueHeroStartMove` 在目的地格仍播 `hexSpawn` / `hexRecolor`，或整批 `hexSpawnRemainingSeconds() > 0` 时返回 `false`
+  （「先播地块生成动效，动效结束再走」）；`update` 里的 `rescueHeroView.step(dt)` 接线保持不变。
+- **测试**：新增 `tests/territory-rescue-hero-move.test.ts`（目的地承载格 / 首领多格 / 无绑定退回 / disabled 跳过 /
+  等闸不瞬移 / 50px/s 步进与途中 sync 不拽回 / 到点回待机计时清零 / 无 move 模型照样走 / 救援格点名与回调 /
+  移动动画解析 / ViewState 与 MapView 接线，11 条）；`territory-chest-rescue-hero.test.ts` 期望补 `rescueCellId`；
+  `tests/helpers/territory-map-view-sandbox.ts` 补齐 `TerritoryHexSpawn.remainingSeconds` 与
+  `TerritoryChestRescueHeroView` 调用面桩。验证：相关 10 文件 100/100 绿；`npx tsc --noEmit` 0；`npm run verify:hygiene` OK。
+
+## 248. 角色点击表情（蓝底框 + 5 张随机表情）；站点气泡节点缩小到 85%（2026-12-17 第 262 批）
+
+用户：
+> 「这个节点缩小成 85%」
+> 「用这个蓝色的底框 + 表情 icon 的形式 [表情_耍帅 / 笑哭 / 开心 / 呕吐 / 生气] 点击领地上的角色和卡牌角色模型时随机播放表情
+>  表情包 + 气泡的大小不超过 30px * 30px，表情可以有一部分略微超出一点底框 3~5px」。
+
+- **气泡 0.85**：`TerritoryStation.prefab` 的 `LevelBubble._lscale` 0.9 → **0.85**；`TerritoryLevelBubble.TERRITORY_PVP_BUBBLE_SCALE`
+  同步 0.85（`TERRITORY_PVP_BUBBLE_BADGE_SCALE = 1 / 0.85` 自动跟随），`LevelBubbleLevelBadge._lscale` 1.1111 → **1.1765**
+  （视觉大小不变）。`TerritoryStationView.setGuideBubbleScale` 仍按 `next * TERRITORY_PVP_BUBBLE_SCALE`；prefab 两棵气泡默认 `_active=false`。
+- **素材**：5 张 256×256 透明表情 `assets/bundles/battle/image/spawn-region/emote_{swag,laugh,happy,puke,angry}.png` + meta
+  （`sprite-frame` / `packable:false` ⇒ 不进已超容量的 `resources/image/territory` 图集；`userData.imageUuidOrDatabaseUri` 必须指向本图 `@6c48a`）。
+  蓝底框**复用** `pvp_clear_frame`（94×103，`image/spawn-region/`，不另存新图）。
+- **口径（`model/TerritoryCharacterEmote.ts`，零 cc；2026-12-17 二次调整：用户「现在点出来的表情没有蓝色底框，整体的大小可以再大 2 倍，有个 Q 弹的动画，气泡框要跟随模型一起移动」）**：
+  外接框上限 `MAX_SIZE = 60`（原 30 的 2 倍）；蓝框高 `FRAME_HEIGHT = 60`、宽 `60×94/103 ≈ 54.76`（保持原比例）；
+  icon 边长照已通关 PVP 徽标的 `74:103` 比例 `60×74/103 ≈ 43.11`，**叠在蓝框里面**（旧版 icon 30 大于蓝框 20×22，
+  表情图内容几乎占满画布 ⇒ 蓝框被完全盖住看不见）；`ICON_Y = 60 × BODY_CENTER_LIFT_Y / 103 ≈ 2.33`；
+  `GAP_PX = 2` 悬浮在模型可见顶上方；`territoryCharacterEmotePick(roll, count)`（越界夹回，无图 `-1`）、
+  `territoryCharacterEmoteScale`（Q 弹关键帧：0 → 1.22 → 0.88 → 1.08 → 0.97 → 1，smoothstep 过渡，峰值 `OVERSHOOT = 1.22`，
+  `POP_SECONDS = 0.42`，非法给 0）、`territoryCharacterEmoteAlpha`（展示段 1，末 0.18s 线性淡出，总长 0.9s；非法给 0）。
+- **视图 `view/TerritoryCharacterEmoteView.ts`（非 Component，照 `TerritoryConditionFlightView` 范式）**：
+  节点惰性建一次后复用（根 `CharacterEmote` 54.76×60 + 子 `Frame` 54.76×60 先建、`Icon` 43.1×43.1 后建，Sprite `trim=false` + `CUSTOM`），
+  `setArt(frame, icons)` 缺任一即收起；`play(anchorOrProvider, roll)` 支持静态锚点或**返回当前锚点的跟随函数**，
+  根中心 = anchor.y + GAP + 30；`step(dt)` 每帧重算跟随源（模型走动 / 巡逻时气泡贴着头顶走，解析失败保留上次位置），
+  逐帧写 Q 弹缩放 / `UIOpacity`，播完自动 `active=false`；不建 tween；`clear()` 同时清跟随源。
+- **接线**：`TerritoryMapArt` / `ITerritoryBattleArt` 增 `characterEmoteFrames?`；`TerritoryPageAssets.loadTerritoryBattleArt`
+  `loadTerritoryCharacterEmoteFrames(assets)` 预载 5 帧（缺帧过滤）；`TerritoryMapView`：
+  `renderMap` 注入 `new TerritoryCharacterEmoteView(this.stationBadgeLayer)` + `setArt(pvpClearBubbleFrame, characterEmoteFrames)`
+  （缺图清空）；`update` 里 `if (characterEmoteView?.hasActive) step(dt)`；`resetChapterPresentation` / `onDestroy` /
+  缺图分支共 3 处 `clear()`；`onStationClick` 在 `site === null` 早退后调 `playCharacterEmote(site.cellId)`
+  （**不吞事件**：锁定抖动 / 点击反馈 / `ChestHint` / Intent 照旧）；锚点抽成 `characterEmoteAnchor(cellId)`，优先
+  `rescueHeroView` → `bonusCardView` → `bossGuardView` → `monsterPatrolView`，点击时把 `() => characterEmoteAnchor(cellId)`
+  作为跟随源传给表情视图（2026-12-17 二次调整）。
+- **332 / 249 点不出表情的根因（2026-12-17 二次修复）**：这两格是 `fixedResource` + `rewardId 3001/3002`（模型由 `bonusCardView` 按预告表站在格上），
+  领取后 `stationRenderOf` 宝箱分支 `interactive: !claimed && !pending` 把命中区关掉 ⇒ 根本收不到 `STATION_TAP`。
+  改为 `interactive: modelCell ? !pending : !claimed && !pending`（`modelCell = territoryCellHostsModel(...)`）：领完后模型仍站在格上可点弹表情；
+  Model 侧 `handleUnlockThenPass` 对 `isOwned` 直接 return，不会重发通关请求。
+- **测试**：新增 `tests/territory-character-emote.test.ts`（16 条：素材/meta/bundle、尺寸与 3~5px、纯函数端点、
+  视图行为、`modelTopAnchor`、MapView 接线守卫、prefab 0.85 与角标 1.1765）；`territory-page-split.test.ts` 同步 0.85 并修正
+  过期断言（`ConditionChest` 已排在 `ChestBubble` 之后；根按钮 `_transition` 恢复 SCALE=3、两棵气泡默认收起）；
+  `territory-bubble-red-frame.test.ts` 桩表补 `TerritoryCharacterEmote` 并断言 5 帧进 art；
+  4 个内联沙盒 + `tests/helpers/territory-map-view-sandbox.ts` 补 `modelTopAnchor` / `TerritoryCharacterEmoteView` 空壳桩。
+  验证：直接相关测试（含新增 16 条）绿；`npx tsc --noEmit` 0；`npm run verify:strict` 0；`npm run verify:hygiene` OK。
+
+## 249. 解锁分裂菇与上阵拆成两段引导（§232 后续）：11-1~11-5 / D21~D25（2026-12-17 第 266 批）
+
+- **需求**（用户 2026-12-17）：
+  ① 进入卡牌界面只给【分裂菇】卡牌挖孔高亮 + 手指动画，豌豆游侠讲话「点击分裂菇卡牌」；进卡牌详情后【解锁】按钮挖孔 + 手指；关闭新英雄解锁界面后，详情【返回】按钮挖孔 + 手指（点英雄 icon 进入卡牌界面后整套都是强制引导）。
+  ② 回到卡牌界面「队伍编辑」按钮挖孔 + 手指，豌豆游侠讲话「点击队伍编辑按钮」（打开队伍编辑弹窗以前都是强制引导）；打开弹窗以后变成弱引导，豌豆游侠讲话「点击下阵绿品卡牌，再点击新卡牌即可上阵」。
+- **配表**（`doc/塔防数据配置/X-新手引导.xlsx`；幂等补丁 `tools/config/patches/apply_lineup_guide_split_steps.py`，zip 级改 xlsx）：
+  - 旧单旁支 `11-1`（一个 `hole` 步双孔：`CardLineup/TeamEdit` 主孔 + `alsoKey/handKey = CardList/Card_68014`，开场 D21 两句）删除，拆成 5 个 `triggerType=event`、`nextStep=end` 旁支步（排在主链 `8-2` 之后）：
+
+    | 步 | maskType | focusNode | 完成判据 | 台词组 / 文案 | 含义 |
+    | --- | --- | --- | --- | --- | --- |
+    | 11-1 | holeLock | `CardList/Card_68014` | `cardSelected:68014` | D21 / 2101「分裂菇入伙啦！点底栏「英雄」，点击分裂菇卡牌。」 | 卡牌界面挖孔高亮分裂菇卡（单孔） |
+    | 11-2 | holeLock | `CardDetail/BtnUpgrade` | `cardLevelUp:68014` | D22 / 2201「点击「解锁」，让分裂菇加入队伍。」 | 详情页【解锁】按钮 |
+    | 11-3 | holeLock | `CardDetail/Back` | `cardDetailBackTapped:68014` | D23 / 2301「点击返回按钮，回到卡牌界面。」 | 新英雄解锁页关闭后详情页【返回】 |
+    | 11-4 | holeLock | `CardLineup/TeamEdit` | `teamEditTapped` | D24 / 2401「点击「队伍编辑」按钮，调整上阵阵容。」 | 回卡牌页【队伍编辑】（打开弹窗前仍强制） |
+    | 11-5 | none（弱引导） | 空（无遮罩） | `lineupCardDeployed` | D25 / 2501「点击下阵绿品卡牌，再点击新卡牌即可上阵。」 | 布阵弹窗打开后弱引导 |
+
+  - 台词页 `D21` 改为单句（原第 2 句改为 `D22`），新增 `D22~D25`（id `2201~2501`，均 1 句 / `prefab` 立绘）；共 43 句 / 21 组（D01~D25，D04/D13/D14/D15 留洞）。
+  - 导出产物：`assets/remoteRef/guideStep.json`、`assets/remoteRef/guideDialog.json` 与 `doc/塔防数据配置/json/{client,sever}/` 对应三份已重生成（`export_guide_step.py` / `apply_guide_dialog_from_xlsx.py` 均输出 `[skip]` 幂等）。
+- **配置常量** `assets/script/app/guide/model/GuideLineupConfig.ts`：`LINEUP_GUIDE_CARD_ID='68014'`、`LINEUP_GUIDE_CARD_FOCUS='CardList/Card_68014'`、`LINEUP_GUIDE_FOCUS='CardLineup/TeamEdit'`、`LINEUP_GUIDE_UNLOCK_FOCUS='CardDetail/BtnUpgrade'`、`LINEUP_GUIDE_BACK_FOCUS='CardDetail/Back'`、`LINEUP_GUIDE_COND='teamEditTapped'`、`LINEUP_GUIDE_BACK_COND='cardDetailBackTapped'`、`LINEUP_GUIDE_DEPLOY_COND='lineupCardDeployed'`、`LINEUP_GUIDE_STEP_{CARD,UNLOCK,BACK,EDIT,BOARD}='11-1'..'11-5'`。
+- **代码**：
+  - `app/card/CardLineupPage.ts`：`bindTeamEdit()` 只挂单孔锚点 `cardAnchor(Focus).key = LINEUP_GUIDE_FOCUS`（去掉 `alsoKey/handKey`）；`onTeamEditClick` 首行 `reportGuideComplete(LINEUP_GUIDE_COND)`。
+  - `app/card/CardUpgradePage.ts`：`onInit` 在 `closeButton.node` 上 `getComponent(GuideFocusAnchor) ?? addComponent(GuideFocusAnchor)` 挂 `key = CardDetail/Back`、`shownAt = Date.now()`；`onCloseClick` 在 `closeByButton()` 前 `const cardId = this.guideCardId; if (cardId) reportGuideComplete(LINEUP_GUIDE_BACK_COND, cardId)`。
+  - `app/card/LineupBoardController.ts`：`onIntent` 的 `Toggle` 在 `model.toggle(event.cardId)` 后若 `model.snapshot?.deployedIds.has(event.cardId)` 则 `reportGuideComplete(LINEUP_GUIDE_DEPLOY_COND)`（弱引导 `11-5` 上阵即完成）。
+  - `app/bootstrap/guide/GuideComposition.ts`：
+    - `detachedEnded`：`lineupChainStep(completedStepId)` 负责同拍接段（`11-1 → 11-2`、`11-3 → 11-4`，经 `controller.enterEvent` 成功就 `return` 不收层；`chainedEventStepId` 优先不变）；`completedStepId === '11-2'` 记 `afterUnlockCloseStepId='11-3'`，`=== '11-4'` 记 `afterBoardOpenStepId='11-5'`。
+    - `onPopupStackChanged`：`source instanceof CardUnlockedPage` 且已关闭（`!opened`）→ `enterStepAfterUnlockClose()`；`source instanceof LineupBoardPage` 且已打开（`opened`）→ `enterStepAfterBoardOpen()`；成功时 `enterEvent` 内部已同步 `publish` 触发 `renderState`，直接 `return` 不重复画。
+    - `renderState`：`popupManager.get(CardUnlockedPage)` 在前台时整层 `view.hide()` + `setGuideCardScrollLocked(false)` + `restoreDialogHud()`（新英雄解锁页是整屏 + 任意处点击关闭，`holeLock` 遮罩不能压在它上面吃掉关闭点击）；`otherCard` 对 `CardDetail/*` 焦点按 `completeCond` 后缀卡 id（`cardLevelUp:` / `cardDetailBackTapped:`）匹配 `CardUpgradePage.guideCardId`（同一张卡的详情在前台才画 11-2 / 11-3）。
+    - `resolveEffectiveFocusKey`：`CardList/*` / `CardDetail/*` 且 `CardUpgradePage` 不在前台时，无 `CardLineupPage` 退 `Main/CardEntry`；有 `CardLineupPage` 且焦点是 `CardDetail/*` 时按判据后缀退 `CardList/Card_<id>`。
+    - `setPageHost`：`keepLineupDialog` 覆盖 `focusNode === CardLineup/TeamEdit` 或 `startsWith('CardList/')` 或 `startsWith('CardDetail/')` 且宿主有 `CardLineupPage`（跨页落回卡牌页 / 详情页时保留台词条与挖孔同步展示）。
+- **测试**：`tests/guide-event-step.test.ts`（旁支清单补 `11-1~11-5`，逐段断言 maskType / focusNode / 判据 / dialogId）、`guide-dialog.test.ts`（43 句 / 21 组 / `D21~D25` 文案与立绘）、`guide-controller.test.ts`（弱引导含 `11-5`）、`guide-progress.test.ts`（`holeLock` 含 `11-1~11-4`）、`guide-wiring.test.ts`（新常量与接线守卫）、`guide-composition.test.ts`（11-1 单孔 + 领地图退 `Main/CardEntry`、切页保留台词条覆盖 `11-1~11-4`、分段接续 `11-1 → 11-2` / 同拍、11-2 暂停/解锁页收起、`CardUnlockedPage` 关闭接 `11-3`、`11-3 → 11-4`、`LineupBoardPage` 打开接 `11-5`、`CardDetail/Back` 回退分裂菇卡与其他卡详情让位）、`territory-tab-return-optimization.test.ts`（沙盒 imports 补新常量与弹窗桩）、`card-detail-layout.test.ts`（沙盒补 `GuideFocusAnchor` / `GuideLineupConfig` / `GuideEvents` 桩与 `node.getComponent/addComponent`）。
+- **验证**：`guide-composition` + `guide-wiring` 84/84；`guide-*` 358 条中 356 通过（余 2 条为既有基线红：`guide-focus-visibility` 遮罩写入次数、`card-detail-layout` 颜色常量缺失）；`npx tsc --noEmit` 0；`npm run verify:layout` / `verify:defs` 0；`npm run verify:hygiene` 仅根目录既有杂物红（与本次无关）。
+- **待办**：源表当时被 WPS 占用无法替换，补丁目标文件留在 `doc/塔防数据配置/X-新手引导.xlsx.tmp`（与 `tmp/guide_split/X-新手引导.xlsx` 一致）；关闭 WPS 后执行 `python -X utf8 tools/config/patches/apply_lineup_guide_split_steps.py` 落盘，再清理该 `.tmp`。
+
+## 250. 10005 首领战「战前 / 战后」旁支引导（12-1 / 13-1、D26 / D27）（2026-12-17 第 267 批）
+
+- **需求**（用户 2026-12-17）：进入第 10005 战斗前触发引导对话 —— 豌豆游侠「终于来打这个大家伙了」＋冒险家两个选项（「手拿把捏，出战」→ 豌豆游侠「等等我，一起」；「上吧，小豌豆，决定就是你了」→ 豌豆游侠「呵呵呵」）；10005 胜利通过后返回领地弹出豌豆游侠「没想到我们已经这么强了，轻轻松松就解决了他」；「对话引导强制弹出，不设遮罩，点击就关闭」；同步源表。
+- **配表**（`doc/塔防数据配置/X-新手引导.xlsx`；幂等补丁 `tools/config/patches/apply_boss10005_guide_steps.py`，zip 级改 xlsx）：
+  - 步骤页追加两行（第 32 / 33 行，`triggerType=event`、`nextStep=end`、排在主链 `8-2` 与 `11-1~11-5` 之后）：
+
+    | 步 | flowName | maskType | focusNode | requireAction | dialogId | completeCond | skipAble |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | 12-1 | 首领战前 | none | 空 | click | D26 | click | 0 |
+    | 13-1 | 首领战后 | none | 空 | click | D27 | click | 0 |
+
+  - 台词页追加 `D26` 5 句（`2601` 豌豆游侠「终于来打这个大家伙了」；`2602` 冒险家「手拿把捏，出战」`a` → `2604`；`2603` 冒险家「上吧，小豌豆，决定就是你了」`b` → `2605`；`2604` 豌豆游侠「等等我，一起」；`2605` 豌豆游侠「呵呵呵」）与 `D27` 1 句（`2701` 豌豆游侠「没想到我们已经这么强了，轻轻松松就解决了他」）；共 49 句 / 23 组（D01~D27，D04/D13/D14/D15 留洞）；H4 提示改 `D01~D27`。
+  - 导出产物已重生成：`assets/remoteRef/guideStep.json`（27 步）、`assets/remoteRef/guideDialog.json`、`doc/塔防数据配置/json/{client,sever}/guideStep.json` / `guideDialog.json`；补丁与导出脚本复跑均 `[skip]` / 幂等。
+- **配置常量** `assets/script/app/guide/model/GuideBoss10005Config.ts`：`BOSS_10005_LEVEL_ID=10005`、`BOSS_10005_PRE_STEP='12-1'`、`BOSS_10005_PRE_DIALOG='D26'`、`BOSS_10005_POST_STEP='13-1'`、`BOSS_10005_POST_DIALOG='D27'`。
+- **战前门控（`TerritoryController`）**：
+  - `TerritoryModel` 新增 `detailBattleLevelId`（关卡详情面板当前关 id，读 `detailSite/detailStage`）与 `pendingAutoStartBattleLevel(site)`（点这一格会解锁直开时的 `levelId`，与 `selectSite` 共用新抽出的 `autoStartStageOf(site)` = `levelAutoStart && isAutoStartSite(site) ? stageByCell.get(cellId) : null`）；`selectSite` 直开分支改为读 `const lockedStage = this.autoStartStageOf(site)`。
+  - `onIntent` 的 `SiteTap`（点格子解锁直开 10005）与 `Battle`（关卡详情面板「开始战斗」重打 10005）都先过 `holdForBossPreBattle(levelId, intent)`：`levelId === 10005 && !isGuideEventStepPlayed('D26')` 时先 `requestGuideEventStep('D26')`，**在 `selectSite` / `PrepareBattle` / `requestBattle` / `reportGuideComplete('battleStarted')` 之前**拦下原意图存入 `pendingBossPreBattleIntent`。拦在开战之前的原因：开战请求在途会让 `MainTerritoryMap` 起云层过场，`GuideComposition.onBattleCover` 会把引导层整层藏掉，对话就看不到了。
+  - 只有引导层当场接住（`requestGuideEventStep` 同步触发 `GuideEvent.Output` 且 `state.stepId === '12-1'`）才拦；引导未启用 / 没配表时照常放行，不让开战变死键。
+  - `bindUiEvents` 增 `this.listen(GuideEvent.Output, this.onGuideOutput)`：收到 `kind === GuideOutput.Render && detachedEnded && completedStepId === '12-1'` 时取出暂存意图重放 `this.onIntent({ intent })`（此时 `playedEvents` 已记 `12-1`，门控放行，不再重复弹）；`dispose` 清空暂存意图。
+- **战后触发（`TerritoryModel.applyStoredBattleResult`）**：Victory 分支在 `clearBattle` 之前判 `battle.levelId === 10005 && !isGuideEventStepPlayed('D27')` 则 `requestGuideEventStep('D27')`；返回领地后 `GuideComposition` 按 `pendingEventDialogId` 补放 / `renderState` 等地图 `Presented` 后再出层，旁支 `playedEventSteps` 保证重复挑战不再弹。
+- **测试**：新增/同步 `tests/guide-event-step.test.ts`（旁支清单补 `12-1/13-1` + 新步字段断言）、`guide-dialog.test.ts`（49 句 / 23 组 / 末句 2701 / D26 文案·选项·应答·立绘 + D27）、`guide-controller.test.ts`（弱引导清单补 `12-1/13-1`）、`guide-wiring.test.ts`（常量、Model 战后请求、Controller 门控与重放、`GuideEvent.Output` 订阅守卫）、`territory-controller.test.ts`（3 条：点格子先播对话并重放点击、接不住时放行、Battle 意图同样门控）、`territory-boss-and-random-building.test.ts` / `territory-preview-bubble.test.ts`（`selectSite` 直开判据改为 `autoStartStageOf` 源码断言）。4 个 Controller 沙盒（`territory-controller` / `territory-battle-session` / `territory-cell-subscriptions` / `helpers/territory-presenter-fixture`）的 `/GuideEvents` 桩补 `GuideEvent/GuideOutput/isGuideEventStepPlayed/requestGuideEventStep` 与 `/GuideBoss10005Config` 常量。
+- **验证**：`guide-*` + `territory-*` + `chest-guide` 共 2444 条中 2392 通过，52 条为既有基线红（prefab/数值/配置漂移与 `territory-cell-subscriptions` 既有 `reconnectSuccessAndLogin` 监听数量断言，均不涉本次改动）；定向 6 文件 127/127；`npx tsc --noEmit` 0。

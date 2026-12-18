@@ -350,7 +350,7 @@ test('视图：飞行分支读 `flightSeconds`，换帧按事件秒数（源码�
 // ────────────────────────────────────────────── 五、生成脚本（改尺寸/换帧的唯一入口）
 
 test('生成脚本仍是唯一入口：帧范围、并集框与缩放写在脚本里', () => {
-    const source = readSource(join(ROOT, 'tools/build_warrior_qi_fx.py'));
+    const source = readSource(join(ROOT, 'tools/fx/build_warrior_qi_fx.py'));
     assert.match(source, /FRAMES = \[f'070-1-Skill_1_\{i\}\.png' for i in range\(23, 35\)\]/,
         '三段帧 1_23 … 1_34 写死在脚本里');
     assert.match(source, /UNION_BOX = \(247, 62, 1626, 642\)/, '并集框来自 12 帧 alpha bbox 实测');

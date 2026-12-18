@@ -1,12 +1,3 @@
-/**
- * 通用全屏加载提示：遮罩 + 转圈 + 文字。
- * 引用计数 show +1 / hide -1，归 0 才关闭，多业务并发不会互相关掉。
- *
- * 用法：
- *   LoadingPopup.show('连接中…');
- *   try { await doSomething(); } finally { LoadingPopup.hide(); }
- */
-
 import { _decorator, Label, Node } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupCloseReason, PopupLayer } from '../../framework/ui/PopupDef';
@@ -22,14 +13,8 @@ export class LoadingPopup extends PopupBase {
     private static opening = false;
     private static pendingText: string | undefined = undefined;
 
-    /**
-     * 加载圈是「等待遮罩」不是界面：它的意义是「立刻让玩家知道在等」。
-     * 淡入 0.24s 会把这份「立刻」抹掉，淡出还会在 `hide()` 之后继续挡 0.16s 的视线，
-     * 所以全局统一过渡对它关掉。
-     */
     motionEnabled = false;
 
-    /** 显示 loading；重复调用只加计数。 */
     static show(text?: string): void {
         LoadingPopup.refCount += 1;
         if (text !== undefined) LoadingPopup.pendingText = text;
@@ -55,7 +40,6 @@ export class LoadingPopup extends PopupBase {
                     popup.setText(LoadingPopup.pendingText);
                     LoadingPopup.pendingText = undefined;
                 }
-                // 异步打开期间可能已 hide 到 0，立即关闭，否则会卡在屏幕上。
                 if (LoadingPopup.refCount <= 0) popup.close();
             })
             .catch(() => {
@@ -65,7 +49,6 @@ export class LoadingPopup extends PopupBase {
             });
     }
 
-    /** 隐藏；计数归 0 才关闭。 */
     static hide(): void {
         if (LoadingPopup.refCount > 0) LoadingPopup.refCount -= 1;
         if (LoadingPopup.refCount > 0) return;

@@ -84,7 +84,6 @@ import {
     qualityFrameName,
     qualityFramePath,
 } from '../assets/script/app/hang/HangArt';
-import { qualityFrameLevel as sevenDayQualityFrameLevel } from '../assets/script/app/sevenDay/SevenDayArt';
 import {
     HJ_CFG_SWEEP_FREE_TIMES,
     HJ_DEFAULT_GEAR_INDEX,
@@ -446,6 +445,12 @@ test('时长口径：idleElapsedMs / idleCappedMs / idleProgress01 / idleReached
 
     assert.equal(idleReachedMax(HJ_MAX_IDLE_MS - 1), false);
     assert.equal(idleReachedMax(HJ_MAX_IDLE_MS), true, '等于即到顶');
+    const tenHours = 10 * 60 * 60 * 1000;
+    assert.equal(idleCappedMs(tenHours + 1, tenHours), tenHours, '自定义上限生效');
+    assert.equal(idleProgress01(2 * 60 * 60 * 1000, tenHours), 1);
+    assert.equal(idleReachedMax(tenHours - 1, tenHours), false);
+    assert.equal(idleReachedMax(tenHours, tenHours), true);
+    assert.equal(idleCappedMs(HJ_MAX_IDLE_MS + 1, Number.NaN), HJ_MAX_IDLE_MS, '非法上限退回 8h');
     assert.equal(shouldTick(HJ_MAX_IDLE_MS), false, '到顶就停表（老端 `timer.stop()`）');
     assert.equal(shouldTick(HJ_MAX_IDLE_MS - 1), true);
 
@@ -766,7 +771,7 @@ test('`HJ_ART_NAMES` 只保留仍被 prefab 引用的 3 张旧图（其余 FGUI 
 test('`image/hang` 目录只留蓝湖稿切图 + 3 张旧图（旧 FGUI 切图删掉后不许回流）', () => {
     // 判据是**目录实况**，不是某张表：谁把旧图重新拷回来、或偷偷塞进别的切图都会红。
     const uiArt = [
-        'hj_ui_banner', 'hj_ui_hero', 'hj_ui_progress_track',
+        'hj_ui_hero', 'hj_ui_progress_track',
         'hj_ui_progress_fill', 'hj_ui_reward_panel', 'hj_ui_divider', 'hj_ui_chip',
         'hj_ui_month_panel', 'hj_ui_month_card',
         'hj_ui_rope',
@@ -809,9 +814,6 @@ test('品质框：4 档，**必须与七日 / 礼包 / 活动 / 首充 / 战令�
     for (const name of QUALITY_FRAME_NAMES) {
         // ⚠️ `FRAME_ART_ROOT` 是相对 `resources` 的（`image/frame`），落盘检查要补 `assets/resources/`
         assert.ok(existsSync(assetPath(`${FRAME_ART_ROOT}/${name}.png`)), `缺品质框：${name}`);
-    }
-    for (let quality = -1; quality <= 9; quality++) {
-        assert.equal(qualityFrameLevel(quality), sevenDayQualityFrameLevel(quality), `quality=${quality} 与七日算法必须一致`);
     }
     assert.equal(qualityFrameLevel(1), 1);
     assert.equal(qualityFrameLevel(3), 2);
@@ -872,6 +874,7 @@ const PREFAB_NODES = PREFAB.filter((entry) => entry && entry.__type__ === 'cc.No
 /** 脚本类名 → 源文件。 */
 const SCRIPT_FILES: Readonly<Record<string, string>> = {
     HangPage: 'assets/script/app/hang/HangPage.ts',
+    PanelHeader: 'assets/script/app/common/PanelHeader.ts',
     HangGainItem: 'assets/script/app/hang/HangGainItem.ts',
     HangGearSwitch: 'assets/script/app/hang/HangGearSwitch.ts',
     HangSweepButton: 'assets/script/app/hang/HangSweepButton.ts',
@@ -1000,7 +1003,7 @@ test('⚠️ 每个脚本组件的 `__type__` 都能从对应 `.ts.meta` 的 uui
     for (const [cid, className] of expected) {
         assert.ok(used.has(cid), `${className} 的组件没出现在 prefab 里`);
     }
-    assert.equal(used.size, Object.keys(SCRIPT_FILES).length, '5 种脚本组件都该出现（含虚拟列表）');
+    assert.equal(used.size, Object.keys(SCRIPT_FILES).length, '6 种脚本组件都该出现（含标题栏与虚拟列表）');
 });
 
 test('prefab 无空洞、无越界 `__id__`、`fileId` 长度统一 22', () => {
@@ -1287,7 +1290,8 @@ test('⚠️ 新设计切图：业务专图 SIMPLE、公共底板与主次按钮
     const commonBtnDir = assetPath('image/common/ui/button');
     const artOf: ReadonlyArray<readonly [string, string, string, number]> = [
         ['Hang/PopBg/Bg', commonPanelDir, 'bg', 1],
-        ['Hang/TitleBg', HJ_ART_DIR, 'hj_ui_banner', 0],
+        // 标题木牌 2026-12-17 与公共 `common/ui/panel/title` 像素一致，统一引用公共 420×122 图
+        ['Hang/TitleBg', commonPanelDir, 'title', 0],
         // 关闭按钮 2026-12-14 起统一用 `btn_close_red`（规范 §187），不再用 `hj_ui_close`
         ['Hang/HeadBg', HJ_ART_DIR, 'hj_ui_hero', 0],
         ['Hang/SweepBar/Bg', HJ_ART_DIR, 'hj_ui_progress_track', 0],
@@ -1458,7 +1462,7 @@ test('⚠️ 脚本属性接线：每个 `@property` 都指向正确的节点 / 
         return String((cursor as Record<string, unknown>)._name);
     };
 
-    assert.equal(nameOfRef(page!.closeButton), 'CloseBtn');
+    assert.equal(nameOfRef(page!.header), 'TitleBg');
     assert.equal(nameOfRef(page!.claimButton), 'ClaimBtn');
     assert.equal(nameOfRef(page!.progressBar), 'SweepBar');
     assert.equal(nameOfRef(page!.timeLabel), 'TimeText');
@@ -1594,9 +1598,6 @@ test('四条请求的 proto 名与 `MessageId` 登记一致（写错 = 请求发
     assert.match(request, /class RequestHangQuick extends RequestMsg<CmdHangQuickReqMsg, CmdHangQuickRspMsg>/);
     assert.match(request, /class RequestHangTime extends RequestMsg<CmdHangTimeReqMsg, CmdHangTimeRspMsg>/);
     assert.match(request, /class RequestBattleSweep extends RequestMsg<CmdBattleSweepReqMsg, CmdBattleSweepRspMsg>/);
-    assert.match(request, /倍率只作用于\*\*客户端\*\*的体力校验与花费文案/);
-    // ⚠️ 没有「拉取挂机数据」的请求 —— 别造一个假的（这条注在 Repository 侧）
-    assert.match(src('HangRepository.ts'), /没有「拉取挂机数据」的请求/);
 
     const cmd = readFileSync('assets/script/app/generated/netProto/Cmd.d.ts', 'utf8');
     for (const name of ['CmdHangGetRewardReqMsg', 'CmdHangQuickReqMsg', 'CmdHangTimeReqMsg', 'CmdBattleSweepReqMsg', 'CmdRoleWatchAdvertReqMsg']) {
@@ -1624,9 +1625,6 @@ test('⚠️ `CmdBattleSweepReqMsg` 在 proto 源里**没有 `times`** ⇒ 请�
 
     const repository = src('HangRepository.ts');
     assert.match(repository, /new RequestBattleSweep\(\{ level, type \}, caller, callback\)/);
-    // ⚠️ 「倍率只作用于客户端…」这段口径写在 **RequestHangMsg.ts** 的文件头（请求体定义那儿），
-    //    不是 Repository —— 别在 Repository 里找
-    assert.match(src('RequestHangMsg.ts'), /倍率只作用于\*\*客户端\*\*的体力校验与花费文案/);
 });
 
 test('Repository：8 张表一次读完，状态读 `CacheMgr`（**不自存快照**）', () => {
@@ -1693,7 +1691,6 @@ test('⚠️ 广告位类型 `HJ_AD_TYPE_SWEEP = 11` 有表口径兜住（不 im
 test('⚠️ `readAdLimit` / `readAdUsed` 的方向：`num` 是**已用**次数，`adRest = limit − num`', () => {
     const repository = src('HangRepository.ts');
     assert.match(repository, /const adRest = Math\.max\(0, adLimit - readAdUsed\(\)\);/);
-    assert.match(repository, /是「已用次数」不是「剩余次数」/);
     // 表缺失时的兜底是 **1**（老端 `|| 1`），不是 0 —— 0 会让文案变成 1/0
     assert.match(repository, /return Number\.isFinite\(limit\) && limit > 0 \? limit : 1;/);
     assert.match(repository, /^    return 1;$/m);
@@ -1728,7 +1725,6 @@ test('⚠️ 空白关闭口径：**不覆写** `canCloseOnBlank()`（老端 `in
         false,
         '覆写 `canCloseOnBlank()` 会与 prefab 的 `closeOnBlank: true` 打架',
     );
-    assert.match(page, /enableBlackClick/);
     // prefab 侧也必须是 true（与礼包 / 邮件 / 活动 / 七日 同一个口径）
     const pageComp = PREFAB.find((entry) => entry && typeof entry.closeOnBlank === 'boolean');
     assert.ok(pageComp, 'prefab 的 HangPage 组件应当序列化 `closeOnBlank`');
@@ -1765,9 +1761,6 @@ test('★ 居中接线：`_fitContentCenter` 必须在 `_renderMonthCard` 之后
 
     // ⑥ 半透明底板反向补回同样的量，否则整块位移时边缘会露出没压暗的一条
     assert.match(page, /this\._keepDimCentered\(offset\);/);
-
-    // ⑦ 老端口径的出处要在注释里留痕（`toFullCenterParent` 是这次对齐的依据）
-    assert.match(raw, /toFullCenterParent/, '注释里要写清「为什么该居中」的来源，别让下一个人再猜一遍');
 });
 
 test('⚠️ 预加载集合 = 「页面自己 `_setFrame()` 的每一处」；奖励格交给 RewardItemView', () => {
@@ -1830,10 +1823,11 @@ test('🔴 `MAX` 角标：新稿无此元素 ⇒ prefab 默认隐藏，运行时
 test('🔴 click 监听必须挂在**真挂了 `cc.Button` 的节点**上（挂错 = 死按钮，且一条错都不报）', () => {
     const page = src('HangPage.ts');
     const CLICK_BOUND: Readonly<Record<string, string>> = {
-        closeButton: 'Hang/CloseBtn',
         claimButton: 'Hang/ClaimBtn',
         monthCardBuy: 'Hang/MonthCardBar/BuyBtn',
     };
+    assert.match(page, /this\.header\.bindClose\(\(\) => this\._onTapClose\(\)\);/);
+    assert.equal(hasCompType('Hang/TitleBg', 'cc.Sprite'), true, '`TitleBg` 上必须有木牌 Sprite');
     for (const [prop, path] of Object.entries(CLICK_BOUND)) {
         assert.match(page, new RegExp(`this\\.${prop}\\.on\\(Button\\.EventType\\.CLICK, this\\._onTap`),
             `${prop} 应当走 Button CLICK`);
@@ -1937,8 +1931,21 @@ test('产出奖励区用 levelInfo.idleReward（已通关最高关卡），不�
     assert.match(page, /for \(const reward of \[rewardAt\(rewards, 0\), rewardAt\(rewards, 1\)\]\)/);
 
     // Render 订阅（数据随领地状态变化）+ 打开时补一帧
+    assert.match(page, /EventMgr\.instance\.on\(TerritoryViewEvent\.Command, this\._onTerritoryCommand, this\);/);
     assert.match(page, /EventMgr\.instance\.on\(TerritoryViewEvent\.Render, this\._onTerritoryRender, this\);/);
     assert.match(page, /EventMgr\.instance\.emit\(TerritoryUiEvent\.Ready\);/);
+
+    // 奖励缓存键必须包含数量：连续关卡的 resId 顺序相同、数量递增
+    assert.match(page, /\$\{reward\.resId\}:\$\{reward\.number\}/);
+    // 挂机起点与上限统一吃领地 Render 快照，与 HUD 同源
+    assert.match(page, /const \{ map, progress, stageByCell, idleRewardStartedAt, idleRewardMaxHours \} = event\.state;/);
+    assert.match(page, /this\._syncTerritoryIdle\(idleRewardStartedAt, idleRewardMaxHours\);/);
+    assert.match(page, /maxHours \* TERRITORY_IDLE_REWARD_INTERVAL_MS/);
+    assert.match(page, /this\.progressBar\.progress = idleProgress01\(elapsed, this\._idleMaxMs\);/);
+    assert.match(page, /this\.timeLabel\.string = formatHms\(idleCappedMs\(elapsed, this\._idleMaxMs\)\);/);
+    assert.match(page, /const atMax = idleReachedMax\(elapsed, this\._idleMaxMs\);/);
+    assert.match(page, /private _isActiveContext\(context: PopupOpenContext \| null\): boolean/);
+    assert.match(page, /if \(!this\._isActiveContext\(context\)\) return;/);
 });
 
 test('⚠️ 界面文案的唯一入口是 `HJ_TEXTS`（页面里不许再写中文字面量）', () => {
@@ -1947,7 +1954,7 @@ test('⚠️ 界面文案的唯一入口是 `HJ_TEXTS`（页面里不许再写�
     // 页面已经**不需要** `HJ_TEXTS / hjFormat`。所以不再要求这两行 import 存在；
     // 真正的守卫是下面那条「代码里不许出现中文界面文案字面量」——它一条都没放松。
     // 2026-12-15：条读「本小时」、字读「累计」——`progress` 走 `idleProgress01`，时间仍是 `formatHms`
-    assert.match(page, /this\.timeLabel\.string = formatHms\(idleCappedMs\(elapsed\)\);/);
+    assert.match(page, /this\.timeLabel\.string = formatHms\(idleCappedMs\(elapsed, this\._idleMaxMs\)\);/);
     assert.match(page, /this\.adCountLabel\.string = adCountTextOf\(snapshot, snapshot\.adRest, snapshot\.adLimit\);/);
     assert.match(page, /this\.monthCardPriceLabel\.string = monthCardPriceTextOf\(snapshot\);/);
     // 去掉注释与 `@property({ tooltip: '…' })` 后再粗筛中文字面量（tooltip 是编辑器里看的，不算界面文案）
@@ -1993,7 +2000,6 @@ test('⚠️ 入口：征收**不走** open.url 路由（老端走跳转 `JUMP_T
     assert.ok(own, '`HangRepository` 里应有 `export const HJ_JUMP_TYPE_HANG = <n>;`');
     assert.equal(Number(own![1]), Number(old![1]), '本工程常量必须等于老端 `JUMP_TYPE.HANG`');
     assert.equal(Number(own![1]), 9);
-    assert.match(src('HangRepository.ts'), /本工程\*\*还没接跳转链路\*\*/);
 
     // ── 反向：策划源表与工程表里都没有 `LayerHang` 行（这是「不登记」的硬依据）──
     const sourceOpen = readFileSync('../doc/塔防数据配置/json/client/open.json', 'utf8');

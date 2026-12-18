@@ -37,6 +37,7 @@ function fixture() {
     const observer = {};
     const states: ILeagueCreateViewState[] = [];
     const tips: string[] = [], cancelled: object[] = [], joined: boolean[] = [];
+    const order: string[] = [];
     const costCalls: ICostCall[] = [], createCalls: ICreateCall[] = [];
     let closed = 0;
     const model = new LeagueCreateModel();
@@ -63,9 +64,12 @@ function fixture() {
                 tips.push(output.text);
                 break;
             case 'close':
+                order.push('close');
                 closed += 1;
+                controller.releaseInputs();
                 break;
             case 'joined':
+                order.push('joined');
                 joined.push(true);
                 break;
         }
@@ -75,7 +79,7 @@ function fixture() {
     const submit = (name = '联盟名', quickJoin = true) =>
         emit({ kind: 'submit', name, quickJoin });
     return {
-        owner, model, controller, states, tips, cancelled, joined,
+        owner, model, controller, states, tips, cancelled, joined, order,
         costCalls, createCalls, emit, submit,
         get closed() { return closed; },
     };
@@ -176,6 +180,7 @@ test('成功：关窗并发 Joined；输入/旗帜/勾选原样进协议', async
         h.createCalls[0].resolve('ok'); await flush();
         assert.equal(h.closed, 1);
         assert.deepEqual(h.joined, [true]);
+        assert.deepEqual(h.order, ['joined', 'close'], '关窗同步释放输入前必须先发出 Joined');
         assert.equal(h.createCalls[0].icon, 6);
         assert.equal(h.createCalls[0].quick, false);
         assert.deepEqual(h.tips, []);

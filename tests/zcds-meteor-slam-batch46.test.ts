@@ -31,7 +31,7 @@ import { assetPath } from './helpers/asset-paths';
  */
 
 const ROOT = process.cwd();
-const BUILDER = join(ROOT, 'tools/build_yundongba_meteor_fx.py');
+const BUILDER = join(ROOT, 'tools/fx/build_yundongba_meteor_fx.py');
 const SET_NAME = '运动霸_砸落技能';
 
 /** 读 remoteRef 的列存表（`{k,v}` ⇒ 行对象）。*/
@@ -49,7 +49,7 @@ const BUILDER_SOURCE = readFileSync(BUILDER, 'utf8');
 function builderNumber(name: string): number {
     //  `base.` 前缀的写法也要命中（生成脚本里 `SAMPLE` / `WRAP_LOOP` 是改基座常量）。
     const match = new RegExp(`^(?:base\\.)?${name}\\s*=\\s*([^#\\n]+)`, 'm').exec(BUILDER_SOURCE);
-    assert.ok(match, `tools/build_yundongba_meteor_fx.py 里找不到常量 ${name}`);
+    assert.ok(match, `tools/fx/build_yundongba_meteor_fx.py 里找不到常量 ${name}`);
     const expression = match![1].trim().replace(/\bround\(/g, 'Math.round(');
     const value = Number(new Function(`return ${expression};`)());
     assert.ok(Number.isFinite(value), `${name} 的表达式算不出数：${expression}`);
@@ -59,7 +59,7 @@ function builderNumber(name: string): number {
 /** 读元组常量（`UNION_BOX = (11, 0, 390, 363)`）。*/
 function builderTuple(name: string): number[] {
     const match = new RegExp(`^${name}\\s*=\\s*\\(([^)]+)\\)`, 'm').exec(BUILDER_SOURCE);
-    assert.ok(match, `tools/build_yundongba_meteor_fx.py 里找不到元组 ${name}`);
+    assert.ok(match, `tools/fx/build_yundongba_meteor_fx.py 里找不到元组 ${name}`);
     return match![1].split(',').map((item) => {
         const value = Number(item.trim());
         assert.ok(Number.isFinite(value), `${name} 里有算不出的项：${item}`);

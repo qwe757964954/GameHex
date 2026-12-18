@@ -36,8 +36,8 @@ export class MainTopHudEntries extends Component {
     onLoad(): void {
         this.friendButton.node.on(Button.EventType.CLICK, this.openFriend, this);
         this.mailButton.node.on(Button.EventType.CLICK, this.openMail, this);
-        this.friendLabel.on(Node.EventType.TOUCH_END, this.openFriend, this);
-        this.mailLabel.on(Node.EventType.TOUCH_END, this.openMail, this);
+        this.friendLabel.on(Button.EventType.CLICK, this.openFriend, this);
+        this.mailLabel.on(Button.EventType.CLICK, this.openMail, this);
 
         this.friendBinding = new RdExprBinding(this.friendRedDot);
         this.mailBinding = new RdExprBinding(this.mailRedDot);

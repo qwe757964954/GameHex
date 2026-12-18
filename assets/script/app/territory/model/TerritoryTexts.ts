@@ -120,6 +120,13 @@ export const TERRITORY_TEXTS = {
     chestOpenClose: '点击关闭',
     chestOpenClaim: '点击领取奖励',
     monsterTaunt: '打赢我才能拿奖励',
+    monsterBoxGuardUnlock: (requiredLv: number) => `${requiredLv} 级解锁`,
+    monsterBoxGuardCount: (count: number) => `数量：${count}`,
+    monsterBoxFailCount: (count: number, limit = 0) => limit > 0
+        ? `失败次数：${Math.min(count, limit)} / ${limit}`
+        : `失败次数：${count}`,
+    monsterBoxFailLimit: (limit: number) => `失败上限：${limit} 次`,
+    stageEnemyName: (stage: number, isBoss: boolean) => isBoss ? `第 ${stage} 关首领` : `第 ${stage} 关守军`,
 } as const;
 
 export const TERRITORY_UNBOUND_TYPE_NAMES = {

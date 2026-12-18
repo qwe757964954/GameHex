@@ -1,3 +1,5 @@
+import { ZCSkillStateMode, ZCCombatEventType } from '../assets/script/app/generated/refGen/ZCConfigEnums';
+import { configSource } from './helpers/config-source';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -58,7 +60,7 @@ const TABLE_NAMES = [
 ];
 
 const ROOT = process.cwd();
-const CLIENT_DIR = 'D:/Alan/Project/POW/doc/塔防数据配置/json/client';
+const CLIENT_DIR = configSource('client');
 
 function readRows(name: string): Array<Record<string, unknown>> {
     const source = JSON.parse(readFileSync(`assets/remoteRef/${name}.json`, 'utf8')) as
@@ -134,7 +136,7 @@ test('① 腾云驾雾 100904 三档：车道 dash_chain，速度 150 / 半径 2
             //  袋子，留着它 = 新增的 `applyDashChain` 一次都不会被调（那才是「改了没效果」）。
             assert.equal(row!.behaviorKey, 'dash_chain', `${label} L${tier.level} 车道没换`);
             //  这条车道没有冷却也没有累计计数 ⇒ 两格都必须是 0 / 空。
-            assert.equal(row!.stateMode, 'none');
+            assert.equal(row!.stateMode, ZCSkillStateMode.None);
             const params = JSON.parse(String(row!.skillParamJson)) as Record<string, number>;
             assert.equal(params.dashChainSpeed, DASH_SPEED,
                 `${label} L${tier.level} 突进速度应为表值 ${DASH_SPEED}`);
@@ -517,7 +519,7 @@ test('⑨-1 配表真值：pvpSkill 30718 两份产物都指向「长枪兵普�
             `${label} 30718 还没换成「长枪兵普攻_刀光」`);
     }
     //  源表 `PVP-技能.xlsx` 行 64 由 `align_pvp_skill_to_json.py` 对齐（不在测试里解 zip，
-    //  本项目测试没有读 xlsx 的先例；改完用脚本回读，见 tools/config/patch_xiantao_spear_fx.js 的说明）。
+    //  本项目测试没有读 xlsx 的先例；改完用脚本回读，见 tools/config/patches/patch_xiantao_spear_fx.js 的说明）。
 });
 
 test('⑩ 结算：首目标吃 300%，落点圆内旁人也吃 300%，圆外不吃，且不重复打首目标', () => {
@@ -659,7 +661,7 @@ test('⑭ 表现 facade：from == to == 落点，radius/damage 为 0，时长固
     assert.equal(state.combatEvents.length, 1);
     const event = state.combatEvents[0];
     assert.equal(event.effectPrefabPath, ZC_QUAKE_STRIKE_PREFAB_PATH);
-    assert.equal(event.type, 'melee');
+    assert.equal(event.type, ZCCombatEventType.Melee);
     assert.deepEqual([event.fromX, event.fromY, event.toX, event.toY], [-12.5, 33.25, -12.5, 33.25]);
     assert.equal(event.radius, 0);
     assert.equal(event.damage, 0);

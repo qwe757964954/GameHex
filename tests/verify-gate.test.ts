@@ -19,7 +19,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { changedFiles, readStagedFiles, resolveGuardChangedFiles, writeGateReport, testCommand, tapSummaryOk, parseTestRun, splitTestBatches, baselineSentinelFiles } from '../tools/verify/verify.mjs';
+import { compileTarget, STRICT_TARGETS } from '../tools/verify/strict-check.mjs';
+import { collectTsc, compareFailures, diff, changedFiles, readStagedFiles, resolveGuardChangedFiles, writeGateReport, testCommand, tapSummaryOk, parseTestRun, splitTestBatches, baselineSentinelFiles } from '../tools/verify/verify.mjs';
 import { buildGuardSteps, runAllGuards } from '../tools/verify/run-guards.mjs';
 
 const ROOT = join(__dirname, '..');
@@ -56,6 +57,20 @@ const GUARD_TESTS = [
     'tests/ast-guard.test.ts',
     'tests/verify-gate.test.ts',
     'tests/asset-reuse-guard.test.ts',
+    'tests/battletoken-lifecycle.test.ts',
+    'tests/center-payment.test.ts',
+    'tests/disconnect-reconnect.test.ts',
+    'tests/login-protocol.test.ts',
+    'tests/login-root-lifecycle.test.ts',
+    'tests/network-transport.test.ts',
+    'tests/procedure-manager-preload.test.ts',
+    'tests/offer-controller.test.ts',
+    'tests/main-tab-controller.test.ts',
+    'tests/guide-gateway.test.ts',
+    'tests/zcds-ruins-tile-color.test.ts',
+    'tests/zcds-victory-sweep-winner-color.test.ts',
+    'tests/svn-stage.test.ts',
+    'tests/config-source.test.ts',
 ];
 
 test('G1 外部注入的改动集优先于本地 status 扫描', () => {
@@ -143,6 +158,7 @@ test('G7 护栏用例单一真源：清单完整、含自身、别处不许另�
     assert.ok(script, 'package.json 必须提供 verify:guards 作为本地护栏回归唯一入口');
     assert.match(script, /tsx --test/, '走 --test 才能拿到 TAP 汇总与逐条用例名');
 
+    assert.ok(script.includes('--require ./tools/cocos-easing-loader.cjs'), '护栏与全量测试共用 Cocos 适配');
     const listed = [...script.matchAll(/tests\/[\w.-]+\.test\.ts/g)].map((m) => m[0]).sort();
     assert.deepEqual(listed, [...GUARD_TESTS].sort(),
         '清单漂移：新增护栏用例只加一边，另一边就会静默不跑');
@@ -184,7 +200,7 @@ test('G9 采集器：显式 TAP、stderr 纳入解析、进程未起要拦、正
     const failing = parseTestRun({
         status: 1,
         stdout: 'not ok 1 - 用例A\n1..1\n# tests 1\n# pass 0\n# fail 1\n',
-        stderr: '',
+        stderr: '# verify-case ["tests/a.test.ts","用例A"]\n',
     }, cmd);
     assert.equal(failing.summaryOk, true, '用例失败是「正常的红」，仍要走基线差集');
     assert.equal(failing.spawnFailed, false, '退出码 1 不等于采集失败');
@@ -193,7 +209,7 @@ test('G9 采集器：显式 TAP、stderr 纳入解析、进程未起要拦、正
     const inStderr = parseTestRun({
         status: 1,
         stdout: '',
-        stderr: 'not ok 1 - 用例B\n1..1\n# tests 1\n# pass 0\n# fail 1\n',
+        stderr: '# verify-case ["tests/b.test.ts","用例B"]\nnot ok 1 - 用例B\n1..1\n# tests 1\n# pass 0\n# fail 1\n',
     }, cmd);
     assert.equal(inStderr.summaryOk, true, '汇总 / 失败名落在 stderr 也要采到');
     assert.deepEqual(inStderr.failures, ['用例B']);
@@ -337,30 +353,45 @@ test('G14 --staged 白名单：兼容 UTF-16LE/UTF-8 暂存单，且不回退到
     }
 });
 
-test('G15 core 严格类型锁与非短路护栏总控：全量接入 verify:guards 与 verify check', () => {
-    const strictCfgPath = join(ROOT, 'tools/verify/tsconfig.strict.json');
-    assert.ok(existsSync(strictCfgPath), 'tools/verify/tsconfig.strict.json 必须存在');
-    const cfg = JSON.parse(readFileSync(strictCfgPath, 'utf8'));
-    assert.equal(cfg.compilerOptions?.strict, true, 'strict 必须为 true');
-    assert.equal(cfg.compilerOptions?.noEmit, true, 'noEmit 必须为 true');
-    assert.ok(
-        Array.isArray(cfg.include) && cfg.include.some((p: string) => p.includes('assets/script/core')),
-        'include 必须覆盖 assets/script/core'
-    );
+test('G15 core/platform 严格类型锁与非短路护栏总控：全量接入 verify:guards 与 verify check', () => {
+    for (const [cfgRel, scopeStr] of [
+        ['tools/verify/tsconfig.strict.json', 'assets/script/core'],
+        ['tools/verify/tsconfig.platform.strict.json', 'assets/script/platform'],
+        ['tools/verify/tsconfig.framework-core.strict.json', 'assets/script/framework/ui'],
+        ['tools/verify/tsconfig.app-models.strict.json', 'assets/script/app/territory/model'],
+    ]) {
+        const cfgPath = join(ROOT, cfgRel);
+        assert.ok(existsSync(cfgPath), `${cfgRel} 必须存在`);
+        const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
+        assert.equal(cfg.compilerOptions?.strict, true, `${cfgRel} strict 必须为 true`);
+        assert.equal(cfg.compilerOptions?.noEmit, true, `${cfgRel} noEmit 必须为 true`);
+        assert.ok(
+            Array.isArray(cfg.include) && cfg.include.some((p: string) => p.includes(scopeStr)),
+            `${cfgRel} include 必须覆盖 ${scopeStr}`
+        );
+    }
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-    assert.match(pkg.scripts?.['verify:strict'] ?? '', /tsconfig\.strict\.json/);
+    assert.match(pkg.scripts?.['verify:strict'] ?? '', /strict-check\.mjs/);
     assert.match(pkg.scripts?.['verify:ast'] ?? '', /ast-guard\.mjs check/);
     assert.match(pkg.scripts?.['verify:guards'] ?? '', /run-guards\.mjs/);
     assert.match(pkg.scripts?.['verify:code-guards:staged'] ?? '', /run-guards\.mjs --code-only --staged/);
+    assert.match(pkg.scripts?.['verify:tier0'] ?? '', /run-tiers\.mjs tier0/);
 
-    const verifySrc = readFileSync(VERIFY_MJS, 'utf8');
-    assert.match(verifySrc, /tsconfig\.strict\.json/, 'verify check/gate 的 collectTsc 必须同步校验 core strict');
+    const compiled: string[] = [];
+    collectTsc((_cmd: string, args: string[]) => {
+        compiled.push(args.at(-1)?.replace(/\\/g, '/') ?? '');
+        return { status: 0, stdout: '', stderr: '' };
+    });
+    assert.equal(compiled.length, STRICT_TARGETS.length + 1);
+    for (const config of ['tsconfig.json', ...STRICT_TARGETS.map(target => target.config)]) {
+        assert.ok(compiled.some(path => path.endsWith('/' + config)), config);
+    }
 
     const steps = buildGuardSteps(['--staged', '--', 'tsx', '--test', 'tests/verify-gate.test.ts']);
-    assert.deepEqual(
-        steps.map((s) => s.name),
-        ['root-hygiene', 'function-body-layout', 'constant-guard', 'ast-guard', 'core-strict', 'guard-tests']
-    );
+    const stepNames = steps.map((s) => s.name);
+    for (const required of ['root-hygiene', 'function-body-layout', 'constant-guard', 'ast-guard', 'strict-types', 'guard-tests']) {
+        assert.ok(stepNames.includes(required), `run-guards.mjs 必须包含核心门禁 ${required}`);
+    }
 });
 
 test('G16 非短路护栏执行器：前置项失败不得跳过后续任何代码门禁', () => {
@@ -376,4 +407,71 @@ test('G16 非短路护栏执行器：前置项失败不得跳过后续任何代�
     });
     assert.equal(code, 1, '任一项失败时整体退出码必须为 1');
     assert.deepEqual(executed, ['step-a', 'step-b', 'step-c'], '禁止因前一项失败短路跳过后续门禁');
+});
+
+test('编译器启动失败、无诊断非零退出和项目级错误必须中止采集，目录外诊断仅按约定过滤', () => {
+    for (const failed of [
+        { status: null, error: new Error('spawn error') },
+        { status: 1, stderr: 'error TS5058: missing config' },
+        { status: 1, stdout: '' },
+        { status: 2, stdout: 'tsconfig.json(2,8): error TS5023: unknown option' },
+    ]) {
+        assert.ok(collectTsc(() => failed).failure);
+    }
+    const run = collectTsc((_cmd: string, args: string[]) => args.at(-1)?.endsWith('tsconfig.platform.strict.json')
+        ? { status: 2, stdout: 'assets/script/framework/test.ts(1,1): error TS7006: outside\nassets/script/platform/示例.ts(5,2): error TS7006: inside' }
+        : { status: 0 });
+    assert.equal(run.total, 1);
+    assert.deepEqual(run.fingerprints, ['[strict:platform]assets/script/platform/示例.ts|error TS7006|inside']);
+});
+
+test('同名失败只按基线数量抵消，净数量不变也要同时报告新增与消失', () => {
+    assert.deepEqual(diff(['A', 'A', 'B'], ['A', 'B', 'B']), { added: ['A'], gone: ['B'] });
+});
+
+test('文件、嵌套套件及同名出现次数均参与失败差集，历史名称仍可比对', () => {
+    const make = (name: string, ids: string[][]) => ({ failures: ids.map(() => name), caseIds: ids.map(id => JSON.stringify(id)) });
+    const a = ['tests/a.test.ts', '套件', '同名'];
+    const b = ['tests/b.test.ts', '套件', '同名'];
+    const before = make('同名', [a, a]);
+    for (const other of [b, ['tests/a.test.ts', '另一套件', '同名']]) {
+        const after = make('同名', [a, other]);
+        const delta = compareFailures(after, before);
+        assert.deepEqual(delta.legacy.added, []);
+        assert.deepEqual(delta.added, [JSON.stringify(other)]);
+        assert.deepEqual(delta.gone, [JSON.stringify(a)]);
+    }
+    assert.equal(compareFailures(before, { failures: ['同名'] }).added.length, 1);
+});
+
+test('严格编译分别统计归属内外诊断，异常进程和配置错误不得被过滤', () => {
+    const target = { config: 'dummy.json', scopePrefixes: ['assets/script/platform/'] };
+    const output = 'assets/script/app/other.ts(2,5): error TS1234: outside';
+    assert.equal(compileTarget(target, () => ({ status: 2, stdout: output })).ignored, 1);
+    for (const result of [{ status: null, signal: 'SIGTERM' }, { status: 3, stdout: output },
+        { status: 2, stderr: 'error TS5058: config missing' }, { status: 1, stdout: 'unparsed' }]) {
+        assert.ok(compileTarget(target, () => result).failure);
+    }
+});
+
+test('文件级崩溃有独立归属，缺失或损坏失败明细使采集失败', async () => {
+    const { default: reporter } = await import('../tools/verify/failure-reporter.mjs');
+    const file = join(ROOT, 'tests', 'verify-gate.test.ts');
+    const lines = [];
+    for await (const line of reporter([
+        { type: 'test:start', data: { name: '子套件', nesting: 0 } },
+        { type: 'test:fail', data: { file, name: '同名', nesting: 1, details: { type: 'test' } } },
+        { type: 'test:fail', data: { file, name: '子套件', nesting: 0, details: { type: 'suite' } } },
+        { type: 'test:fail', data: { file, name: file, nesting: 0, details: {
+            type: 'test', error: { failureType: 'testCodeFailure', exitCode: 1 },
+        } } },
+    ])) lines.push(line);
+    const run = (stderr: string) => parseTestRun({ status: 1, stderr, stdout: '# tests 2\n# pass 0\n# fail 2\n' }, 'test');
+    const actual = run(lines.join(''));
+    assert.equal(actual.summaryOk, true);
+    assert.deepEqual(actual.caseIds.map((id: string) => JSON.parse(id)), [
+        ['tests/verify-gate.test.ts', '子套件', '同名'], ['tests/verify-gate.test.ts', '<file>'],
+    ]);
+    assert.equal(run(lines[0]).summaryOk, false);
+    assert.equal(run('# verify-case {bad}').summaryOk, false);
 });

@@ -1,7 +1,7 @@
 /**
  * 升级成功弹窗（`ui/card/CardUpgraded.prefab`）—— 渲染 + 表现时序。
  *
- * 2026-11-20 需求：「增加升级详情界面的 UI 表现动画」，按顺序串成一条时间轴
+ * 升级详情界面的 UI 表现动画按顺序串成一条时间轴
  * （曲线与关键节点在 `CardUpgradedTimeline`，本文件只负责**按时刻把值写进节点**）：
  *
  *   ① 入场：各块**同时**起播，各从屏幕的不同方向滑到自己的坐标
@@ -10,12 +10,12 @@
  *   ③ 刷光：光柱扫过 + 角色本体叠一层发光颜色 + 进度条边缘发光（同一个 0→1），
  *      随后满格顿一拍、清空归零、绿色从左往右涨到下一级比例；
  *   ④ 角色升级特效：`CardUpgradeFx`（spine `ddz_cj_nextlevel`，1.0s）压在立绘上层，**与③同一拍**起播
- *      （2026-11-25 用户：「光效需要等待本体叠颜色同步播放」，原来它挂在「立绘落位」上）；
+ *      （光效需要等待本体叠颜色同步播放，不挂在立绘落位上）；
  *   ⑤ 属性数值：刷光结束 → 数值直接切换。
  *
  * 「所有刷光动画同步」由结构保证：`shineProgressAt` 只有一个 0→1，
  * 进度条、属性左框、属性右框三条光带都由它驱动 —— 但**每条只在自己那个框里扫**
- * （2026-11-20 二改：之前属性区是一条 720 宽的大光带横跨两个框，看着像一整块在亮）。
+ * （属性区不是一条横跨两个框的大光带，避免看起来像一整块在亮）。
  *
  * ⚠️ 一律**不建 `cc.tween`**（同 `UIMotionPlayer`）：弹窗节点会进对象池，
  * tween 在回收之后还会跑完，回调里拿到的已经是别人的节点。这里用
@@ -107,8 +107,8 @@ const BAR_GLOW_TINT = CARD_THEME_COLORS.upgradedBarGlow;
  * 升级特效预制（`ui/card/CardUpgradeFx`）：单节点 `sp.Skeleton`，
  * 骨骼为 `resources/skel/ddz_cj_nextlevel`，只有一条 1.0s 的动画、播 1 次。
  *
- * 2026-11-25：美术把旧的 15 帧序列帧（`007-2_run_loop_05..19`）换成了这套 spine。
- * 光爆中心比旧版低（落在角色脚下一圈），缩放 1.4 烘在 prefab 里，代码只管落位。
+ * 美术资源已由旧序列帧替换为这套 spine。
+ * 光爆中心落在角色脚下一圈，缩放 1.4 烘在 prefab 里，代码只管落位。
  */
 const FX_PREFAB_PATH = 'ui/card/CardUpgradeFx';
 
@@ -146,7 +146,7 @@ const HERO_HALO_SCALE = 1.25;
 /**
  * 升级特效相对「角色脚底」的下移量（逻辑 px）。
  *
- * 2026-11-25 换 spine 后重新推导（数值恰好仍是旧版的 70）：
+ * 按 spine 资源推导：
  * `ddz_cj_nextlevel` 的骨架画布 275.755×600，Cocos 按 bounds 反算出锚点
  * **(0.4944, 0.1630)** —— 即节点原点只落在矩形高度的 16.3% 处，矩形中心在**原点上方**
  * 600×(0.5−0.163)=202.2。prefab 里烘了 1.4 倍缩放 ⇒ 中心上移 283。
@@ -182,7 +182,7 @@ interface IShineLayer {
 /**
  * 一条刷光带：一个父节点（三层一起动）+ 各层自己的不透明度 + 框中心 + 行程。
  *
- * 2026-11-24 起光带可以是**多层同轴**（进度条那条是三层：绿黄外晕 / 淡黄绿 / 白热芯）：
+ * 光带可以是**多层同轴**（进度条那条是三层：绿黄外晕 / 淡黄绿 / 白热芯）：
  * 位移只写在父节点上（否则三层会各扫各的），亮度按层写 —— 层的相对亮度已经在 `sprite.color`
  * 里，这里再乘同一个包络 ⇒ 三层永远同一拍明灭。
  */
@@ -329,11 +329,10 @@ export class CardUpgradedPage extends PopupBase {
     /**
      * 打开：**先落数据，再等资源**。
      *
-     * 2026-11-20 三改（用户：「进入升级界面加载很慢，会先看到椰蛋战士的界面再切换」）：
-     * 以前是 `await loadAnimationAssets()` 之后才 `render`，而弹窗此刻已经显示出来了 ——
+     * 不能在 `await loadAnimationAssets()` 之后才 `render`：弹窗此刻已经显示出来了 ——
      * 于是 prefab 自带的样例文案（`椰蛋战士 / 射手`，见 `CardUpgraded.prefab` 里
      * `NameLabel` / `ClassLabel` 的默认值）会在屏幕上停到资源到齐为止。
-     * 现在 `render` 同步先跑（文案 / 立绘 / 时间轴立刻到位），资源在后台补齐。
+     * 因此 `render` 同步先跑（文案 / 立绘 / 时间轴立刻到位），资源在后台补齐。
      *
      * 刻意**不 await**：`onOpen` 返回的 Promise 会被 `PopupManager` 等，
      * 等它 = 把「弹窗可交互」推迟到资源就绪之后。资源没到也不影响内容与入场动画，
@@ -342,7 +341,7 @@ export class CardUpgradedPage extends PopupBase {
     protected onOpen(userData?: ICardUpgradedContent): void {
         if (!userData) return;
         this.render(userData);
-        // 2026-11-26 用户：「卡牌升级界面展示时播放升级成功通用音效」——
+        // 卡牌升级界面展示时播放升级成功通用音效 ——
         // 这条弹窗本身就是「升级成功」的展示，所以音效与入场同时起，不进时间轴
         // （时间轴管的是光效/换字，音效没有「该在哪一帧」的问题）。
         void AudioMgr.instance.playSound(GAME_AUDIO.upgradeSuccess, this.resourceScope);
@@ -566,7 +565,7 @@ export class CardUpgradedPage extends PopupBase {
 
         const shine = shineProgressAt(timeline, t);
         for (const streak of this.shines) this.applyShine(streak, shine);
-        // 2026-11-24：角色本体与进度条边缘也吃**同一个**刷光进度，只是各自包络的进出占比更缓
+        // 角色本体与进度条边缘也吃**同一个**刷光进度，只是各自包络的进出占比更缓
         // （`heroGlowAt` / `barGlowAt`）—— 不是第二份时间轴。
         this.applyHeroGlow(heroGlowAt(shine));
         this.applyBarGlow(barGlowAt(shine));
@@ -716,7 +715,7 @@ export class CardUpgradedPage extends PopupBase {
     /**
      * 节点**入场之前**的位置（`collectEntranceBlocks` 在 `onInit` 抓的 home 坐标）。
      *
-     * 🔴 光带中心只能取这份，不能取 `node.position`（2026-12-04 实证）：
+     * 🔴 光带中心只能取这份，不能取 `node.position`：
      * 入场第 0 帧每一块都在 `ENTRANCE_TRAVEL`（1500px）之外，而 `ensureShines` 建带子的时机
      * 是「贴图到位那一拍」——`image/showReward/shine` 早就被同图集的其他页面加载过，
      * `assets.load` 往往一两个帧就 resolve，此刻属性框还在滑入途中（行程几十到几百 px 不等）。
@@ -744,7 +743,7 @@ export class CardUpgradedPage extends PopupBase {
      * 三条都插在「底框之上、文字之下」（进度条是 2、属性区也是 2/3）：
      * 刷光是**扫过**，盖在文字上会把数值糊掉；底下扫又看不见。
      *
-     * 分层（2026-11-24）：每层是父节点的一个子 Sprite，尺寸与色相各自不同、中心都在父节点原点；
+     * 分层：每层是父节点的一个子 Sprite，尺寸与色相各自不同、中心都在父节点原点；
      * 位移与亮度只写在父节点上 ⇒ 三层永远同轴、同步，不可能「各层扫各层的」。
      * 层的色相走 `Sprite.color` 的 rgb、层的相对亮度走它的 a，父层的 `UIOpacity` 再乘包络。
      */
@@ -763,6 +762,7 @@ export class CardUpgradedPage extends PopupBase {
             node.layer = parent.layer;
             node.addComponent(UITransform);
             const layers: IShineLayer[] = [];
+            const layerColor = CARD_THEME_COLORS.normal.clone();
             for (const spec of specs) {
                 const frame = this.frameOfSpec(spec);
                 if (!frame) continue;
@@ -776,7 +776,8 @@ export class CardUpgradedPage extends PopupBase {
                 sprite.type = Sprite.Type.SIMPLE;
                 const layerHeight = spec.height === 'area' ? height : spec.height;
                 transform.setContentSize(spec.width, layerHeight);
-                sprite.color = new Color(spec.rgb[0], spec.rgb[1], spec.rgb[2], Math.round(255 * spec.alpha));
+                layerColor.set(spec.rgb[0], spec.rgb[1], spec.rgb[2], Math.round(255 * spec.alpha));
+                sprite.color = layerColor;
                 // 每层一个 `UIOpacity`：父节点不挂 —— 三层各自明灭，不依赖 UIOpacity 的父子继承。
                 const layerOpacity = layerNode.addComponent(UIOpacity);
                 layerOpacity.opacity = 0;
@@ -800,7 +801,7 @@ export class CardUpgradedPage extends PopupBase {
     }
 
     // ============================================================
-    // 进度条边缘发光 / 角色本体发光（2026-11-24）
+    // 进度条边缘发光 / 角色本体发光
     // ============================================================
 
     /**
@@ -941,7 +942,7 @@ export class CardUpgradedPage extends PopupBase {
         }
     }
 
-    /** 写本体剪影 + 光晕的亮度（2026-11-24：都吃同一个刷光进度，包络见 `heroGlowAt`）。 */
+    /** 写本体剪影 + 光晕的亮度（都吃同一个刷光进度，包络见 `heroGlowAt`）。 */
     private applyHeroGlow(value: number): void {
         const level = value > 0 ? (value >= 1 ? 1 : value) : 0;
         this.heroPreview?.setGlowAlpha(HERO_GLOW_ALPHA * level);

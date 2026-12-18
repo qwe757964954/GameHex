@@ -142,7 +142,6 @@ export class VScrollViewItem extends Component {
   }
 
   private _onTouchStart(e: EventTouch) {
-    // console.log("_onTouchStart");
     this._touchStartNode = this.node;
     this._isCanceled = false;
     this._isLongPressed = false;

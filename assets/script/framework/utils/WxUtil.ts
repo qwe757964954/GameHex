@@ -1,4 +1,5 @@
 import { FW } from "../FW";
+import { devLog } from "../log/DevLog";
 
 /**
 * WxUtil 
@@ -48,7 +49,7 @@ export class WxUtil {
             }
             wx.getPrivacySetting({// 查询隐私授权情况
                 success: (res) => {
-                    console.log(res)
+                    devLog(res)
                     // 返回结果为: res = { needAuthorization: true/false, privacyContractName: '《xxx隐私保护指引》' }
                     if (res) {
                         if (res.needAuthorization) {
@@ -63,9 +64,9 @@ export class WxUtil {
                                 })
                             }
                         } else {
-                            console.log("没声明(后台-设置-服务内容声明-用户隐私保护指引), 或 声明了，且用户之前同意过隐私协议")
+                            devLog("没声明(后台-设置-服务内容声明-用户隐私保护指引), 或 声明了，且用户之前同意过隐私协议")
                             if (res.privacyContractName === undefined) {
-                                console.log("没有协议名字")
+                                devLog("没有协议名字")
                             } else {
                                 deffer()
                             }
@@ -106,12 +107,12 @@ export class WxUtil {
                 wx.getUserInfo({
                     complete: undefined,
                     success: function (res) {
-                        console.log("wxAuthRes getUserInfo:", withCredentials)
-                        console.log(res)
+                        devLog("wxAuthRes getUserInfo:", withCredentials)
+                        devLog(res)
                         if (cb) cb(res.userInfo);
                     },
                     fail: function () {
-                        console.log("fail wx.getUserInfo")
+                        devLog("fail wx.getUserInfo")
                     },
                     withCredentials: withCredentials
                 })
@@ -127,11 +128,11 @@ export class WxUtil {
             wx.getSetting({
                 success(res) {
                     if (res.authSetting['scope.userInfo']) {
-                        console.log("用户已授权")
+                        devLog("用户已授权")
                         result = true;
                         resolve(true);
                     } else {
-                        console.log("用户未授权")
+                        devLog("用户未授权")
                         reject()
                     }
                 }
@@ -150,8 +151,8 @@ export class WxUtil {
                 btnUrl = btnUrl + ".png"
             }
         }
-        console.log("用户信息btnUrl:", btnUrl)
-        console.log("wx.createUserInfoButton 用户信息:", x, y, width, height)
+        devLog("用户信息btnUrl:", btnUrl)
+        devLog("wx.createUserInfoButton 用户信息:", x, y, width, height)
         let button = wx.createUserInfoButton({
             type: 'image',
             image: btnUrl,// 按钮的背景图片，仅当 type 为 image 时有效
@@ -171,8 +172,8 @@ export class WxUtil {
         });
 
         const listener = function (res) {
-            console.log("createUserInfoButton onTap:");
-            console.log(res);
+            devLog("createUserInfoButton onTap:");
+            devLog(res);
             let userData = res;
             if (callback) {
                 if (caller) {
@@ -227,9 +228,9 @@ export class WxUtil {
         // height *= appScale
 
         console.warn("游戏圈hasRedDot:", hasRedDot)
-        console.log("游戏圈openlink:", openlink)
-        console.log("游戏圈btnUrl:", btnUrl)
-        console.log("wx.createGameClubButton 游戏圈xy:", x, y, width, height)
+        devLog("游戏圈openlink:", openlink)
+        devLog("游戏圈btnUrl:", btnUrl)
+        devLog("wx.createGameClubButton 游戏圈xy:", x, y, width, height)
         let button = wx.createGameClubButton({
             type: 'image',
             image: btnUrl,// 按钮的背景图片，仅当 type 为 image 时有效
@@ -247,8 +248,8 @@ export class WxUtil {
         });
 
         const listener = function (res) {
-            console.log("createGameClubButton onTap:");
-            console.log(res);
+            devLog("createGameClubButton onTap:");
+            devLog(res);
             let userData = res;
             if (callback) {
                 if (caller) {
@@ -286,28 +287,28 @@ export class WxUtil {
             console.warn("微信版本没有getSetting")
             return
         }
-        console.log("wx.getSetting 授权查询")
+        devLog("wx.getSetting 授权查询")
         wx.getSetting({
             complete: undefined,
             success: function (setInfo) {
-                console.log(setInfo)
+                devLog(setInfo)
                 let authSetting = setInfo.authSetting
                 if (authSetting['scope.userInfo'] === true) {
-                    console.log("wx.getSetting 已经授权")
+                    devLog("wx.getSetting 已经授权")
                     callback(1)
                 } else if (authSetting['scope.userInfo'] === false) {
                     // 用户已拒绝授权，再调用相关 API 或者 wx.authorize 会失败，需要引导用户到设置页面打开授权开关
-                    console.log("wx.getSetting 用户已拒绝授权")
+                    devLog("wx.getSetting 用户已拒绝授权")
                     callback(-1)
                 } else {
                     // 未询问过用户授权，调用相关 API 或者 wx.authorize 会弹窗询问用户
                     // that.getAuthor();
-                    console.log("wx.getSetting 未询问过用户授权")
+                    devLog("wx.getSetting 未询问过用户授权")
                     callback(0)
                 }
             },
             fail: function () {
-                console.log("fail wx.getSetting f")
+                devLog("fail wx.getSetting f")
                 callback(null)
             },
         });
@@ -336,7 +337,7 @@ export class WxUtil {
         width *= appScale
         height *= appScale
 
-        console.log("wx.getSetting 按钮主动授权")
+        devLog("wx.getSetting 按钮主动授权")
         let button = wx.createUserInfoButton({
             // type: 'text',
             type: 'image',
@@ -360,18 +361,18 @@ export class WxUtil {
         });
         button.onTap(function (res) {
             // button.destroy();
-            console.log("createUserInfoButton res:");
-            console.log(res);
+            devLog("createUserInfoButton res:");
+            devLog(res);
             let userData = null;
             // errMsg: "getUserInfo:ok"
             if (res && res.userInfo && (!res.errMsg || !(res.errMsg.indexOf('auth deny') > -1 || res.errMsg.indexOf('auth denied') > -1 || res.errMsg.indexOf('auth cancel') > -1))) {
                 // RoleModel.getInstance().setWXUserInfo(res.userInfo)
                 // WxSdkBase._instance.playerName = res.userInfo.nickName
                 userData = res
-                console.log("wx授权成功")
-                console.log(res.userInfo)
+                devLog("wx授权成功")
+                devLog(res.userInfo)
             } else {
-                console.log("wx拒绝授权")
+                devLog("wx拒绝授权")
             }
             // userData.userInfo
             if (callback) {

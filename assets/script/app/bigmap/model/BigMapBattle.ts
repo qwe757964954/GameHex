@@ -129,9 +129,11 @@ export function bigMapCityAttackPreview(
     const damage = Math.max(1, Math.round(
         bigMapAttackPower(config, base) * (1 - cutPct / 100),
     ));
+    const levelConfig = config.cityLevels.get(city.cityLevel);
+    const warScoreRate = levelConfig ? levelConfig.warScoreRate : 1;
     const warScore = Math.round(
         bigMapMarginalWarScore(damage, config.scoreRule.marginalDamageCap)
-        *config.cityLevels.get(city.cityLevel).warScoreRate
+        *warScoreRate
         *bigMapRankCoeff(config, rank)
         *bigMapCrowdCoeff(config, attackers),
     );
@@ -220,8 +222,10 @@ export function bigMapAttackCity(
     const warScoreTotal = (progress.cityWarScore[city.cityId] ?? 0) + preview.warScore;
 
     const levelConfig = config.cityLevels.get(city.cityLevel);
+    const minOccupyWarScore = levelConfig ? levelConfig.minOccupyWarScore : 0;
+    const occupyScore = levelConfig ? levelConfig.occupyScore : 0;
     const breached = hpBefore > 0 && hpAfter <= 0;
-    const occupied = hpAfter <= 0 && warScoreTotal >= levelConfig.minOccupyWarScore;
+    const occupied = hpAfter <= 0 && warScoreTotal >= minOccupyWarScore;
 
     let reward: Partial<Record<BigMapResType, number>> = {};
     let finalBase = nextBase;
@@ -245,7 +249,7 @@ export function bigMapAttackCity(
                 : progress.occupiedCityIds,
             totalWarScore: progress.totalWarScore
                 + preview.warScore
-                + (occupied ? levelConfig.occupyScore : 0),
+                + (occupied ? occupyScore : 0),
         },
         breached,
         occupied,
@@ -265,7 +269,7 @@ export function bigMapMonsterAttackPreview(
         bigMapMarginalWarScore(damage, config.scoreRule.marginalDamageCap)
         *bigMapRankCoeff(config, rank),
     );
-    return { staminaCost: monster.staminaCost, damage, warScore, inRange: true, damageCutPct: 0 };
+    return { staminaCost: monster ? monster.staminaCost : 0, damage, warScore, inRange: true, damageCutPct: 0 };
 }
 
 export function bigMapAttackMonster(

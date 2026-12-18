@@ -1,8 +1,3 @@
-/**
- * 邮件详情弹窗：正文用多行 Label（长文本不做滚动列表）。
- * 有奖励时正文高 400，无奖励时拉到 580；奖励走横向虚拟列表，按钮按领取状态显示「领取 / 删除」。
- */
-
 import { _decorator, Button, Label, Node, SpriteFrame, UITransform } from 'cc';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
@@ -44,7 +39,6 @@ export class MailDetailPage extends PopupBase {
     @property({ type: Node, tooltip: 'RewardBox：奖励底框（有奖励才显示）' })
     rewardBox: Node = null!;
 
-    /** `RewardBox/RewardList`：横向虚拟列表，item 模板为 `content/RewardSlotTemplate`（挂 `MailRewardSlot`）。 */
     @property({ type: VirtualScrollView, tooltip: 'RewardList：奖励横向列表' })
     rewardList: VirtualScrollView = null!;
 
@@ -60,20 +54,15 @@ export class MailDetailPage extends PopupBase {
     private repo: IMailRepository = mailRepository;
     private detail: IMailDetail | null = null;
     private busy = false;
-    /** 每格预取的 [品质框, 图标]，`renderItemFn` 按 index 同步取用。 */
     private rewardFrames: readonly (readonly [SpriteFrame | null, SpriteFrame | null])[] = [];
 
-    /** 测试 / 探针注入替身 Repository。 */
     setRepository(repository: IMailRepository): void {
         this.repo = repository;
     }
 
-    /** 当前详情（探针用）。 */
     get currentDetail(): IMailDetail | null {
         return this.detail;
     }
-
-    // PopupBase 生命周期
 
     protected onInit(): void {
         this.header.setTitle(MAIL_TEXTS.detailTitle);
@@ -81,7 +70,6 @@ export class MailDetailPage extends PopupBase {
         this.header.bindClose(() => this.onCloseClick());
         this.takeButton.node.on(Button.EventType.CLICK, this.onTakeOrDelete, this);
 
-        // 属性赋值而非事件订阅；onInit 只执行一次，直接绑。
         this.rewardList.renderItemFn = (node, index) => this.renderRewardSlot(node, index);
     }
 
@@ -95,17 +83,16 @@ export class MailDetailPage extends PopupBase {
         await this.loadDetail(mailId);
     }
 
-    // 数据 → 界面
-
     private async loadDetail(mailId: string): Promise<void> {
-        // 先读详情（服务端顺带标记已读），再取表索引（已拉过列表时 load() 不再发包）
-        const detail = await this.repo.readMail(mailId, this);
+        const outcome = await this.repo.readMail(mailId, this);
         if (!this.isValid) return;
-        if (!detail) {
-            FW.showTip(MAIL_TEXTS.tips.requestFailed);
+        if (outcome.result !== NetRequestStatus.Ok || !outcome.detail) {
+            const offline = outcome.result === NetRequestStatus.Offline;
+            FW.showTip(offline ? MAIL_TEXTS.tips.offline : MAIL_TEXTS.tips.requestFailed);
             this.close();
             return;
         }
+        const detail = outcome.detail;
         this.detail = detail;
 
         const snapshot = await this.repo.load(this);
@@ -117,23 +104,20 @@ export class MailDetailPage extends PopupBase {
         this.present(detail);
     }
 
-    /**
-     * 全量预取每格要用的品质框与图标。
-     * `renderItemFn` 是同步回调，图必须先取完再铺，否则会闪上一帧的图（`loadArt` 自带缓存）。
-     */
     private async loadRewardArt(
         detail: IMailDetail,
         items: Parameters<typeof mailRewardIconRef>[1],
         resources: Parameters<typeof mailRewardIconRef>[2],
     ): Promise<void> {
-        const out: (readonly [SpriteFrame | null, SpriteFrame | null])[] = [];
-        for (const reward of detail.rewards) {
-            const quality = await loadArt(qualityFrameName(reward.quality), MAIL_QUALITY_FRAME_ROOT);
+        const out = await Promise.all(detail.rewards.map(async (reward) => {
             const ref = mailRewardIconRef(reward.resId, items, resources);
-            const icon = ref ? await loadArt(ref.name, ref.root) : null;
             if (!ref) console.warn(`[Mail] 奖励图标解析不出：resId=${reward.resId}（该格只剩品质框）`);
-            out.push([quality, icon]);
-        }
+            const [quality, icon] = await Promise.all([
+                loadArt(qualityFrameName(reward.quality), MAIL_QUALITY_FRAME_ROOT),
+                ref ? loadArt(ref.name, ref.root) : Promise.resolve(null),
+            ]);
+            return [quality, icon] as const;
+        }));
         this.rewardFrames = out;
     }
 
@@ -147,11 +131,9 @@ export class MailDetailPage extends PopupBase {
         const hasReward = count > 0;
         this.applyContentHeight(hasReward);
 
-        // RewardBox 出厂 active=false；激活后列表会在首次 start() 时铺上待处理条数。
         this.rewardBox.active = hasReward;
         if (!hasReward) return;
 
-        // 超过 FGUI 预摆的 8 格只告警：横向可拖，不截断。
         if (count > MAIL_REWARD_SLOT_COUNT) {
             console.warn(`[Mail] 奖励 ${count} 项，超过 FGUI 预摆的 ${MAIL_REWARD_SLOT_COUNT} 格（横向可拖，不截断）`);
         }
@@ -159,13 +141,14 @@ export class MailDetailPage extends PopupBase {
         this.rewardList.refreshList(count);
     }
 
-    /** 列表 item 回调：index 限定在 [0, count)，直接取预取好的两张图；`MailRewardSlot` 由模板保证存在。 */
     private renderRewardSlot(node: Node, index: number): void {
         const frames = this.rewardFrames[index];
-        node.getComponent(MailRewardSlot).render(frames[0], frames[1]);
+        if (!frames) return;
+        const slot = node.getComponent(MailRewardSlot);
+        if (!slot) return;
+        slot.render(frames[0], frames[1]);
     }
 
-    /** 正文框高度：有奖励 400、无奖励 580（FGUI `gearSize` 两页）。 */
     private applyContentHeight(hasReward: boolean): void {
         const ut = this.contentNode.getComponent(UITransform);
         ut.setContentSize(
@@ -174,13 +157,10 @@ export class MailDetailPage extends PopupBase {
         );
     }
 
-    // 交互
-
     private onCloseClick(): void {
         this.closeByButton();
     }
 
-    /** 已领取 ⇒ 删除；未领取 ⇒ 领取。成功后关窗（老端 `closeUI()`）。 */
     private async onTakeOrDelete(): Promise<void> {
         const detail = this.detail;
         if (!detail || this.busy) return;

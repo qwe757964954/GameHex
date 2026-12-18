@@ -997,7 +997,7 @@ test('HUD prefab 的直接引用与嵌套组件引用完整且没有旧字段', 
     // Glow 必须排在三个内容节点**之后**（手画的环压在图标/进度/角标之上，只露 119 外那 3px），
     // 带 cc.Graphics（线宽 3）与自己那份 UIOpacity（初始 0）。
     const glowNode = data.find((o: any) => o.__type__ === 'cc.Node' && o._name === 'Glow');
-    assert.ok(glowNode, '神器按钮缺 Glow 节点（由 tools/add_artifact_button_glow.py 生成）');
+    assert.ok(glowNode, '神器按钮缺 Glow 节点（由 tools/ui/add_artifact_button_glow.py 生成）');
     assert.equal(data[glowNode._parent.__id__], artifactButtonNode, 'Glow 必须挂在 ArtifactButton 下');
     const buttonChildNames = artifactButtonNode._children.map((ref: any) => data[ref.__id__]._name);
     const glowIndex = buttonChildNames.indexOf('Glow');
@@ -1006,7 +1006,7 @@ test('HUD prefab 的直接引用与嵌套组件引用完整且没有旧字段', 
     }
     // 拿到一次次数的爆发环（2026-12-07）：排在 Glow 之后、按钮最后（压在所有内容之上）。
     const burstNode = data.find((o: any) => o.__type__ === 'cc.Node' && o._name === 'GlowBurst');
-    assert.ok(burstNode, '神器按钮缺 GlowBurst 节点（由 tools/add_artifact_button_burst.py 生成）');
+    assert.ok(burstNode, '神器按钮缺 GlowBurst 节点（由 tools/ui/add_artifact_button_burst.py 生成）');
     assert.equal(data[burstNode._parent.__id__], artifactButtonNode, 'GlowBurst 必须挂在 ArtifactButton 下');
     assert.equal(buttonChildNames.indexOf('GlowBurst'), buttonChildNames.length - 1, 'GlowBurst 必须是最后一个子节点');
     assert.ok(buttonChildNames.indexOf('Glow') < buttonChildNames.indexOf('GlowBurst'), '先呼吸、后爆发（爆发压在上面）');

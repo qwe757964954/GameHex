@@ -17,7 +17,7 @@ import { assetPath } from './helpers/asset-paths';
  * 名字与链路对不上，这条最容易改错：
  *   · 68016 / 68022 共用普攻行 `30231 雷法师普攻`，它的 `impactEffectPrefabPath` 在
  *     11-06 换雷弹美术时已经从 `磁电菇_子弹命中` 改成了 **`雷弹命中`**
- *     （见 `tools/config/patch_leidan_art.js`）；
+ *     （见 `tools/config/patches/patch_leidan_art.js`）；
  *   · `磁电菇_子弹命中` 现在只挂在 **`30717 杰克藕普攻`**（68008 杰克藕）上。
  * 两份美术、两个键、两条倍率。改错那一份 = 「改了但画面一点没变」的静默失败。
  *

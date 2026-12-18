@@ -183,8 +183,23 @@ test('PlayerInfo 根节点的关键 @property 都指向了正确形态（节点 
     const page = objects.find((o) => o.__type__ === decl.cid) as Record<string, { __id__?: number }> | undefined;
     assert.ok(page, 'prefab 里没有 PlayerInfoPage 组件对象');
 
+    const headerMeta = path.join(ROOT, 'assets/script/app/common/PanelHeader.ts.meta');
+    assert.ok(existsSync(headerMeta), 'PanelHeader.ts.meta 不存在');
+    const headerCid = compressUuid(JSON.parse(readFileSync(headerMeta, 'utf8')).uuid as string);
+    const header = objects[page.header.__id__ as number] as {
+        __type__: string;
+        node: { __id__: number };
+        titlePlate: { __id__: number };
+        titleLabel: { __id__: number };
+        closeButton: { __id__: number };
+    };
+    assert.equal(header.__type__, headerCid, 'header 应指向 PanelHeader 组件');
+    assert.equal((objects[header.node.__id__] as { _name: string })._name, 'TitlePlaque', 'header.node 应指向 TitlePlaque');
+    assert.equal(objects[header.titlePlate.__id__].__type__, 'cc.Sprite', 'header.titlePlate 应指向 Sprite');
+    assert.equal(objects[header.titleLabel.__id__].__type__, 'cc.Label', 'header.titleLabel 应指向 Label');
+    assert.equal(objects[header.closeButton.__id__].__type__, 'cc.Button', 'header.closeButton 应指向 Button');
+
     for (const field of [
-        'closeButton',
         'renameFreeButton',
         'renamePaidButton',
         'expBg',

@@ -12,7 +12,6 @@ export interface IChestHeroFlightBatch {
     readonly entries: readonly ITerritoryHeroFlightEntry[];
 }
 
-/** 领地奖励飞行协作者：管理顶层奖励宿主、英雄图标对象池与固定宝箱改道批次。 */
 export class TerritoryRewardFxCoordinator {
     host: Node | null = null;
     hostTransform: UITransform | null = null;

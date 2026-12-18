@@ -1,8 +1,8 @@
 import { RequestMsg } from '../../../framework/net/RequestMsg';
 import { EventType } from '../../../framework/cache/GameCache';
-import { CacheMgr } from '../../net/CacheMgr';
+import { CacheMgr } from '../../cache/CacheMgr';
 import { GameNet } from '../../net/GameNet';
-import { ScopedNetSender } from '../../net/RequestGuard';
+import { ScopedNetSender } from '../../net/ScopedNetSender';
 import { confirmedHarvestIds } from '../model/StaminaHarvest';
 import type { IStaminaHarvestClaimResult, IStaminaHarvestRepository } from './StaminaHarvestController';
 

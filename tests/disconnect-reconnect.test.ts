@@ -29,6 +29,8 @@ const NetStateType = { Connected: 'connected', Reconnect: 'reconnect', Idle: 'id
 function recoveryFixture() {
     const listeners = new Map<string, () => void>();
     const intents = new Map<string, (payload: unknown, source: object) => void>();
+    const removedKeys: string[] = [];
+    let paymentClears = 0;
     const emitted: string[] = [];
     const tips: string[] = [];
     const routes: string[] = [];
@@ -39,15 +41,23 @@ function recoveryFixture() {
         close() { this.isPopupOpen = false; },
     };
     let opens = 0;
-    const exports = load('assets/script/app/net/GameNet.ts', {
-        cc: { director: { on() {} }, Director: {}, game: { on() {} }, Game: {}, sys: { localStorage: { removeItem() {} } } },
-        ScriptObject: { ScriptObject: class { destroyed = false; log() {} warn() {} error() {} } },
+    let removeAllCalls = 0;
+    const modules: Record<string, unknown> = {
+        cc: {
+            director: { on() {}, off() {} }, Director: { EVENT_AFTER_UPDATE: 'after-update', EVENT_AFTER_SCENE_LAUNCH: 'launch' },
+            game: { on() {}, off() {} }, Game: { EVENT_SHOW: 'show' },
+            sys: { localStorage: { removeItem(key: string) { removedKeys.push(key); } } },
+        },
+        ScriptObject: { ScriptObject: class { destroyed = false; log() {} warn() {} error() {} destroy() { this.destroyed = true; } } },
         PopupDef: { PopupLayer: { Top: 1 } }, CommonTexts: { COMMON_TEXTS },
         TimeMs: { MS_PER_SECOND },
         FW: { FW: { showTip: (tip: string) => tips.push(tip) } },
         GameRoute: { GameRoute: { Login: 'login' } },
         ProcedureManager: { ProcedureManager: { navigate: (route: string) => routes.push(route) } },
-        EventMgr: { EventMgr: { instance: { on: (event: string, callback: () => void, owner: object) => intents.set(event, callback.bind(owner)) } } },
+        EventMgr: { EventMgr: { instance: {
+            on: (event: string, callback: (payload: unknown, source: unknown) => void, owner: object) => intents.set(event, callback.bind(owner)),
+            off: (event: string) => intents.delete(event),
+        } } },
         CommonTips: { CommonTips: { open: async ({ userData }: { userData: ICommonTipsOptions }) => {
             opens += 1;
             popup.isPopupOpen = true;
@@ -57,16 +67,29 @@ function recoveryFixture() {
         NetSocketBase: { NetStateType }, CacheMgr: { CacheMgr: { instance: { clearAll() {} } } },
         NetSocket: { NetSocket: { msgEventProxy: {
             addListener: (event: string, owner: object, callback: () => void) => listeners.set(event, callback.bind(owner)),
+            removeListener: (event: string) => listeners.delete(event),
+            removeAll: () => { removeAllCalls += 1; },
             execute: (event: string) => emitted.push(event),
         } } },
-    });
-    const net = new (exports.GameNet as new () => GameNet)();
+    };
+    const loadModule = (path: string) => {
+        const exports: Record<string, unknown> = {};
+        const code = ts.transpileModule(readFileSync(path, 'utf8'), {
+            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+        }).outputText;
+        runInNewContext(code, { exports, require: (name: string) => modules[name.split('/').at(-1)] ?? {}, setTimeout, clearTimeout, console, Date, Promise });
+        return exports;
+    };
+    const GameNetModule = loadModule('assets/script/app/net/GameNet.ts');
+    const PresenterModule = loadModule('assets/script/app/login/ReconnectRecoveryPresenter.ts');
+    const net = new (GameNetModule.GameNet as typeof GameNet)();
     const socket = {
         businessPaused: false, isSocketConnected: true, isDisconnect: false, discarded: 0,
         hasUnconfirmedRequests: false,
         deltaMs: 0,
         update(deltaMs: number) { this.deltaMs = deltaMs; },
-        pauseBusiness() { this.businessPaused = true; },
+        pauseBusiness(dropUnsent: boolean = true) { this.businessPaused = true; },
+        resumeBusiness() { this.businessPaused = false; },
         async reconnect() {
             const delay = deferred<boolean>();
             delays.push(delay);
@@ -77,11 +100,19 @@ function recoveryFixture() {
         ClearAllRequest() { this.discarded += 1; },
     };
     Object.assign(net, { _netSocket: socket, _protoMgr: {} });
+    net.configureSessionTeardown(() => { paymentClears++; });
     Reflect.get(net, 'bindReconnectEvents').call(net);
-    return { net, socket, popup, routes, delays, emitted, tips,
+    const presenter = new (PresenterModule.ReconnectRecoveryPresenter as new (target: unknown) => {
+        dispose(): void;
+    })(net);
+    net.configureRecoveryPresenter(presenter);
+    return { net, socket, popup, routes, delays, emitted, tips, removedKeys,
+        paymentClears: () => paymentClears,
         opens: () => opens,
+        removeAllCalls: () => removeAllCalls,
         disconnect: () => listeners.get('trtReconnect')?.(),
         click: (intent: string | undefined) => intents.get(intent ?? '')?.(undefined, popup),
+        GameNet: GameNetModule.GameNet as typeof GameNet,
     };
 }
 
@@ -150,7 +181,9 @@ test('重试失败停在同一提示，返回登录清队列，旧会话迟到�
     assert.equal(f.opens(), 1);
     f.delays[1].resolve(true);
     await tick();
-    await f.net.resetNetState();
+    const reset = f.net.resetNetState();
+    assert.equal(f.paymentClears(), 1, '重置开始就失效支付，不等 socket 关闭');
+    await reset;
     login.resolve({ ok: true });
     await tick();
     assert.equal(f.socket.discarded, 1);
@@ -169,6 +202,34 @@ test('封禁停止重试，返回登录先清空旧会话', async () => {
     await tick();
     assert.equal(f.socket.discarded, 1);
     assert.deepEqual(f.routes, ['login']);
+    assert.deepEqual(f.removedKeys, ['login_session']);
+});
+
+test('resetNetState 卸载重连入口后断线不自动重连，重新注入后恢复', async () => {
+    const f = recoveryFixture();
+    f.net.configureReconnectLogin(async () => ({ ok: true }));
+    await f.net.resetNetState();
+    f.disconnect();
+    assert.equal(f.delays.length, 0);
+    assert.equal(f.opens(), 0);
+    f.net.configureReconnectLogin(async () => ({ ok: true }));
+    f.disconnect();
+    assert.equal(f.delays.length, 1);
+    f.delays[0].resolve(false);
+    await tick();
+});
+
+test('销毁重置单例、释放恢复表现层且不清空全局事件代理', () => {
+    const f = recoveryFixture();
+    const first = f.GameNet.instance;
+    let disposed = 0;
+    first.configureRecoveryPresenter({ present() {}, notifyRecovered() {}, dispose() { disposed += 1; } });
+    first.destroy();
+    assert.equal(disposed, 1);
+    assert.equal(f.removeAllCalls(), 0);
+    assert.notEqual(f.GameNet.instance, first);
+    assert.equal(f.GameNet.instance.destroyed, false);
+    f.GameNet.instance.destroy();
 });
 
 test('传输层重试设有超时和退避，重复错误合并，退出后取消定时器', async () => {

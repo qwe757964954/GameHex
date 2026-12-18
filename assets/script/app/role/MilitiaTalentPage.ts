@@ -21,7 +21,6 @@ import { ITEM_TABLE } from '../../core/config/TableNames';
 import { NetRequestStatus } from '../net/RequestGuard';
 const { ccclass, property } = _decorator;
 
-/** 金币图标（`armyLevel.costGoldCnt` 用的是 `roleProperty.gold`，它**不在 item 表**里 ⇒ 单独给图）。 */
 const GOLD_ICON_PATH = 'icons/resource/图标_铜币';
 const WATER = {
     duration: 450,
@@ -95,22 +94,16 @@ export class MilitiaTalentPage extends PopupBase {
     @property({ type: Button, tooltip: 'MenuBar/BtnBack：返回' })
     private backButton: Button = null!;
 
-    /** 当前列表数据（等级降序）。 */
     private cells: readonly IMilitiaTalentCell[] = [];
 
-    /** iconKey → 天赋图标（缺图为 `null`，界面留白）。 */
     private readonly iconFrames = new Map<string, SpriteFrame | null>();
 
-    /** 金币图标（一次性）。 */
     private goldFrame: SpriteFrame | null = null;
 
-    /** 当前详情（点开小弹窗时才有；`null` = 没开）。 */
     private detail: IMilitiaTalentDetail | null = null;
 
-    /** 当前快照的红点（0/1，只给「下一级」那格）。 */
     private redDot = 0;
 
-    /** 每趟刷新递增，丢弃过期的异步结果。 */
     private revision = 0;
     private isActivating = false;
     private selectedIndex = -1;
@@ -126,10 +119,6 @@ export class MilitiaTalentPage extends PopupBase {
     private patternTransform: UITransform = null!;
     private patternTileWidth = 0;
     private patternTileHeight = 0;
-
-    // ============================================================
-    // 生命周期
-    // ============================================================
 
     protected onInit(): void {
         this.viewport = this.list.node.getComponent(UITransform);
@@ -169,7 +158,6 @@ export class MilitiaTalentPage extends PopupBase {
     }
 
     protected update(): void {
-        // 升级提示和战力横幅也会触发覆盖，水位须在提示期间继续抬升并提交新等级。
         if (this.isPopupOpen && (!this.isCovered || this.pendingSnapshot)) this.renderWaterAndDetail();
     }
 
@@ -188,10 +176,6 @@ export class MilitiaTalentPage extends PopupBase {
         this.list.refreshViewportSize();
     }
 
-    // ============================================================
-    // 刷新
-    // ============================================================
-
     private async refresh(): Promise<void> {
         const context = this.popupOpenContext;
         if (!context) return;
@@ -202,7 +186,6 @@ export class MilitiaTalentPage extends PopupBase {
 
         const snapshot: IMilitiaTalentSnapshot = militiaRepository.snapshot();
 
-        // 图先 await 完再铺（renderItemFn 是同步的，边加载边写会闪上一格图）。
         await this.preloadArt(snapshot.cells);
         if (!this.isValid || context.cancelled || rev !== this.revision) return;
         const previousIndex = this.currentIndex;
@@ -279,14 +262,12 @@ export class MilitiaTalentPage extends PopupBase {
         const tileHeight = this.patternTileHeight;
         const pattern = this.patternTransform;
         pattern.setContentSize(width + tileWidth, height + tileHeight);
-        // 抵消遮罩的位移，水位变化只改变可见范围，图案沿同一时间轴漂移。
         pattern.node.setPosition(
             -width / 2 - tileWidth + (seconds * WATER.patternSpeedX) % tileWidth,
             -top + (seconds * WATER.patternSpeedY) % tileHeight,
         );
     }
 
-    /** 回收的行会在同步渲染中立即换图，图标须先加载完毕。 */
     private async preloadArt(cells: readonly IMilitiaTalentCell[]): Promise<void> {
         const keys = Array.from(new Set(cells.map((c) => c.iconKey).filter((k) => k !== '')));
         await Promise.all(keys.map(async (key) => {
@@ -295,7 +276,6 @@ export class MilitiaTalentPage extends PopupBase {
         this.goldFrame = await loadItemIconArt(GOLD_ICON_PATH);
     }
 
-    /** 铺一格。 */
     private renderItem(node: Node, index: number): void {
         this.hasRenderedRows = true;
         const item = node.getComponent(MilitiaTalentItem);
@@ -303,17 +283,11 @@ export class MilitiaTalentPage extends PopupBase {
         item.render(
             cell,
             cell.iconKey ? (this.iconFrames.get(cell.iconKey) ?? null) : null,
-            // 红点只给「下一级」，且只在材料够时亮（老端 `rd.OnRDUpdate(isNext ? canLevelUp : 0)`）。
             cell.isNext ? this.redDot : 0,
             index === this.selectedIndex,
         );
     }
 
-    // ============================================================
-    // 交互
-    // ============================================================
-
-    /** 点一格 → 详情小弹窗。 */
     private onItemClick(index: number): void {
         if (this.pendingSnapshot) return;
         if (index === this.selectedIndex) {
@@ -337,7 +311,6 @@ export class MilitiaTalentPage extends PopupBase {
         if (node) this.renderItem(node, index);
     }
 
-    /** 属性总览（老端 `LayerMiltiaAllAttr`：另开一个弹窗）。 */
     private onAttrClick(): void {
         void MilitiaTalentOverviewPage.open();
     }
@@ -356,7 +329,6 @@ export class MilitiaTalentPage extends PopupBase {
         EventMgr.instance.emit(REWARD_ITEM_DETAIL_INTENT, { resId: this.detail.itemId });
     }
 
-    /** 「激活」：只认「下一级」+ 材料够（与老端 `onUpClick` 同一口径）。 */
     private async onActivateClick(): Promise<void> {
         const detail = this.detail;
         const context = this.popupOpenContext;
@@ -380,7 +352,6 @@ export class MilitiaTalentPage extends PopupBase {
                 return;
             }
             FW.showTip(ROLE_TEXTS.talentUpOk);
-            // 天赋升级会改禁军属性；战力变化横幅要靠这个事件才知道「该重算了」。
             EventMgr.instance.emit(RoleEvent.TalentChanged);
             await this.refresh();
         } finally {
@@ -391,11 +362,6 @@ export class MilitiaTalentPage extends PopupBase {
         }
     }
 
-    // ============================================================
-    // 详情小弹窗
-    // ============================================================
-
-    /** 打开详情（老端 `showSkillEffect`）。 */
     private async showInfo(detail: IMilitiaTalentDetail): Promise<void> {
         const context = this.popupOpenContext;
         if (!context) return;
@@ -418,7 +384,6 @@ export class MilitiaTalentPage extends PopupBase {
         this.itemCost.render(itemFrame, detail.itemOwned, detail.itemNeed, detail.itemEnough);
     }
 
-    /** 关掉详情（老端 `closeInfo`）。 */
     private hideInfo(): void {
         const previous = this.selectedIndex;
         this.selectedIndex = -1;
@@ -438,7 +403,6 @@ export class MilitiaTalentPage extends PopupBase {
         if (visible) this.renderWaterAndDetail();
     }
 
-    /** 消耗道具的图标（`item.icon` 的 resources 相对路径）。 */
     private async loadCostItemIcon(itemId: number): Promise<SpriteFrame | null> {
         const row = await RefUtil.instance.getRefAsync(ITEM_TABLE, 'resId', itemId) as { icon?: string } | null;
         return row ? loadItemIconArt(String(row.icon ?? '')) : null;

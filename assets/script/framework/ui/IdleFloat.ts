@@ -30,7 +30,7 @@ export const UI_IDLE_FLOAT_SECONDS = 2.4;
 export const UI_IDLE_FLOAT_RISE_RATIO = 0.42;
 
 /** 「算作 0」的容差：浮点残余（末拍会剩 1e-16 量级）一律归零。 */
-export const UI_IDLE_FLOAT_EPSILON = 1e-6;
+const UI_IDLE_FLOAT_EPSILON = 1e-6;
 
 /**
  * `elapsed` 秒时的浮动因子，取值 `[0, 1]`；**没有静止段**，每一拍都在动。

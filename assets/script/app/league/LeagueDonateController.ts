@@ -9,16 +9,9 @@ import { NetRequestStatus } from '../net/RequestGuard';
 export interface ILeagueDonateControllerOptions {
     readonly model: LeagueDonateModel;
     readonly repository: Pick<ILeagueRepository, 'loadDonate' | 'requestDonate'>;
-    /** 广告播放端口；返回「是否真的看完了」，没看完绝不发包。 */
     readonly ads: { readonly play: () => Promise<boolean> };
 }
 
-/**
- * 捐献的业务编排：快照读取、广告「先播后发」、金币三道关、写锁与迟到回包。
- *
- * 每次打开由 `LeagueDonatePopupComposition` 新建、关闭即 `dispose()`，
- * `removeCaller(this)` 作废在飞请求 —— 与联盟编辑 / 创建同构。
- */
 export class LeagueDonateController extends ControllerBase {
     private busy = false;
 
@@ -28,7 +21,6 @@ export class LeagueDonateController extends ControllerBase {
 
     start(): void {
         this.listen(LeagueDonateEvent.Intent, this.onIntent);
-        // 组合会话晚于 view.onOpen ⇒ 首屏与取数都由这里主动推。
         this.publish();
         void this.reload();
     }
@@ -51,7 +43,6 @@ export class LeagueDonateController extends ControllerBase {
         }
     };
 
-    /** 读一次快照（不发包）；成功后由 `afterWrite` 再读一次，等价老端靠推送刷新。 */
     private async reload(): Promise<void> {
         try {
             const snapshot = await this.options.repository.loadDonate();
@@ -63,12 +54,6 @@ export class LeagueDonateController extends ControllerBase {
         }
     }
 
-    /**
-     * 点「免费」（广告路）—— 老端 `onClickAdv()`。
-     *
-     * **先播后发**：`requestDonate(true)` 的凭据就是「广告放完了」，没放完就发等于白拿。
-     * 这里自己管 `busy` 而不是转 `sendDonate()`，否则会二次加锁把自己锁死。
-     */
     private async donateFree(): Promise<void> {
         const { model, repository, ads } = this.options;
         if (!model.freeAvailable) {
@@ -96,11 +81,6 @@ export class LeagueDonateController extends ControllerBase {
         }
     }
 
-    /**
-     * 点「金币」—— 老端 `onClickDonate()` 的三道关：次数 → 钱 → 确认。
-     *
-     * 确认弹窗回传 `{ kind: 'confirmCoin' }` 意图；会话关闭后输入监听已卸载。
-     */
     private donateByCoin(): void {
         const { model } = this.options;
         const snapshot = model.snapshot;
@@ -125,7 +105,6 @@ export class LeagueDonateController extends ControllerBase {
         void this.sendDonate(false);
     }
 
-    /** 发一次捐献（`adv = false` 才真正会走到）。 */
     private async sendDonate(adv: boolean): Promise<void> {
         if (!this.beginWrite()) return;
         try {
@@ -142,7 +121,6 @@ export class LeagueDonateController extends ControllerBase {
         }
     }
 
-    /** 写完后按三态收口；成功则重读一次。关闭后的回包一律丢弃。 */
     private async afterWrite(result: ILeagueRewardResult): Promise<void> {
         if (this.isDisposed) return;
         if (result.status === NetRequestStatus.Ok) {
@@ -154,7 +132,6 @@ export class LeagueDonateController extends ControllerBase {
         this.emitOutput({ kind: LeagueDonateOutput.Tip, text: result.status === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed });
     }
 
-    /** 防连点：写操作在飞时直接拒掉。 */
     private beginWrite(): boolean {
         if (this.busy) return false;
         this.busy = true;

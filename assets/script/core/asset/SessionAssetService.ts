@@ -29,7 +29,6 @@ export interface SessionAssetService {
     readonly ready: boolean;
     readonly warmupProgress?: ISessionWarmupProgress;
     readonly reusableAssets?: AssetService;
-    warmupBattle?(): Promise<void>;
     prepare(onProgress?: (progress: SessionLoadProgress) => void): Promise<void>;
     warmup?(): Promise<void>;
     pauseWarmup?(): void;

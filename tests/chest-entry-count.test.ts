@@ -38,7 +38,7 @@ function createHarness() {
         if (name.endsWith('/ComponentController')) return componentControllerModule();
         if (name === '../net/GameNet') return { GameNet: { instance: { removeCaller: (owner: object) => releasedOwners.push(owner) } } };
         // `onDestroy` 会退订关卡缓存（战斗宝箱入口的开启动条件看 `CmdBattleLevel`）
-        if (name === '../net/CacheMgr') return { CacheMgr: { instance: { setEventUpdate: () => undefined, removeEventUpdate: () => undefined } } };
+        if (name === '../cache/CacheMgr') return { CacheMgr: { instance: { setEventUpdate: () => undefined, removeEventUpdate: () => undefined } } };
         if (name === '../../core/asset/ResourceScope') return { ResourceScope };
         if (name === 'cc') return {
             _decorator: { ccclass: () => (type: unknown) => type, property: () => () => {} },

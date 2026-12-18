@@ -69,10 +69,12 @@ test('TowerController coalesces CmdTowerDefenceActiveBroMsg during a pending ref
                 },
             },
             '/RequestGuard': {
-                ScopedNetSender: class { dispose() {} },
-                ScopedRequestStatus: {},
                 NetRequestStatus: { Ok: 0, Failed: 1 },
                 toCount: Number,
+            },
+            '/ScopedNetSender': {
+                ScopedNetSender: class { dispose() {} },
+                ScopedRequestStatus: {},
             },
             '/RequestShopMsg': { RequestShopBuy: {} },
             '/Timeouts': { WRITE_TIMEOUT_MS: 1000 },

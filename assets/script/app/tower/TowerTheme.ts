@@ -29,13 +29,25 @@ export const TOWER_FORMATION_COLORS = Object.freeze({
     qualityMythic: Object.freeze(new Color(255, 89, 89, 255)),
 });
 
-/** 仅收运行时动态切色的值；标题/正文/名称等静态字色写在 GrowthPopup 各 Label 上。 */
+/** 仅收运行时动态切色的值；标题/正文等静态字色写在 GrowthPopup 各 Label 上，塔名按品质取色。 */
 export const TOWER_GROWTH_COLORS = Object.freeze({
     tabSelected: Object.freeze(new Color(84, 42, 0, 255)),
     tabUnselected: Object.freeze(new Color(145, 148, 170, 255)),
     countShort: Object.freeze(new Color(255, 80, 84, 255)),
     countEnough: Object.freeze(new Color(81, 209, 115, 255)),
+    qualityFine: Object.freeze(new Color(82, 172, 255, 255)),
+    qualityGood: Object.freeze(new Color(132, 218, 38, 255)),
+    qualityEpic: Object.freeze(new Color(208, 112, 244, 255)),
+    qualityLegend: Object.freeze(new Color(255, 189, 13, 255)),
 });
+
+/** 升品/升级弹窗塔名字色：精良蓝、优秀绿、史诗紫、传说/绝世金，与品质框分档一致。 */
+export function towerGrowthQualityColor(quality: number): Readonly<Color> {
+    if (quality >= 5) return TOWER_GROWTH_COLORS.qualityLegend;
+    if (quality === 4) return TOWER_GROWTH_COLORS.qualityEpic;
+    if (quality === 3) return TOWER_GROWTH_COLORS.qualityGood;
+    return TOWER_GROWTH_COLORS.qualityFine;
+}
 
 export function towerQualityColor(quality: number): Readonly<Color> {
     switch (quality) {

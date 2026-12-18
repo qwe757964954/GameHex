@@ -5,7 +5,6 @@ export interface ILeagueEditParams {
     readonly content: string;
 }
 
-/** 一次打开的编辑类型与草稿；不持有视图、请求或提交锁。 */
 export class LeagueEditModel {
     readonly type: number;
     private draft: string;

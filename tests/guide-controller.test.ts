@@ -472,8 +472,10 @@ test('弱引导（无遮罩）= 2-2 / 1-1 整段（4-1 / 4-2 / 6-1）/ 4-4 / 10-
     // 配置口径 = `maskType: none`。
     // 2026-12-16：用户要求 1-1 整段引导（含回领地后 6-1 回退指到 1-1 的那一指）都改成
     // 「点击后光圈和手指就消失的弱引导」，4-1 由 full、4-2 / 6-1 由 hole 全部落到 none。
+    // 同日解锁分裂菇 + 上阵拆段：布阵弹窗打开后的 `11-5`（点下阵绿品卡、再点新卡上阵）也是 none。
+    // 2026-12-17：10005 首领战前 / 战后两段旁支（`12-1` / `13-1`）「不设遮罩，点击就关闭」= none。
     const weak = STEPS.filter((step) => step.maskType === 'none').map((step) => step.stepId);
-    assert.deepEqual(weak, ['2-2', '4-1', '4-2', '4-4', '6-1', '10-2']);
+    assert.deepEqual(weak, ['2-2', '4-1', '4-2', '4-4', '6-1', '10-2', '11-5', '12-1', '13-1']);
     const chest = STEPS.find((step) => step.stepId === '2-2');
     assert.ok(chest);
     assert.equal(chest.focusNode, 'Map/Chest_1', '开宝箱那步手指落在地块上');

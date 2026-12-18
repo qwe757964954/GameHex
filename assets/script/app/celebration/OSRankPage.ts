@@ -1,4 +1,4 @@
-import { _decorator, Label, Node } from 'cc';
+import { _decorator, Button, Label, Node } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { RedDot } from '../common/RedDot';
@@ -26,39 +26,13 @@ import type {
     ICelebrationTargetRow,
 } from './CelebrationRepository';
 import { CL_TEXTS } from './CelebrationTexts';
-import { ECelebrationTab, ECelebrationTargetRewardType } from './CelebrationTable';
+import { ECelebrationTab, ECelebrationTargetRewardType, countdownOffsetOf } from './CelebrationTable';
 import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 开服庆典主容器（prefab `ui/Celebration/OSRank`，720×1280），老端 `LayerOSRankUI`。
- *
- * 页签显隐照 FGUI 的 `页签` 控制器（`0,庆典目标 / 1,庆典排名 / 2,限时特惠`）：
- * 设计期 `selected="1"`，首次打开停在庆典排名页，不是目标页。
- * `list_target` / `list_rank` / `list_goods`、列头 group `n123`（6 件）、底部说明 `n105`
- * 都跟着页签切；`btn_rank`、`btn_help`、`btn_go_build`、`lab_proty` + `lab_my_power`、
- * `n99` + `lab_my_rank` 没有 gear，三页常显，不要跟着切。
- *
- * 老端有三个刷新入口：`UpdateTime()`（每秒只刷倒计时）、`updateView()`（铺按钮 / 文案 / 当前页签列表 /
- * 目标页签红点）、`updateRank()`（`CmdGetRankReqMsg{showNum:1}` 只取 `myRank`）。
- * 这里同构：`onOpen` → `reload()` + `updateMyRank()`，`schedule(_tick, 1)` 只刷倒计时，
- * 不把 `reload()` 塞进每秒（那会每秒重读五张表 + 重发查排名）。
- *
- * 老端靠 `VOCelebrationBag` / `ModelRank` 的变更事件重刷，本工程这两份数据只有 `CacheMgr`、没有变更通知，
- * 所以改成动作后主动重刷：领奖 / 购买成功各 `await reload()` 一次。本界面是独占全屏层，没有「别处改了要跟」的路径。
- *
- * 虚拟列表三条约定：
- * 1. `renderItemFn` 只在 `onInit` 绑一次，行内容按 `index` 现取 `this._snapshot`，不把 `rows` 闭包进去；
- * 2. 先 `applyTab()` 再 `pushList()`：槽位在 `VirtualScrollView.start()` 里建，节点隐藏时不建，
- *    隐藏时 `setTotalCount` 静默无效；
- * 3. `VirtualScrollView` 会在 `start()` 就绪后自动补跑待铺条数，无需手动等帧。
- */
-
-/** 倒计时刷新间隔（老端 `toolSet.addTimer(1000, this.UpdateTime, this)`）。 */
 const CL_TICK_SECONDS = 1;
 
-/** 首次打开停在哪一页 —— FGUI 原稿 `页签 selected="1"`。 */
 export const CL_DEFAULT_TAB = 1;
 
 @ccclass('OSRankPage')
@@ -128,58 +102,67 @@ export class OSRankPage extends PopupBase {
     @property({ type: RedDot, tooltip: 'GoBuildBtn/RedDot：老端从不点亮，每趟写 false（工程通用红点）' })
     goBuildRedDot: RedDot = null!;
 
-    /** 当前快照（`reload()` 写入；未加载时为 `null`）。 */
     private _snapshot: ICelebrationSnapshot | null = null;
 
-    /** 本次打开用的图帧表，`onClose` 里 dispose。 */
     private _frames: CelebrationFrames | null = null;
 
-    /** 当前页签（见 `ECelebrationTab`）。 */
     private _tab: number = CL_DEFAULT_TAB;
 
+    private _reloadSeq = 0;
+
+    private _rankSeq = 0;
+
+    private _openSeq = 0;
+
+    private _busy = false;
+
     protected onInit(): void {
-        this.backBtn.on('click', this._onBack, this);
-        this.rankDetailBtn.on('click', this._onRankDetail, this);
-        this.helpBtn.on('click', this._onHelp, this);
-        this.goBuildBtn.on('click', this._onGoBuild, this);
+        this.backBtn.on(Button.EventType.CLICK, this._onBack, this);
+        this.rankDetailBtn.on(Button.EventType.CLICK, this._onRankDetail, this);
+        this.helpBtn.on(Button.EventType.CLICK, this._onHelp, this);
+        this.goBuildBtn.on(Button.EventType.CLICK, this._onGoBuild, this);
 
         this.tabTarget.onTap = () => this.selectTab(ECelebrationTab.Target);
         this.tabRank.onTap = () => this.selectTab(ECelebrationTab.Rank);
         this.tabShop.onTap = () => this.selectTab(ECelebrationTab.Shop);
 
-        // 三个列表各绑自己的分支，页签切换不需要重绑。
         this.listTarget.renderItemFn = this._renderTargetRow;
         this.listRank.renderItemFn = this._renderRankRow;
         this.listShop.renderItemFn = this._renderShopRow;
     }
 
     protected async onOpen(): Promise<void> {
+        this._openSeq++;
         this._tab = CL_DEFAULT_TAB;
+        this._busy = false;
         await this.reload();
+        if (!this.isValid || !this.isPopupOpen) return;
         void this.updateMyRank();
-        this.schedule(this._tick, CL_TICK_SECONDS);
+        const snapshot = this._snapshot;
+        if (snapshot && countdownOffsetOf(snapshot.endTimeMs, Date.now()) > 0) {
+            this.schedule(this._tick, CL_TICK_SECONDS);
+        }
     }
 
-    /**
-     * 只停表 + 释放图帧，不写 `off(...)`：同节点组件按 `_components` 序销毁，
-     * 销毁期访问事件 API 会抛 TypeError 并中断销毁链。事件由节点销毁统一解除。
-     */
     protected onClose(): void {
         this.unschedule(this._tick);
+        this._openSeq++;
+        this._reloadSeq++;
+        this._rankSeq++;
+        this._busy = false;
         this._snapshot = null;
         this._frames?.dispose();
         this._frames = null;
     }
 
-    /** 读表 + 预加载图 + 铺一次（老端 `updateView()` 的数据部分）。 */
     async reload(): Promise<void> {
+        const seq = ++this._reloadSeq;
         const snapshot = await celebrationRepository.load();
-        // 等表期间面板可能已经关了；节点销毁后再往下写会把真正的原因盖掉。
-        if (!this.isValid || !this.node.isValid) return;
+        if (seq !== this._reloadSeq || !this.isValid || !this.isPopupOpen) return;
 
         const frames = new CelebrationFrames(this.assets);
         await frames.preload(snapshot);
-        if (!this.isValid || !this.node.isValid) {
+        if (seq !== this._reloadSeq || !this.isValid || !this.isPopupOpen) {
             frames.dispose();
             return;
         }
@@ -192,7 +175,6 @@ export class OSRankPage extends PopupBase {
         this.pushList();
     }
 
-    /** 用当前快照铺一次（同步，探针可直接调）。 */
     applySnapshot(): void {
         const snapshot = this._snapshot;
         if (!snapshot) return;
@@ -208,7 +190,6 @@ export class OSRankPage extends PopupBase {
         this.applyTab();
     }
 
-    /** 铺页签态、红点与三个列表的显隐；每一处都无条件写，避免首次值等于 prefab 初值时短路。 */
     applyTab(): void {
         const snapshot = this._snapshot;
         const tab = this._tab;
@@ -220,26 +201,20 @@ export class OSRankPage extends PopupBase {
         this.listRank.node.active = rankTab;
         this.listShop.node.active = shopTab;
 
-        // 列头 6 件 + 第三格文案 + 底部说明只属于排名页。
         for (const node of this.rankHeaderNodes) node.active = rankTab;
         this.rankHeaderLabel3.node.active = rankTab;
         this.footerTip.node.active = rankTab;
 
-        // 只有「庆典目标」页签的红点会被点亮（老端 targetRd.OnRDUpdate(GetRd())）。
         const rd = snapshot ? snapshot.rd !== 0 : false;
         this.tabTarget.render(targetTab, rd);
         this.tabRank.render(rankTab, false);
         this.tabShop.render(shopTab, false);
 
-        // 三处「老端从不点亮」的红点显式写 false，防 prefab 初值回归。
         this.rankDetailRedDot.setRedDot(false);
         this.helpRedDot.setRedDot(false);
         this.goBuildRedDot.setRedDot(false);
     }
 
-    /**
-     * 切页签。顺序不能反：先改显隐，再喂条数，否则隐藏中的列表 `setTotalCount` 静默无效。
-     */
     selectTab(index: number): void {
         if (index < 0 || index >= CL_TAB_COUNT) return;
         this._tab = index;
@@ -247,33 +222,28 @@ export class OSRankPage extends PopupBase {
         this.pushList();
     }
 
-    /** 把当前页签的条数交给虚拟列表；只推当前页签，另外两个是隐藏的，喂了也不生效。 */
     private pushList(): void {
         const list = this._listOfTab();
         if (!list.node.isValid) return;
         list.setTotalCount(this._countOfTab());
-        // 换了数据源，回到顶部（不播动画）。
         list.scrollToTop(false);
     }
 
-    /** 查一次「我的名次」（老端 `updateRank()`，`showNum: 1`）。 */
     async updateMyRank(): Promise<void> {
         const snapshot = this._snapshot;
         if (!snapshot) return;
-        const detail = await celebrationRepository.requestRank(
+        const seq = ++this._rankSeq;
+        const result = await celebrationRepository.requestRank(
             snapshot.rankType,
             1,
-            // 形参叫 unionId，老端传的是自己的 roleId，不是公会 id。见 RequestRankMsg 文件头。
             celebrationSelfRoleId(),
             this,
         );
-        if (!this.isValid || !this.node.isValid) return;
-        // 有回包按 rank 取值；没回包或 myRank 为空也退到「未上榜」。
-        const rank = detail ? detail.myRank.rank : CL_NOT_IN_RANK;
+        if (seq !== this._rankSeq || !this.isValid || !this.isPopupOpen) return;
+        const rank = result.detail ? result.detail.myRank.rank : CL_NOT_IN_RANK;
         this.myRankValue.string = myRankValueTextOf(rank);
     }
 
-    /** 每秒只刷倒计时（老端 `UpdateTime()` 也只做这一件事）。 */
     private _tick(): void {
         this._refreshCountdown();
     }
@@ -281,14 +251,15 @@ export class OSRankPage extends PopupBase {
     private _refreshCountdown(): void {
         const snapshot = this._snapshot;
         if (!snapshot) return;
-        this.refreshTime.string = countdownTextOf(snapshot, Date.now());
+        const now = Date.now();
+        this.refreshTime.string = countdownTextOf(snapshot, now);
+        if (countdownOffsetOf(snapshot.endTimeMs, now) <= 0) this.unschedule(this._tick);
     }
 
     private _onBack(): void {
         this.closeByButton();
     }
 
-    /** 详细排名> ⇒ 二级弹窗（老端 `CtrlRank.openLayerOSRankDetail(rankType, refConfig.name)`）。 */
     private _onRankDetail(): void {
         const snapshot = this._snapshot;
         if (!snapshot) return;
@@ -300,7 +271,6 @@ export class OSRankPage extends PopupBase {
         });
     }
 
-    /** `btn_help` ⇒ 老端 `CtrlAlert.OpenHelpe(config.tips)`；本工程未接帮助系统。 */
     private _onHelp(): void {
         Toast.show(CL_TEXTS.helpUnavailable);
     }
@@ -309,13 +279,11 @@ export class OSRankPage extends PopupBase {
         requestMainJump(this, { goto: this._snapshot?.config?.goto ?? 0 });
     }
 
-    /** 领一档庆典目标奖励（老端 `RequestCelebrationGetTargetReward(data.id, data.subId)`）。 */
     private async claimTarget(row: ICelebrationTargetRow): Promise<void> {
+        if (this._busy) return;
         const snapshot = this._snapshot;
         if (!snapshot) return;
 
-        // 老端不做本地前置校验（点得到就发）。这里两道闸只挡「按钮点不到但逻辑上不该点」的重复点击，
-        // 置灰 / 隐藏仍归 OSTargetItem.render 管。
         const state = targetStateOf(snapshot, row);
         if (state === ECelebrationTargetRewardType.Unfinished) {
             Toast.show(CL_TEXTS.notReachedTip);
@@ -326,47 +294,53 @@ export class OSRankPage extends PopupBase {
             return;
         }
 
-        // id 是 celebrationConfig.id（= snapshot.celebrationId），不是 rankType。
-        const result = await celebrationRepository.claimTargetReward(snapshot.celebrationId, row.subId, this);
-        if (result === NetRequestStatus.Offline) {
-            Toast.show(CL_TEXTS.offlineTip);
-            return;
+        const seq = this._openSeq;
+        this._busy = true;
+        try {
+            const result = await celebrationRepository.claimTargetReward(snapshot.celebrationId, row.subId, this);
+            if (seq !== this._openSeq || !this.isValid || !this.isPopupOpen) return;
+            if (result === NetRequestStatus.Offline) {
+                Toast.show(CL_TEXTS.offlineTip);
+                return;
+            }
+            if (result === NetRequestStatus.Failed) {
+                Toast.show(CL_TEXTS.failedTip);
+                return;
+            }
+            Toast.show(CL_TEXTS.claimSuccess);
+            await this.reload();
+        } finally {
+            if (seq === this._openSeq) this._busy = false;
         }
-        if (result === NetRequestStatus.Failed) {
-            Toast.show(CL_TEXTS.failedTip);
-            return;
-        }
-        Toast.show(CL_TEXTS.claimSuccess);
-        await this.reload();
     }
 
-    /**
-     * 买一件限时特惠（老端 `RequestCelebrationBuyShop(data.id, data.subId, data.rmb)`）。
-     * 售罄不早退：老端只置灰、按钮仍可点，由服务端拒；本地拦截会让两端对「能不能买」的口径不一致。
-     */
     private async buyShop(row: ICelebrationShopRow): Promise<void> {
+        if (this._busy) return;
         const snapshot = this._snapshot;
         if (!snapshot) return;
 
-        const result = await celebrationRepository.buyShopGoods(snapshot.celebrationId, row.subId, this);
-        if (result === NetRequestStatus.Offline) {
-            Toast.show(CL_TEXTS.offlineTip);
-            return;
+        const seq = this._openSeq;
+        this._busy = true;
+        try {
+            const result = await celebrationRepository.buyShopGoods(snapshot.celebrationId, row.subId, this);
+            if (seq !== this._openSeq || !this.isValid || !this.isPopupOpen) return;
+            if (result === NetRequestStatus.Offline) {
+                Toast.show(CL_TEXTS.offlineTip);
+                return;
+            }
+            if (result === NetRequestStatus.Failed) {
+                Toast.show(CL_TEXTS.failedTip);
+                return;
+            }
+            if (result === CelebrationPayOutcome.Pay) {
+                Toast.show(CL_TEXTS.payUnavailable);
+                return;
+            }
+            await this.reload();
+        } finally {
+            if (seq === this._openSeq) this._busy = false;
         }
-        if (result === NetRequestStatus.Failed) {
-            Toast.show(CL_TEXTS.failedTip);
-            return;
-        }
-        if (result === CelebrationPayOutcome.Pay) {
-            // 老端这里走 SDKMgr.pay(rmb, "common", 0)，本工程没有支付 SDK，如实告知。
-            Toast.show(CL_TEXTS.payUnavailable);
-            return;
-        }
-        // 服务端已回包（tlCmdGoods 是奖励明细，BroMsg 会刷缓存）。
-        await this.reload();
     }
-
-    // 列表行回调必须同步：滚动中随时会被调用。
 
     private readonly _renderTargetRow = (node: Node, index: number): void => {
         const snapshot = this._snapshot;
@@ -374,7 +348,6 @@ export class OSRankPage extends PopupBase {
         const row = snapshot?.targetArr[index];
         const item = node.getComponent(OSTargetItem);
         if (!snapshot || !frames || !row || !item) return;
-        // 回调每趟重设：行是 clone 复用的，闭包必须捕获这一趟的 row，否则点第 3 行会领第 1 行的奖。
         item.onClaim = () => { void this.claimTarget(row); };
         item.onGoto = () => this._onGoBuild();
         item.render(snapshot, row, frames);
@@ -399,14 +372,12 @@ export class OSRankPage extends PopupBase {
         item.render(snapshot, row, frames);
     };
 
-    /** 当前页签的列表。`_tab` 只由 `selectTab` 写入且已做范围校验，这里按目标页兜底。 */
     private _listOfTab(): VirtualScrollView {
         if (this._tab === ECelebrationTab.Rank) return this.listRank;
         if (this._tab === ECelebrationTab.Shop) return this.listShop;
         return this.listTarget;
     }
 
-    /** 当前页签的条数。 */
     private _countOfTab(): number {
         const snapshot = this._snapshot;
         if (!snapshot) return 0;

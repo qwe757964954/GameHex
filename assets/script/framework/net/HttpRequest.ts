@@ -1,3 +1,4 @@
+import { devLog } from '../log/DevLog';
 import { EventProxy } from "../event/EventProxy";
 import { Utils } from "../utils/Utils";
 
@@ -102,7 +103,7 @@ export class HttpRequest {
             _this.destroyEvent()
         }
         http.onloadend = function (e) {
-            console.log("onloadend");
+            devLog("onloadend");
             _this.clear();
             _this.event("onloadend", "onloadend");
             _this.destroyEvent()
@@ -111,9 +112,9 @@ export class HttpRequest {
             if (http.readyState == 4 && (http.status >= 200 && http.status < 400)) {
                 let response = http.responseText;
                 if (response && typeof (response) == "string" && response.indexOf("loginUrl") > 0) {
-                    console.log(url);
+                    devLog(url);
                 } else {
-                    console.log(url, response);
+                    devLog(url, response);
                 }
             }
         };

@@ -512,6 +512,7 @@ function loadBossView(anchorY: number | null = null) {
     const loaded = loadTsModule<{ TerritoryBossGuardView: new (parent: FakeNode) => {
         sync(...args: unknown[]): void; clear(): void;
         heightOf(cellId: number): number; topOf(cellId: number): number;
+        modelTopAnchor(cellId: number): { readonly x: number; readonly y: number } | null;
     } }>(BOSS_VIEW_PATH, { modules: {
         cc: {
             Color: FakeColor,
@@ -615,6 +616,19 @@ test('★★ 模型 prefab 里的 `bubbleAnchor` 说了算（逐模型微调不�
     // 锚点是「气泡底边该在的位置」⇒ 只乘缩放，不再乘描边倍率（否则人工微调会被再放大 8%）。
     assert.ok(Math.abs(view.topOf(213) - 80 * 2.16) < 1e-9,
         `锚点 y × 缩放（实得 ${view.topOf(213)}）`);
+});
+
+test('★ 点击模型锚点：modelTopAnchor = 模型节点位置 + 可见顶端；没 BOSS / clear 后为 null', () => {
+    const { view, nodes } = loadBossView();
+    view.sync(BOSS_LAYOUT, BOSS_GUARDS, BOSS_PREFABS, new Map([[50009, 1.5]]), null);
+    const anchor = view.modelTopAnchor(213);
+    assert.ok(anchor !== null, '这一格有 BOSS ⇒ 有锚点');
+    assert.equal(anchor!.x, nodes[0].position.x, 'x 跟模型节点（落在格心 + 抬升）');
+    assert.equal(anchor!.y, nodes[0].position.y + view.topOf(213), 'y = 节点位置 + 可见顶端');
+    assert.ok(anchor!.y > nodes[0].position.y + view.heightOf(213) / 2, '锚点在模型半高之上，不压胸腹');
+    assert.equal(view.modelTopAnchor(999), null, '没 BOSS 的格不给锚点（点击不播表情）');
+    view.clear();
+    assert.equal(view.modelTopAnchor(213), null, 'clear 后不再给锚点');
 });
 
 test('★★ 外观口径走真源：暗色 / 红边 / 倍率都是常量引用，不许在视图里写魔数', () => {

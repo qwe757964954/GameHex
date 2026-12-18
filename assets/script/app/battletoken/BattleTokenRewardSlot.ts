@@ -5,23 +5,6 @@ import type { IRewardSlotState } from './BattleTokenTable';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 战令列表里**一个奖励格**（FGUI `组件_战令_项Item.xml`，90×90 缩到 70×70）。
- *
- * FGUI 原稿的 5 个控制器 → 这里的**布尔字段**：
- *
- * | FGUI 控制器 | FGUI 页 | 语义 | 这里 |
- * |---|---|---|---|
- * | `状态` | 0 未领取 / 1 已领取 | 打勾 | `checkMark.active` |
- * | `遮罩` | 0 否 / 1 是 | 置灰 | `mask.active` |
- * | `解锁` | 0 是 / 1 否（**反的**） | 显示锁 | `lockIcon.active = !unlocked` |
- *
- * ⚠️ FGUI 的 `解锁` 控制器 `pages="0,是,1,否"` 是**反序**的 ⇒ 老端写 `setSelectedPage("解锁","是")`
- * 命中的是 page 1。移植时别把方向搞反（症状 = 已解锁的格子反而挂锁）。
- *
- * ⚠️ **每一个状态都必须绝对赋值**（规则 10）：整行会被虚拟列表 clone 复用，同一实例会被
- * 赋予别的等级 / 别的方案，漏赋值的字段会保留上一趟的状态。
- */
 @ccclass('BattleTokenRewardSlot')
 export class BattleTokenRewardSlot extends Component {
     @property({ type: Sprite, tooltip: '品质框（`image/frame/common_img_pzk_*`）' })
@@ -47,7 +30,6 @@ export class BattleTokenRewardSlot extends Component {
 
     private _onTake: (() => void) | null = null;
 
-    /** 绑定本格的领取回调（点击时才用）。 */
     bindTake(handler: (() => void) | null): void {
         this._onTake = handler;
     }
@@ -60,19 +42,11 @@ export class BattleTokenRewardSlot extends Component {
         if (this._onTake) this._onTake();
     }
 
-    /**
-     * 铺一次状态。
-     *
-     * @param state      纯函数 `BattleTokenTable.rewardSlotState` 的结果
-     * @param frame      品质框（`null` ⇒ 保留当前，不覆盖）
-     * @param iconFrame  道具图标（`null` ⇒ 隐藏 IcoN 节点）
-     */
     render(state: IRewardSlotState, frame: SpriteFrame | null, iconFrame: SpriteFrame | null): void {
-        if (frame) this.frame.spriteFrame = frame;
+        this.frame.spriteFrame = frame;
         this.frame.type = BT_SPRITE_SIMPLE;
         this.icon.spriteFrame = iconFrame;
         this.icon.node.active = !!iconFrame;
-        // 绝对赋值（规则 10）—— 复用节点上残留的是上一趟的状态
         this.checkMark.active = state.taken;
         this.mask.active = state.masked;
         this.lockIcon.active = !state.unlocked;
@@ -80,7 +54,6 @@ export class BattleTokenRewardSlot extends Component {
         this.button.interactable = state.canTake;
     }
 
-    /** 空格子（该行没有这个方案，或者奖励 resId 解析不出）：整格隐藏。 */
     hide(): void {
         this.node.active = false;
     }

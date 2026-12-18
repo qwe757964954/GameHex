@@ -17,10 +17,8 @@ export interface IMatchingControllerOptions {
 }
 
 const MINIMUM_SEARCH_SECONDS = 3;
-// 固定步长反复相减会有浮点尾差，避免整秒边界多等一帧。
 const FRAME_TIME_EPSILON = 1e-9;
 
-/** 搜索至少 3 秒，服务端确认后展示匹配结果，再进入同一份对局。 */
 export class MatchingController extends ControllerBase {
     private isLeaving = false;
     private session: ZCGameEntryParams['session'] | null = null;
@@ -40,7 +38,7 @@ export class MatchingController extends ControllerBase {
         try {
             const entry = this.options.entry;
             this.wait = { phase: 'search', secondsRemaining: MINIMUM_SEARCH_SECONDS };
-            void requestBattleStart(entry?.battleType ?? ZC_BATTLE_TYPE_PVP, entry?.battleParams ?? []);
+            void requestBattleStart(entry?.battleType ?? ZC_BATTLE_TYPE_PVP, entry?.battleParams ?? [], this);
             void fetchPvpInfo(this).then(info => {
                 if (this.isDisposed || this.isLeaving || !info) return;
                 this.options.model.updatePvpInfo(info);
@@ -107,7 +105,6 @@ export class MatchingController extends ControllerBase {
 
     private handoffToBattle(timeout: number): void {
         const ready = this.session?.ready;
-        // 加载卡住时仍切场，由战场页展示加载态。
         this.wait = { phase: 'handoff', secondsRemaining: timeout };
         EventMgr.instance.emit(MATCHING_EVENTS.HANDOFF);
         if (!ready) {
@@ -122,7 +119,6 @@ export class MatchingController extends ControllerBase {
     }
 
     private completeHandoff(result: { readonly ready: true } | { readonly ready: false; readonly error: unknown }): void {
-        // 超时或释放会清掉本轮等待，迟到的准备结果不能再切一次流程。
         if (this.wait?.phase !== 'handoff') return;
         this.wait = null;
         if (result.ready === true) this.enterBattle();

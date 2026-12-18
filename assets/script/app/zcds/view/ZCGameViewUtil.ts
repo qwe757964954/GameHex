@@ -356,7 +356,7 @@ export const ZC_MOWER_RUMBLE_HZ = 9;
 
 export const ZC_MOWER_RUMBLE_STRETCH = 0.06;
 
-export const ZC_MOWER_RUMBLE_SETTLE_SECONDS = 0.8;
+const ZC_MOWER_RUMBLE_SETTLE_SECONDS = 0.8;
 
 export const ZC_MOWER_RUMBLE_SUSTAIN = 0.45;
 
@@ -368,9 +368,9 @@ export function zcMowerRumbleStretch(elapsed: number): number {
     return amplitude * Math.sin(elapsed * Math.PI * 2 * ZC_MOWER_RUMBLE_HZ);
 }
 
-export const ZC_MOWER_SMOKE_FPS = 10;
+const ZC_MOWER_SMOKE_FPS = 10;
 
-export const ZC_MOWER_SMOKE_FRAME_COUNT = 8;
+const ZC_MOWER_SMOKE_FRAME_COUNT = 8;
 
 export const ZC_MOWER_IDLE_PLAY_SECONDS = 3;
 

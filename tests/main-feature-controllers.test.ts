@@ -73,6 +73,15 @@ test('role default loading does not override a bag chosen while loading; cancell
     } finally { EventMgr.instance.offTarget(observer); controller.dispose(); }
 });
 
+test('RoleController dispose 释放端口缓存：调用注入仓库的 reset', () => {
+    let resets = 0;
+    const controller = new RoleController(createControllerContext(), {
+        repository: { load: async () => 0, reset: () => { resets += 1; } },
+    });
+    controller.dispose();
+    assert.equal(resets, 1);
+});
+
 test('role wall button requests the wall popup through the production nav binding', () => {
     const prefab = JSON.parse(readFileSync('assets/bundles/main-pages/ui/Role/Role.prefab', 'utf8'));
     const label = prefab.find(entry => entry._string === '城墙');

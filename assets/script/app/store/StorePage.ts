@@ -4,10 +4,8 @@ import { STORE_THEME_COLORS } from './StoreTheme';
 
 const { ccclass, property } = _decorator;
 
-/** 页签只切换展示分组，商品意图仍由各分段派发。 */
 @ccclass('StorePage')
 export class StorePage extends Component {
-    /** 目录名大小写必须和磁盘一致；真机热更包对路径大小写敏感。 */
     static prefabPath = 'ui/Store/Store';
 
     @property(ScrollView)

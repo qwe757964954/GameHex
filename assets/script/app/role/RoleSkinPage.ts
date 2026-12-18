@@ -116,7 +116,10 @@ export class RoleSkinPage extends PopupBase {
             this.preview.node.active = true;
             this.preview.setAnimation(0, 'idle', true);
         } catch (error) {
-            if (!scope.disposed && this.previewPath === path) console.warn('[RoleSkinPage] preview', path, error);
+            if (!scope.disposed && this.previewPath === path) {
+                this.previewPath = '';
+                console.warn('[RoleSkinPage] preview', path, error);
+            }
         }
     }
 

@@ -40,7 +40,7 @@ export class TDic<T extends string | number, V> {
             values.push(_dict[k])
         }
 
-        this._updateValues = null;
+        this._updateValues = false;
 
         return values;
     }
@@ -136,8 +136,8 @@ export class TDic<T extends string | number, V> {
 	/**
 	 * 过滤,返回满足条件的key数组
 	 */
-    filterKeys(func: (key: string | number, value: V) => boolean): string | number[] {
-        let tlKey: string | number[] = []
+    filterKeys(func: (key: string | number, value: V) => boolean): (string | number)[] {
+        let tlKey: (string | number)[] = [];
         let _dict = this._dict
         let k;
         for (k in _dict) {

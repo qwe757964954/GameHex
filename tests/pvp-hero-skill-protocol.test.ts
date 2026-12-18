@@ -26,6 +26,7 @@ import protobufRoot from '../assets/script/lib/protobuf/protoCompiledStatic';
 import { assetPath } from './helpers/asset-paths';
 import { loadTsModule } from './helpers/cc-sandbox';
 import { TMap } from '../assets/script/framework/collection/TMap';
+import { NetFailureReason } from '../assets/script/core/types/NetResult';
 
 const PROTO_SRC = 'client_proto/protoCompiled.proto';
 const STATIC_SRC = 'assets/script/lib/protobuf/protoCompiledStatic.ts';
@@ -46,7 +47,7 @@ function sessionFixture() {
         modules: { '/ScriptObject': { ScriptObject }, '/TMap': { TMap }, '/Utils': {} },
     });
     const network = loadTsModule<typeof import('../assets/script/framework/net/NetworkRequest')>('assets/script/framework/net/NetworkRequest.ts', {
-        modules: { '/ScriptObject': { ScriptObject } }, globals: { window: {} },
+        modules: { '/ScriptObject': { ScriptObject }, '/NetResult': { NetFailureReason } }, globals: { window: {} },
     });
     const module = loadTsModule<typeof import('../assets/script/app/card/PvpHeroService')>(SERVICE_SRC, {
         modules: { '/RequestGuard': requestGuard, '/RequestPvpMsg': { RequestPvpHeroInfoList: class {

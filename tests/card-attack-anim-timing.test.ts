@@ -8,7 +8,7 @@
  * `stateTime >= definition.attackDuration`），所以时长配短了 = **攻击动作被砍掉后半段**，
  * 配长了 = 单位卡在攻击态、攻击变慢（DPS 掉）。
  *
- * 这里守三件事，不需要读骨架（读骨架靠 `tools/spine_dur.py`，用例里跑 Python 不合适）：
+ * 这里守三件事，不需要读骨架（读骨架靠 `tools/art/spine_dur.py`，用例里跑 Python 不合适）：
  *   ① `unitAttackHitTime` 必须等于 `unitAttackDuration × 40%`（口径见 `patch_attack_anim_timing.js`）；
  *   ② 整表不许落成同一个占位值（那就是「没人管过」的样子）；
  *   ③ 三写一致：`assets/remoteRef` 与 `doc/塔防数据配置/json/client` 两份逐行相同。

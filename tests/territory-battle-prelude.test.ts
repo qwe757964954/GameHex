@@ -218,7 +218,8 @@ test('★★★`busy` 载荷要带 `approach`：首次解锁直开那一路，mo
     // model 侧：`enterBusy(text, approach)` → `setBusy(busy, text, approach)` → 载荷带 `approach`。
     assert.ok(modelSource.includes('private enterBusy(text: string, approach = false): () => void {'),
         '`enterBusy` 不认识 approach ⇒ 载荷永远带不出去');
-    assert.ok(modelSource.includes('this.setBusy(true, text, approach)'), '`enterBusy` 没把 approach 传下去');
+    assert.ok(modelSource.includes('if (wasIdle) this.setBusy(true, text, approach)'),
+        '`enterBusy` 只在空闲→忙碌转移时把 text/approach 传下去；同时确保重叠等待不会发出成对错位的 true/false');
     assert.ok(modelSource.includes('payload: approach ? { busy, text, approach } : { busy, text }'),
         '只在需要时才加字段（无条件加 `approach: false` 会把老断言判成不相等）');
     // 只有「首次解锁直开」那一处把 `approachBusy` 传成 true。

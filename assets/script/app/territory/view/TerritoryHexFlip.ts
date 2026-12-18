@@ -12,7 +12,6 @@ import {
 } from '../../../core/hex/HexFlipPresentation';
 import { stepActiveItems } from './TerritoryViewUtil';
 
-/** 翻格时「旧 / 新」两张地皮。 */
 export interface ITerritoryHexFlipFrames {
     readonly from?: SpriteFrame | null;
     readonly to?: SpriteFrame | null;
@@ -23,34 +22,26 @@ interface ITerritoryHexFlipActive {
     readonly item: TerritoryHexItem;
     readonly basePosition: Readonly<{ x: number; y: number; z: number }>;
     readonly material: Material;
-    /** 复用同一个 `Vec2` 写 `flipCenter` —— 每帧新建对象会在 update 里制造垃圾。 */
     readonly center: Vec2;
-    /** 材质参数的复用容器（每帧重写；`setProperty` 当场把数值拷进该材质自己的 uniform 缓冲）。 */
     readonly flashParams: Vec4;
     readonly shatterParams: Vec4;
     readonly shardGrid: Vec4;
-    /** 格内半尺寸（**世界单位**，由 `TerritoryHexItem` 读取实际 `UITransform` 尺寸 × 世界缩放派生）。 */
     readonly half: Readonly<{ x: number; y: number }>;
     readonly fromFrame: SpriteFrame | null;
     readonly toFrame: SpriteFrame | null;
-    /** 碎块朝向 / 延迟的随机种子（每次播放换一个 ⇒ 同一格两次碎裂不会一模一样）。 */
     readonly seed: number;
     elapsed: number;
 }
 
-/** 领地地图「翻开随机资源格」的翻格表现：驱动着色器参数与时间轴，节点/子层写入全部委托给 `TerritoryHexItem`。 */
 export class TerritoryHexFlip {
     private flipEffect: EffectAsset | null = null;
     private readonly actives: ITerritoryHexFlipActive[] = [];
-    /** 碎块朝向 / 延迟的随机源：运行时就是 `Math.random`，用例可注入确定性序列。 */
     private random: () => number = Math.random;
 
-    /** 注入 `shaders/hex-flip` 的 effect；拿不到就整条表现静默关闭（不崩、不空）。 */
     setEffect(effect: EffectAsset | null): void {
         this.flipEffect = effect;
     }
 
-    /** 注入碎块随机源（`null` 还原成 `Math.random`）。**只给用例用**，运行时不用调。 */
     setRandom(random: (() => number) | null): void {
         this.random = random ?? Math.random;
     }
@@ -66,13 +57,11 @@ export class TerritoryHexFlip {
         return false;
     }
 
-    /** 立刻复位全部在播的格子（换章 / 重渲染前调）。 */
     reset(): void {
         for (const active of this.actives) this.settle(active);
         this.actives.length = 0;
     }
 
-    /** 播一次翻格「原地快碎裂」。 */
     play(
         node: Node,
         itemOverride: TerritoryHexItem | null,
@@ -102,12 +91,10 @@ export class TerritoryHexFlip {
         };
         item.setGroundMaterial(material);
         this.actives.push(active);
-        // 起手先按静止态写一遍（不能省）：材质是当场 `new` 的，uniform 还是出厂值
         this.apply(active, HEX_FLIP_IDLE_FX);
         return true;
     }
 
-    /** 每帧推进。@returns 是否还有在播的（调用方可据此省掉后续工作）。 */
     step(dt: number): boolean {
         return stepActiveItems(
             this.actives,
@@ -118,7 +105,6 @@ export class TerritoryHexFlip {
         );
     }
 
-    /** 段内已过秒数 → 表现参数；`null` = 已播完（该复位了）。 */
     private fxAt(elapsed: number): IZCHexFlipFx | null {
         if (elapsed >= HEX_SHATTER_SECONDS) return null;
         return hexShatterFx(elapsed / HEX_SHATTER_SECONDS, easing.cubicInOut);
@@ -129,7 +115,6 @@ export class TerritoryHexFlip {
         item.applyFlipTransform(basePosition.x, basePosition.y, basePosition.z);
         this.applyFace(active);
 
-        // 碎块划分要用格心世界坐标 + 格子半尺寸：`vQuad` 由它们把世界坐标归一化到格内
         Vec2.set(active.center, node.worldPosition.x, node.worldPosition.y);
         const material = active.material;
         material.setProperty('flipCenter', active.center);
@@ -147,7 +132,6 @@ export class TerritoryHexFlip {
         item.applyRevealVisual(fx.revealScale ?? 0, active.toFrame);
     }
 
-    /** 写「这一帧该显示旧地皮还是新地皮」（唯一写入口）。 */
     private applyFace(active: ITerritoryHexFlipActive): void {
         const { fromFrame, toFrame, item } = active;
         if (!fromFrame || !toFrame) return;

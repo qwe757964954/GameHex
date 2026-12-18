@@ -275,15 +275,14 @@ test('登录 HTTP 错误不在诊断信息中暴露账号密码，实际请求�
         await assert.rejects(() => gateway.loginAccount({ url: 'https://game.example.com', backstageurl: '', channelCode: 1 },
             'audit-account', 'audit-password'), (error: Error) => {
             assert.match(error.message, /HTTP 503/);
-            assert.match(error.message, /GET https:\/\/game\.example\.com\/center\/account\/login/);
+            assert.match(error.message, /POST https:\/\/game\.example\.com\/center\/account\/login/);
             assert.doesNotMatch(error.message, /audit-account|audit-password/);
             return true;
         });
     });
     assert.equal(calls.length, 1);
     const sent = new URL(calls[0]);
-    assert.equal(sent.searchParams.get('account'), 'audit-account');
-    assert.equal(sent.searchParams.get('password'), 'audit-password');
+    assert.equal(sent.search, '');
 });
 
 for (const failure of ['http', 'xhr', 'proxy', 'timeout', 'body']) {
@@ -368,3 +367,56 @@ test('已收到 HTTP 响应后 body 解码 TypeError 只报错，不再次请求
         assert.deepEqual(calls, ['https://cdn.example.com/data.json']);
     });
 });
+
+test('直连结果未知时，禁止重放的 GET 不进入本地代理', async () => {
+    let attempts = 0;
+    await withGlobals({ location: { hostname: 'localhost' }, fetch: async () => {
+        attempts++;
+        throw new TypeError('response lost');
+    } }, async () => {
+        await assert.rejects(new FetchNetworkTransport().requestJson({
+            url: 'https://center.example/center/order/create', method: 'GET', allowProxyFallback: false,
+        }));
+    });
+    assert.equal(attempts, 1);
+});
+
+test('无 fetch 的渠道也使用表单请求传递账号密码', async () => {
+    await withGlobals({ XMLHttpRequest: FakeXhr }, async () => {
+        const sent: FakeXhr[] = [];
+        FakeXhr.plan = xhr => {
+            sent.push(xhr);
+            xhr.respond(200, '{"result":true,"content":{"code":"ok"}}');
+        };
+        try {
+            const gateway = new LoginGateway(new FetchNetworkTransport());
+            await gateway.registerAccount({ url: 'https://center.example', backstageurl: '', channelCode: 1 }, 'a+b', '密 码&=');
+            assert.equal(sent.length, 1);
+            assert.equal(sent[0].method, 'POST');
+            assert.equal(sent[0].url, 'https://center.example/center/account/register');
+            assert.match(sent[0].headers['Content-Type'], /^application\/x-www-form-urlencoded/);
+            assert.equal(new URLSearchParams(sent[0].body ?? '').get('password'), '密 码&=');
+        } finally {
+            FakeXhr.plan = null;
+        }
+    });
+});
+
+for (const lost of ['create', 'confirm/internal']) {
+    test(`支付真实传输链路 ${lost} 响应丢失时不重发`, async () => {
+        const { CenterPaymentService } = await import('../assets/script/platform/payment/CenterPaymentService');
+        const paths: string[] = [];
+        await withGlobals({ location: { hostname: 'localhost' }, fetch: async (url: string) => {
+            const path = new URL(url).pathname;
+            paths.push(path);
+            if (path.endsWith(lost)) throw new TypeError('response lost');
+            return new Response(JSON.stringify({ result: true, orderCode: 'test' }));
+        } }, async () => {
+            const payment = new CenterPaymentService(new FetchNetworkTransport());
+            payment.configure({ centerUrl: 'https://center.example', platform: 1, code: 'test', roleId: 1, sdkType: 'YouaiSDK' });
+            await assert.rejects(payment.pay(1, 'common', 0));
+        });
+        assert.deepEqual(paths, lost === 'create' ? ['/center/order/create']
+            : ['/center/order/create', '/center/order/confirm/internal']);
+    });
+}

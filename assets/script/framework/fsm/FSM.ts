@@ -4,7 +4,7 @@ import { FSMState } from "./FSMState";
 export class FSM<K extends string, V extends FSMState<K>> extends ScriptObject {
     public static __cname: string = "FSM";
     protected tmState: Map<K, V> = new Map();
-    protected curent: V;
+    protected curent: V | undefined = undefined;
     constructor(...args: V[]) {
         super();
         for (let state of args) {
@@ -23,12 +23,11 @@ export class FSM<K extends string, V extends FSMState<K>> extends ScriptObject {
                 v.destroy();
             }
             tmState.clear();
-            this.tmState = null;
         }
         super.destroy();
     }
 
-    getState(k?: K): V {
+    getState(k?: K): V | undefined {
         if (k == null) {
             return this.curent;
         } else {
@@ -62,5 +61,5 @@ export class FSM<K extends string, V extends FSMState<K>> extends ScriptObject {
         await t.onSwitch(oldState, newState);
     }
 
-    protected async onSwitch(from: V, to: V) { }
+    protected async onSwitch(from: V | undefined, to: V | undefined) { }
 }

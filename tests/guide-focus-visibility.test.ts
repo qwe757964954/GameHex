@@ -128,6 +128,7 @@ function fixture(x: number, y: number) {
         npcNode: null as unknown,
         focusMasks: [node(), node(), node(), node()], hintTransform: { width: 250 }, dialogTransform: { width: 660, height: 184 },
         dialogWidget: { bottom: 168 }, defaultDialogBottom: 168, beats: [{}], currentMaskType: GuideMaskType.Full,
+        canAdvance: false, dialogClosed: false,
         // 第 24 条：`placeFocusRing` 里「光圈等到了才开口」的待播标记；这里的桩默认不在等待态，
         // 需要覆盖时由用例自己置真。`playLine` 只记次数，验证「只在光圈可见那一帧放第一句」。
         narrationPending: false, narrationLines: [] as number[],
@@ -321,6 +322,17 @@ test('焦点没就绪时「点对话条推进」的步铺满屏；等世界动�
     // 但对话条自己那一块仍要能点：第 19 条现场（5-2 焦点解析不出来）就是这里空着，
     // 点它没反应、8s 超时推到末句也收不掉 —— 尺寸由 `layoutBlocker` 收缩到对话条。
     assert.equal(f.host.blockerNode.active, true, '对话条那一块必须留点击区，否则是死区');
+});
+
+test('断点恢复的 click 步（对话已收起且可推进）：整屏点击区仍亮，不能只剩空壳', () => {
+    const f = fixture(310, 0);
+    f.host.focusTransform.width = 102;
+    f.host.canAdvance = true;
+    f.host.dialogClosed = true;
+    f.place();
+    assert.equal(f.host.focusRing.active, false);
+    assert.equal(f.host.blockerNode.active, true, '恢复的 click 步必须重新铺满点击区');
+    assert.equal(f.host.dimNode.active, true);
 });
 
 // 第 25 条：`hole` 步不再「一律藏立绘」。5-3（升级按钮）的孔在右下、立绘在对话框上方靠右，

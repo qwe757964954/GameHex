@@ -1,3 +1,4 @@
+import { devLog } from '../log/DevLog';
 import { view, Size, Vec2 as CocosVec2, Vec4 } from 'cc';
 import { EngineMain } from "../../engine/EngineMain";
 
@@ -25,13 +26,13 @@ export class Utils {
 
     public static log(...data: any)
     {
-		console.log(Date.now(), ...data)
+		devLog(Date.now(), ...data)
     }
 
     public static trace(...data: any[])
 	{
 		let stack = new Error((data).join(" ")).stack
-		console.log(stack)
+		devLog(stack)
 	}
 
     public static error(...data: any[])
@@ -61,7 +62,6 @@ export class Utils {
     private static _seed: number = 0;
     public static SetRandom(seed: number):void {
         this._seed = Math.abs(seed)
-        //console.log("SetRandom:", seed)
     }
 
 

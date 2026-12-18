@@ -1,33 +1,35 @@
-/**
- * 「更换阵容」引导（§232）：激活领地图 332 格后播一次旁支步 `11-1` / 台词组 `D21`。
- *
- * - 触发：`TerritoryModel.applyFixedResourcePass` 通关回包成功且格号 = 332 ⇒
- *   `requestGuideEventStep(LINEUP_GUIDE_DIALOG)`（服务端按本步 `completeCond` 只认完成上报）。
- * - 目标：`CardLineupPage` 运行时给「队伍编辑」按钮挂 `GuideFocusAnchor`（key = {@link LINEUP_GUIDE_FOCUS}），
- *   点击该按钮由页面上报 {@link LINEUP_GUIDE_COND}。
- * - 跨页：激活时人在领地页，步骤焦点退回底栏 `Main/CardEntry`（英雄页签）；切页后旁支步按存档
- *   `pendingEventStepId` 续播，光圈落到阵容页的「队伍编辑」上。
- */
-
-/** 触发格：第 1 章固定资源点 332（站分裂菇模型）。 */
 export const LINEUP_GUIDE_CELL_ID = 332;
 
-/** 台词组 id（`guideDialog.group`），同时是业务侧点名旁支步的请求名。 */
+/** `11-1` 的台词组（`TerritoryModel` 通关 332 后点名请求的旁支步）。 */
 export const LINEUP_GUIDE_DIALOG = 'D21';
 
-/** 引导要挖孔的控件（`GuideFocusAnchor.key`，锚点由 `CardLineupPage` 运行时挂上）。 */
+/** `11-4` 的焦点：卡牌阵容页「队伍编辑」按钮。 */
 export const LINEUP_GUIDE_FOCUS = 'CardLineup/TeamEdit';
 
-/**
- * 新伙伴卡牌：分裂菇（`pvpCard.id` 68014，332 格预告卡）；换阵引导里与「队伍编辑」一起高亮。
- *
- * 2026-12-17：第 1 章 332 / 249 的奖励与模型对换（332 = 分裂菇 3002、249 = 水手菇 3001）后，
- * 换阵引导的展示卡从水手菇 68011 改为分裂菇 68014（与 332 格站在格上的形象一致）。
- */
+/** 分裂菇卡牌 id（与 `pvpCard` 表的 `id` 一致）。 */
 export const LINEUP_GUIDE_CARD_ID = '68014';
 
-/** 与 {@link LINEUP_GUIDE_FOCUS} 同时挖孔的卡牌焦点 key（`CardLineupCard` 运行时挂 `CardList/Card_<id>`）。 */
+/** `11-1` 的焦点：卡库里的分裂菇卡（`CardLineupCard` 运行时锚点 `CardList/Card_<id>`）。 */
 export const LINEUP_GUIDE_CARD_FOCUS = `CardList/Card_${LINEUP_GUIDE_CARD_ID}`;
 
-/** 完成判据（`guideStep.completeCond`）：点了「队伍编辑」按钮。 */
+/** `11-2` 的焦点：卡牌详情页「解锁/升级」按钮（与 `5-3` 共用的锚点）。 */
+export const LINEUP_GUIDE_UNLOCK_FOCUS = 'CardDetail/BtnUpgrade';
+
+/** `11-3` 的焦点：卡牌详情页返回按钮（`CardUpgradePage.onInit` 运行时挂锚点）。 */
+export const LINEUP_GUIDE_BACK_FOCUS = 'CardDetail/Back';
+
+/** `11-4` 点击「队伍编辑」上报的完成判据。 */
 export const LINEUP_GUIDE_COND = 'teamEditTapped';
+
+/** `11-3` 点击详情页返回按钮上报的完成判据（带卡 id：`cardDetailBackTapped:68014`）。 */
+export const LINEUP_GUIDE_BACK_COND = 'cardDetailBackTapped';
+
+/** `11-5` 在布阵弹窗里点一张卡上阵后上报的完成判据。 */
+export const LINEUP_GUIDE_DEPLOY_COND = 'lineupCardDeployed';
+
+/** 旁支步 id：解锁分裂菇（点卡 → 解锁 → 返回）→ 回卡牌页点「队伍编辑」→ 布阵弹窗弱引导。 */
+export const LINEUP_GUIDE_STEP_CARD = '11-1';
+export const LINEUP_GUIDE_STEP_UNLOCK = '11-2';
+export const LINEUP_GUIDE_STEP_BACK = '11-3';
+export const LINEUP_GUIDE_STEP_EDIT = '11-4';
+export const LINEUP_GUIDE_STEP_BOARD = '11-5';

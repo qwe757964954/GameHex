@@ -322,6 +322,30 @@ test('random candidate shows a resource tip without opening details when silver 
     }
 });
 
+test('固定资源解锁后串行领取，全屏 busy 只发一对 true/false', async () => {
+    const fixedBundle: ITerritoryChapterBundle = {
+        ...bundle,
+        mapJson: { ...mapJson, sites: [...mapJson.sites, {
+            id: 'fixed_4', type: 'fixedResource', cellId: 4,
+            footprint: [4], rewardId: 3001,
+        }] },
+    };
+    const h = createHarness({
+        loader: createFakeLoader(fixedBundle),
+        gateway: createFakeGateway({ fetch: {
+            ok: true, state: { levelChapter: 1, rewardState: 0, unlockCells: [0], passCells: [0] },
+        } }),
+    });
+    h.presenter.start();
+    await flush();
+    h.presenter.selectSite(h.presenter.state.map!.sites[2]);
+    await flush();
+    assert.deepEqual(h.gatewayCalls.unlockedCells, [4]);
+    assert.deepEqual(h.gatewayCalls.passedCells, [4]);
+    assert.deepEqual(h.busy.map((entry) => entry.busy), [true, false], '重叠等待只允许一次 true 和一次 false');
+    assert.equal(h.busy[0]?.text, TERRITORY_TEXTS.busyUnlock);
+});
+
 test('clicking a fixed resource unlocks it directly without opening detail', async () => {
     const fixedBundle: ITerritoryChapterBundle = {
         ...bundle,

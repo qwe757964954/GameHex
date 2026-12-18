@@ -293,12 +293,16 @@ test('主链尾巴：8-2 解救完成是最后一步，新手引导奖励挂在�
  * 「全屏压暗 + 点哪都推不动台词又点不到卡」，比现在更糟。这条同时守「只有这两步用它」，
  * 免得哪天顺手把某一步也标成锁屏、玩家卡死在那里。
  */
-test('5-2 / 5-3 的遮罩解析成 holeLock，且只有这两步是锁屏（否则会回落 full）', () => {
+test('5-2 / 5-3 与解锁分裂菇（11-1~11-4）的遮罩解析成 holeLock，只有这些强制步是锁屏（否则会回落 full）', () => {
     const locked = STEPS.filter((item: GuideStep) => item.maskType === 'holeLock');
-    assert.deepEqual(locked.map((item: GuideStep) => item.stepId), ['5-2', '5-3'],
-        '强制引导只给卡牌升级两步；其余步等的是世界动作，锁屏会把它们卡死');
+    assert.deepEqual(locked.map((item: GuideStep) => item.stepId), ['5-2', '5-3', '11-1', '11-2', '11-3', '11-4'],
+        '强制引导只给卡牌升级与解锁分裂菇的强制段；打开布阵弹窗后的 11-5 是弱引导（none）');
     assert.equal(locked[0].completeCond, 'cardSelected:68001');
     assert.equal(locked[1].completeCond, 'cardLevelUp:68001');
+    assert.equal(locked[2].completeCond, 'cardSelected:68014');
+    assert.equal(locked[3].completeCond, 'cardLevelUp:68014');
+    assert.equal(locked[4].completeCond, 'cardDetailBackTapped:68014');
+    assert.equal(locked[5].completeCond, 'teamEditTapped');
     // 未知值仍按老口径回落 full（宁可多压一层，也不能静默不挡点击）。
     const fallback = parseGuideSteps([{ stepId: '9-9', maskType: 'holeLocked' }]);
     assert.equal(fallback[0].maskType, 'full');

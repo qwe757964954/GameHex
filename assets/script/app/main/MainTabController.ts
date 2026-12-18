@@ -60,8 +60,12 @@ export class MainTabController<T> extends ControllerBase {
         const target = mainTabTarget(event.tab, this.model.unlockedTabs);
         if (!target || target.kind === MainTabTarget.Locked) return;
         if (target.kind === MainTabTarget.Overlay && this.options.world.isWorldOpen()) return;
-        // 已停留在当前页签（且未盖世界覆盖层）：无实际切页，不上报点击也不重入切页流程。
-        if (target.kind === MainTabTarget.Page && !this.snapshot.worldVisible && event.tab === this.snapshot.currentTab) return;
+        if (event.tab === this.snapshot.loadingTab) return;
+        if (target.kind === MainTabTarget.Page && !this.snapshot.worldVisible && event.tab === this.snapshot.currentTab) {
+            // 回到可见页是撤销在途导航，无需重复上报或加载当前页。
+            if (this.loading) void this.switchTab(event.tab);
+            return;
+        }
         if (event.source !== 'route') this.options.telemetry.reportClick(event.tab);
         void this.switchTab(event.tab);
     }

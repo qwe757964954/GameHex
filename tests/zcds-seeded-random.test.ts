@@ -13,7 +13,7 @@ import type { ZCPvpTileType } from '../assets/script/app/zcds/model/ZCPvpTileRul
 // 口径与 `zcds-state-consistency.test.ts` 一致：11 张表从 remoteRef 读，地图用固定夹具。
 //  `pvpUnit` 已于 2026-09-20 并入 `pvpCard`，表已下线。
 const TABLE_NAMES = [
-    'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
+    'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpSkillBinding', 'skillAttrModifier', 'pvpAttrMap',
     'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
 ] as const;
 const tables = Object.fromEntries(TABLE_NAMES.map((name) => {

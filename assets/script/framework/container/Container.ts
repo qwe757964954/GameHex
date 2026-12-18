@@ -25,7 +25,7 @@ export class Container extends ScriptObject {
         return this._inst != null
     }
 
-    private parent: Container;
+    private parent: Container | null = null;
 
     SetParent(parent: Container) {
         if (parent !== this) {
@@ -52,9 +52,9 @@ export class Container extends ScriptObject {
 
     protected onDestroy(): void {
         this.traceBattle("onDestroy")
-        this.collectObjAndAlias = null;
-        this.collectMap = null;
-        this.collectClassMap = null;
+        this.collectObjAndAlias.length = 0;
+        this.collectMap.clear();
+        this.collectClassMap.clear();
     }
 
     /**
@@ -65,12 +65,12 @@ export class Container extends ScriptObject {
     collectClass<T>(clazz: Class<T>, alias?: string): T {
         console.assert(this.isStart == false);
         //尝试在父级寻找，没有才构建
-        let obj: T;
+        let obj: T | undefined;
         if (this.parent != null) {
             obj = this.parent.getByClass(clazz);
         }
         if (obj == null) {
-            clazz["_container"] = this;
+            (clazz as unknown as Record<string, unknown>)["_container"] = this;
             obj = new clazz();
         }
         return this.collectObj(obj, alias);
@@ -111,21 +111,19 @@ export class Container extends ScriptObject {
     }
 
     //注入的字段(包括父类)
-    inject(obj) {
-        let clazz = obj["constructor"];
+    inject(obj: object) {
+        const target = obj as Record<string, unknown>;
+        let clazz = target["constructor"] as Class<any> | null;
 
-        while (true) {
-            if (Container.injectFieldMap.has(clazz)) {
-                let injectField = Container.injectFieldMap.get(clazz);
+        while (clazz != null) {
+            const injectField = Container.injectFieldMap.get(clazz);
+            if (injectField) {
                 for (const [fieldName, classOrAlias] of injectField) {
-                    obj[fieldName] = this.get(classOrAlias);
+                    target[fieldName] = this.get(classOrAlias);
                 }
             }
 
-            clazz = clazz["__proto__"];
-            if (clazz == null) {
-                break;
-            }
+            clazz = Object.getPrototypeOf(clazz) as Class<any> | null;
         }
     }
 
@@ -181,10 +179,8 @@ export class Container extends ScriptObject {
     }
 
     private static addHelper<T>(prototype: any, fieldName: string, map: Map<any, Map<string, T>>, t: T) {
-        let fieldMap: Map<string, T>;
-        if (map.has(prototype)) {
-            fieldMap = map.get(prototype);
-        } else {
+        let fieldMap = map.get(prototype);
+        if (!fieldMap) {
             fieldMap = new Map<string, T>();
             map.set(prototype, fieldMap);
         }

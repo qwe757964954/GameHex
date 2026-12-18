@@ -10,7 +10,7 @@ import { assetPath } from './helpers/asset-paths';
 
 // 复用与 zcds-state-consistency 相同的卡表（assets/remoteRef）。
 const tableNames = [
-    'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
+    'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpSkillBinding', 'skillAttrModifier', 'pvpAttrMap',
     'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
 ];
 const tables = Object.fromEntries(tableNames.map((name) => {

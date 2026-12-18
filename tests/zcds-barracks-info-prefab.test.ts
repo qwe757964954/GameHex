@@ -201,7 +201,7 @@ test('面板尺寸与设计稿一致，技能行与气泡不互相压住', () =>
         const gainLeft = (gain!._lpos?.x ?? 0) - (uiOf(gain!)._contentSize?.width ?? 0) / 2;
         assert.ok(labelLeft > iconRight, `${row._name} 的文案压住了属性图标`);
         assert.ok(gainLeft >= valueRight, `${row._name} 的绿色增量与数值重叠`);
-        // 战斗 HUD 只读当前值：Gain 在资产里就收起，且不残留「+160」占位文字（tools/hide_barracks_gain.py）。
+        // 战斗 HUD 只读当前值：Gain 在资产里就收起，且不残留「+160」占位文字（tools/ui/hide_barracks_gain.py）。
         assert.equal(gain._active, false, `${row._name} 的绿色增量必须收起`);
         const gainLabel = (gain._components ?? [])
             .map((ref) => objects[ref.__id__])
@@ -299,8 +299,8 @@ test('技能格由 ZCBarracksSkillItemView 独立渲染，onLoad 绑定 CLICK �
         const listeners: Array<() => void> = [];
         clickListeners.push(listeners);
         const itemNode = new FakeNode(`Skill${index}`);
-        itemNode.on = (type: string, cb: () => void) => {
-            if (type === cc.Button.EventType.CLICK) listeners.push(cb);
+        itemNode.on = (type: string, cb: (button?: { node: unknown }) => void, target?: unknown) => {
+            if (type === cc.Button.EventType.CLICK) listeners.push(() => cb.call(target, { node: itemNode }));
         };
         const item = new ZCBarracksSkillItemView();
         item.node = itemNode;

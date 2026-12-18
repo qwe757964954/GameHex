@@ -21,7 +21,7 @@ import {
 } from './CardLineupTypes';
 import { CardUnitPreviewAssets } from './CardUnitPreviewAssets';
 import { reportGuideComplete } from '../guide/application/GuideEvents';
-import { LINEUP_GUIDE_CARD_FOCUS, LINEUP_GUIDE_COND, LINEUP_GUIDE_FOCUS } from '../guide/model/GuideLineupConfig';
+import { LINEUP_GUIDE_COND, LINEUP_GUIDE_FOCUS } from '../guide/model/GuideLineupConfig';
 import { GuideFocusAnchor } from '../guide/ui/GuideFocusAnchor';
 
 const { ccclass, property } = _decorator;
@@ -180,15 +180,10 @@ export class CardLineupPage extends Component {
     private bindTeamEdit(): void {
         const node = this.teamEditButton.node;
         node.on(Button.EventType.CLICK, this.onTeamEditClick, this);
-        // 更换阵容引导（§232）的挖孔目标：锚点挂在按钮节点上，key 与 guideStep.focusNode 同源。
-        // 同时挖第二个孔在分裂菇卡牌上（`CardLineupCard` 锚点 `CardList/Card_68014`）——
-        // 台词让玩家「先点击[分裂菇]解锁，再点队伍编辑」，只亮按钮看不到新伙伴在哪张卡。
-        // 手指优先指分裂菇（要先去解锁它）：`handKey` 指向卡牌锚点；卡槽还没建好时
-        // `lookupFocusTarget` 解析不到 hand 会退回主焦点（按钮），不会整步没有手指。
+        // 更换阵容引导（`11-4`，§232）的挖孔目标：锚点挂在按钮节点上，key 与 guideStep.focusNode 同源。
+        // 分裂菇卡牌那段（`11-1`）由卡牌自己的 `CardList/Card_68014` 锚点单孔高亮，本步只亮按钮。
         const anchor = node.getComponent(GuideFocusAnchor) ?? node.addComponent(GuideFocusAnchor);
         anchor.key = LINEUP_GUIDE_FOCUS;
-        anchor.alsoKey = LINEUP_GUIDE_CARD_FOCUS;
-        anchor.handKey = LINEUP_GUIDE_CARD_FOCUS;
         anchor.shownAt = Date.now();
     }
 
@@ -196,7 +191,7 @@ export class CardLineupPage extends Component {
      * 打开布阵面板。保存结果不回调，面板发 DeckSaved，本页收到后自己重刷。
      */
     private onTeamEditClick(): void {
-        // 点了「队伍编辑」即完成更换阵容引导（`11-1`，§232），随后照常打开布阵面板。
+        // 点了「队伍编辑」即完成更换阵容引导（`11-4`，§232），随后照常打开布阵面板。
         reportGuideComplete(LINEUP_GUIDE_COND);
         EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: CardLineupIntent.Edit });
     }

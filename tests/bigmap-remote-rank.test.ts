@@ -4,6 +4,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 import * as guards from '../assets/script/app/net/RequestGuard';
+import * as scopedSender from '../assets/script/app/net/ScopedNetSender';
 import { CmdRankType } from '../assets/script/app/generated/netProto/CmdInterface';
 
 function load(path: string, require: (id: string) => unknown) {
@@ -44,6 +45,7 @@ function harness(timeout = 50) {
     const module = load('assets/script/app/bigmap/application/RemoteBigMapRankProvider.ts', (id) => {
         if (id.endsWith('/GameNet')) return { GameNet: { instance: net } };
         if (id.endsWith('/RequestGuard')) return guards;
+        if (id.endsWith('/ScopedNetSender')) return scopedSender;
         if (id.endsWith('/RequestRankMsg')) return requests;
         if (id.endsWith('/CmdInterface')) return { CmdRankType };
         return {};

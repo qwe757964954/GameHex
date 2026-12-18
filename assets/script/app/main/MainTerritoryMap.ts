@@ -96,7 +96,7 @@ import {
     type ITerritoryMonsterBoxSettleReadout,
 } from '../territory/model/TerritoryMonsterBoxSettle';
 import type { ITerritoryGrantedReward } from '../territory/model/TerritoryGrantedReward';
-import { isTerritoryActivatableChest, territoryHomeFocusCell } from '../territory/model/TerritoryHomeFocus';
+import { isTerritoryActivatableChest, territoryDefaultCameraCell, territoryHomeFocusCell } from '../territory/model/TerritoryHomeFocus';
 import {
     TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS,
     type TERRITORY_GUIDE_SHAKE_MODE,
@@ -170,13 +170,12 @@ import { isGuideEventStepPlayed, requestGuideEventStep } from '../guide/applicat
 // 点击链路探针：把「点击 → 意图 → 控制器 → 引导判定」串成一条 `[guide-click]` 日志。
 import { guideClickTrace } from '../guide/application/GuideClickProbe';
 // 关卡预告引导：1-5 的地块虚影第一次出现时，镜头拉高圈进「章节地图 ↔ BOSS 关」再播一句
-// （旁支步 10-2 / 台词组 D18）；演完推近回第一关。
+// （旁支步 10-2 / 台词组 D18）；演完推近回默认相机格（见 `territoryDefaultCameraCell`）。
 import {
     PREVIEW_GUIDE_DIALOG,
     PREVIEW_GUIDE_LEVEL_ID,
     previewGuideAnchorCell,
     previewGuideFrame,
-    previewGuideHomeCell,
 } from './TerritoryPreviewGuideConfig';
 import {
     loadTerritoryPatrolChestAura,
@@ -1771,20 +1770,21 @@ export class MainTerritoryMap extends Component {
             this.focusCell = null;
             const returnCamera = this.returnCamera ?? null;
             this.returnCamera = null;
-            // 进页面 / 换章的第一拍：镜头落到**初始相机位置**（章节建筑居中）。
+            // 进页面 / 换章 / 从其他界面切回的第一拍：镜头落到**默认相机位置**。
             //   ① 外部显式指定的返回格（战斗回城 / 快速寻敌跳转）优先，章节号对得上才算数；
-            //   ② 否则固定回 `previewGuideHomeCell`：本章第一关的实心建筑格（找不到就退起始格）
-            //      —— 与预告引导演完回位（`restorePreviewGuideCamera`）同一格、同一个倍率。
-            // 🔴 不再按 `territoryHomeFocusCell` 的七档去追「接下来该做的那一格」（2026-12-09 用户口径）：
-            //    页面每次从别的界面切回来都是**整页重建**，七档那一格往往离初始视角很远，
-            //    玩家看到的现场就是"切回来画面一跳"。七档只服务两条**主动**路径：
-            //    `focusNextUnlockCell`（主任务「前往」）与 `stepGuideAdvance`（打赢 / 做完挪下一格）。
+            //   ② 否则回 `territoryDefaultCameraCell`（2026-12-17 用户口径）：本章最新一个
+            //      「已解锁未通过」的关卡承载格；没有就退最近 1 个已通过的关卡；再没有才回
+            //      原来的第一关/起始格 —— 与预告引导演完回位（`restorePreviewGuideCamera`）同一格、同一个倍率。
+            // 🔴 仍不按 `territoryHomeFocusCell` 的七档去追「接下来该做的那一格」：
+            //    七档只服务两条**主动**路径：`focusNextUnlockCell`（主任务「前往」）与
+            //    `stepGuideAdvance`（打赢 / 做完挪下一格）。
             // 「居中」不在这里算：`scrollToCell` 内部走 `territoryMapOffsetForCell`，
             // 留白与内容层同源（`contentPaddingBottom/Top`），不会出现"居中了但偏一截"。
             // `renderAll` 已经守住 `state.map && state.progress`，这两个在这里一定是对象。
             const cellId = focus && focus.chapterId === state.chapterId
                 ? focus.cellId
-                : previewGuideHomeCell(state.stageByCell, state.map.sites, state.map.startCellId);
+                : territoryDefaultCameraCell(
+                    state.map.sites, state.stageByCell, state.progress, state.map.startCellId);
             // 这一拍**瞬时落位**（时长 0），不走平滑，两种情形各有一条硬理由：
             //   · 进页面 / 换章：页面刚出现（换章还盖着转场），从原点滑过几屏会读成"镜头乱跑"；
             //   · 战斗回城：紧接着 `emitChestDropFlight` 要量格心世界坐标当宝箱起飞点，
@@ -2728,16 +2728,17 @@ export class MainTerritoryMap extends Component {
      */
     private previewGuideTraceKey = '';
     /** 领地宝箱「演出窗口」的兜底计时器（回包丢了也要把引导层还回去，见 `openChestPresentation`）。 */
-    private chestPresentationWatchdog: ReturnType<typeof setTimeout> | null = null;
+    private chestPresentationWatchdog: (() => void) | null = null;
     /** 粒子动画播完到交棒的那一拍缓冲（见 `CHEST_HANDOFF_SETTLE_MS`）。 */
-    private chestHandOffTimer: ReturnType<typeof setTimeout> | null = null;
+    private chestHandOffTimer: (() => void) | null = null;
     /**
      * 随机格喷射演出的收窗计时（见 `presentRewards` 的 `{ chest: false }` 分支）。
      *
      * 这条路上没有任何弹窗接棒，窗口得由「动画时长」自己关 —— 否则喷发还没演完，
      * 引导层就醒过来把 8-1 的光圈和台词压上去。
      */
-    private gainPresentationTimer: ReturnType<typeof setTimeout> | null = null;
+    private gainPresentationTimer: (() => void) | null = null;
+    private readonly chestRetries = new Map<() => void, (ready: boolean) => void>();
 
     /**
      * 引导焦点格：按候选顺序取第一个可见格（顺序由 guideMapFocusCells 排好）。
@@ -2978,19 +2979,19 @@ export class MainTerritoryMap extends Component {
     }
 
     /**
-     * 关卡预告演出结束：**推近**回设计倍率，把镜头送回**第一关居中**
-     * （`GuideComposition` 在旁支步播完时调）。
+     * 关卡预告演出结束：**推近**回设计倍率，把镜头送回**默认相机格居中**
+     * （`GuideComposition` 在旁支步播完时调；默认相机见 `territoryDefaultCameraCell`）。
      *
      * 只对「真的拉过镜头」的那次演出生效（{@link previewGuideCameraPushed} 为假就是空操作）——
      * 重进领地 / 换章那一拍本来就没动镜头，这里也不该把镜头从玩家当前格拽走。
      *
-     * 🔴 回位是「第一关居中 + 推近」，不是演出前的旧偏移，也不再是章节建筑。用户 12-09 两次纠正：
-     * 先「回到初始的相机位置应该是章节建筑居中的位置」，再「对话结束再回到 第一关居中的镜头（推近）」。
-     * 记旧偏移等于把玩家点开预告前恰好停的怪位置原样还回去（截图里就是地图挤在右边）。
+     * 🔴 回位是「默认相机格居中 + 推近」，不是演出前的旧偏移（记旧偏移等于把玩家点开预告前
+     * 恰好停的位置原样还回去）。2026-12-17 起默认相机格由 `territoryDefaultCameraCell` 定：
+     * 本章最新已解锁未通过关卡，没有则最近已通过关卡。
      *
      * 走 `territoryMapOffsetForCell` 现算 + `scrollToOffset` 而不是 `scrollToCell`：
      * 算法必须与「居中」同源（缺 `padding*` / `zoom` 会停在半路），但不能顺手给这一格
-     * 挂上引导抖动 —— 第一关不是这一步的引导目标。
+     * 挂上引导抖动 —— 默认相机格不是这一步的引导目标。
      */
     restorePreviewGuideCamera(): void {
         // 镜头还给常规路径（排队中的「下一格」与回城落点从这一帧起可以生效）。
@@ -3010,7 +3011,8 @@ export class MainTerritoryMap extends Component {
         // 推近：预告是拉高的取景，回来必须复位，否则整张图一直停在远景。
         // 复位要排在算偏移**之前** —— 偏移里的可滚上限按倍率算。
         this.mapView?.setMapZoom(TERRITORY_MAP_ZOOM_DEFAULT);
-        const cellId = previewGuideHomeCell(state.stageByCell, state.map.sites, state.map.startCellId);
+        const cellId = territoryDefaultCameraCell(
+            state.map.sites, state.stageByCell, state.progress, state.map.startCellId);
         const offset = territoryMapOffsetForCell(state.layout, cellId, size, {
             paddingBottom: this.mapView?.contentPaddingBottom,
             paddingTop: this.mapView?.contentPaddingTop,
@@ -3171,16 +3173,18 @@ export class MainTerritoryMap extends Component {
         EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: true });
         // 兜底：写请求失败 / 回包丢失时（`presentRewards` 根本不会被调用），引导层不能一直藏着。
         // 这里**不判 `isValid`**：页面先被销毁时窗口同样没人关，这一发是唯一能把引导层放回来的。
-        this.chestPresentationWatchdog = setTimeout(() => {
+        const timer = (): void => {
             this.chestPresentationWatchdog = null;
             console.warn('[MainTerritoryMap] 开箱演出窗口超时（未收到奖励回包），交还引导层');
             EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
-        }, CHEST_PRESENTATION_WATCHDOG_MS);
+        };
+        this.chestPresentationWatchdog = timer;
+        this.scheduleOnce(timer, CHEST_PRESENTATION_WATCHDOG_MS / 1000);
     }
 
     private cancelChestPresentationWatchdog(): void {
         if (this.chestPresentationWatchdog === null) return;
-        clearTimeout(this.chestPresentationWatchdog);
+        this.unschedule(this.chestPresentationWatchdog);
         this.chestPresentationWatchdog = null;
     }
 
@@ -3196,26 +3200,33 @@ export class MainTerritoryMap extends Component {
             this.endChestPresentation();
             return;
         }
-        this.gainPresentationTimer = setTimeout(() => {
+        const timer = (): void => {
             this.gainPresentationTimer = null;
             this.endChestPresentation();
-        }, holdMs + GAIN_PRESENTATION_SETTLE_MS);
+        };
+        this.gainPresentationTimer = timer;
+        this.scheduleOnce(timer, (holdMs + GAIN_PRESENTATION_SETTLE_MS) / 1000);
     }
 
     private cancelGainPresentationTimer(): void {
         if (this.gainPresentationTimer === null) return;
-        clearTimeout(this.gainPresentationTimer);
+        this.unschedule(this.gainPresentationTimer);
         this.gainPresentationTimer = null;
     }
 
     /** 关掉演出窗口（重复调用无害：引导层按值去重）。 */
     private endChestPresentation(): void {
+        this.chestRetries.forEach((resolve, timer) => {
+            this.unschedule(timer);
+            resolve(false);
+        });
+        this.chestRetries.clear();
         this.cancelChestPresentationWatchdog();
         // 喷射演出的收窗计时同样作废：这一发已经关了，它再到点只会把**下一段**演出关掉。
         this.cancelGainPresentationTimer();
         // 缓冲拍还没到就收窗（换章 / 页面销毁 / 别的分支抢先关）⇒ 别再补发交棒事件。
         if (this.chestHandOffTimer !== null) {
-            clearTimeout(this.chestHandOffTimer);
+            this.unschedule(this.chestHandOffTimer);
             this.chestHandOffTimer = null;
         }
         EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
@@ -3415,14 +3426,16 @@ export class MainTerritoryMap extends Component {
             // 放在交棒这一拍而不是起播：开箱表演期间主角会被盖层与推镜吞掉（看不见等于没演）。
             if (this.rescueAfterDialogOf(cellId)) this.mapView.playRescueHeroPop(cellId);
             // 给开箱最后一帧留出缓冲，再切到奖励弹窗。
-            this.chestHandOffTimer = setTimeout(() => {
+            const timer = (): void => {
                 this.chestHandOffTimer = null;
                 if (!this.isValid) {
                     EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
                     return;
                 }
                 publishRewards();
-            }, CHEST_HANDOFF_SETTLE_MS);
+            };
+            this.chestHandOffTimer = timer;
+            this.scheduleOnce(timer, CHEST_HANDOFF_SETTLE_MS / 1000);
         };
         // 图标缺失时照常播放并交接奖励。
         let entries: ITerritoryChestIconEntry[] = [];
@@ -3453,6 +3466,7 @@ export class MainTerritoryMap extends Component {
         const started = readout
             ? await this.playSettleChestOpen(cellId, tier, entries, heroEntries, handOff, readout)
             : this.mapView.playChestOpen(cellId, tier, entries, heroEntries, handOff, readout);
+        if (started === null || !this.isValid) return;
         if (started) return;
         // 起播失败 ⇒ 只让开箱让路，救援与碎片飞行照旧。
         if (this.rescueAfterDialogOf(cellId)) this.mapView.playRescueHeroPop(cellId);
@@ -3513,12 +3527,20 @@ export class MainTerritoryMap extends Component {
         heroEntries: readonly ITerritoryChestIconEntry[],
         handOff: () => void,
         readout: ITerritoryMonsterBoxSettleReadout,
-    ): Promise<boolean> {
+    ): Promise<boolean | null> {
+        // null 表示演出已取消，不能执行起播失败时的兜底发奖。
         for (let attempt = 0; attempt < CHEST_SETTLE_PLAY_ATTEMPTS; attempt++) {
             if (this.mapView.playChestOpen(cellId, tier, entries, heroEntries, handOff, readout)) return true;
             if (attempt === CHEST_SETTLE_PLAY_ATTEMPTS - 1) return false;
-            await new Promise<void>((resolve) => { setTimeout(resolve, CHEST_SETTLE_PLAY_RETRY_MS); });
-            if (!this.isValid) return false;
+            const ready = await new Promise<boolean>((resolve) => {
+                const timer = (): void => {
+                    this.chestRetries.delete(timer);
+                    resolve(true);
+                };
+                this.chestRetries.set(timer, resolve);
+                this.scheduleOnce(timer, CHEST_SETTLE_PLAY_RETRY_MS / 1000);
+            });
+            if (!ready || !this.isValid) return null;
         }
         return false;
     }

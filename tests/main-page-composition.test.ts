@@ -41,6 +41,7 @@ function fixture() {
         enabledInHierarchy = false;
         renders = 0;
         async renderSnapshot() { this.renders++; }
+        bindPort() {}
         selectBag() {} async showBag() {} async finishDecompose() {}
         /** 左侧导航功能锁（组合层读 `open` 表后灌进来），页面只负责落锁态。 */
         applyNavLocks() {}
@@ -165,6 +166,7 @@ function fixture() {
             },
         },
         RoleRepository: { roleRepository: {
+            reset: () => undefined,
             load: () => new Promise(resolve => pendingRoles.push(resolve)),
             decomposeEquips: async (_ids: readonly string[], caller: object) => {
                 roleCallers.push(caller);
@@ -424,7 +426,10 @@ test('role popups no longer receive callback closures and role gem dialog cancel
         EventMgr.instance.emit(RoleEvent.Intent, { kind: 'equipPart', partId: 3 });
         assert.equal(f.openedPopups.length, 1);
         assert.equal(f.openedPopups[0].kind, 'RoleEquipInfoPopup');
-        assert.deepEqual({ ...(f.openedPopups[0].userData as object) }, { partId: 3, bagUniqueId: undefined });
+        const userData = f.openedPopups[0].userData as { partId: number; bagUniqueId: unknown; port?: unknown };
+        assert.equal(userData.partId, 3);
+        assert.equal(userData.bagUniqueId, undefined);
+        assert.ok(userData.port, '弹窗必须注入组合层端口，不再直读仓库');
         const dialog = (binding as unknown as {
             createRoleGemDialog(): { open(d: object): Promise<string | null>; cancel(): void };
         }).createRoleGemDialog();

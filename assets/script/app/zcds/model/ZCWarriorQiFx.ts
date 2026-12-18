@@ -1,6 +1,6 @@
 import { ZC_EFFECT_PATHS } from './ZCEffectCatalog';
 
-export const ZC_WARRIOR_QI_FPS = 24;
+const ZC_WARRIOR_QI_FPS = 24;
 
 export const ZC_WARRIOR_QI_FRAME_COUNT = 12;
 

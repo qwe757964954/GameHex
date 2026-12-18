@@ -524,7 +524,10 @@ export function bigMapStartBuild(
     const check = bigMapCanPlace(config, state, unlock, buildingId, hexId);
     if (!check.ok) return check;
     const slot = bigMapFreeQueueSlot(state);
-    const cost = config.levels.get(buildingId).get(1);
+    if (!slot) return { ok: false, reject: { code: BigMapRejectCode.QueueFull } };
+    const levels = config.levels.get(buildingId);
+    const cost = levels ? levels.get(1) : undefined;
+    if (!cost) return { ok: false, reject: { code: BigMapRejectCode.BuildingMissing } };
     return {
         ok: true,
         reject: null,
@@ -554,8 +557,12 @@ export function bigMapStartUpgrade(
     const check = bigMapCanUpgrade(config, state, unlock, instanceId);
     if (!check.ok) return check;
     const instance = state.buildings.find((item) => item.instanceId === instanceId);
+    if (!instance) return { ok: false, reject: { code: BigMapRejectCode.BuildingMissing } };
     const slot = bigMapFreeQueueSlot(state);
-    const next = config.levels.get(instance.buildingId).get(instance.level + 1);
+    if (!slot) return { ok: false, reject: { code: BigMapRejectCode.QueueFull } };
+    const levels = config.levels.get(instance.buildingId);
+    const next = levels ? levels.get(instance.level + 1) : undefined;
+    if (!next) return { ok: false, reject: { code: BigMapRejectCode.MaxLevel } };
     return {
         ok: true,
         reject: null,

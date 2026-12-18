@@ -1,3 +1,7 @@
+import { assertRegisteredSkill } from './helpers/skill-registration';
+import { ZCCombatEventType } from '../assets/script/app/generated/refGen/ZCConfigEnums';
+import { recordRuntime } from './helpers/runtime-status';
+import { configSource } from './helpers/config-source';
 import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import { ZCControlKind } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import assert from 'node:assert/strict';
@@ -69,7 +73,7 @@ function readRows(name: string): Array<Record<string, unknown>> {
 
 function readClient(name: string): Array<Record<string, unknown>> {
     const source = JSON.parse(readFileSync(
-        `D:/Alan/Project/POW/doc/塔防数据配置/json/client/${name}.json`, 'utf8')) as
+        `${configSource('client')}/${name}.json`, 'utf8')) as
         | Array<Record<string, unknown>>
         | { data: Array<Record<string, unknown>> };
     return Array.isArray(source) ? source : source.data;
@@ -237,13 +241,8 @@ test('K 表（armySkillLevelUp）：名字/描述/修改器号三档都指向新
 // ────────────────────────────────────────────── 二、登记（漏一处就静默不跑）
 
 test('fan_slow / single_strike 必须双登记 + 表现路径进加载清单', () => {
-    const schemaSource = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCStatSchema.ts'), 'utf8');
-    const runtimeSource = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCSkillRuntime.ts'), 'utf8');
     for (const key of ['fan_slow', 'single_strike']) {
-        assert.match(schemaSource, new RegExp(`SKILL_BEHAVIORS = new Set\\(\\[[\\s\\S]*?'${key}'[\\s\\S]*?\\]\\)`),
-            `ZCStatSchema.SKILL_BEHAVIORS 缺 ${key}`);
-        assert.match(runtimeSource, new RegExp(`key:\\s*'${key}'`),
-            `ZCSkillRuntime 没注册 ${key} ⇒ 参数永远进不了运行时`);
+        assertRegisteredSkill(key);
     }
     assert.equal(zcIsFanSweepBehavior('fan_slow'), true);
     assert.equal(zcIsFanSweepBehavior('burst_aura'), false, '第 13 批的车道不许被这条判据收进来');
@@ -435,7 +434,7 @@ test('三尖两刃：一条扇形挥击——锚点在施法者、尖端沿中�
     //  第 45 批：改前是「扇形里铺 3 发爆点」（玩家只看到三团烟），现在是**整条**扇形挥击。
     assert.equal(state.combatEvents.length, 1, '一条扇形挥击，不是多片爆点');
     const [event] = state.combatEvents;
-    assert.equal(event.type, 'melee');
+    assert.equal(event.type, ZCCombatEventType.Melee);
     assert.equal(event.effectPrefabPath, ZC_EFFECT_PATHS.jiajiguFan);
     //  锚点必须落在施法者脚下：视图对未登记的 prefab 取 `fromX/fromY`，写别处节点就飘走。
     assert.ok(Math.abs(Number(event.fromX)) < 1e-9, `from.x 应为 0，实际 ${event.fromX}`);
@@ -471,7 +470,7 @@ function harness(params: Record<string, number>, behaviorKey: string, chain: num
             statModsOf: () => ({}),
             exportSnapshot: () => ({ nextUid: 1, units: [] }),
             hasDef: (id: string) => registered.has(id),
-            register: (definition: Record<string, unknown>) => { registered.set(String(definition.id), definition); },
+            ...recordRuntime(definition => { registered.set(String(definition.id), definition); }),
             apply: (unitId: string, id: string) => { applied.push({ unitId, id }); return { applied: true }; },
         },
         //  表值 px → 世界 px（与实战同一条口径）。缺了它默认 1，`singleSearchRadius: 300`

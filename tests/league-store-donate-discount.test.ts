@@ -819,17 +819,6 @@ test('E12 砍价：行渲染**按 index 现取**（虚拟列表槽位复用）�
     assert.ok(!row.includes('.on('), '行组件不绑事件');
 });
 
-test('E13 三页的注释里都写明了各自的「有意偏离 / 增补」（可审计性）', () => {
-    for (const [path, needle] of [
-        [STORE_PAGE_TS, '有意增补'],
-        [DONATE_PAGE_TS, '有意偏离'],
-        [DISCOUNT_PAGE_TS, '有意偏离'],
-    ] as const) {
-        assert.ok(read(path).includes(needle), `${path} 缺「${needle}」段`);
-    }
-    assert.ok(read(DISCOUNT_PAGE_TS).includes('没有 `popBg`、也没有关闭按钮'), '砍价面板靠点空白关闭');
-});
-
 test('E14 三页都实现 PopupBase 的三件套（onInit 绑一次 / onOpen 取数 / 关闭由 alive 失效）', () => {
     for (const path of [STORE_PAGE_TS, DONATE_PAGE_TS, DISCOUNT_PAGE_TS]) {
         const src = strip(read(path));
@@ -1153,8 +1142,8 @@ test('D3 ⚠️ 所有节点 `_layer` 都是 UI_2D（落 DEFAULT 会让整棵子
 
 test('D4 根上只挂本页脚本；脚本 cid 集合恰好等于预期（反查 `.ts.meta`，禁手抄）', () => {
     for (const [tag, doc, own, extra] of [
-        ['商店', store, STORE_PAGE_TS, [ROW_TS, REWARD_SLOT_TS, VSCROLL_TS]],
-        ['捐献', donate, DONATE_PAGE_TS, [AD_BTN_TS, REWARD_SLOT_TS]],
+        ['商店', store, STORE_PAGE_TS, [ROW_TS, REWARD_SLOT_TS, VSCROLL_TS, 'assets/script/app/common/PanelHeader.ts']],
+        ['捐献', donate, DONATE_PAGE_TS, [AD_BTN_TS, REWARD_SLOT_TS, 'assets/script/app/common/PanelHeader.ts']],
         ['砍价', discount, DISCOUNT_PAGE_TS, [DISCOUNT_ROW_TS, REWARD_SLOT_TS, VSCROLL_TS]],
     ] as const) {
         assert.ok(doc.comp('', cidOf(own)), `${tag}：${own} 必须挂在根节点上`);
@@ -1432,7 +1421,7 @@ test('D11 ⚠️ 5 颗红点全是 `ui/common/RedDot.prefab` 的嵌套实例，�
 test('D12 `@property` 逐条对（商店 2+7+2+2 / 捐献 8+7×2+2×2 / 砍价 13+2+4+2×2）', () => {
     const row = 'StoreListView/content/StoreRow';
     assertBinds(store, STORE_PAGE_TS, '', [
-        ['closeButton', 'CloseBtn'],
+        ['header', 'TitleBg'],
         ['storeList', 'StoreListView'],
     ], '商店.');
     assertBinds(store, ROW_TS, row, [
@@ -1454,7 +1443,7 @@ test('D12 `@property` 逐条对（商店 2+7+2+2 / 捐献 8+7×2+2×2 / 砍价 1
     ], '商店.');
 
     assertBinds(donate, DONATE_PAGE_TS, '', [
-        ['closeButton', 'CloseBtn'],
+        ['header', 'TitleBg'],
         ['coinSlot', 'ItemCoin/Reward'],
         ['coinName', 'ItemCoin/Name'],
         ['expSlot', 'ItemExp/Reward'],

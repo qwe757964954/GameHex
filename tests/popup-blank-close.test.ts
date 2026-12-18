@@ -192,6 +192,7 @@ function loadPopupBase(): PopupBaseCtor {
             if (name === 'cc') return ccStub;
             if (name === './PopupDef') return require('../assets/script/framework/ui/PopupDef');
             if (name === './PopupManager') return { PopupManager: { inst: null, owns: () => false } };
+            if (name === '../log/DevLog') return { devLog: () => {} };
             throw new Error(`未打桩的依赖: ${name}`);
         },
     };

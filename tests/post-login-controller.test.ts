@@ -50,6 +50,22 @@ test('post-login progresses from actual update value through session then Main; 
         assert.equal(h.ratios.length, expected.length); assert.equal(h.controller.mainReady, true);
     } finally { h.controller.dispose(); }
 });
+test('post-login ignores Main loading events before navigation and keeps ready after Main first reaches full progress', async () => {
+    const h = fixture();
+    try {
+        const ready = h.controller.start();
+        const counts = [h.ratios.length, h.statuses.length];
+        EventMgr.instance.emit(MAIN_LOADING_EVENTS.PROGRESS, { ratio: 1, message: 'early' });
+        EventMgr.instance.emit(MAIN_LOADING_EVENTS.FAILED, 'early');
+        assert.deepEqual([h.ratios.length, h.statuses.length], counts);
+        assert.equal(h.controller.mainReady, false);
+        h.report(1); h.resolve(); await ready;
+        EventMgr.instance.emit(MAIN_LOADING_EVENTS.PROGRESS, { ratio: 1, message: 'ready' });
+        assert.equal(h.controller.mainReady, true);
+        EventMgr.instance.emit(MAIN_LOADING_EVENTS.PROGRESS, { ratio: 0.3, message: 'late' });
+        assert.equal(h.controller.mainReady, true);
+    } finally { h.controller.dispose(); }
+});
 test('post-login ignores prepare callbacks, completion/rejection and Main notifications after disposal', async () => {
     for (const fails of [false, true]) {
         const h = fixture(0), ready = h.controller.start(); h.controller.dispose(); h.controller.dispose();
@@ -79,9 +95,10 @@ test('identity uses complete valid entry first, then saved session; rejects malf
     const saved = JSON.stringify({ roleId: '9007199254740993', selectServerId: 2 });
     assert.deepEqual(resolvePostLoginIdentity({ session: { roleId: 3, selectServerId: 4 } }, saved), { roleId: '3', serverId: '4' });
     assert.deepEqual(resolvePostLoginIdentity({ session: { roleId: 3 } }, saved), { roleId: '9007199254740993', serverId: '2' });
-    for (const data of [null, [], 'bad', {}, { roleId: {}, selectServerId: 2 }, { roleId: -1, selectServerId: 2 }, { roleId: 1.5, selectServerId: 2 }]) {
+    for (const data of [null, [], 'bad', {}, { roleId: {}, selectServerId: 2 }, { roleId: -1, selectServerId: 2 }, { roleId: 1.5, selectServerId: 2 }, { roleId: '01', selectServerId: 2 }, { roleId: 1, selectServerId: '02' }]) {
         assert.equal(resolvePostLoginIdentity({ session: data }, 'null'), null);
     }
+    assert.deepEqual(resolvePostLoginIdentity({ session: { roleId: '10', selectServerId: '2' } }, null), { roleId: '10', serverId: '2' });
     assert.equal(resolvePostLoginIdentity(null, '{bad'), null);
 });
 test('progress boundary clamps malformed ratios and preserves skipped-update start', () => {

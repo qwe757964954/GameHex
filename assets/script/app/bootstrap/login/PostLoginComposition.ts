@@ -5,10 +5,14 @@ import type { ProcedurePreloadContext } from '../../../framework/procedure/Proce
 import { ProcedureManager } from '../../../framework/procedure/ProcedureManager';
 import { cardRepository } from '../../card/CardRepository';
 import { PvpHeroService } from '../../card/PvpHeroService';
+import { chatRepository } from '../../chat/ChatRepository';
+import { friendRepository } from '../../friend/FriendRepository';
+import { limitTimeActRepository } from '../../limitTimeAct/LimitTimeActRepository';
 import { LAUNCH_UPDATE_WEIGHT, LaunchProgressUI } from '../../loading/LaunchProgressUI';
 import { resolvePostLoginIdentity } from '../../loading/PostLoginContract';
 import { PostLoginController } from '../../loading/PostLoginController';
 import { PostLoginEvent, PostLoginOutput, type PostLoginOutputEvent } from '../../loading/PostLoginEvents';
+import { mailRepository } from '../../mail/MailRepository';
 import { GameNet } from '../../net/GameNet';
 import { resetGuideSessionSync } from '../../guide/application/GuideGateway';
 import { resetGameViewClickSession } from '../../main/GameViewClickService';
@@ -110,7 +114,11 @@ function bootstrapPostLoginIdentity(params: unknown): void {
         }
     }
     cardRepository.bindHeroSession(new PvpHeroService(GameNet.instance), owner);
+    friendRepository.resetSession();
     newTreasureRepository.resetSession();
+    chatRepository.reset();
+    mailRepository.resetSession();
+    limitTimeActRepository.reset();
     resetGuideSessionSync();
     resetGameViewClickSession();
     if (!owner) {

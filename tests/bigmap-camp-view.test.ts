@@ -1,4 +1,5 @@
 import * as requestGuard from '../assets/script/app/net/RequestGuard';
+import * as scopedSender from '../assets/script/app/net/ScopedNetSender';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import * as mvcEvents from '../assets/script/app/bigmap/application/BigMapEvents';
 import assert from 'node:assert/strict';
@@ -155,7 +156,7 @@ test('真实 GameNet 适配器发送两种请求及 campIds，无连接与发送
         },
     };
     const exports = loadModule('assets/script/app/bigmap/application/GameNetBigMapCampGateway.ts', (name) =>
-        name.endsWith('/RequestGuard') ? requestGuard : name.endsWith('/GameNet') ? { GameNet: { sendRequest: function (make, options) { return sendGameRequest(this.instance, make, options); }, instance: net } } : requests);
+        name.endsWith('/RequestGuard') ? requestGuard : name.endsWith('/ScopedNetSender') ? scopedSender : name.endsWith('/GameNet') ? { GameNet: { sendRequest: function (make, options) { return sendGameRequest(this.instance, make, options); }, instance: net } } : requests);
     const Gateway = exports.GameNetBigMapCampGateway as new () => {
         fetchSimple(ids: number[]): Promise<unknown>; fetchDetail(ids: number[]): Promise<unknown>;
     };

@@ -1,3 +1,4 @@
+import { configSource } from './helpers/config-source';
 /**
  * 巡逻宝箱「守护怪小卡」点开的属性面板（2026-12-08 第 143 批）。
  *
@@ -166,7 +167,7 @@ test('★真表：巡逻宝箱全部守护怪的说明都来自 pvpSkill.desc（
 
 test('★真表：pvpSkill.desc 三写一致（remoteRef / client 同一 skillId 同文案）', () => {
     const remote = readRefRows('pvpSkill') as Record<string, unknown>[];
-    const clientPath = 'D:/Alan/Project/POW/doc/塔防数据配置/json/client/pvpSkill.json';
+    const clientPath = `${configSource('client')}/pvpSkill.json`;
     const client = JSON.parse(readFileSync(clientPath, 'utf8')) as Record<string, unknown>[];
     const clientDesc = new Map(client.map((row) => [Number(row.skillId), String(row.desc ?? '').trim()] as const));
     const withDesc = remote.filter((row) => typeof row.desc === 'string' && String(row.desc).trim() !== '');
@@ -231,7 +232,8 @@ test('★点击行为：浮层开着时点任意处只收浮层，不关巡逻�
     // ① 全屏拦截面：建在 Panel 下（弹窗根的直接子节点会被「内容区」判定吃掉，见视图注释）
     assert.match(panel, /const INFO_CATCHER_NAME = '__MonsterInfoCatch';/, '拦截面要有固定名字，便于排查');
     assert.match(panel, /const host = info\?\.node\.parent \?\? null;/, '拦截面必须挂在 Panel（浮层的父节点）下，不许挂弹窗根');
-    assert.match(panel, /catcher\.on\(Node\.EventType\.TOUCH_END, this\.handleInfoCatcherTap, this\);/, '拦截面收点击走具名方法');
+    assert.match(panel, /catcher\.addComponent\(Button\);\s*button\.transition = Button\.Transition\.NONE;\s*button\.target = null;\s*catcher\.on\(Button\.EventType\.CLICK, this\.handleInfoCatcherTap, this\);/, '拦截面收点击走 Button.CLICK 与具名方法');
+    assert.doesNotMatch(panel, /Node\.EventType\.TOUCH_END/, '拦截面不得再用 TOUCH_END 兜底');
     assert.match(panel, /private handleInfoCatcherTap\(\): void \{\s*this\.closeMonsterInfo\(\);/,
         '点拦截面 = 只收浮层');
     assert.match(panel, /host\.insertChild\(catcher, 0\)/, '必须垫到 Panel 最底层（兄弟越后越上层，功能按钮要优先命中）');

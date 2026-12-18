@@ -31,7 +31,6 @@ const OUTCOME = 'assets/script/app/zcds/model/systems/ZCOutcomeSystem.ts';
 const MODEL = 'assets/script/app/zcds/model/ZCGameModel.ts';
 const FRAME = 'assets/script/app/zcds/model/ZCGameRenderFrame.ts';
 const GAME = 'assets/script/app/zcds/ZCGame.ts';
-const HEX = 'assets/script/app/zcds/view/ZCHexView.ts';
 const SWEEP = 'assets/script/app/zcds/view/ZCVictorySweep.ts';
 
 test('① 模型：判定结果带胜方身份，且以我方出局时取的是「还站着的对手」', () => {
@@ -69,16 +68,18 @@ test('③ 视图：扫场用 `frame.winner` 上色，status 二分只留在兜�
 });
 
 test('④ 视图：扫场覆盖色按传入席位的本色取，不折成玩家 / 敌人两档', () => {
-    const hex = codeOf(HEX);
-    assert.match(hex, /if \(this\.sweepOwner !== null\) return this\.sweepFill\(this\.sweepOwner, this\.sweepMix, this\.sweepShimmer\);/,
-        'sweepOwner 必须原样进 sweepFill');
-    const fill = hex.slice(hex.indexOf('private sweepFill('), hex.indexOf('private renderContent('));
-    assert.ok(fill.length > 0, '找不到 sweepFill');
-    assert.doesNotMatch(fill, /ZCOwner\.Player/,
-        'sweepFill 里不许出现玩家 / 敌人的二分判断（它只认传进来的 owner）');
-    assert.match(fill, /this\.territoryFill\(owner, ZCHexView\.TERRITORY_FILL_ALPHA, true\)/,
-        '深饱和色仍走 territoryFill(owner, ...)');
-    assert.match(fill, /this\.territoryFill\(owner\)/, '回正终点的当前色同样按 owner 取');
+    const { load } = loadViews();
+    const { ZCHexView } = load('./ZCHexView');
+    const { ZC_TERRITORY_FILL_COLORS: normal, ZC_TERRITORY_DEEP_FILL_COLORS: deep } = load('./ZCTheme');
+    const view = new ZCHexView();
+    const rgba = ({ r, g, b, a }: { r: number; g: number; b: number; a: number }) => [r, g, b, a];
+    for (const seat of ['player', 'enemy', 'enemy2', 'enemy3']) {
+        const tile = { owner: 'neutral', state: 'ruins' };
+        view.setSweepOwner(seat, 0);
+        assert.deepEqual(rgba(view.territoryTint(tile, false)), rgba(deep[seat]), seat + ' 起帧');
+        view.setSweepOwner(seat, 1);
+        assert.deepEqual(rgba(view.territoryTint(tile, false)), rgba(normal[seat]), seat + ' 终帧');
+    }
 
     // 取色函数本身要覆盖 4 个席位（穷举表：新增席位会编译报错）。
     const theme = codeOf('assets/script/app/zcds/view/ZCTheme.ts');

@@ -24,6 +24,7 @@
  * 约定：本文件保持纯 Node ESM（.mjs），不依赖 tsx 启动即可执行。
  */
 import { spawnSync } from 'node:child_process';
+import { compileTarget, STRICT_TARGETS } from './strict-check.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -609,7 +610,8 @@ function parseTapFailed(stdout) {
  * 默认 spec reporter 不产出 `not ok N - 名称` 行，失败名单会被抓成空数组，
  * 于是「相对基线新增失败 0」恒真 —— 这类假绿比 -1/-1 更难发现。
  */
-const TEST_RUNNER = 'npx tsx --require ./tools/cocos-easing-loader.cjs --test --test-reporter=tap';
+const LOCAL_TSX = norm(path.join(ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs'));
+const TEST_RUNNER = `node "${LOCAL_TSX}" --require ./tools/cocos-easing-loader.cjs --test --test-reporter=tap --test-reporter-destination=stdout --test-reporter=./tools/verify/failure-reporter.mjs --test-reporter-destination=stderr`;
 function testCommand(spec) {
   return `${TEST_RUNNER} ${spec}`;
 }
@@ -630,12 +632,25 @@ function tapSummaryOk(summary) {
 function parseTestRun(r, cmd) {
   const out = `${r.stdout || ''}\n${r.stderr || ''}`;
   const parsed = parseTapFailed(out);
+  const caseIds = [];
+  const prefix = '# verify-case ';
+  let valid = true;
+  for (const line of (r.stderr || '').split(/\r?\n/)) {
+    if (!line.startsWith(prefix)) continue;
+    try {
+      const id = JSON.parse(line.slice(prefix.length));
+      if (!Array.isArray(id) || id.length < 2 || id.some(part => typeof part !== 'string') || !id[0]) valid = false;
+      else caseIds.push(JSON.stringify(id));
+    } catch { valid = false; }
+  }
   return {
     ...parsed,
+    caseIds,
     cmd,
     exitCode: r.status,
     spawnFailed: r.status == null || Boolean(r.error),
-    summaryOk: tapSummaryOk(parsed.summary),
+    summaryOk: tapSummaryOk(parsed.summary) && valid && caseIds.length === parsed.summary.fail
+      && (r.status === 0 ? parsed.summary.fail === 0 : r.status === 1 && parsed.summary.fail > 0),
   };
 }
 
@@ -690,7 +705,7 @@ function runBatchedTests(files, label) {
   if (!batches.length) {
     return { failures: [], summary: { tests: -1, pass: -1, fail: -1 }, cmd: label, exitCode: 0, spawnFailed: false, summaryOk: false };
   }
-  const merged = { failures: [], summary: { tests: 0, pass: 0, fail: 0 }, cmd: label, exitCode: 0, spawnFailed: false, summaryOk: true };
+  const merged = { failures: [], caseIds: [], summary: { tests: 0, pass: 0, fail: 0 }, cmd: label, exitCode: 0, spawnFailed: false, summaryOk: true };
   for (const batch of batches) {
     const cmd = testCommand(batch.map((f) => `"${norm(f)}"`).join(' '));
     const opts = { timeout: FULL_TEST_TIMEOUT_MS };
@@ -705,6 +720,7 @@ function runBatchedTests(files, label) {
       return { ...r, cmd: `${label} → ${cmd}`, summaryOk: false };
     }
     merged.failures.push(...r.failures);
+    merged.caseIds.push(...r.caseIds);
     merged.summary.tests += r.summary.tests;
     merged.summary.pass += r.summary.pass;
     merged.summary.fail += r.summary.fail;
@@ -721,40 +737,52 @@ function runAllTests() {
 
 /**
  * tsc 错误指纹刻意不含行列号 —— 文件头部增删一行不会让行号整体位移虚报新增。
- * 同步检查主工程 tsconfig.json 与 core 严格锁 tools/verify/tsconfig.strict.json，
- * 确保 verify check / gate 直接守住 core 层的 strict 类型契约。
+ * 直调本地 node_modules tsc（规避全局 npx 与 PowerShell 执行策略差异），
+ * 并同步检查主工程 tsconfig.json、core 严格锁与 platform 严格锁。
  */
-function collectTsc() {
+export function collectTsc(execute) {
   const set = new Set();
   let total = 0;
-  const parseErrors = (out, prefix = '') => {
-    for (const line of out.split(/\r?\n/)) {
-      const normalizedLine = line.replace(/\\/g, '/');
-      if (!/^assets\/script\//.test(normalizedLine)) continue;
-      const m = /^([\w\-./]+)\((\d+),(\d+)\):\s+(error TS\d+):\s*(.*)$/.exec(normalizedLine);
-      if (!m) continue;
+  let ignored = 0;
+  const main = { config: 'tsconfig.json', scopePrefixes: null };
+  for (const target of [main, ...STRICT_TARGETS]) {
+    const { errors, ignored: outside, failure } = compileTarget(target, execute);
+    if (failure) return { failure: target.config + ' ' + failure };
+    ignored += outside;
+    const prefix = target === main ? '' : `[strict:${target.name}]`;
+    for (const line of errors) {
+      const m = /^(.+)\(\d+,\d+\):\s+(error TS\d+):\s*(.*)$/.exec(line);
+      if (!m) return { failure: '无法解析编译诊断 ' + line };
       total++;
-      set.add(`${prefix}${norm(m[1])}|${m[4]}|${m[5].trim().slice(0, 120)}`);
+      set.add(`${prefix}${norm(m[1])}|${m[2]}|${m[3].trim().slice(0, 120)}`);
     }
-  };
-
-  const mainRes = run('npx tsc --noEmit');
-  parseErrors(`${mainRes.stdout || ''}\n${mainRes.stderr || ''}`);
-
-  const strictConfig = path.join(ROOT, 'tools', 'verify', 'tsconfig.strict.json');
-  if (fs.existsSync(strictConfig)) {
-    const strictRes = run('npx tsc --noEmit -p tools/verify/tsconfig.strict.json');
-    parseErrors(`${strictRes.stdout || ''}\n${strictRes.stderr || ''}`, '[strict]');
   }
-
-  return { fingerprints: [...set].sort(), total };
+  return { fingerprints: [...set].sort(), total, ignored };
 }
 
 // --------------------------------------------------------------------- 差集
 
-const diff = (cur, base) => ({
-  added: cur.filter((x) => !base.includes(x)),
-  gone: base.filter((x) => !cur.includes(x)),
+// 历史基线只保存用例名。同名失败按出现次数一对一抵消，避免新失败被旧记录吞掉。
+function unmatched(items, other) {
+  const counts = new Map();
+  for (const item of other) counts.set(item, (counts.get(item) ?? 0) + 1);
+  return items.filter(item => {
+    const left = counts.get(item) ?? 0;
+    if (!left) return true;
+    counts.set(item, left - 1);
+    return false;
+  });
+}
+
+export function compareFailures(cur, base) {
+  const legacy = diff(cur.failures, base.failures);
+  const identified = Array.isArray(base.caseIds) && Array.isArray(cur.caseIds);
+  return { legacy, identified, ...(identified ? diff(cur.caseIds, base.caseIds) : legacy) };
+}
+
+export const diff = (cur, base) => ({
+  added: unmatched(cur, base),
+  gone: unmatched(base, cur),
 });
 
 function saveBaseline(cur) {
@@ -805,14 +833,18 @@ function loadBaseline() {
  */
 function baselineSentinelFiles() {
   const base = loadBaseline();
-  if (!base || !Array.isArray(base.failures) || !base.failures.length) return [];
+  if (!base || !Array.isArray(base.failures)) return [];
+  if (Array.isArray(base.caseIds)) {
+    const files = new Set(base.caseIds.map(id => JSON.parse(id)[0]));
+    return listTestFiles().filter(file => files.has(norm(file)));
+  }
   const names = base.failures.filter((n) => typeof n === 'string' && n.length >= 8);
   if (!names.length) return [];
   const out = new Set();
   for (const t of listTestFiles()) {
     let src;
     try { src = fs.readFileSync(path.join(ROOT, t), 'utf8'); } catch { continue; }
-    if (names.some((n) => src.includes(n))) out.add(t);
+    if (names.some(n => src.includes(n) || norm(n).replace(/\/{2,}/g, '/') === t)) out.add(t);
   }
   return [...out].sort();
 }
@@ -822,6 +854,12 @@ function attributeFailures(names) {
   const hits = new Map(names.map((n) => [n, []]));
   const pending = new Set();
   for (const n of names) {
+    if (n.startsWith('["')) {
+      try {
+        const id = JSON.parse(n);
+        if (Array.isArray(id) && listTestFiles().includes(id[0])) { hits.set(n, [id[0]]); continue; }
+      } catch { /* 旧测试名可能恰好以 JSON 标点开头。 */ }
+    }
     // 整个文件跑挂时，TAP 的 `not ok` 名字是**文件路径**而不是用例名（如
     // `tests\battle-runtime-controller.test.ts`）。按文本反查永远查不到 ——
     // 这类必须直接认成「它自己就是那个文件」，否则红清单里会挂一堆「未定位」。
@@ -837,7 +875,7 @@ function attributeFailures(names) {
     let src;
     try { src = fs.readFileSync(path.join(ROOT, t), 'utf8'); } catch { continue; }
     for (const n of [...pending]) {
-      if (src.includes(n)) { hits.get(n).push(t); pending.delete(n); }
+      if (src.includes(n)) hits.get(n).push(t);
     }
   }
   return hits;
@@ -886,7 +924,7 @@ function printRedList(argv) {
   if (offline) {
     const base = loadBaseline();
     if (!base) { console.error('❌ 没有基线，无法离线归属'); return 2; }
-    names = base.failures ?? [];
+    names = base.caseIds ?? base.failures ?? [];
     summary = base.summary ?? null;
   } else {
     const t = runAllTests();
@@ -894,12 +932,13 @@ function printRedList(argv) {
       console.error('❌ 采集失败，红清单不可信（退出码 2）');
       return 2;
     }
-    names = t.failures;
+    names = t.caseIds;
     summary = t.summary;
   }
 
   const base = loadBaseline();
-  const baseNames = new Set(offline ? [] : (base?.failures ?? []));
+  const remaining = new Map();
+  for (const id of base?.caseIds ?? base?.failures ?? []) remaining.set(id, (remaining.get(id) ?? 0) + 1);
   const attributed = attributeFailures(names);
 
   // 只对「能定位到文件」的失败做单跑复核；定位不到的（名字是动态拼的）留给人工。
@@ -925,7 +964,11 @@ function printRedList(argv) {
       if (vs.every((v) => v === 'solo-green')) return '单跑绿（批跑噪声）';
       return '未判定';
     })();
-    const inBase = offline ? '—' : (baseNames.has(n) ? '有' : '**新增**');
+    const identity = offline ? null : JSON.parse(n);
+    const key = !identity || base?.caseIds ? n : identity.at(-1);
+    const count = remaining.get(key) ?? 0;
+    if (count) remaining.set(key, count - 1);
+    const inBase = offline ? '—' : count ? (base?.caseIds ? '有' : '名称匹配，归属待核') : '**新增**';
     const when = files.length ? (lastChanged(files[0]) || '—') : '—';
     console.log(`| ${i + 1} | ${n} | ${fileCell} | ${verdict} | ${inBase} | ${when} | |`);
   });
@@ -1052,7 +1095,7 @@ function runCli(argv) {
     return 2;
   }
 
-  const files = rawChanged.filter((f) => /\.(ts|json|prefab|meta)$/.test(f));
+  const files = rawChanged.filter((f) => /\.(ts|mjs|py|java|json|prefab|meta)$/.test(f));
 
   if (mode === 'route') {
     const stale = findStaleRouteEntries();
@@ -1068,7 +1111,7 @@ function runCli(argv) {
   }
 
   if (mode === 'defs') {
-    // 主流程的 files 只看 ts/json/prefab/meta；定义检查还要覆盖 tests → tools/**/*.mjs 这类组合。
+    // 定义检查只处理脚本，包括 tests → tools/**/*.mjs 的跨文件引用。
     const defsFiles = rawChanged.filter((f) => /\.(ts|mjs)$/.test(f));
     const result = checkDefinitions(defsFiles);
     console.log(`[verify] 定义完整性：检查 ${result.checked} 个跨文件引用，跳过 ${result.skipped} 个`);
@@ -1148,8 +1191,12 @@ function runCli(argv) {
       ? runBatchedTests(picked, `check 分批 ${Math.ceil(picked.length / FULL_TEST_BATCH_SIZE)}×${FULL_TEST_BATCH_SIZE}`)
       : runTests(picked);
   const c = collectTsc();
+  if (c.failure) {
+    console.error(`❌ 编译器采集失败，不能判定零新增或更新基线：${c.failure}`);
+    return 2;
+  }
   console.log(`[verify] 耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
-  console.log(`[verify] 用例 ${t.summary.pass}/${t.summary.tests} 通过，${t.summary.fail} 失败；tsc(assets/script) ${c.total} 条`);
+  console.log(`[verify] 用例 ${t.summary.pass}/${t.summary.tests} 通过，${t.summary.fail} 失败；tsc(assets/script) ${c.total} 条，严格检查归属外 ${c.ignored} 条`);
 
   // 🔴 采集器自检必须先于写基线 / 比基线：汇总不完整时失败名单可能是空的，
   // 此时「新增失败 0」恒真，任何 PASS 都不作数（2026-11-05 `verify full` 退出 0 却显示 -1/-1）。
@@ -1164,6 +1211,7 @@ function runCli(argv) {
   const cur = {
     mode: useFull ? 'full' : 'partial',
     failures: t.failures.sort(),
+    caseIds: (t.caseIds ?? []).sort(),
     tsc: c.fingerprints,
     tscTotal: c.total,
     summary: t.summary,
@@ -1175,7 +1223,11 @@ function runCli(argv) {
     // 只要新增失败 / 新增 tsc 就拒绝落盘，必须显式 VERIFY_BASELINE_ACCEPT=1 才覆盖。
     const prev = loadBaseline();
     const comparable = prev && prev.mode === cur.mode;
-    const addedFailures = comparable ? diff(cur.failures, prev.failures).added : [];
+    const addedFailures = comparable ? compareFailures(cur, prev).added : [];
+    if (comparable && !prev.caseIds && prev.failures.length && process.env.VERIFY_BASELINE_ACCEPT !== '1') {
+      console.error('旧基线缺少文件和套件归属。先用 full --case-report 核对，再按既有基线确认流程迁移。');
+      return 2;
+    }
     const addedTsc = comparable ? diff(cur.tsc, prev.tsc).added : [];
     const accept = process.env.VERIFY_BASELINE_ACCEPT === '1';
     if (comparable && (addedFailures.length || addedTsc.length) && !accept) {
@@ -1214,7 +1266,12 @@ function runCli(argv) {
     }
   }
 
-  const failures = useFull ? diff(cur.failures, base.failures) : { added: diff(cur.failures, base.failures).added, gone: [] };
+  const failures = compareFailures(cur, base);
+  if (!useFull) failures.gone = [];
+  console.log(`[verify] 旧名称口径新增 ${failures.legacy.added.length}，文件与套件口径${failures.identified ? '新增 ' + failures.added.length : '待核对旧基线归属'}`);
+  if (argv.includes('--case-report')) {
+    for (const id of cur.caseIds) console.log('[case] ' + id);
+  }
   const tscDiff = useFull ? diff(cur.tsc, base.tsc) : { added: diff(cur.tsc, base.tsc).added, gone: [] };
 
   console.log('\n———— 判据 ————');

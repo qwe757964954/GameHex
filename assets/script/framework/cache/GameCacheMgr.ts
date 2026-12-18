@@ -61,7 +61,6 @@ export class GameCacheMgr extends ScriptObject {
             }
         }
         this.cacheDictionary.clear()
-        this.cacheDictionary = null
         super.destroy()
     }
 
@@ -191,7 +190,7 @@ export class GameCacheMgr extends ScriptObject {
      * @param cacheName 缓存名称
      * @param key 缓存key
      */
-    protected get<T extends keyof protoCacheGen, TK extends protoCacheGen[T]["c_k"]>(cacheName: T, key?: [keyof TK] extends [never] ? any : CacheKey<TK[keyof TK]>): protoCacheGen[T]["c"] {
+    protected get<T extends keyof protoCacheGen & string, TK extends protoCacheGen[T]["c_k"]>(cacheName: T, key?: [keyof TK] extends [never] ? any : CacheKey<TK[keyof TK]>): protoCacheGen[T]["c"] | null {
         let cache = this.cacheDictionary.get(cacheName);
         if (cache != null) {
             return cache.get(key);
@@ -210,7 +209,7 @@ export class GameCacheMgr extends ScriptObject {
      * @param cacheName 缓存名称
      * @param key 缓存key
      */
-    protected get2<T extends keyof protoCacheGen, TK extends protoCacheGen[T]["c_k"]>(cacheName: T, key: { [key in string]: any; }): protoCacheGen[T]["c"] {
+    protected get2<T extends keyof protoCacheGen & string, TK extends protoCacheGen[T]["c_k"]>(cacheName: T, key: { [key in string]: any; }): protoCacheGen[T]["c"] | null {
         let cache = this.cacheDictionary.get(cacheName);
         if (cache != null) {
             return cache.get(key);
@@ -223,7 +222,7 @@ export class GameCacheMgr extends ScriptObject {
      * @param cacheName 缓存名称
      */
     static null_list = []
-    protected getValues<T extends keyof protoCacheGen>(cacheName: T): protoCacheGen[T]["c"][] {
+    protected getValues<T extends keyof protoCacheGen & string>(cacheName: T): protoCacheGen[T]["c"][] {
         let cache = this.cacheDictionary.get(cacheName);
         if (cache != null) {
             return cache.cacheDict.values;
@@ -309,7 +308,7 @@ export class GameCacheMgr extends ScriptObject {
     private handleCache(gameCache: GameCache, cmdCache: CmdCache) {
 
         let type: number = cmdCache.type;
-        let data = cmdCache.data
+        const data = cmdCache.data ?? [];
         let isOK = true;
         if (type == CacheOperaterType.CacheOperaterType_Update) {
             for (let item of data) {
@@ -339,7 +338,7 @@ export class GameCacheMgr extends ScriptObject {
     }
 
 
-    getTheSubCache(cacheSubEnum: any): GameCache {
+    getTheSubCache(cacheSubEnum: any): GameCache | null {
         let proto = ProtoMgr.get().protoCoder
         let cacheName: any = proto.getCacheSubName(cacheSubEnum)
         let gameCache = this.getCache(cacheName)

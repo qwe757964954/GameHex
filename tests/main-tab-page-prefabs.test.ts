@@ -56,7 +56,7 @@ interface IPageCase {
 
 const PAGE_SCRIPTS: readonly IPageCase[] = [
     { tab: MainTab.Shop, label: '商店', script: 'assets/script/app/store/StorePage.ts' },
-    { tab: MainTab.Hero, label: '英雄', script: 'assets/script/app/card/CardLineupPage.ts' },
+    { tab: MainTab.Hero, label: '卡牌', script: 'assets/script/app/card/CardLineupPage.ts' },
     { tab: MainTab.Role, label: '角色', script: 'assets/script/app/role/RolePage.ts' },
     { tab: MainTab.Alliance, label: '联盟', script: 'assets/script/app/league/LeagueTabPage.ts', prefab: 'ui/League/LeagueTab.prefab' },
 ];

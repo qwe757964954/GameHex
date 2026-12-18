@@ -3,9 +3,6 @@ import { RedDot } from '../common/RedDot';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 装备锻造底部槽位项组件（对齐 FGUI `组件_装备锻造_装备按钮.xml`，蓝湖版式含等级徽章与 Lv 品阶）。
- */
 @ccclass('EquipEvolveSlotItem')
 export class EquipEvolveSlotItem extends Component {
     @property({ type: Sprite, tooltip: '品质底框' })
@@ -50,7 +47,6 @@ export class EquipEvolveSlotItem extends Component {
         }
         this.selectedFrame.active = isSelected;
         this.setRedDot(hasRedDot);
-        // 等级徽章底图就是等级文字的父节点，收起父节点即可整体隐藏（prefab 6 槽结构一致）。
         this.levelLabel.node.parent.active = level > 0;
         this.levelLabel.string = `${level}级`;
         this.rankLabel.node.active = rank > 0;

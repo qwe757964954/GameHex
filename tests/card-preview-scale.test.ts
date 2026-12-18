@@ -155,6 +155,7 @@ function loadPreviewClass(): {
         exports: moduleExports,
         require: (id: string) => {
             if (id === 'cc') return cc;
+            if (id === './CardTheme') return { CARD_THEME_COLORS: { normal: { clone: () => ({ set() {} }) } } };
             if (id === './CardGlowSync') return glowExports;
             return { cardPreviewFactor };
         },

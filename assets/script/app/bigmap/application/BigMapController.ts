@@ -4,6 +4,7 @@ import { EventMgr } from '../../../framework/event/EventMgr';
 import { BATTLE_START_SETTLED, type IZCSlgBattleType, type ZCBattleStart } from '../../battle/BattleStartModel';
 import { requestBattleStart, type IBattleStartRequest } from '../../battle/BattleStartService';
 import { GameNet } from '../../net/GameNet';
+import { NetFailureReason } from '../../net/RequestGuard';
 import { BIGMAP_BATTLE_TEXT } from '../model/BigMapBattle';
 import { BigMapOccupantKind, bigMapOccupantOf } from '../model/BigMapWorld';
 import { normalizeBigMapRoleEvent } from '../model/BigMapCampRoleInfo';
@@ -436,7 +437,7 @@ export class BigMapController extends ControllerBase {
         const battleType = this.pendingBattleType;
         if (battleType === null) return;
 
-        const rejected = this.battleRequest?.failure === 'server_error';
+        const rejected = this.battleRequest?.failure === NetFailureReason.ServerError;
         this.pendingBattleType = null;
         this.battleRequest = null;
         this.ui.baseActionPending = false;

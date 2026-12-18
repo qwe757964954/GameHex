@@ -1,3 +1,4 @@
+import { configSource } from './helpers/config-source';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -61,7 +62,7 @@ function readRows(name: string): Array<Record<string, unknown>> {
 
 function readClient(name: string): Array<Record<string, unknown>> {
     return JSON.parse(readFileSync(
-        `D:/Alan/Project/POW/doc/塔防数据配置/json/client/${name}.json`, 'utf8')) as Array<Record<string, unknown>>;
+        `${configSource('client')}/${name}.json`, 'utf8')) as Array<Record<string, unknown>>;
 }
 
 function prepare(): void {
@@ -213,7 +214,7 @@ test('③ prefab 结构：两级（根 + offset），尺寸节点 = 屏上尺寸
         const entries = jsonOf(prefabPathOf(set.path)) as Array<Record<string, any>>;
         const nodes = entries.filter((entry) => entry.__type__ === 'cc.Node');
         assert.deepEqual(nodes.map((node) => node._name), [nameOf(set.path), 'offset'],
-            `${set.path} 的节点结构变了（生成器 tools/build_mushroom_bullet_fx.py 的产物是恒定的两级）`);
+            `${set.path} 的节点结构变了（生成器 tools/fx/build_mushroom_bullet_fx.py 的产物是恒定的两级）`);
 
         //  画布尺寸 = 并集裁切后的原图像素，可见尺寸只认 offset 的 `_lscale`。
         const transform = entries.find((entry) => entry.__type__ === 'cc.UITransform')!;

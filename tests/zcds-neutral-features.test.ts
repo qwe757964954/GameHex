@@ -26,7 +26,7 @@ import { ZCMapGeometry } from '../assets/script/app/zcds/model/ZCMapGeometry';
 import { ZC_PORTAL_FLIGHT_SECONDS } from '../assets/script/app/zcds/model/ZCBattlePresentationQueue';
 import type { ZCEconomyContext } from '../assets/script/app/zcds/model/systems/ZCEconomySystem';
 
-const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'monsterCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
+const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'monsterCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpSkillBinding',
     'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams', 'neutralResourceGroup', 'neutralEnhanceGate', 'skillAttrModifier', 'generalStar', 'pvpAttrMap'];
 const tables = Object.fromEntries(names.map(name => {
     const source = JSON.parse(readFileSync(`assets/remoteRef/${name}.json`, 'utf8'));
@@ -357,7 +357,7 @@ test('monster regeneration retains fractions, resets on combat and respects dist
     }
 });
 
-test('last hit revives once at the origin with only hp/attack scaled and survives snapshot restoration', () => {
+test('last hit revives once at the player base with only hp/attack scaled and survives snapshot restoration', () => {
     for (const rate of [0.8, 1, 1.2]) {
         const f = fixture(11, { resId: '68001', wakeRange: 2, reviveRate: rate });
         f.hex.neutralFeature.awake = true;
@@ -381,8 +381,10 @@ test('last hit revives once at the origin with only hp/attack scaled and survive
         const definition = access.effectiveUnitDefinition(unit);
         assert.equal(definition.attack, original.attack * rate);
         for (const key of ['moveSpeed', 'attackInterval', 'attackRange', 'bodyRadius'] as const) assert.equal(definition[key], original[key]);
-        assert.equal(unit.freeX, f.config.map.hexes[f.hex.id].x);
-        assert.equal(unit.freeY, f.config.map.hexes[f.hex.id].y);
+        const homeId = f.config.map.homes![0];
+        const home = f.config.map.hexes[homeId];
+        assert.equal(unit.sourceHexId, homeId, '被击败的野怪优先在玩家主城重生');
+        assert.ok(Math.hypot(unit.freeX - home.x, unit.freeY - home.y) < 40, '出生点围绕主城格心（出生偏移半径内）');
         access.damageBuilding({ owner: 'player' }, monster, 100);
         assert.equal(access.state.units.length, 1);
         assert.equal(monster.neutralResourceId, null);
@@ -642,7 +644,8 @@ test('克隆继承常驻减伤和当前状态，攻击加成不重复叠加', ()
     source.passiveStatusApplied = true;
     f.state.units = [source];
     f.state.nextUnitId = 2;
-    const model = new ZCGameModel(f.state, () => 0, f.config);
+    const singleDeck = f.config.playerDeck.filter(card => card.id === '68001');
+    const model = new ZCGameModel(f.state, () => 0, { ...f.config, playerDeck: singleDeck });
     const access = model as unknown as {
         state: typeof f.state; statusSystem: ZCStatusSystem;
         cloneGateUnit(unit: ZCUnitState): void;

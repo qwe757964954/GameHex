@@ -1,3 +1,6 @@
+import { ZCStatOperation } from '../assets/script/app/generated/refGen/ZCConfigEnums';
+import { recordRuntime } from './helpers/runtime-status';
+import { configSource } from './helpers/config-source';
 /**
  * 第 9 批：疑问清单 Q1/Q2/Q3 裁定 + 两条主动打样（102403 冰山陨落 / 102404 急冻光线）。
  *
@@ -34,7 +37,7 @@ import {
 } from '../assets/script/app/zcds/model/ZCIceSlamFx';
 
 const REMOTE = 'assets/remoteRef';
-const CLIENT = 'D:/Alan/Project/POW/doc/塔防数据配置/json/client';
+const CLIENT = configSource('client');
 
 function remoteRows(name: string): Array<Record<string, unknown>> {
     //  两种落盘形态都要吃：`armySkillLevelUp` 是列存 `{k,v}`，`pvpSkillPlan`
@@ -74,7 +77,7 @@ test('101702 噬血蔓延：主链是 unit 域吸血绝对值（add），不是�
             assert.equal(String(row.skillName), '噬血蔓延', `L${index + 1} 名字要跟着机制换`);
             assert.equal(row.statId, 'lifestealRate', `L${index + 1} 主链 statId`);
             //  🔴 没有基础值 ⇒ 只能 add；addRate 会乘 baseValue(0) 变 0 且不报错。
-            assert.equal(row.operation, 'add', `L${index + 1} 必须 add`);
+            assert.equal(row.operation, ZCStatOperation.Add, `L${index + 1} 必须 add`);
             assert.ok(Math.abs(Number(row.value) - tiers[index]) < 1e-9, `L${index + 1} 吸血 ${tiers[index]}`);
             assert.equal(Number(row.unlockHeroLevel), [3, 16, 26][index], `L${index + 1} 解锁档位`);
             assert.ok(!params(row).splashDamageRate || true);
@@ -107,7 +110,7 @@ test('101702 噬血蔓延：伤害尾巴落在子链 191702（三档同 12%）�
         assert.equal(slots.length, 3, '子链必须三档（漏一档 = 那一档尾巴凭空消失）');
         for (const [index, row] of slots.entries()) {
             assert.equal(row.statId, 'damageRate');
-            assert.equal(row.operation, 'addRate');
+            assert.equal(row.operation, ZCStatOperation.AddRate);
             assert.ok(Math.abs(Number(row.value) - 0.12) < 1e-9, `L${index + 1} 三档同值 12%`);
             assert.equal(Number(row.unlockHeroLevel), [3, 16, 26][index]);
         }
@@ -326,7 +329,7 @@ function makeHarness(options: IHarnessOptions = {}) {
             statModsOf: () => ({}),
             exportSnapshot: () => ({ nextUid: 1, units: [] }),
             hasDef: () => false,
-            register: () => undefined,
+            ...recordRuntime(() => undefined),
         },
         runtimeOf: () => runtime,
         fireBurst: () => undefined,

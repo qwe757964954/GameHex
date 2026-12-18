@@ -3,6 +3,9 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
+import { reportGuideComplete } from '../guide/application/GuideEvents';
+import { LINEUP_GUIDE_BACK_COND, LINEUP_GUIDE_BACK_FOCUS } from '../guide/model/GuideLineupConfig';
+import { GuideFocusAnchor } from '../guide/ui/GuideFocusAnchor';
 import { ItemInfoPage } from '../itemdetail/ItemInfoPage';
 import { formatCritDamageGain } from './CardDetailCritDamage';
 import { CardDetailHexSlot, SKILL_UNLOCK_TIP_DELAY } from './CardDetailHexSlot';
@@ -18,6 +21,7 @@ import {
     statShineSecondsOf,
     statShineVisualOf,
 } from './CardStatShine';
+import { CARD_THEME_COLORS } from './CardTheme';
 import { CardUnitPreview } from './CardUnitPreview';
 import { CardUnitPreviewAssets } from './CardUnitPreviewAssets';
 import { type ZCUpgradeStatus, upgradeButtonText } from './CardUpgradeCost';
@@ -363,6 +367,10 @@ export class CardUpgradePage extends PopupBase {
         //  打开瞬间的初始文案由 render 按真实等级覆盖。
         //  按「1 级」写，于是仍然是「升级」；走同一个函数是为了让按钮文案只有一个来源。
         this.closeButton.node.on(Button.EventType.CLICK, this.onCloseClick, this);
+        // 解锁分裂菇引导（`11-3`，§232）的挖孔目标：返回按钮锚点运行时挂上，key 与 guideStep.focusNode 同源。
+        const backAnchor = this.closeButton.node.getComponent(GuideFocusAnchor) ?? this.closeButton.node.addComponent(GuideFocusAnchor);
+        backAnchor.key = LINEUP_GUIDE_BACK_FOCUS;
+        backAnchor.shownAt = Date.now();
         this.previousButton.node.on(Button.EventType.CLICK, this.onPreviousClick, this);
         this.nextButton.node.on(Button.EventType.CLICK, this.onNextClick, this);
         this.upgradeButton.node.on(Button.EventType.CLICK, this.onUpgradeClick, this);
@@ -652,6 +660,7 @@ export class CardUpgradePage extends PopupBase {
             node.layer = row.layer;
             node.addComponent(UITransform);
             const layers: IStatShineLayer[] = [];
+            const layerColor = CARD_THEME_COLORS.normal.clone();
             for (const spec of specs) {
                 const frame = spec.frame === 'glow' ? (frames.glow ?? frames.shine) : frames.shine;
                 if (!frame || !frame.isValid) continue;
@@ -664,7 +673,8 @@ export class CardUpgradePage extends PopupBase {
                 sprite.sizeMode = Sprite.SizeMode.CUSTOM;
                 sprite.type = Sprite.Type.SIMPLE;
                 layerTransform.setContentSize(spec.width, spec.height === 'area' ? transform.height : spec.height);
-                sprite.color = new Color(spec.rgb[0], spec.rgb[1], spec.rgb[2], Math.round(255 * spec.alpha));
+                layerColor.set(spec.rgb[0], spec.rgb[1], spec.rgb[2], Math.round(255 * spec.alpha));
+                sprite.color = layerColor;
                 const opacity = layerNode.addComponent(UIOpacity);
                 opacity.opacity = 0;
                 layerNode.setParent(node);
@@ -1018,6 +1028,9 @@ export class CardUpgradePage extends PopupBase {
     }
 
     private onCloseClick(): void {
+        // 点返回即完成「关闭解锁页后点返回」那一步（`11-3`，完成判据带当前卡 id）。
+        const cardId = this.guideCardId;
+        if (cardId) reportGuideComplete(LINEUP_GUIDE_BACK_COND, cardId);
         this.closeByButton();
     }
 

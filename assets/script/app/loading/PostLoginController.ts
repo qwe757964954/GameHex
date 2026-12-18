@@ -17,8 +17,15 @@ export class PostLoginController extends ControllerBase {
     private started = false;
     private navigating = false;
     private ready = false;
-    get mainReady(): boolean { return this.ready; }
-    constructor(context: IControllerContext, private readonly options: IPostLoginControllerOptions) { super(context, 'post-login'); }
+
+    get mainReady(): boolean {
+        return this.ready;
+    }
+
+    constructor(context: IControllerContext, private readonly options: IPostLoginControllerOptions) {
+        super(context, 'post-login');
+    }
+
     async start(params?: unknown): Promise<void> {
         if (this.started || this.isDisposed) return;
         this.started = true;
@@ -42,17 +49,23 @@ export class PostLoginController extends ControllerBase {
             this.emitOutput({ kind: PostLoginOutput.Status, message: POST_LOGIN_ERROR_MESSAGE });
         }
     }
+
     private onMainProgress({ ratio }: IMainLoadingProgress): void {
-        this.ready = this.navigating && normalizedProgress(ratio) === 1;
+        if (!this.navigating) return;
+        if (normalizedProgress(ratio) === 1) this.ready = true;
         this.emitOutput({ kind: PostLoginOutput.Progress, ratio: postLoginProgress(this.options.startRatio, 'main', ratio) });
     }
+
     private onMainFailed(): void {
+        if (!this.navigating) return;
         this.ready = false;
         this.emitOutput({ kind: PostLoginOutput.Status, message: POST_LOGIN_ERROR_MESSAGE });
     }
+
     private navigate(route: string): void {
         this.emitOutput({ kind: PostLoginOutput.Navigate, route });
     }
+
     private emitOutput(output: PostLoginOutputEvent): void {
         EventMgr.instance.emit(PostLoginEvent.Output, output);
     }

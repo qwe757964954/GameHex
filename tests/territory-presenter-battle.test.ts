@@ -97,6 +97,35 @@ test('关卡开战被拒绝时保留详情可重试，玩家主动关闭仍取�
     }
 });
 
+test('体力不足时拦截出战：不发 startBattle 请求，提示体力不足', async () => {
+    const defenceBundle: ITerritoryChapterBundle = {
+        ...bundle,
+        campaign: { ...bundle.campaign, stages: [{ ...stage, mode: 'defence' }] },
+    };
+    const h = createHarness({
+        loader: createFakeLoader(defenceBundle),
+        gateway: createFakeGateway({ fetch: {
+            ok: true, state: { levelChapter: 1, rewardState: 0, unlockCells: [1], passCells: [] },
+        } }),
+        store: createFakeStore({ stamina: 0 }),
+    });
+    try {
+        h.presenter.start();
+        await flush();
+        const site = h.presenter.state.map!.sites[0];
+        assert.equal(h.presenter.selectSite(site), true);
+        await flush();
+        h.presenter.requestBattle();
+        await flush();
+        assert.equal(h.gatewayCalls.startBattle, 0, '体力不足不得发开战网络请求');
+        assert.equal(h.nav.length, 0);
+        assert.equal(h.storeCalls.beginBattle, 0);
+        assert.equal(h.tips.at(-1), TERRITORY_TEXTS.staminaNotEnough);
+    } finally {
+        h.presenter.dispose();
+    }
+});
+
 test('★★★过场接手的关详情不许作废在途开战请求（否则回包到了也没人接）', async () => {
     const gateway = createFakeGateway({ fetch: {
         ok: true, state: { levelChapter: 1, rewardState: 0, unlockCells: [367, 213], passCells: [367, 252] },

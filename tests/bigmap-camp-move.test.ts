@@ -1,4 +1,5 @@
 import * as requestGuard from '../assets/script/app/net/RequestGuard';
+import * as scopedSender from '../assets/script/app/net/ScopedNetSender';
 /**
  * 据点迁城（`CmdSlgCampMoveReqMsg` / `CmdSlgCampMoveRspMsg`，协议 r882）的接线单测。
  *
@@ -146,7 +147,7 @@ function deferred<T = unknown>() {
 
 function makeGateway() {
     const moves: { campId: number; pos: number; moveType: number }[] = [];
-    const move = deferred<requestGuard.ScopedRequestOutcome>();
+    const move = deferred<scopedSender.ScopedRequestOutcome>();
     const detail = deferred();
     const gateway: IBigMapCampGateway = {
         fetchSimple: async () => null,
@@ -264,12 +265,13 @@ test('★网关：真发 CmdSlgCampMoveReqMsg，body 三项，allowRetry=false�
     };
     const mod = loadModule('assets/script/app/bigmap/application/GameNetBigMapCampGateway.ts', (name) => {
         if (name.endsWith('/RequestGuard')) return requestGuard;
+        if (name.endsWith('/ScopedNetSender')) return scopedSender;
         if (name.endsWith('/GameNet')) return { GameNet: { sendRequest: function (make, options) { return sendGameRequest(this.instance, make, options); }, instance: net } };
         if (name === './RequestBigMapCampMsg') return requests;
         return {};
     });
     const Gateway = mod.GameNetBigMapCampGateway as new () => {
-        requestMove(body: { campId: number; pos: number; moveType: number }): Promise<requestGuard.ScopedRequestOutcome>;
+        requestMove(body: { campId: number; pos: number; moveType: number }): Promise<scopedSender.ScopedRequestOutcome>;
         dispose(): void;
     };
     const gateway = new Gateway();

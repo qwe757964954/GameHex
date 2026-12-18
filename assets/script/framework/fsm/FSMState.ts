@@ -7,7 +7,7 @@ export abstract class FSMState<T extends string> extends ScriptObject {
     public get stateName(): T { return this._stateName };
     constructor(_stateName: T) {
         super();
-        this.stateName = _stateName;
+        this._stateName = _stateName;
     }
 
     abstract enter(p1?: any, p2?: any, p3?: any): void;

@@ -137,6 +137,9 @@ test('B1 parseItemRow：缺字段安全默认，resId ≤ 0 丢行', () => {
     assert.deepEqual(bare.access, []);
     assert.deepEqual(bare.itemBox, []);
     assert.equal(bare.useJump, 0);
+
+    assert.equal(parseItemRow({ resId: 8, quality: null })!.quality, 1, 'quality 为 null 时应回落默认 1');
+    assert.equal(parseItemRow({ resId: 9, quality: 0 })!.quality, 1, 'quality 为 0 时应回落默认 1');
 });
 
 test('B2 parseItemRows：同 resId 后行覆盖前行', () => {

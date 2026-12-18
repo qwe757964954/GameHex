@@ -5,7 +5,6 @@ export interface ITerritoryGrantedReward {
     readonly amount: number;
 }
 
-/** Reward popups use the goods actually granted by the server, never the configured odds. */
 export function readTerritoryGrantedRewards(goods: unknown): ITerritoryGrantedReward[] {
     if (!Array.isArray(goods)) return [];
     const rewards: ITerritoryGrantedReward[] = [];

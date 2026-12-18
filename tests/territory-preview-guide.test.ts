@@ -191,11 +191,11 @@ test('MainTerritoryMap 真的接了触发：每帧渲染后判一次边沿，且
     assert.match(source,
         /scrollToOffset\(new Vec2\(offset\.x, offset\.y\), TERRITORY_MAP_SCROLL_SECONDS, true\);[\s\S]{0,500}?scheduleOnce\(\(\) => \{[\s\S]{0,200}?requestGuideEventStep\(PREVIEW_GUIDE_DIALOG\)/,
         '必须等镜头滑到位再请求播（用户 12-08：要移到居中了再对话）');
-    // 演完要回位（`GuideComposition` 在 `detachedEnded` 时调）：**推近**复位 + 回**第一关**居中。
-    // 用户 12-09：「对话结束再回到 第一关居中的镜头（推近）」。
+    // 演完要回位（`GuideComposition` 在 `detachedEnded` 时调）：**推近**复位 + 回默认相机格居中
+    // （2026-12-17 起默认相机 = 本章最新已解锁未通过关卡，退最近已通过关卡）。
     assert.match(source,
-        /restorePreviewGuideCamera\(\): void \{[\s\S]{0,1800}?setMapZoom\(TERRITORY_MAP_ZOOM_DEFAULT\)[\s\S]{0,600}?previewGuideHomeCell\(state\.stageByCell, state\.map\.sites, state\.map\.startCellId\)[\s\S]{0,600}?territoryMapOffsetForCell\(state\.layout, cellId, size, \{[\s\S]{0,400}?scrollToOffset\(new Vec2\(offset\.x, offset\.y\), TERRITORY_MAP_SCROLL_SECONDS, true\)/,
-        '回位必须「先推近复位、再滚到第一关居中」');
+        /restorePreviewGuideCamera\(\): void \{[\s\S]{0,1800}?setMapZoom\(TERRITORY_MAP_ZOOM_DEFAULT\)[\s\S]{0,600}?territoryDefaultCameraCell\(\s*state\.map\.sites, state\.stageByCell, state\.progress, state\.map\.startCellId\)[\s\S]{0,600}?territoryMapOffsetForCell\(state\.layout, cellId, size, \{[\s\S]{0,400}?scrollToOffset\(new Vec2\(offset\.x, offset\.y\), TERRITORY_MAP_SCROLL_SECONDS, true\)/,
+        '回位必须「先推近复位、再滚到默认相机格居中」');
     // 旧口径退场：不许再把「玩家点开预告前恰好停在哪」记下来还回去。
     assert.doesNotMatch(source, /previewGuideCameraAt/, '旧的「记旧偏移再还原」已经废弃');
     assert.doesNotMatch(source, /getScrollOffset\(\)/, '不许再记玩家此刻的偏移当回位点');

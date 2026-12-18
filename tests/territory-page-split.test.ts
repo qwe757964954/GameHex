@@ -228,10 +228,13 @@ test('TerritoryStation.prefab：128 站点 + 名称条 + 角标 + 气泡子树�
     assert.equal(chestLabelComp._outlineColor.r, 0x3a, '描边是同色系更深的一档，不是黑');
     assert.equal(chestLabelComp._cacheMode, 2);
 
-    // 兄弟顺序 = 渲染顺序：宝箱气泡排在最后（两棵互斥，但别再让后加的节点压住它）。
+    // 兄弟顺序 = 渲染顺序：宝箱气泡排在 LevelBubble 之后（两棵互斥，但别再让后加的节点压住它）；
+    // ConditionChest 是固定宝箱格价格行小图标（运行时改挂 Caption 层），prefab 里排在其后。
     const rootChildren = (objects[nodeIndexOf(objects, 'TerritoryStation')]._children as Array<{ __id__: number }>)
         .map((ref) => objects[ref.__id__]._name);
-    assert.equal(rootChildren[rootChildren.length - 1], 'ChestBubble', 'ChestBubble 必须在 LevelBubble 之后');
+    assert.ok(rootChildren.indexOf('ChestBubble') > rootChildren.indexOf('LevelBubble'), 'ChestBubble 必须在 LevelBubble 之后');
+    assert.ok(rootChildren.indexOf('ConditionChest') === -1 || rootChildren.indexOf('ConditionChest') > rootChildren.indexOf('ChestBubble'),
+        'ConditionChest 排在气泡之后');
 
     const levelBubble = nodeIndexOf(objects, 'LevelBubble');
     const bubbleTransform = componentOf(objects, levelBubble, 'cc.UITransform');
@@ -345,17 +348,17 @@ test('TerritoryModel.ts 是纯 TS：不 import cc / framework / 边界模块', (
     }
 });
 
-// ── 2026-12-09：气泡整体缩到 0.9，角标反向补偿 ───────────────────────────
-test('PVP 红气泡整体缩放 0.9；等级角标反向补偿，视觉大小与相对位置都不变', () => {
+// ── 2026-12-17：气泡整体缩到 0.85，角标反向补偿 ───────────────────────────
+test('PVP 红气泡整体缩放 0.85；等级角标反向补偿，视觉大小与相对位置都不变', () => {
     const objects = load(PATHS.station);
     const bubble = objects[nodeIndexOf(objects, 'LevelBubble')];
     // 九宫格切边按 1:1 渲染 ⇒ 改 WIDTH/HEIGHT 只会「变窄变矮」，整体缩小只能走节点缩放。
-    assert.equal((bubble._lscale as Raw).x, 0.9, '气泡整体缩到 0.9');
-    assert.equal((bubble._lscale as Raw).y, 0.9);
-    // 角标（含等级数字，它是 `LevelBubbleLevelBadge` 的子节点）反向放大 1/0.9 ⇒ 视觉回到 1。
+    assert.equal((bubble._lscale as Raw).x, 0.85, '气泡整体缩到 0.85（2026-12-17）');
+    assert.equal((bubble._lscale as Raw).y, 0.85);
+    // 角标（含等级数字，它是 `LevelBubbleLevelBadge` 的子节点）反向放大 1/0.85 ⇒ 视觉回到 1。
     const badge = objects[nodeIndexOf(objects, 'LevelBubbleLevelBadge')];
-    assert.ok(Math.abs((badge._lscale as Raw).x * 0.9 - 1) < 0.001,
-        `角标要反向补偿到视觉 1.0，实际 ${(badge._lscale as Raw).x} × 0.9`);
+    assert.ok(Math.abs((badge._lscale as Raw).x * 0.85 - 1) < 0.001,
+        `角标要反向补偿到视觉 1.0，实际 ${(badge._lscale as Raw).x} × 0.85`);
     // 位置不动：角标仍钉在（未缩放的）头像框左下角，随父缩放自动落到缩放后的框角。
     const frameWidth = componentOf(objects, nodeIndexOf(objects, 'LevelBubbleAvatarFrame'),
         'cc.UITransform')._contentSize.width as number;
@@ -364,7 +367,7 @@ test('PVP 红气泡整体缩放 0.9；等级角标反向补偿，视觉大小与
     assert.ok(Math.abs(badgePos.x - (-frameWidth / 2)) <= 0.5, '角标 x 仍是框左下角');
     assert.ok(Math.abs(badgePos.y - (frameY - frameWidth / 2)) <= 0.5, '角标 y 仍是框左下角');
 
-    // 视图侧：抖动系数是相对值，实际缩放要乘 0.9；气泡落点也要按可见高（contentSize × 缩放）算。
+    // 视图侧：抖动系数是相对值，实际缩放要乘 0.85；气泡落点也要按可见高（contentSize × 缩放）算。
     const view = readFileSync('assets/script/app/territory/view/TerritoryStationView.ts', 'utf8');
     assert.ok(view.includes('next * TERRITORY_PVP_BUBBLE_SCALE'),
         'setGuideBubbleScale 必须乘 0.9，否则引导结束传 1 会把气泡冲回原大');

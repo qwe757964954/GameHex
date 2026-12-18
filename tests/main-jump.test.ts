@@ -11,6 +11,7 @@ import { parseMainTaskRows } from '../assets/script/app/maintask/MainTaskTable';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
+import { OfferController } from '../assets/script/app/main/OfferController';
 import { createControllerContext } from './helpers/controller-context';
 
 const { JumpType, MainJumpKind, requestMainJump, resolveMainJump } = MainJump;
@@ -114,7 +115,7 @@ function fixture(currentTab: number = MainTab.Role) {
     const imports: Record<string, unknown> = {
         ControllerBase: { ControllerBase }, EventMgr: { EventMgr }, PopupBase: { PopupBase },
         PopupManager: { PopupManager: { inst: { openedPopups: [parent, source] } } },
-        MainTabController: { MainTabController }, MainJump, MainTabModel: TabModel, MainTabEvents: TabEvents,
+        OfferController: { OfferController }, MainTabController: { MainTabController }, MainJump, MainTabModel: TabModel, MainTabEvents: TabEvents,
         TerritoryEvents, LeagueStorePage: { LeagueStorePage },
         MainTabHost: { MainTab }, MainChestRewardCoordinator: { MainChestRewardCoordinator: class { dispose() {} } },
         FW: { FW: { showTip: (text: string) => tips.push(text) } },

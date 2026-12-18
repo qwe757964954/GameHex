@@ -324,7 +324,7 @@ test('★固定与随机资源点的回包都携带奖励明细，弹窗由成�
     assert.match(PRESENTER_SRC, /showRewards\(rewards, site\.cellId\)/);
     // 随机格是「解锁即发奖」，没有开箱这一步 ⇒ 常规分支必须显式带 `{ chest: false }`，
     // 否则页面会按缺省（`chest !== false`）误播一次开箱表演（需求 2026-10-22 §1）。
-    assert.match(PRESENTER_SRC, /\{ chest: false \}/, '常规随机格仍不弹窗（2026-10-22 §1）');
+    assert.match(PRESENTER_SRC, /showRewards\(write\.rewards, cellId, \{ chest: false, \.\.\.\(firstCellEver \? \{ popup: true \} : \{\}\) \}\)/, '常规随机格仍不弹窗（2026-10-22 §1）');
     // 2026-11-13 新手引导 2-2：**本账号第一格**例外，走 `{ popup: true }` 弹奖励窗（含初始阵容）。
     // 只破这一格，之后仍按上面的 `{ chest: false }`。
     assert.match(PRESENTER_SRC, /firstCellEver\s*\?\s*\{ popup: true \}/, '首次翻格弹奖励窗（引导 2-2）');
@@ -582,7 +582,7 @@ test('★★★ Bro 的章节号归一：Repository 与 Presenter 必须同一�
 test('★★★ Bro 落地必须复用 applyServerState，且不碰 serverStateKnown', () => {
     const bro = PRESENTER_SRC.slice(
         PRESENTER_SRC.indexOf('applyPassCellsBro(levelChapter'),
-        PRESENTER_SRC.indexOf('落地服务端**主动下发**'),
+        PRESENTER_SRC.indexOf('    applyCellInfoState(state:'),
     );
     assert.ok(bro.length > 0, 'applyPassCellsBro 要能定位');
     // 复用单调合并（含上界裁剪 + 探索结算），不另写一套。

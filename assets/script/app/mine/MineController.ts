@@ -4,7 +4,7 @@ import { CardLineupEvent, type IHeroUpgradedPayload } from '../card/CardLineupEv
 import { UpgradeHeroResult } from '../card/CardUpgradeResults';
 import { readItemCounts } from '../card/ItemBag';
 import { readRoleRow } from '../main/MainRoleRow';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { GameNet } from '../net/GameNet';
 import { MineEvent, MineIntent, MineOutput, type MineIntentEvent, type MineOutputEvent } from './MineEvents';
 import { mineRepository, type IMineRepository } from './MineRepository';

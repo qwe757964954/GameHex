@@ -6,7 +6,7 @@ export abstract class ScriptObject implements destroyable {
     public static __cname: string = "ScriptObject";
     public readonly isScriptObject = true;
 
-    private __className: string;
+    private __className: string = '';
     get className(): string { return this.__className; }
 
     disabled: boolean = true;
@@ -27,8 +27,9 @@ export abstract class ScriptObject implements destroyable {
         this.__uid = ScriptObject._suid++
 
         let t = this;
-        let cls = t["__proto__"]["constructor"];
-        let className = cls["__cname"]
+        const proto = Object.getPrototypeOf(t) as { constructor: { __cname?: string } };
+        const cls = proto.constructor;
+        const className = cls.__cname;
         if (className == null) {
             console.error("className error", "please setting __cname: ", t.constructor.name)
         } else {
@@ -42,7 +43,7 @@ export abstract class ScriptObject implements destroyable {
                 }
             }
         }
-        t.__className = className
+        t.__className = className ?? '';
 
         t.disabled = false;
         t.startDestroyed = false;

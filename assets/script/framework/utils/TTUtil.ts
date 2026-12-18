@@ -1,6 +1,7 @@
 /**
 * TTUtil 
 */
+import { devLog } from '../log/DevLog';
 export class TTUtil {
     static __cname: string = "TTUtil";
 
@@ -35,19 +36,19 @@ export class TTUtil {
 
     static getUserInfo(cb: Function) {
         let tt = window["tt"];
-        console.log("获取用户信息")
+        devLog("获取用户信息")
         if (tt && tt.getUserInfo) {
-            console.log("获取用户信息1")
+            devLog("获取用户信息1")
             // 获取用户信息
             tt.getUserInfo({
                 // withCredentials: true,
                 // withRealNameAuthenticationInfo: true,
                 success(res) {
-                    console.log(`getUserInfo 调用成功`, JSON.stringify(res.userInfo));
+                    devLog(`getUserInfo 调用成功`, JSON.stringify(res.userInfo));
                     if (cb) cb(res.userInfo);
                 },
                 fail(res) {
-                    console.log(`getUserInfo 调用失败`, JSON.stringify(res.errMsg));
+                    devLog(`getUserInfo 调用失败`, JSON.stringify(res.errMsg));
                 },
             });
         }

@@ -290,7 +290,8 @@ function makeMapView() {
             if (id === './TerritoryMonsterPatrolView') return { TerritoryMonsterPatrolView: class {} };
             if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class { sync() {} clear() {} } };
 
-            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { sync() {} clear() {} modelTopOffset(): number | null { return null; } } };
+            if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { sync() {} clear() {} modelTopOffset(): number | null { return null; } modelTopAnchor(): { x: number; y: number } | null { return null; } step() {} hasVisuals = false; hasVisual(): boolean { return false; } playPop(): boolean { return false; } setPopSettledHandler(): void {} } };
+            if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };
             if (id === './TerritoryConditionBubbleView') return { TerritoryConditionBubbleView: class { sync() {} clear() {} applyAlternation() {} } };
             if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class { sync() {} step() {} clear() {} } };
             // 视图小工具（dt 清洗 / 透明度写入）：真实现零 `cc`，直接给真模块。
@@ -508,7 +509,7 @@ if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantM
         if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
             if (id === '../model/TerritoryMowerIdle') return territoryMowerIdleModule;
-        throw new Error(`Unexpected dependency: ${id}`);
+        if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };throw new Error(`Unexpected dependency: ${id}`);
     }
     runInNewContext(code, {
         exports: moduleExports,

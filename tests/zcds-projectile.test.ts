@@ -15,7 +15,7 @@ import { ZCGroundZoneSystem } from '../assets/script/app/zcds/model/systems/ZCGr
 import { loadViews } from './helpers/zcds-view-fixtures';
 
 //  `pvpUnit` 已于 2026-09-20 并入 `pvpCard`（单位列内联、加 `unit` 前缀），表已下线。
-const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams'];
+const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpSkillBinding', 'skillAttrModifier', 'pvpAttrMap', 'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams'];
 const tables = Object.fromEntries(names.map(name => {
     const source = JSON.parse(readFileSync(`assets/remoteRef/${name}.json`, 'utf8'));
     return [name, Array.isArray(source) ? source : source.v.map((row: unknown[]) => Object.fromEntries(source.k.map((key: string, i: number) => [key, row[i]])))];
@@ -25,7 +25,10 @@ configureZCMap(JSON.parse(readFileSync('tests/fixtures/zcds-legacy-map.json', 'u
 const captured = captureZCMatchConfig();
 const config: ZCMatchConfig = {
     ...captured,
+    bonds: [],
     rules: { ...captured.rules, combatDistanceScale: 1, combatDamageMultiplier: 1, enemyAiIntervalSeconds: 10000 },
+    playerDeck: captured.playerDeck.slice(0, 1),
+    enemyDeck: captured.enemyDeck.slice(0, 1),
     units: captured.units.map(definition => ({ ...definition, maxHp: 1000, moveSpeed: 0, bodyRadius: 4,
         attack: 100, attackProfile: { ...definition.attackProfile, mode: 2, projectileSpeed: 100, collisionRadius: 1 },
     })),
@@ -72,21 +75,16 @@ test('远程出手不扣血，在途状态存在，命中后移除弹道并产�
     assert.equal(model.snapshot.combatEvents.at(-1)?.targetUnitId, 2);
 });
 
-test('弹道飘字诊断能用弹道 ID 对上出手和命中，并记录实际飘字', (t) => {
+test('弹道飘字诊断默认关闭，不向控制台刷屏', (t) => {
     const log = t.mock.method(console, 'info', () => {});
     const model = game([unit(1, 'player', -80), { ...unit(2, 'enemy', 40), shield: 30 }]);
-    const projectile = launch(model);
+    launch(model);
     model.tick(1.4);
-    const entry = (stage: string) => log.mock.calls.find(call =>
-        call.arguments[0] === `[伤害飘字][${stage}]`)?.arguments[1];
-    assert.equal(entry('弹道出手')?.projectileId, projectile.id);
-    assert.equal(entry('弹道出手')?.baseDamage, projectile.baseDamage);
-    assert.equal(entry('弹道命中')?.projectileId, projectile.id);
-    assert.equal(entry('受击结算')?.projectileId, projectile.id);
-    assert.equal(entry('受击结算')?.absorbed, 30);
-    assert.equal(entry('飘字')?.projectileId, projectile.id);
-    assert.equal(entry('飘字')?.value, model.floatTexts.find(text => text.kind === 'damage')?.value);
-    assert.ok(entry('飘字')?.value > 0);
+    const damageFloatLogs = log.mock.calls.filter(call =>
+        typeof call.arguments[0] === 'string' && call.arguments[0].startsWith('[伤害飘字]'));
+    assert.equal(damageFloatLogs.length, 0);
+    const damage = model.floatTexts.find(text => text.kind === 'damage');
+    assert.ok(damage && damage.value > 0);
 });
 
 test('击杀飘字显示完整命中伤害，统计和吸血按实际扣血', () => {

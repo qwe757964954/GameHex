@@ -13,7 +13,7 @@
  * 原来 68016/68025/68033/68034 的「裂变暴击·暴伤」12 行（90/120/150）已删除；同卡改由
  * `critRate` 承担，**保留原设计值 22/30/38%**。`tests/zcds-lineup-crit.test.ts` 有一条全表守卫钉这个口径。
  *
- * 生成脚本：`tools/config/patch_lineup_crit_damage.js`（配套 `_excel.py` 写源表）。
+ * 生成脚本：`tools/config/patches/patch_lineup_crit_damage.js`（配套 `_excel.py` 写源表）。
  */
 export const LINEUP_CRIT_CHAIN_ID = 109001;
 

@@ -205,7 +205,8 @@ function createPage() {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
     }).outputText, { exports: rowExports, require: name => name === 'cc' ? {
         _decorator: { ccclass: () => value => value, property: () => () => {} }, Component: class {}, Color: class {},
-    } : name === './CardSkillDescMarkup' ? markupExports : { CARD_LINEUP_TEXTS } });
+    } : name === './CardSkillDescMarkup' ? markupExports : name === './CardTheme'
+        ? { CARD_THEME_COLORS: { normal: 'white', milestoneLockedBackground: 'dim' } } : { CARD_LINEUP_TEXTS } });
     const makeRow = () => {
         const row: any = Object.assign(new rowExports.CardDetailMilestoneRow(), {
             rowTransform: {}, backgroundTransform: {}, descTransform: { height: 100, width: 514 }, rowBg: {},
@@ -257,6 +258,10 @@ function createPage() {
             peekSkillIcon: (iconName: string) => skillIconFrames.get(iconName) ?? null,
         };
         if (name === './CardUpgradeCost') return { upgradeButtonText: () => '升级' };
+        // 详情返回按钮的引导锚点（§232 11-3）：沙盒里只需要能挂上 key / shownAt 的组件桩。
+        if (name.endsWith('/GuideFocusAnchor')) return { GuideFocusAnchor: class { key = ''; shownAt = 0; } };
+        if (name.endsWith('/GuideLineupConfig')) return { LINEUP_GUIDE_BACK_COND: 'cardDetailBackTapped', LINEUP_GUIDE_BACK_FOCUS: 'CardDetail/Back' };
+        if (name.endsWith('/GuideEvents')) return { reportGuideComplete: () => {} };
         if (name === './CardDetailPresenter') return { milestoneAnchorIndex };
         if (name === './CardDetailCritDamage') return { formatCritDamageGain };
         return {};
@@ -276,7 +281,7 @@ function createPage() {
     page.upgradeLabel = { color: { clone: () => 'label-color' } };
     page.upgradeButtonSprite = { grayscale: false };
     for (const field of ['closeButton', 'previousButton', 'nextButton', 'upgradeButton', 'expIconButton']) {
-        page[field] = { node: { on() {} } };
+        page[field] = { node: { on() {}, getComponent: () => null, addComponent: (type: new () => object) => new type() } };
     }
     page.onInit();
     page.heroSprite = {};
@@ -419,10 +424,12 @@ test('说明交给虚拟列表，复用行完整覆盖颜色、文字和高度',
     assert.equal(row.descLabel.string, '技能说明 <color=#1C4AA8>99</color>');
     assert.equal(row.descLabel.maxWidth, 514, 'RichText 靠 maxWidth 换行，宽度要跟节点一致');
     assert.equal(row.descLabel.fontColor, 'locked');
+    assert.equal(row.rowBg.color, 'dim');
     row.descTransform.height = 14;
     page.milestoneScroll.renderItemFn(row.node, 0);
     assert.equal(row.rowTransform.height, 61);
     assert.equal(row.descLabel.fontColor, 'unlocked');
+    assert.equal(row.rowBg.color, 'white');
     page.renderDetail(null);
     assert.equal(counts.at(-1), 0);
     assert.equal(page.milestones.length, 0);

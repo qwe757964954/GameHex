@@ -57,6 +57,7 @@ export interface IRankMatchRefreshGuard {
     readonly isFree: boolean;
     readonly cost: number;
     readonly buttonText: string;
+    readonly reason: string;
 }
 
 export interface IRankMatchSeasonTaskProgress {
@@ -197,7 +198,6 @@ export function rankMatchRankItemFromRole(role: CmdRankRole | null | undefined):
         uid: role.roleId,
         name: typeof role.roleName === 'string' ? role.roleName : '',
         avatar: role.roleImg ?? null,
-        // 通用排行榜不回段位 id；我方段位按积分在 rankGrade 中反查。
         gradeId: 0,
         point: toRankMatchNumber(role.value),
         rank: role.rank,
@@ -220,10 +220,14 @@ export function rankMatchLeaderboardFromRoles(
 export function rankMatchGradeNameForPoint(rows: readonly RankMatchGradeRow[], point: number): string {
     const safePoint = Math.max(0, Math.floor(point));
     let match: RankMatchGradeRow | null = null;
+    let matchMinPoint = -Infinity;
     for (const row of rows) {
         if (typeof row.minPoint !== 'number' || safePoint < row.minPoint) continue;
         if (typeof row.maxPoint === 'number' && safePoint > row.maxPoint) continue;
-        if (!match || row.minPoint > match.minPoint) match = row;
+        if (!match || row.minPoint > matchMinPoint) {
+            match = row;
+            matchMinPoint = row.minPoint;
+        }
     }
     if (!match) return '';
     return match.gradeName?.trim() || String(match.gradeId);
@@ -260,7 +264,6 @@ export function rankMatchEvaluateChallenge(
     if (target.type === CmdRankMatchTargetType.RANK_MATCH_TARGET_REAL && isValidSlot(target.slot)) {
         return { allowed: true, reason: '', params: [String(target.slot)] };
     }
-    // 1006 开战参数只传当前批次槽位，服务端按槽位定位真人或 NPC 对手。
     if (target.type === CmdRankMatchTargetType.RANK_MATCH_TARGET_NPC && isValidSlot(target.slot)) {
         return { allowed: true, reason: '', params: [String(target.slot)] };
     }
@@ -271,18 +274,25 @@ export function rankMatchEvaluateRefresh(
     batch: IRankMatchBatch | null,
     busy: boolean,
 ): IRankMatchRefreshGuard {
-    if (!batch || busy) {
-        return { allowed: false, isFree: true, cost: 0, buttonText: '换一批' };
+    if (busy) {
+        return { allowed: false, isFree: true, cost: 0, buttonText: '换一批', reason: '正在同步排位数据，请稍候' };
+    }
+    if (!batch) {
+        return { allowed: false, isFree: true, cost: 0, buttonText: '换一批', reason: '对手列表尚未就绪，请刷新列表' };
     }
     if (batch.freeRefreshLeft > 0) {
-        return { allowed: true, isFree: true, cost: 0, buttonText: '换一批' };
+        return { allowed: true, isFree: true, cost: 0, buttonText: '换一批', reason: '' };
     }
     const cost = Math.max(0, batch.costRefresh);
+    if (cost > 0) {
+        return { allowed: true, isFree: false, cost, buttonText: `换一批(${cost})`, reason: '' };
+    }
     return {
         allowed: false,
         isFree: false,
         cost,
-        buttonText: cost > 0 ? `换一批(${cost})` : '换一批',
+        buttonText: '换一批',
+        reason: '换批次数不足',
     };
 }
 
@@ -307,7 +317,7 @@ export function rankMatchSeasonTasks(info: Readonly<CmdRankMatchData> | null): I
     ];
     return {
         tasks,
-        allAchieved: challengeDone || winDone,
+        allAchieved: challengeDone && winDone,
     };
 }
 

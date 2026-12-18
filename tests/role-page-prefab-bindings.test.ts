@@ -208,7 +208,7 @@ test('navItems：navId 1-7 与七格导航一一对应（改名/换序都不会�
  * 换成别的图 = 主界面两处的锁长得不一样；漏绑 = 未解锁只剩压暗，玩家看不出为什么点不动。
  */
 const LOCK_FRAME = '94b007e5-77ea-433b-8ca8-8027d6d48d74@f9941';
-/** 锁节点的 UITransform 尺寸（`tools/add_role_nav_lock.py` 的 LOCK_W / LOCK_H）。 */
+/** 锁节点的 UITransform 尺寸（`tools/ui/add_role_nav_lock.py` 的 LOCK_W / LOCK_H）。 */
 const NAV_LOCK_SIZE = { width: 16, height: 20 };
 const NAV_LOCK_PATHS: Readonly<Record<number, string>> = {
     1: 'Role/NavHero/LockIcon',

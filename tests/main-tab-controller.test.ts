@@ -202,3 +202,29 @@ test('territory tab is retained across tab switches and resumes synchronously wi
     h.controller.dispose();
     assert.equal(h.requests[0].scope.disposed, true);
 });
+
+test('Select 回到已显示页撤销在途目标，重复选择不重载、不重复上报', async () => {
+    const h = harness();
+    const select = (tab: number) => EventMgr.instance.emit(MainTabEvent.Select, { tab });
+    try {
+        const first = h.controller.switchTab(MainTab.Territory);
+        h.requests[0].resolve({ name: 'home' });
+        await first;
+        select(MainTab.Territory);
+        assert.deepEqual(h.reported, []);
+        select(MainTab.Shop);
+        select(MainTab.Shop);
+        assert.equal(h.requests.length, 2);
+        select(MainTab.Territory);
+        assert.equal(h.requests[1].scope.disposed, true);
+        assert.equal(h.requests[0].scope.disposed, false);
+        h.requests[1].resolve({ name: 'late' });
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(h.reported, [MainTab.Shop]);
+        assert.deepEqual(h.shown, [{ name: 'home' }]);
+        assert.equal(h.controller.snapshot.currentTab, MainTab.Territory);
+        assert.equal(h.controller.snapshot.loadingTab, -1);
+    } finally {
+        h.controller.dispose();
+    }
+});

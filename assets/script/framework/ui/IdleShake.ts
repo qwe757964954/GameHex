@@ -33,7 +33,7 @@ export const UI_IDLE_SHAKE_CYCLE_SECONDS = UI_IDLE_SHAKE_SECONDS + UI_IDLE_SHAKE
 export const UI_IDLE_SHAKE_HALF_CYCLES = 5;
 
 /** 「算作 0」的容差：小于它的因子一律归零（浮点残余，见 {@link uiIdleShakeFactor}）。 */
-export const UI_IDLE_SHAKE_EPSILON = 1e-6;
+const UI_IDLE_SHAKE_EPSILON = 1e-6;
 
 /**
  * `elapsed` 秒时的**归一化摇晃因子**，取值 `[-1, 1]`；静止段恒 `0`。

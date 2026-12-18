@@ -69,7 +69,7 @@ export class MergeKeyRefMgr {
 
         //开始筛选
 
-        let lastPrimary: string | number
+        let lastPrimary: string | number | undefined;
         let lastItem: any
         for (let i = 0; i < data.length; i++) {
             
@@ -139,7 +139,7 @@ export class MergeKeyRefMgr {
     }
 }
 
-function deepCopy(data, hash = new WeakMap()) {
+function deepCopy(data: Record<string, any>, hash = new WeakMap()): Record<string, any> {
     if(typeof data !== 'object' || data === null){
           throw new TypeError('传入参数不是对象')
       }
@@ -147,7 +147,7 @@ function deepCopy(data, hash = new WeakMap()) {
     if(hash.has(data)) {
           return hash.get(data)
       }
-    let newData = {};
+    const newData: Record<string, any> = {};
     const dataKeys = Object.keys(data);
     dataKeys.forEach(value => {
        const currentDataValue = data[value];

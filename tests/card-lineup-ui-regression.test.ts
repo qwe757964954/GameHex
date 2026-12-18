@@ -195,6 +195,17 @@ const boardPrefab = JSON.parse(
     readFileSync('assets/bundles/main-pages/ui/card/LineupBoard.prefab', 'utf8'),
 ) as Array<Record<string, any>>;
 
+test('LineupBoard 标题横幅统一引用公共 420 title，保留 425×122 布局', () => {
+    const titleMeta = JSON.parse(readFileSync('assets/resources/image/common/ui/panel/title.png.meta', 'utf8')) as { uuid: string };
+    const banner = boardPrefab.find((item) => item.__type__ === 'cc.Node' && item._name === 'Banner');
+    assert.ok(banner, 'LineupBoard 缺少 Banner 节点');
+    const components = banner!._components.map((ref: { __id__: number }) => boardPrefab[ref.__id__]);
+    const sprite = components.find((component: Record<string, any>) => component.__type__ === 'cc.Sprite');
+    const transform = components.find((component: Record<string, any>) => component.__type__ === 'cc.UITransform');
+    assert.equal(sprite!._spriteFrame.__uuid__, `${titleMeta.uuid}@f9941`, '标题横幅统一引用公共 420 title');
+    assert.deepEqual([transform!._contentSize.width, transform!._contentSize.height], [425, 122], '换公共皮后保留原 425×122 几何');
+});
+
 const layoutOf = (items: Array<Record<string, any>>, nodeName: string) => {
     const node = items.find((item) => item.__type__ === 'cc.Node' && item._name === nodeName);
     if (!node) return undefined;

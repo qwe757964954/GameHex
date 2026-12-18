@@ -2,7 +2,7 @@
   "mcpServers": {
     "funplay-cocos-mcp": {
       "type": "http",
-      "url": "http://127.0.0.1:26763/mcp/project/f827ef6b6223b75cb439a3ce/"
+      "url": "http://127.0.0.1:23148/mcp/project/644af1bc1c3b8c68dbd10723/"
     },
     "lanhu-mcp": {
       "command": "D:\\City1001\\tools\\lanhu-mcp\\venv\\Scripts\\python.exe",
@@ -10,7 +10,8 @@
         "D:\\City1001\\tools\\lanhu-mcp\\lanhu_mcp_server.py"
       ],
       "env": {
-        "MCP_TRANSPORT": "stdio"
+        "MCP_TRANSPORT": "stdio",
+        "DATA_DIR": "D:\\City1001\\data\\lanhu-mcp"
       }
     }
   }

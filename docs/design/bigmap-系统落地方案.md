@@ -229,7 +229,7 @@ BigMapCityState.resolve(config, schedule, cityState, now) → { state, stage, re
 - 表名：`BigMap-<中文表名>`（2026-10-17 定），如 `BigMap-城池配置.json`
 - 格式：项目统一压缩表 `{"k":[字段],"v":[[值]]}`，客户端经 `RefUtil` 解压
 - 端标记：`1` = 双端读，`3` = 仅客户端，`0` = 策划备注
-- 策划 Excel：6 行表头（表名 / 端标记 / 中文名 / 说明 / 英文字段名 / 类型），生成器 `tools/config/gen_bigmap_xlsx.py` 已对齐
+- 策划 Excel：6 行表头（表名 / 端标记 / 中文名 / 说明 / 英文字段名 / 类型），生成器 `tools/config/patches/gen_bigmap_xlsx.py` 已对齐
 
 ### 7.2 12 张现有表 → 26 张的增量
 

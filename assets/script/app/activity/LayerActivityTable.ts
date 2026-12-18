@@ -1,36 +1,5 @@
 import type { IRewardAmount } from '../../core/types/Reward';
 import { clamp01Finite } from '../../core/math/Scalar';
-/**
- * 「活动 → 每日任务」的数据口径 —— **纯逻辑，不 import `cc`，可在 Node 单测里直接跑**。
- *
- * 移植自老客户端：
- *   配置表 `dayChallengeActTask` / `dayChallengeActTaskProgress` / `activityTab` / `activity`
- *   界面   `client/assets/script/app/game/ctrl/Activity/LayerActivity.ts`
- *          `.../ctrl/Activity/TabDayChallengeActTask.ts`
- *   判定   `.../model/Activity/ModelActivity.ts` + `.../model/vo/Other/VOActivity.ts`
- *
- * 老端这些判定挂在 `ModelMgr` / `VOBagSubset` / DI 容器上，没法单测；这里全部收敛成
- * **传参的纯函数**：表行只做「读字段 + 归一化」，解析失败的行走跳过策略，不抛异常。
- *
- * ## 三张表的形状（`assets/remoteRef/*.json`）
- *   - `dayChallengeActTask`（当前 5 行，列式数组）：`{resId, plan, name, targetType,
- *     param:{count}, order, unlockChapter, goto, reward:[{resId, number}]}`
- *   - `dayChallengeActTaskProgress`（当前 8 行，`{k,v}` 列式）：`{id, priceType, cost,
- *     rewards:[{resId, number}]}`
- *   - `activityTab`：`{id, name, tlType:[活动类型], desc, key}`
- *   - `activity`：`{resId, type, name, plan}` —— **`CmdActivity.activityRefId` 查的是本表的
- *     `resId`，不是 `type`**（见 `VOActivity.GetRefByCmd`），`type` 才是「每日挑战 = 1001」。
- *
- * ## 与老端**刻意不同**的两处
- *   ① **列表排序**：老端 `TabDayChallengeActTask.RefreshList` 的比较器在
- *      「A 无状态 && B 已领取」时会 `detailA.state` 空引用抛异常（实测分支可达）。
- *      这里换成等价的**分级排序**（可领取 → 未完成 → 已领取，组内按 `order`），既保住
- *      「领奖按钮排最前、领完的沉底」这条意图，又不炸。
- *   ② **进度宝箱排布**：老端把「上一档到本档」的区间进度做成一串 **118px 定宽、互相
- *      压盖**的片段（`item.node.zIndex = 100 - index`），因为美术片段是定宽的，档位间隔
- *      一旦不等长，画出来的进度条长度就是错的。这里改成**一根真进度条 + 按 `cost/costMax`
- *      定位的宝箱**（见 `chestRatioOf` / `barRatioOf`），视觉一致且与档位间隔无关。
- */
 
 import { toCount } from '../net/RequestGuard';
 import { TaskPhase, taskPhaseRank } from '../common/TaskOrder';
@@ -41,72 +10,51 @@ import { parseRows, asRow } from '../../core/table/RowParse';
 export { parseItemRows, parseRolePropertyRows, rewardGoodsOf };
 export type { IResGoodsInfo as IActivityGoodsInfo };
 
-/** `activity.type`：每日挑战。 */
 export const DAY_CHALLENGE_ACT_TYPE = 1001;
 
-/** 服务器任务状态（`CmdCommonState`）。 */
 export const ACTIVITY_STATE_FINISH = 1;
 export const ACTIVITY_STATE_REWARDED = 2;
 
-/** 一条奖励：`{ resId, number }`。 */
 export type IActivityReward = IRewardAmount;
 
-/** `dayChallengeActTask` 的一行（归一化后）。 */
 export interface IActivityTaskRow {
     readonly resId: number;
     readonly plan: number;
     readonly name: string;
     readonly targetType: number;
-    /** `param.count`：达成条件需要的次数。 */
     readonly count: number;
     readonly order: number;
     readonly unlockChapter: number;
-    /** 老端 `CtrlJumpView.JumpType` 的跳转 id。 */
     readonly goto: number;
     readonly rewards: readonly IActivityReward[];
 }
 
-/** `dayChallengeActTaskProgress` 的一行（归一化后）—— 一个周活跃进度宝箱。 */
 export interface IActivityProgressRow {
     readonly id: number;
-    /** 达标所需周活跃积分（**阈值**，不是消耗：领奖不会扣积分）。 */
     readonly cost: number;
     readonly rewards: readonly IActivityReward[];
 }
 
-/** `activityTab` 的一行。 */
 export interface IActivityTabRow {
     readonly id: number;
     readonly name: string;
-    /** 这个页签收纳哪些 `activity.type`。 */
     readonly types: readonly number[];
     readonly desc: string;
     readonly key: string;
 }
 
-/** 一条任务的服务器状态（`CmdDayChallengeTask`）。 */
 export interface IActivityTaskState {
     readonly process: number;
-    /** `CmdCommonState`：0 未完成 / 1 可领取 / 2 已领取。 */
     readonly state: number;
 }
 
-/** 每日挑战活动的服务器状态。 */
 export interface IActivityServerState {
-    /** 活动实例 id（`CmdActivity.openResId`）—— 领奖请求里的 `resId` 就是它。 */
     readonly instanceId: number;
-    /** `resId` → 任务进度。 */
     readonly tasks: ReadonlyMap<number, IActivityTaskState>;
-    /**
-     * `CmdDayChallengeActDetail.tlProgressInfo` 原样保留（下标 = 宝箱下标，1 = 已领）。
-     * 老端 `VOActivity.GetDayTaskBoxState(i) = tlProgressInfo[i] || 0`。
-     */
     readonly claimedBoxes: readonly number[];
-    /** 周活跃积分（`CmdRole.activityCoin`）。 */
     readonly coin: number;
 }
 
-/** 服务器上没这个活动实例 / 缓存还是空的时候的兜底。 */
 export const EMPTY_ACTIVITY_STATE: IActivityServerState = Object.freeze({
     instanceId: 0,
     tasks: new Map<number, IActivityTaskState>(),
@@ -114,26 +62,18 @@ export const EMPTY_ACTIVITY_STATE: IActivityServerState = Object.freeze({
     coin: 0,
 });
 
-/** 任务行的按钮三态（复用公共 `TaskPhase`，多 `undone` 表示无跳转）。 */
 export { TaskPhase as ActivityTaskPhase };
 
-/** 进度宝箱三态。 */
 export enum ActivityBoxPhase {
     Locked = 'locked',
     Claimable = 'claimable',
     Taken = 'taken',
 }
 
-// ============================================================
-// 表解析
-// ============================================================
-
-/** 读一条奖励数组；非法条目跳过。 */
 export function parseRewards(raw: unknown): IActivityReward[] {
     return parseRewardAmounts(raw);
 }
 
-/** `dayChallengeActTask` 全表 → 归一化行（按 `order` 升序）。 */
 export function parseTaskRows(rows: readonly unknown[]): IActivityTaskRow[] {
     const out = parseRows(rows, (row) => {
         const resId = toCount(row.resId);
@@ -158,13 +98,6 @@ export function parseTaskRows(rows: readonly unknown[]): IActivityTaskRow[] {
     return out;
 }
 
-/**
- * `dayChallengeActTaskProgress` 全表 → 归一化行（按 `cost` 升序）。
- *
- * ⚠️ 该表在 `remoteRef` 里是 `{k,v}` 列式（规则 24.1：`k` 的序 = 该列行数降序），
- * 但 `RefUtil.getRefAllAsync` 已经把列式还原成**行对象数组**（表的其它字段也一样），
- * 所以这里按行对象读，别自己去解 `k`/`v`。
- */
 export function parseProgressRows(rows: readonly unknown[]): IActivityProgressRow[] {
     const out: IActivityProgressRow[] = [];
     for (const raw of rows ?? []) {
@@ -179,7 +112,6 @@ export function parseProgressRows(rows: readonly unknown[]): IActivityProgressRo
     return out;
 }
 
-/** `activityTab` 全表 → 归一化行（按 `id` 升序）。 */
 export function parseTabRows(rows: readonly unknown[]): IActivityTabRow[] {
     const out: IActivityTabRow[] = [];
     for (const raw of rows ?? []) {
@@ -206,8 +138,6 @@ export function parseTabRows(rows: readonly unknown[]): IActivityTabRow[] {
     return out;
 }
 
-
-/** 取「每日任务」那个页签（`tlType` 含 1001）；没有返回 `null`。 */
 export function findDayChallengeTab(tabs: readonly IActivityTabRow[]): IActivityTabRow | null {
     for (const tab of tabs ?? []) {
         if (tab.types.includes(DAY_CHALLENGE_ACT_TYPE)) return tab;
@@ -215,20 +145,6 @@ export function findDayChallengeTab(tabs: readonly IActivityTabRow[]): IActivity
     return null;
 }
 
-// ============================================================
-// 服务器状态
-// ============================================================
-
-/**
- * 从缓存里的 `CmdActivity` 全表 + `activity` 表，抽出每日挑战活动的状态。
- *
- * 老端对应 `ModelActivity.GetVoActivitySubSet(evenyDay)` 的过滤 + `VOActivity.Get*`：
- *   ① `activity` 表按 `resId` 建索引（`activityRefId` 查的是它）；
- *   ② 只收 `type === 1001` 的那条 `CmdActivity`；
- *   ③ 任务进度 / 已领宝箱 / 实例 id 全部从它身上取。
- *
- * 找不到（活动没开、或还没登录同步）返回 `EMPTY_ACTIVITY_STATE`（`instanceId === 0`）。
- */
 export function normalizeActivityState(
     activityCmds: readonly unknown[],
     activityRows: readonly unknown[],
@@ -241,12 +157,10 @@ export function normalizeActivityState(
         if (resId <= 0) continue;
         typeByResId.set(resId, toCount(row.type));
     }
-
     for (const raw of activityCmds ?? []) {
         const cmd = asRow(raw);
         if (!cmd) continue;
         if (typeByResId.get(toCount(cmd.activityRefId)) !== DAY_CHALLENGE_ACT_TYPE) continue;
-
         const detailWrap = cmd.detail && typeof cmd.detail === 'object'
             ? (cmd.detail as Record<string, unknown>)
             : null;
@@ -254,7 +168,6 @@ export function normalizeActivityState(
         const detail = detailRaw && typeof detailRaw === 'object'
             ? (detailRaw as Record<string, unknown>)
             : null;
-
         const tasks = new Map<number, IActivityTaskState>();
         if (Array.isArray(detail?.tlDayChallengeTask)) {
             for (const item of detail.tlDayChallengeTask as unknown[]) {
@@ -265,29 +178,20 @@ export function normalizeActivityState(
                 tasks.set(resId, { process: toCount(row.process), state: toCount(row.state) });
             }
         }
-
         const claimedBoxes: number[] = [];
         if (Array.isArray(detail?.tlProgressInfo)) {
             for (const value of detail.tlProgressInfo as unknown[]) claimedBoxes.push(toCount(value));
         }
-
         return {
             instanceId: toCount(cmd.openResId),
             tasks,
             claimedBoxes,
-            // `activityCoin` 挂在 CmdRole 上，不在这里；由 `activityCoinOf` 单独读。
             coin: 0,
         };
     }
     return EMPTY_ACTIVITY_STATE;
 }
 
-/**
- * 周活跃积分（`CmdRole.activityCoin`，proto 字段 47）。
- *
- * 老端 `TabDayChallengeActTask.RefreshView` 是 `role.GetCmd().activityCoin || 0`，
- * 一条都读不到时返回 0（而不是抛）。
- */
 export function activityCoinOf(roleRows: readonly unknown[]): number {
     for (const raw of roleRows ?? []) {
         const row = asRow(raw);
@@ -298,21 +202,14 @@ export function activityCoinOf(roleRows: readonly unknown[]): number {
     return 0;
 }
 
-// ============================================================
-// 任务行
-// ============================================================
-
-/** 某条任务现在的状态。 */
 export function taskPhaseOf(task: IActivityTaskRow, state: IActivityServerState): TaskPhase {
     const server = state.tasks.get(task.resId);
-    // 服务器没下发这一条 = 还没开始做（老端 `detail == null` 也按「未完成 + 进度 0」显示）
     if (!server) return task.goto > 0 ? TaskPhase.Goto : TaskPhase.Undone;
     if (server.state === ACTIVITY_STATE_REWARDED) return TaskPhase.Taken;
     if (server.state === ACTIVITY_STATE_FINISH) return TaskPhase.Claimable;
     return task.goto > 0 ? TaskPhase.Goto : TaskPhase.Undone;
 }
 
-/** 进度文案：`{name} (161/666)`；模板由调用方给（`ACTIVITY_TEXTS.taskProgress`）。 */
 export function taskProgressText(
     task: IActivityTaskRow,
     state: IActivityServerState,
@@ -326,12 +223,6 @@ export function taskHasRedDot(task: IActivityTaskRow, state: IActivityServerStat
     return taskPhaseOf(task, state) === TaskPhase.Claimable;
 }
 
-/**
- * 列表排序：可领取(0) → 未完成(1) → 已领取(2)，组内保持表里的 `order`。
- *
- * 老端意图写在它的比较器注释里（`state=2 已完成放到最后，state=1 可领取放到最前边`），
- * 但实现里有无状态时 `detailA.state` 空引用的分支，这里换成无异常的分级排序。
- */
 export function sortTasksForDisplay(
     tasks: readonly IActivityTaskRow[],
     state: IActivityServerState,
@@ -340,23 +231,11 @@ export function sortTasksForDisplay(
     return (tasks ?? []).slice().sort((a, b) => rankOf(a) - rankOf(b) || a.order - b.order);
 }
 
-// ============================================================
-// 周活跃进度宝箱
-// ============================================================
-
-/** 下标 `index` 的宝箱是否已被服务器标记为「已领取」。 */
 export function boxClaimed(index: number, state: IActivityServerState): boolean {
     const raw = state.claimedBoxes[index];
     return toCount(raw) === 1;
 }
 
-/**
- * 宝箱状态。
- *
- * 老端先判 `activityCoin < cost` → 不可领取，再判已领 / 可领。因为 `cost` 是阈值
- * （不是消耗，领奖不扣积分）且积分单调不减，所以两种顺序等价；这里先判已领，
- * 语义更直白，也不会出现「领过了却因为积分配置被改小而显示成不可领」。
- */
 export function boxPhaseOf(
     row: IActivityProgressRow,
     index: number,
@@ -366,7 +245,6 @@ export function boxPhaseOf(
     return state.coin >= row.cost ? ActivityBoxPhase.Claimable : ActivityBoxPhase.Locked;
 }
 
-/** 最高一档的门槛；空表返回 0。 */
 export function lastBoxCost(rows: readonly IActivityProgressRow[]): number {
     let max = 0;
     for (const row of rows ?? []) {
@@ -375,24 +253,17 @@ export function lastBoxCost(rows: readonly IActivityProgressRow[]): number {
     return max;
 }
 
-/** 一个宝箱在进度条上的位置（`0..1`）。 */
 export function chestRatioOf(row: IActivityProgressRow, costMax: number): number {
     if (!(costMax > 0)) return 0;
     return clamp01Finite(row.cost / costMax);
 }
 
-/** 进度条填充比例（`0..1`）：当前积分 / 最高档门槛。 */
 export function barRatioOf(state: IActivityServerState, rows: readonly IActivityProgressRow[]): number {
     const max = lastBoxCost(rows);
     if (!(max > 0)) return 0;
     return clamp01Finite(state.coin / max);
 }
 
-// ============================================================
-// 周活跃积分的读写（跨帧比较用）
-// ============================================================
-
-/** 把「已领宝箱」压成一个可比较的字符串（调试 / 判定是否需要重铺界面）。 */
 export function stateSignatureOf(state: IActivityServerState): string {
     const parts: string[] = [String(state.instanceId), String(state.coin)];
     const ids = Array.from(state.tasks.keys()).sort((a, b) => a - b);

@@ -26,6 +26,7 @@ function loadModule(path: string, dependencies: Record<string, unknown>): any {
                 return { UIMotionPlayer: { playEnter: () => false, playExit: () => false, stop: () => {} } };
             }
             if (name.endsWith('/ProcedureManager')) return dependencies[name] ?? { ProcedureManager: { instance: null } };
+            if (name.endsWith('/log/DevLog')) return { devLog: () => {} };
             assert.ok(name in dependencies, `missing test dependency: ${name}`);
             return dependencies[name];
         },

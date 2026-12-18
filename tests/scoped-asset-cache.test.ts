@@ -263,6 +263,49 @@ test('租约超长时 prune 告警一次并带持有方名称，释放后不再�
     } finally { console.warn = originalWarn; }
 });
 
+test('会话 pin 的缓存条目跨空闲保留且不触发租约超长告警', async () => {
+    let now = 0;
+    const warnings: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => { warnings.push(String(args[0])); };
+    try {
+        const cache = new ScopedAssetCache(adapter({ load: async () => ({}), loadDir: async () => [], has: async () => true }),
+            { maxEntries: 2, idleMs: 1000, leaseWarnMs: 100 }, () => now);
+        const parseScope = new ResourceScope('battle-idle-parse');
+        const session = new ResourceScope('login-session');
+        await cache.warm('shell', Item, { scope: parseScope });
+        assert.equal(cache.isCached('shell', Item), true);
+        assert.equal(await cache.pin('shell', Item, { scope: session }), true);
+        parseScope.dispose();
+        now = 200; cache.prune();
+        assert.equal(warnings.length, 0, 'pin 不应触发租约超长告警');
+        assert.equal(cache.stats.entries, 1, 'pin 条目不被空闲回收');
+        now = 5000; cache.prune();
+        assert.equal(cache.stats.entries, 1, '超过空闲时间仍保留');
+        session.dispose();
+        now = 7000; cache.prune();
+        assert.equal(cache.stats.entries, 0, '解除 pin 后才按空闲回收');
+        assert.equal(cache.isCached('shell', Item), false);
+        cache.clear();
+    } finally { console.warn = originalWarn; }
+});
+
+test('缓存容量不足时淘汰未 pin 条目，保留 pin 条目', async () => {
+    const cache = new ScopedAssetCache(adapter({ load: async () => ({}), loadDir: async () => [], has: async () => true }),
+        { maxEntries: 2, idleMs: 1000 }, () => 0);
+    const parseScope = new ResourceScope('parse'), session = new ResourceScope('session');
+    const firstScope = new ResourceScope('first'), secondScope = new ResourceScope('second');
+    await cache.warm('shell', Item, { scope: parseScope });
+    await cache.pin('shell', Item, { scope: session });
+    parseScope.dispose();
+    await cache.load('a', Item, { scope: firstScope }); firstScope.dispose();
+    await cache.load('b', Item, { scope: secondScope });
+    assert.equal(cache.isCached('shell', Item), true);
+    assert.equal(cache.isCached('a', Item), false);
+    assert.equal(cache.isCached('b', Item), true);
+    secondScope.dispose(); session.dispose(); cache.clear();
+});
+
 test('前台优先于排队后台，同路径提优合并且保持同优先级 FIFO', async () => {
     const started: string[] = [], completions: (() => void)[] = [];
     const cache = new ScopedAssetCache(adapter({ load: (path: string) => new Promise<Item>(resolve => {

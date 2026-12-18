@@ -2,11 +2,6 @@ import { _decorator, Button, Component, Label, Node, Sprite, SpriteFrame } from 
 
 const { ccclass, property } = _decorator;
 
-/**
- * 灵玉直冲页的一张档位卡。
- *
- * 本页尚未接入支付：点击只回调宿主，不发送请求。
- */
 @ccclass('GiftLingYuCard')
 export class GiftLingYuCard extends Component {
     @property({ type: Label, tooltip: 'Title：档位名（如「少量元宝」）' })
@@ -43,7 +38,6 @@ export class GiftLingYuCard extends Component {
         this.clickHandler = clickHandler;
     }
 
-    /** 铺一张卡。`title` / `coin` / `price` 为空时保留上一帧（避免串档）。 */
     render(
         title: string,
         coin: string,

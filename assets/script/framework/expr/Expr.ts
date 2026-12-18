@@ -1,3 +1,4 @@
+import { devLog } from '../log/DevLog';
 import { ScriptObject } from "../base/ScriptObject";
 import { EventProxy } from "../event/EventProxy";
 import { ExprMgr, TExprHash, TExprScript, TExprVarName } from "./ExprMgr";
@@ -42,8 +43,8 @@ export class Expr extends ScriptObject {
     private script: TExprScript
     private scriptOrigin: TExprScript
 
-    private isWatch: boolean
-    private isDirty: boolean
+    private isWatch: boolean = false
+    private isDirty: boolean = false
     private result: any
     private __ref: number = 0
     private lastResult: any
@@ -148,11 +149,13 @@ export class Expr extends ScriptObject {
      * @param p2 
      * @param p3 
      */
-    OnRegistVar(varName: string, p1, p2, p3) {
+    OnRegistVar(varName: string, p1?: any, p2?: any, p3?: any) {
         let hash = this.VarMgr.Hash(varName, p1, p2, p3)
         if (this.tmVar.has(hash) == false) {
             let Var = this.VarMgr.AddRef(varName, p1, p2, p3)
-            this.tmVar.set(hash, Var)
+            if (Var) {
+                this.tmVar.set(hash, Var)
+            }
         }
     }
 
@@ -165,7 +168,7 @@ export class Expr extends ScriptObject {
         let tmVar = this.tmVar
 
         //解析成二叉树
-        let getValue = (varName, p1, p2, p3) => {
+        let getValue = (varName: TExprVarName, p1?: any, p2?: any, p3?: any) => {
             let hash = VarMgr.Hash(varName, p1, p2, p3)
             let Var = tmVar.get(hash)
             if (Var) {
@@ -180,11 +183,11 @@ export class Expr extends ScriptObject {
         let wrap = process(script, wrapGlobal)
 
         //分析函数及其参数
-        let out: string[][] = []
+        let out: any[][] = []
         //遍历根节点
         process_fun(wrap, out)
         for (let varParams of out) {
-            this.OnRegistVar.apply(this, varParams)
+            this.OnRegistVar(varParams[0], varParams[1], varParams[2], varParams[3])
         }
 
         return wrap
@@ -210,13 +213,13 @@ export class Expr extends ScriptObject {
 
 //#region 表达式计算
 
-type WrapGetValue = (varName: TExprVarName, p1?, p2?, p3?) => any
+type WrapGetValue = (varName: TExprVarName, p1?: any, p2?: any, p3?: any) => any
 const RegMatchFunc = /\[([\w_:,]+)\]/
 const RegSplitFunc = /[:,]/
 const RegParenthesis = /\[=\[(((?!\[=\[|\]=\]).)+)\]=\]/
 const RegParenthesisRep = /__(\d+)__/
 
-class WrapGlobal {
+interface WrapGlobal {
     parenthesis: Wrap[]
     getVar: WrapGetValue
 }
@@ -230,11 +233,11 @@ class Wrap {
 
     scriptOrigin: string
     script: string
-    l: Wrap
-    r: Wrap
-    t: string
+    l: Wrap | null = null
+    r: Wrap | null = null
+    t: string = ""
     global: WrapGlobal
-    params: any[] //函数参数
+    params: any[] | null = null //函数参数
     //优先计算表达式参数
     splitSubWrapParams: [start: number, index: number, id: number, script: string][] = []
 
@@ -269,7 +272,7 @@ class Wrap {
         return null
     }
 
-    getValue() {
+    getValue(): any {
         //终点
         if (this.l == null && this.r == null) {
             return this.calValue()
@@ -278,6 +281,9 @@ class Wrap {
         //单一操作数
         if (this.l && this.r == null) {
             return this.l.getValue()
+        }
+        if (this.l == null || this.r == null) {
+            return this.r ? this.r.getValue() : null
         }
 
         //两个操作数
@@ -308,7 +314,7 @@ class Wrap {
     walkParenthesis(script: string, callback: (start: number, length: number, wrap: Wrap) => void) {
         //优先计算的公式
         let reg = new RegExp(RegParenthesisRep, "g")
-        let array1: any[]
+        let array1: RegExpExecArray | null
         while ((array1 = reg.exec(script)) !== null) {
             let match = array1[0]
             let id = Number(array1[1])
@@ -328,7 +334,7 @@ class Wrap {
             //操作数直接求值
             if (this.params) {
                 let args = this.params
-                return this.global.getVar.apply(this, args)
+                return this.global.getVar(args[0], args[1], args[2], args[3])
             }
 
             //优先计算的公式
@@ -444,7 +450,7 @@ class Wrap {
         if (this.debug == false) return
         let logstr = this.get_dump_str()
 
-        console.log(logstr)
+        devLog(logstr)
     }
 
 }
@@ -489,8 +495,8 @@ function process(script: string, global: WrapGlobal) {
  * @param operas 
  */
 function process_opera_sample(wrap: Wrap, operas: string[]) {
-    let opera: string
-    let index: number
+    let opera: string | undefined
+    let index: number | undefined
     for (let cur of operas) {
         let cur_index = wrap.script.indexOf(cur)
         if (cur_index > -1) {
@@ -544,9 +550,9 @@ function process_parents(wrap: Wrap) {
     let RegParenthesis = /\(([^\(\)]*)\)/g
     while (true) {
         if (!RegParenthesis.test(wrap.script)) break
-        RegParenthesis.test(null)//重置计数
+        RegParenthesis.lastIndex = 0//重置计数
         if (count-- < 0) throw new Error("超时1")
-        let array1: string[]
+        let array1: RegExpExecArray | null
         while ((array1 = RegParenthesis.exec(wrap.script)) !== null) {
             if (count-- < 0) throw new Error("超时2")
             let match = array1[0]
@@ -574,9 +580,9 @@ function process_text(wrap: Wrap) {
 
     while (true) {
         if (!reg.test(wrap.script)) break
-        reg.test(null)//重置计数
+        reg.lastIndex = 0//重置计数
         if (count-- < 0) throw new Error("超时1")
-        let array1: string[]
+        let array1: RegExpExecArray | null
         while ((array1 = reg.exec(wrap.script)) !== null) {
             if (count-- < 0) throw new Error("超时2")
             let match = array1[0]
@@ -599,7 +605,7 @@ function process_text(wrap: Wrap) {
  * 遍历所需函数
  * @param wrap 
  */
-function process_fun(wrap: Wrap, out: string[][]) {
+function process_fun(wrap: Wrap, out: any[][]) {
     if (wrap.params) {
         out.push(wrap.params)
     }

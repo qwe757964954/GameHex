@@ -32,7 +32,7 @@ const CONTRACT_SOURCE = read('assets/script/app/zcds/application/ZCBattleRuntime
 const COMPOSITION_SOURCE = read('assets/script/app/bootstrap/battle/BattleComposition.ts');
 const PRESENTATION_SOURCE = read('assets/script/app/zcds/model/ZCMonsterPresentation.ts');
 
-const tableNames = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'monsterCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
+const tableNames = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'monsterCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpSkillBinding', 'pvpAttrMap',
     'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams', 'neutralResourceGroup', 'neutralEnhanceGate',
     'skillAttrModifier', 'generalStar'];
 const tables = Object.fromEntries(tableNames.map(name => {

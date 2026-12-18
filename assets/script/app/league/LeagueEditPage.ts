@@ -1,4 +1,5 @@
 import { _decorator, Button, EditBox, Node } from 'cc';
+import { PanelHeader } from '../common/PanelHeader';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { LeagueEditEvent, type ILeagueEditViewState, LeagueEditIntent } from './LeagueEditEvents';
@@ -9,13 +10,12 @@ export type { LeagueRequestResult } from './LeagueRepository';
 
 const { ccclass, property } = _decorator;
 
-/** 四种联盟信息编辑共用一份视图；无 SDK 层，沿用原有的违禁词占位串规则。 */
 @ccclass('LeagueEditPage')
 export class LeagueEditPage extends PopupBase {
     static prefabPath = 'ui/League/LeagueEdit';
 
-    @property({ type: Node, tooltip: 'CloseBtn：右上关闭按钮（挂 cc.Button）' })
-    closeButton: Node = null!;
+    @property({ type: PanelHeader, tooltip: 'TitleBg：标题栏（木牌 + 标题 + 关闭钮）' })
+    header: PanelHeader = null!;
 
     @property({ type: EditBox, tooltip: 'Input：lab_input 的 cc.EditBox（maxLength=128）' })
     inputField: EditBox = null!;
@@ -27,7 +27,7 @@ export class LeagueEditPage extends PopupBase {
     cancelButton: Node = null!;
 
     protected onInit(): void {
-        this.closeButton.on(Button.EventType.CLICK, this.onCancelClick, this);
+        this.header.bindClose(() => this.onCancelClick());
         this.cancelButton.on(Button.EventType.CLICK, this.onCancelClick, this);
         this.sureButton.on(Button.EventType.CLICK, this.onSureClick, this);
         this.inputField.node.on('text-changed', this.onContentChanged, this);

@@ -44,7 +44,7 @@ import { MAIN_JUMP_TEXTS } from '../../main/MainJump';
 import { MainTabHost } from '../../main/MainTabHost';
 import { readRoleRow } from '../../main/MainRoleRow';
 import { MainTerritoryMap } from '../../main/MainTerritoryMap';
-import { CacheMgr } from '../../net/CacheMgr';
+import { CacheMgr } from '../../cache/CacheMgr';
 import { GameNet } from '../../net/GameNet';
 import { toCount, toIdString, NetRequestStatus } from '../../net/RequestGuard';
 import { RankMatchPage } from '../../rankMatch/view/RankMatchPage';
@@ -53,6 +53,7 @@ import { EquipEvolvePage } from '../../role/EquipEvolvePage';
 import { MilitiaTalentPage } from '../../role/MilitiaTalentPage';
 import { RoleComposePopup } from '../../role/RoleComposePopup';
 import { RoleController, type IRoleGemDialog } from '../../role/RoleController';
+import type { IRoleUiPort } from '../../role/RoleUiPort';
 import { RoleEquipInfoPopup } from '../../role/RoleEquipInfoPopup';
 import { RoleEvent, type RoleOutputEvent, RoleOutput } from '../../role/RoleEvents';
 import { RoleGemInfoPopup } from '../../role/RoleGemInfoPopup';
@@ -61,7 +62,8 @@ import { RoleSkinEvent } from '../../role/RoleSkinEvents';
 import { RoleSkinPage } from '../../role/RoleSkinPage';
 import { ROLE_TEXTS } from '../../role/RoleTexts';
 import { roleRepository } from '../../role/RoleRepository';
-import { type IRoleSnapshot, RoleGemChange } from '../../role/RoleTypes';
+import { isGemInlaySuccess } from '../../role/RoleActions';
+import { type IRoleSnapshot } from '../../role/RoleTypes';
 import { storeAction } from '../../store/StoreActions';
 import { StoreController } from '../../store/StoreController';
 import { StoreEvent, type StoreOutputEvent, StoreOutput } from '../../store/StoreEvents';
@@ -89,6 +91,7 @@ export class MainPageComposition extends ControllerBase {
     private roleSkinRevision = 0;
     private roleHasTower = false;
     private roleController: RoleController<IRoleSnapshot> | null = null;
+    private roleUiPort: IRoleUiPort | null = null;
     private storeController: StoreController | null = null;
     private leaguePage: LeagueTabPage | null = null;
     private leagueController: LeagueTabController | null = null;
@@ -218,6 +221,8 @@ export class MainPageComposition extends ControllerBase {
         this.listen(TerritoryViewEvent.Render, this.onTerritoryRenderForLocks);
         const controller = this.createRoleController();
         this.roleController = controller;
+        this.roleUiPort = controller.createUiPort(caller => roleRepository.load(caller));
+        if (this.roleUiPort) role.bindPort(this.roleUiPort);
         this.registerController(controller);
         // 左侧导航的功能锁（天赋 / 金矿 / 城墙 / 守卫塔 / 宝物）：组合层读表，页面只收锁态。
         void this.refreshRoleFeatureLocks();
@@ -396,7 +401,7 @@ export class MainPageComposition extends ControllerBase {
                 // 卸下（`down`）不播 —— 需求只要「镶嵌成功」这一拍。页面自己那几处（宝石详情）另外播。
                 async change(change, caller) {
                     const status = await roleRepository.changeGem(change, caller);
-                    if (status === NetRequestStatus.Ok && change.kind !== RoleGemChange.Down) FW.playSound(GAME_AUDIO.upgradeSuccess);
+                    if (status === NetRequestStatus.Ok && isGemInlaySuccess(change)) FW.playSound(GAME_AUDIO.upgradeSuccess);
                     return status;
                 },
                 async preview(caller) {
@@ -411,7 +416,17 @@ export class MainPageComposition extends ControllerBase {
                 cancel: dialog.cancel,
             },
             repository: {
-                load(caller) { return roleRepository.load(caller); }
+                load(caller) { return roleRepository.load(caller); },
+                reset() { roleRepository.reset(); },
+            },
+            reader: {
+                bagEntries: tab => roleRepository.bagEntries(tab),
+                findBagEntry: (kind, id) => roleRepository.findBagEntry(kind, id),
+                equipRedDots: () => roleRepository.equipRedDots(),
+                roleLevel: () => roleRepository.roleLevel(),
+                gemSkillName: id => roleRepository.gemSkillName(id),
+                decomposeCandidates: () => roleRepository.decomposeCandidates(),
+                decomposeSummary: ids => roleRepository.decomposeSummary(ids),
             },
             popups: {
                 equipInfo: true,
@@ -505,18 +520,19 @@ export class MainPageComposition extends ControllerBase {
                     userData: {
                         partId: output.partId || (output.bagUniqueId ? 0 : 1),
                         bagUniqueId: output.bagUniqueId,
+                        port: this.roleUiPort,
                     },
                 });
                 return;
             case RoleOutput.OpenEquipEvolve:
-                this.openPopup(EquipEvolvePage, { userData: { partId: output.partId, tab: output.tab } });
+                this.openPopup(EquipEvolvePage, { userData: { partId: output.partId, tab: output.tab, port: this.roleUiPort } });
                 return;
             case RoleOutput.DecomposeDone:
                 if (output.status === NetRequestStatus.Ok && output.rewards.length) FW.ShowReward([...output.rewards]);
                 void this.rolePage.finishDecompose(output).catch(reportMainPageFailure);
                 return;
             case RoleOutput.OpenGemInfo:
-                this.openPopup(RoleGemInfoPopup, { userData: { gemId: output.gemId } });
+                this.openPopup(RoleGemInfoPopup, { userData: { gemId: output.gemId, port: this.roleUiPort } });
                 return;
             case RoleOutput.OpenMine:
                 this.openPopup(MineUpgradePage, { closeOnBlank: false });
@@ -667,6 +683,7 @@ export class MainPageComposition extends ControllerBase {
         this.cardController = null;
         this.rolePage = null;
         this.roleController = null;
+        this.roleUiPort = null;
         this.storeController = null;
         this.leaguePage = null;
         this.leagueController = null;

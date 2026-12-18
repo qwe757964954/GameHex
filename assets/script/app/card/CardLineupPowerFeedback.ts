@@ -1,16 +1,11 @@
-import { Color, Label } from 'cc';
+import { Label } from 'cc';
 import { formatPowerText } from './CardLineupPower';
 import {
     formatLineupPowerDelta,
     lineupPowerDeltaFx,
     lineupPowerTickFx,
 } from './CardLineupPowerFx';
-
-/** 战力上涨的提示色（草绿）：压得住金色数字，又不至于像报错。 */
-const GAIN_COLOR: readonly [number, number, number] = Object.freeze([126, 226, 90] as const);
-
-/** 战力下跌的提示色（珊瑚红）：与上涨同一明度，只差色相。 */
-const LOSS_COLOR: readonly [number, number, number] = Object.freeze([255, 106, 90] as const);
+import { CARD_THEME_COLORS } from './CardTheme';
 
 /**
  * 阵容页顶部队力的变化反馈：数字从旧值滚到新值（带弹跳）+ 右侧浮出「+N」再收起。
@@ -32,8 +27,7 @@ export class LineupPowerFeedback {
     private readonly deltaLabel: Label;
     private readonly baseScale: number;
     private readonly baseDeltaY: number;
-    private readonly gainColor: Color;
-    private readonly lossColor: Color;
+    private readonly deltaColor = CARD_THEME_COLORS.normal.clone();
 
     /** 上一次落定的原始战力（`null` = 还没落定，下一帧只建基线不演）。 */
     private settled: number | null = null;
@@ -50,8 +44,6 @@ export class LineupPowerFeedback {
         this.deltaLabel = deltaLabel;
         this.baseScale = label.node.scale.x;
         this.baseDeltaY = deltaLabel.node.position.y;
-        this.gainColor = new Color(GAIN_COLOR[0], GAIN_COLOR[1], GAIN_COLOR[2], 255);
-        this.lossColor = new Color(LOSS_COLOR[0], LOSS_COLOR[1], LOSS_COLOR[2], 255);
         deltaLabel.node.active = false;
     }
 
@@ -127,7 +119,9 @@ export class LineupPowerFeedback {
         const deltaLabel = this.deltaLabel;
         const text = formatLineupPowerDelta(this.deltaAmount);
         deltaLabel.string = text;
-        deltaLabel.color = this.deltaAmount > 0 ? this.gainColor : this.lossColor;
+        deltaLabel.color = this.deltaAmount > 0
+            ? CARD_THEME_COLORS.lineupPowerGain
+            : CARD_THEME_COLORS.lineupPowerLoss;
         deltaLabel.node.active = text !== '';
         deltaLabel.node.setPosition(deltaLabel.node.position.x, this.baseDeltaY, 0);
         this.applyTick();
@@ -158,8 +152,11 @@ export class LineupPowerFeedback {
         const fx = lineupPowerDeltaFx(this.deltaElapsed);
         if (!fx) return false;
         deltaLabel.node.setPosition(deltaLabel.node.position.x, this.baseDeltaY + fx.rise, 0);
-        const color = deltaLabel.color;
-        deltaLabel.color = new Color(color.r, color.g, color.b, Math.round(255 * fx.alpha));
+        const baseColor = this.deltaAmount > 0
+            ? CARD_THEME_COLORS.lineupPowerGain
+            : CARD_THEME_COLORS.lineupPowerLoss;
+        this.deltaColor.set(baseColor.r, baseColor.g, baseColor.b, Math.round(255 * fx.alpha));
+        deltaLabel.color = this.deltaColor;
         return true;
     }
 
@@ -173,6 +170,8 @@ export class LineupPowerFeedback {
         const deltaLabel = this.deltaLabel;
         deltaLabel.node.active = false;
         deltaLabel.node.setPosition(deltaLabel.node.position.x, this.baseDeltaY, 0);
-        deltaLabel.color = this.deltaAmount >= 0 ? this.gainColor : this.lossColor;
+        deltaLabel.color = this.deltaAmount >= 0
+            ? CARD_THEME_COLORS.lineupPowerGain
+            : CARD_THEME_COLORS.lineupPowerLoss;
     }
 }

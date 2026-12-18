@@ -1,3 +1,5 @@
+import { devLog } from '../../log/DevLog';
+import { NetFailureReason } from '../../../core/types/NetResult';
 import { TDic } from "../../collection/TDic";
 import { FW } from "../../FW";
 import { NetSocket } from "../NetSocket";
@@ -147,7 +149,7 @@ export class ConnectedNetState extends BaseNetState {
         } else {
             let tip: string;
             let rspData: CmdTips = protoMgr.decodeDataByName("CmdTips", serverCmdData.data)
-            console.log(rspData)
+            devLog(rspData)
             if (rspData && rspData.content) {
                 tip = rspData.content
                 FW.showTip(networkRequest?.formatServerTip?.(tip) ?? tip)
@@ -162,7 +164,7 @@ export class ConnectedNetState extends BaseNetState {
                 this.requestMapState.delete(networkRequest)
                 this._tmTryReSend.delete(networkRequest)
                 // 防止重复提示,这里不传errMsg
-                networkRequest.onReject("server_error")
+                networkRequest.onReject(NetFailureReason.ServerError)
             }
 
             const messageIds: number[] = serverCmdData.messageIds
@@ -197,7 +199,7 @@ export class ConnectedNetState extends BaseNetState {
     addNetworkRequest(request: NetworkRequest<any, any>, isSendNow: boolean = false) {
         let t = this;
         if (request.canSend && !request.canSend()) {
-            request.onReject('cancelled');
+            request.onReject(NetFailureReason.Cancelled);
             return false;
         }
         if (t.isSwitchFinish) {
@@ -214,7 +216,7 @@ export class ConnectedNetState extends BaseNetState {
                     t._tmTryReSend.delete(request)
                     // 不补这一下，sendNow 的 Promise 会永久悬置；resolve(false) 后
                     // GameNet 复位 heartbeatPending，下个周期再试。
-                    request.onReject("send fail")
+                    request.onReject(NetFailureReason.SendFail)
                 }
             }
             return isOK
@@ -226,7 +228,7 @@ export class ConnectedNetState extends BaseNetState {
 
     tryNetworkRequest(request: NetworkRequest<any, any>) {
         if (request.allowRetry === false || (request.canSend && !request.canSend())) {
-            this.rejectRequest(request, 'cancelled');
+            this.rejectRequest(request, NetFailureReason.Cancelled);
             return;
         }
         request.timeStamp = this.timeStamp
@@ -238,7 +240,7 @@ export class ConnectedNetState extends BaseNetState {
     }
 
     enter(p1?: any, p2?: any, p3?: any) {
-        console.log("链接成功")
+        devLog("链接成功")
         super.enter(p1, p2, p3);
         let t = this
         t.clearSendInfo();
@@ -256,7 +258,7 @@ export class ConnectedNetState extends BaseNetState {
 
 
     private _tmTryReSend: Map<NetworkRequest<any, any>, number> = new Map()
-    private rejectRequest(request: NetworkRequest<any, any>, reason: string): void {
+    private rejectRequest(request: NetworkRequest<any, any>, reason: NetFailureReason): void {
         this.requestMap.delete(request.index);
         this.requestMapState.delete(request);
         this._tmTryReSend.delete(request);
@@ -279,12 +281,12 @@ export class ConnectedNetState extends BaseNetState {
                     continue
                 }
                 if (request.canSend && !request.canSend()) {
-                    this.rejectRequest(request, 'cancelled');
+                    this.rejectRequest(request, NetFailureReason.Cancelled);
                     continue;
                 }
                 if (now - request.timeStamp > requestTimeout) {
                     if (request.allowRetry === false) {
-                        this.rejectRequest(request, 'timeout');
+                        this.rejectRequest(request, NetFailureReason.Timeout);
                         continue;
                     }
                     this.error("协议超时", request.messageName, request.index);

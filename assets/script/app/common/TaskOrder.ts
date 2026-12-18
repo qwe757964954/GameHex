@@ -1,4 +1,3 @@
-/** 任务展示分组：可领取置顶、进行中居中、已领取沉底。 */
 export enum TaskPhase {
     Claimable = 'claimable',
     Taken = 'taken',

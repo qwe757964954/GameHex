@@ -300,7 +300,7 @@ function procedures(loadTips: () => Promise<readonly string[]> = async () => [])
         // 但**模块本身**必须在白名单里 —— 缺了会在沙箱 require 阶段就 `Unexpected dependency`
         // 抛掉，整个文件的所有用例一起红（这正是"新增 import 不补依赖"那个坑）。
         // 返回空表即可：那两处只用于日志与"没推送就留空占位"。
-        '../net/CacheMgr': { CacheMgr: { instance: { getTlCmdArtifact: () => [], getTlCmdRole: () => [] } } },
+        '../cache/CacheMgr': { CacheMgr: { instance: { getTlCmdArtifact: () => [], getTlCmdRole: () => [] } } },
         '../../framework/procedure/ProcedureManager': { ProcedureManager: { instance: null, navigate: (route: string, params: unknown) => navigations.push({ route, params }), onSwitchSettled: () => () => undefined } },
         '../zcds/ZCGame': { MAP_DIRECTORY: 'config/maps', ZCGame: class ZCGame {} },
         '../zcds/application/ZCGameLoader': { ZCGameLoader: Loader },

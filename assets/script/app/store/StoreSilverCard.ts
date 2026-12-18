@@ -7,12 +7,6 @@ import type { IStoreSilverRow } from './StoreShopTable';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 铜钱铺的一张卡（`StoreSilver/List/Card0..3`）。
- *
- * ⚠️ `SaleText` 只有打了折的两张卡（`Card2`/`Card3`）有这个节点，所以它是**真可空**
- * 引用（`Label | null`），`render` 里必须判一下；其余引用每张卡都绑了，直接用。
- */
 @ccclass('StoreSilverCard')
 export class StoreSilverCard extends Component {
     @property({ type: Label, tooltip: 'Name：银币数量文案' })
@@ -33,13 +27,9 @@ export class StoreSilverCard extends Component {
     @property({ type: Node, tooltip: 'Price：价格条按钮' })
     priceButton: Node = null!;
 
-    /** 段页注入，用于把点击意图带商城根页身份派发出去。 */
     private page: StoreSectionPage = null!;
-    /** 本卡在段内的序号。 */
     private index = 0;
-    /** goldShop.id。 */
     private rowId = 0;
-    /** 日志用的行名。 */
     private label = '';
 
     onLoad(): void {

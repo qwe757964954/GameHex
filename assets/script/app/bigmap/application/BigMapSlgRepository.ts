@@ -1,5 +1,7 @@
+import { devLog } from '../../../framework/log/DevLog';
 import { ResourceScope } from '../../../core/asset/ResourceScope';
-import { type ScopedRequestOutcome, toCount, withTimeout, ScopedRequestStatus } from '../../net/RequestGuard';
+import { type ScopedRequestOutcome, ScopedRequestStatus } from '../../net/ScopedNetSender';
+import { toCount, withTimeout } from '../../net/RequestGuard';
 import {
     bigMapServerInstanceId, bigMapServerRecord, bigMapServerUint, normalizeBigMapBuild,
     normalizeBigMapBuildInfo, normalizeBigMapBuildQueue, normalizeBigMapGameInfo, projectBigMapServerBase,
@@ -246,7 +248,7 @@ export class BigMapSlgRepository {
     build(buildingId: number, position: number, instant = false): Promise<IBigMapSlgResult> {
         if (!this.config.buildings.has(buildingId) || !this.validPosition(position)) return this.invalid();
 
-        console.log(`[BigMap] 提交建造 ${buildingId}@${position}，ready=${this.ready}`
+        devLog(`[BigMap] 提交建造 ${buildingId}@${position}，ready=${this.ready}`
             + `（info=${this.info ? '有' : '无'} dirty=${this.isBuildDirty}）`);
         return this.write(BigMapSlgRequestName.CmdSlgBuildReqMsg, { buildingId, position, instant: instant ? 1 : 0 }, (rsp) => {
             const build = normalizeBigMapBuild(rsp.build);
@@ -436,7 +438,7 @@ export class BigMapSlgRepository {
 
         if (!this.firstSnapshotLogged) {
             this.firstSnapshotLogged = true;
-            console.log(`[BigMap] 基地快照已就绪：unlockQueue=${validated.unlockQueue}`
+            devLog(`[BigMap] 基地快照已就绪：unlockQueue=${validated.unlockQueue}`
                 + ` builds=${validated.builds.length} queues=${validated.queues.length}`);
         }
         this.emit();

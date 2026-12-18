@@ -3,14 +3,17 @@ import { PopupBase } from '../../framework/ui/PopupBase';
 import { type IPopupOpenParams } from '../../framework/ui/PopupDef';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
+import { roleRequestTip } from './RoleActions';
+import type { IRoleUiPort } from './RoleUiPort';
 import { RoleEvent } from './RoleEvents';
-import { roleRepository } from './RoleRepository';
 import { ROLE_TEXTS } from './RoleTexts';
 import { EquipWashAttrItem } from './EquipWashAttrItem';
+import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
 export interface IEquipWashPopupOpenParams {
+    port: IRoleUiPort;
     equipId: number;
     name: string;
     rank: number;
@@ -20,15 +23,6 @@ export interface IEquipWashPopupOpenParams {
     newEffectIds: readonly number[];
 }
 
-/**
- * 装备洗练对比确认弹窗（对齐 FGUI `组件_装备锻造_洗练分页.xml` 及老端 `LayerRoleEquipWash`）。
- *
- * 仅在装备锻造页面洗练请求成功后弹出，展示：
- *   - 左侧「洗练前」原有词条与右侧「洗练后」随机出的新词条对比；
- *   - 「取消」按钮：放弃新词条，保留原属性；
- *   - 「确认替换」按钮：发送替换确认协议，采用新属性；
- *   - 点击背景遮罩或关闭按钮默认取消保留原属性。
- */
 @ccclass('EquipWashPopup')
 export class EquipWashPopup extends PopupBase {
     static prefabPath = 'ui/Role/EquipWash';
@@ -69,6 +63,8 @@ export class EquipWashPopup extends PopupBase {
     private equipId = 0;
     private oldEffects: readonly string[] = [];
     private newEffects: readonly string[] = [];
+    private port: IRoleUiPort | null = null;
+    private pending = false;
 
     protected onInit(): void {
         this.bindEvents();
@@ -76,7 +72,9 @@ export class EquipWashPopup extends PopupBase {
 
     protected async onOpen(params?: IPopupOpenParams<IEquipWashPopupOpenParams> | IEquipWashPopupOpenParams): Promise<void> {
         const data = (params && 'userData' in params ? params.userData : params) as IEquipWashPopupOpenParams | undefined;
-        if (!data) return;
+        if (!data?.port) return;
+        this.port = data.port;
+        this.pending = false;
         this.equipId = data.equipId;
         this.oldEffects = data.oldEffects;
 
@@ -87,14 +85,14 @@ export class EquipWashPopup extends PopupBase {
         this.lvLabel.string = data.level > 0 ? `Lv.${data.level}` : '';
 
         const context = this.popupOpenContext;
-        const effects = await roleRepository.equipmentWashAttributes(data.newEffectIds, data.washValues);
+        const effects = await data.port.equipmentWashAttributes(data.newEffectIds, data.washValues);
         if (!context || context.cancelled) return;
         this.newEffects = effects;
         this.renderAttributeLists();
     }
 
     private bindEvents(): void {
-        this.closeBtn.node.on(Button.EventType.CLICK, () => this.onCancelClick());
+        this.closeBtn.node.on(Button.EventType.CLICK, this.onCancelClick, this);
         this.washBtn.node.on(Button.EventType.CLICK, this.onConfirmClick, this);
         this.cancelBtn.node.on(Button.EventType.CLICK, this.onCancelClick, this);
     }
@@ -104,7 +102,6 @@ export class EquipWashPopup extends PopupBase {
         this.renderRows(this.nextAttrItems, this.newEffects);
     }
 
-    /** 逐行填词条；行数固定 4，词条少时多出来的行由 `setEffect('')` 收起。 */
     private renderRows(items: readonly EquipWashAttrItem[], effects: readonly string[]): void {
         for (let i = 0; i < items.length; i++) {
             items[i].setEffect(effects[i] ?? '');
@@ -112,21 +109,41 @@ export class EquipWashPopup extends PopupBase {
     }
 
     private onConfirmClick(): void {
-        this.submitWashConfirm(true);
+        void this.submitWashConfirm(true);
     }
 
     private onCancelClick(): void {
-        this.submitWashConfirm(false);
+        void this.submitWashConfirm(false);
     }
 
-    private submitWashConfirm(change: boolean): void {
-        void roleRepository.requestGrowth('CmdEquipWashConformReqMsg', {
-            equipId: this.equipId,
-            change,
-        }, this, () => {
+    protected canCloseOnBlank(): boolean {
+        if (!this.pending) void this.submitWashConfirm(false);
+        return false;
+    }
+
+    private setPending(pending: boolean): void {
+        this.pending = pending;
+        this.closeBtn.interactable = !pending;
+        this.washBtn.interactable = !pending;
+        this.cancelBtn.interactable = !pending;
+    }
+
+    private async submitWashConfirm(change: boolean): Promise<void> {
+        const port = this.port;
+        if (!port || this.pending) return;
+        this.setPending(true);
+        try {
+            const status = await port.confirmEquipWash(this.equipId, change, this);
+            if (!this.isValid || !this.isPopupOpen) return;
+            if (status !== NetRequestStatus.Ok) {
+                FW.showTip(roleRequestTip(status));
+                return;
+            }
             FW.showTip(change ? ROLE_TEXTS.equipApplyWash : ROLE_TEXTS.equipKeepWash);
             if (change) EventMgr.instance.emit(RoleEvent.WashConfirmed, this.equipId);
             this.close();
-        });
+        } finally {
+            if (this.isValid) this.setPending(false);
+        }
     }
 }

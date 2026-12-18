@@ -53,25 +53,12 @@ export class MilitiaTalentItem extends Component {
     @property({ type: RedDot, tooltip: 'RedDot：红点（只给「下一级」显示，工程通用红点）' })
     redDot: RedDot = null!;
 
-    /**
-     * `BarFg`：节点之间的链条**前景**（`tf_bar_fg_3gong`）。
-     *
-     * 底图 `BarBg`（`tf_bar01_bg`）每格都有，前景在老端是 `gearDisplay controller="状态" pages="1,2"`
-     * ⇒ **未解锁态不显示**（链条没点亮）。这里是同一条规则的直译。
-     */
     @property({ type: Node, tooltip: 'BarFg：链条前景（未解锁态隐藏）' })
     barForeground: Node = null!;
 
     @property(Node)
     private upperRail: Node = null!;
 
-    /**
-     * 铺一格（**全部无条件写** —— 规则 82：比新旧会被 prefab 默认值短路）。
-     *
-     * @param cell      该格的判定结果（`MilitiaTable`，零 cc）
-     * @param iconFrame 天赋图标（`null` = 缺图留白）
-     * @param redDot    红点数（0 = 不显示）
-     */
     render(
         cell: IMilitiaTalentCell,
         iconFrame: SpriteFrame | null,
@@ -105,7 +92,6 @@ export class MilitiaTalentItem extends Component {
         this.descLabel.string = cell.effectDesc;
 
         this.redDot.setRedDot(redDot > 0);
-        // 链条前景：未解锁不点亮（老端 gearDisplay 状态=1,2）。
         this.barForeground.active = cell.state !== MilitiaTalentState.Locked;
         this.upperRail.active = cell.state === MilitiaTalentState.Unlocked;
     }

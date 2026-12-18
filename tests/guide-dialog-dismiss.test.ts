@@ -42,6 +42,7 @@ runInNewContext(ts.transpileModule(
 ).outputText, {
     exports,
     console,
+    devLog: () => {},
     EventMgr: { instance: { emit: (name: string, payload: ISignal['payload'], source: object) => { signals.push({ name, payload, source }); } } },
     GuideEvent,
 });
@@ -49,7 +50,7 @@ runInNewContext(ts.transpileModule(
 function fixture(lines: number, ringVisible = true) {
     signals.length = 0;
     const stub = {
-        index: 0, beats: new Array(lines).fill({}) as readonly object[], canAdvance: false, idleArmed: true,
+        index: 0, beats: new Array(lines).fill({}) as readonly object[], canAdvance: false, idleArmed: true, dialogClosed: false,
         stepId: '2-1', dialogBox: { active: true }, focusRing: { active: ringVisible },
         // 2026-12-15 起收起对话条会把台词断点记进本地 + 上报控制器（跨 Tab 恢复用）。
         playedProgress: new Map<string, { index: number; dialogClosed: boolean }>(),
@@ -111,6 +112,15 @@ test('光圈还没显示（焦点未就绪）时也能收起：那一步的世�
     assert.equal(view.dialogBox.active, false, '焦点没就绪也必须收得掉');
     assert.equal(view.portraits, 1, '立绘跟着收');
     assert.equal(view.blockerNode.active, false, '同一帧撤掉点击区，别白吃一次点击');
+});
+
+test('对话已收起的 click 步再点：直接报 Advance，不再空翻看不见的台词', () => {
+    const view = fixture(3);
+    view.dialogClosed = true;
+    view.canAdvance = true;
+    view.onTap();
+    assert.equal(view.played, 0, '台词已收不许再翻隐藏拍');
+    assert.deepEqual(signals.map(item => item.name), [GuideEvent.Advance]);
 });
 
 test('强制引导（holeLock）：点对话框既不翻句也不收层，只能点孔里的控件', () => {

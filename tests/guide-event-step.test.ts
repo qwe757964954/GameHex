@@ -41,10 +41,11 @@ function walkAll(progress: GuideProgress): void {
     assert.fail('步骤机在预期步数内没有结束');
 }
 
-test('真表：旁支步（救援 8-1、战斗宝箱 9-1/9-2、关卡预告 10-2、更换阵容 11-1）都 event / nextStep=end，且排在主链之后', () => {
+test('真表：旁支步（救援 8-1、战斗宝箱 9-1/9-2、关卡预告 10-2、解锁分裂菇 + 更换阵容 11-1~11-5、首领战前/战后 12-1/13-1）都 event / nextStep=end，且排在主链之后', () => {
     const events = STEPS.filter(isGuideEventStep);
-    assert.deepEqual(events.map(step => step.stepId), ['8-1', '9-1', '9-2', '10-2', '11-1'],
-        '救援 8-1 + 战斗宝箱两步 + 关卡预告一步 + 更换阵容一步，五步都必须在表里（8-2 已升成主链尾巴）');
+    assert.deepEqual(events.map(step => step.stepId),
+        ['8-1', '9-1', '9-2', '10-2', '11-1', '11-2', '11-3', '11-4', '11-5', '12-1', '13-1'],
+        '救援 8-1 + 战斗宝箱两步 + 关卡预告一步 + 解锁分裂菇/更换阵容五步 + 10005 战前/战后两步，十一步都必须在表里（8-2 已升成主链尾巴）');
 
     // 2026-12-15 起主链收尾是 `8-2 解救完成`（原 `6-2 拯救完成` 已并入；旧 `7-1` 已删）。
     const lastMainIndex = STEPS.map(step => step.stepId).lastIndexOf('8-2');
@@ -122,17 +123,72 @@ test('主链走完后仍能播旁支，且旁支期间不算「已结束」', ()
     assert.equal(progress.isFinished, true);
 });
 
-test('更换阵容（11-1 / D21）：激活 332 后播一次，焦点指阵容页「队伍编辑」，判据 teamEditTapped', () => {
+test('解锁分裂菇 + 更换阵容（11-1~11-5 / D21~D25）：五段旁支逐步切换，全程强制到最后一段变弱引导', () => {
     const byId = new Map(STEPS.map((step) => [step.stepId, step]));
     const step = byId.get('11-1');
     assert.ok(step, '11-1 不存在');
     assert.equal(isGuideEventStep(step), true, '11-1 是旁支步');
     assert.equal(step.dialogId, 'D21');
-    assert.equal(step.focusNode, 'CardLineup/TeamEdit');
-    assert.equal(step.maskType, 'hole', '孔内要能点到「队伍编辑」按钮，不能锁屏/吞点击');
+    assert.equal(step.focusNode, 'CardList/Card_68014', '第一段只亮分裂菇卡牌');
+    assert.equal(step.maskType, 'holeLock', '点英雄 icon 进卡牌页后整套流程都是强制引导');
     assert.equal(step.requireAction, 'click');
-    assert.equal(step.completeCond, 'teamEditTapped');
+    assert.equal(step.completeCond, 'cardSelected:68014');
     assert.equal(step.nextStep, GUIDE_STEP_END);
+
+    const unlock = byId.get('11-2');
+    assert.ok(unlock, '11-2 不存在');
+    assert.equal(unlock.dialogId, 'D22');
+    assert.equal(unlock.focusNode, 'CardDetail/BtnUpgrade', '详情页亮「解锁」按钮');
+    assert.equal(unlock.maskType, 'holeLock');
+    assert.equal(unlock.completeCond, 'cardLevelUp:68014');
+    assert.equal(unlock.nextStep, GUIDE_STEP_END);
+
+    const back = byId.get('11-3');
+    assert.ok(back, '11-3 不存在');
+    assert.equal(back.dialogId, 'D23');
+    assert.equal(back.focusNode, 'CardDetail/Back', '关掉新英雄解锁页后亮详情页返回按钮');
+    assert.equal(back.maskType, 'holeLock');
+    assert.equal(back.completeCond, 'cardDetailBackTapped:68014');
+    assert.equal(back.nextStep, GUIDE_STEP_END);
+
+    const edit = byId.get('11-4');
+    assert.ok(edit, '11-4 不存在');
+    assert.equal(edit.dialogId, 'D24');
+    assert.equal(edit.focusNode, 'CardLineup/TeamEdit', '回卡牌页亮「队伍编辑」按钮');
+    assert.equal(edit.maskType, 'holeLock');
+    assert.equal(edit.completeCond, 'teamEditTapped');
+    assert.equal(edit.nextStep, GUIDE_STEP_END);
+
+    const board = byId.get('11-5');
+    assert.ok(board, '11-5 不存在');
+    assert.equal(board.dialogId, 'D25');
+    assert.equal(board.focusNode, '', '弱引导只留对话条，不再挖孔');
+    assert.equal(board.maskType, 'none', '打开布阵弹窗后变成弱引导');
+    assert.equal(board.requireAction, 'click');
+    assert.equal(board.completeCond, 'lineupCardDeployed', '点下阵再点新卡上阵后完成');
+    assert.equal(board.nextStep, GUIDE_STEP_END);
+});
+
+test('10005 首领战前 / 战后（12-1 / 13-1）：弱引导不设遮罩，点击就关闭', () => {
+    // 2026-12-17 用户：「对话引导强制弹出，不设遮罩，点击就关闭」⇒ maskType=none + 完成判据 click。
+    const byId = new Map(STEPS.map((step) => [step.stepId, step]));
+    const expected = [
+        { stepId: '12-1', flowName: '首领战前', dialogId: 'D26' },
+        { stepId: '13-1', flowName: '首领战后', dialogId: 'D27' },
+    ] as const;
+    for (const want of expected) {
+        const step = byId.get(want.stepId);
+        assert.ok(step, `${want.stepId} 不存在`);
+        assert.equal(step.flowName, want.flowName);
+        assert.equal(isGuideEventStep(step), true, '都是旁支步（不接主链、不进已完成集）');
+        assert.equal(step.maskType, 'none', '不设遮罩');
+        assert.equal(step.focusNode, '', '没有焦点控件，只出对话条');
+        assert.equal(step.requireAction, 'click');
+        assert.equal(step.dialogId, want.dialogId);
+        assert.equal(step.completeCond, 'click', '点击就关闭并推进');
+        assert.equal(step.skipAble, false, '强制弹出，不可跳过');
+        assert.equal(step.nextStep, GUIDE_STEP_END);
+    }
 });
 
 test('旁支在播（未读完）时存档带 pendingEventStepId：切页/重登仍在同一步，播完清掉', () => {

@@ -1,4 +1,4 @@
-import { instantiate, Node, Prefab, type SpriteFrame } from 'cc';
+import { instantiate, Node, Prefab, UITransform, type SpriteFrame } from 'cc';
 import type { ITerritoryMapPoint } from '../model/TerritoryMapLayout';
 import { TerritoryHexItem } from './TerritoryHexItem';
 
@@ -12,7 +12,6 @@ export interface IHexGridPoolReleaseHooks {
     stopSpawn(node: Node): void;
 }
 
-/** 六边格节点池与组件索引协作者：只管池化与布局排布，单格渲染与复位全部委托给 `TerritoryHexItem`。 */
 export class TerritoryHexGridPool {
     nodes = new Map<number, Node>();
     readonly items = new WeakMap<Node, TerritoryHexItem>();
@@ -54,7 +53,6 @@ export class TerritoryHexGridPool {
     ): Set<number> {
         const seen = new Set<number>();
         for (const cellId of points.keys()) seen.add(cellId);
-        // 先回收再创建，保证换章节点可当帧复用进池。
         for (const [cellId, node] of this.nodes) {
             if (seen.has(cellId)) continue;
             this.nodes.delete(cellId);
@@ -130,6 +128,7 @@ export class TerritoryHexGridPool {
         if (this.poolRoot?.isValid) return this.poolRoot;
         const root = new Node(TERRITORY_HEX_POOL_NODE);
         root.layer = gridLayer.layer;
+        root.addComponent(UITransform);
         root.active = false;
         root.setParent(gridLayer);
         this.poolRoot = root;

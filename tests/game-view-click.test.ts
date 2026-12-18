@@ -234,7 +234,7 @@ test('★MainTabHost：世界按钮点击时上报，且不在 switchTab 里上�
 test('底栏实际点击：世界报 2，其他可用入口报 1；初始化和路由跳转不上报', async () => {
     interface ITestButton {
         tabType: number;
-        node: { position: { x: number }; on(event: string, handler: () => void): void };
+        node: { position: { x: number }; on(event: string, handler: (button?: { node: unknown }) => void, target?: unknown): void };
         enabled: boolean;
         select: (() => void) | null;
         setEnabled(enabled: boolean): void;
@@ -249,7 +249,7 @@ test('底栏实际点击：世界报 2，其他可用入口报 1；初始化和�
         showPage(): void; renderNav(tab: number): void;
     }
     const buttons: ITestButton[] = [0, 1, 2, 3, 4, 5, 6].map((tabType) => ({
-        tabType, node: { position: { x: tabType }, on(_event, handler) { buttons[tabType].select = handler; } }, enabled: false, select: null,
+        tabType, node: { position: { x: tabType }, on(_event, handler, target) { buttons[tabType].select = () => handler.call(target, { node: buttons[tabType].node }); } }, enabled: false, select: null,
         setEnabled(enabled) { this.enabled = enabled; },
         bindSelect(select) { this.select = select; },
         bindRedDotExpr() {},
@@ -362,7 +362,7 @@ test('★open 表锁态：锁格点击只弹解锁提示不切页，表放开后
         renderFeatureLocks(locks: ReadonlyMap<number, { locked: boolean; tip: string }>): void;
     }
     const buttons: ILockButton[] = [0, 1, 2, 3, 4, 5, 6].map((tabType) => ({
-        tabType, node: { position: { x: tabType }, on(_event, handler) { buttons[tabType].select = handler; } },
+        tabType, node: { position: { x: tabType }, on(_event, handler, target) { buttons[tabType].select = () => (handler as (button?: { node: unknown }) => void).call(target, { node: buttons[tabType].node }); } },
         enabled: false, select: null,
         setEnabled(enabled) { this.enabled = enabled; },
         bindSelect(select) { this.select = select; },

@@ -200,8 +200,9 @@ test('★呼吸：几何画一次，亮度只改 UIOpacity；关掉即收画布'
 });
 
 test('★源码守卫：驱动判据只有 4-4 一步，且视图侧不写死色值以外的东西', () => {
-    const stepSource = require('node:fs').readFileSync(
-        'assets/script/app/guide/model/GuideStepConfig.ts', 'utf8') as string;
-    assert.match(stepSource, /GUIDE_CLAIMABLE_HIGHLIGHT_STEPS: readonly string\[\] = \['4-4'\]/,
-        '白边只跟 4-4（4-3 的注意力在双指手势，4-5 的焦点换成抽到的卡）');
+    const { GUIDE_CLAIMABLE_HIGHLIGHT_STEPS, isGuideClaimableHighlightStep } =
+        require('../assets/script/app/guide/model/GuideStepConfig');
+    assert.deepEqual(GUIDE_CLAIMABLE_HIGHLIGHT_STEPS, ['4-4']);
+    assert.ok(Object.isFrozen(GUIDE_CLAIMABLE_HIGHLIGHT_STEPS));
+    assert.deepEqual(['4-3', '4-4', '4-5'].map(isGuideClaimableHighlightStep), [false, true, false]);
 });

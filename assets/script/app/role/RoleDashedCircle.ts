@@ -2,12 +2,6 @@ import { _decorator, CCFloat, CCInteger, Color, Component, Graphics } from 'cc';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 空宝石槽位的虚线圆环。
- *
- * 现有美术里没有可直接复用的虚线圆环切图，这里用 `Graphics` 绘制；
- * 不新增图片资源，颜色与半径均可在 Prefab 中调整。
- */
 @ccclass('RoleDashedCircle')
 export class RoleDashedCircle extends Component {
     @property({ type: CCFloat, tooltip: '圆环半径（像素）' })
@@ -30,7 +24,6 @@ export class RoleDashedCircle extends Component {
         this.redraw();
     }
 
-    /** 数据或尺寸变化后重绘；绘制命令不参与序列化，运行时由组件重建。 */
     public redraw(): void {
         const graphics = this.getComponent(Graphics) ?? this.addComponent(Graphics);
         graphics.clear();

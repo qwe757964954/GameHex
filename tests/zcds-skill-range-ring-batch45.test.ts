@@ -33,7 +33,7 @@ import { assetPath } from './helpers/asset-paths';
  */
 
 const ROOT = process.cwd();
-const BUILDER = join(ROOT, 'tools/build_range_ring_fx.py');
+const BUILDER = join(ROOT, 'tools/fx/build_range_ring_fx.py');
 const MODEL_DIR = join(ROOT, 'assets/script/app/zcds/model');
 
 /** 读 remoteRef 的列存表（`{k,v}` ⇒ 行对象）。*/
@@ -51,7 +51,7 @@ function builderNumber(name: string): number {
     //  右侧可能是纯数字，也可能是 `round(255 * 0.35)` 这类简单算式 —— 一起算掉，
     //  否则「脚本里改成算出来的值」时测试会假装常量不存在（比算错更难查）。
     const match = new RegExp(`^${name}\\s*=\\s*([^#\\n]+)`, 'm').exec(source);
-    assert.ok(match, `tools/build_range_ring_fx.py 里找不到常量 ${name}`);
+    assert.ok(match, `tools/fx/build_range_ring_fx.py 里找不到常量 ${name}`);
     const expression = match![1].trim().replace(/\bround\(/g, 'Math.round(');
     const value = Number(new Function(`return ${expression};`)());
     assert.ok(Number.isFinite(value), `${name} 的表达式算不出数：${expression}`);

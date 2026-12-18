@@ -7,8 +7,8 @@ import { CmdRankMatchReportType, CmdRankMatchTargetType } from '../generated/net
 import { FEATURE_OPEN_TABLE } from '../main/MainFeatureAccess';
 import { MainTab, MainTabTarget, mainTabTarget } from '../main/MainTabModel';
 import { GameNet } from '../net/GameNet';
-import { ScopedRequestStatus } from '../net/RequestGuard';
-import type { ScopedRequestOutcome } from '../net/RequestGuard';
+import { ScopedRequestStatus } from '../net/ScopedNetSender';
+import type { ScopedRequestOutcome } from '../net/ScopedNetSender';
 import type { RankMatchReader } from '../rankMatch/application/RankMatchRepository';
 import { MainPageComposition } from './main/MainPageComposition';
 
@@ -206,7 +206,7 @@ function createSampleReader(): RankMatchReader {
 export const rankMatchSampleReader: RankMatchReader = createSampleReader();
 
 const readOffline = async () => ({ status: ScopedRequestStatus.Offline } as const);
-export const rankMatchOfflineReader: RankMatchReader = {
+export const rankMatchOfflineReader: RankMatchReader = Object.freeze({
     getInfo: readOffline,
     getOpponents: readOffline,
     refreshOpponents: readOffline,
@@ -214,4 +214,4 @@ export const rankMatchOfflineReader: RankMatchReader = {
     getReports: readOffline,
     getSeason: readOffline,
     dispose() {},
-};
+});

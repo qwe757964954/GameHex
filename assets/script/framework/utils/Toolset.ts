@@ -1,3 +1,4 @@
+import { devLog } from '../log/DevLog';
 import { ScriptObject } from "../base/ScriptObject";
 import { BindListener, DataBinder } from "../dataBinder/DataBinder";
 import { TmBindListener, TmDataBinder } from "../dataBinder/TmDataBinder";
@@ -18,7 +19,7 @@ export class ToolSet extends ScriptObject {
 
     static destroyToolSet(v: ToolSet) {
         if (v == null) {
-            console.log("destroyToolSet v null")
+            devLog("destroyToolSet v null")
             return
         }
         v._checkDestroy = 1;

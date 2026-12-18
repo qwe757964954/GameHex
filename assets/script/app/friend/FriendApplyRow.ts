@@ -1,13 +1,3 @@
-/**
- * 「好友申请」列表里的一行（节点对应 FGUI `好友/组件/组件_申请列表项`）。
- *
- * 与 `FriendRow` 的差别：没有 `展示删除界面` controller（没有勾选框、没有删除模式位移）；
- * 头像 72×72（`FriendRow` 是 50×50）；右侧是两个按钮（拒绝 = 深色，添加 = 金色）。
- *
- * 两张按钮底图直接序列化在 prefab 上，运行时不换图 —— 没有「图没预加载到 ⇒ 按钮留白」的风险。
- * 整行会被虚拟列表 clone 复用，`render()` 里每一处状态都要绝对赋值。
- */
-
 import { _decorator, Button, Component, Label, Node, Sprite } from 'cc';
 import { FriendAvatarLoader } from './FriendAvatar';
 import type { IFriendRowView } from './FriendTable';
@@ -43,7 +33,6 @@ export class FriendApplyRow extends Component {
     @property({ type: Node, tooltip: 'AgreeBtn：添加按钮（金色底图）' })
     agreeButton: Node = null;
 
-    /** 两个回调由宿主在每次铺行时重设（回调里必须按 index 现取当前行）。 */
     onAgree: (() => void) | null = null;
     onReject: (() => void) | null = null;
 
@@ -55,7 +44,6 @@ export class FriendApplyRow extends Component {
         this.agreeButton.on(Button.EventType.CLICK, this.emitAgree, this);
     }
 
-    /** 铺一行（所有状态绝对赋值）。 */
     render(view: IFriendRowView): void {
         this.lvLabel.string = view.level;
         this.nameLabel.string = view.name;
@@ -63,7 +51,6 @@ export class FriendApplyRow extends Component {
         this.avatar?.apply(view.avatarId);
     }
 
-    /** 整行藏掉（列表数据不足时由宿主调用）。 */
     hide(): void {
         this.node.active = false;
     }

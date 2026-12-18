@@ -1,9 +1,8 @@
-/** 身份优先读 CmdRole，登录会话仅兜底 roleId；战斗数值等待服务端回包。 */
 import { sys } from 'cc';
 import { applyHeadArt } from '../HeadArtModel';
 import type { MatchProfileLookup } from '../battle/BattleStartModel';
 import { cardRepository } from '../card/CardRepository';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { toIdString } from '../net/RequestGuard';
 import { getPlayerDeck } from '../zcds/model/ZCCombatCatalog';
 import { LOCAL_PLAYER, MATCH_CARD_SLOTS, type MatchCardData, type MatchPlayerData } from './MatchTypes';
@@ -11,7 +10,6 @@ import { LOCAL_PLAYER, MATCH_CARD_SLOTS, type MatchCardData, type MatchPlayerDat
 export interface SelfIdentity {
     readonly roleId: string;
     readonly name: string;
-    /** head 表中的头像 id，非资源名。 */
     readonly avatarId: string;
 }
 
@@ -51,15 +49,10 @@ function readFromLoginSession(): SelfIdentity | null {
     }
 }
 
-/** 不缓存空身份，避免登录数据稍后到达时仍读不到。 */
 export function readSelfIdentity(): SelfIdentity | null {
     return readFromRoleCache() ?? readFromLoginSession();
 }
 
-/**
- * 我方卡牌：优先用「卡牌阵容」页写下的本地快照（首帧也能有真实阵容），
- * 没有快照再用运行时注入的玩家卡组；保持阵容顺序。
- */
 function selfCards(lookup?: MatchProfileLookup | null): readonly MatchCardData[] {
     if (!lookup) return [];
     const deck = cardRepository.getCachedLineupSnapshot()?.cards ?? getPlayerDeck();
@@ -74,15 +67,12 @@ function selfCards(lookup?: MatchProfileLookup | null): readonly MatchCardData[]
             roleIcon: info.roleIcon,
             headIcon: info.headIcon,
             headRoot: info.headRoot,
-            // 等级只认服务端开战快照（`unit.heroes[].level`）。这里先给 0，
-            // 卡面不显示等级，等服务端回包由 `applyUnitToPlayerView` 整批换掉。
             level: 0,
         });
     }
     return cards;
 }
 
-/** 返回独立展示副本，昵称与头像分别覆盖。 */
 export function buildSelfPlayerData(
     identity: SelfIdentity | null = readSelfIdentity(),
     lookup?: MatchProfileLookup | null,

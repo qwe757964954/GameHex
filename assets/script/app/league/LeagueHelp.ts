@@ -1,32 +1,11 @@
-/**
- * 联盟帮助页（轻量）。
- *
- * 老端 `CtrlAlert.OpenHelpe(id)` 按字符串 id 查 `IRefsystemDesc` 配置表弹帮助面板；
- * Demo3.8 没有 `CtrlAlert`、也没迁那份配置表 ⇒ 这里用一张**静态注册表**承接，
- * 内容由本工程补（见 `LEAGUE_HELP_CONTENT`）。目标面板复用通用 `CommonTips`
- * （title + 多行 content + 单确认按钮），无需新 prefab。
- *
- * 已接线：
- * - `LeaguePage.BtnHelp`      → `openLeagueHelp('league')`
- * - `LeagueNorthExpeditionPage.HelpBtn` → `openLeagueHelp(LEAGUE_NORTH_HELP_ID)`
- */
 import { FW } from '../../framework/FW';
 import { CommonTips } from '../common/CommonTips';
 
 interface LeagueHelpEntry {
-    /** 弹窗标题。 */
     title: string;
-    /** 正文（多行，用 `\n` 分行，对齐成员资料卡写法）。 */
     content: string;
 }
 
-/**
- * 帮助内容注册表。key = 老端 `OpenHelpe(id)` 的 id。
- *
- * 老端这些文案来自 `IRefsystemDesc` 配置表，本工程未迁那份表，这里**手写静态兜底**
- * （与联盟其它「配置没迁就静态兜底」的口径一致，如 `LEAGUE_NORTH_HELP_ID`）。
- * 要补新帮助页，往这里加一条即可。
- */
 const LEAGUE_HELP_CONTENT: Record<string, LeagueHelpEntry> = {
     league: {
         title: '联盟帮助',
@@ -52,7 +31,6 @@ const LEAGUE_HELP_CONTENT: Record<string, LeagueHelpEntry> = {
     },
 };
 
-/** 打开联盟帮助面板；id 找不到时给一条明确提示（不静默失败）。 */
 export function openLeagueHelp(id: string): void {
     const entry = LEAGUE_HELP_CONTENT[id];
     if (!entry) {

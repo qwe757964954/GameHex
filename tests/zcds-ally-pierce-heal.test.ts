@@ -1,3 +1,5 @@
+import { ZCStatOperation } from '../assets/script/app/generated/refGen/ZCConfigEnums';
+import { configSource } from './helpers/config-source';
 /**
  * 第 10 批：102401「裂变共鸣」→「贯穿滋养」，机制换成「子弹穿过己方单位回血」。
  *
@@ -36,7 +38,7 @@ import { readSource } from './helpers/source-text';
 import { readRefTable, rowsOf } from './helpers/ref-kvc';
 
 const REMOTE = 'assets/remoteRef';
-const CLIENT = 'D:/Alan/Project/POW/doc/塔防数据配置/json/client';
+const CLIENT = configSource('client');
 
 // ── 共享：两份产物的读表工具 ─────────────────────────────────────────────────
 
@@ -108,7 +110,7 @@ test('102401 攻速走子链 192401（三档同档解锁），与主链共用一
             assert.equal(String(row.skillName), '贯穿滋养', `L${tier + 1} 子链名字要跟主链一致`);
             assert.equal(Number(row.modifierId), SLOT_MODIFIER[tier]);
             assert.equal(row.statId, 'attackSpeed', `L${tier + 1} 子链只承载攻速`);
-            assert.equal(row.operation, 'addRate');
+            assert.equal(row.operation, ZCStatOperation.AddRate);
             assert.ok(Math.abs(Number(row.value) - ATTACK_SPEED[tier]) < 1e-9, `L${tier + 1} 攻速 ${ATTACK_SPEED[tier]}`);
             assert.equal(Number(row.unlockHeroLevel), UNLOCK[tier], `L${tier + 1} 与主链同档，否则尾巴会晚一格生效`);
         }
@@ -324,7 +326,8 @@ test('弹道三个新字段已登记进快照校验（丢了就等于读档后�
 // ── 四、全链路：真的把血加上去 ───────────────────────────────────────────────
 
 const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpTile', 'pvpPity',
-    'pvpTileGen', 'pvpTileGenParams'];
+    'pvpTileGen', 'pvpTileGenParams', 'skillAttrModifier', 'generalStar', 'pvpAttrMap', 'pvpModifierOverride',
+    'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus'];
 const tables = Object.fromEntries(names.map((name) => {
     const source = JSON.parse(readFileSync(`assets/remoteRef/${name}.json`, 'utf8'));
     return [name, Array.isArray(source)

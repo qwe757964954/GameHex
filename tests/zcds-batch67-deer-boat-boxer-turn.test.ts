@@ -86,8 +86,8 @@ test('① 火船可见内容 ≈ 小鹿可见宽度（1.2 → 3.25，从 35px �
 });
 
 test('① 生成器常量与 prefab 同步（改一处不改另一处 ⇒ 下次重跑就回退）', () => {
-    const script = readFileSync(`${ROOT}/tools/build_deer_guard_fx.py`, 'utf8');
-    assert.match(script, /^FIRE_SCALE = 3\.25$/m, 'tools/build_deer_guard_fx.py 的 FIRE_SCALE 必须是新值');
+    const script = readFileSync(`${ROOT}/tools/fx/build_deer_guard_fx.py`, 'utf8');
+    assert.match(script, /^FIRE_SCALE = 3\.25$/m, 'tools/fx/build_deer_guard_fx.py 的 FIRE_SCALE 必须是新值');
     assert.match(script, /^FIRE_UI_WIDTH = 396$/m);
     assert.match(script, /^FIRE_UI_HEIGHT = 126$/m);
 });

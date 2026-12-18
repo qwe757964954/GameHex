@@ -1,3 +1,6 @@
+import { assertRegisteredSkill } from './helpers/skill-registration';
+import { ZCSkillStateMode } from '../assets/script/app/generated/refGen/ZCConfigEnums';
+import { configSource } from './helpers/config-source';
 /**
  * 雷蕉（68022）「闪电链」102203（2026-11-18，第 17 批）—— 纯新增 `chain_damage` 车道。
  *
@@ -72,7 +75,7 @@ function readRows(name: string): Array<Record<string, unknown>> {
 
 function readClient(name: string): Array<Record<string, unknown>> {
     const source = JSON.parse(readFileSync(
-        `D:/Alan/Project/POW/doc/塔防数据配置/json/client/${name}.json`, 'utf8')) as
+        `${configSource('client')}/${name}.json`, 'utf8')) as
         | Array<Record<string, unknown>>
         | { data: Array<Record<string, unknown>> };
     return Array.isArray(source) ? source : source.data;
@@ -674,16 +677,9 @@ test('参数不全被拒时不吃 CD（下帧重试）', () => {
 
 // ────────────────────────────────────────────── 五、接线与白名单
 
-test('车道注册三处齐全：运行时 / 行为键白名单 / 触发系统', () => {
-    const runtime = readFileSync('assets/script/app/zcds/model/ZCSkillRuntime.ts', 'utf8');
-    assert.match(runtime, /key:\s*'chain_damage'/, '参数永远进不了运行时');
-    const schema = readFileSync('assets/script/app/zcds/model/ZCStatSchema.ts', 'utf8');
-    assert.match(schema, /'chain_damage'/, 'behaviorKey 不在白名单 ⇒ 计划行会被判非法');
-    const trigger = readFileSync('assets/script/app/zcds/model/systems/ZCSkillTriggerSystem.ts', 'utf8');
-    //  第五个参数 2026-11-20 起是「闸门访问器」而不是算好的 `release`：闪电链与飓风共用一个
-    //  `getRelease`，只在自己那一拍真要放的时候才去扫目标（见 `ZCSkillTriggerSystem.tick`）。
-    //  这条守卫只认「真的被调用 + 带着闸门」，不再钉死形参名。
-    assert.match(trigger, /applyChainLightning\(unit, params, now, context, \w+\)/, 'tick 里要真的被调用');
+test('闪电链使用配置白名单中已注册的运行时行为', () => {
+    // 触发系统由上方直接驱动 tick 的冷却和拒绝用例验证。
+    assertRegisteredSkill('chain_damage');
 });
 
 test('chainReadyAt 进了快照白名单（不还原会读档白送一次）', () => {
@@ -731,7 +727,7 @@ test('102203 三档：chain 前缀 + 4/6/8 个 + 90/100/120% + 递减 + 终跳�
                 '参数全带 chain 前缀，否则会串到 102201 / 102202 / 102204');
             assert.equal(row.behaviorKey, ZC_CHAIN_BEHAVIOR_KEY);
             assert.equal(row.skillKind, 'active_cd');
-            assert.equal(row.stateMode, 'none');
+            assert.equal(row.stateMode, ZCSkillStateMode.None);
             assert.equal(Number(row.unitId), Number(UNIT_ID));
             assert.equal(Number(row.pvpSkillId), SKILL_ID);
             assert.equal(Number(row.unlockHeroLevel), [5, 18, 27][index]);

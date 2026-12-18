@@ -6,7 +6,7 @@ export interface IMainTabItem {
 
 export const MAIN_TAB_ITEMS: readonly IMainTabItem[] = Object.freeze([
     { name: '商店' },
-    { name: '英雄' },
+    { name: '卡牌' },
     // 角色（人物）入口：宝石可合成（服务端）∪ 装备可锻造（`RDEquipLevelUp`，与角色页装备页签同一变量）。
     { name: '角色', rdExpr: '[RDTabGem]+([RDEquipLevelUp])' },
     // 「领地」指主城页，不是角色主界面。

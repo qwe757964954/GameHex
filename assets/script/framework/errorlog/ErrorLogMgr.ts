@@ -1,6 +1,7 @@
 import { EngineMain } from "../../engine/EngineMain";
 import { FW } from "../FW";
 import { ScriptObject } from "../base/ScriptObject";
+import { devLog } from "../log/DevLog";
 import { Timer } from "../utils/Timer";
 
 
@@ -32,9 +33,8 @@ export class ErrorLogMgr extends ScriptObject {
     private tlPush: Array<ErrorMapStruct>
     private timer: Timer;
 
-    //跟业务层相关的，需要等业务初始化后由业务调用初始化
-    //todo 后续读取后台发送的报错上报地址
-    private url: string //= "http://10.21.210.122:9503/center/clientLog"
+    /** 上报地址 / errorId / gameId 由业务初始化时通过 {@link InitData} 注入。 */
+    private url: string
     private errorId: string
     private gameId: string
 
@@ -87,7 +87,7 @@ export class ErrorLogMgr extends ScriptObject {
         let key = errorLog + message
         let value = stack || ""
         let strCompare = value.slice(0, 6000)
-        console.log("strCompare:", strCompare)
+        devLog("strCompare:", strCompare)
         //方法堆栈筛选 ios不支持正则中的断言匹配
         let regex: RegExp = /at [a-zA-Z0-9]+.[a-zA-Z0-9]+/gim;
         //行数筛选
@@ -100,22 +100,14 @@ export class ErrorLogMgr extends ScriptObject {
         if (!regExpMatchArray2)
             return
         
-        // console.log(regex)
-        // console.log(regex2)
         let str = ""
-        // console.log("==========================")
         for (let regExpMatch of regExpMatchArray) {
-            // console.log(regExpMatch)
             str += regExpMatch
         }
-        // console.log("==========================")
-        // console.log("---------------------------")
 
         for (let regExpMatch2 of regExpMatchArray2) {
-            // console.log(regExpMatch2)
             str += regExpMatch2
         }
-        // console.log("-----------------------------")
 
         let hash = this.hash(str)
         let tlStruct = this.errorMap.get(key)

@@ -2,7 +2,7 @@ import { ControllerBase, type IControllerContext } from '../../framework/control
 import { EventMgr } from '../../framework/event/EventMgr';
 import * as PvpWallService from '../battle/PvpWallService';
 import { readItemCounts } from '../card/ItemBag';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { GameNet } from '../net/GameNet';
 import { WallEvent, type WallIntentEvent, type WallOutputEvent, WallOutput, WallIntent } from './WallEvents';
 import * as WallRepository from './WallRepository';

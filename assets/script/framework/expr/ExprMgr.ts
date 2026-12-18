@@ -192,15 +192,17 @@ class ExprEventProxy extends ScriptObject {
         this.toolSet.destroy()
     }
 
-    private GetTlHandlerBy(event: string) {
-        if (this.tmHandler.has(event) == false) {
-            this.tmHandler.set(event, new Set())
+    private GetTlHandlerBy(event: string): Set<ExprEventProxyHandler> {
+        let handlers = this.tmHandler.get(event)
+        if (!handlers) {
+            handlers = new Set()
+            this.tmHandler.set(event, handlers)
         }
         if (this.tmEvent.has(event) == false) {
             let tmHandler = this.tmHandler
-            let func = (...args) => {
-                if (tmHandler.has(event)) {
-                    let tl = tmHandler.get(event)
+            let func = (...args: any[]) => {
+                let tl = tmHandler.get(event)
+                if (tl) {
                     for (let handler of tl) {
                         handler.listener.call(handler.caller, ...args)
                     }
@@ -214,7 +216,7 @@ class ExprEventProxy extends ScriptObject {
             this.tmEvent.set(event, handler)
             this.eventproxy.add(event, func, this)
         }
-        return this.tmHandler.get(event)
+        return handlers
     }
 
     Add(event: string, listener: Function, caller: any) {
@@ -239,8 +241,10 @@ class ExprEventProxy extends ScriptObject {
 
             //如果队列为空就移除监听
             if (tlHandler.size == 0) {
-                let handler = this.tmEvent.get(event)
-                this.eventproxy.remove(handler.event, handler.listener, handler.caller)
+                let eventHandler = this.tmEvent.get(event)
+                if (eventHandler) {
+                    this.eventproxy.remove(eventHandler.event, eventHandler.listener, eventHandler.caller)
+                }
                 this.tmEvent.delete(event)
             }
             result = true
@@ -252,7 +256,7 @@ class ExprEventProxy extends ScriptObject {
         return result
     }
 
-    Execute(event: string, ...args) {
+    Execute(event: string, ...args: any[]) {
         this.eventproxy.execute(event, ...args)
     }
 }

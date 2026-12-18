@@ -5,7 +5,7 @@
  *
  * 背景：美术只丢了 30 张 864×883 的散图（`245-3-standby_loop_*`），目录里**没有**
  * prefab / anim / pac —— 与麻辣铁锅、磁电菇、雷蕉那几批一模一样的半成品状态。
- * 生成器 = `tools/build_dawtianlu_flame_aura_fx.py`，产出的结构必须与
+ * 生成器 = `tools/fx/build_dawtianlu_flame_aura_fx.py`，产出的结构必须与
  * `持续光环伤害效果`（老光柱）逐字同构，否则导入器认不出来。
  *
  * 这一段钉住四类「静默失败」：

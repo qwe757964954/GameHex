@@ -19,7 +19,7 @@ export class TmDataBinder<K = any, V = any, E = any> extends ScriptObject {
     //缓存监听者
     private tmListener = new Set<TmBindListener<K, V, E>>()
     //移除对象的回调
-    private removeCb: (k: K, v: V) => void = null
+    private removeCb: ((k: K, v: V) => void) | undefined = undefined
     constructor(removeCb?: (k: K, v: V) => void) {
         super()
         this.removeCb = removeCb
@@ -33,10 +33,7 @@ export class TmDataBinder<K = any, V = any, E = any> extends ScriptObject {
         }
 
         this.tm.clear()
-        this.tm = null
-
         this.tmListener.clear()
-        this.tmListener = null
 
         super.destroy()
     }
@@ -52,7 +49,7 @@ export class TmDataBinder<K = any, V = any, E = any> extends ScriptObject {
      * 获取一项数据
      * @param k 
      */
-    get(k: K): V {
+    get(k: K): V | undefined {
         return this.tm.get(k)
     }
 
@@ -130,7 +127,7 @@ export class TmDataBinder<K = any, V = any, E = any> extends ScriptObject {
             return
         }
 
-        tm.set(k, null)
+        tm.delete(k)
         this.notify(k, v, TmBindEvent.OnRemove, extra)
         if (this.removeCb) {
             this.removeCb(k, v)

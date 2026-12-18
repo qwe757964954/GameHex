@@ -40,7 +40,6 @@ export class EventProxy<T extends number | string> extends ScriptObject {
 
     destroy() {
         this.removeAll()
-        this._tmEvent = null;
         super.destroy()
     }
 
@@ -76,7 +75,9 @@ export class EventProxy<T extends number | string> extends ScriptObject {
         let keys = _tmEvent.keys
         for (let i = 0, len = keys.length; i < len; i++) {
             let eventHelp = _tmEvent.get(keys[i])
-            eventHelp.removeCallerListener(caller)
+            if (eventHelp) {
+                eventHelp.removeCallerListener(caller)
+            }
         }
 
         num = t.tmEventCaller.get(caller)
@@ -413,8 +414,7 @@ class EventHelp {
     private removeTmEventListener(eventListener: EventListener) {
         let caller = eventListener.caller
         if (caller != null) {
-            let num = this.tmEventCaller.get(caller)
-            num = num - 1;
+            let num = (this.tmEventCaller.get(caller) ?? 0) - 1;
             if (num > 0) {
                 this.tmEventCaller.set(caller, num)
             } else {
@@ -445,21 +445,21 @@ class EventListener {
         return eventListener
     }
 
-    id: number;
+    id: number = 0;
     //自动移除
     // autoremove: boolean
     destroyed = true
 
     //调用者
     caller: any
-    callback: Function
+    callback: Function | null = null
 
     destroy() {
         let t = this
         t.destroyed = true
         t.caller = null;
         t.callback = null;
-        t.id = null;
+        t.id = 0;
         EventListener.tlEventListenerPool.push(t)
     }
 
@@ -474,7 +474,7 @@ class EventListener {
 
     execute(p1: any, p2: any, p3: any, p4: any, p5: any, p6: any): boolean {
         let t = this;
-        if (t.destroyed) {
+        if (t.destroyed || t.callback == null) {
             return false
         }
         if (t.caller != null) {

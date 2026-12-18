@@ -1,3 +1,4 @@
+import { recordRuntime } from './helpers/runtime-status';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -5,7 +6,9 @@ import test from 'node:test';
 import { ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
 import type { ZCSnapshot, ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import type { ZCSkillRuntimeDefinition } from '../assets/script/app/zcds/model/ZCSkillRuntime';
-import { ZCSkillRuntimeRegistry } from '../assets/script/app/zcds/model/ZCSkillRuntime';
+import { assertRegisteredSkill } from './helpers/skill-registration';
+import { readZCSkillMixStats } from '../assets/script/app/zcds/model/ZCStatSchema';
+import { ZCSkillStateMode, ZCStatOperation } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import type { ZCStatusStatMods } from '../assets/script/app/zcds/model/ZCStatusEffect';
 import { selfCastStatusId } from '../assets/script/app/zcds/model/ZCSelfCastFx';
 import { ZCSkillTriggerSystem } from '../assets/script/app/zcds/model/systems/ZCSkillTriggerSystem';
@@ -74,9 +77,9 @@ function harness(options: HarnessOptions = {}) {
     const context = {
         statusSystem: {
             hasDef: (id: string) => registered.has(id),
-            register: (definition: { id: string; statMods?: ZCStatusStatMods; durationSeconds?: number }) => {
+            ...recordRuntime(definition => {
                 registered.set(definition.id, definition);
-            },
+            }),
             apply: (unitId: string, statusId: string, extra?: { durationSeconds?: number }) => {
                 applied.push({ unitId, statusId, seconds: extra?.durationSeconds });
                 return { applied: true };
@@ -200,21 +203,15 @@ test('不吃普攻射程闸门：`inAttackRange` 恒 false 也照放', () => {
 // ────────────────────────────────────────────── 四、车道登记与源码守卫
 
 test('behaviorKey 已注册且是「只带数据」的 none 状态机', () => {
-    const registry = new ZCSkillRuntimeRegistry();
-    const definition = registry.register('counter_self_buff', 'none');
-    assert.ok(definition, '注册链可用');
-    const source = readSource('assets/script/app/zcds/model/ZCSkillRuntime.ts');
-    assert.match(source, /key:\s*'counter_self_buff',\s*stateMode:\s*ZCSkillStateMode\.None/, '车道必须注册');
-    const schema = readSource('assets/script/app/zcds/model/ZCStatSchema.ts');
-    assert.match(schema, /'counter_self_buff'/, 'SKILL_BEHAVIORS 白名单要有它，否则读表就炸');
+    const runtime = assertRegisteredSkill('counter_self_buff');
+    assert.equal(runtime.stateMode, ZCSkillStateMode.None);
 });
 
-test('bodySizePct 在四处登记点齐全（缺一处就是「配了没反应」）', () => {
-    const schema = readSource('assets/script/app/zcds/model/ZCStatSchema.ts');
-    assert.match(schema, /\| 'bodySizePct'/, '① ZCStatId 联合类型');
-    assert.match(schema, /'hpRegenPct', 'bulletSizeScale', 'bodySizePct',\n    'attackCount'/, '② STAT_IDS 集合');
-    assert.match(schema, /'hpRegenPct', 'bulletSizeScale', 'bodySizePct',\n\]/, '③ UNIT_STAT_IDS');
-    assert.match(schema, /bodySizePct: \['bodySizePct', null\]/, '④ STAT_TO_PATCH（第二个槽位必须是 null）');
+test('bodySizePct 配置能进入属性修改，禁止倍率叠加', () => {
+    assert.deepEqual(readZCSkillMixStats({ 'mix.bodySizePct.add': 0.25 }), [
+        { statId: 'bodySizePct', operation: ZCStatOperation.Add, value: 0.25 },
+    ]);
+    assert.throws(() => readZCSkillMixStats({ 'mix.bodySizePct.addRate': 0.25 }), /bodySizePct.*AddRate/);
     const runtime = readSource('assets/script/app/zcds/model/ZCModifierRuntime.ts');
     assert.match(runtime, /bodySizePct\?: number;/, 'ZCUnitStatPatch 字段');
     const status = readSource('assets/script/app/zcds/model/ZCStatusEffect.ts');
@@ -224,7 +221,7 @@ test('bodySizePct 在四处登记点齐全（缺一处就是「配了没反应�
 test('体型只进表现层：视图乘 bodyScale、模型不动 bodyRadius', () => {
     const view = readSource('assets/script/app/zcds/view/ZCUnitView.ts');
     assert.match(view, /\(unit\.bodyScale \?\? 1\)/, '本体缩放要乘');
-    assert.match(view, /this\.barOffsetY \* this\.visualSize \* \(unit\.gateScale \?\? 1\) \* \(unit\.bodyScale \?\? 1\)/,
+    assert.match(view, /const size = this\.visualSize \* \(unit\.gateScale \?\? 1\) \* \(unit\.bodyScale \?\? 1\);[\s\S]*?this\.barOffsetY \* size/,
         '血条偏移要跟着升，否则放大后血条陷进脑袋');
     const model = readSource('assets/script/app/zcds/model/ZCGameModel.ts');
     const start = model.indexOf('private syncBodyScale(): void {');

@@ -1,6 +1,14 @@
+import { devLog } from '../../../framework/log/DevLog';
 import { director, Director, instantiate, Node, Prefab } from 'cc';
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
+import { OfferController } from '../../main/OfferController';
+import { battleTokenRepository } from '../../battletoken/BattleTokenRepository';
+import { firstRechargeRepository } from '../../firstRecharge/FirstRechargeRepository';
+import { monthCardGiftRepository } from '../../monthcard/MonthCardGiftRepository';
+import { giftRepository } from '../../gift/GiftRepository';
+import { rechargeActivityRepository } from '../../gift/RechargeActivityRepository';
+import { rechargeDailyRepository } from '../../gift/RechargeDailyRepository';
 import { MainTabController } from '../../main/MainTabController';
 import { MainTab, MainTabHost } from '../../main/MainTabHost';
 import { MainTabEvent, type MainTabOutputEvent, MainTabOutput } from '../../main/MainTabEvents';
@@ -89,6 +97,9 @@ export class MainTabsComposition extends ControllerBase {
     ) {
         super(context, 'main-tabs-composition');
         this.tabs = this.createController();
+        const offers = this.createOfferController();
+        this.own(() => offers.dispose());
+        offers.start();
         this.chestRewards = this.createChestRewards();
         // ResourceScope 按登记逆序逐项释放并隔离失败，这里只登记句柄，不再手写释放顺序。
         this.own(() => this.guide?.dispose());
@@ -115,6 +126,13 @@ export class MainTabsComposition extends ControllerBase {
         }
         return new MainChestRewardCoordinator(this.context);
     }
+    private createOfferController(): OfferController {
+        return new OfferController(this.context, {
+            battle: battleTokenRepository, first: firstRechargeRepository, month: monthCardGiftRepository,
+            gift: giftRepository, total: rechargeActivityRepository, daily: rechargeDailyRepository,
+        });
+    }
+
     private createController(): MainTabController<Prefab> {
         return new MainTabController(this.context, {
             assetType: Prefab,
@@ -274,7 +292,7 @@ export class MainTabsComposition extends ControllerBase {
         const signature = Array.from(locks, ([tab, lock]) => `${tab}:${lock.locked ? '锁' : '开'}`).join(' ');
         if (signature !== this.lockSignature) {
             this.lockSignature = signature;
-            console.log(`[MainTabsComposition] 底栏锁态：${signature}（tab 下标:锁/开）`);
+            devLog(`[MainTabsComposition] 底栏锁态：${signature}（tab 下标:锁/开）`);
         }
         this.tabs.applyFeatureLocks(locks);
     }

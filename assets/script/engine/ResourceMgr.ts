@@ -1,3 +1,4 @@
+import { devLog } from '../framework/log/DevLog';
 import { resources, JsonAsset } from "cc";
 import { FW } from "../framework/FW"
 
@@ -118,7 +119,7 @@ export class ResourceMgr {
                     }
                 }
                 asset = await new Promise((resolve, reject) => {
-                    console.log(path)
+                    devLog(path)
                     resources.load(path, assetType, function (err, asset_) {
                         if (!err) {
                             resolve(asset_);

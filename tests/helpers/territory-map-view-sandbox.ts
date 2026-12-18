@@ -105,6 +105,7 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
                 Component: class {},
                 // `paintHexes` 把地皮色写回绝对白（状态不再靠染色）⇒ 桩要提供 `Color.WHITE`。
                 Color: { WHITE: { r: 255, g: 255, b: 255, a: 255 } },
+                game: { totalTime: 0 },
                 // 六边格池化：`buildHexNode` 会按 `Sprite.SizeMode.CUSTOM` 建兜底模板。
                 UITransform: class { contentSize = { width: 0, height: 0 }; setContentSize(w = 0, h = 0) { this.contentSize = { width: w, height: h }; } },
                 Sprite: class { static SizeMode = { CUSTOM: 0, TRIMMED: 1, RAW: 2 }; static Type = { SIMPLE: 0 }; trim = true; sizeMode = 0; enabled = true; spriteFrame: any = null; color: any = null; },
@@ -177,7 +178,29 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         if (id === './TerritoryResourceGainView') return { TerritoryResourceGainView: class {} };
         // 首领关守卫 / 宝箱救援英雄（2026-12 批次）：本夹具不演这两条，给空壳。
         if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
-        if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { modelTopOffset(): number | null { return null; } } };
+        if (id === './TerritoryChestRescueHeroView') return {
+            TerritoryChestRescueHeroView: class {
+                hasVisuals = false;
+                setPopSettledHandler(): void {}
+                sync(): void {}
+                clear(): void {}
+                step(): void {}
+                hasVisual(): boolean { return false; }
+                playPop(): boolean { return false; }
+                modelTopOffset(): number | null { return null; }
+                modelTopAnchor(): { x: number; y: number } | null { return null; }
+            },
+        };
+        // 角色点击表情（2026-12-17）：本夹具不验表情，给同形空壳。
+        if (id === './TerritoryCharacterEmoteView') return {
+            TerritoryCharacterEmoteView: class {
+                hasActive = false;
+                setArt(): void {}
+                clear(): void {}
+                play(): boolean { return false; }
+                step(): void {}
+            },
+        };
         if (id === './TerritoryChestRescueBubbleView') return {
             TerritoryChestRescueBubbleView: class { hasVisuals = false; sync() {} step() {} clear() {} },
         };
@@ -271,6 +294,7 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
                 stop() {}
                 reset() {}
                 step() { return false; }
+                remainingSeconds() { return 0; }
             },
         };
         if (id === './TerritoryHexSpawnCurve') return territoryHexSpawnModule;
@@ -404,7 +428,30 @@ if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantM
             };
         }
         if (id === './TerritoryChestRescueHeroView') {
-            return { TerritoryChestRescueHeroView: class { sync(): void {} clear(): void {} modelTopOffset(): number | null { return null; } } };
+            return {
+                TerritoryChestRescueHeroView: class {
+                    hasVisuals = false;
+                    setPopSettledHandler(): void {}
+                    sync(): void {}
+                    clear(): void {}
+                    step(): void {}
+                    hasVisual(): boolean { return false; }
+                    playPop(): boolean { return false; }
+                    modelTopOffset(): number | null { return null; }
+                    modelTopAnchor(): { x: number; y: number } | null { return null; }
+                },
+            };
+        }
+        if (id === './TerritoryCharacterEmoteView') {
+            return {
+                TerritoryCharacterEmoteView: class {
+                    hasActive = false;
+                    setArt(): void {}
+                    clear(): void {}
+                    play(): boolean { return false; }
+                    step(): void {}
+                },
+            };
         }
         // 锁住地块头顶的「解锁条件」气泡（2026-12-11 第 186 批，取代 182d 的进度条）：
         // 本夹具不验落点 / 数字（专项在 `territory-condition-bubble`），只要它不崩即可。

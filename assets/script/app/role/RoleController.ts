@@ -4,8 +4,10 @@ import { RoleEvent, type RoleIntentEvent, type RoleOutputEvent, RoleOutput, Role
 import { ROLE_NAV_READY, getGemChange, isRoleBagTabReady } from './RoleTable';
 import type { GameRequestStatus } from '../net/RequestGuard';
 import type { ProtoInput } from '../../framework/net/RequestMsg';
-import { type IRoleEquipGrowth, type IRoleEquipPlan, type IRoleGemGrowth, type IRoleGrowthProtocol, type IRoleDecomposeResult, type IRoleEquipSlotData, type IRoleGemEntry, type IRoleGemSocket, type RoleBagTabId, type RoleGemChangeEvent, RoleGemChange } from './RoleTypes';
+import { type IRoleEquipGrowth, type IRoleEquipPlan, type IRoleGemGrowth, type IRoleGrowthProtocol, type IRoleDecomposeResult, type IRoleEquipSlotData, type IRoleGemEntry, type IRoleGemSocket, type IRoleSnapshot, type RoleBagTabId, type RoleGemChangeEvent, RoleGemChange } from './RoleTypes';
 import { ROLE_TEXTS, roleQualityName } from './RoleTexts';
+import { confirmEquipWash, gemLockTransition, requestEquipLevel, requestEquipLevelAll, requestEquipQuality, requestEquipWashPreview, requestGemLock, roleRequestTip } from './RoleActions';
+import type { IRoleUiPort, IRoleUiReader } from './RoleUiPort';
 import {
     buildRoleComposeView,
     composeGemOf,
@@ -23,7 +25,6 @@ export interface IRoleGemDialog {
     readonly sureText?: string;
     readonly cancelText?: string;
     readonly confirmAgainText?: string;
-    /** 一键合成的图标台账；有值时由 `RoleComposePopup` 渲染，而不是 `CommonTips` 文本。 */
     readonly compose?: IRoleComposeView;
 }
 
@@ -47,9 +48,7 @@ export interface IRoleGemOperations {
     readonly change: (change: RoleGemChangeEvent, caller: object) => Promise<GameRequestStatus>;
     readonly preview: (caller: object) => Promise<{ status: GameRequestStatus; materials: readonly { id: string; count: number }[] }>;
     readonly compose: (caller: object) => Promise<{ status: GameRequestStatus; rewards: CmdGoods[] }>;
-    /** 批量分解：正常一次 `CmdEquipDecomposeReqMsg` 整包提交，仓库内部在缺件时才逐件补发。 */
     readonly decompose: (ids: readonly string[], caller: object) => Promise<IRoleDecomposeResult>;
-    /** `gemQuality` 表（品质 → consume / icon），合成产出估算与棋子图标用。 */
     readonly qualities: () => Promise<readonly IRoleComposeQuality[]>;
     readonly showRewards: (rewards: CmdGoods[]) => void;
     readonly dialog: (data: IRoleGemDialog) => Promise<'confirm' | 'alternate' | null>;
@@ -59,8 +58,10 @@ export interface IRoleGemOperations {
 export interface IRoleControllerOptions<T> {
     readonly gems?: IRoleGemOperations;
     readonly growth?: IRoleGrowthOperations;
+    readonly reader?: IRoleUiReader;
     readonly repository: {
         readonly load: (caller: object) => Promise<T>;
+        readonly reset?: () => void;
     };
     readonly popups?: {
         readonly equipInfo?: boolean;
@@ -75,13 +76,8 @@ export class RoleController<T> extends ControllerBase {
     private selectedSocket: IRoleGemSocket | null = null;
     private gemBusy = false;
 
-    /**
-     * 左侧导航的功能锁（`navId` → 锁 / 提示）。由组合层读 `open` 表后灌进来；
-     * 空 = 表还没到 ⇒ 一律按未锁（进页面由各页面自己的门槛兜底）。
-     */
     private navFeatureLocks: ReadonlyMap<number, FeatureLockState> = new Map();
 
-    /** 组合层是读表的那一层；控制器只落状态并据此拦导航。 */
     setNavFeatureLocks(locks: ReadonlyMap<number, FeatureLockState>): void {
         this.navFeatureLocks = new Map(locks);
     }
@@ -98,7 +94,6 @@ export class RoleController<T> extends ControllerBase {
     private onGemChanged(): void {
         void this.refresh(false);
     }
-    /** 装备写入由锻造弹窗完成。收到成功事件后保留当前背包选择并重新读取快照。 */
     private onEquipChanged(): void {
         void this.refresh(false);
     }
@@ -133,7 +128,38 @@ export class RoleController<T> extends ControllerBase {
 
     dispose(): void {
         this.resetSession();
+        this.options.repository.reset?.();
         super.dispose();
+    }
+
+    createUiPort(load: (caller?: object) => Promise<IRoleSnapshot>): IRoleUiPort | null {
+        const gems = this.options.gems;
+        const growth = this.options.growth;
+        const reader = this.options.reader;
+        if (!gems || !growth || !reader) return null;
+        return {
+            findGem: id => gems.find(id),
+            findBagEntry: (kind, id) => reader.findBagEntry(kind, id),
+            bagEntries: tab => reader.bagEntries(tab),
+            equipParts: () => gems.slots(),
+            equipRedDots: () => reader.equipRedDots(),
+            roleLevel: () => reader.roleLevel(),
+            equipmentGrowth: (bagId, partId) => growth.equip(bagId, partId),
+            equipmentWashAttributes: (ids, values) => growth.washAttributes(ids, values),
+            gemGrowth: id => growth.gem(id),
+            gemFilters: () => growth.filters(),
+            gemSkillName: skillId => reader.gemSkillName(skillId),
+            decomposeCandidates: () => reader.decomposeCandidates(),
+            decomposeSummary: ids => reader.decomposeSummary(ids),
+            requestGemLock: (gemId, lock, caller) => requestGemLock(growth, gemId, lock, caller),
+            changeGem: (change, caller) => gems.change(change, caller),
+            requestEquipLevel: (baseId, caller) => requestEquipLevel(growth, baseId, caller),
+            requestEquipLevelAll: caller => requestEquipLevelAll(growth, caller),
+            requestEquipQuality: (baseId, caller) => requestEquipQuality(growth, baseId, caller),
+            requestEquipWashPreview: (baseId, caller, apply) => requestEquipWashPreview(growth, baseId, caller, apply),
+            confirmEquipWash: (equipId, change, caller) => confirmEquipWash(growth, equipId, change, caller),
+            load: caller => load(caller ?? this),
+        };
     }
 
     private onIntent(event: RoleIntentEvent): void {
@@ -147,7 +173,6 @@ export class RoleController<T> extends ControllerBase {
             return;
         }
         if (event.kind === RoleIntent.Bag) { this.selectBag(event.tab); return; }
-        // 左侧导航：功能没开放就只弹「解锁条件」，不进页面（与底栏锁格同一套 `open` 表口径）。
         const lock = this.navFeatureLocks.get(event.navId);
         if (lock?.locked) {
             this.tip(lock.tip || FEATURE_LOCKED_TIP);
@@ -298,7 +323,6 @@ export class RoleController<T> extends ControllerBase {
             title: ROLE_TEXTS.gemCompose,
             compose: view,
             sureText: ROLE_TEXTS.gemComposeConfirm,
-            // 具体品质名（传说 / 绝世 / 神话），不用笼统的「高品质」。
             confirmAgainText: view.topQuality >= ROLE_COMPOSE_HIGH_QUALITY
                 ? ROLE_TEXTS.gemComposeAgain(roleQualityName(view.topQuality))
                 : undefined,
@@ -355,7 +379,7 @@ export class RoleController<T> extends ControllerBase {
             });
             if (choice === 'confirm' && this.isGemSession(session)) {
                 await this.confirmEquipWrite(t.equipAllLevel, t.equipAllLevelConfirm, ops, session,
-                    () => growth.request('CmdEquipUpLevelAllReqMsg', {}, this));
+                    () => requestEquipLevelAll(growth, this));
             } else if (choice === 'alternate' && this.isGemSession(session)) {
                 await this.selectEquipPlan(ops, growth, session);
             }
@@ -454,7 +478,7 @@ export class RoleController<T> extends ControllerBase {
         if (!this.isGemSession(session) || !choice) return;
         if (choice === 'confirm' && qualityCost) {
             await this.confirmEquipWrite(t.equipQuality, t.equipConfirmCost(t.equipQuality, qualityCost),
-                ops, session, () => growth.request('CmdEquipUpQualityReqMsg', { equipId: gear.baseId }, this));
+                ops, session, () => requestEquipQuality(growth, gear.baseId, this));
             return;
         }
         if (!washCost) return;
@@ -463,7 +487,7 @@ export class RoleController<T> extends ControllerBase {
         });
         if (confirm !== 'confirm' || !this.isGemSession(session)) return;
         let preview: CmdEquipWashRspMsg | null = null;
-        const status = await growth.request('CmdEquipWashReqMsg', { equipId: gear.baseId }, this, response => {
+        const status = await requestEquipWashPreview(growth, gear.baseId, this, response => {
             preview = response;
         });
         if (!this.isGemSession(session) || !this.gemSucceeded(status) || !preview) return;
@@ -475,9 +499,7 @@ export class RoleController<T> extends ControllerBase {
             sureText: t.equipApplyWash, cancelText: t.equipKeepWash,
         });
         if (!this.isGemSession(session)) return;
-        await this.finishEquipWrite(await growth.request('CmdEquipWashConformReqMsg', {
-            equipId: preview.equipId ?? gear.baseId, change: result === 'confirm',
-        }, this), session);
+        await this.finishEquipWrite(await confirmEquipWash(growth, preview.equipId ?? gear.baseId, result === 'confirm', this), session);
     }
 
     private async confirmEquipWrite(
@@ -500,7 +522,8 @@ export class RoleController<T> extends ControllerBase {
         const state = await growth.gem(gem.gemId);
         if (!state || !this.isGemSession(session)) return;
         const t = ROLE_TEXTS;
-        const label = state.lock ? t.gemUnlock : t.gemLock;
+        const transition = gemLockTransition(state.lock);
+        const label = transition.locked ? t.gemUnlock : t.gemLock;
         const canRefine = state.refineCost > 0 || !!state.pendingAttribute;
         const choice = await ops.dialog({
             title: gem.name, content: gem.desc || gem.name, sureText: label,
@@ -510,12 +533,11 @@ export class RoleController<T> extends ControllerBase {
         if (choice === 'alternate' && canRefine) {
             await this.refineGem(gem, state, ops, growth, session);
         } else if (choice === 'confirm') {
-            const lock = state.lock >= 2 ? 2 : state.lock === 1 ? 0 : 1;
-            if (lock === 2) {
+            if (transition.confirmWorn) {
                 const unlock = await ops.dialog({ title: label, content: t.gemUnlockWorn, sureText: label });
                 if (unlock !== 'confirm' || !this.isGemSession(session)) return;
             }
-            await this.finishGemWrite(await growth.request('CmdGemLockReqMsg', { id: gem.gemId, lock }, this), session);
+            await this.finishGemWrite(await requestGemLock(growth, gem.gemId, transition.targetLock, this), session);
         }
     }
 
@@ -580,7 +602,7 @@ export class RoleController<T> extends ControllerBase {
 
     private gemSucceeded(status: GameRequestStatus): boolean {
         if (status === NetRequestStatus.Ok) return true;
-        this.tip(status === NetRequestStatus.Offline ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
+        this.tip(roleRequestTip(status));
         return false;
     }
     private selectBag(tab: RoleBagTabId): void {

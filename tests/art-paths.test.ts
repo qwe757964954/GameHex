@@ -127,7 +127,7 @@ test('主城七格文案配置与 prefab 绑定的新图标资源齐全', () => 
     // 配置组来自另一个 vm realm，必须用 Array.from 在本 realm 重建数组，
     // 否则 deepStrictEqual 会因为 Array 原型不同而误报不等。
     assert.deepEqual(Array.from(group, (entry) => entry.name), [
-        '商店', '英雄', '角色', '领地', '挑战', '联盟', '世界',
+        '商店', '卡牌', '角色', '领地', '挑战', '联盟', '世界',
     ]);
 
     for (const icon of ['nav_shop', 'nav_hero', 'nav_role', 'nav_territory', 'nav_challenge', 'nav_alliance']) {

@@ -1,17 +1,14 @@
 import type { StoreActionKind, IStoreActionContext } from './StoreActions';
 
 export const StoreEvent = {
-    /** 分段页 → 控制器。 */
     Action: 'store:action',
     Output: 'store:output',
 } as const;
 
-/** 分段按钮的业务意图。 */
 export interface IStoreActionEvent {
     readonly kind: StoreActionKind;
     readonly context: IStoreActionContext;
 }
-/** StoreOutput 的 kind 取值。 */
 export enum StoreOutput {
     Failed = 'failed',
 }

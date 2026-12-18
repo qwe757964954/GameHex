@@ -1,3 +1,4 @@
+import { configSource } from './helpers/config-source';
 /**
  * 第 57 批：卡牌常用子弹统一格式（2026-11-26）。
  *
@@ -260,7 +261,7 @@ test('资源计划收得到两条「表里没有」的弹体（漏收 = 隐形�
 test('配表：普攻 / 机关枪的弹体路径两份产物一致（三写里的后两份）', () => {
     const files = [
         'assets/remoteRef/pvpSkill.json',
-        'D:/Alan/Project/POW/doc/塔防数据配置/json/client/pvpSkill.json',
+        `${configSource('client')}/pvpSkill.json`,
     ];
     const expected: Record<number, string> = {
         30701: bulletPath('cardBulletPea'),

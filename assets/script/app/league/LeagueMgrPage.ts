@@ -1,9 +1,5 @@
-/**
- * 联盟管理弹窗。管理/非管理两页互斥显隐；宣言和公告可编辑，退出联盟走二次确认。
- * 快速加入在关闭时发包，勾选过程只改本地状态。
- */
-
 import { _decorator, Button, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { PanelHeader } from '../common/PanelHeader';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { loadLeagueBannerFrames } from './LeagueBannerArt';
@@ -24,13 +20,12 @@ import {
     type ILeagueMgrTexts,
     type ILeagueMgrView,
 } from './LeagueTable';
-import { LEAGUE_TEXTS } from './LeagueTexts';
+import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 import { copyLeagueText } from './LeagueClipboard';
 import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
-/** 文案前缀（`idPrefix` / `contactPrefix` 与大厅头部同源）。 */
 const MGR_TEXTS: ILeagueMgrTexts = {
     idPrefix: LEAGUE_TEXTS.hall.idPrefix,
     contactPrefix: LEAGUE_TEXTS.hall.wxPrefix,
@@ -38,14 +33,10 @@ const MGR_TEXTS: ILeagueMgrTexts = {
 
 @ccclass('LeagueMgrPage')
 export class LeagueMgrPage extends PopupBase {
-    /**
-     * 目录名大小写必须与磁盘一致（`ui/League/`）—— 热更新 zip 内路径大小写敏感，
-     * 在 Windows 编辑器里怎么写都能跑，真机上才会 `resources.load` 失败、开出一个空弹窗。
-     */
     static prefabPath = 'ui/League/LeagueMgr';
 
-    @property({ type: Node, tooltip: 'CloseBtn：右上关闭按钮（挂 cc.Button）' })
-    closeButton: Node = null!;
+    @property({ type: PanelHeader, tooltip: 'TitleBg：标题栏（木牌 + 标题 + 关闭钮）' })
+    header: PanelHeader = null!;
 
     @property({ type: Sprite, tooltip: 'Banner/ColorIcon：旗面（按 icon 换图）' })
     bannerColor: Sprite = null!;
@@ -98,30 +89,23 @@ export class LeagueMgrPage extends PopupBase {
     @property({ type: Node, tooltip: 'QuickJoinLabel：勾选框右侧的说明文字（仅「是」页可见）' })
     quickJoinLabel: Node = null!;
 
-    /** 本趟铺上来的视图（`onClose` 时拿它比对「勾选变了没」）。 */
     private view: ILeagueMgrView | null = null;
 
-    /** 勾选框的**当前面板态**（不是数据态；老端 `按钮_勾选.selected`）。 */
     private actualJoin = false;
 
-    /** 我的职位能否审批（决定显示哪一页）。 */
     private canApprove = false;
 
-    /** 我的职位能否编辑联盟信息（四个编辑入口 + 快速加入发包的守卫）。 */
     private canEdit = false;
 
-    /** 旗面帧缓存（8 色，只加载一次）。 */
     private bannerFrames: (SpriteFrame | null)[] | null = null;
+    private bannerRevision = 0;
 
-    /** 每次取数递增，用来作废在飞的异步结果。 */
     private revision = 0;
-
-    // 生命周期
+    private quitting = false;
 
     protected onInit(): void {
 
-        const close = this.closeButton.getComponent(Button);
-        close.node.on(Button.EventType.CLICK, this.onCloseClick, this);
+        this.header.bindClose(() => this.onCloseClick());
 
         this.bindClick(this.nameButton, () => this.openEditor(LeagueEditType.NAME, this.view?.name));
         this.bindClick(this.wxButton, () => this.openEditor(LeagueEditType.WX, this.view?.wxChat));
@@ -132,43 +116,29 @@ export class LeagueMgrPage extends PopupBase {
 
         this.bindClick(this.copyIdButton, () => this.onCopyId());
         this.bindClick(this.mgrButton, () => void LeagueApplyListPage.open());
-        // 两颗「退出联盟」都开同一个二次确认（老端 `btn_quit` / `btn_quit1` 绑同一方法）
         this.bindClick(this.quitButton, () => this.onQuitClick());
         this.bindClick(this.quitOnlyButton, () => this.onQuitClick());
         this.bindClick(this.quickJoinButton, () => this.toggleQuickJoin());
     }
 
-    /** 复制联盟 ID（老端没接线，本端接通）。 */
     private onCopyId(): void {
         const id = this.view?.id ?? '';
         if (!id) {
-            FW.showTip('联盟ID为空');
+            FW.showTip(fillLeagueText(LEAGUE_TEXTS.hall.copy.emptyTemplate, LEAGUE_TEXTS.hall.copy.unionId));
             return;
         }
         copyLeagueText(id);
     }
 
     protected async onOpen(): Promise<void> {
+        this.quitting = false;
         await this.reload();
     }
 
-    /**
-     * 重新露出（上层弹窗关掉）⇒ 重读一次缓存。
-     *
-     * 用它的场景只有一个：本面板点了联盟名 / 微信号 / 宣言 / 公告 ⇒ 开 `LeagueEditPage`，
-     * 编辑框关掉之后本面板会被 `PopupManager._refreshCover()` 重新露出，
-     * 这一拍正好把「新名字 / 新宣言」铺上来（老端靠 `VOUnionBag` 的推送做同一件事）。
-     */
     protected onReveal(): void {
         void this.reload();
     }
 
-    /**
-     * 关面板 —— 老端 `exitAfter()`：**这一刻**才决定要不要发「快速加入」。
-     *
-     * 不走 `async`：`onClose` 是同步钩子，发包是 fire-and-forget（老端也是 `.then()` 不 await）。
-     * 这里不做 revision 校验 —— 面板已经关了，结果只影响一条提示。
-     */
     protected onClose(): void {
         this.flushQuickJoin();
     }
@@ -177,26 +147,14 @@ export class LeagueMgrPage extends PopupBase {
         super.onDestroy();
     }
 
-    // 取数 / 铺界面
-
-    /** 弹窗标题（供单测 / 复用方取，避免到处写中文字面量）。 */
     static get titleText(): string {
         return LEAGUE_TEXTS.mgr.title;
     }
 
-    /** 数据端口（单测 / 探针可换成内存桩）。 */
     protected get repository(): ILeagueRepository {
         return leagueRepository;
     }
 
-    /**
-     * 读一次缓存 → 铺界面。
-     *
-     * **不主动发包**：老端这张面板只挂推送监听（`VOUnionBag` / `VORoleUnionBag` 的 `OnChanged`），
-     * 明细数据由大厅母面板的 `requestDetail` 负责拉。本端保持一致 ——
-     * 「从大厅点管理进来」时缓存里必然已经有我这盟那一行。
-     * 未入盟 / 数据还没推回来 ⇒ 老端口径是**静默 `unload()`**，本端照搬（只 warn 一条）。
-     */
     private async reload(): Promise<void> {
         const revision = ++this.revision;
 
@@ -208,7 +166,6 @@ export class LeagueMgrPage extends PopupBase {
 
         const view = buildLeagueMgrView(snapshot.myUnion, MGR_TEXTS);
         if (!view) {
-            // 老端：`if (!IsLeagueJoined()) return this.unload()` —— 不提示
             console.warn('[LeagueMgr] 未入盟 / 联盟数据未就绪，按老端口径直接关闭');
             this.close();
             return;
@@ -230,13 +187,6 @@ export class LeagueMgrPage extends PopupBase {
         this.applyQuickJoin(this.actualJoin);
     }
 
-    /**
-     * 切「管理」controller 的两页（老端 `com.setSelectedPage("管理", 「是」/「否」)`）。
-     *
-     * 这是**互斥显隐**：页 1 露 4 个节点、页 0 只露中间那颗 `btn_quit1`。
-     * 注意 `PopupBase` 的「点空白关闭」是按**激活的直接子节点**算内容区的
-     * ⇒ 切 `active` 的同时空白判定也跟着变（隐藏的那颗不再算内容），正好。
-     */
     private applyPage(page: 0 | 1): void {
         const show = page === 1;
         this.setActive(this.mgrButton, show);
@@ -246,31 +196,21 @@ export class LeagueMgrPage extends PopupBase {
         this.setActive(this.quitOnlyButton, !show);
     }
 
-    /** 勾选框显隐（FGUI `gearDisplay controller="button" pages="1"`）。 */
     private applyQuickJoin(checked: boolean): void {
         this.setActive(this.quickJoinCheck, checked);
     }
 
-    /** 旗面按颜色下标**换图**（FGUI 是 `gearIcon` 换图，不是给一张图染色）。 */
     private async applyBannerColor(colorIndex: number): Promise<void> {
+        const revision = ++this.bannerRevision;
         if (!this.bannerFrames) {
             const frames = await loadLeagueBannerFrames();
-            if (!this.alive) return;
+            if (!this.alive || revision !== this.bannerRevision) return;
             this.bannerFrames = frames;
         }
         const frame = this.bannerFrames[colorIndex] ?? null;
-        if (frame) this.bannerColor.spriteFrame = frame;
+        this.bannerColor.spriteFrame = frame;
     }
 
-    // 四个编辑入口（每一条都被 `CanEdit` 守卫 —— 老端同此）
-
-    /**
-     * 开「编辑信息」弹窗。
-     *
-     * `content` 一律传**裸值**（老端 `OpenLayerLeagueEdit(cmd.name, 1)` /
-     * `(cmd.wxChat, 2)` / `(cmd.notice, 3)` / `(cmd.declaration, 4)`）——
-     * 尤其微信号：**不能**传带「微信号：」前缀的 `wxText`，否则前缀会被当正文改掉。
-     */
     private openEditor(type: number, content: string | undefined): void {
         if (!this.canEdit) {
             console.warn('[LeagueMgr] 当前职位不能编辑联盟信息（老端此处静默）');
@@ -279,39 +219,33 @@ export class LeagueMgrPage extends PopupBase {
         void LeagueEditPage.open({ userData: { type, content: content ?? '' } });
     }
 
-    // 退出联盟
-
     private onQuitClick(): void {
         openLeagueExitConfirm(() => {
-            // 老端 `onSure()`：先 unload 自己，再 `RequestLeagueQuit()`
-            this.close();
-            void this.repository.quit(this);
+            void this.quitUnion();
         });
     }
 
-    // 允许快速加入
+    private async quitUnion(): Promise<void> {
+        if (this.quitting) return;
+        this.quitting = true;
+        this.close();
+        try {
+            const result = await this.repository.quit(this);
+            if (result === NetRequestStatus.Ok) return;
+            FW.showTip(result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
+        } catch (error) {
+            console.warn('[LeagueMgr] 退出联盟失败', error);
+            FW.showTip(LEAGUE_TEXTS.tip.failed);
+        }
+    }
 
-    /**
-     * 勾 / 取消勾 —— **只改本地面板态**，不发包。
-     *
-     * 发包时机见 `onClose()`（老端 `exitAfter()`）。
-     */
     private toggleQuickJoin(): void {
         this.actualJoin = !this.actualJoin;
         this.applyQuickJoin(this.actualJoin);
     }
 
-    /**
-     * 老端 `exitAfter()`：
-     * ```ts
-     * if (IsJoinedLeague() && GetMyMember().CanEditor()) {
-     * let select = 按钮_勾选.selected;
-     * if (select != cmd.autoJoin) RequestLeagueSetQuickJoin(select).then(() => {});
-     * }
-     * ```
-     * ⇒ **无权限不发**、**值没变不发**。
-     */
     private flushQuickJoin(): void {
+        if (this.quitting) return;
         if (!this.canEdit) return;
         const saved = this.view?.autoJoin;
         if (saved === undefined) return;
@@ -325,17 +259,17 @@ export class LeagueMgrPage extends PopupBase {
         FW.showTip(result === NetRequestStatus.Offline ? LEAGUE_TEXTS.tip.offline : LEAGUE_TEXTS.tip.failed);
     }
 
-    // 杂项
-
-    /** 按名字接按钮；节点有 `cc.Button` 走 CLICK，否则退回 `TOUCH_END`（缺节点只 warn）。 */
     private bindClick(node: Node | null, handler: () => void): void {
         if (!node) {
             console.warn('[LeagueMgr] 按钮节点缺失，点击不会生效');
             return;
         }
         const button = node.getComponent(Button);
-        if (button) button.node.on(Button.EventType.CLICK, handler, this);
-        else node.on(Node.EventType.TOUCH_END, handler, this);
+        if (!button) {
+            console.warn('[LeagueMgr] 按钮节点缺少 cc.Button，点击不会生效');
+            return;
+        }
+        button.node.on(Button.EventType.CLICK, handler, this);
     }
 
     private setActive(node: Node | null, active: boolean): void {

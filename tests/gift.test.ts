@@ -30,6 +30,11 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import { EventMgr } from '../assets/script/framework/event/EventMgr';
+import * as offers from '../assets/script/app/main/OfferEvents';
+import { startOfferController } from './helpers/offer-controller';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 
 import {
     collectGiftRewardResIds,
@@ -790,4 +795,223 @@ test('E2 `formatText`：占位符替换、缺参原样保留', () => {
 test('E3 数值口径常量（与 `roleProperty` 对齐）', () => {
     assert.equal(GIFT_CURRENCY_RES_ID, 10, 'priceType=10 = roleProperty.coin');
     assert.equal(GIFT_TEXTS.currency, '幻灵玉');
+});
+
+function createGiftPageHarness(): Record<string, any> {
+    const exports: Record<string, any> = {};
+    const activityLoad = { fn: async () => ({ pages: new Map(), activities: [], items: new Map(), advancedTabVisible: false, hasRedDot: false }) };
+    const dailyClaim = { fn: async () => 'failed' };
+    const activityRepo = { load: () => activityLoad.fn(), claim: async () => 'ok' };
+    const dailyRepo = { load: async () => ({ rounds: [], items: new Map() }), claimDay: () => dailyClaim.fn(), claimAcc: () => dailyClaim.fn() };
+    const emptySnapshot = { shops: [], payChannels: [], buyTimes: new Map(), items: new Map(), paidChannelIds: new Set() };
+    const code = ts.transpileModule(readSource('assets/script/app/gift/GiftPage.ts'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
+    }).outputText;
+    runInNewContext(code, {
+        exports,
+        console,
+        require: (name: string) => {
+            if (name === 'cc') {
+                return {
+                    _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },
+                    Button: { EventType: { CLICK: 'click' } },
+                    Label: class {},
+                    Node: class {},
+                    SpriteFrame: class {},
+                };
+            }
+            if (name.endsWith('/PopupBase')) return { PopupBase: class {} };
+            if (name.endsWith('/CommonTheme')) return { COMMON_THEME_COLORS: { hintIdle: 'idle', hintError: 'error' } };
+            if (name.endsWith('/OfferEvents')) return offers;
+            if (name.endsWith('/EventMgr')) return { EventMgr };
+            if (name.endsWith('/MainJump')) return { JumpType: { Shop: 'shop' }, requestMainJump() {} };
+            if (name.endsWith('/CardLineupIcons')) return { loadArt: async () => null };
+            if (name.endsWith('/QualityFrameArt')) return { qualityFrameName: () => 'frame' };
+            if (name.endsWith('/GiftArt')) {
+                return {
+                    GIFT_ART_NAMES: { subTabOff: 'off', subTabOn: 'on', tabDaily: 'daily' },
+                    GIFT_ART_ROOT: 'image/gift',
+                    GIFT_SUB_TAB_ART: { daily: 'tabDaily' },
+                    resolveGiftIconRef: () => null,
+                };
+            }
+            if (name.endsWith('/GiftRepository')) return { giftRepository: { load: async () => emptySnapshot, buyGift: async () => 'ok' } };
+            if (name.endsWith('/QualityFrameLoader')) return { loadQualityFrameMap: async () => new Map() };
+            if (name.endsWith('/GiftSpecialView')) return { GiftSpecialView: class {} };
+            if (name.endsWith('/GiftTabButton')) return { GiftTabButton: class {} };
+            if (name.endsWith('/RechargeDailyView')) {
+                return { RechargeDailyView: class { static accStageLabel() { return ''; } static roundLabel() { return ''; } static rowDesc() { return ''; } } };
+            }
+            if (name.endsWith('/RechargeTotalView')) {
+                return { RechargeTotalView: class { static rowTitle() { return ''; } static chestProgress() { return ''; } } };
+            }
+            if (name.endsWith('/RechargeActivityRepository')) return { rechargeActivityRepository: activityRepo };
+            if (name.endsWith('/RechargeActivityTable')) return { pickBoxActivity: () => null, RECHARGE_TAB: { base: 3, advanced: 4 } };
+            if (name.endsWith('/RechargeDailyTable')) return { dailyButtonKey: () => 'locked' };
+            if (name.endsWith('/RechargeDailyStage')) return { RechargeStageState: { Locked: 'locked', Claimable: 'claimable', Taken: 'taken' } };
+            if (name.endsWith('/RechargeDailyRepository')) return { rechargeDailyRepository: dailyRepo };
+            if (name.endsWith('/GiftTable')) {
+                return {
+                    collectGiftRewardResIds: () => [],
+                    discountTextOf: () => '',
+                    GIFT_CURRENCY_RES_ID: 10,
+                    GIFT_MAIN_TABS: [
+                        { key: 'special', resId: 409 },
+                        { key: 'total', resId: 0 },
+                        { key: 'daily', resId: 0 },
+                    ],
+                    giftBuyButtonOf: () => ({ text: '', showIcon: false }),
+                    giftShopStateOf: () => 'buyable',
+                    limitTextOf: () => '',
+                    listGiftOfType: () => [],
+                    listSubTabs: () => [{ type: 1, name: 'daily', artKey: 'daily' }],
+                    sortGiftRows: (rows: unknown[]) => rows,
+                    GiftMainTabKey: { Special: 'special', Total: 'total', Daily: 'daily' },
+                    GiftShopState: { Free: 'free', Buyable: 'buyable', SoldOut: 'soldOut' },
+                };
+            }
+            if (name.endsWith('/GiftTexts')) {
+                return {
+                    GIFT_TEXTS: {
+                        free: 'free',
+                        empty: 'empty',
+                        offline: 'offline',
+                        failed: 'failed',
+                        buyOk: 'buyOk',
+                        limitSale: '限购 {0}/{1}',
+                        discount: '{0}折',
+                        currency: 'currency',
+                    },
+                    RECHARGE_TEXTS: { tabTotal: 'total', tabAdvanced: 'advanced' },
+                };
+            }
+            if (name.endsWith('/RequestGuard')) return { NetRequestStatus: { Ok: 'ok', Offline: 'offline', Failed: 'failed' } };
+            return {};
+        },
+    });
+    return { exports, activityLoad, dailyClaim };
+}
+
+function createGiftPageInstance(harness: Record<string, any>): Record<string, any> {
+    const page = new harness.exports.GiftPage();
+    page.isPopupOpen = true;
+    page.node = { isValid: true };
+    page.hintLabel = { string: '', color: null };
+    page.backButton = { on() {} };
+    const makeTab = (x: number) => ({
+        node: { active: true, position: { x } },
+        bind() {},
+        render() {},
+    });
+    page.tabBar = { getComponentsInChildren: () => [makeTab(0), makeTab(1), makeTab(2)] };
+    page.specialView = {
+        node: { active: true },
+        present(data: unknown) { page.specialPresented = data; },
+        onSelectType: null,
+        onBuy: null,
+    };
+    const totalView = { node: { active: true }, present() {} };
+    const dailyView = { node: { active: true }, present() {} };
+    page.totalView = null;
+    page.dailyView = null;
+    page.totalViewNode = { active: true, getComponent: () => totalView };
+    page.dailyViewNode = { active: true, getComponent: () => dailyView };
+    return page;
+}
+
+test('F1 加载期间点击页签不会丢弃本次加载结果', async () => {
+    const harness = createGiftPageHarness();
+    const page = createGiftPageInstance(harness);
+    const pending: Array<(snapshot: unknown) => void> = [];
+    page.setRepository({
+        load: () => new Promise((resolve) => pending.push(resolve)),
+        buyGift: async () => 'ok',
+    });
+
+    const opening = page.onOpen();
+    assert.equal(page.loading, true);
+    page.onTabClick(1);
+    assert.equal(page.selectedTab, 'special');
+
+    pending[0]({
+        shops: [{ id: 1, type: 1, desc: '每日', rewards: [], priceType: 10, cost: 60, limit: 1, discount: 0 }],
+        payChannels: [],
+        buyTimes: new Map(),
+        items: new Map(),
+        paidChannelIds: new Set(),
+    });
+    await opening;
+    assert.ok(page.specialPresented, '加载完成后应正常铺出当前页');
+    assert.equal(page.loading, false);
+    assert.equal(page.selectedTab, 'special');
+});
+
+test('F2 累计充值无活动时隐藏页面并提示空态', async () => {
+    const harness = createGiftPageHarness();
+    harness.activityLoad.fn = async () => ({
+        pages: new Map([
+            [3, { activityId: 0, rows: [], boxes: [], progressMax: 0, progressValue: 0, desc: '', advancedTabVisible: false, hasClaimable: false }],
+            [4, { activityId: 0, rows: [], boxes: [], progressMax: 0, progressValue: 0, desc: '', advancedTabVisible: false, hasClaimable: false }],
+        ]),
+        activities: [],
+        items: new Map(),
+        advancedTabVisible: false,
+        hasRedDot: false,
+    });
+    const page = createGiftPageInstance(harness);
+    let presented = false;
+    page.totalView = { node: { active: true }, present() { presented = true; } };
+    page.revision = 0;
+    await page.presentTotal(0);
+    assert.equal(page.totalView.node.active, false);
+    assert.equal(page.hintLabel.string, 'empty');
+    assert.equal(presented, false);
+});
+
+test('F3 每日充值领奖离线时提示离线文案', async t => {
+    const harness = createGiftPageHarness();
+    harness.dailyClaim.fn = async () => 'offline';
+    const page = createGiftPageInstance(harness);
+    const controller = startOfferController({ daily: { claimAcc: harness.dailyClaim.fn, claimDay: harness.dailyClaim.fn } });
+    EventMgr.instance.on(offers.OfferEvent.Output, page.onOfferOutput, page);
+    t.after(() => { controller.dispose(); EventMgr.instance.offTarget(page); });
+    page.onClaimDailyReward(1, 1, false);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(page.hintLabel.string, 'offline');
+    assert.equal(page.hintLabel.color, 'error');
+});
+
+test('F4 奖励格复用：品质框为 null 时恢复 prefab 默认框', () => {
+    const exports: Record<string, any> = {};
+    const code = ts.transpileModule(readSource('assets/script/app/gift/GiftRewardSlot.ts'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
+    }).outputText;
+    runInNewContext(code, {
+        exports,
+        console,
+        require: (name: string) => {
+            if (name === 'cc') {
+                return {
+                    _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },
+                    Component: class {},
+                };
+            }
+            return {};
+        },
+    });
+    const slot = new exports.GiftRewardSlot();
+    const defaultFrame = { name: 'default' };
+    slot.frame = { spriteFrame: defaultFrame };
+    slot.icon = { spriteFrame: null, node: { active: false } };
+    slot.node = { active: true };
+    const first = { name: 'first' };
+    const second = { name: 'second' };
+    slot.render(first, null);
+    assert.equal(slot.frame.spriteFrame, first);
+    slot.render(null, null);
+    assert.equal(slot.frame.spriteFrame, defaultFrame);
+    slot.render(second, null);
+    assert.equal(slot.frame.spriteFrame, second);
+    slot.render(null, null);
+    assert.equal(slot.frame.spriteFrame, defaultFrame);
 });

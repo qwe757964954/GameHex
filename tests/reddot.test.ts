@@ -347,8 +347,8 @@ test('D2 三个美术常量与 prefab/资源落位一致（改一处要三处同
     assert.ok(ART_SOURCE.includes('[RedDotArtKey.Number]: [30, 30]'), 'number 显示尺寸');
     assert.ok(ART_SOURCE.includes('[RedDotArtKey.New]: [30, 29]'), 'new 显示尺寸');
     assert.ok(ART_SOURCE.includes("RED_DOT_SPINE_ANIMATION = 'anmation'"), '动画名常量');
-    assert.ok(ART_SOURCE.includes('width: 33'), 'spine 宽');
-    assert.ok(ART_SOURCE.includes('height: 38.4'), 'spine 高');
+    assert.deepEqual(sizeOf('Spine'), [33, 38.4], 'Spine 的实际尺寸由 prefab 持有');
+    assert.doesNotMatch(DOT_SOURCE, /this\.spine\.node\.(?:setScale|setContentSize)\(/, '不能覆盖骨架自然尺寸');
     // ⚠️ 27.5×32 是老端 prefab 节点尺寸（loader 缩放分支被 width=0 短路掉，不是渲染尺寸）——
     //    只在注释里作为「反例」出现，不能出现在代码里
     const codeOnly = ART_SOURCE.split('\n').filter((line) => !line.trim().startsWith('*') && !line.trim().startsWith('//'));

@@ -1,16 +1,3 @@
-/**
- * 宝石效果文案 → 「短标签 + 数值」的纯函数（**零 `cc` 依赖**，可直接被 tsx 测试跑）。
- *
- * 背景：`gemAttribute.modifyDesc` 是策划配的一整句（`惊雷咒伤害+19%`、
- * `攻击力+11，攻击力+0.5%`、`每击杀1名敌人，城墙和拒马回血+0.05%`）。
- * 换宝石面板要做成「一行一颗宝石 + 4~6 字 + 数字」，长句必须拆开：
- *  - 效果值 = 落在句尾、后面不再挂中文的那个数字（带正负号 / `%`）；
- *  - 主体（数值之前）→ 短标签，常用前缀走 `EFFECT_SHORT`，其余按「取最后一个『的』之后 + 去动词」压到 6 字。
- *
- * 拆不出来的（整句没有落尾数字）只保证不崩：主体走压缩文案、数值留空。
- */
-
-/** 常用效果主体的短标签（取自 `gemAttribute.modifyDesc` 的高频前缀）。 */
 const EFFECT_SHORT: Readonly<Record<string, string>> = {
     攻击力: '攻击',
     暴击率: '暴击率',
@@ -70,7 +57,6 @@ const EFFECT_SHORT: Readonly<Record<string, string>> = {
     伤害: '增伤',
 };
 
-/** 数值后面可能拖的计量单位（这些不算「条件尾巴」）。 */
 const UNIT_TAIL = /[点秒个格次层%]/g;
 
 interface IValueHit {
@@ -78,7 +64,6 @@ interface IValueHit {
     readonly value: string;
 }
 
-/** 在一句里挑出「落在句尾的效果值」；挑不到返回 null（说明这半句是条件）。 */
 function pickValue(segment: string): IValueHit | null {
     const pattern = /[-+＋]?\d+(?:\.\d+)?%?/g;
     let chosen: RegExpExecArray | null = null;
@@ -95,10 +80,6 @@ function pickValue(segment: string): IValueHit | null {
     return { head, value };
 }
 
-/**
- * 主体太长时的兜底压缩：
- * 去数字 → 取最后一个「的」之后 → 去条件状语前缀与动词后缀 → 还超就截到 6 字。
- */
 export function compressGemHead(head: string): string {
     let text = head.replace(/[+＋]$/, '').replace(/\d+(?:\.\d+)?%?/g, '').trim();
     const clauses = text.split(/[，,]/);
@@ -112,7 +93,6 @@ export function compressGemHead(head: string): string {
     return text;
 }
 
-/** `modifyDesc` → `{ keyword, value }`。永远返回非空 keyword，value 可能为空串。 */
 export function gemEffectBadge(desc: string): { keyword: string; value: string } {
     const text = (desc || '')
         .replace(/（[^）]*）/g, '')
@@ -138,7 +118,6 @@ export function gemEffectBadge(desc: string): { keyword: string; value: string }
         }
     }
 
-    // 整句都没有「落尾数字」（数值只夹在条件句中间）：退化成「第一个数字 + 就近取词」
     if (!first) {
         const num = text.match(/[-+＋]?\d+(?:\.\d+)?%?\d*/);
         if (!num || num.index === undefined) {

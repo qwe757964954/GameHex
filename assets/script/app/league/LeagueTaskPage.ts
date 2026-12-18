@@ -1,11 +1,8 @@
 import { EventMgr } from '../../framework/event/EventMgr';
 import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion, LeagueRewardAction } from './LeagueRewardEvents';
-/**
- * 联盟任务弹窗。任务列表和三个进度宝箱；领奖和进度奖走写请求。
- * 奖励图标先预取再刷列表。
- */
 
 import { _decorator, Button, Label, Node, Sprite, SpriteFrame, UITransform, Vec3 } from 'cc';
+import { PanelHeader } from '../common/PanelHeader';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
@@ -31,36 +28,18 @@ import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 顶部进度条的**满宽**（= prefab 里 `TaskProgress/ProgressFill` 的 `contentSize.width`）。
- *
- * 来历：FGUI `组件_联盟_进度条` 原生 652×38、`bar` 在 `(8,8) 637×21`；
- * 面板实例把整条压到 **452** 宽 ⇒ 填充满宽 = `637 / 652 × 452 ≈ 441.6`，取 **441**。
- * 同 `LeagueHallPage.PROGRESS_FULL_WIDTH`：不按 `UITransform` 现算（填充宽度正是本类在改的东西）。
- */
 const TASK_PROGRESS_FULL_WIDTH = 441;
 
-/**
- * 奖励浮框与宝箱的**垂直间距**（浮框下沿贴宝箱上沿）。
- *
- * = 宝箱半高 (100/2) + 浮框半高 (110/2) = 105 —— 老端那两行
- * `rewardCom.y = box.y - rewardCom.height` 在「左上角 + 向下为正」坐标系里的等价物。
- */
 const TASK_BOX_REWARD_GAP = 105;
 
-/** 面板上能容纳的宝箱个数（FGUI 原稿就 3 个）。 */
 const TASK_BOX_SLOTS = 3;
 
 @ccclass('LeagueTaskPage')
 export class LeagueTaskPage extends PopupBase {
-    /**
-     * 目录名大小写必须与磁盘一致（`ui/League/`）—— 热更新 zip 内路径大小写敏感，
-     * 在 Windows 编辑器里怎么写都能跑，真机上 `resources.load` 失败、开出一个空弹窗。
-     */
     static prefabPath = 'ui/League/LeagueTask';
 
-    @property({ type: Node, tooltip: 'CloseBtn：右上关闭按钮（挂 cc.Button）' })
-    closeButton: Node = null!;
+    @property({ type: PanelHeader, tooltip: 'TitleBg：标题栏（木牌 + 标题 + 关闭钮）' })
+    header: PanelHeader = null!;
 
     @property({ type: VirtualScrollView, tooltip: 'TaskListView：任务列表（虚拟列表 + Mask）' })
     taskList: VirtualScrollView = null!;
@@ -95,32 +74,23 @@ export class LeagueTaskPage extends PopupBase {
     @property({ type: Node, tooltip: 'reward/clickNode：点任意处关掉浮框' })
     rewardClose: Node = null!;
 
-    /** 本趟列表的视图模型（`renderItemFn` 按 index 现取）。 */
     private rows: ILeagueTaskRowView[] = [];
 
-    /** 本趟的奖励图帧（列表奖励 + 宝箱奖励），`present()` 之前一定已就绪。 */
     private art: ILeagueRewardArt | null = null;
 
-    /** 本趟的宝箱图帧（三态各一张）。 */
     private boxFrames: ReadonlyMap<string, SpriteFrame | null> = new Map();
 
-    /** 本趟快照。 */
     private snapshot: ILeagueTaskSnapshot | null = null;
 
-    /** 写操作在飞（防连点）。 */
     private busy = false;
 
-    /** 取数趟次；关窗 / 重开都会作废在途结果。 */
     private revision = 0;
-
-    // 生命周期
 
     protected onInit(): void {
         EventMgr.instance.on(LeagueRewardEvent.Task.completed, this.onRewardCompleted, this);
-        const button = this.closeButton.getComponent(Button);
-        button.node.on(Button.EventType.CLICK, this.onCloseClick, this);
+        this.header.bindClose(() => this.onCloseClick());
 
-        this.rewardClose.on(Node.EventType.TOUCH_END, this.onRewardCloseClick, this);
+        this.rewardClose.on(Button.EventType.CLICK, this.onRewardCloseClick, this);
 
         for (const node of this.boxNodes) {
             const box = node?.getComponent(LeagueTaskBox);
@@ -143,24 +113,18 @@ export class LeagueTaskPage extends PopupBase {
         super.onDestroy();
     }
 
-    // 取数
-
-    /** 弹窗标题（供单测 / 复用方取，避免到处写中文字面量）。 */
     static get titleText(): string {
         return LEAGUE_TEXTS.task.title;
     }
 
-    /** 数据端口（单测 / 探针可换成内存桩）。 */
     protected get repository(): ILeagueRepository {
         return leagueRepository;
     }
 
-    /** 面板上的三个宝箱节点（按 FGUI 的左右序 = `taskUnionProgress.id` 升序）。 */
     private get boxNodes(): readonly (Node | null)[] {
         return [this.box1, this.box2, this.box3];
     }
 
-    /** 读一次任务（缓存 + 表），再把本趟要用到的图全取好，最后铺行 / 铺宝箱。 */
     private async reload(): Promise<void> {
         const revision = ++this.revision;
         const snapshot = await this.repository.loadTask();
@@ -180,11 +144,6 @@ export class LeagueTaskPage extends PopupBase {
         this.present();
     }
 
-    /**
-     * 预取本趟所有要用到的图：行内两格奖励 + 宝箱浮框里的那一格奖励。
-     *
-     * 品质框由 `loadLeagueRewardArt` 内部固定取 4 张。
-     */
     private async loadArtFrames(snapshot: ILeagueTaskSnapshot): Promise<ILeagueRewardArt> {
         const resIds = new Set<number>();
         for (const row of snapshot.rows) {
@@ -197,12 +156,6 @@ export class LeagueTaskPage extends PopupBase {
         return loadLeagueRewardArt(resIds, snapshot.items, snapshot.resources);
     }
 
-    /**
-     * 预取宝箱的三张图（不可领取 / 可领取 / 已领取）。
-     *
-     * 三张全取（不按当前状态挑）：宝箱状态会因为领奖立刻变，只取当下用到的那一张
-     * 会在领完奖后闪一帧空箱（`loadArt` 有缓存，第二趟不会再读盘）。
-     */
     private async loadBoxFrames(): Promise<ReadonlyMap<string, SpriteFrame | null>> {
         const states = [LeagueTaskBoxState.Locked, LeagueTaskBoxState.CanReward, LeagueTaskBoxState.Rewarded] as const;
         const entries = await Promise.all(states.map(async (state) => {
@@ -226,7 +179,6 @@ export class LeagueTaskPage extends PopupBase {
         this.taskList.scrollToTop(false);
     }
 
-    /** 虚拟列表的行渲染（槽位会被 clone 复用 ⇒ 回调里按 index **现取**）。 */
     private renderRow(node: Node, index: number): void {
         const row = node.getComponent(LeagueTaskRow);
         const view = this.rows[index];
@@ -237,19 +189,11 @@ export class LeagueTaskPage extends PopupBase {
         node.active = true;
         const snapshot = this.snapshot;
         row.render(view, this.art, snapshot ? snapshot.showAd : false);
-        // 行自己的按钮回调：读取「点击那一刻」这一槽位上的数据（槽位复用到哪行就是哪行）
         row.onGet = (current) => void this.claim(current);
         row.onGo = (current) => this.jump(current);
         row.onAdv = (current) => void this.watchAd(current);
     }
 
-    /**
-     * 顶部进度条 + `lab_count`。
-     *
-     * 老端 `progress.value = Math.min(done, total)`、`max = total`，且
-     * `comp_progress.lab_title` 被**显式置空**（百分比只在行内那条上有）⇒ 这里也写空串。
-     * `max = 0`（服务端还没下发任何 `CmdTask`）时比例算 0，不让它出 `NaN`。
-     */
     private applyProgress(value: number, max: number): void {
         this.progressLabel.string = '';
         const uit = this.progressFill.node.getComponent(UITransform);
@@ -257,22 +201,13 @@ export class LeagueTaskPage extends PopupBase {
         uit.setContentSize(Math.max(TASK_PROGRESS_FULL_WIDTH * ratio, 1), uit.contentSize.height);
     }
 
-    /**
-     * 底部「每日观看广告跳过剩余次数 N/M」。
-     *
-     * 两个数字来自**广告子系统**（`ModelRole.GetAdvertRestTimes/GetAdvertLimit`），
-     * Demo3.8 没迁 ⇒ 编不出数字。与其显示一个假的「0/0」，不如整行隐藏
-     * （见 `LEAGUE_TASK_AD_TEXT_TEMPLATE` 的说明）。等广告落地后把 `active` 打开即可。
-     */
     private applyAdLabel(snapshot: ILeagueTaskSnapshot): void {
         const available = snapshot.adAvailable;
         this.adLabel.node.active = available;
         if (!available) return;
-        // 真值：`ad` 表 `type=14` 的 limit − `CmdRole.tlCmdAdvert` 已用（见 `LeagueRepository.loadTask`）
         this.adLabel.string = fillLeagueText(LEAGUE_TEXTS.task.adTextTemplate, snapshot.adRest, snapshot.adLimit);
     }
 
-    /** 三个宝箱：按 `id` 升序一一对应，多出来的丢弃（表最多 3 行）。 */
     private renderBoxes(snapshot: ILeagueTaskSnapshot): void {
         const nodes = this.boxNodes;
         for (let i = 0; i < TASK_BOX_SLOTS; i += 1) {
@@ -291,9 +226,6 @@ export class LeagueTaskPage extends PopupBase {
         }
     }
 
-    // 交互
-
-    /** 点「领取」—— 老端 `btn_get.onClick` 只有一句 `RequestTaskReward(ref.resId)`。 */
     private async claim(view: ILeagueTaskRowView): Promise<void> {
         if (!this.beginWrite()) return;
         EventMgr.instance.emit(LeagueRewardEvent.Task.intent, { action: { kind: LeagueRewardAction.Task, resId: view.resId } } satisfies ILeagueRewardIntent);
@@ -303,34 +235,23 @@ export class LeagueTaskPage extends PopupBase {
         requestMainJump(this, { goto: view.goto });
     }
 
-    /**
-     * 点「看广告」—— 老端 `btn_adv.onClick` 的 `RequestWatchAdvert(unionTask, false, resId)`。
-     *
-     * **先播后发**：`RequestRoleWatchAdvert` 本身就是「记一次广告」的凭据，
-     * 没放完就发等于白送 ⇒ `playLeagueAd()` 返回 `false` 时直接退出、**一个包都不发**。
-     */
     private async watchAd(view: ILeagueTaskRowView): Promise<void> {
         if (!this.beginWrite()) return;
         try {
             const watched = await playLeagueAd();
+            if (!this.alive) return;
             if (!watched) {
                 FW.showTip(LEAGUE_TEXTS.tip.failed);
                 return;
             }
             const result = await this.repository.requestTaskAdvert(view.resId, this);
+            if (!this.alive) return;
             await this.afterWrite(result);
         } finally {
             this.busy = false;
         }
     }
 
-    /**
-     * 点一个宝箱 —— 老端 `setBoxState` 的 `onClick` 三支（见类头）。
-     *
-     * 领进度奖励的请求体**只有 `subType`**，没有宝箱 id：服务端按
-     * `CmdRoleUnion.todayTaskGetProgressCount` 自己推进。所以这里传的是
-     * `LeagueUnionTaskType.leagueTask`，不是 `view.id`。
-     */
     private async onBoxClick(view: ILeagueTaskBoxView): Promise<void> {
         if (view.state === LeagueTaskBoxState.CanReward) {
             if (!this.beginWrite()) return;
@@ -338,15 +259,8 @@ export class LeagueTaskPage extends PopupBase {
             return;
         }
         if (view.state === LeagueTaskBoxState.Locked) this.showReward(view);
-        // 'rewarded'：老端没有这一支（点已领取的箱子什么都不做）
     }
 
-    /**
-     * 弹奖励浮框（老端 `showReward(rewardId, box)`）。
-     *
-     * 位置：`reward.y = box.y + TASK_BOX_REWARD_GAP`、`reward.x = box.x`（见类头第 4 条）。
-     * box 节点与 reward 节点都是**面板根的直接子节点** ⇒ 直接在根坐标系里对齐，无需换算。
-     */
     private showReward(view: ILeagueTaskBoxView): void {
         const reward = view.rewards[0];
         if (!reward) {
@@ -368,7 +282,6 @@ export class LeagueTaskPage extends PopupBase {
         this.rewardNode.active = false;
     }
 
-    /** 防连点：写操作在飞时直接拒掉。 */
     private beginWrite(): boolean {
         if (this.busy) return false;
         this.busy = true;
@@ -383,12 +296,9 @@ export class LeagueTaskPage extends PopupBase {
         }
     };
 
-    /** 写完后按三态收口；成功则重读一次（老端靠推送刷新）。 */
     private async afterWrite(result: LeagueRequestResult): Promise<void> {
         await settleLeagueWrite(result, this.alive, () => this.reload());
     }
-
-    // 杂项
 
     private onCloseClick(): void {
         this.closeByButton();
@@ -402,3 +312,4 @@ export class LeagueTaskPage extends PopupBase {
         return this.isPopupOpen && (!this.node || this.node.isValid);
     }
 }
+

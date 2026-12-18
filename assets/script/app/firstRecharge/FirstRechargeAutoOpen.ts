@@ -1,61 +1,25 @@
-/**
- * 「新首充」**自动弹出**的运行时胶水层 —— 数据从哪来、弹窗怎么开。
- *
- * 分层（与 `FirstRechargeRepository` 同一套）：
- *   判定口径   `FirstRechargeTrigger`（纯函数，无 `cc`，可单测）
- *   本文件     「读表 / 读缓存 / 读写本地跨天戳 / 调弹窗管理器」这些必须碰引擎的活
- *   触发入口   `MainTabsComposition`（主界面页签就绪后，对齐老端 `TabFight.init()`）
- *
- * 老端对应 `TabFight.init()`（判定 + 开界面）；跨天戳与关卡进度分别来自 `VORole` / `ModelChapterNew`。
- *
- *  **唯一对外入口是 `checkFirstRechargeOnEnterMain()`**，别在别处重复实现判定 ——
- *  触发条件、跨天戳的读写、战绩的清零三者必须成对出现，散开写必出"同一天弹两次"或"永远不弹"。
- */
-
+import { devLog } from '../../framework/log/DevLog';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { LocalCache } from '../../framework/localstorage/LocalCache';
+import { isLevelPassed } from '../main/BattleLevelPassed';
 import { readSelfIdentity } from '../matching/MatchSelfProfile';
-import { CacheMgr } from '../net/CacheMgr';
 import { PopupManager } from '../../framework/ui/PopupManager';
 import { PopupLayer } from '../../framework/ui/PopupDef';
 import { FirstRechargePage } from './FirstRechargePage';
 import { deriveMaxChallengeLevel, EMPTY_BATTLE_RESULT, isNewDay, parseGuankaLevelRow, resolveFirstRechargeTrigger, shouldMarkNewDay, startOfDayMs, FirstRechargeTriggerReason, type IFirstRechargeBattleResult } from './FirstRechargeTrigger';
 
-/** 关卡配置表名（`assets/remoteRef/guankaReward.json`）。 */
 const GUANKA_REWARD_TABLE = 'guankaReward';
 
-/**
- * 本地存档的 key 前缀 —— 与老端 `VORole` 逐字一致（`['LocalRoleData', roleId].join('-')`）。
- *
- * 保持同 key 是为了两个客户端共用一台设备的存档不打架；Demo3.8 只认 `lastLoginDayTime` 这一列。
- */
 const LOCAL_SAVE_KEY_PREFIX = 'LocalRoleData';
 
-/** 本地存档里读不到的兜底 roleId（没登录 / 缓存没落地时用）。 */
 const UNKNOWN_ROLE_ID = 'unknown';
 
-/** 本地存档的形状（只关心跨天戳）。 */
 interface IFirstRechargeLocalSave {
-    /** 上次「弹过了」那天的本地 0 点（毫秒）。`0` = 从没记过。 */
     lastLoginDayTime?: number;
 }
 
-/**
- * 模块级的「上一场关卡战斗结果」（对齐老端 `ModelRole.lastBattleResult`）。
- *
- * **PVE 关卡战斗在 Demo3.8 还没接**（现在只有 `ZC_BATTLE_TYPE_PVP = 1001`）。
- * 关卡结算落地后，在结算入口调 `notifyLevelBattleResult(level, 1, star)`（胜利）
- * 或 `notifyLevelBattleResult(level, 0, 0)`（失败）即可接上，本文件不用改。
- */
 let lastBattleResult: IFirstRechargeBattleResult = EMPTY_BATTLE_RESULT;
 
-/**
- * 记录一场**关卡**战斗的结果（PVP 不要调）。
- *
- * @param level   关卡号（1-based，与 `guankaReward.level` 同一套编号）
- * @param result  `1` = 胜利，`0` = 失败
- * @param star    星级（0~3；失败的关卡传 0）
- */
 export function notifyLevelBattleResult(level: number, result: number, star: number): void {
     lastBattleResult = {
         level: Number.isFinite(level) ? level : 0,
@@ -64,34 +28,10 @@ export function notifyLevelBattleResult(level: number, result: number, star: num
     };
 }
 
-/** 清零待处理的关卡战绩（老端同样在判定结束时无条件清零）。 */
 function clearLevelBattleResult(): void {
     lastBattleResult = EMPTY_BATTLE_RESULT;
 }
 
-/**
- * 某一关是否已通关 —— `CmdBattleLevel.star >= 1`。
- *
- * Demo3.8 的缓存按 `level` 存一行 `CmdBattleLevel { level, star, takeStar, battleTime, buyTimes }`，
- * 所以「star 至少 1」就是通关口径（老端按章-关查 `GetStageIsClean`）。
- */
-function isLevelPassed(level: number): boolean {
-    try {
-        const row = CacheMgr.instance.getCmdBattleLevel(level);
-        return row != null && Number(row.star) >= 1;
-    } catch (error) {
-        // 缓存没初始化（编辑器里直接进主界面 / 登录半途）→ 当成没过，不抛。
-        console.warn('[FirstRecharge] 读 CmdBattleLevel 缓存失败', error);
-        return false;
-    }
-}
-
-/**
- * 关卡进度 —— 读 `guankaReward` 表 + `CmdBattleLevel` 缓存算出「当前可挑战的下一关」。
- *
- * 表读不到（离线 / 表没加载）时返回 `1`（= 一关没过），此时跨天那支天然不满足阈值，
- * 也就不会误弹。
- */
 export async function getMaxChallengeLevel(): Promise<number> {
     let rows: unknown[];
     try {
@@ -111,7 +51,6 @@ export async function getMaxChallengeLevel(): Promise<number> {
     return deriveMaxChallengeLevel(allRows, isLevelPassed);
 }
 
-/** 取本机玩家的 roleId；拿不到就退回 `unknown`（此时跨天戳退化成"全局一份"）。 */
 function currentRoleId(): string {
     try {
         return readSelfIdentity()?.roleId || UNKNOWN_ROLE_ID;
@@ -121,12 +60,10 @@ function currentRoleId(): string {
     }
 }
 
-/** 本地存档 key：`LocalRoleData-{roleId}`（与老端 `VORole` 同 key）。 */
 function localSaveKey(roleId: string): string {
     return [LOCAL_SAVE_KEY_PREFIX, roleId].join('-');
 }
 
-/** 打开本地存档并读出跨天戳（读不到算 `0` = 从没记过）。 */
 function readSavedDayStart(roleId: string): number {
     const cache = new LocalCache<IFirstRechargeLocalSave>(localSaveKey(roleId));
     try {
@@ -135,13 +72,11 @@ function readSavedDayStart(roleId: string): number {
         const saved = data == null ? 0 : Number(data.lastLoginDayTime);
         return Number.isFinite(saved) ? saved : 0;
     } catch (error) {
-        // 存档坏了（JSON 解析失败 / 被外部写坏）→ 当成"从没记过"，不炸。
         console.warn('[FirstRecharge] 读本地跨天戳失败', error);
         return 0;
     }
 }
 
-/** 写回「今天弹过了」。写失败只告警，不回滚（最坏是下次进主界面再弹一次）。 */
 function saveToday(roleId: string, nowMs: number): void {
     const cache = new LocalCache<IFirstRechargeLocalSave>(localSaveKey(roleId));
     try {
@@ -158,26 +93,12 @@ function saveToday(roleId: string, nowMs: number): void {
     }
 }
 
-/** 一次检查的结果（日志 / 测试用，业务不需要处理）。 */
 export interface IFirstRechargeCheckOutcome {
     readonly reason: FirstRechargeTriggerReason;
-    /** 关卡进度（算不出来时是 1）。 */
     readonly maxChallengeLevel: number;
-    /** 弹窗有没有被成功拉起来。 */
     readonly opened: boolean;
 }
 
-/**
- * 进主界面时检查要不要自动弹首充。**这是本模块唯一的对外入口。**
- *
- * 行为（对齐老端 `TabFight.init()`）：
- *   1. 拿待处理的关卡战绩 + 跨天戳 + 关卡进度，交给 `resolveFirstRechargeTrigger` 判；
- *   2. 判出原因就开会话（`'newDay'` 顺带写「今天弹过了」）；
- *   3. **无论弹没弹，最后都把战绩清零** —— 老端无条件清零，
- *      否则同一场战斗的结果会在每次进主界面时被重复消费。
- *
- * 本函数**永不 reject**（调用方多半是 `void x().then(...)`，抛出去就是 unhandled rejection）。
- */
 export async function checkFirstRechargeOnEnterMain(caller?: object): Promise<IFirstRechargeCheckOutcome> {
     try {
         const roleId = currentRoleId();
@@ -195,13 +116,12 @@ export async function checkFirstRechargeOnEnterMain(caller?: object): Promise<IF
         if (reason !== FirstRechargeTriggerReason.None) {
             if (shouldMarkNewDay(reason)) saveToday(roleId, nowMs);
             opened = await openFirstRecharge(caller);
-            console.log(
+            devLog(
                 `[FirstRecharge] 自动弹出：原因=${reason}，关卡进度=${maxChallengeLevel}，结果=${opened ? '已打开' : '未打开'}`,
             );
         }
         return { reason, maxChallengeLevel, opened };
     } catch (error) {
-        // 兜底：任何一步炸了都不该把主界面流程带崩。
         console.warn('[FirstRecharge] 自动弹出检查失败', error);
         return { reason: FirstRechargeTriggerReason.None, maxChallengeLevel: 1, opened: false };
     } finally {
@@ -209,10 +129,8 @@ export async function checkFirstRechargeOnEnterMain(caller?: object): Promise<IF
     }
 }
 
-/** 调弹窗管理器拉起首充弹窗。加载失败返回 `false`（不抛）。 */
 async function openFirstRecharge(caller?: object): Promise<boolean> {
     try {
-        // 默认同类单实例：已经开着时 `openAsync` 会返回现有实例，不会重复弹。
         const popup = await PopupManager.inst.openAsync(FirstRechargePage, { layer: PopupLayer.Normal, userData: caller });
         return popup != null;
     } catch (error) {

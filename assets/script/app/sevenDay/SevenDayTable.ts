@@ -1,57 +1,26 @@
 import type { IRewardAmount } from '../../core/types/Reward';
-/**
- * 七日狂欢的数据口径 —— **纯逻辑，除 `core` 纯函数外不 import 任何东西，可在 Node 单测里直接跑**。
- *
- * 移植自老客户端：
- *   - 配置表 `sevenDayTask`（69 行）/ `sevenDayShop`（21 行）/ `sevenDayPoint`（5 行）
- *   - 服务器 `CmdSevenDayInfo`（`tlCmdTask` / `tlCmdSevenDayShop` / `cmdSevenDayPoint`）
- *   - 判定 `client/assets/script/app/game/model/sevenday/ModelSevenday.ts`
- *     + 界面 `.../ctrl/sevenday/LayerSevenday.ts`
- *
- * 老端这些判定散在 `ModelSevenday`（依赖 DI 容器 / `TimeUtil` / `ModelMgr`）」里，没法单测；
- * 这里全部收敛成**传参的纯函数**：
- *   - 时间一律走参数（毫秒），不读 `Date.now()` —— 测试才能定住「第几天」；
- *   - 表行只做「读字段 + 归一化」，解析失败的行走跳过策略，不抛异常。
- *
- * ## 界面口径：**完全对齐老端**（2026-09-26 按用户要求收敛，别再「优化」回去）
- *   老端 `LayerSevenday` 里 `list_tab` 在 FGUI 原稿就是 `visible="false"`，代码也只
- *   `listTab.update([SevenDayTab.task])` 喂一个页签、`selectTab` 恒为 `SevenDayTab.task`
- *   ⇒ 界面上**没有页签栏**，只有一个混合列表 = 当天**全部** `type = 2` 的行（今日福利 + 今日挑战混排）。
- *   所以界面走 `listRowsOfDay`。`listDayTabs` / `listRowsOfTab` 是**数据层能力**
- *   （按 `typeName` 分组，与 FGUI 页签控制器那三个 page 对应），当前**不被界面消费** ——
- *   留着是为了「将来要恢复页签」时不用重写；开关见 `SevenDayPage.SHOW_PAGE_TAB_BAR`。
- *   ⚠️ 恢复页签时必须**同时**把 `RowView` 的顶边从 392 退回 450（页签栏占 382..450，否则列表压住它）。
- */
 
 import { parseRows, parseRowsToMap } from '../../core/table/RowParse';
 import { toCount } from '../../core/value/Coerce';
 import { parseRewardAmounts } from '../../core/table/RewardRows';
 import { DAY_MS, startOfDay } from '../../core/time/TimeMs';
 import { clamp01Finite } from '../../core/math/Scalar';
+import { SEVEN_DAY_TEXTS } from './SevenDayTexts';
 
-/** 一条奖励：`{ resId, number }`。 */
 export type ISevenDayReward = IRewardAmount;
 
-/** 配置表 `sevenDayTask` 的一行（归一化后）。 */
 export interface ISevenDayTaskRow {
     readonly resId: number;
-    /** 属于创角第几天。 */
     readonly days: number;
-    /** 老端的类型号（任务恒为 2）。 */
     readonly type: number;
-    /** 页签名（`今日福利` / `今日挑战`）。 */
     readonly typeName: string;
     readonly name: string;
-    /** 任务目标类型；`8` = 通关某关（进度文案特殊）。 */
     readonly targetType: number;
-    /** `param.count` = 目标数量。 */
     readonly targetCount: number;
     readonly reward: readonly ISevenDayReward[];
-    /** 老端 `CtrlJumpView.JumpType(ref.goto)` 的入参；`0` = 不跳。 */
     readonly goto: number;
 }
 
-/** 配置表 `sevenDayShop` 的一行（归一化后）。 */
 export interface ISevenDayShopRow {
     readonly id: number;
     readonly days: number;
@@ -59,63 +28,39 @@ export interface ISevenDayShopRow {
     readonly typeName: string;
     readonly name: string;
     readonly rewards: readonly ISevenDayReward[];
-    /** 货币 `resId`（`item.json` 口径）。 */
     readonly priceType: number;
-    /** 实付数量。 */
     readonly cost: number;
-    /** 原价（用于展示划线价）。 */
     readonly originalPrice: number;
-    /** 限购次数。 */
     readonly limit: number;
-    /** 折扣，`10` = 不打折（`5` 显示「5折」）。 */
     readonly discount: number;
 }
 
-/** 配置表 `sevenDayPoint` 的一行（积分宝箱档位）。 */
 export interface ISevenDayPointRow {
-    /** 宝箱 id，**也是**领奖请求的 `resId`。 */
     readonly resId: number;
-    /** 达到多少积分可领。 */
     readonly point: number;
     readonly reward: readonly ISevenDayReward[];
 }
 
-/** 服务器下发的状态（窄化自 `CmdSevenDayInfo`）。 */
 export interface ISevenDayServerState {
-    /** 当前积分。 */
     readonly point: number;
-    /** 已领取的宝箱 `resId` 列表。 */
     readonly takenBoxIds: readonly number[];
-    /** 任务：`resId` → `{ count, rewardState }`。 */
     readonly tasks: ReadonlyMap<number, ISevenDayTaskServerState>;
-    /** 商品：`id` → 已购买次数。 */
     readonly shops: ReadonlyMap<number, number>;
 }
 
-/** 单个任务的服务端状态。 */
 export interface ISevenDayTaskServerState {
     readonly count: number;
-    /** `CmdCommonState`：`0` 未完成 / `1` 可领取 / `2` 已领取。 */
     readonly rewardState: number;
 }
 
-/** `CmdCommonState` 的三个值（不 import 生成代码，保持本文件零依赖）。 */
 export const SEVEN_DAY_STATE_UNDONE = 0;
 export const SEVEN_DAY_STATE_FINISH = 1;
 export const SEVEN_DAY_STATE_REWARDED = 2;
 
-/** `targetType === 8` = 「通关第 N 关」，进度文案走 `taskFight` 模板。 */
 export const SEVEN_DAY_TARGET_FIGHT = 8;
 
-/**
- * 老端 `enum SevenDayTab { reward = 1, task = 2, buy = 3 }` 里的 `task` —— 也正好是
- * `sevenDayTask.type` 的取值（商品表 `sevenDayShop.type` 恒为 3）。
- *
- * 界面默认那张**混合列表**就按它过滤（见 `listRowsOfDay`）。
- */
 export const SEVEN_DAY_TASK_TYPE = 2;
 
-/** 服务器状态为空时的快照（没连服 / 刚进游戏）。 */
 export const EMPTY_SEVEN_DAY_STATE: ISevenDayServerState = Object.freeze({
     point: 0,
     takenBoxIds: [],
@@ -123,15 +68,10 @@ export const EMPTY_SEVEN_DAY_STATE: ISevenDayServerState = Object.freeze({
     shops: new Map(),
 });
 
-// ============================================================
-// 表行解析
-// ============================================================
-
 function asString(value: unknown, fallback: string = ''): string {
     return typeof value === 'string' ? value : fallback;
 }
 
-/** 解析 `[{ resId, number }]` 形状的奖励数组；非法项跳过。 */
 function parseRewards(value: unknown): ISevenDayReward[] {
     return parseRewardAmounts(value, { minNumber: 0 });
 }
@@ -141,7 +81,6 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     return value as Record<string, unknown>;
 }
 
-/** `sevenDayTask` 一行 → 归一化；`resId` 非法返回 `null`。 */
 export function parseTaskRow(value: unknown): ISevenDayTaskRow | null {
     const row = asRecord(value);
     if (!row) return null;
@@ -161,7 +100,6 @@ export function parseTaskRow(value: unknown): ISevenDayTaskRow | null {
     };
 }
 
-/** `sevenDayShop` 一行 → 归一化；`id` 非法返回 `null`。 */
 export function parseShopRow(value: unknown): ISevenDayShopRow | null {
     const row = asRecord(value);
     if (!row) return null;
@@ -182,7 +120,6 @@ export function parseShopRow(value: unknown): ISevenDayShopRow | null {
     };
 }
 
-/** `sevenDayPoint` 一行 → 归一化；`resId` 非法返回 `null`。 */
 export function parsePointRow(value: unknown): ISevenDayPointRow | null {
     const row = asRecord(value);
     if (!row) return null;
@@ -191,26 +128,13 @@ export function parsePointRow(value: unknown): ISevenDayPointRow | null {
     return { resId, point: toCount(row.point), reward: parseRewards(row.reward) };
 }
 
-/**
- * `item` 表的一行（窄化视图）。
- *
- * 七日狂欢只用它来取**奖励的展示信息**：品质（决定品质框）与图标名。
- * 读整张 `item` 表是因为 `reward[].resId` 会落在任意道具上，
- * 按 id 逐条查表要发 N 次异步请求，一次性读了更省。
- */
 export interface ISevenDayItemInfo {
     readonly resId: number;
     readonly name: string;
-    /**
-     * `item.icon` 原样带出。2026-09-23 起它是「相对 `assets/resources/` 的资源路径」
-     * （`icons/item/图标_兵书随机`），由 `common/RewardIcon.resolveItemIconRef` 解析；
-     * 老数据的裸组件名（`图标_图纸_帽子`）解析不出，奖励格会降级成「只画品质框」。
-     */
     readonly icon: string;
     readonly quality: number;
 }
 
-/** `item` 一行 → 展示信息；`resId` 非法返回 `null`。 */
 export function parseItemRow(value: unknown): ISevenDayItemInfo | null {
     const row = asRecord(value);
     if (!row) return null;
@@ -224,12 +148,10 @@ export function parseItemRow(value: unknown): ISevenDayItemInfo | null {
     };
 }
 
-/** 批量解析 `item` 表（重复 resId 只留第一条）。 */
 export function parseItemRows(rows: readonly unknown[]): Map<number, ISevenDayItemInfo> {
     return parseRowsToMap(rows, parseItemRow, (one) => one.resId, { keep: 'first' });
 }
 
-/** 批量解析（跳过非法行）。 */
 export function parseTaskRows(rows: readonly unknown[]): ISevenDayTaskRow[] {
     return parseRows(rows, parseTaskRow);
 }
@@ -240,42 +162,22 @@ export function parseShopRows(rows: readonly unknown[]): ISevenDayShopRow[] {
 
 export function parsePointRows(rows: readonly unknown[]): ISevenDayPointRow[] {
     const out = parseRows(rows, parsePointRow);
-    // 宝箱按积分升序 —— 老端直接用表序（表本身就是升序），这里排一次更稳。
     out.sort((a, b) => a.point - b.point);
     return out;
 }
 
-// ============================================================
-// 时间口径
-// ============================================================
-
-/** 某个时刻所在自然日的 0 点（本地时区）。 */
 export function dayStartOf(ms: number): number {
     return startOfDay(ms);
 }
 
-/**
- * 创角第几天（`1` 起）。
- *
- * 老端 `ModelSevenday.GetCurDay`：`(今天0点 - 创角0点) / 一天 + 1`，上限之后再 clamp `>= 1`
- * —— **不能砍掉这个 clamp**：服务端时间比客户端早的时候差值是负数，会算出第 0 天甚至负数，
- * 界面表现为「一天都没解锁」。
- */
 export function deriveCurDay(createTimeMs: number, nowMs: number): number {
     if (!(createTimeMs > 0)) return 1;
     const cur = Math.floor((dayStartOf(nowMs) - dayStartOf(createTimeMs)) / DAY_MS) + 1;
     return cur <= 0 ? 1 : cur;
 }
 
-/** 活动总天数（老端 `gameConfig.sevenTaskShowDay`）。Demo3.8 还没有这张表，用任务/商品表实际天数兜底。 */
 export const SEVEN_DAY_FALLBACK_MAX_DAY = 7;
 
-/**
- * 任务 / 商品表实际配置的天数（老端 `GetTaskMaxDay`）。
- *
- * ⚠️ 与「活动总天数」是两个口径：活动可开 N 天，但表不一定配满 N 天；
- * 界面上的天数按钮按**这个**值渲染，活动结束时间按 `SEVEN_DAY_FALLBACK_MAX_DAY` 算。
- */
 export function deriveTaskMaxDay(
     tasks: readonly ISevenDayTaskRow[],
     shops: readonly ISevenDayShopRow[],
@@ -286,49 +188,33 @@ export function deriveTaskMaxDay(
     return max;
 }
 
-/** 活动结束时间（毫秒）：创角当天 0 点 + 活动天数（老端 `GetEndTime`）。 */
 export function deriveEndTimeMs(createTimeMs: number, maxDay: number): number {
     if (!(createTimeMs > 0)) return 0;
     return dayStartOf(createTimeMs) + maxDay * DAY_MS;
 }
 
-/**
- * 倒计时文案：`3天12时` / `12时05分` / `05分09秒` / `已结束`。
- *
- * 对齐老端 `TimeUtil.timeSec2HMSStr14` 的显示粒度（到「时」为止；不足一天时给到「分」）。
- * 传入毫秒，`<= 0` 返回「已结束」。
- */
 export function formatRemain(ms: number): string {
-    if (!(ms > 0)) return '已结束';
+    if (!(ms > 0)) return SEVEN_DAY_TEXTS.remainEnded;
     const totalSec = Math.floor(ms / 1000);
     const days = Math.floor(totalSec / 86400);
     const hours = Math.floor((totalSec % 86400) / 3600);
     const minutes = Math.floor((totalSec % 3600) / 60);
     const seconds = totalSec % 60;
     const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
-    if (days > 0) return `${days}天${pad(hours)}时`;
-    if (hours > 0) return `${hours}时${pad(minutes)}分`;
-    return `${pad(minutes)}分${pad(seconds)}秒`;
+    if (days > 0) {
+        return SEVEN_DAY_TEXTS.remainDay.replace('{0}', String(days)).replace('{1}', pad(hours));
+    }
+    if (hours > 0) {
+        return SEVEN_DAY_TEXTS.remainHour.replace('{0}', String(hours)).replace('{1}', pad(minutes));
+    }
+    return SEVEN_DAY_TEXTS.remainMinute.replace('{0}', pad(minutes)).replace('{1}', pad(seconds));
 }
 
-// ============================================================
-// 页签与列表
-// ============================================================
-
-/** 一个页签：`typeName` + 该页签下的行（任务行或商品行）。 */
 export interface ISevenDayTabGroup {
     readonly typeName: string;
-    /** 页签序号（从 0 起），供界面按固定槽位摆放。 */
     readonly index: number;
 }
 
-/**
- * 某一天可用的页签（按表中**首现序**：任务表的 typeName 在前，商品表在后）。
- *
- * ⚠️ 这是**数据层能力**，界面当前不消费（老端口径 = 无页签栏，见文件头与
- *    `SevenDayPage.SHOW_PAGE_TAB_BAR`）。表里某天一个任务都没有时也不会凭空造页签 ——
- *    返回空数组。
- */
 export function listDayTabs(
     tasks: readonly ISevenDayTaskRow[],
     shops: readonly ISevenDayShopRow[],
@@ -345,31 +231,15 @@ export function listDayTabs(
     }
     return names.map((typeName, index) => ({ typeName, index }));
 }
-/** SevenDayListRow 的 kind 取值。 */
 export enum SevenDayListRow {
     Task = 'task',
     Shop = 'shop',
 }
 
-
-
-/** 列表行（任务 / 商品二选一，判别联合）。 */
 export type SevenDayListRowEvent =
     | { readonly kind: SevenDayListRow.Task; readonly task: ISevenDayTaskRow }
     | { readonly kind: SevenDayListRow.Shop; readonly shop: ISevenDayShopRow };
 
-/**
- * **当天的整张列表**（老端口径，界面默认走这条）：所有 `sevenDayTask` 里属于第 `day` 天、
- * `type === SEVEN_DAY_TASK_TYPE` 的行，已排序。
- *
- * 老端 `GetTlRefSevenDay(day, SevenDayTab.task)` 就是按 `["days","type"]` 过滤 ⇒
- * `typeName` 为「今日福利」和「今日挑战」的行**混在同一个列表**里（day1 一共 10 条：
- * 2 条福利 + 8 条挑战，与老端实拍一致）。按 `typeName` 拆页签（`listRowsOfTab`）是
- * **数据层能力**，界面当前不吃 —— 见文件头与 `SevenDayPage.SHOW_PAGE_TAB_BAR`。
- *
- * ⚠️ 商品（`sevenDayShop`，`type = 3`）**不在**这张列表里：老端 `tlShowTab = [task]`，
- *    半价礼包那一页本来就进不去。要把它露出来只能开页签栏。
- */
 export function listRowsOfDay(
     tasks: readonly ISevenDayTaskRow[],
     day: number,
@@ -383,15 +253,6 @@ export function listRowsOfDay(
     return out;
 }
 
-/**
- * 某天某页签下的行，**已排序**。
- *
- * ⚠️ 数据层能力，界面当前不消费（老端口径 = 无页签栏 ⇒ 走 `listRowsOfDay`）。
- *
- * 排序口径照抄老端（`getTaskSortOrder` / `getShopSortOrder`）：可领取的排最前，
- * 其次未完成，最后已领取；同档按 id 升序。老端用 `t1 * 1e8 + id` 拼一个 key，
- * 这里保留同样的量级（`1e8` 远大于任何真实 id，不会串档）。
- */
 export function listRowsOfTab(
     tasks: readonly ISevenDayTaskRow[],
     shops: readonly ISevenDayShopRow[],
@@ -410,11 +271,9 @@ export function listRowsOfTab(
     return out;
 }
 
-/** 单行的排序 key（越小越靠前）。 */
 export function sortKeyOf(row: SevenDayListRowEvent, state: ISevenDayServerState): number {
     if (row.kind === SevenDayListRow.Task) {
         const server = state.tasks.get(row.task.resId);
-        // 老端：FINISH → 1（最前）；UNDONE → 4；其它（已领 / 无记录）→ 9
         const tier = !server
             ? 9
             : server.rewardState === SEVEN_DAY_STATE_FINISH
@@ -424,17 +283,11 @@ export function sortKeyOf(row: SevenDayListRowEvent, state: ISevenDayServerState
                     : 9;
         return tier * 1e8 + row.task.resId;
     }
-    // 老端：已售空 → 1（排最后因为…… 不，老端把 1 排最前，与任务相反，照抄）
     const buyTimes = state.shops.get(row.shop.id) ?? 0;
     const tier = buyTimes >= row.shop.limit && row.shop.limit > 0 ? 1 : 2;
     return tier * 1e8 + row.shop.id;
 }
 
-// ============================================================
-// 状态判定
-// ============================================================
-
-/** 任务行的四态（对应 FGUI「任务状态」控制器的四个 page）。 */
 export enum SevenDayTaskState {
     Undone = 'undone',
     Goto = 'goto',
@@ -442,14 +295,6 @@ export enum SevenDayTaskState {
     Taken = 'taken',
 }
 
-/**
- * 任务行状态。
- *
- * ⚠️ 老端的口径是「**服务端先说话**」：`rewardState === FINISH` 才是可领取；
- * `REWARDED` 已领取；其余（含**没有服务端记录**）统一落到未完成 ——
- * 没记录**不等于**可领取，否则刚进游戏会把所有任务显示成能领。
- * 「可前往」只在未完成且配了 `goto` 时出现。
- */
 export function taskStateOf(
     row: ISevenDayTaskRow,
     state: ISevenDayServerState = EMPTY_SEVEN_DAY_STATE,
@@ -462,20 +307,12 @@ export function taskStateOf(
     return row.goto > 0 ? SevenDayTaskState.Goto : SevenDayTaskState.Undone;
 }
 
-/** 任务行的三态。 */
 export enum SevenDayShopState {
     Free = 'free',
     Buyable = 'buyable',
     SoldOut = 'soldOut',
 }
 
-/**
- * 商品行状态。
- *
- * ⚠️ 判断顺序不能反：**先判售空再判免费**。老端（`LayerSevenday`）也是这个顺序 ——
- * 免费的限量商品买完之后要显示「已售空」而不是继续显示「免费」。
- * `limit <= 0` 视为不限购（不会售空）。
- */
 export function shopStateOf(
     row: ISevenDayShopRow,
     state: ISevenDayServerState = EMPTY_SEVEN_DAY_STATE,
@@ -486,14 +323,12 @@ export function shopStateOf(
     return SevenDayShopState.Buyable;
 }
 
-/** 宝箱的三态（对应 FGUI「状态」控制器）。 */
 export enum SevenDayBoxState {
     Locked = 'locked',
     Claimable = 'claimable',
     Taken = 'taken',
 }
 
-/** 宝箱状态：积分够 + 没领过 = 可领取。 */
 export function boxStateOf(
     box: ISevenDayPointRow,
     state: ISevenDayServerState = EMPTY_SEVEN_DAY_STATE,
@@ -502,12 +337,6 @@ export function boxStateOf(
     return state.point >= box.point ? SevenDayBoxState.Claimable : SevenDayBoxState.Locked;
 }
 
-/**
- * 第 `index` 个宝箱的进度条比例（`0..1`），照抄老端 `LayerSevendayUI.UpdateBox`。
- *
- * 第 0 个：`point / point`；第 N 个：在「上一档积分 → 本档积分」区间里取比例。
- * 老端在 `point < lastRef.point` 时给 `0`，否则会算出负数。
- */
 export function boxProgressOf(
     index: number,
     boxes: readonly ISevenDayPointRow[],
@@ -525,24 +354,17 @@ export function boxProgressOf(
     return clamp01Finite((currentPoint - last.point) / span);
 }
 
-/** 天数按钮是否解锁（第 `day` 天 `<=` 今天）。 */
 export function isDayUnlocked(day: number, curDay: number): boolean {
     return day <= curDay;
 }
 
-/**
- * 某一天是否有红点（老端 `ModelSevenday.hasRedDot(day)`）。
- *
- * 只统计已解锁的天，且只认服务端的 `FINISH` 状态；未来天即使被服务端标成
- * `FINISH` 也不亮红点。
- */
 export function dayHasRedDot(
     tasks: readonly ISevenDayTaskRow[],
     day: number,
     curDay: number,
     state: ISevenDayServerState = EMPTY_SEVEN_DAY_STATE,
 ): boolean {
-    if (day > curDay) return false;                  // 老端 `if (ref.days > curDay) continue;`
+    if (day > curDay) return false;
     for (const task of tasks) {
         if (task.days !== day) continue;
         const server = state.tasks.get(task.resId);
@@ -551,26 +373,6 @@ export function dayHasRedDot(
     return false;
 }
 
-/** 某一天是否有红点（老端 `ModelSevenday.hasRedDot(day)`）。
-    tasks: readonly ISevenDayTaskRow[],
-    day: number,
-    curDay: number,
-    state: ISevenDayServerState = EMPTY_SEVEN_DAY_STATE,
-): boolean {
-    if (day > curDay) return false;                  // 老端 `if (ref.days > curDay) continue;`
-    for (const task of tasks) {
-        if (task.days !== day) continue;
-        const server = state.tasks.get(task.resId);
-        if (server && server.rewardState === SEVEN_DAY_STATE_FINISH) return true;
-    }
-    return false;
-}
-
-// ============================================================
-// 展示辅助
-// ============================================================
-
-/** 任务行进度文案。 */
 export function taskProgressText(
     row: ISevenDayTaskRow,
     state: ISevenDayServerState,
@@ -579,7 +381,6 @@ export function taskProgressText(
 ): string {
     const server = state.tasks.get(row.resId);
     if (row.targetType === SEVEN_DAY_TARGET_FIGHT) {
-        // 通关类任务：已经完成时不显示进度（老端同）
         if (server && server.rewardState !== SEVEN_DAY_STATE_UNDONE) return '';
         const level = server ? Number(server.count) : 0;
         const label = level > 0 ? fightLabel(level) : null;
@@ -591,13 +392,11 @@ export function taskProgressText(
         .replace('{1}', String(row.targetCount));
 }
 
-/** 折扣文案；`discount === 10`（不打折）返回空串。 */
 export function discountText(discount: number, template: string): string {
     if (!(discount > 0) || discount >= 10) return '';
     return template.replace('{0}', String(discount));
 }
 
-/** 天数按钮文案：`第1天`。 */
 export function dayLabelOf(day: number, prefix: string, suffix: string): string {
     return `${prefix}${day}${suffix}`;
 }

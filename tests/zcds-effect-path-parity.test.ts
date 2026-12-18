@@ -107,7 +107,7 @@ const PATH_LITERALS = {
     // 2026-11-20 第 33 批：101404 分裂菇的「生成分身」爆点（散帧序列，见 build_fission_spawn_fx.py）。
     fissionSpawn: 'units/projectiles/分裂菇_生成分身/分裂菇_生成分身',
     // 2026-11-23 第 42 批：仙桃行者 68009 的「重击」落地柱（大地之力 100904 首目标 + 武将技 36241）。
-    // 散帧序列，见 tools/build_xiantao_quake_fx.py；锚点/层在 ZCEffectCatalog 里按路径覆盖。
+    // 散帧序列，见 tools/fx/build_xiantao_quake_fx.py；锚点/层在 ZCEffectCatalog 里按路径覆盖。
     quakeStrike: 'units/projectiles/仙桃行者_重击技能/仙桃行者_重击技能',
     // 2026-11-23 第 42 批续：仙桃行者 68009 的**普通攻击**造型。
     // 🔴 用户纠正口径后的值：「搞错了，应该使用的是 旧值 长枪兵普攻_刀光」。
@@ -120,14 +120,14 @@ const PATH_LITERALS = {
     hotZone: 'units/projectiles/火焰树妖_灼热地带技能/火焰树妖_灼热地带技能',
     iceCone: 'units/projectiles/冰法师_冰锥/冰法师_冰锥',
     // 2026-11-25 第 45 批：机甲菇 68015 的「三尖两刃 / 武器绞杀」换成专属扇形挥击
-    // （25 张散图剔 6 张全透明帧 ⇒ 19 帧，见 tools/build_jiajigu_fan_fx.py）。
+    // （25 张散图剔 6 张全透明帧 ⇒ 19 帧，见 tools/fx/build_jiajigu_fan_fx.py）。
     // 目录登记 `facingDegrees: 0`（美术尖端在 +X），锚点由事件的 `from = 施法者` 决定。
     jiajiguFan: 'units/projectiles/机甲菇_武器绞杀/机甲菇_武器绞杀',
     // 2026-11-25 第 45 批：技能范围白环（戈壁狂箭 / 冰山陨落 / 篮球火共用一张）。
-    // 程序化生成，见 tools/build_range_ring_fx.py；半轴比 0.8361 = 透视系数，scale 1 = 半径 256 屏上 px。
+    // 程序化生成，见 tools/fx/build_range_ring_fx.py；半轴比 0.8361 = 透视系数，scale 1 = 半径 256 屏上 px。
     skillRangeRing: 'units/projectiles/技能范围_白环/技能范围_白环',
     // 2026-11-25 第 46 批：运动霸 68033「天外飞石」30853 换成砸落爆炸
-    // （33 帧，见 tools/build_yundongba_meteor_fx.py）。只从 `pvpSkill.effectPrefabPath`
+    // （33 帧，见 tools/fx/build_yundongba_meteor_fx.py）。只从 `pvpSkill.effectPrefabPath`
     // 配进数据，模型侧没有代码引用 —— 登记在这里是为了让「路径增删」留痕，
     // 并且防止有人把它挂到 behaviorKey 上（那会把资源收进别的卡的首包）。
     yundongbaMeteor: 'units/projectiles/运动霸_砸落技能/运动霸_砸落技能',
@@ -136,7 +136,7 @@ const PATH_LITERALS = {
     // 贯穿滋养四条不同的路，没有任何一条技能车道能认领它；不预热就是「治疗了但没特效」。
     healAura: 'units/projectiles/通用治疗特效/通用治疗特效',
     // 2026-11-25 第 51 批：急冻瓜 68024 的【急冻光线】弹体 + 【冰山陨落】落地一击共用一颗子弹
-    // （见 tools/build_ice_mage_bullet_fx.py，7 帧循环 @24）。命中是同一套素材的 13 帧爆炸。
+    // （见 tools/fx/build_ice_mage_bullet_fx.py，7 帧循环 @24）。命中是同一套素材的 13 帧爆炸。
     // 🔴 两条都**不进**开战预热（`IZCEffectMissileSpec.warmup: false`）：8MB 只服务一张卡，
     // 按阵容由 `ZCVisualResourcePlan` 收。
     iceMageBullet: 'units/projectiles/冰法师通用子弹/冰法师通用子弹',
@@ -147,7 +147,7 @@ const PATH_LITERALS = {
     // `ZCVisualResourcePlan` 收，同样**不进**开战预热。
     iceSlam: 'units/projectiles/急冻瓜_冰山陨落/急冻瓜_冰山陨落',
     // 2026-11-26 第 57 批：卡牌常用子弹统一格式（七张卡各一颗）。
-    // prefab 由 `tools/build_card_bullet_fx.py` 从同目录碎图批量生成，结构「根 + body」；
+    // prefab 由 `tools/fx/build_card_bullet_fx.py` 从同目录碎图批量生成，结构「根 + body」；
     // 拖尾在 `ZC_EFFECT_TRAIL_SPECS`（白色，诅咒菇紫），不进 prefab。
     // 七条都**不进**开战预热：pvpSkill 表里写了的那几行由 `attackProfile.effectPrefabPath`
     // 按阵容收，破阵术与陷阱飞行段两条由 `ZCLanceFx` / `ZCTrapFx` 的按单位函数补收。
@@ -167,7 +167,7 @@ const PATH_LITERALS = {
     // 值与 `splashMissile` **同一条路径**，但语义是两个键（一个是溅射弹、一个是投枪缺省）。
     lanceArrow: 'units/projectiles/子弹_新怪物/通用箭矢',
     // 2026-11-27 第 59 批：蘑菇族普攻子弹（风炮菇 68013 / 水手菇 68011）。
-    // 四份 prefab 由 `tools/build_mushroom_bullet_fx.py` 生成，结构「根 + offset」，
+    // 四份 prefab 由 `tools/fx/build_mushroom_bullet_fx.py` 生成，结构「根 + offset」，
     // 尺寸烘在 `offset._lscale`；拖尾只在 `ZC_EFFECT_TRAIL_SPECS`（风炮菇白、水手菇青），不进 prefab。
     // 都**不进**开战预热：pvpSkill 的 30401 / 30262 两行由 `attackProfile.effectPrefabPath`
     // 与 `impactEffectPrefabPath` 按阵容收（`ZCVisualResourcePlan`）。

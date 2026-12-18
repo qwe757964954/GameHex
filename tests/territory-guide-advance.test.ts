@@ -146,7 +146,9 @@ function harness(): IHarness {
     const state = (
         chapterId: number,
         pass: readonly number[],
-        unlock: readonly number[] = [10, 20, 30],
+        // 2026-12-17 默认相机 = 本章最新「已解锁未通过」关卡；夹具默认只激活第 1 关（10），
+        // 需要第 2 关作为下一格时由用例显式把 20 传进 unlock。
+        unlock: readonly number[] = [10],
         sites: any[] = SITES,
     ) => ({
         ready: true,
@@ -235,7 +237,7 @@ test('★★★做完了：当帧立刻收掉抖动，但不许当帧挪镜头�
     h.moves.length = 0;
 
     // 第 1 关打穿（`isAreaPassed(10)` 变真）⇒ 它不再是候选。
-    h.render(h.state(1, [10]));
+    h.render(h.state(1, [10], [10, 20]));
     assert.deepEqual(h.targets, [[null, null]], '必须当场收掉：让玩家看着已经打完的关卡继续抖是纯错');
     assert.equal(h.page.guideCell, null);
     assert.deepEqual(h.moves, [], '当帧不许挪镜头（开箱 / 结算 / 演出可能正在用这批节点）');
@@ -245,7 +247,7 @@ test('★★★做完了：当帧立刻收掉抖动，但不许当帧挪镜头�
 test('★★★做完了：演出空下来后的下一帧，镜头挪到下一格并接着抖', () => {
     const h = harness();
     h.render(h.state(1, []));
-    h.render(h.state(1, [10]));
+    h.render(h.state(1, [10], [10, 20]));
     h.targets.length = 0;
     h.moves.length = 0;
 
@@ -265,7 +267,7 @@ test('★★★做完了：演出空下来后的下一帧，镜头挪到下一�
 test('★★开箱表演期间只排队不挪，演完再挪（不许丢）', () => {
     const h = harness();
     h.render(h.state(1, []));
-    h.render(h.state(1, [10]));
+    h.render(h.state(1, [10], [10, 20]));
     h.moves.length = 0;
 
     h.mapView.isChestPlaying = true;
@@ -281,7 +283,7 @@ test('★★开箱表演期间只排队不挪，演完再挪（不许丢）', ()
 test('★★云散 / 换章首通转场期间也不挪（同一条排队，演完再走）', () => {
     const h = harness();
     h.render(h.state(1, []));
-    h.render(h.state(1, [10]));
+    h.render(h.state(1, [10], [10, 20]));
     h.moves.length = 0;
 
     h.mapView.chapterClearPlaying = true;
@@ -323,7 +325,7 @@ test('★没有任何格该抖（都没激活）⇒ 状态刷新不许乱挪镜�
 test('★换章：旧章的引导格与排队一起作废，不会跨章乱挪', () => {
     const h = harness();
     h.render(h.state(1, []));
-    h.render(h.state(1, [10]));      // 排队挪到 20
+    h.render(h.state(1, [10], [10, 20]));      // 排队挪到 20
     h.moves.length = 0;
 
     // 换到第 2 章：`resetScroll` 那一拍由 `scrollToCell` 重新定目标，旧的排队与引导格必须清掉。
@@ -339,7 +341,7 @@ test('★换章：旧章的引导格与排队一起作废，不会跨章乱挪',
 
 test('★★★打赢回城：先停在战果格，停够 1.2s 才自动走到下一关', () => {
     const h = harness();
-    const state = h.state(1, [10]);            // 第 1 关已经打穿
+    const state = h.state(1, [10], [10, 20]);  // 第 1 关已经打穿，第 2 关已解锁待挑战
     state.victoryBattleCells = [10];           // 这一局打赢的就是它
     h.page.state = state;
 
@@ -378,7 +380,7 @@ test('★没打赢（victoryBattleCells 不含这一格）⇒ 停在原地，不
 
 /** 30 号是固定宝箱（`fixedResource`），`unlock` 里不给它 = 还没花银币。 */
 function chestState(h: IHarness, locked: boolean): any {
-    const value = h.state(1, [], [10, 20]);
+    const value = h.state(1, [], [10]);
     value.revealedCells = [30];
     // `locked` = 前置还没满足（界面上是锁，不是价）。
     value.progress.isPrerequisitePending = (cellId: number) => locked && cellId === 30;

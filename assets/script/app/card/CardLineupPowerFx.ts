@@ -31,7 +31,7 @@ export const LINEUP_POWER_DELTA_IN_SECONDS = 0.12;
 export const LINEUP_POWER_DELTA_FADE_FROM = 0.66;
 
 /** 整个窗口里向上浮多少像素（只为「提示过」留个动势，别飘走）。 */
-export const LINEUP_POWER_DELTA_RISE = 12;
+const LINEUP_POWER_DELTA_RISE = 12;
 
 /** 一帧的数字跳动状态。 */
 export interface ILineupPowerTickFx {

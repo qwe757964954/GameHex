@@ -200,7 +200,7 @@ for (let index = 0; index < centers.length; index += 1) {
  * 等价于"章节 + 关卡补足两位"，章节 1~8、关卡 ≤ 99 时恒为 3 位、不带任何分隔符
  * （地图上的编号气泡只有一格宽，`1-1` 的横杠会把编号挤成两行）。
  *
- * ⚠️ 改这里要同步 `presets/bigmap/*.json` 里的存量数据；`tools/build_camp81.py` 两种格式都认。
+ * ⚠️ 改这里要同步 `presets/bigmap/*.json` 里的存量数据；`tools/oneoff/build_camp81.py` 两种格式都认。
  */
 function cityLabel(level: number, index: number): string {
     return `${level}${String(index).padStart(2, '0')}`;

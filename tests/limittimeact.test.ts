@@ -459,7 +459,7 @@ function makeRepositoryHarness() {
     const CacheMgr = { instance: { getTlCmdActivitySimple: () => state.simples } };
     const module = runTranspiled('assets/script/app/limitTimeAct/LimitTimeActRepository.ts', (name) => {
         if (name === '../../framework/FW') return { FW };
-        if (name === '../net/CacheMgr') return { CacheMgr };
+        if (name === '../cache/CacheMgr') return { CacheMgr };
         if (name === '../net/GameNet') return { GameNet };
         if (name === '../net/RequestGuard') return { NetRequestStatus };
         if (name === '../net/Timeouts') return { READ_TIMEOUT_MS: 5000, WRITE_TIMEOUT_MS: 5000 };

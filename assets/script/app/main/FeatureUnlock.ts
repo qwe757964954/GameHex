@@ -72,7 +72,7 @@ export function formatStageLevelTip(tip: string, lookup: LevelStageLookup | null
     });
 }
 
-export const FEATURE_UNLOCKED: FeatureLockState = Object.freeze({ locked: false, tip: '' });
+const FEATURE_UNLOCKED: FeatureLockState = Object.freeze({ locked: false, tip: '' });
 
 /**
  * 判一行的**解锁**状态。只看 `condition`，不看 `visibleCondition`

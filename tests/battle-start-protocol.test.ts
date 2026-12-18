@@ -517,7 +517,7 @@ test('matching controller only enters an authoritative battle once and compositi
     const composition = readFileSync('assets/script/app/bootstrap/matching/MatchingComposition.ts', 'utf8');
     const controller = readFileSync('assets/script/app/matching/MatchingController.ts', 'utf8');
     const model = readFileSync('assets/script/app/matching/MatchingModel.ts', 'utf8');
-    assert.match(controller, /requestBattleStart\(entry\?\.battleType \?\? ZC_BATTLE_TYPE_PVP, entry\?\.battleParams \?\? \[\]\)/);
+    assert.match(controller, /requestBattleStart\(entry\?\.battleType \?\? ZC_BATTLE_TYPE_PVP, entry\?\.battleParams \?\? \[\], this\)/);
     assert.match(controller, /GameNet\.instance\.addEvent\(BATTLE_START_SETTLED, this, this\.onBattleStartSettled\)/);
     assert.match(composition, /clearLastBattleStart\(\)/);
     assert.doesNotMatch(model + controller, /getLastBattleStart/);

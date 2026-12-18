@@ -11,34 +11,17 @@ import type { IItemAccessRef } from './ItemDetailTable';
 import {
     ITEM_INFO_REWARD_ITEM_SIZE,
     ITEM_INFO_REWARD_SLOT_SIZE,
-    itemTypeNameOf,
 } from './ItemInfoTable';
 
 const { ccclass, property } = _decorator;
 
-/** `ItemInfoPage.open({ userData })` 的入参。 */
 export interface IItemInfoOpenParams {
-    /** 物品 `resId`（`item` 表主键）。 */
     readonly resId: number;
-    /** 持有数量；不传按 `0`（`0` ⇒ 不显示数字）。 */
     readonly number?: number;
 }
 
-/**
- * 「道具信息」弹窗 —— 蓝湖「道具信息」稿（720×1610，面板 470×659）。
- *
- * 版面自上而下：蓝色标题区（物品名 / 物品格 / 类型 / 品质）、
- * 正文区（「道具说明」+ 说明文字、「获取途径」+ 途径行）。途径行是 prefab 预建 4 行，按条数收放。
- *
- * 旧 `ItemDetailPage`（老端 FGUI「组件_角色_道具详情」：品质缎带 / 数量行 / 内容格 / 合成·前往）
- * 已下线；本弹窗保留蓝湖紧凑稿（无内容格、无按钮、固定高度）。
- * 数据端口共用 itemdetail 模块，物品格用公共 `RewardItemView`，这里只做「取数 → 铺界面」。
- *
- * 入口是 `CardUpgradePage` 的 `ExpIcon`（经验材料图标），`resId` 即图标当前显示的道具。
- */
 @ccclass('ItemInfoPage')
 export class ItemInfoPage extends PopupBase {
-    /** 弹窗预制体在 resources 下的路径（目录名大小写须与磁盘一致，真机才不炸）。 */
     static prefabPath = 'ui/ItemInfo/ItemInfo';
 
     @property({ group: '头部', type: Label, tooltip: 'NameLabel：物品名（蓝色标题区左上，白字描边）' })
@@ -62,63 +45,53 @@ export class ItemInfoPage extends PopupBase {
     @property({ group: '获取途径', type: Node, tooltip: 'RowsRoot：行容器（子节点为 prefab 预建的 ItemInfoRow，最多 4 行）' })
     rowsRoot: Node = null!;
 
-    /** 数据端口；测试可替换。 */
     private repo: IItemDetailRepository = itemDetailRepository;
 
     private resId = 0;
     private ownedNumber = 0;
-    /** 每次「取数 → 铺界面」递增，用来丢弃过期的异步结果。 */
     private revision = 0;
-    /** 途径行数据（渲染与点击都按 index 现取）。 */
     private accessRefs: IItemAccessRef[] = [];
-    /** 公共奖励格实例（`onInit` 建一次，之后只 `render`）。 */
     private rewardView: RewardItemView | null = null;
-    /** 公共奖励格的加载任务（`onInit` 起，`presentGoods` 等它）。 */
     private rewardLoading: Promise<void> | null = null;
 
-    /**
-     * 公共奖励格的 resources 路径。
-     *
-     * 走运行时加载而不是 Inspector 绑 Prefab：本弹窗在 `main-pages` 包，奖励格在 `resources` 包，
-     * 绑死就是跨包引用（构建期可能重复打包）。`UIResources.loadAsync` 会经注入的页面 `AssetService`
-     * 按路径/分包加载，资源引用归当前弹窗作用域持有。
-     */
     private static readonly REWARD_ITEM_PATH = 'ui/common/RewardItem';
 
-    // ============================================================
-    // 生命周期
-    // ============================================================
-
     protected onInit(): void {
-        // 行是 prefab 预建的固定节点（下标恒定），监听只绑一次，点击时按 index 现取数据。
-        this.rows.forEach((row, index) => {
-            row.node.on(Button.EventType.CLICK, () => this.onAccessClick(index));
-        });
+        for (const row of this.rows) {
+            row.node.on(Button.EventType.CLICK, this.onAccessButtonClick, this);
+        }
         this.createRewardView();
     }
 
-    /**
-     * 运行时加载公共奖励格并实例化到 `Goods` 宿主下。
-     *
-     * 尺寸走根 `scale`（96 → 100），别改根 `contentSize`：内部 Frame / Icon / Num 都按 96 烘死。
-     * 实例自己的 Button 要关掉 —— `RewardItemView` 的点击会发「开老道具详情」的全局意图，
-     * 而本弹窗的主物品格按老口径不可点。加载失败只打错误：其余文字 / 途径照常显示。
-     */
+    private onAccessButtonClick(button?: Button): void {
+        const node = button?.node;
+        if (!node) return;
+        const index = this.rows.findIndex(row => row.node === node);
+        if (index >= 0) this.onAccessClick(index);
+    }
+
     private createRewardView(): void {
         const host = this.goodsHost;
         this.rewardLoading = (async () => {
-            const prefab = await UIResources.loadAsync(this.assets, ItemInfoPage.REWARD_ITEM_PATH);
-            // 加载期间弹窗可能已关闭 / 销毁。
-            if (!prefab || !host.isValid || !this.alive) return;
-            const node = instantiate(prefab);
-            node.parent = host;
-            const scale = ITEM_INFO_REWARD_SLOT_SIZE / ITEM_INFO_REWARD_ITEM_SIZE;
-            node.setScale(scale, scale, 1);
-            node.setPosition(ITEM_INFO_REWARD_SLOT_SIZE / 2, -ITEM_INFO_REWARD_SLOT_SIZE / 2, 0);
-            const button = node.getComponent(Button);
-            if (button) button.interactable = false;
-            this.rewardView = node.getComponent(RewardItemView);
-            if (!this.rewardView) console.error('[ItemInfo] 公共奖励格缺少 RewardItemView 组件');
+            try {
+                const prefab = await UIResources.loadAsync(this.assets, ItemInfoPage.REWARD_ITEM_PATH);
+                if (!prefab) {
+                    console.error('[ItemInfo] 奖励格 prefab 加载失败');
+                    return;
+                }
+                if (!host.isValid || !this.alive) return;
+                const node = instantiate(prefab);
+                node.parent = host;
+                const scale = ITEM_INFO_REWARD_SLOT_SIZE / ITEM_INFO_REWARD_ITEM_SIZE;
+                node.setScale(scale, scale, 1);
+                node.setPosition(ITEM_INFO_REWARD_SLOT_SIZE / 2, -ITEM_INFO_REWARD_SLOT_SIZE / 2, 0);
+                const button = node.getComponent(Button);
+                if (button) button.interactable = false;
+                this.rewardView = node.getComponent(RewardItemView);
+                if (!this.rewardView) console.error('[ItemInfo] 公共奖励格缺少 RewardItemView 组件');
+            } catch (error) {
+                console.error('[ItemInfo] 创建奖励格失败', error);
+            }
         })();
     }
 
@@ -134,29 +107,22 @@ export class ItemInfoPage extends PopupBase {
         for (const row of this.rows) row.hide();
     }
 
-    /** 供测试注入替身 Repository。 */
     setRepository(repository: IItemDetailRepository): void {
         this.repo = repository;
     }
 
-    /** 弹窗还活着吗（异步回来时可能已被关掉）。 */
     private get alive(): boolean {
-        return this.isPopupOpen && (!this.node || this.node.isValid);
+        return this.isPopupOpen && this.isValid;
     }
 
-    /** prefab 预建的途径行（按 `_children` 序，不按 active 过滤）。 */
     private get rows(): ItemInfoRow[] {
         const out: ItemInfoRow[] = [];
         for (const child of this.rowsRoot.children) {
             const row = child.getComponent(ItemInfoRow);
-            out.push(row);
+            if (row) out.push(row);
         }
         return out;
     }
-
-    // ============================================================
-    // 取数与渲染
-    // ============================================================
 
     private async reload(): Promise<void> {
         const revision = ++this.revision;
@@ -174,34 +140,28 @@ export class ItemInfoPage extends PopupBase {
     private presentTexts(snapshot: IItemDetailSnapshot): void {
         const texts = ITEM_DETAIL_TEXTS;
         const row = snapshot.row;
-        // 同一实例会被不同物品复用，全部无条件写。
         this.nameLabel.string = row && row.name ? row.name : texts.unknownName;
-        const typeName = itemTypeNameOf(row?.type ?? 0);
-        this.typeLabel.string = typeName ? formatText(texts.infoTypeLine, typeName) : '';
-        this.qualityLabel.string = formatText(texts.infoQualityLine, snapshot.qualityName);
+        this.typeLabel.string = snapshot.typeName ? formatText(texts.infoTypeLine, snapshot.typeName) : '';
+        this.qualityLabel.string = snapshot.qualityName ? formatText(texts.infoQualityLine, snapshot.qualityName) : '';
         this.descLabel.string = row && row.desc ? row.desc : texts.noDesc;
     }
 
-    /**
-     * 铺主物品格 —— 走公共奖励格 `RewardItemView`。
-     *
-     * 宿主只给「物品 id + 数量」，品质框档位、图标路径、加载与失败重试都在组件里，
-     * 这边不再各写一遍品质框 / 图标的加载（那就是第二份真源）。
-     * 格子是运行时加载的，先等 `rewardLoading`，首帧就绪后只是 await 一个已完成的 Promise。
-     */
     private presentGoods(snapshot: IItemDetailSnapshot): void {
         const revision = this.revision;
         void (async () => {
-            await (this.rewardLoading ?? Promise.resolve());
-            if (!this.alive || revision !== this.revision) return;
-            this.rewardView?.render({ resId: this.resId, amount: snapshot.number });
+            try {
+                await (this.rewardLoading ?? Promise.resolve());
+                if (!this.alive || revision !== this.revision) return;
+                this.rewardView?.render({ resId: this.resId, amount: snapshot.number });
+            } catch (error) {
+                console.error('[ItemInfo] 展示奖励格失败', error);
+            }
         })();
     }
 
     private presentAccess(snapshot: IItemDetailSnapshot): void {
         const texts = ITEM_DETAIL_TEXTS;
         const rows = this.rows;
-        // 途径查不到时给一行占位（空列表看着像界面坏了），占位行不可点、不画箭头。
         const refs: IItemAccessRef[] = snapshot.accessRefs.length > 0
             ? snapshot.accessRefs.slice(0, rows.length)
             : [{ resId: 0, text: texts.noAccess }];
@@ -222,17 +182,20 @@ export class ItemInfoPage extends PopupBase {
         this.applyRowsHeight();
     }
 
-    /** 底板高度跟随 RowsRoot 的 Layout 容器高度（两者同一坐标系，锚点都在上沿）。 */
     private applyRowsHeight(): void {
-        this.rowsRoot.getComponent(Layout).updateLayout();
+        const layout = this.rowsRoot.getComponent(Layout);
         const rows = this.rowsRoot.getComponent(UITransform);
         const plate = this.rowsPlate.getComponent(UITransform);
+        if (!layout || !rows || !plate) {
+            console.error('[ItemInfo] 获取途径区域缺少 Layout 或 UITransform 组件');
+            return;
+        }
+        layout.updateLayout(true);
         plate.setContentSize(plate.width, rows.height);
     }
 
     private onAccessClick(index: number): void {
         const ref = this.accessRefs[index];
-        // 占位行的 resId 是 0，不跳（否则点了没反应还以为卡了）。
         if (!ref || ref.resId <= 0) return;
         requestMainJump(this, { goto: ref.resId });
     }

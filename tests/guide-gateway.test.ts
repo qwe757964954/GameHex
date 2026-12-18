@@ -40,9 +40,13 @@ function harness(send: (request: IRequest) => Promise<boolean>) {
         },
         removeCaller: (owner: object) => cancelled.push(owner),
     };
+    const events = loadTsModule('assets/script/app/guide/application/GuideEvents.ts', {
+        modules: { '/EventMgr': { EventMgr: {} } },
+    });
+    assert.deepEqual(events.unresolved, []);
     const result = loadTsModule<{ GameNetGuideGateway: new () => GameNetGuideGateway }>(
         'assets/script/app/guide/application/GuideGateway.ts', {
-            modules: { '/RequestMsg': requestModule.exports, '/GameNet': { GameNet: { instance: net } }, '/RequestGuard': requestGuard },
+            modules: { '/GuideEvents': events.exports, '/RequestMsg': requestModule.exports, '/GameNet': { GameNet: { instance: net } }, '/RequestGuard': requestGuard },
             globals: { console: { info: (...args: unknown[]) => logs.push(args), warn: (...args: unknown[]) => logs.push(args) } },
         },
     );

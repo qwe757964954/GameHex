@@ -23,7 +23,6 @@ export class MatchCardSlot extends Component {
 
     async render(card: MatchCardData, loader: IIconLoader): Promise<void> {
         const revision = ++this.revision;
-        // 等级同步上屏：图还要等加载，等级不该跟着图一起迟到（服务端没给就是隐藏）。
         this.applyLevel(card.level);
         this.applyArt(null, null, null);
 
@@ -36,7 +35,6 @@ export class MatchCardSlot extends Component {
         this.applyArt(frame, hero, badge);
     }
 
-    /** 等级只认服务端快照；0 / 非数字整块隐藏，不留空白角标。 */
     private applyLevel(level: number): void {
         const value = Number.isFinite(level) ? Math.max(0, Math.floor(level)) : 0;
         this.levelLabel.node.active = value > 0;

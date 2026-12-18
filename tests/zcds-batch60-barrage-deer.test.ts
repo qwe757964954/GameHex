@@ -1,3 +1,5 @@
+import { ZCCombatEventType } from '../assets/script/app/generated/refGen/ZCConfigEnums';
+import { configSource } from './helpers/config-source';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -255,7 +257,7 @@ test('鹿神守护：撞满名额与活满 4 秒两种消散都会推爆点事�
     const burst = harness.state.combatEvents.find(
         (event) => event.effectPrefabPath === BURST_IMPACT_PREFAB);
     assert.ok(burst, '活满 4 秒散场必须炸一次，实际事件表里没有普攻爆炸');
-    assert.equal(burst!.type, 'area', '爆点是一次性 area 表现');
+    assert.equal(burst!.type, ZCCombatEventType.Area, '爆点是一次性 area 表现');
     assert.equal(burst!.damage, 0, '纯表现：伤害由 resolveExpiry 结算，别在这条上重复算');
     assert.ok(Math.abs((burst!.effectScale ?? 0) - 100 / 252) < 1e-9,
         `爆点倍率应是 100/252，实际 ${burst!.effectScale}`);
@@ -271,10 +273,10 @@ test('鹿神守护：配置真值三处一致（参数 100/200/4、描述同步�
     };
     const at = (key: string): number => remoteFile.k.indexOf(key);
     const clientFile = JSON.parse(readFileSync(
-        'D:/Alan/Project/POW/doc/塔防数据配置/json/client/pvpSkillPlan.json', 'utf8')) as
+        `${configSource('client')}/pvpSkillPlan.json`, 'utf8')) as
         Array<Record<string, unknown>>;
     const severFile = JSON.parse(readFileSync(
-        'D:/Alan/Project/POW/doc/塔防数据配置/json/sever/pvpSkillPlan.json', 'utf8')) as
+        `${configSource('sever')}/pvpSkillPlan.json`, 'utf8')) as
         Array<Record<string, unknown>>;
 
     for (const mid of [94034051, 94034052, 94034053]) {

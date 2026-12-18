@@ -2,7 +2,7 @@ import type { INetRequestStatus } from '../../core/types/NetResult';
 
 import { FW } from '../../framework/FW';
 import { RefUtil } from '../../framework/ref/RefUtil';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { GameNet } from '../net/GameNet';
 import type { IMainTaskRow, IMainTaskState } from './MainTaskTable';
 import {

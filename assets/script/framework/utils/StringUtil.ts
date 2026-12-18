@@ -85,7 +85,6 @@ export class StringUtil {
     static getCharLength(str: string) {
         let chineseRegex = /[^\x00-\xff]/g;
         let length = str.replace(chineseRegex, "**").length
-        // console.log(length)
         return length
     }
 
@@ -93,7 +92,6 @@ export class StringUtil {
     static getCharLength2(str: string) {
         let chineseRegex = /[^\x00-\xff]/g;
         let length = str.replace(chineseRegex, "***").length
-        // console.log(length)
         return length
     }
 

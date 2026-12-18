@@ -14,9 +14,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ccStub, loadTsModule } from './helpers/cc-sandbox';
-import { NetRequestStatus } from '../assets/script/core/types/NetResult';
-import { readSource } from './helpers/source-text';
+import { ITEM_TABLE } from '../assets/script/core/config/TableNames';
+import { NetRequestStatus, toCount, toIdString } from '../assets/script/app/net/RequestGuard';
 import * as RoleTypes from '../assets/script/app/role/RoleTypes';
+import * as RoleActions from '../assets/script/app/role/RoleActions';
+import { ROLE_TEXTS } from '../assets/script/app/role/RoleTexts';
+import * as RoleTable from '../assets/script/app/role/RoleTable';
+import * as RolePowerTable from '../assets/script/app/role/RolePowerTable';
+import * as RoleEquipRedDotTable from '../assets/script/app/role/RoleEquipRedDotTable';
+import * as EquipDecomposeTable from '../assets/script/app/role/EquipDecomposeTable';
 
 interface IStubNode {
     active: boolean;
@@ -90,13 +96,13 @@ function attrItem(): IAttrItem {
 }
 
 /** 沙箱里造一个只用到强化页字段的 `EquipEvolvePage` 实例。 */
-function createStrengthenPage(): IStubPage {
+function createStrengthenPage(loadIcon?: (key: string) => Promise<unknown>): IStubPage {
     const { exports, unresolved } = loadTsModule<{ EquipEvolvePage: new () => IStubPage }>(
         'assets/script/app/role/EquipEvolvePage.ts',
         {
             modules: {
                 cc: ccStub(),
-                '/PopupBase': { PopupBase: class { popupOpenContext = null; } },
+                '/PopupBase': { PopupBase: class { popupOpenContext = null; isValid = true; } },
                 '/AudioMgr': { AudioMgr: { instance: { playSound: async () => true } } },
                 '/RedDot': { RedDot: class {} },
                 '/EventMgr': { EventMgr: { instance: { on() {}, off() {}, emit() {} } } },
@@ -104,13 +110,13 @@ function createStrengthenPage(): IStubPage {
                 '/ResConst': { GAME_AUDIO: { upgradeSuccess: 'upgradeSuccess' } },
                 '/common/UiUpgradeFx': { UiUpgradeFx: class { load() {} play() {} step() {} reset() {} } },
                 '/common/UiUpgradeFxTable': { UI_UPGRADE_ANIMATION: { LevelUp: 'shengji', RankUp: 'shengjie', StarUp: 'shengxing' } },
-                '/RoleRepository': { roleRepository: {} },
+                '/RoleActions': RoleActions,
                 '/RoleEvents': { RoleEvent: {} },
                 '/NetResult': { NetRequestStatus },
                 '/RequestGuard': { NetRequestStatus },
                 '/RoleTypes': RoleTypes,
                 '/RoleTexts': { ROLE_TEXTS: { equipEmpty: '未装备', equipChanged: '装备已变更', failed: '操作失败', offline: '网络离线' } },
-                '/RoleArtLoader': { loadRoleBagIconSprite: async () => null },
+                '/RoleArtLoader': { RoleBagArtKind: { Equip: 'equip' }, loadRoleBagIconSprite: (_kind: unknown, key: string) => loadIcon ? loadIcon(key) : Promise.resolve(null) },
                 '/itemdetail/ItemDetailArtLoader': { loadItemIconArt: async () => null },
                 '/EquipWashPopup': { EquipWashPopup: { open() {} } },
                 '/EquipEvolveAttrItem': { EquipEvolveAttrItem: class {} },
@@ -177,19 +183,47 @@ test('满级 / 表里没有 level+1 行时不显示下一级，也不许回填�
     assert.deepEqual(hpRow, { name: '生命百分比：', cur: '105', next: undefined });
 });
 
-test('Repository 的下一级取自 equipLevel[level+1]，页面不再自己换算或编数值', () => {
-    const repository = readSource('assets/script/app/role/RoleRepository.ts');
-    assert.match(repository,
-        /nextAttack:\s*nextLevel\s*\?\s*toCount\(nextLevel\.attack\)\s*\+\s*toCount\(rankRow\?\.attack\)\s*:\s*undefined/,
-        '下一级攻击力 = equipLevel[level+1].attack + 当前阶行，缺行给 undefined');
-    assert.match(repository,
-        /nextHpPercent:\s*nextLevel\s*\?\s*\(toCount\(nextLevel\.hpPer\)\s*\+\s*toCount\(rankRow\?\.hpPer\)\)\s*\/\s*100\s*:\s*undefined/,
-        '下一级生命百分比与 hpPercent 同口径（hpPer / 100）');
+test('Repository 的下一级取自 equipLevel[level+1]，升品取同等级 + 下一品质档', async () => {
+    const repository = loadGrowthRepository();
+    const growth = await repository.equipmentGrowth('bag-1', null);
+    assert.equal(growth.attack, 150);
+    assert.equal(growth.hpPercent, 150);
+    assert.equal(growth.nextAttack, 170, '下一级攻击力 = equipLevel[level+1].attack + 当前阶行');
+    assert.equal(growth.nextHpPercent, 160, '下一级生命百分比与 hpPercent 同口径（hpPer / 100）');
+    assert.equal(growth.nextRankAttack, 160, '升品攻击力 = 当前等级 attack + equipRank 下一品质档');
+    assert.equal(growth.nextRankHpPercent, 160, '升品生命百分比与 hpPercent 同口径（hpPer / 100）');
+});
 
-    const page = readSource('assets/script/app/role/EquipEvolvePage.ts');
-    assert.doesNotMatch(page, /hpPercent\s*\*\s*100/, 'hpPercent 已是百分数，再 ×100 就是 10500');
-    assert.doesNotMatch(page, /hpPercent\s*\+\s*0\.05/, '下一级不许用 +0.05 自造');
-    assert.doesNotMatch(page, /attack\s*\*\s*1\.05/, '下一级攻击力不许用 ×1.05 自造');
+test('缺 level+1 行时下一级保持 undefined，不编造数值', async () => {
+    const repository = loadGrowthRepository({ missingNextLevel: true });
+    const growth = await repository.equipmentGrowth('bag-1', null);
+    assert.equal(growth.nextAttack, undefined);
+    assert.equal(growth.nextHpPercent, undefined);
+});
+
+test('锻造页空部位清掉残留图标，已发出的旧图标回包不得覆盖当前状态', async () => {
+    let resolveOld: (frame: unknown) => void = () => {};
+    const page = createStrengthenPage(key => new Promise(resolve => {
+        if (key === 'old') resolveOld = resolve;
+    })) as unknown as Record<string, any>;
+    page.currentPartId = 1;
+    page.equipName = { string: '' };
+    page.goodsIcon = { spriteFrame: 'stale' };
+    page.currentGrowth = { name: '旧剑' };
+    page.port = { equipParts: () => [{ partId: 1, entry: { iconKey: 'old' } }] };
+    page.renderCenterIcon();
+    page.currentGrowth = null;
+    page.renderCenterIcon();
+    assert.equal(page.goodsIcon.spriteFrame, null);
+    assert.equal(page.equipName.string, '未装备');
+    resolveOld({ name: 'old-frame' });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(page.goodsIcon.spriteFrame, null, '旧部位图标回调必须被当前代次丢弃');
+    page.currentGrowth = { name: '空槽' };
+    page.port = { equipParts: () => [{ partId: 1, entry: null }] };
+    page.goodsIcon.spriteFrame = 'stale';
+    page.renderCenterIcon();
+    assert.equal(page.goodsIcon.spriteFrame, null, '空部位无 iconKey 时清掉残留图标');
 });
 
 test('升品页没有附加词条时仍显示基础属性：攻击力 / 生命百分比 当前 → 下一品质档', () => {
@@ -230,12 +264,65 @@ test('满品阶时升品基础属性只显示当前值，不显示下一档', ()
     assert.equal(page.qualityMaxLabel.string, '完美');
 });
 
-test('Repository 的升品基础属性取「同等级 + 下一品质档」，不叠 level+1', () => {
-    const repository = readSource('assets/script/app/role/RoleRepository.ts');
-    assert.match(repository,
-        /nextRankAttack:\s*nextRank\s*\?\s*toCount\(levelRow\?\.attack\)\s*\+\s*toCount\(nextRank\.attack\)\s*:\s*undefined/,
-        '升品攻击力 = 当前等级 attack + equipRank[rank, curQuality+1].attack');
-    assert.match(repository,
-        /nextRankHpPercent:\s*nextRank\s*\?\s*\(toCount\(levelRow\?\.hpPer\)\s*\+\s*toCount\(nextRank\.hpPer\)\)\s*\/\s*100\s*:\s*undefined/,
-        '升品生命百分比与 hpPercent 同口径（hpPer / 100）');
-});
+function loadGrowthRepository(options: { missingNextLevel?: boolean } = {}) {
+    const cmd = { resId: 5001, rank: 1, curQuality: 1, tlEffects: [], uniqueId: 7, baseId: 'b-1' };
+    const levels: Record<number, Record<string, number>> = {
+        0: { equipLevel: 0, attack: 100, hpPer: 10000, gold: 1, drawings: 1 },
+        ...(options.missingNextLevel ? {} : { 1: { equipLevel: 1, attack: 120, hpPer: 11000, gold: 1, drawings: 1 } }),
+    };
+    const ranks: Record<string, Record<string, unknown>> = {
+        '1:1': { attack: 50, hpPer: 5000, rarityName: '平凡', cost: 1, libCount: 0 },
+        '1:2': { attack: 60, hpPer: 6000, rarityName: '精良', cost: 1, libCount: 0 },
+    };
+    const items: Record<number, { name: string; icon: string }> = {
+        5001: { name: '试炼长剑', icon: '' },
+        9001: { name: '图纸', icon: '' },
+        9002: { name: '精炼石', icon: '' },
+    };
+    const { exports, unresolved } = loadTsModule<{ roleRepository: { equipmentGrowth(bagId: string, partId: number | null): Promise<Record<string, any>> } }>(
+        'assets/script/app/role/RoleRepository.ts',
+        {
+            modules: {
+                '/RefUtil': {
+                    RefUtil: {
+                        instance: {
+                            getRefAllAsync: async () => [],
+                            getRefAsync: async (table: string, _key: unknown, ...args: unknown[]) => {
+                                if (table === 'equip') return items[Number(args[0])] ?? null;
+                                if (table === 'equipLevel') return levels[Number(args[0])] ?? null;
+                                if (table === 'equipRank') return ranks[`${args[0]}:${args[1]}`] ?? null;
+                                if (table === 'gameConfig') return { value: 9002 };
+                                if (table === ITEM_TABLE) return items[Number(args[0])] ?? null;
+                                return null;
+                            },
+                        },
+                    },
+                },
+                '/CacheMgr': {
+                    CacheMgr: {
+                        instance: {
+                            getCmdEquipItem: () => cmd,
+                            getCmdEquipPart: () => undefined,
+                            getCmdEquipPage: () => ({ tlCmdEquip: [] }),
+                            getTlCmdRole: () => [{ selectEquipPage: 0, gold: 0 }],
+                            getTlCmdGem: () => [],
+                        },
+                    },
+                },
+                '/RequestGuard': { NetRequestStatus, toCount, toIdString },
+                '/RoleGateway': { RoleGateway: class {} },
+                '/CardRepository': { cardRepository: {} },
+                '/ItemBag': { readItemCounts: () => new Map<string, number>() },
+                '/TableNames': { ITEM_TABLE, HEAD_TABLE: 'head' },
+                '/RoleTable': RoleTable,
+                '/RoleEquipRedDotTable': RoleEquipRedDotTable,
+                '/EquipDecomposeTable': EquipDecomposeTable,
+                '/RolePowerTable': RolePowerTable,
+                '/RoleTexts': { ROLE_TEXTS },
+                '/RoleTypes': RoleTypes,
+            },
+        },
+    );
+    assert.deepEqual(unresolved, [], '桩表必须覆盖 RoleRepository 的全部依赖');
+    return exports.roleRepository;
+}

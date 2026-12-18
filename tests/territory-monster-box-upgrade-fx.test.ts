@@ -83,7 +83,7 @@ test('预制绑定：SkeletonData uuid 与 shengduan.skel 一致，动画取 she
 });
 
 test('预制几何：UITransform 取素材包围盒 140×60、锚点居中', () => {
-    // 三条动画逐帧包围盒都是 139.2 × 58.8、中心≈原点（见 tools/build_monster_box_upgrade_fx.py）
+    // 三条动画逐帧包围盒都是 139.2 × 58.8、中心≈原点（见 tools/fx/build_monster_box_upgrade_fx.py）
     assert.equal(transform?._contentSize?.width, 140);
     assert.equal(transform?._contentSize?.height, 60);
     assert.equal(transform?._anchorPoint?.x, 0.5);
@@ -111,8 +111,9 @@ test('面板：屏正中播一次，到点收起来', () => {
     assert.match(PANEL_SRC, /private stepUpgradeFx\(\): void \{[\s\S]{0,400}?active = false/);
     assert.match(PANEL_SRC, /update\(\): void \{[\s\S]{0,160}?this\.stepUpgradeFx\(\)/,
         'update 里要推进「到点收起来」');
-    assert.match(PANEL_SRC, /this\.upgradeFxHideAt = performance\.now\(\) \+ TERRITORY_MONSTER_BOX_FX\.upgradeFxSeconds \* 1000/,
-        '收起时刻按统一登记的时长算，别在视图里写 1.1');
+    assert.match(PANEL_SRC, /this\.upgradeFxHideAt = game\.totalTime \+ TERRITORY_MONSTER_BOX_FX\.upgradeFxSeconds \* 1000/,
+        '收起时刻按统一帧时钟与登记的时长算，别在视图里写 1.1');
+    assert.doesNotMatch(PANEL_SRC, /performance\.now\(\)/, '面板计时统一走帧时钟 game.totalTime');
 });
 
 test('时长常量：够素材播完（1.07s）又不拖沓', () => {

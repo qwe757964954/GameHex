@@ -95,7 +95,7 @@ export class Log {
         this._flag = "";
     }
 
-    private _errorCallback: (flag: string, msg: string) => void
+    private _errorCallback: ((flag: string, msg: string) => void) | null = null;
     setErrorCallback(callback: (flag: string, msg: string) => void) {
         this._errorCallback = callback
     }

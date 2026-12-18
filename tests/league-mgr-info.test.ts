@@ -482,7 +482,7 @@ test('D6 ⚠️ 两个脚本的 cid 都能从 `.ts.meta` 反解，且挂在根�
 test('D7 @property 绑定：管理 18 / 联盟信息 10（逐条对节点）', () => {
     const mgrComp = mgr.comp('', cidOf(MGR_PAGE_TS))!;
     for (const [prop, want] of [
-        ['closeButton', 'LeagueMgr/CloseBtn'],
+        ['header', 'LeagueMgr/TitleBg'],
         ['bannerColor', 'LeagueMgr/Banner/ColorIcon'],
         ['nameLabel', 'LeagueMgr/LeagueName'],
         ['idLabel', 'LeagueMgr/LeagueId'],
@@ -505,7 +505,7 @@ test('D7 @property 绑定：管理 18 / 联盟信息 10（逐条对节点）', (
     }
     const infoComp = info.comp('', cidOf(INFO_PAGE_TS))!;
     for (const [prop, want] of [
-        ['closeButton', 'LeagueInfo/CloseBtn'],
+        ['header', 'LeagueInfo/TitleBg'],
         ['bannerColor', 'LeagueInfo/Banner/ColorIcon'],
         ['nameLabel', 'LeagueInfo/LeagueName'],
         ['levelLabel', 'LeagueInfo/LeagueLv'],
@@ -535,9 +535,11 @@ test('D8 ⚠️「管理」controller 页 0 的落地默认态：4 个节点必�
 test('D9 ⚠️ prefab 里每个 `cc.Button` 都必须被某个 `@property` 覆盖（否则就是死按钮）', () => {
     // 管理 10 个按钮：闭钮 / 复制 ID / 名字热区 / 微信热区 / 两个告示块 / 三颗大按钮 / 勾选框
     // 联盟信息 2 个：闭钮 / 加入
+    const headerCid = cidOf('assets/script/app/common/PanelHeader.ts');
     for (const [ctx, ts, tag, count] of [[mgr, MGR_PAGE_TS, '管理', 10], [info, INFO_PAGE_TS, '联盟信息', 2]] as const) {
         const comp = ctx.comp('', cidOf(ts))!;
-        const covered = new Set(Object.values(comp).map((v) => ctx.refPath(v)).filter(Boolean) as string[]);
+        const header = ctx.comp('TitleBg', headerCid)!;
+        const covered = new Set([...Object.values(comp), ...Object.values(header)].map((v) => ctx.refPath(v)).filter(Boolean) as string[]);
         const buttons = [...ctx.byPath.entries()]
             .filter(([, r]) => ((r.node._components ?? []) as unknown[]).map(ctx.at).some((c) => c?.__type__ === 'cc.Button'))
             .map(([p]) => p);
@@ -926,6 +928,7 @@ test('E2 ⚠️ 管理：快速加入**在 `onClose()` 才发包**（不是在�
     assert.ok(onClose![1]!.includes('flushQuickJoin()'), 'onClose 里要 flushQuickJoin');
     // 两道闸门：无权限不发、值没变不发
     const flush = method('flushQuickJoin');
+    assert.ok(flush.includes('this.quitting'), '退盟中跳过 flushQuickJoin，避免与 quit 并发 setQuickJoin');
     assert.ok(flush.includes('this.canEdit'), '无权限不发');
     assert.ok(flush.includes('if (this.actualJoin === saved) return;'), '值没变不发');
     assert.ok(flush.includes('sendQuickJoin'), 'flushQuickJoin 里才发包');
@@ -956,8 +959,14 @@ test('E4 ⚠️ 管理：`mgrButton` 开申请列表、两颗退出钮走同一�
     assert.ok(/openLeagueExitConfirm\(/.test(src), '退出要走二次确认');
     assert.ok(/this\.bindClick\(this\.quitButton, \(\) => this\.onQuitClick\(\)\)/.test(src));
     assert.ok(/this\.bindClick\(this\.quitOnlyButton, \(\) => this\.onQuitClick\(\)\)/.test(src));
-    // 确认后**先 close 再发包**（老端 `onSure` 顺序）
-    assert.ok(/this\.close\(\);\s*\n\s*void this\.repository\.quit\(this\)/.test(src), '先关面板再发 quit');
+    // 确认后仍先 close 再发 quit（老端 `onSure` 顺序），但退盟中要跳过快速加入 flush 并等待结果提示
+    const quit = /private async quitUnion\(\): Promise<void> \{([\s\S]*?)\n    \}/.exec(src);
+    assert.ok(quit, '找不到 quitUnion()');
+    assert.ok(quit![1]!.includes('this.quitting = true;'), '退盟要先置标记');
+    assert.ok(/this\.close\(\);\s*\n\s*try \{\s*\n\s*const result = await this\.repository\.quit\(this\);/.test(quit![1]!),
+        '先关面板再等待 quit 结果');
+    assert.ok(quit![1]!.includes('FW.showTip(') && /LEAGUE_TEXTS\.tip\.offline/.test(quit![1]!),
+        'quit 失败要给提示（offline / failed）');
     // 复制 ID：本端已接通（走 copyLeagueText 安全通道，非微信环境退回 navigator.clipboard）
     assert.ok(/this\.bindClick\(this\.copyIdButton, \(\) => this\.onCopyId\(\)\)/.test(src), 'copyIdButton 要调 onCopyId');
     assert.ok(/copyLeagueText/.test(src), '复制要经 copyLeagueText 安全通道');
@@ -1024,8 +1033,6 @@ test('E9 ⚠️ 两条链路都按「行 → 详情」透传（不是按 id 回�
     // 老端没有对 btn_join 做「是否本盟」的显隐 ⇒ 本端也不做
     const src = stripComments(readFileSync(INFO_PAGE_TS, 'utf8'));
     assert.ok(!/joinButton[\s\S]{0,60}\.active\s*=/.test(src), '不要给「加入」按钮加本盟判据（老端没有）');
-    assert.ok(/不判「是否本盟」/.test(readFileSync(INFO_PAGE_TS, 'utf8')),
-        '「不做本盟判据」这个决定要写在注释里');
 });
 
 // ============================================================

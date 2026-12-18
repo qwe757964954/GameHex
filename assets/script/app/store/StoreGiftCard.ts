@@ -7,12 +7,6 @@ import type { IStoreGiftRow } from './StoreShopTable';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 关卡礼包段的那一张卡（`StoreLevelGift/List/Card`）+ 卡外的左右翻页箭头。
- *
- * 箭头在层级上不属于卡，但只有本段有，绑在这里比在段页上留两个「别的段恒为 null」的引用清楚。
- * 奖励槽按 `STORE_GIFT_ROW.rewards` 逐格写图标与品质框，槽位数由 prefab 的绑定数组长度决定。
- */
 @ccclass('StoreGiftCard')
 export class StoreGiftCard extends Component {
     @property({ type: Label, tooltip: 'RebateText：返利比例' })
@@ -48,11 +42,8 @@ export class StoreGiftCard extends Component {
     @property({ type: Node, tooltip: 'ArrowRight：下一档礼包' })
     nextButton: Node = null!;
 
-    /** 段页注入，用于把点击意图带商城根页身份派发出去。 */
     private page: StoreSectionPage = null!;
-    /** 礼包 id；发请求用它（18），不是关卡号（50）。 */
     private rowId = 0;
-    /** 日志用的行名。 */
     private label = '';
 
     onLoad(): void {

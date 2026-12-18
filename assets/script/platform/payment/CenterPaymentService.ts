@@ -72,6 +72,15 @@ export class CenterPaymentService {
             throw new Error(`支付渠道无效：${payChannelId}`);
         }
 
+        // configure 总是复制会话，即便同账号重登也会让旧响应失效。
+        try {
+            await this.payForSession(session, payChannelId, fromType, fromId);
+        } catch (error) {
+            if (this.session === session) throw error;
+        }
+    }
+
+    private async payForSession(session: CenterPaymentSession, payChannelId: number, fromType: string, fromId: number): Promise<void> {
         const create = await this.transport.requestJson<CreateOrderResponse>({
             url: withQuery(joinUrl(session.centerUrl, 'center/order/create'), {
                 platform: session.platform,
@@ -82,7 +91,9 @@ export class CenterPaymentService {
                 fromId,
             }),
             method: 'GET',
+            allowProxyFallback: false,
         });
+        if (this.session !== session) return;
         if (!create?.result) throw new Error(create?.tips || '创建支付订单失败');
 
         // 中心服判定为内部订单时，create 接口已经通知游戏服发货，不能再次确认。
@@ -96,7 +107,9 @@ export class CenterPaymentService {
             const confirmed = await this.transport.requestJson<ConfirmOrderResponse>({
                 url: withQuery(joinUrl(session.centerUrl, 'center/order/confirm/internal'), { orderCode }),
                 method: 'GET',
+                allowProxyFallback: false,
             });
+            if (this.session !== session) return;
             if (!confirmed?.result) throw new Error(confirmed?.tips || '内部支付确认失败');
             return;
         }

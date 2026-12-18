@@ -54,9 +54,16 @@ function fixture() {
     let listCalls: IPending<'ok' | 'offline' | 'failed'>[] = [];
     let searchCalls: IPending<'ok' | 'offline' | 'failed'>[] = [];
     let joinCalls: IJoinCall[] = [];
+    let deferLoad = false;
+    const loadCalls: Array<{ resolve: (value: { unions: ILeagueUnionRow[]; joined: boolean }) => void }> = [];
 
     const repository = {
-        load: async () => ({ unions, joined: false }),
+        load: () => {
+            if (!deferLoad) return Promise.resolve({ unions, joined: false });
+            return new Promise<{ unions: ILeagueUnionRow[]; joined: boolean }>(resolve => {
+                loadCalls.push({ resolve });
+            });
+        },
         requestList: (caller: object) => new Promise<'ok' | 'offline' | 'failed'>((resolve, reject) => {
             listCalls.push({ resolve, reject, caller });
         }),
@@ -97,10 +104,12 @@ function fixture() {
     const emit = (intent: ILeagueJoinIntent) => EventMgr.instance.emit(LeagueJoinEvent.Intent, intent);
     return {
         owner, controller, views, tips, joined, cancelled,
-        openedCreate, openedUnion, listCalls, searchCalls, joinCalls,
+        openedCreate, openedUnion, listCalls, searchCalls, joinCalls, loadCalls,
         get cached() { return cached; },
         setUnions(next: ILeagueUnionRow[]) { unions = next; },
         setCached(next: ILeagueUnionRow | null) { cached = next; },
+        setDeferLoad(value: boolean) { deferLoad = value; },
+        getUnions() { return unions; },
         emit,
     };
 }
@@ -142,6 +151,54 @@ test('搜索空值提示；乱序搜索只落最新一趟', async () => {
         h.searchCalls[0].resolve('ok');
         await flush();
         assert.deepEqual(h.views.at(-1)?.map(view => view.id), ['11'], '旧搜索不许覆盖新结果');
+    } finally {
+        h.controller.dispose();
+    }
+});
+
+test('搜索在途改输入：旧搜索回包作废，不按新输入错配列表', async () => {
+    const h = fixture();
+    try {
+        h.listCalls[0].resolve('ok');
+        await flush();
+        const rendered = h.views.length;
+        h.emit({ kind: 'input', text: '12' });
+        h.emit({ kind: 'search' });
+        assert.equal(h.searchCalls.length, 1);
+        h.emit({ kind: 'input', text: '13' });
+        h.setCached(row('12'));
+        h.searchCalls[0].resolve('ok');
+        await flush();
+        assert.equal(h.views.length, rendered, '改输入后在途搜索不许再上屏');
+        assert.deepEqual(h.tips, [], '被作废的旧搜索也不许提示');
+
+        h.emit({ kind: 'search' });
+        assert.equal(h.searchCalls.length, 2);
+        h.setCached(row('13'));
+        h.searchCalls[1].resolve('ok');
+        await flush();
+        assert.deepEqual(h.views.at(-1)?.map(view => view.id), ['13'], '新输入仍可正常搜索');
+    } finally {
+        h.controller.dispose();
+    }
+});
+
+test('快速加入先占写锁再读缓存：load 在途时连点只读一次、只发一次 join', async () => {
+    const h = fixture();
+    try {
+        h.listCalls[0].resolve('ok');
+        await flush();
+        h.setDeferLoad(true);
+        h.emit({ kind: 'quickJoin' });
+        h.emit({ kind: 'quickJoin' });
+        await flush();
+        assert.equal(h.loadCalls.length, 1, '第二次点击在 load 前就被写锁挡住');
+        h.loadCalls[0].resolve({ unions: h.getUnions(), joined: false });
+        await flush();
+        assert.equal(h.joinCalls.length, 1);
+        h.joinCalls[0].resolve('failed');
+        await flush();
+        assert.equal(h.listCalls.length, 1, '失败不重拉列表');
     } finally {
         h.controller.dispose();
     }

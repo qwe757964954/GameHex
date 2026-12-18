@@ -54,10 +54,12 @@ test('脏随机值当 0 处理（不许把 NaN 写进定时器）', () => {
     assert.equal(matchRevealDelays(2, () => 9)[1], MATCH_REVEAL_GAP_MAX_SECONDS);
 });
 
-test('条数非法时不排（0 / 负数 / NaN / 小数都归一）', () => {
+test('条数非法时不排（0 / 负数 / NaN / 无穷 / 小数都归一）', () => {
     assert.deepEqual(matchRevealDelays(0), []);
     assert.deepEqual(matchRevealDelays(-3), []);
     assert.deepEqual(matchRevealDelays(Number.NaN), []);
+    assert.deepEqual(matchRevealDelays(Number.POSITIVE_INFINITY), []);
+    assert.deepEqual(matchRevealDelays(Number.NEGATIVE_INFINITY), []);
     assert.deepEqual(matchRevealDelays(2.7, () => 0), [0, 0.15]);
 });
 

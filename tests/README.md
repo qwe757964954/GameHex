@@ -43,17 +43,17 @@ node tools/verify/verify.mjs reds               # 重新生成基线红清单，
 反向可达与路径字面量两条机械判据兜底）。
 
 <!-- TEST-INDEX:BEGIN -->
-共 804 个测试文件、259,442 行、9,389 条用例（2026-12-17 实测；`npm run index:tests` 可重算）。
+共 805 个测试文件、259,942 行、9,407 条用例（2026-12-17 实测；`npm run index:tests` 可重算）。
 
 | 前缀 | 文件 | 用例 | 已进路由表 |
 | --- | --- | --- | --- |
-| `zcds` | 253 | 2563 | 37 |
+| `zcds` | 254 | 2566 | 38 |
 | `territory` | 150 | 2039 | 31 |
-| `bigmap` | 74 | 622 | 12 |
-| `card` | 37 | 437 | 7 |
-| `role` | 28 | 174 | 0 |
-| `guide` | 25 | 339 | 19 |
-| `main` | 22 | 222 | 3 |
+| `bigmap` | 74 | 630 | 12 |
+| `card` | 37 | 438 | 7 |
+| `role` | 28 | 175 | 0 |
+| `guide` | 25 | 340 | 19 |
+| `main` | 22 | 223 | 3 |
 | `league` | 18 | 495 | 17 |
 | `chest` | 14 | 146 | 4 |
 | `battle` | 10 | 136 | 3 |
@@ -90,8 +90,8 @@ node tools/verify/verify.mjs reds               # 重新生成基线红清单，
 | `preview` | 2 | 11 | 0 |
 | `procedure` | 2 | 17 | 1 |
 | `tower` | 2 | 21 | 0 |
-| `verify` | 2 | 20 | 0 |
-| 其余 73 个单文件前缀 | 73 | 1095 | 14 |
+| `verify` | 2 | 22 | 0 |
+| 其余 73 个单文件前缀 | 73 | 1096 | 14 |
 <!-- TEST-INDEX:END -->
 
 单文件前缀（一个功能一个文件，按需 grep）：`activity`、`art`、`battletoken`、`bootstrap`、

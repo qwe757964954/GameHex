@@ -1,4 +1,3 @@
-
 import type { RoleSkinState } from './RoleSkinModel';
 
 export const RoleSkinEvent = {
@@ -8,7 +7,6 @@ export const RoleSkinEvent = {
     OpenFromTalent: 'roleSkin:openFromTalent',
 } as const;
 
-/** RoleSkinIntent 的 kind 取值。 */
 export enum RoleSkinIntent {
     Retry = 'retry',
     Equip = 'equip',
@@ -19,7 +17,6 @@ export enum RoleSkinIntent {
 export type RoleSkinIntentEvent =
     | { readonly kind: RoleSkinIntent.Retry | RoleSkinIntent.Equip | RoleSkinIntent.Talent }
     | { readonly kind: RoleSkinIntent.Preview; readonly id: number };
-/** RoleSkinOutput 的 kind 取值。 */
 export enum RoleSkinOutput {
     Render = 'render',
     Tip = 'tip',

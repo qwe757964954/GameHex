@@ -4,11 +4,9 @@ import { BattleComposition } from '../bootstrap/battle/BattleComposition';
 import type { ZCGame } from '../zcds/ZCGame';
 import type { ZCGameEntryParams } from '../zcds/application/ZCGameEntry';
 
-/** 对局流程只转发生命周期，单局会话由外部组合层持有。 */
 export class ProcedureGame extends ProcedureBase {
     public static __cname = 'ProcedureGame';
     private composition: BattleComposition | null = null;
-    /** 兼容现有表现层的数据查询；流程动作通过事件发起。 */
     static get current(): ZCGame | null {
         const procedure = ProcedureManager.instance?.currentProcedure;
         return procedure instanceof ProcedureGame ? procedure.composition?.current ?? null : null;

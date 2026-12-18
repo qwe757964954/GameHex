@@ -57,8 +57,14 @@ class SlotStub {
     render(...args: unknown[]): void { this.calls.push(args); }
 }
 
+class HeaderStub {
+    private closeHandler: (() => void) | null = null;
+    bindClose(handler: (() => void) | null): void { this.closeHandler = handler; }
+    emitClose(): void { this.closeHandler?.(); }
+}
+
 interface IDonateViewHarness {
-    closeButton: NodeStub;
+    header: HeaderStub;
     coinSlot: SlotStub;
     coinName: { string: string };
     expSlot: SlotStub;
@@ -80,6 +86,7 @@ function pageImports(): Record<string, unknown> {
         },
         EventMgr: { EventMgr },
         PopupBase: { PopupBase: class { closed = 0; closeByButton() { this.closed += 1; } } },
+        PanelHeader: { PanelHeader: HeaderStub },
         LeagueAdButton: { LeagueAdButton: AdButtonStub, LeagueAdButtonPage: { Free: 'free', Coin: 'coin' } },
         LeagueDonateEvents: { LeagueDonateEvent, LeagueDonateIntent, LeagueDonateOutput },
         LeagueRewardArt: {
@@ -115,7 +122,7 @@ function snapshot(overrides: Partial<ILeagueDonateSnapshot> = {}): ILeagueDonate
 
 function makeView(Page: new () => IDonateViewHarness): IDonateViewHarness {
     const view = new Page();
-    view.closeButton = new NodeStub();
+    view.header = new HeaderStub();
     view.coinSlot = new SlotStub();
     view.coinName = { string: '' };
     view.expSlot = new SlotStub();
@@ -192,7 +199,7 @@ test('真捐献页只派发意图，render 绝对赋值且红点恒关', () => {
         assert.ok(view.freeButton.calls.includes('redDot:false'), '免费按钮红点恒关');
         assert.ok(view.buyButton.calls.includes('cost:10'));
         assert.ok(view.freeButton.calls.some(call => call.startsWith('free:')));
-        view.closeButton.emit('click');
+        view.header.emitClose();
         assert.equal(view.closed, 1);
     } finally { EventMgr.instance.offTarget(target); }
 });

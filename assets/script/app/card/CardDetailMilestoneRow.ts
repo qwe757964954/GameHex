@@ -2,6 +2,7 @@ import { _decorator, Color, Component, Label, RichText, Sprite, UITransform } fr
 
 import { CARD_LINEUP_TEXTS } from './CardLineupTexts';
 import { formatSkillDescMarkup, hexOfColor } from './CardSkillDescMarkup';
+import { CARD_THEME_COLORS } from './CardTheme';
 import type { CardDetailMilestone } from './CardDetailPresenter';
 
 const { ccclass, property } = _decorator;
@@ -38,9 +39,6 @@ export class CardDetailMilestoneRow extends Component {
     @property({ type: Color, tooltip: '其余数字（每3次、半径60、造成30%）的颜色' })
     plainNumberColor: Color = new Color(28, 74, 168, 255);
 
-    private readonly unlockedBackground = new Color(255, 255, 255, 255);
-    private readonly lockedBackground = new Color(146, 129, 96, 255);
-
     render(item: CardDetailMilestone): void {
         this.levelLabel.string = item.unlockLevel > 0
             ? `${item.unlockLevel}${CARD_LINEUP_TEXTS.detailLevelSuffix}`
@@ -60,7 +58,9 @@ export class CardDetailMilestoneRow extends Component {
         });
         //  非数字文案沿用解锁/锁定两色；带 <color> 的片段由 RichText 自己保留。
         this.descLabel.fontColor = item.unlocked ? this.unlockedColor : this.lockedColor;
-        this.rowBg.color = item.unlocked ? this.unlockedBackground : this.lockedBackground;
+        this.rowBg.color = item.unlocked
+            ? CARD_THEME_COLORS.normal
+            : CARD_THEME_COLORS.milestoneLockedBackground;
         //  RichText 的 string setter 内部同步 `_updateRichText` 并写回节点高，不用再 updateRenderData。
         const height = Math.max(61, this.descTransform.height + 20);
         this.rowTransform.height = height;

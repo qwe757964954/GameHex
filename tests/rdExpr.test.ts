@@ -45,6 +45,8 @@ import {
     RD_SERVER_VAR_TYPES,
     RD_SET_VARS,
     validateRdAggregation,
+    validateRdAggregationCycles,
+    validateRdRegistryTables,
 } from '../assets/script/app/rd/RdTypes';
 
 // ============================================================
@@ -112,6 +114,11 @@ test('A9 全表一次算完，每个入口都能拿到自己的表达式', () =>
     assert.equal(all.get(1)?.expr, '[RDA]+([RDB])');
     assert.equal(all.get(2)?.expr, '[RDB]');
     assert.equal(all.get(3)?.expr, '[RDC]');
+});
+
+test('A10 自身表达式含运算符且带子项时，首段也必须加括号', () => {
+    const r = resolveRdExpr(1, [row(1, '[RDA]>1&&[RDB]<2', [2]), row(2, '[RDC]')]);
+    assert.equal(r.expr, '([RDA]>1&&[RDB]<2)+([RDC])');
 });
 
 // ============================================================
@@ -426,4 +433,41 @@ test('F7 RD_ALL_VAR_NAMES = 三张表的并集（去重后），一个都不许�
         union,
         '→ 名字能不能出现在表达式里只认 RD_ALL_VAR_NAMES（少一个 = 该变量报「尚未注册」⇒ 红点静默不亮）',
     );
+});
+
+test('F8 validateRdRegistryTables 校验表间一致性、实现类存在与 __cname', () => {
+    const classes: Record<string, unknown> = {};
+    for (const [name, spec] of Object.entries(RD_CLIENT_VARS)) {
+        if (spec.impl !== 'ready') continue;
+        const clazz = class {};
+        Object.defineProperty(clazz, '__cname', { value: name });
+        classes[name] = clazz;
+    }
+    const base = {
+        serverTypes: RD_SERVER_VAR_TYPES,
+        clientVars: RD_CLIENT_VARS,
+        extraNames: RD_EXTRA_VAR_NAMES,
+        setVars: RD_SET_VARS,
+        clientClasses: classes,
+    };
+    assert.deepEqual(validateRdRegistryTables(base), []);
+
+    const overlap = validateRdRegistryTables({ ...base, extraNames: [...RD_EXTRA_VAR_NAMES, 'RDMail'] });
+    assert.ok(overlap.some((e) => e.includes('重名')), overlap.join('\n'));
+
+    const missing = { ...classes };
+    delete missing.RDFriend;
+    const missingErrors = validateRdRegistryTables({ ...base, clientClasses: missing });
+    assert.ok(missingErrors.some((e) => e.includes('RDFriend')), missingErrors.join('\n'));
+
+    const badSet = validateRdRegistryTables({ ...base, setVars: { ...RD_SET_VARS, RDTabGem: '[RDTabGem]' } });
+    assert.ok(badSet.some((e) => e.includes('自引用')), badSet.join('\n'));
+});
+
+test('F9 validateRdAggregationCycles 发现聚合变量间的间接循环', () => {
+    assert.deepEqual(validateRdAggregationCycles(), []);
+    const errors = validateRdAggregationCycles({ A: '[B]', B: '[C]', C: '[A]' });
+    assert.equal(errors.length, 1);
+    assert.ok(errors[0].includes('循环引用'), errors.join('\n'));
+    assert.deepEqual(validateRdAggregationCycles({ A: '[B]', B: '[C]', C: '' }), []);
 });

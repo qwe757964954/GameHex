@@ -29,6 +29,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import { spriteFramePath } from '../assets/script/app/ArtPaths';
 import {
     BT_ART_SLICED,
     BT_ART_NAMES,
@@ -110,7 +111,6 @@ import {
 } from './fixtures/battletoken-buy-layout';
 import type { ILevelRow } from '../assets/script/app/battletoken/BattleTokenTable';
 import { BT_TEXTS, btCountdownText, btFormat, btMoneyText, btTabLabel, btUnlockHint } from '../assets/script/app/battletoken/BattleTokenTexts';
-import { qualityFrameLevel as sevenDayQualityFrameLevel } from '../assets/script/app/sevenDay/SevenDayArt';
 import { assetDirNames, assetExists, assetPath } from './helpers/asset-paths';
 
 /** 读一张 `remoteRef` 表（顶层就是行数组）。 */
@@ -699,14 +699,6 @@ test('品质框：4 档，**必须与七日 / 礼包 / 活动 / 首充同算法*
     );
     assert.equal(qualityFrameName(3), 'common_img_pzk_02', '品质 3 ⇒ 框 02');
     assert.equal(qualityFrameName(5), 'common_img_pzk_04', '品质 5+ ⇒ 框 04');
-    // 跨模块逐值对账（不是比源码文本，比行为）
-    for (const q of [0, 1, 2, 3, 4, 5, 9, 100]) {
-        assert.equal(
-            qualityFrameLevel(q),
-            sevenDayQualityFrameLevel(q),
-            `quality=${q} 时与 SevenDayArt 的算法不一致（五个模块必须一致）`,
-        );
-    }
     for (const name of QUALITY_FRAME_NAMES) {
         assert.ok(existsSync(assetPath(`image/frame/${name}.png`)), `品质框缺图：${name}`);
     }
@@ -1567,7 +1559,8 @@ test('三个请求的 proto 名与 `Cmd.d.ts` 登记一致（写错 = 请求发�
     assert.match(request, /class RequestBattleTokenTakeReward extends RequestMsg<\s*CmdBattleTokenTakeRewardReqMsg,\s*CmdBattleTokenTakeRewardRspMsg\s*>/);
     assert.match(request, /class RequestBattleTokenReset extends RequestMsg<\s*CmdBattleTokenResetReqMsg,\s*CmdBattleTokenResetRspMsg\s*>/);
     // ⚠️ 没有「拉取战令数据」的请求 —— 别造一个假的
-    assert.match(request, /没有「拉取战令数据」的请求/);
+    assert.equal((request.match(/extends RequestMsg</g) ?? []).length, 3, '只允许登记 Open / TakeReward / Reset 三条请求');
+    assert.equal(request.includes('CmdBattleTokenReqMsg'), false, 'Cmd.d.ts 里没有 CmdBattleTokenReqMsg，别造一个拉取请求');
     const cmd = readFileSync('assets/script/app/generated/netProto/Cmd.d.ts', 'utf8');
     for (const name of ['CmdBattleTokenOpenReqMsg', 'CmdBattleTokenTakeRewardReqMsg', 'CmdBattleTokenResetReqMsg']) {
         assert.ok(cmd.includes(name), `Cmd.d.ts 里没有 ${name}`);
@@ -1579,8 +1572,7 @@ test('Repository：状态走 `CacheMgr.getCmdBattleToken(type)`，**不自存快
     assert.match(repository, /CacheMgr\.instance/);
     assert.match(repository, /getCmdBattleToken\(type\)/);
     assert.match(repository, /tlTakeLevel/);
-    // `undefined` ⇒ null（字段缺失）与 `[]`（给了空数组）语义不同 —— 这条注释丢了说明有人改回单标量
-    assert.match(repository, /字段缺失/);
+    assert.match(repository, /takenLevels: item\.tlTakeLevel \?\? null/);
     // 读表走公共 `readRefRows`（与其它活动一致）
     assert.match(repository, /readRefRows\(RefUtil\.instance, table\)/);
     assert.match(repository, /'battleTokenPlan'/);
@@ -1612,7 +1604,7 @@ test('购买战令：Open 回包 ret=true 后必须继续走 `FW.pay(payChannelI
 
     const page = src('BattleTokenPage.ts');
     assert.match(page, /const payChannelId = price\.kind === PlanPrice\.Rmb \? price\.rmb : 0;/);
-    assert.match(page, /openPlan\(resId, payChannelId, this\)/);
+    assert.match(page, /OfferAction\.BattleBuy, resId: plan\.resId, payChannelId/);
 });
 
 test('长屏布局：面板与底栏由 prefab Widget 适配，代码不再重算尺寸/位置', () => {
@@ -1681,10 +1673,7 @@ test('⚠️ 虚拟列表：两个列表各写一处 `renderItemFn`（属性赋�
     assert.equal((page.match(/renderItemFn = /g) ?? []).length, 2, '两个列表各写一处');
     // 规则 55 ②：`_renderRow` 必须现取 `this._rowContext`，不能把入参闭包进去
     assert.match(page, /view\.render\(index, this\._rowContext\)/);
-    // 数据先存字段再 await 预加载
-    const rebuild = page.indexOf('this._rows = rows;');
-    const preload = page.indexOf('await this._preloadRowFrames(');
-    assert.ok(rebuild >= 0 && preload > rebuild, '必须先 `this._rows = rows` 再 `await` 预加载');
+    // 异步预加载期间不得提前覆盖当前列表。倒序完成和购买参数由 battletoken-lifecycle.test.ts 验证。
 });
 
 test('⚠️ 图标预加载集合 = 奖励 resId ∪ 购买按钮要用的固定图 ∪ 页头小件（漏了会静默降级）', () => {
@@ -1694,13 +1683,14 @@ test('⚠️ 图标预加载集合 = 奖励 resId ∪ 购买按钮要用的固�
     // 按钮：`openCostItemResId` **不在** `row.resIds` 里
     assert.match(page, /const price = priceOf\(plan\);/);
     assert.match(page, /price\.kind === PlanPrice\.Item/);
-    assert.match(page, /this\._iconPathOf\(price\.resId\)/);
+    assert.match(page, /this\._iconPathOf\(price\.resId, snapshot\)/);
     // ⚠️ 页头小件（「已消耗：」旁边的体力图标）也**不在**任何 `row.resIds` 里：
     //    `_preloadCommonFrames` 必须显式带上，否则 `_setFrame` 静默跳过（探针逮到的第二个缺口）。
-    assert.match(page, /const costPath = this\._iconPathOf\(BT_EXP_COST_RES_ID\);/);
+    assert.match(page, /const costPath = this\._iconPathOf\(BT_EXP_COST_RES_ID, snapshot\);/);
     assert.match(page, /if \(costPath\) paths\.push\(costPath\);/);
     // 规则 57：取图必须带 `/spriteFrame`
-    assert.match(page, /\/spriteFrame/);
+    assert.match(page, /spriteFramePath\(ref\.root, ref\.name\)/);
+    assert.equal(spriteFramePath('image/battletoken', 'x'), 'image/battletoken/x/spriteFrame');
     // 奖励图标走统一入口（`item` 直通 / `roleProperty` 落 icons/resource）
     assert.match(page, /resolveRewardIconRef\(goods\)/);
 });

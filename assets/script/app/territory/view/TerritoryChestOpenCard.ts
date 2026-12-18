@@ -1,9 +1,3 @@
-/**
- * 「宝箱开启」奖励页里的一格卡（模板由 `TerritoryChestOpenPage` 克隆复用）。
- *
- * 只做三件事：换卡框 / 换图标（等比适配 prefab 的图标位）/ 写数量，再把入场视觉量写进节点。
- * 位置、尺寸、图标位、数量底条与柔光闪点全部来自 prefab；这里不建节点、不拼组件。
- */
 import { _decorator, CCFloat, Color, Component, Label, Sprite, SpriteFrame, UIOpacity, UITransform } from 'cc';
 import type { IChestOpenCardVisual } from './TerritoryChestOpenLayout';
 import { chestOpenGlowSizeOf, chestOpenIconFitOf, chestOpenSparkOf } from './TerritoryChestOpenLayout';
@@ -48,31 +42,17 @@ export class TerritoryChestOpenCard extends Component {
             this._slotWidth = this._iconUi.width;
             this._slotHeight = this._iconUi.height;
         }
-        // 静止态：光效全收（prefab 也是 inactive + alpha 0，这里兜住编辑器里被点亮的可能）。
         this.setAlpha(this.glow, 0);
         for (const spark of this.sparks) this.setAlpha(spark, 0);
-        // 光斑尺寸按本卡尺寸算（prefab 里那 196 是照卡高拍的，换成「奖励弹窗同比例」后要重算）。
         this.applyGlowSize();
     }
 
-    /**
-     * 卡后柔光换成「获得奖励」弹窗那张（`sr_glow`），由页面加载好传进来。
-     *
-     * @param frame `null` = 没取到跨包柔光 ⇒ 保留 prefab 里那张首包柔光点（尺寸/颜色/混合照旧），
-     *   与「宁可小一号，也不要整格没有光」同口径。
-     */
     applyGlowFrame(frame: SpriteFrame | null): void {
         const glow = this.glow;
         if (!frame || !frame.isValid || !glow || !glow.isValid) return;
         glow.spriteFrame = frame;
     }
 
-    /**
-     * 写光斑边长（正方形径向图，CUSTOM 模式 ⇒ 直接写 `UITransform`）。
-     *
-     * 光斑是卡节点的子节点 ⇒ 卡片区整体缩放（短屏 `chestOpenGridPlanOf` 的 `scale`）与
-     * 入场缩放都自动跟着走；这里只负责**基准尺寸**与卡牌尺寸同比例（`chestOpenGlowSizeOf`）。
-     */
     private applyGlowSize(): void {
         const glow = this.glow;
         if (!glow || !glow.isValid) return;
@@ -94,7 +74,6 @@ export class TerritoryChestOpenCard extends Component {
         sprite.color = this._scratchColor;
     }
 
-    /** 按本卡进度写四颗闪点的位置 / 粗细 / 亮度（`progress >= 1` 时全部收起）。 */
     private applySparkVisual(progress: number): void {
         for (let index = 0; index < this.sparks.length; index++) {
             const spark = this.sparks[index];
@@ -109,22 +88,14 @@ export class TerritoryChestOpenCard extends Component {
         }
     }
 
-    /** 布局完成后记下 prefab/Layout 给出的最终位置；入场动画只在这个位置附近做临时偏移。 */
     captureBase(): void {
         this._base.x = this.node.position.x;
         this._base.y = this.node.position.y;
     }
 
-    /**
-     * 换图 + 文案。
-     *
-     * @param frame 卡框；`null` 保留 prefab 绑的默认框（蓝框），宁可颜色不对也别整格空白
-     * @param icon 图标；`null` 隐藏图标位（表里没登记 / 美术缺失时只留框和数量）
-     */
     render(frame: SpriteFrame | null, icon: SpriteFrame | null, countText: string): void {
         if (frame) this.frame.spriteFrame = frame;
         this.count.string = countText;
-        // 光斑基准跟着卡尺寸走：prefab 改尺寸 / 换模板时不必再手改那个 196。
         this.applyGlowSize();
         this.icon.node.active = icon !== null;
         if (!icon || !this._iconUi) return;
@@ -143,23 +114,19 @@ export class TerritoryChestOpenCard extends Component {
         this._iconUi.setContentSize(fit.width, fit.height);
     }
 
-    /** 写一帧入场视觉量（缩放 / 透明 / 上落位 + 柔光 / 闪点）。 */
     applyReveal(visual: IChestOpenCardVisual): void {
         this.node.setScale(visual.scale, visual.scale, 1);
         this.node.setPosition(this._base.x, this._base.y - visual.rise, 0);
         this.opacity.opacity = visual.opacity;
         const glow = this.glow;
         if (glow && glow.isValid) {
-            // 柔光跟着卡的落位走，但不跟着卡的缩放变（卡小时光斑不该一起缩没）。
             glow.node.active = visual.flash > 0;
             glow.node.setScale(visual.flashScale, visual.flashScale, 1);
             this.setAlpha(glow, 255 * visual.flash);
         }
-        // 闪点比卡慢一档（卡打完后还在飞）⇒ 用独立的 spark 进度，不跟打印进度走。
         this.applySparkVisual(visual.spark);
     }
 
-    /** 入场结束：与设计稿静止态完全一致（缩放 1、不透明、落在 prefab 最终位置、光效收干净）。 */
     settle(): void {
         this.node.setScale(1, 1, 1);
         this.node.setPosition(this._base.x, this._base.y, 0);

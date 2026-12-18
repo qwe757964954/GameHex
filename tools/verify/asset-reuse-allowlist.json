@@ -1966,14 +1966,6 @@
    "reason": "P1 白名单：同图但 SpriteFrame meta 不同（trimType / 九宫 border 差异），不合并"
   },
   {
-   "hash": "c05710a1b2ab82d52c66e6da23ac4928",
-   "paths": [
-    "bundles/main-pages/image/card_board/title_01.png",
-    "bundles/main-pages/image/tower/growth_title.png"
-   ],
-   "reason": "P1 白名单：TowerPage 仍绑定 growth_title（tower-page.test.ts）且与 card_board/title_01 字节相同，保留双份待 P2 统一引用"
-  },
-  {
    "hash": "aed11395c02b3aa996e3d62c35983823",
    "paths": [
     "bundles/main-pages/image/card_lineup/btn_04.png",

@@ -36,7 +36,6 @@ export interface ITerritoryGhostSyncInput {
     readonly previewCells?: readonly number[];
 }
 
-/** 领地建筑虚影层协作者：管理提前披露虚影的同步、淡入淡出与清理。 */
 export class TerritoryGhostLayer {
     readonly views = new Map<number, TerritoryStationView>();
     readonly fades = new Map<number, number>();
@@ -122,7 +121,6 @@ export class TerritoryGhostLayer {
             icon: frame,
             iconScale: buildScaleOf(site, input.art),
             bottomAnchor: territoryUsesBottomAnchor(Number(site.buildingId)),
-            // 虚影与站点同口径（细高图按可见高归一，见 `model/TerritoryBuildingVariant`）。
             iconHeightFit: territoryBuildingHeightFit(Number(site.buildingId)),
             iconLift: territoryBuildingLift(Number(site.buildingId)),
             caption: '',
@@ -167,7 +165,6 @@ export class TerritoryGhostLayer {
             shell.layer = layer.layer;
             shell.setParent(layer);
             shell.addComponent(UITransform);
-            // 非图标子节点与 Button 节点收拢进 inactive 壳，防止阻塞地图点击。
             shell.active = false;
         }
         this.shell = shell;

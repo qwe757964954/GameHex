@@ -2,7 +2,7 @@ import { GAME_CONFIG_TABLE } from '../../../core/config/TableNames';
 import { MS_PER_SECOND } from '../../../core/time/TimeMs';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { ScopedRequestStatus } from '../../net/RequestGuard';
+import { ScopedRequestStatus } from '../../net/ScopedNetSender';
 import { buildStaminaHarvestState, readStaminaHarvestConfig, type IStaminaHarvestConfig, type IStaminaHarvestConfigRow } from '../model/StaminaHarvest';
 import { STAMINA_HARVEST_TEXT, StaminaHarvestEvent, StaminaHarvestOutput, type StaminaHarvestOutputEvent, type StaminaHarvestClaim } from './StaminaHarvestEvents';
 

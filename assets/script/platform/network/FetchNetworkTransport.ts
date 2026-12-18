@@ -204,7 +204,7 @@ export class FetchNetworkTransport implements NetworkTransport {
      * 不挡住会把环境缺 fetch 误报成目标站未开 CORS。
      */
     private shouldUseLocalProxy(request: NetworkRequest, capability: HttpCapability): boolean {
-        if (capability !== HttpCapability.Fetch) return false;
+        if (request.allowProxyFallback === false || capability !== HttpCapability.Fetch) return false;
         if (request.method && request.method !== 'GET') return false;
         if (!/^https?:\/\//i.test(request.url)) return false;
         if (request.url.startsWith(this.localProxyOrigin)) return false;

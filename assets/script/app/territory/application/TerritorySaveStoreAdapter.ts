@@ -11,9 +11,6 @@ import {
 } from '../model/TerritorySaveStore';
 import type { TerritoryIdleRewardSource } from '../model/TerritoryIdleReward';
 
-/**
- * 本地存档适配器：捕获角色归属并提供引擎存储端口，Controller 不接触 Cocos。
- */
 export class TerritorySaveStoreAdapter implements ITerritoryChapterStore {
     private readonly store: TerritorySaveStore;
 
@@ -73,13 +70,11 @@ export class TerritorySaveStoreAdapter implements ITerritoryChapterStore {
         return this.store.clearBattle(chapterId, source);
     }
 
-    /** 打赢就记这一关已通关（与页面按 `owned` 扫的那条路互补，见端口注释）。 */
     markLevelsPassed(levelIds: readonly number[]): void {
         this.store.markLevelsPassed(levelIds);
     }
 }
 
-/** 页面与战斗结算使用同一命名空间；引擎 I/O 只在此边界接入。 */
 export function createTerritorySaveStore(owner: ITerritorySaveOwner | null): TerritorySaveStore {
     return new TerritorySaveStore(owner, {
         getItem: (key) => sys.localStorage.getItem(key),
@@ -87,13 +82,18 @@ export function createTerritorySaveStore(owner: ITerritorySaveOwner | null): Ter
     });
 }
 
-/**
- * 存档 owner（`server:…:role:…` 那个命名空间）。
- *
- * 放在这里而不是页面里：领地章节存档与「账号级已通关关卡」必须同一个 owner，
- * 两处各拼一份迟早会飘（切章后进度就分成两套了）。`ChapterSelectLoader` 原样转出，
- * 保持既有导入点不变。
- */
+export interface ITerritoryChapterInfoStorage {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+}
+
+export function createTerritoryChapterInfoStorage(): ITerritoryChapterInfoStorage {
+    return {
+        getItem: (key) => sys.localStorage.getItem(key),
+        setItem: (key, value) => { sys.localStorage.setItem(key, value); },
+    };
+}
+
 export function readTerritorySaveOwner(): ITerritorySaveOwner | null {
     const role = readRoleRow();
     return role

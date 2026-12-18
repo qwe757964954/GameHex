@@ -1,19 +1,3 @@
-/**
- * 「好友」弹窗（`assets/bundles/main-pages/ui/Friend/Friend.prefab`）。
- *
- * 层序：`PanelBg → RowView → 各按钮 → TabBar → 各文本`。列表必须排在按钮之前 ——
- * 反过来按钮会被列表的 Mask 裁掉，而且收不到触摸（单测看不出来，只有真机才能发现）。
- *
- * 三个页签的显隐收在 `FriendTable.resolveFriendLayout()` 的 17 个开关里，本类只负责按开关
- * 写 `active` / 文案 / 底图；漏一条不会报错，只会让按钮出现在错误的页签下。
- *
- * 两条时序约束：
- *   1. `rowList.renderItemFn` 只在 `onInit` 里绑一次，回调按 `index` 现取 `this.rows[index]`
- *      —— 回调里不能闭包捕获本趟数据，否则「点第 3 行删掉的是第 1 个」。
- *   2. 异步预加载要在铺行之前 `await` 完，且预加载内容不能依赖 `this.rows`。这里只预加载
- *      页签 / 按钮底图，与行无关；头像由每行的 `FriendAvatarLoader` 自己异步补。
- */
-
 import { _decorator, Button, EditBox, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
@@ -39,31 +23,18 @@ import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 聊天模块是否可用 —— Demo3.8 没有（老端走聊天服 + `ModelTeam`）。
- *
- * `false` 时 `buildFriendRowView` 把「私聊」按钮整块隐藏而不是置灰：置灰会让人以为
- * 「有这功能、只是当前不可用」，隐藏才是「本版本没这功能」的正确表达。
- */
 const FRIEND_CHAT_AVAILABLE = false;
 
 @ccclass('FriendPage')
 export class FriendPage extends PopupBase {
-    /**
-     * 目录名必须与磁盘一致（`assets/resources/ui/Friend/`，F 大写）：热更新 zip 内的路径
-     * 大小写敏感，写成 `ui/friend/...` 在 Windows 编辑器里能跑、真机上 `resources.load` 失败。
-     */
     static prefabPath = 'ui/Friend/Friend';
 
-    // ---- 弹窗框 ----
     @property({ type: PanelHeader, tooltip: 'TitleBg：标题栏（木牌 + 标题 + 关闭钮）' })
     header: PanelHeader = null!;
 
-    // ---- 列表 ----
     @property({ type: VirtualScrollView, tooltip: 'RowView：好友列表（自带虚拟列表 + Mask）' })
     rowList: VirtualScrollView = null;
 
-    // ---- 底部按钮（文案 / 显隐 / 底图都随页签变） ----
     @property({ type: Node, tooltip: 'BatchRemoveBtn：右上「批量删除 / 返回」（页签 0）' })
     batchRemoveButton: Node = null;
 
@@ -109,11 +80,9 @@ export class FriendPage extends PopupBase {
     @property({ type: EditBox, tooltip: 'SearchInput：玩家名 / ID 输入框（页签 1）' })
     searchInput: EditBox = null;
 
-    // ---- 页签 ----
     @property({ type: Node, tooltip: 'TabBar：底部三个页签的容器' })
     tabBar: Node = null;
 
-    // ---- 文本 ----
     @property({ type: Label, tooltip: 'FriendCountLabel：好友数：n/max（页签 0）' })
     friendCountLabel: Label = null;
 
@@ -126,7 +95,6 @@ export class FriendPage extends PopupBase {
     @property({ type: Label, tooltip: 'RemoveCountLabel：已选择 N 人（页签 0 且删除模式）' })
     removeCountLabel: Label = null;
 
-    // ---- v2 顶部统计卡 / 标签行 ----
     @property({ type: Node, tooltip: 'StatBar：好友数 + 今日赠送次数（页签 0）' })
     statBar: Node = null;
 
@@ -142,43 +110,29 @@ export class FriendPage extends PopupBase {
     @property({ type: Node, tooltip: 'TagRow/RemoveCountPill：删除模式「已选择 N 人」药丸' })
     removeCountPill: Node = null;
 
-    /** 数据端口；测试可注入替身。 */
     private repo: IFriendRepository = friendRepository;
 
     private snapshot: IFriendSnapshot | null = null;
 
     private tab: FriendTab = FriendTab.List;
 
-    /** 是否在「批量删除」模式（只影响页签 0）。 */
     private deleteMode = false;
 
-    /** 勾选中的好友 id。 */
     private readonly checked = new Set<string>();
 
-    /** 本趟列表的视图模型（`renderItemFn` 按 index 现取）。 */
     private rows: IFriendRowView[] = [];
 
-    /** 与 `rows` 下标一一对应的 id（回调靠它认行）。 */
     private rowIds: string[] = [];
 
-    /** 请求未返回时忽略后续点击，避免连点发两次。 */
     private busy = false;
 
-    /** 每次取数 / 换页签递增，用来作废在飞的异步结果。 */
     private revision = 0;
 
-    /** 选中页签的金黄底（首次用到后缓存）。 */
     private tabFrames: { readonly on: SpriteFrame | null } | null = null;
 
-    /** 行主按钮三张底图（金 / 蓝 / 暗）；行内只切引用。 */
     private rowButtonFrames: IFriendRowArt | null = null;
 
-    /** 好友申请按钮上的通用红点（数字 = 待处理申请数）。 */
     private applyListRedDot: RedDot | null = null;
-
-    // ============================================================
-    // 生命周期
-    // ============================================================
 
     protected onInit(): void {
         this.header.bindClose(() => this.onCloseClick());
@@ -198,7 +152,6 @@ export class FriendPage extends PopupBase {
 
         this.applyListRedDot = this.node.getChildByName('ApplyRedDot')?.getComponent(RedDot) ?? null;
 
-        // 回调只在 onInit 接一次（放 onOpen 会随每次打开重复叠加）。
         this.rowList.renderItemFn = (node, index) => this.renderRow(node, index);
     }
 
@@ -211,27 +164,20 @@ export class FriendPage extends PopupBase {
         await this.reload();
     }
 
-    /** 子弹窗（好友申请 / 领取体力）关掉时，本页重新取一次数。 */
     protected onReveal(): void {
-        void this.reload();
+        void this.reload(true);
     }
 
-    /** 供测试注入替身 Repository。 */
     setRepository(repository: IFriendRepository): void {
         this.repo = repository;
     }
 
-    // ============================================================
-    // 取数与铺界面
-    // ============================================================
-
-    private async reload(): Promise<void> {
+    private async reload(autoSuggest = false): Promise<void> {
         const revision = ++this.revision;
         let snapshot = await this.repo.load();
         if (!this.alive || revision !== this.revision) return;
 
-        // 「添加好友」页签进来时还没有推荐列表就顺手拉一次。
-        if (this.tab === FriendTab.Add && snapshot.suggestRows.length === 0) {
+        if (autoSuggest && this.tab === FriendTab.Add && snapshot.suggestRows.length === 0) {
             const result = await this.repo.refreshSuggest(this);
             if (!this.alive || revision !== this.revision) return;
             if (result === NetRequestStatus.Ok) {
@@ -240,7 +186,6 @@ export class FriendPage extends PopupBase {
             }
         }
 
-        // 底图先备好再铺界面，避免「先出框后补图」的闪烁。
         await this.loadStaticFrames();
         if (!this.alive || revision !== this.revision) return;
 
@@ -274,9 +219,11 @@ export class FriendPage extends PopupBase {
 
         this.presentTabs();
 
-        // ---- 17 个开关 + 文案（全部绝对赋值） ----
         this.batchRemoveButton.active = layout.showBatchRemove;
         this.batchRemoveLabel.string = layout.batchRemoveText;
+        const frames = this.rowButtonFrames;
+        const batchFrame = frames ? (layout.batchRemoveGold ? frames.gold : frames.blue) : null;
+        if (batchFrame) this.batchRemoveBackground.spriteFrame = batchFrame;
 
         this.sendOneKeyButton.active = layout.showSendOneKey;
         this.sendOneKeyLabel.string = FRIEND_TEXTS.buttons.sendOneKey;
@@ -301,11 +248,9 @@ export class FriendPage extends PopupBase {
         this.removeCountLabel.string = layout.removeCountText;
         this.removeCountLabel.node.active = layout.showRemoveCount;
 
-        // v2 顶部统计卡：好友页两张卡，黑名单单独一张卡
         this.statBar.active = layout.showFriendCount || layout.showSendTimes;
         this.blackStatBar.active = layout.showBlackCount;
 
-        // v2 标签行：标题随页签 / 删除模式，人数在删除模式让位给「已选择 N 人」
         this.tagTitleLabel.string = this.tagTitle();
         this.tagCountLabel.string = formatText(FRIEND_TEXTS.templates.tagCount, this.tagCount(snapshot));
         this.tagCountLabel.node.active = !this.deleteMode;
@@ -314,7 +259,6 @@ export class FriendPage extends PopupBase {
         this.presentRows(snapshot);
     }
 
-    /** 标签行标题（删除模式下固定为「批量删除」）。 */
     private tagTitle(): string {
         if (this.deleteMode && this.tab === FriendTab.List) return FRIEND_TEXTS.tags.remove;
         if (this.tab === FriendTab.Add) return FRIEND_TEXTS.tags.add;
@@ -322,7 +266,6 @@ export class FriendPage extends PopupBase {
         return FRIEND_TEXTS.tags.list;
     }
 
-    /** 标签后人数：与列表同源，不再单独请求。 */
     private tagCount(snapshot: IFriendSnapshot): number {
         if (this.tab === FriendTab.Add) return snapshot.suggestRows.length;
         if (this.tab === FriendTab.Black) return snapshot.blackRows.length;
@@ -343,9 +286,6 @@ export class FriendPage extends PopupBase {
         }
     }
 
-    /**
-     * 组装并铺列表。行数据必须在 `refreshList` 之前算完（异步预加载读不到 `this.rows`）。
-     */
     private presentRows(snapshot: IFriendSnapshot): void {
         const source = {
             friendRows: snapshot.friendRows,
@@ -372,12 +312,9 @@ export class FriendPage extends PopupBase {
         this.rowIds = ids;
 
         this.rowList.refreshList(views);
-        // 换页签 / 换模式后回到顶部：从 20 行的黑名单切到 2 行的推荐时，
-        // 不复位会停在「内容变短后的越界位置」。
         this.rowList.scrollToTop(false);
     }
 
-    /** 虚拟列表的行渲染（槽位被 clone 复用 ⇒ 回调里按 index 现取）。 */
     private renderRow(node: Node, index: number): void {
         const row = node.getComponent(FriendRow);
 
@@ -394,33 +331,27 @@ export class FriendPage extends PopupBase {
         row.render(view, this.rowButtonFrames);
     }
 
-    /** 回调里 `index` 可能已经越界（列表刚变短）—— 取不到 id 就什么都不做。 */
     private dispatchRow(id: string | undefined, action: (id: string) => void): void {
         if (!id) return;
         action(id);
     }
 
-    // ============================================================
-    // 交互 —— 行
-    // ============================================================
-
     private async onRowAction(id: string): Promise<void> {
         if (this.busy) return;
         if (this.tab === FriendTab.Black) {
-            await this.runRequest(this.repo.blackRemove(id, this), FRIEND_TEXTS.tips.removeBlackOk);
+            await this.runRequest(() => this.repo.blackRemove(id, this), FRIEND_TEXTS.tips.removeBlackOk);
             return;
         }
         if (this.tab === FriendTab.Add) {
-            await this.runRequest(this.repo.apply(id, this), FRIEND_TEXTS.tips.applyOk);
+            await this.runRequest(() => this.repo.apply(id, this), FRIEND_TEXTS.tips.applyOk);
             return;
         }
-        // 好友列表：次数用完时只提示、不置灰。
         const left = this.snapshot?.leftSendTimes ?? 0;
         if (!canSendMore(left)) {
             FW.showTip(FRIEND_TEXTS.tips.sendMax);
             return;
         }
-        await this.runRequest(this.repo.sendEnd(id, this), FRIEND_TEXTS.tips.sendOk);
+        await this.runRequest(() => this.repo.sendEnd(id, this), FRIEND_TEXTS.tips.sendOk);
     }
 
     private onRowChat(id: string): void {
@@ -429,11 +360,6 @@ export class FriendPage extends PopupBase {
         FW.showTip(isFriend ? FRIEND_TEXTS.tips.chatMissing : FRIEND_TEXTS.tips.notFriend);
     }
 
-    /**
-     * 勾选 / 取消勾选（只在删除模式下有用）。
-     *
-     * 这里不重铺整个列表 —— `refreshList` 会把滚动位置复位到顶部，勾到第 8 个人时会弹回第 1 个。
-     */
     private onRowCheck(id: string): void {
         if (!this.deleteMode) return;
         if (this.checked.has(id)) this.checked.delete(id);
@@ -463,13 +389,10 @@ export class FriendPage extends PopupBase {
         this.rows[index] = view;
 
         const node = this.rowList.getItemByIndex(index);
+        if (!node) return;
         const item = node.getComponent(FriendRow);
         item.render(view, this.rowButtonFrames);
     }
-
-    // ============================================================
-    // 交互 —— 底部按钮 / 页签
-    // ============================================================
 
     private onCloseClick(): void {
         this.closeByButton();
@@ -477,7 +400,6 @@ export class FriendPage extends PopupBase {
 
     private onBatchRemoveClick(): void {
         this.deleteMode = !this.deleteMode;
-        // 退出删除模式时把勾选清掉（留着会让下次进来就带着上一次的选择）
         this.checked.clear();
         this.present();
     }
@@ -488,7 +410,7 @@ export class FriendPage extends PopupBase {
             FW.showTip(FRIEND_TEXTS.tips.sendMax);
             return;
         }
-        await this.runRequest(this.repo.sendEndOneKey(this), FRIEND_TEXTS.tips.sendOk);
+        await this.runRequest(() => this.repo.sendEndOneKey(this), FRIEND_TEXTS.tips.sendOk);
     }
 
     private async onGetEndClick(): Promise<void> {
@@ -497,21 +419,26 @@ export class FriendPage extends PopupBase {
             FW.showTip(FRIEND_TEXTS.tips.getMax);
             return;
         }
-        // 子弹窗自己取数（它读的是同一份缓存）—— 关掉时 `onReveal` 会让本页重新取数。
         await FriendGetEndPage.open({});
     }
 
     private async onRemoveOneKeyClick(): Promise<void> {
-        if (this.checked.size === 0) {
+        const ids = Array.from(this.checked);
+        if (ids.length === 0) {
             FW.showTip(formatText(FRIEND_TEXTS.templates.removeSelect, 0));
             return;
         }
-        await this.runRequest(this.repo.remove(Array.from(this.checked), this), FRIEND_TEXTS.tips.deleteOk);
-        this.checked.clear();
+        await this.runRequest(
+            () => this.repo.remove(ids, this),
+            FRIEND_TEXTS.tips.deleteOk,
+            () => {
+                for (const id of ids) this.checked.delete(id);
+            },
+        );
     }
 
     private async onRefreshClick(): Promise<void> {
-        await this.requestSuggestList(this.repo.refreshSuggest(this));
+        await this.requestSuggestList(() => this.repo.refreshSuggest(this));
     }
 
     private async onApplyListClick(): Promise<void> {
@@ -530,39 +457,37 @@ export class FriendPage extends PopupBase {
             FW.showTip(FRIEND_TEXTS.tips.cantSearchSelf);
             return;
         }
-        await this.requestSuggestList(this.repo.search(parsed, this));
+        await this.requestSuggestList(() => this.repo.search(parsed, this));
     }
 
-    /** 「换一批」与搜索共用的收尾：成功后刷新列表，列表为空给提示。 */
-    private async requestSuggestList(task: Promise<FriendRequestResult>): Promise<void> {
-        const result = await task;
-        if (!this.alive) return;
-        if (result !== NetRequestStatus.Ok) {
-            FW.showTip(result === NetRequestStatus.Offline ? FRIEND_TEXTS.tips.offline : FRIEND_TEXTS.tips.requestFailed);
-            return;
+    private async requestSuggestList(make: () => Promise<FriendRequestResult>): Promise<void> {
+        if (this.busy) return;
+        this.busy = true;
+        const tab = this.tab;
+        try {
+            const result = await make();
+            if (!this.alive || this.tab !== tab) return;
+            if (result !== NetRequestStatus.Ok) {
+                FW.showTip(result === NetRequestStatus.Offline ? FRIEND_TEXTS.tips.offline : FRIEND_TEXTS.tips.requestFailed);
+                return;
+            }
+            await this.reload();
+            if (!this.alive || this.tab !== tab) return;
+            if ((this.snapshot?.suggestRows.length ?? 0) === 0) FW.showTip(FRIEND_TEXTS.tips.refreshEmpty);
+        } finally {
+            this.busy = false;
         }
-        await this.reload();
-        if (!this.alive) return;
-        if ((this.snapshot?.suggestRows.length ?? 0) === 0) FW.showTip(FRIEND_TEXTS.tips.refreshEmpty);
     }
 
     private async onTabClick(index: number): Promise<void> {
-        // `index` 是页签按 x 排序后的下标，与 `FRIEND_TAB_KEYS` / `FriendTab` 同序。
         if (!FRIEND_TAB_KEYS[index]) return;
         if (index === this.tab) return;
         this.tab = index as FriendTab;
-        // 换页签先退出删除模式：`展示删除界面` controller 只属于「好友列表」页签，
-        // 带着它切到别页会让「删除人数」这类文本残留。
         this.deleteMode = false;
         this.checked.clear();
-        await this.reload();
+        await this.reload(true);
     }
 
-    // ============================================================
-    // 图与文案
-    // ============================================================
-
-    /** 选中页签底图 + 行主按钮三张底图；首次之后走缓存。 */
     private async loadStaticFrames(): Promise<void> {
         if (!this.tabFrames) {
             const on = await loadArt(FRIEND_ART.tabOn, FRIEND_ART.tabOnRoot);
@@ -578,13 +503,11 @@ export class FriendPage extends PopupBase {
         }
     }
 
-    /** 底部三个页签（按 x 排序 —— 子节点序不等于视觉序）。 */
     private get tabButtons(): FriendTabButton[] {
         return this.tabBar.getComponentsInChildren(FriendTabButton)
             .sort((a, b) => a.node.position.x - b.node.position.x);
     }
 
-    /** 给一个按钮节点接点击（只接一次，在 `onInit` 里调）。 */
     private bind(node: Node, handler: () => void): void {
         const button = node.getComponent(Button);
         if (!button) {
@@ -594,27 +517,33 @@ export class FriendPage extends PopupBase {
         button.node.on(Button.EventType.CLICK, handler, this);
     }
 
-    /** 发一次请求 + 三态提示 + 成功后重新取数。 */
-    private async runRequest(task: Promise<FriendRequestResult>, okTip: string): Promise<void> {
+    private async runRequest(
+        make: () => Promise<FriendRequestResult>,
+        okTip: string,
+        onSuccess?: () => void,
+    ): Promise<void> {
         if (this.busy) return;
         this.busy = true;
-        const result = await task;
-        this.busy = false;
-        if (!this.alive) return;
+        try {
+            const result = await make();
+            if (!this.alive) return;
 
-        if (result === NetRequestStatus.Offline) {
-            FW.showTip(FRIEND_TEXTS.tips.offline);
-            return;
+            if (result === NetRequestStatus.Offline) {
+                FW.showTip(FRIEND_TEXTS.tips.offline);
+                return;
+            }
+            if (result === NetRequestStatus.Failed) {
+                FW.showTip(FRIEND_TEXTS.tips.requestFailed);
+                return;
+            }
+            onSuccess?.();
+            FW.showTip(okTip);
+            await this.reload();
+        } finally {
+            this.busy = false;
         }
-        if (result === NetRequestStatus.Failed) {
-            FW.showTip(FRIEND_TEXTS.tips.requestFailed);
-            return;
-        }
-        FW.showTip(okTip);
-        await this.reload();
     }
 
-    /** `isPopupOpen` 在关闭时立即转 false ⇒ 在飞结果不会再写已回收的 Label。 */
     private get alive(): boolean {
         return this.isPopupOpen && (!this.node || this.node.isValid);
     }

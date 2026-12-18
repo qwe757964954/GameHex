@@ -2,7 +2,8 @@ import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import { CmdRankType } from '../../generated/netProto/CmdInterface';
 import { RequestGetRank } from '../../generated/requestMsg/RequestRankMsg';
 import { GameNet } from '../../net/GameNet';
-import { ScopedNetSender, toCount, toIdString, ScopedRequestStatus } from '../../net/RequestGuard';
+import { ScopedNetSender, ScopedRequestStatus } from '../../net/ScopedNetSender';
+import { toCount, toIdString } from '../../net/RequestGuard';
 import type { IBigMapCityRankBoard, IBigMapCityRankEntry, IBigMapRankProvider } from '../model/BigMapRank';
 
 export class RemoteBigMapRankProvider implements IBigMapRankProvider {

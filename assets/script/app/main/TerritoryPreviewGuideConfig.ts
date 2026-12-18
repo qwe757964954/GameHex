@@ -25,7 +25,7 @@ export const PREVIEW_GUIDE_DIALOG = 'D18';
  *
  * 两格连线的包围盒贴到屏幕边就会读成「刚好卡住」；留一格面宽的四成左右，既不空也不挤。
  */
-export const PREVIEW_GUIDE_FRAME_MARGIN = 60;
+const PREVIEW_GUIDE_FRAME_MARGIN = 60;
 
 /** 地图里认这一关承载格需要的最小信息（`TerritoryCampaignStage` 的子集）。 */
 export interface IPreviewGuideStage {

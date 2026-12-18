@@ -1,4 +1,4 @@
-import type { NetworkTransport } from '../../core/network/NetworkTransport';
+import type { NetworkRequest, NetworkTransport } from '../../core/network/NetworkTransport';
 
 export const DEFAULT_VERSION_CONFIG: VersionConfig = Object.freeze({
     index: 'tafang-internal',
@@ -89,7 +89,7 @@ interface ApiEnvelope<T> {
 }
 
 /** @deprecated 仅用于兼容旧测试/调用方；新代码请注入 NetworkTransport。 */
-export type JsonFetcher = (url: string) => Promise<unknown>;
+export type JsonFetcher = (url: string, request: NetworkRequest) => Promise<unknown>;
 
 export interface LoginBootstrap {
     version: VersionConfig;
@@ -106,7 +106,7 @@ export class LoginGateway {
 
     constructor(transport: NetworkTransport | JsonFetcher) {
         this.transport = typeof transport === 'function'
-            ? { requestJson: async <T>({ url }: { url: string }) => await transport(url) as T }
+            ? { requestJson: async <T>(request: NetworkRequest) => await transport(request.url, request) as T }
             : transport;
     }
 
@@ -126,13 +126,11 @@ export class LoginGateway {
     }
 
     async loginAccount(config: GameConfig, account: string, password: string): Promise<UserInfo> {
-        const url = withQuery(joinUrl(config.url, 'center/account/login'), { account, password });
-        return this.unwrap<UserInfo>(await this.requestJson(url), '账号或密码错误');
+        return this.submit(config, 'center/account/login', { account, password }, '账号或密码错误');
     }
 
     async registerAccount(config: GameConfig, account: string, password: string): Promise<UserInfo> {
-        const url = withQuery(joinUrl(config.url, 'center/account/register'), { account, password });
-        return this.unwrap<UserInfo>(await this.requestJson(url), '注册失败，请稍后重试');
+        return this.submit(config, 'center/account/register', { account, password }, '注册失败，请稍后重试');
     }
 
     /** 渠道一键登录（微信/抖音授权），用平台 code 换取用户信息 */
@@ -175,8 +173,18 @@ export class LoginGateway {
     }
 
     private async actionLogin(config: GameConfig, params: Record<string, string | number>): Promise<ActionLogin> {
-        const url = withQuery(joinUrl(config.url, 'center/action/login'), params);
-        return this.unwrap<ActionLogin>(await this.requestJson(url), '分服登录失败');
+        return this.submit(config, 'center/action/login', params, '分服登录失败');
+    }
+
+    /** 中心服 BodyHandler 合并表单到请求参数。认证信息只进请求体，失败不回退 GET。 */
+    private async submit<T>(config: GameConfig, path: string, params: Record<string, string | number>, fallback: string): Promise<T> {
+        const response = await this.transport.requestJson({
+            url: joinUrl(config.url, path),
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: encodeParams(params),
+        });
+        return this.unwrap<T>(response, fallback);
     }
 
     private requestJson<T = unknown>(url: string): Promise<T> {
@@ -201,11 +209,15 @@ export function joinUrl(origin: string, path: string): string {
 }
 
 export function withQuery(origin: string, params: Record<string, string | number | boolean | undefined>): string {
-    const query = Object.entries(params)
+    const query = encodeParams(params);
+    return `${origin}${origin.includes('?') ? '&' : '?'}${query}`;
+}
+
+function encodeParams(params: Record<string, string | number | boolean | undefined>): string {
+    return Object.entries(params)
         .filter(([, value]) => value !== undefined)
         .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
         .join('&');
-    return `${origin}${origin.includes('?') ? '&' : '?'}${query}`;
 }
 
 export function selectRecommendedServer(

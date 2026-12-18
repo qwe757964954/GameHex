@@ -1,5 +1,5 @@
 /**
- * 角色页销毁期的存活守卫（`RolePage.onDestroy` / `stopQipao` / `alive`）。
+ * 角色页销毁期的存活守卫（`RolePage.onDisable` / `stopQipao` / `alive`）。
  *
  * ## 为什么要有这条
  *
@@ -22,11 +22,13 @@
  *
  * ## 本文件钉什么
  *
- * 1. `onDestroy` 在「子节点已被先销毁」的状态下**不抛**，且定时器照清、`destroyed` 照发；
- * 2. `onDisable` 同样不因 `Qipao` 缺失而抛（宿主被父节点连带销毁走的是这条路）；
+ * 1. 气泡闪烁改走组件 `schedule` 后，页面**不再手写 `onDestroy`**：销毁清回调交给引擎，
+ *    从根上避开「`onDestroy` 碰已销毁子节点」这条崩溃路径；
+ * 2. `onDisable` 同样不因 `Qipao` 缺失而抛，并撤掉气泡调度；
  * 3. `alive` 在组件已销毁（`_node === null`）时返回 `false` 而不是抛；
  * 4. 反向确认判空**没有扩散**到 `showQipao` —— 运行时 `Qipao` 真缺失仍要当场抛，
- *    别把 prefab 绑定错误吞成静默不显示。
+ *    别把 prefab 绑定错误吞成静默不显示；
+ * 5. `showQipao` 亮灭节拍走 `schedule(..., 5)`，不裸用 `setTimeout`。
  */
 
 import assert from 'node:assert/strict';
@@ -45,7 +47,6 @@ interface IFakeNode {
 
 interface IPageLike {
     node: IFakeNode | null;
-    qipaoTimer: unknown;
     qipao: { active: boolean; isValid: boolean } | null;
     bagPanelComp: unknown;
     composeBtnRedDot: unknown;
@@ -53,34 +54,51 @@ interface IPageLike {
     tabGroup: unknown;
     equipSlots: unknown[];
     readonly alive: boolean;
-    onDestroy(): void;
     onDisable(): void;
     showQipao(): void;
+    onGemEntry(): void;
+    activeTab: number;
+    port: unknown;
 }
 
 type PageCtor = new () => IPageLike;
+
+interface IScheduledCallback {
+    callback: (...args: unknown[]) => void;
+    interval: number;
+}
 
 /** 被销毁的组件：`_objFlags` 末位 = `Destroyed`（引擎 `isValid` 读的就是它，数字不会被 `_destruct` 清）。 */
 class FakeComponent {
     node: IFakeNode | null = null;
     _objFlags = 0;
+    scheduled: IScheduledCallback[] = [];
+    unscheduled: unknown[] = [];
     get isValid(): boolean { return (this._objFlags & 1) === 0; }
+    schedule(callback: (...args: unknown[]) => void, interval: number): void {
+        this.scheduled.push({ callback, interval });
+    }
+    unschedule(callback: (...args: unknown[]) => void): void {
+        this.unscheduled.push(callback);
+    }
 }
 
 interface IHarness {
+    ctor: PageCtor;
     page: IPageLike;
     events: Array<{ name: string; payload: unknown }>;
-    cleared: unknown[];
+    opens: unknown[];
+    scheduled: IScheduledCallback[];
+    unscheduled: unknown[];
 }
 
 function harness(getChildByName: (name: string) => { active: boolean } | null): IHarness {
     const events: Array<{ name: string; payload: unknown }> = [];
-    const cleared: unknown[] = [];
+    const opens: unknown[] = [];
 
     const { exports, unresolved } = loadTsModule<{ RolePage: PageCtor }>('assets/script/app/role/RolePage.ts', {
         modules: {
             cc: ccStub({ Component: FakeComponent, sp: { Skeleton: class {} } }),
-            '/RoleRepository': { roleRepository: { roleLevel: () => 1, equipParts: () => [] } },
             '/RoleEvents': { RoleEvent },
             '/RoleTypes': RoleTypes,
             '/EventMgr': { EventMgr: { instance: {
@@ -93,22 +111,20 @@ function harness(getChildByName: (name: string) => { active: boolean } | null): 
             '/RoleBagPanel': { RoleBagPanel: class {} },
             '/RoleBagTabGroup': { RoleBagTabGroup: class {} },
             '/RoleNavItem': { RoleNavItem: class {} },
-            '/EquipDecomposePopup': { EquipDecomposePopup: { open: async () => null } },
+            '/EquipDecomposePopup': { EquipDecomposePopup: { open: async (options: unknown) => { opens.push(options); return null; } } },
             '/RoleEquipSlot': { RoleEquipSlot: class {} },
             '/RoleTexts': { ROLE_TEXTS: {} },
             '/RoleArtLoader': { loadRoleBagIcon: async () => null, loadRoleQualityFrame: async () => null },
             '/CardLineupPower': { formatPowerText: (value: number) => String(value) },
         },
-        globals: {
-            setTimeout: () => 1,
-            clearTimeout: (handle: unknown) => { cleared.push(handle); },
-            console,
-        },
+        globals: { console },
     });
     assert.deepEqual(unresolved, [], '桩表必须覆盖 RolePage 的全部依赖（漏桩会静默回空对象）');
 
     const page = new exports.RolePage();
     page.node = { isValid: true, activeInHierarchy: true, getChildByName };
+    page.qipao = null;
+    page.port = { roleLevel: () => 1, equipParts: () => [], findGem: () => null };
     // prefab 绑定的引用按真实形态补桩：`onDisable` 不再对这些引用判空（绑错该当场抛），
     // 所以「不抛」这条用例守的是 Qipao 缺失，不是「引用为 null 也能跑」。
     page.bagPanelComp = { hide: () => undefined };
@@ -116,30 +132,56 @@ function harness(getChildByName: (name: string) => { active: boolean } | null): 
     page.forgeBtnRedDot = { setRedDot: () => undefined };
     page.tabGroup = { clearRedDots: () => undefined, item: () => ({ setRedDot: () => undefined }) };
     page.equipSlots = [];
-    return { page, events, cleared };
+    const component = page as unknown as FakeComponent;
+    return {
+        ctor: exports.RolePage,
+        page,
+        events,
+        opens,
+        scheduled: component.scheduled,
+        unscheduled: component.unscheduled,
+    };
 }
 
-test('onDestroy ⚠️ 子节点已先被引擎销毁时不许抛：定时器照清', () => {
-    const { page, cleared } = harness(() => null);
-    const handle = { id: 'qipao-timer' };
-    page.qipaoTimer = handle;
-
-    // 修前这里必抛 `Cannot set properties of null (setting 'active')` —— 原报错现场
-    assert.doesNotThrow(() => page.onDestroy(), '销毁期碰子节点会打断 _deferredDestroy 整批销毁');
-
-    assert.deepEqual(cleared, [handle], '销毁时必须把在闪的定时器清掉，否则回调打在死组件上');
-    assert.equal(page.qipaoTimer, null, '定时器句柄要归零，防重复 clear');
+test('装备分解入口打开独立弹窗并注入页面端口', () => {
+    const { page, opens } = harness(() => null);
+    page.activeTab = 2;
+    page.onGemEntry();
+    assert.equal(opens.length, 1);
+    assert.equal((opens[0] as { userData: { port: unknown } }).userData.port, page.port);
 });
 
-test('onDisable ⚠️ 宿主被父节点连带销毁时（子节点已先拆）也不许抛', () => {
-    const { page, events, cleared } = harness(() => null);
-    const handle = { id: 'qipao-timer' };
-    page.qipaoTimer = handle;
+test('销毁清调度交给引擎：页面不再手写 onDestroy 去碰已销毁子节点', () => {
+    const { ctor } = harness(() => null);
+    assert.equal((ctor.prototype as { onDestroy?: unknown }).onDestroy, undefined,
+        'onDestroy 交给 Component._onPreDestroy 自动清 schedule，页面不再手写清理');
+});
+
+test('onDisable ⚠️ 宿主被父节点连带销毁时（子节点已先拆）也不许抛，并撤掉气泡调度', () => {
+    const { page, events, unscheduled } = harness(() => null);
 
     assert.doesNotThrow(() => page.onDisable(), '父节点连带销毁时 onDisable 在 destroyComp 里跑，子节点已经没了');
 
-    assert.deepEqual(cleared, [handle]);
+    assert.equal(unscheduled.length, 1, 'onDisable 必须撤掉气泡调度，否则回调打在死组件上');
+    assert.equal(typeof unscheduled[0], 'function');
     assert.deepEqual(events, [{ name: RoleEvent.PageActiveChanged, payload: false }]);
+});
+
+test('showQipao 亮灭节拍走组件 schedule，不裸用 setTimeout', () => {
+    const { page, scheduled, unscheduled } = harness(() => null);
+    page.qipao = { active: false, isValid: true };
+
+    page.showQipao();
+    assert.equal(page.qipao.active, true);
+    assert.equal(unscheduled.length, 1, '重新展示前先撤掉旧调度，防叠加');
+    assert.equal(scheduled.length, 1);
+    assert.equal(scheduled[0].interval, 5);
+
+    scheduled[0].callback.call(page);
+    assert.equal(page.qipao.active, false, '第一拍灭');
+    scheduled[0].callback.call(page);
+    assert.equal(page.qipao.active, true, '第二拍重判等级后重新亮');
+    assert.equal(scheduled.length, 2, '灭满一拍后重新排下一轮');
 });
 
 test('alive ⚠️ 组件已销毁（_node 被 _destruct 清成 null）时返回 false 而不是抛', () => {

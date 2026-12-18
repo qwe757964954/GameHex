@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { bundleForPath, MAIN_PAGES_BUNDLE } from '../assets/script/core/asset/BundleCatalog';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
-import { ScopedRequestStatus } from '../assets/script/app/net/RequestGuard';
+import { ScopedRequestStatus } from '../assets/script/app/net/ScopedNetSender';
 import { StaminaHarvestController, type IStaminaHarvestClaimResult, type IStaminaHarvestRepository } from '../assets/script/app/adventure/application/StaminaHarvestController';
 import { STAMINA_HARVEST_TEXT, StaminaHarvestEvent, StaminaHarvestOutput, type StaminaHarvestOutputEvent } from '../assets/script/app/adventure/application/StaminaHarvestEvents';
 import { buildStaminaHarvestState, confirmedHarvestIds, formatHarvestCountdown, readStaminaHarvestConfig } from '../assets/script/app/adventure/model/StaminaHarvest';

@@ -8,7 +8,7 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 
 const MAIN_ROOT_URL = 'ui/main/MainRoot';
 
-function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; beforeLoad?: () => Promise<void> } = {}) {
+function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; beforeLoad?: () => Promise<void>; noTabHost?: boolean } = {}) {
     const events: Array<{ event: string; payload: unknown }> = [];
     const bus = new EventMgr();
     const emit = bus.emit.bind(bus);
@@ -19,11 +19,15 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; before
     let siblingIndex = -1;
     let coverReleased = false;
     let warmupActivated = 0;
-    let mainDestroyed = false;
+    let instantiatedCount = 0;
+    let destroyedCount = 0;
     let compositionDisposes = 0;
+    let compositionStarts = 0;
+    let reopenedRankMatch = 0;
     let opacityAtMount = -1;
     const hostNode = { name: 'host' };
     const hostChildren: unknown[] = [{}, {}];
+    const tabHosts: any[] = [];
 
     class Prefab {
         constructor(public readonly tag: string) {}
@@ -45,13 +49,28 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; before
         get whenFirstScreenReady(): Promise<void> { return whenReady; }
     }
 
-    const mainNode = {
-        get isValid() { return !mainDestroyed; },
-        getComponent: (type: unknown) => type === UIOpacity ? mainOpacity : new MockTabHost(),
-        addComponent: (type: new () => UIOpacity) => (mainOpacity = new type()),
-        setParent(parent: unknown): void { opacityAtMount = mainOpacity?.opacity ?? 255; parents.push(parent); },
-        setPosition(): void {},
-        destroy(): void { mainDestroyed = true; },
+    const createMainNode = () => {
+        instantiatedCount += 1;
+        mainOpacity = null;
+        let destroyed = false;
+        return {
+            get isValid() { return !destroyed; },
+            getComponent: (type: unknown) => {
+                if (type === UIOpacity) return mainOpacity;
+                if (overrides.noTabHost) return null;
+                const tabHost = new MockTabHost();
+                tabHosts.push(tabHost);
+                return tabHost;
+            },
+            addComponent: (type: new () => UIOpacity) => (mainOpacity = new type()),
+            setParent(parent: unknown): void { opacityAtMount = mainOpacity?.opacity ?? 255; parents.push(parent); },
+            setPosition(): void {},
+            destroy(): void {
+                if (destroyed) return;
+                destroyed = true;
+                destroyedCount += 1;
+            },
+        };
     };
     const cover = {
         node: { setSiblingIndex(index: number): void { siblingIndex = index; } },
@@ -84,7 +103,7 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; before
                     Vec3: { ZERO: { x: 0, y: 0, z: 0 } },
                     instantiate: (prefab: Prefab) => {
                         assert.equal(prefab.tag, MAIN_ROOT_URL);
-                        return mainNode;
+                        return createMainNode();
                     },
                 };
             }
@@ -106,8 +125,12 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; before
                 return { LaunchProgressUI: { ensure: () => (overrides.noCover ? null : cover) } };
             }
             if (name.endsWith('/MainTabsComposition')) return { MainTabsComposition: class {
-                start() { assert.deepEqual(parents, [hostNode], '挂载后才能启动主界面组合'); }
-                dispose() { compositionDisposes++; }
+                start() {
+                    compositionStarts += 1;
+                    assert.equal(parents.at(-1), hostNode, '挂载后才能启动主界面组合');
+                }
+                reopenRankMatch() { reopenedRankMatch += 1; }
+                dispose() { compositionDisposes += 1; }
             } };
             if (name.endsWith('/MainTabHost')) {
                 return { MainTab: { Territory: 3, World: 6 }, MainTabHost: MockTabHost };
@@ -137,8 +160,13 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; before
         get siblingIndex() { return siblingIndex; },
         get warmupActivated() { return warmupActivated; },
         get coverReleased() { return coverReleased; },
-        get mainDestroyed() { return mainDestroyed; },
+        get mainDestroyed() { return instantiatedCount > 0 && destroyedCount === instantiatedCount; },
+        get instantiatedCount() { return instantiatedCount; },
+        get destroyedCount() { return destroyedCount; },
         get compositionDisposes() { return compositionDisposes; },
+        get compositionStarts() { return compositionStarts; },
+        get reopenedRankMatch() { return reopenedRankMatch; },
+        get tabHosts() { return tabHosts; },
         get mainOpacity() { return mainOpacity?.opacity ?? 255; },
         get opacityAtMount() { return opacityAtMount; },
     };
@@ -304,7 +332,8 @@ test('战斗返回预加载取消或失败后，不会露出未就绪的 MainRoo
 
 test('管理器销毁主流程时释放组合，首屏尚未落定也不会留下页面', async () => {
     const h = loadProcedure();
-    const preparing = h.procedure.onPreload();
+    const context = { resources: new ResourceScope('destroy-main'), cancelled: false };
+    const preparing = h.procedure.onPreload({}, context);
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(h.parents, [h.hostNode]);
     h.procedure.onDestroy();
@@ -314,4 +343,64 @@ test('管理器销毁主流程时释放组合，首屏尚未落定也不会留�
     await preparing;
     assert.equal(h.compositionDisposes, 1);
     assert.deepEqual(h.events.map(({ payload }) => (payload as { ratio: number }).ratio), [0, 0.3]);
+    context.resources.dispose();
+});
+
+test('主界面预加载缺少 ProcedurePreloadContext 直接拒绝且不加载资源', async () => {
+    const h = loadProcedure();
+    await assert.rejects(h.procedure.onPreload(), /缺少 ProcedurePreloadContext/);
+    assert.deepEqual(h.loads, []);
+    assert.equal(h.instantiatedCount, 0);
+    assert.deepEqual(h.events, []);
+});
+
+test('MainRoot 缺少 MainTabHost 时预加载失败、销毁节点并发布错误事件', async () => {
+    const h = loadProcedure({ noTabHost: true });
+    const context = { resources: new ResourceScope('main-missing-tab-host'), cancelled: false };
+    await assert.rejects(h.procedure.onPreload({}, context), /MainRoot 缺少 MainTabHost 组件/);
+    assert.equal(h.instantiatedCount, 1);
+    assert.equal(h.destroyedCount, 1);
+    assert.equal(h.compositionStarts, 0);
+    assert.deepEqual(h.events.filter(({ event }) => event === 'main-loading:failed').map(({ payload }) => payload), [
+        '主界面加载失败：MainRoot 缺少 MainTabHost 组件',
+    ]);
+    context.resources.dispose();
+});
+
+test('重复预加载先释放旧主界面与组合，再按新参数重建并恢复排位赛', async () => {
+    const h = loadProcedure();
+    h.readyResolve();
+    const contextA = { resources: new ResourceScope('main-reload-a'), cancelled: false };
+    await h.procedure.onPreload({ initialTab: 'territory', focusCellId: 12, focusChapterId: 3 }, contextA);
+    h.procedure.onEnter();
+    assert.equal(h.instantiatedCount, 1);
+    assert.equal(h.compositionStarts, 1);
+    assert.equal(h.tabHosts[0].defaultTab, 3);
+    assert.equal(h.tabHosts[0].focusCellId.chapterId, 3);
+    assert.equal(h.tabHosts[0].focusCellId.cellId, 12);
+
+    const contextB = { resources: new ResourceScope('main-reload-b'), cancelled: false };
+    await h.procedure.onPreload({ initialTab: 'world', reopenRankMatch: true }, contextB);
+    assert.equal(h.instantiatedCount, 2);
+    assert.equal(h.destroyedCount, 1);
+    assert.equal(h.compositionDisposes, 1);
+    assert.equal(h.compositionStarts, 2);
+    assert.deepEqual(h.parents, [h.hostNode, h.hostNode]);
+    assert.equal(h.tabHosts.at(-1).defaultTab, 6, '新入口参数应用到新 MainRoot');
+    assert.equal(h.tabHosts.at(-1).focusCellId, undefined, '旧入口的焦点格不带到新 MainRoot');
+
+    h.procedure.onEnter();
+    assert.equal(h.reopenedRankMatch, 1);
+    assert.equal(h.compositionDisposes, 1);
+    h.procedure.onLeave();
+    assert.equal(h.compositionDisposes, 2);
+    assert.equal(h.destroyedCount, 2);
+    contextA.resources.dispose();
+    contextB.resources.dispose();
+});
+
+test('恢复排位赛时缺少主界面组合显式抛错，不静默跳过', () => {
+    const h = loadProcedure();
+    h.procedure.reopenRankMatch = true;
+    assert.throws(() => h.procedure.onEnter(), /主界面组合尚未创建，无法恢复排位赛/);
 });

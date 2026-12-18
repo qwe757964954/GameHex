@@ -8,15 +8,6 @@ import type { IStoreChestRow } from './StoreShopTable';
 
 const { ccclass, property } = _decorator;
 
-/**
- * 宝石宝箱段的一张卡（`StoreGemBox/List/Card0`、`Card1`）。
- *
- * 零件全部由 prefab 绑在 `@property` 上，不再按节点名查；点击也由本卡自己派发
- * （段页只负责把意图转给商城根页，见 `StoreSectionPage.intent`）。
- *
- * 消耗条的图标会变（钥匙够 = 钥匙图，不够 = 备选货币），所以两张 Cost/Icon 都绑了 Sprite，
- * 由段页按 `resolveDrawCost` 的结果重写；拥有条同理按固定钥匙类型判断。
- */
 @ccclass('StoreChestCard')
 export class StoreChestCard extends Component {
     @property({ type: Label, tooltip: 'Title：保底文案' })
@@ -64,13 +55,9 @@ export class StoreChestCard extends Component {
     @property({ type: Node, tooltip: 'Help：概率说明按钮' })
     helpButton: Node = null!;
 
-    /** 段页注入，用于把点击意图带商城根页身份派发出去。 */
     private page: StoreSectionPage = null!;
-    /** 本卡的行序号，`render` 时写入；点击上下文按它拼。 */
     private index = 0;
-    /** 本卡的箱子档位号（行序号 + 1），抽奖请求用它。 */
     private rowId = 0;
-    /** 日志用的行名。 */
     private label = '';
 
     onLoad(): void {
@@ -84,7 +71,6 @@ export class StoreChestCard extends Component {
         this.page = page;
     }
 
-    /** 静态部分：文案、按钮文字色、钥匙图标、表里的消耗占位数。 */
     render(row: IStoreChestRow, index: number): void {
         this.index = index;
         this.rowId = index + 1;
@@ -101,13 +87,11 @@ export class StoreChestCard extends Component {
         this.buy10CostValue.string = row.cost10;
     }
 
-    /** 拥有数量按**固定钥匙类型**算；为 0 时整条隐藏。 */
     renderOwn(count: number): void {
         this.ownNode.active = count > 0;
         if (count > 0) this.ownValue.string = StringUtil.formatNumberToKMBT(count);
     }
 
-    /** 消耗条按**实际扣费**写；图标与数量都由段页算好。 */
     renderCost(ten: boolean, iconArt: string, text: string): void {
         applyStoreIcon(ten ? this.buy10CostIcon : this.buy1CostIcon, iconArt, this);
         if (ten) this.buy10CostValue.string = text;

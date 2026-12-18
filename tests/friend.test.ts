@@ -250,15 +250,17 @@ test('A9 ⚠️ `onlineTextOf`：在线给固定语义；`lastOfflineTime = 0`�
 test('A10 `parseSearch`：纯数字按 id、否则按名；搜自己直接 `self`（老端当场拦）', () => {
     assert.deepEqual(parseSearch('', '7', '我'), { kind: 'empty' });
     assert.deepEqual(parseSearch('   ', '7', '我'), { kind: 'empty' });
-    assert.deepEqual(parseSearch('123', '7', '我'), { kind: 'id', id: 123 });
-    assert.deepEqual(parseSearch(' 123 ', '7', '我'), { kind: 'id', id: 123 }, '先 trim');
+    assert.deepEqual(parseSearch('123', '7', '我'), { kind: 'id', id: '123' });
+    assert.deepEqual(parseSearch(' 123 ', '7', '我'), { kind: 'id', id: '123' }, '先 trim');
+    assert.deepEqual(parseSearch('18446744073709551615', '7', '我'), { kind: 'id', id: '18446744073709551615' }, 'uint64 不丢精度');
     assert.deepEqual(parseSearch('7', '7', '我'), { kind: 'self' }, 'id = 自己');
     assert.deepEqual(parseSearch('我', '7', '我'), { kind: 'self' }, '名字 = 自己');
     assert.deepEqual(parseSearch('甲', '7', '我'), { kind: 'name', name: '甲' });
-    // `String(asNumber) === value` 这道的用意：'007' / '1e3' / '0x10' 不当 id 处理
     assert.deepEqual(parseSearch('007', '7', '我'), { kind: 'name', name: '007' }, '前导零按名字搜');
     assert.deepEqual(parseSearch('1e3', '7', '我'), { kind: 'name', name: '1e3' });
     assert.deepEqual(parseSearch('12abc', '7', '我'), { kind: 'name', name: '12abc' });
+    assert.deepEqual(parseSearch('-1', '7', '我'), { kind: 'name', name: '-1' }, '负数不当 id');
+    assert.deepEqual(parseSearch('1.5', '7', '我'), { kind: 'name', name: '1.5' }, '小数不当 id');
 });
 
 test('A11 `rowsOfTab`：三个页签各取各的数据源（页面不散落 switch）', () => {

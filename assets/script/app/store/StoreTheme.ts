@@ -1,5 +1,3 @@
-/** 商城静态 UI 配色真源（预冻结 cc.Color 实例）。 */
-
 import { Color } from 'cc';
 
 export const STORE_THEME_COLORS = Object.freeze({

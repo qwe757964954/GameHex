@@ -17,7 +17,7 @@
  * 拿到 `undefined` 后再读 `.__type__` 就抛错，**整个 prefab 加载失败**，于是只剩程序化兜底短线。
  *
  * 三个文件同时中招（`雷弹攻击` / `雷弹命中` / `瞬间移动特效`），成因是
- * `tools/build_leidan_fx.py` / `tools/build_blink_fx.py` 把 `_prefab` 的下标**写死**成 `7 / 9`，
+ * `tools/fx/build_leidan_fx.py` / `tools/fx/build_blink_fx.py` 把 `_prefab` 的下标**写死**成 `7 / 9`，
  * 而真实的 `cc.PrefabInfo` 在 `6 / 8`。两个脚本已改成末尾回填 `len(doc) - 1`；
  * 这个守卫负责「下次又有人写死 / 又有人手改 prefab」时当场变红。
  *

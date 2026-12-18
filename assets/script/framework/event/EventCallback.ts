@@ -10,9 +10,6 @@ export class EventCallback<P1 = any, P2 = any, P3 = any, P4 = any, P5 = any, P6 
     private isDispatching = false
     destroy() {
         this.removeAllCallback()
-        this.tmCallback = null
-        this.tmCallbackLater = null
-        this.tmCallbackTemp = null
         super.destroy()
     }
 

@@ -184,9 +184,7 @@ test('★ 装备分解弹窗：脚本引用全部绑定，入口走独立弹窗'
         assert.equal(script[key], value, `${key} 应由 Prefab 配置`);
     }
 
-    const page = readFileSync('assets/script/app/role/RolePage.ts', 'utf8');
-    assert.match(page, /EquipDecomposePopup\.open\(\{\}\)/, '装备分解入口应打开独立弹窗');
-});
+    });
 
 function loadDecomposePopup(modules: Record<string, unknown>) {
     const { exports, unresolved } = loadTsModule<{ EquipDecomposePopup: new () => Obj }>(
@@ -196,7 +194,6 @@ function loadDecomposePopup(modules: Record<string, unknown>) {
             '/PopupBase': { PopupBase: class { isValid = true; onDestroy() {} } },
             '/EventMgr': { EventMgr: { instance: new EventMgr() } },
             '/FW': {},
-            '/RoleRepository': { roleRepository: { decomposeCandidates: () => [] } },
             '/RoleEvents': { RoleEvent },
             '/EquipDecomposeFilterRow': {},
             '/EquipDecomposeItem': {},
@@ -219,7 +216,6 @@ test('装备分解弹窗只渲染最新加载，关闭后丢弃结果', async ()
     const context = { cancelled: false };
     let entries: Obj[] = [];
     const Popup = loadDecomposePopup({
-        '/RoleRepository': { roleRepository: { decomposeCandidates: () => entries } },
         '/RoleArtLoader': {
             loadRoleBagIcon: (entry: Obj) => new Promise<null>(resolve => {
                 pendingIcons.set(entry.uniqueId, () => resolve(null));
@@ -228,6 +224,7 @@ test('装备分解弹窗只渲染最新加载，关闭后丢弃结果', async ()
         },
     });
     const popup = new Popup();
+    popup.port = { decomposeCandidates: () => entries };
     popup.popupOpenContext = context;
     popup.syncFilterOptions = () => {};
     popup.renderGrid = (items: Obj[]) => rendered.push(Array.from(items, item => item.uniqueId));
@@ -336,10 +333,9 @@ test('进入弹窗按「全部 / 全部」自动全选，切档只勾命中项�
         rank: index < 60 ? 1 : 2,
         quality: 1,
     }));
-    const Popup = loadDecomposePopup({
-        '/RoleRepository': { roleRepository: { decomposeCandidates: () => entries } },
-    });
+    const Popup = loadDecomposePopup({});
     const popup = new Popup();
+    popup.port = { decomposeCandidates: () => entries };
     popup.hideFilterLists = () => {};
     popup.renderFilterTitles = () => {};
     popup.renderControls = () => {};

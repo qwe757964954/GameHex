@@ -75,6 +75,9 @@ test('onDestroy 里只允许对 this.node / 全局 input 摘监听，别的节�
                 const receiver = match[1];
                 checked.push(`${file}:${line + index} → ${receiver}`);
                 if (SAFE_RECEIVERS.has(receiver)) continue;
+                if (receiver === 'view' && /import\s*\{[^}]*\bview\s*[,}][^;]*from ['"]cc['"]/.test(source)
+                    && !/\b(?:let|const|var)\s+view\b/.test(source)
+                    && /view\.off\(['"]canvas-resize['"]/.test(body[index])) continue;
                 if (guarded) continue;
                 offenders.push(`${file}:${line + index}  receiver=${receiver}（无 isValid 守卫，销毁时子节点已先被拆 ⇒ 必抛 reading 'off'）`);
             }

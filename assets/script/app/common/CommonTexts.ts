@@ -1,4 +1,3 @@
-/** 跨 feature 复用的通用交互文案（零引擎依赖）。 */
 export const COMMON_TEXTS = {
     tipsTitle: '提示',
     sure: '确定',

@@ -415,16 +415,15 @@ test('★★★leftPanel 必须挪到右上（Widget TOP|RIGHT + 摘掉 Layout�
         '★leftPanel 必须摘掉 cc.Layout（否则它会把按钮重排回旧位置）',
     );
     // 四个按钮沿 y 等距 72（2026-12-16 删掉书本 HurtBtn 后其余四个上收对齐：
-    // RankBtn 是柱状图图标，现打开战斗统计）、尺寸**各自跟贴图走**（Sprite 都是 `sizeMode=TRIMMED`，
-    // 节点尺寸 = 该图自己的裁剪矩形：柱状图 40×43 / 指南 45×46 / 逃跑 36×37 / 复位 64×64），
-    // 所以这里钉的是「每张图的实际落值」，不是统一的 50×50。
+    // RankBtn 是柱状图图标，现打开战斗统计）、尺寸各自跟贴图裁剪尺寸走（柱状图 40×43 / 指南 45×46 /
+    // 逃跑 40×48 / 复位 CUSTOM 50×50 缩 0.9），所以这里钉的是「每张图的实际落值」，不是统一的 50×50。
     assert.equal(nodeNamed('HurtBtn'), undefined, '★书本 HurtBtn（原战斗统计入口）必须已从 prefab 删除');
     assert.equal(lp!._children.length, 4, '★leftPanel 只能保留 4 个按钮节点');
     const BTN = [
         { name: 'RankBtn', x: 1, y: 108, w: 40, h: 43 },
         { name: 'ZhiNanBtn', x: 2, y: 36, w: 45, h: 46 },
-        { name: 'RunAwayBtn', x: 0, y: -36, w: 36, h: 37 },
-        { name: 'ResetCameraBtn', x: 0, y: -108, w: 64, h: 64 },
+        { name: 'RunAwayBtn', x: 0, y: -36, w: 40, h: 48 },
+        { name: 'ResetCameraBtn', x: 0, y: -108, w: 50, h: 50 },
     ];
     for (const b of BTN) {
         const n = nodeNamed(b.name)!;
@@ -435,19 +434,20 @@ test('★★★leftPanel 必须挪到右上（Widget TOP|RIGHT + 摘掉 Layout�
             `★${b.name} 应为 ${b.w}×${b.h} @ (${b.x},${b.y})`,
         );
     }
-    // 复位按钮的图（主城 `zjm_icon01_ZhuCheng`）是 64×64，比另外四张（36~47）大一圈；
-    // 不缩一下会顶满 72 宽的面板、在按钮列里显得是个异类 ⇒ 用节点缩放压到 ~45，
-    // 与四邻对齐。`sizeMode=TRIMMED` 会按帧矩形覆写 `_contentSize`，所以**只能**靠 `_lscale` 收。
+    // 复位按钮的图（视角相机 `common_icon_xj`）是 50×50，与其他三张白色线稿同族；
+    // 节点缩 0.9 ⇒ 显示 ~45，与四邻对齐。`sizeMode=CUSTOM` 保留节点自己的 50×50 尺寸；
+    // CUSTOM Sprite 必须关闭 trim（_isTrimmedMode=false），否则按裁剪框 47×41 绘制并拉伸。
     const reset = nodeNamed('ResetCameraBtn')!;
-    assert.equal(reset._lscale.x, 0.7, '★ResetCameraBtn 应缩到 0.7（64 × 0.7 ≈ 45，与四邻同量级）');
-    assert.equal(reset._lscale.y, 0.7, '★缩放要等比，否则图标会扁');
-    // 图本身：主城图标 —— 「回到初始点位」语义上最贴切的既有图（本阶段没有专门的"复位视角"美术）。
+    assert.equal(reset._lscale.x, 0.9, '★ResetCameraBtn 应缩到 0.9（50 × 0.9 = 45，与四邻同量级）');
+    assert.equal(reset._lscale.y, 0.9, '★缩放要等比，否则图标会扁');
+    // 图本身：视角相机图标 —— 对应「镜头一键复位」
     const resetSprite = compsOf(reset).find((c) => c.__type__ === 'cc.Sprite')!;
     assert.equal(
-        (resetSprite._spriteFrame as TObj).__uuid__, '976be054-a9f7-47ea-b9c3-809c16b48e6b@f9941',
-        '★ResetCameraBtn 应使用 icons/main/zjm_icon01_ZhuCheng 的帧',
+        (resetSprite._spriteFrame as TObj).__uuid__, '71ca9027-ef89-4892-8d36-a07eb01a314d@f9941',
+        '★ResetCameraBtn 应使用 battle/image/gameui/common_icon_xj 的帧',
     );
-    assert.equal(resetSprite._sizeMode, 1, '★与其他四个按钮一致：sizeMode = TRIMMED');
+    assert.equal(resetSprite._sizeMode, 0, '★ResetCameraBtn 固定 CUSTOM 50×50');
+    assert.equal(resetSprite._isTrimmedMode, false, '★CUSTOM Sprite 必须关闭 trim（_isTrimmedMode=false）');
 });
 
 test('★★★RunAwayBtn 必须还在（挪进右侧按钮面板），不能丢', () => {
@@ -462,6 +462,14 @@ test('★★★RunAwayBtn 必须还在（挪进右侧按钮面板），不能丢
         compsOf(ra!).some((c) => c.__type__ === 'cc.Button'),
         '★RunAwayBtn 必须还挂着 cc.Button',
     );
+    const runSprite = compsOf(ra!).find((c) => c.__type__ === 'cc.Sprite') as TObj;
+    assert.ok(runSprite, '★RunAwayBtn 必须保留 cc.Sprite');
+    assert.equal(
+        (runSprite._spriteFrame as TObj).__uuid__,
+        'a7430bfc-34ad-49a9-99ab-c5d902d729dc@f9941',
+        '★RunAwayBtn 应使用 battle/image/gameui/common_icon_tp 的帧',
+    );
+    assert.equal(runSprite._sizeMode, 1, '★RunAwayBtn 应走 TRIMMED（40×48），不拉伸贴图');
 });
 
 test('★★★视图脚本必须真的驱动玩家列表（虚拟列表；漏了 = 左侧永远空白）', () => {

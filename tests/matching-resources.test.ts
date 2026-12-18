@@ -115,7 +115,7 @@ test('匹配提示过滤空文案并稳定排序，失败后可重新读取', as
 
 test('我方卡牌不拿本地阵容快照兜底等级，等服务端开战快照', () => {
     const { buildSelfPlayerData } = load<typeof import('../assets/script/app/matching/MatchSelfProfile')>('MatchSelfProfile', {
-        cc: {}, '../net/CacheMgr': {}, '../net/RequestGuard': {}, '../HeadArtModel': { applyHeadArt() {} },
+        cc: {}, '../cache/CacheMgr': {}, '../net/RequestGuard': {}, '../HeadArtModel': { applyHeadArt() {} },
         '../card/CardRepository': {
             cardRepository: {
                 // 本地快照里带着 9 级；卡面等级不能用它 —— 只认服务端 `heroInfos[].level`。
@@ -133,7 +133,7 @@ test('我方卡牌不拿本地阵容快照兜底等级，等服务端开战快�
 
 test('我方展示数据使用独立卡牌数组，不能修改下一次匹配的占位数据', () => {
     const { buildSelfPlayerData } = load<typeof import('../assets/script/app/matching/MatchSelfProfile')>('MatchSelfProfile', {
-        cc: {}, '../net/CacheMgr': {}, '../net/RequestGuard': {}, '../HeadArtModel': { applyHeadArt() {} },
+        cc: {}, '../cache/CacheMgr': {}, '../net/RequestGuard': {}, '../HeadArtModel': { applyHeadArt() {} },
         '../card/CardRepository': { cardRepository: { getCachedLineupSnapshot: () => null } },
         '../zcds/model/ZCCombatCatalog': { getPlayerDeck: () => [] },
         './MatchTypes': MatchTypes,

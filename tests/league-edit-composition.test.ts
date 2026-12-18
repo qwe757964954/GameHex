@@ -35,8 +35,14 @@ class NodeStub {
     getComponent(): { interactable: boolean } { return this.button; }
     emit(event: string): void { const entry = this.handlers.get(event); if (entry) entry.callback.call(entry.target); }
 }
+class HeaderStub {
+    private closeHandler: (() => void) | null = null;
+    bindClose(handler: (() => void) | null): void { this.closeHandler = handler; }
+    emitClose(): void { this.closeHandler?.(); }
+}
+
 interface IPageHarness {
-    closeButton: NodeStub; cancelButton: NodeStub; sureButton: NodeStub;
+    header: HeaderStub; cancelButton: NodeStub; sureButton: NodeStub;
     inputField: { node: NodeStub; string: string };
     closed: number;
     onInit(): void;
@@ -48,11 +54,11 @@ test('real edit view binds CLICK and text change once, emits scoped intents and 
     const { LeagueEditPage } = load<{ LeagueEditPage: new () => IPageHarness }>('assets/script/app/league/LeagueEditPage.ts', {
         cc: { _decorator: { ccclass: () => (value: unknown) => value, property: () => () => {} },
             Button: { EventType: { CLICK: 'click' } }, Node: NodeStub, EditBox: class {} },
-        PopupBase: { PopupBase: Base }, EventMgr: { EventMgr },
+        PopupBase: { PopupBase: Base }, PanelHeader: { PanelHeader: HeaderStub }, EventMgr: { EventMgr },
         LeagueEditEvents: { LeagueEditEvent, LeagueEditIntent, LeagueEditOutput }, LeagueTexts: { LEAGUE_TEXTS },
     });
     const view = new LeagueEditPage();
-    view.closeButton = new NodeStub(); view.cancelButton = new NodeStub(); view.sureButton = new NodeStub();
+    view.header = new HeaderStub(); view.cancelButton = new NodeStub(); view.sureButton = new NodeStub();
     view.inputField = { node: new NodeStub(), string: '' };
     const target = {}, events: Array<{ source: object | undefined; kind: string; content: string }> = [];
     EventMgr.instance.on(LeagueEditEvent.Intent, (event, source) => events.push({ ...event, source }), target);
@@ -68,7 +74,7 @@ test('real edit view binds CLICK and text change once, emits scoped intents and 
         view.render({ content: '重开初值', submitting: false });
         assert.equal(view.inputField.string, '重开初值');
         assert.equal(view.sureButton.button.interactable, true);
-        view.cancelButton.emit('click'); view.closeButton.emit('click');
+        view.cancelButton.emit('click'); view.header.emitClose();
         assert.equal(view.closed, 2);
     } finally { EventMgr.instance.offTarget(target); }
 });

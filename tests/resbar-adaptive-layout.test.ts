@@ -23,7 +23,7 @@ function fixture(enabled: boolean, roleProvider?: () => Record<string, unknown> 
         './ResTypes': resTypes,
         '../main/MainResBarTypes': mainResBar,
         '../main/MainRoleRow': { readRoleRow: () => roleData() },
-        '../net/CacheMgr': {
+        '../cache/CacheMgr': {
             CacheMgr: {
                 instance: {
                     setEventUpdate: (_key: string, _caller: unknown, fn: () => void) => { cacheCallback = fn; },

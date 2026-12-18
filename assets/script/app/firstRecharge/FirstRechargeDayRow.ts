@@ -1,4 +1,4 @@
-import { _decorator, Component, Label, Node, SpriteFrame, UITransform } from 'cc';
+import { _decorator, Component, Label, Layout, Node, SpriteFrame, UITransform } from 'cc';
 import { qualityFrameName } from '../common/QualityFrameArt';
 import type { IFirstRechargeItemInfo } from './FirstRechargeArt';
 import { FirstRechargeSlot } from './FirstRechargeSlot';
@@ -7,37 +7,15 @@ import { FIRST_RECHARGE_TEXTS } from './FirstRechargeTexts';
 
 const { ccclass, property } = _decorator;
 
-/** 一天的渲染数据。 */
 export interface IFirstRechargeDayRowData {
-    /** 第几天（1..3）。 */
     readonly day: number;
     readonly state: FirstRechargeDayState;
     readonly rewards: readonly IFirstRechargeReward[];
     readonly items: ReadonlyMap<number, IFirstRechargeItemInfo>;
-    /** `resId → 已加载的图标 SpriteFrame`；没有就隐藏图标节点。 */
     readonly iconFrames: ReadonlyMap<number, SpriteFrame>;
-    /** `品质框资源名 → SpriteFrame`（4 档固定图，宿主预加载一次即可）。 */
     readonly qualityFrames: ReadonlyMap<string, SpriteFrame>;
 }
 
-/**
- * 首充礼包弹窗里的**一天**（内联在 `FirstRecharge.prefab` 的 `DayList` 下，共 3 天，**横排**）。
- *
- * 结构对齐 FGUI `新首充/组件/组件_新首充_项.xml` / `_项2.xml`：
- *   `DayRow`（`sc4.png` 九宫格，186 或 269 宽 × 154 高）
- *     ├─ `DayLabel`  「第一天」（25px `#ffe2bb`，牌内水平居中）
- *     └─ `SlotBar`   一排奖励格（`FirstRechargeSlot`，76×76，间距 5）
- *
- *  **牌宽是运行时算的，不在 prefab 上写死** —— 一天有几条奖励是**数据**定的
- *  （`assets/remoteRef/firstRechargeNew.json` 是 `[3,2,2]`：第 1 天 3 条 → 269 宽，第 2/3 天各 2 条 → 186 宽）。
- *  老客户端靠 FairyGUI 的 `autoItemSize` 干这事，Cocos 的 `cc.Layout` 只支持等宽格子，
- *  所以日牌宽度按 `SlotBar` 的 Layout 结果算（见 `applyLayout`），本类只负责把结果写到节点上。
- *
- *  「横排」意味着**不能用 `position.y` 判断第几天**：宿主 `FirstRechargePage` 按 `position.x` 排。
- *
- *  格子数量按配置来：多出来的槽位必须显式 `hide()`，否则上一档的数据会残留在槽位上
- *  （列表复用类 bug 的经典形态）。
- */
 @ccclass('FirstRechargeDayRow')
 export class FirstRechargeDayRow extends Component {
     @property({ type: Label, tooltip: 'DayLabel：第几天，如「第1天」' })
@@ -49,13 +27,6 @@ export class FirstRechargeDayRow extends Component {
     @property({ tooltip: '日牌宽度相对 SlotBar 的左右留白' })
     platePaddingX = 30;
 
-    /**
-     * 行内的奖励格，**按 x 从左到右**排序 —— 渲染顺序契约与设计稿一致。
-     *
-     *  必须用 `getComponentsInChildren`：`getComponents` 只查本节点，`SlotBar` 上并没有
-     *  `FirstRechargeSlot`，用错会静默返回空数组。它遍历 `_children` 不过滤 active，
-     *  所以被 `hide()` 掉的格子仍占下标，不会错位。
-     */
     private get slots(): FirstRechargeSlot[] {
         return this.slotBar.getComponentsInChildren(FirstRechargeSlot)
             .slice()
@@ -68,7 +39,6 @@ export class FirstRechargeDayRow extends Component {
 
         const slots = this.slots;
         const count = Math.min(data.rewards.length, slots.length);
-        this.applyLayout();
 
         for (let index = 0; index < slots.length; index++) {
             const slot = slots[index];
@@ -83,19 +53,18 @@ export class FirstRechargeDayRow extends Component {
                 data.iconFrames.get(reward.resId) ?? null,
                 item ? data.qualityFrames.get(qualityFrameName(item.quality)) ?? null : null,
             );
-            // 置灰只针对「已买但当天未到(locked)」和「已领(taken)」；
-            // 未购买(unbought)/可领(claimable) 的奖励格要明亮展示，对齐设计稿。
             slot.setDimmed(data.state === 'locked' || data.state === 'taken');
         }
+        this.applyLayout();
     }
 
-    /** 整行隐藏（档位切换时用不到的行）。 */
     hide(): void {
         this.node.active = false;
     }
 
-    /** 日牌宽度跟随 SlotBar 的 Layout 结果；渲染组件是 `sizeMode=CUSTOM`，不会被贴图改回去。 */
     private applyLayout(): void {
+        const layout = this.slotBar.getComponent(Layout);
+        if (layout) layout.updateLayout(true);
         const bar = this.slotBar.getComponent(UITransform);
         const plate = this.node.getComponent(UITransform);
         plate.setContentSize(bar.width + this.platePaddingX, plate.height);

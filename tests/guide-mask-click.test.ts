@@ -242,6 +242,9 @@ interface ITapHost {
     focusHand: { active: boolean };
     mapHint: { active: boolean };
     extraRings: { node: { active: boolean } }[];
+    canAdvance: boolean;
+    tapped: number;
+    onTap(): void;
     onAnywhereTap(event: { getUILocation(): { x: number; y: number } }): void;
     dismissStepHint(stepId: string): void;
 }
@@ -257,16 +260,19 @@ runInNewContext(ts.transpileModule(
             this.extraRings = [];
             this.dialogBox = { active: true };
             this.idleArmed = true;
+            this.canAdvance = false;
+            this.tapped = 0;
             this.dialogTransform = { getBoundingBoxToWorld: () => ({ contains: (p) => p.x >= 0 && p.x <= 100 }) }; }
         unschedule() {}
         syncHoleCatchers() {}
         dismissDialog() { this.dismissed = true; }
+        onTap() { this.tapped += 1; }
         ${methodText('dismissFocusHint')}
         ${methodText('dismissStepHint')}
         ${methodText('onAnywhereTap')}
     };`,
     { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } },
-).outputText, { exports: tapExports, GuideMaskType, NO_FOCUS_RECTS: [] });
+).outputText, { exports: tapExports, GuideMaskType, NO_FOCUS_RECTS: [], devLog: () => {} });
 
 function tapFixture(): { host: ITapHost & { dialogBox: { active: boolean } }; tap(x: number): boolean } {
     const host = new tapExports.Cls!() as ITapHost & { dialogBox: { active: boolean } };
@@ -318,6 +324,15 @@ test('本层没显示时全局触摸什么都不做；台词已收 / 对话条�
     noBox.host.dialogBox.active = false;
     assert.equal(noBox.tap(400), false);
     assert.equal(noBox.host.hintDismissed, true, '没有对话条时点一下也要收提示');
+});
+
+test('弱引导 click 步断点恢复（对话已收、canAdvance）：点屏幕仍交给 onTap 推进', () => {
+    const f = tapFixture();
+    f.host.dialogClosed = true;
+    f.host.canAdvance = true;
+    f.host.onAnywhereTap({ getUILocation: () => ({ x: 400, y: 10 }) });
+    assert.equal(f.host.tapped, 1, '对话已收也必须推进');
+    assert.equal(f.host.dismissed, false);
 });
 
 test('点击即隐记步号（dismissStepHint / 全局触摸）：弹窗让位 hide 后同一步重画保持收起，换步才复位', () => {

@@ -1,3 +1,4 @@
+import { devLog } from '../log/DevLog';
 import { EngineMain } from "../../engine/EngineMain";
 import { ScriptObject } from "../base/ScriptObject";
 import { EventProxy } from "../event/EventProxy";
@@ -56,7 +57,7 @@ export class Http extends ScriptObject {
         url = EngineMain.webHttpUrlFix(url)
         if (responseType == "json") {
             data = JSON.stringify(args)
-            console.log(data)
+            devLog(data)
         } else {
             data = t.handlePostData(args)
         }

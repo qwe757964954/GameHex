@@ -1,4 +1,4 @@
-import { _decorator, Color, Component, Label, Node, Sprite, SpriteFrame, Tween, tween, Vec3 } from 'cc';
+import { _decorator, Color, Component, easing, game, Label, Node, Sprite, SpriteFrame, Vec3 } from 'cc';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { ARTIFACT_ART_ROOT, MATCH_ART_ROOT, MATCH_SEARCH_BARS, MATCH_SLOT_BARS, MATCH_SLOT_PILLS, MATCH_SLOT_TINTS } from '../ArtPaths';
 import type { IIconLoader } from '../common/SpriteFrameCache';
@@ -9,14 +9,19 @@ import { MATCH_CARD_SLOTS, type MatchCardData, type MatchPlayerData } from './Ma
 
 const { ccclass, property } = _decorator;
 
-/** 放大镜需留在信息条内；半径上限 35.5，当前取 28。 */
 const SEARCH_ORBIT_RADIUS = 28;
 
 const SEARCH_ORBIT_SECONDS_PER_TURN = 1.9;
 
 const SEARCH_ORBIT_SPEED = (Math.PI * 2) / SEARCH_ORBIT_SECONDS_PER_TURN;
 
-/** 参与方信息条，按槽位配色并展示可横向滚动的卡牌。 */
+export function matchPlayerPopScale(elapsed: number): number {
+    if (!Number.isFinite(elapsed) || elapsed <= 0) return MATCH_REVEAL_POP_SCALE;
+    if (elapsed >= MATCH_REVEAL_POP_SECONDS) return 1;
+    const k = elapsed / MATCH_REVEAL_POP_SECONDS;
+    return MATCH_REVEAL_POP_SCALE + (1 - MATCH_REVEAL_POP_SCALE) * easing.backOut(k);
+}
+
 @ccclass('MatchPlayerItem')
 export class MatchPlayerItem extends Component {
     @property({ type: Node, tooltip: 'Content：数据展示容器；匹配中整体隐藏' })
@@ -59,17 +64,15 @@ export class MatchPlayerItem extends Component {
     private loader: IIconLoader = null!;
     private contentRevision = 0;
     private slotRevision = 0;
-
-    /** 在 onLoad 保存 prefab 原位，进入和退出搜索时共用。 */
     private readonly searchOrbitCenter = new Vec3();
-
-    /** 数据态条底 / 搜索态条底分开存，切状态时只换帧，不动节点位置和缩放。 */
     private normalBarFrame: SpriteFrame | null = null;
     private searchBarSpriteFrame: SpriteFrame | null = null;
 
-    private searchOrbitAngle = 0;
+    private searchOrbitStartedAt = 0;
 
     private isSearching = false;
+    private popStartedAt = 0;
+    private popping = false;
 
     initialize(loader: IIconLoader): void {
         this.loader = loader;
@@ -83,11 +86,9 @@ export class MatchPlayerItem extends Component {
     }
 
     protected onDestroy(): void {
-        const node = this.node;
-        if (node) Tween.stopAllByTarget(node);
+        this.popping = false;
     }
 
-    /** 按槽位加载条底、搜索态条底、数值底，并给空头像盘上色。 */
     async applySlot(slot: number): Promise<void> {
         const revision = ++this.slotRevision;
         const slotIndex = normalizeMatchSlotIndex(slot);
@@ -109,17 +110,30 @@ export class MatchPlayerItem extends Component {
         this.searchAvatar.color = new Color(tint[0], tint[1], tint[2], 255);
     }
 
-    update(deltaTime: number): void {
-        if (!this.isSearching) return;
-        this.searchOrbitAngle += SEARCH_ORBIT_SPEED * deltaTime;
-        this.applySearchOrbit();
+    update(): void {
+        const now = this.frameSeconds();
+        if (this.isSearching) this.applySearchOrbit(now);
+        if (!this.popping) return;
+        const elapsed = now - this.popStartedAt;
+        if (elapsed >= MATCH_REVEAL_POP_SECONDS) {
+            this.popping = false;
+            this.node.setScale(1, 1, 1);
+            return;
+        }
+        const scale = matchPlayerPopScale(elapsed);
+        this.node.setScale(scale, scale, 1);
     }
 
-    private applySearchOrbit(): void {
+    private frameSeconds(): number {
+        return game.totalTime / 1000;
+    }
+
+    private applySearchOrbit(now: number): void {
         const center = this.searchOrbitCenter;
+        const angle = (now - this.searchOrbitStartedAt) * SEARCH_ORBIT_SPEED;
         this.searchIcon.node.setPosition(
-            center.x + Math.cos(this.searchOrbitAngle) * SEARCH_ORBIT_RADIUS,
-            center.y + Math.sin(this.searchOrbitAngle) * SEARCH_ORBIT_RADIUS,
+            center.x + Math.cos(angle) * SEARCH_ORBIT_RADIUS,
+            center.y + Math.sin(angle) * SEARCH_ORBIT_RADIUS,
             center.z,
         );
     }
@@ -158,17 +172,20 @@ export class MatchPlayerItem extends Component {
     }
 
     setSearching(isSearching: boolean): void {
+        if (this.isSearching === isSearching) return;
         this.isSearching = isSearching;
         this.applyBarFrame();
         this.searchIcon.node.active = isSearching;
         this.searchAvatar.node.active = isSearching;
         this.contentRoot.active = !isSearching;
-        this.searchOrbitAngle = 0;
-        if (isSearching) this.applySearchOrbit();
-        else this.searchIcon.node.setPosition(this.searchOrbitCenter);
+        if (isSearching) {
+            this.searchOrbitStartedAt = this.frameSeconds();
+            this.applySearchOrbit(this.searchOrbitStartedAt);
+        } else {
+            this.searchIcon.node.setPosition(this.searchOrbitCenter);
+        }
     }
 
-    /** 搜索态换纯条底；没有搜索条资源时退回数据态条底，不出现空条。 */
     private applyBarFrame(): void {
         const frame = this.isSearching
             ? (this.searchBarSpriteFrame || this.normalBarFrame)
@@ -176,20 +193,11 @@ export class MatchPlayerItem extends Component {
         if (frame) this.barFrame.spriteFrame = frame;
     }
 
-    /**
-     * 从"匹配中"切到"有数据"时的一次小回弹（0.92 → 1，{@link MATCH_REVEAL_POP_SECONDS} 秒）。
-     *
-     * 为什么要动一下：信息条是**逐条**揭示的（见 `MatchReveal`），只换内容不换形态的话，
-     * 玩家会读成"这一行刚才闪了一下"。回弹刚好落在"加载完成"这个动作上，且比最短间隔
-     * （0.15s）还短，两条不会叠在一起动。
-     */
     popIn(): void {
         const node = this.node;
         if (!node.isValid) return;
-        Tween.stopAllByTarget(node);
+        this.popping = true;
+        this.popStartedAt = this.frameSeconds();
         node.setScale(MATCH_REVEAL_POP_SCALE, MATCH_REVEAL_POP_SCALE, 1);
-        tween(node)
-            .to(MATCH_REVEAL_POP_SECONDS, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
-            .start();
     }
 }

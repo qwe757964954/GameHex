@@ -97,8 +97,9 @@ function collectConsoleCalls(file: string): ILogSite[] {
     };
 
     const visit = (node: ts.Node): void => {
-        if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
-            && CONSOLE_METHODS.test(node.expression.getText(sourceFile))) {
+        if (ts.isCallExpression(node) && (
+            (ts.isPropertyAccessExpression(node.expression) && CONSOLE_METHODS.test(node.expression.getText(sourceFile)))
+            || (ts.isIdentifier(node.expression) && node.expression.text === 'devLog'))) {
             const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
             sites.push({
                 file,

@@ -1,0 +1,34 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "target": "ES2022",
+    "module": "ES2020",
+    "moduleResolution": "node",
+    "lib": ["ES2022", "DOM"],
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "types": [
+      "../../temp/declarations/cc.custom-macro",
+      "../../temp/declarations/cc",
+      "../../temp/declarations/jsb",
+      "../../temp/declarations/cc.env",
+      "long"
+    ]
+  },
+  "include": [
+    "../../assets/script/framework/dts/Class.d.ts",
+    "../../assets/script/framework/dts/Func.d.ts",
+    "../../assets/script/app/generated/netProto/Cmd.d.ts",
+    "../../assets/script/app/generated/refGen/ref_type_all.d.ts",
+    "../../assets/script/app/adventure/model/**/*.ts",
+    "../../assets/script/app/bigmap/model/**/*.ts",
+    "../../assets/script/app/card/model/**/*.ts",
+    "../../assets/script/app/guide/model/**/*.ts",
+    "../../assets/script/app/mine/model/**/*.ts",
+    "../../assets/script/app/rankMatch/model/**/*.ts",
+    "../../assets/script/app/territory/model/**/*.ts",
+    "../../assets/script/app/wall/model/**/*.ts"
+  ]
+}

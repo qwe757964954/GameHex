@@ -19,6 +19,7 @@ import * as ArtPaths from '../assets/script/app/ArtPaths';
 import * as TerritoryMonsterBoxDetail from '../assets/script/app/territory/model/TerritoryMonsterBoxDetail';
 import * as TerritoryConditionBubble from '../assets/script/app/territory/model/TerritoryConditionBubble';
 import { readTerritoryMonsterBoxGroups } from '../assets/script/app/territory/model/TerritoryMonsterBoxConfig';
+import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 import { assetExists, assetPath } from './helpers/asset-paths';
 import { ccStub, loadTsModule } from './helpers/cc-sandbox';
 import {
@@ -64,6 +65,27 @@ function createBoxHarness(upgradeResult: () => Promise<{ ok: true; monsterBox: {
     gateway.gateway.upMonsterBoxLv = upgradeResult;
     return createHarness({ loader, gateway });
 }
+
+test('★关闭面板不作废在途宝箱升级回包，回来仍能看到新等级', async () => {
+    let finish: ((result: { ok: true; monsterBox: { cellId: number; lv: number } }) => void) | null = null;
+    const h = createBoxHarness(() => new Promise((resolve) => { finish = resolve; }));
+    try {
+        h.presenter.start();
+        await flush();
+        h.presenter.selectSite(h.presenter.state.map!.sites[0]);
+        await flush();
+        void h.presenter.upgradeMonsterBox(1);
+        h.presenter.closeDetail();
+        if (!finish) throw new Error('升级请求没有发出');
+        finish({ ok: true, monsterBox: { cellId: 1, lv: 2 } });
+        await flush();
+        h.presenter.selectSite(h.presenter.state.map!.sites[0]);
+        await flush();
+        assert.equal(h.presenter.state.detail.monsterBox?.lv, 2, '关闭面板不能作废在途升级回包');
+    } finally {
+        h.presenter.dispose();
+    }
+});
 
 test('★真失败（succ=0）两次后切金币：fc=2 / 消耗 2 / costResId=10；期间升级状态可复算', async () => {
     const h = createBoxHarness(async () => ({ ok: false, reason: TERRITORY_REQUEST_STATUS.rejected }));
@@ -279,6 +301,7 @@ test('★★View 行为：goldUpgrade 时异步换绿色底图；银币态还原
                     TERRITORY_MONSTER_BOX_ROLL: {},
                 },
                 '/TerritoryTheme': { TERRITORY_THEME_TOKENS: { buttonDim: new (class { r = 120; g = 118; b = 112; a = 255; })() } },
+                '/TerritoryTexts': { TERRITORY_TEXTS },
                 '/TerritoryMonsterBoxGuardSlot': { TerritoryMonsterBoxGuardSlot: class {} },
                 '/TerritoryMonsterInfoView': { TerritoryMonsterInfoView: class {} },
                 '/TerritoryMonsterBubbleView': { TerritoryMonsterBubbleView: class {} },

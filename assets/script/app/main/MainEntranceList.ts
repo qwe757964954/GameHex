@@ -5,7 +5,7 @@ import { createSessionSpriteFrameCache } from '../common/SpriteFrameCache';
 import { HeadArt } from '../HeadArt';
 import { IconArtResolver, loadIconByKey } from '../HeadArtModel';
 import { RefUtil } from '../../framework/ref/RefUtil';
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import { toCount } from '../net/RequestGuard';
 import { PopupManager } from '../../framework/ui/PopupManager';
 import type { PopupBase } from '../../framework/ui/PopupBase';
@@ -123,7 +123,7 @@ export class MainEntranceList extends Component {
     onDestroy(): void {
         CacheMgr.instance.removeEventUpdate('CmdRole', this, this.onRoleCacheUpdate);
         // 必须解绑：表达式引擎里留着指向本槽位 RedDot 的回调，槽位销毁后再来一次值变化
-        // 就会往死对象上写（`RdExprBinding` 头注释里写的第 1 种场合）。顺带把表达式的
+        // 就会往死对象上写（见 docs/design/红点变量体系.md 的绑定器解绑约束）。顺带把表达式的
         // 引用计数还回去，归零的表达式才会从 `ExprMgr` 里退场。
         for (const binding of this.rdBindings.values()) binding.unbind();
         this.rdBindings.clear();

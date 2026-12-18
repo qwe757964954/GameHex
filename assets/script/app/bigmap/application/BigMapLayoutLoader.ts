@@ -1,3 +1,4 @@
+import { devLog } from '../../../framework/log/DevLog';
 import { JsonAsset } from 'cc';
 import type { AssetLoadOptions, AssetService } from '../../../core/asset/AssetService';
 import { isResourceLoadCancelled } from '../../../core/asset/ResourceLoadQueue';
@@ -21,7 +22,7 @@ export async function loadBigMapLayout(
     try {
 
         if (!(await assets.has(path, JsonAsset, options))) {
-            console.log(`[BigMap] 没有布局文件，按种子生成世界：${path}`);
+            devLog(`[BigMap] 没有布局文件，按种子生成世界：${path}`);
             return null;
         }
         const asset = await assets.load(path, JsonAsset, options);

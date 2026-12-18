@@ -1,3 +1,5 @@
+import { ZCStatOperation } from '../assets/script/app/generated/refGen/ZCConfigEnums';
+import { configSource } from './helpers/config-source';
 /**
  * 第 7 批：破阵术 5 条（100701 / 100901 / 101802 / 102702 / 103302）。
  * 🔴 2026-11-25 设计案统一命名：「破阵投枪」→「破阵术」（投枪仍是对外形态，只是名字不再挂武器）。
@@ -27,7 +29,7 @@ import {
 } from '../assets/script/app/zcds/model/systems/ZCAttackResolutionSystem';
 
 const REMOTE = 'assets/remoteRef';
-const CLIENT = 'D:/Alan/Project/POW/doc/塔防数据配置/json/client';
+const CLIENT = configSource('client');
 
 function remoteRows(name: string): Array<Record<string, unknown>> {
     //  两种落盘形态都要吃：`armySkillLevelUp` 是列存 `{k,v}`，`pvpSkillPlan`
@@ -128,7 +130,7 @@ test('5 条投枪：数值尾落在子链槽位（不是主链），且子链与
             assert.equal(slots.length, 3, `${chain} 子链必须三档`);
             for (const [index, row] of slots.entries()) {
                 assert.equal(row.statId, statId, `${chain} L${index + 1} 承载的 statId`);
-                assert.equal(row.operation, 'addRate', `${chain} L${index + 1} 必须是 addRate`);
+                assert.equal(row.operation, ZCStatOperation.AddRate, `${chain} L${index + 1} 必须是 addRate`);
                 assert.equal(Number(row.value), value, `${chain} L${index + 1} 数值`);
                 assert.equal(Number(row.unlockHeroLevel), mainLevels[index],
                     `${chain} L${index + 1} 要与主链 ${spec.chain} 同档（否则尾巴会晚一格生效）`);
@@ -298,7 +300,7 @@ test('L1 每 4 次：前 3 拍仍是近战，第 4 拍换成弹道且事件名�
     //  前 3 拍真的是近战（立即结算、不走弹道）。
     assert.equal(harness.damages.length, 3, '前 3 拍应各结算 1 笔近战伤害');
     const lanceEvent = harness.state.projectiles[0];
-    assert.equal(lanceEvent.type, 'projectile', '投枪必须是弹道事件');
+    assert.equal(lanceEvent.type, ZCCombatEventType.Projectile, '投枪必须是弹道事件');
     assert.equal(lanceEvent.skillName, '大威天芦普攻·投枪');
 });
 

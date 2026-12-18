@@ -5,9 +5,9 @@ import { ZCBarracksSkillItemView } from './ZCBarracksSkillItemView';
 
 const { ccclass, property } = _decorator;
 
-export const ZC_BARRACKS_TIP_NUMBER_COLOR = '#5FB0FF';
+const ZC_BARRACKS_TIP_NUMBER_COLOR = '#5FB0FF';
 
-export const ZC_BARRACKS_TIP_DESC_COLORS: SkillDescColors = Object.freeze({
+const ZC_BARRACKS_TIP_DESC_COLORS: SkillDescColors = Object.freeze({
     boost: ZC_BARRACKS_TIP_NUMBER_COLOR,
     plain: ZC_BARRACKS_TIP_NUMBER_COLOR,
 });
@@ -73,9 +73,16 @@ export class ZCBarracksInfoView extends Component {
     private info: IZCBarracksInfoPresentation | null = null;
 
     onLoad(): void {
-        for (let index = 0; index < this.skillItems.length; index++) {
-            this.skillItems[index].node.on(Button.EventType.CLICK, () => this.showSkill(index), this);
+        for (const item of this.skillItems) {
+            item.node.on(Button.EventType.CLICK, this.onSkillItemClick, this);
         }
+    }
+
+    private onSkillItemClick(button?: Button): void {
+        const node = button?.node;
+        if (!node) return;
+        const index = this.skillItems.findIndex(item => item.node === node);
+        if (index >= 0) this.showSkill(index);
     }
 
     show(

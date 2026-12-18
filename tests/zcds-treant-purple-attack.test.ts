@@ -10,7 +10,7 @@ import { decodePngRgba } from './helpers/png-alpha';
  *
  * 用户原话：「火焰树妖使用魔术师的攻击效果，改成类似的浅紫色的即可」。
  *
- * 落地方式（`tools/build_treant_purple_attack_fx.py`）：
+ * 落地方式（`tools/fx/build_treant_purple_attack_fx.py`）：
  *  - 把 `魔法师_普攻`（魔术师，68034 / 技能 30710）的 16 帧搬进 **`火焰树妖_普攻` 自己的目录**；
  *  - 按亮度重映射成浅紫（`tools/art/tint_effect_purple.py --stops ...`）；
  *  - **路径不变** ⇒ `pvpSkill` 30711 一行都不用改，也碰不到魔术师自己那份

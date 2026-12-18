@@ -1,19 +1,6 @@
-/**
- * 角色模块的文案**唯一出口**（对齐 `GiftTexts` / `SevenDayTexts` 的约定）。
- *
- * 静态文案（页签名、按钮字）已经烘进 prefab 的 `cc.Label` 里，这里只放
- * **运行时要替换 / 要弹提示**的那几条 —— 代码里不许再出现裸字符串。
- *
- * 零 `cc` 依赖（可被 `tests/role-compose-view.test.ts` 直接 import）。
- */
-
 import { COMMON_TEXTS } from '../common/CommonTexts';
 
-/**
- * 品质名（1..7）。真源是 `gameConfig.qualityname`，未加载时按这份兜底；
- * 宝石详情与一键合成共用，别再各写一张表。
- */
-const ROLE_QUALITY_NAMES: Readonly<Record<number, string>> = {
+export const ROLE_QUALITY_NAMES: Readonly<Record<number, string>> = {
     1: '普通',
     2: '精良',
     3: '优秀',
@@ -23,39 +10,50 @@ const ROLE_QUALITY_NAMES: Readonly<Record<number, string>> = {
     7: '神话',
 };
 
-/** 品质名；越界 / 空值按 1（普通）收口，不返回空串（Label 空串会留白）。 */
 export function roleQualityName(quality: number): string {
     const n = Math.floor(quality) || 1;
     return ROLE_QUALITY_NAMES[n] ?? ROLE_QUALITY_NAMES[1];
 }
 
+export const ROLE_PART_NAMES: Readonly<Record<number, string>> = {
+    1: '头盔',
+    2: '胸甲',
+    3: '武器',
+    4: '护腿',
+    5: '护腕',
+    6: '靴子',
+};
+
+export const ROLE_PART_ID_BY_NAME: Readonly<Record<string, number>> = Object.freeze(
+    Object.fromEntries(Object.entries(ROLE_PART_NAMES).map(([id, name]) => [name, Number(id)])),
+);
+
+export function rolePartName(partId: number): string {
+    return ROLE_PART_NAMES[Math.floor(partId)] ?? '装备';
+}
+
+export function rolePartIdByName(name: string): number {
+    return ROLE_PART_ID_BY_NAME[name] ?? 0;
+}
+
 export const ROLE_TEXTS = {
-    /** 战斗力占位（`--`）。角色页现在统一按数值写（0 也显示），保留给需要区分「未取到」的界面。 */
     powerUnknown: '--',
 
-    /** 宝石页签还没自定义名字时的缺省名（老端 `getVOEquipPage()` 为空时界面上是空串，这里给个可读的）。 */
     pageFallback: (page: number) => `宝石页${page}`,
 
-    /** 页签未解锁的提示（老端 `LayerEquipPageNameEdit_1`，带一个等级占位）。 */
     pageLocked: (level: number) => `角色${level}级解锁`,
 
-    /** 新手引导气泡（老端 FGUI `组件_角色_气泡/n1` 烘的就是这句）。 */
     qipao: '前期建议优先提升攻击力',
 
-    /** 左侧导航的目标界面还没落地。 */
     roleDataLoading: '角色数据同步中，请稍后再试',
     wallLocked: '城墙暂未解锁',
     navMissing: '该功能还没移植到新版本',
 
-    /** 背包页签还没落地。 */
     bagTabMissing: '该页签还没移植到新版本',
 
-
-    /** 宝物 / 天赋页读不到数据（离线或缓存为空）。 */
     artifactEmpty: '暂未获得宝物',
     talentEmpty: '暂无已解锁的天赋',
 
-    /** 天赋「激活」的两种拦截（老端 `ModelGoods` 的不足提示 + 只能点下一级）。 */
     talentNotNext: '只能激活下一级天赋',
     talentLack: '材料不足，无法激活',
     talentUpOk: '天赋升级成功',
@@ -74,6 +72,11 @@ export const ROLE_TEXTS = {
     gemSkill: (name: string) => `生效技能：${name}`,
     gemUnknown: (id: string) => `宝石 ${id}`,
     gemDataLoading: '宝石数据同步中，请稍后再试',
+    gemDescTitle: '宝石效果',
+    gemNoEffect: '暂无效果说明',
+    gemCountLine: (count: number) => `数量:${count}`,
+    gemGenericPart: '通用',
+    gemEquippedLabel: '已镶嵌',
     gemOn: '镶嵌',
     gemReplace: '替换',
     gemReplaceTitle: (partName: string) => `更换${partName}宝石`,
@@ -83,18 +86,19 @@ export const ROLE_TEXTS = {
     gemCompose: '一键合成',
     gemBagEntry: '宝石背包',
     gemComposeConfirm: '合成',
-    /** 高品质二次确认的按钮文案（「确认合成传说宝石」）；品质名由调用方按最高档取。 */
     gemComposeAgain: (qualityName: string) => `确认合成${qualityName}宝石`,
     gemComposeEmpty: '暂无可合成的宝石',
-    /** 第一段标题：材料总颗数（按品质汇总后只报总数）。 */
     gemComposeSummary: (gems: number) => `将消耗 ${gems} 颗宝石`,
-    /** 第二段标题：按 `gemQuality.consume` 逐档估算的产出总颗数。 */
     gemComposeOutput: (gems: number) => `预计产出 ${gems} 颗宝石`,
     gemComposeTip: '合成后材料不可找回',
     gemComposeWarn: (qualityName: string) => `含${qualityName}宝石，合成后无法找回`,
     gemComposeChipCount: (count: number) => `×${count}`,
     gemComposeCancel: COMMON_TEXTS.cancel,
     gemChanged: '宝石操作成功',
+    gemInlaid: '该宝石已镶嵌',
+    gemReplacePanelTitle: '替换宝石',
+    gemReplaceConfirm: '替换',
+    gemPendingAttribute: (value: string) => `待保存属性：${value}`,
     gemFilter: '按装备部位筛选',
     gemFilterAll: '全部',
     gemFilterNext: '下一个部位',
@@ -140,10 +144,11 @@ export const ROLE_TEXTS = {
     gemPlanPartiallyCleared: '部分宝石已卸下，方案未清空',
     gemRefineUnavailable: '暂无可洗练的属性',
 
-    /** 宝石页签没有可显示的分页。 */
     equipEmpty: '暂无装备',
+    equipStatusEquipped: '已装备',
+    equipStatusBag: '背包中',
+    equipGrowthHelp: '装备升级可提升基础属性，强化可提升品阶并解锁更多附加洗炼词条',
 
-    /** 装备分解（入口 / 筛选 / 弹窗）。 */
     decomposeEntry: '装备分解',
     decomposeRank: (rank: number) => `≤${rank}阶`,
     decomposeQuality: (quality: number) => `≤${roleQualityName(quality)}`,
@@ -151,7 +156,6 @@ export const ROLE_TEXTS = {
     decomposeLimit: '一次最多分解 99 件装备',
     decomposeFailed: '分解失败，请稍后再试',
     decomposeDone: '分解成功',
-    /** 分解弹窗（蓝湖效果稿）。 */
     decomposeScrollHint: '上下滑动查看更多 · 一次最多分解 99 件',
     decomposeBagLine: (bag: number, decomposable: number, limit: number) =>
         `背包 ${bag} 件 · 可分解 ${decomposable} 件 · 一次最多分解 ${limit} 件`,
@@ -161,7 +165,6 @@ export const ROLE_TEXTS = {
     decomposeYieldNote: '按装备品阶基础返还 + 已投入养成材料的 70% 计算',
     decomposeFootnote: '分解后装备与已投入的强化 / 升品材料无法找回 · 返还数量以服务端结算为准',
 
-    /** 尚未接的请求（明确提示，不静默失败）。 */
     offline: '网络未连接，请稍后再试',
     failed: COMMON_TEXTS.requestFailed,
 } as const;

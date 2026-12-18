@@ -186,7 +186,7 @@ test('视图：spineLoop 由事件驱动，缺省仍是循环（存量逐字不�
 
 // ────────────────────────────────────────────── 五、模型全链路
 
-const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpTile', 'pvpPity',
+const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpSkillBinding', 'skillAttrModifier', 'pvpAttrMap', 'pvpTile', 'pvpPity',
     'pvpTileGen', 'pvpTileGenParams'];
 const tables = Object.fromEntries(names.map((name) => {
     const source = JSON.parse(readFileSync(`assets/remoteRef/${name}.json`, 'utf8'));

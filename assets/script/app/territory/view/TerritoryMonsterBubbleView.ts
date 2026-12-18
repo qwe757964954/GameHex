@@ -9,11 +9,6 @@ import {
 
 const { ccclass, property } = _decorator;
 
-/**
- * 领地地图对白气泡 Item 组件（`ui/territory/TerritoryMonsterBubble.prefab` 根组件）。
- * 供巡逻野怪挑衅气泡与救援宝箱「救救我」气泡共用：高度、文字偏移、字号、描边均由 prefab 承载，
- * 组件内部自洽完成换底图、写文案与按实测字宽撑开九宫格，外部不再操作内部 Sprite / Label。
- */
 @ccclass('TerritoryMonsterBubbleView')
 export class TerritoryMonsterBubbleView extends Component {
     @property({ type: UITransform, tooltip: '气泡根节点 UITransform（SLICED 拉宽）' })
@@ -41,7 +36,6 @@ export class TerritoryMonsterBubbleView extends Component {
     private textLineHeight = 0;
     private ready = false;
 
-    /** 渲染气泡底图与文案，并按实测字宽撑开九宫格（幂等）。 */
     render(text: string, frame: SpriteFrame | null): void {
         this.ensureReady();
         this.bgSprite.spriteFrame = frame;
@@ -56,14 +50,12 @@ export class TerritoryMonsterBubbleView extends Component {
         label.overflow = Label.Overflow.SHRINK;
     }
 
-    /** 切换显隐。 */
     setVisible(visible: boolean): void {
         if (this.node && this.node.isValid !== false) {
             this.node.active = visible;
         }
     }
 
-    /** 写入节点坐标（未变化不标脏）。 */
     setPosition(x: number, y: number): void {
         if (!this.node || this.node.isValid === false) return;
         const pos = this.node.position;

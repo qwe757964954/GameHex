@@ -1,4 +1,4 @@
-import { CacheMgr } from '../net/CacheMgr';
+import { CacheMgr } from '../cache/CacheMgr';
 import type { ZCItemCounter } from './CardUpgradeCost';
 
 /**

@@ -1,38 +1,21 @@
-/**
- * 月卡礼包数据口径 —— 纯逻辑，不 import cc，可单测。
- *
- * 注意：
- * - monthCardActPlan.rmb 存的是 payChannel.id，不是价格；价格来自 payChannel.rmb。
- * - plan 与 limitTimeCardResId 是两套 id。
- * - 界面页签按 type 切（1=福利月卡、2=超值月卡）。
- */
-
-import { spriteFramePath } from '../ArtPaths';
 import { parseRewardAmounts } from '../../core/table/RewardRows';
 import { toCount } from '../../core/value/Coerce';
-import { FALLBACK_RES_ICON_ART, resIconRoot } from '../common/ResTypes';
+import { FALLBACK_RES_ICON_ART } from '../common/ResTypes';
 import { SECONDS_PER_DAY } from '../../core/time/TimeMs';
 
-/** 旧路径保留；时间转换实现已归位到 `core/time/TimeMs`。 */
-export { startOfDay, toMillis } from '../../core/time/TimeMs';
-
-/** 一条特权。 */
 export interface IMonthCardGiftPrivilege {
     readonly desc: string;
     readonly type: number;
     readonly value: number;
 }
 
-/** 一条奖励。 */
 export interface IMonthCardGiftReward {
     readonly resId: number;
     readonly number: number;
     readonly name: string;
-    /** 图标资源路径；空串 = 不加载。 */
     readonly iconArt: string;
 }
 
-/** 一张月卡。 */
 export interface IMonthCardGift {
     readonly plan: number;
     readonly type: number;
@@ -43,23 +26,19 @@ export interface IMonthCardGift {
     readonly privileges: readonly IMonthCardGiftPrivilege[];
     readonly buyReward: IMonthCardGiftReward | null;
     readonly dayRewards: readonly IMonthCardGiftReward[];
-    readonly dotArt: string;
 }
 
-/** 单张卡服务器状态。 */
 export interface IMonthCardGiftState {
     readonly claimedToday: boolean;
     readonly activityResId: number;
 }
 
-/** 条目三态：未购买 / 可领取 / 续费。 */
 export enum MonthCardGiftPhase {
     Unbought = 'unbought',
     Claimable = 'claimable',
     Renew = 'renew',
 }
 
-/** 一次界面刷新的全部数据。 */
 export interface IMonthCardGiftSnapshot {
     readonly gifts: readonly IMonthCardGift[];
     readonly states: ReadonlyMap<number, IMonthCardGiftState>;
@@ -67,7 +46,6 @@ export interface IMonthCardGiftSnapshot {
     readonly now: number;
 }
 
-/** 一张卡渲染到界面的形态。 */
 export interface IMonthCardGiftView {
     readonly gift: IMonthCardGift;
     readonly phase: MonthCardGiftPhase;
@@ -79,30 +57,18 @@ export interface IMonthCardGiftView {
     readonly boughtTagDy: number;
 }
 
-// ============================================================
-// 常量
-// ============================================================
-
 export const MONTH_CARD_TYPE_WELFARE = 1;
 export const MONTH_CARD_TYPE_PREMIUM = 2;
 
-/** 整块上移像素。 */
 export const MONTHCARD_LAYOUT_DY: Readonly<Record<number, number>> = Object.freeze({
-    1: -28,
-    2: -5,
+    [MONTH_CARD_TYPE_WELFARE]: -28,
+    [MONTH_CARD_TYPE_PREMIUM]: -5,
 });
 
-/** 已购买角标额外上移像素。 */
 export const MONTHCARD_BOUGHT_TAG_DY: Readonly<Record<number, number>> = Object.freeze({
-    1: -2,
+    [MONTH_CARD_TYPE_WELFARE]: -2,
 });
 
-/**
- * 已导入的货币图标名（预加载清单，顺序 = 银币 / 晶石 / 体力 / 金币 / 经验）。
- *
- * ⚠️ 值从 `common/ResTypes.FALLBACK_RES_ICON_ART` 取 —— 那是全工程货币图标的唯一出口
- * （真源 `roleProperty.json` 的 `icon` 列）。原先这里是 5 个字面量手抄，改一个货币要动多处。
- */
 export const MONTHCARD_IMPORTED_CURRENCY_ART: readonly string[] = Object.freeze([
     FALLBACK_RES_ICON_ART.gold,
     FALLBACK_RES_ICON_ART.gem,
@@ -114,14 +80,6 @@ export const MONTHCARD_IMPORTED_CURRENCY_ART: readonly string[] = Object.freeze(
 const MONTH_CARD_ACT_TYPE = 1002;
 const MONTH_CARD_ACT_TYPE_2 = 1006;
 
-// ============================================================
-// 工具函数
-// ============================================================
-
-/**
- * 剩余时长展示：
- * > 1 天显示整天数，≤ 1 天显示 hh:mm:ss。
- */
 export function formatRemain(remainMs: number): { readonly day: string; readonly isDayUnit: boolean } {
     const totalSeconds = Math.floor(Math.max(0, remainMs) / 1000);
     if (totalSeconds > SECONDS_PER_DAY) {
@@ -138,7 +96,6 @@ function str(value: unknown): string {
     return typeof value === 'string' ? value : '';
 }
 
-/** 解析奖励列表。 */
 function parseRewards(
     value: unknown,
     nameByResId: ReadonlyMap<number, { name: string; iconArt: string }>,
@@ -158,7 +115,6 @@ function parseRewards(
     return out;
 }
 
-/** 解析特权列表。 */
 function parsePrivileges(value: unknown): IMonthCardGiftPrivilege[] {
     if (!Array.isArray(value)) return [];
     const out: IMonthCardGiftPrivilege[] = [];
@@ -177,10 +133,6 @@ function resolveIconArtForCurrency(iconName: string): string {
     return MONTHCARD_IMPORTED_CURRENCY_ART.includes(iconName) ? iconName : '';
 }
 
-/**
- * 建 resId → { name, iconArt } 映射。
- * 货币走 roleProperty，物品走 item。
- */
 export function buildRewardMeta(
     roleRows: readonly unknown[],
     itemRows: readonly unknown[],
@@ -207,7 +159,6 @@ export function buildRewardMeta(
     return meta;
 }
 
-/** payChannel 行 → id → 实付金额。 */
 export function buildPriceResolver(payRows: readonly unknown[]): (payId: number) => number {
     const priceById = new Map<number, number>();
     for (const raw of payRows) {
@@ -220,7 +171,6 @@ export function buildPriceResolver(payRows: readonly unknown[]): (payId: number)
     return (payId: number) => priceById.get(payId) ?? 0;
 }
 
-/** monthCardActPlan 行 → 月卡数组（按 plan 升序）。 */
 export function buildGifts(
     planRows: readonly unknown[],
     priceOf: (payId: number) => number,
@@ -229,7 +179,7 @@ export function buildGifts(
     const out: IMonthCardGift[] = [];
     for (const raw of planRows) {
         if (!raw || typeof raw !== 'object') continue;
-        const row = raw as Record<string,unknown>;
+        const row = raw as Record<string, unknown>;
         const plan = toCount(row.plan);
         const type = toCount(row.type);
         if (!Number.isSafeInteger(plan) || plan <= 0) continue;
@@ -247,14 +197,12 @@ export function buildGifts(
             privileges: parsePrivileges(row.privilege),
             buyReward: buyRewards.length > 0 ? buyRewards[0] : null,
             dayRewards: parseRewards(row.dayReward, rewardMeta),
-            dotArt: type === MONTH_CARD_TYPE_PREMIUM ? 'priv_dot_rich' : 'priv_dot_normal',
         });
     }
     out.sort((a, b) => a.plan - b.plan);
     return out;
 }
 
-/** 活动缓存 → plan → 状态。 */
 export function buildStates(
     activityCmds: readonly unknown[],
     activityRows: readonly unknown[],
@@ -296,7 +244,6 @@ export function buildStates(
     return states;
 }
 
-/** 三态判定。 */
 export function phaseOf(bought: boolean, hasDayReward: boolean, claimedToday: boolean): MonthCardGiftPhase {
     if (!bought) return MonthCardGiftPhase.Unbought;
     if (hasDayReward && !claimedToday) return MonthCardGiftPhase.Claimable;
@@ -311,7 +258,6 @@ export function boughtTagDyOf(type: number): number {
     return MONTHCARD_BOUGHT_TAG_DY[type] ?? 0;
 }
 
-/** 一张卡 → 视图形态。过期等价于未购买。 */
 export function buildView(
     gift: IMonthCardGift,
     endTimeMs: number,
@@ -333,7 +279,6 @@ export function buildView(
     };
 }
 
-/** 一次快照 → 全部卡视图。 */
 export function buildViews(snapshot: IMonthCardGiftSnapshot): IMonthCardGiftView[] {
     return snapshot.gifts.map((gift) =>
         buildView(
@@ -345,9 +290,6 @@ export function buildViews(snapshot: IMonthCardGiftSnapshot): IMonthCardGiftView
     );
 }
 
-/**
- * 守卫：卡有效期内且有每日奖励且今天没领 → 必须先领奖励。
- */
 export function mustTakeDailyRewardFirst(
     endTimeMs: number,
     hasDayReward: boolean,
@@ -357,12 +299,4 @@ export function mustTakeDailyRewardFirst(
     if (endTimeMs - nowMs <= 0) return false;
     if (!hasDayReward) return false;
     return !claimedToday;
-}
-
-/** 货币奖励装配路径；iconArt 为空返回空串。 */
-export function currencyRewardFramePath(iconArt: string): string {
-    // 目录走 `resIconRoot`（默认 `icons/resource`，3 张例外查覆盖表）—— 与
-    // `resolveRewardIconRef` 同口径：写死 `RESOURCE_ICON_ART_ROOT` 会让 `图标_经验值`
-    // 这类例外**静默**加载失败（只留白）。
-    return iconArt.length > 0 ? spriteFramePath(resIconRoot(iconArt), iconArt) : '';
 }

@@ -20,9 +20,9 @@ export class Pool<T, T1 = any, T2 = any, T3 = any, T4 = any, T5 = any, T6 = any>
     /**销毁 */
     private fDestroy: (ret: T) => void
     // 出池,可做初始化
-    private fGet: (t: T, p1?: T1, p2?: T2, p3?: T3, p4?: T4, p5?: T5, p6?: T6) => void
+    private fGet: ((t: T, p1?: T1, p2?: T2, p3?: T3, p4?: T4, p5?: T5, p6?: T6) => void) | undefined
     /**回池,可做移除处理 */
-    private fReturn: (ret: T) => boolean
+    private fReturn: ((ret: T) => boolean) | undefined
 
     private inCacheList: Array<T>
     private inUseList: Array<T>
@@ -79,11 +79,8 @@ export class Pool<T, T1 = any, T2 = any, T3 = any, T4 = any, T5 = any, T6 = any>
         }
         this.clear()
         this.inUseList.length = 0;
-        this.inUseList = null;
         this.inCacheList.length = 0;
-        this.inCacheList = null;
         this.tmCache.clear()
-        this.tmCache = null
         super.destroy()
         Pool.tmPool.delete(this)
     }
@@ -98,9 +95,11 @@ export class Pool<T, T1 = any, T2 = any, T3 = any, T4 = any, T5 = any, T6 = any>
         let inCacheCount = this.inCacheList.length
         if (inCacheCount <= 0) {
             ret = this.fCreate()
-            if (ret == null) { return null }
+            if (ret == null) { return ret }
             if (this._flag === "=" && typeof (ret) == "object") {
-                let flag = ret["poolFlag"] || ret["__className"] || ret["__proto__"]["constructor"]["__cname"] || ret["name"] || ret["resourceObjName"];
+                const record = ret as Record<string, unknown>;
+                const proto = Object.getPrototypeOf(ret) as { constructor?: { __cname?: string } } | null;
+                let flag = String(record["poolFlag"] || record["__className"] || proto?.constructor?.__cname || record["name"] || record["resourceObjName"] || "");
                 if (!flag && ret?.constructor?.name != "Array") {
                     this.error("请设置一下缓存标志poolFlag,方便检查", ret)
                     flag = ""
@@ -109,8 +108,13 @@ export class Pool<T, T1 = any, T2 = any, T3 = any, T4 = any, T5 = any, T6 = any>
             }
             this._createCount++;
         } else {
-            ret = this.inCacheList.pop()
-            this.tmCache.delete(ret)
+            const popped = this.inCacheList.pop();
+            if (popped === undefined) {
+                ret = this.fCreate();
+            } else {
+                ret = popped;
+                this.tmCache.delete(ret);
+            }
         }
         if (this.fGet != null) {
             this.fGet(ret, p1, p2, p3, p4, p5, p6)
@@ -245,14 +249,16 @@ export class Pool<T, T1 = any, T2 = any, T3 = any, T4 = any, T5 = any, T6 = any>
 
         if (t.fDestroy != null) {
             while (inCacheList.length > retainCount) {
-                let ret = inCacheList.pop()
+                const ret = inCacheList.pop()
+                if (ret === undefined) break;
                 t.fDestroy(ret)
                 t.tmCache.delete(ret)
                 t._createCount--;
             }
         } else {
             while (inCacheList.length > retainCount) {
-                let ret = inCacheList.pop()
+                const ret = inCacheList.pop()
+                if (ret === undefined) break;
                 t.tmCache.delete(ret)
                 t._createCount--;
             }

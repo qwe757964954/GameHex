@@ -1,4 +1,3 @@
-/** 联盟模块所有文案集中字典，按页面/子域分组。 */
 export const LEAGUE_TEXTS = {
     tip: {
         notOpen: '该功能尚未开放，敬请期待',
@@ -38,6 +37,21 @@ export const LEAGUE_TEXTS = {
     memberCount: 26,
     maxMemberCount: 46,
 },
+        copy: {
+            unionId: '联盟ID',
+            wxChat: '微信号',
+            emptyTemplate: '{0}为空',
+        },
+        memberCard: {
+            title: '成员信息',
+            nameLine: '名称：{0}',
+            levelLine: '等级：{0}',
+            powerLine: '战力：{0}',
+            positionLine: '职位：{0}',
+            contributeLine: '贡献：{0}',
+            statusLine: '状态：{0}',
+            member: '成员',
+        },
     },
     exitConfirm: {
         content: '是否退出联盟?推出后1小时内不能再加入联盟,盟主职位将自动给本联盟内个人累计贡献值最高的玩家',
@@ -55,6 +69,10 @@ export const LEAGUE_TEXTS = {
         allReject: '全部拒绝',
         rowReject: '拒绝',
         rowAgree: '同意',
+        applicantTitle: '申请人信息',
+        applicantNameLine: '名称：{0}',
+        applicantLevelLine: '等级：{0}',
+        applicantPowerLine: '战力：{0}',
     },
     edit: {
         title: '编辑信息',
@@ -123,7 +141,10 @@ export const LEAGUE_TEXTS = {
         minutes: '{0}分前',
     },
     goodsCountSep: '*',
-    adPlaybackAvailable: true,
+    clipboard: {
+        empty: '复制内容为空',
+        failed: '复制失败',
+    },
     store: {
         title: '联盟商店',
         soldOut: '已售罄',

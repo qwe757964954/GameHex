@@ -180,7 +180,7 @@ test('buildClaimWavePlan：终点色走 tintOwnerOf（中立可开发格落在�
 
 test('真实自选主城图（select_river）：波覆盖整片半场的中立格（14 格归属格不入波）', () => {
     const tableNames = [
-        'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'skillAttrModifier', 'pvpAttrMap',
+        'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpSkillBinding', 'skillAttrModifier', 'pvpAttrMap',
         'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
     ];
     const tables = Object.fromEntries(tableNames.map((name) => {
@@ -475,7 +475,7 @@ test('接线：半区口径只有一处、终点色三处同源', () => {
     const ownerForHex = world.slice(world.indexOf('private territoryOwnerForHex'), world.indexOf('private readonly spawnSelectedByHex'));
     assert.match(ownerForHex, /territoryTintOwner\(/);
     const hexView = readFileSync('assets/script/app/zcds/view/ZCHexView.ts', 'utf8');
-    assert.match(hexView, /territoryFill\(territoryTintOwner\(state\.owner, canDevelop\)\)/,
+    assert.match(hexView, /territoryFill\(territoryTintOwner\(state\.owner, canDevelop, towerUnlockOwner\)\)/,
         '地块底图必须走同一处口径');
     assert.doesNotMatch(hexView, /state\.owner === 'neutral' && canDevelop \? 'player'/,
         '旧的手写判据不许复活');

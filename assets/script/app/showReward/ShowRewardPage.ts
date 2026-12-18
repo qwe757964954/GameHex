@@ -39,7 +39,6 @@ export class ShowRewardPage extends PopupBase {
 
     private entries: IRewardEntry[] = [];
     private isGold = false;
-    private soundKey?: string;
 
     private readonly playedAni = new Set<number>();
     private gridBaseY = 0;
@@ -68,7 +67,6 @@ export class ShowRewardPage extends PopupBase {
         const entries = await this.resolveEntries(goods);
         if (!this.alive) return;
         this.entries = sortRewardEntries(entries);
-        this.soundKey = userData?.soundKey;
     }
 
     protected onViewReady(userData?: IShowRewardParams): void {
@@ -106,7 +104,9 @@ export class ShowRewardPage extends PopupBase {
 
     private centerSingleRowInPanel(): void {
         const node = this.grid.node;
-        const viewportHeight = node.getComponent(UITransform).height;
+        const transform = node.getComponent(UITransform);
+        if (!transform) return;
+        const viewportHeight = transform.height;
         const singleRow = this.entries.length > 0 && this.entries.length <= this.grid.gridCount;
         const y = singleRow ? this.panelBg.position.y + viewportHeight / 2 : this.gridBaseY;
         node.setPosition(node.position.x, y, node.position.z);
@@ -148,8 +148,7 @@ export class ShowRewardPage extends PopupBase {
         this.titleEnterElapsed = 0;
         this.titleRibbon.active = false;
         this.titleRibbon.setScale(1, 0.46, 1);
-        const hint = this.hintLabel.node ?? null;
-        if (hint) hint.active = false;
+        this.hintLabel.node.active = false;
     }
 
     private playEnterAnimation(): void {
@@ -158,19 +157,17 @@ export class ShowRewardPage extends PopupBase {
         this.panelEnterElapsed = 0;
 
         this.scheduleOnce(() => {
-            if (!this.alive || !this.titleRibbon) return;
+            if (!this.alive) return;
             this.titleRibbon.active = true;
             this.titleEntering = true;
             this.titleEnterElapsed = 0;
         }, framesToSeconds(3));
 
-        const hint = this.hintLabel.node ?? null;
-        if (hint) {
-            hint.active = false;
-            this.scheduleOnce(() => {
-                if (this.alive && hint.isValid) hint.active = true;
-            }, framesToSeconds(4));
-        }
+        const hint = this.hintLabel.node;
+        hint.active = false;
+        this.scheduleOnce(() => {
+            if (this.alive) hint.active = true;
+        }, framesToSeconds(4));
     }
 
     protected update(dt: number): void {

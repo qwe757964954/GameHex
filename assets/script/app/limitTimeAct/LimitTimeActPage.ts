@@ -1,52 +1,64 @@
-import { _decorator, Button, Label, Node, Sprite, SpriteFrame } from 'cc';
-import { PopupBase } from '../../framework/ui/PopupBase';
+import { _decorator, Button, game, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { PanelHeader } from '../common/PanelHeader';
+import { PopupBase, type PopupOpenContext } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { COMMON_THEME_COLORS } from '../common/CommonTheme';
 import { requestMainJump } from '../main/MainJump';
-import { limitTimeActRepository, type ILimitTimeActRepository, type LimitTimeRequestResult } from './LimitTimeActRepository';
+import {
+    LimitTimeRefreshResult,
+    limitTimeActRepository,
+    type ILimitTimeActRepository,
+    type LimitTimeRequestResult,
+} from './LimitTimeActRepository';
 import {
     goodsPhaseOf,
     goodsRemainOf,
     sortGoodsForDisplay,
     sortTasksForDisplay,
     taskPhaseOf,
-    taskProgressText, LimitTimeGoodsPhase, LimitTimeTaskPhase,
+    taskProgressText,
+    LimitTimeGoodsPhase,
+    LimitTimeTaskPhase,
 } from './LimitTimeActTable';
-import { type ILimitTimeActSnapshot, type ILimitTimeGoodsRow, type ILimitTimeTaskRow, LimitTimeTab } from './LimitTimeActTypes';
+import {
+    type ILimitTimeActMeta,
+    type ILimitTimeActSnapshot,
+    type ILimitTimeGoodsRow,
+    type ILimitTimeReward,
+    type ILimitTimeTaskRow,
+    LimitTimeTab,
+} from './LimitTimeActTypes';
 import { LIMIT_TIME_TEXTS } from './LimitTimeActTexts';
-import { LimitTimeActItem } from './LimitTimeActItem';
+import { LimitTimeActItem, type IRewardSlotView } from './LimitTimeActItem';
 import { NetRequestStatus } from '../net/RequestGuard';
+import { loadRewardFramesOf } from '../common/RewardFrameLoader';
+import { loadRewardGoodsTables, rewardEntryOf, type IRewardGoodsTables } from '../common/RewardEntries';
+import type { IControllerResources } from '../../framework/controller/ControllerBase';
 
 const { ccclass, property } = _decorator;
 const TAB_LABEL_COLOR_ON = COMMON_THEME_COLORS.tabLabelOn;
 const TAB_LABEL_COLOR_OFF = COMMON_THEME_COLORS.tabLabelOff;
 
-/** 页签节点名 → tab id（prefab 既有节点名 = 真源）。 */
 const TAB_NODES: ReadonlyArray<readonly [string, LimitTimeTab]> = [
     ['TabTask', LimitTimeTab.Task],
     ['TabDayGift', LimitTimeTab.DayGift],
     ['TabLimitBuy', LimitTimeTab.LimitBuy],
 ];
 
-/**
- * 「限时活动」三页签弹窗（每日任务 / 每日礼包 / 限购）。
- *
- * 老端 `LayerLimitTimeAct`（`ui://限时活动/限时活动_元旦_主界面`）。Demo3.8 无 FGUI，
- * 版式照老端结构重排：顶部标题 + 倒计时 + 页签栏 + 页签描述 + 一条虚拟列表 + 关闭。
- *
- * 数据链路（与 `LayerActivityPage` 不同 —— 这套的**配置是服务端下发**的）：
- * 打开 → `refresh()` 拉 `reqActivityJson`（配置）+ `reqActivityLimitTimeInfo`（状态）
- * → `load()` 组装快照 → 铺列表。
- * 领取 / 购买 → `reqActivityLimitTimeTake` → 用响应里的新状态原地覆盖 → 重铺。
- *
- * 三页签共用一条 `VirtualScrollView`：`renderItemFn` 按 `activeTab` 分支渲染任务行 / 礼包行。
- */
+const EMPTY_REWARD_VIEW: IRewardSlotView = { frame: null, icon: null };
+
+function tabLabelOf(tab: LimitTimeTab): string {
+    if (tab === LimitTimeTab.DayGift) return LIMIT_TIME_TEXTS.tabDayGift;
+    if (tab === LimitTimeTab.LimitBuy) return LIMIT_TIME_TEXTS.tabLimitBuy;
+    return LIMIT_TIME_TEXTS.tabTask;
+}
+
 @ccclass('LimitTimeActPage')
 export class LimitTimeActPage extends PopupBase {
     static prefabPath = 'ui/LimitTimeAct/LimitTimeAct';
 
-    @property({ type: Label, tooltip: 'TitleLabel：标题（服务端 limitTimeConfig.title 下发，兜底「限时活动」）' })
-    titleLabel: Label = null!;
+    @property({ type: PanelHeader, tooltip: 'TitleBg：标题栏（木牌 + 标题 + 关闭钮）' })
+    header: PanelHeader = null!;
 
     @property({ type: Label, tooltip: 'TimeLabel：倒计时' })
     timeLabel: Label = null!;
@@ -57,123 +69,251 @@ export class LimitTimeActPage extends PopupBase {
     @property({ type: VirtualScrollView, tooltip: 'List：三页签共用的虚拟列表' })
     list: VirtualScrollView = null!;
 
-    @property({ type: Button, tooltip: 'CloseBtn：关闭按钮' })
-    closeBtn: Button = null!;
-
     @property({ type: Label, tooltip: 'HintLabel：提示行（未开 / 离线 / 失败）' })
     hintLabel: Label = null!;
 
     @property({ type: SpriteFrame, tooltip: '页签选中底板（主页同款 city/nav_sel）' })
     selectedTabFrame: SpriteFrame = null!;
 
-    /** 数据端口；测试可替换。 */
     private repo: ILimitTimeActRepository = limitTimeActRepository;
 
     private snapshot: ILimitTimeActSnapshot | null = null;
     private activeTab: LimitTimeTab = LimitTimeTab.Task;
     private busy = false;
 
-    /** 当前页签的列表数据（`renderItemFn` 按 index 取）。 */
     private rows: readonly (ILimitTimeTaskRow | ILimitTimeGoodsRow)[] = [];
+    private rewardViews = new Map<number, IRewardSlotView>();
+    private rewardTablesPromise: Promise<IRewardGoodsTables> | null = null;
+    private presentRevision = 0;
+    private countdownMetaId = '';
+    private countdownEndTime = 0;
+    private countdownDeadlineFrameMs = 0;
+    private countdownEnded = false;
 
     protected onInit(): void {
         for (const [name, tab] of TAB_NODES) {
-            const button = this.node.getChildByName(name).getComponent(Button);
-            button.node.on(Button.EventType.CLICK, () => this.onClickTab(tab));
+            const node = this.node.getChildByName(name);
+            if (!node) continue;
+            const button = node.getComponent(Button);
+            if (button) button.node.on(Button.EventType.CLICK, this.onTabButtonClick, this);
+            const label = node.getComponentInChildren(Label);
+            if (label) label.string = tabLabelOf(tab);
         }
-        this.closeBtn.node.on(Button.EventType.CLICK, this.closeByButton, this);
+        this.header.bindClose(this.onHeaderClose);
     }
 
     protected async onOpen(): Promise<void> {
         this.busy = false;
         this.activeTab = LimitTimeTab.Task;
-        this.renderTabSelection();
+        this.presentRevision += 1;
+        this.snapshot = null;
+        this.rows = [];
+        this.rewardViews = new Map();
+        this.rewardTablesPromise = null;
+        this.resetCountdown();
+        this.timeLabel.string = '';
+        this.descLabel.string = '';
         this.setHint('');
-        this.titleLabel.string = '限时活动';
-        this.updateTime();
-        // 倒计时每秒刷新一次（Cocos 的 schedule 随节点销毁自动清理）。
-        this.schedule(this.updateTime, 1);
+        this.header.setTitle(LIMIT_TIME_TEXTS.title);
+        this.renderTabSelection();
+        this.list.refreshList(0);
+        this.unschedule(this.updateTime);
         await this.refreshAndPresent();
     }
 
     protected onClose(): void {
         this.unschedule(this.updateTime);
+        this.busy = false;
+        this.presentRevision += 1;
         this.snapshot = null;
         this.rows = [];
+        this.rewardViews = new Map();
+        this.rewardTablesPromise = null;
+        this.resetCountdown();
     }
 
-    /** 供测试注入替身 Repository。 */
     setRepository(repository: ILimitTimeActRepository): void {
         this.repo = repository;
     }
 
-    // 取数与渲染
+    private readonly onHeaderClose = (): void => {
+        this.closeByButton();
+    };
 
-    /** 拉一次配置 + 数据，再组装渲染当前页签。 */
     private async refreshAndPresent(): Promise<void> {
+        const context = this.popupOpenContext;
+        if (!context) return;
         this.busy = true;
-        const ok = await this.repo.refresh();
-        if (!this.aliveCheck()) return;
-        if (!ok) {
-            this.busy = false;
-            this.setHint(LIMIT_TIME_TEXTS.notOpen);
-            return;
+        try {
+            let result: LimitTimeRefreshResult;
+            try {
+                result = await this.repo.refresh(this);
+            } catch (error) {
+                console.warn('[LimitTimeAct] 刷新失败', error);
+                result = LimitTimeRefreshResult.Failed;
+            }
+            if (!this.aliveCheck(context)) return;
+            if (result === LimitTimeRefreshResult.NotOpen) {
+                this.setHint(LIMIT_TIME_TEXTS.notOpen);
+                return;
+            }
+            if (result === LimitTimeRefreshResult.Offline) {
+                this.setHint(LIMIT_TIME_TEXTS.offline);
+                return;
+            }
+            if (result === LimitTimeRefreshResult.Failed) {
+                this.setHint(LIMIT_TIME_TEXTS.failed);
+                return;
+            }
+            const snapshot = this.repo.load();
+            if (!this.aliveCheck(context)) return;
+            if (!snapshot) {
+                this.setHint(LIMIT_TIME_TEXTS.notOpen);
+                return;
+            }
+            this.applySnapshot(snapshot);
+            await this.presentTabSafely();
+        } finally {
+            if (this.popupOpenContext === context) this.busy = false;
         }
-        const snapshot = this.repo.load();
-        if (!snapshot) {
-            this.busy = false;
-            this.setHint(LIMIT_TIME_TEXTS.notOpen);
-            return;
-        }
-        this.snapshot = snapshot;
-        this.titleLabel.string = snapshot.meta.title || '限时活动';
-        this.busy = false;
-        await this.presentTab();
     }
 
-    /** 领奖 / 购买后的重铺：直接从当前快照（响应已覆盖进 repo）重取。 */
     private async reloadAndPresent(): Promise<void> {
+        const context = this.popupOpenContext;
+        if (!context) return;
         const snapshot = this.repo.load();
-        if (!this.aliveCheck()) return;
-        this.snapshot = snapshot;
-        await this.presentTab();
+        if (!this.aliveCheck(context)) return;
+        if (!snapshot) {
+            this.clearPresented();
+            this.setHint(LIMIT_TIME_TEXTS.notOpen);
+            return;
+        }
+        this.applySnapshot(snapshot);
+        await this.presentTabSafely();
     }
 
-    /** 按当前页签渲染列表。 */
+    private applySnapshot(snapshot: ILimitTimeActSnapshot): void {
+        this.snapshot = snapshot;
+        this.header.setTitle(snapshot.meta.title || LIMIT_TIME_TEXTS.title);
+        this.unschedule(this.updateTime);
+        this.countdownEnded = false;
+        this.updateTime();
+        if (!this.countdownEnded) this.schedule(this.updateTime, 1);
+    }
+
+    private clearPresented(): void {
+        this.presentRevision += 1;
+        this.snapshot = null;
+        this.rows = [];
+        this.rewardViews = new Map();
+        this.descLabel.string = '';
+        this.header.setTitle(LIMIT_TIME_TEXTS.title);
+        this.resetCountdown();
+        this.timeLabel.string = '';
+        this.unschedule(this.updateTime);
+        this.list.refreshList(0);
+    }
+
+    private async presentTabSafely(): Promise<void> {
+        try {
+            await this.presentTab();
+        } catch (error) {
+            console.warn('[LimitTimeAct] 展示页签失败', error);
+        }
+    }
+
     private async presentTab(): Promise<void> {
         const snapshot = this.snapshot;
-        if (!snapshot) return;
-
+        const context = this.popupOpenContext;
+        if (!snapshot || !context) return;
+        const revision = ++this.presentRevision;
+        const rewards: ILimitTimeReward[] = [];
+        let rows: readonly (ILimitTimeTaskRow | ILimitTimeGoodsRow)[];
         if (this.activeTab === LimitTimeTab.Task) {
-            this.rows = sortTasksForDisplay(snapshot.config.tasks, snapshot.data.tasks);
+            const taskRows = sortTasksForDisplay(snapshot.config.tasks, snapshot.data.tasks);
+            rows = taskRows;
+            for (const task of taskRows) rewards.push(...task.rewards);
         } else {
             const states = this.activeTab === LimitTimeTab.DayGift ? snapshot.data.dayGifts : snapshot.data.limitBuys;
-            const rows = this.activeTab === LimitTimeTab.DayGift ? snapshot.config.dayGifts : snapshot.config.limitBuys;
-            this.rows = sortGoodsForDisplay(rows, states);
+            const configRows = this.activeTab === LimitTimeTab.DayGift ? snapshot.config.dayGifts : snapshot.config.limitBuys;
+            const goodsRows = sortGoodsForDisplay(configRows, states);
+            rows = goodsRows;
+            for (const goods of goodsRows) rewards.push(...goods.rewards);
         }
+        const ready = await this.loadRewardViews(rewards, context, revision);
+        if (!ready || !this.aliveCheck(context) || revision !== this.presentRevision) return;
+        this.rows = rows;
         this.descLabel.string = this.tabDescOf(this.activeTab);
-
-        if (!this.aliveCheck()) return;
-
-        // `renderItemFn` / `onItemClickFn` 是普通属性赋值，不是事件订阅；每次铺列表写同一组回调即可。
-        this.list.renderItemFn = (node, index) => this.renderItem(node, index);
-        this.list.onItemClickFn = (_node, index) => this.onItemClick(index);
+        this.list.renderItemFn = this.renderItem;
+        this.list.onItemClickFn = this.onItemClick;
         this.list.refreshList(this.rows.length);
     }
 
-    /** 渲染一行（任务 / 礼包分支）。 */
-    private renderItem(node: Node, index: number): void {
-        const row = this.rows[index];
-        const item = node.getComponent(LimitTimeActItem)!;
-        const snapshot = this.snapshot;
-        if (!row || !snapshot) return;
+    private async loadRewardViews(
+        rewards: readonly ILimitTimeReward[],
+        context: PopupOpenContext,
+        revision: number,
+    ): Promise<boolean> {
+        const unique = new Map<number, ILimitTimeReward>();
+        for (const reward of rewards) {
+            if (!this.rewardViews.has(reward.resId) && !unique.has(reward.resId)) {
+                unique.set(reward.resId, reward);
+            }
+        }
+        if (unique.size === 0) return true;
+        const tables = await this.rewardTables();
+        if (!this.aliveCheck(context) || revision !== this.presentRevision) return false;
+        const resources = this.rewardResources();
+        const loaded = new Map<number, IRewardSlotView>();
+        await Promise.all(Array.from(unique.values()).map(async (reward) => {
+            const entry = rewardEntryOf(reward, tables.items, tables.resources, tables.gems);
+            const frames = await loadRewardFramesOf(entry, resources);
+            loaded.set(reward.resId, { frame: frames.qualityFrame, icon: frames.iconFrame });
+        }));
+        if (!this.aliveCheck(context) || revision !== this.presentRevision) return false;
+        for (const [resId, view] of loaded) this.rewardViews.set(resId, view);
+        return true;
+    }
 
+    private rewardTables(): Promise<IRewardGoodsTables> {
+        if (!this.rewardTablesPromise) {
+            this.rewardTablesPromise = loadRewardGoodsTables(this.configs).catch((error) => {
+                console.warn('[LimitTimeAct] 奖励表读取失败', error);
+                const empty: IRewardGoodsTables = {
+                    items: new Map(),
+                    resources: new Map(),
+                    gems: { gems: new Map(), qualities: new Map() },
+                };
+                return empty;
+            });
+        }
+        return this.rewardTablesPromise;
+    }
+
+    private rewardResources(): IControllerResources {
+        return {
+            assets: this.assets,
+            configs: this.configs,
+            sessionAssets: this.sessionAssets,
+            scope: this.resourceScope,
+        };
+    }
+
+    private rewardViewsOf(rewards: readonly ILimitTimeReward[]): IRewardSlotView[] {
+        return rewards.map((reward) => this.rewardViews.get(reward.resId) ?? EMPTY_REWARD_VIEW);
+    }
+
+    private readonly renderItem = (node: Node, index: number): void => {
+        const row = this.rows[index];
+        const item = node.getComponent(LimitTimeActItem);
+        const snapshot = this.snapshot;
+        if (!row || !snapshot || !item) return;
         if (this.activeTab === LimitTimeTab.Task) {
             const task = row as ILimitTimeTaskRow;
             item.renderTask({
                 title: taskProgressText(task, snapshot.data.tasks),
                 phase: taskPhaseOf(task, snapshot.data.tasks),
-                rewards: [], // 奖励格图标后续补（数据链路优先）
+                rewards: this.rewardViewsOf(task.rewards),
             });
         } else {
             const goods = row as ILimitTimeGoodsRow;
@@ -186,23 +326,21 @@ export class LimitTimeActPage extends PopupBase {
                 limitText: LIMIT_TIME_TEXTS.limitSale.replace('{0}', String(remain)).replace('{1}', String(goods.count)),
                 discountText: goods.discount > 0 ? LIMIT_TIME_TEXTS.discount.replace('{0}', String(goods.discount)) : '',
                 soldout,
-                rewards: [],
+                rewards: this.rewardViewsOf(goods.rewards),
             });
         }
-    }
+    };
 
-    /** 点一行：任务 → 前往 / 领取；礼包 → 购买。 */
-    private onItemClick(index: number): void {
+    private readonly onItemClick = (_node: Node, index: number): void => {
         const snapshot = this.snapshot;
         const row = this.rows[index];
         if (!snapshot || !row || this.busy) return;
-
         if (this.activeTab === LimitTimeTab.Task) {
             void this.onTaskClick(row as ILimitTimeTaskRow, snapshot);
         } else {
             void this.onGoodsClick(row as ILimitTimeGoodsRow);
         }
-    }
+    };
 
     private async onTaskClick(task: ILimitTimeTaskRow, snapshot: ILimitTimeActSnapshot): Promise<void> {
         const phase = taskPhaseOf(task, snapshot.data.tasks);
@@ -212,7 +350,7 @@ export class LimitTimeActPage extends PopupBase {
             return;
         }
         if (phase === LimitTimeTaskPhase.Claimable) {
-            await this.doClaim(() => this.repo.claimTask(task.resId));
+            await this.doClaim(() => this.repo.claimTask(task.resId, this));
         }
     }
 
@@ -222,43 +360,70 @@ export class LimitTimeActPage extends PopupBase {
         const states = this.activeTab === LimitTimeTab.DayGift ? snapshot.data.dayGifts : snapshot.data.limitBuys;
         if (goodsPhaseOf(goods, states) === LimitTimeGoodsPhase.Soldout) return;
         const type = this.activeTab === LimitTimeTab.DayGift ? 2 : 3;
-        await this.doClaim(() => this.repo.buyGoods(type, goods.resId));
+        await this.doClaim(() => this.repo.buyGoods(type, goods.resId, this));
     }
 
-    /** 领取 / 购买公共壳：发请求 → 按结果提示 + 重铺。 */
     private async doClaim(action: () => Promise<LimitTimeRequestResult>): Promise<void> {
+        const context = this.popupOpenContext;
+        if (!context || this.busy) return;
         this.busy = true;
-        const result = await action();
-        this.busy = false;
-        if (!this.aliveCheck()) return;
-        if (result === NetRequestStatus.Offline) {
-            this.setHint(LIMIT_TIME_TEXTS.offline);
-            return;
+        try {
+            let result: LimitTimeRequestResult;
+            try {
+                result = await action();
+            } catch (error) {
+                console.warn('[LimitTimeAct] 操作失败', error);
+                result = NetRequestStatus.Failed;
+            }
+            if (!this.aliveCheck(context)) return;
+            if (result === NetRequestStatus.Offline) {
+                this.setHint(LIMIT_TIME_TEXTS.offline);
+                return;
+            }
+            if (result === NetRequestStatus.Failed) {
+                this.setHint(LIMIT_TIME_TEXTS.failed);
+                return;
+            }
+            this.setHint('');
+            await this.reloadAndPresent();
+        } finally {
+            if (this.popupOpenContext === context) this.busy = false;
         }
-        if (result === NetRequestStatus.Failed) {
-            this.setHint(LIMIT_TIME_TEXTS.failed);
-            return;
-        }
-        this.setHint('');
-        await this.reloadAndPresent();
     }
 
-    // 页签 + 倒计时
+    private onTabButtonClick(button?: Button): void {
+        if (!button) return;
+        const node = button.node;
+        if (!node) return;
+        const entry = TAB_NODES.find(([name]) => name === node.name);
+        if (entry) this.onClickTab(entry[1]);
+    }
 
     private onClickTab(tab: LimitTimeTab): void {
-        if (this.activeTab === tab) return;
+        if (this.activeTab === tab || this.busy) return;
         this.activeTab = tab;
         this.renderTabSelection();
-        void this.presentTab();
+        void this.switchTabAndPresent();
     }
 
-    /** 页签只显示主页同款金色选中底板，未选中态保持透明。 */
+    private async switchTabAndPresent(): Promise<void> {
+        const context = this.popupOpenContext;
+        if (!context) return;
+        this.busy = true;
+        try {
+            await this.presentTabSafely();
+        } finally {
+            if (this.popupOpenContext === context) this.busy = false;
+        }
+    }
+
     private renderTabSelection(): void {
         for (const [name, tab] of TAB_NODES) {
-            const node = this.node.getChildByName(name)!;
+            const node = this.node.getChildByName(name);
+            if (!node) continue;
             const selected = tab === this.activeTab;
-            const background = node.getComponent(Sprite)!;
-            background.spriteFrame = selected ? this.selectedTabFrame : null;
+            const background = node.getComponent(Sprite);
+            if (background) background.spriteFrame = selected ? this.selectedTabFrame : null;
             for (const label of node.getComponentsInChildren(Label)) {
                 label.color = selected ? TAB_LABEL_COLOR_ON : TAB_LABEL_COLOR_OFF;
             }
@@ -271,28 +436,48 @@ export class LimitTimeActPage extends PopupBase {
         return LIMIT_TIME_TEXTS.tabTaskDesc;
     }
 
-    /** 刷新倒计时文案。 */
-    private updateTime = (): void => {
-        const meta = this.snapshot?.meta;
-        if (!meta) return;
-        const remain = Math.floor((meta.endTime - Date.now()) / 1000);
+    private readonly updateTime = (): void => {
+        const snapshot = this.snapshot;
+        if (!snapshot) {
+            this.timeLabel.string = '';
+            return;
+        }
+        const meta = snapshot.meta;
+        this.syncCountdown(meta);
+        const remain = Math.floor((this.countdownDeadlineFrameMs - game.totalTime) / 1000);
         if (remain <= 0) {
             this.timeLabel.string = LIMIT_TIME_TEXTS.actEnd;
+            this.countdownEnded = true;
+            this.unschedule(this.updateTime);
             return;
         }
         this.timeLabel.string = LIMIT_TIME_TEXTS.remainTime.replace('{0}', formatHms(remain));
     };
 
+    private syncCountdown(meta: ILimitTimeActMeta): void {
+        if (this.countdownMetaId === meta.id && this.countdownEndTime === meta.endTime) return;
+        this.countdownMetaId = meta.id;
+        this.countdownEndTime = meta.endTime;
+        this.countdownDeadlineFrameMs = game.totalTime + (meta.endTime - Date.now());
+    }
+
+    private resetCountdown(): void {
+        this.countdownMetaId = '';
+        this.countdownEndTime = 0;
+        this.countdownDeadlineFrameMs = 0;
+        this.countdownEnded = false;
+    }
+
     private setHint(text: string): void {
         this.hintLabel.string = text;
     }
 
-    private aliveCheck(): boolean {
-        return this.node.isValid && this.isPopupOpen;
+    private aliveCheck(context: PopupOpenContext | null): boolean {
+        return this.node.isValid && this.isPopupOpen
+            && context !== null && this.popupOpenContext === context && !context.cancelled;
     }
 }
 
-/** 秒 → `HH:MM:SS`（老端 `timeSec2HMSStr2` 的口径）。 */
 function formatHms(sec: number): string {
     const h = Math.floor(sec / 3600);
     const m = Math.floor((sec % 3600) / 60);

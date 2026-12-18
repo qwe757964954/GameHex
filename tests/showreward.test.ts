@@ -792,7 +792,8 @@ test('D2｜空奖励直接关窗，异步结果只用 alive 判定', () => {
     assert.ok(/this\.close\(PopupCloseReason\.Manual\)/.test(PAGE_SRC), '空奖励应关窗而不是白屏');
     assert.ok(/if \(!this\.alive\) return/.test(PAGE_SRC), '异步回来必须检查存活');
     assert.ok(!/loadRevision/.test(PAGE_SRC), '单次打开没有并发刷新，不再维护 revision');
-    assert.match(PAGE_CODE, /this\.entries = sortRewardEntries\(entries\)/);
+    assert.match(PAGE_CODE, /const entries = await this\.resolveEntries\(goods\)/);
+    assert.match(PAGE_CODE, /this\.entries = entries/);
 });
 
 test('D3｜入场动效：PanelBg / TitleRibbon 缩放 + Hint 延迟显示，统一消费时间轴常量', () => {

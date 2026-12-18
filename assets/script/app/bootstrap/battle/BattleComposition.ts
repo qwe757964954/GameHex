@@ -12,7 +12,7 @@ import { BATTLE_RESULT_LOSE, BATTLE_RESULT_WIN, finishBattle } from '../../battl
 import { Toast } from '../../common/Toast';
 import { reportBattleGuideSettled } from '../../guide/application/GuideEvents';
 import { GameNet } from '../../net/GameNet';
-import { resolveCmdGoodsFrames } from '../../showReward/RewardFrames';
+import { resolveCmdGoodsEntries } from '../../common/RewardEntries';
 import { ZCGame } from '../../zcds/ZCGame';
 import type { IZCBattleMountedRuntime, IZCBattleRuntimeOptions, ZCBattleController } from '../../zcds/application/ZCBattleController';
 import { buildZCBattleReturnParams } from '../../zcds/application/ZCBattleEntryBuilder';
@@ -168,8 +168,8 @@ export class BattleComposition extends ControllerBase {
             rewards: {
                 async loadRewards(result) {
                     if (!result.goods.length) return [];
-                    const rewards = await resolveCmdGoodsFrames(result.goods, resources);
-                    return rewards.map(({ entry: reward }) => ({ resId: reward.resId, amount: reward.number }));
+                    const entries = await resolveCmdGoodsEntries(result.goods, resources.configs);
+                    return entries.map((reward) => ({ resId: reward.resId, amount: reward.number }));
                 },
             },
             rank: popups.settlementRank,

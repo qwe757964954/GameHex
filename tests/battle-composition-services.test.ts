@@ -127,8 +127,8 @@ function fixture(failRuntime = false, popupOverrides: IPopupStubOptions = {}) {
             async finishBattle(...args: unknown[]) { calls.push(['finish', ...args]); },
         },
         '../../net/GameNet': { GameNet: { instance: { removeCaller(caller: object) { calls.push(['removeCaller', caller]); } } } },
-        '../../showReward/RewardFrames': { async resolveCmdGoodsFrames(goods: unknown, owner: unknown) {
-            calls.push(['rewards', goods, owner]); return [{ entry: { resId: 'gold', number: 3 } }];
+        '../../common/RewardEntries': { async resolveCmdGoodsEntries(goods: unknown, configs: unknown) {
+            calls.push(['rewards', goods, configs]); return [{ resId: 'gold', number: 3 }];
         } },
         '../../zcds/ui/ZCSettlementPage': { ZCSettlementPage: { open(options: any) {
             calls.push(['settlement', options]);
@@ -195,7 +195,7 @@ test('composition binds resource scope, real clock host, caller and service resu
         const outcome: IZCChapterBattleOutcome = { code: 1, treasureId: 0, goods: [{ resId: 1, number: 3 }] };
         const rewards = await h.settlement.rewards.loadRewards(outcome);
         assert.deepEqual(Array.from(rewards, reward => ({ ...reward })), [{ resId: 'gold', amount: 3 }]);
-        assert.deepEqual(h.calls.at(-1), ['rewards', outcome.goods, h.resources]);
+        assert.deepEqual(h.calls.at(-1), ['rewards', outcome.goods, h.resources.configs]);
         h.settlement.flow.watchSwitch(callback)();
         assert.deepEqual(h.calls.slice(-2), [['watch', callback], ['unwatch']]);
     } finally { h.dispose(); }

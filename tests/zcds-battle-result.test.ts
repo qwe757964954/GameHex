@@ -317,7 +317,7 @@ test('C1 组合层在运行期启动前订阅结果广播', () => {
 test('C2 结算等待和奖励解析位于控制器与组合层，匹配局不等待', () => {
     assert.match(runtimeSource, /battleType: entry\.battleType \?\? entry\.slgBattleType \?\? \(entry\.pveContext \? ZC_BATTLE_TYPE_CHAPTER : null\)/);
     assert.match(settlementSource, /request\.battleType === null \? null : this\.services\.results\.waitResult/);
-    assert.match(compositionSource, /resolveCmdGoodsFrames\(result\.goods, resources\)/);
+    assert.match(compositionSource, /resolveCmdGoodsEntries\(result\.goods, resources\.configs\)/);
     assert.match(compositionSource, /resId: reward\.resId, amount: reward\.number/);
     assert.ok(settlementSource.indexOf('await pending') < settlementSource.indexOf('this.open(!resultPending)'));
 });
@@ -343,19 +343,21 @@ test('C7 匹配入口（宝箱战斗）的 battleType 必须一路透传到结�
     assert.match(entrySource, /battleType\?: number;/, 'ZCGameEntryParams 要能接收入口的协议 battleType');
 });
 
-test('C3 换算链真复用：结算页与奖励弹窗共用一份 RewardFrames', () => {
-    const frames = readFileSync('assets/script/app/showReward/RewardFrames.ts', 'utf8');
-    assert.match(frames, /export async function resolveCmdGoodsFrames/);
-    assert.match(frames, /rewardEntryOf\(one, tables\.items, tables\.resources, tables\.gems\)/);
+test('C3 换算链真复用：结算与奖励弹窗共用 common 的奖励解析与取帧模块', () => {
+    const entries = readFileSync('assets/script/app/common/RewardEntries.ts', 'utf8');
+    assert.match(entries, /export async function loadRewardGoodsTables/);
+    assert.match(entries, /export async function resolveCmdGoodsEntries/);
+    assert.match(entries, /rewardEntryOf\(one, tables\.items, tables\.resources, tables\.gems\)/);
+    const frames = readFileSync('assets/script/app/common/RewardFrameLoader.ts', 'utf8');
     assert.match(frames, /const qualityFrameRel = itemQualityFrameRelPath\(entry\.quality\)/);
-    assert.match(frames, /loadItemQualityFrame\(entry\.quality\)/);
     assert.match(frames, /loadControllerRewardFrame\(resources, qualityFrameRel\)/);
     // 「获得奖励」弹窗改走共用件：不许再自己 getRefAllAsync('item')
     const rewardPage = readFileSync('assets/script/app/showReward/ShowRewardPage.ts', 'utf8');
     assert.doesNotMatch(rewardPage, /getRefAllAsync\('item'\)/, '两处各自拉表 = 两份换算迟早漂移');
-    assert.match(rewardPage, /rewardEntryOf\(one, tables\.items, tables\.resources, tables\.gems\)/);
+    assert.match(rewardPage, /resolveCmdGoodsEntries\(goods, this\.configs\)/);
     assert.match(rewardPage, /item\.render\(\{ resId: entry\.resId, amount: entry\.number, quality: entry\.quality, iconPath: entry\.iconPath/);
-    assert.match(rewardPage, /loadRewardGoodsTables\(this\.configs\)/);
+    const composition = readFileSync('assets/script/app/bootstrap/battle/BattleComposition.ts', 'utf8');
+    assert.match(composition, /resolveCmdGoodsEntries\(result\.goods, resources\.configs\)/);
 });
 
 test('C4 结算页不许自己再拉奖励表 / 解析 CmdGoods（数据由 ZCGame 注入）', () => {

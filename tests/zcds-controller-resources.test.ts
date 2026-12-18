@@ -63,7 +63,7 @@ test('准备失败立即释放会话持有的资源', async () => {
     assert.equal(h.released(), 1);
 });
 
-test('结算补图只通过控制器加载配置和分包资源，释放后不再加载', async () => {
+test('结算补图只通过控制器加载分包资源，释放后不再加载', async () => {
     const context = createControllerContext();
     const paths: string[] = [], tables: string[] = [];
     const resources = createControllerResources(context);
@@ -75,38 +75,19 @@ test('结算补图只通过控制器加载配置和分包资源，释放后不�
         return new Type();
     };
     const exports: Record<string, Function> = {};
-    const legacy = () => { throw new Error('不能走公共全局加载入口'); };
-    runInNewContext(ts.transpileModule(readFileSync('assets/script/app/showReward/RewardFrames.ts', 'utf8'), {
+    runInNewContext(ts.transpileModule(readFileSync('assets/script/app/common/RewardFrameLoader.ts', 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText, { exports, console, require(name: string) {
         if (name === 'cc') return { SpriteFrame: class {} };
         if (name.endsWith('/BundleCatalog')) return { bundleForPath };
         if (name === '../ArtPaths') return { spriteFramePathOf };
-        if (name.endsWith('/RefUtil')) return { RefUtil: { instance: { getRefAllAsync: legacy } } };
         if (name.endsWith('/ItemDetailArtLoader')) return {
-            loadItemIconArt: legacy, loadItemQualityFrame: legacy,
             itemQualityFrameRelPath: () => 'image/common/cu_quality_01',
-        };
-        if (name === '../common/ResTypes') return {
-            parseItemRows: () => new Map(), parseRolePropertyRows: () => new Map(),
-        };
-        if (name === '../../core/config/TableNames') return {
-            ITEM_TABLE: 'item', ROLE_PROPERTY_TABLE: 'roleProperty',
-            GEM_TABLE: 'gem', GEM_QUALITY_TABLE: 'gemQuality',
-        };
-        if (name === '../common/GemReward') return {
-            GEM_TABLE: 'gem', GEM_QUALITY_TABLE: 'gemQuality',
-            parseGemRows: () => new Map(), parseGemQualityRows: () => new Map(),
-        };
-        if (name.endsWith('/LayerActivityTable')) return { parseItemRows: () => new Map(), parseRolePropertyRows: () => new Map() };
-        if (name === '../common/RewardEntries') return {
-            parseCmdGoodsList: (raw: unknown) => raw, rewardEntryOf: (entry: unknown) => entry,
-            sortRewardEntries: (entries: unknown) => entries,
         };
         throw new Error(`Unexpected import: ${name}`);
     } });
-    await exports.resolveCmdGoodsFrames([{ quality: 1, iconPath: 'icons/item/probe' }], resources);
-    assert.deepEqual(tables, ['item', 'roleProperty', 'gem', 'gemQuality']);
+    await exports.loadRewardFramesOf({ quality: 1, iconPath: 'icons/item/probe' }, resources);
+    assert.deepEqual(tables, [], '取帧不重复拉表');
     assert.deepEqual(paths, ['image/common/cu_quality_01/spriteFrame', 'icons/item/probe/spriteFrame']);
     resources.scope.dispose();
     await assert.rejects(resources.assets.load('icons/item/probe/spriteFrame', class {}), /disposed|释放/);

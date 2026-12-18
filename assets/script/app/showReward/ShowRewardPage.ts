@@ -5,7 +5,6 @@ import { FW } from '../../framework/FW';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { ShowRewardItem } from './ShowRewardItem';
 import { SHOW_REWARD_TEXTS, showRewardSoundKey } from './ShowRewardTexts';
-import { loadRewardGoodsTables } from './RewardFrames';
 import {
     SR_ENTER_DURATION,
     SR_HINT_REVEAL_DELAY,
@@ -15,7 +14,7 @@ import {
     showRewardEnterScale,
     staggerSecondsOf,
 } from './ShowRewardTable';
-import { parseCmdGoodsList, rewardEntryOf, sortRewardEntries, type ICmdGoodsLike, type IShowRewardEntry as IRewardEntry } from '../common/RewardEntries';
+import { parseCmdGoodsList, resolveCmdGoodsEntries, type ICmdGoodsLike, type IShowRewardEntry as IRewardEntry } from '../common/RewardEntries';
 
 const { ccclass, property } = _decorator;
 
@@ -70,7 +69,7 @@ export class ShowRewardPage extends PopupBase {
 
         const entries = await this.resolveEntries(goods);
         if (!this.alive) return;
-        this.entries = sortRewardEntries(entries);
+        this.entries = entries;
     }
 
     protected onViewReady(userData?: IShowRewardParams): void {
@@ -90,8 +89,7 @@ export class ShowRewardPage extends PopupBase {
     }
 
     private async resolveEntries(goods: readonly ICmdGoodsLike[]): Promise<IRewardEntry[]> {
-        const tables = await loadRewardGoodsTables(this.configs);
-        return goods.map((one) => rewardEntryOf(one, tables.items, tables.resources, tables.gems));
+        return resolveCmdGoodsEntries(goods, this.configs);
     }
 
     private present(soundKey?: string): void {

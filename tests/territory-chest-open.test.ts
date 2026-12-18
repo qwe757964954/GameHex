@@ -769,8 +769,10 @@ test('E2｜`runChestOpening`：先演 `chest_seq_*`，演完发 ChestRewardsRead
     assert.match(body, /EventMgr\.instance\.emit\(TerritoryUiEvent\.ChestRewardsReady, \{ rewards: goods \}\)/);
     // ②' 动画最后一帧到交棒之间要留一拍缓冲（用户 2026-11-17 第 13 条 ④）：
     //     粒子动画结束 → 0.1s → 才接奖励窗 / 下一段台词，硬接会显得很急。
-    assert.match(body, /this\.chestHandOffTimer = setTimeout\(/, '交棒必须延时，不能和动画最后一帧硬接');
+    assert.match(body, /this\.chestHandOffTimer = timer;[\s\S]{0,80}?this\.scheduleOnce\(timer, CHEST_HANDOFF_SETTLE_MS \/ 1000\)/,
+        '交棒必须延时，且走组件 scheduleOnce（销毁自动撤销）');
     assert.match(body, /CHEST_HANDOFF_SETTLE_MS/, '缓冲时长要落常量，别写字面量');
+    assert.doesNotMatch(body, /setTimeout\(/, '视图定时器不许裸用 setTimeout');
     // ④ 取图是异步的：起播前必须再判一次页面是否还在
     const isValidAt = body.indexOf('if (!this.isValid) {', iconAt);
     assert.ok(isValidAt > 0 && isValidAt < playAt, '取图期间页面可能已销毁，起播前要判一次');
@@ -805,10 +807,11 @@ test('点开宝箱那一下就关遮罩：等奖励回包才关会慢一个往�
     assert.match(tap, /isTerritoryChestActionable\(state, intent\.cellId\)/, '必须用宝箱同源判据限定');
     assert.match(tap, /this\.openChestPresentation\(\)/);
 
-    // ② 开窗口：先发 playing:true，并挂兜底计时器
+    // ② 开窗口：先发 playing:true，并挂 scheduleOnce 兜底计时器
     const open = body.slice(body.indexOf('private openChestPresentation('), body.indexOf('private cancelChestPresentationWatchdog('));
     assert.match(open, /ChestPresentation, \{ playing: true \}/);
-    assert.match(open, /setTimeout\(/, '回包丢了也要把引导层还回去');
+    assert.match(open, /this\.scheduleOnce\(timer, CHEST_PRESENTATION_WATCHDOG_MS \/ 1000\)/, '回包丢了也要把引导层还回去');
+    assert.doesNotMatch(open, /setTimeout\(/, '视图定时器不许裸用 setTimeout');
     assert.match(open, /CHEST_PRESENTATION_WATCHDOG_MS/);
 
     // ③ 奖励到达后每条不开箱的分支都自己关（否则引导层一直藏着）
@@ -952,7 +955,6 @@ test('待开启先显示闭箱，点击后才揭晓；跳过和重复点击只�
         modules: {
             cc: ccStub({ Button: { EventType: { CLICK: 'click' } } }),
             '/PopupBase': { PopupBase }, '/BundleCatalog': {}, '/ArtPaths': {},
-            '/RewardFrames': { loadRewardGoodsTables: async () => ({ items: new Map(), resources: new Map() }) },
             '/RewardEntries': entries, '/TerritoryTexts': { TERRITORY_TEXTS },
             '/TerritoryChestOpenLayout': layout, '/TerritoryChestOpenCard': {}, '/TerritoryChestOpenRow': {}, '/TerritoryChestOpenArt': {},
             '/EventMgr': { EventMgr: { instance: { emit: (name: string, payload: any) => {

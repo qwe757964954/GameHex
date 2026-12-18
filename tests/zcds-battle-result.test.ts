@@ -345,7 +345,7 @@ test('C7 匹配入口（宝箱战斗）的 battleType 必须一路透传到结�
 
 test('C3 换算链真复用：结算与奖励弹窗共用 common 的奖励解析与取帧模块', () => {
     const entries = readFileSync('assets/script/app/common/RewardEntries.ts', 'utf8');
-    assert.match(entries, /export async function loadRewardGoodsTables/);
+    assert.match(entries, /export function loadRewardGoodsTables/);
     assert.match(entries, /export async function resolveCmdGoodsEntries/);
     assert.match(entries, /rewardEntryOf\(one, tables\.items, tables\.resources, tables\.gems\)/);
     const frames = readFileSync('assets/script/app/common/RewardFrameLoader.ts', 'utf8');

@@ -88,7 +88,7 @@ export function loadBattleComposition(dependencies: Record<string, unknown>, ove
         if (name.endsWith('/ResConst')) return { GAME_AUDIO: {} };
         // 结算 MVP 的 `Lv.x` 读本机等级；角色仓库有自己的存储/网络依赖，这里只给个读数壳。
         if (name.endsWith('/RoleRepository')) return { roleRepository: { roleLevel: () => 0 } };
-        if (/\/(ZCSettlementPage|GameRunAway|ZCGuidePanel|ZCGameRankBoard|FW|GameRoute|BattleStartService|GameNet|RewardFrames|ZCBattleEvents)$/.test(name)) return {};
+        if (/\/(ZCSettlementPage|GameRunAway|ZCGuidePanel|ZCGameRankBoard|FW|GameRoute|BattleStartService|GameNet|ZCBattleEvents)$/.test(name)) return {};
         if (name.endsWith('/ProcedureManager')) return dependencies['../../framework/procedure/ProcedureManager'] ?? {};
         const key = name.replace('../../', '../');
         if (!(key in dependencies)) throw new Error(`Missing battle dependency ${key}`);

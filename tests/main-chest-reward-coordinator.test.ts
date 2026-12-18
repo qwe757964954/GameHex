@@ -21,7 +21,7 @@ function createCoordinatorFixture() {
         closeCalls: number;
     }> = [];
     const rewardCalls: unknown[][] = [];
-    const rewardParams: Array<{ allowMultiple?: boolean }> = [];
+    const rewardParams: Array<{ scope?: ResourceScope; onClose?: () => void }> = [];
     let rewardOpenNull = false;
     let heroLoadError: Error | null = null;
     let heroLevelLoads = 0;
@@ -56,24 +56,21 @@ function createCoordinatorFixture() {
                 },
             },
         },
-        '/ShowRewardPage': {
-            ShowRewardPage: {
-                open: async (params: { scope?: ResourceScope; allowMultiple?: boolean;
-                    userData?: { goods?: unknown[] }; onClose?: () => void }) => {
-                    rewardCalls.push(params.userData?.goods ?? []);
-                    rewardParams.push(params);
-                    if (rewardOpenNull) return null;
-                    let closed = false;
-                    const popup = {
-                        close: () => {
-                            if (closed) return;
-                            closed = true;
-                            params.onClose?.();
-                        },
-                    };
-                    params.scope?.defer(() => popup.close());
-                    return popup;
-                },
+        '/ShowRewardLauncher': {
+            openShowRewardWindow: async (options: { scope?: ResourceScope; goods?: readonly unknown[]; onClose?: () => void }) => {
+                rewardCalls.push([...(options.goods ?? [])]);
+                rewardParams.push(options);
+                if (rewardOpenNull) return false;
+                let closed = false;
+                const popup = {
+                    close: () => {
+                        if (closed) return;
+                        closed = true;
+                        options.onClose?.();
+                    },
+                };
+                options.scope?.defer(() => popup.close());
+                return true;
             },
         },
         '/AudioMgr': { AudioMgr: { instance: { playSound: async () => true } } },
@@ -316,7 +313,8 @@ test('奖励窗打开失败时补发演出结束，不悬挂引导窗口', async
         await tick();
         await tick();
         assert.equal(f.rewardCalls.length, 1);
-        assert.equal(f.rewardParams[0].allowMultiple, true, '奖励窗也必须避开同类单实例复用，保证 onClose 归属本次会话');
+        assert.equal(typeof f.rewardParams[0].onClose, 'function', '奖励窗关闭回调归属本次会话');
+        assert.ok(f.rewardParams[0].scope, '奖励窗绑定本次会话作用域');
         assert.deepEqual(
             f.events
                 .filter(one => one.name === f.TerritoryUiEvent.ChestPresentation)

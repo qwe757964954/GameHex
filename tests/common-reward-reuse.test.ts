@@ -8,7 +8,9 @@ import {
     splitIconPath,
 } from '../assets/script/app/common/RewardIcon';
 import {
+    loadRewardGoodsTables,
     parseCmdGoodsList,
+    resolveCmdGoodsEntries,
     sortRewardEntries,
     rewardEntryOf,
     rewardIconPathOf,
@@ -56,4 +58,34 @@ test('RewardEntries: 原始奖励归一化、排序与展示降级', () => {
     const entry = rewardEntryOf({ resId: 1, number: 2 }, items, resources);
     assert.deepEqual(entry, { resId: 1, number: 2, quality: 3, iconPath: 'icons/item/a' });
     assert.equal(rewardIconPathOf(null), '');
+});
+
+test('RewardEntries: 奖励表解析按配置服务缓存复用，失败不缓存', async () => {
+    let reads = 0;
+    const configs = {
+        getTable: async (name: string) => {
+            reads += 1;
+            return name === 'item' ? [{ resId: 1, name: 'a', quality: 2, icon: 'icons/item/a' }] : [];
+        },
+    } as unknown as Parameters<typeof loadRewardGoodsTables>[0];
+    const first = await loadRewardGoodsTables(configs);
+    const second = await loadRewardGoodsTables(configs);
+    assert.equal(first, second, '同一配置服务重复打开奖励窗应复用已解析表');
+    assert.equal(reads, 4, '四张表只在首次解析时读取');
+    const entries = await resolveCmdGoodsEntries([{ resId: 1, number: 2 }], configs);
+    assert.equal(reads, 4, '奖励条目解析复用缓存');
+    assert.deepEqual(entries.map((entry) => ({ resId: entry.resId, quality: entry.quality, iconPath: entry.iconPath })), [
+        { resId: 1, quality: 2, iconPath: 'icons/item/a' },
+    ]);
+
+    let failures = 0;
+    const broken = {
+        getTable: async () => {
+            failures += 1;
+            throw new Error('table failed');
+        },
+    } as unknown as Parameters<typeof loadRewardGoodsTables>[0];
+    await assert.rejects(loadRewardGoodsTables(broken));
+    await assert.rejects(loadRewardGoodsTables(broken));
+    assert.equal(failures, 8, '失败不能缓存，下一次打开应重新尝试读取');
 });

@@ -1175,8 +1175,9 @@ test('F2｜组合根把出口接到奖励弹窗队列入口（串行展示且允
     assert.ok(/showRewardQueued\(goods, \{ isGold, soundKey \}\)/.test(BOOTSTRAP_SRC), '出口要经奖励队列排队');
     const launcher = readFileSync('assets/script/app/showReward/ShowRewardLauncher.ts', 'utf8');
     assert.ok(/new ShowRewardQueue\(/.test(launcher), '队列宿主统一由 launcher 持有');
-    assert.ok(/allowMultiple: true/.test(launcher), '队列弹窗不与其他奖励窗争单实例');
-    assert.ok(/ShowRewardPage\.open\(\{[\s\S]*?onClose: finish/.test(launcher), 'launcher 负责打开并在关闭后继续排空队列');
+    assert.ok(/export async function openShowRewardWindow/.test(launcher), 'launcher 统一承载奖励窗打开策略');
+    assert.ok(/ShowRewardPage\.open\(\{[\s\S]*?allowMultiple: true/.test(launcher), '队列弹窗不与其他奖励窗争单实例');
+    assert.ok(/openShowRewardWindow\(\{[\s\S]*?onClose: finish/.test(launcher), 'launcher 负责在关闭后继续排空队列');
     // 注入点必须与 showTip / playSound 同处（都在 onLoad 里、且早于导航）
     const onLoadAt = BOOTSTRAP_SRC.indexOf('onLoad(): void {');
     const bindAt = BOOTSTRAP_SRC.indexOf('this.configurePresentation();');
@@ -1213,7 +1214,14 @@ test('F4｜反向守卫：`HeadGridList` 的死回调 + 错误滚动模型都不
     assert.ok(!/this\.content\.setPosition\(/.test(HEAD_CODE), '禁让 Content 位移');
     assert.ok(/Math\.floor\(i \/ this\.columns\)/.test(HEAD_SRC), '必须用窗口式公式（列数从 Grid Layout 读）');
     assert.ok(/_slotDataIndex\[i\] = has \? dataIndex : -1;/.test(HEAD_SRC), '无条件写数据下标');
-    assert.ok(!/\.off\s*\(/.test(HEAD_CODE), '禁写 off(...)（规则 71）');
+    const cleanup = HEAD_CODE.match(/protected onDestroy\(\): void \{[\s\S]*?\n    \}/)?.[0] ?? '';
+    assert.doesNotMatch(HEAD_CODE.replace(cleanup, ''), /\.off\s*\(/, '禁在复用、渲染期间摘监听');
+    assert.equal(cleanup.match(/\.off\(/g)?.length, 5);
+    for (const event of ['TOUCH_START', 'TOUCH_MOVE', 'TOUCH_END', 'TOUCH_CANCEL']) {
+        const bind = HEAD_CODE.split('\n').find(line => line.includes('this.node.on(Node.EventType.' + event + ','));
+        assert.ok(bind && cleanup.includes(bind.trim().replace('.on(', '.off(')), event);
+    }
+    assert.match(cleanup, /if \(!node\.isValid\) continue;\s*node\.off\(Button\.EventType\.CLICK, this\.onSlotButtonClick, this\)/);
 });
 
 test('F5｜反向守卫：`ShowRewardPage.prefabPath` 与磁盘目录大小写一致（真机 resources.load 大小写敏感）', () => {

@@ -53,7 +53,20 @@ export interface IRewardGoodsTables {
     readonly gems: IGemTables;
 }
 
-export async function loadRewardGoodsTables(configs: ConfigService): Promise<IRewardGoodsTables> {
+const rewardGoodsTablesCache = new WeakMap<ConfigService, Promise<IRewardGoodsTables>>();
+
+export function loadRewardGoodsTables(configs: ConfigService): Promise<IRewardGoodsTables> {
+    const cached = rewardGoodsTablesCache.get(configs);
+    if (cached) return cached;
+    const task = loadRewardGoodsTablesUncached(configs).catch((error) => {
+        if (rewardGoodsTablesCache.get(configs) === task) rewardGoodsTablesCache.delete(configs);
+        throw error;
+    });
+    rewardGoodsTablesCache.set(configs, task);
+    return task;
+}
+
+async function loadRewardGoodsTablesUncached(configs: ConfigService): Promise<IRewardGoodsTables> {
     const [itemRows, resourceRows, gemRows, gemQualityRows] = await Promise.all([
         configs.getTable(ITEM_TABLE),
         configs.getTable(ROLE_PROPERTY_TABLE),

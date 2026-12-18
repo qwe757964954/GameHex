@@ -882,7 +882,10 @@ test('E5｜页面只绑 CLICK、模板只克隆不重建、update 只写节点',
     // update 里不许出现加载/查表/instantiate（会把 0.6 秒的入场拖成掉帧）
     const updateAt = page.indexOf('protected update(dt: number): void {');
     assert.ok(updateAt > 0);
-    const updateBody = page.slice(updateAt, page.indexOf('// 数据 → 卡片', updateAt));
+    const end = page.indexOf('\n    }', updateAt);
+    assert.ok(end > updateAt);
+    const updateBody = page.slice(updateAt, end);
+    assert.match(updateBody, /game\.totalTime/, 'update 计时统一走帧时钟 game.totalTime');
     assert.doesNotMatch(updateBody, /\bassets\.load|getTable|instantiate|new Array|\[\]/, 'update 只有写节点');
 });
 
@@ -951,9 +954,11 @@ test('待开启先显示闭箱，点击后才揭晓；跳过和重复点击只�
         closeByButton() { this.closes++; }
     }
     const { exports, unresolved } = loadTsModule<{ TerritoryChestOpenPage: new () => any }>(PAGE_TS, {
-        globals: { performance: { now: () => now } },
         modules: {
-            cc: ccStub({ Button: { EventType: { CLICK: 'click' } } }),
+            cc: ccStub({
+                Button: { EventType: { CLICK: 'click' } },
+                game: { get totalTime() { return now; } },
+            }),
             '/PopupBase': { PopupBase }, '/BundleCatalog': {}, '/ArtPaths': {},
             '/RewardEntries': entries, '/TerritoryTexts': { TERRITORY_TEXTS },
             '/TerritoryChestOpenLayout': layout, '/TerritoryChestOpenCard': {}, '/TerritoryChestOpenRow': {}, '/TerritoryChestOpenArt': {},
@@ -966,6 +971,7 @@ test('待开启先显示闭箱，点击后才揭晓；跳过和重复点击只�
     assert.deepEqual(unresolved, []);
     for (const skip of [false, true]) {
         const page = new exports.TerritoryChestOpenPage();
+        page.configs = { getTable: async () => [] };
         page.cardsRoot = { active: true, setScale() {} };
         page.chestNode = { active: false, setScale() {} };
         page.cardTemplate = {}; page.rowTemplate = {};
@@ -1023,22 +1029,20 @@ test('橙卡特写逐个播放；关闭前一张才开下一张，退出释放�
         '/ResourceScope': { ResourceScope },
         '/ControllerBase': { ControllerBase: class {} },
         '/EventMgr': { EventMgr: { instance: { emit: (name: string, payload: unknown) => { events.push({ name, payload }); } } } },
-        '/ShowRewardPage': {
-            ShowRewardPage: {
-                open: async (params: { scope?: InstanceType<typeof ResourceScope>;
-                    userData?: { goods?: unknown[] }; onClose?: () => void }) => {
-                    rewardCalls.push(params.userData?.goods ?? []);
-                    let opened = false;
-                    const popup = {
-                        close: () => {
-                            if (opened) return;
-                            opened = true;
-                            params.onClose?.();
-                        },
-                    };
-                    params.scope?.defer(() => popup.close());
-                    return popup;
-                },
+        '/ShowRewardLauncher': {
+            openShowRewardWindow: async (options: { scope?: InstanceType<typeof ResourceScope>;
+                goods?: unknown[]; onClose?: () => void }) => {
+                rewardCalls.push(options.goods ?? []);
+                let opened = false;
+                const popup = {
+                    close: () => {
+                        if (opened) return;
+                        opened = true;
+                        options.onClose?.();
+                    },
+                };
+                options.scope?.defer(() => popup.close());
+                return true;
             },
         },
         '/AudioMgr': { AudioMgr: { instance: { playSound: async () => true } } },

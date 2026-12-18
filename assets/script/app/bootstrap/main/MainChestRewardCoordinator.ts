@@ -6,7 +6,7 @@ import { GAME_AUDIO } from '../../ResConst';
 import { CHEST_EVENTS } from '../../main/ChestEvents';
 import { TerritoryUiEvent, type ITerritoryChestRewardEntry } from '../../territory/application/TerritoryEvents';
 import { TerritoryChestOpenPage } from '../../territory/view/TerritoryChestOpenPage';
-import { ShowRewardPage } from '../../showReward/ShowRewardPage';
+import { openShowRewardWindow } from '../../showReward/ShowRewardLauncher';
 import { chestLegendHeroesOf } from '../../territory/view/TerritoryChestOpenLayout';
 import { HeroObtainPage } from '../../card/view/HeroObtainPage';
 import { loadCardLevelUpRows, loadPvpCardRarities } from '../../card/CardLineupDecks';
@@ -96,20 +96,16 @@ export class MainChestRewardCoordinator extends ControllerBase {
                 reportChestRewardFailure(error);
             }
             if (this.isDisposed || session.disposed || !rewards.length) return;
-            const popup = await ShowRewardPage.open({
+            const opened = await openShowRewardWindow({
                 scope: session,
-                // 已有普通奖励窗时，同类单实例会复用它并吞掉本次 goods，新 `onClose` 也不生效。
-                allowMultiple: true,
-                userData: {
-                    goods: rewards.map(reward => ({
-                        resId: reward.resId,
-                        number: reward.number,
-                        ...(reward.quality !== undefined && reward.quality > 0 ? { quality: reward.quality } : {}),
-                    })),
-                },
+                goods: rewards.map(reward => ({
+                    resId: reward.resId,
+                    number: reward.number,
+                    ...(reward.quality !== undefined && reward.quality > 0 ? { quality: reward.quality } : {}),
+                })),
                 onClose: finishPresentation,
             });
-            if (!popup) return;
+            if (!opened) return;
             popupPlanned = true;
         } finally {
             if (!popupPlanned) finishPresentation();

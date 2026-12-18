@@ -230,7 +230,7 @@ function createRewardLifecycleFixture(gate?: Promise<void>, overrides: Record<st
     const { ViewClass, art } = loadRewardModules(overrides, sandbox, routedLoad);
     const createView = () => {
         const view = new ViewClass();
-        Object.assign(view, { isValid: true, node: { active: true },
+        Object.assign(view, { isValid: true, node: { active: true, off() {} },
             frame: { spriteFrame: null }, icon: { spriteFrame: null, node: { active: true } },
             num: { string: '' }, rate: { string: '', node: { active: false } } });
         return view;
@@ -319,7 +319,7 @@ test('存活期间帧加载失败必须告警且不永久缓存失败，下次�
         },
     );
     const view = new ViewClass();
-    Object.assign(view, { isValid: true, node: { active: true },
+    Object.assign(view, { isValid: true, node: { active: true, off() {} },
         frame: { spriteFrame: null }, icon: { spriteFrame: null, node: { active: true } },
         num: { string: '' }, rate: { string: '', node: { active: false } } });
 
@@ -363,7 +363,7 @@ test('同 resId 复用为不同 quality / iconPath 时，旧异步加载不能�
         },
     );
     const view = new ViewClass();
-    Object.assign(view, { isValid: true, node: { active: true },
+    Object.assign(view, { isValid: true, node: { active: true, off() {} },
         frame: { spriteFrame: null }, icon: { spriteFrame: null, node: { active: true } },
         num: { string: '' }, rate: { string: '', node: { active: false } } });
 
@@ -407,7 +407,7 @@ test('首次读表全部失败时不永久锁死空表，下一次渲染自动�
         },
     });
     const view = new ViewClass();
-    Object.assign(view, { isValid: true, node: { active: true },
+    Object.assign(view, { isValid: true, node: { active: true, off() {} },
         frame: { spriteFrame: null }, icon: { spriteFrame: null, node: { active: true } },
         num: { string: '' }, rate: { string: '', node: { active: false } } });
 
@@ -439,7 +439,7 @@ test('RefUtil 未就绪返回 undefined 时不永久锁死空表，下一次渲�
         },
     });
     const view = new ViewClass();
-    Object.assign(view, { isValid: true, node: { active: true },
+    Object.assign(view, { isValid: true, node: { active: true, off() {} },
         frame: { spriteFrame: null }, icon: { spriteFrame: null, node: { active: true } },
         num: { string: '' }, rate: { string: '', node: { active: false } } });
     view.render({ resId: 16014, amount: 1 });
@@ -469,7 +469,7 @@ function destructLikeCocos(view: Record<string, unknown>): void {
 test('RewardItemView：只喂 {resId, amount} —— 数量/概率同步写，帧由组件自己解析', () => {
     const ViewClass = loadClass();
     const view = new ViewClass();
-    const node = () => ({ active: true, setSiblingIndex() {} });
+    const node = () => ({ active: true, setSiblingIndex() {}, off() {} });
     view.node = node();
     view.frame = { spriteFrame: 'stale' };
     view.icon = { spriteFrame: 'stale', node: node() };
@@ -496,7 +496,7 @@ test('公共奖励格点击派发当前物品意图，复用后不打开旧物�
     const View = loadClass();
     const view = new View();
     const listeners = new Map<string, () => void>();
-    view.node = { active: true, on: (event: string, handler: () => void, owner: object) => listeners.set(event, handler.bind(owner)) };
+    view.node = { active: true, off() {}, on: (event: string, handler: () => void, owner: object) => listeners.set(event, handler.bind(owner)) };
     view.num = { string: '' };
     view.rate = { string: '', node: { active: false } };
     view.frame = {}; view.icon = {};
@@ -551,9 +551,13 @@ test('奖励详情由组合根响应，层级覆盖结算、预览不伪造背�
         if (name.endsWith('/RoleGemInfoPopup')) {
             return { RoleGemInfoPopup: { open: async options => { openedGems.push(options); return null; } } };
         }
-        if (name.endsWith('/GameNet')) return { GameNet: { instance: { addEvent() {}, removeEvent() {} } } };
+        if (name.endsWith('/ReconnectRecoveryPresenter')) {
+            return { ReconnectRecoveryPresenter: class { present() {} notifyRecovered() {} dispose() {} } };
+        }
+        if (name.endsWith('/GameNet')) return { GameNet: { instance: { addEvent() {}, removeEvent() {}, configureRecoveryPresenter() {}, configureSessionTeardown() {} } } };
         if (name.endsWith('/LineupPowerWatch')) return { createLineupPowerWatch: () => ({ dispose() {} }) };
         if (name.endsWith('/LineupPowerToast')) return { LineupPowerToast: { show() {} } };
+        if (name.endsWith('/ShowRewardQueue')) return { ShowRewardQueue: class { enqueue() {} } };
         if (name.endsWith('/FW')) return { FW: {} };
         return {};
     } });
@@ -617,6 +621,8 @@ test('通用奖励广播转交原始奖励明细，缺省列表为空，宿主�
             assert.equal(current?.listener, listener);
             listeners.delete(name);
         },
+        configureRecoveryPresenter() {},
+        configureSessionTeardown() {},
     };
     const code = ts.transpileModule(readFileSync('assets/script/app/bootstrap/ProcedureBootstrap.ts', 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
@@ -627,8 +633,12 @@ test('通用奖励广播转交原始奖励明细，缺省列表为空，宿主�
         if (name.endsWith('/EventMgr')) return { EventMgr };
         if (name.endsWith('/RewardItemEvents')) return { REWARD_ITEM_DETAIL_INTENT, REWARD_GEM_DETAIL_INTENT };
         if (name.endsWith('/GameNet')) return { GameNet: { instance: net } };
+        if (name.endsWith('/ReconnectRecoveryPresenter')) {
+            return { ReconnectRecoveryPresenter: class { present() {} notifyRecovered() {} dispose() {} } };
+        }
         if (name.endsWith('/LineupPowerWatch')) return { createLineupPowerWatch: () => ({ dispose() {} }) };
         if (name.endsWith('/LineupPowerToast')) return { LineupPowerToast: { show() {} } };
+        if (name.endsWith('/ShowRewardQueue')) return { ShowRewardQueue: class { enqueue() {} } };
         if (name.endsWith('/FW')) return { FW: { ShowReward: goods => rewards.push(goods) } };
         return {};
     } });
@@ -661,11 +671,12 @@ test('通用奖励广播转交原始奖励明细，缺省列表为空，宿主�
 test('奖励资源详情支持 roleProperty 名称、说明和图标，item 配置优先，未知 ID 保持空态', async () => {
     const exports: Record<string, any> = {};
     const tables = {
-        item: [{ resId: 18003, name: '卡牌碎片', desc: '碎片说明', icon: 'icons/item/card', quality: 2 }],
+        item: [{ resId: 18003, name: '卡牌碎片', desc: '碎片说明', icon: 'icons/item/card', type: 12, quality: 2 }],
         roleProperty: [
             { resId: 7, name: '银币', describe: '通用货币', icon: '图标_铜币', quality: 3, access: [22], useJump: 8 },
             { resId: 18003, name: '不应覆盖物品' },
         ],
+        itemType: [{ type: 1, name: '普通物品' }, { type: 12, name: '武将' }],
         viewtype: [], itemCraft: [],
     };
     const code = ts.transpileModule(readFileSync('assets/script/app/itemdetail/ItemDetailRepository.ts', 'utf8'), {
@@ -690,10 +701,18 @@ test('奖励资源详情支持 roleProperty 名称、说明和图标，item 配�
     assert.equal(silver.row.quality, 3);
     assert.equal(silver.row.icon, 'icons/resource/图标_铜币/spriteFrame');
     assert.equal(silver.row.useJump, 0, '资源详情不开放物品使用操作');
+    assert.equal(silver.typeName, '', 'roleProperty 兜底行没有 type，类型名应为空');
+    assert.equal(silver.qualityName, '优秀');
     assert.equal(silver.numberText, '');
     assert.deepEqual(silver.accessRefs, []);
-    assert.equal((await repository.load(18003, 0)).row.name, '卡牌碎片');
-    assert.equal((await repository.load(1042537, 0)).row, null);
+    const card = await repository.load(18003, 0);
+    assert.equal(card.row.name, '卡牌碎片');
+    assert.equal(card.typeName, '武将');
+    assert.equal(card.qualityName, '精良');
+    const unknown = await repository.load(1042537, 0);
+    assert.equal(unknown.row, null);
+    assert.equal(unknown.typeName, '');
+    assert.equal(unknown.qualityName, '', '空态不应伪造「普通」品质');
 });
 
 test('任务详情按当前奖励渲染公共框，复用清理多余格，旧请求和关窗后的结果不能覆盖', async () => {
@@ -799,7 +818,7 @@ test('卡牌道具底框按卡牌品阶取（绿/蓝/紫/金），普通材料�
     for (const [resId, expected] of cases) {
         const view = new ViewClass();
         Object.assign(view, {
-            isValid: true, node: { active: true },
+            isValid: true, node: { active: true, off() {} },
             frame: { spriteFrame: null }, icon: { spriteFrame: null, node: { active: true } },
             num: { string: '' }, rate: { string: '', node: { active: false } },
         });
@@ -826,7 +845,7 @@ test('奖励格读不到 cardLevelUp 时不炸，底框退回道具品质口径'
     });
     const view = new ViewClass();
     Object.assign(view, {
-        isValid: true, node: { active: true },
+        isValid: true, node: { active: true, off() {} },
         frame: { spriteFrame: null }, icon: { spriteFrame: null, node: { active: true } },
         num: { string: '' }, rate: { string: '', node: { active: false } },
     });
@@ -931,6 +950,7 @@ test('宝石奖励格点击派发宝石详情意图，复用成道具后回到�
     const listeners = new Map<string, () => void>();
     view.node = {
         active: true,
+        off() {},
         on: (event: string, handler: () => void, owner: object) => listeners.set(event, handler.bind(owner)),
     };
     const owner = {};

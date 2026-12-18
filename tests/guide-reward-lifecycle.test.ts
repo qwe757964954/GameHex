@@ -45,4 +45,11 @@ test('空奖励立即关闭，加载中关闭后不应用迟到奖励', async ()
     resolve([{ resId: 7, number: 10 }]);
     await opening;
     assert.equal(pending.alive, false);
+
+    const broken = new exports.ShowRewardPage();
+    broken.grid = gridStub();
+    broken.prepareEnterAnimation = () => {};
+    broken.resolveEntries = () => Promise.reject(new Error('table failed'));
+    await broken.onOpen({ goods: [{ resId: 7, number: 10 }] });
+    assert.equal(broken.alive, false, '奖励表读取失败要关闭弹窗，不能停在半成品态');
 });

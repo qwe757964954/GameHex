@@ -21,6 +21,7 @@ import { ProcedurePostLogin } from '../procedure/ProcedurePostLogin';
 import { ProcedureUpdate } from '../procedure/ProcedureUpdate';
 import { AppSessionAssetService } from '../session/AppSessionAssetService';
 import { ShowRewardPage } from '../showReward/ShowRewardPage';
+import { ShowRewardQueue } from '../showReward/ShowRewardQueue';
 import { Toast } from '../common/Toast';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupLayer } from '../../framework/ui/PopupDef';
@@ -34,6 +35,7 @@ import { ItemInfoPage } from '../itemdetail/ItemInfoPage';
 import { RoleGemInfoPopup } from '../role/RoleGemInfoPopup';
 import { registerRdVars } from '../rd/RdRegistry';
 import { GameNet } from '../net/GameNet';
+import { ReconnectRecoveryPresenter } from '../login/ReconnectRecoveryPresenter';
 import { applyGranaryHarvestPush } from '../adventure/application/StaminaHarvestRepository';
 import { GameSocketBridge } from '../gm/GameSocketBridge';
 import { createWallPopupComposition } from './WallPopupComposition';
@@ -49,10 +51,12 @@ import { createCardPopupComposition } from './card/CardPopupComposition';
 import { createLeaguePopupComposition } from './LeaguePopupComposition';
 import { createLeagueCreatePopupComposition } from './LeagueCreatePopupComposition';
 import { createLeagueDonatePopupComposition } from './LeagueDonatePopupComposition';
+import { createMonthCardGiftPopupComposition } from './MonthCardGiftPopupComposition';
 import { ensureZCRuntimeCompiled } from '../zcds/application/ZCRuntimePrecompiler';
 import { resetZCRuntime } from '../zcds/model/ZCGameRuntimeConfig';
 import { createZCBattleWarmupPlan, ZC_BATTLE_DOWNLOAD_PREFABS } from '../zcds/model/ZCGameResourcePlan';
 import { cardRepository } from '../card/CardRepository';
+import { sevenDayRepository } from '../sevenDay/SevenDayRepository';
 import { createLineupPowerWatch, type ILineupPowerWatch } from '../card/LineupPowerWatch';
 import { releaseArtCache } from '../card/CardLineupIcons';
 import { releaseRedDotFrames } from '../common/RedDotArt';
@@ -64,13 +68,14 @@ import { LineupPowerToast } from '../common/LineupPowerToast';
 const { ccclass } = _decorator;
 const RESOURCE_LOAD_CONCURRENCY = 4;
 
-/** 会话/本地预览退出时释放跨会话静态美术缓存与表解析任务。 */
+/** 会话/本地预览退出时释放跨会话静态美术缓存、会话态与表解析任务。 */
 function releaseSessionArtCaches(): void {
     releaseArtCache();
     releaseRedDotFrames();
     releaseRewardItemArt();
     HeadArt.releaseSessionArt();
     releaseAllSessionSpriteFrameCaches();
+    sevenDayRepository.reset();
 }
 
 /**
@@ -155,14 +160,35 @@ export class ProcedureBootstrap extends Component {
         // 「获得奖励」弹窗出口 → app 层的 `ShowRewardPage`。放在组合根的原因同 `showTip`
         // （framework 不反向依赖 app）。`ShowRewardPage` 内部只走 `PopupManager`，没有前置依赖；
         // 没有 `PopupManager` 时 `PopupBase.open` 会打一条 error 并返 null，不会抛。
+        const rewardQueue = new ShowRewardQueue({
+            open(request, onDone) {
+                let finished = false;
+                const finish = (): void => {
+                    if (finished) return;
+                    finished = true;
+                    onDone();
+                };
+                void ShowRewardPage.open({
+                    userData: request,
+                    onClose: finish,
+                }).then((popup) => {
+                    if (!popup) finish();
+                }, (error) => {
+                    console.error('[ProcedureBootstrap] 获得奖励弹窗打开失败', error);
+                    finish();
+                });
+            },
+        });
         FW.showReward = (goods, isGold, soundKey) => {
-            void ShowRewardPage.open({ userData: { goods, isGold, soundKey } });
+            rewardQueue.enqueue({ goods, isGold, soundKey });
         };
         // 对齐 2.0 `ModelStore.enter()`：支付请求/中心服开单本身不代表发货，必须等游戏服
         // `CmdRechargeBroMsg`。首充、灵玉直充等所有充值入口共用这一条全局结算出口。
         GameNet.instance.addEvent('CmdRechargeBroMsg', this, this.onRechargeSettled);
         GameNet.instance.addEvent('CmdItemRewardBroMsg', this, this.onItemReward);
         GameNet.instance.addEvent('CmdGranaryUpdateBroMsg', this, applyGranaryHarvestPush);
+        GameNet.instance.configureSessionTeardown(() => { CenterPaymentService.current?.clear(); });
+        GameNet.instance.configureRecoveryPresenter(new ReconnectRecoveryPresenter(GameNet.instance));
         EventMgr.instance.on(REWARD_ITEM_DETAIL_INTENT, this.onRewardItemDetail, this);
         EventMgr.instance.on(REWARD_GEM_DETAIL_INTENT, this.onRewardGemDetail, this);
         EventMgr.instance.on(MAIN_JUMP_EVENT, this.onMainJumpOutsideMain, this);
@@ -209,7 +235,7 @@ export class ProcedureBootstrap extends Component {
         AudioMgr.instance.init();
         bindAudioToFramework(FW);
         // 红点变量注册 —— 必须早于任何界面调 `ToolSet.AddScriptListener(expr)`，
-        // 否则表达式里的 `[RDXxx]` 找不到类、静默退化成 0（见 RdRegistry 文件头）。
+        // 否则表达式里的 `[RDXxx]` 找不到类、静默退化成 0（见 docs/design/红点变量体系.md）。
         // 幂等，重复进场景重复调无副作用。
         registerRdVars();
     }
@@ -252,7 +278,8 @@ export class ProcedureBootstrap extends Component {
                 ?? createRankMatchPopupComposition(manager.context, view, reader, previewLabel)
                 ?? createRoleSkinPopupComposition(manager.context, view)
                 ?? createTreasurePopupComposition(manager.context, view)
-                ?? createTowerPopupComposition(manager.context, view));
+                ?? createTowerPopupComposition(manager.context, view)
+                ?? createMonthCardGiftPopupComposition(manager.context, view));
     }
     private registerRoutes(manager: ProcedureManager): void {
         manager.registerRoute(GameRoute.Update, ProcedureUpdate);
@@ -275,6 +302,8 @@ export class ProcedureBootstrap extends Component {
         this.resourceLoads = null;
         try { resourceLoads?.dispose(); }
         finally {
+            GameNet.instance.configureRecoveryPresenter(null);
+            GameNet.instance.configureSessionTeardown(null);
             GameNet.instance.removeEvent('CmdRechargeBroMsg', this, this.onRechargeSettled);
             GameNet.instance.removeEvent('CmdItemRewardBroMsg', this, this.onItemReward);
             GameNet.instance.removeEvent('CmdGranaryUpdateBroMsg', this, applyGranaryHarvestPush);

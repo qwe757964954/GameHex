@@ -67,7 +67,15 @@ export class ShowRewardPage extends PopupBase {
             return;
         }
 
-        const entries = await this.resolveEntries(goods);
+        let entries: IRewardEntry[];
+        try {
+            entries = await this.resolveEntries(goods);
+        } catch (error) {
+            if (!this.alive) return;
+            console.warn('[ShowRewardPage] 奖励表读取失败', error);
+            this.close(PopupCloseReason.Manual);
+            return;
+        }
         if (!this.alive) return;
         this.entries = entries;
     }

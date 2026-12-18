@@ -331,6 +331,13 @@ test('A7b｜宝石奖励：gemId 走 gem 部位 + gemQuality 图标/品质，pay
     // 非宝石 resId 不受影响，仍按两张道具表解析
     const normal = rewardEntryOf({ resId: 999999, number: 1 }, emptyItems, emptyResources, tables);
     assert.deepEqual([normal.quality, normal.iconPath], [1, '']);
+
+    // gemQuality 缺目标品质行时只降级图标，底框品质仍按 gemId / payload，不能压回 1
+    const missingRow = rewardEntryOf({ resId: 1006001, number: 1 }, emptyItems, emptyResources, {
+        gems: tables.gems,
+        qualities: parseGemQualityRows([{ quality: 1, desc: '白色', icon: '图标_宝石_白色' }]),
+    });
+    assert.deepEqual([missingRow.quality, missingRow.iconPath], [7, 'icons/gem/图标_宝石_白色']);
 });
 
 test('A8｜动画时间轴：FGUI 帧率 60，错峰是 100×(index+1) ms', () => {
@@ -997,7 +1004,11 @@ test('虚拟槽位回收后，延迟动画不能改变列表管理的 active', (
             property: () => () => {},
         },
         Component, UIOpacity,
-        Color: class { constructor(public color?: unknown) {} },
+        Color: class {
+            r = 0; g = 0; b = 0; a = 0;
+            constructor(..._args: unknown[]) {}
+            set(r: number, g: number, b: number, a: number) { this.r = r; this.g = g; this.b = b; this.a = a; }
+        },
         Tween: { stopAllByTarget() {} },
         tween: () => chain,
         Vec3: class { constructor(public x: number, public y: number, public z: number) {} },
@@ -1009,7 +1020,15 @@ test('虚拟槽位回收后，延迟动画不能改变列表管理的 active', (
     }).outputText, { exports, require(name: string) {
         if (name === 'cc') return cc;
         if (name === '../common/RewardItemView') return { RewardItemView: class {} };
-        if (name === './ShowRewardTable') return { FGUI_FPS, SR_STAR_TRACKS };
+        if (name === './ShowRewardTable') return {
+            FGUI_FPS, SR_STAR_TRACKS,
+            SR_ITEM_APPEAR_TOTAL_SECONDS: 0.3,
+            showRewardGlowAlpha: () => 1,
+            showRewardItemScale: () => 0.2,
+            showRewardStarActive: () => true,
+            showRewardStarScale: () => 0,
+            showRewardStarTravelRatio: () => 0,
+        };
         throw new Error(`Unexpected dependency: ${name}`);
     } });
     const item = new exports.ShowRewardItem();
@@ -1033,14 +1052,13 @@ test('虚拟槽位回收后，延迟动画不能改变列表管理的 active', (
     assert.equal(item.opacity.opacity, 255);
 });
 
-test('D8｜Item：动画作废用 `animRevision` + `Tween.stopAllByTarget`（复用槽位不会画上一格轨迹）', () => {
-    assert.ok(/private animRevision = 0/.test(ITEM_SRC));
-    assert.ok(/this\.animRevision \+= 1/.test(ITEM_SRC), 'stopAnim 要作废在途回调');
-    assert.ok(/Tween\.stopAllByTarget\(this\.node\)/.test(ITEM_SRC));
-    assert.ok(/Tween\.stopAllByTarget\(star\.node\)/.test(ITEM_SRC), '星的 tween 也要停');
-    assert.ok(/rev === this\.animRevision/.test(ITEM_SRC), '回调里要核代号');
+test('D8｜Item：动画由 update(dt) 状态机推进（复用槽位不会画上一格轨迹）', () => {
+    assert.ok(/this\.appearing = false/.test(ITEM_SRC), 'stopAnim 要停止 update 推进');
+    assert.ok(/applyAppearFrame\(this\.appearElapsed\)/.test(ITEM_SRC), 'update 应按 elapsed 写帧');
+    assert.equal(/\btween\s*\(/.test(ITEM_SRC), false, '出现动画不再走 tween');
     assert.ok(/SR_STAR_TRACKS\[i\]/.test(ITEM_SRC), '轨迹必须按序取表');
     assert.ok(/resetAppear\(\): void \{\n\s+this\.stopAnim\(\);/.test(ITEM_CODE), 'resetAppear 先停动画');
+    assert.equal(/new Color\(current/.test(ITEM_CODE), false, '逐帧改色必须复用 scratch Color，避免每帧分配');
     // `resetAppear` 必须把 5 星摆回 `track.from`（与 C8 的 prefab 静置位是同一组数字）
     assert.ok(/star\.node\.setPosition\(track\.from\[0\], track\.from\[1\], 0\)/.test(ITEM_SRC));
     // 不许写 `off(...)`（规则 71：会中断销毁链）
@@ -1162,9 +1180,9 @@ test('F4｜反向守卫：`HeadGridList` 的死回调 + 错误滚动模型都不
     // ① 死回调：`onItemClick` 必须**真的被调用**（此前只声明不调用 ⇒ 换头像点一格选不中）
     assert.ok(/this\.onItemClick\?\.\(dataIndex\)/.test(HEAD_SRC), 'onItemClick 必须被调用（死回调回归）');
     assert.ok(/private onSlotTap\(slot: number\): void/.test(HEAD_SRC), '缺 onSlotTap');
-    assert.ok(/slots\[i\]\.on\(Node\.EventType\.TOUCH_END, \(\) => this\.onSlotTap\(i\)\)/.test(HEAD_SRC),
-        '槽位要绑 TOUCH_END 并捕获槽位序号');
-    assert.ok(!/Button\.EventType\.CLICK/.test(HEAD_CODE), '槽位没有 cc.Button（规则 81b）');
+    assert.ok(/slots\[i\]\.on\(Button\.EventType\.CLICK, this\.onSlotButtonClick, this\)/.test(HEAD_SRC),
+        '槽位要绑 Button CLICK 并用命名处理器');
+    assert.ok(!/slots\[i\]\.on\(Node\.EventType\.TOUCH_END/.test(HEAD_CODE), '槽位已挂 cc.Button，不再退回 TOUCH_END');
     // ② 滚动模型：禁 Content 位移
     assert.ok(!/applyScroll/.test(HEAD_CODE), '不该有 applyScroll（旧模型的病灶）');
     assert.ok(!/this\.content\.setPosition\(/.test(HEAD_CODE), '禁让 Content 位移');

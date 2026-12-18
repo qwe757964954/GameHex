@@ -30,6 +30,7 @@ export class ShowRewardItem extends Component {
 
     private appearing = false;
     private appearElapsed = 0;
+    private readonly scratchColor = new Color(255, 255, 255, 255);
 
     render(data: IRewardItemData): void {
         this.rewardItem.render(data);
@@ -129,6 +130,7 @@ export class ShowRewardItem extends Component {
 
     private applyGlowAlpha(alpha: number): void {
         const current = this.glow.color;
-        this.glow.color = new Color(current.r, current.g, current.b, alpha);
+        this.scratchColor.set(current.r, current.g, current.b, alpha);
+        this.glow.color = this.scratchColor;
     }
 }

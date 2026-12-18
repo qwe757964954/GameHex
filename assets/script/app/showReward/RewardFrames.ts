@@ -4,7 +4,6 @@ import { bundleForPath } from '../../core/asset/BundleCatalog';
 import { spriteFramePathOf } from '../ArtPaths';
 import { itemQualityFrameRelPath, loadItemIconArt, loadItemQualityFrame } from '../itemdetail/ItemDetailArtLoader';
 import { SpriteFrame } from 'cc';
-import { RefUtil } from '../../framework/ref/RefUtil';
 import { parseItemRows, parseRolePropertyRows, type IResGoodsInfo as IActivityGoodsInfo } from '../common/ResTypes';
 import { parseCmdGoodsList, rewardEntryOf, sortRewardEntries, type IShowRewardEntry as IRewardEntry } from '../common/RewardEntries';
 import {
@@ -27,12 +26,12 @@ export interface IRewardGoodsTables {
     readonly gems: IGemTables;
 }
 
-export async function loadRewardGoodsTables(configs?: ConfigService): Promise<IRewardGoodsTables> {
+export async function loadRewardGoodsTables(configs: ConfigService): Promise<IRewardGoodsTables> {
     const [itemRows, resourceRows, gemRows, gemQualityRows] = await Promise.all([
-        configs ? configs.getTable(ITEM_TABLE) : RefUtil.instance.getRefAllAsync(ITEM_TABLE),
-        configs ? configs.getTable(ROLE_PROPERTY_TABLE) : RefUtil.instance.getRefAllAsync(ROLE_PROPERTY_TABLE),
-        configs ? configs.getTable(GEM_TABLE) : RefUtil.instance.getRefAllAsync(GEM_TABLE),
-        configs ? configs.getTable(GEM_QUALITY_TABLE) : RefUtil.instance.getRefAllAsync(GEM_QUALITY_TABLE),
+        configs.getTable(ITEM_TABLE),
+        configs.getTable(ROLE_PROPERTY_TABLE),
+        configs.getTable(GEM_TABLE),
+        configs.getTable(GEM_QUALITY_TABLE),
     ]);
     return {
         items: parseItemRows(itemRows ?? []),
@@ -68,11 +67,11 @@ export function loadRewardFrames(entries: readonly IRewardEntry[], resources?: I
 
 export async function resolveCmdGoodsFrames(
     raw: unknown,
-    resources?: IControllerResources,
+    resources: IControllerResources,
 ): Promise<{ entry: IRewardEntry; frames: IRewardFrames }[]> {
     const goods = parseCmdGoodsList(raw);
     if (!goods.length) return [];
-    const tables = await loadRewardGoodsTables(resources?.configs);
+    const tables = await loadRewardGoodsTables(resources.configs);
     const entries = sortRewardEntries(goods.map((one) => rewardEntryOf(one, tables.items, tables.resources, tables.gems)));
     const frames = await loadRewardFrames(entries, resources);
     return entries.map((entry, index) => ({ entry, frames: frames[index] }));

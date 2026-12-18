@@ -86,6 +86,7 @@ function serviceFixture(decoder?: (bytes: unknown, name: string) => unknown) {
         },
         '../net/RequestGuard': { toCount },
         './BattleResultTable': BattleResultTable,
+        '../../framework/log/DevLog': { devLog: () => {} },
         './BattleStartModel': { ZC_BATTLE_TYPE_CHAPTER, ZC_BATTLE_TYPE_SLG_PLAYER },
     });
     return {
@@ -354,7 +355,7 @@ test('C3 换算链真复用：结算页与奖励弹窗共用一份 RewardFrames'
     assert.doesNotMatch(rewardPage, /getRefAllAsync\('item'\)/, '两处各自拉表 = 两份换算迟早漂移');
     assert.match(rewardPage, /rewardEntryOf\(one, tables\.items, tables\.resources, tables\.gems\)/);
     assert.match(rewardPage, /item\.render\(\{ resId: entry\.resId, amount: entry\.number, quality: entry\.quality, iconPath: entry\.iconPath/);
-    assert.match(rewardPage, /loadRewardGoodsTables\(\)/);
+    assert.match(rewardPage, /loadRewardGoodsTables\(this\.configs\)/);
 });
 
 test('C4 结算页不许自己再拉奖励表 / 解析 CmdGoods（数据由 ZCGame 注入）', () => {

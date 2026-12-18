@@ -90,7 +90,7 @@ export class ShowRewardPage extends PopupBase {
     }
 
     private async resolveEntries(goods: readonly ICmdGoodsLike[]): Promise<IRewardEntry[]> {
-        const tables = await loadRewardGoodsTables();
+        const tables = await loadRewardGoodsTables(this.configs);
         return goods.map((one) => rewardEntryOf(one, tables.items, tables.resources, tables.gems));
     }
 

@@ -24,7 +24,7 @@ export class FW {
      * 缓存管理器。
      *
      * 源工程在 `App.initFWFunc()` 里用 DI 容器装配：`FW.CacheMgr = Container.inst().get("CacheMgr")`
-     * （`app/net/CacheMgr` → `app/generated/netProto/CacheMgrGen` → `GameCacheMgr`）。Demo3.8 不建容器：
+     * （`app/cache/CacheMgr` → `app/generated/netProto/CacheMgrGen` → `GameCacheMgr`）。Demo3.8 不建容器：
      * framework 层不能反过来 import app 层，所以这里只做**惰性兜底**（new 框架基类 + setter 允许外部注入）。
      * 真正的装配在 `app/net/GameNet.doPrepare()`：`FW.CacheMgr = CacheMgr.instance` ——
      * 别省这一步，否则收包写进兜底实例、业务从 `CacheMgr.instance` 读，两份 GameCache 各自为空。
@@ -117,7 +117,8 @@ export class FW {
      *
      * 与 `showTip` 同口径：framework 层不能反向 import app 层
      * （`FW → ShowRewardPage → PopupManager → FW` 是循环引用），所以这里只留一个可注入的
-     * 空实现 —— 由组合根 `app/bootstrap/ProcedureBootstrap.onLoad()` 接成 `ShowRewardPage.open`。
+     * 空实现 —— 由组合根 `app/bootstrap/ProcedureBootstrap.onLoad()` 接成
+     * `ShowRewardLauncher.showRewardQueued` 奖励弹窗队列入口。
      * 注入之前调用是**静默丢弃**，与 showLoading / playSound 等尚未落地的能力同口径，不会崩。
      *
      * @param goods  奖励明细（`CmdGoods[]`，`{resId, number}`）

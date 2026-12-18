@@ -15,7 +15,7 @@ test('空奖励立即关闭，加载中关闭后不应用迟到奖励', async ()
             cc: ccStub(), '/PopupBase': { PopupBase }, '/PopupDef': { PopupCloseReason: { Manual: 0 } },
             '/FW': { FW: {} },
             '/ItemInfoPage': {}, '/ItemDetailTable': {}, '/VScrollView': {}, '/ShowRewardItem': {},
-            '/ShowRewardTexts': {}, '/RewardFrames': {}, '/ShowRewardTable': table,
+            '/ShowRewardTexts': {}, '/ShowRewardTable': table,
             '/RewardEntries': rewardEntries,
         } });
     assert.deepEqual(unresolved, []);

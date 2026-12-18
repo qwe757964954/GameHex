@@ -297,7 +297,6 @@ function loadZCGameClass(): { ZCGame: any; Widget: unknown } {
         './view/ZCHudBossPanel': {}, './application/ZCClientCombatConfig': {},
         './view/ZCGameRenderWorld': {}, './view/ZCGameViewUtil': {},
         '../battle/BattleResultService': { BattleResultService: { ensureListening: () => {} } },
-        '../showReward/RewardFrames': { resolveCmdGoodsFrames: () => Promise.resolve([]) },
         '../itemdetail/ItemDetailTable': { itemNumberTextOf: (n: unknown) => String(n) },
         './model/ZCGameRuntimeConfig': {}, './model/ZCSeededRandom': {},
         // ZCGame.ts:14 值导入 `ZCDC_LOG_WARNINGS`（日志开关表）。缺桩 ⇒ `runInNewContext`

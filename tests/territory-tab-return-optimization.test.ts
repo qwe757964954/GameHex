@@ -14,7 +14,10 @@ import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuid
 import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import { CHEST_EVENTS } from '../assets/script/app/main/ChestEvents';
 import { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS } from '../assets/script/app/main/ChestGuideConfig';
-import { LINEUP_GUIDE_FOCUS } from '../assets/script/app/guide/model/GuideLineupConfig';
+import {
+    LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_BOARD,
+    LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_UNLOCK,
+} from '../assets/script/app/guide/model/GuideLineupConfig';
 import { COMMON_TEXTS } from '../assets/script/app/common/CommonTexts';
 import * as chestTypes from '../assets/script/app/main/ChestTypes';
 import type { RequestMsg } from '../assets/script/framework/net/RequestMsg';
@@ -216,6 +219,8 @@ test('GuideComposition：本地已完成引导时跳过加载 GuideDialog 与立
         MainTabHost: { MainTabHost: class {}, MainTab: { Hero: 1, Territory: 3 } },
         CardLineupPage: { CardLineupPage },
         CardUpgradePage: { CardUpgradePage: class {} },
+        CardUnlockedPage: { CardUnlockedPage: class {} },
+        LineupBoardPage: { LineupBoardPage: class {} },
         LevelInfoPanel: { LevelInfoPanel: class {} },
         GuideEvents: {
             GuideEvent, GuideOutput,
@@ -234,11 +239,17 @@ test('GuideComposition：本地已完成引导时跳过加载 GuideDialog 与立
         MainTopHudToggle: { MainTopHudToggle: class {} },
         ChestEvents: { CHEST_EVENTS },
         ChestGuideConfig: { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS },
-        GuideLineupConfig: { LINEUP_GUIDE_FOCUS },
+        GuideLineupConfig: {
+            LINEUP_GUIDE_FOCUS,
+            LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_UNLOCK, LINEUP_GUIDE_STEP_BACK,
+            LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_BOARD,
+        },
         PopupManager: { PopupManager: { inst: { openedPopups: [], get: () => null } } },
         PopupDef: { PopupEvent },
         ShowRewardPage: { ShowRewardPage: class {} },
+        ShowRewardLauncher: { showRewardQueued: () => {} },
         GuideStepConfig: { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep },
+        DevLog: { devLog: () => {} },
     };
 
     const exports: Record<string, any> = {};

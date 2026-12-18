@@ -13,7 +13,10 @@ import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/terri
 import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep } from '../assets/script/app/guide/model/GuideStepConfig';
 import { CHEST_EVENTS } from '../assets/script/app/main/ChestEvents';
 import { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS } from '../assets/script/app/main/ChestGuideConfig';
-import { LINEUP_GUIDE_CARD_FOCUS, LINEUP_GUIDE_FOCUS } from '../assets/script/app/guide/model/GuideLineupConfig';
+import {
+    LINEUP_GUIDE_CARD_FOCUS, LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_BOARD,
+    LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_UNLOCK,
+} from '../assets/script/app/guide/model/GuideLineupConfig';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -96,6 +99,9 @@ function fixture(
         static open(params: object) { ShowRewardPage.opened.push(params); return Promise.resolve(null); }
     }
     class CardUpgradePage { guideCardId = ''; }
+    // 新英雄解锁页 / 布阵弹窗：只做 `instanceof` 与 `popupManager.get` 用（弹窗栈变化由用例驱动）。
+    class CardUnlockedPage {}
+    class LineupBoardPage {}
     // 领地宝箱演出链路上的两个全屏页 + 演出窗口事件（`GuideComposition` 靠它们判断「该让位」）。
     class TerritoryChestOpenPage {}
     class HeroObtainPage {}
@@ -226,6 +232,7 @@ function fixture(
     const imports: Record<string, object> = {
         cc: { Prefab: class {}, instantiate: () => instantiatedNode, UITransform: UITransformStub },
         ControllerBase: { ControllerBase },
+        DevLog: { devLog: () => {} },
         GuideController: { GuideController: FakeGuideController },
         // 门控按**表序**判「走到第几步」，桩里必须是真实 stepId 序列（第 26 条）。
         GuideLoader: {
@@ -245,6 +252,8 @@ function fixture(
         MainTabHost: { MainTabHost: class {}, MainTab: { Hero: 'hero', Territory: 'territory' } }, FW: { FW: {} },
         CardLineupPage: { CardLineupPage },
         CardUpgradePage: { CardUpgradePage },
+        CardUnlockedPage: { CardUnlockedPage },
+        LineupBoardPage: { LineupBoardPage },
         // 局内步了结：用真实现会 emit 事件，但这里的控制器是桩；只记调用次数就够验时序。
         // 战斗宝箱引导的链式接续：`9-1` 点开宝箱栏后当场上报 `chestPanelOpened`。
         GuideEvents: { GuideEvent, GuideOutput, reportGuideComplete: () => { completeReports += 1; },
@@ -255,7 +264,11 @@ function fixture(
         // 宝箱栏展开事件与两处焦点 key：用真常量，避免夹具抄一份字符串。
         ChestEvents: { CHEST_EVENTS },
         ChestGuideConfig: { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS },
-        GuideLineupConfig: { LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_CARD_FOCUS },
+        GuideLineupConfig: {
+            LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_CARD_FOCUS,
+            LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_UNLOCK, LINEUP_GUIDE_STEP_BACK,
+            LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_BOARD,
+        },
         MainTopHudToggle: { MainTopHudToggle: RealMainTopHudToggle },
         PopupDef: { PopupEvent }, PopupManager: { PopupManager: { inst: {
             openedPopups,
@@ -274,6 +287,9 @@ function fixture(
             },
         } } },
         ShowRewardPage: { ShowRewardPage },
+        ShowRewardLauncher: {
+            showRewardQueued: (goods: unknown[]) => { ShowRewardPage.open({ userData: { goods } }); },
+        },
         MainTaskDetailPage: { MainTaskDetailPage },
         MainTaskEntry: { MainTaskEntry: FakeMainTaskEntry },
         TerritoryChestOpenPage: { TerritoryChestOpenPage },
@@ -471,6 +487,20 @@ function fixture(
         closeCard(popup: CardUpgradePage) {
             setPopupOpen(popup, false);
         },
+        /** 新英雄解锁页（0→1 解锁展示）：整屏压在详情页上，引导要整层让位。 */
+        openUnlockPage() {
+            const popup = new CardUnlockedPage();
+            setPopupOpen(popup, true);
+            return popup;
+        },
+        closeUnlockPage(popup: object) { setPopupOpen(popup, false); },
+        /** 布阵弹窗：真正打开后才把 `11-4` 的强制步换成 `11-5` 弱引导。 */
+        openBoard() {
+            const popup = new LineupBoardPage();
+            setPopupOpen(popup, true);
+            return popup;
+        },
+        closeBoard(popup: object) { setPopupOpen(popup, false); },
         finishGoal: () => finishGoal(), goalCounts: () => ({ requests: goalRequests, cancels: goalCancels, opened: openedPopups.includes(goalPopup) }),
         reopenGoalManually: () => { openedPopups.splice(openedPopups.indexOf(goalPopup), 1, new MainTaskDetailPage()); },
         finishDialogs: () => finishDialogs({ groups: new Map() }),
@@ -566,42 +596,37 @@ test('重登落在领地页时，选卡或升级旧进度先指向英雄入口�
     } finally { f.composition.dispose(); }
 });
 
-test('更换阵容引导（11-1）：领地图上焦点退回底栏「英雄」，切到阵容页后命中「队伍编辑」锚点', async () => {
-    const state = { stepId: '11-1', finished: false, focusNode: LINEUP_GUIDE_FOCUS, completeCond: 'teamEditTapped' };
+test('解锁分裂菇 + 更换阵容引导（11-1）：领地图上退底栏「英雄」，卡牌页命中分裂菇卡牌单孔锚点', async () => {
+    const state = { stepId: LINEUP_GUIDE_STEP_CARD, finished: false, focusNode: LINEUP_GUIDE_CARD_FOCUS,
+        completeCond: 'cardSelected:68014', dialogId: 'D21' };
     const territory = fixture(false, false, 'territory');
     try {
         await tick();
         territory.render(state);
         assert.equal(territory.renderedFocus(), 'Main/CardEntry', '激活 332 时人在领地图 ⇒ 手指先指底栏「英雄」页签');
-        assert.equal(territory.focus(LINEUP_GUIDE_FOCUS)?.node, territory.cardTab);
+        assert.equal(territory.focus(LINEUP_GUIDE_CARD_FOCUS)?.node, territory.cardTab);
     } finally { territory.composition.dispose(); }
 
     const card = fixture(false, false, 'card');
     try {
         await tick();
-        const anchor = { key: LINEUP_GUIDE_FOCUS, alsoKey: LINEUP_GUIDE_CARD_FOCUS, handKey: LINEUP_GUIDE_CARD_FOCUS, shownAt: 1, node: { activeInHierarchy: true } };
         const sailor = { key: LINEUP_GUIDE_CARD_FOCUS, shownAt: 2, node: { activeInHierarchy: true } };
-        card.anchors.push(anchor, sailor);
+        card.anchors.push(sailor);
         card.render(state);
-        assert.equal(card.renderedFocus(), LINEUP_GUIDE_FOCUS, '切到阵容页后焦点回到按钮本身');
-        const target = card.focus(LINEUP_GUIDE_FOCUS);
-        assert.equal(target?.node, anchor.node);
-        assert.equal(target?.holes?.length, 1, '分裂菇卡牌同一个引导里挖第二个孔一起高亮');
-        assert.equal(target?.holes?.[0], sailor.node, '第二个孔落在分裂菇卡牌节点上');
-        assert.equal(target?.hand, sailor.node, '手指优先指分裂菇卡牌（先解锁它），队伍编辑只高亮');
+        assert.equal(card.renderedFocus(), LINEUP_GUIDE_CARD_FOCUS, '卡牌页上焦点就是分裂菇卡牌');
+        const target = card.focus(LINEUP_GUIDE_CARD_FOCUS);
+        assert.equal(target?.node, sailor.node);
+        assert.equal(target?.holes, undefined, '单孔：只高亮分裂菇卡牌，不再顺带挖「队伍编辑」');
+        assert.equal(target?.hand, undefined, '没配第二孔 / 手指标，手指自然落在主焦点（分裂菇卡）');
         assert.deepEqual(card.revealedCards, ['68014'], '卡库是虚拟列表 ⇒ 先把分裂菇卡滚进视口建出槽位');
     } finally { card.composition.dispose(); }
 
     const loading = fixture(false, false, 'card');
     try {
         await tick();
-        const anchor = { key: LINEUP_GUIDE_FOCUS, alsoKey: LINEUP_GUIDE_CARD_FOCUS, handKey: LINEUP_GUIDE_CARD_FOCUS, shownAt: 1, node: { activeInHierarchy: true } };
-        loading.anchors.push(anchor);
         loading.render(state);
-        const target = loading.focus(LINEUP_GUIDE_FOCUS);
-        assert.equal(target?.node, anchor.node, '分裂菇卡槽位还没建好时「队伍编辑」按钮照常高亮，不能整步失焦');
-        assert.equal(target?.holes, undefined, '卡牌锚点缺席就不画第二孔');
-        assert.equal(target?.hand, undefined, '手指目标缺席退回主焦点（按钮），不能整步没有手指');
+        const target = loading.focus(LINEUP_GUIDE_CARD_FOCUS);
+        assert.equal(target, null, '分裂菇卡槽位还没建好时不硬指别的节点（卡库滚出后重画再高亮）');
         assert.deepEqual(loading.revealedCards, ['68014'], '卡牌锚点没建好也要继续请求滚动');
     } finally { loading.composition.dispose(); }
 });
@@ -622,35 +647,147 @@ test('切页 setPageHost 先把当前步台词收起再重画：6-1 的 D12 跨�
     } finally { f.composition.dispose(); }
 });
 
-test('切页 setPageHost：换阵引导到阵容页保留 D21 台词条同步高亮，离开阵容页才收起', async () => {
+test('切页 setPageHost：换阵引导落回卡牌页 / 详情页保留台词条同步高亮，离开才收起', async () => {
     // 用户 2026-12-16：「这句话没有同步在英雄界面和挖孔高亮同步展示，现在只展示了挖孔高亮」。
-    // 11-1/D21 是跨页指路的旁支步：落回阵容页时台词条要继续和双孔一起展示；
-    // 只有其余页 / 其余步才按 6-1 D12 的口径先 hide 收起。
-    const state = { stepId: '11-1', finished: false, focusNode: LINEUP_GUIDE_FOCUS,
-        completeCond: 'teamEditTapped', dialogId: 'D21' };
+    // §232 拆段后 11-1~11-4 仍是跨页指路的强制步（卡牌页 → 详情页 → 卡牌页）：
+    // 落回这些页面时台词条要继续和挖孔一起展示；只有其余页 / 其余步才按 6-1 D12 的口径先 hide 收起。
+    const states = [
+        { stepId: LINEUP_GUIDE_STEP_CARD, finished: false, focusNode: LINEUP_GUIDE_CARD_FOCUS,
+            completeCond: 'cardSelected:68014', dialogId: 'D21' },
+        { stepId: LINEUP_GUIDE_STEP_UNLOCK, finished: false, focusNode: 'CardDetail/BtnUpgrade',
+            completeCond: 'cardLevelUp:68014', dialogId: 'D22' },
+        { stepId: LINEUP_GUIDE_STEP_BACK, finished: false, focusNode: 'CardDetail/Back',
+            completeCond: 'cardDetailBackTapped:68014', dialogId: 'D23' },
+        { stepId: LINEUP_GUIDE_STEP_EDIT, finished: false, focusNode: LINEUP_GUIDE_FOCUS,
+            completeCond: 'teamEditTapped', dialogId: 'D24' },
+    ];
     const card = fixture(false, false, 'card');
     try {
         await tick();
-        card.anchors.push(
-            { key: LINEUP_GUIDE_FOCUS, alsoKey: LINEUP_GUIDE_CARD_FOCUS, handKey: LINEUP_GUIDE_CARD_FOCUS, shownAt: 1, node: { activeInHierarchy: true } },
-            { key: LINEUP_GUIDE_CARD_FOCUS, shownAt: 2, node: { activeInHierarchy: true } },
-        );
-        card.render(state);
-        const hiddenBefore = card.counts().hidden;
-        const renderedBefore = card.counts().rendered;
-        card.setPageHost();
-        assert.equal(card.counts().hidden, hiddenBefore, '落回阵容页不许把 D21 台词条收起（它要和挖孔一起展示）');
-        assert.equal(card.counts().rendered, renderedBefore + 1, '原地重画同一步，孔 / 光圈 / 手指改指新页面');
+        card.anchors.push({ key: LINEUP_GUIDE_CARD_FOCUS, shownAt: 2, node: { activeInHierarchy: true } });
+        for (const state of states) {
+            card.render(state);
+            const hiddenBefore = card.counts().hidden;
+            const renderedBefore = card.counts().rendered;
+            card.setPageHost();
+            assert.equal(card.counts().hidden, hiddenBefore,
+                `落回卡牌 / 详情页不许收起 ${state.stepId}/${state.dialogId} 台词条（它要和挖孔一起展示）`);
+            assert.equal(card.counts().rendered, renderedBefore + 1, '原地重画同一步，孔 / 光圈 / 手指改指新页面');
+        }
     } finally { card.composition.dispose(); }
 
     const territory = fixture(false, false, 'territory');
     try {
         await tick();
-        territory.render(state);
+        territory.render(states[0]);
         const hiddenBefore = territory.counts().hidden;
         territory.setPageHost();
-        assert.equal(territory.counts().hidden, hiddenBefore + 1, '不在阵容页时仍按旧口径先 hide 收起台词条');
+        assert.equal(territory.counts().hidden, hiddenBefore + 1, '不在卡牌页时仍按旧口径先 hide 收起台词条');
     } finally { territory.composition.dispose(); }
+});
+
+test('解锁分裂菇 + 更换阵容分段接续（11-1~11-5）：同拍换段，跨解锁页 / 布阵弹窗再进', async () => {
+    const card = fixture(false, false, 'card');
+    try {
+        await tick();
+        const mainDone = { stepId: '', finished: true, focusNode: '', completeCond: '' };
+        const stCard = { stepId: LINEUP_GUIDE_STEP_CARD, finished: false, focusNode: LINEUP_GUIDE_CARD_FOCUS,
+            completeCond: 'cardSelected:68014', dialogId: 'D21' };
+        card.render(stCard);
+
+        // 11-1 完成（点了分裂菇卡）→ 同拍接 11-2（详情页解锁按钮），中间不收层。
+        const hiddenAtStart = card.counts().hidden;
+        card.render(mainDone, LINEUP_GUIDE_STEP_CARD, true);
+        assert.deepEqual(card.enters(), [LINEUP_GUIDE_STEP_UNLOCK], '点分裂菇卡完成 11-1 同拍接 11-2');
+        assert.equal(card.counts().hidden, hiddenAtStart, '接上了就不收层');
+
+        // 11-2 只认分裂菇这张卡的详情弹窗：别的卡在前台时暂停，不把解锁按钮硬指上去。
+        const upgrade = card.openCard('68014');
+        const stUnlock = { stepId: LINEUP_GUIDE_STEP_UNLOCK, finished: false, focusNode: 'CardDetail/BtnUpgrade',
+            completeCond: 'cardLevelUp:68014', dialogId: 'D22' };
+        let rendered = card.counts().rendered;
+        card.render(stUnlock);
+        assert.equal(card.counts().rendered, rendered + 1, '同一张卡的详情在前台照常画 11-2');
+        const wrong = card.openCard('68012');
+        rendered = card.counts().rendered;
+        let hidden = card.counts().hidden;
+        card.render(stUnlock);
+        assert.equal(card.counts().rendered, rendered, '别的卡详情在前台时暂停 11-2');
+        assert.equal(card.counts().hidden, hidden + 1, '暂停时整层收起');
+        card.closeCard(wrong);
+
+        // 11-2 完成 → 先收层，等新英雄解锁页关掉才接 11-3（不能抢跑把遮罩压在解锁页上）。
+        card.render(mainDone, LINEUP_GUIDE_STEP_UNLOCK, true);
+        assert.deepEqual(card.enters(), [LINEUP_GUIDE_STEP_UNLOCK], '解锁页还没关不抢跑 11-3');
+        const unlock = card.openUnlockPage();
+        rendered = card.counts().rendered;
+        hidden = card.counts().hidden;
+        card.render(stUnlock);
+        assert.equal(card.counts().rendered, rendered, '解锁页整屏在前台时引导层不画');
+        assert.equal(card.counts().hidden, hidden + 1, '解锁页一打开就整层收起（holeLock 遮罩不能挡住关闭点击）');
+        card.closeUnlockPage(unlock);
+        assert.deepEqual(card.enters(), [LINEUP_GUIDE_STEP_UNLOCK, LINEUP_GUIDE_STEP_BACK],
+            '解锁页关闭后才接 11-3（详情页返回按钮）');
+
+        const stBack = { stepId: LINEUP_GUIDE_STEP_BACK, finished: false, focusNode: 'CardDetail/Back',
+            completeCond: 'cardDetailBackTapped:68014', dialogId: 'D23' };
+        rendered = card.counts().rendered;
+        card.render(stBack);
+        assert.equal(card.counts().rendered, rendered + 1, '11-3 落回同一张卡的详情页照常画返回按钮');
+
+        // 11-3 完成 → 同拍接 11-4（回卡牌页点队伍编辑）。
+        card.render(mainDone, LINEUP_GUIDE_STEP_BACK, true);
+        assert.deepEqual(card.enters(),
+            [LINEUP_GUIDE_STEP_UNLOCK, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_EDIT],
+            '点返回完成 11-3 同拍接 11-4');
+
+        card.closeCard(upgrade);
+        const stEdit = { stepId: LINEUP_GUIDE_STEP_EDIT, finished: false, focusNode: LINEUP_GUIDE_FOCUS,
+            completeCond: 'teamEditTapped', dialogId: 'D24' };
+        rendered = card.counts().rendered;
+        card.render(stEdit);
+        assert.equal(card.counts().rendered, rendered + 1, '11-4 回到卡牌页画「队伍编辑」单孔');
+
+        // 11-4 完成 → 等布阵弹窗真的打开才切 11-5 弱引导。
+        card.render(mainDone, LINEUP_GUIDE_STEP_EDIT, true);
+        assert.deepEqual(card.enters(),
+            [LINEUP_GUIDE_STEP_UNLOCK, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_EDIT],
+            '布阵弹窗没开不抢跑 11-5');
+        const board = card.openBoard();
+        assert.deepEqual(card.enters(),
+            [LINEUP_GUIDE_STEP_UNLOCK, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_BOARD],
+            '布阵弹窗打开后进入 11-5 弱引导');
+        const stBoard = { stepId: LINEUP_GUIDE_STEP_BOARD, finished: false, focusNode: '',
+            completeCond: 'lineupCardDeployed', dialogId: 'D25', maskType: GuideMaskType.None };
+        rendered = card.counts().rendered;
+        card.render(stBoard);
+        assert.equal(card.counts().rendered, rendered + 1, '11-5 弱引导在布阵弹窗打开到一半时就该出台词条');
+        card.closeBoard(board);
+    } finally { card.composition.dispose(); }
+});
+
+test('解锁分裂菇：详情页不在前台时 CardDetail/Back 焦点退回分裂菇卡，其他卡详情不接手', async () => {
+    const card = fixture(false, false, 'card');
+    try {
+        await tick();
+        const sailor = { key: LINEUP_GUIDE_CARD_FOCUS, shownAt: 2, node: { activeInHierarchy: true } };
+        card.anchors.push(sailor);
+        const stBack = { stepId: LINEUP_GUIDE_STEP_BACK, finished: false, focusNode: 'CardDetail/Back',
+            completeCond: 'cardDetailBackTapped:68014', dialogId: 'D23' };
+        card.render(stBack);
+        assert.equal(card.renderedFocus(), LINEUP_GUIDE_CARD_FOCUS, '详情页关了就退回卡牌页的分裂菇卡');
+        assert.equal(card.focus('CardDetail/Back')?.node, sailor.node);
+
+        const upgrade = card.openCard('68014');
+        card.render(stBack);
+        assert.equal(card.renderedFocus(), 'CardDetail/Back', '同一张卡详情在前台时保留返回按钮焦点');
+        const wrong = card.openCard('68012');
+        const rendered = card.counts().rendered;
+        card.render(stBack);
+        assert.equal(card.counts().rendered, rendered, '别的卡详情在前台时 11-3 让位');
+        card.closeCard(wrong);
+        card.closeCard(upgrade);
+    } finally { card.composition.dispose(); }
 });
 
 test('删除任务引导后：任务入口不再等某一步，4-6 之后跟常驻 HUD 一起放开', async () => {

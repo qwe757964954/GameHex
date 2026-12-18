@@ -1169,12 +1169,14 @@ test('F1｜`FW.showReward` 是可注入出口，`FW.ShowReward` 只做转交（�
     assert.ok(!/from '\.\.\/app\//.test(FW_SRC), 'framework 层不得反向 import app');
 });
 
-test('F2｜组合根把出口接到 `ShowRewardPage.open`（经队列串行展示）', () => {
-    assert.ok(/import \{ ShowRewardPage \} from '\.\.\/showReward\/ShowRewardPage';/.test(BOOTSTRAP_SRC));
-    assert.ok(/import \{ ShowRewardQueue \} from '\.\.\/showReward\/ShowRewardQueue';/.test(BOOTSTRAP_SRC));
+test('F2｜组合根把出口接到奖励弹窗队列入口（串行展示且允许多开）', () => {
+    assert.ok(/import \{ showRewardQueued \} from '\.\.\/showReward\/ShowRewardLauncher';/.test(BOOTSTRAP_SRC));
     assert.ok(/FW\.showReward = \(goods, isGold, soundKey\) =>/.test(BOOTSTRAP_SRC), '组合根要注入实现');
-    assert.ok(/rewardQueue\.enqueue\(\{ goods, isGold, soundKey \}\)/.test(BOOTSTRAP_SRC), '出口要经奖励队列排队');
-    assert.ok(/ShowRewardPage\.open\(\{[\s\S]*?userData: request,[\s\S]*?onClose: finish,/.test(BOOTSTRAP_SRC), '队列宿主负责打开并在关闭后继续');
+    assert.ok(/showRewardQueued\(goods, \{ isGold, soundKey \}\)/.test(BOOTSTRAP_SRC), '出口要经奖励队列排队');
+    const launcher = readFileSync('assets/script/app/showReward/ShowRewardLauncher.ts', 'utf8');
+    assert.ok(/new ShowRewardQueue\(/.test(launcher), '队列宿主统一由 launcher 持有');
+    assert.ok(/allowMultiple: true/.test(launcher), '队列弹窗不与其他奖励窗争单实例');
+    assert.ok(/ShowRewardPage\.open\(\{[\s\S]*?onClose: finish/.test(launcher), 'launcher 负责打开并在关闭后继续排空队列');
     // 注入点必须与 showTip / playSound 同处（都在 onLoad 里、且早于导航）
     const onLoadAt = BOOTSTRAP_SRC.indexOf('onLoad(): void {');
     const bindAt = BOOTSTRAP_SRC.indexOf('this.configurePresentation();');

@@ -20,8 +20,7 @@ import { ProcedureMatching } from '../procedure/ProcedureMatching';
 import { ProcedurePostLogin } from '../procedure/ProcedurePostLogin';
 import { ProcedureUpdate } from '../procedure/ProcedureUpdate';
 import { AppSessionAssetService } from '../session/AppSessionAssetService';
-import { ShowRewardPage } from '../showReward/ShowRewardPage';
-import { ShowRewardQueue } from '../showReward/ShowRewardQueue';
+import { showRewardQueued } from '../showReward/ShowRewardLauncher';
 import { Toast } from '../common/Toast';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupLayer } from '../../framework/ui/PopupDef';
@@ -33,6 +32,7 @@ import {
 } from '../common/RewardItemEvents';
 import { ItemInfoPage } from '../itemdetail/ItemInfoPage';
 import { RoleGemInfoPopup } from '../role/RoleGemInfoPopup';
+import { createRoleRepositoryPort } from '../role/RoleRepositoryPort';
 import { registerRdVars } from '../rd/RdRegistry';
 import { GameNet } from '../net/GameNet';
 import { ReconnectRecoveryPresenter } from '../login/ReconnectRecoveryPresenter';
@@ -108,7 +108,7 @@ export class ProcedureBootstrap extends Component {
         if (!/^[1-9]\d*$/.test(gemId)) return;
         // 与物品详情同一层：奖励弹窗 / 战斗结算页之上；允许叠开，不打断奖励领取。
         void RoleGemInfoPopup.open({
-            userData: { gemId },
+            userData: { gemId, onlyShow: true, port: createRoleRepositoryPort() },
             layer: PopupLayer.System,
             allowMultiple: true,
         }).catch(error => { console.error('[RewardItem] 打开宝石详情失败', error); });
@@ -157,30 +157,10 @@ export class ProcedureBootstrap extends Component {
         // 放在组合根而不是 FW.ts 里，是为了守住「framework 不反向依赖 app」这条线；
         // 赋值是幂等的，重复进场景也不会出问题。
         FW.showTip = (tip: string) => { Toast.show(tip); };
-        // 「获得奖励」弹窗出口 → app 层的 `ShowRewardPage`。放在组合根的原因同 `showTip`
-        // （framework 不反向依赖 app）。`ShowRewardPage` 内部只走 `PopupManager`，没有前置依赖；
-        // 没有 `PopupManager` 时 `PopupBase.open` 会打一条 error 并返 null，不会抛。
-        const rewardQueue = new ShowRewardQueue({
-            open(request, onDone) {
-                let finished = false;
-                const finish = (): void => {
-                    if (finished) return;
-                    finished = true;
-                    onDone();
-                };
-                void ShowRewardPage.open({
-                    userData: request,
-                    onClose: finish,
-                }).then((popup) => {
-                    if (!popup) finish();
-                }, (error) => {
-                    console.error('[ProcedureBootstrap] 获得奖励弹窗打开失败', error);
-                    finish();
-                });
-            },
-        });
+        // 「获得奖励」弹窗出口 → app 层的奖励弹窗队列。放在组合根的原因同 `showTip`
+        // （framework 不反向依赖 app）。多个奖励连续到达时由队列串行展示，避免单实例吞掉后续奖励。
         FW.showReward = (goods, isGold, soundKey) => {
-            rewardQueue.enqueue({ goods, isGold, soundKey });
+            showRewardQueued(goods, { isGold, soundKey });
         };
         // 对齐 2.0 `ModelStore.enter()`：支付请求/中心服开单本身不代表发货，必须等游戏服
         // `CmdRechargeBroMsg`。首充、灵玉直充等所有充值入口共用这一条全局结算出口。

@@ -262,7 +262,7 @@ function hasDelegatedWiring(request: string, file: string, scope: string): boole
             && controller.includes("result.ok && result.rewards?.length")
             && controller.includes("kind: 'rewards', rewards: result.rewards")
             && view.includes("command.kind === 'rewards'")
-            && view.includes('ShowRewardPage.open') && view.includes('goods: command.rewards.map');
+            && view.includes('showRewardQueued(command.rewards.map(reward => ({ resId: reward.resId, number: reward.amount })))');
     }
     const methods: Record<string, string> = {
         RequestTerritoryUnlockCell: 'unlockCell', RequestTerritoryPassCell: 'passCell',

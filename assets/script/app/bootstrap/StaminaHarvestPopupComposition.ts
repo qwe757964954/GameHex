@@ -7,7 +7,7 @@ import { StaminaHarvestEvent, StaminaHarvestOutput, type StaminaHarvestOutputEve
 import { StaminaHarvestRepository } from '../adventure/application/StaminaHarvestRepository';
 import { StaminaHarvestPage } from '../adventure/view/StaminaHarvestPage';
 import { roleProperty } from '../generated/refGen/RefEnum';
-import { ShowRewardPage } from '../showReward/ShowRewardPage';
+import { showRewardQueued } from '../showReward/ShowRewardLauncher';
 
 class StaminaHarvestPopupComposition extends PopupSession<StaminaHarvestPage, StaminaHarvestController, StaminaHarvestOutputEvent> {
     constructor(context: IControllerContext, view: StaminaHarvestPage) {
@@ -24,9 +24,9 @@ class StaminaHarvestPopupComposition extends PopupSession<StaminaHarvestPage, St
                 this.view.render(output.state);
                 break;
             case StaminaHarvestOutput.Reward:
-                void ShowRewardPage.open({
-                    userData: { goods: [{ resId: roleProperty.end, number: String(output.amount) }] },
-                }).catch(error => { console.error('[StaminaHarvest] 奖励展示失败', error); });
+                showRewardQueued([{ resId: roleProperty.end, number: String(output.amount) }], {
+                    onFailed: error => { console.error('[StaminaHarvest] 奖励展示失败', error); },
+                });
                 break;
             case StaminaHarvestOutput.Tip:
                 FW.showTip(output.text);

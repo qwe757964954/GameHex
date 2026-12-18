@@ -2,6 +2,7 @@ export interface IShowRewardRequest {
     readonly goods: readonly unknown[];
     readonly isGold: boolean;
     readonly soundKey?: string;
+    readonly onFailed?: (error: unknown) => void;
 }
 
 export interface IShowRewardQueueHost {
@@ -17,7 +18,7 @@ export class ShowRewardQueue {
 
     enqueue(request: IShowRewardRequest): void {
         if (!request.goods || request.goods.length === 0) return;
-        this.pending.push({ goods: request.goods, isGold: request.isGold, soundKey: request.soundKey });
+        this.pending.push({ goods: request.goods, isGold: request.isGold, soundKey: request.soundKey, onFailed: request.onFailed });
         this.flush();
     }
 

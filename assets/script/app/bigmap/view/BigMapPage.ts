@@ -11,7 +11,7 @@ import { BIGMAP_CAMP_MOVE_TEXT } from '../model/BigMapCampMove';
 
 import { PopupCloseReason } from '../../../framework/ui/PopupDef';
 import { PopupManager } from '../../../framework/ui/PopupManager';
-import { ShowRewardPage } from '../../showReward/ShowRewardPage';
+import { showRewardQueued } from '../../showReward/ShowRewardLauncher';
 import { Toast } from '../../common/Toast';
 import { BigMapCityPopup, type IBigMapCityPopupContent } from './BigMapCityPopup';
 import { BigMapInfoPopup, type IBigMapInfoPopupContent } from './BigMapInfoPopup';
@@ -204,7 +204,7 @@ export class BigMapPage extends Component {
         if (!this.ready) return;
         const command = event.command;
         if (command.kind === BigMapViewCommand.Rewards) {
-            void ShowRewardPage.open({ userData: { goods: command.rewards.map(reward => ({ resId: reward.resId, number: reward.amount })) } });
+            showRewardQueued(command.rewards.map(reward => ({ resId: reward.resId, number: reward.amount })));
         } else if (command.kind === BigMapViewCommand.Feedback) this.feedback(command);
         else if (command.kind === BigMapViewCommand.FocusWorld) this.worldView.focusOn(command.hexId);
         else this.layout.focusBase(command.hexId);

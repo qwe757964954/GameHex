@@ -551,13 +551,14 @@ test('奖励详情由组合根响应，层级覆盖结算、预览不伪造背�
         if (name.endsWith('/RoleGemInfoPopup')) {
             return { RoleGemInfoPopup: { open: async options => { openedGems.push(options); return null; } } };
         }
+        if (name.endsWith('/RoleRepositoryPort')) return { createRoleRepositoryPort: () => ({}) };
         if (name.endsWith('/ReconnectRecoveryPresenter')) {
             return { ReconnectRecoveryPresenter: class { present() {} notifyRecovered() {} dispose() {} } };
         }
         if (name.endsWith('/GameNet')) return { GameNet: { instance: { addEvent() {}, removeEvent() {}, configureRecoveryPresenter() {}, configureSessionTeardown() {} } } };
         if (name.endsWith('/LineupPowerWatch')) return { createLineupPowerWatch: () => ({ dispose() {} }) };
         if (name.endsWith('/LineupPowerToast')) return { LineupPowerToast: { show() {} } };
-        if (name.endsWith('/ShowRewardQueue')) return { ShowRewardQueue: class { enqueue() {} } };
+        if (name.endsWith('/ShowRewardLauncher')) return { showRewardQueued() {} };
         if (name.endsWith('/FW')) return { FW: {} };
         return {};
     } });
@@ -638,7 +639,8 @@ test('通用奖励广播转交原始奖励明细，缺省列表为空，宿主�
         }
         if (name.endsWith('/LineupPowerWatch')) return { createLineupPowerWatch: () => ({ dispose() {} }) };
         if (name.endsWith('/LineupPowerToast')) return { LineupPowerToast: { show() {} } };
-        if (name.endsWith('/ShowRewardQueue')) return { ShowRewardQueue: class { enqueue() {} } };
+        if (name.endsWith('/ShowRewardLauncher')) return { showRewardQueued() {} };
+        if (name.endsWith('/RoleRepositoryPort')) return { createRoleRepositoryPort: () => ({}) };
         if (name.endsWith('/FW')) return { FW: { ShowReward: goods => rewards.push(goods) } };
         return {};
     } });

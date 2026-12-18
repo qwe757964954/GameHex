@@ -31,9 +31,15 @@ import { SR_ART_NAMES, SR_ART_SLICED, SR_ART_TILED } from '../assets/script/app/
 import { SHOW_REWARD_SOUNDS, SHOW_REWARD_TEXTS, showRewardSoundKey } from '../assets/script/app/showReward/ShowRewardTexts';
 import {
     FGUI_FPS,
+    SR_ENTER_DURATION,
+    SR_HINT_REVEAL_DELAY,
+    SR_ITEM_APPEAR_START_SCALE,
+    SR_PANEL_ENTER_START_SCALE,
     SR_STAGGER_MS,
     SR_STAR_COUNT,
     SR_STAR_TRACKS,
+    SR_TITLE_ENTER_DELAY,
+    SR_TITLE_ENTER_START_SCALE,
     framesToSeconds,
     staggerSecondsOf,
 } from '../assets/script/app/showReward/ShowRewardTable';
@@ -345,6 +351,12 @@ test('A8｜动画时间轴：FGUI 帧率 60，错峰是 100×(index+1) ms', () =
     assert.equal(framesToSeconds(5), 5 / 60);
     assert.equal(framesToSeconds(0), 0);
     assert.equal(framesToSeconds(13), 13 / 60);
+    assert.equal(SR_PANEL_ENTER_START_SCALE, 0.3);
+    assert.equal(SR_TITLE_ENTER_START_SCALE, 0.46);
+    assert.equal(SR_ITEM_APPEAR_START_SCALE, 0.2);
+    assert.equal(SR_ENTER_DURATION, 5 / 60);
+    assert.equal(SR_TITLE_ENTER_DELAY, 3 / 60);
+    assert.equal(SR_HINT_REVEAL_DELAY, 4 / 60);
     assert.equal(SR_STAGGER_MS, 100);
     assert.equal(staggerSecondsOf(0), 0.1);
     assert.equal(staggerSecondsOf(1), 0.2);
@@ -783,15 +795,14 @@ test('D2｜空奖励直接关窗，异步结果只用 alive 判定', () => {
     assert.match(PAGE_CODE, /this\.entries = sortRewardEntries\(entries\)/);
 });
 
-test('D3｜入场动效：PanelBg / TitleRibbon 缩放 + Hint 延迟显示，全走 `framesToSeconds`', () => {
+test('D3｜入场动效：PanelBg / TitleRibbon 缩放 + Hint 延迟显示，统一消费时间轴常量', () => {
     assert.ok(/private playEnterAnimation\(\)/.test(PAGE_SRC));
-    assert.ok(/this\.panelBg\.setScale\(1, 0\.3, 1\)/.test(PAGE_SRC), 'PanelBg 起手 (1,0.3)');
-    assert.ok(/this\.titleRibbon\.setScale\(1, 0\.46, 1\)/.test(PAGE_SRC), 'TitleRibbon 起手 (1,0.46)');
-    assert.ok(/framesToSeconds\(3\)/.test(PAGE_SRC), '标题延迟 3 帧');
-    assert.ok(/framesToSeconds\(4\)/.test(PAGE_SRC), '提示条延迟 4 帧');
-    assert.ok(/framesToSeconds\(5\)/.test(PAGE_SRC), '缩放时长 5 帧');
-    // 不许出现手写的秒数（0.083 / 0.05 之类）—— 帧率一变就静默歪掉
-    assert.ok(!/to\(0\.0\d+,/.test(PAGE_SRC), '不要手写秒数，请用 framesToSeconds');
+    assert.ok(/this\.panelBg\.setScale\(1, SR_PANEL_ENTER_START_SCALE, 1\)/.test(PAGE_SRC), 'PanelBg 起手 scale 来自时间轴常量');
+    assert.ok(/this\.titleRibbon\.setScale\(1, SR_TITLE_ENTER_START_SCALE, 1\)/.test(PAGE_SRC), 'TitleRibbon 起手 scale 来自时间轴常量');
+    assert.ok(/SR_TITLE_ENTER_DELAY/.test(PAGE_SRC), '标题延迟消费常量');
+    assert.ok(/SR_HINT_REVEAL_DELAY/.test(PAGE_SRC), '提示条延迟消费常量');
+    assert.ok(/SR_ENTER_DURATION/.test(PAGE_SRC), '缩放时长消费常量');
+    assert.ok(!/to\(0\.0\d+,/.test(PAGE_SRC), '不要手写秒数，请用时间轴常量');
 });
 
 test('D3b｜首帧不许闪全尺寸：入场起手态必须在 onOpen 的第一个 await 之前写好', () => {
@@ -920,7 +931,15 @@ test('D10｜只有一行奖励时网格视口抬到框体中心（上下居中�
         if (name === './ShowRewardTexts') return { SHOW_REWARD_TEXTS: {}, showRewardSoundKey: () => '' };
         if (name === './RewardFrames') return { loadRewardGoodsTables: () => ({}) };
         if (name === '../common/RewardEntries') return {};
-        if (name === './ShowRewardTable') return { framesToSeconds: (n: number) => n / 60, staggerSecondsOf: () => 0 };
+        if (name === './ShowRewardTable') return {
+            SR_PANEL_ENTER_START_SCALE,
+            SR_TITLE_ENTER_START_SCALE,
+            SR_ENTER_DURATION,
+            SR_TITLE_ENTER_DELAY,
+            SR_HINT_REVEAL_DELAY,
+            showRewardEnterScale: (elapsed: number, duration: number, from: number) => (elapsed >= duration ? 1 : from),
+            staggerSecondsOf: () => 0,
+        };
         throw new Error('Unexpected dependency: ' + name);
     } });
 
@@ -1022,6 +1041,7 @@ test('虚拟槽位回收后，延迟动画不能改变列表管理的 active', (
         if (name === '../common/RewardItemView') return { RewardItemView: class {} };
         if (name === './ShowRewardTable') return {
             FGUI_FPS, SR_STAR_TRACKS,
+            SR_ITEM_APPEAR_START_SCALE,
             SR_ITEM_APPEAR_TOTAL_SECONDS: 0.3,
             showRewardGlowAlpha: () => 1,
             showRewardItemScale: () => 0.2,

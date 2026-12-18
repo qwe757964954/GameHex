@@ -4,6 +4,13 @@ export function framesToSeconds(frames: number): number {
     return frames / FGUI_FPS;
 }
 
+export const SR_PANEL_ENTER_START_SCALE = 0.3;
+export const SR_TITLE_ENTER_START_SCALE = 0.46;
+export const SR_ITEM_APPEAR_START_SCALE = 0.2;
+export const SR_ENTER_DURATION = framesToSeconds(5);
+export const SR_TITLE_ENTER_DELAY = framesToSeconds(3);
+export const SR_HINT_REVEAL_DELAY = framesToSeconds(4);
+
 export const SR_STAGGER_MS = 100;
 
 export function staggerSecondsOf(index: number): number {
@@ -37,33 +44,35 @@ export function showRewardEnterScale(elapsed: number, durationSeconds: number, f
 
 export const SR_ITEM_APPEAR_TOTAL_SECONDS = framesToSeconds(18);
 
+const GLOW_FADE_START = framesToSeconds(5);
+const GLOW_FADE_DURATION = framesToSeconds(7);
+const STAR_GROW_START = framesToSeconds(5);
+const STAR_SHRINK_START = framesToSeconds(10);
+const STAR_APPEAR_END = framesToSeconds(18);
+
 export function showRewardItemScale(elapsed: number): number {
-    return showRewardEnterScale(elapsed, framesToSeconds(5), 0.2);
+    return showRewardEnterScale(elapsed, SR_ENTER_DURATION, SR_ITEM_APPEAR_START_SCALE);
 }
 
 export function showRewardGlowAlpha(elapsed: number): number {
-    const start = framesToSeconds(5);
-    const duration = framesToSeconds(7);
-    if (!Number.isFinite(elapsed) || elapsed <= start) return 1;
-    if (elapsed >= start + duration) return 0;
-    return 1 - (elapsed - start) / duration;
+    if (!Number.isFinite(elapsed) || elapsed <= GLOW_FADE_START) return 1;
+    if (elapsed >= GLOW_FADE_START + GLOW_FADE_DURATION) return 0;
+    return 1 - (elapsed - GLOW_FADE_START) / GLOW_FADE_DURATION;
 }
 
 export function showRewardStarScale(elapsed: number): number {
-    if (!Number.isFinite(elapsed) || elapsed <= framesToSeconds(5)) return 0;
-    if (elapsed < framesToSeconds(10)) return (elapsed - framesToSeconds(5)) / framesToSeconds(5);
-    if (elapsed >= framesToSeconds(18)) return 0;
-    return 1 - (elapsed - framesToSeconds(10)) / framesToSeconds(8);
+    if (!Number.isFinite(elapsed) || elapsed <= STAR_GROW_START) return 0;
+    if (elapsed < STAR_SHRINK_START) return (elapsed - STAR_GROW_START) / (STAR_SHRINK_START - STAR_GROW_START);
+    if (elapsed >= STAR_APPEAR_END) return 0;
+    return 1 - (elapsed - STAR_SHRINK_START) / (STAR_APPEAR_END - STAR_SHRINK_START);
 }
 
 export function showRewardStarTravelRatio(elapsed: number): number {
-    const start = framesToSeconds(5);
-    const end = framesToSeconds(18);
-    if (!Number.isFinite(elapsed) || elapsed <= start) return 0;
-    if (elapsed >= end) return 1;
-    return (elapsed - start) / (end - start);
+    if (!Number.isFinite(elapsed) || elapsed <= STAR_GROW_START) return 0;
+    if (elapsed >= STAR_APPEAR_END) return 1;
+    return (elapsed - STAR_GROW_START) / (STAR_APPEAR_END - STAR_GROW_START);
 }
 
 export function showRewardStarActive(elapsed: number): boolean {
-    return !Number.isFinite(elapsed) || elapsed < framesToSeconds(18);
+    return !Number.isFinite(elapsed) || elapsed < STAR_APPEAR_END;
 }

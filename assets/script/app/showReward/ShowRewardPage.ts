@@ -7,7 +7,11 @@ import { ShowRewardItem } from './ShowRewardItem';
 import { SHOW_REWARD_TEXTS, showRewardSoundKey } from './ShowRewardTexts';
 import { loadRewardGoodsTables } from './RewardFrames';
 import {
-    framesToSeconds,
+    SR_ENTER_DURATION,
+    SR_HINT_REVEAL_DELAY,
+    SR_PANEL_ENTER_START_SCALE,
+    SR_TITLE_ENTER_DELAY,
+    SR_TITLE_ENTER_START_SCALE,
     showRewardEnterScale,
     staggerSecondsOf,
 } from './ShowRewardTable';
@@ -143,11 +147,11 @@ export class ShowRewardPage extends PopupBase {
     private prepareEnterAnimation(): void {
         this.panelEntering = false;
         this.panelEnterElapsed = 0;
-        this.panelBg.setScale(1, 0.3, 1);
+        this.panelBg.setScale(1, SR_PANEL_ENTER_START_SCALE, 1);
         this.titleEntering = false;
         this.titleEnterElapsed = 0;
         this.titleRibbon.active = false;
-        this.titleRibbon.setScale(1, 0.46, 1);
+        this.titleRibbon.setScale(1, SR_TITLE_ENTER_START_SCALE, 1);
         this.hintLabel.node.active = false;
     }
 
@@ -161,35 +165,34 @@ export class ShowRewardPage extends PopupBase {
             this.titleRibbon.active = true;
             this.titleEntering = true;
             this.titleEnterElapsed = 0;
-        }, framesToSeconds(3));
+        }, SR_TITLE_ENTER_DELAY);
 
         const hint = this.hintLabel.node;
         hint.active = false;
         this.scheduleOnce(() => {
             if (this.alive) hint.active = true;
-        }, framesToSeconds(4));
+        }, SR_HINT_REVEAL_DELAY);
     }
 
     protected update(dt: number): void {
         const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
-        const duration = framesToSeconds(5);
         if (this.panelEntering) {
             this.panelEnterElapsed += step;
-            if (this.panelEnterElapsed >= duration) {
+            if (this.panelEnterElapsed >= SR_ENTER_DURATION) {
                 this.panelEntering = false;
                 this.panelBg.setScale(1, 1, 1);
             } else {
-                const scale = showRewardEnterScale(this.panelEnterElapsed, duration, 0.3);
+                const scale = showRewardEnterScale(this.panelEnterElapsed, SR_ENTER_DURATION, SR_PANEL_ENTER_START_SCALE);
                 this.panelBg.setScale(1, scale, 1);
             }
         }
         if (this.titleEntering) {
             this.titleEnterElapsed += step;
-            if (this.titleEnterElapsed >= duration) {
+            if (this.titleEnterElapsed >= SR_ENTER_DURATION) {
                 this.titleEntering = false;
                 this.titleRibbon.setScale(1, 1, 1);
             } else {
-                const scale = showRewardEnterScale(this.titleEnterElapsed, duration, 0.46);
+                const scale = showRewardEnterScale(this.titleEnterElapsed, SR_ENTER_DURATION, SR_TITLE_ENTER_START_SCALE);
                 this.titleRibbon.setScale(1, scale, 1);
             }
         }

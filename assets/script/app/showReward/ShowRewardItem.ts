@@ -1,6 +1,7 @@
 import { _decorator, Color, Component, Sprite, UIOpacity } from 'cc';
 import { RewardItemView, type IRewardItemData } from '../common/RewardItemView';
 import {
+    SR_ITEM_APPEAR_START_SCALE,
     SR_ITEM_APPEAR_TOTAL_SECONDS,
     SR_STAR_TRACKS,
     showRewardGlowAlpha,
@@ -38,7 +39,7 @@ export class ShowRewardItem extends Component {
 
     resetAppear(): void {
         this.stopAnim();
-        this.node.setScale(0.2, 0.2, 1);
+        this.node.setScale(SR_ITEM_APPEAR_START_SCALE, SR_ITEM_APPEAR_START_SCALE, 1);
 
         this.glow.node.active = true;
         this.applyGlowAlpha(255);

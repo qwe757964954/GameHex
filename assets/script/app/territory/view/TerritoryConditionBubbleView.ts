@@ -112,6 +112,15 @@ export class TerritoryConditionBubbleView {
         return this.visuals.size > 0;
     }
 
+    /**
+     * 某格的「解锁条件」气泡根节点（没建 / 已失效 ⇒ `null`）。
+     * 与救援气泡同挂 `StationBadgeLayer`，引导光圈并集时一起取。
+     */
+    getBubbleNode(cellId: number): Node | null {
+        const visual = this.visuals.get(cellId);
+        return visual && visual.node.isValid ? visual.node : null;
+    }
+
     get hasAnimations(): boolean {
         return this.activeTicks > 0 || this.activeHits > 0 || !!this.flights?.hasFlights;
     }

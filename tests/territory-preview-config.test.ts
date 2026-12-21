@@ -202,6 +202,21 @@ test('地块类前置：isCellActivated 解锁就算（不必通关）', () => {
     assert.deepEqual(fallback, [7]);
 });
 
+test('嵌套前置：地块等另一地块、被等的地块自己又挂关卡前置 ⇒ 沿链逐级校验（249 等 332、332 等 10002）', () => {
+    const progress = new TerritoryProgress(map);
+    const rules = [
+        rule(1, TERRITORY_PREVIEW_TYPE.Level, 10001),
+        rule(2, TERRITORY_PREVIEW_TYPE.Cell, 12, 1),
+        rule(3, TERRITORY_PREVIEW_TYPE.Cell, 19, 2),
+    ];
+    // 只通了 10005 的格（12）但 10001 没通（前置链断）⇒ 2 不算就绪 ⇒ 3 不展示（只剩直出的第 1 关 [5,6]）。
+    progress.markCellPassed(12);
+    assert.deepEqual(cellsOf(progress, rules), [5, 6], '链上任何一环没成就压着');
+    // 10001 也通了 ⇒ 2 就绪 ⇒ 3 展示。
+    progress.markCellPassed(5);
+    assert.deepEqual(cellsOf(progress, rules), [5, 6, 12, 19]);
+});
+
 test('★配表优先且不再依赖关卡绑定：stageByCell 为空也照样按表露出', () => {
     const progress = new TerritoryProgress(map);
     const cells = territoryPreviewCells({

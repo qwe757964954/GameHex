@@ -895,6 +895,21 @@
       "row": 4,
       "column": 8,
       "groupId": 20001
+    },
+    {
+      "row": 7,
+      "column": 3,
+      "groupId": 14006
+    },
+    {
+      "row": 7,
+      "column": 7,
+      "groupId": 14008
+    },
+    {
+      "row": 12,
+      "column": 7,
+      "groupId": 14009
     }
   ]
 }

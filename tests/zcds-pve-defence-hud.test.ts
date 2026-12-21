@@ -35,16 +35,33 @@ const STUB_CC = {
 
 /** 首领条的白条实现桩：这里只验证面板把比例 / 时间轴喂给它（绘制细节由白条专项用例覆盖）。*/
 class PanelTrailStub {
-    renders: Array<{ geometry: { parent: unknown; left: number; totalLength: number; height: number }; progress: number; now: number }> = [];
+    renders: Array<{ geometry: { parent: unknown; left: number; totalLength: number; height: number; y?: number }; progress: number; now: number }> = [];
     resets = 0;
     render(): boolean { return false; }
-    renderWithGeometry(geometry: PanelTrailStub['renders'][number]['geometry'], progress: number, now: number): boolean {
-        this.renders.push({ geometry, progress, now });
+    renderWithGeometry(geometry: PanelTrailStub['renders'][number]['geometry'] | null, progress: number, now: number): boolean {
+        this.renders.push({ geometry: geometry ? { ...geometry } : geometry as never, progress, now });
         return false;
     }
     reset(): void { this.resets += 1; }
 }
 const PANEL_TRAIL_STUB = { ZCHealthBarDamageTrail: PanelTrailStub };
+
+/** 多层血条渲染桩：只记录面板传进来的分层布局与槽位几何（绘制细节归 `zcds-health-bar-damage-trail`）。*/
+class PanelBarsStub {
+    calls: Array<{
+        fill: unknown;
+        layout: { totalBars: number; remainingBars: number; perBarHp: number; topRatio: number };
+        slot: { slotHeight: number; stripHeight: number };
+    }> = [];
+    render(fill: unknown, layout: Record<string, number>, slot: Record<string, number>): void {
+        this.calls.push({ fill, layout: { ...layout } as never, slot: { ...slot } as never });
+    }
+}
+const PANEL_BARS_STUB = {
+    ZCBossHpBars: PanelBarsStub,
+    ZC_BOSS_HP_BAR_WIDTH: 363,
+    ZC_BOSS_HP_BAR_HEIGHT: 21,
+};
 
 function loadBossPanel(): typeof import('../assets/script/app/zcds/view/ZCHudBossPanel') {
     const source = readFileSync('assets/script/app/zcds/view/ZCHudBossPanel.ts', 'utf8');
@@ -57,8 +74,9 @@ function loadBossPanel(): typeof import('../assets/script/app/zcds/view/ZCHudBos
     }).outputText;
     const module = { exports: {} as never };
     new Function('require', 'module', 'exports', code)((name: string) => {
-        // 白条实现由专项桩接住；其余除 cc 外的运行时代价一律拒绝（模型那边是 `import type`，转译后消失）。
+        // 白条 / 多层血条实现由专项桩接住；其余除 cc 外的运行时代价一律拒绝（模型那边是 `import type`，转译后消失）。
         if (name === './ZCHealthBarDamageTrail') return PANEL_TRAIL_STUB;
+        if (name === './ZCBossHpBars') return PANEL_BARS_STUB;
         assert.equal(name, 'cc', `ZCHudBossPanel 不该有 cc 之外的运行时依赖：${name}`);
         return STUB_CC;
     }, module, module.exports);
@@ -108,6 +126,18 @@ function bossPanelFixture(): {
     return { panel: boss, hpFill, hpLabel };
 }
 
+/** 面板内的多层血条桩（`private readonly hpBars`，测试按运行时字段取）。*/
+function bossBars(boss: InstanceType<typeof panel.ZCHudBossPanel>): PanelBarsStub {
+    return (boss as unknown as { hpBars: PanelBarsStub }).hpBars;
+}
+
+/** 最近一次喂给多层血条的布局（真实纯函数算出来的条数 / 最高条比例）。*/
+function lastBarsLayout(boss: InstanceType<typeof panel.ZCHudBossPanel>) {
+    const calls = bossBars(boss).calls;
+    assert.ok(calls.length > 0, '多层血条应当已收到渲染布局');
+    return calls.at(-1)!.layout;
+}
+
 /** 只关心格式化用的那几个字段，其余给合理默认。 */
 const wave = (over: Record<string, unknown> = {}) => ({
     totalWaves: 8,
@@ -140,29 +170,66 @@ test('波次徽标：开波前按第一波显示，最后一波也不会越界',
     assert.equal(panel.formatZCDefenceWaveText(wave({ spawnedWaves: 8, nextWaveId: null })).text, '第8/8波');
 });
 
-//  2026-12-09 用户：「boss 的血条显示的是具体的血量数字，不是加成倍率」——
-//  条上原来写 `X4`（关卡级倍率 × 本波系数），现在写「剩余/上限」；
-//  2026-12-16：数字按 3 位有效数字 + 单位缩写（`153k`）。
-test('血量数字：`剩余/上限`，3 位有效数字 + 单位缩写、不越界；上限没记下来时给空串', () => {
-    assert.equal(panel.formatZCDefenceHpAmount(999), '999', '不足 1000 写整数');
-    assert.equal(panel.formatZCDefenceHpAmount(153000), '153k', '用户示例：3 位整数 + k');
-    assert.equal(panel.formatZCDefenceHpAmount(153400), '153k', '≥100 取整到 3 位');
-    assert.equal(panel.formatZCDefenceHpAmount(138376), '138k');
-    assert.equal(panel.formatZCDefenceHpAmount(1234), '1.23k', '<10 留 2 位小数');
-    assert.equal(panel.formatZCDefenceHpAmount(12345), '12.3k', '10~100 留 1 位小数');
-    assert.equal(panel.formatZCDefenceHpAmount(1234567), '1.23M');
-    assert.equal(panel.formatZCDefenceHpAmount(2000000), '2M', '末尾 0 去掉');
-    assert.equal(panel.formatZCDefenceHpAmount(999999), '1M', '四舍五入进位到 1000 时换上一档单位');
-    assert.equal(panel.formatZCDefenceHpText(300, 400), '300/400');
-    assert.equal(panel.formatZCDefenceHpText(591189, 900000), '591k/900k');
-    assert.equal(panel.formatZCDefenceHpText(138376, 138376), '138k/138k');
-    assert.equal(panel.formatZCDefenceHpText(299.6, 400), '300/400', '四舍五入到整数');
-    assert.equal(panel.formatZCDefenceHpText(0, 400), '0/400');
-    assert.equal(panel.formatZCDefenceHpText(500, 400), '400/400', '回血/超上限钳到上限');
-    assert.equal(panel.formatZCDefenceHpText(-5, 400), '0/400');
-    assert.equal(panel.formatZCDefenceHpText(Number.NaN, 400), '0/400');
-    assert.equal(panel.formatZCDefenceHpText(0, 0), '', '这一波还没生成：条是空的，别再写 0/0');
-    assert.equal(panel.formatZCDefenceHpText(12, Number.NaN), '');
+//  2026-12-18 用户：「血条数字按实际血量/1000 向上取整显示 `×5`；4500→5 条×900，相邻条颜色不同（红橙紫），
+//  最底下一条一定是红色」。
+test('多层血条分层：总条数=ceil(上限/1000)、每条=上限/总条数、剩余条数=ceil(当前/每条)、数字写 `×剩余条数`', () => {
+    const full = panel.zcDefenceHpBarsLayout(4500, 4500);
+    assert.deepEqual(full, { totalBars: 5, remainingBars: 5, perBarHp: 900, topRatio: 1 });
+    assert.equal(panel.formatZCDefenceHpBars(full), '×5', '用户示例：4500/1000 → 5 条 → ×5');
+
+    // 当前血量 1730：1 条满 900 + 最高条 830/900 ⇒ 还剩 2 条，显示 ×2。
+    const hurt = panel.zcDefenceHpBarsLayout(1730, 4500);
+    assert.equal(hurt.totalBars, 5);
+    assert.equal(hurt.remainingBars, 2);
+    assert.ok(Math.abs(hurt.topRatio - 830 / 900) < 1e-9, `最高条按自己槽位收短：${hurt.topRatio}`);
+    assert.equal(panel.formatZCDefenceHpBars(hurt), '×2');
+
+    // 3910（截图「三叶小丑」）：ceil(3.91)=4 条，每条 977.5。
+    const clown = panel.zcDefenceHpBarsLayout(3910, 3910);
+    assert.equal(clown.totalBars, 4);
+    assert.equal(clown.remainingBars, 4);
+    assert.ok(Math.abs(clown.perBarHp - 977.5) < 1e-9);
+    assert.equal(panel.formatZCDefenceHpBars(clown), '×4');
+
+    // 整条边界：刚好剩 1 条 / 刚好打完 / 血量超上限钳到上限。
+    const oneBar = panel.zcDefenceHpBarsLayout(900, 4500);
+    assert.equal(oneBar.remainingBars, 1);
+    assert.equal(oneBar.topRatio, 1);
+    assert.equal(panel.zcDefenceHpBarsLayout(899, 4500).remainingBars, 1);
+    assert.ok(Math.abs(panel.zcDefenceHpBarsLayout(450, 4500).topRatio - 0.5) < 1e-9);
+    const dead = panel.zcDefenceHpBarsLayout(0, 4500);
+    assert.equal(dead.remainingBars, 0);
+    assert.equal(dead.topRatio, 0);
+    assert.equal(panel.formatZCDefenceHpBars(dead), '×0');
+    assert.equal(panel.zcDefenceHpBarsLayout(9999, 4500).remainingBars, 5, '回血/超上限钳到上限');
+    assert.equal(panel.zcDefenceHpBarsLayout(-5, 4500).remainingBars, 0);
+    assert.equal(panel.zcDefenceHpBarsLayout(Number.NaN, 4500).remainingBars, 0);
+
+    // 小血量 / 边界值：不足 1000 也保底 1 条；1000 整不跳 2 条。
+    assert.deepEqual(panel.zcDefenceHpBarsLayout(100, 100), { totalBars: 1, remainingBars: 1, perBarHp: 100, topRatio: 1 });
+    assert.equal(panel.zcDefenceHpBarsLayout(1000, 1000).totalBars, 1);
+    assert.equal(panel.zcDefenceHpBarsLayout(1001, 1001).totalBars, 2);
+    assert.equal(panel.zcDefenceHpBarsLayout(1001, 1001).remainingBars, 2);
+    assert.equal(panel.zcDefenceHpBarsLayout(0, 0).totalBars, 0);
+    assert.equal(panel.formatZCDefenceHpBars(panel.zcDefenceHpBarsLayout(0, 0)), '', '这一波还没出怪：给空串');
+    assert.equal(panel.formatZCDefenceHpBars(panel.zcDefenceHpBarsLayout(12, Number.NaN)), '');
+});
+
+test('多层血条槽位：21px 填充区内均分，单条 21 高；条多时条高变薄、相邻留缝', () => {
+    assert.deepEqual(panel.zcBossHpBarSlot(1), { slotHeight: 21, stripHeight: 21 });
+    const four = panel.zcBossHpBarSlot(4);
+    assert.ok(Math.abs(four.slotHeight - 21 / 4) < 1e-9);
+    assert.ok(Math.abs(four.stripHeight - (21 / 4 - 1)) < 1e-9, '4 条时每条留 1px 缝');
+    assert.equal(panel.zcBossHpBarCenterY(0, 21), 0, '单条居中（与旧条同几何）');
+    const centers = [0, 1, 2, 3].map((index) => panel.zcBossHpBarCenterY(index, four.slotHeight));
+    assert.ok(Math.abs(centers[0] - (-21 / 2 + four.slotHeight / 2)) < 1e-9, '第 0 条贴底');
+    for (let index = 1; index < centers.length; index += 1) {
+        assert.ok(centers[index] > centers[index - 1], '条号越大越靠上');
+    }
+    const dense = panel.zcBossHpBarSlot(20);
+    assert.equal(dense.slotHeight, 21 / 20);
+    assert.equal(dense.stripHeight, 21 / 20, '太密时不留缝（相邻条刚好贴住）');
+    assert.deepEqual(panel.zcBossHpBarSlot(0), { slotHeight: 0, stripHeight: 0 });
 });
 
 test('首领条扣血白条：掉血喂给同款白条（363×21 居中填充几何），每帧 advance 累计时间轴', () => {
@@ -291,8 +358,9 @@ test('★ 非 BOSS 波：头像框整组收起（不留空框），波次徽标�
     const barNode = { active: true };
     const waveNode = { active: true };
     const hpFill = { fillRange: 1, node: { parent: barNode } };
+    const hpLabel = { string: '' };
     Object.assign(boss, {
-        hpFill, waveLabel: { string: '', node: waveNode }, hpLabel: { string: '' },
+        hpFill, waveLabel: { string: '', node: waveNode }, hpLabel,
         nameLabel: { string: '', node: nameNode },
         portraitIcon: { node: iconNode },
     });
@@ -308,7 +376,8 @@ test('★ 非 BOSS 波：头像框整组收起（不留空框），波次徽标�
         currentWaveHp: 30, currentWaveMaxHp: 100 }), '', null);
     assert.equal(boss.waveLabel.string, '第3/8波', '非 BOSS 波徽标照常刷新');
     assert.equal(boss.advanceHpDrain(0.016), false, '条藏着时结算不为扣血演出多等半秒');
-    assert.equal(hpFill.fillRange, 0.3, '放行时仍把条写到位');
+    assert.ok(Math.abs(lastBarsLayout(boss).topRatio - 0.3) < 1e-9, '放行时仍把条写到位');
+    assert.equal(hpLabel.string, '×1');
 
     boss.setBossBarVisible(true);
     assert.deepEqual([portraitFrame.active, nameNode.active, barNode.active], [true, true, true],
@@ -350,21 +419,24 @@ test('战斗主循环按 HUD 节奏刷新首领血条，受伤清零和换波都
     Object.assign(game, { model, bossPanel: boss, hudView: { render() { hudRenders++; } },
         renderWorld: { renderDynamic() {}, renderStatic() {} } });
     Reflect.get(game, 'renderBattle').call(game, model, {}, {}, 'dynamic');
-    assert.equal(hpFill.fillRange, 1, '节流窗口内不额外刷新 HUD');
+    assert.equal(bossBars(boss).calls.length, 0, '节流窗口内不额外刷新 HUD');
     Reflect.get(game, 'renderBattle').call(game, model, {}, {}, 'static');
     assert.equal(hudRenders, 1);
-    assert.equal(hpFill.fillRange, 0.5, '受伤后血条必须随普通 HUD 同步刷新');
-    assert.equal(hpLabel.string, '50/100', '条上写的是剩余/上限血量，不是倍率');
+    assert.ok(Math.abs(lastBarsLayout(boss).topRatio - 0.5) < 1e-9, '受伤后血条必须随普通 HUD 同步刷新');
+    assert.equal(hpLabel.string, '×1', '条上写的是剩余条数 ×N（100 血=1 条）');
     assert.equal(barNode.active, true, 'BOSS 波血条组要亮');
     progress.currentWaveHp = 0;
     Reflect.get(game, 'renderBattle').call(game, model, {}, {}, 'static');
-    assert.equal(hpFill.fillRange, 0, '当前波死亡后显示空条');
+    assert.equal(lastBarsLayout(boss).remainingBars, 0, '当前波死亡后不剩血条');
+    assert.equal(lastBarsLayout(boss).topRatio, 0);
+    assert.equal(hpLabel.string, '×0');
     Object.assign(progress, { spawnedWaves: 2, currentWaveId: 2, currentWaveHp: 900,
         currentWaveMaxHp: 900, currentWaveHpRate: 8 });
     Reflect.get(game, 'renderBattle').call(game, model, {}, {}, 'static');
-    assert.equal(hpFill.fillRange, 1, '新波次恢复为该波真实血量');
+    assert.equal(lastBarsLayout(boss).topRatio, 1, '新波次恢复为该波真实血量');
+    assert.equal(lastBarsLayout(boss).remainingBars, 1);
     assert.equal(waveLabel.string, '第2/8波');
-    assert.equal(hpLabel.string, '900/900', '新波次要把数字换成新一波的血量');
+    assert.equal(hpLabel.string, '×1', '新波次重算条数');
 });
 
 test('结算扣血缓动：从死前那一刻的比例平滑降到最终血量，两端落在终值上', () => {
@@ -382,47 +454,46 @@ test('首领条扣血动画：对局中直接落地，只有结算起手才补�
 
     // 对局中：条跟手，不做动画（打怪时血条必须一拍不差）。
     boss.render(wave({ currentWaveHp: 60, currentWaveMaxHp: 100 }), '怪', null);
-    assert.equal(hpFill.fillRange, 0.6);
-    assert.equal(hpLabel.string, '60/100', '条上数字跟条同一份血量');
+    assert.ok(Math.abs(lastBarsLayout(boss).topRatio - 0.6) < 1e-9);
+    assert.equal(hpLabel.string, '×1', '条上数字跟分层同源');
 
     // 结算起手：先钉住 60% 这个起点，随后的归零只记目标。
     boss.beginHpDrain();
     boss.render(wave({ currentWaveHp: 0, currentWaveMaxHp: 100 }), '怪', null);
-    assert.equal(hpFill.fillRange, 0.6, '扣血动画没推进之前不许直接归零');
-    assert.equal(hpLabel.string, '60/100', '数字也不许先跳到 0');
+    assert.ok(Math.abs(lastBarsLayout(boss).topRatio - 0.6) < 1e-9, '扣血动画没推进之前不许直接归零');
+    assert.equal(hpLabel.string, '×1', '动画没打完不许先跳 ×0');
     assert.equal(boss.advanceHpDrain(panel.ZC_BOSS_HP_DRAIN_SECONDS / 2), true);
-    assert.ok(hpFill.fillRange > 0 && hpFill.fillRange < 0.6, `动画中段要在两端之间：${hpFill.fillRange}`);
-    const drainingHp = Number(hpLabel.string.split('/')[0]);
-    assert.ok(drainingHp > 0 && drainingHp < 60, `数字跟着条一起降，不能停在两端：${hpLabel.string}`);
+    const midRatio = lastBarsLayout(boss).topRatio;
+    assert.ok(midRatio > 0 && midRatio < 0.6, `动画中段要在两端之间：${midRatio}`);
     assert.equal(boss.advanceHpDrain(panel.ZC_BOSS_HP_DRAIN_SECONDS), false, '播完就交还结算');
-    assert.equal(hpFill.fillRange, 0, '播完落在最终血量上');
-    assert.equal(hpLabel.string, '0/100', '播完数字归零');
+    assert.equal(lastBarsLayout(boss).topRatio, 0, '播完落在最终血量上');
+    assert.equal(hpLabel.string, '×0', '播完数字归零');
     assert.equal(boss.advanceHpDrain(0.1), false, '播完不再占着结算');
 
     // 回血 / 满血（新波）：不是「被扣」，硬拉动画只会显得卡 ⇒ 第一帧就放行、条直接落地。
     boss.beginHpDrain();
     boss.render(wave({ currentWaveHp: 100, currentWaveMaxHp: 100 }), '怪', null);
     assert.equal(boss.advanceHpDrain(0.016), false, '没掉血不为空动画白等');
-    assert.equal(hpFill.fillRange, 1);
+    assert.equal(lastBarsLayout(boss).topRatio, 1);
 
     // 血条组藏着（当前波没有可显示的单位）：没有扣血可看，同样当场放行。
     boss.setBossBarVisible(false);
     boss.beginHpDrain();
     boss.render(wave({ currentWaveHp: 30, currentWaveMaxHp: 100 }), '怪', null);
     assert.equal(boss.advanceHpDrain(0.016), false, '血条藏着时不出扣血演出');
-    assert.equal(hpFill.fillRange, 0.3, '放行时血条要写到位，不能停在旧值');
+    assert.ok(Math.abs(lastBarsLayout(boss).topRatio - 0.3) < 1e-9, '放行时血条要写到位，不能停在旧值');
 });
 
 test('塔防结算：首领条这次扣血没演完，镜头不拉远、扫场也不许起', () => {
     const exports = loadGameModule();
     const game = new exports.ZCGame();
-    const { panel: boss, hpFill } = bossPanelFixture();
+    const { panel: boss } = bossPanelFixture();
     const calls: string[] = [];
     const progress = wave({ currentWaveHp: 85, currentWaveMaxHp: 100, currentWaveId: 7, spawnedWaves: 7, nextWaveId: 8 });
     // 对局中最后一帧：BOSS 还有 85% 血（用户截图里那条没扣下去的血条）。
     boss.setBossBarVisible(true);
     boss.render(progress, '吞噬大嘴花', null);
-    assert.equal(hpFill.fillRange, 0.85);
+    assert.ok(Math.abs(lastBarsLayout(boss).topRatio - 0.85) < 1e-9);
     // 这一拍逻辑上血量已经清零、胜负已定，但 HUD 的 0.15s 刷新窗口还没轮到。
     const settled = { ...(progress as Record<string, unknown>), currentWaveHp: 0 };
     const model = { snapshot: { status: 'victory' }, defenceWaveProgress: settled } as never;
@@ -451,13 +522,14 @@ test('塔防结算：首领条这次扣血没演完，镜头不拉远、扫场�
     // 起手那一帧：条从 85% 起步往下走，结算演出一步都不许动。
     assert.equal(advance(0.1), true);
     assert.deepEqual(calls, [], '扣血没演完之前不许拉镜头 / 起扫场');
-    assert.ok(hpFill.fillRange < 0.85 && hpFill.fillRange > 0, `血条要在扣血过程中：${hpFill.fillRange}`);
+    const draining = lastBarsLayout(boss).topRatio;
+    assert.ok(draining < 0.85 && draining > 0, `血条要在扣血过程中：${draining}`);
 
     // 一直等到它放行：顺序必须是「扣血 → 拉远镜头 → 扫场」。
     let guard = 0;
     while (advance(0.05) && guard++ < 40) { /* 等它演完 */ }
     assert.deepEqual(calls, ['sweepStart', 'overview', 'sweep'], '血条降完才轮到结算演出');
-    assert.equal(hpFill.fillRange, 0, '结算演出开始时血条已经扣到 0');
+    assert.equal(lastBarsLayout(boss).topRatio, 0, '结算演出开始时血条已经扣到 0');
 });
 
 test('非塔防局（没有首领条）不为扣血动画多等一帧', () => {

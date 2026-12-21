@@ -166,6 +166,47 @@ test('塔防清空本轮怪物后立即出下一波，死亡动画不阻塞且�
     assert.equal(restored.defenceWaveProgress?.spawnedWaves, 0, '重开后首波重新等待');
 });
 
+test('塔防场景剩余 ≤ restMonsterNum 时提前出下一波，队列未出也算剩余', () => {
+    const config = defenceConfig([
+        { waveId: 1, showAtSeconds: .1, cardId: '', monsterCount: 4, tier: 1 },
+        { waveId: 2, showAtSeconds: 50, cardId: '', monsterCount: 1, tier: 1, restMonsterNum: 2 },
+        { waveId: 3, showAtSeconds: 80, cardId: '', monsterCount: 1, tier: 1 },
+    ]);
+    const model = new ZCGameModel(null, () => .25, config);
+    model.tick(.05);
+    model.tick(.05);
+    assert.equal(model.defenceWaveProgress?.spawnedWaves, 1, '首波触发只出第一只');
+    // 1 只已死 + 队列 3 只未出 ⇒ 剩余 3 > 2，不能提前
+    Object.assign(model.snapshot.units[0], { hp: 0, battleState: 'dead', deathRemoveAt: 100 });
+    model.tick(.05);
+    assert.equal(model.defenceWaveProgress?.spawnedWaves, 1, '队列里未出生的怪也计入剩余');
+    while (model.snapshot.units.length < 4) model.tick(.05);
+    model.tick(.05);
+    assert.equal(model.defenceWaveProgress?.spawnedWaves, 1, '4 只全出生后剩 3 只 > 2，仍不提前');
+    Object.assign(model.snapshot.units[1], { hp: 0, battleState: 'dead', deathRemoveAt: 100 });
+    model.tick(.05);
+    assert.equal(model.defenceWaveProgress?.spawnedWaves, 2, '剩余 2 ≤ restMonsterNum=2 提前出第二波');
+    assert.equal(model.defenceWaveProgress?.currentWaveId, 2);
+    // 第三波没配 restMonsterNum ⇒ 阈值 0，沿用旧口径：场上还有怪就不提前
+    model.tick(.05);
+    assert.equal(model.defenceWaveProgress?.spawnedWaves, 2, '缺省阈值 0：场上还有怪不提前');
+    for (const unit of model.snapshot.units) {
+        Object.assign(unit, { hp: 0, battleState: 'dead', deathRemoveAt: 100 });
+    }
+    model.tick(.05);
+    assert.equal(model.defenceWaveProgress?.spawnedWaves, 3, '清场后仍按旧口径提前第三波');
+});
+
+test('塔防首波永远等配置时间，配了 restMonsterNum 也不提前', () => {
+    const config = defenceConfig([
+        { waveId: 1, showAtSeconds: 10, cardId: '', monsterCount: 1, tier: 1, restMonsterNum: 5 },
+    ]);
+    const model = new ZCGameModel(null, () => .25, config);
+    model.tick(.05);
+    model.tick(.05);
+    assert.equal(model.defenceWaveProgress?.spawnedWaves, 0, '首波不吃剩余提前出怪阈值');
+});
+
 test('塔防没有三分钟时限，超过原结束时间后仍能出怪、继续战斗和正常结算', () => {
     const config = defenceConfig([
         { waveId: 1, showAtSeconds: 181, cardId: '', monsterCount: 1, tier: 1 },
@@ -412,7 +453,32 @@ test('territory defence settles victory after the final live monster and defeat 
     brokenBase.hexes[config.map.playerHomeId].hp = 0;
     const defeat = new ZCGameModel(brokenBase, () => .1, config);
     assert.equal(defeat.snapshot.status, 'defeat');
-    assert.match(defeat.snapshot.resultReason, /主城领地已失守/);
+    assert.match(defeat.snapshot.resultReason, /已开发地块归零/);
+});
+
+test('塔防失败与普通关卡同口径：主城被毁但还有已开发地块时不失败，全部归零才失败', () => {
+    const config = defenceConfig([
+        { waveId: 1, showAtSeconds: 999, cardId: '', monsterCount: 1, tier: 1 },
+    ]);
+    const seed = JSON.parse(JSON.stringify(new ZCGameModel(null, () => .1, config).exportSnapshot()));
+    const home = seed.hexes[config.map.playerHomeId];
+    // 玩家在别处还有一座已开发建筑（模拟塔防关卡多基地布局）
+    const spare = seed.hexes.find((hex: ZCHexState) =>
+        hex.owner === 'player' && hex.id !== home.id && hex.building === 'none');
+    assert.ok(spare, '默认地图需要有玩家未开发格');
+    Object.assign(spare, { building: 'barracks', hp: 60, maxHp: 60 });
+    // 主城被打掉
+    Object.assign(home, { hp: 0, maxHp: 0, wallHp: 0, wallMaxHp: 0 });
+    const surviving = new ZCGameModel(seed, () => .1, config);
+    assert.equal(surviving.snapshot.status, 'playing', '主城没了但还有已开发建筑 ⇒ 不失败');
+
+    const wiped = JSON.parse(JSON.stringify(surviving.exportSnapshot()));
+    for (const hex of wiped.hexes) {
+        if (hex.owner === 'player') Object.assign(hex, { building: 'none', hp: 0, maxHp: 0, wallHp: 0, wallMaxHp: 0 });
+    }
+    const defeat = new ZCGameModel(wiped, () => .1, config);
+    assert.equal(defeat.snapshot.status, 'defeat', '一个已开发地块都不剩才失败');
+    assert.match(defeat.snapshot.resultReason, /已开发地块归零/);
 });
 
 interface ICombatHarness {
@@ -774,7 +840,19 @@ test('出怪表的生命/攻击系数投影成波次乘区，等于 1 时不写�
 
     const dirty = projectDefenceWave({
         waveId: 5, showAtSeconds: 30, pvpCardId: 6001, monsterCount: 5,
-        hpRate: Number.NaN, attackRate: -1,
+        hpRate: Number.NaN, attackRate: -1, restMonsterNum: 0,
     });
     assert.ok(!('hpRate' in dirty) && !('attackRate' in dirty), '脏值按 1 处理，不把 NaN 带进战斗');
+    assert.ok(!('restMonsterNum' in dirty), '阈值 0 是清场兜底，不写键');
+
+    const early = projectDefenceWave({
+        waveId: 6, showAtSeconds: 40, pvpCardId: 6001, monsterCount: 5,
+        hpRate: 1, attackRate: 1, restMonsterNum: 10,
+    });
+    assert.equal(early.restMonsterNum, 10, '场景剩余提前出怪阈值带入战斗');
+    const dirtyEarly = projectDefenceWave({
+        waveId: 7, showAtSeconds: 50, pvpCardId: 6001, monsterCount: 5,
+        hpRate: 1, attackRate: 1, restMonsterNum: Number.NaN,
+    });
+    assert.ok(!('restMonsterNum' in dirtyEarly), '非有限阈值按缺省处理');
 });

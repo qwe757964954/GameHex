@@ -16,8 +16,9 @@ test('挑战格开放为独立的冒险页，联盟仍按原解锁规则', () =>
         ['page', 'page', 'page', 'page'],
         '商店 / 英雄 / 角色 / 领地必须仍可切',
     );
-    // 锁态唯一入口：`MainTabHost.isTabLocked`（静态名单兜底 + `open` 表解锁条件覆盖）。
-    assert.match(source, /button\.setEnabled\(!this\.isTabLocked\(tab\)\)/);
+    // 锁态唯一入口：`MainTabHost.isTabLocked`（静态名单兜底 + `open` 表解锁条件覆盖），
+    // 2026-12-18 起再叠「解锁弹窗飞行期间按住」：落地放行前仍按锁着渲染。
+    assert.match(source, /button\.setEnabled\(!this\.isTabLocked\(button\.tabType\) && !this\.isUnlockHeld\(button\.tabType\)\)/);
     // ★联盟的静态锁可以被表解除：`mainTabTarget` 的第二个参数就是表判出的已解锁格子。
     //   只删静态名单会让「表未到时」提前放开，所以静态锁必须留着，靠 override 抬。
     assert.deepEqual(mainTabTarget(MainTab.Alliance, new Set([MainTab.Alliance])),

@@ -282,7 +282,8 @@ test('源码守卫：光束配置在 `if (!prefab) return` 之前认出来，且
         + '整条光束会静默消失（2026-11-02）');
     assert.equal(init.indexOf('zcBeamSpecOf(effectPrefabPath)', specAt + 1), -1, '只认一次，别在下面又写一遍');
 
-    const projectile = source.slice(source.indexOf("if (event.type === 'projectile')"));
+    assert.match(source, /if \(isProjectile\) \{\s*this\.renderProjectile\(event, progress, projectile, alpha\)/);
+    const projectile = source.slice(source.indexOf("private renderProjectile("));
     assert.match(projectile, /this\.beamSpec\s*\)\s*\{/, 'projectile 分支按 beamSpec 判定，不依赖 visualNode');
     assert.match(projectile, /drawBeamFallback\(/, '没有美术时必须画兜底线');
     const fallback = source.slice(source.indexOf('private drawBeamFallback'));

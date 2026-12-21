@@ -488,12 +488,20 @@ test('PopupManager 支持 params.scope 取消在途打开、关闭已开弹窗�
 
     // 4) 已打开弹窗随 scope.dispose 强制关闭
     const openScope = new ResourceScope('mounted');
+    const behind = new Node('ExistingUI');
+    behind.setParent(manager.node);
     const mounted = await manager.openAsync(ScopedPopup, { scope: openScope });
     assert.ok(mounted);
+    assert.equal(mounted.node.parent, manager.node);
+    assert.equal(manager.node.children[manager.node.children.length - 1], mounted.node);
     closeReasons.length = 0;
     openScope.dispose();
     assert.deepEqual(closeReasons, [PopupDef.PopupCloseReason.Force]);
     assert.equal(manager.get(ScopedPopup), null);
+
+    assert.equal(mounted.node.isValid, false);
+    assert.equal(manager.node.children.includes(mounted.node), false);
+    assert.equal(behind.parent, manager.node);
 
     // 5) onOpen 等待途中释放 scope 立即 Force 关闭并返回 null
     gatePendingOpen = true;

@@ -158,7 +158,7 @@ export interface ILineupSortOptions {
 export interface ZCCardSortFragment {
     readonly owned: number;
     readonly upgradeable?: boolean;
-    /** 0 级且解锁条件已满足（卡面不压暗、右上角显示「可解锁」）。 */
+    /** 0 级且解锁条件已满足（卡面保持压暗，右上角锁换成「可解锁」；解锁后遮暗才消失）。 */
     readonly unlockReady?: boolean;
 }
 

@@ -26,6 +26,7 @@ import { assetPath } from './helpers/asset-paths';
 interface ITestModelInternal {
     spawnUnit(owner: ZCOwner, card: unknown, tier: number, hexId: number, ignoreCap: boolean): { id: number; hp: number; maxHp: number; battleState?: string; sourceHexId?: number } | null;
     setGold(owner: ZCOwner, gold: number): void;
+    goldOf(owner: ZCOwner): number;
     deckBonuses: Record<ZCOwner, { towerAttackMultiplier: number }>;
 }
 
@@ -226,9 +227,20 @@ test('AI 在防御塔点位解锁、邻接且金币充足时自动扣费建塔',
         advanceSeconds(model, 20);
         assert.equal(model.snapshot.hexes[enemyTowerHexId].building, 'none');
 
-        // 到 35s 并补足金币后，下一轮 AI tick 自动扣费建造 69002 电塔
+        // 前 35 秒普通开发也会扣金币，在解锁点再补足，隔离普通地块开销。
+        advanceSeconds(model, 15);
+        assert.equal(model.snapshot.hexes[enemyTowerHexId].building, 'none');
         modelInternal(model).setGold(ZCOwner.Enemy, 500);
-        advanceSeconds(model, 18);
+        const internal = modelInternal(model);
+        const writeGold = internal.setGold.bind(internal);
+        const charges: number[] = [];
+        internal.setGold = (owner, gold) => {
+            const delta = internal.goldOf(owner) - gold;
+            if (owner === ZCOwner.Enemy && delta > 0) charges.push(delta);
+            writeGold(owner, gold);
+        };
+        advanceSeconds(model, 1.5);
+        assert.deepEqual(charges, [200], '建塔只扣一次，产金与其他正向收入不抵消造价');
         const builtHex = model.snapshot.hexes[enemyTowerHexId];
         assert.equal(builtHex.building, 'tower');
         assert.equal(builtHex.owner, ZCOwner.Enemy);
@@ -395,6 +407,8 @@ test('防御塔被动技能链 6900101～6900401 按 unitSkillIds 与塔等级�
             const state = ZCGameModel.createInitialState(() => 0.5, config);
             state.elapsedSeconds = 35;
             const model = new ZCGameModel(state, () => 0.5, config);
+            // 当前 pvpBond 不提供塔伤加成，显式给队伍注入 20% 验证乘区与被动叠乘。
+            modelInternal(model).deckBonuses[ZCOwner.Player].towerAttackMultiplier = 1.2;
             model.addDebugGold(500);
             assert.equal(model.buildTowerHex(towerHexId).ok, true);
             const builtHex = model.snapshot.hexes[towerHexId];

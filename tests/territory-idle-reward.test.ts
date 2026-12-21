@@ -229,11 +229,11 @@ test('real level table: offline 9h settles 8h of guaranteed silver and item rows
         8,
         NO_DROP_RANDOM,
     );
-    // Silver 160 × 8 = 1280（2026-11-09 银币档 ×10：16 → 160）；item 10010 has two rows (2 + 3) × 8 = 40；
-    // rare rows never roll.
+    // 仅结算必掉行，每小时银币 160、道具 32、种族经验 5。
     assert.deepEqual(result.rewards, [
         { resId: 7, name: 'res_7', amount: 1280 },
-        { resId: 10010, name: 'res_10010', amount: 40 },
+        { resId: 10010, name: 'res_10010', amount: 256 },
+        { resId: 19301, name: 'res_19301', amount: 40 },
     ]);
 });
 

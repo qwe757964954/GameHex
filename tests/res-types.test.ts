@@ -353,10 +353,21 @@ test('图标路径：item 走**分包** `main-pages`，且后缀幂等', () => {
     assert.equal(resBarIconSpritePath(null), '');
 });
 
-test('图标路径：item 全表逐行对实盘（首包或 main-pages 至少一处有图）', () => {
+test('图标路径：item 全表逐行核对所属资源包', () => {
+    const concept = new Map([
+        [18501, 'top_grain'], [18502, 'top_wood'], [18503, 'top_iron'],
+        [18504, 'top_coin'], [18505, 'top_stamina'],
+    ]);
     const noArt: number[] = [];
     for (const row of ITEM_ROWS) {
         const path = resBarIconSpritePath(resBarCellOfRefId(row.resId, [], ITEM_ROWS));
+        const art = concept.get(Number(row.resId));
+        if (art) {
+            assert.equal(path, `image/concept/${art}/spriteFrame`);
+            assert.ok(existsSync(`assets/bundles/bigmap/${iconPng(path)}`), path);
+            concept.delete(Number(row.resId));
+            continue;
+        }
         if (!path) continue; // 表里没填 icon 的行（当前 11 行）—— 只能飘数字
         assert.match(path, /^icons\/[^/]+\/.+\/spriteFrame$/, `${row.resId} 的路径形状不对：${path}`);
         assert.doesNotMatch(path, /spriteFrame\/spriteFrame/, `${row.resId} 后缀拼重了`);
@@ -364,6 +375,7 @@ test('图标路径：item 全表逐行对实盘（首包或 main-pages 至少一
             noArt.push(Number(row.resId));
         }
     }
+    assert.equal(concept.size, 0, '大地图五种资源应全部配置');
     // 容差 = 「表里没填 icon 的行」+ 真正的美术缺口，**不许再涨**。
     // 涨了说明有道具的图两边都没有 ⇒ 随机格奖励会飘一个没有图标的 `+N`，及时催美术。
     assert.ok(

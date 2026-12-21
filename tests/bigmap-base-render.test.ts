@@ -185,17 +185,23 @@ test('建造倒计时画成建筑下方的横条：条顶距建筑图底边 2px�
         cell.hexId === 4 ? { ...cell, slot: 'constructing', progress: 0.4, remainSeconds: 30 } : cell
     ));
     h.render({ plots: constructing });
-    const slot = h.view.slots.get(4) as unknown as { progressRing: InstanceType<typeof h.Graphics>; icon: { node: { position: { y: number }; getComponent: (t: unknown) => { height: number } } } };
-    const rects = slot.progressRing.rects;
-    assert.equal(rects.length, 2, '底槽 + 已完成段，两条矩形');
-    const [under, filled] = rects;
-    assert.ok(Math.abs(filled[2] - under[2] * 0.4) < 0.01, '已完成段宽度 = 底槽 × 进度');
+    const slot = h.view.slots.get(4) as unknown as {
+        progressRing: { node: { active: boolean; position: { y: number }; getComponent: (t: unknown) => { width: number; height: number } } };
+        progressFill: { node: { active: boolean; getComponent: (t: unknown) => { width: number; height: number } } } | null;
+        icon: { node: { position: { y: number }; getComponent: (t: unknown) => { height: number } } };
+    };
+    assert.equal(slot.progressRing.node.active, true, '在建地块进度条底槽必须显示');
+    assert.ok(slot.progressFill && slot.progressFill.node.active, '在建地块进度条填充段必须显示');
+    const underTf = slot.progressRing.node.getComponent(h.Transform);
+    const fillTf = slot.progressFill!.node.getComponent(h.Transform);
+    assert.ok(Math.abs(fillTf.width - underTf.width * 0.4) < 0.01, '已完成段宽度 = 底槽 × 进度');
     const iconNode = slot.icon.node;
     const iconHeight = iconNode.getComponent(h.Transform).height;
     const iconBottom = iconNode.position.y - iconHeight / 2;
-    assert.ok(Math.abs((under[1] + under[3]) - (iconBottom - 2)) < 0.01,
-        `条顶应距建筑图底边 2px（条顶 ${under[1] + under[3]} / 图底 ${iconBottom}）`);
-    assert.ok(Math.abs(under[2] - h.view.layout.tileWidth * 0.7) < 0.01, '单格建筑按格宽 70% 出条');
+    const barTop = slot.progressRing.node.position.y + underTf.height / 2;
+    assert.ok(Math.abs(barTop - (iconBottom - 2)) < 0.01,
+        `条顶应距建筑图底边 2px（条顶 ${barTop} / 图底 ${iconBottom}）`);
+    assert.ok(Math.abs(underTf.width - h.view.layout.tileWidth * 0.7) < 0.01, '单格建筑按格宽 70% 出条');
 });
 
 test('基地使用一张连续背景，选择和调整窗口不恢复旧地面贴片', () => {

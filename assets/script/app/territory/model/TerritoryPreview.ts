@@ -120,9 +120,26 @@ export function territoryPreviewRuleCells(
         }
         return cached;
     };
-    const readyOf = (required: ITerritoryPreviewRule): boolean => required.type === TERRITORY_PREVIEW_TYPE.Level
-        ? cellsOf(required).some((cell) => query.isAreaPassed(cell))
-        : isActivated(required.target);
+    const readyCache = new Map<number, boolean>();
+    const checking = new Set<number>();
+    // 2026-12-18：前置允许「地块等另一地块」（249 水手菇要等 332 分裂菇解锁），而 332 自己又挂着
+    // 关卡前置（10002）⇒ 必须沿 requireId 链逐级校验；只看一层会让 249 脱离关卡锚点在别的章串出来。
+    // 环（脏表）按已就绪兜底，与读表时的「悬空/自引 ⇒ 直接展示」同口径，不让整条预告消失。
+    const readyOfId = (id: number): boolean => {
+        if (id === 0) return true;
+        const cached = readyCache.get(id);
+        if (cached !== undefined) return cached;
+        const rule = byId.get(id);
+        if (!rule || checking.has(id)) return true;
+        checking.add(id);
+        const selfReady = rule.type === TERRITORY_PREVIEW_TYPE.Level
+            ? cellsOf(rule).some((cell) => query.isAreaPassed(cell))
+            : isActivated(rule.target);
+        const ready = selfReady && readyOfId(rule.requireId);
+        checking.delete(id);
+        readyCache.set(id, ready);
+        return ready;
+    };
 
     const chapterAnchored = !rules.some((rule) => rule.type === TERRITORY_PREVIEW_TYPE.Level)
         || rules.some((rule) => rule.type === TERRITORY_PREVIEW_TYPE.Level
@@ -132,10 +149,7 @@ export function territoryPreviewRuleCells(
     const cells = new Set<number>();
     for (const rule of rules) {
         if (rule.type === TERRITORY_PREVIEW_TYPE.Cell && rule.requireId === 0 && !chapterAnchored) continue;
-        if (rule.requireId !== 0) {
-            const required = byId.get(rule.requireId);
-            if (required && !readyOf(required)) continue;
-        }
+        if (rule.requireId !== 0 && !readyOfId(rule.requireId)) continue;
         for (const cell of cellsOf(rule)) {
             if (hiddenPatrolCells.has(cell)) continue;
             cells.add(cell);

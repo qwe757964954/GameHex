@@ -244,9 +244,8 @@ function loadPanelClass(emitted: string[]): new () => Record<string, any> {
     };
     class RewardItemView { render() {} clear() {} }
     class PopupBase {
-        isPopupOpen = false;
-        close() { (this as any).onClose?.(); }
-        closeByButton() { (this as any).onClose?.(); }
+        isPopupOpen = true;
+        closeByButton(this: { onClose(): void }) { this.onClose(); }
     }
     //  事件走 `EventMgr` 全局中控：这里记下所有 emit 的事件名，供断言「派发了哪个意图」。
     const EventMgr = { instance: { emit: (event: string, payload: { intent: { kind: string } }) => { assert.equal(event, TerritoryUiEvent.Intent); emitted.push(payload.intent.kind); }, on() {}, offTarget() {} } };
@@ -270,13 +269,17 @@ test('玩家关卡弹窗组件：全量赋值、两颗按钮与关闭各自派�
     const emitted: string[] = [];
     const PanelClass = loadPanelClass(emitted);
     const panel = new PanelClass();
-    const listeners = new Map<string, () => void>();
-    const node = () => ({
-        active: true, children: [], parent: null,
-        setPosition() {}, setScale() {}, setSiblingIndex() {},
-        getComponent: () => ({ setContentSize() {} }), addComponent() {},
-        on: (event: string, fn: () => void) => listeners.set(event, fn),
-    });
+    const node = () => {
+        const listeners = new Map<string, () => void>();
+        return {
+            active: true,
+            on(event: string, fn: () => void, owner: object) { listeners.set(event, () => fn.call(owner)); },
+            emit(event: string) { listeners.get(event)?.(); },
+        };
+    };
+    function click(button: { interactable: boolean; node: ReturnType<typeof node> }): void {
+        if (button.interactable) button.node.emit('click');
+    }
     const label = () => ({ string: '', node: node(), color: null });
     panel.node = { ...node(), emit: (event: string, payload: { intent: { kind: string } }) => { assert.equal(event, TerritoryUiEvent.Intent); emitted.push(payload.intent.kind); } };
     panel.titleLabel = label();
@@ -292,7 +295,8 @@ test('玩家关卡弹窗组件：全量赋值、两颗按钮与关闭各自派�
     for (const key of ['scoutButton', 'fightButton', 'closeButton']) panel[key] = { node: node(), interactable: true };
 
     panel.initialize(720, 1280, {});
-    panel.open({
+    panel.onInit();
+    panel.onOpen({
         title: '玩家甲',
         description: '战胜对手获得宝箱',
         chests: [
@@ -312,10 +316,10 @@ test('玩家关卡弹窗组件：全量赋值、两颗按钮与关闭各自派�
     assert.equal(panel.fightLabel.string, '开始战斗');
     assert.equal(panel.node.active, true);
 
-    // 直接调私有 handler（事件从 node.emit 记录；桩里三颗按钮共用同一个 node 桩）
-    panel.handleScout();
-    panel.handleFight();
-    panel.handleClose();
+    click(panel.scoutButton);
+    click(panel.fightButton);
+    click(panel.closeButton);
+    assert.equal(panel.lastContent, null);
     assert.deepEqual(emitted,
         ['scout', 'battle', 'closeDetail'],
         '三颗按钮各派发契约里的事件，不回调穿透');
@@ -324,97 +328,62 @@ test('玩家关卡弹窗组件：全量赋值、两颗按钮与关闭各自派�
     // （拦截在 Button 组件层，回调内不再判 interactable）——沙箱模拟该层，禁用时跳过回调调用。
 
     // 无费用：角标整块收起
-    panel.open({
+    panel.onOpen({
         title: '玩家乙', description: '', chests: [], scoutCost: 0, fightCost: 0,
         fightCaption: '开始战斗', fightEnabled: false,
     });
     assert.equal(panel.scoutCostRoot.active, false);
     assert.equal(panel.fightCostRoot.active, false);
     assert.equal(panel.chestLabel.node.active, false, '没有第一条奖励时整行隐藏');
-    assert.equal(panel.node.active, true, 'open 幂等：重复打开仍可见');
+    assert.equal(panel.node.active, true);
+    assert.deepEqual(counts, [2, 0]);
+    assert.equal(panel.fightButton.interactable, false);
+    click(panel.fightButton);
+    assert.deepEqual(emitted, ['scout', 'battle', 'closeDetail']);
 });
 
-/**
- * §3.56 层级真源：`open()` 里原先的 `setSiblingIndex(本父最后)` 只在
- * `MainTerritoryMap.node` 内有效，而领地页整棵子树属于 `ArenaRoot/MapRoot`（第 0 个孩子）——
- * `BeginGame`（快速寻敌）、`TopHud`、`BottomHud`、`ChestBar` 都是后画的兄弟，
- * `BottomNav` 更是 `MainRoot` 上比 `Content` 晚画的孩子。弹窗必须抬到 `MainRoot` 最后一位。
- */
-test('玩家关卡弹窗：打开挂 MainRoot 最后一位、关闭挂回领地页、dispose 自己收节点（§3.56）', () => {
-    const emitted: string[] = [];
-    const PanelClass = loadPanelClass(emitted);
-    const panel = new PanelClass();
-
-    const makeNode = (name: string): any => {
-        const n: any = {
-            name, active: true, isValid: true, parent: null, children: [], siblingIndex: 0,
-            setParent(p: any) {
-                if (n.parent) n.parent.children = n.parent.children.filter((c: any) => c !== n);
-                n.parent = p;
-                p.children.push(n);
-                n.siblingIndex = p.children.length - 1;
-            },
-            setSiblingIndex(index: number) {
-                n.siblingIndex = index;
-                if (!n.parent) return;
-                n.parent.children = n.parent.children.filter((c: any) => c !== n);
-                n.parent.children.splice(index, 0, n);
-            },
-            getChildByName(key: string) { return n.children.find((c: any) => c.name === key) ?? null; },
-            getComponent: () => ({ setContentSize() {} }),
-            setContentSize() {}, setPosition() {}, setScale() {}, addComponent() {}, on() {}, emit() {},
-            destroy() {
-                n.isValid = false;
-                if (n.parent) n.parent.children = n.parent.children.filter((c: any) => c !== n);
-            },
-        };
-        return n;
+test('玩家关卡弹窗由 PopupManager 持有，绑定页面作用域，重复打开复用，迟到时关闭', async () => {
+    const Panel = loadPanelClass([]);
+    const source = readFileSync('assets/script/app/territory/presentation/TerritoryDetailCoordinator.ts', 'utf8');
+    const code = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText;
+    const scope = {};
+    const host = { isValid: true, scope };
+    const calls: string[] = [];
+    const first = { title: '据点甲' };
+    const second = { title: '据点乙' };
+    const panel = {
+        isPopupOpen: true,
+        applyContent(data: unknown) { assert.equal(data, second); calls.push('update'); },
+        close() { calls.push('close'); },
     };
-    const mainRoot = makeNode('MainRoot');
-    const content = makeNode('Content'); content.setParent(mainRoot);
-    const arenaRoot = makeNode('ArenaRoot'); arenaRoot.setParent(content);
-    const mapRoot = makeNode('MapRoot'); mapRoot.setParent(arenaRoot);
-    const home = makeNode('MainTerritoryMap'); home.setParent(mapRoot);
-    const bottomNav = makeNode('BottomNav'); bottomNav.setParent(mainRoot);
-    const panelNode = makeNode('BigMapPlayerLevelPanel'); panelNode.setParent(home);
-
-    const label = () => ({ string: '', node: makeNode('Label'), color: null });
-    Object.assign(panel, {
-        node: panelNode,
-        titleLabel: label(), chestLabel: label(),
-        dropList: { renderItemFn: null, setTotalCount() {} },
-        scoutLabel: label(), scoutCostLabel: label(), fightLabel: label(), fightCostLabel: label(),
-        scoutCostRoot: makeNode('scoutCostRoot'), fightCostRoot: makeNode('fightCostRoot'),
-        scoutCostIcon: { spriteFrame: null, node: makeNode('icon') },
-        fightCostIcon: { spriteFrame: null, node: makeNode('icon') },
-        scoutButton: { node: makeNode('btn'), interactable: true },
-        fightButton: { node: makeNode('btn'), interactable: true },
-        closeButton: { node: makeNode('btn'), interactable: true },
-    });
-    const contentOf = (title: string) => ({
-        title, description: '', chests: [], scoutCost: 0, fightCost: 0,
-        fightCaption: '开始战斗', fightEnabled: true,
-    });
-
-    panel.initialize(720, 1280, {});
-    assert.equal(panelNode.parent, home, '初始宿主必须是领地页根节点');
-    assert.equal(mainRoot.children.length, 2, 'MainRoot 原本是 [Content, BottomNav]');
-
-    panel.open(contentOf('据点甲'));
-    assert.equal(panelNode.parent, mainRoot, '打开必须挂 MainRoot，否则盖不住 BeginGame / BottomNav');
-    assert.equal(mainRoot.children[mainRoot.children.length - 1], panelNode, '必须排 MainRoot 最后一位');
-    assert.equal(panel.isOpen, true);
-
-    panel.close();
-    assert.equal(panelNode.parent, home, '关闭必须挂回领地页，节点才会随页面一起销毁');
-    assert.equal(panel.isOpen, false);
-    assert.equal(mainRoot.children.includes(panelNode), false, '关闭后不该在 MainRoot 留幽灵节点');
-
-    // 再开一次（幂等）后从「页面销毁」路径收：节点挂在页面之外，引擎不会连带销毁。
-    panel.open(contentOf('据点乙'));
-    assert.equal(panelNode.parent, mainRoot);
-    panel.dispose();
-    assert.equal(panelNode.isValid, false, 'dispose 必须自己 destroy 顶层节点');
-    assert.equal(mainRoot.children.includes(panelNode), false, '销毁后不该留在 MainRoot 上');
-    assert.equal(panel.isOpen, false);
+    let mounted = false;
+    const manager = {
+        get(cls: unknown) { assert.equal(cls, Panel); return mounted ? panel : null; },
+        closeByClass(cls: unknown) { assert.equal(cls, Panel); mounted = false; panel.close(); },
+    };
+    Object.assign(Panel, { async open(params: { scope: unknown; userData: unknown }) {
+        assert.equal(params.scope, scope);
+        assert.equal(params.userData, first);
+        calls.push('open');
+        return panel;
+    } });
+    const exports: Record<string, new (host: object) => {
+        showPopupContent(cls: unknown, data: unknown): void;
+        closePopup(cls: unknown): void;
+    }> = {};
+    runInNewContext(code, { exports, require: (path: string) =>
+        path.endsWith('/PopupManager') ? { PopupManager: { inst: manager } } : {} });
+    const coordinator = new exports.TerritoryDetailCoordinator(host);
+    coordinator.showPopupContent(Panel, first);
+    await Promise.resolve();
+    mounted = true;
+    coordinator.showPopupContent(Panel, second);
+    coordinator.closePopup(Panel);
+    assert.deepEqual(calls, ['open', 'update', 'close']);
+    coordinator.showPopupContent(Panel, first);
+    host.isValid = false;
+    await Promise.resolve();
+    assert.deepEqual(calls, ['open', 'update', 'close', 'open', 'close']);
 });

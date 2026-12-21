@@ -18,6 +18,7 @@ import {
     BIGMAP_TERRITORY_SELF_COLOR,
     BIGMAP_TERRITORY_STROKE_ALPHA,
     BIGMAP_TRANSPARENT_TERRAIN_FILL, BIGMAP_WORLD_COLORS,
+    createBigMapScratchColor,
 } from './BigMapTheme';
 import {
     BIGMAP_MARKER_BASE_WIDTH,
@@ -127,6 +128,7 @@ export class BigMapWorldView extends Component {
 
     private readonly territoryEdges = new Map<number, readonly IBigMapTerritoryEdge[]>();
     private readonly baseTerritoryEdges = new Map<number, readonly IBigMapTerritoryEdge[]>();
+    private readonly territoryScratchColor = createBigMapScratchColor();
     private dragStart: Vec2 | null = null;
     private dragMoved = 0;
     private pinchDistance = 0;
@@ -525,15 +527,19 @@ export class BigMapWorldView extends Component {
         fillAlpha = BIGMAP_TERRITORY_FILL_ALPHA,
     ): void {
         const g = this.markerLayer;
-        const fill = new Color(tint.r, tint.g, tint.b, fillAlpha);
+        const scratch = this.territoryScratchColor;
+        scratch.set(tint.r, tint.g, tint.b, fillAlpha);
         for (const hexId of hexIds) {
-            g.fillColor = fill;
+            g.fillColor = scratch;
             this.hexPath(g, hexId);
             g.fill();
         }
-        this.strokeTerritory(edges, new Color(tint.r, tint.g, tint.b, 45), 16);
-        this.strokeTerritory(edges, new Color(tint.r, tint.g, tint.b, BIGMAP_TERRITORY_STROKE_ALPHA), 6);
-        this.strokeTerritory(edges, new Color((tint.r + 255) / 2, (tint.g + 255) / 2, (tint.b + 255) / 2, 245), 2);
+        scratch.set(tint.r, tint.g, tint.b, 45);
+        this.strokeTerritory(edges, scratch, 16);
+        scratch.set(tint.r, tint.g, tint.b, BIGMAP_TERRITORY_STROKE_ALPHA);
+        this.strokeTerritory(edges, scratch, 6);
+        scratch.set((tint.r + 255) / 2, (tint.g + 255) / 2, (tint.b + 255) / 2, 245);
+        this.strokeTerritory(edges, scratch, 2);
     }
 
     private strokeTerritory(edges: readonly IBigMapTerritoryEdge[], color: Color, width: number): void {

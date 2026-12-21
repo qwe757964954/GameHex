@@ -35,7 +35,7 @@ function prepare(playerCount: 3 | 4 = 4, includeMonsterCards = false) {
         'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
         'skillAttrModifier', 'generalStar', 'pvpAttrMap', 'pvpModifierOverride',
         'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'mineLevelUp', 'pvpWall', 'pvpWallSkillLevel', 'pvpWallType',
-        'towerDefence', 'skillAttr', 'cardLevelUp',
+        'towerDefence', 'cardLevelUp',
     ];
     if (includeMonsterCards) names.push('monsterCard');
     loadPvpTables(Object.fromEntries(names.map((name) => [name, readRows(name)])) as unknown as ZCPvpTables);
@@ -832,7 +832,7 @@ test('关卡 openGrideTime 与 BOSS 波标记随 PVE 参数进入对局配置', 
         territorySaveOwner: null, enemyName: '', enemyCardIds: [], enemyTeamCardIds: [],
         playerCount: 2 as const, hpRate: 1, attackRate: 1,
         waves: [
-            { waveId: 1, showAtSeconds: 3, pvpCardId: 68001, monsterCount: 5, hpRate: 1, attackRate: 1, monsterSize: 1 },
+            { waveId: 1, showAtSeconds: 3, pvpCardId: 68001, monsterCount: 5, hpRate: 1, attackRate: 1, monsterSize: 1, restMonsterNum: 3 },
             { waveId: 2, showAtSeconds: 95, pvpCardId: 68002, monsterCount: 1, hpRate: 1, attackRate: 1, isBoss: true, monsterSize: 2 },
         ],
     };
@@ -843,6 +843,8 @@ test('关卡 openGrideTime 与 BOSS 波标记随 PVE 参数进入对局配置', 
     // 怪物体型只在 >1 时写：1 是普通体型，写进去只是让对局多做一次无效乘算。
     assert.deepEqual(entry.matchConfig.pveDefence?.waves.map((wave) => wave.monsterSize),
         [undefined, 2], 'BOSS 那行要带上 monsterSize=2（模型放大）');
+    assert.deepEqual(entry.matchConfig.pveDefence?.waves.map((wave) => wave.restMonsterNum),
+        [3, undefined], '场景剩余提前出怪阈值随 PVE 参数进入对局，未配不写键');
 
     // 0 = 「够钱就翻」⇒ 不写进配置，避免把「不限速」当成 0 秒限速。
     const uncapped = buildZCBattleEntry(prepared, { pve: { ...pveBase, openGrideTime: 0 } });

@@ -1112,7 +1112,7 @@ test('C9 ⚠️ 九宫格：`cc.Sprite._type` 必须是 1(SLICED)，且不是所
         fd_row_bg: `${assetPath('image/common')}/ui/panel/cu_frame_zhikuang06.png.meta`,
         fd_btn_gold: `${assetPath('image/common')}/ui/button/cu_ty_btn06.png.meta`,
         bg: `${assetPath(FRIEND_ART.panelBgRoot)}/bg.png.meta`,
-        frame_01: `${assetPath('image/territory/panel/monsterbox')}/frame_01.png.meta`,
+        frame_tan: `${assetPath('image/common/ui/panel')}/frame_tan.png.meta`,
     };
     const SLICED_UUIDS = new Set<string>();
     for (const [name, metaPath] of Object.entries(SLICED_META)) {

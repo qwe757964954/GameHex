@@ -191,12 +191,21 @@ test('所有弹窗的关闭按钮都是红色圆 X（64×64），贴面板底边
             if (panel === null) continue;
             const box = boxOf(objects, panel);
             const mine = boxOf(objects, id);
-            const expectY = box.bottom - GAP - BTN / 2;
+            // 基金是全屏页，Header 用 TOP | HC 固定在视窗顶部，底边是滚动列表的起点。
+            // 固定校验右上角相对标题栏的两个边距，防止误移到列表内。
+            const header = file === 'Fund.prefab' && (objects[panel] as INode)._name === 'Header';
+            if (header) {
+                const widget = compOf(objects, objects[panel] as INode, 'cc.Widget');
+                assert.equal(widget?._alignFlags, 17);
+                assert.equal(widget?._top, 0);
+                assert.deepEqual(node._lpos, { __type__: 'cc.Vec3', x: 274, y: 191, z: 0 });
+            }
+            const expectY = header ? box.bottom + 434 : box.bottom - GAP - BTN / 2;
             const actualY = mine.bottom + size.h / 2;
             if (Math.abs(actualY - expectY) > 1.5) {
                 bad.push(`${key} 中心 y=${actualY.toFixed(1)}，应贴面板底边下方（${expectY.toFixed(1)}）`);
             }
-            if (Math.abs(mine.centerX - box.centerX) > 1.5) {
+            if (Math.abs(mine.centerX - box.centerX - (header ? 274 : 0)) > 1.5) {
                 bad.push(`${key} 水平没居中（x=${mine.centerX.toFixed(1)}，面板中心 ${box.centerX.toFixed(1)}）`);
             }
         }

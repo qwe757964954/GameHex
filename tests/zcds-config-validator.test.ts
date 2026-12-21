@@ -9,7 +9,7 @@ import { projectGemModifiers } from '../tools/config/gem_modifier_config.mjs';
 const TABLES = [
     'pvpSkill', 'pvpCard', 'pvpAttrMap', 'pvpModifierOverride', 'pvpUnitGrowth',
     'pvpSkillBinding', 'pvpStatus', 'skillAttrModifier', 'generalStar', 'armySkillLevelUp',
-    'skillAttr', 'skillView', 'skillEffect', 'skillBuff', 'pvpSkillPlan', 'guards',
+    'pvpSkillPlan', 'towerDefence',
 ];
 
 function rows(name: string): Array<Record<string, unknown>> {
@@ -28,11 +28,12 @@ function fixture(): string {
     return directory;
 }
 
-test('技能导表校验覆盖老 Client 四表引用链', () => {
+test('技能导表校验不再依赖已下线的老 Client 四表', () => {
     const current = validateSkillPipeline(resolve('assets/remoteRef'));
     assert.equal(current.ok, true, current.errors.join('\n'));
-    assert.equal(current.counts.skillEffect, rows('skillEffect').length);
-    assert.match(current.warnings.join('\n'), /老 Client Buff.*仍禁用/);
+    for (const name of ['skillAttr', 'skillView', 'skillEffect', 'skillBuff']) {
+        assert.equal(Object.hasOwn(current.counts, name), false, `${name} 不应再被读取`);
+    }
 });
 
 test('宝石生效数值同步生成两端修改器，校验拒绝缺失、重复和数值漂移', () => {
@@ -79,7 +80,7 @@ test('宝石生效数值同步生成两端修改器，校验拒绝缺失、重�
 test('守卫定义允许引用普攻的数值被动，并拒绝主动技和未知塔', () => {
     const directory = fixture();
     try {
-        const guard = rows('guards')[0];
+        const guard = rows('towerDefence')[0];
         const skill = rows('pvpSkill')[0];
         const plans = rows('pvpSkillPlan');
         const towerPlan = {
@@ -156,30 +157,6 @@ test('技能升级计划必须引用目标单位当前普攻技能', () => {
         const result = validateSkillPipeline(directory);
         assert.equal(result.ok, false);
         assert.match(result.errors.join('\n'), /pvpSkillPlan.*68001.*30151.*30701/);
-    } finally {
-        rmSync(directory, { recursive: true, force: true });
-    }
-});
-
-test('技能导表校验拦截老 Client 未注册行为和越权公式', () => {
-    const directory = fixture();
-    try {
-        const skillEffects = rows('skillEffect');
-        const group = skillEffects.find((row) => row.key === '长枪兵_普攻'
-            && Array.isArray(row.effects)
-            && (row.effects as Array<Record<string, unknown>>).some((effect) => effect.script === '基础伤害'));
-        assert.ok(group && Array.isArray(group.effects));
-        const effects = group.effects as Array<Record<string, unknown>>;
-        const damage = effects.find((effect) => effect.script === '基础伤害');
-        assert.ok(damage);
-        damage.effect = { 基础伤害: 'globalThis.process()' };
-        effects.push({ condiction: '默认', script: '任意代码', effect: {} });
-        writeFileSync(join(directory, 'skillEffect.json'), `${JSON.stringify(skillEffects)}\n`, 'utf8');
-
-        const result = validateSkillPipeline(directory);
-        assert.equal(result.ok, false);
-        assert.match(result.errors.join('\n'), /公式白名单外的代码/);
-        assert.match(result.errors.join('\n'), /script 未进入 PVP 行为白名单：任意代码/);
     } finally {
         rmSync(directory, { recursive: true, force: true });
     }

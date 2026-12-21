@@ -1,3 +1,4 @@
+import { readTerritorySource } from './helpers/territory-source';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -187,7 +188,7 @@ test('★★空串只出现在"一个都叫不出名字"的时候（普通地块
 // 接线守卫（拼好了但没人用 = 需求没做）
 // ---------------------------------------------------------------------------
 
-const modelSource = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+const modelSource = readTerritorySource('assets/script/app/territory/application/TerritoryModel.ts');
 
 test('★★★点击被前置挡住时必须走改写后的文案，而不是再弹那句通用的', () => {
     assert.ok(

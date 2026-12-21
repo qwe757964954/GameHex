@@ -141,7 +141,10 @@ export class ZCSlowFootprintFx {
     clear(): void {
         this.stamps.length = 0;
         this.tracks.clear();
-        if (this.graphics) this.graphics.clear();
+        if (this.graphics) {
+            this.graphics.clear();
+            this.graphics.enabled = false;
+        }
     }
 
     destroy(): void {
@@ -154,11 +157,15 @@ export class ZCSlowFootprintFx {
     private draw(now: number): void {
 
         if (!this.stamps.length) {
-            if (this.graphics) this.graphics.clear();
+            if (this.graphics) {
+                this.graphics.clear();
+                this.graphics.enabled = false;
+            }
             return;
         }
         const graphics = this.graphics ?? this.ensureGraphics();
         if (!graphics) return;
+        graphics.enabled = true;
         graphics.clear();
 
         for (let step = SLOW_FOOTPRINT_ALPHA_STEPS - 1; step >= 0; step -= 1) {

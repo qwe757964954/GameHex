@@ -14,10 +14,10 @@ test('第一章主线关卡配置展示挂机奖励，并可由关卡配置解�
     assert.deepEqual(stage.idleRewards.map(({ resId, amount, probability }) => ({ resId, amount, probability })), [
         { resId: 7, amount: 160, probability: 10000 },
         { resId: 18001, amount: 1, probability: 600 },
-        { resId: 10010, amount: 2, probability: 10000 },
-        { resId: 10010, amount: 3, probability: 10000 },
+        { resId: 10010, amount: 32, probability: 10000 },
         { resId: 10011, amount: 1, probability: 150 },
         { resId: 10013, amount: 1, probability: 150 },
+        { resId: 19301, amount: 5, probability: 10000 },
     ]);
     // 相邻关卡同样解析得到（不是只对 10001 生效的巧合），且数值随关卡走
     const second = campaign.stages.find((entry) => entry.levelId === 10002);

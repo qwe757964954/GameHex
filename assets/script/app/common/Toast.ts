@@ -2,9 +2,9 @@ import {
     _decorator,
     Color,
     director,
-    Graphics,
     Label,
     Node,
+    Sprite,
     UITransform,
 } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
@@ -67,8 +67,8 @@ export class Toast extends PopupBase {
     @property({ type: Node, group: '吐司', tooltip: 'Bar：底条 + 文字的容器（图形绘制的宿主）' })
     panel: Node = null!;
 
-    @property({ type: Graphics, group: '吐司', tooltip: 'Bar 上的 cc.Graphics：按下面参数绘制深色圆角底条' })
-    panelGraphics: Graphics = null!;
+    @property({ type: Sprite, group: '吐司', tooltip: 'Bar 上的 cc.Sprite（prim_round_rect 九宫格染色底条）' })
+    panelSprite: Sprite = null!;
 
     @property({ type: Label, group: '吐司', tooltip: 'Bar/Label：提示文字' })
     label: Label = null!;
@@ -167,7 +167,6 @@ export class Toast extends PopupBase {
         const width = Math.max(64, this.barWidth);
         const height = Math.max(24, this.barHeight);
         const paddingX = Math.max(0, this.paddingX);
-        const radius = Math.min(Math.max(0, this.cornerRadius), Math.min(width, height) / 2);
 
         this.panel.getComponent(UITransform).setContentSize(width, height);
 
@@ -177,7 +176,7 @@ export class Toast extends PopupBase {
 
         this.label.node.getComponent(UITransform).setContentSize(Math.max(1, width - paddingX * 2), height);
 
-        this.drawPanel(width, height, radius);
+        this.panelSprite.color = this.barColor;
     }
 
     private applyTextStyle(): void {
@@ -188,13 +187,5 @@ export class Toast extends PopupBase {
         label.isBold = true;
         label.spacingX = this.letterSpacing;
         if (this.fontFamily) label.fontFamily = this.fontFamily;
-    }
-
-    private drawPanel(width: number, height: number, radius: number): void {
-        const graphics = this.panelGraphics;
-        graphics.clear();
-        graphics.fillColor = this.barColor;
-        graphics.roundRect(-width / 2, -height / 2, width, height, radius);
-        graphics.fill();
     }
 }

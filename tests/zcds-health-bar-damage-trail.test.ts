@@ -27,8 +27,17 @@ function trailOf(healthBar: any) {
 }
 
 function lastRect(cc: any, trail: any) {
-    const graphics = trail.getComponent(cc.Graphics);
-    return graphics.commands.filter((command: any) => command.kind === 'rect').at(-1) ?? null;
+    const sprite = trail.getComponent(cc.Sprite);
+    const transform = trail.getComponent(cc.UITransform);
+    if (!sprite || !transform) return null;
+    const width = transform.contentSize.width;
+    const height = transform.contentSize.height;
+    return {
+        x: trail.position.x - width / 2,
+        y: trail.position.y - height / 2,
+        width,
+        height,
+    };
 }
 
 // ============================================================
@@ -128,10 +137,10 @@ test('单位血条扣血：白色段贴着填充右缘起步，0.13s 收没后�
     assert.ok(Math.abs(half.width - totalLength * 0.2) < 1e-6, `半程剩一半（实际 ${half.width}）`);
     assert.ok(Math.abs(half.x - rect.x) < 1e-6, '左缘钉在填充右缘：只有右缘在动');
 
-    // 0.13s 到点：画布关掉、路径清空。
+    // 0.13s 到点：白条节点与 Sprite 一起关掉。
     render(1.13);
     assert.equal(trail.active, false, '0.13s 后必须收干净');
-    assert.equal(trail.getComponent(cc.Graphics).commands.length, 0, '收手要 clear，别留着上一帧的路径');
+    assert.equal(trail.getComponent(cc.Sprite).enabled, false, '收手要关闭 Sprite');
 });
 
 test('单位血条扣血：白条中途再挨打就按「新的填充右缘 → 这次扣血前的边」重新计时', () => {
@@ -174,7 +183,7 @@ test('单位血条：回血与「血量不变的重渲染」都不起白条', ()
     unit.hp = 90;
     render(2);
     assert.equal(trail.active, false, '回血不是「扣血」');
-    assert.equal(trail.getComponent(cc.Graphics).commands.length, 0);
+    assert.equal(trail.getComponent(cc.Sprite).enabled, false);
 });
 
 // ============================================================
@@ -250,6 +259,13 @@ test('接线：单位条与地块条都走同一个白条类，且不许退回 t
     assert.match(trailSource, /HEALTH_BAR_DAMAGE_TRAIL_SECONDS/, '要引用共享时长常量');
     assert.ok(!/(const|let)\s+\w*(TRAIL|DAMAGE)\w*SECONDS\s*=/.test(trailSource),
         '别在实现里另写一份时长');
+    const primitiveSource = readFileSync(join(ROOT, 'assets/script/app/common/CommonPrimitiveFrames.ts'), 'utf8');
+    // 防回归：运行时创建的纯白 / 柔光 Texture2D 必须显式关闭 packable 并走 uploadData，
+    // 禁止用 Uint8Array 构造 ImageAsset 进动态合图触发 WebGL texSubImage2D 崩溃。
+    assert.match(trailSource, /getSharedWhiteFrame\(/, '掉血白条复用公共纯白原语帧');
+    assert.match(primitiveSource, /frame\.packable = false;/, '运行期原语图必须禁入动态合图');
+    assert.match(primitiveSource, /texture\.uploadData\(/, '运行期原语图必须走 uploadData Buffer 上传');
+    assert.ok(!/new ImageAsset\(/.test(primitiveSource), '禁止构造内存 ImageAsset 误触 DynamicAtlas copyTexImagesToTexture');
 });
 
 // ============================================================
@@ -278,42 +294,156 @@ test('首领大血条扣血：同一套白条贴着红色填充右缘起步，0.
         currentWaveHpRate: 1, currentWaveCardId: '68010', currentWaveIsBoss: true,
     });
 
-    // 满血静置：不建白条画布（Bar 下只有 prefab 的 Fill）。
+    // 满血静置：不建白条画布（Bar 下只有 prefab 的 Fill）；口径 ≤1000 只有一条 → 数字 ×1。
     boss.render(progress(100, 100), '怪', null);
     assert.equal(barNode.children.length, 1, '没掉血不建白条');
-    assert.equal(hpLabel.string, '100/100');
+    assert.equal(hpLabel.string, '×1');
 
     // 挨一下 100 → 60：白条盖住扣掉的 40%，左缘钉在红色填充当前右缘。
     boss.render(progress(60, 100), '怪', null);
-    assert.equal(hpLabel.string, '60/100');
+    assert.equal(hpLabel.string, '×1');
     const trailNode = barNode.children.find((child: any) => child.name === 'ZCDamageTrail');
     assert.ok(trailNode, '掉血后挂白条画布');
     assert.equal(barNode.children[0], trailNode, '白条垫在 Bar 的第一个子节点（Fill / HpText 下面）');
     assert.equal(trailNode.active, true);
-    const rectOf = () => trailNode.getComponent(cc.Graphics).commands.filter((command: any) => command.kind === 'rect').at(-1);
-    const rect = rectOf();
+    const rectOf = () => lastRect(cc, trailNode);
+    const rect = rectOf()!;
     assert.ok(Math.abs(rect.width - 363 * 0.4) < 1e-6, `刚掉血白条是满宽（实际 ${rect.width}）`);
     assert.ok(Math.abs(rect.x - (-363 / 2 + 363 * 0.6)) < 1e-6, '左缘齐着红色填充当前右缘');
     assert.equal(rect.height, 21, '白条高度 = Bar/Fill 21 高');
-    const fillColor = trailNode.getComponent(cc.Graphics).fillColor;
+    const fillColor = trailNode.getComponent(cc.Sprite).color;
     assert.ok(fillColor.r === 255 && fillColor.g === 255 && fillColor.b === 255, '纯白');
 
     // 每帧 advance：半程宽度减半（smoothstep(0.5)=0.5），左缘不动、右缘往左收。
     boss.advance(0.065);
-    const half = rectOf();
+    const half = rectOf()!;
     assert.ok(Math.abs(half.width - 363 * 0.2) < 1e-6, `半程剩一半（实际 ${half.width}）`);
     assert.ok(Math.abs(half.x - rect.x) < 1e-6, '左缘不动，只有右缘在动');
 
-    // 0.13s 到点：画布关掉、路径清空。
+    // 0.13s 到点：节点与 Sprite 关掉。
     boss.advance(0.065);
     assert.equal(trailNode.active, false, '0.13s 后收干净');
-    assert.equal(trailNode.getComponent(cc.Graphics).commands.length, 0, '收手要 clear');
+    assert.equal(trailNode.getComponent(cc.Sprite).enabled, false, '收手要关闭 Sprite');
 
     // 收起血条组要复位白条；再亮起不带着上一波残影。
     boss.render(progress(50, 100), '怪', null);
     assert.equal(trailNode.active, true);
     boss.setBossBarVisible(false);
     assert.equal(trailNode.active, false, '非 BOSS / 隐藏时复位白条');
+});
+
+test('首领大血条多层：4500 → 5 条（每条 900），数字 ×5，红/橙/紫相邻不同且最底下恒红，白条只跟最高条', () => {
+    const { load, FakeNode, cc } = loadViews();
+    const { ZCHudBossPanel } = load('./ZCHudBossPanel');
+    const { ZC_BOSS_HP_BAR_COLORS } = load('./ZCBossHpBars');
+    const barNode = new FakeNode('Bar');
+    const fillNode = new FakeNode('Fill');
+    fillNode.setParent(barNode);
+    const boss = new ZCHudBossPanel();
+    const hpFill = { fillRange: 1, node: fillNode };
+    const hpLabel = { string: '' };
+    Object.assign(boss, {
+        hpFill, hpLabel,
+        waveLabel: { string: '', fontSize: 0, lineHeight: 0, outlineWidth: 0 },
+        nameLabel: { string: '', node: new FakeNode('BossName') },
+        portraitIcon: { node: new FakeNode('Portrait'), spriteFrame: null },
+        barVisible: true,
+    });
+    const progress = (hp: number, maxHp: number) => ({
+        totalWaves: 8, spawnedWaves: 1, currentWaveId: 1, nextWaveId: 2,
+        secondsUntilNextWave: 1, aliveEnemies: 1, currentWaveHp: hp, currentWaveMaxHp: maxHp,
+        currentWaveHpRate: 1, currentWaveCardId: '68010', currentWaveIsBoss: true,
+    });
+    const stripOf = (index: number) =>
+        barNode.children.find((child: any) => child.name === `ZCBossHpBar_${index}`) ?? null;
+    const visibleBars = () => [
+        { node: fillNode, sprite: null, isFill: true },
+        ...[1, 2, 3, 4, 5, 6].map(index => ({ node: stripOf(index), sprite: stripOf(index)?.getComponent(cc.Sprite) ?? null, isFill: false })),
+    ].filter(bar => bar.isFill || (bar.node && bar.node.active));
+
+    // 4500 → ceil(4500/1000)=5 条、每条 900；满血：Fill(红) + 4 条额外条，数字 ×5。
+    boss.render(progress(4500, 4500), '怪', null);
+    assert.equal(hpLabel.string, '×5');
+    const slotHeight = 21 / 5;
+    const stripHeight = 21 / 5 - 0.5;
+    assert.equal(hpFill.fillRange, 1, '最底下红条满条');
+    assert.equal(barNode.children.length, 5, 'Bar 下 = Fill + 4 条额外条（白条尚未建）');
+    const barNodeFillTransform = fillNode.getComponent(cc.UITransform);
+    assert.equal(barNodeFillTransform.contentSize.height, stripHeight, '红条高度 = 槽高留 0.5 缝');
+    assert.ok(Math.abs(fillNode.position.y - (-21 / 2 + slotHeight / 2)) < 1e-6, '红条落在最底槽');
+
+    const colors: Array<{ r: number; g: number; b: number }> = [{ r: 252, g: 63, b: 67 }];
+    for (let index = 1; index < 5; index += 1) {
+        const strip = stripOf(index);
+        assert.ok(strip && strip.active, `第 ${index} 条要显示`);
+        const sprite = strip.getComponent(cc.Sprite);
+        const color = sprite.color;
+        colors.push({ r: color.r, g: color.g, b: color.b });
+        const expected = ZC_BOSS_HP_BAR_COLORS[index % 3];
+        assert.equal(color.r, expected.r, `第 ${index} 条颜色取第 ${index % 3} 号色`);
+        assert.equal(color.g, expected.g);
+        assert.equal(color.b, expected.b);
+        const transform = strip.getComponent(cc.UITransform);
+        assert.equal(transform.contentSize.width, 363, '满血每条都满宽');
+        assert.equal(transform.contentSize.height, stripHeight);
+        assert.ok(Math.abs(strip.position.x - (-363 / 2 + 363 / 2)) < 1e-6, '满条左对齐填充区左边');
+        assert.ok(Math.abs(strip.position.y - (-21 / 2 + (index + 0.5) * slotHeight)) < 1e-6,
+            `第 ${index} 条落在自己的槽位`);
+    }
+    // 红 → 橙 → 紫 → 红 → 橙：最底下恒红、相邻不同（3 色循环，超过 3 条会回到红）。
+    assert.deepEqual(colors.map(c => `${c.r},${c.g},${c.b}`), [
+        '252,63,67', '255,146,48', '168,92,255', '252,63,67', '255,146,48',
+    ]);
+    for (let index = 1; index < colors.length; index += 1) {
+        assert.notDeepEqual(colors[index], colors[index - 1], '相邻两条颜色必须不同');
+    }
+
+    // 4500 → 3900（扣 600）：仍 5 条，最高一条（第 4 条）按 3900/900 - 4 = 1/3 收短；白条贴最高条。
+    boss.render(progress(3900, 4500), '怪', null);
+    assert.equal(hpLabel.string, '×5');
+    const topStrip = stripOf(4)!;
+    assert.ok(Math.abs(topStrip.getComponent(cc.UITransform).contentSize.width - 363 / 3) < 1e-6,
+        '最高条按 topRatio 收短');
+    const trailNode = barNode.children.find((child: any) => child.name === 'ZCDamageTrail');
+    assert.ok(trailNode, '掉血后建白条');
+    const trailRect = lastRect(cc, trailNode)!;
+    assert.equal(trailRect.height, stripHeight, '白条高度 = 最高条条高（不是整块 21）');
+    assert.ok(Math.abs(trailRect.width - 363 * (1 - 1 / 3)) < 1e-6, `白条盖住最高条被扣掉的 2/3（实际 ${trailRect.width}）`);
+    assert.ok(Math.abs(trailRect.x - (-363 / 2 + 363 * (1 / 3))) < 1e-6, '白条左缘齐着最高条当前右缘');
+    assert.ok(Math.abs(trailRect.y - (-21 / 2 + 4.5 * slotHeight - stripHeight / 2)) < 1e-6,
+        '白条定位到最高条（第 4 条）的槽位');
+
+    // 3600 = 4 × 900：最高一条打空消失，剩 4 条，数字 ×4；新顶条是满的，白条随打空收干净。
+    boss.render(progress(3600, 4500), '怪', null);
+    assert.equal(hpLabel.string, '×4');
+    assert.equal(stripOf(4).active, false, '打空的最高条隐藏');
+    assert.equal(stripOf(3).active, true);
+    assert.equal(hpFill.fillRange, 1, '红条仍满条');
+    assert.equal(trailNode.active, false, '顶条打空后白条收起（新顶条没有掉血段）');
+
+    // 再挨一下 3600 → 3400：白条改跟新的最高条（第 3 条）定位，按 1 - 7/9 铺在被扣的那段上。
+    boss.render(progress(3400, 4500), '怪', null);
+    assert.equal(hpLabel.string, '×4');
+    assert.equal(trailNode.active, true);
+    const activeRect = lastRect(cc, trailNode)!;
+    assert.ok(Math.abs(activeRect.y - (-21 / 2 + 3.5 * slotHeight - stripHeight / 2)) < 1e-6,
+        '白条跟着新最高条（第 3 条）的槽位');
+    assert.ok(Math.abs(activeRect.width - 363 * (1 - 7 / 9)) < 1e-6, `白条只盖这一下扣掉的 2/9（实际 ${activeRect.width}）`);
+
+    // 只剩 1 条（≤900）：红条才按比例缩短，额外条全隐藏，数字 ×1。
+    boss.render(progress(450, 4500), '怪', null);
+    assert.equal(hpLabel.string, '×1');
+    assert.equal(stripOf(1).active, false);
+    assert.equal(stripOf(2).active, false);
+    assert.equal(stripOf(3).active, false);
+    assert.ok(Math.abs(hpFill.fillRange - 0.5) < 1e-6, '最后一条红条按 450/900 缩一半');
+    assert.equal(lastRect(cc, trailNode)!.y, -21 / 2 + 0.5 * slotHeight - stripHeight / 2, '白条回到最底槽');
+
+    // 打空：×0、红条填充清空、额外条全隐藏。
+    boss.render(progress(0, 4500), '怪', null);
+    assert.equal(hpLabel.string, '×0');
+    assert.equal(hpFill.fillRange, 0);
+    assert.equal(visibleBars().length, 1, '只剩 Fill 本身（fillRange=0 不可见）');
 });
 
 test('首领单位（defenceBoss）头顶不叠小血条：受伤也不亮条、不建白条', () => {

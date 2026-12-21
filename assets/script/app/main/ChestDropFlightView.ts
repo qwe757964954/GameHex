@@ -4,7 +4,8 @@
  * 挂在 MainRoot 最后一位才盖过底栏；起终点用世界坐标换算，换宿主会作废旧坐标。
  */
 
-import { Color, Graphics, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3 } from 'cc';
+import { Graphics, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3 } from 'cc';
+import { createCommonScratchColor } from '../common/CommonTheme';
 import {
     CHEST_DROP_FLIGHT_SECONDS,
     CHEST_DROP_ICON_SIZE,
@@ -21,6 +22,9 @@ export class ChestDropFlightView {
     readonly node: Node;
 
     private readonly trail: Graphics;
+    private readonly trailColor = createCommonScratchColor(
+        CHEST_DROP_TRAIL_RGB.r, CHEST_DROP_TRAIL_RGB.g, CHEST_DROP_TRAIL_RGB.b, 255,
+    );
     private readonly icon: Sprite;
     private readonly iconOpacity: UIOpacity;
     private readonly hostTransform: UITransform;
@@ -127,10 +131,11 @@ export class ChestDropFlightView {
         iconNode.setScale(fx.scale, fx.scale, 1);
         this.iconOpacity.opacity = Math.max(0, Math.min(255, Math.round(fx.opacity * 255)));
 
-        const { r, g, b } = CHEST_DROP_TRAIL_RGB;
+        const trailColor = this.trailColor;
         for (const quad of chestDropTrailQuads(fx)) {
             if (quad.alpha <= 0.004) continue;
-            this.trail.fillColor = new Color(r, g, b, Math.round(255 * Math.min(1, quad.alpha)));
+            trailColor.a = Math.round(255 * Math.min(1, quad.alpha));
+            this.trail.fillColor = trailColor;
             this.trail.moveTo(quad.ax, quad.ay);
             this.trail.lineTo(quad.bx, quad.by);
             this.trail.lineTo(quad.cx, quad.cy);

@@ -347,22 +347,23 @@ test('A8 冲击环：碎开那一拍才出现、由内向外炸开、同时变�
     assert.ok(ring(slot.LOCK_SHATTER_AT + 0.4).alpha === 0, '白环不许比碎片活得久');
 });
 
-test('B8 冲击环：挂在碎片容器下（天然对齐锁心）、窗口外不重画、收尾擦干净', () => {
+test('B8 冲击环：挂在碎片容器下（天然对齐锁心）、改用共享环图 Sprite 缩放淡出、收尾藏干净', () => {
     const create = SLOT_SRC.slice(SLOT_SRC.indexOf('private ensureShardRoot'), SLOT_SRC.indexOf('private clearTint'));
     assert.match(create, /const ring = new Node\('LockShock'\);/);
     assert.match(create, /root\.addChild\(ring\);/, '环要挂在 shardRoot 下：原点就是锁心，不用再算偏移');
-    assert.match(create, /this\.shockGraphics = ring\.addComponent\(Graphics\);/);
+    assert.match(create, /const shockSprite = ring\.addComponent\(Sprite\);/);
+    assert.match(create, /shockSprite\.spriteFrame = getSharedRingFrame\(\);/);
     assert.match(create, /ring\.active = false;/, '建出来先藏着，等碎开那一拍');
 
     const apply = SLOT_SRC.slice(SLOT_SRC.indexOf('private applyShockRing'), SLOT_SRC.indexOf('private ensureShardRoot'));
     assert.match(apply, /const visual = lockShockRingAt\(progress\);/);
-    assert.match(apply, /if \(visual\.alpha <= 0\.004\) \{[\s\S]{0,160}?ring\.active = false;[\s\S]{0,80}?graphics\.clear\(\);/,
-        '窗口外要停手，并把最后一圈擦掉');
-    assert.match(apply, /graphics\.circle\(0, 0, visual\.radius\);[\s\S]{0,40}?graphics\.stroke\(\);/,
-        '每帧重画一个圆（描边宽度不随缩放走，只能重画）');
+    assert.match(apply, /if \(visual\.alpha <= 0\.004\) \{[\s\S]{0,80}?ring\.active = false;/,
+        '窗口外要隐藏白环');
+    assert.match(apply, /ring\.setScale\(scale, scale, 1\);[\s\S]{0,80}?sprite\.color = this\.shockColor;/,
+        '按半径缩放 + 透明度更新 Sprite');
 
     const stop = SLOT_SRC.slice(SLOT_SRC.indexOf('stopUnlock(): void {'), SLOT_SRC.indexOf('private applyUnlock'));
-    assert.match(stop, /this\.shockGraphics\?\.clear\(\);/, '演完把白环擦掉');
+    assert.match(stop, /this\.shockRing\.active = false;/, '演完把白环藏起');
 });
 
 // ==================== C. 播放时机：等成功弹窗关掉再播（2026-12-03） ====================

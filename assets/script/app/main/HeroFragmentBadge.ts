@@ -1,6 +1,4 @@
 import {
-    Color,
-    Graphics,
     instantiate,
     Label,
     Node,
@@ -11,7 +9,7 @@ import {
     Vec3,
     type SpriteFrame
 } from 'cc';
-import { COMMON_THEME_COLORS } from '../common/CommonTheme';
+import { COMMON_THEME_COLORS, createCommonScratchColor } from '../common/CommonTheme';
 import type { TabButton } from '../common/TabButton';
 import {
     sortTerritoryHeroBadges,
@@ -69,20 +67,26 @@ export type HeroFragmentBadgeFrames = ReadonlyMap<string, IHeroFragmentBadgeArt>
 export class HeroFragmentBadge {
     readonly node: Node;
 
-    private readonly barBg: Graphics;
-    private readonly barFill: Graphics;
+    private readonly barBg: Sprite;
+    private readonly barFill: Sprite;
+    private readonly barFillNode: Node;
+    private readonly barFillTransform: UITransform;
+    private readonly barShine: Sprite | null;
+    private readonly barShineNode: Node | null;
+    private readonly barShineTransform: UITransform | null;
     private readonly iconSprite: Sprite;
     private readonly opacity: UIOpacity;
     /** 百分比数字来自 prefab；prefab 被外部回滚时软降级为「只有进度条」，不抛错。 */
     private readonly percentLabel: Label | null;
     /** 每帧只改 `.a`，不在 step 里 new Color。 */
-    private readonly shineColor = new Color(255, 255, 255, 0);
+    private readonly shineColor = createCommonScratchColor(255, 255, 255, 0);
     /** 全部版面值来自 prefab：卡框（软取）、进度条宽/高、抬升。 */
     private readonly cardSprite: Sprite | null;
     private readonly iconNode: Node;
     private readonly percentNode: Node | null;
     private readonly barWidth: number;
     private readonly barHeight: number;
+    private readonly barY: number;
     private readonly lift: number;
 
     private readonly queue: IHeroBadgeQueued[] = [];
@@ -106,12 +110,22 @@ export class HeroFragmentBadge {
         this.cardSprite = cardNode ? cardNode.getComponent(Sprite) : null;
 
         const barNode = this.childNode('BadgeBarBg');
-        this.barBg = barNode.getComponent(Graphics);
+        this.barBg = barNode.getComponent(Sprite);
+        this.barBg.color = BAR_BG_COLOR;
         const fillNode = this.childNode('BadgeBarFill');
-        this.barFill = fillNode.getComponent(Graphics);
+        this.barFillNode = fillNode;
+        this.barFill = fillNode.getComponent(Sprite);
+        this.barFill.color = BAR_FILL_COLOR;
+        this.barFillTransform = fillNode.getComponent(UITransform);
+        const shineNode = this.node.getChildByName('BadgeBarShine');
+        this.barShineNode = shineNode;
+        this.barShine = shineNode ? shineNode.getComponent(Sprite) : null;
+        this.barShineTransform = shineNode ? shineNode.getComponent(UITransform) : null;
+        if (this.barShineNode) this.barShineNode.active = false;
         const barTransform = barNode.getComponent(UITransform);
         this.barWidth = barTransform.width;
         this.barHeight = barTransform.height;
+        this.barY = barNode.position.y;
 
         const iconNode = this.childNode('BadgeIcon');
         this.iconNode = iconNode;
@@ -218,33 +232,35 @@ export class HeroFragmentBadge {
     private apply(progress: number, alpha: number, shine: ITerritoryHeroBadgeShineFrame | null): void {
         const width = this.barWidth;
         const left = -width / 2;
-        const half = this.barHeight / 2;
-        const radius = half;
         const ratio = Math.max(0, Math.min(1, progress));
-
-        this.barBg.clear();
-        this.barBg.fillColor = BAR_BG_COLOR;
-        this.barBg.roundRect(left, -half, width, this.barHeight, radius);
-        this.barBg.fill();
-
-        this.barFill.clear();
         const filled = ratio * width;
+
+        this.barFillNode.active = filled > 0;
         if (filled > 0) {
-            this.barFill.fillColor = BAR_FILL_COLOR;
-            // 填充太窄时半径跟着收，否则圆角会鼓出槽的左端。
-            this.barFill.roundRect(left, -half, filled, this.barHeight,
-                Math.min(radius, filled / 2));
-            this.barFill.fill();
+            this.barFillTransform.setContentSize(filled, this.barHeight);
+            this.barFillNode.setPosition(left + filled / 2, this.barY, 0);
+        }
+
+        const shineNode = this.barShineNode;
+        const shineSprite = this.barShine;
+        const shineTransform = this.barShineTransform;
+        if (shineNode && shineSprite && shineTransform) {
             if (shine && shine.opacity > 0 && filled > 2) {
                 const center = left + shine.offset * filled;
                 const x0 = Math.max(left, center - BADGE_SHINE_WIDTH / 2);
                 const x1 = Math.min(left + filled, center + BADGE_SHINE_WIDTH / 2);
-                if (x1 > x0) {
+                const shineW = x1 - x0;
+                if (shineW > 0) {
                     this.shineColor.a = Math.round(200 * shine.opacity);
-                    this.barFill.fillColor = this.shineColor;
-                    this.barFill.rect(x0, -half + 1, x1 - x0, this.barHeight - 2);
-                    this.barFill.fill();
+                    shineSprite.color = this.shineColor;
+                    shineTransform.setContentSize(shineW, Math.max(1, this.barHeight - 2));
+                    shineNode.setPosition(x0 + shineW / 2, this.barY, 0);
+                    shineNode.active = true;
+                } else {
+                    shineNode.active = false;
                 }
+            } else {
+                shineNode.active = false;
             }
         }
         if (this.percentLabel) this.percentLabel.string = `${Math.round(ratio * 100)}%`;

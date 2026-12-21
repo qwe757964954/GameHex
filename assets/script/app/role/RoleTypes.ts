@@ -51,6 +51,34 @@ export function roleEquipIconScale(iconKey: string): number {
     return ROLE_EQUIP_ICON_SCALE_OVERRIDES[iconKey] ?? ROLE_EQUIP_ICON_SCALE;
 }
 
+export interface IRoleBagIconBox {
+    readonly width: number;
+    readonly height: number;
+}
+
+export const ROLE_BAG_ICON_BOX = 84;
+
+export const ROLE_BAG_ICON_SAFE_BOX = 76;
+
+export const ROLE_BAG_ICON_FULL_BOX: IRoleBagIconBox = Object.freeze({
+    width: ROLE_BAG_ICON_BOX,
+    height: ROLE_BAG_ICON_BOX,
+});
+
+export const ROLE_BAG_RESOURCE_ITEM_IDS: readonly number[] = Object.freeze([18501, 18502, 18503, 18504, 18505]);
+
+export function roleBagIconBox(
+    resId: number,
+    frameSize: { readonly width: number; readonly height: number } | null | undefined,
+): IRoleBagIconBox {
+    if (!ROLE_BAG_RESOURCE_ITEM_IDS.includes(resId) || !frameSize) return ROLE_BAG_ICON_FULL_BOX;
+    const width = Number(frameSize.width);
+    const height = Number(frameSize.height);
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return ROLE_BAG_ICON_FULL_BOX;
+    const scale = ROLE_BAG_ICON_SAFE_BOX / Math.max(width, height);
+    return { width: width * scale, height: height * scale };
+}
+
 export enum EquipEvolveTab {
     Strengthen = 'strengthen',
     Upgrade = 'upgrade',

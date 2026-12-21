@@ -10,6 +10,7 @@ import {
     type TerritoryWallet,
 } from '../model/TerritorySaveStore';
 import type { TerritoryIdleRewardSource } from '../model/TerritoryIdleReward';
+import type { ITerritoryChapterInfoStorage } from '../model/TerritoryChapterInfo';
 
 export class TerritorySaveStoreAdapter implements ITerritoryChapterStore {
     private readonly store: TerritorySaveStore;
@@ -80,11 +81,6 @@ export function createTerritorySaveStore(owner: ITerritorySaveOwner | null): Ter
         getItem: (key) => sys.localStorage.getItem(key),
         setItem: (key, value) => sys.localStorage.setItem(key, value),
     });
-}
-
-export interface ITerritoryChapterInfoStorage {
-    getItem(key: string): string | null;
-    setItem(key: string, value: string): void;
 }
 
 export function createTerritoryChapterInfoStorage(): ITerritoryChapterInfoStorage {

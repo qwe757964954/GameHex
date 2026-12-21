@@ -106,6 +106,15 @@ export function guideDialogBottom(height: number, dialogHeight: number, defaultB
     return Math.max(16, focusBottom - 16 - dialogHeight + height / 2);
 }
 
+/**
+ * 巡逻宝箱（救援格，`Map/Chest_Rescue` / 战斗 1001）的引导手指上抬量（设计像素，+y 向上）。
+ *
+ * 宝箱头顶挂着「救救我！」/ 解锁条件讲话气泡；手指默认尖指格心，手掌会把气泡整个盖住
+ * （用户 2026-12-18 截图：1-1 救援宝箱 1001 的气泡被手指挡住）。格心往上抬 50px 让出气泡；
+ * 只作用于真指着宝箱的那一步，前置未通关回退指关卡格（`levelFallback`）时不抬。
+ */
+export const RESCUE_CHEST_GUIDE_HAND_LIFT = 50;
+
 export function guideFocusHintText(focusNode: string, requireAction: string, rescueLevelFallback = false): string {
     if (focusNode === 'Battle/DrawnCard') return '当前抽到的卡牌';
     if (requireAction === 'drag') return '拖拽卡牌到指定格子';

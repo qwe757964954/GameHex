@@ -46,7 +46,7 @@ test('主城归零先按已开发地块结算，计时未到不提前比较分�
     });
 });
 
-test('塔防只有击败 BOSS 才算胜利，中间波次清空不算；主城失守立即失败', () => {
+test('塔防只有击败 BOSS 才算胜利，中间波次清空不算；我方已开发地块归零才失败', () => {
     const defence: IZCOutcomeContext = { ...context, pveDefence: { waves: [{ waveId: 1 }] } as IZCOutcomeContext['pveDefence'] };
     assert.equal(ZCOutcomeSystem.checkOutcome(state(80, 30), defence, 0), null);
     assert.deepEqual(ZCOutcomeSystem.checkOutcome(state(80, 30), defence, 1), {
@@ -54,7 +54,27 @@ test('塔防只有击败 BOSS 才算胜利，中间波次清空不算；主城�
     });
     // 塔防没有 PvP 胜方：按敌方色铺场（= 既有表现），winner 必须是明确值而不是漏填 undefined。
     assert.deepEqual(ZCOutcomeSystem.checkOutcome(state(0, 30), defence, 1), {
-        status: 'defeat', reason: '塔防失败：我方主城领地已失守。', winner: 'enemy',
+        status: 'defeat', reason: '塔防失败：我方已开发地块归零。', winner: 'enemy',
+    });
+});
+
+test('塔防主城被毁但还有已开发地块时不失败，归零才失败', () => {
+    const defence: IZCOutcomeContext = { ...context, pveDefence: { waves: [{ waveId: 1 }] } as IZCOutcomeContext['pveDefence'] };
+    const hexes = [
+        // 主城已被摧毁：owner 不再是 player，building 已清空
+        { owner: 'enemy', building: 'none', hp: 0 },
+        { owner: 'player', building: 'barracks', hp: 40 },
+        { owner: 'enemy', building: 'hq', hp: 30 },
+    ] as ZCHexState[];
+    const makeState = () => ({
+        hexes, units: [] as ZCUnitState[], status: 'playing' as unknown as IZCOutcomeState['status'],
+        elapsedSeconds: 10, durationSeconds: 60,
+    });
+    assert.equal(ZCOutcomeSystem.checkOutcome(makeState(), defence, 0), null, '还有一座已开发建筑就继续打');
+    // 最后一座建筑被打掉：building 清空、hp 归零
+    hexes[1] = { owner: 'enemy', building: 'none', hp: 0 } as ZCHexState;
+    assert.deepEqual(ZCOutcomeSystem.checkOutcome(makeState(), defence, 0), {
+        status: 'defeat', reason: '塔防失败：我方已开发地块归零。', winner: 'enemy',
     });
 });
 

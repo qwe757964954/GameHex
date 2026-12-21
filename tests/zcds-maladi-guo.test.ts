@@ -150,10 +150,10 @@ test('多弹守卫：总弹数为偶数时张角必须是 0（扇形没有 0° �
 
 test('102602 裂变爆炸：落点正圆 90，溅射 50/55/60%，尾巴走 mix 混搭', () => {
     //  2026-11-16 设计案 V5：102602 由「吸养根须」改成「裂变爆炸」，吸血搬到 101502。
-    for (const rows of [readTable('pvpSkillPlan'), readClientTable('pvpSkillPlan')]) {
+    for (const [rows, empty] of [[readTable('pvpSkillPlan'), null], [readClientTable('pvpSkillPlan'), undefined]] as const) {
         const blast = planOf(rows, 102602);
         assert.equal(blast.length, 3);
-        assert.deepEqual(blast.map((row) => row.statId), [null, null, null], '主机制全在参数里');
+        assert.deepEqual(blast.map((row) => row.statId), [empty, empty, empty], '主机制全在参数里');
         assert.deepEqual(blast.map((row) => paramsOf(row).splashDamageRate), [0.5, 0.55, 0.6]);
         assert.deepEqual(blast.map((row) => paramsOf(row).splashFalloff), [0.3, 0.3, 0.3],
             '同一爆点第 2 个目标起每次 ×0.7');
@@ -174,7 +174,7 @@ test('102602 裂变爆炸：落点正圆 90，溅射 50/55/60%，尾巴走 mix �
         for (const row of blast) {
             assert.equal(paramsOf(row).explosionDamageRate, undefined,
                 'explosionDamageRate 在 skillParamJson 里没有消费方，别写进去');
-            assert.equal(row.statId, null, '不能再用 lifestealRate 冒充爆炸');
+            assert.equal(row.statId, empty, '不能再用 lifestealRate 冒充爆炸');
         }
     }
 });
@@ -357,12 +357,17 @@ test('特效三件套：喷射火焰 / 爆炸龙卷 / 凤凰弹 都齐备，且�
             `atlas/${name}.pac.meta`, `anim`]) {
             assert.ok(existsSync(join(dir, relative)), `缺 ${name}/${relative}`);
         }
-        //  自动图集的三处开关必须 false：编辑器没重新 import 过手写 meta，
-        //  取 true 会把散图从 bundle 摘掉，运行时贴图与图集两头都取不到。
+        // 两条动画都通过序列化帧引用进图集。禁止在移除原图时丢掉 atlas 或动画帧。
         const pacMeta = readJsonFile<any>(join(dir, 'atlas', `${name}.pac.meta`));
-        assert.equal(pacMeta.userData.filterUnused, false);
-        assert.equal(pacMeta.userData.removeTextureInBundle, false);
-        assert.equal(pacMeta.userData.removeImageInBundle, false);
+        assert.equal(pacMeta.userData.filterUnused, true);
+        assert.equal(pacMeta.userData.removeTextureInBundle, true);
+        assert.equal(pacMeta.userData.removeImageInBundle, true);
+        const frames = animParts(dir, name)._tracks[0]._channel._curve._values;
+        const used = new Set(frames.map((frame: { __uuid__: string }) => frame.__uuid__));
+        for (const file of readdirSync(join(dir, 'atlas')).filter(file => file.endsWith('.png.meta'))) {
+            const meta = readJsonFile<any>(join(dir, 'atlas', file));
+            assert.ok(used.has(meta.subMetas.f9941.uuid), file + ' 会被 filterUnused 移除');
+        }
     }
 
     //  凤凰弹是「只有 prefab、不含新图」的派生副本

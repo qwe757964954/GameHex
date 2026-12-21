@@ -147,3 +147,7 @@ export const BIGMAP_WORLD_COLORS = Object.freeze({
 } as const);
 
 export const BIGMAP_AVATAR_EMPTY_TINT = Object.freeze(new Color(150, 150, 150, 255));
+
+export function createBigMapScratchColor(): Color {
+    return new Color(255, 255, 255, 255);
+}

@@ -22,7 +22,7 @@ class MilitiaRepository {
 
     async loadTables(): Promise<void> {
         const [levelRows, modifierRows] = await Promise.all([
-            RefUtil.instance.getRefAllAsync('armyLevel'),
+            RefUtil.instance.getRefAllAsync('leadLevel'),
             RefUtil.instance.getRefAllAsync('skillAttrModifier'),
         ]);
         this.rows = parseMilitiaLevelRows((levelRows ?? []) as unknown[]);

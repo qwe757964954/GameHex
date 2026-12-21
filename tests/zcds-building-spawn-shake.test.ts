@@ -179,7 +179,7 @@ test('★row12/row13 ZCGameModel：产金真的发出去才推通知，且 takeB
     assert.match(source,
         /pushBuildingShake\(hexId\);[\s\S]{0,200}?constructionComplete:/,
         '推通知必须在 economyContext 内、且紧邻其它经济回调');
-    assert.match(source, /killReward|击杀/, '文件应仍有击杀奖励那条私有路径（对照，确认两者分开）');
+    assert.match(source, /this\.grantGold\(source\.owner, this\.rules\.killUnitGoldReward,/);
     // ③ 出口转发给队列。
     assert.match(source,
         /drainPresentationEvents\(\): ZCBattlePresentationEvents \{[\s\S]{0,180}?buildingShakes: this\.presentation\.drainBuildingShakes\(\)/,

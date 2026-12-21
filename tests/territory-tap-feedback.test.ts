@@ -243,54 +243,22 @@ class FakeNode {
     }
 }
 
-interface FakeCircle {
-    readonly radius: number;
-    readonly alpha: number;
-}
-
-class FakeGraphics {
-    static readonly LineJoin = { BEVEL: 0, ROUND: 1, MITER: 2 };
-    static readonly LineCap = { BUTT: 0, ROUND: 1, SQUARE: 2 };
-
-    circles: FakeCircle[] = [];
-    strokeCircles: FakeCircle[] = [];
-    clears = 0;
+class FakeSprite {
     node: FakeNode | null = null;
-    lineWidth = 1;
-    lineJoin = 0;
-    lineCap = 0;
-    fillColor = new FakeColor();
-    strokeColor = new FakeColor();
-    private pending: { x: number, y: number, radius: number } | null = null;
-
-    circle(x: number, y: number, radius: number): void {
-        this.pending = { x, y, radius };
+    private tint = new FakeColor();
+    get color(): FakeColor {
+        return this.tint;
     }
-
-    fill(): void {
-        if (!this.pending) return;
-        this.circles.push({ radius: this.pending.radius, alpha: this.fillColor.a });
-        this.pending = null;
-    }
-
-    stroke(): void {
-        if (!this.pending) return;
-        this.strokeCircles.push({ radius: this.pending.radius, alpha: this.strokeColor.a });
-        this.pending = null;
-    }
-
-    clear(): void {
-        this.circles = [];
-        this.strokeCircles = [];
-        this.clears += 1;
+    set color(value: FakeColor) {
+        this.tint = new FakeColor(value.r, value.g, value.b, value.a);
     }
 }
 
 interface FeedbackLike {
     node: FakeNode;
     slotRoots: FakeNode[];
-    glowGraphics: FakeGraphics[];
-    ringGraphics: FakeGraphics[];
+    glowSprites: FakeSprite[];
+    ringSprites: FakeSprite[];
     play(origin: { x: number, y: number, z?: number }, pressTarget?: FakeNode | null): void;
     step(dt: number): void;
     stop(): void;
@@ -304,13 +272,11 @@ const sandbox = loadTsModule<{ TerritoryTapFeedback: new () => FeedbackLike }>(
             cc: ccStub({
                 Node: FakeNode,
                 Color: FakeColor,
-                Graphics: FakeGraphics,
+                Sprite: FakeSprite,
             }),
             './TerritoryTapFeedbackCurve': {
                 TERRITORY_TAP_GLOW_TO,
-                TERRITORY_TAP_RING_RADIUS: 26,
                 TERRITORY_TAP_RING_SECONDS,
-                territoryTapGlowBands,
                 territoryTapGlowFx,
                 territoryTapPressScale,
                 territoryTapRingFx,
@@ -335,10 +301,10 @@ function createPrefabRoot(): FakeNode {
         slot.setParent(root);
         const glow = new FakeNode('Glow');
         glow.setParent(slot);
-        glow.addComponent(FakeGraphics);
+        glow.addComponent(FakeSprite);
         const ring = new FakeNode('Ring');
         ring.setParent(slot);
-        ring.addComponent(FakeGraphics);
+        ring.addComponent(FakeSprite);
     }
     return root;
 }
@@ -348,87 +314,64 @@ function createFeedback(): FeedbackLike {
     const feedback = new sandbox.exports.TerritoryTapFeedback();
     feedback.node = root;
     feedback.slotRoots = root.children;
-    feedback.glowGraphics = root.children.map((slot) => graphicsOf(slot.children[0]));
-    feedback.ringGraphics = root.children.map((slot) => graphicsOf(slot.children[1]));
+    feedback.glowSprites = root.children.map((slot) => spriteOf(slot.children[0]));
+    feedback.ringSprites = root.children.map((slot) => spriteOf(slot.children[1]));
     return feedback;
 }
 
-function graphicsOf(node: FakeNode): FakeGraphics {
-    const graphics = node.getComponent(FakeGraphics);
-    assert.ok(graphics, `${node.name} 上缺少 Graphics`);
-    return graphics;
+function spriteOf(node: FakeNode): FakeSprite {
+    const sprite = node.getComponent(FakeSprite);
+    assert.ok(sprite, `${node.name} 上缺少 Sprite`);
+    return sprite;
 }
 
 function slotOf(feedback: FeedbackLike, index = 0): FakeNode {
     return feedback.node.children[index];
 }
 
-test('视图：光圈几何画在基准半径、扩散交给节点缩放；圆环每帧一条闭合描边', () => {
+test('视图：光圈与圆环全走 Sprite，靠节点缩放与 color.a 驱动（零 Graphics）', () => {
     const feedback = createFeedback();
     feedback.play({ x: 100, y: 60, z: 0 });
 
     const slot = slotOf(feedback);
     const glow = slot.children[0];
     const ring = slot.children[1];
-    const glowGraphics = graphicsOf(glow);
-    const ringGraphics = graphicsOf(ring);
-    const geometryRadius = glowGraphics.circles[0].radius;
+    const glowSprite = spriteOf(glow);
+    const ringSprite = spriteOf(ring);
+    const geometryRadius = TERRITORY_TAP_GLOW_TO / 2;
 
     assert.equal(slot.active, true, '播放槽位必须激活');
     assert.deepEqual(slot.position, { x: 100, y: 60, z: 0 });
-    assert.equal(glowGraphics.circles.length, territoryTapGlowBands().length, '每次重画固定 10 圈');
-    assert.equal(glowGraphics.clears, 1, '开播重画一次');
-    assert.ok(geometryRadius > 0 && geometryRadius < TERRITORY_TAP_GLOW_TO, '几何画在半尺寸基准上');
-    assert.ok(glowGraphics.circles[0].radius > glowGraphics.circles[glowGraphics.circles.length - 1].radius, '外圈先画');
-    assert.ok(Math.abs(glow.scale.x - TERRITORY_TAP_GLOW_FROM / geometryRadius) < 1e-9, '扩散靠节点缩放');
-
-    assert.equal(ringGraphics.strokeCircles.length, 1, '圆环应是一条闭合描边');
-    assert.equal(ringGraphics.lineWidth, 3);
-    assert.equal(ringGraphics.lineJoin, FakeGraphics.LineJoin.ROUND, '圆角连接，避免 32 段折线的接头');
-    assert.ok(
-        Math.abs(ringGraphics.strokeCircles[0].radius - 26 * TERRITORY_TAP_RING_FROM) < 1e-9,
-        '圆环按当前半径重画，线宽不随扩散变粗',
-    );
+    assert.ok(Math.abs(glow.scale.x - TERRITORY_TAP_GLOW_FROM / geometryRadius) < 1e-9, '光圈扩散靠节点缩放');
+    assert.ok(Math.abs(ring.scale.x - TERRITORY_TAP_RING_FROM) < 1e-9, '圆环扩散靠节点缩放');
+    assert.equal(glowSprite.color.a, 255);
+    assert.equal(ringSprite.color.a, 255);
 
     feedback.step(0.06);
-    assert.equal(glowGraphics.circles.length, territoryTapGlowBands().length, '重画不该累积几何');
-    assert.equal(glowGraphics.clears, 2, '0.06s 后光圈应重画一次');
-    assert.equal(ringGraphics.strokeCircles.length, 1, '圆环每次重画仍只有一条描边');
+    const glowFx = territoryTapGlowFx(0.06)!;
+    const ringFx = territoryTapRingFx(0.06)!;
+    assert.ok(Math.abs(glow.scale.x - glowFx.radius / geometryRadius) < 1e-9, '光圈持续扩');
+    assert.ok(Math.abs(ring.scale.x - ringFx.scale) < 1e-9, '圆环持续扩');
 });
 
-test('视图：alpha 直接写进颜色，光圈 / 圆环各乘自己的曲线（UIOpacity 对 Graphics 无效）', () => {
+test('视图：alpha 直接写进 Sprite.color.a，光圈 / 圆环各乘自己的曲线', () => {
     const feedback = createFeedback();
     feedback.play({ x: 0, y: 0, z: 0 });
     const slot = slotOf(feedback);
     const glow = slot.children[0];
     const ring = slot.children[1];
-    const glowGraphics = graphicsOf(glow);
-    const ringGraphics = graphicsOf(ring);
-    const geometryRadius = glowGraphics.circles[0].radius;
+    const glowSprite = spriteOf(glow);
+    const ringSprite = spriteOf(ring);
+    const geometryRadius = TERRITORY_TAP_GLOW_TO / 2;
 
     feedback.step(0.06);
     const elapsed = 0.06;
     const glowFx = territoryTapGlowFx(elapsed)!;
     const ringFx = territoryTapRingFx(elapsed)!;
-    const bands = territoryTapGlowBands();
-    const innermost = bands[bands.length - 1];
-    assert.equal(
-        glowGraphics.fillColor.a,
-        Math.round(innermost.alpha * glowFx.alpha * 255),
-        '光圈最内圈 alpha = 圈相对值 × 曲线 alpha，只乘一次',
-    );
-    assert.equal(ringGraphics.strokeColor.a, Math.round(ringFx.alpha * 255), '圆环 alpha 只乘一次');
+    assert.equal(glowSprite.color.a, Math.round(glowFx.alpha * 255), '光圈 alpha 只乘一次');
+    assert.equal(ringSprite.color.a, Math.round(ringFx.alpha * 255), '圆环 alpha 只乘一次');
     assert.ok(Math.abs(glow.scale.x - glowFx.radius / geometryRadius) < 1e-9, '光圈每帧都在扩');
-    assert.ok(
-        Math.abs(ringGraphics.strokeCircles[0].radius - 26 * ringFx.scale) < 1e-9,
-        '圆环每帧按曲线半径重画',
-    );
-
-    for (let frame = 0; frame < 9; frame += 1) feedback.step(0.02);
-    // 0.06 → 0.24 还有 9 帧：光圈按 30fps 只补画 4 次，圆环每帧一条。
-    assert.ok(glowGraphics.clears <= 6, `光圈重画 ${glowGraphics.clears} 次，30fps 节流失效`);
-    assert.equal(ringGraphics.clears, 11, '圆环逐帧重画');
-    assert.equal(glowGraphics.circles.length, territoryTapGlowBands().length, '重画后仍固定 10 圈');
+    assert.ok(Math.abs(ring.scale.x - ringFx.scale) < 1e-9, '圆环每帧按曲线缩放');
 });
 
 test('视图：播完 / stop 都收槽位；重复播放不再新增节点', () => {
@@ -443,11 +386,10 @@ test('视图：播完 / stop 都收槽位；重复播放不再新增节点', () 
     }
 
     feedback.play({ x: 0, y: 0, z: 0 });
-    const circles = graphicsOf(slotOf(feedback).children[0]).circles.length;
     feedback.stop();
     assert.equal(slotOf(feedback).active, false);
     feedback.play({ x: 0, y: 0, z: 0 });
-    assert.equal(graphicsOf(slotOf(feedback).children[0]).circles.length, circles, '重播复用同一套节点与几何');
+    assert.equal(slotOf(feedback).active, true, '重播复用同一套节点');
 });
 
 test('视图：按压只写目标格，播完 / stop / 换格都复位', () => {
@@ -481,14 +423,14 @@ interface PrefabObject {
     _components?: Array<{ __id__: number }>;
     node?: { __id__: number };
     slotRoots?: Array<{ __id__: number }>;
-    glowGraphics?: Array<{ __id__: number }>;
-    ringGraphics?: Array<{ __id__: number }>;
+    glowSprites?: Array<{ __id__: number }>;
+    ringSprites?: Array<{ __id__: number }>;
     tapFeedback?: { __id__: number };
 }
 
 const MAIN_MAP_PREFAB_FILE = 'assets/resources/ui/main/MainTerritoryMap.prefab';
 
-test('prefab：4 个槽位与 Glow / Ring Graphics 已合入 MainTerritoryMap.prefab，不是运行时新建', () => {
+test('prefab：4 个槽位与 Glow / Ring Sprite 已合入 MainTerritoryMap.prefab，不是运行时新建', () => {
     const objects = JSON.parse(readFileSync(MAIN_MAP_PREFAB_FILE, 'utf8')) as PrefabObject[];
     const nodes = objects.filter((object) => object.__type__ === 'cc.Node');
     const root = nodes.find((node) => node._name === 'TerritoryTapFeedback');
@@ -503,7 +445,8 @@ test('prefab：4 个槽位与 Glow / Ring Graphics 已合入 MainTerritoryMap.pr
         assert.deepEqual(children.map((child) => child._name), ['Glow', 'Ring']);
         for (const child of children) {
             const types = (child._components ?? []).map((ref) => objects[ref.__id__].__type__);
-            assert.ok(types.includes('cc.Graphics'), `${child._name} 缺 Graphics`);
+            assert.ok(types.includes('cc.Sprite'), `${child._name} 缺 Sprite`);
+            assert.equal(types.includes('cc.Graphics'), false, `${child._name} 已迁 Sprite，不应保留 Graphics`);
         }
     }
 });
@@ -520,18 +463,18 @@ test('prefab：TerritoryTapFeedback 挂在 TerritoryOverlay 下，4 组引用全
     assert.equal(feedback.node?.__id__, objects.indexOf(root), '组件必须挂在 TerritoryTapFeedback 节点');
 
     const slotRoots = (feedback.slotRoots ?? []).map((ref) => objects[ref.__id__]);
-    const glowGraphics = (feedback.glowGraphics ?? []).map((ref) => objects[ref.__id__]);
-    const ringGraphics = (feedback.ringGraphics ?? []).map((ref) => objects[ref.__id__]);
+    const glowSprites = (feedback.glowSprites ?? []).map((ref) => objects[ref.__id__]);
+    const ringSprites = (feedback.ringSprites ?? []).map((ref) => objects[ref.__id__]);
     assert.equal(slotRoots.length, 4);
-    assert.equal(glowGraphics.length, 4);
-    assert.equal(ringGraphics.length, 4);
+    assert.equal(glowSprites.length, 4);
+    assert.equal(ringSprites.length, 4);
 
     for (let index = 0; index < 4; index += 1) {
         assert.equal(slotRoots[index]._name, `TapFx_${index}`);
-        assert.equal(glowGraphics[index].__type__, 'cc.Graphics');
-        assert.equal(ringGraphics[index].__type__, 'cc.Graphics');
-        const glowNode = objects[glowGraphics[index].node?.__id__ ?? -1];
-        const ringNode = objects[ringGraphics[index].node?.__id__ ?? -1];
+        assert.equal(glowSprites[index].__type__, 'cc.Sprite');
+        assert.equal(ringSprites[index].__type__, 'cc.Sprite');
+        const glowNode = objects[glowSprites[index].node?.__id__ ?? -1];
+        const ringNode = objects[ringSprites[index].node?.__id__ ?? -1];
         assert.equal(glowNode._name, 'Glow');
         assert.equal(ringNode._name, 'Ring');
         assert.equal(slotRoots[index]._children?.length, 2, `TapFx_${index} 只应包含 Glow / Ring`);

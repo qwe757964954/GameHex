@@ -36,6 +36,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import { readSmallRefRows } from './helpers/ref-kvc';
 import {
     MAIL_QUALITY_FRAME_ROOT,
     MAIL_ART_NAMES,
@@ -310,7 +311,7 @@ test('A11 `parseMailConfig` + `autoDeleteArgs`：`gameConfig` 两个键，缺项
 });
 
 test('A12 ⚠️ `gameConfig` 现值就是 50 / 40 —— 与 FGUI 文案「超过40天…总数超出50」对上', () => {
-    const rows = JSON.parse(readFileSync('assets/remoteRef/gameConfig.json', 'utf8')) as { key: string; value: unknown }[];
+    const rows = readSmallRefRows('gameConfig') as { key: string; value: unknown }[];
     const config = parseMailConfig(rows);
     assert.equal(config.validDays, 40);
     assert.equal(config.maxNum, 50);

@@ -1,5 +1,5 @@
 import type { IZCBattleRenderModel } from '../application/ZCBattleRuntimeContract';
-import { _decorator, Button, Color, Component, easing, EventMouse, EventTouch, game, Graphics, instantiate, Label, Layout, Node, ScrollView, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3, view, type Prefab, Widget } from 'cc';
+import { _decorator, Button, Color, Component, easing, EventMouse, EventTouch, game, instantiate, Label, Layout, Node, ScrollView, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3, view, type Prefab, Widget } from 'cc';
 import { ZCGameHudScoreSlot } from './ZCGameHudScoreSlot';
 import { ZCGameHudPlayerRow } from './ZCGameHudPlayerRow';
 import { VirtualScrollView } from '../../../vscrollview/VScrollView';
@@ -204,12 +204,12 @@ export class ZCGameHUDView extends Component {
     artifactProgress: Sprite = null!;
     @property({ type: Label, group: '底部信息', tooltip: 'ArtifactButton/ArtifactCountLabel：已存次数 ×N' })
     artifactCountLabel: Label = null!;
-    @property({ type: Graphics, group: '底部信息', tooltip: 'ArtifactButton/Glow：可释放时的 3px 边缘光（运行时画圆环）' })
-    artifactGlow: Graphics = null!;
+    @property({ type: Sprite, group: '底部信息', tooltip: 'ArtifactButton/Glow：可释放时的边缘光环（prim_ring 染色）' })
+    artifactGlow: Sprite = null!;
     @property({ type: UIOpacity, group: '底部信息', tooltip: 'ArtifactButton/Glow 的 UIOpacity：呼吸只改它' })
     artifactGlowOpacity: UIOpacity = null!;
-    @property({ type: Graphics, group: '底部信息', tooltip: 'ArtifactButton/GlowBurst：拿到一次次数时的扩散光环（运行时画圆环）' })
-    artifactBurst: Graphics = null!;
+    @property({ type: Sprite, group: '底部信息', tooltip: 'ArtifactButton/GlowBurst：拿到一次次数时的扩散光环（prim_ring 染色）' })
+    artifactBurst: Sprite = null!;
     @property({ type: UIOpacity, group: '底部信息', tooltip: 'ArtifactButton/GlowBurst 的 UIOpacity：爆发淡出只改它' })
     artifactBurstOpacity: UIOpacity = null!;
 
@@ -632,11 +632,7 @@ private fillPlayerRow(node: Node, index: number): void {
             const size = (radius + ARTIFACT_BURST_WIDTH_PX) * 2 + 2;
             transform.setContentSize(size, size);
         }
-        burst.clear();
-        burst.lineWidth = ARTIFACT_BURST_WIDTH_PX;
-        burst.strokeColor = ZC_ARTIFACT_GLOW_COLOR;
-        burst.circle(0, 0, radius);
-        burst.stroke();
+        burst.color = ZC_ARTIFACT_GLOW_COLOR;
     }
 
     private writeArtifactBurstOpacity(opacity: number): void {
@@ -678,11 +674,7 @@ private fillPlayerRow(node: Node, index: number): void {
             const size = radius * 2 + 2;
             transform.setContentSize(size, size);
         }
-        glow.clear();
-        glow.lineWidth = ARTIFACT_GLOW_WIDTH_PX;
-        glow.strokeColor = ZC_ARTIFACT_GLOW_COLOR;
-        glow.circle(0, 0, radius);
-        glow.stroke();
+        glow.color = ZC_ARTIFACT_GLOW_COLOR;
     }
 
     private writeArtifactGlowOpacity(opacity: number): void {

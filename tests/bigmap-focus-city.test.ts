@@ -38,6 +38,7 @@ function loadViewClass() {
         };
         if (name.endsWith('/BigMapWorldLayout')) return geometry;
         if (name.endsWith('/BigMapTheme')) return {
+            createBigMapScratchColor: () => ({ r: 255, g: 255, b: 255, a: 255 }),
             BIGMAP_TERRAIN_TINT: {},
             BIGMAP_TERRAIN_FILL: {},
             BIGMAP_TRANSPARENT_TERRAIN_FILL: {},

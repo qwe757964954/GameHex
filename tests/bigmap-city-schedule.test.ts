@@ -20,6 +20,7 @@ import {
 } from '../assets/script/app/bigmap/model/BigMapCitySchedule';
 import { BigMapCityState } from '../assets/script/app/bigmap/model/BigMapTypes';
 import { decompressBigMapRows, parseBigMapCitySchedule } from '../assets/script/app/bigmap/model/BigMapConfig';
+import { readSmallRefRows } from './helpers/ref-kvc';
 
 const OFFSET = DEFAULT_BIGMAP_CITY_SCHEDULE.utcOffsetSeconds;
 
@@ -135,9 +136,7 @@ test('配置表 + gameConfig 覆盖后的日程与兜底常量同值（任一处
     ));
     // 时点分两处配：表给四个时点，`gameConfig` 覆盖停攻/发奖并补跨天禁攻。
     // 断言覆盖后的结果 —— 只比表值会被「表没跟、配置跟了」骗过去（反过来也一样）。
-    const gameConfigRows = JSON.parse(
-        readFileSync(new URL('../assets/remoteRef/gameConfig.json', import.meta.url), 'utf8'),
-    );
+    const gameConfigRows = readSmallRefRows('gameConfig');
     const schedule = applyBigMapScheduleOverrides(parseBigMapCitySchedule(rows[0]), gameConfigRows);
     assert.deepEqual(schedule, DEFAULT_BIGMAP_CITY_SCHEDULE);
     // 兜底常量只是夹具，真源在配置里：两者必须一致，否则「表改了但代码没跟」查不出来。

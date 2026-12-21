@@ -305,7 +305,7 @@
     "fileId": "dXErgVbZL2XSvNf7ZbsHxM"
   },
   {
-    "__type__": "cc.Graphics",
+    "__type__": "cc.Sprite",
     "_name": "",
     "_objFlags": 0,
     "__editorExtras__": {},
@@ -321,29 +321,28 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
-      "a": 255
-    },
-    "_lineWidth": 1,
-    "_strokeColor": {
-      "__type__": "cc.Color",
       "r": 0,
       "g": 0,
       "b": 0,
-      "a": 255
+      "a": 153
     },
-    "_lineJoin": 2,
-    "_lineCap": 0,
-    "_fillColor": {
-      "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
-      "a": 255
+    "_spriteFrame": {
+      "__uuid__": "1c58583b-484c-4cfa-98da-3dd977711775@f9941",
+      "__expectedType__": "cc.SpriteFrame"
     },
-    "_miterLimit": 10,
+    "_type": 1,
+    "_fillType": 0,
+    "_sizeMode": 0,
+    "_fillCenter": {
+      "__type__": "cc.Vec2",
+      "x": 0,
+      "y": 0
+    },
+    "_fillStart": 0,
+    "_fillRange": 0,
+    "_isTrimmedMode": false,
+    "_useGrayscale": false,
+    "_atlas": null,
     "_id": ""
   },
   {
@@ -409,9 +408,6 @@
     "panel": {
       "__id__": 2
     },
-    "panelGraphics": {
-      "__id__": 11
-    },
     "label": {
       "__id__": 6
     },
@@ -438,7 +434,10 @@
       "a": 145
     },
     "letterSpacing": 0.24,
-    "fontFamily": "Microsoft YaHei"
+    "fontFamily": "Microsoft YaHei",
+    "panelSprite": {
+      "__id__": 11
+    }
   },
   {
     "__type__": "cc.CompPrefabInfo",

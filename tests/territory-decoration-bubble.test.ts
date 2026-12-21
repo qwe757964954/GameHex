@@ -13,7 +13,7 @@
  * | 段 | 唯一真源 | 判据在这一层钉什么 |
  * | :--- | :--- | :--- |
  * | 配表 | `PVP-建筑.xlsx` 的「气泡文案」列 → `build.json` 的 `bubbleText` | 列在、三行文案一字不差、`buildresource` 指向真实存在的 png |
- * | 地图 | `chapter_01.json` 的 `randomSites.buildingIds` | 333→69023 / 352→69024 / 311→69025，且三格都在候选格里 |
+ * | 地图 | `chapter_01.json` 的 `randomSites.buildingIds` | 333→69023 / 312→69024 / 311→69025，且三格都在候选格里 |
  * | 模型 | `model/TerritoryLevelBubble` 的纯函数 | 3 秒；只有装饰格采纳文案；宽度按文字撑开且不产 NaN |
  * | 视图 | `TerritoryStationView` | 命中区放开、点开 / 再点收起 / 3 秒自动收起、站点格不许吞点击 |
  *
@@ -66,7 +66,7 @@ const PAGE_ASSETS_SRC = readFileSync(
 const DECORATIONS = [
     { buildId: 69023, art: 'extension_down', text: '战斗里激活我可以一路推平', cellId: '333', name: '推土机' },
     // 2026-12-14 第 205 批重导时源表已给两道门加了「战斗中」前缀（表是唯一真源，产物跟着走）。
-    { buildId: 69024, art: 'gate_add', text: '战斗中穿过我的角色，会复制多1个', cellId: '352', name: '添加门' },
+    { buildId: 69024, art: 'gate_add', text: '战斗中穿过我的角色，会复制多1个', cellId: '312', name: '添加门' },
     { buildId: 69025, art: 'gate_enlarge', text: '战斗中穿过我的角色，会变大变强', cellId: '311', name: '放大门' },
 ] as const;
 
@@ -156,7 +156,7 @@ interface ChapterMap {
 const chapterMap = JSON.parse(readFileSync(CHAPTER_MAP, 'utf8')) as ChapterMap;
 const buildingIds = chapterMap.randomSites?.buildingIds ?? {};
 
-test('★★地图：chapter01 的 333 / 352 / 311 三格分别长成推土机 / 添加门 / 放大门', () => {
+test('★★地图：chapter01 的 333 / 312 / 311 三格分别长成推土机 / 添加门 / 放大门', () => {
     for (const item of DECORATIONS) {
         assert.equal(buildingIds[item.cellId], String(item.buildId),
             `cell ${item.cellId} 应该是 ${item.name}（${item.buildId}）`);
@@ -173,7 +173,7 @@ test('★地图：这三栋建筑只在上面三格出现（别顺手撒满全�
     for (const [cellId, buildId] of Object.entries(buildingIds)) {
         if (!DECORATIONS.some((item) => String(item.buildId) === buildId)) continue;
         assert.ok(wanted.has(cellId),
-            `cell ${cellId} 不该是 ${buildId}：需求只点了 333 / 352 / 311 三格`);
+            `cell ${cellId} 不该是 ${buildId}：需求只点了 333 / 312 / 311 三格`);
     }
 });
 

@@ -11,6 +11,7 @@ import { GuideEvent, GuideOutput, reportGuideComplete } from '../assets/script/a
 import { COMMON_TEXTS } from '../assets/script/app/common/CommonTexts';
 import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep } from '../assets/script/app/guide/model/GuideStepConfig';
+import { RESCUE_CHEST_GUIDE_HAND_LIFT } from '../assets/script/app/guide/model/GuidePresentation';
 import { CHEST_EVENTS } from '../assets/script/app/main/ChestEvents';
 import { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS } from '../assets/script/app/main/ChestGuideConfig';
 import {
@@ -49,6 +50,8 @@ interface FixtureOptions {
     startStepId?: string;
     /** 模拟 `Map/Chest_Rescue` 因前置关卡未通关回退指到前置关卡格（`isGuideFocusLevelFallback`）。 */
     rescueLevelFallback?: boolean;
+    /** 8-2 收尾奖励调度桩（主界面组合层用：先播解锁弹窗再放行奖励）；不传则保持立即弹。 */
+    scheduleFinishReward?: (present: () => void) => void;
 }
 
 function loadMainTopHudToggle() {
@@ -308,6 +311,7 @@ function fixture(
         GuideStepConfig: { GuideMaskType, isGuideBattleTutorialStep, isGuideBattleOnlyStep,
             // 「这一格有没有强制介绍」按 `triggerType=event` 判，夹具里用真函数别抄一份比较。
             isGuideEventStep },
+        GuidePresentation: { RESCUE_CHEST_GUIDE_HAND_LIFT },
     };
     const exports: Record<string, any> = {};
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/bootstrap/guide/GuideComposition.ts', 'utf8'), {
@@ -411,6 +415,9 @@ function fixture(
     const mapTile = { activeInHierarchy: true, ...boxHolder(() => mapFocusBox) };
     // 关卡格子上的「1-1」编号气泡：引导要把它和地块一起圈进光圈（第 17 条）。
     const levelBubble = { activeInHierarchy: true };
+    // 救援宝箱头顶的「救救我！」气泡：同样挂在 StationBadgeLayer，必须随 extra 并进光圈
+    // （2026-12-18 用户截图：6-1 的橙色六边形描边压穿气泡）。
+    const rescueBubble = { activeInHierarchy: true };
     let mapFocusQueries = 0;
     // 「焦点在屏幕外 ⇒ 把镜头挪过去」那一次调用：`4-7 关卡预告` 靠它看得到 1-5。
     const mapFocusScrolls: string[] = [];
@@ -419,7 +426,10 @@ function fixture(
             mapFocusQueries += 1;
             return key.startsWith('Map/') ? mapTile : null;
         },
-        getGuideFocusExtraNodes: (key: string) => key.startsWith('Map/Level_') ? [levelBubble] : [],
+        // 真实实现见 `MainTerritoryMap.getGuideFocusExtraNodes`：关卡步取编号气泡；
+        // 6-1 走 `getGuideBubbleNodes` 收该格全部气泡，前置未通关回退到关卡格时取到的是编号气泡。
+        getGuideFocusExtraNodes: (key: string) => key.startsWith('Map/Level_') ? [levelBubble]
+            : key === 'Map/Chest_Rescue' ? [opts.rescueLevelFallback === true ? levelBubble : rescueBubble] : [],
         isGuideFocusLevelFallback: (key: string) => opts.rescueLevelFallback === true && key === 'Map/Chest_Rescue',
         ensureGuideFocusVisible: (key: string) => { mapFocusScrolls.push(key); },
         // 「等地图首帧」的兜底计时（第 23 条）走领地页的 `Component.scheduleOnce`；夹具什么都不做 ——
@@ -436,20 +446,22 @@ function fixture(
         topHud, bottomHud, beginGame, taskEntry: mainTaskEntry,
         topEntries: entryNames.map(name => topEntries[name]),
     };
-    const composition = new exports.GuideComposition(createControllerContext(), arena, page === 'battle' ? 'battle' : 'main', territoryView, hudRefs) as ControllerBase;
+    const composition = new exports.GuideComposition(createControllerContext(), arena, page === 'battle' ? 'battle' : 'main', territoryView, hudRefs, opts.scheduleFinishReward ?? null) as ControllerBase;
     // 真实链路里 `MainTerritoryMap` 首帧成功渲染时才发 `presented`；夹具默认照抄这一拍，
     // 否则领地页上的每条用例都得先「等地图」（第 23 条的新闸门）。
     // `mapReady=false` 用来复现「结算返回、地图还没出来」那一刻。
     if (page === 'territory' && mapReady) {
         setImmediate(() => EventMgr.instance.emit(TerritoryViewEvent.Presented));
     }
-    return { composition, anchors, notifications, revealedCards, scrollLocks, cardTab, territoryTab, mapTile, levelBubble, ShowRewardPage, HeroObtainPage, TerritoryMonsterBoxPanel, LevelInfoPanel: FakeLevelInfoPanel, firstReward, setPopupOpen,
+    return { composition, anchors, notifications, revealedCards, scrollLocks, cardTab, territoryTab, mapTile, levelBubble, rescueBubble, ShowRewardPage, HeroObtainPage, TerritoryMonsterBoxPanel, LevelInfoPanel: FakeLevelInfoPanel, firstReward, setPopupOpen,
         /** 存档里「这句旁支步播过」的集合（`D19` 之类）。 */
         playedEventDialogs,
         navBar, topHud, bottomHud, beginGame, gmButton, entryBar, topEntries, topToggle, mainTaskEntry,
         canvasChildren, guideNode: instantiatedNode,
         taskRefreshes: () => taskRefreshes,
         taskGuideUnlocked: () => FakeMainTaskEntry.guideUnlocked,
+        /** 8-2 对话结束前要压住功能解锁弹窗（`isHoldingFeatureUnlockPopup`）。 */
+        holdingFeatureUnlock: () => (composition as unknown as { isHoldingFeatureUnlockPopup(): boolean }).isHoldingFeatureUnlockPopup(),
         mapFocusQueries: () => mapFocusQueries,
         /** 模拟 MainTabsComposition 切页：`GuideComposition.setPageHost` 原地换宿主（不重建引导层）。 */
         setPageHost: () => (composition as unknown as {
@@ -1025,6 +1037,43 @@ test('8-2 真实完成那一下按 rewardJson 主动弹【获得奖励】弹窗�
     } finally { f.composition.dispose(); }
 });
 
+test('★8-2 完成时奖励弹窗交给主界面调度：解锁弹窗（含飞行）播完放行后才弹', async () => {
+    const pending: (() => void)[] = [];
+    const f = fixture(false, false, 'territory', false, true, true, {
+        scheduleFinishReward: (present) => { pending.push(present); },
+    });
+    try {
+        await tick();
+        f.render(REWARD_HOLD_STATE);
+        assert.equal(f.holdingFeatureUnlock(), true, '8-2 对话/演出没结束 ⇒ 功能解锁弹窗先压住');
+        const doneState = { stepId: '', finished: true, focusNode: '', completeCond: '' };
+        f.render(doneState, '8-2');
+        assert.equal(f.holdingFeatureUnlock(), false, '8-2 对话结束 ⇒ 解锁弹窗可以弹了');
+        assert.equal(pending.length, 1, '8-2 完成那一拍把奖励展示交给调度者');
+        assert.deepEqual(f.rewardPopups(), [], '解锁弹窗还没播完，引导奖励弹窗不许抢先');
+        // 解锁弹窗关闭（图标已经飞到底栏）后调度者放行 ⇒ 才弹引导奖励。
+        pending[0]();
+        assert.equal(f.rewardPopups().length, 1, '放行后按 rewardJson 弹「获得奖励」窗');
+        assert.deepEqual(f.toasts(), [], '正常开窗不补 Toast');
+    } finally { f.composition.dispose(); }
+});
+
+test('8-2 完成后调度放行前销毁引导：迟到的奖励回调不再弹窗', async () => {
+    const pending: (() => void)[] = [];
+    const f = fixture(false, false, 'territory', false, true, true, {
+        scheduleFinishReward: (present) => { pending.push(present); },
+    });
+    try {
+        await tick();
+        f.render(REWARD_HOLD_STATE);
+        const doneState = { stepId: '', finished: true, focusNode: '', completeCond: '' };
+        f.render(doneState, '8-2');
+        f.composition.dispose();
+        pending[0]();
+        assert.deepEqual(f.rewardPopups(), [], '引导已释放，迟到的回调不再弹奖励窗');
+    } finally { f.composition.dispose(); }
+});
+
 test('8-2 完成但表里没配奖励 / 弹窗打开失败 ⇒ 退回【新手引导完成，获得奖励】Toast', async () => {
     const f = fixture(false, false, 'territory', false, true, true, {
         steps: GUIDE_STEP_IDS.map(stepId => ({ stepId, focusNode: '' })),
@@ -1212,6 +1261,9 @@ test('救援宝箱的前置关卡未通关：手指回退到 1-1 时焦点目标
         const target = blocked.focus('Map/Chest_Rescue');
         assert.equal(target?.node, blocked.mapTile);
         assert.equal(target?.levelFallback, true, '前置未通关 ⇒ 焦点目标必须带上回退标记');
+        assert.equal(target?.handOffsetY, undefined, '回退指关卡格时手指不抬（关卡格头顶没有宝箱气泡）');
+        assert.deepEqual(target?.extra, [blocked.levelBubble],
+            '回退指关卡格时并集该格的编号气泡（与 Map/Level_* 同口径）');
     } finally {
         blocked.composition.dispose();
     }
@@ -1219,7 +1271,14 @@ test('救援宝箱的前置关卡未通关：手指回退到 1-1 时焦点目标
     try {
         await tick();
         open.render({ stepId: '6-1', finished: false, focusNode: 'Map/Chest_Rescue', completeCond: 'patrolChestWon', dialogId: 'D12' });
-        assert.equal(open.focus('Map/Chest_Rescue')?.levelFallback, undefined, '前置已通关 ⇒ 还是「点击打开宝箱」，不带回退标记');
+        const target = open.focus('Map/Chest_Rescue');
+        assert.equal(target?.levelFallback, undefined, '前置已通关 ⇒ 还是「点击打开宝箱」，不带回退标记');
+        // 用户 2026-12-18：手指默认落在格心会盖住巡逻宝箱 1001 头顶的讲话气泡 ⇒ 上抬 50px。
+        assert.equal(target?.handOffsetY, RESCUE_CHEST_GUIDE_HAND_LIFT, '指真宝箱时焦点目标必须带上手指上抬量 50px');
+        assert.equal(RESCUE_CHEST_GUIDE_HAND_LIFT, 50, '用户拍板的上抬量：50px');
+        // 用户 2026-12-18：橙色六边形描边横穿「救救我！」气泡 ⇒ 气泡必须随 extra 并进光圈包围盒。
+        assert.deepEqual(target?.extra, [open.rescueBubble],
+            '救援宝箱的「救救我！」气泡必须一起交给引导层，否则光圈描边压穿气泡');
     } finally {
         open.composition.dispose();
     }

@@ -1,5 +1,5 @@
 import { devLog } from '../../../framework/log/DevLog';
-import { director, Director, instantiate, Node, Prefab } from 'cc';
+import { director, Director, instantiate, Node, Prefab, UITransform } from 'cc';
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { OfferController } from '../../main/OfferController';
@@ -31,9 +31,24 @@ import { PopupBase } from '../../../framework/ui/PopupBase';
 import { PopupManager } from '../../../framework/ui/PopupManager';
 import { MAIN_JUMP_EVENT, MAIN_JUMP_TEXTS, MainJumpKind, resolveMainJump, type MainJumpIntent } from '../../main/MainJump';
 import { mainTabFeatureUrl, mainTabTarget, MainTabTarget } from '../../main/MainTabModel';
-import { FEATURE_OPEN_TABLE, queryFeatureLocksSync, watchBattleLevel } from '../../main/MainFeatureAccess';
+import {
+    FEATURE_OPEN_TABLE,
+    queryFeatureLocksSync,
+    queryFeatureUnlockPopupsSync,
+    watchBattleLevel,
+} from '../../main/MainFeatureAccess';
 import { planFeatureLockRefresh } from '../../main/FeatureLockRefresh';
 import type { FeatureLockState } from '../../main/FeatureUnlock';
+import {
+    featureUnlockAnnouncedStorageKey,
+    featureUnlockOwnerKeyOf,
+    featureUnlockPopupStorage,
+    parseAnnouncedFeatureUnlocks,
+    serializeAnnouncedFeatureUnlocks,
+    type FeatureUnlockPopupContent,
+} from '../../main/FeatureUnlockPopup';
+import { readTerritorySaveOwner } from '../../territory/application/TerritorySaveStoreAdapter';
+import { FeatureUnlockedPopupPage } from '../../main/FeatureUnlockedPopupPage';
 import { TerritoryIntent, TerritoryUiEvent, TerritoryViewEvent } from '../../territory/application/TerritoryEvents';
 import { LayerActivityPage } from '../../activity/LayerActivityPage';
 import { BattleTokenPage } from '../../battletoken/BattleTokenPage';
@@ -90,6 +105,22 @@ export class MainTabsComposition extends ControllerBase {
     private rankMatchReturnRevision: number | null = null;
     /** 切到领地后待补发的一次聚焦（快速寻敌 / 翻开地块），见 `applyTerritoryFocus`。 */
     private pendingFocus: { readonly intent: TerritoryIntent; readonly revision: number } | null = null;
+    /** 待播的功能解锁弹窗（去重后的队列，一次只弹一个）。 */
+    private readonly unlockPopupQueue: FeatureUnlockPopupContent[] = [];
+    /** 解锁弹窗是否正在打开（同一时刻只开一个）。 */
+    private unlockPopupShowing = false;
+    /** 当前已从队列取出、正在播/开着的那条 refId（刷新锁态时避免把同一条重复入队 + 重复按住）。 */
+    private unlockPopupCurrentRefId: number | null = null;
+    /** 有弹窗挡着时排一次延迟重试，避免和奖励/结算弹窗叠在一起。 */
+    private unlockPopupRetryPending = false;
+    /** 已播过解锁弹窗的功能 refId（localStorage 按账号键惰性读取）。 */
+    private announcedUnlocks: Set<number> | null = null;
+    /** 上面这份缓存属于哪个账号（`serverId:roleId`）；换账号必须重读，不能带过来。 */
+    private announcedOwnerKey = '';
+    /** 功能 url → 底栏页签下标（关闭时图标飞向哪一格）。 */
+    private readonly featureTabsByUrl = new Map<string, number>();
+    /** 8-2 收尾奖励等到解锁弹窗播完（含图标飞到菜单栏）再执行的回调。 */
+    private readonly afterUnlockPopups: (() => void)[] = [];
 
     constructor(
         private readonly context: IControllerContext, private readonly host: MainTabHost,
@@ -284,9 +315,12 @@ export class MainTabsComposition extends ControllerBase {
         const byKey = queryFeatureLocksSync(urls);
         if (!byKey) return;
         const locks = new Map<number, FeatureLockState>();
+        this.featureTabsByUrl.clear();
         for (const [key, lock] of byKey) {
             const tab = tabOfKey.get(key);
             if (tab !== undefined) locks.set(tab, lock);
+            const url = urls[key];
+            if (tab !== undefined && url) this.featureTabsByUrl.set(url, tab);
         }
         // 只在锁态**真的变了**时打一行：排障要能看出「是没算，还是算成锁」。
         const signature = Array.from(locks, ([tab, lock]) => `${tab}:${lock.locked ? '锁' : '开'}`).join(' ');
@@ -294,7 +328,205 @@ export class MainTabsComposition extends ControllerBase {
             this.lockSignature = signature;
             devLog(`[MainTabsComposition] 底栏锁态：${signature}（tab 下标:锁/开）`);
         }
+        // 顺序要紧：先把要弹解锁弹窗的目标页签「按住」（继续按锁着渲染），
+        // 再广播新锁态；否则底栏会在弹窗刚出现时就先把图标点亮、锁演完了。
+        const fresh = this.queryFreshFeatureUnlockPopups(byKey, urls);
+        const queued = this.enqueueFeatureUnlockPopups(fresh);
         this.tabs.applyFeatureLocks(locks);
+        if (queued) this.presentNextFeatureUnlockPopup();
+    }
+
+    /** `open` 表 `isShowOpen=1` 且刚解锁、还没播过弹窗的功能（查询本身不改状态）。 */
+    private queryFreshFeatureUnlockPopups(
+        byKey: ReadonlyMap<string, FeatureLockState>,
+        urls: Readonly<Record<string, string>>,
+    ): FeatureUnlockPopupContent[] {
+        const locksByUrl = new Map<string, FeatureLockState>();
+        for (const [key, lock] of byKey) {
+            const url = urls[key];
+            if (url) locksByUrl.set(url, lock);
+        }
+        return queryFeatureUnlockPopupsSync(locksByUrl, this.announcedFeatureUnlocks()) ?? [];
+    }
+
+    /**
+     * 新解锁功能入队；真正新增时才把对应页签「按住」等弹窗飞行落地。
+     * 同一条正在播 / 已在队列里都跳过，避免重复按住计数泄漏。
+     */
+    private enqueueFeatureUnlockPopups(fresh: readonly FeatureUnlockPopupContent[]): boolean {
+        let added = false;
+        for (const content of fresh) {
+            if (content.refId === this.unlockPopupCurrentRefId) continue;
+            if (this.unlockPopupQueue.some(item => item.refId === content.refId)) continue;
+            const tab = this.featureTabsByUrl.get(content.url);
+            if (tab !== undefined) this.host.holdFeatureUnlock(tab);
+            this.unlockPopupQueue.push(content);
+            added = true;
+        }
+        return added;
+    }
+
+    /**
+     * 当前账号已播过的 refId 集合。
+     * 键按 `serverId:roleId` 隔离（2026-12-18）：换新账号后不能继承上一个账号的已播记录，
+     * 否则新账号解开「角色」也不会弹窗。账号变了（同一组件实例跨账号）会重新读盘。
+     */
+    private announcedFeatureUnlocks(): Set<number> {
+        const ownerKey = featureUnlockOwnerKeyOf(readTerritorySaveOwner());
+        if (!this.announcedUnlocks || ownerKey !== this.announcedOwnerKey) {
+            this.announcedOwnerKey = ownerKey;
+            const storage = featureUnlockPopupStorage();
+            let raw: string | null = null;
+            try {
+                raw = storage?.getItem(featureUnlockAnnouncedStorageKey(ownerKey)) ?? null;
+            } catch (error) {
+                console.warn('[MainTabsComposition] 读解锁弹窗已播记录失败', error);
+            }
+            this.announcedUnlocks = parseAnnouncedFeatureUnlocks(raw);
+        }
+        return this.announcedUnlocks;
+    }
+
+    private rememberAnnouncedUnlock(refId: number): void {
+        const ids = this.announcedFeatureUnlocks();
+        if (ids.has(refId)) return;
+        ids.add(refId);
+        try {
+            featureUnlockPopupStorage()?.setItem(
+                featureUnlockAnnouncedStorageKey(this.announcedOwnerKey),
+                serializeAnnouncedFeatureUnlocks(ids),
+            );
+        } catch (error) {
+            console.warn('[MainTabsComposition] 写解锁弹窗已播记录失败', error);
+        }
+    }
+
+    /**
+     * 8-2 收尾奖励的延后调度（2026-12-18）：
+     * 先按最新锁态算一遍（刚解锁的「角色」可能正好要弹解锁弹窗），有解锁弹窗要播就先播完
+     * （含关闭时图标飞向底栏），等队列清空且弹窗关闭后再执行奖励回调；没有解锁弹窗就立即放行。
+     */
+    private scheduleGuideFinishReward(present: () => void): void {
+        if (this.isDisposed) return;
+        // 先 await 取表再判锁：这一拍解锁的行必须现在就算出来，不能等 1s 节流补拍。
+        void this.refreshFeatureLocks().then(() => {
+            if (this.isDisposed) return;
+            if (!this.unlockPopupQueue.length && !this.unlockPopupShowing) {
+                present();
+                return;
+            }
+            this.afterUnlockPopups.push(present);
+            this.presentNextFeatureUnlockPopup();
+        });
+    }
+
+    /** 依次播队列里的解锁弹窗；当前有别的弹窗开着 / 8-2 对话没结束就先 0.5 秒后再试。 */
+    private presentNextFeatureUnlockPopup(): void {
+        if (this.isDisposed || this.unlockPopupShowing) return;
+        if (!this.unlockPopupQueue.length) {
+            this.flushAfterUnlockPopups();
+            return;
+        }
+        // 8-2 收尾对话还没结束：解锁弹窗要排在对话之后，等 8-2 完成调度再生效。
+        if (this.guide?.isHoldingFeatureUnlockPopup()) {
+            this.scheduleUnlockPopupRetry();
+            return;
+        }
+        if (PopupManager.inst.openedPopups.length > 0) {
+            this.scheduleUnlockPopupRetry();
+            return;
+        }
+        const content = this.unlockPopupQueue.shift()!;
+        const tab = this.featureTabsByUrl.get(content.url) ?? MainTab.Role;
+        const target = this.resolveFeatureTabTarget(tab);
+        this.unlockPopupCurrentRefId = content.refId;
+        this.unlockPopupShowing = true;
+        void this.openFeatureUnlockPopup(content, target).finally(() => {
+            this.unlockPopupCurrentRefId = null;
+            this.unlockPopupShowing = false;
+            if (this.isDisposed) return;
+            // 图标已经落到（或弹窗被关闭）：这一拍才松开目标页签，底栏置灰图标变亮 + 锁抖动消失。
+            const heldTab = this.featureTabsByUrl.get(content.url);
+            if (heldTab !== undefined) this.host.releaseFeatureUnlock(heldTab);
+            this.presentNextFeatureUnlockPopup();
+        });
+    }
+
+    /**
+     * 弹窗飞行终点：底栏目标页签的**图标节点**中心（世界坐标）+ 图标实际显示宽度。
+     * 不能拿页签根节点：根节点中心在图标上方，落过去会被看成两个 icon 叠在一起。
+     */
+    private resolveFeatureTabTarget(tab: MainTab): {
+        readonly targetWorld: { readonly x: number; readonly y: number; readonly z: number } | null;
+        readonly targetWidth: number;
+    } {
+        const node = this.host.getGuideTabIconNode(tab);
+        if (!node?.isValid) return { targetWorld: null, targetWidth: 0 };
+        const world = node.worldPosition;
+        const transform = node.getComponent(UITransform);
+        const width = transform ? transform.width * Math.abs(node.worldScale.x) : 0;
+        return {
+            targetWorld: { x: world.x, y: world.y, z: world.z },
+            targetWidth: width > 0 ? width : 0,
+        };
+    }
+
+    /**
+     * 打开解锁弹窗并等到它**关闭**（图标飞完、落到目标图标那一拍才 close）。
+     * `open()` 的 Promise 在弹窗“打开成功”就落定，不能拿它当关闭信号；关闭走 `onClose`。
+     */
+    private openFeatureUnlockPopup(
+        content: FeatureUnlockPopupContent,
+        target: {
+            readonly targetWorld: { readonly x: number; readonly y: number; readonly z: number } | null;
+            readonly targetWidth: number;
+        },
+    ): Promise<void> {
+        return new Promise<void>((resolve) => {
+            let settled = false;
+            const settle = (): void => {
+                if (settled) return;
+                settled = true;
+                resolve();
+            };
+            void FeatureUnlockedPopupPage.open({
+                userData: { content, targetWorld: target.targetWorld, targetWidth: target.targetWidth },
+                onClose: () => settle(),
+            }).then((popup) => {
+                if (!popup) {
+                    settle();
+                    return;
+                }
+                // 真的开出来了才记「已播」：加载/开窗失败不落记录，下次刷新还能重试。
+                this.rememberAnnouncedUnlock(content.refId);
+            }, (error) => {
+                console.warn('[MainTabsComposition] 解锁弹窗打开失败', error);
+                settle();
+            });
+        });
+    }
+
+    /** 解锁弹窗队列清空且没有弹窗在播时，放行等待中的 8-2 收尾奖励。 */
+    private flushAfterUnlockPopups(): void {
+        if (this.unlockPopupQueue.length || this.unlockPopupShowing) return;
+        if (!this.afterUnlockPopups.length) return;
+        const pending = this.afterUnlockPopups.splice(0, this.afterUnlockPopups.length);
+        for (const present of pending) {
+            try {
+                present();
+            } catch (error) {
+                console.warn('[MainTabsComposition] 解锁弹窗后置奖励回调失败', error);
+            }
+        }
+    }
+
+    private scheduleUnlockPopupRetry(): void {
+        if (this.unlockPopupRetryPending) return;
+        this.unlockPopupRetryPending = true;
+        this.host.scheduleOnce(() => {
+            this.unlockPopupRetryPending = false;
+            if (!this.isDisposed) this.presentNextFeatureUnlockPopup();
+        }, 0.5);
     }
     reopenRankMatch(): void {
         if (this.tabs.snapshot.loadingTab === MainTab.Challenge && !this.page) {
@@ -354,7 +586,10 @@ export class MainTabsComposition extends ControllerBase {
         const territory = page.composition?.territory ?? null;
         const hudRefs: IGuideHudRefs | null = page.composition?.guideHudRefs ?? null;
         if (!this.guide || this.guide.isDisposed) {
-            this.guide = new GuideComposition(this.context, page.node, 'main', territory, hudRefs);
+            this.guide = new GuideComposition(
+                this.context, page.node, 'main', territory, hudRefs,
+                present => this.scheduleGuideFinishReward(present),
+            );
             return;
         }
         this.guide.setPageHost(page.node, territory, hudRefs, isTerritory ? this.territoryPresented : true);

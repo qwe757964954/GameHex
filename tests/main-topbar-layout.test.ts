@@ -42,12 +42,13 @@ function componentOf(objects: Raw[], node: Raw, type: string): Raw | null {
     return null;
 }
 
-/** 节点在父节点坐标系里的横向占位（anchor 以左为 0、中心 0.5 折算）。 */
+/** 节点在父节点坐标系里的横向占位（anchor 以左为 0、中心 0.5 折算，含 `_lscale.x` 缩放）。 */
 function horizontalRect(objects: Raw[], name: string): Rect {
     const node = findNode(objects, name);
     const transform = componentOf(objects, node, 'cc.UITransform');
     assert.ok(transform, `${name} 没有 UITransform`);
-    const width = transform._contentSize.width as number;
+    const scaleX = Math.abs((node._lscale?.x as number | undefined) ?? 1);
+    const width = (transform._contentSize.width as number) * scaleX;
     const anchorX = transform._anchorPoint.x as number;
     const left = (node._lpos.x as number) - width * anchorX;
     return { left, right: left + width, width };
@@ -95,7 +96,11 @@ test('战力数字与图标不重叠，且底条刚好包住「拳头 + 数字�
     const icon = horizontalRect(objects, 'PowerIcon');
     const label = horizontalRect(objects, 'PowerLabel');
     const bg = horizontalRect(objects, 'PowerBg');
+    const avatar = horizontalRect(objects, 'AvatarFrame');
 
+    // 底条实际占位要按缩放折算：`_lscale.x` 放大会让底条越过内容框压到头像上。
+    assert.ok(bg.left >= avatar.right,
+        `底条左缘(${bg.left}) 不许压到头像右缘(${avatar.right})`);
     assert.ok(label.left >= icon.right - 0.5,
         `数字左缘(${label.left}) 必须落在图标右缘(${icon.right}) 之后，否则会压住拳头`);
     assert.ok(bg.left <= icon.left + 0.5, `底条左缘(${bg.left}) 要包住图标左缘(${icon.left})`);

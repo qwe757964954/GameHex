@@ -79,6 +79,8 @@ export interface IZCBattleRuntimeServices {
         schedule(callback: () => void, seconds: number): () => void;
     };
 
-    readonly toast?: (message: string) => void;
+    readonly feedback?: {
+        toast(message: string): void;
+    };
     failed(error: unknown): void;
 }

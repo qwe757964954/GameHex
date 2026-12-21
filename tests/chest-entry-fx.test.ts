@@ -334,6 +334,16 @@ class Mask {
     alphaThreshold = 0.1;
 }
 
+class UIOpacity {
+    private value = 255;
+    get opacity(): number {
+        return this.value;
+    }
+    set opacity(value: number) {
+        this.value = Math.max(0, Math.min(255, Math.round(value)));
+    }
+}
+
 class FakeNode {
     readonly name: string;
     layer = 0;
@@ -349,15 +359,18 @@ class FakeNode {
     gfx: Graphics | null = null;
     sprite: Sprite | null = null;
     mask: Mask | null = null;
+    opacity: UIOpacity | null = null;
     private readonly transform = new UITransform();
     constructor(name = '') { this.name = name; }
     addComponent(ctor: any): any {
         const instance = ctor === UITransform ? this.transform
-            : ctor === Graphics ? new Graphics() : new ctor();
+            : ctor === Graphics ? new Graphics()
+                : ctor === UIOpacity ? new UIOpacity() : new ctor();
         this.components.push({ ctor, instance });
         if (ctor === Graphics) this.gfx = instance;
         if (ctor === Sprite) this.sprite = instance;
         if (ctor === Mask) this.mask = instance;
+        if (ctor === UIOpacity) this.opacity = instance;
         return instance;
     }
     getComponent(ctor: any): any {
@@ -395,8 +408,17 @@ function createSandbox(): { load: () => new (entry: unknown) => FxHandle; makeEn
     context.exports = {};
     context.module = { exports: context.exports };
     context.require = (id: string) => {
-        if (id === 'cc') return { Color: FakeColor, Graphics, Mask, Node: FakeNode, Sprite, UITransform };
+        if (id === 'cc') return { Color: FakeColor, Graphics, Mask, Node: FakeNode, Sprite, UIOpacity, UITransform };
         if (id.endsWith('/math/Scalar')) return { clamp01Finite };
+        if (id.endsWith('/CommonPrimitiveFrames')) {
+            return {
+                getSharedWhiteFrame: () => ({ name: 'white' }),
+                getSharedSoftGlowFrame: () => ({ name: 'prim_soft_glow' }),
+            };
+        }
+        if (id.endsWith('/ChestEntryTheme')) {
+            return { createChestEntryInk: () => new FakeColor() };
+        }
         throw new Error(`Unexpected require: ${id}`);
     };
     runInNewContext(code, context);
@@ -472,10 +494,13 @@ test('★★视图：四层顺序「光环 → 本体发光 → 流光 → 星�
     const sweepTransform = childNamed(entry, 'ChestFxSweep').getComponent(UITransform)!;
     assert.ok(sweepTransform.height >= CHEST_ENTRY_FX.sweepHeight - 1e-6, '流光框装不下带子高度');
     assert.ok(sweepTransform.width >= CHEST_ENTRY_FX.sweepBands[0][0] - 1e-6, '流光框装不下最外层带子');
-    // 星星与流光都是 Graphics，光环也是；本体发光那层必须是 Sprite（复制箱子图）
-    assert.ok(childNamed(entry, 'ChestFxHalo').gfx);
-    assert.ok(childNamed(entry, 'ChestFxSweep').gfx);
-    assert.ok(childNamed(entry, 'ChestFxSparks').gfx);
+    // 全部四层均为 Sprite 驱动（零 Graphics）
+    assert.ok(childNamed(entry, 'ChestFxHalo').sprite, '光环应为柔光 Sprite');
+    assert.equal(childNamed(entry, 'ChestFxHalo').gfx, null);
+    assert.equal(childNamed(entry, 'ChestFxSweep').children.length, CHEST_ENTRY_FX.sweepBands.length, '流光三层为子节点 Sprite');
+    assert.equal(childNamed(entry, 'ChestFxSweep').gfx, null);
+    assert.equal(childNamed(entry, 'ChestFxSparks').children.length, CHEST_ENTRY_FX.sparkCount, '星点为 6 颗池化 Sprite');
+    assert.equal(childNamed(entry, 'ChestFxSparks').gfx, null);
     assert.ok(childNamed(entry, 'ChestFxGlow').sprite, '本体发光要复制 `hud_chest`，不是再画一层圆');
     const glow = childNamed(entry, 'ChestFxGlow').sprite!;
     assert.equal(glow.spriteFrame?.name, 'hud_chest', '发光层必须用入口那张图（换图只有一处要跟）');
@@ -525,7 +550,7 @@ test('★★视图：起播前全灭，起播后四层同时可见，停播又�
         '重新起播要从行程起点开始（接着上一段会在箱子上闪一下）');
 });
 
-test('★★视图：光环按半径只画一次，逐帧只改缩放（半径区间见 `haloRings`）', () => {
+test('★★视图：光环走柔光 Sprite，逐帧只改缩放（零 Graphics 重绘）', () => {
     const sandbox = createSandbox();
     const Fx = sandbox.load();
     const entry = sandbox.makeEntry(true);
@@ -533,21 +558,14 @@ test('★★视图：光环按半径只画一次，逐帧只改缩放（半径�
     fx.setReady(true);
 
     const halo = childNamed(entry, 'ChestFxHalo');
-    const graphics = halo.gfx!;
-    const radii = graphics.circles.map((circle) => circle.radius).sort((a, b) => b - a);
-    assert.deepEqual(radii, CHEST_ENTRY_FX.haloRings.map(([radius]) => radius),
-        `同心圆的半径必须就是配置里那几档（实得 ${radii.join('/')}）`);
-    // 外圈淡、内圈亮
-    for (let index = 1; index < CHEST_ENTRY_FX.haloRings.length; index += 1) {
-        assert.ok(CHEST_ENTRY_FX.haloRings[index][1] > CHEST_ENTRY_FX.haloRings[index - 1][1],
-            '内圈的 alpha 要比外圈高（否则读成硬边）');
-    }
-    assert.equal(graphics.clears, 1, '光环构造时画一次就够，逐帧重画纯浪费');
+    assert.ok(halo.sprite, '光环使用柔光 Sprite');
+    assert.equal(halo.sprite?.spriteFrame?.name, 'prim_soft_glow');
+    const haloTf = halo.getComponent(UITransform)!;
+    assert.equal(haloTf.width, CHEST_ENTRY_FX.haloRings[0][0] * 2);
 
     const seen = new Set<string>();
     for (let step = 1; step <= 24; step += 1) {
         fx.step(0.1);
-        assert.equal(graphics.clears, 1, '逐帧不许重画光环（只改缩放）');
         assert.ok(halo.scale.x >= CHEST_ENTRY_FX.haloScaleMin - 1e-6
             && halo.scale.x <= CHEST_ENTRY_FX.haloScaleMax + 1e-6,
             `光环缩放 ${halo.scale.x} 越界`);
@@ -601,13 +619,13 @@ test('★★视图：没挂箱子图时不建发光层、也不挂遮罩（其�
     assert.equal(maskNode.getComponent(Mask), null,
         '没有箱子图就别挂遮罩 —— 拿一张假图裁会啃掉箱子一条边，比光带溢出更难查');
     assert.equal(maskNode.sprite, null, '不挂遮罩也不该留一个模板 Sprite');
-    assert.ok(childNamed(entry, 'ChestFxSweep').gfx, '流光本体照常画');
+    assert.equal(childNamed(entry, 'ChestFxSweep').children.length, CHEST_ENTRY_FX.sweepBands.length, '流光本体照常挂载');
     fx.step(0.4);
-    assert.ok(childNamed(entry, 'ChestFxSparks').gfx!.circles.length > 0, '星点仍要照常画');
+    assert.ok(childNamed(entry, 'ChestFxSparks').children.some((n) => n.active), '星点仍要照常亮');
     fx.dispose();
 });
 
-test('★★视图：流光 = 三层竖条（宽→窄、弱→强），逐帧只挪节点 x，歇期整层收起', () => {
+test('★★视图：流光 = 三层纯白 Sprite 竖条（宽→窄、弱→强），逐帧只挪 x 与 UIOpacity，歇期整层收起', () => {
     const sandbox = createSandbox();
     const Fx = sandbox.load();
     const entry = sandbox.makeEntry(true);
@@ -615,38 +633,34 @@ test('★★视图：流光 = 三层竖条（宽→窄、弱→强），逐帧�
     fx.setReady(true);
 
     const sweep = childNamed(entry, 'ChestFxSweep');
-    const graphics = sweep.gfx!;
-    // 构造时按满亮画过一次：三层，宽度严格递减，alpha 严格递增
-    assert.equal(graphics.rects.length, CHEST_ENTRY_FX.sweepBands.length, 'Flow 带必须是三层（柔边靠叠）');
-    const widths = graphics.rects.map((rect) => rect.width);
-    const alphas = graphics.rects.map((rect) => rect.alpha);
+    const bands = sweep.children;
+    assert.equal(bands.length, CHEST_ENTRY_FX.sweepBands.length, 'Flow 带必须是三层（柔边靠叠）');
+    const widths = bands.map((node) => node.getComponent(UITransform)!.width);
+    const alphas = bands.map((node) => node.sprite!.color.a);
     for (let index = 1; index < widths.length; index += 1) {
         assert.ok(widths[index] < widths[index - 1], '由外到内要越来越窄');
         assert.ok(alphas[index] > alphas[index - 1], '由外到内要越来越亮');
     }
-    for (const rect of graphics.rects) {
-        assert.equal(rect.height, CHEST_ENTRY_FX.sweepHeight, '带子高度固定（倾角在节点上）');
-        assert.ok(Math.abs(rect.x + rect.width / 2) < 1e-9, '带子以节点 x=0 为中心');
+    for (const band of bands) {
+        assert.equal(band.getComponent(UITransform)!.height, CHEST_ENTRY_FX.sweepHeight, '带子高度固定（倾角在节点上）');
+        assert.equal(band.position.x, 0, '带子以节点 x=0 为中心');
     }
 
-    // 扫动中：节点 x 从 −travel/2 走到 +travel/2，带子本身不重画宽度
+    // 扫动中：节点 x 从 −travel/2 走到 +travel/2
     const start = sweep.position.x;
     assert.ok(Math.abs(start + CHEST_ENTRY_FX.sweepTravelPx / 2) < 1e-6, '起手在行程左端外');
-    // 走到「扫动段正中」那一点（进度 0.5）；`step` 吃的是**增量**，所以按目标时刻反推。
     const middleAt = CHEST_ENTRY_FX.sweepPeriod * CHEST_ENTRY_FX.sweepBandRatio * 0.5;
     fx.step(middleAt);
     assert.equal(childNamed(entry, 'ChestFxSweep').active, true, '扫动中必须可见');
     const middle = childNamed(entry, 'ChestFxSweep');
     assert.ok(Math.abs(middle.position.x) < 1e-6, `半程应扫到正中（实得 ${middle.position.x}）`);
-    assert.equal(middle.gfx!.rects.length, CHEST_ENTRY_FX.sweepBands.length);
-    assert.ok(middle.gfx!.rects[0].alpha < 255, `半程带子仍按包络降亮度（实得 ${middle.gfx!.rects[0].alpha}）`);
+    assert.equal(middle.opacity!.opacity, 255, '半程满亮');
 
-    // 歇段：整层 active=false（不是停在箱外发亮）。目标时刻落在「扫完 + 歇一半」。
+    // 歇段：整层 active=false（不收遮罩容器）
     const restAt = CHEST_ENTRY_FX.sweepPeriod
         * (CHEST_ENTRY_FX.sweepBandRatio + (1 - CHEST_ENTRY_FX.sweepBandRatio) * 0.5);
     fx.step(restAt - middleAt);
     assert.equal(childNamed(entry, 'ChestFxSweep').active, false, '歇段整层收起');
-    // 只收**流光本体**：遮罩容器切 active 会触发 `Mask.onEnable` → 重建材质，每 2.2s 一次纯属自找。
     assert.equal(childNamed(entry, 'ChestFxSweepMask').active, true, '歇段不许把遮罩容器一起收（会反复重建 stencil）');
 });
 
@@ -722,36 +736,33 @@ test('★★裁切：被裁的是流光，不能连带别的层（遮罩只许�
     assert.equal(maskNode.angle, 0, '遮罩容器不许跟着倾斜（否则裁出来的轮廓是歪的）');
 });
 
-test('★★视图：星点围入口三列两行起手，半径有上限，颗数不超过 sparkCount', () => {
+test('★★视图：星点围入口三列两行起手，6 颗池化 Sprite 逐帧只写位姿与颜色', () => {
     const sandbox = createSandbox();
     const Fx = sandbox.load();
     const entry = sandbox.makeEntry(true);
     const fx = new Fx(entry);
     fx.setReady(true);
 
-    const graphics = childNamed(entry, 'ChestFxSparks').gfx!;
-    const maxRadius = CHEST_ENTRY_FX.sparkRadiusPx * 1.1 + 1e-6;
+    const sparksRoot = childNamed(entry, 'ChestFxSparks');
+    assert.equal(sparksRoot.children.length, CHEST_ENTRY_FX.sparkCount, '固定池化 6 颗星点 Sprite');
     let maxRise = 0;
     for (let step = 0; step <= 40; step += 1) {
         fx.step(CHEST_ENTRY_FX.sparkPeriod / 40);
-        const circles = graphics.circles;
-        assert.ok(circles.length <= CHEST_ENTRY_FX.sparkCount, `同时画了 ${circles.length} 颗，超过上限`);
-        for (const circle of circles) {
-            assert.ok(circle.radius > 0 && circle.radius <= maxRadius, `星点半径 ${circle.radius} 越界`);
-            assert.ok(circle.alpha > 0 && circle.alpha <= CHEST_ENTRY_FX.sparkAlphaMax + 1e-6);
-            // 横向：三列 ±0.82 半宽，加上横摆幅度
-            assert.ok(Math.abs(circle.x) <= HALF_WIDTH * 0.82 + CHEST_ENTRY_FX.sparkDriftPx + 1e-6,
-                `星点跑到箱子外面了（x=${circle.x}）`);
-            // 纵向：起点 0.12 半高，往上最多飘 sparkRisePx
-            assert.ok(circle.y <= HALF_HEIGHT * 0.12 + CHEST_ENTRY_FX.sparkRisePx + 1e-6,
-                `星点飘太高（y=${circle.y}）`);
-            maxRise = Math.max(maxRise, circle.y);
+        const activeSparks = sparksRoot.children.filter((n) => n.active);
+        assert.ok(activeSparks.length <= CHEST_ENTRY_FX.sparkCount);
+        for (const spark of activeSparks) {
+            const alpha = spark.sprite!.color.a;
+            assert.ok(alpha > 0 && alpha <= CHEST_ENTRY_FX.sparkAlphaMax + 1e-6);
+            assert.ok(spark.scale.x >= 0.6 - 1e-6 && spark.scale.x <= 1.1 + 1e-6);
+            assert.ok(Math.abs(spark.position.x) <= HALF_WIDTH * 0.82 + CHEST_ENTRY_FX.sparkDriftPx + 1e-6,
+                `星点跑到箱子外面了（x=${spark.position.x}）`);
+            assert.ok(spark.position.y <= HALF_HEIGHT * 0.12 + CHEST_ENTRY_FX.sparkRisePx + 1e-6,
+                `星点飘太高（y=${spark.position.y}）`);
+            maxRise = Math.max(maxRise, spark.position.y);
         }
     }
     assert.ok(maxRise > HALF_HEIGHT * 0.12 + CHEST_ENTRY_FX.sparkRisePx * 0.5,
         '整段没有一颗飘起来 ⇒ 星点根本没在动');
-    // 每帧重画（6 颗 alpha 各不相同，改宽度不值得）
-    assert.ok(graphics.clears > 30, `星点应逐帧 clear 重画（实得 ${graphics.clears} 次）`);
 });
 
 test('★视图：入口不可见（引导 / 弹窗遮罩 / 切页）时停表也停画，回来接着原相位', () => {
@@ -764,20 +775,20 @@ test('★视图：入口不可见（引导 / 弹窗遮罩 / 切页）时停表�
 
     entry.activeInHierarchy = false;
     const sweepNode = childNamed(entry, 'ChestFxSweep');
+    const spark0 = childNamed(entry, 'ChestFxSparks').children[0];
     const positionBefore = sweepNode.position.x;
-    const clearsBefore = childNamed(entry, 'ChestFxSparks').gfx!.clears;
+    const sparkYBefore = spark0.position.y;
     fx.step(0.4);
     assert.equal(sweepNode.position.x, positionBefore, '入口不可见时不该再挪流光');
-    assert.equal(childNamed(entry, 'ChestFxSparks').gfx!.clears, clearsBefore, '入口不可见时不该再重画星点');
+    assert.equal(spark0.position.y, sparkYBefore, '入口不可见时不该再动星点');
 
     entry.activeInHierarchy = true;
-    fx.step(0.001);
-    assert.ok(childNamed(entry, 'ChestFxSparks').gfx!.clears > clearsBefore, '重新可见后要接着画');
-    // 相位是接着走的，不是回到 0
+    fx.step(0.05);
+    assert.notEqual(spark0.position.y, sparkYBefore, '重新可见后要接着动');
     assert.notEqual(childNamed(entry, 'ChestFxSweep').position.x, -CHEST_ENTRY_FX.sweepTravelPx / 2);
 });
 
-test('★视图：根节点被销毁 / dispose 之后一律不写（不往已释放节点上画）', () => {
+test('★视图：根节点被销毁 / dispose 之后一律不写（不往已释放节点上写）', () => {
     const sandbox = createSandbox();
     const Fx = sandbox.load();
     const entry = sandbox.makeEntry(true);
@@ -787,22 +798,22 @@ test('★视图：根节点被销毁 / dispose 之后一律不写（不往已释
 
     fx.dispose();
     assert.equal(fx.isPlaying, false, 'dispose 后状态要是「停」');
-    const clearsBefore = childNamed(entry, 'ChestFxSparks').gfx!.clears;
+    const spark0 = childNamed(entry, 'ChestFxSparks').children[0];
+    const yBefore = spark0.position.y;
     fx.step(0.5);
     fx.setReady(true);
     assert.equal(fx.isPlaying, false, 'dispose 后再 setReady 不许复活');
-    assert.equal(childNamed(entry, 'ChestFxSparks').gfx!.clears, clearsBefore, 'dispose 后不许再画');
+    assert.equal(spark0.position.y, yBefore, 'dispose 后不许再写');
 
-    // 根节点 invalid（页面已销毁）时 step 早退
     const sandbox2 = createSandbox();
     const Fx2 = sandbox2.load();
     const entry2 = sandbox2.makeEntry(true);
     const fx2 = new Fx2(entry2);
     fx2.setReady(true);
     entry2.isValid = false;
-    const clears2 = childNamed(entry2, 'ChestFxSparks').gfx!.clears;
+    const y2 = childNamed(entry2, 'ChestFxSparks').children[0].position.y;
     fx2.step(0.5);
-    assert.equal(childNamed(entry2, 'ChestFxSparks').gfx!.clears, clears2, '根节点已销毁 ⇒ 不许再画');
+    assert.equal(childNamed(entry2, 'ChestFxSparks').children[0].position.y, y2, '根节点已销毁 ⇒ 不许再写');
 });
 
 test('★视图：脏 dt 不许把时间轴推成 NaN（负数 / NaN / Infinity 全当 0）', () => {
@@ -813,9 +824,9 @@ test('★视图：脏 dt 不许把时间轴推成 NaN（负数 / NaN / Infinity 
     fx.setReady(true);
     for (const dt of [Number.NaN, -1, Number.POSITIVE_INFINITY]) {
         fx.step(dt);
-        for (const circle of childNamed(entry, 'ChestFxSparks').gfx!.circles) {
-            assert.ok(Number.isFinite(circle.x) && Number.isFinite(circle.y) && Number.isFinite(circle.radius),
-                `dt=${dt} 把星点坐标算成了 NaN（Graphics 会静默整层不渲染）`);
+        for (const spark of childNamed(entry, 'ChestFxSparks').children) {
+            assert.ok(Number.isFinite(spark.position.x) && Number.isFinite(spark.position.y) && Number.isFinite(spark.scale.x),
+                `dt=${dt} 把星点坐标算成了 NaN`);
         }
         assert.ok(Number.isFinite(childNamed(entry, 'ChestFxHalo').scale.x));
     }
@@ -864,9 +875,9 @@ test('★★守卫：特效里不许用 tween / schedule，也不许碰根节点
     assert.doesNotMatch(code, /this\.root\.(setPosition|setScale|setRotation|angle)/,
         '特效只许写子节点，根节点的 transform 归常驻摇晃 / 入场 / 落地三条通道');
     assert.doesNotMatch(code, /\.tween|Tween\.stopAllByTarget/);
-    // 颜色实例逐帧复用（`Graphics.fillColor` 的 setter 是拷贝，只改成员）
-    assert.equal((code.match(/new Color\(/g) ?? []).length, 1,
-        '颜色实例要逐帧复用，别在 step 里 new');
+    // 颜色实例逐帧复用（走 ChestEntryTheme.createChestEntryInk，零裸 new Color、零 Graphics）
+    assert.doesNotMatch(code, /\bGraphics\b/, 'ChestEntryFx 已全量迁 Sprite，不得重新引入 Graphics');
+    assert.doesNotMatch(code, /new Color\(/, '颜色复用走 createChestEntryInk，不裸建 Color');
     // 四层都插在入口子节点顺序位（`insertChild` 是唯一建节点出口；
     // 流光那层插到遮罩容器里，所以父节点是参数、默认才是 `this.root`）
     assert.match(FX_SRC, /parent\.insertChild\(node, Math\.min\(index, parent\.children\.length\)\);/);

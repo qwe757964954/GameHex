@@ -51,6 +51,8 @@ export function projectDefenceWave(
     if (Number.isFinite(hpRate) && hpRate > 0 && hpRate !== 1) result.hpRate = hpRate;
     const attackRate = Number(wave.attackRate);
     if (Number.isFinite(attackRate) && attackRate > 0 && attackRate !== 1) result.attackRate = attackRate;
+    const restMonsterNum = Number(wave.restMonsterNum);
+    if (Number.isFinite(restMonsterNum) && restMonsterNum > 0) result.restMonsterNum = Math.floor(restMonsterNum);
     return result;
 }
 

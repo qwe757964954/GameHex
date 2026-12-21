@@ -1,3 +1,4 @@
+import { ZCCardRarity } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -97,7 +98,7 @@ test('① 施法判据必须与战斗音效同源：四个门一个都不能少'
     assert.match(body, /event\.skillId === source\.attackSkillId/, '普攻行必须被排除');
     assert.match(body, /activeSkillIds \?\? \[\]\)\.includes\(event\.skillId\)/, '其余只认 activeSkillIds 里登记的行');
     // 被动表现（冲锋护盾 / 召唤 / 践踏落点）也带 skillId、但 damage 为 0。
-    assert.match(body, /event\.type !== 'area' \|\| \(event\.damage \?\? 0\) > 0/, '0 伤害的地面表现必须排除');
+    assert.match(body, /event\.type !== ZCCombatEventType\.Area \|\| \(event\.damage \?\? 0\) > 0/, '0 伤害的地面表现必须排除');
 
     const source = { attackSkillId: 100, activeSkillIds: [101] };
     assert.equal(isZCActiveSkillCast({ skillId: 101, beamHold: true }, source), false);
@@ -147,7 +148,7 @@ test('② 只认本机玩家席位 + 顶档品级（gold）', () => {
     assert.ok(start > 0, '必须保留 announceLegendSkillCasts');
     const body = MODEL_SOURCE.slice(start, start + 2200);
     assert.match(body, /event\.owner !== ZCOwner\.Player/, '敌方放技能不通报');
-    assert.match(body, /card\.rarity !== 'gold'/, '只有顶档（gold）卡通报');
+    assert.match(body, /card\.rarity !== ZCCardRarity\.Gold/, '只有顶档（gold）卡通报');
     assert.match(body, /event\.id < scanFromEventId/, '必须按事件 id 水位扫描');
     assert.match(MODEL_SOURCE, /const announceScanFromId = this\.state\.nextCombatEventId/, 'advance 里必须取水位');
     assert.match(MODEL_SOURCE, /this\.announceLegendSkillCasts\(announceScanFromId\)/, 'advance 末尾必须调用扫描');
@@ -568,8 +569,8 @@ test('⑥ 施法成功那一拍就通报：结算入口和位移入口都接入 
     // 科学家：燃烧区域 / 陷阱（事件层套的是普攻行，只能从回调这里判断）
     assert.match(context, /cast: \(key, unit, runtime, args\) => this\.castSkill\(key, unit, runtime, args\)/);
     const cast = MODEL_SOURCE.slice(MODEL_SOURCE.indexOf('private castSkill('), MODEL_SOURCE.indexOf('effectiveDefinitionForUnit('));
-    assert.match(cast, /case 'fire_zone':\s+casted = ZCSkillResolutionSystem\.castFireZone\(/);
-    assert.match(cast, /case 'trap_place':\s+casted = ZCSkillResolutionSystem\.castTrap\(/);
+    assert.match(cast, /case ZCSkillCastKey\.FireZone:\s+casted = ZCSkillResolutionSystem\.castFireZone\(/);
+    assert.match(cast, /case ZCSkillCastKey\.TrapPlace:\s+casted = ZCSkillResolutionSystem\.castTrap\(/);
     assert.match(cast, /if \(casted\) this\.announceActiveCast\(unit, key\);/);
     // 魔术师：「移形换影」是内联在触发系统里的，唯一外呼是 blinkTo（行为键由调用方透传）。
     assert.match(context, /blinkTo: \(unit, x, y, behaviorKey\) => \{\s*this\.announceActiveCast\(unit, behaviorKey \?\? ZC_EFFECT_BEHAVIOR_KEYS\.blinkStrike\);/);
@@ -579,7 +580,7 @@ test('⑥ 施法成功那一拍就通报：结算入口和位移入口都接入 
         MODEL_SOURCE.indexOf('private announceSkillNamesOf('),
     );
     assert.match(gate, /unit\.owner !== ZCOwner\.Player/, '只听玩家方');
-    assert.match(gate, /card\.rarity !== 'gold'/, '只认顶档品级（橙色 / 传说）');
+    assert.match(gate, /card\.rarity !== ZCCardRarity\.Gold/, '只认顶档品级（橙色 / 传说）');
     assert.match(gate, /announcedActiveSkills\.has\(cardId\)/, '同卡一局只播一次');
     assert.match(gate, /if \(!skillName\) \{/, '取不到名字不播（不许拿「XX普攻」冒充技能名）');
     assert.match(gate, /announcedActiveSkills\.add\(cardId\)/, '只有真正入队才算播过');
@@ -680,7 +681,7 @@ test('⑥ self_cast / random_strike 没有回调可包：靠 announceCast 钩子
  */
 
 const ANNOUNCE_TABLE_NAMES = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
-    'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams'];
+    'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams', 'skillAttrModifier', 'pvpAttrMap', 'pvpSkillBinding'];
 
 loadPvpTables(Object.fromEntries(ANNOUNCE_TABLE_NAMES.map((name) => [name, readTableRows(name)])) as unknown as ZCPvpTables);
 //  `castFireZone` / `blinkTo` 只碰目标点与地图几何，装一张真地图免得取到空表。
@@ -753,8 +754,8 @@ test('⑦ 真模型：车道路径先弹；同卡第二条（事件路径）不�
     //  先确认夹具本身没跑偏：真表里 68035 就是橙卡、名字索引能查到「精密陷阱」。
     const { model, internals } = announceModel([announceUnit(1, 'player', '68035', 10)]);
     const unit = model.snapshot.units[0];
-    assert.equal((model as unknown as { cards: { player: Map<string, { rarity: string }> } })
-        .cards.player.get('68035')?.rarity, 'gold', '68035 必须是顶档品级，否则本用例失去意义');
+    assert.equal((model as unknown as { cards: { player: Map<string, { rarity: ZCCardRarity }> } })
+        .cards.player.get('68035')?.rarity, ZCCardRarity.Gold, '68035 必须是顶档品级，否则本用例失去意义');
 
     //  ① 车道路径：精密陷阱（trap_place）在基表里没有独立行，名字只能取构筑期计划。
     internals.announceActiveCast(unit, 'trap_place');

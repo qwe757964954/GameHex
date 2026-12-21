@@ -1,4 +1,4 @@
-import { type IMilitiaLevelRow, type IMilitiaModifierEntry, type IMilitiaModifierRow, type IMilitiaTalentCell, type IMilitiaTalentDetail, type IMilitiaTalentSnapshot, MilitiaTalentState, MILITIA_ARMY_ID, MILITIA_DEFAULT_LEVEL } from './MilitiaTypes';
+import { type IMilitiaLevelRow, type IMilitiaModifierEntry, type IMilitiaModifierRow, type IMilitiaTalentCell, type IMilitiaTalentDetail, type IMilitiaTalentSnapshot, MilitiaTalentState, LEAD_LEVEL_ID, MILITIA_DEFAULT_LEVEL } from './MilitiaTypes';
 
 function numOf(value: unknown, fallback = 0): number {
     if (typeof value === 'number') return Number.isFinite(value) ? value : fallback;
@@ -40,9 +40,9 @@ export function parseMilitiaLevelRows(raw: readonly unknown[]): IMilitiaLevelRow
     for (const row of raw ?? []) {
         const r = row as Record<string, unknown> | null;
         if (!r) continue;
-        if (numOf(r.id, 0) !== MILITIA_ARMY_ID) continue;
+        if (numOf(r.id, 0) !== LEAD_LEVEL_ID) continue;
         out.push({
-            id: MILITIA_ARMY_ID,
+            id: LEAD_LEVEL_ID,
             level: numOf(r.level, 0),
             costGoldCnt: numOf(r.costGoldCnt, 0),
             costItemID: numOf(r.costItemID, 0),
@@ -210,12 +210,23 @@ export function talentDetailOf(
     };
 }
 
+function trimZeros(text: string): string {
+    return text.includes('.') ? text.replace(/\.?0+$/, '') : text;
+}
+
+function attrValueText(key: string, value: number): string {
+    if (key === '角色攻击间隔') return `${trimZeros(value.toFixed(3))}s`;
+    if (key === '角色暴击率' || key.endsWith('百分比') || key.endsWith('伤害')) return `${trimZeros(value.toFixed(2))}%`;
+    return trimZeros(value.toFixed(2));
+}
+
 export function talentAttrsOf(
     rows: readonly IMilitiaLevelRow[],
     currentLevel: number,
     modifiers: ReadonlyMap<number, IMilitiaModifierRow>,
 ): string[] {
     const acc = new Map<string, number>();
+    const shownByKey = new Map<string, string>();
     for (const row of rows) {
         if (row.level > currentLevel) continue;
         const id = row.attrList[0];
@@ -224,12 +235,15 @@ export function talentAttrsOf(
         const entry: IMilitiaModifierEntry | undefined = ref?.modify[0];
         if (!entry || entry.type !== '修改属性') continue;
         for (const [key, value] of Object.entries(entry.data)) {
-            const shown = ref?.armyTalent?.[key] || key;
-            acc.set(shown, (acc.get(shown) ?? 0) + numOf(value, 0));
+            if (!shownByKey.has(key)) shownByKey.set(key, ref?.armyTalent?.[key] || key);
+            acc.set(key, (acc.get(key) ?? 0) + numOf(value, 0));
         }
     }
     const out: string[] = [];
-    for (const [key, value] of acc) out.push(`${key}+${value.toFixed(1)}%`);
+    for (const [key, value] of acc) {
+        const shown = shownByKey.get(key) || key;
+        out.push(`${shown}${value >= 0 ? '+' : ''}${attrValueText(key, value)}`);
+    }
     return out;
 }
 

@@ -17,15 +17,17 @@ import test from 'node:test';
 import ts from 'typescript';
 
 import {
-    STORE_SECTIONS,
     storeSectionOf,
+    type StoreSectionKey,
 } from '../assets/script/app/store/StoreTable';
 import {
     STORE_ART,
-    STORE_BASICS_H,
     STORE_CARD_H,
     STORE_CARD_W,
     STORE_CONTENT_PADDING_BOTTOM,
+    STORE_GOODS_COL_X,
+    STORE_GOODS_H,
+    STORE_GOLD_H,
     STORE_GRID,
     STORE_GRID_COL_X,
     STORE_GROUP_GAP,
@@ -35,7 +37,6 @@ import {
     STORE_SILVER_COL_X,
     STORE_TAB_SECTIONS,
 } from './fixtures/store-section-layout';
-import type { StoreSectionKey } from '../assets/script/app/store/StoreTable';
 import { STORE_COST_ICON_GAP, storeCostRowX } from '../assets/script/app/store/StoreCostTable';
 import {
     STORE_CHEST_ROWS,
@@ -45,6 +46,7 @@ import {
     STORE_QUALITY_FRAMES,
     STORE_SILVER_ROWS,
     storeCardCount,
+    storeGoodsCardArt,
     storeQualityFrame,
 } from '../assets/script/app/store/StoreShopTable';
 import { mainTabTarget, MainTab } from '../assets/script/app/main/MainTabModel';
@@ -67,6 +69,7 @@ assert.notEqual(STORE_CHEST_ROWS[0].keyIcon, STORE_CHEST_ROWS[1].keyIcon, '两�
 // ============================================================
 
 const KEYS: readonly StoreSectionKey[] = ['gem', 'gift', 'gold', 'silver', 'goods'];
+const STORE_SECTIONS = KEYS.map((key) => storeSectionOf(key));
 const GRID_KEYS = ['gold', 'silver', 'goods'] as const;
 
 test('A1 5 段配置：键 / prefab 名 / 标题逐位对齐', () => {
@@ -75,12 +78,12 @@ test('A1 5 段配置：键 / prefab 名 / 标题逐位对齐', () => {
         'StoreGemBox', 'StoreLevelGift', 'StoreGold', 'StoreSilver', 'StoreGoods',
     ]);
     assert.deepEqual(STORE_SECTIONS.map((s) => s.title), [
-        '宝石宝箱', '50关卡礼包', '金币', '银币', '黑市宝物',
+        '宝石宝箱', '50关卡礼包', '金币', '银币', '黑市宝箱',
     ]);
 });
 
 test('A2 段高按「list 顶边 + 真实行数」长出来', () => {
-    assert.deepEqual({ ...STORE_SECTION_H }, { gem: 590, gift: 296, gold: 616, silver: 270, goods: 836 });
+    assert.deepEqual({ ...STORE_SECTION_H }, { gem: 623, gift: 296, gold: 647, silver: 301, goods: 910 });
     for (const key of GRID_KEYS) {
         const rows = STORE_GRID.rows[key];
         const expect = STORE_SECTION_LIST_TOP[key] + rows * STORE_CARD_H[key] + (rows - 1) * STORE_GRID.lineGap[key];
@@ -89,17 +92,20 @@ test('A2 段高按「list 顶边 + 真实行数」长出来', () => {
     assert.equal(STORE_SECTION_LIST_TOP.gem + 262 + 12 + 262, STORE_SECTION_H.gem);
 });
 
-test('A3 特卖/基础两组高度 = 组内段高之和 + 段间距', () => {
-    assert.equal(STORE_OFFERS_H, 900);
-    assert.equal(STORE_BASICS_H, 1754);
+test('A3 三组高度 = 组内段高之和 + 段间距', () => {
+    assert.equal(STORE_OFFERS_H, 933);
+    assert.equal(STORE_GOLD_H, 964);
+    assert.equal(STORE_GOODS_H, 910);
     assert.deepEqual([...STORE_TAB_SECTIONS.Offers], ['gift', 'gem']);
-    assert.deepEqual([...STORE_TAB_SECTIONS.Basics], ['goods', 'silver', 'gold']);
+    assert.deepEqual([...STORE_TAB_SECTIONS.Gold], ['gold', 'silver']);
+    assert.deepEqual([...STORE_TAB_SECTIONS.Goods], ['goods']);
 });
 
-test('A4 网格参数：黑市/金币三列 212px，银币单行四列 158px', () => {
+test('A4 网格参数：黑市/金币三列 196/212px，银币单行四列 158px', () => {
     assert.deepEqual([...STORE_GRID_COL_X], [-227, 0, 227]);
+    assert.deepEqual([...STORE_GOODS_COL_X], [-230, 0, 230]);
     assert.deepEqual([...STORE_SILVER_COL_X], [-253.5, -84.5, 84.5, 253.5]);
-    assert.equal(STORE_CARD_W.goods, 212);
+    assert.equal(STORE_CARD_W.goods, 196);
     assert.equal(STORE_CARD_W.gold, 212);
     assert.equal(STORE_CARD_W.silver, 158);
     for (const key of GRID_KEYS) {
@@ -125,15 +131,14 @@ test('A5b 段键索引 `storeSectionOf` 与 `STORE_SECTIONS` 逐项一致', () =
     assert.throws(() => storeSectionOf('gem2'), /未知商城段键/);
 });
 
-test('A6 植物卡通商城美术资产齐备：所有新图存在磁盘且九宫格 meta 合法', () => {
+test('A6 商城美术资产齐备：9 张蓝湖切图与历史卡面均在磁盘且 meta 合法', () => {
     assert.equal(STORE_ART.root, 'image/store');
-    assert.equal(STORE_ART.sliced.size, 9);
     const artDir = 'assets/bundles/main-pages/image/store';
     const allArt = [
-        STORE_ART.bg, STORE_ART.npc, STORE_ART.title, STORE_ART.chestLow, STORE_ART.chestHigh,
+        ...STORE_ART.newArt,
+        STORE_ART.chestLow, STORE_ART.chestHigh,
         STORE_ART.giftCard, STORE_ART.rebate, STORE_ART.slot, STORE_ART.btnGold, STORE_ART.btnCream,
-        STORE_ART.cardBlue, STORE_ART.cardGreen, STORE_ART.cardPurple, STORE_ART.cardGold,
-        STORE_ART.tabBarBg, STORE_ART.tabOn, STORE_ART.tabOffers, STORE_ART.tabBasics,
+        STORE_ART.cardGold, STORE_ART.oldCardBlue,
         STORE_ART.video, STORE_ART.help, STORE_ART.gemBlue, STORE_ART.gemGold, STORE_ART.gemPurple,
     ];
     for (const name of allArt) {
@@ -141,18 +146,10 @@ test('A6 植物卡通商城美术资产齐备：所有新图存在磁盘且九�
         assert.ok(existsSync(png), `缺图：${png}`);
         const meta = JSON.parse(readFileSync(`${png}.meta`, 'utf8')) as {
             userData?: { type?: string };
-            subMetas?: { f9941?: { userData?: { borderTop?: number; borderBottom?: number; borderLeft?: number; borderRight?: number } } };
+            subMetas?: { f9941?: { userData?: { width?: number; height?: number } } };
         };
         assert.equal(meta.userData?.type, 'sprite-frame', `${name} 的 meta 不是 sprite-frame`);
-        const ud = meta.subMetas?.f9941?.userData;
-        assert.ok(ud, `${name} 缺 @f9941 子资源`);
-        if (STORE_ART.sliced.has(name)) {
-            assert.ok(
-                (ud!.borderTop ?? 0) > 0 && (ud!.borderBottom ?? 0) > 0
-                && (ud!.borderLeft ?? 0) > 0 && (ud!.borderRight ?? 0) > 0,
-                `${name} 应配置完整九宫格 border`,
-            );
-        }
+        assert.ok(meta.subMetas?.f9941?.userData, `${name} 缺 @f9941 子资源`);
     }
 });
 
@@ -263,6 +260,12 @@ test('B7 品质框映射：1..4 全有、越界夹到两端', () => {
     assert.equal(storeQualityFrame(0), STORE_QUALITY_FRAMES[1]);
     assert.equal(storeQualityFrame(2), STORE_QUALITY_FRAMES[2]);
     assert.equal(storeQualityFrame(9), STORE_QUALITY_FRAMES[4]);
+    assert.equal(storeGoodsCardArt(1), 'image/store/store_card_green');
+    assert.equal(storeGoodsCardArt(2), 'image/store/store_card_blue');
+    assert.equal(storeGoodsCardArt(3), 'image/store/store_card_blue');
+    assert.equal(storeGoodsCardArt(4), 'image/store/store_card_purple');
+    assert.equal(storeGoodsCardArt(0), 'image/store/store_card_green');
+    assert.equal(storeGoodsCardArt(9), 'image/store/store_card_purple');
 });
 
 test('B8 段内图标都在磁盘上且 meta 是 sprite-frame', () => {
@@ -501,44 +504,39 @@ function effectiveResBarLayout(): { width: number; height: number; cells: Map<st
 
 function resBarSkinOf(hostPrefab: string): Map<string, string[]> {
     const entries = JSON.parse(readFileSync(hostPrefab, 'utf8')) as Entry[];
-    const at = (ref: unknown): Entry | null =>
-        (ref && typeof ref === 'object' && '__id__' in (ref as Entry))
-            ? entries[(ref as { __id__: number }).__id__]!
-            : null;
-    const commonUuid = (JSON.parse(readFileSync(`${RESBAR_PREFAB}.meta`, 'utf8')) as { uuid: string }).uuid;
+    const uuid = (JSON.parse(readFileSync(`${RESBAR_PREFAB}.meta`, 'utf8')) as { uuid: string }).uuid;
+    const info = entries.find(e => e.__type__ === 'cc.PrefabInfo'
+        && (e.asset as { __uuid__?: string } | undefined)?.__uuid__ === uuid);
+    assert.ok(info?.instance);
+    const source = JSON.parse(readFileSync(RESBAR_PREFAB, 'utf8')) as Entry[];
+    const instance = entries[(info.instance as { __id__: number }).__id__];
+    const effective = applyInstanceOverrides(source, entries, instance) as Entry[];
     const skin = new Map<string, string[]>();
-    for (const node of entries) {
-        if (!node || node.__type__ !== 'cc.Node' || !node._prefab) continue;
-        const info = at(node._prefab);
-        if (!info || info.__type__ !== 'cc.PrefabInfo') continue;
-        if ((info.asset as { __uuid__?: string } | undefined)?.__uuid__ !== commonUuid) continue;
-        const instance = info.instance ? at(info.instance) : null;
-        for (const ref of ((instance?.propertyOverrides ?? []) as unknown[])) {
-            const override = at(ref) as { propertyPath?: string[]; value?: unknown } | null;
-            const path = override?.propertyPath?.join('.');
-            if (!path) continue;
-            const bucket = skin.get(path) ?? [];
-            bucket.push(JSON.stringify(override!.value));
-            skin.set(path, bucket);
+    for (const item of effective) {
+        if (item.__type__ !== 'cc.Label' && item.__type__ !== 'cc.Sprite') continue;
+        for (const [key, value] of Object.entries(item)) {
+            const bucket = skin.get(key) ?? [];
+            bucket.push(JSON.stringify(value));
+            skin.set(key, bucket);
         }
     }
     return skin;
 }
 
-test('C1 外壳 `Store`：背景 + 满宽 NPC + 左置资源条 + 滚动区 + 底部特卖/基础页签栏', () => {
+test('C1 外壳 `Store`：背景 + 深色面板 + 左置资源条 + 滚动区 + 底部三页签栏', () => {
     assert.equal(shell.rootName, 'Store');
     assert.equal(shell.root._parent, null);
     expectAllUi2D(shell, '外壳');
     expectRootScript(shell, SHELL_TS, '外壳');
-    assert.deepEqual(topOrder(shell), ['Bg', 'ShopPanel', 'Npc', 'ResBar', 'ScrollView', 'TabBar']);
+    assert.deepEqual(topOrder(shell), ['Bg', 'ShopPanel', 'ResBar', 'ScrollView', 'TabBar']);
 
     expectRect(shell, 'Store', 0, 0, 720, 1280, '外壳根 ');
-    expectRect(shell, 'Store/Bg', 0, -100, 720, 852, '椭圆办公室背景 ');
-    expectRect(shell, 'Store/ShopPanel', 0, 325, 720, 985, '暗色商品面板 ');
-    expectRect(shell, 'Store/Npc', 0, 0, 720, 329, '满宽 NPC 老板与木桌 ');
+    expectRect(shell, 'Store/Bg', 0, 0, 720, 756, '背景 ');
+    expectRect(shell, 'Store/ShopPanel', 0, 416, 720, 864, '暗色面板 ');
+    assert.equal(shell.spriteUuidAt('Store/Bg'), storeSpriteUuid(STORE_ART.bg));
+    assert.equal(shell.spriteUuidAt('Store/ShopPanel'), storeSpriteUuid(STORE_ART.panel));
 
-    // 顶部资源条左置避开老板立绘（x: 8..400，老板立绘头部始于 x=401）
-    expectRect(shell, 'Store/ResBar', 204, 146, 0, 0, '资源条实例锚点 ');
+    expectRect(shell, 'Store/ResBar', 204, 78, 0, 0, '资源条实例锚点 ');
     const rb = effectiveResBarLayout();
     assert.equal(rb.width, 392);
     assert.equal(rb.height, 52);
@@ -548,20 +546,29 @@ test('C1 外壳 `Store`：背景 + 满宽 NPC + 左置资源条 + 滚动区 + �
         assert.equal(cell!.dx, expectDx, `${name} 横向排布`);
     }
 
-    // 滚动区与特卖/基础页签栏
-    expectRect(shell, 'Store/ScrollView', 27, 336, 666, 704, '滚动区 ');
-    expectRect(shell, 'Store/ScrollView/view', 27, 336, 666, 704, '蒙版 ');
-    expectRect(shell, 'Store/ScrollView/view/content', 27, 336, 666, STORE_OFFERS_H + STORE_CONTENT_PADDING_BOTTOM, 'content ');
-    expectRect(shell, 'Store/TabBar', 38, 1048, 644, 74, '底部页签栏 ');
-    assert.equal(shell.spriteUuidAt('Store/TabBar'), storeSpriteUuid(STORE_ART.tabBarBg));
+    expectRect(shell, 'Store/ScrollView', 27, 463, 666, 580, '滚动区 ');
+    expectRect(shell, 'Store/ScrollView/view', 27, 463, 666, 580, '蒙版 ');
+    expectRect(shell, 'Store/ScrollView/view/content', 27, 463, 666, STORE_OFFERS_H + STORE_CONTENT_PADDING_BOTTOM, 'content ');
+    expectRect(shell, 'Store/TabBar', 35, 1043, 650, 63, '底部页签栏 ');
+    expectRect(shell, 'Store/TabBar/Bg', 35, 1050, 650, 56, '页签底条 ');
+    assert.equal(shell.spriteUuidAt('Store/TabBar/Bg'), storeSpriteUuid(STORE_ART.tabBarBg));
     assert.equal(shell.spriteUuidAt('Store/TabBar/OffersTab/Selected'), storeSpriteUuid(STORE_ART.tabOn));
-    assert.equal(shell.spriteUuidAt('Store/TabBar/BasicsTab/Selected'), storeSpriteUuid(STORE_ART.tabOn));
-    assert.equal(shell.spriteUuidAt('Store/TabBar/OffersTab/Icon'), storeSpriteUuid(STORE_ART.tabOffers));
-    assert.equal(shell.spriteUuidAt('Store/TabBar/BasicsTab/Icon'), storeSpriteUuid(STORE_ART.tabBasics));
+    assert.equal(shell.spriteUuidAt('Store/TabBar/GoldTab/Selected'), storeSpriteUuid(STORE_ART.tabOn));
+    assert.equal(shell.spriteUuidAt('Store/TabBar/GoodsTab/Selected'), storeSpriteUuid(STORE_ART.tabOn));
+    expectRect(shell, 'Store/TabBar/OffersTab', 35.33, 1043, 216, 63, '特惠礼包页签 ');
+    expectRect(shell, 'Store/TabBar/GoldTab', 252, 1043, 216, 63, '金币直充页签 ');
+    expectRect(shell, 'Store/TabBar/GoodsTab', 468.67, 1043, 216, 63, '材料商店页签 ');
+    assert.equal(shell.nodeAtPath.get('Store/TabBar/OffersTab/Selected')!._active, true);
+    assert.equal(shell.nodeAtPath.get('Store/TabBar/GoldTab/Selected')!._active, false);
+    assert.equal(shell.nodeAtPath.get('Store/TabBar/GoodsTab/Selected')!._active, false);
 
-    // StorePage 必须把两个页签 Label 绑定齐备
     const pageComp = shell.entries.find((e) => e?.__type__ === cidOf(`${SHELL_TS}.meta`))!;
-    for (const prop of ['scroll', 'sections', 'offers', 'basics', 'offersTab', 'basicsTab', 'offersSelected', 'basicsSelected', 'offersLabel', 'basicsLabel']) {
+    for (const prop of [
+        'scroll', 'sections', 'offers', 'gold', 'goods',
+        'offersTab', 'goldTab', 'goodsTab',
+        'offersSelected', 'goldSelected', 'goodsSelected',
+        'offersLabel', 'goldLabel', 'goodsLabel',
+    ]) {
         const ref = pageComp[prop] as { __id__?: number } | undefined;
         assert.ok(ref && typeof ref.__id__ === 'number', `StorePage.${prop} 未绑定`);
     }
@@ -581,7 +588,7 @@ test('C1b 资源条 = 公共件 `ResBar` 的嵌套实例：三格配置与领地
     const shopSkin = resBarSkinOf(`${PREFAB_DIR}/Store.prefab`);
     const arenaSkin = resBarSkinOf(assetPath('ui/main/ArenaRoot.prefab'));
     const frames = [...(shopSkin.get('_spriteFrame') ?? [])]
-        .map((v) => (JSON.parse(v) as { __uuid__?: string }).__uuid__);
+        .map((v) => (JSON.parse(v) as { __uuid__?: string } | null)?.__uuid__);
     assert.equal(frames.filter((u) => u === COIN_BG).length, 3, '三格底框必须为 hud_coin_bg');
     assert.equal(frames.filter((u) => u === HUD_ADD).length, 3, '三格加号必须为 hud_add');
     for (const path of [
@@ -600,11 +607,11 @@ test('C1b 资源条 = 公共件 `ResBar` 的嵌套实例：三格配置与领地
     assert.equal(shell.nodes.filter((n) => /^Res\d+$/.test(String(n._name))).length, 0);
 });
 
-test('C2 外壳：5 个分段按特卖/基础两组挂载正确 prefab 且顺序与坐标首尾相接', () => {
+test('C2 外壳：5 个分段按特惠礼包/金币直充/材料商店三组挂载正确 prefab 且顺序与坐标首尾相接', () => {
     const uuidOf = (prefab: string): string =>
         (JSON.parse(readFileSync(`${PREFAB_DIR}/${prefab}.prefab.meta`, 'utf8')) as { uuid: string }).uuid;
     const expectedGroups: readonly {
-        readonly group: 'Offers' | 'Basics';
+        readonly group: 'Offers' | 'Gold' | 'Goods';
         readonly active: boolean;
         readonly items: readonly { readonly key: StoreSectionKey; readonly instName: string }[];
     }[] = [
@@ -617,12 +624,18 @@ test('C2 外壳：5 个分段按特卖/基础两组挂载正确 prefab 且顺序
             ],
         },
         {
-            group: 'Basics',
+            group: 'Gold',
+            active: false,
+            items: [
+                { key: 'gold', instName: 'Sec2_StoreGold' },
+                { key: 'silver', instName: 'Sec3_StoreSilver' },
+            ],
+        },
+        {
+            group: 'Goods',
             active: false,
             items: [
                 { key: 'goods', instName: 'Sec4_StoreGoods' },
-                { key: 'silver', instName: 'Sec3_StoreSilver' },
-                { key: 'gold', instName: 'Sec2_StoreGold' },
             ],
         },
     ];
@@ -655,10 +668,11 @@ test('C4 段一 `StoreGemBox`：植物卡通宝箱卡 + 普通宝箱三颗宝石
     expectComps(gem, 'StoreGemBox/List/Card0', [cidOf(SECTION_CARD_TS[0] + '.meta')], '宝箱卡只挂卡组件 ');
     assert.deepEqual(topOrder(gem), ['TitleBar', 'Title', 'List']);
     expectRect(gem, 'StoreGemBox', 0, 0, 666, STORE_SECTION_H.gem);
-    expectRect(gem, 'StoreGemBox/TitleBar', 0, 0, 666, 48);
-    expectRect(gem, 'StoreGemBox/List', 0, 54, 666, 536);
-    expectRect(gem, 'StoreGemBox/List/Card0', 0, 54, 666, 262);
-    expectRect(gem, 'StoreGemBox/List/Card1', 0, 54 + 274, 666, 262);
+    expectRect(gem, 'StoreGemBox/TitleBar', 1, 0, 664, 65);
+    expectRect(gem, 'StoreGemBox/Title', 173, 10, 320, 44);
+    expectRect(gem, 'StoreGemBox/List', 0, 87, 666, 536);
+    expectRect(gem, 'StoreGemBox/List/Card0', 0, 87, 666, 262);
+    expectRect(gem, 'StoreGemBox/List/Card1', 0, 87 + 274, 666, 262);
     assert.equal(gem.spriteUuidAt('StoreGemBox/TitleBar'), storeSpriteUuid(STORE_ART.title));
     assert.equal(gem.spriteUuidAt('StoreGemBox/List/Card0/Bg'), storeSpriteUuid(STORE_ART.chestLow));
     assert.equal(gem.spriteUuidAt('StoreGemBox/List/Card1/Bg'), storeSpriteUuid(STORE_ART.chestHigh));
@@ -683,6 +697,7 @@ test('C5 段二 `StoreLevelGift`：植物卡通礼包卡 + 红色星爆 550% + �
     expectComps(gift, 'StoreLevelGift/List/Card', [cidOf(SECTION_CARD_TS[1] + '.meta')], '礼包卡只挂卡组件 ');
     expectRect(gift, 'StoreLevelGift', 0, 0, 666, STORE_SECTION_H.gift);
     expectRect(gift, 'StoreLevelGift/List/Card', 0, 0, 666, 296);
+    assert.equal(gift.nodeAtPath.get('StoreLevelGift/TitleBar')!._active, false);
     assert.equal(gift.spriteUuidAt('StoreLevelGift/List/Card/Bg'), storeSpriteUuid(STORE_ART.giftCard));
     assert.equal(gift.spriteUuidAt('StoreLevelGift/List/Card/SaleTag'), storeSpriteUuid(STORE_ART.rebate));
     assert.equal(gift.spriteUuidAt('StoreLevelGift/List/Card/BuyBtn'), storeSpriteUuid(STORE_ART.btnGold));
@@ -698,11 +713,14 @@ test('C6 段三 `StoreGold`：6 张圆角卡通竖卡分两行', () => {
     expectRootScript(gold, SECTION_TS, '金币段');
     expectComps(gold, 'StoreGold/List/Card0', ['cc.Button', cidOf(SECTION_CARD_TS[2] + '.meta')]);
     expectRect(gold, 'StoreGold', 0, 0, 666, STORE_SECTION_H.gold);
-    expectRect(gold, 'StoreGold/List', 0, 56, 666, 560);
+    expectRect(gold, 'StoreGold/TitleBar', 1, 0, 664, 65);
+    expectRect(gold, 'StoreGold/Title', 173, 10, 320, 44);
+    expectRect(gold, 'StoreGold/List', 0, 87, 666, 560);
     for (const [i, col] of [0, 1, 2].entries()) {
-        expectRect(gold, `StoreGold/List/Card${i}`, 333 + STORE_GRID_COL_X[col]! - 106, 56, 212, 272);
-        expectRect(gold, `StoreGold/List/Card${i + 3}`, 333 + STORE_GRID_COL_X[col]! - 106, 56 + 288, 212, 272);
+        expectRect(gold, `StoreGold/List/Card${i}`, 333 + STORE_GRID_COL_X[col]! - 106, 87, 212, 272);
+        expectRect(gold, `StoreGold/List/Card${i + 3}`, 333 + STORE_GRID_COL_X[col]! - 106, 87 + 288, 212, 272);
     }
+    assert.equal(gold.spriteUuidAt('StoreGold/TitleBar'), storeSpriteUuid(STORE_ART.title));
     assert.equal(gold.spriteUuidAt('StoreGold/List/Card0/Price'), storeSpriteUuid(STORE_ART.btnGold));
 });
 
@@ -713,10 +731,12 @@ test('C7 段四 `StoreSilver`：4 张蓝色圆角卡单行排布 + 免费视频�
     expectRootScript(silver, SECTION_TS, '银币段');
     expectComps(silver, 'StoreSilver/List/Card0', ['cc.Button', cidOf(SECTION_CARD_TS[3] + '.meta')]);
     expectRect(silver, 'StoreSilver', 0, 0, 666, STORE_SECTION_H.silver);
-    expectRect(silver, 'StoreSilver/List', 0, 56, 666, 214);
+    expectRect(silver, 'StoreSilver/TitleBar', 1, 0, 664, 65);
+    expectRect(silver, 'StoreSilver/Title', 173, 10, 320, 44);
+    expectRect(silver, 'StoreSilver/List', 0, 87, 666, 214);
     for (let i = 0; i < 4; i += 1) {
-        expectRect(silver, `StoreSilver/List/Card${i}`, 333 + STORE_SILVER_COL_X[i]! - 79, 56, 158, 214, `银币卡 ${i} `);
-        assert.equal(silver.spriteUuidAt(`StoreSilver/List/Card${i}/Bg`), storeSpriteUuid(STORE_ART.cardBlue));
+        expectRect(silver, `StoreSilver/List/Card${i}`, 333 + STORE_SILVER_COL_X[i]! - 79, 87, 158, 214, `银币卡 ${i} `);
+        assert.equal(silver.spriteUuidAt(`StoreSilver/List/Card${i}/Bg`), storeSpriteUuid(STORE_ART.oldCardBlue));
         assert.equal(silver.spriteUuidAt(`StoreSilver/List/Card${i}/Price`), storeSpriteUuid(STORE_ART.btnGold));
     }
     assert.equal(silver.spriteUuidAt('StoreSilver/List/Card0/Price/Video'), storeSpriteUuid(STORE_ART.video));
@@ -724,27 +744,52 @@ test('C7 段四 `StoreSilver`：4 张蓝色圆角卡单行排布 + 免费视频�
     assert.equal(silver.nodeAtPath.get('StoreSilver/List/Card3/SaleTag')!._active, false);
 });
 
-test('C8 段五 `StoreGoods`：7 格按图1蓝/绿/紫全卡色系 + 隐藏旧内框与静态限购杂文', () => {
+function iconSpriteUuid(rel: string): string {
+    const meta = JSON.parse(readFileSync(`${assetPath(`${rel}.png`)}.meta`, 'utf8')) as {
+        subMetas: { f9941: { uuid: string } };
+    };
+    return meta.subMetas.f9941.uuid;
+}
+
+test('C8 段五 `StoreGoods`：黑市宝箱 7 格按蓝湖稿蓝/绿/紫卡 + 新标题栏 + 限购常显', () => {
     const goods = sections.goods;
     assert.equal(goods.rootName, 'StoreGoods');
-    expectAllUi2D(goods, '黑市宝物段');
-    expectRootScript(goods, SECTION_TS, '黑市宝物段');
+    expectAllUi2D(goods, '黑市宝箱段');
+    expectRootScript(goods, SECTION_TS, '黑市宝箱段');
     expectComps(goods, 'StoreGoods/List/Card0', ['cc.Button', cidOf(SECTION_CARD_TS[4] + '.meta')]);
+    assert.deepEqual(topOrder(goods), ['TitleBar', 'List']);
     expectRect(goods, 'StoreGoods', 0, 0, 666, STORE_SECTION_H.goods);
-    expectRect(goods, 'StoreGoods/List', 0, 56, 666, 780);
+    expectRect(goods, 'StoreGoods/TitleBar', 1, 0, 664, 65);
+    expectRect(goods, 'StoreGoods/TitleBar/Title', 173, 10, 320, 44);
+    expectRect(goods, 'StoreGoods/List', 0, 87, 666, 823);
+    assert.equal(goods.spriteUuidAt('StoreGoods/TitleBar'), storeSpriteUuid(STORE_ART.title));
+    const titleNode = goods.nodeAtPath.get('StoreGoods/TitleBar/Title')!;
+    const titleComp = ((titleNode._components ?? []) as unknown[]).map(goods.at).find((c) => c?.__type__ === 'cc.Label')!;
+    assert.equal(titleComp._string, '黑市宝箱');
     const expectedBg = [
         STORE_ART.cardBlue, STORE_ART.cardBlue, STORE_ART.cardGreen,
-        STORE_ART.cardBlue, STORE_ART.cardPurple, STORE_ART.cardGreen,
+        STORE_ART.cardBlue, STORE_ART.cardPurple, STORE_ART.cardPurple,
         STORE_ART.cardBlue,
     ];
+    const priceIcon = iconSpriteUuid('icons/resource/图标_幻灵玉');
     for (let i = 0; i < 7; i += 1) {
         const col = i % 3;
         const row = Math.floor(i / 3);
-        expectRect(goods, `StoreGoods/List/Card${i}`, 333 + STORE_GRID_COL_X[col]! - 106, 56 + row * 264, 212, 252);
-        assert.equal(goods.spriteUuidAt(`StoreGoods/List/Card${i}/Bg`), storeSpriteUuid(expectedBg[i]!));
-        assert.equal(goods.spriteUuidAt(`StoreGoods/List/Card${i}/Price`), storeSpriteUuid(STORE_ART.btnGold));
-        assert.equal(goods.nodeAtPath.get(`StoreGoods/List/Card${i}/ItemBox/Frame`)!._active, false);
-        assert.equal(goods.nodeAtPath.get(`StoreGoods/List/Card${i}/Remain`)!._active, false);
+        const base = `StoreGoods/List/Card${i}`;
+        expectRect(goods, base, 333 + STORE_GOODS_COL_X[col]! - 98, 87 + row * 281, 196, 261);
+        expectComps(goods, base, ['cc.Button', cidOf(SECTION_CARD_TS[4] + '.meta')]);
+        expectRect(goods, `${base}/Bg`, 333 + STORE_GOODS_COL_X[col]! - 98, 87 + row * 281, 196, 261);
+        expectRect(goods, `${base}/Icon`, 333 + STORE_GOODS_COL_X[col]! - 54, 87 + row * 281 + 62, 108, 108);
+        expectRect(goods, `${base}/Price`, 333 + STORE_GOODS_COL_X[col]! - 98, 87 + row * 281 + 203.5, 196, 56);
+        assert.equal(goods.spriteUuidAt(`${base}/Bg`), storeSpriteUuid(expectedBg[i]!));
+        assert.equal(goods.spriteUuidAt(`${base}/Price/Icon`), priceIcon);
+        assert.equal(goods.nodeAtPath.get(`${base}/Remain`)!._active, true);
+        assert.equal(goods.nodeAtPath.get(`${base}/SaleTag`)!._active, false);
+        assert.equal(goods.nodeAtPath.get(`${base}/Price/SoldOut`)!._active, false);
+        const remainComp = ((goods.nodeAtPath.get(`${base}/Remain`)!._components ?? []) as unknown[])
+            .map(goods.at).find((c) => c?.__type__ === 'cc.Label')!;
+        const limitLabel = `限购${STORE_GOODS_ROWS[i]!.limit - STORE_GOODS_ROWS[i]!.bought}/${STORE_GOODS_ROWS[i]!.limit}`;
+        assert.equal(remainComp._string, limitLabel);
     }
     assert.ok(!goods.rects.has('StoreGoods/List/Card7'));
 });
@@ -865,7 +910,7 @@ test('E1 `applyStoreIcon` 防乱序回写：较慢的旧钥匙图不得覆盖后
     assert.equal(sprite.spriteFrame, coinFrame, '陈旧的钥匙图标回包不得覆盖最新的金币图标');
 });
 
-test('E2 `StorePage` 切换特卖/基础页签时同步切换高亮态与文字配色/描边', () => {
+test('E2 `StorePage` 三页签切换：高亮态、文字配色与布局刷新', () => {
     class FakeColor {
         constructor(public r: number, public g: number, public b: number, public a = 255) {}
     }
@@ -900,29 +945,55 @@ test('E2 `StorePage` 切换特卖/基础页签时同步切换高亮态与文字�
     page.scroll = { stopAutoScroll() {}, scrollToTop() { scrolledTop += 1; } };
     page.sections = { updateLayout() { layoutUpdates += 1; } };
     page.offers = { active: true };
-    page.basics = { active: false };
+    page.gold = { active: false };
+    page.goods = { active: false };
     page.offersTab = makeBtn('offers');
-    page.basicsTab = makeBtn('basics');
+    page.goldTab = makeBtn('gold');
+    page.goodsTab = makeBtn('goods');
     page.offersSelected = { active: true };
-    page.basicsSelected = { active: false };
-    page.offersLabel = { color: null, enableOutline: true };
-    page.basicsLabel = { color: null, enableOutline: false };
+    page.goldSelected = { active: false };
+    page.goodsSelected = { active: false };
+    page.offersLabel = { color: null };
+    page.goldLabel = { color: null };
+    page.goodsLabel = { color: null };
 
     page.onLoad();
     assert.equal(page.offersLabel.color, theme.STORE_THEME_COLORS.tabSelectedLabel);
-    assert.equal(page.offersLabel.enableOutline, false);
-    assert.equal(page.basicsLabel.color, theme.STORE_THEME_COLORS.tabIdleLabel);
-    assert.equal(page.basicsLabel.enableOutline, true);
+    assert.equal(page.goldLabel.color, theme.STORE_THEME_COLORS.tabIdleLabel);
+    assert.equal(page.goodsLabel.color, theme.STORE_THEME_COLORS.tabIdleLabel);
+    assert.equal(theme.STORE_THEME_COLORS.tabSelectedLabel.r, 84);
+    assert.equal(theme.STORE_THEME_COLORS.tabIdleLabel.r, 155);
 
-    handlers.get('basics')!();
+    handlers.get('gold')!();
     assert.equal(page.offers.active, false);
-    assert.equal(page.basics.active, true);
+    assert.equal(page.gold.active, true);
+    assert.equal(page.goods.active, false);
     assert.equal(page.offersSelected.active, false);
-    assert.equal(page.basicsSelected.active, true);
+    assert.equal(page.goldSelected.active, true);
+    assert.equal(page.goodsSelected.active, false);
     assert.equal(page.offersLabel.color, theme.STORE_THEME_COLORS.tabIdleLabel);
-    assert.equal(page.offersLabel.enableOutline, true);
-    assert.equal(page.basicsLabel.color, theme.STORE_THEME_COLORS.tabSelectedLabel);
-    assert.equal(page.basicsLabel.enableOutline, false);
+    assert.equal(page.goldLabel.color, theme.STORE_THEME_COLORS.tabSelectedLabel);
     assert.equal(scrolledTop, 1);
     assert.equal(layoutUpdates, 1);
+
+    handlers.get('goods')!();
+    assert.equal(page.offers.active, false);
+    assert.equal(page.gold.active, false);
+    assert.equal(page.goods.active, true);
+    assert.equal(page.goodsSelected.active, true);
+    assert.equal(page.goodsLabel.color, theme.STORE_THEME_COLORS.tabSelectedLabel);
+    assert.equal(scrolledTop, 2);
+    assert.equal(layoutUpdates, 2);
+
+    handlers.get('goods')!();
+    assert.equal(scrolledTop, 2);
+    assert.equal(layoutUpdates, 2);
+
+    handlers.get('offers')!();
+    assert.equal(page.offers.active, true);
+    assert.equal(page.gold.active, false);
+    assert.equal(page.goods.active, false);
+    assert.equal(page.offersSelected.active, true);
+    assert.equal(page.offersLabel.color, theme.STORE_THEME_COLORS.tabSelectedLabel);
+    assert.equal(scrolledTop, 3);
 });

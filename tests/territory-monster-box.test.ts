@@ -1,3 +1,4 @@
+import { readTerritorySource } from './helpers/territory-source';
 /**
  * 占城（领地）· 怪物宝箱协议接入的护栏。
  *
@@ -32,7 +33,7 @@ import { buildTerritoryStationStates } from '../assets/script/app/territory/appl
 
 const REPO_PATH = 'assets/script/app/territory/application/TerritoryCellRepository.ts';
 const REPO_SRC = readFileSync(REPO_PATH, 'utf8');
-const MODEL_SRC = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+const MODEL_SRC = readTerritorySource('assets/script/app/territory/application/TerritoryModel.ts');
 const CONTROLLER_SRC = readFileSync('assets/script/app/territory/application/TerritoryController.ts', 'utf8');
 /** 网关由 Entry 装配（Controller 只接收 Model 实例），见 `territory-mvc-boundary`。 */
 const ENTRY_SRC = readFileSync('assets/script/app/territory/application/TerritoryEntry.ts', 'utf8');

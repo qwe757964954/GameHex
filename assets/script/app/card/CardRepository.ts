@@ -419,7 +419,7 @@ export class RuntimeCardRepository implements ICardRepository {
         ]);
         const card = cards.find((item) => item.id === String(cardId)) ?? null;
         const skillIds = card?.skillIds ?? [];
-        const table = buildArmySkillTable(skillRaw);
+        const table = buildArmySkillTable(skillRaw, plans);
         // 金矿的等级属性在 mineLevelUp（绝对 buildingHp），其余卡走 cardLevelUp.attrList；
         // 没配时 pair 两个都是 null ⇒ buildDetailStats 内部回落 pvpUnitGrowth，老行为不变。
         const mine = this.mineTableOf(mineRows);
@@ -592,7 +592,7 @@ export class RuntimeCardRepository implements ICardRepository {
             loadArmySkillLevelUpRows(), RefUtil.instance.getRefAllAsync('pvpSkillPlan'),
             RefUtil.instance.getRefAllAsync(ROLE_PROPERTY_TABLE),
         ]);
-        const table = buildArmySkillTable(rows);
+        const table = buildArmySkillTable(rows, plans);
         const info = this.heroes?.getCachedPvpHeroInfo(heroId);
         const fallbackIds = Array.from(table.keys());
         const skillIds = await this.skillIdsOf(heroId, fallbackIds);

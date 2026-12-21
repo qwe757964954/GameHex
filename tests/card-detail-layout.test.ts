@@ -7,6 +7,8 @@ import { CARD_LINEUP_TEXTS } from '../assets/script/app/card/CardLineupTexts';
 import { milestoneAnchorIndex, resolveDetailNeighbor } from '../assets/script/app/card/CardDetailPresenter';
 import { formatCritDamageGain } from '../assets/script/app/card/CardDetailCritDamage';
 import { createSlotStub } from './helpers/card-detail-hex-slot-stub';
+import { buildCardLevelUpTable, evaluateUpgrade } from '../assets/script/app/card/CardUpgradeCost';
+import { readRefRows } from './helpers/ref-kvc';
 import { CardUpgradePhase } from '../assets/script/app/card/CardPresentations';
 
 const prefab = JSON.parse(readFileSync('assets/bundles/main-pages/ui/card/CardUpgrade.prefab', 'utf8'));
@@ -901,4 +903,24 @@ test('升级夹住的待换数值不串到另一张卡上', () => {
     page.render(state('2', 1, '88'));
     assert.equal(page.statHpValue.string, '88', '换卡立刻写新卡的真值 —— 夹住的那份属于上一张卡');
     assert.equal(page.pendingStatSwap, null, '换卡要作废待换数值');
+});
+
+test('升级表不再重复导出名称时，每个可升级档的材料行都显示 pvpCard 卡名', () => {
+    const { page } = createPage();
+    for (const field of ['matCardCountLabel', 'matCardItemLabel', 'matExpCountLabel', 'matExpItemLabel',
+        'levelTransitionLabel', 'hintLabel', 'matCardIcon', 'matExpIcon']) page[field] = {};
+    const names = new Map(readRefRows('pvpCard').map(row => [String(row.id), row.name]));
+    const table = buildCardLevelUpTable(readRefRows('cardLevelUp'));
+    let rendered = 0;
+    for (const [id, levels] of table) {
+        page.renderedCardName = names.get(id);
+        for (const target of levels.keys()) {
+            if (target === 0) continue;
+            const status = evaluateUpgrade(table, id, target - 1, () => 0);
+            page.renderStatus(status, 'ready');
+            assert.equal(page.matCardItemLabel.string, names.get(id), id + '/' + target);
+            rendered++;
+        }
+    }
+    assert.equal(rendered, 35 * 50);
 });

@@ -1,4 +1,4 @@
-import { _decorator, Button, Color, Graphics, Node, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Button, Color, Node, Sprite, SpriteFrame, UITransform } from 'cc';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../../vscrollview/VScrollView';
 import { HeadArt } from '../../HeadArt';
@@ -19,8 +19,6 @@ const { ccclass, property } = _decorator;
 
 const SEAT_CHIP_SIZE = 40;
 const SEAT_CHIP_GAP = 8;
-
-const SEAT_RING_WIDTH = 2;
 
 function seatIdleColor(): Color {
     return ZC_EFFECT_COLORS.idleSeat;
@@ -272,12 +270,10 @@ export class GameRunAway extends PopupBase {
     private drawSeatRing(): void {
         const ring = this.seatRing;
         if (!ring) return;
-        const pen = ring.getComponent(Graphics);
-        pen.lineWidth = SEAT_RING_WIDTH;
-        pen.strokeColor = Color.WHITE;
-        const half = SEAT_CHIP_SIZE / 2;
-        pen.rect(-half, -half, SEAT_CHIP_SIZE, SEAT_CHIP_SIZE);
-        pen.stroke();
+        const transform = ring.getComponent(UITransform);
+        if (transform) transform.setContentSize(SEAT_CHIP_SIZE, SEAT_CHIP_SIZE);
+        const sprite = ring.getComponent(Sprite);
+        if (sprite) sprite.color = Color.WHITE;
         ring.active = false;
     }
 

@@ -282,8 +282,9 @@ test('④ 源码守卫：旧的出生顺序排序 / 独立按钮层已拆除', (
     assert.match(world, /monster: true/, '野怪按「空中层」算');
 
     // 排序必须挂在动态渲染的最后一步：单位和野怪这一帧的位置都写完了才排。
-    const dynamic = world.slice(world.indexOf('renderDynamic(frame'));
+    const dynamic = world.slice(world.indexOf('renderDynamic(frame: ZCGameRenderFrame'));
     const body = dynamic.slice(0, dynamic.indexOf('\n    }\n'));
+    assert.ok(body.includes('this.renderNeutralFeatures(frame)'));
     assert.ok(body.indexOf('this.renderNeutralFeatures(frame)') < body.indexOf('this.renderCharacterOrder(frame)'),
         '排序要排在单位与野怪渲染之后（否则读到的是上一帧的 y）');
 

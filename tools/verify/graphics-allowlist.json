@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "prefabNodes": {
+    "assets/TestKapai.scene::TestKapai/Canvas/TestKapaiRoot/Header": {
+      "category": "debug-only",
+      "reason": "开发期技能调试台"
+    },
+    "assets/TestKapai.scene::TestKapai/Canvas/TestKapaiRoot/Switcher": {
+      "category": "debug-only",
+      "reason": "开发期技能调试台"
+    },
+    "assets/TestKapai.scene::TestKapai/Canvas/TestKapaiRoot/Stage/Grid": {
+      "category": "debug-only",
+      "reason": "开发期技能调试台"
+    },
+    "assets/TestKapai.scene::TestKapai/Canvas/TestKapaiRoot/Stage/RangeRing": {
+      "category": "debug-only",
+      "reason": "开发期技能调试台"
+    },
+    "assets/TestKapai.scene::TestKapai/Canvas/TestKapaiRoot/Stage/AoeRing": {
+      "category": "debug-only",
+      "reason": "开发期技能调试台"
+    },
+    "assets/TestKapai.scene::TestKapai/Canvas/TestKapaiRoot/Stage/TargetAnchor/TargetRing": {
+      "category": "debug-only",
+      "reason": "开发期技能调试台"
+    },
+    "assets/TestKapai.scene::TestKapai/Canvas/TestKapaiRoot/SkillArea": {
+      "category": "debug-only",
+      "reason": "开发期技能调试台"
+    },
+    "assets/TestKapai.scene::TestKapai/Canvas/TestKapaiRoot/DetailsPanel/Stats": {
+      "category": "debug-only",
+      "reason": "开发期技能调试台"
+    },
+    "assets/bundles/battle/ui/ZCGameBoard.prefab::ZCGameBoard/OutlineLayer": {
+      "category": "legitimate",
+      "reason": "棋盘单层共享边框（按 style 分组）"
+    },
+    "assets/bundles/battle/ui/ZCGameEffect.prefab::ZCGameEffect": {
+      "category": "legitimate",
+      "reason": "战斗特效缺图兜底专用"
+    },
+    "assets/bundles/bigmap/ui/BigMapWorldView.prefab::BigMapWorldView/Viewport/MapContent/TerrainFallback": {
+      "category": "legitimate",
+      "reason": "大地图领地边界与回退网格单层"
+    },
+    "assets/bundles/bigmap/ui/BigMapWorldView.prefab::BigMapWorldView/Viewport/MapContent/Ownership": {
+      "category": "legitimate",
+      "reason": "大地图领地边界与回退网格单层"
+    },
+    "assets/bundles/main-pages/ui/Guide/GuideDialog.prefab::GuideDialog/FocusRing": {
+      "category": "legitimate",
+      "reason": "新手引导异形六边形聚焦框"
+    },
+    "assets/resources/ui/main/MainTerritoryMap.prefab::MainTerritoryMap/TerritoryOverlay/TerritoryChest/Stage/Beam": {
+      "category": "legitimate",
+      "reason": "开箱瞬态矢量光柱/落点光环（空闲已禁 Graphics）"
+    },
+    "assets/resources/ui/main/MainTerritoryMap.prefab::MainTerritoryMap/TerritoryOverlay/TerritoryChest/Stage/Rainbow": {
+      "category": "legitimate",
+      "reason": "开箱瞬态六段彩虹光束（空闲已禁 Graphics）"
+    },
+    "assets/resources/ui/main/MainTerritoryMap.prefab::MainTerritoryMap/TerritoryOverlay/TerritoryChest/Stage/Stars": {
+      "category": "legitimate",
+      "reason": "开箱瞬态四角星光（空闲已禁 Graphics）"
+    },
+    "assets/resources/ui/main/MainTerritoryMap.prefab::MainTerritoryMap/TerritoryOverlay/TerritoryChest/Stage/Rays": {
+      "category": "legitimate",
+      "reason": "开箱瞬态放射光条（空闲已禁 Graphics）"
+    }
+  },
+  "tsFiles": {
+    "assets/script/app/bigmap/view/BigMapBaseView.ts": {
+      "category": "legitimate",
+      "reason": "基地地块选区/可放框单层共享 Graphics（光晕与进度条已迁 Sprite）"
+    },
+    "assets/script/app/bigmap/view/BigMapWorldView.ts": {
+      "category": "legitimate",
+      "reason": "大地图领地边界与回退网格（事件驱动单层）"
+    },
+    "assets/script/app/card/CardDetailHexSlot.ts": {
+      "category": "legitimate",
+      "reason": "仅保留 7 片只画一次的环形锁碎片多边形（冲击环已迁 Sprite）"
+    },
+    "assets/script/app/guide/ui/GuideDialogView.ts": {
+      "category": "legitimate",
+      "reason": "仅保留新手引导异形六边形/多孔聚焦框（双指缩放暗底与提示圈已迁 Sprite）"
+    },
+    "assets/script/app/main/ChestDropFlightView.ts": {
+      "category": "legitimate",
+      "reason": "单层共享变宽梯形拖尾"
+    },
+    "assets/script/app/maintask/MainTaskClaimFx.ts": {
+      "category": "legitimate",
+      "reason": "已去 Sweep/Sparks 迁 Sprite，仅保留单次圆角描边与绕边彗尾折线"
+    },
+    "assets/script/app/territory/view/TerritoryChestView.ts": {
+      "category": "legitimate",
+      "reason": "开箱瞬态光柱/彩虹/星光/射线（暗角与光晕已迁 Sprite，空闲已禁 Graphics）"
+    },
+    "assets/script/app/territory/view/TerritoryConditionFlightView.ts": {
+      "category": "legitimate",
+      "reason": "单层共享变宽梯形拖尾"
+    },
+    "assets/script/app/zcds/ui/TestKapaiView.ts": {
+      "category": "debug-only",
+      "reason": "开发期技能调试台"
+    },
+    "assets/script/app/zcds/ui/ZCTestKapaiStage.ts": {
+      "category": "debug-only",
+      "reason": "开发期技能调试台"
+    },
+    "assets/script/app/zcds/view/ZCCombatEffectView.ts": {
+      "category": "legitimate",
+      "reason": "缺图时的线条/圆圈兜底"
+    },
+    "assets/script/app/zcds/view/ZCEffectPool.ts": {
+      "category": "legitimate",
+      "reason": "缺图时的受击十字兜底"
+    },
+    "assets/script/app/zcds/view/ZCGameRenderWorld.ts": {
+      "category": "legitimate",
+      "reason": "棋盘单层共享边框与瞬态交互层宿主"
+    },
+    "assets/script/app/zcds/view/ZCHexClickFx.ts": {
+      "category": "legitimate",
+      "reason": "棋盘瞬态单层点击波纹"
+    },
+    "assets/script/app/zcds/view/ZCHexView.ts": {
+      "category": "legitimate",
+      "reason": "棋盘单格呼吸提示线辅助绘制"
+    },
+    "assets/script/app/zcds/view/ZCOutlineLayer.ts": {
+      "category": "legitimate",
+      "reason": "全棋盘六边形领地边线单层合批"
+    },
+    "assets/script/app/zcds/view/ZCSlowFootprintFx.ts": {
+      "category": "legitimate",
+      "reason": "全图共享减速脚印单层"
+    }
+  },
+  "ellipseMasks": {}
+}

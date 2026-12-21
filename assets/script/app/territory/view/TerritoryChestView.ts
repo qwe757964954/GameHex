@@ -56,8 +56,8 @@ export class TerritoryChestView extends Component {
     @property({ type: UITransform, group: '根节点', tooltip: '根节点 UITransform：按视口写覆盖层尺寸' })
     rootTransform: UITransform = null!;
 
-    @property({ type: Graphics, group: '绘制层', tooltip: 'Backdrop：暗角' })
-    backdrop: Graphics = null!;
+    @property({ type: Sprite, group: '绘制层', tooltip: 'Backdrop：暗角' })
+    backdrop: Sprite = null!;
 
     @property({ type: Graphics, group: '绘制层', tooltip: 'Beam：光柱 / 落点光环' })
     beam: Graphics = null!;
@@ -71,8 +71,8 @@ export class TerritoryChestView extends Component {
     @property({ type: Graphics, group: '绘制层', tooltip: 'Rays：金色放射光条' })
     rays: Graphics = null!;
 
-    @property({ type: Graphics, group: '绘制层', tooltip: 'Glow：箱口光晕' })
-    glow: Graphics = null!;
+    @property({ type: Sprite, group: '绘制层', tooltip: 'Glow：箱口光晕' })
+    glow: Sprite = null!;
 
     @property({ type: Node, group: '节点引用', tooltip: 'Stage：镜头层（光效 / 宝箱 / 喷泉的父节点）' })
     stage: Node = null!;
@@ -152,6 +152,7 @@ export class TerritoryChestView extends Component {
         this.catchX = 0;
         this.catchY = this.size.height / 2 - this.catchTopInset;
         this.settleBar = this.resolveSettleBar();
+        this.resetFxLayers();
         this.node.active = false;
     }
 
@@ -258,12 +259,23 @@ export class TerritoryChestView extends Component {
         this.elapsed = -1;
         this.onDone = null;
         this.flyStartFired = false;
+        this.resetFxLayers();
         if (this.node && this.node.isValid !== false) this.node.active = false;
         for (const slot of this.fountainSlots) slot.hide();
         for (const slot of this.flySlots) slot.hide();
         this.cameraFocus = 0;
         this.cameraZoom = 1;
         this.cameraHook?.(1, 0);
+    }
+
+    private resetFxLayers(): void {
+        if (this.backdrop?.node?.isValid !== false && this.backdrop?.node) this.backdrop.node.active = false;
+        if (this.glow?.node?.isValid !== false && this.glow?.node) this.glow.node.active = false;
+        for (const g of [this.beam, this.rainbow, this.rays, this.stars]) {
+            if (!g) continue;
+            g.clear();
+            g.enabled = false;
+        }
     }
 
     step(dt: number): void {
@@ -364,7 +376,11 @@ export class TerritoryChestView extends Component {
         const alpha = raw === null ? null : raw * this.tailFade;
         const g = this.beam;
         g.clear();
-        if (alpha === null || alpha <= 0.004) return;
+        if (alpha === null || alpha <= 0.004) {
+            g.enabled = false;
+            return;
+        }
+        g.enabled = true;
         const topY = this.size.height / 2;
         const mouthY = this.origin.y;
         const topHalf = 74;
@@ -399,7 +415,11 @@ export class TerritoryChestView extends Component {
         const fx = raw ? { alpha: raw.alpha * this.tailFade, spinDeg: raw.spinDeg } : null;
         const g = this.rainbow;
         g.clear();
-        if (!fx || fx.alpha <= 0.004) return;
+        if (!fx || fx.alpha <= 0.004) {
+            g.enabled = false;
+            return;
+        }
+        g.enabled = true;
         const mouthY = this.origin.y;
         const length = this.size.height * 0.9;
         const bandAngle = 7;
@@ -432,7 +452,11 @@ export class TerritoryChestView extends Component {
         const fx = raw ? { scale: raw.scale, alpha: raw.alpha * this.tailFade } : null;
         const g = this.rays;
         g.clear();
-        if (!fx || fx.alpha <= 0.004) return;
+        if (!fx || fx.alpha <= 0.004) {
+            g.enabled = false;
+            return;
+        }
+        g.enabled = true;
         const mouthY = this.origin.y;
         const count = spec.rayCount;
         this.scratchColor.set(RAY_COLOR.r, RAY_COLOR.g, RAY_COLOR.b, Math.round(fx.alpha * 210));
@@ -453,20 +477,25 @@ export class TerritoryChestView extends Component {
 
 
     private applyGlow(spec: ITerritoryChestSpec, t: number): void {
-        const g = this.glow;
-        g.clear();
+        const sprite = this.glow;
         const openRatio = spec.lidSeconds > 0
             ? Math.max(0, Math.min(1, (t - spec.lidStart) / spec.lidSeconds))
             : (t >= spec.lidStart ? 1 : 0);
-        if (openRatio <= 0.01) return;
-        const alpha = openRatio * this.tailFade;
-        for (let step = 7; step >= 1; step -= 1) {
-            const radius = 10 + step * 9;
-            this.scratchColor.set(255, 224, 150, Math.round(alpha * 26));
-            g.fillColor = this.scratchColor;
-            g.circle(this.origin.x, this.origin.y + 6, radius);
-            g.fill();
+        if (openRatio <= 0.01) {
+            sprite.node.active = false;
+            return;
         }
+        const alpha = openRatio * this.tailFade;
+        if (alpha <= 0.004) {
+            sprite.node.active = false;
+            return;
+        }
+        sprite.node.active = true;
+        sprite.node.setPosition(this.origin.x, this.origin.y + 6, 0);
+        const transform = sprite.node.getComponent(UITransform);
+        if (transform) transform.setContentSize(156, 156);
+        this.scratchColor.set(255, 224, 150, Math.round(Math.min(1, alpha) * 180));
+        sprite.color = this.scratchColor;
     }
 
     private applyFountain(spec: ITerritoryChestSpec, t: number): void {
@@ -492,10 +521,18 @@ export class TerritoryChestView extends Component {
         const g = this.stars;
         g.clear();
         const count = spec.starCount;
-        if (count <= 0) return;
+        if (count <= 0) {
+            g.enabled = false;
+            return;
+        }
+        let drawn = false;
         for (let index = 0; index < count; index += 1) {
             const fx = territoryChestStarFx(spec, this.seed, index, t);
             if (!fx || fx.opacity <= 0.02) continue;
+            if (!drawn) {
+                drawn = true;
+                g.enabled = true;
+            }
             const color = STAR_COLORS[index % STAR_COLORS.length];
             const x = this.origin.x + fx.x;
             const y = this.origin.y + fx.y;
@@ -517,6 +554,7 @@ export class TerritoryChestView extends Component {
                 g.fill();
             }
         }
+        if (!drawn) g.enabled = false;
     }
 
     private applyFly(spec: ITerritoryChestSpec, t: number): void {
@@ -626,23 +664,16 @@ export class TerritoryChestView extends Component {
     }
 
     private drawVignette(alpha: number): void {
-        const g = this.backdrop;
-        g.clear();
-        if (alpha <= 0.004) return;
-        const halfW = this.size.width / 2;
-        const halfH = this.size.height / 2;
-        const steps = 22;
-        const band = Math.min(halfW, halfH) * 1.2 / steps;
-        g.lineWidth = band + 1;
-        for (let step = 0; step < steps; step += 1) {
-            const inset = step * band;
-            const strength = alpha * (1 - step / steps) * 0.9;
-            if (strength <= 0.004) continue;
-            this.scratchColor.set(10, 7, 5, Math.round(strength * 255));
-            g.strokeColor = this.scratchColor;
-            g.rect(-halfW + inset, -halfH + inset, (halfW - inset) * 2, (halfH - inset) * 2);
-            g.stroke();
+        const sprite = this.backdrop;
+        if (alpha <= 0.004) {
+            sprite.node.active = false;
+            return;
         }
+        sprite.node.active = true;
+        const transform = sprite.node.getComponent(UITransform);
+        if (transform) transform.setContentSize(this.size.width, this.size.height);
+        this.scratchColor.set(10, 7, 5, Math.round(Math.min(1, alpha) * 0.65 * 255));
+        sprite.color = this.scratchColor;
     }
 }
 

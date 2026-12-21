@@ -182,6 +182,11 @@ const childrenOf = (node: any): string[] => node._children.map((ref: any) => obj
 const frameOf = (art: string): string => frameUuid(art);
 /** 面板底图 `bg_01` 留在 battle/image（跨页复用），其余结算切图在 settlement 下。*/
 const frameUuid = (art: string): string => {
+    const buttons: Record<string, string> = { btn_01: 'btn_primary_yellow', btn_02: 'btn_secondary_green' };
+    if (buttons[art]) {
+        const path = `assets/resources/image/common/ui/button/${buttons[art]}.png.meta`;
+        return JSON.parse(readFileSync(path, 'utf8')).subMetas.f9941.uuid;
+    }
     const local = `assets/bundles/battle/image/settlement/${art}.png.meta`;
     const shared = `assets/bundles/battle/image/${art}.png.meta`;
     const path = existsSync(local) ? local : shared;

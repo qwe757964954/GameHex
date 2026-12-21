@@ -1,3 +1,4 @@
+import { readTerritorySource } from './helpers/territory-source';
 import { stationRenderWithProjection } from './helpers/territory-map-view-sandbox';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +19,7 @@ import { FakeColor, makeStationView } from './helpers/territory-station-fixtures
 
 const MAP_VIEW_SRC = readFileSync('assets/script/app/territory/view/TerritoryStationPresentation.ts', 'utf8');
 const STATION_VIEW_SRC = readFileSync('assets/script/app/territory/view/TerritoryStationView.ts', 'utf8');
-const MODEL_SRC = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+const MODEL_SRC = readTerritorySource('assets/script/app/territory/application/TerritoryModel.ts');
 /** 详情弹窗分流已从页面迁到 `TerritoryDetailCoordinator`（页面只上报生命周期）。 */
 const DETAIL_SRC = readFileSync('assets/script/app/territory/presentation/TerritoryDetailCoordinator.ts', 'utf8');
 

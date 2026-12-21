@@ -164,7 +164,11 @@ import { assetDirNames, assetExists, assetPath } from './helpers/asset-paths';
  * `RefUtil.compressKeyRefDataFix()` 做同一件事。**别写成只认数组**。
  */
 function readRefRows(name: string): Array<Record<string, unknown>> {
-    const raw = JSON.parse(readFileSync(`assets/remoteRef/${name}.json`, 'utf8')) as
+    const file = `assets/remoteRef/${name}.json`;
+    const payload = existsSync(file)
+        ? JSON.parse(readFileSync(file, 'utf8'))
+        : (JSON.parse(readFileSync('assets/remoteRef/refSmallAll.json', 'utf8')) as Record<string, unknown>)[name];
+    const raw = payload as
         | Array<Record<string, unknown>>
         | { k: string[]; v: unknown[][]; c?: number };
     if (Array.isArray(raw)) return raw;

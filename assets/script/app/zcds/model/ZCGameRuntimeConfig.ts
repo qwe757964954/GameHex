@@ -160,11 +160,6 @@ export interface ZCPvpTables {
     pvpSkillBinding?: Array<Record<string, unknown>>;
     pvpStatus?: Array<Record<string, unknown>>;
     pvpSkillPlan?: Array<Record<string, unknown>>;
-
-    skillAttr?: Array<Record<string, unknown>>;
-    skillView?: Array<Record<string, unknown>>;
-    skillEffect?: Array<Record<string, unknown>>;
-    skillBuff?: Array<Record<string, unknown>>;
 }
 
 export function loadPvpTables(tables: ZCPvpTables): ZCConfigLoadResult {

@@ -61,9 +61,19 @@ function loadPostLogin(options: { startRatio?: number; saved?: string; load?: ()
             if (name.endsWith('/FriendRepository')) return { friendRepository: { resetSession() {} } };
             if (name.endsWith('/NewTreasureSession')) return { newTreasureRepository: { resetSession() {} } };
             if (name.endsWith('/MailRepository')) return { mailRepository: { resetSession() {} } };
-            if (name.endsWith('/TerritoryChapterInfoRepository')) return { TerritoryChapterInfoRepository: { instance: {
-                bindOwner: (...values: string[]) => owners.push(values), refresh: async () => {},
-            } } };
+            if (name.endsWith('/TerritorySaveStoreAdapter')) return {
+                createTerritoryChapterInfoStorage: () => ({ getItem: () => null, setItem() {} }),
+            };
+            if (name.endsWith('/TerritoryChapterInfoRepository')) return {
+                configureTerritoryChapterInfoStorage() {},
+                configureTerritoryChapterInfoGateway() {},
+                TerritoryChapterInfoRepository: { instance: {
+                    bindOwner: (...values: string[]) => owners.push(values), refresh: async () => {},
+                } },
+            };
+            if (name.endsWith('/TerritoryChapterInfoGateway')) return {
+                GameNetTerritoryChapterInfoGateway: class {},
+            };
             if (name.endsWith('/LaunchProgressUI')) return {
                 LAUNCH_UPDATE_WEIGHT: 0.6,
                 LaunchProgressUI: {

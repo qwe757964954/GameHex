@@ -35,10 +35,6 @@ export const ZC_RUNTIME_TABLE_NAMES = [
     'pvpSkillBinding',
     'pvpStatus',
     'pvpSkillPlan',
-    'skillAttr',
-    'skillView',
-    'skillEffect',
-    'skillBuff',
 ] as const;
 
 export function ensureZCRuntimeCompiled(configs: ConfigService): Promise<boolean> {

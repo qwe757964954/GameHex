@@ -143,7 +143,7 @@ export class BattleComposition extends ControllerBase {
             clock: this.createClock(view),
             //  屏幕中央飘字（2026-11-26 第 56 批集火提示）。装配在这里而不是控制器里 import：
             //  `common/Toast` 顶层依赖 `cc`，而 application 层要能被 node 用例直接 import。
-            toast(message) { Toast.show(message); },
+            feedback: { toast(message) { Toast.show(message); } },
             failed(error) {
                 console.warn('[BattleComposition] 对局运行期失败', error);
             },

@@ -54,7 +54,7 @@ function harvestHour(time: number): number {
 }
 
 export function confirmedHarvestIds(values: readonly unknown[]): string[] {
-    return [...new Set(values.map(toIdString).filter(id => HARVEST_ID_PATTERN.test(id)))];
+    return Array.from(new Set(values.map(toIdString).filter(id => HARVEST_ID_PATTERN.test(id))));
 }
 
 export function buildStaminaHarvestState(

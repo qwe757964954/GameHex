@@ -542,9 +542,9 @@ test('102304 配表：80/110/150% + 减攻 20/30/40% + 3/4/5 秒，III 级才有
             assert.equal(bag.roarAttackPct, tier.attackPct, '负值 = 减攻');
             assert.equal(bag.roarSeconds, tier.seconds);
             if (index === 2) {
-                assert.equal(bag.roarAllyShieldRatio, 0.15);
+                assert.equal(bag.roarShieldRatio, 0.15);
             } else {
-                assert.equal('roarAllyShieldRatio' in bag, false, '友军护盾只在 III 级');
+                assert.equal('roarShieldRatio' in bag, false, '友军护盾只在 III 级');
             }
             //  与同卡 102301 光环 / 102303 冲锋的前缀不许串。
             for (const key of ['teamAura0Radius', 'dashCooldown', 'teamBuffCooldown']) {
@@ -769,7 +769,7 @@ test('102304 III 级友军护盾：施法者最大生命的 15%，只给半径�
     prepare();
     const params: Record<string, number> = {
         roarCooldown: 8, roarRadius: 150, roarDamageRate: 1.5,
-        roarAttackPct: -40, roarSeconds: 5, roarAllyShieldRatio: 0.15,
+        roarAttackPct: -40, roarSeconds: 5, roarShieldRatio: 0.15,
     };
     const caster = makeUnit(1, PUMPKIN_UNIT, { freeX: 0, freeY: 0, maxHp: 2000, hp: 2000 });
     const nearAlly = makeUnit(2, PUMPKIN_UNIT, { freeX: 60, freeY: 0, maxHp: 500, hp: 500 });

@@ -196,7 +196,7 @@ test('★接线：生成动画由 renderDynamic 每帧推，播完自动出队',
     const source = readFileSync('assets/script/app/zcds/view/ZCGameRenderWorld.ts', 'utf8');
     assert.match(source, /this\.renderDevelopableSpawns\(frame\)/,
         '生成动画只有 0.5s，挂在 renderStatic 的 0.15s 节流里会变成"跳大"');
-    assert.match(source, /developPulseStartedAt,/, '每格 presentation 必须带上脉冲起点（生成动画的锚点）');
+    assert.match(source, /renderArgs\.developPulseStartedAt = developPulseStartedAt;/, '每格 presentation 必须带上脉冲起点（生成动画的锚点）');
 });
 
 test('★源码守卫：视图复用时生成动画的状态必须复位，且时长来自共享常量', () => {

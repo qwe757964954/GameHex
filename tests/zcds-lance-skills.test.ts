@@ -80,7 +80,8 @@ const LANCE_DAMAGE_RATE = 0.7;
 // ── 一、配表 ──────────────────────────────────────────────────────────────────
 
 test('5 条投枪：四个 lance 键走参数袋、主链三空，两份产物逐格一致', () => {
-    for (const rows of [remoteRows('pvpSkillPlan'), clientRows('pvpSkillPlan')]) {
+    const remote = remoteRows('pvpSkillPlan');
+    for (const rows of [remote, clientRows('pvpSkillPlan')]) {
         for (const spec of SKILLS) {
             const tiers = rows.filter((row) => Number(row.skillChainId) === spec.chain)
                 .sort((left, right) => Number(left.skillLevel) - Number(right.skillLevel));
@@ -88,9 +89,9 @@ test('5 条投枪：四个 lance 键走参数袋、主链三空，两份产物�
             for (const [index, row] of tiers.entries()) {
                 assert.equal(String(row.unitId), spec.card, `${spec.chain} L${index + 1} 挂错卡`);
                 //  主链只剩参数袋：statId/operation/value 全空，否则会被 fold 成一条数值修改器。
-                assert.equal(row.statId, null, `${spec.chain} L${index + 1} 的主链不该带 statId`);
-                assert.equal(row.operation, null, `${spec.chain} L${index + 1} 的主链不该带 operation`);
-                assert.equal(row.value, null, `${spec.chain} L${index + 1} 的主链不该带 value`);
+                assert.equal(row.statId, rows === remote ? null : undefined, `${spec.chain} L${index + 1} 的主链不该带 statId`);
+                assert.equal(row.operation, rows === remote ? null : undefined, `${spec.chain} L${index + 1} 的主链不该带 operation`);
+                assert.equal(row.value, rows === remote ? null : undefined, `${spec.chain} L${index + 1} 的主链不该带 value`);
                 const params = JSON.parse(String(row.skillParamJson)) as Record<string, number>;
                 assert.equal(params.lanceEvery, LANCE_EVERY[index], `${spec.chain} L${index + 1} 节拍`);
                 assert.equal(params.lancePierceCount, LANCE_TARGETS, `${spec.chain} 穿透目标总数`);

@@ -329,7 +329,7 @@ test('★★★「通过的动画只有首次通关播放」，切回已通过�
 
     // ── 模型：边沿在**动手之前**取（`wasComplete`），且必须赶在广播之前置位 ──
     const model = read(MODEL);
-    assert.match(model, /readonly chapterClearPending: boolean;/);
+    assert.match(read('assets/script/app/territory/application/TerritoryModelContracts.ts'), /readonly chapterClearPending: boolean;/);
     assert.match(model, /private chapterClearPending = false;/);
     const note = model.slice(model.indexOf('    private noteChapterJustCleared(wasComplete: boolean): void {'));
     const noteBody = note.slice(0, note.indexOf('\n    }\n'));

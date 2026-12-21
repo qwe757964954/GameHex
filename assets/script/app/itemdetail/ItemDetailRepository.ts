@@ -70,6 +70,9 @@ class ItemDetailRepositoryImpl implements IItemDetailRepository {
                 row = parseItemRow({ ...property, desc: property.describe, icon, useJump: 0 });
             }
         }
+        if (!row) {
+            console.warn(`[ItemDetail] 物品配置缺失 resId=${resId}（item / roleProperty 均未找到）`);
+        }
 
         const ownedCount = Number.isFinite(owned) ? owned : 0;
         return {

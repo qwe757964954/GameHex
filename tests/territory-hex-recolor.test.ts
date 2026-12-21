@@ -495,7 +495,7 @@ test('视图只写两个临时子节点，**不许动格根**（建筑原地不�
     assert.match(recolorBody, /active\.item\.settleRecolor\(/, '收口委托 TerritoryHexItem 恢复格根');
     // 格根地皮在播期间必须被藏起来（否则满尺寸的新地皮垫在下面，读不出"从小的长起来"）
     assert.match(itemBody, /this\.setGroundVisible\(false\)/, '播期间要藏格根地皮');
-    assert.match(itemBody, /if \(!ground\.enabled\) ground\.enabled = true;/, '收口要还回来');
+    assert.match(itemBody, /ground\.spriteFrame = toFrame;\s*ground\.enabled = true;/, '收口必须写回目标地皮并恢复可见');
 });
 
 test('地图接线：按需建层、判定、推进、换章复位、与翻格让位', () => {

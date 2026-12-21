@@ -15,23 +15,7 @@ const REQUIRED_TABLES = [
     'skillAttrModifier',
     'generalStar',
     'armySkillLevelUp',
-    // 老 Client 伤害公式链；PVP 战斗启动时会与上面的新表一起原子加载。
-    'skillAttr',
-    'skillView',
-    'skillEffect',
-    'skillBuff',
 ];
-
-const LEGACY_RUNTIME_SCRIPTS = new Set([
-    '基础伤害', '伤害加成', '伤害增幅', '伤害范围',
-    '伤害次数', '伤害百分比', '斩杀', 'buff',
-]);
-const LEGACY_METADATA_SCRIPTS = new Set(['伤害类型', '受击']);
-const LEGACY_FORMULA_ROOTS = new Set([
-    'attr', 'GetValue', 'random', 'randomInt', 'buff', 'has', 'tid',
-    'damageInfo', 'damageTag', 'isCrit', 'var', 'HpRateLe',
-    'true', 'false', 'null', 'undefined', 'e', 'E',
-]);
 
 function normalizeRows(value, tableName) {
     if (Array.isArray(value)) return value;
@@ -77,75 +61,8 @@ function numberList(value) {
     }
 }
 
-function stringList(value) {
-    if (Array.isArray(value)) return value.map(key).filter(Boolean);
-    const valueKey = key(value);
-    return valueKey ? [valueKey] : [];
-}
-
 function objectValue(value) {
     return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-}
-
-/**
- * 与客户端受限公式执行器相同的安全边界检查。完整语法仍由客户端加载时编译；
- * 这里在发布 JSON 前拦截全局访问、赋值、代码块和未知调用根。
- */
-function validateLegacyFormula(value, label, errors) {
-    if (typeof value !== 'string') return;
-    const source = value.trim();
-    if (!source || source === '默认' || source === 'default') return;
-    if (/[;{}\x60]/.test(source) || /(^|[^=!<>])=([^=]|$)/.test(source)
-        || /\b(?:new|function|class|this|globalThis|window|global|process|require|import|eval|Function)\b/.test(source)) {
-        errors.push(`${label} 含公式白名单外的代码：${source}`);
-        return;
-    }
-
-    let scrubbed = '';
-    let quote = '';
-    let escaped = false;
-    const stack = [];
-    for (let index = 0; index < source.length; index += 1) {
-        const character = source[index];
-        if (quote) {
-            scrubbed += ' ';
-            if (escaped) escaped = false;
-            else if (character === '\\') escaped = true;
-            else if (character === quote) quote = '';
-            continue;
-        }
-        if (character === '\'' || character === '"') {
-            quote = character;
-            scrubbed += ' ';
-            continue;
-        }
-        if (character === '(' || character === '[') stack.push(character);
-        else if (character === ')' || character === ']') {
-            const open = stack.pop();
-            if ((character === ')' && open !== '(') || (character === ']' && open !== '[')) {
-                errors.push(`${label} 括号不匹配：${source}`);
-                return;
-            }
-        }
-        scrubbed += character;
-    }
-    if (quote || stack.length) {
-        errors.push(`${label} 字符串或括号未闭合：${source}`);
-        return;
-    }
-    const identifiers = scrubbed.match(/[A-Za-z_$][\w$]*/g) ?? [];
-    const unknown = [...new Set(identifiers.filter((identifier) => !LEGACY_FORMULA_ROOTS.has(identifier)))];
-    if (unknown.length) errors.push(`${label} 使用公式白名单外标识符：${unknown.join(', ')}（${source}）`);
-}
-
-function validateNonNegative(value, label, errors, allowPermanentSentinel = false) {
-    if (value == null || value === '') return;
-    const numeric = Number(value);
-    // 老 skillBuff 允许填写属性名，运行时由具体行为读取；-1 是永久 Buff 的历史哨兵。
-    if (!Number.isFinite(numeric) && typeof value === 'string') return;
-    if (!Number.isFinite(numeric) || (numeric < 0 && !(allowPermanentSentinel && numeric === -1))) {
-        errors.push(`${label} 必须是非负有限数${allowPermanentSentinel ? '或永久值 -1' : ''}，实际为：${String(value)}`);
-    }
 }
 
 function assertUnique(rows, makeKey, label, errors) {
@@ -293,8 +210,8 @@ export function validateSkillPipeline(clientDirectory, options = {}) {
         ? readTable(directory, 'gemAttribute', true, errors, warnings)
         : [];
     validateGemModifiers(gems, tables.skillAttrModifier, errors, '客户端');
-    const guardIds = new Set(existsSync(resolve(directory, 'guards.json'))
-        ? readTable(directory, 'guards', false, errors, warnings).map((row) => key(row.id)).filter(Boolean)
+    const guardIds = new Set(existsSync(resolve(directory, 'towerDefence.json'))
+        ? readTable(directory, 'towerDefence', false, errors, warnings).map((row) => key(row.id)).filter(Boolean)
         : []);
 
     assertUnique(tables.pvpSkill, (row) => key(row.skillId), 'pvpSkill.skillId', errors);
@@ -313,10 +230,6 @@ export function validateSkillPipeline(clientDirectory, options = {}) {
     assertUnique(tables.skillAttrModifier, (row) => key(row.id), 'skillAttrModifier.id（存量后行覆盖）', warnings);
     assertUnique(tables.armySkillLevelUp, (row) => `${key(row.id)}:${key(row.skilllevel)}`, 'armySkillLevelUp.id:skilllevel', errors);
     assertUnique(tables.pvpUnitGrowth, (row) => `${key(row.unitId)}:${key(row.level)}`, 'pvpUnitGrowth.unitId:level', errors);
-    // skillAttr 存量表有重复 ID，老 Client/当前兼容层都按后行覆盖，保留为告警。
-    assertUnique(tables.skillAttr, (row) => key(row.id), 'skillAttr.id（存量后行覆盖）', warnings);
-    assertUnique(tables.skillView, (row) => key(row.skillId), 'skillView.skillId', errors);
-    assertUnique(tables.skillBuff, (row) => key(row.key), 'skillBuff.key', errors);
 
     const skillIds = new Set(tables.pvpSkill.map((row) => key(row.skillId)).filter(Boolean));
     const unitIds = new Set(tables.pvpCard.map((row) => key(row.unitId)).filter(Boolean));
@@ -341,94 +254,6 @@ export function validateSkillPipeline(clientDirectory, options = {}) {
         }
         legacySkillsByUnit.set(unitId, skills);
     }
-
-    // 老 Client skillView -> skillEffect -> skillBuff -> pvpStatus 兼容链。
-    const pvpSkillsById = new Map(tables.pvpSkill.map((row) => [key(row.skillId), row]));
-    const referencedEffectKeys = new Map();
-    const addEffectRefs = (values, profileId, field) => {
-        for (const effectKey of stringList(values)) {
-            const refs = referencedEffectKeys.get(effectKey) ?? [];
-            refs.push(`${profileId}.${field}`);
-            referencedEffectKeys.set(effectKey, refs);
-        }
-    };
-    tables.skillView.forEach((row) => {
-        const normalId = key(row.skillId);
-        const normalProfile = pvpSkillsById.get(normalId);
-        if (normalProfile) addEffectRefs(row.hurt, normalId, 'hurt');
-        const empoweredId = key(row.exSkillId) || key(normalProfile?.empoweredSkillId);
-        if (empoweredId && pvpSkillsById.has(empoweredId)) addEffectRefs(row.exHurt, empoweredId, 'exHurt');
-    });
-
-    const effectRowsByKey = new Map();
-    tables.skillEffect.forEach((row, index) => {
-        const effectKey = key(row.key);
-        if (!effectKey) {
-            errors.push(`skillEffect[${index}].key 为空`);
-            return;
-        }
-        const grouped = effectRowsByKey.get(effectKey) ?? [];
-        grouped.push({ row, index });
-        effectRowsByKey.set(effectKey, grouped);
-    });
-
-    const buffByKey = new Map(tables.skillBuff.map((row) => [key(row.key), row]).filter(([buffKey]) => buffKey));
-    const statusByLegacyKey = new Map(tables.pvpStatus.map((row) => [key(row.legacyBuffKey), row]).filter(([legacyKey]) => legacyKey));
-    const disabledLegacyStatuses = new Set();
-    for (const [effectKey, refs] of referencedEffectKeys) {
-        const groups = effectRowsByKey.get(effectKey);
-        if (!groups?.length) {
-            errors.push(`skillView 引用的 skillEffect.key 不存在：${effectKey}（${refs.join(', ')}）`);
-            continue;
-        }
-        groups.forEach(({ row, index }) => {
-            if (!Array.isArray(row.effects)) {
-                errors.push(`skillEffect[${index}].effects 不是数组：${effectKey}`);
-                return;
-            }
-            row.effects.forEach((rawEffect, effectIndex) => {
-                const effect = objectValue(rawEffect);
-                const script = key(effect.script);
-                const label = `skillEffect[${index}].effects[${effectIndex}]（${effectKey}）`;
-                if (!LEGACY_RUNTIME_SCRIPTS.has(script) && !LEGACY_METADATA_SCRIPTS.has(script)) {
-                    errors.push(`${label}.script 未进入 PVP 行为白名单：${script || '<空>'}`);
-                    return;
-                }
-                if (!LEGACY_RUNTIME_SCRIPTS.has(script)) return;
-                validateLegacyFormula(effect.condiction ?? effect.condition, `${label}.condition`, errors);
-                const payload = objectValue(effect.effect);
-                const formulaValues = script === 'buff' ? objectValue(payload.param) : payload;
-                Object.entries(formulaValues).forEach(([name, value]) => {
-                    validateLegacyFormula(value, `${label}.effect.${name}`, errors);
-                });
-                if (script !== 'buff') return;
-                const legacyBuffKey = key(payload.id);
-                if (!legacyBuffKey) {
-                    errors.push(`${label}.effect.id 为空`);
-                    return;
-                }
-                if (!buffByKey.has(legacyBuffKey)) errors.push(`${label} 引用的 skillBuff.key 不存在：${legacyBuffKey}`);
-                const status = statusByLegacyKey.get(legacyBuffKey);
-                if (!status) errors.push(`${label} 的 Buff 未在 pvpStatus.legacyBuffKey 映射：${legacyBuffKey}`);
-                else if (!enabled(status)) disabledLegacyStatuses.add(legacyBuffKey);
-            });
-        });
-    }
-    if (disabledLegacyStatuses.size) {
-        warnings.push(`以下老 Client Buff 已有 pvpStatus 映射但仍禁用，战斗会安全跳过：${[...disabledLegacyStatuses].sort().join('、')}`);
-    }
-
-    tables.skillAttr.forEach((row, index) => {
-        if (row.type === 'number' && !Number.isFinite(Number(row.value))) {
-            errors.push(`skillAttr[${index}].value 应为数字：${String(row.value)}（${key(row.key)}）`);
-        }
-    });
-    tables.skillBuff.forEach((row, index) => {
-        const params = objectValue(row.param);
-        validateNonNegative(params['持续时间秒'], `skillBuff[${index}].param.持续时间秒`, errors, true);
-        validateNonNegative(params['伤害间隔'], `skillBuff[${index}].param.伤害间隔`, errors);
-        validateNonNegative(params['叠加上限'], `skillBuff[${index}].param.叠加上限`, errors);
-    });
 
     tables.pvpSkillBinding.filter(enabled).forEach((row, index) => {
         if (!skillIds.has(key(row.pvpSkillId))) errors.push(`pvpSkillBinding[${index}].pvpSkillId 不存在：${row.pvpSkillId}`);

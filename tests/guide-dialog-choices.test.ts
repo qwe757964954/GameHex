@@ -89,10 +89,10 @@ test('真表 D19（巡逻宝箱救援）：一屏两问，回答各自挂，选�
 });
 
 test('真表：没有选项的组仍是纯线性，一句一拍', () => {
-    // 旧 `D13`（点任务入口）随 `7-1` 一起删了，换成救出艾莉丝那组 `D20`（3 句，无分支）。
+    // 旧 `D13`（点任务入口）随 `7-1` 一起删了，换成救出艾莉丝那组 `D20`（2026-12-18 删第三句后为 2 句，无分支）。
     const beats = buildGuideDialogScript(GROUPS.get('D20') ?? []);
-    assert.deepEqual(beats.map(beat => beat.kind), ['line', 'line', 'line']);
-    assert.deepEqual(beats.map(beat => beat.kind === 'line' && beat.line.id), [2001, 2002, 2003]);
+    assert.deepEqual(beats.map(beat => beat.kind), ['line', 'line']);
+    assert.deepEqual(beats.map(beat => beat.kind === 'line' && beat.line.id), [2001, 2002]);
 });
 
 test('选项块之后的句子照样接在后面（反馈播完不会把后文吞掉）', () => {

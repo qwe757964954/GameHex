@@ -19,21 +19,24 @@ import {
     territoryUnlockLockScale,
     territoryUnlockPriceScale,
 } from '../assets/script/app/territory/view/TerritoryUnlockTransition';
-import { FakeColor, loadTerritoryStationModule, makeStationView } from './helpers/territory-station-fixtures';
+import {
+    CONDITION_ICON_SCALE,
+    CONDITION_VALUE_SCALE,
+} from '../assets/script/app/territory/model/TerritoryConditionBadge';
+import { FakeColor, makeStationView } from './helpers/territory-station-fixtures';
 import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox';
 
 const MAP_VIEW = readFileSync('assets/script/app/territory/view/TerritoryMapView.ts', 'utf8');
 
 /**
- * 条件格两个节点的**基准缩放**，一律取 `TerritoryStationView` 的真导出。
+ * 条件格两个节点的**基准缩放**，一律取 `TerritoryConditionBadge` 的真导出。
  *
  * 2026-11-10 用户第二轮把这一组缩小过（图标 1.1 → 0.85、数值 1.5 → 1.2）：当时用例里硬编码的
  * `1.1 / 1.5` 与派生值（`0.55 / 0.75 / 0.44 / 0.6`）一起全红 —— 抄一遍数字等于两边各改一半也能
  * 一起绿，所以这里读模块。
  */
-const STATION_MODULE = loadTerritoryStationModule();
-const ICON_SCALE = STATION_MODULE.CONDITION_ICON_SCALE as number;
-const VALUE_SCALE = STATION_MODULE.CONDITION_VALUE_SCALE as number;
+const ICON_SCALE = CONDITION_ICON_SCALE;
+const VALUE_SCALE = CONDITION_VALUE_SCALE;
 
 /** 取 `[from, to)` 之间的源码（`to` 缺省 = 文件尾），用来钉「某段逻辑写在哪个方法里」。 */
 function slice(source: string, from: string, to?: string): string {

@@ -939,8 +939,10 @@ if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantM
             if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
             if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { modelTopOffset(): number | null { return null; } modelTopAnchor(): { x: number; y: number } | null { return null; } } };
             if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };
+            if (id === './TerritoryStageRewardView') return { TerritoryStageRewardView: class { hasCells = false; setArt() {} sync() { return []; } clear() {} step() {} } };
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
-            if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class {} };if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };throw new Error(`Unexpected dependency: ${id}`);
+            if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class {} };if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };
+            if (id === './TerritoryStageRewardView') return { TerritoryStageRewardView: class { hasCells = false; setArt() {} sync() { return []; } clear() {} step() {} } };throw new Error(`Unexpected dependency: ${id}`);
         },
     });
     burstModule = moduleExports;

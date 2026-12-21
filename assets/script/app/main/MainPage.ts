@@ -2,6 +2,7 @@ import { devLog } from '../../framework/log/DevLog';
 import { _decorator, Button, Component, EventTouch, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Vec2, Vec3 } from 'cc';
 import type { IControllerResources } from '../../framework/controller/ControllerBase';
 import { ResourceScope } from '../../core/asset/ResourceScope';
+import { isResourceLoadCancelled } from '../../core/asset/ResourceLoadQueue';
 import { GameRoute } from '../../core/runtime/GameRoute';
 import { ProcedureManager } from '../../framework/procedure/ProcedureManager';
 import { FW } from '../../framework/FW';
@@ -30,6 +31,7 @@ import { TerritoryBattleIntroDir } from '../territory/view/TerritoryBattleIntro'
 import { GameNet } from '../net/GameNet';
 import { ChapterSelectPanel } from './ChapterSelectPanel';
 import { loadChapterSelectRows, readTerritorySaveOwner } from '../territory/application/ChapterSelectLoader';
+import { TerritoryChapterInfoRepository } from '../territory/application/TerritoryChapterInfoRepository';
 import { createTerritorySaveStore } from '../territory/application/TerritorySaveStoreAdapter';
 import type { TerritorySaveStore } from '../territory/model/TerritorySaveStore';
 import { TerritoryUiEvent, TerritoryViewEvent, type ITerritoryRenderEvent, TerritoryIntent } from '../territory/application/TerritoryEvents';
@@ -916,10 +918,12 @@ export class MainPage extends Component {
         if (PopupManager.inst.get(ChapterSelectPanel)) return;
         this.chapterSelectLoading = true;
         try {
-            const rows = await loadChapterSelectRows(this.presentationResources, this.currentChapterId);
+            const rows = await loadChapterSelectRows(this.presentationResources, this.currentChapterId, TerritoryChapterInfoRepository.instance);
             if (!this.isValid || PopupManager.inst.get(ChapterSelectPanel)) return;
             const currentIndex = rows.findIndex((row) => row.current);
             void ChapterSelectPanel.open({ userData: { rows, currentIndex } });
+        } catch (error) {
+            if (!isResourceLoadCancelled(error)) throw error;
         } finally {
             this.chapterSelectLoading = false;
         }

@@ -27,6 +27,8 @@ import * as territorySeriesBuildingModule from '../../assets/script/app/territor
 // 原地割草机（69023）的间歇动画时间轴（2026-12-15）：`syncStations` 随机格按它给 content 标 `mowerIdle`
 // ⇒ 给**真模块**（判据 / 周期与视图同源）。
 import * as territoryMowerIdleModule from '../../assets/script/app/territory/model/TerritoryMowerIdle';
+// 战斗地块城墙（2026-12-18 §268）：纯模型、零 `cc` ⇒ 真模块（格分组 / 摆放几何与视图同源）。
+import * as territoryBattleWallModule from '../../assets/script/app/territory/model/TerritoryBattleWall';
 // 「这一格站模型」的唯一谓词（3 开头建筑 id / 预告卡牌形象，2026-12-14 第 198 批）：
 // `TerritoryStationPresentation` 用它决定「不长宝箱小图标」⇒ 给**真模块**，
 // 抄一份「startsWith('3')」会让号段改了口径、用例还绿。
@@ -201,6 +203,18 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
                 step(): void {}
             },
         };
+        // 关卡空格首通奖励展示（2026-12-18）：本夹具只关心站点文案 / 层级，给同形空壳。
+        if (id === './TerritoryStageRewardView') {
+            return {
+                TerritoryStageRewardView: class {
+                    hasCells = false;
+                    setArt(): void {}
+                    sync(): any[] { return []; }
+                    clear(): void {}
+                    step(): void {}
+                },
+            };
+        }
         if (id === './TerritoryChestRescueBubbleView') return {
             TerritoryChestRescueBubbleView: class { hasVisuals = false; sync() {} step() {} clear() {} },
         };
@@ -387,6 +401,7 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         // 序列帧建筑清单（木马玩具 `69006`）：`syncStations` 按 buildingId 查「点一次播几轮」。
         if (id === '../model/TerritorySeriesBuilding') return territorySeriesBuildingModule;
         if (id === '../model/TerritoryMowerIdle') return territoryMowerIdleModule;
+        if (id === '../model/TerritoryBattleWall') return territoryBattleWallModule;
 // 关卡营地两态外观（69004 暗版 / 亮版）：纯表 ⇒ 真模块。
 if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantModule;
         if (id === '../model/TerritoryBuildingLift') return territoryBuildingLiftModule;
@@ -449,6 +464,18 @@ if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantM
                     setArt(): void {}
                     clear(): void {}
                     play(): boolean { return false; }
+                    step(): void {}
+                },
+            };
+        }
+        // 关卡空格首通奖励展示（2026-12-18）：本夹具只关心站点文案 / 层级，给同形空壳。
+        if (id === './TerritoryStageRewardView') {
+            return {
+                TerritoryStageRewardView: class {
+                    hasCells = false;
+                    setArt(): void {}
+                    sync(): any[] { return []; }
+                    clear(): void {}
                     step(): void {}
                 },
             };

@@ -473,14 +473,14 @@ test('chapter one fixed resource needs both its prerequisite and five server-con
     assert.equal(reopened.gatewayCalls.unlock, 0);
     assert.equal(reopened.tips.at(-1), TERRITORY_TEXTS.openedCellCountNotEnough(4, 5));
 
-    reopened.presenter.selectSite(reopened.presenter.state.map!.sites.find(site => site.cellId === 326)!);
+    reopened.presenter.selectSite(reopened.presenter.state.map!.sites.find(site => site.cellId === 329)!);
     await flush();
     assert.equal(reopened.presenter.state.progress?.confirmedOpenedCellCount, 5);
     assert.ok(!reopened.presenter.state.lockBlockedCells.includes(site.cellId));
     assert.ok(reopened.presenter.state.siteOpenableCells.includes(site.cellId));
     reopened.presenter.selectSite(site);
     await flush();
-    assert.deepEqual(reopened.gatewayCalls.unlockedCells, [326, 268]);
+    assert.deepEqual(reopened.gatewayCalls.unlockedCells, [329, 268]);
     assert.ok(reopened.presenter.state.progress?.isCellUnlocked(site.cellId));
     assert.equal(reopened.gatewayCalls.pass, 0);
 });
@@ -582,7 +582,7 @@ test('published fixed site 326 has an available claim through unlock', async () 
         loader: createFakeLoader({ ...bundle, mapJson: publishedMap }),
         gateway: createFakeGateway({ fetch: {
             ok: true, state: { levelChapter: 1, rewardState: 0,
-                unlockCells: [346, 347, 367], passCells: [367] },
+                unlockCells: [348, 327, 287, 367], passCells: [367, 348, 327, 287] },
         } }),
     });
     h.presenter.start();
@@ -604,7 +604,7 @@ test('fixed resource unlocks first and passes only on the next click', async () 
     const h = createHarness({
         loader: createFakeLoader({ ...bundle, mapJson: publishedMap }),
         gateway: createFakeGateway({ fetch: {
-            ok: true, state: { levelChapter: 1, rewardState: 0, unlockCells: [346, 347, 367], passCells: [367] },
+            ok: true, state: { levelChapter: 1, rewardState: 0, unlockCells: [348, 327, 287, 367], passCells: [367, 348, 327, 287] },
         } }),
     });
     h.presenter.start();
@@ -633,20 +633,20 @@ test('fixed resource pass rejection keeps the chest open for retry', async () =>
         loader: createFakeLoader({ ...bundle, mapJson: publishedMap }),
         gateway: createFakeGateway({
             fetch: { ok: true, state: { levelChapter: 1, rewardState: 0,
-                unlockCells: [347, 367], passCells: [367] } },
+                unlockCells: [348, 367], passCells: [367] } },
             pass: { ok: false, reason: 'rejected' },
         }),
     });
     h.presenter.start();
     await flush();
-    const site = h.presenter.state.map!.sites.find((entry) => entry.cellId === 347)!;
+    const site = h.presenter.state.map!.sites.find((entry) => entry.cellId === 348)!;
     h.presenter.selectSite(site);
     await flush();
-    assert.equal(h.presenter.state.progress?.isCellUnlocked(347), true);
-    assert.equal(h.presenter.state.progress?.isOwned(347), false);
+    assert.equal(h.presenter.state.progress?.isCellUnlocked(348), true);
+    assert.equal(h.presenter.state.progress?.isOwned(348), false);
     h.presenter.selectSite(site);
     await flush();
-    assert.deepEqual(h.gatewayCalls.passedCells, [347, 347]);
+    assert.deepEqual(h.gatewayCalls.passedCells, [348, 348]);
 });
 
 test('fixed resource needs its configured silver and stamina before unlock', async () => {

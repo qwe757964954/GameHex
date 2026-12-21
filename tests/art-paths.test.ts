@@ -29,7 +29,7 @@ import { ZC_CARD_CLASSES } from '../assets/script/app/card/CardLineupTypes';
 import { cardArtConfig } from './helpers/card-art-config';
 import * as ArtPaths from '../assets/script/app/ArtPaths';
 import { RL_ART_NAMES, roleArtRelPath } from '../assets/script/app/role/RoleArt';
-import { MILITIA_ARMY_ID } from '../assets/script/app/role/MilitiaTypes';
+import { LEAD_LEVEL_ID } from '../assets/script/app/role/MilitiaTypes';
 import { getGuideIconPath } from '../assets/script/app/zcds/model/ZCGuideConfig';
 import { assetExists, assetPath } from './helpers/asset-paths';
 
@@ -122,12 +122,12 @@ function readNavGroup(): Array<{ name: string }> {
 
 test('主城七格文案配置与 prefab 绑定的新图标资源齐全', () => {
     const group = readNavGroup();
-    assert.equal(group.length, 7, '蓝湖「塔防主界面-1」是七格：商店 / 英雄 / 角色 / 领地 / 挑战 / 联盟 / 世界');
+    assert.equal(group.length, 7, '蓝湖「塔防主界面-1」是七格：商店 / 英雄 / 角色 / 冒险 / 挑战 / 联盟 / 世界');
 
     // 配置组来自另一个 vm realm，必须用 Array.from 在本 realm 重建数组，
     // 否则 deepStrictEqual 会因为 Array 原型不同而误报不等。
     assert.deepEqual(Array.from(group, (entry) => entry.name), [
-        '商店', '卡牌', '角色', '领地', '挑战', '联盟', '世界',
+        '商店', '卡牌', '角色', '冒险', '挑战', '联盟', '世界',
     ]);
 
     for (const icon of ['nav_shop', 'nav_hero', 'nav_role', 'nav_territory', 'nav_challenge', 'nav_alliance']) {
@@ -249,28 +249,28 @@ test('角色美术路径对未知键返回空串', () => {
 });
 
 // ============================================================
-// 民兵天赋图标（`icons/militia/<图标_民兵天赋_N_0|1>`，42 张）
+// 主角天赋图标（`icons/militia/<图标_民兵天赋_N_0|1>`，42 张）
 // ============================================================
 
-/** `armyLevel.json`（k/v 表）里民兵兵种用到的所有基础图标名（`图标_民兵天赋_N`）。 */
+/** `leadLevel.json`（k/v 表）里主角天赋用到的所有基础图标名（`图标_民兵天赋_N`）。 */
 function militiaBaseIcons(): string[] {
-    const table = JSON.parse(readFileSync('assets/remoteRef/armyLevel.json', 'utf8')) as {
+    const table = JSON.parse(readFileSync('assets/remoteRef/leadLevel.json', 'utf8')) as {
         k: string[]; v: unknown[][];
     };
     const iId = table.k.indexOf('id');
     const iIcon = table.k.indexOf('icon');
     const set = new Set<string>();
     for (const row of table.v) {
-        if (Number(row[iId]) !== MILITIA_ARMY_ID) continue;
+        if (Number(row[iId]) !== LEAD_LEVEL_ID) continue;
         const icon = row[iIcon];
         if (typeof icon === 'string' && icon) set.add(icon);
     }
     return [...set];
 }
 
-test('民兵天赋图标：配置表用到的每个 key 在 icons/militia 下都有图（缺一张就是静默留白 + 一条 warn）', () => {
+test('主角天赋图标：配置表用到的每个 key 在 icons/militia 下都有图（缺一张就是静默留白 + 一条 warn）', () => {
     const bases = militiaBaseIcons();
-    assert.equal(bases.length, 21, `配置表里民兵天赋基础图标应 21 个，实际 ${bases.length} 个`);
+    assert.equal(bases.length, 21, `配置表里主角天赋基础图标应 21 个，实际 ${bases.length} 个`);
 
     const missing: string[] = [];
     for (const base of bases) {

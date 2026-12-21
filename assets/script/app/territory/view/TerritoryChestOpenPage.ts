@@ -17,6 +17,7 @@ import {
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { TerritoryUiEvent } from '../application/TerritoryEvents';
 import { bundleForPath } from '../../../core/asset/BundleCatalog';
+import { isResourceLoadCancelled } from '../../../core/asset/ResourceLoadQueue';
 import { PopupBase, type PopupOpenContext } from '../../../framework/ui/PopupBase';
 import { spriteFramePathOf } from '../../ArtPaths';
 import { parseCmdGoodsList, loadRewardGoodsTables, rewardEntryOf, sortRewardEntries, type IRewardGoodsTables, type IShowRewardEntry as IRewardEntry } from '../../common/RewardEntries';
@@ -231,6 +232,7 @@ export class TerritoryChestOpenPage extends PopupBase {
     private loadFrame(path: string): Promise<SpriteFrame | null> {
         return this.assets.load(path, SpriteFrame)
             .catch((error: unknown) => {
+                if (isResourceLoadCancelled(error)) throw error;
                 console.warn('[TerritoryChestOpenPage] 卡框加载失败：' + path, error);
                 return null;
             });
@@ -241,6 +243,7 @@ export class TerritoryChestOpenPage extends PopupBase {
         if (!path) return Promise.resolve(null);
         return this.assets.load(spriteFramePathOf(path), SpriteFrame, { bundle: bundleForPath(path) })
             .catch((error: unknown) => {
+                if (isResourceLoadCancelled(error)) throw error;
                 console.warn('[TerritoryChestOpenPage] 奖励图标加载失败：' + path, error);
                 return null;
             });
@@ -250,12 +253,16 @@ export class TerritoryChestOpenPage extends PopupBase {
         const path = chestOpenGlowPathOf();
         const frame = await this.assets.load(path, SpriteFrame, { bundle: bundleForPath(path) })
             .catch((error: unknown) => {
+                if (isResourceLoadCancelled(error)) throw error;
                 console.warn('[TerritoryChestOpenPage] 柔光贴图加载失败（退回首包柔光点）：' + path, error);
                 return null;
             });
         if (frame) return frame;
         return this.assets.load(chestOpenGlowFallbackPathOf(), SpriteFrame)
-            .catch(() => null);
+            .catch((error: unknown) => {
+                if (isResourceLoadCancelled(error)) throw error;
+                return null;
+            });
     }
 
     private presentCards(

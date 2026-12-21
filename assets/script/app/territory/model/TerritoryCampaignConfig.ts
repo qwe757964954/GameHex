@@ -2,9 +2,18 @@ import { readConfigArray, readConfigInteger, readConfigNumber, readConfigObject,
 import { asRow, parseRows } from '../../../core/table/RowParse';
 import { ZCCardRarity } from '../../generated/refGen/ZCConfigEnums';
 import { buildTerritoryMonsterInfo, type ITerritoryMonsterInfo } from './TerritoryMonsterInfo';
+import { parseTerritoryStageRewardShow } from './TerritoryStageReward';
 
+/**
+ * `levelInfo.gradeProModifier`：品级 → 抽卡权重**乘数**。
+ *
+ * 键与 `pvpTile.rarityWeights` / `pvpCard.rarity` 共用生成的 `ZCCardRarity`，
+ * 领地模块不再另建词表。缺省 / 0 / 非正数 ⇒ 1（表说明的「0 = 没变化」）。
+ * 只作用于 **NPC 席位**，计算方式见 `applyPvpRarityModifier`（`zcds/model/ZCPvpTileRules.ts`）。
+ */
 export type TerritoryGradeProModifier = Partial<Record<ZCCardRarity, number>>;
 
+/** 领地/冒险入口用到的 PVE 表行投影。 */
 interface TerritoryLevelRow {
     levelId: number;
     levelChapter: number;
@@ -17,7 +26,9 @@ interface TerritoryLevelRow {
     bossTeamId: number | null;
     levelMonsterGroup: Array<{ monsterId: number; count?: number }>;
     idleReward: TerritoryRewardRow[];
+    /** `levelInfo.idleRewardShow`：关卡挂机奖励展示（策划手写的一句话，可为空）。 */
     idleRewardShow: string;
+    /** `levelInfo.idleDesc`：关卡目标描述（异步据点弹窗的「据点描述」用它）。 */
     idleDesc: string;
 }
 
@@ -27,11 +38,13 @@ interface TerritoryCardRow {
     enabled: boolean;
     headIcon: string;
     description: string;
+    /** 下面五列读给「守护怪小卡详情」（`monsterCard.unit*`）；`pvpCard` 行缺列按 0。 */
     unitMaxHp: number;
     unitAttack: number;
     unitAttackInterval: number;
     unitAttackRange: number;
     unitMoveSpeed: number;
+    /** 普攻技能 id（`pvpCard.unitSkillId` → `pvpSkill.desc`，给守护怪说明取文案）；缺列按 0。 */
     unitSkillId: number;
 }
 
@@ -58,19 +71,38 @@ interface TerritoryDefenceWaveRow {
     monsterNum: number;
     hpRate: number;
     atkRate: number;
+    /** 场景剩余提前出怪：场上剩余（含本波未出队列）≤ 该值时不等 time 提前出本波；0 走清场兜底。 */
+    restMonsterNum: number;
     monsterType?: number;
 }
 
 interface TerritoryRewardRow {
     resId: number;
     number: number;
+    /** 万分比概率。 */
     pro: number;
 }
 
+/**
+ * 一关的守护怪（宝箱面板守护怪格用）。
+ *
+ * `monsterId` 与 `headIcon` 都是 `monsterCard` 的域：前者是 `id`（`50001+`），
+ * 后者是 `monsterCard.headIcon` —— **原样透传**，两种写法都可能出现（2026-11-23 起）：
+ * 图标名（`兵种_头像_豌豆游侠`，走 `icon.json`）或直路径（`icons/cardHead/wandouyouxia`）。
+ * 页面统一交给 `HeadArt.loadHeadIconFrame` / `createIconArtResolver` 解析，别在这里拆字符串。
+ */
 export interface TerritoryGuardMonster {
     readonly monsterId: number;
+    /** 空串 = 这只怪没配头像 / 表里查不到；面板保留占位图，不整格隐藏。 */
     readonly headIcon: string;
+    /** `levelMonsterGroup[].number`（这批怪的数量）；缺省 / 0 ⇒ 面板不显示数量行。 */
     readonly count?: number;
+    /**
+     * 小卡详情（名字 + 五行属性）。
+     *
+     * 可选：老夹具 / 老 bundle 的 `monsterGroupByLevelId` 里没有这一项 ⇒
+     * 面板点开时按「查不到这只怪」处理（`info` 缺省 = 浮层不开，卡片本身照常显示）。
+     */
     readonly info?: ITerritoryMonsterInfo;
 }
 
@@ -104,10 +136,13 @@ export function readTerritoryLevelAutoStart(
 
 export interface TerritoryCampaignEnemy {
     cardId: number;
+    /** 同名映射到战斗运行时 pvpCard；存在时可直接构建本地 PVE 敌方卡组。 */
     pvpCardId?: number;
     name: string;
     level: number;
+    /** 敌军头像路径（`pvpCard.headIcon`）。可选：老夹具/查不到时不写。 */
     headIcon?: string;
+    /** 敌方说明（`pvpCard.description`）。可选：查不到时不写。 */
     description?: string;
 }
 
@@ -120,7 +155,10 @@ export interface TerritoryCampaignWave {
     monsterCount: number;
     hpRate: number;
     attackRate: number;
+    /** 本波是不是 BOSS 波（`monsterType=3`；表里没这一列时按「最后一波」兜底）。 */
     isBoss: boolean;
+    /** `restMonsterNum`：场景剩余提前出怪阈值，>0 才写（0/缺省沿用清场才提前）。 */
+    restMonsterNum?: number;
 }
 
 export interface TerritoryCampaignReward {
@@ -136,16 +174,54 @@ export interface TerritoryCampaignStage {
     stage: number;
     mode: 'match' | 'defence';
     isBoss: boolean;
+    /** 本关实际参战的 NPC 队伍 ID（当前每关一支）。 */
     enemyTeamIds: number[];
+    /** 本关唯一 NPC 队伍映射出的 PVP 卡牌 ID。 */
     enemyTeamCardIds: number[][];
+    /** 领地关卡统一为玩家对一名 AI。 */
     opponentCount: 1;
     enemies: TerritoryCampaignEnemy[];
     waves: TerritoryCampaignWave[];
     idleRewards: TerritoryCampaignReward[];
+    /**
+     * `levelInfo.idleRewardShow`：关卡界面「占据奖励」要显示的策划文案
+     * （如 `征收银币+10，解锁【商店】【天赋】`）。
+     *
+     * 空串 / 缺省 ⇒ `buildTerritoryLevelInfo` 退回按 `idleRewards` 里的硬币拼
+     * 「【征收】+N 银币」——老夹具与没配这一列的关卡都走兜底。
+     */
     readonly idleRewardShow?: string;
+    /**
+     * `levelInfo.idleDesc`：关卡目标描述（表头「关卡目标描述」，异步据点关配「战胜对手获得宝箱」）。
+     *
+     * 只给异步据点弹窗的「据点描述」用；主线关卡界面仍是固定文案 `levelObjective`。
+     * 空串 / 缺省 ⇒ 弹窗隐藏那一行。
+     */
     readonly idleDesc?: string;
+    /**
+     * `levelFirstPassReward.firstPassRewardShow`：该关领地上空格子要展示的首通奖励图标名
+     * （按格号升序落位，每格 1 个；见 `model/TerritoryStageReward`）。
+     *
+     * 空 / 缺省 ⇒ 这关没有奖励展示（老夹具 / 未配展示列）。
+     */
+    readonly firstPassRewardShow?: readonly string[];
     staminaCost: number;
+    /**
+     * `levelInfo.openGrideTime`：本关「NPC 翻地块频率」（秒，0 = 不额外限速，按全局 2.8s）。
+     *
+     * **只管战斗内 NPC 点地块的最小间隔**（两次点击之间的间距，计时从第一次翻格之后开始），
+     * 与领地格子的「探索中」时长**没有任何关系** —— 后者是地图配置自己的
+     * `site.unlock.exploreSeconds`（`TerritoryMapConfig`，缺省 2 秒，走 `TerritoryProgress` 的倒计时）。
+     * 之前这里把同一列也喂给 `exploreSeconds`，导致「把 NPC 调慢到 10 秒，
+     * 领地通关后开那一格也要等 10 秒」，已拆开。
+     */
     openGrideTime: number;
+    /**
+     * `levelInfo.gradeProModifier`：NPC 翻地块抽卡的品质权重乘数。
+     *
+     * 只影响 **NPC 席位**，玩家抽卡仍走 `pvpTile.rarityWeights` 原表。
+     * 缺省（`undefined`）⇒ 不调整：塔防关卡与该列留空的关卡都是这一条。
+     */
     gradeProModifier?: TerritoryGradeProModifier;
     hpRate: number;
     attackRate: number;
@@ -206,13 +282,18 @@ function readLevel(row: Record<string, unknown>, path: string): TerritoryLevelRo
             return isPositiveInteger(resId) && isPositiveInteger(number) && isPositiveInteger(pro)
                 ? { resId, number, pro } : null;
         }),
+        // 只做展示的策划文案（`PVP-关卡.xlsx`「关卡挂机奖励展示」）：缺列 / 非字符串一律空串，
+        // 不阻断整章加载；空串的消费方自己走兜底（见 `TerritoryProjection.buildTerritoryLevelInfo`）。
         idleRewardShow: typeof row.idleRewardShow === 'string' ? row.idleRewardShow.trim() : '',
+        // `PVP-关卡.xlsx`「关卡目标描述」列：异步据点弹窗的「据点描述」正文（如「战胜对手获得宝箱」）。
         idleDesc: typeof row.idleDesc === 'string' ? row.idleDesc.trim() : '',
     };
 }
 
 function readCard(row: Record<string, unknown>, path: string): TerritoryCardRow {
     const id = readConfigInteger(row.id, `${path}.id`, 1);
+    // 属性列只给「守护怪小卡详情」用，缺列 / 非数字一律 0（`pvpCard` 与老夹具都没有这几列，
+    // 不能为了它们把整章解析打断）。
     const optionalNumber = (value: unknown): number => (
         typeof value === 'number' && Number.isFinite(value) ? value : 0
     );
@@ -231,6 +312,11 @@ function readCard(row: Record<string, unknown>, path: string): TerritoryCardRow 
     };
 }
 
+/**
+ * `pvpSkill` 行 → `skillId → desc`（普攻描述列）。
+ *
+ * 容忍缺表 / 旧夹具：只认带整数 `skillId` 与非空字符串 `desc` 的对象行，其余跳过。
+ */
 export function readTerritorySkillDescriptions(pvpSkills: unknown): ReadonlyMap<number, string> {
     const map = new Map<number, string>();
     if (!Array.isArray(pvpSkills)) return map;
@@ -246,6 +332,13 @@ export function readTerritorySkillDescriptions(pvpSkills: unknown): ReadonlyMap<
     return map;
 }
 
+/**
+ * 守护怪普攻说明：取**同名 pvpCard** 的普攻行（`unitSkillId`）对应的 `pvpSkill.desc`。
+ *
+ * 怪物卡自身的 `unitSkillId` 多是旧通用技能（如 30151 弓兵普攻被多张卡共用），
+ * 一行只存得了一段描述，故按「卡牌 → 自己的普攻行」取；没有同名卡 / 没配文案 ⇒ 空串，
+ * 由 `buildTerritoryMonsterInfo` 退回「卡名 + 普攻」。
+ */
 function monsterAttackDescriptionOf(
     sameNamePvpCard: TerritoryCardRow | undefined,
     skillDescById: ReadonlyMap<number, string>,
@@ -287,6 +380,8 @@ function readWave(row: Record<string, unknown>, path: string): TerritoryDefenceW
         monsterNum: readConfigInteger(row.monsterNum, `${path}.monsterNum`, 0),
         hpRate: readConfigNumber(row.hpRate, `${path}.hpRate`),
         atkRate: readConfigNumber(row.atkRate, `${path}.atkRate`),
+        restMonsterNum: row.restMonsterNum == null ? 0
+            : readConfigInteger(row.restMonsterNum, `${path}.restMonsterNum`, 0),
         monsterType: row.monsterType == null ? undefined
             : readConfigInteger(row.monsterType, `${path}.monsterType`, 1, 3),
     };
@@ -300,6 +395,7 @@ function teamMatchesLevel(team: TerritoryNpcTeamRow, levelId: number): boolean {
     return levelId >= Math.min(from, to) && levelId <= Math.max(from, to);
 }
 
+// Keep the final wave as the boss when older rows omit an explicit boss.
 function projectDefenceWaves(
     rows: TerritoryDefenceWaveRow[],
     projectCard: (cardId: number, level?: number) => TerritoryCampaignEnemy,
@@ -319,10 +415,36 @@ function projectDefenceWaves(
             hpRate: wave.hpRate,
             attackRate: wave.atkRate,
             isBoss: declared ? wave.monsterType === 3 : index === lastIndex,
+            ...(wave.restMonsterNum > 0 ? { restMonsterNum: wave.restMonsterNum } : {}),
         };
     });
 }
 
+/**
+ * `levelFirstPassReward` 表 → `levelId → firstPassRewardShow`（图标名数组）。
+ *
+ * 缺表 / 缺列 / 非法 JSON 均跳过（不阻断整章加载）；空数组不入表，消费方按「没有展示」处理。
+ */
+export function readTerritoryFirstPassRewardShows(rows: unknown): ReadonlyMap<number, readonly string[]> {
+    const map = new Map<number, readonly string[]>();
+    let list: unknown[];
+    try {
+        list = readConfigArray(rows, 'levelFirstPassReward');
+    } catch {
+        return map;
+    }
+    for (const value of list) {
+        const row = asRow(value);
+        if (!row) continue;
+        const levelId = Number(row.levelId);
+        if (!Number.isSafeInteger(levelId) || levelId <= 0) continue;
+        const icons = parseTerritoryStageRewardShow(row.firstPassRewardShow);
+        if (icons.length > 0) map.set(levelId, icons);
+    }
+    return map;
+}
+
+/** Validates published rows once before joining the chapter and patrol data. */
 export function buildTerritoryCampaign(
     levels: unknown,
     monsterCards: unknown,
@@ -333,13 +455,16 @@ export function buildTerritoryCampaign(
     items: unknown = [],
     roleProperties: unknown = [],
     pvpSkills: unknown = [],
+    firstPassRewards: unknown = [],
 ): {
     stages: TerritoryCampaignStage[];
     playerCardCount: number;
     monsterGroupByLevelId: ReadonlyMap<number, readonly TerritoryGuardMonster[]>;
 } {
+    const firstPassRewardShowByLevel = readTerritoryFirstPassRewardShows(firstPassRewards);
     const levelRows = readRows(levels, 'levelInfo', readLevel);
     const monsters = new Map(readRows(monsterCards, 'monsterCard', readCard).map((row) => [row.id, row]));
+    // 排位队伍按段位匹配。共享表仍逐行校验，章节匹配和塔防都只消费领地队伍。
     const npcTeams = readRows(npcTeamTable, 'npcTeam', readNpcTeam)
         .filter((team) => team.npcTeamType !== NpcTeamType.RankMatch);
     const teams = new Map(npcTeams.map((row) => [row.npcTeamId, row]));
@@ -352,6 +477,7 @@ export function buildTerritoryCampaign(
 
     const readResource = (row: Record<string, unknown>, path: string): [number, string] => {
         const id = readConfigInteger(row.resId, `${path}.resId`, 1);
+        // 只用于展示的奖励名：缺名/非字符串走调用处的「资源 <id>」兜底，不阻断整章加载。
         return [id, typeof row.name === 'string' ? row.name.trim() : ''];
     };
     const resourceNames = new Map([
@@ -367,6 +493,7 @@ export function buildTerritoryCampaign(
             return {
                 ...monster,
                 headIcon: card?.headIcon ?? '',
+                // 查不到这一行（表里没这只怪）⇒ 不带 info：卡片只显示占位头像，点开也不弹面板。
                 ...(card
                     ? {
                         info: buildTerritoryMonsterInfo({
@@ -439,11 +566,16 @@ export function buildTerritoryCampaign(
                     amount: reward.number,
                     probability: reward.pro,
                 })),
+                // 空串不落键：老夹具 / 未配展示文案的关卡保持「没有这一项」的结构。
                 ...(row.idleRewardShow ? { idleRewardShow: row.idleRewardShow } : {}),
                 ...(row.idleDesc ? { idleDesc: row.idleDesc } : {}),
+                ...(firstPassRewardShowByLevel.has(row.levelId)
+                    ? { firstPassRewardShow: firstPassRewardShowByLevel.get(row.levelId)! }
+                    : {}),
                 staminaCost: row.levelCost,
                 openGrideTime: row.openGrideTime,
                 gradeProModifier: row.gradeProModifier,
+                // The level table has no global rates. Defence waves carry their own rates.
                 hpRate: 1,
                 attackRate: 1,
             };

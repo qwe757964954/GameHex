@@ -50,6 +50,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { readSmallRefRows } from './helpers/ref-kvc';
+
 import {
     LEAGUE_HALL_ART,
     LEAGUE_POPUP_ART,
@@ -350,8 +352,8 @@ test('C2 `parseLeagueP4Config` 吃 `[{key,value}]`，字符串数字也认，缺
     assert.deepEqual({ ...parseLeagueP4Config([]) }, { ...LEAGUE_P4_CONFIG_DEFAULTS });
 });
 
-test('C3 现网 `gameConfig.json` 的 P4 六值就是页面要填的那六个', () => {
-    const rows = JSON.parse(read('assets/remoteRef/gameConfig.json')) as unknown[];
+test('C3 现网 `gameConfig` 的 P4 六值就是页面要填的那六个', () => {
+    const rows = readSmallRefRows('gameConfig');
     const config = parseLeagueP4Config(rows);
     assert.deepEqual({ ...config }, {
         donateCost: 10,
@@ -802,12 +804,11 @@ test('E10 砍价：倒计时先 unschedule 再 schedule（老端会越刷越多�
     assert.ok(src.includes('LEAGUE_DISCOUNT_RESET_DAY_SECONDS'), '截止时刻 = resetTimeSec + 1 天');
 });
 
-test('E11 砍价：删除线用 cc.Graphics 画实心矩形，颜色取 `LEAGUE_THEME_COLORS.bargainStrike`', () => {
+test('E11 砍价：删除线用 cc.Sprite 染色矩形，颜色取 `LEAGUE_THEME_COLORS.bargainStrike`', () => {
     const src = strip(read(DISCOUNT_PAGE_TS));
-    assert.ok(src.includes("import { _decorator, Button, Graphics"));
-    assert.ok(/graphics\.fillColor = LEAGUE_THEME_COLORS\.bargainStrike/.test(src));
-    assert.ok(/graphics\.rect\(-w \/ 2, -h \/ 2, w, h\)/.test(src), '锚点 (0.5,0.5) ⇒ 局部坐标从 -w/2 起');
-    assert.ok(/graphics\.fill\(\)/.test(src));
+    assert.ok(!src.includes('Graphics'), '删除线已迁 Sprite，不再引入 Graphics');
+    assert.ok(/sprite\.color = LEAGUE_THEME_COLORS\.bargainStrike/.test(src));
+    assert.ok(discount.comp('Strike', 'cc.Sprite'), 'LeagueDiscount/Strike 挂 cc.Sprite');
 });
 
 test('E12 砍价：行渲染**按 index 现取**（虚拟列表槽位复用），行组件无按钮', () => {

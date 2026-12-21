@@ -101,7 +101,7 @@ test('普攻穿透：6 行都带 normalPierceFalloff 0.4，且不再误写成 pi
     }
 });
 
-test('溅射：42 行按品级分档，同爆点第 2 个起 ×0.7，三档都低于普攻', () => {
+test('溅射：39 行按品级分档，同爆点第 2 个起 ×0.7，三档都低于普攻', () => {
     //  2026-11-16 技能设计案 V5：溅射基准改由设计案 L1~L3 定价，随「被动重设计」分批落地。
     //  本表按**当前配表快照**钉住，每落地一批就同步一次；新增链必须在这里登记档位，
     //  否则会被 DEFAULT_BAND 兜住而看不出漏配。
@@ -112,7 +112,7 @@ test('溅射：42 行按品级分档，同爆点第 2 个起 ×0.7，三档都�
         100902: [0.50, 0.54, 0.58],
         101002: [0.50, 0.55, 0.60],
         101501: [0.50, 0.54, 0.58],
-        101502: [0.32, 0.40, 0.48],
+        // 101502 已转为吸血，单独校验三档。
         101601: [0.50, 0.55, 0.60],
         //  2026-11-17 第 8 批：「巨囊弹体」按设计案 L1~L3 改成 30/34/38
         //  （原来那组 30/38/46 是旧「爆囊扩散」的档位）。
@@ -127,12 +127,14 @@ test('溅射：42 行按品级分档，同爆点第 2 个起 ×0.7，三档都�
         103301: [0.32, 0.40, 0.48],
         103402: [0.50, 0.55, 0.60],
     };
-    const DEFAULT_BAND: readonly [number, number, number] = [0.2, 0.26, 0.32];
     for (const rows of [readRows('pvpSkillPlan'), readClientRows('pvpSkillPlan')]) {
+        const blood = rows.filter(row => Number(row.skillChainId) === 101502);
+        assert.deepEqual(blood.map(row => [row.statId, row.value]), [0.1, 0.2, 0.3].map(rate => ['lifestealRate', rate]));
         const splash = rows.filter((row) => params(row).splashDamageRate != null);
-        assert.equal(splash.length, 42, '14 条链 × 3 档');
+        assert.deepEqual(splash.map(row => row.skillChainId + '/' + row.skillLevel).sort(),
+            Object.keys(BANDS).flatMap(key => [1, 2, 3].map(tier => key + '/' + tier)).sort());
         for (const row of splash) {
-            const band = BANDS[String(row.skillChainId)] ?? DEFAULT_BAND;
+            const band = BANDS[String(row.skillChainId)];
             const rate = params(row).splashDamageRate;
             assert.equal(rate, band[Number(row.skillLevel) - 1],
                 `${row.modifierId}（链 ${row.skillChainId}）基准值`);

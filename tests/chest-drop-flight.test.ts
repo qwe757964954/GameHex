@@ -218,7 +218,7 @@ test('守卫：事件边沿来自 victoryBattleCells（战斗结算存档），�
 
 test('守卫：模型把「战斗赢了」与「本地收地」分成两条独立边沿', () => {
     const presenter = readSource('assets/script/app/territory/application/TerritoryModel.ts');
-    assert.match(presenter, /readonly victoryBattleCells\?: readonly number\[\]/, '老快照 / 夹具可不带这个字段');
+    assert.match(readSource('assets/script/app/territory/application/TerritoryModelContracts.ts'), /readonly victoryBattleCells\?: readonly number\[\]/, '老快照 / 夹具可不带这个字段');
     assert.match(presenter, /private victoryBattleCells: number\[\] = \[\];/);
     assert.match(presenter, /if \(battle\.status === TERRITORY_BATTLE_STATUS\.Victory\) \{\s*[\s\S]{0,800}this\.victoryBattleCells = \[battle\.cellId\];/,
         '胜利边沿必须直接落在结算存档分支里，不许依赖 startExplore 的返回值');

@@ -196,6 +196,7 @@ function makeWorldView() {
         if (name.endsWith('/BigMapEvents')) return mvcEvents;
         if (name === './BigMapWorldLayout') return geometry;
         if (name === './BigMapTheme') return {
+            createBigMapScratchColor: () => new Color(),
             BIGMAP_COLORS: colors,
             BIGMAP_TERRAIN_TINT: {},
             BIGMAP_TERRAIN_FILL: {},

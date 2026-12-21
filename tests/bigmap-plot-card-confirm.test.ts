@@ -100,7 +100,7 @@ function createCard(): ICardHarness {
                     EventMgr: { instance: { emit: (_event: string, payload: { intent: { kind: string } }) => { emitted.push(payload); } } },
                 },
                 '/BigMapEvents': { BigMapUiEvent, BigMapIntent },
-                '/BigMapSkin': { drawBigMapCardPanel: () => undefined },
+                '/BigMapSkin': { BIGMAP_HUD_COLORS: { card: { r: 72, g: 73, b: 83, a: 232 } } },
                 '/BigMapPresentationText': { formatBigMapDuration: (seconds: number) => `${seconds}s` },
             },
         },

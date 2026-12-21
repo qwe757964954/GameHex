@@ -3,7 +3,7 @@ import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../core/hex/HexGridLayout';
 import type { ZCAttackProfile, ZCBondRule, ZCCounterRule, ZCDeckCard, ZCUnitDefinition, ZCUnitId } from './ZCCombatCatalog';
 import type { IZCCarriedArtifact, ZCPvpTables, ZCRuntimeRules } from './ZCGameRuntimeConfig';
 import { ZCArtifactEffectType } from './systems/ZCArtifactSystem';
-import { parseZCLegacySkillEffectConfig, parseZCLegacySkillViewBindings } from './ZCLegacySkillEffect';
+import { parseZCLegacySkillEffectConfig } from './ZCLegacySkillEffect';
 import {
     compileZCTowerPassivePlans,
     parseZCModifierCatalogs,
@@ -138,26 +138,9 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
         projectileKey: refNullable(row.projectileKey),
         effectPrefabPath: refNullable(row.effectPrefabPath),
     }));
-    const parsedSkills = parseAttackProfiles(skillRows);
-    const legacyBindings = parseZCLegacySkillViewBindings(
-        tables.skillView ?? [],
-        new Map(Array.from(parsedSkills, ([skillId, profile]) => [skillId, profile.empoweredSkillId])),
-    );
-    const skills = new Map<number, ZCAttackProfile>();
-    for (const [skillId, profile] of parsedSkills) {
-        const keys = legacyBindings[skillId] ?? [];
-        skills.set(skillId, keys.length ? { ...profile, legacyEffectKeys: keys } : profile);
-    }
-    const referencedLegacyKeys = new Set<string>();
-    for (const profile of skills.values()) {
-        for (const key of profile.legacyEffectKeys ?? []) referencedLegacyKeys.add(key);
-    }
+    const skills = parseAttackProfiles(skillRows);
     const nextLegacySkillEffects = parseZCLegacySkillEffectConfig(
-        tables.skillAttr ?? [],
-        tables.skillEffect ?? [],
-        tables.skillBuff ?? [],
-        tables.pvpStatus ?? [],
-        referencedLegacyKeys,
+        [], [], [], tables.pvpStatus ?? [],
     );
 
     const units = parseUnits([

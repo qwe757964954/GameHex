@@ -1,3 +1,4 @@
+import { assertRegisteredSkill } from './helpers/skill-registration';
 /**
  * 科学家（68035）「精密陷阱」103504（2026-11-12）：
  *
@@ -239,12 +240,7 @@ test('K 表：三档名字都是精密陷阱，卡面描述与技能案逐字相
 // ────────────────────────────────────────────── 二、登记：白名单 + 运行时 + 资源计划
 
 test('trap_place 必须双登记（行为白名单 + 运行时），漏了就是静默不跑', () => {
-    const schemaSource = readFileSync(join(ROOT, 'assets', 'script', 'app', 'zcds', 'model', 'ZCStatSchema.ts'), 'utf8');
-    assert.match(schemaSource, /SKILL_BEHAVIORS = new Set\(\[[\s\S]*?'trap_place'[\s\S]*?\]\)/,
-        'ZCStatSchema.SKILL_BEHAVIORS 缺 trap_place ⇒ 读表阶段直接抛「未注册 behaviorKey」');
-    const runtimeSource = readFileSync(join(ROOT, 'assets', 'script', 'app', 'zcds', 'model', 'ZCSkillRuntime.ts'), 'utf8');
-    assert.match(runtimeSource, /key:\s*'trap_place'/,
-        'ZCSkillRuntime 没注册 trap_place ⇒ 参数永远进不了运行时');
+    assertRegisteredSkill('trap_place');
     assert.equal(zcTrapEffectPath('trap_place'), ZC_TRAP_IDLE_PREFAB_PATH);
     assert.equal(zcTrapEffectPath('skill_params'), null, '不是陷阱就一个资源都不插');
 });

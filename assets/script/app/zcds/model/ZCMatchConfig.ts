@@ -94,6 +94,9 @@ export interface ZCPveDefenceWave {
     hpRate?: number;
 
     attackRate?: number;
+
+    /** 场景剩余提前出怪阈值；缺省 0 表示只在清场（剩余 0）时提前下一波。 */
+    restMonsterNum?: number;
 }
 
 export interface ZCPveDefenceConfig {

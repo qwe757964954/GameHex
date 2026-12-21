@@ -1,3 +1,4 @@
+import { ZCStatOperation } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -137,7 +138,7 @@ test('六条第二个主动：计划行的 behaviorKey / 关键参数都在', ()
     //  迅击的「2 连击」是常驻词缀，落在 unit 域 attackCount 上：
     //  `multiHitFlat` 是**额外**段数，1 = 多打一段 = 共 2 连击。
     const chain = plans.find((item) => Number(item.skillChainId) === 100903);
-    assert.deepEqual([chain!.statId, chain!.operation, chain!.value], ['attackCount', 'add', 1]);
+    assert.deepEqual([chain!.statId, chain!.operation, chain!.value], ['attackCount', ZCStatOperation.Add, 1]);
 });
 
 // ── 二、self_cast 运行时 ───────────────────────────────────────────────────────

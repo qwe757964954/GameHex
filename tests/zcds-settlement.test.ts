@@ -356,7 +356,7 @@ test('战斗统计 Prefab 绑定完整：双虚拟列表、两页签与面板内
     const ringNode = prefab[seatsNode._children[3].__id__];
     assert.equal(script.seatRing.__id__, seatsNode._children[3].__id__, 'seatRing 必须绑定 SeatRing');
     assert.equal(compOf(ringNode, 'cc.UITransform')._contentSize.width, 40);
-    assert.equal(compOf(ringNode, 'cc.Graphics')._lineWidth, 2, '白框线宽 = 2');
+    assert.equal(compOf(ringNode, 'cc.Sprite')._type, 1, '选中白框使用九宫格 Sprite（prim_rect_border）');
 
     // 品级底框直接绑在脚本数组上，顺序 = rarity 1..4；运行时只按 rarity 取，不再按名加载。
     assert.equal(script.qualityFrames.length, 4, 'qualityFrames 必须按 rarity 1..4 绑定 4 张 pzk 原图');

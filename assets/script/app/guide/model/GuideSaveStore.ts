@@ -246,7 +246,7 @@ function mergeSave(
         skipped: (existing?.skipped ?? false) || data.skipped === true,
         playedEventSteps: [...played],
         pendingEventStepId,
-        dialogProgress: [...dialogMap.values()],
+        dialogProgress: Array.from(dialogMap.values()),
         startedAt: existing?.startedAt && existing.startedAt > 0 ? existing.startedAt : now,
         updatedAt: now,
     };
@@ -283,7 +283,7 @@ function toDialogProgress(value: unknown): GuideDialogProgress[] {
             dialogClosed: raw.dialogClosed === true,
         });
     }
-    return [...map.values()];
+    return Array.from(map.values());
 }
 
 function sameDialogProgress(a: readonly GuideDialogProgress[] = [], b: readonly GuideDialogProgress[] = []): boolean {

@@ -126,7 +126,7 @@ test('命中时按计划行的 statusId 给圈内目标挂状态', () => {
 test('毒液喷吐的 CD 与菌核爆裂分开记', () => {
     const trigger = readSource('assets/script/app/zcds/model/systems/ZCSkillTriggerSystem.ts');
     assert.match(trigger, /lane === 'venom' \? 'venomReadyAt' : 'burstReadyAt'/, '两条车道各记各的 CD');
-    assert.match(trigger, /applyBurstSkill\(unit, params, now, context, 'venom'\)/, 'venom 车道要真的被调用');
+    assert.match(trigger, /lane: SKILL_LANE\.Venom, behaviorKeys: \['burst_aura'\],[^\n]*\s*signatureKeys: \['venomCooldown'\], gate: 'none', advance: ZCSkillTriggerSystem\.applyBurstSkill, burstLane: 'venom'/);
     const types = readSource('assets/script/app/zcds/model/ZCGameTypes.ts');
     assert.match(types, /venomReadyAt\?: number;/, '单位状态要留字段');
     const codec = readSource('assets/script/app/zcds/model/ZCSnapshotCodec.ts');

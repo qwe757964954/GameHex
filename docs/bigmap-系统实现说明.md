@@ -510,6 +510,25 @@ npx tsx tools/preview/preview_bigmap_info_layout_curves.ts && python tools/previ
 
 判据：`tests/bigmap-resource-item-icons.test.ts`（4 条）。
 
+**2026-12-18 大地图行动力改蓝闪电（`concept/top_stamina_blue.png`），与领地分开**
+
+用户口径：*「大地图的行动力用蓝色的这个图标，和领地的区分开来」*（附 100×100 `图标_蓝闪电_v2_100.png`）。
+
+| 位置 | 行动力图标 | 绑定方式 |
+| --- | --- | --- |
+| 领地资源栏（`resBarIconSpritePath`） | 黄 `concept/top_stamina`（64×80） | `item` 表 18505 的 `icon`，**不动** |
+| 大地图顶栏 `StaminaIcon`（`BigMapPage.prefab`） | 蓝 `concept/top_stamina_blue`（100×100） | prefab 静态 `_spriteFrame`，节点 32×40（CUSTOM） |
+| 大地图城池弹窗 `StaminaIcon`（`BigMapCityPopup.prefab`） | 同上 | prefab 静态 `_spriteFrame`，节点 32×37（改 `_sizeMode` 2→0） |
+
+⚠️ 两条容易踩的：
+1. **顶栏 5 个资源图标的视觉真源是 prefab 的 `_spriteFrame`**，`BigMapTopHud.resourceIcons` 只在 `onLoad` 里设
+   `trim=false` / `sizeMode=CUSTOM`，`art.resources`（来自 `item.icon`）只给基地建筑资源气泡用 ——
+   所以**不要改 `item` 表 18505 的 `icon`**（一改领地资源栏跟着变蓝），换的是 prefab 里的 spriteFrame 引用。
+2. 新图 100×100（内容 bbox 78×99，天然贴合 32×40 的 0.8 比例）；弹窗那处原先是 `sizeMode=2`（RAW），
+   必须同时改 `0`（CUSTOM），否则会被 100×100 原图尺寸撑大。
+
+判据：`tests/bigmap-art-assets.test.ts`「大地图行动力用蓝闪电…与领地分开」、`tests/bigmap-page-prefab.test.ts` 的 `StaminaIcon` uuid。
+
 ### 5.9 建造队列：`bigmapQueue` 七个字段的消费点（2026-10-26）
 
 用户口径：*「bigmapQueue.json 要接入 maxBuildQueue 配置可以多队列，以及其它字段」*。

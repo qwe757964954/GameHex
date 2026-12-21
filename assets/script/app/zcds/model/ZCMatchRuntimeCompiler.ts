@@ -142,7 +142,7 @@ export function compileZCMatchRuntime(config: Readonly<ZCMatchConfig>): IZCMatch
             attributes.set(loadout.targetUnitId, attr);
         }
         legacyAttributes[owner] = attributes;
-        deckBonuses[owner] = calculateDeckBonuses(deck);
+        deckBonuses[owner] = calculateDeckBonuses(deck, config.bonds);
         for (const card of deck) cards.set(card.id, card);
     }
     for (const card of config.pveDefence?.cards ?? []) {

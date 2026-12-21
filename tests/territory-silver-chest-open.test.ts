@@ -1,3 +1,4 @@
+import { readTerritorySource } from './helpers/territory-source';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -36,7 +37,7 @@ import {
 
 const STATION_SRC = readFileSync('assets/script/app/territory/view/TerritoryStationView.ts', 'utf8');
 const MAP_SRC = readFileSync('assets/script/app/territory/view/TerritoryMapView.ts', 'utf8');
-const MODEL_SRC = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+const MODEL_SRC = readTerritorySource('assets/script/app/territory/application/TerritoryModel.ts');
 const PAGE_SRC = readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8');
 
 /** 带画布尺寸的假帧，让 `applyIconPlacement` 走完整分支（不是「帧缺失」兜底）。 */

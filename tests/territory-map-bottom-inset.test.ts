@@ -38,6 +38,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { buildHexGridLayout } from '../assets/script/core/hex/HexGridLayout';
 import * as territoryLayout from '../assets/script/app/territory/model/TerritoryMapLayout';
+import * as territoryHomeFocus from '../assets/script/app/territory/model/TerritoryHomeFocus';
 import {
     TERRITORY_MAP_BOTTOM_GAP,
     TERRITORY_MAP_BOTTOM_INSET,
@@ -552,9 +553,14 @@ test('★★★切回领地页：对齐视口、先写视口尺寸再写留白�
     };
     const mapView = {
         isValid: true,
+        zoom: 1,
+        contentPaddingBottom: 0,
+        contentPaddingTop: 0,
         setViewportSize(w: number, h: number) { events.push(`viewport:${w}x${h}`); },
         setContentPaddingBottom(p: number) { events.push(`padB:${Math.round(p)}`); },
         setContentPaddingTop(p: number) { events.push(`padT:${Math.round(p)}`); },
+        resetMapZoom() { events.push('resetZoom'); },
+        stopChestPerformances() { events.push('stopChest'); },
     };
 
     const exports: { MainTerritoryMap?: new () => Record<string, any> } = {};
@@ -571,6 +577,7 @@ test('★★★切回领地页：对齐视口、先写视口尺寸再写留白�
             _decorator: { ccclass: () => (t: unknown) => t, property: () => () => undefined },
         },
         '../territory/model/TerritoryMapLayout': territoryLayout,
+        '../territory/model/TerritoryHomeFocus': territoryHomeFocus,
         '../../framework/ui/PopupManager': { PopupManager: { inst: { closeByClass() {}, get: () => null } } },
     };
     const transpiled = ts.transpileModule(PAGE_SRC, {
@@ -594,6 +601,26 @@ test('★★★切回领地页：对齐视口、先写视口尺寸再写留白�
             heroTab: null,
         },
         mapZoomPinching: true,
+        guidePendingCell: 328,
+        guidePendingDelay: 2,
+        // 1-1（承载格 328）已解锁未通过 ⇒ 默认相机格 = 328；切回按「进页面 / 换章」同一口径复位。
+        state: {
+            ready: true,
+            layout: buildHexGridLayout(18, 15),
+            map: {
+                sites: [{ cellId: 328, type: 'stage', buildingId: '69001', configId: '10001' }],
+                startCellId: 328,
+            },
+            stageByCell: new Map([[328, { levelId: 10001, stage: 1, chapterId: 1, isBoss: false }]]),
+            progress: {
+                isCellUnlocked: (cellId: number) => cellId === 328,
+                isAreaPassed: () => false,
+                isDisabled: () => false,
+            },
+        },
+        scrollToCell: (cellId: number, _layout: unknown, retry: number, seconds: number) => {
+            events.push(`scroll:${cellId}:${retry}:${seconds}`);
+        },
         endChestPresentation: () => {},
         closePopup: () => {},
         closeDetailPopups: () => {},
@@ -602,6 +629,9 @@ test('★★★切回领地页：对齐视口、先写视口尺寸再写留白�
     page.suspendForTabSwitch();
     assert.equal(page.mapZoomPinching, false, '切走挂起必须复位残留捏合态');
     assert.equal(scrollView.enabled, true, '解除残留捏合后滚动容器恢复启用');
+    assert.equal(events.includes('stopChest'), true, '切走挂起要收掉正在播的开箱 / 推镜镜头（隐藏期间 update 停跑不会自己归位）');
+    assert.equal(page.guidePendingCell, null, '挂起前排队的「挪到下一格」必须作废');
+    assert.equal(page.guidePendingDelay, 0, '排队延迟一并清零');
 
     events.length = 0;
     scheduled.length = 0;
@@ -612,6 +642,10 @@ test('★★★切回领地页：对齐视口、先写视口尺寸再写留白�
     assert.equal(events.indexOf('viewport:720x1385') < events.indexOf('padB:351'), true,
         '必须先注入最新视口尺寸再改留白，避免视图用旧视口反算滚动偏移');
     assert.equal(events.includes('padT:381'), true, '长屏顶部留白应按对齐后的 TopHud(261) 算成 381');
+    assert.ok(events.includes('resetZoom'), '切回领地必须复位默认缩放倍率（保活不再走 renderAll 的 resetScroll）');
+    assert.ok(events.includes('scroll:328:0:0'), '切回领地必须瞬时落位到默认相机格（1-1 承载格 328）');
+    assert.ok(events.indexOf('resetZoom') < events.indexOf('scroll:328:0:0'),
+        '先复位默认倍率再瞬时落位，否则偏移按旧倍率算会偏');
     for (const cb of scheduled.splice(0)) cb();
     assert.equal(wheelDetached, 1, '切回激活后须再次摘除 ScrollView.onEnable 重挂的滚轮监听');
 

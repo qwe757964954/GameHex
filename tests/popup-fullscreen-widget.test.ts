@@ -128,7 +128,9 @@ function assertFullscreenWidget(objs: Obj[], node: Obj, label: string): void {
     assert.ok(w, `${label}：缺 cc.Widget —— 长屏下会原地居中、上下留缝`);
 
     assert.equal(w._alignFlags, FLAGS_ALL, `${label}：_alignFlags 必须是 45(TOP|BOT|LEFT|RIGHT)`);
-    assert.equal(w._alignMode, ALIGN_MODE_ON_WINDOW_RESIZE, `${label}：_alignMode 必须是 2(ON_WINDOW_RESIZE)`);
+    // HeroObtain 入场首帧需要同步根和点击层，与 hero-obtain-assets 的 ALWAYS 契约一致。
+    const mode = label.includes('/heroObtain/HeroObtain.prefab ') ? 1 : ALIGN_MODE_ON_WINDOW_RESIZE;
+    assert.equal(w._alignMode, mode, `${label}：_alignMode 必须是 ${mode}`);
     assert.equal(w._left, 0, `${label}：_left 必须是 0`);
     assert.equal(w._right, 0, `${label}：_right 必须是 0`);
     assert.equal(w._top, 0, `${label}：_top 必须是 0`);

@@ -773,9 +773,13 @@ test('PVE 本地局首帧只加载单位模型与首屏 Prefab，特效与序列
     // 弹道、公共特效、序列帧与装饰全部移出首帧，由 loadDeferredArt 首帧后补齐。
     assert.ok(!paths.includes('visual/effect'), '弹道特效不进首帧');
     assert.ok(!paths.some(p => p.startsWith('units/effects/')), '出生/死亡/建筑摧毁/受击特效不进首帧');
-    assert.ok(!paths.some(p => p.includes('image/effects/')), '序列帧不进首帧');
-    // 13 个外壳、单位模型、1 个外轮廓 shader、神器和金币图标。
-    assert.equal(paths.length, 17);
+    // 神器飞行使用两张静态贴图，序列帧目录仍不得预加载。
+    assert.deepEqual(paths.filter(p => p.includes('image/effects/')), [
+        'image/effects/artifact_fly_fx/artifact_fly_ring/spriteFrame',
+    ]);
+    assert.ok(paths.includes('image/common/cu_star_01/spriteFrame'));
+    // 13 个外壳、单位模型、外轮廓 shader、神器和金币图标、两张神器飞行静态图。
+    assert.equal(paths.length, 19);
     assert.ok(!paths.includes('image/gameui/whh/spriteFrame'), '固定主城不用选点图');
     shell.resolve({});
     const result = await ready;

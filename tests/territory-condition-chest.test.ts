@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { HEX_GRID_FACE_HEIGHT, HEX_GRID_FACE_WIDTH } from '../assets/script/core/hex/HexGridLayout';
 import {
+    CONDITION_ICON_SCALE,
+    CONDITION_VALUE_SCALE,
     TERRITORY_CONDITION_BLOCK_LIFT,
     TERRITORY_CONDITION_CHEST_GAP,
     TERRITORY_CONDITION_CHEST_SCALE,
@@ -40,7 +42,7 @@ import { loadTerritoryMapViewClass } from './helpers/territory-map-view-sandbox'
  * ⇒ 这个文件钉四组：① 排版公式（无宝箱必须零偏移）；② **整块塞进格面**（第二轮的核心）；
  * ③ 视图落位 / 显隐 / 生成缩放 / 销毁；④ 数据侧只有 `fixedResource` 拿得到图。
  *
- * ⚠️ 常量一律从**真实模块**取（视图导出 + model 导出 + core 的格面尺寸），
+ * ⚠️ 常量一律从**真实模块**取（model 导出 + core 的格面尺寸），
  *    抄一份数字进来就会变成"改了产品代码、用例还是绿的"。
  */
 
@@ -49,8 +51,8 @@ const ASSETS_SRC = readFileSync('assets/script/app/territory/application/Territo
 
 const STATION_MODULE = loadTerritoryStationModule();
 const ICON_RAW = STATION_MODULE.CONDITION_ICON_WIDTH_FALLBACK as number;
-const ICON_SCALE = STATION_MODULE.CONDITION_ICON_SCALE as number;
-const VALUE_SCALE = STATION_MODULE.CONDITION_VALUE_SCALE as number;
+const ICON_SCALE = CONDITION_ICON_SCALE as number;
+const VALUE_SCALE = CONDITION_VALUE_SCALE as number;
 const ROW_GAP = STATION_MODULE.CONDITION_GAP as number;
 
 /** `image/territory/icon_baoxiang` 实测尺寸（58×45）。 */

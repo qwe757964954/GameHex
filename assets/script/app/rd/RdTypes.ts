@@ -179,7 +179,7 @@ export function validateRdAggregationCycles(
         if (current === 1) {
             const start = stack.indexOf(name);
             const cycle = [...stack.slice(start), name];
-            const key = [...new Set(cycle)].sort().join(',');
+            const key = Array.from(new Set(cycle)).sort().join(',');
             if (!reported.has(key)) {
                 reported.add(key);
                 errors.push(`聚合表达式循环引用：${cycle.join(' -> ')}`);

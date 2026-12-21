@@ -301,9 +301,9 @@ test('★★★同一 configId 区域内，配了 buildingId 的站点恰好一�
         byConfig.get(cid)!.push(site);
     }
 
-    // 10001 = stage_4(327, 无建筑) + stage_5(328, buildingId=69004)
     const area = byConfig.get('10001');
-    assert.ok(area && area.length === 2, 'configId=10001 应是两个站点（327/328）');
+    assert.ok(area);
+    assert.deepEqual(area.map(site => site.cellId).sort(), [327, 328, 347]);
     const withBuilding = area!.filter((site) => site.buildingId);
     assert.equal(withBuilding.length, 1,
         '同一区域里配了 buildingId 的必须恰好 1 个（>1 会画出多栋建筑，语义乱）');
@@ -394,21 +394,27 @@ test('★★★开战后本地不变 owned：防连点靠 pending 判重；async
 
 test('★★★交互号只有两个递增点：换号必须同步 interactionCell（`startBattle` 不许裸 ++）', () => {
     const src = readFileSync(PRESENTER_PATH, 'utf8');
+    const coordinatorSrc = readFileSync(
+        'assets/script/app/territory/application/TerritoryWriteCoordinator.ts', 'utf8');
 
     // 换号的两个合法出口：`nextInteraction`（记住目标格）+ `cancelInteraction`（作废，格子置空）。
     // 任何**第三处**裸写 `++this.interactionId` 都会让「号」和「停在哪一格」脱节：
     // 号已经变了、记录里却还是那一格 ⇒ 下一次点同一格被 `beginInteraction` 判成同格连点
     // ⇒ 既不作废在途请求、也不清 `startingBattle`，界面停在在途帧（按钮灰着点不动，且**零报错**）。
-    const code = codeOf(src);
+    const code = codeOf(coordinatorSrc);
     const bumps = code.match(/this\.interactionId\s*(\+=|(\+\+)|--)\s*[01]?|\+\+\s*this\.interactionId/g) ?? [];
     assert.equal(bumps.length, 2,
         `交互号只允许在 nextInteraction / cancelInteraction 两处递增，实际 ${bumps.length} 处：${bumps.join(' | ')}`);
+    const modelBumps = codeOf(src).match(/this\.interactionId\s*(\+=|(\+\+)|--)\s*[01]?|\+\+\s*this\.interactionId/g) ?? [];
+    assert.equal(modelBumps.length, 0, 'Model 层只委托写协调器，不许自己递增交互号');
 
-    const next = codeOf(memberOf(src, 'private nextInteraction(cellId: number): number'));
+    const next = codeOf(memberOf(coordinatorSrc, 'nextInteraction(cellId: number): number'));
     assert.match(next, /this\.interactionId \+= 1;/);
     assert.match(next, /this\.interactionCell = cellId;/,
         '换号必须同步目标格 —— 否则同一格连点会漏判（见本用例开头）');
     assert.match(next, /this\.startingBattle = false;/, '换号必须清「正在开战」门闩');
+    assert.match(codeOf(memberOf(src, 'private nextInteraction(cellId: number): number')),
+        /this\.writes\.nextInteraction\(cellId\)/, 'Model 的换号入口必须委托写协调器');
 
     const begin = codeOf(memberOf(src, 'private beginInteraction(cellId: number): void'));
     assert.match(begin, /if \(this\.interactionCell === cellId\) return;/,

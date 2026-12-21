@@ -21,8 +21,8 @@
  *  4. **接线**：`render` 里必须在 `applyIconPlacement()` **之前**写入，
  *     `TerritoryMapView` 的站点与随机格两条路都要传。
  *
- * 白名单与判定函数都从**真实模块**取（`loadTerritoryStationModule`），不把 69008~69015
- * 抄进本文件 —— 抄一遍就等于两边各改一半也能一起绿。
+ * 白名单通过视图导出的判定函数在**真实模块**上钉死（`loadTerritoryStationModule`），
+ * 不把 69008~69015 抄进本文件 —— 抄一遍就等于两边各改一半也能一起绿。
  *
  * 🔴 2026-11-12 用户：「装饰节点是树这一类的 建筑id 69010~69013 统一往下挪动10px」。
  *    按**增量**理解：保留 2026-10-27 的 4px 落地影子补偿，用户当天两次追加
@@ -44,16 +44,10 @@ const MAP_VIEW_SRC = readFileSync('assets/script/app/territory/view/TerritoryMap
 const STATION_SRC = readFileSync('assets/script/app/territory/view/TerritoryStationView.ts', 'utf8');
 
 const stationModule = loadTerritoryStationModule() as unknown as {
-    TERRITORY_BOTTOM_ANCHOR_BUILD_IDS: readonly number[];
-    TERRITORY_BOTTOM_ANCHOR_DROP_PX: number;
     territoryUsesBottomAnchor: (buildId: number) => boolean;
 };
 
-const {
-    TERRITORY_BOTTOM_ANCHOR_BUILD_IDS,
-    TERRITORY_BOTTOM_ANCHOR_DROP_PX,
-    territoryUsesBottomAnchor,
-} = stationModule;
+const { territoryUsesBottomAnchor } = stationModule;
 
 /**
  * 底部对齐那一档的「往下修」像素：4px 落地影子补偿（2026-10-27）
@@ -112,10 +106,11 @@ function iconYOf(view: ReturnType<typeof makeStationView>['view'], icon: unknown
 // ============================================================
 
 test('★★★白名单必须恰好是 69010~69013（逐图验收通过的四张）', () => {
-    // ⚠️ `Array.from` 转成本 realm 的数组：vm 上下文里建出来的数组原型不同，
-    //    `deepEqual` 会因原型不等而假红。
-    assert.deepEqual(Array.from(TERRITORY_BOTTOM_ANCHOR_BUILD_IDS),
-        [69010, 69011, 69012, 69013],
+    const matched: number[] = [];
+    for (let id = 69000; id <= 69030; id += 1) {
+        if (territoryUsesBottomAnchor(id)) matched.push(id);
+    }
+    assert.deepEqual(matched, [69010, 69011, 69012, 69013],
         '只有这四张走底部对齐；69008 / 69009（屋子）/ 69014 / 69015（树桩）已按用户验收退回居中');
 });
 
@@ -156,7 +151,7 @@ test('★★★抬升量 = 半个可见高 − 18px（4px 落地影子 + 10px + 
 test('★★★「往下偏 18px」是常量，不跟 buildSize 一起缩', () => {
     // 三笔用户口径都按**地图像素**给（4px 影子补偿 + 10px + 4px），
     // 所以 0.8 倍体量的树也只偏 18px。若有人把它乘进 scale，这条会红。
-    assert.equal(TERRITORY_BOTTOM_ANCHOR_DROP_PX, DROP);
+    assert.match(STATION_SRC, /const TERRITORY_BOTTOM_ANCHOR_DROP_PX = 18;/);
     assert.equal(DROP, 4 + 10 + 4);
 });
 

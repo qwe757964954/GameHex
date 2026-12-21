@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 /**
  * 测试侧读 remoteRef 表 —— 把两种产物格式统一成 `{ k, v }` 列存视图。
@@ -78,7 +78,12 @@ export function readRefKvc(path: string): IRefKvcTable {
 
 /** 按表名读表，例如 `readRefTable('pvpCard')` → `assets/remoteRef/pvpCard.json`。 */
 export function readRefTable(name: string): IRefKvcTable {
-    return readRefKvc(`assets/remoteRef/${name}.json`);
+    const path = `assets/remoteRef/${name}.json`;
+    if (existsSync(path)) return readRefKvc(path);
+    const all = JSON.parse(readFileSync('assets/remoteRef/refSmallAll.json', 'utf8')) as Record<string, unknown>;
+    const block = all[name];
+    if (block === undefined) throw new Error(`remoteRef 缺表：${name}`);
+    return normalizeRefKvc(block);
 }
 
 /**
@@ -95,4 +100,12 @@ export function rowsOf(table: IRefKvcTable): Array<Record<string, unknown>> {
 /** 按表名直接读成行对象数组，例如 `readRefRows('pvpCard')`。 */
 export function readRefRows(name: string): Array<Record<string, unknown>> {
     return rowsOf(readRefTable(name));
+}
+
+/** 按表名读 `refSmallAll.json` 里的小表（运行时只认这一份，同名单表是历史残留）。 */
+export function readSmallRefRows(name: string): Array<Record<string, unknown>> {
+    const all = JSON.parse(readFileSync('assets/remoteRef/refSmallAll.json', 'utf8')) as Record<string, unknown>;
+    const block = all[name];
+    if (!block) throw new Error(`refSmallAll.json 里没有 ${name} 块`);
+    return rowsOf(normalizeRefKvc(block));
 }

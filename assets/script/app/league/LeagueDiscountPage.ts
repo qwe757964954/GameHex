@@ -2,7 +2,7 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion, LeagueRewardAction } from './LeagueRewardEvents';
 
 import { TICK_SECONDS } from '../../core/time/TimeMs';
-import { _decorator, Button, Graphics, Label, Node, Sprite, UITransform } from 'cc';
+import { _decorator, Button, Label, Node, Sprite, UITransform } from 'cc';
 import { FW } from '../../framework/FW';
 import { CommonTips } from '../common/CommonTips';
 import { RedDot } from '../common/RedDot';
@@ -78,8 +78,8 @@ export class LeagueDiscountPage extends PopupBase {
     @property({ type: Sprite, tooltip: 'BtnBuy 的底图（「已购买」页要染灰 —— FGUI gearLook 的 grayed）' })
     buyButtonBg: Sprite = null!;
 
-    @property({ type: Graphics, tooltip: 'Strike：原价删除线（FGUI n53，100×3）' })
-    strike: Graphics = null;
+    @property({ type: Sprite, tooltip: 'Strike：原价删除线（FGUI n53，100×3，white 染色）' })
+    strike: Sprite = null;
 
     private snapshot: ILeagueDiscountSnapshot | null = null;
 
@@ -268,14 +268,13 @@ export class LeagueDiscountPage extends PopupBase {
     }
 
     private drawStrikeThrough(): void {
-        const graphics = this.strike;
-        const size = graphics.node.getComponent(UITransform)?.contentSize;
-        const w = size && size.width > 0 ? size.width : STRIKE_FALLBACK_W;
-        const h = size && size.height > 0 ? size.height : STRIKE_FALLBACK_H;
-        graphics.clear();
-        graphics.fillColor = LEAGUE_THEME_COLORS.bargainStrike;
-        graphics.rect(-w / 2, -h / 2, w, h);
-        graphics.fill();
+        const sprite = this.strike;
+        const transform = sprite.node.getComponent(UITransform);
+        const size = transform?.contentSize;
+        if (transform && (!size || size.width <= 0 || size.height <= 0)) {
+            transform.setContentSize(STRIKE_FALLBACK_W, STRIKE_FALLBACK_H);
+        }
+        sprite.color = LEAGUE_THEME_COLORS.bargainStrike;
     }
 
     private beginWrite(): boolean {

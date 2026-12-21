@@ -83,14 +83,9 @@ function buildFixture() {
     class Color {
         constructor(public r = 255, public g = 255, public b = 255, public a = 255) {}
     }
-    class Graphics {
-        calls: string[] = [];
-        fillColor: Color | null = null;
-        clear(): void { this.calls.push('clear'); }
-        roundRect(x: number, y: number, w: number, h: number, r: number): void {
-            this.calls.push(`roundRect(${x},${y},${w},${h},${r})`);
-        }
-        fill(): void { this.calls.push('fill'); }
+    class Sprite {
+        color: Color | null = null;
+        node: any = null;
     }
     class Label {
         /** 与 cc.Label.Overflow 对齐的取值。 */
@@ -166,9 +161,9 @@ function buildFixture() {
         },
         Director: { EVENT_AFTER_UPDATE: 'after-update' },
         EventTouch: class {},
-        Graphics,
         Label,
         Node,
+        Sprite,
         UITransform,
         Vec2,
         Vec3,
@@ -184,7 +179,7 @@ function buildFixture() {
             const toast = new cls();
             toast.node = new Node('Toast');
             toast.panel = barNode;
-            toast.panelGraphics = graphics;
+            toast.panelSprite = panelSprite;
             toast.label = label;
             state.created += 1;
             state.live = toast;
@@ -205,8 +200,8 @@ function buildFixture() {
     const barNode = new Node('Bar');
     const barTransform = new UITransform();
     barNode.attach(barTransform);
-    const graphics = new Graphics();
-    barNode.attach(graphics);
+    const panelSprite = new Sprite();
+    barNode.attach(panelSprite);
     // 记录「文字框被设尺寸」时 Label 的 overflow —— 用来锁住「先切 SHRINK 再设 contentSize」
     // 这条项目铁律（顺序反了的话 `setContentSize` 会被文本实测尺寸覆盖，看着设了其实没生效）。
     const probe: { overflowWhenLabelResized: number | null; wrapWhenLabelResized: boolean | null } = {
@@ -236,11 +231,11 @@ function buildFixture() {
         'assets/script/framework/ui/PopupDef.ts': PopupDef,
     });
 
-    return { Toast, manager, state, graphics, barTransform, label, labelNode, Label, probe, UITransform };
+    return { Toast, manager, state, panelSprite, barTransform, label, labelNode, Label, probe, UITransform };
 }
 
 test('Toast 按队列依次播放，放空后自行关闭，再来消息能重新打开', async () => {
-    const { Toast, state, graphics, barTransform, label, labelNode, Label, probe, UITransform } = buildFixture();
+    const { Toast, state, panelSprite, barTransform, label, labelNode, Label, probe, UITransform } = buildFixture();
 
     Toast.show('第一条');
     await flushMicrotasks();
@@ -266,14 +261,10 @@ test('Toast 按队列依次播放，放空后自行关闭，再来消息能重�
     assert.equal(label.overflow, Label.Overflow.SHRINK);
     // 底条 = 聊天条同款「60% 黑」：`rgba(0,0,0,153)`（hud_chat_bar.png 实测像素）
     assert.deepEqual(
-        { r: graphics.fillColor!.r, g: graphics.fillColor!.g, b: graphics.fillColor!.b, a: graphics.fillColor!.a },
+        { r: panelSprite.color!.r, g: panelSprite.color!.g, b: panelSprite.color!.b, a: panelSprite.color!.a },
         { r: 0, g: 0, b: 0, a: 153 },
         '底条应为 60% 黑的半透明底框（对齐聊天条）',
     );
-    // 圆角底条按参数画了一次
-    assert.equal(graphics.calls[0], 'clear');
-    assert.ok(graphics.calls.includes('roundRect(-215,-28,430,56,12)'), graphics.calls.join(' | '));
-    assert.equal(graphics.calls[graphics.calls.length - 1], 'fill');
 
     // 连着来两条：不该开第二个实例，而是排队
     Toast.show('第二条');

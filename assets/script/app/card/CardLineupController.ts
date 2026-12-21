@@ -75,7 +75,7 @@ export class CardLineupController extends ControllerBase {
                 maxed: status.maxed || !status.configured,
                 upgradeable: status.canUpgrade === true,
                 // 0 级（还没解锁）时同一个 `canUpgrade` 就是「解锁条件已满足」：
-                // 碎片与种族经验同时够，卡库条目据此去掉压暗与锁、改显「可解锁」。
+                // 碎片与种族经验同时够，卡库条目据此把锁换成右上角「可解锁」字（仍保持压暗，解锁后遮暗才消失）。
                 unlockReady: status.canUpgrade === true && level <= 0,
             });
         }));

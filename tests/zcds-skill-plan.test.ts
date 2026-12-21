@@ -1,3 +1,5 @@
+import { ZCCombatEventType } from '../assets/script/app/generated/refGen/ZCConfigEnums';
+import { towerSpriteOf } from '../assets/script/app/tower/TowerModel';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -205,7 +207,7 @@ test('四座守卫塔的技能档位和塔身素材从运行表读取', () => {
     prepare();
     const catalogs = getZCModifierCatalogs();
     const skills = readRows('pvpSkill');
-    const guards = readRows('guards');
+    const guards = readRows('towerDefence');
     const towers = [
         { id: 69001, skillId: 30691, stat: 'maxHp', level: 60, values: [0.20] },
         { id: 69002, skillId: 30692, stat: 'attack', level: 70, values: [0.025, 0.025, 0.025, 0.025] },
@@ -217,8 +219,11 @@ test('四座守卫塔的技能档位和塔身素材从运行表读取', () => {
         const selected = selectZCSkillPlans(String(tower.id), tower.level, catalogs);
         assert.deepEqual(selected.map(row => [row.statId, row.value]), tower.values.map(value => [tower.stat, value]));
         assert.ok(selected.every(row => row.pvpSkillId === tower.skillId && !row.behaviorKey));
-        assert.equal(skills.find(row => row.skillId === tower.skillId)?.mode, 2);
-        const sprite = guards.find(row => row.id === tower.id)?.towerSprite;
+        assert.equal(skills.find(row => row.skillId === tower.skillId)?.mode,
+            tower.id === 69002 ? ZCCombatEventType.Melee : ZCCombatEventType.Projectile);
+        const guard = guards.find(row => row.id === tower.id);
+        assert.ok(guard);
+        const sprite = towerSpriteOf({ id: Number(guard.id), towerSprite: guard.towerSprite as string | undefined });
         assert.equal(sprite, `tower-${tower.id}`);
         const meta = JSON.parse(readFileSync(`assets/resources/image/buildings/${sprite}.png.meta`, 'utf8'));
         assert.ok(Object.values(meta.subMetas).some(sub => (sub as { importer: string }).importer === 'sprite-frame'));

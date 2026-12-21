@@ -1,7 +1,7 @@
-import { _decorator, Button, Component, Graphics, Label, Sprite, SpriteFrame, UITransform } from 'cc';
+import { _decorator, Button, Component, Label, Sprite, SpriteFrame } from 'cc';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { BigMapUiEvent, type BigMapIntentEvent, BigMapIntent } from '../application/BigMapEvents';
-import { drawBigMapCardPanel } from './BigMapSkin';
+import { BIGMAP_HUD_COLORS } from './BigMapSkin';
 import { formatBigMapDuration } from './BigMapPresentationText';
 
 const { ccclass, property } = _decorator;
@@ -31,7 +31,7 @@ export interface IBigMapPlotCardContent {
 
 @ccclass('BigMapPlotCard')
 export class BigMapPlotCard extends Component {
-    @property(Graphics) private background: Graphics = null!;
+    @property(Sprite) private background: Sprite = null!;
     @property(Sprite) private thumbnail: Sprite = null!;
     @property(Label) private title: Label = null!;
     @property(Label) private status: Label = null!;
@@ -61,8 +61,7 @@ export class BigMapPlotCard extends Component {
 
     private paintBackground(): void {
         if (this.painted) return;
-        const transform = this.node.getComponent(UITransform);
-        drawBigMapCardPanel(this.background, transform.width, transform.height);
+        this.background.color = BIGMAP_HUD_COLORS.card;
         this.painted = true;
     }
 

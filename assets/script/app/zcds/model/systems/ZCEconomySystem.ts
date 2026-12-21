@@ -525,7 +525,7 @@ export class ZCTowerDefenceWaveSystem {
         while (this.nextIndex < waves.length) {
             const wave = waves[this.nextIndex];
             if (!forceLastWave && wave.showAtSeconds > state.elapsedSeconds + 1e-9) {
-                if (this.nextIndex === 0 || this.forceOnField(state)) return;
+                if (this.nextIndex === 0 || !this.reachedEarlySpawnThreshold(wave, context)) return;
             }
             this.nextIndex += 1;
             state.nextDefenceWaveIndex = this.nextIndex;
@@ -554,9 +554,19 @@ export class ZCTowerDefenceWaveSystem {
         }
     }
 
-    private forceOnField(state: ZCSnapshot): boolean {
-        if (this.spawnQueue.length) return true;
-        return state.units.some((unit) => unit.owner !== ZCOwner.Player && unit.battleState !== ZCUnitBattleState.Dead);
+    /**
+     * 场景剩余提前出怪：场上存活 + 本波队列未出 ≤ `restMonsterNum` 时不等配置时间直接出本波。
+     * 阈值缺省 / 0 时等于「清场才提前」（旧行为）。
+     */
+    private reachedEarlySpawnThreshold(wave: ZCPveDefenceWave, context: IZCTowerDefenceContext): boolean {
+        const threshold = wave.restMonsterNum !== undefined && Number.isFinite(wave.restMonsterNum)
+            ? Math.max(0, Math.floor(wave.restMonsterNum)) : 0;
+        let remaining = 0;
+        for (const ticket of this.spawnQueue) remaining += Math.max(0, ticket.count - ticket.spawned);
+        for (const unit of context.state.units) {
+            if (unit.owner !== ZCOwner.Player && unit.battleState !== ZCUnitBattleState.Dead) remaining += 1;
+        }
+        return remaining <= threshold;
     }
 
     private advanceSpawnQueue(context: IZCTowerDefenceContext): void {

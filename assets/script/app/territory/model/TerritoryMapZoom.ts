@@ -53,6 +53,37 @@ export function territoryMapCameraOffset(
     };
 }
 
+/**
+ * 由内容层节点位置反解 `cc.ScrollView.scrollToOffset` 口径的滚动偏移（向右 / 向下为正）。
+ *
+ * 运行期 `MapLayer.position` 是相对视口（`MapViewport` 锚点居中）的坐标；引擎 3.8.8
+ * `scroll-view.ts` 的定向口径：视口左边界 `-vw/2`，`scrollToOffset(offset, 0)` 后
+ * 内容左边 = `-vw/2 - offset.x`（内容锚点居中 ⇒ 内容左边 = `position.x - content.width/2`），
+ * 移项得 `offset.x = (content.width - vw) / 2 - position.x`。纵向相反：
+ * 内容顶边 = `vh/2 + offset.y` = `position.y + content.height/2`
+ * ⇒ `offset.y = position.y + content.height/2 - vh/2`。
+ *
+ * 不能用「`vw/2 - 内容左边`」：那会多出一个 `vw`（视口 720 时横滚永远偏右 720，
+ * 缩放钉锚 / 留白补偿 / 战斗回城恢复相机都跟着偏）。也不用引擎 `getScrollOffset()`：
+ * 它的 x 符号与 `scrollToOffset` 相反（实测 offset=(100,200) 时返 (-100,200)），混用一次横滚反号。
+ */
+export function territoryMapScrollOffsetOf(
+    position: ITerritoryMapZoomOffset,
+    content: ITerritoryMapZoomSize,
+    viewport: ITerritoryMapZoomSize,
+): ITerritoryMapZoomOffset {
+    const cW = Number.isFinite(content.width) ? Math.max(0, content.width) : 0;
+    const cH = Number.isFinite(content.height) ? Math.max(0, content.height) : 0;
+    const vW = Number.isFinite(viewport.width) ? Math.max(0, viewport.width) : 0;
+    const vH = Number.isFinite(viewport.height) ? Math.max(0, viewport.height) : 0;
+    const px = Number.isFinite(position.x) ? position.x : 0;
+    const py = Number.isFinite(position.y) ? position.y : 0;
+    return {
+        x: (cW - vW) / 2 - px,
+        y: py + cH / 2 - vH / 2,
+    };
+}
+
 export function territoryMapZoomPinnedOffset(input: Readonly<{
     content: ITerritoryMapZoomSize;
     viewport: ITerritoryMapZoomSize;

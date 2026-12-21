@@ -181,9 +181,13 @@ test('八个业务页统一按 CardUpgrade 底部页签规范并收敛资源到 
             bgSpriteOn: (d, bar) => prefabNodeChild(d, bar, 'Plate'),
             backName: 'BtnBack',
             tabs: [{
-                nodeName: 'LevelTab', rightOffset: 10, text: '天赋',
+                nodeName: 'LevelTab', rightOffset: 153, text: '天赋',
                 iconNodeName: 'LevelEmblem', iconAsset: 'tab_talent_on', iconSize: [52, 52],
                 tabAsset: 'tab_bg_on', labelName: 'LevelTabLabel',
+            }, {
+                nodeName: 'SkinTab', rightOffset: 10, text: '皮肤',
+                iconNodeName: 'SkinEmblem', iconAsset: 'tab_skin_off', iconSize: [52, 52],
+                tabAsset: 'tab_bg_off', labelName: 'SkinTabLabel',
             }],
         },
         {

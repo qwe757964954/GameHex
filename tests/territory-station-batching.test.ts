@@ -17,6 +17,10 @@ import {
     TERRITORY_PVP_BUBBLE_PORTRAIT_SIZE, TERRITORY_PVP_BUBBLE_PORTRAIT_Y,
 } from '../assets/script/app/territory/model/TerritoryLevelBubble';
 import {
+    CONDITION_ICON_SCALE,
+    CONDITION_VALUE_SCALE,
+} from '../assets/script/app/territory/model/TerritoryConditionBadge';
+import {
     FakeButton,
     FakeColor,
     FakeLabel,
@@ -46,10 +50,11 @@ const loadStationView = loadTerritoryStationView;
  * 2026-11-10 用户第二轮口径把这一组整体缩小过（图标 1.1 → 0.85、数值 1.5 → 1.2、
  * 间距 2 → 1），当时用例里硬编码的 `1.1 / 1.5 / 2` 与派生坐标（`77.625` / `123`）一起全红
  * —— 抄一遍数字就等于「两边各改一半也能一起绿」，所以这里直接读模块导出。
+ * 缩放/间距常量的生产消费方是 `TerritoryStationView`（测试与视图共用同一份 model 真源）。
  */
 const STATION_MODULE = loadTerritoryStationModule();
-const ICON_SCALE = STATION_MODULE.CONDITION_ICON_SCALE as number;
-const VALUE_SCALE = STATION_MODULE.CONDITION_VALUE_SCALE as number;
+const ICON_SCALE = CONDITION_ICON_SCALE as number;
+const VALUE_SCALE = CONDITION_VALUE_SCALE as number;
 const GAP = STATION_MODULE.CONDITION_GAP as number;
 /** 图标节点未缩放时的可见宽（prefab `CaptionBg` 是 40×40，读不到就退回同一个兜底值）。 */
 const ICON_BASE_WIDTH = STATION_MODULE.CONDITION_ICON_WIDTH_FALLBACK as number;

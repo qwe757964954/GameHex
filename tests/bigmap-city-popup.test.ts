@@ -434,7 +434,11 @@ test('排行榜头像槽固定72像素CUSTOM尺寸并以圆形裁切，换大图
         assert.equal(transform._contentSize.height, 72);
         const parent = rows[(node._parent as IPrefabRef).__id__];
         const mask = parent._components.map((entry) => rows[entry.__id__]).find((entry) => entry.__type__ === 'cc.Mask');
-        assert.equal(mask._type, 1, 'GRAPHICS_ELLIPSE 圆形裁切');
+        assert.equal(mask, undefined, '头像不再使用 GRAPHICS_ELLIPSE Mask 断批');
+        const circleAvatar = node._components.map((entry) => rows[entry.__id__])
+            .find((entry) => entry.__type__ === '01878nXjfNErJIegipglTTn');
+        assert.ok(circleAvatar, '圆形头像裁切统一走 CircleAvatar');
+        assert.equal(circleAvatar.radius, 0.5);
     }
 });
 

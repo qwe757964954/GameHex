@@ -1,4 +1,8 @@
 
+export const CONDITION_ICON_SCALE = 0.85;
+
+export const CONDITION_VALUE_SCALE = 1.2;
+
 export const TERRITORY_CONDITION_CHEST_GAP = 1;
 
 export const TERRITORY_CONDITION_CHEST_SCALE = 0.665;

@@ -1,8 +1,8 @@
 /**
- * 民兵天赋（`assets/script/app/role/Militia*`）的单测。
+ * 角色天赋（`assets/script/app/role/Militia*`）的单测。
  *
  * 覆盖**判定层**（`MilitiaTable` / `MilitiaTypes`，零 `cc`，规则 78）+ 一张真表端到端
- * （`assets/remoteRef/armyLevel.json`）—— 只测纯函数，不碰引擎。
+ * （`assets/remoteRef/leadLevel.json`）—— 只测纯函数，不碰引擎。
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -22,7 +22,7 @@ import {
     talentStateOf,
 } from '../assets/script/app/role/MilitiaTable';
 import type { IMilitiaLevelRow } from '../assets/script/app/role/MilitiaTypes';
-import { MILITIA_ARMY_ID } from '../assets/script/app/role/MilitiaTypes';
+import { LEAD_LEVEL_ID } from '../assets/script/app/role/MilitiaTypes';
 
 /** 列式表（`{k, v, c:1}`）→ 行对象数组（与 `RefUtil.compressKeyRefDataFix` 同形）。 */
 function rowsOf(relPath: string): Array<Record<string, unknown>> {
@@ -34,32 +34,33 @@ function rowsOf(relPath: string): Array<Record<string, unknown>> {
     });
 }
 
-const levelRows = parseMilitiaLevelRows(rowsOf('assets/remoteRef/armyLevel.json'));
+const levelRows = parseMilitiaLevelRows(rowsOf('assets/remoteRef/leadLevel.json'));
 const modifiers = parseMilitiaModifiers(rowsOf('assets/remoteRef/skillAttrModifier.json'));
 
 /** 手搓三行（1/2/3 级），用于不依赖真表的定点断言。 */
 function fixture(): IMilitiaLevelRow[] {
     return parseMilitiaLevelRows([
-        { id: MILITIA_ARMY_ID, level: 1, costGoldCnt: 80, costItemID: 16014, costItemNum: 10, modifyDesc: '', attrList: null, icon: '图标_民兵天赋_21', modify: null },
-        { id: MILITIA_ARMY_ID, level: 2, costGoldCnt: 85, costItemID: 16014, costItemNum: 10, modifyDesc: '解锁"兵贵神速"选项', attrList: [26601401], icon: '图标_民兵天赋_1', modify: [26601407] },
-        { id: MILITIA_ARMY_ID, level: 3, costGoldCnt: 90, costItemID: 16014, costItemNum: 10, modifyDesc: '', attrList: [26601402], icon: '图标_民兵天赋_2', modify: null },
-        // 别的兵种 ⇒ 必须被过滤掉
-        { id: 66001, level: 1, costGoldCnt: 500, costItemID: 16001, costItemNum: 75, modifyDesc: '', attrList: null, icon: 'x', modify: null },
+        { id: LEAD_LEVEL_ID, level: 1, costGoldCnt: 80, costItemID: 18001, costItemNum: 10, modifyDesc: '', attrList: null, icon: '图标_民兵天赋_21', modify: null },
+        { id: LEAD_LEVEL_ID, level: 2, costGoldCnt: 85, costItemID: 18001, costItemNum: 10, modifyDesc: '僵尸种族：攻击+3%，生命+3%', attrList: [], icon: '图标_民兵天赋_1', modify: [26610107] },
+        { id: LEAD_LEVEL_ID, level: 3, costGoldCnt: 90, costItemID: 18001, costItemNum: 10, modifyDesc: '', attrList: [26610101], icon: '图标_民兵天赋_2', modify: null },
+        // 老民兵行 ⇒ 必须被过滤掉
+        { id: 66014, level: 1, costGoldCnt: 500, costItemID: 16014, costItemNum: 75, modifyDesc: '', attrList: null, icon: 'x', modify: null },
     ]);
 }
 
-test('行解析：只留民兵，按等级升序', () => {
+test('行解析：只留主角等级行（id=1001），按等级升序', () => {
     const rows = fixture();
     assert.equal(rows.length, 3);
     assert.deepEqual(rows.map((r) => r.level), [1, 2, 3]);
-    assert.ok(rows.every((r) => r.id === MILITIA_ARMY_ID));
+    assert.ok(rows.every((r) => r.id === LEAD_LEVEL_ID));
 });
 
-test('真表：民兵 201 级，1 级起、201 级止', () => {
-    assert.ok(levelRows.length > 0, 'armyLevel 表里必须能解析出民兵的行');
+test('真表：主角 201 级，1 级起、201 级止', () => {
+    assert.ok(levelRows.length > 0, 'leadLevel 表里必须能解析出主角的行');
     assert.equal(levelRows[0].level, 1);
     assert.equal(levelRows[levelRows.length - 1].level, levelRows.length);
     assert.equal(levelRows.length, 201);
+    assert.ok(levelRows.every((r) => r.id === LEAD_LEVEL_ID));
 });
 
 test('三态 + 图标后缀：已解锁带 _1，未解锁带 _0', () => {
@@ -91,9 +92,13 @@ test('effect：以 modify 优先，退回 attrList', () => {
     const cells = talentCellsOf(fixture(), 1, modifiers);
     const lv2 = cells.find((c) => c.level === 2)!;
     assert.equal(lv2.hasEffect, true);
-    // modify[0] = 26601407（不是 attrList 的 26601401）⇒ 名字必须来自 modify 那条。
-    assert.equal(lv2.effectName, modifiers.get(26601407)?.name ?? '');
-    assert.ok(lv2.effectName.length > 0);
+    // modify[0] = 26610107（不是 attrList 的 26610101）⇒ 名字必须来自 modify 那条。
+    assert.equal(lv2.effectName, modifiers.get(26610107)?.name ?? '');
+    assert.equal(lv2.effectName, '僵尸强化');
+    assert.equal(lv2.effectDesc, '僵尸种族：攻击+3%，生命+3%');
+    const lv3 = cells.find((c) => c.level === 3)!;
+    assert.equal(lv3.effectName, '暴击强化');
+    assert.equal(lv3.effectDesc, '角色暴击+0.25%');
 });
 
 test('消耗判定：金币与道具都要够', () => {
@@ -130,19 +135,32 @@ test('快照：红点按当前等级行的消耗判', () => {
     assert.equal(buildMilitiaSnapshot(fixture(), 0, modifiers, 999, 999).level, 1, '等级读不到兜 1');
 });
 
-test('总览：属性聚合并走 armyTalent 显示名', () => {
-    // 真表：1 级没有 attrList，2 级起有 ⇒ 当前 3 级时应聚合出 2、3 两级的属性。
-    const attrs = talentAttrsOf(levelRows, 3, modifiers);
-    assert.ok(attrs.length > 0, '3 级时应当有聚合属性');
-    for (const line of attrs) assert.match(line, /^.+[+-]?\d+\.\d%$/);
+test('总览：属性聚合走 armyTalent 显示名，并按数据键区分单位', () => {
+    // 真表：1、2 级没有 attrList，3 级起有 ⇒ 当前 3 级只聚合出 3 级的「角色暴击+0.25%」。
+    assert.deepEqual(talentAttrsOf(levelRows, 3, modifiers), ['角色暴击+0.25%']);
 
-    // 显示名必须是 armyTalent 映射后的（26601401 的 data key 是「民兵暴击率」，
-    // armyTalent 把它映射成同名 ⇒ 这里只断言「不是空 key 也没带百分号」）。
-    assert.ok(attrs.every((a) => !a.startsWith('+')));
+    const mixed = talentAttrsOf(parseMilitiaLevelRows([
+        { id: LEAD_LEVEL_ID, level: 1, attrList: [26610103], modify: [] },
+        { id: LEAD_LEVEL_ID, level: 2, attrList: [26610103], modify: [] },
+        { id: LEAD_LEVEL_ID, level: 3, attrList: [26610104], modify: [] },
+        { id: LEAD_LEVEL_ID, level: 4, attrList: [26610105], modify: [] },
+        { id: LEAD_LEVEL_ID, level: 5, attrList: [26610108], modify: [] },
+    ]), 5, modifiers);
+    assert.deepEqual(mixed, ['角色生命+400', '角色攻击+10', '角色攻速-0.005s', '角色攻击+5%', '角色生命+5%']);
+});
+
+test('真表：角色天赋全表文案不再出现「民兵」', () => {
+    const cells = talentCellsOf(levelRows, 201, modifiers);
+    for (const cell of cells) {
+        if (cell.hasEffect) assert.ok(cell.effectName.length > 0, `${cell.level} 级缺效果名`);
+        assert.ok(!cell.effectDesc.includes('民兵'), `${cell.level} 级描述仍含民兵：${cell.effectDesc}`);
+    }
+    for (const line of talentAttrsOf(levelRows, 201, modifiers)) assert.ok(!line.includes('民兵'), line);
+    for (const line of talentDescsOf(levelRows, 201)) assert.ok(!line.includes('民兵'), line);
 });
 
 test('总览：描述列表取 modifyDesc（只含有 modify 的行）', () => {
     const descs = talentDescsOf(fixture(), 3);
-    assert.deepEqual(descs, ['解锁"兵贵神速"选项'], '只有 2 级有 modify');
+    assert.deepEqual(descs, ['僵尸种族：攻击+3%，生命+3%'], '只有 2 级有 modify');
     assert.deepEqual(talentDescsOf(fixture(), 1), [], '1 级还没解锁任何 modify');
 });

@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { normalizeRefKvc, rowsOf } from './helpers/ref-kvc';
 import { test } from 'node:test';
 import { collectEntranceItems, EntranceBelond } from '../assets/script/app/main/MainEntranceTypes';
 import { resolveEntranceRoute } from '../assets/script/app/main/MainEntranceRoute';
 import { EMPTY_ENTRANCE_PLAYER_STATE, findBlockingEntranceCondition, indexOpenRowsByRefId, isEntranceRowVisible } from '../assets/script/app/main/MainEntranceVisible';
-import { WallModel, WallTab, type IWallTables } from '../assets/script/app/wall/model/WallModel';
+import { join } from 'node:path';
+import { configSource } from './helpers/config-source';
+import { wallSkillModifierId, WallModel, WallTab, type IWallTables } from '../assets/script/app/wall/model/WallModel';
 import { formatWallSkillProgress, formatWallStars } from '../assets/script/app/wall/view/WallPresentation';
 
 function table<T>(name: string, key?: string): T[] {
     const path = new URL(`../assets/remoteRef/${name}.json`, import.meta.url);
     const json = JSON.parse(readFileSync(path, 'utf8'));
     const data = key ? json[key] : json;
-    return data.v.map((row: unknown[]) => Object.fromEntries(data.k.map((key: string, i: number) => [key, row[i]])));
+    return rowsOf(normalizeRefKvc(data)) as T[];
 }
 
 const tables: IWallTables = {
@@ -122,4 +125,15 @@ test('没有旧关卡通关缓存时，城墙入口仍按 open 表的角色等�
     assert.equal(isEntranceRowVisible(wall, byRefId, { ...state, roleLevel: 20 }), true);
     assert.equal(isEntranceRowVisible(byRefId.get(4), byRefId, { ...state, roleLevel: 20 }), false);
     assert.deepEqual(resolveEntranceRoute(unlocked[0].url), { kind: 'popup', key: 'wall' });
+});
+
+test('客户端省略 modify 时，全部城墙技能等级的修改器与服务端导出一致', () => {
+    const rows = JSON.parse(readFileSync(join(configSource('sever'), 'pvpWallSkillLevel.json'), 'utf8'));
+    assert.equal(rows.length, 44);
+    assert.equal(rows.length, tables.skills.length);
+    for (const skill of tables.skills) {
+        const row = rows.find((r: { id: number; level: number }) => r.id === skill.id && r.level === skill.level);
+        assert.deepEqual(row.modify, [wallSkillModifierId(skill.id, skill.level)]);
+        assert.ok(tables.modifiers.some(m => m.id === row.modify[0]));
+    }
 });

@@ -26,7 +26,7 @@ const renderWorld = readFileSync('assets/script/app/zcds/view/ZCGameRenderWorld.
 test('自选主城地图不在正式战斗地块上显示金币等资源文字', () => {
   assert.match(hexView, /hideNeutralResourceLabel\?: boolean/);
   assert.match(hexView, /resourceVisual && !hideNeutralResourceLabel/);
-  assert.match(renderWorld, /hideNeutralResourceLabel: frame\.mapConfig\.cityMode === 'select'/);
+  assert.match(renderWorld, /renderArgs\.hideNeutralResourceLabel = frame\.mapConfig\.cityMode === ZCCityMode\.Select/);
 });
 
 /**

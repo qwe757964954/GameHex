@@ -22,7 +22,7 @@ import {
     territoryMapOffsetForCell,
 } from '../assets/script/app/territory/model/TerritoryMapLayout';
 import { configureTerritoryMap } from '../assets/script/app/territory/model/TerritoryMapConfig';
-import { territoryHomeFocusCell } from '../assets/script/app/territory/model/TerritoryHomeFocus';
+import * as territoryHomeFocus from '../assets/script/app/territory/model/TerritoryHomeFocus';
 import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryTexts';
 import * as chestEntryGate from '../assets/script/app/main/ChestEntryGate';
 import * as quickFindGate from '../assets/script/app/main/QuickFindGate';
@@ -280,8 +280,8 @@ test('Boss focus stops map inertia and scrolls to the selected cell; missing tar
             // 桩少这一个方法就是 `is not a function`。
             setGuideShakeTarget() {},
         },
+        viewportTransform: { isValid: true, contentSize: viewport },
         mapScrollView: {
-            node: { getComponent: () => ({ contentSize: viewport }) },
             stopAutoScroll: () => calls.push(['stop']),
             scrollToOffset: (point: { x: number; y: number }, duration: number) => calls.push([point.x, point.y, duration]),
         },
@@ -350,13 +350,13 @@ test('battle return focus survives loading, is consumed once, and ignores anothe
         '../territory/model/TerritoryMapLayout': { territoryMapOffsetForCell },
         // 首屏镜头落点（第 101 批）：`renderAll` 的 `resetScroll` 分支会调它挑目标格。
         // 零 `cc` 的纯模型 ⇒ 喂真模块；给 `{}` 会 `not a function` / `.cellId` of undefined。
-        '../territory/model/TerritoryHomeFocus': { territoryHomeFocusCell },
+        '../territory/model/TerritoryHomeFocus': territoryHomeFocus,
     });
     const page = new MapPage();
     assert.equal(typeof page.setFocusCell, 'function', 'host return path requires this method');
     const calls: string[] = [];
     Object.assign(page, {
-        mapView: { renderMap: () => calls.push('map') },
+        mapView: { renderMap: () => calls.push('map'), resetMapZoom() {} },
         renderDetail() {},
         scrollToCell: (cellId: number) => calls.push(`focus:${cellId}`),
     });
@@ -366,6 +366,7 @@ test('battle return focus survives loading, is consumed once, and ignores anothe
         // 这就是本用例的 `focus:0` 期望值（"没有焦点格 ⇒ 回初始点位"的那一条）。
         map: { sites: [], startCellId: 0 },
         stageByCell: new Map(),
+        monsterBoxes: [],
         randomResourceOpenableCells: [],
         progress: {
             isCellUnlocked: () => false,
@@ -412,8 +413,8 @@ test('return focus retries an unlaid-out viewport at most three times and drops 
             // 同上：`scrollToCell` 会调它（§106）。
             setGuideShakeTarget() {},
         },
+        viewportTransform: { isValid: true, contentSize: { width: 0, height: 0 } },
         mapScrollView: {
-            node: { getComponent: () => ({ contentSize: { width: 0, height: 0 } }) },
             stopAutoScroll() {}, scrollToOffset: () => { scrolls++; },
         },
     });

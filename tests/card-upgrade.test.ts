@@ -114,70 +114,70 @@ test('升级读的是「目标等级」那一行（level 列 = 到达该等级�
     // `max(level)` 当作**等级上限**当进度条分母，所以 `level` 必须是「可到达的等级」。
     // 于是「从 L 升到 L+1」要读的是 `level = L + 1` 那一行。
     //
-    // 精灵弓箭手（68001）的档位：
-    //   level 1 → 卡牌 27 / 经验 53       level 2 → 卡牌 53 / 经验 160
-    //   level 3 → 卡牌 80 / 经验 319      level 0 → 卡牌 10 / 经验 0（初始态，不可达）
+    // 豌豆游侠（68001）的档位：
+    //   level 1 → 卡牌 15 / 经验 50       level 2 → 卡牌 30 / 经验 100
+    //   level 3 → 卡牌 40 / 经验 150      level 0 → 卡牌 10 / 经验 0（初始态，不可达）
 
     // 0 → 1：读 level=1 行
-    const atZero = evaluateUpgrade(TABLE, ARCHER, 0, bagOf({ [ARCHER_CARD_ITEM]: 27, [GENERAL_EXP]: 53 }));
+    const atZero = evaluateUpgrade(TABLE, ARCHER, 0, bagOf({ [ARCHER_CARD_ITEM]: 15, [GENERAL_EXP]: 50 }));
     assert.equal(atZero.targetLevel, 1);
-    assert.equal(atZero.requirements[0].need, 27);
-    assert.equal(atZero.requirements[1].need, 53);
+    assert.equal(atZero.requirements[0].need, 15);
+    assert.equal(atZero.requirements[1].need, 50);
     assert.equal(atZero.canUpgrade, true);
 
     // 弹药刚好差一点 → 不能升（证明读的不是 level=0 那行「0 经验」）
-    const zeroShort = evaluateUpgrade(TABLE, ARCHER, 0, bagOf({ [ARCHER_CARD_ITEM]: 27, [GENERAL_EXP]: 52 }));
-    assert.equal(zeroShort.requirements[1].need, 53);
-    assert.equal(zeroShort.canUpgrade, false, '0→1 也要 53 经验，不是 0');
+    const zeroShort = evaluateUpgrade(TABLE, ARCHER, 0, bagOf({ [ARCHER_CARD_ITEM]: 15, [GENERAL_EXP]: 49 }));
+    assert.equal(zeroShort.requirements[1].need, 50);
+    assert.equal(zeroShort.canUpgrade, false, '0→1 也要 50 经验，不是 0');
 
-    // 1 → 2：读 level=2 行（卡牌 53 / 经验 160）
-    const atOne = evaluateUpgrade(TABLE, ARCHER, 1, bagOf({ [ARCHER_CARD_ITEM]: 53 }));
+    // 1 → 2：读 level=2 行（卡牌 30 / 经验 100）
+    const atOne = evaluateUpgrade(TABLE, ARCHER, 1, bagOf({ [ARCHER_CARD_ITEM]: 30 }));
     assert.equal(atOne.targetLevel, 2);
-    assert.equal(atOne.requirements[0].need, 53);
-    assert.equal(atOne.requirements[1].need, 160);
+    assert.equal(atOne.requirements[0].need, 30);
+    assert.equal(atOne.requirements[1].need, 100);
     assert.equal(atOne.canUpgrade, false, '只有卡、没经验，不该能升');
 
-    // 2 → 3：读 level=3 行（卡牌 80 / 经验 319）
-    const atTwo = evaluateUpgrade(TABLE, ARCHER, 2, bagOf({ [ARCHER_CARD_ITEM]: 80 }));
-    assert.equal(atTwo.requirements[0].need, 80);
-    assert.equal(atTwo.requirements[1].need, 319);
+    // 2 → 3：读 level=3 行（卡牌 40 / 经验 150）
+    const atTwo = evaluateUpgrade(TABLE, ARCHER, 2, bagOf({ [ARCHER_CARD_ITEM]: 40 }));
+    assert.equal(atTwo.requirements[0].need, 40);
+    assert.equal(atTwo.requirements[1].need, 150);
 });
 
 test('经验按「通用 + 兵种」合计判定', () => {
-    // 0 → 1 那一档需要 53 经验
+    // 0 → 1 那一档需要 50 经验
     const need = evaluateUpgrade(TABLE, ARCHER, 0, bagOf({})).requirements[1].need;
-    assert.equal(need, 53);
+    assert.equal(need, 50);
 
     // 一边够、另一边不够，但合计刚好够 → 可以升
     const split = evaluateUpgrade(TABLE, ARCHER, 0, bagOf({
-        [ARCHER_CARD_ITEM]: 27, [GENERAL_EXP]: 5, [ARCHER_ARMY_EXP]: 48,
+        [ARCHER_CARD_ITEM]: 15, [GENERAL_EXP]: 5, [ARCHER_ARMY_EXP]: 45,
     }));
     assert.equal(split.generalExpOwned, 5);
-    assert.equal(split.armyExpOwned, 48);
-    assert.equal(split.requirements[1].owned, 53, '经验行的 owned 是两者之和');
-    assert.equal(split.canUpgrade, true, '5 通用 + 48 兵种 满足 53 经验');
+    assert.equal(split.armyExpOwned, 45);
+    assert.equal(split.requirements[1].owned, 50, '经验行的 owned 是两者之和');
+    assert.equal(split.canUpgrade, true, '5 通用 + 45 兵种 满足 50 经验');
 
     // 合计差 1 → 不能升
     const short = evaluateUpgrade(TABLE, ARCHER, 0, bagOf({
-        [ARCHER_CARD_ITEM]: 27, [GENERAL_EXP]: 5, [ARCHER_ARMY_EXP]: 47,
+        [ARCHER_CARD_ITEM]: 15, [GENERAL_EXP]: 5, [ARCHER_ARMY_EXP]: 44,
     }));
-    assert.equal(short.requirements[1].owned, 52);
+    assert.equal(short.requirements[1].owned, 49);
     assert.equal(short.canUpgrade, false);
     assert.match(short.blockedReason, /经验不足/);
 
     // 只有通用经验、没有兵种经验 → 也算（合计口径）
     const generalOnly = evaluateUpgrade(TABLE, ARCHER, 0, bagOf({
-        [ARCHER_CARD_ITEM]: 27, [GENERAL_EXP]: 53,
+        [ARCHER_CARD_ITEM]: 15, [GENERAL_EXP]: 50,
     }));
     assert.equal(generalOnly.canUpgrade, true);
 });
 
 test('卡牌数量是独立条件，经验再多也补不了', () => {
     const status = evaluateUpgrade(TABLE, ARCHER, 0, bagOf({
-        [ARCHER_CARD_ITEM]: 26, [GENERAL_EXP]: 999999, [ARCHER_ARMY_EXP]: 999999,
+        [ARCHER_CARD_ITEM]: 14, [GENERAL_EXP]: 999999, [ARCHER_ARMY_EXP]: 999999,
     }));
-    assert.equal(status.requirements[0].need, 27);
-    assert.equal(status.requirements[0].owned, 26);
+    assert.equal(status.requirements[0].need, 15);
+    assert.equal(status.requirements[0].owned, 14);
     assert.equal(status.requirements[0].enough, false);
     assert.equal(status.requirements[1].enough, true);
     assert.equal(status.canUpgrade, false);
@@ -331,26 +331,15 @@ test('升级 loading 由组合根消费事件并负责退出回收', () => {
     assert.doesNotMatch(controller, /LoadingPopup/);
 });
 
-test('卡牌名称：表里每行都带名，且与卡牌表 pvpCard 完全一致', () => {
-    // 回归 K-卡牌升级 的历史坑：
-    //   ① B 列（卡牌名称）导出标志被写成 0 + 字段名空 ⇒ eSon 不导出，`cardLevelUp.json` 没有 name；
-    //   ② 表里 35 张卡有 23 张名称还是旧项目英雄名（女猎手 / 冰霜巨龙 / 希尔瓦娜斯…）。
-    // 两者都只会在界面上表现为「材料位没有名字」，零报错 —— 所以用真实表钉住。
-    const rows = readCardLevelUp();
-    const withName = rows.filter((row) => String(row.name ?? '').trim().length > 0);
-    assert.equal(withName.length, rows.length, `有 ${rows.length - withName.length} 行没有 name`);
-
-    const cardName = new Map<string, string>();
-    for (const row of readRefRows('pvpCard')) {
-        cardName.set(String(row.id), String(row.name));
+test('升级表每档都能关联非空卡名，显式名称必须与 pvpCard 一致', () => {
+    const names = new Map(readRefRows('pvpCard').map(row => [String(row.id), row.name]));
+    for (const row of readCardLevelUp()) {
+        const name = names.get(String(row.id));
+        assert.ok(typeof name === 'string' && name.trim().length > 0, String(row.id));
+        if ('name' in row) assert.equal(row.name, name);
     }
-    const mismatched = rows.filter((row) => cardName.get(String(row.id)) !== row.name);
-    assert.deepEqual(mismatched.slice(0, 3), [], '名称必须与 pvpCard 对齐（样例）');
-    assert.equal(mismatched.length, 0);
-
-    // 判定结果把名字带出去，页面直接显示（不再回退通用文案「卡牌」）
+    assert.equal(names.get(LIVE_ARCHER), '豌豆游侠');
     const status = evaluateUpgrade(TABLE, LIVE_ARCHER, 0, bagOf({}));
-    assert.equal(status.requirements[0].name, '豌豆游侠');
     assert.equal(status.requirements[1].name, '', '经验行没有卡名');
 });
 

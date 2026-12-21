@@ -90,6 +90,15 @@ export class TerritoryChestRescueBubbleView {
         return this.visuals.size > 0;
     }
 
+    /**
+     * 某格的「救救我！」气泡根节点（没建 / 已失效 ⇒ `null`）。
+     * 只给引导光圈做并集用：气泡挂在 `StationBadgeLayer`，不与地块同父 ⇒ 要单独取。
+     */
+    getBubbleNode(cellId: number): Node | null {
+        const visual = this.visuals.get(cellId);
+        return visual && visual.node.isValid ? visual.node : null;
+    }
+
     clear(): void {
         for (const visual of this.visuals.values()) this.destroyVisual(visual);
         this.visuals.clear();

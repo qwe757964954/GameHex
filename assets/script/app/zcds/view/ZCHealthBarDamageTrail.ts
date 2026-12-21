@@ -1,4 +1,5 @@
-import { Graphics, Node, ProgressBar, UITransform } from 'cc';
+import { Node, ProgressBar, Sprite, SpriteFrame, UITransform } from 'cc';
+import { getSharedWhiteFrame, setSharedWhiteFrame } from '../../common/CommonPrimitiveFrames';
 import {
     HEALTH_BAR_DAMAGE_TRAIL_SECONDS,
     healthBarDamageTrailWidth,
@@ -14,20 +15,27 @@ const DAMAGE_TRAIL_FALLBACK_HEIGHT = 8;
 const DAMAGE_TRAIL_NODE_NAME = 'ZCDamageTrail';
 
 export interface ZCHealthBarTrailGeometry {
-    readonly parent: Node;
-    readonly left: number;
-    readonly totalLength: number;
-    readonly height: number;
+    parent: Node;
+    left: number;
+    totalLength: number;
+    height: number;
+    /** 白条中心的局部 y（多层血条用；缺省 0 = 居中）。*/
+    y?: number;
 }
 
 export class ZCHealthBarDamageTrail {
     private node: Node | null = null;
-    private graphics: Graphics | null = null;
+    private sprite: Sprite | null = null;
+    private transform: UITransform | null = null;
 
     private lastRatio = Number.NaN;
 
     private fromRatio = 0;
     private startedAt = Number.NaN;
+
+    static setWhiteSpriteFrame(frame: SpriteFrame | null): void {
+        setSharedWhiteFrame(frame);
+    }
 
     reset(): void {
         this.lastRatio = Number.NaN;
@@ -66,15 +74,15 @@ export class ZCHealthBarDamageTrail {
     }
 
     private draw(geometry: ZCHealthBarTrailGeometry, progress: number, width: number): void {
-        const graphics = this.ensureGraphics(geometry.parent);
+        const sprite = this.ensureSprite(geometry.parent);
         const node = this.node;
-        if (!graphics || !node) return;
+        const transform = this.transform;
+        if (!sprite || !node || !transform) return;
         const height = geometry.height > 0 ? geometry.height : DAMAGE_TRAIL_FALLBACK_HEIGHT;
-        graphics.enabled = true;
-        graphics.clear();
-        graphics.fillColor = DAMAGE_TRAIL_COLOR;
-        graphics.rect(geometry.left + geometry.totalLength * progress, -height / 2, width, height);
-        graphics.fill();
+        sprite.enabled = true;
+        sprite.color = DAMAGE_TRAIL_COLOR;
+        transform.setContentSize(width, height);
+        node.setPosition(geometry.left + geometry.totalLength * progress + width / 2, geometry.y ?? 0, 0);
         node.active = true;
     }
 
@@ -92,36 +100,42 @@ export class ZCHealthBarDamageTrail {
         };
     }
 
-    private ensureGraphics(parent: Node): Graphics | null {
+    private ensureSprite(parent: Node): Sprite | null {
         if (this.node && this.node.isValid === true && this.node.parent === parent) {
-            return this.graphics;
+            return this.sprite;
         }
         this.node = null;
-        this.graphics = null;
+        this.sprite = null;
+        this.transform = null;
         const node = new Node(DAMAGE_TRAIL_NODE_NAME);
         node.layer = parent.layer;
-        node.addComponent(UITransform).setContentSize(1, 1);
-        const graphics = node.addComponent(Graphics);
+        const transform = node.addComponent(UITransform);
+        transform.setContentSize(1, 1);
+        const sprite = node.addComponent(Sprite);
+        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        sprite.trim = false;
+        sprite.spriteFrame = getSharedWhiteFrame();
+        sprite.color = DAMAGE_TRAIL_COLOR;
         node.setParent(parent);
 
         node.setSiblingIndex(0);
         this.node = node;
-        this.graphics = graphics;
-        return graphics;
+        this.sprite = sprite;
+        this.transform = transform;
+        return sprite;
     }
 
     private hide(): void {
         const node = this.node;
-        const graphics = this.graphics;
-        if (!node || !graphics) return;
+        const sprite = this.sprite;
+        if (!node || !sprite) return;
         if (node.isValid !== true) {
             this.node = null;
-            this.graphics = null;
+            this.sprite = null;
+            this.transform = null;
             return;
         }
-        if (!node.active && graphics.enabled === false) return;
-        graphics.clear();
-        graphics.enabled = false;
+        sprite.enabled = false;
         node.active = false;
     }
 }

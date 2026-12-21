@@ -1,10 +1,11 @@
 import { JsonAsset } from 'cc';
 import type { AssetService } from '../../../core/asset/AssetService';
+import { isResourceLoadCancelled } from '../../../core/asset/ResourceLoadQueue';
 import { LEVEL_INFO_TABLE } from '../../../core/config/TableNames';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
 import { configureTerritoryMap, TERRITORY_SITE_TYPE, type TerritorySite } from '../model/TerritoryMapConfig';
 import { buildChapterSelectRows, type IChapterSelectMapInfo, type IChapterSelectRow } from '../model/ChapterSelectRows';
-import { TerritoryChapterInfoRepository } from './TerritoryChapterInfoRepository';
+import type { TerritoryChapterInfoRepository } from './TerritoryChapterInfoRepository';
 import { territoryMapPath } from './TerritoryPageAssets';
 import { createTerritorySaveStore, readTerritorySaveOwner } from './TerritorySaveStoreAdapter';
 
@@ -82,6 +83,7 @@ async function loadMapInfo(
             ...(finalBossCells.length ? { finalBossCells } : {}),
         };
     } catch (error) {
+        if (isResourceLoadCancelled(error)) throw error;
         console.warn(`[ChapterSelect] 章节 ${chapterId} 地图读取失败，按未开放处理`, error);
         return null;
     }
@@ -90,9 +92,10 @@ async function loadMapInfo(
 export async function loadChapterSelectRows(
     resources: Pick<IControllerResources, 'assets' | 'configs'>,
     currentChapterId: number,
+    chapterInfo: Pick<TerritoryChapterInfoRepository, 'availableChapters'>,
 ): Promise<IChapterSelectRow[]> {
     const store = createTerritorySaveStore(readTerritorySaveOwner());
-    const availableChapters = TerritoryChapterInfoRepository.instance.availableChapters;
+    const availableChapters = chapterInfo.availableChapters;
     const [chapterConfigs, levels] = await Promise.all([
         resources.configs.getTable<IChapterNameConfig>('chapterName'),
         resources.configs.getTable<ILevelStageRow>(LEVEL_INFO_TABLE),

@@ -1,4 +1,5 @@
-import { Animation, AssetManager, assetManager, Color, Graphics, instantiate, Node, Prefab, resources, sp, UITransform, Vec3 } from 'cc';
+import { loadAssetBundle } from '../../../platform/cocos/AssetBundleLoader';
+import { Animation, AssetManager, Color, Graphics, instantiate, Node, Prefab, resources, sp, UITransform, Vec3 } from 'cc';
 import { zcEffectAnchorOf, zcEffectLiftYOf, zcEffectNodeScaleOf, ZCEffectAnchor } from '../model/ZCEffectCatalog';
 import type { ITestKapaiStageLayout } from '../model/ZCTestKapaiModel';
 import { ZC_SPINE_CANVAS_TARGET_HEIGHT } from '../view/ZCUnitView';
@@ -445,18 +446,11 @@ export class ZCTestKapaiStage {
         return prefab;
     }
 
-    private ensureBattleBundle(): Promise<AssetManager.Bundle> {
-        if (this.battleBundle) return Promise.resolve(this.battleBundle);
-        return new Promise<AssetManager.Bundle>((resolve, reject) => {
-            assetManager.loadBundle(BATTLE_BUNDLE, (error: Error | null, bundle: AssetManager.Bundle) => {
-                if (error || !bundle) {
-                    reject(error ?? new Error('battle 包加载失败'));
-                    return;
-                }
-                this.battleBundle = bundle;
-                resolve(bundle);
-            });
-        });
+    private async ensureBattleBundle(): Promise<AssetManager.Bundle> {
+        if (this.battleBundle) return this.battleBundle;
+        const bundle = await loadAssetBundle(BATTLE_BUNDLE);
+        this.battleBundle = bundle;
+        return bundle;
     }
 }
 

@@ -18,6 +18,7 @@ import { parsePrefabSize } from '../../../core/table/RowParse';
 import { PVP_CARD_TABLE } from '../../../core/config/TableNames';
 import { EffectAsset, Material, Prefab, sp } from 'cc';
 import { RefUtil } from '../../../framework/ref/RefUtil';
+import { ResourceLoadCancelledError, isResourceLoadCancelled } from '../../../core/asset/ResourceLoadQueue';
 
 export class TerritoryChapterLoader implements ITerritoryChapterLoader {
     private outlineMaterial: Material | null = null;
@@ -33,13 +34,16 @@ export class TerritoryChapterLoader implements ITerritoryChapterLoader {
     }
 
     async load(chapterId: number): Promise<ITerritoryChapterBundle | null> {
+        if (this.disposed) throw new ResourceLoadCancelledError();
         const [mapJson, campaign] = await Promise.all([
             loadTerritoryMapJson(this.assets, chapterId),
             loadTerritoryCampaign(chapterId),
         ]);
+        if (this.disposed) throw new ResourceLoadCancelledError();
         if (mapJson == null) return null;
         const sourceMap = configureTerritoryMap(mapJson);
         const art = await loadTerritoryBattleArt(this.assets, sourceMap.background);
+        if (this.disposed) throw new ResourceLoadCancelledError();
         const patrolIds = new Set<number>();
         for (let i = 0; i < sourceMap.sites.length; i++) {
             const patrolId = sourceMap.sites[i].patrolId;
@@ -80,11 +84,12 @@ export class TerritoryChapterLoader implements ITerritoryChapterLoader {
                     .then(data => {
                         if (!this.disposed) patrolRedSkeletons.set(id, data);
                     }, error => {
+                        if (isResourceLoadCancelled(error)) throw error;
                         if (!this.disposed) console.warn('[Territory] 巡逻怪红方资源加载失败，沿用原色压暗', redPath, error);
                     }));
             }
             await Promise.all(monsterTasks);
-            if (this.disposed) return null;
+            if (this.disposed) throw new ResourceLoadCancelledError();
         }
         const heroCardIds = new Set<number>();
         const rescueRules = campaign.chestRescueRules;
@@ -128,10 +133,12 @@ export class TerritoryChapterLoader implements ITerritoryChapterLoader {
                     heroPrefabSizes.set(id, prefabSize);
                     heroPrefabs.set(id, prefab);
                 }).catch((error) => {
+                    if (isResourceLoadCancelled(error)) throw error;
                     console.warn(`[Territory] 救援主角卡 ${id} 预载失败，这一格只留宝箱：${String(error)}`);
                 }));
             }
             await Promise.all(heroTasks);
+            if (this.disposed) throw new ResourceLoadCancelledError();
         }
         let monsterOutlineMaterial: Material | null = null;
         if (monsterIds.size && !this.disposed) {
@@ -140,17 +147,20 @@ export class TerritoryChapterLoader implements ITerritoryChapterLoader {
             } else {
                 try {
                     const effect = await this.assets.load(TERRITORY_PATROL_OUTLINE_EFFECT_PATH, EffectAsset);
-                    if (effect && !this.disposed) {
+                    if (this.disposed) throw new ResourceLoadCancelledError();
+                    if (effect) {
                         const material = new Material();
                         material.initialize({ effectAsset: effect });
                         this.outlineMaterial = material;
                         monsterOutlineMaterial = material;
                     }
                 } catch (error) {
+                    if (isResourceLoadCancelled(error)) throw error;
                     console.warn(`[Territory] 巡逻野怪描边 shader 加载失败，本次只压暗不描边：${String(error)}`);
                 }
             }
         }
+        if (this.disposed) throw new ResourceLoadCancelledError();
         return {
             mapJson,
             campaign: {

@@ -122,56 +122,22 @@ test('★弹窗暗底与领地页 TerritorySiteDetail 的 Dim 逐通道同值（
     );
 });
 
-// ── 2. 三层结构 ─────────────────────────────────────────────
+// ── 2. 地块卡片底板九宫格 Sprite ──────────────────────────────
 
-test('卡面板三层叠加：近黑描边 → 卡面各收 2px → 金线再收 2px', () => {
-    const skin = skinModule();
-    const calls: any[][] = [];
-    const graphics = {
-        fillColor: null as unknown,
-        strokeColor: null as unknown,
-        lineWidth: 0,
-        clear: () => calls.push(['clear']),
-        roundRect: (...args: number[]) => calls.push(['roundRect', ...args]),
-        fill: () => calls.push(['fill']),
-        stroke: () => calls.push(['stroke']),
-    };
-    skin.drawBigMapCardPanel(graphics, 200, 100, 10);
-
-    assert.deepEqual(calls.map((call) => call[0]),
-        ['clear', 'roundRect', 'fill', 'roundRect', 'fill', 'roundRect', 'stroke']);
-
-    const [, outer, , innerFill, , innerStroke] = calls;
-    assert.deepEqual(outer.slice(1), [-100, -50, 200, 100, 10], '描边按整块铺');
-    assert.deepEqual(innerFill.slice(1), [-98, -48, 196, 96, 8], '卡面各收 2px');
-    assert.deepEqual(innerStroke.slice(1), [-96, -46, 192, 92, 6], '金线再收 2px');
-    assert.ok(graphics.lineWidth > 0 && graphics.lineWidth <= 1.5,
-        '金线只能是 1px 级细线，粗了就成第二道边框');
-});
-
-test('圆角被面板尺寸夹住，不会画出负半径（通栏条 radius 0 也不能把描边吃掉）', () => {
-    const skin = skinModule();
-    const calls: any[][] = [];
-    const graphics = {
-        fillColor: null, strokeColor: null, lineWidth: 0,
-        clear: () => undefined,
-        roundRect: (...args: number[]) => calls.push(args),
-        fill: () => undefined,
-        stroke: () => undefined,
-    };
-    skin.drawBigMapCardPanel(graphics, 40, 20, 32);
-    for (const args of calls) {
-        assert.ok(args[args.length - 1] >= 0, `半径不得为负：${args}`);
-        assert.ok(args[2] > 0 && args[3] > 0, `宽高不得为负：${args}`);
-    }
-    calls.length = 0;
-    // radius 0（通栏）：inset 不能跟着圆角一起归零，否则底色盖满、描边消失。
-    // ⚠️ 这个 `graphics` 只把 `roundRect` 入列（clear/fill/stroke 都是空实现），
-    //    所以下标就是三层：0 = 描边、1 = 卡面、2 = 金线。
-    skin.drawBigMapCardPanel(graphics, 400, 40, 0);
-    assert.deepEqual(calls[0], [-200, -20, 400, 40, 0], '描边仍是整块');
-    assert.deepEqual(calls[1], [-198, -18, 396, 36, 0], '卡面仍要收 2px');
-    assert.deepEqual(calls[2], [-196, -16, 392, 32, 0], '金线再收 2px');
+test('PlotCard 底板改用通用九宫格圆角 Sprite，不再挂 cc.Graphics', () => {
+    const colors = skinModule().BIGMAP_HUD_COLORS;
+    const card = prefabNode('PlotCard');
+    assert.ok(card, 'PlotCard 节点必须存在');
+    assert.equal(prefabComponent(card, 'cc.Graphics'), undefined, 'PlotCard 不再使用 cc.Graphics');
+    const sprite = prefabComponent(card, 'cc.Sprite');
+    assert.ok(sprite, 'PlotCard 必须挂 cc.Sprite');
+    assert.equal(sprite._type, 1, '必须为 SLICED 九宫格');
+    assert.equal(sprite._isTrimmedMode, false, 'CUSTOM Sprite 必须关 trim');
+    assert.deepEqual(
+        [sprite._color.r, sprite._color.g, sprite._color.b, sprite._color.a],
+        [colors.card.r, colors.card.g, colors.card.b, colors.card.a],
+        '底板染色须与 BIGMAP_HUD_COLORS.card 一致',
+    );
 });
 
 // ── 3. 贴图 ────────────────────────────────────────────────

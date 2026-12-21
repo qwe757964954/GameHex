@@ -295,8 +295,8 @@ test('真实模型首次集火唤醒后，命中的射程外攻击者会收到�
     };
     const monster = access.state.hexes[center.id];
     assert.equal(isZCAwakeMonster(monster), false);
-    // 点击路由：没唤醒的野怪格不算集火格（点它等于什么都没点），唤醒后才接管地块点击。
-    assert.equal(model.isMonsterFocusHex(monster.id), false);
+    // 点击路由：未激活的野怪格也接管地块点击（与集火按钮同效：点了由模型判相邻并激活）。
+    assert.equal(model.isMonsterFocusHex(monster.id), true);
     assert.equal(model.toggleMonsterFocus(monster.id), true);
     assert.equal(isZCAwakeMonster(monster), true);
     assert.equal(model.isMonsterFocusHex(monster.id), true);

@@ -5,12 +5,12 @@ import { ZCGameModel } from '../assets/script/app/zcds/model/ZCGameModel';
 import { ZCStatusResolutionSystem } from '../assets/script/app/zcds/model/systems/ZCStatusResolutionSystem';
 import { configureZCMap, type ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
+import { compilePvpTables } from '../assets/script/app/zcds/model/ZCPvpConfigCompiler';
 import { captureZCMatchConfig } from '../assets/script/app/zcds/model/ZCMatchConfig';
 import type { ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
 import {
     compileZCLegacyExpression,
     parseZCLegacySkillEffectConfig,
-    parseZCLegacySkillViewBindings,
     ZCLegacyAttributeBag,
     ZCLegacySkillEffectRuntime,
 } from '../assets/script/app/zcds/model/ZCLegacySkillEffect';
@@ -72,39 +72,25 @@ test('连续施法只查公式引用的属性，攻击力和单位覆盖不串�
     assert.equal(unusedReads, 0);
 });
 
-test('真实 skillView/skillEffect/skillAttr 可完整编译并复现长枪兵公式', () => {
-    const empoweredByNormal = new Map(rows('pvpSkill').map((row) => [
-        Number(row.skillId), Number(row.empoweredSkillId) || undefined,
-    ]));
-    const bindings = parseZCLegacySkillViewBindings(rows('skillView'), empoweredByNormal);
-    const referenced = new Set(Object.values(bindings).flat());
-    const config = parseZCLegacySkillEffectConfig(
-        rows('skillAttr'), rows('skillEffect'), rows('skillBuff'), rows('pvpStatus'), referenced,
+test('当前技能配置已脱离旧四表，全部技能改走新公式倍率', () => {
+    const names = [
+        'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
+        'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
+        'skillAttrModifier', 'generalStar', 'pvpAttrMap', 'pvpModifierOverride',
+        'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'pvpSkillPlan',
+    ];
+    const compiled = compilePvpTables(
+        Object.fromEntries(names.map((name) => [name, rows(name)])) as unknown as ZCPvpTables,
     );
-    assert.deepEqual(bindings[30171], ['长枪兵_普攻']);
-    assert.deepEqual(bindings[36171], ['长枪兵_武将普攻']);
-    // Several legacy skillView rows left exSkillId empty; current pvpSkill owns
-    // that binding, so exHurt must still reach the empowered profile.
-    assert.deepEqual(bindings[36182], ['火法师_武将火球术']);
-    assert.equal(Object.keys(config.effectsByKey).length, referenced.size);
-
-    const runtime = new ZCLegacySkillEffectRuntime(config);
-    const normal = runtime.evaluate(bindings[30171], {
-        random: () => .5,
-        attributes: { 角色攻击力: 100 },
-        targetId: 7,
-    });
-    const empowered = runtime.evaluate(bindings[36171], {
-        random: () => .5,
-        attributes: { 角色攻击力: 100 },
-        targetId: 7,
-    });
-    assert.equal(normal.hasDamageFormula, true);
-    assert.equal(normal.damage, 196);
-    assert.equal(empowered.damage, 470.4);
-    assert.equal(runtime.evaluate(bindings[30251], {
-        random: () => .5, attributes: { 角色攻击力: 100 }, targetId: 7,
-    }).range, 100);
+    assert.equal(compiled.attackSkills['30171']?.legacyEffectKeys, undefined);
+    assert.equal(compiled.attackSkills['36171']?.legacyEffectKeys, undefined);
+    assert.equal(compiled.attackSkills['36182']?.legacyEffectKeys, undefined);
+    for (const profile of Object.values(compiled.attackSkills)) {
+        assert.equal(profile.legacyEffectKeys, undefined, `${profile.skillId} 不应再绑定旧 skillView`);
+    }
+    assert.equal(compiled.attackSkills['36171']?.damageRate, 2.4);
+    assert.deepEqual(compiled.legacySkillEffects.attributes, {});
+    assert.deepEqual(compiled.legacySkillEffects.effectsByKey, {});
 });
 
 test('buff 条件只抽一次随机并把 skillBuff 默认参数与公式覆盖合并', () => {
@@ -143,20 +129,17 @@ test('旧效果表跨段复制的相同行只执行一次，段内重复仍保�
     assert.equal(runtime.evaluate(['A'], { random: () => .5, attributes: {} }).damage, 20);
 });
 
-test('正式战斗优先使用旧公式，弹道快照恢复不重抽公式与 buff', () => {
+test('正式战斗走新公式，弹道快照恢复不重抽旧公式与 buff', () => {
     const names = [
         'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
         'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
         'skillAttrModifier', 'generalStar', 'pvpAttrMap', 'pvpModifierOverride',
         'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'pvpSkillPlan',
-        'skillAttr', 'skillView', 'skillEffect', 'skillBuff',
     ];
     loadPvpTables(Object.fromEntries(names.map((name) => [name, rows(name)])) as unknown as ZCPvpTables);
     configureZCMap(JSON.parse(readFileSync('tests/fixtures/zcds-legacy-map.json', 'utf8')));
     const captured = captureZCMatchConfig();
-    //  2026-11-09：68025 大威天芦自建普攻行 30858，不再借 30171（长枪兵普攻），
-    //  30171 只剩兵种单位在用 ⇒ 这里改用 68019 窝瓜人的 30191（轻骑兵普攻），
-    //  它仍在 skillView 里挂着旧公式，用例意图（旧公式优先）不变。
+    //  30191（轻骑兵普攻）不再绑定旧公式，改走 pvpSkill.damageRate（普攻为空 = 1 倍）。
     const sourceDefinition = captured.units.find((item) => item.attackProfile.skillId === 30191)!;
     const config = captureZCMatchConfig({
         ...captured,
@@ -184,23 +167,21 @@ test('正式战斗优先使用旧公式，弹道快照恢复不重抽公式与 b
     (model as any).sendAttack(source);
     const projectile = model.snapshot.projectiles[0];
     assert.ok(projectile);
-    // The match's current tier/deck attack scaling raises the standalone formula result；
-    // 轻骑兵公式（30191）在 attack=100 上比长枪兵那条高 14.8，故 207.2 → 222。
-    assert.equal(projectile.baseDamage, 222);
+    // 新公式：攻击 100 × 两档羁绊 +24% × 技能倍率 1 ≈ 124。
+    assert.equal(Math.round(projectile.baseDamage), 124);
     assert.deepEqual(projectile.legacyBuffs, []);
 
     const restored = new ZCGameModel(model.snapshot, () => { throw new Error('恢复在途弹道不应重算公式'); }, config);
     assert.deepEqual(restored.snapshot.projectiles[0].legacyBuffs, []);
-    assert.equal(restored.snapshot.projectiles[0].baseDamage, 222);
+    assert.equal(restored.snapshot.projectiles[0].baseDamage, projectile.baseDamage);
 });
 
-test('启用旧状态时，燃烧、流血、撕裂、击退和牵引可结算并恢复', () => {
+test('显式注入旧 Buff 类型时，燃烧、流血、撕裂、击退和牵引可结算并恢复', () => {
     const names = [
         'pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond',
         'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams',
         'skillAttrModifier', 'generalStar', 'pvpAttrMap', 'pvpModifierOverride',
         'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus', 'pvpSkillPlan',
-        'skillAttr', 'skillView', 'skillEffect', 'skillBuff',
     ];
     const tables = Object.fromEntries(names.map((name) => [name, rows(name)])) as unknown as ZCPvpTables;
     const enabledLegacyKeys = new Set(['燃烧', '流血', '撕裂', '击退', '牵引']);
@@ -212,6 +193,12 @@ test('启用旧状态时，燃烧、流血、撕裂、击退和牵引可结算�
     const baseConfig = captureZCMatchConfig();
     const config = captureZCMatchConfig({
         ...baseConfig,
+        // 旧 skillBuff 表已删除，遗留 Buff 运行时只在显式注入类型映射时验证。
+        legacySkillEffects: {
+            ...baseConfig.legacySkillEffects,
+            buffTypes: { 燃烧: '火法师点燃', 流血: '流血', 撕裂: '流血', 击退: '击退', 牵引: '牵引' },
+        },
+        bonds: [], // 单独验证 50 + 10 + 20 的状态伤害，不计全阵容 30% 减伤。
         map: { ...baseConfig.map, playerCount: 4 },
     });
     const definition = config.units.find((item) => item.attackProfile.skillId === 30191)!;

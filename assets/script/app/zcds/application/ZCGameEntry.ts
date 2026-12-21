@@ -83,6 +83,8 @@ export interface ZCGameEntryParams {
             isBoss?: boolean;
 
             monsterSize?: number;
+
+            restMonsterNum?: number;
         }>;
     };
 

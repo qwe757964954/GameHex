@@ -93,16 +93,19 @@
         "paths": ["List/Card0", "List/Card1", "List/Card2", "List/Card3", "List/Card4", "List/Card5", "List/Card6"],
         "props": {
           "nameLabel": ["Name", "cc.Label"],
-          "itemIcon": ["ItemBox/Icon", "cc.Sprite"],
-          "itemFrame": ["ItemBox/Frame", "cc.Sprite"],
-          "itemCount": ["ItemBox/Count", "cc.Label"],
+          "cardBg": ["Bg", "cc.Sprite"],
+          "itemIcon": ["Icon", "cc.Sprite"],
+          "itemCount": ["Count", "cc.Label"],
           "remainLabel": ["Remain", "cc.Label"],
           "priceIcon": ["Price/Icon", "cc.Sprite"],
           "priceValue": ["Price/Value", "cc.Label"],
           "priceIconSize": ["Price/Icon", "cc.UITransform"],
           "priceValueSize": ["Price/Value", "cc.UITransform"],
           "cardButton": ["", "node"],
-          "priceButton": ["Price", "node"]
+          "priceButton": ["Price", "node"],
+          "saleTag": ["SaleTag", "node"],
+          "saleText": ["SaleTag/SaleText", "cc.Label"],
+          "soldOut": ["Price/SoldOut", "node"]
         }
       }
     }

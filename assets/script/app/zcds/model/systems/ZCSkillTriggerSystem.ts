@@ -1615,8 +1615,9 @@ export class ZCSkillTriggerSystem {
         const left = unit.barrageShotsLeft ?? 0;
         if (left > 0) {
             if (now < (unit.barrageNextAt ?? 0)) return;
-            context.cast(ZCSkillCastKey.MissileBarrage, unit, runtime);
-            unit.barrageShotsLeft = left - 1;
+            const fired = context.cast(ZCSkillCastKey.MissileBarrage, unit, runtime);
+            if (!fired) delete unit.castHoldUntil;
+            unit.barrageShotsLeft = fired ? left - 1 : 0;
             unit.barrageNextAt = now + interval;
             if (unit.barrageShotsLeft <= 0) {
                 delete unit.barrageShotsLeft;
@@ -1627,17 +1628,12 @@ export class ZCSkillTriggerSystem {
         const every = Math.max(0, Math.round(params.barrageEvery ?? 0));
         if (!(every > 0)) return;
         const done = unit.completedAttackCount ?? 0;
-        const fired = unit.barrageFiredCount;
-        if (fired === undefined) { unit.barrageFiredCount = done; return; }
-        if (done - fired < every) return;
+        if (done - (unit.barrageFiredCount ?? 0) < every) return;
         if (typeof release === 'function' ? !release() : !release) return;
-        if (!context.cast(ZCSkillCastKey.MissileBarrage, unit, runtime)) return;
         unit.barrageFiredCount = done;
         const count = Math.max(1, Math.round(params.barrageCount ?? 1));
-        if (count > 1) {
-            unit.barrageShotsLeft = count - 1;
-            unit.barrageNextAt = now + interval;
-        }
+        unit.barrageShotsLeft = count;
+        unit.barrageNextAt = now;
 
         this.markCastAction(unit, now, true);
         unit.castHoldUntil = now + interval * (count - 1) + ZC_SELF_CAST_HOLD_SECONDS;

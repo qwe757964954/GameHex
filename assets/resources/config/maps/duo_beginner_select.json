@@ -832,6 +832,46 @@
       "row": 6,
       "column": 7,
       "groupId": 20001
+    },
+    {
+      "row": 6,
+      "column": 1,
+      "groupId": 14001
+    },
+    {
+      "row": 9,
+      "column": 0,
+      "groupId": 14006
+    },
+    {
+      "row": 9,
+      "column": 10,
+      "groupId": 14008
+    },
+    {
+      "row": 5,
+      "column": 10,
+      "groupId": 14009
+    },
+    {
+      "row": 1,
+      "column": 0,
+      "groupId": 14007
+    },
+    {
+      "row": 0,
+      "column": 9,
+      "groupId": 14007
+    },
+    {
+      "row": 14,
+      "column": 0,
+      "groupId": 14007
+    },
+    {
+      "row": 3,
+      "column": 2,
+      "groupId": 14007
     }
   ]
 }

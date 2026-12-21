@@ -364,7 +364,7 @@ test('主角皮肤复活头像闭环：tx_02/tx_03 资产在位，注入与清�
     const world = readFileSync('assets/script/app/zcds/view/ZCGameRenderWorld.ts', 'utf8');
     assert.ok(world.includes('setCaptainSkins(ownerCaptains: ZCMatchConfig[\'ownerCaptains\']): void'));
     assert.ok(world.includes('view.setCaptainRespawnHeadFrame(headFrame)'));
-    assert.ok(world.includes('view.initialize(definition, skinSkeletonData)'));
+    assert.ok(world.includes('view.initialize(definition, skinSkeletonData, unit.owner)'));
 
     const game = readFileSync('assets/script/app/zcds/ZCGame.ts', 'utf8');
     assert.ok(game.includes('captainSkinSkeletons: prepared.captainSkinSkeletons'));

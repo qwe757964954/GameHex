@@ -113,11 +113,15 @@ test('P2-13 领地站点：候选格判断复用缓存 Set', () => {
 
 test('P2-16 基地态 Graphics：按选择签名变化才重绘', () => {
     const source = read('assets/script/app/bigmap/view/BigMapBaseView.ts');
-    assert.match(source, /private readonly selectionSignatures = new Map<number, string>\(\);/, '描边签名缓存');
-    assert.match(source, /const previousSelection = this\.selectionSignatures\.get\(cell\.hexId\);/, '读取上次签名');
-    assert.match(source, /if \(previousSelection !== selectionSignature\)/, '签名不变不重绘');
-    assert.match(source, /if \(previousSelection !== undefined \|\| selectionSignature !== ''\) slot\.selection\.clear\(\);/, '按需 clear');
-    assert.match(source, /this\.selectionSignatures\.set\(cell\.hexId, selectionSignature\);/, '记录签名');
+    const layer = source.slice(source.indexOf('private renderSelectionLayer('));
+    assert.match(source, /private selectionLayerSignature = '';/, '共享层缓存');
+    assert.ok(layer.includes('signature = `${width}:${height}|`'));
+    assert.ok(layer.includes('signature += `${entry.kind}:${entry.x},${entry.y};`'));
+    const check = layer.indexOf('if (signature === this.selectionLayerSignature) return;');
+    const record = layer.indexOf('this.selectionLayerSignature = signature;');
+    assert.ok(check >= 0 && check < record && record < layer.indexOf('.clear();'), '重复签名在清空及重画之前返回');
+    assert.match(layer, /this\.selectionLayer\.clear\(\);\s*this\.selectionLayer\.enabled = false;/);
+    assert.match(layer, /graphics\.clear\(\);\s*for \(const entry of selections\)/);
     assert.doesNotMatch(source, /for \(const cell of this\.cells\) \{[\s\S]{0,200}slot\.selection\.clear\(\);[\s\S]{0,40}if \(isSelected\)/,
         '不得每格无条件 clear');
 });

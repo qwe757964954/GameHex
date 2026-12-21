@@ -451,6 +451,15 @@ class Sprite {
     type = Sprite.Type.SIMPLE;
     sizeMode = Sprite.SizeMode.TRIMMED;
     trim = true;
+    readonly colorInputs: FakeColor[] = [];
+    private tint = new FakeColor();
+    get color(): FakeColor {
+        return this.tint;
+    }
+    set color(value: FakeColor) {
+        this.colorInputs.push(value);
+        this.tint = new FakeColor(value.r, value.g, value.b, value.a);
+    }
 }
 
 class Mask {
@@ -478,8 +487,10 @@ class FakeNode {
     children: FakeNode[] = [];
     parent: FakeNode | null = null;
     position = { x: 0, y: 0, z: 0 };
+    scale = { x: 1, y: 1, z: 1 };
     readonly components: { ctor: unknown; instance: unknown }[] = [];
     gfx: Graphics | null = null;
+    sprite: Sprite | null = null;
     opacity: UIOpacity | null = null;
     private readonly transform = new UITransform();
     constructor(name = '') { this.name = name; }
@@ -490,6 +501,7 @@ class FakeNode {
                     : new ctor();
         this.components.push({ ctor, instance });
         if (ctor === Graphics) this.gfx = instance;
+        if (ctor === Sprite) this.sprite = instance;
         if (ctor === UIOpacity) this.opacity = instance;
         return instance;
     }
@@ -506,6 +518,7 @@ class FakeNode {
         return this.children.find((child) => child.name === name) ?? null;
     }
     setPosition(x: number, y: number, z: number): void { this.position = { x, y, z }; }
+    setScale(x: number, y: number, z: number): void { this.scale = { x, y, z }; }
 }
 
 const EXISTING_CHILDREN = ['Bg', 'Icon', 'Label', 'RedDot'] as const;
@@ -544,6 +557,10 @@ function createSandbox(
         '/math/RoundedRectPath': RoundedRectPath,
         '/MainTaskClaimFxSpec': MainTaskClaimFxSpec,
         '/MainTaskTheme': { createMainTaskInk: makeInk },
+        '/CommonPrimitiveFrames': {
+            getSharedWhiteFrame: () => ({ name: 'white' }),
+            getSharedSoftGlowFrame: () => ({ name: 'prim_soft_glow' }),
+        },
     };
     context.require = (id: string) => {
         if (id === 'cc') {
@@ -665,7 +682,7 @@ test('★★视图：描边 = 6px 淡柔晕 + **2px** 亮边，同一圆角矩�
     assert.ok(Math.abs(edge.roundRect.y + edge.roundRect.height / 2) < 1e-9);
 });
 
-test('★★视图：刷光 = 三层纯白竖条（宽→窄、弱→强），倾角烘在节点上', () => {
+test('★★视图：刷光 = 三层纯白 Sprite 竖条（宽→窄、弱→强），倾角烘在节点上', () => {
     const sandbox = createSandbox();
     const Fx = sandbox.load();
     const entry = makeEntry();
@@ -674,20 +691,22 @@ test('★★视图：刷光 = 三层纯白竖条（宽→窄、弱→强），�
 
     const sweep = childNamed(entry, 'TaskFxSweep');
     assert.equal(sweep.angle, MAIN_TASK_CLAIM_FX.sweepAngleDeg, '倾角烘在节点上，不是每帧改');
-    const graphics = sweep.gfx!;
-    assert.equal(graphics.rects.length, MAIN_TASK_CLAIM_FX.sweepBands.length, '柔边靠三层叠');
+    assert.equal(sweep.gfx, null, '刷光已迁 Sprite，不挂 Graphics');
+    const bands = sweep.children;
+    assert.equal(bands.length, MAIN_TASK_CLAIM_FX.sweepBands.length, '柔边靠三层叠');
 
-    const widths = graphics.rects.map((rect) => rect.width);
-    const alphas = graphics.rects.map((rect) => rect.alpha);
+    const widths = bands.map((node) => (node.getComponent(UITransform) as UITransform).width);
+    const alphas = bands.map((node) => node.sprite!.color.a);
     for (let index = 1; index < widths.length; index += 1) {
         assert.ok(widths[index] < widths[index - 1], '由外到内要越来越窄');
         assert.ok(alphas[index] > alphas[index - 1], '由外到内要越来越亮');
     }
     const expectedHeight = ENTRY_HEIGHT * MAIN_TASK_CLAIM_FX.sweepHeightRatio;
-    for (const rect of graphics.rects) {
-        assert.ok(Math.abs(rect.height - expectedHeight) < 1e-9, `带高应为 ${expectedHeight}（实得 ${rect.height}）`);
-        assert.ok(Math.abs(rect.x + rect.width / 2) < 1e-9, '带子以节点 x=0 为中心');
-        assert.ok(rect.alpha > 0 && rect.alpha <= MAIN_TASK_CLAIM_FX.sweepAlphaMax + 1e-6);
+    for (const band of bands) {
+        const tf = band.getComponent(UITransform) as UITransform;
+        assert.ok(Math.abs(tf.height - expectedHeight) < 1e-9, `带高应为 ${expectedHeight}（实得 ${tf.height}）`);
+        assert.equal(band.position.x, 0, '带子以节点 x=0 为中心');
+        assert.ok(band.sprite!.color.a > 0 && band.sprite!.color.a <= MAIN_TASK_CLAIM_FX.sweepAlphaMax + 1e-6);
     }
 });
 
@@ -701,7 +720,7 @@ test('★★视图：呼吸只改整层 opacity —— 描边与光带都不重�
     const edge = childNamed(entry, 'TaskFxEdge');
     const sweep = childNamed(entry, 'TaskFxSweep');
     const edgeClears = edge.gfx!.clears;
-    const sweepClears = sweep.gfx!.clears;
+    const sweepBandCount = sweep.children.length;
 
     const seen = new Set<number>();
     let min = 255;
@@ -709,7 +728,7 @@ test('★★视图：呼吸只改整层 opacity —— 描边与光带都不重�
     for (let step = 1; step <= 60; step += 1) {
         fx.step(0.05);
         assert.equal(edge.gfx!.clears, edgeClears, '逐帧不许重画描边（只改 opacity）');
-        assert.equal(sweep.gfx!.clears, sweepClears, '逐帧不许重画光带（只挪 x）');
+        assert.equal(sweep.children.length, sweepBandCount, '光带子节点数固定不重建');
         const opacity = edge.opacity!.opacity;
         assert.ok(opacity >= MAIN_TASK_CLAIM_FX.edgeAlphaMin && opacity <= MAIN_TASK_CLAIM_FX.edgeAlphaMax,
             `描边亮度 ${opacity} 越界（暗到看不见 / 亮到糊成一片）`);
@@ -753,39 +772,40 @@ test('★★视图：起播时只亮描边（光带第 0 拍全灭），扫进�
     assert.ok(childNamed(entry, 'TaskFxSparks').active, '粒子在歇段照常冒（自己那条时间轴）');
 });
 
-test('★★视图：粒子画成绿色小圆，最高那刻不越过峰值线，超出图标的横坐标也没有', () => {
+test('★★视图：粒子为池化柔光 Sprite，最高那刻不越过峰值线，超出图标的横坐标也没有', () => {
     const sandbox = createSandbox();
     const Fx = sandbox.load();
     const entry = makeEntry();
     const fx = new Fx(entry);
     fx.setClaimable(true);
 
-    const graphics = childNamed(entry, 'TaskFxSparks').gfx!;
-    assert.ok(graphics.circles.length > 0 && graphics.circles.length <= MAIN_TASK_SPARK.count * 2,
-        `起播第 0 拍应已有流向（画了 ${graphics.circles.length} 个圆，≤ 颗数×2），且 0 号那颗是透明的`);
+    const sparksRoot = childNamed(entry, 'TaskFxSparks');
+    assert.equal(sparksRoot.gfx, null, '粒子层已迁池化 Sprite，不再逐帧重画 Graphics');
+    assert.equal(sparksRoot.children.length, MAIN_TASK_SPARK.count, '粒子子节点数固定等于 count');
+    assert.ok(sparksRoot.children.some((n) => n.active), '起播第 0 拍应已有可见粒子');
 
     const peak = taskSparkPeakY(ENTRY_HEIGHT);
     const halfSpread = (ICON_WIDTH / 2) * MAIN_TASK_SPARK.birthSpreadRatio;
     let topmost = -Infinity;
-    let seenCircles = 0;
+    let seenActive = 0;
     for (let stepIndex = 1; stepIndex <= 40; stepIndex += 1) {
         fx.step(MAIN_TASK_SPARK.lifeSeconds / 40);
-        const circles = graphics.circles;
-        assert.ok(circles.length <= MAIN_TASK_SPARK.count * 2, `同一帧画了 ${circles.length} 个圆 ⇒ 超过「颗数×2」`);
-        assert.equal(graphics.rects.length, 0, '粒子层只画圆，不画矩形');
-        for (const circle of circles) {
-            seenCircles += 1;
-            topmost = Math.max(topmost, circle.y + circle.radius);
-            assert.ok(circle.y + circle.radius <= peak + 1e-6,
-                `圆顶 ${(circle.y + circle.radius).toFixed(2)} 越过峰值线 ${peak}`);
-            assert.ok(circle.alpha > 0 && circle.alpha <= MAIN_TASK_SPARK.alphaMax,
-                `alpha ${circle.alpha} 越界（0 就是白画的三角面）`);
-            assert.ok(circle.radius > 0, '半径归零的圆不许画');
-            assert.ok(Math.abs(circle.x - ICON_X) <= halfSpread + MAIN_TASK_SPARK.driftPx + 1e-6,
-                `粒子跑到图标外面去了（x=${circle.x.toFixed(2)}）`);
+        for (const node of sparksRoot.children) {
+            if (!node.active) continue;
+            seenActive += 1;
+            const tf = node.getComponent(UITransform) as UITransform;
+            const radius = (tf.width / 2) * node.scale.x;
+            topmost = Math.max(topmost, node.position.y + radius);
+            assert.ok(node.position.y + radius <= peak + 1e-6,
+                `圆顶 ${(node.position.y + radius).toFixed(2)} 越过峰值线 ${peak}`);
+            assert.ok(node.sprite!.color.a > 0 && node.sprite!.color.a <= MAIN_TASK_SPARK.alphaMax,
+                `alpha ${node.sprite!.color.a} 越界`);
+            assert.ok(radius > 0, '半径归零的粒子不许显示');
+            assert.ok(Math.abs(node.position.x - ICON_X) <= halfSpread + MAIN_TASK_SPARK.driftPx + 1e-6,
+                `粒子跑到图标外面去了（x=${node.position.x.toFixed(2)}）`);
         }
     }
-    assert.ok(seenCircles > MAIN_TASK_SPARK.count * 2, `40 拍只画了 ${seenCircles} 个圆 ⇒ 粒子流断了`);
+    assert.ok(seenActive > MAIN_TASK_SPARK.count * 2, `40 拍只亮了 ${seenActive} 次 ⇒ 粒子流断了`);
     assert.ok(topmost > ENTRY_HEIGHT / 2, `最高一颗只到 ${topmost.toFixed(2)} ⇒ 没冒出框顶，需求那条 +7px 无从谈起`);
 
     fx.setClaimable(false);
@@ -942,9 +962,16 @@ test('★★视图：颜色缓冲只创建一次，所有绘制复用同一实�
     fx.setClaimable(true);
     for (let index = 0; index < 4; index += 1) fx.step(0.2);
     assert.equal(created.length, 1, '每个特效实例只创建一个颜色缓冲');
-    const graphicsList = ['TaskFxEdge', 'TaskFxSweep', 'TaskFxSparks', 'TaskFxPatrol']
+    const graphicsList = ['TaskFxEdge', 'TaskFxPatrol']
         .map(name => childNamed(entry, name).getComponent(Graphics) as Graphics);
-    const usedColors = graphicsList.flatMap(graphics => [...graphics.strokeInputs, ...graphics.fillInputs]);
+    const spriteList = [
+        ...childNamed(entry, 'TaskFxSweep').children,
+        ...childNamed(entry, 'TaskFxSparks').children,
+    ].map(node => node.sprite!);
+    const usedColors = [
+        ...graphicsList.flatMap(graphics => [...graphics.strokeInputs, ...graphics.fillInputs]),
+        ...spriteList.flatMap(sprite => sprite.colorInputs),
+    ];
     assert.ok(usedColors.length > 0, '测试期间应有颜色写入');
     for (const color of usedColors) assert.equal(color, created[0], '绘制路径必须复用同一颜色实例');
 });

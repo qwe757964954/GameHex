@@ -1127,6 +1127,41 @@
       "row": 4,
       "column": 8,
       "groupId": 14006
+    },
+    {
+      "row": 9,
+      "column": 2,
+      "groupId": 14001
+    },
+    {
+      "row": 9,
+      "column": 8,
+      "groupId": 14008
+    },
+    {
+      "row": 0,
+      "column": 0,
+      "groupId": 14009
+    },
+    {
+      "row": 0,
+      "column": 9,
+      "groupId": 14007
+    },
+    {
+      "row": 18,
+      "column": 0,
+      "groupId": 14007
+    },
+    {
+      "row": 18,
+      "column": 10,
+      "groupId": 14007
+    },
+    {
+      "row": 19,
+      "column": 6,
+      "groupId": 14007
     }
   ]
 }

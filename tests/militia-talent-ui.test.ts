@@ -202,6 +202,26 @@ test('天赋行绑定扁平轨道、分支节点和状态部件', () => {
     const view = item.find(entry => entry?.barForeground && entry.branchFrame)!;
     assert.equal(spriteUuid(item, byName(item, 'Frame')), metaUuid(ART.talentNode));
     assert.equal(spriteUuid(item, byName(item, 'BranchFrame')), metaUuid(ART.talentNode));
+    const expectedSizes = [
+        ['NodeIcon', 133, 154], ['Frame', 133, 154], ['Icon', 88, 88],
+        ['Glow', 149, 169], ['MainOutline', 140, 161], ['MainGoldRim', 137, 158],
+        ['Branch', 133, 154], ['BranchFrame', 133, 154], ['BranchIcon', 88, 88],
+        ['BranchHighlight', 149, 169], ['BranchOutline', 140, 161], ['BranchGoldRim', 137, 158],
+        ['Lock', 34, 45],
+    ] as const;
+    for (const [name, width, height] of expectedSizes) {
+        const node = byName(item, name);
+        assert.deepEqual(compOf(item, node, 'cc.UITransform')._contentSize,
+            { __type__: 'cc.Size', width, height }, name);
+        const sprite = (node._components ?? []).map((c: Obj) => item[c.__id__])
+            .find((c: Obj) => c && c.__type__ === 'cc.Sprite');
+        if (sprite) {
+            assert.equal(sprite._sizeMode, 0, `${name} sizeMode 必须 CUSTOM`);
+            assert.equal(sprite._isTrimmedMode, false, `${name} 必须关 trim`);
+        }
+    }
+    assert.equal(byName(item, 'Lock')._lpos.x, 49);
+    assert.equal(byName(item, 'Lock')._lpos.y, -50);
     assert.equal(spriteUuid(item, item[view.plate.__id__]), metaUuid(ART.talentCallout));
     for (const [field, name] of [
         ['barForeground', 'BarFg'], ['branch', 'Branch'], ['mainHighlight', 'Glow'], ['branchHighlight', 'BranchHighlight'], ['lock', 'Lock'],
@@ -383,6 +403,10 @@ test('天赋详情通过 Prefab 绑定显示节点和两行消耗组件', () => 
     const iconBox = byName(prefab, 'NodeIcon');
     const detailIcon = iconBox._children.map((ref: Obj) => prefab[ref.__id__]).find((node: Obj) => node._name === 'Icon');
     assert.equal(prefab[page.skillIcon.__id__], compOf(prefab, detailIcon, 'cc.Sprite'));
+    const detailFrame = childOf(prefab, iconBox, 'Frame')!;
+    assert.deepEqual(compOf(prefab, detailFrame, 'cc.UITransform')._contentSize,
+        { __type__: 'cc.Size', width: 108, height: 126 });
+    assert.equal(compOf(prefab, detailFrame, 'cc.Sprite')._isTrimmedMode, false);
     const center = compOf(prefab, plate, 'cc.UITransform')._contentSize.width / 2;
     for (const name of ['SkillName', 'NodeIcon', 'SkillDesc', 'BtnActivate']) {
         assert.equal(byName(prefab, name)._lpos.x, center, name);
@@ -492,6 +516,61 @@ test('天赋详情按材料是否足够给持有数量着色，需要数量保�
     const lack = theme.exports.ROLE_THEME_COLORS.costLack;
     assert.deepEqual(rgb(item.ownedLabel), [lack.r, lack.g, lack.b], '不够：警示红');
     assert.deepEqual(rgb(item.needLabel), [255, 255, 255]);
+});
+
+test('属性加成行拆成名字与数值两列，数值右对齐并用橙色强调', () => {
+    const prefab = prefabOf(assetPath('ui/Role/MilitiaAttrItem.prefab'));
+    const descNode = byName(prefab, 'Desc');
+    const valueNode = byName(prefab, 'Value');
+    const desc = compOf(prefab, descNode, 'cc.Label');
+    const value = compOf(prefab, valueNode, 'cc.Label');
+    const script = prefab.find((entry) => entry?.desc && entry?.value);
+    assert.ok(script, '缺少属性行组件绑定');
+    assert.equal(prefab[script.desc.__id__], desc);
+    assert.equal(prefab[script.value.__id__], value);
+    assert.equal(descNode._lpos.x, -122);
+    assert.equal(desc._fontSize, 22);
+    assert.equal(desc._isBold, true);
+    assert.deepEqual([desc._color.r, desc._color.g, desc._color.b], [65, 37, 26]);
+    assert.equal(value._fontSize, 20);
+    assert.equal(value._isBold, true);
+    assert.equal(value._horizontalAlign, 2);
+    assert.deepEqual([value._color.r, value._color.g, value._color.b], [154, 81, 16]);
+    const transform = compOf(prefab, valueNode, 'cc.UITransform');
+    assert.equal(transform._anchorPoint.x, 1);
+    assert.equal(valueNode._lpos.x, 96);
+    const descItem = prefabOf(assetPath('ui/Role/MilitiaTalentDescItem.prefab'));
+    assert.equal(compOf(descItem, byName(descItem, 'Desc'), 'cc.Label')._fontSize, 22);
+    const arrow = byName(descItem, 'Arrow');
+    assert.equal(compOf(descItem, arrow, 'cc.Sprite')._spriteFrame.__uuid__,
+        metaUuid(assetPath('image/militia/attr-arrow.png.meta')) + '@f9941');
+    assert.deepEqual(compOf(descItem, arrow, 'cc.UITransform')._contentSize,
+        { __type__: 'cc.Size', width: 34, height: 27 });
+    assert.equal(arrow._lpos.x, 143.5);
+});
+
+test('属性行渲染拆分名字和数值，空态与特殊属性行保留整行文本', () => {
+    const { exports, unresolved } = loadTsModule<{ MilitiaAttrItem: new () => Obj }>(
+        'assets/script/app/role/MilitiaAttrItem.ts',
+        { modules: { cc: ccStub() } },
+    );
+    assert.deepEqual(unresolved, []);
+    const item = new exports.MilitiaAttrItem();
+    item.desc = { string: '' };
+    item.value = { string: '' };
+    item.render('角色暴击伤害+2%');
+    assert.equal(item.desc.string, '角色暴击伤害');
+    assert.equal(item.value.string, '+2%');
+    item.render('角色攻击间隔-0.5s');
+    assert.equal(item.desc.string, '角色攻击间隔');
+    assert.equal(item.value.string, '-0.5s');
+    item.render(ROLE_TEXTS.talentEmpty);
+    assert.equal(item.desc.string, ROLE_TEXTS.talentEmpty);
+    assert.equal(item.value.string, '');
+    const descOnly = new exports.MilitiaAttrItem();
+    descOnly.desc = { string: '' };
+    descOnly.render('僵尸种族：攻击+3%，生命+3%');
+    assert.equal(descOnly.desc.string, '僵尸种族：攻击+3%，生命+3%');
 });
 
 test('天赋总览提交列表条数前已准备好行数据和空态提示', async () => {

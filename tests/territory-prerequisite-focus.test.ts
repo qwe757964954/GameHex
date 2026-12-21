@@ -1,3 +1,4 @@
+import { readTerritorySource } from './helpers/territory-source';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -198,7 +199,7 @@ test('★★★真表：被巡逻宝箱挡住的那一格，文案点名到具�
 // ④ 接线：模型 → 控制器 → 页面 → 视图
 // ---------------------------------------------------------------------------
 
-const MODEL = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+const MODEL = readTerritorySource('assets/script/app/territory/application/TerritoryModel.ts');
 const CONTROLLER = readFileSync('assets/script/app/territory/application/TerritoryController.ts', 'utf8');
 const PAGE = readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8');
 const VIEW = readFileSync('assets/script/app/territory/view/TerritoryMapView.ts', 'utf8');

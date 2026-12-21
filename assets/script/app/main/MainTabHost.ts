@@ -48,7 +48,7 @@ export class MainTabHost extends Component {
     // 必须 CCInteger：Cocos 3.8 的 @property 不认裸 Number，prefab 每次都 warn。
     @property({
         type: CCInteger,
-        tooltip: '初始选中的 tab：0商店 1英雄 2角色 3领地(主城) 4挑战 5联盟 6世界',
+        tooltip: '初始选中的 tab：0商店 1英雄 2角色 3冒险(主城) 4挑战 5联盟 6世界',
     })
     defaultTab = MainTab.Territory as number;
 
@@ -68,6 +68,13 @@ export class MainTabHost extends Component {
 
     /** `open` 表算出的底栏锁态（页签 → 锁 / 提示）；空 = 表还没到，回落静态名单。 */
     private featureLocks: ReadonlyMap<number, FeatureLockState> = new Map();
+
+    /**
+     * 解锁弹窗演示期间「按住不放」的页签（tab → 持有计数）。
+     * 功能数据已经解锁，但底栏要等图标飞到目标图标那一拍才放行：之前继续按锁着渲染（置灰 + 挂锁），
+     * 放行时 `TabButton.setEnabled(true)` 才会播「置灰变亮 + 锁抖动消失」（≤0.5s）。
+     */
+    private readonly heldFeatureUnlocks = new Map<number, number>();
 
     /**
      * 首屏（默认页）真实渲染就绪的 Promise：MainRoot 在登录预加载阶段提前挂载、在登录图下完成渲染后 resolve。
@@ -96,7 +103,8 @@ export class MainTabHost extends Component {
         for (const button of this.navItems) {
             const tab = button.tabType;
             // 未开放的格子保持可见但压暗 + 挂锁；点击照接，锁格弹提示、不派发切页。
-            button.setEnabled(!this.isTabLocked(tab));
+            // 走统一同步：若启动前已按住解锁目标（等弹窗飞行），这里也不能提前点亮。
+            this.syncTabEnabled(button);
             button.node.on(Button.EventType.CLICK, this.onTabButtonClick, this);
         }
     }
@@ -121,6 +129,8 @@ export class MainTabHost extends Component {
             FW.showTip(lock.tip || FEATURE_LOCKED_TIP);
             return;
         }
+        // 解锁动画还没落地（弹窗飞行中）先按住：此时实际锁已开，但不切页也不弹锁提示。
+        if (this.isUnlockHeld(tab)) return;
         // 静态名单锁着、表明确放开（联盟第 30 关）⇒ 放行；其余静态锁直接吞掉。
         if (isMainTabLocked(tab) && lock?.locked !== false) return;
         EventMgr.instance.emit(MainTabEvent.Select, { tab });
@@ -132,7 +142,41 @@ export class MainTabHost extends Component {
      */
     renderFeatureLocks(locks: ReadonlyMap<number, FeatureLockState>): void {
         this.featureLocks = locks;
-        for (const button of this.navItems) button.setEnabled(!this.isTabLocked(button.tabType));
+        for (const button of this.navItems) this.syncTabEnabled(button);
+    }
+
+    /**
+     * 解锁弹窗要播了：把目标页签先按「锁着」按住（置灰 + 挂锁保持显示），
+     * 等图标飞到该页签图标中心后再 `releaseFeatureUnlock(tab)` 放行点亮。
+     * 多个弹窗同拍解锁时按计数持有，全部落地才点亮。
+     */
+    holdFeatureUnlock(tab: MainTab): void {
+        const count = this.heldFeatureUnlocks.get(tab) ?? 0;
+        this.heldFeatureUnlocks.set(tab, count + 1);
+        this.syncTabEnabledOf(tab);
+    }
+
+    /** 图标落到该页签：松开按住，底栏置灰图标变亮并触发锁抖动消失（≤0.5s）。 */
+    releaseFeatureUnlock(tab: MainTab): void {
+        const count = this.heldFeatureUnlocks.get(tab) ?? 0;
+        if (count <= 0) return;
+        if (count === 1) this.heldFeatureUnlocks.delete(tab);
+        else this.heldFeatureUnlocks.set(tab, count - 1);
+        this.syncTabEnabledOf(tab);
+    }
+
+    private isUnlockHeld(tab: number): boolean {
+        return (this.heldFeatureUnlocks.get(tab) ?? 0) > 0;
+    }
+
+    /** 视图上的启用态：表锁着 **或** 解锁动画还没落地（held）都按锁着渲染。 */
+    private syncTabEnabled(button: TabButton): void {
+        button.setEnabled(!this.isTabLocked(button.tabType) && !this.isUnlockHeld(button.tabType));
+    }
+
+    private syncTabEnabledOf(tab: number): void {
+        const button = this.navItems.find(item => item.tabType === tab);
+        if (button) this.syncTabEnabled(button);
     }
 
     private isTabLocked(tab: number): boolean {
@@ -239,6 +283,16 @@ export class MainTabHost extends Component {
 
     getGuideTabNode(tab: MainTab): Node | null {
         return this.navItems.find(item => item.tabType === tab)?.node ?? null;
+    }
+
+    /**
+     * 目标页签的**图标节点**（`TabButton.icon.node`）：解锁弹窗飞行终点要落在这个图标中心，
+     * 不能用页签根节点（根节点在图标上方 ~28px，落过去会压在图标/文字之间）。
+     */
+    getGuideTabIconNode(tab: MainTab): Node | null {
+        const item = this.navItems.find(entry => entry.tabType === tab);
+        if (!item) return null;
+        return item.icon?.isValid ? item.icon.node : item.node;
     }
 
     get heroTab(): TabButton | null {

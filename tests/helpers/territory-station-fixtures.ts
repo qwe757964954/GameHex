@@ -461,9 +461,8 @@ export function loadTerritoryStationView(): new () => StationView {
 /**
  * 取 `TerritoryStationView.ts` 的**整个模块导出**（不只是类）。
  *
- * 2026-10-27：新增了 `TERRITORY_BOTTOM_ANCHOR_BUILD_IDS` / `territoryUsesBottomAnchor` 两个
- * 纯函数导出，「底部对齐白名单」要在**真实模块**上断言，而不是把 69008~69015 抄进用例里
- * ——抄一遍就等于两边各改一半也能一起绿。
+ * 2026-10-27：`territoryUsesBottomAnchor` 纯函数从视图模块导出，「底部对齐白名单」要在
+ * **真实函数**上断言，而不是把 69008~69015 抄进用例里——抄一遍就等于两边各改一半也能一起绿。
  */
 export function loadTerritoryStationModule(): Record<string, unknown> {
     const source = readFileSync('assets/script/app/territory/view/TerritoryStationView.ts', 'utf8');

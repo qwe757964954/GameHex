@@ -482,26 +482,6 @@ export function normalizeZCLegacyRows(value: unknown): Record<string, unknown>[]
         : []);
 }
 
-function list(value: unknown): string[] {
-    if (Array.isArray(value)) return value.map(String).map((item) => item.trim()).filter(Boolean);
-    if (value == null || value === '') return [];
-    return [String(value).trim()].filter(Boolean);
-}
-
-export function parseZCLegacySkillViewBindings(
-    value: unknown,
-    empoweredByNormal?: ReadonlyMap<number, number | undefined>,
-): Readonly<Record<number, readonly string[]>> {
-    const result: Record<number, string[]> = {};
-    for (const row of normalizeZCLegacyRows(value)) {
-        const skillId = Number(row.skillId);
-        if (Number.isFinite(skillId)) result[skillId] = list(row.hurt);
-        const empoweredId = Number(row.exSkillId ?? empoweredByNormal?.get(skillId));
-        if (Number.isFinite(empoweredId) && empoweredId > 0) result[empoweredId] = list(row.exHurt);
-    }
-    return result;
-}
-
 export function parseZCLegacySkillEffectConfig(
     skillAttr: unknown,
     skillEffect: unknown,

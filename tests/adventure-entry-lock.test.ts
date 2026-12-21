@@ -24,6 +24,7 @@ import {
 import {
     EMPTY_ENTRANCE_PLAYER_STATE,
     indexOpenRowsByRefId,
+    isEntranceRowVisible,
     type EntrancePlayerState,
 } from '../assets/script/app/main/MainEntranceVisible';
 import { LockBreakPlayer } from '../assets/script/app/common/LockBreak';
@@ -77,7 +78,11 @@ test('★表：挑战页签与体力领取都挂在「激活第 1-7 关地块」
             tip: '激活地块 1-7 后解锁',
         }], `${url} 的解锁条件是「激活 1-7 地块」，不是通关`);
         // 底栏 / 卡片都是「先看得见、再解锁」⇒ 门槛必须放在 condition，放 visibleCondition 会整格消失。
-        assert.deepEqual(row.visibleCondition ?? [], [], `${url} 不该用显示条件藏入口`);
+        // 当前合表保留体力入口的旧字符串标记，不能把它误当成通关条件。
+        assert.deepEqual(row.visibleCondition, url === FEATURE_URL.Stamina ? ['battleLevel'] : []);
+        for (const state of [NEWBIE, VETERAN]) {
+            assert.equal(isEntranceRowVisible(row, OPEN_BY_REF, state), true, `${url} 必须对新老账号可见`);
+        }
     }
 });
 

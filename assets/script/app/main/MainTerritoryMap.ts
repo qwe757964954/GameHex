@@ -819,6 +819,12 @@ export class MainTerritoryMap extends Component {
         this.pinchStartDistance = 0;
         this.applyMapScrollEnabled();
         this.mapScrollView?.stopAutoScroll?.();
+        // 挂起后整页节点 `active = false`：开箱 / 推镜镜头不会自己收尾（`update` 停跑），
+        // 留在半路会把切回时的镜头带偏 ⇒ 挂起这一拍直接收掉并归位。
+        this.mapView?.stopChestPerformances?.();
+        // 挂起前排队的「挪到下一格」作废：切回按默认相机落位，不让旧队列把镜头再拽走。
+        this.guidePendingCell = null;
+        this.guidePendingDelay = 0;
         this.endChestPresentation();
         this.closePopup(LevelTipPanel);
         PopupManager.inst.closeByClass(BigMapPlayerLevelPanel);
@@ -840,10 +846,36 @@ export class MainTerritoryMap extends Component {
         this.syncMapInsets();
         this.reconcileScrollViewBounds();
         this.scheduleOnce?.(this.remapMapInsets, 0);
+        this.resetCameraForTabReturn();
         if (this.renderDirtyWhileSuspended) {
             this.renderDirtyWhileSuspended = false;
             this.renderAll();
         }
+    }
+
+    /**
+     * 从其他主城页签切回领地页：镜头落回默认相机位置（§246）。
+     *
+     * 合并 SVN 后领地母页保活（`ResumePage → resumeTerritoryPage`），不再走 `renderAll` 的
+     * `resetScroll` 分支：挂起期间的开箱镜头残留、不可见页面上收到的 `FocusCell` 命令、
+     * 以及补画那一帧都会把镜头留在半路（切回时停在云海 / 偏移一大截）。这里按「进页面 /
+     * 换章」同一口径复位倍率并瞬时落位到 `territoryDefaultCameraCell`；`renderDirtyWhileSuspended`
+     * 的补画排在后面，那帧里新排的可激活宝箱 / 引导推进仍由 `update` 正常落实。
+     */
+    private resetCameraForTabReturn(): void {
+        const state = this.state;
+        const layout = state?.layout;
+        if (!state?.ready || !state.map || !state.progress || !layout) return;
+        const viewport = this.viewportTransform;
+        if (!viewport?.isValid) return;
+        this.focusCell = null;
+        this.returnCamera = null;
+        this.mapView?.stopChestPerformances?.();
+        this.mapScrollView?.stopAutoScroll?.();
+        this.mapView?.resetMapZoom();
+        const cellId = territoryDefaultCameraCell(
+            state.map.sites, state.stageByCell, state.progress, state.map.startCellId);
+        this.scrollToCell(cellId, layout, 0, 0);
     }
 
     onDestroy(): void {
@@ -976,6 +1008,9 @@ export class MainTerritoryMap extends Component {
             case TerritoryModelOutput.Busy: this.onSetBusy(command.payload); break;
             case TerritoryViewCommand.PrepareBattle: this.sessionAssets.pauseWarmup?.(); break;
             case TerritoryViewCommand.FocusCell:
+                // 领地页保活挂起（切去其他主城页签）期间收到的镜头命令不许在不可见页面上滚
+                // （`ScrollView` 的视口 / 边界还没按恢复那拍对齐，滚出来的偏移是错的，恢复后镜头就偏了）。
+                if (this.suspended) break;
                 if (this.state) {
                     // 关卡预告演出期间镜头归演出所有：回城那一下先不抢（用户 12-09：
                     // 台词刚出来，镜头就被拽回战果格）。排队与提示照旧 —— 镜头等演出结束再走。
@@ -989,7 +1024,7 @@ export class MainTerritoryMap extends Component {
                 }
                 break;
             // 翻开地块类主线任务的「前往」：镜头挪到「下一格待解锁的地块」，到位后让那一格抖一下。
-            case TerritoryViewCommand.FocusNextUnlock: this.focusNextUnlockCell(); break;
+            case TerritoryViewCommand.FocusNextUnlock: if (!this.suspended) this.focusNextUnlockCell(); break;
             // 玩家点了章节按钮（含章节选择弹窗里回到已通过的章节）⇒ 播「镜头上移、新章居中」。
             case TerritoryModelOutput.ChapterSwitch: this.beginChapterSwitch(command.fromChapterId, command.toChapterId); break;
         }
@@ -1748,6 +1783,8 @@ export class MainTerritoryMap extends Component {
             // 锁标只认「结构性阻塞」（前置没打通 / 随机格四周没开），见 `ITerritoryViewState.lockBlockedCells`。
             lockBlockedCells: state.lockBlockedCells,
             stageByCell: state.stageByCell,
+            // 关卡空格上的首通奖励展示（图标 + 光圈序列帧）：数据来自 `levelFirstPassReward.firstPassRewardShow`。
+            stageRewards: state.stageRewards ?? [],
             randomResourceOpenableCells: state.randomResourceOpenableCells,
             pendingRandomResourceCells: state.pendingRandomResourceCells,
             pendingFixedResourceCells: state.pendingFixedResourceCells,
@@ -2728,17 +2765,16 @@ export class MainTerritoryMap extends Component {
      */
     private previewGuideTraceKey = '';
     /** 领地宝箱「演出窗口」的兜底计时器（回包丢了也要把引导层还回去，见 `openChestPresentation`）。 */
-    private chestPresentationWatchdog: (() => void) | null = null;
+    private chestPresentationWatchdog: ReturnType<typeof setTimeout> | null = null;
     /** 粒子动画播完到交棒的那一拍缓冲（见 `CHEST_HANDOFF_SETTLE_MS`）。 */
-    private chestHandOffTimer: (() => void) | null = null;
+    private chestHandOffTimer: ReturnType<typeof setTimeout> | null = null;
     /**
      * 随机格喷射演出的收窗计时（见 `presentRewards` 的 `{ chest: false }` 分支）。
      *
      * 这条路上没有任何弹窗接棒，窗口得由「动画时长」自己关 —— 否则喷发还没演完，
      * 引导层就醒过来把 8-1 的光圈和台词压上去。
      */
-    private gainPresentationTimer: (() => void) | null = null;
-    private readonly chestRetries = new Map<() => void, (ready: boolean) => void>();
+    private gainPresentationTimer: ReturnType<typeof setTimeout> | null = null;
 
     /**
      * 引导焦点格：按候选顺序取第一个可见格（顺序由 guideMapFocusCells 排好）。
@@ -3061,13 +3097,21 @@ export class MainTerritoryMap extends Component {
     }
 
     /**
-     * 焦点要一起圈进来的附加节点：关卡格子的编号气泡（挂在 StationBadgeLayer，与地块不是父子关系）。
+     * 焦点要一起圈进来的附加节点（挂在 `StationBadgeLayer`，与地块不是父子关系）：
+     * 关卡格子的编号气泡、救援宝箱的「救救我！」/「解锁条件」气泡。
      * 必须在 getGuideFocusNode 之后调（那时才定下 guideFocusCell）。
      */
     getGuideFocusExtraNodes(focusNode: string): readonly Node[] {
-        if (!/^Map\/Level_\d+$/.test(focusNode)) return EMPTY_GUIDE_EXTRA;
+        const levelFocus = /^Map\/Level_\d+$/.test(focusNode);
+        if (!levelFocus && focusNode !== 'Map/Chest_Rescue') return EMPTY_GUIDE_EXTRA;
         const cellId = this.guideFocusCell;
         if (cellId === null) return EMPTY_GUIDE_EXTRA;
+        // 6-1 救援宝箱：气泡一并进光圈包围盒（2026-12-18 用户截图：橙色六边形描边横穿「救救我！」）。
+        // 走 `getGuideBubbleNodes` 一次收齐（含前置未通关回退到关卡格时的「1-1」编号气泡）。
+        if (focusNode === 'Map/Chest_Rescue') {
+            const bubbles = this.mapView?.getGuideBubbleNodes(cellId) ?? EMPTY_GUIDE_EXTRA;
+            return bubbles.length > 0 ? bubbles : EMPTY_GUIDE_EXTRA;
+        }
         const bubble = this.mapView?.getLevelBubbleNode(cellId) ?? null;
         return bubble ? [bubble] : EMPTY_GUIDE_EXTRA;
     }
@@ -3173,18 +3217,16 @@ export class MainTerritoryMap extends Component {
         EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: true });
         // 兜底：写请求失败 / 回包丢失时（`presentRewards` 根本不会被调用），引导层不能一直藏着。
         // 这里**不判 `isValid`**：页面先被销毁时窗口同样没人关，这一发是唯一能把引导层放回来的。
-        const timer = (): void => {
+        this.chestPresentationWatchdog = setTimeout(() => {
             this.chestPresentationWatchdog = null;
             console.warn('[MainTerritoryMap] 开箱演出窗口超时（未收到奖励回包），交还引导层');
             EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
-        };
-        this.chestPresentationWatchdog = timer;
-        this.scheduleOnce(timer, CHEST_PRESENTATION_WATCHDOG_MS / 1000);
+        }, CHEST_PRESENTATION_WATCHDOG_MS);
     }
 
     private cancelChestPresentationWatchdog(): void {
         if (this.chestPresentationWatchdog === null) return;
-        this.unschedule(this.chestPresentationWatchdog);
+        clearTimeout(this.chestPresentationWatchdog);
         this.chestPresentationWatchdog = null;
     }
 
@@ -3200,33 +3242,26 @@ export class MainTerritoryMap extends Component {
             this.endChestPresentation();
             return;
         }
-        const timer = (): void => {
+        this.gainPresentationTimer = setTimeout(() => {
             this.gainPresentationTimer = null;
             this.endChestPresentation();
-        };
-        this.gainPresentationTimer = timer;
-        this.scheduleOnce(timer, (holdMs + GAIN_PRESENTATION_SETTLE_MS) / 1000);
+        }, holdMs + GAIN_PRESENTATION_SETTLE_MS);
     }
 
     private cancelGainPresentationTimer(): void {
         if (this.gainPresentationTimer === null) return;
-        this.unschedule(this.gainPresentationTimer);
+        clearTimeout(this.gainPresentationTimer);
         this.gainPresentationTimer = null;
     }
 
     /** 关掉演出窗口（重复调用无害：引导层按值去重）。 */
     private endChestPresentation(): void {
-        this.chestRetries.forEach((resolve, timer) => {
-            this.unschedule(timer);
-            resolve(false);
-        });
-        this.chestRetries.clear();
         this.cancelChestPresentationWatchdog();
         // 喷射演出的收窗计时同样作废：这一发已经关了，它再到点只会把**下一段**演出关掉。
         this.cancelGainPresentationTimer();
         // 缓冲拍还没到就收窗（换章 / 页面销毁 / 别的分支抢先关）⇒ 别再补发交棒事件。
         if (this.chestHandOffTimer !== null) {
-            this.unschedule(this.chestHandOffTimer);
+            clearTimeout(this.chestHandOffTimer);
             this.chestHandOffTimer = null;
         }
         EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
@@ -3426,16 +3461,14 @@ export class MainTerritoryMap extends Component {
             // 放在交棒这一拍而不是起播：开箱表演期间主角会被盖层与推镜吞掉（看不见等于没演）。
             if (this.rescueAfterDialogOf(cellId)) this.mapView.playRescueHeroPop(cellId);
             // 给开箱最后一帧留出缓冲，再切到奖励弹窗。
-            const timer = (): void => {
+            this.chestHandOffTimer = setTimeout(() => {
                 this.chestHandOffTimer = null;
                 if (!this.isValid) {
                     EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
                     return;
                 }
                 publishRewards();
-            };
-            this.chestHandOffTimer = timer;
-            this.scheduleOnce(timer, CHEST_HANDOFF_SETTLE_MS / 1000);
+            }, CHEST_HANDOFF_SETTLE_MS);
         };
         // 图标缺失时照常播放并交接奖励。
         let entries: ITerritoryChestIconEntry[] = [];
@@ -3466,7 +3499,6 @@ export class MainTerritoryMap extends Component {
         const started = readout
             ? await this.playSettleChestOpen(cellId, tier, entries, heroEntries, handOff, readout)
             : this.mapView.playChestOpen(cellId, tier, entries, heroEntries, handOff, readout);
-        if (started === null || !this.isValid) return;
         if (started) return;
         // 起播失败 ⇒ 只让开箱让路，救援与碎片飞行照旧。
         if (this.rescueAfterDialogOf(cellId)) this.mapView.playRescueHeroPop(cellId);
@@ -3527,20 +3559,12 @@ export class MainTerritoryMap extends Component {
         heroEntries: readonly ITerritoryChestIconEntry[],
         handOff: () => void,
         readout: ITerritoryMonsterBoxSettleReadout,
-    ): Promise<boolean | null> {
-        // null 表示演出已取消，不能执行起播失败时的兜底发奖。
+    ): Promise<boolean> {
         for (let attempt = 0; attempt < CHEST_SETTLE_PLAY_ATTEMPTS; attempt++) {
             if (this.mapView.playChestOpen(cellId, tier, entries, heroEntries, handOff, readout)) return true;
             if (attempt === CHEST_SETTLE_PLAY_ATTEMPTS - 1) return false;
-            const ready = await new Promise<boolean>((resolve) => {
-                const timer = (): void => {
-                    this.chestRetries.delete(timer);
-                    resolve(true);
-                };
-                this.chestRetries.set(timer, resolve);
-                this.scheduleOnce(timer, CHEST_SETTLE_PLAY_RETRY_MS / 1000);
-            });
-            if (!ready || !this.isValid) return null;
+            await new Promise<void>((resolve) => { setTimeout(resolve, CHEST_SETTLE_PLAY_RETRY_MS); });
+            if (!this.isValid) return false;
         }
         return false;
     }

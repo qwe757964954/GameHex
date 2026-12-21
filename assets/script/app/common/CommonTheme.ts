@@ -16,3 +16,7 @@ export const COMMON_THEME_COLORS = Object.freeze({
     heroBadgeBg: Object.freeze(new Color(62, 64, 72, 255)),
     heroBadgeFill: Object.freeze(new Color(60, 200, 40, 255)),
 } as const);
+
+export function createCommonScratchColor(r = 255, g = 255, b = 255, a = 255): Color {
+    return new Color(r, g, b, a);
+}

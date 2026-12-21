@@ -73,7 +73,7 @@ test('七日 7 个天数球与 5 个宝箱按钮都预挂 UIOpacity，渲染只�
     }
 });
 
-test('HeroFragmentBadge prefab 已带齐根 UITransform/UIOpacity 与卡框、图标、两条 Graphics', () => {
+test('HeroFragmentBadge prefab 已带齐根 UITransform/UIOpacity 与卡框、图标、九宫格进度条 Sprite', () => {
     const objects = loadObjects('ui/main/HeroFragmentBadge.prefab');
     const root = objects[1];
     assert.equal(root?._name, 'HeroFragmentBadge', 'prefab 第 1 个对象不是 HeroFragmentBadge 根节点');
@@ -81,8 +81,9 @@ test('HeroFragmentBadge prefab 已带齐根 UITransform/UIOpacity 与卡框、�
     assertComponent(objects, root, 'cc.UIOpacity', 'HeroFragmentBadge 根节点');
     assertComponent(objects, nodeByName(objects, 'BadgeCard'), 'cc.Sprite', 'BadgeCard');
     assertComponent(objects, nodeByName(objects, 'BadgeIcon'), 'cc.Sprite', 'BadgeIcon');
-    assertComponent(objects, nodeByName(objects, 'BadgeBarBg'), 'cc.Graphics', 'BadgeBarBg');
-    assertComponent(objects, nodeByName(objects, 'BadgeBarFill'), 'cc.Graphics', 'BadgeBarFill');
+    assertComponent(objects, nodeByName(objects, 'BadgeBarBg'), 'cc.Sprite', 'BadgeBarBg');
+    assertComponent(objects, nodeByName(objects, 'BadgeBarFill'), 'cc.Sprite', 'BadgeBarFill');
+    assertComponent(objects, nodeByName(objects, 'BadgeBarShine'), 'cc.Sprite', 'BadgeBarShine');
     assertComponent(objects, nodeByName(objects, 'LiftAnchor'), 'cc.UITransform', 'LiftAnchor');
 
     assert.doesNotMatch(readSource('assets/script/app/main/HeroFragmentBadge.ts'), /addComponent\(/,

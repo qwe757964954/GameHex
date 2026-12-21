@@ -8,6 +8,7 @@ const { serverUrl } = require('./project-context');
 const { readOptionalText, writeTextIfUnchanged } = require('./atomic-file');
 const { findGitRootOrSelf } = require('./skill-platforms');
 const { parseJsonc, updateJsonc } = require('./jsonc');
+const { resolveProjectFilePath } = require('./path-safety');
 
 const SERVER_NAME = 'funplay_cocos';
 
@@ -21,8 +22,9 @@ function getServerName(config) {
 function getPreviousEntry(config, targetId) {
   const record = config.clientConfigEntries && config.clientConfigEntries[targetId];
   // A copied project config is not proof of ownership of the source project's client entry.
-  return record && record.projectIdentity === getProjectIdentity(config.projectPath)
-    && (record.serverName === SERVER_NAME || /^cocos-[a-z0-9-]+$/.test(record.serverName)) ? record : undefined;
+  if (!record || record.projectIdentity !== getProjectIdentity(config.projectPath)) return undefined;
+  const name = targetId === 'pi' ? String(record.serverName).replace(/_/g, '-') : record.serverName;
+  return record.serverName === SERVER_NAME || /^cocos-[a-z0-9-]+$/.test(name) ? record : undefined;
 }
 
 function isObject(value) { return Boolean(value && typeof value === 'object' && !Array.isArray(value)); }
@@ -82,28 +84,53 @@ function getServerContainer(root, target, create = false, keys) {
   return current;
 }
 
-function formatTargetPreview(target) {
+function resolveJsonServerName(servers, target) {
   const name = target.serverName || SERVER_NAME;
+  if (target.id !== 'pi' || !servers) return name;
+  // Pi treats hyphens and underscores as the same character in server namespaces.
+  const namespace = name.replace(/-/g, '_');
+  const matches = Object.keys(servers).filter((key) => key.replace(/-/g, '_') === namespace);
+  if (matches.length > 1) throw new Error(`Multiple Pi MCP entries share the namespace for '${name}'. Resolve the conflict in .pi/mcp.json first.`);
+  return matches[0] || name;
+}
+
+function formatTargetPreview(target) {
+  let name = target.serverName || SERVER_NAME;
   if (target.isToml) return `[mcp_servers.${name}]\nurl = "${target.url}"\n`;
   if (target.isDsh) return JSON.stringify(getDshPatch(target), null, 2) + '\n';
   const root = {};
   let keys = getServerKeys(root, target);
-  // Match the existing OpenCode layout without exposing unrelated settings.
+  // Match the existing OpenCode layout or Pi server name without exposing unrelated settings.
   // A malformed file is reported by inspectTarget and blocks setup.
-  if (target.id === 'opencode') {
-    try { keys = getServerKeys(readJson(target.configPath, true), target); } catch (error) { /* status reports the read error */ }
+  if (target.id === 'opencode' || target.id === 'pi') {
+    try {
+      if (target.projectPath) resolveProjectFilePath(target.projectPath, target.configPath);
+      const existing = readJson(target.configPath, target.isJsonc);
+      keys = getServerKeys(existing, target);
+      name = resolveJsonServerName(getServerContainer(existing, target, false, keys), target);
+    } catch (error) { /* status reports the read error */ }
   }
   getServerContainer(root, target, true, keys)[name] = target.entry;
   return JSON.stringify(root, null, 2);
 }
 
-function isGeneratedEntry(entry, url) {
-  return isObject(entry) && entry.url === url && Object.keys(entry).every((key) => key === 'url' || (key === 'type' && (entry.type === 'http' || entry.type === 'remote')));
+function getTargetUrl(target) {
+  return target.url || target.entry[target.urlField || 'url'];
+}
+
+function getJsonEntryUrl(entry, urlField) {
+  return isObject(entry) ? entry[urlField] ?? entry.url : undefined;
+}
+
+function isGeneratedEntry(entry, url, urlField) {
+  return isObject(entry) && entry[urlField] === url && Object.keys(entry).every((key) => (
+    key === urlField || (key === 'type' && (entry.type === 'http' || entry.type === 'remote'))
+  ));
 }
 
 function canReplaceEntry(target, name, url) {
   const previous = target.previousEntry;
-  return url === (target.url || target.entry.url)
+  return url === getTargetUrl(target)
     || Boolean(target.migrateLegacy && name === target.serverName && url === target.legacyUrl)
     || Boolean(previous && previous.serverName === name && previous.url === url && previous.configPath === target.configPath);
 }
@@ -189,34 +216,54 @@ function readJson(filePath, isJsonc = false) {
 
 function parseConfigJson(text, isJsonc) {
   if (!text || !text.trim()) return {};
-  if (!isJsonc) JSON.parse(text); // Reject comments/trailing commas for strict clients.
+  if (!isJsonc) JSON.parse(text.replace(/^\uFEFF/, '')); // Reject comments/trailing commas for strict clients.
   return parseJsonc(text); // Reject duplicate keys for both JSON and JSONC.
 }
 
-function assertRemoteEntry(entry) {
+function assertRemoteEntry(entry, urlField) {
   if (!isObject(entry)) return;
   if (entry.command !== undefined) throw new Error('This MCP entry declares a local command. Review it manually before replacing it with HTTP; the file was left unchanged.');
   if (entry.disabled === true || entry.enabled === false) throw new Error('This MCP entry is disabled in the client configuration. Enable it there before configuring; the file was left unchanged.');
+  if (urlField !== 'url' && entry[urlField] !== undefined && entry.url !== undefined && entry[urlField] !== entry.url) {
+    throw new Error(`This MCP entry has conflicting ${urlField} and url values. The file was left unchanged.`);
+  }
+}
+
+function matchesJsonTransport(entry, target) {
+  if (target.entry.type) return entry.type === target.entry.type;
+  return entry.type === undefined || entry.type === 'http' || (target.id === 'pi' && entry.type === 'streamable-http');
 }
 
 function configureJsonTarget(target) {
+  if (target.projectPath) resolveProjectFilePath(target.projectPath, target.configPath);
   const original = readOptionalText(target.configPath);
   const root = parseConfigJson(original, target.isJsonc);
   const servers = getServerContainer(root, target, true);
-  const name = target.serverName || SERVER_NAME;
+  const name = resolveJsonServerName(servers, target);
+  const urlField = target.urlField || 'url';
   const existing = servers[name];
-  if (existing !== undefined && (!isObject(existing) || !canReplaceEntry(target, name, existing.url))) throw new Error(`MCP entry '${name}' already belongs to another endpoint. Existing configuration was left unchanged.`);
-  assertRemoteEntry(existing);
+  if (existing !== undefined && (!isObject(existing) || !canReplaceEntry(target, name, getJsonEntryUrl(existing, urlField)))) {
+    throw new Error(`MCP entry '${name}' already belongs to another endpoint. Existing configuration was left unchanged.`);
+  }
+  assertRemoteEntry(existing, urlField);
   const previous = target.previousEntry;
-  if (previous && previous.configPath === target.configPath && previous.serverName !== name && isGeneratedEntry(servers[previous.serverName], previous.url)) delete servers[previous.serverName];
-  if (target.migrateLegacy && name !== SERVER_NAME && isGeneratedEntry(servers[SERVER_NAME], target.entry.url)) delete servers[SERVER_NAME];
-  if (target.scopePath && target.migrateLegacy && isObject(root.mcpServers) && isGeneratedEntry(root.mcpServers[SERVER_NAME], target.entry.url)) delete root.mcpServers[SERVER_NAME];
+  if (previous && previous.configPath === target.configPath && previous.serverName !== name
+    && isGeneratedEntry(servers[previous.serverName], previous.url, urlField)) {
+    delete servers[previous.serverName];
+  }
+  if (target.migrateLegacy && urlField === 'url' && target.id !== 'pi') {
+    if (name !== SERVER_NAME && isGeneratedEntry(servers[SERVER_NAME], target.entry.url, urlField)) delete servers[SERVER_NAME];
+    if (target.scopePath && isObject(root.mcpServers) && isGeneratedEntry(root.mcpServers[SERVER_NAME], target.entry.url, urlField)) {
+      delete root.mcpServers[SERVER_NAME];
+    }
+  }
   servers[name] = { ...(existing || {}), ...target.entry };
-  // URL-only clients auto-select HTTP. Remove an obsolete explicit transport
-  // rather than retaining SSE/stdio while reporting the HTTP entry configured.
-  if (!target.entry.type) delete servers[name].type;
+  if (urlField !== 'url') delete servers[name].url;
+  // URL-only clients auto-select HTTP. Pi also accepts an explicit HTTP transport.
+  if (!target.entry.type && (target.id !== 'pi' || !matchesJsonTransport(servers[name], target))) delete servers[name].type;
   const content = target.isJsonc ? updateJsonc(original || '', root) : JSON.stringify(root, null, 2) + '\n';
   if (content !== original) writeTextIfUnchanged(target.configPath, content, original);
+  return name;
 }
 
 // DSH accepts JSON as YAML for --patch. Keep a dedicated project overlay instead
@@ -408,8 +455,7 @@ function buildTargets(config, options = {}) {
       entry: { type: 'remote', url },
       isJsonc: true,
     },
-    // CodeBuddy IDE 4.0+ reads project-root .mcp.json. Do not guess a
-    // global CLI/plugin path, or write a relative file without a project.
+    // These clients load their configuration from the current Cocos project.
     ...(config.projectPath ? [{
       id: 'trae',
       name: 'Trae',
@@ -418,6 +464,24 @@ function buildTargets(config, options = {}) {
       entry: { url },
       setupHintKey: 'client.trae_project_hint',
     }, {
+      id: 'antigravity',
+      name: 'Antigravity',
+      configPath: path.resolve(config.projectPath, '.agents', 'mcp_config.json'),
+      projectPath: config.projectPath,
+      rootKey: 'mcpServers',
+      urlField: 'serverUrl',
+      entry: { serverUrl: url },
+      setupHintKey: 'client.antigravity_project_hint',
+    }, {
+      id: 'pi',
+      name: 'Pi',
+      configPath: path.resolve(config.projectPath, '.pi', 'mcp.json'),
+      projectPath: config.projectPath,
+      rootKey: 'mcpServers',
+      entry: { url },
+      setupHintKey: 'client.pi_project_hint',
+    }, {
+      // CodeBuddy IDE 4.0+ reads the workspace .mcp.json.
       id: 'codebuddy',
       name: 'CodeBuddy IDE',
       configPath: path.resolve(config.projectPath, '.mcp.json'),
@@ -455,13 +519,12 @@ function getTomlServerUrl(target) {
 }
 
 function inspectTarget(target) {
-  if (!fs.existsSync(target.configPath)) {
-    return { configured: false };
-  }
-
   try {
+    if (target.projectPath) resolveProjectFilePath(target.projectPath, target.configPath);
+    if (!fs.existsSync(target.configPath)) return { configured: false };
     let url;
     let configured;
+    let serverName = target.serverName || SERVER_NAME;
     if (target.isToml) {
       url = getTomlServerUrl(target);
       configured = url === target.url;
@@ -472,19 +535,19 @@ function inspectTarget(target) {
     } else {
       const root = readJson(target.configPath, target.isJsonc);
       const servers = getServerContainer(root, target);
-      const entry = servers && servers[target.serverName || SERVER_NAME];
-      assertRemoteEntry(entry);
-      url = isObject(entry) ? entry.url : '';
-      configured = Boolean(isObject(entry) && entry.command === undefined
-        && (target.entry.type || entry.type === undefined || entry.type === 'http')
-        && Object.entries(target.entry).every(([key, value]) => entry[key] === value));
+      serverName = resolveJsonServerName(servers, target);
+      const entry = servers && servers[serverName];
+      const urlField = target.urlField || 'url';
+      assertRemoteEntry(entry, urlField);
+      url = getJsonEntryUrl(entry, urlField);
+      configured = isObject(entry) && url === getTargetUrl(target) && matchesJsonTransport(entry, target);
       // Do not remove an old shared entry. Offer a separate project-bound entry.
-      if (!entry && target.legacyUrl && servers && isObject(servers[SERVER_NAME]) && servers[SERVER_NAME].url === target.legacyUrl) {
+      if (!entry && target.legacyUrl && servers && getJsonEntryUrl(servers[SERVER_NAME], urlField) === target.legacyUrl) {
         return { configured: false, needsReconfigure: true, canReconfigure: true };
       }
     }
-    const legacy = Boolean(target.legacyUrl && url === target.legacyUrl && url !== target.url);
-    return { configured, ...(legacy ? { needsReconfigure: true, canReconfigure: canReplaceEntry(target, target.serverName, url) } : {}) };
+    const legacy = Boolean(target.legacyUrl && url === target.legacyUrl && url !== getTargetUrl(target));
+    return { configured, serverName, ...(legacy ? { needsReconfigure: true, canReconfigure: canReplaceEntry(target, serverName, url) } : {}) };
   } catch (error) {
     return { configured: false, readError: error.message.slice(0, 500) };
   }
@@ -511,12 +574,13 @@ function configureTarget(config, targetId, options = {}) {
     throw new Error(`Unknown MCP client target: ${targetId}`);
   }
 
+  let serverName = target.serverName || SERVER_NAME;
   if (target.isToml) {
     configureTomlTarget(target);
   } else if (target.isDsh) {
     configureDshTarget(target);
   } else {
-    configureJsonTarget(target);
+    serverName = configureJsonTarget(target);
   }
 
   return {
@@ -524,8 +588,8 @@ function configureTarget(config, targetId, options = {}) {
     name: target.name,
     configPath: target.configPath,
     configured: true,
-    serverName: target.serverName || SERVER_NAME,
-    url: target.url || target.entry.url,
+    serverName,
+    url: getTargetUrl(target),
     projectIdentity: config.projectPath ? getProjectIdentity(config.projectPath) : '',
     ...(target.launchCommand ? { launchCommand: target.launchCommand } : {}),
     ...(target.setupHintKey ? { setupHintKey: target.setupHintKey } : {}),

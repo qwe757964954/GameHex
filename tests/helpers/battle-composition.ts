@@ -14,6 +14,7 @@ import * as zcdsLogSwitch from '../../assets/script/app/zcds/ZCDCLogSwitch';
 import { CARD_LEVEL_UP_TABLE } from '../../assets/script/core/config/TableNames';
 import { buildCardLevelUpTable } from '../../assets/script/app/card/CardUpgradeCost';
 import { ZC_BATTLE_TYPE_RANK_MATCH } from '../../assets/script/app/battle/BattleStartModel';
+import { resolveCmdGoodsEntries } from '../../assets/script/app/common/RewardEntries';
 import { MainTab } from '../../assets/script/app/main/MainTabModel';
 
 function loadModule(path: string, resolve: (name: string) => unknown) {
@@ -61,6 +62,7 @@ export function loadBattleComposition(dependencies: Record<string, unknown>, ove
         if (name.endsWith('/GuideComposition')) return { GuideComposition: class { dispose() {} whenStarted() { return Promise.resolve(false); } } };
         if (name.endsWith('/GuideEvents')) return { reportGuideComplete, reportBattleGuideSettled };
         if (name === 'cc') return { Prefab: class Prefab {} };
+        if (name.endsWith('/RewardEntries')) return { resolveCmdGoodsEntries };
         if (name.endsWith('/BundleCatalog')) return { bundleForPath };
         if (name.endsWith('/ResourceScope')) return { ResourceScope };
         if (name.endsWith('/ControllerBase')) return { ControllerBase };

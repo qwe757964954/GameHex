@@ -508,9 +508,9 @@ test('⑥ 三处接入点各按自己的通道取口径；视图到点隐藏、�
     const plan = read('assets/script/app/zcds/model/ZCVisualResourcePlan.ts');
 
     //  三条通道各取各的，不许写死同一个渠道
-    assert.match(zone, /zcBulletRainStyleOf\(sourceUnitId, 'zone'\)/, '篮球火（area）');
-    assert.match(skill, /zcBulletRainStyleOf\(unit\.unitId, 'aura'\)/, '冰山陨落（self_aura 落地一击）');
-    assert.match(skill, /zcBulletRainStyleOf\(unit\.unitId, 'strike'\)/, '戈壁箭雨（random_strike）');
+    assert.match(zone, /zcBulletRainStyleOf\(sourceUnitId, ZCBulletRainChannel\.Zone\)/, '篮球火（area）');
+    assert.match(skill, /zcBulletRainStyleOf\(unit\.unitId, ZCBulletRainChannel\.Aura\)/, '冰山陨落（self_aura 落地一击）');
+    assert.match(skill, /zcBulletRainStyleOf\(unit\.unitId, ZCBulletRainChannel\.Strike\)/, '戈壁箭雨（random_strike）');
     //  颗数：戈壁箭雨必须把配表值当第 5 个参数传下去
     assert.match(skill, /const shots = Math\.max\(1, Math\.round\(count\)\);/, '颗数取配表 strikeCount');
     assert.match(skill, /zcBulletRainFieldsAt\(rain, index, \{[\s\S]{0,200}?\}, seed, shots\);/, '侧摆按实际颗数归一');
@@ -528,7 +528,8 @@ test('⑥ 三处接入点各按自己的通道取口径；视图到点隐藏、�
 
     //  视图：到点隐藏，不许停在落点上
     assert.match(view, /if \(t >= 1\) \{[\s\S]{0,220}?return;/, 't=1 必须整颗消失');
-    assert.match(view, /this\.visualNode\.active = false;/, '藏的是可视节点（池化复用，别销毁）');
+    assert.match(view, /if \(t >= 1\) \{\s*if \(firstRender \|\| this\.visualVisible\) this\.clearFallbackGraphics\(\);\s*this\.setVisualVisible\(false\);/);
+    assert.match(view, /if \(this\.visualNode\) this\.visualNode\.active = visible;/);
     //  视图：落点优先 `flyTo*`，轨迹走贝塞尔，朝向走切线
     assert.match(view, /const landX = event\.flyToX \?\? event\.toX;/, '落点优先 flyTo，缺省退回 to');
     assert.match(view, /const path = zcBulletRainPath\(/, '轨迹求值');

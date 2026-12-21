@@ -35,6 +35,9 @@ import * as territoryMapBackgroundModule from '../assets/script/app/territory/mo
 // 原地割草机间歇动画（第 237 批）：`TerritoryPageAssets` 新 import 的帧数常量，纯模型零 cc ⇒ 给真模块。
 import * as characterEmote from '../assets/script/app/territory/model/TerritoryCharacterEmote';
 import * as territoryMowerIdleModule from '../assets/script/app/territory/model/TerritoryMowerIdle';
+// 领地红战斗地块外墙（2026-12-18，§268）：`TerritoryPageAssets` 与 `TerritoryMapView` 新 import 的纯模型 ⇒ 真模块。
+import * as territoryBattleWallModule from '../assets/script/app/territory/model/TerritoryBattleWall';
+import * as territoryStageRewardModule from '../assets/script/app/territory/model/TerritoryStageReward';
 
 test('locked sites show only the silver icon and amount, and random sites hide the caption after opening', () => {
     const MapView = loadTerritoryMapViewClass() as new () => {
@@ -404,6 +407,8 @@ if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantM
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
             if (id === '../model/TerritoryCharacterEmote') return characterEmote;
             if (id === '../model/TerritoryMowerIdle') return territoryMowerIdleModule;
+            if (id === '../model/TerritoryBattleWall') return territoryBattleWallModule;
+            if (id === '../model/TerritoryStageReward') return territoryStageRewardModule;
             throw new Error(`Unexpected dependency: ${id}`);
         },
     });

@@ -56,7 +56,11 @@ test('chapter two keeps the current editor site format in sync with the publishe
     // 同时把退出的 246 补成新的固定格（`fixedResource_90`）⇒ 净减 2 个站点。
     // 102 → 122（2026-11-20）：本章补了 5 片「巡逻宝箱野怪」地块，每片 4 格 = 20 条站点
     // （同 `site.id` 的多格站点，见 `tests/territory-node-ui.test.ts` 的收敛用例）。
-    assert.equal(config.sites.length, 122);
+    // 122 → 132（2026-12-18）：10 个关卡各补 2 个空格子（1 个换自固定资源格、1 个换自随机候选格）——
+    // 移除 10 条 `fixedResource`、追加 20 条 `stage`/`boss` 空站点，净 +10。
+    // 132 → 134（2026-12-18 追加）：2 个 boss 关卡补到至少占 5 格（各再补 2 个空格）——
+    // 移除 2 条 `fixedResource`、追加 4 条 `boss` 空站点，净 +2。
+    assert.equal(config.sites.length, 134);
     // configId 两种口径（2026-10 之后的地图）：固定宝箱 `fixedResource_<n>`，
     // 关卡 / Boss / 异步据点直接存**数值关卡号**（10011…）。别再用一条
     // `^(fixedResource|stage|asyncPvp)_\d+$` 一刀切 —— 那会把 stage/boss 全判死。

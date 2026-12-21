@@ -55,6 +55,7 @@ const GUARD_TESTS = [
     'tests/function-body-layout.test.ts',
     'tests/constant-guard.test.ts',
     'tests/ast-guard.test.ts',
+    'tests/graphics-guard.test.ts',
     'tests/verify-gate.test.ts',
     'tests/asset-reuse-guard.test.ts',
     'tests/battletoken-lifecycle.test.ts',

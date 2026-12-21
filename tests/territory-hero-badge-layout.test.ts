@@ -159,9 +159,10 @@ test('视图：每场都长满 ⇒ 每场都刷光，白字百分比、不补挂
     assert.match(view, /BAR_BG_COLOR = COMMON_THEME_COLORS\.heroBadgeBg/, '深灰槽底：白槽上白字看不见');
     assert.match(readFileSync('assets/script/app/common/CommonTheme.ts', 'utf8'),
         /heroBadgeBg: Object\.freeze\(new Color\(62, 64, 72, 255\)\)/);
-    assert.match(view, /this\.barFill\.rect\(/, '刷光复用同一支 Graphics，不新建节点');
+    assert.match(view, /this\.barShineNode/, '刷光走预挂载 BadgeBarShine Sprite，不新建节点');
+    assert.doesNotMatch(view, /\bGraphics\b/, '徽标进度条已迁 Sprite，不再依赖 Graphics');
     assert.doesNotMatch(view, /addComponent\(/, 'prefab 上已有组件，不许运行时补挂');
-    assert.doesNotMatch(view, /ProgressBar|tween\(/, '按宽度重画，不用 ProgressBar / tween');
+    assert.doesNotMatch(view, /ProgressBar|tween\(/, '按宽度缩放九宫格 Sprite，不用 ProgressBar / tween');
 });
 
 // ============================================================
@@ -267,8 +268,8 @@ test('★ 视图：一律 left = -width/2，不再有「碎片图 + 条」的水
     const apply = view.slice(view.indexOf('private apply('));
     const fn = apply.slice(0, apply.indexOf('\n    }'));
     assert.match(fn, /const left = -width \/ 2/);
-    assert.match(fn, /this\.barBg\.roundRect\(left, -half, width, this\.barHeight, radius\)/);
-    assert.match(fn, /this\.barFill\.roundRect\(left, -half, filled, this\.barHeight,/);
+    assert.match(fn, /this\.barFillTransform\.setContentSize\(filled, this\.barHeight\)/);
+    assert.match(fn, /this\.barFillNode\.setPosition\(left \+ filled \/ 2, this\.barY, 0\)/);
     // 排版 / 占位那套整条退场：卡在横向已经不摆了
     assert.doesNotMatch(view, /iconContentWidth/, '可见内容宽占位只对「并排」有意义');
     assert.doesNotMatch(view, /applyIconLayout|HERO_FRAGMENT_BADGE_ICON_GAP|barNode\.setPosition/,

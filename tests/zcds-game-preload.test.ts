@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { ARTIFACT_CLAIM_BURST_ART_ROOT, COMMON_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, HEX_GROUND_GLOW_ART_ROOT, MAP_RESOURCE_ART_ROOT, MOWER_SMOKE_ART_ROOT, SPAWN_REGION_ART_ROOT, GAMEUI_ART_ROOT, NEUTRAL_RESOURCE_UNKNOWN_ICON_NAME } from '../assets/script/app/ArtPaths';
+import { ARTIFACT_CLAIM_BURST_ART_ROOT, ARTIFACT_FLY_FX_ART_ROOT, COMMON_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, HEX_GROUND_GLOW_ART_ROOT, MAP_RESOURCE_ART_ROOT, MOWER_SMOKE_ART_ROOT, SPAWN_REGION_ART_ROOT, GAMEUI_ART_ROOT, NEUTRAL_RESOURCE_UNKNOWN_ICON_NAME } from '../assets/script/app/ArtPaths';
 import { bundleForPath } from '../assets/script/core/asset/BundleCatalog';
 import { ZC_EFFECT_PATHS, zcEffectTrailOf, zcEffectTrailPaths } from '../assets/script/app/zcds/model/ZCEffectCatalog';
 
@@ -118,6 +118,7 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
             // `undefined`，`loadDir(undefined)` 会让下面的目录清单多出一个 `undefined` 项 ——
             // 症状就是「多出一项 undefined」而不是报错，很难看出是桩缺符号（2026-10-14 修）。
             ARTIFACT_CLAIM_BURST_ART_ROOT,
+            ARTIFACT_FLY_FX_ART_ROOT,
             HEX_GROUND_GLOW_ART_ROOT,
             HEX_FLIP_PULSE_ART_ROOT,
             // 金币/气泡/中立占位图三组同样透传真值：漏给时 `spriteFramePath` 拼出
@@ -235,6 +236,8 @@ test('对局流程在进入前准备地图、配置和全部首屏 Prefab', asyn
         // 野怪集火按钮的 `spawn-region/frame_01..03` 已随三态气泡退役 —— 改由 prefab 绑的
         // `FocusSpine`（`units/effects/野怪激活可攻击UI特效`）自带，不再进本局资源清单。
         'image/common/icon_jinbi/spriteFrame',
+        'image/common/cu_star_01/spriteFrame',
+        `${ARTIFACT_FLY_FX_ART_ROOT}/artifact_fly_ring/spriteFrame`,
         'effects/arrow',
         'effects/empowered',
         'effects/slash',
@@ -484,6 +487,7 @@ test('主角 1001 与 skinId 按需预加载皮肤骨骼、皮肤特效和复活
                 decorFramePath: (name: string) => `image/decor/${name}/spriteFrame`,
                 spriteFramePath: (root: string, name: string) => `${root}/${name}/spriteFrame`,
                 ARTIFACT_CLAIM_BURST_ART_ROOT,
+                ARTIFACT_FLY_FX_ART_ROOT,
                 HEX_GROUND_GLOW_ART_ROOT,
                 HEX_FLIP_PULSE_ART_ROOT,
                 COMMON_ART_ROOT,

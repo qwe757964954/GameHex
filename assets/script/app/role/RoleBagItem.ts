@@ -1,5 +1,6 @@
-import { _decorator, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Component, Label, Node, Sprite, SpriteFrame, UITransform } from 'cc';
 import { RedDot } from '../common/RedDot';
+import { ROLE_BAG_ICON_BOX, ROLE_BAG_ICON_FULL_BOX, type IRoleBagIconBox } from './RoleTypes';
 
 const { ccclass, property } = _decorator;
 
@@ -26,6 +27,8 @@ export class RoleBagItem extends Component {
     private frameSprite: Sprite = null!;
 
     private iconSprite: Sprite = null!;
+
+    private iconTransform: UITransform = null!;
 
     private inited = false;
 
@@ -60,6 +63,7 @@ export class RoleBagItem extends Component {
         this.inited = true;
         this.frameSprite = this.frame.getComponent(Sprite);
         this.iconSprite = this.icon.getComponent(Sprite);
+        this.iconTransform = this.icon.getComponent(UITransform);
         this.check = this.node.getChildByName('Check');
         this.checkMark = this.node.getChildByName('CheckMark');
     }
@@ -70,6 +74,7 @@ export class RoleBagItem extends Component {
         marks: IRoleBagItemMarks,
         countText = '',
         rankText = '',
+        iconBox: IRoleBagIconBox = ROLE_BAG_ICON_FULL_BOX,
     ): void {
         this.ensureInit();
 
@@ -77,6 +82,7 @@ export class RoleBagItem extends Component {
 
         this.iconSprite.spriteFrame = iconFrame;
         this.iconSprite.node.active = iconFrame != null;
+        this.applyIconBox(iconBox);
 
         this.countLabel.string = countText;
         this.countLabel.node.active = countText !== '';
@@ -91,5 +97,14 @@ export class RoleBagItem extends Component {
         const checked = marks.checked === true;
         if (this.check) this.check.active = checked;
         if (this.checkMark) this.checkMark.active = checked;
+    }
+
+    private applyIconBox(box: IRoleBagIconBox): void {
+        this.iconTransform.setContentSize(box.width, box.height);
+        this.icon.setPosition(
+            (ROLE_BAG_ICON_BOX - box.width) / 2,
+            (box.height - ROLE_BAG_ICON_BOX) / 2,
+            0,
+        );
     }
 }

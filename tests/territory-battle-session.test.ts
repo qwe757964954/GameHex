@@ -79,10 +79,20 @@ function fixture(failure = false, battleReturnChapterId?: number) {
         './TerritoryController': { TerritoryController },
         './TerritoryChapterLoader': { TerritoryChapterLoader: class { dispose() {} } },
         './TerritoryCellRepository': { TerritoryCellRepository: class { cancelBattleStart() {} } },
-        './TerritoryChapterInfoRepository': { TerritoryChapterInfoRepository: { instance: {
-            availableChapters: [1, 2, 3], selectedChapter: 3 } } },
+        './TerritoryChapterInfoRepository': {
+            configureTerritoryChapterInfoStorage() {},
+            configureTerritoryChapterInfoGateway() {},
+            TerritoryChapterInfoRepository: { instance: {
+                availableChapters: [1, 2, 3], selectedChapter: 3 } },
+        },
+        './TerritoryChapterInfoGateway': {
+            GameNetTerritoryChapterInfoGateway: class {},
+        },
         '../model/TerritoryChapterInfo': { resolveSelectedChapter },
-        './TerritorySaveStoreAdapter': { TerritorySaveStoreAdapter: class {} },
+        './TerritorySaveStoreAdapter': {
+            TerritorySaveStoreAdapter: class {},
+            createTerritoryChapterInfoStorage: () => ({ getItem: () => null, setItem() {} }),
+        },
         '../model/TerritoryTexts': territoryTexts,
     };
     const exports: Record<string, any> = {};

@@ -24,8 +24,9 @@ test('价值系数解析：旧表空值默认1，有限正数透传，非法值�
     }
 });
 
-test('首版35张兵种卡有差异价值，建筑卡留空，归一和解析完整透传', () => {
-    assert.equal(unitRows.length, 35);
+test('35 张兵种卡与主角均有价值系数，建筑卡留空，归一和解析完整透传', () => {
+    assert.deepEqual(unitRows.map(row => Number(row.id)).sort((a, b) => a - b),
+        [1001, ...Array.from({ length: 35 }, (_, i) => 68001 + i)]);
     // ⚠️ 「列被整列冲掉」只能按**表级**判：导表对空值列是**整行省略**的
     //    （主城 / 金矿就没有 `unitValueFactor` 这个键），所以逐行 `Object.hasOwn` 一定会误报。
     //    真正的故障形态是 37 行里一行都不带这一列 —— 那才是列被冲掉。

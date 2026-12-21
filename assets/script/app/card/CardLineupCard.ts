@@ -33,7 +33,8 @@ export type ZCCardArtLoader = (card: ZCDeckCard) => Promise<ZCCardFrames>;
 /**
  * 卡库里的单张卡。层级：卡面、职业角标、立绘、出战中、等级/碎片、锁。
  * 等级 0 当未解锁处理：开遮罩、挂锁，等级底板不显示。
- * 例外：0 级但解锁条件已满足（`unlockReady`）⇒ 不压暗不挂锁，右上角改显绿色「可解锁」。
+ * 例外：0 级但解锁条件已满足（`unlockReady`）⇒ 仍保持压暗，只把锁图标换成右上角绿色「可解锁」
+ *（可解锁字在遮罩上层；升到 1 级解锁后压暗才消失）。
  *
  * card 入参现在没用到，但槽位是复用的，靠它区分“这一格正在画哪张卡”，别删。
  */
@@ -73,7 +74,7 @@ export class CardLineupCard extends Component {
     @property({ type: Node, tooltip: 'LockVeil：未解锁压暗遮罩（yx_mask，仅未解锁时显示）' })
     lockVeil: Node = null;
 
-    @property({ type: Label, tooltip: 'UnlockReadyLabel：可解锁绿字（卡框右上角，解锁条件满足时替换锁）' })
+    @property({ type: Label, tooltip: 'UnlockReadyLabel：可解锁绿字（卡框右上角，解锁条件满足时替换锁；排在压暗遮罩之上）' })
     unlockReadyLabel: Label = null;
 
     @property({ type: Node, tooltip: 'UpgradeArrow：可升级箭头（碎片与种族经验都够、升级按钮已激活时显示）' })
@@ -169,16 +170,15 @@ export class CardLineupCard extends Component {
      * 未解锁：开遮罩和锁。槽位会复用，必须无条件写，不能只处理 true。
      * 压暗交给 prefab 的 LockVeil，图本身保持白色，不再乘颜色。
      *
-     * 解锁条件已满足（`unlockReady`）时三样一起翻面：**不压暗、不挂锁、右上角改显绿字**
-     * —— 这张卡已经能点了，再压暗会读成「还锁着」。
+     * 解锁条件已满足（`unlockReady`）时**保持压暗**，只把锁图标换成右上角绿色「可解锁」
+     *（该字节点排在 LockVeil 之后，渲染在最上层）；解锁成 1 级（`locked=false`）才撤遮暗。
      */
     private applyLocked(locked: boolean, unlockReady: boolean): void {
         this.face.color = COLOR_NORMAL;
         this.hero.color = COLOR_NORMAL;
         this.badge.color = COLOR_NORMAL;
-        const dimmed = locked && !unlockReady;
-        this.lockVeil.active = dimmed;
-        this.lock.active = dimmed;
+        this.lockVeil.active = locked;
+        this.lock.active = locked && !unlockReady;
         this.unlockReadyLabel.string = CARD_LINEUP_TEXTS.unlockReady;
         this.unlockReadyLabel.node.active = unlockReady;
     }

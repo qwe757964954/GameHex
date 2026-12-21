@@ -79,7 +79,7 @@ test('同步开发立即刷新投影及连通关系，重开不保留旧状态�
     } finally { h.dispose(); }
 });
 
-test('神器成功立即使投影失效，失败操作保留缓存，未推进逻辑步也能读取最新状态', () => {
+test('神器成功立即更新状态且复用地块索引，失败操作保留缓存，未推进逻辑步也能读取最新状态', () => {
     const h = runtimeFixture();
     try {
         const snapshot = h.runtime.currentModel.exportSnapshot();
@@ -89,12 +89,15 @@ test('神器成功立即使投影失效，失败操作保留缓存，未推进�
         const before = model.createRenderFrame();
         assert.equal(model.useArtifact().ok, true);
         const after = model.createRenderFrame();
-        assert.notEqual(after.hexesById, before.hexesById);
+        assert.equal(after.hexesById, before.hexesById);
+        assert.equal(after.terrainRevision, before.terrainRevision);
+        assert.equal(after.snapshot.artifactPendingAt?.length, 1);
         assert.equal(after.unitDefinitionsById, before.unitDefinitionsById);
         assert.equal(after.snapshot.artifactReadyUses, 0);
         assert.ok(after.snapshot.artifactCooldown > 0);
         assert.equal(after.snapshot.elapsedSeconds, 0);
         assert.equal(model.useArtifact().ok, false);
+        assert.equal(model.createRenderFrame().snapshot.artifactPendingAt?.length, 1);
         assert.equal(model.createRenderFrame().hexesById, after.hexesById);
     } finally { h.dispose(); }
 });

@@ -55,7 +55,7 @@ test('品质键只有一份：territory 直接用生成的 ZCCardRarity，不再
     const campaign = readFileSync(
         new URL('../assets/script/app/territory/model/TerritoryCampaignConfig.ts', import.meta.url), 'utf8',
     );
-    assert.match(campaign, /import \{ ZCCardRarity \} from '\.\.\/\.\.\/generated\/refGen\/ZCConfigEnums';/,
+    assert.match(campaign, /import \{ ZCCardRarity, ZCCardType \} from '\.\.\/\.\.\/generated\/refGen\/ZCConfigEnums';/,
         '领地品级键应引用生成枚举，跨模块也只依赖生成物、不依赖 zcds/model');
     assert.match(campaign, /Partial<Record<ZCCardRarity, number>>/,
         'gradeProModifier 的键必须直接用 ZCCardRarity');
@@ -385,6 +385,8 @@ test('★ 真表：匹配关的 NPC 队伍四品级齐全，高级兵营按表�
     for (const level of refRows('levelInfo')) {
         if (Number(level.levelMod) !== 1) continue;
         const levelId = Number(level.levelId);
+        // 2026-12-18：10001 专属队伍 2001/2002 只配绿/蓝 3 张卡（策划指定），不要求四品级齐全，也不参与 90/10 抽样。
+        if (levelId === 10001) continue;
         const team = teamByLevel.get(levelId);
         if (!team) continue;
         checked += 1;

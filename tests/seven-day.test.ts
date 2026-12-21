@@ -1280,12 +1280,12 @@ test('七日美术资源都在 image/sevenDay 或复用目录下，且九宫图�
     const shared: Readonly<Record<string, readonly [string, string]>> = {
         sd_deco: ['image/battletoken', 'bt_qrdl_hero'],
         sd_title: ['image/battletoken', 'bt_qrdl_title'],
-        sd_tab_off: ['image/common', 'cu_ty_btn22'],
-        sd_row_bg: ['image/common', 'cu_frame_zhikuang01'],
+        sd_tab_off: ['image/common/ui/button', 'cu_ty_btn22'],
+        sd_row_bg: ['image/common/ui/panel', 'cu_frame_zhikuang01'],
         sd_chip_bg: ['image/common', 'cu_ty_btn29'],
         sd_btn_green: ['image/common', 'cu_ty_btn28'],
-        sd_btn_blue: ['image/common', 'cu_zb_btn02'],
-        sd_btn_red: ['image/common', 'cu_ty_btn27'],
+        sd_btn_blue: ['image/common/ui/button', 'cu_zb_btn02'],
+        sd_btn_red: ['image/common/ui/button', 'cu_ty_btn27'],
         sd_taken: ['image/common', 'act_taken_stamp'],
     };
     const required = [

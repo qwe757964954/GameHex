@@ -192,7 +192,11 @@ test('巡逻落点在三格内，主城被毁后存活主角改锚，快照拒�
 });
 
 test('受击强锁可跨半径，已有锁定不被更近单位或守家求援打断', () => {
-    const { game, state, harness } = setup();
+    const { game, state, harness } = setup({
+        ...config,
+        // 固定追击速度，使 5.1 秒的窗口足够跨过 250，排除主角数值调整的影响。
+        units: config.units.map(unit => unit.captain ? { ...unit, moveSpeed: 50 } : unit),
+    });
     game.tick(0.25);
     const captain = captainOf(state);
     const enemy = captainOf(state, ZCOwner.Enemy);

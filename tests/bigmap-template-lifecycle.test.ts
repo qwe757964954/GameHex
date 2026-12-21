@@ -28,6 +28,7 @@ function createViewHarness(
         if (name === './BigMapWorldLayout') return { buildBigMapWorldLayout: () => ({}) };
         if (name === './BigMapWorldTemplates') return { BigMapWorldTemplates: Templates };
         if (name === './BigMapTheme') return {
+            createBigMapScratchColor: () => new Color(),
             BIGMAP_TERRAIN_TINT: {},
             BIGMAP_TERRAIN_FILL: {},
             BIGMAP_TRANSPARENT_TERRAIN_FILL: {},

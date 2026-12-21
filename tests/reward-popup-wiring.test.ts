@@ -208,12 +208,46 @@ const hasWiring = (text: string, rewardFields: string[]): boolean =>
 /** MVC repositories return rewards; verify every consumer and the actual view outlet. */
 function hasDelegatedWiring(request: string, file: string, scope: string): boolean {
     const read = (path: string) => sources.get(join(APP_ROOT, path)) ?? '';
+    if (file === join(APP_ROOT, 'sevenDay/SevenDayRepository.ts')) {
+        const methods: Record<string, string> = {
+            RequestSevenDayTakeTaskReward: 'claimTaskReward',
+            RequestSevenDayShopBuy: 'buyShop',
+            RequestSevenDayTakePointReward: 'claimBox',
+        };
+        const method = methods[request];
+        const repository = read('sevenDay/SevenDayRepository.ts');
+        const coordinator = read('sevenDay/SevenDaySessionCoordinator.ts');
+        const page = read('sevenDay/SevenDayPage.ts');
+        return !!method && scope.includes('return this.writeRequest(')
+            && methodBodyOf(repository, maskOf(repository), method)?.includes(`new ${request}(`) === true
+            && repository.includes('goods = rsp.tlCmdGoods ?? []')
+            && repository.includes('return { status: NetRequestStatus.Ok, goods, aligned: true }')
+            && coordinator.includes(`this.runWrite(() => this.ports.repo.${method}(`)
+            && coordinator.includes('this.ports.showReward(result.goods)')
+            && /showReward:\s*\(goods\) => \{\s*FW\.ShowReward\(goods\)/.test(page);
+    }
+    if (request === 'RequestShopBuy' && file === join(APP_ROOT, 'tower/TowerController.ts')) {
+        // 防御塔招募用专用结果弹窗，必须把完整奖励列表传到格子，不能再叠一层通用弹窗。
+        const controller = read('tower/TowerController.ts');
+        const composition = read('bootstrap/TowerPopupComposition.ts');
+        const model = read('tower/TowerRecruitModel.ts');
+        const popup = read('tower/TowerRecruitPopup.ts');
+        return scope.includes('mergeRewards(outcome.response?.tlCmdGoods ?? [])')
+            && scope.includes('this.result = { rewards, count,')
+            && controller.includes('recruitResultDialog(this.result, this.tables.configs, state)')
+            && controller.includes('recruitView(state, this.recruitConfig, dialog,')
+            && model.includes('result.rewards.map(row => (')
+            && composition.includes('const dialog = output.recruit?.dialog')
+            && composition.includes('PopupManager.inst.openAsync(TowerRecruitPopup,')
+            && composition.includes('userData: initial')
+            && popup.includes('const reward = dialog.loot[i]');
+    }
     const league: Record<string, { kind: string; pages: string[]; method: string }> = {
-        RequestShopBuy: { kind: 'store', pages: ['LeagueStorePage'], method: 'buyStoreGoods' },
-        RequestUnionBargain: { kind: 'bargain', pages: ['LeagueDiscountPage'], method: 'requestBargain' },
-        RequestTaskUnionGetReward: { kind: 'task', pages: ['LeagueTaskPage', 'LeagueNorthRewardPage'], method: 'requestTaskReward' },
-        RequestTaskUnionGetProgressReward: { kind: 'progress', pages: ['LeagueTaskPage'], method: 'requestTaskProgressReward' },
-        RequestUnionActSweep: { kind: 'sweep', pages: ['LeagueNorthExpeditionPage'], method: 'requestSweep' },
+        RequestShopBuy: { kind: 'Store', pages: ['LeagueStorePage'], method: 'buyStoreGoods' },
+        RequestUnionBargain: { kind: 'Bargain', pages: ['LeagueDiscountPage'], method: 'requestBargain' },
+        RequestTaskUnionGetReward: { kind: 'Task', pages: ['LeagueTaskPage', 'LeagueNorthRewardPage'], method: 'requestTaskReward' },
+        RequestTaskUnionGetProgressReward: { kind: 'Progress', pages: ['LeagueTaskPage'], method: 'requestTaskProgressReward' },
+        RequestUnionActSweep: { kind: 'Sweep', pages: ['LeagueNorthExpeditionPage'], method: 'requestSweep' },
     };
     const reward = league[request];
     if (reward && file === join(APP_ROOT, 'league/LeagueRepository.ts')) {
@@ -228,13 +262,13 @@ function hasDelegatedWiring(request: string, file: string, scope: string): boole
             LeagueNorthExpeditionPage: 'LeagueRewardEvent.NorthExpedition',
         };
         return scope.includes('sendWithRewards<') && scope.includes('rsp.tlCmdGoods')
-            && repository.includes("{ status: 'ok', rewards }")
-            && controller.includes(`case '${reward.kind}': return repository.${reward.method}(`)
+            && repository.includes("{ status: NetRequestStatus.Ok, rewards }")
+            && controller.includes(`case LeagueRewardAction.${reward.kind}: return repository.${reward.method}(`)
             && controller.includes("if (this.isDisposed) return;")
             && controller.includes('this.options.channel.intent')
             && controller.includes('this.options.channel.output')
             && controller.includes('this.options.channel.completed')
-            && controller.includes("kind: 'reward'")
+            && controller.includes("kind: LeagueRewardOutput.Reward, rewards: result.rewards")
             && composition.includes('new LeagueRewardController(')
             && composition.includes('super(context, view, channel.output)')
             && composition.includes('FW.ShowReward(output.rewards)')
@@ -243,7 +277,7 @@ function hasDelegatedWiring(request: string, file: string, scope: string): boole
                 const channel = channels[name];
                 return !!channel
                     && composition.includes(`if (view instanceof ${name}) return ${channel};`)
-                    && view.includes(`kind: '${reward.kind}'`)
+                    && view.includes(`kind: LeagueRewardAction.${reward.kind}`)
                     && view.includes(`EventMgr.instance.emit(${channel}.intent, { action:`)
                     && view.includes(`EventMgr.instance.on(${channel}.completed, this.onRewardCompleted, this)`);
             });
@@ -260,8 +294,8 @@ function hasDelegatedWiring(request: string, file: string, scope: string): boole
             && ['requestHarvest', 'requestHarvestAll'].every(name =>
                 methodBodyOf(model, maskOf(model), name)?.includes('return repository.collect('))
             && controller.includes("result.ok && result.rewards?.length")
-            && controller.includes("kind: 'rewards', rewards: result.rewards")
-            && view.includes("command.kind === 'rewards'")
+            && controller.includes("kind: BigMapViewCommand.Rewards, rewards: result.rewards")
+            && view.includes("command.kind === BigMapViewCommand.Rewards")
             && view.includes('showRewardQueued(command.rewards.map(reward => ({ resId: reward.resId, number: reward.amount })))');
     }
     const methods: Record<string, string> = {

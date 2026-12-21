@@ -1,9 +1,7 @@
-import { _decorator, Color, Component, Graphics, Node, type Vec3 } from 'cc';
+import { _decorator, Color, Component, Node, Sprite, type Vec3 } from 'cc';
 import {
     TERRITORY_TAP_GLOW_TO,
-    TERRITORY_TAP_RING_RADIUS,
     TERRITORY_TAP_RING_SECONDS,
-    territoryTapGlowBands,
     territoryTapGlowFx,
     territoryTapPressScale,
     territoryTapRingFx,
@@ -14,29 +12,19 @@ import { TERRITORY_TAP_FX_COLORS } from './TerritoryTheme';
 
 const { ccclass, property } = _decorator;
 
-
 const TAP_SLOT_COUNT = 4;
 
-const GLOW_REDRAW_INTERVAL = 1 / 30;
-
-const RING_LINE_WIDTH = 3;
-
 const GLOW_GEOMETRY_RADIUS = TERRITORY_TAP_GLOW_TO / 2;
-
-const GLOW_BANDS = territoryTapGlowBands().map((band) => ({
-    radius: band.radius * (GLOW_GEOMETRY_RADIUS / TERRITORY_TAP_GLOW_TO),
-    alpha: band.alpha,
-}));
 
 interface ITapSlot {
     readonly root: Node;
     readonly glow: Node;
-    readonly glowGraphics: Graphics;
-    readonly ringGraphics: Graphics;
+    readonly ring: Node;
+    readonly glowSprite: Sprite;
+    readonly ringSprite: Sprite;
     readonly glowColor: Color;
     readonly ringColor: Color;
     elapsed: number;
-    glowDrawnAt: number;
 }
 
 @ccclass('TerritoryTapFeedback')
@@ -44,11 +32,11 @@ export class TerritoryTapFeedback extends Component {
     @property({ type: [Node], tooltip: '4 个槽位根节点 TapFx_0..3' })
     slotRoots: Node[] = [];
 
-    @property({ type: [Graphics], tooltip: '4 个 Glow 的 Graphics' })
-    glowGraphics: Graphics[] = [];
+    @property({ type: [Sprite], tooltip: '4 个 Glow 的 Sprite（prim_soft_glow 染色）' })
+    glowSprites: Sprite[] = [];
 
-    @property({ type: [Graphics], tooltip: '4 个 Ring 的 Graphics' })
-    ringGraphics: Graphics[] = [];
+    @property({ type: [Sprite], tooltip: '4 个 Ring 的 Sprite（prim_ring 染色）' })
+    ringSprites: Sprite[] = [];
 
     private readonly slots: ITapSlot[] = [];
     private readonly glowFx: ITerritoryTapGlowFx = { radius: 0, alpha: 0 };
@@ -61,7 +49,7 @@ export class TerritoryTapFeedback extends Component {
     private bound = false;
 
     protected onLoad(): void {
-        if (this.slotRoots.length === 0 && this.glowGraphics.length === 0 && this.ringGraphics.length === 0) return;
+        if (this.slotRoots.length === 0 && this.glowSprites.length === 0 && this.ringSprites.length === 0) return;
         this.bindSlots();
     }
 
@@ -71,7 +59,7 @@ export class TerritoryTapFeedback extends Component {
         slot.elapsed = 0;
         slot.root.active = true;
         slot.root.setPosition(origin.x, origin.y, 0);
-        this.apply(slot, 0, true);
+        this.apply(slot, 0);
         if (pressTarget && pressTarget.isValid) {
             this.releasePress();
             this.pressedNode = pressTarget;
@@ -90,7 +78,7 @@ export class TerritoryTapFeedback extends Component {
         for (const slot of this.slots) {
             if (slot.elapsed < 0) continue;
             slot.elapsed += dt;
-            if (!this.apply(slot, slot.elapsed, false)) {
+            if (!this.apply(slot, slot.elapsed)) {
                 slot.elapsed = -1;
                 slot.root.active = false;
             }
@@ -117,35 +105,35 @@ export class TerritoryTapFeedback extends Component {
         if (this.bound) return;
         if (
             this.slotRoots.length !== TAP_SLOT_COUNT ||
-            this.glowGraphics.length !== TAP_SLOT_COUNT ||
-            this.ringGraphics.length !== TAP_SLOT_COUNT
+            this.glowSprites.length !== TAP_SLOT_COUNT ||
+            this.ringSprites.length !== TAP_SLOT_COUNT
         ) {
             throw new Error(
-                `TerritoryTapFeedback.prefab: 需要 ${TAP_SLOT_COUNT} 组 slotRoots / glowGraphics / ringGraphics`,
+                `TerritoryTapFeedback.prefab: 需要 ${TAP_SLOT_COUNT} 组 slotRoots / glowSprites / ringSprites`,
             );
         }
         for (let index = 0; index < TAP_SLOT_COUNT; index += 1) {
             const root = this.slotRoots[index];
-            const glowGraphics = this.glowGraphics[index];
-            const ringGraphics = this.ringGraphics[index];
-            if (!root || !glowGraphics || !ringGraphics) {
+            const glowSprite = this.glowSprites[index];
+            const ringSprite = this.ringSprites[index];
+            if (!root || !glowSprite || !ringSprite) {
                 throw new Error(`TerritoryTapFeedback.prefab: 第 ${index} 组引用有空项`);
             }
             this.slots.push({
                 root,
-                glow: glowGraphics.node,
-                glowGraphics,
-                ringGraphics,
+                glow: glowSprite.node,
+                ring: ringSprite.node,
+                glowSprite,
+                ringSprite,
                 glowColor: TERRITORY_TAP_FX_COLORS.glow.clone(),
                 ringColor: TERRITORY_TAP_FX_COLORS.ring.clone(),
                 elapsed: -1,
-                glowDrawnAt: -1,
             });
         }
         this.bound = true;
     }
 
-    private apply(slot: ITapSlot, elapsed: number, force: boolean): boolean {
+    private apply(slot: ITapSlot, elapsed: number): boolean {
         const glow = territoryTapGlowFx(elapsed, this.glowFx);
         const ring = territoryTapRingFx(elapsed, this.ringFx);
         if (!glow && !ring) return false;
@@ -153,40 +141,16 @@ export class TerritoryTapFeedback extends Component {
         if (glow) {
             const scale = glow.radius / GLOW_GEOMETRY_RADIUS;
             slot.glow.setScale(scale, scale, 1);
-            if (force || elapsed - slot.glowDrawnAt >= GLOW_REDRAW_INTERVAL) {
-                this.drawGlow(slot, glow.alpha);
-                slot.glowDrawnAt = elapsed;
-            }
+            slot.glowColor.a = Math.round(Math.max(0, Math.min(1, glow.alpha)) * 255);
+            slot.glowSprite.color = slot.glowColor;
         }
 
-        if (ring) this.drawRing(slot, ring.scale, ring.alpha);
+        if (ring) {
+            slot.ring.setScale(ring.scale, ring.scale, 1);
+            slot.ringColor.a = Math.round(Math.max(0, Math.min(1, ring.alpha)) * 255);
+            slot.ringSprite.color = slot.ringColor;
+        }
         return elapsed < TERRITORY_TAP_RING_SECONDS;
-    }
-
-    private drawGlow(slot: ITapSlot, alpha: number): void {
-        const g = slot.glowGraphics;
-        const color = slot.glowColor;
-        g.clear();
-        for (const band of GLOW_BANDS) {
-            const bandAlpha = Math.round(band.alpha * alpha * 255);
-            if (bandAlpha <= 0) continue;
-            color.a = bandAlpha;
-            g.fillColor = color;
-            g.circle(0, 0, band.radius);
-            g.fill();
-        }
-    }
-
-    private drawRing(slot: ITapSlot, scale: number, alpha: number): void {
-        const g = slot.ringGraphics;
-        g.clear();
-        slot.ringColor.a = Math.round(Math.max(0, Math.min(1, alpha)) * 255);
-        g.strokeColor = slot.ringColor;
-        g.lineWidth = RING_LINE_WIDTH;
-        g.lineJoin = Graphics.LineJoin.ROUND;
-        g.lineCap = Graphics.LineCap.ROUND;
-        g.circle(0, 0, TERRITORY_TAP_RING_RADIUS * scale);
-        g.stroke();
     }
 
     private releasePress(): void {

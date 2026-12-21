@@ -54,6 +54,7 @@ test('章节加载按 monsterCard.id 预载巡逻模型，重复 ID 只加载一
         } }>;
     } }>('assets/script/app/territory/application/TerritoryChapterLoader.ts', { modules: {
         '/BundleCatalog': bundleCatalog,
+        '/ResourceLoadQueue': { isResourceLoadCancelled: () => false, ResourceLoadCancelledError: class extends Error {} },
         '/ZCGameResourcePlan': resourcePlan,
         '/ZCMapConfig': zcMapConfig,
         cc: { sp: { SkeletonData: class {} }, Prefab: class {}, EffectAsset: class {}, Material: class { initialize() {} } },

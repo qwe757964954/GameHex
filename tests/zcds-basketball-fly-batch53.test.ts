@@ -1,3 +1,4 @@
+import { ZCCombatEventType } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -167,7 +168,7 @@ test('① 抛物线：起飞 0、正中最高、落地 0；进度越界夹住', 
 
 test('② 真实对局：区域与白圈都钉在敌方单位坐标，不是施法者脚下', () => {
     const run = runMatch(true);
-    const fires = run.credits.filter((e: any) => e.type === 'area');
+    const fires = run.credits.filter((e: any) => e.type === ZCCombatEventType.Area);
     assert.ok(fires.length > 0, `40 秒内必须至少放一次篮球火（拿到 ${run.credits.length} 条事件）`);
     const casterX = run.caster?.freeX ?? Number.NaN;
     const casterY = run.caster?.freeY ?? Number.NaN;
@@ -213,7 +214,7 @@ test('② 真实对局：区域与白圈都钉在敌方单位坐标，不是施�
 
 test('③ 真实对局：没有敌方单位（只剩城墙 / 建筑）就不放篮球火', () => {
     const run = runMatch(false);
-    const fires = run.credits.filter((e: any) => e.type === 'area' && e.skillId === SKILL_BASKETBALL_FIRE);
+    const fires = run.credits.filter((e: any) => e.type === ZCCombatEventType.Area && e.skillId === SKILL_BASKETBALL_FIRE);
     assert.equal(fires.length, 0, `没有敌方单位时一条篮球火表现都不许有（拿到 ${fires.length} 条）`);
     const zones = (run.state.groundZones as Record<string, any>[]).filter((z) => z.skillId === SKILL_BASKETBALL_FIRE);
     assert.equal(zones.length, 0, '一个 30848 区域都不许建');

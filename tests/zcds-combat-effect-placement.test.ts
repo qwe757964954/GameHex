@@ -1,3 +1,4 @@
+import { ZCCombatEventType } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -89,9 +90,9 @@ test('②-3 普攻刀光走兜底：caster 锚点 + top 层 + 不登记尺寸/�
     const SLASH = 'units/projectiles/长枪兵普攻_刀光/长枪兵普攻_刀光';
     assert.equal(zcCombatEffectAnchorOf(SLASH), 'caster',
         '刀光贴在出手点，不是砸在目标脚下的地面技（那是重击柱）');
-    assert.equal(zcCombatEffectLayerOfPath('melee', SLASH), 'top');
+    assert.equal(zcCombatEffectLayerOfPath(ZCCombatEventType.Melee, SLASH), 'top');
     //  `area` 事件仍按类型铺地：刀光没有「必须抢回 top」的诉求，交给默认规则。
-    assert.equal(zcCombatEffectLayerOfPath('area', SLASH), 'ground');
+    assert.equal(zcCombatEffectLayerOfPath(ZCCombatEventType.Area, SLASH), 'ground');
     assert.equal(zcCombatEffectNodeScaleOf(SLASH), 1, '尺寸只认 prefab（烘焙 1），目录不另写倍率');
     //  🔴 寿命**故意不抬**：clip 是 12fps / 0.667s，但长枪兵原版同样被近战默认 0.32s 截断，
     //  「旧值观感」就是这一截。抬上去反而变成两张卡不一致。
@@ -109,8 +110,8 @@ test('②-2 重击柱登记：target 锚点 + top 层 + 不写 nodeScale（尺�
     const QUAKE = 'units/projectiles/仙桃行者_重击技能/仙桃行者_重击技能';
     assert.equal(zcCombatEffectAnchorOf(QUAKE), 'target');
     //  `area` 事件类型默认被压到地面层；这根柱子是「打在空中的一下」，必须按路径抢回 top。
-    assert.equal(zcCombatEffectLayerOfPath('area', QUAKE), 'top');
-    assert.equal(zcCombatEffectLayerOfPath('melee', QUAKE), 'top');
+    assert.equal(zcCombatEffectLayerOfPath(ZCCombatEventType.Area, QUAKE), 'top');
+    assert.equal(zcCombatEffectLayerOfPath(ZCCombatEventType.Melee, QUAKE), 'top');
     //  尺寸：目录与 prefab 都不登记倍率，画布 144×321 就是屏上尺寸（`_lscale` 全是 1）。
     assert.equal(zcCombatEffectNodeScaleOf(QUAKE), 1);
 });
@@ -128,7 +129,7 @@ test('③ 尺寸：改回「prefab 根 _lscale 说了算」，巨力坚果保留
 
 test('④ 源码守卫：视图每帧定位与创建时初值必须同源', () => {
     const view = codeOf(EFFECT_VIEW);
-    const melee = view.slice(view.indexOf("if (event.type === 'melee')"));
+    const melee = view.slice(view.indexOf("if (event.type === ZCCombatEventType.Melee)"));
     const meleeBody = melee.slice(0, melee.indexOf('\n        }'));
     assert.match(meleeBody, /zcCombatEffectAnchorOf\(event\.effectPrefabPath\)/,
         '近战分支必须按特效路径取锚点');
@@ -153,17 +154,17 @@ test('④ 源码守卫：视图每帧定位与创建时初值必须同源', () =
 test('⑤ 层序：地面区域特效（type=area）压在所有角色之下，投射物/近战仍在最上层', () => {
     // 判据按**事件类型**，不按 prefab 路径：area 是「铺在地上的一片火」，
     // melee / projectile 是「打在空中的一下」，都不能被自己的身体挡住。
-    assert.equal(zcCombatEffectLayerOf('area'), 'ground');
-    assert.equal(zcCombatEffectLayerOf('projectile'), 'top');
-    assert.equal(zcCombatEffectLayerOf('melee'), 'top');
+    assert.equal(zcCombatEffectLayerOf(ZCCombatEventType.Area), 'ground');
+    assert.equal(zcCombatEffectLayerOf(ZCCombatEventType.Projectile), 'top');
+    assert.equal(zcCombatEffectLayerOf(ZCCombatEventType.Melee), 'top');
 
     //  按路径登记的例外（2026-11-07 鹿神守护）：`area` 事件里也会出现**生物本体**，
     //  小鹿冲刺按地面层插队会被敌兵盖住，所以登记成 top。未登记路径一律回到事件类型口径。
-    assert.equal(zcCombatEffectLayerOfPath('area', 'units/projectiles/鹿神守护/鹿神守护'), 'top');
-    assert.equal(zcCombatEffectLayerOfPath('area', null), 'ground');
-    assert.equal(zcCombatEffectLayerOfPath('area', 'units/projectiles/暴风雪/暴风雪'), 'ground',
+    assert.equal(zcCombatEffectLayerOfPath(ZCCombatEventType.Area, 'units/projectiles/鹿神守护/鹿神守护'), 'top');
+    assert.equal(zcCombatEffectLayerOfPath(ZCCombatEventType.Area, null), 'ground');
+    assert.equal(zcCombatEffectLayerOfPath(ZCCombatEventType.Area, 'units/projectiles/暴风雪/暴风雪'), 'ground',
         '没登记的 area 一律留在脚下，不能被这条例外带跑');
-    assert.equal(zcCombatEffectLayerOfPath('melee', 'units/projectiles/鹿神守护/鹿神守护'), 'top');
+    assert.equal(zcCombatEffectLayerOfPath(ZCCombatEventType.Melee, 'units/projectiles/鹿神守护/鹿神守护'), 'top');
 
     // `mapLayer` 实况：Background(0) → board(1) → 动态对象(2..)。
     // ground ⇒ 紧贴棋盘之后（2）；top ⇒ 永远末尾。
@@ -211,21 +212,21 @@ test('⑥ 发射高度：飞镖 +20 / 小丑子弹 +30，其余一律 0', () => 
 
 test('⑦ 源码守卫：补偿加在 mapToViewY 之后，直线与弧线两条 setPosition 都不能漏', () => {
     const source = codeOf(EFFECT_VIEW);
-    const from = source.indexOf("if (event.type === 'projectile')");
+    const from = source.indexOf("private renderProjectile(");
     //  锚点容忍换行：这条守卫钉的是「抬升加在 `mapToViewY` 之后」这个语义，
     //  不该因为有人把 `setPosition` 拆成多行就红（2026-11-25 第 52 批加 `dropPx` 时踩过）。
     //  （2026-11-26 第 58 批：定点那一档换成 `slide.x/y`，没登记滑动时逐字等于 `to`，语义不变。）
     //  （2026-11-27 第 63 批：`setPosition` 里的 `slide.x` 先落进 `baseX / baseY` 两个局部量，
     //   因为能量光束要在**定完转角之后**沿方向前推一截素材留白 —— 锚点跟着换，
     //   但钉的东西没变：位置仍来自 `slide`、抬升仍加在 `mapToViewY` 之后。） */
-    const tail = /const baseX = mapToViewX\(slide\.x\)/.exec(source);
+    const tail = /this\.applyHostPose\(mapToViewX\(slide\.x\)/.exec(source);
     const to = tail ? tail.index : -1;
     assert.ok(from > 0 && to > from, '两处锚点都要在（炮弹分支到近战分支之间）');
     const branch = source.slice(from, to);
 
     assert.match(branch, /const liftY = zcCombatEffectLiftY\(event\.effectPrefabPath\)/,
         'lift 必须读登记表，不能写死数字');
-    assert.match(branch, /setPosition\(mapToViewX\(headX\), mapToViewY\(headY\) \+ liftY, 0\)/,
+    assert.match(branch, /applyHostPose\(mapToViewX\(headX\), mapToViewY\(headY\) \+ liftY, zcCombatEffectFacingDegrees\(/,
         '直线段：加在 mapToViewY 之后（视图 px），不是加到 headY 上（那是逻辑 px）');
     /**
      * 弧线段（追踪导弹）：**不许**在视图里再横推一次。
@@ -239,9 +240,9 @@ test('⑦ 源码守卫：补偿加在 mapToViewY 之后，直线与弧线两条 
      */
     assert.doesNotMatch(branch, /perpY|lateral/, '弧线由模型侧负责，视图不许再叠一次横推');
     //  定点段：抬升与落地偏移都必须挂在 `mapToViewY` 之后（视图 px），不是加到 `slide.y` 上
-    assert.match(source, /const baseY = mapToViewY\(slide\.y\) \+ \(event\.visualLiftPx \?\? 0\) \+ dropPx/,
+    assert.match(source, /applyHostPose\(mapToViewX\(slide\.x\), mapToViewY\(slide\.y\) \+ \(event\.visualLiftPx \?\? 0\) \+ dropPx/,
         '定点段：`visualLiftPx` 与 `dropPx` 都在屏幕竖直方向上叠');
-    assert.match(source, /this\.node\.setPosition\(\s*baseX/, '最终落点由 `baseX` 出发（它逐字等于 `mapToViewX(slide.x)`）');
+    assert.match(source, /private applyHostPose\(x: number, y: number, angle: number\): void \{\s*this\.node\.setPosition\(x, y, 0\)/);
     //  光束分支有自己的 `muzzleLift`，重复叠会飞高一倍。
     const beamAt = branch.indexOf('this.beamSpec)');
     assert.ok(beamAt >= 0 && beamAt < branch.indexOf('const liftY'),

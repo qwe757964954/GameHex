@@ -82,7 +82,15 @@ export function parseArmySkillLevelRow(row: IRefarmySkillLevelUp): ZCArmySkillLe
  *
  * `name` 取该技能第一个非空的名字：表里有些技能的某几行 `name` 是空的。
  */
-export function buildArmySkillTable(rows: readonly IRefarmySkillLevelUp[]): ZCArmySkillTable {
+export function buildArmySkillTable(
+    rows: readonly IRefarmySkillLevelUp[],
+    plans: readonly Pick<IRefpvpSkillPlan, 'enabled' | 'skillChainId' | 'skillLevel' | 'modifierId' | 'desc'>[] = [],
+): ZCArmySkillTable {
+    // 升级表负责消耗和解锁。数值描述取同一修改器的生效计划，避免旧卡面与对局倍率不一致。
+    const descriptions = new Map<number, typeof plans[number]>();
+    for (const plan of plans) {
+        if (plan.enabled && plan.desc?.trim()) descriptions.set(plan.modifierId, plan);
+    }
     const levels = new Map<number, Map<number, ZCArmySkillLevelRow>>();
     const names = new Map<number, string>();
 
@@ -95,7 +103,9 @@ export function buildArmySkillTable(rows: readonly IRefarmySkillLevelUp[]): ZCAr
             byLevel = new Map<number, ZCArmySkillLevelRow>();
             levels.set(row.skillId, byLevel);
         }
-        byLevel.set(row.level, row);
+        const plan = descriptions.get(raw.modfiy?.[0]);
+        const matches = plan && plan.skillChainId === row.skillId && plan.skillLevel === row.level;
+        byLevel.set(row.level, matches ? { ...row, desc: plan.desc } : row);
 
         if (!names.has(row.skillId)) {
             const name = String(raw.name ?? '').trim();

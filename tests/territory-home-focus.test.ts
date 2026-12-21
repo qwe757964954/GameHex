@@ -118,18 +118,18 @@ const tierOf = (cellId: number, unlock: readonly number[], pass: readonly number
     territoryHomeFocusTierOf({ map: MAP, progress: progressOf(unlock, pass), stageByCell: STAGE_BY_CELL }, cellId);
 
 test('落点⓪：关卡前置刚满足、还没花银币 ⇒ 就是它（带建筑的承载格）', () => {
-    // 关卡 1（configId 10001）的前置是宝箱 347。⚠️ 光是"解锁了 347 但没领"不算满足 ——
-    // 显示侧把「前置宝箱解锁了没点开」也算被卡住（画锁不画价），所以这里要 347 **已领**。
-    assert.equal(tierOf(327, [], [347]), null, '没配 buildingId 的兄弟格是纯空地，指它没有 UI 可抖');
-    assert.equal(tierOf(328, [], [347]), TERRITORY_HOME_FOCUS_TIER.ActivatableStage);
-    const result = focus({ progress: progressOf([], [347]) });
+    // 关卡 1（configId 10001）的前置是宝箱 348。⚠️ 光是"解锁了 348 但没领"不算满足 ——
+    // 显示侧把「前置宝箱解锁了没点开」也算被卡住（画锁不画价），所以这里要 348 **已领**。
+    assert.equal(tierOf(327, [], [348]), null, '没配 buildingId 的兄弟格是纯空地，指它没有 UI 可抖');
+    assert.equal(tierOf(328, [], [348]), TERRITORY_HOME_FOCUS_TIER.ActivatableStage);
+    const result = focus({ progress: progressOf([], [348]) });
     assert.equal(result.cellId, 328);
     assert.equal(result.tier, TERRITORY_HOME_FOCUS_TIER.ActivatableStage);
 });
 
 test('落点⓪：前置没满足 / 前置宝箱只解锁没领 ⇒ 都不进这一档（界面画的是锁，不是价）', () => {
-    assert.equal(tierOf(328, []), null, '347 还没解锁');
-    assert.equal(tierOf(328, [347]), null, '347 解锁了但没点开 ⇒ 显示侧仍算被前置卡住');
+    assert.equal(tierOf(328, []), null, '348 还没解锁');
+    assert.equal(tierOf(328, [348]), null, '348 解锁了但没点开 ⇒ 显示侧仍算被前置卡住');
 });
 
 test('落点⓪：压过「已激活未通过的关卡」与随机格（最高优先级）', () => {
@@ -173,7 +173,7 @@ test('落点⓪：整片打穿之后不算「待激活」（前置照样满足�
 });
 
 test('落点⓪：玩家手动关掉的待激活关卡格跳过', () => {
-    const progress = progressOf([], [347]);
+    const progress = progressOf([], [348]);
     assert.equal(focus({ progress }).cellId, 328, '先确认本来会选它');
     progress.setDisabled(328, true);
     assert.equal(focus({ progress }).tier, TERRITORY_HOME_FOCUS_TIER.StartCell);
@@ -226,7 +226,8 @@ test('落点：所有档同时有货 ⇒ 关卡优先（六档是真优先级，
 
 test('落点③：已经领过的固定宝箱不算（固定资源格没有"区域"口径）', () => {
     const result = focus({ progress: progressOf([348], [348]) });
-    assert.equal(result.cellId, START_CELL);
+    assert.equal(result.cellId, 328, '领取 348 后关卡 1 可激活，不应再指向已领取的宝箱');
+    assert.equal(result.tier, TERRITORY_HOME_FOCUS_TIER.ActivatableStage);
 });
 
 // ---------------------------------------------------------------- 边界

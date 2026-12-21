@@ -1,34 +1,49 @@
-import { GameNet } from '../../net/GameNet';
-import { RequestCityChapterInfo } from './RequestTerritoryChapterInfoMsg';
-import {
-    createTerritoryChapterInfoStorage,
-    type ITerritoryChapterInfoStorage,
-} from './TerritorySaveStoreAdapter';
 import {
     normalizeChapterInfo,
     resolveSelectedChapter,
     type ITerritoryChapterInfo,
+    type ITerritoryChapterInfoGateway,
+    type ITerritoryChapterInfoStorage,
 } from '../model/TerritoryChapterInfo';
-
-import { READ_TIMEOUT_MS_LONG as READ_TIMEOUT_MS } from '../../net/Timeouts';
-import { NetRequestStatus } from '../../net/RequestGuard';
-
 
 const STORAGE_KEY = 'territory.chapterInfo.v1';
 
 const FALLBACK_CHAPTERS: readonly number[] = [1];
 
+let chapterInfoStorageFactory: (() => ITerritoryChapterInfoStorage) | null = null;
+let chapterInfoGatewayFactory: (() => ITerritoryChapterInfoGateway) | null = null;
+
+export function configureTerritoryChapterInfoStorage(factory: () => ITerritoryChapterInfoStorage): void {
+    if (typeof factory !== 'function') throw new Error('[TerritoryChapterInfo] 存储适配器工厂无效');
+    chapterInfoStorageFactory = factory;
+}
+
+export function configureTerritoryChapterInfoGateway(factory: () => ITerritoryChapterInfoGateway): void {
+    if (typeof factory !== 'function') throw new Error('[TerritoryChapterInfo] 网络适配器工厂无效');
+    chapterInfoGatewayFactory = factory;
+}
+
 export class TerritoryChapterInfoRepository {
     private static _instance: TerritoryChapterInfoRepository | null = null;
     static get instance(): TerritoryChapterInfoRepository {
         if (!this._instance) {
-            this._instance = new TerritoryChapterInfoRepository(createTerritoryChapterInfoStorage());
+            if (!chapterInfoStorageFactory) {
+                throw new Error('[TerritoryChapterInfo] 尚未在组合根注入存储适配器');
+            }
+            if (!chapterInfoGatewayFactory) {
+                throw new Error('[TerritoryChapterInfo] 尚未在组合根注入网络适配器');
+            }
+            this._instance = new TerritoryChapterInfoRepository(
+                chapterInfoStorageFactory(), chapterInfoGatewayFactory());
         }
         return this._instance;
     }
 
-    static create(storage: ITerritoryChapterInfoStorage): TerritoryChapterInfoRepository {
-        return new TerritoryChapterInfoRepository(storage);
+    static create(
+        storage: ITerritoryChapterInfoStorage,
+        gateway: ITerritoryChapterInfoGateway,
+    ): TerritoryChapterInfoRepository {
+        return new TerritoryChapterInfoRepository(storage, gateway);
     }
 
     private namespace = 'preview:';
@@ -37,7 +52,10 @@ export class TerritoryChapterInfoRepository {
     private refreshing: Promise<void> | null = null;
     private ownerGeneration = 0;
 
-    private constructor(private readonly storage: ITerritoryChapterInfoStorage) {}
+    private constructor(
+        private readonly storage: ITerritoryChapterInfoStorage,
+        private readonly gateway: ITerritoryChapterInfoGateway,
+    ) {}
 
     get current(): ITerritoryChapterInfo | null {
         return this.snapshot;
@@ -99,34 +117,24 @@ export class TerritoryChapterInfoRepository {
         }, true);
     }
 
-
     private async doRefresh(generation: number): Promise<void> {
-        let resolved: ITerritoryChapterInfo | null = null;
-        const status = await GameNet.sendRequest(() =>
-                new RequestCityChapterInfo({}, this, (rsp) => {
-                    const info = readInfoField(rsp);
-                    resolved = normalizeChapterInfo(info);
-                }),
-            { timeoutMs: READ_TIMEOUT_MS, tag: 'TerritoryChapterInfo' },
-        );
-        if (status !== NetRequestStatus.Ok || !resolved) return;
-        if (generation !== this.ownerGeneration) return;
-        this.applySnapshot(resolved,  true);
+        const resolved = await this.gateway.request();
+        if (!resolved || generation !== this.ownerGeneration) return;
+        this.applySnapshot(resolved, true);
     }
 
     private ensureBroListener(): void {
         if (this.broListening) return;
         this.broListening = true;
-        GameNet.instance.addEvent('CmdCityChapterInfoBroMsg', this, this.handleChapterInfoBro);
+        this.gateway.subscribe((info) => this.handleChapterInfoBro(info));
     }
 
-    private readonly handleChapterInfoBro = (msg: unknown): void => {
+    private handleChapterInfoBro(info: ITerritoryChapterInfo): void {
         if (this.namespace === 'preview:') return;
-        const info = readInfoField(msg);
         const normalized = normalizeChapterInfo(info);
         if (!normalized) return;
         this.applySnapshot(normalized, true);
-    };
+    }
 
     private applySnapshot(info: ITerritoryChapterInfo, persist: boolean): void {
         this.snapshot = info;
@@ -162,10 +170,4 @@ export class TerritoryChapterInfoRepository {
             console.warn('[TerritoryChapterInfo] 写本地快照失败', error);
         }
     }
-}
-
-
-function readInfoField(msg: unknown): unknown {
-    if (!msg || typeof msg !== 'object') return null;
-    return (msg as { info?: unknown }).info ?? null;
 }

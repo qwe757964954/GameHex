@@ -43,6 +43,7 @@ export const BUNDLE_DIRECTORIES: Readonly<Record<string, readonly string[]>> = O
         'icons/militia',
         'image/guide',
         'image/role_forge', 'image/adventure', 'image/rankMatch',
+        'ui/featureUnlock', 'image/featureUnlock',
     ],
 });
 

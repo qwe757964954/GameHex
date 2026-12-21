@@ -5,7 +5,7 @@ import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { RoleEvent, RoleIntent } from './RoleEvents';
-import { RoleBagKind, type IRoleDecomposeResult, type IRoleGemEntry, type IRoleBagEntry, type RoleBagTabId } from './RoleTypes';
+import { ROLE_BAG_ICON_FULL_BOX, RoleBagKind, roleBagIconBox, type IRoleDecomposeResult, type IRoleGemEntry, type IRoleBagEntry, type RoleBagTabId } from './RoleTypes';
 import { ItemInfoPage } from '../itemdetail/ItemInfoPage';
 import { loadRoleBagIcon, loadRoleQualityFrame } from './RoleArtLoader';
 import type { IRoleUiPort } from './RoleUiPort';
@@ -135,9 +135,13 @@ export class RoleBagPanel extends Component {
         }
 
         const gem = entry.kind === RoleBagKind.Gem ? entry as IRoleGemEntry : null;
+        const iconFrame = this.iconFrames[index] ?? null;
+        const iconBox = entry.kind === RoleBagKind.Item && iconFrame
+            ? roleBagIconBox(entry.resId, iconFrame.originalSize)
+            : ROLE_BAG_ICON_FULL_BOX;
         item.render(
             this.qualityFrames.get(entry.quality) ?? null,
-            this.iconFrames[index] ?? null,
+            iconFrame,
             {
                 selected: false,
                 equipped: entry.equipped,
@@ -148,6 +152,7 @@ export class RoleBagPanel extends Component {
             },
             bagCountText(entry),
             bagRankText(entry),
+            iconBox,
         );
     }
 

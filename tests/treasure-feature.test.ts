@@ -18,12 +18,12 @@ const levels = table<ITreasureLevel>('pvpTreasureLevel');
 const stars = table<ITreasureStar>('pvpTreasureStar');
 const model = new TreasureModel(definitions, levels, stars);
 
-test('藏品弹窗声明的预制体由首包加载', () => {
+test('藏品弹窗声明的预制体由 main-pages 加载', () => {
     const source = fs.readFileSync('assets/script/app/treasure/TreasurePage.ts', 'utf8');
     const prefabPath = /static prefabPath = '([^']+)'/.exec(source)?.[1];
     assert.ok(prefabPath);
-    assert.equal(bundleForPath(prefabPath), undefined);
-    assert.ok(fs.existsSync(`assets/resources/${prefabPath}.prefab`));
+    assert.equal(bundleForPath(prefabPath), 'main-pages');
+    assert.ok(fs.existsSync(`assets/bundles/main-pages/${prefabPath}.prefab`));
 });
 
 test('图鉴按品质排序并使用真实持有状态和藏品图标', () => {
@@ -47,7 +47,7 @@ test('升级用目标等级行扣费，星级词条保留原档', () => {
     const card = model.cards([{ artifactId: 69001, level: 1, star: 1 }]).find(row => row.star > 0);
     assert.ok(card);
     const result = model.detail(card, TreasureTab.Level, new Map([['10903', 2]]), 106);
-    //  词条1 在 Lv1/Lv2 的 attrList.value；数值随源表「宝物藏品升级」页签走。
+    // 等级表的 modifyDesc 给出本级词条，星级表的 desc1、desc2 独立显示。
     assert.equal(result.attack, 1);
     assert.equal(result.nextAttack, 2);
     assert.equal(result.affordable, true);
@@ -72,4 +72,20 @@ test('解锁二选一，升星需要两种材料，满档没有操作', () => {
     assert.equal(upgrade.nextAttributes[1], '坦克职业伤害+30%');
     assert.equal(model.detail(full, TreasureTab.Level, new Map(), 0).hasNext, false);
     assert.equal(model.detail(full, TreasureTab.Star, new Map(), 0).hasNext, false);
+});
+
+test('全部等级词条都能解析，非本条属性、缺失和脏数据均不能显示为数值', () => {
+    for (const row of levels) {
+        const card = model.cards([{ artifactId: row.id, level: row.level, star: 1 }]).find(entry => entry.star > 0);
+        assert.ok(card);
+        const detail = model.detail(card, TreasureTab.Level, new Map(), 0);
+        assert.ok(Number.isFinite(detail.attack));
+        assert.equal(`${card.definition.attribute1}+${detail.attack}`, row.modifyDesc);
+    }
+    for (const modifyDesc of [undefined, '防御+2', '射手职业攻击力+2%', '射手职业攻击力+']) {
+        const isolated = new TreasureModel([definitions[0]], [{ ...levels[0], modifyDesc }], stars);
+        const card = isolated.cards([{ artifactId: 69001, level: 1, star: 1 }]).find(entry => entry.star > 0);
+        assert.ok(card);
+        assert.equal(isolated.detail(card, TreasureTab.Level, new Map(), 0).attack, undefined);
+    }
 });

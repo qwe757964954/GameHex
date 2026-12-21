@@ -133,8 +133,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 666,
-      "height": 48
+      "width": 664,
+      "height": 65
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -170,7 +170,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "08504c28-79e4-4a38-94f0-40cfec5bb32a@f9941",
+      "__uuid__": "a3f560b6-d68a-49d4-83a7-8cadd8997c5b@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -229,7 +229,7 @@
     "_lpos": {
       "__type__": "cc.Vec3",
       "x": 0,
-      "y": -1,
+      "y": -10,
       "z": 0
     },
     "_lrot": {
@@ -301,8 +301,8 @@
     "_color": {
       "__type__": "cc.Color",
       "r": 255,
-      "g": 249,
-      "b": 232,
+      "g": 255,
+      "b": 255,
       "a": 255
     },
     "_string": "金币",
@@ -325,9 +325,9 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 28,
-      "g": 20,
-      "b": 10,
+      "r": 24,
+      "g": 18,
+      "b": 18,
       "a": 255
     },
     "_outlineWidth": 3,
@@ -404,7 +404,7 @@
     "_lpos": {
       "__type__": "cc.Vec3",
       "x": 0,
-      "y": -56,
+      "y": -87,
       "z": 0
     },
     "_lrot": {
@@ -10500,7 +10500,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 666,
-      "height": 616
+      "height": 647
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",

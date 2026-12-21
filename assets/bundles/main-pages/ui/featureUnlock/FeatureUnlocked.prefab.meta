@@ -1,0 +1,14 @@
+{
+  "ver": "1.1.50",
+  "importer": "prefab",
+  "imported": true,
+  "uuid": "5b9e2d7c-1a4f-4e8b-9c3d-7f2a6b0e1c58",
+  "files": [
+    ".json"
+  ],
+  "subMetas": {},
+  "userData": {
+    "syncNodeName": "FeatureUnlocked",
+    "hasIcon": false
+  }
+}

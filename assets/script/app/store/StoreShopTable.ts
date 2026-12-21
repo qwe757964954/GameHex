@@ -105,6 +105,21 @@ export interface IStoreGoodsRow {
     readonly iconPath: string;
     readonly quality: number;
     readonly number: number;
+    readonly sale?: string | null;
+}
+
+const STORE_GOODS_CARD_ART_ROOT = 'image/store';
+
+const STORE_GOODS_CARD_ARTS: Readonly<Record<number, string>> = Object.freeze({
+    1: `${STORE_GOODS_CARD_ART_ROOT}/store_card_green`,
+    2: `${STORE_GOODS_CARD_ART_ROOT}/store_card_blue`,
+    3: `${STORE_GOODS_CARD_ART_ROOT}/store_card_blue`,
+    4: `${STORE_GOODS_CARD_ART_ROOT}/store_card_purple`,
+});
+
+export function storeGoodsCardArt(quality: number): string {
+    const q = Math.min(Math.max(Math.round(quality) || 1, 1), 4);
+    return STORE_GOODS_CARD_ARTS[q] ?? STORE_GOODS_CARD_ARTS[1];
 }
 
 export const STORE_GOODS_ROWS: readonly IStoreGoodsRow[] = Object.freeze([

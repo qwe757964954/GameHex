@@ -34,10 +34,15 @@ const REFS: Record<string, string> = {
     healthBar: 'cc.ProgressBar',
 };
 
-test('单位视图不再自己建节点，只按固定结构取美术骨架子节点', () => {
+test('单位宿主沿用 prefab，只有独立皮肤骨架可动态创建', () => {
     const code = stripComments(source);
-    assert.doesNotMatch(code, /new Node\(/, 'VisualRoot 必须由 prefab 提供');
-    assert.doesNotMatch(code, /\.addComponent\(/, '组件必须挂在 prefab 上');
+    const skin = code.match(/private instantiateVisualRoot\([\s\S]*?\n    \}/)?.[0] ?? '';
+    assert.match(skin, /if \(prefab\) return instantiate\(prefab\);/);
+    assert.deepEqual(skin.match(/new Node\([^)]*\)/g), ['new Node(name)', 'new Node(ZCUnitView.VISUAL_SPINE_NODE_NAME)']);
+    assert.deepEqual(skin.match(/\w+\.addComponent\([^)]*\)/g),
+        ['visual.addComponent(UITransform)', 'spineNode.addComponent(UITransform)', 'spineNode.addComponent(sp.Skeleton)']);
+    assert.match(skin, /skeleton\.skeletonData = skinSkeletonData;/);
+    assert.doesNotMatch(code.replace(skin, ''), /new Node\(|\.addComponent\(/);
     // 自身七个引用必须由 prefab 绑定；唯一允许的子节点查找是单位美术 prefab 的固定 `spine`。
     assert.doesNotMatch(code, /getChildByName\(\s*['"](?:HealthBar|VisualRoot|Fallback)/,
         'HealthBar / VisualRoot / Fallback 都由 prefab 绑定');

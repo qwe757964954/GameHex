@@ -32,7 +32,12 @@ import {
     TERRITORY_MONSTER_BUBBLE_FONT_SIZE,
     TERRITORY_MONSTER_BUBBLE_LINE_HEIGHT,
 } from '../model/TerritoryMonsterBubble';
-import { TERRITORY_CONDITION_CHEST_SCALE, territoryConditionBlockLayout } from '../model/TerritoryConditionBadge';
+import {
+    CONDITION_ICON_SCALE,
+    CONDITION_VALUE_SCALE,
+    TERRITORY_CONDITION_CHEST_SCALE,
+    territoryConditionBlockLayout,
+} from '../model/TerritoryConditionBadge';
 import { TERRITORY_MODEL_BUBBLE_ANCHOR } from '../model/TerritoryConditionBubble';
 import { territorySeriesBottomLift } from '../model/TerritorySeriesBuilding';
 import { territoryMonsterBoxAuraMapPose } from '../model/TerritoryMonsterBoxAura';
@@ -62,11 +67,15 @@ export interface ITerritoryRandomResourceTarget {
 
 export type TerritoryStationTarget = TerritorySite | ITerritoryRandomResourceTarget;
 
+type TerritoryStationAnimationKind =
+    | 'tapBubble'
+    | 'tapShake'
+    | 'chestBubble'
+    | 'silverChestPop'
+    | 'mowerIdle'
+    | 'buildingShake';
+
 const { ccclass, property } = _decorator;
-
-export const CONDITION_ICON_SCALE = 0.85;
-
-export const CONDITION_VALUE_SCALE = 1.2;
 
 export const CONDITION_GAP = 1;
 
@@ -78,13 +87,13 @@ export const CONDITION_ICON_WIDTH_FALLBACK = 40;
 
 export const BUILDING_VISIBLE_WIDTH = 84;
 
-export const TERRITORY_BOTTOM_ANCHOR_BUILD_IDS: readonly number[] = Object.freeze([
+const TERRITORY_BOTTOM_ANCHOR_BUILD_IDS: readonly number[] = Object.freeze([
     69010, 69011, 69012, 69013,
 ]);
 
-export const TERRITORY_BOTTOM_ANCHOR_DROP_PX = 18;
+const TERRITORY_BOTTOM_ANCHOR_DROP_PX = 18;
 
-export const TERRITORY_BOSS_BUBBLE_GAP_PX = 2;
+const TERRITORY_BOSS_BUBBLE_GAP_PX = 2;
 
 export function territoryUsesBottomAnchor(buildId: number): boolean {
     if (!Number.isFinite(buildId)) return false;
@@ -295,6 +304,9 @@ export class TerritoryStationView extends Component {
     private scatterTrees: readonly ITerritoryDecorationTree[] = EMPTY_SCATTER;
     private readonly topWalk: Node[] = [];
     private readonly scatterNodes: Node[] = [];
+    private readonly scatterSprites: (Sprite | null)[] = [];
+    private readonly scatterTransforms: (UITransform | null)[] = [];
+    private hasMapPosition = false;
     private seriesNode: Node | null = null;
     private seriesSource: Prefab | null = null;
     private seriesTapLoops = 0;
@@ -328,6 +340,7 @@ export class TerritoryStationView extends Component {
     private mowerSmokeSprite: Sprite | null = null;
 
     private spawnOpacities: UIOpacity[] | null = null;
+    private readonly activeAnimations = new Set<TerritoryStationAnimationKind>();
 
     protected onLoad(): void {
         this.button.node.on(Button.EventType.CLICK, this.handleClick, this);
@@ -360,6 +373,8 @@ export class TerritoryStationView extends Component {
     }
 
     setMapPosition(x: number, y: number, z = 0): void {
+        if (this.hasMapPosition && this.mapX === x && this.mapY === y && this.mapZ === z) return;
+        this.hasMapPosition = true;
         this.mapX = x;
         this.mapY = y;
         this.mapZ = z;
@@ -579,10 +594,16 @@ export class TerritoryStationView extends Component {
         const size = this.iconTransform.contentSize;
         for (let index = 0; index < this.scatterTrees.length; index += 1) {
             const node = this.scatterNodes[index] ?? this.createScatterNode(index);
-            const sprite = node.getComponent(Sprite);
-            if (sprite) sprite.spriteFrame = frame;
-            const own = node.getComponent(UITransform);
-            if (own) own.setContentSize(size.width, size.height);
+            const sprite = this.scatterSprites[index] ?? node.getComponent(Sprite);
+            if (sprite) {
+                this.scatterSprites[index] = sprite;
+                sprite.spriteFrame = frame;
+            }
+            const own = this.scatterTransforms[index] ?? node.getComponent(UITransform);
+            if (own) {
+                this.scatterTransforms[index] = own;
+                own.setContentSize(size.width, size.height);
+            }
             node.setSiblingIndex(index);
             node.active = true;
         }
@@ -625,6 +646,8 @@ export class TerritoryStationView extends Component {
         sprite.trim = false;
         node.setParent(host);
         this.scatterNodes[index] = node;
+        this.scatterSprites[index] = sprite;
+        this.scatterTransforms[index] = transform;
         return node;
     }
 
@@ -632,6 +655,7 @@ export class TerritoryStationView extends Component {
         this.buildingShakeElapsed = 0;
         this.buildingShakeX = 1;
         this.buildingShakeY = 1;
+        this.setAnimationActive('buildingShake', true);
     }
 
     playSilverChestIconPop(): boolean {
@@ -644,7 +668,30 @@ export class TerritoryStationView extends Component {
         this.silverChestPopElapsed = 0;
         this.silverChestPopScale = territorySilverChestIconPop(0);
         this.writeIconScale();
+        this.setAnimationActive('silverChestPop', true);
         return true;
+    }
+
+    private setAnimationActive(kind: TerritoryStationAnimationKind, active: boolean): void {
+        if (active) {
+            this.activeAnimations.add(kind);
+            this.wakeAnimation();
+            return;
+        }
+        this.activeAnimations.delete(kind);
+        if (this.activeAnimations.size === 0) this.enabled = false;
+    }
+
+    private hasActiveAnimation(): boolean {
+        return this.activeAnimations.size > 0;
+    }
+
+    private wakeAnimation(): void {
+        if (!this.enabled) this.enabled = true;
+    }
+
+    private wakeAnimationIfNeeded(): void {
+        if (!this.isDisposed && this.hasActiveAnimation()) this.wakeAnimation();
     }
 
     update(deltaTime: number): void {
@@ -654,6 +701,7 @@ export class TerritoryStationView extends Component {
         this.stepChestBubbleShake(deltaTime);
         this.stepSilverChestPop(deltaTime);
         this.stepMowerIdle(deltaTime);
+        if (!this.hasActiveAnimation()) this.enabled = false;
         if (this.buildingShakeElapsed < 0) return;
         const elapsed = this.buildingShakeElapsed + deltaTime;
         if (elapsed >= SPAWN_SHAKE_TOTAL_SECONDS) {
@@ -661,6 +709,8 @@ export class TerritoryStationView extends Component {
             this.buildingShakeX = 1;
             this.buildingShakeY = 1;
             this.writeIconScale();
+            this.setAnimationActive('buildingShake', false);
+            if (!this.hasActiveAnimation()) this.enabled = false;
             return;
         }
         this.buildingShakeElapsed = elapsed;
@@ -688,6 +738,7 @@ export class TerritoryStationView extends Component {
         this.silverChestPopFrame = null;
         this.silverChestPopCellId = null;
         this.silverChestPopScale = 1;
+        this.setAnimationActive('silverChestPop', false);
     }
 
     private stepMowerIdle(deltaTime: number): void {
@@ -884,10 +935,12 @@ export class TerritoryStationView extends Component {
         if (tapBubbleText !== this.tapBubbleText) {
             this.tapBubbleText = tapBubbleText;
             this.tapBubbleElapsed = -1;
+            this.setAnimationActive('tapBubble', false);
         }
         const mowerIdle = content.mowerIdle === true && !isHidden;
         if (this.mowerIdleActive !== mowerIdle) {
             this.mowerIdleActive = mowerIdle;
+            this.setAnimationActive('mowerIdle', mowerIdle);
             this.mowerIdleElapsed = 0;
             this.mowerIdleStretchX = 1;
             this.mowerIdleStretchY = 1;
@@ -913,6 +966,7 @@ export class TerritoryStationView extends Component {
         this.renderLevelBubble(content);
         this.button.interactable = (content.interactive || this.seriesTapLoops > 0 || this.tapBubbleText !== '')
             && !isLoading && !isHidden;
+        this.wakeAnimationIfNeeded();
     }
 
     private renderLevelBubble(content: ITerritoryStationRender): void {
@@ -936,7 +990,9 @@ export class TerritoryStationView extends Component {
             && !content.hidden && !content.isLoading && !this.hintBubbleSuppressed;
         const showChest = visible && !portrait && !pvpBadge && iconFrame !== null;
         this.chestBubbleNode.active = showChest;
+        this.setAnimationActive('chestBubble', showChest);
         if (!showChest) this.resetChestBubbleShake();
+        if (showChest) this.wakeAnimation();
         this.levelBubbleNode.active = visible && !showChest;
         this.chestBubbleButton.interactable = showChest && content.interactive;
         this.levelBubbleButton.interactable = visible && !showChest
@@ -1255,6 +1311,7 @@ export class TerritoryStationView extends Component {
         if (this.tapBubbleText === '') return false;
         this.playTapShake();
         this.tapBubbleElapsed = this.tapBubbleElapsed >= 0 ? -1 : 0;
+        this.setAnimationActive('tapBubble', this.tapBubbleElapsed >= 0);
         if (this.lastContent) this.render(this.lastContent);
         return true;
     }
@@ -1262,6 +1319,7 @@ export class TerritoryStationView extends Component {
     private playTapShake(): void {
         this.tapShakeElapsed = 0;
         this.tapShakeOffsetX = 0;
+        this.setAnimationActive('tapShake', true);
     }
 
     private stepTapShake(deltaTime: number): void {
@@ -1272,6 +1330,7 @@ export class TerritoryStationView extends Component {
             this.tapShakeElapsed = -1;
             this.tapShakeOffsetX = 0;
             this.writeIconPosition();
+            this.setAnimationActive('tapShake', false);
             return;
         }
         this.tapShakeElapsed = elapsed;
@@ -1300,6 +1359,7 @@ export class TerritoryStationView extends Component {
         const elapsed = this.tapBubbleElapsed + step;
         if (elapsed >= TERRITORY_DECORATION_BUBBLE_SECONDS) {
             this.tapBubbleElapsed = -1;
+            this.setAnimationActive('tapBubble', false);
             if (this.lastContent) this.render(this.lastContent);
             return;
         }
@@ -1387,6 +1447,7 @@ export class TerritoryStationView extends Component {
         this.buildingShakeX = 1;
         this.buildingShakeY = 1;
         this.conditionSpawnScale = 1;
+        this.activeAnimations.clear();
         this.resetSilverChestPop();
         this.levelBubbleAnchorFrame = null;
         this.levelBubbleAnchorHeight = 0;
@@ -1432,6 +1493,9 @@ export class TerritoryStationView extends Component {
         this.spawnOpacities = null;
         this.scatterTrees = EMPTY_SCATTER;
         this.scatterNodes.length = 0;
+        this.scatterSprites.length = 0;
+        this.scatterTransforms.length = 0;
+        this.hasMapPosition = false;
         this.site = null;
         this.lastContent = null;
         this.chestHintOffsetY = 0;
@@ -1440,6 +1504,7 @@ export class TerritoryStationView extends Component {
 
     protected onDestroy(): void {
         this.isDisposed = true;
+        this.activeAnimations.clear();
         this.spawnOpacities = null;
         this.site = null;
         this.lastContent = null;

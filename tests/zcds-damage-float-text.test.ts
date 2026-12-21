@@ -62,10 +62,10 @@ interface IDamageHarness {
  * 两个席位的对局：一个我方单位 + 一只敌方单位。
  * `npcOwners` 传了就是关卡 PVE（敌方是 NPC 队伍），不传就是 PVP 匹配（敌方也是真人）。
  */
-function buildBattle(npcOwners?: readonly ZCOwner[]) {
+function buildBattle(npcOwners?: readonly ZCOwner[], useBonds = true) {
     const base = captureZCMatchConfig();
     const config: ZCMatchConfig = captureZCMatchConfig(
-        npcOwners ? { ...base, npcOwners } : base);
+        { ...base, ...(npcOwners ? { npcOwners } : {}), bonds: useBonds ? base.bonds : [] });
     const model = new ZCGameModel(null, () => .25, config);
     const combat = model as unknown as IDamageHarness;
     const playerCard = config.playerDeck.find((card) => card.unitId);
@@ -83,7 +83,7 @@ const ENEMY_HIT: ZCDamageSource = { owner: 'enemy', kind: 'unit' };
 const MONSTER_HIT: ZCDamageSource = { owner: 'neutral', kind: 'building' };
 
 test('玩家打 NPC：白字，不带负号（takenFromPlayer 缺省）', () => {
-    const { model, combat, playerUnit, enemyUnit } = buildBattle();
+    const { model, combat, playerUnit, enemyUnit } = buildBattle([ZCOwner.Enemy], false);
     combat.damageUnit(enemyUnit, 5, { ...PLAYER_HIT, unitId: playerUnit.id });
     const text = model.floatTexts.at(-1);
     assert.ok(text, '玩家造成的伤害要出数字');
@@ -391,3 +391,11 @@ test('两个标记同时出现时以 takenFromPlayer 为准（挨打那档）：
     assert.ok(yAt(entrance) < yAt(0), '有 takenFromPlayer ⇒ 向下，不被 dealtByPlayer 翻上去');
 });
 
+test('已捕获的羁绊按本局生效，飘字取减伤后的实际扣血并四舍五入', () => {
+    const { model, combat, playerUnit, enemyUnit } = buildBattle([ZCOwner.Enemy]);
+    const hp = enemyUnit.hp;
+    combat.damageUnit(enemyUnit, 5, { ...PLAYER_HIT, unitId: playerUnit.id });
+    assert.equal(hp - enemyUnit.hp, 3.5);
+    assert.equal(model.floatTexts.at(-1)?.value, 4);
+    assert.equal(model.floatTexts.at(-1)?.takenFromPlayer, undefined);
+});

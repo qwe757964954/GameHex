@@ -343,6 +343,6 @@ test('★★★PVP 头像落点仍走 model 的纯函数（宝箱拆子树不许
     assert.ok(!stationViewSource.includes('isPortrait ? TERRITORY_PVP_BUBBLE_PORTRAIT_Y'),
         '旧的固定 Y 分支还在 ⇒ 换头像图 / 换尺寸又会偏');
     // 问号徽标仍是成品方图：SIMPLE + 专用落点。
-    assert.ok(stationViewSource.includes('const spriteType = pvpBadge ? Sprite.Type.SIMPLE : Sprite.Type.SLICED;'),
+    assert.ok(stationViewSource.includes('this.levelBubbleSprite.type = pvpBadge ? Sprite.Type.SIMPLE : Sprite.Type.SLICED;'),
         '问号徽标 / 胶囊的 Sprite 类型分流被改了');
 });

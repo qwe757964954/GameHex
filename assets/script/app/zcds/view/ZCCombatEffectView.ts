@@ -100,7 +100,7 @@ export class ZCCombatEffectView extends Component {
         this.allowGeneric = allowGeneric && !prefab;
 
         this.diagEffectTint = tint && tint.length === 3 ? [tint[0], tint[1], tint[2]] : null;
-        this.graphics.clear();
+        this.clearFallbackGraphics();
         this.resetVisualPlayback();
         this.renderedEventId = -1;
         this.visualVisible = true;
@@ -140,7 +140,7 @@ export class ZCCombatEffectView extends Component {
         this.mountVisual(prefab);
 
         if (this.beamCanvasWidth > 0 || this.allowGeneric) {
-            this.graphics.clear();
+            this.clearFallbackGraphics();
         }
         this.allowGeneric = false;
     }
@@ -325,7 +325,7 @@ export class ZCCombatEffectView extends Component {
         if (!isProjectile && flyingIn) {
             const t = zcBulletFlyProgress(now - event.startedAt, flySeconds);
             if (t >= 1) {
-                if (firstRender || this.visualVisible) this.graphics.clear();
+                if (firstRender || this.visualVisible) this.clearFallbackGraphics();
                 this.setVisualVisible(false);
                 return;
             }
@@ -360,8 +360,14 @@ export class ZCCombatEffectView extends Component {
     private renderGenericEffect(event: Readonly<ZCCombatEvent>, progress: number, firstRender: boolean): void {
         const isProjectile = event.type === ZCCombatEventType.Projectile;
         const hasMissileTrail = isProjectile && this.sprite.enabled;
-        if (firstRender || !isProjectile || (this.allowGeneric && !hasMissileTrail)) this.graphics.clear();
-        if (this.visualPrefab || !this.allowGeneric || hasMissileTrail) return;
+        if (this.visualPrefab || !this.allowGeneric || hasMissileTrail) {
+            if (firstRender || !isProjectile || this.graphics.enabled) {
+                this.clearFallbackGraphics();
+            }
+            return;
+        }
+        this.graphics.enabled = true;
+        this.graphics.clear();
         this.genericTint.a = Math.round(255 * (1 - progress * GENERIC_FADE_RATIO));
         this.graphics.strokeColor = this.genericTint;
         this.graphics.lineWidth = GENERIC_LINE_WIDTH;
@@ -598,7 +604,13 @@ export class ZCCombatEffectView extends Component {
         if (this.nodeOpacity && this.nodeOpacity.isValid) this.nodeOpacity.opacity = 255;
     }
 
+    private clearFallbackGraphics(): void {
+        this.graphics.clear();
+        this.graphics.enabled = false;
+    }
+
     private drawBeamFallback(length: number, width: number): void {
+        this.graphics.enabled = true;
         this.graphics.clear();
         this.graphics.strokeColor = ZC_EFFECT_COLORS.beamFallback;
         this.graphics.lineWidth = width;

@@ -18,9 +18,10 @@ import { toCount, toIdString } from '../../net/RequestGuard';
 import { TerritoryController, type ITerritoryControllerOptions } from './TerritoryController';
 import { TerritoryChapterLoader } from './TerritoryChapterLoader';
 import { TerritoryCellRepository } from './TerritoryCellRepository';
-import { TerritoryChapterInfoRepository } from './TerritoryChapterInfoRepository';
+import { TerritoryChapterInfoRepository, configureTerritoryChapterInfoGateway, configureTerritoryChapterInfoStorage } from './TerritoryChapterInfoRepository';
+import { GameNetTerritoryChapterInfoGateway } from './TerritoryChapterInfoGateway';
 import { resolveSelectedChapter } from '../model/TerritoryChapterInfo';
-import { TerritorySaveStoreAdapter } from './TerritorySaveStoreAdapter';
+import { TerritorySaveStoreAdapter, createTerritoryChapterInfoStorage } from './TerritorySaveStoreAdapter';
 import { TERRITORY_DEFAULT_PLAYER_COUNT, TERRITORY_FALLBACK_WALLET } from '../model/TerritoryTexts';
 import type { ITerritorySaveOwner, TerritoryWallet } from '../model/TerritorySaveStore';
 
@@ -47,12 +48,14 @@ export class TerritoryEntry {
         this.chapterLoader = new TerritoryChapterLoader(resources.assets);
         let controller: TerritoryController;
         try {
+            configureTerritoryChapterInfoStorage(createTerritoryChapterInfoStorage);
+            configureTerritoryChapterInfoGateway(() => new GameNetTerritoryChapterInfoGateway());
             const repository = TerritoryChapterInfoRepository.instance;
             const chapters = repository.availableChapters;
             const selectedChapter = resolveSelectedChapter(battleReturnChapterId, chapters) || repository.selectedChapter;
             const cells = new TerritoryCellRepository(this);
             this.scope.defer(() => cells.cancelBattleStart());
-            const model = this.createModel(this.resources, cells, chapters, selectedChapter);
+            const model = this.createModel(this.resources, cells, chapters, selectedChapter, repository);
             cells.onWriteError = (requestName, reason) => model.applyWriteError(requestName, reason);
             controller = new TerritoryController(model, this.createControllerOptions(context, schedule, cells));
         } catch (error) {
@@ -64,7 +67,8 @@ export class TerritoryEntry {
     }
 
     private createModel(resources: IControllerResources, gateway: ITerritoryCellGateway,
-        chapters: readonly number[], selectedChapter: number): TerritoryModel {
+        chapters: readonly number[], selectedChapter: number,
+        chapterInfo: TerritoryChapterInfoRepository): TerritoryModel {
         return new TerritoryModel({
             loader: this.chapterLoader, gateway,
             store: new TerritorySaveStoreAdapter(this.saveOwner),
@@ -72,8 +76,8 @@ export class TerritoryEntry {
             selectedChapter,
             walletSeed: () => this.readWallet() ?? { ...TERRITORY_FALLBACK_WALLET },
             readServerWallet: () => this.readWallet(),
-            readServerIdleTimeSeconds: () => TerritoryChapterInfoRepository.instance.current?.idleTime ?? null,
-            writeServerIdleTimeSeconds: (seconds) => TerritoryChapterInfoRepository.instance.applyIdleTime(seconds),
+            readServerIdleTimeSeconds: () => chapterInfo.current?.idleTime ?? null,
+            writeServerIdleTimeSeconds: (seconds) => chapterInfo.applyIdleTime(seconds),
         });
     }
 

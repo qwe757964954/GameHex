@@ -233,6 +233,23 @@ test('多孔步：手指落在点名的那一块（要点的按钮），不是�
     assert.equal(f.host.focusHandLocal.y, 0, '目标失活时手指退回光圈中心');
 });
 
+test('救援宝箱手指上抬量（handOffsetY）：落格心与点名按钮都叠加，默认不抬', () => {
+    // 用户 2026-12-18：巡逻宝箱 1001 头顶的讲话气泡被手指盖住 ⇒ 焦点目标带 handOffsetY=50 上抬。
+    const f = fixture(0, 0);
+    f.place();
+    assert.equal(f.host.focusHandLocal.y, 0, '不带 handOffsetY 的焦点照旧落格心（其它步不受影响）');
+    f.host.focusTarget = { shape: 'rect', node: { isValid: true, activeInHierarchy: true }, handOffsetY: 50 };
+    f.place();
+    assert.equal(f.host.focusHandLocal.y, 50, '默认落格心时叠加 handOffsetY（+y 为屏幕上移）');
+    assert.equal(f.host.focusHandLocal.x, 0, '只抬纵向，横向不动');
+    const handTransform = { width: 300, height: 90, anchorX: 0.5, anchorY: 0.5,
+        convertToWorldSpaceAR: (p: { x: number; y: number }, out: object) =>
+            Object.assign(out, { x: p.x, y: p.y - 260 }) };
+    f.host.focusHandNode = { isValid: true, activeInHierarchy: true, getComponent: () => handTransform };
+    f.place();
+    assert.equal(f.host.focusHandLocal.y, -210, '点名具体按钮时同样叠加在上抬后的落点上');
+});
+
 test('纯展示区（hideHand）：光圈照留，手指不出', () => {
     // 用户 2026-12-09 第 4 条：巡逻宝箱「但守箱的怪物也会更强」高亮的是守护怪三格，
     // 点开只有属性浮层 ⇒ 手指杵在中间那只怪上像让玩家去点它。
@@ -407,7 +424,13 @@ function maskFixture() {
     };
     const size = {
         width: 300, height: 400,
-        setContentSize(width: number, height: number) { sizeWrites++; this.width = width; this.height = height; },
+        // 与 UITransform 一致，同尺寸时在引擎内早退，不触发尺寸写入或 SIZE_CHANGED。
+        setContentSize(width: number, height: number) {
+            if (width === this.width && height === this.height) return;
+            sizeWrites++;
+            this.width = width;
+            this.height = height;
+        },
     };
     const host = { focusMasks: [node], maskTransforms: [size] };
     return { host, place: (x: number, y: number, w: number, h: number) => maskExports.place!.call(host, 0, x, y, w, h),

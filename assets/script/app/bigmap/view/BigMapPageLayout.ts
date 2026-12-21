@@ -1,4 +1,4 @@
-import { _decorator, Button, Color, Component, Graphics, Label, Node, Sprite, UITransform, Widget, type SpriteFrame } from 'cc';
+import { _decorator, Button, Color, Component, Label, Node, Sprite, UITransform, Widget, type SpriteFrame } from 'cc';
 import { type IBigMapViewState, BigMapMode } from '../application/BigMapViewState';
 import type { IBigMapArt } from '../application/BigMapArtLoader';
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -15,8 +15,6 @@ const { ccclass, property } = _decorator;
 
 const BASE_REFERENCE_HEIGHT = 1610;
 
-const PLACE_CONFIRM_RADIUS = 42;
-const PLACE_CONFIRM_LINE = 9;
 const PLACE_CONFIRM_DOCK_GAP = 108;
 const BASE_MAP_OFFSET_Y = 68;
 
@@ -53,7 +51,7 @@ export class BigMapPageLayout extends Component {
 
     @property(Button) private placeConfirmButton: Button = null!;
 
-    @property(Graphics) private placeConfirmGraphics: Graphics = null!;
+    @property(Sprite) private placeConfirmSprite: Sprite = null!;
 
     @property(BigMapTopHud) private topHud: BigMapTopHud = null!;
 
@@ -204,19 +202,7 @@ export class BigMapPageLayout extends Component {
     }
 
     private drawPlaceConfirm(enabled: boolean): void {
-        const graphics = this.placeConfirmGraphics;
-        graphics.clear();
-        graphics.fillColor = enabled ? BIGMAP_SKIN_COLORS.placeOk : BIGMAP_SKIN_COLORS.placeBad;
-        graphics.circle(0, 0, PLACE_CONFIRM_RADIUS);
-        graphics.fill();
-        graphics.strokeColor = BIGMAP_SKIN_COLORS.text;
-        graphics.lineWidth = PLACE_CONFIRM_LINE;
-        graphics.lineCap = 1;
-        graphics.lineJoin = 1;
-        graphics.moveTo(-PLACE_CONFIRM_RADIUS * 0.38, 0);
-        graphics.lineTo(-PLACE_CONFIRM_RADIUS * 0.08, -PLACE_CONFIRM_RADIUS * 0.32);
-        graphics.lineTo(PLACE_CONFIRM_RADIUS * 0.42, PLACE_CONFIRM_RADIUS * 0.34);
-        graphics.stroke();
+        this.placeConfirmSprite.color = enabled ? BIGMAP_SKIN_COLORS.placeOk : BIGMAP_SKIN_COLORS.placeBad;
     }
 
     private sendIntent(intent: BigMapIntentEvent): void {

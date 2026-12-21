@@ -24,6 +24,7 @@ import * as territoryDecorationScatterModule from '../assets/script/app/territor
 import * as territoryMonsterBoxAuraModule from '../assets/script/app/territory/model/TerritoryMonsterBoxAura';
 // 原地割草机间歇动画（第 237 批）：`TerritoryPageAssets` 新 import 的帧数常量，纯模型零 cc ⇒ 真模块。
 import * as territoryMowerIdleModule from '../assets/script/app/territory/model/TerritoryMowerIdle';
+import * as territoryBattleWallModule from '../assets/script/app/territory/model/TerritoryBattleWall';
 // 角色点击表情（第 262 批）：`loadTerritoryBattleArt` 新 import 的 5 条表情路径，纯模型零 cc ⇒ 真模块。
 import * as territoryCharacterEmoteModule from '../assets/script/app/territory/model/TerritoryCharacterEmote';
 import { BATTLE_BUNDLE, bundleForPath } from '../assets/script/core/asset/BundleCatalog';
@@ -113,10 +114,19 @@ async function loadArt(makeAssets: (calls: { loaded: string[]; hasCalls: string[
             if (id === './TerritoryBossGuardView') return { TerritoryBossGuardView: class {} };
             if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { modelTopOffset(): number | null { return null; } modelTopAnchor(): { x: number; y: number } | null { return null; } } };
             if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };
+            if (id === './TerritoryStageRewardView') return { TerritoryStageRewardView: class { hasCells = false; setArt() {} sync() { return []; } clear() {} step() {} } };
+            if (id === '../model/TerritoryStageReward') return {
+                TERRITORY_STAGE_REWARD_AURA_FRAME_COUNT: 24,
+                TERRITORY_STAGE_REWARD_ICON_NAMES: [],
+                TERRITORY_STAGE_REWARD_PURPLE_CHEST_ICON: '公用_图标_紫宝箱01',
+                territoryStageRewardAuraArtPath: () => '',
+                territoryStageRewardIconArtPath: () => null,
+            };
             if (id === './TerritoryConditionBubbleView') return { TerritoryConditionBubbleView: class { sync() {} clear() {} applyAlternation() {} } };
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
             if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class {} };
             if (id === '../model/TerritoryMowerIdle') return territoryMowerIdleModule;
+            if (id === '../model/TerritoryBattleWall') return territoryBattleWallModule;
             if (id === '../model/TerritoryCharacterEmote') return territoryCharacterEmoteModule;
             throw new Error(`Unexpected dependency: ${id}`);
         },
@@ -222,6 +232,7 @@ test('★loadFrame 里 assets.load 排在 assets.has 之前，且没有 has 短�
     const hasAt = body.indexOf('await assets.has(');
     assert.ok(loadAt > 0 && hasAt > loadAt, 'has 只能出现在 load 失败后的 catch 里');
     assert.match(body, /catch \(error\)/, 'load 失败必须被 catch 兜成 null');
+    assert.match(body, /if \(isResourceLoadCancelled\(error\)\) throw error;/, '取消加载必须继续抛出，不能被压成普通缺图');
 });
 
 test('解构顺序与 Promise.all 顺序对齐：PASSED 在 PENDING 之前', () => {

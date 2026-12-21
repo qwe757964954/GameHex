@@ -9,7 +9,7 @@ interface IWallCost {
 export interface IWallTables {
     readonly levels: readonly Pick<IRefpvpWall, 'level' | 'hp' | 'itemId' | 'number' | 'istupo'>[];
     readonly skills: readonly {
-        id: number; level: number; itemId: number; number: number; modify: readonly number[];
+        id: number; level: number; itemId: number; number: number; modify?: readonly number[];
         openSkills: number; desc: string;
     }[];
     readonly skins: readonly {
@@ -50,8 +50,8 @@ export class WallModel {
         this.skillBases = tables.skills.filter(row => row.level === 1).sort((a, b) => a.id - b.id);
         this.skinBases = tables.skins.filter(row => row.star === 1).sort((a, b) => a.type - b.type);
         const skillMaterials = this.skillBases.map(row => row.itemId);
-        this.upgradeMaterials = [...new Set([...tables.levels.map(row => row.itemId).filter(Boolean), ...skillMaterials])];
-        this.skinMaterials = [...new Set([...this.skinBases.flatMap(row => row.costs.map(cost => cost.resId)), ...skillMaterials])];
+        this.upgradeMaterials = Array.from(new Set(tables.levels.map(row => row.itemId).filter(Boolean).concat(skillMaterials)));
+        this.skinMaterials = Array.from(new Set(this.skinBases.flatMap(row => row.costs.map(cost => cost.resId)).concat(skillMaterials)));
         for (const row of tables.modifiers) {
             const hp = row.modify.reduce((sum, atom) => {
                 const value = atom.data?.['城墙生命值提升百分比'];
@@ -75,6 +75,14 @@ export class WallModel {
 
     private skinStar(type: number): number {
         return this.info.skinStars.find(row => row.type === type)?.star ?? 0;
+    }
+
+    // 客户端 pvpWallSkillLevel 省略 modify。服务端四组技能每组预留 100 个等级 ID。
+    private skillHpBonus(id: number, level: number): number {
+        const row = this.tables.skills.find(skill => skill.id === id && skill.level === level);
+        if (!row) return 0;
+        if (row.modify) return this.hpBonus(row.modify);
+        return this.hpPcts.get(wallSkillModifierId(id, level)) ?? 0;
     }
 
     private hpBonus(ids: readonly number[] = []): number {
@@ -105,8 +113,7 @@ export class WallModel {
                     counts, unlocked && !!nextSkill),
             };
         });
-        const skillHp = skills.reduce((sum, skill) => sum + this.hpBonus(
-            this.tables.skills.find(row => row.id === skill.id && row.level === skill.level)?.modify), 0);
+        const skillHp = skills.reduce((sum, skill) => sum + this.skillHpBonus(skill.id, skill.level), 0);
         const cards = this.skinBases.map(base => {
             const star = this.skinStar(base.type);
             const equipped = base.type === wall.selectType;
@@ -140,3 +147,7 @@ export class WallModel {
 }
 
 export type WallViewState = ReturnType<WallModel['present']>;
+
+export function wallSkillModifierId(skillId: number, level: number): number {
+    return 36761000 + skillId * 100 + level;
+}

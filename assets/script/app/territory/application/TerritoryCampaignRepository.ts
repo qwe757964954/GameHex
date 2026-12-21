@@ -62,7 +62,7 @@ export function loadTerritoryCampaign(chapterId: number): Promise<ITerritoryCamp
 }
 
 async function fetchTerritoryCampaign(chapterId: number): Promise<ITerritoryCampaignData> {
-    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, pvpSkills, gameConfig, monsterBoxes, itemBoxPros, previews, chestRescues, treasureBoxes, treasureQueues] = await Promise.all([
+    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, pvpSkills, gameConfig, monsterBoxes, itemBoxPros, previews, chestRescues, treasureBoxes, treasureQueues, firstPassRewards] = await Promise.all([
         RefUtil.instance.getRefAllAsync(LEVEL_INFO_TABLE),
         RefUtil.instance.getRefAllAsync('monsterCard'),
         RefUtil.instance.getRefAllAsync('npcTeam'),
@@ -78,10 +78,12 @@ async function fetchTerritoryCampaign(chapterId: number): Promise<ITerritoryCamp
         RefUtil.instance.getRefAllAsync(MONSTER_BOX_RESCUE_TABLE).catch(() => []),
         RefUtil.instance.getRefAllAsync(TREASURE_BOX_CONFIG_TABLE).catch(() => []),
         RefUtil.instance.getRefAllAsync(TREASURE_BOX_QUEUE_TABLE).catch(() => []),
+        // 同上：缺首通奖励展示表只让关卡空格不显示奖励图标，不阻断整章加载。
+        RefUtil.instance.getRefAllAsync('levelFirstPassReward').catch(() => []),
     ]);
     const monsterBoxGroups = readTerritoryMonsterBoxGroups(monsterBoxes);
     return {
-        ...buildTerritoryCampaign(levels, monsters, teams, cards, chapterId, defenceWaves, items, roleProperties, pvpSkills),
+        ...buildTerritoryCampaign(levels, monsters, teams, cards, chapterId, defenceWaves, items, roleProperties, pvpSkills, firstPassRewards),
         idleRewardMaxHours: readTerritoryIdleRewardMaxHours(gameConfig),
         levelAutoStart: readTerritoryLevelAutoStart(gameConfig),
         patrolLevelIdByBattleId: patrolLevelIdMapOf(monsterBoxGroups),

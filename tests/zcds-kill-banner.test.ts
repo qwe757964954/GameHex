@@ -440,12 +440,11 @@ test('接线：资源计划 / 加载器 / ZCGame / 渲染世界都把 killBanner
     const game = readSource('assets/script/app/zcds/ZCGame.ts');
     assert.match(game, /killBannerPrefab:\s*prepared\.killBannerPrefab/);
     // 头像要覆盖 3/4 人局的全部席位，不再固定只加载 player/enemy 两席。
-    assert.match(game, /this\.seatProfiles\.get\(owner\)\?\.headKey/);
-    assert.match(game, /ZC_OWNER_ORDER[\s\S]{0,120}headKey/);
+    assert.match(game, /for \(const owner of ZC_OWNER_ORDER\) \{\s*const profile = this\.seatProfiles\.get\(owner\);\s*if \(profile && profile\.headKey\) \{\s*sources\.push\(\[owner, profile\.headKey\]\)/);
 
     const world = readSource('assets/script/app/zcds/view/ZCGameRenderWorld.ts');
     assert.match(world, /this\.renderKillBanners\(frame\)/);
-    assert.match(world, /killBannerNode\?\.isValid\) this\.killBannerNode\.destroy\(\)/);
+    assert.match(world, /if \(this\.killBannerNode && this\.killBannerNode\.isValid\) this\.killBannerNode\.destroy\(\);/);
 });
 
 

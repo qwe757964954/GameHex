@@ -98,27 +98,42 @@ test('巡逻区：各锚点保留 UI，兄弟格和 footprint 收敛，旧图逐
     assert.deepEqual(territoryNodeLockCells(sites, [11, 12, 13, 20, 21]), new Set([10, 12, 20, 21]));
 });
 
-test('chapter_02~07：关卡都是一整块 footprint（没有兄弟站），只有巡逻片收敛到锚点', () => {
+test('chapter_02~07：boss 关 1 承载 + 4 空兄弟格、其余 1 承载 + 2 空兄弟格，巡逻片收敛到锚点', () => {
     // 2026-11-20：`chapter_02~07` 各补了 5 片「巡逻宝箱野怪」地块（每片 4 格、同 `site.id`），
-    // 巡逻片的非锚点格按 §3.48 一律隐 UI ⇒ 每章正好隐 20 - 5 = 15 格。
-    // 关卡 / 首领仍然是「一个站点一整块 footprint」，兄弟站只出现在巡逻片里。
+    // 巡逻片的非锚点格按 §3.48 一律隐 UI ⇒ 每章隐 20 - 5 = 15 格。
+    // 2026-12-18：每关又补了 2 个空格子（无 buildingId 的关卡兄弟站，换自固定资源格 / 随机候选格）
+    // ⇒ 每关再有 2 个兄弟格隐 UI（10 关共 20 格）；每章隐 15 + 20 = 35 格。
+    // 2026-12-18 追加：boss 关卡需至少占 5 格 ⇒ 每章 2 个 boss 关各再补 2 个空格子，
+    // 兄弟格 +4/章（共 24 个）；每章隐 15 + 24 = 39 格。
     for (const chapter of ['chapter_02', 'chapter_03', 'chapter_04', 'chapter_05', 'chapter_06', 'chapter_07']) {
         const sites = loadChapter(chapter).sites;
         const muted = territoryNodeMutedCells(sites);
         const patrol = sites.filter((site) => site.type === 'patrolChest');
         assert.equal(patrol.length, 20, `${chapter} 应有 5 片 × 4 格巡逻地块`);
-        assert.equal(muted.size, 15, `${chapter} 该隐 15 格（巡逻片非锚点格）`);
+        const levelSiblings = sites.filter((site) => (site.type === 'stage' || site.type === 'boss')
+            && !String(site.buildingId ?? '').trim());
+        assert.equal(levelSiblings.length, 24, `${chapter} 应有 8 关 × 2 + 2 个 boss 关 × 4 个空关卡格`);
+        assert.equal(muted.size, 39, `${chapter} 该隐 39 格（15 巡逻非锚点格 + 24 关卡空格）`);
         const byCell = new Map(sites.map((site) => [site.cellId, site]));
         for (const cellId of muted) {
             const target = byCell.get(cellId);
-            assert.ok(target && target.type === 'patrolChest' && !target.patrolId,
-                `${chapter} 的 ${cellId} 只能是巡逻片里没配野怪 id 的那几格`);
+            assert.ok(target && (target.type === 'patrolChest' || target.type === 'stage' || target.type === 'boss'),
+                `${chapter} 的 ${cellId} 只应是巡逻格或关卡空格`);
         }
-        // 关卡 / 首领一个都不许被隐（它们没有兄弟站）。
+        // 巡逻片非锚点格 15 格。
         assert.equal(
-            Array.from(muted).filter((cellId) => ['stage', 'boss'].includes(String(byCell.get(cellId)?.type))).length,
-            0,
-            `${chapter} 的关卡/首领不该被隐`,
+            Array.from(muted).filter((cellId) => byCell.get(cellId)?.type === 'patrolChest' && !byCell.get(cellId)?.patrolId)
+                .length,
+            15,
+            `${chapter} 巡逻非锚点格应隐 15 格`,
+        );
+        // 关卡 / 首领的兄弟格恰好就是那 24 个无建筑的空格（含其 footprint 之外的自身 cellId）。
+        const mutedLevel = new Set(Array.from(muted).filter(
+            (cellId) => ['stage', 'boss'].includes(String(byCell.get(cellId)?.type))));
+        assert.deepEqual(
+            Array.from(mutedLevel).sort((a, b) => a - b),
+            levelSiblings.map((site) => site.cellId).sort((a, b) => a - b),
+            `${chapter} 隐掉的关卡兄弟格必须是 24 个空关卡格`,
         );
     }
 });

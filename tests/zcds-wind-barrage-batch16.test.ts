@@ -1,3 +1,4 @@
+import { assertRegisteredSkill } from './helpers/skill-registration';
 import { skillRuntimeForTest } from './helpers/zcds-skill-runtime';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -171,14 +172,8 @@ test('参数袋前缀必须是 wind* / barrage*，不许出现裸键', () => {
 // ────────────────────────────────────────────── 二、登记（漏一处就静默不跑）
 
 test('wind_bolt / missile_barrage 必须双登记（白名单 + 运行时注册表）', () => {
-    const schemaSource = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCStatSchema.ts'), 'utf8');
-    const runtimeSource = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCSkillRuntime.ts'), 'utf8');
-    for (const key of [ZC_WIND_BOLT_BEHAVIOR_KEY, ZC_BARRAGE_BEHAVIOR_KEY]) {
-        assert.match(schemaSource, new RegExp(`SKILL_BEHAVIORS = new Set\\(\\[[\\s\\S]*?'${key}'[\\s\\S]*?\\]\\)`),
-            `ZCStatSchema.SKILL_BEHAVIORS 缺 ${key} ⇒ 读表阶段直接抛「未注册 behaviorKey」`);
-        assert.match(runtimeSource, new RegExp(`key:\\s*'${key}'`),
-            `ZCSkillRuntimeRegistry 缺 ${key} ⇒ compile 阶段抛「未注册 behaviorKey」`);
-    }
+    assertRegisteredSkill(ZC_WIND_BOLT_BEHAVIOR_KEY);
+    assertRegisteredSkill(ZC_BARRAGE_BEHAVIOR_KEY);
 });
 
 test('行为键 → 表现路径：两条车道各自成套，且不互相认领', () => {
@@ -214,14 +209,14 @@ test('68013 的四条 prefab 必须进加载清单（漏一条就是「技能照
 
 test('新增的持久字段必须登记进快照校验（脏值不许悄悄过）', () => {
     const codec = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCSnapshotCodec.ts'), 'utf8');
-    for (const key of ['windBoltReadyAt', 'barrageNextAt', 'barrageLastCount', 'barrageVolleyLeft']) {
+    for (const key of ['windReadyAt', 'barrageNextAt', 'barrageFiredCount', 'barrageShotsLeft']) {
         assert.match(codec, new RegExp(`'${key}'`), `ZCSnapshotCodec 缺 ${key}`);
     }
-    for (const key of ['zoneRadius', 'zoneWaveInterval', 'zoneHitOnce', 'zoneEffectPrefabPath']) {
+    for (const key of ['hurricaneRadius', 'hurricaneSeconds', 'hurricaneDamage', 'hurricanePrefabPath']) {
         assert.match(codec, new RegExp(`projectile\\.${key}`), `ZCSnapshotCodec 缺 projectile.${key}`);
     }
     const types = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCGameTypes.ts'), 'utf8');
-    for (const key of ['windBoltReadyAt', 'barrageLastCount', 'barrageVolleyLeft', 'barrageNextAt']) {
+    for (const key of ['windReadyAt', 'barrageFiredCount', 'barrageShotsLeft', 'barrageNextAt']) {
         assert.match(types, new RegExp(`${key}\\?: number`), `ZCUnitState 缺 ${key}`);
     }
 });
@@ -410,13 +405,12 @@ function triggerHarness(params: Record<string, number>, behaviorKey: string, uni
         runtimeOf: () => runtime,
         fireBurst: () => undefined,
         cast: (key) => {
-            if (key === 'wind_bolt') {
+            if (key === 'wind_bolt' || key === 'missile_barrage') {
                 calls.push(state.elapsedSeconds);
                 return result;
             }
             return false;
         },
-        castMissileBarrage: () => { calls.push(state.elapsedSeconds); return result; },
     } as unknown as Parameters<typeof ZCSkillTriggerSystem.tick>[2];
     return {
         caster, state, calls,
@@ -431,7 +425,7 @@ function triggerHarness(params: Record<string, number>, behaviorKey: string, uni
 test('applyWindBolt：首次只挂 CD、到点出手、打空不消费 CD', () => {
     const harness = triggerHarness(WIND_PARAMS[0], ZC_WIND_BOLT_BEHAVIOR_KEY);
     harness.step(0);
-    assert.equal(harness.caster.windBoltReadyAt, 12, '开局不立刻放');
+    assert.equal(harness.caster.windReadyAt, 12, '开局不立刻放');
     assert.equal(harness.calls.length, 0);
 
     harness.step(11.9);
@@ -440,12 +434,12 @@ test('applyWindBolt：首次只挂 CD、到点出手、打空不消费 CD', () =
     harness.setResult(false);
     harness.step(12);
     assert.equal(harness.calls.length, 1, '尝试过，但被拒');
-    assert.equal(harness.caster.windBoltReadyAt, 12, '被拒 ⇒ 冷却保持就绪，下帧重试');
+    assert.equal(harness.caster.windReadyAt, 12, '被拒 ⇒ 冷却保持就绪，下帧重试');
 
     harness.setResult(true);
     harness.step(12.05);
     assert.equal(harness.calls.length, 2);
-    assert.equal(harness.caster.windBoltReadyAt, 24.05, '打出去才把 CD 推后');
+    assert.equal(harness.caster.windReadyAt, 24.05, '打出去才把 CD 推后');
 });
 
 test('applyMissileBarrage：累计到 10 次普攻才开一轮，同一个累计数只开一轮', () => {
@@ -457,13 +451,14 @@ test('applyMissileBarrage：累计到 10 次普攻才开一轮，同一个累计
     harness.caster.completedAttackCount = 10;
     harness.step(0.1);
     //  起轮当帧只记进度、不发弹（下一帧才出膛）。
-    assert.equal(harness.caster.barrageVolleyLeft, 3);
-    assert.equal(harness.caster.barrageLastCount, 10);
+    assert.equal(harness.caster.barrageShotsLeft, 3);
+    assert.equal(harness.caster.barrageFiredCount, 10);
 
     //  再跑 3 秒，10 次这个累计数一直没变 —— 不许因此重开第二轮。
     for (let at = 0.15; at <= 3; at += 0.05) harness.step(at);
     assert.equal(harness.calls.length, 3, '一轮只有 3 枚（重开的话会超过 3）');
-    assert.equal(harness.caster.barrageVolleyLeft, 0);
+    assert.equal(harness.caster.barrageShotsLeft, undefined);
+    assert.equal(harness.caster.barrageNextAt, undefined);
 });
 
 test('applyMissileBarrage：三枚按 barrageInterval 逐拍发出，不是齐射', () => {
@@ -484,21 +479,20 @@ test('applyMissileBarrage：某一枚打不出去 ⇒ 本轮作废，不会永�
     harness.step(0);
     harness.setResult(false);
     harness.step(0.05);
-    assert.equal(harness.caster.barrageVolleyLeft, 0, '打不出去要收尾，不能一直挂着');
-    assert.equal(harness.caster.barrageLastCount, 10, '这一轮已经算触发过 —— 下一个 10 次才再开');
+    assert.equal(harness.caster.barrageShotsLeft, undefined, '打不出去要收尾，不能一直挂着');
+    assert.equal(harness.caster.barrageFiredCount, 10, '这一轮已经算触发过 —— 下一个 10 次才再开');
 });
 
 // ────────────────────────────────────────────── 五、「命中留区域」的通道本身
 
-test('resolveProjectileHit 的区域分支：zoneHitOnce 走 hitUnitIds 去重 + holdVisual', () => {
+test('飓风按目标去重并保持单次表现，命中集合不能按波重置', () => {
     const source = readFileSync(join(ROOT, 'assets/script/app/zcds/model/systems/ZCAttackResolutionSystem.ts'), 'utf8');
-    //  这三个必须成组出现：只开去重不给 `maxHits` 的话 `resolveWave` 根本不会读 `hitUnitIds`；
-    //  只给去重不开 `holdVisual` 的话 30 波各推一条 area 事件，屏幕上一串残影。
-    assert.match(source, /hitUnitIds: hitOnce \? \[\] : undefined/, 'zoneHitOnce 没接到 hitUnitIds');
-    assert.match(source, /maxHits: hitOnce \? ZC_ZONE_HIT_ONCE_MAX_HITS : undefined/, 'zoneHitOnce 没接到 maxHits');
-    assert.match(source, /holdVisual: hitOnce \? true : undefined/, 'zoneHitOnce 没开 holdVisual');
-    assert.match(source, /zoneEffectPrefabPath \?\? 'units\/projectiles\/普攻爆炸\/普攻爆炸'/,
-        '区域美术必须允许覆盖（风弹要龙卷风），缺省仍是普攻爆炸');
+    const ground = readFileSync(join(ROOT, 'assets/script/app/zcds/model/systems/ZCGroundZoneSystem.ts'), 'utf8');
+    assert.match(source, /if \(hurricaneRadius > 0\) \{[^}]+hitUnitIds: \[\],\s*hitOncePerUnit: true,\s*holdVisual: true,/);
+    assert.match(source, /projectile\.hurricanePrefabPath \?\? ZC_EFFECT_PATHS\.windHurricane/);
+    assert.match(ground, /const onceIds = hitOnce \? \(zone\.hitUnitIds \?\? \(zone\.hitUnitIds = \[\]\)\) : null/);
+    assert.match(ground, /onceIds\.includes\(target\.id\)/);
+    assert.match(ground, /onceIds\.push\(target\.id\)/);
 });
 
 test('resolveProjectileArrival：explodeOnArrival 弹体到点后对半径内敌军结算且中途不提前结算', () => {

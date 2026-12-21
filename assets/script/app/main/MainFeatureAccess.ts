@@ -29,6 +29,11 @@ import {
 } from './FeatureUnlock';
 import { FEATURE_URL } from './MainFeatureKeys';
 import { EMPTY_ENTRANCE_PLAYER_STATE, indexOpenRowsByRefId, type EntrancePlayerState } from './MainEntranceVisible';
+import {
+    planFeatureUnlockPopups,
+    type FeatureUnlockPopupContent,
+    type FeatureUnlockPopupRow,
+} from './FeatureUnlockPopup';
 import { readRoleRow } from './MainRoleRow';
 import { toCount } from '../net/RequestGuard';
 
@@ -192,6 +197,19 @@ export function queryFeatureLocksSync(urls: Readonly<Record<string, string>>): M
         out.set(key, resolveFeatureLock(findOpenRowByUrl(rows, urls[key]), byRefId, state, levelStage));
     }
     return out;
+}
+
+/**
+ * 解锁弹窗：`locksByUrl` 里刚解锁、且 `open` 表 `isShowOpen=1`、且还没播过（`announced`）的行。
+ * 表没进缓存 ⇒ null（调用方保持现状，下一拍再算）。
+ */
+export function queryFeatureUnlockPopupsSync(
+    locksByUrl: ReadonlyMap<string, FeatureLockState>,
+    announced: ReadonlySet<number>,
+): FeatureUnlockPopupContent[] | null {
+    const rows = cachedRows();
+    if (!rows) return null;
+    return planFeatureUnlockPopups(rows as readonly FeatureUnlockPopupRow[], locksByUrl, announced);
 }
 
 /**

@@ -3112,7 +3112,24 @@
     "_originalWidth": 720,
     "_originalHeight": 1280,
     "_alignMode": 2,
-    "_id": ""
+    "_id": "",
+    "_target": null,
+    "_left": 0,
+    "_right": 0,
+    "_top": 0,
+    "_bottom": 0,
+    "_horizontalCenter": 0,
+    "_verticalCenter": 0,
+    "_isAbsLeft": true,
+    "_isAbsRight": true,
+    "_isAbsTop": true,
+    "_isAbsBottom": true,
+    "_isAbsHorizontalCenter": true,
+    "_isAbsVerticalCenter": true,
+    "_lockFlags": 0,
+    "__prefab": {
+      "__id__": 129
+    }
   },
   {
     "__type__": "7290dXhoxFHRrPhQS8wKqlq",
@@ -3140,5 +3157,9 @@
   {
     "__type__": "cc.CompPrefabInfo",
     "fileId": "OhkGLBeTS3yg7qCpcTduGA"
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "Jbq6WX1QTZyLxM/MJ7ym9g"
   }
 ]

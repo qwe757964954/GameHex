@@ -67,6 +67,12 @@ export function buildGuardSteps(argv = []) {
             args: [path.join(ROOT, 'tools', 'verify', 'ast-guard.mjs'), 'check', ...stagedFlags],
         },
         {
+            name: 'graphics-guard',
+            label: 'Graphics 治理门禁',
+            cmd: process.execPath,
+            args: [path.join(ROOT, 'tools', 'verify', 'graphics-guard.mjs'), 'check', ...stagedFlags],
+        },
+        {
             name: 'strict-types',
             label: 'core/platform 严格类型',
             cmd: process.execPath,

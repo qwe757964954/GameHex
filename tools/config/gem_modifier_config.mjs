@@ -51,9 +51,6 @@ export function projectGemModifiers(directory, isClient) {
         const effect = PILOT_EFFECTS.get(gem.type);
         modifier.desc = `${effect.label}+${value}`;
         modifier.modify = [{ data: { [effect.key]: value }, type: '修改属性' }];
-        if (isClient) {
-            modifier.describe = { [`${effect.key}+`]: value };
-        }
     }
     writeRows(gemPath, gems.map((gem) => {
         if (!PILOT_EFFECTS.has(gem.type)) return gem;

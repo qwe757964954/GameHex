@@ -139,8 +139,10 @@ test('Root 顺序：暗角 → 镜头层 → 飞出图标（飞向资源栏的�
 
 test('结构契约：视图要的节点与组件都在', () => {
     // 视图里这些引用全是"找不到就抛出"，少一个就是启动即崩 —— 在数据侧镜像一遍，让 CI 先炸。
-    assert.deepEqual(componentTypes(OBJECTS, nodeByName(OBJECTS, 'Backdrop')), ['cc.UITransform', 'cc.Graphics']);
-    for (const name of ['Stars', 'Rays', 'Glow']) {
+    assert.deepEqual(componentTypes(OBJECTS, nodeByName(OBJECTS, 'Backdrop')), ['cc.UITransform', 'cc.Sprite']);
+    assert.ok(componentTypes(OBJECTS, nodeByName(OBJECTS, 'Glow')).includes('cc.Sprite'),
+        'Glow 上缺 cc.Sprite（使用通用软光晕贴图）');
+    for (const name of ['Stars', 'Rays']) {
         assert.ok(componentTypes(OBJECTS, nodeByName(OBJECTS, name)).includes('cc.Graphics'),
             `${name} 上缺 cc.Graphics（视图每帧 clear + 重画）`);
     }
@@ -213,7 +215,7 @@ test('巡逻读条：结构 / 尺寸 / 位置 / 字号全在独立 prefab（代�
     const fillTransform = componentOf(BAR_OBJECTS, fill, 'cc.UITransform');
     assert.deepEqual({ width: fillTransform._contentSize.width, height: fillTransform._contentSize.height },
         { width: 129, height: 12 }, '填充比底槽左右各内缩 2（那圈描边是给填充留的）');
-    assert.ok(componentTypes(BAR_OBJECTS, fill).includes('cc.Graphics'), '填充是每帧重画的 Graphics');
+    assert.ok(componentTypes(BAR_OBJECTS, fill).includes('cc.Sprite'), '填充是九宫格 Sprite（prim_round_rect 染色）');
 
     const percent = nodeByName(BAR_OBJECTS, 'Percent');
     const percentTransform = componentOf(BAR_OBJECTS, percent, 'cc.UITransform');
@@ -255,7 +257,7 @@ test('读条组件引用：根组件六个引用都指向本 prefab 内的节点
     };
 
     expectComp(view!.track, 'cc.Sprite', 'Track');
-    expectComp(view!.fill, 'cc.Graphics', 'Fill');
+    expectComp(view!.fill, 'cc.Sprite', 'Fill');
     expectComp(view!.fillTransform, 'cc.UITransform', 'Fill');
     expectComp(view!.percentLabel, 'cc.Label', 'Percent');
     expectComp(view!.tierSprite, 'cc.Sprite', 'Tier');
@@ -285,7 +287,11 @@ test('固定引用：Root 上挂 TerritoryChestView，且每个引用都指向�
     };
 
     expectComp(view.rootTransform, 'cc.UITransform', 'TerritoryChest');
-    for (const name of ['Backdrop', 'Beam', 'Rainbow', 'Stars', 'Rays', 'Glow']) {
+    for (const name of ['Backdrop', 'Glow']) {
+        const key = name.toLowerCase();
+        expectComp(view[key], 'cc.Sprite', name);
+    }
+    for (const name of ['Beam', 'Rainbow', 'Stars', 'Rays']) {
         const key = name.toLowerCase();
         expectComp(view[key], 'cc.Graphics', name);
     }

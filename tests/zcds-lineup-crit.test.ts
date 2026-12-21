@@ -1,3 +1,4 @@
+import { ZCSkillProgressionMode, ZCStatOperation } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -84,8 +85,8 @@ test('全队暴击伤害增幅：每张可上场卡 50 行，1 级起逐级解�
             assert.equal(Number(row.unlockHeroLevel), level, `${unitId} 第 ${level} 行 unlockHeroLevel`);
             assert.equal(Number(row.value), step, `${unitId} 第 ${level} 行每级增量应是 ${step}`);
             assert.equal(row.statId, 'critDamage');
-            assert.equal(row.operation, 'add');
-            assert.equal(row.progressionMode, 'accumulate', '逐级累加，不能是 replace（那会取单档）');
+            assert.equal(row.operation, ZCStatOperation.Add);
+            assert.equal(row.progressionMode, ZCSkillProgressionMode.Accumulate, '逐级累加，不能是 replace（那会取单档）');
             assert.equal(row.enabled, 1);
         });
     }

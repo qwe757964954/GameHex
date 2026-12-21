@@ -457,7 +457,7 @@ export class RankMatchModel {
             freeRefreshLeft: batch.freeRefreshLeft,
             costRefresh: batch.costRefresh,
             challengeLeft: batch.challengeLeft,
-            targets: [...bySlot.values()].sort((left, right) => left.slot - right.slot),
+            targets: Array.from(bySlot.values()).sort((left, right) => left.slot - right.slot),
         };
     }
 }

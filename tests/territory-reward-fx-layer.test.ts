@@ -100,10 +100,10 @@ test('★ 聊天框在 ArenaRoot/BottomHud，且 BottomHud 排在 MapRoot 之后
     assert.ok(childNamed(data, bottomHud, 'ChatBar') >= 0, '聊天条必须挂在 BottomHud 下');
 });
 
-test('★ 领地页 prefab 只有 MapViewport + 云洞层，GainLayer 是 MapLayer 的最后一个子节点', () => {
+test('★ 领地页 prefab 背景、视口、云洞和覆盖层按顺序排列，GainLayer 是 MapLayer 的最后一个子节点', () => {
     const data = prefabOf(TERRITORY_PREFAB);
     const page = rootIndexOf(data, 'MainTerritoryMap');
-    assert.deepEqual(namesOf(data, childrenOf(data, page)), ['MapViewport', 'TerritoryCloudPocket']);
+    assert.deepEqual(namesOf(data, childrenOf(data, page)), ['PageBackground', 'MapViewport', 'TerritoryCloudPocket', 'TerritoryOverlay']);
     const mapLayer = childNamed(data, childNamed(data, page, 'MapViewport'), 'MapLayer');
     const names = namesOf(data, childrenOf(data, mapLayer));
     assert.equal(names.at(-1), 'GainLayer',

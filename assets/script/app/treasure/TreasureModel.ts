@@ -17,16 +17,22 @@ export interface ITreasureLevel {
     readonly id: number;
     readonly level: number;
     /** 词条1 等级数值；词条2/3 随星级，不在此表。*/
-    readonly attrList: readonly ITreasureAttribute[];
+    readonly attrList?: readonly ITreasureAttribute[];
+    readonly modifyDesc?: string;
     readonly costItemId: number;
     readonly costNum: number;
     readonly costGold: number;
 }
 
-/** 取词条1 在该等级的数值（attrList 第一条的 value）；空表或非数值返回 undefined。*/
-function levelEntryValue(row: ITreasureLevel | undefined): number | undefined {
+/** 仅用于展示。兼容旧的结构化词条，新表按本藏品的属性名完整匹配数值。 */
+function levelEntryValue(row: ITreasureLevel | undefined, attribute: string): number | undefined {
     const value = row?.attrList?.[0]?.value;
-    return typeof value === 'number' ? value : undefined;
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    const prefix = attribute + '+';
+    const desc = row?.modifyDesc;
+    if (!attribute || typeof desc !== 'string' || !desc.startsWith(prefix)) return undefined;
+    const amount = desc.slice(prefix.length);
+    return /^\d+(?:\.\d+)?$/.test(amount) && Number.isFinite(Number(amount)) ? Number(amount) : undefined;
 }
 
 interface ITreasureItem {
@@ -129,8 +135,8 @@ export class TreasureModel {
             ? [nextStar.desc1, nextStar.desc2 || nextStar.desc3].filter(Boolean) : [];
         return {
             card, tab, action, costs, affordable, hasNext: !!target, attributes, nextAttributes,
-            attack: levelEntryValue(currentLevel),
-            nextAttack: action === 'level' ? levelEntryValue(nextLevel) : undefined,
+            attack: levelEntryValue(currentLevel, card.definition.attribute1),
+            nextAttack: action === 'level' ? levelEntryValue(nextLevel, card.definition.attribute1) : undefined,
         };
     }
 }

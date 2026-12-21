@@ -246,12 +246,10 @@ test('前 7 次普攻不出弹，第 8 次打出 3 秒 / 穿透 8 次的重拳',
     assert.ok(Math.abs(fist.velocityX - 100) < 1e-6, '弹速 100');
     assert.equal(fist.remainingPierces, 8, 'III 级：最多命中 9 个敌人 = 首目标 + 穿透 8 次');
     assert.equal(fist.pierceFalloff, 0.5, '每多命中一人伤害 -50%');
-    // 140 × 7 = 980 是「面板 × 倍率」的裸值；再乘两条混搭尾的攻击加成：
-    //   102502「裂变暴击」+35%（V5 2026-11-16）、102501「蔓生三连」+26%（2026-11-17 连击批次）
-    //   ⇒ `statPatch.attackPct = 61`，＝ 1577.8，最后还要过 `deckBonuses.unitAttackMultiplier`
-    // （羁绊/成长）。这里钉「7 倍那一档 × 1.61」，不锁死羁绊那 8%，免得改羁绊就红。
-    assert.ok(fist.baseDamage >= ATTACK * 7 * 1.61 && fist.baseDamage < ATTACK * 7 * 1.61 * 1.2,
-        `III 级首击应 ≈1578（含羁绊约 1704），实际 ${fist.baseDamage}`);
+    // III 级蔓生连打、裂变暴击分别加 26% 和 35% 攻击，裂变暴击另加 29% 伤害。
+    // 当前整副牌的盆栽和法师羁绊合计加 24% 攻击，乘区不同，不能与 61% 相加。
+    const expected = ATTACK * 7 * (1 + 0.26 + 0.35) * 1.29 * 1.24;
+    assert.ok(Math.abs(fist.baseDamage - expected) < 1e-9, `III 级首击应为 ${expected}，实际 ${fist.baseDamage}`);
 });
 
 test('普攻那一发仍然是近战、不吃重拳参数（3 秒 / 穿透 8 次不外溢）', () => {

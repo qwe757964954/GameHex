@@ -30,15 +30,21 @@ const EMPTY_HEX_SET: ReadonlySet<number> = new Set<number>();
 
 interface IBigMapPlotArt {
     readonly root: Node;
-    readonly selection: Graphics;
-    readonly glow: Graphics;
-    readonly progressRing: Graphics;
+    readonly glow: Sprite;
+    readonly progressRing: Sprite;
+    readonly progressFill: Sprite | null;
     readonly icon: Sprite;
     readonly badge: Sprite;
     readonly badgeTransform: UITransform;
     readonly name: Label;
     readonly status: Label;
     readonly resource: Sprite;
+}
+
+interface IBigMapSelectionEntry {
+    readonly x: number;
+    readonly y: number;
+    readonly kind: 'selected' | 'placeOk' | 'placeBad';
 }
 
 @ccclass('BigMapBaseView')
@@ -53,6 +59,7 @@ export class BigMapBaseView extends Component {
     @property(UITransform) private contentTransform: UITransform = null!;
     @property(UITransform) private fallback: UITransform = null!;
     @property(Node) private plots: Node = null!;
+    @property(Graphics) private selectionLayer: Graphics = null!;
     @property(Node) private plotTemplate: Node = null!;
 
     @property(Node) private tileTemplate: Node = null!;
@@ -92,7 +99,7 @@ export class BigMapBaseView extends Component {
 
     private placeable: Set<number> = new Set();
 
-    private readonly selectionSignatures = new Map<number, string>();
+    private selectionLayerSignature = '';
 
     private readonly glowSignatures = new Map<number, string>();
     private readonly progressSignatures = new Map<number, string>();
@@ -191,7 +198,9 @@ export class BigMapBaseView extends Component {
         this.currentHeight = height;
         for (const slot of this.slots.values()) slot.root.destroy();
         this.slots.clear();
-        this.selectionSignatures.clear();
+        this.selectionLayerSignature = '';
+        this.selectionLayer.clear();
+        this.selectionLayer.enabled = false;
         this.glowSignatures.clear();
         this.progressSignatures.clear();
         this.cellContentSignatures.clear();
@@ -208,8 +217,9 @@ export class BigMapBaseView extends Component {
             const bindings = plot.getComponent(BigMapBasePlot);
             if (!bindings) throw new Error('[BigMapBaseView] 地块模板缺少 BigMapBasePlot');
             this.slots.set(cell.hexId, {
-                root: plot, selection: bindings.selection, glow: bindings.glow,
-                progressRing: bindings.progressRing, icon: bindings.icon, badge: bindings.badge,
+                root: plot, glow: bindings.glow,
+                progressRing: bindings.progressRing, progressFill: bindings.progressFill ?? null,
+                icon: bindings.icon, badge: bindings.badge,
                 badgeTransform: bindings.badgeTransform, name: bindings.nameLabel,
                 status: bindings.status, resource: bindings.resource,
             });
@@ -305,11 +315,14 @@ export class BigMapBaseView extends Component {
             + Math.max(Math.abs(this.mapOffsetX), Math.abs(this.mapOffsetY)) * 2;
         requireBigMapTransform(this.baseMap.node).setContentSize(baseMapSize, baseMapSize);
         this.rebuildTerrain();
-        this.selectionSignatures.clear();
+        this.selectionLayerSignature = '';
         this.glowSignatures.clear();
         this.progressSignatures.clear();
         this.cellContentSignatures.clear();
         this.terrainHiddenAll = false;
+        requireBigMapTransform(this.selectionLayer.node).setContentSize(this.layout.mapSize, this.layout.mapSize);
+        this.selectionLayer.clear();
+        this.selectionLayer.enabled = false;
         for (const [index, hexId] of this.layout.paintOrder.entries()) {
             const slot = this.slots.get(hexId);
             if (slot) slot.root.setSiblingIndex(index);
@@ -405,38 +418,23 @@ export class BigMapBaseView extends Component {
         this.cells = data.plots;
         const editing = this.editingPlot;
         this.paintTerrain();
+        const selections: IBigMapSelectionEntry[] = [];
+        const width = this.layout.tileWidth;
+        const height = this.layout.tileHeight;
         for (const cell of this.cells) {
             const slot = this.slots.get(cell.hexId);
             const point = this.layout.points.get(cell.hexId);
             if (!slot || !point) continue;
             slot.root.setPosition(point.x, point.y, 0);
-            const width = this.layout.tileWidth;
-            const height = this.layout.tileHeight;
             const isEmpty = cell.slot === 'empty';
             const isSelected = cell.hexId === this.selectedHexId;
-            let selectionSignature = '';
-            let placeOk = false;
             if (isSelected && !(cell.footprintHexIds?.length > 1)) {
-                selectionSignature = `selected:${width}:${height}`;
+                selections.push({ x: point.x, y: point.y, kind: 'selected' });
             } else if (isEmpty && editing && this.unlocked.has(cell.hexId)) {
-                placeOk = this.pendingBuildingId !== 0
+                const placeOk = this.pendingBuildingId !== 0
                     ? this.placeable.has(cell.hexId)
                     : this.moveable.has(cell.hexId);
-                selectionSignature = `place:${placeOk ? 1 : 0}:${width}:${height}`;
-            }
-            const previousSelection = this.selectionSignatures.get(cell.hexId);
-            if (previousSelection !== selectionSignature) {
-                if (previousSelection !== undefined || selectionSignature !== '') slot.selection.clear();
-                if (selectionSignature.startsWith('selected:')) {
-
-                    this.strokeHex(slot.selection, width, height, BIGMAP_SKIN_COLORS.selectOuter, 6);
-                    this.strokeHex(slot.selection, width, height, BIGMAP_SKIN_COLORS.selectInner, 2);
-                } else if (selectionSignature.startsWith('place:')) {
-
-                    this.strokeHex(slot.selection, width, height,
-                        placeOk ? BIGMAP_SKIN_COLORS.placeOk : BIGMAP_SKIN_COLORS.placeBad, 2);
-                }
-                this.selectionSignatures.set(cell.hexId, selectionSignature);
+                selections.push({ x: point.x, y: point.y, kind: placeOk ? 'placeOk' : 'placeBad' });
             }
             this.renderGlow(slot.glow, cell.hexId, isSelected, width, height);
 
@@ -451,7 +449,7 @@ export class BigMapBaseView extends Component {
                 slot.badge.node.active = false;
                 if (this.progressSignatures.get(cell.hexId) !== 'covered') {
                     this.progressSignatures.set(cell.hexId, 'covered');
-                    slot.progressRing.clear();
+                    slot.progressRing.node.active = false;
                 }
                 continue;
             }
@@ -472,7 +470,7 @@ export class BigMapBaseView extends Component {
             const iconBottom = iconCenterY - iconHeight / 2;
             const barWidth = (box?.width ?? width) * PROGRESS_BAR_WIDTH_RATIO;
             const barCenterY = iconBottom - PROGRESS_BAR_GAP - PROGRESS_BAR_HEIGHT / 2;
-            this.renderProgressBar(slot.progressRing, cell.hexId, cell, barWidth, centerX, barCenterY);
+            this.renderProgressBar(slot.progressRing, slot.progressFill, cell.hexId, cell, barWidth, centerX, barCenterY);
             slot.name.node.setScale(labelScale, labelScale, 1);
             slot.status.node.setScale(labelScale, labelScale, 1);
 
@@ -499,6 +497,7 @@ export class BigMapBaseView extends Component {
             fitBigMapSprite(slot.resource, cell.stored > 0 && resourceType ? this.art?.resources.get(resourceType) ?? null : null,
                 26 * this.layout.scale, centerX, (box?.centerY ?? 0) + iconHeight / 2 + height * 0.3);
         }
+        this.renderSelectionLayer(selections, width, height);
         this.refreshGhost();
         this.syncVisibility();
     }
@@ -611,19 +610,49 @@ export class BigMapBaseView extends Component {
         this.refreshGhost();
     }
 
-    private renderGlow(glow: Graphics, hexId: number, selected: boolean, width: number, height: number): void {
+    private renderSelectionLayer(selections: readonly IBigMapSelectionEntry[], width: number, height: number): void {
+        let signature = '';
+        if (selections.length > 0) {
+            signature = `${width}:${height}|`;
+            for (const entry of selections) {
+                signature += `${entry.kind}:${entry.x},${entry.y};`;
+            }
+        }
+        if (signature === this.selectionLayerSignature) return;
+        this.selectionLayerSignature = signature;
+        if (selections.length === 0) {
+            this.selectionLayer.clear();
+            this.selectionLayer.enabled = false;
+            return;
+        }
+        const graphics = this.selectionLayer;
+        graphics.enabled = true;
+        graphics.clear();
+        for (const entry of selections) {
+            if (entry.kind === 'selected') {
+                this.strokeHexAt(graphics, entry.x, entry.y, width, height, BIGMAP_SKIN_COLORS.selectOuter, 6);
+                this.strokeHexAt(graphics, entry.x, entry.y, width, height, BIGMAP_SKIN_COLORS.selectInner, 2);
+            } else {
+                const color = entry.kind === 'placeOk' ? BIGMAP_SKIN_COLORS.placeOk : BIGMAP_SKIN_COLORS.placeBad;
+                this.strokeHexAt(graphics, entry.x, entry.y, width, height, color, 2);
+            }
+        }
+    }
+
+    private renderGlow(glow: Sprite, hexId: number, selected: boolean, width: number, height: number): void {
         const signature = selected ? `${width}:${height}` : '';
         if (this.glowSignatures.get(hexId) === signature) return;
         this.glowSignatures.set(hexId, signature);
-        glow.clear();
+        glow.node.active = selected;
         if (!selected) return;
-        glow.fillColor = BIGMAP_SKIN_COLORS.glowFill;
-        glow.ellipse(0, -height * 0.08, width * 0.42, height * 0.30);
-        glow.fill();
+        glow.color = BIGMAP_SKIN_COLORS.glowFill;
+        requireBigMapTransform(glow.node).setContentSize(width * 0.84, height * 0.60);
+        glow.node.setPosition(0, -height * 0.08, 0);
     }
 
     private renderProgressBar(
-        bar: Graphics,
+        bar: Sprite,
+        fill: Sprite | null,
         hexId: number,
         cell: IBigMapPlotCellView,
         width: number,
@@ -634,29 +663,41 @@ export class BigMapBaseView extends Component {
         const signature = `${cell.progress}|${urgent ? 1 : 0}|${width}|${centerX}|${centerY}`;
         if (this.progressSignatures.get(hexId) === signature) return;
         this.progressSignatures.set(hexId, signature);
-        bar.clear();
-
-        if (!(cell.progress > 0)) return;
+        if (!(cell.progress > 0)) {
+            bar.node.active = false;
+            return;
+        }
         const height = PROGRESS_BAR_HEIGHT;
-        const left = centerX - width / 2;
-        const bottom = centerY - height / 2;
         const clamped = Math.max(0, Math.min(1, cell.progress));
-
-        bar.fillColor = BIGMAP_SKIN_COLORS.ringUnder;
-        bar.rect(left, bottom, width, height);
-        bar.fill();
-
-        bar.fillColor = urgent ? BIGMAP_SKIN_COLORS.ringUrgent : BIGMAP_SKIN_COLORS.ringDone;
-        bar.rect(left, bottom, width * clamped, height);
-        bar.fill();
+        bar.node.active = true;
+        bar.color = BIGMAP_SKIN_COLORS.ringUnder;
+        requireBigMapTransform(bar.node).setContentSize(width, height);
+        bar.node.setPosition(centerX, centerY, 0);
+        if (fill) {
+            const fillWidth = width * clamped;
+            fill.node.active = fillWidth > 0;
+            fill.color = urgent ? BIGMAP_SKIN_COLORS.ringUrgent : BIGMAP_SKIN_COLORS.ringDone;
+            requireBigMapTransform(fill.node).setContentSize(fillWidth, height);
+            fill.node.setPosition(-width / 2 + fillWidth / 2, 0, 0);
+        }
     }
 
-    private strokeHex(graphics: Graphics, width: number, height: number, color: Color, lineWidth: number): void {
+    private strokeHexAt(
+        graphics: Graphics,
+        centerX: number,
+        centerY: number,
+        width: number,
+        height: number,
+        color: Color,
+        lineWidth: number,
+    ): void {
         graphics.strokeColor = color;
         graphics.lineWidth = lineWidth;
         const corners = bigMapHexCorners(width, height);
-        graphics.moveTo(corners[0].x, corners[0].y);
-        for (let i = 1; i < corners.length; i += 1) graphics.lineTo(corners[i].x, corners[i].y);
+        graphics.moveTo(centerX + corners[0].x, centerY + corners[0].y);
+        for (let i = 1; i < corners.length; i += 1) {
+            graphics.lineTo(centerX + corners[i].x, centerY + corners[i].y);
+        }
         graphics.close();
         graphics.stroke();
     }
@@ -842,5 +883,6 @@ export class BigMapBaseView extends Component {
         this.data = null;
         this.art = null;
         this.slots.clear();
+        this.selectionLayerSignature = '';
     }
 }

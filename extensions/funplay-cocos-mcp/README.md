@@ -21,7 +21,7 @@ For discussion and feedback, join our QQ group: **1108522331**. Open **Funplay >
 
 ---
 
-Funplay MCP for Cocos is an MIT-licensed Cocos Creator extension that embeds an HTTP MCP server directly inside the editor. It lets AI assistants such as Claude Code, Cursor, Codex, VS Code Copilot, Trae, Kiro, Qoder, Kimi Code, OpenCode, CodeBuddy, and DeepSeek Harness (DSH) inspect and operate your running Cocos project.
+Funplay MCP for Cocos is an MIT-licensed Cocos Creator extension that embeds an HTTP MCP server directly inside the editor. It lets AI assistants such as Claude Code, Cursor, Codex, VS Code Copilot, Trae, Antigravity, Pi, Kiro, Qoder, Kimi Code, OpenCode, CodeBuddy, and DeepSeek Harness (DSH) inspect and operate your running Cocos project.
 
 The package follows the same product direction as Funplay MCP for Unity: keep the default tool surface focused, provide a one-click client configuration window, and make one high-flexibility execution tool the primary workflow.
 
@@ -174,6 +174,42 @@ One-click setup writes `<Cocos project>/.trae/mcp.json`, following [Trae's proje
   "mcpServers": {
     "funplay_cocos": {
       "url": "http://127.0.0.1:8765/"
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>Antigravity</summary>
+
+One-click setup writes the active Cocos project's `.agents/mcp_config.json` using `mcpServers` and `serverUrl` for Streamable HTTP. Open this Cocos folder in Antigravity and reload its MCP configuration. **Configure + Skills** installs missing built-ins into `.agents/skills`, the project directory shared with Codex. [MCP configuration](https://antigravity.google/docs/mcp/) · [Project Skills](https://antigravity.google/docs/skills/)
+
+```json
+{
+  "mcpServers": {
+    "cocos-demo-012345": {
+      "serverUrl": "http://127.0.0.1:8765/mcp/project/0123456789abcdef01234567/"
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>Pi (1.0+)</summary>
+
+Select **Pi** under **Funplay > MCP Server**. One-click setup saves the project's Streamable HTTP URL in `.pi/mcp.json`. **Configure + Skills** installs missing built-ins into `.agents/skills`, shared with Codex and Antigravity. [Pi MCP configuration](https://docs.pi.dev/latest/mcp) · [Pi Skills](https://docs.pi.dev/latest/skills)
+
+Start `pi` from the Cocos project directory and trust the project when prompted. In an already trusted session, run `/reload` and check `/mcp` for connection status.
+
+```json
+{
+  "mcpServers": {
+    "cocos-demo-012345": {
+      "url": "http://127.0.0.1:8765/mcp/project/0123456789abcdef01234567/"
     }
   }
 }
@@ -362,11 +398,11 @@ Try a higher-level prompt in your AI client:
 - New projects use a project-derived port. The MCP Server dashboard shows the exact endpoint and supports pinning a fixed port.
 - If the configured port is busy, the server automatically falls back to the next available port and the panel/client config use the actual running port.
 - `GET /health` and `GET /tools` are read-only debug endpoints for quick local checks outside an MCP client.
-- The default `core` profile exposes 39 high-signal tools. Switch to `full` for all 106 tools, or use `custom` to include/exclude tool categories and individual tools.
+- The default `core` profile exposes 42 tools. Switch to `full` for all 109 tools, or use `custom` to include/exclude tool categories and individual tools.
 - The panel checks GitHub releases automatically and also supports manual checks.
 - One-click update downloads the GitHub Release zip, verifies `SHA256SUMS.txt`, backs up the current extension, replaces the package files, and reloads the extension when the Cocos package API supports it. If reload is unavailable, restart Cocos Creator after installation. Git worktree and symlink installs are intentionally left to manual `git pull` or package replacement.
 - **Install for All Projects** uses the same release and SHA256 verification flow, targets the active Creator version's managed global directory, then asks Creator to scan and register the package. It preserves an active project copy instead of switching packages underneath an open settings window; the global copy is enabled immediately when no project copy is active, or on the next project open otherwise.
-- **Project Skills** manages the built-in `funplay-cocos-mcp-workflow` and `funplay-cocos-ui-composition` skills plus custom skills for all 11 one-click clients: Codex, Claude Code, Cursor, VS Code / Copilot, Trae, Kiro, Qoder, Kimi Code, OpenCode, CodeBuddy, and DSH. Built-in v4 templates use compact entrypoints and on-demand reference files; version checks, diffs, backups, and restore include those managed references. Existing user-owned reference files are protected. Legacy Codex built-ins can migrate to `.agents/skills` without deleting their original files.
+- **Project Skills** manages the built-in `funplay-cocos-mcp-workflow` and `funplay-cocos-ui-composition` skills plus custom skills for all 13 one-click clients. The workflow skill is v4. The UI composition skill is v5 and covers splitting full-page designs into editable prefabs and checking fidelity by region. Version checks, diffs, backups, and restore include managed references, and user-owned reference files are protected. Codex, Antigravity, and Pi share `.agents/skills`. Codex and Antigravity can migrate their legacy built-ins while retaining the original files.
 - Streamable HTTP responses follow the MCP transport requirements for `Accept`, `MCP-Protocol-Version`, JSON-RPC notifications/responses, and optional `Mcp-Session-Id` sessions.
 - Tool listings include MCP `outputSchema` and `annotations`; structured tool results use a standard envelope with `ok`, `tool`, `callId`, `summary`, `data`, and follow-up `refs`.
 - `execute_javascript` safety checks are enabled by default. They block obvious risky filesystem and shell patterns such as delete/truncate calls, raw writable streams, path traversal, user/system absolute paths, and `child_process`. This is a guardrail, not a full sandbox; a call can explicitly pass `safety_checks: false` when you have reviewed the risk.
@@ -379,14 +415,14 @@ Try a higher-level prompt in your AI client:
 
 - **`execute_javascript` First** — One high-flexibility JavaScript tool can orchestrate scene/runtime work and editor-side automation without flooding AI clients with too many narrow tool calls
 - **Embedded Cocos Extension** — No separate Python daemon or external bridge process is required for the Cocos-side plugin
-- **One-Click Client Configuration** — Configure Claude Code, Cursor, VS Code, Trae, Kiro, Qoder, Kimi Code, Codex, OpenCode, and CodeBuddy (IDE 4.0+), or generate a DSH overlay with an explicit `--patch` launch command
+- **One-Click Client Configuration** — Configure Claude Code, Cursor, VS Code, Trae, Antigravity, Pi (1.0+), Kiro, Qoder, Kimi Code, Codex, OpenCode, and CodeBuddy (IDE 4.0+), or generate a DSH overlay with an explicit `--patch` launch command
 - **Project Context Built In** — Exposes live project, scene, selection, script diagnostics, logs, and interaction-history resources
 - **Focused by Default, Full When Needed** — `core` reduces tool-list noise; `full` exposes every available tool; `custom` plus saved profiles lets you tune and restore tool exposure by category or tool
 - **Visual Validation** — Scene/editor/preview screenshots and input simulation help AI verify UI and gameplay changes
 
 ## Highlights
 
-- **106 Built-in Tools** — Scene hierarchy, editor state, selection workflows, prefabs, assets, asset dependencies, project instructions, UI creation, components, files, logs, script diagnostics, screenshots, runtime control, build/preview helpers, editor preferences, event binding, and input simulation
+- **109 Built-in Tools** — Scene hierarchy, editor state, selection workflows, prefabs, assets, asset dependencies, project instructions, UI creation, components, files, logs, script diagnostics, screenshots, runtime control, build/preview helpers, editor preferences, event binding, and input simulation
 - **Primary Unified Tool** — `execute_javascript` supports both `scene` and `editor` contexts
 - **Resources & Prompts** — Live project/log resources plus reusable workflows like script fixing, scene validation, and playable prototype creation
 - **Cocos Panel UI** — A compact `Funplay > MCP Server` dashboard plus focused Tool Exposure, MCP Settings, and Project Skills windows for larger workflows
@@ -403,22 +439,30 @@ Funplay MCP for Cocos follows the same design principles as Funplay MCP for Unit
 | Embedded server | Built-in HTTP MCP server | Built-in HTTP MCP server |
 | Primary execution tool | `execute_javascript` | `execute_code` |
 | Primary language | JavaScript in scene/editor contexts | C# in Unity editor/runtime contexts |
-| Default profile | `core` with 39 tools | `core` focused tool profile |
-| Full profile | 106 tools plus `custom` exposure | 79 tools |
+| Default profile | `core` with 42 tools | `core` focused tool profile |
+| Full profile | 109 tools plus `custom` exposure | 79 tools |
 | Client setup | One-click config panel | One-click config window |
 
 ## MCP Capabilities
 
 The current package exposes four capability layers:
 
-- **Tools** — 39 tools in `core`, 106 tools in `full`, plus `custom` include/exclude rules and saved tool profiles
+- **Tools** — 42 tools in `core`, 109 tools in `full`, plus `custom` include/exclude rules and saved tool profiles
 - **Primary execution** — `execute_javascript` for scene/runtime and editor/browser automation
 - **Prompts** — `fix_script_errors`, `create_playable_prototype`, `scene_validation`, and `auto_wire_scene`, plus parameterized project workflows loaded from `mcp-prompts/*.md`. See [project isolation, Skills and workflow setup](docs/PROJECT_WORKFLOWS.md).
 - **Resources** — project context, scene summaries, current selection, script diagnostics, asset selection, logs, and MCP interaction history
 
 For the generated tool reference, including categories, profiles, and read/mutation hints, see [docs/TOOLS.md](./docs/TOOLS.md).
 
-The default `core` set is intentionally small: `execute_javascript`, `execute_scene_script`, `execute_editor_script`, `get_editor_state`, `get_tool_catalog`, `check_for_updates`, `get_selection`, `list_project_instructions`, `read_project_instruction`, `set_selection`, `get_project_info`, `get_build_status`, `get_preview_mode`, `create_scene`, `get_scene_info`, `get_hierarchy`, `list_scenes`, `open_scene`, `inspect_prefab`, `validate_prefab_references`, `inspect_prefab_instance`, `list_assets`, `inspect_asset`, `inspect_asset_dependencies`, `validate_asset_dependencies`, `open_asset`, `select_asset`, `run_script_diagnostics`, `get_recent_logs`, `search_project_logs`, `clear_logs`, `validate_scene`, `get_performance_snapshot`, `get_script_diagnostic_context`, `get_runtime_state`, `capture_editor_screenshot`, `capture_scene_screenshot`, `capture_preview_screenshot`, and `list_editor_windows`.
+The default `core` set is intentionally small: `execute_javascript`, `execute_scene_script`, `execute_editor_script`, `get_editor_state`, `get_tool_catalog`, `check_for_updates`, `get_selection`, `list_project_instructions`, `read_project_instruction`, `set_selection`, `get_project_info`, `get_build_config`, `build_project`, `get_build_status`, `save_build_config`, `get_preview_mode`, `create_scene`, `get_scene_info`, `get_hierarchy`, `list_scenes`, `open_scene`, `inspect_prefab`, `validate_prefab_references`, `inspect_prefab_instance`, `list_assets`, `inspect_asset`, `inspect_asset_dependencies`, `validate_asset_dependencies`, `open_asset`, `select_asset`, `run_script_diagnostics`, `get_recent_logs`, `search_project_logs`, `clear_logs`, `validate_scene`, `get_performance_snapshot`, `get_script_diagnostic_context`, `get_runtime_state`, `capture_editor_screenshot`, `capture_scene_screenshot`, `capture_preview_screenshot`, and `list_editor_windows`.
+
+### Creator builds
+
+In an open Creator project with a saved scene, call `build_project` with a platform such as `web-desktop` to start a native build without opening the Builder panel. Use an existing task ID or a project-local Creator build JSON file as a configuration source. Pass overrides such as `debug`, `startScene`, `scenes`, `buildPath`, `outputName`, and platform settings under `packages` in `options`. `get_build_config` previews the effective options.
+
+Creator adds the build to the project's Builder task list. Poll `get_build_status` with the returned `taskId` for progress, output and failure details. Builds from saved task options use a numbered folder when the original output already exists. To replace an existing output, pass `overwriteOutput: true`.
+
+Use `save_build_config` with an existing `taskId` to save changes for the next build and edit them in the Builder panel. Saving preserves the last build result and marks the task as having pending configuration changes.
 
 ### Preview Modes
 
@@ -464,7 +508,7 @@ Browser preview results distinguish same-host automation from LAN access:
 
 ## Built-in Tools
 
-Funplay MCP for Cocos currently ships with **106 tool functions** in the `full` profile:
+Funplay MCP for Cocos currently ships with **109 tool functions** in the `full` profile:
 
 | Category | Tools |
 |----------|-------|
@@ -480,10 +524,14 @@ Funplay MCP for Cocos currently ships with **106 tool functions** in the `full` 
 | **Animation** | `list_animations`, `add_animation_clip`, `play_animation`, `stop_animation` |
 | **Files** | `read_file`, `get_file_snippet`, `write_file`, `replace_in_file`, `search_files`, `list_directory`, `exists`, `refresh_assets` |
 | **Diagnostics & Logs** | `run_script_diagnostics`, `get_script_diagnostic_context`, `get_recent_logs`, `search_project_logs`, `clear_logs`, `validate_scene`, `get_performance_snapshot` |
-| **Build & Editor** | `get_build_status`, `get_preview_mode`, `set_preview_mode`, `open_build_panel`, `run_project_preview`, `save_current_scene`, `get_editor_preference`, `set_editor_preference`, `broadcast_editor_message` |
+| **Build & Editor** | `get_build_config`, `build_project`, `get_build_status`, `save_build_config`, `get_preview_mode`, `set_preview_mode`, `open_build_panel`, `run_project_preview`, `save_current_scene`, `get_editor_preference`, `set_editor_preference`, `broadcast_editor_message` |
 | **Runtime** | `get_runtime_state`, `pause_runtime`, `resume_runtime`, `set_time_scale` |
 | **Interaction & Events** | `emit_node_event`, `simulate_button_click`, `list_button_click_events`, `bind_button_click_event`, `invoke_component_method`, `simulate_mouse_click`, `simulate_mouse_drag`, `simulate_key_press`, `simulate_key_combo`, `simulate_preview_input` |
 | **Screenshots & Windows** | `capture_desktop_screenshot`, `capture_editor_screenshot`, `capture_scene_screenshot`, `capture_game_screenshot`, `capture_preview_screenshot`, `list_editor_windows` |
+
+### Calling component methods
+
+`invoke_component_method` passes arguments by position. Use `"args": ["start", "001"]` for literal strings. For numbers, booleans, objects or nested arrays, use `"argsJson": "[42,true,{\"x\":1}]"` to preserve types in clients that validate input schemas, including Gemini. Supply only one field, or omit both for a method with no arguments.
 
 ## Primary Tool Examples
 

@@ -655,6 +655,8 @@ export class ZCGame extends Component implements IZCBattleView {
             ownerNames: this.seatProfiles,
 
             goldCoinFrame: prepared.goldCoinFrame,
+            artifactFlyGlowFrame: prepared.artifactFlyGlowFrame ?? null,
+            artifactFlyRingFrame: prepared.artifactFlyRingFrame ?? null,
 
             coinPanelNode: this.hudView.coinPanel,
             artifactButtonNode: this.hudView.artifactButton.node,

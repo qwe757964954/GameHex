@@ -23,6 +23,8 @@ import {
     Widget,
 } from 'cc';
 import { DEBUG } from 'cc/env';
+import { getSharedCircleFrame, getSharedRingFrame, getSharedWhiteFrame } from '../../common/CommonPrimitiveFrames';
+import { GUIDE_PINCH_COLORS } from './GuideTheme';
 import { GuideDebugEvent, GuideEvent, type IGuideDialogProgressPayload } from '../application/GuideEvents';
 import type { IGuideViewState } from '../application/GuideController';
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -64,6 +66,8 @@ export interface IGuideFocusTarget {
     readonly holes?: readonly Node[];
     readonly hand?: Node;
     readonly hideHand?: boolean;
+    /** 手指落点的额外纵向偏移（宿主坐标，+y 向上）：救援宝箱要让出头顶的讲话气泡。 */
+    readonly handOffsetY?: number;
     readonly levelFallback?: boolean;
 }
 
@@ -107,14 +111,12 @@ interface IExtraFocusRing {
 const HINT_HIDDEN_PREFIXES = ['BattleResult/'];
 
 const PINCH_HINT_RADIUS = 46;
-const PINCH_HINT_LINE_WIDTH = 7;
 const PINCH_HINT_FINGER_RADIUS = 8;
 const PINCH_HINT_TEXT_OFFSET_Y = 84;
 const PINCH_HINT_CENTER_Y = 130;
 const PINCH_HINT_BOX_WIDTH = 360;
 const PINCH_HINT_BOX_HEIGHT = 260;
 const PINCH_HINT_BACKDROP_HEIGHT = 300;
-const PINCH_HINT_BACKDROP_ALPHA = 128;
 const PINCH_HINT_ZOOM_IN_TEXT = '放大地图';
 const PINCH_HINT_ZOOM_OUT_TEXT = '缩小地图';
 
@@ -174,7 +176,6 @@ export class GuideDialogView extends Component {
     private pinchRight: Node | null = null;
     private pinchLabel: Label | null = null;
     private pinchBackdrop: Node | null = null;
-    private pinchBackdropGraphics: Graphics | null = null;
     private pinchBackdropWidth = 0;
     private pinchOpacity: UIOpacity | null = null;
     private hostTransform: UITransform = null!;
@@ -381,21 +382,16 @@ export class GuideDialogView extends Component {
         const width = this.hostTransform.width || PINCH_HINT_BOX_WIDTH;
         transform.setContentSize(width, PINCH_HINT_BACKDROP_HEIGHT);
         node.setPosition(0, PINCH_HINT_CENTER_Y, 0);
-        this.pinchBackdropGraphics = node.addComponent(Graphics);
-        this.drawPinchBackdrop(width);
+        const sprite = node.addComponent(Sprite);
+        sprite.type = Sprite.Type.SIMPLE;
+        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        sprite.trim = false;
+        sprite.spriteFrame = getSharedWhiteFrame();
+        sprite.color = GUIDE_PINCH_COLORS.backdrop;
+        this.pinchBackdropWidth = width;
         node.active = false;
         this.pinchBackdrop = node;
         return node;
-    }
-
-    private drawPinchBackdrop(width: number): void {
-        const graphics = this.pinchBackdropGraphics;
-        if (!graphics || !(width > 0)) return;
-        graphics.clear();
-        graphics.fillColor = new Color(0, 0, 0, PINCH_HINT_BACKDROP_ALPHA);
-        graphics.rect(-width / 2, -PINCH_HINT_BACKDROP_HEIGHT / 2, width, PINCH_HINT_BACKDROP_HEIGHT);
-        graphics.fill();
-        this.pinchBackdropWidth = width;
     }
 
     private fitPinchBackdrop(): void {
@@ -404,7 +400,7 @@ export class GuideDialogView extends Component {
         if (Math.abs(width - this.pinchBackdropWidth) < 0.5) return;
         const transform = this.pinchBackdrop.getComponent(UITransform);
         if (transform) transform.setContentSize(width, PINCH_HINT_BACKDROP_HEIGHT);
-        this.drawPinchBackdrop(width);
+        this.pinchBackdropWidth = width;
     }
 
     private createPinchCircle(parent: Node, name: string): Node {
@@ -412,20 +408,23 @@ export class GuideDialogView extends Component {
         node.layer = parent.layer;
         parent.addChild(node);
         node.addComponent(UITransform).setContentSize(PINCH_HINT_RADIUS * 2, PINCH_HINT_RADIUS * 2);
-        const ring = node.addComponent(Graphics);
-        ring.lineWidth = PINCH_HINT_LINE_WIDTH;
-        ring.strokeColor = new Color(255, 255, 255, 240);
-        ring.circle(0, 0, PINCH_HINT_RADIUS);
-        ring.stroke();
+        const ring = node.addComponent(Sprite);
+        ring.type = Sprite.Type.SIMPLE;
+        ring.sizeMode = Sprite.SizeMode.CUSTOM;
+        ring.trim = false;
+        ring.spriteFrame = getSharedRingFrame();
+        ring.color = GUIDE_PINCH_COLORS.ring;
 
         const dot = new Node('Finger');
         dot.layer = node.layer;
         node.addChild(dot);
         dot.addComponent(UITransform).setContentSize(PINCH_HINT_FINGER_RADIUS * 2, PINCH_HINT_FINGER_RADIUS * 2);
-        const finger = dot.addComponent(Graphics);
-        finger.fillColor = new Color(255, 255, 255, 240);
-        finger.circle(0, 0, PINCH_HINT_FINGER_RADIUS);
-        finger.fill();
+        const finger = dot.addComponent(Sprite);
+        finger.type = Sprite.Type.SIMPLE;
+        finger.sizeMode = Sprite.SizeMode.CUSTOM;
+        finger.trim = false;
+        finger.spriteFrame = getSharedCircleFrame();
+        finger.color = GUIDE_PINCH_COLORS.finger;
         return node;
     }
 
@@ -652,16 +651,19 @@ export class GuideDialogView extends Component {
     }
 
     private placeFocusHand(): void {
+        const offsetY = this.focusTarget?.handOffsetY ?? 0;
         const node = this.focusHandNode;
         const transform = node && node.isValid && node.activeInHierarchy ? node.getComponent(UITransform) : null;
         if (!node || !transform) {
             this.focusHandLocal.set(this.focusLocal.x, this.focusLocal.y, 0);
+            this.focusHandLocal.y += offsetY;
             return;
         }
         this.focusCorner.set((0.5 - transform.anchorX) * transform.width,
             (0.5 - transform.anchorY) * transform.height, 0);
         transform.convertToWorldSpaceAR(this.focusCorner, this.focusWorld);
         this.hostTransform.convertToNodeSpaceAR(this.focusWorld, this.focusHandLocal);
+        this.focusHandLocal.y += offsetY;
     }
 
     private unionWithExtras(halfWidth: number, halfHeight: number): IGuideFocusRect | null {

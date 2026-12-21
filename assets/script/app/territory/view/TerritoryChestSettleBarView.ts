@@ -1,4 +1,5 @@
-import { _decorator, Component, Graphics, Label, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3 } from 'cc';
+import { _decorator, Component, Label, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3 } from 'cc';
+import { createCommonScratchColor } from '../../common/CommonTheme';
 import {
     TERRITORY_MONSTER_BOX_SETTLE,
     TERRITORY_MONSTER_BOX_SETTLE_TIER_HEIGHT,
@@ -19,8 +20,8 @@ export class TerritoryChestSettleBarView extends Component {
     @property({ type: Sprite, tooltip: 'Track：底槽（chest_time_bg，页面注入）' })
     track: Sprite = null!;
 
-    @property({ type: Graphics, tooltip: 'Fill：每帧重画的填充药丸' })
-    fill: Graphics = null!;
+    @property({ type: Sprite, tooltip: 'Fill：九宫格药丸填充条（prim_round_rect 染色）' })
+    fill: Sprite = null!;
 
     @property({ type: UITransform, tooltip: 'Fill 的 UITransform：药丸原生尺寸' })
     fillTransform: UITransform = null!;
@@ -44,6 +45,8 @@ export class TerritoryChestSettleBarView extends Component {
     private offsetY = 0;
     private fillFullWidth = 0;
     private fillHeight = 0;
+    private fillBaseY = 0;
+    private readonly fillColor = createCommonScratchColor();
     private ready = false;
 
     private tierFrames: Partial<Record<TERRITORY_MONSTER_BOX_SETTLE_TIER, SpriteFrame | null>> = {};
@@ -153,14 +156,18 @@ export class TerritoryChestSettleBarView extends Component {
     }
 
     private drawFill(readout: ITerritoryMonsterBoxSettleReadout, eased: number): void {
-        const g = this.fill;
-        g.clear();
+        const sprite = this.fill;
         const ratio = Math.max(0, Math.min(1, readout.fill * eased));
-        if (ratio <= 0) return;
+        if (ratio <= 0) {
+            sprite.node.active = false;
+            return;
+        }
         const width = Math.max(this.fillHeight, this.fillFullWidth * ratio);
-        g.fillColor.set(readout.rgb[0], readout.rgb[1], readout.rgb[2], 255);
-        g.roundRect(-this.fillFullWidth / 2, -this.fillHeight / 2, width, this.fillHeight, this.fillHeight / 2);
-        g.fill();
+        this.fillColor.set(readout.rgb[0], readout.rgb[1], readout.rgb[2], 255);
+        sprite.color = this.fillColor;
+        this.fillTransform.setContentSize(width, this.fillHeight);
+        sprite.node.setPosition(-this.fillFullWidth / 2 + width / 2, this.fillBaseY, 0);
+        sprite.node.active = true;
     }
 
     private ensureReady(): void {
@@ -170,6 +177,7 @@ export class TerritoryChestSettleBarView extends Component {
         this.offsetY = this.node.position.y;
         this.fillFullWidth = this.fillTransform.width;
         this.fillHeight = this.fillTransform.height;
+        this.fillBaseY = this.fill.node.position.y;
     }
 }
 

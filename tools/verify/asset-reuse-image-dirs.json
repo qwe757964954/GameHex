@@ -5,6 +5,7 @@
   "bundles/battle/image": "feature",
   "bundles/battle/image/barracks": "feature",
   "bundles/battle/image/effects/artifact_claim_burst": "sequence-scan",
+  "bundles/battle/image/effects/artifact_fly_fx": "sequence-scan",
   "bundles/battle/image/effects/fx_smoke_wheel": "sequence-scan",
   "bundles/battle/image/effects/hex_ground_glow": "sequence-scan",
   "bundles/battle/image/effects/hex_pulse_seq": "sequence-scan",

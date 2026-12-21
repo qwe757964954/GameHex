@@ -223,7 +223,7 @@
     "_isAbsVerticalCenter": true,
     "_originalWidth": 720,
     "_originalHeight": 1280,
-    "_alignMode": 1,
+    "_alignMode": 2,
     "_lockFlags": 0,
     "_id": ""
   },
@@ -4151,9 +4151,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 103,
+      "g": 70,
+      "b": 56,
       "a": 255
     },
     "_string": "4 级解锁",
@@ -5073,9 +5073,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 103,
+      "g": 70,
+      "b": 56,
       "a": 255
     },
     "_string": "4 级解锁",
@@ -5995,9 +5995,9 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
+      "r": 103,
+      "g": 70,
+      "b": 56,
       "a": 255
     },
     "_string": "4 级解锁",
@@ -9318,7 +9318,7 @@
         "__id__": 566
       }
     ],
-    "_active": true,
+    "_active": false,
     "_components": [
       {
         "__id__": 586
@@ -13879,7 +13879,7 @@
         "__id__": 573
       }
     ],
-    "_active": true,
+    "_active": false,
     "_components": [
       {
         "__id__": 579
@@ -14789,7 +14789,7 @@
     "_isAbsVerticalCenter": true,
     "_originalWidth": 720,
     "_originalHeight": 1280,
-    "_alignMode": 1,
+    "_alignMode": 2,
     "_lockFlags": 0,
     "_id": ""
   },

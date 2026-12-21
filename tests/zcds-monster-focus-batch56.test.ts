@@ -162,7 +162,7 @@ test('⑤ 控制器：按模型结果弹吐司，同句 1 秒内不重复', () =
     assert.match(CONTROLLER_SOURCE, /const key = result\.reason \?\? result\.kind;/, '被拦给原因、成功给开/关');
     assert.match(CONTROLLER_SOURCE, /if \(!key\) return;/, '两个都空 ⇒ 不弹');
     assert.match(CONTROLLER_SOURCE, /if \(result\.kind\) this\.render\(\);/, '只有真的切了才重渲染');
-    assert.match(CONTROLLER_SOURCE, /this\.services\.toast\?\.\(ZC_MONSTER_FOCUS_TOAST\[key\]\);/);
+    assert.match(CONTROLLER_SOURCE, /this\.services\.feedback\?\.toast\(ZC_MONSTER_FOCUS_TOAST\[key\]\);/);
     assert.match(CONTROLLER_SOURCE, /const MONSTER_FOCUS_TOAST_REPEAT_SECONDS = 1;/);
     assert.match(CONTROLLER_SOURCE,
         /if \(last && last\.key === key && now - last\.at < MONSTER_FOCUS_TOAST_REPEAT_SECONDS\) return;/,
@@ -170,8 +170,8 @@ test('⑤ 控制器：按模型结果弹吐司，同句 1 秒内不重复', () =
     //  🔴 application 层不许直接 import `common/Toast`（它顶层 `import 'cc'`，
     //  而 node 用例会直接 import 本控制器）。装配交给组合根。
     assert.doesNotMatch(CONTROLLER_SOURCE, /from '\.\.\/\.\.\/common\/Toast'/, '控制器不能直接引 Toast');
-    assert.match(CONTRACT_SOURCE, /readonly toast\?: \(message: string\) => void;/, '出口挂在 services 上');
-    assert.match(COMPOSITION_SOURCE, /toast\(message\) \{ Toast\.show\(message\); \},/, '组合根接真实实现');
+    assert.match(CONTRACT_SOURCE, /readonly feedback\?: \{\s*toast\(message: string\): void;/, '出口挂在 services 上');
+    assert.match(COMPOSITION_SOURCE, /feedback: \{ toast\(message\) \{ Toast\.show\(message\); \} \},/, '组合根接真实实现');
 });
 
 test('⑥ 提示走的是"屏幕中央"那条公共吐司，而不是新造一套 UI', () => {

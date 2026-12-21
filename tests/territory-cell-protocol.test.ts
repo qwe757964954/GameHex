@@ -1,3 +1,4 @@
+import { readTerritorySource } from './helpers/territory-source';
 /**
  * 占城（领地）服务端对接的接线护栏。
  *
@@ -276,7 +277,7 @@ test('★章节扫荡请求带倍率 `times`（proto id 3），且运行时编�
     assert.match(REPO_SRC, /Number\.isSafeInteger\(times\) && times > 0 \? times : 1/, '倍率要归一到正整数');
 
     // ③ Model 必须把倍率透传给网关 —— 只改 Controller 不改这里等于把倍率丢在半路。
-    const modelSrc = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+    const modelSrc = readTerritorySource('assets/script/app/territory/application/TerritoryModel.ts');
     assert.match(modelSrc, /async sweepIdleRewards\(times: number = 1\)/);
     assert.match(modelSrc, /gateway\.sendSweep\(chapterId, cellId, times\)/);
 

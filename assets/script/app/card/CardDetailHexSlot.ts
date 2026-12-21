@@ -1,4 +1,5 @@
 import { _decorator, Button, Color, Graphics, Label, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Widget } from 'cc';
+import { getSharedRingFrame } from '../common/CommonPrimitiveFrames';
 import { CARD_THEME_COLORS } from './CardTheme';
 
 const { ccclass, property } = _decorator;
@@ -220,8 +221,8 @@ export class CardDetailHexSlot extends Button {
     private readonly shards: { readonly node: Node; readonly opacity: UIOpacity }[] = [];
     /** 碎开那一拍的白环（也是 `shardRoot` 的孩子，原点天然对齐锁心）。 */
     private shockRing: Node | null = null;
-    private shockGraphics: Graphics | null = null;
-    /** 白环每帧复用的颜色（`Graphics` 的 setter 会拷贝，复用安全）。 */
+    private shockSprite: Sprite | null = null;
+    /** 白环每帧复用的颜色（`Sprite` 的 setter 会拷贝，复用安全）。 */
     private readonly shockColor = CARD_THEME_COLORS.normal.clone();
     /** 每帧复用的颜色，别在 `update` 里 new（每秒 60 个垃圾对象）。 */
     private readonly tint = CARD_THEME_COLORS.normal.clone();
@@ -282,7 +283,6 @@ export class CardDetailHexSlot extends Button {
         // 碎片节点留着复用（下一张卡解锁时不用重建 Graphics），只收起来。
         if (this.shockRing?.isValid) {
             this.shockRing.active = false;
-            this.shockGraphics?.clear();
         }
         if (this.shardRoot?.isValid) this.shardRoot.active = false;
         this.clearTint();
@@ -337,28 +337,22 @@ export class CardDetailHexSlot extends Button {
     }
 
     /**
-     * 碎开那一拍的白环：每帧重画**一个圆**（`Graphics` 的描边宽度不随节点缩放走，
-     * 只能靠重画才能「越炸越细」）。窗口外的帧一律不画。
+     * 碎开那一拍的白环：使用共享环图 Sprite 按半径缩放 + 透明度衰减，不再每帧重画 Graphics。
      */
     private applyShockRing(progress: number): void {
         const ring = this.shockRing;
-        const graphics = this.shockGraphics;
-        if (!ring?.isValid || !graphics?.isValid) return;
+        const sprite = this.shockSprite;
+        if (!ring?.isValid || !sprite?.isValid) return;
         const visual = lockShockRingAt(progress);
         if (visual.alpha <= 0.004) {
-            if (ring.active) {
-                ring.active = false;
-                graphics.clear();
-            }
+            ring.active = false;
             return;
         }
         ring.active = true;
+        const scale = visual.radius / SHOCK_TO_RADIUS;
+        ring.setScale(scale, scale, 1);
         this.shockColor.a = Math.round(255 * visual.alpha);
-        graphics.clear();
-        graphics.lineWidth = visual.lineWidth;
-        graphics.strokeColor = this.shockColor;
-        graphics.circle(0, 0, visual.radius);
-        graphics.stroke();
+        sprite.color = this.shockColor;
     }
 
     /**
@@ -410,7 +404,13 @@ export class CardDetailHexSlot extends Button {
         const ring = new Node('LockShock');
         ring.layer = lockRoot.layer;
         ring.addComponent(UITransform).setContentSize(SHOCK_TO_RADIUS * 2, SHOCK_TO_RADIUS * 2);
-        this.shockGraphics = ring.addComponent(Graphics);
+        const shockSprite = ring.addComponent(Sprite);
+        shockSprite.type = Sprite.Type.SIMPLE;
+        shockSprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        shockSprite.trim = false;
+        shockSprite.spriteFrame = getSharedRingFrame();
+        shockSprite.color = this.shockColor;
+        this.shockSprite = shockSprite;
         ring.active = false;
         root.addChild(ring);
         this.shockRing = ring;

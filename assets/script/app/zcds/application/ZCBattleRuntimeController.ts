@@ -368,7 +368,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         if (last && last.key === key && now - last.at < MONSTER_FOCUS_TOAST_REPEAT_SECONDS) return;
         this.lastMonsterFocusToast = { key, at: now };
 
-        this.services.toast?.(ZC_MONSTER_FOCUS_TOAST[key]);
+        this.services.feedback?.toast(ZC_MONSTER_FOCUS_TOAST[key]);
     }
 
     private openBarracksInfoFor(hexId: number): boolean {

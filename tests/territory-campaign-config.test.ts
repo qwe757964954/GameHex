@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
     buildTerritoryCampaign,
     readTerritoryIdleRewardMaxHours,
@@ -9,9 +9,12 @@ import {
 } from '../assets/script/app/territory/model/TerritoryCampaignConfig';
 
 function rows(name: string): any[] {
-    const payload = JSON.parse(readFileSync(new URL(`../assets/remoteRef/${name}.json`, import.meta.url), 'utf8'));
-    if (Array.isArray(payload)) return payload;
-    return payload.v.map((values: unknown[]) => Object.fromEntries(payload.k.map((key: string, index: number) => [key, values[index]])));
+    const file = new URL(`../assets/remoteRef/${name}.json`, import.meta.url);
+    const parsed = existsSync(file)
+        ? JSON.parse(readFileSync(file, 'utf8'))
+        : (JSON.parse(readFileSync(new URL('../assets/remoteRef/refSmallAll.json', import.meta.url), 'utf8')) as Record<string, any>)[name];
+    if (Array.isArray(parsed)) return parsed;
+    return parsed.v.map((values: unknown[]) => Object.fromEntries(parsed.k.map((key: string, index: number) => [key, values[index]])));
 }
 
 test('territory campaign joins chapter levels, NPC teams and monster cards', () => {
@@ -24,20 +27,21 @@ test('territory campaign joins chapter levels, NPC teams and monster cards', () 
         rows('defenceModWave'),
         [...rows('item'), ...rows('roleProperty')],
     );
-    // 2026-11 关卡表重做后第一章扩到 129 关（新增 30001+ 普通关、50001+ 首领）。
-    // 不再逐条钉 129 个 levelId，改钉「顺序口径」：主线按 chapterStage 排，
-    // 异步据点紧跟在首批主线之后、10006~10010 殿后。
-    assert.equal(campaign.stages.length, 129);
-    const levelIds = campaign.stages.map((stage) => stage.levelId);
-    assert.deepEqual(levelIds.slice(0, 8), [10001, 10002, 10003, 10004, 20001, 20002, 20003, 20004]);
-    assert.deepEqual(levelIds.slice(-5), [10006, 10007, 10008, 10009, 10010]);
-    assert.equal(campaign.stages[0].mode, 'match');
-    assert.equal(campaign.stages[0].opponentCount, 1);
-    assert.deepEqual(campaign.stages[0].enemyTeamIds, [2001]);
-    assert.equal(campaign.stages[0].enemyTeamCardIds.length, 1);
-    assert.ok(campaign.stages[0].enemyTeamCardIds.every((cards) => cards.length > 0));
-    assert.ok(campaign.stages[0].enemies.length >= 8);
-    assert.ok(campaign.stages[0].enemies.every((enemy) => Number.isInteger(enemy.pvpCardId)));
+    // chapterStage=0 的十关巡逻宝箱在前，主线前四关后插入四个异步据点。
+    assert.equal(campaign.stages.length, 24);
+    assert.deepEqual(campaign.stages.map(stage => stage.levelId), [
+        60001, 60002, 60003, 60004, 60005, 60006, 60007, 60008, 60009, 60010,
+        10001, 10002, 10003, 10004, 20001, 20002, 20003, 20004,
+        10005, 10006, 10007, 10008, 10009, 10010,
+    ]);
+    const first = campaign.stages[10];
+    assert.equal(first.mode, 'match');
+    assert.equal(first.opponentCount, 1);
+    assert.deepEqual(first.enemyTeamIds, [2001]);
+    assert.equal(first.enemyTeamCardIds.length, 1);
+    assert.ok(first.enemyTeamCardIds.every((cards) => cards.length > 0));
+    assert.equal(first.enemies.length, 3, '10001 专属队伍 2001 只配 3 张卡');
+    assert.ok(first.enemies.every((enemy) => Number.isInteger(enemy.pvpCardId)));
     const asyncBattle = campaign.stages.find((stage) => stage.levelId === 20001)!;
     assert.equal(asyncBattle.mode, 'match');
     assert.deepEqual(asyncBattle.enemyTeamIds, [3001]);
@@ -64,7 +68,7 @@ test('territory campaign joins chapter levels, NPC teams and monster cards', () 
     // 关卡界面「占据奖励」的真源：`levelInfo.idleRewardShow`（表头「关卡挂机奖励展示」）。
     // 只钉「这一列被读进来了」，不钉具体文案 —— 那是策划随时会改的内容。
     const occupyShow = campaign.stages.find((stage) => stage.levelId === 10002)?.idleRewardShow;
-    assert.ok(occupyShow && occupyShow.includes('征收银币'), `10002 的 idleRewardShow 没读进来：${occupyShow}`);
+    assert.ok(occupyShow === rows('levelInfo').find(row => row.levelId === 10002).idleRewardShow && occupyShow === '【挂机征收】银币+10', `10002 的 idleRewardShow 没读进来：${occupyShow}`);
     assert.equal(
         campaign.stages.find((stage) => stage.levelId === 20001)?.idleRewardShow,
         undefined,
@@ -95,18 +99,13 @@ test('territory campaign builds chapter two with independent configured opponent
     const campaign = buildTerritoryCampaign(
         rows('levelInfo'), rows('monsterCard'), rows('npcTeam'), rows('pvpCard'), 2, rows('defenceModWave'),
     );
-    // 🔴 2026-11-06：第二章的关卡数从 10 变 **13** —— 关卡表里补了 3 个副本（异步据点）
-    //    20005 / 20006 / 20007（`levelType 2`，`chapterStage 4`，对应地图上的 asyncPvp_1~3），
-    //    与第一章「主线 + 20001~20004」同构：副本按 `chapterStage` 插在 10014 之后、10015 之前。
-    //    原来这里钉死 10，是因为当时还没这批行；而「16 ≠ 10」那次红是**另一回事**：
-    //    这 18 行（20005~20022）被整批贴了两遍，其中 6 行落在第二章 ⇒ 10 + 6 重复。
-    //    重复行已在 `assets/remoteRef/levelInfo.json` 与策划源表 `PVP-关卡.xlsx` 里清掉。
-    assert.equal(campaign.stages.length, 13);
+    assert.equal(campaign.stages.length, 23);
     assert.deepEqual(campaign.stages.map((stage) => stage.levelId), [
+        60011, 60012, 60013, 60014, 60015, 60016, 60017, 60018, 60019, 60020,
         10011, 10012, 10013, 10014, 20005, 20006, 20007, 10015, 10016, 10017, 10018, 10019, 10020,
     ]);
-    assert.deepEqual(campaign.stages[0].enemyTeamIds, [2015]);
-    // ⚠️ 按 levelId 取，别用下标：上面插进 3 个副本之后 `stages[4]` 已经不是 10015 了。
+    // 2026-12-18：新增 10001 专属队伍 2001/2002，旧 2xxx 队伍 id 整体顺延 +2。
+    assert.deepEqual(campaign.stages[10].enemyTeamIds, [2028]);
     assert.equal(campaign.stages.find((stage) => stage.levelId === 10015)?.enemyTeamIds[0], 1003);
 });
 
@@ -178,11 +177,14 @@ test('真表：每个塔防组都恰好有一波 BOSS，且必定是最后一波
         assert.deepEqual(bossFlags.slice(0, -1), bossFlags.slice(0, -1).map(() => false),
             `关卡 ${stage.levelId} 的中间波次里出现了 BOSS`);
         assert.equal(bossFlags[bossFlags.length - 1], true, `关卡 ${stage.levelId} 的最后一波不是 BOSS`);
-        // 真表的「怪物体型」：BOSS 行必须是 2（对局按它放大模型），中间波是 1（原尺寸）。
-        const sizes = stage.waves.map((wave) => wave.monsterSize);
-        assert.equal(sizes[sizes.length - 1], 2, `关卡 ${stage.levelId} 的 BOSS 波 monsterSize 不是 2`);
-        assert.deepEqual(sizes.slice(0, -1), sizes.slice(0, -1).map(() => 1),
-            `关卡 ${stage.levelId} 的普通波 monsterSize 不是 1`);
+        // 现行波次表按普通 / 精英 / BOSS 三档声明体型，波次映射不能丢失精英档。
+        const level = rows('levelInfo').find(row => row.levelId === stage.levelId);
+        const source = rows('defenceModWave').filter(row => row.startId === level.levelModValue)
+            .sort((a, b) => a.waveId - b.waveId);
+        assert.deepEqual(stage.waves.map(wave => wave.monsterSize), source.map(row => row.monsterType));
+        assert.equal(stage.waves[stage.waves.length - 1].monsterSize,
+            stage.levelId >= 60001 && stage.levelId <= 60010 && stage.levelId % 2 === 1 ? 2 : 3);
+        assert.deepEqual(stage.waves.slice(0, -1).map(wave => wave.monsterSize), source.slice(0, -1).map(() => 1));
     }
 });
 
@@ -266,6 +268,7 @@ test('campaign reads NPC cards, enabled flags and wave rates from published rows
     assert.ok(raw);
     assert.equal(defence.waves[0].hpRate, raw.hpRate);
     assert.equal(defence.waves[0].attackRate, raw.atkRate);
+    assert.equal(defence.waves[0].restMonsterNum, raw.restMonsterNum, '场景剩余提前出怪阈值透传');
 });
 
 test('chapterLevelAutoStartConfig：1 开 / 0 关；缺行或脏值退回缺省（开）', () => {
@@ -368,8 +371,9 @@ test('★ 塔防关的 NPC 卡组必须含金矿卡（type=1），否则保底�
             if (stage.mode !== 'defence' || stage.enemyTeamIds.length === 0) continue;
             checked += 1;
             const mines = stage.enemies.filter((enemy) => cardTypeOf.get(Number(enemy.pvpCardId)) === '1');
-            assert.ok(mines.length > 0,
+            assert.equal(mines.length, 1,
                 `塔防关 ${stage.levelId}（队伍 ${stage.enemyTeamIds[0]}）的 NPC 卡组缺金矿卡 type=1`);
+            assert.deepEqual(stage.enemyTeamCardIds[0].filter(id => cardTypeOf.get(id) === '1'), [2001]);
         }
     }
     assert.ok(checked >= 14, `至少要检查到 14 个带 NPC 队伍的塔防关，实际 ${checked}`);

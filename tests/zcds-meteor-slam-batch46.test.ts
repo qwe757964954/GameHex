@@ -200,11 +200,11 @@ test('天外飞石动画：一次性（-play / wrapMode 1），时长 = 33 帧 �
 test('目录登记：置顶层 + 登记寿命，覆盖 area 的默认地面层', () => {
     const path = ZC_EFFECT_PATHS.yundongbaMeteor;
     assert.equal(path, `units/projectiles/${SET_NAME}/${SET_NAME}`);
-    assert.equal(zcCombatEffectLayerOfPath('area', path), 'top',
+    assert.equal(zcCombatEffectLayerOfPath(ZCCombatEventType.Area, path), 'top',
         '货盘从天上砸下来，压在地面层会被站在落点上的角色挡住');
     //  没登记的路径必须仍是 area 默认地面层（存量区域一字不变）。
-    assert.equal(zcCombatEffectLayerOf('area'), 'ground');
-    assert.equal(zcCombatEffectLayerOfPath('area', 'units/projectiles/暴风雪/暴风雪'), 'ground');
+    assert.equal(zcCombatEffectLayerOf(ZCCombatEventType.Area), 'ground');
+    assert.equal(zcCombatEffectLayerOfPath(ZCCombatEventType.Area, 'units/projectiles/暴风雪/暴风雪'), 'ground');
     assert.equal(zcEffectDurationOf(path), ZC_EFFECT_TUNING.meteorSlamSeconds);
     //  未登记 ⇒ 0 = 沿用事件默认寿命。
     assert.equal(zcEffectDurationOf('units/projectiles/暴风雪/暴风雪'), 0);

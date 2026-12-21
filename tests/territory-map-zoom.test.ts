@@ -30,6 +30,7 @@ import {
     TERRITORY_MAP_ZOOM_MIN,
     TERRITORY_MAP_ZOOM_WHEEL_STEP,
     territoryMapClampZoom,
+    territoryMapScrollOffsetOf,
     territoryMapWheelZoom,
     territoryMapZoomPinnedOffset,
 } from '../assets/script/app/territory/model/TerritoryMapZoom';
@@ -269,6 +270,54 @@ test('★★视图：写尺寸在前、写 scale 在后，演出期间让位', (
     assert.match(body, /this\.scrollOffset\?\.\(offset\)/, '锚点要交给页面把滚动容器摆过去');
     assert.match(body, /contentBaseSize = \{ width: content\.width, height: content\.height \}/,
         '必须存未缩放尺寸，否则改倍率还原不回去');
+});
+
+test('★★读偏移：必须与 cc.ScrollView.scrollToOffset 同一口径（横滚不能多出一个视口宽）', () => {
+    // 3.8.8 引擎实测（`scroll-view.ts` `_calculateMovePercentDelta`）：view 720×1112、
+    // content 1000×1500，`scrollToOffset(100, 200)` 后 content.position = (40, 6)；
+    // 旧公式 `vw/2 - (pos.x - cW/2)` 会反解出 820（多 720 = 整个视口宽），钉锚/留白补偿全横向偏。
+    assert.deepEqual(
+        territoryMapScrollOffsetOf({ x: 40, y: 6 }, { width: 1000, height: 1500 }, VIEWPORT),
+        { x: 100, y: 200 },
+    );
+    // 缩放态（contentSize 已含倍率、节点 scale=1.2）同理：pos=(140,-144) ⇒ offset=(100,200)。
+    assert.deepEqual(
+        territoryMapScrollOffsetOf({ x: 140, y: -144 }, { width: 1200, height: 1800 }, VIEWPORT),
+        { x: 100, y: 200 },
+    );
+    // 贴左 / 贴右：offset=0 时内容左边对齐视口左边 pos.x=(cW-vw)/2；offset=max 时 pos.x=-(cW-vw)/2。
+    assert.equal(territoryMapScrollOffsetOf({ x: 140, y: 0 }, { width: 1000, height: 1500 }, VIEWPORT).x, 0);
+    assert.equal(territoryMapScrollOffsetOf({ x: -140, y: 0 }, { width: 1000, height: 1500 }, VIEWPORT).x, 280);
+});
+
+test('★★锚点钉住（接真实读取口径）：由 ScrollView 位置反解出的偏移再钉住，锚点零漂移', () => {
+    const anchor = { x: 120, y: -80 };
+    const fromZoom = 1;
+    const toZoom = 1.2;
+    const before = offsetOf(9, fromZoom);
+    const content = { width: CONTENT.width * fromZoom, height: CONTENT.height * fromZoom };
+    // 引擎摆好的 content.position（锚点居中）：pos.x=(cW-vw)/2-offset.x，pos.y=offset.y-(cH-vh)/2。
+    const position = {
+        x: (content.width - VIEWPORT.width) / 2 - before.x,
+        y: before.y - (content.height - VIEWPORT.height) / 2,
+    };
+    const read = territoryMapScrollOffsetOf(position, content, VIEWPORT);
+    assert.ok(Math.abs(read.x - before.x) < 1e-9 && Math.abs(read.y - before.y) < 1e-9,
+        `反解偏移应还原 ${JSON.stringify(before)}，实际 ${JSON.stringify(read)}`);
+    const pinned = territoryMapZoomPinnedOffset({
+        content: CONTENT, viewport: VIEWPORT, offset: read, anchor, fromZoom, toZoom,
+    });
+    const local = localUnderAnchor(read, fromZoom, anchor);
+    const after = screenOf(pinned, toZoom, local);
+    assert.ok(Math.abs(after.x - anchor.x) < 1e-6 && Math.abs(after.y - anchor.y) < 1e-6,
+        `锚点漂了：${JSON.stringify(anchor)} → ${JSON.stringify(after)}`);
+});
+
+test('★★视图：readScrollOffset 走 model 的引擎口径反解（不许再手写少半个视口的公式）', () => {
+    const body = VIEW.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    assert.match(body, /territoryMapScrollOffsetOf\(\s*node\.position,/,
+        '反解必须复用 model 里的真源公式（与 ScrollView.scrollToOffset 互逆）');
+    assert.doesNotMatch(body, /viewportWidth \/ 2 - \(position\.x/, '旧的横滚公式多一个视口宽，会把镜头钉偏');
 });
 
 test('★★放大态的全解锁散场：镜头基准取起演那一刻的节点 scale，收工原样还 ⇒ 倍率不动', () => {

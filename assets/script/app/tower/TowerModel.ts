@@ -33,7 +33,7 @@ export interface TowerConfig {
     readonly piece: number;
     readonly number: number;
     readonly qualityID: number;
-    readonly towerSprite: string;
+    readonly towerSprite?: string;
     readonly atkBase?: number;
     readonly hpBase?: number;
     readonly starRate?: number;
@@ -258,7 +258,7 @@ export function buildTowerView(
         const attrNextGrade = nextGrade ? towerEntryValues(nextGrade, levelRow) : attrNow;
         const attrNextLevel = nextLevelRow ? towerEntryValues(grade, nextLevelRow) : attrNow;
         return {
-            id: config.id, name: config.guardsName, frame: config.towerSprite, level, stars,
+            id: config.id, name: config.guardsName, frame: towerSpriteOf(config), level, stars,
             slot: owned?.battle ?? 0, pieceId: config.piece, pieces, activationCost: config.number, skill, effect,
             skillDesc, quality: grade?.quality ?? 2, qualityName: grade?.qualityName ?? '',
             atkBase: config.atkBase ?? 0, hpBase: config.hpBase ?? 0, starRate: config.starRate ?? 0,
@@ -410,4 +410,9 @@ export function buildTowerGrowthView(state: TowerViewState, tab: TowerGrowthTab)
         skills, materials,
         actionLabel: maxed ? '已满品' : '升品', maxed, canAction: !maxed && canPerformTowerAction(state, TowerAction.Grade),
     };
+}
+
+/** guards 的 model 和 head 是角色资源，塔图与对局建筑共用 tower-<id>。 */
+export function towerSpriteOf(tower: Pick<TowerConfig, 'id' | 'towerSprite'>): string {
+    return tower.towerSprite || `tower-${tower.id}`;
 }

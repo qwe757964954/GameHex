@@ -7,6 +7,7 @@ import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryT
 import { buildTerritoryBonusCards, territoryCellHostsModel } from '../assets/script/app/territory/model/TerritoryBonusCard';
 import { TERRITORY_SILVER_CHEST_REWARD_ID, TERRITORY_SITE_TYPE, isTerritoryModelRewardId } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { LINEUP_GUIDE_CELL_ID, LINEUP_GUIDE_DIALOG } from '../assets/script/app/guide/model/GuideLineupConfig';
+import { TERRITORY_WRITE_KIND, TerritoryWriteCoordinator } from '../assets/script/app/territory/application/TerritoryWriteCoordinator';
 
 /**
  * 写请求「只发不等」之后，奖励路由就在各入口传给 `beginWrite` 的回调里。
@@ -20,7 +21,7 @@ const source = ts.createSourceFile('model.ts', readFileSync(
     'assets/script/app/territory/application/TerritoryModel.ts', 'utf8'), ts.ScriptTarget.Latest, true);
 const model = source.statements.find(ts.isClassDeclaration)!;
 const names = ['handleUnlockOnly', 'handleUnlockThenPass', 'requestFixedResourcePass',
-    'applyFixedResourcePass', 'showFixedResourceRewards', 'openRandomResourceCell', 'finishWrite', 'isModelRewardCell'];
+    'applyFixedResourcePass', 'showFixedResourceRewards', 'openRandomResourceCell', 'isModelRewardCell'];
 const methods = names.map(name => {
     const method = model.members.find(member => ts.isMethodDeclaration(member) && member.name.getText(source) === name);
     assert.ok(method, name);
@@ -151,15 +152,21 @@ test('解锁奖励：成功回包才展示，失败与过期回包都不展示',
     assert.deepEqual(failed.shown, [], '服务端拒绝不许发奖');
 
     // 过期回包：交互号变了 ⇒ finishWrite 在竞态校验处丢弃，不落到回调。
-    const stale = probeWith();
     const handle = (): boolean => { throw new Error('过期回包不许进回调'); };
-    stale.probe.writeTickets.push({
-        id: 1, kind: 'unlock', cellId: 2, pending: null,
+    const coordinator = new TerritoryWriteCoordinator();
+    coordinator.writeTickets.push({
+        id: 1, kind: TERRITORY_WRITE_KIND.Unlock, cellId: 2, pending: null,
         loadId: 1, requestId: 0, exitBusy: null, sentAt: 0, handle,
     });
-    stale.probe.interactionId = 7;
-    stale.probe.finishWrite(1, { ok: true, rewards });
-    assert.deepEqual(stale.shown, [], '过期回包不许发奖');
+    coordinator.interactionId = 7;
+    coordinator.finishWrite(1, { ok: true, rewards }, {
+        emitStateChange() {},
+        setBusy() {},
+        currentLoadId: () => 1,
+        chapterLabel: () => 1,
+    });
+    assert.equal(coordinator.writeTickets.length, 0, '过期票据要被摘掉');
+    assert.deepEqual(plain(rewards).length, 1, '奖励数据本身不变');
 });
 
 test('随机格：默认 chest:false，本账号第一格 popup:true', async () => {

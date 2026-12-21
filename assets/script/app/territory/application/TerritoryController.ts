@@ -12,7 +12,7 @@ import type {
 } from './TerritoryModel';
 import type { TerritoryCellRepository } from './TerritoryCellRepository';
 import { TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent, type ITerritoryIntentEvent, type TerritoryIntentEvent, type TerritoryViewCommandEvent, TerritoryIntent } from './TerritoryEvents';
-import { buildTerritoryViewState, isTerritoryChestActionable } from './TerritoryViewState';
+import { buildTerritoryViewState, isTerritoryChestActionable, type ITerritoryRenderState } from './TerritoryViewState';
 import { TERRITORY_TEXTS } from '../model/TerritoryTexts';
 import { isTerritoryBattleSite, type TerritorySite } from '../model/TerritoryMapConfig';
 
@@ -32,6 +32,8 @@ export class TerritoryController extends ControllerBase {
     private ticking = false;
     private stopOutput: (() => void) | null = null;
     private pendingBossPreBattleIntent: TerritoryIntentEvent | null = null;
+    private renderRevision = 0;
+    private lastRenderState: ITerritoryRenderState | null = null;
 
     constructor(private readonly model: TerritoryModel, private readonly options: ITerritoryControllerOptions) {
         super(options.context, 'territory-controller');
@@ -211,7 +213,10 @@ export class TerritoryController extends ControllerBase {
             this.own(this.options.schedule(() => this.tick(false), 1));
             this.own(this.options.schedule(() => this.tick(true), 60));
         }
-        EventMgr.instance.emit(TerritoryViewEvent.Render, { state: buildTerritoryViewState(state, isInitialCellSync) });
+        const previous = this.lastRenderState;
+        const next = buildTerritoryViewState(state, isInitialCellSync, previous, ++this.renderRevision);
+        this.lastRenderState = next;
+        EventMgr.instance.emit(TerritoryViewEvent.Render, { state: next });
     }
     private tick(slow: boolean): void {
         const now = this.options.now?.() ?? Date.now();
@@ -224,6 +229,7 @@ export class TerritoryController extends ControllerBase {
     dispose(): void {
         this.releaseInputs();
         this.pendingBossPreBattleIntent = null;
+        this.lastRenderState = null;
         this.model.dispose();
         this.stopOutput?.();
         this.stopOutput = null;

@@ -28,6 +28,7 @@ import type { ITerritoryChestRescueRule } from '../model/TerritoryChestRescueCon
 import { buildTerritoryBonusCards, type ITerritoryBonusCard } from '../model/TerritoryBonusCard';
 import { buildTerritoryOpenedProgress, type ITerritoryOpenedProgress } from '../model/TerritoryOpenedProgress';
 import { territoryMainRoadCells } from '../model/TerritoryMainRoad';
+import { territoryStageRewardCells, type ITerritoryStageRewardCell } from '../model/TerritoryStageReward';
 import type { ITerritoryViewState } from './TerritoryModel';
 
 const EMPTY_STAGE_BY_CELL: ReadonlyMap<number, TerritoryCampaignStage> = new Map();
@@ -219,6 +220,8 @@ export function buildTerritoryStationStates(state: TerritoryStationSource): Read
 
 export interface ITerritoryRenderState extends Omit<ITerritoryViewState, 'progress'> {
     readonly isInitialCellSync?: boolean;
+    readonly renderRevision?: number;
+    readonly dirtyCells?: readonly number[] | null;
     readonly monsterPatrols: readonly ITerritoryMonsterPatrol[];
     readonly bossGuards: readonly ITerritoryBossGuard[];
     readonly rescueHeroes: readonly ITerritoryChestRescueHero[];
@@ -230,6 +233,94 @@ export interface ITerritoryRenderState extends Omit<ITerritoryViewState, 'progre
     readonly openedProgress: ITerritoryOpenedProgress;
     readonly progress: ITerritoryProgressView | null;
     readonly stationStates: ReadonlyMap<number, ITerritoryStationState>;
+    /**
+     * 关卡领地上的首通奖励展示位（关卡站点空格按格号升序依次落位，每格 1 个图标）。
+     *
+     * 来自 `levelFirstPassReward.firstPassRewardShow`；可选 —— 老夹具 / 未配展示列的关卡为空。
+     */
+    readonly stageRewards?: readonly ITerritoryStageRewardCell[];
+}
+
+function sameStationState(prev: ITerritoryStationState | undefined, next: ITerritoryStationState | undefined): boolean {
+    if (!prev || !next) return prev === next;
+    return prev.unlocked === next.unlocked
+        && prev.owned === next.owned
+        && prev.opened === next.opened
+        && prev.battle === next.battle
+        && prev.areaPassed === next.areaPassed
+        && prev.openable === next.openable
+        && prev.pending === next.pending
+        && prev.phase === next.phase
+        && prev.silverRed === next.silverRed
+        && prev.staminaShort === next.staminaShort
+        && prev.monsterBoxLv === next.monsterBoxLv;
+}
+
+function addArrayDiff(target: Set<number>, prev: readonly number[] | undefined, next: readonly number[] | undefined): void {
+    const prevSet = new Set(prev ?? []);
+    const nextSet = new Set(next ?? []);
+    for (const cellId of prevSet) if (!nextSet.has(cellId)) target.add(cellId);
+    for (const cellId of nextSet) if (!prevSet.has(cellId)) target.add(cellId);
+}
+
+function addSetDiff(target: Set<number>, prev: ReadonlySet<number> | undefined, next: ReadonlySet<number> | undefined): void {
+    for (const cellId of prev ?? []) if (!next?.has(cellId)) target.add(cellId);
+    for (const cellId of next ?? []) if (!prev?.has(cellId)) target.add(cellId);
+}
+
+function sameNumberSet(prev: readonly number[] | undefined, next: readonly number[] | undefined): boolean {
+    const prevSet = new Set(prev ?? []);
+    const nextSet = new Set(next ?? []);
+    if (prevSet.size !== nextSet.size) return false;
+    for (const value of prevSet) if (!nextSet.has(value)) return false;
+    return true;
+}
+
+function diffTerritoryRenderCells(
+    prev: ITerritoryRenderState,
+    next: ITerritoryRenderState,
+): readonly number[] | null {
+    if (prev.chapterId !== next.chapterId || prev.map !== next.map || prev.layout !== next.layout
+        || prev.art !== next.art || next.isInitialCellSync) return null;
+    if (!sameNumberSet(prev.lockBlockedCells, next.lockBlockedCells)) return null;
+    if (prev.chapterCleared !== next.chapterCleared || prev.chapterClearPending !== next.chapterClearPending) {
+        return null;
+    }
+    if (prev.bubbleAlternation !== next.bubbleAlternation) return null;
+    const dirty = new Set<number>();
+    addArrayDiff(dirty, prev.revealedCells, next.revealedCells);
+    addArrayDiff(dirty, prev.previewCells, next.previewCells);
+    addArrayDiff(dirty, prev.siteOpenableCells, next.siteOpenableCells);
+    addArrayDiff(dirty, prev.randomResourceOpenableCells, next.randomResourceOpenableCells);
+    addArrayDiff(dirty, prev.pendingRandomResourceCells, next.pendingRandomResourceCells);
+    addArrayDiff(dirty, prev.pendingFixedResourceCells, next.pendingFixedResourceCells);
+    addArrayDiff(dirty, prev.victoryClaimCells, next.victoryClaimCells);
+    addSetDiff(dirty, prev.patrolPassedCells, next.patrolPassedCells);
+    addSetDiff(dirty, prev.mainRoadCells, next.mainRoadCells);
+    if (prev.wallet.silver !== next.wallet.silver || prev.wallet.stamina !== next.wallet.stamina) {
+        for (const cellId of next.map.randomSites?.candidateCells ?? []) dirty.add(cellId);
+    }
+    for (const [cellId, state] of prev.stationStates) {
+        if (!sameStationState(state, next.stationStates.get(cellId))) dirty.add(cellId);
+    }
+    for (const cellId of next.stationStates.keys()) {
+        if (!prev.stationStates.has(cellId)) dirty.add(cellId);
+    }
+    const prevBoss = new Set((prev.bossGuards ?? []).map((guard) => guard.cellId));
+    const nextBoss = new Set((next.bossGuards ?? []).map((guard) => guard.cellId));
+    addSetDiff(dirty, prevBoss, nextBoss);
+    if (prev.progress && next.progress) {
+        const total = next.map.rows * next.map.columns;
+        for (let cellId = 0; cellId < total; cellId += 1) {
+            if (dirty.has(cellId)) continue;
+            if (prev.progress.isCellUnlocked(cellId) !== next.progress.isCellUnlocked(cellId)
+                || prev.progress.isOwned(cellId) !== next.progress.isOwned(cellId)
+                || prev.progress.isAreaPassed(cellId) !== next.progress.isAreaPassed(cellId)) {
+                dirty.add(cellId);
+            }
+        }
+    }
+    return Array.from(dirty);
 }
 
 function bubbleAlternationOfRules(
@@ -243,7 +334,12 @@ function bubbleAlternationOfRules(
     return TERRITORY_BUBBLE_ALTERNATION_FALLBACK;
 }
 
-export function buildTerritoryViewState(state: ITerritoryViewState, isInitialCellSync = false): ITerritoryRenderState {
+export function buildTerritoryViewState(
+    state: ITerritoryViewState,
+    isInitialCellSync = false,
+    previous: ITerritoryRenderState | null = null,
+    renderRevision?: number,
+): ITerritoryRenderState {
     const source = state.progress;
     let progress: ITerritoryProgressView | null = null;
     if (source && state.map) {
@@ -259,9 +355,11 @@ export function buildTerritoryViewState(state: ITerritoryViewState, isInitialCel
             isPrerequisitePending: (id: number) => snapshot.isPrerequisitePending(id),
         });
     }
-    return Object.freeze({
+    const renderState: ITerritoryRenderState = Object.freeze({
         ...state,
         isInitialCellSync,
+        renderRevision,
+        dirtyCells: null,
         wallet: Object.freeze({ silver: state.wallet.silver, stamina: state.wallet.stamina }),
         progress,
         monsterPatrols: state.map && progress ? buildTerritoryMonsterPatrols(state.map, progress) : [],
@@ -296,7 +394,16 @@ export function buildTerritoryViewState(state: ITerritoryViewState, isInitialCel
         ),
         bubbleAlternation: bubbleAlternationOfRules(state.chestRescueRules),
         bonusCards: buildTerritoryBonusCards(state.previewRules, state.previewCells),
+        stageRewards: state.map
+            ? territoryStageRewardCells(state.map.sites, state.stageByCell ?? EMPTY_STAGE_BY_CELL)
+            : [],
         openedProgress: buildTerritoryOpenedProgress(state.map, progress),
         stationStates: buildTerritoryStationStates({ ...state, progress }),
     });
+    const dirtyCells = previous && !isInitialCellSync
+        ? diffTerritoryRenderCells(previous, renderState)
+        : null;
+    return dirtyCells === null
+        ? renderState
+        : Object.freeze({ ...renderState, dirtyCells });
 }

@@ -1,5 +1,10 @@
 import { easing, _decorator, Component, Label, Sprite, SpriteFrame } from 'cc';
 import type { ZCDefenceWaveProgress } from '../model/ZCGameModel';
+import {
+    ZCBossHpBars,
+    ZC_BOSS_HP_BAR_HEIGHT,
+    ZC_BOSS_HP_BAR_WIDTH,
+} from './ZCBossHpBars';
 import { ZCHealthBarDamageTrail, type ZCHealthBarTrailGeometry } from './ZCHealthBarDamageTrail';
 
 const { ccclass, property } = _decorator;
@@ -26,39 +31,64 @@ export function formatZCDefenceWaveText(progress: Readonly<ZCDefenceWaveProgress
     };
 }
 
-const ZC_DEFENCE_HP_UNITS: readonly (readonly [number, string])[] = [
-    [1e3, 'k'],
-    [1e6, 'M'],
-    [1e9, 'B'],
-    [1e12, 'T'],
-];
+/** 每条血按 1000 实际血量折算（向上取整得到总条数）。*/
+export const ZC_DEFENCE_HP_PER_BAR = 1000;
 
-export function formatZCDefenceHpAmount(value: number): string {
-    const amount = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
-    let unitIndex = -1;
-    for (let index = 0; index < ZC_DEFENCE_HP_UNITS.length; index += 1) {
-        if (amount >= ZC_DEFENCE_HP_UNITS[index][0]) unitIndex = index;
-    }
-    if (unitIndex < 0) return String(amount);
-    for (let index = unitIndex; index < ZC_DEFENCE_HP_UNITS.length; index += 1) {
-        const [divisor, suffix] = ZC_DEFENCE_HP_UNITS[index];
-        const scaled = amount / divisor;
-        const text = scaled >= 100
-            ? String(Math.round(scaled))
-            : scaled >= 10
-                ? (Math.round(scaled * 10) / 10).toFixed(1).replace(/\.0$/, '')
-                : (Math.round(scaled * 100) / 100).toFixed(2).replace(/\.?0+$/, '');
-        if (Number(text) >= 1000 && index + 1 < ZC_DEFENCE_HP_UNITS.length) continue;
-        return `${text}${suffix}`;
-    }
-    return String(amount);
+export interface ZCDefenceHpBarsLayout {
+    /** 本波总血条数 = ceil(上限血量 / 1000)。*/
+    readonly totalBars: number;
+    /** 当前还站着的条数（= 剩余血量 / 每条实际血量，向上取整）。*/
+    readonly remainingBars: number;
+    /** 每条实际血量 = 上限血量 / 总条数（4500 → 5 条 → 900）。*/
+    readonly perBarHp: number;
+    /** 最高一条（正在被打的那条）的剩余比例 0~1。*/
+    readonly topRatio: number;
 }
 
-export function formatZCDefenceHpText(hp: number, maxHp: number): string {
-    const max = Number.isFinite(maxHp) ? Math.max(0, Math.round(maxHp)) : 0;
-    if (max <= 0) return '';
-    const current = Number.isFinite(hp) ? Math.max(0, Math.min(max, Math.round(hp))) : 0;
-    return `${formatZCDefenceHpAmount(current)}/${formatZCDefenceHpAmount(max)}`;
+export interface ZCBossHpBarSlot {
+    /** 每条占的竖向槽高（21 / 总条数）。*/
+    readonly slotHeight: number;
+    /** 槽内实际画出来的条高（留 1px 缝，条太密时不留缝）。*/
+    readonly stripHeight: number;
+}
+
+/**
+ * 首领大血条分层口径（用户 2026-12-18）：
+ * - 总条数 = ceil(上限血量 / 1000)；每条实际血量 = 上限血量 / 总条数（例 4500 → 5 条 × 900）；
+ * - 剩余条数 = ceil(当前血量 / 每条实际血量)，界面数字就写 `×剩余条数`；
+ * - 最高一条按当前血量比例收短，下面各条满条；打空后最高一条消失，红条留到最后。
+ */
+export function zcDefenceHpBarsLayout(hp: number, maxHp: number): ZCDefenceHpBarsLayout {
+    const max = Number.isFinite(maxHp) ? Math.max(0, maxHp) : 0;
+    if (max <= 0) return { totalBars: 0, remainingBars: 0, perBarHp: 0, topRatio: 0 };
+    const totalBars = Math.max(1, Math.ceil(max / ZC_DEFENCE_HP_PER_BAR - 1e-9));
+    const perBarHp = max / totalBars;
+    const current = Number.isFinite(hp) ? Math.max(0, Math.min(max, hp)) : 0;
+    if (current <= 0) return { totalBars, remainingBars: 0, perBarHp, topRatio: 0 };
+    const bars = current / perBarHp;
+    const remainingBars = Math.min(totalBars, Math.max(1, Math.ceil(bars - 1e-9)));
+    const topRatio = Math.max(0, Math.min(1, bars - (remainingBars - 1)));
+    return { totalBars, remainingBars, perBarHp, topRatio };
+}
+
+/** 血条旁的数字：`×5`（剩余条数）；上限没记下来（还没出怪）时给空串。*/
+export function formatZCDefenceHpBars(layout: Readonly<ZCDefenceHpBarsLayout>): string {
+    if (layout.totalBars <= 0) return '';
+    return `×${layout.remainingBars}`;
+}
+
+export function zcBossHpBarSlot(totalBars: number): ZCBossHpBarSlot {
+    if (!Number.isFinite(totalBars) || totalBars < 1) return { slotHeight: 0, stripHeight: 0 };
+    const slotHeight = ZC_BOSS_HP_BAR_HEIGHT / totalBars;
+    const gap = totalBars > 1
+        ? (slotHeight >= 5 ? 1 : slotHeight >= 2 ? 0.5 : 0)
+        : 0;
+    return { slotHeight, stripHeight: Math.max(0.05, slotHeight - gap) };
+}
+
+/** 第 index 条（从下往上，0 起）在 `Bar` 里的中心 y。*/
+export function zcBossHpBarCenterY(index: number, slotHeight: number): number {
+    return -ZC_BOSS_HP_BAR_HEIGHT / 2 + (index + 0.5) * slotHeight;
 }
 
 export const ZC_BOSS_HP_DRAIN_SECONDS = 0.5;
@@ -69,9 +99,6 @@ export function bossHpDrainRatio(from: number, to: number, elapsed: number): num
     const progress = elapsed / ZC_BOSS_HP_DRAIN_SECONDS;
     return from + (to - from) * easing.smooth(progress);
 }
-
-const ZC_BOSS_HP_FILL_WIDTH = 363;
-const ZC_BOSS_HP_FILL_HEIGHT = 21;
 
 @ccclass('ZCHudBossPanel')
 export class ZCHudBossPanel extends Component {
@@ -87,7 +114,7 @@ export class ZCHudBossPanel extends Component {
     @property({ type: Sprite, group: '节点引用', tooltip: 'Bar/Fill：本波血条填充（FILLED 横条）' })
     hpFill: Sprite = null!;
 
-    @property({ type: Label, group: '节点引用', tooltip: 'Bar/HpText：本波剩余血量 / 总血量（591189/900000）' })
+    @property({ type: Label, group: '节点引用', tooltip: 'Bar/HpText：本波还剩几条血（×5，= ceil(当前血量/1000)）' })
     hpLabel: Label = null!;
 
     private displayedRatio = 1;
@@ -103,6 +130,8 @@ export class ZCHudBossPanel extends Component {
     private hpMax = 0;
 
     private readonly damageTrail = new ZCHealthBarDamageTrail();
+
+    private readonly hpBars = new ZCBossHpBars();
 
     private trailClock = 0;
 
@@ -123,7 +152,7 @@ export class ZCHudBossPanel extends Component {
     advance(dt: number): void {
         if (!Number.isFinite(dt) || dt <= 0) return;
         this.trailClock += dt;
-        this.renderDamageTrail();
+        this.renderDamageTrail(zcDefenceHpBarsLayout(this.displayedRatio * this.hpMax, this.hpMax));
     }
 
     render(progress: Readonly<ZCDefenceWaveProgress>, name: string, portrait: SpriteFrame | null): void {
@@ -167,24 +196,34 @@ export class ZCHudBossPanel extends Component {
 
     private applyHpRatio(ratio: number): void {
         this.displayedRatio = ratio;
-        this.hpFill.fillRange = ratio;
+        const layout = zcDefenceHpBarsLayout(ratio * this.hpMax, this.hpMax);
+        this.hpBars.render(this.hpFill, layout, zcBossHpBarSlot(layout.totalBars));
 
-        this.hpLabel.string = formatZCDefenceHpText(ratio * this.hpMax, this.hpMax);
-        this.renderDamageTrail();
+        this.hpLabel.string = formatZCDefenceHpBars(layout);
+        this.renderDamageTrail(layout);
     }
 
-    private renderDamageTrail(): void {
+    private renderDamageTrail(layout: Readonly<ZCDefenceHpBarsLayout>): void {
         const fillNode = this.hpFill ? this.hpFill.node : null;
         const parent = fillNode ? fillNode.parent : null;
         if (!parent) return;
         if (!this.trailGeometry || this.trailGeometry.parent !== parent) {
             this.trailGeometry = {
                 parent,
-                left: -ZC_BOSS_HP_FILL_WIDTH / 2,
-                totalLength: ZC_BOSS_HP_FILL_WIDTH,
-                height: ZC_BOSS_HP_FILL_HEIGHT,
+                left: -ZC_BOSS_HP_BAR_WIDTH / 2,
+                totalLength: ZC_BOSS_HP_BAR_WIDTH,
+                height: ZC_BOSS_HP_BAR_HEIGHT,
             };
         }
-        this.damageTrail.renderWithGeometry(this.trailGeometry, this.displayedRatio, this.trailClock);
+        if (layout.remainingBars <= 0 || layout.totalBars <= 0) {
+            this.damageTrail.renderWithGeometry(null, 0, this.trailClock);
+            return;
+        }
+        const slot = zcBossHpBarSlot(layout.totalBars);
+        // 白条只跟「正在被打的那条」（最高的剩余条）：定位到它的槽位，按它自己的剩余比例铺白段。
+        const activeIndex = layout.remainingBars - 1;
+        this.trailGeometry.height = slot.stripHeight;
+        this.trailGeometry.y = zcBossHpBarCenterY(activeIndex, slot.slotHeight);
+        this.damageTrail.renderWithGeometry(this.trailGeometry, layout.topRatio, this.trailClock);
     }
 }

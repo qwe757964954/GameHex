@@ -440,10 +440,10 @@ function sizeOf(items: any[], node: PrefabNode): { width: number; height: number
     return { width: comp._contentSize.width, height: comp._contentSize.height };
 }
 
-test('D1｜根节点 720×1610 + 四边拉伸 Widget（长屏靠 Widget 适配）', () => {
+test('D1｜根节点 720×1280 + 四边拉伸 Widget（长屏靠 Widget 适配）', () => {
     const items = prefabItems();
     const root = nodeByName(items, 'TerritoryChestOpen');
-    assert.deepEqual(sizeOf(items, root), { width: 720, height: 1610 });
+    assert.deepEqual(sizeOf(items, root), { width: 720, height: 1280 });
     const widget = compOf(items, root, 'cc.Widget');
     assert.equal(widget._alignFlags, 45, 'LEFT|RIGHT|TOP|BOTTOM');
     assert.equal(widget._alignMode, 2, 'ALWAYS（换分辨率也重算）');
@@ -584,7 +584,10 @@ test('D4｜宝箱：282×277、Widget 底 199 / hCenter -6.5（可见 art 重心
     assert.equal(widget._bottom, CHEST_OPEN_CHEST_BOTTOM);
     assert.equal(widget._horizontalCenter, CHEST_OPEN_CHEST_CENTER_X);
     assert.equal(widget._alignMode, 1, 'ALWAYS：Sprite onLoad 会先把高度改成裁切值，一次性对齐会停在错的 y');
-    assert.ok(Math.abs(chest._lpos.y - (-467.5)) < 1e-9, '1610 画布下先按设计稿摆（Widget 运行时接管）');
+    const root = nodeByName(items, 'TerritoryChestOpen');
+    const centerY = (height: number) => -height / 2 + widget._bottom + sizeOf(items, chest).height / 2;
+    assert.equal(chest._lpos.y, centerY(sizeOf(items, root).height));
+    assert.equal(centerY(1610), -467.5, '1610 长屏仍须落在设计稿位置');
     assert.ok(componentsOf(items, chest).some((type) => type === 'cc.UIOpacity'), '宝箱要有 UIOpacity');
 });
 
@@ -960,6 +963,7 @@ test('待开启先显示闭箱，点击后才揭晓；跳过和重复点击只�
                 game: { get totalTime() { return now; } },
             }),
             '/PopupBase': { PopupBase }, '/BundleCatalog': {}, '/ArtPaths': {},
+            '/ResourceLoadQueue': { isResourceLoadCancelled: () => false },
             '/RewardEntries': entries, '/TerritoryTexts': { TERRITORY_TEXTS },
             '/TerritoryChestOpenLayout': layout, '/TerritoryChestOpenCard': {}, '/TerritoryChestOpenRow': {}, '/TerritoryChestOpenArt': {},
             '/EventMgr': { EventMgr: { instance: { emit: (name: string, payload: any) => {

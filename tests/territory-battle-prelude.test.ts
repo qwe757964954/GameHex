@@ -34,6 +34,7 @@ import { TERRITORY_TEXTS } from '../assets/script/app/territory/model/TerritoryT
 const PAGE = 'assets/script/app/main/MainTerritoryMap.ts';
 const MAP_VIEW = 'assets/script/app/territory/view/TerritoryMapView.ts';
 const MODEL = 'assets/script/app/territory/application/TerritoryModel.ts';
+const WRITE_COORDINATOR = 'assets/script/app/territory/application/TerritoryWriteCoordinator.ts';
 
 /** 读源码并剥掉注释：判据里的字样常出现在解释性注释里，注释命中就是假绿。 */
 function stripped(path: string): string {
@@ -45,6 +46,7 @@ function stripped(path: string): string {
 const pageSource = stripped(PAGE);
 const mapViewSource = stripped(MAP_VIEW);
 const modelSource = stripped(MODEL);
+const writeCoordinatorSource = stripped(WRITE_COORDINATOR);
 
 const near = (a: number, b: number, epsilon = 1e-9): boolean => Math.abs(a - b) <= epsilon;
 
@@ -216,10 +218,12 @@ test('★★★剩余时长要从地块生成那只时钟读，不许页面自�
 
 test('★★★`busy` 载荷要带 `approach`：首次解锁直开那一路，model 层就得说清"别盖云"', () => {
     // model 侧：`enterBusy(text, approach)` → `setBusy(busy, text, approach)` → 载荷带 `approach`。
-    assert.ok(modelSource.includes('private enterBusy(text: string, approach = false): () => void {'),
+    assert.ok(writeCoordinatorSource.includes('enterBusy(text: string, approach: boolean, hooks: ITerritoryWriteHooks): () => void {'),
         '`enterBusy` 不认识 approach ⇒ 载荷永远带不出去');
-    assert.ok(modelSource.includes('if (wasIdle) this.setBusy(true, text, approach)'),
+    assert.ok(writeCoordinatorSource.includes('if (wasIdle) hooks.setBusy(true, text, approach);'),
         '`enterBusy` 只在空闲→忙碌转移时把 text/approach 传下去；同时确保重叠等待不会发出成对错位的 true/false');
+    assert.ok(modelSource.includes('if (wasIdle) hooks.setBusy(true, text, approach);') === false
+        && writeCoordinatorSource.includes('this.busyCount'), '忙碌计数统一由写协调器维护');
     assert.ok(modelSource.includes('payload: approach ? { busy, text, approach } : { busy, text }'),
         '只在需要时才加字段（无条件加 `approach: false` 会把老断言判成不相等）');
     // 只有「首次解锁直开」那一处把 `approachBusy` 传成 true。

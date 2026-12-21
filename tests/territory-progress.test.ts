@@ -31,6 +31,8 @@ test('territory progress starts from the chapter foothold and follows map-define
     const progress = new TerritoryProgress(map);
     assert.deepEqual(progress.ownedCells, [map.startCellId]);
 
+    assert.equal(progress.checkExplore(327, 1000).ok, false);
+    progress.markCellPassed(348);
     const stage = progress.checkExplore(327, 1000);
     assert.equal(stage.ok, true);
     if (stage.ok) assert.deepEqual(stage.quote.cells, [327]);
@@ -77,6 +79,7 @@ test('★真机口径：只打通 10003 区域一格（269），cellId 248 就�
 
 test('territory progress enforces site gates, settles time, and produces a save-safe payload', () => {
     const progress = new TerritoryProgress(map);
+    progress.markCellPassed(348);
     assert.deepEqual(progress.checkExplore(327, -1), { ok: false, reason: '战力不足' });
     const started = progress.startExplore(327, 1000, 1_000);
     assert.equal(started.ok, true);
@@ -84,11 +87,11 @@ test('territory progress enforces site gates, settles time, and produces a save-
     assert.deepEqual(progress.settle(2_999), []);
     assert.deepEqual(progress.settle(3_000), [327]);
     assert.equal(progress.isOwned(327), true);
-    assert.deepEqual(progress.checkExplore(288, 1200).ok, true);
+    assert.deepEqual(progress.checkExplore(329, 1200).ok, true);
     assert.deepEqual(progress.checkExplore(269, 99999), { ok: false, reason: '前置领地尚未占领' });
 
     const restored = new TerritoryProgress(map, progress.toJSON());
-    assert.deepEqual(restored.ownedCells, [327, map.startCellId].sort((a, b) => a - b));
+    assert.deepEqual(restored.ownedCells, [327, 348, map.startCellId].sort((a, b) => a - b));
 });
 
 test('territory progress keeps disabled and exploration state out of the static map', () => {
@@ -104,9 +107,9 @@ test('claimed fixed resources satisfy later site gates but unlocked battle cells
     assert.equal(progress.checkUnlock(235, 99999).ok, false);
     progress.applyServerState({ unlockCells: [234, 327], passCells: [367] });
     assert.equal(progress.checkUnlock(235, 99999).ok, true, '235 requires claimed fixed resource 234');
-    assert.equal(progress.checkUnlock(288, 99999).ok, false, '288 requires battle cell 327 to be passed');
+    assert.equal(progress.checkUnlock(329, 99999).ok, false, '329 requires battle cell 327 to be passed');
     progress.markCellPassed(327);
-    assert.equal(progress.checkUnlock(288, 99999).ok, true);
+    assert.equal(progress.checkUnlock(329, 99999).ok, true);
 });
 
 test('server-confirmed random unlock survives a local progress reload', () => {
@@ -138,32 +141,20 @@ test('random cells unlocked-and-passed become owned without pending pass reports
 // 关卡前置按「区域」判定（2026-10-15 真机修复）
 // ============================================================
 
-test('★★★★关卡前置走区域口径：只打通 328（无建筑的 327 永远 owned 不了）也能开 309', () => {
-    // 真机症状：cellId 309（关卡 2、有建筑 69004）点击**一个协议都不发**，只弹
-    // 「前置领地尚未占领」。根因：309 的前置里同时列了 327 与 328，而这两格是**同一关卡**
-    // （configId=10001）的两格，而判定走严格 `owned` ⇒ 要各打一遍；
-    // 但 327 没有建筑、玩家只会点 328 ⇒ 327 永远拿不到 owned ⇒ 死锁。
-    // 现在前置对战斗区域改走 `isAreaPassed`（同 configId 任一格 owned 即算完成），
-    // 与显示侧（整片绿「已通关」）同一口径。
+test('区域关卡 10001 只打通 328，引用其兄弟格 327 的宝箱 329 也可开', () => {
     const progress = new TerritoryProgress(map);
-    progress.applyServerState({
-        unlockCells: [347, 348, 327, 328, 308, 329],
-        passCells: [map.startCellId, 328],   // 只打通了有建筑的那一格
-    });
-    assert.equal(progress.checkUnlock(309, 99999).ok, true,
-        '★只占领 328 就必须能开 309 —— 这正是真机上点不动的那个格子');
-    assert.equal(progress.checkUnlock(310, 99999).ok, true, '310 是同一条前置，同样该开');
-    assert.equal(progress.checkUnlock(308, 99999).ok, true, '308 是 fixedResource，按解锁即完成');
+    progress.applyServerState({ unlockCells: [347, 348, 327, 328], passCells: [map.startCellId, 328] });
+    assert.equal(progress.checkUnlock(329, 99999).ok, true);
+    assert.equal(progress.checkUnlock(309, 99999).ok, false, '关卡 2 还隔着 329');
+    progress.markCellUnlocked(329);
+    for (const cell of [288, 309, 310]) assert.equal(progress.checkUnlock(cell, 99999).ok, true);
 });
 
-test('★★反向：区域没打穿仍要挡住 309（别把前置口径改得太宽）', () => {
+test('区域只解锁未通关时，必须挡住依赖它的固定资源和后续关卡', () => {
     const progress = new TerritoryProgress(map);
-    progress.applyServerState({
-        unlockCells: [347, 348, 327, 328, 308, 329],
-        passCells: [map.startCellId],          // 327/328 都只是「解锁」，没通关
-    });
-    assert.equal(progress.checkUnlock(309, 99999).ok, false,
-        '区域一格都没通关 ⇒ 仍要挡（否则关卡2 会白送解锁）');
+    progress.applyServerState({ unlockCells: [347, 348, 327, 328], passCells: [map.startCellId] });
+    assert.equal(progress.checkUnlock(329, 99999).ok, false);
+    assert.equal(progress.checkUnlock(309, 99999).ok, false);
 });
 
 test('完整快照重建解锁集：本地存档里多出的解锁格不能顶替前置（2026-11-09 实机）', () => {

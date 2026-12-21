@@ -1,3 +1,4 @@
+import { assertRegisteredSkill } from './helpers/skill-registration';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -314,12 +315,7 @@ test('⑧ 登记与快照：三处白名单齐全，六个字段都能进快照'
         assert.match(types, new RegExp(`${key}\\?:`), `ZCUnitState 缺字段 ${key}`);
     }
 
-    const runtimeSrc = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCSkillRuntime.ts'), 'utf8');
-    assert.match(runtimeSrc, /key:\s*'dash_chain'/, 'ZCSkillRuntime 没注册 dash_chain');
-
-    const schemaSrc = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCStatSchema.ts'), 'utf8');
-    assert.match(schemaSrc, /SKILL_BEHAVIORS = new Set\(\[[\s\S]*?'dash_chain'[\s\S]*?\]\)/,
-        'ZCStatSchema.SKILL_BEHAVIORS 缺 dash_chain ⇒ 读表阶段直接抛「未注册 behaviorKey」');
+    assertRegisteredSkill('dash_chain');
 
     const catalogSrc = readFileSync(join(ROOT, 'assets/script/app/zcds/model/ZCEffectCatalog.ts'), 'utf8');
     assert.match(catalogSrc, /dashChain: 'dash_chain'/, 'ZCEffectCatalog 行为键缺 dashChain');

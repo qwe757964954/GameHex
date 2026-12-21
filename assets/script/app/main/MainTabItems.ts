@@ -9,8 +9,8 @@ export const MAIN_TAB_ITEMS: readonly IMainTabItem[] = Object.freeze([
     { name: '卡牌' },
     // 角色（人物）入口：宝石可合成（服务端）∪ 装备可锻造（`RDEquipLevelUp`，与角色页装备页签同一变量）。
     { name: '角色', rdExpr: '[RDTabGem]+([RDEquipLevelUp])' },
-    // 「领地」指主城页，不是角色主界面。
-    { name: '领地' },
+    // 「冒险」指主城页，不是角色主界面。
+    { name: '冒险' },
     { name: '挑战' },
     { name: '联盟' },
     { name: '世界' },

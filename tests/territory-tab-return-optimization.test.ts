@@ -11,6 +11,7 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { PopupEvent } from '../assets/script/framework/ui/PopupDef';
 import { GuideEvent, GuideOutput, GuideUpdateResult } from '../assets/script/app/guide/application/GuideEvents';
 import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep } from '../assets/script/app/guide/model/GuideStepConfig';
+import { RESCUE_CHEST_GUIDE_HAND_LIFT } from '../assets/script/app/guide/model/GuidePresentation';
 import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import { CHEST_EVENTS } from '../assets/script/app/main/ChestEvents';
 import { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS } from '../assets/script/app/main/ChestGuideConfig';
@@ -249,6 +250,7 @@ test('GuideComposition：本地已完成引导时跳过加载 GuideDialog 与立
         ShowRewardPage: { ShowRewardPage: class {} },
         ShowRewardLauncher: { showRewardQueued: () => {} },
         GuideStepConfig: { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep },
+        GuidePresentation: { RESCUE_CHEST_GUIDE_HAND_LIFT },
         DevLog: { devLog: () => {} },
     };
 
@@ -288,13 +290,13 @@ test('GuideComposition：本地已完成引导时跳过加载 GuideDialog 与立
 });
 
 test('TerritoryCampaignRepository：同章节配置只读表解析一次，clear 后可重读', async () => {
-    let tableReads = 0;
+    const reads: string[] = [];
     const mod = loadTsModule<{
         loadTerritoryCampaign: (chapterId: number) => Promise<{ stages: unknown[] }>;
         clearTerritoryCampaignCache: () => void;
     }>('assets/script/app/territory/application/TerritoryCampaignRepository.ts', {
         modules: {
-            '/RefUtil': { RefUtil: { instance: { getRefAllAsync: async () => { tableReads += 1; return []; } } } },
+            '/RefUtil': { RefUtil: { instance: { getRefAllAsync: async (name: string) => { reads.push(name); return []; } } } },
             '/TerritoryCampaignConfig': {
                 buildTerritoryCampaign: () => ({ stages: [{ id: 1 }], playerCardCount: 0, monsterGroupByLevelId: new Map() }),
                 readTerritoryIdleRewardMaxHours: () => 8,
@@ -302,7 +304,7 @@ test('TerritoryCampaignRepository：同章节配置只读表解析一次，clear
             },
             '/TableNames': {
                 GAME_CONFIG_TABLE: 'gameConfig', ITEM_TABLE: 'item', LEVEL_INFO_TABLE: 'levelInfo',
-                PVP_CARD_TABLE: 'pvpCard', ROLE_PROPERTY_TABLE: 'roleProperty',
+                PVP_SKILL_TABLE: 'pvpSkill', PVP_CARD_TABLE: 'pvpCard', ROLE_PROPERTY_TABLE: 'roleProperty',
             },
             '/TerritoryMonsterBoxConfig': {
                 lowestGradeOf: () => null,
@@ -323,9 +325,12 @@ test('TerritoryCampaignRepository：同章节配置只读表解析一次，clear
     const first = await mod.exports.loadTerritoryCampaign(1);
     const second = await mod.exports.loadTerritoryCampaign(1);
     assert.equal(first, second, '同章节应返回同一份解析缓存');
-    assert.equal(tableReads, 14, '14 张表只在首次解析读一次');
+    const expected = ['levelInfo', 'monsterCard', 'npcTeam', 'pvpCard', 'defenceModWave', 'item',
+        'roleProperty', 'pvpSkill', 'gameConfig', 'monsterBox', 'itemBoxPro', 'territoryPreview',
+        'monsterBoxRescue', 'newTreasureBoxConfig', 'newTreasureBoxQueue'];
+    assert.deepEqual(reads, expected);
 
     mod.exports.clearTerritoryCampaignCache();
     await mod.exports.loadTerritoryCampaign(1);
-    assert.equal(tableReads, 28, '清空缓存后再重读');
+    assert.deepEqual(reads, [...expected, ...expected]);
 });

@@ -65,7 +65,7 @@ function meleeEvent(fromX: number, fromY: number, toX: number, toY: number, path
         effectPrefabPath: path,
         fromX, fromY, toX, toY, radius: 0, damage: 10, empowered: false,
         startedAt: 0,
-        durationSeconds: zcCombatEffectTravelSeconds('melee', distance, undefined, path),
+        durationSeconds: zcCombatEffectTravelSeconds(ZCCombatEventType.Melee, distance, undefined, path),
     };
 }
 
@@ -101,24 +101,24 @@ test('① 飞行表：只登记猎头者那条月牙气刃，其余近战特效�
 test('② 表现时长：登记的特效按「距离 / 速度」算并夹在上下限之间', () => {
     // 远距离输入：500 逻辑 × 0.3 = 150 世界 px ⇒ 150 / 420 ≈ 0.357s。
     // 改前是固定 0.32s —— 现在「飞多远、飞多久」终于和距离挂上了钩。
-    const full = zcCombatEffectTravelSeconds('melee', FAR_RANGE * DISTANCE_SCALE, undefined, HUNTER_EFFECT);
+    const full = zcCombatEffectTravelSeconds(ZCCombatEventType.Melee, FAR_RANGE * DISTANCE_SCALE, undefined, HUNTER_EFFECT);
     assert.ok(Math.abs(full - 150 / 420) < 1e-9, `满射程应飞 ${150 / 420}s，实际 ${full}`);
     assert.ok(full > 0.32, '满射程要比原来的固定 0.32s 更久（否则看不出「匹配射程」）');
 
     // 贴脸：30px 只该飞 0.071s ⇒ 被 minSeconds 兜到 0.14s（0 秒会变成原地闪一下）。
-    assert.equal(zcCombatEffectTravelSeconds('melee', 30, undefined, HUNTER_EFFECT), 0.14);
-    assert.equal(zcCombatEffectTravelSeconds('melee', 0, undefined, HUNTER_EFFECT), 0.14);
+    assert.equal(zcCombatEffectTravelSeconds(ZCCombatEventType.Melee, 30, undefined, HUNTER_EFFECT), 0.14);
+    assert.equal(zcCombatEffectTravelSeconds(ZCCombatEventType.Melee, 0, undefined, HUNTER_EFFECT), 0.14);
     // 极远：不会无限飞（否则一发气刃盖住下一次普攻）。
-    assert.equal(zcCombatEffectTravelSeconds('melee', 10000, undefined, HUNTER_EFFECT), 0.6);
+    assert.equal(zcCombatEffectTravelSeconds(ZCCombatEventType.Melee, 10000, undefined, HUNTER_EFFECT), 0.6);
     // 非法距离不能变 NaN（NaN 的 durationSeconds 会让事件永不回收）。
-    assert.equal(zcCombatEffectTravelSeconds('melee', Number.NaN, undefined, HUNTER_EFFECT), 0.14);
+    assert.equal(zcCombatEffectTravelSeconds(ZCCombatEventType.Melee, Number.NaN, undefined, HUNTER_EFFECT), 0.14);
 
     // ── 未登记的照旧：melee 固定 0.32s、projectile 按距离/速度 ──
-    assert.equal(zcCombatEffectTravelSeconds('melee', 150, undefined, 'units/projectiles/普攻爆炸/普攻爆炸'), 0.32);
-    assert.equal(zcCombatEffectTravelSeconds('melee', 150, undefined, null), 0.32);
-    assert.equal(zcCombatEffectTravelSeconds('area', 150, undefined, HUNTER_EFFECT), 0.32, 'area 不吃飞行段');
-    assert.equal(zcCombatEffectTravelSeconds('projectile', 150, 500, HUNTER_EFFECT), 150 / 500);
-    assert.equal(zcCombatEffectTravelSeconds('projectile', 0, 0, null), 1e-6);
+    assert.equal(zcCombatEffectTravelSeconds(ZCCombatEventType.Melee, 150, undefined, 'units/projectiles/普攻爆炸/普攻爆炸'), 0.32);
+    assert.equal(zcCombatEffectTravelSeconds(ZCCombatEventType.Melee, 150, undefined, null), 0.32);
+    assert.equal(zcCombatEffectTravelSeconds(ZCCombatEventType.Area, 150, undefined, HUNTER_EFFECT), 0.32, 'area 不吃飞行段');
+    assert.equal(zcCombatEffectTravelSeconds(ZCCombatEventType.Projectile, 150, 500, HUNTER_EFFECT), 150 / 500);
+    assert.equal(zcCombatEffectTravelSeconds(ZCCombatEventType.Projectile, 0, 0, null), 1e-6);
 });
 
 test('③ 视图：登记的 melee 从出手点飞到目标，箭头正面沿弹道指向目标，未登记的仍贴出手点', () => {

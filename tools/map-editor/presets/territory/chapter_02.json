@@ -34,7 +34,7 @@
           369
         ],
         "combatPower": 0,
-        "silverCost": 30,
+        "silverCost": 300,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -58,7 +58,7 @@
           305
         ],
         "combatPower": 0,
-        "silverCost": 30,
+        "silverCost": 300,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -85,7 +85,7 @@
           222
         ],
         "combatPower": 0,
-        "silverCost": 30,
+        "silverCost": 300,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -111,7 +111,7 @@
           102
         ],
         "combatPower": 0,
-        "silverCost": 30,
+        "silverCost": 300,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -137,7 +137,7 @@
           46
         ],
         "combatPower": 0,
-        "silverCost": 50,
+        "silverCost": 500,
         "exploreSeconds": 4,
         "staminaCost": 5
       },
@@ -161,7 +161,7 @@
           73
         ],
         "combatPower": 0,
-        "silverCost": 30,
+        "silverCost": 300,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -186,7 +186,7 @@
           116
         ],
         "combatPower": 0,
-        "silverCost": 30,
+        "silverCost": 300,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -211,7 +211,7 @@
           197
         ],
         "combatPower": 0,
-        "silverCost": 30,
+        "silverCost": 300,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -235,7 +235,7 @@
           276
         ],
         "combatPower": 0,
-        "silverCost": 30,
+        "silverCost": 300,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -261,7 +261,7 @@
           292
         ],
         "combatPower": 0,
-        "silverCost": 50,
+        "silverCost": 500,
         "exploreSeconds": 4,
         "staminaCost": 5
       },
@@ -284,7 +284,7 @@
           84
         ],
         "combatPower": 0,
-        "silverCost": 100,
+        "silverCost": 1000,
         "exploreSeconds": 6,
         "staminaCost": 5
       },
@@ -307,7 +307,7 @@
           75
         ],
         "combatPower": 0,
-        "silverCost": 100,
+        "silverCost": 1000,
         "exploreSeconds": 6,
         "staminaCost": 5
       },
@@ -330,7 +330,7 @@
           270
         ],
         "combatPower": 0,
-        "silverCost": 100,
+        "silverCost": 1000,
         "exploreSeconds": 6,
         "staminaCost": 5
       },
@@ -349,7 +349,7 @@
           328
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -369,7 +369,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -389,7 +389,7 @@
           161
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -409,7 +409,7 @@
           84
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -429,7 +429,7 @@
           49
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -449,7 +449,7 @@
           75
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -469,7 +469,7 @@
           157
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -489,7 +489,7 @@
           237
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -509,7 +509,7 @@
           314
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -529,7 +529,7 @@
           270
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -549,7 +549,7 @@
           270
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -569,7 +569,7 @@
           157
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -589,7 +589,7 @@
           84
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -609,7 +609,7 @@
           84
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -629,7 +629,7 @@
           161
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -649,7 +649,7 @@
           270
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -669,7 +669,7 @@
           270
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -689,31 +689,11 @@
           270
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
       "configId": "fixedResource_231",
-      "buildingId": "",
-      "rewardId": 1017
-    },
-    {
-      "id": "fixedResource_19",
-      "type": "fixedResource",
-      "cellId": 268,
-      "footprint": [
-        268
-      ],
-      "unlock": {
-        "requiredCells": [
-          270
-        ],
-        "combatPower": 0,
-        "silverCost": 15,
-        "exploreSeconds": 1,
-        "staminaCost": 1
-      },
-      "configId": "fixedResource_250",
       "buildingId": "",
       "rewardId": 1017
     },
@@ -729,7 +709,7 @@
           270
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -749,7 +729,7 @@
           270
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -769,7 +749,7 @@
           270
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -789,7 +769,7 @@
           49
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -809,7 +789,7 @@
           161
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -829,7 +809,7 @@
           157
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -849,31 +829,11 @@
           49
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
       "configId": "fixedResource_131",
-      "buildingId": "",
-      "rewardId": 1017
-    },
-    {
-      "id": "fixedResource_27",
-      "type": "fixedResource",
-      "cellId": 252,
-      "footprint": [
-        252
-      ],
-      "unlock": {
-        "requiredCells": [
-          270
-        ],
-        "combatPower": 0,
-        "silverCost": 15,
-        "exploreSeconds": 1,
-        "staminaCost": 1
-      },
-      "configId": "fixedResource_252",
       "buildingId": "",
       "rewardId": 1017
     },
@@ -889,7 +849,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -909,7 +869,7 @@
           157
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -929,7 +889,7 @@
           270
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -949,7 +909,7 @@
           161
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -969,7 +929,7 @@
           237
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -989,7 +949,7 @@
           161
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1009,7 +969,7 @@
           49
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1029,7 +989,7 @@
           237
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1049,7 +1009,7 @@
           270
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1069,7 +1029,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1089,31 +1049,11 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
       "configId": "fixedResource_266",
-      "buildingId": "",
-      "rewardId": 1017
-    },
-    {
-      "id": "fixedResource_40",
-      "type": "fixedResource",
-      "cellId": 288,
-      "footprint": [
-        288
-      ],
-      "unlock": {
-        "requiredCells": [
-          328
-        ],
-        "combatPower": 0,
-        "silverCost": 15,
-        "exploreSeconds": 1,
-        "staminaCost": 1
-      },
-      "configId": "fixedResource_288",
       "buildingId": "",
       "rewardId": 1017
     },
@@ -1129,7 +1069,7 @@
           161
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1149,7 +1089,7 @@
           157
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1169,7 +1109,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1189,7 +1129,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1209,7 +1149,7 @@
           75
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1229,7 +1169,7 @@
           237
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1249,7 +1189,7 @@
           161
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1269,7 +1209,7 @@
           84
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1289,7 +1229,7 @@
           84
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1309,7 +1249,7 @@
           49
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1329,7 +1269,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1349,31 +1289,11 @@
           157
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
       "configId": "fixedResource_135",
-      "buildingId": "",
-      "rewardId": 1017
-    },
-    {
-      "id": "fixedResource_55",
-      "type": "fixedResource",
-      "cellId": 196,
-      "footprint": [
-        196
-      ],
-      "unlock": {
-        "requiredCells": [
-          237
-        ],
-        "combatPower": 0,
-        "silverCost": 15,
-        "exploreSeconds": 1,
-        "staminaCost": 1
-      },
-      "configId": "fixedResource_196",
       "buildingId": "",
       "rewardId": 1017
     },
@@ -1389,7 +1309,7 @@
           49
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1409,31 +1329,11 @@
           161
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
       "configId": "fixedResource_163",
-      "buildingId": "",
-      "rewardId": 1017
-    },
-    {
-      "id": "fixedResource_58",
-      "type": "fixedResource",
-      "cellId": 93,
-      "footprint": [
-        93
-      ],
-      "unlock": {
-        "requiredCells": [
-          75
-        ],
-        "combatPower": 0,
-        "silverCost": 15,
-        "exploreSeconds": 1,
-        "staminaCost": 1
-      },
-      "configId": "fixedResource_93",
       "buildingId": "",
       "rewardId": 1017
     },
@@ -1449,7 +1349,7 @@
           84
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1469,7 +1369,7 @@
           75
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1489,7 +1389,7 @@
           75
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1509,7 +1409,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1529,7 +1429,7 @@
           270
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1549,7 +1449,7 @@
           237
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1569,31 +1469,11 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
       "configId": "fixedResource_285",
-      "buildingId": "",
-      "rewardId": 1017
-    },
-    {
-      "id": "fixedResource_66",
-      "type": "fixedResource",
-      "cellId": 243,
-      "footprint": [
-        243
-      ],
-      "unlock": {
-        "requiredCells": [
-          283
-        ],
-        "combatPower": 0,
-        "silverCost": 15,
-        "exploreSeconds": 1,
-        "staminaCost": 1
-      },
-      "configId": "fixedResource_243",
       "buildingId": "",
       "rewardId": 1017
     },
@@ -1609,7 +1489,7 @@
           328
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1629,7 +1509,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1649,33 +1529,13 @@
           157
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
       "configId": "fixedResource_136",
       "buildingId": "69020",
       "rewardId": 1023
-    },
-    {
-      "id": "fixedResource_70",
-      "type": "fixedResource",
-      "cellId": 72,
-      "footprint": [
-        72
-      ],
-      "unlock": {
-        "requiredCells": [
-          49
-        ],
-        "combatPower": 0,
-        "silverCost": 15,
-        "exploreSeconds": 1,
-        "staminaCost": 1
-      },
-      "configId": "fixedResource_72",
-      "buildingId": "",
-      "rewardId": 1017
     },
     {
       "id": "fixedResource_71",
@@ -1689,7 +1549,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1709,31 +1569,11 @@
           328
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
       "configId": "fixedResource_331",
-      "buildingId": "",
-      "rewardId": 1017
-    },
-    {
-      "id": "fixedResource_73",
-      "type": "fixedResource",
-      "cellId": 66,
-      "footprint": [
-        66
-      ],
-      "unlock": {
-        "requiredCells": [
-          84
-        ],
-        "combatPower": 0,
-        "silverCost": 15,
-        "exploreSeconds": 1,
-        "staminaCost": 1
-      },
-      "configId": "fixedResource_66",
       "buildingId": "",
       "rewardId": 1017
     },
@@ -1749,7 +1589,7 @@
           314
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1769,33 +1609,13 @@
           237
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
       "configId": "fixedResource_218",
       "buildingId": "69020",
       "rewardId": 1023
-    },
-    {
-      "id": "fixedResource_76",
-      "type": "fixedResource",
-      "cellId": 201,
-      "footprint": [
-        201
-      ],
-      "unlock": {
-        "requiredCells": [
-          161
-        ],
-        "combatPower": 0,
-        "silverCost": 15,
-        "exploreSeconds": 1,
-        "staminaCost": 1
-      },
-      "configId": "fixedResource_201",
-      "buildingId": "",
-      "rewardId": 1017
     },
     {
       "id": "fixedResource_77",
@@ -1809,7 +1629,7 @@
           161
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1829,7 +1649,7 @@
           237
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1849,31 +1669,11 @@
           314
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
       "configId": "fixedResource_333",
-      "buildingId": "",
-      "rewardId": 1017
-    },
-    {
-      "id": "fixedResource_80",
-      "type": "fixedResource",
-      "cellId": 316,
-      "footprint": [
-        316
-      ],
-      "unlock": {
-        "requiredCells": [
-          314
-        ],
-        "combatPower": 0,
-        "silverCost": 15,
-        "exploreSeconds": 1,
-        "staminaCost": 1
-      },
-      "configId": "fixedResource_316",
       "buildingId": "",
       "rewardId": 1017
     },
@@ -1889,7 +1689,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1909,7 +1709,7 @@
           328
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -1929,51 +1729,11 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
       "configId": "fixedResource_324",
-      "buildingId": "",
-      "rewardId": 1017
-    },
-    {
-      "id": "fixedResource_84",
-      "type": "fixedResource",
-      "cellId": 31,
-      "footprint": [
-        31
-      ],
-      "unlock": {
-        "requiredCells": [
-          49
-        ],
-        "combatPower": 0,
-        "silverCost": 15,
-        "exploreSeconds": 1,
-        "staminaCost": 1
-      },
-      "configId": "fixedResource_31",
-      "buildingId": "",
-      "rewardId": 1017
-    },
-    {
-      "id": "fixedResource_85",
-      "type": "fixedResource",
-      "cellId": 138,
-      "footprint": [
-        138
-      ],
-      "unlock": {
-        "requiredCells": [
-          157
-        ],
-        "combatPower": 0,
-        "silverCost": 15,
-        "exploreSeconds": 1,
-        "staminaCost": 1
-      },
-      "configId": "fixedResource_138",
       "buildingId": "",
       "rewardId": 1017
     },
@@ -1989,7 +1749,7 @@
           75
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -2009,7 +1769,7 @@
           157
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -2029,7 +1789,7 @@
           237
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -2049,7 +1809,7 @@
           328
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -2069,7 +1829,7 @@
           369
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2089,7 +1849,7 @@
           369
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2108,7 +1868,7 @@
           270
         ],
         "combatPower": 0,
-        "silverCost": 15,
+        "silverCost": 150,
         "exploreSeconds": 1,
         "staminaCost": 1
       },
@@ -2128,7 +1888,7 @@
           75
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2147,7 +1907,7 @@
           75
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2167,7 +1927,7 @@
           75
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2186,7 +1946,7 @@
           75
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2205,7 +1965,7 @@
           84
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2224,7 +1984,7 @@
           84
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2244,7 +2004,7 @@
           84
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2263,7 +2023,7 @@
           84
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2282,7 +2042,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2301,7 +2061,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2321,7 +2081,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2340,7 +2100,7 @@
           283
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2359,7 +2119,7 @@
           314
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2378,7 +2138,7 @@
           314
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2398,7 +2158,7 @@
           314
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2417,7 +2177,7 @@
           314
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2436,7 +2196,7 @@
           237
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2455,7 +2215,7 @@
           237
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2474,7 +2234,7 @@
           237
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
@@ -2494,21 +2254,496 @@
           237
         ],
         "combatPower": 0,
-        "silverCost": 10,
+        "silverCost": 100,
         "exploreSeconds": 2,
         "staminaCost": 5
       },
       "buildingId": "",
       "battleId": 1010
+    },
+    {
+      "id": "stage_9",
+      "type": "stage",
+      "cellId": 288,
+      "footprint": [
+        288
+      ],
+      "unlock": {
+        "requiredCells": [
+          369
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10011",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_10",
+      "type": "stage",
+      "cellId": 286,
+      "footprint": [
+        286
+      ],
+      "unlock": {
+        "requiredCells": [
+          369
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10011",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_11",
+      "type": "stage",
+      "cellId": 243,
+      "footprint": [
+        243
+      ],
+      "unlock": {
+        "requiredCells": [
+          328,
+          305
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10012",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_12",
+      "type": "stage",
+      "cellId": 264,
+      "footprint": [
+        264
+      ],
+      "unlock": {
+        "requiredCells": [
+          328,
+          305
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10012",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_13",
+      "type": "stage",
+      "cellId": 201,
+      "footprint": [
+        201
+      ],
+      "unlock": {
+        "requiredCells": [
+          283,
+          222
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10013",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_14",
+      "type": "stage",
+      "cellId": 122,
+      "footprint": [
+        122
+      ],
+      "unlock": {
+        "requiredCells": [
+          283,
+          222
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10013",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_15",
+      "type": "stage",
+      "cellId": 66,
+      "footprint": [
+        66
+      ],
+      "unlock": {
+        "requiredCells": [
+          161,
+          102
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10014",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_16",
+      "type": "stage",
+      "cellId": 45,
+      "footprint": [
+        45
+      ],
+      "unlock": {
+        "requiredCells": [
+          161,
+          102
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10014",
+      "buildingId": ""
+    },
+    {
+      "id": "boss_3",
+      "type": "boss",
+      "cellId": 31,
+      "footprint": [
+        31
+      ],
+      "unlock": {
+        "requiredCells": [
+          84,
+          46
+        ],
+        "combatPower": 0,
+        "silverCost": 500,
+        "exploreSeconds": 4,
+        "staminaCost": 5
+      },
+      "configId": "10015",
+      "buildingId": ""
+    },
+    {
+      "id": "boss_4",
+      "type": "boss",
+      "cellId": 27,
+      "footprint": [
+        27
+      ],
+      "unlock": {
+        "requiredCells": [
+          84,
+          46
+        ],
+        "combatPower": 0,
+        "silverCost": 500,
+        "exploreSeconds": 4,
+        "staminaCost": 5
+      },
+      "configId": "10015",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_17",
+      "type": "stage",
+      "cellId": 93,
+      "footprint": [
+        93
+      ],
+      "unlock": {
+        "requiredCells": [
+          49,
+          73
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10016",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_18",
+      "type": "stage",
+      "cellId": 115,
+      "footprint": [
+        115
+      ],
+      "unlock": {
+        "requiredCells": [
+          49,
+          73
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10016",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_19",
+      "type": "stage",
+      "cellId": 138,
+      "footprint": [
+        138
+      ],
+      "unlock": {
+        "requiredCells": [
+          75,
+          116
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10017",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_20",
+      "type": "stage",
+      "cellId": 117,
+      "footprint": [
+        117
+      ],
+      "unlock": {
+        "requiredCells": [
+          75,
+          116
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10017",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_21",
+      "type": "stage",
+      "cellId": 196,
+      "footprint": [
+        196
+      ],
+      "unlock": {
+        "requiredCells": [
+          157,
+          197
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10018",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_22",
+      "type": "stage",
+      "cellId": 198,
+      "footprint": [
+        198
+      ],
+      "unlock": {
+        "requiredCells": [
+          157,
+          197
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10018",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_23",
+      "type": "stage",
+      "cellId": 316,
+      "footprint": [
+        316
+      ],
+      "unlock": {
+        "requiredCells": [
+          237,
+          276
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10019",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_24",
+      "type": "stage",
+      "cellId": 274,
+      "footprint": [
+        274
+      ],
+      "unlock": {
+        "requiredCells": [
+          237,
+          276
+        ],
+        "combatPower": 0,
+        "silverCost": 300,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10019",
+      "buildingId": ""
+    },
+    {
+      "id": "boss_5",
+      "type": "boss",
+      "cellId": 252,
+      "footprint": [
+        252
+      ],
+      "unlock": {
+        "requiredCells": [
+          314,
+          292
+        ],
+        "combatPower": 0,
+        "silverCost": 500,
+        "exploreSeconds": 4,
+        "staminaCost": 5
+      },
+      "configId": "10020",
+      "buildingId": ""
+    },
+    {
+      "id": "boss_6",
+      "type": "boss",
+      "cellId": 230,
+      "footprint": [
+        230
+      ],
+      "unlock": {
+        "requiredCells": [
+          314,
+          292
+        ],
+        "combatPower": 0,
+        "silverCost": 500,
+        "exploreSeconds": 4,
+        "staminaCost": 5
+      },
+      "configId": "10020",
+      "buildingId": ""
+    },
+    {
+      "id": "boss_7",
+      "type": "boss",
+      "cellId": 72,
+      "footprint": [
+        72
+      ],
+      "unlock": {
+        "requiredCells": [
+          84,
+          46
+        ],
+        "combatPower": 0,
+        "silverCost": 500,
+        "exploreSeconds": 4,
+        "staminaCost": 5
+      },
+      "configId": "10015",
+      "buildingId": ""
+    },
+    {
+      "id": "boss_8",
+      "type": "boss",
+      "cellId": 47,
+      "footprint": [
+        47
+      ],
+      "unlock": {
+        "requiredCells": [
+          84,
+          46
+        ],
+        "combatPower": 0,
+        "silverCost": 500,
+        "exploreSeconds": 4,
+        "staminaCost": 5
+      },
+      "configId": "10015",
+      "buildingId": ""
+    },
+    {
+      "id": "boss_9",
+      "type": "boss",
+      "cellId": 268,
+      "footprint": [
+        268
+      ],
+      "unlock": {
+        "requiredCells": [
+          314,
+          292
+        ],
+        "combatPower": 0,
+        "silverCost": 500,
+        "exploreSeconds": 4,
+        "staminaCost": 5
+      },
+      "configId": "10020",
+      "buildingId": ""
+    },
+    {
+      "id": "boss_10",
+      "type": "boss",
+      "cellId": 249,
+      "footprint": [
+        249
+      ],
+      "unlock": {
+        "requiredCells": [
+          314,
+          292
+        ],
+        "combatPower": 0,
+        "silverCost": 500,
+        "exploreSeconds": 4,
+        "staminaCost": 5
+      },
+      "configId": "10020",
+      "buildingId": ""
     }
   ],
   "randomSites": {
-    "triggerSilver": 15,
+    "triggerSilver": 150,
     "rewardPoolId": "2003",
     "candidateCells": [
-      27,
-      45,
-      47,
       51,
       52,
       53,
@@ -2520,9 +2755,6 @@
       104,
       108,
       112,
-      115,
-      117,
-      122,
       123,
       128,
       130,
@@ -2545,7 +2777,6 @@
       192,
       193,
       195,
-      198,
       203,
       204,
       205,
@@ -2553,21 +2784,16 @@
       211,
       228,
       229,
-      230,
       233,
       244,
-      249,
       251,
       254,
       255,
       257,
-      264,
       267,
       272,
       273,
-      274,
       278,
-      286,
       287,
       293,
       297,
@@ -2585,21 +2811,16 @@
     ],
     "maxActive": 1,
     "buildingIds": {
-      "27": "69012",
-      "45": "69014",
-      "67": "69008",
+      "67": "69010",
       "86": "69012",
-      "89": "69008",
+      "89": "69011",
       "104": "69012",
       "108": "69014",
       "112": "69011",
-      "115": "69010",
-      "117": "69015",
-      "122": "69014",
       "128": "69010",
       "142": "69014",
       "143": "69011",
-      "150": "69008",
+      "150": "69012",
       "151": "69009",
       "162": "69011",
       "164": "69012",
@@ -2609,10 +2830,9 @@
       "177": "69011",
       "183": "69015",
       "191": "69012",
-      "192": "69008",
+      "192": "69013",
       "193": "69013",
       "195": "69011",
-      "198": "69013",
       "203": "69013",
       "204": "69015",
       "205": "69009",
@@ -2620,27 +2840,22 @@
       "211": "69011",
       "228": "69009",
       "229": "69009",
-      "230": "69011",
       "233": "69012",
       "244": "69010",
-      "249": "69012",
       "251": "69009",
       "254": "69013",
       "255": "69014",
       "257": "69010",
-      "264": "69013",
-      "274": "69011",
-      "286": "69013",
       "287": "69009",
       "293": "69009",
-      "297": "69008",
+      "297": "69010",
       "308": "69011",
       "312": "69012",
       "326": "69015",
       "332": "69014",
       "334": "69014",
       "346": "69012",
-      "349": "69008",
+      "349": "69011",
       "367": "69010",
       "389": "69013"
     }

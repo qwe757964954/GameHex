@@ -268,9 +268,8 @@ test('T3 真表：monsterCard 的 prefabSize 已打表到 remoteRef，且每个�
     for (const row of rows) {
         const label = `${row.id} 「${String(row.name)}」`;
         if (!isUnitRow(row)) {
-            if (row.prefabSize !== null && row.prefabSize !== undefined) {
-                issues.push(`${label} 是建筑卡却有 prefabSize=${String(row.prefabSize)}`);
-            }
+            assert.ok(row.id === 50001 || row.id === 50002, label);
+            assert.equal(row.prefabSize, 1, label + ' 只允许中性缩放');
             continue;
         }
         unitRows += 1;

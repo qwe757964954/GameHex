@@ -74,8 +74,20 @@ test('页面模板引用完整，所有 UI 节点都有尺寸组件，CUSTOM Spr
         assert.equal(frame.__expectedType__, 'cc.SpriteFrame',
             `Sprite 的 spriteFrame 类型写成 ${frame.__expectedType__}，运行时会崩在 Simple.updateUVs`);
     }
-    assert.ok(objects.some((o: object) => 'plotTemplate' in o && 'viewport' in o));
-    assert.ok(objects.some((o: object) => 'selection' in o && 'resource' in o && 'badgeTransform' in o));
+    const base = objects.find((o: object) => 'plotTemplate' in o && 'viewport' in o);
+    assert.ok(base);
+    const plot = objects.find((o: object) => 'resource' in o && 'badgeTransform' in o);
+    assert.ok(plot);
+    assert.equal(plot.node.__id__, base.plotTemplate.__id__);
+    assert.ok(!('selection' in plot), '399 个格子只共用一个选区');
+    const graphics = objects[base.selectionLayer.__id__];
+    assert.equal(graphics.__type__, 'cc.Graphics');
+    assert.equal(graphics._enabled, false);
+    const layer = objects[graphics.node.__id__];
+    assert.equal(layer._name, 'SelectionLayer');
+    assert.equal(layer._parent.__id__, base.content.__id__);
+    const order = objects[base.content.__id__]._children.map((ref: { __id__: number }) => ref.__id__);
+    assert.equal(order.indexOf(graphics.node.__id__), order.indexOf(base.plots.__id__) - 1);
 });
 
 test('页面宿主也走 prefab：入口不再用代码 new 节点 / addComponent 搭 UI', () => {
@@ -241,7 +253,8 @@ test('世界与基地共用一套 TopHud：玩家卡 + 5 格资源 + 基地队�
         GrainIcon: '736907cd-9e2a-4f34-b589-1cc0be55c89c@f9941',
         WoodIcon: '7f9770fd-2f7e-4860-acda-7bafc1c97671@f9941',
         IronIcon: '8f324deb-ed43-4a78-9a53-bf04d53bc468@f9941',
-        StaminaIcon: '600c3877-e900-4bb2-82c5-0e36076049ff@f9941',
+        // 2026-12-18：大地图行动力改蓝闪电 `concept/top_stamina_blue`，与领地资源栏（item 18505 → 黄 `top_stamina`）区分。
+        StaminaIcon: 'ef860d9c-dcb0-46f5-8090-228d1ce19aef@f9941',
         // 2026-11-26：`concept/sprites/coin.png` 删库，金币改用同目录的 `top_coin`（与 item 表 18504 同源）。
         CoinIcon: 'db512b1d-b61d-4954-b1ee-2dc2da2990a9@f9941',
     };

@@ -1,3 +1,4 @@
+import { readTerritorySource } from './helpers/territory-source';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -514,7 +515,7 @@ test('★地图视图：首帧（快照建立）不播胜利档，避免进页�
 // ============================================================
 
 test('★★★模型：只有「真的打赢且能开始探索」才置胜利标记', () => {
-    const source = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+    const source = readTerritorySource('assets/script/app/territory/application/TerritoryModel.ts');
     const start = source.indexOf('private applyStoredBattleResult(');
     const body = source.slice(start, source.indexOf('private settleProgress(', start));
     // ⚠️ 不能无条件置标记：`result.ok === false`（这一格已经在探索中 / 不满足条件）时
@@ -525,7 +526,7 @@ test('★★★模型：只有「真的打赢且能开始探索」才置胜利�
 });
 
 test('★★★模型：胜利格只兑现一次，且每次结算都先清空', () => {
-    const source = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+    const source = readTerritorySource('assets/script/app/territory/application/TerritoryModel.ts');
     const start = source.indexOf('private settleProgress(');
     const body = source.slice(start, source.indexOf('\n    /**', start));
     // ① 先清：上一次的胜利格不能漏到这一批（否则后面无关的生成也走重档）。
@@ -541,7 +542,7 @@ test('★★★模型：胜利格只兑现一次，且每次结算都先清空',
 });
 
 test('★★★模型：切章 / 销毁都复位胜利标记（不能漏到下一章）', () => {
-    const source = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+    const source = readTerritorySource('assets/script/app/territory/application/TerritoryModel.ts');
     const reset = 'this.victoryClaimCells = [];';
     const loadAt = source.indexOf('private async loadChapter(');
     const bossResetAt = source.indexOf('this.bossBattleStart = null;', loadAt);
@@ -556,7 +557,7 @@ test('★★★模型：切章 / 销毁都复位胜利标记（不能漏到下�
 });
 
 test('★模型：视图状态里透出 victoryClaimCells（视图拿不到就没有档位可切）', () => {
-    const source = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+    const source = readTerritorySource('assets/script/app/territory/application/TerritoryModel.ts');
     assert.match(source, /readonly victoryClaimCells: readonly number\[\];/, '渲染输入的类型要有这个字段');
     assert.match(source, /victoryClaimCells: this\.victoryClaimCells,/, '状态里必须真的带上它');
 });

@@ -55,13 +55,13 @@ export class ZCOutcomeSystem {
         defenceBoss?: IZCDefenceBossState,
     ): IZCOutcomeResult | null {
         if (state.status !== ZCGameStatus.Playing) return null;
+        const developedCount = (owner: ZCOwner): number => state.hexes.filter((hex) =>
+            hex.owner === owner && hex.building !== ZCBuildingType.None && hex.hp > 0).length;
         if (context.pveDefence) {
-            const playerHome = state.hexes[context.homeId(ZCOwner.Player)];
-            if (!playerHome || playerHome.owner !== ZCOwner.Player || playerHome.building !== ZCBuildingType.Hq || playerHome.hp <= 0) {
-
-                return { status: ZCGameStatus.Defeat, reason: '塔防失败：我方主城领地已失守。', winner: ZCOwner.Enemy };
+            // 塔防失败与普通关卡同口径：只认「我方已开发地块归零」，主城单独被打掉但还有别的建筑时继续打。
+            if (developedCount(ZCOwner.Player) === 0) {
+                return { status: ZCGameStatus.Defeat, reason: '塔防失败：我方已开发地块归零。', winner: ZCOwner.Enemy };
             }
-
             const boss = defenceBoss ?? {
                 spawned: nextDefenceWaveIndex >= context.pveDefence.waves.length,
                 alive: state.units.some((unit) => unit.owner !== ZCOwner.Player && unit.battleState !== ZCUnitBattleState.Dead),
@@ -70,8 +70,6 @@ export class ZCOutcomeSystem {
                 ? { status: ZCGameStatus.Victory, reason: '塔防胜利：BOSS 已被击败。', winner: ZCOwner.Player }
                 : null;
         }
-        const developedCount = (owner: ZCOwner): number => state.hexes.filter((hex) =>
-            hex.owner === owner && hex.building !== ZCBuildingType.None && hex.hp > 0).length;
         if (context.activeOwners.slice(1).every((owner) => developedCount(owner) === 0)) {
             return { status: ZCGameStatus.Victory, reason: '强攻胜利：全部对手的已开发地块归零！', winner: ZCOwner.Player };
         }

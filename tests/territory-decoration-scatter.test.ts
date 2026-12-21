@@ -95,6 +95,20 @@ test('★★地图：chapter01 里真的有这四种树（别拿不存在的 id 
         '四种树必须都在这张图上出现过，否则「散落」只对一半的树生效');
 });
 
+test('★★全章节随机格不再配置 69008（已统一由 69010~69013 取代）', () => {
+    for (let chapter = 1; chapter <= 7; chapter += 1) {
+        const file = `assets/resources/config/territory-maps/chapter_0${chapter}.json`;
+        const map = JSON.parse(readFileSync(file, 'utf8')) as {
+            sites?: Array<{ buildingId?: string }>;
+            randomSites?: { buildingIds?: Record<string, string> };
+        };
+        assert.equal(map.randomSites?.buildingIds && Object.values(map.randomSites.buildingIds).includes('69008'), false,
+            `${file} 的 randomSites.buildingIds 仍残留 69008`);
+        assert.equal(map.sites?.some((site) => String(site.buildingId ?? '') === '69008'), false,
+            `${file} 的 sites 仍残留 69008`);
+    }
+});
+
 test('★模型：白名单只有这 4 个 id（木马 / 篝火 / 帐篷 / 门都不是）', () => {
     for (const buildId of TERRITORY_SCATTER_TREE_BUILD_IDS) {
         assert.equal(territoryUsesScatteredTree(buildId), true, `${buildId} 应该走格内散落`);

@@ -32,13 +32,6 @@ export class VolumeSlider extends Component {
         this.track.on(Node.EventType.TOUCH_CANCEL, this.onTouchEnd, this);
     }
 
-    protected onDestroy(): void {
-        this.track.off(Node.EventType.TOUCH_START, this.onTouch, this);
-        this.track.off(Node.EventType.TOUCH_MOVE, this.onTouch, this);
-        this.track.off(Node.EventType.TOUCH_END, this.onTouchEnd, this);
-        this.track.off(Node.EventType.TOUCH_CANCEL, this.onTouchEnd, this);
-    }
-
     get value(): number {
         return this._value;
     }

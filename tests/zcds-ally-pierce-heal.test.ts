@@ -117,7 +117,7 @@ test('102401 攻速走子链 192401（三档同档解锁），与主链共用一
     }
 });
 
-test('K 表 102401 六行：名称 / 描述 / 解锁档位 / 两段修改器引用', () => {
+test('K 表 102401 三档主链引用，攻速子链在计划表独立生效', () => {
     for (const rows of bothTables('armySkillLevelUp')) {
         const hits = rows.filter((row) => Number(row.id) === 102401)
             .sort((left, right) => Number(left.skilllevel) - Number(right.skilllevel));
@@ -126,8 +126,7 @@ test('K 表 102401 六行：名称 / 描述 / 解锁档位 / 两段修改器引�
             assert.equal(String(row.name), '贯穿滋养', `L${tier + 1} 名字`);
             assert.equal(Number(row.unlockarmylevel), UNLOCK[tier], `L${tier + 1} 解锁档位`);
             assert.equal(Number(row.armySkillType), 1, '被动技能');
-            assert.deepEqual(row.modfiy, [MAIN_MODIFIER[tier], SLOT_MODIFIER[tier]],
-                `L${tier + 1} 主链 + 子链两段引用，缺一段就等于少一条属性`);
+            assert.deepEqual(row.modfiy, [MAIN_MODIFIER[tier]], '同档引用主链一次，不能重复叠加攻速子链');
             const desc = String(row.desc);
             //  卡片 UI 真读这一份（不是 pvpSkillPlan.desc），所以文案必须在这里也成立。
             assert.match(desc, new RegExp(`回复${TIERS[tier]}%最大生命`), `L${tier + 1} 描述要写清回复比例`);

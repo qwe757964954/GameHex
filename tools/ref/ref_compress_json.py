@@ -105,6 +105,14 @@ small = {}
 if selected_table and os.path.isfile(ref_json_path):
     with open(ref_json_path, encoding='utf-8') as file:
         small = json.load(file)
+if not selected_table:
+    # 全量导出时源目录可能已提前剔除未使用表，仍需按清单清掉上一次的产物。
+    for name in unused_list:
+        output_path = os.path.join(client_config_path, name + ".json")
+        for suffix in ("", ".meta"):
+            stale_path = output_path + suffix
+            if os.path.isfile(stale_path):
+                os.remove(stale_path)
 for file_name in os.listdir(config_path):
     # 示例调用
     if file_name.endswith(".json"):

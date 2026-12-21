@@ -57,7 +57,7 @@ test('自选主城图在建模前也能从地图配置生成自由装饰', () =>
 test('installMapDecor 只从本局地图读取 freeDecor，不依赖 model', () => {
     const body = installMapDecorBody();
     assert.match(body, /installMapDecor\(\s*map: ZCMatchMap\s*,/, '入参必须是本局地图配置');
-    assert.match(body, /buildDecorPlacements\(map\.art\?\.freeDecor/);
+    assert.match(body, /const freeDecor = map\.art \? map\.art\.freeDecor : undefined;[\s\S]*buildDecorPlacements\(freeDecor,/);
     assert.doesNotMatch(body, /map\.art\?\.tiles/, '旧按格装饰不再参与运行时渲染');
     assert.doesNotMatch(body, /this\.model/, '自选主城阶段还没有 model，装饰取数不能依赖它');
 

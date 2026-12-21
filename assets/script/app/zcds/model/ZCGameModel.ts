@@ -2600,7 +2600,15 @@ export class ZCGameModel {
 
     isMonsterFocusHex(hexId: number): boolean {
         const hex = this.state.hexes[hexId];
-        return hex !== undefined && isZCAwakeMonster(hex);
+        if (hex === undefined) return false;
+        if (isZCAwakeMonster(hex)) return true;
+        // 未激活的野怪格同样接管地块点击：与集火按钮走同一条 `toggleMonsterFocusResult`
+        // （相邻 → 激活/集火；不相邻/冷却由模型回原因弹提示；已占领/非野怪格不接管）。
+        const feature = hex.neutralFeature;
+        return feature !== undefined
+            && typeof feature.awake === 'boolean'
+            && !feature.claimed
+            && neutralResourceItemOf(hex.neutralResourceId)?.resourceType === ZCNeutralResourceType.Monster;
     }
 
     toggleMonsterFocus(hexId: number, owner: ZCOwner = ZCOwner.Player): boolean {

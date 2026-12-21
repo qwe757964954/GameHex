@@ -16,7 +16,7 @@ import type { IZCChapterBattleOutcome } from '../assets/script/app/battle/Battle
 import { GAME_AUDIO } from '../assets/script/app/ResConst';
 import { battleDrawSoundOf } from '../assets/script/app/zcds/application/ZCBattleRuntimeController';
 import { GuideEvent, type GuideOutputEvent } from '../assets/script/app/guide/application/GuideEvents';
-import { getPlayerDeck, type ZCDeckCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
+import { findCatalogCard, getPlayerDeck, type ZCDeckCard } from '../assets/script/app/zcds/model/ZCCombatCatalog';
 
 test('战斗翻地块的抽卡音按品阶四选一：抽空 / 蓝绿 / 紫 / 金', () => {
     // 用户 2026-11-24：「抽空播战斗中抽空音效；抽出蓝绿卡都播蓝绿卡音效；
@@ -75,6 +75,56 @@ test('战斗内点击地块按实际抽到的卡牌品阶播音，开发不了 /
             assert.deepEqual(played, []);
             assert.ok(h.calls.includes('gold'));
         }
+    } finally {
+        h.dispose();
+    }
+});
+
+test('点击野怪所在地块 = 点集火按钮：未激活点一下激活，冷却后再点取消集火', () => {
+    const h = runtimeFixture();
+    try {
+        const card = findCatalogCard('68001');
+        assert.ok(card);
+        ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: compileZCNeutralResourceCatalog([
+            { groupId: 14001, id: 1400101, groupName: '测试野怪', resourceType: 11, weight: 10000,
+                param: { resId: '68001', wakeRange: 2, reviveRate: 1 } },
+        ], new Map([[card.id, card]]), []) });
+        const model = h.runtime.currentModel;
+        assert.ok(model);
+        const hexes = model.snapshot.hexes;
+        const map = h.entry.matchConfig.map;
+        const hex = hexes.find(cell => cell.owner === 'neutral' && map.hexes[cell.id]?.playable
+            && map.hexes[cell.id].neighbors.some(id => hexes[id] && !hexes[id].neutralFeature));
+        assert.ok(hex, '标准地图上要有中立格可挂野怪');
+        const monster = hex as unknown as {
+            neutralResourceId: number | null; hp: number; maxHp: number; building: string; cardId: string | null;
+            neutralFeature: { awake: boolean; claimed: boolean; focusOwners?: string[]; unlockedOwners?: string[];
+                focusReadyAt?: Record<string, number> };
+        };
+        monster.neutralResourceId = 1400101;
+        monster.neutralFeature = { awake: false, claimed: false };
+        monster.hp = 1000; monster.maxHp = 1000; monster.building = 'none'; monster.cardId = null;
+        const neighborId = map.hexes[hex.id].neighbors.find(id => hexes[id]?.owner === 'player')
+            ?? map.hexes[hex.id].neighbors[0];
+        Object.assign(hexes[neighborId] as unknown as { owner: string; building: string; hp: number; maxHp: number },
+            { owner: 'player', building: 'barracks', hp: 10, maxHp: 10 });
+        const focused = () => monster.neutralFeature.focusOwners ?? [];
+        const state = model.snapshot as { elapsedSeconds: number };
+
+        // 第一下：和点野怪头顶的集火按钮一样 → 判相邻后直接激活（未激活的怪也吃地块点击）。
+        EventMgr.instance.emit(ZCGameUiEvent.HexClick, hex.id, h.view);
+        assert.equal(monster.neutralFeature.awake, true, '点击野怪地块应激活野怪');
+        assert.deepEqual(focused(), ['player'], '同时进入集火');
+
+        // 冷却里再点：不重复切状态（模型回冷却原因弹提示）。
+        EventMgr.instance.emit(ZCGameUiEvent.HexClick, hex.id, h.view);
+        assert.deepEqual(focused(), ['player']);
+
+        // 冷却结束再点同一格：取消集火，野怪保持已激活。
+        state.elapsedSeconds += 10;
+        EventMgr.instance.emit(ZCGameUiEvent.HexClick, hex.id, h.view);
+        assert.deepEqual(focused(), [], '再次点击野怪格取消集火');
+        assert.equal(monster.neutralFeature.awake, true, '取消集火不退回未激活');
     } finally {
         h.dispose();
     }

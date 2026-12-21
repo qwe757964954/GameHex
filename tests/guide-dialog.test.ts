@@ -1,7 +1,7 @@
 /**
  * 引导台词与立绘配置的判据。
  *
- * 台词表是从设计案「NPC与文案」页提取的（当前 49 句 / 23 组）—— 这里用真表当夹具，
+ * 台词表是从设计案「NPC与文案」页提取的（当前 48 句 / 23 组）—— 这里用真表当夹具，
  * 表被改坏（丢句 / 组错 / 说话人写错）会直接红。
  */
 
@@ -25,7 +25,7 @@ const LINES = parseGuideDialogLines(RAW.v.map((row) => {
     return out;
 }));
 
-test('真表：49 句全部解析成功，id 是数字且不重复', () => {
+test('真表：48 句全部解析成功，id 是数字且不重复', () => {
     // 第 22 条把抽卡那组三句并成一句 ⇒ 24 → 22；2026-11-18 夜里精简到 20 句；
     // 2026-11-24 上午砍到 18 句；2026-12-04 换「卡牌系统」口径时删掉两处捧哏（`会发霉？` /
     // `你本来就一条胳膊`），并插入 1-1 战场教学两句（缩放 / 抽卡规则）⇒ 16 句。
@@ -43,10 +43,12 @@ test('真表：49 句全部解析成功，id 是数字且不重复', () => {
     // 每组只留一句）⇒ D21 删掉念不到的第二句、补 D22~D25 四组 ⇒ 43 句 / 21 组。
     // 2026-12-17 加 10005 首领战前 / 战后两段（`12-1` / `D26` 5 句含 2 选项 2 应答、`13-1` / `D27` 1 句）
     // ⇒ 49 句 / 23 组。
-    assert.equal(LINES.length, 49);
+    // 2026-12-18 删 `D20` 第三句「点底部『角色』，查看你的伙伴」（`2003`），并把 `1201` 的「返回领地」改为「返回冒险」
+    // ⇒ 48 句 / 23 组。
+    assert.equal(LINES.length, 48);
     assert.equal(LINES.every((line) => typeof line.id === 'number' && Number.isSafeInteger(line.id)), true);
     const ids = new Set(LINES.map((line) => line.id));
-    assert.equal(ids.size, 49);
+    assert.equal(ids.size, 48);
     // id = 组序号 × 100 + 句序号 ⇒ 首句 101、末句 2701（10005 战后 D27 排到最后）
     assert.equal(LINES[0].id, 101);
     assert.equal(LINES[LINES.length - 1].id, 2701);
@@ -157,15 +159,16 @@ test('立绘来源：D02 组 = 两选(冒险家/无立绘) → 两句反馈(豌�
     );
 });
 
-test('立绘来源：D20 3 句静图(艾莉丝) → 骨骼(豌豆游侠) ×2；末五组 D21~D25 各一句都是骨骼(豌豆游侠)', () => {
+test('立绘来源：D20 2 句静图(艾莉丝) → 骨骼(豌豆游侠)；末五组 D21~D25 各一句都是骨骼(豌豆游侠)', () => {
     // 2026-12-14：`D20`（救出艾莉丝）：她说一句 → 系统播报入队 → 指路去「角色」页。
+    // 2026-12-18：指路去「角色」页那句（`2003`）删除，`D20` 只剩前两句。
     // 2026-12-15：`D21`（更换阵容）两句都是豌豆游侠播报；12-16 拆段后 D21~D25 各一句（强制步不翻句）。
     const groups = groupGuideDialogLines(LINES);
     const d20 = groups.get('D20');
     assert.ok(d20);
     assert.deepEqual(
         d20.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
-        ['sprite', 'prefab', 'prefab'],
+        ['sprite', 'prefab'],
     );
     for (const [group, id] of [['D21', 2101], ['D22', 2201], ['D23', 2301], ['D24', 2401], ['D25', 2501]] as const) {
         const lines = groups.get(group);

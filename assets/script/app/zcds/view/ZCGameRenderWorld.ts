@@ -33,13 +33,7 @@ import {
 } from './ZCSkillAnnounceStyle';
 import { ZCHexView } from './ZCHexView';
 import { drawHexClickFx, ZC_HEX_CLICK_FX_SECONDS, zcIsPlayerClickActivation } from './ZCHexClickFx';
-import {
-    drawArtifactChargeFly,
-    zcArtifactFlyBuildPath,
-    zcArtifactFlyTotalSeconds,
-    ZC_ARTIFACT_CHARGE_FLY_PARTICLE_COUNT,
-    type ZCArtifactFlyPath,
-} from './ZCArtifactChargeFlyFx';
+import { ZCArtifactChargeFlyFx } from './ZCArtifactChargeFlyFx';
 import { ZCCharacterTier, zcCharacterDrawOrder, zcCharacterTierOf } from '../model/ZCCharacterDrawOrder';
 import { ZCGameUiEvent } from '../application/ZCGameHudEvents';
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -50,6 +44,7 @@ import {
     ZCBuildingType,
     type DeepReadonly,
     type ZCArtifactCast,
+    type ZCArtifactChargeGain,
     type ZCBuildingCooldownState,
     type ZCCombatEvent,
     type ZCCardReveal,
@@ -215,6 +210,10 @@ interface ZCRenderWorldOptions {
 
     goldCoinFrame?: SpriteFrame | null;
 
+    artifactFlyGlowFrame?: SpriteFrame | null;
+
+    artifactFlyRingFrame?: SpriteFrame | null;
+
     coinPanelNode?: Node | null;
 
     artifactButtonNode?: Node | null;
@@ -240,6 +239,7 @@ interface IZCCharacterSlot {
 
     extras: readonly Node[] | null;
 }
+
 
 export class ZCGameRenderWorld {
 
@@ -367,6 +367,7 @@ export class ZCGameRenderWorld {
     private readonly legendBannerEntityBySource = new Map<number, number>();
 
     private readonly neutralRewardFx: ZCNeutralRewardFx;
+    private readonly artifactFlyFx: ZCArtifactChargeFlyFx;
 
     private readonly decorNodes: Node[] = [];
 
@@ -416,16 +417,6 @@ export class ZCGameRenderWorld {
 
     private clickFxNode: Node | null = null;
     private clickFxGraphics: Graphics | null = null;
-
-    private artifactFlyNode: Node | null = null;
-    private artifactFlyGraphics: Graphics | null = null;
-
-    private readonly artifactFlyEntries: {
-        readonly id: number;
-        readonly startedAt: number;
-        readonly paths: readonly ZCArtifactFlyPath[];
-        readonly totalSeconds: number;
-    }[] = [];
 
     private artifactFlyLastEventId = 0;
 
@@ -526,6 +517,11 @@ export class ZCGameRenderWorld {
             options.artifactIconFrame ?? null,
 
             options.artifactClaimBurstFrames ?? [],
+        );
+        this.artifactFlyFx = new ZCArtifactChargeFlyFx(
+            options.overlayLayer ?? null,
+            options.artifactFlyGlowFrame ?? null,
+            options.artifactFlyRingFrame ?? null,
         );
     }
 
@@ -678,12 +674,8 @@ export class ZCGameRenderWorld {
             this.clickFxGraphics.enabled = false;
         }
 
-        this.artifactFlyEntries.length = 0;
         this.artifactFlyLastEventId = 0;
-        if (this.artifactFlyGraphics) {
-            this.artifactFlyGraphics.clear();
-            this.artifactFlyGraphics.enabled = false;
-        }
+        this.artifactFlyFx.clear();
     }
 
     private boardLayer(name: string): Node {
@@ -1047,82 +1039,41 @@ export class ZCGameRenderWorld {
     }
 
     private renderArtifactChargeFlyFx(frame: ZCGameRenderFrame): void {
-        const now = this.visualTime(frame);
         const events = frame.artifactChargeGains;
-        const entries = this.artifactFlyEntries;
         const targetNode = this.options.artifactButtonNode ?? null;
         const buttonShown = !!targetNode && targetNode.isValid && targetNode.activeInHierarchy !== false;
-        if (events && events.length) {
-            for (const event of events) {
-                if (event.id <= this.artifactFlyLastEventId) continue;
-                this.artifactFlyLastEventId = event.id;
-                if (!buttonShown) continue;
-                const view = this.hexViewOf(event.hexId);
-                if (!view) continue;
-                const start = this.overlayLocalOf(view.node);
-                const target = this.overlayLocalOf(targetNode);
-                if (!start || !target) continue;
-                const paths: ZCArtifactFlyPath[] = [];
-                for (let index = 0; index < ZC_ARTIFACT_CHARGE_FLY_PARTICLE_COUNT; index += 1) {
-                    paths.push(zcArtifactFlyBuildPath(start, target, event.id, index));
-                }
-                entries.push({
-                    id: event.id,
-                    startedAt: event.startedAt,
-                    paths,
-                    totalSeconds: zcArtifactFlyTotalSeconds(paths),
-                });
-            }
-        }
         if (!buttonShown) {
-            entries.length = 0;
-            if (this.artifactFlyGraphics && this.artifactFlyGraphics.enabled) {
-                this.artifactFlyGraphics.clear();
-                this.artifactFlyGraphics.enabled = false;
-            }
+            if (events && events.length) this.consumeArtifactFlyEvents(events);
+            this.artifactFlyFx.clear();
             return;
         }
-
-        let write = 0;
-        for (let index = 0; index < entries.length; index += 1) {
-            const entry = entries[index];
-            if (now < entry.startedAt + entry.totalSeconds) entries[write++] = entry;
-        }
-        entries.length = write;
-        if (!entries.length) {
-            if (this.artifactFlyGraphics && this.artifactFlyGraphics.enabled) {
-                this.artifactFlyGraphics.clear();
-                this.artifactFlyGraphics.enabled = false;
-            }
-            return;
-        }
-        const graphics = this.ensureArtifactFlyGraphics();
-        if (!graphics) return;
-        graphics.clear();
-        graphics.enabled = true;
-        for (const entry of entries) drawArtifactChargeFly(graphics, entry.paths, entry.startedAt, now);
+        if (events && events.length) this.spawnArtifactFlyEntries(events, targetNode);
+        this.artifactFlyFx.render(this.visualTime(frame));
     }
 
-    private ensureArtifactFlyGraphics(): Graphics | null {
-        const alive = this.artifactFlyNode && this.artifactFlyNode.isValid ? this.artifactFlyGraphics : null;
-        if (alive) return alive;
-        this.artifactFlyNode = null;
-        this.artifactFlyGraphics = null;
-        const host = this.options.overlayLayer;
-        if (!host || !host.isValid) return null;
-        const hostTransform = host.getComponent(UITransform);
-        const width = hostTransform && Number.isFinite(hostTransform.width) ? hostTransform.width : 0;
-        const height = hostTransform && Number.isFinite(hostTransform.height) ? hostTransform.height : 0;
-        const size = Math.max(1024, width, height);
-        const node = new Node('ZCArtifactChargeFlyFx');
-        node.layer = host.layer;
-        node.addComponent(UITransform).setContentSize(size, size);
-        const graphics = node.addComponent(Graphics);
-        graphics.enabled = false;
-        node.setParent(host);
-        this.artifactFlyNode = node;
-        this.artifactFlyGraphics = graphics;
-        return graphics;
+    private consumeArtifactFlyEvents(events: readonly DeepReadonly<ZCArtifactChargeGain>[]): void {
+        for (let index = 0; index < events.length; index += 1) {
+            const event = events[index];
+            if (event.id > this.artifactFlyLastEventId) this.artifactFlyLastEventId = event.id;
+        }
+    }
+
+    private spawnArtifactFlyEntries(
+        events: readonly DeepReadonly<ZCArtifactChargeGain>[],
+        targetNode: Node,
+    ): void {
+        const target = this.overlayLocalOf(targetNode);
+        for (let index = 0; index < events.length; index += 1) {
+            const event = events[index];
+            if (event.id <= this.artifactFlyLastEventId) continue;
+            this.artifactFlyLastEventId = event.id;
+            if (!target) continue;
+            const view = this.hexViewOf(event.hexId);
+            if (!view) continue;
+            const start = this.overlayLocalOf(view.node);
+            if (!start) continue;
+            this.artifactFlyFx.spawn(event.id, event.startedAt, start, target);
+        }
     }
 
     setClaimableTileHighlight(on: boolean): void {
@@ -1791,11 +1742,7 @@ export class ZCGameRenderWorld {
         this.skillAnnounceNodes.clear();
 
         this.neutralRewardFx.clear();
-
-        if (this.artifactFlyNode && this.artifactFlyNode.isValid) this.artifactFlyNode.destroy();
-        this.artifactFlyNode = null;
-        this.artifactFlyGraphics = null;
-        this.artifactFlyEntries.length = 0;
+        this.artifactFlyFx.destroy();
         this.artifactFlyLastEventId = 0;
 
         this.effectPool.destroy();

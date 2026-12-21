@@ -828,6 +828,31 @@
       "row": 5,
       "column": 10,
       "groupId": 20001
+    },
+    {
+      "row": 8,
+      "column": 11,
+      "groupId": 14001
+    },
+    {
+      "row": 9,
+      "column": 3,
+      "groupId": 14008
+    },
+    {
+      "row": 4,
+      "column": 15,
+      "groupId": 14009
+    },
+    {
+      "row": 6,
+      "column": 0,
+      "groupId": 14007
+    },
+    {
+      "row": 12,
+      "column": 0,
+      "groupId": 14007
     }
   ]
 }

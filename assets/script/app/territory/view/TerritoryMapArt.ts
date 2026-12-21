@@ -1,6 +1,7 @@
 import type { Material, Prefab, sp, SpriteFrame } from 'cc';
 import type { TerritoryMonsterBoxAuraKey } from '../model/TerritoryMonsterBoxAura';
 import type { ITerritorySeaWaveArt } from './TerritorySeaWavesView';
+import type { ITerritoryStageRewardArt } from './TerritoryStageRewardView';
 
 export interface ITerritoryMapArt {
     readonly monsterPrefabs?: ReadonlyMap<number, Prefab>;
@@ -24,7 +25,7 @@ export interface ITerritoryMapArt {
     readonly boss: SpriteFrame | null;
     readonly asyncPvp: SpriteFrame | null;
     readonly fixedResource: SpriteFrame | null;
-    /** 兼容旧资源包，已不是随机格的外观来源。清理时与 loadTerritoryBattleArt 两处一起改，保留 69006 的建筑表路径。 */
+    /** 已不是随机格的外观来源。与 loadTerritoryBattleArt 共享字段，清理时两处一起改，保留建筑表使用的贴图。 */
     readonly randomResource: SpriteFrame | null;
     readonly randomSilverIcon: SpriteFrame | null;
     readonly chestIcon?: SpriteFrame | null;
@@ -50,4 +51,13 @@ export interface ITerritoryMapArt {
     readonly patrolChestAuras?: ReadonlyMap<TerritoryMonsterBoxAuraKey, Prefab>;
     readonly conditionBubblePrefab?: Prefab | null;
     readonly conditionBubbleCheckFrame?: SpriteFrame | null;
+    /**
+     * 关卡空格首通奖励展示美术（四色光圈序列帧 + 资源图标）；缺省 / 缺帧只不画对应层，不阻断地图。
+     */
+    readonly stageRewardArt?: ITerritoryStageRewardArt | null;
+    /**
+     * 战斗城墙碎片帧（`image/buildings/walls/skins/wallSkin_0_<part>`；键 = 部件名）。
+     * 缺省 / 缺帧只不画城墙，不阻断地图（§268）。
+     */
+    readonly battleWallFrames?: ReadonlyMap<string, SpriteFrame> | null;
 }

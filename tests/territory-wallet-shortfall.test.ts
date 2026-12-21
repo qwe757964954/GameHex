@@ -141,7 +141,7 @@ test('★★★宝箱数字的覆盖色（体力不足染红）作用在 ChestBu
 test('★★钱包从模型一路透到地图：少了任何一跳都会静默不变红', () => {
     // 模型状态
     const model = read(MODEL_PATH);
-    assert.match(model, /readonly wallet: Readonly<TerritoryWallet>;/, '`ITerritoryViewState` 缺 wallet');
+    assert.match(readFileSync('assets/script/app/territory/application/TerritoryModelContracts.ts', 'utf8'), /readonly wallet: Readonly<TerritoryWallet>;/, '`ITerritoryViewState` 缺 wallet');
     assert.match(model, /wallet: \{ silver: wallet\?\.silver \?\? 0, stamina: wallet\?\.stamina \?\? 0 \},/,
         '`buildState` 必须把钱包放进状态');
     // 快照（延迟渲染不能读到已经扣过费的实时钱包）

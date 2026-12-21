@@ -1,3 +1,4 @@
+import { buildArmySkillTable } from '../assets/script/app/card/CardSkillList';
 /**
  * 仙人侍卫（68021）「巨型仙人掌」102104（2026-11-18，第 17 批）：
  *
@@ -230,7 +231,7 @@ test('体型只进表现层：`syncBodyScale` 不许碰 bodyRadius', () => {
 
 // ────────────────────────────────────────────── 三、配表守卫
 
-test('102104 三档：每秒 50% / 6 秒 / 体型 30 / 反弹 50·51·52', () => {
+test('102104 三档：每秒 50/58/65% / 6 秒 / 体型 30 / 反弹 50·51·52', () => {
     for (const rows of [readTable('pvpSkillPlan'), readClientTable('pvpSkillPlan')]) {
         const plan = rows.filter((row) => Number(row.skillChainId) === CHAIN)
             .sort((a, b) => Number(a.skillLevel) - Number(b.skillLevel));
@@ -239,7 +240,8 @@ test('102104 三档：每秒 50% / 6 秒 / 体型 30 / 反弹 50·51·52', () =>
             const bag = JSON.parse(String(row.skillParamJson)) as Record<string, number>;
             assert.deepEqual(Object.keys(bag).filter((key) => !key.startsWith('aura')), [],
                 '参数全带 aura 前缀，否则会串到 102103 废土铁芽');
-            assert.equal(bag.auraDamageRate, 0.5, '设计：每秒 50% 伤害');
+            assert.equal(bag.auraDamageRate, [0.5, 0.58, 0.65][index]);
+            assert.ok(String(row.desc).includes(`造成 ${[50, 58, 65][index]}% 伤害`));
             assert.equal(bag.auraSeconds, 6);
             assert.equal(bag.auraInterval, 1);
             assert.equal(bag.auraBodySizePct, 30, '百分点，写成 0.3 就等于没变');
@@ -260,7 +262,8 @@ test('K 表 / armySkillLevelUp：卡面描述与本条一致，修改器号已�
             .sort((a, b) => Number(a.skilllevel) - Number(b.skilllevel));
         assert.equal(rows.length, 3);
         rows.forEach((row, index) => {
-            assert.equal(row.desc, plans[index].desc);
+            const table = buildArmySkillTable(rows as unknown as IRefarmySkillLevelUp[], plans as unknown as IRefpvpSkillPlan[]);
+            assert.equal(table.get(CHAIN)?.levels[index].desc, plans[index].desc);
             assert.deepEqual(row.modfiy, [Number(plans[index].modifierId)]);
         });
     }

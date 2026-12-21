@@ -250,6 +250,7 @@ async function runChapterSelectLoader(options: {
     const dependencies: Record<string, unknown> = {
         cc: { JsonAsset: class {} },
         '../../../core/config/TableNames': { LEVEL_INFO_TABLE: 'levelInfo' },
+        '../../../core/asset/ResourceLoadQueue': { isResourceLoadCancelled: () => false },
         './TerritorySaveStoreAdapter': {
             readTerritorySaveOwner: () => options.archive?.owner ?? null,
             createTerritorySaveStore: (owner: ITerritorySaveOwner | null) => options.archive
@@ -294,7 +295,7 @@ async function runChapterSelectLoader(options: {
                 return [];
             },
         },
-    }, options.currentChapterId ?? 1);
+    }, options.currentChapterId ?? 1, { availableChapters: options.availableChapters ?? [1] });
     return { rows, requested };
 }
 

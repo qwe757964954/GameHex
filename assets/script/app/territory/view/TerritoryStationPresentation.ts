@@ -8,7 +8,7 @@ import { territoryCellHostsModel } from '../model/TerritoryBonusCard';
 import { type TerritorySite, isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_FIXED_CHEST_ART_SCALE, TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
 import type { ITerritoryMapArt } from './TerritoryMapArt';
 import type { ITerritoryMapRenderInput } from './TerritoryMapView';
-import type { ITerritoryStationRender } from './TerritoryStationView';
+import type { ITerritoryStationRender, TerritoryStationTarget } from './TerritoryStationView';
 import {
     TERRITORY_COLORS,
     TERRITORY_STATION_STATE,
@@ -290,4 +290,98 @@ function seriesPrefabOf(site: TerritorySite, art: ITerritoryMapArt): { seriesPre
     if (!Number.isFinite(buildingId) || !site.buildingId) return {};
     const prefab = art.seriesBuildings?.get(buildingId);
     return prefab ? { seriesPrefab: prefab } : {};
+}
+
+function sameStationColor(prev: unknown, next: unknown): boolean {
+    if (prev === next) return true;
+    if (!prev || !next || typeof prev !== 'object' || typeof next !== 'object') return false;
+    const left = prev as { r?: number; g?: number; b?: number; a?: number };
+    const right = next as { r?: number; g?: number; b?: number; a?: number };
+    return left.r === right.r && left.g === right.g && left.b === right.b && left.a === right.a;
+}
+
+function sameStationTarget(prev: TerritoryStationTarget | null, next: TerritoryStationTarget | null): boolean {
+    if (prev === next) return true;
+    if (!prev || !next || prev.cellId !== next.cellId) return false;
+    const prevRandom = 'kind' in prev;
+    const nextRandom = 'kind' in next;
+    return prevRandom && nextRandom && (prev as { kind?: unknown }).kind === (next as { kind?: unknown }).kind;
+}
+
+function sameStationScatter(
+    prev: ITerritoryStationRender['scatter'],
+    next: ITerritoryStationRender['scatter'],
+): boolean {
+    if (prev === next) return true;
+    const left = prev ?? [];
+    const right = next ?? [];
+    if (left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index += 1) {
+        if (left[index].x !== right[index].x
+            || left[index].y !== right[index].y
+            || left[index].scale !== right[index].scale) return false;
+    }
+    return true;
+}
+
+function sameStationFrames(
+    prev: readonly SpriteFrame[] | null | undefined,
+    next: readonly SpriteFrame[] | null | undefined,
+): boolean {
+    if (prev === next) return true;
+    if (!prev || !next || prev.length !== next.length) return false;
+    for (let index = 0; index < prev.length; index += 1) {
+        if (prev[index] !== next[index]) return false;
+    }
+    return true;
+}
+
+export function sameTerritoryStationRender(prev: ITerritoryStationRender, next: ITerritoryStationRender): boolean {
+    if (prev === next) return true;
+    if (!sameStationTarget(prev.site, next.site)) return false;
+    if (prev.icon !== next.icon) return false;
+    const prevScale = prev.iconScale && prev.iconScale > 0 ? prev.iconScale : 1;
+    const nextScale = next.iconScale && next.iconScale > 0 ? next.iconScale : 1;
+    if (prevScale !== nextScale) return false;
+    if ((prev.bottomAnchor === true) !== (next.bottomAnchor === true)) return false;
+    if ((prev.iconHeightFit === true) !== (next.iconHeightFit === true)) return false;
+    if (!sameStationScatter(prev.scatter, next.scatter)) return false;
+    if ((prev.seriesPrefab ?? null) !== (next.seriesPrefab ?? null)) return false;
+    if ((prev.auraPrefab ?? null) !== (next.auraPrefab ?? null)) return false;
+    const prevLoops = Math.max(0, Math.floor(Number(prev.seriesTapLoops) || 0));
+    const nextLoops = Math.max(0, Math.floor(Number(next.seriesTapLoops) || 0));
+    if (prevLoops !== nextLoops) return false;
+    if ((prev.mowerIdle === true) !== (next.mowerIdle === true)) return false;
+    if (!sameStationFrames(prev.mowerSmokeFrames, next.mowerSmokeFrames)) return false;
+    if ((prev.bubbleText ?? '') !== (next.bubbleText ?? '')) return false;
+    const prevLift = Number(prev.iconLift);
+    const nextLift = Number(next.iconLift);
+    if ((Number.isFinite(prevLift) ? prevLift : 0) !== (Number.isFinite(nextLift) ? nextLift : 0)) return false;
+    if ((prev.isCondition === true) !== (next.isCondition === true)) return false;
+    if ((prev.conditionIcon ?? null) !== (next.conditionIcon ?? null)) return false;
+    if (!sameStationColor(prev.conditionTextColor ?? null, next.conditionTextColor ?? null)) return false;
+    if ((prev.conditionChestIcon ?? null) !== (next.conditionChestIcon ?? null)) return false;
+    if (prev.caption !== next.caption) return false;
+    if (!sameStationColor(prev.tint, next.tint)) return false;
+    if (prev.badge !== next.badge) return false;
+    if ((prev.levelBubble ?? '') !== (next.levelBubble ?? '')) return false;
+    if ((prev.levelBubbleIcon ?? null) !== (next.levelBubbleIcon ?? null)) return false;
+    if ((prev.levelBubbleFrame ?? null) !== (next.levelBubbleFrame ?? null)) return false;
+    if ((prev.decorationBubbleFrame ?? null) !== (next.decorationBubbleFrame ?? null)) return false;
+    if ((prev.levelBubblePortrait ?? null) !== (next.levelBubblePortrait ?? null)) return false;
+    if ((prev.levelBubbleAvatarFrame ?? null) !== (next.levelBubbleAvatarFrame ?? null)) return false;
+    if ((prev.levelBubbleLevelFrame ?? null) !== (next.levelBubbleLevelFrame ?? null)) return false;
+    const prevLevel = Math.max(0, Math.floor(Number(prev.levelBubbleLevel ?? 0) || 0));
+    const nextLevel = Math.max(0, Math.floor(Number(next.levelBubbleLevel ?? 0) || 0));
+    if (prevLevel !== nextLevel) return false;
+    if ((prev.levelBubblePvpBadge === true) !== (next.levelBubblePvpBadge === true)) return false;
+    if ((prev.previewBubble === true) !== (next.previewBubble === true)) return false;
+    if ((prev.levelBubbleAnchorFrame ?? null) !== (next.levelBubbleAnchorFrame ?? null)) return false;
+    if ((prev.levelBubbleAnchorHeight ?? 0) !== (next.levelBubbleAnchorHeight ?? 0)) return false;
+    if (!sameStationColor(prev.levelBubbleTextColor ?? null, next.levelBubbleTextColor ?? null)) return false;
+    if ((prev.chapterEntry === true) !== (next.chapterEntry === true)) return false;
+    if (!!prev.interactive !== !!next.interactive) return false;
+    if ((prev.isLoading === true) !== (next.isLoading === true)) return false;
+    if ((prev.hidden === true) !== (next.hidden === true)) return false;
+    return true;
 }

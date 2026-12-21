@@ -11,6 +11,10 @@ import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
 
 class Color {
     static WHITE = new Color(255, 255, 255);
+    set(r: number, g: number, b: number, a: number): this {
+        Object.assign(this, { r, g, b, a });
+        return this;
+    }
     constructor(public r = 0, public g = 0, public b = 0, public a = 255) {}
 }
 class Sprite {
@@ -40,8 +44,8 @@ class Graphics {
     moveTo(): void {}
     lineTo(): void {}
     close(): void { this.closeCount++; }
-    fill(): void { this.fills.push(this.fillColor); }
-    stroke(): void { this.strokes.push(this.strokeColor); }
+    fill(): void { this.fills.push(new Color(this.fillColor.r, this.fillColor.g, this.fillColor.b, this.fillColor.a)); }
+    stroke(): void { this.strokes.push(new Color(this.strokeColor.r, this.strokeColor.g, this.strokeColor.b, this.strokeColor.a)); }
 }
 
 function load(path: string, imports: Record<string, unknown>) {
@@ -272,6 +276,7 @@ test('从旧贴图模式切换到连续背景后，已有槽位不再遮住底�
     view.syncVisibleTiles();
     assert.equal(view.tilePool.filter((s: Sprite) => s.node.active).length, 0);
     view.paintTerritory([5050], new Color(92,138,208), []);
+    assert.deepEqual(marker.strokes.slice(-3).map(c => c.a), [45, theme.BIGMAP_TERRITORY_STROKE_ALPHA, 245]);
     assert.equal(marker.fills[0].a, theme.BIGMAP_TERRITORY_FILL_ALPHA);
     assert.ok(marker.fills[0].a < 255);
 });

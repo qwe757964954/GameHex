@@ -798,7 +798,7 @@ test('视图接线：宝箱与所有光效共用同一个收尾系数（不许�
     const body = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
     assert.match(body, /territoryChestTailFade\(spec, t\)/, '系数必须来自 model');
     // 宝箱本体：用 UIOpacity 淡出（不是 `stop()` 一刀切）
-    assert.match(body, /chestOpacity\.opacity = alpha/, '宝箱本体要按系数淡出');
+    assert.match(body, /chestOpacity\.opacity = Math\.round\(Math\.max\(0, Math\.min\(1, this\.tailFade\)\) \* 255\)/);
     // 逐层乘：数一数乘了多少处 —— 少了任何一层就会出现「某个光效比宝箱晚灭」。
     const multiplied = body.match(/\* this\.tailFade/g) ?? [];
     assert.ok(multiplied.length >= 7, `tailFade 只乘了 ${multiplied.length} 处，光效层没覆盖全`);
@@ -953,9 +953,12 @@ test('视图接线：读条组件的基准数从 prefab 取一次，逐帧只做
     assert.match(body, /this\.offsetY \/ Math\.max\(0\.001, zoom\)/, '纵向偏移按镜头反补');
     assert.doesNotMatch(body, /fontSize = 18|outlineWidth = 2/, '字号 / 描边只在 prefab');
     // 2026-12-15 第 228 批：档位艺术字每档宽高比不同，Tier 的 UITransform 由 `applyTierArt` 按图片写；
-    // 其余尺寸（读条 / 填充 / 百分比）仍只认 prefab，不许在代码里写死。
-    const withoutTierArt = body.replace(/this\.tierTransform\.setContentSize\([^)]*\);/g, '');
-    assert.doesNotMatch(withoutTierArt, /setContentSize\(/, '除档位艺术字按图片宽高比写尺寸外，其余尺寸只在 prefab');
+    // 2026-12-18 Graphics 治理：Fill 迁为九宫格 Sprite，按进度写 `fillTransform.setContentSize`；
+    // 其余尺寸（读条 / 百分比）仍只认 prefab，不许在代码里写死。
+    const withoutDynamicSizes = body
+        .replace(/this\.tierTransform\.setContentSize\([^)]*\);/g, '')
+        .replace(/this\.fillTransform\.setContentSize\([^)]*\);/g, '');
+    assert.doesNotMatch(withoutDynamicSizes, /setContentSize\(/, '除档位艺术字与动态进度填充外，其余尺寸只在 prefab');
 });
 
 test('视图接线：开箱视图的读条引用是实例根节点，组件在 mount 里解出', () => {

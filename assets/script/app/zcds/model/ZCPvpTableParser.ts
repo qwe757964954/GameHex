@@ -2,7 +2,6 @@ import {
     readConfigArray as array, readConfigInteger, readConfigNumber, readConfigObject as object, readConfigText as text,
 } from '../../../core/config/ConfigValue';
 import { zcSkillDefaultPenetrateRange } from './ZCCombatDefaults';
-import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 import type {
     ZCAttackProfile,
     ZCAttackTrait, ZCBondRule, ZCCampTrait, ZCCardRarity, ZCCardTraits,
@@ -12,7 +11,6 @@ import type {
 import {
     isZCCardType,
     ZC_CARD_TYPE_NAMES,
-    ZC_CARD_RARITIES,
     ZC_CARD_TYPES,
     ZC_ATTACK_TRAITS,
     ZC_CAMP_TRAITS,
@@ -25,10 +23,9 @@ import {
     ZC_PVP_TILE_TYPES,
 } from './ZCPvpTileRules';
 
-function optionalText(value: unknown, field: string): string | undefined {
+function optionalText(value: unknown): string | undefined {
     if (value === null || value === undefined || value === '') return undefined;
-    if (typeof value !== 'string') throw new Error(field + ' 必须是字符串');
-    return value;
+    return value as string;
 }
 
 export function number(value: unknown, field: string, min = 0, allowZero = false): number {
@@ -39,62 +36,29 @@ export function number(value: unknown, field: string, min = 0, allowZero = false
     return parsed;
 }
 
-function optionalNumber(value: unknown, field: string): number | undefined {
+function optionalNumber(value: unknown): number | undefined {
     if (value === null || value === undefined || value === '') return undefined;
-    return readConfigNumber(value, field);
+    return value as number;
 }
 
-function assetPath(value: unknown, field: string): string | undefined {
+function assetPath(value: unknown): string | undefined {
     if (value === null || value === undefined || value === '') return undefined;
-    if (typeof value !== 'string') throw new Error(field + ' 必须是资源路径字符串');
-
-    return value.replace(/\\/g, '/');
+    return value as string;
 }
 
-function optionalTrigger(value: unknown, field: string): ZCSkillTrigger | undefined {
+function optionalTrigger(value: unknown): ZCSkillTrigger | undefined {
     if (value === null || value === undefined || value === '') return undefined;
-    const raw = typeof value === 'number' ? value : Number(String(value).trim());
-    if (raw !== ZCSkillTrigger.everyNAttacks && raw !== ZCSkillTrigger.everySeconds) {
-        throw new Error(field + ' 只能是 ' + ZCSkillTrigger.everyNAttacks + ' / ' + ZCSkillTrigger.everySeconds + '，收到 ' + JSON.stringify(value));
-    }
-    return raw as ZCSkillTrigger;
+    return value as ZCSkillTrigger;
 }
 
-function combatEventType(value: unknown, field: string): ZCCombatEventType {
-    if (typeof value === 'number') {
-        if (value === ZCCombatEventType.Melee || value === ZCCombatEventType.Projectile || value === ZCCombatEventType.Area) {
-            return value as ZCCombatEventType;
-        }
-        throw new Error(field + ' 非法：' + value);
-    }
-    const raw = text(value, field);
-    if (raw === 'melee') return ZCCombatEventType.Melee;
-    if (raw === 'projectile') return ZCCombatEventType.Projectile;
-    if (raw === 'area') return ZCCombatEventType.Area;
-    const numeric = Number(raw);
-    if (numeric === ZCCombatEventType.Melee || numeric === ZCCombatEventType.Projectile || numeric === ZCCombatEventType.Area) {
-        return numeric as ZCCombatEventType;
-    }
-    throw new Error(field + ' 必须是 melee/projectile/area 或 1/2/3，收到 ' + JSON.stringify(raw));
+function optionalPositiveNumber(value: unknown): number | undefined {
+    if (value === null || value === undefined || value === '' || value === 0) return undefined;
+    return value as number;
 }
 
-function optionalPositiveNumber(value: unknown, field: string): number | undefined {
-    if (value === null || value === undefined || value === 0) return undefined;
-    return number(value, field);
-}
-
-function parseImpactAnchor(value: unknown, field: string): number | undefined {
-    if (value === null || value === undefined || value === '') return undefined;
-    const parsed = number(value, field);
-    if (parsed < 0 || parsed > 1) {
-        throw new Error(field + ' 必须在 0~1（0=受击点，0.5=双方中点，1=出手点），实际 ' + parsed);
-    }
-    return parsed;
-}
-
-export function parsePrefabSize(value: unknown, field: string): number {
+export function parsePrefabSize(value: unknown): number {
     if (value === null || value === undefined || value === '') return 1;
-    return number(value, field);
+    return value as number;
 }
 
 export const GAME_END_PREFAB_SIZE_LIMIT = 1.2;
@@ -115,17 +79,13 @@ export function globalNumberOr(global: Record<string, unknown>, field: string, f
 }
 
 function parseTraits(value: unknown): ZCCardTraits | undefined {
-    if (value === null || value === undefined || value === '') return undefined;
-    const raw = object(value, 'cards[].traits');
-    const attack = raw.attack;
-    const camp = raw.camp;
-
-    const blankAttack = attack === null || attack === undefined || attack === '';
-    const blankCamp = camp === null || camp === undefined || camp === '';
-    if (blankAttack && blankCamp) return undefined;
+    if (!value || typeof value !== 'object') return undefined;
+    const raw = value as Record<string, unknown>;
+    const blankAttack = raw.attack === null || raw.attack === undefined || raw.attack === '';
+    if (blankAttack) return undefined;
     return {
-        attack: traitValue(attack, 'cards[].traits.attack', ZC_ATTACK_TRAITS),
-        camp: traitValue(camp, 'cards[].traits.camp', ZC_CAMP_TRAITS),
+        attack: raw.attack as ZCAttackTrait,
+        camp: raw.camp as ZCCampTrait,
     };
 }
 
@@ -138,11 +98,7 @@ function traitValue<T extends number>(value: unknown, field: string, options: re
 }
 
 function parseCardRarity(value: unknown): ZCCardRarity {
-    const raw = typeof value === 'number' ? value : Number(String(value).trim());
-    if (Number.isInteger(raw) && ZC_CARD_RARITIES.includes(raw as ZCCardRarity)) {
-        return raw as ZCCardRarity;
-    }
-    throw new Error('cards[].rarity 必须是 1=普通、2=稀有、3=史诗、4=传说');
+    return value as ZCCardRarity;
 }
 
 const DECK_CARD_TYPES = ZC_CARD_TYPES.filter((type) => type !== ZCCardType.Captain);
@@ -162,9 +118,7 @@ function parseCardType(value: unknown, cardName: string): ZCCardType {
 }
 
 function parseCardCycleSeconds(raw: Record<string, unknown>, type: ZCCardType): number {
-    if (raw.cycleSeconds !== null && raw.cycleSeconds !== undefined) {
-        return number(raw.cycleSeconds, 'cards[].cycleSeconds');
-    }
+    if (raw.cycleSeconds !== null && raw.cycleSeconds !== undefined) return raw.cycleSeconds as number;
     const fields: Partial<Record<ZCCardType, string>> = {
         [ZCCardType.Mine]: 'goldDigTime',
         [ZCCardType.Barracks]: 'soilderAddTime',
@@ -173,33 +127,11 @@ function parseCardCycleSeconds(raw: Record<string, unknown>, type: ZCCardType): 
         [ZCCardType.Hq]: 'goldDigTime',
     };
     const preferredField = fields[type];
-    if (preferredField) {
-        const v = raw[preferredField];
-        if (typeof v === 'number' && v > 0) return number(v, 'cards[].' + preferredField);
-    }
-    for (const fallbackField of Object.values(fields)) {
-        const v = raw[fallbackField];
-        if (typeof v === 'number' && v > 0) return number(v, 'cards[].' + fallbackField);
-    }
-    throw new Error('cards[].cycleSeconds 缺失且无 fallback 列可用');
+    return (preferredField ? raw[preferredField] : undefined) as number;
 }
 
-function parseSkillIds(value: unknown, field: string): number[] {
-    if (value === null || value === undefined || value === '') return [];
-    if (!Array.isArray(value)) {
-        if (ZCDC_LOG_WARNINGS) console.warn(`${field} 不是数组，按空技能表处理：${JSON.stringify(value)}`);
-        return [];
-    }
-    const ids: number[] = [];
-    for (const entry of value) {
-        const skillId = Number(entry);
-        if (!Number.isSafeInteger(skillId) || skillId <= 0) {
-            if (ZCDC_LOG_WARNINGS) console.warn(`${field} 里有非法技能编号，已跳过：${JSON.stringify(entry)}`);
-            continue;
-        }
-        ids.push(skillId);
-    }
-    return ids;
+function parseSkillIds(value: unknown): number[] {
+    return Array.isArray(value) ? value as number[] : [];
 }
 
 function parseCardTypeList(value: unknown, field: string): ZCCardType[] {
@@ -219,7 +151,7 @@ export function isHqCard(card: { type: ZCCardType }): boolean {
 export function parseCard(value: unknown): ZCDeckCard & { enabled: boolean } {
     const raw = object(value, 'cards[]');
     const field = `pvpCard[id=${String(raw.id)}]`;
-    const unitId = raw.unitId === null || raw.unitId === undefined ? undefined : text(String(raw.unitId), field + '.unitId');
+    const unitId = raw.unitId === null || raw.unitId === undefined ? undefined : String(raw.unitId);
     const name = text(raw.name, field + '.name');
     const type = parseCardType(raw.type, name);
     return {
@@ -229,23 +161,23 @@ export function parseCard(value: unknown): ZCDeckCard & { enabled: boolean } {
         type,
         rarity: parseCardRarity(raw.rarity),
         unitId,
-        unitPrefabPath: assetPath(raw.unitPrefabPath, field + '.unitPrefabPath'),
+        unitPrefabPath: assetPath(raw.unitPrefabPath),
 
-        prefabSize: parsePrefabSize(raw.prefabSize, field + '.prefabSize'),
+        prefabSize: parsePrefabSize(raw.prefabSize),
         traits: parseTraits(raw.traits),
         cycleSeconds: parseCardCycleSeconds(raw, type),
 
-        baseHp: number(raw.baseHp, field + '.baseHp'),
-        cyclePerTierValue: number(raw.cyclePerTierValue, field + '.cyclePerTierValue', 0, true),
-        buildDigGoldNum: number(raw.buildDigGoldNum, field + '.buildDigGoldNum', 0, true),
-        cycleBaseValue: number(raw.cycleBaseValue, field + '.cycleBaseValue', 0, true),
-        buildSeconds: number(raw.buildSeconds, field + '.buildSeconds', 0, true),
+        baseHp: raw.baseHp as number,
+        cyclePerTierValue: raw.cyclePerTierValue as number,
+        buildDigGoldNum: raw.buildDigGoldNum as number,
+        cycleBaseValue: raw.cycleBaseValue as number,
+        buildSeconds: raw.buildSeconds as number,
 
-        headIcon: optionalText(raw.headIcon, field + '.headIcon'),
+        headIcon: optionalText(raw.headIcon),
 
-        buildIcon: optionalText(raw.buildIcon, field + '.buildIcon'),
+        buildIcon: optionalText(raw.buildIcon),
 
-        skillIds: parseSkillIds(raw.skillList, field + '.skillList'),
+        skillIds: parseSkillIds(raw.skillList),
     };
 }
 
@@ -258,40 +190,39 @@ export function parseAttackProfiles(value: unknown): ReadonlyMap<number, ZCAttac
     const result = new Map<number, ZCAttackProfile>();
     for (const item of array(value, 'skills')) {
         const raw = object(item, 'skills[]');
-        const skillId = number(raw.skillId, 'skills[].skillId');
+        const skillId = raw.skillId as number;
         if (result.has(skillId)) throw new Error(`skills[].skillId 重复：${skillId}`);
-        const mode = combatEventType(raw.mode, `skills.${skillId}.mode`);
         result.set(skillId, {
             skillId,
-            name: text(raw.name, `skills.${skillId}.name`),
-            mode,
-            effectKey: optionalText(raw.effectKey, `skills.${skillId}.effectKey`),
-            projectileKey: optionalText(raw.projectileKey, `skills.${skillId}.projectileKey`),
-            projectileSpeed: optionalPositiveNumber(raw.projectileSpeed, `skills.${skillId}.projectileSpeed`),
-            collisionRadius: optionalPositiveNumber(raw.collisionRadius, `skills.${skillId}.collisionRadius`),
-            areaRadius: optionalPositiveNumber(raw.areaRadius, `skills.${skillId}.areaRadius`),
-            empoweredEvery: optionalPositiveNumber(raw.empoweredEvery, `skills.${skillId}.empoweredEvery`),
-            empoweredSkillId: optionalPositiveNumber(raw.empoweredSkillId, `skills.${skillId}.empoweredSkillId`),
+            name: raw.name as string,
+            mode: raw.mode as ZCCombatEventType,
+            effectKey: optionalText(raw.effectKey),
+            projectileKey: optionalText(raw.projectileKey),
+            projectileSpeed: optionalPositiveNumber(raw.projectileSpeed),
+            collisionRadius: optionalPositiveNumber(raw.collisionRadius),
+            areaRadius: optionalPositiveNumber(raw.areaRadius),
+            empoweredEvery: optionalPositiveNumber(raw.empoweredEvery),
+            empoweredSkillId: optionalPositiveNumber(raw.empoweredSkillId),
 
-            secondarySkillId: optionalPositiveNumber(raw.secondarySkillId, `skills.${skillId}.secondarySkillId`),
+            secondarySkillId: optionalPositiveNumber(raw.secondarySkillId),
 
-            trigger: optionalTrigger(raw.trigger, `skills.${skillId}.trigger`),
-            cooldown: optionalPositiveNumber(raw.cooldown, `skills.${skillId}.cooldown`),
+            trigger: optionalTrigger(raw.trigger),
+            cooldown: optionalPositiveNumber(raw.cooldown),
 
-            damageRate: optionalPositiveNumber(raw.damageRate, `skills.${skillId}.damageRate`),
-            effectPrefabPath: assetPath(raw.effectPrefabPath, `skills.${skillId}.effectPrefabPath`),
+            damageRate: optionalPositiveNumber(raw.damageRate),
+            effectPrefabPath: assetPath(raw.effectPrefabPath),
 
-            chargeDistance: optionalPositiveNumber(raw.chargeDistance, `skills.${skillId}.chargeDistance`),
-            chargeSpeedScale: optionalPositiveNumber(raw.chargeSpeedScale, `skills.${skillId}.chargeSpeedScale`),
-            impactEffectPrefabPath: assetPath(raw.impactEffectPrefabPath, `skills.${skillId}.impactEffectPrefabPath`),
+            chargeDistance: optionalPositiveNumber(raw.chargeDistance),
+            chargeSpeedScale: optionalPositiveNumber(raw.chargeSpeedScale),
+            impactEffectPrefabPath: assetPath(raw.impactEffectPrefabPath),
 
-            impactEffectAnchor: parseImpactAnchor(raw.impactEffectAnchor, `skills.${skillId}.impactEffectAnchor`),
-            durationSeconds: optionalNumber(raw.durationSeconds, `skills.${skillId}.durationSeconds`),
-            penetrateRange: optionalPositiveNumber(raw.penetrateRange, `skills.${skillId}.penetrateRange`)
+            impactEffectAnchor: optionalNumber(raw.impactEffectAnchor),
+            durationSeconds: optionalNumber(raw.durationSeconds),
+            penetrateRange: optionalPositiveNumber(raw.penetrateRange)
                 ?? zcSkillDefaultPenetrateRange(skillId),
-            waves: optionalPositiveNumber(raw.waves, `skills.${skillId}.waves`),
-            slowRatio: optionalNumber(raw.slowRatio, `skills.${skillId}.slowRatio`),
-            onHitStatusId: optionalText(raw.onHitStatusId, `skills.${skillId}.onHitStatusId`),
+            waves: optionalPositiveNumber(raw.waves),
+            slowRatio: optionalNumber(raw.slowRatio),
+            onHitStatusId: optionalText(raw.onHitStatusId),
         });
     }
     return result;
@@ -305,15 +236,15 @@ export function parseUnits(
     for (const item of array(cardRows, 'pvpCard')) {
         const raw = object(item, 'pvpCard[]');
         const label = raw.name == null ? raw.id : raw.name;
-        const prefabPath = assetPath(raw.unitPrefabPath, `pvpCard.${label}.unitPrefabPath`);
-        const skillId = optionalNumber(raw.unitSkillId, `pvpCard.${label}.unitSkillId`);
+        const prefabPath = assetPath(raw.unitPrefabPath);
+        const skillId = optionalNumber(raw.unitSkillId);
 
         if (!prefabPath && skillId === undefined) continue;
         if (!prefabPath) throw new Error(`pvpCard.${label}.unitPrefabPath 缺失（已配 unitSkillId=${skillId}）`);
         if (skillId === undefined) throw new Error(`pvpCard.${label}.unitSkillId 缺失（已配 unitPrefabPath=${prefabPath}）`);
         const unitId = text(String(raw.unitId ?? raw.id), `pvpCard.${label}.unitId`);
         if (result.has(unitId)) throw new Error(`pvpCard[].unitId 重复：${unitId}`);
-        const prefabSize = parsePrefabSize(raw.prefabSize, `pvpCard.${label}.prefabSize`);
+        const prefabSize = parsePrefabSize(raw.prefabSize);
         const profile = skills.get(skillId);
         if (!profile) throw new Error(`pvpCard.${label}.unitSkillId 未在 PVP 技能表中定义：${skillId}`);
 
@@ -347,7 +278,7 @@ export function parseUnits(
             ...(captain ? { captain: true } as const : {}),
             name: text(raw.name, `pvpCard.${label}.name`),
 
-            headIcon: optionalText(raw.headIcon, `pvpCard.${label}.headIcon`),
+            headIcon: optionalText(raw.headIcon),
 
             rarity: raw.rarity == null || raw.rarity === '' ? undefined : parseCardRarity(raw.rarity),
             maxHp: number(raw.unitMaxHp, `pvpCard.${label}.unitMaxHp`),
@@ -357,9 +288,9 @@ export function parseUnits(
             attackInterval: number(raw.unitAttackInterval, `pvpCard.${label}.unitAttackInterval`),
             attackDuration: number(raw.unitAttackDuration, `pvpCard.${label}.unitAttackDuration`),
             attackHitTime: number(raw.unitAttackHitTime, `pvpCard.${label}.unitAttackHitTime`),
-            bodyRadius: optionalNumber(raw.unitBodyRadius, `pvpCard.${label}.unitBodyRadius`) ?? 0,
+            bodyRadius: optionalNumber(raw.unitBodyRadius) ?? 0,
             valueFactor: number(raw.unitValueFactor === '' ? 1 : raw.unitValueFactor ?? 1, `pvpCard.${label}.unitValueFactor`),
-            spawnSeconds: optionalNumber(raw.soilderAddTime, `pvpCard.${label}.soilderAddTime`) ?? 0,
+            spawnSeconds: optionalNumber(raw.soilderAddTime) ?? 0,
             flying: refBool(raw.unitFlying) ?? false,
             canAttackAir: refBool(raw.unitCanAttackAir) ?? false,
             hero: refBool(raw.unitHero) ?? false,
@@ -440,7 +371,7 @@ export function parseCounterRules(value: unknown): ZCCounterRule[] {
 }
 
 function parseBondModifierIds(value: unknown): readonly number[] {
-    const list = Array.isArray(value) ? value : [value];
+    const list = array(value, 'combat.bonds[].modifierId');
     if (!list.length) throw new Error('combat.bonds[].modifierId 至少要有一个修改器 id');
     return list.map((id, index) => readConfigInteger(id, `combat.bonds[].modifierId[${index}]`, 1));
 }

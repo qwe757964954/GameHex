@@ -96,15 +96,16 @@ test('owner 分桶只遍历敌方 owner，保持最近目标与同距离 id 裁�
     assert.deepEqual(result, { kind: 'unit', id: 20 });
 });
 
-test('单位与地块共用候选池；同距离按 id 裁决而不是来源优先', () => {
+test('单位与地块共用候选池，跨类型同距保留单位，地块更近时必须切换', () => {
     const me = unit(1, ZCOwner.Player, 0);
     const enemy = unit(7, ZCOwner.Enemy, 5);
     const structure = hex(6, ZCOwner.Enemy, 5, 0, { building: 'hq' });
-    const result = ZCTargetingSystem.acquire(me, context({
+    const acquire = (building: ZCHexState) => ZCTargetingSystem.acquire(me, context({
         units: [me, enemy], unitsOf: buckets([me, enemy]),
-        hexes: [structure], candidateHexes: new Map([[ZCOwner.Player, [structure]]]),
+        hexes: [building], candidateHexes: new Map([[ZCOwner.Player, [building]]]),
     }));
-    assert.deepEqual(result, { kind: 'building', id: 6 });
+    assert.deepEqual(acquire(structure), { kind: 'unit', id: 7 });
+    assert.deepEqual(acquire({ ...structure, x: 4 }), { kind: 'building', id: 6 });
 });
 
 test('移动、死亡、出生与阵营迁移实时改变最近目标，不保留过期结果', () => {

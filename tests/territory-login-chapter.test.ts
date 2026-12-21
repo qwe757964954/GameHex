@@ -42,7 +42,10 @@ interface IChapterInfoRepository {
 
 interface IChapterInfoRepositoryClass {
     readonly instance: IChapterInfoRepository;
-    create(storage: IChapterInfoRepositoryStorage): IChapterInfoRepository;
+    create(storage: IChapterInfoRepositoryStorage, gateway?: {
+        request(): Promise<unknown>;
+        subscribe(listener: (info: unknown) => void): () => void;
+    }): IChapterInfoRepository;
 }
 
 /** 在沙箱里跑真 `TerritoryChapterInfoRepository`，桩掉 cc / 网络。 */
@@ -59,15 +62,20 @@ function loadChapterInfoRepository(response: IChapterInfoShape, options: { reado
             this.callback = callback;
         }
     }
-    const loaded = loadTsModule<{ TerritoryChapterInfoRepository: IChapterInfoRepositoryClass }>(
-        'assets/script/app/territory/application/TerritoryChapterInfoRepository.ts', {
+    const adapterLoaded = loadTsModule<{
+        GameNetTerritoryChapterInfoGateway: new () => {
+            request(): Promise<unknown>;
+            subscribe(listener: (info: unknown) => void): () => void;
+        };
+    }>(
+        'assets/script/app/territory/application/TerritoryChapterInfoGateway.ts', {
             modules: {
                 '/GameNet': { GameNet: {
                     instance: {
                         addEvent(name: string, _caller: unknown, listener: (msg: unknown) => void) {
                             if (name === 'CmdCityChapterInfoBroMsg') hooks.bro = listener;
                         },
-                        removeCaller() {},
+                        removeEvent() {},
                     },
                     sendRequest: async (make: () => RequestCityChapterInfo) => {
                         const request = make();
@@ -84,29 +92,32 @@ function loadChapterInfoRepository(response: IChapterInfoShape, options: { reado
                         return 'ok';
                     },
                 } },
-                '/TerritorySaveStoreAdapter': {
-                    createTerritoryChapterInfoStorage: () => ({
-                        getItem: (key: string) => storage.get(key) ?? null,
-                        setItem: (key: string, value: string) => { storage.set(key, value); },
-                    }),
-                },
                 '/RequestTerritoryChapterInfoMsg': { RequestCityChapterInfo },
                 '/TerritoryChapterInfo': { normalizeChapterInfo, resolveSelectedChapter },
                 '/Timeouts': { READ_TIMEOUT_MS_LONG: 5000 },
-                '/NetResult': { NetRequestStatus: { Ok: 'ok', Offline: 'offline', Failed: 'failed' } },
-                // `TerritorySaveStoreAdapter` 的存档 owner 从这里拼（`server:…:role:…`）。
-                '/MainRoleRow': { readRoleRow: () => null },
                 '/RequestGuard': {
-                    toCount: (value: unknown) => {
-                        const num = Number(value);
-                        return Number.isFinite(num) && num > 0 ? num : 0;
-                    },
-                    toIdString: (value: unknown) => String(value ?? 0),
                     NetRequestStatus: { Ok: 'ok', Offline: 'offline', Failed: 'failed' },
                 },
             },
         });
-    assert.deepEqual(loaded.unresolved, [], '桩表必须完整，漏桩会在用例里变成静默 undefined');
+    assert.deepEqual(adapterLoaded.unresolved, [], '网关适配器桩表必须完整');
+    const loaded = loadTsModule<{
+        TerritoryChapterInfoRepository: IChapterInfoRepositoryClass;
+        configureTerritoryChapterInfoStorage(factory: () => IChapterInfoRepositoryStorage): void;
+        configureTerritoryChapterInfoGateway(factory: () => unknown): void;
+    }>(
+        'assets/script/app/territory/application/TerritoryChapterInfoRepository.ts', {
+            modules: {
+                '/TerritoryChapterInfo': { normalizeChapterInfo, resolveSelectedChapter },
+            },
+        });
+    assert.deepEqual(loaded.unresolved, [], '仓储桩表必须完整，漏桩会在用例里变成静默 undefined');
+    loaded.exports.configureTerritoryChapterInfoStorage(() => ({
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => { storage.set(key, value); },
+    }));
+    loaded.exports.configureTerritoryChapterInfoGateway(() =>
+        new adapterLoaded.exports.GameNetTerritoryChapterInfoGateway());
     return {
         repository: loaded.exports.TerritoryChapterInfoRepository.instance,
         repositoryClass: loaded.exports.TerritoryChapterInfoRepository,
@@ -219,12 +230,23 @@ test('★切账号后在途 refresh 回包作废，不写进新账号快照', as
     assert.equal(h.storage.size, 0, 'A 的数据不能写进 B 的命名空间');
 });
 
+test('★仓储端口在纯模型层，仓储模块不依赖具体存储适配器与 cc', () => {
+    const source = readSource('assets/script/app/territory/application/TerritoryChapterInfoRepository.ts');
+    assert.doesNotMatch(source, /TerritorySaveStoreAdapter/, '仓储模块不能 import 具体存储适配器');
+    assert.doesNotMatch(source, /from ['"]cc['"]/, '仓储模块加载链不能依赖引擎层 cc');
+    const port = readSource('assets/script/app/territory/model/TerritoryChapterInfo.ts');
+    assert.match(port, /export interface ITerritoryChapterInfoStorage/, '存储端口定义在纯模型模块');
+});
+
 test('★仓储存储通过注入适配器读写快照，不直接依赖 cc.sys', async () => {
     const h = loadChapterInfoRepository({});
     const injected = new Map<string, string>();
     const repository = h.repositoryClass.create({
         getItem: (key: string) => injected.get(key) ?? null,
         setItem: (key: string, value: string) => { injected.set(key, value); },
+    }, {
+        request: async () => normalizeChapterInfo({ idleTime: 0, chapters: [1], selectChapter: 0 }),
+        subscribe: () => () => {},
     });
     repository.bindOwner('role-1', 'server-1');
     await repository.refresh();
@@ -272,7 +294,7 @@ test('★模型按 selectedChapter 起始并真的加载该章（而不是只改
 test('入口使用本次战斗返回章或服务端选择，不另存本地「上次章节」', () => {
     const entry = readSource('assets/script/app/territory/application/TerritoryEntry.ts');
     assert.match(entry, /resolveSelectedChapter\(battleReturnChapterId, chapters\) \|\| repository\.selectedChapter/);
-    assert.match(entry, /createModel\(this\.resources, cells, chapters, selectedChapter\)/);
+    assert.match(entry, /createModel\(this\.resources, cells, chapters, selectedChapter, repository\)/);
 
     const sources = [
         entry,

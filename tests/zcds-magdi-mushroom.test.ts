@@ -1,3 +1,4 @@
+import { assertRegisteredSkill } from './helpers/skill-registration';
 /**
  * 磁电菇（68016）新设定技能（2026-11-11）：
  *
@@ -200,14 +201,7 @@ test('bolt_strike 必须双登记（行为白名单 + 运行时注册表），�
     //  两处都是模块内私有量，读源码就是最贴近「校验器 / 运行时真的认得它」的断言方式：
     //  漏了白名单 ⇒ 读表阶段就抛「未注册 behaviorKey」；漏了注册表 ⇒ 行为键能进来、
     //  参数却永远进不了 `runtime.parameters`（表现是「技能存在但永远不触发」）。
-    const schemaSource = readFileSync(
-        join(ROOT, 'assets', 'script', 'app', 'zcds', 'model', 'ZCStatSchema.ts'), 'utf8');
-    assert.match(schemaSource, /SKILL_BEHAVIORS = new Set\(\[[\s\S]*?'bolt_strike'[\s\S]*?\]\)/,
-        'ZCStatSchema.SKILL_BEHAVIORS 缺 bolt_strike');
-    const runtimeSource = readFileSync(
-        join(ROOT, 'assets', 'script', 'app', 'zcds', 'model', 'ZCSkillRuntime.ts'), 'utf8');
-    assert.match(runtimeSource, /key:\s*'bolt_strike'/,
-        'ZCSkillRuntime 没注册 bolt_strike ⇒ 参数永远进不了运行时');
+    assertRegisteredSkill('bolt_strike');
     assert.equal(zcBoltStrikeEffectPath('bolt_strike'), ZC_EFFECT_PATHS.bolt);
     assert.equal(zcBoltStrikeEffectPath('self_aura'), null);
 });

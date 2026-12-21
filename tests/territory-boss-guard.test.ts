@@ -349,6 +349,7 @@ test('loader 真把 BOSS 波那只怪物预载进来（与巡逻怪同一个 pre
         } }>;
     } }>('assets/script/app/territory/application/TerritoryChapterLoader.ts', { modules: {
         '/BundleCatalog': bundleCatalog,
+        '/ResourceLoadQueue': { isResourceLoadCancelled: () => false, ResourceLoadCancelledError: class extends Error {} },
         '/ZCGameResourcePlan': resourcePlan,
         '/ZCMapConfig': zcMapConfig,
         cc: { Prefab: class {}, EffectAsset: class {}, Material: class { initialize() {} } },

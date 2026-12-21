@@ -594,11 +594,9 @@ export class ZCAttackResolutionSystem {
         const onHitStatusId = this.hitStatusOnBeat(skillRuntime, unit)
             ? ((skillRuntime ? skillRuntime.statusId : undefined) ?? activeProfile.onHitStatusId)
             : undefined;
-        const skillDamageRate = (empowered
-            ? (skillParams
-                ? (skillParams.impactDamageRate ?? skillParams.damageRate)
-                : (definition.empoweredProfile ? definition.empoweredProfile.damageRate : undefined))
-            : profile.damageRate) ?? 1;
+        const skillDamageRate = empowered
+            ? skillParams?.impactDamageRate ?? skillParams?.damageRate ?? definition.empoweredProfile?.damageRate ?? 1
+            : profile.damageRate ?? 1;
         const legacy = context.evaluateLegacySkill(unit, activeProfile.legacyEffectKeys ?? [], target, criticalMultiplier > 1);
 
         const legacyTargetBuffs = context.applyLegacySelfBuffs(unit, legacy.buffs);

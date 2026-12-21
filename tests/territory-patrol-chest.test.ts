@@ -1,3 +1,4 @@
+import { readTerritorySource } from './helpers/territory-source';
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -283,28 +284,29 @@ test('野怪宝箱不画宝箱外观：只留地块状态色 + 未解锁价格�
         '普通宝箱仍挂体力气泡（同屏唯一那只就是它）');
 });
 
-test('章节 1 起始格旁那 4 格巡逻宝箱，前置 327 一解锁就算可操作', () => {
+test('章节 1 起始格旁那 4 格巡逻宝箱，前置 287 一解锁就算可操作', () => {
     const source = JSON.parse(readFileSync('assets/resources/config/territory-maps/chapter_01.json', 'utf8'));
     const map = configureTerritoryMap(source);
     const progress = new TerritoryProgress(map);
-    // 起始格 367 → 348 → 347 → 327：巡逻组 `patrolChest_155` 的前置已经挪到 327（关卡格，要先通关）。
-    progress.markCellsUnlocked([367, 348, 347]);
+    // 287 是第一片巡逻区，通关后揭示起点附近的第三片。
+    progress.markCellsUnlocked([367, 348, 327]);
     progress.markCellPassed(327);
+    progress.markCellPassed(287);
     const revealed = territoryRevealedCells(map, progress);
     const patrolCells = map.sites
-        .filter(site => site.type === 'patrolChest' && site.unlock.requiredCells.includes(327))
+        .filter(site => site.type === 'patrolChest' && site.unlock.requiredCells.includes(287))
         .map(site => site.cellId);
     assert.deepEqual(patrolCells.slice().sort((a, b) => a - b), [346, 366, 368, 387],
         '配置真源：这一片就是 346/366/368/387（截图里围着起始格的 4 个「10」）');
     for (const cellId of patrolCells) {
-        assert.ok(revealed.includes(cellId), `cell ${cellId} 应随前置 327 一起揭示`);
+        assert.ok(revealed.includes(cellId), `cell ${cellId} 应随前置 287 一起揭示`);
     }
     assert.equal(isTerritoryChestActionable({ map, progress, siteOpenableCells: patrolCells }, 346), true,
         '前置满足后点下去要能翻地，而不是静默 return');
 });
 
 test('固定据点点击仍走 unlock → passCell', () => {
-    const model = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+    const model = readTerritorySource('assets/script/app/territory/application/TerritoryModel.ts');
     assert.match(model,
         /if \(isTerritoryChestSite\(site\)\) \{[\s\S]{0,300}?handleUnlockThenPass\(site, FIXED_RESOURCE_TWO_STEP_TEXTS\)/,
         '固定资源据点仍是「解锁 → 探索 → 领奖」');
@@ -327,7 +329,7 @@ test('巡逻宝箱按 battleId 绑关卡行，同片每格共享同一个 stage'
     const bindings = bindTerritoryPatrolStages(map.sites, stages as never);
     const byCell = new Map(bindings.map((binding) => [binding.site.cellId, binding.stage.levelId]));
     assert.deepEqual([346, 366, 368, 387].map((cellId) => byCell.get(cellId)),
-        [1001, 1001, 1001, 1001],
+        [1003, 1003, 1003, 1003],
         '同片共用一个 battleId，每格都要有绑定（不能只绑锚点格）');
     assert.equal(bindings.every((binding) => binding.site.type === 'patrolChest'), true,
         '本函数只绑巡逻宝箱，不混主线关卡');
@@ -356,7 +358,7 @@ function editorSandbox(sites: readonly Record<string, unknown>[], selectedCell: 
     const context = {
         map: { rows: 4, columns: 4, sites },
         selectedCell,
-        $: (id: string) => ({ value: fields[id] ?? '', focus() {} }),
+        $: (id: string) => ({ value: fields[id] ?? '', validity: { badInput: false }, focus() {} }),
         commits: 0,
         commit() { context.commits += 1; },
         markErrorsStale() {},
@@ -365,7 +367,7 @@ function editorSandbox(sites: readonly Record<string, unknown>[], selectedCell: 
     };
     const functions = ['siteAtCell', 'readPatrolBattleId', 'applyPatrolBattleIdFromForm',
         'readPatrolId', 'applyPatrolIdFromForm', 'patrolGroupKey', 'siteGroupCells',
-        'applyPatrolRegionSync'].map((name) => {
+        'readSitePrerequisites', 'applySitePrerequisitesFromForm', 'applyPatrolRegionSync'].map((name) => {
         const match = source.match(new RegExp(`function ${name}\\([^\\n]*\\) \\{[\\s\\S]*?\\n\\}`));
         assert.ok(match, `${name} must exist`);
         return match[0];
@@ -402,7 +404,7 @@ test('编辑器「同步到同巡逻区」只写同一个巡逻宝箱 ID 的格�
         // 另一个 id：不许被同步
         { id: 'patrolChest_9', type: 'patrolChest', cellId: 9, footprint: [9], battleId: 7001, unlock: { requiredCells: [0] } },
     ];
-    const sandbox = editorSandbox(sites, 1, { battleId: '1001', patrolId: '50021' });
+    const sandbox = editorSandbox(sites, 1, { requiredCells: '0', battleId: '1001', patrolId: '50021' });
     const module = runInNewContext(sandbox.module, sandbox.context) as {
         applyPatrolRegionSync: () => boolean;
     };
@@ -434,7 +436,7 @@ test('编辑器校验：同一个巡逻宝箱 ID 下战斗 ID 不一致会给出
 
 test('巡逻宝箱解锁用锚点格、开战优先用服务端快照宝箱格（没有记录才退回锚点）', () => {
     // 直接抽真实方法体（class 里两段 private 方法），避免再造一份口径。
-    const model = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+    const model = readTerritorySource('assets/script/app/territory/application/TerritoryModel.ts');
     const pick = (name: string): string => {
         const match = model.match(new RegExp(`    private ${name}\\([^\\n]*\\)[^{]*\\{[\\s\\S]*?\\n    \\}`));
         assert.ok(match, `${name} must exist`);

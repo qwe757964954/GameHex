@@ -1,3 +1,4 @@
+import { readTerritorySource } from './helpers/territory-source';
 import * as territoryViewUtilSandbox from '../assets/script/app/territory/view/TerritoryViewUtil';
 import { loadTerritoryStationPresentation } from './helpers/territory-map-view-sandbox';
 import * as territoryMapZoomModule from '../assets/script/app/territory/model/TerritoryMapZoom';
@@ -37,6 +38,8 @@ import * as territoryDecorationScatterModule from '../assets/script/app/territor
 import * as territoryGuideShakeModule from '../assets/script/app/territory/model/TerritoryGuideShake';
 // 原地割草机间歇动画（第 237 批）：`TerritoryMapView` 新 import 的 69023 判据，纯模型零 cc ⇒ 真模块。
 import * as territoryMowerIdleModule from '../assets/script/app/territory/model/TerritoryMowerIdle';
+// 领地红战斗地块外墙（2026-12-18，§268）：`TerritoryMapView` 新 import 的纯模型 ⇒ 真模块。
+import * as territoryBattleWallModule from '../assets/script/app/territory/model/TerritoryBattleWall';
 import * as hexGridLayoutModule from '../assets/script/core/hex/HexGridLayout';
 
 /**
@@ -54,9 +57,7 @@ import * as hexGridLayoutModule from '../assets/script/core/hex/HexGridLayout';
  * | **未解锁（被前置卡住）** | **`tileGray`（`img_land_03` 灰地皮，2026-12-14 第 209 批）** | **无** + 承载格白锁 |
  * | **可激活（显示银币 / 体力）· 随机格 / 固定资源宝箱 / 关卡 / 首领 / 异步 / 巡逻宝箱** | `tileLocked`（`img_land_02` 红台面；固定资源格 2026-12-16 第 250 批、随机格第 252 批改回红） | **无**（第 216 批撤掉第 201 批的红 `frame_01`） |
  * | 已解锁未通关 · 中立格 | `tileLocked`（`img_land_02` 红台面） | 无 |
- * | 已解锁未通关 · 首领 | `tileLocked` | `frameBoss`（`frame_01` 红） |
- * | 已解锁未通关 · 普通关卡 | `tileLocked` | `frameStage`（**2026-10-28 起同首领那张 `frame_01` 红**，原 `frame_03` 紫） |
- * | 已解锁未通关 · 异步关卡 | `tileLocked` | `frameStage`（**2026-12-14 第 201 批改红 `frame_01`**，原 `frame_02` 橙） |
+ * | 已解锁未通关 · 首领 / 普通关卡 / 异步关卡 / 巡逻宝箱 | `tileLocked`（`img_land_02` 红台面） | **无**（2026-12-18 起与「待激活」统一为纯红台面，红 `frame_01` 全退役） |
  * | 已解锁未通关 · 固定资源宝箱 | `tileLocked`（`img_land_02` 红台面） | **无**（2026-12-16 第 253 批：蓝罩 `fram_02` 会把红台染灰蓝，撤掉） |
  * | **已通关 / 已领取** | **`tileCleared`（`img_land_01` 草地）** | **无** |
  *
@@ -211,6 +212,7 @@ function loadMapView() {
 
             if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { sync() {} clear() {} modelTopOffset(): number | null { return null; } modelTopAnchor(): { x: number; y: number } | null { return null; } step() {} hasVisuals = false; hasVisual(): boolean { return false; } playPop(): boolean { return false; } setPopSettledHandler(): void {} } };
             if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };
+            if (id === './TerritoryStageRewardView') return { TerritoryStageRewardView: class { hasCells = false; setArt() {} sync() { return []; } clear() {} step() {} } };
             if (id === './TerritoryConditionBubbleView') return { TerritoryConditionBubbleView: class { sync() {} clear() {} applyAlternation() {} } };
             if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class { sync() {} step() {} clear() {} } };
             // 喷发粒子（2026-10-16 row17）：夹具只关心地皮 / 格面框，给个空壳即可。
@@ -427,7 +429,9 @@ if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantM
             if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class { sync() {} step() {} clear() {} } };
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
             if (id === '../model/TerritoryMowerIdle') return territoryMowerIdleModule;
-            if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };throw new Error(`Unexpected dependency: ${id}`);
+            if (id === '../model/TerritoryBattleWall') return territoryBattleWallModule;
+            if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };
+            if (id === './TerritoryStageRewardView') return { TerritoryStageRewardView: class { hasCells = false; setArt() {} sync() { return []; } clear() {} step() {} } };throw new Error(`Unexpected dependency: ${id}`);
     };
     runInNewContext(code, {
         exports: moduleExports,
@@ -664,7 +668,8 @@ test('★★★被前置卡住的格整片换灰地皮（img_land_03）且不叠
         assert.equal(frameOf(locked, cellId), null,
             `cell ${cellId} 灰地皮上不许再叠红框（读起来像"这里能打"）`);
     }
-    assert.equal(frameOf(locked, 2), FRAME_BOSS, '已解锁 ⇒ 不灰，改为站点自己的红框');
+    assert.equal(frameOf(locked, 2), null,
+        '已解锁 ⇒ 不灰，纯红台面一格框不叠（2026-12-18 与待激活样式统一，红框退役）');
     assert.equal(tileOf(locked, 2), TILE_LOCKED, '已解锁未通关 ⇒ 红台面');
     assert.equal(frameOf(locked, 4), null, '已通关 ⇒ 草地优先，灰地皮与框都不许留');
     assert.equal(tileOf(locked, 4), TILE_CLEARED, '已通关 ⇒ 草地');
@@ -723,14 +728,16 @@ test('★★锁只画一处、灰地皮却是整片：两条判据各取各的�
         '定义 1 次 + 锁/灰两个调用点（多一处就是判据分裂的开始）');
 });
 
-test('★★★格面框按站点类型选：战斗站点红框、固定资源宝箱无框，且只给可激活 / 已解锁未通关的格', () => {
-    const { frames } = paintSampleMap();
+test('★★★格面框全退役：2026-12-18 起红色地块统一用「待激活」纯红台面，一格框都不叠', () => {
+    const { frames, cells } = paintSampleMap();
     const frameOf = (id: number) => frames.get(id)!.spriteFrame;
-    assert.equal(frameOf(2), FRAME_BOSS, '首领已解锁 ⇒ frame_01');
-    assert.equal(frameOf(5), FRAME_STAGE, '普通关卡已解锁 ⇒ frameStage 槽位');
-    assert.equal(frameOf(6), FRAME_STAGE, '异步据点 2026-12-14 起与关卡同款红框（原 frame_02 橙）');
-    assert.equal(frameOf(7), null,
-        '固定资源宝箱已解锁未领 ⇒ 不叠蓝框（2026-12-16 第 253 批：未通过只显红台面）');
+    const tileOf = (id: number) => cells.get(id)!.component.spriteFrame;
+    // 已解锁未通关（首领 / 关卡 / 异步 / 固定宝箱 / 奖励据点）全部纯红无框，和「待激活」视觉一致。
+    for (const cellId of [2, 5, 6, 7, 9]) {
+        assert.equal(frameOf(cellId), null, `cell ${cellId} 已解锁未通关 ⇒ 与待激活同款纯红、不叠框`);
+        assert.equal(frames.get(cellId)!.node.active, false, `cell ${cellId} 框节点要收起来`);
+        assert.equal(tileOf(cellId), TILE_LOCKED, `cell ${cellId} 未通关 ⇒ 纯红 img_land_02`);
+    }
 });
 
 test('★★★通关后 frame 必须去掉（需求原文：通关了，fram 要去掉）', () => {
@@ -767,9 +774,9 @@ test('★★★可激活的格（前置满足、没花钱）⇒ 一格框都不�
     // 不许留一张上一次的图 —— 换章复用节点时那就是"幽灵红框"。
     assert.equal(frames.get(3)!.node.active, false, '没框就要把框节点收掉');
     assert.equal(frames.get(11)!.node.active, false, '没框就要把框节点收掉');
-    // 已解锁未通关那一档仍有框（对照组）：3 的兄弟节点 2 是已锁定的首领 ⇒ 红框照挂。
-    assert.equal(frameOf(2), FRAME_BOSS, '已解锁未通关 ⇒ 站点自己的框还在');
-    assert.equal(frames.get(2)!.node.active, true);
+    // 已解锁未通关那一档 2026-12-18 起也统一为纯红无框（对照组）：和可激活/待激活一格不叠完全一致。
+    assert.equal(frameOf(2), null, '已解锁未通关 ⇒ 与待激活同款纯红、不叠框');
+    assert.equal(frames.get(2)!.node.active, false);
     // 地皮只认 `passed`（第 252 批）：可激活的关卡与随机格都是红台面。
     assert.equal(tileOf(3), TILE_LOCKED, '可激活的关卡 ⇒ 红台面');
     assert.equal(tileOf(11), TILE_LOCKED, '可激活的随机格 ⇒ 红台面');
@@ -876,9 +883,12 @@ test('★★地皮不再三色染色：颜色恒写绝对白，且尺寸跟帧�
     assert.deepEqual(cell.contentSize, { width: 128, height: 126 });
 });
 
-test('★★格面框的尺寸也按帧 1:1（126×95），不写 0 也不写 0×0', () => {
+test('★★格面框全退役：框节点收起、不再写尺寸（无框可叠，避免残留幽灵红框）', () => {
     const { frames } = paintSampleMap();
-    assert.deepEqual(frames.get(2)!.contentSize, { width: 126, height: 95 });
+    for (const cellId of [2, 5, 6, 7]) {
+        assert.equal(frames.get(cellId)!.node.active, false, `cell ${cellId} 框节点收起`);
+        assert.equal(frames.get(cellId)!.spriteFrame, null, `cell ${cellId} 框帧清空`);
+    }
 });
 
 test('★★★格面框挂在「新台面中心」15.5，不是建筑那档 12.5（差 3px ⇒ 边缘对不齐）', () => {
@@ -919,15 +929,14 @@ test('★旧的三色 tint 口径不得回流（TERRITORY_COLORS.map* 与 tintHe
     assert.match(code, /if \(passed\) return null;/);
 });
 
-test('★类型→框的映射表：战斗站点逐个对上，固定宝箱与 bonus 不在表里', () => {
+test('★类型→框的映射表已清空：红框全部退役，固定宝箱与 bonus 不在表里', () => {
     const code = stripComments(readFileSync(MAP_VIEW_PATH, 'utf8'));
-    assert.match(code, /boss: 'frameBoss'/);
-    assert.match(code, /stage: 'frameStage'/);
-    assert.match(code, /asyncPvp: 'frameStage'/,
-        '异步据点与关卡同款红框（2026-12-14 第 201 批；橙 frame_02 已退役）');
-    assert.doesNotMatch(code, /fixedResource: 'frameChest'/,
-        '固定资源宝箱不叠蓝框（2026-12-16 第 253 批：未通过纯红台面、通过后草地）');
-    assert.doesNotMatch(code, /bonus: 'frame/, 'bonus 没有美术框，别为了表全硬指一张');
+    assert.match(code, /const TERRITORY_SITE_FRAME[^=]*=\s*\{\s*\}/,
+        'TERRITORY_SITE_FRAME 必须为空表（2026-12-18 红色地块统一待激活样式，一格框都不叠）');
+    for (const entry of ['boss: \'frameBoss\'', 'stage: \'frameStage\'', 'asyncPvp: \'frameStage\'',
+        'patrolChest: \'frameStage\'', 'fixedResource: \'frameChest\'', 'bonus: \'frame']) {
+        assert.ok(!code.includes(entry), `TERRITORY_SITE_FRAME 不许残留：${entry}`);
+    }
 });
 
 test('★★美术引用与磁盘：地皮三张 + 框两张都在、尺寸与代码口径一致（换图必须回来重算贴合）', () => {
@@ -1088,14 +1097,14 @@ test('★★★待解锁：1-1 的三格一起压灰（承载格被卡住也带�
         '节点外的固定资源宝箱可激活 ⇒ 红台面（2026-12-16 第 250 批：固定格未通过显示红色）');
 });
 
-test('★★★已解锁未通关：三格一起换回泥土并同时挂红色 frame_01（可激活档才不叠）', () => {
+test('★★★已解锁未通关：三格一起换回红台面，与待激活一致不叠框（2026-12-18 红框退役）', () => {
     const { cells, frames } = paintLevelNodeMap({ unlocked: [328] });
     for (const cellId of [327, 328, 329]) {
         assert.equal(cells.get(cellId)!.component.spriteFrame, TILE_LOCKED,
             `cell ${cellId} 解锁那一刻跟着换回颜色`);
-        assert.equal(frames.get(cellId)!.spriteFrame, FRAME_STAGE,
-            `cell ${cellId} 已解锁未通关 ⇒ 站点自己的红框（第 216 批只撤「可激活」那一档）`);
-        assert.equal(frames.get(cellId)!.node.active, true);
+        assert.equal(frames.get(cellId)!.spriteFrame, null,
+            `cell ${cellId} 已解锁未通关 ⇒ 与待激活同款纯红、不叠框`);
+        assert.equal(frames.get(cellId)!.node.active, false);
     }
     assert.equal(frames.get(900)!.spriteFrame, null,
         '节点外的宝箱格可激活 ⇒ 不叠框');
@@ -1103,7 +1112,7 @@ test('★★★已解锁未通关：三格一起换回泥土并同时挂红色 f
         '节点外的固定资源宝箱仍是可激活态 ⇒ 红台面（第 250 批）');
 });
 
-test('★★★通关后整片一起转草地并摘掉红框（区域口径）', () => {
+test('★★★通关后整片一起转草地且不叠框（区域口径）', () => {
     const { cells, frames } = paintLevelNodeMap({ unlocked: [328], areaPassed: [328] });
     for (const cellId of [327, 328, 329]) {
         assert.equal(cells.get(cellId)!.component.spriteFrame, TILE_CLEARED,
@@ -1133,7 +1142,7 @@ test('★★paintHexes 的状态判据必须走节点代表格，不许退回逐
 });
 
 test('★TerritoryPresenter 的默认 art 字面量必须与接口同步（漏字段会静默退成 undefined）', () => {
-    const presenter = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+    const presenter = readTerritorySource('assets/script/app/territory/application/TerritoryModel.ts');
     for (const field of ['tileLocked', 'tileCleared', 'tileGray', 'tileRoad', 'frameBoss', 'frameStage', 'frameChest']) {
         assert.match(presenter, new RegExp(`${field}: null`), `Presenter 默认 art 缺字段：${field}`);
     }
@@ -1193,18 +1202,18 @@ function paintPatrolMap(options: {
     return { cells, frames };
 }
 
-test('★★★巡逻宝箱激活未通关 ⇒ 与普通关卡同款红色格面框（不是宝箱蓝框）', () => {
+test('★★★巡逻宝箱激活未通关 ⇒ 与普通关卡一致：纯红台面无框（2026-12-18 红框退役）', () => {
     const { cells, frames } = paintPatrolMap({ unlocked: PATROL_CELL_IDS });
     for (const cellId of [401, 402, 403]) {
         assert.equal(cells.get(cellId)!.component.spriteFrame, TILE_LOCKED,
             `cell ${cellId} 未通关 ⇒ 泥土`);
-        assert.equal(frames.get(cellId)!.spriteFrame, FRAME_STAGE,
-            `cell ${cellId} 已激活未挑战成功 ⇒ 红色 frameStage（原来查表落空、一格框都没有）`);
-        assert.equal(frames.get(cellId)!.node.active, true);
+        assert.equal(frames.get(cellId)!.spriteFrame, null,
+            `cell ${cellId} 已激活未挑战成功 ⇒ 与待激活同款纯红、不叠框`);
+        assert.equal(frames.get(cellId)!.node.active, false);
     }
-    assert.equal(frames.get(404)!.spriteFrame, FRAME_STAGE, '普通关卡仍是红框');
+    assert.equal(frames.get(404)!.spriteFrame, null, '普通关卡已解锁未通关同样纯红无框');
     assert.equal(frames.get(405)!.spriteFrame, null,
-        '普通宝箱已激活未领也不叠蓝框（第 253 批：未通过纯红台面）—— 巡逻宝箱改红框没把宝箱口径带跑');
+        '普通宝箱已激活未领也不叠框（第 253 批：未通过纯红台面）');
 });
 
 test('★★★巡逻宝箱还没解锁 ⇒ 一格框都不叠，红台面说话（第 216 批）', () => {
@@ -1236,16 +1245,16 @@ test('★★★挑战成功 ⇒ 整片一起转草地并摘红框，另一片与
     }
     assert.equal(cells.get(403)!.component.spriteFrame, TILE_LOCKED,
         '另一片 battleId 不同 ⇒ 仍是待挑战泥土');
-    assert.equal(frames.get(403)!.spriteFrame, FRAME_STAGE,
-        '另一片已解锁未通关 ⇒ 站点红框照挂（第 216 批只撤「可激活」档）');
+    assert.equal(frames.get(403)!.spriteFrame, null,
+        '另一片已解锁未通关 ⇒ 同样纯红无框（2026-12-18 红框退役）');
     assert.equal(frames.get(405)!.spriteFrame, null,
         '固定资源宝箱已激活未领 ⇒ 无框（第 253 批），不受巡逻区通关影响');
 });
 
-test('★★源码守卫：patrolChest 进格面框映射表且指向红框槽位', () => {
+test('★★源码守卫：patrolChest 源表不许再映射红框（2026-12-18 红框全退役）', () => {
     const code = stripComments(readFileSync(MAP_VIEW_PATH, 'utf8'));
-    assert.match(code, /patrolChest: 'frameStage'/,
-        '漏配 patrolChest ⇒ 激活后一块素泥土，读不出「这里要打」');
+    assert.doesNotMatch(code, /patrolChest: 'frameStage'/,
+        '红框退役后 patrolChest 不许再配红框（否则巡逻格又和待激活不是同一种红）');
     assert.doesNotMatch(code, /patrolChest: 'frameChest'/,
         '蓝 fram_02 是「待领取的宝箱」，不是「待挑战的怪」');
     assert.match(code, /if \(patrolPassedCells\.has\(cellId\)\) return true;/,

@@ -63,6 +63,8 @@ import * as territoryDecorationScatterModule from '../assets/script/app/territor
 import * as territoryGuideShakeModule from '../assets/script/app/territory/model/TerritoryGuideShake';
 // 原地割草机间歇动画（第 237 批）：`TerritoryMapView` 新 import 的 69023 判据，纯模型零 cc ⇒ 真模块。
 import * as territoryMowerIdleModule from '../assets/script/app/territory/model/TerritoryMowerIdle';
+// 领地红战斗地块外墙（2026-12-18，§268）：`TerritoryMapView` 新 import 的纯模型 ⇒ 真模块。
+import * as territoryBattleWallModule from '../assets/script/app/territory/model/TerritoryBattleWall';
 import { TERRITORY_MONSTER_BOX_ART_SCALE } from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
 import { isTerritoryChestSite, TERRITORY_FIXED_CHEST_ART_SCALE } from '../assets/script/app/territory/model/TerritoryMapConfig';
 
@@ -292,6 +294,7 @@ function makeMapView() {
 
             if (id === './TerritoryChestRescueHeroView') return { TerritoryChestRescueHeroView: class { sync() {} clear() {} modelTopOffset(): number | null { return null; } modelTopAnchor(): { x: number; y: number } | null { return null; } step() {} hasVisuals = false; hasVisual(): boolean { return false; } playPop(): boolean { return false; } setPopSettledHandler(): void {} } };
             if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };
+            if (id === './TerritoryStageRewardView') return { TerritoryStageRewardView: class { hasCells = false; setArt() {} sync() { return []; } clear() {} step() {} } };
             if (id === './TerritoryConditionBubbleView') return { TerritoryConditionBubbleView: class { sync() {} clear() {} applyAlternation() {} } };
             if (id === './TerritoryChestRescueBubbleView') return { TerritoryChestRescueBubbleView: class { sync() {} step() {} clear() {} } };
             // 视图小工具（dt 清洗 / 透明度写入）：真实现零 `cc`，直接给真模块。
@@ -509,7 +512,9 @@ if (id === '../model/TerritoryBuildingVariant') return territoryBuildingVariantM
         if (id === '../model/TerritoryGuideShake') return territoryGuideShakeModule;
             if (id === '../model/TerritoryConditionBubble') return territoryConditionBubbleModule;
             if (id === '../model/TerritoryMowerIdle') return territoryMowerIdleModule;
-        if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };throw new Error(`Unexpected dependency: ${id}`);
+            if (id === '../model/TerritoryBattleWall') return territoryBattleWallModule;
+        if (id === './TerritoryCharacterEmoteView') return { TerritoryCharacterEmoteView: class { hasActive = false; setArt() {} clear() {} play(): boolean { return false; } step() {} } };
+            if (id === './TerritoryStageRewardView') return { TerritoryStageRewardView: class { hasCells = false; setArt() {} sync() { return []; } clear() {} step() {} } };throw new Error(`Unexpected dependency: ${id}`);
     }
     runInNewContext(code, {
         exports: moduleExports,

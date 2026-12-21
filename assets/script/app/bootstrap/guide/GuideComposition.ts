@@ -5,6 +5,7 @@ import { GuideController, type IGuideViewState } from '../../guide/application/G
 import type { GuideStep } from '../../guide/model/GuideStepConfig';
 import { LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_BOARD, LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_UNLOCK } from '../../guide/model/GuideLineupConfig';
 import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep } from '../../guide/model/GuideStepConfig';
+import { RESCUE_CHEST_GUIDE_HAND_LIFT } from '../../guide/model/GuidePresentation';
 import { PopupManager } from '../../../framework/ui/PopupManager';
 import { PopupEvent } from '../../../framework/ui/PopupDef';
 import { ShowRewardPage } from '../../showReward/ShowRewardPage';
@@ -98,6 +99,16 @@ export interface IGuideHudRefs {
     /** `TopHud` 下 4-6 前锁定的入口排，仅 `MainTopHudToggle` 缺失时兜底。 */
     readonly topEntries: readonly Node[];
 }
+
+/**
+ * 8-2 收尾奖励的延后调度（2026-12-18）。
+ *
+ * 8-2 对话结束那一拍按配置要弹「获得奖励」弹窗，但同一时刻刚解锁的「角色」系统也要弹功能解锁弹窗：
+ * 顺序必须是「8-2 对话结束 → 功能解锁弹窗 → 图标飞到菜单栏 → 新手引导奖励弹窗」。
+ * 主界面组合层实现调度：先把解锁弹窗播完（含关闭飞行），再调用 `present` 放行奖励；
+ * 不注入调度（纯引导单测 / 对局侧）时立即放行，保持原行为。
+ */
+export type GuideFinishRewardScheduler = (present: () => void) => void;
 
 /** 主界面 HUD 解锁步骤：该步完成后（4-6 -> 5-1）才允许显示常驻 HUD。 */
 const HUD_UNLOCK_AFTER_STEP = '4-6';
@@ -233,7 +244,8 @@ export class GuideComposition extends ControllerBase {
 
     constructor(private readonly context: IControllerContext, private root: Node,
         private readonly phase: 'main' | 'battle', private territoryView: MainTerritoryMap | null = null,
-        private hudRefs: IGuideHudRefs | null = null) {
+        private hudRefs: IGuideHudRefs | null = null,
+        private readonly scheduleFinishReward: GuideFinishRewardScheduler | null = null) {
         super(context, 'guide-composition');
         this.mapPresented = !this.territoryView;
         this.own(() => this.clearRewardHoldTimer());
@@ -960,6 +972,9 @@ export class GuideComposition extends ControllerBase {
             return {
                 node: mapNode, shape: 'hex', extra: this.territoryView?.getGuideFocusExtraNodes(key) ?? [],
                 ...(levelFallback ? { levelFallback: true } : {}),
+                // 巡逻宝箱（救援格）头顶挂着讲话气泡：手指上抬让出气泡，回退指关卡格时不抬（§265）。
+                ...(key === 'Map/Chest_Rescue' && !levelFallback
+                    ? { handOffsetY: RESCUE_CHEST_GUIDE_HAND_LIFT } : {}),
             };
         }
         if (!this.canvas?.isValid) return null;
@@ -1159,6 +1174,19 @@ export class GuideComposition extends ControllerBase {
     }
 
     /**
+     * 8-2 收尾对话是否还没有结束（含演出等待 / 台词阶段）。
+     *
+     * 功能解锁弹窗要排在 8-2 对话之后（2026-12-18）：`MainTabsComposition` 刷新锁态时用这里压住弹窗，
+     * 等 8-2 完成那一拍 `showFinishReward` 走的调度再把它放出来。
+     */
+    isHoldingFeatureUnlockPopup(): boolean {
+        if (this.latestState?.finished) return false;
+        const state = this.latestState;
+        if (state && this.stepDistance(state.stepId, REWARD_HOLD_STEP) === 0) return true;
+        return (this.controller?.mainStepId ?? '') === REWARD_HOLD_STEP;
+    }
+
+    /**
      * 收尾步（8-2）完成这一拍：按该步 `rewardJson`（`GuideStep.rewards`）主动弹「获得奖励」弹窗。
      *
      * 用户 2026-12-15：「引导完成获得奖励，主动弹出奖励弹窗」。奖励发放仍由服务端按完成上报处理
@@ -1166,20 +1194,28 @@ export class GuideComposition extends ControllerBase {
      * —— 原先只弹一条「新手引导完成，获得奖励」Toast，玩家看不到到底得了什么。
      * 明细取表里该步的 `rewards`（真表 8-2 挂 `10010 ×30`，`pro` 当前恒 10000 必得）；
      * 没配奖励或开窗失败退回 Toast，别让完成引导后毫无反馈。
+     *
+     * 2026-12-18：奖励弹窗先交给主界面组合层调度 —— 8-2 刚解锁的「角色」解锁弹窗要先弹，
+     * 等图标飞到菜单栏（弹窗关闭）后再放行这个奖励弹窗；没有调度者时立即弹。
      */
     private showFinishReward(stepId: string): void {
         const rewards = this.steps.find(step => step.stepId === stepId)?.rewards ?? [];
-        if (!rewards.length) {
-            Toast.show(GUIDE_FINISH_REWARD_TOAST);
-            return;
-        }
-        const goods = rewards.map(reward => ({ resId: reward.resId, number: reward.number }));
-        showRewardQueued(goods, {
-            onFailed: error => {
-                console.error('[GuideComposition] 引导完成奖励弹窗打开失败', error);
-                if (!this.isDisposed) Toast.show(GUIDE_FINISH_REWARD_TOAST);
-            },
-        });
+        const present = (): void => {
+            if (this.isDisposed) return;
+            if (!rewards.length) {
+                Toast.show(GUIDE_FINISH_REWARD_TOAST);
+                return;
+            }
+            const goods = rewards.map(reward => ({ resId: reward.resId, number: reward.number }));
+            showRewardQueued(goods, {
+                onFailed: error => {
+                    console.error('[GuideComposition] 引导完成奖励弹窗打开失败', error);
+                    if (!this.isDisposed) Toast.show(GUIDE_FINISH_REWARD_TOAST);
+                },
+            });
+        };
+        if (this.scheduleFinishReward) this.scheduleFinishReward(present);
+        else present();
     }
 
     private hasRewardPopupOpen(): boolean {

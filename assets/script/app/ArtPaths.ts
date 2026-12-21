@@ -406,6 +406,9 @@ export const TERRITORY_MOWER_SMOKE_ART_ROOT = `${ART_ROOT}/territory/mower_smoke
  */
 export const ARTIFACT_CLAIM_BURST_ART_ROOT = `${ART_ROOT}/effects/artifact_claim_burst`;
 
+/** 神器充能飞行粒子的到达暖环（`artifact_fly_ring.png`，battle 分包，白色柔边圆环可染色）。 */
+export const ARTIFACT_FLY_FX_ART_ROOT = `${ART_ROOT}/effects/artifact_fly_fx`;
+
 /** 月卡礼包美术。 */
 export const MONTHCARD_ART_ROOT = `${ART_ROOT}/monthcard`;
 

@@ -67,7 +67,7 @@ function bothTables(name: string): Array<Array<Record<string, unknown>>> {
 // ── 一、配表 ──────────────────────────────────────────────────────────────────
 
 test('101702 噬血蔓延：主链是 unit 域吸血绝对值（add），不是旧「爆囊扩散」的攻速', () => {
-    const tiers = [0.30, 0.34, 0.38];
+    const tiers = [0.10, 0.20, 0.30];
     for (const rows of bothTables('pvpSkillPlan')) {
         const hits = rows.filter((row) => Number(row.skillChainId) === 101702)
             .sort((left, right) => Number(left.skillLevel) - Number(right.skillLevel));
@@ -80,7 +80,7 @@ test('101702 噬血蔓延：主链是 unit 域吸血绝对值（add），不是�
             assert.equal(row.operation, ZCStatOperation.Add, `L${index + 1} 必须 add`);
             assert.ok(Math.abs(Number(row.value) - tiers[index]) < 1e-9, `L${index + 1} 吸血 ${tiers[index]}`);
             assert.equal(Number(row.unlockHeroLevel), [3, 16, 26][index], `L${index + 1} 解锁档位`);
-            assert.ok(!params(row).splashDamageRate || true);
+            assert.match(String(row.desc), new RegExp('普攻造成伤害的' + tiers[index] * 100 + '%'));
             assert.equal(params(row).attackSpeed, undefined, '旧的攻速尾巴必须整条清掉');
         }
     }
@@ -200,7 +200,7 @@ test('K 表三条链：名称 / 描述 / 修改器引用都跟计划行同档', 
         for (const [tier, row] of blood.entries()) {
             assert.equal(String(row.name), '噬血蔓延');
             assert.equal(Number(row.unlockarmylevel), [3, 16, 26][tier]);
-            assert.deepEqual(row.modfiy, [94017021 + tier, 94917021 + tier], `L${tier + 1} 主链 + 子链两段引用`);
+            assert.deepEqual(row.modfiy, [94017021 + tier], 'UI 表只引用主链，子链由技能计划合并');
             assert.match(String(row.desc), /扩散段按50%折算/, `L${tier + 1} 文案要写清扩散段折算`);
         }
         const actives = [
@@ -268,7 +268,7 @@ function makeHarness(options: IHarnessOptions = {}) {
     } as ZCUnitDefinition;
 
     const runtime: ZCSkillRuntimeDefinition = {
-        unitId: '68024', skillId: 30671, behaviorKey: 'skill_params',
+        unitId: '68024', skillId: 30671, behaviorKey: 'self_aura', behaviorKeys: ['self_aura', 'random_strike'],
         trigger: 'none', stateMode: 1, parameters: { ...(options.parameters ?? {}) },
     };
 
@@ -434,9 +434,12 @@ test('冰山陨落：auraAtTarget 把圆心搬到受击目标，换 27 帧序列
 
     // 第 62 批起冰山陨落改用单条序列帧区域事件，替代旧的冰锥弹道雨与命中特效。
     const events = harness.state.combatEvents as Array<Record<string, unknown>>;
-    const slams = events.filter((event) => event.effectPrefabPath === ZC_EFFECT_PATHS.iceSlam);
-    assert.equal(slams.length, 1, '整段演出只推一条冰山事件');
-    const slam = slams[0];
+    const slams = events.filter(event => event.effectPrefabPath === ZC_EFFECT_PATHS.iceSlam);
+    assert.deepEqual(slams.map(event => event.sourceUnitId).sort(), [harness.source.id, harness.target.id].sort(),
+        '双方各自施放一次，不得重复或漏播');
+    const ownSlams = slams.filter(event => event.sourceUnitId === harness.source.id);
+    assert.equal(ownSlams.length, 1, '整段演出只推一条冰山事件');
+    const slam = ownSlams[0];
     assert.equal(slam.sourceUnitId, harness.source.id);
     assert.deepEqual([slam.toX, slam.toY], [60, 0], '冰山落在圆心上（受击目标脚下）');
     assert.equal(slam.radius, zones[0].radius, '表现半径与判定半径同源');
@@ -490,22 +493,29 @@ test('冰山陨落：三档文案都写「受击目标位置」（计划行 + �
 });
 
 test('前置矩形喷火保留350表值长度，All圆形光环无实际命中目标不空放', () => {
+    // 选敌判断由 tick 的 skillGateCast 在真正施放前执行。
+    function trigger(h: ReturnType<typeof makeHarness>, x: number): void {
+        h.target.freeX = x;
+        h.triggerContext.runtimeOf = unit => unit === h.source ? skillRuntimeForTest(unit, h.context) : undefined;
+        h.triggerContext.unitPosition = h.context.unitPosition;
+        h.triggerContext.selectSkillTarget = (_unit, _radius, _mode, canHit) =>
+            canHit?.(h.target.freeX, h.target.freeY) ? h.target : null;
+        h.step(0.05);
+        h.step(1);
+    }
     const flame = {
-        auraSeconds: 4, auraInterval: 1, auraRadius: 175, auraForward: 175,
+        auraCooldown: 1, auraSeconds: 4, auraInterval: 1, auraRadius: 175, auraForward: 175,
         auraTriggerRange: 350, auraRectHalfHeight: 70, auraFaceTarget: 1, auraDamageRate: 1,
     };
     const h = makeHarness({ parameters: flame });
-    h.target.freeX = 80;
-    assert.equal(ZCSkillResolutionSystem.castSelfAura(h.state, h.source, h.context, skillRuntimeForTest(h.source, h.context)), true);
+    trigger(h, 80);
     assert.equal(h.state.groundZones[0].x, 52.5);
     assert.equal(h.state.groundZones[0].rectHalfLength, 52.5);
     const outside = makeHarness({ parameters: flame });
-    outside.target.freeX = 106;
-    assert.equal(ZCSkillResolutionSystem.castSelfAura(outside.state, outside.source, outside.context, skillRuntimeForTest(outside.source, outside.context)), false);
+    trigger(outside, 106);
     assert.equal(outside.state.groundZones.length, 0);
-    const circle = makeHarness({ parameters: { auraRadius: 100, auraSeconds: 2, auraDamageRate: 1, auraTargetMode: 2 } });
-    circle.target.freeX = 60;
-    assert.equal(ZCSkillResolutionSystem.castSelfAura(circle.state, circle.source, circle.context, skillRuntimeForTest(circle.source, circle.context)), false);
+    const circle = makeHarness({ parameters: { auraCooldown: 1, auraRadius: 100, auraSeconds: 2, auraDamageRate: 1, auraTargetMode: 2 } });
+    trigger(circle, 60);
     assert.equal(circle.state.groundZones.length, 0);
 });
 

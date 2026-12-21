@@ -75,6 +75,8 @@ export interface IZCGamePreparedResources {
     unknownResourceFrame: SpriteFrame | null;
     neutralResourceFrames: ReadonlyMap<string, SpriteFrame>;
     goldCoinFrame: SpriteFrame | null;
+    artifactFlyGlowFrame?: SpriteFrame | null;
+    artifactFlyRingFrame?: SpriteFrame | null;
     buildingFrames: ReadonlyMap<string, SpriteFrame>;
     unitOutlineCopyEffect: EffectAsset | null;
 

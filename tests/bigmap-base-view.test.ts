@@ -46,7 +46,7 @@ class Transform {
     }
 }
 class Sprite { static SizeMode = { RAW: 1, CUSTOM: 0 }; static Type = { SLICED: 1 }; node!: MockNode; spriteFrame: unknown = null; }
-class Graphics { node!: MockNode; strokes = 0; clear() { this.strokes = 0; } fill() {} stroke() { this.strokes++; } rect() {} ellipse() {} moveTo() {} lineTo() {} close() {} }
+class Graphics { node!: MockNode; enabled = true; strokes = 0; clears = 0; clear() { this.clears++; this.strokes = 0; } fill() {} stroke() { this.strokes++; } rect() {} ellipse() {} moveTo() {} lineTo() {} close() {} }
 class Label { static HorizontalAlign = { CENTER: 0 }; static Overflow = { SHRINK: 0 }; node!: MockNode; }
 class Mask { static Type = { GRAPHICS_RECT: 0 }; node!: MockNode; }
 class Color { static WHITE = {}; constructor(..._args: number[]) {} }
@@ -165,25 +165,37 @@ test('400格基地使用同一背景内容层，空格平时隐藏，屏外建�
 test('平时整片格子隐藏：只有建造 / 搬移态才点亮可放置区域，退出后恢复干净场景', () => {
     const { view, render } = harness();
     const empty = view.slots.get(209)!;
+    const selectionLayerOf = () => (view as unknown as {
+        selectionLayer: Graphics | null;
+    }).selectionLayer;
     const terrainOf = (hexId: number) => (view as unknown as {
         terrainByHex: Map<number, { node: { active: boolean } }>;
     }).terrainByHex.get(hexId)!;
-    // 平时：不描边、不挂名字牌、地皮整片隐藏（2026-12-08 用户口径）。
-    assert.equal(empty.selection.strokes, 0);
+    // 平时：单层共享选区关闭、不描边、不挂名字牌、地皮整片隐藏（2026-12-08 用户口径）。
+    assert.equal(selectionLayerOf()?.strokes ?? 0, 0);
+    assert.equal(selectionLayerOf()?.enabled ?? false, false);
     assert.equal(empty.name.node.active, false);
     assert.equal(terrainOf(209).node.active, false);
     render({ ui: { pendingBuildingId: 2 } });
-    assert.equal(empty.selection.strokes, 1, '建造态给已开放的空格描可放性边');
+    assert.equal(selectionLayerOf()?.enabled, true, '建造态开启单层共享选区');
+    assert.equal(selectionLayerOf()?.strokes, 399, '建造态给 399 个已开放空格描可放性边');
+    const clears = selectionLayerOf()?.clears;
+    render({ ui: { pendingBuildingId: 2 } });
+    assert.equal(selectionLayerOf()?.clears, clears, '相同选择签名不得清空共享绘制层');
+    assert.equal(selectionLayerOf()?.strokes, 399);
     assert.equal(terrainOf(209).node.active, true, '建造态点亮可放置区域');
     assert.equal(empty.name.node.active, false, '空地不再挂「空地」名字牌');
     render({ ui: { pendingBuildingId: 0 } });
-    assert.equal(empty.selection.strokes, 0);
+    assert.equal(selectionLayerOf()?.strokes ?? 0, 0);
+    assert.equal(selectionLayerOf()?.enabled ?? false, false);
     assert.equal(terrainOf(209).node.active, false);
     render({ ui: { pendingMoveInstanceId: 7 } });
-    assert.equal(empty.selection.strokes, 1);
+    assert.equal(selectionLayerOf()?.enabled, true);
+    assert.equal(selectionLayerOf()?.strokes, 399);
     assert.equal(terrainOf(209).node.active, true);
     render({ ui: { pendingMoveInstanceId: 0 } });
-    assert.equal(empty.selection.strokes, 0);
+    assert.equal(selectionLayerOf()?.strokes ?? 0, 0);
+    assert.equal(selectionLayerOf()?.enabled ?? false, false);
     assert.equal(terrainOf(209).node.active, false);
     assert.equal(empty.name.node.active, false);
 });

@@ -232,15 +232,20 @@ test('B1 主城七格与战令四格用的是**同一个** `TabButton.prefab`', 
     assert.deepEqual([...battle].sort(), ['Tab1', 'Tab2', 'Tab3', 'Tab4'], '战令四格没指向共用件');
 });
 
-test('B2 两个旧的私有页签组件已从 prefab 里彻底退场（防 cid 抄错成 MissingScript）', () => {
-    const oldCids = [
-        scriptCid('assets/script/app/battletoken/BattleTokenTabButton.ts'), // 战令旧件
-    ];
-    for (const [path, prefab] of [[MAINROOT_PATH, MAINROOT], [BATTLETOKEN_PATH, BATTLETOKEN]] as const) {
-        const raw = JSON.stringify(prefab);
-        for (const cid of oldCids) {
-            assert.ok(!raw.includes(cid), `${path} 里还挂着旧页签组件 ${cid}`);
-        }
+test('B2 两个宿主只挂现役脚本，已删除的私有页签组件或 MissingScript 都会报错', () => {
+    const hosts = [
+        [MAINROOT_PATH, MAINROOT, ['app/main/MainTabHost']],
+        [BATTLETOKEN_PATH, BATTLETOKEN, [
+            'app/battletoken/BattleTokenBuyButton', 'app/battletoken/BattleTokenRewardSlot',
+            'app/battletoken/BattleTokenRow', 'app/battletoken/BattleTokenProgressBar',
+            'app/battletoken/BattleTokenPage', 'vscrollview/VScrollView', 'app/common/RedDot',
+        ]],
+    ] as const;
+    for (const [path, prefab, scripts] of hosts) {
+        const actual = new Set(prefab.map(entry => entry.__type__).filter(type =>
+            typeof type === 'string' && !type.includes('.') && type !== 'CCPropertyOverrideInfo'));
+        const expected = new Set(scripts.map(name => scriptCid(`assets/script/${name}.ts`)));
+        assert.deepEqual(actual, expected, `${path} 存在丢失或未知脚本`);
     }
     // 反向：共用件的组件 cid 只住在子 prefab 里 ⇒ 两个宿主的 prefab 里**不该**出现它，
     // 但都必须出现共用 prefab 自身的 uuid（否则就是又抄了一份内联节点）
@@ -429,8 +434,10 @@ test('C4 冒险入口开放，联盟禁用态仍走统一名单', () => {
     assert.match(model, /case MainTab\.Alliance: return \{ kind: MainTabTarget\.Page, path: 'ui\/League\/LeagueTab', bundle: MAIN_PAGES_BUNDLE \}/,
         '联盟页面路径保留在 switch 内部');
     // 启用态必须走统一判定：12-08 起 `open` 表可逐格覆盖静态名单，宿主改调 `isTabLocked(tab)`
-    // （表里有这格以表为准、没有才回落 `isMainTabLocked`）—— 断言仍守「启用态只来自这一处判定」。
-    assert.match(host, /button\.setEnabled\(!this\.isTabLocked\(tab\)\)/);
+    // （表里有这格以表为准、没有才回落 `isMainTabLocked`）；2026-12-18 再叠一层解锁弹窗按住状态：
+    // 数据解锁后还要等图标飞到页签图标中心（`releaseFeatureUnlock`）才点亮。
+    assert.match(host, /button\.setEnabled\(!this\.isTabLocked\(button\.tabType\) && !this\.isUnlockHeld\(button\.tabType\)\)/,
+        '启用态只来自 syncTabEnabled 的统一判定（表锁态 + 解锁动画按住）');
     assert.match(host, /private isTabLocked\(tab: number\): boolean \{\s*const lock = this\.featureLocks\.get\(tab\);[\s\S]*?isMainTabLocked\(tab\)/,
         '`isTabLocked` 必须「表优先、静态名单兜底」');
     assert.doesNotMatch(host, /type !== MainTab\.Challenge/, '宿主里别再单独判挑战');

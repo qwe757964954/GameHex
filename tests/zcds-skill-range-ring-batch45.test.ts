@@ -1,3 +1,4 @@
+import { ZCCombatEventType } from '../assets/script/app/generated/refGen/ZCConfigEnums';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -202,7 +203,7 @@ test('范围圈事件：纯表现、圆形落在判定圆心、寿命 = 技能�
     }), true);
     assert.equal(state.combatEvents.length, 1);
     const [event] = state.combatEvents;
-    assert.equal(event.type, 'area');
+    assert.equal(event.type, ZCCombatEventType.Area);
     assert.equal(event.effectPrefabPath, ZC_SKILL_RANGE_RING_PREFAB_PATH);
     //  🔴 圈只负责「让人看见」，伤害一律由原链结算；写个非 0 就等于给技能白送一次群伤。
     assert.equal(event.damage, 0);

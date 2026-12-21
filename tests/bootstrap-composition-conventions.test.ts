@@ -5,7 +5,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
-import { LoginUiEvent } from '../assets/script/app/login/LoginEvents';
+import { LoginOutput, LoginUiEvent } from '../assets/script/app/login/LoginEvents';
 import type { ILoginControllerOptions } from '../assets/script/app/login/LoginController';
 import { createControllerContext } from './helpers/controller-context';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
@@ -25,7 +25,9 @@ test('bootstrap lifecycle entry points delegate controller/model construction to
             'BattleComposition.ts', 'CardPopupComposition.ts', 'GuideComposition.ts', 'LeagueCreatePopupComposition.ts',
             'LeagueDonatePopupComposition.ts', 'LeaguePopupComposition.ts', 'LoginComposition.ts',
             'MainPageComposition.ts', 'MainTabsComposition.ts', 'MatchingComposition.ts',
-            'PostLoginComposition.ts',
+            'MinePopupComposition.ts', 'MonthCardGiftPopupComposition.ts', 'PostLoginComposition.ts',
+            'RankMatchPopupComposition.ts', 'RoleSkinPopupComposition.ts', 'StaminaHarvestPopupComposition.ts',
+            'TowerPopupComposition.ts', 'TreasurePopupComposition.ts', 'WallPopupComposition.ts',
         ],
     );
     for (const file of files) {
@@ -91,7 +93,7 @@ function loginFixture(activationFails = false, cleanupFails = false) {
         if (name.endsWith('/ControllerBase')) return { ControllerBase };
         if (name.endsWith('/ResourceScope')) return { ResourceScope };
         if (name.endsWith('/EventMgr')) return { EventMgr };
-        if (name.endsWith('/LoginEvents')) return { LoginUiEvent };
+        if (name.endsWith('/LoginEvents')) return { LoginOutput, LoginUiEvent };
         if (name.endsWith('/EngineMain')) return { EngineMain: { isMiniGameWeiXin: false, isMiniGameDouyin: false } };
         if (name.endsWith('/CardRepository')) return { cardRepository: { bindHeroSession: value => { assert.equal(value, null); calls.push('clear-heroes'); } } };
         if (name.endsWith('/LoginRoot')) return { LoginRoot: class { configureGateway() {} } };

@@ -135,3 +135,47 @@ test('接线：进页面 / 换章与预告回位都改走 territoryDefaultCamera
     assert.match(restore, /territoryDefaultCameraCell\(\s*state\.map\.sites, state\.stageByCell, state\.progress, state\.map\.startCellId\)/,
         '预告演完回位也回到同一个默认相机格');
 });
+
+test('接线：从其他主城页签切回领地（保活恢复）同样复位默认相机；挂起期间忽略镜头命令', () => {
+    const source = readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8');
+    const suspendAt = source.indexOf('suspendForTabSwitch(): void {');
+    assert.ok(suspendAt > 0);
+    const suspend = source.slice(suspendAt, source.indexOf('\n    /** 从其他主城页签切回领地页', suspendAt));
+    assert.match(suspend, /this\.mapView\?\.stopChestPerformances\?\.\(\);/,
+        '挂起时收掉开箱 / 推镜镜头（隐藏期间 update 停跑不会自己归位）');
+    assert.match(suspend, /this\.guidePendingCell = null;/, '挂起时作废排队的「挪到下一格」');
+    assert.match(suspend, /this\.guidePendingDelay = 0;/, '排队延迟一并清零');
+
+    const resumeAt = source.indexOf('resumeFromTabSwitch(): void {');
+    assert.ok(resumeAt > 0);
+    const resume = source.slice(resumeAt, source.indexOf('\n    /**', resumeAt + 10));
+    const resetCall = resume.indexOf('this.resetCameraForTabReturn();');
+    const dirtyRender = resume.indexOf('if (this.renderDirtyWhileSuspended)');
+    assert.ok(resetCall > 0, '切回必须调 resetCameraForTabReturn');
+    assert.ok(dirtyRender > resetCall,
+        '默认相机复位要排在补画那一帧之前（补画不再带 resetScroll）');
+
+    const resetAt = source.indexOf('private resetCameraForTabReturn(): void {');
+    assert.ok(resetAt > 0, '要有 resetCameraForTabReturn');
+    const reset = source.slice(resetAt, source.indexOf('\n    onDestroy', resetAt));
+    assert.match(reset, /territoryDefaultCameraCell\(\s*state\.map\.sites, state\.stageByCell, state\.progress, state\.map\.startCellId\)/,
+        '切回默认落点与进页面 / 换章同一个选点函数');
+    const zoomAt = reset.indexOf('this.mapView?.resetMapZoom()');
+    const scrollAt = reset.indexOf('this.scrollToCell(cellId, layout, 0, 0)');
+    assert.ok(zoomAt > 0 && scrollAt > zoomAt, '先复位默认倍率，再按 0 秒瞬时落位到默认相机格');
+    assert.match(reset, /this\.mapView\?\.stopChestPerformances\?\.\(\);/,
+        '切回时再兜底收一次开箱 / 推镜镜头');
+    assert.match(reset, /this\.focusCell = null;/, '一次性焦点格（回城 / 引导）作废，不许切回又拽走镜头');
+    assert.match(reset, /this\.returnCamera = null;/, '一次性战斗返回相机作废（保活恢复按默认相机格落位）');
+
+    const commandAt = source.indexOf('case TerritoryViewCommand.FocusCell:');
+    assert.ok(commandAt > 0);
+    const focusCase = source.slice(commandAt, source.indexOf('case TerritoryViewCommand.FocusNextUnlock:', commandAt));
+    assert.match(focusCase, /if \(this\.suspended\) break;/,
+        '挂起（不可见）期间收到的 FocusCell 不许在未对齐视口的 ScrollView 上滚');
+    assert.match(source, /case TerritoryViewCommand\.FocusNextUnlock: if \(!this\.suspended\) this\.focusNextUnlockCell\(\);/,
+        '挂起期间收到的 FocusNextUnlock 同样忽略');
+    const viewSource = readFileSync('assets/script/app/territory/view/TerritoryMapView.ts', 'utf8');
+    assert.match(viewSource, /stopChestPerformances\(\): void \{\s*if \(this\.isChestPlaying \|\| this\.chestCameraActive\) this\.stopChestPlay\(\);/,
+        '视图侧收镜头沿用换章同一处置 stopChestPlay()（归位 MapLayer + 放开输入锁）');
+});

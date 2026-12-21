@@ -172,18 +172,18 @@ test('关卡入口按真实 levelId 匹配：只认「点得动」的格，且�
 test('步骤表补齐关卡入口和卡牌入口，苏醒两步保持无焦点', () => {
     const table = read('assets/remoteRef/guideStep.json');
     const rows = table.v.map((row: unknown[]) => Object.fromEntries(table.k.map((key: string, i: number) => [key, row[i]])));
-    for (const id of ['1-1', '1-2']) assert.equal(rows.find(row => row.stepId === id).focusNode, '');
+    for (const id of ['1-1', '1-2']) assert.equal(rows.find(row => row.stepId === id).focusNode ?? '', '');
     assert.equal(rows.find(row => row.stepId === '4-1').focusNode, 'Map/Level_10001');
     assert.equal(rows.find(row => row.stepId === '5-1').focusNode, 'Main/CardEntry');
     assert.equal(rows.find(row => row.stepId === '4-2').completeCond, 'battleEntered');
     // 战场教学插在 4-2 与抽卡展示之间：4-3 缩放（焦点为空、判据 battleZoomed）、
     // 4-4 规则（点任意处），抽卡展示顺延到 4-5。
-    assert.equal(rows.find(row => row.stepId === '4-3').focusNode, '');
+    assert.equal(rows.find(row => row.stepId === '4-3').focusNode ?? '', '');
     assert.equal(rows.find(row => row.stepId === '4-3').requireAction, 'pinch');
     assert.equal(rows.find(row => row.stepId === '4-3').completeCond, 'battleZoomed');
     assert.equal(rows.find(row => row.stepId === '4-4').completeCond, 'click');
     assert.equal(rows.find(row => row.stepId === '4-5').focusNode, 'Battle/DrawnCard');
-    assert.equal(rows.find(row => row.stepId === '4-5').requireAction, '');
+    assert.equal(rows.find(row => row.stepId === '4-5').requireAction ?? '', '');
     assert.equal(rows.find(row => row.stepId === '4-5').completeCond, 'cardRevealFinished');
     // 2026-12-14 主链尾巴按 v02 重排：`6-1 前往救援` 高亮 267 那颗巡逻宝箱 → `8-2 解救完成` 收尾。
     // 当天又把原 `6-2 拯救完成` 并进 `8-2`（两步合成一步，奖励只发一份）；旧 `7-1`（高亮底栏任务入口、
@@ -197,7 +197,7 @@ test('步骤表补齐关卡入口和卡牌入口，苏醒两步保持无焦点',
     assert.equal(rescue.maskType, 'none', '2026-12-16：6-1 改弱引导（点击后光圈/手指消失，回退到 1-1 时不再挡关卡面板）');
     assert.equal(rows.some(row => row.stepId === '6-2'), false, '`6-2` 已并入 8-2，不许留半截');
     const finish = rows.find(row => row.stepId === '8-2');
-    assert.equal(finish.focusNode, '', '收尾步没有焦点控件（打完救援关回主界面）');
+    assert.equal(finish.focusNode ?? '', '', '收尾步没有焦点控件（打完救援关回主界面）');
     assert.equal(finish.maskType, 'full', '收尾压暗：入队三句念完再放玩家去点角色');
     assert.equal(finish.completeCond, 'click', '`D20` 三句要玩家读完点掉，不能一回城就自动完成');
     assert.equal(finish.triggerType, 'prevDone', '它是主链收尾步，不再是点名播放的旁支');

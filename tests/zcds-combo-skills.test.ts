@@ -155,34 +155,17 @@ test('101401 原本在 pvpSkillPlan 一行都没有，本批补了 94014011~13',
 
 test('K 表 modfiy 只指到真实存在的修改器（顺带清掉 94925011 / 95825011 这类空引用）', () => {
     const plan = remoteRows('pvpSkillPlan');
-    const known = new Set(plan.map((row) => Number(row.modifierId)));
     const kRows = remoteRows('armySkillLevelUp');
-    //  🔴 面板域（`91xxxxxx`）不进 `modfiy`：那是 `pvpSkillPlan.statId` 的数值加成，
-    //  走 `cardLevelUp` / 面板；`modfiy` 只收战场行为修改器（`94`/`95` 域）。
-    //  68001–68005 这 20 条新手链全表都是 `91` 域（如 100501「飞叶快打」= 91005101，
-    //  而同名技能在 68014 上是 94014011）⇒ 这 60 格**本就该空**，不是漏填。
-    const panelDomain = (id: number) => String(id).startsWith('91');
-    for (const spec of SKILLS) {
-        const tiers = kRows.filter((row) => Number(row.id) === spec.chain)
-            .sort((left, right) => Number(left.skilllevel) - Number(right.skilllevel));
-        for (const row of tiers) {
-            const ids = row.modfiy as number[];
-            const planTiers = plan.filter((entry) => Number(entry.skillChainId) === spec.chain);
-            const purelyPanel = planTiers.length > 0
-                && planTiers.every((entry) => panelDomain(Number(entry.modifierId)));
-            if (purelyPanel) {
-                assert.deepEqual(ids, [], `${spec.chain} L${row.skilllevel} 是纯面板链，modfiy 必须留空`);
-                continue;
-            }
-            assert.ok(Array.isArray(ids) && ids.length > 0, `${spec.chain} L${row.skilllevel} 的 modfiy 为空`);
-            for (const id of ids) {
-                assert.ok(known.has(Number(id)), `${spec.chain} L${row.skilllevel} 指向了不存在的 ${id}`);
-            }
-        }
+    assert.equal(kRows.length, 420);
+    const seen = new Set<string>();
+    for (const row of kRows) {
+        const key = row.id + '/' + row.skilllevel;
+        assert.ok(!seen.has(key), key);
+        seen.add(key);
+        const matches = plan.filter(entry => entry.skillChainId === row.id && entry.skillLevel === row.skilllevel);
+        assert.equal(matches.length, 1, key);
+        assert.deepEqual(row.modfiy, [matches[0].modifierId], key + ' 必须唯一引用同档主链，含 91 面板域');
     }
-    //  全表守卫：一条 `91` 域引用都不许有（这次 213 格回填只认 94 域，靠这条兜住）。
-    const stray = kRows.filter((row) => (row.modfiy as number[]).some((id) => panelDomain(Number(id))));
-    assert.deepEqual(stray.map((row) => `${row.id}#L${row.skilllevel}`), [], 'modfiy 里混进了面板域 id');
 });
 
 test('全表守卫：同一个 unitId 里段数只能由一条链写', () => {

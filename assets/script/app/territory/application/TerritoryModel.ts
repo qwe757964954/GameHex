@@ -1,125 +1,111 @@
-import type { TerritoryRandomCellOpenCheck } from '../../../core/territory/TerritoryRandomResourceRules';
-import { NetFailureReason } from '../../../core/types/NetResult';
 import { isResourceLoadCancelled } from '../../../core/asset/ResourceLoadQueue';
+import type { TerritoryRandomCellOpenCheck } from '../../../core/territory/TerritoryRandomResourceRules';
 import {
     canClaimTerritoryRandomResource,
     canOpenTerritoryRandomCell,
     selectTerritoryRandomResourceCell,
 } from '../../../core/territory/TerritoryRandomResourceRules';
-import {
-    buildTerritoryHud,
-    buildTerritoryLevelInfo,
-    buildTerritoryLevelTip,
-    buildTerritoryPlayerStage,
-    buildTerritoryInventorySummary,
-    buildTerritoryIdleRewardNames,
-} from './TerritoryProjection';
+import { NetFailureReason } from '../../../core/types/NetResult';
 import type { ZCBattleStart } from '../../battle/BattleStartModel';
 import {
+    ZC_BATTLE_TYPE_CHAPTER,
     chapterCellBattleParams,
     chapterTreasureBattleParams,
-    ZC_BATTLE_TYPE_CHAPTER,
 } from '../../battle/BattleStartModel';
+import { isGuideEventStepPlayed, reportGuideComplete, requestGuideEventStep } from '../../guide/application/GuideEvents';
+import { BOSS_10005_LEVEL_ID, BOSS_10005_POST_DIALOG } from '../../guide/model/GuideBoss10005Config';
+import { LINEUP_GUIDE_CELL_ID, LINEUP_GUIDE_DIALOG } from '../../guide/model/GuideLineupConfig';
+import { WRITE_TIMEOUT_MS } from '../../net/Timeouts';
 import { TERRITORY_BATTLE_STATUS } from '../model/TerritoryBattleStatus';
-import type { TerritoryCampaignStage } from '../model/TerritoryCampaignConfig';
-import type { TerritoryGradeProModifier } from '../model/TerritoryCampaignConfig';
+import { buildTerritoryBonusCards, territoryCellHostsModel } from '../model/TerritoryBonusCard';
+import type { TerritoryCampaignStage, TerritoryGuardMonster } from '../model/TerritoryCampaignConfig';
 import {
     TERRITORY_IDLE_REWARD_MAX_HOURS_FALLBACK,
     TERRITORY_LEVEL_AUTO_START_FALLBACK,
 } from '../model/TerritoryCampaignConfig';
 import type { ITerritoryCellState } from '../model/TerritoryCellBitSet';
 import { territoryRevealedCells } from '../model/TerritoryCellReveal';
-import { territoryPreviewCells } from '../model/TerritoryPreview';
-import type { ITerritoryPreviewRule } from '../model/TerritoryPreviewConfig';
 import {
     EMPTY_CHEST_RESCUE_RULES,
-    rescueRuleOfCell,
     type ITerritoryChestRescueRule,
+    rescueRuleOfCell,
 } from '../model/TerritoryChestRescueConfig';
-import type { ITerritoryChapterChest } from '../model/TerritoryTreasureChests';
 import { type ITerritoryGrantedReward, readTerritoryGrantedRewards } from '../model/TerritoryGrantedReward';
 import { type TerritoryIdleRewardGain, type TerritoryIdleRewardSource, initializeTerritoryIdleRewards } from '../model/TerritoryIdleReward';
-import { type TerritoryMapConfig, type TerritorySite, configureTerritoryMap, isTerritoryBattleSite, isTerritoryChestSite, isTerritoryModelRewardId, TERRITORY_SITE_TYPE, TERRITORY_SILVER_CHEST_REWARD_ID } from '../model/TerritoryMapConfig';
-import { buildTerritoryBonusCards, territoryCellHostsModel } from '../model/TerritoryBonusCard';
+import { TERRITORY_SILVER_CHEST_REWARD_ID, TERRITORY_SITE_TYPE, type TerritoryMapConfig, type TerritorySite, configureTerritoryMap, isTerritoryBattleSite, isTerritoryChestSite, isTerritoryModelRewardId } from '../model/TerritoryMapConfig';
 import { type ITerritoryMapLayout, buildTerritoryMapLayout } from '../model/TerritoryMapLayout';
-import type { ITerritoryMapCamera } from '../model/TerritoryMapZoom';
-import { territoryPatrolAnchorCell, territoryPatrolChestPreview } from '../model/TerritoryMonsterPatrol';
 import { type ITerritoryMonsterBox, withTerritoryMonsterBox } from '../model/TerritoryMonsterBox';
-import { type ITerritoryPrerequisiteFocus, territoryPrerequisiteFocus } from '../model/TerritoryPrerequisite';
-import { type TerritoryProgressData, TerritoryProgress, normalizeTerritoryChapter } from '../model/TerritoryProgress';
-import { buildTerritoryMonsterBoxDetail, type ITerritoryMonsterBoxAttempt, type ITerritoryMonsterBoxDetailContent } from '../model/TerritoryMonsterBoxDetail';
 import { type ITerritoryMonsterBoxGroup, gradeByLevelIdOf, lowestGradeOf } from '../model/TerritoryMonsterBoxConfig';
+import { type ITerritoryMonsterBoxAttempt, buildTerritoryMonsterBoxDetail } from '../model/TerritoryMonsterBoxDetail';
 import {
     territoryMonsterBoxItemCountsMapper,
-    territoryMonsterBoxSettleReadoutOf,
-    type ITerritoryMonsterBoxSettleReadout,
+    territoryMonsterBoxSettleReadoutOf
 } from '../model/TerritoryMonsterBoxSettle';
-import type { TerritoryGuardMonster } from '../model/TerritoryCampaignConfig';
-import { TERRITORY_REQUEST_STATUS, type TerritoryRequestFailure, TerritoryRequestStatus, type TerritoryRequestTransportFailure } from '../model/TerritoryRequestStatus';
-import { WRITE_TIMEOUT_MS } from '../../net/Timeouts';
-import { isGuideEventStepPlayed, reportGuideComplete, requestGuideEventStep } from '../../guide/application/GuideEvents';
-import { BOSS_10005_LEVEL_ID, BOSS_10005_POST_DIALOG } from '../../guide/model/GuideBoss10005Config';
-import { LINEUP_GUIDE_CELL_ID, LINEUP_GUIDE_DIALOG } from '../../guide/model/GuideLineupConfig';
+import { territoryPatrolAnchorCell, territoryPatrolChestPreview } from '../model/TerritoryMonsterPatrol';
+import { type ITerritoryPrerequisiteFocus, territoryPrerequisiteFocus } from '../model/TerritoryPrerequisite';
+import { territoryPreviewCells } from '../model/TerritoryPreview';
+import type { ITerritoryPreviewRule } from '../model/TerritoryPreviewConfig';
+import { TerritoryProgress, normalizeTerritoryChapter } from '../model/TerritoryProgress';
+import { TERRITORY_REQUEST_STATUS, type TerritoryRequestFailure, TerritoryRequestStatus } from '../model/TerritoryRequestStatus';
 import type {
-    TerritoryBattleRecord,
-    TerritoryBeginBattleResult,
-    TerritoryChapterSave,
-    TerritoryIdleRewardSaveResult,
-    TerritoryWallet,
+    TerritoryBattleRecord, TerritoryChapterSave,
+    TerritoryIdleRewardSaveResult
 } from '../model/TerritorySaveStore';
-import { applyTerritoryStageUnlocks, bindTerritoryBattleStages, bindTerritoryPatrolStages, bindTerritoryStages, chapterFinalBossCell, expandBindingsToAreaSites, findCurrentTerritoryLevel, findHighestPassedTerritoryLevel, territoryChapterCompletion, type TerritoryChapterCompletion } from '../model/TerritoryStageBinding';
-import type {
-    TerritoryCellFetchResult,
-    TerritoryIdleRewardResult,
-    TerritoryMonsterBoxUpgradeResult,
-    TerritoryStartBattleResult,
-    TerritoryWriteResult,
-} from './TerritoryCellRepository';
-import type { ITerritoryBattleArt } from './TerritoryPageAssets';
-import { TerritoryModelOutput } from './TerritoryEvents';
+import { type TerritoryChapterCompletion, applyTerritoryStageUnlocks, bindTerritoryBattleStages, bindTerritoryPatrolStages, bindTerritoryStages, chapterFinalBossCell, expandBindingsToAreaSites, findCurrentTerritoryLevel, findHighestPassedTerritoryLevel, territoryChapterCompletion } from '../model/TerritoryStageBinding';
 import {
     TERRITORY_DEFAULT_PLAYER_COUNT,
     TERRITORY_TEXTS,
 } from '../model/TerritoryTexts';
+import type { ITerritoryChapterChest } from '../model/TerritoryTreasureChests';
+import type {
+    TerritoryIdleRewardResult,
+    TerritoryMonsterBoxUpgradeResult,
+    TerritoryStartBattleResult,
+    TerritoryWriteResult
+} from './TerritoryCellRepository';
+import { TerritoryModelOutput } from './TerritoryEvents';
+import type { ITerritoryBattleArt } from './TerritoryPageAssets';
+import {
+    buildTerritoryHud,
+    buildTerritoryIdleRewardNames,
+    buildTerritoryInventorySummary,
+    buildTerritoryLevelInfo,
+    buildTerritoryLevelTip,
+    buildTerritoryPlayerStage,
+} from './TerritoryProjection';
+import {
+    type ITerritoryWriteHooks,
+    type ITerritoryWriteTicket,
+    TERRITORY_WRITE_KIND,
+    type TerritorySendStatus,
+    TerritoryWriteCoordinator,
+} from './TerritoryWriteCoordinator';
+export { TERRITORY_WRITE_KIND } from './TerritoryWriteCoordinator';
+export type { TerritorySendStatus } from './TerritoryWriteCoordinator';
 
 export { TerritoryModelOutput };
 
 
-export interface ITerritoryChapterBundle {
-    readonly mapJson: unknown;
-    readonly campaign: {
-        readonly stages: TerritoryCampaignStage[];
-        readonly playerCardCount: number;
-        readonly idleRewardMaxHours: number;
-        readonly levelAutoStart: boolean;
-        readonly patrolLevelIdByBattleId: ReadonlyMap<number, number>;
-        readonly monsterBoxGroups: ReadonlyMap<number, ITerritoryMonsterBoxGroup>;
-        readonly monsterGroupByLevelId?: ReadonlyMap<number, readonly TerritoryGuardMonster[]>;
-        readonly itemBoxItemCounts?: ReadonlyMap<number, number>;
-        readonly previewRules?: readonly ITerritoryPreviewRule[];
-        readonly chestRescueRules?: ReadonlyMap<number, ITerritoryChestRescueRule>;
-        readonly treasureChests?: readonly ITerritoryChapterChest[];
-    };
-    readonly art: ITerritoryBattleArt;
-}
-
-export interface ITerritoryChapterLoader {
-    load(chapterId: number): Promise<ITerritoryChapterBundle | null>;
-}
-
-export type TerritorySendStatus = TerritoryRequestStatus.Ok | TerritoryRequestTransportFailure;
-
-export interface ITerritoryWriteFailure {
-    readonly failed: TerritoryRequestFailure;
-}
-
-export enum TERRITORY_WRITE_KIND {
-    Unlock = 'unlock',
-    Pass = 'pass',
-    Sweep = 'sweep',
-    IdleReward = 'idleReward',
-    MonsterBox = 'monsterBox',
-}
+    import type {
+        ITerritoryBattleNavParams,
+        ITerritoryChapterBundle,
+        ITerritoryHudRender,
+        ITerritoryLevelInfoContent, ITerritoryLevelTipContent,
+        ITerritoryModelPorts,
+        ITerritoryMonsterBoxDetail,
+        ITerritoryNavigateBattlePayload,
+        ITerritoryPlayerStageContent,
+        ITerritoryRewardPresentation,
+        ITerritoryViewState,
+        ITerritoryWriteFailure,
+        TerritoryModelOutputEvent
+    } from './TerritoryModelContracts';
+export type {
+    ITerritoryBattleNavParams, ITerritoryCellGateway, ITerritoryChapterBundle,
+    ITerritoryChapterLoader, ITerritoryChapterStore, ITerritoryDetailState, ITerritoryHudRender, ITerritoryLevelDrop,
+    ITerritoryLevelInfoContent, ITerritoryLevelTipContent, ITerritoryLevelTipEnemy, ITerritoryModelPorts,
+    ITerritoryMonsterBoxDetail, ITerritoryNavigateBattlePayload, ITerritoryPlayerStageContent, ITerritoryRewardPresentation, ITerritorySetBusyPayload, ITerritoryShowRewardsPayload, ITerritoryShowTipPayload, ITerritoryViewState, ITerritoryWriteFailure, TerritoryModelOutputEvent
+} from './TerritoryModelContracts';
 
 const TERRITORY_WRITE_KIND_BY_REQUEST: Readonly<Record<string, TERRITORY_WRITE_KIND>> = {
     CmdCityChapterUnlockCellReqMsg: TERRITORY_WRITE_KIND.Unlock,
@@ -136,19 +122,6 @@ type TerritoryWriteTexts = Readonly<{
     claimFailed: string;
 }>;
 
-interface ITerritoryWriteTicket {
-    readonly id: number;
-    readonly kind: TERRITORY_WRITE_KIND;
-    readonly cellId: number;
-    readonly pending: Set<number> | null;
-    readonly loadId: number;
-    readonly requestId: number;
-    readonly exitBusy: (() => void) | null;
-    readonly sentAt: number;
-    readonly handle: (result: unknown, ticket: ITerritoryWriteTicket) => boolean;
-}
-
-
 function readWriteFailure(result: unknown): TerritoryRequestFailure | null {
     if (!result || typeof result !== 'object') return null;
     if ('failed' in result) return (result as ITerritoryWriteFailure).failed;
@@ -160,115 +133,6 @@ function isMonsterBoxRollRejected(result: unknown, failure: TerritoryRequestFail
         && !!result && typeof result === 'object' && !('failed' in result);
 }
 
-export interface ITerritoryCellGateway {
-    fetchChapterCells(
-        chapterId: number, maxCell: number,
-    ): Promise<TerritoryCellFetchResult>;
-    sendUnlockCell(chapterId: number, cellId: number): TerritorySendStatus;
-    sendPassCell(chapterId: number, cellId: number): TerritorySendStatus;
-    startBattle(
-        battleType: number,
-        battleParams: readonly string[],
-    ): Promise<TerritoryStartBattleResult>;
-    sendIdleReward(): TerritorySendStatus;
-    sendSweep(chapterId: number, cellId: number, times: number): TerritorySendStatus;
-    sendUpMonsterBoxLv(chapterId: number, cellId: number): TerritorySendStatus;
-    clear(): void;
-}
-
-export interface ITerritoryChapterStore {
-    load(chapterId: number, walletSeed: TerritoryWallet): TerritoryChapterSave;
-    saveProgress(
-        chapterId: number,
-        progress: TerritoryProgressData,
-        source: TerritoryChapterSave,
-    ): TerritoryChapterSave;
-    saveWallet(chapterId: number, wallet: TerritoryWallet, source: TerritoryChapterSave): TerritoryChapterSave;
-    saveMonsterBoxFailCounts?(
-        chapterId: number,
-        counts: Readonly<Record<string, number>>,
-        source: TerritoryChapterSave,
-    ): TerritoryChapterSave;
-    settleIdleRewards(
-        chapterId: number,
-        sources: readonly TerritoryIdleRewardSource[],
-        maxHours: number,
-        now: number,
-        source: TerritoryChapterSave,
-    ): TerritoryIdleRewardSaveResult;
-    beginBattle(
-        chapterId: number,
-        request: {
-            cellId: number;
-            levelId: number;
-            silverCost: number;
-            staminaCost: number;
-        },
-        source: TerritoryChapterSave,
-    ): TerritoryBeginBattleResult;
-    clearBattle(chapterId: number, source: TerritoryChapterSave): TerritoryChapterSave;
-    markLevelsPassed?(levelIds: readonly number[]): void;
-}
-
-
-export interface ITerritoryBattleNavParams {
-    readonly territoryCamera?: ITerritoryMapCamera;
-    readonly levelId: number;
-    readonly chapterId: number;
-    readonly stage: number;
-    readonly territoryCellId: number;
-    readonly mode: TerritoryCampaignStage['mode'];
-    readonly enemyName: string;
-    readonly enemyCardIds: number[];
-    readonly enemyTeamCardIds: readonly (readonly number[])[];
-    readonly playerCount: number;
-    readonly hpRate: number;
-    readonly attackRate: number;
-    readonly openGrideTime: number;
-    readonly gradeProModifier?: TerritoryGradeProModifier;
-    readonly waves: ReadonlyArray<{
-        readonly waveId: number;
-        readonly showAtSeconds: number;
-        readonly monsterId?: number;
-        readonly pvpCardId: number;
-        readonly monsterCount: number;
-        readonly hpRate: number;
-        readonly attackRate: number;
-        readonly isBoss: boolean;
-        readonly monsterSize: number;
-    }>;
-}
-
-export interface ITerritoryNavigateBattlePayload {
-    readonly pve: ITerritoryBattleNavParams;
-    readonly battle?: ZCBattleStart;
-    readonly approach?: boolean;
-    readonly battleParams?: readonly string[];
-}
-
-export interface ITerritoryShowTipPayload {
-    readonly text: string;
-}
-
-export interface ITerritoryShowRewardsPayload {
-    readonly rewards: readonly (TerritoryIdleRewardGain | ITerritoryGrantedReward)[];
-    readonly originCellId?: number | null;
-    readonly options?: ITerritoryRewardPresentation;
-}
-
-export interface ITerritorySetBusyPayload {
-    readonly busy: boolean;
-    readonly text?: string;
-    readonly approach?: boolean;
-}
-
-export interface ITerritoryRewardPresentation {
-    readonly chest?: boolean;
-    readonly silverChest?: boolean;
-    readonly shards?: boolean;
-    readonly popup?: boolean;
-    readonly monsterBoxSettle?: ITerritoryMonsterBoxSettleReadout | null;
-}
 
 const EMPTY_CELL_ARRAY: readonly number[] = [];
 
@@ -279,18 +143,6 @@ const EMPTY_ITEM_BOX_ITEM_COUNTS: ReadonlyMap<number, number> = new Map();
 const EMPTY_PREVIEW_RULES: readonly ITerritoryPreviewRule[] = [];
 
 const EMPTY_TREASURE_CHESTS: readonly ITerritoryChapterChest[] = [];
-
-export interface ITerritoryModelPorts {
-    readonly loader: ITerritoryChapterLoader;
-    readonly gateway: ITerritoryCellGateway;
-    readonly store: ITerritoryChapterStore;
-    readonly walletSeed: () => TerritoryWallet;
-    readonly readServerWallet: () => TerritoryWallet | null;
-    readonly readServerIdleTimeSeconds?: () => number | null;
-    readonly writeServerIdleTimeSeconds?: (seconds: number) => void;
-    readonly availableChapters: readonly number[];
-    readonly selectedChapter?: number;
-}
 
 export function resolveInitialTerritoryChapter(
     selectedChapter: number | undefined,
@@ -307,100 +159,6 @@ const FIXED_RESOURCE_TWO_STEP_TEXTS = {
     claimed: '',
     claimFailed: TERRITORY_TEXTS.fixedResourceClaimFailed,
 } as const;
-
-
-export type ITerritoryMonsterBoxDetail = ITerritoryMonsterBoxDetailContent;
-
-export interface ITerritoryDetailState {
-    readonly open: boolean;
-    readonly playerStage: ITerritoryPlayerStageContent | null;
-    readonly levelInfo: ITerritoryLevelInfoContent | null;
-    readonly levelTip: ITerritoryLevelTipContent | null;
-    readonly monsterBox: ITerritoryMonsterBoxDetail | null;
-}
-
-export interface ITerritoryLevelDrop {
-    readonly resId: number;
-    readonly amount: number;
-}
-
-export interface ITerritoryLevelInfoContent {
-    readonly levelId: number | null;
-    readonly title: string;
-    readonly hasTip: boolean;
-    readonly objective: string;
-    readonly occupy: string;
-    readonly drops: readonly ITerritoryLevelDrop[];
-    readonly recommend: string;
-    readonly fightCaption: string;
-    readonly fightEnabled: boolean;
-    readonly staminaCost: number;
-}
-
-export interface ITerritoryLevelTipEnemy {
-    readonly headIcon: string;
-    readonly name: string;
-    readonly description: string;
-}
-
-export interface ITerritoryLevelTipContent {
-    readonly title: string;
-    readonly enemies: readonly ITerritoryLevelTipEnemy[];
-    readonly description: string;
-}
-
-export interface ITerritoryPlayerStageContent {
-    readonly title: string;
-    readonly description: string;
-    readonly chests: readonly ITerritoryChapterChest[];
-    readonly scoutCost: number;
-    readonly fightCost: number;
-    readonly fightCaption: string;
-    readonly fightEnabled: boolean;
-}
-
-export interface ITerritoryHudRender {
-    readonly chapterText: string;
-    readonly walletText: string;
-    readonly walletHighlight: boolean;
-    readonly inventoryText: string;
-    readonly hintText: string;
-    readonly previousEnabled: boolean;
-    readonly nextEnabled: boolean;
-    readonly nextCaption: string;
-}
-
-export interface ITerritoryViewState {
-    readonly ready: boolean;
-    readonly idleRewardStartedAt: number | null;
-    readonly idleRewardMaxHours: number;
-    readonly chapterId: number;
-    readonly map: TerritoryMapConfig | null;
-    readonly layout: ITerritoryMapLayout;
-    readonly art: ITerritoryBattleArt;
-    readonly progress: TerritoryProgress | null;
-    readonly monsterBoxes: readonly ITerritoryMonsterBox[];
-    readonly revealedCells: readonly number[];
-    readonly previewCells: readonly number[];
-    readonly siteOpenableCells: readonly number[];
-    readonly lockBlockedCells: readonly number[];
-    readonly stageByCell: ReadonlyMap<number, TerritoryCampaignStage>;
-    readonly chestRescueRules: ReadonlyMap<number, ITerritoryChestRescueRule>;
-    readonly previewRules?: readonly ITerritoryPreviewRule[];
-    readonly randomResourceCells: readonly number[];
-    readonly randomResourceOpenableCells: readonly number[];
-    readonly pendingRandomResourceCells: readonly number[];
-    readonly pendingFixedResourceCells: readonly number[];
-    readonly pendingMonsterBoxCells: readonly number[];
-    readonly victoryClaimCells: readonly number[];
-    readonly victoryBattleCells?: readonly number[];
-    readonly wallet: Readonly<TerritoryWallet>;
-    readonly chapterCleared: boolean;
-    readonly chapterClearPending: boolean;
-    readonly mainRoadCells?: ReadonlySet<number>;
-    readonly hud: ITerritoryHudRender | null;
-    readonly detail: ITerritoryDetailState;
-}
 
 interface TerritoryStageView {
     site: TerritorySite;
@@ -434,14 +192,6 @@ interface ITerritoryChapterPushes {
     cellInfo: ITerritoryCellState | null;
 }
 
-export type TerritoryModelOutputEvent =
-    | { readonly kind: TerritoryModelOutput.Changed; readonly isInitialCellSync?: boolean }
-    | { readonly kind: TerritoryModelOutput.Navigate; readonly payload: ITerritoryNavigateBattlePayload }
-    | { readonly kind: TerritoryModelOutput.Tip; readonly payload: ITerritoryShowTipPayload }
-    | { readonly kind: TerritoryModelOutput.Rewards; readonly payload: ITerritoryShowRewardsPayload }
-    | { readonly kind: TerritoryModelOutput.Busy; readonly payload: ITerritorySetBusyPayload }
-    | { readonly kind: TerritoryModelOutput.ChapterSwitch; readonly fromChapterId: number; readonly toChapterId: number }
-    | { readonly kind: TerritoryModelOutput.FocusCell; readonly cellId: number; readonly notice?: boolean };
 
 export class TerritoryModel {
     private readonly outputs = new Set<(output: TerritoryModelOutputEvent) => void>();
@@ -514,17 +264,32 @@ export class TerritoryModel {
         patrolChestFrames: new Map(),
         patrolChestIconScale: 1,
     };
-    private startingBattle = false;
-    private battleHandoff = false;
-    private pendingFixedResourceCells = new Set<number>();
-    private pendingRandomResourceCells = new Set<number>();
-    private pendingMonsterBoxCells = new Set<number>();
+    private readonly writes = new TerritoryWriteCoordinator();
+    private readonly writeHooks: ITerritoryWriteHooks = {
+        emitStateChange: () => this.emitStateChange(),
+        setBusy: (busy, text, approach) => this.setBusy(busy, text, approach),
+        currentLoadId: () => this.loadId,
+        chapterLabel: () => this.map ? this.map.chapterId : '?',
+    };
+    private get startingBattle() { return this.writes.startingBattle; }
+    private set startingBattle(value: boolean) { this.writes.startingBattle = value; }
+    private get battleWriteCell() { return this.writes.battleWriteCell; }
+    private set battleWriteCell(value: number | null) { this.writes.battleWriteCell = value; }
+    private get battleHandoff() { return this.writes.battleHandoff; }
+    private set battleHandoff(value: boolean) { this.writes.battleHandoff = value; }
+    private get pendingFixedResourceCells() { return this.writes.pendingFixedResourceCells; }
+    private get pendingRandomResourceCells() { return this.writes.pendingRandomResourceCells; }
+    private get pendingMonsterBoxCells() { return this.writes.pendingMonsterBoxCells; }
+    private get writeTickets() { return this.writes.writeTickets; }
+    private get interactionId() { return this.writes.interactionId; }
+    private set interactionId(value: number) { this.writes.interactionId = value; }
+    private get interactionCell() { return this.writes.interactionCell; }
+    private set interactionCell(value: number | null) { this.writes.interactionCell = value; }
+    private get busyCount() { return this.writes.busyCount; }
     private monsterBoxAttempt: ITerritoryMonsterBoxAttempt | null = null;
     private monsterBoxAttemptSeq = 0;
     private monsterBoxTipSuppressed = false;
     private readonly monsterBoxFailCounts = new Map<number, number>();
-    private readonly writeTickets: ITerritoryWriteTicket[] = [];
-    private writeTicketSeq = 0;
     private silentWriteTip = false;
     private readonly reportedPassUnlocks = new Set<number>();
     private reportedPassLoadId = -1;
@@ -532,10 +297,6 @@ export class TerritoryModel {
     private victoryPending = false;
     private victoryBattleCells: number[] = [];
     private chapterClearPending = false;
-    private interactionId = 0;
-    private interactionCell: number | null = null;
-    private busyCount = 0;
-    private readonly busyReleases = new Set<() => void>();
     private reportingLoadId: number | null = null;
     private loadId = 0;
     private chapterProgressSync: { focusInteractionId: number | null } | null = null;
@@ -588,11 +349,8 @@ export class TerritoryModel {
         this.victoryClaimCells = [];
         this.victoryPending = false;
         this.victoryBattleCells = [];
-        for (const release of this.busyReleases) release();
-        this.writeTickets.length = 0;
-        this.pendingFixedResourceCells.clear();
-        this.pendingRandomResourceCells.clear();
-        this.pendingMonsterBoxCells.clear();
+        this.writes.releaseAll();
+        this.writes.clearPending();
         this.monsterBoxAttempt = null;
         this.outputs.clear();
     }
@@ -605,17 +363,36 @@ export class TerritoryModel {
         return this.detailSite && this.detailStage ? this.detailStage.levelId : 0;
     }
 
+    private hasPendingWrites(): boolean {
+        return this.writes.hasPendingWrites();
+    }
+
+    private hasInFlightWrites(): boolean {
+        return this.loadingPushes !== null || this.writes.hasInFlightWrites();
+    }
+
+    private canBeginInteraction(): boolean {
+        return !this.hasInFlightWrites();
+    }
+
+    private interactionBlockReason(): string {
+        if (this.loadingPushes) return '章节推送还在加载中';
+        return this.writes.blockReason();
+    }
+
     pendingAutoStartBattleLevel(site: TerritorySite): number {
         if (!this.progress || !this.map || !this.isBattleSite(site)) return 0;
-        if (this.loadingPushes || this.busyCount > 0
-            || this.pendingFixedResourceCells.size > 0 || this.pendingRandomResourceCells.size > 0) return 0;
+        if (!this.canBeginInteraction()) return 0;
         if (this.progress.isCellUnlocked(site.cellId) || this.progress.isAreaPassed(site.cellId)) return 0;
         return this.autoStartStageOf(site)?.levelId ?? 0;
     }
 
 
     focusCurrentLevel(): number | null {
-        if (this.startingBattle || this.busyCount > 0 || this.pendingRandomResourceCells.size > 0) return null;
+        if (!this.canBeginInteraction()) {
+            if (this.loadingPushes) this.showTip(TERRITORY_TEXTS.loadingChapter);
+            return null;
+        }
         if (!this.map || !this.progress || this.map.chapterId !== this.currentChapterId) {
             this.showTip(TERRITORY_TEXTS.loadingChapter);
             return null;
@@ -639,13 +416,7 @@ export class TerritoryModel {
     }
 
     selectSite(site: TerritorySite): boolean {
-        const blockedBy = this.loadingPushes ? '章节推送还在加载中'
-            : this.busyCount > 0 ? `有写请求在途（busy=${this.busyCount}）`
-                : this.pendingFixedResourceCells.size > 0
-                    ? `固定资源格在途（${Array.from(this.pendingFixedResourceCells).join(',')}）`
-                    : this.pendingRandomResourceCells.size > 0
-                        ? `随机格在途（${Array.from(this.pendingRandomResourceCells).join(',')}）`
-                        : '';
+        const blockedBy = this.interactionBlockReason();
         if (blockedBy) {
             console.warn(`[TerritoryModel] 点击地块 ${site.cellId} 被拦下：${blockedBy}`);
             return false;
@@ -678,10 +449,6 @@ export class TerritoryModel {
             this.detailStage = this.stageByCell.get(site.cellId) ?? null;
             this.emitStateChange();
             return true;
-        }
-        if (this.isBattleSite(site) && this.pendingFixedResourceCells.has(site.cellId)) {
-            console.warn(`[TerritoryModel] 点击地块 ${site.cellId} 被拦下：这一格的写请求还在途`);
-            return false;
         }
         if (this.isBattleSite(site)) {
             if (!this.progress.isCellUnlocked(site.cellId) && !this.progress.isAreaPassed(site.cellId)) {
@@ -718,11 +485,10 @@ export class TerritoryModel {
 
     selectRandomResource(cellId: number): boolean {
         const chapter = this.chapter;
-        if (this.loadingPushes || this.busyCount > 0 || this.pendingRandomResourceCells.size > 0 || !chapter) {
-            const blockedBy = this.loadingPushes ? '章节推送还在加载中'
-                : !chapter ? '章节还没加载完'
-                    : this.busyCount > 0 ? `有写请求在途（busy=${this.busyCount}）`
-                        : `随机格在途（${Array.from(this.pendingRandomResourceCells).join(',')}）`;
+        const blockedBy = this.loadingPushes ? '章节推送还在加载中'
+            : !chapter ? '章节还没加载完'
+                : this.interactionBlockReason();
+        if (!chapter || blockedBy) {
             console.warn(`[TerritoryModel] 翻格 ${cellId} 被拦下：${blockedBy}`);
             return false;
         }
@@ -756,7 +522,7 @@ export class TerritoryModel {
 
     closeDetail(): void {
         if (this.battleHandoff) this.battleHandoff = false;
-        else if (this.pendingRandomResourceCells.size === 0 && this.pendingMonsterBoxCells.size === 0) this.cancelInteraction();
+        else if (this.startingBattle || this.battleWriteCell !== null || !this.hasPendingWrites()) this.cancelInteraction();
         this.detailSite = null;
         this.detailStage = null;
         this.levelTipOpen = false;
@@ -770,6 +536,7 @@ export class TerritoryModel {
     cancelBattleStart(): void {
         this.battleHandoff = false;
         this.startingBattle = false;
+        this.battleWriteCell = null;
         this.emitStateChange();
     }
 
@@ -790,12 +557,10 @@ export class TerritoryModel {
     canRequestBattle(): boolean {
         const site = this.detailSite;
         const stage = this.detailStage;
-        if (this.loadingPushes || this.busyCount > 0 || this.startingBattle
-            || !site || !stage || !this.map || !this.saveState || !this.progress) {
+        if (!this.canBeginInteraction() || !site || !stage || !this.map || !this.saveState || !this.progress) {
             return false;
         }
         if (this.isBattleSite(site) || site.type === TERRITORY_SITE_TYPE.PatrolChest) {
-            if (this.pendingFixedResourceCells.has(site.cellId)) return false;
             if (!this.progress.isCellUnlocked(site.cellId) && !this.progress.isAreaPassed(site.cellId)) {
                 return false;
             }
@@ -806,9 +571,7 @@ export class TerritoryModel {
     requestBattle(): void {
         const site = this.detailSite;
         const stage = this.detailStage;
-        if (this.loadingPushes || this.busyCount > 0
-            || !site || !this.map || !this.saveState || !this.progress) return;
-        if (this.startingBattle) return;
+        if (!this.canBeginInteraction() || !site || !this.map || !this.saveState || !this.progress) return;
         if (!stage) {
             if (site.type === TERRITORY_SITE_TYPE.Stage || site.type === TERRITORY_SITE_TYPE.Boss) {
                 void this.handleUnlockOnly(site);
@@ -816,7 +579,6 @@ export class TerritoryModel {
             return;
         }
         if (this.isBattleSite(site) || site.type === TERRITORY_SITE_TYPE.PatrolChest) {
-            if (this.pendingFixedResourceCells.has(site.cellId)) return;
             void this.handleBattleStationStart(site, stage);
             return;
         }
@@ -844,14 +606,19 @@ export class TerritoryModel {
             this.showTip(TERRITORY_TEXTS.staminaNotEnough);
             return;
         }
-        await this.runCellWrite(
-            site.cellId, this.pendingFixedResourceCells, TERRITORY_TEXTS.busyBattle,
-            () => this.ports.gateway.startBattle(
-                ZC_BATTLE_TYPE_CHAPTER,
-                this.battleParamsFor(site, map.chapterId),
-            ),
-            (result) => this.applyBattleStart(site, stage, result),
-        );
+        this.battleWriteCell = site.cellId;
+        try {
+            await this.runCellWrite(
+                site.cellId, this.pendingFixedResourceCells, TERRITORY_TEXTS.busyBattle,
+                () => this.ports.gateway.startBattle(
+                    ZC_BATTLE_TYPE_CHAPTER,
+                    this.battleParamsFor(site, map.chapterId),
+                ),
+                (result) => this.applyBattleStart(site, stage, result),
+            );
+        } finally {
+            if (this.battleWriteCell === site.cellId) this.battleWriteCell = null;
+        }
     }
 
     private patrolReportCell(site: TerritorySite): number {
@@ -983,7 +750,7 @@ export class TerritoryModel {
 
     async upgradeMonsterBox(cellId: number): Promise<void> {
         const context = this.chapter;
-        if (!context || this.loadingPushes || this.busyCount > 0 || this.pendingMonsterBoxCells.has(cellId)) return;
+        if (!context || !this.canBeginInteraction()) return;
         const map = context.map;
         const snapshot = context.serverCellStateCache;
         if (!snapshot || !snapshot.monsterBoxes.some(box => box.cellId === cellId)) {
@@ -1333,10 +1100,7 @@ export class TerritoryModel {
 
 
     private hasWriteTicketOf(kind: TERRITORY_WRITE_KIND): boolean {
-        for (let i = 0; i < this.writeTickets.length; i += 1) {
-            if (this.writeTickets[i].kind === kind) return true;
-        }
-        return false;
+        return this.writes.hasTicketOf(kind);
     }
 
     private monsterBoxForSite(site: TerritorySite): ITerritoryMonsterBox | null {
@@ -1395,62 +1159,15 @@ export class TerritoryModel {
     private beginWrite(kind: TERRITORY_WRITE_KIND, cellId: number, pending: Set<number> | null,
         busyText: string | null, send: () => TerritorySendStatus,
         handle: (result: unknown, ticket: ITerritoryWriteTicket) => boolean, approachBusy = false): void {
-        if (pending) {
-            if (pending.has(cellId)) return;
-            pending.add(cellId);
-        }
-        const ticket: ITerritoryWriteTicket = {
-            id: ++this.writeTicketSeq, kind, cellId, pending,
-            loadId: this.loadId, requestId: this.interactionId,
-            exitBusy: busyText === null ? null : this.enterBusy(busyText, approachBusy),
-            sentAt: Date.now(), handle,
-        };
-        this.writeTickets.push(ticket);
-        this.emitStateChange();
-        const status = send();
-        if (status === TerritoryRequestStatus.Ok) return;
-        this.finishWrite(ticket.id, {
-            failed: status === TerritoryRequestStatus.Offline ? TERRITORY_REQUEST_STATUS.offline : TERRITORY_REQUEST_STATUS.failed,
-        });
+        this.writes.beginWrite({ kind, cellId, pending, busyText, send, handle, approachBusy }, this.writeHooks);
     }
 
     private finishNewest(kind: TERRITORY_WRITE_KIND, result: unknown): void {
-        for (let index = this.writeTickets.length - 1; index >= 0; index--) {
-            const ticket = this.writeTickets[index];
-            if (ticket.kind === kind) {
-                this.finishWrite(ticket.id, result);
-                return;
-            }
-        }
+        this.writes.finishNewest(kind, result, this.writeHooks);
     }
 
     private finishWrite(ticketId: number, result: unknown): void {
-        let index = -1;
-        for (let i = 0; i < this.writeTickets.length; i += 1) {
-            if (this.writeTickets[i].id === ticketId) {
-                index = i;
-                break;
-            }
-        }
-        if (index < 0) return;
-        const ticket = this.writeTickets.splice(index, 1)[0];
-        if (ticket.pending) ticket.pending.delete(ticket.cellId);
-        if (ticket.loadId !== this.loadId || ticket.requestId !== this.interactionId) {
-            const chapterId = this.map ? this.map.chapterId : '?';
-            console.info(
-                `[TerritoryModel] 第 ${chapterId} 章格子 ${ticket.cellId} 的写回包被竞态作废`
-                + `（交互号 ${ticket.requestId} → ${this.interactionId}），结果不记账`,
-            );
-            if (ticket.exitBusy) ticket.exitBusy();
-            if (ticket.loadId === this.loadId) this.emitStateChange();
-            return;
-        }
-        let chained = false;
-        try { chained = ticket.handle(result, ticket); }
-        finally {
-            if (!chained && ticket.exitBusy) ticket.exitBusy();
-            if (ticket.loadId === this.loadId) this.emitStateChange();
-        }
+        this.writes.finishWrite(ticketId, result, this.writeHooks);
     }
 
     private async startBattleChained(site: TerritorySite, stage: TerritoryCampaignStage,
@@ -1504,30 +1221,15 @@ export class TerritoryModel {
     }
 
     private enterBusy(text: string, approach = false): () => void {
-        const release = () => {
-            if (!this.busyReleases.delete(release)) return;
-            this.busyCount -= 1;
-            if (this.busyCount === 0) this.setBusy(false);
-        };
-        const wasIdle = this.busyCount === 0;
-        this.busyCount += 1;
-        this.busyReleases.add(release);
-        if (wasIdle) this.setBusy(true, text, approach);
-        return release;
+        return this.writes.enterBusy(text, approach, this.writeHooks);
     }
 
     private cancelInteraction(): void {
-        this.interactionId += 1;
-        this.startingBattle = false;
-        this.interactionCell = null;
+        this.writes.cancelInteraction();
     }
 
     private nextInteraction(cellId: number): number {
-        this.interactionId += 1;
-        this.interactionCell = cellId;
-        this.startingBattle = false;
-        this.battleHandoff = false;
-        return this.interactionId;
+        return this.writes.nextInteraction(cellId);
     }
 
     private beginInteraction(cellId: number): void {
@@ -1555,6 +1257,7 @@ export class TerritoryModel {
                 const failure = readWriteFailure(result);
                 if (failure === TERRITORY_REQUEST_STATUS.rejected) {
                     this.startingBattle = false;
+                    this.battleWriteCell = null;
                     this.showTip(TERRITORY_TEXTS.unlockRejected);
                     return false;
                 }
@@ -1594,6 +1297,7 @@ export class TerritoryModel {
             const reason = 'reason' in begin ? begin.reason : TERRITORY_TEXTS.resourceNotEnoughFallback;
             this.bossBattleStart = null;
             this.startingBattle = false;
+            this.battleWriteCell = null;
             this.battleHandoff = false;
             this.showTip(reason);
             this.emitStateChange();
@@ -1622,6 +1326,7 @@ export class TerritoryModel {
                     attackRate: wave.attackRate,
                     isBoss: wave.isBoss,
                     monsterSize: wave.monsterSize,
+                    ...(wave.restMonsterNum ? { restMonsterNum: wave.restMonsterNum } : {}),
                 });
             }
         }
@@ -1690,16 +1395,7 @@ export class TerritoryModel {
     }
 
     fastTick(now: number): void {
-        if (this.writeTickets.length > 0) {
-            for (let i = this.writeTickets.length - 1; i >= 0; i--) {
-                const ticket = this.writeTickets[i];
-                if (!ticket) continue;
-                const elapsed = now - ticket.sentAt;
-                if (elapsed < WRITE_TIMEOUT_MS) continue;
-                console.warn(`[TerritoryModel] ${ticket.kind} 回包超时（等待 ${Math.round(elapsed)}ms，格子 ${ticket.cellId}），按失败收尾`);
-                this.finishWrite(ticket.id, { failed: TERRITORY_REQUEST_STATUS.failed });
-            }
-        }
+        this.writes.expireTimedOut(now, this.writeHooks, WRITE_TIMEOUT_MS);
         if (this.loadingPushes || !this.progress || !this.progress.activeExplorations.length) return;
         const wasComplete = this.chapterCompletion().complete;
         if (!this.settleProgress(now).length) return;
@@ -1737,12 +1433,7 @@ export class TerritoryModel {
         const keepFocus = autoAdvance && this.chapterProgressSync?.focusInteractionId === this.interactionId;
         this.cancelInteraction();
         this.chapterProgressSync = { focusInteractionId: keepFocus ? this.interactionId : null };
-        this.battleHandoff = false;
-        for (const ticket of this.writeTickets) ticket.exitBusy?.();
-        this.writeTickets.length = 0;
-        this.pendingFixedResourceCells = new Set<number>();
-        this.pendingRandomResourceCells = new Set<number>();
-        this.pendingMonsterBoxCells = new Set<number>();
+        this.writes.resetForLoad();
         this.monsterBoxAttempt = null;
         this.monsterBoxTipSuppressed = false;
         this.monsterBoxFailCounts.clear();
@@ -1755,6 +1446,7 @@ export class TerritoryModel {
         this.currentChapterId = chapterId;
         gateway.clear();
         this.startingBattle = false;
+        this.battleWriteCell = null;
         this.resultNotice = '';
         this.detailStage = null;
         this.detailSite = null;

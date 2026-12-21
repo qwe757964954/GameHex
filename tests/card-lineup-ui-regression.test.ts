@@ -58,18 +58,20 @@ test('未解锁卡：卡框右上角锁标挂在 prefab 上、默认隐藏，压
 
     assert.match(cardSource, /this\.applyLocked\(normalizedLevel <= 0, unlockReady\)/,
         '未解锁口径 = 等级 0（与 sortLineupCards 的「等级 > 0 才算解锁」同一把尺子）');
-    assert.match(cardSource, /this\.lock\.active = dimmed/, '锁的显隐必须随未解锁态无条件写');
+    assert.match(cardSource, /this\.lockVeil\.active = locked/, '压暗遮罩显隐必须随未解锁态无条件写');
+    assert.match(cardSource, /this\.lock\.active = locked && !unlockReady/, '锁仅在未解锁且不可解锁时挂出');
 });
 
 // ============================================================================
 // 可解锁态（2026-12-07 用户：「卡牌阵容内，卡牌可解锁的状态丢失了」）
 //
-// 0 级但解锁条件（碎片 + 经验）都满足 ⇒ 不压暗、不挂锁、右上角改显绿色「可解锁」小字。
+// 0 级但解锁条件（碎片 + 经验）都满足 ⇒ 保持压暗、不挂锁，右上角改显绿色「可解锁」小字，
+// 绿字必须压在遮罩与锁之上；解锁成 1 级后遮暗才消失。
 // 绑定漏了 = 绿字永远不出现且零报错（与锁标同一条坑）；节点默认隐藏，
 // 因为列表渲染前还没算过条件，先亮一个「可解锁」比空着更误导。
 // ============================================================================
 
-test('可解锁：右上角绿字挂在 prefab、默认隐藏、压在锁之上', () => {
+test('可解锁：右上角绿字挂在 prefab、默认隐藏、压在遮罩与锁之上，遮暗保持', () => {
     const ready = nodeNamed('UnlockReadyLabel');
     assert.ok(ready, 'CardLineupCard 里找不到 UnlockReadyLabel 节点（可解锁绿字）');
     assert.equal(ready!._active, false, 'UnlockReadyLabel 默认隐藏');
@@ -99,8 +101,10 @@ test('可解锁：右上角绿字挂在 prefab、默认隐藏、压在锁之上'
     const childNames = card!._children.map((ref: { __id__: number }) => prefab[ref.__id__]._name);
     assert.ok(childNames.indexOf('UnlockReadyLabel') > childNames.indexOf('Lock'),
         '绿字与锁同占右上角，必须排在 Lock 之后（否则被锁挡住）');
-    assert.match(cardSource, /this\.lockVeil\.active = dimmed/,
-        '可解锁要去掉压暗：遮罩显隐必须由「未解锁且不可解锁」这一个布尔量统一写');
+    assert.ok(childNames.indexOf('UnlockReadyLabel') > childNames.indexOf('LockVeil'),
+        '可解锁字必须在压暗遮罩 LockVeil 之后（渲染在最上层，保持遮暗也读得清）');
+    assert.match(cardSource, /this\.lockVeil\.active = locked/,
+        '可解锁仍保持遮暗，解锁后才撤：遮罩显隐只看 locked');
     assert.match(cardSource, /this\.unlockReadyLabel\.node\.active = unlockReady/,
         '绿字显隐必须随可解锁态无条件写（槽位复用要能收回去）');
 });

@@ -3,7 +3,7 @@ import { AssetPriority, type AssetLoadOptions } from '../../../core/asset/AssetS
 import { BATTLE_BUNDLE } from '../../../core/asset/BundleCatalog';
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
-import { ARTIFACT_CLAIM_BURST_ART_ROOT, COMMON_ART_ROOT, decorFramePath, GAMEUI_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, HEX_GROUND_GLOW_ART_ROOT, MAP_RESOURCE_ART_ROOT, MOWER_SMOKE_ART_ROOT, NEUTRAL_RESOURCE_UNKNOWN_ICON_NAME, spriteFramePath } from '../../ArtPaths';
+import { ARTIFACT_CLAIM_BURST_ART_ROOT, ARTIFACT_FLY_FX_ART_ROOT, COMMON_ART_ROOT, decorFramePath, GAMEUI_ART_ROOT, HEX_FLIP_PULSE_ART_ROOT, HEX_GROUND_GLOW_ART_ROOT, MAP_RESOURCE_ART_ROOT, MOWER_SMOKE_ART_ROOT, NEUTRAL_RESOURCE_UNKNOWN_ICON_NAME, spriteFramePath } from '../../ArtPaths';
 import { ZC_BATTLE_CAPTAIN_HERO_ID, type ZCBattleStart } from '../../battle/BattleStartModel';
 import { CARD_ART_TABLES, parseCardArtConfig, type ICardArtConfig } from '../../card/CardArtConfig';
 import { type ZCAttackTrait, type ZCUnitId, findCatalogCard, getAllUnitDefinitions, getZCCaptainSkins, setCardRarityMeta, ZC_ATTACK_TRAIT_NAMES, ZC_ATTACK_TRAITS } from '../model/ZCCombatCatalog';
@@ -116,6 +116,8 @@ export class ZCGameLoader {
             unknownResourceFrame: icons.unknownResourceFrame,
             goldCoinFrame: icons.goldCoinFrame,
             neutralResourceFrames: icons.neutralResourceFrames,
+            artifactFlyGlowFrame: icons.artifactFlyGlowFrame,
+            artifactFlyRingFrame: icons.artifactFlyRingFrame,
             hexGroundGlowFrames: sceneEffects.hexGroundGlowFrames,
             hexPulseFrames: sceneEffects.hexPulseFrames,
             artifactClaimBurstFrames: sceneEffects.artifactClaimBurstFrames,
@@ -239,13 +241,29 @@ export class ZCGameLoader {
     }
 
     private async loadMapIcons(scope: ResourceScope | undefined, selectSpawn: boolean) {
-        const [artifactIconFrame, unknownResourceFrame, goldCoinFrame, neutralResourceFrames] = await Promise.all([
+        const [artifactIconFrame, unknownResourceFrame, goldCoinFrame, neutralResourceFrames, artifactFlyFrames] = await Promise.all([
             this.loadArtifactIconFrame(scope),
             selectSpawn ? this.loadUnknownResourceFrame(scope) : null,
             this.loadGoldCoinFrame(scope),
             this.loadNeutralResourceFrames(scope),
+            this.loadArtifactFlyFrames(scope),
         ]);
-        return { artifactIconFrame, unknownResourceFrame, goldCoinFrame, neutralResourceFrames };
+        return {
+            artifactIconFrame,
+            unknownResourceFrame,
+            goldCoinFrame,
+            neutralResourceFrames,
+            artifactFlyGlowFrame: artifactFlyFrames.artifactFlyGlowFrame,
+            artifactFlyRingFrame: artifactFlyFrames.artifactFlyRingFrame,
+        };
+    }
+
+    private async loadArtifactFlyFrames(scope?: ResourceScope): Promise<{ artifactFlyGlowFrame: SpriteFrame; artifactFlyRingFrame: SpriteFrame }> {
+        const [artifactFlyGlowFrame, artifactFlyRingFrame] = await Promise.all([
+            this.resources.assets.load(spriteFramePath(COMMON_ART_ROOT, 'cu_star_01'), SpriteFrame, { scope, priority: AssetPriority.Foreground }),
+            this.resources.assets.load(spriteFramePath(ARTIFACT_FLY_FX_ART_ROOT, 'artifact_fly_ring'), SpriteFrame, this.battleOptions(scope)),
+        ]);
+        return { artifactFlyGlowFrame, artifactFlyRingFrame };
     }
 
     private async loadInitialSceneEffects(scope: ResourceScope | undefined, progressive: boolean) {

@@ -176,6 +176,8 @@ function createChestBar(views: ChestSlotView[]): ChestBar {
         if (name === '../../framework/event/EventMgr') return { EventMgr: { instance: { emit() {} } } };
         if (name === './ChestEvents') return { CHEST_EVENTS: {} };
         if (name === './MainHudMotion') return {};
+        if (name === '../guide/ui/GuideFocusAnchor') return { GuideFocusAnchor: class {} };
+        if (name === './ChestGuideConfig') return { CHEST_GUIDE_FOCUS: { unlock: 'MainChest/Unlock' } };
         throw new Error(`Unexpected import: ${name}`);
     } });
     assert.ok(exports.ChestBar);

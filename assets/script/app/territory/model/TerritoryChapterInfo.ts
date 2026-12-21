@@ -1,5 +1,15 @@
 import { toCount, toPositiveInt } from '../../../core/value/Coerce';
 
+export interface ITerritoryChapterInfoStorage {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+}
+
+export interface ITerritoryChapterInfoGateway {
+    request(): Promise<ITerritoryChapterInfo | null>;
+    subscribe(listener: (info: ITerritoryChapterInfo) => void): () => void;
+}
+
 export interface ITerritoryChapterInfo {
     readonly idleTime: number;
     readonly chapters: readonly number[];

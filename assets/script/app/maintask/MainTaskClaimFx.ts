@@ -1,5 +1,6 @@
 import { Graphics, Mask, Node, Sprite, UIOpacity, UITransform, type SpriteFrame } from 'cc';
 import { clamp01Finite as clamp01 } from '../../core/math/Scalar';
+import { getSharedSoftGlowFrame, getSharedWhiteFrame } from '../common/CommonPrimitiveFrames';
 import {
     createRoundedRectCapPathBuffer,
     roundedRectCapPathInto,
@@ -217,6 +218,12 @@ export function taskClaimSweepXOf(width: number, progress: number): number {
     return -half - overrun + (half * 2 + overrun * 2) * t;
 }
 
+interface ITaskSparkSlot {
+    readonly node: Node;
+    readonly sprite: Sprite;
+    readonly home: ITaskSparkPreparedHome;
+}
+
 export class MainTaskClaimFx {
     private readonly root: Node;
 
@@ -229,14 +236,13 @@ export class MainTaskClaimFx {
     private readonly sweepOpacity: UIOpacity;
 
     private readonly sparkNode: Node;
-    private readonly sparkGraphics: Graphics;
+    private readonly sparkSlots: readonly ITaskSparkSlot[];
 
     private readonly patrolNode: Node;
     private readonly patrolGraphics: Graphics;
 
     private readonly patrolRect: IRoundedRect;
 
-    private readonly sparkHomes: readonly ITaskSparkPreparedHome[];
     private readonly width: number;
     private readonly height: number;
 
@@ -271,7 +277,7 @@ export class MainTaskClaimFx {
         this.applySweepStencil(this.sweepMaskNode, this.bgFrameOf(entry));
         this.sweepNode = this.createNode('TaskFxSweep', 0, this.width, this.height, this.sweepMaskNode);
         this.sweepNode.angle = MAIN_TASK_CLAIM_FX.sweepAngleDeg;
-        this.drawSweep(this.sweepNode.addComponent(Graphics));
+        this.buildSweepBands(this.sweepNode, getSharedWhiteFrame());
         this.sweepOpacity = this.sweepNode.addComponent(UIOpacity);
 
         this.edgeNode = this.createNode('TaskFxEdge', 2, this.width, this.height);
@@ -281,8 +287,7 @@ export class MainTaskClaimFx {
         this.sparkNode = this.createNode(
             'TaskFxSparks', Math.max(0, entry.children.length - 1), this.width, this.height,
         );
-        this.sparkGraphics = this.sparkNode.addComponent(Graphics);
-        this.sparkHomes = this.sparkHomesOf(entry);
+        this.sparkSlots = this.buildSparkSlots(this.sparkHomesOf(entry), getSharedSoftGlowFrame());
 
         this.patrolRect = taskEdgePatrolRect(this.width, this.height);
         this.patrolNode = this.createNode(
@@ -337,7 +342,7 @@ export class MainTaskClaimFx {
             this.sweepNode.active = false;
         }
 
-        this.drawSparks(elapsed);
+        this.updateSparks(elapsed);
 
         this.drawPatrol(elapsed);
     }
@@ -360,39 +365,70 @@ export class MainTaskClaimFx {
         graphics.stroke();
     }
 
-    private drawSweep(graphics: Graphics): void {
+    private buildSweepBands(parent: Node, frame: SpriteFrame | null): void {
         const spec = MAIN_TASK_CLAIM_FX;
         const height = Math.max(1, this.height * spec.sweepHeightRatio);
-        graphics.clear();
-        for (const [width, alphaScale] of spec.sweepBands) {
-            this.applyFill(graphics, spec.sweepRgb, spec.sweepAlphaMax * alphaScale);
-            graphics.rect(-width / 2, -height / 2, width, height);
-            graphics.fill();
+        for (let index = 0; index < spec.sweepBands.length; index += 1) {
+            const [bandWidth, alphaScale] = spec.sweepBands[index];
+            const node = this.createNode(`TaskFxSweepBand_${index}`, index, bandWidth, height, parent);
+            const sprite = this.attachSimpleSprite(node, frame);
+            this.writeInk(spec.sweepRgb, spec.sweepAlphaMax * alphaScale);
+            sprite.color = this.ink;
         }
     }
 
-    private drawSparks(elapsed: number): void {
-        const spec = MAIN_TASK_SPARK;
-        const graphics = this.sparkGraphics;
-        graphics.clear();
-        const peakY = this.sparkPeakY;
-        const count = this.sparkHomes.length;
-        for (let index = 0; index < count; index += 1) {
-            const pose = taskSparkPosePreparedInto(elapsed, this.sparkHomes[index], peakY, this.sparkPoseBuffer);
-
-            if (pose.alphaRatio <= 0) continue;
-            const alpha = this.applyFill(graphics, spec.rgb, spec.alphaMax * pose.alphaRatio);
-            if (alpha <= 0) continue;
-
-            if (pose.outerRadius > pose.radius) {
-                this.applyFill(graphics, spec.haloRgb, spec.alphaMax * pose.alphaRatio * spec.haloAlphaScale);
-                graphics.circle(pose.x, pose.y, pose.outerRadius);
-                graphics.fill();
-                this.applyFill(graphics, spec.rgb, spec.alphaMax * pose.alphaRatio);
-            }
-            graphics.circle(pose.x, pose.y, Math.max(0, pose.radius));
-            graphics.fill();
+    private buildSparkSlots(
+        homes: readonly ITaskSparkPreparedHome[],
+        frame: SpriteFrame | null,
+    ): readonly ITaskSparkSlot[] {
+        const slots: ITaskSparkSlot[] = [];
+        for (let index = 0; index < homes.length; index += 1) {
+            const home = homes[index];
+            const diameter = Math.max(1, home.outerRadius * 2);
+            const node = this.createNode(`TaskFxSpark_${index}`, index, diameter, diameter, this.sparkNode);
+            node.active = false;
+            const sprite = this.attachSimpleSprite(node, frame);
+            slots.push({ node, sprite, home });
         }
+        return slots;
+    }
+
+    private attachSimpleSprite(node: Node, frame: SpriteFrame | null): Sprite {
+        const sprite = node.addComponent(Sprite);
+        sprite.spriteFrame = frame;
+        sprite.type = Sprite.Type.SIMPLE;
+        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        sprite.trim = false;
+        return sprite;
+    }
+
+    private updateSparks(elapsed: number): void {
+        const spec = MAIN_TASK_SPARK;
+        const peakY = this.sparkPeakY;
+        const count = this.sparkSlots.length;
+        for (let index = 0; index < count; index += 1) {
+            const slot = this.sparkSlots[index];
+            const pose = taskSparkPosePreparedInto(elapsed, slot.home, peakY, this.sparkPoseBuffer);
+            const alpha = Math.round(clamp01((spec.alphaMax * pose.alphaRatio) / 255) * 255);
+            if (pose.alphaRatio <= 0 || alpha <= 0) {
+                slot.node.active = false;
+                continue;
+            }
+            const scale = slot.home.outerRadius > 0 ? pose.outerRadius / slot.home.outerRadius : 1;
+            slot.node.active = true;
+            slot.node.setPosition(pose.x, pose.y, 0);
+            slot.node.setScale(scale, scale, 1);
+            this.writeInk(spec.rgb, alpha);
+            slot.sprite.color = this.ink;
+        }
+    }
+
+    private writeInk(rgb: readonly [number, number, number], alpha: number): void {
+        const ink = this.ink;
+        ink.r = rgb[0];
+        ink.g = rgb[1];
+        ink.b = rgb[2];
+        ink.a = Math.round(clamp01(alpha / 255) * 255);
     }
 
     private drawPatrol(elapsed: number): void {

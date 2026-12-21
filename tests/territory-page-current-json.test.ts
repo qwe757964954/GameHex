@@ -51,7 +51,8 @@ test('territory map keeps battle-scale cells and supports two-axis drag within i
     assert.deepEqual(transform._contentSize, { __type__: 'cc.Size', width: 128, height: 128 });
     // 🔴 2026-10-12 换成 2.5D 立体地块：地块图是 **130×119（非正方形）**，
     // 必须按宽高分别 setContentSize —— 用同一个 `SIZE` 会把图非等比拉伸。
-    assert.match(hexGridPool, /setContentSize\(HEX_GRID_IMAGE_WIDTH, HEX_GRID_IMAGE_HEIGHT\)/);
+    const hexItem = read('../assets/script/app/territory/view/TerritoryHexItem.ts');
+    assert.match(hexItem, /groundTransform\.setContentSize\(HEX_GRID_IMAGE_WIDTH, HEX_GRID_IMAGE_HEIGHT\)/);
     // 视口内双向拖拽：交给 `cc.ScrollView`（原来是手写 TOUCH_MOVE + 累加 delta）。
     const viewport = prefabNode(prefab, 'MapViewport');
     const scroll = componentOf(prefab, viewport, 'cc.ScrollView');
@@ -69,7 +70,7 @@ test('territory map keeps battle-scale cells and supports two-axis drag within i
     // （存缩放后的值第二次缩放就还原不回去），再由 `writeZoomTransform` 写 `setContentSize(base × 倍率)`。
     // 尺寸必须按宽高分开写、且必须真的写进 `UITransform` —— `cc.ScrollView` 的可滚区间只认它，不认节点 scale。
     assert.match(mapView, /this\.contentBaseSize = \{ width: content\.width, height: content\.height \}/);
-    assert.match(mapView, /transform\.setContentSize\(width, height\)/);
+    assert.match(mapView, /transform\.setContentSize\(base\.width \* this\.mapZoom, base\.height \* this\.mapZoom\)/);
 });
 
 test('territory stations use dedicated 128px transparent building cuts instead of oversized concept slices', () => {
@@ -204,7 +205,7 @@ test('★★地图底图随格子一起滑动，且格子画在背景上', () =>
     // 末尾多出的 `GainLayer` 是资源飘字层（2026-10-15 加）：画在站点之上，不参与站点合批，
     // 加在最后不打断既有层的连续性。
     assert.deepEqual(children.slice(1),
-        ['GridLayer', 'StationIconLayer', 'TerritoryCloudRoot', 'StationCaptionLayer', 'StationTextLayer', 'StationBadgeLayer', 'StationHitLayer', 'GainLayer'],
+        ['GridLayer', 'StationIconLayer', 'StationGhostLayer', 'TerritoryCloudRoot', 'StationCaptionLayer', 'StationTextLayer', 'HexLockLayer', 'StationBadgeLayer', 'StationHitLayer', 'GainLayer'],
         '★既有图层顺序不得被打乱');
 
     // 底图节点本身：UI_2D + Sprite 且 sizeMode=CUSTOM。

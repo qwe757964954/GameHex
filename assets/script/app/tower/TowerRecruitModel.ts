@@ -1,4 +1,4 @@
-import type { TowerCardState, TowerConfig, TowerViewState } from './TowerModel';
+import { towerSpriteOf, type TowerCardState, type TowerConfig, type TowerViewState } from './TowerModel';
 
 export type DrawCount = 1 | 10;
 
@@ -187,8 +187,8 @@ function rewardTone(towers: readonly TowerConfig[], id: number): RecruitItemTone
 }
 
 function rewardFrame(towers: readonly TowerConfig[], id: number): string {
-    return towers.find(row => row.piece === id)?.towerSprite
-        ?? (id === GOLD ? 'gold' : id === BLUEPRINT ? 'blueprint' : '');
+    const tower = towers.find(row => row.piece === id);
+    return tower ? towerSpriteOf(tower) : id === GOLD ? 'gold' : id === BLUEPRINT ? 'blueprint' : '';
 }
 
 function formatRatePercent(share: number): string {

@@ -17,7 +17,9 @@ import { GameNet } from '../../net/GameNet';
 import { resetGuideSessionSync } from '../../guide/application/GuideGateway';
 import { resetGameViewClickSession } from '../../main/GameViewClickService';
 import { newTreasureRepository } from '../../main/NewTreasureSession';
-import { TerritoryChapterInfoRepository } from '../../territory/application/TerritoryChapterInfoRepository';
+import { TerritoryChapterInfoRepository, configureTerritoryChapterInfoGateway, configureTerritoryChapterInfoStorage } from '../../territory/application/TerritoryChapterInfoRepository';
+import { GameNetTerritoryChapterInfoGateway } from '../../territory/application/TerritoryChapterInfoGateway';
+import { createTerritoryChapterInfoStorage } from '../../territory/application/TerritorySaveStoreAdapter';
 
 /** 每次进入持有独立控制器，启动遮罩仅在 Main 首屏完成后交给接续流程。 */
 export class PostLoginComposition extends ControllerBase {
@@ -104,6 +106,8 @@ export class PostLoginComposition extends ControllerBase {
 }
 
 function bootstrapPostLoginIdentity(params: unknown): void {
+    configureTerritoryChapterInfoStorage(createTerritoryChapterInfoStorage);
+    configureTerritoryChapterInfoGateway(() => new GameNetTerritoryChapterInfoGateway());
     let owner = resolvePostLoginIdentity(params, null);
     if (!owner) {
         try {

@@ -10,7 +10,7 @@
   "mirrorHorizontal": false,
   "mirror180": false,
   "ascii": [
-    ".........",
+    "...0.0...",
     "..00200..",
     ".0022200.",
     ".0022200.",
@@ -96,14 +96,49 @@
       "groupId": 13001
     },
     {
-      "row": 5,
-      "column": 2,
+      "row": 6,
+      "column": 1,
       "groupId": 14005
     },
     {
       "row": 5,
-      "column": 6,
+      "column": 7,
       "groupId": 14005
+    },
+    {
+      "row": 6,
+      "column": 4,
+      "groupId": 14006
+    },
+    {
+      "row": 4,
+      "column": 3,
+      "groupId": 14008
+    },
+    {
+      "row": 8,
+      "column": 7,
+      "groupId": 14009
+    },
+    {
+      "row": 2,
+      "column": 1,
+      "groupId": 14007
+    },
+    {
+      "row": 10,
+      "column": 5,
+      "groupId": 14007
+    },
+    {
+      "row": 0,
+      "column": 3,
+      "groupId": 14007
+    },
+    {
+      "row": 0,
+      "column": 5,
+      "groupId": 14007
     }
   ]
 }

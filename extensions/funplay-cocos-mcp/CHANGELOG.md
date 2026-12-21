@@ -6,6 +6,63 @@ This project follows a simple changelog format inspired by [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-15
+
+### Fixed
+
+- Fixed missing array item types that could cause Gemini to reject the tool list when `invoke_component_method` or any of the five input simulation tools was enabled. Reconnect your MCP client after updating the Creator extension to refresh the tool definitions.
+
+### Added
+
+- `invoke_component_method` now accepts `argsJson` for mixed arguments such as `[42,true,{"x":1}]`. Use `args` for literal strings. The server still accepts native mixed arrays from existing clients.
+
+## [0.7.9] - 2026-12-07
+
+### Fixed
+
+- Restored Funplay menus on Cocos Creator 3.8.0 and adapted Builder to its embedded Node runtime and native task messages.
+
+## [0.7.8] - 2026-12-03
+
+### Added
+
+- Added an icon and Chinese and English resource descriptions for Creator's Extension Manager. The extension manifest declares support for Creator 3.8.0 and later.
+- Added `get_build_config`, `build_project`, and `save_build_config` for configuring and running Creator Builder tasks from MCP.
+
+### Fixed
+
+- `get_build_status` reads Creator's native task list and reports per-task progress, output paths, and failure logs.
+
+## [0.7.7] - 2026-12-01
+
+### Fixed
+
+- Polling `get_editor_state` before a scene is loaded returns `scene: null` without logging a scene error in Creator. [PR #29](https://github.com/FunplayAI/funplay-cocos-mcp/pull/29)
+
+## [0.7.6] - 2026-11-18
+
+### Added
+
+- One-click MCP setup for Pi 1.0+ writes the project-bound Streamable HTTP endpoint to `.pi/mcp.json`. Configure + Skills installs missing built-ins into the shared `.agents/skills` directory.
+
+## [0.7.5] - 2026-11-18
+
+### Added
+
+- One-click MCP setup for Google Antigravity writes the project-bound Streamable HTTP endpoint to `.agents/mcp_config.json`. Configure + Skills installs missing built-ins into `.agents/skills`, which Antigravity and Codex both discover.
+
+## [0.7.4] - 2026-11-17
+
+### Fixed
+
+- Fixed [#28](https://github.com/FunplayAI/funplay-cocos-mcp/issues/28): Game View screenshots recognize Windows-style and URL-encoded WebView preload paths. Game capture uses a visible native Game View or Cocos GameCanvas and reports an error when no game render surface is available.
+
+## [0.7.3] - 2026-11-17
+
+### Added
+
+- The built-in Cocos UI Skill v5 guides conversion from a full-page design image to an editable, responsive prefab. It covers asset reuse, separate navigation layers, reusable list rows, and region-by-region fidelity checks against captures from the Cocos preview. Image generation is optional when missing artwork needs to be recreated.
+
 ## [0.7.2] - 2026-11-10
 
 ### Added

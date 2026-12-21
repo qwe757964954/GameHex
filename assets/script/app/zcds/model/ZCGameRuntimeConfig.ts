@@ -138,6 +138,7 @@ export interface ZCPvpTables {
     pvpCounter?: Array<Record<string, unknown>>;
     pvpBond?: Array<Record<string, unknown>>;
     pvpTile?: Array<Record<string, unknown>>;
+    pvpQualityBonus?: Array<Record<string, unknown>>;
     pvpPity?: Array<Record<string, unknown>>;
     pvpTileGen?: Array<Record<string, unknown>>;
     pvpTileGenParams?: Array<{ key: string; value: unknown }>;

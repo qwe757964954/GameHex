@@ -26,12 +26,14 @@ import {
     parseBondRules,
     parseCard,
     parseCounterRules,
+    parsePvpQualityBonuses,
     parseTileConfigs,
     parseTileWeights,
     parseUnits,
     refBool, refNullable,
 } from './ZCPvpTableParser';
 import { type ZCPvpTileConfig, type ZCPvpTileTypeWeight, ZCPvpTileType } from './ZCPvpTileRules';
+import type { ZCPvpQualityBonusRule } from './ZCPvpQualityBonus';
 
 export interface ZCTowerDefinition {
     readonly towerId: number;
@@ -75,6 +77,8 @@ export interface IZCPvpCompiledConfig {
     readonly bonds: readonly ZCBondRule[];
     readonly tileConfigs: Readonly<Record<ZCPvpTileType, ZCPvpTileConfig>>;
     readonly tileWeights: readonly ZCPvpTileTypeWeight[];
+
+    readonly qualityBonuses: readonly ZCPvpQualityBonusRule[];
 
     readonly neutralResources: IZCNeutralResourceCatalog;
     readonly goldPity: number;
@@ -188,6 +192,7 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
     const tileConfigs = parseTileConfigs(tileRows);
 
     const tileWeights = parseTileWeights(tileConfigs);
+    const qualityBonuses = parsePvpQualityBonuses(tables.pvpQualityBonus ?? []);
 
     const pityRules = (tables.pvpPity ?? []).map((row) => object(row, 'pvpPity[]'));
 
@@ -303,7 +308,7 @@ export function compilePvpTables(tables: ZCPvpTables): IZCPvpCompiledConfig {
 
     return {
         cards, monsterCards, playerDeck: fallbackDeck, enemyDeck: fallbackDeck, units, counters, bonds,
-        tileConfigs, tileWeights, goldPity, modifierCatalogs, neutralResources,
+        tileConfigs, tileWeights, qualityBonuses, goldPity, modifierCatalogs, neutralResources,
         legacySkillEffects: nextLegacySkillEffects, rules: nextRules,
         mineIncomes: parseMineIncomes(tables.mineLevelUp ?? []),
         towerDefinitions,

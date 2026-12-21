@@ -6,7 +6,9 @@ import { configureZCMap, ZCOwner } from '../assets/script/app/zcds/model/ZCMapCo
 import { loadPvpTables, type ZCPvpTables } from '../assets/script/app/zcds/model/ZCGameRuntimeConfig';
 import { captureZCMatchConfig, withZCGeneralStarSelections } from '../assets/script/app/zcds/model/ZCMatchConfig';
 
-import { compileZCCombatBuild, getZCModifierCatalogs, parseZCModifierCatalogs } from '../assets/script/app/zcds/model/ZCModifierRuntime';
+import {
+    compileZCCombatBuild, compileZCCampGemLoadouts, getZCModifierCatalogs, parseZCModifierCatalogs,
+} from '../assets/script/app/zcds/model/ZCModifierRuntime';
 import { compileZCMatchRuntime } from '../assets/script/app/zcds/model/ZCMatchRuntimeCompiler';
 import { ZCAttackResolutionSystem, type IZCAttackResolutionContext } from '../assets/script/app/zcds/model/systems/ZCAttackResolutionSystem';
 import type { ZCUnitState } from '../assets/script/app/zcds/model/ZCGameTypes';
@@ -96,6 +98,58 @@ test('真表克制与常驻伤害倍率经过对局编译影响攻击结算', ()
     const baseline = { ...context, statPatches: { ...compiled.unitStatPatches, player: new Map() } };
     assert.equal(ZCAttackResolutionSystem.unitDamage(baseline, damageUnit, ZCOwner.Enemy, null), 100);
     assert.equal(ZCAttackResolutionSystem.unitDamage(context, damageUnit, ZCOwner.Enemy, null), 106);
+});
+
+test('阵营宝石高血增伤映射为条件增伤并在目标血量高于 70% 时与伤害加成同乘区叠加', (t) => {
+    const warnings = t.mock.method(console, 'warn', () => {});
+    const base = prepareMatch();
+    const catalogs = getZCModifierCatalogs();
+    const player = compileZCCombatBuild({ unitId: '68001', gemModifierIds: [90000904] }, base.units, catalogs);
+    const compiled = compileZCMatchRuntime(captureZCMatchConfig({
+        ...base,
+        modifiers: { player },
+        ownerDecks: { player: [], enemy: [] },
+    }));
+    assert.equal(compiled.unitStatPatches.player.get('68001')?.highHpDamageRatePct, 15);
+    assert.equal(compiled.unitStatPatches.enemy.get('68001')?.highHpDamageRatePct, undefined);
+    const campLoadouts = compileZCCampGemLoadouts([90000904], new Set(['68001']), base.units, catalogs);
+    assert.equal(campLoadouts.length, 1);
+    assert.equal(campLoadouts[0].targetUnitId, '68001');
+    assert.equal(campLoadouts[0].typedModifiers[0].statId, 'highHpDamageRate');
+    assert.deepEqual(campLoadouts[0].unsupportedAttributes, []);
+    const warningsText = JSON.stringify(warnings.mock.calls.map((call) => call.arguments));
+    assert.doesNotMatch(warningsText, /90000904/);
+    assert.doesNotMatch(warningsText, /对血量高于的怪物造成伤害百分比/);
+    assert.doesNotMatch(warningsText, /阵营宝石存在缺失/);
+
+    const attackerCard = base.playerDeck.find((card) => card.unitId === '68001');
+    assert.ok(attackerCard);
+    const highHp = { id: 2, owner: ZCOwner.Enemy, unitId: '68008', cardId: '68008', tier: 1, hp: 71, maxHp: 100 } as ZCUnitState;
+    const edgeHp = { ...highHp, id: 3, hp: 70 };
+    const lowHp = { ...highHp, id: 4, hp: 30 };
+    const context = {
+        counters: [],
+        cards: { player: new Map([[attackerCard.id, attackerCard]]), enemy: new Map() },
+        unitById: new Map([[highHp.id, highHp], [edgeHp.id, edgeHp], [lowHp.id, lowHp]]),
+        statPatches: compiled.unitStatPatches,
+        effectiveDefinition(unit: ZCUnitState) {
+            return { ...compiled.effectiveDefinitions[unit.owner].get(unit.unitId), attack: 100, hero: false };
+        },
+        rules: { combatDamageMultiplier: 1, unitAttackPerTier: 0 },
+        statusSystem: { statModsOf: () => ({}) },
+        deckBonuses: compiled.deckBonuses,
+    } as unknown as IZCAttackResolutionContext;
+    const attacker = { id: 1, owner: ZCOwner.Player, unitId: '68001', cardId: attackerCard.id, tier: 1 } as ZCUnitState;
+    assert.equal(ZCAttackResolutionSystem.unitDamage(context, attacker, ZCOwner.Enemy, '68008', 1, highHp.id), 115);
+    assert.equal(ZCAttackResolutionSystem.unitDamage(context, attacker, ZCOwner.Enemy, '68008', 1, edgeHp.id), 100);
+    assert.equal(ZCAttackResolutionSystem.unitDamage(context, attacker, ZCOwner.Enemy, '68008', 1, lowHp.id), 100);
+
+    const combined = {
+        ...context,
+        statPatches: { player: new Map([['68001', { damageRatePct: 10, highHpDamageRatePct: 15 }]]) },
+    } as unknown as IZCAttackResolutionContext;
+    assert.equal(ZCAttackResolutionSystem.unitDamage(combined, attacker, ZCOwner.Enemy, '68008', 1, highHp.id), 125);
+    assert.equal(ZCAttackResolutionSystem.unitDamage(combined, attacker, ZCOwner.Enemy, '68008', 1, edgeHp.id), 110);
 });
 
 test('对局公式属性跨来源按加法和替换顺序折叠且按席位隔离', () => {

@@ -15,12 +15,14 @@ import {
     rankMatchEvaluateRefresh,
     rankMatchFindRewardTier,
     rankMatchFormatClock,
+    rankMatchGradeIdForPoint,
     rankMatchGradeName,
     rankMatchGradeNameForPoint,
     rankMatchGradeProgress,
     rankMatchLeaderboardFromRoles,
     rankMatchSeasonCountdown,
     rankMatchSeasonTasks,
+    rankMatchSettlementStats,
 } from '../assets/script/app/rankMatch/model/RankMatchModel';
 import { RankMatchController } from '../assets/script/app/rankMatch/application/RankMatchController';
 import type { IRankMatchPushPort } from '../assets/script/app/rankMatch/application/RankMatchController';
@@ -381,12 +383,43 @@ test('1006 payload round-trips signed fields and authority flags in the publishe
     assert.equal(decoded.rankChange, -2);
     assert.equal(decoded.isUnlockFormal, false);
     assert.deepEqual(battleResultOf(result.battleType, decoded).rankMatch, {
-        newPoint: 60, scoreDelta: -6, newRank: 1030,
+        newPoint: 60, scoreDelta: -6, newRank: 1030, rankChange: -2, newGradeId: 1001, isPromote: false,
     });
     assert.equal(battleResultOf(result.battleType, null).rankMatch, undefined);
     assert.deepEqual(buildZCBattleReturnParams({ battleType: ZC_BATTLE_TYPE_RANK_MATCH, pveContext: null }), {
         initialTab: MainTab.Challenge, reopenRankMatch: true,
     });
+});
+
+test('settlement stats derive score and progress range from the grade table', () => {
+    const grades = [
+        { gradeId: 1001, gradeName: '暴镇Ⅰ', minPoint: 0, maxPoint: 200 },
+        { gradeId: 1002, gradeName: '暴镇Ⅱ', minPoint: 200, maxPoint: 450 },
+        { gradeId: 1003, gradeName: '暴镇Ⅲ', minPoint: 450, maxPoint: 700 },
+    ];
+    const normal = rankMatchSettlementStats(grades, {
+        newPoint: 144, scoreDelta: 36, newGradeId: 1001, isPromote: false,
+    });
+    assert.equal(normal.fromScore, 108);
+    assert.equal(normal.toScore, 144);
+    assert.equal(normal.promoted, false);
+    assert.ok(Math.abs(normal.fromProgress - 0.54) < 1e-9);
+    assert.ok(Math.abs(normal.progress - 0.72) < 1e-9);
+    assert.equal(rankMatchGradeIdForPoint(grades, 108), 1001);
+
+    const promoted = rankMatchSettlementStats(grades, {
+        newPoint: 220, scoreDelta: 36, newGradeId: 1002, isPromote: true,
+    });
+    assert.equal(promoted.fromScore, 184);
+    assert.equal(promoted.promoted, true);
+    assert.equal(promoted.fromProgress, 0);
+    assert.ok(Math.abs(promoted.progress - 0.08) < 1e-9);
+
+    const unknown = rankMatchSettlementStats(grades, {
+        newPoint: 144, scoreDelta: 36, newGradeId: 9999, isPromote: false,
+    });
+    assert.equal(unknown.progress, 0);
+    assert.equal(unknown.fromProgress, 0);
 });
 
 test('RankMatchController orchestrates tabs, refresh, overlays, broadcasts, and dispose cleanup', async () => {

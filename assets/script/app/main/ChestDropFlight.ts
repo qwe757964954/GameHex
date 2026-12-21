@@ -63,26 +63,15 @@ function clamp01Finite(value: number): number {
     return Math.max(0, Math.min(1, value));
 }
 
-function chestDropBezier(
-    origin: IChestDropPoint,
-    target: IChestDropPoint,
-    k: number,
-): { x: number; y: number; controlX: number; controlY: number } {
-    const controlX = origin.x + (target.x - origin.x) * CHEST_DROP_CONTROL_X_RATIO;
-    const controlY = origin.y + Math.abs(target.y - origin.y) * CHEST_DROP_ARC_RATIO;
-    const inv = 1 - k;
-    return {
-        x: inv * inv * origin.x + 2 * inv * k * controlX + k * k * target.x,
-        y: inv * inv * origin.y + 2 * inv * k * controlY + k * k * target.y,
-        controlX,
-        controlY,
-    };
+export function createChestDropFrame() {
+    return { x: 0, y: 0, progress: 0, scale: 1, opacity: 1, dirX: 1, dirY: 0 };
 }
 
 export function chestDropFlightFrame(
     elapsed: number,
     origin: IChestDropPoint,
     target: IChestDropPoint,
+    out = createChestDropFrame(),
 ): IChestDropFrame | null {
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= CHEST_DROP_FLIGHT_SECONDS) return null;
     if (!origin || !target || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)
@@ -90,32 +79,35 @@ export function chestDropFlightFrame(
 
     const k = clamp01Finite(elapsed / CHEST_DROP_FLIGHT_SECONDS);
     const progress = easing.smooth(k);
-    const bezier = chestDropBezier(origin, target, progress);
+    const controlX = origin.x + (target.x - origin.x) * CHEST_DROP_CONTROL_X_RATIO;
+    const controlY = origin.y + Math.abs(target.y - origin.y) * CHEST_DROP_ARC_RATIO;
     const inv = 1 - progress;
-    const vx = 2 * inv * (bezier.controlX - origin.x) + 2 * progress * (target.x - bezier.controlX);
-    const vy = 2 * inv * (bezier.controlY - origin.y) + 2 * progress * (target.y - bezier.controlY);
+    const vx = 2 * inv * (controlX - origin.x) + 2 * progress * (target.x - controlX);
+    const vy = 2 * inv * (controlY - origin.y) + 2 * progress * (target.y - controlY);
     const length = Math.hypot(vx, vy);
 
     const enter = k > CHEST_DROP_ENTER_PORTION
         ? clamp01Finite((k - CHEST_DROP_ENTER_PORTION) / (1 - CHEST_DROP_ENTER_PORTION)) : 0;
     const scale = (0.62 + 0.53 * clamp01Finite(k / CHEST_DROP_GROW_PORTION))
         * (1 - CHEST_DROP_ENTER_SHRINK * enter);
-    const opacity = 1 - enter;
-
-    return {
-        x: bezier.x,
-        y: bezier.y,
-        progress,
-        scale,
-        opacity,
-        dirX: length > 1e-6 ? vx / length : 1,
-        dirY: length > 1e-6 ? vy / length : 0,
-    };
+    out.x = inv * inv * origin.x + 2 * inv * progress * controlX + progress * progress * target.x;
+    out.y = inv * inv * origin.y + 2 * inv * progress * controlY + progress * progress * target.y;
+    out.progress = progress;
+    out.scale = scale;
+    out.opacity = 1 - enter;
+    out.dirX = length > 1e-6 ? vx / length : 1;
+    out.dirY = length > 1e-6 ? vy / length : 0;
+    return out;
 }
 
-export function chestDropTrailQuads(frame: IChestDropFrame): IChestDropTrailQuad[] {
-    const quads: IChestDropTrailQuad[] = [];
-    if (!frame || frame.opacity <= 0) return quads;
+export function createChestDropTrail() {
+    return Array.from({ length: CHEST_DROP_TRAIL_SEGMENTS }, () => ({
+        ax: 0, ay: 0, bx: 0, by: 0, cx: 0, cy: 0, dx: 0, dy: 0, alpha: 0,
+    }));
+}
+
+export function chestDropTrailQuads(frame: IChestDropFrame, quads = createChestDropTrail()): IChestDropTrailQuad[] {
+    if (!frame || frame.opacity <= 0) return [];
     const normalX = -frame.dirY;
     const normalY = frame.dirX;
     const rootX = frame.x - frame.dirX * CHEST_DROP_TRAIL_GAP;
@@ -130,25 +122,23 @@ export function chestDropTrailQuads(frame: IChestDropFrame): IChestDropTrailQuad
         const y1 = rootY - frame.dirY * CHEST_DROP_TRAIL_LENGTH * t1;
         const w0 = CHEST_DROP_TRAIL_ROOT_HALF_WIDTH * (1 - t0);
         const w1 = CHEST_DROP_TRAIL_ROOT_HALF_WIDTH * (1 - t1);
-        quads.push({
-            ax: x0 + normalX * w0,
-            ay: y0 + normalY * w0,
-            bx: x1 + normalX * w1,
-            by: y1 + normalY * w1,
-            cx: x1 - normalX * w1,
-            cy: y1 - normalY * w1,
-            dx: x0 - normalX * w0,
-            dy: y0 - normalY * w0,
-            alpha: CHEST_DROP_TRAIL_ALPHA * (1 - (t0 + t1) / 2) * frame.opacity,
-        });
+        const quad = quads[index];
+        quad.ax = x0 + normalX * w0;
+        quad.ay = y0 + normalY * w0;
+        quad.bx = x1 + normalX * w1;
+        quad.by = y1 + normalY * w1;
+        quad.cx = x1 - normalX * w1;
+        quad.cy = y1 - normalY * w1;
+        quad.dx = x0 - normalX * w0;
+        quad.dy = y0 - normalY * w0;
+        quad.alpha = CHEST_DROP_TRAIL_ALPHA * (1 - (t0 + t1) / 2) * frame.opacity;
     }
     return quads;
 }
 
-export function chestDropHitScale(elapsed: number): { x: number; y: number } | null {
+export function chestDropHitScale(elapsed: number, out = { x: 1, y: 1 }): { x: number; y: number } | null {
     if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= CHEST_DROP_HIT_SECONDS) return null;
-    return {
-        x: spawnShakeScaleX(elapsed, BUILDING_SHAKE_STRETCH),
-        y: spawnShakeScaleY(elapsed, BUILDING_SHAKE_STRETCH),
-    };
+    out.x = spawnShakeScaleX(elapsed, BUILDING_SHAKE_STRETCH);
+    out.y = spawnShakeScaleY(elapsed, BUILDING_SHAKE_STRETCH);
+    return out;
 }

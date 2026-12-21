@@ -3,7 +3,9 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { CardLineupEvent, CardLineupIntent, CardLineupOutput, CardLineupUiEvent, type CardLineupOutputEvent, type ICardLineupIntent, type ICardLineupPool, type ICardLineupRender, type IHeroUpgradedPayload } from './CardLineupEvents';
 import { deployableLineupCards, resolveCardDisplayLevel, sortLineupCards, type ZCCardFragmentProgress } from './CardLineupTypes';
 import { buildBondDetail } from './CardBondDetail';
+import { buildLineupQualityBonusView } from './LineupQualityBonus';
 import { listBonds } from '../zcds/model/ZCCombatCatalog';
+import { getPvpQualityBonuses } from '../zcds/model/ZCPvpTileRules';
 import type { CardLineupData, ICardRepository } from './CardRepository';
 
 export interface ICardLineupControllerOptions {
@@ -122,6 +124,10 @@ export class CardLineupController extends ControllerBase {
             this.openBond(event.tally);
             return;
         }
+        if (event.kind === CardLineupIntent.OpenQualityBonus) {
+            this.openQualityBonus();
+            return;
+        }
         const card = event.card;
         if (!card) {
             return;
@@ -156,5 +162,17 @@ export class CardLineupController extends ControllerBase {
             art: data.art,
         });
         EventMgr.instance.emit(CardLineupUiEvent.Output, { kind: CardLineupOutput.OpenBond, detail } satisfies CardLineupOutputEvent);
+    }
+
+    /**
+     * 品质加成：按当前阵容（已保存的出战八卡）统计兵营卡品质，档位来自 `pvpQualityBonus`。
+     * 阵容数据还没到时不开弹窗，避免把「还没读到」显示成「已上阵 0 位」。
+     */
+    private openQualityBonus(): void {
+        const data = this.data;
+        if (!data) return;
+        const view = buildLineupQualityBonusView(data.deck, getPvpQualityBonuses());
+        EventMgr.instance.emit(CardLineupUiEvent.Output,
+            { kind: CardLineupOutput.OpenQualityBonus, view } satisfies CardLineupOutputEvent);
     }
 }

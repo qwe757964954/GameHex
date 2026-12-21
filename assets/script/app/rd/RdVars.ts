@@ -7,6 +7,8 @@ import { friendRepository } from '../friend/FriendRepository';
 import { rechargeActivityRepository } from '../gift/RechargeActivityRepository';
 import { leagueRepository } from '../league/LeagueRepository';
 import { roleRepository } from '../role/RoleRepository';
+import { STORE_AD_TYPE_COMMON_BOX, STORE_AD_TYPE_GOLD_SHOP, STORE_AD_TYPE_SUPER_BOX } from '../store/StoreAd';
+import { storeRepository } from '../store/StoreRepository';
 import { battleTokenRedDot, friendRedDot, leagueRedDot } from './RdJudgements';
 import { RdAsyncClientVar } from './RdClientVar';
 
@@ -171,6 +173,27 @@ export class RDEquipLevelUp extends RDEquipLevelUpVar {
     static __cname: string = 'RDEquipLevelUp';
 }
 
+class RDStoreFreeVar extends RdAsyncClientVar {
+    protected GetWatchCacheNames(): readonly string[] {
+        return ['CmdRole'];
+    }
+
+    protected async loadSnapshot(): Promise<boolean> {
+        const remaining = await Promise.all([
+            storeRepository.adRemaining(STORE_AD_TYPE_COMMON_BOX),
+            storeRepository.adRemaining(STORE_AD_TYPE_SUPER_BOX),
+            storeRepository.adRemaining(STORE_AD_TYPE_GOLD_SHOP),
+        ]);
+        if (this.destroyed) return false;
+        this.hasRedDot = remaining.some(count => count > 0);
+        return true;
+    }
+}
+
+export class RDStoreFree extends RDStoreFreeVar {
+    static __cname: string = 'RDStoreFree';
+}
+
 export const RD_CLIENT_VAR_CLASSES: Readonly<Record<string, new () => ExprVarBase>> = Object.freeze({
     RDActivity,
     RDActivityEvenyDayTask,
@@ -178,6 +201,7 @@ export const RD_CLIENT_VAR_CLASSES: Readonly<Record<string, new () => ExprVarBas
     RDFriend,
     RDLeague,
     RDEquipLevelUp,
+    RDStoreFree,
     RDGift,
     RDGiftDaily,
     RDGiftMonth,

@@ -20,7 +20,7 @@ export class HangGearSwitch extends Component {
     }
 
     protected onLoad(): void {
-        this.node.on(Button.EventType.CLICK, this._handleClick, this);
+        this.button.node.on(Button.EventType.CLICK, this._handleClick, this);
     }
 
     private _handleClick(): void {

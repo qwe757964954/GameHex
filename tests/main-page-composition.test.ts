@@ -151,6 +151,7 @@ function fixture() {
         RoleGemInfoPopup: { RoleGemInfoPopup: popupStub('RoleGemInfoPopup') },
         RoleGongMingPopup: { RoleGongMingPopup: popupStub('RoleGongMingPopup') },
         RoleSkinPage: { RoleSkinPage: popupStub('RoleSkinPage') },
+        RoleGemFilterPopup: { RoleGemFilterPopup: popupStub('RoleGemFilterPopup') },
         TowerPage: { TowerPage: popupStub('TowerPage') },
         TreasurePage: { TreasurePage: popupStub('TreasurePage') },
         LeagueCreatePage: { LeagueCreatePage: popupStub('LeagueCreatePage') },
@@ -241,7 +242,7 @@ function fixture() {
     const Composition = exports.MainPageComposition as new (
         context: unknown, root: unknown, presented: () => void, requestOwner?: object,
     ) => ControllerBase & { start(): void };
-    const bind = (view: object, requestOwner?: object) => new Composition(createControllerContext({
+    const bind = (view: object, requestOwner?: object, presented: () => void = () => {}) => new Composition(createControllerContext({
         callbackOwners: {
             addCallerCleanup: () => () => {},
             removeCallerListener: caller => contextRemovedCallers.push(caller),
@@ -251,7 +252,7 @@ function fixture() {
         destroy: () => { destroyedViews.push(view); },
         getComponent: (type: new () => object) => view instanceof type ? view : null,
         getComponentInChildren: () => null,
-    }, () => {}, requestOwner);
+    }, presented, requestOwner);
     const failAfterCard = (card: CardLineupPage) => new Composition(createControllerContext(), {
         getComponent: (type: unknown) => {
             if (type === CardLineupPage) return card;
@@ -287,6 +288,18 @@ test('composition starts only on explicit entry and leaves the borrowed page nod
         buy(); await tick(); assert.equal(f.purchases, 1, 'disposed composition no longer handles store actions');
         b.start(); buy(); await tick(); assert.equal(f.purchases, 2);
     } finally { a.dispose(); b.dispose(); }
+});
+
+test('非领地首屏页启动后立即上报首屏就绪，不再等领地地图 Presented 兜底 8 秒', () => {
+    const f = fixture();
+    let presented = 0;
+    const binding = f.bind(new f.AdventurePage(), undefined, () => { presented++; });
+    try {
+        binding.start();
+        assert.equal(presented, 1, '排位赛返回挑战页没有领地地图，必须由页面组合层直接上报首屏就绪');
+    } finally {
+        binding.dispose();
+    }
 });
 
 test('hero view receives only presentation resources and ready data after its render subscriber exists', async () => {
@@ -366,6 +379,21 @@ test('角色皮肤入口打开受角色页作用域管理的皮肤界面', async
         assert.equal(f.openedPopups[0].closeCalls, 1);
         f.pendingRoles.shift()({});
         await tick();
+    } finally { binding.dispose(); }
+});
+
+test('角色宝石部位筛选输出打开受角色页作用域管理的筛选弹窗', async () => {
+    const f = fixture(), page = new f.RolePage(), binding = f.bind(page);
+    try {
+        page.enabledInHierarchy = true;
+        binding.start();
+        const filters = [{ id: 0, name: '全部' }, { id: 401111, name: '头盔' }];
+        EventMgr.instance.emit(RoleEvent.Output, { kind: RoleOutput.OpenGemFilter, filters, selectedId: 401111 });
+        await tick();
+        assert.deepEqual(f.openedPopups.map(popup => popup.kind), ['RoleGemFilterPopup']);
+        assert.deepEqual(JSON.parse(JSON.stringify(f.openedPopups[0].userData)), { filters, selectedId: 401111 });
+        binding.dispose();
+        assert.equal(f.openedPopups[0].closeCalls, 1);
     } finally { binding.dispose(); }
 });
 

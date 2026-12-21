@@ -5,7 +5,7 @@ import type { ProtoInput } from '../../framework/net/RequestMsg';
 import { cardRepository } from '../card/CardRepository';
 import { readItemCounts } from '../card/ItemBag';
 import { type IEquipRedDots, type IRoleBagEntry, type IRoleDecomposeOptions, type IRoleDecomposeResult, type IRoleEquipSlotData, type IRoleGemEntry, type IRoleSnapshot, type RoleBagTabId, type RoleGemChangeEvent, ROLE_EQUIP_PART_COUNT, type IRoleEquipCostFact, type IRoleEquipGrowth, type IRoleEquipPlan, type IRoleGemGrowth, type IRoleGrowthProtocol, RoleBagKind } from './RoleTypes';
-import { type IGemAttrFact, ROLE_BAG_TAB_KINDS, buildEquipSlotPlan, buildGemSockets, buildRoleNavs, equipDisplayQuality, equipLevelAttackOf, equipLevelOf, equipPartIdOf, equipRankAttackOf, equipUpMark, gemFactsByOrder, gemSameAttrWorn, gemUpMark, normalizeEquipRows, sortBagEntries } from './RoleTable';
+import { type IGemAttrFact, ROLE_BAG_TAB_KINDS, buildEquipSlotPlan, buildGemSockets, buildRoleNavs, equipDisplayQuality, equipLevelAttackOf, equipLevelOf, equipPartIdOf, equipRankAttackOf, equipUpMark, gemFactsByOrder, gemSameAttrWorn, gemUpMark, normalizeEquipRows, sortBagEntries, visibleGemBagEntries } from './RoleTable';
 import { buildEquipRedDots, emptyEquipRedDots, type IEquipPartCostFacts } from './RoleEquipRedDotTable';
 import { EQUIP_DECOMPOSE_DEFAULT_GAIN_PER, equipDecomposeGain, summarizeDecompose } from './EquipDecomposeTable';
 import { RoleGateway } from './RoleGateway';
@@ -123,7 +123,9 @@ class RoleRepository {
 
     bagEntries(tab: RoleBagTabId): IRoleBagEntry[] {
         const kind = ROLE_BAG_TAB_KINDS[tab];
-        const source = kind === 'gem' ? this._gemBag : kind === 'equip' ? this._equipBag : this._itemBag;
+        // 宝石背包已镶嵌（装备中）的宝石隐藏不展示（2026-12-21）；findGem/findBagEntry 仍查全量 _gemBag。
+        if (kind === 'gem') return sortBagEntries(visibleGemBagEntries(this._gemBag));
+        const source = kind === 'equip' ? this._equipBag : this._itemBag;
         return sortBagEntries(source);
     }
 

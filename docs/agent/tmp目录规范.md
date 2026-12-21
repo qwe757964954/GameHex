@@ -13,7 +13,7 @@
 | `tmp/svn-staged.txt` | SVN 暂存清单 | `tools/dev/svn-stage.mjs`、`verify.mjs --staged` |
 | `tmp/asset-reuse-report.json` | 资源复用审计输出 | `tools/verify/audit_asset_reuse.py`、`update_asset_reuse_allowlist.py` |
 | `tmp/image-usage-audit.json` | 图片引用审计输出 | `tools/verify/audit_image_usage.py` |
-| `tmp/gen_seven_day.mjs` | 被用例条件读取的生成器（存在时） | `tests/seven-day.test.ts` |
+| `tmp/gen_seven_day.mjs` | 被用例条件读取的生成器（存在时） | `seven-day.test.ts` |
 
 临时豁免（被在用设计文档引用，到期后守卫报错要求清理）：
 
@@ -33,6 +33,7 @@
 
 - 根目录散落文件与非规范命名目录：24 小时宽限期，超时由守卫报错。宽限期内也应尽快归入任务目录或删除。
 - 任务目录 / 备份目录：超过 14 天视为违规，需清理或把仍有价值的证据归档到 `docs/`、`outputs/`。
+- 执行前将工作区根、允许的清理目录与每个候选路径规范化为绝对路径，逐级核对实际位置和路径段边界。拒绝上级跳转、根目录本身、受保护条目及穿越链接的路径。清单仅作候选，执行前重新核对，无法确认就跳过。
 - 清理前先落清单（到 `outputs/hygiene-audit-YYYYMMDD/`），按「白名单 + 当天活跃 + 文档/工具引用」保留，其余按批次删除；并行任务写入中的当天文件不碰。
 - 遇到 junction / symlink（如历史 `tmp/baseline/node_modules`、`tmp/wall-config-edit/node_modules`）只删除链接本身，**禁止**跟随进入目标目录，更不得删除仓库 `node_modules` 或运行时缓存。
 - 不得删除 `tmp/verify/baseline.json`、`tmp/pbgen/`、`tmp/svn-staged.txt` 与当日仍在写入的暂存文件。

@@ -169,8 +169,10 @@ export interface ITerritoryModelPorts {
     readonly readServerWallet: () => TerritoryWallet | null;
     readonly readServerIdleTimeSeconds?: () => number | null;
     readonly writeServerIdleTimeSeconds?: (seconds: number) => void;
-    readonly availableChapters: readonly number[];
+    readonly availableChapters: readonly number[] | (() => readonly number[]);
     readonly selectedChapter?: number;
+    readonly refreshAvailableChapters?: () => Promise<void>;
+    readonly subscribeAvailableChapters?: (listener: () => void) => () => void;
 }
 
 export type ITerritoryMonsterBoxDetail = ITerritoryMonsterBoxDetailContent;

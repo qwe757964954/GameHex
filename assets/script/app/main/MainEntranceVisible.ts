@@ -1,3 +1,5 @@
+import { ZCEntranceConditionType } from '../generated/refGen/ZCConfigEnums';
+
 export interface EntranceCondition {
     readonly type?: string;
     readonly param?: { readonly resId?: number; readonly value?: number };
@@ -64,45 +66,45 @@ export function evaluateEntranceCondition(
     const value = toCountOrNull(condition.param?.value);
 
     switch (type) {
-        case 'open':
+        case ZCEntranceConditionType.Open:
             return EntranceConditionVerdict.Pass;
-        case 'close':
+        case ZCEntranceConditionType.Close:
             return EntranceConditionVerdict.Fail;
-        case 'notTiShen':
+        case ZCEntranceConditionType.NotTiShen:
             return state.audit ? EntranceConditionVerdict.Fail : EntranceConditionVerdict.Pass;
-        case 'roleLevel':
+        case ZCEntranceConditionType.RoleLevel:
             if (value == null) return missingParam(type, 'value');
             return state.hasRole && state.roleLevel >= value ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
-        case 'battleLevel':
+        case ZCEntranceConditionType.BattleLevel:
             if (resId == null) return missingParam(type, 'resId');
             return state.isLevelPassed(resId) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
-        case 'territoryLevel':
+        case ZCEntranceConditionType.TerritoryLevel:
             if (resId == null) return missingParam(type, 'resId');
             return state.isTerritoryLevelPassed(resId) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
-        case 'territoryLevelActivated':
+        case ZCEntranceConditionType.TerritoryLevelActivated:
             if (resId == null) return missingParam(type, 'resId');
             return state.isTerritoryLevelActivated(resId) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
-        case 'roleCreateDays': {
+        case ZCEntranceConditionType.RoleCreateDays: {
             if (resId == null || value == null) return missingParam(type, 'resId/value');
             return state.createdDays >= resId && state.createdDays <= value ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         }
-        case 'miningShow':
+        case ZCEntranceConditionType.MiningShow:
             return state.miningShow ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
-        case 'hasFirstRecharge':
+        case ZCEntranceConditionType.HasFirstRecharge:
             return hasFirstRecharge(state) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
-        case 'dailyShareShow':
+        case ZCEntranceConditionType.DailyShareShow:
             return state.dailyShareShow ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
-        case 'osRankShow':
+        case ZCEntranceConditionType.OsRankShow:
             return state.osRankShow ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
-        case 'guardsExist': {
+        case ZCEntranceConditionType.GuardsExist: {
             if (value == null) return missingParam(type, 'value');
             return (state.hasRole && state.roleLevel >= value) || state.guardExists ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         }
-        case 'lotteryOpen': {
+        case ZCEntranceConditionType.LotteryOpen: {
             if (resId == null) return missingParam(type, 'resId');
             return state.lotteryOpenIds.includes(resId) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         }
-        case 'guanKaGiftShow':
+        case ZCEntranceConditionType.GuanKaGiftShow:
             return EntranceConditionVerdict.Fail;
         default:
             console.warn(`[MainEntranceVisible] 未识别条件类型 "${type}"，按不满足处理`);

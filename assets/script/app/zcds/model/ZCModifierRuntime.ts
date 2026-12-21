@@ -75,6 +75,8 @@ export interface ZCUnitStatPatch {
 
     damageRatePct?: number;
 
+    highHpDamageRatePct?: number;
+
     lifestealRate?: number;
 
     hpRegenPct?: number;

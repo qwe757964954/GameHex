@@ -30,6 +30,23 @@ test('配置表里出现的枚举值全部已在 config_enums.json 登记', () =
     assert.deepEqual(errors, [], errors.join('\n'));
 });
 
+test('open 表 visibleCondition/condition 的条件类型全部收进 ZCEntranceConditionType', async () => {
+    const rows = JSON.parse(readFileSync(resolve(TABLE_DIRECTORY, 'open.json'), 'utf8')) as {
+        visibleCondition?: { type?: string }[];
+        condition?: { type?: string }[];
+    }[];
+    const used = new Set<string>();
+    for (const row of rows) {
+        for (const condition of [...(row.visibleCondition ?? []), ...(row.condition ?? [])]) {
+            if (condition?.type) used.add(condition.type);
+        }
+    }
+    const generated = await import('../assets/script/app/generated/refGen/ZCConfigEnums');
+    const registered = new Set<string>(Object.values(generated.ZCEntranceConditionType));
+    const missing = [...used].filter((type) => !registered.has(type));
+    assert.deepEqual(missing, [], 'open 表条件类型必须全部登记到 ZCEntranceConditionType');
+});
+
 test('ZCConfigEnums.ts 与登记单渲染结果一致，手改会被发现', () => {
     const { manifest, definitions } = validateConfigEnums(MANIFEST_PATH, TABLE_DIRECTORY);
     const expected = renderModule(manifest, definitions);

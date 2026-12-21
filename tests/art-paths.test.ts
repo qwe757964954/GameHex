@@ -114,6 +114,7 @@ test('主城七格文案配置与 prefab 绑定的新图标资源齐全', () => 
     assert.deepEqual(group.map(entry => entry.name), [
         '商店', '卡牌', '角色', '冒险', '挑战', '联盟', '世界',
     ]);
+    assert.equal(group[0].rdExpr, '[RDStoreFree]', '商店入口必须接入免费广告次数红点');
 
     for (const icon of ['nav_shop', 'nav_hero', 'nav_role', 'nav_territory', 'nav_challenge', 'nav_alliance']) {
         assertSpriteExists(MAIN_CITY_ART_ROOT, icon, `${icon} 由 TabButton prefab 实例绑定`);
@@ -256,7 +257,7 @@ test('角色美术路径对未知键返回空串', () => {
 });
 
 // ============================================================
-// 主角天赋图标（`icons/militia/<图标_民兵天赋_N_0|1>`，42 张）
+// 主角天赋图标（`icons/militia/<图标_民兵天赋_N_0|1>`，42 个键，42 张独立切图）
 // ============================================================
 
 /** `leadLevel.json`（k/v 表）里主角天赋用到的所有基础图标名（`图标_民兵天赋_N`）。 */
@@ -280,13 +281,16 @@ test('主角天赋图标：配置表用到的每个 key 在 icons/militia 下都
     assert.equal(bases.length, 21, `配置表里主角天赋基础图标应 21 个，实际 ${bases.length} 个`);
 
     const missing: string[] = [];
+    const files = new Set<string>();
     for (const base of bases) {
         for (const state of ['_0', '_1']) {
             const rel = `icons/militia/${base}${state}.png`;
+            files.add(rel);
             if (!assetExists(rel)) missing.push(rel);
         }
     }
-    assert.deepEqual(missing, [], `缺图（共需 ${bases.length * 2} 张）`);
+    assert.equal(files.size, 42);
+    assert.deepEqual(missing, [], `缺图（共需覆盖 ${bases.length * 2} 个键）`);
 
     // 目录口径钉死：`icons/` 与 `image/` 平级 ⇒ 不许拼 image 前缀（规则 137）
     const roots = readFileSync('assets/script/app/role/RoleArtLoader.ts', 'utf8');

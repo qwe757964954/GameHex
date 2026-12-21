@@ -185,6 +185,19 @@ test('C8 territory 图集 2048² 单页合批：地图动画建筑/弹窗碎图�
     assert.equal(rollback.overCapacity, true);
 });
 
+test('首通奖励独立图集整页容纳 96 帧光圈和 21 张图标', () => {
+    const dir = 'assets/resources/image/territory-stage-reward';
+    const meta = path.join(dir, 'auto-atlas.pac.meta');
+    const files = listPngs(dir);
+    assert.equal(files.filter(file => path.basename(file).startsWith('reward_aura_')).length, 96);
+    assert.equal(files.length, 117);
+    const report = atlasReport(meta);
+    assert.equal(report.maxWidth, 2048);
+    assert.equal(report.maxHeight, 2048);
+    assert.equal(report.ok, true, report.reasons.join('；'));
+    assert.equal(atlasReport(meta, { maxWidth: 1024, maxHeight: 1024 }).overCapacity, true);
+});
+
 test('C9 territory-aura 独立图集 1024² 单页合批：3/4 级地图巡逻宝箱光环 60 帧全进单页', () => {
     const dir = 'assets/resources/image/territory-aura';
     const all = listPngs(dir, { packableOnly: false });

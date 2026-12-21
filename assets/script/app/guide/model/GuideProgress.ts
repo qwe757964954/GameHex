@@ -14,6 +14,7 @@ export interface GuideProgressData {
     readonly playedEventSteps?: readonly string[];
     readonly dialogProgress?: readonly GuideDialogProgress[];
     readonly pendingEventStepId?: string;
+    readonly introVideoSeen?: boolean;
 }
 
 export interface GuideCompletion {

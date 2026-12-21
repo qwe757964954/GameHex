@@ -480,8 +480,11 @@ export function createOutputSpy() {
 
 export interface HarnessOptions {
     chapters?: readonly number[];
+    availableChapters?: readonly number[] | (() => readonly number[]);
     /** 服务端当前选择的章节（`ITerritoryModelPorts.selectedChapter`）。 */
     selectedChapter?: number;
+    refreshAvailableChapters?: () => Promise<void>;
+    subscribeAvailableChapters?: (listener: () => void) => () => void;
     loader?: ReturnType<typeof createFakeLoader>;
     gateway?: ReturnType<typeof createFakeGateway>;
     store?: ReturnType<typeof createFakeStore>;
@@ -505,8 +508,10 @@ export function createHarness(options: HarnessOptions = {}) {
         walletSeed: (): TerritoryWallet => ({ silver: 10000, stamina: 100 }),
         readServerWallet: () => (options.serverWallet ? options.serverWallet() : null),
         writeServerIdleTimeSeconds: options.writeServerIdleTimeSeconds,
-        availableChapters: options.chapters ?? [1],
+        availableChapters: options.availableChapters ?? options.chapters ?? [1],
         selectedChapter: options.selectedChapter,
+        refreshAvailableChapters: options.refreshAvailableChapters,
+        subscribeAvailableChapters: options.subscribeAvailableChapters,
     };
     const presenter = new TerritoryModel(ports);
     gateway.bind?.(presenter);

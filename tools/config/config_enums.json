@@ -656,6 +656,10 @@
                     "value": "freezeDuration"
                 },
                 {
+                    "key": "highHpDamageRate",
+                    "value": "highHpDamageRate"
+                },
+                {
                     "key": "hpRegenPct",
                     "value": "hpRegenPct"
                 },
@@ -828,6 +832,104 @@
                     "reserved": true
                 }
             ]
+        },
+        "ZCEntranceConditionType": {
+            "summary": "入口/功能解锁条件类型；open 表 visibleCondition 与 condition 的 type 字段。",
+            "type": "string",
+            "sources": [
+                {
+                    "table": "open",
+                    "field": "visibleCondition[].type"
+                },
+                {
+                    "table": "open",
+                    "field": "condition[].type"
+                }
+            ],
+            "values": [
+                {
+                    "key": "Open",
+                    "value": "open",
+                    "label": "常开",
+                    "reserved": true
+                },
+                {
+                    "key": "Close",
+                    "value": "close",
+                    "label": "恒闭"
+                },
+                {
+                    "key": "NotTiShen",
+                    "value": "notTiShen",
+                    "label": "非提审包"
+                },
+                {
+                    "key": "RoleLevel",
+                    "value": "roleLevel",
+                    "label": "角色等级"
+                },
+                {
+                    "key": "BattleLevel",
+                    "value": "battleLevel",
+                    "label": "主线关卡"
+                },
+                {
+                    "key": "TerritoryLevel",
+                    "value": "territoryLevel",
+                    "label": "领地关卡通关"
+                },
+                {
+                    "key": "TerritoryLevelActivated",
+                    "value": "territoryLevelActivated",
+                    "label": "领地关卡激活"
+                },
+                {
+                    "key": "RoleCreateDays",
+                    "value": "roleCreateDays",
+                    "label": "创角天数"
+                },
+                {
+                    "key": "MiningShow",
+                    "value": "miningShow",
+                    "label": "挖矿入口显示",
+                    "reserved": true
+                },
+                {
+                    "key": "HasFirstRecharge",
+                    "value": "hasFirstRecharge",
+                    "label": "首充流程"
+                },
+                {
+                    "key": "DailyShareShow",
+                    "value": "dailyShareShow",
+                    "label": "每日分享显示",
+                    "reserved": true
+                },
+                {
+                    "key": "OsRankShow",
+                    "value": "osRankShow",
+                    "label": "排行榜显示",
+                    "reserved": true
+                },
+                {
+                    "key": "GuardsExist",
+                    "value": "guardsExist",
+                    "label": "等级或守卫"
+                },
+                {
+                    "key": "LotteryOpen",
+                    "value": "lotteryOpen",
+                    "label": "转盘开启"
+                },
+                {
+                    "key": "GuanKaGiftShow",
+                    "value": "guanKaGiftShow",
+                    "label": "关卡礼包显示"
+                }
+            ],
+            "stringReason": "open 表 visibleCondition/condition.type 是既有配置与运行时共享 JSON 的字符串契约，本轮不改表结构，先登记单一真源消除代码手写字面量。",
+            "numericCandidate": true,
+            "emit": "constUnion"
         }
     }
 }

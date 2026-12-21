@@ -1,4 +1,8 @@
-import { componentControllerModule } from './helpers/controller-context';
+import { componentControllerModule, createControllerContext } from './helpers/controller-context';
+import { loadTsModule } from './helpers/cc-sandbox';
+import { EventMgr } from '../assets/script/framework/event/EventMgr';
+import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
+import { CHEST_EVENTS } from '../assets/script/app/main/ChestEvents';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -17,17 +21,26 @@ function createHarness() {
     class RepositoryStub {
         private listener: ((value: readonly chestTypes.IChestSlotData[]) => void) | null = null;
         get slots() { return slots; }
-        async load(_caller: object, listener: (value: readonly chestTypes.IChestSlotData[]) => void) {
+        async loadCached(_caller: object, listener: (value: readonly chestTypes.IChestSlotData[]) => void) {
             loads++;
             this.listener = listener;
             listeners.add(listener);
             listener(slots);
             return 'ok';
         }
-        dispose() {
+        detach() {
             if (this.listener) listeners.delete(this.listener);
         }
     }
+    const { MainChestController } = loadTsModule<{
+        MainChestController: new (context: object, view: MainPage, repository: RepositoryStub) => {
+            start(): void; dispose(): void;
+        };
+    }>('assets/script/app/main/NewTreasureSession.ts', { modules: {
+        '/ControllerBase': { ControllerBase }, '/GuideEvents': { reportGuideComplete() {} },
+        '/ChestTypes': chestTypes, '/ChestEvents': { CHEST_EVENTS }, '/EventMgr': { EventMgr },
+        '/NewTreasureRepository': { NewTreasureRepository: RepositoryStub },
+    } }).exports;
     const exports: { MainPage?: new () => MainPage } = {};
     const code = ts.transpileModule(readFileSync('assets/script/app/main/MainPage.ts', 'utf8'), {
         compilerOptions: {
@@ -41,6 +54,7 @@ function createHarness() {
         if (name === '../cache/CacheMgr') return { CacheMgr: { instance: { setEventUpdate: () => undefined, removeEventUpdate: () => undefined } } };
         if (name === '../../core/asset/ResourceScope') return { ResourceScope };
         if (name === 'cc') return {
+            game: { totalTime: 0 },
             _decorator: { ccclass: () => (type: unknown) => type, property: () => () => {} },
             Component: class {},
             // `MainPage` 把「点空白收起宝箱栏」的起点当字段初始化（`new Vec2()`）⇒ 桩里缺它连页面都建不出来
@@ -50,7 +64,6 @@ function createHarness() {
         if (name === '../../framework/event/EventMgr') return { EventMgr: { instance: { on: () => undefined, offTarget: () => undefined } } };
         if (name === './ChestEvents') return { CHEST_EVENTS: { SLOT_ACTION: 'slot', COLLAPSE: 'collapse', PAGE: 'page' } };
         if (name === './ChestTypes') return chestTypes;
-        if (name === './NewTreasureRepository') return { NewTreasureRepository: RepositoryStub };
         // 2026-11-11：队列变化回调现在还会顺手刷详情弹窗（本夹具没开窗 ⇒ get 恒 null）。
         if (name === '../../framework/ui/PopupManager') return { PopupManager: { inst: { get: () => null } } };
         // 2026-11-18：`start()` 会给「没有地图宿主」的页面补一次模块入场；
@@ -60,7 +73,7 @@ function createHarness() {
     } });
     assert.ok(exports.MainPage);
     const Page = exports.MainPage;
-    const createPage = () => {
+    const createPage = (startController = true) => {
         const page = new Page();
         // 数量格除了填色还会被整格显隐（`setChestCellsVisible`），桩要带上 node
         const cells = Array.from({ length: chestTypes.CHEST_SLOT_COUNT }, () => ({
@@ -75,7 +88,9 @@ function createHarness() {
             chestBar: { render() {}, setOpen() {} },
             hudIntro: { prepare() {}, play() {} },
         });
-        return { page, colors: () => cells.map((cell) => cell.spriteFrame) };
+        const controller = new MainChestController(createControllerContext(), page, new RepositoryStub());
+        if (startController) controller.start();
+        return { page, controller, colors: () => cells.map((cell) => cell.spriteFrame) };
     };
     const setCount = (occupiedIndices: number[], notify = true) => {
         slots = Array.from({ length: chestTypes.CHEST_SLOT_COUNT }, (_, index) => ({
@@ -90,10 +105,21 @@ function createHarness() {
     return { createPage, setCount, get loads() { return loads; } };
 }
 
+test('数据晚于页面到达时先铺四格空槽，收到快照后立即显示实际数量', () => {
+    const h = createHarness();
+    h.setCount([2]);
+    const { page, controller, colors } = h.createPage(false);
+    page.start();
+    assert.deepEqual(colors(), ['gray', 'gray', 'gray', 'gray']);
+    controller.start();
+    assert.deepEqual(colors(), ['green', 'gray', 'gray', 'gray']);
+    controller.dispose();
+});
+
 test('宝箱数量格按实际数量连续点亮，开箱和推送后全量更新', () => {
     const h = createHarness();
     h.setCount([2, 4]);
-    const { page, colors } = h.createPage();
+    const { page, controller, colors } = h.createPage();
     page.start();
     assert.deepEqual(colors(), ['green', 'green', 'gray', 'gray'], '槽位不连续时仍显示总数量');
     h.setCount([4]);
@@ -102,6 +128,7 @@ test('宝箱数量格按实际数量连续点亮，开箱和推送后全量更�
     assert.deepEqual(colors(), ['gray', 'gray', 'gray', 'gray']);
     h.setCount([1, 2, 3, 4]);
     assert.deepEqual(colors(), ['green', 'green', 'green', 'green']);
+    controller.dispose();
 });
 
 test('每局返回主城重新加载宝箱列表，数量格不沿用上一局', () => {
@@ -110,11 +137,14 @@ test('每局返回主城重新加载宝箱列表，数量格不沿用上一局',
     const first = h.createPage();
     first.page.start();
     assert.deepEqual(first.colors(), ['green', 'gray', 'gray', 'gray']);
+    first.controller.dispose();
     first.page.onDestroy();
     h.setCount([1, 2, 3], false);
     const next = h.createPage();
     next.page.start();
-    assert.equal(h.loads, 2, '每次返回都要重新拉取');
+    assert.equal(h.loads, 2, '每次创建控制器都要读取会话仓库');
+    h.setCount([1, 2, 3]);
+    next.controller.dispose();
     assert.deepEqual(next.colors(), ['green', 'green', 'green', 'gray']);
     assert.deepEqual(first.colors(), ['green', 'gray', 'gray', 'gray'], '旧页面销毁后不再接收更新');
 });

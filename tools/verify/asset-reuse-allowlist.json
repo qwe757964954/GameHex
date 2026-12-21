@@ -1718,102 +1718,6 @@
    "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
   },
   {
-   "hash": "59c6334500025b2ecb3cc68351ec1cd8",
-   "paths": [
-    "bundles/main-pages/icons/militia/图标_民兵天赋_16_0.png",
-    "bundles/main-pages/icons/militia/图标_民兵天赋_1_0.png"
-   ],
-   "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
-  },
-  {
-   "hash": "6ee1357a22a77849efaa89502ce3aa33",
-   "paths": [
-    "bundles/main-pages/icons/militia/图标_民兵天赋_16_1.png",
-    "bundles/main-pages/icons/militia/图标_民兵天赋_1_1.png"
-   ],
-   "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
-  },
-  {
-   "hash": "0ba400dd3af8e079509c68d7d2cc4cd1",
-   "paths": [
-    "bundles/main-pages/icons/militia/图标_民兵天赋_17_0.png",
-    "bundles/main-pages/icons/militia/图标_民兵天赋_2_0.png"
-   ],
-   "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
-  },
-  {
-   "hash": "6ccc88ccb03b918d0b689ca02e26a9c2",
-   "paths": [
-    "bundles/main-pages/icons/militia/图标_民兵天赋_17_1.png",
-    "bundles/main-pages/icons/militia/图标_民兵天赋_2_1.png"
-   ],
-   "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
-  },
-  {
-   "hash": "542e8dfdfe214162aea6745142ca5119",
-   "paths": [
-    "bundles/main-pages/icons/militia/图标_民兵天赋_18_0.png",
-    "bundles/main-pages/icons/militia/图标_民兵天赋_3_0.png"
-   ],
-   "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
-  },
-  {
-   "hash": "61ff29fc2fc447dd54c64cc9e283af48",
-   "paths": [
-    "bundles/main-pages/icons/militia/图标_民兵天赋_18_1.png",
-    "bundles/main-pages/icons/militia/图标_民兵天赋_3_1.png"
-   ],
-   "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
-  },
-  {
-   "hash": "6ed4ebd03461e5d49c03bf355cd284dc",
-   "paths": [
-    "bundles/main-pages/icons/militia/图标_民兵天赋_19_0.png",
-    "bundles/main-pages/icons/militia/图标_民兵天赋_4_0.png"
-   ],
-   "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
-  },
-  {
-   "hash": "e887a6d7cfa2ec160f9ed84d652ea2df",
-   "paths": [
-    "bundles/main-pages/icons/militia/图标_民兵天赋_19_1.png",
-    "bundles/main-pages/icons/militia/图标_民兵天赋_4_1.png"
-   ],
-   "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
-  },
-  {
-   "hash": "3cd45af4a3e6f132c28afad978d6fa94",
-   "paths": [
-    "bundles/main-pages/icons/militia/图标_民兵天赋_20_0.png",
-    "bundles/main-pages/icons/militia/图标_民兵天赋_5_0.png"
-   ],
-   "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
-  },
-  {
-   "hash": "d25b288295e9b821c563298ed3b86264",
-   "paths": [
-    "bundles/main-pages/icons/militia/图标_民兵天赋_20_1.png",
-    "bundles/main-pages/icons/militia/图标_民兵天赋_5_1.png"
-   ],
-   "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
-  },
-  {
-   "hash": "b614e89261dad138bb5d162e11559763",
-   "paths": [
-    "bundles/main-pages/icons/militia/图标_民兵天赋_21_0.png",
-    "bundles/main-pages/icons/militia/图标_民兵天赋_6_0.png"
-   ],
-   "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
-  },
-  {
-   "hash": "cdf9fe8c58cfb819c32496029c408440",
-   "paths": [
-    "bundles/main-pages/icons/militia/图标_民兵天赋_21_1.png",
-    "bundles/main-pages/icons/militia/图标_民兵天赋_6_1.png"
-   ],
-   "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
-  },
-  {
    "hash": "465f35fc1385d5dbe1c6add0b46c8c64",
    "paths": [
     "bundles/main-pages/image/activity/act_bar_bg.png",
@@ -2198,14 +2102,6 @@
     "resources/image/art/BY_wenzi_bg02.png"
    ],
    "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
-  },
-  {
-   "hash": "a9a0bd7f6172ded5921cc1b6de04b09b",
-   "paths": [
-    "remoteRef/heroSkillLevel.json",
-    "remoteRef/pvpArtifactAscend.json"
-   ],
-   "reason": "P1 白名单：扫目录序列帧/数据别名/配置同图重复（保留帧序与表驱动映射），不合并"
   },
   {
    "hash": "e21e1d3273f49f56783513337c2d1d41",

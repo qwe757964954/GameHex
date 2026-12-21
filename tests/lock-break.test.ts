@@ -61,7 +61,7 @@ test('越界 / 脏值按两端夹住（帧卡顿递进来 1.7 也不能算出怪
 
 test('★三个宿主都只在「锁原本亮着 → 这一拍解开」时起播（否则每帧重算会常驻闪光）', () => {
     const tab = strip('assets/script/app/common/TabButton.ts');
-    assert.match(tab, /const lockWasVisible = !!this\.lockIcon\?\.isValid && this\.lockIcon\.active/,
+    assert.match(tab, /const lockWasVisible = this\.lockIcon\.isValid && this\.lockIcon\.active/,
         '底栏要先记「锁是不是亮的」再改 active');
     assert.match(tab, /if \(enabled && lockWasVisible\) this\.lockBreak\.play\(this\.lockIcon\)/);
     assert.match(tab, /update\(dt: number\): void \{\s*this\.lockBreak\.update\(dt\);/, 'TabButton.update 必须带着 dt 推进演出');

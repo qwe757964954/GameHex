@@ -3501,6 +3501,44 @@
       "configId": "fixedResource_228",
       "buildingId": "",
       "rewardId": 1016
+    },
+    {
+      "id": "stage_173",
+      "type": "stage",
+      "cellId": 251,
+      "footprint": [
+        251
+      ],
+      "unlock": {
+        "requiredCells": [
+          269
+        ],
+        "combatPower": 0,
+        "silverCost": 30,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10004",
+      "buildingId": ""
+    },
+    {
+      "id": "stage_174",
+      "type": "stage",
+      "cellId": 273,
+      "footprint": [
+        273
+      ],
+      "unlock": {
+        "requiredCells": [
+          269
+        ],
+        "combatPower": 0,
+        "silverCost": 10,
+        "exploreSeconds": 2,
+        "staminaCost": 5
+      },
+      "configId": "10004",
+      "buildingId": ""
     }
   ],
   "randomSites": {
@@ -3572,9 +3610,7 @@
       229,
       230,
       250,
-      251,
       254,
-      273,
       274,
       286,
       289,
@@ -3650,9 +3686,7 @@
       "219": "69010",
       "229": "69013",
       "230": "69012",
-      "251": "69014",
       "254": "69014",
-      "273": "69012",
       "274": "69014",
       "289": "69010",
       "293": "69012",

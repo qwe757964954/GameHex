@@ -508,6 +508,9 @@
   .hex.home-2 { fill:#dc2626; stroke:#fecaca; }
   .hex.home-3 { fill:#16a34a; stroke:#bbf7d0; }
   .hex.home-4 { fill:#d97706; stroke:#fef3c7; }
+  .hex.section-5 { fill:#492371; stroke:#d8b4fe; }
+  .hex.home-5 { fill:#9333ea; stroke:#f3e8ff; stroke-width:2; }
+  #segCount:has([data-count="5"]:not([hidden])) { width:162px !important; }
   .hex.void { fill:#111827; stroke:#475569; }
   .cursorCell { fill:#60a5fa33; stroke:#93c5fd; }
   .cursorCell.on-void { fill:#f8717133; stroke:#fca5a5; }
@@ -542,6 +545,7 @@
       <button data-count="2" class="on">2 人</button>
       <button data-count="3">3 人</button>
       <button data-count="4">4 人</button>
+      <button data-count="5" hidden title="仅编辑器支持">5 方</button>
     </div>
     <span class="field">主城</span>
     <div class="seg" id="segCity" style="width:146px">
@@ -591,7 +595,7 @@
         <div class="groupHeading"><h2>玩家分区与纵深</h2><details class="helpTip"><summary aria-label="查看合并分区画笔说明">?</summary><div class="helpBubble">前／中／后区同时写入玩家归属；仅分区保留已有纵深。右键或 E 擦除纵深时保留归属，擦除仅分区时恢复中立格。跳过虚空、其他玩家分区；资源点保留。镜像开关生效时同步对应分区与纵深。</div></details></div>
         <div class="hint" id="regionSectionLabel">所属分区</div>
         <div class="seg" id="regionSection" role="group" aria-labelledby="regionSectionLabel" style="margin-bottom:8px">
-          <button type="button" data-section="1" class="on" aria-pressed="true">1 区</button><button type="button" data-section="2" aria-pressed="false">2 区</button><button type="button" data-section="3" aria-pressed="false" hidden>3 区</button><button type="button" data-section="4" aria-pressed="false" hidden>4 区</button>
+          <button type="button" data-section="1" class="on" aria-pressed="true">1 区</button><button type="button" data-section="2" aria-pressed="false">2 区</button><button type="button" data-section="3" aria-pressed="false" hidden>3 区</button><button type="button" data-section="4" aria-pressed="false" hidden>4 区</button><button type="button" data-section="5" aria-pressed="false" hidden>5 区</button>
         </div>
         <div class="seg" id="segRegionDepth" aria-label="分区涂刷方式">
           <button data-depth="none" class="on">仅分区</button><button data-depth="front">前区</button><button data-depth="mid">中区</button><button data-depth="back">后区</button>
@@ -786,6 +790,7 @@
         <div><b id="statS2">0</b><span>2 区</span></div>
         <div id="statS3Wrap"><b id="statS3">0</b><span>3 区</span></div>
         <div id="statS4Wrap"><b id="statS4">0</b><span>4 区</span></div>
+        <div id="statS5Wrap" hidden><b id="statS5">0</b><span>5 区</span></div>
         <div><b id="statNeutral">0</b><span>中立格</span></div>
         <div><b id="statVoid">0</b><span>虚空</span></div>
         <div><b id="statDecor">0</b><span>场景装饰</span></div>

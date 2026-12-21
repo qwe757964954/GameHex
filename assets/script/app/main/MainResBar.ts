@@ -27,9 +27,6 @@ export class MainResBar extends Component {
     @property({ type: Label, tooltip: 'Level：`{等级}`（纯数字，不带 LV 前缀）' })
     levelLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'Uid：`uid:{角色 id}`' })
-    uidLabel: Label | null = null;
-
     @property({ type: Sprite, tooltip: 'ExpFill：经验条（FILLED / HORIZONTAL，代码只改 fillRange）' })
     expFill: Sprite = null!;
 
@@ -51,17 +48,17 @@ export class MainResBar extends Component {
         if (frame) this.avatarIcon.spriteFrame = frame;
     }
 
-    private onRoleCacheUpdate = (): void => {
+    private onRoleCacheUpdate(): void {
         void this.reload();
-    };
+    }
 
-    private onLineupChanged = (): void => {
+    private onLineupChanged(): void {
         void this.refreshPower();
-    };
+    }
 
-    private readonly onTerritoryRender = (event: ITerritoryRenderEvent): void => {
+    private onTerritoryRender(event: ITerritoryRenderEvent): void {
         if (event.state.ready) this.expFill.fillRange = event.state.openedProgress.ratio;
-    };
+    }
 
     onLoad(): void {
         this.bindHeadClick();
@@ -151,7 +148,6 @@ export class MainResBar extends Component {
     private applyView(view: PlayerInfoView): void {
         this.nameLabel.string = view.name;
         this.levelLabel.string = view.levelText;
-        if (this.uidLabel) this.uidLabel.string = view.uidText;
         if (!this.isChapterProgress) this.expFill.fillRange = view.expRatio;
     }
 

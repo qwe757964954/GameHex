@@ -17,6 +17,7 @@
 - Cocos `main` Bundle 使用 `subpackage`，交由引擎生成微信分包及启动加载配置；不要手动移动构建后的脚本或修改生成的 `game.json`。
 - 远程资源继续使用已有 CDN 地址，`build-templates/wechatgame/project.config.json` 排除上传 `remote` 目录。此规则随每次构建写入微信工程配置。
 - CDN 根地址为构建配置中的 `server`。部署时将 `build/wechatgame/remote` 内的内容对应到该地址，保留各 Bundle 目录层级，避免额外套一层 `remote`。
+- 新手引导开场视频位于 `assets/bundles/main-pages/video/guide/guide_intro_v1.mp4`，通过 `main-pages` 的远程 Bundle 配置构建到 `build/wechatgame/remote/main-pages/native/...`，随 `remote` 目录同步至 CDN；不进入微信上传包。运行时从 Bundle 索引生成实际 URL，编辑器预览使用本地 Bundle 地址。
 - JS 随主包或微信分包发布，不能作为 CDN 远程脚本加载。
 
 ## 发布前验证

@@ -1710,7 +1710,7 @@ test('植物占领世界普攻特效接入：每张卡用自己的独立行，�
     assert.equal(String(skillRows.get(30716)!.effectPrefabPath),
         'units/projectiles/卡牌常用子弹物件/玉林好汉_子弹', '普攻必须用第 57 批的统一子弹');
     // 「子弹大小 ×3」不在弹道参数里做，而是强化那一击换一张 `_lscale` 更大的同源 prefab
-    // （尺寸真源只能是 prefab 根 `_lscale`，见 `docs/zcds-表现层与领地规范.md` §1.10）。
+    // （尺寸真源只能是 prefab 根 `_lscale`）。
     assert.equal(String(skillRows.get(30821)!.effectPrefabPath),
         'units/projectiles/玉林好汉_飞镖普攻_强化/玉林好汉_飞镖普攻_强化',
         '精英猎手必须换成放大版 prefab，而不是在代码里 setScale');

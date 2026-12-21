@@ -4,7 +4,7 @@ import {
 import { zcSkillDefaultPenetrateRange } from './ZCCombatDefaults';
 import type {
     ZCAttackProfile,
-    ZCAttackTrait, ZCBondRule, ZCCampTrait, ZCCardRarity, ZCCardTraits,
+    ZCAttackTrait, ZCBondRule, ZCCampTrait, ZCCardTraits,
     ZCCounterRule, ZCDeckCard,
     ZCUnitDefinition, ZCUnitId,
 } from './ZCCombatCatalog';
@@ -15,10 +15,12 @@ import {
     ZC_CARD_RARITIES,
     ZC_ATTACK_TRAITS,
     ZC_CAMP_TRAITS,
+    ZCCardRarity,
     ZCCardType,
     ZCCombatEventType,
     ZCSkillTrigger,
 } from './ZCCombatCatalog';
+import type { ZCPvpQualityBonusRule } from './ZCPvpQualityBonus';
 import type { ZCPvpTileConfig, ZCPvpTileType, ZCPvpTileTypeWeight } from './ZCPvpTileRules';
 import {
     ZC_PVP_TILE_TYPES,
@@ -363,6 +365,31 @@ export function parseTileWeights(
         initialCountLimit: configs[type].initialCountLimit,
         setCountLimit: configs[type].setCountLimit,
     }));
+}
+
+export function parsePvpQualityBonuses(rows: readonly unknown[]): readonly ZCPvpQualityBonusRule[] {
+    const result: ZCPvpQualityBonusRule[] = [];
+    const seen = new Set<string>();
+    rows.forEach((item, index) => {
+        const field = `pvpQualityBonus[${index}]`;
+        const raw = object(item, field);
+        const rarity = readConfigInteger(raw.rarity, `${field}.rarity`, 1) as ZCCardRarity;
+        if (rarity !== ZCCardRarity.Purple && rarity !== ZCCardRarity.Gold) {
+            throw new Error(`${field}.rarity 只能是 ${ZCCardRarity.Purple}（史诗/紫）或 ${ZCCardRarity.Gold}（传说/金），收到 ${String(raw.rarity)}`);
+        }
+        const requireCount = readConfigInteger(raw.requireCount, `${field}.requireCount`, 1);
+        const bonusRate = number(raw.bonusRate, `${field}.bonusRate`, 0);
+        const sort = raw.sort === undefined || raw.sort === null || raw.sort === ''
+            ? requireCount
+            : readConfigInteger(raw.sort, `${field}.sort`, 0);
+        const key = `${rarity}:${requireCount}`;
+        if (seen.has(key)) {
+            throw new Error(`${field} 重复档位：rarity=${rarity} requireCount=${requireCount}`);
+        }
+        seen.add(key);
+        result.push({ rarity, requireCount, bonusRate, sort });
+    });
+    return result.sort((left, right) => left.rarity - right.rarity || left.requireCount - right.requireCount);
 }
 
 export function parseCounterRules(value: unknown): ZCCounterRule[] {

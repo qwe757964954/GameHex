@@ -20,6 +20,7 @@ import { loadCardUpgradedArt } from '../../card/CardUpgradedLoader';
 import { LineupBoardPage } from '../../card/LineupBoardPage';
 import { LineupBoardModel } from '../../card/LineupBoardModel';
 import { LineupBoardController } from '../../card/LineupBoardController';
+import { LineupQualityBonusPage } from '../../card/LineupQualityBonusPage';
 import { cardRepository } from '../../card/CardRepository';
 import type { ICardUpgradeOpenData, ICardSkillOpenData } from '../../card/CardPresentations';
 import { CardSkillPage } from '../../card/CardSkillPage';
@@ -123,6 +124,9 @@ class LineupBoardSession extends PopupSession<LineupBoardPage, LineupBoardContro
                 break;
             case LineupBoardOutput.Close:
                 this.view.close();
+                break;
+            case LineupBoardOutput.OpenQualityBonus:
+                void LineupQualityBonusPage.open({ userData: output.view }).catch(reportCardPopupFailure);
                 break;
             case LineupBoardOutput.Failed:
                 reportCardPopupFailure(output.error);

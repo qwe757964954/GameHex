@@ -150,6 +150,7 @@ export const ZCStatId = {
     expireDamageRate: "expireDamageRate",
     explosionDamageRate: "explosionDamageRate",
     freezeDuration: "freezeDuration",
+    highHpDamageRate: "highHpDamageRate",
     hpRegenPct: "hpRegenPct",
     impactDamageRate: "impactDamageRate",
     lifestealRate: "lifestealRate",
@@ -191,3 +192,23 @@ export enum ZCSkillProgressionMode {
     Accumulate = 2,
     Branch = 3,
 }
+
+/** 入口/功能解锁条件类型；open 表 visibleCondition 与 condition 的 type 字段。 */
+export const ZCEntranceConditionType = {
+    Open: "open",
+    Close: "close",
+    NotTiShen: "notTiShen",
+    RoleLevel: "roleLevel",
+    BattleLevel: "battleLevel",
+    TerritoryLevel: "territoryLevel",
+    TerritoryLevelActivated: "territoryLevelActivated",
+    RoleCreateDays: "roleCreateDays",
+    MiningShow: "miningShow",
+    HasFirstRecharge: "hasFirstRecharge",
+    DailyShareShow: "dailyShareShow",
+    OsRankShow: "osRankShow",
+    GuardsExist: "guardsExist",
+    LotteryOpen: "lotteryOpen",
+    GuanKaGiftShow: "guanKaGiftShow",
+} as const;
+export type ZCEntranceConditionType = (typeof ZCEntranceConditionType)[keyof typeof ZCEntranceConditionType];

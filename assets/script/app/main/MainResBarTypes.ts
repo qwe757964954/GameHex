@@ -36,7 +36,6 @@ export interface ResBarSlot {
 export interface PlayerInfoView {
     readonly name: string;
     readonly levelText: string;
-    readonly uidText: string;
     readonly avatarId: string;
     readonly expRatio: number;
 }
@@ -118,7 +117,6 @@ export function buildPlayerInfoView(
     return {
         name: typeof role.name === 'string' ? role.name : '',
         levelText: `${toCount(role.lv)}`,
-        uidText: `uid:${toIdString(role.id)}`,
         avatarId: toIdString(role.img),
         expRatio: computeExpRatio(role.lv, role.exp, levelRows),
     };

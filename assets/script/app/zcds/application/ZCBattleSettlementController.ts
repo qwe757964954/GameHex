@@ -1,10 +1,16 @@
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
+import { ZCDC_LOG_WARNINGS } from '../ZCDCLogSwitch';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import type { IZCChapterBattleOutcome } from '../../battle/BattleResultService';
 import type { IZCDamageStatsSeats, IZCDamageStatsUnit } from '../model/ZCDamageStats';
 import type { IRankSeat, RankSeatProfiles } from '../model/ZCRankBoard';
 import type { IZCSettlementMvp } from '../model/ZCSettlementMvp';
 import type { IZCSettlementOptions, IZCSettlementReward } from '../ui/ZCSettlementPage';
+import {
+    rankMatchSettlementStats,
+    type IRankMatchSettlementStats,
+    type RankMatchGradeRow,
+} from '../../rankMatch/model/RankMatchModel';
 import { ZCGameUiEvent } from './ZCGameHudEvents';
 import { ZC_BATTLE_EVENTS, type IZCBattleDamagePopupState, ZCBattlePopupPhase, ZCBattlePopupCommand } from './ZCBattleEvents';
 
@@ -118,6 +124,18 @@ export class ZCBattleSettlementController extends ControllerBase {
         }
         const resultPending = request.battleType !== null && !result;
         const ranked = result?.rankMatch;
+        const rankStats = ranked ? await this.loadRankSettlementStats(ranked) : null;
+        if (this.isDisposed) return;
+        const rankScoreTo = rankStats?.toScore ?? ranked?.newPoint ?? 0;
+        const rawRankFrom = ranked ? ranked.newPoint - ranked.scoreDelta : 0;
+        const rankScoreFrom = rankStats?.fromScore ?? (Number.isFinite(rawRankFrom) ? Math.max(0, rawRankFrom) : rankScoreTo);
+        let rankHint = '';
+        if (ranked) {
+            const parts: string[] = [];
+            if (rankStats?.promoted) parts.push('晋级成功');
+            parts.push(ranked.newRank > 0 ? `当前排名 ${ranked.newRank}` : '暂未上榜');
+            rankHint = parts.join(' · ');
+        }
         this.options = Object.assign({
             victory: result ? result.code === 1 : request.localVictory,
             resultPending,
@@ -128,7 +146,11 @@ export class ZCBattleSettlementController extends ControllerBase {
             rankName: '排位积分',
             scoreText: String(ranked.newPoint),
             addScoreText: ranked.scoreDelta > 0 ? `+${ranked.scoreDelta}` : String(ranked.scoreDelta),
-            rankHint: `当前排名 ${ranked.newRank}`,
+            rankScoreFrom,
+            rankScoreTo,
+            rankProgressFrom: rankStats?.fromProgress,
+            rankProgress: rankStats?.progress,
+            rankHint,
         } : result?.warScore !== undefined ? {
             rankName: '战功',
             scoreText: String(result.warScore),
@@ -136,6 +158,19 @@ export class ZCBattleSettlementController extends ControllerBase {
             rankHint: `本次战斗获得 ${result.warScore} 战功`,
         } : {});
         this.open(!resultPending);
+    }
+
+    private async loadRankSettlementStats(
+        ranked: NonNullable<IZCChapterBattleOutcome['rankMatch']>,
+    ): Promise<IRankMatchSettlementStats | null> {
+        try {
+            const rows = await this.resources.configs.getTable<RankMatchGradeRow>('rankGrade');
+            if (this.isDisposed || !Array.isArray(rows) || rows.length === 0) return null;
+            return rankMatchSettlementStats(rows, ranked);
+        } catch (error) {
+            if (ZCDC_LOG_WARNINGS) console.warn('[ZCBattleSettlementController] 排位段位配置读取失败', error);
+            return null;
+        }
     }
 
     private async presentRank(rank: IZCBattleSettlementRank | null): Promise<void> {

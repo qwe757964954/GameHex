@@ -4,6 +4,11 @@ import { ZCPvpTileType } from '../../generated/refGen/ZCConfigEnums';
 import { zcNumericEnumValues } from './ZCEnumValues';
 import { type ZCHexState, ZCBuildingType } from './ZCGameTypes';
 import type { ZCMatchConfig } from './ZCMatchConfig';
+import {
+    ZC_PVP_QUALITY_BONUS_RARITIES,
+    type ZCPvpQualityBonusRates,
+    type ZCPvpQualityBonusRule,
+} from './ZCPvpQualityBonus';
 
 const ZC_PVP_TILE_TYPES: readonly ZCPvpTileType[] = zcNumericEnumValues<ZCPvpTileType>(ZCPvpTileType);
 export { ZCPvpTileType, ZC_PVP_TILE_TYPES };
@@ -33,6 +38,9 @@ export interface ZCPvpSeatDrawRules {
     goldPity?: boolean;
 
     rarityFallback?: boolean;
+
+    /** 玩家上阵品质加成率（`{ 3: 0.5 }` = 紫色概率 +50%），NPC 不传。 */
+    qualityBonusRates?: ZCPvpQualityBonusRates | null;
 }
 
 export interface ZCPvpTileConfig {
@@ -59,6 +67,11 @@ export function getPvpTileConfigs(): Readonly<Record<ZCPvpTileType, ZCPvpTileCon
 
 export function getAllRandomGoldPity(): number {
     return ZC_RUNTIME_CONFIG.snapshot.goldPity ?? 0;
+}
+
+/** 品质加成档位配置（`pvpQualityBonus`），按品质、上阵数量升序。 */
+export function getPvpQualityBonuses(): readonly ZCPvpQualityBonusRule[] {
+    return ZC_RUNTIME_CONFIG.snapshot.qualityBonuses ?? [];
 }
 
 export interface ZCPvpTileTypeWeight {
@@ -253,6 +266,61 @@ export function applyPvpRarityModifier(
     };
 }
 
+/**
+ * 应用玩家上阵品质加成（2026-12-21）。
+ *
+ * 对每个触发档位的品质：新权重 = 原权重 × (1 + bonusRate)，增量从低档池扣：
+ *   - 地块有空档（0）：先只扣空；空不够时顺延扣绿（1）；绿也不够的部分作废（不扣蓝）；
+ *   - 地块无空档：扣绿（1），同样扣到 0 为止、剩余作废；
+ *   - 地块既无空也无绿（如 10004 高级兵营 紫/金）：紫提升从金扣、金提升从紫扣，
+ *     各自以原权重算可转移量、来源扣到 0 为止；同时触发时两边转移相抵。
+ *
+ * 总权重保持不变（不会为负）；未触发任何档位或目标品质权重为 0 时原样返回。
+ */
+export function applyPvpQualityBonus(
+    weights: Readonly<Record<ZCPvpDrawRarity, number>>,
+    rates?: ZCPvpQualityBonusRates | null,
+): Readonly<Record<ZCPvpDrawRarity, number>> {
+    if (!rates) return weights;
+    const targets = ZC_PVP_QUALITY_BONUS_RARITIES.filter((rarity) => {
+        const rate = rates[rarity];
+        return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 && weights[rarity] > 0;
+    });
+    if (targets.length === 0) return weights;
+    const result: Record<ZCPvpDrawRarity, number> = {
+        0: weights[0], 1: weights[1], 2: weights[2], 3: weights[3], 4: weights[4],
+    };
+    if (weights[0] > 0 || weights[1] > 0) {
+        let empty = weights[0];
+        let green = weights[1];
+        for (const rarity of targets) {
+            const delta = weights[rarity] * (rates[rarity] as number);
+            let need = delta;
+            const fromEmpty = Math.min(empty, need);
+            empty -= fromEmpty;
+            need -= fromEmpty;
+            if (need > 0) {
+                const fromGreen = Math.min(green, need);
+                green -= fromGreen;
+                need -= fromGreen;
+            }
+            result[rarity] = weights[rarity] + (delta - need);
+        }
+        result[0] = empty;
+        result[1] = green;
+        return result;
+    }
+    const purple = weights[3];
+    const gold = weights[4];
+    const purpleRate = targets.includes(ZCCardRarity.Purple) ? rates[ZCCardRarity.Purple] as number : 0;
+    const goldRate = targets.includes(ZCCardRarity.Gold) ? rates[ZCCardRarity.Gold] as number : 0;
+    const goldToPurple = Math.min(purple * purpleRate, gold);
+    const purpleToGold = Math.min(gold * goldRate, purple);
+    result[3] = purple + goldToPurple - purpleToGold;
+    result[4] = gold + purpleToGold - goldToPurple;
+    return result;
+}
+
 function closestLowerRarity(
     rarityWeights: Readonly<Record<ZCPvpDrawRarity, number>>,
     cardsByRarity: ReadonlyMap<ZCCardRarity, ZCDeckCard[]>,
@@ -281,7 +349,8 @@ export function drawPvpTile(
 ): ZCPvpDrawResult {
     const config = configs[tileType];
     if (!config) throw new Error(`地块配置未加载：${tileType}`);
-    const rarityWeights = applyPvpRarityModifier(config.rarityWeights, seatRules?.rarityModifier ?? null);
+    const baseWeights = applyPvpRarityModifier(config.rarityWeights, seatRules?.rarityModifier ?? null);
+    const rarityWeights = applyPvpQualityBonus(baseWeights, seatRules?.qualityBonusRates ?? null);
     const eligibleTypes: ReadonlySet<ZCCardType> = config.eligibleCardTypes?.length
         ? new Set(config.eligibleCardTypes)
         : new Set<ZCCardType>(tileType === ZCPvpTileType.Mine

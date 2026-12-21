@@ -11,13 +11,14 @@ import { GuideEvent, GuideOutput, reportGuideComplete } from '../assets/script/a
 import { COMMON_TEXTS } from '../assets/script/app/common/CommonTexts';
 import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep } from '../assets/script/app/guide/model/GuideStepConfig';
-import { RESCUE_CHEST_GUIDE_HAND_LIFT } from '../assets/script/app/guide/model/GuidePresentation';
+import { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT } from '../assets/script/app/guide/model/GuidePresentation';
 import { CHEST_EVENTS } from '../assets/script/app/main/ChestEvents';
 import { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS } from '../assets/script/app/main/ChestGuideConfig';
 import {
     LINEUP_GUIDE_CARD_FOCUS, LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_BOARD,
     LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_UNLOCK,
 } from '../assets/script/app/guide/model/GuideLineupConfig';
+import { disabledGuideIntroVideoConfig, shouldPlayGuideIntroVideo } from '../assets/script/core/guide/GuideIntroVideo';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -52,6 +53,11 @@ interface FixtureOptions {
     rescueLevelFallback?: boolean;
     /** 8-2 收尾奖励调度桩（主界面组合层用：先播解锁弹窗再放行奖励）；不传则保持立即弹。 */
     scheduleFinishReward?: (present: () => void) => void;
+    introConfig?: import('../assets/script/core/guide/GuideIntroVideo').GuideIntroVideoConfig;
+    introStore?: Record<string, any>;
+    introLaunch?: (input: unknown) => Promise<'ended' | 'skipped' | 'error'>;
+    remoteReady?: () => Promise<void>;
+    startState?: object;
 }
 
 function loadMainTopHudToggle() {
@@ -219,11 +225,18 @@ function fixture(
         constructor() { controllerRef = this; }
         /** 存档恢复后的主链游标；缺省停首步（不是局内步，不影响既有用例）。 */
         get mainStepId() { return opts.startStepId ?? '1-1'; }
-        start() { starts++; return !opts.startFails; }
+        start() {
+            starts++;
+            if (!opts.startFails && opts.startState) render(opts.startState);
+            return !opts.startFails;
+        }
+        whenRemoteSettled() { return opts.remoteReady ? opts.remoteReady() : Promise.resolve(); }
         notify(name: string, arg?: string) { notifications.push(arg === undefined ? name : `${name}:${arg}`); }
         enterEvent(stepId: string) { enters.push(stepId); return true; }
         dispose() { stops++; }
     }
+    const introLaunchers: Array<{ input: unknown; cancelled: boolean }> = [];
+    const introLaunch = opts.introLaunch ?? (() => Promise.resolve('ended' as const));
     const instantiatedNode = {
         isValid: true,
         active: true,
@@ -239,7 +252,8 @@ function fixture(
         GuideController: { GuideController: FakeGuideController },
         // 门控按**表序**判「走到第几步」，桩里必须是真实 stepId 序列（第 26 条）。
         GuideLoader: {
-            // 收尾步 8-2 带奖励配置（真表 `rewardJson` = 10010 ×30）：完成时按它弹「获得奖励」窗。
+            loadGuideIntroConfig: async () => opts.introConfig ?? disabledGuideIntroVideoConfig(),
+            loadGuideIntroSkipFrames: async () => null,
             loadGuideSteps: async () => opts.steps ?? GUIDE_STEP_IDS.map(stepId => ({
                 stepId, focusNode: '',
                 ...(stepId === '8-2' ? { rewards: [{ resId: 10010, number: 30, pro: 10000 }] } : {}),
@@ -249,7 +263,7 @@ function fixture(
             // 选项按钮底图（2026-12-07 分支对话）：桩里没有美术，返回 null ⇒ 按钮退化成纯文字。
             loadGuideOptionButton: async () => null,
         },
-        GuideStorageAdapter: { createGuidePersistence: () => ({ store: {}, outbox: {} }) },
+        GuideStorageAdapter: { createGuidePersistence: () => ({ store: opts.introStore ?? {}, outbox: {} }) },
         GuideGateway: { GameNetGuideGateway: class {} },
         GuideDialogView: { GuideDialogView: class {} }, GuideFocusAnchor: { GuideFocusAnchor: class {} },
         MainTabHost: { MainTabHost: class {}, MainTab: { Hero: 'hero', Territory: 'territory' } }, FW: { FW: {} },
@@ -311,7 +325,20 @@ function fixture(
         GuideStepConfig: { GuideMaskType, isGuideBattleTutorialStep, isGuideBattleOnlyStep,
             // 「这一格有没有强制介绍」按 `triggerType=event` 判，夹具里用真函数别抄一份比较。
             isGuideEventStep },
-        GuidePresentation: { RESCUE_CHEST_GUIDE_HAND_LIFT },
+        GuidePresentation: { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT },
+        GuideIntroVideoConfig: { shouldPlayGuideIntroVideo, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS: 1200 },
+        GuideIntroVideoLauncher: {
+            GuideIntroVideoLauncher: class {
+                input: unknown;
+                cancelled = false;
+                constructor(input: unknown) {
+                    this.input = input;
+                    introLaunchers.push(this);
+                }
+                launch() { return introLaunch(this.input); }
+                cancel() { this.cancelled = true; }
+            },
+        },
     };
     const exports: Record<string, any> = {};
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/bootstrap/guide/GuideComposition.ts', 'utf8'), {
@@ -533,6 +560,7 @@ function fixture(
         battleSettled: () => battleSettled,
         completeReports: () => completeReports,
         enters: () => enters,
+        introLaunchers,
         counts: () => ({ destroys, starts, stops, hidden, rendered }) };
 }
 
@@ -1284,6 +1312,23 @@ test('救援宝箱的前置关卡未通关：手指回退到 1-1 时焦点目标
     }
 });
 
+test('首个手指引导（2-1 Map/Tile_1）手指上抬 20px 让出宝箱 348；其它地图焦点照旧落格心', async () => {
+    // 用户 2026-12-21 截图：开场地块格心压着紫宝箱（格子 348）⇒ 手指盖住宝箱，需要上移 20px。
+    const f = fixture(false, false, 'territory');
+    try {
+        await tick();
+        f.render({ stepId: '2-1', finished: false, focusNode: 'Map/Tile_1', completeCond: 'tileFlipped', dialogId: 'D03' });
+        const firstTile = f.focus('Map/Tile_1');
+        assert.equal(firstTile?.handOffsetY, FIRST_TILE_GUIDE_HAND_LIFT, '首个翻地引导必须带上手指上抬量');
+        assert.equal(FIRST_TILE_GUIDE_HAND_LIFT, 20, '用户拍板的上抬量：20px');
+        // 后续翻地 / 关卡 / 关卡预告等其它地图焦点不受影响（各自照旧落格心，不额外抬）。
+        f.render({ stepId: '2-2', finished: false, focusNode: 'Map/Tile_2', completeCond: 'tileFlipped', dialogId: 'D03' });
+        assert.equal(f.focus('Map/Tile_2')?.handOffsetY, undefined, '第二块地不带首个引导的偏移');
+        f.render({ stepId: '4-1', finished: false, focusNode: 'Map/Level_10001', completeCond: 'siteTap', dialogId: 'D05' });
+        assert.equal(f.focus('Map/Level_10001')?.handOffsetY, undefined, '关卡焦点不带偏移');
+    } finally { f.composition.dispose(); }
+});
+
 test('关卡界面没开时 4-2 把焦点退回地图上的关卡格，面板一开再交回列表项', async () => {
     // 现场（2026-12-14「点击 1-1 关卡的引导没有衔接上」）：`chapterLevelAutoStartConfig` 开着时
     // 点未解锁的关卡格是「解锁 + 直接开战」，自动开战被拒（体力 / 前置）就只剩解锁；
@@ -1899,4 +1944,119 @@ test('进战斗云层起演（BattleCover）立刻收掉引导层，不把光圈
         battleCover(false);
         f.composition.dispose();
     }
+});
+
+const INTRO_TEST_CONFIG = {
+    enabled: true,
+    videoAsset: '',
+    videoUrl: 'https://cdn.example.com/guide/intro/guide_intro_v1.mp4',
+    videoVersion: 'v1',
+    videoHash: '',
+    aspectRatio: 9 / 16,
+    durationMs: 29420,
+    timeoutMs: 36000,
+    prefetchEnabled: true,
+    skipEnabled: true,
+};
+
+const INTRO_START_STATE = {
+    stepId: '1-1',
+    flowName: '攻打第一关',
+    maskType: GuideMaskType.Full,
+    focusNode: 'Battle/DrawnCard',
+    dialogId: 'D01',
+    requireAction: 'none',
+    completeCond: 'battleEntered',
+    isFirstRun: true,
+    finished: false,
+    skipped: false,
+};
+
+async function flushGuideComposition(times = 8): Promise<void> {
+    for (let i = 0; i < times; i++) await tick();
+}
+
+test('首玩开场视频：播放期间压住首帧渲染，跳过结算后写入已看标记并进入 1-1', async () => {
+    let markSeen = 0;
+    let resolveLaunch!: (result: 'ended' | 'skipped' | 'error') => void;
+    const f = fixture(false, false, 'battle', false, true, true, {
+        introConfig: INTRO_TEST_CONFIG,
+        introStore: { load: () => null, markIntroVideoSeen: () => { markSeen += 1; return true; } },
+        introLaunch: () => new Promise(resolve => { resolveLaunch = resolve; }),
+        startState: INTRO_START_STATE,
+    });
+    try {
+        await flushGuideComposition();
+        assert.equal(f.introLaunchers.length, 1, '首次进入 1-1 必须发起开场视频');
+        assert.equal(f.counts().rendered, 0, '视频未结束前禁止渲染引导对话层');
+        assert.equal(markSeen, 0);
+        resolveLaunch('skipped');
+        await flushGuideComposition(12);
+        assert.equal(markSeen, 1, '跳过等同于已看，下次不再重播');
+        assert.ok(f.counts().rendered >= 1, '视频结束后补画 1-1 引导');
+    } finally {
+        f.composition.dispose();
+    }
+});
+
+test('首玩开场视频：播放失败不写已看标记且照常进入引导', async () => {
+    let markSeen = 0;
+    const f = fixture(false, false, 'battle', false, true, true, {
+        introConfig: INTRO_TEST_CONFIG,
+        introStore: { load: () => null, markIntroVideoSeen: () => { markSeen += 1; return true; } },
+        introLaunch: () => Promise.resolve('error'),
+        startState: INTRO_START_STATE,
+    });
+    try {
+        await flushGuideComposition(12);
+        assert.equal(f.introLaunchers.length, 1);
+        assert.equal(markSeen, 0, '播放错误不落已看标记，允许下次重试');
+        assert.ok(f.counts().rendered >= 1, '播放失败不能卡住新手引导');
+    } finally {
+        f.composition.dispose();
+    }
+});
+
+test('首玩开场视频：远端同步显示已推进时不播放，直接进入当前引导', async () => {
+    let resolveRemote!: () => void;
+    const remoteReady = new Promise<void>(resolve => { resolveRemote = resolve; });
+    let saved: Record<string, unknown> | null = null;
+    let markSeen = 0;
+    const f = fixture(false, false, 'battle', false, true, true, {
+        introConfig: INTRO_TEST_CONFIG,
+        introStore: { load: () => saved, markIntroVideoSeen: () => { markSeen += 1; return true; } },
+        remoteReady: () => remoteReady,
+        startState: INTRO_START_STATE,
+    });
+    try {
+        await flushGuideComposition();
+        assert.equal(f.introLaunchers.length, 0, '远端进度未落定前不启动视频');
+        saved = {
+            currentStepId: '1-2', completedSteps: ['1-1'], grantedSteps: [], skipped: false,
+            playedEventSteps: [], pendingEventStepId: '', dialogProgress: [],
+        };
+        resolveRemote();
+        await flushGuideComposition(12);
+        assert.equal(f.introLaunchers.length, 0, '远端已推进则首期视频不再补播');
+        assert.equal(markSeen, 0);
+        assert.ok(f.counts().rendered >= 1);
+    } finally {
+        f.composition.dispose();
+    }
+});
+
+test('首玩开场视频：组合层销毁时取消进行中的播放器', async () => {
+    let resolveLaunch!: (result: 'ended' | 'skipped' | 'error') => void;
+    const f = fixture(false, false, 'battle', false, true, true, {
+        introConfig: INTRO_TEST_CONFIG,
+        introStore: { load: () => null, markIntroVideoSeen: () => true },
+        introLaunch: () => new Promise(resolve => { resolveLaunch = resolve; }),
+        startState: INTRO_START_STATE,
+    });
+    await flushGuideComposition();
+    assert.equal(f.introLaunchers.length, 1);
+    f.composition.dispose();
+    assert.equal(f.introLaunchers[0].cancelled, true);
+    resolveLaunch('error');
+    await tick();
 });

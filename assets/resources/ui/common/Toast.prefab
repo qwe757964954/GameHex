@@ -83,6 +83,9 @@
       },
       {
         "__id__": 11
+      },
+      {
+        "__id__": 21
       }
     ],
     "_prefab": {
@@ -133,6 +136,9 @@
       },
       {
         "__id__": 6
+      },
+      {
+        "__id__": 19
       }
     ],
     "_prefab": {
@@ -405,39 +411,11 @@
     "popupLayer": 2,
     "closeOnBlank": false,
     "contentNodes": [],
-    "panel": {
-      "__id__": 2
-    },
     "label": {
       "__id__": 6
     },
-    "barWidth": 430,
-    "barHeight": 56,
-    "cornerRadius": 12,
-    "barColor": {
-      "__type__": "cc.Color",
-      "r": 0,
-      "g": 0,
-      "b": 0,
-      "a": 153
-    },
-    "paddingX": 48,
     "duration": 2,
-    "_id": "",
-    "fontSize": 24,
-    "lineHeight": 31,
-    "fontColor": {
-      "__type__": "cc.Color",
-      "r": 255,
-      "g": 255,
-      "b": 255,
-      "a": 145
-    },
-    "letterSpacing": 0.24,
-    "fontFamily": "Microsoft YaHei",
-    "panelSprite": {
-      "__id__": 11
-    }
+    "_id": ""
   },
   {
     "__type__": "cc.CompPrefabInfo",
@@ -454,5 +432,77 @@
     "fileId": "a3vMkT4DhFhKDjmT5/K8Yf",
     "instance": null,
     "targetOverrides": null
+  },
+  {
+    "__type__": "cc.Widget",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 3
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 20
+    },
+    "_alignFlags": 45,
+    "_target": null,
+    "_left": 48,
+    "_right": 48,
+    "_top": 0,
+    "_bottom": 0,
+    "_horizontalCenter": 0,
+    "_verticalCenter": 0,
+    "_isAbsLeft": true,
+    "_isAbsRight": true,
+    "_isAbsTop": true,
+    "_isAbsBottom": true,
+    "_isAbsHorizontalCenter": true,
+    "_isAbsVerticalCenter": true,
+    "_originalWidth": 334,
+    "_originalHeight": 56,
+    "_alignMode": 2,
+    "_lockFlags": 0,
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "aB3dE5fG7hI9jK1lM3nO5p"
+  },
+  {
+    "__type__": "cc.Widget",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 2
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 22
+    },
+    "_alignFlags": 18,
+    "_target": null,
+    "_left": 0,
+    "_right": 0,
+    "_top": 0,
+    "_bottom": 0,
+    "_horizontalCenter": 0,
+    "_verticalCenter": 0,
+    "_isAbsLeft": true,
+    "_isAbsRight": true,
+    "_isAbsTop": true,
+    "_isAbsBottom": true,
+    "_isAbsHorizontalCenter": true,
+    "_isAbsVerticalCenter": true,
+    "_originalWidth": 430,
+    "_originalHeight": 56,
+    "_alignMode": 2,
+    "_lockFlags": 0,
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "qR7sT9uV1wX3yZ5aB7cD9e"
   }
 ]

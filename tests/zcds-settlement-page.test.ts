@@ -753,6 +753,74 @@ test('段位行收起时奖励区上移补位、展开与关页复位（布局�
     assert.equal(section.position.y, -187, '关页必须复位，避免缓存把上移位置带给下一局');
 });
 
+test('排位结算分数滚动、进度条推进与加分数字滚动', () => {
+    const { ZCSettlementPage, settlementEaseOutCubic } = loadPageClass();
+    assert.equal(settlementEaseOutCubic(0), 0);
+    assert.equal(settlementEaseOutCubic(1), 1);
+    assert.ok(settlementEaseOutCubic(0.5) > 0.5);
+
+    const page = new ZCSettlementPage();
+    page.rankRow = { active: false };
+    page.rankName = { string: '' };
+    page.rankScore = { string: '' };
+    page.rankAdd = { string: '' };
+    page.rankHint = { string: '' };
+    page.rankFill = { fillRange: 0 };
+    page.renderRank({
+        rankName: '排位积分',
+        scoreText: '144',
+        addScoreText: '+36',
+        rankScoreFrom: 108,
+        rankScoreTo: 144,
+        rankProgressFrom: 0.54,
+        rankProgress: 0.72,
+        rankHint: '当前排名 2000',
+    });
+    assert.equal(page.rankName.string, '排位积分');
+    assert.equal(page.rankHint.string, '当前排名 2000');
+    assert.equal(page.rankScore.string, '108', '开场先显示加分前积分');
+    assert.equal(page.rankFill.fillRange, 0.54, '进度条从旧进度起跑');
+    assert.equal(page.rankAdd.string, '', '加分标签在延迟后开始滚动');
+
+    page.applyRankMotion(300);
+    const middleScore = Number(page.rankScore.string);
+    assert.ok(middleScore > 108 && middleScore < 144, '中段分数应处于加减分之间');
+    assert.ok(page.rankFill.fillRange > 0.54 && page.rankFill.fillRange < 0.72, '中段进度条应向前推进');
+    const middleAdd = Number(page.rankAdd.string.replace('+', ''));
+    assert.ok(middleAdd > 0 && middleAdd < 36, '中段加分数字应逐渐增加');
+
+    page.applyRankMotion(900);
+    assert.equal(page.rankScore.string, '144', '结束时落到最新积分');
+    assert.equal(page.rankFill.fillRange, 0.72, '结束时落到最新进度');
+    assert.equal(page.rankAdd.string, '+36', '结束时加分标签落到完整数值');
+
+    page.applyRankMotion(0);
+    page.resetRankMotion();
+    assert.equal(page.rankMotionStartedAt, null);
+    assert.equal(page.rankMotionHasAdd, false);
+});
+
+test('无动画数据时排位结算保持静态文案与原进度', () => {
+    const page = new (loadPageClass().ZCSettlementPage)();
+    page.rankRow = { active: false };
+    page.rankName = { string: '' };
+    page.rankScore = { string: '' };
+    page.rankAdd = { string: '' };
+    page.rankHint = { string: '' };
+    page.rankFill = { fillRange: 0 };
+    page.renderRank({
+        rankName: '战功',
+        scoreText: '27',
+        addScoreText: '+27',
+        rankProgress: 0.4,
+        rankHint: '本次战斗获得 27 战功',
+    });
+    assert.equal(page.rankScore.string, '27');
+    assert.equal(page.rankAdd.string, '+27');
+    assert.equal(page.rankFill.fillRange, 0.4);
+    assert.equal(page.rankMotionStartedAt, null);
+});
+
 test('三个按钮只 emit 意图事件，页面不持有任何回调（视图不认识流程）', () => {
     const code = stripComments(pageSource);
     assert.match(code, /EventMgr\.instance\.emit\(ZCGameUiEvent\.SettlementDoubleReward\)/);

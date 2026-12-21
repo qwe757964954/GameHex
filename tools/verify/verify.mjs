@@ -35,55 +35,11 @@ const ROOT = path.resolve(HERE, '..', '..');
 const BASELINE = path.join(ROOT, 'tmp', 'verify', 'baseline.json');
 const STAGED_FILE = path.join(ROOT, 'tmp', 'svn-staged.txt');
 
-/**
- * 路由表真源。历史教训：这张表 2026-10-31 从 AGENTS.md 整体迁到 docs/agent/ 下，
- * 任何硬编码单一路径的护栏都会在搬家当天静默失效（表现为"路由命中数突降到 0"）。
- * 所以这里扫多个候选；真源再搬一次，只需往数组里加一行。
- */
-const ROUTE_SOURCES = ['AGENTS.md', 'docs/agent/规范路由与最小验证.md', 'docs/agent/规范路由与最小验证表.md'];
+// 只读取主表，普通文档中的测试引用不参与选测。
+const ROUTE_TABLE = 'docs/agent/规范路由与最小验证.md';
 
-/** 非路由真源文档（历史报告、设计方案、自动生成的红清单等），禁止混入自动路由扫描。 */
-const NON_ROUTE_PREFIXES = ['docs/reports/', 'docs/history/', 'docs/design/'];
-const NON_ROUTE_FILES = new Set(['docs/agent/测试基线红清单.md']);
-
-function isExcludedRouteDoc(rel) {
-  const key = norm(rel);
-  if (NON_ROUTE_FILES.has(key)) return true;
-  return NON_ROUTE_PREFIXES.some((prefix) => key.startsWith(prefix));
-}
-
-/**
- * 路由表候选源 = 显式清单 ∪ 自动扫描（根目录 `*.md` + `docs/**\/*.md`，排除历史报告/设计方案/红清单）。
- *
- * 只靠清单不够：这张表历史上已经整体搬过一次家（`AGENTS.md` → `docs/agent/`），
- * 搬家不会通知工具。自动扫描让「新放一份规范表」自动被看见，清单只负责排序优先。
- */
 function routeSources() {
-  const seen = new Set(ROUTE_SOURCES.map(norm));
-  const out = ROUTE_SOURCES.slice();
-  const push = (rel) => {
-    const key = norm(rel);
-    if (!seen.has(key) && key.endsWith('.md') && !isExcludedRouteDoc(key)) {
-      seen.add(key);
-      out.push(key);
-    }
-  };
-  for (const entry of fs.readdirSync(ROOT, { withFileTypes: true })) {
-    if (entry.isFile()) push(entry.name);
-  }
-  const walk = (dir, depth) => {
-    if (depth > 4) return;
-    let items = [];
-    try { items = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const item of items) {
-      const full = path.join(dir, item.name);
-      if (item.isDirectory()) walk(full, depth + 1);
-      else push(path.relative(ROOT, full));
-    }
-  };
-  const docsDir = path.join(ROOT, 'docs');
-  if (fs.existsSync(docsDir)) walk(docsDir, 0);
-  return out;
+  return [ROUTE_TABLE];
 }
 
 const norm = (p) => p.replace(/\\/g, '/');
@@ -164,28 +120,25 @@ function resolveGuardChangedFiles(argv = [], opts = {}) {
   return { files, useStaged, hasInjected, emptyStaged };
 }
 
-// ------------------------------------------------- AGENTS.md 路由表 → 规则
+// ---------------------------------------------------------------- 路由表
 
-/** 反引号 token + 裸路径片段 ⇒ 匹配键（见 `keysOf` 注释）。 */
-function keysOf(text) {
-  const keys = [];
-  const src = String(text);
-  for (const m of src.matchAll(/`([^`]+)`/g)) keys.push(norm(m[1].trim()));
-  // 不带反引号的路径片段（表头或说明里直接写了 `assets/script/app/...`）
-  for (const p of src.matchAll(/(?:assets|tools|tests|docs|extensions)\/[^\s`、,，；;)|]+/g)) keys.push(norm(p[0]));
-  return keys.filter(Boolean);
+// 只支持仓库相对路径、单段 * / ? 和跨目录 **，完整匹配，路径大小写与仓库一致。
+function routePattern(key) {
+  let source = '';
+  for (let i = 0; i < key.length; i++) {
+    const ch = key[i];
+    if (ch === '*' && key[i + 1] === '*') {
+      source += '.*';
+      i++;
+    } else if (ch === '*') source += '[^/]*';
+    else if (ch === '?') source += '[^/]';
+    else source += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp('^' + source + '$');
 }
 
-/**
- * 把「命中路径 / 目录 | 功能 | 规范章节 | 最小验证命令」这类表解析成 (matchKey -> tests[])。
- *
- * 🔴 **结构识别，不认表头措辞**（2026-10-31 修）：
- * 老版本靠匹配表头文字「涉及模块 / 目录」来定位表格，而这行字随规范文档一起被改写过
- * （新版第一列叫「命中路径（glob，机器读）」）⇒ 解析到 0 行 ⇒ 路由表整体静默失效，
- * 只剩兜底推导在跑（表现为「待跑用例数从设计值掉到 52」），而工具还照样打印 PASS。
- * 现在改成：把连续的 `|` 行切成块，**挑 `tests/*.test.ts` 命中行最多的那块**当路由表，
- * 表头/分隔行因为没有 `tests/` 引用自动被跳过 ⇒ 表头怎么改名都不影响。
- */
+// 表头措辞不参与识别。测试路径只从末列提取，说明和规范引用不作为匹配条件。
+
 function parseRows(lines) {
   const blocks = [];
   let cur = [];
@@ -205,112 +158,88 @@ function parseRows(lines) {
       // 分隔行：所有格子都是 --- / :--: 之类
       if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
 
-      const joined = cells.join(' ');
-      const tests = [...joined.matchAll(/(tests\/[\w\-./]+?\.test\.ts)/g)].map((m) => m[1]);
-      if (!tests.length) continue; // 表头行 / 无绑定入口的行
+      const tests = [...cells.at(-1).matchAll(/(tests\/[\w\-./]+?\.test\.ts)/g)].map((m) => m[1]);
+      if (!tests.length) continue;
+      const keys = cells[0].split('、').map(key => norm(key.trim().replace(/^`|`$/g, '')));
 
-      const keys = new Set();
-      for (const col of cells) for (const k of keysOf(col)) keys.add(k);
       rows.push({
         title: cells[cells.length - 3]?.replace(/[`*]/g, '').slice(0, 40) ?? '',
         paths: cells[0],
-        keys: [...keys],
+        keys,
+        patterns: keys.map(routePattern),
         tests: [...new Set(tests)],
       });
     }
-    // 🔴 不是「含 tests/ 的表格就是路由表」：2026-11-13 新增 `docs/agent/测试基线红清单.md`，
-    // 它每行都引用 `tests/*.test.ts`，被自动扫描当成 20 行路由表 —— 会让任意改动多跑一堆无关用例，
-    // 且语义完全错（它是「谁红了」，不是「改哪儿跑哪儿」）。
-    // 判据：真路由表的**路由键必须指向被测代码**（assets/ tools/ …），只引 tests/ 自身的不算。
-    const routesSource = rows.some((r) => r.keys.some((k) => !k.startsWith('tests/')));
-    if (!routesSource) continue;
+
+
     if (rows.length > best.length) best = rows;
   }
   return best;
 }
 
 function parseRoutes() {
-  const all = [];
-  const found = [];
-  for (const rel of routeSources()) {
-    const p = path.join(ROOT, rel);
-    if (!fs.existsSync(p)) continue;
-    let text = '';
-    try { text = fs.readFileSync(p, 'utf8'); } catch { continue; }
-    const r = parseRows(text.split(/\r?\n/));
-    if (r.length) { found.push(`${rel}(${r.length})`); all.push(...r); }
+  let lines;
+  try {
+    lines = fs.readFileSync(path.join(ROOT, ROUTE_TABLE), 'utf8').split(/\r?\n/);
+  } catch (error) {
+    console.error('无法读取路由主表', error.message);
+    return { rows: [], ok: false, sources: [] };
   }
-  const ok = all.length > 0;
-  if (!ok) {
-    console.error('❌ 路由真源全部失效：没有在任何候选 md 里解析到「带 tests/*.test.ts 的表格」。');
-    console.error(`   已扫：${routeSources().length} 个候选（根目录 *.md + docs/**/*.md）`);
-    console.error('   → 规范表多半又搬家 / 改列名了，跑 `node tools/verify/verify.mjs route` 看命中。');
-  } else if (typeof process !== 'undefined' && process.env.VERIFY_DEBUG) {
-    console.error(`[debug] 路由源：${found.join(' + ')}`);
-  }
-  return { rows: all, ok, sources: found };
-}
-
-/** 仅检查主路由表 `docs/agent/规范路由与最小验证.md`：第一列 glob 必须命中现存文件，绑定的用例文件必须存在。 */
-function findStaleRouteEntries() {
-  const rel = 'docs/agent/规范路由与最小验证.md';
-  const full = path.join(ROOT, rel);
-  if (!fs.existsSync(full)) return [{ source: rel, token: '(file)', reason: '路由表文件不存在' }];
-  const rows = parseRows(fs.readFileSync(full, 'utf8').split(/\r?\n/));
-  const list = [];
-  const skipDir = new Set(['node_modules', 'library', 'temp', 'build', '.git', '.codegraph', '.worktrees', 'tmp', 'outputs', 'logs']);
-  const files = [];
-  const walk = (dir) => {
-    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, ent.name);
-      if (ent.isDirectory()) { if (!skipDir.has(ent.name)) walk(p); }
-      else files.push(norm(path.relative(ROOT, p)));
-    }
-  };
-  walk(ROOT);
-  const globToRe = (g) => {
-    let out = '';
-    for (let i = 0; i < g.length; i++) {
-      const ch = g[i];
-      if (ch === '*') {
-        if (g[i + 1] === '*') { out += '.*'; i++; }
-        else out += '[^/]*';
-      } else if (ch === '?') out += '[^/]';
-      else out += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-    }
-    return new RegExp(`^${out}$`);
-  };
-  for (const row of rows) {
-    for (const raw of keysOf(row.paths)) {
-      const token = raw.trim();
-      if (!token || token.includes('...') || token.includes('…') || /[\s{}|]/.test(token)) continue;
-      if (!/^(?:assets|tools|tests|docs|config)\//.test(token) && !/\.(?:ts|json|prefab|meta|mjs)$/.test(token)) continue;
-      const clean = token.replace(/\/$/, '');
-      const matched = clean.includes('*') || clean.includes('?')
-        ? files.some((f) => globToRe(clean).test(f))
-        : clean.includes('/')
-          ? files.some((f) => f === clean || f.startsWith(`${clean}/`))
-          : files.some((f) => path.basename(f) === clean);
-      if (!matched) list.push({ source: rel, token, reason: '路由表第一列路径 / glob 零命中' });
-    }
-    for (const t of row.tests) {
-      if (!fs.existsSync(path.join(ROOT, t))) list.push({ source: rel, token: t, reason: '路由表绑定的测试文件不存在' });
-    }
-  }
-  return list;
+  const rows = parseRows(lines);
+  const bindings = lines.filter(line => line.trimStart().startsWith('|') && /tests\/[\w./-]+\.test\.ts/.test(line));
+  const ok = rows.length > 0 && rows.length === bindings.length;
+  if (!ok) console.error('路由主表缺失或不连续，请核对 ' + ROUTE_TABLE + ' 的路径和测试列');
+  return { rows, ok, sources: [ROUTE_TABLE + '(' + rows.length + ')'] };
 }
 
 function matchRoute(row, file) {
-  const f = norm(file);
-  const base = path.basename(f);
-  for (const k of row.keys) {
-    // glob 尾巴：`assets/script/app/zcds/**` ⇒ 前缀包含即命中
-    const clean = k.replace(/\*+$/, '').replace(/\/$/, '');
-    if (!clean) continue;
-    if (clean.includes('/')) { if (f.includes(clean)) return true; }
-    else if (base.includes(clean)) return true;
+  const relative = norm(file);
+  return row.patterns.some(pattern => pattern.test(relative));
+}
+
+// 只在固定路径前缀下查找一个实际文件，不遍历工作副本及构建缓存。
+function hasRouteFile(key, pattern) {
+  const wildcard = key.search(/[*?]/);
+  if (wildcard < 0) {
+    const stat = fs.statSync(path.join(ROOT, key), { throwIfNoEntry: false });
+    return Boolean(stat && stat.isFile());
   }
-  return false;
+  const maxDepth = key.includes('**') ? Infinity : key.split('/').length;
+  const prefix = key.slice(0, key.lastIndexOf('/', wildcard) + 1);
+  function visit(relative) {
+    const dir = path.join(ROOT, relative);
+    if (!fs.existsSync(dir)) return false;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = relative + entry.name;
+      if (entry.isFile() && pattern.test(file)) return true;
+      if (entry.isDirectory() && file.split('/').length < maxDepth && visit(file + '/')) return true;
+    }
+    return false;
+  }
+  return visit(prefix);
+}
+
+function findStaleRouteEntries(table = parseRoutes()) {
+  const { rows, ok } = table;
+  const list = [];
+  if (!ok) return [{ source: ROUTE_TABLE, token: '(table)', reason: '主表缺失或绑定不完整' }];
+  const checked = new Set();
+  for (const row of rows) {
+    for (const [i, token] of row.keys.entries()) {
+      if (checked.has(token)) continue;
+      checked.add(token);
+      if (!token || token.includes('...') || /[\s…`]/.test(token) || token.split('/').includes('..')
+          || path.isAbsolute(token) || !hasRouteFile(token, row.patterns[i])) {
+        list.push({ source: ROUTE_TABLE, token, reason: '第一列须为可命中仓库文件的完整相对路径或 glob' });
+      }
+    }
+    for (const token of row.tests) {
+      if (!fs.existsSync(path.join(ROOT, token))) {
+        list.push({ source: ROUTE_TABLE, token, reason: '路由表绑定的测试文件不存在' });
+      }
+    }
+  }
+  return list;
 }
 
 let _testFiles = null;
@@ -536,7 +465,7 @@ function fallbackTests(file) {
 const QUICK_TEST_LIMIT = 12;
 
 function selectTests(files, opts = {}) {
-  const { rows: routes, ok: routeOk, sources } = parseRoutes();
+  const { rows: routes, ok: routeOk, sources } = opts.table ?? parseRoutes();
   const reverse = reverseTestIndex();
   const pathRefs = pathRefIndex();
   const picked = new Set();
@@ -645,6 +574,10 @@ function parseTestRun(r, cmd) {
   }
   return {
     ...parsed,
+    // 文件级异常可能只在并发跑批时出现，保留本轮 TAP 诊断，避免重跑覆盖现场。
+    failureDetails: parsed.summary.fail > 0
+      ? out.split(/^not ok \d+ /m).slice(1).map((part) => part.split(/\r?\n  \.\.\./, 1)[0].slice(0, 1600))
+      : [],
     caseIds,
     cmd,
     exitCode: r.status,
@@ -718,6 +651,9 @@ function runBatchedTests(files, label) {
     }
     if (r.spawnFailed || !r.summaryOk) {
       return { ...r, cmd: `${label} → ${cmd}`, summaryOk: false };
+    }
+    if (process.argv.includes('--case-report') && r.summary.fail > 0) {
+      for (const detail of r.failureDetails) console.error('[case-detail] ' + JSON.stringify(detail));
     }
     merged.failures.push(...r.failures);
     merged.caseIds.push(...r.caseIds);
@@ -1028,7 +964,7 @@ function writeGateReport(files, outputs, bad, outDir = null) {
         `# 提交前门禁记录 ${now.toLocaleString('zh-CN')}`,
         '',
         `> 由 \`node tools/verify/verify.mjs gate\` 自动生成。改动文件 ${files.length} 个。`,
-        '> 共享工作副本时按[代码审查规范](../../docs/agent/代码审查规范.md) §2.1 手写「本轮改动白名单」，不要直接把 svn status 全量当本轮改动集。',
+        '> 按[代码审查规范](../../docs/agent/代码审查规范.md) §2.1 核对本轮白名单、未覆盖项及旧快照归属。下表只汇总子命令退出码。',
         '',
         '## 判据汇总',
         '',
@@ -1095,11 +1031,14 @@ function runCli(argv) {
     return 2;
   }
 
-  const files = rawChanged.filter((f) => /\.(ts|mjs|py|java|json|prefab|meta)$/.test(f));
+  // 保留原有源码覆盖检查，同时接纳主表显式绑定的任意资源和工具扩展名。
+  const table = ['route', 'check', 'gate'].includes(mode) ? parseRoutes() : null;
+  const files = rawChanged.filter(f => /\.(ts|mjs|py|java|json|prefab|meta)$/.test(f)
+    || (table && table.rows.some(row => matchRoute(row, f))));
 
   if (mode === 'route') {
-    const stale = findStaleRouteEntries();
-    const sel = selectTests(files);
+    const stale = findStaleRouteEntries(table);
+    const sel = selectTests(files, { table });
     printRouteHits(sel, files);
     if (stale.length) {
       console.error(`\n❌ 路由表过期项 ${stale.length} 条（改表后请同步源码/测试位置）：`);
@@ -1169,7 +1108,7 @@ function runCli(argv) {
 
   const isQuick = argv.includes('--quick') || process.env.VERIFY_QUICK === '1';
   const useFull = mode === 'full' || mode === 'baseline';
-  const selection = useFull ? null : selectTests(files, { quick: isQuick });
+  const selection = useFull ? null : selectTests(files, { quick: isQuick, table });
   const sentinels = (useFull || isQuick) ? [] : baselineSentinelFiles();
   const picked = useFull ? [] : [...new Set([...selection.tests, ...sentinels])].sort();
   // 🔴 路由真源解析不出来 = 验收口径降级，此时任何 PASS 都不可信 ⇒ 不允许带病放行。
@@ -1235,7 +1174,7 @@ function runCli(argv) {
       addedFailures.forEach((n) => console.error(`   ❌ ${n}`));
       addedTsc.slice(0, 20).forEach((n) => console.error(`   ❌ ${n}`));
       console.error('\n   若确认这些是「已接受的已知红」（例如新功能先带红入库），显式覆盖：');
-      console.error('      VERIFY_BASELINE_ACCEPT=1 node tools/verify/verify.mjs baseline');
+      console.error('      按 docs/agent/测试基线维护规范.md 的隔离流程确认 VERIFY_BASELINE_ACCEPT');
       console.error('   否则先修掉它们 —— 让基线吞掉回归，等于永久取消回归判据。');
       return 1;
     }
@@ -1292,8 +1231,8 @@ function runCli(argv) {
     return 2;
   }
   console.log(bad === 0 ? '\n✅ PASS：相对基线零新增' : `\n❌ FAIL：${bad} 条新增`);
-  if (bad === 0 && base.failures?.length) {
-    console.log(`ℹ️  已安全隔离 ${base.failures.length} 条历史基线已知红，本次改动未引入任何新增失败，请勿修改无关测试。`);
+  if (!failures.identified && base.failures.length) {
+    console.warn('旧快照只支持名称与次数比较。同名失败的文件、套件归属待核对，详见 docs/agent/测试基线维护规范.md。');
   }
   if (bad === 0 && isQuick) {
     console.log(`ℹ️  快速自检通过！若修改涉及公共基础架构或提交前，建议运行完整 'npm run verify'。`);

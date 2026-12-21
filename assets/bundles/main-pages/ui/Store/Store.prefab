@@ -688,7 +688,7 @@
     "propertyPath": [
       "resKeys"
     ],
-    "value": "gold,end,coin"
+    "value": "gold,coin"
   },
   {
     "__type__": "cc.TargetInfo",

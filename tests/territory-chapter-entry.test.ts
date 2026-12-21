@@ -176,8 +176,10 @@ test('★★★宿主页订阅「章节入口」事件并复用同一个打开�
         '没订阅 ⇒ 点章节建筑没反应');
     // 三角与建筑必须开**同一个**弹窗（同一个方法），否则两套 open 迟早不一致。
     assert.match(onLoad, /this\.previousChapterButton\.on\(Button\.EventType\.CLICK, this\.onOpenChapterSelect, this\);/);
-    assert.match(page, /popup\.?open|ChapterSelectPanel\.open\(\{ userData: \{ rows, currentIndex \} \}\)/,
-        '打开弹窗的入口没变');
+    assert.match(onLoad, /this\.nextChapterButton\.on\(Button\.EventType\.CLICK, this\.onOpenChapterSelect, this\);/);
+    assert.match(page, /onOpenChapterSelect = \(\): void => \{ void this\.openChapterSelect\(\); \}/);
+    assert.match(page, /await ChapterSelectPanel\.open\(\{\s*userData: \{ rows, currentIndex \}, scope, onClose: \(\) => scope\.dispose\(\),\s*\}\)/,
+        '章节弹窗必须传入当前章节并在关闭时释放自己的资源作用域');
     // 退出时必须解绑（页面复用 / 重进会叠监听）。
     assert.match(page, /EventMgr\.instance\.offTarget\(this\);/, '`onDestroy` 没解绑事件');
 });

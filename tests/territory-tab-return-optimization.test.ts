@@ -11,7 +11,7 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { PopupEvent } from '../assets/script/framework/ui/PopupDef';
 import { GuideEvent, GuideOutput, GuideUpdateResult } from '../assets/script/app/guide/application/GuideEvents';
 import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep } from '../assets/script/app/guide/model/GuideStepConfig';
-import { RESCUE_CHEST_GUIDE_HAND_LIFT } from '../assets/script/app/guide/model/GuidePresentation';
+import { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT } from '../assets/script/app/guide/model/GuidePresentation';
 import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import { CHEST_EVENTS } from '../assets/script/app/main/ChestEvents';
 import { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS } from '../assets/script/app/main/ChestGuideConfig';
@@ -22,6 +22,7 @@ import {
 import { COMMON_TEXTS } from '../assets/script/app/common/CommonTexts';
 import * as chestTypes from '../assets/script/app/main/ChestTypes';
 import type { RequestMsg } from '../assets/script/framework/net/RequestMsg';
+import { disabledGuideIntroVideoConfig, shouldPlayGuideIntroVideo } from '../assets/script/core/guide/GuideIntroVideo';
 
 type IRequest = RequestMsg<unknown, unknown>;
 
@@ -202,6 +203,8 @@ test('GuideComposition：本地已完成引导时跳过加载 GuideDialog 与立
         ControllerBase: { ControllerBase },
         GuideController: { GuideController: FakeGuideController },
         GuideLoader: {
+            loadGuideIntroConfig: async () => disabledGuideIntroVideoConfig(),
+            loadGuideIntroSkipFrames: async () => null,
             loadGuideSteps: async () => [{ stepId: '1-1', focusNode: '', triggerType: 'auto' }],
             loadGuideDialog: async () => ({ groups: new Map() }),
             loadGuidePortraits: async () => { portraitsLoaded += 1; return new Map(); },
@@ -250,8 +253,15 @@ test('GuideComposition：本地已完成引导时跳过加载 GuideDialog 与立
         ShowRewardPage: { ShowRewardPage: class {} },
         ShowRewardLauncher: { showRewardQueued: () => {} },
         GuideStepConfig: { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep },
-        GuidePresentation: { RESCUE_CHEST_GUIDE_HAND_LIFT },
+        GuidePresentation: { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT },
         DevLog: { devLog: () => {} },
+        GuideIntroVideoConfig: { shouldPlayGuideIntroVideo, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS: 1200 },
+        GuideIntroVideoLauncher: {
+            GuideIntroVideoLauncher: class {
+                launch() { return Promise.resolve('error'); }
+                cancel() {}
+            },
+        },
     };
 
     const exports: Record<string, any> = {};

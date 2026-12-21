@@ -642,6 +642,77 @@ test('ResBar：三格以上的槽位必须整格隐藏（resKeys 不足 3 个时
         '多出来的槽位要传 null ⇒ MainResBarSlot.render 会整格隐藏');
 });
 
+test('天赋节点只在主节点展示状态，不再在右侧重复绘制分支节点并保留效果说明', () => {
+    const theme = loadTsModule<{ ROLE_THEME_COLORS: Record<string, any> }>(
+        'assets/script/app/role/RoleTheme.ts',
+        { modules: { cc: ccStub() } },
+    );
+    const { exports, unresolved } = loadTsModule<{ MilitiaTalentItem: new () => Obj }>(
+        'assets/script/app/role/MilitiaTalentItem.ts',
+        {
+            modules: {
+                cc: ccStub(),
+                '/common/RedDot': { RedDot: class {} },
+                '/RoleTheme': theme.exports,
+                '/MilitiaTypes': { MilitiaTalentState: { Locked: 'locked', Unlocked: 'unlocked', Current: 'current' } },
+            },
+        },
+    );
+    assert.deepEqual(unresolved, []);
+
+    const makeNode = () => ({ active: true });
+    const makeLabel = () => {
+        const parent = makeNode();
+        return { node: { ...makeNode(), parent }, string: '' };
+    };
+    const item = new exports.MilitiaTalentItem();
+    const dots: boolean[] = [];
+    item.frame = { color: null };
+    item.icon = { spriteFrame: null, grayscale: false };
+    item.branch = makeNode();
+    item.branchFrame = { color: null };
+    item.branchIcon = { spriteFrame: null, grayscale: false };
+    item.mainHighlight = makeNode();
+    item.branchHighlight = makeNode();
+    item.mainRim = makeNode();
+    item.branchRim = makeNode();
+    item.lock = makeNode();
+    item.levelLabel = makeLabel();
+    item.plate = makeNode();
+    item.nameLabel = makeLabel();
+    item.descLabel = makeLabel();
+    item.redDot = { setRedDot: (on: boolean) => dots.push(on) };
+    item.barForeground = makeNode();
+    item.upperRail = makeNode();
+
+    item.render(
+        { state: 'current', level: 5, isNext: false, hasEffect: true, effectName: '攻击强化', effectDesc: '角色攻击 +10' },
+        null, 0, false,
+    );
+    assert.equal(item.branch.active, false, '当前级不得再绘制右侧重复分支节点');
+    assert.equal(item.branchHighlight.active, false);
+    assert.equal(item.mainHighlight.active, false, '未选中时主节点不高亮');
+    assert.equal(item.plate.active, true, '未选中时保留效果框');
+    assert.equal(item.nameLabel.string, '攻击强化');
+
+    item.render(
+        { state: 'unlocked', level: 5, isNext: true, hasEffect: true, effectName: '攻击强化', effectDesc: '角色攻击 +10' },
+        null, 0, true,
+    );
+    assert.equal(item.branch.active, false, '下一级也不得重复分支');
+    assert.equal(item.mainHighlight.active, true, '选中高亮落在主节点');
+
+    item.render(
+        { state: 'locked', level: 6, isNext: true, hasEffect: false, effectName: '', effectDesc: '' },
+        null, 1, false,
+    );
+    assert.equal(item.branch.active, false, '锁定里程碑同样不绘制分支');
+    assert.equal(item.mainHighlight.active, false);
+    assert.equal(item.lock.active, true);
+    assert.equal(item.plate.active, false);
+    assert.equal(dots.at(-1), true);
+});
+
 // ============================================================
 // helper
 // ============================================================

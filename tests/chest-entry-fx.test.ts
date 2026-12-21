@@ -41,6 +41,21 @@ import {
 } from '../assets/script/app/main/ChestEntryFx';
 import { clamp01Finite } from '../assets/script/core/math/Scalar';
 
+test('流光和星点复用输出对象，含循环边界和异常时间', () => {
+    const sweep = { progress: 0, alphaRatio: 0 };
+    const spark = { rise: 0, drift: 0, alphaRatio: 0, radiusScale: 0 };
+    const count = CHEST_ENTRY_FX.sparkCount;
+    for (let frame = 0; frame <= 180; frame++) {
+        const t = frame === 180 ? Number.NaN : frame / 60;
+        assert.equal(chestFxSweepAt(t, sweep), sweep);
+        assert.deepEqual(sweep, chestFxSweepAt(t));
+        for (let i = 0; i < count; i++) {
+            assert.equal(chestFxSparkAt(i, t, count, spark), spark);
+            assert.deepEqual(spark, chestFxSparkAt(i, t));
+        }
+    }
+});
+
 const FX_SRC = readFileSync('assets/script/app/main/ChestEntryFx.ts', 'utf8');
 const PAGE_SRC = readFileSync('assets/script/app/main/MainPage.ts', 'utf8');
 
@@ -49,6 +64,7 @@ const ENTRY_WIDTH = 100;
 const ENTRY_HEIGHT = 83;
 const HALF_WIDTH = ENTRY_WIDTH / 2;
 const HALF_HEIGHT = ENTRY_HEIGHT / 2;
+const UI_2D = 33554432;
 
 // ============================================================
 // 一、时间轴：呼吸
@@ -311,6 +327,7 @@ class Sprite {
     type = 0;
     sizeMode = 0;
     trim = true;
+    enabled = true;
     /** cc 的 `Sprite.color` setter 也是**拷贝**（同 `Graphics.fillColor`）：桩必须照抄，
      *  否则视图里复用的那个 `Color` 实例会被后面的绘制改掉，用例量到的就是别人的 alpha。 */
     private tint = new FakeColor();
@@ -332,6 +349,7 @@ class Mask {
     type = 0;
     inverted = false;
     alphaThreshold = 0.1;
+    enabled = true;
 }
 
 class UIOpacity {
@@ -377,6 +395,9 @@ class FakeNode {
         if (ctor === UITransform) return this.transform;
         const found = this.components.find((item) => item.ctor === ctor);
         return found ? found.instance : null;
+    }
+    getChildByName(name: string): FakeNode | null {
+        return this.children.find((child) => child.name === name) ?? null;
     }
     insertChild(child: FakeNode, index: number): void {
         child.parent = this;
@@ -426,11 +447,66 @@ function createSandbox(): { load: () => new (entry: unknown) => FxHandle; makeEn
 
     const makeEntry = (withFrame: boolean): FakeEntry => {
         const entry = new FakeNode('ChestEntry');
+        entry.layer = UI_2D;
         entry.transform.width = ENTRY_WIDTH;
         entry.transform.height = ENTRY_HEIGHT;
         // 线上入口的 Sprite 就是 `hud_chest`（101×83，`_isTrimmedMode false`）。
         const sprite = entry.addComponent(Sprite) as Sprite;
         sprite.spriteFrame = withFrame ? { name: 'hud_chest' } : null;
+
+        // 线上特效节点预挂在 `ArenaRoot.prefab` 的 `BottomHud/ChestEntry` 下；
+        // 沙盒按同构树造一份桩，让 `ChestEntryFx` 只做绑定。
+        const addFxNode = (
+            parent: FakeNode, name: string, width: number, height: number, active: boolean,
+        ): FakeNode => {
+            const node = new FakeNode(name);
+            node.layer = UI_2D;
+            node.active = active;
+            node.addComponent(UITransform).setContentSize(width, height);
+            parent.insertChild(node, parent.children.length);
+            return node;
+        };
+        const addFxSprite = (node: FakeNode, frameName: string): Sprite => {
+            const nodeSprite = node.addComponent(Sprite) as Sprite;
+            nodeSprite.spriteFrame = { name: frameName };
+            nodeSprite.sizeMode = Sprite.SizeMode.CUSTOM;
+            nodeSprite.trim = false;
+            return nodeSprite;
+        };
+
+        const haloSize = CHEST_ENTRY_FX.haloRings[0][0] * 2;
+        const halo = addFxNode(entry, 'ChestFxHalo', haloSize, haloSize, false);
+        addFxSprite(halo, 'prim_soft_glow');
+
+        const glow = addFxNode(entry, 'ChestFxGlow', ENTRY_WIDTH, ENTRY_HEIGHT, false);
+        addFxSprite(glow, 'hud_chest');
+
+        const sweepMask = addFxNode(entry, 'ChestFxSweepMask', ENTRY_WIDTH, ENTRY_HEIGHT, false);
+        addFxSprite(sweepMask, 'hud_chest');
+        const mask = sweepMask.addComponent(Mask) as Mask;
+        mask.type = Mask.Type.SPRITE_STENCIL;
+        mask.inverted = false;
+        mask.alphaThreshold = CHEST_ENTRY_FX.sweepAlphaThreshold;
+
+        const sweep = addFxNode(
+            sweepMask, 'ChestFxSweep', CHEST_ENTRY_FX.sweepBands[0][0], CHEST_ENTRY_FX.sweepHeight, false,
+        );
+        sweep.angle = CHEST_ENTRY_FX.sweepAngleDeg;
+        sweep.addComponent(UIOpacity);
+        for (let index = 0; index < CHEST_ENTRY_FX.sweepBands.length; index += 1) {
+            const band = addFxNode(
+                sweep, `ChestFxSweepBand_${index}`, CHEST_ENTRY_FX.sweepBands[index][0],
+                CHEST_ENTRY_FX.sweepHeight, true,
+            );
+            addFxSprite(band, 'white');
+        }
+
+        const sparks = addFxNode(entry, 'ChestFxSparks', ENTRY_WIDTH, ENTRY_HEIGHT, false);
+        const sparkDiameter = CHEST_ENTRY_FX.sparkRadiusPx * 3.2;
+        for (let index = 0; index < CHEST_ENTRY_FX.sparkCount; index += 1) {
+            const spark = addFxNode(sparks, `ChestFxSpark_${index}`, sparkDiameter, sparkDiameter, false);
+            addFxSprite(spark, 'prim_soft_glow');
+        }
         return entry;
     };
 
@@ -464,6 +540,35 @@ function childNamed(entry: FakeEntry, name: string): FakeNode {
 const TOP_LAYERS = ['ChestFxHalo', 'ChestFxGlow', 'ChestFxSweepMask', 'ChestFxSparks'] as const;
 /** 所有层（含遮罩容器里的流光），用于「全灭 / 全亮」这类开关断言。 */
 const LAYERS = ['ChestFxHalo', 'ChestFxGlow', 'ChestFxSweepMask', 'ChestFxSweep', 'ChestFxSparks'] as const;
+
+const ARENA_PREFAB = JSON.parse(
+    readFileSync('assets/resources/ui/main/ArenaRoot.prefab', 'utf8'),
+) as Array<Record<string, any>>;
+const HUD_CHEST_FRAME_UUID = 'caf45666-de76-4987-a5c6-787a9faafe06@f9941';
+const SOFT_GLOW_FRAME_UUID = 'a9298e0b-3cb0-4651-9577-e43fb8c35aa1@f9941';
+const WHITE_FRAME_UUID = 'fbe1f245-51ca-46cb-a726-e3bda54f8dd6@f9941';
+
+function prefabNode(name: string): Record<string, any> {
+    const found = ARENA_PREFAB.find((item) => item.__type__ === 'cc.Node' && item._name === name);
+    assert.ok(found, `ArenaRoot.prefab 缺少节点 ${name}`);
+    return found!;
+}
+
+function prefabChildNames(node: Record<string, any>): string[] {
+    return (node._children as Array<{ __id__: number }>).map((item) => String(ARENA_PREFAB[item.__id__]._name));
+}
+
+function prefabComponent(node: Record<string, any>, type: string): Record<string, any> | null {
+    const refs = node._components as Array<{ __id__: number }>;
+    return refs.map((item) => ARENA_PREFAB[item.__id__]).find((comp) => comp.__type__ === type) ?? null;
+}
+
+function prefabSize(node: Record<string, any>): { width: number; height: number } {
+    const transform = prefabComponent(node, 'cc.UITransform');
+    assert.ok(transform, `${String(node._name)} 缺少 UITransform`);
+    const size = transform!._contentSize as { width: number; height: number };
+    return { width: size.width, height: size.height };
+}
 
 test('★★视图：四层顺序「光环 → 本体发光 → 流光 → 星点」，且全继承入口 layer', () => {
     const sandbox = createSandbox();
@@ -607,18 +712,23 @@ test('★★视图：箱体发光是「复制图 + 加色」，亮度在区间�
     assert.equal(sprite.color.b, CHEST_ENTRY_FX.rgb[2]);
 });
 
-test('★★视图：没挂箱子图时不建发光层、也不挂遮罩（其余三层照常，不许整棵树塌掉）', () => {
+test('★★视图：没挂箱子图时不启用发光层与遮罩（预制节点仍在，其余三层照常）', () => {
     const sandbox = createSandbox();
     const Fx = sandbox.load();
     const entry = sandbox.makeEntry(false);
     const fx = new Fx(entry);
     fx.setReady(true);
-    assert.deepEqual(entry.children.map((child) => child.name),
-        ['ChestFxHalo', 'ChestFxSweepMask', 'ChestFxSparks'], '没有 spriteFrame ⇒ 只少发光层（遮罩容器仍在，只是不挂 Mask）');
+    assert.deepEqual(entry.children.map((child) => child.name), [...TOP_LAYERS],
+        '预制体四层仍在，只是发光层与遮罩不启用');
+    const glowNode = childNamed(entry, 'ChestFxGlow');
+    assert.equal(glowNode.active, false, '没有 spriteFrame ⇒ 发光层保持收起（别显示空图或错图）');
+    assert.equal(glowNode.sprite?.enabled, false, '发光层 Sprite 同步停用');
     const maskNode = childNamed(entry, 'ChestFxSweepMask');
-    assert.equal(maskNode.getComponent(Mask), null,
-        '没有箱子图就别挂遮罩 —— 拿一张假图裁会啃掉箱子一条边，比光带溢出更难查');
-    assert.equal(maskNode.sprite, null, '不挂遮罩也不该留一个模板 Sprite');
+    const mask = maskNode.getComponent(Mask)!;
+    assert.equal(mask.enabled, false,
+        '没有箱子图就别启用遮罩 —— 拿一张假图裁会啃掉箱子一条边，比光带溢出更难查');
+    assert.equal(maskNode.sprite?.enabled, false,
+        '遮罩模板 Sprite 同步停用（否则遮罩停用后它会当普通 Sprite 多渲染一份箱子）');
     assert.equal(childNamed(entry, 'ChestFxSweep').children.length, CHEST_ENTRY_FX.sweepBands.length, '流光本体照常挂载');
     fx.step(0.4);
     assert.ok(childNamed(entry, 'ChestFxSparks').children.some((n) => n.active), '星点仍要照常亮');
@@ -702,20 +812,74 @@ test('★★裁切：遮罩类型必须是 SPRITE_STENCIL，模板就是箱子�
         `alphaThreshold=${mask!.alphaThreshold} 太激进：会把箱子边缘半透明像素判成「没有像素」`);
 });
 
-test('★★裁切：挂 Mask 之前必须先停用容器（否则遮罩会退化成矩形）', () => {
-    const at = FX_SRC.indexOf('private applySweepStencil(');
-    assert.ok(at > 0);
-    // 剥掉注释：说明文字里也写着 `addComponent(Mask)`，不剥会把注释当成调用位置。
-    const body = FX_SRC.slice(at, FX_SRC.indexOf('\n    }\n', at))
-        .replace(/\r\n/g, '\n')
-        .replace(/\/\/[^\n]*/g, '');
-    const off = body.indexOf('container.active = false');
-    const add = body.indexOf('addComponent(Mask)');
-    assert.ok(off > 0, '`applySweepStencil` 必须先 `container.active = false`');
-    assert.ok(add > off,
-        '先禁容器再挂 Mask：`Mask.onLoad` 在节点 active 时立刻跑，那时 `_type` 还是 `GRAPHICS_RECT`，'
-        + '它会建一个 Graphics 并记进 `_graphics`；`subComp` 是 `_graphics || _sprite`（Graphics 优先）'
-        + '⇒ 随后改成 SPRITE_STENCIL 拿到的仍是矩形遮罩，模板 Sprite 还会额外渲染一份箱子');
+test('★★预制体：ArenaRoot.prefab 的 ChestEntry 下预挂 14 个特效节点，结构与配置齐全', () => {
+    const entry = prefabNode('ChestEntry');
+    assert.deepEqual(prefabChildNames(entry), [...TOP_LAYERS], '四层顺序即绘制顺序');
+    for (const ref of entry._children as Array<{ __id__: number }>) {
+        const node = ARENA_PREFAB[ref.__id__];
+        assert.equal(node._active, false, `${String(node._name)} 默认必须收起（等 setReady 起播）`);
+        assert.equal(node._layer, UI_2D, '图层必须是 UI_2D');
+        assert.ok(prefabComponent(node, 'cc.UITransform'), `${String(node._name)} 必须带 UITransform`);
+    }
+
+    assert.deepEqual(prefabSize(prefabNode('ChestFxHalo')), { width: 124, height: 124 }, '光环框 2 × 62');
+    assert.deepEqual(prefabSize(prefabNode('ChestFxGlow')), { width: ENTRY_WIDTH, height: ENTRY_HEIGHT });
+    assert.deepEqual(prefabSize(prefabNode('ChestFxSweepMask')), { width: ENTRY_WIDTH, height: ENTRY_HEIGHT });
+    assert.deepEqual(prefabSize(prefabNode('ChestFxSweep')),
+        { width: CHEST_ENTRY_FX.sweepBands[0][0], height: CHEST_ENTRY_FX.sweepHeight });
+    assert.deepEqual(prefabSize(prefabNode('ChestFxSparks')), { width: ENTRY_WIDTH, height: ENTRY_HEIGHT });
+
+    const halo = prefabNode('ChestFxHalo');
+    const haloSprite = prefabComponent(halo, 'cc.Sprite');
+    assert.equal(haloSprite!._spriteFrame.__uuid__, SOFT_GLOW_FRAME_UUID, '光环图必须是 prim_soft_glow');
+    assert.equal(haloSprite!._isTrimmedMode, false);
+    const glow = prefabNode('ChestFxGlow');
+    const glowSprite = prefabComponent(glow, 'cc.Sprite');
+    assert.equal(glowSprite!._spriteFrame.__uuid__, HUD_CHEST_FRAME_UUID, '发光层图必须是 hud_chest');
+    assert.equal(glowSprite!._sizeMode, 0, 'CUSTOM 才按节点 contentSize 画');
+    assert.equal(glowSprite!._isTrimmedMode, false, 'trim 开着轮廓会和箱子错位');
+
+    const maskNode = prefabNode('ChestFxSweepMask');
+    const mask = prefabComponent(maskNode, 'cc.Mask');
+    assert.ok(mask, '遮罩容器必须预挂 cc.Mask');
+    assert.equal(mask!._type, 3, '必须是 SPRITE_STENCIL');
+    assert.equal(mask!._inverted, false, '反向遮罩会变成只刷箱子外面');
+    assert.equal(mask!._alphaThreshold, CHEST_ENTRY_FX.sweepAlphaThreshold);
+    const template = prefabComponent(maskNode, 'cc.Sprite');
+    assert.equal(template!._spriteFrame.__uuid__, HUD_CHEST_FRAME_UUID, '遮罩模板必须跟箱子同一张图');
+    assert.equal(template!._sizeMode, 0, 'CUSTOM 才按 contentSize 画模板');
+    assert.equal(template!._isTrimmedMode, false, 'trim 开着模板会比箱子小一圈');
+
+    const sweep = prefabNode('ChestFxSweep');
+    assert.equal(sweep._active, false, '流光默认收起');
+    assert.equal(sweep._euler.z, CHEST_ENTRY_FX.sweepAngleDeg, '流光倾角烘在预制体上');
+    assert.ok(prefabComponent(sweep, 'cc.UIOpacity'), '流光节点必须带 UIOpacity');
+    assert.deepEqual(prefabChildNames(sweep),
+        CHEST_ENTRY_FX.sweepBands.map((_, index) => `ChestFxSweepBand_${index}`));
+    for (let index = 0; index < CHEST_ENTRY_FX.sweepBands.length; index += 1) {
+        const [bandWidth] = CHEST_ENTRY_FX.sweepBands[index];
+        const band = prefabNode(`ChestFxSweepBand_${index}`);
+        assert.equal(band._active, true, '光带自身保持激活，由父节点 ChestFxSweep 统一收放');
+        assert.deepEqual(prefabSize(band), { width: bandWidth, height: CHEST_ENTRY_FX.sweepHeight });
+        const bandSprite = prefabComponent(band, 'cc.Sprite');
+        assert.equal(bandSprite!._spriteFrame.__uuid__, WHITE_FRAME_UUID, '光带必须用 white');
+        assert.equal(bandSprite!._sizeMode, 0);
+    }
+
+    const sparks = prefabNode('ChestFxSparks');
+    assert.deepEqual(sparks._children.length, CHEST_ENTRY_FX.sparkCount, '星点为 6 颗池化 Sprite');
+    const sparkDiameter = CHEST_ENTRY_FX.sparkRadiusPx * 3.2;
+    for (let index = 0; index < CHEST_ENTRY_FX.sparkCount; index += 1) {
+        const spark = prefabNode(`ChestFxSpark_${index}`);
+        assert.equal(spark._active, false, '星点默认全收');
+        assert.equal(spark._layer, UI_2D);
+        const sparkSize = prefabSize(spark);
+        assert.ok(Math.abs(sparkSize.width - sparkDiameter) < 1e-6, `星点宽度应为 ${sparkDiameter}`);
+        assert.ok(Math.abs(sparkSize.height - sparkDiameter) < 1e-6, `星点高度应为 ${sparkDiameter}`);
+        const sparkSprite = prefabComponent(spark, 'cc.Sprite');
+        assert.equal(sparkSprite!._spriteFrame.__uuid__, SOFT_GLOW_FRAME_UUID);
+        assert.equal(sparkSprite!._isTrimmedMode, false);
+    }
 });
 
 test('★★裁切：被裁的是流光，不能连带别的层（遮罩只许有流光一个子节点）', () => {
@@ -878,8 +1042,8 @@ test('★★守卫：特效里不许用 tween / schedule，也不许碰根节点
     // 颜色实例逐帧复用（走 ChestEntryTheme.createChestEntryInk，零裸 new Color、零 Graphics）
     assert.doesNotMatch(code, /\bGraphics\b/, 'ChestEntryFx 已全量迁 Sprite，不得重新引入 Graphics');
     assert.doesNotMatch(code, /new Color\(/, '颜色复用走 createChestEntryInk，不裸建 Color');
-    // 四层都插在入口子节点顺序位（`insertChild` 是唯一建节点出口；
-    // 流光那层插到遮罩容器里，所以父节点是参数、默认才是 `this.root`）
-    assert.match(FX_SRC, /parent\.insertChild\(node, Math\.min\(index, parent\.children\.length\)\);/);
-    assert.match(FX_SRC, /parent: Node = this\.root/, '建节点的默认父节点必须是入口（别把层插到别处）');
+    // 节点与组件全部预挂在 ArenaRoot.prefab，运行时只绑定、不再造节点
+    assert.doesNotMatch(code, /\bnew Node\(/, '运行时不许 new Node（节点全部预挂在 ArenaRoot.prefab）');
+    assert.doesNotMatch(code, /\.addComponent\(/, '运行时不许 addComponent（组件全部预挂在 ArenaRoot.prefab）');
+    assert.doesNotMatch(code, /insertChild\(/, '运行时不许插节点');
 });

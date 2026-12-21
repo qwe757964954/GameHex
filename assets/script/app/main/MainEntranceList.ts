@@ -1,4 +1,4 @@
-import { _decorator, CCInteger, Component, Node, Sprite, SpriteFrame, UITransform } from 'cc';
+import { _decorator, CCInteger, Component, Node, SpriteFrame } from 'cc';
 import { MS_PER_DAY } from '../../core/time/TimeMs';
 import { ART_ROOT } from '../ArtPaths';
 import { createSessionSpriteFrameCache } from '../common/SpriteFrameCache';
@@ -22,14 +22,12 @@ import { MailPage } from '../mail/MailPage';
 import { WallPage } from '../wall/view/WallPage';
 import { ChatPage } from '../chat/ChatPage';
 import { MainTabHost } from './MainTabHost';
-import { RedDot } from '../common/RedDot';
+import { MainEntranceItemView } from './MainEntranceItemView';
 import { resolveAllRdExprs, type RdExprResolveResult } from '../rd/RdExprResolver';
-import { RdExprBinding } from '../rd/RedDotBinding';
 import { EntrancePopupKey, resolveEntranceRoute, EntranceRoute } from './MainEntranceRoute';
 import {
     collectEntranceItems,
     EntranceBelond,
-    ENTRANCE_ITEM_SIZE,
     ENTRANCE_SIDE_LAYOUT,
     MainEntranceItem,
     normalizeBelond,
@@ -42,8 +40,6 @@ import { OPEN_TABLE } from '../../core/config/TableNames';
 const { ccclass, property } = _decorator;
 
 const ENTRANCE_ART_ROOT = `${ART_ROOT}/activityIcon`;
-
-const ENTRANCE_RED_DOT_NAME = 'RedDot';
 
 const FIRST_RECHARGE_TABLE = 'firstRechargeNew';
 
@@ -68,17 +64,10 @@ export class MainEntranceList extends Component {
 
     private items: MainEntranceItem[] = [];
     private readonly frames = new Map<string, SpriteFrame | null>();
-    private readonly iconSprites = new Map<Node, Sprite>();
     private list: VirtualScrollView | null = null;
     private loading = false;
 
     private rdExprByRefId: ReadonlyMap<number, string> = new Map();
-
-    private readonly redDots = new Map<Node, RedDot>();
-
-    private readonly rdBindings = new Map<RedDot, RdExprBinding>();
-
-    private warnedMissingRedDot = false;
 
     onLoad(): void {
         const list = this.node.getComponent(VirtualScrollView);
@@ -97,9 +86,6 @@ export class MainEntranceList extends Component {
 
     onDestroy(): void {
         CacheMgr.instance.removeEventUpdate('CmdRole', this, this.onRoleCacheUpdate);
-        for (const binding of this.rdBindings.values()) binding.unbind();
-        this.rdBindings.clear();
-        this.redDots.clear();
     }
 
     async reload(): Promise<void> {
@@ -187,72 +173,12 @@ export class MainEntranceList extends Component {
 
     private renderItem(node: Node, index: number): void {
         const item = this.items[index];
+        const view = node.getComponent(MainEntranceItemView);
+        if (!view) return;
+
         const frame = item ? (this.frames.get(item.iconKey) ?? null) : null;
-
-        this.applyEntranceRedDot(node, item);
-
-        const sprite = this.spriteOf(node);
-        if (!sprite) return;
-
-        sprite.trim = false;
-        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-        sprite.spriteFrame = frame;
-
-        const ut = sprite.node.getComponent(UITransform);
-        if (!ut) return;
-        const raw = frame?.originalSize;
-        if (!raw || raw.width <= 0 || raw.height <= 0) {
-            ut.setContentSize(ENTRANCE_ITEM_SIZE, ENTRANCE_ITEM_SIZE);
-            return;
-        }
-        const fit = Math.min(ENTRANCE_ITEM_SIZE / raw.width, ENTRANCE_ITEM_SIZE / raw.height);
-        ut.setContentSize(raw.width * fit, raw.height * fit);
-    }
-
-    private applyEntranceRedDot(node: Node, item: MainEntranceItem | undefined): void {
-        const redDot = this.redDotOf(node);
-        if (!redDot) return;
-
         const expr = item ? (this.rdExprByRefId.get(item.refId) ?? '') : '';
-        const binding = this.bindingOf(redDot);
-        if (binding.currentExpr === expr) return;
-        binding.bind(expr);
-    }
-
-    private redDotOf(node: Node): RedDot | null {
-        const cached = this.redDots.get(node);
-        if (cached && cached.isValid) return cached;
-
-        const found = node.getChildByName(ENTRANCE_RED_DOT_NAME)?.getComponent(RedDot) ?? null;
-        if (!found) {
-            if (!this.warnedMissingRedDot) {
-                this.warnedMissingRedDot = true;
-                console.warn(
-                    `[MainEntranceList] ${node.name} 下没有 ${ENTRANCE_RED_DOT_NAME}（RedDot），`
-                    + '入口红点不会显示 —— 检查 ArenaRoot.prefab 的左侧/右侧入口条目模板。',
-                );
-            }
-            return null;
-        }
-        this.redDots.set(node, found);
-        return found;
-    }
-
-    private bindingOf(redDot: RedDot): RdExprBinding {
-        let binding = this.rdBindings.get(redDot);
-        if (!binding) {
-            binding = new RdExprBinding(redDot);
-            this.rdBindings.set(redDot, binding);
-        }
-        return binding;
-    }
-
-    private spriteOf(node: Node): Sprite | null {
-        const cached = this.iconSprites.get(node);
-        if (cached && cached.isValid) return cached;
-        const sprite = node.getChildByName('Icon')?.getComponent(Sprite) ?? null;
-        if (sprite) this.iconSprites.set(node, sprite);
-        return sprite;
+        view.render(frame, expr);
     }
 
     private onItemClick(index: number): void {

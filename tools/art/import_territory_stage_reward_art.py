@@ -5,7 +5,7 @@
   `F:/豆包生成/豆包生成/领地资源奖励效果/奖励光_四色_v3/光圈_<绿|蓝|紫|金>/光圈_<色>_00..23.png`
   `F:/豆包生成/豆包生成/领地资源奖励效果/资源图标/奖励_<资源名>_<1|2|3>档.png`
 
-落点：`assets/resources/image/territory/stage_reward/`（随 `image/territory` 的 auto-atlas 合批）
+落点：`assets/resources/image/territory-stage-reward/`（首通奖励独立 2048² 图集）
   - `reward_aura_<green|blue|purple|gold>_00..23.png`（164×120，光圈，锚点中心=地块中心）
   - `奖励_<资源名>_<1..3>档.png`（164×120，图标；`幻灵玉` 按游戏内道具名改为 `钻石`）
 
@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SRC_ROOT = r'F:/豆包生成/豆包生成/领地资源奖励效果'
 AURA_SRC = os.path.join(SRC_ROOT, '奖励光_四色_v3')
 ICON_SRC = os.path.join(SRC_ROOT, '资源图标')
-DEST = os.path.join(ROOT, 'assets', 'resources', 'image', 'territory', 'stage_reward')
+DEST = os.path.join(ROOT, 'assets', 'resources', 'image', 'territory-stage-reward')
 
 AURA_COLORS = {
     '绿': 'green',

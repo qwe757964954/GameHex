@@ -22,6 +22,9 @@ async function loadTreasure(infos: readonly ITreasureInfo[], nowSeconds: number)
     let latestInfos = infos;
     let sendResponse: unknown = null;
     let onBroadcast: ((message: unknown) => void) | null = null;
+    const late: (() => void)[] = [];
+    let delay = false;
+    let cancelled = 0;
     class RequestStub {
         constructor(
             readonly cmdReqMsg: unknown,
@@ -62,9 +65,16 @@ async function loadTreasure(infos: readonly ITreasureInfo[], nowSeconds: number)
             protoMgr: { getMessageId: () => 1 },
             addEvent(_name: string, _caller: unknown, listener: (message: unknown) => void) { onBroadcast = listener; },
             removeCallerEvent() { onBroadcast = null; },
-            send: async (request: RequestStub) => {
-                request.fCallback?.((sendResponse ?? { infos: latestInfos }) as { infos: readonly ITreasureInfo[] });
-                return true;
+            send: (request: RequestStub) => {
+                const response = (sendResponse ?? { infos: latestInfos }) as { infos: readonly ITreasureInfo[] };
+                if (delay) {
+                    assert.ok(request.caller);
+                    return Object.assign(new Promise<boolean>(resolve => {
+                        late.push(() => { request.fCallback?.(response); resolve(true); });
+                    }), { cancel() { cancelled++; } });
+                }
+                request.fCallback?.(response);
+                return Promise.resolve(true);
             },
         } } };
         throw new Error(`Unexpected import: ${name}`);
@@ -76,12 +86,53 @@ async function loadTreasure(infos: readonly ITreasureInfo[], nowSeconds: number)
     return {
         repository,
         rewards,
+        late,
+        delay: (value: boolean) => { delay = value; },
+        cancelled: () => cancelled,
         setResponse: (response: unknown) => { sendResponse = response; },
         setNow: (seconds: number) => { nowMs = seconds * 1000; },
         setInfos: (value: readonly ITreasureInfo[]) => { latestInfos = value; },
         broadcastInfo: (info: ITreasureInfo) => { onBroadcast?.({ info }); },
     };
 }
+
+test('宝箱重置取消旧写请求，迟到成功不删除新会话同槽或释放新请求', async () => {
+    const h = await loadTreasure([{ index: 1, cardBoxID: 19001, openTime: 0 }], 100);
+    const repo = h.repository;
+    h.setResponse({ succ: 1, index: 1, tlCmdGoods: [{ resId: 7, number: 1 }] });
+    h.delay(true);
+    const old = repo.fastOpen(1);
+    repo.resetSession();
+    assert.equal(h.cancelled(), 1);
+    assert.equal(await old, 'failed');
+    h.delay(false);
+    h.setResponse(null);
+    h.setInfos([{ index: 1, cardBoxID: 19002, openTime: 0 }]);
+    assert.equal(await repo.load({}, () => {}), 'ok');
+    h.delay(true);
+    h.setResponse({ succ: 1, index: 1 });
+    const next = repo.fastOpen(1);
+    h.late[0]();
+    assert.equal(repo.slots[0].name, '幼苗中级箱');
+    assert.equal(h.rewards.length, 0);
+    assert.equal(await repo.fastOpen(1), 'busy');
+    h.late[1]();
+    assert.equal(await next, 'ok');
+});
+
+test('重置后过期列表和激活回包不能覆盖新会话', async () => {
+    const h = await loadTreasure([{ index: 1, cardBoxID: 19001, openTime: 0 }], 100);
+    h.delay(true);
+    const reading = h.repository.load({}, () => {});
+    await new Promise(resolve => setImmediate(resolve));
+    h.setResponse({ info: { index: 1, cardBoxID: 19001, openTime: 100 } });
+    const writing = h.repository.activate(1);
+    h.repository.resetSession();
+    assert.equal(h.cancelled(), 2);
+    h.late.forEach(reply => reply());
+    assert.deepEqual(await Promise.all([reading, writing]), ['failed', 'failed']);
+    assert.equal(h.repository.slots[0].name, '');
+});
 
 function createChestSlotView() {
     const exports: { ChestSlotView?: typeof ChestSlotView } = {};
@@ -521,7 +572,10 @@ test('异步宝箱奖励经全页签协调器接开箱页，不再落普通奖�
     const pageComposition = readFileSync('assets/script/app/bootstrap/main/MainPageComposition.ts', 'utf8');
     const coordinator = readFileSync('assets/script/app/bootstrap/main/MainChestRewardCoordinator.ts', 'utf8');
     assert.doesNotMatch(repository, /FW\.ShowReward/);
-    assert.match(page, /EventMgr\.instance\.emit\(CHEST_EVENTS\.REWARDS, \{ goods \}\)/);
+    const session = readFileSync('assets/script/app/main/NewTreasureSession.ts', 'utf8');
+    assert.match(session, /EventMgr\.instance\.emit\(CHEST_EVENTS\.REWARDS, \{ goods \}\)/);
+    assert.doesNotMatch(page, /NewTreasureRepository|treasureRepository|CHEST_EVENTS\.REWARDS/);
+    assert.match(pageComposition, /new MainChestController\(/);
     assert.match(tabs, /new MainChestRewardCoordinator\(this\.context\)/);
     assert.doesNotMatch(pageComposition, /CHEST_EVENTS|onTreasureRewards/);
     assert.match(coordinator, /this\.listen\(CHEST_EVENTS\.REWARDS, this\.onTreasureRewards\)/);

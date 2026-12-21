@@ -609,6 +609,41 @@ test('首次打通最终首领，战斗返回仍自动进入下一章一次', as
     }
 });
 
+test('首次打通最终首领但章节快照未含下一章：刷新章节信息后自动进入新解锁章节', async () => {
+    let chapters = [1];
+    let refreshes = 0;
+    let notify: (() => void) | null = null;
+    const h = createHarness({
+        loader: createBossFindLoader(),
+        availableChapters: () => chapters,
+        refreshAvailableChapters: async () => {
+            refreshes += 1;
+            chapters = [1, 2];
+            notify?.();
+        },
+        subscribeAvailableChapters: (listener) => {
+            notify = listener;
+            return () => { notify = null; };
+        },
+        store: createFakeStore({ battle: {
+            chapterId: 1, cellId: FINAL_BOSS_CELL, levelId: 10010,
+            status: TERRITORY_BATTLE_STATUS.Victory, startedAt: 100, resolvedAt: 200,
+        } }),
+        gateway: createFakeGateway({ fetch: {
+            ok: true, state: { levelChapter: 1, rewardState: 0, unlockCells: [], passCells: [FINAL_BOSS_CELL] },
+        } }),
+    });
+    try {
+        h.presenter.start();
+        await flush();
+        assert.equal(refreshes, 1, '章节通关但快照里没有下一章时要主动刷新 ChapterInfo');
+        assert.deepEqual(h.loaderCalls, [1, 2], '刷新到下一章后自动载入新解锁章节');
+        assert.equal(h.presenter.state.chapterId, 2);
+    } finally {
+        h.presenter.dispose();
+    }
+});
+
 test('★★★只通关本章最后一个首领 ⇒ 就算通关（异步据点不参与）', async () => {
     const h = createHarness({
         loader: createBossFindLoader(),

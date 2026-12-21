@@ -37,11 +37,11 @@ export class TabButton extends Component {
     @property({ type: SpriteFrame, tooltip: '底图·选中（留空 = 不换底图）' })
     onBgFrame: SpriteFrame | null = null;
 
-    @property({ type: SpriteFrame, tooltip: '图标·未选中（留空 = 保留 prefab 的 Icon SpriteFrame）' })
-    offIcon: SpriteFrame | null = null;
+    @property({ type: SpriteFrame, tooltip: '图标·未选中（所有实例必绑）' })
+    offIcon: SpriteFrame = null!;
 
-    @property({ type: SpriteFrame, tooltip: '图标·选中（留空 = 不换图标）' })
-    onIcon: SpriteFrame | null = null;
+    @property({ type: SpriteFrame, tooltip: '图标·选中（所有实例必绑）' })
+    onIcon: SpriteFrame = null!;
 
     @property({ type: RedDot, tooltip: 'RedDot：本格红点，挂 ui/common/RedDot.prefab 的实例' })
     redDot: RedDot = null!;
@@ -52,8 +52,8 @@ export class TabButton extends Component {
     })
     selectBg: Node | null = null;
 
-    @property({ type: Node, tooltip: 'LockIcon：禁用时显示的右上角锁；无锁样式的页签可留空' })
-    lockIcon: Node | null = null;
+    @property({ type: Node, tooltip: 'LockIcon：禁用时显示的右上角锁' })
+    lockIcon: Node = null!;
 
     @property({ type: Color, tooltip: '名称·未选中颜色（主城七格 = 白色）' })
     offLabelColor: Color = new Color(255, 255, 255, 255);
@@ -105,9 +105,9 @@ export class TabButton extends Component {
     }
 
     setEnabled(enabled: boolean): void {
-        const lockWasVisible = !!this.lockIcon?.isValid && this.lockIcon.active;
+        const lockWasVisible = this.lockIcon.isValid && this.lockIcon.active;
         this.isEnabled = enabled;
-        if (this.lockIcon) this.lockIcon.active = !enabled;
+        this.lockIcon.active = !enabled;
         const tint = this.isEnabled ? TAB_ENABLED_TINT : TAB_DISABLED_TINT;
         this.icon.color = tint;
         this.bg.color = tint;
@@ -117,7 +117,7 @@ export class TabButton extends Component {
     }
 
     private syncRedDotLock(): void {
-        if (!this.redDot || !this.redDot.isValid) return;
+        if (!this.redDot.isValid) return;
         if (this.rdBinding) {
             this.rdBinding.refresh();
             return;
@@ -167,8 +167,7 @@ export class TabButton extends Component {
         const bgFrame = selected ? this.onBgFrame : this.offBgFrame;
         if (bgFrame) this.bg.spriteFrame = bgFrame;
 
-        const iconFrame = selected ? this.onIcon : this.offIcon;
-        if (iconFrame) this.icon.spriteFrame = iconFrame;
+        this.icon.spriteFrame = selected ? this.onIcon : this.offIcon;
 
         if (this.selectBg) this.selectBg.active = selected;
 
@@ -201,6 +200,5 @@ export class TabButton extends Component {
             this.rdBinding.unbind();
             this.rdBinding = null;
         }
-        this.node.off(Button.EventType.CLICK, this.handleClick, this);
     }
 }

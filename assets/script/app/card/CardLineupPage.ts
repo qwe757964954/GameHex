@@ -89,6 +89,9 @@ export class CardLineupPage extends Component {
     @property({ type: Label, tooltip: 'TopBar/QualityLabel：品质星下方小字' })
     qualityLabel: Label = null;
 
+    @property({ type: Button, tooltip: 'TopBar/QualityLabel 上的 cc.Button：点击打开品质加成弹窗' })
+    qualityBonusButton: Button = null!;
+
     @property({ type: Label, tooltip: 'TopBar/Ribbon/PowerLabel：队力数值' })
     powerLabel: Label = null;
 
@@ -145,6 +148,7 @@ export class CardLineupPage extends Component {
         const cachedPower = this.cachedPower;
         this.powerFeedback.set(cachedPower !== null && cachedPower > 0 ? cachedPower : null);
         this.bindTeamEdit();
+        this.bindQualityBonus();
         this.renderLoading();
         EventMgr.instance.on(CardLineupUiEvent.Render, this.onLineupRender, this);
     }
@@ -194,6 +198,15 @@ export class CardLineupPage extends Component {
         // 点了「队伍编辑」即完成更换阵容引导（`11-4`，§232），随后照常打开布阵面板。
         reportGuideComplete(LINEUP_GUIDE_COND);
         EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: CardLineupIntent.Edit });
+    }
+
+    /** 顶部「品质加成」入口：数据由控制器按当前阵容组装后下发。 */
+    private bindQualityBonus(): void {
+        this.qualityBonusButton.node.on(Button.EventType.CLICK, this.onQualityBonusClick, this);
+    }
+
+    private onQualityBonusClick(): void {
+        EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: CardLineupIntent.OpenQualityBonus });
     }
 
     refresh(): void { EventMgr.instance.emit(CardLineupUiEvent.Intent, { kind: CardLineupIntent.Refresh }); }

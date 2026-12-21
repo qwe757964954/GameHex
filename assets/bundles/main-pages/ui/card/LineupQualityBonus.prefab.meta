@@ -1,0 +1,14 @@
+{
+  "ver": "1.1.50",
+  "importer": "prefab",
+  "imported": true,
+  "uuid": "3ed56d09-717f-4bfd-8ff6-b408bca3fbce",
+  "files": [
+    ".json"
+  ],
+  "subMetas": {},
+  "userData": {
+    "syncNodeName": "LineupQualityBonus",
+    "hasIcon": false
+  }
+}

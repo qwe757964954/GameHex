@@ -1,6 +1,7 @@
 export const CHEST_EVENTS = {
     REWARDS: 'chest:rewards',
     DROP_FLIGHT: 'chest:drop-flight',
+    REFRESH: 'chest:refresh',
     SLOT_ACTION: 'chest:slot-action',
     COLLAPSE: 'chest:collapse',
     PANEL_OPENED: 'chest:panel-opened',

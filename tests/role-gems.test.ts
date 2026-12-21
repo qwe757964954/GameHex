@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RoleController, type IRoleGemDialog, type IRoleGrowthOperations } from '../assets/script/app/role/RoleController';
 import { RoleEvent, type IRoleIntent, type RoleOutput } from '../assets/script/app/role/RoleEvents';
+import { ROLE_TEXTS } from '../assets/script/app/role/RoleTexts';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { createControllerContext } from './helpers/controller-context';
 import { buildGemSockets, getGemChange } from '../assets/script/app/role/RoleTable';
@@ -328,6 +329,38 @@ test('宝石有待处理洗练结果时，确认新属性只发保存协议', as
         assert.deepEqual(f.renders, [1]);
         assert.deepEqual(f.errors, []);
     } finally {
+        f.controller.dispose();
+    }
+});
+
+test('按装备部位筛选打开独立筛选弹窗，选择后回写背包筛选条件', async () => {
+    const filters = [{ id: helmetId, name: '头盔' }, { id: otherId, name: '胸甲' }];
+    const f = growthFixture({ filters: async () => filters });
+    const owner = {};
+    const outputs: Array<Record<string, any>> = [];
+    EventMgr.instance.on(RoleEvent.Output, (output: RoleOutput<number>) => {
+        if (output.kind === 'openGemFilter' || output.kind === 'showBag') outputs.push(output as any);
+    }, owner);
+    try {
+        f.emit({ kind: 'gemFilter' });
+        await tick();
+        const open = outputs.find((output) => output.kind === 'openGemFilter');
+        assert.deepEqual(open?.filters, [{ id: 0, name: ROLE_TEXTS.gemFilterAll }, ...filters]);
+        assert.equal(open?.selectedId, 0);
+        assert.equal(f.dialogs.length, 0, '筛选不再使用通用提示框轮询部位');
+
+        f.emit({ kind: 'gemFilterPick', id: otherId, name: '胸甲' });
+        await tick();
+        const shown = outputs.filter((output) => output.kind === 'showBag' && output.tab === 1).at(-1);
+        assert.equal(shown?.filter, otherId);
+        assert.equal(shown?.filterName, '胸甲');
+
+        f.emit({ kind: 'gemFilter' });
+        await tick();
+        const reopened = outputs.filter((output) => output.kind === 'openGemFilter').at(-1);
+        assert.equal(reopened?.selectedId, otherId, '再次打开时选中当前生效的筛选项');
+    } finally {
+        EventMgr.instance.offTarget(owner);
         f.controller.dispose();
     }
 });

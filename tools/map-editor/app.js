@@ -2,7 +2,7 @@
   'use strict';
 
   var MIN_ROWS = 4, MAX_ROWS = 60, MIN_COLS = 4, MAX_COLS = 60;
-  var MAX_SECTIONS = 4;
+  var MAX_SECTIONS = 5;
   var VOID = -1, NEUTRAL = 0;
   var DIR_EVEN = [[0, -1], [1, 0], [1, 1], [0, 1], [-1, 0], [-1, 1]];
   var DIR_ODD = [[0, -1], [1, -1], [1, 0], [0, 1], [-1, -1], [-1, 0]];
@@ -22,7 +22,7 @@
   var decorRememberSupported = true;
   var PLAYER_COUNT = 2, CITY_MODE = 'fixed';
   var MIRROR_VERTICAL = false, MIRROR_HORIZONTAL = false;
-  var homes = [null, null, null, null];
+  var homes = Array(MAX_SECTIONS).fill(null);
   // 资源点是地图玩法配置，不隶属于主城模式；固定主城和自选主城地图共用这份数据。
   // 新点位只保存组合 ID；候选奖励与权重由中立资源配置表管理。旧 pool 仅兼容读取。
   var resourcePoints = [];
@@ -545,7 +545,7 @@
     if (clearTowers) clearTowers.disabled = !towers.length;
     var mirrorTowers = $('btnTowerMirror');
     if (mirrorTowers) {
-      mirrorTowers.disabled = !towers.length || PLAYER_COUNT === 3;
+      mirrorTowers.disabled = !towers.length || forcedMirror(PLAYER_COUNT) !== null;
       mirrorTowers.title = PLAYER_COUNT === 3 ? '3 人地图没有对称关系'
         : PLAYER_COUNT === 2 ? '把已有塔位按上下对称补齐另一侧'
           : '按上下、左右、中心对称补齐其余分区';
@@ -557,8 +557,8 @@
     }
     var batchMirror = $('towerBatchMirror');
     if (batchMirror) {
-      batchMirror.disabled = PLAYER_COUNT === 3;
-      if (PLAYER_COUNT === 3) batchMirror.checked = false;
+      batchMirror.disabled = forcedMirror(PLAYER_COUNT) !== null;
+      if (batchMirror.disabled) batchMirror.checked = false;
     }
     var status = $('resourceGroupStatus');
     var preview = $('resourceGroupPreview');
@@ -802,7 +802,7 @@
   function sectionAt(row, column) {
     if (PLAYER_COUNT === 3) return row < threeBand() ? 2 : (column >= halfCols() ? 3 : 1);
     var section = row < topRows() ? 2 : 1;
-    if (PLAYER_COUNT === 4 && column >= halfCols()) section += 2;
+    if (PLAYER_COUNT >= 4 && column >= halfCols()) section += 2;
     return section;
   }
   /**
@@ -811,6 +811,7 @@
    * 套错口径会在某些尺寸上误报"不在中线己方一侧"。横向那一半由 grid 值检查兜住。
    */
   function homeOnOwnSide(index, home) {
+    if (index === 4) return true;
     if (PLAYER_COUNT === 3) return index === 1 ? home.row < threeBand() : home.row >= threeBand();
     return ((index & 1) === 1) ? home.row < Math.floor(ROWS / 2) : home.row >= Math.floor(ROWS / 2);
   }
@@ -828,7 +829,7 @@
    * 返回 `null` 表示该人数不锁；否则返回的对象就是**唯一合法**的镜像组合。
    */
   function forcedMirror(playerCount) {
-    if (playerCount === 3) return { vertical: false, horizontal: false };
+    if (playerCount === 3 || playerCount === 5) return { vertical: false, horizontal: false };
     return null;
   }
   /**
@@ -919,6 +920,7 @@
   }
 
   function defaultHome(section) {
+    if (section === 5) return { row: Math.floor(ROWS / 2), column: Math.floor(COLS / 2) };
     if (PLAYER_COUNT === 3) {
       var trio = threeHomes();
       return { row: trio[section - 1].row, column: trio[section - 1].column };
@@ -941,6 +943,7 @@
     if (token === '-' || token === '2') return 2;
     if (token === '3') return 3;
     if (token === '4') return 4;
+    if (token === '5') return 5;
     throw new Error('字符画里的非法字符：' + token);
   }
 
@@ -1234,7 +1237,7 @@
       for (var column = 0; column < COLS; column += 1) line.push(NEUTRAL);
       grid.push(line);
     }
-    homes = [null, null, null, null];
+    homes = Array(MAX_SECTIONS).fill(null);
     freeDecor = [];
     nextFreeDecorId = 1;
     selectedFreeDecorId = null;
@@ -1425,7 +1428,7 @@
     $('inCols').value = COLS;
     $('inRows').value = ROWS;
     syncZoomInputs();
-    $('metaInfo').textContent = COLS + ' 列 × ' + ROWS + ' 行 · ' + PLAYER_COUNT + ' 人 · ' +
+    $('metaInfo').textContent = COLS + ' 列 × ' + ROWS + ' 行 · ' + (PLAYER_COUNT === 5 ? '5 方 · 仅编辑器' : PLAYER_COUNT + ' 人') + ' · ' +
       (CITY_MODE === 'fixed' ? '固定主城' : '自选主城') + ' · ' +
       (mirrored() ? ((MIRROR_VERTICAL ? '上下' : '') + (MIRROR_HORIZONTAL ? '左右' : '') + '镜像') : '无镜像');
     syncDirtyUI();
@@ -1434,7 +1437,7 @@
       ' 任意整数；行数为奇数时中线行镜像到自身。';
     var warnings = [];
     if (notice) warnings.push(notice);
-    if (ROWS % 2) warnings.push('当前行数为奇数：中线行镜像到自身，一般留作中立格。');
+    if (ROWS % 2 && PLAYER_COUNT !== 5) warnings.push('当前行数为奇数：中线行镜像到自身，一般留作中立格。');
     if (MIRROR_HORIZONTAL && COLS % 2) {
       warnings.push('当前列数为奇数：左右镜像的中线列会镜像到自身，四象限建议改用偶数列。');
     }
@@ -1486,7 +1489,7 @@
 
   /** 固定主城模式下按当前人数与尺寸重算主城（三人是等边三点）。 */
   function resetHomes() {
-    homes = [null, null, null, null];
+    homes = Array(MAX_SECTIONS).fill(null);
     if (CITY_MODE !== 'fixed') return;
     for (var seat = 0; seat < PLAYER_COUNT; seat += 1) homes[seat] = defaultHome(seat + 1);
   }
@@ -1651,7 +1654,7 @@
     var before = snapshot();
     unseedHomeCells();
     CITY_MODE = mode;
-    homes = [null, null, null, null];
+    homes = Array(MAX_SECTIONS).fill(null);
     if (CITY_MODE === 'fixed') {
       for (var index = 0; index < PLAYER_COUNT; index += 1) homes[index] = defaultHome(index + 1);
       seedHomeCells();
@@ -1720,9 +1723,11 @@
     // 2 人**不拦**：上下镜像可开可关，关掉时 ascii 存整场 —— 行数由下面的 expectedRows 按
     // mirrorVertical 现算，两种都成立，不需要额外分支。
     // ⚠️ 180° 旋转镜像对 2 人仍不成立（会把 1 区转到对角 4 区，不是"上下对折"）、3 人也没有旋转伙伴。
-    var declaredPlayers = data.playerCount === 3 || data.playerCount === 4 ? data.playerCount : 2;
+    var declaredPlayers = data.playerCount == null ? 2 : data.playerCount;
+    if (![2, 3, 4, 5].includes(declaredPlayers)) throw new Error('地图须为 2 至 5 方');
     var forced = forcedMirror(declaredPlayers);
     if (forced && (mirrorVertical !== forced.vertical || mirrorHorizontal !== forced.horizontal || mirror180)) {
+      if (declaredPlayers === 5) throw new Error('5 方地图必须关闭镜像');
       throw new Error('3 人地图必须关闭镜像（3 是奇数，翻转配不出第三块分区）');
     }
     // 2 人的 180° 与"锁不锁镜像"无关，得单独拦：forcedMirror 里已经没有 2 人的条目了。
@@ -1731,7 +1736,7 @@
     }
     var expectedRows = mirror180 ? rows / 2 : mirrorVertical ? Math.ceil(rows / 2) : rows;
     var expectedCols = version >= 3 && mirrorHorizontal ? Math.ceil(columns / 2) : columns;
-    var invalidToken = version <= 1 ? /[^.#-]/ : version === 2 ? /[^.#N-]/ : /[^.#N01234-]/;
+    var invalidToken = version <= 1 ? /[^.#-]/ : version === 2 ? /[^.#N-]/ : declaredPlayers === 5 ? /[^.#N012345-]/ : /[^.#N01234-]/;
     if (data.ascii.length !== expectedRows || data.ascii.some(function (line) {
       return typeof line !== 'string' || line.length !== expectedCols || invalidToken.test(line);
     })) throw new Error('字符画行数或列数不匹配（应为 ' + expectedRows + ' 行 × ' + expectedCols + ' 列）');
@@ -1754,7 +1759,7 @@
       if (error) throw new Error(error);
     });
 
-    PLAYER_COUNT = data.playerCount === 3 || data.playerCount === 4 ? data.playerCount : 2;
+    PLAYER_COUNT = declaredPlayers;
     CITY_MODE = data.cityMode === 'select' ? 'select' : 'fixed';
     ROWS = rows;
     COLS = columns;
@@ -1820,7 +1825,7 @@
       });
     });
 
-    homes = [null, null, null, null];
+    homes = Array(MAX_SECTIONS).fill(null);
     freeDecor = [];
     nextFreeDecorId = 1;
     selectedFreeDecorId = null;
@@ -1871,6 +1876,8 @@
       backgroundName = DEFAULT_BACKGROUND;
     }
     if (data.id !== undefined) $('mapId').value = data.id;
+    if ($('presetPick')) $('presetPick').value = library[data.id] ? data.id : '';
+    regionBrush.section = Math.min(regionBrush.section, PLAYER_COUNT);
     if (data.name !== undefined) $('mapName').value = data.name;
     syncControls();
     syncSizeInputs();
@@ -2422,7 +2429,7 @@
     return { x: x, y: y, width: Math.max(0, right - x), height: Math.max(0, bottom - y) };
   }
   function miniMapMarkup() {
-    var colors = { '-1': '#111827', 0: '#64748b', 1: '#2563eb', 2: '#dc2626', 3: '#16a34a', 4: '#d97706' };
+    var colors = { '-1': '#111827', 0: '#64748b', 1: '#2563eb', 2: '#dc2626', 3: '#16a34a', 4: '#d97706', 5: '#a855f7' };
     var parts = [];
     for (var row = 0; row < ROWS; row += 1) {
       for (var column = 0; column < COLS; column += 1) {
@@ -2819,13 +2826,14 @@
       mid: { dash: '6 3', linecap: 'butt' },
       back: { dash: '1 3', linecap: 'round' }
     };
+    var seatColors = ['#60a5fa', '#fb7185', '#34d399', '#fbbf24', '#c084fc'];
     var tendencyLabels = { rush: '速攻', control: '控场', develop: '发育' };
     regions.forEach(function (region) {
+      var color = PLAYER_COUNT === 5 ? seatColors[region.section - 1] : depthColors[region.depth] || '#ffffff';
       var centers = [];
       region.cells.forEach(function (id) {
         var center = hexCenter(Math.floor(id / COLS), id % COLS);
         centers.push({ id: id, center: center });
-        var color = depthColors[region.depth] || '#ffffff';
         var pattern = depthPatterns[region.depth] || depthPatterns.front;
         parts.push('<path class="regionCell region-' + esc(region.depth) + '" d="' + hexPathD(center.x, center.y) +
           '" fill="' + color + '" fill-opacity="0.16" stroke="' + color + '" stroke-opacity="0.9" stroke-width="2.5"' +
@@ -2855,10 +2863,9 @@
       var tendency = region.tendency || defaultRegionTendency(region.depth);
       var tendencyLabel = tendencyLabels[tendency] || '';
       if (!tendencyLabel) return;
-      var label = depthLabels[region.depth] + ' · ' + (region.text || tendencyLabel);
+      var label = PLAYER_COUNT === 5 && region.text ? region.text : depthLabels[region.depth] + ' · ' + (region.text || tendencyLabel);
       var badgeWidth = region.text ? Math.max(90, label.length * 14 + 20) : 90;
       var center = representative.center;
-      var color = depthColors[region.depth] || '#ffffff';
       parts.push('<rect class="regionBadge regionBadge-' + esc(region.depth) + '" x="' + (center.x - badgeWidth / 2).toFixed(1) +
         '" y="' + (center.y - 13).toFixed(1) + '" width="' + badgeWidth + '" height="26" rx="13" fill="#14213d" fill-opacity="0.96"' +
         ' stroke="' + color + '" stroke-width="2" pointer-events="none"></rect>');
@@ -3267,7 +3274,7 @@
   }
 
   function sectionCounts() {
-    var counts = [0, 0, 0, 0, 0];   // 0 = 中立，1..4 = 分区
+    var counts = Array(MAX_SECTIONS + 1).fill(0);   // 0 = 中立
     var empty = 0;
     for (var row = 0; row < ROWS; row += 1) {
       for (var column = 0; column < COLS; column += 1) {
@@ -3344,7 +3351,7 @@
 
     if (CITY_MODE === 'select') {
       // select 模式全是中立格，不校验分区；显示中立格数与已配置的默认主城。
-      checks.push(['ok', '中立格：' + stats.counts[NEUTRAL] + ' 格（自选主城可建在任意格）']);
+      checks.push(['ok', '中立格：' + stats.counts[NEUTRAL] + (regions.length ? ' 格（按选区落点）' : ' 格（自选主城可建在任意格）')]);
       var placedHomes = 0;
       for (var homeSlot = 0; homeSlot < PLAYER_COUNT; homeSlot += 1) {
         if (homes[homeSlot]) placedHomes += 1;
@@ -3581,7 +3588,14 @@
     for (var section = 1; section <= MAX_SECTIONS; section += 1) {
       var cell = $('statS' + section);
       if (!cell) continue;
-      cell.textContent = section <= PLAYER_COUNT ? report.counts[section] : '—';
+      var showChoices = PLAYER_COUNT === 5 && CITY_MODE === 'select' && regions.length;
+      if (showChoices) {
+        var choices = regions.filter(function (region) { return region.section === section; });
+        var size = choices.reduce(function (total, region) { return total + region.cells.length; }, 0);
+        cell.textContent = size === 1 ? '固定' : size + ' 可选';
+      } else {
+        cell.textContent = section <= PLAYER_COUNT ? report.counts[section] : '—';
+      }
       var wrap = $('statS' + section + 'Wrap');
       if (wrap) wrap.hidden = section > PLAYER_COUNT;
     }
@@ -3614,7 +3628,8 @@
       library = {};
       result.presets.forEach(function (preset) { library[preset.id] = preset; });
       renderLibrary();
-      var initial = transferredLayout() || library.river || library.standard;
+      var requested = (window.location && window.location.hash || '').match(/^#preset=([a-zA-Z0-9_-]+)$/);
+      var initial = transferredLayout() || (requested && Object.prototype.hasOwnProperty.call(library, requested[1]) && library[requested[1]]) || library.river || library.standard;
       if (initial) applyLayout(initial, true);
       // 载入预设属于"打开文件"，不该出现在撤销栈里。
       undoStack.length = 0;
@@ -3743,7 +3758,7 @@
     $('customList').innerHTML = keys.length ? keys.map(function (key) {
       var preset = library[key];
       return '<div class="item" data-key="' + esc(key) + '"><span class="nm">' + esc(preset.name || key) +
-        '<em>' + esc(key) + ' · ' + (preset.playerCount || 2) + ' 人 · ' +
+        '<em>' + esc(key) + ' · ' + (preset.playerCount === 5 ? '5 方' : (preset.playerCount || 2) + ' 人') + ' · ' +
         (preset.cityMode === 'select' ? '自选' : '固定') + '</em></span><span class="sz">' +
         preset.columns + '×' + preset.rows + '</span><button class="del" data-del="' + esc(key) +
         '" title="删除预设">×</button></div>';
@@ -3785,7 +3800,7 @@
       library[data.id] = result.preset;
       renderLibrary();
       setDirty(false);
-      flash('已保存到 presets/' + data.id + '.json', 'ok');
+      flash('已保存到 presets/gamemap/' + (data.playerCount === 5 ? 'preview/' : '') + data.id + '.json', 'ok');
     } catch (error) { showServerLink(); flash('保存失败：' + serviceError(error), 'err'); }
   }
   async function deletePreset(key) {
@@ -3807,6 +3822,7 @@
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
     Array.prototype.forEach.call(document.querySelectorAll('#segCount button'), function (button) {
+      if (Number(button.dataset.count) === 5) button.hidden = PLAYER_COUNT !== 5;
       button.classList.toggle('on', Number(button.dataset.count) === PLAYER_COUNT);
     });
     Array.prototype.forEach.call(document.querySelectorAll('#segCity button'), function (button) {
@@ -3856,7 +3872,7 @@
     $('optMirrorV').checked = MIRROR_VERTICAL;
     $('optMirrorV').disabled = locked;
     $('optMirrorH').checked = MIRROR_HORIZONTAL;
-    $('optMirrorH').disabled = PLAYER_COUNT <= 3;
+    $('optMirrorH').disabled = PLAYER_COUNT !== 4;
     $('optBackground').checked = showBackground;
     $('optGrid').checked = showGrid;
     $('optShowArt').checked = !hideArtwork;
@@ -4600,7 +4616,7 @@
         resourceBrush: resourceBrush, resourceGroupId: resourceGroupId, resourceImages: Object.keys(resourceImages).sort(),
         resourcePoints: cloneResourcePoints(resourcePoints),
         regions: cloneRegions(regions),
-        homes: homes.slice(0, MAX_SECTIONS), paths: paths.length, json: buildJSON()
+        homes: homes.slice(0, Math.max(4, PLAYER_COUNT)), paths: paths.length, json: buildJSON()
       };
     }
   };

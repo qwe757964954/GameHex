@@ -9,7 +9,7 @@
  * `resId > 10000` 权重 50、`< 10000` 权重 10；档位 ≤100→1、101~250→2、>250→3。
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -59,16 +59,16 @@ test('首通奖励展示：图标名 → 品质 / 光圈颜色（绿1 蓝2 紫3 
 });
 
 test('首通奖励展示：图标资源路径与光圈序列帧路径', () => {
-    assert.equal(territoryStageRewardIconArtPath('奖励_钻石_2档'), 'image/territory/stage_reward/奖励_钻石_2档');
+    assert.equal(territoryStageRewardIconArtPath('奖励_钻石_2档'), 'image/territory-stage-reward/奖励_钻石_2档');
     assert.equal(
         territoryStageRewardIconArtPath(TERRITORY_STAGE_REWARD_PURPLE_CHEST_ICON),
         'image/art/公用_图标_随机装备宝箱',
         '领地首通奖励的随机装备宝箱用新图；原 公用_图标_紫宝箱01 留给礼包 / 商店 UI 共用',
     );
     assert.equal(territoryStageRewardIconArtPath('奖励_不存在_1档'), null);
-    assert.equal(territoryStageRewardAuraArtPath('purple', 0), 'image/territory/stage_reward/reward_aura_purple_00');
-    assert.equal(territoryStageRewardAuraArtPath('gold', 23), 'image/territory/stage_reward/reward_aura_gold_23');
-    assert.equal(territoryStageRewardAuraArtPath('green', 24), 'image/territory/stage_reward/reward_aura_green_00');
+    assert.equal(territoryStageRewardAuraArtPath('purple', 0), 'image/territory-stage-reward/reward_aura_purple_00');
+    assert.equal(territoryStageRewardAuraArtPath('gold', 23), 'image/territory-stage-reward/reward_aura_gold_23');
+    assert.equal(territoryStageRewardAuraArtPath('green', 24), 'image/territory-stage-reward/reward_aura_green_00');
 });
 
 test('首通奖励展示：解析 firstPassRewardShow（数组 / JSON 字符串 / 脏值）', () => {
@@ -80,26 +80,52 @@ test('首通奖励展示：解析 firstPassRewardShow（数组 / JSON 字符串 
     assert.deepEqual(parseTerritoryStageRewardShow([1, '', null, '奖励_铜币_1档']), ['奖励_铜币_1档']);
 });
 
-test('首通奖励展示：发布表按空地数给 10001~10070 配图标（第一章 46 + 第二~七章 144 = 190 格）', () => {
+test('首通奖励展示：发布表配图标（表内 188 个，落地展示 188 格；1-1 清空不展示，10004 补 2 空格落 1 图标）', () => {
     const rows = readDenseRows(FIRST_PASS_TABLE);
     const shows = readTerritoryFirstPassRewardShows(rows);
+    // 地图空格数：10001 仍 2 个空格，但 firstPassRewardShow 为 [] 不展示；10004 补齐 2 个空格。
     const expectedSlots: Record<number, number> = {
-        10001: 2, 10002: 2, 10003: 2, 10004: 1, 10005: 6,
+        10001: 2, 10002: 2, 10003: 2, 10004: 2, 10005: 6,
+        10006: 4, 10007: 6, 10008: 6, 10009: 7, 10010: 10,
+    };
+    // 发布表 firstPassRewardShow 的图标数：10001 为 0，10004 有 1 个（2 个空格里按格号升序落第 1 格）。
+    const expectedShows: Record<number, number> = {
+        10001: 0, 10002: 2, 10003: 2, 10004: 1, 10005: 6,
         10006: 4, 10007: 6, 10008: 6, 10009: 7, 10010: 10,
     };
     for (let levelId = 10011; levelId <= 10070; levelId += 1) {
         // 2026-12-18：boss 关卡（每章第 5、10 关）至少占 5 格 ⇒ 1 承载 + 4 空格，展示 4 个图标；其余关卡仍为 2 个空格。
         expectedSlots[levelId] = levelId % 10 === 5 || levelId % 10 === 0 ? 4 : 2;
+        expectedShows[levelId] = expectedSlots[levelId];
     }
-    for (const [levelId, slots] of Object.entries(expectedSlots)) {
-        const icons = shows.get(Number(levelId));
-        assert.ok(icons, `level ${levelId} 应有 firstPassRewardShow`);
-        assert.equal(icons.length, slots, `level ${levelId} 图标数应等于空格数`);
-        for (const icon of icons) {
-            assert.ok(territoryStageRewardIconArtPath(icon), `图标 ${icon} 必须有对应美术路径`);
+    assert.equal(rows.length, 70);
+    const spaces = new Map<number, number>();
+    for (let chapter = 1; chapter <= 7; chapter++) {
+        const map = JSON.parse(readFileSync(CHAPTER_MAP.replace('chapter_01', `chapter_0${chapter}`), 'utf8'));
+        for (const site of map.sites) {
+            if (!['stage', 'boss', 'asyncPvp'].includes(site.type) || site.buildingId?.trim()) continue;
+            const id = Number(site.configId);
+            spaces.set(id, (spaces.get(id) ?? 0) + 1);
         }
     }
-    assert.equal(Object.values(expectedSlots).reduce((sum, slots) => sum + slots, 0), 190);
+    for (const [levelId, slots] of Object.entries(expectedSlots)) {
+        assert.equal(spaces.get(Number(levelId)) ?? 0, slots, `关卡 ${levelId} 地图空格`);
+        const icons = shows.get(Number(levelId));
+        const want = expectedShows[Number(levelId)];
+        if (want === 0) {
+            assert.equal(icons, undefined, `level ${levelId} 不应有展示图标`);
+            continue;
+        }
+        assert.ok(icons, `level ${levelId} 应有 firstPassRewardShow`);
+        assert.equal(icons.length, want, `level ${levelId} 图标数`);
+        for (const icon of icons) {
+            const art = territoryStageRewardIconArtPath(icon);
+            assert.ok(art, `图标 ${icon} 必须有对应美术路径`);
+            assert.ok(existsSync(path.join(ROOT, 'assets/resources', art + '.png')), art);
+        }
+    }
+    assert.equal(Object.values(expectedSlots).reduce((sum, slots) => sum + slots, 0), 191);
+    assert.equal(Object.values(expectedShows).reduce((sum, count) => sum + count, 0), 188);
 });
 
 test('第二~七章关卡 10011~10070：非 boss 关 1 承载 + 2 空关卡格，boss 关 1 承载 + 4 空关卡格（共占 ≥5 格）', () => {
@@ -150,20 +176,32 @@ test('首通奖励展示：按格号升序把图标分配到关卡空格（无 b
         });
     }
     const cells = territoryStageRewardCells(map.sites, stageByCell);
-    assert.equal(cells.length, 46);
-    assert.equal(new Set(cells.map((cell) => cell.cellId)).size, 46, '每格最多展示 1 个奖励');
+    assert.equal(cells.length, 44);
+    assert.equal(new Set(cells.map((cell) => cell.cellId)).size, 44, '每格最多展示 1 个奖励');
     for (const cell of cells) {
         assert.equal(territoryStageRewardColorOf(cell.icon), territoryStageRewardColorOfQuality(cell.quality));
     }
-    // 第一个关卡 10001：空格按格号升序依次拿 show[0] / show[1]。
+    // 1-1（10001）：firstPassRewardShow 为空，空格的奖励展示位不生成。
     const firstIds = map.sites
         .filter((site) => site.type === 'stage' && Number(site.configId) === 10001 && !(site.buildingId ?? '').trim())
         .map((site) => site.cellId)
         .sort((a, b) => a - b);
-    const show = shows.get(10001)!;
     assert.equal(firstIds.length, 2);
+    assert.equal(shows.has(10001), false);
+    assert.deepEqual(firstIds, [327, 347]);
+    assert.deepEqual(shows.get(10004), ['公用_图标_紫宝箱01']);
+    assert.deepEqual(cells.filter(cell => cell.levelId === 10004).map(cell => cell.cellId), [251]);
+    assert.equal(cells.some(cell => cell.cellId === 273), false);
+    assert.equal(cells.some((cell) => firstIds.includes(cell.cellId)), false);
+    // 10002：空格按格号升序依次拿 show[0] / show[1]。
+    const secondIds = map.sites
+        .filter((site) => site.type === 'stage' && Number(site.configId) === 10002 && !(site.buildingId ?? '').trim())
+        .map((site) => site.cellId)
+        .sort((a, b) => a - b);
+    const show = shows.get(10002)!;
+    assert.equal(secondIds.length, 2);
     assert.deepEqual(
-        firstIds.map((cellId) => cells.find((cell) => cell.cellId === cellId)?.icon),
+        secondIds.map((cellId) => cells.find((cell) => cell.cellId === cellId)?.icon),
         show,
     );
 });

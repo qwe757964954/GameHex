@@ -110,7 +110,8 @@ test('C5 `ChestBar.render` 必须先 `ensureSlots()` —— 主城 start 先绘�
     const body = src.slice(src.indexOf('render(data: readonly IChestSlotData[]'));
     assert.match(body.slice(0, 220), /const slots = this\.ensureSlots\(\);/, 'render 没先装配槽位');
     const page = readFileSync('assets/script/app/main/MainPage.ts', 'utf8');
-    assert.match(page, /start\(\): void \{\s*this\.renderChests\(this\.emptyChestSlots\);/, '宝箱栏要在 start() 铺明确的初始空槽');
+    assert.match(page, /start\(\): void \{[^}]*this\.renderChests\(this\.emptyChestSlots\);/,
+        '没有会话快照时 start() 必须铺空槽，已有快照的情况由数量格行为测试覆盖');
 });
 
 test('C6 计时文本使用紧凑英文 h m s 单位', () => {

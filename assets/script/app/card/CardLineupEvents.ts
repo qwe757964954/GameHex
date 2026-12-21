@@ -4,6 +4,7 @@
  */
 import type { CardLineupData } from './CardRepository';
 import type { ICardArtConfig } from './CardArtConfig';
+import type { ICardQualityBonusView } from './LineupQualityBonus';
 import type { ZCCardFragmentProgress, ZCCardTally, ZCCardTallyKind, ZCDeckCard } from './CardLineupTypes';
 
 /** 本链条对外派发的事件名。 */
@@ -39,6 +40,7 @@ export enum CardLineupOutput {
     OpenEditor = 'openEditor',
     OpenUpgrade = 'openUpgrade',
     OpenBond = 'openBond',
+    OpenQualityBonus = 'openQualityBonus',
     Failed = 'failed',
 }
 
@@ -46,6 +48,7 @@ export type CardLineupOutputEvent =
     | { readonly kind: CardLineupOutput.OpenEditor }
     | { readonly kind: CardLineupOutput.OpenUpgrade; readonly card: ZCDeckCard; readonly level: number }
     | { readonly kind: CardLineupOutput.OpenBond; readonly detail: ICardBondDetail }
+    | { readonly kind: CardLineupOutput.OpenQualityBonus; readonly view: ICardQualityBonusView }
     | { readonly kind: CardLineupOutput.Failed; readonly error: unknown };
 
 /** 编辑、升级、羁绊详情只报意图，数据更新由控制器发布。 */
@@ -54,6 +57,7 @@ export enum CardLineupIntent {
     Upgrade = 'upgrade',
     Refresh = 'refresh',
     OpenBond = 'openBond',
+    OpenQualityBonus = 'openQualityBonus',
 }
 
 export interface ICardLineupIntent {

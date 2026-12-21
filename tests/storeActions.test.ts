@@ -208,6 +208,15 @@ test('E4 段落拼成整段文本：每段带【标题】、段间空行', () =>
     assert.equal(text, '【A】\na1\na2\n\n【B】\nb1');
 });
 
+test('E6 概率说明使用精简标题与紧凑字号，避免正文溢出遮挡按钮', () => {
+    const table = readFileSync('assets/script/app/store/StoreCostTable.ts', 'utf8');
+    const actions = readFileSync('assets/script/app/store/StoreActions.ts', 'utf8');
+    assert.ok(!table.includes('gemBox 表 pro 字段'), '概率说明不应把配置表内部字段暴露到标题中');
+    assert.match(table, /heading:\s*'稀有奖励'/);
+    assert.match(actions, /contentFontSize:\s*22/);
+    assert.match(actions, /contentLineHeight:\s*28/);
+});
+
 test('E5 真实 gemBox 表：必得奖励读 number，稀有奖励读 num 且数量不为 0', () => {
     const rows = JSON.parse(readFileSync('assets/remoteRef/gemBox.json', 'utf8')) as {
         id: number;

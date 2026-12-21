@@ -574,13 +574,15 @@ test('C1 外壳 `Store`：背景 + 深色面板 + 左置资源条 + 滚动区 + 
     }
 });
 
-test('C1b 资源条 = 公共件 `ResBar` 的嵌套实例：三格配置与领地同款皮肤一致', () => {
+test('C1b 资源条 = 公共件 `ResBar` 的嵌套实例：商店只展示银币与金币，不展示体力', () => {
     const commonUuid = (JSON.parse(readFileSync(`${RESBAR_PREFAB}.meta`, 'utf8')) as { uuid: string }).uuid;
     const bar = shell.shells.get('Store/ResBar');
     assert.ok(bar, 'Store/ResBar 必须是嵌套实例壳');
     assert.equal(bar!.uuid, commonUuid);
     assert.equal(bar!.overrides._name, 'ResBar');
-    assert.equal(bar!.overrides.resKeys, 'gold,end,coin');
+    assert.equal(bar!.overrides.resKeys, 'gold,coin');
+    assert.deepEqual(String(bar!.overrides.resKeys).split(','), ['gold', 'coin']);
+    assert.ok(!String(bar!.overrides.resKeys).split(',').includes('end'), '商城顶栏不应显示体力');
     assert.ok(!('openRefId' in bar!.overrides));
 
     const COIN_BG = '14bf6f59-1e25-428c-b7be-5c2227e5d5e6@f9941';

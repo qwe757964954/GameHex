@@ -3,6 +3,8 @@ import { createCommonScratchColor } from '../common/CommonTheme';
 import {
     CHEST_DROP_FLIGHT_SECONDS,
     CHEST_DROP_ICON_SIZE,
+    createChestDropFrame,
+    createChestDropTrail,
     chestDropFlightFrame,
     chestDropTrailQuads,
     type IChestDropPoint,
@@ -14,6 +16,8 @@ const CHEST_DROP_TRAIL_RGB = { r: 255, g: 208, b: 96 } as const;
 export class ChestDropFlightView {
     readonly node: Node;
 
+    private readonly frame = createChestDropFrame();
+    private readonly quads = createChestDropTrail();
     private readonly trail: Graphics;
     private readonly trailColor = createCommonScratchColor(
         CHEST_DROP_TRAIL_RGB.r, CHEST_DROP_TRAIL_RGB.g, CHEST_DROP_TRAIL_RGB.b, 255,
@@ -99,7 +103,7 @@ export class ChestDropFlightView {
     }
 
     private apply(elapsed: number): void {
-        const fx = chestDropFlightFrame(elapsed, this.origin, this.target);
+        const fx = chestDropFlightFrame(elapsed, this.origin, this.target, this.frame);
         if (!this.trail.isValid) return;
         this.trail.clear();
         if (!fx) return;
@@ -110,7 +114,9 @@ export class ChestDropFlightView {
         this.iconOpacity.opacity = Math.max(0, Math.min(255, Math.round(fx.opacity * 255)));
 
         const trailColor = this.trailColor;
-        for (const quad of chestDropTrailQuads(fx)) {
+        const quads = chestDropTrailQuads(fx, this.quads);
+        for (let index = 0; index < quads.length; index++) {
+            const quad = quads[index];
             if (quad.alpha <= 0.004) continue;
             trailColor.a = Math.round(255 * Math.min(1, quad.alpha));
             this.trail.fillColor = trailColor;

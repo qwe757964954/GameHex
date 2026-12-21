@@ -1,4 +1,4 @@
-import { _decorator, Component, Label, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3 } from 'cc';
+import { _decorator, Component, easing, Label, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3 } from 'cc';
 import { createCommonScratchColor } from '../../common/CommonTheme';
 import {
     TERRITORY_MONSTER_BOX_SETTLE,
@@ -127,7 +127,7 @@ export class TerritoryChestSettleBarView extends Component {
                 const v = TIER_SWITCH_IN_SECONDS > 0
                     ? Math.min(1, span / TIER_SWITCH_IN_SECONDS)
                     : 1;
-                scale = TIER_SWITCH_FROM_SCALE + (1 - TIER_SWITCH_FROM_SCALE) * easeOutBack(v);
+                scale = TIER_SWITCH_FROM_SCALE + (1 - TIER_SWITCH_FROM_SCALE) * easing.backOut(v);
                 opacity = Math.round(255 * Math.min(1, v * 2));
                 if (v >= 1) {
                     this.tierSwitchStart = null;
@@ -187,9 +187,3 @@ function easingProgress(t: number): number {
     return 1 - (1 - progress) * (1 - progress);
 }
 
-function easeOutBack(x: number): number {
-    const c1 = 1.70158;
-    const c3 = c1 + 1;
-    const p = Math.max(0, Math.min(1, x)) - 1;
-    return 1 + c3 * p * p * p + c1 * p * p;
-}

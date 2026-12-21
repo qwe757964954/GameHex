@@ -476,9 +476,13 @@ test('applyMissileBarrage：三枚按 barrageInterval 逐拍发出，不是齐�
 test('applyMissileBarrage：某一枚打不出去 ⇒ 本轮作废，不会永久卡在「还剩 N 枚」', () => {
     const harness = triggerHarness(BARRAGE_PARAMS[0], ZC_BARRAGE_BEHAVIOR_KEY);
     harness.caster.completedAttackCount = 10;
+    harness.caster.castHoldUntil = 5;
     harness.step(0);
+    assert.equal(harness.caster.castHoldUntil, 5, '起轮不能缩短另一个技能的停留窗口');
     harness.setResult(false);
     harness.step(0.05);
+    assert.equal(harness.caster.castHoldUntil, 5, '失败不能撤销其他技能的停留窗口');
+    assert.equal(harness.caster.barrageNextAt, undefined);
     assert.equal(harness.caster.barrageShotsLeft, undefined, '打不出去要收尾，不能一直挂着');
     assert.equal(harness.caster.barrageFiredCount, 10, '这一轮已经算触发过 —— 下一个 10 次才再开');
 });

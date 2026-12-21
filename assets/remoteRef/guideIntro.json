@@ -1,0 +1,31 @@
+{
+  "c": 1,
+  "k": [
+    "id",
+    "enabled",
+    "videoAsset",
+    "videoUrl",
+    "videoVersion",
+    "videoHash",
+    "aspectRatio",
+    "durationMs",
+    "timeoutMs",
+    "prefetchEnabled",
+    "skipEnabled"
+  ],
+  "v": [
+    [
+      1,
+      1,
+      "video/guide/guide_intro_v1",
+      "",
+      "v1",
+      "",
+      "9:16",
+      29420,
+      36000,
+      1,
+      1
+    ]
+  ]
+}

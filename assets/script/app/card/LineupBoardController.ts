@@ -14,6 +14,8 @@ import {
 import type { ICardRepository } from './CardRepository';
 import { FormationSaveOutcome } from './FormationModel';
 import { LineupBoardModel } from './LineupBoardModel';
+import { buildLineupQualityBonusView } from './LineupQualityBonus';
+import { getPvpQualityBonuses } from '../zcds/model/ZCPvpTileRules';
 
 export interface ILineupBoardControllerOptions {
     readonly model: LineupBoardModel;
@@ -76,7 +78,18 @@ export class LineupBoardController extends ControllerBase {
                 this.options.model.reset();
                 this.publish();
                 break;
+            case LineupBoardIntent.QualityBonus:
+                this.openQualityBonus();
+                break;
         }
+    }
+
+    /** 品质加成：按布阵面板当前上阵卡（含未保存草稿，与身后站台一致）统计。 */
+    private openQualityBonus(): void {
+        const state = this.options.model.snapshot;
+        if (!state) return;
+        const view = buildLineupQualityBonusView(state.cards, getPvpQualityBonuses());
+        this.emitOutput({ kind: LineupBoardOutput.OpenQualityBonus, view });
     }
 
     /**

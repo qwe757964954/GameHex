@@ -35,6 +35,7 @@ interface IChapterInfoRepositoryStorage {
 interface IChapterInfoRepository {
     bindOwner(roleId: string, serverId: string): void;
     refresh(): Promise<void>;
+    subscribe(listener: () => void): () => void;
     applyIdleTime(seconds: number): void;
     readonly current: { idleTime: number; chapters: readonly number[]; selectChapter: number } | null;
     readonly selectedChapter: number;
@@ -205,6 +206,22 @@ test('★bindOwner 先从本地快照恢复（重装 / 冷启动先渲染，再�
     assert.equal(h.repository.selectedChapter, 2, '重装后先按本地快照回到原章');
 });
 
+test('★章节集合变化通知监听者：刷新与 Bro 都会通知，idleTime 写回不打扰', async () => {
+    const h = loadChapterInfoRepository({ idleTime: 1, chapters: [1, 2], selectChapter: 2 });
+    const events: number[] = [];
+    const stop = h.repository.subscribe(() => events.push(h.repository.current!.chapters.length));
+    h.repository.bindOwner('role-1', 'server-1');
+    await h.repository.refresh();
+    assert.deepEqual(events, [2], '首次快照写入通知一次');
+    h.repository.applyIdleTime(99);
+    assert.deepEqual(events, [2], '只改挂机时间不触发章节变更');
+    h.fireBro({ idleTime: 1, chapters: [1, 2, 3], selectChapter: 2 });
+    assert.deepEqual(events, [2, 3], 'Bro 解锁新章要通知模型更新可切章节');
+    stop();
+    h.fireBro({ idleTime: 1, chapters: [1, 2, 3, 4], selectChapter: 2 });
+    assert.deepEqual(events, [2, 3], '取消订阅后不再通知');
+});
+
 test('★Bro 整包覆盖：新章节集合与选择章节直接替换，不并集', async () => {
     const h = loadChapterInfoRepository({ idleTime: 1, chapters: [1], selectChapter: 1 });
     h.repository.bindOwner('role-1', 'server-1');
@@ -294,7 +311,9 @@ test('★模型按 selectedChapter 起始并真的加载该章（而不是只改
 test('入口使用本次战斗返回章或服务端选择，不另存本地「上次章节」', () => {
     const entry = readSource('assets/script/app/territory/application/TerritoryEntry.ts');
     assert.match(entry, /resolveSelectedChapter\(battleReturnChapterId, chapters\) \|\| repository\.selectedChapter/);
-    assert.match(entry, /createModel\(this\.resources, cells, chapters, selectedChapter, repository\)/);
+    assert.match(entry, /createModel\(this\.resources, cells, \(\) => repository\.availableChapters, selectedChapter, repository\)/);
+    assert.match(entry, /refreshAvailableChapters: \(\) => chapterInfo\.refresh\(\)/);
+    assert.match(entry, /subscribeAvailableChapters: \(listener\) => chapterInfo\.subscribe\(listener\)/);
 
     const sources = [
         entry,

@@ -119,7 +119,8 @@ test('注册中心：完整注册全部变量、自检通过、重复调用幂�
     assert.equal(harness.errors.length, 0, harness.errors.join('\n'));
     assert.equal(harness.registered.size, RdTypes.RD_ALL_VAR_NAMES.length);
     assert.equal(harness.stubClasses.size, 35);
-    assert.ok(harness.logs.some((line) => line.includes('真实现 20') && line.includes('桩 35')), harness.logs.join('\n'));
+    assert.equal(harness.registered.size, 56);
+    assert.ok(harness.logs.some((line) => line.includes('真实现 21，桩 35')), harness.logs.join('\n'));
     assert.equal(harness.registerRdVars().length, 0);
 });
 

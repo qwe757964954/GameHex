@@ -16,6 +16,24 @@ const RANK_REWARD_GAP = 2;
 
 const RANK_ROW_HEIGHT = 91;
 
+const RANK_SCORE_DURATION_MS = 560;
+const RANK_FILL_DELAY_MS = 60;
+const RANK_FILL_DURATION_MS = 700;
+const RANK_ADD_DELAY_MS = 180;
+const RANK_ADD_DURATION_MS = 380;
+const RANK_MOTION_TOTAL_MS = 900;
+
+function clampUnit(value: number): number {
+    if (!Number.isFinite(value)) return 0;
+    return Math.max(0, Math.min(1, value));
+}
+
+export function settlementEaseOutCubic(progress: number): number {
+    const value = clampUnit(progress);
+    const inverse = 1 - value;
+    return 1 - inverse * inverse * inverse;
+}
+
 export enum ZCSettlementOutcome {
     Victory = 'victory',
     Defeat = 'defeat',
@@ -34,7 +52,13 @@ export interface IZCSettlementOptions {
 
     readonly addScoreText?: string;
 
+    readonly rankScoreFrom?: number;
+
+    readonly rankScoreTo?: number;
+
     readonly rankProgress?: number;
+
+    readonly rankProgressFrom?: number;
 
     readonly rankHint?: string;
 
@@ -147,6 +171,24 @@ export class ZCSettlementPage extends PopupBase {
 
     private confirming = false;
 
+    private rankMotionStartedAt: number | null = null;
+
+    private rankMotionHasScore = false;
+
+    private rankMotionHasProgress = false;
+
+    private rankMotionHasAdd = false;
+
+    private rankMotionAddValue = 0;
+
+    private rankMotionFromScore = 0;
+
+    private rankMotionToScore = 0;
+
+    private rankMotionFromProgress = 0;
+
+    private rankMotionToProgress = 0;
+
     protected onInit(): void {
 
         this.rewardList.renderItemFn = this.renderReward.bind(this);
@@ -168,6 +210,7 @@ export class ZCSettlementPage extends PopupBase {
 
     protected onClose(_reason: PopupCloseReason): void {
         this.mvpPreview?.clear();
+        this.resetRankMotion();
         this.resetRankLayout();
     }
 
@@ -237,16 +280,83 @@ export class ZCSettlementPage extends PopupBase {
         }
     }
 
+    public update(): void {
+        if (this.rankMotionStartedAt === null) return;
+        const elapsed = Date.now() - this.rankMotionStartedAt;
+        if (elapsed >= RANK_MOTION_TOTAL_MS) {
+            this.applyRankMotion(RANK_MOTION_TOTAL_MS);
+            this.rankMotionStartedAt = null;
+            return;
+        }
+        this.applyRankMotion(elapsed);
+    }
+
     private renderRank(data: IZCSettlementOptions): void {
         const hasRank = Boolean(data.rankName) || data.resultPending === true;
+        this.resetRankMotion();
         this.rankRow.active = hasRank;
         this.applyRankLayout(hasRank);
         if (!hasRank) return;
         this.rankName.string = data.resultPending ? '结算待确认' : data.rankName;
-        this.rankScore.string = data.scoreText ?? '';
         this.rankAdd.string = data.addScoreText ?? '';
         this.rankHint.string = data.resultPending ? '奖励与进度以服务器同步结果为准' : data.rankHint ?? '';
-        this.rankFill.fillRange = Math.max(0, Math.min(1, data.rankProgress ?? 0));
+        const finalProgress = clampUnit(data.rankProgress ?? 0);
+        const scoreFrom = data.rankScoreFrom;
+        const scoreTo = data.rankScoreTo;
+        const progressFrom = data.rankProgressFrom;
+        if (!data.resultPending && typeof scoreFrom === 'number' && typeof scoreTo === 'number') {
+            this.rankMotionHasScore = true;
+            this.rankMotionFromScore = scoreFrom;
+            this.rankMotionToScore = scoreTo;
+        } else {
+            this.rankScore.string = data.scoreText ?? '';
+        }
+        if (!data.resultPending && typeof progressFrom === 'number') {
+            this.rankMotionHasProgress = true;
+            this.rankMotionFromProgress = clampUnit(progressFrom);
+            this.rankMotionToProgress = finalProgress;
+        } else {
+            this.rankFill.fillRange = finalProgress;
+        }
+        if (!this.rankMotionHasScore && !this.rankMotionHasProgress) return;
+        const addMatch = /^([+-]?)(\d+)$/.exec(this.rankAdd.string);
+        if (addMatch) {
+            this.rankMotionHasAdd = true;
+            this.rankMotionAddValue = (addMatch[1] === '-' ? -1 : 1) * Number(addMatch[2]);
+        }
+        this.rankMotionStartedAt = Date.now();
+        this.applyRankMotion(0);
+    }
+
+    private applyRankMotion(elapsedMs: number): void {
+        const elapsed = Math.max(0, elapsedMs);
+        if (this.rankMotionHasScore) {
+            const scoreProgress = settlementEaseOutCubic(elapsed / RANK_SCORE_DURATION_MS);
+            const score = Math.round(this.rankMotionFromScore + (this.rankMotionToScore - this.rankMotionFromScore) * scoreProgress);
+            this.rankScore.string = String(score);
+        }
+        if (this.rankMotionHasProgress) {
+            const fillProgress = settlementEaseOutCubic((elapsed - RANK_FILL_DELAY_MS) / RANK_FILL_DURATION_MS);
+            const fill = this.rankMotionFromProgress + (this.rankMotionToProgress - this.rankMotionFromProgress) * fillProgress;
+            this.rankFill.fillRange = clampUnit(fill);
+        }
+        if (this.rankMotionHasAdd) {
+            const addProgress = settlementEaseOutCubic((elapsed - RANK_ADD_DELAY_MS) / RANK_ADD_DURATION_MS);
+            if (addProgress <= 0) {
+                this.rankAdd.string = '';
+            } else {
+                const value = Math.round(this.rankMotionAddValue * addProgress);
+                this.rankAdd.string = value > 0 ? `+${value}` : String(value);
+            }
+        }
+    }
+
+    private resetRankMotion(): void {
+        this.rankMotionStartedAt = null;
+        this.rankMotionHasScore = false;
+        this.rankMotionHasProgress = false;
+        this.rankMotionHasAdd = false;
+        this.rankMotionAddValue = 0;
     }
 
     private applyRankLayout(hasRank: boolean): void {

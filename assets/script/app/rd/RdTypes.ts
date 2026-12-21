@@ -75,6 +75,7 @@ export const RD_CLIENT_VARS: Readonly<Record<string, RdClientVarSpec>> = Object.
             '与 refId=2（角色主入口）都靠它',
         impl: 'ready',
     },
+    RDStoreFree: { source: 'storeRepository.adRemaining（普通宝箱 / 高级宝箱 / 金币商店免费广告次数）', impl: 'ready' },
 
     RDChat: {
         source: '留桩：卡在聊天自己的「已读」——markRead() 全仓无调用方 ⇒ readTimeOf() 恒 0 ⇒ 接上去会永久亮（先补已读标记，再接）',

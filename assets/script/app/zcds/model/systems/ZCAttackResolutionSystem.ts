@@ -314,7 +314,9 @@ export class ZCAttackResolutionSystem {
         const definition = context.effectiveDefinition(unit);
         const bonuses = context.deckBonuses[unit.owner];
 
-        const rawMultiplier = 1 + (this.unitStatPatchOf(unit, context).damageRatePct ?? 0) / 100;
+        const patch = this.unitStatPatchOf(unit, context);
+        const highHpDamageRatePct = this.highHpDamageRatePctOf(patch, targetUnitId, context);
+        const rawMultiplier = 1 + ((patch.damageRatePct ?? 0) + highHpDamageRatePct) / 100;
 
         const statusMultiplier = 1 + (context.statusSystem.statModsOf(String(unit.id)).damageRatePct ?? 0) / 100;
         const counterMultiplier = this.counterMultiplierFor(unit, targetOwner, targetCardId, context, targetUnitId);
@@ -328,11 +330,24 @@ export class ZCAttackResolutionSystem {
             console.info('[伤害飘字][攻击计算]', {
                 ...this.attackLogFields(unit, definition, context),
                 targetOwner, targetCardId, targetId: targetUnitId, skillDamageRate, counterMultiplier,
+                highHpDamageRatePct,
                 damageRateMultiplier: Math.max(0, rawMultiplier), statusDamageMultiplier: Math.max(0, statusMultiplier),
                 damageBeforeUnitMultiplier: damage, resolvedDamage,
             });
         }
         return resolvedDamage;
+    }
+
+    private static highHpDamageRatePctOf(
+        patch: ZCUnitStatPatch,
+        targetUnitId: number | undefined,
+        context: IZCAttackResolutionContext,
+    ): number {
+        const bonus = patch.highHpDamageRatePct ?? 0;
+        if (bonus === 0 || targetUnitId == null) return 0;
+        const target = context.unitById.get(targetUnitId);
+        if (!target || !(target.maxHp > 0)) return 0;
+        return target.hp / target.maxHp > 0.7 ? bonus : 0;
     }
 
     private static attackLogFields(unit: ZCUnitState, definition: ZCUnitDefinition, context: IZCAttackResolutionContext) {

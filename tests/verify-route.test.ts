@@ -21,8 +21,11 @@ test('路由真源解析成功：规范表能解析出行，且不止「兜底�
     const { ok, rows, sources } = parseRoutes();
     assert.equal(ok, true, '路由表必须能解析出行，否则 check 的「零新增」是降级口径');
     assert.ok(rows.length >= 30, `路由行数应 ≥30，实际 ${rows.length}`);
-    assert.ok(sources.some((s) => s.includes('规范路由与最小验证')),
-        `路由真源里必须含规范表，实际：${sources.join(' | ')}`);
+    const bindings = readFileSync(TABLE, 'utf8').split(/\r?\n/).filter((line) =>
+        line.trimStart().startsWith('|') && /tests\/[\w./-]+\.test\.ts/.test(line));
+    assert.equal(rows.length, bindings.length, '主表须连续，空行或跨行说明会让部分绑定被跳过');
+    assert.deepEqual(sources, [`docs/agent/规范路由与最小验证.md(${rows.length})`],
+        '只有主表可以提供路由');
 });
 
 test('规范表第一列的路径 glob 能命中源码改动文件', () => {
@@ -80,6 +83,59 @@ test('仅改门禁脚本时 CLI 仍选中门禁与路由测试', (t) => {
         assert.match(output, /tools\/verify\/strict-check\.mjs/);
         assert.match(output, /tests\/verify-gate\.test\.ts/);
         assert.match(output, /tests\/verify-route\.test\.ts/);
+    } finally {
+        if (previous === undefined) delete process.env.VERIFY_CHANGED_FILES;
+        else process.env.VERIFY_CHANGED_FILES = previous;
+    }
+});
+
+test('只有主表参与路由，匹配范围限于第一列完整路径', () => {
+    const main = 'docs/agent/规范路由与最小验证.md';
+    assert.deepEqual(routeSources(), [main]);
+    assert.ok(selectTests([main]).tests.includes('tests/verify-route.test.ts'));
+    const { rows } = parseRoutes();
+    const view = rows.find(row => row.paths.includes('app/*/view/**'));
+    assert.ok(view);
+    assert.equal(matchRoute(view, 'assets\\script\\app\\card\\view\\nested\\X.ts'), true);
+    for (const file of ['assets/script/app/a/b/view/X.ts', 'assets/script/app/card/viewer/X.ts',
+        'other/assets/script/app/card/view/X.ts', 'tests/view-intent-events.test.ts', 'docs/AI架构与代码规范.md']) {
+        assert.equal(matchRoute(view, file), false, file);
+    }
+});
+
+test('主表承诺的用例在单文件选测中不能漏选', () => {
+    const { rows } = parseRoutes();
+    const examples = [
+        ['card/view/HeroObtainPage', 'view-intent-events'],
+        ['territory/view/TerritoryBattleCover', 'territory-mvc-boundary'],
+        ['main/MainTerritoryMap', 'territory-mvc-boundary'],
+        ['bootstrap/LeagueCreatePopupComposition', 'league-edit-composition'],
+    ];
+    for (const [name, expected] of examples) {
+        const file = 'assets/script/app/' + name + '.ts';
+        const binding = rows.find(row => row.tests.includes('tests/' + expected + '.test.ts') && matchRoute(row, file));
+        assert.ok(binding, file + ' 必须命中 ' + expected);
+        const selected = selectTests([file]).tests;
+        for (const entry of binding.tests) {
+            assert.ok(selected.includes(entry), file + ' 漏选 ' + entry);
+        }
+    }
+});
+
+test('地图编辑器 JS 与 HTML 都能从 CLI 命中布局验证', (t) => {
+    const previous = process.env.VERIFY_CHANGED_FILES;
+    const logs: string[] = [];
+    t.mock.method(console, 'log', (...args: unknown[]) => {
+        logs.push(args.join(' '));
+    });
+    try {
+        process.env.VERIFY_CHANGED_FILES = 'tools/map-editor/bigmap-app.js\ntools/map-editor/bigmap.html';
+        assert.equal(runCli(['node', 'verify.mjs', 'route']), 0);
+        const output = logs.join('\n');
+        assert.match(output, /改动 2 个文件/);
+        for (const name of ['bigmap-layout', 'bigmap-format', 'bigmap-active-layout']) {
+            assert.ok(output.includes('tests/' + name + '.test.ts'), name);
+        }
     } finally {
         if (previous === undefined) delete process.env.VERIFY_CHANGED_FILES;
         else process.env.VERIFY_CHANGED_FILES = previous;

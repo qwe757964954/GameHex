@@ -72,6 +72,11 @@ const GUARD_TESTS = [
     'tests/zcds-victory-sweep-winner-color.test.ts',
     'tests/svn-stage.test.ts',
     'tests/config-source.test.ts',
+    'tests/config-boundaries.test.ts',
+    'tests/territory-campaign-config.test.ts',
+    'tests/territory-stage-reward.test.ts',
+    'tests/art-paths.test.ts',
+    'tests/main-quick-find.test.ts',
 ];
 
 test('G1 外部注入的改动集优先于本地 status 扫描', () => {
@@ -470,6 +475,12 @@ test('文件级崩溃有独立归属，缺失或损坏失败明细使采集失�
     const run = (stderr: string) => parseTestRun({ status: 1, stderr, stdout: '# tests 2\n# pass 0\n# fail 2\n' }, 'test');
     const actual = run(lines.join(''));
     assert.equal(actual.summaryOk, true);
+    const diagnostic = parseTestRun({
+        status: 1, stderr: lines[1],
+        stdout: 'not ok 1 - file.test.ts\r\n  ---\r\n  error: child exited\r\n  ...\r\n# tests 1\r\n# pass 0\r\n# fail 1\r\n',
+    }, 'test');
+    assert.deepEqual(diagnostic.failureDetails, ['- file.test.ts\r\n  ---\r\n  error: child exited']);
+    assert.equal(diagnostic.summaryOk, true);
     assert.deepEqual(actual.caseIds.map((id: string) => JSON.parse(id)), [
         ['tests/verify-gate.test.ts', '子套件', '同名'], ['tests/verify-gate.test.ts', '<file>'],
     ]);

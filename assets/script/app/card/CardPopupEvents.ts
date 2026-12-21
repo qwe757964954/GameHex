@@ -11,6 +11,7 @@ import {
 } from './CardPresentations';
 import type { ICardUnlockedContent } from './CardUnlockedPresentation';
 import type { ICardUpgradedContent } from './CardUpgradedPresentation';
+import type { ICardQualityBonusView } from './LineupQualityBonus';
 
 /** 意图：视图 → 控制器；输出：控制器 → `CardPopupComposition` 的会话。 */
 export enum CardPopupEvent {
@@ -57,6 +58,7 @@ export enum LineupBoardOutput {
     Render = 'render',
     Tip = 'tip',
     Close = 'close',
+    OpenQualityBonus = 'openQualityBonus',
     Failed = 'failed',
 }
 
@@ -65,6 +67,7 @@ export type LineupBoardOutputEvent =
     | { readonly kind: LineupBoardOutput.Render; readonly state: LineupBoardPresentation }
     | { readonly kind: LineupBoardOutput.Tip; readonly text: string }
     | { readonly kind: LineupBoardOutput.Close }
+    | { readonly kind: LineupBoardOutput.OpenQualityBonus; readonly view: ICardQualityBonusView }
     | { readonly kind: LineupBoardOutput.Failed; readonly error: unknown };
 
 /** 技能升级弹窗的输出种类。 */
@@ -102,12 +105,14 @@ export enum LineupBoardIntent {
     Preset = 'preset',
     Reset = 'reset',
     Save = 'save',
+    QualityBonus = 'qualityBonus',
 }
 
-/** 布阵弹窗的操作意图：点卡切换、切方案、一键下阵、保存。 */
+/** 布阵弹窗的操作意图：点卡切换、切方案、一键下阵、保存、打开品质加成说明。 */
 export type LineupBoardIntentEvent = (
     { readonly kind: LineupBoardIntent.Toggle; readonly cardId: string } |
     { readonly kind: LineupBoardIntent.Preset; readonly index: number } |
     { readonly kind: LineupBoardIntent.Reset } |
-    { readonly kind: LineupBoardIntent.Save }
+    { readonly kind: LineupBoardIntent.Save } |
+    { readonly kind: LineupBoardIntent.QualityBonus }
 );

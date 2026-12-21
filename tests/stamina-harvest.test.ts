@@ -182,6 +182,12 @@ test('能量库弹窗归挑战分包，使用虚拟列表、独立子格预制�
         assert.ok(widget, `${node._name} 必须挂 cc.Widget 做长屏适配`);
         return widget as Record<string, any>;
     };
+    const rootNode = prefab.find((o) => o?.__type__ === 'cc.Node' && o._parent === null)!;
+    const rootComponents = rootNode._components.map((c: { __id__: number }) => prefab[c.__id__]);
+    const rootUit = rootComponents.find((c: Record<string, any>) => c.__type__ === 'cc.UITransform');
+    assert.deepEqual([rootUit._contentSize.width, rootUit._contentSize.height], [720, 1280], '根节点高度必须等于设计分辨率，否则底部返回条被裁到屏外');
+    const rootWidget = widgetOf(prefab, rootNode);
+    assert.deepEqual([rootWidget._alignFlags, rootWidget._top, rootWidget._bottom, rootWidget._left, rootWidget._right, rootWidget._alignMode], [45, 0, 0, 0, 0, 2], '根节点四边对齐画布');
     const bodyWidget = widgetOf(prefab, nodeByName(prefab, 'Body'));
     assert.deepEqual([bodyWidget._alignFlags, bodyWidget._top, bodyWidget._bottom], [45, 599, 0], '底板从顶部场景下沿铺到屏幕底');
     const scrollWidget = widgetOf(prefab, scrollNode);

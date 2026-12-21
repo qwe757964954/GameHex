@@ -21,6 +21,7 @@ export enum RoleIntent {
     Equip = 'equip',
     EquipPart = 'equipPart',
     GemFilter = 'gemFilter',
+    GemFilterPick = 'gemFilterPick',
 }
 
 export type RoleIntentEvent =
@@ -33,7 +34,8 @@ export type RoleIntentEvent =
     | { readonly kind: RoleIntent.Forge; readonly partId?: number }
     | { readonly kind: RoleIntent.Equip; readonly id: string; readonly manage?: boolean }
     | { readonly kind: RoleIntent.EquipPart; readonly partId: number }
-    | { readonly kind: RoleIntent.GemFilter };
+    | { readonly kind: RoleIntent.GemFilter }
+    | { readonly kind: RoleIntent.GemFilterPick; readonly id: number; readonly name: string };
 export enum RoleOutput {
     Render = 'render',
     SelectBag = 'selectBag',
@@ -46,6 +48,7 @@ export enum RoleOutput {
     OpenEquipInfo = 'openEquipInfo',
     OpenEquipEvolve = 'openEquipEvolve',
     OpenGemInfo = 'openGemInfo',
+    OpenGemFilter = 'openGemFilter',
     OpenMine = 'openMine',
     Tip = 'tip',
     Failed = 'failed',
@@ -64,6 +67,11 @@ export type RoleOutputEvent<T = IRoleSnapshot> =
     | { readonly kind: RoleOutput.OpenEquipInfo; readonly partId: number; readonly bagUniqueId?: string }
     | { readonly kind: RoleOutput.OpenEquipEvolve; readonly partId?: number; readonly tab?: EquipEvolveTab }
     | { readonly kind: RoleOutput.OpenGemInfo; readonly gemId: string }
+    | {
+        readonly kind: RoleOutput.OpenGemFilter;
+        readonly filters: readonly { readonly id: number; readonly name: string }[];
+        readonly selectedId: number;
+    }
     | { readonly kind: RoleOutput.OpenMine }
     | ({ readonly kind: RoleOutput.DecomposeDone } & IRoleDecomposeResult)
     | { readonly kind: RoleOutput.Tip; readonly text: string }

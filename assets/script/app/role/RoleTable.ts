@@ -63,6 +63,11 @@ export function sortBagEntries(entries: readonly IRoleBagEntry[]): IRoleBagEntry
     });
 }
 
+/** 宝石背包展示列表：已镶嵌（装备中）的宝石不再列出（2026-12-21 用户要求隐藏，不展示）。 */
+export function visibleGemBagEntries(entries: readonly IRoleGemEntry[]): IRoleGemEntry[] {
+    return entries.filter(entry => !entry.equipped);
+}
+
 export function bagCountText(entry: IRoleBagEntry): string {
     if (entry.kind === RoleBagKind.Equip) return '';
     return entry.count > 1 ? String(entry.count) : '';

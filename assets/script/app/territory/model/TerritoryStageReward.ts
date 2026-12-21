@@ -3,18 +3,18 @@
  *
  * 策划表（`PVP-关卡.xlsx`「章节关卡首通奖励表」C 列）为每个关卡写入图标名 JSON 数组，
  * 长度 = 该关在领地地图上的空格子数（没有 `buildingId` 的关卡站点）。一张地图按格号升序
- * 依次落位，每格只放 1 个奖励。图标名对应 `image/territory/stage_reward/` 下同名的图标帧
+ * 依次落位，每格只放 1 个奖励。图标名对应 `image/territory-stage-reward/` 下同名的图标帧
  * （`奖励_钻石_x档` 由美术原稿 `奖励_幻灵玉_x档` 按游戏内道具名改名）；配置里的
  * `公用_图标_紫宝箱01`（随机装备宝箱）在领地展示时改用新美术 `image/art/公用_图标_随机装备宝箱`
  * （原 `公用_图标_紫宝箱01.png` 仍被礼包 / 商店预制体按 uuid 共用，不覆盖）。
  *
  * 光效颜色按道具品质选：1 绿 / 2 蓝 / 3 紫 / ≥4 金（`task 2026-12-18`）。
  */
-export const TERRITORY_STAGE_REWARD_ART_ROOT = 'image/territory/stage_reward';
-export const TERRITORY_STAGE_REWARD_SHARED_ICON_ROOT = 'image/art';
+const TERRITORY_STAGE_REWARD_ART_ROOT = 'image/territory-stage-reward';
+const TERRITORY_STAGE_REWARD_SHARED_ICON_ROOT = 'image/art';
 export const TERRITORY_STAGE_REWARD_PURPLE_CHEST_ICON = '公用_图标_紫宝箱01';
 /** 领地首通奖励「随机装备宝箱」实际美术名（`image/art` 下）；配置图标名仍是 `公用_图标_紫宝箱01`，只换这张图。 */
-export const TERRITORY_STAGE_REWARD_EQUIP_CHEST_ART = '公用_图标_随机装备宝箱';
+const TERRITORY_STAGE_REWARD_EQUIP_CHEST_ART = '公用_图标_随机装备宝箱';
 
 /** 光圈序列帧数 / 播放帧率（美术 `奖励光_四色_v3`：24 帧、12fps、2 秒无缝循环）。 */
 export const TERRITORY_STAGE_REWARD_AURA_FRAME_COUNT = 24;

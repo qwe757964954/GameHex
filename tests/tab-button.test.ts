@@ -494,7 +494,7 @@ test('D2 页签禁用时显示锁并阻止点击，切换选中态不丢锁，�
     } });
     const view = new exports.TabButton();
     let click = () => {};
-    Object.assign(view, { lockIcon: makeFakeLockNode(), icon: {}, bg: {}, nameLabel: {}, node: {
+    Object.assign(view, { lockIcon: makeFakeLockNode(), redDot: { isValid: true, setRedDot() {} }, icon: {}, bg: {}, nameLabel: {}, node: {
         on(_event: string, handler: () => void, caller: unknown) { click = () => handler.call(caller); },
     } });
     let clicks = 0;

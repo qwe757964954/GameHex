@@ -25,6 +25,7 @@ export enum NewTreasureExtraResult {
     Busy = 'busy',
     ActivationBlocked = 'activation-blocked',
 }
+type TreasureRequest = Promise<NetRequestStatus> & { cancel?: () => void };
 type Result = NetRequestStatus | NewTreasureExtraResult;
 type TreasureInfo = CmdNewTreasureInfo;
 type ChestChangeListener = (slots: readonly IChestSlotData[]) => void;
@@ -73,8 +74,8 @@ export class NewTreasureRepository {
     private propRows: readonly IResPropertyRow[] = [];
     private itemRows: readonly IItemRefRow[] = [];
     private boxProRows: readonly IBoxProRow[] = [];
-    private readonly eventCaller = {};
-    private readonly pendingActions = new Set<string>();
+    private requests = new Set<TreasureRequest>();
+    private pendingActions = new Set<string>();
     private changeListener: ChestChangeListener | null = null;
     private isListening = false;
     private isLoading = false;
@@ -182,35 +183,40 @@ export class NewTreasureRepository {
     }
 
     loadCached(caller: object, onChange: ChestChangeListener, force = false): Promise<NetRequestStatus> {
+        if (!this.hasLoaded || this.stale || force) return this.load(caller, onChange);
+        this.attach(onChange);
+        this.render();
+        return Promise.resolve(NetRequestStatus.Ok);
+    }
+
+    private attach(onChange: ChestChangeListener): void {
         this.changeListener = onChange;
-        if (!this.isListening) {
-            GameNet.instance.addEvent(TREASURE_BROADCAST, this.eventCaller, this.onBroadcast);
-            this.isListening = true;
-        }
-        if (this.hasLoaded && !this.stale && !force) {
-            this.render();
-            return Promise.resolve(NetRequestStatus.Ok);
-        }
-        return this.load(caller, onChange);
+        if (this.isListening) return;
+        const session = this.requests;
+        GameNet.instance.addEvent(TREASURE_BROADCAST, this, (message: unknown) => {
+            if (this.requests === session) this.onBroadcast(message);
+        });
+        this.isListening = true;
     }
 
     async load(caller: object, onChange: ChestChangeListener): Promise<NetRequestStatus> {
-        this.changeListener = onChange;
-        if (!this.isListening) {
-            GameNet.instance.addEvent(TREASURE_BROADCAST, this.eventCaller, this.onBroadcast);
-            this.isListening = true;
-        }
+        this.attach(onChange);
         if (this.isLoading) return NetRequestStatus.Ok;
+        const session = this.requests;
         this.isLoading = true;
         try {
             await this.loadConfig();
-            const received: { value: boolean } = { value: false };
-            const status = await GameNet.sendRequest(() => new RequestNewTreasureInfoList({}, caller, (rsp) => {
-                    this.replaceInfos(rsp?.infos ?? []);
-                    received.value = true;
-                }), { timeoutMs: READ_TIMEOUT_MS, tag: 'NewTreasure' });
+            if (session !== this.requests) return NetRequestStatus.Failed;
+            let received = false;
+            const request = new RequestNewTreasureInfoList({}, caller, (rsp) => {
+                if (session !== this.requests) return;
+                this.replaceInfos(rsp?.infos ?? []);
+                received = true;
+            });
+            const status = await this.send(() => request, READ_TIMEOUT_MS);
+            if (session !== this.requests) return NetRequestStatus.Failed;
             if (status !== NetRequestStatus.Ok) return status;
-            if (!received.value) return NetRequestStatus.Failed;
+            if (!received) return NetRequestStatus.Failed;
             this.hasLoaded = true;
             this.stale = false;
             return NetRequestStatus.Ok;
@@ -218,7 +224,7 @@ export class NewTreasureRepository {
             console.warn('[NewTreasure] 加载宝箱队列失败', error);
             return NetRequestStatus.Failed;
         } finally {
-            this.isLoading = false;
+            if (session === this.requests) this.isLoading = false;
         }
     }
 
@@ -233,8 +239,6 @@ export class NewTreasureRepository {
     resetSession(): void {
         this.dispose();
         this.infos.clear();
-        this.pendingActions.clear();
-        this.isLoading = false;
         this.hasLoaded = false;
         this.stale = false;
     }
@@ -242,63 +246,72 @@ export class NewTreasureRepository {
     async activate(index: number): Promise<Result> {
         if (!this.isValidIndex(index)) return NetRequestStatus.Failed;
         if (!this.slots[index - 1].canActivate) return NewTreasureExtraResult.ActivationBlocked;
-        return this.withPendingAction('activate', async () => {
+        return this.withPendingAction('activate', async (session) => {
             let updated = false;
-            const request = new RequestNewTreasureActivate({ index }, undefined, (rsp) => {
+            const request = new RequestNewTreasureActivate({ index }, this, (rsp) => {
+                if (session !== this.requests) return;
                 if (rsp?.info) {
                     this.upsertInfo(rsp.info);
                     updated = true;
                 }
             });
             request.allowRetry = false;
-            const result = await this.send(request, WRITE_TIMEOUT_MS);
+            const result = await this.send(() => request, WRITE_TIMEOUT_MS);
             return this.settledResult(result, updated);
         });
     }
 
     async fastOpen(index: number): Promise<Result> {
         if (!this.isValidIndex(index)) return NetRequestStatus.Failed;
-        return this.withPendingAction(`${index}:fastOpen`, async () => {
+        return this.withPendingAction(`${index}:fastOpen`, async (session) => {
             let succeeded = false;
-            const request = new RequestNewTreasureFastOpen({ index }, undefined, (rsp) => {
+            const request = new RequestNewTreasureFastOpen({ index }, this, (rsp) => {
+                if (session !== this.requests) return;
                 if (rsp?.succ !== 1) return;
                 this.removeInfo(rsp.index);
                 succeeded = true;
-                if (rsp.tlCmdGoods?.length) this.presentRewards(rsp.tlCmdGoods);
+                if (session === this.requests && rsp.tlCmdGoods?.length) this.presentRewards(rsp.tlCmdGoods);
             });
             request.allowRetry = false;
-            const result = await this.send(request, WRITE_TIMEOUT_MS);
+            const result = await this.send(() => request, WRITE_TIMEOUT_MS);
             return this.settledResult(result, succeeded);
         });
     }
 
     async open(index: number): Promise<Result> {
         if (!this.isValidIndex(index)) return NetRequestStatus.Failed;
-        return this.withPendingAction(`${index}:open`, async () => {
+        return this.withPendingAction(`${index}:open`, async (session) => {
             let succeeded = false;
             let hasProtocol = true;
-            const result = await GameNet.sendRequest(() => {
+            const result = await this.send(() => {
                 hasProtocol = GameNet.instance.protoMgr?.getMessageId('CmdNewTreasureOpenReqMsg') != null;
                 if (!hasProtocol) throw new Error('未提供开箱响应消息号');
-                const request = new RequestNewTreasureOpen({ index }, undefined, (rsp) => {
+                const request = new RequestNewTreasureOpen({ index }, this, (rsp) => {
+                    if (session !== this.requests) return;
                     if (rsp?.succ !== 1) return;
                     this.removeInfo(rsp.index);
                     succeeded = true;
-                    if (rsp.tlCmdGoods?.length) this.presentRewards(rsp.tlCmdGoods);
+                    if (session === this.requests && rsp.tlCmdGoods?.length) this.presentRewards(rsp.tlCmdGoods);
                 });
                 request.allowRetry = false;
                 return request;
-            }, { timeoutMs: WRITE_TIMEOUT_MS, tag: 'NewTreasure' });
+            }, WRITE_TIMEOUT_MS);
             return hasProtocol ? this.settledResult(result, succeeded) : NewTreasureExtraResult.ProtocolMissing;
         });
     }
 
     dispose(): void {
+        const pending = this.requests;
+        this.requests = new Set();
+        this.pendingActions = new Set();
+        this.isLoading = false;
         this.changeListener = null;
         if (this.isListening) {
-            GameNet.instance.removeCallerEvent(this.eventCaller);
+            GameNet.instance.removeCallerEvent(this);
             this.isListening = false;
         }
+        for (const request of pending) request.cancel?.();
+        pending.clear();
     }
 
     private settledResult(result: Result, applied: boolean): Result {
@@ -306,17 +319,31 @@ export class NewTreasureRepository {
         return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
     }
 
-    private async send<Req, Rsp>(request: RequestMsg<Req, Rsp>, timeoutMs: number): Promise<Result> {
-        return GameNet.sendRequest(() => request, { timeoutMs, tag: 'NewTreasure' });
+    private async send(make: () => unknown, timeoutMs: number): Promise<NetRequestStatus> {
+        const session = this.requests;
+        const request: TreasureRequest = GameNet.sendRequest(make, { timeoutMs, tag: 'NewTreasure' });
+        if (session !== this.requests) {
+            request.cancel?.();
+            return NetRequestStatus.Failed;
+        }
+        session.add(request);
+        try {
+            const result = await request;
+            return session === this.requests ? result : NetRequestStatus.Failed;
+        } finally {
+            session.delete(request);
+        }
     }
 
-    private async withPendingAction(key: string, perform: () => Promise<Result>): Promise<Result> {
-        if (this.pendingActions.has(key)) return NewTreasureExtraResult.Busy;
-        this.pendingActions.add(key);
+    private async withPendingAction(key: string, perform: (session: Set<TreasureRequest>) => Promise<Result>): Promise<Result> {
+        const pending = this.pendingActions;
+        if (pending.has(key)) return NewTreasureExtraResult.Busy;
+        pending.add(key);
         try {
-            return await perform();
+            const result = await perform(this.requests);
+            return pending === this.pendingActions ? result : NetRequestStatus.Failed;
         } finally {
-            this.pendingActions.delete(key);
+            pending.delete(key);
         }
     }
 

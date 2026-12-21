@@ -1,6 +1,7 @@
 import { createServer, get } from 'node:http';
 import { spawn } from 'node:child_process';
 import { mkdir, open, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { normalizeTerritoryMap, TerritoryValidationError } from './formats/territory-format.js';
@@ -10,6 +11,8 @@ import { hexNeighbors } from './formats/hex-grid.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const presetDir = join(root, 'presets', 'gamemap');
+// 五方图仅在编辑器中使用，放在 copy_maps.py 批量发布范围之外。
+const previewDir = join(presetDir, 'preview');
 const territoryPresetDir = join(root, 'presets', 'territory');
 // 大地图布局预设（编辑器保存到这里；发布时才写 assets）。
 const bigmapPresetDir = join(root, 'presets', 'bigmap');
@@ -380,7 +383,7 @@ function validatePreset(data, id) {
     throw new RequestError(version >= 3 ? '地图尺寸必须为 4~60 列、4~60 行' : '地图尺寸必须为 4~30 列、4~60 偶数行');
   }
   const playerCount = data.playerCount == null ? 2 : data.playerCount;
-  if (playerCount !== 2 && playerCount !== 3 && playerCount !== 4) throw new RequestError('对局人数必须是 2、3 或 4');
+  if (![2, 3, 4, 5].includes(playerCount)) throw new RequestError('地图须为 2 至 5 方');
   const cityMode = data.cityMode == null ? 'fixed' : data.cityMode;
   if (cityMode !== 'fixed' && cityMode !== 'select') throw new RequestError('主城模式必须是 fixed（固定主城）或 select（自选主城）');
   const mirrorVertical = data.mirrorVertical === true;
@@ -392,17 +395,18 @@ function validatePreset(data, id) {
   // 预设生成三处都要守，否则绕开编辑器就能塞进不合规的图。
   // 2 人**不锁**：上下镜像默认开、可自行关闭（策划摆非对称装饰时要关得掉）。关掉时 ascii 存整场，
   // 下面的 expectedRows 按 mirrorVertical 现算，两种都成立。
-  const forcedMirror = playerCount === 3 ? { vertical: false, horizontal: false } : null;
+  const forcedMirror = playerCount === 3 || playerCount === 5 ? { vertical: false, horizontal: false } : null;
   if (forcedMirror && (mirrorVertical !== forcedMirror.vertical
       || mirrorHorizontal !== forcedMirror.horizontal || data.mirror180 === true)) {
+    if (playerCount === 5) throw new RequestError('5 方地图必须关闭镜像');
     throw new RequestError('3 人地图必须关闭镜像（3 是奇数，翻转配不出第三块分区）');
   }
   // 2 人的 180° 与"锁不锁镜像"无关，单独拦：它把 1 区转到对角，不是上下对折。
   if (playerCount === 2 && data.mirror180 === true) {
     throw new RequestError('2 人地图不能用 180° 旋转镜像（会把 1 区转到对角，要用就用上下镜像）');
   }
-  const invalidToken = version <= 1 ? /[^.#-]/ : version === 2 ? /[^.#N-]/ : /[^.#N01234-]/;
-  const allowedText = version <= 1 ? '.#-' : version === 2 ? '.#N-' : '.01234（# / - / N 为别名）';
+  const invalidToken = version <= 1 ? /[^.#-]/ : version === 2 ? /[^.#N-]/ : playerCount === 5 ? /[^.#N012345-]/ : /[^.#N01234-]/;
+  const allowedText = version <= 1 ? '.#-' : version === 2 ? '.#N-' : playerCount === 5 ? '.012345（# / - / N 为别名）' : '.01234（# / - / N 为别名）';
   // 镜像开启时只存 1 区所在的象限；列压缩自 v3 起生效。
   const expectedRows = data.mirror180 === true ? rows / 2 : mirrorVertical ? Math.ceil(rows / 2) : rows;
   const expectedColumns = version >= 3 && mirrorHorizontal ? Math.ceil(columns / 2) : columns;
@@ -592,7 +596,7 @@ async function readBody(req) {
   return JSON.parse(body);
 }
 
-await mkdir(presetDir, { recursive: true });
+await mkdir(previewDir, { recursive: true });
 await mkdir(territoryPresetDir, { recursive: true });
 await mkdir(bigmapPresetDir, { recursive: true });
 
@@ -635,16 +639,24 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/presets') {
-      const names = (await readdir(presetDir)).filter((name) => name.endsWith('.json') && idPattern.test(name.slice(0, -5)));
+      const files = [];
+      for (const dir of [presetDir, previewDir]) {
+        for (const name of await readdir(dir)) {
+          if (name.endsWith('.json') && idPattern.test(name.slice(0, -5))) files.push({ dir, name });
+        }
+      }
       const presets = [];
       // 单张预设坏掉不能拖垮整包列表：以前这里直接上抛，/api/presets 整包 400，
       // 编辑器连其它好图都载不进来 —— 界面上表现为「地图一张都不显示」，
       // 而真正的原因只藏在一条一闪而过的提示里。跳过坏图并把原因回传给前端。
       const warnings = [];
-      for (const name of names) {
+      for (const { dir, name } of files) {
         const id = name.slice(0, -5);
         try {
-          presets.push(validatePreset(JSON.parse(await readFile(join(presetDir, name), 'utf8')), id));
+          const preset = validatePreset(JSON.parse(await readFile(join(dir, name), 'utf8')), id);
+          if ((preset.playerCount === 5) !== (dir === previewDir)) throw new RequestError('五方图应单独存入 gamemap/preview，普通地图存入 gamemap');
+          if (dir === previewDir && existsSync(join(presetDir, name))) throw new RequestError('预设 ID 与普通地图重复');
+          presets.push(preset);
         } catch (error) {
           if (!(error instanceof RequestError) && !(error instanceof SyntaxError)) throw error;
           warnings.push({ id, error: error.message });
@@ -881,13 +893,16 @@ const server = createServer(async (req, res) => {
     const match = /^\/api\/presets\/([^/]+)$/.exec(url.pathname);
     if (!match || !idPattern.test(match[1])) { json(res, 404, { error: '页面或预设不存在' }); return; }
     const id = match[1];
-    const path = join(presetDir, id + '.json');
+    const normalPath = join(presetDir, id + '.json');
+    const previewPath = join(previewDir, id + '.json');
     if (req.method === 'PUT') {
       const preset = validatePreset(await readBody(req), id);
-      await writeJsonAtomic(path, preset);
+      const preview = preset.playerCount === 5;
+      if (existsSync(preview ? normalPath : previewPath)) throw new RequestError('普通地图和五方图不能共用 ID，请更换地图 ID');
+      await writeJsonAtomic(preview ? previewPath : normalPath, preset);
       json(res, 200, { preset });
     } else if (req.method === 'DELETE') {
-      try { await unlink(path); }
+      try { await unlink(existsSync(normalPath) ? normalPath : previewPath); }
       catch (error) {
         if (error.code === 'ENOENT') { json(res, 404, { error: '预设不存在' }); return; }
         throw error;

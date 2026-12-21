@@ -974,10 +974,8 @@ test('prefab 存在，根节点是第一个 `cc.Node` 且 `cc.Prefab.data` 指�
     assert.equal(PREFAB_NODES[0]!._name, 'Hang');
     assert.equal(PREFAB_NODES[0]!._parent as unknown, null, '根节点没有父节点');
     assert.deepEqual(transformOf('Hang'), { w: 720, h: 1280, ax: 0.5, ay: 0.5 });
-    // 57 = 半透明底板 `Dim` + 弹窗底板 + 标题牌/关闭/标题 + 插画 + 进度条 3 + 产出 2×3 + 奖励框/装饰
-    //      + 奖励虚拟列表「RewardGrid + Content」+ 按钮 2 + 倍率角标 4 + 月卡条 7
-    //      + 连接扣 2 + 文字若干（2026-11 蓝湖稿；单格由公共 ui/common/RewardItem.prefab 实例化）
-    assert.equal(PREFAB_NODES.length, 57, '节点数变了先确认结构（编辑器往返不会改数量）');
+    // 61 = 原蓝湖稿 57 个视觉节点 + 快速征收 / 领取 / 倍率 / 月卡购买各 1 个独立点击热区
+    assert.equal(PREFAB_NODES.length, 61, '节点数变了先确认结构（编辑器往返不会改数量）');
 });
 
 test('hang › ⚠️ 所有节点的 `_layer` 都是 UI_2D（落在 DEFAULT 会让整棵子树不渲染）', () => {
@@ -1084,10 +1082,13 @@ test('⚠️ 层序铁律：`Dim` 压底、`PopBg` 紧随其后（弹窗底板�
         'Gain1',
         'Gain2',
         'SweepBtn',
+        'SweepHitArea',
         'ClaimBtn',
+        'ClaimHitArea',
         'LevelHint',
         'AdCountText',
         'GearSwitch',
+        'GearSwitchHitArea',
         'MonthCardBar',
         'RopeL',
         'RopeR',
@@ -1467,7 +1468,7 @@ test('⚠️ 脚本属性接线：每个 `@property` 都指向正确的节点 / 
     };
 
     assert.equal(nameOfRef(page!.header), 'TitleBg');
-    assert.equal(nameOfRef(page!.claimButton), 'ClaimBtn');
+    assert.equal(nameOfRef(page!.claimButton), 'ClaimHitArea');
     assert.equal(nameOfRef(page!.progressBar), 'SweepBar');
     assert.equal(nameOfRef(page!.timeLabel), 'TimeText');
     assert.equal(nameOfRef(page!.maxBadge), 'MaxBadge');
@@ -1478,7 +1479,7 @@ test('⚠️ 脚本属性接线：每个 `@property` 都指向正确的节点 / 
     assert.equal(nameOfRef(page!.gearSwitch), 'GearSwitch');
     assert.equal(nameOfRef(page!.monthCardBar), 'MonthCardBar');
     assert.equal(nameOfRef(page!.monthCardEntry), 'Entry');
-    assert.equal(nameOfRef(page!.monthCardBuy), 'BuyBtn');
+    assert.equal(nameOfRef(page!.monthCardBuy), 'BuyHitArea');
     assert.equal(nameOfRef(page!.monthCardPriceLabel), 'Price');
     // 组件引用要指向**组件**本身，不是节点（指向节点时 tsc 会红，但手改 JSON 就会静默失效）
     assert.equal((PREFAB[(page!.progressBar as { __id__: number }).__id__] as Record<string, unknown>).__type__, 'cc.ProgressBar');
@@ -1556,14 +1557,35 @@ test('⚠️ 三个按钮的文案都落在**子 Label** 上（FGUI 的 `icon` �
 
 test('⚠️ 按钮的缩放反馈：`cc.Button._transition = 3(SCALE)` + `_zoomScale`（照抄 FGUI 的 `downEffect`）', () => {
     // FGUI `按钮_公用_9Gone` / `按钮_快速征收` / `按钮_切换` 都是 `downEffect="scale" downEffectValue="0.8"`
-    for (const path of ['Hang/CloseBtn', 'Hang/SweepBtn', 'Hang/ClaimBtn', 'Hang/GearSwitch']) {        const btn = compOfType(path, 'cc.Button');
+    for (const path of ['Hang/CloseBtn', 'Hang/SweepHitArea', 'Hang/ClaimHitArea', 'Hang/GearSwitchHitArea']) {
+        const btn = compOfType(path, 'cc.Button');
         assert.equal(btn._transition, 3, `${path} 应当是 SCALE 过渡`);
         assert.equal(btn._zoomScale, 0.8, `${path} 的缩放 0.8`);
     }
     // ⚠️ 例外：`按钮_公共_通用` 的 `downEffectValue="0.9"`（小箭头）
     assert.equal(compOfType('Hang/GearSwitch/Arrow', 'cc.Button')._zoomScale, 0.9);
     // ⚠️ 再一个例外：`按钮_月卡` 组件**没有** `downEffect` ⇒ 走 `buttonPayload` 的默认 0.94
-    assert.equal(compOfType('Hang/MonthCardBar/BuyBtn', 'cc.Button')._zoomScale, 0.94);
+    assert.equal(compOfType('Hang/MonthCardBar/BuyHitArea', 'cc.Button')._zoomScale, 0.94);
+});
+
+test('⚠️ 按钮热区与视觉缩放分离：底图、图标和文字随原按钮整体缩放', () => {
+    for (const [visualPath, hitPath] of [
+        ['Hang/SweepBtn', 'Hang/SweepHitArea'],
+        ['Hang/ClaimBtn', 'Hang/ClaimHitArea'],
+        ['Hang/GearSwitch', 'Hang/GearSwitchHitArea'],
+        ['Hang/MonthCardBar/BuyBtn', 'Hang/MonthCardBar/BuyHitArea'],
+    ] as const) {
+        const visual = node(visualPath);
+        const hit = node(hitPath);
+        const button = compOfType(hitPath, 'cc.Button');
+        assert.equal(hasCompType(visualPath, 'cc.Button'), false, `${visualPath} 不再承担点击热区`);
+        assert.equal((button._target as { __id__: number }).__id__, PREFAB.indexOf(visual), `${hitPath} 必须缩放 ${visualPath}`);
+        assert.equal((hit._parent as { __id__: number }).__id__, (visual._parent as { __id__: number }).__id__,
+            `${hitPath} 不能继承视觉节点的缩放`);
+        assert.deepEqual(hit._lpos, visual._lpos, `${hitPath} 与原按钮位置一致`);
+        assert.deepEqual(compOfType(hitPath, 'cc.UITransform')._contentSize,
+            compOfType(visualPath, 'cc.UITransform')._contentSize, `${hitPath} 与原按钮尺寸一致`);
+    }
 });
 
 test('⚠️ 动态图必须在 prefab 里留空（`null` 是「运行时填」的标记，不是漏图）', () => {
@@ -1827,8 +1849,8 @@ test('🔴 `MAX` 角标：新稿无此元素 ⇒ prefab 默认隐藏，运行时
 test('🔴 click 监听必须挂在**真挂了 `cc.Button` 的节点**上（挂错 = 死按钮，且一条错都不报）', () => {
     const page = src('HangPage.ts');
     const CLICK_BOUND: Readonly<Record<string, string>> = {
-        claimButton: 'Hang/ClaimBtn',
-        monthCardBuy: 'Hang/MonthCardBar/BuyBtn',
+        claimButton: 'Hang/ClaimHitArea',
+        monthCardBuy: 'Hang/MonthCardBar/BuyHitArea',
     };
     assert.match(page, /this\.header\.bindClose\(\(\) => this\._onTapClose\(\)\);/);
     assert.equal(hasCompType('Hang/TitleBg', 'cc.Sprite'), true, '`TitleBg` 上必须有木牌 Sprite');
@@ -1838,9 +1860,13 @@ test('🔴 click 监听必须挂在**真挂了 `cc.Button` 的节点**上（挂�
         assert.equal(hasCompType(path, 'cc.Button'), true,
             `${path} 上必须有 cc.Button，否则 CLICK 永远不触发（静默死按钮）`);
     }
-    // 两个子件也走 `Button.EventType.CLICK`，同样要有 Button
-    for (const path of ['Hang/SweepBtn', 'Hang/GearSwitch']) {
+    // 两个子件也监听各自独立热区的 `Button.EventType.CLICK`
+    for (const [path, script] of [
+        ['Hang/SweepHitArea', 'HangSweepButton.ts'],
+        ['Hang/GearSwitchHitArea', 'HangGearSwitch.ts'],
+    ] as const) {
         assert.equal(hasCompType(path, 'cc.Button'), true, `${path} 上必须有 cc.Button`);
+        assert.match(src(script), /this\.button\.node\.on\(Button\.EventType\.CLICK, this\._handleClick, this\);/);
     }
     // ⚠️ 例外（踩过）：月卡入口在 FGUI 原稿里是 `<loader id="n77_" name="taskBtn" …>` ——
     //    **不是按钮**，迁过来只有 `cc.Sprite`。老端也是手动开的触摸

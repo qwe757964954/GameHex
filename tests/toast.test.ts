@@ -171,6 +171,8 @@ function buildFixture() {
 
     // 假 PopupManager：只实现 PopupBase 用到的那几个成员。
     const state: { live: any; created: number; serial: number } = { live: null, created: 0, serial: 0 };
+    const label = new Label();
+    label.node = new Node('Label');
     const manager = {
         get inst() { return manager; },
         owns: (popup: any) => state.live === popup,
@@ -178,8 +180,6 @@ function buildFixture() {
             if (state.live && state.live.isPopupOpen) return state.live; // 同类单实例
             const toast = new cls();
             toast.node = new Node('Toast');
-            toast.panel = barNode;
-            toast.panelSprite = panelSprite;
             toast.label = label;
             state.created += 1;
             state.live = toast;
@@ -196,30 +196,6 @@ function buildFixture() {
         },
     };
 
-    // 底条 / 文字节点的组件：onInit 里的 _applyLayout 依赖它们
-    const barNode = new Node('Bar');
-    const barTransform = new UITransform();
-    barNode.attach(barTransform);
-    const panelSprite = new Sprite();
-    barNode.attach(panelSprite);
-    // 记录「文字框被设尺寸」时 Label 的 overflow —— 用来锁住「先切 SHRINK 再设 contentSize」
-    // 这条项目铁律（顺序反了的话 `setContentSize` 会被文本实测尺寸覆盖，看着设了其实没生效）。
-    const probe: { overflowWhenLabelResized: number | null; wrapWhenLabelResized: boolean | null } = {
-        overflowWhenLabelResized: null,
-        wrapWhenLabelResized: null,
-    };
-    const label = new Label();
-    const labelNode = new Node('Label');
-    const labelTransform = new UITransform();
-    const rawSetContentSize = labelTransform.setContentSize.bind(labelTransform);
-    labelTransform.setContentSize = (width: number, height: number) => {
-        probe.overflowWhenLabelResized = label.overflow;
-        probe.wrapWhenLabelResized = label.enableWrapText;
-        rawSetContentSize(width, height);
-    };
-    labelNode.attach(labelTransform);
-    label.node = labelNode;
-
     const { PopupBase } = loadModule('assets/script/framework/ui/PopupBase.ts', {
         cc,
         'assets/script/framework/ui/PopupDef.ts': PopupDef,
@@ -231,11 +207,11 @@ function buildFixture() {
         'assets/script/framework/ui/PopupDef.ts': PopupDef,
     });
 
-    return { Toast, manager, state, panelSprite, barTransform, label, labelNode, Label, probe, UITransform };
+    return { Toast, manager, state, label, Label };
 }
 
 test('Toast 按队列依次播放，放空后自行关闭，再来消息能重新打开', async () => {
-    const { Toast, state, panelSprite, barTransform, label, labelNode, Label, probe, UITransform } = buildFixture();
+    const { Toast, state } = buildFixture();
 
     Toast.show('第一条');
     await flushMicrotasks();
@@ -248,23 +224,6 @@ test('Toast 按队列依次播放，放空后自行关闭，再来消息能重�
     assert.equal(first.isPopupOpen, true);
     // 吐司不抢输入：不接受点空白关闭
     assert.equal(first.closeOnBlank, false);
-    // onInit 已按 @property 摆好底条与文字框（430×56 / 430−2×48）
-    assert.deepEqual(barTransform.contentSize, { width: 430, height: 56 });
-    assert.deepEqual(
-        labelNode.getComponent(UITransform)!.contentSize,
-        { width: 334, height: 56 },
-        '文字可用宽度 = 底条宽 − 2×内边距',
-    );
-    // 铁律：先切 SHRINK + 关折行，再设 contentSize；顺序反了尺寸会被文本实测值覆盖
-    assert.equal(probe.overflowWhenLabelResized, Label.Overflow.SHRINK);
-    assert.equal(probe.wrapWhenLabelResized, false, '吐司不折行，只缩字');
-    assert.equal(label.overflow, Label.Overflow.SHRINK);
-    // 底条 = 聊天条同款「60% 黑」：`rgba(0,0,0,153)`（hud_chat_bar.png 实测像素）
-    assert.deepEqual(
-        { r: panelSprite.color!.r, g: panelSprite.color!.g, b: panelSprite.color!.b, a: panelSprite.color!.a },
-        { r: 0, g: 0, b: 0, a: 153 },
-        '底条应为 60% 黑的半透明底框（对齐聊天条）',
-    );
 
     // 连着来两条：不该开第二个实例，而是排队
     Toast.show('第二条');
@@ -296,72 +255,85 @@ test('Toast 按队列依次播放，放空后自行关闭，再来消息能重�
     assert.equal(state.live.currentText, '第四条');
 });
 
-test('样式口径：吐司与主界面聊天条（BottomHud/ChatBar/ChatMsg）是同一套字 + 同一块黑底', async () => {
-    const { Toast, state, label } = buildFixture();
-    Toast.show('对齐聊天条');
-    await flushMicrotasks();
-    const toast = state.live;
-    assert.ok(toast, '实例没起来');
-
+test('样式口径：吐司的 Label 与主界面聊天条（ChatBar/ChatMsg）是同一套字 + 同一块黑底', () => {
     // 聊天条上的消息正文：ArenaRoot/BottomHud/ChatMsg（HUD 上唯一的"黑底说明文字"）
     const arena = JSON.parse(readFileSync(assetPath('ui/main/ArenaRoot.prefab'), 'utf8')) as any[];
     const chat = arena.find((item) => item.__type__ === 'cc.Label'
         && typeof item._string === 'string' && item._string.indexOf('空空如也') >= 0);
     assert.ok(chat, '聊天条消息 Label 改文案了？找不到 "空空如也消息~"');
 
-    const toastText = {
-        r: toast.fontColor.r,
-        g: toast.fontColor.g,
-        b: toast.fontColor.b,
-        a: toast.fontColor.a,
-    };
-    const chatText = { r: chat._color.r, g: chat._color.g, b: chat._color.b, a: chat._color.a };
-    assert.equal(toast.fontSize, chat._fontSize, '字号要和聊天条一致');
-    assert.equal(toast.lineHeight, chat._lineHeight, '行高要和聊天条一致');
-    assert.equal(toast.letterSpacing, chat._spacingX, '字距要和聊天条一致');
-    assert.equal(toast.fontFamily, chat._fontFamily, '字体族要和聊天条一致');
-    assert.deepEqual(toastText, chatText, '字色（含 alpha 145 ≈ 57% 白）要和聊天条一致');
-    assert.equal(chat._isBold, true, '聊天条正文是加粗的；下面那条断言就是在核这个前提');
+    const prefab = JSON.parse(readFileSync(assetPath('ui/common/Toast.prefab'), 'utf8')) as any[];
+    const label = prefab.find((item) => item.__type__ === 'cc.Label');
+    assert.ok(label, 'Toast.prefab 里找不到 Label');
 
-    // 真正生效的是运行时写进 Label 的那份（prefab 里的值会被 `_applyTextStyle` 覆盖）
-    assert.equal(label.fontSize, chat._fontSize);
-    assert.equal(label.lineHeight, chat._lineHeight);
-    assert.equal(label.spacingX, chat._spacingX);
-    assert.equal(label.fontFamily, chat._fontFamily);
-    assert.equal(label.isBold, true, '吐司文字跟着聊天条加粗');
+    const chatText = { r: chat._color.r, g: chat._color.g, b: chat._color.b, a: chat._color.a };
+    assert.equal(label._fontSize, chat._fontSize, '字号要和聊天条一致');
+    assert.equal(label._lineHeight, chat._lineHeight, '行高要和聊天条一致');
+    assert.equal(label._spacingX, chat._spacingX, '字距要和聊天条一致');
+    assert.equal(label._fontFamily, chat._fontFamily, '字体族要和聊天条一致');
+    assert.equal(label._isBold, true, '聊天条正文加粗；吐司文字也跟着加粗');
     assert.deepEqual(
-        { r: label.color!.r, g: label.color!.g, b: label.color!.b, a: label.color!.a },
+        { r: label._color.r, g: label._color.g, b: label._color.b, a: label._color.a },
         chatText,
+        '字色（含 alpha 145 ≈ 57% 白）要和聊天条一致',
     );
 
     // 底条 60% 黑：取自聊天条底图 `image/main/hud/hud_chat_bar.png` 的实测像素 rgba(0,0,0,153)
+    const sprite = prefab.find((item) => item.__type__ === 'cc.Sprite');
+    assert.ok(sprite, 'Toast.prefab 里找不到底条 Sprite');
     assert.deepEqual(
-        { r: toast.barColor.r, g: toast.barColor.g, b: toast.barColor.b, a: toast.barColor.a },
+        { r: sprite._color.r, g: sprite._color.g, b: sprite._color.b, a: sprite._color.a },
         { r: 0, g: 0, b: 0, a: 153 },
         '底条必须是聊天条同款 60% 黑',
     );
 });
 
-test('Toast.prefab 里序列化的样式与脚本 @property 默认值一致（编辑器预览 = 运行时）', () => {
+test('Toast.prefab 承载全部静态样式与 Widget 适配，Toast.ts 不再回写 Label 样式和尺寸', () => {
     const prefab = JSON.parse(readFileSync(assetPath('ui/common/Toast.prefab'), 'utf8')) as any[];
     // 自定义组件的 __type__ 是脚本 uuid 的压缩串，不是 cc.* —— 全文件只有这一个。
     const comp = prefab.find((item) => typeof item.__type__ === 'string' && !item.__type__.startsWith('cc.'));
     assert.ok(comp, 'Toast.prefab 里找不到 Toast 组件');
-    const label = prefab.find((item) => item.__type__ === 'cc.Label');
-    assert.ok(label, 'Toast.prefab 里找不到 Label');
+    assert.equal(comp.duration, 2);
+    assert.equal(prefab[comp.label.__id__].__type__, 'cc.Label', 'Toast.label 应指向 Label 组件');
+    for (const removed of ['panel', 'panelSprite', 'barWidth', 'barHeight', 'cornerRadius', 'barColor', 'paddingX', 'fontSize', 'lineHeight', 'fontColor', 'letterSpacing', 'fontFamily']) {
+        assert.equal(removed in comp, false, `静态配置 ${removed} 只应存在于 prefab，不再挂在 Toast 组件上`);
+    }
 
-    assert.equal(comp.barWidth, 430);
-    assert.equal(comp.barHeight, 56, 'prefab 的底条高度要和脚本默认值一致');
-    assert.deepEqual(
-        { r: comp.barColor.r, g: comp.barColor.g, b: comp.barColor.b, a: comp.barColor.a },
-        { r: 0, g: 0, b: 0, a: 153 },
-        'prefab 里的底条色不能还是老的 #1D313F 不透明',
-    );
-    assert.equal(comp.fontSize, label._fontSize, 'prefab 的 fontSize 与 Label 对不上');
-    assert.equal(comp.lineHeight, label._lineHeight, 'prefab 的 lineHeight 与 Label 对不上');
-    assert.equal(label._color.a, comp.fontColor.a, 'prefab 的 Label 字色 alpha 与 @property 对不上');
-    assert.equal(label._spacingX, comp.letterSpacing);
-    assert.equal(label._fontFamily, comp.fontFamily);
+    const barNodeId = prefab.findIndex((item) => item.__type__ === 'cc.Node' && item._name === 'Bar');
+    const labelNodeId = prefab.findIndex((item) => item.__type__ === 'cc.Node' && item._name === 'Label');
+    assert.ok(barNodeId > 0 && labelNodeId > 0, 'Toast.prefab 缺少 Bar / Label 节点');
+
+    const barUi = prefab.find((item) => item.__type__ === 'cc.UITransform' && item.node.__id__ === barNodeId);
+    assert.deepEqual(barUi._contentSize, { __type__: 'cc.Size', width: 430, height: 56 });
+    const barWidget = prefab.find((item) => item.__type__ === 'cc.Widget' && item.node.__id__ === barNodeId);
+    assert.ok(barWidget, 'Bar 需要 Widget 居中适配');
+    assert.equal(barWidget._enabled, true);
+    assert.equal(barWidget._alignFlags, 18, 'Bar 水平垂直居中（CENTER|MID）');
+    assert.equal(barWidget._horizontalCenter, 0);
+    assert.equal(barWidget._verticalCenter, 0);
+    assert.equal(barWidget._alignMode, 2, 'Widget 对齐模式应为 ALWAYS');
+
+    const labelUi = prefab.find((item) => item.__type__ === 'cc.UITransform' && item.node.__id__ === labelNodeId);
+    assert.deepEqual(labelUi._contentSize, { __type__: 'cc.Size', width: 334, height: 56 });
+    const labelWidget = prefab.find((item) => item.__type__ === 'cc.Widget' && item.node.__id__ === labelNodeId);
+    assert.ok(labelWidget, 'Label 需要 Widget 适配底条宽度');
+    assert.equal(labelWidget._enabled, true);
+    assert.equal(labelWidget._alignFlags, 45, 'Label 四边对齐到 Bar，左右各留 48 内边距');
+    assert.equal(labelWidget._left, 48);
+    assert.equal(labelWidget._right, 48);
+    assert.equal(labelWidget._top, 0);
+    assert.equal(labelWidget._bottom, 0);
+    assert.equal(labelWidget._alignMode, 2);
+
+    const label = prefab.find((item) => item.__type__ === 'cc.Label' && item.node.__id__ === labelNodeId);
+    assert.equal(label._overflow, 2, 'Label 溢出策略为 SHRINK：文案超宽只缩字');
+    assert.equal(label._enableWrapText, false, '吐司不折行');
+    assert.equal(label._horizontalAlign, 1);
+    assert.equal(label._verticalAlign, 1);
+
+    const source = readFileSync('assets/script/app/common/Toast.ts', 'utf8');
+    assert.doesNotMatch(source, /setContentSize|applyLayout|applyTextStyle/, 'Toast.ts 不再设置任何节点尺寸');
+    assert.doesNotMatch(source, /label\.(overflow|enableWrapText|fontSize|lineHeight|color|isBold|spacingX|fontFamily)\s*=/, 'Label 样式只在 prefab 配置');
 });
 
 test('Toast 忽略非字符串与空白串（FW.G_W 未落地时会传进 undefined）', async () => {

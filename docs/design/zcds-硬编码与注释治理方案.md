@@ -166,7 +166,7 @@ export function zcEffectSpecsForBehavior(behaviorKey: string, unitId?: string): 
 
 **处置**：合并进 `ZCEffectCatalog` 的对应字段；原文件降为"兼容 facade"（签名不变，内部 `return zcEffectSpecOfPath(path)?.nodeScale ?? 1`），下一阶段再删除。这样调用点和测试都不用改，先证明数据等价。
 
-**注意**：`ZCCombatEffectScale` 的 200 行注释里有真正的几何换算（"一格 = 92.25×90"、"300 屏上 px 的量级"），把它压成每条 1 行 `notes` + `docs/zcds-表现层与领地规范.md` 的换算附录，不要直接删。
+**注意**：精简 `ZCCombatEffectScale` 注释时保留几何换算依据。单位与换算原因写在计算处，边界由测试验证。
 
 ### H3 战斗兜底默认值
 
@@ -247,7 +247,7 @@ export function zcEffectSpecsForBehavior(behaviorKey: string, unitId?: string): 
 1. 文件头 ≤12 行：职责、数据来源、不变量、禁止事项；**不写日期、批次、需求原文**。
 2. 行内注释 ≤3 行：只写"为什么"，不写"是什么"；相邻代码已能表达的删除。
 3. 代码中禁止 `20\d\d-\d+-\d+`、"第 N 批"、"用户反馈"、"原先/后来/已移除"这类变更叙事。
-4. 需要保留的设计知识，进现有 `docs/design/技能全量研发档案_20261116.md`（行为键 → 车道/触发/结算入口/美术口径）或现有 `docs/zcds-表现层与领地规范.md` 的特效章节/附录（prefab → 尺寸/格距换算/染色原因）。代码里只留 `notes` 一句话。
+4. 行为键与技能设计归现有 `docs/design/技能全量研发档案_20261116.md`。特效参数由配置维护，只在实现处说明无法从数值推断的原因。
 5. 数据表条目用 `notes?: string` 承载一句话说明，不再在表上方堆 10 行注释。
 6. 不做全量重写。采用"触达即治理"：因其他需求打开某文件时，顺手把它降到规则线；配合扫描工具防新增（见 §7.4）。
 
@@ -350,7 +350,7 @@ view/
 
 1. 先落规则（§5.3），不做全量删除。
 2. 在现有 `docs/design/技能全量研发档案_20261116.md` 增加"行为键矩阵"章节（键 / 所属技能 / 触发 / 结算入口 / 美术口径 / 已知坑），承接 `ZCSkillRuntime` 的注册注释与 `ZCSkillTriggerSystem` 的上下文接口注释；不另起一份平行文档。
-3. 在现有 `docs/zcds-表现层与领地规范.md` 补"特效调参附录"（prefab 路径 / 尺寸 / 格距换算 / 染色原因 / 时长），承接 `ZCCombatEffectScale`、`ZCCombatEffectFlight` 的调参史；不另起一份平行文档。
+3. 以回归用例验证尺寸换算和飞行时长。调参历史通过版本记录追溯。
 4. 删除 15 个常量型 `ZC*Fx` 模块后，其头部注释自然消失（`ZCNeutralRewardFx` 是视图类，保留）；`ZCGameResourcePlan` 的批次叙事随手工注册一起删除。
 5. 对 `ZCGameTypes`、`ZCHexView`、`ZCGameRenderWorld` 采用"触达即治理"：只在本次改动涉及的字段/函数上压缩，不做大规模重排。
 6. 加扫描工具 `tools/verify/zcds-comment-budget.mjs`：

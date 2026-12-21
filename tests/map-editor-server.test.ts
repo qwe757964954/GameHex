@@ -122,6 +122,31 @@ test('领地编辑器保存并重读相同站点 ID 的巡逻宝箱，拒绝混�
     });
 });
 
+test('五方图独立保存，列表可回读且普通图不能同名覆盖', async () => {
+    await withServer(async base => {
+        const id = 'preview_test_' + Date.now();
+        const root = 'tools/map-editor/presets/gamemap/';
+        const payload = JSON.parse(readFileSync(root + 'preview/quad_beast_select.json', 'utf8'));
+        payload.id = id;
+        try {
+            const saved = await putPreset(base, id, payload);
+            assert.equal(saved.status, 200);
+            assert.equal(existsSync(root + id + '.json'), false);
+            const { presets } = await (await fetch(base + '/api/presets')).json();
+            assert.deepEqual(presets.filter((m: any) => m.id === id), [payload]);
+            const other = JSON.parse(readFileSync(root + 'river.json', 'utf8'));
+            assert.equal((await putPreset(base, id, { ...other, id })).status, 400);
+            assert.equal((await putPreset(base, id, { ...payload, playerCount: 6 })).status, 400);
+            assert.equal((await fetch(base + '/api/presets/' + id, { method: 'DELETE' })).status, 200);
+            assert.equal(existsSync(root + 'preview/' + id + '.json'), false);
+        } finally {
+            for (const file of [root + 'preview/' + id + '.json', root + id + '.json']) {
+                if (existsSync(file)) unlinkSync(file);
+            }
+        }
+    });
+});
+
 test('服务端保存巡逻范围不丢字段，并拒绝断连、越界和主城冲突', async () => {
     await withServer(async base => {
         const id = `patrol_test_${Date.now()}`;

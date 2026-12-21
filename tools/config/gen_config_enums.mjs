@@ -67,12 +67,26 @@ function matchesWhere(row, source) {
     return (source.where ?? []).every((rule) => String(row[rule.field]) === String(rule.value));
 }
 
-/** 读取字段；`traits.attack` 这类点路径用于 JSON 列里的子键。 */
+/** 读取字段；点路径读 JSON 子键，`[]` 展开数组元素（如 visibleCondition[].type）。 */
 function readField(row, field) {
-    if (!field.includes('.')) return row[field];
-    return field.split('.').reduce((value, key) => (
-        value && typeof value === 'object' ? value[key] : undefined
-    ), row);
+    let current = [row];
+    for (const rawKey of field.split('.')) {
+        const expandArray = rawKey.endsWith('[]');
+        const key = expandArray ? rawKey.slice(0, -2) : rawKey;
+        const next = [];
+        for (const value of current) {
+            if (!value || typeof value !== 'object') continue;
+            const child = value[key];
+            if (child === null || child === undefined) continue;
+            if (expandArray) {
+                if (Array.isArray(child)) next.push(...child);
+            } else {
+                next.push(child);
+            }
+        }
+        current = next;
+    }
+    return current;
 }
 
 /** 收集某张表某字段的全部取值。 */

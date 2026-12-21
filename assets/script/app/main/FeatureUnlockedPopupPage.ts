@@ -1,4 +1,4 @@
-import { _decorator, Button, Color, Label, Node, Sprite, UITransform, Vec3 } from 'cc';
+import { _decorator, Button, Color, easing, Label, Node, Sprite, UITransform, Vec3 } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import {
     featureUnlockFlightAt,
@@ -23,12 +23,6 @@ const GLOW_BREATH_AMPLITUDE = 0.06;
 
 export const FEATURE_UNLOCK_DIM_ALPHA = 150;
 
-function easeOutBack(progress: number): number {
-    const p = Math.min(1, Math.max(0, progress));
-    const c1 = 1.70158;
-    const c3 = c1 + 1;
-    return 1 + c3 * (p - 1) ** 3 + c1 * (p - 1) ** 2;
-}
 
 @ccclass('FeatureUnlockedPopupPage')
 export class FeatureUnlockedPopupPage extends PopupBase {
@@ -164,7 +158,7 @@ export class FeatureUnlockedPopupPage extends PopupBase {
         }
         this.elapsed += step;
         const enter = Math.min(1, this.elapsed / ENTER_SECONDS);
-        const scale = 0.55 + 0.45 * easeOutBack(enter);
+        const scale = 0.55 + 0.45 * easing.backOut(enter);
         this.iconRoot.setScale(scale, scale, 1);
         const breath = this.elapsed > ENTER_SECONDS
             ? 1 + GLOW_BREATH_AMPLITUDE * Math.sin((this.elapsed - ENTER_SECONDS) * Math.PI * 2 / GLOW_BREATH_CYCLE)

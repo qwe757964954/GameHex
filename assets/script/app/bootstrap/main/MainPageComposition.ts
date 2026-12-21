@@ -18,6 +18,7 @@ import type { ICardUpgradeOpenData } from '../../card/CardPresentations';
 import { cardRepository } from '../../card/CardRepository';
 import { CardUpgradePage } from '../../card/CardUpgradePage';
 import { CardBondPage } from '../../card/CardBondPage';
+import { LineupQualityBonusPage } from '../../card/LineupQualityBonusPage';
 import { MineUpgradePage } from '../../mine/view/MineUpgradePage';
 import { LineupBoardPage } from '../../card/LineupBoardPage';
 import { CommonTips } from '../../common/CommonTips';
@@ -35,11 +36,12 @@ import {
     findBlockingEntranceCondition,
     type EntranceVisibleRow,
 } from '../../main/MainEntranceVisible';
+import { ZCEntranceConditionType } from '../../generated/refGen/ZCConfigEnums';
 import { featureLevelStageLookup, featurePlayerState, queryChapterEntryVisibleSync, queryFeatureLocksSync, queryFeatureLockSync } from '../../main/MainFeatureAccess';
 import { findOpenRowByUrl, formatStageLevelTip, resolveFeatureLock, type FeatureLockState, type FeatureOpenRow } from '../../main/FeatureUnlock';
 import { ADVENTURE_CARD_FEATURE_URLS, FEATURE_LOCKED_TIP, FEATURE_URL, ROLE_NAV_FEATURE_URL } from '../../main/MainFeatureKeys';
 import { MainPage } from '../../main/MainPage';
-import { newTreasureRepository } from '../../main/NewTreasureSession';
+import { MainChestController } from '../../main/NewTreasureSession';
 import { MAIN_JUMP_TEXTS } from '../../main/MainJump';
 import { MainTabHost } from '../../main/MainTabHost';
 import { readRoleRow } from '../../main/MainRoleRow';
@@ -57,6 +59,7 @@ import type { IRoleUiPort } from '../../role/RoleUiPort';
 import { RoleEquipInfoPopup } from '../../role/RoleEquipInfoPopup';
 import { RoleEvent, type RoleOutputEvent, RoleOutput } from '../../role/RoleEvents';
 import { RoleGemInfoPopup } from '../../role/RoleGemInfoPopup';
+import { RoleGemFilterPopup } from '../../role/RoleGemFilterPopup';
 import { RolePage } from '../../role/RolePage';
 import { RoleSkinEvent } from '../../role/RoleSkinEvents';
 import { RoleSkinPage } from '../../role/RoleSkinPage';
@@ -85,6 +88,7 @@ export class MainPageComposition extends ControllerBase {
     /** 节流窗口内已排过一次尾部补拍（合并多次 `Render` 用）。 */
     private lockRefreshPending = false;
     private territoryView: MainTerritoryMap | null = null;
+    private chestController: MainChestController | null = null;
     private mainPageView: MainPage | null = null;
     private cardController: CardLineupController | null = null;
     private rolePage: RolePage | null = null;
@@ -114,6 +118,7 @@ export class MainPageComposition extends ControllerBase {
 
     /** 切去其他主城页签时挂起领地页：收起宝箱栏与领地弹窗，节点保活不销毁。 */
     suspendTerritory(): void {
+        this.chestController?.suspend();
         this.mainPageView?.suspendForTabSwitch();
         this.territoryView?.suspendForTabSwitch();
     }
@@ -121,6 +126,7 @@ export class MainPageComposition extends ControllerBase {
     /** 切回领地页时恢复显示：同步刷新缓存数据与开放闸门，不重发列表/地图请求。 */
     resumeTerritory(): void {
         this.territoryView?.resumeFromTabSwitch();
+        this.chestController?.resume();
         this.mainPageView?.resumeFromTabSwitch();
         this.refreshTerritoryChapterEntry();
     }
@@ -157,7 +163,9 @@ export class MainPageComposition extends ControllerBase {
         this.mainPageView = main;
         if (main) {
             this.registerController(new FundController(this.context));
-            main.initialize(this.resources, newTreasureRepository);
+            main.initialize(this.resources);
+            this.chestController = new MainChestController(this.context, main);
+            this.registerController(this.chestController);
             main.setDropFxHost(this.requestOwner?.hudTerritoryRefs?.rewardFxRoot ?? null);
         }
         this.territoryView = root.getComponentInChildren(MainTerritoryMap);
@@ -199,6 +207,7 @@ export class MainPageComposition extends ControllerBase {
 
     start(): void {
         for (const start of this.pendingStarts.splice(0)) start();
+        if (!this.territoryView) this.presented();
     }
     private openPopup<T extends PopupBase>(
         cls: { open(params?: IPopupOpenParams): Promise<T | null> },
@@ -478,6 +487,9 @@ export class MainPageComposition extends ControllerBase {
             case CardLineupOutput.OpenBond:
                 this.openPopup(CardBondPage, { userData: output.detail });
                 return;
+            case CardLineupOutput.OpenQualityBonus:
+                this.openPopup(LineupQualityBonusPage, { userData: output.view });
+                return;
             case CardLineupOutput.Failed:
                 reportMainPageFailure(output.error);
                 return;
@@ -533,6 +545,11 @@ export class MainPageComposition extends ControllerBase {
                 return;
             case RoleOutput.OpenGemInfo:
                 this.openPopup(RoleGemInfoPopup, { userData: { gemId: output.gemId, port: this.roleUiPort } });
+                return;
+            case RoleOutput.OpenGemFilter:
+                this.openPopup(RoleGemFilterPopup, {
+                    userData: { filters: output.filters, selectedId: output.selectedId },
+                });
                 return;
             case RoleOutput.OpenMine:
                 this.openPopup(MineUpgradePage, { closeOnBlank: false });
@@ -592,7 +609,7 @@ export class MainPageComposition extends ControllerBase {
             return wall;
         }
         const level = blocked.param?.value;
-        FW.showTip(blocked.type === 'roleLevel' && typeof level === 'number'
+        FW.showTip(blocked.type === ZCEntranceConditionType.RoleLevel && typeof level === 'number'
             ? ROLE_TEXTS.pageLocked(level) : ROLE_TEXTS.wallLocked);
     }
     private onStoreOutput(output: StoreOutputEvent): void {
@@ -688,6 +705,7 @@ export class MainPageComposition extends ControllerBase {
         this.leaguePage = null;
         this.leagueController = null;
         this.pendingStarts.length = 0;
+        this.chestController = null;
         this.mainPageView = null;
         this.territoryView = null;
         super.dispose();

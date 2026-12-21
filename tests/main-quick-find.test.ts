@@ -341,6 +341,30 @@ test('composition connects quick find availability before mounting the page', ()
     assert.ok(tabs.indexOf('new MainPageComposition') < tabs.indexOf('this.host.mountPage(node)'));
 });
 
+test('领地取消开箱时撤销超时和重试，等待中的结算逐个以 false 结束', async () => {
+    const MapPage = loadComponent<{
+        openChestPresentation(): void;
+        playSettleChestOpen(cellId: number): Promise<boolean>;
+        endChestPresentation(): void;
+    }>('MainTerritoryMap', { cc });
+    const page = new MapPage();
+    const timers = new Map<() => void, number>();
+    let attempts = 0;
+    Object.assign(page, {
+        isValid: true,
+        mapView: { playChestOpen: () => { attempts++; return false; } },
+        scheduleOnce: (timer: () => void, seconds: number) => timers.set(timer, seconds),
+        unschedule: (timer: () => void) => assert.ok(timers.delete(timer)),
+    });
+    page.openChestPresentation();
+    const pending = [page.playSettleChestOpen(1), page.playSettleChestOpen(2)];
+    assert.deepEqual(Array.from(timers.values()), [8, 0.15, 0.15]);
+    page.endChestPresentation();
+    assert.equal(timers.size, 0);
+    assert.deepEqual(await Promise.all(pending), [false, false]);
+    assert.equal(attempts, 2);
+});
+
 test('battle return focus survives loading, is consumed once, and ignores another chapter', () => {
     const MapPage = loadComponent<{
         setFocusCell(chapterId: number, cellId: number): void;

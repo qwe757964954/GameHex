@@ -137,7 +137,6 @@ test('buildResBarView：三格顺序取自 RES_BAR_KEYS，只有体力格带「+
     assert.ok(view, '有角色行时必须产出视图数据');
     assert.equal(view!.name, '雨晴冰轮');
     assert.equal(view!.levelText, '1', '等级只显示数字，不带 LV 前缀（2026-10-20 需求）');
-    assert.equal(view!.uidText, 'uid:10129');
     assert.equal(view!.avatarId, '70001');
     assert.equal(view!.expRatio, 0.8);   // 4 / level[2].exp = 5
 
@@ -260,7 +259,7 @@ test("ArenaRoot.prefab：TopHud 玩家信息绑定完整，经验使用水平填
     assert.deepEqual(sizeOf(transform(prefab,top)),{width:720,height:130});
     const renderer=component(prefab,top,'avatarIcon');
     for(const key of ['avatarIcon','nameLabel','levelLabel','expFill','powerLabel']) assert.ok(binding(prefab,renderer,key),key);
-    assert.equal(renderer.uidLabel,null,'当前HUD不显示UID');
+    assert.equal('uidLabel' in renderer, false, '当前HUD不显示UID，组件不再保留 uidLabel 绑定');
     assert.equal(hostNode(prefab,binding(prefab,renderer,'avatarIcon'))._name,'AvatarHead');
     assert.equal(binding(prefab,renderer,'expFill')._type,3);
     assert.equal(binding(prefab,renderer,'expFill')._fillType,0);
@@ -274,6 +273,7 @@ test('竞技页和大地图的玩家卡在 prefab 固定头像和经验尺寸，
         const cards = prefab.filter((object) => object.__type__ === mainResBarId);
         assert.equal(cards.length, 1, path);
         const [card] = cards;
+        assert.equal('uidLabel' in card, false, `${path} 不绑定已移除的 uidLabel`);
         const labels = { nameLabel: 'NameLabel', levelLabel: 'LevelLabel', powerLabel: 'PowerLabel' };
         for (const [prop, nodeName] of Object.entries(labels)) {
             const label = binding(prefab, card, prop);

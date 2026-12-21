@@ -115,6 +115,15 @@ export function guideDialogBottom(height: number, dialogHeight: number, defaultB
  */
 export const RESCUE_CHEST_GUIDE_HAND_LIFT = 50;
 
+/**
+ * 首个手指引导（`Map/Tile_1`，翻第 1 块地）的引导手指上抬量（设计像素，+y 向上）。
+ *
+ * 开场地块格心正压着紫宝箱（格子 348 / `fixedResource_3`），手指默认尖指格心会盖住宝箱
+ * （用户 2026-12-21 截图）；格心往上抬 20px 让出宝箱。仅作用于首个翻地焦点，
+ * 后续 `Map/Tile_2` / `Map/Tile_3` 及其它地图焦点照旧落格心。
+ */
+export const FIRST_TILE_GUIDE_HAND_LIFT = 20;
+
 export function guideFocusHintText(focusNode: string, requireAction: string, rescueLevelFallback = false): string {
     if (focusNode === 'Battle/DrawnCard') return '当前抽到的卡牌';
     if (requireAction === 'drag') return '拖拽卡牌到指定格子';

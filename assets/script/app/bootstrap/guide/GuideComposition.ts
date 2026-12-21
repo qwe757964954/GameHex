@@ -5,12 +5,14 @@ import { GuideController, type IGuideViewState } from '../../guide/application/G
 import type { GuideStep } from '../../guide/model/GuideStepConfig';
 import { LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_BOARD, LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_UNLOCK } from '../../guide/model/GuideLineupConfig';
 import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep } from '../../guide/model/GuideStepConfig';
-import { RESCUE_CHEST_GUIDE_HAND_LIFT } from '../../guide/model/GuidePresentation';
+import { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT } from '../../guide/model/GuidePresentation';
 import { PopupManager } from '../../../framework/ui/PopupManager';
 import { PopupEvent } from '../../../framework/ui/PopupDef';
 import { ShowRewardPage } from '../../showReward/ShowRewardPage';
 import { showRewardQueued } from '../../showReward/ShowRewardLauncher';
-import { loadGuideDialog, loadGuideOptionButton, loadGuidePortraits, loadGuideSteps } from '../../guide/application/GuideLoader';
+import { loadGuideDialog, loadGuideIntroConfig, loadGuideIntroSkipFrames, loadGuideOptionButton, loadGuidePortraits, loadGuideSteps } from '../../guide/application/GuideLoader';
+import { GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS, shouldPlayGuideIntroVideo, type GuideIntroSaveSnapshot, type GuideIntroVideoConfig } from '../../guide/model/GuideIntroVideoConfig';
+import { GuideIntroVideoLauncher } from './GuideIntroVideoLauncher';
 import { createGuidePersistence } from '../../guide/application/GuideStorageAdapter';
 import { GameNetGuideGateway } from '../../guide/application/GuideGateway';
 import { GuideDialogView } from '../../guide/ui/GuideDialogView';
@@ -173,6 +175,8 @@ export class GuideComposition extends ControllerBase {
     private view: GuideDialogView | null = null;
     private viewLoadTask: Promise<GuideDialogView | null> | null = null;
     private controller: GuideController | null = null;
+    private introHold = false;
+    private introLauncher: GuideIntroVideoLauncher | null = null;
     private chestPresenting = false;
     /** 进战斗 / 匹配的整页云层过场是否正在盖屏（`TerritoryUiEvent.BattleCover`）。 */
     private battleCoverPlaying = false;
@@ -320,7 +324,7 @@ export class GuideComposition extends ControllerBase {
 
     /** `true` = 本次真的接管了引导（会在 `GuideEvent.Output` 上出状态），见 {@link whenStarted}。 */
     private async loadAndStartGuide(): Promise<boolean> {
-        const steps = await loadGuideSteps();
+        const [steps, introConfig] = await Promise.all([loadGuideSteps(), loadGuideIntroConfig()]);
         if (this.isDisposed) return false;
         if (steps.length === 0) {
             this.releaseMainTaskGateOnAbort();
@@ -331,8 +335,13 @@ export class GuideComposition extends ControllerBase {
         this.steps = steps;
 
         const persistence = createGuidePersistence();
+        const introCandidate = shouldPlayGuideIntroVideo({
+            config: introConfig,
+            saved: readGuideSave(persistence.store),
+            steps,
+        });
         const deferView = !this.pendingEventDialogId && isGuideLocallyFinished(persistence.store, steps);
-        if (!deferView) {
+        if (!introCandidate && !deferView) {
             const view = await this.ensureGuideView();
             if (this.isDisposed) return false;
             if (!view) {
@@ -345,6 +354,7 @@ export class GuideComposition extends ControllerBase {
         const controller = this.createController(steps, persistence);
         this.controller = controller;
         this.own(() => controller.dispose());
+        if (introCandidate) this.introHold = true;
         if (!controller.start()) {
             this.releaseMainTaskGateOnAbort();
             this.dispose();
@@ -371,7 +381,52 @@ export class GuideComposition extends ControllerBase {
             this.pendingEventDialogId = '';
             this.onPlayEventStep({ dialogId: pending });
         }
+        if (introCandidate) {
+            await this.holdGuideForIntroVideo(introConfig, steps, persistence, controller);
+            if (this.isDisposed) return false;
+        }
         return true;
+    }
+
+    private async holdGuideForIntroVideo(
+        config: GuideIntroVideoConfig,
+        steps: readonly GuideStep[],
+        persistence: ReturnType<typeof createGuidePersistence>,
+        controller: GuideController,
+    ): Promise<void> {
+        try {
+            await waitRemoteSettled(controller);
+            if (this.isDisposed) return;
+            const saved = readGuideSave(persistence.store);
+            if (!shouldPlayGuideIntroVideo({ config, saved, steps })) return;
+            const canvas = this.canvas?.isValid ? this.canvas : this.resolveCanvasNode();
+            if (!canvas) return;
+            const skipFrames = await loadGuideIntroSkipFrames(this.resources, this.resources.scope);
+            if (this.isDisposed) return;
+            const launcher = new GuideIntroVideoLauncher({ config, canvas, skipFrames });
+            this.introLauncher = launcher;
+            let result: 'ended' | 'skipped' | 'error';
+            try {
+                result = await launcher.launch();
+            } finally {
+                if (this.introLauncher === launcher) this.introLauncher = null;
+            }
+            if (this.isDisposed) return;
+            if (result === 'ended' || result === 'skipped') {
+                persistence.store?.markIntroVideoSeen?.();
+            }
+        } catch (error) {
+            console.warn('[GuideComposition] 开场视频流程失败，直接进入引导', error);
+        } finally {
+            this.introHold = false;
+            if (!this.isDisposed && this.latestState) this.renderState(this.latestState);
+        }
+    }
+
+    private resolveCanvasNode(): Node | null {
+        if (!this.root?.isValid || !this.root.scene) return null;
+        const canvas = this.root.scene.getChildByName('Canvas');
+        return canvas?.isValid ? canvas : null;
     }
 
     /** 懒建并初始化引导弹窗视图；并发调用共享同一次加载任务。 */
@@ -452,6 +507,10 @@ export class GuideComposition extends ControllerBase {
         // 比枚举成员而不是字符串字面量：`kind` 是 `GuideOutput.Render`，写成 `'render'`
         // 字面量 TS 收窄不掉另一支，`state` / `error` 都会报不存在。
         if (output.kind === GuideOutput.Render) {
+            if (this.introHold) {
+                this.latestState = output.state;
+                return;
+            }
             if (output.detachedEnded) {
                 // 旁支播完：主链游标没动，只收层。
                 const mainStepId = output.state.stepId;
@@ -656,6 +715,7 @@ export class GuideComposition extends ControllerBase {
     private renderState(state: IGuideViewState): void {
         if (this.isDisposed) return;
         this.latestState = state;
+        if (this.introHold) return;
         // 先行应用进度门控，确保弹窗或引导隐藏时不会误还原未解锁 HUD
         this.applyHudGate(state);
         const view = this.view;
@@ -969,12 +1029,15 @@ export class GuideComposition extends ControllerBase {
             // 气泡文案要跟着说「点击关卡」而不是「点击打开宝箱」。
             const levelFallback = this.territoryView?.isGuideFocusLevelFallback?.(key) === true;
             // 地块及编号气泡组合高亮（气泡挂在独立层级，合并计算包围盒）
+            // 手指落点额外上抬：巡逻宝箱（救援格）头顶讲话气泡（§265）；首个翻地引导（`Map/Tile_1`）
+            // 格心压着的紫宝箱 348（用户 2026-12-21 截图：手指挡住宝箱）——各抬各的量。
+            const handOffsetY = key === 'Map/Chest_Rescue' && !levelFallback
+                ? RESCUE_CHEST_GUIDE_HAND_LIFT
+                : key === 'Map/Tile_1' ? FIRST_TILE_GUIDE_HAND_LIFT : 0;
             return {
                 node: mapNode, shape: 'hex', extra: this.territoryView?.getGuideFocusExtraNodes(key) ?? [],
                 ...(levelFallback ? { levelFallback: true } : {}),
-                // 巡逻宝箱（救援格）头顶挂着讲话气泡：手指上抬让出气泡，回退指关卡格时不抬（§265）。
-                ...(key === 'Map/Chest_Rescue' && !levelFallback
-                    ? { handOffsetY: RESCUE_CHEST_GUIDE_HAND_LIFT } : {}),
+                ...(handOffsetY ? { handOffsetY } : {}),
             };
         }
         if (!this.canvas?.isValid) return null;
@@ -1356,6 +1419,9 @@ export class GuideComposition extends ControllerBase {
 
     dispose(): void {
         this.releaseInputs();
+        this.introHold = false;
+        this.introLauncher?.cancel();
+        this.introLauncher = null;
         this.clearPreviewPendingTimer();
         this.previewPendingRetries = 0;
         // 查询口捕获了本实例的 controller 与 steps，必须解绑，否则下一次组合层
@@ -1375,6 +1441,26 @@ export class GuideComposition extends ControllerBase {
         super.dispose();
     }
 }
+function readGuideSave(store: { readonly load?: () => GuideIntroSaveSnapshot | null } | null | undefined): GuideIntroSaveSnapshot | null {
+    if (!store || typeof store.load !== 'function') return null;
+    return store.load();
+}
+
+async function waitRemoteSettled(controller: GuideController): Promise<void> {
+    const wait = (controller as unknown as { whenRemoteSettled?: () => Promise<void> }).whenRemoteSettled;
+    if (typeof wait !== 'function') return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const remote = Promise.resolve().then(() => wait.call(controller)).catch(() => {});
+    const timeout = new Promise<void>(resolve => {
+        timer = setTimeout(resolve, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS);
+    });
+    try {
+        await Promise.race([remote, timeout]);
+    } finally {
+        if (timer !== null) clearTimeout(timer);
+    }
+}
+
 function reportGuideFailure(error: unknown): void {
     console.warn('[GuideComposition]', error);
 }

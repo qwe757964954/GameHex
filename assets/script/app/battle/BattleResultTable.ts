@@ -16,7 +16,7 @@ export interface IZCChapterBattleResult {
     readonly treasureId: number;
     /** 仅据点结算可下发；缺省保持未知，不用本地公式补造。 */
     readonly warScore?: number;
-    readonly rankMatch?: Readonly<Pick<CmdRankMatchBattleResultInfo, 'newPoint' | 'scoreDelta' | 'newRank'>>;
+    readonly rankMatch?: Readonly<Pick<CmdRankMatchBattleResultInfo, 'newPoint' | 'scoreDelta' | 'newRank' | 'rankChange' | 'newGradeId' | 'isPromote'>>;
 }
 
 /**
@@ -47,7 +47,14 @@ export function battleResultOf(battleType: number, raw: unknown): IZCChapterBatt
         return {
             goods: parseCmdGoodsList(row.firstReward),
             treasureId: 0,
-            rankMatch: { newPoint: row.newPoint, scoreDelta: row.scoreDelta, newRank: row.newRank },
+            rankMatch: {
+                newPoint: row.newPoint,
+                scoreDelta: row.scoreDelta,
+                newRank: row.newRank,
+                rankChange: row.rankChange,
+                newGradeId: row.newGradeId,
+                isPromote: row.isPromote,
+            },
         };
     }
     const row = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};

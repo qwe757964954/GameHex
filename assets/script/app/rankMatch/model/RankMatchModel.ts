@@ -217,7 +217,7 @@ export function rankMatchLeaderboardFromRoles(
     return { rankList, myRank: rankMatchRankItemFromRole(myRole) };
 }
 
-export function rankMatchGradeNameForPoint(rows: readonly RankMatchGradeRow[], point: number): string {
+function rankMatchGradeRowForPoint(rows: readonly RankMatchGradeRow[], point: number): RankMatchGradeRow | null {
     const safePoint = Math.max(0, Math.floor(point));
     let match: RankMatchGradeRow | null = null;
     let matchMinPoint = -Infinity;
@@ -229,8 +229,40 @@ export function rankMatchGradeNameForPoint(rows: readonly RankMatchGradeRow[], p
             matchMinPoint = row.minPoint;
         }
     }
+    return match;
+}
+
+export function rankMatchGradeNameForPoint(rows: readonly RankMatchGradeRow[], point: number): string {
+    const match = rankMatchGradeRowForPoint(rows, point);
     if (!match) return '';
     return match.gradeName?.trim() || String(match.gradeId);
+}
+
+export function rankMatchGradeIdForPoint(rows: readonly RankMatchGradeRow[], point: number): number {
+    return rankMatchGradeRowForPoint(rows, point)?.gradeId ?? 0;
+}
+
+export interface IRankMatchSettlementStats {
+    readonly fromScore: number;
+    readonly toScore: number;
+    readonly fromProgress: number;
+    readonly progress: number;
+    readonly promoted: boolean;
+}
+
+export function rankMatchSettlementStats(
+    rows: readonly RankMatchGradeRow[],
+    result: Readonly<Pick<CmdRankMatchBattleResultInfo, 'newPoint' | 'scoreDelta' | 'newGradeId' | 'isPromote'>>,
+): IRankMatchSettlementStats {
+    const toScore = Math.max(0, Math.floor(toRankMatchNumber(result.newPoint)));
+    const rawFrom = toScore - toRankMatchNumber(result.scoreDelta);
+    const fromScore = Math.max(0, Math.floor(Number.isFinite(rawFrom) ? rawFrom : toScore));
+    const promoted = result.isPromote === true;
+    const gradeId = result.newGradeId > 0 ? result.newGradeId : rankMatchGradeIdForPoint(rows, toScore);
+    const knownGrade = rows.some(row => row.gradeId === gradeId);
+    const progress = knownGrade ? rankMatchGradeProgress(rows, gradeId, toScore).progress : 0;
+    const fromProgress = promoted || !knownGrade ? 0 : rankMatchGradeProgress(rows, gradeId, fromScore).progress;
+    return { fromScore, toScore, fromProgress, progress, promoted };
 }
 
 export function rankMatchFindRewardTier(

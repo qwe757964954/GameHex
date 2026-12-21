@@ -36,6 +36,7 @@ export interface GuideSaveData {
     readonly pendingEventStepId: string;
     readonly startedAt: number;
     readonly updatedAt: number;
+    readonly introVideoSeen: boolean;
 }
 
 export function createMemoryGuideStorage(seed: Record<string, string> = {}): IGuideStorage {
@@ -96,6 +97,26 @@ export class GuideSaveStore {
         const merged = mergeSave(existing, remote, now);
         if (existing && hasSameProgress(existing, merged)) return false;
         this.writeRaw(JSON.stringify(merged));
+        return true;
+    }
+
+    markIntroVideoSeen(now: number = Date.now()): boolean {
+        const existing = this.load();
+        if (existing?.introVideoSeen === true) return false;
+        const base: GuideSaveData = existing ?? {
+            version: GUIDE_SAVE_VERSION,
+            currentStepId: '',
+            completedSteps: [],
+            grantedSteps: [],
+            skipped: false,
+            playedEventSteps: [],
+            pendingEventStepId: '',
+            dialogProgress: [],
+            startedAt: now,
+            updatedAt: now,
+            introVideoSeen: false,
+        };
+        this.writeRaw(JSON.stringify({ ...base, introVideoSeen: true, updatedAt: now }));
         return true;
     }
 
@@ -203,6 +224,7 @@ function normalizeSave(value: unknown): GuideSaveData | null {
         dialogProgress: toDialogProgress(raw.dialogProgress),
         startedAt: toTimestamp(raw.startedAt),
         updatedAt: toTimestamp(raw.updatedAt),
+        introVideoSeen: raw.introVideoSeen === true,
     };
 }
 
@@ -249,12 +271,14 @@ function mergeSave(
         dialogProgress: Array.from(dialogMap.values()),
         startedAt: existing?.startedAt && existing.startedAt > 0 ? existing.startedAt : now,
         updatedAt: now,
+        introVideoSeen: (existing?.introVideoSeen ?? false) || data.introVideoSeen === true,
     };
 }
 
 function hasSameProgress(a: GuideSaveData, b: GuideSaveData): boolean {
     return a.currentStepId === b.currentStepId
         && a.skipped === b.skipped
+        && a.introVideoSeen === b.introVideoSeen
         && sameIds(a.completedSteps, b.completedSteps)
         && sameIds(a.grantedSteps, b.grantedSteps)
         && sameIds(a.playedEventSteps, b.playedEventSteps)

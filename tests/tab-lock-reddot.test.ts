@@ -175,7 +175,7 @@ class FakeBinding {
 }
 
 interface ITabView {
-    lockIcon: { active: boolean };
+    lockIcon: { active: boolean; isValid: boolean };
     redDot: FakeRedDot;
     bindRedDotExpr(expr: string | null | undefined): void;
     setRedDot(count: Count): void;
@@ -209,7 +209,7 @@ function makeView(Ctor: new () => ITabView): ITabView {
     const view = new Ctor();
     Object.assign(view, {
         redDot: new FakeRedDot(),
-        lockIcon: { active: false },
+        lockIcon: { active: false, isValid: true },
         icon: {},
         bg: {},
         nameLabel: {},
@@ -258,10 +258,13 @@ test('B2 直写通路（setRedDot）：未解锁同样不亮，解锁后按缓�
     assert.equal(view.redDot.last, 0, '计数本来就 0，解锁不该凭空点亮');
 });
 
-test('B3 没挂红点的实例（如战令页某格）不因互斥逻辑抛错', () => {
+test('B3 红点组件已失效（isValid = false）时互斥逻辑跳过写入，不抛错', () => {
     const Ctor = loadTabButton();
     const view = new Ctor();
-    Object.assign(view, { redDot: undefined, lockIcon: { active: false }, icon: {}, bg: {}, nameLabel: {},
+    const deadRedDot = new FakeRedDot();
+    deadRedDot.isValid = false;
+    deadRedDot.setRedDot = () => { throw new Error('失效红点不应被写入'); };
+    Object.assign(view, { redDot: deadRedDot, lockIcon: { active: false, isValid: true }, icon: {}, bg: {}, nameLabel: {},
         node: { on(): void { /* 同上 */ } } });
     assert.doesNotThrow(() => {
         view.setEnabled(false);

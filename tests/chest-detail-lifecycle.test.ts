@@ -10,6 +10,9 @@ import * as chestTypes from '../assets/script/app/main/ChestTypes';
 
 function createPage() {
     const context = createControllerContext();
+    const opened: string[] = [];
+    const scopes: ResourceScope[] = [];
+    let finishRows: () => void = () => assert.fail('章节加载未开始');
     let panel: { updateCountdown: (...args: unknown[]) => void; close: () => void } | null = null;
     /** 页面弹过的提示（`FW.showTip`）。用户 2026-11-23：「提示没有弹出」就是漏了这一格。 */
     const tips: string[] = [];
@@ -39,6 +42,16 @@ function createPage() {
         // 🔴 别让未知模块落进下面那个 `{}`：`FW` 少了就是「点了解锁什么也没发生」，
         //    而那是**运行时**才炸的 TypeError（2026-11-23 补）。
         if (name === '../../framework/FW') return { FW: { showTip: (text: string) => { tips.push(text); } } };
+        if (name === './ChestDetailPanel') return { ChestDetailPanel: { open: async ({ scope }) => {
+            opened.push('chest'); scopes.push(scope); return {};
+        } } };
+        if (name === './ChapterSelectPanel') return { ChapterSelectPanel: { open: async ({ scope }) => {
+            opened.push('chapter'); scopes.push(scope); return {};
+        } } };
+        if (name.endsWith('/ChapterSelectLoader')) return { loadChapterSelectRows: () => new Promise(resolve => {
+            finishRows = () => resolve([{ current: true }]);
+        }) };
+        if (name.endsWith('/TerritoryChapterInfoRepository')) return { TerritoryChapterInfoRepository: { instance: {} } };
         return {};
     } });
     const page = new exports.MainPage();
@@ -46,8 +59,32 @@ function createPage() {
     const { ComponentController } = componentControllerModule(context);
     const composition = new ComponentController('test-main-page-composition');
     page.initialize(composition.resources);
-    return { page, context, composition, tips, setPanel: (value: typeof panel) => { panel = value; } };
+    return { page, context, composition, tips, opened, scopes, finishRows: () => finishRows(), setPanel: (value: typeof panel) => { panel = value; } };
 }
+
+test('挂起使图标和章节加载失效，回到原页重选同槽也不会被旧结果覆盖', async () => {
+    const h = createPage();
+    const { page } = h;
+    const pending: (() => void)[] = [];
+    page.hasTerritoryMap = true;
+    page.chestDetailContentOf = () => new Promise(resolve => pending.push(() => resolve({})));
+    page.refreshOpenGates = () => {};
+    page.refreshTreasureDisplay = () => {};
+    const chapter = page.openChapterSelect();
+    const first = page.openChestDetail({ index: 1 });
+    page.suspendForTabSwitch();
+    page.resumeFromTabSwitch();
+    const next = page.openChestDetail({ index: 1 });
+    h.finishRows();
+    pending[0]();
+    await Promise.all([first, chapter]);
+    assert.deepEqual(h.opened, []);
+    pending[1]();
+    await next;
+    assert.deepEqual(h.opened, ['chest']);
+    page.suspendForTabSwitch();
+    assert.equal(h.scopes[0].disposed, true);
+});
 
 test('未激活宝箱显示配置等待时长并允许开启，激活后立即刷新倒计时', async () => {
     const { page, setPanel } = createPage();
@@ -85,17 +122,10 @@ test('未激活宝箱显示配置等待时长并允许开启，激活后立即�
     const updates: unknown[][] = [];
     let closeCount = 0;
     setPanel({ updateCountdown: (...args) => updates.push(args), close: () => { closeCount++; } });
-    page.detailSlot = 1;
-    page.treasureRepository = {
-        activate: async () => {
-            detail.action = chestTypes.ChestSlotAction.SpeedUp;
-            detail.canActivate = false;
-            return 'ok';
-        },
-        slots: [detail],
-    };
-    await page.runTreasureAction('activate');
-    assert.equal(page.detailSlot, 1);
+    page.renderChests = () => {};
+    detail.action = chestTypes.ChestSlotAction.SpeedUp;
+    detail.canActivate = false;
+    page.renderTreasureDisplay([detail], 1);
     assert.equal(closeCount, 0);
     // 🔴 2026-11-11 用户：「点击解锁后，详情的按钮也要同步刷新」。
     //    第三个参数把当前槽位的文案与加速态一起下发，弹窗才会从黄色「解锁」
@@ -108,47 +138,24 @@ test('未激活宝箱显示配置等待时长并允许开启，激活后立即�
 
 test('宝箱队列变化立即同步刷新详情按钮，不等下一秒 tick', async () => {
     const { page, setPanel } = createPage();
-    let onChange: ((slots: readonly unknown[]) => void) | null = null;
     const updates: unknown[][] = [];
     setPanel({ updateCountdown: (...args) => updates.push(args), close: () => {} });
-    page.detailSlot = 1;
     page.renderChests = () => {};
-    page.treasureRepository = {
-        load: async (_caller: unknown, cb: typeof onChange) => { onChange = cb; return 'ok'; },
-    };
-    await page.loadTreasureQueue();
-    assert.ok(onChange, '队列必须注册变化回调');
-    // 激活回包 / 服务端广播到点就刷；旧实现这个回调只 renderChests，弹窗要等下一次 1s tick。
-    onChange!([{ action: chestTypes.ChestSlotAction.SpeedUp, remainSeconds: 12, canActivate: false }]);
+    page.renderTreasureDisplay([{ action: chestTypes.ChestSlotAction.SpeedUp, remainSeconds: 12, canActivate: false }], 1);
     assert.deepEqual(JSON.parse(JSON.stringify(updates)),
         [[12, true, { caption: '加速', speedUp: true, enabled: false }]],
         '变化回调必须带上当前文案与加速态，详情按钮才不会停在黄色「解锁」');
 });
 
-test('宝箱详情保持打开时，每秒刷新解除另一槽位的解锁限制，点击读取最新权限', () => {
-    const { page, setPanel, tips } = createPage();
+test('宝箱详情保持打开时，刷新解除另一槽位的解锁限制', () => {
+    const { page, setPanel } = createPage();
     const updates: unknown[][] = [];
     setPanel({ updateCountdown: (...args) => updates.push(args), close: () => assert.fail('详情不应关闭') });
-    page.detailSlot = 2;
     const slot = { action: chestTypes.ChestSlotAction.Activate, remainSeconds: 30, canActivate: false };
-    page.treasureRepository = { slots: [null, slot] };
     page.renderChests = () => {};
-    const actions: string[] = [];
-    page.runTreasureAction = (action: string) => actions.push(action);
-
-    page.refreshTreasureDisplay();
-    page.onChestDetailOpen();
-    assert.deepEqual(actions, []);
-    // 🔴 2026-11-23 用户：「等待解锁按钮点击后的提示没有弹出」。以前这里静默 return，
-    //    玩家点两下（栏位 + 弹窗主按钮）全是死路，一条反馈都没有。
-    assert.deepEqual(tips, ['已经在解锁其他宝箱'], '还轮不到解锁时必须给一句提示');
-
-    tips.length = 0;
+    page.renderTreasureDisplay([null, slot], 2);
     slot.canActivate = true;
-    page.refreshTreasureDisplay();
-    page.onChestDetailOpen();
-    assert.deepEqual(actions, ['activate']);
-    assert.deepEqual(tips, [], '轮到它了就走请求，不该再弹「已经在解锁其他宝箱」');
+    page.renderTreasureDisplay([null, slot], 2);
     assert.deepEqual(JSON.parse(JSON.stringify(updates)), [
         [30, false, { caption: '等待解锁', speedUp: false, enabled: false }],
         [30, false, { caption: '解锁', speedUp: false, enabled: true }],

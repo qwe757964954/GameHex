@@ -28,6 +28,11 @@ export class GuideController extends ControllerBase {
     private firstRun = false;
     private flushing = false;
     private flushQueued = false;
+    private remoteSettled = false;
+    private settleRemote: (() => void) | null = null;
+    private readonly remoteReady = new Promise<void>(resolve => {
+        this.settleRemote = resolve;
+    });
 
     constructor(context: IControllerContext, private readonly options: IGuideControllerOptions) {
         super(context, 'guide');
@@ -46,14 +51,30 @@ export class GuideController extends ControllerBase {
         return this.progress === null || this.progress.isFinished;
     }
 
+    whenRemoteSettled(): Promise<void> {
+        return this.remoteReady;
+    }
+
+    private markRemoteSettled(): void {
+        if (this.remoteSettled) return;
+        this.remoteSettled = true;
+        const settle = this.settleRemote;
+        this.settleRemote = null;
+        settle?.();
+    }
+
     start(): boolean {
         if (this.progress) return true;
         try {
             const saved = this.options.store.load();
             const progress = restoreGuideProgress(this.options.store, this.options.steps, saved);
-            if (!progress) return false;
+            if (!progress) {
+                this.markRemoteSettled();
+                return false;
+            }
             this.progress = progress;
             this.firstRun = saved === null;
+            this.own(() => this.markRemoteSettled());
 
             this.listen(GuideDebugEvent.ForceSkip, this.onForceSkip);
             this.listen(GuideEvent.Complete, this.onCompleteReported);
@@ -64,7 +85,10 @@ export class GuideController extends ControllerBase {
                 void this.options.gateway.load()
                     .then(cursor => this.adoptRemoteCursor(cursor))
                     .catch(error => this.report(error))
-                    .then(() => this.flushOutbox());
+                    .then(() => this.flushOutbox())
+                    .finally(() => this.markRemoteSettled());
+            } else {
+                this.markRemoteSettled();
             }
             devLog(`[Guide] 启动 · step=${progress.current?.stepId ?? '(结束)'} · firstRun=${this.firstRun} · completed=${progress.completedSteps.length}`);
             this.publish();

@@ -163,6 +163,12 @@ export class RoleController<T> extends ControllerBase {
     }
 
     private onIntent(event: RoleIntentEvent): void {
+        if (event.kind === RoleIntent.GemFilterPick) {
+            this.gemFilter = { id: event.id, name: event.name };
+            this.selectedSocket = null;
+            this.selectBag(1);
+            return;
+        }
         if (event.kind !== RoleIntent.Bag && event.kind !== RoleIntent.Nav) {
             if (event.kind === RoleIntent.Forge && this.options.popups?.equipEvolve) {
                 this.emitOutput({ kind: RoleOutput.OpenEquipEvolve, partId: event.partId });
@@ -350,25 +356,15 @@ export class RoleController<T> extends ControllerBase {
         const t = ROLE_TEXTS;
         if (event.kind === RoleIntent.GemFilter) {
             const filters = [{ id: 0, name: t.gemFilterAll }, ...await growth.filters()];
-            let index = Math.max(0, filters.findIndex(filter => filter.id === this.gemFilter.id));
-            while (this.isGemSession(session)) {
-                const current = filters[index];
-                const choice = await ops.dialog({
-                    title: t.gemFilter, content: current.name,
-                    cancelText: filters.length > 1 ? t.gemFilterNext : undefined,
-                    sureText: current.name,
-                });
-                if (!this.isGemSession(session) || !choice) return;
-                if (choice === 'confirm') {
-                    this.gemFilter = current;
-                    this.selectedSocket = null;
-                    await this.selectBag(1);
-                    return;
-                }
-                index = (index + 1) % filters.length;
-            }
+            if (!this.isGemSession(session)) return;
+            this.emitOutput({
+                kind: RoleOutput.OpenGemFilter,
+                filters,
+                selectedId: this.gemFilter.id,
+            });
             return;
         }
+        if (event.kind === RoleIntent.GemFilterPick) return;
         if (event.kind === RoleIntent.Forge) {
             if (this.options.popups?.equipEvolve) {
                 this.emitOutput({ kind: RoleOutput.OpenEquipEvolve, partId: event.partId });

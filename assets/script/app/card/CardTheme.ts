@@ -4,6 +4,8 @@ import { Color } from 'cc';
 
 export const CARD_THEME_COLORS = Object.freeze({
     normal: Object.freeze(new Color(255, 255, 255, 255)),
+    qualityTierActive: Object.freeze(new Color(56, 152, 92, 255)),
+    qualityTierIdle: Object.freeze(new Color(150, 154, 164, 255)),
     bondTierReached: Object.freeze(new Color(63, 155, 90, 255)),
     bondTierNext: Object.freeze(new Color(226, 122, 31, 255)),
     bondTierLocked: Object.freeze(new Color(133, 119, 110, 255)),

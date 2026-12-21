@@ -1,0 +1,51 @@
+export {
+    disabledGuideIntroVideoConfig,
+    isGuideIntroVideoEnabled,
+    parseGuideIntroAspectRatio,
+    parseGuideIntroVideoConfig,
+    resolveGuideIntroCoverRect,
+    resolveGuideIntroPixelRect,
+    resolveGuideIntroSkipLayout,
+    resolveGuideIntroVideoAsset,
+    resolveGuideIntroTimeoutMs,
+    resolveGuideIntroVideoPlatform,
+    resolveGuideIntroVideoUrl,
+    shouldPlayGuideIntroVideo,
+    GUIDE_INTRO_DEFAULT_ASPECT_RATIO,
+    GUIDE_INTRO_DEFAULT_TIMEOUT_MS,
+    GUIDE_INTRO_DESIGN_HEIGHT,
+    GUIDE_INTRO_DESIGN_WIDTH,
+    GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS,
+    GUIDE_INTRO_FIRST_STEP_ID,
+    GUIDE_INTRO_SKIP_BUTTON_HEIGHT,
+    GUIDE_INTRO_SKIP_BUTTON_WIDTH,
+    GUIDE_INTRO_SKIP_EDGE_MARGIN,
+    GUIDE_INTRO_SKIP_LONG_SCREEN_INSET,
+    GUIDE_INTRO_SKIP_NORMAL_RESOURCE,
+    GUIDE_INTRO_SKIP_PRESSED_RESOURCE,
+} from '../../../core/guide/GuideIntroVideo';
+export type {
+    GuideIntroCoverRect,
+    GuideIntroEligibilityInput,
+    GuideIntroNormalizedRect,
+    GuideIntroPixelRect,
+    GuideIntroPlatformEnvironment,
+    GuideIntroPlayerCreateOptions,
+    GuideIntroPlayerHandle,
+    GuideIntroSaveSnapshot,
+    GuideIntroSkipFrameNames,
+    GuideIntroSkipImageUrls,
+    GuideIntroSkipLayout,
+    GuideIntroStepSnapshot,
+    GuideIntroVideoConfig,
+    GuideIntroVideoPlatform,
+    GuideIntroVideoResult,
+    GuideIntroVideoSurface,
+    GuideIntroViewport,
+    IGuideIntroVideoPlayer,
+} from '../../../core/guide/GuideIntroVideo';
+
+export const GUIDE_INTRO_TABLE = 'guideIntro';
+export const GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS = 1200;
+export const GUIDE_INTRO_SKIP_NORMAL_FRAME = 'image/guide/guide_skip_normal';
+export const GUIDE_INTRO_SKIP_PRESSED_FRAME = 'image/guide/guide_skip_pressed';

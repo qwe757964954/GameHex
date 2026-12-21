@@ -51,7 +51,7 @@
 
 ## 首次治理（2026-12-17）
 
-`tools/` 顶层 163 个散落文件收敛为 8 个白名单入口 + 17 个分类子目录；清理 `__pycache__` 6 个。映射与台账见 `outputs/tools-hygiene-20261217/`，方案见 [tools目录治理方案](../docs/agent/tools目录治理方案.md)。
+`tools/` 顶层 163 个散落文件收敛为 8 个白名单入口 + 17 个分类子目录；清理 `__pycache__` 6 个。映射与台账见 `outputs/tools-hygiene-20261217/`，方案见 [tools目录治理方案](../docs/history/2026/tools目录治理方案.md)。
 
 ## 二次治理（tools/config，2026-12-17）
 

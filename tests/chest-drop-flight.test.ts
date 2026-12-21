@@ -15,6 +15,8 @@ import {
     CHEST_DROP_TRAIL_LENGTH,
     CHEST_DROP_TRAIL_ROOT_HALF_WIDTH,
     CHEST_DROP_TRAIL_SEGMENTS,
+    createChestDropFrame,
+    createChestDropTrail,
     chestDropFlightFrame,
     chestDropHitScale,
     chestDropTrailQuads,
@@ -175,6 +177,22 @@ test('落地抖动：与 TabButton.playHitFeedback 同一条「先 Y 后 X」曲
 const page = readSource('assets/script/app/main/MainPage.ts');
 const map = readSource('assets/script/app/main/MainTerritoryMap.ts');
 const mapView = readSource('assets/script/app/territory/view/TerritoryMapView.ts');
+test('掉落轨迹和六段拖尾复用同一组输出，逐帧与独立计算一致', () => {
+    const frame = createChestDropFrame();
+    const quads = createChestDropTrail();
+    const segments = quads.slice();
+    const start = { x: -80, y: 200 };
+    const end = { x: 160, y: -300 };
+    for (let i = 0; i / 60 < CHEST_DROP_FLIGHT_SECONDS; i++) {
+        const sample = chestDropFlightFrame(i / 60, start, end, frame);
+        assert.equal(sample, frame);
+        assert.deepEqual(frame, chestDropFlightFrame(i / 60, start, end));
+        assert.equal(chestDropTrailQuads(frame, quads), quads);
+        assert.deepEqual(quads, chestDropTrailQuads(frame));
+        quads.forEach((quad, index) => assert.equal(quad, segments[index]));
+    }
+});
+
 const view = readSource('assets/script/app/main/ChestDropFlightView.ts');
 const model = readSource('assets/script/app/main/ChestDropFlight.ts');
 
@@ -189,7 +207,7 @@ test('守卫：时间轴使用引擎缓动，视图复用时间轴和拖尾计�
     assert.doesNotMatch(withoutComments(view), /cc\.tween|tween\(/);
     assert.doesNotMatch(withoutComments(page), /cc\.tween/);
     assert.match(view, /chestDropFlightFrame\(/);
-    assert.match(view, /chestDropTrailQuads\(fx\)/);
+    assert.match(view, /chestDropTrailQuads\(fx, this\.quads\)/);
     assert.match(view, /sizeMode = Sprite\.SizeMode\.CUSTOM/, '运行时 new Sprite 必须显式 CUSTOM');
     assert.match(view, /setSiblingIndex\(layer\.children\.length - 1\)/, '必须排到 MainRoot 最后一位才盖得过 HUD');
     assert.match(view, /trail\.clear\(\)/, '每帧清屏，否则池化后留着上一场的拖尾');
@@ -271,6 +289,7 @@ function createPageHarness() {
             action: chestTypes.ChestSlotAction.Battle, canActivate: false, name: '', remainSeconds: 0, totalSeconds: 0, cost: 0,
         }));
 
+    let refresh: () => void;
     class FlightViewStub {
         constructor(_layer: unknown, _frame: unknown) {}
         play(origin: { x: number; y: number }, target: { x: number; y: number },
@@ -291,6 +310,7 @@ function createPageHarness() {
     }).outputText;
     runInNewContext(code, { exports, require: (name: string) => {
         if (name === 'cc') return {
+            game: { totalTime: 0 },
             _decorator: { ccclass: () => (type: unknown) => type, property: () => () => {} },
             Component: class {},
             // 沙箱里 getComponent(UITransform/Sprite) 靠这两个标记区分（不引真实 cc）。
@@ -299,7 +319,8 @@ function createPageHarness() {
             Vec3: class { constructor(public x = 0, public y = 0, public z = 0) {} },
         };
         if (name === '../../framework/event/EventMgr') return { EventMgr: { instance: {
-            on: () => undefined, offTarget: () => undefined, emit: () => undefined,
+            on: () => undefined, offTarget: () => undefined,
+            emit: (event: string) => { if (event === CHEST_EVENTS.REFRESH) refresh(); },
         } } };
         if (name === './ChestEvents') return { CHEST_EVENTS };
         if (name === './ChestTypes') return chestTypes;
@@ -312,14 +333,6 @@ function createPageHarness() {
         if (name === '../../framework/ui/IdleShake') return uiIdleShake;
         // 拍子参数（摇摆幅度，度）：`renderChests` 之后 `update` 会用到它。给**真常量**，别抄数。
         if (name === './ChestEntryGate') return { CHEST_ENTRY_IDLE_SHAKE_DEG };
-        if (name === './NewTreasureRepository') return { NewTreasureRepository: class {
-            get slots() { return slots; }
-            async load(_caller: object, listener: (value: readonly chestTypes.IChestSlotData[]) => void) {
-                listener(slots);
-                return 'ok';
-            }
-            dispose(): void {}
-        } };
         if (name === './MainHudIntro') return { MainHudIntroPlayer: class {} };
         // 入口金光特效（第 147 批）与摇晃同源起停；本条只验掉落飞行，给一个只记开关的桩
         // —— 但必须存在：`renderChests` 每次刷新都会走到它。
@@ -373,6 +386,8 @@ function createPageHarness() {
             schedule() {}, unschedule() {},
         });
         instance.setDropFxHost(mainRoot);
+        refresh = () => instance.renderTreasureDisplay(slots, 0);
+        refresh();
         return {
             page: instance,
             colors: () => cells.map((cell) => cell.spriteFrame),

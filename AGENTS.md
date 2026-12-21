@@ -66,12 +66,12 @@ Cocos Creator 3.8.8 + TypeScript。
 | Prefab、Sprite、碎图、Spine、导表、配置枚举 | [架构规范](docs/AI架构与代码规范.md) §5、§7.3；[配置枚举单一真源](docs/design/zcds-配置枚举单一真源方案.md) |
 | 对局、领地、奖励/HUD 表现与路由 | [规范路由与最小验证](docs/agent/规范路由与最小验证.md) |
 | 大地图、基地玩法 | [大地图实现说明](docs/bigmap-系统实现说明.md) |
-| 代码审查、门禁与基线红 | [代码审查规范](docs/agent/代码审查规范.md)；[测试基线红清单](docs/agent/测试基线红清单.md) |
+| 代码审查、门禁与基线红 | [代码审查规范](docs/agent/代码审查规范.md)；[基线维护](docs/agent/测试基线维护规范.md) |
 | 提交、发布与版本库操作 | [版本库约定](docs/agent/版本库约定.md) |
 
 ## 验证与交付
 
-- 视图意图改动跑 `tests/view-intent-events.test.ts`；caller 改动跑 `tests/callback-owner.test.ts`；`core/` 改动跑 `npm run verify:strict`；共享工作区提交前优先跑 `npm run verify:gate:staged`（基于 `tmp/svn-staged.txt` 白名单）与 `npm run verify:guards`。
+- 视图意图改动跑 `tests/view-intent-events.test.ts`；caller 改动跑 `tests/callback-owner.test.ts`；`core/` 改动跑 `npm run verify:strict`；共享工作区提交前优先跑 `npm run verify:gate:staged`与 `npm run verify:guards`。
 - 测试直接 import 真实实现，不复制算法；结构约束用守卫，规则用行为测试，引擎行为用探针（架构规范 §6）。
 - 交付简述修改文件、关键边界、实际验证命令/结果与未覆盖风险；未运行不声称通过。
 - 规则维护：入口只放 MVC 与通用约束，根文件维持 6～8 KiB。

@@ -46,15 +46,14 @@ class PanelTrailStub {
 }
 const PANEL_TRAIL_STUB = { ZCHealthBarDamageTrail: PanelTrailStub };
 
-/** 多层血条渲染桩：只记录面板传进来的分层布局与槽位几何（绘制细节归 `zcds-health-bar-damage-trail`）。*/
+/** 多层血条渲染桩：只记录面板传进来的分层布局（重叠绘制细节归 `zcds-health-bar-damage-trail`）。*/
 class PanelBarsStub {
     calls: Array<{
         fill: unknown;
         layout: { totalBars: number; remainingBars: number; perBarHp: number; topRatio: number };
-        slot: { slotHeight: number; stripHeight: number };
     }> = [];
-    render(fill: unknown, layout: Record<string, number>, slot: Record<string, number>): void {
-        this.calls.push({ fill, layout: { ...layout } as never, slot: { ...slot } as never });
+    render(fill: unknown, layout: Record<string, number>): void {
+        this.calls.push({ fill, layout: { ...layout } as never });
     }
 }
 const PANEL_BARS_STUB = {
@@ -116,7 +115,7 @@ function bossPanelFixture(): {
     hpLabel: { string: string };
 } {
     const boss = new panel.ZCHudBossPanel();
-    const hpFill = { fillRange: 1, node: { parent: { active: true } } };
+    const hpFill = { fillRange: 1, node: { parent: { active: true, getChildByName: () => null } } };
     const hpLabel = { string: '' };
     Object.assign(boss, {
         hpFill, waveLabel: { string: '' }, hpLabel,
@@ -213,23 +212,6 @@ test('多层血条分层：总条数=ceil(上限/1000)、每条=上限/总条数
     assert.equal(panel.zcDefenceHpBarsLayout(0, 0).totalBars, 0);
     assert.equal(panel.formatZCDefenceHpBars(panel.zcDefenceHpBarsLayout(0, 0)), '', '这一波还没出怪：给空串');
     assert.equal(panel.formatZCDefenceHpBars(panel.zcDefenceHpBarsLayout(12, Number.NaN)), '');
-});
-
-test('多层血条槽位：21px 填充区内均分，单条 21 高；条多时条高变薄、相邻留缝', () => {
-    assert.deepEqual(panel.zcBossHpBarSlot(1), { slotHeight: 21, stripHeight: 21 });
-    const four = panel.zcBossHpBarSlot(4);
-    assert.ok(Math.abs(four.slotHeight - 21 / 4) < 1e-9);
-    assert.ok(Math.abs(four.stripHeight - (21 / 4 - 1)) < 1e-9, '4 条时每条留 1px 缝');
-    assert.equal(panel.zcBossHpBarCenterY(0, 21), 0, '单条居中（与旧条同几何）');
-    const centers = [0, 1, 2, 3].map((index) => panel.zcBossHpBarCenterY(index, four.slotHeight));
-    assert.ok(Math.abs(centers[0] - (-21 / 2 + four.slotHeight / 2)) < 1e-9, '第 0 条贴底');
-    for (let index = 1; index < centers.length; index += 1) {
-        assert.ok(centers[index] > centers[index - 1], '条号越大越靠上');
-    }
-    const dense = panel.zcBossHpBarSlot(20);
-    assert.equal(dense.slotHeight, 21 / 20);
-    assert.equal(dense.stripHeight, 21 / 20, '太密时不留缝（相邻条刚好贴住）');
-    assert.deepEqual(panel.zcBossHpBarSlot(0), { slotHeight: 0, stripHeight: 0 });
 });
 
 test('首领条扣血白条：掉血喂给同款白条（363×21 居中填充几何），每帧 advance 累计时间轴', () => {
@@ -355,7 +337,7 @@ test('★ 非 BOSS 波：头像框整组收起（不留空框），波次徽标�
     const portraitFrame = { active: true };
     const iconNode = { active: true, parent: portraitFrame };
     const nameNode = { active: true };
-    const barNode = { active: true };
+    const barNode = { active: true, getChildByName: () => null };
     const waveNode = { active: true };
     const hpFill = { fillRange: 1, node: { parent: barNode } };
     const hpLabel = { string: '' };
@@ -401,7 +383,7 @@ test('战斗主循环按 HUD 节奏刷新首领血条，受伤清零和换波都
     // `setBossBarVisible` 会摸头像 / 名字 / 血条的 `node`，夹具要给出可写的 active。
     const portraitNode = { active: true };
     const nameNode = { active: true };
-    const barNode = { active: true };
+    const barNode = { active: true, getChildByName: () => null };
     const hpFill = { fillRange: 1, node: { parent: barNode } };
     const waveLabel = { string: '' };
     const hpLabel = { string: '' };

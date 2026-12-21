@@ -23,6 +23,8 @@ export interface ICommonTipsOptions {
     sureIntent?: string;
     cancelIntent?: string;
     confirmAgainText?: string;
+    contentFontSize?: number;
+    contentLineHeight?: number;
     onSure?: () => void;
     onCancel?: () => void;
 }
@@ -91,6 +93,8 @@ export class CommonTips extends PopupBase {
 
         this.titleLabel.string = options.title ?? DEFAULT_TITLE;
         this.contentLabel.string = options.content ?? '';
+        this.contentLabel.fontSize = options.contentFontSize ?? 26;
+        this.contentLabel.lineHeight = options.contentLineHeight ?? 32;
 
         this.sureLabel.string = options.sureText ?? DEFAULT_SURE;
         this.cancelLabel.string = options.cancelText ?? DEFAULT_CANCEL;

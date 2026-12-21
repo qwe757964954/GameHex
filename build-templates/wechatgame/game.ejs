@@ -44,7 +44,7 @@ System.warmup({
     },
 });
 
-firstScreen.start('<%= alpha %>', '<%= antialias %>', '<%= useWebgl2 %>').then(() => {
+firstScreen.start('true', '<%= antialias %>', '<%= useWebgl2 %>').then(() => {
     return System.import('<%= applicationJs %>');
 }).then((module) => {
     return firstScreen.setProgress(0.2).then(() => Promise.resolve(module));

@@ -53,6 +53,12 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
     @property({ type: Label, tooltip: 'Footer/QualityLabel：左下角「品质加成」' })
     qualityLabel: Label = null!;
 
+    @property({ type: Button, tooltip: 'Footer/QualityLabel 上的 cc.Button：点击打开品质加成弹窗' })
+    qualityBonusButton: Button = null!;
+
+    @property({ type: Button, tooltip: 'Footer/QualityIcon 上的 cc.Button：点击打开品质加成弹窗' })
+    qualityBonusIconButton: Button = null!;
+
     @property({ type: Label, tooltip: 'Footer/BtnReset/Label：「一键下阵」' })
     resetLabel: Label = null!;
 
@@ -148,6 +154,8 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
         this.resetButton.node.on(Button.EventType.CLICK, this.onResetAll, this);
         this.saveButton.node.on(Button.EventType.CLICK, this.onSave, this);
         this.closeButton.node.on(Button.EventType.CLICK, this.onCloseClick, this);
+        this.qualityBonusButton.node.on(Button.EventType.CLICK, this.onQualityBonusClick, this);
+        this.qualityBonusIconButton.node.on(Button.EventType.CLICK, this.onQualityBonusClick, this);
 
         //  卡池条的点击交给列表：`VScrollViewItem` 已做按下-抬起位移判定，
         //  滑动列表不会误触发，卡片自己不用再收一份 TOUCH_*。
@@ -354,6 +362,11 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
 
     onResetAll(): void {
         EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: LineupBoardIntent.Reset });
+    }
+
+    /** 左下角「品质加成」入口（图标或文字均可点）：控制器按当前布阵统计后打开弹窗。 */
+    private onQualityBonusClick(): void {
+        EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: LineupBoardIntent.QualityBonus });
     }
 
     private onCloseClick(): void { this.closeByButton(); }

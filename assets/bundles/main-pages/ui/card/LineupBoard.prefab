@@ -5149,6 +5149,9 @@
       },
       {
         "__id__": 266
+      },
+      {
+        "__id__": 323
       }
     ],
     "_prefab": {
@@ -5285,6 +5288,9 @@
       },
       {
         "__id__": 272
+      },
+      {
+        "__id__": 321
       }
     ],
     "_prefab": {
@@ -6211,8 +6217,8 @@
     },
     "_lpos": {
       "__type__": "cc.Vec3",
-      "x": -1.0,
-      "y": -601.0,
+      "x": -1,
+      "y": -601,
       "z": 0
     },
     "_lrot": {
@@ -6495,7 +6501,13 @@
       "__expectedType__": "cc.SpriteFrame"
     },
     "closeAfterSave": false,
-    "_id": ""
+    "_id": "",
+    "qualityBonusButton": {
+      "__id__": 321
+    },
+    "qualityBonusIconButton": {
+      "__id__": 323
+    }
   },
   {
     "__type__": "cc.CompPrefabInfo",
@@ -6586,5 +6598,117 @@
         "__id__": 98
       }
     ]
+  },
+  {
+    "__type__": "cc.Button",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 269
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 322
+    },
+    "clickEvents": [],
+    "_interactable": true,
+    "_transition": 0,
+    "_normalColor": {
+      "__type__": "cc.Color",
+      "r": 255,
+      "g": 255,
+      "b": 255,
+      "a": 255
+    },
+    "_hoverColor": {
+      "__type__": "cc.Color",
+      "r": 211,
+      "g": 211,
+      "b": 211,
+      "a": 255
+    },
+    "_pressedColor": {
+      "__type__": "cc.Color",
+      "r": 255,
+      "g": 255,
+      "b": 255,
+      "a": 255
+    },
+    "_disabledColor": {
+      "__type__": "cc.Color",
+      "r": 124,
+      "g": 124,
+      "b": 124,
+      "a": 255
+    },
+    "_normalSprite": null,
+    "_hoverSprite": null,
+    "_pressedSprite": null,
+    "_disabledSprite": null,
+    "_duration": 0.08,
+    "_zoomScale": 0.92,
+    "_target": null,
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "DNoq82ITeBXxUDzXhU/kO"
+  },
+  {
+    "__type__": "cc.Button",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 263
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 324
+    },
+    "clickEvents": [],
+    "_interactable": true,
+    "_transition": 0,
+    "_normalColor": {
+      "__type__": "cc.Color",
+      "r": 255,
+      "g": 255,
+      "b": 255,
+      "a": 255
+    },
+    "_hoverColor": {
+      "__type__": "cc.Color",
+      "r": 211,
+      "g": 211,
+      "b": 211,
+      "a": 255
+    },
+    "_pressedColor": {
+      "__type__": "cc.Color",
+      "r": 255,
+      "g": 255,
+      "b": 255,
+      "a": 255
+    },
+    "_disabledColor": {
+      "__type__": "cc.Color",
+      "r": 124,
+      "g": 124,
+      "b": 124,
+      "a": 255
+    },
+    "_normalSprite": null,
+    "_hoverSprite": null,
+    "_pressedSprite": null,
+    "_disabledSprite": null,
+    "_duration": 0.08,
+    "_zoomScale": 0.92,
+    "_target": null,
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "o/CD6v9/O73JGsU9GxcWT"
   }
 ]

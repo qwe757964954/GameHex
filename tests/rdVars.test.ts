@@ -397,9 +397,11 @@ function createRdVarsHarness() {
         battleToken: [] as unknown[][],
         friend: [] as unknown[][],
         league: [] as unknown[][],
+        storeAd: [] as number[],
         typeArgs: [] as unknown[],
     };
     const results = { battleToken: true, friend: true, league: true };
+    const storeRemaining: Record<number, number> = { 1: 0, 2: 0, 3: 0 };
     const snapshots: Record<string, () => unknown> = {
         recharge: () => ({ hasRedDot: true }),
         activity: () => ({ tasks: [] as Array<{ claim?: boolean }>, state: { marker: 1 } }),
@@ -426,6 +428,12 @@ function createRdVarsHarness() {
         friend: { load: makeLoader('friend') },
         league: { loadLeagueEntryRedDots: makeLoader('league') },
         equip: { equipRedDots: makeLoader('equip') },
+        store: {
+            adRemaining: async (type: number) => {
+                calls.storeAd.push(type);
+                return storeRemaining[type] ?? 0;
+            },
+        },
     };
     class FakeExprVarBase {
         destroyed = false;
@@ -484,6 +492,14 @@ function createRdVarsHarness() {
             if (name === '../gift/RechargeActivityRepository') return { rechargeActivityRepository: repositories.recharge };
             if (name === '../league/LeagueRepository') return { leagueRepository: repositories.league };
             if (name === '../role/RoleRepository') return { roleRepository: repositories.equip };
+            if (name === '../store/StoreAd') {
+                return {
+                    STORE_AD_TYPE_COMMON_BOX: 1,
+                    STORE_AD_TYPE_SUPER_BOX: 2,
+                    STORE_AD_TYPE_GOLD_SHOP: 3,
+                };
+            }
+            if (name === '../store/StoreRepository') return { storeRepository: repositories.store };
             if (name === './RdJudgements') {
                 return {
                     battleTokenRedDot: (...args: unknown[]) => {
@@ -504,7 +520,7 @@ function createRdVarsHarness() {
             throw new Error(`Unexpected RdVars import: ${name}`);
         },
     });
-    return { varsExports, loadCalls, calls, results, snapshots, deferred, flush };
+    return { varsExports, loadCalls, calls, results, snapshots, deferred, flush, storeRemaining };
 }
 
 test('C1 运行时注册表键与 RD_CLIENT_VARS 的 ready 完全一致', () => {
@@ -533,6 +549,7 @@ test('C3 监听缓存与判定接线按运行时行为验证', async () => {
     const watchMap: Record<string, readonly string[]> = {
         RDActivity: ['CmdActivity'],
         RDActivityEvenyDayTask: ['CmdActivity'],
+        RDStoreFree: ['CmdRole'],
         RDBattleToken: ['CmdBattleToken'],
         RDFriend: ['CmdFriendApply', 'CmdFriend'],
         RDLeague: ['CmdRoleUnion', 'CmdTask', 'CmdUnionActivity'],
@@ -617,6 +634,17 @@ test('C3 监听缓存与判定接线按运行时行为验证', async () => {
     harness.snapshots.equip = () => ({ any: false });
     await equip.loadSnapshot();
     assert.equal(equip.hasRedDot, false);
+
+    const storeFree = new classes.RDStoreFree();
+    assert.equal(await storeFree.loadSnapshot(), true);
+    assert.equal(storeFree.hasRedDot, false, '三个商店广告次数都为 0 时不亮');
+    assert.deepEqual(harness.calls.storeAd.slice(-3), [1, 2, 3]);
+    for (const type of [1, 2, 3]) {
+        harness.storeRemaining[type] = 1;
+        assert.equal(await storeFree.loadSnapshot(), true);
+        assert.equal(storeFree.hasRedDot, true, `商店广告位 ${type} 有免费次数时必须亮`);
+        harness.storeRemaining[type] = 0;
+    }
 });
 
 test('C4 同缓存并发装载共享一次仓库请求，完成后可再次刷新', async () => {

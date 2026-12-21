@@ -1,5 +1,6 @@
 import { easing } from 'cc';
 import { ZC_RUNTIME_CONFIG } from '../../assets/script/app/zcds/model/ZCRuntimeConfigStore';
+import * as pvpQualityBonus from '../../assets/script/app/zcds/model/ZCPvpQualityBonus';
 import { rarityOfTier } from '../../assets/script/app/zcds/model/ZCCombatCatalog';
 import { zcMonsterPosition } from '../../assets/script/app/zcds/model/systems/ZCNeutralFeatureSystem';
 import { existsSync, readFileSync } from 'node:fs';
@@ -312,6 +313,7 @@ export function loadViews() {
     };
     const load = (name: string): any => {
         if (cache[name]) return cache[name];
+        if (name === './ZCPvpQualityBonus' || name === '../model/ZCPvpQualityBonus') return pvpQualityBonus;
         if (name === './ZCCombatCatalog') return cache['../model/ZCCombatCatalog'];
         // `RunAwayUnitItem` 与 model 同层，值导入写的是 `./ZCNeutralResourceGroup`；
         // 必须复用同一份模块实例，否则目录是空的（见上方 `../model/...` 的说明）。

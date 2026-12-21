@@ -581,7 +581,7 @@ test('TerritoryMapView：点击角色 → 锚点 → 随机表情；换章与销
     assert.match(MAP_VIEW_SRC,
         /if \(input\.art\.characterEmoteFrames\?\.length && input\.art\.pvpClearBubbleFrame\) \{\s*\n\s*this\.characterEmoteView \?\?= new TerritoryCharacterEmoteView\(this\.stationBadgeLayer\);\s*\n\s*this\.characterEmoteView\.setArt\(input\.art\.pvpClearBubbleFrame, input\.art\.characterEmoteFrames\);\s*\n\s*\} else this\.characterEmoteView\?\.clear\(\);/);
     // update 推进。
-    assert.match(MAP_VIEW_SRC,
+    assert.match(MAP_VIEW_SRC.replace(/\/\/[^\n]*/g, ''),
         /if \(this\.bonusCardView\?\.hasVisuals\) this\.bonusCardView\.step\(dt\);\s*if \(this\.characterEmoteView\?\.hasActive\) this\.characterEmoteView\.step\(dt\);/);
     // 换章重置 + onDestroy + 缺图分支：共 3 处 clear。
     assert.equal((MAP_VIEW_SRC.match(/this\.characterEmoteView\?\.clear\(\)/g) ?? []).length, 3,

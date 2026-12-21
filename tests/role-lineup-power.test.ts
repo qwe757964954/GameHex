@@ -30,10 +30,17 @@ interface ISnapshotLike {
 interface IRepositoryLike {
     load(): Promise<ISnapshotLike>;
     bagEntries(tab: number): readonly unknown[];
+    findGem(id: string): { equipped: boolean } | null;
     reset(): void;
 }
 
-function loadRepository(power: number, cachedPower: number | null = null, missingConfig = false, parts: unknown[] = []) {
+function loadRepository(
+    power: number,
+    cachedPower: number | null = null,
+    missingConfig = false,
+    parts: unknown[] = [],
+    gemCmds: unknown[] = [],
+) {
     const counter = { powerCalls: 0 };
     const warnings: string[] = [];
     const { exports, unresolved } = loadTsModule<{ roleRepository: IRepositoryLike }>('assets/script/app/role/RoleRepository.ts', {
@@ -42,7 +49,15 @@ function loadRepository(power: number, cachedPower: number | null = null, missin
             '/RefUtil': {
                 RefUtil: {
                     instance: {
-                        getRefAllAsync: async (table: string) => table === 'head' ? [{ resId: 70001 }] : [],
+                        getRefAllAsync: async (table: string) => {
+                            if (table === 'head') return [{ resId: 70001 }];
+                            if (gemCmds.length > 0) {
+                                if (table === 'gem') return [{ resId: 1000000, desc: '攻击宝石', gemType: 1, equipId: 0 }];
+                                if (table === 'gemAttribute') return [{ id: 4001, type: 1, quality: 4, skillId: 0, modifyDesc: '攻击+10' }];
+                                if (table === 'gemQuality') return [{ quality: 4, desc: '金色', icon: '图标_宝石_金色' }];
+                            }
+                            return [];
+                        },
                         getRefAsync: async () => null,
                     },
                 },
@@ -50,7 +65,9 @@ function loadRepository(power: number, cachedPower: number | null = null, missin
             '/CacheMgr': {
                 CacheMgr: {
                     instance: {
-                        getTlCmdGem: () => missingConfig ? [{ id: 1002001, resId: 1000000, attribute: 2001, num: 1 }] : [],
+                        getTlCmdGem: () => gemCmds.length > 0
+                            ? gemCmds
+                            : missingConfig ? [{ id: 1002001, resId: 1000000, attribute: 2001, num: 1 }] : [],
                         getTlCmdEquipItem: () => missingConfig ? [{ resId: 401001 }, { resId: 401001 }] : [],
                         getTlCmdEquipPart: () => parts,
                         getTlCmdEquipPage: () => [],
@@ -131,4 +148,21 @@ test('reset 清空仓库缓存并取消迟到快照写入', async () => {
     await repository.load();
     repository.reset();
     assert.deepEqual(repository.bagEntries(1), []);
+});
+
+test('宝石背包隐藏已装备（镶嵌中）的宝石：只列未镶嵌宝石，findGem 仍可查到全部', async () => {
+    const worn = { id: 1004002, resId: 1000000, attribute: 4001, num: 1, lock: 2 };
+    const free = { id: 1004001, resId: 1000000, attribute: 4001, num: 3, lock: 0 };
+    const { repository } = loadRepository(0, null, false, [], [worn, free]);
+    await repository.load();
+
+    const gems = repository.bagEntries(1);
+    assert.deepEqual(
+        gems.map(entry => (entry as { gemId: string }).gemId),
+        ['1004001'],
+        'lock >= 2（装备中）的宝石不进入宝石背包列表',
+    );
+    assert.equal((gems[0] as { count: number }).count, 3, '未镶嵌宝石照常展示');
+    assert.equal(repository.findGem('1004002')?.equipped, true, '已镶嵌宝石仍可被弹窗/镶嵌链路查到');
+    assert.deepEqual(repository.bagEntries(2), [], '装备背包不受宝石隐藏影响');
 });

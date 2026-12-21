@@ -1147,8 +1147,8 @@ test('★★过场播不了就直走：不许云盖住一个不动的画面，�
 
 test('★★★宝箱栏的「战斗」格必须走整页过场，且过场接手后不许再自己跳一次', () => {
     const source = stripped(MAIN_PAGE);
-    const action = source.slice(source.indexOf('private async onChestAction'), source.indexOf('private async openChestDetail'));
-    assert.ok(action.length > 0, '找不到 onChestAction 的实现');
+    const action = source.slice(source.indexOf('startChestBattle(): void'), source.indexOf('async openChestDetail'));
+    assert.ok(action.length > 0, '找不到 startChestBattle 的实现');
     assert.ok(action.includes('playMatchingIntro(entry)'), '宝箱匹配必须交给过场（否则这一路永远没有过场）');
     // 顺序：先问过场，过场不接才自己跳 —— 反过来的话 `return` 之后过场永远没机会
     assert.ok(action.indexOf('playMatchingIntro(') < action.indexOf('ProcedureManager.navigate(GameRoute.Matching'),

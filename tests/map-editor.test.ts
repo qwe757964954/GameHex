@@ -452,6 +452,26 @@ test('服务连接失败时给出可迁移当前地图的链接', async () => {
     assert.equal(transferred.ascii[12][3], '.');
 });
 
+test('五方预设显示四个自选区和中央固定主城，切换普通地图后恢复原席位', async () => {
+    const layout = JSON.parse(readFileSync('tools/map-editor/presets/gamemap/preview/quad_beast_select.json', 'utf8'));
+    const { editor } = createEditor({
+        hash: '#preset=' + layout.id,
+        fetch: async () => ({ ok: true, json: async () => ({ presets: [layout] }) }),
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const state = editor.state();
+    assert.equal(state.playerCount, 5);
+    const fixed = layout.homes[4];
+    assert.equal(state.grid[fixed.row][fixed.column], 5);
+    assert.deepEqual(Array.from(state.regions[4].cells), [fixed.row * layout.columns + fixed.column]);
+    assert.deepEqual(Array.from(state.regions, (r: any) => r.cells.length), [19, 19, 19, 19, 1]);
+    assert.deepEqual(JSON.parse(JSON.stringify(state.json)), layout);
+    assert.throws(() => editor.applyLayout({ ...layout, mirrorVertical: true }), /镜像/);
+    editor.applyLayout(JSON.parse(readFileSync('tools/map-editor/presets/gamemap/river.json', 'utf8')));
+    assert.equal(editor.state().playerCount, 2);
+    assert.equal(editor.state().json.homes.length, 2);
+});
+
 test('从文件页转到服务页时保留当前地图', async () => {
     const river = JSON.parse(readFileSync('tools/map-editor/presets/gamemap/river.json', 'utf8'));
     const custom = { ...river, id: 'migrated', ascii: [...river.ascii] };

@@ -14,6 +14,7 @@ export const ZC_RUNTIME_TABLE_NAMES = [
     'pvpCounter',
     'pvpBond',
     'pvpTile',
+    'pvpQualityBonus',
     'pvpPity',
     'pvpTileGen',
     'pvpTileGenParams',

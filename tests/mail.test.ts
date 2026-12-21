@@ -524,7 +524,7 @@ test('C1 两个 prefab 都在，且根节点子序 = 渲染序（`RowView` 必�
     const M = loadPrefab(PREFAB_MAIN);
     const order = (M.root._children as any[]).map((c) => M.byId(c.__id__)._name);
     assert.deepEqual(order, ['PanelBg', 'TitleBg', 'Title', 'CloseBtn', 'MailBanner', 'TagRow', 'RowView',
-        'BatchRemoveBtn', 'GetOneKeyBtn', 'EmptyLabel', 'AutoDeleteLabel']);
+        'BatchRemoveBtn', 'BatchRemoveHitArea', 'GetOneKeyBtn', 'EmptyLabel', 'AutoDeleteLabel']);
     // Mask 会裁掉排在它之后的兄弟 ⇒ 按钮收不到触摸
     assert.ok(order.indexOf('RowView') < order.indexOf('BatchRemoveBtn'),
         'RowView 排在按钮之后 ⇒ Mask 会裁掉按钮、收不到触摸（单测测不出，端到端才现）');
@@ -824,6 +824,18 @@ test('C10 两个页面的 `@property` 全部回填（详情页认一个 `rewardL
     // 否则 save 后脚本上会留一个孤儿数组字段 —— 下次有人照它去接货币，接出一个不渲染的死引用）
     assert.equal(detail.rewardSlots, undefined, 'MailDetailPage 上不该再有 rewardSlots（旧形态的孤儿字段）');
     assert.equal(D.byId(D.byId(detail.rewardList.__id__).node.__id__)._name, 'RewardList');
+});
+
+test('C11 一键删除使用独立热区，按下时只缩放按钮视觉节点', () => {
+    const P = loadPrefab(PREFAB_MAIN);
+    const visual = P.pick('BatchRemoveBtn');
+    const hit = P.pick('BatchRemoveHitArea');
+    assert.ok(visual);
+    assert.ok(hit);
+    assert.equal(P.comp(hit, 'cc.Button')!._target.__id__, P.objs.indexOf(visual));
+    assert.equal(P.comp(visual, 'cc.Button'), null, '视觉节点不再承担点击热区');
+    assert.equal(P.comp(hit, 'cc.UITransform')!._contentSize.width, P.comp(visual, 'cc.UITransform')!._contentSize.width);
+    assert.equal(P.comp(hit, 'cc.UITransform')!._contentSize.height, P.comp(visual, 'cc.UITransform')!._contentSize.height);
 });
 
 // ============================================================

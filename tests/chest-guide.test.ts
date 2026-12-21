@@ -121,12 +121,12 @@ test('「点开宝箱栏」只报上升边沿：收起 / 重复展开不许再�
 });
 
 test('点「解锁」那颗就上报 chestUnlockTapped（详情弹窗由玩家自己点，引导必须先收掉）', () => {
-    const page = stripped(MAIN_PAGE);
-    const action = page.slice(page.indexOf('private async onChestAction'), page.indexOf('private async openChestFromBar'));
+    const controller = readFileSync('assets/script/app/main/NewTreasureSession.ts', 'utf8');
+    const action = controller.slice(controller.indexOf('private async onChestAction'), controller.indexOf('private onClose'));
     assert.match(action, /if \(item\.action === ChestSlotAction\.Activate\) reportGuideComplete\('chestUnlockTapped'\);/,
         '只认「解锁」；「开启」直接开箱不该算走完引导');
     // 顺序：先上报（引导收层），再弹详情 —— 反了的话弹窗会被引导层压在下面点不动。
-    assert.ok(action.indexOf("reportGuideComplete('chestUnlockTapped')") < action.indexOf('await this.openChestDetail(item.index)'),
+    assert.ok(action.indexOf("reportGuideComplete('chestUnlockTapped')") < action.indexOf('await this.view.openChestDetail('),
         '引导要先收层，否则待挖孔的那层压在详情弹窗之上，玩家点不到确认');
 });
 

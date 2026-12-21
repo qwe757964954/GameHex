@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
     BIGMAP_TABLE, decompressBigMapRows, parseBigMapConfig,
 } from '../assets/script/app/bigmap/model/BigMapConfig';
-import { normalizeCardRow, parseCard } from '../assets/script/app/zcds/model/ZCPvpTableParser';
+import { normalizeCardRow, parseAttackProfiles, parseCard } from '../assets/script/app/zcds/model/ZCPvpTableParser';
 
 function rows(name: string): Array<Record<string, unknown>> {
     return decompressBigMapRows(JSON.parse(readFileSync(`assets/remoteRef/${name}.json`, 'utf8')))
@@ -29,6 +29,17 @@ test('PVP 配置入口保持数字严格校验、周期字段必填与缩放默�
     }
     for (const prefabSize of [0, -1, '1']) {
         assert.throws(() => parseCard({ ...row, prefabSize }), /prefabSize/);
+    }
+});
+
+test('技能落点接受两个端点和未配置值，非法输入在读表时带行号报错', () => {
+    const read = (impactEffectAnchor: unknown) => parseAttackProfiles([{
+        skillId: 30715, name: '普攻', mode: 1, impactEffectAnchor,
+    }]).get(30715)?.impactEffectAnchor;
+    for (const value of [0, 0.5, 1]) assert.equal(read(value), value);
+    for (const value of [null, undefined, '']) assert.equal(read(value), undefined);
+    for (const value of [-0.01, 1.01, NaN, Infinity, '0.5']) {
+        assert.throws(() => read(value), /pvpSkill.*30715.*impactEffectAnchor/);
     }
 });
 

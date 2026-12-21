@@ -130,7 +130,7 @@ export function buildProbabilitySections(
 
     if (rareRewards.length > 0) {
         sections.push({
-            heading: '稀有奖励（权重取自 gemBox 表 pro 字段）',
+            heading: '稀有奖励',
             lines: rareRewards.map((r) => `${nameOf(r.resId)} x${r.number}    权重 ${r.pro ?? 0}`),
         });
     }

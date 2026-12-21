@@ -55,7 +55,7 @@ export class TerritoryEntry {
             const selectedChapter = resolveSelectedChapter(battleReturnChapterId, chapters) || repository.selectedChapter;
             const cells = new TerritoryCellRepository(this);
             this.scope.defer(() => cells.cancelBattleStart());
-            const model = this.createModel(this.resources, cells, chapters, selectedChapter, repository);
+            const model = this.createModel(this.resources, cells, () => repository.availableChapters, selectedChapter, repository);
             cells.onWriteError = (requestName, reason) => model.applyWriteError(requestName, reason);
             controller = new TerritoryController(model, this.createControllerOptions(context, schedule, cells));
         } catch (error) {
@@ -67,13 +67,15 @@ export class TerritoryEntry {
     }
 
     private createModel(resources: IControllerResources, gateway: ITerritoryCellGateway,
-        chapters: readonly number[], selectedChapter: number,
+        availableChapters: () => readonly number[], selectedChapter: number,
         chapterInfo: TerritoryChapterInfoRepository): TerritoryModel {
         return new TerritoryModel({
             loader: this.chapterLoader, gateway,
             store: new TerritorySaveStoreAdapter(this.saveOwner),
-            availableChapters: chapters,
+            availableChapters,
             selectedChapter,
+            refreshAvailableChapters: () => chapterInfo.refresh(),
+            subscribeAvailableChapters: (listener) => chapterInfo.subscribe(listener),
             walletSeed: () => this.readWallet() ?? { ...TERRITORY_FALLBACK_WALLET },
             readServerWallet: () => this.readWallet(),
             readServerIdleTimeSeconds: () => chapterInfo.current?.idleTime ?? null,

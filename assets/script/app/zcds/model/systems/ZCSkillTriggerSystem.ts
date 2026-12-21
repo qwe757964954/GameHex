@@ -1616,7 +1616,7 @@ export class ZCSkillTriggerSystem {
         if (left > 0) {
             if (now < (unit.barrageNextAt ?? 0)) return;
             const fired = context.cast(ZCSkillCastKey.MissileBarrage, unit, runtime);
-            if (!fired) delete unit.castHoldUntil;
+            // 失败只结束本轮连射。共用的施法停留时间由单位系统到期清除。
             unit.barrageShotsLeft = fired ? left - 1 : 0;
             unit.barrageNextAt = now + interval;
             if (unit.barrageShotsLeft <= 0) {
@@ -1635,8 +1635,8 @@ export class ZCSkillTriggerSystem {
         unit.barrageShotsLeft = count;
         unit.barrageNextAt = now;
 
-        this.markCastAction(unit, now, true);
-        unit.castHoldUntil = now + interval * (count - 1) + ZC_SELF_CAST_HOLD_SECONDS;
+        this.markCastAction(unit, now, false);
+        unit.castHoldUntil = Math.max(unit.castHoldUntil ?? 0, now + interval * (count - 1) + ZC_SELF_CAST_HOLD_SECONDS);
     }
 
     private static applyBurstSkill(

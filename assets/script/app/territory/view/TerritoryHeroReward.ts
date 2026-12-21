@@ -29,6 +29,12 @@ export const TERRITORY_HERO_FLIGHT_SECONDS = 0.62;
 
 export const TERRITORY_HERO_FLIGHT_STAGGER = 0.055;
 
+/**
+ * 关卡首通奖励（空格展示的图标）通过后飞向底栏角色 icon 的固定速度（设计像素/秒）。
+ * 单枚时长 = 起点→终点直线距离 ÷ 150，沿直线匀速前进（2026-12-21 用户口径「150px 飞到角色 icon 位置」）。
+ */
+export const TERRITORY_STAGE_REWARD_FLIGHT_SPEED_PX = 150;
+
 const TERRITORY_HERO_FLIGHT_ARC_RATIO = 0.42;
 
 export function territoryHeroFlightCountOf(entryCount: number): number {
@@ -36,15 +42,45 @@ export function territoryHeroFlightCountOf(entryCount: number): number {
     return Math.max(TERRITORY_HERO_FLIGHT_MIN_COUNT, Math.min(TERRITORY_HERO_FLIGHT_MAX_COUNT, kinds * 2));
 }
 
-export function territoryHeroFlightTotalSeconds(count: number): number {
-    const n = Math.max(1, Math.min(TERRITORY_HERO_FLIGHT_MAX_COUNT, Math.floor(count) || 1));
-    return TERRITORY_HERO_FLIGHT_SECONDS + (n - 1) * TERRITORY_HERO_FLIGHT_STAGGER;
+/** 两点直线距离（设计像素）；脏值按 0 处理。 */
+export function territoryHeroFlightDistance(
+    from: { readonly x: number; readonly y: number },
+    to: { readonly x: number; readonly y: number },
+): number {
+    const dx = Number(to?.x) - Number(from?.x);
+    const dy = Number(to?.y) - Number(from?.y);
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return 0;
+    return Math.sqrt(dx * dx + dy * dy);
 }
 
-export function territoryHeroFlightArriveAt(index: number, count: number): number {
+/** 按速度算单枚飞行时长（秒）；距离或速度非法时回退旧固定时长 0.62s。 */
+export function territoryHeroFlightSecondsAtSpeed(
+    distance: number,
+    speedPx: number = TERRITORY_STAGE_REWARD_FLIGHT_SPEED_PX,
+): number {
+    const gap = Number(distance);
+    const speed = Number(speedPx);
+    if (!Number.isFinite(gap) || gap <= 0 || !Number.isFinite(speed) || speed <= 0) {
+        return TERRITORY_HERO_FLIGHT_SECONDS;
+    }
+    return gap / speed;
+}
+
+export function territoryHeroFlightTotalSeconds(count: number, seconds: number = TERRITORY_HERO_FLIGHT_SECONDS): number {
+    const n = Math.max(1, Math.min(TERRITORY_HERO_FLIGHT_MAX_COUNT, Math.floor(count) || 1));
+    const duration = Number.isFinite(seconds) && seconds > 0 ? seconds : TERRITORY_HERO_FLIGHT_SECONDS;
+    return duration + (n - 1) * TERRITORY_HERO_FLIGHT_STAGGER;
+}
+
+export function territoryHeroFlightArriveAt(
+    index: number,
+    count: number,
+    seconds: number = TERRITORY_HERO_FLIGHT_SECONDS,
+): number {
     const n = Math.max(1, Math.min(TERRITORY_HERO_FLIGHT_MAX_COUNT, Math.floor(count) || 1));
     const i = Math.max(0, Math.min(n - 1, Math.floor(index)));
-    return i * TERRITORY_HERO_FLIGHT_STAGGER + TERRITORY_HERO_FLIGHT_SECONDS;
+    const duration = Number.isFinite(seconds) && seconds > 0 ? seconds : TERRITORY_HERO_FLIGHT_SECONDS;
+    return i * TERRITORY_HERO_FLIGHT_STAGGER + duration;
 }
 
 export interface ITerritoryHeroFlightFrame {

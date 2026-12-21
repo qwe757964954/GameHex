@@ -42,6 +42,7 @@ export const BUNDLE_DIRECTORIES: Readonly<Record<string, readonly string[]>> = O
         'icons/item', 'icons/equip', 'icons/gem', 'icons/cardHead', 'icons/card', 'icons/skill',
         'icons/militia',
         'image/guide',
+        'video/guide',
         'image/role_forge', 'image/adventure', 'image/rankMatch',
         'ui/featureUnlock', 'image/featureUnlock',
     ],

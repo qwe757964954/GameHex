@@ -47,6 +47,9 @@
       },
       {
         "__id__": 4
+      },
+      {
+        "__id__": 48
       }
     ],
     "_prefab": {
@@ -1076,5 +1079,59 @@
     "instance": null,
     "targetOverrides": null,
     "nestedPrefabInstanceRoots": null
+  },
+  {
+    "__type__": "11dd8XAmw9IVKP99cPiwJDe",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 1
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 49
+    },
+    "cardSprite": {
+      "__id__": 39
+    },
+    "iconSprite": {
+      "__id__": 9
+    },
+    "barBg": {
+      "__id__": 14
+    },
+    "barBgTransform": {
+      "__id__": 12
+    },
+    "barFill": {
+      "__id__": 19
+    },
+    "barFillTransform": {
+      "__id__": 17
+    },
+    "barShine": {
+      "__id__": 45
+    },
+    "barShineTransform": {
+      "__id__": 43
+    },
+    "percentLabel": {
+      "__id__": 33
+    },
+    "liftAnchor": {
+      "__id__": 21
+    },
+    "rootTransform": {
+      "__id__": 2
+    },
+    "rootOpacity": {
+      "__id__": 4
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "heroBadgeViewComp01"
   }
 ]

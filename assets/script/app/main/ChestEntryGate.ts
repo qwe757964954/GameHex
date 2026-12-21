@@ -1,4 +1,5 @@
 import { evaluateEntranceCondition, indexOpenRowsByRefId, isEntranceRowVisible, type EntrancePlayerState, type EntranceVisibleRow } from './MainEntranceVisible';
+import { ZCEntranceConditionType } from '../generated/refGen/ZCConfigEnums';
 import { easing } from 'cc';
 import { clamp01Finite } from '../../core/math/Scalar';
 
@@ -90,7 +91,9 @@ export function isChestEntryVerdictProvisional(
     territorySnapshotReady: boolean,
 ): boolean {
     if (territorySnapshotReady) return false;
-    return reports.some((report) => report.type === 'territoryLevel' || report.type === 'territoryLevelActivated');
+    return reports.some((report) =>
+        report.type === ZCEntranceConditionType.TerritoryLevel
+        || report.type === ZCEntranceConditionType.TerritoryLevelActivated);
 }
 
 export interface TerritoryStageView {

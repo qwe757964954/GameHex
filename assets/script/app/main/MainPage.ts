@@ -1,5 +1,5 @@
 import { devLog } from '../../framework/log/DevLog';
-import { _decorator, Button, Component, EventTouch, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Vec2, Vec3 } from 'cc';
+import { _decorator, game, Button, Component, EventTouch, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Vec2, Vec3 } from 'cc';
 import type { IControllerResources } from '../../framework/controller/ControllerBase';
 import { ResourceScope } from '../../core/asset/ResourceScope';
 import { isResourceLoadCancelled } from '../../core/asset/ResourceLoadQueue';
@@ -20,8 +20,7 @@ import { ChestDropFlightView } from './ChestDropFlightView';
 import { uiIdleShakeFactor } from '../../framework/ui/IdleShake';
 import { ChestEntryFx } from './ChestEntryFx';
 import { chestDropHitScale, type IChestDropPoint } from './ChestDropFlight';
-import { CHEST_EMPTY_SLOT_STAMINA_COST, CHEST_SLOT_COUNT, ChestActionRoute, ChestSlotAction, ChestSlotState, chestActionCaption, chestActionRoute, chestEntryEmptySlotsHinted, chestEntryIdleShakeHinted, formatChestCountdown, type IChestDetailData, type IChestSlotData } from './ChestTypes';
-import { NewTreasureRepository } from './NewTreasureRepository';
+import { CHEST_EMPTY_SLOT_STAMINA_COST, CHEST_SLOT_COUNT, ChestSlotAction, ChestSlotState, chestActionCaption, chestEntryEmptySlotsHinted, chestEntryIdleShakeHinted, formatChestCountdown, type IChestDetailData, type IChestSlotData } from './ChestTypes';
 import { MainTaskEntry } from '../maintask/MainTaskEntry';
 import type { ITerritoryHostHudRefs, MainTerritoryMap } from './MainTerritoryMap';
 import { TerritoryBattleIntroDir } from '../territory/view/TerritoryBattleIntro';
@@ -52,9 +51,10 @@ import {
     territoryLevelCellsInChapter,
 } from './ChestEntryGate';
 import { resolveQuickFindGate } from './QuickFindGate';
-import { requestGuideEventStep, reportGuideComplete } from '../guide/application/GuideEvents';
+import { requestGuideEventStep } from '../guide/application/GuideEvents';
 import { CHEST_GUIDE_DIALOGS, CHEST_GUIDE_START_DELAY_SECONDS } from './ChestGuideConfig';
 import { EMPTY_ENTRANCE_PLAYER_STATE, type EntrancePlayerState, type EntranceVisibleRow } from './MainEntranceVisible';
+import { ZCEntranceConditionType } from '../generated/refGen/ZCConfigEnums';
 import { MainHudIntroPlayer } from './MainHudIntro';
 
 import { OPEN_TABLE } from '../../core/config/TableNames';
@@ -63,20 +63,8 @@ const { ccclass, property } = _decorator;
 const CHEST_BLANK_TOUCH_TOLERANCE = 12;
 
 const MAIN_PAGE_TEXTS = {
-    treasureUnavailable: '宝箱数据暂不可用',
-    treasureLoadFailed: '宝箱数据加载失败',
-    networkUnavailable: '网络未连接',
-    actionFailed: '操作失败，请稍后重试',
-    openProtocolMissing: '开箱协议消息号未配置',
     bossMapUnavailable: '关卡地图未就绪',
-    chestAlreadyUnlocking: '已经在解锁其他宝箱',
 } as const;
-
-enum TreasureActionKind {
-    Activate = 'activate',
-    FastOpen = 'fastOpen',
-    Open = 'open',
-}
 
 @ccclass('MainPage')
 export class MainPage extends Component {
@@ -165,16 +153,11 @@ export class MainPage extends Component {
     territoryMap: MainTerritoryMap | null = null;
     private territoryPresented = false;
     private hudIntroInitialized = false;
-    private treasureRepository: NewTreasureRepository = new NewTreasureRepository((goods) => {
-        EventMgr.instance.emit(CHEST_EVENTS.REWARDS, { goods });
-    });
-    private ownsTreasureRepository = true;
-    private readonly onTreasureSlotsChanged = (slots: readonly IChestSlotData[]): void => {
-        this.renderTreasureDisplay(slots);
-    };
+    private treasureRendered = false;
+    private detailScope: ResourceScope | null = null;
+    private chapterScope: ResourceScope | null = null;
+    private suspended = false;
     private currentChapterId = 0;
-    private chapterSelectLoading = false;
-    private detailSlot = 0;
     private dropFxHost: Node | null = null;
     private readonly chestBlankTouchStart = new Vec2();
     private chestEntryUnlocked = false;
@@ -195,32 +178,45 @@ export class MainPage extends Component {
     private chestDropOrigin: IChestDropPoint | null = null;
     private chestDropPending = false;
     private chestDropHitElapsed = -1;
+    private readonly chestDropScale = { x: 1, y: 1 };
     private chestDropHitBaseX = 1;
     private chestDropHitBaseY = 1;
-    private chestIdleShakeActive = false;
-    private chestIdleShakeClock = 0;
+    private chestIdleShakeStartedAt = -1;
     private chestIdleShakeAngle = 0;
     private get assets() { return this.presentationResources.assets; }
     private readonly chestIconCache = new Map<string, SpriteFrame>();
     private presentationResources: IControllerResources = null!;
-    initialize(resources: IControllerResources, sharedTreasureRepository?: NewTreasureRepository): void {
+    initialize(resources: IControllerResources): void {
         this.presentationResources = resources;
-        if (sharedTreasureRepository && sharedTreasureRepository !== this.treasureRepository) {
-            if (this.ownsTreasureRepository) this.treasureRepository.dispose();
-            this.treasureRepository = sharedTreasureRepository;
-            this.ownsTreasureRepository = false;
-        }
+        resources.scope.defer(() => {
+            this.suspended = true;
+            this.cancelPopupRequests();
+        });
     }
+
     setDropFxHost(host: Node | null): void { this.dropFxHost = host; }
 
     suspendForTabSwitch(): void {
+        this.suspended = true;
+        this.cancelPopupRequests();
         if (this.chestBar?.opened) this.setChestPanelOpen(false);
-        if (this.detailSlot > 0) PopupManager.inst.get(ChestDetailPanel)?.close();
     }
 
     resumeFromTabSwitch(): void {
-        this.refreshTreasureDisplay();
+        this.suspended = false;
         this.refreshOpenGates();
+    }
+
+    private cancelPopupRequests(): void {
+        this.closeChestDetail();
+        this.chapterScope?.dispose();
+        this.chapterScope = null;
+    }
+
+    closeChestDetail(): void {
+        const scope = this.detailScope;
+        this.detailScope = null;
+        scope?.dispose();
     }
 
     get territoryHudRefs(): Pick<ITerritoryHostHudRefs,
@@ -275,13 +271,10 @@ export class MainPage extends Component {
             this.chestBlankCatcher.on(Node.EventType.TOUCH_START, this.onChestBlankTouchStart, this);
             this.chestBlankCatcher.on(Node.EventType.TOUCH_END, this.onChestBlankTouchEnd, this);
         }
-        EventMgr.instance.on(CHEST_EVENTS.SLOT_ACTION, this.onChestAction, this);
         EventMgr.instance.on(CHEST_EVENTS.COLLAPSE, this.onChestCollapse, this);
         EventMgr.instance.on(CHEST_EVENTS.DROP_FLIGHT, this.onChestDropFlight, this);
 
         EventMgr.instance.on(CHEST_EVENTS.CLOSE, this.onChestDetailClose, this);
-        EventMgr.instance.on(CHEST_EVENTS.FAST_OPEN, this.onChestDetailFastOpen, this);
-        EventMgr.instance.on(CHEST_EVENTS.OPEN, this.onChestDetailOpen, this);
         try {
             CacheMgr.instance.setEventUpdate('CmdBattleLevel', this, this.onBattleLevelCacheUpdate);
         } catch (error) {
@@ -294,11 +287,10 @@ export class MainPage extends Component {
     }
 
     start(): void {
-        this.renderChests(this.emptyChestSlots);
+        if (!this.treasureRendered) this.renderChests(this.emptyChestSlots);
         this.chestBar.setOpen(false, false);
         this.startButton.active = this.quickFindUnlocked;
         this.maskQuickFindForPopup();
-        void this.loadTreasureQueue();
         this.hudIntroInitialized = true;
         if (this.hasTerritoryMap && !this.territoryPresented) this.hudIntro.prepare();
         else this.hudIntro.play();
@@ -311,7 +303,7 @@ export class MainPage extends Component {
     update(dt: number): void {
         this.chestDropFlight?.step(dt);
         this.stepChestDropHit(dt);
-        this.stepChestIdleShake(dt);
+        this.stepChestIdleShake();
         this.chestEntryFx?.step(dt);
         this.syncQuickFindOnPopupEdge();
     }
@@ -333,7 +325,7 @@ export class MainPage extends Component {
 
     onDestroy(): void {
         CacheMgr.instance.removeEventUpdate('CmdBattleLevel', this, this.onBattleLevelCacheUpdate);
-        if (this.detailSlot > 0) PopupManager.inst.get(ChestDetailPanel)?.close();
+        this.cancelPopupRequests();
         if (this.chestBlankCatcher?.isValid) {
             this.chestBlankCatcher.off(Node.EventType.TOUCH_START, this.onChestBlankTouchStart, this);
             this.chestBlankCatcher.off(Node.EventType.TOUCH_END, this.onChestBlankTouchEnd, this);
@@ -344,8 +336,6 @@ export class MainPage extends Component {
         this.chestEntryFx?.dispose();
         this.chestEntryFx = null;
         EventMgr.instance.offTarget(this);
-        if (this.ownsTreasureRepository) this.treasureRepository.dispose();
-        else this.treasureRepository.detach(this.onTreasureSlotsChanged);
         GameNet.instance.removeCaller(this);
     }
 
@@ -456,9 +446,9 @@ export class MainPage extends Component {
         if (!MainPage.chestEntryDetailLog) return;
         for (const report of reports) {
             let detail = '';
-            if (report.type === 'battleLevel' && report.resId != null) {
+            if (report.type === ZCEntranceConditionType.BattleLevel && report.resId != null) {
                 detail = `（${battleLevelPassDetail(report.resId)}）`;
-            } else if (report.type === 'territoryLevel' && report.resId != null) {
+            } else if (report.type === ZCEntranceConditionType.TerritoryLevel && report.resId != null) {
                 detail = `（${this.territoryLevelDetail(report.resId)}）`;
             }
             console.warn(`[MainPage] 战斗宝箱入口未解锁：${report.type}(${String(report.resId)}) => ${report.verdict}${detail}`);
@@ -576,7 +566,7 @@ export class MainPage extends Component {
     }
 
     private startChestEntryPop(): void {
-        this.chestEntryPopStartedAt = Date.now() / 1000;
+        this.chestEntryPopStartedAt = game.totalTime;
         this.chestEntryPopping = true;
         this.chestToggle.setScale(0, 0, 1);
         this.unschedule(this.stepChestEntryPop);
@@ -584,22 +574,13 @@ export class MainPage extends Component {
     }
 
     private readonly stepChestEntryPop = (): void => {
-        const elapsed = Date.now() / 1000 - this.chestEntryPopStartedAt;
+        const elapsed = (game.totalTime - this.chestEntryPopStartedAt) / 1000;
         const scale = chestEntryPopScale(elapsed);
         this.chestToggle.setScale(scale, scale, 1);
         if (elapsed < CHEST_ENTRY_POP_SECONDS) return;
         this.chestEntryPopping = false;
         this.unschedule(this.stepChestEntryPop);
     };
-
-    private async loadTreasureQueue(): Promise<void> {
-        const result = this.ownsTreasureRepository
-            ? await this.treasureRepository.load(this, this.onTreasureSlotsChanged)
-            : await this.treasureRepository.loadCached(this, this.onTreasureSlotsChanged);
-        if (!this.isValid) return;
-        if (result === 'offline') FW.showTip(MAIN_PAGE_TEXTS.treasureUnavailable);
-        else if (result === 'failed') FW.showTip(MAIN_PAGE_TEXTS.treasureLoadFailed);
-    }
 
     private onToggleChestPanel(): void {
         if (!this.chestEntryUnlocked) return;
@@ -680,18 +661,25 @@ export class MainPage extends Component {
     private readonly onOpenChapterSelect = (): void => { void this.openChapterSelect(); };
 
     private async openChapterSelect(): Promise<void> {
-        if (!this.hasTerritoryMap || this.chapterSelectLoading) return;
-        if (PopupManager.inst.get(ChapterSelectPanel)) return;
-        this.chapterSelectLoading = true;
+        if (this.suspended || !this.hasTerritoryMap || PopupManager.inst.get(ChapterSelectPanel)) return;
+        if (this.chapterScope && !this.chapterScope.disposed) return;
+        const scope = new ResourceScope('main-chapter-select');
+        this.chapterScope = scope;
         try {
             const rows = await loadChapterSelectRows(this.presentationResources, this.currentChapterId, TerritoryChapterInfoRepository.instance);
-            if (!this.isValid || PopupManager.inst.get(ChapterSelectPanel)) return;
+            if (!this.isValid || scope.disposed || PopupManager.inst.get(ChapterSelectPanel)) return;
             const currentIndex = rows.findIndex((row) => row.current);
-            void ChapterSelectPanel.open({ userData: { rows, currentIndex } });
+            const panel = await ChapterSelectPanel.open({
+                userData: { rows, currentIndex }, scope, onClose: () => scope.dispose(),
+            });
+            if (!this.isValid || scope.disposed || !panel) return;
         } catch (error) {
-            if (!isResourceLoadCancelled(error)) throw error;
+            if (!scope.disposed && !isResourceLoadCancelled(error)) console.warn('[MainPage] 章节列表加载失败', error);
         } finally {
-            this.chapterSelectLoading = false;
+            if (this.chapterScope === scope && !PopupManager.inst.get(ChapterSelectPanel)) {
+                this.chapterScope = null;
+                scope.dispose();
+            }
         }
     }
 
@@ -756,7 +744,7 @@ export class MainPage extends Component {
         if (this.chestDropHitElapsed < 0) return;
         const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
         this.chestDropHitElapsed += step;
-        const fx = chestDropHitScale(this.chestDropHitElapsed);
+        const fx = chestDropHitScale(this.chestDropHitElapsed, this.chestDropScale);
         if (!fx || !this.chestToggle?.isValid) {
             if (this.chestToggle?.isValid) {
                 this.chestToggle.setScale(this.chestDropHitBaseX, this.chestDropHitBaseY, 1);
@@ -769,23 +757,24 @@ export class MainPage extends Component {
     }
 
     private applyChestIdleShake(active: boolean): void {
-        this.chestIdleShakeActive = active;
-        if (active) return;
-        this.chestIdleShakeClock = 0;
+        if (active) {
+            if (this.chestIdleShakeStartedAt < 0) this.chestIdleShakeStartedAt = game.totalTime;
+            return;
+        }
+        this.chestIdleShakeStartedAt = -1;
         if (this.chestIdleShakeAngle === 0) return;
         this.chestIdleShakeAngle = 0;
         if (this.chestToggle?.isValid) this.chestToggle.angle = 0;
     }
 
-    private stepChestIdleShake(dt: number): void {
-        if (!this.chestIdleShakeActive) return;
+    private stepChestIdleShake(): void {
+        if (this.chestIdleShakeStartedAt < 0) return;
         if (!this.chestToggle?.isValid || !this.chestToggle.active) {
             this.applyChestIdleShake(false);
             return;
         }
-        const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
-        this.chestIdleShakeClock += step;
-        const angle = uiIdleShakeFactor(this.chestIdleShakeClock) * CHEST_ENTRY_IDLE_SHAKE_DEG;
+        const elapsed = (game.totalTime - this.chestIdleShakeStartedAt) / 1000;
+        const angle = uiIdleShakeFactor(elapsed) * CHEST_ENTRY_IDLE_SHAKE_DEG;
         if (angle === this.chestIdleShakeAngle) return;
         this.chestIdleShakeAngle = angle;
         this.chestToggle.angle = angle;
@@ -828,18 +817,16 @@ export class MainPage extends Component {
     private readonly onChestCollapse = (): void => { this.setChestPanelOpen(false); };
 
     private readonly refreshTreasureDisplay = (): void => {
-        this.renderTreasureDisplay(this.treasureRepository.slots);
+        EventMgr.instance.emit(CHEST_EVENTS.REFRESH);
     };
 
-    private renderTreasureDisplay(slots: readonly IChestSlotData[]): void {
+    renderTreasureDisplay(slots: readonly IChestSlotData[], detailSlot: number): void {
+        this.treasureRendered = true;
         this.renderChests(slots);
-        this.refreshChestDetailCountdown(slots);
-    }
-
-    private refreshChestDetailCountdown(slots = this.treasureRepository.slots): void {
+        if (detailSlot <= 0) return;
         const panel = PopupManager.inst.get(ChestDetailPanel);
-        if (!panel || this.detailSlot <= 0) return;
-        const slot = slots[this.detailSlot - 1];
+        if (!panel) return;
+        const slot = slots[detailSlot - 1];
         if (!slot || slot.state === ChestSlotState.Empty) {
             panel.close();
             return;
@@ -852,59 +839,34 @@ export class MainPage extends Component {
         });
     }
 
-    private async onChestAction(slot: number): Promise<void> {
-        const item = this.treasureRepository.slots[slot];
-        if (!item) return;
-        const route = chestActionRoute(item.action, item.canActivate);
-        if (route === ChestActionRoute.Battle) {
-            const entry: IMatchingEntryParams = {
-                battleType: ZC_BATTLE_TYPE_CHAPTER,
-                battleParams: [String(ZC_CHAPTER_BATTLE_SUB_TREASURE)],
-            };
-            if (this.territoryMap?.playMatchingIntro(entry)) return;
-            ProcedureManager.navigate(GameRoute.Matching, entry);
-            return;
-        }
-        if (route === ChestActionRoute.Blocked) {
-            FW.showTip(MAIN_PAGE_TEXTS.chestAlreadyUnlocking);
-            return;
-        }
-        if (route === ChestActionRoute.OpenDirect) {
-            await this.openChestFromBar(item.index);
-            return;
-        }
-        if (item.action === ChestSlotAction.Activate) reportGuideComplete('chestUnlockTapped');
-        await this.openChestDetail(item.index);
+    showChestTip(message: string): void {
+        FW.showTip(message);
     }
 
-    private async openChestFromBar(index: number): Promise<void> {
-        const result = await this.treasureRepository.open(index);
-        if (!this.isValid) return;
-        if (result === 'ok') {
-            this.refreshTreasureDisplay();
-            return;
-        }
-        if (result === 'busy') return;
-        if (result === 'offline') FW.showTip(MAIN_PAGE_TEXTS.networkUnavailable);
-        else if (result === 'failed') FW.showTip(MAIN_PAGE_TEXTS.actionFailed);
-        else if (result === 'protocol-missing') FW.showTip(MAIN_PAGE_TEXTS.openProtocolMissing);
+    startChestBattle(): void {
+        const entry: IMatchingEntryParams = {
+            battleType: ZC_BATTLE_TYPE_CHAPTER,
+            battleParams: [String(ZC_CHAPTER_BATTLE_SUB_TREASURE)],
+        };
+        if (this.territoryMap?.playMatchingIntro(entry)) return;
+        ProcedureManager.navigate(GameRoute.Matching, entry);
     }
 
-    private async openChestDetail(index: number): Promise<void> {
-        const detail = this.treasureRepository.detailOf(index);
-        if (!detail) return;
-        this.detailSlot = index;
-        const content = await this.chestDetailContentOf(detail);
-        if (!this.isValid) return;
-        if (this.detailSlot !== index) return;
-        const opened = PopupManager.inst.get(ChestDetailPanel);
-        if (opened) {
-            opened.applyContent(content);
-        } else {
-            await ChestDetailPanel.open({ userData: content });
-            if (!this.isValid || this.detailSlot !== index) return;
+    async openChestDetail(detail: IChestDetailData): Promise<boolean> {
+        if (this.suspended) return false;
+        this.closeChestDetail();
+        const scope = new ResourceScope('main-chest-detail');
+        this.detailScope = scope;
+        try {
+            const content = await this.chestDetailContentOf(detail);
+            if (!this.isValid || scope.disposed) return false;
+            const panel = await ChestDetailPanel.open({ userData: content, scope });
+            if (this.isValid && !scope.disposed && panel) return true;
+        } catch (error) {
+            if (!scope.disposed && !isResourceLoadCancelled(error)) console.warn('[MainPage] 宝箱详情加载失败', error);
         }
-        this.refreshChestDetailCountdown();
+        if (this.detailScope === scope) this.closeChestDetail();
+        return false;
     }
 
     private async chestDetailContentOf(detail: IChestDetailData): Promise<IChestDetailContent> {
@@ -956,42 +918,6 @@ export class MainPage extends Component {
     }
 
     private readonly onChestDetailClose = (): void => {
-        this.detailSlot = 0;
+        this.closeChestDetail();
     };
-
-    private readonly onChestDetailFastOpen = (): void => {
-        void this.runTreasureAction(TreasureActionKind.FastOpen);
-    };
-
-    private readonly onChestDetailOpen = (): void => {
-        const slot = this.treasureRepository.slots[this.detailSlot - 1];
-        if (slot?.canActivate) void this.runTreasureAction(TreasureActionKind.Activate);
-        else if (slot?.action === ChestSlotAction.Open) void this.runTreasureAction(TreasureActionKind.Open);
-        else if (slot?.action === ChestSlotAction.Activate) FW.showTip(MAIN_PAGE_TEXTS.chestAlreadyUnlocking);
-    };
-
-    private async runTreasureAction(kind: TreasureActionKind): Promise<void> {
-        const index = this.detailSlot;
-        if (index <= 0) return;
-        const result = kind === TreasureActionKind.Activate
-            ? await this.treasureRepository.activate(index)
-            : (kind === TreasureActionKind.FastOpen
-                ? await this.treasureRepository.fastOpen(index)
-                : await this.treasureRepository.open(index));
-        if (!this.isValid || this.detailSlot !== index) return;
-        if (result === 'busy') return;
-        if (result === 'activation-blocked') {
-            FW.showTip(MAIN_PAGE_TEXTS.chestAlreadyUnlocking);
-            this.refreshTreasureDisplay();
-            return;
-        }
-        if (result === 'ok') {
-            if (kind === TreasureActionKind.Activate) this.refreshChestDetailCountdown();
-            else PopupManager.inst.get(ChestDetailPanel)?.close();
-            return;
-        }
-        if (result === 'offline') FW.showTip(MAIN_PAGE_TEXTS.networkUnavailable);
-        else if (result === 'failed') FW.showTip(MAIN_PAGE_TEXTS.actionFailed);
-        else if (result === 'protocol-missing') FW.showTip(MAIN_PAGE_TEXTS.openProtocolMissing);
-    }
 }

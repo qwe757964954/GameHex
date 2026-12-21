@@ -1,3 +1,4 @@
+import { beforeEach } from 'node:test';
 import { EventMgr } from '../../assets/script/framework/event/EventMgr';
 import { ZC_BATTLE_EVENTS, type ZCBattlePopupCommand } from '../../assets/script/app/zcds/application/ZCBattleEvents';
 import { readFileSync } from 'node:fs';
@@ -62,6 +63,15 @@ function closeSafely(popups: readonly (ITestBattlePopup | null)[], reason?: 'man
     }
     if (failed) throw firstError;
 }
+
+// 单条开局快照约 18 KB。只拦截这类 info，避免并发 TAP 子进程传输整份地图。
+// 验证开局日志的用例在本钩子之后注册自己的 spy，仍逐字段断言原始参数。
+beforeEach((t) => {
+    const info = console.info;
+    t.mock.method(console, 'info', (...args: unknown[]) => {
+        if (args[0] !== '[对局开局配置]') info(...args);
+    });
+});
 
 export function runtimeFixture(overrides: Partial<ISettlementFixtureMethods> = {}, selecting = false, slgBattleType?: 1003 | 1004, auxiliary: Partial<IRuntimeFixtureMethods> = {}) {
     const names = ['pvpGlobal', 'pvpArtifact', 'pvpCard', 'pvpSkill', 'pvpCounter', 'pvpBond', 'pvpTile', 'pvpPity', 'pvpTileGen', 'pvpTileGenParams', 'skillAttrModifier', 'generalStar', 'pvpAttrMap', 'pvpModifierOverride', 'pvpUnitGrowth', 'pvpSkillBinding', 'pvpStatus'];

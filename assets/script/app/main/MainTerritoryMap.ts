@@ -1,7 +1,7 @@
 import {
     _decorator,
     Component,
-    EffectAsset, Node,
+    EffectAsset, instantiate, Node,
     Prefab,
     ScrollView,
     SpriteFrame,
@@ -2308,8 +2308,15 @@ export class MainTerritoryMap extends Component {
         if (!navBar?.isValid || !button?.isValid) return null;
         const prefab = await this.assets.load(HERO_FRAGMENT_BADGE_PREFAB, Prefab).catch(() => null);
         if (!prefab || !this.isValid) return null;
-        this.heroBadge = new HeroFragmentBadge(navBar, button, prefab);
-        return this.heroBadge;
+        const node = instantiate(prefab);
+        const badge = node.getComponent(HeroFragmentBadge);
+        if (!badge) {
+            node.destroy();
+            return null;
+        }
+        badge.attach(navBar, button);
+        this.heroBadge = badge;
+        return badge;
     }
 
     private rewardFxRoot(): Node | null {

@@ -181,6 +181,8 @@ async function handleHelp(ctx: IStoreActionContext): Promise<StoreActionOutcome>
         userData: {
             content: formatProbabilityText(sections),
             title: STORE_TEXTS.probabilityTitle,
+            contentFontSize: 22,
+            contentLineHeight: 28,
             showCancel: false,
         },
     });

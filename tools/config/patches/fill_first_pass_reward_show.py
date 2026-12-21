@@ -3,7 +3,7 @@
 
 需求（2026-12-18）：
 - 关卡在领地上的空格子数（该关站点中没有 `buildingId` 的格，按 `tools/map-editor/presets/territory/chapter_*.json` 统计）；
-- 每格只放 1 个奖励：从该关 `firstPassReward` 中按权重随机抽取（`resId > 10000` 权重 50，`< 10000` 权重 10），
+- 1-1 不展示，10004 只展示 1 个，其余空格每格放 1 个奖励：从该关 `firstPassReward` 中按权重随机抽取（`resId > 10000` 权重 50，`< 10000` 权重 10），
   共抽「空格子数」次（有放回，格子多于奖励种类时允许重复）；
 - 档位按 `number`：≤100 用 1 档、101~250 用 2 档、>250 用 3 档；
 - 图标名按游戏内实际道具：
@@ -155,6 +155,10 @@ def main():
     planned = {}
     for level_id, (rewards, row_no) in sorted(rows.items()):
         slots = empty.get(level_id, 0)
+        if level_id == 10001:
+            slots = 0
+        elif level_id == 10004:
+            slots = min(1, slots)
         icons = pick_icons(level_id, rewards, slots)
         planned[level_id] = (row_no, icons)
         print('%d row=%d slots=%d %s' % (level_id, row_no, slots, json.dumps(icons, ensure_ascii=False)))

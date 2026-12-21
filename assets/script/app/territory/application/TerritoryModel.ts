@@ -153,6 +153,10 @@ export function resolveInitialTerritoryChapter(
         : availableChapters[0] ?? 1;
 }
 
+function readAvailableChapters(value: ITerritoryModelPorts['availableChapters']): readonly number[] {
+    return typeof value === 'function' ? value() : value;
+}
+
 const FIXED_RESOURCE_TWO_STEP_TEXTS = {
     unlocked: '',
     unlockFailed: TERRITORY_TEXTS.fixedResourceUnlockFailed,
@@ -297,6 +301,10 @@ export class TerritoryModel {
     private victoryPending = false;
     private victoryBattleCells: number[] = [];
     private chapterClearPending = false;
+    private pendingNextChapterAdvance = false;
+    private chapterRefreshPending = false;
+    private chapterRefreshTried = false;
+    private releaseChaptersSubscription: (() => void) | null = null;
     private reportingLoadId: number | null = null;
     private loadId = 0;
     private chapterProgressSync: { focusInteractionId: number | null } | null = null;
@@ -310,8 +318,19 @@ export class TerritoryModel {
 
     constructor(private readonly ports: ITerritoryModelPorts) {
         this.currentChapterId = resolveInitialTerritoryChapter(
-            ports.selectedChapter, ports.availableChapters);
+            ports.selectedChapter, readAvailableChapters(ports.availableChapters));
         this.loadingPushes = { chapterId: this.currentChapterId, passCells: new Set(), cellInfo: null };
+        this.releaseChaptersSubscription = ports.subscribeAvailableChapters?.(() => this.onAvailableChaptersChanged()) ?? null;
+    }
+
+    private availableChapters(): readonly number[] {
+        return readAvailableChapters(this.ports.availableChapters);
+    }
+
+    private onAvailableChaptersChanged(): void {
+        if (this.loadingPushes || !this.chapter) return;
+        this.emitStateChange();
+        if (this.pendingNextChapterAdvance) this.advanceCompletedChapter();
     }
 
 
@@ -340,6 +359,11 @@ export class TerritoryModel {
 
     dispose(): void {
         this.loadId += 1;
+        this.releaseChaptersSubscription?.();
+        this.releaseChaptersSubscription = null;
+        this.pendingNextChapterAdvance = false;
+        this.chapterRefreshPending = false;
+        this.chapterRefreshTried = false;
         this.chapter = null;
         this.loadingPushes = null;
         this.chapterProgressSync = null;
@@ -1349,8 +1373,9 @@ export class TerritoryModel {
     }
 
     switchChapter(offset: number): void {
-        const index = this.ports.availableChapters.indexOf(this.currentChapterId);
-        const nextChapter = this.ports.availableChapters[index + offset];
+        const chapters = this.availableChapters();
+        const index = chapters.indexOf(this.currentChapterId);
+        const nextChapter = chapters[index + offset];
         if (nextChapter === undefined || nextChapter === this.currentChapterId) return;
         if (offset > 0) {
             const completion = this.chapterCompletion();
@@ -1364,7 +1389,7 @@ export class TerritoryModel {
     }
 
     selectChapter(chapterId: number): void {
-        const chapters = this.ports.availableChapters;
+        const chapters = this.availableChapters();
         if (chapterId === this.currentChapterId || !chapters.includes(chapterId)) return;
         if (chapters.indexOf(chapterId) > chapters.indexOf(this.currentChapterId)) {
             const completion = this.chapterCompletion();
@@ -1383,9 +1408,33 @@ export class TerritoryModel {
 
     private advanceCompletedChapter(): void {
         if (this.loadingPushes || !this.chapterCompletion().complete) return;
-        const index = this.ports.availableChapters.indexOf(this.currentChapterId);
-        const nextChapter = index >= 0 ? this.ports.availableChapters[index + 1] : undefined;
-        if (nextChapter !== undefined) void this.loadChapter(nextChapter);
+        const chapters = this.availableChapters();
+        const index = chapters.indexOf(this.currentChapterId);
+        const nextChapter = index >= 0 ? chapters[index + 1] : undefined;
+        if (nextChapter !== undefined) {
+            this.pendingNextChapterAdvance = false;
+            void this.loadChapter(nextChapter);
+            return;
+        }
+        this.pendingNextChapterAdvance = true;
+        this.requestAvailableChaptersRefresh();
+    }
+
+    private requestAvailableChaptersRefresh(): void {
+        const refresh = this.ports.refreshAvailableChapters;
+        if (!refresh || this.chapterRefreshPending || this.chapterRefreshTried) return;
+        this.chapterRefreshPending = true;
+        this.chapterRefreshTried = true;
+        const loadId = this.loadId;
+        void refresh().then(() => {
+            if (loadId !== this.loadId) return;
+            this.chapterRefreshPending = false;
+            if (!this.chapter) return;
+            this.emitStateChange();
+            if (this.pendingNextChapterAdvance) this.advanceCompletedChapter();
+        }, () => {
+            if (loadId === this.loadId) this.chapterRefreshPending = false;
+        });
     }
 
     private noteChapterJustCleared(wasComplete: boolean): void {
@@ -1441,6 +1490,9 @@ export class TerritoryModel {
         this.victoryPending = false;
         this.victoryBattleCells = [];
         this.chapterClearPending = false;
+        this.pendingNextChapterAdvance = false;
+        this.chapterRefreshPending = false;
+        this.chapterRefreshTried = false;
         this.bossBattleStart = null;
         const previousChapterId = this.chapter ? this.chapter.map.chapterId : this.currentChapterId;
         this.currentChapterId = chapterId;
@@ -2145,7 +2197,7 @@ export class TerritoryModel {
         if (!map) throw new Error('TerritoryModel 未注入地图配置');
         return buildTerritoryHud({
             map,
-            availableChapters: this.ports.availableChapters,
+            availableChapters: this.availableChapters(),
             currentChapterId: this.currentChapterId,
             completion: this.chapterCompletion(),
             playerCardCount: this.playerCardCount,

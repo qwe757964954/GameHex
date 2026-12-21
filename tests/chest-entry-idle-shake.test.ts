@@ -98,6 +98,7 @@ test('★★判据：空槽位与「可开启」是两条独立判据（全空 �
 
 function createHarness() {
     const exports: { MainPage?: new () => MainPage } = {};
+    const game = { totalTime: 0 };
     const code = ts.transpileModule(PAGE_SRC, {
         compilerOptions: {
             module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true,
@@ -105,6 +106,7 @@ function createHarness() {
     }).outputText;
     runInNewContext(code, { exports, require: (name: string) => {
         if (name === 'cc') return {
+            game,
             _decorator: { ccclass: () => (type: unknown) => type, property: () => () => {} },
             // `onDisable` 会 `unschedule` 生成动画 / 队列刷新 ⇒ 调度能力给空实现（本用例不靠它计时）。
             Component: class { schedule(): void {} unschedule(): void {} },
@@ -118,12 +120,6 @@ function createHarness() {
         // 时间轴与幅度都给**真模块 / 真常量**：抄一份数会让「视图怎么写」与「用例钉什么」各自漂。
         if (name === '../../framework/ui/IdleShake') return uiIdleShake;
         if (name === './ChestEntryGate') return { CHEST_ENTRY_IDLE_SHAKE_DEG };
-        // 队列仓库在字段初始化里就 `new`（本用例自己喂 slots，仓库只要不炸）。
-        if (name === './NewTreasureRepository') return { NewTreasureRepository: class {
-            get slots() { return []; }
-            async load(): Promise<string> { return 'ok'; }
-            dispose(): void {}
-        } };
         if (name === './MainHudIntro') return { MainHudIntroPlayer: class {} };
         // 金光特效（第 147 批）在**同一个** `hinted` 上起停；本用例只关心摇晃，
         // 所以给一个只记开关的桩 —— 但必须存在，否则 `new ChestEntryFx` 会把整条渲染打断。
@@ -148,6 +144,11 @@ function createHarness() {
     /** 只搭「宝箱入口」这一条链要的字段：其余分支在本用例里不会走到。 */
     const createPage = () => {
         const page = new Page();
+        const update = page.update;
+        page.update = (dt: number) => {
+            game.totalTime += dt * 1000;
+            update.call(page, dt);
+        };
         const toggle = {
             active: true, isValid: true, angle: 0,
             // `onDisable` 会把生成 / 落地动画的缩放复位；本用例只关心角度。
@@ -297,12 +298,12 @@ test('★行为：切页 `onDisable` 把摇晃收干净', () => {
 // ============================================================
 
 test('★★源码：摇晃只写 `angle`，不碰 position / scale（那两条各有主）', () => {
-    const at = PAGE_SRC.indexOf('private stepChestIdleShake(dt: number): void {');
+    const at = PAGE_SRC.indexOf('private stepChestIdleShake(): void {');
     assert.ok(at > 0, '`stepChestIdleShake` 要能定位');
     const body = PAGE_SRC.slice(at, PAGE_SRC.indexOf('\n    }', at));
     assert.match(body, /this\.chestToggle\.angle = angle;/, '唯一出口是写角度');
     assert.doesNotMatch(body, /setScale|setPosition/, '入场写位置、生成 / 落地写缩放 —— 再挤进去就是互相覆盖');
-    assert.match(body, /uiIdleShakeFactor\(this\.chestIdleShakeClock\)/, '时间轴要用共用的那条曲线');
+    assert.match(body, /uiIdleShakeFactor\(/, '时间轴要用共用的那条曲线');
 });
 
 test('★★源码：`renderChests` 是唯一的分发点（队列每次刷新都能起 / 停）', () => {
@@ -318,7 +319,7 @@ test('★★源码：`renderChests` 是唯一的分发点（队列每次刷新�
     assert.match(body, /this\.applyChestIdleShake\(shakeHinted\);/);
     assert.match(body, /this\.applyChestEntryFx\(hinted\);/,
         '金光只认「有东西可拿」；跟着空槽一起亮就会一直在闪');
-    assert.match(PAGE_SRC, /this\.stepChestIdleShake\(dt\);/, '`update` 里要推进摇晃');
+    assert.match(PAGE_SRC, /this\.stepChestIdleShake\(\);/, '`update` 里要推进摇晃');
     assert.match(PAGE_SRC, /this\.applyChestIdleShake\(false\);[\s\S]{0,240}onDestroy/,
         '`onDisable` 要收：切页回来还没收到队列时不该留一个歪着的 icon');
 });

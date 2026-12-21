@@ -6,7 +6,9 @@ import { ZCOwner } from '../assets/script/app/zcds/model/ZCMapConfig';
 import { compileZCNeutralResourceCatalog } from '../assets/script/app/zcds/model/ZCNeutralResourceGroup';
 import { ZCBattleSettlementController } from '../assets/script/app/zcds/application/ZCBattleSettlementController';
 import { createControllerContext } from './helpers/controller-context';
-import type { ZCBattlePopupCommand } from '../assets/script/app/zcds/application/ZCBattleEvents';
+import type { ZCBattlePopupCommandEvent } from '../assets/script/app/zcds/application/ZCBattleEvents';
+import { ZCBattlePopupCommand } from '../assets/script/app/zcds/application/ZCBattleEvents';
+import { ZC_BATTLE_TYPE_RANK_MATCH } from '../assets/script/app/battle/BattleStartModel';
 import type { IZCDamageStatsSeats, IZCDamageStatsUnit } from '../assets/script/app/zcds/application/ZCBattleRuntimeContract';
 import { type ITestBattlePopup, type ITestDamageStatsPopup, runtimeFixture, flush, deferred } from './helpers/battle-runtime';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
@@ -601,6 +603,62 @@ test('late popup closes immediately and cancelled return reuses the original res
     EventMgr.instance.emit(ZCGameUiEvent.SettlementConfirm);
     assert.deepEqual(calls, ['closed']); assert.equal(h.calls.includes('navigate'), false);
 });
+test('排位结算把旧积分、新积分和段位表进度传入结算页', async () => {
+    const grades = [
+        { gradeId: 1001, gradeName: '暴镇Ⅰ', minPoint: 0, maxPoint: 200 },
+        { gradeId: 1002, gradeName: '暴镇Ⅱ', minPoint: 200, maxPoint: 450 },
+        { gradeId: 1003, gradeName: '暴镇Ⅲ', minPoint: 450, maxPoint: 700 },
+    ];
+    const context = createControllerContext({
+        configs: {
+            initialize: async () => {},
+            getTable: async <T>(name: string): Promise<readonly T[]> => (
+                name === 'rankGrade' ? grades : []
+            ) as unknown as readonly T[],
+        },
+    });
+    let opened: Record<string, unknown> | null = null;
+    const failures: unknown[] = [];
+    const source = {};
+    EventMgr.instance.on(ZC_BATTLE_EVENTS.POPUP_COMMAND, (command: ZCBattlePopupCommandEvent) => {
+        if (command.kind === ZCBattlePopupCommand.OpenSettlement) opened = command.options as unknown as Record<string, unknown>;
+    }, source);
+    const settlement = new ZCBattleSettlementController(context, {
+        results: {
+            waitResult: async () => ({
+                code: 1, goods: [], treasureId: 0,
+                rankMatch: { newPoint: 144, scoreDelta: 36, newRank: 2000, rankChange: 1, newGradeId: 1001, isPromote: false },
+            }),
+            finish: async () => {},
+            cancelRequests: () => {},
+        },
+        rewards: { loadRewards: async () => [] },
+        rank: { present: async () => {}, cancel: () => {} },
+        flow: { watchSwitch: () => () => {} },
+        failed: error => { failures.push(error); },
+    }, { hasPveContext: false });
+    try {
+        settlement.start({
+            localVictory: true, elapsedSeconds: 30, commands: [], statistics: [],
+            battleType: ZC_BATTLE_TYPE_RANK_MATCH, rank: null,
+        });
+        await flush();
+        await flush();
+        assert.deepEqual(failures, []);
+        assert.ok(opened, '应发出结算页打开命令');
+        const options = opened as unknown as Record<string, unknown>;
+        assert.equal(options.scoreText, '144');
+        assert.equal(options.rankScoreFrom, 108);
+        assert.equal(options.rankScoreTo, 144);
+        assert.ok(Math.abs(Number(options.rankProgressFrom) - 0.54) < 1e-9);
+        assert.ok(Math.abs(Number(options.rankProgress) - 0.72) < 1e-9);
+        assert.equal(options.rankHint, '当前排名 2000');
+    } finally {
+        settlement.dispose();
+        EventMgr.instance.offTarget(source);
+    }
+});
+
 test('SLG awaits its own result before report and uses server defeat and war score', async () => {
     for (const type of [1003, 1004] as const) {
         const pending = deferred<IZCChapterBattleOutcome | null>();

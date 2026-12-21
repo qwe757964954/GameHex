@@ -101,14 +101,14 @@ test('角色重登录只接受明确成功，封禁结束本次会话', async ()
     assert.equal((await h.reconnect()).requiresLogin, true);
 });
 
-test('存量凭据迁移清除密码与旧会话密钥，保留完整角色及区服展示字段', () => {
+test('存量登录身份只保留展示字段，并回填已保存的账号密码', () => {
     const storage = new Map([['account_num', 'demo'], ['password_num', 'old'], ['login_session', JSON.stringify({
         roleId: '1234567890123456789', selectServerId: 2, token: 'secret', gameSecret: 'secret',
         serverAddress: { name: 'Two', host: 'private' },
     })]]);
     const { root } = fixture('', storage);
-    assert.deepEqual({ ...root.restoreAccount() }, { account: 'demo', password: '' });
-    assert.equal(storage.has('password_num'), false);
+    assert.deepEqual({ ...root.restoreAccount() }, { account: 'demo', password: 'old' });
+    assert.equal(storage.get('password_num'), 'old');
     assert.deepEqual(JSON.parse(storage.get('login_session') ?? 'null'), {
         roleId: '1234567890123456789', selectServerId: 2, serverAddress: { name: 'Two' },
     });
@@ -120,7 +120,7 @@ test('存量凭据迁移清除密码与旧会话密钥，保留完整角色及�
     assert.equal(storage.has('login_session'), false);
 });
 
-test('注册、账号和渠道登录只缓存展示字段，重启不回填密码', async () => {
+test('注册与账号登录默认保存账号密码供重启回填，渠道登录不写账号密码', async () => {
     for (const platform of [false, true]) {
         const storage = new Map<string, string>();
         const { root, net } = fixture('', storage);
@@ -128,7 +128,8 @@ test('注册、账号和渠道登录只缓存展示字段，重启不回填密�
         root.configurePlatformLogin({ fetchCode: async () => 'dummy' });
         if (!platform) {
             assert.equal((await root.register('demo', 'canary')).ok, true);
-            assert.equal(storage.has('password_num'), false);
+            assert.equal(storage.get('account_num'), 'demo');
+            assert.equal(storage.get('password_num'), 'canary');
         }
         const result = await (platform ? root.loginWithPlatform(net) : root.login('demo', 'canary', net));
         assert.equal(result.ok, true);
@@ -136,7 +137,9 @@ test('注册、账号和渠道登录只缓存展示字段，重启不回填密�
         assert.deepEqual(JSON.parse(storage.get('login_session') ?? 'null'), {
             roleId: 1, selectServerId: 1, serverAddress: { name: 'One' },
         });
-        assert.equal(storage.has('password_num'), false);
-        assert.equal(fixture('', storage).root.restoreAccount().password, '');
+        assert.equal(storage.has('account_num'), !platform);
+        assert.equal(storage.has('password_num'), !platform);
+        assert.deepEqual({ ...fixture('', storage).root.restoreAccount() },
+            platform ? { account: '', password: '' } : { account: 'demo', password: 'canary' });
     }
 });

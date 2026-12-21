@@ -39,7 +39,14 @@ function harness(worldGate?: Promise<void>) {
             territory = embeddedMap;
             guideHudRefs = null;
             constructor(_context: unknown, private readonly node: { name?: string; destroy(): void }, private readonly presented: () => void) {}
-            start() { if (embeddedMap) { embeddedMap.initialize(); embeddedMap.onFirstReady(this.presented); } }
+            start() {
+                if (embeddedMap) {
+                    embeddedMap.initialize();
+                    embeddedMap.onFirstReady(this.presented);
+                } else {
+                    this.presented();
+                }
+            }
             suspendTerritory() { lifecycleCalls.push(`suspend:${this.node.name ?? ''}`); }
             resumeTerritory() { lifecycleCalls.push(`resume:${this.node.name ?? ''}`); }
             dispose() { lifecycleCalls.push(`dispose:${this.node.name ?? ''}`); } // 页面节点由创建并挂载它的 MainTabsComposition 销毁
@@ -292,6 +299,22 @@ test('首屏 ready Promise 在默认页首次 ready 并渲染一帧后 resolve',
     for (const callback of h.scheduled) callback();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(resolved, true, '引擎渲染一帧后首屏 Promise resolve');
+    h.composition.dispose();
+    h.host.onDestroy();
+});
+
+test('非领地默认页（排位赛返回挑战页）ready 当帧直接 resolve 首屏 Promise，不等 8 秒兜底', async () => {
+    const h = harness();
+    h.host.defaultTab = 3;
+    let resolved = false;
+    void h.host.whenFirstScreenReady.then(() => { resolved = true; });
+    h.host.onLoad(); h.composition.start();
+    const task = h.host.switchTab(3);
+    h.requests[0].resolve({ name: 'arena' });
+    await task;
+    for (const callback of h.scheduled.slice(1)) callback();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(resolved, true, '没有领地地图的页面上报首屏就绪，不能等 8 秒兜底');
     h.composition.dispose();
     h.host.onDestroy();
 });

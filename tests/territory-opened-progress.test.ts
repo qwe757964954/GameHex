@@ -154,7 +154,6 @@ function loadResBar(isChapterProgress: boolean) {
         nameLabel: { string: '' },
         levelLabel: { string: '' },
         powerLabel: { string: '' },
-        uidLabel: null,
         expFill: { fillRange: PREFAB_FILL_RANGE },
     });
     const emitRender = (state: unknown): void => {

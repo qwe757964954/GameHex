@@ -159,7 +159,8 @@ test('视图：每场都长满 ⇒ 每场都刷光，白字百分比、不补挂
     assert.match(view, /BAR_BG_COLOR = COMMON_THEME_COLORS\.heroBadgeBg/, '深灰槽底：白槽上白字看不见');
     assert.match(readFileSync('assets/script/app/common/CommonTheme.ts', 'utf8'),
         /heroBadgeBg: Object\.freeze\(new Color\(62, 64, 72, 255\)\)/);
-    assert.match(view, /this\.barShineNode/, '刷光走预挂载 BadgeBarShine Sprite，不新建节点');
+    assert.match(view, /this\.barShine\.node/, '刷光走预挂载 BadgeBarShine Sprite，不新建节点');
+    assert.match(view, /this\.barShineTransform/);
     assert.doesNotMatch(view, /\bGraphics\b/, '徽标进度条已迁 Sprite，不再依赖 Graphics');
     assert.doesNotMatch(view, /addComponent\(/, 'prefab 上已有组件，不许运行时补挂');
     assert.doesNotMatch(view, /ProgressBar|tween\(/, '按宽度缩放九宫格 Sprite，不用 ProgressBar / tween');
@@ -218,7 +219,7 @@ test('★ 位置：卡牌底边贴底栏卡牌图标顶边（LiftAnchor 0），�
         '必须取图标顶边，不是猜一个截图高度');
     assert.match(view, /navTransform\.convertToNodeSpaceAR\(iconTop, new Vec3\(\)\)/,
         '顶边也要换回 BottomNav 局部坐标');
-    assert.match(view, /top\.y \+ this\.lift \+ rootTransform\.height \/ 2/,
+    assert.match(view, /top\.y \+ this\.lift \+ this\.rootTransform\.height \/ 2/,
         '卡牌底边 = 图标顶边 + LiftAnchor，中心再抬自身半高');
     assert.doesNotMatch(view, /local\.y \+ this\.lift/, '旧的「中心 + 固定偏移」写法不许留');
 });
@@ -248,14 +249,46 @@ test('prefab：根节点 = 卡框尺寸，BadgePercent 的 Label 版面，五个
     }
 });
 
-test('视图：prefab 被外部回滚到旧版时软降级，不抛错、进度条照常', () => {
+test('根组件全绑定：prefab 根挂 HeroFragmentBadge，@property 引用指向真实节点；视图不再按名字软取', () => {
+    const all = objects();
+    const root = all[1];
+    const componentsOf = (node: IPrefabObject): IPrefabObject[] =>
+        (node._components ?? []).map((ref) => all[ref.__id__]);
+    const componentOf = (nodeName: string, type: string): IPrefabObject => {
+        const found = componentsOf(named(all, nodeName)).find((item) => item.__type__ === type);
+        assert.ok(found, `${nodeName} 缺 ${type}`);
+        return found;
+    };
+    const script = componentsOf(root).find((item) => !String(item.__type__).startsWith('cc.')) as
+        Record<string, any> | undefined;
+    assert.ok(script, '根节点必须挂 HeroFragmentBadge 组件');
+    assert.equal(script._enabled, true);
+    const assertRef = (field: string, target: IPrefabObject, where: string): void => {
+        assert.equal(script[field]?.__id__, all.indexOf(target), `${field} 必须绑定 ${where}`);
+    };
+    assertRef('cardSprite', componentOf('BadgeCard', 'cc.Sprite'), 'BadgeCard Sprite');
+    assertRef('iconSprite', componentOf('BadgeIcon', 'cc.Sprite'), 'BadgeIcon Sprite');
+    assertRef('barBg', componentOf('BadgeBarBg', 'cc.Sprite'), 'BadgeBarBg Sprite');
+    assertRef('barBgTransform', componentOf('BadgeBarBg', 'cc.UITransform'), 'BadgeBarBg UITransform');
+    assertRef('barFill', componentOf('BadgeBarFill', 'cc.Sprite'), 'BadgeBarFill Sprite');
+    assertRef('barFillTransform', componentOf('BadgeBarFill', 'cc.UITransform'), 'BadgeBarFill UITransform');
+    assertRef('barShine', componentOf('BadgeBarShine', 'cc.Sprite'), 'BadgeBarShine Sprite');
+    assertRef('barShineTransform', componentOf('BadgeBarShine', 'cc.UITransform'), 'BadgeBarShine UITransform');
+    assertRef('percentLabel', componentOf('BadgePercent', 'cc.Label'), 'BadgePercent Label');
+    assertRef('liftAnchor', named(all, 'LiftAnchor'), 'LiftAnchor 节点');
+    const rootComponent = (type: string): IPrefabObject => {
+        const found = componentsOf(root).find((item) => item.__type__ === type);
+        assert.ok(found, `根节点缺 ${type}`);
+        return found;
+    };
+    assertRef('rootTransform', rootComponent('cc.UITransform'), '根 UITransform');
+    assertRef('rootOpacity', rootComponent('cc.UIOpacity'), '根 UIOpacity');
+
     const view = body(VIEW);
-    assert.match(view, /getChildByName\('BadgePercent'\)/);
-    assert.match(view, /percentNode \? percentNode\.getComponent\(Label\) : null/);
-    assert.match(view, /if \(this\.percentLabel\) this\.percentLabel\.string = `\$\{Math\.round\(ratio \* 100\)\}%`;/);
-    // 卡框是新加的节点：旧 prefab 没有它也不许抛（发奖不能被打断）
-    assert.match(view, /getChildByName\('BadgeCard'\)/);
-    assert.match(view, /cardNode \? cardNode\.getComponent\(Sprite\) : null/);
+    assert.doesNotMatch(view, /getChildByName\(/, '节点引用走 @property，不再按名字软取');
+    assert.match(view, /if \(art\.card\) this\.cardSprite\.spriteFrame = art\.card/,
+        '卡框有图才换，缺图保留 prefab 的默认框（清成透明会剩一张空牌）');
+    assert.match(view, /this\.percentLabel\.string = `\$\{Math\.round\(ratio \* 100\)\}%`;/);
 });
 
 // ============================================================
@@ -269,7 +302,7 @@ test('★ 视图：一律 left = -width/2，不再有「碎片图 + 条」的水
     const fn = apply.slice(0, apply.indexOf('\n    }'));
     assert.match(fn, /const left = -width \/ 2/);
     assert.match(fn, /this\.barFillTransform\.setContentSize\(filled, this\.barHeight\)/);
-    assert.match(fn, /this\.barFillNode\.setPosition\(left \+ filled \/ 2, this\.barY, 0\)/);
+    assert.match(fn, /this\.barFill\.node\.setPosition\(left \+ filled \/ 2, this\.barY, 0\)/);
     // 排版 / 占位那套整条退场：卡在横向已经不摆了
     assert.doesNotMatch(view, /iconContentWidth/, '可见内容宽占位只对「并排」有意义');
     assert.doesNotMatch(view, /applyIconLayout|HERO_FRAGMENT_BADGE_ICON_GAP|barNode\.setPosition/,
@@ -279,9 +312,9 @@ test('★ 视图：一律 left = -width/2，不再有「碎片图 + 条」的水
 
 test('★ 视图：卡框按品级换图；卡面为空只关卡面（卡框留着），卡框缺图保留默认', () => {
     const view = body(VIEW);
-    assert.match(view, /if \(this\.cardSprite && art\.card\)/,
+    assert.match(view, /if \(art\.card\) this\.cardSprite\.spriteFrame = art\.card/,
         '卡框有图才换，缺图保留 prefab 的默认框（清成透明会剩一张空牌）');
-    assert.match(view, /this\.iconNode\.active = art\.icon !== null/, '卡面为空 ⇒ 只关 BadgeIcon');
+    assert.match(view, /this\.iconSprite\.node\.active = art\.icon !== null/, '卡面为空 ⇒ 只关 BadgeIcon');
     assert.match(view, /this\.applyArt\(next\.art\)/, '起播时先贴卡面 / 卡框，再写这一帧');
 });
 

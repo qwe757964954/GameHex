@@ -71,6 +71,7 @@ function boardFixture(loadBoardCard: (card: Card) => Promise<unknown>, loadTally
     const page = Object.assign(new exports.LineupBoardPage(), {
         titleLabel: {}, qualityLabel: {}, resetLabel: {}, saveLabel: {},
         resetButton: button, saveButton: button, closeButton: button,
+        qualityBonusButton: button, qualityBonusIconButton: button,
         arenaArea: { getComponentsInChildren: () => [] },
         presetBar: { children: [] },
         classBar: { getComponentsInChildren: () => cardArtConfig.lineup.classes.map(() => ({

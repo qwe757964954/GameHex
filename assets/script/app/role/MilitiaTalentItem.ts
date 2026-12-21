@@ -71,20 +71,16 @@ export class MilitiaTalentItem extends Component {
         this.icon.spriteFrame = iconFrame;
         this.icon.grayscale = locked;
         const isMilestone = cell.state === MilitiaTalentState.Current || cell.isNext;
-        const showBranch = cell.hasEffect && (isMilestone || selected);
-        this.branch.active = showBranch;
-        this.branchFrame.color = color;
-        this.branchIcon.spriteFrame = iconFrame;
-        this.branchIcon.grayscale = locked;
-        this.mainHighlight.active = selected && !showBranch;
-        this.branchHighlight.active = selected && showBranch;
+        this.branch.active = false;
+        this.branchHighlight.active = false;
+        this.mainHighlight.active = selected;
         this.mainRim.active = !locked;
         this.branchRim.active = !locked;
         this.lock.active = locked;
         this.levelLabel.node.parent.active = isMilestone || selected;
         this.levelLabel.string = `${cell.level}级`;
 
-        const showCallout = cell.hasEffect && !selected && !showBranch;
+        const showCallout = cell.hasEffect && !selected;
         this.plate.active = showCallout;
         this.nameLabel.node.active = showCallout;
         this.descLabel.node.active = showCallout;

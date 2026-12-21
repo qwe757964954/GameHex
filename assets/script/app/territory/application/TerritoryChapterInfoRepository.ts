@@ -10,6 +10,12 @@ const STORAGE_KEY = 'territory.chapterInfo.v1';
 
 const FALLBACK_CHAPTERS: readonly number[] = [1];
 
+function sameChapterSelection(a: ITerritoryChapterInfo, b: ITerritoryChapterInfo): boolean {
+    if (a.selectChapter !== b.selectChapter || a.chapters.length !== b.chapters.length) return false;
+    for (let i = 0; i < a.chapters.length; i++) if (a.chapters[i] !== b.chapters[i]) return false;
+    return true;
+}
+
 let chapterInfoStorageFactory: (() => ITerritoryChapterInfoStorage) | null = null;
 let chapterInfoGatewayFactory: (() => ITerritoryChapterInfoGateway) | null = null;
 
@@ -51,6 +57,7 @@ export class TerritoryChapterInfoRepository {
     private broListening = false;
     private refreshing: Promise<void> | null = null;
     private ownerGeneration = 0;
+    private readonly changeListeners = new Set<() => void>();
 
     private constructor(
         private readonly storage: ITerritoryChapterInfoStorage,
@@ -69,6 +76,11 @@ export class TerritoryChapterInfoRepository {
         const chapters = this.snapshot?.chapters;
         if (!chapters || chapters.length === 0) return FALLBACK_CHAPTERS;
         return chapters.includes(1) ? chapters : [1].concat(chapters);
+    }
+
+    subscribe(listener: () => void): () => void {
+        this.changeListeners.add(listener);
+        return () => { this.changeListeners.delete(listener); };
     }
 
     bindOwner(roleId: string, serverId: string): void {
@@ -137,8 +149,14 @@ export class TerritoryChapterInfoRepository {
     }
 
     private applySnapshot(info: ITerritoryChapterInfo, persist: boolean): void {
+        const previous = this.snapshot;
         this.snapshot = info;
         if (persist) this.writePersisted(info);
+        if (previous && sameChapterSelection(previous, info)) return;
+        for (const listener of Array.from(this.changeListeners)) {
+            try { listener(); }
+            catch (error) { console.warn('[TerritoryChapterInfo] 章节变更通知失败', error); }
+        }
     }
 
     private storageKey(): string {

@@ -1,9 +1,3 @@
-/**
- * 掉落宝箱飞行视图（图标 + 三角拖尾，弧线飞入 BottomHud/ChestEntry）：非 Component、逐帧 step(dt)、
- * 节点池化，不建 cc.tween（主城页重建后 tween 会继续写回收节点）。
- * 挂在 MainRoot 最后一位才盖过底栏；起终点用世界坐标换算，换宿主会作废旧坐标。
- */
-
 import { Graphics, Node, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3 } from 'cc';
 import { createCommonScratchColor } from '../common/CommonTheme';
 import {
@@ -15,7 +9,6 @@ import {
 } from './ChestDropFlight';
 
 const CHEST_DROP_FX_NODE = 'ChestDropFlight';
-/** 拖尾色：暖金，跟宝箱的金属高光同色系；alpha 按段算。 */
 const CHEST_DROP_TRAIL_RGB = { r: 255, g: 208, b: 96 } as const;
 
 export class ChestDropFlightView {
@@ -30,9 +23,7 @@ export class ChestDropFlightView {
     private readonly hostTransform: UITransform;
     private origin: IChestDropPoint = { x: 0, y: 0 };
     private target: IChestDropPoint = { x: 0, y: 0 };
-    /** < 0 = 空闲（可被复用）。 */
     private elapsed = -1;
-    /** 本场只通知一次落地，避免按钮被连抖 / 绿点被反复点亮。 */
     private landed = false;
     private onLanded: (() => void) | null = null;
 
@@ -51,19 +42,11 @@ export class ChestDropFlightView {
         iconNode.addComponent(UITransform).setContentSize(CHEST_DROP_ICON_SIZE, CHEST_DROP_ICON_SIZE);
         this.icon = iconNode.addComponent(Sprite);
         this.icon.trim = false;
-        // 运行时 new Sprite 必须显式 CUSTOM：TRIMMED 会跟着帧改节点大小。
         this.icon.sizeMode = Sprite.SizeMode.CUSTOM;
         this.icon.spriteFrame = frame;
         this.iconOpacity = iconNode.addComponent(UIOpacity);
     }
 
-    /**
-     * 起播一次飞行。
-     *
-     * @param originWorld 地图 PVP 格心的世界坐标（`TerritoryMapView.cellWorldPoint`）
-     * @param targetWorld `BottomHud/ChestEntry` 的世界坐标
-     * @param onLanded 落地那一帧回调一次（抖动 icon + 点亮最后一颗绿点）
-     */
     play(
         originWorld: IChestDropPoint,
         targetWorld: IChestDropPoint,
@@ -80,12 +63,10 @@ export class ChestDropFlightView {
         return true;
     }
 
-    /** 每帧推进。@returns 是否还在飞（false = 已收工）。 */
     step(dt: number): boolean {
         if (this.elapsed < 0) return false;
         const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
         this.elapsed += step;
-        // 按显式到达时刻判落地，掉帧也不会漏。
         if (!this.landed && this.elapsed >= CHEST_DROP_FLIGHT_SECONDS) {
             this.landed = true;
             this.onLanded?.();
@@ -98,7 +79,6 @@ export class ChestDropFlightView {
         return true;
     }
 
-    /** 立刻收尾（切页 / 进战斗前调）：节点留着给下次 play 复用。 */
     stop(): void {
         this.elapsed = -1;
         this.landed = false;
@@ -107,7 +87,6 @@ export class ChestDropFlightView {
         if (this.trail?.isValid) this.trail.clear();
     }
 
-    /** 页面销毁时调：运行时建的节点不跟着 prefab 走，必须自己收掉。 */
     dispose(): void {
         this.stop();
         if (this.node.isValid) this.node.destroy();
@@ -119,7 +98,6 @@ export class ChestDropFlightView {
         return { x: point.x, y: point.y };
     }
 
-    /** 把这一帧写进节点；每帧清屏重画，避免池化后留下上一场的拖尾。 */
     private apply(elapsed: number): void {
         const fx = chestDropFlightFrame(elapsed, this.origin, this.target);
         if (!this.trail.isValid) return;

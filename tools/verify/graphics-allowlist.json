@@ -1,6 +1,10 @@
 {
   "version": 1,
   "prefabNodes": {
+    "assets/bundles/bigmap/ui/BigMapPage.prefab::BigMapPage/BaseView/BaseViewport/BaseContent/SelectionLayer": {
+      "category": "legitimate",
+      "reason": "BigMapBaseView 选区由动态创建迁入预制体，399 个地块共用这一个 Graphics"
+    },
     "assets/TestKapai.scene::TestKapai/Canvas/TestKapaiRoot/Header": {
       "category": "debug-only",
       "reason": "开发期技能调试台"

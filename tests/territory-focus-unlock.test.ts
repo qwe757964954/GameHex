@@ -69,7 +69,7 @@ test('★★★页面：选点走七档纯函数，喂的渲染态与「进页�
 });
 
 test('★★页面：命令有消费分支，缺了就等于意图石沉大海', () => {
-    assert.match(PAGE, /case TerritoryViewCommand\.FocusNextUnlock: this\.focusNextUnlockCell\(\); break;/);
+    assert.match(PAGE, /case TerritoryViewCommand\.FocusNextUnlock: if \(!this\.suspended\) this\.focusNextUnlockCell\(\); break;/);
     // 只指路：不许顺手选点 / 开详情（翻开哪一格由玩家决定）。
     assert.ok(!/selectSite|closeDetail|openLevelTip/.test(focusNextUnlockBody()), '聚焦不该替玩家点开任何面板');
 });

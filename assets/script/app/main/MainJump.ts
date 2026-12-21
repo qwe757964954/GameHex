@@ -2,7 +2,6 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { TaskType } from '../generated/refGen/RefEnum';
 import { MainTab } from './MainTabModel';
 
-/** 配表 goto / viewtype.resId 沿用源工程的编号。 */
 export enum JumpType {
     None = 0,
     Hero = 1,
@@ -41,13 +40,6 @@ export enum MainJumpKind {
 type PopupTarget = 'activity' | 'battleToken' | 'equipDestroy' | 'firstRecharge' | 'gift' | 'hang'
     | 'leagueDonate' | 'leagueShop' | 'militiaTalent' | 'wall';
 
-/**
- * 切到领地后要不要补一次镜头聚焦。
- *
- * - `focusLevel`：快速寻敌（`goto 7` / 发起战斗类任务）—— 落到关卡链上「推进到的那一关」并开详情；
- * - `focusUnlock`：翻开地块类任务 —— 落到七档选出的「待解锁的那一格」（⓪ 待激活关卡优先），
- *   只挪镜头 + 抖一下，不替玩家点开任何面板。
- */
 export type MainJumpRoute =
     | {
         readonly kind: MainJumpKind.Tab;
@@ -96,8 +88,6 @@ export function requestMainJump(source: object, intent: MainJumpIntent): void {
 export function resolveMainJump(intent: MainJumpIntent): MainJumpRoute | null {
     if ('limitTimeTaskType' in intent) return resolveLimitTimeTaskJump(intent.limitTimeTaskType);
     if ('mainTaskType' in intent) {
-        // taskMain.targetType 47=翻开地块，48=发起领地战斗。旧 goto 在这些任务中混用了其他系统的编号。
-        // 翻开地块的 `goto` 在表里从 1/2/4/7 混着填，一律忽略：落到领地并聚焦「待解锁的那一格」。
         if (intent.mainTaskType === 47) return { kind: MainJumpKind.Tab, tab: MainTab.Territory, focusUnlock: true };
         if (intent.mainTaskType === 48) return ROUTES[JumpType.FastFight];
         if (intent.mainTaskType === TaskType.task9) return ROUTES[JumpType.Fight];
@@ -107,7 +97,6 @@ export function resolveMainJump(intent: MainJumpIntent): MainJumpRoute | null {
 }
 
 function resolveLimitTimeTaskJump(type: number): MainJumpRoute | null {
-    // 源端 ModelTask.GetGotoSystemId 将任务类型映射为系统入口。
     switch (type) {
         case TaskType.task1:
         case TaskType.task14: return ROUTES[JumpType.Shop];

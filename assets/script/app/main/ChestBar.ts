@@ -11,11 +11,6 @@ const { ccclass, property } = _decorator;
 const CHEST_PANEL_SLIDE_SECONDS = 0.28;
 const CHEST_COLLAPSE_HIT_AREA_SIZE = { width: 96, height: 180 };
 
-/**
- * 主城底部宝箱栏（720×317 压在底栏上沿）：4 个 ChestSlot + 左右翻页，卡底蓝 / 金 / 空三态。
- * 状态由外部 render 喂入，本组件只做幂等全量赋值；槽位用 getComponentsInChildren 按 x 排序
- * （不走 @property 数组，MCP 写不了）。
- */
 @ccclass('ChestBar')
 export class ChestBar extends Component {
     @property({ type: Node, tooltip: 'List：槽位容器（里面放 4 个 ChestSlot 实例）' })
@@ -64,7 +59,6 @@ export class ChestBar extends Component {
         this.createCollapseHitArea();
     }
 
-    /** 设置展开状态；关闭时整栏从左侧滑出视口。 */
     setOpen(open: boolean, animate = true): void {
         this.captureOpenX();
         this.isOpen = open;
@@ -85,12 +79,10 @@ export class ChestBar extends Component {
             this.node.active = open;
             return;
         }
-        // 只在滑动期间按帧推进，静止时不进函数（不用 update 空转）
         this.unschedule(this.stepMotion);
         this.schedule(this.stepMotion, 0);
     }
 
-    /** 开合滑入动画的一帧（`setOpen` 期间才调度）。 */
     private readonly stepMotion = (): void => {
         const now = Date.now() / 1000;
         const x = resolveChestPanelX(
@@ -117,12 +109,10 @@ export class ChestBar extends Component {
     }
 
     private closedX(): number {
-        // ChestBar 根节点在 ArenaRoot.prefab 上带 UITransform（720×317）和 Widget。
         const width = this.node.getComponent(UITransform).width;
         return this.openX! - width;
     }
 
-    /** 额外放大左箭头的点击范围，箭头 Sprite 自身尺寸保持原样。 */
     private createCollapseHitArea(): void {
         const hitArea = new Node('ChestCollapseHitArea');
         hitArea.layer = this.node.layer;
@@ -137,9 +127,6 @@ export class ChestBar extends Component {
         hitArea.on(Button.EventType.CLICK, this.onPrev, this);
     }
 
-    /**
-     * 惰性装配槽位与美术（幂等）：父节点 onLoad 早于子节点，宿主先 render 时 slots 还空，render 前补一次。
-     */
     private ensureSlots(): ChestSlotView[] {
         if (this.slots.length === 0) {
             ChestSlotView.setArt(
@@ -153,7 +140,6 @@ export class ChestBar extends Component {
         return this.slots;
     }
 
-    /** 左箭头：展开态先收起，否则上一页。 */
     private onPrev(): void {
         if (this.isOpen) {
             EventMgr.instance.emit(CHEST_EVENTS.COLLAPSE);
@@ -166,13 +152,9 @@ export class ChestBar extends Component {
         EventMgr.instance.emit(CHEST_EVENTS.PAGE, 1);
     }
 
-    /** 全量渲染：按数组顺序填槽位，多出来的隐藏；点击由 ChestSlotView 自己 emit。 */
     render(data: readonly IChestSlotData[]): void {
         const slots = this.ensureSlots();
         let hasBattleEntry = false;
-        // 引导 9-2「点击解锁」要挖的那一格：本页第一颗**现在就能解锁**的槽位。
-        // 空槽（「开始战斗」）不算；队列里已经有别的箱子在计时时 `canActivate=false`、按钮写着
-        // 「等待解锁」，点它只会弹提示 —— 那种也不圈，宁可这一步先不指（等它轮到）。
         let guideSlot: ChestSlotView | null = null;
         for (let index = 0; index < slots.length; index += 1) {
             const slot = slots[index];
@@ -191,13 +173,6 @@ export class ChestBar extends Component {
         this.applyUnlockGuideAnchor(guideSlot);
     }
 
-    /**
-     * 战斗宝箱引导 `9-2` 的挖孔目标：本页第一颗「解锁」按钮。
-     *
-     * 锚点挂在**槽位自己的按钮节点**上，不挂 `ChestBar` 根：根是 720×317 的整栏，
-     * 挖出来会把「开始战斗」和翻页箭头一起点亮。每帧全量写 —— 翻页、解锁完那一拍
-     * 都要把上一格残留的 key 清掉，否则光圈会停在一颗已经变成「开启」的按钮上。
-     */
     private applyUnlockGuideAnchor(target: ChestSlotView | null): void {
         for (const slot of this.slots) {
             const node = slot.guideAnchorNode();
@@ -207,13 +182,11 @@ export class ChestBar extends Component {
             if (anchor.key === key) continue;
             anchor.key = key;
             anchor.alsoKey = '';
-            // 战斗宝箱这几步都是单孔，手指跟主孔；顺手清掉别的面板留下的指向。
             anchor.handKey = '';
             if (key) anchor.shownAt = Date.now();
         }
     }
 
-    /** 翻页箭头是否显示（只有一页时收起）。 */
     setPageButtonsVisible(visible: boolean): void {
         this.prevButton.active = visible;
         this.nextButton.active = visible;

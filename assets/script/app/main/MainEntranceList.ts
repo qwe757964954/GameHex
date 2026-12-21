@@ -41,45 +41,27 @@ import { isLevelPassed } from './BattleLevelPassed';
 import { OPEN_TABLE } from '../../core/config/TableNames';
 const { ccclass, property } = _decorator;
 
-/** 入口图标落地目录（icon.json ui://图标_主界面/…）。 */
 const ENTRANCE_ART_ROOT = `${ART_ROOT}/activityIcon`;
 
-/** 条目上红点子节点的名字（模板 prefab 里是一个 `ui/common/RedDot` 实例）。 */
 const ENTRANCE_RED_DOT_NAME = 'RedDot';
 
 const FIRST_RECHARGE_TABLE = 'firstRechargeNew';
 
-/**
- * 主界面左右两侧活动入口列表。
- * 列表本体是 prefab 上挂的 VirtualScrollView（序列化配置真源是 Inspector），
- * 本脚本只接 renderItemFn / onItemClickFn 两个回调。
- */
 @ccclass('MainEntranceList')
 export class MainEntranceList extends Component {
     @property({ type: CCInteger, tooltip: 'belond：2=左侧，3=右侧' })
     belond: number = EntranceBelond.Left;
 
-    /** 路由 key → 弹窗类。新增界面只动这里 + Route 白名单。
-     *  role（角色主界面）不是弹窗，走 openPopupRoute 开头的切 tab 分支，不在表里。 */
     private static readonly POPUP_CLASSES: Partial<Record<EntrancePopupKey, new () => PopupBase>> = {
         [EntrancePopupKey.FirstRecharge]: FirstRechargePage,
         [EntrancePopupKey.SevenDay]: SevenDayPage,
         [EntrancePopupKey.MonthCardGift]: MonthCardGiftPage,
         [EntrancePopupKey.Gift]: GiftPage,
-        // 活动（open.json refId=102 / url=LayerActivity）——每日任务页。
         [EntrancePopupKey.Activity]: LayerActivityPage,
-        // 战令（open.json refId=104 / url=LayerBattleToken）——4 页签主容器。
         [EntrancePopupKey.BattleToken]: BattleTokenPage,
-        // 好友（open.json refId=206 / url=LayerFriend）——三页签主容器。
         [EntrancePopupKey.Friend]: FriendPage,
-        // 邮件（open.json refId=301 / url=LayerMail）——邮件列表容器。
         [EntrancePopupKey.Mail]: MailPage,
-        // 聊天（open.json refId=13 / url=LayerChat）。表里 `belond = 0` ⇒ 左右列收不到它，
-        // 主界面入口在 BottomHud/ChatBar；这里登记只为白名单一致。
         [EntrancePopupKey.Chat]: ChatPage,
-        // 角色主界面（open.json refId=2 / url=TabRoleMain）——**主界面 tab 页**，不是弹窗
-        // ⇒ 不在 POPUP_CLASSES 里，
-        // 由 openPopupRoute 开头的分支切 tab。
         [EntrancePopupKey.LimitTimeBuy]: LimitTimeActPage,
         [EntrancePopupKey.Wall]: WallPage,
     };
@@ -90,16 +72,12 @@ export class MainEntranceList extends Component {
     private list: VirtualScrollView | null = null;
     private loading = false;
 
-    /** refId → 聚合后的红点表达式（空串 = 这个入口没红点）。由 `reload()` 重算。 */
     private rdExprByRefId: ReadonlyMap<number, string> = new Map();
 
-    /** 槽位节点 → 其上的 RedDot 组件。虚拟列表复用槽位，按节点缓存。 */
     private readonly redDots = new Map<Node, RedDot>();
 
-    /** RedDot → 绑定器。一个槽位换绑到别的入口时走同一个绑定器重新 `bind`。 */
     private readonly rdBindings = new Map<RedDot, RdExprBinding>();
 
-    /** 「模板上没有 RedDot」只报一次，别每渲染一个槽位刷一行。 */
     private warnedMissingRedDot = false;
 
     onLoad(): void {
@@ -109,28 +87,21 @@ export class MainEntranceList extends Component {
         list.renderItemFn = (node, index) => this.renderItem(node, index);
         list.onItemClickFn = (_node, index) => this.onItemClick(index);
 
-        // 订阅 CmdRole 缓存更新：主界面创建早于服务端下发 CmdRole 时，onLoad 这一次
-        // 读不到角色会按「未登录」过滤掉所有入口；缓存到达后必须重算一次（对齐 MainResBar）。
         CacheMgr.instance.setEventUpdate('CmdRole', this, this.onRoleCacheUpdate);
         void this.reload();
     }
 
-    /** CmdRole 到达 / 升级 / 充值等变化后重算入口可见性。 */
     private onRoleCacheUpdate = (): void => {
         void this.reload();
     };
 
     onDestroy(): void {
         CacheMgr.instance.removeEventUpdate('CmdRole', this, this.onRoleCacheUpdate);
-        // 必须解绑：表达式引擎里留着指向本槽位 RedDot 的回调，槽位销毁后再来一次值变化
-        // 就会往死对象上写（见 docs/design/红点变量体系.md 的绑定器解绑约束）。顺带把表达式的
-        // 引用计数还回去，归零的表达式才会从 `ExprMgr` 里退场。
         for (const binding of this.rdBindings.values()) binding.unbind();
         this.rdBindings.clear();
         this.redDots.clear();
     }
 
-    /** 读表 → 玩家状态 → 过滤 → 预取图标 → 刷列表。先取完图标再刷，避免复用条目闪旧图。 */
     async reload(): Promise<void> {
         if (this.loading) return;
         this.loading = true;
@@ -144,8 +115,6 @@ export class MainEntranceList extends Component {
                 isEntranceRowVisible(row, byRefId, state),
             );
 
-            // 红点表达式：策划在 open.json 上给每个入口配 `RDExpr` + `tlRDResId`（关注哪些子入口），
-            // 聚合出「这个入口自己 + 它关注的所有入口」的红点求和式。见 `RdExprResolver`。
             this.rdExprByRefId = buildEntranceRdExprs(openRows);
 
             const resolver = await HeadArt.loadIconArtResolver();
@@ -160,7 +129,6 @@ export class MainEntranceList extends Component {
         }
     }
 
-    /** 取玩家可见状态。拿不到 CmdRole 走 EMPTY（带条件入口全隐藏）。不抛。 */
     private async resolvePlayerState(): Promise<EntrancePlayerState> {
         let role: CmdRole | null = null;
         try {
@@ -194,9 +162,7 @@ export class MainEntranceList extends Component {
             dailyShareShow: false,
             osRankShow: false,
             isLevelPassed,
-            // 本列表没有领地快照，据点通关一律按未通过：缺数据时宁可不显示入口。
             isTerritoryLevelPassed: () => false,
-            // 同理：「据点激活」也需要领地快照，这个列表拿不到 ⇒ 一律按未激活。
             isTerritoryLevelActivated: () => false,
         };
     }
@@ -212,7 +178,6 @@ export class MainEntranceList extends Component {
         else list.scrollToTop(false);
     }
 
-    /** 取条目图标；null 也缓存，避免滚动重试。 */
     private async loadFrame(item: MainEntranceItem, resolver: IconArtResolver): Promise<void> {
         if (this.frames.has(item.iconKey)) return;
         const frame = await loadIconByKey(item.iconKey, resolver, loadEntranceSprite);
@@ -220,12 +185,10 @@ export class MainEntranceList extends Component {
         if (!frame) console.warn(`[MainEntranceList] 入口图标取不到：${item.iconKey}`);
     }
 
-    /** 渲染一条入口（列表在条目激活前回调）。 */
     private renderItem(node: Node, index: number): void {
         const item = this.items[index];
         const frame = item ? (this.frames.get(item.iconKey) ?? null) : null;
 
-        // 红点先接（图有没有取到都得先把红点状态摆对）
         this.applyEntranceRedDot(node, item);
 
         const sprite = this.spriteOf(node);
@@ -242,15 +205,10 @@ export class MainEntranceList extends Component {
             ut.setContentSize(ENTRANCE_ITEM_SIZE, ENTRANCE_ITEM_SIZE);
             return;
         }
-        // 等比 contain（只缩不放、不变形）。
         const fit = Math.min(ENTRANCE_ITEM_SIZE / raw.width, ENTRANCE_ITEM_SIZE / raw.height);
         ut.setContentSize(raw.width * fit, raw.height * fit);
     }
 
-    /**
-     * 把红点表达式绑到槽位的 RedDot 上。虚拟列表会复用槽位，每次渲染都要走一遍；
-     * bind 内部先 unbind，幂等且会立即同步一次回调。
-     */
     private applyEntranceRedDot(node: Node, item: MainEntranceItem | undefined): void {
         const redDot = this.redDotOf(node);
         if (!redDot) return;
@@ -261,7 +219,6 @@ export class MainEntranceList extends Component {
         binding.bind(expr);
     }
 
-    /** 取槽位上的红点。拿不到只报一次（模板被改坏了才会走到）。 */
     private redDotOf(node: Node): RedDot | null {
         const cached = this.redDots.get(node);
         if (cached && cached.isValid) return cached;
@@ -304,7 +261,6 @@ export class MainEntranceList extends Component {
 
         const route = resolveEntranceRoute(item.url);
         if (route.kind === EntranceRoute.None) {
-            // 能点与否由可见性决定，与界面有没有做无关，这里只留痕、不隐藏。
             console.warn(
                 `[MainEntranceList] 入口 refId=${item.refId}（${item.url || '未配置 url'}）还没有界面，忽略点击`,
             );
@@ -314,9 +270,7 @@ export class MainEntranceList extends Component {
         void this.openPopupRoute(route.key, item);
     }
 
-    /** 按 key 开弹窗；防连点交给 PopupManager（同类单实例）。 */
     private async openPopupRoute(key: EntrancePopupKey, item: MainEntranceItem): Promise<void> {
-        // 「角色主界面」是**主界面 tab 页**（与 `CardLineup` 同构），不再是弹窗 ⇒ 切 tab。
         if (key === EntrancePopupKey.Role) {
             const host = this.node.scene?.getComponentInChildren(MainTabHost);
             if (!host) {
@@ -338,13 +292,6 @@ export class MainEntranceList extends Component {
     }
 }
 
-// ============================================================
-// 可见性取数（读坏了也不抛的降级口径）
-// ============================================================
-
-/** 某关是否已通关：`CmdBattleLevel.star >= 1`。与底部宝箱入口共用一份（见 `BattleLevelPassed`）。 */
-
-/** 创角第几天（1-based）；拿不到创角时间返回 0。 */
 function createdDaysOf(createTimeMs: number, nowMs: number): number {
     if (!Number.isFinite(createTimeMs) || createTimeMs <= 0) return 0;
     const created = startOfLocalDay(createTimeMs);
@@ -358,7 +305,6 @@ function startOfLocalDay(timeMs: number): number {
     return date.getTime();
 }
 
-/** firstRechargeNew 表有没有 tierId 档；读失败按 false（已买完）处理。 */
 async function firstRechargeTierExists(tierId: number): Promise<boolean> {
     try {
         const rows = (await RefUtil.instance.getRefAllAsync(FIRST_RECHARGE_TABLE)) as { id?: unknown }[];
@@ -369,14 +315,6 @@ async function firstRechargeTierExists(tierId: number): Promise<boolean> {
     }
 }
 
-// ============================================================
-// 红点表达式（读坏了也不抛的降级口径）
-// ============================================================
-
-/**
- * open.json 全表 → refId → 聚合后的红点表达式（只留非空的）。
- * 聚合与自引用 / 成环守卫在 RdExprResolver；这里只把警告转日志：配置错不应让列表挂掉，也不能静默。
- */
 function buildEntranceRdExprs(rows: readonly OpenRowLike[]): ReadonlyMap<number, string> {
     const out = new Map<number, string>();
     let resolved: Map<number, RdExprResolveResult>;

@@ -1,4 +1,5 @@
-import { Color, Node, Sprite, UITransform } from 'cc';
+import { Node, Sprite, UITransform } from 'cc';
+import { ZC_BOSS_HP_BAR_COLORS } from './ZCTheme';
 import { getSharedWhiteFrame } from '../../common/CommonPrimitiveFrames';
 import type { ZCBossHpBarSlot, ZCDefenceHpBarsLayout } from './ZCHudBossPanel';
 
@@ -10,11 +11,7 @@ export const ZC_BOSS_HP_BAR_HEIGHT = 21;
  * 多条血的配色（用户口径：红 / 橙 / 紫 3 种，相邻不同色、最底下一条一定红）。
  * 第 0 条是 prefab 自带的 `Fill`（红色原图），所以这里的红与 `progress_01.png` 的中心色一致。
  */
-export const ZC_BOSS_HP_BAR_COLORS: readonly Color[] = Object.freeze([
-    Object.freeze(new Color(252, 63, 67, 255)),
-    Object.freeze(new Color(255, 146, 48, 255)),
-    Object.freeze(new Color(168, 92, 255, 255)),
-]);
+export { ZC_BOSS_HP_BAR_COLORS };
 
 /**
  * 首领条的多层血条渲染：`Bar/Fill`（prefab 红条）当最底下一条，上面按剩余条数补白底 Sprite 并染色。

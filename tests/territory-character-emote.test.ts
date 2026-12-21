@@ -571,7 +571,7 @@ test('TerritoryMapView：点击角色 → 锚点 → 随机表情；换章与销
     const clickAt = MAP_VIEW_SRC.indexOf('this.playCharacterEmote(site.cellId);');
     const shakeAt = MAP_VIEW_SRC.indexOf('if (this.playLockShake(site.cellId))', clickAt);
     assert.ok(clickAt > 0 && shakeAt > clickAt, '点击表情排在点击反馈 / Intent 之前');
-    assert.match(MAP_VIEW_SRC, /this\.playCharacterEmote\(site\.cellId\);\s*if \(this\.playLockShake\(site\.cellId\)\) \{[\s\S]*?\}\s*EventMgr\.instance\.emit\(TerritoryUiEvent\.Intent,/);
+    assert.match(MAP_VIEW_SRC.slice(clickAt).replace(/\/\/[^\n]*/g, ''), /^this\.playCharacterEmote\(site\.cellId\);\s*if \(this\.playLockShake\(site\.cellId\)\) \{[\s\S]*?\}\s*EventMgr\.instance\.emit\(TerritoryUiEvent\.Intent,/);
     // 锚点优先级：救援主角 → 预告卡牌 → BOSS 守卫 → 巡逻怪；点击时传跟随函数（气泡跟模型走）。
     assert.match(MAP_VIEW_SRC,
         /private characterEmoteAnchor\(cellId: number\)[\s\S]*?return this\.rescueHeroView\?\.modelTopAnchor\(cellId\)\s*\n\s*\?\? this\.bonusCardView\?\.modelTopAnchor\(cellId\)\s*\n\s*\?\? this\.bossGuardView\?\.modelTopAnchor\(cellId\)\s*\n\s*\?\? this\.monsterPatrolView\?\.modelTopAnchor\(cellId\)\s*\n\s*\?\? null;/);

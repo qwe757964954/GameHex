@@ -1,6 +1,6 @@
 import { readConfigArray, readConfigInteger, readConfigNumber, readConfigObject, readConfigText } from '../../../core/config/ConfigValue';
 import { asRow, parseRows } from '../../../core/table/RowParse';
-import { ZCCardRarity } from '../../generated/refGen/ZCConfigEnums';
+import { ZCCardRarity, ZCCardType } from '../../generated/refGen/ZCConfigEnums';
 import { buildTerritoryMonsterInfo, type ITerritoryMonsterInfo } from './TerritoryMonsterInfo';
 import { parseTerritoryStageRewardShow } from './TerritoryStageReward';
 
@@ -33,6 +33,7 @@ interface TerritoryLevelRow {
 }
 
 interface TerritoryCardRow {
+    isMine: boolean;
     id: number;
     name: string;
     enabled: boolean;
@@ -299,6 +300,7 @@ function readCard(row: Record<string, unknown>, path: string): TerritoryCardRow 
     );
     return {
         id,
+        isMine: row.type === ZCCardType.Mine,
         name: readConfigText(row.name, `${path}(id=${id}).name`),
         enabled: readConfigInteger(row.enabled, `${path}(id=${id}).enabled`, 0, 1) === 1,
         headIcon: typeof row.headIcon === 'string' ? row.headIcon : '',
@@ -471,6 +473,7 @@ export function buildTerritoryCampaign(
     const pvpCards = readRows(playerCards, 'pvpCard', readCard);
     const pvpCardsById = new Map(pvpCards.map((row) => [row.id, row]));
     const enabledCards = pvpCards.filter((card) => card.enabled);
+    const mine = enabledCards.find((card) => card.isMine);
     const pvpCardByName = new Map(enabledCards.map((card) => [card.name.trim(), card]));
     const waveRows = readRows(defenceWaves, 'defenceModWave', readWave);
     const skillDescById = readTerritorySkillDescriptions(pvpSkills);
@@ -542,6 +545,10 @@ export function buildTerritoryCampaign(
                 ? projectDefenceWaves(waveRows.filter((wave) => wave.startId === row.levelModValue), projectCard)
                 : [];
             const teamEnemies = team ? team.npcCard.map(({ cardID, level }) => projectCard(cardID, level)) : [];
+            // 塔防队伍会裁剪敌方牌池。保底金矿格只接受启用的金矿卡，不能只在预览中补卡。
+            if (mode === 'defence' && team && mine && !teamEnemies.some((enemy) => enemy.pvpCardId === mine.id)) {
+                teamEnemies.push(projectCard(mine.id));
+            }
             const enemies = new Map<string, TerritoryCampaignEnemy>();
             for (const enemy of [...teamEnemies, ...waves.map((wave) => projectCard(wave.monsterId))]) {
                 const key = enemy.pvpCardId ? `pvp:${enemy.pvpCardId}` : `monster:${enemy.cardId}`;

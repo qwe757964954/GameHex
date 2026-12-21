@@ -13,10 +13,6 @@ import {
 
 const { ccclass, property } = _decorator;
 
-/**
- * 资源栏单格：渲染图标/数值/加号，并驱动扣除反馈（白闪 + 跳后再扣 + 上方飘 -N）。
- * 曲线在 MainResBarFeedback，本文件只取 fx 写节点；不用 tween，不挂 update，由 ResBar 统一推进。
- */
 @ccclass('MainResBarSlot')
 export class MainResBarSlot extends Component {
     @property({ type: Sprite, tooltip: 'Icon：资源图标' })
@@ -25,9 +21,6 @@ export class MainResBarSlot extends Component {
     @property({ type: Label, tooltip: 'Value：数值（体力是 当前/上限）' })
     valueLabel: Label = null!;
 
-    /**
-     * 补货加号：只有能补货的格（体力等）才有，商城金币 / 钻石格不绑 —— 合法配置，不是漏绑。
-     */
     @property({ type: Node, tooltip: 'Plus：补货加号（只有可补货的格子才有，如体力格；没有就留空）' })
     plus: Node | null = null;
 
@@ -40,39 +33,26 @@ export class MainResBarSlot extends Component {
     @property({ tooltip: 'Keep the add affordance visible for this host appearance' })
     alwaysShowPlus = false;
 
-    /** 防串图令牌：异步回调回来时数据可能已换。 */
     private token = 0;
-    /** 上一次成功加载并展示的图标名：同键跳过异步重载。 */
     private loadedIconArt = '';
 
-    /** 反馈期间到达的新数据只暂存：滚动中被推包重写会让数字突然跳回。 */
     private pendingSlot: ResBarSlot | null = null;
-    /** 基准缩放（prefab 上的原值；反馈只写「基准 × fx」，不覆盖宿主的美术设定）。 */
     private iconBaseScale = 1;
     private labelBaseScale = 1;
 
-    // ── 扣：白闪 + 跳动 + 再扣 + 上方飘 `-N`（`spendElapsed < 0` = 没在播）────────
     private spendElapsed = -1;
     private spendFrom = 0;
     private spendTo = 0;
-    /** 这一笔扣了多少（飘字文本用）。 */
     private spendAmount = 0;
-    /** 数字节点的原始 y（`labelHop` 是相对它的位移）。 */
     private labelBaseY = 0;
-    /** 数字的常态字色（prefab 里那一档）—— 闪烁时从这个值混向纯白，收尾混回来。 */
     private readonly labelBaseColor = new Color(255, 255, 255, 255);
-    /** 帧内复用的临时颜色对象，避免每帧分配。 */
     private readonly spendColor = new Color(255, 255, 255, 255);
     private readonly floatColor = new Color(255, 255, 255, 255);
-    /** 上方飘字节点（懒建，见 {@link ensureSpendFloat}）。 */
     private spendFloat: Node | null = null;
     private spendFloatLabel: Label | null = null;
-    /** 飘字起点的本地坐标（`y` = 槽位半高 + prefab 根节点的初始 y 偏移）。 */
     private spendFloatStartY = 0;
     private spendFloatX = 0;
-    /** 最新已知的权威数量基线（收到新值立刻推进，避免动画期间的无关推送重复触发扣除）。 */
     private settledValue: number | null = null;
-    /** 落定值的换算口径（资源键 + 体力上限）：显示文本已缩写，不能反解析。 */
     private settledKey = '';
     private settledCap = 0;
 
@@ -84,12 +64,10 @@ export class MainResBarSlot extends Component {
         this.node.on(Button.EventType.CLICK, this.onClickSlot, this);
     }
 
-    /** 反馈是否在播（`ResBar` 用它决定还要不要继续 `update`）。 */
     get isFeedbackPlaying(): boolean {
         return this.spendElapsed >= 0;
     }
 
-    /** 新值比权威基线少多少；0 = 没扣（涨 / 首帧 / 脏数据）。 */
     spendDeltaOf(amount: number): number {
         if (this.settledValue === null) return 0;
         const next = Number.isFinite(amount) ? amount : 0;
@@ -97,12 +75,6 @@ export class MainResBarSlot extends Component {
         return delta > 0 ? delta : 0;
     }
 
-    /**
-     * 播一次「资源被扣除」：先白闪并跳一下，跳完才从扣前值滚到扣后值，同时上方飘 -N。
-     * 顺序不能反：先把新值写进 label 再演就成了「先扣再闪」，所以这里立刻把 label 钉回扣前值。
-     *
-     * @param next 扣后的那一格数据；不传则按已落定的当前值当扣后值
-     */
     playSpendFeedback(amount: number, next?: ResBarSlot | null): void {
         if (!this.node.active) return;
         if (!Number.isFinite(amount) || amount <= 0) return;
@@ -120,7 +92,6 @@ export class MainResBarSlot extends Component {
         this.applySpend();
     }
 
-    /** 逐帧推进扣除反馈；`true` = 还在播。 */
     step(dt: number): boolean {
         if (this.spendElapsed < 0) return false;
         const safe = Number.isFinite(dt) && dt > 0 ? dt : 0;
@@ -133,10 +104,8 @@ export class MainResBarSlot extends Component {
         return true;
     }
 
-    /** 立刻中止（整格隐藏 / 数据重置）：复原缩放、位移、字色，并吞掉暂存值。 */
     cancelFeedback(): void {
         this.cancelSpend();
-        // `cancelSpend` 没在播时会早退，飘字得单独收一次（它可能正飘着而时间轴刚结束）。
         this.hideSpendFloat();
         this.pendingSlot = null;
         this.settledValue = null;
@@ -144,12 +113,6 @@ export class MainResBarSlot extends Component {
         this.settledCap = 0;
     }
 
-    /**
-     * 渲染单格；扣除检测与基线推进在内部原子完成，避免动画期间无关推送重播 `-N`。
-     *
-     * @param slot      null = 整格隐藏。
-     * @param iconFrame 宿主直传的图标帧（如城墙材料）；`undefined` 时走 `iconOverride` 或 `slot.iconArt`。
-     */
     render(slot: ResBarSlot | null, iconFrame?: SpriteFrame | null): void {
         if (!slot) {
             this.cancelFeedback();
@@ -214,7 +177,6 @@ export class MainResBarSlot extends Component {
         });
     }
 
-    /** 整格落地：换算口径、原始值、显示文本一起换（只写文本再反解析会丢缩写精度）。 */
     private applySlot(slot: ResBarSlot): void {
         this.settledKey = slot.key;
         this.settledCap = slot.cap;
@@ -222,7 +184,6 @@ export class MainResBarSlot extends Component {
         this.valueLabel.string = slot.valueText;
     }
 
-    /** 按当前 `spendElapsed` 写一帧（缩放 + 位移 + 字色 + 文本）。 */
     private applySpend(): void {
         const fx = resBarSpendFx(this.spendElapsed);
         if (!fx) return;
@@ -233,7 +194,6 @@ export class MainResBarSlot extends Component {
             [this.labelBaseColor.r, this.labelBaseColor.g, this.labelBaseColor.b],
             fx.whiteStrength,
         );
-        // 透明度也走 label.color：Label 顶点色带 alpha，白字「闪」靠它。
         const alpha = Math.round(this.labelBaseColor.a * fx.labelAlpha);
         this.spendColor.set(r, g, b, alpha);
         this.valueLabel.color = this.spendColor;
@@ -242,7 +202,6 @@ export class MainResBarSlot extends Component {
         this.applySpendFloat();
     }
 
-    /** 上方的 `-N` 飘字：懒建在槽位下面，样式全部来自 `MainResBarSpendFloat.prefab`。 */
     private ensureSpendFloat(): Label | null {
         if (this.spendFloatLabel) return this.spendFloatLabel;
         const host = this.valueLabel.node;
@@ -267,7 +226,6 @@ export class MainResBarSlot extends Component {
         return label;
     }
 
-    /** 起播：写好文本、压回起点、显示出来。 */
     private prepareSpendFloat(): void {
         const label = this.ensureSpendFloat();
         if (!label || !this.spendFloat) return;
@@ -276,7 +234,6 @@ export class MainResBarSlot extends Component {
         this.spendFloat.active = true;
     }
 
-    /** 每一帧：上移 + 淡出；飘完（或没在飘）就藏起来。 */
     private applySpendFloat(): void {
         const node = this.spendFloat;
         if (!node) return;
@@ -292,12 +249,10 @@ export class MainResBarSlot extends Component {
         }
     }
 
-    /** 收起飘字（收尾 / 中止都要调，否则下次进主城会看到一条没飘完的 `-N`）。 */
     private hideSpendFloat(): void {
         if (this.spendFloat) this.spendFloat.active = false;
     }
 
-    /** 收尾：缩放 / 位移 / 字色 / 飘字全部复原，扣后值落地。 */
     private finishSpend(): void {
         this.spendElapsed = -1;
         this.hideSpendFloat();
@@ -312,7 +267,6 @@ export class MainResBarSlot extends Component {
         this.valueLabel.string = formatResBarAmountText(this.settledKey, this.spendTo, this.settledCap);
     }
 
-    /** 中止「扣」的时间轴：字色 / 透明度 / 位移 / 飘字必须一起复原，否则会留半透明白字。 */
     private cancelSpend(): void {
         if (this.spendElapsed < 0) return;
         this.spendElapsed = -1;

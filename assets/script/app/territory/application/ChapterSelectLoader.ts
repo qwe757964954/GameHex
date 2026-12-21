@@ -36,8 +36,6 @@ function finalBossLevelIdOf(levels: readonly ILevelStageRow[], chapterId: number
     return best ? best.levelId : null;
 }
 
-export { readTerritorySaveOwner };
-
 function buildAreaGroups(sites: readonly TerritorySite[]): number[][] {
     const groups = new Map<string, number[]>();
     for (const site of sites) {

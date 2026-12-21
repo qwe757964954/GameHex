@@ -9,7 +9,6 @@ import { RdExprBinding } from '../rd/RedDotBinding';
 
 const { ccclass, property } = _decorator;
 
-/** 新顶栏复用已有好友、邮件页面，弹窗防连点由 PopupManager 统一处理。 */
 @ccclass('MainTopHudEntries')
 export class MainTopHudEntries extends Component {
     @property({ type: Button, tooltip: '好友图标按钮' })

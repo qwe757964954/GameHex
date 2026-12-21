@@ -435,7 +435,7 @@ test('68025 没有 generalStar 行，正式构筑路径也必须编出技能计�
  *
  * 一度按 `技能设计案2.xlsx / 伤害参数` 补过「`attackRate = 0.08 × L`」（B3 每级成长率 8%，
  * L1 = 1.08 … L25 = 3.00）。2026-11-10 用户拍板改成**全量对齐 `cardLevelUp`**、比例列一律归 0
- * ⇒ 那条 8% 曲线作废，68025 的成长改由卡牌升级表接管：`attackFlat = attack(L) − attack(1)`。
+ * ⇒ 那条 8% 曲线作废，68025 的成长改由卡牌升级表接管：战斗成长取面板攻击增量的 40%，四舍五入到整数。
  *
  * 这条用例钉两件事：曲线来源（`cardLevelUp`）与「接进构筑不是空转」。
  */
@@ -444,8 +444,9 @@ test('成长表补齐：68025 的 1~50 级按 cardLevelUp 反推，且真的进�
     const catalogs = getZCModifierCatalogs();
     const rows = readRows('pvpUnitGrowth').filter((row) => String(row.unitId) === '68025');
     assert.equal(rows.length, 50, '卡牌上限 50 级 ⇒ 成长行必须 1~50 级齐备');
+    const levels = readRows('cardLevelUp');
     const levelUp = (level: number) => {
-        const row = readRows('cardLevelUp').find((item) => String(item.id) === '68025'
+        const row = levels.find((item) => String(item.id) === '68025'
             && Number(item.level) === level);
         const attr = (row?.attrList as Array<{ statId: string; value: number }> | undefined)
             ?.find((item) => item.statId === 'attack');
@@ -454,8 +455,13 @@ test('成长表补齐：68025 的 1~50 级按 cardLevelUp 反推，且真的进�
     const base = levelUp(1);
     const byLevel = new Map(rows.map((row) => [Number(row.level), row]));
     assert.equal(Number(byLevel.get(1)!.attackFlat), 0, 'L1 归零（单位基础值就等于卡牌 1 级）');
-    assert.equal(Number(byLevel.get(25)!.attackFlat), levelUp(25) - base, 'L25 = 1430 − 140 = 1290');
-    assert.equal(Number(byLevel.get(50)!.attackFlat), levelUp(50) - base, 'L50 = 5072 − 140 = 4932');
+    assert.equal(base, 130);
+    assert.equal(byLevel.get(25)?.attackFlat, 1198);
+    assert.equal(byLevel.get(50)?.attackFlat, 4579);
+    const growthOf = (level: number) => Math.round((levelUp(level) - base) * 0.4);
+    for (let level = 1; level <= 50; level++) {
+        assert.equal(byLevel.get(level)?.attackFlat, growthOf(level), `等级 ${level} 攻击成长`);
+    }
     //  比例列全 0：原来那条 8%/级 已被 cardLevelUp 取代，别两套口径混着来。
     for (const row of rows) {
         for (const column of ['attackRate', 'maxHpRate', 'moveSpeedRate', 'attackRangeFlat']) {
@@ -472,7 +478,7 @@ test('成长表补齐：68025 的 1~50 级按 cardLevelUp 反推，且真的进�
         //  2026-11-10 起攻击走 `add`（绝对值）而不是 `addRate`（比例）。
         const flat = growth!.typedModifiers.find((item) => item.statId === 'attack' && item.operation === ZCStatOperation.Add);
         assert.ok(flat, '攻击成长必须以 add 落进 unit 域');
-        assert.equal(flat!.value, levelUp(level) - base, `${level} 级攻击 +${levelUp(level) - base}`);
+        assert.equal(flat!.value, growthOf(level), `${level} 级攻击 +${growthOf(level)}`);
         assert.ok(loadouts.some((item) => item.sourceKey.startsWith('skillPlan:')), '技能计划不该被成长挤掉');
     }
 });

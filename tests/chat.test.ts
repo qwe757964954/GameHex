@@ -90,6 +90,8 @@ import {
     recruitLayout,
 } from './fixtures/chat-recruit-layout';
 import { CHAT_ART_ROOT } from '../assets/script/app/ArtPaths';
+import { EntrancePopupKey, EntranceRoute, resolveEntranceRoute } from '../assets/script/app/main/MainEntranceRoute';
+import { collectEntranceItems, EntranceBelond } from '../assets/script/app/main/MainEntranceTypes';
 import { COMMON_SPRITE_TYPE, COMMON_TINT } from '../assets/script/app/common/CommonArt';
 import {
     chatSpriteType,
@@ -1143,7 +1145,6 @@ const ENTRY_SRC = readSource(`${CHAT_DIR}/ChatEntryButton.ts`);
 const ENTRY_CODE = stripComments(ENTRY_SRC);
 const MSG_SRC = readSource(`${CHAT_DIR}/RequestChatMsg.ts`);
 const TABLE_SRC = readSource(`${CHAT_DIR}/ChatTable.ts`);
-const ROUTE_SRC = readSource('assets/script/app/main/MainEntranceRoute.ts');
 const LIST_SRC = readSource('assets/script/app/main/MainEntranceList.ts');
 const OPEN_TABLE = 'assets/remoteRef/open.json';
 
@@ -1253,20 +1254,26 @@ test('D9 ⚠️ 美术走 `ChatArt` 唯一入口（裸图名 / 手拼路径漏 `
 });
 
 test('D10 ⚠️ 入口白名单**两处**都要登记（漏一处：入口不弹面板或弹了没内容）', () => {
-    assert.ok(ROUTE_SRC.includes('LayerChat: EntrancePopupKey.Chat'), 'MainEntranceRoute 缺 LayerChat');
-    assert.ok(ROUTE_SRC.includes(`Chat = 'chat'`), "EntrancePopupKey 枚举要有 Chat = 'chat'");
+    assert.equal(EntrancePopupKey.Chat, 'chat');
     assert.ok(LIST_SRC.includes('import { ChatPage }'), 'MainEntranceList 要 import ChatPage');
     assert.ok(LIST_SRC.includes('[EntrancePopupKey.Chat]: ChatPage'), 'MainEntranceList.POPUP_CLASSES 缺 Chat');
     // 与 open.json 对得上：refId=13 / url=LayerChat / **belond=0**
-    const rows = JSON.parse(readFileSync(OPEN_TABLE, 'utf8')) as Array<Record<string, unknown>>;
+    const rows = JSON.parse(readFileSync(OPEN_TABLE, 'utf8')) as Array<{
+        refId: number; url: string; name: string; belond: number;
+    }>;
     const found = rows.find((row) => Number(row.refId) === 13);
     assert.ok(found, 'open.json 里应当有 refId=13');
-    assert.equal(found!.url, 'LayerChat');
-    assert.equal(found!.name, '聊天');
+    assert.equal(found.url, 'LayerChat');
+    assert.equal(found.name, '聊天');
+    assert.deepEqual(resolveEntranceRoute(found.url), { kind: EntranceRoute.Popup, key: EntrancePopupKey.Chat });
     // ⚠️ `belond=0`（底部功能栏/其他）⇒ 聊天**不会**进 `MainEntranceList` 的左右列
     //    （那个列表只收 belond ∈ {2,3}）⇒ 入口按钮必须自己在 ArenaRoot 里落一个
-    assert.equal(Number(found!.belond), 0, '聊天入口不在左右列');
-    assert.ok(ROUTE_SRC.includes('belond'), '路由文件要说明 belond 口径');
+    assert.equal(found.belond, 0, '聊天入口不在左右列');
+    const chat = { ...found, icon: 'chat' };
+    for (const side of [EntranceBelond.Left, EntranceBelond.Right]) {
+        assert.deepEqual(collectEntranceItems([chat], side), []);
+        assert.deepEqual(collectEntranceItems([{ ...chat, belond: side }], side).map(item => item.refId), [13]);
+    }
 });
 
 test('D11 ⚠️ 主界面入口按钮：点开 `ChatPage`，红点占位但**本轮不接**', () => {

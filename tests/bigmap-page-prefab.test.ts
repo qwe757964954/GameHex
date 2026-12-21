@@ -85,6 +85,9 @@ test('页面模板引用完整，所有 UI 节点都有尺寸组件，CUSTOM Spr
     assert.equal(graphics._enabled, false);
     const layer = objects[graphics.node.__id__];
     assert.equal(layer._name, 'SelectionLayer');
+    const graphicNodes = objects.filter((o: { __type__: string }) => o.__type__ === 'cc.Graphics')
+        .map((o: { node: { __id__: number } }) => objects[o.node.__id__]._name);
+    assert.deepEqual(graphicNodes.sort(), ['BaseViewport', 'SelectionLayer']);
     assert.equal(layer._parent.__id__, base.content.__id__);
     const order = objects[base.content.__id__]._children.map((ref: { __id__: number }) => ref.__id__);
     assert.equal(order.indexOf(graphics.node.__id__), order.indexOf(base.plots.__id__) - 1);

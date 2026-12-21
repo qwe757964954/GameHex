@@ -145,7 +145,7 @@ test('★★★chapter_02~07：每章 5 片巡逻宝箱，每片 4 格同一 sit
             const required = new Set(sites.map((site) => site.unlock.requiredCells.join(',')));
             assert.equal(required.size, 1, `${groupId} 的前置格必须整片一致：${[...required]}`);
             for (const site of sites) {
-                assert.equal(site.unlock.silverCost, 10, `${groupId}@${site.cellId} 解锁银币应为 10`);
+                assert.equal(site.unlock.silverCost, chapter * 50, `${groupId}@${site.cellId} 解锁银币应为 ${chapter * 50}`);
                 assert.equal(site.unlock.staminaCost, 5, `${groupId}@${site.cellId} 解锁体力应为 5`);
                 assert.equal(site.unlock.exploreSeconds, 2, `${groupId}@${site.cellId} 探索秒数应为 2`);
             }

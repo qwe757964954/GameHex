@@ -28,7 +28,6 @@ export interface IMainTabControllerOptions<T> {
 export class MainTabController<T> extends ControllerBase {
     private readonly model = new MainTabModel();
     private pageScope: ResourceScope | null = null;
-    /** 领地页在主城流程内保活时的资源作用域，切回领地直接复用，退出主城统一释放。 */
     private territoryScope: ResourceScope | null = null;
     private pendingScope: ResourceScope | null = null;
     private loading: Promise<void> | null = null;
@@ -38,17 +37,12 @@ export class MainTabController<T> extends ControllerBase {
     }
     get snapshot() { return this.model.snapshot; }
 
-    /** 被 `open` 表判为已解锁的页签（组合层判跳转可达性时要用，与点格子同一口径）。 */
     get unlockedTabs(): ReadonlySet<number> { return this.model.unlockedTabs; }
 
     start(): void {
         this.listen(MainTabEvent.Select, this.onSelect);
     }
 
-    /**
-     * 把 `open` 表算出的底栏锁态灌进模型并推给视图。
-     * 组合层是读表的那一层（`MainTabsComposition`），控制器只管落状态 + 广播。
-     */
     applyFeatureLocks(locks: ReadonlyMap<number, FeatureLockState>): void {
         if (this.isDisposed) return;
         this.model.setFeatureLocks(locks);
@@ -62,7 +56,6 @@ export class MainTabController<T> extends ControllerBase {
         if (target.kind === MainTabTarget.Overlay && this.options.world.isWorldOpen()) return;
         if (event.tab === this.snapshot.loadingTab) return;
         if (target.kind === MainTabTarget.Page && !this.snapshot.worldVisible && event.tab === this.snapshot.currentTab) {
-            // 回到可见页是撤销在途导航，无需重复上报或加载当前页。
             if (this.loading) void this.switchTab(event.tab);
             return;
         }
@@ -94,7 +87,6 @@ export class MainTabController<T> extends ControllerBase {
                 this.options.warmup.settled();
                 return Promise.resolve();
             }
-            // 领地页已在主城内保活：零加载同步切回，释放当前次级页作用域即可。
             if (tab === MainTab.Territory && this.territoryScope && !this.territoryScope.disposed) {
                 this.emitOutput({ kind: MainTabOutput.ResumePage, tab });
                 const previous = this.pageScope;

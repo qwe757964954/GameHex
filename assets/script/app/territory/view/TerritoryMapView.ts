@@ -5139,11 +5139,16 @@ export class TerritoryMapView extends Component {
     private playCharacterEmote(cellId: number): boolean {
         const view = this.characterEmoteView;
         if (!view) return false;
-        const anchor = this.rescueHeroView?.modelTopAnchor(cellId)
+        if (!this.characterEmoteAnchor(cellId)) return false;
+        return view.play(() => this.characterEmoteAnchor(cellId));
+    }
+
+    private characterEmoteAnchor(cellId: number): { readonly x: number; readonly y: number } | null {
+        return this.rescueHeroView?.modelTopAnchor(cellId)
             ?? this.bonusCardView?.modelTopAnchor(cellId)
+            ?? this.bossGuardView?.modelTopAnchor(cellId)
+            ?? this.monsterPatrolView?.modelTopAnchor(cellId)
             ?? null;
-        if (!anchor) return false;
-        return view.play(anchor);
     }
 
     /** 起始格：唯一的固定实例（不可点、不池化），首次渲染时建。 */

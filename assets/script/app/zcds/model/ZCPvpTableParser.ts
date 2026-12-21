@@ -12,6 +12,7 @@ import {
     isZCCardType,
     ZC_CARD_TYPE_NAMES,
     ZC_CARD_TYPES,
+    ZC_CARD_RARITIES,
     ZC_ATTACK_TRAITS,
     ZC_CAMP_TRAITS,
     ZCCardType,
@@ -43,12 +44,21 @@ function optionalNumber(value: unknown): number | undefined {
 
 function assetPath(value: unknown): string | undefined {
     if (value === null || value === undefined || value === '') return undefined;
-    return value as string;
+    return text(value, 'assetPath').replace(/\\/g, '/');
 }
 
 function optionalTrigger(value: unknown): ZCSkillTrigger | undefined {
     if (value === null || value === undefined || value === '') return undefined;
-    return value as ZCSkillTrigger;
+    if (value === ZCSkillTrigger.everyNAttacks || value === ZCSkillTrigger.everySeconds) return value;
+    throw new Error(`pvpSkill.trigger 只能是 ${ZCSkillTrigger.everyNAttacks} / ${ZCSkillTrigger.everySeconds}，收到 ${String(value)}`);
+}
+
+function parseImpactAnchor(value: unknown, skillId: number): number | undefined {
+    if (value === null || value === undefined || value === '') return undefined;
+    const field = `pvpSkill[skillId=${skillId}].impactEffectAnchor`;
+    const parsed = readConfigNumber(value, field);
+    if (parsed < 0 || parsed > 1) throw new Error(`${field} 必须位于 [0, 1]，收到 ${parsed}`);
+    return parsed;
 }
 
 function optionalPositiveNumber(value: unknown): number | undefined {
@@ -56,9 +66,9 @@ function optionalPositiveNumber(value: unknown): number | undefined {
     return value as number;
 }
 
-export function parsePrefabSize(value: unknown): number {
+export function parsePrefabSize(value: unknown, field = 'pvpCard.prefabSize'): number {
     if (value === null || value === undefined || value === '') return 1;
-    return value as number;
+    return number(value, field);
 }
 
 export const GAME_END_PREFAB_SIZE_LIMIT = 1.2;
@@ -98,7 +108,9 @@ function traitValue<T extends number>(value: unknown, field: string, options: re
 }
 
 function parseCardRarity(value: unknown): ZCCardRarity {
-    return value as ZCCardRarity;
+    const rarity = ZC_CARD_RARITIES.find((entry) => entry === value);
+    if (rarity === undefined) throw new Error(`cards[].rarity 必须是 ${ZC_CARD_RARITIES.join('/')}，收到 ${String(value)}`);
+    return rarity;
 }
 
 const DECK_CARD_TYPES = ZC_CARD_TYPES.filter((type) => type !== ZCCardType.Captain);
@@ -163,15 +175,15 @@ export function parseCard(value: unknown): ZCDeckCard & { enabled: boolean } {
         unitId,
         unitPrefabPath: assetPath(raw.unitPrefabPath),
 
-        prefabSize: parsePrefabSize(raw.prefabSize),
+        prefabSize: parsePrefabSize(raw.prefabSize, field + '.prefabSize'),
         traits: parseTraits(raw.traits),
         cycleSeconds: parseCardCycleSeconds(raw, type),
 
-        baseHp: raw.baseHp as number,
-        cyclePerTierValue: raw.cyclePerTierValue as number,
-        buildDigGoldNum: raw.buildDigGoldNum as number,
-        cycleBaseValue: raw.cycleBaseValue as number,
-        buildSeconds: raw.buildSeconds as number,
+        baseHp: number(raw.baseHp, field + '.baseHp'),
+        cyclePerTierValue: number(raw.cyclePerTierValue, field + '.cyclePerTierValue', 0, true),
+        buildDigGoldNum: number(raw.buildDigGoldNum, field + '.buildDigGoldNum', 0, true),
+        cycleBaseValue: number(raw.cycleBaseValue, field + '.cycleBaseValue', 0, true),
+        buildSeconds: number(raw.buildSeconds, field + '.buildSeconds', 0, true),
 
         headIcon: optionalText(raw.headIcon),
 
@@ -216,7 +228,7 @@ export function parseAttackProfiles(value: unknown): ReadonlyMap<number, ZCAttac
             chargeSpeedScale: optionalPositiveNumber(raw.chargeSpeedScale),
             impactEffectPrefabPath: assetPath(raw.impactEffectPrefabPath),
 
-            impactEffectAnchor: optionalNumber(raw.impactEffectAnchor),
+            impactEffectAnchor: parseImpactAnchor(raw.impactEffectAnchor, skillId),
             durationSeconds: optionalNumber(raw.durationSeconds),
             penetrateRange: optionalPositiveNumber(raw.penetrateRange)
                 ?? zcSkillDefaultPenetrateRange(skillId),

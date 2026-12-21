@@ -152,9 +152,10 @@ test('真实详情仓库按当前卡牌和等级返回战力，升级表绝对�
     for (const row of levels) {
         const detail = await repository.loadCardDetail(String(row.id), row.level);
         const attack = row.attrList.find((attr: { statId: string }) => attr.statId === 'attack').value;
-        assert.equal(detail.powerText, String(attack), `${row.id} Lv.${row.level}`);
-        assert.equal(detail.powerText, detail.stats.find((stat: { key: string }) => stat.key === 'attack').value);
+        assert.equal(detail.stats.find((stat: { key: string }) => stat.key === 'attack').value, String(attack), `${row.id} Lv.${row.level}`);
+        assert.equal(detail.powerText, lineupPower.formatPowerText(attack), `${row.id} Lv.${row.level}`);
     }
+    assert.equal((await repository.loadCardDetail('68007', 47)).powerText, '10.27K');
     for (const id of ['2001', '2002']) {
         assert.equal((await repository.loadCardDetail(id, 0)).powerText, '0');
     }
@@ -164,10 +165,10 @@ test('真实详情仓库按当前卡牌和等级返回战力，升级表绝对�
     assert.equal((await repository.loadCardDetail('68033', 50)).critDamageGain, 0, '满级没有下一档');
     assert.equal((await repository.loadCardDetail('2001', 1)).critDamageGain, 0, '建筑卡不在暴击链上');
     const lineup = await repository.loadLineup(false);
-    assert.equal(lineup.power, 14 + 160, '只统计上阵卡，未上阵的 Lv.50 卡不计入');
+    assert.equal(lineup.power, 17 + 322, '只统计上阵卡，未上阵的 Lv.50 卡不计入');
     assert.equal(lineup.critDamageBonus, 21, '68001 Lv.2 累计 1 + 68005 Lv.10 累计 20');
     heroInfos = [{ heroId: 68001, level: 10 }, ...heroInfos.slice(1)];
-    assert.equal((await repository.loadLineup(false, false)).power, 37 + 160, '升级后使用最新等级');
+    assert.equal((await repository.loadLineup(false, false)).power, 75 + 322, '升级后使用最新等级');
     assert.equal((await repository.loadLineup(false, false)).critDamageBonus, 25, '升级后按新等级重算暴击伤害');
     assert.equal(formationRequests, 1, '升级重算战力不请求阵型');
     const cachedFormations = formations;
@@ -176,11 +177,10 @@ test('真实详情仓库按当前卡牌和等级返回战力，升级表绝对�
     assert.equal(formationRequests, 1, '没有缓存也不因升级补发阵型请求');
     formations = cachedFormations;
     formations = [{ formationId: 1, selected: true, heroIds: [68033] }];
-    //  68033 运动霸 Lv.50 攻击：面板 2026-11-16 按花果「金战士 1000/130」校正后是 130 起，
-    //  L50 = 4709（校正前是 700/150 档，L50 为 5434）。
-    assert.equal((await repository.loadLineup(false)).power, 4709, '切换出战阵容后重算');
+    // 68033 金战士，Lv.50 按 cardLevelUp 绝对攻击计入阵容。
+    assert.equal((await repository.loadLineup(false)).power, 11578, '切换出战阵容后重算');
     assert.equal((await repository.loadLineup(false)).critDamageBonus, 150, '68033 Lv.50 金卡累计 150');
-    assert.equal(await repository.loadLineupPower(), 4709, '主界面共用同一战力结果');
+    assert.equal(await repository.loadLineupPower(), 11578, '主界面共用同一战力结果');
     formations = [{ formationId: 1, selected: true, heroIds: [] }];
     const emptyLineup = await repository.loadLineup(false);
     assert.equal(emptyLineup.power, 0, '明确下阵后清零');

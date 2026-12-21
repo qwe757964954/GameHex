@@ -2,7 +2,6 @@ import { _decorator, Button, Component, Node } from 'cc';
 
 const { ccclass, property } = _decorator;
 
-/** 主城顶栏社交入口展开 / 收起；玩家信息与货币由其它组件独立管理。 */
 @ccclass('MainTopHudToggle')
 export class MainTopHudToggle extends Component {
     @property({ type: Node, tooltip: 'EntryBar: background of the collapsible shortcuts' })
@@ -36,7 +35,6 @@ export class MainTopHudToggle extends Component {
     arrow: Button = null;
 
     private expanded = true;
-    /** 新手引导 5-4 之前门控收起整组右上入口，防止 TopHud 重启时被 applyState 翻回可见。 */
     private guideLocked = false;
 
     onEnable(): void {
@@ -45,11 +43,9 @@ export class MainTopHudToggle extends Component {
     }
 
     onDisable(): void {
-        // 父节点销毁时引擎先销毁子节点，Arrow 的 Button 组件 node 已被清空。
         if (this.arrow.node) this.arrow.node.off(Button.EventType.CLICK, this.toggle, this);
     }
 
-    /** 由引导组合层按进度设置右上角入口整组锁定状态。 */
     setGuideLocked(locked: boolean): void {
         if (this.guideLocked === locked) return;
         this.guideLocked = locked;
@@ -67,7 +63,6 @@ export class MainTopHudToggle extends Component {
         this.arrow.node.angle = this.expanded ? 0 : 180;
     }
 
-    /** 右上入口整组（底板、四个入口图标与对应文字）统一显隐。 */
     private setEntryGroupActive(visible: boolean): void {
         this.entryBar.active = visible;
         this.friend.active = visible;

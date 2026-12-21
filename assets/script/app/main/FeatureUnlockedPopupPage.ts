@@ -10,22 +10,17 @@ import {
 
 const { ccclass, property } = _decorator;
 
-/** 打开参数：弹窗内容 + 关闭时图标要飞去的底栏目标图标（中心世界坐标 + 实际显示宽度）。 */
 export interface IFeatureUnlockedPopupOpenData {
     readonly content: FeatureUnlockPopupContent;
     readonly targetWorld?: { readonly x: number; readonly y: number; readonly z: number } | null;
-    /** 目标底栏图标的实际世界宽度（px）；用来把落点缩放校到和底栏图标一样大。 */
     readonly targetWidth?: number | null;
 }
 
-/** 入场图标弹出时长（秒）：0.55 → 1.06 → 1，之后定格。 */
 const ENTER_SECONDS = 0.36;
 
-/** 光晕呼吸周期与幅度（秒 / 倍率）。 */
 const GLOW_BREATH_CYCLE = 1.8;
 const GLOW_BREATH_AMPLITUDE = 0.06;
 
-/** 全屏黑色遮罩透明度（0-255），与 ShowReward 的 Dim 一致。 */
 export const FEATURE_UNLOCK_DIM_ALPHA = 150;
 
 function easeOutBack(progress: number): number {
@@ -35,16 +30,6 @@ function easeOutBack(progress: number): number {
     return 1 + c3 * (p - 1) ** 3 + c1 * (p - 1) ** 2;
 }
 
-/**
- * 「解锁新功能」全屏弹窗（2026-12-18）。
- *
- * 视觉：全屏黑色遮罩（与 ShowReward 的 Dim 一致，alpha=150）+ 顶部艺术字「解锁新功能」
- * + 居中功能图标（底衬通用 icon 底光图按图标主色染色，普通 Alpha 混合）+ 下方「【功能名称】：功能描述」
- * + 底部「点击空白处关闭」。
- * 交互：点任意处关闭前，遮罩随飞行淡出，图标以 220px/s 匀速直线飞向底栏对应页签**图标中心**并缩到图标实宽，
- * 落点那一拍才真正 close（组合层收到 onClose 后放行底栏锁态：置灰变亮 + 锁抖动消失 ≤0.5s）。
- * 约定：prefab 里 `closeOnBlank = false`、`motionEnabled = false`，整屏点击由 `Touch` 按钮接。
- */
 @ccclass('FeatureUnlockedPopupPage')
 export class FeatureUnlockedPopupPage extends PopupBase {
     static prefabPath = 'ui/featureUnlock/FeatureUnlocked';
@@ -107,10 +92,6 @@ export class FeatureUnlockedPopupPage extends PopupBase {
         this.resetVisualState();
     }
 
-    /**
-     * 落点缩放：底栏图标实际宽度 ÷ 弹窗图标在根缩放 1 时的世界宽度。
-     * 算不出来（宽度缺失 / 根还没进画布）退回 `FEATURE_UNLOCK_FLIGHT_END_SCALE`。
-     */
     private resolveFlightEndScale(targetWidth: number | null): number {
         if (typeof targetWidth !== 'number' || !(targetWidth > 0)) return FEATURE_UNLOCK_FLIGHT_END_SCALE;
         const iconTransform = this.icon.getComponent(UITransform);
@@ -158,7 +139,6 @@ export class FeatureUnlockedPopupPage extends PopupBase {
         this.flightFrom.set(this.iconRoot.position);
         this.flightTo.set(local.x, local.y, 0);
         this.flightSeconds = featureUnlockFlightSeconds(this.flightFrom, this.flightTo);
-        // 收起横幅与文案：接下来只剩图标往底栏飞。
         this.bannerRoot.active = false;
         this.messageLabel.node.active = false;
         this.hintLabel.node.active = false;
@@ -174,7 +154,6 @@ export class FeatureUnlockedPopupPage extends PopupBase {
             this.iconRoot.setScale(frame.scale, frame.scale, 1);
             this.flightColor.set(this.glowColor.r, this.glowColor.g, this.glowColor.b, Math.round(255 * frame.glowAlpha));
             this.glow.color = this.flightColor;
-            // 遮罩随飞行同步淡出，别让图标飞向暗着的底栏。
             this.dimColor.set(0, 0, 0, Math.round(FEATURE_UNLOCK_DIM_ALPHA * frame.glowAlpha));
             this.dim.color = this.dimColor;
             if (this.flightElapsed >= this.flightSeconds) {

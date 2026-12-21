@@ -327,7 +327,7 @@ test('TerritoryCampaignRepository：同章节配置只读表解析一次，clear
     assert.equal(first, second, '同章节应返回同一份解析缓存');
     const expected = ['levelInfo', 'monsterCard', 'npcTeam', 'pvpCard', 'defenceModWave', 'item',
         'roleProperty', 'pvpSkill', 'gameConfig', 'monsterBox', 'itemBoxPro', 'territoryPreview',
-        'monsterBoxRescue', 'newTreasureBoxConfig', 'newTreasureBoxQueue'];
+        'monsterBoxRescue', 'newTreasureBoxConfig', 'newTreasureBoxQueue', 'levelFirstPassReward'];
     assert.deepEqual(reads, expected);
 
     mod.exports.clearTerritoryCampaignCache();

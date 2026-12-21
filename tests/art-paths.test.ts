@@ -14,8 +14,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { MAIN_TAB_ITEMS } from '../assets/script/app/main/MainTabItems';
 import {
     CARD_ART_ROOT,
     FRAME_ART_ROOT,
@@ -107,26 +107,11 @@ test('卡牌阵容 / 布阵的每张图都在它自己的根目录下', () => {
     assert.equal(badges.filter(path => path?.includes('/camp_')).length, 0, '立绘不再走职业雕像');
 });
 
-/** 用 vm 读取主城底栏文案配置，避免加载 Cocos runtime。 */
-function readNavGroup(): Array<{ name: string }> {
-    const code = ts.transpileModule(readFileSync('assets/script/app/main/MainTabItems.ts', 'utf8'), {
-        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
-    }).outputText;
-    const context = {
-        exports: {} as { MAIN_TAB_ITEMS: Array<{ name: string }> },
-        console,
-    };
-    runInNewContext(code, context);
-    return context.exports.MAIN_TAB_ITEMS;
-}
-
 test('主城七格文案配置与 prefab 绑定的新图标资源齐全', () => {
-    const group = readNavGroup();
+    const group = MAIN_TAB_ITEMS;
     assert.equal(group.length, 7, '蓝湖「塔防主界面-1」是七格：商店 / 英雄 / 角色 / 冒险 / 挑战 / 联盟 / 世界');
 
-    // 配置组来自另一个 vm realm，必须用 Array.from 在本 realm 重建数组，
-    // 否则 deepStrictEqual 会因为 Array 原型不同而误报不等。
-    assert.deepEqual(Array.from(group, (entry) => entry.name), [
+    assert.deepEqual(group.map(entry => entry.name), [
         '商店', '卡牌', '角色', '冒险', '挑战', '联盟', '世界',
     ]);
 
@@ -152,8 +137,30 @@ test('主城七格文案配置与 prefab 绑定的新图标资源齐全', () => 
     // 配置组只有一份：老的 CARD_LINEUP_NAV_ART 副本必须已经删掉
     const texts = readFileSync('assets/script/app/card/CardLineupTexts.ts', 'utf8');
     assert.ok(!texts.includes('CARD_LINEUP_NAV_ART'), '七格图标名不要再在 CardLineupTexts 里留第二份');
-    assert.match(readFileSync('assets/script/app/main/MainTabItems.ts', 'utf8'), /MainRoot\.prefab/,
-        'tab 图标与类型应由主城 prefab 实例维护');
+    const root = JSON.parse(readFileSync(assetPath('ui/main/MainRoot.prefab'), 'utf8')) as Array<{
+        __type__: string;
+        propertyOverrides?: { __id__: number }[];
+        propertyPath?: string[];
+        value?: unknown;
+    }>;
+    const types: number[] = [];
+    for (const instance of root) {
+        if (instance.__type__ !== 'cc.PrefabInstance') continue;
+        const overrides = (instance.propertyOverrides ?? []).map(ref => root[ref.__id__]);
+        const tab = overrides.find(item => item.propertyPath?.[0] === 'tabType');
+        if (!tab) continue;
+        assert.ok(typeof tab.value === 'number');
+        types.push(tab.value);
+        for (const key of ['offIcon', 'onIcon']) {
+            const icon = overrides.find(item => item.propertyPath?.[0] === key);
+            assert.ok(icon?.value, `页签 ${tab.value} 缺少 ${key}`);
+            const frame = icon.value as { __uuid__?: string; __expectedType__?: string };
+            assert.equal(frame.__expectedType__, 'cc.SpriteFrame', key);
+            assert.ok(frame.__uuid__, key);
+        }
+    }
+    assert.deepEqual(types.sort((a, b) => a - b), group.map((_, index) => index),
+        '每个页签类型应在主城 prefab 中绑定一次');
 });
 
 test('匹配页图标走 MATCH_ART_ROOT 根目录', () => {

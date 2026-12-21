@@ -20,7 +20,6 @@ export interface OfferPorts {
     daily: Pick<IRechargeDailyRepository, 'claimDay' | 'claimAcc'>;
 }
 
-/** 所有写请求以 OfferController 为网络宿主：弹窗关闭后仍需收到回包完成支付与奖励；结果由 pending 归属决定是否输出给发起页面。 */
 export class OfferController extends ControllerBase {
     private readonly subscriptions = new Map<object, (goods: CmdGoods[]) => void>();
     private readonly pending = new Map<object, OfferRequest>();

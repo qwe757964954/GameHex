@@ -4,6 +4,12 @@ import { ZC_MONSTER_TINTS, ZCMonsterTintState } from '../model/ZCMonsterPresenta
 import { ZCCombatFloatTextKind, ZCExtraFloatTextKind, type ZCFloatTextKind } from '../model/ZCGameTypes';
 import type { ZCGuideReward } from '../model/ZCGuideConfig';
 
+export const ZC_BOSS_HP_BAR_COLORS: readonly Color[] = Object.freeze([
+    Object.freeze(new Color(252, 63, 67, 255)),
+    Object.freeze(new Color(255, 146, 48, 255)),
+    Object.freeze(new Color(168, 92, 255, 255)),
+]);
+
 export const ZC_CLIENT_COLORS = Object.freeze({
     ink: Object.freeze(new Color(18, 28, 40, 255)),
     ice: Object.freeze(new Color(218, 235, 244, 255)),

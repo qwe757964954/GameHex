@@ -33,7 +33,7 @@ test('挑战页签开放为冒险入口，联盟默认锁定，世界为大地�
     assert.deepEqual(mainTabTarget(MainTab.World), { kind: 'overlay' });
     // 锁态由 `this.isTabLocked(tab)` 单一入口给出：静态名单兜底 + `open` 表「解锁条件」覆盖。
     // 宿主里不许自己判某一格（挑战 / 联盟）—— 表放开联盟（第 30 关）时，代码不用改。
-    assert.match(mainTabHost, /button\.setEnabled\(!this\.isTabLocked\(tab\)\)/);
+    assert.match(mainTabHost, /button\.setEnabled\(!this\.isTabLocked\(button\.tabType\) && !this\.isUnlockHeld\(button\.tabType\)\)/);
     assert.match(mainTabHost, /EventMgr\.instance\.emit\(MainTabEvent\.Select/);
     const controller = readFileSync('assets/script/app/main/MainTabController.ts', 'utf8');
     assert.match(controller, /mainTabTarget\(event\.tab, this\.model\.unlockedTabs\)/,

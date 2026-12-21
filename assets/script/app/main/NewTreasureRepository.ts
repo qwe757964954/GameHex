@@ -50,17 +50,12 @@ class RequestNewTreasureOpen extends RequestMsg<CmdNewTreasureOpenReqMsg, CmdNew
 
 interface IBoxConfig {
     readonly cardBoxID: number;
-    /** 激活后的等待时长，单位为秒。 */
     readonly cardBoxOpenTime: number;
-    /** 「立即打开」的消耗，形如 `10_10`（第一段 = 货币数量）。 */
     readonly cardBoxOpenNow?: unknown;
-    /** 抽卡池权重：`[{ poolId, pro }]`，`pro` 是**百分比**。 */
     readonly cardDropRate?: unknown;
-    /** 宝箱显示名（`X-新宝箱配置` 的「宝箱名称」列）。详情弹窗与宝箱栏都用它。 */
     readonly cardBoxName?: unknown;
 }
 
-/** `itemBoxPro` 的一行：`boxResId` 池里出 `resId` 道具。 */
 interface IBoxProRow {
     readonly boxResId?: unknown;
     readonly resId?: unknown;
@@ -69,14 +64,12 @@ interface IBoxProRow {
     readonly maxNumber?: unknown;
 }
 
-/** 新宝箱服务端状态和旧版 ChestBar 之间的适配层。 */
 export class NewTreasureRepository {
     constructor(private readonly presentRewards: (goods: readonly unknown[]) => void) {}
 
     private readonly infos = new Map<number, TreasureInfo>();
     private readonly configs = new Map<number, IBoxConfig>();
     private readonly names = new Map<number, string>();
-    /** 读表缓存：详情弹窗要按 `resId` 查图标 / 品质（`roleProperty` 优先、`item` 兜底）。 */
     private propRows: readonly IResPropertyRow[] = [];
     private itemRows: readonly IItemRefRow[] = [];
     private boxProRows: readonly IBoxProRow[] = [];
@@ -85,15 +78,12 @@ export class NewTreasureRepository {
     private changeListener: ChestChangeListener | null = null;
     private isListening = false;
     private isLoading = false;
-    /** 本次登录会话内已成功拉取过列表（后续变化由广播与写回包维护）。 */
     private hasLoaded = false;
-    /** 断线重连或外部标脏后需要重新向服务端对齐一次。 */
     private stale = false;
 
     get slots(): readonly IChestSlotData[] {
         const nowSeconds = Math.floor(Date.now() / 1000);
         const slots = Array.from({ length: CHEST_SLOT_COUNT }, (_, slot): Omit<IChestSlotData, 'canActivate'> => {
-            // 界面数组为 0～3，协议槽位固定为 1～4；出站请求始终保留服务端下标。
             const index = slot + 1;
             const info = this.infos.get(index);
             if (!info || info.cardBoxID <= 0) {
@@ -137,10 +127,6 @@ export class NewTreasureRepository {
         return withChestActivationAvailability(slots);
     }
 
-    /**
-     * 道具品质（1..8，查不到给 1）。两张表都有 quality 列，但 IItemRefRow 只声明了用到的字段，
-     * 这里按结构读取并把值归一夹到 >=1。
-     */
     private qualityOf(resId: number): number {
         const prop = this.propRows.find((row) => Number(row.resId) === resId);
         const item = this.itemRows.find((row) => Number(row.resId) === resId) as { quality?: unknown } | undefined;
@@ -148,10 +134,6 @@ export class NewTreasureRepository {
         return Number.isFinite(quality) && quality >= 1 ? Math.floor(quality) : 1;
     }
 
-    /**
-     * 详情弹窗数据（纯数据，帧由页面加载）：比 slots 多带品质 / 图标 / 奖励说明 / 立即打开价格。
-     * 空槽位返回 null。
-     */
     detailOf(index: number): IChestDetailData | null {
         const info = this.infos.get(index);
         if (!info || info.cardBoxID <= 0) return null;
@@ -173,10 +155,6 @@ export class NewTreasureRepository {
         };
     }
 
-    /**
-     * 奖励说明：把 cardDropRate 的每个池按 itemBoxPro 摊平成道具行，取满 CHEST_DETAIL_REWARD_SLOTS 格。
-     * 概率是池的概率（池内 pro 全是 100），玩家关心的是「这个池 70% 会中」。
-     */
     private detailRewards(cardBoxId: number): readonly IChestDetailRewardData[] {
         const rates = Array.isArray(this.configs.get(cardBoxId)?.cardDropRate)
             ? this.configs.get(cardBoxId).cardDropRate as { poolId?: unknown; pro?: unknown }[]
@@ -203,10 +181,6 @@ export class NewTreasureRepository {
         return out;
     }
 
-    /**
-     * 会话级复用加载：已拉取过且未标脏时直接用内存快照通知视图，避免重复请求列表与读表；
-     * 断线重连后经 `markStale()` 或 `force = true` 重新向服务端对齐。
-     */
     loadCached(caller: object, onChange: ChestChangeListener, force = false): Promise<NetRequestStatus> {
         this.changeListener = onChange;
         if (!this.isListening) {
@@ -248,17 +222,14 @@ export class NewTreasureRepository {
         }
     }
 
-    /** 仅解绑当前页面的变化回调，保留会话内缓存与服务端推送监听。 */
     detach(listener?: ChestChangeListener): void {
         if (!listener || this.changeListener === listener) this.changeListener = null;
     }
 
-    /** 断线重连后标脏：下次进入主城或当前页刷新时再对齐服务端列表。 */
     markStale(): void {
         this.stale = true;
     }
 
-    /** 登出 / 切号复位账号级缓存与广播监听；不可变配置表映射保留复用。 */
     resetSession(): void {
         this.dispose();
         this.infos.clear();
@@ -330,7 +301,6 @@ export class NewTreasureRepository {
         }
     }
 
-    /** `send` 的结论 + 响应是否真的改到数据 → 对外 `Result`；网络层失败原样透出。 */
     private settledResult(result: Result, applied: boolean): Result {
         if (result !== NetRequestStatus.Ok) return result;
         return applied ? NetRequestStatus.Ok : NetRequestStatus.Failed;
@@ -352,8 +322,6 @@ export class NewTreasureRepository {
 
     private async loadConfig(): Promise<void> {
         if (this.configs.size > 0) return;
-        // 四张表一次并行：配置（名称/时长/价格/池权重）+ 图标/品质（两张表）+ 池内容。
-        // 任何一张读不到都只是「详情里少一块」，不阻断宝箱栏本身。
         const [rows, items, props, boxPro] = await Promise.all([
             RefUtil.instance.getRefAllAsync('newTreasureBoxConfig').catch(() => null) as Promise<IBoxConfig[] | null>,
             RefUtil.instance.getRefAllAsync(ITEM_TABLE).catch(() => null) as Promise<IItemRefRow[] | null>,
@@ -363,8 +331,6 @@ export class NewTreasureRepository {
         for (const row of rows ?? []) {
             if (!Number.isSafeInteger(row.cardBoxID) || row.cardBoxID <= 0) continue;
             this.configs.set(row.cardBoxID, row);
-            // 宝箱名以配置表 `cardBoxName` 为唯一真源（`item` 表那套「青铜宝箱/白银宝箱」
-            // 是道具名，不是这一版宝箱的显示名 —— 两份并存必然漂移）。
             const name = typeof row.cardBoxName === 'string' ? row.cardBoxName.trim() : '';
             if (name) this.names.set(row.cardBoxID, name);
         }
@@ -412,10 +378,6 @@ export class NewTreasureRepository {
     }
 }
 
-/**
- * cardBoxOpenNow 形如 `10_10` → 货币消耗（第一段）。
- * 第二段语义表里没写，详情弹窗只要一颗按钮上的价格，原样忽略。
- */
 function parseFastOpenCost(raw: unknown): number {
     const text = typeof raw === 'string' ? raw : '';
     const head = Number(text.split('_')[0]);

@@ -2,7 +2,7 @@ import { HEX_GRID_LOGICAL_ROW_STEP, hexGridDistance } from '../../../../core/hex
 import { findCatalogCard, type ZCDeckCard, type ZCUnitDefinition } from '../ZCCombatCatalog';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
 import { type IZCMonsterPatrolState, type IZCNeutralFeatureState, type ZCHexState, type ZCSnapshot, type ZCUnitState, ZCBuildingType, ZCUnitBattleState } from '../ZCGameTypes';
-import { ownersForPlayerCount, type ZCOwner } from '../ZCMapConfig';
+import { sameSide, ownersForPlayerCount, type ZCOwner } from '../ZCMapConfig';
 import { ZCMapGeometry } from '../ZCMapGeometry';
 import type { ZCMatchConfig, ZCMatchMap } from '../ZCMatchConfig';
 import { ZCMonsterFocusBlock } from '../ZCMonsterPresentation';
@@ -454,7 +454,7 @@ export class ZCNeutralFeatureSystem {
             if (committed) return hex.id;
             let opponent = false;
             for (const candidate of state.units) {
-                if (candidate.owner === unit.owner || candidate.hp <= 0 || candidate.battleState === ZCUnitBattleState.Dead) continue;
+                if (sameSide(this.map, candidate.owner, unit.owner) || candidate.hp <= 0 || candidate.battleState === ZCUnitBattleState.Dead) continue;
                 const distance = Math.sqrt((unit.freeX - candidate.freeX) ** 2 + (unit.freeY - candidate.freeY) ** 2);
                 const reach = ZCTargetingSystem.attackReach(definition, this.context.definition(candidate).bodyRadius,
                     this.context.rules?.combatDistanceScale ?? 1);

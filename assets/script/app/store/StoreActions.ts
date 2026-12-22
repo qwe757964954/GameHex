@@ -193,7 +193,7 @@ function handlePay(ctx: IStoreActionContext): StoreActionOutcome {
     const index = Number(ctx.index) || 0;
     const row = STORE_GOLD_ROWS[index];
     if (!row) {
-        console.warn(`[Store] 元宝铺第 ${index} 档不存在`);
+        console.warn(`[Store] 钻石铺第 ${index} 档不存在`);
         return NetRequestStatus.Failed;
     }
     storeRepository.pay(row.id);

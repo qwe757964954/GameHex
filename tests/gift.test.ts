@@ -294,8 +294,8 @@ test('A14 购买按钮三态：免费 / 有货币图标（裸数字）/ 无图�
     assert.deepEqual(giftBuyButtonOf(paid, 0, options), { text: '60', showIcon: true }, '老端就是裸数字 + 左侧货币图标');
     assert.deepEqual(
         giftBuyButtonOf(paid, 0, { ...options, hasCurrencyIcon: false }),
-        { text: '60幻灵玉', showIcon: false },
-        '拿不到图标时降级成「60幻灵玉」，不能只画个光秃秃的 60',
+        { text: '60钻石', showIcon: false },
+        '拿不到图标时降级成「60钻石」，不能只画个光秃秃的 60',
     );
     // 售罄时老端整颗按钮被 gearDisplay 藏掉 ⇒ 本函数不管售罄态（页面判状态）
     assert.deepEqual(giftBuyButtonOf(paid, 1, options), { text: '60', showIcon: true });
@@ -782,7 +782,7 @@ test('E1 文案表键齐全（页面只从这里取字，别处不许造字符�
         assert.equal(typeof GIFT_TEXTS[key], 'string', `缺文案键：${key}`);
         assert.ok(GIFT_TEXTS[key].length > 0, `文案键 ${key} 是空串`);
     }
-    assert.equal(GIFT_TEXTS.currency, '幻灵玉', 'coin 的图标是幻灵玉，不是元宝');
+    assert.equal(GIFT_TEXTS.currency, '钻石', '金币统一改叫钻石');
 });
 
 test('E2 `formatText`：占位符替换、缺参原样保留', () => {
@@ -794,7 +794,7 @@ test('E2 `formatText`：占位符替换、缺参原样保留', () => {
 
 test('E3 数值口径常量（与 `roleProperty` 对齐）', () => {
     assert.equal(GIFT_CURRENCY_RES_ID, 10, 'priceType=10 = roleProperty.coin');
-    assert.equal(GIFT_TEXTS.currency, '幻灵玉');
+    assert.equal(GIFT_TEXTS.currency, '钻石');
 });
 
 function createGiftPageHarness(): Record<string, any> {

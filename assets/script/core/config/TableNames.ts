@@ -23,4 +23,6 @@ export const MONSTER_TABLE = 'monster';
 
 export const CARD_LEVEL_UP_TABLE = 'cardLevelUp';
 
+export const CHAPTER_NAME_TABLE = 'chapterName';
+
 export const MINE_LEVEL_UP_TABLE = 'mineLevelUp';

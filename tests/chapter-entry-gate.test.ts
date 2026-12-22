@@ -26,16 +26,21 @@ import {
 import type { EntrancePlayerState, EntranceVisibleRow } from '../assets/script/app/main/MainEntranceVisible';
 
 /** 1-9 的领地关卡 id（`levelInfo`：10000 + 关序号，10009 = 第 1 章第 9 关）。 */
-const LEVEL_1_9 = 10009;
+const LEVEL_1_9_ID = 10009;
+/** 第 1 章第 9 关的节点代表格：条件迁移后 712 的门槛是 `passCell(1, 47)`。 */
+const CELL_1_9 = { chapter: 1, cellId: 47 } as const;
 
-function state(passed: readonly number[] = [], overrides: Partial<EntrancePlayerState> = {}): EntrancePlayerState {
-    const set = new Set(passed);
+function state(
+    passed: readonly (readonly [number, number])[] = [],
+    overrides: Partial<EntrancePlayerState> = {},
+): EntrancePlayerState {
+    const set = new Set(passed.map(([chapter, cellId]) => `${chapter}:${cellId}`));
     return {
         ...EMPTY_ENTRANCE_PLAYER_STATE,
         hasRole: true,
         roleLevel: 1,
-        isTerritoryLevelPassed: (levelId: number) => set.has(levelId),
-        isTerritoryLevelActivated: () => false,
+        isChapterCellPassed: (chapter: number, cellId: number) => set.has(`${chapter}:${cellId}`),
+        isChapterCellUnlocked: (chapter: number, cellId: number) => set.has(`${chapter}:${cellId}`),
         isLevelPassed: () => false,
         ...overrides,
     };
@@ -62,7 +67,7 @@ function rowOf(refId: number): EntranceVisibleRow | undefined {
 // ① 表
 // ============================================================
 
-test('功能开启表里有 712「章节入口」：belond=0 / type=2 / 显示条件 = territoryLevel(10009) 通关', () => {
+test('功能开启表里有 712「章节入口」：belond=0 / type=2 / 显示条件 = passCell(1, 47)', () => {
     assert.equal(CHAPTER_ENTRY_OPEN_REF_ID, 712, '表里分配的是 712（711 是排位赛）');
 
     const row = rowOf(712);
@@ -73,9 +78,10 @@ test('功能开启表里有 712「章节入口」：belond=0 / type=2 / 显示�
 
     const conditions = row!.visibleCondition ?? [];
     assert.equal(conditions.length, 1, `显示条件应恰好一条，实际 ${JSON.stringify(conditions)}`);
-    assert.equal(conditions[0].type, 'territoryLevel',
-        '12-11 用户改口径：1-9 **通关**才放开（不是「激活地块」——那一档打完之前就能花钱解锁，气泡会提前出现）');
-    assert.equal(conditions[0].param?.resId, LEVEL_1_9, '门槛是第 1 章第 9 关（10009）');
+    assert.equal(conditions[0].type, 'passCell',
+        '1-9 **通关**才放开（不是 unlockCell——那一档打完之前就能花钱解锁，气泡会提前出现）');
+    assert.equal(conditions[0].param?.chapter, CELL_1_9.chapter, '章节 id = 1');
+    assert.equal(conditions[0].param?.cellId, CELL_1_9.cellId, '门槛是第 1 章第 9 关节点代表格（47）');
     assert.deepEqual(row!.condition ?? [], [], 'condition（解锁条件）留空：气泡没有「压暗挂锁」这种形态');
 });
 
@@ -95,7 +101,7 @@ test('1-9 在关卡表里就是「第 1 章第 9 关」（10000 + 9），不是 
     const idAt = table.k.indexOf('levelId');
     const chapterAt = table.k.indexOf('levelChapter');
     const stageAt = table.k.indexOf('chapterStage');
-    const row = table.v.find((entry) => Number(entry[idAt]) === LEVEL_1_9);
+    const row = table.v.find((entry) => Number(entry[idAt]) === LEVEL_1_9_ID);
     assert.ok(row, 'levelInfo 里没有 10009');
     assert.equal(Number(row![chapterAt]), 1);
     assert.equal(Number(row![stageAt]), 9);
@@ -105,19 +111,26 @@ test('1-9 在关卡表里就是「第 1 章第 9 关」（10000 + 9），不是 
 // ② 判定
 // ============================================================
 
-test('通关 1-9 之前气泡不出现；通关之后出现', () => {
+test('通过 1-9 格子之前气泡不出现；通过之后出现', () => {
     const rows = runtimeOpenRows();
     assert.equal(isChapterEntryVisible(rows, state([])), false, '一关都没通就不该有气泡（用户截图就是这一档）');
-    assert.equal(isChapterEntryVisible(rows, state([10001, 10008])), false, '打到 1-8 也还差一关');
-    assert.equal(isChapterEntryVisible(rows, state([LEVEL_1_9])), true, '通关 1-9 之后显示');
-    assert.equal(isChapterEntryVisible(rows, state([10001, LEVEL_1_9]), {}), true, '跨章节常驻：账号级存档记住');
+    assert.equal(isChapterEntryVisible(rows, state([[1, 213]])), false, '只通过 1-5 的格子还差得远');
+    assert.equal(isChapterEntryVisible(rows, state([[CELL_1_9.chapter, CELL_1_9.cellId]])), true, '通过 1-9 格子之后显示');
+    assert.equal(
+        isChapterEntryVisible(rows, state([[1, 213], [CELL_1_9.chapter, CELL_1_9.cellId]])), true,
+        '跨章节常驻：账号级位图记住',
+    );
 });
 
-test('「激活」不算：只花钱解锁 1-9 地块、没打过，气泡不出现', () => {
+test('「解锁」不算：只花钱解锁 1-9 格子、没通过，气泡不出现', () => {
     const rows = runtimeOpenRows();
-    const activatedOnly = state([], { isTerritoryLevelActivated: (levelId: number) => levelId === LEVEL_1_9 });
-    assert.equal(isChapterEntryVisible(rows, activatedOnly), false,
-        '条件类型是 Passed，`isTerritoryLevelActivated` 说是也不放行（两条判据各管各的）');
+    const unlockedOnly = state([], {
+        isChapterCellUnlocked: (chapter: number, cellId: number) =>
+            chapter === CELL_1_9.chapter && cellId === CELL_1_9.cellId,
+        isChapterCellPassed: () => false,
+    });
+    assert.equal(isChapterEntryVisible(rows, unlockedOnly), false,
+        '条件类型是 passCell，`isChapterCellUnlocked` 说是也不放行（两条判据各管各的）');
 });
 
 test('缺行 / 表读不到 ⇒ 不隐藏（没配不等于要藏入口）', () => {
@@ -131,14 +144,17 @@ test('门槛在 `condition` 上**不**影响显示（那是「显示但上锁」
     const rows: EntranceVisibleRow[] = [{
         refId: 712,
         visibleCondition: [],
-        condition: [{ type: 'territoryLevel', param: { resId: LEVEL_1_9 } }],
+        condition: [{ type: 'passCell', param: { chapter: CELL_1_9.chapter, cellId: CELL_1_9.cellId } }],
     } as EntranceVisibleRow];
     assert.equal(isChapterEntryVisible(rows, state([])), true,
         '换成 condition 就只是「压暗挂锁」，气泡不会消失 —— 这条钉住判据方向');
 });
 
 test('条件类型拼错按「不满足」处理（与全工程口径一致，排障看 console.warn）', () => {
-    const verdict = evaluateEntranceCondition({ type: 'territoryLevelActived', param: { resId: LEVEL_1_9 } }, state([LEVEL_1_9]));
+    const verdict = evaluateEntranceCondition(
+        { type: 'passCel', param: { chapter: CELL_1_9.chapter, cellId: CELL_1_9.cellId } },
+        state([[CELL_1_9.chapter, CELL_1_9.cellId]]),
+    );
     assert.equal(verdict, EntranceConditionVerdict.Fail,
         '未识别类型一律 Fail（`MainEntranceVisible` 会打 warn）；表里拼错的表现是气泡永远不出现');
 });

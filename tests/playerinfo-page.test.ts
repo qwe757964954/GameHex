@@ -397,7 +397,7 @@ test('★ 改名接线：免费按钮直发请求并触发 reload；付费按钮
     page.renamePaidButton.emit('click');
     await flush();
     assert.equal(h.commonTips.length, 1);
-    assert.equal(h.commonTips[0].userData.content, '本次改名需要花费500金币，是否确认修改？');
+    assert.equal(h.commonTips[0].userData.content, '本次改名需要花费500钻石，是否确认修改？');
     h.commonTips[0].userData.onSure();
     await flush();
     assert.equal(h.calls.rename.length, 2);

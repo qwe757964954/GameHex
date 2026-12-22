@@ -32,6 +32,7 @@ import { devLog } from '../../../framework/log/DevLog';
 import {
     buildGuideDialogScript,
     getGuidePortraitAsset,
+    getGuidePortraitSide,
     type GuideDialogBeat,
     type GuideDialogChoice,
     type GuideDialogLine,
@@ -66,6 +67,8 @@ export interface IGuideFocusTarget {
     readonly holes?: readonly Node[];
     readonly hand?: Node;
     readonly hideHand?: boolean;
+    /** 只留手指、不画橙色描边（巡逻宝箱 `Map/Chest_Rescue` 停在宝箱格时用；回退关卡仍画圈）。 */
+    readonly hideRing?: boolean;
     /** 手指落点的额外纵向偏移（宿主坐标，+y 向上）：救援宝箱要让出头顶的讲话气泡。 */
     readonly handOffsetY?: number;
     readonly levelFallback?: boolean;
@@ -152,6 +155,8 @@ export class GuideDialogView extends Component {
     private canAdvance = false;
     private pinchSkipStep = '';
     private pinchSkipReady = false;
+    /** 玩家点了选项后，先播所选选项那一句；此处暂存它的应答，再点继续时播。 */
+    private chosenReply: GuideDialogLine | null = null;
     private dialogClosed = false;
     private stepId = '';
     private readonly playedProgress = new Map<string, { index: number; dialogClosed: boolean }>();
@@ -197,6 +202,7 @@ export class GuideDialogView extends Component {
     private focusHoleNodes: readonly Node[] = NO_FOCUS_HOLES;
     private focusHandNode: Node | null = null;
     private focusHandHidden = false;
+    private focusRingHidden = false;
     private hintDismissed = false;
     private hintDismissedStepId = '';
     private extraRings: IExtraFocusRing[] = [];
@@ -236,7 +242,13 @@ export class GuideDialogView extends Component {
     private portraitShown = false;
     private portraitSuppressed = false;
     private portraitSide: 1 | -1 = PORTRAIT_DEFAULT_SIDE;
+    /** 当前说话人固有侧别（冒险家右 / 其它左），焦点避让以它为默认侧。 */
+    private portraitHomeSide: 1 | -1 = PORTRAIT_DEFAULT_SIDE;
     private namePlateTransform: UITransform | null = null;
+    private namePlateHomeX = 220;
+    private namePlateHomeY = 75;
+    private nameLabelHomeX = 220;
+    private nameLabelHomeY = 75;
     private currentMaskType: GuideMaskType = GuideMaskType.Full;
     private forcedGuide = false;
     private clickProbeOn = true;
@@ -274,6 +286,12 @@ export class GuideDialogView extends Component {
         this.defaultDialogBottom = this.dialogWidget.bottom;
         const namePlate = this.dialogBox.getChildByName('NamePlate');
         this.namePlateTransform = namePlate ? namePlate.getComponent(UITransform) : null;
+        if (namePlate) {
+            this.namePlateHomeX = Math.abs(namePlate.position.x);
+            this.namePlateHomeY = namePlate.position.y;
+        }
+        this.nameLabelHomeX = Math.abs(this.nameLabelNode.position.x);
+        this.nameLabelHomeY = this.nameLabelNode.position.y;
         this.node.on(Node.EventType.SIZE_CHANGED, this.onLayoutChanged, this);
         this.focusGraphics = this.focusRing.getComponent(Graphics);
         this.ringOpacity = this.focusRing.getComponent(UIOpacity) ?? this.focusRing.addComponent(UIOpacity);
@@ -483,6 +501,7 @@ export class GuideDialogView extends Component {
         this.focusHand.active = false;
         this.focusHoleNodes = NO_FOCUS_HOLES;
         this.focusHandNode = null;
+        this.focusRingHidden = false;
         for (const ring of this.extraRings) ring.node.active = false;
         const pinchStep = state.requireAction === 'pinch';
         if (this.pinchHint) this.pinchHint.active = pinchStep;
@@ -519,6 +538,7 @@ export class GuideDialogView extends Component {
         this.focusHoleNodes = target?.holes ?? NO_FOCUS_HOLES;
         this.focusHandNode = target?.hand ?? null;
         this.focusHandHidden = target?.hideHand === true;
+        this.focusRingHidden = target?.hideRing === true;
         this.focusClips.length = 0;
         if (target) {
             for (let parent = target.node.parent; parent; parent = parent.parent) {
@@ -622,6 +642,7 @@ export class GuideDialogView extends Component {
         const hintVisible = visible && !this.hintDismissed;
         const changed = this.focusRing.active !== hintVisible;
         this.focusRing.active = hintVisible;
+        if (this.focusRingHidden) this.ringOpacity.opacity = 0;
         this.focusHand.active = hintVisible && !this.focusHandHidden;
         if (!hintVisible) this.syncHoleCatchers(NO_FOCUS_RECTS);
         if (extraHoles.length > 0 || (this.extraRings as IExtraFocusRing[] | undefined)?.length) {
@@ -868,7 +889,7 @@ export class GuideDialogView extends Component {
             this.focusHand.setPosition(this.focusHandLocal.x,
                 this.focusHandLocal.y + motion.handLift, 0);
             this.focusRing.setScale(this.focusScaleX * motion.hintScale, this.focusScaleY * motion.hintScale, 1);
-            const alpha = Math.round(RING_ALPHA_MAX * motion.ringAlpha);
+            const alpha = this.focusRingHidden ? 0 : Math.round(RING_ALPHA_MAX * motion.ringAlpha);
             this.ringOpacity.opacity = alpha;
             for (const ring of this.extraRings) {
                 if (!ring.node.active) continue;
@@ -973,6 +994,7 @@ export class GuideDialogView extends Component {
             this.beats = buildGuideDialogScript(this.groups.get(state.dialogId) ?? []);
             this.index = resumed ? Math.min(resumed.index, Math.max(0, this.beats.length - 1)) : 0;
             this.dialogClosed = resumed ? this.beats.length > 0 : false;
+            this.chosenReply = null;
             if (!resumed) this.hideChoices();
         }
 
@@ -1030,6 +1052,7 @@ export class GuideDialogView extends Component {
         this.index = 0;
         this.canAdvance = false;
         this.dialogClosed = false;
+        this.chosenReply = null;
         this.pendingState = null;
         this.narrationPending = false;
         this.forcedGuide = false;
@@ -1086,6 +1109,12 @@ export class GuideDialogView extends Component {
             }
             return;
         }
+        if (this.chosenReply) {
+            const reply = this.chosenReply;
+            this.chosenReply = null;
+            this.showLine(reply);
+            return;
+        }
         if (!this.dialogClosed && this.index + 1 < this.beats.length) {
             this.playLine(this.index + 1);
             return;
@@ -1104,6 +1133,7 @@ export class GuideDialogView extends Component {
             devLog(`[guide-click] overlay 收层（不推进）${this.clickProbeFields()}`
                 + ` · ui=${this.clickProbeUI || '-'}`);
         }
+        this.chosenReply = null;
         this.dialogClosed = true;
         this.dialogBox.active = false;
         if (this.stepId) {
@@ -1127,6 +1157,7 @@ export class GuideDialogView extends Component {
 
     private playLine(index: number): void {
         this.index = index;
+        this.chosenReply = null;
         if (this.stepId) {
             this.playedProgress.set(this.stepId, { index, dialogClosed: this.dialogClosed });
             this.emitDialogProgress(this.dialogClosed);
@@ -1205,20 +1236,8 @@ export class GuideDialogView extends Component {
 
     private chooseOption(choice: GuideDialogChoice): void {
         this.hideChoices();
-        if (choice.reply) {
-            this.showLine(choice.reply);
-            return;
-        }
-        if (this.index + 1 < this.beats.length) {
-            this.playLine(this.index + 1);
-            return;
-        }
-        if (this.canAdvance) {
-            this.canAdvance = false;
-            EventMgr.instance.emit(GuideEvent.Advance, { stepId: this.stepId });
-            return;
-        }
-        this.dismissDialog();
+        this.chosenReply = choice.reply;
+        this.showLine(choice.line);
     }
 
     private onOptionTap(event: Event): void {
@@ -1357,6 +1376,9 @@ export class GuideDialogView extends Component {
     private applyPortrait(speaker: string): void {
         const portrait = getGuidePortraitAsset(speaker);
         const sprite = this.portraitSprite;
+        const side = getGuidePortraitSide(speaker);
+        this.portraitHomeSide = side;
+        this.placeSpeakerName(side);
 
         const loaded = portrait ? this.frames.get(portrait.asset) ?? null : null;
 
@@ -1381,7 +1403,7 @@ export class GuideDialogView extends Component {
             this.portraitDisplayHeight = height;
             this.portraitShown = true;
             this.portraitSuppressed = false;
-            this.portraitSide = PORTRAIT_DEFAULT_SIDE;
+            this.portraitSide = side;
             this.placePortrait();
             return;
         }
@@ -1393,9 +1415,16 @@ export class GuideDialogView extends Component {
         npc.active = true;
         this.portraitShown = true;
         this.portraitSuppressed = false;
-        this.portraitSide = PORTRAIT_DEFAULT_SIDE;
+        this.portraitSide = side;
         this.fitNpc();
         this.placePortrait();
+    }
+
+    /** 名字牌 / 名字文本跟随说话人站左侧（艾莉丝 / 豌豆游侠）或右侧（冒险家）并右对齐。 */
+    private placeSpeakerName(side: 1 | -1): void {
+        const plate = this.namePlateTransform?.node;
+        if (plate) plate.setPosition(side * this.namePlateHomeX, this.namePlateHomeY, 0);
+        this.nameLabelNode.setPosition(side * this.nameLabelHomeX, this.nameLabelHomeY, 0);
     }
 
     private hidePortrait(): void {
@@ -1411,13 +1440,14 @@ export class GuideDialogView extends Component {
 
     private syncPortraitSuppression(focusVisible: boolean, halfWidth: number, halfHeight: number): void {
         if (!this.portraitShown) return;
+        const homeSide = this.portraitHomeSide;
         if (!focusVisible || !this.usesFocusHole()) {
-            this.applyPortraitPlacement(PORTRAIT_DEFAULT_SIDE, false);
+            this.applyPortraitPlacement(homeSide, false);
             return;
         }
-        const otherSide: 1 | -1 = PORTRAIT_DEFAULT_SIDE === 1 ? -1 : 1;
-        if (!this.portraitHitsFocus(halfWidth, halfHeight, PORTRAIT_DEFAULT_SIDE)) {
-            this.applyPortraitPlacement(PORTRAIT_DEFAULT_SIDE, false);
+        const otherSide: 1 | -1 = homeSide === 1 ? -1 : 1;
+        if (!this.portraitHitsFocus(halfWidth, halfHeight, homeSide)) {
+            this.applyPortraitPlacement(homeSide, false);
         } else if (!this.portraitHitsFocus(halfWidth, halfHeight, otherSide)) {
             this.applyPortraitPlacement(otherSide, false);
         } else this.applyPortraitPlacement(this.portraitSide, true);

@@ -112,11 +112,19 @@ export async function resolveGuideIntroVideoSource(config: GuideIntroVideoConfig
             console.warn(`[GuideIntroVideoFactory] Bundle 中不存在开场视频：${MAIN_PAGES_BUNDLE}://${assetPath}`);
             return '';
         }
-        return assetManager.utils.getUrlWithUuid(info.uuid, {
+        const url = assetManager.utils.getUrlWithUuid(info.uuid, {
             isNative: true,
             nativeExt: '.mp4',
             bundle: bundle.name,
         });
+        if (!sys.isNative || /^https?:\/\/[^/\s]+\//i.test(url)) return url;
+        if (/^file:\/\/\S+/i.test(url) || url.startsWith('/')) return url;
+        if (!/^(?:assets|remote)\/main-pages\/native\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)*[.]mp4$/.test(url)) return '';
+        // 远程 Bundle 的 base 已含版本目录，保留引擎生成的 nativeVer 文件名。
+        if (/^https?:\/\/[^/\s]+\//i.test(bundle.base)) {
+            return bundle.base.replace(/\/?$/, '/') + url.slice(url.indexOf('native/'));
+        }
+        return url;
     } catch (error) {
         console.warn(`[GuideIntroVideoFactory] 解析 Bundle 开场视频失败：${MAIN_PAGES_BUNDLE}://${assetPath}`, error);
         return '';

@@ -14,7 +14,7 @@ import { MatchingController } from '../../matching/MatchingController';
 import { MatchingModel, type IMatchingViewState } from '../../matching/MatchingModel';
 import { resolveMatchSeats } from '../../matching/MatchSlots';
 import { loadMatchProfileLookup } from '../../matching/MatchProfileConfig';
-import { buildSelfPlayerData, readSelfIdentity, type SelfIdentity } from '../../matching/MatchSelfProfile';
+import { buildSelfPlayerData, loadSelfPower, readSelfIdentity, type SelfIdentity } from '../../matching/MatchSelfProfile';
 import { loadMatchTips } from '../../matching/MatchTipsConfig';
 import { MATCHING_EVENTS, type IMatchingEntryParams, type IMatchingLeave } from '../../matching/MatchTypes';
 import { getZCLocalPlayerCountOverride } from '../../zcds/application/ZCPlayerCountOverride';
@@ -29,6 +29,7 @@ export class MatchingComposition extends ControllerBase {
     private mounted: { readonly page: MatchingPage; readonly controller: MatchingController } | null = null;
     private icons: MatchIcons | null = null;
     private identity: SelfIdentity | null = null;
+    private selfPower = 0;
     private tips: readonly string[] = [];
     private lookup: MatchProfileLookup | null = null;
     /**
@@ -55,10 +56,11 @@ export class MatchingComposition extends ControllerBase {
         this.resources.sessionAssets.pauseWarmup?.();
         const prefab = await this.resources.assets.load('ui/matching/MatchingRoot', Prefab, { scope: context.resources });
         if (context.cancelled) return;
-        const [tips, lookup, cloudFrames] = await Promise.all([
+        const [tips, lookup, cloudFrames, selfPower] = await Promise.all([
             loadMatchTips(this.resources.configs),
             loadMatchProfileLookup(this.resources.configs),
             params?.pve ? this.loadCloudFrames(context.resources) : [],
+            loadSelfPower(),
         ]);
         if (context.cancelled) return;
         const identity = readSelfIdentity();
@@ -68,6 +70,7 @@ export class MatchingComposition extends ControllerBase {
         this.prefab = prefab;
         this.icons = icons;
         this.identity = identity;
+        this.selfPower = selfPower;
         this.tips = tips;
         this.lookup = lookup;
         this.cloudFrames = cloudFrames;
@@ -110,7 +113,7 @@ export class MatchingComposition extends ControllerBase {
         const identity = this.identity;
         // 入口声明和本地固定人数决定预期席位，回包后展示席位可按参战人数增加。
         const seats = resolveMatchSeats(params?.participants, getZCLocalPlayerCountOverride());
-        const model = new MatchingModel(buildSelfPlayerData(identity, this.lookup), identity?.roleId, this.lookup, seats);
+        const model = new MatchingModel(buildSelfPlayerData(identity, this.lookup, this.selfPower), identity?.roleId, this.lookup, seats);
         model.updatePvpInfo(getLastPvpInfo());
         clearLastBattleStart();
         this.own(() => clearLastBattleStart());
@@ -219,7 +222,7 @@ export class MatchingComposition extends ControllerBase {
         const overlay = this.handoffOverlay;
         this.handoffOverlay = null;
         this.cloudFrames = [];
-        this.prefab = null; this.icons = null; this.identity = null; this.lookup = null; this.tips = [];
+        this.prefab = null; this.icons = null; this.identity = null; this.selfPower = 0; this.lookup = null; this.tips = [];
         try {
             overlay?.arm();
         } finally {

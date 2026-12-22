@@ -152,3 +152,14 @@ test('我方赢的两种路径 winner 都是我方的席位（不是"非胜即�
         assert.equal(result!.winner, 'player');
     }
 });
+
+test('集结单席出局和积分超时不结算，全队覆灭判负，同帧击败 BOSS 判胜', () => {
+    const rally: IZCOutcomeContext = { ...fourContext, rallyBossOwner: 'enemy2' };
+    const snapshot = state(0, 5);
+    snapshot.hexes.push({ owner: 'enemy2', building: 'hq', hp: 100 } as ZCHexState);
+    assert.equal(ZCOutcomeSystem.checkOutcome(snapshot, rally, 0), null);
+    snapshot.hexes[1].hp = 0;
+    assert.equal(ZCOutcomeSystem.checkOutcome(snapshot, rally, 0)?.winner, 'enemy2');
+    snapshot.hexes[2].hp = 0;
+    assert.equal(ZCOutcomeSystem.checkOutcome(snapshot, rally, 0)?.status, 'victory');
+});

@@ -1,9 +1,10 @@
 /**
- * 阵容战力 = 上阵卡攻击力之和，纯 TS，可单测。
+ * 阵容战力 = 上阵卡攻击力之和 + 角色装备攻击力，纯 TS，可单测。
  *
  * 单卡攻击 =（pvpCard.unitAttack + 等级成长加成）× 成长率。
  * 这部分统一走 CardDetailStats.computeDetailStats，别在详情页和这里各算一套。
  * 主城、金矿这类建筑卡没有兵种，攻击按 0，不影响战力。
+ * 装备攻击力由角色侧 `RoleEquipPower` 从穿戴装备算好传入，口径对齐老端 `ModelTeam.GetTotalAtk()` 装备支。
  */
 
 import { computeDetailStats, type ZCCardDetailBase, type ZCUnitGrowthRow } from './CardDetailStats';
@@ -55,4 +56,18 @@ export function lineupAttackTotal(
         if (Number.isFinite(attack)) sum += attack;
     }
     return Math.max(0, Math.round(sum));
+}
+
+/**
+ * 阵容战力 = 上阵卡攻击力之和 + 角色装备攻击力。
+ * 空阵容仍返回 0（调用方据此保留占位，不显示「战力 0」）；装备值坏数据按 0 计。
+ */
+export function lineupPowerTotal(
+    inputs: readonly ICardPowerInput[],
+    growthRows: readonly ZCUnitGrowthRow[],
+    equipAttack: number,
+): number {
+    if (inputs.length === 0) return 0;
+    const equip = Number.isFinite(equipAttack) ? Math.max(0, Math.round(equipAttack)) : 0;
+    return lineupAttackTotal(inputs, growthRows) + equip;
 }

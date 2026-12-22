@@ -16,7 +16,7 @@ import { ROLE_TEXTS } from './RoleTexts';
 import { EQUIP_EXTRA_ATTR_KEYS } from './RolePowerTable';
 const GEM_LOCK_WEAR = 2;
 
-const GOLD_ICON_PATH = 'icons/resource/图标_铜币';
+const GOLD_ICON_PATH = 'icons/resource/图标_幻灵玉';
 
 function indexBy<T>(rows: readonly T[] | null | undefined, field: keyof T): Map<number, T> {
     const map = new Map<number, T>();
@@ -240,7 +240,7 @@ class RoleRepository {
             gemEffects,
             washValues: EQUIP_EXTRA_ATTR_KEYS.map(key => toCount(rankRow?.[key])),
             levelCost: nextLevel ? [
-                amount('金币', 2, nextLevel.gold), amount(drawings?.name, item.consumeId, nextLevel.drawings),
+                amount('钻石', 2, nextLevel.gold), amount(drawings?.name, item.consumeId, nextLevel.drawings),
             ] : [],
             qualityCost: rankRow && nextRank ? amount(qualityMaterial?.name, costConfig?.value, rankRow.cost) : null,
             washCost: rankRow && toCount(rankRow.libCount) >= 2
@@ -257,7 +257,7 @@ class RoleRepository {
                     : { name: `${attr}：`, cur: `+${cur}`, next: `+${next}` };
             }),
             levelCostFacts: nextLevel ? [
-                { name: '金币', need: toCount(nextLevel.gold), owned: ownedGold, iconPath: GOLD_ICON_PATH },
+                { name: '钻石', need: toCount(nextLevel.gold), owned: ownedGold, iconPath: GOLD_ICON_PATH },
                 costFact(drawings?.name, nextLevel.drawings, counts.get(String(drawingsId)) ?? 0, drawings?.icon),
             ] : [],
             qualityCostFact: rankRow && nextRank

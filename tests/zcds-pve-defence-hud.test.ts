@@ -214,6 +214,51 @@ test('多层血条分层：总条数=ceil(上限/1000)、每条=上限/总条数
     assert.equal(panel.formatZCDefenceHpBars(panel.zcDefenceHpBarsLayout(12, Number.NaN)), '');
 });
 
+test('多层血条每格血量走章节配置 bossHpShow：配置 20000 时按 20000 分条，缺省/非法值回退 1000', () => {
+    // 缺省第三参 = 旧口径 1000（章节表未导时兜底）。
+    assert.deepEqual(panel.zcDefenceHpBarsLayout(4500, 4500), { totalBars: 5, remainingBars: 5, perBarHp: 900, topRatio: 1 });
+    // 100000 上限、20000/格 → 5 条 × 20000，满血 ×5；50000 → 2.5 条（最高条半条，仍 ×3）。
+    const full = panel.zcDefenceHpBarsLayout(100000, 100000, 20000);
+    assert.deepEqual(full, { totalBars: 5, remainingBars: 5, perBarHp: 20000, topRatio: 1 });
+    assert.equal(panel.formatZCDefenceHpBars(full), '×5');
+    const half = panel.zcDefenceHpBarsLayout(50000, 100000, 20000);
+    assert.equal(half.totalBars, 5);
+    assert.equal(half.remainingBars, 3);
+    assert.equal(half.perBarHp, 20000);
+    assert.ok(Math.abs(half.topRatio - 0.5) < 1e-9);
+    assert.equal(panel.formatZCDefenceHpBars(half), '×3');
+    assert.equal(panel.zcDefenceHpBarsLayout(60000, 100000, 20000).remainingBars, 3);
+    assert.equal(panel.zcDefenceHpBarsLayout(60000, 100000, 20000).topRatio, 1);
+    // 上限不足一格也保底 1 条；0 / 负值 / NaN 当缺省 1000。
+    assert.deepEqual(panel.zcDefenceHpBarsLayout(15000, 15000, 20000), { totalBars: 1, remainingBars: 1, perBarHp: 15000, topRatio: 1 });
+    assert.ok(Math.abs(panel.zcDefenceHpBarsLayout(12000, 15000, 20000).topRatio - 0.8) < 1e-9, '不足一格时按当前比例收短');
+    assert.equal(panel.zcDefenceHpBarsLayout(4500, 4500, 0).totalBars, 5, '0 回退缺省 1000');
+    assert.equal(panel.zcDefenceHpBarsLayout(4500, 4500, -1).totalBars, 5, '负值回退缺省 1000');
+    assert.equal(panel.zcDefenceHpBarsLayout(4500, 4500, Number.NaN).totalBars, 5, 'NaN 回退缺省 1000');
+});
+
+test('面板把 progress.bossHpShow 当每格血量：条数、数字都随章节配置走，换波换章节立刻重算', () => {
+    const { panel: boss, hpLabel } = bossPanelFixture();
+    boss.render(wave({ currentWaveHp: 100000, currentWaveMaxHp: 100000, bossHpShow: 20000 }), '吞噬大嘴花', null);
+    assert.equal(hpLabel.string, '×5');
+    assert.equal(lastBarsLayout(boss).totalBars, 5);
+    assert.equal(lastBarsLayout(boss).perBarHp, 20000);
+    boss.render(wave({ currentWaveHp: 50000, currentWaveMaxHp: 100000, bossHpShow: 20000 }), '吞噬大嘴花', null);
+    assert.equal(hpLabel.string, '×3');
+    assert.ok(Math.abs(lastBarsLayout(boss).topRatio - 0.5) < 1e-9);
+    boss.advance(0.05);
+    assert.equal(lastBarsLayout(boss).perBarHp, 20000, 'advance 复用当前章节配置，不回退 1000');
+    // 换章节配置（30000）：100000 → ceil(100000/30000)=4 条、每条 25000 → ×4。
+    boss.render(wave({ currentWaveHp: 100000, currentWaveMaxHp: 100000, bossHpShow: 30000 }), '吞噬大嘴花', null);
+    assert.equal(hpLabel.string, '×4');
+    assert.equal(lastBarsLayout(boss).totalBars, 4);
+    assert.ok(Math.abs(lastBarsLayout(boss).perBarHp - 25000) < 1e-9);
+    // 缺字段（旧档 / 测试直接构造）回退 1000。
+    boss.render(wave({ currentWaveHp: 100000, currentWaveMaxHp: 100000 }), '吞噬大嘴花', null);
+    assert.equal(hpLabel.string, '×100');
+    assert.equal(lastBarsLayout(boss).totalBars, 100);
+});
+
 test('首领条扣血白条：掉血喂给同款白条（363×21 居中填充几何），每帧 advance 累计时间轴', () => {
     const { panel: boss, hpFill } = bossPanelFixture();
     const trail = (boss as unknown as { damageTrail: PanelTrailStub }).damageTrail;

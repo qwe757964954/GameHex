@@ -7,6 +7,7 @@ export const BUNDLE_DIRECTORIES: Readonly<Record<string, readonly string[]>> = O
     [BIGMAP_BUNDLE]: [
         'image/concept',
         'image/design',
+        'image/rally',
         'image/bigMapBG',
         'image/baseMapBG',
         'ui/BigMapCityPopup',
@@ -15,6 +16,11 @@ export const BUNDLE_DIRECTORIES: Readonly<Record<string, readonly string[]>> = O
         'ui/BigMapPageHost',
         'ui/BigMapWorldTemplates',
         'ui/BigMapWorldView',
+        'ui/RallyTeamPopup',
+        'ui/RallyListPopup',
+        'ui/AutoJoinPopup',
+        'ui/RallyInvitePopup',
+        'ui/RallyInviteAnswerPopup',
     ],
     [BATTLE_BUNDLE]: [
         'units',

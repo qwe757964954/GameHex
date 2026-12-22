@@ -1,3 +1,4 @@
+import { sameSide, type IZCCombatSides } from '../ZCMapConfig';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
 import { missileLog, missileLogChanging, missileLogOnce } from '../../ZCMissileSkillDiagnostics';
 import { skillCastLogChanging, skillCastLogOnce, zcSkillCastWatched } from '../../ZCSkillCastDiagnostics';
@@ -64,7 +65,7 @@ export interface IZCSkillCastArgs {
     readonly dash?: IZCChargeDashOptions;
 }
 
-export interface IZCSkillTriggerContext {
+export interface IZCSkillTriggerContext extends IZCCombatSides {
     readonly statusSystem: ZCStatusSystem;
 
     selectSkillTarget?(source: ZCUnitState, radius: number, mode?: number, canHit?: (x: number, y: number) => boolean): ZCUnitState | null;
@@ -1239,7 +1240,7 @@ export class ZCSkillTriggerSystem {
             const first = targetId === undefined
                 ? undefined
                 : dashChainUnitById(state.units, targetId);
-            if (!isDashChainAlive(first) || first.owner === unit.owner) {
+            if (!isDashChainAlive(first) || sameSide(context, first.owner, unit.owner)) {
                 this.clearDashChain(unit);
                 return;
             }
@@ -1253,7 +1254,7 @@ export class ZCSkillTriggerSystem {
                 const picks = DASH_CHAIN_PICKS;
                 picks.length = 0;
                 for (const candidate of state.units) {
-                    if (candidate.id === first.id || candidate.owner === unit.owner) continue;
+                    if (candidate.id === first.id || sameSide(context, candidate.owner, unit.owner)) continue;
                     if (!isDashChainAlive(candidate)) continue;
                     writeDashChainPosition(context, candidate);
                     const gapX = DASH_CHAIN_POSITION.x - originX;
@@ -1307,7 +1308,7 @@ export class ZCSkillTriggerSystem {
         }
 
         const victim = dashChainUnitById(state.units, ids[index]);
-        if (!isDashChainAlive(victim) || victim.owner === unit.owner) {
+        if (!isDashChainAlive(victim) || sameSide(context, victim.owner, unit.owner)) {
             unit.dashChainIndex = index + 1;
             return;
         }
@@ -1973,7 +1974,7 @@ export class ZCSkillTriggerSystem {
         if (!victim) {
             let best = Number.POSITIVE_INFINITY;
             for (const candidate of state.units) {
-                if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
+                if (sameSide(context, candidate.owner, unit.owner) || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
                 const pos = posOf(candidate);
                 const gap = Math.hypot(pos.x - self.x, pos.y - self.y);
                 if (gap > searchRadius || gap >= best) continue;
@@ -2081,7 +2082,7 @@ export class ZCSkillTriggerSystem {
         let victim: ZCUnitState | undefined;
         let best = Number.POSITIVE_INFINITY;
         for (const candidate of state.units) {
-            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
+            if (sameSide(context, candidate.owner, unit.owner) || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const pos = posOf(candidate);
             const gap = Math.hypot(pos.x - self.x, pos.y - self.y);
             if (gap > searchRadius || gap >= best) continue;
@@ -2335,7 +2336,7 @@ export class ZCSkillTriggerSystem {
         let best = Number.POSITIVE_INFINITY;
         let found: { readonly x: number; readonly y: number } | null = null;
         for (const candidate of state.units) {
-            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
+            if (sameSide(context, candidate.owner, unit.owner) || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const pos = context.unitPosition ? context.unitPosition(candidate)
                 : { x: candidate.freeX, y: candidate.freeY };
             const gap = Math.hypot(pos.x - self.x, pos.y - self.y);

@@ -42,6 +42,7 @@ function fixture(hasSnapshot = true, cachedHeroes: unknown = null, artConfig: Pr
             TerritoryViewEvent: { Presented: 'presented' },
             TerritoryUiEvent: { Intent: 'territory-intent' },
             TerritoryIntent: { FocusLevel: 'focusLevel' },
+            TerritoryCellEvent: { StateChanged: 'territory:cell-state-changed' },
         },
         // 底栏功能锁：表没热 ⇒ 锁态不更新（本文件不测解锁，只要桩可调用）。
         MainFeatureAccess: { watchBattleLevel: () => () => {}, queryFeatureLocksSync: () => null, FEATURE_OPEN_TABLE: 'open' },

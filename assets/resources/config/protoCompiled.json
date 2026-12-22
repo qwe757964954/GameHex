@@ -12312,6 +12312,15 @@
                         }
                       }
                     },
+                    "CmdRankMatchInfoBroMsg": {
+                      "fields": {
+                        "info": {
+                          "rule": "required",
+                          "type": "CmdRankMatchData",
+                          "id": 1
+                        }
+                      }
+                    },
                     "CmdRankMatchRankListReqMsg": {
                       "fields": {
                         "page": {
@@ -12465,6 +12474,410 @@
                           "rule": "required",
                           "type": "uint32",
                           "id": 1
+                        }
+                      }
+                    },
+                    "RallyMemberInfo": {
+                      "fields": {
+                        "roleId": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 1
+                        },
+                        "unitType": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "role": {
+                          "type": "CmdCommonRole",
+                          "id": 3
+                        }
+                      }
+                    },
+                    "RallyTeamInfo": {
+                      "fields": {
+                        "teamId": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 1
+                        },
+                        "targetId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "leaderId": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 3
+                        },
+                        "capacity": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 4
+                        },
+                        "state": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 5
+                        },
+                        "curCount": {
+                          "type": "uint32",
+                          "id": 6
+                        },
+                        "targetLevel": {
+                          "type": "uint32",
+                          "id": 7
+                        },
+                        "countdownEndAt": {
+                          "type": "uint32",
+                          "id": 8
+                        },
+                        "damageBonusPct": {
+                          "type": "uint32",
+                          "id": 9
+                        },
+                        "members": {
+                          "rule": "repeated",
+                          "type": "RallyMemberInfo",
+                          "id": 10
+                        }
+                      }
+                    },
+                    "RallyTeamBriefInfo": {
+                      "fields": {
+                        "teamId": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 1
+                        },
+                        "targetId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "targetLevel": {
+                          "type": "uint32",
+                          "id": 3
+                        },
+                        "curCount": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 4
+                        },
+                        "capacity": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 5
+                        },
+                        "remainSeconds": {
+                          "type": "uint32",
+                          "id": 6
+                        },
+                        "leaderPower": {
+                          "type": "uint64",
+                          "id": 7
+                        },
+                        "leaderName": {
+                          "type": "string",
+                          "id": 8
+                        }
+                      }
+                    },
+                    "AutoJoinTypeInfo": {
+                      "fields": {
+                        "typeId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "name": {
+                          "type": "string",
+                          "id": 2
+                        },
+                        "staminaCost": {
+                          "type": "uint32",
+                          "id": 3
+                        },
+                        "queueCount": {
+                          "type": "uint32",
+                          "id": 4
+                        },
+                        "queueMax": {
+                          "type": "uint32",
+                          "id": 5
+                        }
+                      }
+                    },
+                    "AutoJoinStateInfo": {
+                      "fields": {
+                        "state": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "remainSeconds": {
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "usedCount": {
+                          "type": "uint32",
+                          "id": 3
+                        },
+                        "totalCount": {
+                          "type": "uint32",
+                          "id": 4
+                        },
+                        "prepaidStamina": {
+                          "type": "uint32",
+                          "id": 5
+                        },
+                        "joinTypes": {
+                          "rule": "repeated",
+                          "type": "AutoJoinTypeInfo",
+                          "id": 6
+                        },
+                        "closeReason": {
+                          "type": "uint32",
+                          "id": 7
+                        }
+                      }
+                    },
+                    "CmdRallyCreateReqMsg": {
+                      "fields": {
+                        "targetId": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRallyCreateRspMsg": {
+                      "fields": {
+                        "succ": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "team": {
+                          "type": "RallyTeamInfo",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdRallyListReqMsg": {
+                      "fields": {
+                        "levelMin": {
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "levelMax": {
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "cursor": {
+                          "type": "uint64",
+                          "id": 3
+                        }
+                      }
+                    },
+                    "CmdRallyListRspMsg": {
+                      "fields": {
+                        "succ": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "teams": {
+                          "rule": "repeated",
+                          "type": "RallyTeamBriefInfo",
+                          "id": 2
+                        },
+                        "hasMore": {
+                          "type": "uint32",
+                          "id": 3
+                        },
+                        "nextCursor": {
+                          "type": "uint64",
+                          "id": 4
+                        }
+                      }
+                    },
+                    "CmdRallyJoinReqMsg": {
+                      "fields": {
+                        "teamId": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRallyJoinRspMsg": {
+                      "fields": {
+                        "succ": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "team": {
+                          "type": "RallyTeamInfo",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdRallyStartReqMsg": {
+                      "fields": {
+                        "teamId": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRallyStartRspMsg": {
+                      "fields": {
+                        "succ": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRallyDisbandReqMsg": {
+                      "fields": {
+                        "teamId": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRallyDisbandRspMsg": {
+                      "fields": {
+                        "succ": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRallyQuitReqMsg": {
+                      "fields": {
+                        "teamId": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRallyQuitRspMsg": {
+                      "fields": {
+                        "succ": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRallyKickReqMsg": {
+                      "fields": {
+                        "teamId": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 1
+                        },
+                        "memberId": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdRallyKickRspMsg": {
+                      "fields": {
+                        "succ": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        }
+                      }
+                    },
+                    "CmdRallyTeamBroMsg": {
+                      "fields": {
+                        "teamId": {
+                          "rule": "required",
+                          "type": "uint64",
+                          "id": 1
+                        },
+                        "reason": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "team": {
+                          "type": "RallyTeamInfo",
+                          "id": 3
+                        }
+                      }
+                    },
+                    "CmdAutoJoinSetReqMsg": {
+                      "fields": {
+                        "joinTypes": {
+                          "rule": "repeated",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "count": {
+                          "type": "uint32",
+                          "id": 2
+                        },
+                        "attr": {
+                          "rule": "required",
+                          "type": "CmdBattleRoleAttr",
+                          "id": 3
+                        }
+                      }
+                    },
+                    "CmdAutoJoinSetRspMsg": {
+                      "fields": {
+                        "succ": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "state": {
+                          "type": "AutoJoinStateInfo",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdAutoJoinStopReqMsg": {
+                      "fields": {}
+                    },
+                    "CmdAutoJoinStopRspMsg": {
+                      "fields": {
+                        "succ": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "state": {
+                          "type": "AutoJoinStateInfo",
+                          "id": 2
+                        }
+                      }
+                    },
+                    "CmdAutoJoinBroMsg": {
+                      "fields": {
+                        "reason": {
+                          "rule": "required",
+                          "type": "uint32",
+                          "id": 1
+                        },
+                        "state": {
+                          "type": "AutoJoinStateInfo",
+                          "id": 2
                         }
                       }
                     },
@@ -12724,6 +13137,15 @@
                         "CmdSlgBuildCollectRspMsg": 1353318189,
                         "CmdSlgBuildUnlockQueueRspMsg": 1478251158,
                         "CmdGameViewClickRspMsg": 463153146,
+                        "CmdRallyCreateRspMsg": 1720864849,
+                        "CmdRallyListRspMsg": 220799441,
+                        "CmdRallyJoinRspMsg": 1375712605,
+                        "CmdRallyStartRspMsg": 765447819,
+                        "CmdRallyDisbandRspMsg": 1822894058,
+                        "CmdRallyQuitRspMsg": 1224619326,
+                        "CmdRallyKickRspMsg": 1095447175,
+                        "CmdAutoJoinSetRspMsg": 479373202,
+                        "CmdAutoJoinStopRspMsg": 810844088,
                         "CmdSpiritAnimalLevelUpRspMsg": 2051518427,
                         "CmdSpiritAnimalStepUpRspMsg": 1991681903,
                         "CmdSpiritAnimalBattleRspMsg": 1439043070,
@@ -12807,6 +13229,7 @@
                         "CmdPvpHeroInfoBroMsg": 1032394394,
                         "CmdBattleResultBroMsg": 921618703,
                         "CmdTowerDefenceActiveBroMsg": 1868658327,
+                        "CmdRankMatchInfoBroMsg": 1456958065,
                         "CmdRankMatchGradeUpBroMsg": 1494861419,
                         "CmdRankMatchFormalUnlockBroMsg": 1775588916,
                         "CmdRankMatchRefreshBroMsg": 1278161118,
@@ -12818,6 +13241,8 @@
                         "CmdSlgGameInfoBroMsg": 1546899562,
                         "CmdSlgGameRoleInfoBroMsg": 582176172,
                         "CmdSlgBuildInfoBroMsg": 1860748310,
+                        "CmdRallyTeamBroMsg": 2085951697,
+                        "CmdAutoJoinBroMsg": 1550472565,
                         "CmdTeamDetailBroMsg": 1366910774,
                         "CmdTeamDisbandBroMsg": 2097470162,
                         "CmdTeamInviteBroMsg": 1608465022,

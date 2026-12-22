@@ -71,6 +71,9 @@ export class BigMapPageLayout extends Component {
     @property(Button) private baseBackButton: Button = null!;
     @property(Button) private seasonButton: Button = null!;
     @property(Button) private warButton: Button = null!;
+    @property(Node) private rallyEntryBar: Node = null!;
+    @property(Button) private rallyListButton: Button = null!;
+    @property(Button) private rallyAutoJoinButton: Button = null!;
     @property(Label) private designCardLockReason: Label = null!;
 
     private dockCards: readonly IBigMapDockCard[] = [];
@@ -118,6 +121,8 @@ export class BigMapPageLayout extends Component {
         this.placeConfirmButton.node.on(Button.EventType.CLICK, this.onPlaceConfirmClick, this);
         this.seasonButton.node.on(Button.EventType.CLICK, this.onLockedNavClick, this);
         this.warButton.node.on(Button.EventType.CLICK, this.onLockedNavClick, this);
+        this.rallyListButton.node.on(Button.EventType.CLICK, this.onRallyListClick, this);
+        this.rallyAutoJoinButton.node.on(Button.EventType.CLICK, this.onRallyAutoJoinClick, this);
     }
 
     initialize(data: IBigMapViewState, navigationHeight: number): void {
@@ -180,6 +185,8 @@ export class BigMapPageLayout extends Component {
         this.applyMode(this.mode, data);
         this.topHud.render(data);
         this.harvestButton.interactable = this.inputEnabled && !data.ui.baseActionPending && data.canHarvest;
+        this.rallyListButton.interactable = this.inputEnabled;
+        this.rallyAutoJoinButton.interactable = this.inputEnabled;
         const dockActive = (this.mode === BigMapMode.Base) && (this.isDockOpen || data.ui.buildMenuVisible);
         if (dockActive) {
             this.refreshQueue(data);
@@ -292,6 +299,8 @@ export class BigMapPageLayout extends Component {
     }
 
     private onExploreClick(): void { this.sendIntent({ kind: BigMapIntent.SearchMonster }); }
+    private onRallyListClick(): void { this.sendIntent({ kind: BigMapIntent.OpenRallyList }); }
+    private onRallyAutoJoinClick(): void { this.sendIntent({ kind: BigMapIntent.OpenRallyAutoJoin }); }
     private onModeClick(): void {
         this.sendIntent({ kind: BigMapIntent.Mode, mode: this.mode === BigMapMode.World ? BigMapMode.Base : BigMapMode.World });
     }
@@ -331,6 +340,7 @@ export class BigMapPageLayout extends Component {
         this.buildEntryButton.node.active = base;
 
         this.harvestButton.node.active = !base;
+        this.rallyEntryBar.active = !base;
         this.refreshModeButton(mode);
     }
 

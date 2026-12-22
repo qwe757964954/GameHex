@@ -6,7 +6,7 @@
  * 2026-11-24 实机：角色页显示 72、卡牌页显示 325。两侧当时是**两套算法** ——
  * 角色页走 `RolePowerTable.totalAttackOf`（只有装备那一支），卡牌页走
  * `CardLineupPower.lineupAttackTotal`（上阵卡攻击力之和）。
- * 现在角色快照直接透传卡牌阵容战力，本用例钉住这条取数口径，别再分叉。
+ * 现在角色快照直接透传卡牌阵容战力（装备攻击已由卡牌侧统一并入阵容战力），本用例钉住这条取数口径，别再分叉。
  */
 
 import assert from 'node:assert/strict';
@@ -103,7 +103,7 @@ function loadRepository(
     return { repository: exports.roleRepository, counter, warnings };
 }
 
-test('角色快照的战斗力直接取卡牌阵容战力，不再走装备攻击力那一套', async () => {
+test('角色快照的战斗力直接透传卡牌阵容战力（装备攻击由卡牌侧统一并入）', async () => {
     const { repository, counter } = loadRepository(325);
     const snapshot = await repository.load();
     assert.equal(counter.powerCalls, 1, '角色页必须调用 loadLineupPower（与卡牌页 / 主界面同源）');

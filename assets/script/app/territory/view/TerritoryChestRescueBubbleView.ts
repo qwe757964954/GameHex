@@ -1,6 +1,7 @@
 import { instantiate, Node, Prefab, type SpriteFrame } from 'cc';
 import { uiIdleShakeFactor } from '../../../framework/ui/IdleShake';
 import {
+    TERRITORY_RESCUE_BUBBLE_SCALE,
     territoryRescueBubbleLiftOf,
     type ITerritoryChestRescueBubble,
 } from '../model/TerritoryChestRescueBubble';
@@ -119,6 +120,8 @@ export class TerritoryChestRescueBubbleView {
         }
         node.layer = this.parent.layer;
         node.setParent(this.parent);
+        // 「救救我！」整颗气泡（米白底图 + 文案字号）一起放大 1.5 倍。
+        node.setScale(TERRITORY_RESCUE_BUBBLE_SCALE, TERRITORY_RESCUE_BUBBLE_SCALE, 1);
         view.render(bubble.text, frame);
         view.setPosition(baseX, 0);
         return { node, view, text: bubble.text, clock: 0, baseX, baseY: 0, offsetX: 0, alternate: false };

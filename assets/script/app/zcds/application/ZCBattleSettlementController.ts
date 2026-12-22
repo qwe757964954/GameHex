@@ -25,6 +25,7 @@ export interface IZCBattleSettlementRequest {
     readonly commands: readonly CmdBattleFrameInfo[];
     readonly statistics: readonly CmdBattleStatisticsInfo[];
     readonly battleType: number | null;
+    readonly rallyBattle?: boolean;
 
     readonly rank: IZCBattleSettlementRank | null;
 
@@ -136,6 +137,8 @@ export class ZCBattleSettlementController extends ControllerBase {
             parts.push(ranked.newRank > 0 ? `当前排名 ${ranked.newRank}` : '暂未上榜');
             rankHint = parts.join(' · ');
         }
+        const mailHint = request.rallyBattle && result && result.code === 1 ? '奖励已通过邮件发放' : '';
+        const withMail = (hint: string): string => hint === '' ? mailHint : mailHint === '' ? hint : `${hint} · ${mailHint}`;
         this.options = Object.assign({
             victory: result ? result.code === 1 : request.localVictory,
             resultPending,
@@ -150,12 +153,14 @@ export class ZCBattleSettlementController extends ControllerBase {
             rankScoreTo,
             rankProgressFrom: rankStats?.fromProgress,
             rankProgress: rankStats?.progress,
-            rankHint,
+            rankHint: withMail(rankHint),
         } : result?.warScore !== undefined ? {
             rankName: '战功',
             scoreText: String(result.warScore),
             addScoreText: `+${result.warScore}`,
-            rankHint: `本次战斗获得 ${result.warScore} 战功`,
+            rankHint: withMail(`本次战斗获得 ${result.warScore} 战功`),
+        } : request.rallyBattle ? {
+            rankHint: mailHint,
         } : {});
         this.open(!resultPending);
     }

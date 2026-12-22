@@ -68,6 +68,7 @@ export class MainResBar extends Component {
 
         EventMgr.instance.on(CardLineupEvent.HeroUpgraded, this.onLineupChanged, this);
         EventMgr.instance.on(CardLineupEvent.DeckSaved, this.onLineupChanged, this);
+        EventMgr.instance.on(CardLineupEvent.LineupPowerChanged, this.onLineupChanged, this);
 
         CacheMgr.instance.setEventUpdate('CmdRole', this, this.onRoleCacheUpdate);
         if (this.isChapterProgress) {
@@ -81,6 +82,7 @@ export class MainResBar extends Component {
         CacheMgr.instance.removeEventUpdate('CmdRole', this, this.onRoleCacheUpdate);
         EventMgr.instance.off(CardLineupEvent.HeroUpgraded, this.onLineupChanged, this);
         EventMgr.instance.off(CardLineupEvent.DeckSaved, this.onLineupChanged, this);
+        EventMgr.instance.off(CardLineupEvent.LineupPowerChanged, this.onLineupChanged, this);
         EventMgr.instance.off(TerritoryViewEvent.Render, this.onTerritoryRender, this);
     }
 

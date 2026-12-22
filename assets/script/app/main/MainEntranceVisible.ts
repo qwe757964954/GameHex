@@ -2,7 +2,13 @@ import { ZCEntranceConditionType } from '../generated/refGen/ZCConfigEnums';
 
 export interface EntranceCondition {
     readonly type?: string;
-    readonly param?: { readonly resId?: number; readonly value?: number };
+    /** `chapter` + `cellId`：`unlockCell` / `passCell` 的章节 id 与格子 id（纯数字）。 */
+    readonly param?: {
+        readonly resId?: number;
+        readonly value?: number;
+        readonly chapter?: number;
+        readonly cellId?: number;
+    };
     readonly tip?: string;
 }
 
@@ -28,6 +34,8 @@ export interface EntrancePlayerState {
     readonly isLevelPassed: (level: number) => boolean;
     readonly isTerritoryLevelPassed: (levelId: number) => boolean;
     readonly isTerritoryLevelActivated: (levelId: number) => boolean;
+    readonly isChapterCellUnlocked: (chapter: number, cellId: number) => boolean;
+    readonly isChapterCellPassed: (chapter: number, cellId: number) => boolean;
 }
 
 export const EMPTY_ENTRANCE_PLAYER_STATE: EntrancePlayerState = Object.freeze({
@@ -46,6 +54,8 @@ export const EMPTY_ENTRANCE_PLAYER_STATE: EntrancePlayerState = Object.freeze({
     isLevelPassed: () => false,
     isTerritoryLevelPassed: () => false,
     isTerritoryLevelActivated: () => false,
+    isChapterCellUnlocked: () => false,
+    isChapterCellPassed: () => false,
 });
 
 export enum EntranceConditionVerdict {
@@ -84,6 +94,18 @@ export function evaluateEntranceCondition(
         case ZCEntranceConditionType.TerritoryLevelActivated:
             if (resId == null) return missingParam(type, 'resId');
             return state.isTerritoryLevelActivated(resId) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
+        case ZCEntranceConditionType.UnlockCell: {
+            const chapter = toCountOrNull(condition.param?.chapter);
+            const cellId = toCountOrNull(condition.param?.cellId);
+            if (chapter == null || cellId == null) return missingParam(type, 'chapter/cellId');
+            return state.isChapterCellUnlocked(chapter, cellId) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
+        }
+        case ZCEntranceConditionType.PassCell: {
+            const chapter = toCountOrNull(condition.param?.chapter);
+            const cellId = toCountOrNull(condition.param?.cellId);
+            if (chapter == null || cellId == null) return missingParam(type, 'chapter/cellId');
+            return state.isChapterCellPassed(chapter, cellId) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
+        }
         case ZCEntranceConditionType.RoleCreateDays: {
             if (resId == null || value == null) return missingParam(type, 'resId/value');
             return state.createdDays >= resId && state.createdDays <= value ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;

@@ -71,13 +71,15 @@ export interface IStoreGoldRow {
 
 export const STORE_COIN_ICON = 'icons/resource/图标_幻灵玉';
 
+export const STORE_GOLD_BONUS_ICON = 'image/store/store_gold_coin';
+
 export const STORE_GOLD_ROWS: readonly IStoreGoldRow[] = Object.freeze([
-    { id: 1, name: '少量元宝', coin: 60, rmb: 6, iconPath: 'icons/common/图标_幻灵丹_01', extraIcon: STORE_COIN_ICON },
-    { id: 2, name: '一堆元宝', coin: 300, rmb: 30, iconPath: 'icons/common/图标_幻灵丹_02', extraIcon: STORE_COIN_ICON },
-    { id: 3, name: '很多元宝', coin: 680, rmb: 68, iconPath: 'icons/common/图标_幻灵丹_03', extraIcon: STORE_COIN_ICON },
-    { id: 4, name: '一袋元宝', coin: 1280, rmb: 128, iconPath: 'icons/common/图标_幻灵丹_04', extraIcon: STORE_COIN_ICON },
-    { id: 5, name: '一箱元宝', coin: 3280, rmb: 328, iconPath: 'icons/common/图标_幻灵丹_05', extraIcon: STORE_COIN_ICON },
-    { id: 6, name: '海量元宝', coin: 6480, rmb: 648, iconPath: 'icons/common/图标_幻灵丹_06', extraIcon: STORE_COIN_ICON },
+    { id: 1, name: '少量钻石', coin: 60, rmb: 6, iconPath: 'image/store/store_gold_pile_01', extraIcon: STORE_GOLD_BONUS_ICON },
+    { id: 2, name: '一堆钻石', coin: 300, rmb: 30, iconPath: 'image/store/store_gold_pile_02', extraIcon: STORE_GOLD_BONUS_ICON },
+    { id: 3, name: '很多钻石', coin: 680, rmb: 68, iconPath: 'image/store/store_gold_pile_03', extraIcon: STORE_GOLD_BONUS_ICON },
+    { id: 4, name: '一袋钻石', coin: 1280, rmb: 128, iconPath: 'image/store/store_gold_pile_04', extraIcon: STORE_GOLD_BONUS_ICON },
+    { id: 5, name: '一箱钻石', coin: 3280, rmb: 328, iconPath: 'image/store/store_gold_pile_05', extraIcon: STORE_GOLD_BONUS_ICON },
+    { id: 6, name: '海量钻石', coin: 6480, rmb: 648, iconPath: 'image/store/store_gold_pile_06', extraIcon: STORE_GOLD_BONUS_ICON },
 ]);
 
 export interface IStoreSilverRow {

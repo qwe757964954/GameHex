@@ -11,7 +11,8 @@ import { PopupEvent } from '../../../framework/ui/PopupDef';
 import { ShowRewardPage } from '../../showReward/ShowRewardPage';
 import { showRewardQueued } from '../../showReward/ShowRewardLauncher';
 import { loadGuideDialog, loadGuideIntroConfig, loadGuideIntroSkipFrames, loadGuideOptionButton, loadGuidePortraits, loadGuideSteps } from '../../guide/application/GuideLoader';
-import { GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS, shouldPlayGuideIntroVideo, type GuideIntroSaveSnapshot, type GuideIntroVideoConfig } from '../../guide/model/GuideIntroVideoConfig';
+import { GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS, shouldPlayGuideIntroVideo, type GuideIntroSaveSnapshot, type GuideIntroVideoConfig } from '../../guide/model/GuideIntroVideoConfig';
+import { GuideIntroPreparation } from '../../guide/application/GuideIntroVideoCoordinator';
 import { GuideIntroVideoLauncher } from './GuideIntroVideoLauncher';
 import { createGuidePersistence } from '../../guide/application/GuideStorageAdapter';
 import { GameNetGuideGateway } from '../../guide/application/GuideGateway';
@@ -175,6 +176,7 @@ export class GuideComposition extends ControllerBase {
     private view: GuideDialogView | null = null;
     private viewLoadTask: Promise<GuideDialogView | null> | null = null;
     private controller: GuideController | null = null;
+    private readonly introPreparation = new GuideIntroPreparation();
     private introHold = false;
     private introLauncher: GuideIntroVideoLauncher | null = null;
     private chestPresenting = false;
@@ -324,7 +326,10 @@ export class GuideComposition extends ControllerBase {
 
     /** `true` = 本次真的接管了引导（会在 `GuideEvent.Output` 上出状态），见 {@link whenStarted}。 */
     private async loadAndStartGuide(): Promise<boolean> {
-        const [steps, introConfig] = await Promise.all([loadGuideSteps(), loadGuideIntroConfig()]);
+        const [steps, introConfig] = await Promise.all([
+            loadGuideSteps(),
+            this.introPreparation.wait(loadGuideIntroConfig(), 2000),
+        ]);
         if (this.isDisposed) return false;
         if (steps.length === 0) {
             this.releaseMainTaskGateOnAbort();
@@ -335,7 +340,7 @@ export class GuideComposition extends ControllerBase {
         this.steps = steps;
 
         const persistence = createGuidePersistence();
-        const introCandidate = shouldPlayGuideIntroVideo({
+        const introCandidate = introConfig && shouldPlayGuideIntroVideo({
             config: introConfig,
             saved: readGuideSave(persistence.store),
             steps,
@@ -381,7 +386,7 @@ export class GuideComposition extends ControllerBase {
             this.pendingEventDialogId = '';
             this.onPlayEventStep({ dialogId: pending });
         }
-        if (introCandidate) {
+        if (introConfig && introCandidate) {
             await this.holdGuideForIntroVideo(introConfig, steps, persistence, controller);
             if (this.isDisposed) return false;
         }
@@ -395,15 +400,20 @@ export class GuideComposition extends ControllerBase {
         controller: GuideController,
     ): Promise<void> {
         try {
-            await waitRemoteSettled(controller);
+            await this.introPreparation.wait(controller.whenRemoteSettled(), GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS);
             if (this.isDisposed) return;
             const saved = readGuideSave(persistence.store);
             if (!shouldPlayGuideIntroVideo({ config, saved, steps })) return;
             const canvas = this.canvas?.isValid ? this.canvas : this.resolveCanvasNode();
             if (!canvas) return;
-            const skipFrames = await loadGuideIntroSkipFrames(this.resources, this.resources.scope);
-            if (this.isDisposed) return;
-            const launcher = new GuideIntroVideoLauncher({ config, canvas, skipFrames });
+            const skipFrames = config.skipEnabled
+                ? await this.introPreparation.wait(
+                    loadGuideIntroSkipFrames(this.resources, this.resources.scope),
+                    GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS,
+                )
+                : null;
+            if (this.isDisposed || skipFrames === undefined) return;
+            const launcher = new GuideIntroVideoLauncher({ config, canvas, skipFrames }, this.introPreparation);
             this.introLauncher = launcher;
             let result: 'ended' | 'skipped' | 'error';
             try {
@@ -1034,10 +1044,13 @@ export class GuideComposition extends ControllerBase {
             const handOffsetY = key === 'Map/Chest_Rescue' && !levelFallback
                 ? RESCUE_CHEST_GUIDE_HAND_LIFT
                 : key === 'Map/Tile_1' ? FIRST_TILE_GUIDE_HAND_LIFT : 0;
+            // 用户 2026-12-21：点巡逻宝箱不要橙色描边地块，只留手指；回退指关卡格时照旧画圈。
+            const hideRing = key === 'Map/Chest_Rescue' && !levelFallback;
             return {
                 node: mapNode, shape: 'hex', extra: this.territoryView?.getGuideFocusExtraNodes(key) ?? [],
                 ...(levelFallback ? { levelFallback: true } : {}),
                 ...(handOffsetY ? { handOffsetY } : {}),
+                ...(hideRing ? { hideRing: true } : {}),
             };
         }
         if (!this.canvas?.isValid) return null;
@@ -1420,6 +1433,7 @@ export class GuideComposition extends ControllerBase {
     dispose(): void {
         this.releaseInputs();
         this.introHold = false;
+        this.introPreparation.cancel();
         this.introLauncher?.cancel();
         this.introLauncher = null;
         this.clearPreviewPendingTimer();
@@ -1444,21 +1458,6 @@ export class GuideComposition extends ControllerBase {
 function readGuideSave(store: { readonly load?: () => GuideIntroSaveSnapshot | null } | null | undefined): GuideIntroSaveSnapshot | null {
     if (!store || typeof store.load !== 'function') return null;
     return store.load();
-}
-
-async function waitRemoteSettled(controller: GuideController): Promise<void> {
-    const wait = (controller as unknown as { whenRemoteSettled?: () => Promise<void> }).whenRemoteSettled;
-    if (typeof wait !== 'function') return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const remote = Promise.resolve().then(() => wait.call(controller)).catch(() => {});
-    const timeout = new Promise<void>(resolve => {
-        timer = setTimeout(resolve, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS);
-    });
-    try {
-        await Promise.race([remote, timeout]);
-    } finally {
-        if (timer !== null) clearTimeout(timer);
-    }
 }
 
 function reportGuideFailure(error: unknown): void {

@@ -112,6 +112,7 @@
   "bundles/bigmap/image/concept": "feature",
   "bundles/bigmap/image/concept/popup": "feature",
   "bundles/bigmap/image/design": "feature",
+  "bundles/bigmap/image/rally": "feature",
   "bundles/main-pages/icons/card": "feature",
   "bundles/main-pages/icons/cardHead": "feature",
   "bundles/main-pages/icons/equip": "feature",

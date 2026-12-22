@@ -191,6 +191,26 @@ test('三人局 / 两人局：条数跟着人数走', () => {
     assert.equal(twoModel.snapshot().opponents.length, 1, '两人局不许凭空造人');
 });
 
+test('我方战力沿用主界面同源本地阵容战力，对手保留服务端战力', () => {
+    const lookup: MatchProfileLookup = {
+        gradeName: () => '', artifactName: () => '', artifactIcon: () => '',
+        allArtifactIcons: () => [], headArt: EMPTY_HEAD_ART,
+        cardInfo: () => ({ rarity: 2, roleIcon: '', headIcon: '', headRoot: 'head' }),
+    };
+    const model = new MatchingModel({ ...LOCAL_PLAYER, power: 527 }, '1', lookup);
+    assert.equal(model.snapshot().mine.power, 527, '搜索阶段就展示与主界面一致的本地战力');
+    model.acceptBattleResult(normalizeBattleStart({
+        code: 1, battleId: '9002', seed: '7',
+        unitInfos: [
+            { campId: 1, showInfo: { roleId: '1', name: '我', power: 629 } },
+            { campId: 2, showInfo: { roleId: '2', name: '对手', power: 608 } },
+        ],
+    }));
+    const state = model.snapshot();
+    assert.equal(state.mine.power, 527, '匹配界面我方战力与主界面同源，不被服务端不同口径覆盖');
+    assert.equal(state.opponents[0].power, 608, '对手没有本地阵容数据，继续使用服务端战力');
+});
+
 test('回包前：入口声明 4 人 ⇒ 快照就是 4 条（服务端还没到也一样）', () => {
     assert.equal(modelOf('1', 4).snapshot().slots, 4);
     assert.equal(modelOf('1', 3).snapshot().slots, 3);

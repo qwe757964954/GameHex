@@ -78,12 +78,12 @@ test('A1 5 段配置：键 / prefab 名 / 标题逐位对齐', () => {
         'StoreGemBox', 'StoreLevelGift', 'StoreGold', 'StoreSilver', 'StoreGoods',
     ]);
     assert.deepEqual(STORE_SECTIONS.map((s) => s.title), [
-        '宝石宝箱', '50关卡礼包', '金币', '银币', '黑市宝箱',
+        '宝石宝箱', '50关卡礼包', '钻石', '银币', '黑市宝箱',
     ]);
 });
 
 test('A2 段高按「list 顶边 + 真实行数」长出来', () => {
-    assert.deepEqual({ ...STORE_SECTION_H }, { gem: 623, gift: 296, gold: 647, silver: 301, goods: 910 });
+    assert.deepEqual({ ...STORE_SECTION_H }, { gem: 623, gift: 296, gold: 629, silver: 301, goods: 910 });
     for (const key of GRID_KEYS) {
         const rows = STORE_GRID.rows[key];
         const expect = STORE_SECTION_LIST_TOP[key] + rows * STORE_CARD_H[key] + (rows - 1) * STORE_GRID.lineGap[key];
@@ -94,19 +94,20 @@ test('A2 段高按「list 顶边 + 真实行数」长出来', () => {
 
 test('A3 三组高度 = 组内段高之和 + 段间距', () => {
     assert.equal(STORE_OFFERS_H, 933);
-    assert.equal(STORE_GOLD_H, 964);
-    assert.equal(STORE_GOODS_H, 910);
+    assert.equal(STORE_GOLD_H, 629);
+    assert.equal(STORE_GOODS_H, 1227, '材料商店 = 银币 301 + 间距 16 + 黑市宝箱 910（2026-12-21 银币移入材料商店）');
     assert.deepEqual([...STORE_TAB_SECTIONS.Offers], ['gift', 'gem']);
-    assert.deepEqual([...STORE_TAB_SECTIONS.Gold], ['gold', 'silver']);
-    assert.deepEqual([...STORE_TAB_SECTIONS.Goods], ['goods']);
+    assert.deepEqual([...STORE_TAB_SECTIONS.Gold], ['gold']);
+    assert.deepEqual([...STORE_TAB_SECTIONS.Goods], ['silver', 'goods']);
 });
 
-test('A4 网格参数：黑市/金币三列 196/212px，银币单行四列 158px', () => {
-    assert.deepEqual([...STORE_GRID_COL_X], [-227, 0, 227]);
+test('A4 网格参数：黑市/金币三列 196px，银币单行四列 158px', () => {
+    assert.deepEqual([...STORE_GRID_COL_X], [-231, 0, 231]);
     assert.deepEqual([...STORE_GOODS_COL_X], [-230, 0, 230]);
     assert.deepEqual([...STORE_SILVER_COL_X], [-253.5, -84.5, 84.5, 253.5]);
     assert.equal(STORE_CARD_W.goods, 196);
-    assert.equal(STORE_CARD_W.gold, 212);
+    assert.equal(STORE_CARD_W.gold, 196);
+    assert.equal(STORE_CARD_H.gold, 261);
     assert.equal(STORE_CARD_W.silver, 158);
     for (const key of GRID_KEYS) {
         const section = STORE_SECTIONS.find((s) => s.key === key)!;
@@ -204,14 +205,14 @@ test('B3 关卡礼包段：id=18 / 550% 返利 / 限购 1/1 / 3 个奖励槽', (
     );
 });
 
-test('B4 金币段（元宝铺）6 档：金币数递增 / N元 / 图标是幻灵丹', () => {
+test('B4 金币段（钻石铺）6 档：金币数递增 / N元 / 图标是蓝湖金币堆', () => {
     assert.equal(STORE_GOLD_ROWS.length, 6);
     assert.deepEqual(STORE_GOLD_ROWS.map((r) => r.coin), [60, 300, 680, 1280, 3280, 6480]);
     assert.deepEqual(STORE_GOLD_ROWS.map((r) => r.rmb), [6, 30, 68, 128, 328, 648]);
     STORE_GOLD_ROWS.forEach((row, i) => {
         assert.equal(row.id, i + 1);
-        assert.equal(row.iconPath, `icons/common/图标_幻灵丹_0${i + 1}`);
-        assert.equal(row.extraIcon, ICON_RES_FANTASY_JADE);
+        assert.equal(row.iconPath, `image/store/store_gold_pile_0${i + 1}`);
+        assert.equal(row.extraIcon, 'image/store/store_gold_coin');
         assert.ok(row.name.length > 0);
     });
     const stale = ['商店_金币001', '商店_金币002', '商店_金币003'];
@@ -630,13 +631,13 @@ test('C2 外壳：5 个分段按特惠礼包/金币直充/材料商店三组挂�
             active: false,
             items: [
                 { key: 'gold', instName: 'Sec2_StoreGold' },
-                { key: 'silver', instName: 'Sec3_StoreSilver' },
             ],
         },
         {
             group: 'Goods',
             active: false,
             items: [
+                { key: 'silver', instName: 'Sec3_StoreSilver' },
                 { key: 'goods', instName: 'Sec4_StoreGoods' },
             ],
         },
@@ -708,7 +709,7 @@ test('C5 段二 `StoreLevelGift`：植物卡通礼包卡 + 红色星爆 550% + �
     }
 });
 
-test('C6 段三 `StoreGold`：6 张圆角卡通竖卡分两行', () => {
+test('C6 段三 `StoreGold`：6 张蓝湖金币卡分两行（首次角标 + 再送徽章 + 金币堆）', () => {
     const gold = sections.gold;
     assert.equal(gold.rootName, 'StoreGold');
     expectAllUi2D(gold, '金币段');
@@ -717,13 +718,48 @@ test('C6 段三 `StoreGold`：6 张圆角卡通竖卡分两行', () => {
     expectRect(gold, 'StoreGold', 0, 0, 666, STORE_SECTION_H.gold);
     expectRect(gold, 'StoreGold/TitleBar', 1, 0, 664, 65);
     expectRect(gold, 'StoreGold/Title', 173, 10, 320, 44);
-    expectRect(gold, 'StoreGold/List', 0, 87, 666, 560);
+    expectRect(gold, 'StoreGold/List', 0, 87, 666, 542);
+    const pileSizes: readonly [number, number, number, number][] = [
+        [50, 77, 104, 80],
+        [47, 70, 116, 92],
+        [46, 56, 116, 106],
+        [38, 55, 128, 116],
+        [34, 48, 133, 136],
+        [23, 43, 158, 146],
+    ];
     for (const [i, col] of [0, 1, 2].entries()) {
-        expectRect(gold, `StoreGold/List/Card${i}`, 333 + STORE_GRID_COL_X[col]! - 106, 87, 212, 272);
-        expectRect(gold, `StoreGold/List/Card${i + 3}`, 333 + STORE_GRID_COL_X[col]! - 106, 87 + 288, 212, 272);
+        for (const row of [0, 1]) {
+            const index = i + row * 3;
+            const base = `StoreGold/List/Card${index}`;
+            const cardLeft = 333 + STORE_GRID_COL_X[col]! - 98;
+            const cardTop = 87 + row * 281;
+            expectRect(gold, base, cardLeft, cardTop, 196, 261);
+            expectRect(gold, `${base}/Bg`, cardLeft, cardTop, 196, 261);
+            expectRect(gold, `${base}/FirstTag`, cardLeft - 2, cardTop + 7, 83, 36);
+            expectRect(gold, `${base}/Extra`, cardLeft + 123, cardTop - 11, 83, 83);
+            const [px, py, pw, ph] = pileSizes[index]!;
+            expectRect(gold, `${base}/Icon`, cardLeft + px, cardTop + py, pw, ph);
+            expectRect(gold, `${base}/Price`, cardLeft, cardTop + 204, 196, 57);
+            assert.equal(gold.spriteUuidAt(`${base}/Bg`), storeSpriteUuid(STORE_ART.cardBlue));
+            assert.equal(gold.spriteUuidAt(`${base}/FirstTag`), storeSpriteUuid('store_gold_first_tag'));
+            assert.equal(gold.spriteUuidAt(`${base}/Extra`), storeSpriteUuid('store_gold_bonus_badge'));
+            assert.equal(gold.spriteUuidAt(`${base}/Extra/Icon`), storeSpriteUuid('store_gold_coin'));
+            assert.equal(gold.spriteUuidAt(`${base}/Icon`), storeSpriteUuid(`store_gold_pile_0${index + 1}`));
+            expectComps(gold, `${base}/Price`, ['cc.Button']);
+            const labelOf = (path: string): string => {
+                const node = gold.nodeAtPath.get(path)!;
+                const comp = ((node._components ?? []) as unknown[]).map(gold.at).find((c) => c?.__type__ === 'cc.Label')!;
+                return String(comp._string);
+            };
+            const item = STORE_GOLD_ROWS[index]!;
+            assert.equal(labelOf(`${base}/FirstTag/Label`), '首次');
+            assert.equal(labelOf(`${base}/Extra/Title`), '再送');
+            assert.equal(labelOf(`${base}/Extra/Count`), String(item.coin));
+            assert.equal(labelOf(`${base}/CountText`), `x${item.coin}`);
+            assert.equal(labelOf(`${base}/Price/Label`), `￥${item.rmb}`);
+        }
     }
     assert.equal(gold.spriteUuidAt('StoreGold/TitleBar'), storeSpriteUuid(STORE_ART.title));
-    assert.equal(gold.spriteUuidAt('StoreGold/List/Card0/Price'), storeSpriteUuid(STORE_ART.btnGold));
 });
 
 test('C7 段四 `StoreSilver`：4 张蓝色圆角卡单行排布 + 免费视频与金币价签', () => {

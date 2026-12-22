@@ -31,6 +31,14 @@ test('加载配置期间切走页面，取消的世界入口不能稍后弹出�
         if (name.endsWith('/BigMapEvents')) return mvcEvents;
         if (name === 'cc') return { director: { getScene: () => { canvasLookups += 1; return null; } } };
             if (name === './BigMapConfigLoader') return { loadBigMapConfig: () => config };
+        if (name.endsWith('/RallyConfig')) return { loadRallyConfig: async () => ({}) };
+        if (name.endsWith('/RallyEntry')) return { RallyEntry: class {
+            start() {}
+            create() {}
+            openList() {}
+            openAutoJoin() {}
+            dispose() {}
+        } };
             if (name.endsWith('/MainRoleRow')) return { readRoleRow: () => null };
             return {};
         },
@@ -170,6 +178,14 @@ function createOwnerHarness(config: Promise<object> = Promise.resolve({}), layou
             },
         } };
         if (name === './BigMapConfigLoader') return { loadBigMapConfig: () => config };
+        if (name.endsWith('/RallyConfig')) return { loadRallyConfig: async () => ({}) };
+        if (name.endsWith('/RallyEntry')) return { RallyEntry: class {
+            start() {}
+            create() {}
+            openList() {}
+            openAutoJoin() {}
+            dispose() {}
+        } };
         if (name === '../model/BigMapLayout') return { withBigMapLayoutWorldSize };
         if (name === './BigMapLayoutLoader') return { loadBigMapLayout: () => layout };
         if (name === './BigMapSaveKeys') return { BIGMAP_STATE_SLOT: 'state', createMemoryBigMapStorage: () => ({}) };

@@ -60,7 +60,7 @@ test('章节按期分组，不同阶段重复的 resId 不串奖励，预览不�
     assert.deepEqual(previews.map(tab => tab.stage), [1, 2]);
     assert.deepEqual(previews[0].rows.map(row => row.reward.resId), [6, 7, 6]);
     assert.deepEqual(previews[1].rows.map(row => row.reward.level), [2, 1, 2]);
-    assert.deepEqual(previews[0].rows.map(row => row.cost), ['免费', '300 金币', '680 金币']);
+    assert.deepEqual(previews[0].rows.map(row => row.cost), ['免费', '300 钻石', '680 钻石']);
     const level = Fund.levelFund(snapshot, token(false, []), 50);
     const state = Fund.presentFund(level, previews, 2, false);
     assert.equal(state.selected, previews[1]);

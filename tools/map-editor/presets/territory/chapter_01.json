@@ -2943,7 +2943,8 @@
         247
       ],
       "battleId": 1001,
-      "buildingId": "",
+      "patrolId": 50022,
+      "buildingId": "69021",
       "unlock": {
         "requiredCells": [
           327
@@ -2962,8 +2963,7 @@
         267
       ],
       "battleId": 1001,
-      "patrolId": 50022,
-      "buildingId": "69021",
+      "buildingId": "",
       "unlock": {
         "requiredCells": [
           327
@@ -3697,5 +3697,11 @@
       "334": "69015",
       "371": "69013"
     }
-  }
+  },
+  "decorations": [
+    {
+      "cellId": 367,
+      "artId": "68001"
+    }
+  ]
 }

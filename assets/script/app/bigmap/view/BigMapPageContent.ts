@@ -92,7 +92,7 @@ export function buildBigMapInfoPopupContent(
     return {
         title: `${monster.name}（${monster.level} 级）`, body: formatBigMapMonsterDetail(monster),
         icon: art?.monster ?? null,
-        primary: { text: monster.canAttack ? '攻打' : monster.respawnInSeconds > 0 ? '等待刷新' : '暂不可挑战',
+        primary: { text: monster.canAttack ? (monster.rallyOpen ? '集结' : '攻打') : monster.respawnInSeconds > 0 ? '等待刷新' : '暂不可挑战',
             enabled: monster.canAttack }, secondary: { text: '定位', enabled: true },
     };
 }

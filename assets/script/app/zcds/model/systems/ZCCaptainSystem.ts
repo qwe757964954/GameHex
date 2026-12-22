@@ -1,3 +1,4 @@
+import { sameSide } from '../ZCMapConfig';
 import { HEX_GRID_LOGICAL_COLUMN_STEP, HEX_GRID_LOGICAL_ROW_STEP, hexGridDistance } from '../../../../core/hex/HexGridLayout';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
 import { type ZCHexState, type ZCSnapshot, type ZCUnitState, ZCUnitBattleState, ZCBuildingType } from '../ZCGameTypes';
@@ -185,6 +186,6 @@ export class ZCCaptainSystem {
         const id = this.context.geometry.hexIdAt(x, y);
         if (id === null) return true;
         const hex = this.context.hex(id);
-        return !!hex && hex.owner !== unit.owner && (hex.wallHp > 0 || hex.building !== ZCBuildingType.None);
+        return !!hex && !sameSide(this.context.map, hex.owner, unit.owner) && (hex.wallHp > 0 || hex.building !== ZCBuildingType.None);
     };
 }

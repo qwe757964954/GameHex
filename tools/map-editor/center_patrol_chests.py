@@ -32,12 +32,15 @@
 用户看完第一版后要求「把这 9 片再统一到视觉重心最近的格」—— 9 片都是步数和并列、只差 1 格；
 其中 `chapter_01` 的 1001 救援宝箱曾被迁到 246，但当天晚间用户裁决全部迁回 **267**（预告只展示
 267 / 247、手指引导点 267），故 267 在 `PINNED_ANCHORS` 里固定，本脚本不再自动挪走它。
+2026-12-21 用户再裁决：野怪宝箱从 267 **挪到 247**，267 只摆女主形象 + 「救救我！」气泡 ⇒
+1001 锚点改固定为 **247**（`PINNED_ANCHORS` 已迁），配置补丁见
+`tools/config/patches/apply_newbie_preview_presentation.py`。
 
 ## 牵连的配置
 
 - `monsterBoxRescue` / `territoryPreview` 按 `cellId` 索引。脚本跑完会打印**被移动的格子**，
   发布后必须核对这两张表有没有指到旧锚点；有就同步改源表再打表（见 `docs/zcds-表现层与领地规范.md`）。
-  `chapter_01` 的 `monsterBoxRescue.cellId` 固定为 `267`（见 `PINNED_ANCHORS`）。
+  `chapter_01` 的 `monsterBoxRescue.cellId` 固定为 `247`（见 `PINNED_ANCHORS`）。
 - 地图有两份产物：`assets/resources/config/territory-maps/`（客户端）与
   `doc/塔防数据配置/json/sever/territorymap/`（策划）。默认走 `copy_territory_maps.copy_one`
   一次写两处，不要手改其中一份。
@@ -159,10 +162,11 @@ def anchor_of(sites: Iterable[dict[str, Any]], site_id: str) -> dict[str, Any] |
 
 
 #: 2026-12-15 晚间用户裁决：`chapter_01` 的救援宝箱（`patrolChest_200`，1001）承载格固定为
-#: **267** —— 预告只展示 267 / 247、手指引导点 267、气泡与模型都在 267。它在片区里与 246
-#: 步数和并列、视觉重心只差一点，但全链路以 267 为唯一承载格，`--strict` 也不许再自动挪走。
+#: **267**；2026-12-21 用户再裁决野怪宝箱从 267 挪到 **247**（267 只摆女主 +「救救我！」气泡）
+#: ⇒ 固定锚点改 **247**。它在片区里与 246 / 267 步数和并列，但全链路以 247 为宝箱唯一承载格，
+#: `--strict` 也不许再自动挪走。
 PINNED_ANCHORS: dict[tuple[str, str], int] = {
-    ("chapter_01", "patrolChest_200"): 267,
+    ("chapter_01", "patrolChest_200"): 247,
 }
 
 

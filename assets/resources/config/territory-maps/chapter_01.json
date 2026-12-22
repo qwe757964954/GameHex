@@ -2951,8 +2951,9 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "buildingId": "",
-      "battleId": 1001
+      "buildingId": "69021",
+      "battleId": 1001,
+      "patrolId": 50022
     },
     {
       "id": "patrolChest_200",
@@ -2970,9 +2971,8 @@
         "exploreSeconds": 2,
         "staminaCost": 5
       },
-      "buildingId": "69021",
-      "battleId": 1001,
-      "patrolId": 50022
+      "buildingId": "",
+      "battleId": 1001
     },
     {
       "id": "patrolChest_174",
@@ -3697,5 +3697,11 @@
       "334": "69015",
       "371": "69013"
     }
-  }
+  },
+  "decorations": [
+    {
+      "cellId": 367,
+      "artId": "68001"
+    }
+  ]
 }

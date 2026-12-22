@@ -12,7 +12,7 @@ import type { ZCControlKind } from '../ZCStatusEffect';
 import { ZC_EFFECT_PATHS } from '../ZCEffectCatalog';
 import { ZC_EFFECT_SCALE } from '../ZCEffectTuning';
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
-import type { ZCOwner } from '../ZCMapConfig';
+import { sameSide, type IZCCombatSides, type ZCOwner } from '../ZCMapConfig';
 import type { ZCSkillRuntimeDefinition } from '../ZCSkillRuntime';
 import { ZCCombatSystem } from './ZCCombatSystem';
 import type { IZCModelServices } from './ZCModelServices';
@@ -60,7 +60,7 @@ export interface IZCUnitMovement {
     placeAt?(unit: ZCUnitState, x: number, y: number, keepFacing?: boolean): void;
 }
 
-export interface IZCUnitContext extends Pick<IZCModelServices, 'effectiveDefinition' | 'random'> {
+export interface IZCUnitContext extends IZCCombatSides, Pick<IZCModelServices, 'effectiveDefinition' | 'random'> {
     now(): number;
     readonly rules?: Readonly<ZCRuntimeRules>;
 
@@ -308,7 +308,7 @@ export class ZCUnitSystem {
                 unit.hatredUntil = 0;
             } else {
                 const hater = context.unitById.get(unit.hatredUnitId);
-                if (!hater || hater.battleState === ZCUnitBattleState.Dead || hater.hp <= 0 || hater.owner === unit.owner) {
+                if (!hater || hater.battleState === ZCUnitBattleState.Dead || hater.hp <= 0 || sameSide(context, hater.owner, unit.owner)) {
                     unit.hatredUnitId = null;
                     unit.hatredUntil = 0;
                 }

@@ -69,10 +69,20 @@ function loadPostLogin(options: { startRatio?: number; saved?: string; load?: ()
                 configureTerritoryChapterInfoGateway() {},
                 TerritoryChapterInfoRepository: { instance: {
                     bindOwner: (...values: string[]) => owners.push(values), refresh: async () => {},
+                    subscribe: () => () => {},
                 } },
             };
             if (name.endsWith('/TerritoryChapterInfoGateway')) return {
                 GameNetTerritoryChapterInfoGateway: class {},
+            };
+            if (name.endsWith('/TerritoryChapterCellStateRepository')) return {
+                configureTerritoryChapterCellStateGateway() {},
+                TerritoryChapterCellStateRepository: { instance: {
+                    bindOwner() {}, clear() {}, syncChapters: async () => {},
+                } },
+            };
+            if (name.endsWith('/TerritoryChapterCellStateGateway')) return {
+                GameNetTerritoryChapterCellStateGateway: class {},
             };
             if (name.endsWith('/LaunchProgressUI')) return {
                 LAUNCH_UPDATE_WEIGHT: 0.6,
@@ -698,4 +708,23 @@ test('LaunchProgressUI bindRetry 补齐根节点 cc.Button 并绑定/解绑 CLIC
     ui.node.emit('click');
     assert.equal(clicks, 1, 'unbindRetry 后不再派发点击');
     ui.release();
+});
+
+test('LaunchProgressUI unbindRetry 跳过已销毁节点，不对空事件处理器解绑', () => {
+    const runtime = loadLaunchProgressRuntime();
+    const host = new runtime.NodeStub();
+    const ui = runtime.LaunchProgressUI.createFromPrefab(new runtime.PrefabStub(), host);
+    const target = { onRetry: () => {} };
+    ui.bindRetry(target.onRetry, target);
+    let offCalls = 0;
+    const rawOff = ui.node.off.bind(ui.node);
+    ui.node.off = (event: string, callback: () => void, owner?: unknown) => {
+        offCalls += 1;
+        return rawOff(event, callback, owner);
+    };
+    ui.node.destroy();
+    assert.equal(ui.node.isValid, false);
+    offCalls = 0;
+    ui.unbindRetry(target.onRetry, target);
+    assert.equal(offCalls, 0, '节点销毁后事件处理器已释放，unbindRetry 不得再调用 off');
 });

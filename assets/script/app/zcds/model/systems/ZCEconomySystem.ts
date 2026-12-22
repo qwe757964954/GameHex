@@ -387,6 +387,8 @@ export interface ZCDefenceWaveProgress {
     currentWaveHpRate: number;
     currentWaveCardId: string | null;
     currentWaveIsBoss: boolean;
+    /** 章节配置 `chapterBossHpShow`（首领大血条每格实际血量）；缺省时面板回退旧口径。*/
+    bossHpShow?: number;
 }
 
 export interface IZCTowerDefenceContext {
@@ -465,6 +467,7 @@ export class ZCTowerDefenceWaveSystem {
                 : 1,
             currentWaveCardId: current?.cardId ?? null,
             currentWaveIsBoss: current ? this.isBossWave(pveDefence.waves, this.nextIndex - 1) : false,
+            ...(pveDefence.bossHpShow !== undefined ? { bossHpShow: pveDefence.bossHpShow } : {}),
         };
     }
 

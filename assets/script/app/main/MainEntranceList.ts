@@ -35,6 +35,9 @@ import {
 } from './MainEntranceTypes';
 import { EMPTY_ENTRANCE_PLAYER_STATE, indexOpenRowsByRefId, isEntranceRowVisible, type EntrancePlayerState } from './MainEntranceVisible';
 import { isLevelPassed } from './BattleLevelPassed';
+import { EventMgr } from '../../framework/event/EventMgr';
+import { TerritoryCellEvent } from '../territory/application/TerritoryEvents';
+import { readTerritoryChapterCellState } from '../territory/application/TerritoryChapterCellStateRepository';
 
 import { OPEN_TABLE } from '../../core/config/TableNames';
 const { ccclass, property } = _decorator;
@@ -66,6 +69,7 @@ export class MainEntranceList extends Component {
     private readonly frames = new Map<string, SpriteFrame | null>();
     private list: VirtualScrollView | null = null;
     private loading = false;
+    private reloadPending = false;
 
     private rdExprByRefId: ReadonlyMap<number, string> = new Map();
 
@@ -77,6 +81,7 @@ export class MainEntranceList extends Component {
         list.onItemClickFn = (_node, index) => this.onItemClick(index);
 
         CacheMgr.instance.setEventUpdate('CmdRole', this, this.onRoleCacheUpdate);
+        EventMgr.instance.on(TerritoryCellEvent.StateChanged, this.onChapterCellStateChanged, this);
         void this.reload();
     }
 
@@ -84,12 +89,20 @@ export class MainEntranceList extends Component {
         void this.reload();
     };
 
+    private onChapterCellStateChanged = (): void => {
+        void this.reload();
+    };
+
     onDestroy(): void {
         CacheMgr.instance.removeEventUpdate('CmdRole', this, this.onRoleCacheUpdate);
+        EventMgr.instance.offTarget(this);
     }
 
     async reload(): Promise<void> {
-        if (this.loading) return;
+        if (this.loading) {
+            this.reloadPending = true;
+            return;
+        }
         this.loading = true;
         try {
             const openRows = (await RefUtil.instance.getRefAllAsync(OPEN_TABLE)) as OpenRowLike[];
@@ -112,6 +125,10 @@ export class MainEntranceList extends Component {
             console.error('[MainEntranceList] 入口列表加载失败', error);
         } finally {
             this.loading = false;
+            if (this.reloadPending && this.isValid) {
+                this.reloadPending = false;
+                void this.reload();
+            }
         }
     }
 
@@ -134,6 +151,7 @@ export class MainEntranceList extends Component {
         const firstRechargeNextExists =
             rechargeCount > 0 && firstRechargeId > 0 ? await firstRechargeTierExists(firstRechargeId + 1) : true;
 
+        const cellState = readTerritoryChapterCellState();
         return {
             hasRole: true,
             roleLevel: toCount(role.lv),
@@ -150,6 +168,10 @@ export class MainEntranceList extends Component {
             isLevelPassed,
             isTerritoryLevelPassed: () => false,
             isTerritoryLevelActivated: () => false,
+            isChapterCellUnlocked: (chapter: number, cellId: number) =>
+                cellState != null && cellState.isCellUnlocked(chapter, cellId),
+            isChapterCellPassed: (chapter: number, cellId: number) =>
+                cellState != null && cellState.isCellPassed(chapter, cellId),
         };
     }
 

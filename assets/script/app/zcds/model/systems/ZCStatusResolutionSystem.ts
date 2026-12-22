@@ -1,10 +1,10 @@
 import { ZCDamageSourceKind, ZCUnitBattleState, type ZCSnapshot, type ZCUnitState } from '../ZCGameTypes';
 import { pushDashGuardVisualEvent } from '../ZCDashFx';
-import { ZCOwner } from '../ZCMapConfig';
+import { sameSide, type IZCCombatSides, ZCOwner } from '../ZCMapConfig';
 import { type ZCPeriodicEvent, ZCStatusBasis, ZCStatusBehaviorKind, ZCStatusEffectKind, ZCStatusRefreshPolicy } from '../ZCStatusEffect';
 import type { IZCModelServices } from './ZCModelServices';
 
-export interface IZCStatusResolutionContext extends Pick<IZCModelServices, 'statusSystem' | 'effectiveDefinition' | 'unitPosition' | 'damageUnit'> {
+export interface IZCStatusResolutionContext extends IZCCombatSides, Pick<IZCModelServices, 'statusSystem' | 'effectiveDefinition' | 'unitPosition' | 'damageUnit'> {
     readonly unitById: ReadonlyMap<number, ZCUnitState>;
     readonly owners: readonly ZCOwner[];
     readonly combatDistanceScale: number;
@@ -102,7 +102,7 @@ export class ZCStatusResolutionSystem {
         if (!(amount > 0)) return;
         if (event.effect === ZCStatusEffectKind.Damage) {
             const owner = event.sourceOwner ?? (sourceUnit ? sourceUnit.owner : undefined)
-                ?? context.owners.find((owner) => owner !== target.owner) ?? ZCOwner.Player;
+                ?? context.owners.find((owner) => !sameSide(context, owner, target.owner)) ?? ZCOwner.Player;
             context.damageUnit(target, amount, {
                 owner,
                 kind: ZCDamageSourceKind.Unit,
@@ -124,7 +124,7 @@ export class ZCStatusResolutionSystem {
                 const origin = context.unitPosition(source);
                 const minimumDistance = 20 * context.combatDistanceScale;
                 for (const target of sources) {
-                    if (target.owner === source.owner || target.battleState === ZCUnitBattleState.Dead) continue;
+                    if (sameSide(context, target.owner, source.owner) || target.battleState === ZCUnitBattleState.Dead) continue;
                     const position = context.unitPosition(target);
                     const dx = origin.x - position.x, dy = origin.y - position.y;
                     const currentDistance = Math.hypot(dx, dy);

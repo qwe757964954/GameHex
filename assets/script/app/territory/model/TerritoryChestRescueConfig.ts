@@ -97,6 +97,28 @@ export function readTerritoryChestRescueRules(input: unknown): Map<number, ITerr
     return rules;
 }
 
+/**
+ * 只负责喊「救救我！」的规则行：只有 `bubbleText`，不携带开箱 / 救援对话 / 奖励 / 主角卡。
+ *
+ * 2026-12-21：第一章救援宝箱挪到 247（`dialogId / afterDialogId / heroCardId / addReward /
+ * unlockFeature` 全在 247），267 只摆女主、头顶出气泡 ⇒ `monsterBoxRescue` 第 2 行是气泡专用行。
+ * 这类行不是「可点的救援宝箱」：6-1 引导候选（`territoryRescueChestCells`）要跳过它，
+ * 否则宝箱开完后手指还指着不会动的 267。老夹具里的 `{}`（字段缺省）按宝箱行处理，保持兼容。
+ */
+export function isTerritoryRescueBubbleOnlyRule(
+    rule: Partial<Pick<ITerritoryChestRescueRule,
+        'bubbleText' | 'dialogId' | 'afterDialogId' | 'heroCardId' | 'addRewards' | 'unlockFeature'>> | null | undefined,
+): boolean {
+    if (!rule) return false;
+    if (typeof rule.bubbleText !== 'string' || rule.bubbleText.trim() === '') return false;
+    if (typeof rule.dialogId === 'string' && rule.dialogId.trim() !== '') return false;
+    if (typeof rule.afterDialogId === 'string' && rule.afterDialogId.trim() !== '') return false;
+    if (typeof rule.unlockFeature === 'string' && rule.unlockFeature.trim() !== '') return false;
+    if (Number(rule.heroCardId) > 0) return false;
+    if (Array.isArray(rule.addRewards) && rule.addRewards.length > 0) return false;
+    return true;
+}
+
 export function rescueRuleOfCell(
     rules: ReadonlyMap<number, ITerritoryChestRescueRule> | null | undefined,
     cellId: number,

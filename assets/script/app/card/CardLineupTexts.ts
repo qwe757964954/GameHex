@@ -49,7 +49,7 @@ export const CARD_LINEUP_TEXTS = {
     upgradeCardRow: '卡牌',
     upgradeExpRow: '经验',
     /** 金矿（`mineLevelUp`）第二条材料是货币，不是经验。 */
-    upgradeCoinRow: '金币',
+    upgradeCoinRow: '钻石',
     upgradeExpDetail: '通用',
     upgradeExpDetailJoin: ' + 兵种 ',
     upgradeLevelArrow: ' → ',

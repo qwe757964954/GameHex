@@ -21,7 +21,7 @@ import { ITEM_TABLE } from '../../core/config/TableNames';
 import { NetRequestStatus } from '../net/RequestGuard';
 const { ccclass, property } = _decorator;
 
-const GOLD_ICON_PATH = 'icons/resource/图标_铜币';
+const GOLD_ICON_PATH = 'icons/resource/图标_幻灵玉';
 const WATER = {
     duration: 450,
     initialDepth: 0.76,

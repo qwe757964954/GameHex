@@ -934,7 +934,7 @@ test('招募面板绑定新版详情卡、4张预览卡及未改动的单抽十�
 test('招募独立弹窗继承 PopupBase 支持空白关闭、概率列表及结算进度展示', () => {
     const rateList = recruitRateItems(configs, rows<RecruitDrop>('refSmallAll', 'itemBoxPro'), recruit.rewards[0].resId);
     assert.equal(rateList.length, 6);
-    assert.deepEqual(rateList.map(r => r.name), ['金币', '图纸', '普通箭塔碎片', '电塔碎片', '守卫塔碎片', '机器守卫碎片']);
+    assert.deepEqual(rateList.map(r => r.name), ['钻石', '图纸', '普通箭塔碎片', '电塔碎片', '守卫塔碎片', '机器守卫碎片']);
     assert.equal(rateList[0].tone, RecruitItemTone.Gold);
     assert.equal(rateList[0].isPiece, false);
     assert.equal(rateList[3].tone, RecruitItemTone.Green);

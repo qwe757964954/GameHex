@@ -1,10 +1,12 @@
 import { _decorator, Button, Label, Node } from 'cc';
 import { PanelHeader } from '../common/PanelHeader';
+import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { friendRepository, type FriendRequestResult, type IFriendRepository, type IFriendSnapshot } from './FriendRepository';
 import { FriendGetEndRow } from './FriendGetEndRow';
+import { FriendRowEvent } from './FriendEvents';
 import { buildFriendRowView, IFriendRowView, pickGetEndRows } from './FriendTable';
 import {
     FRIEND_ROW_TEXTS,
@@ -40,17 +42,22 @@ export class FriendGetEndPage extends PopupBase {
 
     private rows: IFriendRowView[] = [];
 
-    private rowIds: string[] = [];
-
     private busy = false;
 
     private revision = 0;
 
     protected onInit(): void {
         this.header.bindClose(() => this.onCloseClick());
-        this.bind(this.getEndOneKeyButton, this.onGetEndOneKeyClick);
+        this.getEndOneKeyButton.on(Button.EventType.CLICK, this.onGetEndOneKeyClick, this);
+
+        EventMgr.instance.on(FriendRowEvent.GetEnd, this.onGetEnd, this);
 
         this.rowList.renderItemFn = (node, index) => this.renderRow(node, index);
+    }
+
+    onDestroy(): void {
+        EventMgr.instance.offTarget(this);
+        super.onDestroy();
     }
 
     protected async onOpen(): Promise<void> {
@@ -80,10 +87,8 @@ export class FriendGetEndPage extends PopupBase {
 
         const data = pickGetEndRows(snapshot.friendRows);
         const views: IFriendRowView[] = [];
-        const ids: string[] = [];
         for (let index = 0; index < data.length; index++) {
             const row = data[index];
-            ids.push(row.id);
             views.push(buildFriendRowView('take', row, FRIEND_ROW_TEXTS, {
                 nowMs: snapshot.now,
                 deleteMode: false,
@@ -95,7 +100,6 @@ export class FriendGetEndPage extends PopupBase {
             }));
         }
         this.rows = views;
-        this.rowIds = ids;
 
         this.rowList.refreshList(views);
         this.rowList.scrollToTop(false);
@@ -104,8 +108,6 @@ export class FriendGetEndPage extends PopupBase {
     private renderRow(node: Node, index: number): void {
         const row = node.getComponent(FriendGetEndRow);
 
-        row.onAction = () => this.dispatchRow(this.rowIds[index], (id) => void this.onGetEnd(id));
-
         const view = this.rows[index];
         if (!view) {
             row.hide();
@@ -113,11 +115,6 @@ export class FriendGetEndPage extends PopupBase {
         }
         node.active = true;
         row.render(view);
-    }
-
-    private dispatchRow(id: string | undefined, action: (id: string) => void): void {
-        if (!id) return;
-        action(id);
     }
 
     private onCloseClick(): void {
@@ -144,15 +141,6 @@ export class FriendGetEndPage extends PopupBase {
 
     private hasLeftGetTimes(): boolean {
         return (this.snapshot?.leftGetTimes ?? 0) > 0;
-    }
-
-    private bind(node: Node, handler: () => void): void {
-        const button = node.getComponent(Button);
-        if (!button) {
-            console.warn(`[Friend] ${node.name} 上没有 cc.Button，点击不会生效`);
-            return;
-        }
-        button.node.on(Button.EventType.CLICK, handler, this);
     }
 
     private async runRequest(make: () => Promise<FriendRequestResult>, okTip: string): Promise<void> {

@@ -1,6 +1,6 @@
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { readRefRowsSafe } from '../common/TableRead';
-import { resBarCellOfRefId, resBarIconSpritePath } from '../common/ResTypes';
+import { resBarCellOfRefId, resBarIconSpritePath, equipIconArtPath } from '../common/ResTypes';
 import {
     accessRefsOf,
     itemNumberTextOf,
@@ -15,7 +15,7 @@ import type {
     IItemRow,
 } from './ItemDetailTable';
 
-import { GAME_CONFIG_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
+import { EQUIP_TABLE, GAME_CONFIG_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 
 export interface IItemDetailSnapshot {
     readonly row: IItemRow | null;
@@ -71,7 +71,16 @@ class ItemDetailRepositoryImpl implements IItemDetailRepository {
             }
         }
         if (!row) {
-            console.warn(`[ItemDetail] 物品配置缺失 resId=${resId}（item / roleProperty 均未找到）`);
+            const equips = await readRows(EQUIP_TABLE);
+            const raw = equips.find(value => value && typeof value === 'object'
+                && Number((value as Record<string, unknown>).resId) === resId);
+            if (raw) {
+                const equip = raw as Record<string, unknown>;
+                row = parseItemRow({ ...equip, desc: '', icon: equipIconArtPath(equip.icon), useJump: 0 });
+            }
+        }
+        if (!row) {
+            console.warn(`[ItemDetail] 物品配置缺失 resId=${resId}（item / roleProperty / equip 均未找到）`);
         }
 
         const ownedCount = Number.isFinite(owned) ? owned : 0;

@@ -7,7 +7,7 @@ export const STORE_TEXTS = {
     costNotEnough: '货币不足',
     soldOut: '已售罄',
     coolingDown: '冷却中，请稍后再试',
-    gachaTip: '是否花费{0}金币进行抽奖？',
+    gachaTip: '是否花费{0}钻石进行抽奖？',
     probabilityTitle: '概率说明',
     adNotReady: '广告暂不可用，请稍后再试',
     adUsedUp: '今日观看次数已用完',

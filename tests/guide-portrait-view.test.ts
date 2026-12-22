@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
-import { getGuidePortraitAsset } from '../assets/script/app/guide/model/GuideDialogConfig';
+import { getGuidePortraitAsset, getGuidePortraitSide } from '../assets/script/app/guide/model/GuideDialogConfig';
 import { fitGuidePortrait } from '../assets/script/app/guide/model/GuidePresentation';
 
 // 执行真实显隐与实例化方法，保留父节点失活会隐藏骨骼子节点的引擎语义。
@@ -14,7 +14,7 @@ const view = source.statements.find(node => ts.isClassDeclaration(node) && node.
 // 一起搬进沙箱，否则 `applyPortrait` 里那次摆放会打空。
 const methods = view.members.filter(node => ts.isMethodDeclaration(node)
     && ['applyPortrait', 'hidePortrait', 'ensureNpc', 'fitNpc', 'setNodeSize', 'placePortrait',
-        'portraitFoot', 'portraitDropX', 'dialogTopY', 'portraitBoxWidth']
+        'placeSpeakerName', 'portraitFoot', 'portraitDropX', 'dialogTopY', 'portraitBoxWidth']
         .includes(node.name.getText(source)));
 
 class PortraitNode {
@@ -50,7 +50,7 @@ function fixture() {
     let instances = 0;
     runInNewContext(ts.transpileModule(`exports.PortraitView = class { ${methods.map(node => node.getText(source)).join('\n')} };`, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-    }).outputText, { exports, console, getGuidePortraitAsset, PORTRAIT_DIALOG_GAP: 48,
+    }).outputText, { exports, console, getGuidePortraitAsset, getGuidePortraitSide, PORTRAIT_DIALOG_GAP: 48,
         fitGuidePortrait, PORTRAIT_MAX_WIDTH_RATIO: 0.4, PORTRAIT_BOX_WIDTH_RATIO: 149 / 720, PORTRAIT_SINK_RATIO: 0.25, PORTRAIT_SIDE_INSET: 0, PORTRAIT_DEFAULT_SIDE: -1,
         GUIDE_PORTRAIT_SPINE_NODE_NAME: 'spine',
         UITransform: class {}, Sprite: { SizeMode: { CUSTOM: 0 } },
@@ -78,35 +78,39 @@ function fixture() {
     labelNode.setPosition(-220, 75);
     const frames = new Map<string, object>([
         ['image/guide/guide_elis', { originalSize: { width: 500, height: 800 } }],
+        ['image/guide/guide_adventurer', { originalSize: { width: 719, height: 1589 } }],
         ['skel/豌豆射手/豌豆射手', { name: '豌豆射手' }],
     ]);
     const host = Object.assign(new exports.PortraitView(), {
         portraitNode: node, portraitSprite: sprite, frames, npcNode: null as PortraitNode | null,
         currentMaskType: 'full', focusKey: '', portraitHeight: 700,
-        portraitSide: -1 as 1 | -1, portraitShown: false, portraitSuppressed: false,
+        portraitSide: -1 as 1 | -1, portraitHomeSide: -1 as 1 | -1,
+        portraitShown: false, portraitSuppressed: false,
         hostTransform: { width: 720, height: 1560 }, dialogWidget: { bottom: 168 }, dialogTransform: { width: 660, height: 184 },
         namePlateTransform: { width: 200, height: 54, anchorY: 0.5, node: plateNode },
         nameLabelNode: labelNode,
+        namePlateHomeX: 220, namePlateHomeY: 75, nameLabelHomeX: 220, nameLabelHomeY: 75,
     });
     return { host, node, sprite, frames, plate: plateNode, label: labelNode, instances: () => instances };
 }
 
-test('静图与骨骼都贴着对话框左侧边框站，脚点沉入对话框 1/4 高度', () => {
+test('静图与骨骼都贴着对话框固有侧边框站，冒险家在右、艾莉丝/豌豆游侠在左，脚点沉入对话框 1/4 高度', () => {
     const f = fixture();
     for (const height of [1280, 1560]) {
         f.host.hostTransform.height = height;
         for (const bottom of [168, 392]) {
             f.host.dialogWidget.bottom = bottom;
-            for (const speaker of ['埃莉斯', '豌豆游侠']) {
+            for (const [speaker, side] of [['埃莉斯', -1], ['豌豆游侠', -1], ['冒险家', 1]] as const) {
                 f.host.applyPortrait(speaker);
                 const dialogTop = -height / 2 + bottom + 184;
                 // 脚点 = 对话框顶 − 立绘高的 1/4（`PORTRAIT_SINK_RATIO`）。
                 // 2026-12-09：12-07 那次「整体上抬 50px」撤了，角色下移 50px 只露半身。
                 const foot = dialogTop - f.host.portraitDisplayHeight * 0.25;
                 assert.ok(Math.abs(f.node.positionY - foot) < 1e-6, '脚点只沉进对话框 1/4 高度，不再上抬');
-                // 立绘左缘贴对话框左边框（2026-12-07 口径：NPC 站左、选项按钮让到右边）。
-                const x = -(660 / 2 - f.host.portraitDisplayWidth / 2);
-                assert.ok(Math.abs(f.node.positionX - x) < 1e-6, '两位角色都贴左侧边框');
+                // 立绘贴着固有侧边框（艾莉丝/豌豆游侠左、冒险家右）。
+                const x = side * (660 / 2 - f.host.portraitDisplayWidth / 2);
+                assert.ok(Math.abs(f.node.positionX - x) < 1e-6, `${speaker} 应贴${side === 1 ? '右' : '左'}侧边框`);
+                assert.equal(f.host.portraitHomeSide, side);
             }
         }
     }
@@ -183,29 +187,44 @@ test('骨骼与静图来回切时按当前宿主宽度重算实际节点尺寸',
         '骨骼节点只建一次，但切回来必须重新算尺寸');
 });
 
-// 用户 2026-12-11：「新手对话的预制和实际效果不一致，按照预制的位置摆放」。
-// 名字牌是 prefab 版式的一部分，运行时一律不许挪 —— 立绘怎么站、让到哪一侧都不动它；
-// `DialogBox` 整棵子树又在 `Portrait` 之后（兄弟越后越上层），所以名字牌天然压在角色身上。
-test('名字底板与名字文本始终停在 prefab 原位，立绘换边也不跟着走', () => {
-    const HOME_X = -220; // prefab 里 NamePlate / NameLab 的 _lpos.x
-    const HOME_Y = 75;   // 骑在框体上沿（框高 184，上沿 92）
+// 2026-12-21：用户要求冒险家形象摆在对话框右侧（右对齐），豌豆游侠 / 艾莉丝仍站左侧。
+// 名字牌（NamePlate）与名字文本（NameLab）按说话人固有侧别镜像到 ±220、y=75；
+// 焦点避让临时换边（`portraitSide` 变化）不搬名字牌。
+test('名字底板与名字文本按说话人换边：冒险家在右 +220，豌豆游侠/艾莉丝在左 -220', () => {
+    const HOME_X = 220; // prefab 里 NamePlate / NameLab 的 _lpos.x（-220）的镜像基准
+    const HOME_Y = 75;  // 骑在框体上沿（框高 184，上沿 92）
     const f = fixture();
     const place = () => (f.host as unknown as { placePortrait(): void }).placePortrait();
 
     f.host.applyPortrait('豌豆游侠');
     place();
-    assert.ok(Math.abs(f.plate.positionX - HOME_X) < 1e-6, '有立绘也停在原位');
-    assert.ok(Math.abs(f.plate.positionY - HOME_Y) < 1e-6, 'y 也按 prefab，不跟着立绘脚点走');
-    assert.ok(Math.abs(f.label.positionX - HOME_X) < 1e-6, '名字文本同样不动');
+    assert.ok(Math.abs(f.plate.positionX + HOME_X) < 1e-6, '豌豆游侠名字牌在左侧');
+    assert.ok(Math.abs(f.plate.positionY - HOME_Y) < 1e-6, 'y 不跟着立绘脚点走');
+    assert.ok(Math.abs(f.label.positionX + HOME_X) < 1e-6, '名字文本同样在左侧');
 
-    // 立绘让到右侧（孔占了左边）：名字牌还是原位，不镜像。
-    f.host.portraitSide = 1;
-    place();
-    assert.ok(Math.abs(f.plate.positionX - HOME_X) < 1e-6, '立绘换边也不许挪名字牌');
+    f.host.applyPortrait('艾莉丝');
+    assert.ok(Math.abs(f.plate.positionX + HOME_X) < 1e-6, '艾莉丝名字牌在左侧');
 
-    // 没有立绘（这句说话人没配 / 被孔挡住收起）：本来就是原位。
-    f.host.hidePortrait();
+    f.host.applyPortrait('冒险家');
     place();
-    assert.ok(Math.abs(f.plate.positionX - HOME_X) < 1e-6, '没立绘仍是原位');
-    assert.ok(Math.abs(f.label.positionX - HOME_X) < 1e-6, '名字文本仍在原位');
+    assert.ok(Math.abs(f.plate.positionX - HOME_X) < 1e-6, '冒险家名字牌右对齐到 +220');
+    assert.ok(Math.abs(f.label.positionX - HOME_X) < 1e-6, '冒险家名字文本也在右侧');
+    assert.ok(Math.abs(f.node.positionX - (660 / 2 - f.host.portraitDisplayWidth / 2)) < 1e-6, '冒险家立绘在右侧');
+    assert.equal(f.host.portraitHomeSide, 1);
+
+    // 焦点避让临时让到左侧（`portraitSide` 变化）时不搬名字牌；名字始终跟说话人走。
+    f.host.portraitSide = -1;
+    place();
+    assert.ok(Math.abs(f.plate.positionX - HOME_X) < 1e-6, '避让换边不挪名字牌');
+
+    // 换回左侧说话人：名字牌回左侧。
+    f.host.applyPortrait('豌豆游侠');
+    assert.ok(Math.abs(f.plate.positionX + HOME_X) < 1e-6, '换回左侧说话人时回左侧');
+
+    // 缺立绘资源时名字牌依旧按说话人侧别摆（冒险家）。
+    f.host.applyPortrait('冒险家');
+    f.frames.clear();
+    f.host.applyPortrait('冒险家');
+    assert.equal(f.node.activeInHierarchy, false);
+    assert.ok(Math.abs(f.plate.positionX - HOME_X) < 1e-6, '缺立绘也不影响名字牌对齐');
 });

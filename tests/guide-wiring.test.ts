@@ -291,11 +291,13 @@ test('立绘不按 maskType 一刀切：hole 步先换边、两侧都挡才收�
         '立绘不许再按 maskType 一刀切藏掉');
     assert.match(src, /private syncPortraitSuppression\(focusVisible: boolean, halfWidth: number, halfHeight: number\): void \{/,
         '避让判据要有独立入口（每帧被 placeFocusRing 调）');
-    // 三级让位：默认侧（2026-12-07 起是左侧）站得下 → 换另一侧 → 两侧都挡才收。
-    assert.match(src, /const otherSide: 1 \| -1 = PORTRAIT_DEFAULT_SIDE === 1 \? -1 : 1;/,
-        '换边的那一侧由默认侧推出来，不许再写死右 → 左');
-    assert.match(src, /if \(!this\.portraitHitsFocus\(halfWidth, halfHeight, PORTRAIT_DEFAULT_SIDE\)\) \{\s*\n\s*this\.applyPortraitPlacement\(PORTRAIT_DEFAULT_SIDE, false\);\s*\n\s*\} else if \(!this\.portraitHitsFocus\(halfWidth, halfHeight, otherSide\)\) \{\s*\n\s*this\.applyPortraitPlacement\(otherSide, false\);\s*\n\s*\} else this\.applyPortraitPlacement\(this\.portraitSide, true\);/,
-        '三级让位：默认侧 → 另一侧 → 才收');
+    // 三级让位：说话人固有侧（艾莉丝/豌豆游侠左、冒险家右）站得下 → 换另一侧 → 两侧都挡才收。
+    assert.match(src, /const homeSide = this\.portraitHomeSide;/,
+        '默认侧取说话人固有侧（冒险家右、其它左），不许写死左');
+    assert.match(src, /const otherSide: 1 \| -1 = homeSide === 1 \? -1 : 1;/,
+        '换边的那一侧由固有侧推出来，不许再写死右 → 左');
+    assert.match(src, /if \(!this\.portraitHitsFocus\(halfWidth, halfHeight, homeSide\)\) \{\s*\n\s*this\.applyPortraitPlacement\(homeSide, false\);\s*\n\s*\} else if \(!this\.portraitHitsFocus\(halfWidth, halfHeight, otherSide\)\) \{\s*\n\s*this\.applyPortraitPlacement\(otherSide, false\);\s*\n\s*\} else this\.applyPortraitPlacement\(this\.portraitSide, true\);/,
+        '三级让位：固有侧 → 另一侧 → 才收');
     assert.match(src, /this\.syncPortraitSuppression\(visible, focusHalfWidth, focusHalfHeight\);/,
         '`placeFocusRing` 末尾必须调它（孔和立绘都是那一帧刚算出来的）');
     assert.match(src, /if \(side === this\.portraitSide && suppress === this\.portraitSuppressed\) return;/,

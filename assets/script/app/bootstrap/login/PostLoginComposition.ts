@@ -19,6 +19,8 @@ import { resetGameViewClickSession } from '../../main/GameViewClickService';
 import { newTreasureRepository } from '../../main/NewTreasureSession';
 import { TerritoryChapterInfoRepository, configureTerritoryChapterInfoGateway, configureTerritoryChapterInfoStorage } from '../../territory/application/TerritoryChapterInfoRepository';
 import { GameNetTerritoryChapterInfoGateway } from '../../territory/application/TerritoryChapterInfoGateway';
+import { TerritoryChapterCellStateRepository, configureTerritoryChapterCellStateGateway } from '../../territory/application/TerritoryChapterCellStateRepository';
+import { GameNetTerritoryChapterCellStateGateway } from '../../territory/application/TerritoryChapterCellStateGateway';
 import { createTerritoryChapterInfoStorage } from '../../territory/application/TerritorySaveStoreAdapter';
 
 /** 每次进入持有独立控制器，启动遮罩仅在 Main 首屏完成后交给接续流程。 */
@@ -105,9 +107,12 @@ export class PostLoginComposition extends ControllerBase {
     }
 }
 
+let chapterInfoWatch: (() => void) | null = null;
+
 function bootstrapPostLoginIdentity(params: unknown): void {
     configureTerritoryChapterInfoStorage(createTerritoryChapterInfoStorage);
     configureTerritoryChapterInfoGateway(() => new GameNetTerritoryChapterInfoGateway());
+    configureTerritoryChapterCellStateGateway(() => new GameNetTerritoryChapterCellStateGateway());
     let owner = resolvePostLoginIdentity(params, null);
     if (!owner) {
         try {
@@ -125,12 +130,26 @@ function bootstrapPostLoginIdentity(params: unknown): void {
     limitTimeActRepository.reset();
     resetGuideSessionSync();
     resetGameViewClickSession();
+    const cellState = TerritoryChapterCellStateRepository.instance;
     if (!owner) {
+        cellState.clear();
         console.warn('[PostLoginComposition] 缺少有效角色身份，跳过章节汇总拉取');
         return;
     }
     const repository = TerritoryChapterInfoRepository.instance;
     repository.bindOwner(owner.roleId, owner.serverId);
+    cellState.bindOwner(owner.roleId, owner.serverId);
+    if (chapterInfoWatch) chapterInfoWatch();
+    chapterInfoWatch = repository.subscribe(() => {
+        const chapters = repository.current?.chapters;
+        if (chapters && chapters.length) void cellState.syncChapters(chapters);
+    });
     // 账号仓库持有共享后台同步，流程退出不清空其快照。
-    void repository.refresh().catch(error => console.warn('[PostLoginComposition] 章节汇总刷新失败', error));
+    void repository.refresh()
+        .then(() => {
+            const chapters = repository.current?.chapters;
+            if (chapters && chapters.length) return cellState.syncChapters(chapters);
+            return undefined;
+        })
+        .catch(error => console.warn('[PostLoginComposition] 章节汇总刷新失败', error));
 }

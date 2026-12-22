@@ -5359,6 +5359,11 @@ message CmdRankMatchInfoRspMsg {
   required CmdRankMatchData info = 1; // 排位赛信息
 }
 
+// 广播排位赛信息
+message CmdRankMatchInfoBroMsg {
+  required CmdRankMatchData info = 1; // 排位赛信息
+}
+
 // 请求排位赛排行榜
 message CmdRankMatchRankListReqMsg {
   required uint32 page = 1; // 页码(从1开始)
@@ -5427,6 +5432,176 @@ message CmdRankMatchRefreshBroMsg {
 // 推送 匹配整体失效(手动换批或赛季重置)
 message CmdRankMatchInvalidateBroMsg {
   required uint32 batchVersion = 1; // 批次版本
+}
+
+
+// ==================== 大地图(SLG) 集结战斗协议 ====================
+
+// 集结队伍成员信息
+message RallyMemberInfo {
+  required uint64 roleId = 1; // 玩家id
+  required uint32 unitType = 2; // 席位类型 1=真人(发起/邀请/手动加入) 2=自动加入托管
+  optional CmdCommonRole role = 3; // 玩家基础信息
+}
+
+// 集结队伍详情
+message RallyTeamInfo {
+  required uint64 teamId = 1; // 队伍id(=队长roleId)
+  required uint32 targetId = 2; // 目标野怪id(monsterId)
+  required uint64 leaderId = 3; // 队长id
+  required uint32 capacity = 4; // 队伍容量(rallyNum, 最多4)
+  required uint32 state = 5; // 状态 1=集结中 2=开战中
+  optional uint32 curCount = 6; // 当前人数
+  optional uint32 targetLevel = 7; // 目标野怪等级(monsterLevel)
+  optional uint32 countdownEndAt = 8; // 集结倒计时结束时间戳(秒)
+  optional uint32 damageBonusPct = 9; // 当前伤害加成(百分点, 按当前人数取档)
+  repeated RallyMemberInfo members = 10; // 成员列表
+}
+
+// 集结队伍摘要(手动加入列表展示)
+message RallyTeamBriefInfo {
+  required uint64 teamId = 1; // 队伍id
+  required uint32 targetId = 2; // 目标野怪id(monsterId)
+  optional uint32 targetLevel = 3; // 目标野怪等级
+  required uint32 curCount = 4; // 当前人数
+  required uint32 capacity = 5; // 队伍容量
+  optional uint32 remainSeconds = 6; // 剩余倒计时(秒)
+  optional uint64 leaderPower = 7; // 队长战力
+  optional string leaderName = 8; // 队长昵称
+}
+
+// 自动加入类型信息
+message AutoJoinTypeInfo {
+  required uint32 typeId = 1; // 类型id 1=精英野怪
+  optional string name = 2; // 类型名
+  optional uint32 staminaCost = 3; // 单次消耗体力
+  optional uint32 queueCount = 4; // 当前排队队伍数
+  optional uint32 queueMax = 5; // 排队上限
+}
+
+// 自动加入状态信息
+message AutoJoinStateInfo {
+  required uint32 state = 1; // 状态 1=开启 2=已关闭
+  optional uint32 remainSeconds = 2; // 剩余持续秒数
+  optional uint32 usedCount = 3; // 已参与次数
+  optional uint32 totalCount = 4; // 总参与次数(autoJoinMaxCount)
+  optional uint32 prepaidStamina = 5; // 已预扣体力
+  repeated AutoJoinTypeInfo joinTypes = 6; // 加入类型列表
+  optional uint32 closeReason = 7; // 关闭原因 1=到期 2=次数用完 3=手动停止
+}
+
+// 大地图 发起集结
+message CmdRallyCreateReqMsg {
+  required uint32 targetId = 1; // 目标野怪id(monsterId)
+}
+
+// 大地图 响应发起集结
+message CmdRallyCreateRspMsg {
+  required uint32 succ = 1; // 1成功
+  optional RallyTeamInfo team = 2; // 队伍详情
+}
+
+// 大地图 请求集结队伍列表(手动加入)
+message CmdRallyListReqMsg {
+  optional uint32 levelMin = 1; // 目标等级下限(0=不限)
+  optional uint32 levelMax = 2; // 目标等级上限(0=不限)
+  optional uint64 cursor = 3; // 翻页游标(首次传0)
+}
+
+// 大地图 响应集结队伍列表
+message CmdRallyListRspMsg {
+  required uint32 succ = 1; // 1成功
+  repeated RallyTeamBriefInfo teams = 2; // 队伍摘要(最多 manualJoinListLimit 条)
+  optional uint32 hasMore = 3; // 是否还有更多 1=是
+  optional uint64 nextCursor = 4; // 下一页游标
+}
+
+// 大地图 手动加入集结
+message CmdRallyJoinReqMsg {
+  required uint64 teamId = 1; // 队伍id
+}
+
+// 大地图 响应手动加入集结
+message CmdRallyJoinRspMsg {
+  required uint32 succ = 1; // 1成功
+  optional RallyTeamInfo team = 2; // 队伍详情
+}
+
+// 大地图 立即战斗
+message CmdRallyStartReqMsg {
+  required uint64 teamId = 1; // 队伍id
+}
+
+// 大地图 响应立即战斗
+message CmdRallyStartRspMsg {
+  required uint32 succ = 1; // 1成功
+}
+
+// 大地图 解散集结
+message CmdRallyDisbandReqMsg {
+  required uint64 teamId = 1; // 队伍id
+}
+
+// 大地图 响应解散集结
+message CmdRallyDisbandRspMsg {
+  required uint32 succ = 1; // 1成功
+}
+
+// 大地图 退出集结(队员主动退出; 队长退出则触发队长顺延或解散)
+message CmdRallyQuitReqMsg {
+  required uint64 teamId = 1; // 队伍id
+}
+
+// 大地图 响应退出集结
+message CmdRallyQuitRspMsg {
+  required uint32 succ = 1; // 1成功
+}
+
+// 大地图 踢出成员(仅队长)
+message CmdRallyKickReqMsg {
+  required uint64 teamId = 1; // 队伍id
+  required uint64 memberId = 2; // 被踢成员id
+}
+
+// 大地图 响应踢出成员
+message CmdRallyKickRspMsg {
+  required uint32 succ = 1; // 1成功
+}
+
+// 大地图 广播集结队伍信息
+message CmdRallyTeamBroMsg {
+  required uint64 teamId = 1; // 队伍id
+  required uint32 reason = 2; // 广播原因 1=成员加入 2=成员离开 3=开战 4=解散 5=倒计时结束 6=队长顺延
+  optional RallyTeamInfo team = 3; // 队伍详情
+}
+
+// 大地图 开启自动加入
+message CmdAutoJoinSetReqMsg {
+  repeated uint32 joinTypes = 1; // 加入类型 1=精英野怪
+  optional uint32 count = 2; // 参与次数(<=autoJoinMaxCount)
+  required CmdBattleRoleAttr attr = 3; // 出战数据
+}
+
+// 大地图 响应开启自动加入
+message CmdAutoJoinSetRspMsg {
+  required uint32 succ = 1; // 1成功
+  optional AutoJoinStateInfo state = 2; // 自动加入状态
+}
+
+// 大地图 停止自动加入
+message CmdAutoJoinStopReqMsg {
+}
+
+// 大地图 响应停止自动加入
+message CmdAutoJoinStopRspMsg {
+  required uint32 succ = 1; // 1成功
+  optional AutoJoinStateInfo state = 2; // 停止后状态(含退还体力)
+}
+
+// 大地图 广播自动加入状态
+message CmdAutoJoinBroMsg {
+  required uint32 reason = 1; // 广播原因 1=开启 2=关闭 3=参战成功 4=结算完成
+  optional AutoJoinStateInfo state = 2; // 自动加入状态
 }
 
 // 游戏接口ID类型枚举
@@ -5685,6 +5860,15 @@ enum MessageId {
     CmdSlgBuildCollectRspMsg = 1353318189; //大地图 领取资源产出
     CmdSlgBuildUnlockQueueRspMsg = 1478251158; //大地图 解锁建造队列	
     CmdGameViewClickRspMsg = 463153146; //玩家 请求点击界面
+    CmdRallyCreateRspMsg = 1720864849; //大地图 发起集结
+    CmdRallyListRspMsg = 220799441; //大地图 请求集结队伍列表(手动加入)
+    CmdRallyJoinRspMsg = 1375712605; //大地图 手动加入集结
+    CmdRallyStartRspMsg = 765447819; //大地图 立即战斗
+    CmdRallyDisbandRspMsg = 1822894058; //大地图 解散集结
+    CmdRallyQuitRspMsg = 1224619326; //大地图 退出集结(队员主动退出; 队长退出则触发队长顺延或解散)
+    CmdRallyKickRspMsg = 1095447175; //大地图 踢出成员(仅队长)
+    CmdAutoJoinSetRspMsg = 479373202; //大地图 开启自动加入
+    CmdAutoJoinStopRspMsg = 810844088; //大地图 停止自动加入	
 	CmdSpiritAnimalLevelUpRspMsg = 2051518427; //灵兽升级
 	CmdSpiritAnimalStepUpRspMsg = 1991681903; //灵兽升阶
 	CmdSpiritAnimalBattleRspMsg = 1439043070; //灵兽上阵
@@ -5768,6 +5952,7 @@ enum MessageId {
     CmdPvpHeroInfoBroMsg = 1032394394; //广播英雄信息
     CmdBattleResultBroMsg = 921618703; //响应战斗结果(广播)
     CmdTowerDefenceActiveBroMsg = 1868658327; //防御塔 激活广播
+    CmdRankMatchInfoBroMsg = 1456958065; //广播排位赛信息
     CmdRankMatchGradeUpBroMsg = 1494861419; //推送 段位晋级
     CmdRankMatchFormalUnlockBroMsg = 1775588916; //推送 解锁正式匹配
     CmdRankMatchRefreshBroMsg = 1278161118; //推送 匹配局部刷新(结算后)
@@ -5779,6 +5964,8 @@ enum MessageId {
     CmdSlgGameInfoBroMsg = 1546899562; //大地图 广播slg玩法信息
 	CmdSlgGameRoleInfoBroMsg = 582176172; //大地图 广播slg玩家信息
     CmdSlgBuildInfoBroMsg = 1860748310; //大地图 广播建造信息
+    CmdRallyTeamBroMsg = 2085951697; //大地图 广播集结队伍信息
+    CmdAutoJoinBroMsg = 1550472565; //大地图 广播自动加入状态	
 	CmdTeamDetailBroMsg = 1366910774; //队伍详情广播
 	CmdTeamDisbandBroMsg = 2097470162; //队伍解散广播
 	CmdTeamInviteBroMsg = 1608465022; //邀请组队

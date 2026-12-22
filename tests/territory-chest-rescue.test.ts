@@ -233,17 +233,34 @@ test('★真表：巡逻宝箱 1-1 的解锁展示项是 18001 × 1、标识 her
     };
     const record = Object.fromEntries(table.k.map((key, index) => [key, table.v[0][index]]));
     // 12-14 承载格从 387 迁到 267（地图里两组巡逻宝箱对调了 `battleId`），12-15 曾随
-    // 「9 片并列锚点统一到视觉中心」迁到 246，晚间用户裁决全部迁回 267。
+    // 「9 片并列锚点统一到视觉中心」迁到 246，晚间用户裁决全部迁回 267；
+    // 2026-12-21 用户再裁决：野怪宝箱从 267 挪到 247（267 只摆女主 +「救救我！」气泡）。
     // 这条断言故意钉「表指向的格子确实还在地图上」—— 下次地图再挪格会先红在这里。
-    assert.equal(record.cellId, 267, '第一章那只带模型的巡逻宝箱');
+    assert.equal(record.cellId, 247, '第一章那只带模型的巡逻宝箱');
     const map = JSON.parse(readFileSync('assets/resources/config/territory-maps/chapter_01.json', 'utf8')) as {
         sites: { type: string; cellId: number; buildingId?: string }[];
     };
     const site = (map.sites ?? []).find((entry) => entry.cellId === record.cellId);
     assert.equal(site?.type, 'patrolChest', '救援格必须仍是巡逻宝箱站点');
     assert.equal(site?.buildingId, '69021', '承载格要带模型，否则「箱子 + 主角」都没有落脚点');
+    const oldSite = (map.sites ?? []).find((entry) => entry.cellId === 267);
+    assert.equal(oldSite?.type, 'patrolChest', '267 仍是同一片巡逻区（预告承载格）');
+    assert.equal(oldSite?.buildingId, '', '267 不再放宝箱模型（只站女主）');
+    assert.equal((oldSite as { patrolId?: number } | undefined)?.patrolId, undefined, '267 不再有野怪锚点');
     assert.equal(record.unlockFeature, 'hero');
     // 用户 12-09：「数量改为 1」。改数量要同步这条用例（面板直接读它显示）。
     assert.deepEqual((record.addReward as { resId: number; number: number }[]).map((item) => [item.resId, item.number]),
         [[18001, 1]]);
+    // 267 纯气泡行：只喊「救救我！」，不带开箱 / 对话 / 奖励 / 主角卡（女主走预告卡面 1001）。
+    const bubbleOnly = table.v.find((row) => row[table.k.indexOf('cellId')] === 267);
+    assert.ok(bubbleOnly, '救援宝箱表缺 267 女主气泡行');
+    const bubble = Object.fromEntries(table.k.map((key, index) => [key, bubbleOnly![index]]));
+    assert.equal(bubble.bubbleText, '救救我！');
+    assert.equal(bubble.dialogId, '');
+    assert.equal(bubble.afterDialogId, '');
+    assert.equal(bubble.heroCardId, 0);
+    assert.equal(bubble.unlockFeature, '');
+    assert.deepEqual(bubble.addReward, []);
+    assert.equal(bubble.bubbleSeconds, 3);
+    assert.equal(bubble.conditionSeconds, 12);
 });

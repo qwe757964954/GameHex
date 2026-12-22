@@ -143,7 +143,7 @@ test('公共奖励格美术缓存并发去重，退出登录统一释放引用',
         '../itemdetail/ItemDetailArtLoader': { itemQualityFrameRelPath: () => 'image/common/cu_quality_01' },
         '../itemdetail/ItemDetailTable': { cardItemIdsOf: () => new Set(), itemFrameQualityOf: (q: number) => q },
         './GemReward': { GEM_TABLE: 'gem', GEM_QUALITY_TABLE: 'gemQuality', gemRewardOf: () => null, parseGemRows: () => new Map(), parseGemQualityRows: () => new Map() },
-        './ResTypes': { resBarCellOfRefId: () => null, resBarIconSpritePath: () => '' },
+        './ResTypes': { ResBarCell: { Unknown: 'unknown' }, resBarCellOfRefId: () => null, resBarIconSpritePath: () => '', parseEquipRows: () => new Map() },
     });
     const [first, same] = await Promise.all([
         api.loadRewardItemFrame('image/common/cu_quality_01'),

@@ -1,6 +1,6 @@
 import type { ZCRuntimeRules } from '../ZCGameRuntimeConfig';
 import { type ZCHexState, type ZCSnapshot, type ZCUnitState, ZCBuildingType, ZCTileState, ZCUnitBattleState } from '../ZCGameTypes';
-import { ZC_OWNER_ORDER, ZCOwner } from '../ZCMapConfig';
+import { sameSide, ZC_OWNER_ORDER, ZCOwner } from '../ZCMapConfig';
 import type { ZCMapGeometry } from '../ZCMapGeometry';
 import type { ZCMatchMap } from '../ZCMatchConfig';
 import { neutralResourceItemOf, ZCNeutralResourceType } from '../ZCNeutralResourceGroup';
@@ -64,12 +64,17 @@ export class ZCCaptureSystem {
 
                 if (!(count > 0)) continue;
                 if (presentCount === 0) { firstOwner = owner; firstCount = count; }
+                else if (sameSide(this.map, firstOwner, owner)) {
+                    firstCount += count;
+                    continue;
+                }
                 presentCount += 1;
             }
 
             if (hex.state === ZCTileState.Ruins || isMonsterTerritory) {
                 if (presentCount === 1) {
-                    if (hex.owner !== firstOwner || hex.state === ZCTileState.Ruins) capture(hex, firstOwner);
+                    if (!sameSide(this.map, hex.owner, firstOwner)) capture(hex, firstOwner);
+                    else if (hex.state === ZCTileState.Ruins && hex.owner !== 'neutral') capture(hex, hex.owner);
                     this.clearProgress(hex);
                 }
                 continue;
@@ -84,7 +89,7 @@ export class ZCCaptureSystem {
             const owner = firstOwner;
             const speed = this.speedMultiplier(firstCount);
 
-            if (hex.owner === owner) {
+            if (sameSide(this.map, hex.owner, owner)) {
                 this.reduceProgress(hex, dt * speed * this.rules.captureDefendMultiplier);
                 continue;
             }

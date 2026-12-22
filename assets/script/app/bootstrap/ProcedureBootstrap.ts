@@ -5,6 +5,7 @@ import { ResourceLoadManager } from '../../core/asset/ResourceLoadManager';
 import { ResourceScope } from '../../core/asset/ResourceScope';
 import { AudioMgr, bindAudioToFramework } from '../../framework/audio/AudioMgr';
 import { FW } from '../../framework/FW';
+import { installNodeEventGuard } from '../../framework/diagnostics/NodeEventGuard';
 import { Log } from '../../framework/log/Log';
 import { ProcedureManager } from '../../framework/procedure/ProcedureManager';
 import { PopupManager } from '../../framework/ui/PopupManager';
@@ -124,6 +125,7 @@ export class ProcedureBootstrap extends Component {
     };
 
     onLoad(): void {
+        installNodeEventGuard();
         // 发布构建收口日志：cc/env 的 DEBUG 只在发布构建里为 false。
         // 编辑器 / 预览为 true；Node 单测沙箱把 cc/env mock 成空对象（undefined）。
         // 两种情况都不触发，避免误关测试与开发期日志。hideLog 保留 warn / error。

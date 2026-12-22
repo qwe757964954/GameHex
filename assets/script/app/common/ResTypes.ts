@@ -1,5 +1,6 @@
 import {
     COMMON_ICON_ART_ROOT,
+    EQUIP_ICON_ART_ROOT,
     RESOURCE_ICON_ART_ROOT,
     spriteFramePath,
     spriteFramePathOf,
@@ -182,6 +183,28 @@ export function parseRolePropertyRows(rows: readonly unknown[]): Map<number, IRe
         });
     }
     return map;
+}
+
+export function equipIconArtPath(icon: unknown): string {
+    const name = typeof icon === 'string' ? icon.trim() : '';
+    return name ? `${EQUIP_ICON_ART_ROOT}/${name}` : '';
+}
+
+export function parseEquipRows(rows: readonly unknown[]): Map<number, IResGoodsInfo> {
+    const out = new Map<number, IResGoodsInfo>();
+    for (const raw of rows ?? []) {
+        const row = asRow(raw);
+        if (!row) continue;
+        const resId = toCount(row.resId);
+        if (resId <= 0) continue;
+        out.set(resId, {
+            name: typeof row.name === 'string' ? row.name : '',
+            quality: toCount(row.quality),
+            icon: equipIconArtPath(row.icon),
+            iconIsPath: true,
+        });
+    }
+    return out;
 }
 
 export function rewardGoodsOf(

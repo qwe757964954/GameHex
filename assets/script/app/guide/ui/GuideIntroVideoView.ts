@@ -1,4 +1,4 @@
-import { _decorator, BlockInputEvents, Button, Component, Layers, Node, Sprite, SpriteFrame, UITransform, Widget, view } from 'cc';
+import { _decorator, BlockInputEvents, Button, Color, Component, Label, Layers, Node, Sprite, SpriteFrame, UITransform, Widget, view } from 'cc';
 import type { GuideIntroSkipLayout } from '../model/GuideIntroVideoConfig';
 
 const { ccclass } = _decorator;
@@ -51,7 +51,7 @@ export class GuideIntroVideoView extends Component {
         rootWidget.alignMode = Widget.AlignMode.ON_WINDOW_RESIZE;
         rootWidget.updateAlignment();
         this.blockerNode = this.createBlocker(layer, size.width, size.height);
-        if (options.skipEnabled && options.normalFrame) {
+        if (options.skipEnabled) {
             this.skipNode = this.createSkipButton(options, layer);
         }
     }
@@ -86,12 +86,22 @@ export class GuideIntroVideoView extends Component {
         skip.layer = layer;
         this.node.addChild(skip);
         const transform = skip.addComponent(UITransform);
-        const sprite = skip.addComponent(Sprite);
-        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-        sprite.type = Sprite.Type.SIMPLE;
-        sprite.spriteFrame = options.normalFrame;
         transform.setContentSize(options.layout.width, options.layout.height);
-        this.skipSprite = sprite;
+        if (options.normalFrame) {
+            const sprite = skip.addComponent(Sprite);
+            sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+            sprite.type = Sprite.Type.SIMPLE;
+            sprite.spriteFrame = options.normalFrame;
+            this.skipSprite = sprite;
+        } else {
+            const label = skip.addComponent(Label);
+            label.string = '跳过';
+            label.fontSize = 24;
+            label.lineHeight = options.layout.height;
+            label.horizontalAlign = Label.HorizontalAlign.CENTER;
+            label.verticalAlign = Label.VerticalAlign.CENTER;
+            label.color = new Color(255, 255, 255, 255);
+        }
         const widget = skip.addComponent(Widget);
         widget.isAlignTop = true;
         widget.isAlignRight = true;

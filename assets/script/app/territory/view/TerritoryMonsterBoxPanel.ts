@@ -30,6 +30,7 @@ import { GuideFocusAnchor } from '../../guide/ui/GuideFocusAnchor';
 import { requestGuideEventStep } from '../../guide/application/GuideEvents';
 import { TERRITORY_CHEST_RESCUE_FOCUS } from '../model/TerritoryChestRescueConfig';
 import {
+    TERRITORY_RESCUE_BUBBLE_SCALE,
     territoryRescueBubbleLiftOf,
 } from '../model/TerritoryChestRescueBubble';
 import { TERRITORY_CHEST_BUBBLE_SHAKE_PX } from '../model/TerritoryChestBubble';
@@ -968,6 +969,7 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
                 }
                 node.layer = host.layer;
                 host.addChild(node);
+                node.setScale(TERRITORY_RESCUE_BUBBLE_SCALE, TERRITORY_RESCUE_BUBBLE_SCALE, 1);
                 node.active = false;
                 this.rescueBubbleShownText = '';
             } catch (error) {

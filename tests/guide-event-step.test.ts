@@ -78,10 +78,16 @@ test('救援段：主链 6-1 播 D12 → 8-2 播 D20；旁支 8-1 挂 D19，与�
     const table = JSON.parse(readFileSync('assets/remoteRef/monsterBoxRescue.json', 'utf8')) as
         { k: string[]; v: unknown[][] };
     const col = (name: string) => table.k.indexOf(name);
-    const row = table.v.find((one) => one[table.k.indexOf('cellId')] === 267);
-    assert.ok(row, '救援宝箱表缺 267 那一行');
+    // 2026-12-21：宝箱从 267 挪到 247（开箱 / 对话 / 奖励都在 247），267 只剩纯气泡行。
+    const row = table.v.find((one) => one[table.k.indexOf('cellId')] === 247);
+    assert.ok(row, '救援宝箱表缺 247 那一行');
     assert.equal(row[col('dialogId')], byId.get('8-1')?.dialogId);
     assert.equal(row[col('afterDialogId')], byId.get('8-2')?.dialogId);
+    const bubbleOnly = table.v.find((one) => one[table.k.indexOf('cellId')] === 267);
+    assert.ok(bubbleOnly, '救援宝箱表缺 267 纯气泡行（女主格）');
+    assert.equal(bubbleOnly[col('bubbleText')], '救救我！');
+    assert.equal(bubbleOnly[col('dialogId')], '', '267 不挂开箱引导组');
+    assert.equal(bubbleOnly[col('heroCardId')], 0, '267 不站救援主角（女主是预告卡面 1001）');
 });
 
 test('走完主链：旁支不被算进已完成（那是服务端游标前缀）', () => {

@@ -10,7 +10,7 @@ import { BigMapOccupantKind, bigMapOccupantOf } from '../model/BigMapWorld';
 import { normalizeBigMapRoleEvent } from '../model/BigMapCampRoleInfo';
 import { BIGMAP_CAMP_MOVE_TEXT, BigMapCampMoveStatus, formatBigMapCampMoveMessage } from '../model/BigMapCampMove';
 import { formatBigMapSlgMessage, BigMapSlgResultStatus } from '../model/BigMapServerState';
-import { BIGMAP_BATTLE_READY, BIGMAP_MOVE_HINT, BigMapUiEvent, BigMapViewEvent, createBigMapEventScope, type BigMapIntentEvent, type IBigMapBattleReady, type IBigMapIntentEvent, type BigMapViewCommandEvent, BigMapViewCommand, BigMapIntent } from './BigMapEvents';
+import { BIGMAP_BATTLE_READY, BIGMAP_OPEN_RALLY, BIGMAP_OPEN_RALLY_AUTO_JOIN, BIGMAP_OPEN_RALLY_LIST, BIGMAP_MOVE_HINT, BigMapUiEvent, BigMapViewEvent, createBigMapEventScope, type BigMapIntentEvent, type IBigMapBattleReady, type IBigMapIntentEvent, type BigMapViewCommandEvent, BigMapViewCommand, BigMapIntent, type IBigMapOpenRally, type IBigMapOpenRallyPanel } from './BigMapEvents';
 import { buildBigMapViewState, BigMapMode, type IBigMapUiState, type IBigMapViewState } from './BigMapViewState';
 import type { BigMapModel, IBigMapActionFeedback, IBigMapAttackResult } from './BigMapModel';
 import { BIGMAP_CAMP_REFRESH_SECONDS, type BigMapCampRepository } from './BigMapCampRepository';
@@ -205,6 +205,12 @@ export class BigMapController extends ControllerBase {
                 this.publish();
                 break;
             case BigMapIntent.SearchMonster: this.searchMonster(); break;
+            case BigMapIntent.OpenRallyList:
+                EventMgr.instance.emit(BIGMAP_OPEN_RALLY_LIST, { scope: this.eventScope } satisfies IBigMapOpenRallyPanel);
+                break;
+            case BigMapIntent.OpenRallyAutoJoin:
+                EventMgr.instance.emit(BIGMAP_OPEN_RALLY_AUTO_JOIN, { scope: this.eventScope } satisfies IBigMapOpenRallyPanel);
+                break;
             case BigMapIntent.AttackPlayer:
                 if (this.ui.campRolesVisible && intent.roleId && this.ui.campRoleId === intent.roleId) {
                     const role = this.model.cityView(this.ui.selectedCityId)?.campRoles[this.ui.campRoleIndex];
@@ -406,8 +412,24 @@ export class BigMapController extends ControllerBase {
         } else if (this.ui.selectedCityId !== 0) {
             this.startAttack(this.model.requestAttackCity(this.ui.selectedCityId));
         } else if (this.ui.selectedMonsterId !== 0) {
-            this.startAttack(this.model.requestAttackMonster(this.ui.selectedMonsterId));
+            this.primaryMonster();
         } else this.feedback({ ok: false, message: '先在地图上选一座城池或一只野怪' });
+    }
+
+    private primaryMonster(): void {
+        const monster = this.model.monsterView(this.ui.selectedMonsterId);
+        if (!monster) return;
+        if (monster.rallyOpen) {
+            if (!monster.canAttack) {
+                this.feedback({ ok: false, message: monster.attackReason || BIGMAP_BATTLE_TEXT.monsterUnavailable });
+                return;
+            }
+            EventMgr.instance.emit(BIGMAP_OPEN_RALLY, {
+                monsterId: monster.monsterId, instanceId: monster.instanceId, scope: this.eventScope,
+            } satisfies IBigMapOpenRally);
+            return;
+        }
+        this.startAttack(this.model.requestAttackMonster(this.ui.selectedMonsterId));
     }
 
     private startAttack(result: IBigMapAttackResult): void {

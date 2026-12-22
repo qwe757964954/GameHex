@@ -27,6 +27,10 @@ export const TerritoryViewEvent = {
     Command: 'territory:view-command',
     Presented: 'territory:presented',
 } as const;
+/** 账号级章节格子状态（解锁 / 通关位图）变化；功能开启锁态随之重算。 */
+export const TerritoryCellEvent = {
+    StateChanged: 'territory:cell-state-changed',
+} as const;
 export enum TerritoryIntent {
     SiteTap = 'siteTap',
     RandomTap = 'randomTap',

@@ -95,6 +95,7 @@ test('真实详情仓库按当前卡牌和等级返回战力，升级表绝对�
     let heroInfos = [{ heroId: 68001, level: 2 }, { heroId: 68005, level: 10 }, { heroId: 68033, level: 50 }];
     let formations = [{ formationId: 1, selected: true, heroIds: [68001, 68005] }];
     let formationRequests = 0, snapshotWrites = 0, disposedSessions = 0;
+    let equipAttack = 0;
     let finishGrowthRead: (rows: typeof growth) => void;
     let growthRead: Promise<typeof growth> | null = null;
     const exports: Record<string, any> = {};
@@ -107,6 +108,7 @@ test('真实详情仓库按当前卡牌和等级返回战力，升级表绝对�
         if (name === './CardLevelAttr') return levelAttr;
         if (name === './CardUpgradeCost') return upgradeCost;
         if (name === './CardLineupPower') return lineupPower;
+        if (name === '../role/RoleEquipPower') return { loadEquipAttack: async () => equipAttack };
         if (name === './CardSkillList') return skillList;
         if (name === '../zcds/model/ZCCombatCatalog') return { getPlayerDeck: () => [] };
         //  详情页的「升级增加全队暴击伤害」读 pvpSkillPlan 的 109001 链。
@@ -181,6 +183,10 @@ test('真实详情仓库按当前卡牌和等级返回战力，升级表绝对�
     assert.equal((await repository.loadLineup(false)).power, 11578, '切换出战阵容后重算');
     assert.equal((await repository.loadLineup(false)).critDamageBonus, 150, '68033 Lv.50 金卡累计 150');
     assert.equal(await repository.loadLineupPower(), 11578, '主界面共用同一战力结果');
+    equipAttack = 123;
+    assert.equal(await repository.refreshLineupPower(), 11578 + 123, '装备攻击力并入阵容战力');
+    assert.equal(await repository.loadLineupPower(), 11578 + 123, '战力缓存同步为含装备攻击的新值');
+    equipAttack = 0;
     formations = [{ formationId: 1, selected: true, heroIds: [] }];
     const emptyLineup = await repository.loadLineup(false);
     assert.equal(emptyLineup.power, 0, '明确下阵后清零');

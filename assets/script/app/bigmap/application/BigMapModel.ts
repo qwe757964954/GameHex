@@ -1,4 +1,5 @@
 import { ResourceScope } from '../../../core/asset/ResourceScope';
+import type { IRallyConfig } from '../../rally/model/RallyTypes';
 import { ZC_BATTLE_TYPE_SLG_CAMP, ZC_BATTLE_TYPE_SLG_MONSTER, ZC_BATTLE_TYPE_SLG_PLAYER, type IZCSlgBattleType } from '../../battle/BattleStartModel';
 import {
     bigMapCanMove,
@@ -103,6 +104,7 @@ export interface IBigMapModelDeps {
     readonly slgRepository?: BigMapSlgRepository;
     readonly selfRoleId?: string;
     readonly canRequestBattle?: boolean;
+    readonly rallyConfig?: IRallyConfig;
     readonly scope?: ResourceScope;
 }
 
@@ -289,6 +291,7 @@ export interface IBigMapMonsterView {
     readonly staminaCost: number;
     readonly respawnInSeconds: number;
     readonly battle: IBigMapMonsterBattleConfig | null;
+    readonly rallyOpen: boolean;
     readonly canAttack: boolean;
     readonly attackReason: string;
 }
@@ -390,6 +393,7 @@ export class BigMapModel {
         this.campPresenter = new BigMapCampPresenter({
             config: this.config,
             world: this.worldInstance,
+            rallyConfig: this.deps.rallyConfig,
             battle: () => this.data.battle,
             base: () => this.data.base,
             now: this.deps.now,
@@ -608,6 +612,10 @@ export class BigMapModel {
 
     daySnapshot(): IBigMapDaySnapshot | null {
         return this.data.snapshot;
+    }
+
+    staminaAmount(): number {
+        return this.resourceBar().find((item) => item.type === BigMapResType.Stamina)?.amount ?? 0;
     }
 
     resourceBar(): readonly IBigMapResourceView[] {

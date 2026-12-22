@@ -31,6 +31,11 @@ export interface ITerritoryRescueHeroVisualInput {
     readonly cellId: number;
     readonly cardId: number;
     readonly rescueCellId?: number;
+    /**
+     * 只播待机循环（持续呼吸），不切 10s 一次的普通攻击段。
+     * 2026-12-21：起始格（367）的豌豆游侠模型用；救援主角 / 预告格卡牌形象不传。
+     */
+    readonly idleOnly?: boolean;
 }
 
 interface ITerritoryRescueHeroVisual {
@@ -43,6 +48,7 @@ interface ITerritoryRescueHeroVisual {
     readonly top: number;
     readonly idleClip: string;
     readonly attackClip: string;
+    readonly idleOnly: boolean;
     readonly moveClip: string;
     readonly attackSeconds: number;
     readonly anim: ITerritoryCardIdleAttackState;
@@ -93,7 +99,8 @@ export class TerritoryChestRescueHeroView {
             const destX = point.x + this.offsetX;
             const destY = point.y + HEX_GRID_CONTENT_LIFT;
             let visual = this.visuals.get(key);
-            if (visual && (visual.cardId !== hero.cardId || visual.prefabSize !== prefabSize)) {
+            if (visual && (visual.cardId !== hero.cardId || visual.prefabSize !== prefabSize
+                || visual.idleOnly !== (hero.idleOnly === true))) {
                 this.destroyVisual(visual);
                 this.visuals.delete(key);
                 visual = undefined;
@@ -234,6 +241,9 @@ export class TerritoryChestRescueHeroView {
     }
 
     private stepIdleAttack(visual: ITerritoryRescueHeroVisual, dt: number): void {
+        // 只播待机（起始格装饰模型）：骨架创建时已 `setAnimation(0, idle, true)` 循环，
+        // 这里不推进 idle↔attack 状态机 ⇒ 一直留在待机呼吸段。
+        if (visual.idleOnly) return;
         if (!visual.idleClip || !visual.attackClip) return;
         if (!stepTerritoryCardIdleAttack(visual.anim, dt, visual.attackSeconds)) return;
         const attacking = visual.anim.clip === 'attack';
@@ -294,7 +304,7 @@ export class TerritoryChestRescueHeroView {
         return {
             node, skeleton, cardId: hero.cardId, prefabSize, scale, height,
             top: HEX_GRID_CONTENT_LIFT + measured,
-            idleClip: clip, attackClip, moveClip, attackSeconds,
+            idleClip: clip, attackClip, moveClip, idleOnly: hero.idleOnly === true, attackSeconds,
             anim: createTerritoryCardIdleAttackState(),
             rescueCellId,
             targetCellId,

@@ -1,4 +1,5 @@
 import {
+    GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS,
     resolveGuideIntroTimeoutMs,
     type GuideIntroPlayerCreateOptions,
     type GuideIntroPlayerHandle,
@@ -18,6 +19,58 @@ export interface GuideIntroVideoCoordinatorDeps {
 
 export interface GuideIntroVideoRunOptions extends Omit<GuideIntroPlayerCreateOptions, 'onNativeSkip'> {}
 
+export class GuideIntroPreparation {
+    private readonly waiters = new Set<() => void>();
+    private cancelled = false;
+
+    constructor(
+        private readonly schedule: (handler: () => void, timeoutMs: number) => ReturnType<typeof setTimeout> =
+            (handler, timeoutMs) => setTimeout(handler, timeoutMs),
+        private readonly unschedule: (handle: ReturnType<typeof setTimeout>) => void =
+            (handle) => clearTimeout(handle),
+    ) {
+    }
+
+    wait<T>(request: Promise<T>, limitMs = GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS): Promise<T | undefined> {
+        if (this.cancelled || limitMs <= 0) return Promise.resolve(undefined);
+        return new Promise<T | undefined>(resolve => {
+            let settled = false;
+            let timer: ReturnType<typeof setTimeout> | null = null;
+            const finish = (value?: T): void => {
+                if (settled) return;
+                settled = true;
+                this.waiters.delete(cancel);
+                if (timer !== null) {
+                    const handle = timer;
+                    timer = null;
+                    this.unschedule(handle);
+                }
+                resolve(value);
+            };
+            const cancel = (): void => finish(undefined);
+            this.waiters.add(cancel);
+            timer = this.schedule(cancel, Math.max(0, limitMs));
+            if (settled) {
+                const handle = timer;
+                timer = null;
+                this.unschedule(handle);
+                return;
+            }
+            Promise.resolve(request).then(
+                value => finish(value),
+                () => finish(undefined),
+            );
+        });
+    }
+
+    cancel(): void {
+        this.cancelled = true;
+        const waiters = [...this.waiters];
+        this.waiters.clear();
+        for (const cancel of waiters) cancel();
+    }
+}
+
 export class GuideIntroVideoCoordinator {
     private handle: GuideIntroPlayerHandle | null = null;
     private layer: GuideIntroSkipLayerHandle | null = null;
@@ -36,8 +89,8 @@ export class GuideIntroVideoCoordinator {
         return this.settle !== null;
     }
 
-    run(options: GuideIntroVideoRunOptions): Promise<GuideIntroVideoResult> {
-        if (this.disposed || this.settle !== null) return Promise.resolve('error');
+    run(options: GuideIntroVideoRunOptions, timeoutMs = resolveGuideIntroTimeoutMs(options.config)): Promise<GuideIntroVideoResult> {
+        if (this.disposed || this.settle !== null || timeoutMs <= 0) return Promise.resolve('error');
         return new Promise<GuideIntroVideoResult>(resolve => {
             let settled = false;
             const finish = (result: GuideIntroVideoResult): void => {
@@ -62,10 +115,17 @@ export class GuideIntroVideoCoordinator {
                 }
                 this.handle = handle;
                 if (handle.surface === 'cocos') {
-                    const layer = this.deps.mountSkipLayer?.(() => this.skip()) ?? null;
+                    const layer = this.deps.mountSkipLayer?.(() => finish('skipped')) ?? null;
+                    if (settled) {
+                        safeDestroy(() => layer?.destroy());
+                        return;
+                    }
+                    if (!layer && options.config.skipEnabled) {
+                        finish('error');
+                        return;
+                    }
                     this.layer = layer;
                 }
-                const timeoutMs = resolveGuideIntroTimeoutMs(options.config);
                 this.timer = this.setTimeoutFn(() => finish('error'), timeoutMs);
                 const playback = handle.player.play();
                 Promise.resolve(playback).then(

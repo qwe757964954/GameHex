@@ -32,7 +32,7 @@ import { ZC_COMBAT_DEFAULTS } from '../ZCCombatDefaults';
 import {
     ZC_DASH_GUARD_PREFAB_PATH, ZC_DASH_GUARD_SECONDS,
 } from '../ZCDashFx';
-import { ZCOwner } from '../ZCMapConfig';
+import { sameSide, ZCOwner } from '../ZCMapConfig';
 import {
     ZC_BULLET_RAIN_ORIGIN_LIFT_PX, ZC_BULLET_RAIN_SHOT_INTERVAL_SECONDS,
     zcBulletDropHeightOf, zcBulletRainFieldsAt, zcBulletRainImpactAt, zcBulletRainStyleOf, ZCBulletRainChannel,
@@ -68,6 +68,12 @@ import { ZCTargetingSystem } from './ZCTargetingSystem';
 
 const ZC_STORM_GROW_FROM = 0.1;
 const ZC_TRAP_FLIGHT_ARC_PX = 92;
+
+function rivalOf(context: IZCAttackResolutionContext, owner: ZCOwner): ZCOwner {
+    const boss = context.rallyBossOwner;
+    if (boss) return owner === boss ? ZCOwner.Player : boss;
+    return owner === ZCOwner.Player ? ZCOwner.Enemy : ZCOwner.Player;
+}
 
 export class ZCSkillResolutionSystem {
 
@@ -140,7 +146,7 @@ export class ZCSkillResolutionSystem {
             aimAtY: beamSpec ? target.y : undefined,
         });
         const hitTargets = state.units.filter((candidate) => {
-            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) return false;
+            if (sameSide(context, candidate.owner, unit.owner) || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) return false;
             const pos = context.unitPosition(candidate);
             const dx = pos.x - origin.x, dy = pos.y - origin.y;
             const dist = Math.hypot(dx, dy);
@@ -557,7 +563,7 @@ export class ZCSkillResolutionSystem {
             cursor += 1;
             for (const candidate of state.units) {
                 if (victims.length >= count) break;
-                if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
+                if (sameSide(context, candidate.owner, unit.owner) || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
                 if (hitIds.has(candidate.id)) continue;
                 const pos = context.unitPosition(candidate);
                 if (Math.hypot(pos.x - center.x, pos.y - center.y) > jumpRadius) continue;
@@ -1037,7 +1043,7 @@ export class ZCSkillResolutionSystem {
         let best: ZCUnitState | null = null;
         let bestDistance = Infinity;
         for (const candidate of context.unitsInRadius(hexId, radiusHex)) {
-            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
+            if (sameSide(context, candidate.owner, unit.owner) || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const position = context.unitPosition(candidate);
             const gap = distance(origin.x, origin.y, position.x, position.y);
             if (gap > reach || gap >= bestDistance) continue;
@@ -1073,7 +1079,7 @@ export class ZCSkillResolutionSystem {
         const victims: ZCUnitState[] = [];
         for (let i = 0; i < state.units.length; i++) {
             const candidate = state.units[i];
-            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
+            if (sameSide(context, candidate.owner, unit.owner) || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const pos = context.unitPosition(candidate);
             const dx = pos.x - origin.x, dy = pos.y - origin.y;
             if (dx * dx + dy * dy <= radiusSq) {
@@ -1195,7 +1201,7 @@ export class ZCSkillResolutionSystem {
         const victims: ZCUnitState[] = [];
         for (let i = 0; i < state.units.length; i++) {
             const candidate = state.units[i];
-            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
+            if (sameSide(context, candidate.owner, unit.owner) || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const pos = context.unitPosition(candidate);
             const dx = pos.x - origin.x, dy = pos.y - origin.y;
             if (dx * dx + dy * dy <= radiusSq) {
@@ -1323,7 +1329,7 @@ export class ZCSkillResolutionSystem {
             return false;
         }
         const origin = context.unitPosition(unit);
-        const rivalOwner = unit.owner === ZCOwner.Player ? ZCOwner.Enemy : ZCOwner.Player;
+        const rivalOwner = rivalOf(context, unit.owner);
 
         const criticalMultiplier = ZCAttackResolutionSystem.criticalMultiplier(unit, context);
         const counterMultiplier = ZCAttackResolutionSystem.counterMultiplierFor(unit, rivalOwner, null, context);
@@ -1400,7 +1406,7 @@ export class ZCSkillResolutionSystem {
         let bestCardId: string | null = null;
         let bestDistance = Number.POSITIVE_INFINITY;
         for (const other of context.unitById.values()) {
-            if (other.id === unit.id || other.owner === unit.owner) continue;
+            if (other.id === unit.id || sameSide(context, other.owner, unit.owner)) continue;
             if (other.battleState === ZCUnitBattleState.Dead || other.hp <= 0) continue;
             const otherDefinition = context.effectiveDefinition(other);
             if (otherDefinition.flying && !definition.canAttackAir) continue;
@@ -1449,8 +1455,7 @@ export class ZCSkillResolutionSystem {
         const halfLength = halfLengthTable * scale;
         const forward = Math.max(0, parameters.rayForward ?? 0) * scale;
         const centerForward = forward + halfLength;
-        const targetOwner = target ? ZCAttackResolutionSystem.targetOwner(state, target, context) : (unit.owner === ZCOwner.Player
-            ? ZCOwner.Enemy : ZCOwner.Player);
+        const targetOwner = target ? ZCAttackResolutionSystem.targetOwner(state, target, context) : (rivalOf(context, unit.owner));
         const targetCardId = target ? target.cardId : null;
         const targetUnitId = target && target.kind === ZCCombatTargetKind.Unit ? target.id : undefined;
 
@@ -1493,7 +1498,7 @@ export class ZCSkillResolutionSystem {
         });
         if (spotRadiusTable > 0 && spotRate > 0) {
             const spotCriticalMultiplier = ZCAttackResolutionSystem.criticalMultiplier(unit, context);
-            const spotRivalOwner = unit.owner === ZCOwner.Player ? ZCOwner.Enemy : ZCOwner.Player;
+            const spotRivalOwner = rivalOf(context, unit.owner);
             const spotCounterMultiplier = ZCAttackResolutionSystem.counterMultiplierFor(unit, spotRivalOwner, null, context);
             const spotExpireDamage = Math.max(1, Math.round(
                 ZCAttackResolutionSystem.unitDamage(context, unit, spotRivalOwner, null, spotRate) * spotCriticalMultiplier));
@@ -1631,7 +1636,7 @@ export class ZCSkillResolutionSystem {
             : unit.facingRadians;
         const inFan: { unit: ZCUnitState; distance: number }[] = [];
         for (const candidate of state.units) {
-            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
+            if (sameSide(context, candidate.owner, unit.owner) || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const pos = context.unitPosition(candidate);
             const dx = pos.x - origin.x;
             const dy = pos.y - origin.y;
@@ -1722,7 +1727,7 @@ export class ZCSkillResolutionSystem {
         };
         const victims: { unit: ZCUnitState; distance: number }[] = [];
         for (const candidate of state.units) {
-            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
+            if (sameSide(context, candidate.owner, unit.owner) || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             const pos = context.unitPosition(candidate);
             const distance = distanceToSegment(pos.x, pos.y);
             if (distance > hitRadius) continue;
@@ -1806,7 +1811,7 @@ export class ZCSkillResolutionSystem {
         const origin = options.origin ?? context.unitPosition(unit);
         const candidates: { unit: ZCUnitState; distance: number }[] = [];
         for (const candidate of options.targetUnit ? [options.targetUnit] : state.units) {
-            if (candidate.owner === unit.owner || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
+            if (sameSide(context, candidate.owner, unit.owner) || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0) continue;
             if (options.attackableTargetsOnly && !ZCTargetingSystem.isSkillEnemy(unit, candidate, context)) continue;
             const pos = context.unitPosition(candidate);
             const dist = Math.hypot(pos.x - origin.x, pos.y - origin.y);
@@ -2048,7 +2053,7 @@ export class ZCSkillResolutionSystem {
             if (!(splashRadius > 0) || !(splashRate > 0)) continue;
             const bystanders: { unit: ZCUnitState; distance: number }[] = [];
             for (const bystander of state.units) {
-                if (bystander === victim || bystander.owner === unit.owner) continue;
+                if (bystander === victim || sameSide(context, bystander.owner, unit.owner)) continue;
                 if (bystander.battleState === ZCUnitBattleState.Dead || bystander.hp <= 0) continue;
                 const pos = context.unitPosition(bystander);
                 const dist = Math.hypot(pos.x - point.x, pos.y - point.y);
@@ -2080,7 +2085,7 @@ export class ZCSkillResolutionSystem {
         const shooter = context.unitById.get(projectile.sourceUnitId);
         let hit = 0;
         for (const victim of context.unitsInRadius(hexId, radiusHex)) {
-            if (victim.owner === projectile.owner || victim.battleState === ZCUnitBattleState.Dead || victim.hp <= 0) continue;
+            if (sameSide(context, victim.owner, projectile.owner) || victim.battleState === ZCUnitBattleState.Dead || victim.hp <= 0) continue;
             const position = context.unitPosition(victim);
             if (distance(projectile.x, projectile.y, position.x, position.y) > radius) continue;
             const multiplier = ZCAttackResolutionSystem.projectileCounterMultiplier(

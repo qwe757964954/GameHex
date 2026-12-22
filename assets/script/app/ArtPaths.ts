@@ -63,6 +63,8 @@ export const RESOURCE_ICON_ART_ROOT = `icons/resource`;
  */
 export const COMMON_ICON_ART_ROOT = `icons/common`;
 
+export const EQUIP_ICON_ART_ROOT = `icons/equip`;
+
 /** 卡牌阵容页大图：卡面 / 站台 / 垫盘 / 品级框。 */
 export const CARD_ART_ROOT = `${ART_ROOT}/card`;
 

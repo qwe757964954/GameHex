@@ -1,4 +1,5 @@
 import { _decorator, Button, EditBox, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
@@ -11,6 +12,7 @@ import { FRIEND_ART } from './FriendArt';
 import { friendRepository, type FriendRequestResult, type IFriendRepository, type IFriendSnapshot } from './FriendRepository';
 import { FriendApplyPage } from './FriendApplyPage';
 import { FriendGetEndPage } from './FriendGetEndPage';
+import { FriendRowEvent } from './FriendEvents';
 import { FriendRow, type IFriendRowArt } from './FriendRow';
 import { FriendTabButton } from './FriendTabButton';
 import { buildFriendRowView, canSendMore, FRIEND_TAB_KEYS, FriendTab, IFriendRowView, parseSearch, resolveFriendLayout, rowsOfTab, SearchParse } from './FriendTable';
@@ -122,8 +124,6 @@ export class FriendPage extends PopupBase {
 
     private rows: IFriendRowView[] = [];
 
-    private rowIds: string[] = [];
-
     private busy = false;
 
     private revision = 0;
@@ -137,22 +137,31 @@ export class FriendPage extends PopupBase {
     protected onInit(): void {
         this.header.bindClose(() => this.onCloseClick());
 
+        EventMgr.instance.on(FriendRowEvent.Action, this.onRowAction, this);
+        EventMgr.instance.on(FriendRowEvent.Chat, this.onRowChat, this);
+        EventMgr.instance.on(FriendRowEvent.Check, this.onRowCheck, this);
+
         const tabs = this.tabButtons;
         for (let index = 0; index < tabs.length; index++) {
             tabs[index].bind(index, (clicked) => void this.onTabClick(clicked));
         }
 
-        this.bind(this.batchRemoveButton, this.onBatchRemoveClick);
-        this.bind(this.sendOneKeyButton, this.onSendOneKeyClick);
-        this.bind(this.getEndButton, this.onGetEndClick);
-        this.bind(this.removeOneKeyButton, this.onRemoveOneKeyClick);
-        this.bind(this.refreshButton, this.onRefreshClick);
-        this.bind(this.applyListButton, this.onApplyListClick);
-        this.bind(this.searchButton, this.onSearchClick);
+        this.batchRemoveButton.on(Button.EventType.CLICK, this.onBatchRemoveClick, this);
+        this.sendOneKeyButton.on(Button.EventType.CLICK, this.onSendOneKeyClick, this);
+        this.getEndButton.on(Button.EventType.CLICK, this.onGetEndClick, this);
+        this.removeOneKeyButton.on(Button.EventType.CLICK, this.onRemoveOneKeyClick, this);
+        this.refreshButton.on(Button.EventType.CLICK, this.onRefreshClick, this);
+        this.applyListButton.on(Button.EventType.CLICK, this.onApplyListClick, this);
+        this.searchButton.on(Button.EventType.CLICK, this.onSearchClick, this);
 
         this.applyListRedDot = this.node.getChildByName('ApplyRedDot')?.getComponent(RedDot) ?? null;
 
         this.rowList.renderItemFn = (node, index) => this.renderRow(node, index);
+    }
+
+    onDestroy(): void {
+        EventMgr.instance.offTarget(this);
+        super.onDestroy();
     }
 
     protected async onOpen(): Promise<void> {
@@ -295,10 +304,8 @@ export class FriendPage extends PopupBase {
         const data = rowsOfTab(this.tab, source);
 
         const views: IFriendRowView[] = [];
-        const ids: string[] = [];
         for (let index = 0; index < data.length; index++) {
             const row = data[index];
-            ids.push(row.id);
             views.push(buildFriendRowView(this.tab, row, FRIEND_ROW_TEXTS, {
                 nowMs: snapshot.now,
                 deleteMode: this.deleteMode,
@@ -309,7 +316,6 @@ export class FriendPage extends PopupBase {
             }));
         }
         this.rows = views;
-        this.rowIds = ids;
 
         this.rowList.refreshList(views);
         this.rowList.scrollToTop(false);
@@ -318,10 +324,6 @@ export class FriendPage extends PopupBase {
     private renderRow(node: Node, index: number): void {
         const row = node.getComponent(FriendRow);
 
-        row.onAction = () => this.dispatchRow(this.rowIds[index], (id) => void this.onRowAction(id));
-        row.onChat = () => this.dispatchRow(this.rowIds[index], (id) => this.onRowChat(id));
-        row.onCheck = () => this.dispatchRow(this.rowIds[index], (id) => this.onRowCheck(id));
-
         const view = this.rows[index];
         if (!view) {
             row.hide();
@@ -329,11 +331,6 @@ export class FriendPage extends PopupBase {
         }
         node.active = true;
         row.render(view, this.rowButtonFrames);
-    }
-
-    private dispatchRow(id: string | undefined, action: (id: string) => void): void {
-        if (!id) return;
-        action(id);
     }
 
     private async onRowAction(id: string): Promise<void> {
@@ -373,7 +370,7 @@ export class FriendPage extends PopupBase {
 
     private refreshCheckedRow(id: string): void {
         const snapshot = this.snapshot;
-        const index = this.rowIds.indexOf(id);
+        const index = this.rows.findIndex((view) => view.id === id);
         if (!snapshot || index < 0) return;
         const row = snapshot.friendRows.find((item) => item.id === id);
         if (!row) return;
@@ -506,15 +503,6 @@ export class FriendPage extends PopupBase {
     private get tabButtons(): FriendTabButton[] {
         return this.tabBar.getComponentsInChildren(FriendTabButton)
             .sort((a, b) => a.node.position.x - b.node.position.x);
-    }
-
-    private bind(node: Node, handler: () => void): void {
-        const button = node.getComponent(Button);
-        if (!button) {
-            console.warn(`[Friend] ${node.name} 上没有 cc.Button，点击不会生效`);
-            return;
-        }
-        button.node.on(Button.EventType.CLICK, handler, this);
     }
 
     private async runRequest(

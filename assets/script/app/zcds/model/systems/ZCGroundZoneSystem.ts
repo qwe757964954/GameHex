@@ -1,3 +1,4 @@
+import { sameSide, type IZCCombatSides } from '../ZCMapConfig';
 import { ZCCombatEventType } from '../ZCCombatCatalog';
 import { ZCCombatAudioCue, ZCDamageSourceKind, ZCUnitBattleState, type ZCFloatText, type ZCGroundZoneState, type ZCSnapshot, type ZCUnitState } from '../ZCGameTypes';
 import { zcEffectDurationOf } from '../ZCEffectCatalog';
@@ -40,7 +41,7 @@ export function zcGroundZoneBroadRadius(zone: IZCZoneShape): number {
     return Math.hypot(halfLength, halfHeight);
 }
 
-export interface IZCGroundZoneContext extends Pick<IZCModelServices, 'unitPosition' | 'damageUnit'> {
+export interface IZCGroundZoneContext extends IZCCombatSides, Pick<IZCModelServices, 'unitPosition' | 'damageUnit'> {
     readonly hexStep: number;
     hexIdAt(x: number, y: number): number | null;
     unitsInRadius(hexId: number, radiusHex: number): ZCUnitState[];
@@ -293,7 +294,7 @@ export class ZCGroundZoneSystem {
         let best: ZCUnitState | undefined;
         let bestDistance = Infinity;
         for (const candidate of context.unitsInRadius(hexId, radiusHex)) {
-            if (candidate.owner === zone.owner || !this.isChaseable(candidate)) continue;
+            if (sameSide(context, candidate.owner, zone.owner) || !this.isChaseable(candidate)) continue;
             const pos = context.unitPosition(candidate);
             const distance = Math.hypot(pos.x - zone.x, pos.y - zone.y);
             if (distance < bestDistance) {
@@ -400,7 +401,7 @@ export class ZCGroundZoneSystem {
         const radiusHex = Math.ceil(range / context.hexStep) + 1;
         const minimum = 20 * Math.max(0, context.combatDistanceScale ?? 1);
         for (const target of context.unitsInRadius(hexId, radiusHex)) {
-            if (target.owner === zone.owner || target.battleState === ZCUnitBattleState.Dead || target.hp <= 0) continue;
+            if (sameSide(context, target.owner, zone.owner) || target.battleState === ZCUnitBattleState.Dead || target.hp <= 0) continue;
             const pos = context.unitPosition(target);
             const dx = zone.x - pos.x;
             const dy = zone.y - pos.y;
@@ -537,7 +538,7 @@ export class ZCGroundZoneSystem {
         if (targetHexId === null) return false;
         const radiusHex = Math.ceil(contact / context.hexStep) + 1;
         for (const target of context.unitsInRadius(targetHexId, radiusHex)) {
-            if (target.owner === zone.owner || target.battleState === ZCUnitBattleState.Dead || target.hp <= 0) continue;
+            if (sameSide(context, target.owner, zone.owner) || target.battleState === ZCUnitBattleState.Dead || target.hp <= 0) continue;
             const pos = context.unitPosition(target);
             if (Math.hypot(pos.x - zone.x, pos.y - zone.y) > contact) continue;
             const contactDamage = Math.max(0, zone.contactDamage ?? 0);
@@ -698,7 +699,7 @@ export class ZCGroundZoneSystem {
         const onceIds = hitOnce ? (zone.hitUnitIds ?? (zone.hitUnitIds = [])) : null;
         let hitIndex = 0;
         for (const target of context.unitsInRadius(targetHexId, radiusHex)) {
-            if (target.owner === zone.owner || target.battleState === ZCUnitBattleState.Dead) continue;
+            if (sameSide(context, target.owner, zone.owner) || target.battleState === ZCUnitBattleState.Dead) continue;
             const pos = context.unitPosition(target);
             if (!zcGroundZoneReaches(zone, pos.x, pos.y)) continue;
             if (waveCap > 0 && hitIndex >= waveCap) break;
@@ -745,7 +746,7 @@ export class ZCGroundZoneSystem {
         if (targetHexId === null) return;
         const radiusHex = Math.ceil(zcGroundZoneBroadRadius(zone) / context.hexStep) + 1;
         for (const target of context.unitsInRadius(targetHexId, radiusHex)) {
-            if (target.owner === zone.owner || target.battleState === ZCUnitBattleState.Dead) continue;
+            if (sameSide(context, target.owner, zone.owner) || target.battleState === ZCUnitBattleState.Dead) continue;
             const pos = context.unitPosition(target);
             if (!zcGroundZoneReaches(zone, pos.x, pos.y)) continue;
             const hitText = context.damageUnit(target, zone.expireDamage ?? 0, {

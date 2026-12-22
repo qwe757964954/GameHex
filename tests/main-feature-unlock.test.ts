@@ -54,23 +54,20 @@ const OPEN_ROWS: FeatureOpenRow[] = readOpenRows();
 const OPEN_BY_REF = indexOpenRowsByRefId(OPEN_ROWS);
 
 const CHAPTER_ONE_MAP_FILE = 'assets/resources/config/territory-maps/chapter_01.json';
-const MONSTER_BOX_TABLE_FILE = 'assets/remoteRef/monsterBox.json';
 
 /**
- * 第 1 章第一个巡逻宝箱绑到的**巡逻关 id**（角色系统的新门槛）。
+ * 第 1 章第一个巡逻宝箱绑到的**格子**（角色系统的新门槛：`passCell(1, 247)`，2026-12-21 起宝箱在 247）。
  *
- * 不写死数字：这三段是连着的，中间任何一跳改了，「打赢第一个巡逻宝箱」就会静默变成
- * 「打某个别的关」——
+ * 不写死数字：这两段是连着的，中间任何一跳改了，「打赢第一个巡逻宝箱」就会静默变成
+ * 「通过某个别的格子」——
  *   ① 地图上第一个巡逻宝箱组（`patrolChest` 中 `battleId` 最小的一组，当前是救援宝箱 1001；
  *      不按 `site.id` 尾号判，12-14 起 `patrolChest_155` 与 `patrolChest_200` 的 `battleId` 已对调）；
- *   ② 它配的 `battleId` 是**宝箱组 id**，不是关卡 id；
- *   ③ 领地侧按该组 `monsterBox` 的**最低关卡**绑关卡（`patrolLevelIdByBattleId`）⇒ 60001。
- * 打赢任意品级都归档这一个 id（通关落盘按格子判，`passedTerritoryLevelIds`），
- * 所以「任意难度」不需要额外的条件类型。
+ *   ② 组内带 `patrolId` 的锚点格（没有锚点则取组内最小 cellId）才是节点代表格；
+ * 与 `apply_open_cell_conditions.py` 的 `patrol_anchors`、`TerritoryNodeUI.territoryNodeStateCellByCell` 同口径。
  */
-function readFirstPatrolChestLevelId(): number {
+function readFirstPatrolChestCell(): { chapter: number; cellId: number } {
     const map = JSON.parse(readFileSync(CHAPTER_ONE_MAP_FILE, 'utf8')) as {
-        sites?: { id?: string; type?: string; battleId?: number }[];
+        sites?: { id?: string; type?: string; cellId?: number; battleId?: number; patrolId?: number }[];
     };
     let battleId = Number.POSITIVE_INFINITY;
     for (const site of map.sites ?? []) {
@@ -78,20 +75,17 @@ function readFirstPatrolChestLevelId(): number {
         battleId = Math.min(battleId, Number(site.battleId));
     }
     if (!Number.isFinite(battleId)) throw new Error('第一章地图里没有巡逻宝箱');
-
-    const raw = JSON.parse(readFileSync(MONSTER_BOX_TABLE_FILE, 'utf8')) as { k: string[]; v: unknown[][] };
-    const at = (row: unknown[], key: string) => row[raw.k.indexOf(key)];
-    let lowest = Number.POSITIVE_INFINITY;
-    for (const row of raw.v) {
-        if (Number(at(row, 'monsterBoxId')) !== battleId) continue;
-        const level = Number(at(row, 'monsterBoxLevel'));
-        if (level > 0 && level < lowest) lowest = level;
-    }
-    if (!Number.isFinite(lowest)) throw new Error(`monsterBox 里没有宝箱组 ${battleId} 的等级行`);
-    return lowest;
+    const members = (map.sites ?? []).filter((site) => site.type === 'patrolChest'
+        && Number(site.battleId) === battleId && Number(site.cellId) > 0);
+    if (!members.length) throw new Error(`第一章地图里找不到宝箱组 ${battleId} 的格子`);
+    const anchored = members.filter((site) => site.patrolId).map((site) => Number(site.cellId));
+    return {
+        chapter: 1,
+        cellId: anchored.length ? Math.min(...anchored) : Math.min(...members.map((site) => Number(site.cellId))),
+    };
 }
 
-const FIRST_PATROL_CHEST_LEVEL_ID = readFirstPatrolChestLevelId();
+const FIRST_PATROL_CHEST_CELL = readFirstPatrolChestCell();
 
 const LEVEL_INFO_TABLE_FILE = 'assets/remoteRef/levelInfo.json';
 
@@ -134,36 +128,62 @@ function rowOf(condition?: FeatureOpenRow['condition'], tipShow?: string): Featu
 }
 
 /**
- * 「只在领地里推过这几关」的 state：主线 `CmdBattleLevel` 一条记录都没有。
+ * 「只在章节格子上推过进度」的 state：主线 `CmdBattleLevel` 一条记录都没有。
  *
- * 这不是假设，而是 Demo3.8 的常态：推关入口就是领地地图的 `stage`/`boss` 格，
- * 服务端对据点不写 `CmdBattleLevel`，通关只落在领地存档（`passCells` / `owned`）。
+ * 参数是 `"chapter:cellId"` 键：`passed` 进了通关位图，`unlocked` 只进解锁位图。
+ * 通关格视为已解锁（`TerritoryChapterCellProgress.isCellUnlocked = unlocked || passed`），
+ * 与领地存档口径一致。
  */
-function territoryState(passedLevelIds: readonly number[]): EntrancePlayerState {
-    const passed = new Set(passedLevelIds);
+function cellState(
+    passed: readonly string[] = [],
+    unlocked: readonly string[] = [],
+    patch: Partial<EntrancePlayerState> = {},
+): EntrancePlayerState {
+    const passedSet = new Set(passed);
+    const unlockedSet = new Set(unlocked);
+    const key = (chapter: number, cellId: number) => `${chapter}:${cellId}`;
     return stateWith({
-        isLevelPassed: (level) => isLevelPassedAnywhere(level, () => false, (levelId) => passed.has(levelId)),
-        isTerritoryLevelPassed: (levelId) => passed.has(levelId),
+        isChapterCellPassed: (chapter, cellId) => passedSet.has(key(chapter, cellId)),
+        isChapterCellUnlocked: (chapter, cellId) => passedSet.has(key(chapter, cellId))
+            || unlockedSet.has(key(chapter, cellId)),
+        ...patch,
     });
 }
+
+/** 全通的老号（所有章节格子都通过）。 */
+const VETERAN_CELLS = stateWith({
+    roleLevel: 99,
+    isChapterCellPassed: () => true,
+    isChapterCellUnlocked: () => true,
+});
 
 test('★真实表 · 打赢第一个巡逻宝箱：角色页签解锁（任意难度，不再看 1-2）', () => {
     const row = findOpenRowByUrl(OPEN_ROWS, FEATURE_URL.RoleMain);
     assert.ok(row, 'open 表里应有角色主界面那一行');
     assert.deepEqual(row!.condition, [
-        { param: { resId: FIRST_PATROL_CHEST_LEVEL_ID }, tip: '打赢巡逻宝箱解锁', type: 'territoryLevel' },
-    ], '角色系统的门槛是「打赢第一个巡逻宝箱」；配回 battleLevel 2（1-2）就是把需求改回去了');
+        {
+            param: { chapter: FIRST_PATROL_CHEST_CELL.chapter, cellId: FIRST_PATROL_CHEST_CELL.cellId },
+            tip: '打赢巡逻宝箱解锁',
+            type: 'passCell',
+        },
+    ], '角色系统的门槛是「通过第一个巡逻宝箱所在格子」；配回 battleLevel 2（1-2）就是把需求改回去了');
     assert.equal(
-        resolveFeatureLock(row, OPEN_BY_REF, territoryState([FIRST_PATROL_CHEST_LEVEL_ID])).locked, false,
-        '领地存了第一个巡逻宝箱（60001）的通关记录 ⇒ 角色应解锁',
+        resolveFeatureLock(row, OPEN_BY_REF, cellState([`${FIRST_PATROL_CHEST_CELL.chapter}:${FIRST_PATROL_CHEST_CELL.cellId}`])).locked,
+        false,
+        '通关了第一个巡逻宝箱的格子（1:247） ⇒ 角色应解锁',
     );
     assert.equal(
-        resolveFeatureLock(row, OPEN_BY_REF, territoryState([10001, 10002])).locked, true,
-        '只过了 1-1 / 1-2 还不该开角色 —— 得真打赢那只宝箱',
+        resolveFeatureLock(row, OPEN_BY_REF, cellState(['1:328', '1:270'])).locked, true,
+        '只通了 1-1 / 1-3 的格子还不该开角色 —— 得真打赢那只宝箱',
     );
-    assert.equal(resolveFeatureLock(row, OPEN_BY_REF, territoryState([])).locked, true);
     assert.equal(
-        resolveFeatureLock(row, OPEN_BY_REF, territoryState([])).tip, '打赢巡逻宝箱解锁',
+        resolveFeatureLock(row, OPEN_BY_REF, cellState([], [`${FIRST_PATROL_CHEST_CELL.chapter}:${FIRST_PATROL_CHEST_CELL.cellId}`])).locked,
+        true,
+        '只解锁格子（unlockCell）不算通关（passCell）',
+    );
+    assert.equal(resolveFeatureLock(row, OPEN_BY_REF, cellState()).locked, true);
+    assert.equal(
+        resolveFeatureLock(row, OPEN_BY_REF, cellState()).tip, '打赢巡逻宝箱解锁',
         '锁着时说的应当是宝箱，不是关卡',
     );
 });
@@ -317,21 +337,21 @@ test('城墙 / 主公技用自己的闸（visibleCondition 的角色等级），
     }
 });
 
-/** 只通了前 3 关：解开的应当是「第 2、3 关」那几行，其它仍锁。 */
-test('★真实表 · 通关进度与锁态对得上（前 3 关 vs 前 40 关）', () => {
-    const early = stateWith({ roleLevel: 3, isLevelPassed: (level) => level >= 1 && level <= 3 });
+/** 只通过了 1-1 / 1-3 的格子：解开的应当是「第 1-3 关」那几行，其它仍锁。 */
+test('★真实表 · 通关进度与锁态对得上（通过 1-1/1-3 格子 vs 全通）', () => {
+    const early = cellState(['1:328', '1:270']);
     const locks = resolveFeatureLocks(OPEN_ROWS, FEATURE_URL, early);
     for (const key of ['Shop', 'MilitiaTalent']) {
-        assert.equal(locks.get(key)?.locked, false, `通关第 3 关后「${key}」应当已解锁`);
+        assert.equal(locks.get(key)?.locked, false, `通过 1-3 格子后「${key}」应当已解锁`);
     }
-    // 角色页签不吃关卡进度：前 3 关通了也还锁着 —— 得打赢第一个巡逻宝箱。
-    assert.ok(locks.get('RoleMain')?.locked, '关卡通了 ≠ 宝箱打赢了，角色页签仍要锁');
+    // 角色页签不吃关卡进度：只通过 1-1/1-3 的格子也还锁着 —— 得通过巡逻宝箱那一格。
+    assert.ok(locks.get('RoleMain')?.locked, '通过 1-3 ≠ 打赢巡逻宝箱，角色页签仍要锁');
     for (const key of ['Mine', 'Treasure', 'Artifact', 'League', 'World']) {
-        assert.ok(locks.get(key)?.locked, `只通 3 关时「${key}」不该解锁`);
+        assert.ok(locks.get(key)?.locked, `只通过 1-3 格子时「${key}」不该解锁`);
     }
-    const late = resolveFeatureLocks(OPEN_ROWS, FEATURE_URL, VETERAN);
+    const late = resolveFeatureLocks(OPEN_ROWS, FEATURE_URL, VETERAN_CELLS);
     for (const key of ['Mine', 'Treasure', 'Artifact', 'League', 'World']) {
-        assert.equal(late.get(key)?.locked, false, `通关第 40 关后「${key}」应当已解锁`);
+        assert.equal(late.get(key)?.locked, false, `全通章节格子后「${key}」应当已解锁`);
     }
 });
 
@@ -360,11 +380,13 @@ test('★底栏页签 → 功能键：五格受表控制，英雄 / 领地不受
     }
 });
 
-test('★神器：解锁前战斗内隐藏，通关第 40 关后才出现', () => {
+test('★神器：解锁前战斗内隐藏，通过 4-10 格子（第 40 关）后才出现', () => {
     const row = findOpenRowByUrl(OPEN_ROWS, FEATURE_URL.Artifact);
-    const before = stateWith({ isLevelPassed: (level) => level < 40 });
-    const after = stateWith({ isLevelPassed: () => true });
+    const before = cellState(['4:107']);
+    const after = cellState(['4:293']);
     assert.equal(resolveFeatureLock(row, OPEN_BY_REF, before).locked, true);
+    assert.equal(resolveFeatureLock(row, OPEN_BY_REF, cellState([], ['4:293'])).locked, true,
+        '只解锁 4-293 不算通关');
     assert.equal(resolveFeatureLock(row, OPEN_BY_REF, after).locked, false);
 });
 

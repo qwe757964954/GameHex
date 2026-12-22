@@ -1952,9 +1952,6 @@
     "_children": [
       {
         "__id__": 329
-      },
-      {
-        "__id__": 398
       }
     ],
     "_active": false,
@@ -2007,7 +2004,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 666,
-      "height": 964
+      "height": 629
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -2074,6 +2071,9 @@
     },
     "_children": [
       {
+        "__id__": 398
+      },
+      {
         "__id__": 467
       }
     ],
@@ -2127,7 +2127,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 666,
-      "height": 910
+      "height": 1227
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -6965,7 +6965,7 @@
     "__type__": "cc.Node",
     "_objFlags": 0,
     "_parent": {
-      "__id__": 122
+      "__id__": 127
     },
     "_prefab": {
       "__id__": 399
@@ -7038,7 +7038,7 @@
     "value": {
       "__type__": "cc.Vec3",
       "x": 0,
-      "y": -663,
+      "y": 0,
       "z": 0
     }
   },
@@ -8279,7 +8279,7 @@
     "value": {
       "__type__": "cc.Vec3",
       "x": 0,
-      "y": 0,
+      "y": -317,
       "z": 0
     }
   },
@@ -9967,7 +9967,7 @@
       "b": 155,
       "a": 255
     },
-    "_string": "金币直充",
+    "_string": "钻石直充",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 26,

@@ -1,10 +1,11 @@
+import * as rallyLineup from '../assets/script/app/rally/application/RallyLineup';
 import { ControllerBase } from '../assets/script/framework/controller/ControllerBase';
 import { OfferController } from '../assets/script/app/main/OfferController';
 import { MainTabController } from '../assets/script/app/main/MainTabController';
 import { MainTab, isMainTabLocked } from '../assets/script/app/main/MainTabModel';
 import { MainTabEvent, MainTabOutput } from '../assets/script/app/main/MainTabEvents';
 import { MAIN_JUMP_EVENT } from '../assets/script/app/main/MainJump';
-import { TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
+import { TerritoryCellEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { componentControllerModule } from './helpers/controller-context';
 import { createControllerContext } from './helpers/controller-context';
@@ -56,6 +57,9 @@ function harness(worldGate?: Promise<void>) {
         if (name.endsWith('/MainTabModel')) return { MainTab, isMainTabLocked, mainTabFeatureUrl: () => null };
         if (name.endsWith('/MainTabEvents')) return { MainTabEvent, MainTabOutput };
         // 底栏功能锁：表没热 ⇒ 锁态不更新（本文件不测解锁，只要桩可调用）。
+        if (name.endsWith('/RallyLineup')) return rallyLineup;
+        if (name.endsWith('/FormationService')) return { fetchFormations: async () => [], getCachedFormations: () => [] };
+        if (name.endsWith('/MainRoleRow')) return { readRoleRow: () => null };
         if (name.endsWith('/MainFeatureAccess')) return {
             watchBattleLevel: () => () => {},
             queryFeatureLocksSync: () => null,
@@ -137,7 +141,7 @@ function harness(worldGate?: Promise<void>) {
         }
         if (name.endsWith('/ResourceScope')) return { ResourceScope };
         if (name.endsWith('/MainJump')) return { MAIN_JUMP_EVENT };
-        if (name.endsWith('/TerritoryEvents')) return { TerritoryViewEvent };
+        if (name.endsWith('/TerritoryEvents')) return { TerritoryViewEvent, TerritoryCellEvent };
         if (name.endsWith('/BundleCatalog')) return { MAIN_PAGES_BUNDLE: 'main-pages' };
         if (name.endsWith('/BigMapEntry')) return { BigMapEntry: { shared: () => ({ get isOpen() { return worldOpened; }, open: async () => { worldOpenCalls++; if (worldGate) await worldGate; worldOpened = true; }, close() { worldOpened = false; } }) } };
         // 世界格点击会先上报「玩家点击界面」（mark=2）；这里桩成 no-op，不参与切页断言。

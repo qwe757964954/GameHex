@@ -10,7 +10,7 @@ import { type ZCCombatEvent, type ZCCombatTarget, type ZCFloatText, type ZCHexSt
 import { zcImpactEffectAnchor } from '../ZCImpactEffectFx';
 import { zcLanceEffectPrefabPath } from '../ZCLanceFx';
 import type { ZCLegacyBuffApplication, ZCLegacySkillEvaluation } from '../ZCLegacySkillEffect';
-import { ZCOwner } from '../ZCMapConfig';
+import { sameSide, type IZCCombatSides, ZCOwner } from '../ZCMapConfig';
 import type { ZCUnitStatPatch } from '../ZCModifierRuntime';
 import { neutralResourceItemOf, ZCNeutralResourceType } from '../ZCNeutralResourceGroup';
 import { pushQuakeStrikeVisualEvent, ZC_QUAKE_STRIKE_SECONDS, zcEmpoweredFxOverrideOf } from '../ZCQuakeFx';
@@ -30,7 +30,7 @@ export interface IZCStructureDamageSource {
     readonly id?: number;
 }
 
-export interface IZCAttackResolutionContext extends Pick<IZCModelServices, 'rules' | 'statusSystem' | 'geometry' | 'random' | 'effectiveDefinition' | 'unitPosition' | 'damageUnit'> {
+export interface IZCAttackResolutionContext extends IZCCombatSides, Pick<IZCModelServices, 'rules' | 'statusSystem' | 'geometry' | 'random' | 'effectiveDefinition' | 'unitPosition' | 'damageUnit'> {
     readonly counters: readonly ZCCounterRule[];
     readonly cards: Readonly<Record<ZCOwner, ReadonlyMap<string, ZCDeckCard>>>;
     readonly skillRuntime: Readonly<Record<ZCOwner, ReadonlyMap<string, ZCSkillRuntimeDefinition>>>;
@@ -486,7 +486,7 @@ export class ZCAttackResolutionSystem {
         const maxRange = Math.max(eventRange, defRange);
         state.combatEvents.push(event);
         for (const target of state.units) {
-            if (target.owner === source.owner || target.battleState === ZCUnitBattleState.Dead || target.hp <= 0) continue;
+            if (sameSide(context, target.owner, source.owner) || target.battleState === ZCUnitBattleState.Dead || target.hp <= 0) continue;
             const pos = context.unitPosition(target);
             const dx = pos.x - origin.x, dy = pos.y - origin.y;
             const targetBodyRadius = context.effectiveDefinition(target).bodyRadius * context.rules.combatDistanceScale;
@@ -1089,7 +1089,7 @@ export class ZCAttackResolutionSystem {
             const radiusHex = targetHexId === null ? 0 : Math.ceil(areaRadius / HEX_GRID_LOGICAL_ROW_STEP) + 1;
             const splashCandidates = targetHexId === null ? [] : context.unitsInRadius(targetHexId, radiusHex);
             for (const splash of splashCandidates) {
-                if ((target.kind === ZCCombatTargetKind.Unit && splash.id === target.id) || splash.owner === unit.owner || splash.battleState === ZCUnitBattleState.Dead || splash.hp <= 0) continue;
+                if ((target.kind === ZCCombatTargetKind.Unit && splash.id === target.id) || sameSide(context, splash.owner, unit.owner) || splash.battleState === ZCUnitBattleState.Dead || splash.hp <= 0) continue;
                 const pos = context.unitPosition(splash);
                 if (distance(target.x, target.y, pos.x, pos.y) <= areaRadius) {
                     const splashCounterMultiplier = this.counterMultiplierFor(unit, splash.owner, splash.cardId, context, splash.id);
@@ -1251,7 +1251,7 @@ export class ZCAttackResolutionSystem {
                 const quakeCandidates = quakeHexId == null ? [] : context.unitsInRadius(quakeHexId, quakeHexRadius);
                 for (const victim of quakeCandidates) {
                     if (victim.id === target.id) continue;
-                    if (victim.owner === projectile.owner || victim.battleState === ZCUnitBattleState.Dead || victim.hp <= 0) continue;
+                    if (sameSide(context, victim.owner, projectile.owner) || victim.battleState === ZCUnitBattleState.Dead || victim.hp <= 0) continue;
                     const position = context.unitPosition(victim);
                     if (distance(projectile.x, projectile.y, position.x, position.y) > quakeRadius) continue;
 
@@ -1299,7 +1299,7 @@ export class ZCAttackResolutionSystem {
             const splashTargets: { unit: ZCUnitState; distance: number }[] = [];
             for (const splash of candidates) {
                 if ((target.kind === ZCCombatTargetKind.Unit && splash.id === target.id)
-                    || splash.owner === projectile.owner || splash.battleState === ZCUnitBattleState.Dead || splash.hp <= 0) continue;
+                    || sameSide(context, splash.owner, projectile.owner) || splash.battleState === ZCUnitBattleState.Dead || splash.hp <= 0) continue;
                 const position = context.unitPosition(splash);
                 const gap = distance(projectile.x, projectile.y, position.x, position.y);
                 if (gap > radius) continue;
@@ -1368,7 +1368,7 @@ export class ZCAttackResolutionSystem {
                 ? 0 : Math.ceil(burstRadius / HEX_GRID_LOGICAL_ROW_STEP) + 1;
             const burstCandidates = burstHexId == null ? [] : context.unitsInRadius(burstHexId, burstHexRadius);
             for (const victim of burstCandidates) {
-                if (victim.owner === projectile.owner || victim.battleState === ZCUnitBattleState.Dead || victim.hp <= 0) continue;
+                if (sameSide(context, victim.owner, projectile.owner) || victim.battleState === ZCUnitBattleState.Dead || victim.hp <= 0) continue;
                 const position = context.unitPosition(victim);
                 if (distance(projectile.x, projectile.y, position.x, position.y) > burstRadius) continue;
                 const burstMultiplier = this.projectileCounterMultiplier(

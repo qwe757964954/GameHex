@@ -18,6 +18,7 @@ import {
     LINEUP_GUIDE_CARD_FOCUS, LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_BOARD,
     LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_UNLOCK,
 } from '../assets/script/app/guide/model/GuideLineupConfig';
+import { GuideIntroPreparation } from '../assets/script/app/guide/application/GuideIntroVideoCoordinator';
 import { disabledGuideIntroVideoConfig, shouldPlayGuideIntroVideo } from '../assets/script/core/guide/GuideIntroVideo';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -326,7 +327,8 @@ function fixture(
             // 「这一格有没有强制介绍」按 `triggerType=event` 判，夹具里用真函数别抄一份比较。
             isGuideEventStep },
         GuidePresentation: { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT },
-        GuideIntroVideoConfig: { shouldPlayGuideIntroVideo, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS: 1200 },
+        GuideIntroVideoCoordinator: { GuideIntroPreparation },
+        GuideIntroVideoConfig: { shouldPlayGuideIntroVideo, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS: 1200, GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS: 4500 },
         GuideIntroVideoLauncher: {
             GuideIntroVideoLauncher: class {
                 input: unknown;
@@ -1289,6 +1291,7 @@ test('救援宝箱的前置关卡未通关：手指回退到 1-1 时焦点目标
         const target = blocked.focus('Map/Chest_Rescue');
         assert.equal(target?.node, blocked.mapTile);
         assert.equal(target?.levelFallback, true, '前置未通关 ⇒ 焦点目标必须带上回退标记');
+        assert.equal(target?.hideRing, undefined, '回退指关卡格仍画橙色圈（不是点巡逻宝箱本身）');
         assert.equal(target?.handOffsetY, undefined, '回退指关卡格时手指不抬（关卡格头顶没有宝箱气泡）');
         assert.deepEqual(target?.extra, [blocked.levelBubble],
             '回退指关卡格时并集该格的编号气泡（与 Map/Level_* 同口径）');
@@ -1301,6 +1304,8 @@ test('救援宝箱的前置关卡未通关：手指回退到 1-1 时焦点目标
         open.render({ stepId: '6-1', finished: false, focusNode: 'Map/Chest_Rescue', completeCond: 'patrolChestWon', dialogId: 'D12' });
         const target = open.focus('Map/Chest_Rescue');
         assert.equal(target?.levelFallback, undefined, '前置已通关 ⇒ 还是「点击打开宝箱」，不带回退标记');
+        // 用户 2026-12-21：点巡逻宝箱不要橙色描边地块提示，只留手指点击。
+        assert.equal(target?.hideRing, true, '指巡逻宝箱本身必须隐藏橙色描边，只出手指');
         // 用户 2026-12-18：手指默认落在格心会盖住巡逻宝箱 1001 头顶的讲话气泡 ⇒ 上抬 50px。
         assert.equal(target?.handOffsetY, RESCUE_CHEST_GUIDE_HAND_LIFT, '指真宝箱时焦点目标必须带上手指上抬量 50px');
         assert.equal(RESCUE_CHEST_GUIDE_HAND_LIFT, 50, '用户拍板的上抬量：50px');
@@ -1321,6 +1326,7 @@ test('首个手指引导（2-1 Map/Tile_1）手指上抬 20px 让出宝箱 348�
         const firstTile = f.focus('Map/Tile_1');
         assert.equal(firstTile?.handOffsetY, FIRST_TILE_GUIDE_HAND_LIFT, '首个翻地引导必须带上手指上抬量');
         assert.equal(FIRST_TILE_GUIDE_HAND_LIFT, 20, '用户拍板的上抬量：20px');
+        assert.equal(firstTile?.hideRing, undefined, '翻地块照旧保留橙色描边（只有巡逻宝箱隐藏）');
         // 后续翻地 / 关卡 / 关卡预告等其它地图焦点不受影响（各自照旧落格心，不额外抬）。
         f.render({ stepId: '2-2', finished: false, focusNode: 'Map/Tile_2', completeCond: 'tileFlipped', dialogId: 'D03' });
         assert.equal(f.focus('Map/Tile_2')?.handOffsetY, undefined, '第二块地不带首个引导的偏移');

@@ -11,7 +11,7 @@ import { EventMgr } from '../../assets/script/framework/event/EventMgr';
 import { bundleForPath } from '../../assets/script/core/asset/BundleCatalog';
 import { ResourceScope } from '../../assets/script/core/asset/ResourceScope';
 import * as zcdsLogSwitch from '../../assets/script/app/zcds/ZCDCLogSwitch';
-import { CARD_LEVEL_UP_TABLE } from '../../assets/script/core/config/TableNames';
+import { CARD_LEVEL_UP_TABLE, CHAPTER_NAME_TABLE } from '../../assets/script/core/config/TableNames';
 import { buildCardLevelUpTable } from '../../assets/script/app/card/CardUpgradeCost';
 import { ZC_BATTLE_TYPE_RANK_MATCH } from '../../assets/script/app/battle/BattleStartModel';
 import { resolveCmdGoodsEntries } from '../../assets/script/app/common/RewardEntries';
@@ -28,7 +28,7 @@ export function loadBattlePreparation(dependencies: Record<string, unknown>) {
     return loadModule('assets/script/app/zcds/application/ZCBattlePreparation.ts', name => {
         if (name === '../ZCDCLogSwitch') return zcdsLogSwitch;
         if (name === './ZCBattleController') return { ZCBattleController };
-        if (name === '../../../core/config/TableNames') return { CARD_LEVEL_UP_TABLE };
+        if (name === '../../../core/config/TableNames') return { CARD_LEVEL_UP_TABLE, CHAPTER_NAME_TABLE };
         if (name === '../../card/CardUpgradeCost') return { buildCardLevelUpTable };
         if (name in dependencies) return dependencies[name];
         const key = name === '../ZCGame' ? '../zcds/ZCGame'

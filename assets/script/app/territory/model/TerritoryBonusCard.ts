@@ -12,6 +12,7 @@ export interface ITerritoryBonusCard {
 export function buildTerritoryBonusCards(
     rules: readonly ITerritoryPreviewRule[] | undefined,
     revealedCells?: readonly number[],
+    hiddenCells?: ReadonlySet<number> | null,
 ): readonly ITerritoryBonusCard[] {
     if (!rules || rules.length === 0) return [];
     const revealed = revealedCells ? new Set<number>(revealedCells) : null;
@@ -20,6 +21,9 @@ export function buildTerritoryBonusCards(
         if (rule.type !== TERRITORY_PREVIEW_TYPE.Cell) continue;
         if (!(rule.cardId > 0)) continue;
         if (revealed && !revealed.has(rule.target)) continue;
+        // 2026-12-21：267 的女主形象在野怪片区通过后收起（救援主角 `rescueHeroes` 接手）。
+        // `hiddenCells` 由调用方传「整片已通过」的格子集合；不传 = 老行为（只按披露）。
+        if (hiddenCells?.has(rule.target)) continue;
         out.push(Object.freeze({ cellId: rule.target, cardId: rule.cardId }));
     }
     out.sort((a, b) => a.cellId - b.cellId);

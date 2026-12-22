@@ -4,7 +4,7 @@ import { buildSeatHeroLevels, buildSeatProfiles, buildSeatUnitIds } from '../mod
 import { buildZCClientCombatConfig } from './ZCClientCombatConfig';
 import { type IZCGameEntry, type ZCGameEntryParams, ZCGameEntryMode } from './ZCGameEntry';
 import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
-import { ZC_BATTLE_TYPE_RANK_MATCH } from '../../battle/BattleStartModel';
+import { ZC_BATTLE_TYPE_RANK_MATCH, ZC_BATTLE_UNIT_TYPE } from '../../battle/BattleStartModel';
 import { MainTab } from '../../main/MainTabModel';
 import { ZCDC_LOG_DIAGNOSTICS } from '../ZCDCLogSwitch';
 
@@ -60,7 +60,9 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
     const battle = (entry && entry.battle) || null;
     const pve = entry ? entry.pve : undefined;
     const selfRoleId = entry ? entry.selfRoleId : undefined;
-    const captureOptions = { allowUnresolvedSelect: true } as const;
+    const captureOptions = {
+        allowUnresolvedSelect: true, rallyBattle: entry?.rallyBattle === true, rallyAutoJoin: entry?.rallyAutoJoin,
+    } as const;
     const baseConfig = prepared.baseMatchConfig;
     const requestedEnemyCards = new Set((pve && pve.enemyCardIds ? pve.enemyCardIds : []).map(String));
 
@@ -77,6 +79,7 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
             .filter((wave) => wave.monsterCount > 0 && wave.showAtSeconds >= 0)
             .sort((a, b) => a.showAtSeconds - b.showAtSeconds || a.waveId - b.waveId)
             .map(projectDefenceWave),
+        ...(prepared.chapterBossHpShow !== undefined ? { bossHpShow: prepared.chapterBossHpShow } : {}),
     } : undefined;
     const matchConfig = pve ? { ...baseConfig } : baseConfig;
     if (pve) {
@@ -111,13 +114,21 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
     if (battle && battle.units && battle.units.length > 0) {
         const sorted = battle.units.slice().sort((a, b) => a.campId - b.campId);
         const self = (selfRoleId ? sorted.find((u) => u.roleId === selfRoleId) : undefined) ?? sorted[0];
-        const foe = sorted.find((u) => u !== self) ?? sorted[1];
+        const boss = clientCombat.config.map.rallyBossOwner;
+        const foe = boss
+            ? sorted.find(u => u.unitType === ZC_BATTLE_UNIT_TYPE.Monster)
+            : sorted.find((u) => u !== self);
         playerAvatars = {
             player: (self && self.avatarId) || '',
             enemy: (foe && foe.avatarId) || '',
         };
 
-        seatProfiles = Array.from(buildSeatProfiles(battle.units, selfRoleId ?? null));
+        const managed = clientCombat.config.map.rallyAutoJoin;
+        seatProfiles = Array.from(buildSeatProfiles(battle.units, selfRoleId ?? null), ([owner, profile]) => {
+            if (!boss || owner === ZCOwner.Player) return [owner, profile] as const;
+            const label = owner === boss ? 'BOSS' : managed && managed.owners.includes(owner) ? '托管' : '友军';
+            return [owner, { ...profile, name: `[${label}]${profile.name}` }] as const;
+        });
 
         seatUnitIds = Array.from(buildSeatUnitIds(battle.units, selfRoleId ?? null));
 
@@ -139,6 +150,7 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
         } : null,
         slgReturnHexId: entry?.slgReturnHexId,
         slgBattleType: entry ? (entry.slgBattleType ?? null) : null,
+        rallyBattle: !!(entry && entry.rallyBattle),
 
         battleType: entry ? (entry.battleType ?? entry.slgBattleType ?? null) : null,
     };

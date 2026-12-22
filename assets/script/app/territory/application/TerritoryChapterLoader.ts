@@ -11,7 +11,7 @@ import {
     loadTerritoryMapJson,
 } from './TerritoryPageAssets';
 import { loadTerritoryCampaign } from './TerritoryCampaignRepository';
-import { configureTerritoryMap } from '../model/TerritoryMapConfig';
+import { configureTerritoryMap, territoryStartModelOf } from '../model/TerritoryMapConfig';
 import { TERRITORY_PATROL_OUTLINE_EFFECT_PATH } from '../model/TerritoryMonsterPatrol';
 import { territoryBossWaveOf } from '../model/TerritoryBossGuard';
 import { parsePrefabSize } from '../../../core/table/RowParse';
@@ -105,6 +105,9 @@ export class TerritoryChapterLoader implements ITerritoryChapterLoader {
                 if (cardId > 0) heroCardIds.add(cardId);
             }
         }
+        // 起始格装饰模型（第 1 章 367 站豌豆游侠 68001）：与主角形象共用同一份 pvpCard 资源预载。
+        const startModel = territoryStartModelOf(sourceMap);
+        if (startModel) heroCardIds.add(startModel.cardId);
         const heroPrefabs = new Map<number, Prefab>();
         const heroPrefabSizes = new Map<number, number>();
         if (heroCardIds.size) {

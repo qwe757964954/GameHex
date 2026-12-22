@@ -8,6 +8,22 @@ import {
     type IGuideIntroVideoPlayer,
 } from '../../core/guide/GuideIntroVideo';
 
+const BLOCKED_INPUTS = [
+    'pointerdown', 'pointerup', 'pointermove', 'pointercancel',
+    'touchstart', 'touchmove', 'touchend', 'touchcancel',
+    'mousedown', 'mousemove', 'mouseup', 'dblclick', 'click', 'wheel', 'contextmenu',
+];
+const BLOCKED_INPUT_OPTIONS: AddEventListenerOptions = { passive: false };
+
+function blockDomInput(event: Event): void {
+    event.stopPropagation();
+    if (event.cancelable) event.preventDefault();
+}
+
+function stopDomBubble(event: Event): void {
+    event.stopPropagation();
+}
+
 export interface GuideIntroDomRuntime {
     readonly document: Document | null;
     readonly window: Window | null;
@@ -24,6 +40,7 @@ export class GuideIntroDomVideoPlayer implements IGuideIntroVideoPlayer {
     private resolvePlayback: ((result: GuideIntroVideoResult) => void) | null = null;
     private firstFrameTimer: ReturnType<typeof setTimeout> | null = null;
     private started = false;
+    private destroyed = false;
     private readonly runtime: GuideIntroDomRuntime;
 
     constructor(
@@ -38,7 +55,7 @@ export class GuideIntroDomVideoPlayer implements IGuideIntroVideoPlayer {
 
     play(): Promise<GuideIntroVideoResult> {
         return new Promise<GuideIntroVideoResult>(resolve => {
-            if (this.settled) {
+            if (this.settled || this.destroyed) {
                 resolve('error');
                 return;
             }
@@ -58,7 +75,7 @@ export class GuideIntroDomVideoPlayer implements IGuideIntroVideoPlayer {
                 this.firstFrameTimer = setTimeout(() => {
                     if (!this.started) this.finish('error');
                 }, GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS);
-                this.startPlayback(video);
+                void this.startPlayback(video);
             } catch (error) {
                 console.warn('[GuideIntroDomVideoPlayer] DOM 视频初始化失败', error);
                 this.finish('error');
@@ -67,12 +84,33 @@ export class GuideIntroDomVideoPlayer implements IGuideIntroVideoPlayer {
     }
 
     destroy(): void {
+        this.destroyed = true;
         this.clearFirstFrameTimer();
         this.unbindWindowResize();
+        if (!this.settled) {
+            this.settled = true;
+            const resolve = this.resolvePlayback;
+            this.resolvePlayback = null;
+            resolve?.('error');
+        }
         const elements = this.elements;
         this.elements = null;
         if (elements) {
             const { video, skip } = elements;
+            for (const type of BLOCKED_INPUTS) video.removeEventListener(type, blockDomInput);
+            video.removeEventListener('loadeddata', this.onFirstFrame);
+            video.removeEventListener('canplay', this.onFirstFrame);
+            video.removeEventListener('playing', this.onFirstFrame);
+            video.removeEventListener('ended', this.onEnded);
+            video.removeEventListener('error', this.onError);
+            if (skip) {
+                for (const type of BLOCKED_INPUTS) skip.removeEventListener(type, stopDomBubble);
+                skip.removeEventListener('pointerdown', this.onSkipPointerDown);
+                skip.removeEventListener('pointerup', this.onSkipPointerUp);
+                skip.removeEventListener('pointerleave', this.onSkipPointerUp);
+                skip.removeEventListener('pointercancel', this.onSkipPointerUp);
+                skip.removeEventListener('click', this.onSkipClick);
+            }
             try {
                 video.pause();
                 video.removeAttribute('src');
@@ -82,11 +120,6 @@ export class GuideIntroDomVideoPlayer implements IGuideIntroVideoPlayer {
             }
             video.remove();
             skip?.remove();
-        }
-        if (!this.settled) {
-            this.settled = true;
-            this.resolvePlayback?.('error');
-            this.resolvePlayback = null;
         }
     }
 
@@ -108,8 +141,10 @@ export class GuideIntroDomVideoPlayer implements IGuideIntroVideoPlayer {
             objectFit: 'cover',
             background: '#000',
             zIndex: '2147483000',
-            pointerEvents: 'none',
+            pointerEvents: 'auto',
+            touchAction: 'none',
         });
+        for (const type of BLOCKED_INPUTS) video.addEventListener(type, blockDomInput, BLOCKED_INPUT_OPTIONS);
         video.addEventListener('loadeddata', this.onFirstFrame);
         video.addEventListener('canplay', this.onFirstFrame);
         video.addEventListener('playing', this.onFirstFrame);
@@ -127,6 +162,7 @@ export class GuideIntroDomVideoPlayer implements IGuideIntroVideoPlayer {
         const normal = this.options.skipImageUrls?.normal ?? '';
         const pressed = this.options.skipImageUrls?.pressed ?? '';
         this.applySkipImage(button, normal, pressed);
+        for (const type of BLOCKED_INPUTS) button.addEventListener(type, stopDomBubble, BLOCKED_INPUT_OPTIONS);
         button.addEventListener('pointerdown', this.onSkipPointerDown);
         button.addEventListener('pointerup', this.onSkipPointerUp);
         button.addEventListener('pointerleave', this.onSkipPointerUp);
@@ -179,15 +215,19 @@ export class GuideIntroDomVideoPlayer implements IGuideIntroVideoPlayer {
         element.style.height = `${rect.height}px`;
     }
 
-    private startPlayback(video: HTMLVideoElement): void {
-        const request = video.play();
-        if (!request || typeof request.then !== 'function') return;
-        request.catch(() => {
+    private async startPlayback(video: HTMLVideoElement): Promise<void> {
+        if (this.settled || this.destroyed || this.elements?.video !== video) return;
+        try {
+            await video.play();
+        } catch {
+            if (this.settled || this.destroyed || this.elements?.video !== video) return;
             video.muted = true;
-            const retry = video.play();
-            if (!retry || typeof retry.then !== 'function') return;
-            retry.catch(() => this.finish('error'));
-        });
+            try {
+                await video.play();
+            } catch {
+                if (!this.destroyed) this.finish('error');
+            }
+        }
     }
 
     private bindWindowResize(skip: HTMLButtonElement | null): void {

@@ -572,9 +572,9 @@ test('TerritoryMapView：点击角色 → 锚点 → 随机表情；换章与销
     const shakeAt = MAP_VIEW_SRC.indexOf('if (this.playLockShake(site.cellId))', clickAt);
     assert.ok(clickAt > 0 && shakeAt > clickAt, '点击表情排在点击反馈 / Intent 之前');
     assert.match(MAP_VIEW_SRC.slice(clickAt).replace(/\/\/[^\n]*/g, ''), /^this\.playCharacterEmote\(site\.cellId\);\s*if \(this\.playLockShake\(site\.cellId\)\) \{[\s\S]*?\}\s*EventMgr\.instance\.emit\(TerritoryUiEvent\.Intent,/);
-    // 锚点优先级：救援主角 → 预告卡牌 → BOSS 守卫 → 巡逻怪；点击时传跟随函数（气泡跟模型走）。
+    // 锚点优先级：救援主角 → 预告卡牌 → 起始格装饰模型 → BOSS 守卫 → 巡逻怪；点击时传跟随函数（气泡跟模型走）。
     assert.match(MAP_VIEW_SRC,
-        /private characterEmoteAnchor\(cellId: number\)[\s\S]*?return this\.rescueHeroView\?\.modelTopAnchor\(cellId\)\s*\n\s*\?\? this\.bonusCardView\?\.modelTopAnchor\(cellId\)\s*\n\s*\?\? this\.bossGuardView\?\.modelTopAnchor\(cellId\)\s*\n\s*\?\? this\.monsterPatrolView\?\.modelTopAnchor\(cellId\)\s*\n\s*\?\? null;/);
+        /private characterEmoteAnchor\(cellId: number\)[\s\S]*?return this\.rescueHeroView\?\.modelTopAnchor\(cellId\)\s*\n\s*\?\? this\.bonusCardView\?\.modelTopAnchor\(cellId\)\s*\n\s*\?\? this\.startModelView\?\.modelTopAnchor\(cellId\)\s*\n\s*\?\? this\.bossGuardView\?\.modelTopAnchor\(cellId\)\s*\n\s*\?\? this\.monsterPatrolView\?\.modelTopAnchor\(cellId\)\s*\n\s*\?\? null;/);
     assert.match(MAP_VIEW_SRC,
         /if \(!this\.characterEmoteAnchor\(cellId\)\) return false;\s*\n\s*return view\.play\(\(\) => this\.characterEmoteAnchor\(cellId\)\);/);
     // 注入：挂 StationBadgeLayer，底图复用 pvpClearBubbleFrame + 5 张表情帧。
@@ -582,7 +582,7 @@ test('TerritoryMapView：点击角色 → 锚点 → 随机表情；换章与销
         /if \(input\.art\.characterEmoteFrames\?\.length && input\.art\.pvpClearBubbleFrame\) \{\s*\n\s*this\.characterEmoteView \?\?= new TerritoryCharacterEmoteView\(this\.stationBadgeLayer\);\s*\n\s*this\.characterEmoteView\.setArt\(input\.art\.pvpClearBubbleFrame, input\.art\.characterEmoteFrames\);\s*\n\s*\} else this\.characterEmoteView\?\.clear\(\);/);
     // update 推进。
     assert.match(MAP_VIEW_SRC.replace(/\/\/[^\n]*/g, ''),
-        /if \(this\.bonusCardView\?\.hasVisuals\) this\.bonusCardView\.step\(dt\);\s*if \(this\.characterEmoteView\?\.hasActive\) this\.characterEmoteView\.step\(dt\);/);
+        /if \(this\.bonusCardView\?\.hasVisuals\) this\.bonusCardView\.step\(dt\);\s*if \(this\.startModelView\?\.hasVisuals\) this\.startModelView\.step\(dt\);\s*if \(this\.characterEmoteView\?\.hasActive\) this\.characterEmoteView\.step\(dt\);/);
     // 换章重置 + onDestroy + 缺图分支：共 3 处 clear。
     assert.equal((MAP_VIEW_SRC.match(/this\.characterEmoteView\?\.clear\(\)/g) ?? []).length, 3,
         '缺图分支 / resetChapterPresentation / onDestroy 都要收起');

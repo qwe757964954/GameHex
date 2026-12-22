@@ -14,7 +14,7 @@ export const PLAYER_INFO_TEXTS = {
     renameSuccess: '修改成功',
     renameEmpty: '昵称不能为空哦~',
     renameSame: '请填写新的昵称~',
-    renameCostConfirm: '本次改名需要花费{0}金币，是否确认修改？',
+    renameCostConfirm: '本次改名需要花费{0}钻石，是否确认修改？',
     renameRequestFailed: '改名失败，请稍后重试',
     renameFreeTipsPrefix: '剩余免费次数: ',
 

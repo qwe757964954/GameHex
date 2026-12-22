@@ -24,8 +24,10 @@ import {
     ROLE_PROPERTY_TABLE,
 } from '../assets/script/core/config/TableNames';
 import {
+    equipIconArtPath,
     FALLBACK_RES_ICON_ART,
     RES_BAR_MAX_SLOTS,
+    parseEquipRows,
     parseResKeys,
     resBarCellOfRefId,
     resBarIconSpritePath,
@@ -244,6 +246,27 @@ test('resBarCellOfRefId：roleProperty 优先于 item，两张都没有给 unkno
     const none = resBarCellOfRefId(987654, PROP_ROWS, ITEM_ROWS);
     assert.equal(none.kind, 'unknown');
     assert.equal(none.icon, '');
+});
+
+test('parseEquipRows：equip.icon 裸名拼到 icons/equip，真表逐行都有图', () => {
+    const rows = readRows('assets/remoteRef/equip.json');
+    const equips = parseEquipRows(rows);
+    assert.equal(equips.size, rows.length);
+    const wrist = equips.get(401215)!;
+    assert.equal(wrist.name, '护腕');
+    assert.equal(wrist.quality, 2);
+    assert.equal(wrist.icon, 'icons/equip/图标_装备_戒指6');
+    assert.equal(wrist.iconIsPath, true);
+    assert.equal(equipIconArtPath(''), '');
+    assert.equal(equipIconArtPath(null), '');
+    assert.equal(equipIconArtPath(' 图标_装备_戒指6 '), 'icons/equip/图标_装备_戒指6');
+    assert.equal(parseEquipRows([{ resId: 0 }, null, 'x']).size, 0);
+
+    const missing: string[] = [];
+    for (const [resId, info] of equips) {
+        if (!existsSync(`${MAIN_PAGES}/${info.icon}.png`)) missing.push(`${resId}:${info.icon}`);
+    }
+    assert.deepEqual(missing, [], 'equip 表每行 icon 都必须在 main-pages/icons/equip 有图');
 });
 
 // ── 磁盘核对 ────────────────────────────────────────────────────────

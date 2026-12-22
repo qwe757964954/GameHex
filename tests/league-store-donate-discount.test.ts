@@ -147,10 +147,10 @@ test('A3 捐献：两条道具名走**语言表**前缀 + 半角 `*`，与 roleP
 test('A4 捐献：次数用完 / 免费按钮文案，以及确认框模板（老端硬编码 10 ⇒ 本端变活）', () => {
     assert.equal(LEAGUE_TEXTS.tip.donateLimit, '今日捐献次数已用完');
     assert.equal(LEAGUE_TEXTS.donate.freeLabel, '免费');
-    assert.equal(LEAGUE_TEXTS.donate.confirm, '是否花费{0}金币进行联盟捐献？');
+    assert.equal(LEAGUE_TEXTS.donate.confirm, '是否花费{0}钻石进行联盟捐献？');
     assert.equal(
         fillLeagueText(LEAGUE_TEXTS.donate.confirm, 10),
-        '是否花费10金币进行联盟捐献？',
+        '是否花费10钻石进行联盟捐献？',
         '填现网 donateCost=10 后与老端硬编码串逐字一致（这是「模板化没改变表现」的证据）',
     );
 });
@@ -165,16 +165,16 @@ test('A5 砍价：三页页名、两颗按钮文案、行内静态「砍价」�
 });
 
 test('A6 砍价：提示与模板逐条对 mL.json（含「新端 mL.json 已无该 key」的那条）', () => {
-    assert.equal(LEAGUE_TEXTS.discount.hint, '每次砍价会随机获得金币和银币');
+    assert.equal(LEAGUE_TEXTS.discount.hint, '每次砍价会随机获得钻石和银币');
     assert.equal(LEAGUE_TEXTS.discount.timeTemplate, '剩余时间：{0}');
     assert.equal(LEAGUE_TEXTS.discount.countTemplate, '当前累计{0}人砍价');
     assert.equal(fillLeagueText(LEAGUE_TEXTS.discount.countTemplate, 3), '当前累计3人砍价');
     assert.equal(LEAGUE_TEXTS.tip.buyTimesLimit, '购买次数已达上限');
     assert.equal(LEAGUE_TEXTS.tip.discountDone, LEAGUE_TEXTS.tip.buyTimesLimit, '「已购买」兜底借用同一句');
     // 措辞里确实写的是「礼包」（原稿如此，不"顺手改对"）
-    assert.equal(LEAGUE_TEXTS.discount.buyConfirm, '是否花费{0}金币购买该礼包？');
+    assert.equal(LEAGUE_TEXTS.discount.buyConfirm, '是否花费{0}钻石购买该礼包？');
     assert.ok(LEAGUE_TEXTS.discount.buyConfirm.includes('礼包'));
-    assert.equal(fillLeagueText(LEAGUE_TEXTS.discount.buyConfirm, 666), '是否花费666金币购买该礼包？');
+    assert.equal(fillLeagueText(LEAGUE_TEXTS.discount.buyConfirm, 666), '是否花费666钻石购买该礼包？');
 });
 
 test('A7 货币不足是**模板**（`{0}不足`），三个面板共用同一入口', () => {

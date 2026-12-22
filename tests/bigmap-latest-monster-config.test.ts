@@ -15,6 +15,12 @@ function currentTables(): Record<string, unknown> {
         JSON.parse(readFileSync(`assets/remoteRef/${name}.json`, 'utf8'))]));
 }
 
+function expectedTiers(value: unknown): unknown {
+    if (Array.isArray(value)) return value;
+    if (value && typeof value === 'object') return [value];
+    return [];
+}
+
 test('最新真实野怪表完整解析：占格、战斗、解锁、集结、掉落和美术字段均来自新表', () => {
     const tables = currentTables();
     const rows = decompressBigMapRows(tables[BIGMAP_TABLE.Monster]);
@@ -33,6 +39,7 @@ test('最新真实野怪表完整解析：占格、战斗、解锁、集结、�
             unlockValue: row.unlockValue,
             rallyOpen: row.rallyOpen !== 0,
             rallyNum: row.rallyNum,
+            rallyDamageBonusTiers: expectedTiers(row.rallyDamageBonusTiers),
             firstKillDrops: row.firstKillDropId,
             normalDrops: row.normalDropId,
             iconPath: row.monsterHeaIcon,

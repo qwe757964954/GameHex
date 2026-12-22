@@ -283,7 +283,7 @@ test('★ RenameSection：付费改名走确认弹窗，确认后才发请求', 
     paidButton.emit('click');
     await flush();
     assert.equal(tips.length, 1);
-    assert.equal(tips[0].userData.content, '本次改名需要花费500金币，是否确认修改？');
+    assert.equal(tips[0].userData.content, '本次改名需要花费500钻石，是否确认修改？');
     assert.equal(calls.length, 0);
     tips[0].userData.onSure();
     tips[0].userData.onSure();

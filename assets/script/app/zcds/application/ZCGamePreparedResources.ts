@@ -34,6 +34,8 @@ export interface IZCGamePreparedResources {
     loadFactionSkeletons?: (prefabPath: string) => Promise<void>;
     readonly cardArtConfig: ICardArtConfig;
     readonly cardLevels?: ZCCardLevelUpTable;
+    /** 当前章节配置 `chapterBossHpShow`（首领大血条每格实际血量，如 20000）。*/
+    readonly chapterBossHpShow?: number;
     baseMatchConfig: ZCMatchConfig;
     hudPrefab: Prefab;
 

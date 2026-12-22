@@ -63,6 +63,8 @@ export function resolveChestEntryGate(
 export interface ChestEntryConditionReport {
     readonly type: string;
     readonly resId: number | null;
+    readonly chapter: number | null;
+    readonly cellId: number | null;
     readonly verdict: 'pass' | 'fail' | 'skip';
 }
 
@@ -75,6 +77,8 @@ export function inspectChestEntryConditions(
     return (row.visibleCondition ?? []).map((condition) => ({
         type: String(condition?.type ?? ''),
         resId: typeof condition?.param?.resId === 'number' ? condition.param.resId : null,
+        chapter: typeof condition?.param?.chapter === 'number' ? condition.param.chapter : null,
+        cellId: typeof condition?.param?.cellId === 'number' ? condition.param.cellId : null,
         verdict: evaluateEntranceCondition(condition, state),
     }));
 }
@@ -89,11 +93,18 @@ export function isChestEntryUnlocked(
 export function isChestEntryVerdictProvisional(
     reports: readonly ChestEntryConditionReport[],
     territorySnapshotReady: boolean,
+    chapterCellReady?: (chapter: number) => boolean,
 ): boolean {
-    if (territorySnapshotReady) return false;
-    return reports.some((report) =>
-        report.type === ZCEntranceConditionType.TerritoryLevel
-        || report.type === ZCEntranceConditionType.TerritoryLevelActivated);
+    return reports.some((report) => {
+        if (report.type === ZCEntranceConditionType.TerritoryLevel
+            || report.type === ZCEntranceConditionType.TerritoryLevelActivated) {
+            return !territorySnapshotReady;
+        }
+        if (report.type === ZCEntranceConditionType.UnlockCell || report.type === ZCEntranceConditionType.PassCell) {
+            return report.chapter != null && !(chapterCellReady ? chapterCellReady(report.chapter) : false);
+        }
+        return false;
+    });
 }
 
 export interface TerritoryStageView {

@@ -116,6 +116,8 @@ function fixture(x: number, y: number) {
         focusCorner: point(), focusWorld: point(), focusLocal: point(), focusEdgeWorld: point(), clipCenter: point(), clipCorner: point(),
         // 手指落点（默认跟主焦点；多孔步由 `focusHandNode` 指定「要点的那个孔」）。
         focusHandLocal: point(), focusHandNode: null as null | object, focusHandHidden: false,
+        // 2026-12-21：巡逻宝箱只出手指、不画橙色描边（Opacity 打到 0）。
+        focusRingHidden: false, ringOpacity: { opacity: 255 },
         // 2026-12-16：弱引导（none）点击后收起光圈 / 手指；同一步重画不恢复，换步才由 render 复位。
         hintDismissed: false,
         focusRing: node(), focusHand: node(), mapHint: node(), dimNode: node(), dialogBox: node(), blockerNode: node(),
@@ -134,8 +136,9 @@ function fixture(x: number, y: number) {
         narrationPending: false, narrationLines: [] as number[],
         playLine(index: number) { host.narrationLines.push(index); },
         // 第 25 条：立绘遮挡判定。默认 `portraitShown: false`（这一句没配立绘）⇒ 判定直接短路，
-        // 既有用例的节点状态不该被它改动。`portraitSide` 是「站哪一侧」（-1 左 = 默认 / 1 右）。
-        portraitShown: false, portraitSuppressed: false, portraitSide: -1 as 1 | -1,
+        // 既有用例的节点状态不该被它改动。`portraitSide` 是「站哪一侧」（-1 左 = 默认 / 1 右），
+        // `portraitHomeSide` 是说话人固有侧（艾莉丝/豌豆游侠左 -1，冒险家右 1）。
+        portraitShown: false, portraitSuppressed: false, portraitSide: -1 as 1 | -1, portraitHomeSide: -1 as 1 | -1,
         // 名字底板（`DialogBox/NamePlate`）：默认没有 ⇒ 选项按钮按对话条框体上沿排。
         namePlateTransform: null as null | { height: number; anchorY: number; node: { position: { x: number; y: number } } },
         portraitDisplayWidth: 0, portraitDisplayHeight: 0,
@@ -248,6 +251,23 @@ test('救援宝箱手指上抬量（handOffsetY）：落格心与点名按钮都
     f.host.focusHandNode = { isValid: true, activeInHierarchy: true, getComponent: () => handTransform };
     f.place();
     assert.equal(f.host.focusHandLocal.y, -210, '点名具体按钮时同样叠加在上抬后的落点上');
+});
+
+test('巡逻宝箱（hideRing）：橙色描边透明、手指照旧；呼吸动画每帧也保持透明', () => {
+    // 用户 2026-12-21：新手引导点巡逻宝箱不需要橙色描边地块提示 UI，只留手指点击。
+    const f = fixture(0, 0);
+    f.host.focusRingHidden = true;
+    f.place();
+    assert.equal(f.host.focusRing.active, true, '环节点仍占位（点击区收缩 / 焦点可见性照旧按它判）');
+    assert.equal(f.host.ringOpacity.opacity, 0, 'hideRing：橙色描边整体透明');
+    assert.equal(f.host.focusHand.active, true, '手指照旧显示');
+    assert.match(viewText, /const alpha = this\.focusRingHidden \? 0 : Math\.round\(RING_ALPHA_MAX \* motion\.ringAlpha\);/,
+        '呼吸动画每帧写回透明度，隐藏态也要恒为 0');
+    // 其它焦点（hideRing=false）透明度和以前一样由呼吸动画驱动。
+    f.host.focusRingHidden = false;
+    f.host.ringOpacity.opacity = 255;
+    f.place();
+    assert.equal(f.host.ringOpacity.opacity, 255, '未隐藏的焦点不在 placeFocusRing 里改透明度');
 });
 
 test('纯展示区（hideHand）：光圈照留，手指不出', () => {
@@ -392,6 +412,37 @@ test('hole 步的立绘三级让位：站左侧 → 换右侧 → 两侧都挡�
     f.sync(true, 54, 80);
     assert.equal(f.host.portraitNode.active, true);
     assert.equal(f.host.portraitSide, -1, '不参与判定时回到默认左侧（宽度还是上一轮的 440）');
+});
+
+test('冒险家固有右侧站位：孔占右边时临时让到左侧，回 full 步回右侧', () => {
+    const f = fixture(0, -400);
+    f.host.currentMaskType = 'hole';
+    f.host.portraitShown = true;
+    f.host.portraitDisplayWidth = 108;
+    f.host.portraitDisplayHeight = 160;
+    f.host.portraitNode.active = true;
+    f.host.portraitHomeSide = 1;
+    f.host.portraitSide = 1;
+    f.layout();
+
+    // 孔在左侧（不挡右侧立绘）⇒ 冒险家站固有右侧。
+    f.host.focusLocal.x = -276;
+    f.host.focusLocal.y = -400;
+    f.sync(true, 54, 80);
+    assert.equal(f.host.portraitNode.active, true);
+    assert.equal(f.host.portraitNode.position.x, 276, '冒险家默认站右侧');
+
+    // 孔挪到右侧 ⇒ 临时让到左侧，仍然露脸。
+    f.host.focusLocal.x = 276;
+    f.sync(true, 54, 80);
+    assert.equal(f.host.portraitNode.active, true);
+    assert.equal(f.host.portraitNode.position.x, -276, '右侧被孔占了就换到左侧');
+
+    // 回到 full 步 ⇒ 回说话人固有右侧，而不是整套默认的左侧。
+    f.host.currentMaskType = 'full';
+    f.sync(true, 54, 80);
+    assert.equal(f.host.portraitNode.position.x, 276, '不参与判定时回冒险家固有右侧');
+    assert.equal(f.host.portraitSide, 1);
 });
 
 // 用户 2026-12-07：选项按钮不许压住说话人名字。名字底板（`DialogBox/NamePlate`）在 prefab 里
@@ -581,13 +632,14 @@ test('气泡文案跟着焦点目标走：救援宝箱回退到 1-1 关卡格时
         NO_FOCUS_EXTRA: [],
         guideFocusHintText,
     });
-    const spawn = (focusKey: string, levelFallback?: boolean) => Object.assign(exports.create!(), {
+    const spawn = (focusKey: string, levelFallback?: boolean, hideRing?: boolean) => Object.assign(exports.create!(), {
         focusKey,
         focusRequireAction: 'click',
         focusProvider: () => ({
             node: { isValid: true, activeInHierarchy: true, getComponent: () => null },
             shape: 'hex',
             levelFallback,
+            hideRing,
         }),
         focusTarget: null,
         focusTransform: null,
@@ -595,6 +647,7 @@ test('气泡文案跟着焦点目标走：救援宝箱回退到 1-1 关卡格时
         focusHoleNodes: [],
         focusHandNode: null,
         focusHandHidden: false,
+        focusRingHidden: false,
         focusClips: [],
         focusWidth: 0,
         focusHeight: 0,
@@ -605,17 +658,22 @@ test('气泡文案跟着焦点目标走：救援宝箱回退到 1-1 关卡格时
         hintTextVisible: false,
         rings: 0,
         placeFocusRing() { this.rings += 1; },
-    }) as { resolveFocus: () => void; focusHintText: { string: string }; hintTextVisible: boolean; rings: number };
+    }) as { resolveFocus: () => void; focusHintText: { string: string }; hintTextVisible: boolean; focusRingHidden: boolean; rings: number };
     // 用户 2026-12-15：1-1 未通过 → 6-1 的救援宝箱回退指到 1-1 关卡格，气泡还写「点击打开宝箱」。
     const fallback = spawn('Map/Chest_Rescue', true);
     fallback.resolveFocus();
     assert.equal(fallback.focusHintText.string, '点击关卡', '回退到关卡格 ⇒ 文案换成「点击关卡」');
     assert.equal(fallback.hintTextVisible, true);
+    assert.equal(fallback.focusRingHidden, false, '回退指关卡格照旧画橙色圈');
     assert.equal(fallback.rings, 1, '文案必须在 placeFocusRing 之前写好（它按 hintTextVisible 显隐）');
-    // 前置已通关 ⇒ 焦点还是救援宝箱，照旧「点击打开宝箱」。
-    const normal = spawn('Map/Chest_Rescue', undefined);
+    // 前置已通关 ⇒ 焦点还是救援宝箱，照旧「点击打开宝箱」；用户 2026-12-21 起不画橙色描边。
+    const normal = spawn('Map/Chest_Rescue', undefined, true);
     normal.resolveFocus();
     assert.equal(normal.focusHintText.string, '点击打开宝箱');
+    assert.equal(normal.focusRingHidden, true, '巡逻宝箱焦点目标带 hideRing ⇒ 视图记下隐藏描边');
+    const noFlag = spawn('Map/Chest_Rescue', undefined, false);
+    noFlag.resolveFocus();
+    assert.equal(noFlag.focusRingHidden, false, '没带 hideRing 时描边照旧显示');
     // 没专用文案的步（泛指）照旧空串、不出气泡。
     const quiet = spawn('Main/CardEntry', undefined);
     quiet.resolveFocus();

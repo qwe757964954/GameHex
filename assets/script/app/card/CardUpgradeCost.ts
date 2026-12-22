@@ -252,7 +252,7 @@ export function evaluateUpgrade(
         };
         const missing: string[] = [];
         if (!cardEnough) missing.push(`卡牌不足（${cardOwned}/${row.costCardNum}）`);
-        if (!coinEnough) missing.push(`金币不足（${coinOwned}/${coinNeed}）`);
+        if (!coinEnough) missing.push(`钻石不足（${coinOwned}/${coinNeed}）`);
         return {
             ...empty,
             configured: true,

@@ -33,16 +33,19 @@ export interface IEquipPowerPart {
     readonly effects: readonly number[];
 }
 
-export interface IPowerTables {
+export interface IEquipPowerTables {
     readonly equipLevel: ReadonlyMap<number, IEquipLevelRow>;
     readonly equipRank: ReadonlyMap<string, IEquipRankRow>;
     readonly equipLib: ReadonlyMap<number, { readonly attribute: string }>;
+}
+
+export interface IPowerTables extends IEquipPowerTables {
     readonly skillAttrModifier: ReadonlyMap<number, ISkillAttrModifierRow>;
     readonly roleDefaultAtk: number;
 }
 
 export function equipRankOf(
-    tables: IPowerTables,
+    tables: IEquipPowerTables,
     rank: number,
     qualityLevel: number,
 ): IEquipRankRow | null {
@@ -51,7 +54,7 @@ export function equipRankOf(
         ?? null;
 }
 
-export function equipFightAttrs(parts: readonly IEquipPowerPart[], tables: IPowerTables): AttrBag {
+export function equipFightAttrs(parts: readonly IEquipPowerPart[], tables: IEquipPowerTables): AttrBag {
     const attrs: AttrBag = {};
     attrs[EQUIP_ATK_ATTR] = 0;
     for (const part of parts) {
@@ -74,6 +77,13 @@ export function equipFightAttrs(parts: readonly IEquipPowerPart[], tables: IPowe
     return attrs;
 }
 
+/** 装备提供的攻击力（等级攻击 + 阶攻击 + 装备附加的「攻击力」效果），不含默认值与技能修饰。 */
+export function equipAttackOf(parts: readonly IEquipPowerPart[], tables: IEquipPowerTables): number {
+    const attrs = equipFightAttrs(parts, tables);
+    const atk = (attrs[ATK_ATTR] ?? 0) + (attrs[EQUIP_ATK_ATTR] ?? 0);
+    return Number.isFinite(atk) ? Math.round(atk) : 0;
+}
+
 export function modifyAttackOf(modifyIds: readonly number[], tables: IPowerTables): number {
     let sum = 0;
     for (const id of modifyIds) {
@@ -92,9 +102,6 @@ export function totalAttackOf(
     modifyIds: readonly number[],
     tables: IPowerTables,
 ): number {
-    const attrs = equipFightAttrs(parts, tables);
-    const atk = (attrs[ATK_ATTR] ?? 0) + (attrs[EQUIP_ATK_ATTR] ?? 0)
-        + modifyAttackOf(modifyIds, tables)
-        + (tables.roleDefaultAtk ?? 0);
+    const atk = equipAttackOf(parts, tables) + modifyAttackOf(modifyIds, tables) + (tables.roleDefaultAtk ?? 0);
     return Number.isFinite(atk) ? Math.round(atk) : 0;
 }

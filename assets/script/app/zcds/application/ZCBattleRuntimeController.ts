@@ -488,7 +488,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
         const stats = model.damageStats, unitIds = new Map(entry.seatUnitIds ?? []);
 
         const profiles = new Map(entry.seatProfiles);
-        const rankSeats = model.owners.length >= 3
+        const rankSeats = !entry.rallyBattle && model.owners.length >= 3
             ? buildRankSeats(model.owners, owner => model.territoryCountOf(owner), profiles, true)
             : [];
         this.settlement.start({
@@ -497,6 +497,7 @@ export class ZCBattleRuntimeController extends ControllerBase {
             statistics: buildDamageStatistics(model.owners.map(owner => ({ unitId: unitIds.get(owner) ?? 0, harm: stats[owner].dealt }))),
 
             battleType: entry.battleType ?? entry.slgBattleType ?? (entry.pveContext ? ZC_BATTLE_TYPE_CHAPTER : null),
+            rallyBattle: entry.rallyBattle === true,
             rank: rankSeats.length >= 3 ? { seats: rankSeats, profiles } : null,
 
             mvp: this.settlementMvp(),

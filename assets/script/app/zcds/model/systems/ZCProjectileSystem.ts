@@ -1,10 +1,11 @@
+import { sameSide, type IZCCombatSides } from '../ZCMapConfig';
 import { ZCCombatTargetKind, ZCUnitBattleState, type ZCCombatTarget, type ZCProjectileState, type ZCUnitState } from '../ZCGameTypes';
 import { HEX_GRID_LOGICAL_ROW_STEP } from '../../../../core/hex/HexGridLayout';
 import type { IZCModelServices } from './ZCModelServices';
 
 interface Point { x: number; y: number }
 
-export interface ZCProjectileContext extends Pick<IZCModelServices, 'effectiveDefinition'> {
+export interface ZCProjectileContext extends IZCCombatSides, Pick<IZCModelServices, 'effectiveDefinition'> {
     now: number;
     units: readonly ZCUnitState[];
     distanceScale: number;
@@ -170,7 +171,7 @@ export class ZCProjectileSystem {
                 let bestBodyRadius = 0;
 
                 for (const unit of this.candidates) {
-                    if (unit.owner === projectile.owner || unit.hp <= 0 || unit.battleState === ZCUnitBattleState.Dead) continue;
+                    if (sameSide(context, unit.owner, projectile.owner) || unit.hp <= 0 || unit.battleState === ZCUnitBattleState.Dead) continue;
                     if (this.hitIds.has(unit.id)) continue;
                     const definition = context.effectiveDefinition(unit);
                     if (definition.flying && !projectile.canHitAir) continue;

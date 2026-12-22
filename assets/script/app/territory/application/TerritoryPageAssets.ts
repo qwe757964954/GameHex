@@ -70,6 +70,11 @@ export interface ITerritoryBattleArt {
     /** 主角卡的体型系数（`pvpCard.prefabSize`），口径同 {@link monsterPrefabSizes}。 */
     readonly heroPrefabSizes?: ReadonlyMap<number, number>;
     /**
+     * 267 格女主笼子图（`image/territory/rescue_cage`，120×120 正面铁笼）。
+     * 只在女主站 267 时叠在她上层；缺帧只不画笼子，不阻断地图。
+     */
+    readonly rescueCageFrame?: SpriteFrame | null;
+    /**
      * 巡逻宝箱怪红色描边副本的材质（`shaders/unit-outline-copy`），由章节加载器建好挂进来。
      * `null` = shader 缺失 ⇒ 视图只压暗、不描边；不在这里 `new Material()` 是为了让
      * `loadTerritoryBattleArt` 保持「只碰美术帧」的单一职责。
@@ -482,6 +487,9 @@ const DEFAULT_TERRITORY_BG_NAME = 'bg_sea_dark_flat_2500';
 /** 海面波光层的 UV 滚动 effect（Sprite shader，加法混合 + repeat 平铺）。 */
 const TERRITORY_SEA_WAVE_EFFECT_PATH = 'shaders/sea-wave-tile';
 
+/** 267 格女主笼子图名（`image/territory/rescue_cage`，120×120）。 */
+const TERRITORY_RESCUE_CAGE_ART = 'rescue_cage';
+
 /**
  * 领地模块的资源入口 —— 地图 JSON 与战斗美术**都从这里走 `AssetService`**。
  *
@@ -508,7 +516,7 @@ export async function loadTerritoryBattleArt(
     assets: AssetService,
     backgroundPath: string,
 ): Promise<ITerritoryBattleArt> {
-    const [background, tileLocked, tileCleared, tileGray, tileRoad, lockIcon, frameBoss, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildAssets, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestArt, seaWaves, conditionBubbleCheckFrame, conditionBubblePrefab, mowerSmokeFrames, characterEmoteFrames, stageRewardArt, battleWallFrames] = await Promise.all([
+    const [background, tileLocked, tileCleared, tileGray, tileRoad, lockIcon, frameBoss, frameChest, start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildAssets, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, patrolChestArt, seaWaves, conditionBubbleCheckFrame, conditionBubblePrefab, mowerSmokeFrames, characterEmoteFrames, stageRewardArt, battleWallFrames, rescueCageFrame] = await Promise.all([
         // 地图 JSON 有 background 就按它走（spriteFramePathOf 对已带后缀的路径幂等），否则用默认的海面底图。
         // 默认图在 `image/territory/sea/` 下 ⇒ 用 `spriteFramePath(TERRITORY_SEA_ART_ROOT, …)`；
         // 漏了这层目录会在 bundle 索引里查不到（报 `Bundle resources doesn't contain …`，
@@ -609,11 +617,13 @@ export async function loadTerritoryBattleArt(
         loadTerritoryStageRewardArt(assets),
         // 战斗城墙碎片（红战斗地块围合）：同战斗内 `image/buildings/walls/skins/wallSkin_0_*`；缺帧只不画墙。
         loadTerritoryBattleWallFrames(assets),
+        // 267 格女主笼子（120×120 正面铁笼）：只叠在女主上层；缺帧只不画笼子，不阻断地图。
+        loadFrame(assets, spriteFramePath(TERRITORY_ART_ROOT, TERRITORY_RESCUE_CAGE_ART)),
         // 3/4 级光环预制体与序列帧建筑**不在这里预载**：页面不知道本章有没有 3/4 级宝箱、
         // 也不知道地图上会不会出现篝火 / 木马。`MainTerritoryMap` 拿到本章状态后按实际
         // `monsterBoxLv` / `buildingId` 懒加载，避免每章常驻两档光环 + 全部序列帧。
     ]);
-    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, tileLocked, tileCleared, tileGray, tileRoad, lockIcon, frameBoss, frameStage: frameBoss, frameChest, start: buildAssets.frames.get(TERRITORY_START_BUILD_ID) ?? start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildBeforeFrames: buildAssets.beforeFrames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, characterEmoteFrames, patrolChestFrames: patrolChestArt.frames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE, patrolChestAuras: new Map<TerritoryMonsterBoxAuraKey, Prefab>(), seriesBuildings: new Map<number, Prefab>(), mowerSmokeFrames, buildBubbles: buildAssets.bubbles, seaWaves, conditionBubblePrefab, conditionBubbleCheckFrame, stageRewardArt, battleWallFrames };
+    return { background, levelBubbleFrame, levelBubblePendingFrame, chestBubbleFrame, decorationBubbleFrame, staminaIcon, tileLocked, tileCleared, tileGray, tileRoad, lockIcon, frameBoss, frameStage: frameBoss, frameChest, start: buildAssets.frames.get(TERRITORY_START_BUILD_ID) ?? start, stage, boss, asyncPvp, fixedResource, randomResource, randomSilverIcon, chestIcon, bonus, header, navButton, actionButton, buildFrames: buildAssets.frames, buildBeforeFrames: buildAssets.beforeFrames, buildScales: buildAssets.scales, pvpBubbleAvatarFrame, pvpBubbleLevelFrame, pvpClearBubbleFrame, pvpClearBubbleIcon, characterEmoteFrames, patrolChestFrames: patrolChestArt.frames, patrolChestIconScale: TERRITORY_MONSTER_BOX_ART_SCALE, patrolChestAuras: new Map<TerritoryMonsterBoxAuraKey, Prefab>(), seriesBuildings: new Map<number, Prefab>(), mowerSmokeFrames, buildBubbles: buildAssets.bubbles, seaWaves, conditionBubblePrefab, conditionBubbleCheckFrame, stageRewardArt, battleWallFrames, rescueCageFrame };
 }
 
 /**

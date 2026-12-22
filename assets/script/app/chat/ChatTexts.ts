@@ -22,6 +22,8 @@ export const CHAT_TEXTS = {
 
     sensitiveCheckUnavailable: '（Demo3.8 无 SDK 层，敏感词校验未接入）',
     joinUnavailable: '战前属性尚未接入，暂不能加入队伍',
+    lineupMissing: '请先选择出战方案',
+    joinOk: '已加入队伍',
     joinFailed: '加入队伍失败',
     playerInfoUnavailable: '玩家资料界面尚未接入',
     emptyInput: '请输入内容',

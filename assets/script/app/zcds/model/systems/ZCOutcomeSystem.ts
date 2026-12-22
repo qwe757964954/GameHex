@@ -6,6 +6,7 @@ import type { ZCPveDefenceConfig } from '../ZCMatchConfig';
 export type IZCOutcomeState = Pick<ZCSnapshot, 'hexes' | 'units' | 'status' | 'elapsedSeconds' | 'durationSeconds'>;
 
 export interface IZCOutcomeContext {
+    readonly rallyBossOwner?: ZCOwner;
     readonly activeOwners: readonly ZCOwner[];
     readonly pveDefence: Readonly<ZCPveDefenceConfig> | null;
     homeId(owner: ZCOwner): number;
@@ -57,6 +58,16 @@ export class ZCOutcomeSystem {
         if (state.status !== ZCGameStatus.Playing) return null;
         const developedCount = (owner: ZCOwner): number => state.hexes.filter((hex) =>
             hex.owner === owner && hex.building !== ZCBuildingType.None && hex.hp > 0).length;
+        const boss = context.rallyBossOwner;
+        if (boss) {
+            if (developedCount(boss) === 0) {
+                return { status: ZCGameStatus.Victory, reason: '集结胜利：BOSS 已被击败。', winner: ZCOwner.Player };
+            }
+            if (context.activeOwners.every(owner => owner === boss || developedCount(owner) === 0)) {
+                return { status: ZCGameStatus.Defeat, reason: '集结失败：全队已开发地块归零。', winner: boss };
+            }
+            return null;
+        }
         if (context.pveDefence) {
             // 塔防失败与普通关卡同口径：只认「我方已开发地块归零」，主城单独被打掉但还有别的建筑时继续打。
             if (developedCount(ZCOwner.Player) === 0) {

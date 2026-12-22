@@ -24,7 +24,10 @@ import {
     shouldPlayGuideIntroVideo,
     type GuideIntroVideoConfig,
 } from '../assets/script/core/guide/GuideIntroVideo';
-import { GuideIntroVideoCoordinator } from '../assets/script/app/guide/application/GuideIntroVideoCoordinator';
+import {
+    GuideIntroPreparation,
+    GuideIntroVideoCoordinator,
+} from '../assets/script/app/guide/application/GuideIntroVideoCoordinator';
 import {
     createMemoryGuideStorage,
     GuideSaveStore,
@@ -121,6 +124,40 @@ test('Bundle 视频源：仅旧配置没有 videoAsset 时才回退外部 URL', 
     assert.equal(await mod.exports.resolveGuideIntroVideoSource({
         ...config, videoAsset: '', videoUrl: 'https://cdn.example.com/intro.mp4',
     }), 'https://cdn.example.com/intro.mp4');
+});
+
+test('Bundle 视频源：原生本地 Bundle 保持相对地址，并兼容 file 地址', async () => {
+    let returned = '';
+    const bundle = {
+        name: 'main-pages',
+        base: 'assets/main-pages/',
+        getInfoWithPath: () => ({ uuid: '42c87aa0-819f-4c27-91f2-14379d4891b6' }),
+    };
+    const mod = loadTsModule<{
+        resolveGuideIntroVideoSource: (value: GuideIntroVideoConfig) => Promise<string>;
+    }>('assets/script/platform/guide/GuideIntroVideoFactory.ts', {
+        modules: {
+            cc: {
+                assetManager: { utils: { getUrlWithUuid: () => returned } },
+                native: {},
+                sys: { isNative: true },
+                view: {},
+                VideoClip: class {},
+            },
+            '/BundleCatalog': { MAIN_PAGES_BUNDLE: 'main-pages' },
+            '/GuideIntroVideo': guideIntroCore,
+            '/GuideIntroDomPlayer': { createGuideIntroDomPlayer: () => null },
+            '/GuideIntroDouyinPlayer': { createGuideIntroDouyinPlayer: () => null },
+            '/GuideIntroNativePlayer': { createGuideIntroNativePlayer: () => null },
+            '/GuideIntroWechatPlayer': { createGuideIntroWechatPlayer: () => null },
+            '/AssetBundleLoader': { loadAssetBundle: async () => bundle },
+        },
+    });
+    assert.deepEqual(mod.unresolved, []);
+    returned = 'assets/main-pages/native/42/42c87aa0-819f-4c27-91f2-14379d4891b6.mp4';
+    assert.equal(await mod.exports.resolveGuideIntroVideoSource(config), returned);
+    returned = 'file:///data/user/0/game/files/guide_intro.mp4';
+    assert.equal(await mod.exports.resolveGuideIntroVideoSource(config), returned);
 });
 
 test('开场配置表：Bundle 资源字段完整、可播放', () => {
@@ -228,6 +265,49 @@ test('跳过按钮布局：标准屏 / 长屏 / 安全区与归一化坐标', ()
     assert.equal(cover.height, 1600);
     assert.equal(cover.left, -90);
     assert.equal(cover.top, 0);
+});
+
+test('开场准备：并发等待互不覆盖，超时与取消都能落定', async () => {
+    const timers: Array<{ handler: () => void }> = [];
+    const prep = new GuideIntroPreparation(
+        handler => {
+            timers.push({ handler });
+            return timers.length as unknown as ReturnType<typeof setTimeout>;
+        },
+        () => {},
+    );
+    const first = prep.wait(new Promise(() => {}), 100);
+    const second = prep.wait(new Promise(() => {}), 100);
+    assert.equal(timers.length, 2);
+    timers[0].handler();
+    assert.equal(await first, undefined, '先超时的等待必须落定');
+    assert.equal(await Promise.race([second, Promise.resolve('pending')]), 'pending');
+    prep.cancel();
+    assert.equal(await second, undefined, '取消必须解除所有在途等待');
+    assert.equal(await prep.wait(Promise.resolve('late'), 100), undefined);
+    assert.equal(timers.length, 2, '取消后不再注册计时器');
+});
+
+test('开场准备：默认计时器调用不依赖 setTimeout 接收者', async () => {
+    const original = globalThis.setTimeout;
+    let used = 0;
+    globalThis.setTimeout = function (this: unknown, handler: () => void, ms?: number) {
+        if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+        used += 1;
+        return original(handler, ms);
+    } as typeof setTimeout;
+    try {
+        const prep = new GuideIntroPreparation();
+        assert.equal(await prep.wait(new Promise(() => {}), 5), undefined);
+        assert.equal(used, 1);
+    } finally {
+        globalThis.setTimeout = original;
+    }
+});
+
+test('开场准备：请求拒绝按超时处理', async () => {
+    const prep = new GuideIntroPreparation(() => 1 as unknown as ReturnType<typeof setTimeout>, () => {});
+    assert.equal(await prep.wait(Promise.reject(new Error('load failed')), 50), undefined);
 });
 
 test('协调器：Cocos 表面挂载跳过层、跳过立即结算并先销毁跳过层', async () => {
@@ -404,6 +484,16 @@ test('跳过按钮 PNG 三端逐字节一致，且开场视频已迁入 main-pag
     assert.equal(GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS, 4500);
 });
 
+function makeFakeEvent() {
+    return {
+        cancelable: true,
+        propagationStopped: false,
+        defaultPrevented: false,
+        stopPropagation() { this.propagationStopped = true; },
+        preventDefault() { this.defaultPrevented = true; },
+    };
+}
+
 class FakeDomElement {
     readonly style: Record<string, string> = {};
     readonly dataset: Record<string, string> = {};
@@ -435,7 +525,7 @@ class FakeDomElement {
         this.listeners.set(type, list.filter(item => item !== listener));
     }
 
-    emit(type: string, event?: unknown): void {
+    emit(type: string, event: unknown = makeFakeEvent()): void {
         for (const listener of this.listeners.get(type) ?? []) listener(event);
     }
 
@@ -516,15 +606,19 @@ test('DOM 适配器：全屏 video 在底层、跳过按钮使用同源 PNG 并�
     assert.equal(video.style.objectFit, 'cover');
     assert.equal(video.style.width, '100%');
     assert.ok(Number(button.style.zIndex) > Number(video.style.zIndex));
-    assert.equal(button.style.backgroundImage, 'url("assets/normal.png")');
+    const videoEvent = makeFakeEvent();
+    video.emit('pointerdown', videoEvent);
+    assert.equal(videoEvent.propagationStopped, true, '视频区域必须拦截事件冒泡');
+    assert.equal(videoEvent.defaultPrevented, true, '视频区域必须阻断默认手势');
+    const skipPointerEvent = makeFakeEvent();
+    button.emit('pointerdown', skipPointerEvent);
+    assert.equal(skipPointerEvent.propagationStopped, true, '跳过按钮不得把事件冒泡给游戏画布');
     assert.equal(button.dataset.pressedImage, 'assets/pressed.png');
-    assert.ok(parseInt(button.style.left, 10) > 0);
-    assert.ok(parseInt(button.style.top, 10) > 0);
-
-    button.emit('pointerdown');
     assert.equal(button.style.backgroundImage, 'url("assets/pressed.png")');
     button.emit('pointerup');
     assert.equal(button.style.backgroundImage, 'url("assets/normal.png")');
+    assert.ok(parseInt(button.style.left, 10) > 0);
+    assert.ok(parseInt(button.style.top, 10) > 0);
 
     const beforeResize = parseInt(button.style.left, 10);
     win.innerWidth = 1440;
@@ -532,11 +626,15 @@ test('DOM 适配器：全屏 video 在底层、跳过按钮使用同源 PNG 并�
     for (const listener of win.listeners.get('resize') ?? []) listener();
     assert.ok(parseInt(button.style.left, 10) > beforeResize);
 
-    button.emit('click');
+    const clickEvent = makeFakeEvent();
+    button.emit('click', clickEvent);
+    assert.equal(clickEvent.propagationStopped, true);
     assert.equal(await pending, 'skipped');
     player.destroy();
     assert.equal(body.children.length, 0);
     assert.equal(video.paused, true);
+    assert.equal(video.listeners.get('pointerdown')?.length ?? 0, 0);
+    assert.equal(button.listeners.get('click')?.length ?? 0, 0);
 });
 
 test('DOM 适配器：自动播放被拒时静音重试', async () => {
@@ -558,4 +656,233 @@ test('DOM 适配器：自动播放被拒时静音重试', async () => {
     assert.equal(await pending, 'skipped');
     player.destroy();
     assert.equal(body.children.length, 0);
+});
+
+test('DOM 适配器：销毁后挂起的自动播放失败不再重试播放', async () => {
+    let rejectPlay!: (error: unknown) => void;
+    let playCalls = 0;
+    const { runtime, body } = makeDomRuntime(720, 1280, (video) => {
+        video.play = () => {
+            playCalls += 1;
+            return new Promise<void>((_resolve, reject) => { rejectPlay = reject; });
+        };
+    });
+    const player = new GuideIntroDomVideoPlayer(makePlayerOptions({ platform: 'web' }), runtime);
+    const pending = player.play();
+    assert.equal(playCalls, 1);
+    const video = body.children[0];
+    player.destroy();
+    assert.equal(await pending, 'error');
+    rejectPlay(new Error('aborted'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(playCalls, 1, '销毁后不得再次调用 video.play');
+    assert.equal(video.paused, true);
+    assert.equal(body.children.length, 0);
+});
+
+test('微信播放器：使用 position 识别首帧，错误时立即释放视频并恢复摄像机', async () => {
+    const timers = new Map<number, () => void>();
+    let nextTimer = 0;
+    const sandboxSetTimeout = (handler: () => void, _ms: number) => {
+        nextTimer += 1;
+        timers.set(nextTimer, handler);
+        return nextTimer as unknown as ReturnType<typeof setTimeout>;
+    };
+    const sandboxClearTimeout = (handle: ReturnType<typeof setTimeout>) => {
+        timers.delete(handle as unknown as number);
+    };
+    const video = {
+        currentTime: 0,
+        callbacks: new Map<string, (...args: unknown[]) => void>(),
+        destroyed: 0,
+        playCalls: 0,
+        onTimeUpdate(cb: (...args: unknown[]) => void) { this.callbacks.set('time', cb); },
+        offTimeUpdate(cb: (...args: unknown[]) => void) { if (this.callbacks.get('time') === cb) this.callbacks.delete('time'); },
+        onEnded(cb: (...args: unknown[]) => void) { this.callbacks.set('ended', cb); },
+        offEnded(cb: (...args: unknown[]) => void) { if (this.callbacks.get('ended') === cb) this.callbacks.delete('ended'); },
+        onError(cb: (...args: unknown[]) => void) { this.callbacks.set('error', cb); },
+        offError(cb: (...args: unknown[]) => void) { if (this.callbacks.get('error') === cb) this.callbacks.delete('error'); },
+        play() { this.playCalls += 1; return Promise.resolve(); },
+        pause() { return Promise.resolve(); },
+        stop() { return Promise.resolve(); },
+        destroy() { this.destroyed += 1; },
+    };
+    const wx = {
+        createVideo: () => video,
+        getWindowInfo: () => ({ windowWidth: 720, windowHeight: 1280 }),
+    };
+    const mod = loadTsModule<{
+        createGuideIntroWechatPlayer: (options: ReturnType<typeof makePlayerOptions>) => {
+            player: { play(): Promise<string>; destroy(): void };
+        };
+    }>('assets/script/platform/guide/GuideIntroWechatPlayer.ts', {
+        modules: {
+            cc: {
+                Camera: class {},
+                Canvas: class {},
+                Color: class { constructor(public r = 0, public g = 0, public b = 0, public a = 0) {} },
+                director: { getScene: () => null },
+                Layers: { Enum: { UI_3D: 0 } },
+            },
+            '/GuideIntroVideo': guideIntroCore,
+        },
+        globals: {
+            wx,
+            console,
+            setTimeout: sandboxSetTimeout,
+            clearTimeout: sandboxClearTimeout,
+        },
+    });
+    assert.deepEqual(mod.unresolved, []);
+    const handle = mod.exports.createGuideIntroWechatPlayer(makePlayerOptions({ platform: 'wechatgame' }));
+    const pending = handle.player.play();
+    assert.equal(video.playCalls, 1);
+    assert.equal(timers.size, 1);
+    video.callbacks.get('time')?.({ position: 0.25 });
+    assert.equal(timers.size, 0, '收到 position 进度后应清掉首帧超时');
+    video.callbacks.get('ended')?.();
+    assert.equal(await pending, 'ended');
+    assert.equal(video.destroyed, 1);
+    assert.equal(video.callbacks.size, 0, '结束时必须解绑全部微信视频回调');
+    handle.player.destroy();
+    assert.equal(video.destroyed, 1, '释放必须幂等');
+});
+
+test('微信播放器：播放 Promise 拒绝时立即释放并解绑回调', async () => {
+    const video = {
+        currentTime: 0,
+        callbacks: new Map<string, (...args: unknown[]) => void>(),
+        destroyed: 0,
+        onTimeUpdate(cb: (...args: unknown[]) => void) { this.callbacks.set('time', cb); },
+        offTimeUpdate(cb: (...args: unknown[]) => void) { if (this.callbacks.get('time') === cb) this.callbacks.delete('time'); },
+        onEnded(cb: (...args: unknown[]) => void) { this.callbacks.set('ended', cb); },
+        offEnded(cb: (...args: unknown[]) => void) { if (this.callbacks.get('ended') === cb) this.callbacks.delete('ended'); },
+        onError(cb: (...args: unknown[]) => void) { this.callbacks.set('error', cb); },
+        offError(cb: (...args: unknown[]) => void) { if (this.callbacks.get('error') === cb) this.callbacks.delete('error'); },
+        play() { return Promise.reject(new Error('decode failed')); },
+        pause() { return Promise.resolve(); },
+        stop() { return Promise.resolve(); },
+        destroy() { this.destroyed += 1; },
+    };
+    const mod = loadTsModule<{
+        createGuideIntroWechatPlayer: (options: ReturnType<typeof makePlayerOptions>) => {
+            player: { play(): Promise<string>; destroy(): void };
+        };
+    }>('assets/script/platform/guide/GuideIntroWechatPlayer.ts', {
+        modules: {
+            cc: {
+                Camera: class {},
+                Canvas: class {},
+                Color: class { constructor(public r = 0, public g = 0, public b = 0, public a = 0) {} },
+                director: { getScene: () => null },
+                Layers: { Enum: { UI_3D: 0 } },
+            },
+            '/GuideIntroVideo': guideIntroCore,
+        },
+        globals: {
+            wx: { createVideo: () => video },
+            console,
+            setTimeout: (handler: () => void, ms: number) => setTimeout(handler, ms),
+            clearTimeout: (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle),
+        },
+    });
+    assert.deepEqual(mod.unresolved, []);
+    const handle = mod.exports.createGuideIntroWechatPlayer(makePlayerOptions({ platform: 'wechatgame' }));
+    assert.equal(await handle.player.play(), 'error');
+    assert.equal(video.destroyed, 1);
+    assert.equal(video.callbacks.size, 0);
+});
+
+test('抖音播放器：连续纹理上传失败后收口并清除停滞画面', async () => {
+    const callbacks = new Map<string, (...args: unknown[]) => void>();
+    const frames: Array<() => void> = [];
+    const sprites: Array<{ spriteFrame: unknown }> = [];
+    let videoDestroyed = 0;
+    let failUploads = false;
+    const video = {
+        src: '',
+        onCanplay(cb: (...args: unknown[]) => void) { callbacks.set('canplay', cb); },
+        onCandraw(cb: (...args: unknown[]) => void) { callbacks.set('candraw', cb); },
+        onPlay(cb: (...args: unknown[]) => void) { callbacks.set('play', cb); },
+        onTimeUpdate(cb: (...args: unknown[]) => void) { callbacks.set('time', cb); },
+        onEnded(cb: (...args: unknown[]) => void) { callbacks.set('ended', cb); },
+        onError(cb: (...args: unknown[]) => void) { callbacks.set('error', cb); },
+        play() { return Promise.resolve(); },
+        pause() {},
+        destroy() { videoDestroyed += 1; },
+    };
+    class FakeSprite {
+        static SizeMode = { CUSTOM: 0 };
+        static Type = { SIMPLE: 0 };
+        spriteFrame: unknown = null;
+    }
+    class FakeNode {
+        layer = 0;
+        isValid = true;
+        children: unknown[] = [];
+        addComponent(ctor: new () => unknown): unknown {
+            const component = new ctor();
+            if (component instanceof FakeSprite) sprites.push(component);
+            return component;
+        }
+        addChild() {}
+        getChildByName() { return null; }
+        destroy() { this.isValid = false; }
+    }
+    const cc = {
+        ImageAsset: class { reset() {} destroy() {} },
+        Layers: { Enum: { UI_2D: 1 } },
+        Node: FakeNode,
+        Sprite: FakeSprite,
+        SpriteFrame: class { texture: unknown = null; destroy() {} },
+        Texture2D: class {
+            image: unknown = null;
+            uploadData() { if (failUploads) throw new Error('upload failed'); }
+            updateImage() { if (failUploads) throw new Error('update failed'); }
+            destroy() {}
+        },
+        UITransform: class { setContentSize() {} },
+        Widget: class { static AlignMode = { ON_WINDOW_RESIZE: 0 }; updateAlignment() {} },
+        view: { getVisibleSize: () => ({ width: 720, height: 1280 }) },
+    };
+    const mod = loadTsModule<{
+        createGuideIntroDouyinPlayer: (options: ReturnType<typeof makePlayerOptions>) => {
+            player: { play(): Promise<string>; destroy(): void };
+        };
+    }>('assets/script/platform/guide/GuideIntroDouyinPlayer.ts', {
+        modules: {
+            cc,
+            '/GuideIntroVideo': guideIntroCore,
+        },
+        globals: {
+            tt: { createOffscreenVideo: () => video },
+            requestAnimationFrame: (handler: () => void) => {
+                frames.push(handler);
+                return frames.length;
+            },
+            cancelAnimationFrame: () => {},
+            setTimeout,
+            clearTimeout,
+            console,
+        },
+    });
+    assert.deepEqual(mod.unresolved, []);
+    const handle = mod.exports.createGuideIntroDouyinPlayer(makePlayerOptions({
+        platform: 'bytedance',
+        canvasHost: new FakeNode(),
+    }));
+    const pending = handle.player.play();
+    callbacks.get('canplay')?.();
+    assert.equal(sprites[0].spriteFrame !== null, true);
+    callbacks.get('play')?.();
+    assert.equal(frames.length, 1);
+    frames.shift()?.();
+    assert.equal(frames.length, 1, '首帧上传成功后继续逐帧上传');
+    failUploads = true;
+    for (let i = 0; i < 3; i++) frames.shift()?.();
+    assert.equal(await pending, 'error');
+    assert.equal(sprites[0].spriteFrame, null, '上传失败收口时必须清掉停滞画面');
+    handle.player.destroy();
+    assert.equal(videoDestroyed, 1);
+    assert.equal(frames.length, 0);
 });

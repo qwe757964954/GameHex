@@ -132,7 +132,7 @@ test('mineLevelUp：1 → 2 的材料行是 [card, coin]，金币不足单独挡
     assert.equal(short.canUpgrade, false);
     assert.equal(short.coinItemId, SILVER);
     assert.equal(short.coinOwned, 999);
-    assert.match(short.blockedReason, /金币不足（999\/1000）/);
+    assert.match(short.blockedReason, /钻石不足（999\/1000）/);
     assert.equal(short.targetLevel, 2);
     assert.equal(short.maxLevel, 50);
 
@@ -196,7 +196,7 @@ test('MineModel：纯规则投影当前与下一档、货币与满级态', () =>
     assert.equal(short.cardCost?.owned, 10);
     assert.equal(short.coinCost?.owned, 999);
     assert.equal(short.canUpgrade, false);
-    assert.match(short.blockedReason, /金币不足/);
+    assert.match(short.blockedReason, /钻石不足/);
 
     model.applyLevel(2);
     const ready = model.present(new Map([[MINE_CARD_ITEM, 20]]), { gold: 1500 });

@@ -1,3 +1,4 @@
+import type { IZCRallyAutoJoin } from './ZCGameEntry';
 import { detailBaseOfRow, parseGrowthRows } from '../../card/CardDetailPresenter';
 import { resolveCardLevelAttrs } from '../../card/CardLevelAttr';
 import { lineupAttackTotal } from '../../card/CardLineupPower';
@@ -20,6 +21,8 @@ export interface ZCClientCombatConfigResult {
 }
 
 export interface ZCClientCombatConfigOptions {
+    readonly rallyBattle?: boolean;
+    readonly rallyAutoJoin?: IZCRallyAutoJoin;
 
     readonly allowUnresolvedSelect?: boolean;
 }
@@ -518,6 +521,25 @@ export function buildZCClientCombatConfig(
 ): ZCClientCombatConfigResult {
     const config = captureZCMatchConfig(source, options);
     const rosterContext = buildClientBattleRosterContext(config, battle, selfRoleId);
+    const map = battleMapOf(config, battle, selfRoleId);
+    let battleMap = map;
+    if (options?.rallyBattle) {
+        const { owners, unitsByOwner } = rosterContext;
+        const bosses = owners.filter(owner => unitsByOwner[owner]?.unitType === ZC_BATTLE_UNIT_TYPE.Monster);
+        if (!selfRoleId || unitsByOwner.player?.roleId !== selfRoleId || battle?.units.length !== owners.length
+            || bosses.length !== 1 || bosses[0] === ZCOwner.Player) {
+            throw new Error('集结开战名单必须包含本人、唯一怪物且与地图席位一致');
+        }
+        const auto = options.rallyAutoJoin;
+        const managed = auto ? owners.filter(owner => {
+            const unit = unitsByOwner[owner];
+            return owner !== ZCOwner.Player && owner !== bosses[0] && unit && auto.roleIds.includes(unit.roleId);
+        }) : [];
+        battleMap = {
+            ...map, rallyBossOwner: bosses[0],
+            rallyAutoJoin: auto && managed.length ? { owners: managed, developInterval: auto.developInterval } : undefined,
+        };
+    }
     const captainUnit = config.units.find(unit => unit.captain);
     const captainUnitId = captainUnit?.unitId;
     const captainHeroId = captainHeroIdOf(config);
@@ -613,7 +635,7 @@ export function buildZCClientCombatConfig(
     const enemyDeck = ownerDecks.enemy ?? config.enemyDeck;
     return {
         config: captureZCMatchConfig(Object.assign({}, config, {
-            map: battleMapOf(config, battle, selfRoleId), playerDeck, enemyDeck, ownerDecks, modifiers, ownerRates,
+            map: battleMap, playerDeck, enemyDeck, ownerDecks, modifiers, ownerRates,
             aiArtifactIds: rosterContext.usesServerRoster ? aiArtifactIds : config.aiArtifactIds,
             ...(playerArtifactId === undefined ? {} : { playerArtifactId }),
             ...(captainSpawnSeconds === undefined ? {} : { captainSpawnSeconds }),

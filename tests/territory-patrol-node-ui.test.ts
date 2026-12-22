@@ -68,7 +68,7 @@ test('chapter_01：5 片巡逻区只有配了 patrolId 的 5 格承载 UI', () =
     const sites = loadChapter('chapter_01').sites;
     const patrolSites = sites.filter(s => s.type === 'patrolChest');
     const anchors = patrolSites.filter(s => !!s.patrolId).map(s => s.cellId).sort((a, b) => a - b);
-    assert.deepEqual(anchors, [130, 203, 267, 350, 366], '五片各有一格配了野怪 id');
+    assert.deepEqual(anchors, [130, 203, 247, 350, 366], '五片各有一格配了野怪 id');
     assert.equal(patrolSites.length, 29, '五片一共 29 个站点格');
 
     const muted = territoryNodeMutedCells(sites);
@@ -109,11 +109,11 @@ test('chapter_01：锚点与后端上报 territoryPatrolAnchorCell 完全同源'
  * 3. 仍并列取 `cellId` 小的。
  *
  * 真表守卫：改地图把锚点挪回角落、或并列时没落到视觉中心，都会先红在这里。
- * 例外：`chapter_01 / patrolChest_200`（1001 救援宝箱）按 2026-12-15 晚间用户裁决固定在 267
- * （预告只展示 267 / 247、手指引导点 267），与 `center_patrol_chests.PINNED_ANCHORS` 同源。
+ * 例外：`chapter_01 / patrolChest_200`（1001 救援宝箱）按 2026-12-21 用户裁决固定在 247
+ * （野怪宝箱从 267 挪到 247；267 只摆女主 +「救救我！」气泡），与 `center_patrol_chests.PINNED_ANCHORS` 同源。
  */
 const PINNED_PATROL_ANCHORS: Record<string, { siteId: string; cell: number }> = {
-    chapter_01: { siteId: 'patrolChest_200', cell: 267 },
+    chapter_01: { siteId: 'patrolChest_200', cell: 247 },
 };
 
 test('★所有章节：每片巡逻宝箱的锚点都在片区的视觉中心格', () => {

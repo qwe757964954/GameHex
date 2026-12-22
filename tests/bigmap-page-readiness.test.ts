@@ -247,6 +247,14 @@ function createEntryHarness() {
                 Layers: { Enum: { UI_2D: 1 } }, view: { getVisibleSize: () => ({ width: 720, height: 1466 }) },
                 director: { getScene: () => ({ getChildByName: () => canvas }) } };
             if (name === './BigMapConfigLoader') return { loadBigMapConfig: async () => ({}) };
+            if (name.endsWith('/RallyConfig')) return { loadRallyConfig: async () => ({}) };
+            if (name.endsWith('/RallyEntry')) return { RallyEntry: class {
+                start() {}
+                create() {}
+                openList() {}
+                openAutoJoin() {}
+                dispose() {}
+            } };
             if (name === './BigMapLayoutLoader') return { loadBigMapLayout: async () => null };
             if (name.endsWith('/ProcedureManager')) return { ProcedureManager: { instance: { context: createControllerContext() } } };
             if (name.endsWith('/GameNet')) return { GameNet: { instance: {} } };

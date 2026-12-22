@@ -1,7 +1,7 @@
 import type { ZCUnitDefinition } from '../ZCCombatCatalog';
 
 import { ZCCombatTargetKind, type ZCHexState, type ZCUnitState, ZCBuildingType, ZCUnitBattleState } from '../ZCGameTypes';
-import { ZC_OWNER_ORDER, type ZCOwner } from '../ZCMapConfig';
+import { sameSide, type IZCCombatSides, ZC_OWNER_ORDER, type ZCOwner } from '../ZCMapConfig';
 import { isZCAwakeMonster } from '../ZCNeutralResourceGroup';
 import { ZCSkillTargetMode } from '../ZCSkillRuntime';
 import type { IZCModelServices } from './ZCModelServices';
@@ -20,7 +20,7 @@ export interface ZCTargetSelection { readonly kind: ZCCombatTargetKind; readonly
 
 export interface ZCTargetSelectionSink { kind: ZCCombatTargetKind; id: number }
 
-export interface ZCTargetingContext extends Pick<IZCModelServices, 'unitPosition' | 'effectiveDefinition' | 'hasExposedWall'> {
+export interface ZCTargetingContext extends IZCCombatSides, Pick<IZCModelServices, 'unitPosition' | 'effectiveDefinition' | 'hasExposedWall'> {
     readonly baseDefinition: (id: string) => ZCUnitDefinition;
     readonly now: number;
     readonly units: readonly ZCUnitState[];
@@ -104,14 +104,14 @@ export class ZCTargetingSystem {
     }
 
     static isSkillEnemy(unit: ZCUnitState, candidate: ZCUnitState,
-        context: { effectiveDefinition?(unit: ZCUnitState): ZCUnitDefinition }): boolean {
-        return candidate.id !== unit.id && candidate.owner !== unit.owner && candidate.hp > 0
+        context: IZCCombatSides & { effectiveDefinition?(unit: ZCUnitState): ZCUnitDefinition }): boolean {
+        return candidate.id !== unit.id && !sameSide(context, candidate.owner, unit.owner) && candidate.hp > 0
             && candidate.battleState !== ZCUnitBattleState.Dead && (!context.effectiveDefinition
                 || context.effectiveDefinition(unit).canAttackAir || !context.effectiveDefinition(candidate).flying);
     }
 
     static acquireSkillUnit(unit: ZCUnitState, units: readonly ZCUnitState[], radius: number,
-        context: { unitPosition?(unit: ZCUnitState): ZCPoint; effectiveDefinition?(unit: ZCUnitState): ZCUnitDefinition },
+        context: IZCCombatSides & { unitPosition?(unit: ZCUnitState): ZCPoint; effectiveDefinition?(unit: ZCUnitState): ZCUnitDefinition },
         mode: number = ZCSkillTargetMode.Range, canHit?: (x: number, y: number) => boolean): ZCUnitState | null {
         const from = context.unitPosition?.(unit);
         const fromX = from?.x ?? unit.freeX, fromY = from?.y ?? unit.freeY;
@@ -149,7 +149,7 @@ export class ZCTargetingSystem {
                 unit.hatredUntil = 0;
             } else {
                 const hater = context.unitById(unit.hatredUnitId);
-                if (!hater || hater.id === unit.id || hater.battleState === ZCUnitBattleState.Dead || hater.hp <= 0 || hater.owner === unit.owner) {
+                if (!hater || hater.id === unit.id || hater.battleState === ZCUnitBattleState.Dead || hater.hp <= 0 || sameSide(context, hater.owner, unit.owner)) {
                     unit.hatredUnitId = null;
                     unit.hatredUntil = 0;
                 } else if ((definition.canAttackAir || !context.baseDefinition(hater.unitId).flying)
@@ -163,9 +163,9 @@ export class ZCTargetingSystem {
         if (context.unitsOf) {
 
             for (const owner of ZC_OWNER_ORDER) {
-                if (owner === unit.owner) continue;
+                if (sameSide(context, owner, unit.owner)) continue;
                 for (const candidate of context.unitsOf(owner)) {
-                    if (candidate.id === unit.id || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0 || candidate.owner === unit.owner) continue;
+                    if (candidate.id === unit.id || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0 || sameSide(context, candidate.owner, unit.owner)) continue;
                     const candidateDefinition = context.baseDefinition(candidate.unitId);
                     if (!definition.canAttackAir && candidateDefinition.flying) continue;
                     if (context.canTargetUnit && !context.canTargetUnit(unit, candidate)) continue;
@@ -180,7 +180,7 @@ export class ZCTargetingSystem {
             }
         } else {
             for (const candidate of context.units) {
-                if (candidate.id === unit.id || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0 || candidate.owner === unit.owner) continue;
+                if (candidate.id === unit.id || candidate.battleState === ZCUnitBattleState.Dead || candidate.hp <= 0 || sameSide(context, candidate.owner, unit.owner)) continue;
                 const candidateDefinition = context.baseDefinition(candidate.unitId);
                 if (!definition.canAttackAir && candidateDefinition.flying) continue;
                 if (context.canTargetUnit && !context.canTargetUnit(unit, candidate)) continue;
@@ -205,7 +205,7 @@ export class ZCTargetingSystem {
             let kind: ZCCombatTargetKind;
             if (isZCAwakeMonster(hex)) kind = ZCCombatTargetKind.Building;
             else {
-                if (hex.owner === 'neutral' || hex.owner === unit.owner) continue;
+                if (hex.owner === 'neutral' || sameSide(context, hex.owner, unit.owner)) continue;
                 if (context.hasExposedWall(hex)) kind = ZCCombatTargetKind.Wall;
                 else if (hex.building !== ZCBuildingType.None && hex.hp > 0 && hex.wallHp <= 0) kind = ZCCombatTargetKind.Building;
                 else continue;

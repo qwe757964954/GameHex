@@ -324,7 +324,7 @@ test('★★ 描边副本的四条硬口径都落在视图里（少一条就「�
 });
 
 test('★★ 发布帧 → 页面 → 视图三处共用同一份「整片通过」集合', () => {
-    assert.match(VIEW_STATE_SRC, /patrolPassedCells: state\.map && progress/,
+    assert.match(VIEW_STATE_SRC, /const patrolPassedCells(?:: ReadonlySet<number>)? = state\.map && progress/,
         '判据要在发布帧算好并冻结，别让视图自己读实时进度');
     assert.match(PAGE_SRC, /patrolPassedCells: state\.patrolPassedCells/,
         '页面必须把它透传给 renderMap');

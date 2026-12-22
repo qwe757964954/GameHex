@@ -4,6 +4,7 @@ import { componentControllerModule } from './helpers/controller-context';
 import { createControllerContext } from './helpers/controller-context';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import * as mvcEvents from '../assets/script/app/territory/application/TerritoryEvents';
+import * as chapterCellRepo from '../assets/script/app/territory/application/TerritoryChapterCellStateRepository';
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -95,6 +96,7 @@ test('quick-find button dispatches focusLevel without navigating to matching', (
         './ChestTypes': chestTypes,
         './ChestEvents': { CHEST_EVENTS },
         '../territory/application/TerritoryEvents': mvcEvents,
+        '../territory/application/TerritoryChapterCellStateRepository': chapterCellRepo,
         '../../framework/event/EventMgr': { EventMgr },
         '../battle/BattleStartModel': battleStart,
         './NewTreasureRepository': { NewTreasureRepository: class {} },
@@ -141,6 +143,7 @@ test('快速寻敌没解锁时（open 702 条件没过）点了不派发 focusLe
         './ChestTypes': chestTypes,
         './ChestEvents': { CHEST_EVENTS },
         '../territory/application/TerritoryEvents': mvcEvents,
+        '../territory/application/TerritoryChapterCellStateRepository': chapterCellRepo,
         '../../framework/event/EventMgr': { EventMgr },
         './NewTreasureRepository': { NewTreasureRepository: class {} },
         './ChestEntryGate': chestEntryGate,
@@ -179,6 +182,7 @@ test('两侧箭头**不再**是章节入口（2026-11-03 关闭）：恒隐藏�
         './ChestEvents': { CHEST_EVENTS },
         '../../framework/event/EventMgr': { EventMgr },
         '../territory/application/TerritoryEvents': mvcEvents,
+        '../territory/application/TerritoryChapterCellStateRepository': chapterCellRepo,
         './NewTreasureRepository': { NewTreasureRepository: class {} },
     });
     const clicks: Array<() => void> = [];
@@ -259,6 +263,7 @@ test('Boss focus stops map inertia and scrolls to the selected cell; missing tar
         '../territory/model/TerritoryTexts': { TERRITORY_TEXTS },
         '../../framework/event/EventMgr': { EventMgr },
         '../territory/application/TerritoryEvents': mvcEvents,
+        '../territory/application/TerritoryChapterCellStateRepository': chapterCellRepo,
     });
     const mapView = new MapView();
     const map = configureTerritoryMap({

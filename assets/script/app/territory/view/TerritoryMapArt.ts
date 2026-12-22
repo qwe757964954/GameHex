@@ -7,6 +7,11 @@ export interface ITerritoryMapArt {
     readonly monsterPrefabs?: ReadonlyMap<number, Prefab>;
     readonly patrolRedSkeletons?: ReadonlyMap<number, sp.SkeletonData>;
     readonly monsterPrefabSizes?: ReadonlyMap<number, number>;
+    /**
+     * 267 格女主笼子图（`image/territory/rescue_cage`，120×120 正面铁笼）。
+     * 只在女主站 267 时叠在她上层；缺省 / 缺帧不画笼子，不阻断地图。
+     */
+    readonly rescueCageFrame?: SpriteFrame | null;
     readonly heroPrefabs?: ReadonlyMap<number, Prefab>;
     readonly heroPrefabSizes?: ReadonlyMap<number, number>;
     readonly monsterOutlineMaterial?: Material | null;

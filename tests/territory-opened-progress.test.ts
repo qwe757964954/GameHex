@@ -107,7 +107,7 @@ const PREFAB_FILL_RANGE = 1;
 const settle = (): Promise<void> => new Promise<void>((resolve) => setImmediate(resolve));
 
 /** 把真实的 `MainResBar` 放进沙箱，桩掉 `cc` 与数据源；返回可手动触发的总线记录。 */
-function loadResBar(isChapterProgress: boolean) {
+function loadResBar(isChapterProgress: boolean, power: () => number = () => 0) {
     const listeners: Array<{ event: string; handler: (event: unknown) => void; target: unknown }> = [];
     const offs: Array<{ event: string; handler: unknown }> = [];
     const cacheKeys: string[] = [];
@@ -135,8 +135,8 @@ function loadResBar(isChapterProgress: boolean) {
                 } } },
                 '/HeadArt': { HeadArt: { loadHeadFrame: async () => null } },
                 '/PlayerInfoPage': { PlayerInfoPage: { open: async () => null } },
-                '/CardRepository': { cardRepository: { getCachedLineupPower: () => null, loadLineupPower: async () => 0 } },
-                '/CardLineupEvents': { CardLineupEvent: { HeroUpgraded: 'heroUpgraded', DeckSaved: 'deckSaved' } },
+                '/CardRepository': { cardRepository: { getCachedLineupPower: () => null, loadLineupPower: async () => power() } },
+                '/CardLineupEvents': { CardLineupEvent: { HeroUpgraded: 'heroUpgraded', DeckSaved: 'deckSaved', LineupPowerChanged: 'lineupPowerChanged' } },
                 '/CardLineupPower': { formatPowerText: (value: number) => String(value) },
                 '/MainRoleRow': { readRoleRow: () => ROLE_ROW },
                 '/MainResBarTypes': MainResBarTypes,
@@ -197,6 +197,20 @@ test('⚠️ 没接管的玩家卡（大地图）不订阅领地渲染态，经�
     assert.equal(bar.expFill.fillRange, 0.6, '等级经验 = 当前经验 / 升到下一级所需经验');
     emitRender({ ready: true, openedProgress: { total: 7, opened: 7, ratio: 1 } });
     assert.equal(bar.expFill.fillRange, 0.6);
+    bar.onDestroy();
+});
+
+test('顶栏战力订阅 LineupPowerChanged：装备等养成改变战力后顶栏刷新', async () => {
+    const state = { power: 0 };
+    const { bar, listeners } = loadResBar(false, () => state.power);
+    bar.onLoad();
+    await settle();
+    state.power = 12345;
+    for (const listener of listeners) {
+        if (listener.event === 'lineupPowerChanged') listener.handler.call(listener.target, { from: 0, to: 12345 });
+    }
+    await settle();
+    assert.equal(bar.powerLabel.string, '12345');
     bar.onDestroy();
 });
 

@@ -7,7 +7,7 @@ import { ControllerBase, type IControllerResources } from '../assets/script/fram
 import { ResourceScope } from '../assets/script/core/asset/ResourceScope';
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { AdventureEvent } from '../assets/script/app/adventure/application/AdventureEvents';
-import { TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
+import { TerritoryCellEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import { StoreController } from '../assets/script/app/store/StoreController';
 import { StoreEvent } from '../assets/script/app/store/StoreEvents';
 import { CardLineupController } from '../assets/script/app/card/CardLineupController';
@@ -117,7 +117,7 @@ function fixture() {
         // MainPageComposition 的真实 import 走 `net/RequestGuard`（不是 `core/types/NetResult`），
         // 少这一个桩会让 `NetRequestStatus.Ok` / `toCount` 全是 undefined。
         RequestGuard: { NetRequestStatus: RequestGuardStatus, toCount, toIdString },
-        TerritoryEvents: { TerritoryViewEvent },
+        TerritoryEvents: { TerritoryViewEvent, TerritoryCellEvent },
         StorePage: { StorePage }, CardLineupPage: { CardLineupPage }, RolePage: { RolePage },
         // 挑战页（组合层 mountAdventure）：桩类供 `getComponent(AdventurePage)` 与锁态断言使用。
         AdventureEvents: { AdventureEvent },
@@ -202,6 +202,7 @@ function fixture() {
                 firstRechargeNextExists: false, audit: false, guardExists: false, lotteryOpenIds: [],
                 miningShow: false, dailyShareShow: false, osRankShow: false,
                 isLevelPassed: () => false, isTerritoryLevelPassed: () => false, isTerritoryLevelActivated: () => false,
+                isChapterCellUnlocked: () => false, isChapterCellPassed: () => false,
             }),
         },
         MainRoleRow: { readRoleRow: () => null },
@@ -211,6 +212,7 @@ function fixture() {
                 firstRechargeNextExists: false, audit: false, guardExists: false, lotteryOpenIds: [],
                 miningShow: false, dailyShareShow: false, osRankShow: false,
                 isLevelPassed: () => false, isTerritoryLevelPassed: () => false, isTerritoryLevelActivated: () => false,
+                isChapterCellUnlocked: () => false, isChapterCellPassed: () => false,
             },
             indexOpenRowsByRefId: () => new Map(),
             findBlockingEntranceCondition: () => undefined,

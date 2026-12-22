@@ -163,7 +163,7 @@ export function mergeRewards(goods: readonly { resId: unknown; number: unknown }
 }
 
 function rewardName(towers: readonly TowerConfig[], id: number): string {
-    if (id === GOLD) return '金币';
+    if (id === GOLD) return '钻石';
     if (id === BLUEPRINT) return '图纸';
     const tower = towers.find(row => row.piece === id);
     return tower ? tower.guardsName + '碎片' : `道具 ${id}`;
@@ -263,7 +263,7 @@ export function recruitView(state: TowerViewState, config: RecruitConfig,
     const gap = goal === undefined ? 0 : Math.max(0, goal - card.pieces);
     const subtitle = gap ? `还差 ${gap} 片${card.level ? '升星' : '激活'}` : fragmentText(card);
     const banner = blocked ? '招募待确认，请重新登录核对背包'
-        : '随机获得防御塔碎片、金币或图纸';
+        : '随机获得防御塔碎片、钻石或图纸';
     return {
         config, dialog, subtitle, banner,
         balance: state.items.get(String(config.priceType)) ?? 0,

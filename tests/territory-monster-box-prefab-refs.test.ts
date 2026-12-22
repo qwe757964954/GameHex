@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import * as assert from 'node:assert/strict';
 import test from 'node:test';
 import { TERRITORY_MONSTER_BOX_HERO_FRAME_TOP } from '../assets/script/app/territory/model/TerritoryMonsterBoxSpec';
-import { territoryRescueBubbleLiftOf } from '../assets/script/app/territory/model/TerritoryChestRescueBubble';
+import { TERRITORY_RESCUE_BUBBLE_SCALE, territoryRescueBubbleLiftOf } from '../assets/script/app/territory/model/TerritoryChestRescueBubble';
 
 const PREFAB = 'assets/resources/ui/territory/TerritoryMonsterBoxPanel.prefab';
 const PANEL_TYPE = 'c4e8aH3K5NNbo9Rmnw7Dl0k';
@@ -310,9 +310,10 @@ test('★主角奖励格品质框上沿 = 66：预制覆盖值与气泡抬升常
     assert.equal(frameTop, 66, `Frame 上沿应为 66，实际 ${frameTop}`);
     assert.equal(TERRITORY_MONSTER_BOX_HERO_FRAME_TOP, frameTop,
         'TERRITORY_MONSTER_BOX_HERO_FRAME_TOP 必须等于预制实测的 Frame 上沿');
-    // 气泡中心相对框上沿：空隙 2 + 气泡半高（与地图同一把尺）
+    // 气泡中心相对框上沿：空隙 2 + 放大 1.5 倍后的气泡半高（与地图同一把尺）
+    assert.equal(TERRITORY_RESCUE_BUBBLE_SCALE, 1.5);
     assert.equal(territoryRescueBubbleLiftOf(TERRITORY_MONSTER_BOX_HERO_FRAME_TOP),
-        TERRITORY_MONSTER_BOX_HERO_FRAME_TOP + 2 + 45 / 2);
+        TERRITORY_MONSTER_BOX_HERO_FRAME_TOP + 2 + 45 * TERRITORY_RESCUE_BUBBLE_SCALE / 2);
 });
 
 test('★弹窗在主角奖励格上沿播「救救我！」气泡：复用地图气泡 + 主角格下标 + 交替相位', () => {
@@ -323,6 +324,8 @@ test('★弹窗在主角奖励格上沿播「救救我！」气泡：复用地�
     assert.match(panel, /const RESCUE_BUBBLE_FRAME_PATH = TERRITORY_DECORATION_BUBBLE_FRAME_PATH;/);
     assert.match(panel, /bundle: bundleForPath\(RESCUE_BUBBLE_FRAME_PATH\)/);
     assert.match(panel, /const RESCUE_BUBBLE_LIFT = territoryRescueBubbleLiftOf\(TERRITORY_MONSTER_BOX_HERO_FRAME_TOP\);/);
+    assert.match(panel, /node\.setScale\(TERRITORY_RESCUE_BUBBLE_SCALE, TERRITORY_RESCUE_BUBBLE_SCALE, 1\);/,
+        '面板里的「救救我！」气泡同样整体放大 1.5 倍');
     // 间歇节奏走与地图同一套交替相位；落点取主角格真实位置（滚动跟随 / 不可见时收起）
     assert.match(panel, /territoryBubbleShowsRescue\(/);
     assert.match(panel, /this\.rewardList\.getItemByIndex\(heroIndex\)/);

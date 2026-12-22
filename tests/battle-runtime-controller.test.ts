@@ -1212,3 +1212,18 @@ test('点击未解锁或未邻接的防御塔点位弹出提示文案，且不�
         ZC_RUNTIME_CONFIG.updateCatalogs({ neutralResources: prior });
     }
 });
+
+test('集结仅服务端确认胜利后提示邮件，失败及待确认不显示已发奖', async () => {
+    for (const code of [1, 2, null]) {
+        const h = runtimeFixture({
+            waitResult: async () => code === null ? null : { code, goods: [], treasureId: 0 },
+        }, false, 1003);
+        try {
+            Object.assign(h.entry, { rallyBattle: true });
+            EventMgr.instance.emit(ZCGameUiEvent.Retreat);
+            await flush();
+            const page = h.pages[0] as { rankHint?: string };
+            assert.equal(page.rankHint, code === 1 ? '奖励已通过邮件发放' : '');
+        } finally { h.dispose(); }
+    }
+});

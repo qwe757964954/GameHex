@@ -1225,6 +1225,7 @@ export class MainTerritoryMap extends Component {
             conditionBubbles: state.conditionBubbles,
             bubbleAlternation: state.bubbleAlternation,
             bonusCards: state.bonusCards,
+            startModel: state.startModel ?? null,
             progress: state.progress,
             revealedCells: state.revealedCells,
             previewCells: state.previewCells,

@@ -14,7 +14,10 @@ import {
     type ITerritoryChestRescueBubble,
 } from '../model/TerritoryChestRescueBubble';
 import type { TerritoryCampaignStage } from '../model/TerritoryCampaignConfig';
-import { isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE, type TerritorySite } from '../model/TerritoryMapConfig';
+import {
+    isTerritoryBattleSite, isTerritoryChestSite, TERRITORY_SITE_TYPE, territoryStartModelOf,
+    type ITerritoryStartModel, type TerritorySite,
+} from '../model/TerritoryMapConfig';
 import { territoryUnlockShortfall } from '../model/TerritoryCostShortfall';
 import { territoryMonsterBoxLvByCell } from '../model/TerritoryMonsterBox';
 import {
@@ -24,7 +27,7 @@ import {
     type ITerritoryBubbleAlternation,
     type ITerritoryConditionBubble,
 } from '../model/TerritoryConditionBubble';
-import type { ITerritoryChestRescueRule } from '../model/TerritoryChestRescueConfig';
+import { isTerritoryRescueBubbleOnlyRule, type ITerritoryChestRescueRule } from '../model/TerritoryChestRescueConfig';
 import { buildTerritoryBonusCards, type ITerritoryBonusCard } from '../model/TerritoryBonusCard';
 import { buildTerritoryOpenedProgress, type ITerritoryOpenedProgress } from '../model/TerritoryOpenedProgress';
 import { territoryMainRoadCells } from '../model/TerritoryMainRoad';
@@ -77,7 +80,9 @@ function territoryRescueChestCells(state: Pick<ITerritoryRenderState, 'chestResc
     const progress = state.progress;
     if (!rules || !progress) return [];
     const cells: number[] = [];
-    for (const cellId of rules.keys()) {
+    for (const [cellId, rule] of rules) {
+        // 2026-12-21：只喊「救救我！」的显示行（267 女主）不是可点的救援宝箱，别进引导候选。
+        if (isTerritoryRescueBubbleOnlyRule(rule)) continue;
         if (!progress.isOwned(cellId)) cells.push(cellId);
     }
     return cells.sort((a, b) => a - b);
@@ -230,6 +235,8 @@ export interface ITerritoryRenderState extends Omit<ITerritoryViewState, 'progre
     readonly conditionBubbles: readonly ITerritoryConditionBubble[];
     readonly bubbleAlternation: ITerritoryBubbleAlternation;
     readonly bonusCards: readonly ITerritoryBonusCard[];
+    /** 起始格装饰模型（第一章 367 → 豌豆游侠 68001）；其他章节 / 老夹具为空。 */
+    readonly startModel?: ITerritoryStartModel | null;
     readonly openedProgress: ITerritoryOpenedProgress;
     readonly progress: ITerritoryProgressView | null;
     readonly stationStates: ReadonlyMap<number, ITerritoryStationState>;
@@ -355,6 +362,8 @@ export function buildTerritoryViewState(
             isPrerequisitePending: (id: number) => snapshot.isPrerequisitePending(id),
         });
     }
+    const patrolPassedCells: ReadonlySet<number> = state.map && progress
+        ? territoryPatrolPassedCells(state.map.sites, progress) : new Set<number>();
     const renderState: ITerritoryRenderState = Object.freeze({
         ...state,
         isInitialCellSync,
@@ -378,9 +387,9 @@ export function buildTerritoryViewState(
         rescueBubbles: progress
             ? buildTerritoryChestRescueBubbles(
                 state.chestRescueRules, progress, state.revealedCells, state.previewCells,
+                patrolPassedCells,
             ) : [],
-        patrolPassedCells: state.map && progress
-            ? territoryPatrolPassedCells(state.map.sites, progress) : new Set<number>(),
+        patrolPassedCells,
         mainRoadCells: state.map && progress
             ? territoryMainRoadCells(
                 state.map,
@@ -393,7 +402,8 @@ export function buildTerritoryViewState(
             state.map, source, source?.confirmedOpenedCellCount ?? 0, state.revealedCells,
         ),
         bubbleAlternation: bubbleAlternationOfRules(state.chestRescueRules),
-        bonusCards: buildTerritoryBonusCards(state.previewRules, state.previewCells),
+        bonusCards: buildTerritoryBonusCards(state.previewRules, state.previewCells, patrolPassedCells),
+        startModel: territoryStartModelOf(state.map),
         stageRewards: state.map
             ? territoryStageRewardCells(state.map.sites, state.stageByCell ?? EMPTY_STAGE_BY_CELL)
             : [],

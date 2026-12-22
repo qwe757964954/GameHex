@@ -35,33 +35,42 @@ export const STORE_ART = {
         'store_tabbar_bg',
         'store_tab_active',
         'store_sale_tag',
+        'store_gold_first_tag',
+        'store_gold_bonus_badge',
+        'store_gold_coin',
+        'store_gold_pile_01',
+        'store_gold_pile_02',
+        'store_gold_pile_03',
+        'store_gold_pile_04',
+        'store_gold_pile_05',
+        'store_gold_pile_06',
     ],
 } as const;
 
 export const STORE_GRID = {
-    lineGap: { gold: 16, silver: 0, goods: 20 } as const,
+    lineGap: { gold: 20, silver: 0, goods: 20 } as const,
     rows: { gold: 2, silver: 1, goods: 3 } as const,
     cols: { gold: 3, silver: 4, goods: 3 } as const,
 } as const;
 
-export const STORE_GRID_COL_X: readonly number[] = [-227, 0, 227];
+export const STORE_GRID_COL_X: readonly number[] = [-231, 0, 231];
 export const STORE_GOODS_COL_X: readonly number[] = [-230, 0, 230];
 export const STORE_SILVER_COL_X: readonly number[] = [-253.5, -84.5, 84.5, 253.5];
-export const STORE_CARD_W = { gold: 212, silver: 158, goods: 196 } as const;
-export const STORE_CARD_H = { gold: 272, silver: 214, goods: 261 } as const;
+export const STORE_CARD_W = { gold: 196, silver: 158, goods: 196 } as const;
+export const STORE_CARD_H = { gold: 261, silver: 214, goods: 261 } as const;
 export const STORE_SECTION_LIST_TOP: Readonly<Record<StoreSectionKey, number>> = {
     gem: 87, gift: 0, gold: 87, silver: 87, goods: 87,
 };
 export const STORE_SECTION_H: Readonly<Record<StoreSectionKey, number>> = {
-    gem: 623, gift: 296, gold: 647, silver: 301, goods: 910,
+    gem: 623, gift: 296, gold: 629, silver: 301, goods: 910,
 };
 export const STORE_GROUP_GAP = { Offers: 14, Gold: 16, Goods: 16 } as const;
 export const STORE_TAB_SECTIONS = {
     Offers: ['gift', 'gem'],
-    Gold: ['gold', 'silver'],
-    Goods: ['goods'],
+    Gold: ['gold'],
+    Goods: ['silver', 'goods'],
 } as const;
 export const STORE_OFFERS_H = STORE_SECTION_H.gift + STORE_SECTION_H.gem + STORE_GROUP_GAP.Offers;
-export const STORE_GOLD_H = STORE_SECTION_H.gold + STORE_SECTION_H.silver + STORE_GROUP_GAP.Gold;
-export const STORE_GOODS_H = STORE_SECTION_H.goods;
+export const STORE_GOLD_H = STORE_SECTION_H.gold;
+export const STORE_GOODS_H = STORE_SECTION_H.silver + STORE_SECTION_H.goods + STORE_GROUP_GAP.Goods;
 export const STORE_CONTENT_PADDING_BOTTOM = 10;

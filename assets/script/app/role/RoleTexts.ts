@@ -122,7 +122,7 @@ export const ROLE_TEXTS = {
     equipPlanCurrent: '当前使用',
     equipPlanEmpty: '暂无装备方案',
     equipAllLevel: '一键强化',
-    equipAllLevelConfirm: '一键强化会消耗金币及对应装备的图纸，是否继续？',
+    equipAllLevelConfirm: '一键强化会消耗钻石及对应装备的图纸，是否继续？',
     equipManage: '装备操作',
     equipWear: '穿戴',
     equipDecompose: '分解',

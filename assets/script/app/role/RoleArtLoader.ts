@@ -1,6 +1,6 @@
 import type { SpriteFrame } from 'cc';
 import { createSessionSpriteFrameCache } from '../common/SpriteFrameCache';
-import { spriteFramePathOf } from '../ArtPaths';
+import { EQUIP_ICON_ART_ROOT, spriteFramePathOf } from '../ArtPaths';
 import { loadItemIconArt } from '../itemdetail/ItemDetailArtLoader';
 import { gemDetailHeaderKey, roleArtRelPath } from './RoleArt';
 import { RoleBagKind, type IRoleBagEntry } from './RoleTypes';
@@ -38,7 +38,7 @@ export enum RoleBagArtKind {
 
 const BAG_ICON_ROOTS: Readonly<Record<RoleBagArtKind, string>> = {
     gem: 'icons/gem',
-    equip: 'icons/equip',
+    equip: EQUIP_ICON_ART_ROOT,
     militia: 'icons/militia',
 };
 

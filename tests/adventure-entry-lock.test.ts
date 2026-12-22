@@ -34,8 +34,8 @@ import { MAIN_PAGES_BUNDLE } from '../assets/script/core/asset/BundleCatalog';
 import { assetUrl } from './helpers/asset-paths';
 
 const SMALL_TABLE = 'assets/remoteRef/refSmallAll.json';
-/** 第 1 章第 7 关的领地关卡 id（`levelInfo.levelId` = 10000 + 关序号）。 */
-const STAGE_1_7_LEVEL_ID = 10007;
+/** 第 1 章第 7 关节点代表格：旧 `territoryLevelActivated(10007)` 迁移后的 `unlockCell(1, 93)`。 */
+const CELL_1_7 = { chapter: 1, cellId: 93 } as const;
 
 /**
  * 读运行时真正加载的那份 `open` 表。
@@ -60,33 +60,40 @@ const stateWith = (patch: Partial<EntrancePlayerState>): EntrancePlayerState =>
 
 /** 一格都没解锁的新号。 */
 const NEWBIE = stateWith({ roleLevel: 1 });
-/** 第 1-7 关地块已经激活（花银币翻开就算，不需要通关）。 */
-const ACTIVATED_1_7 = stateWith({ roleLevel: 10, isTerritoryLevelActivated: (id) => id === STAGE_1_7_LEVEL_ID });
+/** 第 1-7 关格子已经解锁（花银币翻开就算，不需要通关）。 */
+const ACTIVATED_1_7 = stateWith({
+    roleLevel: 10,
+    isChapterCellUnlocked: (chapter, cellId) => chapter === CELL_1_7.chapter && cellId === CELL_1_7.cellId,
+});
 /** 全通的老号，用来证明 `close` 跟进度无关。 */
-const VETERAN = stateWith({ roleLevel: 99, isLevelPassed: () => true, isTerritoryLevelActivated: () => true });
+const VETERAN = stateWith({
+    roleLevel: 99,
+    isLevelPassed: () => true,
+    isChapterCellUnlocked: () => true,
+    isChapterCellPassed: () => true,
+});
 
 const lockOf = (url: string, state: EntrancePlayerState) =>
     resolveFeatureLock(findOpenRowByUrl(OPEN_ROWS, url), OPEN_BY_REF, state);
 
-test('★表：挑战页签与体力领取都挂在「激活第 1-7 关地块」上', () => {
+test('★表：挑战页签与体力领取都挂在「解锁第 1-7 关格子」上', () => {
     for (const url of [FEATURE_URL.Challenge, FEATURE_URL.Stamina]) {
         const row = findOpenRowByUrl(OPEN_ROWS, url);
         assert.ok(row, `open 表缺少 ${url} 行（运行时读 refSmallAll.json 的 open 块）`);
         assert.deepEqual(row.condition, [{
-            type: 'territoryLevelActivated',
-            param: { resId: STAGE_1_7_LEVEL_ID },
+            type: 'unlockCell',
+            param: { chapter: CELL_1_7.chapter, cellId: CELL_1_7.cellId },
             tip: '激活地块 1-7 后解锁',
-        }], `${url} 的解锁条件是「激活 1-7 地块」，不是通关`);
+        }], `${url} 的解锁条件是「解锁 1-7 格子」，不是通关`);
         // 底栏 / 卡片都是「先看得见、再解锁」⇒ 门槛必须放在 condition，放 visibleCondition 会整格消失。
-        // 当前合表保留体力入口的旧字符串标记，不能把它误当成通关条件。
-        assert.deepEqual(row.visibleCondition, url === FEATURE_URL.Stamina ? ['battleLevel'] : []);
+        assert.deepEqual(row.visibleCondition, []);
         for (const state of [NEWBIE, VETERAN]) {
             assert.equal(isEntranceRowVisible(row, OPEN_BY_REF, state), true, `${url} 必须对新老账号可见`);
         }
     }
 });
 
-test('★判定：未激活压暗挂锁并有提示，激活后当场放开', () => {
+test('★判定：未解锁压暗挂锁并有提示，解锁后当场放开', () => {
     const before = lockOf(FEATURE_URL.Challenge, NEWBIE);
     assert.equal(before.locked, true);
     assert.equal(before.tip, '激活地块 1-7 后解锁');
@@ -94,10 +101,10 @@ test('★判定：未激活压暗挂锁并有提示，激活后当场放开', ()
     // 体力领取与页签同门槛：页签一出现，这张卡就是可用的。
     assert.equal(lockOf(FEATURE_URL.Stamina, NEWBIE).locked, true);
     assert.equal(lockOf(FEATURE_URL.Stamina, ACTIVATED_1_7).locked, false);
-    // 「激活」不是「通关」：只通了主线第 7 关（`battleLevel`）不该放行这条门槛。
+    // 「解锁格子」不是「通关」：只过了主线第 7 关（`battleLevel`）不该放行这条门槛。
     const mainlineOnly = stateWith({ roleLevel: 10, isLevelPassed: () => true });
     assert.equal(lockOf(FEATURE_URL.Challenge, mainlineOnly).locked, true,
-        'territoryLevelActivated 不能被 isLevelPassed 顶替（否则没翻格子也会解锁）');
+        'unlockCell 不能被 isLevelPassed 顶替（否则没翻格子也会解锁）');
 });
 
 /**
@@ -221,12 +228,14 @@ test('★接线：底栏读表 → 卡片压暗 → 点击弹解锁条件', () =
         '锁格点击必须弹表里的解锁提示，而不是「暂未开放」');
 });
 
-/** 「激活」这一列以前没人实现过：`featurePlayerState()` 必须真的喂上，否则条件永远不过。 */
-test('★接线：featurePlayerState 提供 isTerritoryLevelActivated（读领地存档）', () => {
+/** 「解锁格子」这一列以前没人实现过：`featurePlayerState()` 必须真的喂上，否则条件永远不过。 */
+test('★接线：featurePlayerState 提供 isChapterCellUnlocked / isChapterCellPassed（读章节格子仓库）', () => {
     const source = readFileSync('assets/script/app/main/MainFeatureAccess.ts', 'utf8');
-    assert.match(source, /loadActivatedLevels\(\)/, '激活口径来自 TerritorySaveStore.loadActivatedLevels');
-    assert.match(source, /isTerritoryLevelActivated: \(levelId: number\) => archive\.activated\.has\(levelId\)/,
-        '缺这条 ⇒ territoryLevelActivated 条件恒不过（挑战 / 体力永远锁着）');
+    assert.match(source, /readTerritoryChapterCellState\(\)/, '格子状态要来自账号级章节格子仓库');
+    assert.match(source, /isChapterCellUnlocked: \(chapter: number, cellId: number\) => cellState != null && cellState\.isCellUnlocked\(chapter, cellId\)/,
+        '缺这条 ⇒ unlockCell 条件恒不过（挑战 / 体力永远锁着）');
+    assert.match(source, /isChapterCellPassed: \(chapter: number, cellId: number\) => cellState != null && cellState\.isCellPassed\(chapter, cellId\)/,
+        '缺这条 ⇒ passCell 条件恒不过');
 });
 
 test('底栏路由：表放开后挑战页签落到冒险页，静态名单不再单方面判锁', () => {

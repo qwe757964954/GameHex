@@ -438,3 +438,16 @@ test('建筑受击求援广播（Guard Aggro）：守家半径内空闲或追击
     assert.equal(farGuard.hatredUnitId, null, '超出守家半径的远处友军不应被惊动');
     assert.equal(farGuard.targetUnitId, null);
 });
+
+test('集结的普通索敌、仇恨、技能范围筛选排除队友，怪物仍能攻击任意玩家', () => {
+    const { me, nearest, attacker, targetContext } = fixture();
+    attacker.owner = 'enemy2';
+    me.hatredUnitId = nearest.id;
+    me.hatredUntil = 10;
+    const context = { ...targetContext, rallyBossOwner: attacker.owner };
+    assert.equal(ZCTargetingSystem.acquire(me, context)?.id, attacker.id);
+    assert.equal(ZCTargetingSystem.acquireSkillUnit(me, context.units, 200, context)?.id, attacker.id);
+    assert.equal(ZCTargetingSystem.isSkillEnemy(nearest, me, context), false);
+    assert.equal(ZCTargetingSystem.isSkillEnemy(attacker, nearest, context), true);
+    assert.equal(ZCTargetingSystem.isSkillEnemy(nearest, me, targetContext), true);
+});

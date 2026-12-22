@@ -11,6 +11,7 @@ import type { ZCCardFragmentProgress, ZCCardTally, ZCCardTallyKind, ZCDeckCard }
 export enum CardLineupEvent {
     DeckSaved = 'card-lineup-deck-saved',
     HeroUpgraded = 'card-lineup-hero-upgraded',
+    LineupPowerChanged = 'card-lineup-power-changed',
     SkillStep = 'card-skill-step',
 }
 /** 出战阵型变更的业务数据。 */
@@ -27,6 +28,12 @@ export interface IHeroUpgradedPayload {
     readonly heroId: number;
     /** 服务端确认后的新等级。 */
     readonly level: number;
+}
+
+/** 阵容战力重算后的真值变化；`from` 为上一次落定值，首次计算为 null。 */
+export interface ILineupPowerChangedPayload {
+    readonly from: number | null;
+    readonly to: number;
 }
 /** 本链条对外的 UI 事件名。 */
 export enum CardLineupUiEvent {

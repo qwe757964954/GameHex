@@ -280,11 +280,12 @@ function procedures(loadTips: () => Promise<readonly string[]> = async () => [])
                 identityReads++;
                 return { roleId: SELF_ROLE_ID, name: '本机昵称', avatarId: SELF_AVATAR_ID };
             },
-            buildSelfPlayerData: (identity: { name?: string; avatarId?: string } | null, lookup?: any) => {
+            loadSelfPower: async () => 527,
+            buildSelfPlayerData: (identity: { name?: string; avatarId?: string } | null, lookup?: any, power?: number) => {
                 const data: any = {
                     name: identity && identity.name ? identity.name : '本地占位',
                     avatarIcon: 'img_people',
-                    power: 1,
+                    power: power && power > 0 ? power : 1,
                     rank: '本地段位',
                     trophy: 1,
                     artifactName: '本地神器',
@@ -547,7 +548,7 @@ test('开始游戏：服务端下发对局数据时，选对手用敌方单元�
     assert.ok(fixture.mineUpdates.length >= 1, '服务端回包到达必须刷新我方信息条');
     const mine = fixture.mineUpdates[0];
     assert.equal(mine.name, '我方', '我方昵称取服务端单元');
-    assert.equal(mine.power, 111, '我方战力取服务端单元');
+    assert.equal(mine.power, 527, '我方战力沿用主界面同源本地阵容战力，不用服务端口径覆盖');
     assert.equal(mine.rank, '菜鸟护卫Ⅰ', 'gradeId 经 grade 表换成段位名');
     assert.equal(mine.trophy, 55, '段位积分填奖杯位');
     assert.equal(mine.artifactName, '希瓦的守护', 'artifactId 经 pvpArtifact 表换成神器名');
@@ -640,7 +641,7 @@ test('匹配中显示服务端 PVP 信息（段位/积分），本接口没有�
     assert.equal(mine.name, '本机昵称', '本接口没有昵称列 → 保留 CmdRole 缓存的本机昵称');
     assert.equal(mine.trophy, 1, 'score = 0 不是有效显示值 → 保留本地占位，不能清成 0');
     assert.equal(mine.artifactName, '', '开战回包 artifactId=0 → 清空本地占位神器');
-    assert.equal(mine.power, 1, '本接口没有战力列 → 保留本地值');
+    assert.equal(mine.power, 527, '本接口没有战力列 → 保留本地值');
 });
 
 test('PVP 信息与「开始游戏」回包并行到达时叠加，不互相整条覆盖', async () => {
@@ -669,7 +670,7 @@ test('PVP 信息与「开始游戏」回包并行到达时叠加，不互相整�
     // 断言只钉「最后一次」—— 用"存在一条"会把中途那次的半成品也算进去。
     assert.ok(fixture.mineUpdates.length >= 1, '至少刷新一次');
     const last = fixture.mineUpdates[fixture.mineUpdates.length - 1];
-    assert.equal(last.power, 111, '服务端单元的战力');
+    assert.equal(last.power, 527, '我方战力维持与主界面一致的本地值');
     assert.equal(last.artifactName, '希瓦的守护', '服务端单元的神器名（id 查表）');
     assert.equal(last.name, '我方', '昵称改用服务端单元');
     assert.equal(last.trophy, 55, '单元给了 gradeScore → 用单元的');

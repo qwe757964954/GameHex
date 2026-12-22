@@ -100,15 +100,15 @@ class CenterPatrolChestsTests(unittest.TestCase):
         self.assertEqual(strict['target'], 7)
 
     def test_pinned_rescue_anchor_is_not_moved_away(self):
-        # 2026-12-15 晚间用户裁决：chapter_01 的 patrolChest_200 固定锚点 267，
-        # `--strict` 也不许自动迁到视觉中心 246。
-        data = patrol_map([226, 246, 247, 267, 287], anchor=267)
+        # 2026-12-21 用户裁决：野怪宝箱从 267 挪到 247（267 只摆女主 + 气泡），
+        # chapter_01 的 patrolChest_200 固定锚点 247，`--strict` 也不许自动迁走。
+        data = patrol_map([226, 246, 247, 267, 287], anchor=247)
         data['id'] = 'chapter_01'
         for site in data['sites']:
             site['id'] = 'patrolChest_200'
         stay = centering.plan_chapter(data, strict=True)[0]
         self.assertTrue(stay['pinned'])
-        self.assertEqual(stay['target'], 267)
+        self.assertEqual(stay['target'], 247)
         self.assertFalse(stay['move'])
 
         moved = patrol_map([226, 246, 247, 267, 287], anchor=246)
@@ -117,8 +117,8 @@ class CenterPatrolChestsTests(unittest.TestCase):
             site['id'] = 'patrolChest_200'
         plan = centering.plan_chapter(moved, strict=True)[0]
         self.assertTrue(plan['move'])
-        self.assertEqual(plan['target'], 267)
-        self.assertEqual(centering.apply_plans([plan]), [('patrolChest_200', 246, 267, 5.0)])
+        self.assertEqual(plan['target'], 247)
+        self.assertEqual(centering.apply_plans([plan]), [('patrolChest_200', 246, 247, 1.0)])
 
     def test_only_anchor_fields_change_guard(self):
         data = patrol_map([7, 11, 12, 13, 17], anchor=7)

@@ -1,3 +1,4 @@
+import { sameSide } from '../ZCMapConfig';
 import { ZCCombatTargetKind, ZCBuildingType, ZCUnitBattleState, type ZCCombatTarget, type ZCUnitState } from '../ZCGameTypes';
 import { ZCDC_LOG_TARGET_SWITCH } from '../../ZCDCLogSwitch';
 import type { ZCUnitDefinition } from '../ZCCombatCatalog';
@@ -117,7 +118,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
                 const victim = this.context.units.get(previous.id);
                 if (!victim || victim.hp <= 0) {
                     reason = 'dead';
-                } else if (victim.owner === unit.owner
+                } else if (sameSide(this.context.map, victim.owner, unit.owner)
                     || (!this.context.effectiveDefinition(unit).canAttackAir
                         && this.context.baseDefinition(victim.unitId).flying)) {
                     reason = 'invalid';
@@ -166,7 +167,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
             unit.disengagedUnitIds = unit.disengagedUnitIds.filter(id => {
                 if (id === unit.hatredUnitId && this.context.targeting.now <= unit.hatredUntil) return false;
                 const candidate = this.context.units.get(id);
-                return candidate && candidate.hp > 0 && candidate.battleState !== ZCUnitBattleState.Dead && candidate.owner !== unit.owner
+                return candidate && candidate.hp > 0 && candidate.battleState !== ZCUnitBattleState.Dead && !sameSide(this.context.map, candidate.owner, unit.owner)
                     && !ZCTargetingSystem.isInRange(from, this.context.unitPosition(candidate, this.candidatePosition),
                         this.attackReach(definition, this.context.baseDefinition(candidate.unitId).bodyRadius));
             });
@@ -212,7 +213,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
     }
 
     private canCaptainTarget(unit: ZCUnitState, candidate: ZCUnitState, canAttackAir: boolean): boolean {
-        return candidate.owner !== unit.owner && candidate.hp > 0 && candidate.battleState !== ZCUnitBattleState.Dead
+        return !sameSide(this.context.map, candidate.owner, unit.owner) && candidate.hp > 0 && candidate.battleState !== ZCUnitBattleState.Dead
             && !unit.disengagedUnitIds?.includes(candidate.id)
             && (canAttackAir || !this.context.baseDefinition(candidate.unitId).flying);
     }
@@ -245,7 +246,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
             let best = Infinity;
             const definition = this.context.effectiveDefinition(unit);
             for (const candidate of this.context.units.values()) {
-                if (candidate.owner === unit.owner || candidate.hp <= 0 || candidate.battleState === ZCUnitBattleState.Dead
+                if (sameSide(this.context.map, candidate.owner, unit.owner) || candidate.hp <= 0 || candidate.battleState === ZCUnitBattleState.Dead
                     || candidate.targetUnitId !== unit.id || !['attack', 'waitAttack'].includes(candidate.battleState)
                     || (!definition.canAttackAir && this.context.baseDefinition(candidate.unitId).flying)) continue;
                 const distance = Math.hypot(candidate.freeX - unit.freeX, candidate.freeY - unit.freeY);
@@ -277,12 +278,12 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
         for (const candidate of iterableUnits(units)) {
             if (!candidate) continue;
             const targetHexId = candidate.targetWallHexId ?? candidate.targetBuildingHexId;
-            if (targetHexId === null || candidate.owner === unit.owner || candidate.hp <= 0
+            if (targetHexId === null || sameSide(this.context.map, candidate.owner, unit.owner) || candidate.hp <= 0
                 || candidate.battleState === ZCUnitBattleState.Dead) continue;
             const distSq = (candidate.freeX - unit.freeX) ** 2 + (candidate.freeY - unit.freeY) ** 2;
             if (!(distSq <= maxDistSq && distSq < bestDistSq)) continue;
             const hex = this.context.hex(targetHexId);
-            if (!hex || hex.owner !== unit.owner) continue;
+            if (!hex || !sameSide(this.context.map, hex.owner, unit.owner)) continue;
             if (this.context.baseDefinition(candidate.unitId).flying && !this.context.effectiveDefinition(unit).canAttackAir) continue;
             bestDistSq = distSq;
             bestBreaker = candidate;
@@ -293,7 +294,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
     current(unit: ZCUnitState, out?: ZCCombatTarget): ZCCombatTarget | null {
         if (unit.targetUnitId !== null) {
             const target = this.context.units.get(unit.targetUnitId);
-            if (!target || target.battleState === ZCUnitBattleState.Dead || target.hp <= 0 || target.owner === unit.owner) return null;
+            if (!target || target.battleState === ZCUnitBattleState.Dead || target.hp <= 0 || sameSide(this.context.map, target.owner, unit.owner)) return null;
             const definition = this.context.baseDefinition(target.unitId);
             if (definition.flying && !this.context.effectiveDefinition(unit).canAttackAir) return null;
             const result = out ?? this.scratchFor(unit);
@@ -308,7 +309,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
         }
         if (unit.targetWallHexId !== null) {
             const hex = this.context.hex(unit.targetWallHexId);
-            if (!hex || hex.owner === unit.owner || !this.context.hasExposedWall(hex)) return null;
+            if (!hex || sameSide(this.context.map, hex.owner, unit.owner) || !this.context.hasExposedWall(hex)) return null;
             const config = this.context.map.hexes[hex.id];
             const result = out ?? this.scratchFor(unit);
             result.kind = ZCCombatTargetKind.Wall;
@@ -321,7 +322,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
         }
         if (unit.targetBuildingHexId !== null) {
             const hex = this.context.hex(unit.targetBuildingHexId);
-            if (!hex || (!isZCAwakeMonster(hex) && (hex.owner === 'neutral' || hex.owner === unit.owner || hex.building === ZCBuildingType.None)) || hex.hp <= 0
+            if (!hex || (!isZCAwakeMonster(hex) && (hex.owner === 'neutral' || sameSide(this.context.map, hex.owner, unit.owner) || hex.building === ZCBuildingType.None)) || hex.hp <= 0
                 || hex.wallHp > 0) return null;
             const result = out ?? this.scratchFor(unit);
             const position = zcMonsterPosition(this.context.map, hex, this.context.targeting.now, this.targetPosition);
@@ -358,7 +359,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
         const definition = this.context.effectiveDefinition(unit);
         const from = this.context.unitPosition(unit, this.selfPosition);
         for (const other of this.context.units.values()) {
-            if (other.id === unit.id || other.owner === unit.owner) continue;
+            if (other.id === unit.id || sameSide(this.context.map, other.owner, unit.owner)) continue;
             if (other.battleState === ZCUnitBattleState.Dead || other.hp <= 0) continue;
             const otherDefinition = this.context.baseDefinition(other.unitId);
             if (otherDefinition.flying && !definition.canAttackAir) continue;
@@ -378,7 +379,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
         const from = this.context.unitPosition(unit, this.selfPosition);
         let nearestSquared = Number.POSITIVE_INFINITY;
         for (const other of this.context.units.values()) {
-            if (other.id === unit.id || other.owner === unit.owner) continue;
+            if (other.id === unit.id || sameSide(this.context.map, other.owner, unit.owner)) continue;
             if (other.battleState === ZCUnitBattleState.Dead || other.hp <= 0) continue;
             const otherDefinition = this.context.baseDefinition(other.unitId);
             if (otherDefinition.flying && !definition.canAttackAir) continue;
@@ -421,7 +422,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
         this.dashHit = false;
 
         for (const other of this.context.units.values()) {
-            if (other.id === unit.id || other.owner === unit.owner) continue;
+            if (other.id === unit.id || sameSide(this.context.map, other.owner, unit.owner)) continue;
             if (other.battleState === ZCUnitBattleState.Dead || other.hp <= 0) continue;
             const otherDefinition = this.context.baseDefinition(other.unitId);
             if (otherDefinition.flying && !definition.canAttackAir) continue;
@@ -512,7 +513,7 @@ export class ZCUnitTargeting implements IZCUnitTargeting {
             canEnter: (id) => {
                 const neighbor = this.context.hex(id);
                 if (!neighbor) throw new Error(`寻路地块不存在：${id}`);
-                const blocked = neighbor.owner !== unit.owner
+                const blocked = !sameSide(this.context.map, neighbor.owner, unit.owner)
                     && (this.context.hasExposedWall(neighbor) || neighbor.building !== ZCBuildingType.None);
                 return !blocked || id === preferredId;
             },

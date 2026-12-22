@@ -1,3 +1,4 @@
+import type { IZCRallyAutoJoin } from '../../zcds/application/ZCGameEntry';
 import type { IBigMapSlgReward } from './BigMapSlgRepository';
 import type { IBigMapViewState, BigMapMode } from './BigMapViewState';
 import type { IZCSlgBattleType, ZCBattleStart } from '../../battle/BattleStartModel';
@@ -7,6 +8,9 @@ export const BIGMAP_MOVE_HINT = '点击空地移过去；点这格取消';
 export const BigMapUiEvent = { Intent: 'bigmap:ui-intent', Ready: 'bigmap:view-ready', Disposed: 'bigmap:view-disposed' } as const;
 export const BigMapViewEvent = { Render: 'bigmap:render', Command: 'bigmap:view-command' } as const;
 export const BIGMAP_BATTLE_READY = 'bigmap:battle-ready';
+export const BIGMAP_OPEN_RALLY = 'bigmap:open-rally';
+export const BIGMAP_OPEN_RALLY_LIST = 'bigmap:open-rally-list';
+export const BIGMAP_OPEN_RALLY_AUTO_JOIN = 'bigmap:open-rally-auto-join';
 
 let nextBigMapEventScopeId = 0;
 
@@ -19,6 +23,18 @@ export interface IBigMapBattleReady {
     readonly battle: ZCBattleStart;
     readonly battleType: IZCSlgBattleType;
     readonly returnHexId?: number;
+    readonly rally?: boolean;
+    readonly rallyAutoJoin?: IZCRallyAutoJoin;
+}
+
+export interface IBigMapOpenRally {
+    readonly monsterId: number;
+    readonly instanceId: number;
+    readonly scope?: string;
+}
+
+export interface IBigMapOpenRallyPanel {
+    readonly scope?: string;
 }
 
 export enum BigMapIntent {
@@ -40,6 +56,8 @@ export enum BigMapIntent {
     SearchMonster = 'searchMonster',
     CampRoles = 'campRoles',
     AttackPlayer = 'attackPlayer',
+    OpenRallyList = 'openRallyList',
+    OpenRallyAutoJoin = 'openRallyAutoJoin',
 }
 
 export type BigMapIntentEvent =
@@ -53,7 +71,8 @@ export type BigMapIntentEvent =
     | { readonly kind: BigMapIntent.Mode; readonly mode: BigMapMode }
     | { readonly kind: BigMapIntent.Primary | BigMapIntent.Secondary | BigMapIntent.Clear | BigMapIntent.ToggleBuildMenu | BigMapIntent.CloseBuildMenu | BigMapIntent.HarvestAll | BigMapIntent.PlaceConfirm }
 
-    | { readonly kind: BigMapIntent.SearchMonster | BigMapIntent.CampRoles };
+    | { readonly kind: BigMapIntent.SearchMonster | BigMapIntent.CampRoles }
+    | { readonly kind: BigMapIntent.OpenRallyList | BigMapIntent.OpenRallyAutoJoin };
 
 export interface IBigMapIntentEvent { readonly intent: BigMapIntentEvent; readonly scope?: string }
 

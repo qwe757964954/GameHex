@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import {
     buildTerritoryChestRescueBubbles,
     TERRITORY_RESCUE_BUBBLE_MODEL_GAP_PX,
+    TERRITORY_RESCUE_BUBBLE_SCALE,
     territoryRescueBubbleLiftOf,
     territoryRescueBubbleWidth,
     type ITerritoryChestRescueBubble,
@@ -101,7 +102,7 @@ test('救援气泡：没花银币激活、也没预告披露 ⇒ 不喊（老口
 
 test('★预告披露期就喊（第 207 批）：箱子还没解锁、野怪没上场，也要提前露出「救救我」', () => {
     // 用户 2026-12-14：*「1001 巡逻野怪宝箱预告优化，提前披露出 宝箱 icon 和救救我的对话气泡」*。
-    // 第 1 章 267（承载格）由预告表 `previewId 11` 披露（第 212 批起 `requirePreviewId = 0` ⇒ 进入游戏即披露，与 1-1 同拍），
+    // 第 1 章 267（女主格，2026-12-21 起宝箱挪去 247）由预告表 `previewId 11` 披露（第 212 批起 `requirePreviewId = 0` ⇒ 进入游戏即披露，与 1-1 同拍），
     // 此刻它还在锁态（`requiredOpenedCellCount = 15` 往往没凑够）⇒ 这一句就是引玩家过去的钩子。
     const rules = new Map([[387, ruleOf(387, '救救我！')]]);
     const locked = { isAreaPassed: () => false, ...NOT_ACTIVATED };
@@ -140,15 +141,16 @@ test('救援气泡：落点压在「这一格的模型可见顶」上 2px（与�
     // 2026-12-11 第 186c 批：用户口径「气泡在模型上方，间隔 2px，适配每个模型的高度」。
     // 两颗气泡在同一格交替 ⇒ 落点必须同源，否则切换那一拍会跳。
     assert.equal(TERRITORY_RESCUE_BUBBLE_MODEL_GAP_PX, 2, '空隙 2px');
-    const half = TERRITORY_DECORATION_BUBBLE_FRAME_HEIGHT / 2;
-    assert.equal(territoryRescueBubbleLiftOf(48), 48 + 2 + half, '模型顶 48 ⇒ 气泡中心 = 顶 + 2 + 半高');
-    assert.equal(territoryRescueBubbleLiftOf(null), 2 + half, '拿不到模型顶 ⇒ 贴格心，不飘');
-    assert.equal(territoryRescueBubbleLiftOf(Number.NaN), 2 + half, 'NaN 不许乘出 NaN 坐标');
-    assert.equal(territoryRescueBubbleLiftOf(-10), 2 + half, '负值按 0');
+    assert.equal(TERRITORY_RESCUE_BUBBLE_SCALE, 1.5, '「救救我！」气泡底图 + 字体整体放大 1.5 倍');
+    const scaledHalf = TERRITORY_DECORATION_BUBBLE_FRAME_HEIGHT * TERRITORY_RESCUE_BUBBLE_SCALE / 2;
+    assert.equal(territoryRescueBubbleLiftOf(48), 48 + 2 + scaledHalf, '模型顶 48 ⇒ 气泡中心 = 顶 + 2 + 放大后半高');
+    assert.equal(territoryRescueBubbleLiftOf(null), 2 + scaledHalf, '拿不到模型顶 ⇒ 贴格心，不飘');
+    assert.equal(territoryRescueBubbleLiftOf(Number.NaN), 2 + scaledHalf, 'NaN 不许乘出 NaN 坐标');
+    assert.equal(territoryRescueBubbleLiftOf(-10), 2 + scaledHalf, '负值按 0');
     assert.equal(territoryRescueBubbleLiftOf(70) - territoryRescueBubbleLiftOf(40), 30,
         '模型高 30px ⇒ 气泡跟着抬 30px（1:1）');
-    // 气泡下沿必须正好落在模型顶上 2px —— 不许沉进模型里。
-    assert.equal(territoryRescueBubbleLiftOf(48) - half, 48 + TERRITORY_RESCUE_BUBBLE_MODEL_GAP_PX);
+    // 气泡下沿必须正好落在模型顶上 2px —— 放大后仍不许沉进模型里。
+    assert.equal(territoryRescueBubbleLiftOf(48) - scaledHalf, 48 + TERRITORY_RESCUE_BUBBLE_MODEL_GAP_PX);
     assert.equal(territoryRescueBubbleWidth(0), TERRITORY_DECORATION_BUBBLE_MIN_WIDTH,
         '量不到字宽时退回最小宽（与野怪 / 装饰说明气泡同一把尺）');
 });
@@ -160,12 +162,14 @@ interface IFakeBubbleNode {
     active: boolean;
     isValid: boolean;
     position: { x: number; y: number };
+    scale: { x: number; y: number; z: number };
     components: string[];
     sprite: { spriteFrame: unknown; type: number; sizeMode: number } | null;
     label: { string: string; enableOutline: boolean; outlineWidth: number; color: unknown } | null;
     parent: IFakeBubbleNode | null;
     setParent(parent: IFakeBubbleNode): void;
     setPosition(x: number, y: number): void;
+    setScale(x: number, y: number, z?: number): void;
     addComponent(ctor: { name: string }): unknown;
     destroy(): void;
 }
@@ -228,6 +232,7 @@ function createBubbleSandbox(): { view: IBubbleViewLike; nodes: IFakeBubbleNode[
         active = true;
         isValid = true;
         position = { x: 0, y: 0, z: 0 };
+        scale = { x: 1, y: 1, z: 1 };
         components: string[] = [];
         sprite: FakeSprite | null = null;
         label: FakeLabel | null = null;
@@ -244,6 +249,9 @@ function createBubbleSandbox(): { view: IBubbleViewLike; nodes: IFakeBubbleNode[
         children: FakeNode[] = [];
         setPosition(x: number, y: number, z = 0) {
             this.position = { x, y, z };
+        }
+        setScale(x: number, y: number, z = 1) {
+            this.scale = { x, y, z };
         }
         attachComponent<T>(ctor: unknown, inst: T): T {
             this.compMap.set(ctor, inst);
@@ -335,6 +343,8 @@ test('视图：按格心 + 抬升落位、底图用米白气泡、不许挂 Butt
         '气泡只许有图与尺寸：挂 Button 会把"点地块进引导"挡掉');
     assert.equal(nodes[0].sprite?.spriteFrame, frame, '底图与野怪 / 说明气泡共用米白 decor_bubble');
     assert.equal(nodes[0].sprite?.type, 1, '九宫格：短文案不许把圆角压扁');
+    assert.deepEqual(nodes[0].scale, { x: 1.5, y: 1.5, z: 1 },
+        '「救救我！」整颗气泡（底图 UI + 文字）通过根节点缩放一起放大 1.5 倍');
     // 字号 / 文案挂在气泡的 `Text` 子节点上（气泡根只有 Sprite + UITransform）。
     const text = nodes[0].children[0];
     assert.equal(text.label?.string, '救救我！');
@@ -388,9 +398,9 @@ test('接线：地图把气泡挂徽标层（压在宝箱之上）、每帧推�
     assert.equal(resetCalls, 2, '两处重置（onDestroy / 换章）都要收（`else` 分支那行不算重置）');
     const state = readFileSync('assets/script/app/territory/application/TerritoryViewState.ts', 'utf8');
     assert.match(state, /rescueBubbles: progress/, '与主角同一份进度快照，同一拍翻');
-    assert.match(state, /buildTerritoryChestRescueBubbles\(\s*state\.chestRescueRules, progress, state\.revealedCells, state\.previewCells,?\s*\)/,
-        '揭示集合 + 预告披露都要传下去 —— 少揭示那一参：387 没露就在云上喊「救救我」；'
-        + '少预告那一参：披露期（还没解锁）就一句都不喊');
+    assert.match(state, /buildTerritoryChestRescueBubbles\(\s*state\.chestRescueRules, progress, state\.revealedCells, state\.previewCells,\s*patrolPassedCells,?\s*\)/,
+        '揭示集合 + 预告披露 + 片区通过集合都要传下去 —— 少揭示那一参：387 没露就在云上喊「救救我」；'
+        + '少预告那一参：披露期（还没解锁）就一句都不喊；少通过那一参：片区打完后 267 女主收起了气泡还挂着');
     // 12-08 的错象就在这一环：视图侧的接线（上面那些）全对，但页面没把集合传下去 ⇒
     // `input.rescueBubbles` 恒 undefined ⇒ 视图每帧走 `else clear()`，气泡一个都不建。
     const page = readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8');

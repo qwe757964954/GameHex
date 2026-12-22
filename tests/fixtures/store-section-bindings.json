@@ -59,6 +59,7 @@
           "icon": ["Icon", "cc.Sprite"],
           "extraIcon": ["Extra/Icon", "cc.Sprite"],
           "extraCount": ["Extra/Count", "cc.Label"],
+          "extraCountSize": ["Extra/Count", "cc.UITransform"],
           "priceLabel": ["Price/Label", "cc.Label"],
           "cardButton": ["", "node"],
           "priceButton": ["Price", "node"]

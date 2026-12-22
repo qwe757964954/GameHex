@@ -1,5 +1,7 @@
 import { _decorator, Button, Component, Label, Node, Sprite } from 'cc';
+import { EventMgr } from '../../framework/event/EventMgr';
 import { FriendAvatarLoader } from './FriendAvatar';
+import { FriendRowEvent } from './FriendEvents';
 import type { IFriendRowView } from './FriendTable';
 
 const { ccclass, property } = _decorator;
@@ -33,9 +35,8 @@ export class FriendGetEndRow extends Component {
     @property({ type: Node, tooltip: 'ActionBtn：领取按钮（金色底图）' })
     actionButton: Node = null;
 
-    onAction: (() => void) | null = null;
-
     private avatar: FriendAvatarLoader | null = null;
+    private friendId = '';
 
     protected onLoad(): void {
         this.avatar = new FriendAvatarLoader(() => this.icon);
@@ -43,6 +44,7 @@ export class FriendGetEndRow extends Component {
     }
 
     render(view: IFriendRowView): void {
+        this.friendId = view.id;
         this.lvLabel.string = view.level;
         this.nameLabel.string = view.name;
         this.powerLabel.string = view.powerText;
@@ -57,7 +59,8 @@ export class FriendGetEndRow extends Component {
     }
 
     private emitAction(): void {
-        this.onAction?.();
+        if (!this.friendId) return;
+        EventMgr.instance.emit(FriendRowEvent.GetEnd, this.friendId);
     }
 
     protected onDestroy(): void {

@@ -1,5 +1,5 @@
 import { type ZCUnitState, type ZCHexState, ZCBuildingType } from '../ZCGameTypes';
-import { ZCOwner } from '../ZCMapConfig';
+import { sameSide, ZCOwner } from '../ZCMapConfig';
 import type { ZCMatchMap } from '../ZCMatchConfig';
 import type { IZCModelServices } from './ZCModelServices';
 
@@ -82,7 +82,7 @@ export class ZCMovementSystem {
     }
 
     private blocksMarch(unit: ZCUnitState, hex: ZCHexState): boolean {
-        return hex.owner !== unit.owner
+        return !sameSide(this.context.map, hex.owner, unit.owner)
             && (this.context.hasExposedWall(hex) || hex.building !== ZCBuildingType.None);
     }
 
@@ -189,7 +189,7 @@ export class ZCMovementSystem {
         const targetHexId = unit.targetWallHexId ?? unit.targetBuildingHexId;
         const hexId = this.context.geometry.hexIdAt(nx, ny);
         const hex = hexId === null ? null : this.context.hex(hexId);
-        if (hex && hexId !== targetHexId && hex.owner !== unit.owner
+        if (hex && hexId !== targetHexId && !sameSide(this.context.map, hex.owner, unit.owner)
             && (this.context.hasExposedWall(hex) || hex.building !== ZCBuildingType.None)) {
             return { fromX: current.x, fromY: current.y, x: current.x, y: current.y, landed: true };
         }
@@ -209,7 +209,7 @@ export class ZCMovementSystem {
     }
 
     speedOf(unit: ZCUnitState, speedScale = 1): number {
-        const frozenMultiplier = ((unit.owner !== ZCOwner.Player && this.context.frozenSeconds() > 0)
+        const frozenMultiplier = ((!sameSide(this.context.map, unit.owner, ZCOwner.Player) && this.context.frozenSeconds() > 0)
             || this.context.frozenByAiArtifact?.(unit.owner))
             ? this.context.rules.artifactEnemySpeedMultiplier : 1;
         return this.context.effectiveDefinition(unit).moveSpeed

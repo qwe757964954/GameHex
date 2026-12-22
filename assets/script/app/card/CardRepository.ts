@@ -7,6 +7,7 @@ import type { PostLoginIdentity } from '../loading/PostLoginContract';
 import { readRoleRow } from '../main/MainRoleRow';
 import { GameNet } from '../net/GameNet';
 import { NetRequestStatus, toCount } from '../net/RequestGuard';
+import { loadEquipAttack } from '../role/RoleEquipPower';
 import { getPlayerDeck, setCardRarityMeta } from '../zcds/model/ZCCombatCatalog';
 import { type ICardArtConfig, CARD_ART_TABLES, parseCardArtConfig } from './CardArtConfig';
 import { type ICardDetailArt, cardArtProvider } from './CardArtProvider';
@@ -33,7 +34,7 @@ import {
     loadPvpHeroLevelCaps,
     loadPvpUnitGrowthRows,
 } from './CardLineupDecks';
-import { type ICardPowerInput, cardAttackOf, formatPowerText, lineupAttackTotal } from './CardLineupPower';
+import { type ICardPowerInput, cardAttackOf, formatPowerText, lineupPowerTotal } from './CardLineupPower';
 import { type ZCDeckBonuses, type ZCDeckCard, deployableLineupCards, lineupCritDamageBonus, ZCCardType } from './CardLineupTypes';
 import type { ZCMineLevelUpTable } from './CardMineUpgrade';
 import {
@@ -55,7 +56,7 @@ import { type PvpHeroInfo, type PvpHeroService, type PvpHeroSkillLevel, normaliz
 import { ICON_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { type UpgradeHeroResultEvent, type UpgradeHeroSkillResultEvent, UpgradeHeroResult, UpgradeHeroSkillResult } from './CardUpgradeResults';
 export interface CardLineupData {
-    /** 当前上阵卡攻击力合计；快照或权威数据未就绪时不提供。 */
+    /** 当前阵容战力 = 上阵卡攻击力合计 + 角色装备攻击力；快照或权威数据未就绪时不提供。 */
     readonly power?: number;
     readonly art: ICardArtConfig;
     readonly deck: readonly ZCDeckCard[];
@@ -476,10 +477,11 @@ export class RuntimeCardRepository implements ICardRepository {
                 return power;
             }
             if (lineup.deck.length === 0) return 0;
-            const [cardRows, growthRaw, levelUpRaw] = await Promise.all([
+            const [cardRows, growthRaw, levelUpRaw, equipAttack] = await Promise.all([
                 loadPvpCardRawRows(),
                 loadPvpUnitGrowthRows(),
                 loadCardLevelUpRows(),
+                this.equipAttack(),
             ]);
             if (this.heroes !== heroes) return 0;
             const rowById = new Map<string, IRefpvpCard>();
@@ -495,7 +497,7 @@ export class RuntimeCardRepository implements ICardRepository {
                     levelAttrs: resolveCardLevelAttrs(table, card.id, level),
                 };
             });
-            const power = lineupAttackTotal(inputs, parseGrowthRows(growthRaw));
+            const power = lineupPowerTotal(inputs, parseGrowthRows(growthRaw), equipAttack);
             if (power > 0) {
                 this.cachedPower = power;
                 if (owner) saveLineupSnapshotPower(owner, power);
@@ -523,6 +525,16 @@ export class RuntimeCardRepository implements ICardRepository {
         } catch (error) {
             console.warn('[CardRepository] 刷新阵容战力失败，沿用缓存', error);
             return this.getCachedLineupPower() ?? 0;
+        }
+    }
+
+    /** 装备攻击读取失败按 0 计，不把整条阵容战力拖成 0。 */
+    private async equipAttack(): Promise<number> {
+        try {
+            return await loadEquipAttack();
+        } catch (error) {
+            console.warn('[CardRepository] 装备攻击读取失败，阵容战力只计上阵卡', error);
+            return 0;
         }
     }
 

@@ -46,7 +46,7 @@ const GUEST = EMPTY_ENTRANCE_PLAYER_STATE;
 /** 新手：1 级、一关没过、没充过值、创角第 1 天。 */
 const NEWBIE = stateWith({ roleLevel: 1, createdDays: 1, isLevelPassed: () => false });
 
-/** 老玩家：100 级、200 关全通、每天登录第 30 天、充过值且首充还有下一档。 */
+/** 老玩家：100 级、200 关全通、章节格子全通、每天登录第 30 天、充过值且首充还有下一档。 */
 const VETERAN = stateWith({
     roleLevel: 100,
     createdDays: 30,
@@ -54,6 +54,8 @@ const VETERAN = stateWith({
     firstRechargeId: 1,
     firstRechargeNextExists: true,
     isLevelPassed: (level) => level >= 1 && level <= 200,
+    isChapterCellUnlocked: () => true,
+    isChapterCellPassed: () => true,
 });
 
 /** 首充买完最后一档：`recharge > 0`、档位 4、且 `firstRechargeNew` 里没有第 5 档。 */

@@ -22,6 +22,7 @@ import {
 import { COMMON_TEXTS } from '../assets/script/app/common/CommonTexts';
 import * as chestTypes from '../assets/script/app/main/ChestTypes';
 import type { RequestMsg } from '../assets/script/framework/net/RequestMsg';
+import { GuideIntroPreparation } from '../assets/script/app/guide/application/GuideIntroVideoCoordinator';
 import { disabledGuideIntroVideoConfig, shouldPlayGuideIntroVideo } from '../assets/script/core/guide/GuideIntroVideo';
 
 type IRequest = RequestMsg<unknown, unknown>;
@@ -255,7 +256,8 @@ test('GuideComposition：本地已完成引导时跳过加载 GuideDialog 与立
         GuideStepConfig: { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep },
         GuidePresentation: { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT },
         DevLog: { devLog: () => {} },
-        GuideIntroVideoConfig: { shouldPlayGuideIntroVideo, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS: 1200 },
+        GuideIntroVideoCoordinator: { GuideIntroPreparation },
+        GuideIntroVideoConfig: { shouldPlayGuideIntroVideo, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS: 1200, GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS: 4500 },
         GuideIntroVideoLauncher: {
             GuideIntroVideoLauncher: class {
                 launch() { return Promise.resolve('error'); }

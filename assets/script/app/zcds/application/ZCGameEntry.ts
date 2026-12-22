@@ -31,6 +31,7 @@ export interface IZCGameEntry {
     readonly pveContext: IZCGamePveContext | null;
     readonly slgBattleType?: IZCSlgBattleType | null;
     readonly slgReturnHexId?: number;
+    readonly rallyBattle?: boolean;
 
     readonly battleType?: number | null;
 }
@@ -40,9 +41,16 @@ export enum ZCGameEntryMode {
     Defence = 'defence',
 }
 
+export interface IZCRallyAutoJoin {
+    readonly roleIds: readonly string[];
+    readonly developInterval: number;
+}
+
 export interface ZCGameEntryParams {
+    rallyAutoJoin?: IZCRallyAutoJoin;
     slgBattleType?: IZCSlgBattleType;
     slgReturnHexId?: number;
+    rallyBattle?: boolean;
 
     battleType?: number;
     opponent?: MatchPlayerData;

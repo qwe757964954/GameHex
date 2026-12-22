@@ -13,6 +13,16 @@ export const ZCOwner = {
 } as const;
 export type ZCFaction = ZCOwner | 'neutral';
 
+/** 集结只合并敌我关系，各席位仍独立结算领地、卡组和金币。 */
+export interface IZCCombatSides {
+    readonly rallyBossOwner?: ZCOwner;
+}
+
+export function sameSide(sides: IZCCombatSides, a: ZCFaction, b: ZCFaction): boolean {
+    const boss = sides.rallyBossOwner;
+    return a === b || (boss !== undefined && a !== 'neutral' && b !== 'neutral' && a !== boss && b !== boss);
+}
+
 export function ownerForSection(section: number): ZCOwner | null {
     return section >= 1 && section <= ZC_OWNER_ORDER.length ? ZC_OWNER_ORDER[section - 1] : null;
 }

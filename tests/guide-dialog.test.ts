@@ -1,7 +1,7 @@
 /**
  * 引导台词与立绘配置的判据。
  *
- * 台词表是从设计案「NPC与文案」页提取的（当前 48 句 / 23 组）—— 这里用真表当夹具，
+ * 台词表是从设计案「NPC与文案」页提取的（当前 50 句 / 23 组）—— 这里用真表当夹具，
  * 表被改坏（丢句 / 组错 / 说话人写错）会直接红。
  */
 
@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import {
     getGuidePortraitAsset,
     getGuidePortraitLoadPath,
+    getGuidePortraitSide,
     groupGuideDialogLines,
     parseGuideDialogLines,
 } from '../assets/script/app/guide/model/GuideDialogConfig';
@@ -25,7 +26,7 @@ const LINES = parseGuideDialogLines(RAW.v.map((row) => {
     return out;
 }));
 
-test('真表：48 句全部解析成功，id 是数字且不重复', () => {
+test('真表：50 句全部解析成功，id 是数字且不重复', () => {
     // 第 22 条把抽卡那组三句并成一句 ⇒ 24 → 22；2026-11-18 夜里精简到 20 句；
     // 2026-11-24 上午砍到 18 句；2026-12-04 换「卡牌系统」口径时删掉两处捧哏（`会发霉？` /
     // `你本来就一条胳膊`），并插入 1-1 战场教学两句（缩放 / 抽卡规则）⇒ 16 句。
@@ -45,10 +46,12 @@ test('真表：48 句全部解析成功，id 是数字且不重复', () => {
     // ⇒ 49 句 / 23 组。
     // 2026-12-18 删 `D20` 第三句「点底部『角色』，查看你的伙伴」（`2003`），并把 `1201` 的「返回领地」改为「返回冒险」
     // ⇒ 48 句 / 23 组。
-    assert.equal(LINES.length, 48);
+    // 2026-12-21 按男女主拯救版新版文案改写 D01 / D02 / D03 / D12 / D18 / D19 / D20
+    // （D01 拆成 5 句交代女主被抓与两人分工）⇒ 50 句 / 23 组。
+    assert.equal(LINES.length, 50);
     assert.equal(LINES.every((line) => typeof line.id === 'number' && Number.isSafeInteger(line.id)), true);
     const ids = new Set(LINES.map((line) => line.id));
-    assert.equal(ids.size, 48);
+    assert.equal(ids.size, 50);
     // id = 组序号 × 100 + 句序号 ⇒ 首句 101、末句 2701（10005 战后 D27 排到最后）
     assert.equal(LINES[0].id, 101);
     assert.equal(LINES[LINES.length - 1].id, 2701);
@@ -100,7 +103,7 @@ test('真表：说话人只有豌豆游侠 / 冒险家 / 艾莉丝，且玩家�
     assert.deepEqual([...speakers].sort(), ['艾莉丝', '豌豆游侠', '冒险家'].sort());
 
     // 长度上限只管**选项按钮**（`optionKey` 非空）：那是排在一行里的按钮，字多了会挤爆。
-    // 叙事台词（D01 开场那句 16 字）不算 —— v02 最长的一个选项是「我该怎么做，点击这些地块吗」13 字。
+    // 叙事台词（D01 开场那句 19 字）不算 —— 当前最长的一个选项是「上吧，小豌豆，决定就是你了」13 字。
     const tooLong = LINES
         .filter((line) => line.optionKey !== '' && line.content.length > 14)
         .map((line) => `${line.id}(${line.content.length}字)`);
@@ -112,21 +115,30 @@ test('真表：每句台词非空，且至少含一组中文标点或汉字', ()
     assert.deepEqual(bad.map((line) => line.id), []);
 });
 
-test('立绘映射：艾莉丝/埃莉斯是静图、豌豆游侠是骨骼，冒险家无立绘', () => {
-    assert.deepEqual(getGuidePortraitAsset('艾莉丝'), { kind: 'sprite', asset: 'image/guide/guide_elis' });
+test('立绘映射：艾莉丝/埃莉斯是左侧静图、豌豆游侠是左侧骨骼、冒险家是右侧静图', () => {
+    assert.deepEqual(getGuidePortraitAsset('艾莉丝'), { kind: 'sprite', asset: 'image/guide/guide_elis', side: -1 });
     // 「埃莉斯」是艾莉丝旧名，别名仍登记。
-    assert.deepEqual(getGuidePortraitAsset('埃莉斯'), { kind: 'sprite', asset: 'image/guide/guide_elis' });
-    // 2026-12-15：女主静图是艾莉丝专用 —— 冒险家（玩家本人）讲话不再借这张图。
-    assert.equal(getGuidePortraitAsset('冒险家'), null);
+    assert.deepEqual(getGuidePortraitAsset('埃莉斯'), { kind: 'sprite', asset: 'image/guide/guide_elis', side: -1 });
+    // 2026-12-21：冒险家（玩家本人）增加 Q 版静图形象，站对话框右侧并与名字牌一起右对齐。
+    assert.deepEqual(getGuidePortraitAsset('冒险家'), {
+        kind: 'sprite',
+        asset: 'image/guide/guide_adventurer',
+        side: 1,
+    });
+    assert.equal(getGuidePortraitSide('冒险家'), 1);
+    assert.equal(getGuidePortraitSide('艾莉丝'), -1);
+    assert.equal(getGuidePortraitSide('豌豆游侠'), -1);
+    assert.equal(getGuidePortraitSide('不存在的角色'), -1);
     // 豌豆游侠复用战场那份骨骼，不再需要另出立绘
-    assert.deepEqual(getGuidePortraitAsset('豌豆游侠'), { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手' });
+    assert.deepEqual(getGuidePortraitAsset('豌豆游侠'), { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手', side: -1 });
     // 「卡牌系统」是豌豆游侠本尊改的口径，复用同一套骨骼 —— 别名丢了它就没有立绘。
-    assert.deepEqual(getGuidePortraitAsset('卡牌系统'), { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手' });
+    assert.deepEqual(getGuidePortraitAsset('卡牌系统'), { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手', side: -1 });
     assert.equal(getGuidePortraitAsset('不存在的角色'), null);
 });
 
 test('加载路径：静图带 /spriteFrame，骨骼用原路径', () => {
     assert.equal(getGuidePortraitLoadPath('埃莉斯'), 'image/guide/guide_elis/spriteFrame');
+    assert.equal(getGuidePortraitLoadPath('冒险家'), 'image/guide/guide_adventurer/spriteFrame');
     assert.equal(getGuidePortraitLoadPath('豌豆游侠'), 'skel/豌豆射手/豌豆射手');
     assert.equal(getGuidePortraitLoadPath('不存在的角色'), null);
 });
@@ -136,26 +148,32 @@ test('立绘资源真实存在（防止改了路径但资源没跟着搬）', ()
     assert.ok(elis);
     assert.equal(existsSync(`assets/bundles/main-pages/${elis.asset}.png`), true, '埃莉斯立绘缺失');
 
+    const adventurer = getGuidePortraitAsset('冒险家');
+    assert.ok(adventurer);
+    assert.equal(existsSync(`assets/bundles/main-pages/${adventurer.asset}.png`), true, '冒险家立绘缺失');
+    assert.equal(existsSync(`assets/bundles/main-pages/${adventurer.asset}.png.meta`), true, '冒险家立绘 meta 缺失');
+
     const npc = getGuidePortraitAsset('豌豆游侠');
     assert.ok(npc);
     assert.equal(existsSync(`assets/resources/${npc.asset}.prefab`), true, '豌豆射手骨骼预制体缺失');
 });
 
-test('立绘来源：D02 组 = 两选(冒险家/无立绘) → 两句反馈(豌豆游侠/骨骼)', () => {
-    // 2026-12-15：冒险家（玩家）说话不展示女主形象 ⇒ 两句选项的立绘为 null。
+test('立绘来源：D02 组 = 两选(冒险家/静图) → 两句反馈(豌豆游侠/骨骼)', () => {
+    // 2026-12-21：冒险家说话展示自己的 Q 版静图（右侧）。
     const groups = groupGuideDialogLines(LINES);
     const d02 = groups.get('D02');
     assert.ok(d02);
     assert.deepEqual(
         d02.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
-        [null, null, 'prefab', 'prefab'],
+        ['sprite', 'sprite', 'prefab', 'prefab'],
     );
-    // D01 现在是纯世界观开场（冒险家 1 句 + 豌豆游侠 2 句），冒险家那句无立绘。
+    // D01 是男女主拯救版开场（冒险家 1 句 + 艾莉丝 1 句 + 豌豆游侠 1 句 + 冒险家 1 句 + 豌豆游侠 1 句），
+    // 冒险家与艾莉丝用静图，豌豆游侠用骨骼。
     const d01 = groups.get('D01');
     assert.ok(d01);
     assert.deepEqual(
         d01.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
-        [null, 'prefab', 'prefab'],
+        ['sprite', 'sprite', 'prefab', 'sprite', 'prefab'],
     );
 });
 
@@ -199,9 +217,11 @@ test('10005 首领战前 / 战后台词组（D26 五句含两选两应答、D27 
         '等等我，一起',
         '呵呵呵',
     ]);
-    // 冒险家（玩家本人）无立绘，豌豆游侠是骨骼。
+    // 冒险家是右侧静图，豌豆游侠是左侧骨骼。
     assert.deepEqual(d26.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
-        ['prefab', null, null, 'prefab', 'prefab']);
+        ['prefab', 'sprite', 'sprite', 'prefab', 'prefab']);
+    assert.deepEqual(d26.map((line) => getGuidePortraitSide(line.speaker)),
+        [-1, 1, 1, -1, -1]);
 
     const d27 = groups.get('D27');
     assert.ok(d27, 'D27 缺失');
@@ -211,15 +231,15 @@ test('10005 首领战前 / 战后台词组（D26 五句含两选两应答、D27 
     assert.deepEqual(d27.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null), ['prefab']);
 });
 
-test('无立绘的台词只能是冒险家（玩家本人），女主静图只给艾莉丝', () => {
+test('全部说话人都有立绘映射：艾莉丝 / 豌豆游侠站左侧，冒险家站右侧', () => {
     const missing = LINES
         .filter((line) => getGuidePortraitAsset(line.speaker) === null);
-    assert.deepEqual(
-        missing.map((line) => line.id),
-        LINES.filter((line) => line.speaker === '冒险家').map((line) => line.id),
-        '只有冒险家不展示立绘；其他说话人丢了立绘映射会红',
-    );
-    assert.ok(missing.length > 0, '冒险家确实有台词，夹具不能空');
+    assert.deepEqual(missing.map((line) => line.id), [], '说话人丢了立绘映射会红');
+    const sideOf = (speaker: string) => getGuidePortraitSide(speaker);
+    const wrong = LINES
+        .filter((line) => sideOf(line.speaker) !== (line.speaker === '冒险家' ? 1 : -1));
+    assert.deepEqual(wrong.map((line) => line.id), [], '冒险家必须右侧，其余说话人必须左侧');
+    assert.ok(LINES.some((line) => line.speaker === '冒险家'), '冒险家确实有台词，夹具不能空');
 });
 
 test('id 与组号、句序严格对应（删组顺位后最容易错的地方）', () => {

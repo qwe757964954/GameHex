@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { ZC_BATTLE_COMMON_PREFABS } from '../assets/script/app/zcds/model/ZCGameResourcePlan';
-import { CARD_LEVEL_UP_TABLE } from '../assets/script/core/config/TableNames';
+import { CARD_LEVEL_UP_TABLE, CHAPTER_NAME_TABLE } from '../assets/script/core/config/TableNames';
 
 test('主界面实际绘制后统一预下载，世界和详情不额外解析预热', () => {
     for (const path of ['units/effects/出生特效/出生特效', 'units/effects/死亡特效/死亡特效',
@@ -61,4 +61,48 @@ test('统一会话等待回包，使用注入资源和本关波次、人数，�
     assert.deepEqual(Array.from(calls[1][2] as number[]), [91001]);
     assert.equal(session.current, null);
     owner.dispose();
+});
+
+test('塔防准备：按当前章节读 chapterName.chapterBossHpShow 带给首领条，缺表不阻塞开局', async () => {
+    const context = createControllerContext(), owner = new ResourceScope('entry-chapter');
+    const tables: string[] = [];
+    context.configs.getTable = async (name: string) => {
+        tables.push(name);
+        if (name === CHAPTER_NAME_TABLE) {
+            return [{ chapterId: 1, chapterBossHpShow: 20000 }, { chapterId: 2, chapterBossHpShow: 30000 }];
+        }
+        return [];
+    };
+    const preparation = loadBattlePreparation({
+        '../ZCGame': { MAP_DIRECTORY: 'config/maps' },
+        './ZCBattleEntryBuilder': { buildZCBattleEntry() { throw new Error('提前构筑'); }, resolveZCBattlePlayerCount: () => 2 },
+        '../../territory/application/TerritorySaveStoreAdapter': { createTerritorySaveStore() {} },
+        './ZCGameLoader': { ZCGameLoader: class { async prepare() { return { baseMatchConfig: {} }; } } },
+    });
+    const session = preparation.createZCBattleSession(context, {
+        owner, params: { pve: { chapterId: 2, playerCount: 2, waves: [{ pvpCardId: 91001 }] } },
+    });
+    const prepared = await session.ready;
+    assert.deepEqual(tables, [CARD_LEVEL_UP_TABLE, CHAPTER_NAME_TABLE], '塔防局除卡牌等级外只补读章节表');
+    assert.equal(prepared.chapterBossHpShow, 30000, '取当前 chapterId 对应行的 chapterBossHpShow');
+    owner.dispose();
+
+    // 章节表读失败 / 缺字段：不阻塞准备，prepared 不带配置（面板回退旧口径 1000）。
+    const fallbackContext = createControllerContext(), fallbackOwner = new ResourceScope('entry-chapter-fallback');
+    fallbackContext.configs.getTable = async (name: string) => {
+        if (name === CHAPTER_NAME_TABLE) throw new Error('chapter table missing');
+        return [];
+    };
+    const fallback = loadBattlePreparation({
+        '../ZCGame': { MAP_DIRECTORY: 'config/maps' },
+        './ZCBattleEntryBuilder': { buildZCBattleEntry() { throw new Error('提前构筑'); }, resolveZCBattlePlayerCount: () => 2 },
+        '../../territory/application/TerritorySaveStoreAdapter': { createTerritorySaveStore() {} },
+        './ZCGameLoader': { ZCGameLoader: class { async prepare() { return { baseMatchConfig: {} }; } } },
+    });
+    const fallbackSession = fallback.createZCBattleSession(fallbackContext, {
+        owner: fallbackOwner, params: { pve: { chapterId: 2, playerCount: 2, waves: [{ pvpCardId: 91001 }] } },
+    });
+    const fallbackPrepared = await fallbackSession.ready;
+    assert.equal(fallbackPrepared.chapterBossHpShow, undefined, '读表失败不写配置，掉回缺省值');
+    fallbackOwner.dispose();
 });

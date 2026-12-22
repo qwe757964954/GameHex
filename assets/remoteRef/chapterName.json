@@ -3,7 +3,8 @@
 "chapterId",
 "chapterTitle",
 "chapterName",
-"chapterCollectReward"
+"chapterCollectReward",
+"chapterBossHpShow"
 ],
 "v":[
 [
@@ -31,7 +32,8 @@
 "rewardId":18011,
 "rewardNum":3
 }
-]
+],
+20000
 ],
 [
 2,
@@ -58,7 +60,8 @@
 "rewardId":18011,
 "rewardNum":3
 }
-]
+],
+30000
 ],
 [
 3,
@@ -85,7 +88,8 @@
 "rewardId":18011,
 "rewardNum":3
 }
-]
+],
+40000
 ],
 [
 4,
@@ -112,7 +116,8 @@
 "rewardId":18011,
 "rewardNum":3
 }
-]
+],
+50000
 ],
 [
 5,
@@ -139,7 +144,8 @@
 "rewardId":18011,
 "rewardNum":3
 }
-]
+],
+50000
 ],
 [
 6,
@@ -166,7 +172,8 @@
 "rewardId":18011,
 "rewardNum":3
 }
-]
+],
+50000
 ],
 [
 7,
@@ -193,7 +200,8 @@
 "rewardId":18011,
 "rewardNum":3
 }
-]
+],
+50000
 ]
 ],
 "c":1

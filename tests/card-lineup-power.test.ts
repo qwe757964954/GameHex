@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { cardAttackOf, formatPowerText, lineupAttackTotal } from '../assets/script/app/card/CardLineupPower';
+import { cardAttackOf, formatPowerText, lineupAttackTotal, lineupPowerTotal } from '../assets/script/app/card/CardLineupPower';
 import { parseUnitGrowthRow } from '../assets/script/app/card/CardDetailStats';
 import type { ZCCardDetailBase, ZCUnitGrowthRow } from '../assets/script/app/card/CardDetailStats';
 
@@ -84,6 +84,24 @@ describe('lineupAttackTotal', () => {
         );
         assert.equal(Number.isFinite(value), true);
         assert.equal(value, 52);
+    });
+});
+
+describe('lineupPowerTotal', () => {
+    const ATTACKER = { cardId: '68005', base: BASE, unitId: '68005', level: 1, levelAttrs: null };
+
+    it('阵容战力 = 上阵卡攻击之和 + 角色装备攻击力', () => {
+        assert.equal(lineupPowerTotal([ATTACKER], growthRows(), 30), 52 + 30);
+    });
+
+    it('空阵容仍按 0 计（不单独显示装备攻击）', () => {
+        assert.equal(lineupPowerTotal([], growthRows(), 30), 0);
+    });
+
+    it('装备攻击为坏值 / 负数时按 0 兜底，不影响上阵卡战力', () => {
+        assert.equal(lineupPowerTotal([ATTACKER], growthRows(), Number.NaN), 52);
+        assert.equal(lineupPowerTotal([ATTACKER], growthRows(), -10), 52);
+        assert.equal(lineupPowerTotal([ATTACKER], growthRows(), Number.POSITIVE_INFINITY), 52);
     });
 });
 

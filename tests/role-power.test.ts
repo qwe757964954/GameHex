@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-    ATK_ATTR, EQUIP_ATK_ATTR, equipRankOf, totalAttackOf,
+    ATK_ATTR, EQUIP_ATK_ATTR, equipAttackOf, equipRankOf, totalAttackOf,
 } from '../assets/script/app/role/RolePowerTable';
 import type { IPowerTables } from '../assets/script/app/role/RolePowerTable';
 
@@ -112,4 +112,19 @@ test('结果取整且恒为有限数', () => {
     const atk = totalAttackOf([{ level: 1, rank: 1, qualityLevel: 2, effects: [] }], [], tables());
     assert.equal(atk, Math.round(atk));
     assert.ok(Number.isFinite(atk));
+});
+
+test('equipAttackOf 只算装备攻击力：不含修改器攻击与默认值', () => {
+    assert.equal(equipAttackOf([], tables()), 0);
+    // 等级 1 → 10，阶 1/品质 2 → 6；默认值 5 与 modifyIds 均不计
+    assert.equal(equipAttackOf([{ level: 1, rank: 1, qualityLevel: 2, effects: [] }], tables()), 10 + 6);
+});
+
+test('equipAttackOf 计入装备附加属性里的「攻击力」，忽略其它属性', () => {
+    // effects = [101, 102] ⇒ 攻击力 += add1(4)、生命值 += add2(5)
+    assert.equal(equipAttackOf([{ level: 1, rank: 1, qualityLevel: 3, effects: [101, 102] }], tables()), 10 + 8 + 4);
+});
+
+test('equipAttackOf 表查不到时按 0 兜底，不产生 NaN', () => {
+    assert.equal(equipAttackOf([{ level: 99, rank: 99, qualityLevel: 99, effects: [999] }], tables()), 0);
 });

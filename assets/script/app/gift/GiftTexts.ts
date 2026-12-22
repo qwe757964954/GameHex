@@ -9,7 +9,7 @@ export const GIFT_TEXTS = {
     buyOk: '购买成功',
     limitSale: '限购 {0}/{1}',
     discount: '{0}折',
-    currency: '幻灵玉',
+    currency: '钻石',
     payMissing: '支付功能尚未接入',
 } as const;
 
@@ -25,7 +25,7 @@ export const RECHARGE_TEXTS = {
     btnGoto: '前往',
     taken: '已领取',
 
-    dailyRowTitle: '第{0}天充值获取{1}金币',
+    dailyRowTitle: '第{0}天充值获取{1}钻石',
     dailyAccDay: '累计{0}天',
     dailyLocked: '未解锁',
     dailyGoto: '去充值',

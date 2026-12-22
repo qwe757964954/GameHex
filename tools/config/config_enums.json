@@ -884,6 +884,16 @@
                     "label": "领地关卡激活"
                 },
                 {
+                    "key": "UnlockCell",
+                    "value": "unlockCell",
+                    "label": "章节格子解锁"
+                },
+                {
+                    "key": "PassCell",
+                    "value": "passCell",
+                    "label": "章节格子通关"
+                },
+                {
                     "key": "RoleCreateDays",
                     "value": "roleCreateDays",
                     "label": "创角天数"

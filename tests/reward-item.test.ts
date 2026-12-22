@@ -142,6 +142,7 @@ function loadRewardModules(
     const artStubs: Record<string, unknown> = {
         '../../core/config/TableNames': {
             ITEM_TABLE: 'item', ROLE_PROPERTY_TABLE: 'roleProperty', CARD_LEVEL_UP_TABLE: 'cardLevelUp',
+            EQUIP_TABLE: 'equip',
         },
         '../../framework/ref/RefUtil': { RefUtil: { instance: { getRefAllAsync: async () => [] } } },
         '../itemdetail/ItemDetailArtLoader': { itemQualityFrameRelPath: (quality: number) => `image/common/cu_quality_0${quality}` },
@@ -670,7 +671,7 @@ test('通用奖励广播转交原始奖励明细，缺省列表为空，宿主�
     assert.equal(listeners.size, 0);
 });
 
-test('奖励资源详情支持 roleProperty 名称、说明和图标，item 配置优先，未知 ID 保持空态', async () => {
+test('奖励资源详情支持 roleProperty 名称、说明和图标，equip 兜底装备，item 配置优先，未知 ID 保持空态', async () => {
     const exports: Record<string, any> = {};
     const tables = {
         item: [{ resId: 18003, name: '卡牌碎片', desc: '碎片说明', icon: 'icons/item/card', type: 12, quality: 2 }],
@@ -678,7 +679,10 @@ test('奖励资源详情支持 roleProperty 名称、说明和图标，item 配�
             { resId: 7, name: '银币', describe: '通用货币', icon: '图标_铜币', quality: 3, access: [22], useJump: 8 },
             { resId: 18003, name: '不应覆盖物品' },
         ],
-        itemType: [{ type: 1, name: '普通物品' }, { type: 12, name: '武将' }],
+        equip: [
+            { resId: 401215, name: '护腕', type: 4, equipType: 5, icon: '图标_装备_戒指6', consumeId: 10005, rank: 1, quality: 2, rarity: 1 },
+        ],
+        itemType: [{ type: 1, name: '普通物品' }, { type: 4, name: '装备' }, { type: 12, name: '武将' }],
         viewtype: [], itemCraft: [],
     };
     const code = ts.transpileModule(readFileSync('assets/script/app/itemdetail/ItemDetailRepository.ts', 'utf8'), {
@@ -691,7 +695,9 @@ test('奖励资源详情支持 roleProperty 名称、说明和图标，item 配�
         if (name.endsWith('/TableRead')) return {
             readRefRowsSafe: async (ref, table) => ref.getRefAllAsync(table) ?? [],
         };
-        if (name.endsWith('/TableNames')) return { ITEM_TABLE: 'item', ROLE_PROPERTY_TABLE: 'roleProperty' };
+        if (name.endsWith('/TableNames')) return {
+            ITEM_TABLE: 'item', ROLE_PROPERTY_TABLE: 'roleProperty', EQUIP_TABLE: 'equip',
+        };
         if (name.endsWith('/ResTypes')) return resTypes;
         if (name === './ItemDetailTable') return itemDetailTable;
         return {};
@@ -711,10 +717,47 @@ test('奖励资源详情支持 roleProperty 名称、说明和图标，item 配�
     assert.equal(card.row.name, '卡牌碎片');
     assert.equal(card.typeName, '武将');
     assert.equal(card.qualityName, '精良');
+    const equip = await repository.load(401215, 0);
+    assert.equal(equip.row.name, '护腕');
+    assert.equal(equip.row.desc, '');
+    assert.equal(equip.row.quality, 2);
+    assert.equal(equip.row.icon, 'icons/equip/图标_装备_戒指6');
+    assert.equal(equip.typeName, '装备');
+    assert.equal(equip.qualityName, '精良');
+    assert.deepEqual(equip.accessRefs, []);
     const unknown = await repository.load(1042537, 0);
     assert.equal(unknown.row, null);
     assert.equal(unknown.typeName, '');
     assert.equal(unknown.qualityName, '', '空态不应伪造「普通」品质');
+});
+
+test('装备奖励格按 equip 表取品质与图标，item / roleProperty 优先', async () => {
+    const requested: number[] = [];
+    const h = createRewardLifecycleFixture(undefined, {
+        '../../framework/ref/RefUtil': { RefUtil: { instance: { getRefAllAsync: async (table: string) => {
+            if (table === 'item') return [{ resId: 16014, quality: 1 }];
+            if (table === 'equip') return [
+                { resId: 401215, name: '护腕', type: 4, equipType: 5, icon: '图标_装备_戒指6', quality: 2 },
+                { resId: 16014, name: '不应覆盖物品', icon: '图标_装备_戒指6', quality: 7 },
+            ];
+            return [];
+        } } } },
+        '../itemdetail/ItemDetailArtLoader': {
+            itemQualityFrameRelPath: (quality: number) => { requested.push(quality); return `image/common/cu_quality_0${quality}`; },
+        },
+    });
+    const view = h.createView();
+    view.render({ resId: 401215, amount: 1 });
+    await flushFrames();
+    assert.equal(requested[requested.length - 1], 2, '装备底框按 equip.quality 换档');
+    assert.ok(h.loads.includes('icons/equip/图标_装备_戒指6/spriteFrame'), '装备图标走 icons/equip');
+    const loadsBeforeItem = h.loads.length;
+    view.render({ resId: 16014, amount: 1 });
+    await flushFrames();
+    assert.equal(requested[requested.length - 1], 1, 'item 命中时不被 equip 覆盖');
+    assert.ok(!h.loads.slice(loadsBeforeItem).includes('icons/equip/图标_装备_戒指6/spriteFrame'));
+    view.onDestroy();
+    h.art.releaseRewardItemArt();
 });
 
 test('任务详情按当前奖励渲染公共框，复用清理多余格，旧请求和关窗后的结果不能覆盖', async () => {

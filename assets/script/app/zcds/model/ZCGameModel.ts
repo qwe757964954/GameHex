@@ -137,7 +137,7 @@ import {
 import type { ZCSkillRuntimeDefinition } from './ZCSkillRuntime';
 import { ZCStatusSystem } from './ZCStatusEffect';
 
-import { type ZCFaction, ownersForPlayerCount, ZC_OWNER_ORDER, ZCOwner } from './ZCMapConfig';
+import { sameSide, type ZCFaction, ownersForPlayerCount, ZC_OWNER_ORDER, ZCOwner } from './ZCMapConfig';
 import {
     isZCAwakeMonster, isZCNeutralResourceBuilding, neutralResourceItemOf, ZCNeutralResourceType,
     type IZCNeutralResourceItem,
@@ -344,6 +344,7 @@ export class ZCGameModel {
     private readonly defenceContext: IZCTowerDefenceContext;
     private createAttackResolutionContext(): IZCAttackResolutionContext {
         return {
+            rallyBossOwner: this.config.map.rallyBossOwner,
             rules: this.services.rules,
             counters: this.config.counters,
             cards: this.cards,
@@ -456,6 +457,7 @@ export class ZCGameModel {
         );
         this.npcOwners = this.config.npcOwners ?? [];
         this.outcomeContext = {
+            rallyBossOwner: this.config.map.rallyBossOwner,
             activeOwners: this.activeOwners,
             pveDefence: this.pveDefence,
             homeId: (owner) => this.homeId(owner),
@@ -540,6 +542,7 @@ export class ZCGameModel {
 
     private buildGroundZoneContext(): IZCGroundZoneContext {
         return {
+            rallyBossOwner: this.config.map.rallyBossOwner,
 
             unitById: (id) => this.units.byId.get(id),
             hexStep: HEX_GRID_LOGICAL_ROW_STEP,
@@ -567,6 +570,7 @@ export class ZCGameModel {
     private buildTargetingContext(): ZCTargetingContext {
         const model = this;
         return {
+            rallyBossOwner: this.config.map.rallyBossOwner,
             get now() { return model.state.elapsedSeconds; },
             get units() { return model.state.units; },
             get hexes() { model.refreshTargetHexes(); return model.targetHexes; },
@@ -588,6 +592,7 @@ export class ZCGameModel {
     private buildProjectileContext(): ZCProjectileContext {
         const model = this;
         return {
+            rallyBossOwner: this.config.map.rallyBossOwner,
             get now() { return model.state.elapsedSeconds; },
             get units() { return model.state.units; },
             distanceScale: this.rules.combatDistanceScale,
@@ -709,6 +714,7 @@ export class ZCGameModel {
 
     private buildStatusResolutionContext(): IZCStatusResolutionContext {
         return {
+            rallyBossOwner: this.config.map.rallyBossOwner,
             statusSystem: this.services.statusSystem,
             unitById: this.units.byId,
             owners: this.activeOwners,
@@ -863,6 +869,7 @@ export class ZCGameModel {
 
     private buildUnitContext(): IZCUnitContext {
         return {
+            rallyBossOwner: this.config.map.rallyBossOwner,
             now: () => this.state.elapsedSeconds,
             rules: this.rules,
             effectiveDefinition: this.services.effectiveDefinition,
@@ -881,6 +888,7 @@ export class ZCGameModel {
 
     private buildSkillTriggerContext(): IZCSkillTriggerContext {
         return {
+            rallyBossOwner: this.config.map.rallyBossOwner,
             statusSystem: this.statusSystem,
 
             runtimeOf: (unit) => (unit.neutralReinforcement ? this.neutralSkillRuntime : this.skillRuntime[unit.owner])
@@ -1472,7 +1480,7 @@ export class ZCGameModel {
         owner: ZCOwner, amount: number, x: number, y: number, floatSeconds: number,
         kind: ZCFloatTextKind = ZCExtraFloatTextKind.Gold,
     ): void {
-        if (!Number.isFinite(amount) || amount <= 0) return;
+        if (!Number.isFinite(amount) || amount <= 0 || this.rallyEliminated(owner)) return;
         this.setGold(owner, this.goldOf(owner) + amount);
         this.pushFloatText({ kind, owner, value: amount, x, y, durationSeconds: floatSeconds });
     }
@@ -1484,7 +1492,7 @@ export class ZCGameModel {
     }
 
     get remainingSeconds(): number | null {
-        if (this.pveDefence) return null;
+        if (this.pveDefence || this.config.map.rallyBossOwner) return null;
         return Math.max(0, this.state.durationSeconds - this.state.elapsedSeconds);
     }
 
@@ -1505,6 +1513,7 @@ export class ZCGameModel {
     }
 
     get enemyTerritoryCount(): number {
+        if (this.config.map.rallyBossOwner) return this.territoryCount(this.config.map.rallyBossOwner);
         return this.activeOwners.slice(1).reduce((total, owner) => total + this.territoryCount(owner), 0);
     }
 
@@ -1513,10 +1522,12 @@ export class ZCGameModel {
     }
 
     get enemyDevelopedCount(): number {
+        if (this.config.map.rallyBossOwner) return this.developedCount(this.config.map.rallyBossOwner);
         return this.activeOwners.slice(1).reduce((total, owner) => total + this.developedCount(owner), 0);
     }
 
     get playerIncomePerSecond(): number {
+        if (this.rallyEliminated(ZCOwner.Player)) return 0;
         return this.rules.hqIncomeAmount / this.rules.hqIncomeIntervalSeconds
             + this.bonusesFor(ZCOwner.Player).incomeBonus
             + this.mineIncome(ZCOwner.Player);
@@ -1647,6 +1658,7 @@ export class ZCGameModel {
         hexId: number,
     ): { ok: true; hex: ZCHexState; item: IZCNeutralResourceItem & { towerId: number } } | { ok: false; message: string } {
         if (this.state.status !== ZCGameStatus.Playing) return { ok: false, message: '本局已经结束。' };
+        if (this.rallyEliminated(owner)) return { ok: false, message: '已出局，等待队友完成战斗。' };
         const point = this.towerPointAt(hexId);
         if (!point) return { ok: false, message: '该地块当前不可建造防御塔。' };
         const { hex, item } = point;
@@ -1723,7 +1735,12 @@ export class ZCGameModel {
         };
     }
 
+    private rallyEliminated(owner: ZCOwner): boolean {
+        return !!this.config.map.rallyBossOwner && this.defeatOrder.includes(owner);
+    }
+
     canDevelopFor(owner: ZCOwner, hexId: number): boolean {
+        if (this.rallyEliminated(owner)) return false;
         return ZCTileSystem.canDevelopFor(this.state, this.config.map, hexId, owner);
     }
 
@@ -1765,6 +1782,7 @@ export class ZCGameModel {
 
     useArtifact(): ZCActionResult {
         if (this.state.status !== ZCGameStatus.Playing) return this.fail('本局已经结束。');
+        if (this.rallyEliminated(ZCOwner.Player)) return this.fail('已出局，等待队友完成战斗。');
         const activation = ZCArtifactSystem.activate(this.state, this.rules);
         if (activation.ok === false) {
             return this.fail(activation.reason === 'cooldown' ? '神器正在冷却。' : '神器尚未充满。');
@@ -1804,7 +1822,7 @@ export class ZCGameModel {
 
         const castByLocal = owner === ZCOwner.Player;
         for (const unit of this.state.units) {
-            if (unit.owner === owner || unit.battleState === ZCUnitBattleState.Dead) continue;
+            if (sameSide(this.config.map, unit.owner, owner) || unit.battleState === ZCUnitBattleState.Dead) continue;
             const showNumbers = castByLocal || unit.owner === ZCOwner.Player;
 
             this.damageUnit(unit, damage, {
@@ -1836,7 +1854,7 @@ export class ZCGameModel {
         const states = this.state.aiArtifacts;
         if (!states) return false;
         for (const caster of this.activeOwners) {
-            if (caster !== owner && states[caster]?.effectUntil > this.state.elapsedSeconds
+            if (!sameSide(this.config.map, caster, owner) && states[caster]?.effectUntil > this.state.elapsedSeconds
                 && this.aiArtifactFor(caster)?.effectType === ZCArtifactEffectType.FreezeDamage) return true;
         }
         return false;
@@ -1967,10 +1985,13 @@ export class ZCGameModel {
 
         if (!this.pveDefence || this.config.npcDeckFromTeam) {
             this.state.aiClock = Math.round((this.state.aiClock + dt) * 1e9) / 1e9;
-            if (this.state.aiClock >= this.aiDevelopIntervalSeconds) {
-                this.state.aiClock -= this.aiDevelopIntervalSeconds;
-                this.runEnemyAI();
-            }
+            const regularDue = this.state.aiClock >= this.aiDevelopIntervalSeconds;
+            if (regularDue) this.state.aiClock -= this.aiDevelopIntervalSeconds;
+            const auto = this.config.map.rallyAutoJoin;
+            const managedDue = auto && (auto.developInterval === 0 || this.state.elapsedSeconds <= dt
+                || Math.floor(this.state.elapsedSeconds / auto.developInterval)
+                    > Math.floor((this.state.elapsedSeconds - dt + 1e-9) / auto.developInterval));
+            if (regularDue || managedDue) this.runEnemyAI(regularDue, !!managedDue);
         }
 
         this.syncFollowingCombatEvents();
@@ -2052,7 +2073,7 @@ export class ZCGameModel {
             let targetDistance = Number.POSITIVE_INFINITY;
             const candidates = this.unitsInRadius(tower.id, this.towerRangeHexOf(towerDef));
             for (const unit of candidates) {
-                if (unit.battleState === ZCUnitBattleState.Dead || unit.owner === tower.owner) continue;
+                if (unit.battleState === ZCUnitBattleState.Dead || sameSide(this.config.map, unit.owner, tower.owner)) continue;
                 const distance = this.geometry.distance(tower.id, unit.sourceHexId);
                 if (distance < targetDistance || (distance === targetDistance && target && unit.id < target.id)) {
                     target = unit;
@@ -2271,7 +2292,7 @@ export class ZCGameModel {
         const center = this.hexCenter(hex.id);
 
         if (isZCAwakeMonster(hex)) return { kind: ZCCombatTargetKind.Building, id: hex.id, x: center.x, y: center.y, bodyRadius: STRUCTURE_TARGET_BODY_RADIUS, cardId: null };
-        if (hex.owner === 'neutral' || hex.owner === owner) return null;
+        if (hex.owner === 'neutral' || sameSide(this.config.map, hex.owner, owner)) return null;
         if (this.hasExposedWall(hex)) return { kind: ZCCombatTargetKind.Wall, id: hex.id, x: center.x, y: center.y, bodyRadius: STRUCTURE_TARGET_BODY_RADIUS, cardId: null };
         if (hex.building !== ZCBuildingType.None && hex.hp > 0 && hex.wallHp <= 0) return { kind: ZCCombatTargetKind.Building, id: hex.id, x: center.x, y: center.y, bodyRadius: STRUCTURE_TARGET_BODY_RADIUS, cardId: hex.cardId };
         return null;
@@ -2409,6 +2430,7 @@ export class ZCGameModel {
     }
 
     private damageUnit(target: ZCUnitState, damage: number, source: ZCDamageSource): ZCFloatText | null {
+        if (source.owner !== target.owner && sameSide(this.config.map, source.owner, target.owner)) return null;
         const result = ZCDamageResolutionSystem.damageUnit(
             this.state, target, damage, source, this.damageResolutionContext);
         if (!result) return null;
@@ -2548,13 +2570,13 @@ export class ZCGameModel {
             this.targetHexes.push(hex);
             if (hex.owner === 'neutral') continue;
             for (const [owner, bucket] of this.candidateHexesByOwner) {
-                if (owner !== hex.owner) bucket.push(hex);
+                if (!sameSide(this.config.map, owner, hex.owner)) bucket.push(hex);
             }
         }
     }
 
     private broadcastStructureGuardAggro(attacker: IZCStructureDamageSource, defenderOwner: ZCOwner | 'neutral', hexId: number): void {
-        if (!attacker || attacker.id === undefined || defenderOwner === 'neutral' || attacker.owner === defenderOwner) return;
+        if (!attacker || attacker.id === undefined || defenderOwner === 'neutral' || sameSide(this.config.map, attacker.owner, defenderOwner)) return;
         const attackerUnit = this.units.byId.get(attacker.id);
         if (!attackerUnit || attackerUnit.battleState === ZCUnitBattleState.Dead || attackerUnit.hp <= 0) return;
         const center = this.hexCenter(hexId);
@@ -2608,7 +2630,7 @@ export class ZCGameModel {
         wall.wallBurstDone = true;
         if (skills.burstDamage <= 0) return;
         for (const target of this.unitsInRadius(wall.id, skills.burstRadius)) {
-            if (target.owner !== owner) this.damageUnit(target, skills.burstDamage, { owner, kind: ZCDamageSourceKind.Building });
+            if (!sameSide(this.config.map, target.owner, owner)) this.damageUnit(target, skills.burstDamage, { owner, kind: ZCDamageSourceKind.Building });
         }
     }
 
@@ -2632,7 +2654,7 @@ export class ZCGameModel {
     toggleMonsterFocusResult(hexId: number, owner: ZCOwner = ZCOwner.Player): IZCMonsterFocusToggleResult {
         const idle: IZCMonsterFocusToggleResult = { ok: false, kind: null, reason: null };
         const hex = this.state.hexes[hexId];
-        if (this.state.status !== ZCGameStatus.Playing || !this.activeOwners.includes(owner) || !hex) return idle;
+        if (this.state.status !== ZCGameStatus.Playing || !this.activeOwners.includes(owner) || !hex || this.rallyEliminated(owner)) return idle;
         const wasFocused = hex.neutralFeature?.focusOwners?.includes(owner) === true;
         const reason = this.neutralFeatures.focusBlockReason(this.state, hex, owner);
         if (reason !== null) return { ok: false, kind: null, reason };
@@ -2753,8 +2775,11 @@ export class ZCGameModel {
         this.refreshTileStates();
     }
 
-    private runEnemyAI(): void {
-        for (const owner of this.activeOwners.slice(1)) {
+    private runEnemyAI(regularDue: boolean, managedDue: boolean): void {
+        const auto = this.config.map.rallyAutoJoin;
+        for (let i = 1; i < this.activeOwners.length; i++) {
+            const owner = this.activeOwners[i];
+            if (auto && auto.owners.includes(owner) ? !managedDue : !regularDue) continue;
             if (this.developedCount(owner) === 0) continue;
             const targetHome = this.goalHomeId(owner, this.homeId(owner));
             const ownerGold = this.goldOf(owner);
@@ -3145,7 +3170,7 @@ export class ZCGameModel {
 
     private goalHomeId(owner: ZCOwner, fromHexId: number): number {
         const candidates = this.activeOwners
-            .filter((candidate) => candidate !== owner && this.developedCount(candidate) > 0)
+            .filter((candidate) => !sameSide(this.config.map, candidate, owner) && this.developedCount(candidate) > 0)
             .map((candidate) => this.homeId(candidate))
             .filter((id) => id >= 0);
         if (!candidates.length) return this.homeId(owner);

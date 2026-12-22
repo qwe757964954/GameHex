@@ -6715,6 +6715,12 @@
 
     
 
+    declare class CmdRankMatchInfoBroMsg {
+        info: CmdRankMatchData;
+    }
+
+    
+
     declare class CmdRankMatchRankListReqMsg {
         page: number;
         size: number;
@@ -6793,6 +6799,198 @@
 
     declare class CmdRankMatchInvalidateBroMsg {
         batchVersion: number;
+    }
+
+    
+
+    declare class RallyMemberInfo {
+        roleId: Long;
+        unitType: number;
+        role?: (CmdCommonRole|null);
+    }
+
+    
+
+    declare class RallyTeamInfo {
+        teamId: Long;
+        targetId: number;
+        leaderId: Long;
+        capacity: number;
+        state: number;
+        curCount?: (number|null);
+        targetLevel?: (number|null);
+        countdownEndAt?: (number|null);
+        damageBonusPct?: (number|null);
+        members?: (RallyMemberInfo[]|null);
+    }
+
+    
+
+    declare class RallyTeamBriefInfo {
+        teamId: Long;
+        targetId: number;
+        targetLevel?: (number|null);
+        curCount: number;
+        capacity: number;
+        remainSeconds?: (number|null);
+        leaderPower?: (Long|null);
+        leaderName?: (string|null);
+    }
+
+    
+
+    declare class AutoJoinTypeInfo {
+        typeId: number;
+        name?: (string|null);
+        staminaCost?: (number|null);
+        queueCount?: (number|null);
+        queueMax?: (number|null);
+    }
+
+    
+
+    declare class AutoJoinStateInfo {
+        state: number;
+        remainSeconds?: (number|null);
+        usedCount?: (number|null);
+        totalCount?: (number|null);
+        prepaidStamina?: (number|null);
+        joinTypes?: (AutoJoinTypeInfo[]|null);
+        closeReason?: (number|null);
+    }
+
+    
+
+    declare class CmdRallyCreateReqMsg {
+        targetId: number;
+    }
+
+    
+
+    declare class CmdRallyCreateRspMsg {
+        succ: number;
+        team?: (RallyTeamInfo|null);
+    }
+
+    
+
+    declare class CmdRallyListReqMsg {
+        levelMin?: (number|null);
+        levelMax?: (number|null);
+        cursor?: (Long|null);
+    }
+
+    
+
+    declare class CmdRallyListRspMsg {
+        succ: number;
+        teams?: (RallyTeamBriefInfo[]|null);
+        hasMore?: (number|null);
+        nextCursor?: (Long|null);
+    }
+
+    
+
+    declare class CmdRallyJoinReqMsg {
+        teamId: Long;
+    }
+
+    
+
+    declare class CmdRallyJoinRspMsg {
+        succ: number;
+        team?: (RallyTeamInfo|null);
+    }
+
+    
+
+    declare class CmdRallyStartReqMsg {
+        teamId: Long;
+    }
+
+    
+
+    declare class CmdRallyStartRspMsg {
+        succ: number;
+    }
+
+    
+
+    declare class CmdRallyDisbandReqMsg {
+        teamId: Long;
+    }
+
+    
+
+    declare class CmdRallyDisbandRspMsg {
+        succ: number;
+    }
+
+    
+
+    declare class CmdRallyQuitReqMsg {
+        teamId: Long;
+    }
+
+    
+
+    declare class CmdRallyQuitRspMsg {
+        succ: number;
+    }
+
+    
+
+    declare class CmdRallyKickReqMsg {
+        teamId: Long;
+        memberId: Long;
+    }
+
+    
+
+    declare class CmdRallyKickRspMsg {
+        succ: number;
+    }
+
+    
+
+    declare class CmdRallyTeamBroMsg {
+        teamId: Long;
+        reason: number;
+        team?: (RallyTeamInfo|null);
+    }
+
+    
+
+    declare class CmdAutoJoinSetReqMsg {
+        joinTypes?: (number[]|null);
+        count?: (number|null);
+        attr: CmdBattleRoleAttr;
+    }
+
+    
+
+    declare class CmdAutoJoinSetRspMsg {
+        succ: number;
+        state?: (AutoJoinStateInfo|null);
+    }
+
+    
+
+    declare class CmdAutoJoinStopReqMsg {
+    }
+
+    
+
+    declare class CmdAutoJoinStopRspMsg {
+        succ: number;
+        state?: (AutoJoinStateInfo|null);
+    }
+
+    
+
+    declare class CmdAutoJoinBroMsg {
+        reason: number;
+        state?: (AutoJoinStateInfo|null);
     }
 
     
@@ -7052,6 +7250,15 @@
         CmdSlgBuildCollectRspMsg = 1353318189,
         CmdSlgBuildUnlockQueueRspMsg = 1478251158,
         CmdGameViewClickRspMsg = 463153146,
+        CmdRallyCreateRspMsg = 1720864849,
+        CmdRallyListRspMsg = 220799441,
+        CmdRallyJoinRspMsg = 1375712605,
+        CmdRallyStartRspMsg = 765447819,
+        CmdRallyDisbandRspMsg = 1822894058,
+        CmdRallyQuitRspMsg = 1224619326,
+        CmdRallyKickRspMsg = 1095447175,
+        CmdAutoJoinSetRspMsg = 479373202,
+        CmdAutoJoinStopRspMsg = 810844088,
         CmdSpiritAnimalLevelUpRspMsg = 2051518427,
         CmdSpiritAnimalStepUpRspMsg = 1991681903,
         CmdSpiritAnimalBattleRspMsg = 1439043070,
@@ -7135,6 +7342,7 @@
         CmdPvpHeroInfoBroMsg = 1032394394,
         CmdBattleResultBroMsg = 921618703,
         CmdTowerDefenceActiveBroMsg = 1868658327,
+        CmdRankMatchInfoBroMsg = 1456958065,
         CmdRankMatchGradeUpBroMsg = 1494861419,
         CmdRankMatchFormalUnlockBroMsg = 1775588916,
         CmdRankMatchRefreshBroMsg = 1278161118,
@@ -7146,6 +7354,8 @@
         CmdSlgGameInfoBroMsg = 1546899562,
         CmdSlgGameRoleInfoBroMsg = 582176172,
         CmdSlgBuildInfoBroMsg = 1860748310,
+        CmdRallyTeamBroMsg = 2085951697,
+        CmdAutoJoinBroMsg = 1550472565,
         CmdTeamDetailBroMsg = 1366910774,
         CmdTeamDisbandBroMsg = 2097470162,
         CmdTeamInviteBroMsg = 1608465022,
@@ -8210,6 +8420,7 @@ declare type MessageProtoName =
 | "CmdRankMatchSlotTarget"
 | "CmdRankMatchInfoReqMsg"
 | "CmdRankMatchInfoRspMsg"
+| "CmdRankMatchInfoBroMsg"
 | "CmdRankMatchRankListReqMsg"
 | "CmdRankMatchRankListRspMsg"
 | "CmdRankMatchListReqMsg"
@@ -8222,6 +8433,31 @@ declare type MessageProtoName =
 | "CmdRankMatchFormalUnlockBroMsg"
 | "CmdRankMatchRefreshBroMsg"
 | "CmdRankMatchInvalidateBroMsg"
+| "RallyMemberInfo"
+| "RallyTeamInfo"
+| "RallyTeamBriefInfo"
+| "AutoJoinTypeInfo"
+| "AutoJoinStateInfo"
+| "CmdRallyCreateReqMsg"
+| "CmdRallyCreateRspMsg"
+| "CmdRallyListReqMsg"
+| "CmdRallyListRspMsg"
+| "CmdRallyJoinReqMsg"
+| "CmdRallyJoinRspMsg"
+| "CmdRallyStartReqMsg"
+| "CmdRallyStartRspMsg"
+| "CmdRallyDisbandReqMsg"
+| "CmdRallyDisbandRspMsg"
+| "CmdRallyQuitReqMsg"
+| "CmdRallyQuitRspMsg"
+| "CmdRallyKickReqMsg"
+| "CmdRallyKickRspMsg"
+| "CmdRallyTeamBroMsg"
+| "CmdAutoJoinSetReqMsg"
+| "CmdAutoJoinSetRspMsg"
+| "CmdAutoJoinStopReqMsg"
+| "CmdAutoJoinStopRspMsg"
+| "CmdAutoJoinBroMsg"
 | "ClientCmdData"
 | "CmdCache"
 | "CmdCacheField"
@@ -8535,6 +8771,15 @@ declare type ReqMsgProtoName =
 | "CmdRankMatchListReqMsg"
 | "CmdRankMatchReportReqMsg"
 | "CmdRankMatchSeasonInfoReqMsg"
+| "CmdRallyCreateReqMsg"
+| "CmdRallyListReqMsg"
+| "CmdRallyJoinReqMsg"
+| "CmdRallyStartReqMsg"
+| "CmdRallyDisbandReqMsg"
+| "CmdRallyQuitReqMsg"
+| "CmdRallyKickReqMsg"
+| "CmdAutoJoinSetReqMsg"
+| "CmdAutoJoinStopReqMsg"
 
 declare interface protoCacheGen{CmdActivity:{c:CmdActivity, c_k:CmdActivity_Key}
 CmdRole:{c:CmdRole, c_k:CmdRole_Key}

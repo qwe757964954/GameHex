@@ -248,6 +248,11 @@ export interface IBigMapDrop {
     readonly pro: number;
 }
 
+export interface IBigMapMonsterRallyTier {
+    readonly memberCount: number;
+    readonly pct: number;
+}
+
 export interface IBigMapMonsterBattleConfig {
     readonly battleId: number;
     readonly recommendAttack: number;
@@ -255,6 +260,7 @@ export interface IBigMapMonsterBattleConfig {
     readonly unlockValue: number;
     readonly rallyOpen: boolean;
     readonly rallyNum: number;
+    readonly rallyDamageBonusTiers: readonly IBigMapMonsterRallyTier[];
     readonly firstKillDrops: readonly IBigMapDrop[];
     readonly normalDrops: readonly IBigMapDrop[];
     readonly iconPath: string;

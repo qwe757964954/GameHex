@@ -8,7 +8,7 @@
  * 养成类操作成功（装备 / 宝石 / 天赋 / 卡牌升级 / 阵型保存）
  *   → 打一个「可能要播」的标（连点合并到同一轮）
  *   → 重算一次阵容战力（`CardRepository.refreshLineupPower`，读缓存数据、不发协议）
- *   → 与上一次落定值比较：变了就播横幅，没变什么都不做
+ *   → 与上一次落定值比较：变了就播横幅，并派发 `CardLineupEvent.LineupPowerChanged` 让顶栏 / 角色页同步
  * ```
  *
  * 🔴 两条边界：
@@ -46,7 +46,11 @@ export interface ILineupPowerWatchDeps {
     /** 播一条变化：`from` 旧值、`to` 新值（都已取整、且不相等）。 */
     readonly show: (from: number, to: number) => void;
     /** 事件总线（默认 `EventMgr.instance`，测试可注入）。 */
-    readonly events?: { on(event: string, handler: () => void, target?: unknown): void; off(event: string, handler: () => void, target?: unknown): void };
+    readonly events?: {
+        on(event: string, handler: () => void, target?: unknown): void;
+        off(event: string, handler: () => void, target?: unknown): void;
+        emit?: (event: string, payload?: unknown) => void;
+    };
 }
 
 export interface ILineupPowerWatch {
@@ -80,6 +84,8 @@ export function createLineupPowerWatch(deps: ILineupPowerWatchDeps): ILineupPowe
                 if (!Number.isFinite(to) || to <= 0) continue;
                 const from = settled;
                 settled = to;
+                // 顶栏 / 角色页等展示方靠这个事件在养成、换阵后取到新战力（首帧也算，用于占位换真值）。
+                if (from !== to) events.emit?.(CardLineupEvent.LineupPowerChanged, { from, to });
                 // 首帧只建基线；0 是合法战力（空阵容），但「0 → N」属于阵容就绪，不是玩家操作。
                 if (from === null || from <= 0 || from === to) continue;
                 deps.show(from, to);

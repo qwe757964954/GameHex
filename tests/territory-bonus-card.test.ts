@@ -90,6 +90,18 @@ test('332 站分裂菇 68014（等第 2 关通关）、249 站水手菇 68011（
     assert.equal(harbor.requireId, boss.id, '249（水手菇）要等 332 那一格激活（解锁/通关）');
 });
 
+test('267 站女主 1001（原野怪宝箱格）：披露即站人，片区通过后由 hiddenCells 收起', () => {
+    const rules = readRules();
+    const row = rules.find((item) => item.target === 267 && item.type === TERRITORY_PREVIEW_TYPE.Cell);
+    assert.ok(row, '267 没有地块预告行');
+    assert.equal(row.cardId, 1001, '267 站女主（pvpCard 1001）');
+    assert.equal(row.requireId, 0, '267 进入第 1 章即预告');
+    const shown = buildTerritoryBonusCards(rules, [247, 267]);
+    assert.deepEqual(shown, [{ cellId: 267, cardId: 1001 }], '披露后 267 站女主（247 未配卡面）');
+    const hidden = buildTerritoryBonusCards(rules, [247, 267], new Set([267]));
+    assert.equal(hidden.some((item) => item.cellId === 267), false, '片区通过 ⇒ 女主收起（救援主角接手）');
+});
+
 test('真表：249 的前置指向 332，332 未解锁时 249 不进预告集合、解锁后才进', () => {
     const rules = readRules();
     const chapter = configureTerritoryMap(JSON.parse(readFileSync(CHAPTER_MAP, 'utf8')));
@@ -148,8 +160,8 @@ test('格子号跨章复用：第 4 / 6 章也有 332、第 7 章也有 249，�
 
 test('视图状态发出 → 页面装配 → 视图建骨架 → 预载：四处都接上才不是「配了卡牌、地图没有」', () => {
     assert.match(readFileSync(VIEW_STATE_SOURCE, 'utf8'),
-        /bonusCards: buildTerritoryBonusCards\(state\.previewRules, state\.previewCells\)/,
-        '闸必须是 `previewCells`（本章算得通的披露集合）：用 `revealedCells` 会让卡牌串到别的章的同名格');
+        /bonusCards: buildTerritoryBonusCards\(state\.previewRules, state\.previewCells, patrolPassedCells\)/,
+        '闸必须是 `previewCells`（本章算得通的披露集合）+ `patrolPassedCells`（片区通过后收起 267 女主）：用 `revealedCells` 会让卡牌串到别的章的同名格');
     assert.match(readFileSync(MAP_SOURCE, 'utf8'), /bonusCards: state\.bonusCards,/,
         'MainTerritoryMap 没把它交给 renderMap ⇒ 视图永远走 clear()');
     const view = readFileSync(MAP_VIEW_SOURCE, 'utf8');

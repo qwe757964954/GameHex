@@ -16,12 +16,15 @@ import {
 } from '../model/BigMapTypes';
 import { bigMapCityState, bigMapCityUnlock, bigMapMonsterUnlock, type IBigMapUnlockContext } from '../model/BigMapUnlock';
 import { bigMapHexDistance } from '../model/BigMapWorld';
+import { rallyEntryOpen, rallyStaminaCost } from '../../rally/model/RallyRules';
+import type { IRallyConfig } from '../../rally/model/RallyTypes';
 import type { BigMapCampRepository } from './BigMapCampRepository';
 import type { IBigMapCityView, IBigMapMonsterView } from './BigMapModel';
 
 export interface IBigMapCampPresenterDeps {
     readonly config: IBigMapConfig;
     readonly world: IBigMapWorld;
+    readonly rallyConfig?: IRallyConfig;
     readonly battle: () => IBigMapBattleProgress;
     readonly base: () => IBigMapBaseState;
     readonly now: () => number;
@@ -139,6 +142,8 @@ export class BigMapCampPresenter {
         if (!site) return null;
         const monster = this.deps.config.monsters.get(site.monsterId);
         if (!monster) return null;
+        const target = this.deps.rallyConfig?.targets.get(site.monsterId);
+        const rallyOpen = !!monster.battle && rallyEntryOpen(monster.battle.rallyOpen, target);
         const unlock = bigMapMonsterUnlock(monster, this.deps.unlockContext());
         const battle = this.deps.battle();
         const respawnAt = monster.offlineBattle ? battle.monsterRespawnAt[instanceId] ?? 0 : 0;
@@ -154,9 +159,10 @@ export class BigMapCampPresenter {
             unlocked: unlock.unlocked,
             reason: unlock.reason,
             hpRatio: bigMapMonsterHpRatio(this.deps.config, battle, site),
-            staminaCost: monster.staminaCost,
+            staminaCost: rallyOpen ? rallyStaminaCost(monster.staminaCost, target) : monster.staminaCost,
             respawnInSeconds,
             battle: monster.battle,
+            rallyOpen,
             canAttack: (!!monster.offlineBattle || !!this.deps.canRequestBattle && !!monster.battle)
                 && unlock.unlocked && respawnInSeconds === 0 && !starting && !this.deps.disposed(),
             attackReason: !unlock.unlocked ? unlock.reason : starting ? BIGMAP_BATTLE_TEXT.pending

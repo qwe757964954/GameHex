@@ -43,6 +43,8 @@ import {
 import type { ZCSkillBinding, ZCStatusConfigRecord } from './ZCStatSchema';
 
 export interface ZCMatchMap {
+    readonly rallyBossOwner?: ZCOwner;
+    readonly rallyAutoJoin?: { readonly owners: readonly ZCOwner[]; readonly developInterval: number };
     id: string;
     name?: string;
     version?: number;
@@ -103,6 +105,9 @@ export interface ZCPveDefenceConfig {
     waves: readonly ZCPveDefenceWave[];
 
     cards?: readonly ZCDeckCard[];
+
+    /** 所属章节配置 `chapterBossHpShow`（如 20000）：首领大血条按它折算总条数。 */
+    bossHpShow?: number;
 }
 
 export interface IZCWallSkills {

@@ -1383,3 +1383,33 @@ test('monster snapshot preserves pending attacks and rejects malformed combat st
     assert.ok(snapshot.units[0].hp < 100);
     assert.equal(snapshot.hexes[f.hex.id].neutralFeature.attackTargetUnitId, undefined);
 });
+
+test('集结友军同格可共同占领，不夺队友地块，BOSS 驻守时停止占领', () => {
+    const { config, state, hex, unit } = fixture();
+    const map = { ...config.map, rallyBossOwner: 'enemy2' as const };
+    const capture = new ZCCaptureSystem(new ZCMapGeometry(map), map,
+        { ...config.rules, captureSeconds: 0.1, captureRequireSupply: false });
+    hex.neutralResourceId = null;
+    delete hex.neutralFeature;
+    const point = map.hexes[hex.id];
+    const players = [unit(1), unit(2, 'enemy')];
+    const boss = unit(3);
+    boss.owner = 'enemy2';
+    for (const soldier of [...players, boss]) {
+        soldier.freeX = point.x;
+        soldier.freeY = point.y;
+    }
+    const step = (units: ZCUnitState[]) => {
+        state.units = units;
+        capture.beginStep(units);
+        capture.update(state, 1, ZCDevelopmentSystem.captureEmptyTile);
+    };
+    hex.owner = 'enemy';
+    step(players);
+    assert.equal(hex.owner, 'enemy');
+    hex.owner = 'neutral';
+    step([...players, boss]);
+    assert.equal(hex.owner, 'neutral');
+    step(players);
+    assert.equal(hex.owner, 'player');
+});

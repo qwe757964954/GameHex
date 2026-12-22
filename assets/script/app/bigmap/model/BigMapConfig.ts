@@ -675,6 +675,7 @@ function parseMonster(row: BigMapRow): IBigMapMonsterConfig {
                 unlockValue: monsterInt(row, 'unlockValue', 0),
                 rallyOpen: monsterInt(row, 'rallyOpen', 0, 1) === 1,
                 rallyNum: monsterInt(row, 'rallyNum', 0),
+                rallyDamageBonusTiers: parseRallyDamageBonusTiers(row),
                 firstKillDrops: parseDropList(row, 'firstKillDropId', BIGMAP_TABLE.Monster),
                 normalDrops: parseDropList(row, 'normalDropId', BIGMAP_TABLE.Monster),
                 iconPath: text(row, 'monsterHeaIcon'),
@@ -699,6 +700,42 @@ function parseMonster(row: BigMapRow): IBigMapMonsterConfig {
             rewardCoin: Math.max(0, int(row, 'rewardCoin')),
         },
     };
+}
+
+function parseRallyDamageBonusTiers(row: BigMapRow): readonly { readonly memberCount: number; readonly pct: number }[] {
+    const rawValue = row.rallyDamageBonusTiers;
+    const path = `[BigMap] ${BIGMAP_TABLE.Monster}[monsterId=${String(row.monsterId)}].rallyDamageBonusTiers`;
+    if (rawValue === undefined || rawValue === null || rawValue === '') return [];
+    let parsed: unknown = rawValue;
+    if (typeof parsed === 'string') {
+        try {
+            parsed = JSON.parse(parsed);
+        } catch {
+            console.warn(`${path} 不是有效 JSON，已降级为全局 rallyDamageBonusPct`);
+            return [];
+        }
+    }
+    const list = Array.isArray(parsed) ? parsed : parsed && typeof parsed === 'object' ? [parsed] : null;
+    if (!list) {
+        console.warn(`${path} 结构非法，已降级为全局 rallyDamageBonusPct`);
+        return [];
+    }
+    const tiers: { memberCount: number; pct: number }[] = [];
+    for (const entry of list) {
+        if (!entry || typeof entry !== 'object') {
+            console.warn(`${path} 存在非法档位，已降级为全局 rallyDamageBonusPct`);
+            return [];
+        }
+        const record = entry as { memberCount?: unknown; pct?: unknown };
+        const memberCount = Number(record.memberCount);
+        const pct = Number(record.pct);
+        if (!Number.isInteger(memberCount) || memberCount < 1 || !Number.isFinite(pct) || pct < 0) {
+            console.warn(`${path} 存在非法档位，已降级为全局 rallyDamageBonusPct`);
+            return [];
+        }
+        tiers.push({ memberCount, pct });
+    }
+    return tiers;
 }
 
 function monsterInt(row: BigMapRow, field: string, min: number, max = Number.MAX_SAFE_INTEGER): number {

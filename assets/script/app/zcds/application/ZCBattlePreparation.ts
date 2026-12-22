@@ -1,4 +1,4 @@
-import { CARD_LEVEL_UP_TABLE } from '../../../core/config/TableNames';
+import { CARD_LEVEL_UP_TABLE, CHAPTER_NAME_TABLE } from '../../../core/config/TableNames';
 import type { IControllerContext, IControllerResources } from '../../../framework/controller/ControllerBase';
 import { buildCardLevelUpTable } from '../../card/CardUpgradeCost';
 import type { ICmdGoodsLike } from '../../common/RewardEntries';
@@ -14,6 +14,27 @@ import type { ZCGameEntryParams } from './ZCGameEntry';
 import { ZCGameLoader } from './ZCGameLoader';
 import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
 
+interface IChapterBossHpShowRow {
+    readonly chapterId: number;
+    readonly chapterBossHpShow?: number;
+}
+
+async function loadChapterBossHpShow(
+    resources: IControllerResources,
+    chapterId: number | undefined,
+): Promise<number | undefined> {
+    if (!Number.isFinite(chapterId)) return undefined;
+    try {
+        const rows = await resources.configs.getTable<IChapterBossHpShowRow>(CHAPTER_NAME_TABLE);
+        const row = rows.find((entry) => entry.chapterId === chapterId);
+        const value = Number(row?.chapterBossHpShow);
+        return Number.isFinite(value) && value > 0 ? value : undefined;
+    } catch (error) {
+        if (ZCDC_LOG_WARNINGS) console.warn('[BattleLoading] 章节首领血量显示配置加载失败', error);
+        return undefined;
+    }
+}
+
 async function prepareBattleResources(
     resources: IControllerResources,
     entry?: ZCGameEntryParams,
@@ -23,14 +44,15 @@ async function prepareBattleResources(
 
     const playerCount = entry ? resolveZCBattlePlayerCount(entry) : undefined;
     const loader = new ZCGameLoader(resources, MAP_DIRECTORY, Math.random, playerCount);
-    const [prepared, cardLevels] = await Promise.all([
+    const [prepared, cardLevels, chapterBossHpShow] = await Promise.all([
         loader.prepare(resources.scope, battle, extraCards),
         resources.configs.getTable(CARD_LEVEL_UP_TABLE).then(buildCardLevelUpTable).catch((error: unknown) => {
             if (ZCDC_LOG_WARNINGS) console.warn('[BattleLoading] 兵营面板卡牌等级属性加载失败', error);
             return undefined;
         }),
+        loadChapterBossHpShow(resources, entry?.pve?.chapterId),
     ]);
-    return { ...prepared, cardLevels };
+    return { ...prepared, cardLevels, ...(chapterBossHpShow !== undefined ? { chapterBossHpShow } : {}) };
 }
 
 function resolveBattlePveResult(

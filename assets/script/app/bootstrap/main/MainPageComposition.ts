@@ -72,7 +72,7 @@ import { StoreController } from '../../store/StoreController';
 import { StoreEvent, type StoreOutputEvent, StoreOutput } from '../../store/StoreEvents';
 import { StorePage } from '../../store/StorePage';
 import { TerritoryEntry } from '../../territory/application/TerritoryEntry';
-import { TerritoryViewEvent } from '../../territory/application/TerritoryEvents';
+import { TerritoryViewEvent, TerritoryCellEvent } from '../../territory/application/TerritoryEvents';
 import { TowerPage } from '../../tower/TowerPage';
 import { WallPage } from '../../wall/view/WallPage';
 import { TreasurePage } from '../../treasure/TreasurePage';
@@ -92,6 +92,7 @@ export class MainPageComposition extends ControllerBase {
     private mainPageView: MainPage | null = null;
     private cardController: CardLineupController | null = null;
     private rolePage: RolePage | null = null;
+    private adventurePage: AdventurePage | null = null;
     private roleSkinRevision = 0;
     private roleHasTower = false;
     private roleController: RoleController<IRoleSnapshot> | null = null;
@@ -137,6 +138,7 @@ export class MainPageComposition extends ControllerBase {
     constructor(private readonly context: IControllerContext, private readonly root: Node, private readonly presented: () => void,
         private readonly requestOwner?: MainTabHost, private readonly previewRankMatch = false) {
         super(context, 'main-page');
+        this.listen(TerritoryCellEvent.StateChanged, this.onChapterCellStateChanged);
         try { this.prepareViews(root); }
         catch (error) {
             try { this.dispose(); }
@@ -173,14 +175,27 @@ export class MainPageComposition extends ControllerBase {
     }
 
     private mountAdventure(adventure: AdventurePage): void {
+        this.adventurePage = adventure;
+        this.own(() => { if (this.adventurePage === adventure) this.adventurePage = null; });
         this.listen(AdventureEvent.SelectEntry, this.onAdventureEntry);
-        this.pendingStarts.push(() => {
-            const locks = queryFeatureLocksSync(Object.fromEntries(ADVENTURE_CARD_FEATURE_URLS.map(url => [url, url])));
-            if (!locks) return;
-            if (this.previewRankMatch) locks.delete(FEATURE_URL.Ranked);
-            adventure.applyFeatureLocks(locks);
-        });
+        this.pendingStarts.push(() => this.refreshAdventureLocks());
     }
+
+    private refreshAdventureLocks(): void {
+        const adventure = this.adventurePage;
+        if (!adventure) return;
+        const locks = queryFeatureLocksSync(Object.fromEntries(ADVENTURE_CARD_FEATURE_URLS.map(url => [url, url])));
+        if (!locks) return;
+        if (this.previewRankMatch) locks.delete(FEATURE_URL.Ranked);
+        adventure.applyFeatureLocks(locks);
+    }
+
+    /** 章节格子解锁 / 通关后：角色页导航锁、挑战页卡片锁、章节入口气泡一起重算。 */
+    private readonly onChapterCellStateChanged = (): void => {
+        this.refreshTerritoryChapterEntry();
+        void this.refreshRoleFeatureLocks();
+        this.refreshAdventureLocks();
+    };
 
     private onAdventureEntry(feature: string): void {
         if (!ADVENTURE_CARD_FEATURE_URLS.includes(feature)) return;

@@ -39,6 +39,7 @@ import {
 import { CHAT_TEXTS, channelTitle, formatText } from './ChatTexts';
 import { FriendTabButton } from '../friend/FriendTabButton';
 import { NetRequestStatus } from '../net/RequestGuard';
+import { RallyRecruitJoinStatus, submitRallyRecruitJoin } from '../rally/application/RallyRecruitJoin';
 
 const { ccclass, property } = _decorator;
 
@@ -135,6 +136,8 @@ export class ChatPage extends PopupBase {
     private atRows: readonly IChatRole[] = [];
 
     private busy = false;
+
+    private recruitJoining = false;
 
     private revision = 0;
 
@@ -518,14 +521,35 @@ export class ChatPage extends PopupBase {
         await this.reload();
     }
 
-    private onRecruitJoin(index: number): void {
+    private async onRecruitJoin(index: number): Promise<void> {
         const row = this.recruitRows[index];
         if (!row) return;
         if (isSelfRecruit(row, this.selfId)) {
             FW.showTip(CHAT_TEXTS.cannotJoinSelf);
             return;
         }
-        FW.showTip(CHAT_TEXTS.joinUnavailable);
+        if (this.recruitJoining) return;
+        this.recruitJoining = true;
+        try {
+            const result = await submitRallyRecruitJoin(row.roleId);
+            if (!this.alive) return;
+            if (result === RallyRecruitJoinStatus.Ok) {
+                FW.showTip(CHAT_TEXTS.joinOk);
+                await this.reload();
+                return;
+            }
+            if (result === RallyRecruitJoinStatus.LineupMissing) {
+                FW.showTip(CHAT_TEXTS.lineupMissing);
+                return;
+            }
+            if (result === RallyRecruitJoinStatus.Offline) {
+                FW.showTip(CHAT_TEXTS.offline);
+                return;
+            }
+            FW.showTip(CHAT_TEXTS.joinFailed);
+        } finally {
+            this.recruitJoining = false;
+        }
     }
 
     private onPlayerInfo(roleId: string): void {

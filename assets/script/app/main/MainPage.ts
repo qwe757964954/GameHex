@@ -30,7 +30,8 @@ import { loadChapterSelectRows } from '../territory/application/ChapterSelectLoa
 import { TerritoryChapterInfoRepository } from '../territory/application/TerritoryChapterInfoRepository';
 import { createTerritorySaveStore, readTerritorySaveOwner } from '../territory/application/TerritorySaveStoreAdapter';
 import type { TerritorySaveStore } from '../territory/model/TerritorySaveStore';
-import { TerritoryUiEvent, TerritoryViewEvent, type ITerritoryRenderEvent, TerritoryIntent } from '../territory/application/TerritoryEvents';
+import { TerritoryUiEvent, TerritoryViewEvent, TerritoryCellEvent, type ITerritoryRenderEvent, TerritoryIntent } from '../territory/application/TerritoryEvents';
+import { readTerritoryChapterCellState } from '../territory/application/TerritoryChapterCellStateRepository';
 import type { ITerritoryProgressView } from '../territory/application/TerritoryViewState';
 import type { TerritoryCampaignStage } from '../territory/model/TerritoryCampaignConfig';
 import { RefUtil } from '../../framework/ref/RefUtil';
@@ -265,6 +266,7 @@ export class MainPage extends Component {
         EventMgr.instance.on(TerritoryUiEvent.ChapterSelect, this.onOpenChapterSelect, this);
         EventMgr.instance.on(TerritoryViewEvent.Render, this.onTerritoryRender, this);
         EventMgr.instance.on(TerritoryViewEvent.Presented, this.onTerritoryPresented, this);
+        EventMgr.instance.on(TerritoryCellEvent.StateChanged, this.onChapterCellStateChanged, this);
         this.chestToggle.on(Button.EventType.CLICK, this.onToggleChestPanel, this);
         if (this.chestBlankCatcher?.isValid) {
             this.chestBlankCatcher.active = false;
@@ -340,6 +342,8 @@ export class MainPage extends Component {
     }
 
     private readonly onBattleLevelCacheUpdate = (): void => { this.refreshOpenGates(); };
+
+    private readonly onChapterCellStateChanged = (): void => { this.refreshOpenGates(); };
 
     private refreshOpenGates(): void {
         let rows: readonly EntranceVisibleRow[] | null = null;
@@ -436,7 +440,10 @@ export class MainPage extends Component {
             console.warn('[MainPage] 战斗宝箱入口未解锁：701 行没有 visibleCondition');
             return;
         }
-        if (isChestEntryVerdictProvisional(reports, this.territorySnapshotReady())) {
+        if (isChestEntryVerdictProvisional(reports, this.territorySnapshotReady(), (chapter) => {
+            const cellState = readTerritoryChapterCellState();
+            return cellState != null && cellState.hasChapter(chapter);
+        })) {
             if (!MainPage.chestEntryWaitingLogged) {
                 MainPage.chestEntryWaitingLogged = true;
                 devLog('[MainPage] 战斗宝箱入口：领地格子还没到，等地图刷一帧后再判（不是没通关）');
@@ -450,6 +457,11 @@ export class MainPage extends Component {
                 detail = `（${battleLevelPassDetail(report.resId)}）`;
             } else if (report.type === ZCEntranceConditionType.TerritoryLevel && report.resId != null) {
                 detail = `（${this.territoryLevelDetail(report.resId)}）`;
+            } else if ((report.type === ZCEntranceConditionType.UnlockCell || report.type === ZCEntranceConditionType.PassCell)
+                && report.chapter != null && report.cellId != null) {
+                const cellState = readTerritoryChapterCellState();
+                detail = `（第 ${report.chapter} 章格子 ${report.cellId}：`
+                    + `解锁=${report.verdict === 'pass' ? '是' : '否'} / 章节已拉取=${cellState != null && cellState.hasChapter(report.chapter)}）`;
             }
             console.warn(`[MainPage] 战斗宝箱入口未解锁：${report.type}(${String(report.resId)}) => ${report.verdict}${detail}`);
         }
@@ -555,6 +567,7 @@ export class MainPage extends Component {
         } catch (error) {
             console.warn('[MainPage] 读 CmdRole 缓存失败', error);
         }
+        const cellState = readTerritoryChapterCellState();
         return {
             ...EMPTY_ENTRANCE_PLAYER_STATE,
             hasRole: role != null,
@@ -562,6 +575,10 @@ export class MainPage extends Component {
             isLevelPassed,
             isTerritoryLevelPassed: this.isTerritoryLevelPassed,
             isTerritoryLevelActivated: this.isTerritoryLevelActivated,
+            isChapterCellUnlocked: (chapter: number, cellId: number) =>
+                cellState != null && cellState.isCellUnlocked(chapter, cellId),
+            isChapterCellPassed: (chapter: number, cellId: number) =>
+                cellState != null && cellState.isCellPassed(chapter, cellId),
         };
     }
 

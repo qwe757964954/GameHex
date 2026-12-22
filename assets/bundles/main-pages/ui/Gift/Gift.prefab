@@ -5720,7 +5720,7 @@
       "b": 62,
       "a": 255
     },
-    "_string": "少量元宝",
+    "_string": "少量钻石",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 23,
@@ -7394,7 +7394,7 @@
       "b": 62,
       "a": 255
     },
-    "_string": "少量元宝",
+    "_string": "少量钻石",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 23,
@@ -9068,7 +9068,7 @@
       "b": 62,
       "a": 255
     },
-    "_string": "少量元宝",
+    "_string": "少量钻石",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 23,
@@ -10742,7 +10742,7 @@
       "b": 62,
       "a": 255
     },
-    "_string": "少量元宝",
+    "_string": "少量钻石",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 23,
@@ -12416,7 +12416,7 @@
       "b": 62,
       "a": 255
     },
-    "_string": "少量元宝",
+    "_string": "少量钻石",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 23,
@@ -14090,7 +14090,7 @@
       "b": 62,
       "a": 255
     },
-    "_string": "少量元宝",
+    "_string": "少量钻石",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 23,
@@ -20286,7 +20286,7 @@
       "b": 187,
       "a": 255
     },
-    "_string": "仅商店金币的充值会计入额度",
+    "_string": "仅商店钻石的充值会计入额度",
     "_horizontalAlign": 0,
     "_verticalAlign": 1,
     "_actualFontSize": 28,

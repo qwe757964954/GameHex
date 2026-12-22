@@ -86,7 +86,7 @@ interface IFakeNode {
     addComponent(ctor: unknown): unknown; destroy(): void;
 }
 
-function createViewSandbox(animations: readonly { name: string; duration?: number }[]) {
+function createViewSandbox(animations: readonly { name: string; duration?: number }[], idleOnly = false) {
     const calls: IAnimCall[] = [];
     class FakeSkeleton {
         static next: FakeSkeleton | null = null;
@@ -124,7 +124,7 @@ function createViewSandbox(animations: readonly { name: string; duration?: numbe
     const prefab = { make: () => new FakeNode() };
     const loaded = loadTsModule<{
         TerritoryChestRescueHeroView: new (parent: unknown, offsetX?: number) => {
-            sync(layout: unknown, heroes: readonly { cellId: number; cardId: number }[],
+            sync(layout: unknown, heroes: readonly { cellId: number; cardId: number; idleOnly?: boolean }[],
                 prefabs: ReadonlyMap<number, unknown>, sizes: ReadonlyMap<number, number>): void;
             step(dt: number): void;
             clear(): void;
@@ -150,7 +150,8 @@ function createViewSandbox(animations: readonly { name: string; duration?: numbe
     const root = new FakeNode();
     const view = new loaded.exports.TerritoryChestRescueHeroView(root);
     view.sync({ points: new Map([[332, { x: 10, y: 20 }]]) },
-        [{ cellId: 332, cardId: 68011 }], new Map([[68011, prefab]]), new Map([[68011, 1]]));
+        [{ cellId: 332, cardId: 68011, ...(idleOnly ? { idleOnly: true } : {}) }],
+        new Map([[68011, prefab]]), new Map([[68011, 1]]));
     return { view, calls, nodes };
 }
 
@@ -192,6 +193,17 @@ test('视图：模型没有 attack 动画时只播 idle，不切段；实测时�
     assert.deepEqual(fallback.calls.at(-1), { clip: 'idle', loop: true }, '兜底 0.7s 到点回呼吸');
 });
 
+test('起始格装饰模型 idleOnly：只播 idle 循环，30s 也不切攻击段（持续呼吸）', () => {
+    const { view, calls } = createViewSandbox([
+        { name: 'idle', duration: 1.333 },
+        { name: 'attack', duration: 0.667 },
+    ], true);
+    assert.deepEqual(calls, [{ clip: 'idle', loop: true }], '落地即呼吸待机');
+    for (let i = 0; i < 120; i += 1) view.step(0.25);
+    assert.deepEqual(calls, [{ clip: 'idle', loop: true }],
+        'idleOnly 必须一直停在 idle 循环（367 豌豆游侠持续呼吸，不切攻击段）');
+});
+
 test('接线：地图 update 同时推进卡牌形象视图（否则预告格角色永远停在待机）', () => {
     const view = readFileSync('assets/script/app/territory/view/TerritoryMapView.ts', 'utf8');
     assert.match(view,
@@ -199,5 +211,8 @@ test('接线：地图 update 同时推进卡牌形象视图（否则预告格角
         '救援主角照旧每帧推进');
     assert.match(view,
         /if \(this\.bonusCardView\?\.hasVisuals\) this\.bonusCardView\.step\(dt\);/,
-        '预告格卡牌形象（332 / 249）必须同一帧推进');
+        '预告格卡牌形象（332 / 249 / 267）必须同一帧推进');
+    assert.match(view,
+        /if \(this\.startModelView\?\.hasVisuals\) this\.startModelView\.step\(dt\);/,
+        '起始格装饰模型（367 豌豆游侠）必须每帧推进（持续呼吸）');
 });

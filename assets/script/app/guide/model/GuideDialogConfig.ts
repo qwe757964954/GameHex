@@ -16,13 +16,16 @@ export const GUIDE_OPTION_BUTTON_FRAME = 'image/common/ui/button/btn_primary_yel
 export interface GuidePortraitAsset {
     readonly kind: 'sprite' | 'prefab';
     readonly asset: string;
+    /** 立绘与名字牌站哪一侧：`-1` 左（艾莉丝 / 豌豆游侠）/ `1` 右（冒险家）。 */
+    readonly side: 1 | -1;
 }
 
 const GUIDE_PORTRAITS = {
-    艾莉丝: { kind: 'sprite', asset: 'image/guide/guide_elis' },
-    埃莉斯: { kind: 'sprite', asset: 'image/guide/guide_elis' },
-    卡牌系统: { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手' },
-    豌豆游侠: { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手' },
+    艾莉丝: { kind: 'sprite', asset: 'image/guide/guide_elis', side: -1 },
+    埃莉斯: { kind: 'sprite', asset: 'image/guide/guide_elis', side: -1 },
+    冒险家: { kind: 'sprite', asset: 'image/guide/guide_adventurer', side: 1 },
+    卡牌系统: { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手', side: -1 },
+    豌豆游侠: { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手', side: -1 },
 } as const;
 
 export type GuidePortraitSpeaker = keyof typeof GUIDE_PORTRAITS;
@@ -35,6 +38,11 @@ export const GUIDE_PORTRAIT_ENTRIES: readonly ({ readonly speaker: string } & Gu
 
 export function getGuidePortraitAsset(speaker: string): GuidePortraitAsset | null {
     return speaker in GUIDE_PORTRAITS ? GUIDE_PORTRAITS[speaker as GuidePortraitSpeaker] : null;
+}
+
+/** 说话人的站位侧：未登记角色回退左侧（`-1`）。 */
+export function getGuidePortraitSide(speaker: string): 1 | -1 {
+    return getGuidePortraitAsset(speaker)?.side ?? -1;
 }
 
 export function getGuidePortraitLoadPath(speaker: string): string | null {

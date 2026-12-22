@@ -464,6 +464,70 @@ test('首领大血条多层：4500 → 5 条（每条 900）同块重叠，数�
     assert.equal(visibleBars().length, 1, '只剩 Fill 本身（fillRange=0 不可见）');
 });
 
+test('首领大血条按章节配置 bossHpShow 分条：20000/格时 100000 → 5 条 × 20000（×5），未配置回退 1000', () => {
+    const { load, FakeNode, cc } = loadViews();
+    const { ZCHudBossPanel } = load('./ZCHudBossPanel');
+    const barNode = new FakeNode('Bar');
+    const fillNode = new FakeNode('Fill');
+    fillNode.setParent(barNode);
+    const hpTextNode = new FakeNode('HpText');
+    hpTextNode.setParent(barNode);
+    const boss = new ZCHudBossPanel();
+    const hpFill = { fillRange: 1, node: fillNode };
+    const hpLabel = { string: '' };
+    Object.assign(boss, {
+        hpFill, hpLabel,
+        waveLabel: { string: '', fontSize: 0, lineHeight: 0, outlineWidth: 0 },
+        nameLabel: { string: '', node: new FakeNode('BossName') },
+        portraitIcon: { node: new FakeNode('Portrait'), spriteFrame: null },
+        barVisible: true,
+    });
+    const progress = (hp: number, maxHp: number, bossHpShow?: number) => ({
+        totalWaves: 8, spawnedWaves: 1, currentWaveId: 1, nextWaveId: 2,
+        secondsUntilNextWave: 1, aliveEnemies: 1, currentWaveHp: hp, currentWaveMaxHp: maxHp,
+        currentWaveHpRate: 1, currentWaveCardId: '68010', currentWaveIsBoss: true,
+        ...(bossHpShow !== undefined ? { bossHpShow } : {}),
+    });
+    const stripOf = (index: number) =>
+        barNode.children.find((child: any) => child.name === `ZCBossHpBar_${index}`) ?? null;
+
+    // 100000 上限、20000/格：ceil(100000/20000)=5 条，每条 20000，满血 ×5。
+    boss.render(progress(100000, 100000, 20000), '怪', null);
+    assert.equal(hpLabel.string, '×5');
+    assert.equal(hpFill.fillRange, 1, '最底红条满条');
+    for (let index = 1; index < 5; index += 1) {
+        assert.equal(stripOf(index)?.active, true, `第 ${index} 条显示`);
+    }
+    assert.equal(stripOf(5), null, '只有 5 条，不建第 6 条');
+
+    // 掉到 50000：2.5 条 → ×3，最高条（第 2 条）半宽，下两条满宽。
+    boss.render(progress(50000, 100000, 20000), '怪', null);
+    assert.equal(hpLabel.string, '×3');
+    assert.equal(stripOf(2)?.active, true);
+    assert.ok(Math.abs(stripOf(2)!.getComponent(cc.UITransform).contentSize.width - 363 * 0.5) < 1e-6,
+        '最高条按 0.5 收短');
+    assert.equal(stripOf(1)!.getComponent(cc.UITransform).contentSize.width, 363);
+    assert.equal(stripOf(3)?.active, false, '下面条隐藏（只剩 3 条）');
+    assert.equal(stripOf(4)?.active, false);
+    const trailNode = barNode.children.find((child: any) => child.name === 'ZCDamageTrail');
+    assert.ok(trailNode, '掉血建白条');
+    assert.ok(trailNode.getSiblingIndex() < hpTextNode.getSiblingIndex(), '白条压在层上、HpText 下');
+
+    // 换章节 30000/格：100000 → ceil(100000/30000)=4 条 × 25000，×4。
+    boss.render(progress(100000, 100000, 30000), '怪', null);
+    assert.equal(hpLabel.string, '×4');
+    assert.equal(stripOf(3)?.active, true);
+    assert.equal(stripOf(4)?.active, false);
+
+    // 未带配置 / 非法配置：回退旧口径 1000。
+    boss.render(progress(4500, 4500), '怪', null);
+    assert.equal(hpLabel.string, '×5');
+    boss.render(progress(4500, 4500, 0), '怪', null);
+    assert.equal(hpLabel.string, '×5');
+    boss.render(progress(4500, 4500, Number.NaN), '怪', null);
+    assert.equal(hpLabel.string, '×5');
+});
+
 test('首领单位（defenceBoss）头顶不叠小血条：受伤也不亮条、不建白条', () => {
     const { view, healthBar } = unitWatch();
     const unit = { hp: 100, maxHp: 100, battleState: 'idle', defenceBoss: true };

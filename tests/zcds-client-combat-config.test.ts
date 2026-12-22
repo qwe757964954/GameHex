@@ -791,7 +791,7 @@ test('服务端英雄属性覆盖本地成长后参与战斗，建筑血量与�
 
 test('battle entry copies PVE navigation data without callbacks and normalizes defence wave order', () => {
     const source = prepare(4);
-    const prepared = { baseMatchConfig: source } as Parameters<typeof buildZCBattleEntry>[0];
+    const prepared = { baseMatchConfig: source, chapterBossHpShow: 20000 } as Parameters<typeof buildZCBattleEntry>[0];
     const pve: NonNullable<Parameters<typeof buildZCBattleEntry>[1]>['pve'] = {
         mode: 'defence', chapterId: 2, levelId: 3, territoryCellId: 4, stage: 1,
         territorySaveOwner: null, enemyName: '', enemyCardIds: [], enemyTeamCardIds: [],
@@ -806,6 +806,9 @@ test('battle entry copies PVE navigation data without callbacks and normalizes d
     const entry = buildZCBattleEntry(prepared, { pve });
     assert.deepEqual(entry.pveContext, { chapterId: 2, territoryCellId: 4, levelId: 3 });
     assert.deepEqual(entry.matchConfig.pveDefence?.waves.map(wave => wave.waveId), [1, 2]);
+    assert.equal(entry.matchConfig.pveDefence?.bossHpShow, 20000, '章节 chapterBossHpShow 随塔防配置带给首领条');
+    const noConfig = buildZCBattleEntry({ baseMatchConfig: source } as Parameters<typeof buildZCBattleEntry>[0], { pve });
+    assert.equal(noConfig.matchConfig.pveDefence?.bossHpShow, undefined, '未带章节配置不凭空写值（面板回退缺省）');
     assert.equal(JSON.stringify(source), original);
     assert.equal(JSON.stringify(pve.waves), waves);
     assert.equal(entry.battleSeed, null);
@@ -1230,4 +1233,38 @@ test('本方神器按服务端席位 artifactId 判定：0 = 没带，>0 = 带�
 
     // 单机 / 自选地图局没有服务端席位数据 ⇒ 保持 undefined（不参与判定），不能写 0
     assert.equal(buildZCClientCombatConfig(source, null, 'self').config.playerArtifactId, undefined);
+});
+
+test('集结按实际席位识别怪物，保留真人、托管和 BOSS 各自牌库，普通 SLG 不合并阵营', () => {
+    const prepared = { baseMatchConfig: prepare() } as Parameters<typeof buildZCBattleEntry>[0];
+    const start = battle([68001], [68002], [68003], [68004]);
+    const units = start.units.map((unit, index) => ({
+        ...unit, avatarId: String(index),
+        unitType: [ZC_BATTLE_UNIT_TYPE.Robot, ZC_BATTLE_UNIT_TYPE.Player,
+            ZC_BATTLE_UNIT_TYPE.Monster, ZC_BATTLE_UNIT_TYPE.Player][index],
+    }));
+    const params = { battle: { ...start, units }, selfRoleId: 'self', slgBattleType: ZC_BATTLE_TYPE_SLG_MONSTER };
+    const entry = buildZCBattleEntry(prepared, {
+        ...params, rallyBattle: true, rallyAutoJoin: { roleIds: ['enemy-a'], developInterval: 0 },
+    });
+    assert.equal(entry.matchConfig.map.rallyBossOwner, 'enemy2');
+    assert.equal(entry.playerAvatars?.enemy, '2');
+    assert.deepEqual(entry.matchConfig.map.rallyAutoJoin?.owners, ['enemy']);
+    const profiles = new Map(entry.seatProfiles);
+    assert.equal(profiles.get('enemy')?.name, '[托管]enemy-a');
+    assert.equal(profiles.get('enemy2')?.name, '[BOSS]enemy-b');
+    assert.equal(profiles.get('enemy3')?.name, '[友军]enemy-c');
+    const model = new ZCGameModel(null, () => 0.5, {
+        ...entry.matchConfig, openGrideTime: 1, rules: { ...entry.matchConfig.rules, initialGold: 10000 },
+    });
+    assert.equal(model.remainingSeconds, null);
+    model.tick(0.3);
+    assert.ok(model.frameEvents.filter(event => event.owner === 'enemy' && event.op === 1).length > 1);
+    assert.equal(model.frameEvents.filter(event => event.owner === 'enemy3' && event.op === 1).length, 1);
+    assert.equal(model.snapshot.playerGold, 10000);
+    const normal = buildZCBattleEntry(prepared, params);
+    assert.equal(normal.matchConfig.map.rallyBossOwner, undefined);
+    assert.deepEqual(entry.matchConfig.ownerDecks, normal.matchConfig.ownerDecks);
+    assert.throws(() => buildZCBattleEntry(prepared, { ...params, battle: start, rallyBattle: true }), /集结开战名单/);
+    assert.throws(() => buildZCBattleEntry(prepared, { ...params, selfRoleId: 'other', rallyBattle: true }), /集结开战名单/);
 });

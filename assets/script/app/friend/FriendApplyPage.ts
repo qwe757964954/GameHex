@@ -1,10 +1,12 @@
 import { _decorator, Button, Label, Node } from 'cc';
 import { PanelHeader } from '../common/PanelHeader';
+import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { friendRepository, type FriendRequestResult, type IFriendRepository, type IFriendSnapshot } from './FriendRepository';
 import { FriendApplyRow } from './FriendApplyRow';
+import { FriendRowEvent } from './FriendEvents';
 import { buildFriendRowView, FriendTab, IFriendRowView } from './FriendTable';
 import {
     FRIEND_ROW_TEXTS,
@@ -45,18 +47,24 @@ export class FriendApplyPage extends PopupBase {
 
     private rows: IFriendRowView[] = [];
 
-    private rowIds: string[] = [];
-
     private busy = false;
 
     private revision = 0;
 
     protected onInit(): void {
         this.header.bindClose(() => this.onCloseClick());
-        this.bind(this.refuseOneKeyButton, this.onRefuseOneKeyClick);
-        this.bind(this.agreeOneKeyButton, this.onAgreeOneKeyClick);
+        this.refuseOneKeyButton.on(Button.EventType.CLICK, this.onRefuseOneKeyClick, this);
+        this.agreeOneKeyButton.on(Button.EventType.CLICK, this.onAgreeOneKeyClick, this);
+
+        EventMgr.instance.on(FriendRowEvent.ApplyAgree, this.onAgree, this);
+        EventMgr.instance.on(FriendRowEvent.ApplyReject, this.onReject, this);
 
         this.applyList.renderItemFn = (node, index) => this.renderRow(node, index);
+    }
+
+    onDestroy(): void {
+        EventMgr.instance.offTarget(this);
+        super.onDestroy();
     }
 
     protected async onOpen(): Promise<void> {
@@ -92,10 +100,8 @@ export class FriendApplyPage extends PopupBase {
         this.emptyLabel.node.active = !hasData;
 
         const views: IFriendRowView[] = [];
-        const ids: string[] = [];
         for (let index = 0; index < data.length; index++) {
             const row = data[index];
-            ids.push(row.id);
             views.push(buildFriendRowView(FriendTab.Add, row, FRIEND_ROW_TEXTS, {
                 nowMs: snapshot.now,
                 deleteMode: false,
@@ -106,7 +112,6 @@ export class FriendApplyPage extends PopupBase {
             }));
         }
         this.rows = views;
-        this.rowIds = ids;
 
         this.applyList.refreshList(views);
         this.applyList.scrollToTop(false);
@@ -115,9 +120,6 @@ export class FriendApplyPage extends PopupBase {
     private renderRow(node: Node, index: number): void {
         const row = node.getComponent(FriendApplyRow);
 
-        row.onAgree = () => this.dispatchRow(this.rowIds[index], (id) => void this.onAgree(id));
-        row.onReject = () => this.dispatchRow(this.rowIds[index], (id) => void this.onReject(id));
-
         const view = this.rows[index];
         if (!view) {
             row.hide();
@@ -125,11 +127,6 @@ export class FriendApplyPage extends PopupBase {
         }
         node.active = true;
         row.render(view);
-    }
-
-    private dispatchRow(id: string | undefined, action: (id: string) => void): void {
-        if (!id) return;
-        action(id);
     }
 
     private onCloseClick(): void {
@@ -150,15 +147,6 @@ export class FriendApplyPage extends PopupBase {
 
     private async onRefuseOneKeyClick(): Promise<void> {
         await this.runRequest(() => this.repo.refuseOneKey(this), FRIEND_TEXTS.tips.refuseOneKeyOk);
-    }
-
-    private bind(node: Node, handler: () => void): void {
-        const button = node.getComponent(Button);
-        if (!button) {
-            console.warn(`[Friend] ${node.name} 上没有 cc.Button，点击不会生效`);
-            return;
-        }
-        button.node.on(Button.EventType.CLICK, handler, this);
     }
 
     private async runRequest(make: () => Promise<FriendRequestResult>, okTip: string): Promise<void> {

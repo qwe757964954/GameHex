@@ -7,15 +7,32 @@ import {
     type IGuideIntroVideoPlayer,
 } from '../../core/guide/GuideIntroVideo';
 
+type WechatTimeUpdate = (event?: { readonly currentTime?: number; readonly position?: number }) => void;
+
+function releaseVideoPart(release: () => unknown): void {
+    try {
+        const result = release();
+        if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+            void Promise.resolve(result).catch(error => {
+                console.warn('[GuideIntroWechatVideoPlayer] 释放微信视频失败', error);
+            });
+        }
+    } catch (error) {
+        console.warn('[GuideIntroWechatVideoPlayer] 释放微信视频失败', error);
+    }
+}
+
 interface WechatVideoInstance {
-    onPlay?(callback: () => void): void;
-    onTimeUpdate?(callback: () => void): void;
-    onLoadedMetadata?(callback: () => void): void;
+    readonly currentTime?: number;
+    onTimeUpdate?(callback: WechatTimeUpdate): void;
+    offTimeUpdate?(callback: WechatTimeUpdate): void;
+    offEnded?(callback: () => void): void;
+    offError?(callback: (error: unknown) => void): void;
     onEnded?(callback: () => void): void;
     onError?(callback: (error: unknown) => void): void;
-    play(): void;
-    pause?(): void;
-    stop?(): void;
+    play(): void | Promise<void>;
+    pause?(): void | Promise<void>;
+    stop?(): void | Promise<void>;
     destroy(): void;
 }
 
@@ -70,11 +87,25 @@ export class GuideIntroWechatVideoPlayer implements IGuideIntroVideoPlayer {
             }
             try {
                 this.prepareTransparentCanvas();
-                this.video = this.createVideo(api);
-                this.firstFrameTimer = setTimeout(() => {
-                    if (!this.started) this.finish('error');
-                }, GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS);
-                this.video.play();
+                const video = this.createVideo(api);
+                this.video = video;
+                video.onTimeUpdate?.(this.onTimeUpdate);
+                video.onEnded?.(this.onEnded);
+                video.onError?.(this.onError);
+                if (this.settled) return;
+                const playback = video.play();
+                if (this.settled) return;
+                if (!this.started) {
+                    this.firstFrameTimer = setTimeout(() => {
+                        if (!this.started) this.finish('error');
+                    }, GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS);
+                }
+                if (playback && typeof (playback as PromiseLike<void>).then === 'function') {
+                    void Promise.resolve(playback).catch(error => {
+                        console.warn('[GuideIntroWechatVideoPlayer] 微信视频播放失败', error);
+                        this.finish('error');
+                    });
+                }
             } catch (error) {
                 console.warn('[GuideIntroWechatVideoPlayer] 微信视频创建失败', error);
                 this.finish('error');
@@ -83,32 +114,28 @@ export class GuideIntroWechatVideoPlayer implements IGuideIntroVideoPlayer {
     }
 
     destroy(): void {
-        this.clearFirstFrameTimer();
+        this.finish('error');
+        this.releaseVideo();
+        this.restoreTransparentCanvas();
+    }
+
+    private releaseVideo(): void {
         const video = this.video;
         this.video = null;
-        if (video) {
-            try {
-                video.pause?.();
-                video.stop?.();
-                video.destroy();
-            } catch (error) {
-                console.warn('[GuideIntroWechatVideoPlayer] 释放微信视频失败', error);
-            }
-        }
-        this.restoreTransparentCanvas();
-        if (!this.settled) {
-            this.settled = true;
-            const resolve = this.resolvePlayback;
-            this.resolvePlayback = null;
-            resolve?.('error');
-        }
+        if (!video) return;
+        releaseVideoPart(() => video.offTimeUpdate?.(this.onTimeUpdate));
+        releaseVideoPart(() => video.offEnded?.(this.onEnded));
+        releaseVideoPart(() => video.offError?.(this.onError));
+        releaseVideoPart(() => video.pause?.());
+        releaseVideoPart(() => video.stop?.());
+        releaseVideoPart(() => video.destroy());
     }
 
     private createVideo(api: WechatVideoApi): WechatVideoInstance {
         const info = api.getWindowInfo?.() ?? api.getSystemInfoSync?.() ?? {};
         const width = info.windowWidth ?? info.screenWidth ?? 720;
         const height = info.windowHeight ?? info.screenHeight ?? 1280;
-        const video = api.createVideo({
+        return api.createVideo({
             src: this.options.url,
             x: 0,
             y: 0,
@@ -129,12 +156,6 @@ export class GuideIntroWechatVideoPlayer implements IGuideIntroVideoPlayer {
             autoPauseIfNavigate: true,
             autoPauseIfOpenNative: true,
         });
-        video.onPlay?.(this.onPlay);
-        video.onTimeUpdate?.(this.onPlay);
-        video.onLoadedMetadata?.(this.onPlay);
-        video.onEnded?.(this.onEnded);
-        video.onError?.(this.onError);
-        return video;
     }
 
     private prepareTransparentCanvas(): void {
@@ -162,13 +183,20 @@ export class GuideIntroWechatVideoPlayer implements IGuideIntroVideoPlayer {
         this.cameras = [];
         for (const snapshot of snapshots) {
             if (!snapshot.camera?.isValid) continue;
-            snapshot.camera.visibility = snapshot.visibility;
-            snapshot.camera.clearFlags = snapshot.clearFlags;
-            snapshot.camera.clearColor = snapshot.clearColor;
+            try {
+                snapshot.camera.visibility = snapshot.visibility;
+                snapshot.camera.clearFlags = snapshot.clearFlags;
+                snapshot.camera.clearColor = snapshot.clearColor;
+            } catch (error) {
+                console.warn('[GuideIntroWechatVideoPlayer] 恢复摄像机状态失败', error);
+            }
         }
     }
 
-    private readonly onPlay = (): void => {
+    private readonly onTimeUpdate: WechatTimeUpdate = event => {
+        if (this.settled || this.started) return;
+        const time = event?.position ?? event?.currentTime ?? this.video?.currentTime ?? 0;
+        if (!Number.isFinite(time) || time <= 0) return;
         this.started = true;
         this.clearFirstFrameTimer();
     };
@@ -186,6 +214,8 @@ export class GuideIntroWechatVideoPlayer implements IGuideIntroVideoPlayer {
         if (this.settled) return;
         this.settled = true;
         this.clearFirstFrameTimer();
+        this.releaseVideo();
+        this.restoreTransparentCanvas();
         const resolve = this.resolvePlayback;
         this.resolvePlayback = null;
         resolve?.(result);

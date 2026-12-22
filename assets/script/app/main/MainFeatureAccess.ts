@@ -1,6 +1,7 @@
 import { LEVEL_INFO_TABLE, OPEN_TABLE } from '../../core/config/TableNames';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { createTerritorySaveStore, readTerritorySaveOwner } from '../territory/application/TerritorySaveStoreAdapter';
+import { readTerritoryChapterCellState } from '../territory/application/TerritoryChapterCellStateRepository';
 import { CacheMgr } from '../cache/CacheMgr';
 import { isLevelPassed } from './BattleLevelPassed';
 import { isChapterEntryVisible } from './ChapterEntryGate';
@@ -50,6 +51,7 @@ function territoryLevelArchive(): ITerritoryLevelArchive {
 export function featurePlayerState(): EntrancePlayerState {
     const role = readRoleRow();
     const archive = territoryLevelArchive();
+    const cellState = readTerritoryChapterCellState();
     return {
         ...EMPTY_ENTRANCE_PLAYER_STATE,
         hasRole: role != null,
@@ -57,6 +59,8 @@ export function featurePlayerState(): EntrancePlayerState {
         isLevelPassed: (level: number) => isLevelPassedAnywhere(level, isLevelPassed, (levelId) => archive.passed.has(levelId)),
         isTerritoryLevelPassed: (levelId: number) => archive.passed.has(levelId),
         isTerritoryLevelActivated: (levelId: number) => archive.activated.has(levelId),
+        isChapterCellUnlocked: (chapter: number, cellId: number) => cellState != null && cellState.isCellUnlocked(chapter, cellId),
+        isChapterCellPassed: (chapter: number, cellId: number) => cellState != null && cellState.isCellPassed(chapter, cellId),
     };
 }
 

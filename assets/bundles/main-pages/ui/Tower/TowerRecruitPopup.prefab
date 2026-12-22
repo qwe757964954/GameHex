@@ -1680,7 +1680,7 @@
       "b": 255,
       "a": 255
     },
-    "_string": "金币",
+    "_string": "钻石",
     "_horizontalAlign": 0,
     "_verticalAlign": 1,
     "_actualFontSize": 26,
@@ -11130,7 +11130,7 @@
       "b": 255,
       "a": 255
     },
-    "_string": "金币 ×500",
+    "_string": "钻石 ×500",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 21,

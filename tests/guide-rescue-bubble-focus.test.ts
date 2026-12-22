@@ -18,6 +18,9 @@
  * ② `MainTerritoryMap.getGuideFocusExtraNodes` 对 `Map/Chest_Rescue` 走并集气泡（含前置未通关
  *    回退到关卡格时该关卡的编号气泡），`Map/Level_*` 维持只取编号气泡；
  * ③ 组合层把额外节点原样交给视图（`extra`），视图层两处气泡 getter 都存在。
+ *
+ * 2026-12-21 补充（用户截图）：点巡逻宝箱本身时不画橙色描边地块提示，只留手指点击
+ * （`hideRing`；回退到关卡格时仍显示光圈）；描边隐藏不影响气泡 extra 并集与手指上抬。
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

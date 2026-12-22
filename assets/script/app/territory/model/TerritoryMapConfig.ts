@@ -76,6 +76,38 @@ export interface TerritoryDecoration {
     artId: string;
 }
 
+/** 起始格上的装饰模型（`decorations` 里指向起始格、`artId` 为 `pvpCard.id` 的那条）。 */
+export interface ITerritoryStartModel {
+    readonly cellId: number;
+    readonly cardId: number;
+}
+
+/**
+ * 起始格装饰模型：`decorations` 中 `cellId === startCellId` 且 `artId` 是正整数卡牌 id 的那条。
+ *
+ * 2026-12-21 第 281 批：第一章起始格（367）的装饰建筑换成「豌豆游侠」（68001）模型，只在
+ * `chapter_01.json` 配 `decorations: [{ cellId: 367, artId: "68001" }]` ⇒ 其他章节没有这条、
+ * 继续画原来的基地帧。只认起始格：别处的装饰（编辑器占位 `artId`）不参与模型加载。
+ */
+export function territoryStartModelOf(
+    map: Pick<TerritoryMapConfig, 'startCellId' | 'decorations'> | null | undefined,
+): ITerritoryStartModel | null {
+    if (!map) return null;
+    const decorations = map.decorations;
+    if (!decorations?.length) return null;
+    const startCellId = Number(map.startCellId);
+    if (!Number.isInteger(startCellId) || startCellId < 0) return null;
+    for (let i = 0; i < decorations.length; i += 1) {
+        const item = decorations[i];
+        if (item.cellId !== startCellId) continue;
+        const artId = typeof item.artId === 'string' ? item.artId.trim() : '';
+        if (!/^\d+$/.test(artId)) return null;
+        const cardId = Number(artId);
+        return Number.isSafeInteger(cardId) && cardId > 0 ? { cellId: startCellId, cardId } : null;
+    }
+    return null;
+}
+
 export type { TerritoryCampaignStage } from './TerritoryCampaignConfig';
 
 export interface TerritoryMapConfig {

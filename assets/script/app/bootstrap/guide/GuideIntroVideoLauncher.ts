@@ -1,12 +1,14 @@
 import { Layers, type Node, type SpriteFrame } from 'cc';
 import {
+    GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS,
     GUIDE_INTRO_SKIP_NORMAL_RESOURCE,
     GUIDE_INTRO_SKIP_PRESSED_RESOURCE,
     resolveGuideIntroSkipLayout,
+    resolveGuideIntroTimeoutMs,
     type GuideIntroVideoConfig,
     type GuideIntroVideoResult,
 } from '../../../core/guide/GuideIntroVideo';
-import { GuideIntroVideoCoordinator } from '../../guide/application/GuideIntroVideoCoordinator';
+import { GuideIntroPreparation, GuideIntroVideoCoordinator } from '../../guide/application/GuideIntroVideoCoordinator';
 import { GuideIntroVideoView } from '../../guide/ui/GuideIntroVideoView';
 import {
     createGuideIntroPlayer,
@@ -31,12 +33,18 @@ export class GuideIntroVideoLauncher {
     private coordinator: GuideIntroVideoCoordinator | null = null;
     private cancelled = false;
 
-    constructor(private readonly input: GuideIntroVideoLaunchInput) {
+    constructor(
+        private readonly input: GuideIntroVideoLaunchInput,
+        private readonly preparation = new GuideIntroPreparation(),
+    ) {
     }
 
     async launch(): Promise<GuideIntroVideoResult> {
         if (this.cancelled) return 'error';
-        const url = await resolveGuideIntroVideoSource(this.input.config);
+        const url = await this.preparation.wait(
+            resolveGuideIntroVideoSource(this.input.config),
+            GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS,
+        );
         if (this.cancelled) return 'error';
         const canvas = this.input.canvas;
         if (!url || !canvas?.isValid) return 'error';
@@ -74,7 +82,7 @@ export class GuideIntroVideoLauncher {
                 },
                 ...(skipImageUrls ? { skipImageUrls } : {}),
                 canvasHost: canvas,
-            });
+            }, resolveGuideIntroTimeoutMs(this.input.config));
         } finally {
             if (this.coordinator === coordinator) this.coordinator = null;
             coordinator.dispose();
@@ -83,6 +91,7 @@ export class GuideIntroVideoLauncher {
 
     cancel(): void {
         this.cancelled = true;
+        this.preparation.cancel();
         this.coordinator?.dispose();
     }
 }

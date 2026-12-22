@@ -18,6 +18,7 @@ import {
 import type { ITerritoryBossGuard } from '../model/TerritoryBossGuard';
 import type { ITerritoryChestRescueHero } from '../model/TerritoryChestRescueHero';
 import type { ITerritoryBonusCard } from '../model/TerritoryBonusCard';
+import type { ITerritoryStartModel } from '../model/TerritoryMapConfig';
 import type { ITerritoryChestRescueBubble } from '../model/TerritoryChestRescueBubble';
 import { _decorator, Component, instantiate, Node, Prefab, Sprite, UIOpacity, UITransform, Vec3, view, type EffectAsset, type SpriteFrame } from 'cc';
 import { TerritoryCameraRig } from './TerritoryCameraRig';
@@ -179,6 +180,21 @@ const { ccclass, property } = _decorator;
  */
 export const TERRITORY_START_BUBBLE_TEXT = '章节';
 
+/** 女主被笼子关着的格子（第 1 章野怪片区预告格 267）。 */
+export const TERRITORY_RESCUE_CAGE_CELL_ID = 267;
+
+/** 笼子图原始边长（`image/territory/rescue_cage`，120×120）。 */
+export const TERRITORY_RESCUE_CAGE_SIZE = 120;
+
+/** 笼子展示比例：原图缩到 75%（展示边长 90×90）。 */
+export const TERRITORY_RESCUE_CAGE_SCALE = 0.75;
+
+/** 笼子图片中心相对地块中心（台面中心 = 格根 + `HEX_GRID_CONTENT_LIFT`）的抬高量（设计像素，+y 向上；略高于格心；缩到 75% 后上移 15px：6 → 21）。 */
+export const TERRITORY_RESCUE_CAGE_LIFT = 21;
+
+/** 267 笼子节点名（运行时建在 StationIconLayer）。 */
+const TERRITORY_RESCUE_CAGE_NODE = 'TerritoryRescueCage';
+
 /**
  * 异步据点（`asyncPvp`）的气泡文案 —— 「PVP」。
  *
@@ -311,6 +327,12 @@ export interface ITerritoryMapRenderInput {
      * 救援主角同源（`pvpCard.unitPrefabPath`）。激活后照旧站，见 `model/TerritoryBonusCard`。
      */
     readonly bonusCards?: readonly ITerritoryBonusCard[];
+    /**
+     * 起始格上要站的装饰模型（第 1 章 367 站豌豆游侠 68001，见 `model/TerritoryMapConfig.territoryStartModelOf`）。
+     *
+     * 只在起始格叠一层 `spine` 播**持续呼吸待机**（`idleOnly: true`，不切攻击段）；没配 / 没取到 prefab 就不建。
+     */
+    readonly startModel?: ITerritoryStartModel | null;
     /**
      * 救援格上「通过前」常驻的「救救我！」气泡（见 `model/TerritoryChestRescueBubble`）。
      *
@@ -473,6 +495,11 @@ export class TerritoryMapView extends Component {
     private rescueHeroView: TerritoryChestRescueHeroView | null = null;
     /** 预告格卡牌形象：与救援主角同一个视图类，偏移 0（站格心）。 */
     private bonusCardView: TerritoryChestRescueHeroView | null = null;
+
+    private startModelView: TerritoryChestRescueHeroView | null = null;
+    /** 267 格女主笼子：女主站在 267 时压在女主上层的铁笼图。 */
+    private rescueCageNode: Node | null = null;
+    private rescueCageSprite: Sprite | null = null;
     /** 角色点击表情（蓝底框 + 随机表情 icon）：挂徽标层，压在模型之上。 */
     private characterEmoteView: TerritoryCharacterEmoteView | null = null;
     /** 关卡空格首通奖励展示（光圈序列帧 + 图标）：独立层插在 GridLayer 之上、站点图标之下。 */
@@ -1188,6 +1215,8 @@ export class TerritoryMapView extends Component {
         this.bossGuardView?.clear();
         this.rescueHeroView?.clear();
         this.bonusCardView?.clear();
+        this.startModelView?.clear();
+        this.clearRescueCage();
         this.characterEmoteView?.clear();
         this.stageRewardView?.clear();
         this.rescueHeroPops.clear();
@@ -1713,6 +1742,85 @@ export class TerritoryMapView extends Component {
         const view = new TerritoryChestRescueHeroView(this.stationIconLayer);
         view.setPopSettledHandler(this.rescueHeroPopSettled);
         return view;
+    }
+
+    /**
+     * 267 格女主笼子：女主站在 267 时把铁笼压在她头上（图心对齐格心，略抬高）。
+     *
+     * 层级：`StationIconLayer` 内的角色模型每次 `sync` 都会把自己挪到末尾，
+     * 所以本方法必须在全部角色视图之后调用，并把笼子节点也挪回末尾。
+     */
+    private syncRescueCage(input: ITerritoryMapRenderInput): void {
+        const frame = input.art.rescueCageFrame ?? null;
+        const cellId = TERRITORY_RESCUE_CAGE_CELL_ID;
+        const point = frame ? input.layout.points.get(cellId) : undefined;
+        if (!frame || !point || !this.hasRescueHeroOnCell(input, cellId)) {
+            this.hideRescueCage();
+            return;
+        }
+        const node = this.ensureRescueCageNode();
+        const sprite = this.rescueCageSprite;
+        if (!node || !sprite) return;
+        if (sprite.spriteFrame !== frame) sprite.spriteFrame = frame;
+        // 格心（2.5D 台面中心）是 `cellCenter` = 格根 + HEX_GRID_CONTENT_LIFT，女主模型也站在这条线上。
+        node.setPosition(point.x, point.y + HEX_GRID_CONTENT_LIFT + TERRITORY_RESCUE_CAGE_LIFT, 0);
+        if (!node.active) node.active = true;
+        node.setSiblingIndex(this.stationIconLayer.children.length - 1);
+    }
+
+    /** 这一拍是否有女主站在指定格（预告卡牌形象或救援主角）。 */
+    private hasRescueHeroOnCell(input: ITerritoryMapRenderInput, cellId: number): boolean {
+        const bonus = input.bonusCards;
+        if (bonus) {
+            for (let i = 0; i < bonus.length; i += 1) {
+                if (bonus[i].cellId === cellId) return true;
+            }
+        }
+        const heroes = input.rescueHeroes;
+        if (heroes) {
+            for (let i = 0; i < heroes.length; i += 1) {
+                if (heroes[i].cellId === cellId) return true;
+            }
+        }
+        return false;
+    }
+
+    private ensureRescueCageNode(): Node | null {
+        if (this.rescueCageNode?.isValid) return this.rescueCageNode;
+        const parent = this.stationIconLayer;
+        if (!parent?.isValid) return null;
+        const node = new Node(TERRITORY_RESCUE_CAGE_NODE);
+        node.layer = parent.layer;
+        node.setParent(parent);
+        const cageSize = TERRITORY_RESCUE_CAGE_SIZE * TERRITORY_RESCUE_CAGE_SCALE;
+        node.addComponent(UITransform).setContentSize(cageSize, cageSize);
+        const sprite = node.addComponent(Sprite);
+        sprite.trim = false;
+        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        sprite.type = Sprite.Type.SIMPLE;
+        this.rescueCageNode = node;
+        this.rescueCageSprite = sprite;
+        return node;
+    }
+
+    private hideRescueCage(): void {
+        const node = this.rescueCageNode;
+        if (node?.isValid && node.active) node.active = false;
+    }
+
+    private clearRescueCage(): void {
+        const node = this.rescueCageNode;
+        if (node?.isValid) node.destroy();
+        this.rescueCageNode = null;
+        this.rescueCageSprite = null;
+    }
+
+    /** 笼子可见顶（相对 `layout.points.y` 口径）：气泡要躲到笼顶上方；没显示 ⇒ null。 */
+    private rescueCageTopFor(cellId: number): number | null {
+        if (cellId !== TERRITORY_RESCUE_CAGE_CELL_ID) return null;
+        const node = this.rescueCageNode;
+        if (!node?.isValid || !node.active) return null;
+        return HEX_GRID_CONTENT_LIFT + TERRITORY_RESCUE_CAGE_LIFT + (TERRITORY_RESCUE_CAGE_SIZE * TERRITORY_RESCUE_CAGE_SCALE) / 2;
     }
 
     /**
@@ -2380,6 +2488,8 @@ export class TerritoryMapView extends Component {
         // 预告格卡牌形象（332 / 249）：与救援主角同一套「呼吸 10s ↔ 攻击 1 次」交替节奏，
         // 没有这一句就永远停在骨架自转的待机循环里。
         if (this.bonusCardView?.hasVisuals) this.bonusCardView.step(dt);
+        // 起始格装饰模型（367 豌豆游侠）：`idleOnly` 只推进待机循环，不会切攻击段。
+        if (this.startModelView?.hasVisuals) this.startModelView.step(dt);
         // 角色点击表情：只在 0.9s 展示窗口里写缩放 / 透明度，播完自动收起。
         if (this.characterEmoteView?.hasActive) this.characterEmoteView.step(dt);
         // 关卡空格首通奖励：光圈序列帧循环换帧（12fps，24 帧）。
@@ -2742,6 +2852,19 @@ export class TerritoryMapView extends Component {
             this.bonusCardView.sync(input.layout, input.bonusCards,
                 input.art.heroPrefabs, input.art.heroPrefabSizes);
         } else this.bonusCardView?.clear();
+        // 起始格装饰模型（第 1 章 367 豌豆游侠）：同一套骨架播放器，`idleOnly` 只播待机循环（持续呼吸）。
+        if (input.startModel?.cardId && input.art.heroPrefabs) {
+            this.startModelView ??= new TerritoryChestRescueHeroView(this.stationIconLayer, 0);
+            this.startModelView.sync(input.layout, [{
+                cellId: input.startModel.cellId,
+                cardId: input.startModel.cardId,
+                rescueCellId: 0,
+                idleOnly: true,
+            }], input.art.heroPrefabs, input.art.heroPrefabSizes);
+        } else this.startModelView?.clear();
+        // 267 女主笼子：排在上面三个角色视图之后 —— 它们每次 sync 都会把自己挪到末尾压住旧节点，
+        // 这里再把笼子挪到末尾，笼子才恒压在女主之上（缺帧 / 女主不在 267 ⇒ 不画）。
+        this.syncRescueCage(input);
         // 角色点击表情：蓝底框复用已通关 PVP 的 `pvp_clear_frame`，表情 icon 5 张（缺图只不播）。
         if (input.art.characterEmoteFrames?.length && input.art.pvpClearBubbleFrame) {
             this.characterEmoteView ??= new TerritoryCharacterEmoteView(this.stationBadgeLayer);
@@ -2886,9 +3009,13 @@ export class TerritoryMapView extends Component {
         const stationTop = station === null ? null : station + HEX_GRID_CONTENT_LIFT;
         const heroTop = this.rescueHeroView?.modelTopOffset(cellId) ?? null;
         const cardTop = this.bonusCardView?.modelTopOffset(cellId) ?? null;
+        const startTop = this.startModelView?.modelTopOffset(cellId) ?? null;
         let top = stationTop;
         if (heroTop !== null) top = top === null ? heroTop : Math.max(top, heroTop);
         if (cardTop !== null) top = top === null ? cardTop : Math.max(top, cardTop);
+        if (startTop !== null) top = top === null ? startTop : Math.max(top, startTop);
+        const cageTop = this.rescueCageTopFor(cellId);
+        if (cageTop !== null) top = top === null ? cageTop : Math.max(top, cageTop);
         return top;
     }
 
@@ -3432,6 +3559,8 @@ export class TerritoryMapView extends Component {
         this.bossGuardView?.clear();
         this.rescueHeroView?.clear();
         this.bonusCardView?.clear();
+        this.startModelView?.clear();
+        this.clearRescueCage();
         this.characterEmoteView?.clear();
         this.stageRewardView?.clear();
         this.rescueHeroPops.clear();
@@ -4411,7 +4540,10 @@ export class TerritoryMapView extends Component {
             const chapterEntryVisible = input.chapterEntryVisible !== false;
             view.render({
                 site: null,
-                icon: input.art.start,
+                // 起始格装饰模型（第 1 章 367 豌豆游侠）：模型取得到就替掉原来的基地帧，别两套叠着画。
+                icon: input.startModel?.cardId && input.art.heroPrefabs?.has(input.startModel.cardId)
+                    ? null
+                    : input.art.start,
                 caption: '',
                 tint: TERRITORY_COLORS.owned,
                 badge: '',
@@ -5146,6 +5278,7 @@ export class TerritoryMapView extends Component {
     private characterEmoteAnchor(cellId: number): { readonly x: number; readonly y: number } | null {
         return this.rescueHeroView?.modelTopAnchor(cellId)
             ?? this.bonusCardView?.modelTopAnchor(cellId)
+            ?? this.startModelView?.modelTopAnchor(cellId)
             ?? this.bossGuardView?.modelTopAnchor(cellId)
             ?? this.monsterPatrolView?.modelTopAnchor(cellId)
             ?? null;

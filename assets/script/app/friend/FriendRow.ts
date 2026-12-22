@@ -1,6 +1,8 @@
 import { _decorator, Button, Color, Component, Label, Node, Sprite, SpriteFrame, Vec3 } from 'cc';
+import { EventMgr } from '../../framework/event/EventMgr';
 import { FriendAvatarLoader } from './FriendAvatar';
 import { friendTint } from './FriendArt';
+import { FriendRowEvent } from './FriendEvents';
 import type { IFriendRowView } from './FriendTable';
 
 const { ccclass, property } = _decorator;
@@ -61,13 +63,10 @@ export class FriendRow extends Component {
     @property({ type: Node, tooltip: 'CheckBtn/Mark：对勾（勾选时显示）' })
     checkMark: Node = null;
 
-    onAction: (() => void) | null = null;
-    onChat: (() => void) | null = null;
-    onCheck: (() => void) | null = null;
-
     private avatar: FriendAvatarLoader | null = null;
     private normalGroupPosition: Vec3 | null = null;
     private deleteGroupAnchor: Node | null = null;
+    private friendId = '';
 
     protected onLoad(): void {
         this.avatar = new FriendAvatarLoader(() => this.icon);
@@ -79,6 +78,7 @@ export class FriendRow extends Component {
     }
 
     render(view: IFriendRowView, art?: IFriendRowArt | null): void {
+        this.friendId = view.id;
         const tint = friendTint(view.actionGray);
         const color = view.actionColor === 'mute'
             ? new Color(tint[0], tint[1], tint[2], 255)
@@ -116,15 +116,18 @@ export class FriendRow extends Component {
     }
 
     private emitAction(): void {
-        this.onAction?.();
+        if (!this.friendId) return;
+        EventMgr.instance.emit(FriendRowEvent.Action, this.friendId);
     }
 
     private emitChat(): void {
-        this.onChat?.();
+        if (!this.friendId) return;
+        EventMgr.instance.emit(FriendRowEvent.Chat, this.friendId);
     }
 
     private emitCheck(): void {
-        this.onCheck?.();
+        if (!this.friendId) return;
+        EventMgr.instance.emit(FriendRowEvent.Check, this.friendId);
     }
 
     protected onDestroy(): void {

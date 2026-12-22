@@ -1,5 +1,5 @@
 import type { SpriteFrame } from 'cc';
-import { CARD_LEVEL_UP_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
+import { CARD_LEVEL_UP_TABLE, EQUIP_TABLE, ITEM_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { itemQualityFrameRelPath } from '../itemdetail/ItemDetailArtLoader';
 import { cardItemIdsOf, itemFrameQualityOf } from '../itemdetail/ItemDetailTable';
@@ -12,11 +12,14 @@ import {
     type IGemTables,
 } from './GemReward';
 import {
+    parseEquipRows,
+    ResBarCell,
     resBarCellOfRefId,
     resBarIconSpritePath,
     type IItemRefRow,
     type IResPropertyRow,
 } from './ResTypes';
+import type { IResGoodsInfo } from '../../core/types/Reward';
 import { createSessionSpriteFrameCache } from './SpriteFrameCache';
 
 export interface IRewardItemArt {
@@ -33,6 +36,7 @@ let propRows: readonly IResPropertyRow[] = [];
 let itemRows: readonly IItemRefRow[] = [];
 let propRowById: ReadonlyMap<number, IResPropertyRow> = new Map<number, IResPropertyRow>();
 let itemRowById: ReadonlyMap<number, IItemRefRow> = new Map<number, IItemRefRow>();
+let equipInfoById: ReadonlyMap<number, IResGoodsInfo> = new Map<number, IResGoodsInfo>();
 let cardItemIds: ReadonlySet<number> = new Set<number>();
 let gemTables: IGemTables = EMPTY_GEM_TABLES;
 let tablesLoading: Promise<void> | null = null;
@@ -52,12 +56,13 @@ function indexRows<T extends { readonly resId?: unknown }>(
 
 async function loadTables(): Promise<void> {
     const revision = tableRevision;
-    const [props, items, levelUp, gems, gemQualities] = await Promise.all([
+    const [props, items, levelUp, gems, gemQualities, equips] = await Promise.all([
         RefUtil.instance.getRefAllAsync(ROLE_PROPERTY_TABLE).catch(() => null),
         RefUtil.instance.getRefAllAsync(ITEM_TABLE).catch(() => null),
         RefUtil.instance.getRefAllAsync(CARD_LEVEL_UP_TABLE).catch(() => null),
         RefUtil.instance.getRefAllAsync(GEM_TABLE).catch(() => null),
         RefUtil.instance.getRefAllAsync(GEM_QUALITY_TABLE).catch(() => null),
+        RefUtil.instance.getRefAllAsync(EQUIP_TABLE).catch(() => null),
     ]);
     if (revision !== tableRevision) return;
     if (props == null || items == null) {
@@ -68,6 +73,7 @@ async function loadTables(): Promise<void> {
     itemRows = items as IItemRefRow[];
     propRowById = indexRows(propRows);
     itemRowById = indexRows(itemRows);
+    equipInfoById = parseEquipRows(equips ?? []);
     cardItemIds = cardItemIdsOf(levelUp as readonly { readonly costCardID?: unknown }[] | null);
     gemTables = {
         gems: parseGemRows(gems as readonly unknown[] | null),
@@ -93,10 +99,13 @@ export async function resolveRewardItemArt(
 ): Promise<IRewardItemArt> {
     await (tablesLoading ??= loadTables());
     const gem = gemRewardOf(resId, qualityOverride, gemTables);
-    const quality = gem ? gem.quality : qualityOverride > 0 ? qualityOverride : qualityOf(resId);
+    const cell = resBarCellOfRefId(resId, propRows, itemRows);
+    const equip = gem || cell.kind !== ResBarCell.Unknown ? null : equipInfoById.get(resId) ?? null;
+    const quality = gem
+        ? gem.quality
+        : qualityOverride > 0 ? qualityOverride : equip ? equip.quality : qualityOf(resId);
     const frameQuality = itemFrameQualityOf(quality, !gem && cardItemIds.has(resId));
-    const iconPath = gem?.iconPath || iconOverride
-        || resBarIconSpritePath(resBarCellOfRefId(resId, propRows, itemRows));
+    const iconPath = gem?.iconPath || iconOverride || equip?.icon || resBarIconSpritePath(cell);
     return {
         isGem: gem !== null,
         framePath: itemQualityFrameRelPath(frameQuality),
@@ -115,6 +124,7 @@ export function releaseRewardItemArt(): void {
     itemRows = [];
     propRowById = new Map<number, IResPropertyRow>();
     itemRowById = new Map<number, IItemRefRow>();
+    equipInfoById = new Map<number, IResGoodsInfo>();
     cardItemIds = new Set<number>();
     gemTables = EMPTY_GEM_TABLES;
     frameCache.clear();

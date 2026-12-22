@@ -76,10 +76,24 @@ function selfCards(lookup?: MatchProfileLookup | null): readonly MatchCardData[]
 export function buildSelfPlayerData(
     identity: SelfIdentity | null = readSelfIdentity(),
     lookup?: MatchProfileLookup | null,
+    power = 0,
 ): MatchPlayerData {
     const next: MatchPlayerData = { ...LOCAL_PLAYER, cards: selfCards(lookup) };
+    if (Number.isFinite(power) && power > 0) next.power = Math.floor(power);
     if (!identity) return next;
     if (identity.name) next.name = identity.name;
     applyHeadArt(next, identity.avatarId, lookup?.headArt);
     return next;
+}
+
+export async function loadSelfPower(): Promise<number> {
+    try {
+        const cached = cardRepository.getCachedLineupPower();
+        if (cached !== null && Number.isFinite(cached) && cached > 0) return Math.floor(cached);
+        const power = await cardRepository.loadLineupPower();
+        return Number.isFinite(power) && power > 0 ? Math.floor(power) : 0;
+    } catch (error) {
+        console.warn('[MatchSelfProfile] 本地阵容战力读取失败，沿用服务端值', error);
+        return 0;
+    }
 }

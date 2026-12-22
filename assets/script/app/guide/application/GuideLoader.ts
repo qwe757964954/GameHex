@@ -33,12 +33,15 @@ export async function loadGuideIntroSkipFrames(
         spriteFramePathOf(GUIDE_INTRO_SKIP_PRESSED_FRAME),
     ];
     try {
-        const [normal, pressed] = await Promise.all(paths.map(async path => resources.assets.load(path, SpriteFrame, loadOptions)));
-        if (!normal || !pressed) {
+        const [normal, pressed] = await Promise.all([
+            resources.assets.load(paths[0], SpriteFrame, loadOptions),
+            resources.assets.load(paths[1], SpriteFrame, loadOptions).catch(() => null),
+        ]);
+        if (!normal) {
             console.warn(`[GuideLoader] 跳过按钮切图缺失：${paths.join(' / ')}`);
             return null;
         }
-        return { normal, pressed };
+        return { normal, pressed: pressed ?? normal };
     } catch (error) {
         console.warn(`[GuideLoader] 跳过按钮切图加载失败：${paths.join(' / ')}`, error);
         return null;

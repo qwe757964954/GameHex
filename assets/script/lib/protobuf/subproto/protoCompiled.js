@@ -128853,6 +128853,126 @@ $root.com = (function() {
                     return CmdRankMatchInfoRspMsg;
                 })();
 
+                cmd.CmdRankMatchInfoBroMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRankMatchInfoBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRankMatchInfoBroMsg
+                     * @property {com.xkhy.tafang.cmd.CmdRankMatchData} info CmdRankMatchInfoBroMsg info
+                     */
+
+                    /**
+                     * Constructs a new CmdRankMatchInfoBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRankMatchInfoBroMsg.
+                     * @implements ICmdRankMatchInfoBroMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchInfoBroMsg=} [properties] Properties to set
+                     */
+                    function CmdRankMatchInfoBroMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRankMatchInfoBroMsg info.
+                     * @member {com.xkhy.tafang.cmd.CmdRankMatchData} info
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoBroMsg
+                     * @instance
+                     */
+                    CmdRankMatchInfoBroMsg.prototype.info = null;
+
+                    /**
+                     * Creates a new CmdRankMatchInfoBroMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRankMatchInfoBroMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchInfoBroMsg} CmdRankMatchInfoBroMsg instance
+                     */
+                    CmdRankMatchInfoBroMsg.create = function create(properties) {
+                        return new CmdRankMatchInfoBroMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRankMatchInfoBroMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRankMatchInfoBroMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRankMatchInfoBroMsg} message CmdRankMatchInfoBroMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRankMatchInfoBroMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        $root.com.xkhy.tafang.cmd.CmdRankMatchData.encode(message.info, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRankMatchInfoBroMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoBroMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRankMatchInfoBroMsg} CmdRankMatchInfoBroMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRankMatchInfoBroMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRankMatchInfoBroMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.info = $root.com.xkhy.tafang.cmd.CmdRankMatchData.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("info"))
+                            throw $util.ProtocolError("missing required 'info'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRankMatchInfoBroMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRankMatchInfoBroMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRankMatchInfoBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRankMatchInfoBroMsg";
+                    };
+
+                    return CmdRankMatchInfoBroMsg;
+                })();
+
                 cmd.CmdRankMatchRankListReqMsg = (function() {
 
                     /**
@@ -130467,6 +130587,3665 @@ $root.com = (function() {
                     return CmdRankMatchInvalidateBroMsg;
                 })();
 
+                cmd.RallyMemberInfo = (function() {
+
+                    /**
+                     * Properties of a RallyMemberInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface IRallyMemberInfo
+                     * @property {Long} roleId RallyMemberInfo roleId
+                     * @property {number} unitType RallyMemberInfo unitType
+                     * @property {com.xkhy.tafang.cmd.CmdCommonRole|null} [role] RallyMemberInfo role
+                     */
+
+                    /**
+                     * Constructs a new RallyMemberInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a RallyMemberInfo.
+                     * @implements IRallyMemberInfo
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.IRallyMemberInfo=} [properties] Properties to set
+                     */
+                    function RallyMemberInfo(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * RallyMemberInfo roleId.
+                     * @member {Long} roleId
+                     * @memberof com.xkhy.tafang.cmd.RallyMemberInfo
+                     * @instance
+                     */
+                    RallyMemberInfo.prototype.roleId = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * RallyMemberInfo unitType.
+                     * @member {number} unitType
+                     * @memberof com.xkhy.tafang.cmd.RallyMemberInfo
+                     * @instance
+                     */
+                    RallyMemberInfo.prototype.unitType = 0;
+
+                    /**
+                     * RallyMemberInfo role.
+                     * @member {com.xkhy.tafang.cmd.CmdCommonRole|null|undefined} role
+                     * @memberof com.xkhy.tafang.cmd.RallyMemberInfo
+                     * @instance
+                     */
+                    RallyMemberInfo.prototype.role = null;
+
+                    /**
+                     * Creates a new RallyMemberInfo instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.RallyMemberInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.IRallyMemberInfo=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.RallyMemberInfo} RallyMemberInfo instance
+                     */
+                    RallyMemberInfo.create = function create(properties) {
+                        return new RallyMemberInfo(properties);
+                    };
+
+                    /**
+                     * Encodes the specified RallyMemberInfo message. Does not implicitly {@link com.xkhy.tafang.cmd.RallyMemberInfo.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.RallyMemberInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.RallyMemberInfo} message RallyMemberInfo message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    RallyMemberInfo.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.roleId);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.unitType);
+                        if (message.role != null && Object.hasOwnProperty.call(message, "role"))
+                            $root.com.xkhy.tafang.cmd.CmdCommonRole.encode(message.role, writer.uint32(/* id 3, wireType 2 =*/26).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a RallyMemberInfo message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.RallyMemberInfo
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.RallyMemberInfo} RallyMemberInfo
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    RallyMemberInfo.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.RallyMemberInfo();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.roleId = reader.uint64();
+                                    break;
+                                }
+                            case 2: {
+                                    message.unitType = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.role = $root.com.xkhy.tafang.cmd.CmdCommonRole.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("roleId"))
+                            throw $util.ProtocolError("missing required 'roleId'", { instance: message });
+                        if (!message.hasOwnProperty("unitType"))
+                            throw $util.ProtocolError("missing required 'unitType'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for RallyMemberInfo
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.RallyMemberInfo
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    RallyMemberInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.RallyMemberInfo";
+                    };
+
+                    return RallyMemberInfo;
+                })();
+
+                cmd.RallyTeamInfo = (function() {
+
+                    /**
+                     * Properties of a RallyTeamInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface IRallyTeamInfo
+                     * @property {Long} teamId RallyTeamInfo teamId
+                     * @property {number} targetId RallyTeamInfo targetId
+                     * @property {Long} leaderId RallyTeamInfo leaderId
+                     * @property {number} capacity RallyTeamInfo capacity
+                     * @property {number} state RallyTeamInfo state
+                     * @property {number|null} [curCount] RallyTeamInfo curCount
+                     * @property {number|null} [targetLevel] RallyTeamInfo targetLevel
+                     * @property {number|null} [countdownEndAt] RallyTeamInfo countdownEndAt
+                     * @property {number|null} [damageBonusPct] RallyTeamInfo damageBonusPct
+                     * @property {Array.<com.xkhy.tafang.cmd.RallyMemberInfo>|null} [members] RallyTeamInfo members
+                     */
+
+                    /**
+                     * Constructs a new RallyTeamInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a RallyTeamInfo.
+                     * @implements IRallyTeamInfo
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.IRallyTeamInfo=} [properties] Properties to set
+                     */
+                    function RallyTeamInfo(properties) {
+                        this.members = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * RallyTeamInfo teamId.
+                     * @member {Long} teamId
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @instance
+                     */
+                    RallyTeamInfo.prototype.teamId = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * RallyTeamInfo targetId.
+                     * @member {number} targetId
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @instance
+                     */
+                    RallyTeamInfo.prototype.targetId = 0;
+
+                    /**
+                     * RallyTeamInfo leaderId.
+                     * @member {Long} leaderId
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @instance
+                     */
+                    RallyTeamInfo.prototype.leaderId = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * RallyTeamInfo capacity.
+                     * @member {number} capacity
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @instance
+                     */
+                    RallyTeamInfo.prototype.capacity = 0;
+
+                    /**
+                     * RallyTeamInfo state.
+                     * @member {number} state
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @instance
+                     */
+                    RallyTeamInfo.prototype.state = 0;
+
+                    /**
+                     * RallyTeamInfo curCount.
+                     * @member {number} curCount
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @instance
+                     */
+                    RallyTeamInfo.prototype.curCount = 0;
+
+                    /**
+                     * RallyTeamInfo targetLevel.
+                     * @member {number} targetLevel
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @instance
+                     */
+                    RallyTeamInfo.prototype.targetLevel = 0;
+
+                    /**
+                     * RallyTeamInfo countdownEndAt.
+                     * @member {number} countdownEndAt
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @instance
+                     */
+                    RallyTeamInfo.prototype.countdownEndAt = 0;
+
+                    /**
+                     * RallyTeamInfo damageBonusPct.
+                     * @member {number} damageBonusPct
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @instance
+                     */
+                    RallyTeamInfo.prototype.damageBonusPct = 0;
+
+                    /**
+                     * RallyTeamInfo members.
+                     * @member {Array.<com.xkhy.tafang.cmd.RallyMemberInfo>} members
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @instance
+                     */
+                    RallyTeamInfo.prototype.members = $util.emptyArray;
+
+                    /**
+                     * Creates a new RallyTeamInfo instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.IRallyTeamInfo=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.RallyTeamInfo} RallyTeamInfo instance
+                     */
+                    RallyTeamInfo.create = function create(properties) {
+                        return new RallyTeamInfo(properties);
+                    };
+
+                    /**
+                     * Encodes the specified RallyTeamInfo message. Does not implicitly {@link com.xkhy.tafang.cmd.RallyTeamInfo.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.RallyTeamInfo} message RallyTeamInfo message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    RallyTeamInfo.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.teamId);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.targetId);
+                        writer.uint32(/* id 3, wireType 0 =*/24).uint64(message.leaderId);
+                        writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.capacity);
+                        writer.uint32(/* id 5, wireType 0 =*/40).uint32(message.state);
+                        if (message.curCount != null && Object.hasOwnProperty.call(message, "curCount"))
+                            writer.uint32(/* id 6, wireType 0 =*/48).uint32(message.curCount);
+                        if (message.targetLevel != null && Object.hasOwnProperty.call(message, "targetLevel"))
+                            writer.uint32(/* id 7, wireType 0 =*/56).uint32(message.targetLevel);
+                        if (message.countdownEndAt != null && Object.hasOwnProperty.call(message, "countdownEndAt"))
+                            writer.uint32(/* id 8, wireType 0 =*/64).uint32(message.countdownEndAt);
+                        if (message.damageBonusPct != null && Object.hasOwnProperty.call(message, "damageBonusPct"))
+                            writer.uint32(/* id 9, wireType 0 =*/72).uint32(message.damageBonusPct);
+                        if (message.members != null && message.members.length)
+                            for (var i = 0; i < message.members.length; ++i)
+                                $root.com.xkhy.tafang.cmd.RallyMemberInfo.encode(message.members[i], writer.uint32(/* id 10, wireType 2 =*/82).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a RallyTeamInfo message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.RallyTeamInfo} RallyTeamInfo
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    RallyTeamInfo.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.RallyTeamInfo();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.teamId = reader.uint64();
+                                    break;
+                                }
+                            case 2: {
+                                    message.targetId = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.leaderId = reader.uint64();
+                                    break;
+                                }
+                            case 4: {
+                                    message.capacity = reader.uint32();
+                                    break;
+                                }
+                            case 5: {
+                                    message.state = reader.uint32();
+                                    break;
+                                }
+                            case 6: {
+                                    message.curCount = reader.uint32();
+                                    break;
+                                }
+                            case 7: {
+                                    message.targetLevel = reader.uint32();
+                                    break;
+                                }
+                            case 8: {
+                                    message.countdownEndAt = reader.uint32();
+                                    break;
+                                }
+                            case 9: {
+                                    message.damageBonusPct = reader.uint32();
+                                    break;
+                                }
+                            case 10: {
+                                    if (!(message.members && message.members.length))
+                                        message.members = [];
+                                    message.members.push($root.com.xkhy.tafang.cmd.RallyMemberInfo.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("teamId"))
+                            throw $util.ProtocolError("missing required 'teamId'", { instance: message });
+                        if (!message.hasOwnProperty("targetId"))
+                            throw $util.ProtocolError("missing required 'targetId'", { instance: message });
+                        if (!message.hasOwnProperty("leaderId"))
+                            throw $util.ProtocolError("missing required 'leaderId'", { instance: message });
+                        if (!message.hasOwnProperty("capacity"))
+                            throw $util.ProtocolError("missing required 'capacity'", { instance: message });
+                        if (!message.hasOwnProperty("state"))
+                            throw $util.ProtocolError("missing required 'state'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for RallyTeamInfo
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamInfo
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    RallyTeamInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.RallyTeamInfo";
+                    };
+
+                    return RallyTeamInfo;
+                })();
+
+                cmd.RallyTeamBriefInfo = (function() {
+
+                    /**
+                     * Properties of a RallyTeamBriefInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface IRallyTeamBriefInfo
+                     * @property {Long} teamId RallyTeamBriefInfo teamId
+                     * @property {number} targetId RallyTeamBriefInfo targetId
+                     * @property {number|null} [targetLevel] RallyTeamBriefInfo targetLevel
+                     * @property {number} curCount RallyTeamBriefInfo curCount
+                     * @property {number} capacity RallyTeamBriefInfo capacity
+                     * @property {number|null} [remainSeconds] RallyTeamBriefInfo remainSeconds
+                     * @property {Long|null} [leaderPower] RallyTeamBriefInfo leaderPower
+                     * @property {string|null} [leaderName] RallyTeamBriefInfo leaderName
+                     */
+
+                    /**
+                     * Constructs a new RallyTeamBriefInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a RallyTeamBriefInfo.
+                     * @implements IRallyTeamBriefInfo
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.IRallyTeamBriefInfo=} [properties] Properties to set
+                     */
+                    function RallyTeamBriefInfo(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * RallyTeamBriefInfo teamId.
+                     * @member {Long} teamId
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamBriefInfo
+                     * @instance
+                     */
+                    RallyTeamBriefInfo.prototype.teamId = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * RallyTeamBriefInfo targetId.
+                     * @member {number} targetId
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamBriefInfo
+                     * @instance
+                     */
+                    RallyTeamBriefInfo.prototype.targetId = 0;
+
+                    /**
+                     * RallyTeamBriefInfo targetLevel.
+                     * @member {number} targetLevel
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamBriefInfo
+                     * @instance
+                     */
+                    RallyTeamBriefInfo.prototype.targetLevel = 0;
+
+                    /**
+                     * RallyTeamBriefInfo curCount.
+                     * @member {number} curCount
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamBriefInfo
+                     * @instance
+                     */
+                    RallyTeamBriefInfo.prototype.curCount = 0;
+
+                    /**
+                     * RallyTeamBriefInfo capacity.
+                     * @member {number} capacity
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamBriefInfo
+                     * @instance
+                     */
+                    RallyTeamBriefInfo.prototype.capacity = 0;
+
+                    /**
+                     * RallyTeamBriefInfo remainSeconds.
+                     * @member {number} remainSeconds
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamBriefInfo
+                     * @instance
+                     */
+                    RallyTeamBriefInfo.prototype.remainSeconds = 0;
+
+                    /**
+                     * RallyTeamBriefInfo leaderPower.
+                     * @member {Long} leaderPower
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamBriefInfo
+                     * @instance
+                     */
+                    RallyTeamBriefInfo.prototype.leaderPower = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * RallyTeamBriefInfo leaderName.
+                     * @member {string} leaderName
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamBriefInfo
+                     * @instance
+                     */
+                    RallyTeamBriefInfo.prototype.leaderName = "";
+
+                    /**
+                     * Creates a new RallyTeamBriefInfo instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamBriefInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.IRallyTeamBriefInfo=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.RallyTeamBriefInfo} RallyTeamBriefInfo instance
+                     */
+                    RallyTeamBriefInfo.create = function create(properties) {
+                        return new RallyTeamBriefInfo(properties);
+                    };
+
+                    /**
+                     * Encodes the specified RallyTeamBriefInfo message. Does not implicitly {@link com.xkhy.tafang.cmd.RallyTeamBriefInfo.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamBriefInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.RallyTeamBriefInfo} message RallyTeamBriefInfo message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    RallyTeamBriefInfo.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.teamId);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.targetId);
+                        if (message.targetLevel != null && Object.hasOwnProperty.call(message, "targetLevel"))
+                            writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.targetLevel);
+                        writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.curCount);
+                        writer.uint32(/* id 5, wireType 0 =*/40).uint32(message.capacity);
+                        if (message.remainSeconds != null && Object.hasOwnProperty.call(message, "remainSeconds"))
+                            writer.uint32(/* id 6, wireType 0 =*/48).uint32(message.remainSeconds);
+                        if (message.leaderPower != null && Object.hasOwnProperty.call(message, "leaderPower"))
+                            writer.uint32(/* id 7, wireType 0 =*/56).uint64(message.leaderPower);
+                        if (message.leaderName != null && Object.hasOwnProperty.call(message, "leaderName"))
+                            writer.uint32(/* id 8, wireType 2 =*/66).string(message.leaderName);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a RallyTeamBriefInfo message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamBriefInfo
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.RallyTeamBriefInfo} RallyTeamBriefInfo
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    RallyTeamBriefInfo.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.RallyTeamBriefInfo();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.teamId = reader.uint64();
+                                    break;
+                                }
+                            case 2: {
+                                    message.targetId = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.targetLevel = reader.uint32();
+                                    break;
+                                }
+                            case 4: {
+                                    message.curCount = reader.uint32();
+                                    break;
+                                }
+                            case 5: {
+                                    message.capacity = reader.uint32();
+                                    break;
+                                }
+                            case 6: {
+                                    message.remainSeconds = reader.uint32();
+                                    break;
+                                }
+                            case 7: {
+                                    message.leaderPower = reader.uint64();
+                                    break;
+                                }
+                            case 8: {
+                                    message.leaderName = reader.string();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("teamId"))
+                            throw $util.ProtocolError("missing required 'teamId'", { instance: message });
+                        if (!message.hasOwnProperty("targetId"))
+                            throw $util.ProtocolError("missing required 'targetId'", { instance: message });
+                        if (!message.hasOwnProperty("curCount"))
+                            throw $util.ProtocolError("missing required 'curCount'", { instance: message });
+                        if (!message.hasOwnProperty("capacity"))
+                            throw $util.ProtocolError("missing required 'capacity'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for RallyTeamBriefInfo
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.RallyTeamBriefInfo
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    RallyTeamBriefInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.RallyTeamBriefInfo";
+                    };
+
+                    return RallyTeamBriefInfo;
+                })();
+
+                cmd.AutoJoinTypeInfo = (function() {
+
+                    /**
+                     * Properties of an AutoJoinTypeInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface IAutoJoinTypeInfo
+                     * @property {number} typeId AutoJoinTypeInfo typeId
+                     * @property {string|null} [name] AutoJoinTypeInfo name
+                     * @property {number|null} [staminaCost] AutoJoinTypeInfo staminaCost
+                     * @property {number|null} [queueCount] AutoJoinTypeInfo queueCount
+                     * @property {number|null} [queueMax] AutoJoinTypeInfo queueMax
+                     */
+
+                    /**
+                     * Constructs a new AutoJoinTypeInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents an AutoJoinTypeInfo.
+                     * @implements IAutoJoinTypeInfo
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.IAutoJoinTypeInfo=} [properties] Properties to set
+                     */
+                    function AutoJoinTypeInfo(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * AutoJoinTypeInfo typeId.
+                     * @member {number} typeId
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinTypeInfo
+                     * @instance
+                     */
+                    AutoJoinTypeInfo.prototype.typeId = 0;
+
+                    /**
+                     * AutoJoinTypeInfo name.
+                     * @member {string} name
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinTypeInfo
+                     * @instance
+                     */
+                    AutoJoinTypeInfo.prototype.name = "";
+
+                    /**
+                     * AutoJoinTypeInfo staminaCost.
+                     * @member {number} staminaCost
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinTypeInfo
+                     * @instance
+                     */
+                    AutoJoinTypeInfo.prototype.staminaCost = 0;
+
+                    /**
+                     * AutoJoinTypeInfo queueCount.
+                     * @member {number} queueCount
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinTypeInfo
+                     * @instance
+                     */
+                    AutoJoinTypeInfo.prototype.queueCount = 0;
+
+                    /**
+                     * AutoJoinTypeInfo queueMax.
+                     * @member {number} queueMax
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinTypeInfo
+                     * @instance
+                     */
+                    AutoJoinTypeInfo.prototype.queueMax = 0;
+
+                    /**
+                     * Creates a new AutoJoinTypeInfo instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinTypeInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.IAutoJoinTypeInfo=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.AutoJoinTypeInfo} AutoJoinTypeInfo instance
+                     */
+                    AutoJoinTypeInfo.create = function create(properties) {
+                        return new AutoJoinTypeInfo(properties);
+                    };
+
+                    /**
+                     * Encodes the specified AutoJoinTypeInfo message. Does not implicitly {@link com.xkhy.tafang.cmd.AutoJoinTypeInfo.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinTypeInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.AutoJoinTypeInfo} message AutoJoinTypeInfo message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    AutoJoinTypeInfo.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.typeId);
+                        if (message.name != null && Object.hasOwnProperty.call(message, "name"))
+                            writer.uint32(/* id 2, wireType 2 =*/18).string(message.name);
+                        if (message.staminaCost != null && Object.hasOwnProperty.call(message, "staminaCost"))
+                            writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.staminaCost);
+                        if (message.queueCount != null && Object.hasOwnProperty.call(message, "queueCount"))
+                            writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.queueCount);
+                        if (message.queueMax != null && Object.hasOwnProperty.call(message, "queueMax"))
+                            writer.uint32(/* id 5, wireType 0 =*/40).uint32(message.queueMax);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes an AutoJoinTypeInfo message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinTypeInfo
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.AutoJoinTypeInfo} AutoJoinTypeInfo
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    AutoJoinTypeInfo.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.AutoJoinTypeInfo();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.typeId = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.name = reader.string();
+                                    break;
+                                }
+                            case 3: {
+                                    message.staminaCost = reader.uint32();
+                                    break;
+                                }
+                            case 4: {
+                                    message.queueCount = reader.uint32();
+                                    break;
+                                }
+                            case 5: {
+                                    message.queueMax = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("typeId"))
+                            throw $util.ProtocolError("missing required 'typeId'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for AutoJoinTypeInfo
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinTypeInfo
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    AutoJoinTypeInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.AutoJoinTypeInfo";
+                    };
+
+                    return AutoJoinTypeInfo;
+                })();
+
+                cmd.AutoJoinStateInfo = (function() {
+
+                    /**
+                     * Properties of an AutoJoinStateInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface IAutoJoinStateInfo
+                     * @property {number} state AutoJoinStateInfo state
+                     * @property {number|null} [remainSeconds] AutoJoinStateInfo remainSeconds
+                     * @property {number|null} [usedCount] AutoJoinStateInfo usedCount
+                     * @property {number|null} [totalCount] AutoJoinStateInfo totalCount
+                     * @property {number|null} [prepaidStamina] AutoJoinStateInfo prepaidStamina
+                     * @property {Array.<com.xkhy.tafang.cmd.AutoJoinTypeInfo>|null} [joinTypes] AutoJoinStateInfo joinTypes
+                     * @property {number|null} [closeReason] AutoJoinStateInfo closeReason
+                     */
+
+                    /**
+                     * Constructs a new AutoJoinStateInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents an AutoJoinStateInfo.
+                     * @implements IAutoJoinStateInfo
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.IAutoJoinStateInfo=} [properties] Properties to set
+                     */
+                    function AutoJoinStateInfo(properties) {
+                        this.joinTypes = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * AutoJoinStateInfo state.
+                     * @member {number} state
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinStateInfo
+                     * @instance
+                     */
+                    AutoJoinStateInfo.prototype.state = 0;
+
+                    /**
+                     * AutoJoinStateInfo remainSeconds.
+                     * @member {number} remainSeconds
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinStateInfo
+                     * @instance
+                     */
+                    AutoJoinStateInfo.prototype.remainSeconds = 0;
+
+                    /**
+                     * AutoJoinStateInfo usedCount.
+                     * @member {number} usedCount
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinStateInfo
+                     * @instance
+                     */
+                    AutoJoinStateInfo.prototype.usedCount = 0;
+
+                    /**
+                     * AutoJoinStateInfo totalCount.
+                     * @member {number} totalCount
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinStateInfo
+                     * @instance
+                     */
+                    AutoJoinStateInfo.prototype.totalCount = 0;
+
+                    /**
+                     * AutoJoinStateInfo prepaidStamina.
+                     * @member {number} prepaidStamina
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinStateInfo
+                     * @instance
+                     */
+                    AutoJoinStateInfo.prototype.prepaidStamina = 0;
+
+                    /**
+                     * AutoJoinStateInfo joinTypes.
+                     * @member {Array.<com.xkhy.tafang.cmd.AutoJoinTypeInfo>} joinTypes
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinStateInfo
+                     * @instance
+                     */
+                    AutoJoinStateInfo.prototype.joinTypes = $util.emptyArray;
+
+                    /**
+                     * AutoJoinStateInfo closeReason.
+                     * @member {number} closeReason
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinStateInfo
+                     * @instance
+                     */
+                    AutoJoinStateInfo.prototype.closeReason = 0;
+
+                    /**
+                     * Creates a new AutoJoinStateInfo instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinStateInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.IAutoJoinStateInfo=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.AutoJoinStateInfo} AutoJoinStateInfo instance
+                     */
+                    AutoJoinStateInfo.create = function create(properties) {
+                        return new AutoJoinStateInfo(properties);
+                    };
+
+                    /**
+                     * Encodes the specified AutoJoinStateInfo message. Does not implicitly {@link com.xkhy.tafang.cmd.AutoJoinStateInfo.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinStateInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.AutoJoinStateInfo} message AutoJoinStateInfo message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    AutoJoinStateInfo.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.state);
+                        if (message.remainSeconds != null && Object.hasOwnProperty.call(message, "remainSeconds"))
+                            writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.remainSeconds);
+                        if (message.usedCount != null && Object.hasOwnProperty.call(message, "usedCount"))
+                            writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.usedCount);
+                        if (message.totalCount != null && Object.hasOwnProperty.call(message, "totalCount"))
+                            writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.totalCount);
+                        if (message.prepaidStamina != null && Object.hasOwnProperty.call(message, "prepaidStamina"))
+                            writer.uint32(/* id 5, wireType 0 =*/40).uint32(message.prepaidStamina);
+                        if (message.joinTypes != null && message.joinTypes.length)
+                            for (var i = 0; i < message.joinTypes.length; ++i)
+                                $root.com.xkhy.tafang.cmd.AutoJoinTypeInfo.encode(message.joinTypes[i], writer.uint32(/* id 6, wireType 2 =*/50).fork(), q + 1).ldelim();
+                        if (message.closeReason != null && Object.hasOwnProperty.call(message, "closeReason"))
+                            writer.uint32(/* id 7, wireType 0 =*/56).uint32(message.closeReason);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes an AutoJoinStateInfo message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinStateInfo
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.AutoJoinStateInfo} AutoJoinStateInfo
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    AutoJoinStateInfo.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.AutoJoinStateInfo();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.state = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.remainSeconds = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.usedCount = reader.uint32();
+                                    break;
+                                }
+                            case 4: {
+                                    message.totalCount = reader.uint32();
+                                    break;
+                                }
+                            case 5: {
+                                    message.prepaidStamina = reader.uint32();
+                                    break;
+                                }
+                            case 6: {
+                                    if (!(message.joinTypes && message.joinTypes.length))
+                                        message.joinTypes = [];
+                                    message.joinTypes.push($root.com.xkhy.tafang.cmd.AutoJoinTypeInfo.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            case 7: {
+                                    message.closeReason = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("state"))
+                            throw $util.ProtocolError("missing required 'state'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for AutoJoinStateInfo
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.AutoJoinStateInfo
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    AutoJoinStateInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.AutoJoinStateInfo";
+                    };
+
+                    return AutoJoinStateInfo;
+                })();
+
+                cmd.CmdRallyCreateReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyCreateReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyCreateReqMsg
+                     * @property {number} targetId CmdRallyCreateReqMsg targetId
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyCreateReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyCreateReqMsg.
+                     * @implements ICmdRallyCreateReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyCreateReqMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyCreateReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyCreateReqMsg targetId.
+                     * @member {number} targetId
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyCreateReqMsg
+                     * @instance
+                     */
+                    CmdRallyCreateReqMsg.prototype.targetId = 0;
+
+                    /**
+                     * Creates a new CmdRallyCreateReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyCreateReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyCreateReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyCreateReqMsg} CmdRallyCreateReqMsg instance
+                     */
+                    CmdRallyCreateReqMsg.create = function create(properties) {
+                        return new CmdRallyCreateReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyCreateReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyCreateReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyCreateReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyCreateReqMsg} message CmdRallyCreateReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyCreateReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.targetId);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyCreateReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyCreateReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyCreateReqMsg} CmdRallyCreateReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyCreateReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyCreateReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.targetId = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("targetId"))
+                            throw $util.ProtocolError("missing required 'targetId'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyCreateReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyCreateReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyCreateReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyCreateReqMsg";
+                    };
+
+                    return CmdRallyCreateReqMsg;
+                })();
+
+                cmd.CmdRallyCreateRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyCreateRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyCreateRspMsg
+                     * @property {number} succ CmdRallyCreateRspMsg succ
+                     * @property {com.xkhy.tafang.cmd.RallyTeamInfo|null} [team] CmdRallyCreateRspMsg team
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyCreateRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyCreateRspMsg.
+                     * @implements ICmdRallyCreateRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyCreateRspMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyCreateRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyCreateRspMsg succ.
+                     * @member {number} succ
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyCreateRspMsg
+                     * @instance
+                     */
+                    CmdRallyCreateRspMsg.prototype.succ = 0;
+
+                    /**
+                     * CmdRallyCreateRspMsg team.
+                     * @member {com.xkhy.tafang.cmd.RallyTeamInfo|null|undefined} team
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyCreateRspMsg
+                     * @instance
+                     */
+                    CmdRallyCreateRspMsg.prototype.team = null;
+
+                    /**
+                     * Creates a new CmdRallyCreateRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyCreateRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyCreateRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyCreateRspMsg} CmdRallyCreateRspMsg instance
+                     */
+                    CmdRallyCreateRspMsg.create = function create(properties) {
+                        return new CmdRallyCreateRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyCreateRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyCreateRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyCreateRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyCreateRspMsg} message CmdRallyCreateRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyCreateRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.succ);
+                        if (message.team != null && Object.hasOwnProperty.call(message, "team"))
+                            $root.com.xkhy.tafang.cmd.RallyTeamInfo.encode(message.team, writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyCreateRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyCreateRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyCreateRspMsg} CmdRallyCreateRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyCreateRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyCreateRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.succ = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.team = $root.com.xkhy.tafang.cmd.RallyTeamInfo.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("succ"))
+                            throw $util.ProtocolError("missing required 'succ'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyCreateRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyCreateRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyCreateRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyCreateRspMsg";
+                    };
+
+                    return CmdRallyCreateRspMsg;
+                })();
+
+                cmd.CmdRallyListReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyListReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyListReqMsg
+                     * @property {number|null} [levelMin] CmdRallyListReqMsg levelMin
+                     * @property {number|null} [levelMax] CmdRallyListReqMsg levelMax
+                     * @property {Long|null} [cursor] CmdRallyListReqMsg cursor
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyListReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyListReqMsg.
+                     * @implements ICmdRallyListReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyListReqMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyListReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyListReqMsg levelMin.
+                     * @member {number} levelMin
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListReqMsg
+                     * @instance
+                     */
+                    CmdRallyListReqMsg.prototype.levelMin = 0;
+
+                    /**
+                     * CmdRallyListReqMsg levelMax.
+                     * @member {number} levelMax
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListReqMsg
+                     * @instance
+                     */
+                    CmdRallyListReqMsg.prototype.levelMax = 0;
+
+                    /**
+                     * CmdRallyListReqMsg cursor.
+                     * @member {Long} cursor
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListReqMsg
+                     * @instance
+                     */
+                    CmdRallyListReqMsg.prototype.cursor = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * Creates a new CmdRallyListReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyListReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyListReqMsg} CmdRallyListReqMsg instance
+                     */
+                    CmdRallyListReqMsg.create = function create(properties) {
+                        return new CmdRallyListReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyListReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyListReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyListReqMsg} message CmdRallyListReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyListReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.levelMin != null && Object.hasOwnProperty.call(message, "levelMin"))
+                            writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.levelMin);
+                        if (message.levelMax != null && Object.hasOwnProperty.call(message, "levelMax"))
+                            writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.levelMax);
+                        if (message.cursor != null && Object.hasOwnProperty.call(message, "cursor"))
+                            writer.uint32(/* id 3, wireType 0 =*/24).uint64(message.cursor);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyListReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyListReqMsg} CmdRallyListReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyListReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyListReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.levelMin = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.levelMax = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.cursor = reader.uint64();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyListReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyListReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyListReqMsg";
+                    };
+
+                    return CmdRallyListReqMsg;
+                })();
+
+                cmd.CmdRallyListRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyListRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyListRspMsg
+                     * @property {number} succ CmdRallyListRspMsg succ
+                     * @property {Array.<com.xkhy.tafang.cmd.RallyTeamBriefInfo>|null} [teams] CmdRallyListRspMsg teams
+                     * @property {number|null} [hasMore] CmdRallyListRspMsg hasMore
+                     * @property {Long|null} [nextCursor] CmdRallyListRspMsg nextCursor
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyListRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyListRspMsg.
+                     * @implements ICmdRallyListRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyListRspMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyListRspMsg(properties) {
+                        this.teams = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyListRspMsg succ.
+                     * @member {number} succ
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListRspMsg
+                     * @instance
+                     */
+                    CmdRallyListRspMsg.prototype.succ = 0;
+
+                    /**
+                     * CmdRallyListRspMsg teams.
+                     * @member {Array.<com.xkhy.tafang.cmd.RallyTeamBriefInfo>} teams
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListRspMsg
+                     * @instance
+                     */
+                    CmdRallyListRspMsg.prototype.teams = $util.emptyArray;
+
+                    /**
+                     * CmdRallyListRspMsg hasMore.
+                     * @member {number} hasMore
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListRspMsg
+                     * @instance
+                     */
+                    CmdRallyListRspMsg.prototype.hasMore = 0;
+
+                    /**
+                     * CmdRallyListRspMsg nextCursor.
+                     * @member {Long} nextCursor
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListRspMsg
+                     * @instance
+                     */
+                    CmdRallyListRspMsg.prototype.nextCursor = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * Creates a new CmdRallyListRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyListRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyListRspMsg} CmdRallyListRspMsg instance
+                     */
+                    CmdRallyListRspMsg.create = function create(properties) {
+                        return new CmdRallyListRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyListRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyListRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyListRspMsg} message CmdRallyListRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyListRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.succ);
+                        if (message.teams != null && message.teams.length)
+                            for (var i = 0; i < message.teams.length; ++i)
+                                $root.com.xkhy.tafang.cmd.RallyTeamBriefInfo.encode(message.teams[i], writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+                        if (message.hasMore != null && Object.hasOwnProperty.call(message, "hasMore"))
+                            writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.hasMore);
+                        if (message.nextCursor != null && Object.hasOwnProperty.call(message, "nextCursor"))
+                            writer.uint32(/* id 4, wireType 0 =*/32).uint64(message.nextCursor);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyListRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyListRspMsg} CmdRallyListRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyListRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyListRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.succ = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    if (!(message.teams && message.teams.length))
+                                        message.teams = [];
+                                    message.teams.push($root.com.xkhy.tafang.cmd.RallyTeamBriefInfo.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            case 3: {
+                                    message.hasMore = reader.uint32();
+                                    break;
+                                }
+                            case 4: {
+                                    message.nextCursor = reader.uint64();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("succ"))
+                            throw $util.ProtocolError("missing required 'succ'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyListRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyListRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyListRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyListRspMsg";
+                    };
+
+                    return CmdRallyListRspMsg;
+                })();
+
+                cmd.CmdRallyJoinReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyJoinReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyJoinReqMsg
+                     * @property {Long} teamId CmdRallyJoinReqMsg teamId
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyJoinReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyJoinReqMsg.
+                     * @implements ICmdRallyJoinReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyJoinReqMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyJoinReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyJoinReqMsg teamId.
+                     * @member {Long} teamId
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyJoinReqMsg
+                     * @instance
+                     */
+                    CmdRallyJoinReqMsg.prototype.teamId = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * Creates a new CmdRallyJoinReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyJoinReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyJoinReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyJoinReqMsg} CmdRallyJoinReqMsg instance
+                     */
+                    CmdRallyJoinReqMsg.create = function create(properties) {
+                        return new CmdRallyJoinReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyJoinReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyJoinReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyJoinReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyJoinReqMsg} message CmdRallyJoinReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyJoinReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.teamId);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyJoinReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyJoinReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyJoinReqMsg} CmdRallyJoinReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyJoinReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyJoinReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.teamId = reader.uint64();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("teamId"))
+                            throw $util.ProtocolError("missing required 'teamId'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyJoinReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyJoinReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyJoinReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyJoinReqMsg";
+                    };
+
+                    return CmdRallyJoinReqMsg;
+                })();
+
+                cmd.CmdRallyJoinRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyJoinRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyJoinRspMsg
+                     * @property {number} succ CmdRallyJoinRspMsg succ
+                     * @property {com.xkhy.tafang.cmd.RallyTeamInfo|null} [team] CmdRallyJoinRspMsg team
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyJoinRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyJoinRspMsg.
+                     * @implements ICmdRallyJoinRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyJoinRspMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyJoinRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyJoinRspMsg succ.
+                     * @member {number} succ
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyJoinRspMsg
+                     * @instance
+                     */
+                    CmdRallyJoinRspMsg.prototype.succ = 0;
+
+                    /**
+                     * CmdRallyJoinRspMsg team.
+                     * @member {com.xkhy.tafang.cmd.RallyTeamInfo|null|undefined} team
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyJoinRspMsg
+                     * @instance
+                     */
+                    CmdRallyJoinRspMsg.prototype.team = null;
+
+                    /**
+                     * Creates a new CmdRallyJoinRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyJoinRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyJoinRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyJoinRspMsg} CmdRallyJoinRspMsg instance
+                     */
+                    CmdRallyJoinRspMsg.create = function create(properties) {
+                        return new CmdRallyJoinRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyJoinRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyJoinRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyJoinRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyJoinRspMsg} message CmdRallyJoinRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyJoinRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.succ);
+                        if (message.team != null && Object.hasOwnProperty.call(message, "team"))
+                            $root.com.xkhy.tafang.cmd.RallyTeamInfo.encode(message.team, writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyJoinRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyJoinRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyJoinRspMsg} CmdRallyJoinRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyJoinRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyJoinRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.succ = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.team = $root.com.xkhy.tafang.cmd.RallyTeamInfo.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("succ"))
+                            throw $util.ProtocolError("missing required 'succ'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyJoinRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyJoinRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyJoinRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyJoinRspMsg";
+                    };
+
+                    return CmdRallyJoinRspMsg;
+                })();
+
+                cmd.CmdRallyStartReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyStartReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyStartReqMsg
+                     * @property {Long} teamId CmdRallyStartReqMsg teamId
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyStartReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyStartReqMsg.
+                     * @implements ICmdRallyStartReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyStartReqMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyStartReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyStartReqMsg teamId.
+                     * @member {Long} teamId
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyStartReqMsg
+                     * @instance
+                     */
+                    CmdRallyStartReqMsg.prototype.teamId = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * Creates a new CmdRallyStartReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyStartReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyStartReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyStartReqMsg} CmdRallyStartReqMsg instance
+                     */
+                    CmdRallyStartReqMsg.create = function create(properties) {
+                        return new CmdRallyStartReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyStartReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyStartReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyStartReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyStartReqMsg} message CmdRallyStartReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyStartReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.teamId);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyStartReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyStartReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyStartReqMsg} CmdRallyStartReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyStartReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyStartReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.teamId = reader.uint64();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("teamId"))
+                            throw $util.ProtocolError("missing required 'teamId'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyStartReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyStartReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyStartReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyStartReqMsg";
+                    };
+
+                    return CmdRallyStartReqMsg;
+                })();
+
+                cmd.CmdRallyStartRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyStartRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyStartRspMsg
+                     * @property {number} succ CmdRallyStartRspMsg succ
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyStartRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyStartRspMsg.
+                     * @implements ICmdRallyStartRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyStartRspMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyStartRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyStartRspMsg succ.
+                     * @member {number} succ
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyStartRspMsg
+                     * @instance
+                     */
+                    CmdRallyStartRspMsg.prototype.succ = 0;
+
+                    /**
+                     * Creates a new CmdRallyStartRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyStartRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyStartRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyStartRspMsg} CmdRallyStartRspMsg instance
+                     */
+                    CmdRallyStartRspMsg.create = function create(properties) {
+                        return new CmdRallyStartRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyStartRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyStartRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyStartRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyStartRspMsg} message CmdRallyStartRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyStartRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.succ);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyStartRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyStartRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyStartRspMsg} CmdRallyStartRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyStartRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyStartRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.succ = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("succ"))
+                            throw $util.ProtocolError("missing required 'succ'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyStartRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyStartRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyStartRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyStartRspMsg";
+                    };
+
+                    return CmdRallyStartRspMsg;
+                })();
+
+                cmd.CmdRallyDisbandReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyDisbandReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyDisbandReqMsg
+                     * @property {Long} teamId CmdRallyDisbandReqMsg teamId
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyDisbandReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyDisbandReqMsg.
+                     * @implements ICmdRallyDisbandReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyDisbandReqMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyDisbandReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyDisbandReqMsg teamId.
+                     * @member {Long} teamId
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyDisbandReqMsg
+                     * @instance
+                     */
+                    CmdRallyDisbandReqMsg.prototype.teamId = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * Creates a new CmdRallyDisbandReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyDisbandReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyDisbandReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyDisbandReqMsg} CmdRallyDisbandReqMsg instance
+                     */
+                    CmdRallyDisbandReqMsg.create = function create(properties) {
+                        return new CmdRallyDisbandReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyDisbandReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyDisbandReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyDisbandReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyDisbandReqMsg} message CmdRallyDisbandReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyDisbandReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.teamId);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyDisbandReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyDisbandReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyDisbandReqMsg} CmdRallyDisbandReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyDisbandReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyDisbandReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.teamId = reader.uint64();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("teamId"))
+                            throw $util.ProtocolError("missing required 'teamId'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyDisbandReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyDisbandReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyDisbandReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyDisbandReqMsg";
+                    };
+
+                    return CmdRallyDisbandReqMsg;
+                })();
+
+                cmd.CmdRallyDisbandRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyDisbandRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyDisbandRspMsg
+                     * @property {number} succ CmdRallyDisbandRspMsg succ
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyDisbandRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyDisbandRspMsg.
+                     * @implements ICmdRallyDisbandRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyDisbandRspMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyDisbandRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyDisbandRspMsg succ.
+                     * @member {number} succ
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyDisbandRspMsg
+                     * @instance
+                     */
+                    CmdRallyDisbandRspMsg.prototype.succ = 0;
+
+                    /**
+                     * Creates a new CmdRallyDisbandRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyDisbandRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyDisbandRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyDisbandRspMsg} CmdRallyDisbandRspMsg instance
+                     */
+                    CmdRallyDisbandRspMsg.create = function create(properties) {
+                        return new CmdRallyDisbandRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyDisbandRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyDisbandRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyDisbandRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyDisbandRspMsg} message CmdRallyDisbandRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyDisbandRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.succ);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyDisbandRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyDisbandRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyDisbandRspMsg} CmdRallyDisbandRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyDisbandRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyDisbandRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.succ = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("succ"))
+                            throw $util.ProtocolError("missing required 'succ'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyDisbandRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyDisbandRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyDisbandRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyDisbandRspMsg";
+                    };
+
+                    return CmdRallyDisbandRspMsg;
+                })();
+
+                cmd.CmdRallyQuitReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyQuitReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyQuitReqMsg
+                     * @property {Long} teamId CmdRallyQuitReqMsg teamId
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyQuitReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyQuitReqMsg.
+                     * @implements ICmdRallyQuitReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyQuitReqMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyQuitReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyQuitReqMsg teamId.
+                     * @member {Long} teamId
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyQuitReqMsg
+                     * @instance
+                     */
+                    CmdRallyQuitReqMsg.prototype.teamId = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * Creates a new CmdRallyQuitReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyQuitReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyQuitReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyQuitReqMsg} CmdRallyQuitReqMsg instance
+                     */
+                    CmdRallyQuitReqMsg.create = function create(properties) {
+                        return new CmdRallyQuitReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyQuitReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyQuitReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyQuitReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyQuitReqMsg} message CmdRallyQuitReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyQuitReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.teamId);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyQuitReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyQuitReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyQuitReqMsg} CmdRallyQuitReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyQuitReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyQuitReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.teamId = reader.uint64();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("teamId"))
+                            throw $util.ProtocolError("missing required 'teamId'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyQuitReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyQuitReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyQuitReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyQuitReqMsg";
+                    };
+
+                    return CmdRallyQuitReqMsg;
+                })();
+
+                cmd.CmdRallyQuitRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyQuitRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyQuitRspMsg
+                     * @property {number} succ CmdRallyQuitRspMsg succ
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyQuitRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyQuitRspMsg.
+                     * @implements ICmdRallyQuitRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyQuitRspMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyQuitRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyQuitRspMsg succ.
+                     * @member {number} succ
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyQuitRspMsg
+                     * @instance
+                     */
+                    CmdRallyQuitRspMsg.prototype.succ = 0;
+
+                    /**
+                     * Creates a new CmdRallyQuitRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyQuitRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyQuitRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyQuitRspMsg} CmdRallyQuitRspMsg instance
+                     */
+                    CmdRallyQuitRspMsg.create = function create(properties) {
+                        return new CmdRallyQuitRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyQuitRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyQuitRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyQuitRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyQuitRspMsg} message CmdRallyQuitRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyQuitRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.succ);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyQuitRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyQuitRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyQuitRspMsg} CmdRallyQuitRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyQuitRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyQuitRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.succ = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("succ"))
+                            throw $util.ProtocolError("missing required 'succ'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyQuitRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyQuitRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyQuitRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyQuitRspMsg";
+                    };
+
+                    return CmdRallyQuitRspMsg;
+                })();
+
+                cmd.CmdRallyKickReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyKickReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyKickReqMsg
+                     * @property {Long} teamId CmdRallyKickReqMsg teamId
+                     * @property {Long} memberId CmdRallyKickReqMsg memberId
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyKickReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyKickReqMsg.
+                     * @implements ICmdRallyKickReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyKickReqMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyKickReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyKickReqMsg teamId.
+                     * @member {Long} teamId
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyKickReqMsg
+                     * @instance
+                     */
+                    CmdRallyKickReqMsg.prototype.teamId = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * CmdRallyKickReqMsg memberId.
+                     * @member {Long} memberId
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyKickReqMsg
+                     * @instance
+                     */
+                    CmdRallyKickReqMsg.prototype.memberId = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * Creates a new CmdRallyKickReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyKickReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyKickReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyKickReqMsg} CmdRallyKickReqMsg instance
+                     */
+                    CmdRallyKickReqMsg.create = function create(properties) {
+                        return new CmdRallyKickReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyKickReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyKickReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyKickReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyKickReqMsg} message CmdRallyKickReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyKickReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.teamId);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint64(message.memberId);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyKickReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyKickReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyKickReqMsg} CmdRallyKickReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyKickReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyKickReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.teamId = reader.uint64();
+                                    break;
+                                }
+                            case 2: {
+                                    message.memberId = reader.uint64();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("teamId"))
+                            throw $util.ProtocolError("missing required 'teamId'", { instance: message });
+                        if (!message.hasOwnProperty("memberId"))
+                            throw $util.ProtocolError("missing required 'memberId'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyKickReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyKickReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyKickReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyKickReqMsg";
+                    };
+
+                    return CmdRallyKickReqMsg;
+                })();
+
+                cmd.CmdRallyKickRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyKickRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyKickRspMsg
+                     * @property {number} succ CmdRallyKickRspMsg succ
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyKickRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyKickRspMsg.
+                     * @implements ICmdRallyKickRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyKickRspMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyKickRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyKickRspMsg succ.
+                     * @member {number} succ
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyKickRspMsg
+                     * @instance
+                     */
+                    CmdRallyKickRspMsg.prototype.succ = 0;
+
+                    /**
+                     * Creates a new CmdRallyKickRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyKickRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyKickRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyKickRspMsg} CmdRallyKickRspMsg instance
+                     */
+                    CmdRallyKickRspMsg.create = function create(properties) {
+                        return new CmdRallyKickRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyKickRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyKickRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyKickRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyKickRspMsg} message CmdRallyKickRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyKickRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.succ);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyKickRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyKickRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyKickRspMsg} CmdRallyKickRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyKickRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyKickRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.succ = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("succ"))
+                            throw $util.ProtocolError("missing required 'succ'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyKickRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyKickRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyKickRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyKickRspMsg";
+                    };
+
+                    return CmdRallyKickRspMsg;
+                })();
+
+                cmd.CmdRallyTeamBroMsg = (function() {
+
+                    /**
+                     * Properties of a CmdRallyTeamBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdRallyTeamBroMsg
+                     * @property {Long} teamId CmdRallyTeamBroMsg teamId
+                     * @property {number} reason CmdRallyTeamBroMsg reason
+                     * @property {com.xkhy.tafang.cmd.RallyTeamInfo|null} [team] CmdRallyTeamBroMsg team
+                     */
+
+                    /**
+                     * Constructs a new CmdRallyTeamBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdRallyTeamBroMsg.
+                     * @implements ICmdRallyTeamBroMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyTeamBroMsg=} [properties] Properties to set
+                     */
+                    function CmdRallyTeamBroMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdRallyTeamBroMsg teamId.
+                     * @member {Long} teamId
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyTeamBroMsg
+                     * @instance
+                     */
+                    CmdRallyTeamBroMsg.prototype.teamId = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+                    /**
+                     * CmdRallyTeamBroMsg reason.
+                     * @member {number} reason
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyTeamBroMsg
+                     * @instance
+                     */
+                    CmdRallyTeamBroMsg.prototype.reason = 0;
+
+                    /**
+                     * CmdRallyTeamBroMsg team.
+                     * @member {com.xkhy.tafang.cmd.RallyTeamInfo|null|undefined} team
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyTeamBroMsg
+                     * @instance
+                     */
+                    CmdRallyTeamBroMsg.prototype.team = null;
+
+                    /**
+                     * Creates a new CmdRallyTeamBroMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyTeamBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdRallyTeamBroMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyTeamBroMsg} CmdRallyTeamBroMsg instance
+                     */
+                    CmdRallyTeamBroMsg.create = function create(properties) {
+                        return new CmdRallyTeamBroMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdRallyTeamBroMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdRallyTeamBroMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyTeamBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdRallyTeamBroMsg} message CmdRallyTeamBroMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdRallyTeamBroMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.teamId);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.reason);
+                        if (message.team != null && Object.hasOwnProperty.call(message, "team"))
+                            $root.com.xkhy.tafang.cmd.RallyTeamInfo.encode(message.team, writer.uint32(/* id 3, wireType 2 =*/26).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdRallyTeamBroMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyTeamBroMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdRallyTeamBroMsg} CmdRallyTeamBroMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdRallyTeamBroMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdRallyTeamBroMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.teamId = reader.uint64();
+                                    break;
+                                }
+                            case 2: {
+                                    message.reason = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.team = $root.com.xkhy.tafang.cmd.RallyTeamInfo.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("teamId"))
+                            throw $util.ProtocolError("missing required 'teamId'", { instance: message });
+                        if (!message.hasOwnProperty("reason"))
+                            throw $util.ProtocolError("missing required 'reason'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdRallyTeamBroMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdRallyTeamBroMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdRallyTeamBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdRallyTeamBroMsg";
+                    };
+
+                    return CmdRallyTeamBroMsg;
+                })();
+
+                cmd.CmdAutoJoinSetReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdAutoJoinSetReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdAutoJoinSetReqMsg
+                     * @property {Array.<number>|null} [joinTypes] CmdAutoJoinSetReqMsg joinTypes
+                     * @property {number|null} [count] CmdAutoJoinSetReqMsg count
+                     * @property {com.xkhy.tafang.cmd.CmdBattleRoleAttr} attr CmdAutoJoinSetReqMsg attr
+                     */
+
+                    /**
+                     * Constructs a new CmdAutoJoinSetReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdAutoJoinSetReqMsg.
+                     * @implements ICmdAutoJoinSetReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdAutoJoinSetReqMsg=} [properties] Properties to set
+                     */
+                    function CmdAutoJoinSetReqMsg(properties) {
+                        this.joinTypes = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdAutoJoinSetReqMsg joinTypes.
+                     * @member {Array.<number>} joinTypes
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinSetReqMsg
+                     * @instance
+                     */
+                    CmdAutoJoinSetReqMsg.prototype.joinTypes = $util.emptyArray;
+
+                    /**
+                     * CmdAutoJoinSetReqMsg count.
+                     * @member {number} count
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinSetReqMsg
+                     * @instance
+                     */
+                    CmdAutoJoinSetReqMsg.prototype.count = 0;
+
+                    /**
+                     * CmdAutoJoinSetReqMsg attr.
+                     * @member {com.xkhy.tafang.cmd.CmdBattleRoleAttr} attr
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinSetReqMsg
+                     * @instance
+                     */
+                    CmdAutoJoinSetReqMsg.prototype.attr = null;
+
+                    /**
+                     * Creates a new CmdAutoJoinSetReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinSetReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdAutoJoinSetReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdAutoJoinSetReqMsg} CmdAutoJoinSetReqMsg instance
+                     */
+                    CmdAutoJoinSetReqMsg.create = function create(properties) {
+                        return new CmdAutoJoinSetReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdAutoJoinSetReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdAutoJoinSetReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinSetReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdAutoJoinSetReqMsg} message CmdAutoJoinSetReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdAutoJoinSetReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.joinTypes != null && message.joinTypes.length)
+                            for (var i = 0; i < message.joinTypes.length; ++i)
+                                writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.joinTypes[i]);
+                        if (message.count != null && Object.hasOwnProperty.call(message, "count"))
+                            writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.count);
+                        $root.com.xkhy.tafang.cmd.CmdBattleRoleAttr.encode(message.attr, writer.uint32(/* id 3, wireType 2 =*/26).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdAutoJoinSetReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinSetReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdAutoJoinSetReqMsg} CmdAutoJoinSetReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdAutoJoinSetReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdAutoJoinSetReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    if (!(message.joinTypes && message.joinTypes.length))
+                                        message.joinTypes = [];
+                                    if ((tag & 7) === 2) {
+                                        var end2 = reader.uint32() + reader.pos;
+                                        while (reader.pos < end2)
+                                            message.joinTypes.push(reader.uint32());
+                                    } else
+                                        message.joinTypes.push(reader.uint32());
+                                    break;
+                                }
+                            case 2: {
+                                    message.count = reader.uint32();
+                                    break;
+                                }
+                            case 3: {
+                                    message.attr = $root.com.xkhy.tafang.cmd.CmdBattleRoleAttr.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("attr"))
+                            throw $util.ProtocolError("missing required 'attr'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdAutoJoinSetReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinSetReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdAutoJoinSetReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdAutoJoinSetReqMsg";
+                    };
+
+                    return CmdAutoJoinSetReqMsg;
+                })();
+
+                cmd.CmdAutoJoinSetRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdAutoJoinSetRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdAutoJoinSetRspMsg
+                     * @property {number} succ CmdAutoJoinSetRspMsg succ
+                     * @property {com.xkhy.tafang.cmd.AutoJoinStateInfo|null} [state] CmdAutoJoinSetRspMsg state
+                     */
+
+                    /**
+                     * Constructs a new CmdAutoJoinSetRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdAutoJoinSetRspMsg.
+                     * @implements ICmdAutoJoinSetRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdAutoJoinSetRspMsg=} [properties] Properties to set
+                     */
+                    function CmdAutoJoinSetRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdAutoJoinSetRspMsg succ.
+                     * @member {number} succ
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinSetRspMsg
+                     * @instance
+                     */
+                    CmdAutoJoinSetRspMsg.prototype.succ = 0;
+
+                    /**
+                     * CmdAutoJoinSetRspMsg state.
+                     * @member {com.xkhy.tafang.cmd.AutoJoinStateInfo|null|undefined} state
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinSetRspMsg
+                     * @instance
+                     */
+                    CmdAutoJoinSetRspMsg.prototype.state = null;
+
+                    /**
+                     * Creates a new CmdAutoJoinSetRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinSetRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdAutoJoinSetRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdAutoJoinSetRspMsg} CmdAutoJoinSetRspMsg instance
+                     */
+                    CmdAutoJoinSetRspMsg.create = function create(properties) {
+                        return new CmdAutoJoinSetRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdAutoJoinSetRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdAutoJoinSetRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinSetRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdAutoJoinSetRspMsg} message CmdAutoJoinSetRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdAutoJoinSetRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.succ);
+                        if (message.state != null && Object.hasOwnProperty.call(message, "state"))
+                            $root.com.xkhy.tafang.cmd.AutoJoinStateInfo.encode(message.state, writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdAutoJoinSetRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinSetRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdAutoJoinSetRspMsg} CmdAutoJoinSetRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdAutoJoinSetRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdAutoJoinSetRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.succ = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.state = $root.com.xkhy.tafang.cmd.AutoJoinStateInfo.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("succ"))
+                            throw $util.ProtocolError("missing required 'succ'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdAutoJoinSetRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinSetRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdAutoJoinSetRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdAutoJoinSetRspMsg";
+                    };
+
+                    return CmdAutoJoinSetRspMsg;
+                })();
+
+                cmd.CmdAutoJoinStopReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdAutoJoinStopReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdAutoJoinStopReqMsg
+                     */
+
+                    /**
+                     * Constructs a new CmdAutoJoinStopReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdAutoJoinStopReqMsg.
+                     * @implements ICmdAutoJoinStopReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdAutoJoinStopReqMsg=} [properties] Properties to set
+                     */
+                    function CmdAutoJoinStopReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * Creates a new CmdAutoJoinStopReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinStopReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdAutoJoinStopReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdAutoJoinStopReqMsg} CmdAutoJoinStopReqMsg instance
+                     */
+                    CmdAutoJoinStopReqMsg.create = function create(properties) {
+                        return new CmdAutoJoinStopReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdAutoJoinStopReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdAutoJoinStopReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinStopReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdAutoJoinStopReqMsg} message CmdAutoJoinStopReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdAutoJoinStopReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdAutoJoinStopReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinStopReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdAutoJoinStopReqMsg} CmdAutoJoinStopReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdAutoJoinStopReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdAutoJoinStopReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdAutoJoinStopReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinStopReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdAutoJoinStopReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdAutoJoinStopReqMsg";
+                    };
+
+                    return CmdAutoJoinStopReqMsg;
+                })();
+
+                cmd.CmdAutoJoinStopRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdAutoJoinStopRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdAutoJoinStopRspMsg
+                     * @property {number} succ CmdAutoJoinStopRspMsg succ
+                     * @property {com.xkhy.tafang.cmd.AutoJoinStateInfo|null} [state] CmdAutoJoinStopRspMsg state
+                     */
+
+                    /**
+                     * Constructs a new CmdAutoJoinStopRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdAutoJoinStopRspMsg.
+                     * @implements ICmdAutoJoinStopRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdAutoJoinStopRspMsg=} [properties] Properties to set
+                     */
+                    function CmdAutoJoinStopRspMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdAutoJoinStopRspMsg succ.
+                     * @member {number} succ
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinStopRspMsg
+                     * @instance
+                     */
+                    CmdAutoJoinStopRspMsg.prototype.succ = 0;
+
+                    /**
+                     * CmdAutoJoinStopRspMsg state.
+                     * @member {com.xkhy.tafang.cmd.AutoJoinStateInfo|null|undefined} state
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinStopRspMsg
+                     * @instance
+                     */
+                    CmdAutoJoinStopRspMsg.prototype.state = null;
+
+                    /**
+                     * Creates a new CmdAutoJoinStopRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinStopRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdAutoJoinStopRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdAutoJoinStopRspMsg} CmdAutoJoinStopRspMsg instance
+                     */
+                    CmdAutoJoinStopRspMsg.create = function create(properties) {
+                        return new CmdAutoJoinStopRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdAutoJoinStopRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdAutoJoinStopRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinStopRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdAutoJoinStopRspMsg} message CmdAutoJoinStopRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdAutoJoinStopRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.succ);
+                        if (message.state != null && Object.hasOwnProperty.call(message, "state"))
+                            $root.com.xkhy.tafang.cmd.AutoJoinStateInfo.encode(message.state, writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdAutoJoinStopRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinStopRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdAutoJoinStopRspMsg} CmdAutoJoinStopRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdAutoJoinStopRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdAutoJoinStopRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.succ = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.state = $root.com.xkhy.tafang.cmd.AutoJoinStateInfo.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("succ"))
+                            throw $util.ProtocolError("missing required 'succ'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdAutoJoinStopRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinStopRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdAutoJoinStopRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdAutoJoinStopRspMsg";
+                    };
+
+                    return CmdAutoJoinStopRspMsg;
+                })();
+
+                cmd.CmdAutoJoinBroMsg = (function() {
+
+                    /**
+                     * Properties of a CmdAutoJoinBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdAutoJoinBroMsg
+                     * @property {number} reason CmdAutoJoinBroMsg reason
+                     * @property {com.xkhy.tafang.cmd.AutoJoinStateInfo|null} [state] CmdAutoJoinBroMsg state
+                     */
+
+                    /**
+                     * Constructs a new CmdAutoJoinBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdAutoJoinBroMsg.
+                     * @implements ICmdAutoJoinBroMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdAutoJoinBroMsg=} [properties] Properties to set
+                     */
+                    function CmdAutoJoinBroMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdAutoJoinBroMsg reason.
+                     * @member {number} reason
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinBroMsg
+                     * @instance
+                     */
+                    CmdAutoJoinBroMsg.prototype.reason = 0;
+
+                    /**
+                     * CmdAutoJoinBroMsg state.
+                     * @member {com.xkhy.tafang.cmd.AutoJoinStateInfo|null|undefined} state
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinBroMsg
+                     * @instance
+                     */
+                    CmdAutoJoinBroMsg.prototype.state = null;
+
+                    /**
+                     * Creates a new CmdAutoJoinBroMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdAutoJoinBroMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdAutoJoinBroMsg} CmdAutoJoinBroMsg instance
+                     */
+                    CmdAutoJoinBroMsg.create = function create(properties) {
+                        return new CmdAutoJoinBroMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdAutoJoinBroMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdAutoJoinBroMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdAutoJoinBroMsg} message CmdAutoJoinBroMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdAutoJoinBroMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.reason);
+                        if (message.state != null && Object.hasOwnProperty.call(message, "state"))
+                            $root.com.xkhy.tafang.cmd.AutoJoinStateInfo.encode(message.state, writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdAutoJoinBroMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinBroMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdAutoJoinBroMsg} CmdAutoJoinBroMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdAutoJoinBroMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdAutoJoinBroMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.reason = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.state = $root.com.xkhy.tafang.cmd.AutoJoinStateInfo.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("reason"))
+                            throw $util.ProtocolError("missing required 'reason'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdAutoJoinBroMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdAutoJoinBroMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdAutoJoinBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdAutoJoinBroMsg";
+                    };
+
+                    return CmdAutoJoinBroMsg;
+                })();
+
                 /**
                  * MessageId enum.
                  * @name com.xkhy.tafang.cmd.MessageId
@@ -130725,6 +134504,15 @@ $root.com = (function() {
                  * @property {number} CmdSlgBuildCollectRspMsg=1353318189 CmdSlgBuildCollectRspMsg value
                  * @property {number} CmdSlgBuildUnlockQueueRspMsg=1478251158 CmdSlgBuildUnlockQueueRspMsg value
                  * @property {number} CmdGameViewClickRspMsg=463153146 CmdGameViewClickRspMsg value
+                 * @property {number} CmdRallyCreateRspMsg=1720864849 CmdRallyCreateRspMsg value
+                 * @property {number} CmdRallyListRspMsg=220799441 CmdRallyListRspMsg value
+                 * @property {number} CmdRallyJoinRspMsg=1375712605 CmdRallyJoinRspMsg value
+                 * @property {number} CmdRallyStartRspMsg=765447819 CmdRallyStartRspMsg value
+                 * @property {number} CmdRallyDisbandRspMsg=1822894058 CmdRallyDisbandRspMsg value
+                 * @property {number} CmdRallyQuitRspMsg=1224619326 CmdRallyQuitRspMsg value
+                 * @property {number} CmdRallyKickRspMsg=1095447175 CmdRallyKickRspMsg value
+                 * @property {number} CmdAutoJoinSetRspMsg=479373202 CmdAutoJoinSetRspMsg value
+                 * @property {number} CmdAutoJoinStopRspMsg=810844088 CmdAutoJoinStopRspMsg value
                  * @property {number} CmdSpiritAnimalLevelUpRspMsg=2051518427 CmdSpiritAnimalLevelUpRspMsg value
                  * @property {number} CmdSpiritAnimalStepUpRspMsg=1991681903 CmdSpiritAnimalStepUpRspMsg value
                  * @property {number} CmdSpiritAnimalBattleRspMsg=1439043070 CmdSpiritAnimalBattleRspMsg value
@@ -130808,6 +134596,7 @@ $root.com = (function() {
                  * @property {number} CmdPvpHeroInfoBroMsg=1032394394 CmdPvpHeroInfoBroMsg value
                  * @property {number} CmdBattleResultBroMsg=921618703 CmdBattleResultBroMsg value
                  * @property {number} CmdTowerDefenceActiveBroMsg=1868658327 CmdTowerDefenceActiveBroMsg value
+                 * @property {number} CmdRankMatchInfoBroMsg=1456958065 CmdRankMatchInfoBroMsg value
                  * @property {number} CmdRankMatchGradeUpBroMsg=1494861419 CmdRankMatchGradeUpBroMsg value
                  * @property {number} CmdRankMatchFormalUnlockBroMsg=1775588916 CmdRankMatchFormalUnlockBroMsg value
                  * @property {number} CmdRankMatchRefreshBroMsg=1278161118 CmdRankMatchRefreshBroMsg value
@@ -130819,6 +134608,8 @@ $root.com = (function() {
                  * @property {number} CmdSlgGameInfoBroMsg=1546899562 CmdSlgGameInfoBroMsg value
                  * @property {number} CmdSlgGameRoleInfoBroMsg=582176172 CmdSlgGameRoleInfoBroMsg value
                  * @property {number} CmdSlgBuildInfoBroMsg=1860748310 CmdSlgBuildInfoBroMsg value
+                 * @property {number} CmdRallyTeamBroMsg=2085951697 CmdRallyTeamBroMsg value
+                 * @property {number} CmdAutoJoinBroMsg=1550472565 CmdAutoJoinBroMsg value
                  * @property {number} CmdTeamDetailBroMsg=1366910774 CmdTeamDetailBroMsg value
                  * @property {number} CmdTeamDisbandBroMsg=2097470162 CmdTeamDisbandBroMsg value
                  * @property {number} CmdTeamInviteBroMsg=1608465022 CmdTeamInviteBroMsg value
@@ -131089,6 +134880,15 @@ $root.com = (function() {
                     values[valuesById[1353318189] = "CmdSlgBuildCollectRspMsg"] = 1353318189;
                     values[valuesById[1478251158] = "CmdSlgBuildUnlockQueueRspMsg"] = 1478251158;
                     values[valuesById[463153146] = "CmdGameViewClickRspMsg"] = 463153146;
+                    values[valuesById[1720864849] = "CmdRallyCreateRspMsg"] = 1720864849;
+                    values[valuesById[220799441] = "CmdRallyListRspMsg"] = 220799441;
+                    values[valuesById[1375712605] = "CmdRallyJoinRspMsg"] = 1375712605;
+                    values[valuesById[765447819] = "CmdRallyStartRspMsg"] = 765447819;
+                    values[valuesById[1822894058] = "CmdRallyDisbandRspMsg"] = 1822894058;
+                    values[valuesById[1224619326] = "CmdRallyQuitRspMsg"] = 1224619326;
+                    values[valuesById[1095447175] = "CmdRallyKickRspMsg"] = 1095447175;
+                    values[valuesById[479373202] = "CmdAutoJoinSetRspMsg"] = 479373202;
+                    values[valuesById[810844088] = "CmdAutoJoinStopRspMsg"] = 810844088;
                     values[valuesById[2051518427] = "CmdSpiritAnimalLevelUpRspMsg"] = 2051518427;
                     values[valuesById[1991681903] = "CmdSpiritAnimalStepUpRspMsg"] = 1991681903;
                     values[valuesById[1439043070] = "CmdSpiritAnimalBattleRspMsg"] = 1439043070;
@@ -131172,6 +134972,7 @@ $root.com = (function() {
                     values[valuesById[1032394394] = "CmdPvpHeroInfoBroMsg"] = 1032394394;
                     values[valuesById[921618703] = "CmdBattleResultBroMsg"] = 921618703;
                     values[valuesById[1868658327] = "CmdTowerDefenceActiveBroMsg"] = 1868658327;
+                    values[valuesById[1456958065] = "CmdRankMatchInfoBroMsg"] = 1456958065;
                     values[valuesById[1494861419] = "CmdRankMatchGradeUpBroMsg"] = 1494861419;
                     values[valuesById[1775588916] = "CmdRankMatchFormalUnlockBroMsg"] = 1775588916;
                     values[valuesById[1278161118] = "CmdRankMatchRefreshBroMsg"] = 1278161118;
@@ -131183,6 +134984,8 @@ $root.com = (function() {
                     values[valuesById[1546899562] = "CmdSlgGameInfoBroMsg"] = 1546899562;
                     values[valuesById[582176172] = "CmdSlgGameRoleInfoBroMsg"] = 582176172;
                     values[valuesById[1860748310] = "CmdSlgBuildInfoBroMsg"] = 1860748310;
+                    values[valuesById[2085951697] = "CmdRallyTeamBroMsg"] = 2085951697;
+                    values[valuesById[1550472565] = "CmdAutoJoinBroMsg"] = 1550472565;
                     values[valuesById[1366910774] = "CmdTeamDetailBroMsg"] = 1366910774;
                     values[valuesById[2097470162] = "CmdTeamDisbandBroMsg"] = 2097470162;
                     values[valuesById[1608465022] = "CmdTeamInviteBroMsg"] = 1608465022;

@@ -4,7 +4,7 @@ const { ccclass, property } = _decorator;
 
 @ccclass('GiftLingYuCard')
 export class GiftLingYuCard extends Component {
-    @property({ type: Label, tooltip: 'Title：档位名（如「少量元宝」）' })
+    @property({ type: Label, tooltip: 'Title：档位名（如「少量钻石」）' })
     titleLabel: Label = null!;
 
     @property({ type: Label, tooltip: 'Coin：到账数量' })

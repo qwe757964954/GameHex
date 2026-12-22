@@ -18,6 +18,7 @@ import {
 import { NetRequestStatus } from '../net/RequestGuard';
 import { FEATURE_LOCKED_TIP } from '../main/MainFeatureKeys';
 import type { FeatureLockState } from '../main/FeatureUnlock';
+import { CardLineupEvent } from '../card/CardLineupEvents';
 
 export interface IRoleGemDialog {
     readonly title: string;
@@ -90,6 +91,11 @@ export class RoleController<T> extends ControllerBase {
         this.listen(RoleEvent.Intent, this.onIntent);
         this.listen(RoleEvent.GemChanged, this.onGemChanged);
         this.listen(RoleEvent.EquipChanged, this.onEquipChanged);
+        // 装备变化会改阵容战力；等战力真值落定后刷新一次，避免赶上 CardRepository 缓存里的旧值。
+        this.listen(CardLineupEvent.LineupPowerChanged, this.onLineupPowerChanged);
+    }
+    private onLineupPowerChanged(): void {
+        void this.refresh(false);
     }
     private onGemChanged(): void {
         void this.refresh(false);

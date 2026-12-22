@@ -5,9 +5,9 @@
  * 解锁后所有章节都常驻」* + *「同步到【功能开启表中】，新增 id 702」*。
  *
  * 钉三件事：
- *  ① 表里真的有 702，且条件是**激活**（`territoryLevelActivated`）不是通关；
- *  ② 「激活」与「通关」两个判据不串台（串了就会晚一整场战斗 / 或提前放行）；
- *  ③ 跨章节常驻靠账号级落盘，`MainPage` 的接线顺序对（先记账再判）。
+ *  ① 表里真的有 702，且条件是**解锁**（`unlockCell`）不是通关；
+ *  ② 「解锁」与「通关」两个判据不串台（串了就会晚一整场战斗 / 或提前放行）；
+ *  ③ 跨章节常驻靠账号级章节格子位图，`MainPage` 的接线顺序对（先记账再判）。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -60,7 +60,10 @@ function state(overrides: Partial<EntrancePlayerState> = {}): EntrancePlayerStat
 // ① 表
 // ============================================================
 
-test('功能开启表里有 702「快速寻敌」：belond=0 / type=2 / 条件是 territoryLevelActivated(10004)', () => {
+/** 第 1 章第 4 关节点代表格：旧 `territoryLevelActivated(10004)` 迁移后的 `unlockCell(1, 252)`。 */
+const CELL_1_4 = { chapter: 1, cellId: 252 } as const;
+
+test('功能开启表里有 702「快速寻敌」：belond=0 / type=2 / 条件是 unlockCell(1, 252)', () => {
     assert.equal(QUICK_FIND_OPEN_REF_ID, 702, '用户指定新增 id 702');
 
     const row = openRows().find((entry) => Number(entry.refId) === 702);
@@ -73,9 +76,10 @@ test('功能开启表里有 702「快速寻敌」：belond=0 / type=2 / 条件�
 
     const conditions = row!.visibleCondition ?? [];
     assert.equal(conditions.length, 1, `只挂一条条件，实际 ${conditions.length} 条`);
-    assert.equal(conditions[0].type, 'territoryLevelActivated',
-        '必须是「激活」：用 territoryLevel（通关）会晚一整场战斗');
-    assert.equal(conditions[0].param?.resId, 10004, '第 1 章第 4 关 = levelInfo 里 chapterStage=4 的 10004');
+    assert.equal(conditions[0].type, 'unlockCell',
+        '必须是「解锁格子」：用 passCell（通关）会晚一整场战斗');
+    assert.equal(conditions[0].param?.chapter, CELL_1_4.chapter, '章节 id = 1');
+    assert.equal(conditions[0].param?.cellId, CELL_1_4.cellId, '第 1 章第 4 关节点代表格 = 252');
 });
 
 test('运行时真正读的那份表（refSmallAll.json 的 open 块）也有 702 —— 只改 open.json 不生效', () => {
@@ -88,8 +92,9 @@ test('运行时真正读的那份表（refSmallAll.json 的 open 块）也有 70
     const row = rows.find((entry) => Number(entry.refId) === 702);
     assert.ok(row, 'refSmallAll 的 open 里没有 702 —— 改完表得重跑 tools/ref/ref_compress_json.py');
     assert.equal(row!.name, '快速寻敌');
-    assert.equal((row!.visibleCondition as Array<{ type: string; param: { resId: number } }>)[0].type,
-        'territoryLevelActivated');
+    const condition = (row!.visibleCondition as Array<{ type: string; param: { chapter?: number; cellId?: number } }>)[0];
+    assert.equal(condition.type, 'unlockCell');
+    assert.deepEqual(condition.param, { chapter: CELL_1_4.chapter, cellId: CELL_1_4.cellId });
     assert.equal(rows.length, openRows().length,
         `refSmallAll(${rows.length}) 与 open.json(${openRows().length}) 行数不一致`);
 });
@@ -98,30 +103,37 @@ test('运行时真正读的那份表（refSmallAll.json 的 open 块）也有 70
 // ② 两个判据不串台
 // ============================================================
 
-test('activated 条件只认「激活」：通关了但调用方说没激活 ⇒ 仍然 fail', () => {
-    const condition = { type: 'territoryLevelActivated', param: { resId: 10004 } };
-    assert.equal(evaluateEntranceCondition(condition, state({ isTerritoryLevelActivated: () => false })), 'fail');
-    assert.equal(evaluateEntranceCondition(condition, state({ isTerritoryLevelActivated: (id) => id === 10004 })), 'pass');
-    assert.equal(evaluateEntranceCondition(condition, state({ isTerritoryLevelActivated: (id) => id === 10005 })), 'fail',
-        '关卡号要原样透传，别把 10004 当成「随便哪一关」');
+test('unlockCell 条件只认「解锁」：调用方说没解锁 ⇒ fail，命中章节格子才 pass', () => {
+    const condition = { type: 'unlockCell', param: { chapter: CELL_1_4.chapter, cellId: CELL_1_4.cellId } };
+    assert.equal(evaluateEntranceCondition(condition, state({ isChapterCellUnlocked: () => false })), 'fail');
+    assert.equal(evaluateEntranceCondition(condition, state({
+        isChapterCellUnlocked: (chapter, cellId) => chapter === CELL_1_4.chapter && cellId === CELL_1_4.cellId,
+    })), 'pass');
+    assert.equal(evaluateEntranceCondition(condition, state({
+        isChapterCellUnlocked: (chapter, cellId) => chapter === CELL_1_4.chapter && cellId === CELL_1_4.cellId + 1,
+    })), 'fail', '章节/格子号要原样透传，别把 252 当成「随便哪一格」');
 });
 
-test('territoryLevel（通关）不会被 activated 顺手带过 —— 两条条件各判各的', () => {
-    const passed = { type: 'territoryLevel', param: { resId: 20001 } };
-    // 只有激活、没有通关：战斗宝箱那条门槛仍然不许过
-    const activatedOnly = state({
-        isTerritoryLevelPassed: () => false,
-        isTerritoryLevelActivated: () => true,
+test('passCell（通关）不会被解锁顺手带过 —— 两条条件各判各的', () => {
+    const passCondition = { type: 'passCell', param: { chapter: 1, cellId: 372 } };
+    // 只有解锁位图为真、通关位图没有：通关条件仍然不许过
+    const unlockedOnly = state({
+        isChapterCellPassed: () => false,
+        isChapterCellUnlocked: () => true,
     });
-    assert.equal(evaluateEntranceCondition(passed, activatedOnly), 'fail');
-    assert.equal(evaluateEntranceCondition({ type: 'territoryLevelActivated', param: { resId: 20001 } }, activatedOnly), 'pass',
-        '激活了就够 —— 这正是快速寻敌要的口径');
+    assert.equal(evaluateEntranceCondition(passCondition, unlockedOnly), 'fail');
+    assert.equal(
+        evaluateEntranceCondition({ type: 'unlockCell', param: { chapter: 1, cellId: 372 } }, unlockedOnly), 'pass',
+        '解锁了就够 —— 这正是快速寻敌要的口径',
+    );
 });
 
-test('缺 resId 的两条据点条件都按 fail（fail-closed，不猜关卡号）', () => {
-    const base = state({ isTerritoryLevelPassed: () => true, isTerritoryLevelActivated: () => true });
-    assert.equal(evaluateEntranceCondition({ type: 'territoryLevelActivated', param: {} }, base), 'fail');
-    assert.equal(evaluateEntranceCondition({ type: 'territoryLevel', param: {} }, base), 'fail');
+test('缺 chapter / cellId 的两条格子条件都按 fail（fail-closed，不猜格子）', () => {
+    const base = state({ isChapterCellUnlocked: () => true, isChapterCellPassed: () => true });
+    assert.equal(evaluateEntranceCondition({ type: 'unlockCell', param: {} }, base), 'fail');
+    assert.equal(evaluateEntranceCondition({ type: 'passCell', param: {} }, base), 'fail');
+    assert.equal(evaluateEntranceCondition({ type: 'unlockCell', param: { chapter: 1 } }, base), 'fail');
+    assert.equal(evaluateEntranceCondition({ type: 'passCell', param: { cellId: 93 } }, base), 'fail');
 });
 
 // ============================================================
@@ -180,15 +192,17 @@ test('激活集合按关卡去重，且不与「已通关」共用判据', () =>
 
 test('闸门：表里有 702 且条件过 ⇒ 开；条件没过 ⇒ 关；表里没这行 ⇒ rowMissing', () => {
     const rows = openRows();
-    const on = resolveQuickFindGate(rows, state({ isTerritoryLevelActivated: (id) => id === 10004 }));
+    const on = resolveQuickFindGate(rows, state({
+        isChapterCellUnlocked: (chapter, cellId) => chapter === CELL_1_4.chapter && cellId === CELL_1_4.cellId,
+    }));
     assert.deepEqual(on, { unlocked: true, rowMissing: false });
-    assert.equal(isQuickFindUnlocked(rows, state({ isTerritoryLevelActivated: () => false })), false);
+    assert.equal(isQuickFindUnlocked(rows, state({ isChapterCellUnlocked: () => false })), false);
 
     const missing = resolveQuickFindGate(rows.filter((row) => Number(row.refId) !== 702),
-        state({ isTerritoryLevelActivated: () => true }));
+        state({ isChapterCellUnlocked: () => true }));
     assert.deepEqual(missing, { unlocked: false, rowMissing: true },
         '表缺行 ⇒ 按未解锁（fail-closed），并单独报 rowMissing');
-    assert.equal(isQuickFindUnlocked(null, state({ isTerritoryLevelActivated: () => true })), false,
+    assert.equal(isQuickFindUnlocked(null, state({ isChapterCellUnlocked: () => true })), false,
         '整张表没拿到也一样');
     assert.equal(findQuickFindRow(rows)?.refId, 702);
 });

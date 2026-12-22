@@ -12,6 +12,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import {
     buildGuideDialogScript,
     groupGuideDialogLines,
@@ -55,10 +57,10 @@ test('真表 D02：一屏两选起手，两条反馈不进主序列', () => {
     assert.deepEqual(ids, [201, 202], '203/204 是反馈，不该被当普通台词播出来');
 });
 
-test('真表 D01：世界观开场是纯线性三句，一句一拍', () => {
+test('真表 D01：男女主拯救版开场是纯线性五句，一句一拍', () => {
     const beats = buildGuideDialogScript(GROUPS.get('D01') ?? []);
-    assert.deepEqual(beats.map(beat => beat.kind), ['line', 'line', 'line']);
-    assert.deepEqual(beats.map(beat => beat.kind === 'line' && beat.line.id), [101, 102, 103]);
+    assert.deepEqual(beats.map(beat => beat.kind), ['line', 'line', 'line', 'line', 'line']);
+    assert.deepEqual(beats.map(beat => beat.kind === 'line' && beat.line.id), [101, 102, 103, 104, 105]);
 });
 
 test('真表 D05：同样一屏两选，反馈各自独立', () => {
@@ -189,4 +191,91 @@ test('对话条台词与选项都在同一组里：选项不出现在对话条�
     const playLine = view.slice(view.indexOf('private playLine(index: number): void {'),
         view.indexOf('private showLine(line: GuideDialogLine): void {'));
     assert.doesNotMatch(playLine, /this\.contentText\.string/, '选项拍不许改台词正文');
+});
+
+test('玩家点选项后：先播所选那句（冒险家），再点继续播应答，之后接后续句 / 推进', () => {
+    // 用户 2026-12-21：选项按钮只摆按钮，点完后用所选项的说话人（冒险家）把选择内容当台词播一遍，
+    // 玩家点继续再播 `replyId` 指向的应答句，再点继续才回主序列 / 推进。
+    const path = 'assets/script/app/guide/ui/GuideDialogView.ts';
+    const view = readFileSync(path, 'utf8');
+    const source = ts.createSourceFile('GuideDialogView.ts', view, ts.ScriptTarget.Latest, true);
+    const klass = source.statements.find(
+        node => ts.isClassDeclaration(node) && node.name?.text === 'GuideDialogView',
+    ) as ts.ClassDeclaration;
+    const pick = (name: string): string => {
+        const found = klass.members.find(node => ts.isMethodDeclaration(node) && node.name.getText(source) === name);
+        assert.ok(found, `GuideDialogView 缺少 ${name}`);
+        return found.getText(source);
+    };
+    const exported: { View?: new () => Record<string, unknown> } = {};
+    runInNewContext(ts.transpileModule(
+        `exports.View = class { chosenReply = null; choicesVisible = false; forcedGuide = false; clickProbeOn = false;`
+        + ` dialogClosed = false; canAdvance = false; index = 0;`
+        + ` ${pick('onTap')} ${pick('chooseOption')} };`,
+        { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } },
+    ).outputText, {
+        exports: exported,
+        console,
+        devLog: () => {},
+        EventMgr: { instance: { emit: () => {} } },
+        GuideEvent: { Advance: 'advance' },
+    });
+    const createView = (beatCount: number) => {
+        const host = {
+            index: 0, beats: new Array(beatCount).fill({ kind: 'line' }), canAdvance: false,
+            dialogClosed: false, forcedGuide: false, clickProbeOn: false, choicesVisible: false,
+            shown: [] as string[], played: [] as number[], hidden: 0, dismissed: 0,
+            hideChoices() { this.hidden += 1; },
+            showLine(line: { content: string }) { this.shown.push(line.content); },
+            playLine(next: number) { this.played.push(next); this.index = next; },
+            dismissDialog() { this.dismissed += 1; },
+            unschedule() {},
+        };
+        return Object.assign(new exported.View!(), host) as Record<string, any> & {
+            shown: string[]; played: number[]; hidden: number; dismissed: number;
+        };
+    };
+    const option = { key: 'a', line: { id: 201, content: '翻地块会得到什么', speaker: '冒险家' }, reply: { id: 203, content: '点击地块，集齐碎片。', speaker: '豌豆游侠' } };
+
+    // 选项在首拍、后面还有主序列句：点选项 → 播 201 → 点继续播 203 → 点继续播下一拍。
+    const first = createView(2);
+    first.chooseOption(option);
+    assert.deepEqual(first.shown, ['翻地块会得到什么'], '先播所选选项那句，不直接跳到应答');
+    assert.equal(first.hidden, 1, '点选项先收按钮层');
+    first.onTap();
+    assert.deepEqual(first.shown, ['翻地块会得到什么', '点击地块，集齐碎片。'], '点继续播 replyId 应答');
+    assert.deepEqual(first.played, [], '应答还没播完不许跳下一拍');
+    first.onTap();
+    assert.deepEqual(first.played, [1], '应答播完再点继续才进下一拍');
+
+    // 只有选项这一拍 + click 步：播所选 → 播应答 → 报推进。
+    const single = createView(1);
+    single.canAdvance = true;
+    single.chooseOption(option);
+    single.onTap();
+    assert.deepEqual(single.shown, ['翻地块会得到什么', '点击地块，集齐碎片。']);
+    single.onTap();
+    assert.deepEqual(single.played, [], '不存在的下一拍不跳');
+    assert.equal(single.canAdvance, false, '最后一句点完报推进');
+
+    // 没有应答的选项：播所选 → 下一拍。
+    const noReply = createView(2);
+    noReply.chooseOption({ ...option, reply: null });
+    assert.deepEqual(noReply.shown, ['翻地块会得到什么']);
+    noReply.onTap();
+    assert.deepEqual(noReply.played, [1]);
+
+    // 非 click 步末句（如 D19 这类不填 completeCond 的步）：应答播完点继续收层。
+    const dismiss = createView(1);
+    dismiss.chooseOption(option);
+    dismiss.onTap();
+    dismiss.onTap();
+    assert.equal(dismiss.dismissed, 1);
+
+    // 换步 / 播放新拍清掉暂存的应答，不能把上一步的选择带到下一拍。
+    assert.match(view, /this\.chosenReply = null;/, '换步 / hide / dismiss 要清掉暂存应答');
+    assert.match(view, /\n    hide\(\): void \{[\s\S]{0,1400}?this\.chosenReply = null;/);
+    const playLine = view.slice(view.indexOf('private playLine(index: number): void {'),
+        view.indexOf('private showLine(line: GuideDialogLine): void {'));
+    assert.match(playLine, /this\.chosenReply = null;/, '新拍开始先清暂存应答');
 });

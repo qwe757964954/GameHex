@@ -64,6 +64,7 @@ export class LaunchProgressUI {
     }
 
     unbindRetry(handler: () => void, target: object): void {
+        if (!this.node.isValid) return;
         this.node.off(Button.EventType.CLICK, handler, target);
     }
 

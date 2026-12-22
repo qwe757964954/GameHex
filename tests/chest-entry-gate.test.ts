@@ -8,7 +8,7 @@
  *
  * | # | 钉什么 | 为什么 |
  * | :-- | :-- | :-- |
- * | ① 表 | 策划表 701「战斗掉落宝箱」那一行的条件就是 `territoryLevel(20001)`、`belond=0` | 条件**写在表里**，客户端不认关卡号 |
+ * | ① 表 | 策划表 701「战斗掉落宝箱」那一行的条件就是 `passCell(1, 372)`、`belond=0` | 条件**写在表里**，客户端不认关卡号 |
  * | ② 判定 | 未过 20001 ⇒ 不显示；过了 ⇒ 显示；表缺行 ⇒ 不显示但报得出来 | 三种状态不能混成一个 `false` |
  * | ③ 动画 | `0 → 1.15 → 1`，与领地宝箱同一条曲线 | 两处"弹出来"的手感必须像一家人 |
  *
@@ -44,26 +44,30 @@ const READ_PATH = 'assets/script/app/main/MainPage.ts';
 
 const openRows = JSON.parse(readFileSync(OPEN_TABLE, 'utf8')) as EntranceVisibleRow[];
 
+/** 701 的门槛格子：第 1 章 pvp 据点 20001 的节点代表格（旧 `territoryLevel(20001)` 迁移而来）。 */
+const CHEST_CELL = { chapter: 1, cellId: 372 } as const;
+const CHEST_CELL_KEY = `${CHEST_CELL.chapter}:${CHEST_CELL.cellId}`;
+
 /**
- * 一个只有「通关了这几关」这一件事的玩家。
- *
- * 两个取数口都按同一份清单答复（`battleLevel` 与 `territoryLevel` 在本用例里不区分数据源）；
- * 要单独验证「只过主线不算数」用 `stateTerritoryPassed`。
+ * 一个只有「通关了这几个章节格子」这一件事的玩家（键为 `"chapter:cellId"`）。
+ * 通关格视为已解锁，与 `TerritoryChapterCellProgress.isCellUnlocked` 同口径。
  */
-function statePassed(...levels: number[]): EntrancePlayerState {
+function statePassed(...passedCells: string[]): EntrancePlayerState {
+    const passed = new Set(passedCells);
     return {
         ...EMPTY_ENTRANCE_PLAYER_STATE,
         hasRole: true,
         roleLevel: 60,
         createdDays: 30,
-        isLevelPassed: (level: number) => levels.includes(level),
-        isTerritoryLevelPassed: (levelId: number) => levels.includes(levelId),
+        isLevelPassed: () => false,
+        isChapterCellPassed: (chapter: number, cellId: number) => passed.has(`${chapter}:${cellId}`),
+        isChapterCellUnlocked: (chapter: number, cellId: number) => passed.has(`${chapter}:${cellId}`),
     };
 }
 
-/** 只有领地据点通过（主线 `CmdBattleLevel` 一份都没有）。 */
-function stateTerritoryPassed(...levelIds: number[]): EntrancePlayerState {
-    return { ...statePassed(), isLevelPassed: () => false, isTerritoryLevelPassed: (id) => levelIds.includes(id) };
+/** 只有章节格子通过（主线 `CmdBattleLevel` 一份都没有）。 */
+function stateTerritoryPassed(...passedCells: string[]): EntrancePlayerState {
+    return { ...statePassed(...passedCells), isLevelPassed: () => false };
 }
 
 /** 吞掉 `console.warn` 并把内容收集起来（缺行 / 未识别条件都会 warn，不该糊在测试输出里）。 */
@@ -83,7 +87,7 @@ function captureWarn(run: () => void): string[] {
 // ① 表
 // ============================================================
 
-test('open.json 的 701「战斗掉落宝箱」那一行：territoryLevel(20001) + belond=0', () => {
+test('open.json 的 701「战斗掉落宝箱」那一行：passCell(1, 372) + belond=0', () => {
     const row = findChestEntryRow(openRows);
     assert.ok(row, `open.json 里找不到 refId=${CHEST_ENTRY_OPEN_REF_ID} 的战斗掉落宝箱行`);
 
@@ -95,9 +99,8 @@ test('open.json 的 701「战斗掉落宝箱」那一行：territoryLevel(20001)
     // 策划表 G-功能开启.xlsx 的 701 行「界面类型」列本来就填了 2（layer 界面）。
     // json 是从 Excel 导出来的产物，手工补行时最容易漏掉这类"表里有、逻辑不用"的列。
     assert.equal(raw.type, 2, 'type 必须照抄策划表（2 = layer 界面），漏了就是 json 和表对不上');
-    assert.deepEqual(row!.visibleCondition, [{ param: { resId: 20001 }, type: 'territoryLevel' }],
-        '开启条件必须是「pvp 据点 20001 通关」；类型得是 territoryLevel —— battleLevel 查的是\n'
-        + ' CmdBattleLevel，而服务端对 pvp 据点不写那张表（2026-11-03 实机验证）');
+    assert.deepEqual(row!.visibleCondition, [{ param: { chapter: CHEST_CELL.chapter, cellId: CHEST_CELL.cellId }, type: 'passCell' }],
+        '开启条件必须是「pvp 据点 20001 所在章节格子通关」；类型得是 passCell（读章节格子通关位图）');
     assert.equal(row!.preResId, undefined, '不该挂前置系统，条件自成一条');
     assert.equal(row!.belond, 0, 'belond 必须是 0 —— 它是条件载体，不是左右两列的活动入口');
     assert.equal(row!.url, undefined, '没有对应界面，别填 url（填了会被 MainEntranceRoute 白名单要求路由）');
@@ -124,7 +127,9 @@ test('运行时真正读的那份表（refSmallAll.json 里的 open）也要有 
     const rows = block!.v.map((row) => Object.fromEntries(block!.k.map((key, index) => [key, row[index]])));
     const row701 = rows.find((entry) => entry.refId === 701) as Record<string, unknown> | undefined;
     assert.ok(row701, 'refSmallAll 的 open 里没有 701 —— 只改 open.json 是不生效的，得重跑 ref_compress_json.py');
-    assert.deepEqual(row701!.visibleCondition, [{ param: { resId: 20001 }, type: 'territoryLevel' }]);
+    assert.deepEqual(row701!.visibleCondition, [{
+        param: { chapter: CHEST_CELL.chapter, cellId: CHEST_CELL.cellId }, type: 'passCell',
+    }]);
     assert.equal(row701!.name, '战斗掉落宝箱');
     assert.equal(row701!.type, 2);
 
@@ -147,42 +152,41 @@ test('条件行不会在主界面左右两侧多长出一颗图标', () => {
 // ② 判定
 // ============================================================
 
-test('20001 没通关 ⇒ 宝箱入口不显示；通关 ⇒ 显示', () => {
+test('1-372 没通关 ⇒ 宝箱入口不显示；通关 ⇒ 显示', () => {
     const locked = captureWarn(() => {
         assert.equal(isChestEntryUnlocked(openRows, statePassed()), false);
     });
     assert.deepEqual(locked, [], '条件没满足是正常状态，不该 warn');
 
-    assert.equal(isChestEntryUnlocked(openRows, statePassed(20001)), true);
+    assert.equal(isChestEntryUnlocked(openRows, statePassed(CHEST_CELL_KEY)), true);
 });
 
-test('边界：只打到 20000 不算数，必须是 20001 本身', () => {
-    assert.equal(isChestEntryUnlocked(openRows, statePassed(10001, 20000)), false);
-    assert.equal(isChestEntryUnlocked(openRows, statePassed(20001, 20002)), true);
+test('边界：同章别的格子不算数，必须是 1-372 本身', () => {
+    assert.equal(isChestEntryUnlocked(openRows, statePassed('1:371', '1:373')), false);
+    assert.equal(isChestEntryUnlocked(openRows, statePassed(CHEST_CELL_KEY, '1:373')), true);
 });
 
-test('pvp 据点只走 territoryLevel：主线 battleLevel 通了也不算数（2026-11-03 实机根因）', () => {
-    // 实机现象：`CmdBattleLevel 里没有 level=20001 这一行` —— 服务端对据点不写那张表。
-    // 所以只把主线判定打通（isLevelPassed 全 true）时，入口必须**仍然锁着**。
+test('passCell 只认章节格子通关：主线 battleLevel 通了也不算数', () => {
+    // 旧根因：服务端对据点不写 CmdBattleLevel，所以只把主线判定打通时入口必须仍然锁着。
     assert.equal(isChestEntryUnlocked(openRows, { ...statePassed(), isLevelPassed: () => true }), false);
-    // 反过来：只有领地据点通过 ⇒ 解锁
-    assert.equal(isChestEntryUnlocked(openRows, stateTerritoryPassed(20001)), true);
-    assert.equal(isChestEntryUnlocked(openRows, stateTerritoryPassed(10001)), false);
+    // 反过来：章节格子通关位图里有它 ⇒ 解锁
+    assert.equal(isChestEntryUnlocked(openRows, stateTerritoryPassed(CHEST_CELL_KEY)), true);
+    assert.equal(isChestEntryUnlocked(openRows, stateTerritoryPassed('1:328')), false);
 });
 
-test('表上如果退回 battleLevel，领地数据再全也救不回来 —— 这条就是那个坑的护栏', () => {
+test('表上如果退回 battleLevel，章节格子数据再全也救不回来 —— 这条就是那个坑的护栏', () => {
     // 真实的服务器状态（2026-11-03 实测）：领地据点 20001 已通关，
     // 但 `CmdBattleLevel` 里**没有**这一行 —— 服务端根本不写。
-    const realServer = { ...stateTerritoryPassed(20001), isLevelPassed: () => false };
+    const realServer = { ...stateTerritoryPassed(CHEST_CELL_KEY), isLevelPassed: () => false };
 
-    // territoryLevel（查领地）⇒ 解锁
+    // passCell（查章节格子通关）⇒ 解锁
     assert.equal(isChestEntryUnlocked(openRows, realServer), true);
     // battleLevel（查 CmdBattleLevel）⇒ 同一份服务器状态下锁死
     const rows = openRows.map((row) => (row.refId === 701
         ? { ...row, visibleCondition: [{ param: { resId: 20001 }, type: 'battleLevel' }] }
         : row));
     assert.equal(isChestEntryUnlocked(rows, realServer), false,
-        '类型和数据源必须成对：battleLevel 配领地据点 = 永远打不开');
+        '类型和数据源必须成对：battleLevel 配据点通关 = 永远打不开');
 });
 
 // ============================================================
@@ -207,20 +211,17 @@ test('切到第 2 章后，第 1 章通关的据点仍然算通关（2026-11-04 
     assert.equal(isTerritoryLevelPassedInTerritory(20002, chapterTwo, new Set([20001])), false,
         '只认记过的那些关卡号，不能一条成就放行所有关卡');
 
-    // 挂到入口判定上：条件一个字没改，只是数据源变成「跨章成就 || 当前章快照」
-    const archived = new Set([20001]);
-    const crossChapter = {
-        ...stateTerritoryPassed(),
-        isTerritoryLevelPassed: (levelId: number) => isTerritoryLevelPassedInTerritory(levelId, chapterTwo, archived),
+    // 挂到入口判定上：格子状态来自账号级章节位图，切到哪一章都按位图算
+    const withCellPassed = {
+        ...statePassed(),
+        isChapterCellPassed: (chapter: number, cellId: number) =>
+            chapter === CHEST_CELL.chapter && cellId === CHEST_CELL.cellId,
     };
-    assert.equal(isChestEntryUnlocked(openRows, crossChapter), true);
+    assert.equal(isChestEntryUnlocked(openRows, withCellPassed), true);
 
-    const noArchive = {
-        ...crossChapter,
-        isTerritoryLevelPassed: (levelId: number) => isTerritoryLevelPassedInTerritory(levelId, chapterTwo, null),
-    };
-    assert.equal(isChestEntryUnlocked(openRows, noArchive), false,
-        '既没有落盘成就、当前章又没有这一关 ⇒ 锁着（查不到不等于通过）');
+    const withoutCellPassed = { ...withCellPassed, isChapterCellPassed: () => false };
+    assert.equal(isChestEntryUnlocked(openRows, withoutCellPassed), false,
+        '没有这张位图记录 ⇒ 锁着（查不到不等于通过）');
 });
 
 test('第 1 章的现场判定不变：同一关的格子任一个通关就算通关', () => {
@@ -248,16 +249,18 @@ test('第 1 章的现场判定不变：同一关的格子任一个通关就算�
     assert.equal(isTerritoryLevelPassedInTerritory(20001, { stageByCell: view.stageByCell, isAreaPassed: null }, null), false);
 });
 
-test('排障快照：逐条给出条件的关卡号与判定结果（2026-11-03 实机没长出来时加的探针）', () => {
-    // 未通关：能看到「是哪一关卡住了」
+test('排障快照：逐条给出条件的章节/格子与判定结果（2026-11-03 实机没长出来时加的探针）', () => {
+    // 未通关：能看到「是哪一格卡住了」
     const blocked = inspectChestEntryConditions(openRows, statePassed());
     assert.equal(blocked.length, 1, '701 行当前只有一条 visibleCondition');
-    assert.equal(blocked[0].type, 'territoryLevel');
-    assert.equal(blocked[0].resId, 20001, '关卡号要从表里读出来，别写死在客户端');
+    assert.equal(blocked[0].type, 'passCell');
+    assert.equal(blocked[0].chapter, CHEST_CELL.chapter, '章节号要从表里读出来，别写死在客户端');
+    assert.equal(blocked[0].cellId, CHEST_CELL.cellId, '格子号要从表里读出来，别写死在客户端');
+    assert.equal(blocked[0].resId, null, '格子条件不带旧 resId');
     assert.equal(blocked[0].verdict, 'fail');
 
     // 通关：同一条变成 pass —— 探针和判定必须是同一套语义，不能各判各的
-    const passed = inspectChestEntryConditions(openRows, statePassed(20001));
+    const passed = inspectChestEntryConditions(openRows, statePassed(CHEST_CELL_KEY));
     assert.deepEqual(passed.map((entry) => entry.verdict), ['pass']);
 
     // 表缺行：没有条件可报，交给 rowMissing 那条日志说
@@ -269,7 +272,7 @@ test('表缺行 ⇒ 不显示（fail-closed），且与「条件没满足」区�
     const missing = { unlocked: false, rowMissing: true };
     let gate = missing;
     const warnings = captureWarn(() => {
-        gate = resolveChestEntryGate([], statePassed(20001));
+        gate = resolveChestEntryGate([], statePassed(CHEST_CELL_KEY));
     });
     assert.deepEqual(gate, missing, '整张表都没这一行时不能自动放行');
     assert.equal(warnings.length, 1, '缺行要 warn 一次，否则线上只会看到「入口没了」');
@@ -282,7 +285,7 @@ test('表缺行 ⇒ 不显示（fail-closed），且与「条件没满足」区�
 test('整张表读失败（null / undefined）按缺行处理，不抛', () => {
     for (const rows of [null, undefined]) {
         let gate = { unlocked: true, rowMissing: false };
-        captureWarn(() => { gate = resolveChestEntryGate(rows, statePassed(20001)); });
+        captureWarn(() => { gate = resolveChestEntryGate(rows, statePassed(CHEST_CELL_KEY)); });
         assert.deepEqual(gate, { unlocked: false, rowMissing: true });
     }
 });
@@ -415,17 +418,17 @@ test('四个数量格跟着入口 icon 同进同出（2026-11-03「宝箱未解�
     }
 });
 
-test('领地快照没到时那是「还没数据」不是「没通关」—— 不许打成 warn（2026-11-03 实机）', () => {
-    // 实机日志（icon 出现前刷了两行，看着像关卡号配错）：
-    // `[MainPage] 战斗宝箱入口未解锁: territoryLevel(20001) => fail（…当前章节 0 格）`
+test('章节格子没到 / 领地快照没到那是「还没数据」不是「没通关」—— 不许打成 warn', () => {
+    // 实机日志（icon 出现前刷了两行，看着像条件配错）：
+    // `[MainPage] 战斗宝箱入口未解锁: passCell(null) => fail（…）`
     const reports = inspectChestEntryConditions(openRows, statePassed());
-    assert.ok(reports.some((report) => report.type === 'territoryLevel'),
-        '701 行的条件是 territoryLevel —— 本用例的前提');
+    assert.ok(reports.some((report) => report.type === 'passCell'),
+        '701 行的条件是 passCell —— 本用例的前提');
 
-    assert.equal(isChestEntryVerdictProvisional(reports, false), true,
-        '领地快照没到 ⇒ 判定是「暂缓」，不该报 fail');
-    assert.equal(isChestEntryVerdictProvisional(reports, true), false,
-        '快照到位后仍然 fail ⇒ 那是真没过，必须照常报出来');
+    assert.equal(isChestEntryVerdictProvisional(reports, false, () => false), true,
+        '对应章节的格子还没拉到 ⇒ 判定是「暂缓」，不该报 fail');
+    assert.equal(isChestEntryVerdictProvisional(reports, true, () => true), false,
+        '格子到位后仍然 fail ⇒ 那是真没过，必须照常报出来');
 
     // 只有 battleLevel 条件时永远不算暂缓：主线表是同步的，缺行就是硬失败
     const battleOnly = [{
@@ -442,8 +445,10 @@ test('领地快照没到时那是「还没数据」不是「没通关」—— �
 
     // 接线：MainPage 必须在打 warn 之前先判「暂缓」，「空表」也不能当成「这一章没有这关」
     const code = codeOnly(readFileSync(READ_PATH, 'utf8'));
-    assert.match(code, /if \(isChestEntryVerdictProvisional\(reports, this\.territorySnapshotReady\(\)\)\)/,
-        'MainPage 没接「暂缓」判定');
+    assert.match(code, /if \(isChestEntryVerdictProvisional\(reports, this\.territorySnapshotReady\(\), \(chapter\) => \{/,
+        'MainPage 没把章节格子就绪探测接进「暂缓」判定');
+    assert.match(code, /return cellState != null && cellState\.hasChapter\(chapter\);/,
+        '章节格子就绪要以仓库里是否已有该章节位图为准');
     assert.match(code, /private territorySnapshotReady\(\): boolean \{[\s\S]*?stageByCell\.size > 0/,
         '快照就绪的判据里必须要求 size > 0 —— 空表也是没到');
     assert.match(code, /if \(!stageByCell \|\| stageByCell\.size === 0\) \{[\s\S]*?还没到/,

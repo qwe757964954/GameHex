@@ -1,0 +1,14 @@
+{
+  "ver": "1.1.50",
+  "importer": "prefab",
+  "imported": true,
+  "uuid": "5c2d2b9e-4a55-4e78-a1de-58a0c9d4f7b2",
+  "files": [
+    ".json"
+  ],
+  "subMetas": {},
+  "userData": {
+    "syncNodeName": "RallyInviteAnswerPopup",
+    "hasIcon": false
+  }
+}

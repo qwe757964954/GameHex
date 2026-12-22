@@ -131,6 +131,28 @@ test('我方卡牌不拿本地阵容快照兜底等级，等服务端开战快�
     assert.equal(data.cards[0].level, 0, '0 = 服务端还没回包，卡面不显示等级');
 });
 
+test('我方匹配战力读取主界面同源本地阵容战力，不沿用服务端独立口径', async () => {
+    let cached: number | null = 527;
+    let loads = 0;
+    const { buildSelfPlayerData, loadSelfPower } = load<typeof import('../assets/script/app/matching/MatchSelfProfile')>('MatchSelfProfile', {
+        cc: {}, '../cache/CacheMgr': {}, '../net/RequestGuard': {}, '../HeadArtModel': { applyHeadArt() {} },
+        '../card/CardRepository': {
+            cardRepository: {
+                getCachedLineupSnapshot: () => null,
+                getCachedLineupPower: () => cached,
+                loadLineupPower: async () => { loads++; return 629; },
+            },
+        },
+        '../zcds/model/ZCCombatCatalog': { getPlayerDeck: () => [] },
+        './MatchTypes': MatchTypes,
+    });
+    assert.equal(buildSelfPlayerData(null, undefined, await loadSelfPower()).power, 527, '已有主界面战力缓存时直接复用');
+    assert.equal(loads, 0);
+    cached = null;
+    assert.equal(await loadSelfPower(), 629, '缓存未命中时回退本地阵容战力计算并写入缓存口径');
+    assert.equal(buildSelfPlayerData(null, undefined, 629).power, 629);
+});
+
 test('我方展示数据使用独立卡牌数组，不能修改下一次匹配的占位数据', () => {
     const { buildSelfPlayerData } = load<typeof import('../assets/script/app/matching/MatchSelfProfile')>('MatchSelfProfile', {
         cc: {}, '../cache/CacheMgr': {}, '../net/RequestGuard': {}, '../HeadArtModel': { applyHeadArt() {} },

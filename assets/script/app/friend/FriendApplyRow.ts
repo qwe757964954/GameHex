@@ -1,5 +1,7 @@
 import { _decorator, Button, Component, Label, Node, Sprite } from 'cc';
+import { EventMgr } from '../../framework/event/EventMgr';
 import { FriendAvatarLoader } from './FriendAvatar';
+import { FriendRowEvent } from './FriendEvents';
 import type { IFriendRowView } from './FriendTable';
 
 const { ccclass, property } = _decorator;
@@ -33,10 +35,8 @@ export class FriendApplyRow extends Component {
     @property({ type: Node, tooltip: 'AgreeBtn：添加按钮（金色底图）' })
     agreeButton: Node = null;
 
-    onAgree: (() => void) | null = null;
-    onReject: (() => void) | null = null;
-
     private avatar: FriendAvatarLoader | null = null;
+    private friendId = '';
 
     protected onLoad(): void {
         this.avatar = new FriendAvatarLoader(() => this.icon);
@@ -45,6 +45,7 @@ export class FriendApplyRow extends Component {
     }
 
     render(view: IFriendRowView): void {
+        this.friendId = view.id;
         this.lvLabel.string = view.level;
         this.nameLabel.string = view.name;
         this.powerLabel.string = view.powerText;
@@ -56,11 +57,13 @@ export class FriendApplyRow extends Component {
     }
 
     private emitAgree(): void {
-        this.onAgree?.();
+        if (!this.friendId) return;
+        EventMgr.instance.emit(FriendRowEvent.ApplyAgree, this.friendId);
     }
 
     private emitReject(): void {
-        this.onReject?.();
+        if (!this.friendId) return;
+        EventMgr.instance.emit(FriendRowEvent.ApplyReject, this.friendId);
     }
 
     protected onDestroy(): void {

@@ -18,7 +18,9 @@ import { GuideComposition, type IGuideHudRefs } from '../guide/GuideComposition'
 import { resetGuideSessionSync } from '../../guide/application/GuideGateway';
 import { newTreasureRepository } from '../../main/NewTreasureSession';
 import { BigMapEntry } from '../../bigmap/application/BigMapEntry';
-import { fetchFormations } from '../../card/FormationService';
+import { fetchFormations, getCachedFormations, FORMATION_PREFETCH_FRESH_MS } from '../../card/FormationService';
+import { readRoleRow } from '../../main/MainRoleRow';
+import { rallyFormationAttr, setRallyLineupProvider } from '../../rally/application/RallyLineup';
 import { cardRepository } from '../../card/CardRepository';
 import { cardArtProvider } from '../../card/CardArtProvider';
 import { deployableLineupCards, visibleIconTallies } from '../../card/CardLineupTypes';
@@ -49,7 +51,7 @@ import {
 } from '../../main/FeatureUnlockPopup';
 import { readTerritorySaveOwner } from '../../territory/application/TerritorySaveStoreAdapter';
 import { FeatureUnlockedPopupPage } from '../../main/FeatureUnlockedPopupPage';
-import { TerritoryIntent, TerritoryUiEvent, TerritoryViewEvent } from '../../territory/application/TerritoryEvents';
+import { TerritoryIntent, TerritoryUiEvent, TerritoryViewEvent, TerritoryCellEvent } from '../../territory/application/TerritoryEvents';
 import { LayerActivityPage } from '../../activity/LayerActivityPage';
 import { BattleTokenPage } from '../../battletoken/BattleTokenPage';
 import { FirstRechargePage } from '../../firstRecharge/FirstRechargePage';
@@ -147,6 +149,7 @@ export class MainTabsComposition extends ControllerBase {
         this.listen(MAIN_JUMP_EVENT, this.onJump);
         this.listen(TerritoryViewEvent.Presented, this.onTerritoryPresented);
         this.listen(TerritoryViewEvent.Render, this.onTerritoryRenderForLocks);
+        this.listen(TerritoryCellEvent.StateChanged, this.onChapterCellStateChanged);
         // 关卡进度一变，底栏可能有页签刚开放（先看见锁、打通后当场放开）。
         this.own(watchBattleLevel(this, this.onBattleLevelChanged));
     }
@@ -239,6 +242,11 @@ export class MainTabsComposition extends ControllerBase {
         } catch (error) { console.warn('[MainTabsComposition] 卡牌首屏图片预取失败', error); }
     }
     start(): void {
+        this.own(setRallyLineupProvider(() => {
+            const role = readRoleRow();
+            return role ? rallyFormationAttr(role.id, getCachedFormations()) : null;
+        }));
+        void fetchFormations({ label: '集结出战阵型', maxAgeMs: FORMATION_PREFETCH_FRESH_MS });
         this.tabs.start();
         void this.refreshFeatureLocks();
         const ready = this.tabs.switchTab(this.host.defaultTab);
@@ -250,6 +258,11 @@ export class MainTabsComposition extends ControllerBase {
     }
 
     private readonly onBattleLevelChanged = (): void => {
+        void this.refreshFeatureLocks();
+    };
+
+    /** 章节格子解锁 / 通关（服务端位图变化）后重算底栏锁态与解锁弹窗。 */
+    private readonly onChapterCellStateChanged = (): void => {
         void this.refreshFeatureLocks();
     };
 

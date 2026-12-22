@@ -62,7 +62,7 @@ import {
 } from '../assets/script/app/common/LineupPowerToastFx';
 import { createLineupPowerWatch, LINEUP_POWER_EVENTS } from '../assets/script/app/card/LineupPowerWatch';
 import { EventBus } from '../assets/script/framework/event/EventBus';
-import { CardLineupEvent } from '../assets/script/app/card/CardLineupEvents';
+import { CardLineupEvent, type ILineupPowerChangedPayload } from '../assets/script/app/card/CardLineupEvents';
 import { RoleEvent } from '../assets/script/app/role/RoleEvents';
 
 const TOAST = 'assets/script/app/common/LineupPowerToast.ts';
@@ -383,6 +383,26 @@ test('监听：真值变了才播，没变什么都不做', async () => {
     bus.emit(CardLineupEvent.DeckSaved);
     await settle();
     assert.equal(shown.length, 1, '同值重刷不重复弹');
+    watch.dispose();
+});
+
+test('监听：真值变化时派发 LineupPowerChanged，让顶栏 / 角色页同步', async () => {
+    let power = 12050;
+    const { bus, shown, watch } = watchWith(() => power, 12050);
+    const changed: ILineupPowerChangedPayload[] = [];
+    bus.on(CardLineupEvent.LineupPowerChanged, (payload?: ILineupPowerChangedPayload) => {
+        if (payload) changed.push(payload);
+    });
+
+    bus.emit(CardLineupEvent.HeroUpgraded);
+    await settle();
+    assert.deepEqual(changed, [], '同值重刷不派发');
+
+    power = 12100;
+    bus.emit(CardLineupEvent.HeroUpgraded);
+    await settle();
+    assert.deepEqual(changed, [{ from: 12050, to: 12100 }]);
+    assert.deepEqual(shown, [[12050, 12100]]);
     watch.dispose();
 });
 

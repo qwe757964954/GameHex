@@ -19,8 +19,9 @@ import type { ZCDeckCard } from './CardLineupTypes';
 /**
  * 结构版本：字段语义一变就 +1，旧快照整体丢弃（写迁移不如直接不要）。
  * v2：`ZCDeckCard` 的体型 / 周期 / 耐久字段已改为必填，v1 快照可能缺这些字段。
+ * v3：`power` 改为「上阵卡攻击力 + 角色装备攻击力」，v2 快照里的旧口径战力不能直接拿来首帧直出。
  */
-export const LINEUP_SNAPSHOT_VERSION = 2;
+export const LINEUP_SNAPSHOT_VERSION = 3;
 
 /**
  * 快照有效期（7 天）。
@@ -44,7 +45,7 @@ export interface LineupSnapshot {
     readonly cards: readonly ZCDeckCard[];
     /** 卡 id → 等级；口径与 `CardLineupData.heroLevels` 一致。 */
     readonly levels: Readonly<Record<string, number>>;
-    /** 上阵战力（阵容内攻击力总和，用于 HUD / 阵容页首帧直出）。 */
+    /** 当前阵容战力（上阵卡攻击力 + 角色装备攻击力，用于 HUD / 阵容页首帧直出）。 */
     readonly power?: number;
 }
 

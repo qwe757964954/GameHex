@@ -20,13 +20,16 @@ import { NpcBigMapRankProvider } from './NpcBigMapRankProvider';
 import { RemoteBigMapRankProvider } from './RemoteBigMapRankProvider';
 import { BigMapModel } from './BigMapModel';
 import { BigMapController } from './BigMapController';
-import { BIGMAP_BATTLE_READY, BigMapUiEvent, type IBigMapBattleReady } from './BigMapEvents';
+import { BIGMAP_BATTLE_READY, BIGMAP_OPEN_RALLY, BIGMAP_OPEN_RALLY_AUTO_JOIN, BIGMAP_OPEN_RALLY_LIST, BigMapUiEvent, type IBigMapBattleReady, type IBigMapOpenRally, type IBigMapOpenRallyPanel } from './BigMapEvents';
+import { loadRallyConfig } from '../../rally/model/RallyConfig';
+import { RallyEntry } from '../../rally/application/RallyEntry';
+import { resolveRallyLineupAttr } from '../../rally/application/RallyLineup';
 import { BIGMAP_STATE_SLOT, createMemoryBigMapStorage, type IBigMapSaveOwner } from './BigMapSaveKeys';
 import { BIGMAP_BUNDLE } from '../../../core/asset/BundleCatalog';
 
 import { BigMapCampRepository } from './BigMapCampRepository';
 import { GameNetBigMapCampGateway } from './GameNetBigMapCampGateway';
-import { BigMapSlgRepository } from './BigMapSlgRepository';
+import { BigMapSlgInvalidateKind, BigMapSlgRepository } from './BigMapSlgRepository';
 import { GameNetBigMapSlgGateway } from './GameNetBigMapSlgGateway';
 import { BigMapPage } from '../view/BigMapPage';
 import type { MainTabHost } from '../../main/MainTabHost';
@@ -42,6 +45,7 @@ export class BigMapEntry {
 
     private root: Node | null = null;
     private controller: BigMapController | null = null;
+    private rallyEntry: RallyEntry | null = null;
     private saveOwner: IBigMapSaveOwner | null = null;
     private configCache: IBigMapConfig | null = null;
 
@@ -79,6 +83,7 @@ export class BigMapEntry {
         bottomInset?: number;
         navigation?: MainTabHost | null;
         onClose?: (() => void) | null;
+        lineupAttr?: () => CmdBattleRoleAttr | null;
     }): Promise<void> {
         const owner = this.readSaveOwner();
         if ((this.isOpen || this.opening) && !this.isSaveOwnerCurrent(this.saveOwner)) this.close();
@@ -107,6 +112,12 @@ export class BigMapEntry {
             const config = layout
                 ? withBigMapLayoutWorldSize(sourceConfig, layout)
                 : sourceConfig;
+            const rallyConfig = await loadRallyConfig(configs);
+            if (!alive()) {
+                if (this.sessionScope === scope) this.close();
+                else scope.dispose();
+                return;
+            }
             const host = options?.parent && options.parent.isValid ? options.parent : null;
             const canvas = host ? null : this.findCanvas();
             if (!host && !canvas) {
@@ -184,6 +195,7 @@ export class BigMapEntry {
                 canRequestBattle: owner !== null,
                 slgRepository,
                 selfRoleId: owner?.roleId ?? '',
+                rallyConfig,
                 scope,
             });
 
@@ -191,6 +203,18 @@ export class BigMapEntry {
                 context: this.context, campRepository, slgRepository, scope, returnHexId: options?.returnHexId,
                 strictEvents: true,
             });
+            const rallyEntry = owner ? new RallyEntry({
+                context: this.context,
+                config: rallyConfig,
+                selfRoleId: owner.roleId,
+                isAlive: alive,
+                stamina: () => model.staminaAmount(),
+                monsterCost: (targetId) => config.monsters.get(targetId)?.staminaCost ?? 0,
+                targetName: (targetId) => config.monsters.get(targetId)?.name ?? '',
+                targetTiers: (targetId) => config.monsters.get(targetId)?.battle?.rallyDamageBonusTiers ?? [],
+                lineupAttr: options?.lineupAttr ?? resolveRallyLineupAttr,
+                invalidateAction: () => slgRepository?.invalidate(BigMapSlgInvalidateKind.Game),
+            }) : null;
 
             const opacity = root.getComponent(UIOpacity);
             opacity.opacity = 0;
@@ -198,8 +222,13 @@ export class BigMapEntry {
             const navigationHeight = navigation?.isValid ? navigation.navBarHeight : 0;
             this.root = root;
             this.controller = controller;
+            this.rallyEntry = rallyEntry;
             EventMgr.instance.on(BIGMAP_BATTLE_READY, this.onBattleReady, this);
+            EventMgr.instance.on(BIGMAP_OPEN_RALLY, this.onOpenRally, this);
+            EventMgr.instance.on(BIGMAP_OPEN_RALLY_LIST, this.onOpenRallyList, this);
+            EventMgr.instance.on(BIGMAP_OPEN_RALLY_AUTO_JOIN, this.onOpenRallyAutoJoin, this);
             EventMgr.instance.on(BigMapUiEvent.Disposed, this.onPageDisposed, this);
+            rallyEntry?.start();
             controller.start();
             this.onCloseCallback = options?.onClose ?? null;
 
@@ -260,7 +289,28 @@ export class BigMapEntry {
         this.close();
     }
 
-    private onBattleReady({ battle, battleType, returnHexId }: IBigMapBattleReady): void {
+    private onOpenRally(event?: IBigMapOpenRally): void {
+        const controller = this.controller;
+        if (!controller || !this.root?.isValid || !event) return;
+        if (event.scope !== controller.eventScope) return;
+        this.rallyEntry?.create(event.monsterId);
+    }
+
+    private onOpenRallyList(event?: IBigMapOpenRallyPanel): void {
+        const controller = this.controller;
+        if (!controller || !this.root?.isValid || !event) return;
+        if (event.scope !== controller.eventScope) return;
+        this.rallyEntry?.openList();
+    }
+
+    private onOpenRallyAutoJoin(event?: IBigMapOpenRallyPanel): void {
+        const controller = this.controller;
+        if (!controller || !this.root?.isValid || !event) return;
+        if (event.scope !== controller.eventScope) return;
+        this.rallyEntry?.openAutoJoin();
+    }
+
+    private onBattleReady({ battle, battleType, returnHexId, rally, rallyAutoJoin }: IBigMapBattleReady): void {
         const controller = this.controller;
         const saveOwner = this.saveOwner;
         if (!controller || !saveOwner || !this.root?.isValid || !this.isSaveOwnerCurrent(saveOwner)) {
@@ -270,7 +320,7 @@ export class BigMapEntry {
         try {
             const session = createZCBattleSession(this.context, {
                 owner: controller.scope,
-                params: { battle, slgBattleType: battleType, slgReturnHexId: returnHexId, selfRoleId: saveOwner.roleId },
+                params: { battle, slgBattleType: battleType, slgReturnHexId: returnHexId, selfRoleId: saveOwner.roleId, rallyBattle: rally === true, rallyAutoJoin },
             });
 
             this.stopBattleSwitch?.();
@@ -322,6 +372,8 @@ export class BigMapEntry {
         this.navigationHost = null;
         this.stopBattleSwitch?.();
         this.stopBattleSwitch = null;
+        this.rallyEntry?.dispose();
+        this.rallyEntry = null;
         this.controller?.dispose();
         scope?.dispose();
         if (this.root?.isValid) this.root.destroy();

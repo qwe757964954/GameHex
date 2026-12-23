@@ -4,8 +4,8 @@ import { RoleEvent, type RoleIntentEvent, type RoleOutputEvent, RoleOutput, Role
 import { ROLE_NAV_READY, getGemChange, isRoleBagTabReady } from './RoleTable';
 import type { GameRequestStatus } from '../net/RequestGuard';
 import type { ProtoInput } from '../../framework/net/RequestMsg';
-import { type IRoleEquipGrowth, type IRoleEquipPlan, type IRoleGemGrowth, type IRoleGrowthProtocol, type IRoleDecomposeResult, type IRoleEquipSlotData, type IRoleGemEntry, type IRoleGemSocket, type IRoleSnapshot, type RoleBagTabId, type RoleGemChangeEvent, RoleGemChange } from './RoleTypes';
-import { ROLE_TEXTS, roleQualityName } from './RoleTexts';
+import { RoleBagKind, type IRoleEquipActionView, type IRoleEquipGrowth, type IRoleEquipPlan, type IRoleGemGrowth, type IRoleGrowthProtocol, type IRoleDecomposeResult, type IRoleEquipSlotData, type IRoleGemEntry, type IRoleGemSocket, type IRoleSnapshot, type RoleBagTabId, type RoleGemChangeEvent, RoleGemChange } from './RoleTypes';
+import { ROLE_TEXTS, rolePartName, roleQualityName } from './RoleTexts';
 import { confirmEquipWash, gemLockTransition, requestEquipLevel, requestEquipLevelAll, requestEquipQuality, requestEquipWashPreview, requestGemLock, roleRequestTip } from './RoleActions';
 import type { IRoleUiPort, IRoleUiReader } from './RoleUiPort';
 import {
@@ -27,6 +27,7 @@ export interface IRoleGemDialog {
     readonly cancelText?: string;
     readonly confirmAgainText?: string;
     readonly compose?: IRoleComposeView;
+    readonly equipAction?: IRoleEquipActionView;
 }
 
 export interface IRoleGrowthOperations {
@@ -41,7 +42,7 @@ export interface IRoleGrowthOperations {
     ): Promise<GameRequestStatus>;
 }
 
-type RoleOperationIntent = Exclude<RoleIntentEvent, { kind: RoleIntent.Bag | RoleIntent.Nav }>;
+type RoleOperationIntent = Exclude<RoleIntentEvent, { kind: RoleIntent.Bag | RoleIntent.Nav | RoleIntent.PowerTip }>;
 
 export interface IRoleGemOperations {
     readonly slots: () => readonly IRoleEquipSlotData[];
@@ -169,6 +170,10 @@ export class RoleController<T> extends ControllerBase {
     }
 
     private onIntent(event: RoleIntentEvent): void {
+        if (event.kind === RoleIntent.PowerTip) {
+            this.tip(ROLE_TEXTS.powerTip);
+            return;
+        }
         if (event.kind === RoleIntent.GemFilterPick) {
             this.gemFilter = { id: event.id, name: event.name };
             this.selectedSocket = null;
@@ -407,8 +412,9 @@ export class RoleController<T> extends ControllerBase {
         }
         const details = [t.equipDetails(gear.rank, gear.level, gear.attack, gear.hpPercent), ...gear.effects].join('\n');
         if (!gear.worn) {
+            const equipAction = this.buildEquipAction(gear, ops);
             const choice = await ops.dialog({
-                title: gear.name, content: details, sureText: t.equipWear, cancelText: t.equipDecompose,
+                title: gear.name, content: details, sureText: t.equipWear, cancelText: t.equipDecompose, equipAction,
             });
             if (!this.isGemSession(session)) return;
             if (choice === 'confirm') {
@@ -434,6 +440,28 @@ export class RoleController<T> extends ControllerBase {
         } else if (more) {
             await this.equipMore(gear, ops, growth, session);
         }
+    }
+
+    private buildEquipAction(gear: IRoleEquipGrowth, ops: IRoleGemOperations): IRoleEquipActionView {
+        const partId = gear.baseId >= 1 && gear.baseId <= 6 ? gear.baseId : 0;
+        const reader = this.options.reader;
+        const bagEntry = reader ? reader.findBagEntry(RoleBagKind.Equip, gear.id) : null;
+        const slot = partId > 0 ? ops.slots().find(item => item.partId === partId) : undefined;
+        const slotEntry = slot ? slot.entry : null;
+        const bagIcon = bagEntry ? bagEntry.iconKey : '';
+        const bagQuality = bagEntry ? bagEntry.quality : 0;
+        const slotIcon = slotEntry ? slotEntry.iconKey : '';
+        const slotQuality = slotEntry ? slotEntry.quality : 0;
+        return {
+            name: gear.name || rolePartName(partId),
+            partId,
+            iconKey: bagIcon || slotIcon,
+            quality: bagQuality || slotQuality || gear.rank || 1,
+            rank: gear.rank,
+            attack: gear.attack,
+            hpPercent: gear.hpPercent,
+            effects: gear.effects,
+        };
     }
 
     private async selectEquipPlan(ops: IRoleGemOperations, growth: IRoleGrowthOperations, session: number): Promise<void> {

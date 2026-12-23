@@ -21,6 +21,7 @@ import { LimitTimeActPage } from '../limitTimeAct/LimitTimeActPage';
 import { MailPage } from '../mail/MailPage';
 import { WallPage } from '../wall/view/WallPage';
 import { ChatPage } from '../chat/ChatPage';
+import { TowerRecruitPage } from '../tower/TowerRecruitPage';
 import { MainTabHost } from './MainTabHost';
 import { MainEntranceItemView } from './MainEntranceItemView';
 import { resolveAllRdExprs, type RdExprResolveResult } from '../rd/RdExprResolver';
@@ -63,6 +64,7 @@ export class MainEntranceList extends Component {
         [EntrancePopupKey.Chat]: ChatPage,
         [EntrancePopupKey.LimitTimeBuy]: LimitTimeActPage,
         [EntrancePopupKey.Wall]: WallPage,
+        [EntrancePopupKey.TowerRecruit]: TowerRecruitPage,
     };
 
     private items: MainEntranceItem[] = [];
@@ -172,6 +174,7 @@ export class MainEntranceList extends Component {
                 cellState != null && cellState.isCellUnlocked(chapter, cellId),
             isChapterCellPassed: (chapter: number, cellId: number) =>
                 cellState != null && cellState.isCellPassed(chapter, cellId),
+            isGuideStepCompleted: () => false,
         };
     }
 

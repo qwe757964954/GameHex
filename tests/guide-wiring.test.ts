@@ -223,9 +223,48 @@ test('样式与接线：描边不遮地块，底板和姓名牌复用九宫格�
     const root = node('GuideDialog');
     const view = comps(root).find(c => 'dialogBox' in c);
     for (const property of ['portraitNode', 'dialogBox', 'nameLabelNode', 'contentLabelNode', 'blockerNode',
-        'dimNode', 'tapHint', 'mapHint', 'focusRing', 'focusHand', 'debugSkipNode']) {
+        'dimNode', 'tapHint', 'mapHint', 'focusRing', 'focusHand', 'debugSkipNode',
+        'pinchHint', 'pinchBackdrop', 'pinchLeft', 'pinchRight', 'optionLayer', 'optionTemplate']) {
         assert.equal(d[view[property].__id__].__type__, 'cc.Node', property);
     }
+    assert.equal(d[view.pinchText.__id__].__type__, 'cc.Label', 'pinchText');
+    const componentBindings: Record<string, string> = {
+        portraitSprite: 'cc.Sprite',
+        portraitTransform: 'cc.UITransform',
+        nameText: 'cc.Label',
+        contentText: 'cc.RichText',
+        dialogTransform: 'cc.UITransform',
+        dialogWidget: 'cc.Widget',
+        namePlateTransform: 'cc.UITransform',
+        dimSprite: 'cc.Sprite',
+        hostTransform: 'cc.UITransform',
+        hintTransform: 'cc.UITransform',
+        blockerTransform: 'cc.UITransform',
+        focusGraphics: 'cc.Graphics',
+        ringOpacity: 'cc.UIOpacity',
+        pinchOpacity: 'cc.UIOpacity',
+        pinchLeftFinger: 'cc.Sprite',
+        pinchRightFinger: 'cc.Sprite',
+        pinchBackdropTransform: 'cc.UITransform',
+        optionTemplateSprite: 'cc.Sprite',
+    };
+    for (const [property, type] of Object.entries(componentBindings)) {
+        assert.equal(d[view[property].__id__].__type__, type, property);
+    }
+    for (const [property, type] of [['focusMaskSprites', 'cc.Sprite'], ['maskButtons', 'cc.Button'],
+        ['maskTransforms', 'cc.UITransform']] as const) {
+        assert.equal(view[property].length, view.focusMasks.length, `${property} 数量要与 focusMasks 一致`);
+        view[property].forEach((ref: { __id__: number }, index: number) => {
+            const component = d[ref.__id__];
+            assert.equal(component.__type__, type, `${property}[${index}]`);
+            assert.equal(component.node.__id__, view.focusMasks[index].__id__, `${property}[${index}] 要与 focusMasks 顺序对齐`);
+        });
+    }
+    assert.equal(d[view.nameText.__id__].node.__id__, view.nameLabelNode.__id__, 'nameText 挂在 NameLab 上');
+    assert.equal(d[view.contentText.__id__].node.__id__, view.contentLabelNode.__id__, 'contentText 挂在 ContentLab 上');
+    assert.equal(d[view.ringOpacity.__id__].node.__id__, view.focusRing.__id__, 'ringOpacity 挂在 FocusRing 上');
+    assert.equal(d[d[view.pinchLeftFinger.__id__].node.__id__]._name, 'Finger', 'pinchLeftFinger 指向 PinchLeft/Finger');
+    assert.equal(d[d[view.pinchRightFinger.__id__].node.__id__]._name, 'Finger', 'pinchRightFinger 指向 PinchRight/Finger');
     for (const n of d.filter(o => o.__type__ === 'cc.Node')) {
         assert.ok(comps(n).some(c => c.__type__ === 'cc.UITransform'), n._name);
         assert.equal(n._layer, 33554432, n._name);
@@ -237,10 +276,52 @@ test('样式与接线：描边不遮地块，底板和姓名牌复用九宫格�
     }
     const source = read('assets/script/app/guide/ui/GuideDialogView.ts');
     assert.doesNotMatch(source, /private advance\s*:|ensureBound|Phase\s*\+=|new Node\('DebugSkip'/);
+    const onLoad = /protected onLoad\(\): void \{([\s\S]*?)\n    \}/.exec(source);
+    assert.ok(onLoad, '找不到 onLoad');
+    assert.doesNotMatch(onLoad[1], /getComponent|addComponent|getChildByName/,
+        '预设组件的引用必须在 prefab 里绑定，onLoad 不许再 getComponent / getChildByName 查找');
     // `emit` 的第三个参数是**可选**的事件来源（`EventBus.emit(event, payload?, source?)`），
     // 只作为第二个参数透给 handler；`GuideController.onAdvance` 只读 `payload.stepId`。
     // 所以这里不拿 `, this` 当契约 —— 真正要钉的是「推进意图走事件、且带上当前 stepId」。
     assert.match(source, /emit\(GuideEvent\.Advance, \{ stepId: this\.stepId \}\)/);
+});
+
+test('双指提示整棵在 prefab 里：默认隐藏、层级与旧运行时创建一致、文字样式不回退', () => {
+    const d = JSON.parse(read('assets/bundles/main-pages/ui/Guide/GuideDialog.prefab'));
+    const node = (name: string, parentName?: string) => d.find((o: any) => o.__type__ === 'cc.Node' && o._name === name
+        && (!parentName || d[o._parent.__id__]._name === parentName));
+    const comps = (n: any) => n._components.map((c: any) => d[c.__id__]);
+    const root = node('GuideDialog');
+    const order = root._children.map((c: any) => d[c.__id__]._name as string);
+    assert.ok(order.indexOf('PinchBackdrop') > order.indexOf('Blocker'), '底衬条要在 Blocker 之上');
+    assert.ok(order.indexOf('PinchBackdrop') < order.indexOf('PinchHint'), '底衬条要垫在双指提示下面');
+    assert.ok(order.indexOf('PinchHint') < order.indexOf('DebugSkip'), '双指提示排在 DebugSkip 之前');
+    const backdrop = node('PinchBackdrop');
+    const hint = node('PinchHint');
+    assert.equal(backdrop._active, false, '底衬条默认隐藏');
+    assert.equal(hint._active, false, '双指提示默认隐藏');
+    assert.equal(hint._lpos.y, 130);
+    assert.ok(comps(hint).some((c: any) => c.__type__ === 'cc.UIOpacity' && c._opacity === 255), 'PinchHint 带 UIOpacity');
+    assert.equal(comps(backdrop).find((c: any) => c.__type__ === 'cc.Sprite')._color.a, 128, '底衬条黑色半透明');
+    for (const [name, x] of [['PinchLeft', -34], ['PinchRight', 34]]) {
+        const side = node(name, 'PinchHint');
+        assert.equal(side._lpos.x, x);
+        const ring = comps(side).find((c: any) => c.__type__ === 'cc.Sprite');
+        assert.equal(ring._type, 0);
+        assert.equal(ring._sizeMode, 0);
+        assert.equal(ring._isTrimmedMode, false);
+        const finger = d.find((o: any) => o.__type__ === 'cc.Node' && o._name === 'Finger' && o._parent.__id__ === d.indexOf(side));
+        assert.ok(finger, `${name} 缺少 Finger 子节点`);
+        const dot = comps(finger).find((c: any) => c.__type__ === 'cc.Sprite');
+        assert.equal(dot._spriteFrame, null, '指肚圆点由 onLoad 赋 getSharedCircleFrame()');
+    }
+    const text = node('Text', 'PinchHint');
+    const label = comps(text).find((c: any) => c.__type__ === 'cc.Label');
+    assert.equal(label._string, '放大地图');
+    assert.equal(label._fontSize, 30);
+    assert.equal(label._lineHeight, 36);
+    assert.equal(label._enableOutline, true);
+    assert.equal(label._outlineWidth, 3);
 });
 
 test('光圈坐标：取之前必须刷新世界矩阵（分帧建格时 worldPosition 是脏的）', () => {
@@ -329,7 +410,7 @@ test('解锁分裂菇 + 更换阵容引导（11-1~11-5 / D21~D25）：332 通关
 
     // 第一段（11-1）：分裂菇卡由 `CardLineupCard` 运行时锚点单孔高亮（`CardList/Card_68014`）。
     assert.match(read('assets/script/app/card/CardLineupCard.ts'),
-        /this\.guideAnchor\.key = `CardList\/Card_\$\{card\.id\}`;/);
+        /this\.guideAnchor\.setFocus\(`CardList\/Card_\$\{card\.id\}`\);/);
     assert.match(read('assets/script/app/bootstrap/guide/GuideComposition.ts'),
         /const alsoCard = anchor\.alsoKey \? \/\^CardList\\\/Card_\(\\d\+\)\$\/\.exec\(anchor\.alsoKey\) : null;[\s\S]{0,160}?revealGuideCard\(alsoCard\[1\]\)/,
         '第二个孔是虚拟卡库里的卡时也要先滚进视口（`alsoKey` 口径仍保留给多孔面板）');
@@ -337,17 +418,15 @@ test('解锁分裂菇 + 更换阵容引导（11-1~11-5 / D21~D25）：332 通关
     // 第三段（11-3）：详情页返回按钮在 `onInit` 运行时挂锚点，点击上报 `cardDetailBackTapped:<当前卡 id>`。
     const detail = read('assets/script/app/card/CardUpgradePage.ts');
     assert.match(detail,
-        /const backAnchor = this\.closeButton\.node\.getComponent\(GuideFocusAnchor\) \?\? this\.closeButton\.node\.addComponent\(GuideFocusAnchor\);/,
-        '详情页返回按钮必须挂 GuideFocusAnchor');
-    assert.match(detail, /backAnchor\.key = LINEUP_GUIDE_BACK_FOCUS;/, '返回按钮锚点 key 与 guideStep.focusNode 同源');
+        /GuideFocusAnchor\.attach\(this\.closeButton\.node, LINEUP_GUIDE_BACK_FOCUS\);/,
+        '详情页返回按钮必须通过 GuideFocusAnchor 组件挂载并绑定 key');
     assert.match(detail, /private onCloseClick\(\): void \{[\s\S]{0,220}?reportGuideComplete\(LINEUP_GUIDE_BACK_COND, cardId\);/,
         '点返回必须上报 cardDetailBackTapped（11-3 的完成判据）');
 
     // 第四段（11-4）：卡牌页「队伍编辑」按钮只亮自己（不再双孔指分裂菇卡），点击上报 teamEditTapped。
     const page = read('assets/script/app/card/CardLineupPage.ts');
-    assert.match(page, /node\.getComponent\(GuideFocusAnchor\) \?\? node\.addComponent\(GuideFocusAnchor\)/,
-        '队伍编辑按钮必须在页面加载时挂 GuideFocusAnchor');
-    assert.match(page, /anchor\.key = LINEUP_GUIDE_FOCUS/, '锚点 key 必须与 guideStep.focusNode 同源');
+    assert.match(page, /GuideFocusAnchor\.attach\(node, LINEUP_GUIDE_FOCUS\);/,
+        '队伍编辑按钮必须在页面加载时通过 GuideFocusAnchor.attach 挂载并绑定 key');
     assert.doesNotMatch(page, /anchor\.(alsoKey|handKey) = /,
         '解锁分裂菇已拆成前一段（11-1 单独亮卡），队伍编辑步只挖按钮这一个孔');
     assert.match(page, /private onTeamEditClick\(\): void \{[\s\S]{0,260}?reportGuideComplete\(LINEUP_GUIDE_COND\)/,

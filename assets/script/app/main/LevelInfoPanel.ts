@@ -73,7 +73,7 @@ export class LevelInfoPanel extends PopupBase {
     }
 
     applyContent(content: ILevelInfoContent): void {
-        this.guideAnchor.key = content.levelId === null ? '' : `LevelList/Item_${content.levelId}`;
+        this.guideAnchor.setFocus(content.levelId === null ? '' : `LevelList/Item_${content.levelId}`);
         this.titleLabel.string = content.title;
         this.hintButton.node.active = content.hasTip;
         this.objectiveLabel.string = content.objective;

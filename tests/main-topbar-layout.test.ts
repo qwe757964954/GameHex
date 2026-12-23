@@ -216,3 +216,48 @@ test('征收倒计时：黄色 + 加粗 + 描边，且节点宽度放得下 8 �
     assert.ok(rect.width >= textWidth,
         `倒计时节点宽 ${rect.width} 放不下 8 个字（估算 ${textWidth}）`);
 });
+
+test('顶栏右上入口排包含招募神灯图标，五入口互不重叠并绑定独立按钮', () => {
+    const objects = loadPrefab();
+    const top = findNode(objects, 'TopHud');
+    const childNames = (top._children ?? []).map((ref: { __id__: number }) => objects[ref.__id__]._name as string);
+    for (const name of ['Friend', 'Mail', 'Rank', 'Invite', 'Recruit', 'FriendLabel', 'MailLabel', 'RankLabel', 'InviteLabel', 'RecruitLabel']) {
+        assert.ok(childNames.includes(name), `TopHud 缺少 ${name}`);
+    }
+    const iconNames = ['Friend', 'Mail', 'Rank', 'Invite', 'Recruit'];
+    const iconRects = iconNames.map((name) => horizontalRect(objects, name));
+    const bar = horizontalRect(objects, 'EntryBar');
+    const arrow = horizontalRect(objects, 'Arrow');
+    for (let index = 0; index < iconRects.length; index += 1) {
+        const rect = iconRects[index];
+        assert.ok(rect.left >= bar.left - 2, `${iconNames[index]} 超出 EntryBar 左侧`);
+        assert.ok(rect.right <= arrow.left + 1, `${iconNames[index]} 压到 Arrow`);
+        if (index > 0) assert.ok(rect.left >= iconRects[index - 1].right, `${iconNames[index]} 与左侧图标重叠`);
+    }
+    const labelRects = iconNames.map((name) => horizontalRect(objects, name + 'Label'));
+    for (let index = 1; index < labelRects.length; index += 1) {
+        assert.ok(labelRects[index].left >= labelRects[index - 1].right - 0.5, `第 ${index + 1} 个入口文字与左侧文字重叠`);
+    }
+    const recruit = findNode(objects, 'Recruit');
+    const button = componentOf(objects, recruit, 'cc.Button');
+    const sprite = componentOf(objects, recruit, 'cc.Sprite');
+    assert.ok(button && sprite, 'Recruit 需要 cc.Button 与 cc.Sprite');
+    const meta = JSON.parse(readFileSync(assetPath('image/main/hud/hud_entry_recruit.png.meta'), 'utf8'));
+    assert.equal(sprite!._spriteFrame.__uuid__, `${meta.uuid}@f9941`, 'Recruit 使用神灯图标');
+    const entries = top._components
+        .map((ref: { __id__: number }) => objects[ref.__id__])
+        .find((component: Raw) => component.friendButton && component.mailButton);
+    const recruitButton = componentOf(objects, recruit, 'cc.Button');
+    assert.ok(entries && entries.recruitButton.__id__ === objects.indexOf(recruitButton!));
+    const recruitLabelNode = findNode(objects, 'RecruitLabel');
+    const recruitLabel = recruitLabelNode._components
+        .map((ref: { __id__: number }) => objects[ref.__id__])
+        .find((component: Raw) => component.__type__ === 'cc.Label');
+    assert.equal(recruitLabel._string, '招募');
+    const toggle = top._components
+        .map((ref: { __id__: number }) => objects[ref.__id__])
+        .find((component: Raw) => component.inviteLabel && component.rankLabel);
+    assert.ok(toggle && toggle.recruit && toggle.recruitLabel, 'MainTopHudToggle 需要绑定 Recruit / RecruitLabel');
+    assert.equal(toggle.recruit.__id__, objects.indexOf(recruit));
+    assert.equal(toggle.recruitLabel.__id__, objects.indexOf(recruitLabelNode));
+});

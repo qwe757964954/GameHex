@@ -1,4 +1,4 @@
-import { Layers, type Node, type SpriteFrame } from 'cc';
+import { Layers, type Node, type Prefab, type SpriteFrame } from 'cc';
 import {
     GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS,
     GUIDE_INTRO_SKIP_NORMAL_RESOURCE,
@@ -27,6 +27,7 @@ export interface GuideIntroVideoLaunchInput {
     readonly config: GuideIntroVideoConfig;
     readonly canvas: Node;
     readonly skipFrames: GuideIntroSkipFrames | null;
+    readonly prefab: Prefab | null;
 }
 
 export class GuideIntroVideoLauncher {
@@ -56,9 +57,11 @@ export class GuideIntroVideoLauncher {
         const coordinator = new GuideIntroVideoCoordinator({
             createPlayer: createGuideIntroPlayer,
             mountSkipLayer: (onSkip) => {
+                const prefab = this.input.prefab;
+                if (!prefab) return null;
                 const normalFrame = this.input.skipFrames?.normal ?? null;
                 const pressedFrame = this.input.skipFrames?.pressed ?? normalFrame;
-                const view = GuideIntroVideoView.mount(canvas, {
+                const view = GuideIntroVideoView.mount(prefab, canvas, {
                     normalFrame,
                     pressedFrame,
                     layout: skipLayout,
@@ -82,7 +85,7 @@ export class GuideIntroVideoLauncher {
                 },
                 ...(skipImageUrls ? { skipImageUrls } : {}),
                 canvasHost: canvas,
-            }, resolveGuideIntroTimeoutMs(this.input.config));
+            }, this.preparation.remaining(resolveGuideIntroTimeoutMs(this.input.config)));
         } finally {
             if (this.coordinator === coordinator) this.coordinator = null;
             coordinator.dispose();

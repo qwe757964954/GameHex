@@ -104,15 +104,17 @@ export enum LineupBoardIntent {
     Toggle = 'toggle',
     Preset = 'preset',
     Reset = 'reset',
+    AutoDeploy = 'autoDeploy',
     Save = 'save',
     QualityBonus = 'qualityBonus',
 }
 
-/** 布阵弹窗的操作意图：点卡切换、切方案、一键下阵、保存、打开品质加成说明。 */
+/** 布阵弹窗的操作意图：点卡切换、切方案、一键下阵、一键上阵、保存、打开品质加成说明。 */
 export type LineupBoardIntentEvent = (
     { readonly kind: LineupBoardIntent.Toggle; readonly cardId: string } |
     { readonly kind: LineupBoardIntent.Preset; readonly index: number } |
     { readonly kind: LineupBoardIntent.Reset } |
+    { readonly kind: LineupBoardIntent.AutoDeploy } |
     { readonly kind: LineupBoardIntent.Save } |
     { readonly kind: LineupBoardIntent.QualityBonus }
 );

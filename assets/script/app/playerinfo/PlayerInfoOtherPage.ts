@@ -1,4 +1,4 @@
-import { _decorator, Button, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Button, Label, Node, Sprite, SpriteFrame, sp } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { PopupCloseReason } from '../../framework/ui/PopupDef';
 import { ChatPage } from '../chat/ChatPage';
@@ -8,10 +8,13 @@ import { PanelHeader } from '../common/PanelHeader';
 import { friendRepository, type IFriendRepository, type IFriendSnapshot } from '../friend/FriendRepository';
 import { HeadArt } from '../HeadArt';
 import { GameNet } from '../net/GameNet';
-import { buildOtherListData, formatBattleLevel, formatPower, formatServerWithParen, formatUid, formatUnionName, writeFailText, type IOtherEquipEntry } from './PlayerInfoTable';
+import { buildOtherListData, formatBattleLevel, formatLevel, formatPower, formatServerWithParen, formatUid, formatUnionName, writeFailText, type IOtherEquipEntry } from './PlayerInfoTable';
 import { PLAYER_INFO_TEXTS } from './PlayerInfoTexts';
 import { toIdString, NetRequestStatus } from '../net/RequestGuard';
 import { playerInfoRepository, type IPlayerInfoRepository, type IPlayerInfoSnapshot } from './PlayerInfoRepository';
+import { RoleBagArtKind, loadRoleBagIconSprite, loadRoleQualityFrame } from '../role/RoleArtLoader';
+import { ROLE_GEM_SOCKET_COUNT, roleEquipIconScale } from '../role/RoleTypes';
+import { roleRepository } from '../role/RoleRepository';
 
 const { ccclass, property } = _decorator;
 
@@ -27,8 +30,11 @@ export class PlayerInfoOtherPage extends PopupBase {
     @property({ type: PanelHeader, tooltip: 'TitleRibbon：标题栏（木牌 + 标题 + 关闭钮）' })
     header: PanelHeader = null!;
 
-    @property({ type: Sprite, tooltip: 'HeadBox/HeadIcon：头像（80×74）' })
+    @property({ type: Sprite, tooltip: 'HeadBox/PortraitMask/HeadIcon：头像' })
     headIcon: Sprite = null!;
+
+    @property(Label)
+    levelBadgeLabel: Label = null!;
 
     @property({ type: Label, tooltip: 'NameLabel：玩家名' })
     nameLabel: Label = null!;
@@ -48,11 +54,38 @@ export class PlayerInfoOtherPage extends PopupBase {
     @property({ type: Label, tooltip: 'UnionLabel：联盟名' })
     unionLabel: Label = null!;
 
-    @property({ type: Node, tooltip: 'ModelHost：骨骼模型占位容器（暂不渲染）' })
+    @property({ type: Node, tooltip: 'ModelHost：角色展示容器' })
     modelHost: Node | null = null;
+
+    @property(sp.Skeleton)
+    heroSkeleton: sp.Skeleton = null!;
+
+    @property(sp.SkeletonData)
+    defaultHeroSkin: sp.SkeletonData = null!;
 
     @property({ type: [Node], tooltip: 'EquipSlots：6 个装备格（按部位号顺序）' })
     equipSlots: Node[] = [];
+
+    @property([Sprite])
+    equipFrames: Sprite[] = [];
+
+    @property([Sprite])
+    equipIcons: Sprite[] = [];
+
+    @property([Label])
+    equipLevels: Label[] = [];
+
+    @property([Sprite])
+    gemSprites: Sprite[] = [];
+
+    @property(SpriteFrame)
+    emptyEquipFrame: SpriteFrame = null!;
+
+    @property(SpriteFrame)
+    emptyGemFrame: SpriteFrame = null!;
+
+    @property(SpriteFrame)
+    filledGemFrame: SpriteFrame = null!;
 
     @property({ type: Node, tooltip: 'ListHost：底部列表容器' })
     listHost: Node | null = null;
@@ -68,6 +101,15 @@ export class PlayerInfoOtherPage extends PopupBase {
 
     @property({ type: Label, tooltip: 'FriendBtn/Label：好友按钮文字' })
     friendLabel: Label = null!;
+
+    @property(Sprite)
+    friendPlate: Sprite = null!;
+
+    @property(SpriteFrame)
+    friendAddFrame: SpriteFrame = null!;
+
+    @property(SpriteFrame)
+    friendPendingFrame: SpriteFrame = null!;
 
     @property({ type: Node, tooltip: 'ChatBtn：私聊' })
     chatButton: Node = null!;
@@ -154,25 +196,69 @@ export class PlayerInfoOtherPage extends PopupBase {
         this.headFrame = headFrame;
 
         this.present(other.snapshot);
+        await Promise.all([this.presentEquip(other.snapshot, revision), this.presentHero(other.snapshot, revision)]);
     }
 
     private present(snapshot: IPlayerInfoSnapshot): void {
         this.headIcon.spriteFrame = this.headFrame;
+        this.levelBadgeLabel.string = formatLevel(snapshot.level);
 
         this.nameLabel.string = snapshot.roleName;
         this.uidLabel.string = formatUid(snapshot.roleId);
         this.serverLabel.string = formatServerWithParen(snapshot.serverName);
         this.attackLabel.string = formatPower(snapshot.power);
         this.battleLevelLabel.string = formatBattleLevel(snapshot.battleLevel);
-        this.unionLabel.string = formatUnionName(snapshot.unionName);
+        this.unionLabel.string = formatUnionName(snapshot.unionName) || PLAYER_INFO_TEXTS.otherNoUnion;
 
-        this.presentEquip();
         this.presentButtons();
     }
 
-    private presentEquip(): void {
-        for (const node of this.equipSlots) {
-            if (node) node.active = true;
+    private async presentEquip(snapshot: IPlayerInfoSnapshot, revision: number): Promise<void> {
+        const loads = this.equipSlots.map(async (node, index) => {
+            node.active = true;
+            const entry = snapshot.equip.find(item => item.slot === index + 1);
+            const frame = this.equipFrames[index];
+            const icon = this.equipIcons[index];
+            const level = this.equipLevels[index];
+            frame.spriteFrame = this.emptyEquipFrame;
+            icon.spriteFrame = null;
+            level.string = '';
+            for (let i = 0; i < ROLE_GEM_SOCKET_COUNT; i++) {
+                const gem = this.gemSprites[index * ROLE_GEM_SOCKET_COUNT + i];
+                const filled = entry && (entry.gemOrders ? entry.gemOrders.includes(i + 1) : i < entry.gemCount);
+                gem.spriteFrame = filled ? this.filledGemFrame : this.emptyGemFrame;
+            }
+            if (!entry) return;
+            const [qualityFrame, equipIcon] = await Promise.all([
+                loadRoleQualityFrame(entry.quality),
+                loadRoleBagIconSprite(RoleBagArtKind.Equip, entry.icon),
+            ]);
+            if (!this.alive || revision !== this.loadRevision) return;
+            frame.spriteFrame = qualityFrame ?? this.emptyEquipFrame;
+            icon.spriteFrame = equipIcon;
+            const scale = roleEquipIconScale(entry.icon);
+            icon.node.setScale(scale, scale, 1);
+            level.string = entry.level > 0 ? `Lv.${entry.level}` : '';
+        });
+        await Promise.all(loads);
+    }
+
+    private async presentHero(snapshot: IPlayerInfoSnapshot, revision: number): Promise<void> {
+        let skin = this.defaultHeroSkin;
+        if (snapshot.skinId) {
+            try {
+                const path = await roleRepository.leadSkinModel(snapshot.skinId);
+                if (!this.alive || revision !== this.loadRevision) return;
+                if (path) skin = (await this.assets.load(path, sp.SkeletonData)) ?? skin;
+            } catch (error) {
+                if (!this.alive || revision !== this.loadRevision) return;
+                console.warn('[PlayerInfo] 角色皮肤加载失败', error);
+            }
+        }
+        if (!this.alive || revision !== this.loadRevision) return;
+        if (this.heroSkeleton.skeletonData !== skin) {
+            this.heroSkeleton.skeletonData = skin;
+            this.heroSkeleton.setAnimation(0, 'idle', true);
         }
     }
 
@@ -181,6 +267,7 @@ export class PlayerInfoOtherPage extends PopupBase {
         this.friendLabel.string = this.isFriend
             ? T.otherFriendButtonActive
             : this.isApplied ? T.otherFriendButtonApplied : T.otherFriendButton;
+        this.friendPlate.spriteFrame = this.isFriend || this.isApplied ? this.friendPendingFrame : this.friendAddFrame;
         this.blackLabel.string = this.isBlack ? T.otherBlackButtonActive : T.otherBlackButton;
     }
 

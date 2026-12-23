@@ -260,8 +260,31 @@ function createPage() {
             peekSkillIcon: (iconName: string) => skillIconFrames.get(iconName) ?? null,
         };
         if (name === './CardUpgradeCost') return { upgradeButtonText: () => '升级' };
-        // 详情返回按钮的引导锚点（§232 11-3）：沙盒里只需要能挂上 key / shownAt 的组件桩。
-        if (name.endsWith('/GuideFocusAnchor')) return { GuideFocusAnchor: class { key = ''; shownAt = 0; } };
+        // 详情返回按钮的引导锚点（§232 11-3）：沙盒桩提供组件化的挂载 / 声明接口。
+        if (name.endsWith('/GuideFocusAnchor')) {
+            class GuideFocusAnchorStub {
+                key = '';
+                shownAt = 0;
+                setFocus(key: string, options: { priority?: number } = {}) {
+                    if (!key) return this.clearFocus();
+                    this.key = key;
+                    this.shownAt = options.priority ?? this.shownAt + 1;
+                    return this;
+                }
+                clearFocus() {
+                    this.key = '';
+                    this.shownAt = 0;
+                    return this;
+                }
+                static attach(node: { isValid?: boolean; getComponent: (type: unknown) => unknown; addComponent: (type: new () => unknown) => unknown }, key: string) {
+                    if (!node?.isValid) return null;
+                    const anchor = (node.getComponent(GuideFocusAnchorStub) ?? node.addComponent(GuideFocusAnchorStub)) as GuideFocusAnchorStub;
+                    anchor.setFocus(key);
+                    return anchor;
+                }
+            }
+            return { GuideFocusAnchor: GuideFocusAnchorStub };
+        }
         if (name.endsWith('/GuideLineupConfig')) return { LINEUP_GUIDE_BACK_COND: 'cardDetailBackTapped', LINEUP_GUIDE_BACK_FOCUS: 'CardDetail/Back' };
         if (name.endsWith('/GuideEvents')) return { reportGuideComplete: () => {} };
         if (name === './CardDetailPresenter') return { milestoneAnchorIndex };
@@ -283,7 +306,7 @@ function createPage() {
     page.upgradeLabel = { color: { clone: () => 'label-color' } };
     page.upgradeButtonSprite = { grayscale: false };
     for (const field of ['closeButton', 'previousButton', 'nextButton', 'upgradeButton', 'expIconButton']) {
-        page[field] = { node: { on() {}, getComponent: () => null, addComponent: (type: new () => object) => new type() } };
+        page[field] = { node: { isValid: true, on() {}, getComponent: () => null, addComponent: (type: new () => object) => new type() } };
     }
     page.onInit();
     page.heroSprite = {};

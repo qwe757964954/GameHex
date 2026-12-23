@@ -48,6 +48,7 @@ import type { RankMatchPreviewMode } from './RankMatchPreview';
 import { createRoleSkinPopupComposition } from './RoleSkinPopupComposition';
 import { createTreasurePopupComposition } from './TreasurePopupComposition';
 import { createTowerPopupComposition } from './TowerPopupComposition';
+import { createTowerRecruitComposition } from './TowerRecruitComposition';
 import { createCardPopupComposition } from './card/CardPopupComposition';
 import { createLeaguePopupComposition } from './LeaguePopupComposition';
 import { createLeagueCreatePopupComposition } from './LeagueCreatePopupComposition';
@@ -261,6 +262,7 @@ export class ProcedureBootstrap extends Component {
                 ?? createRoleSkinPopupComposition(manager.context, view)
                 ?? createTreasurePopupComposition(manager.context, view)
                 ?? createTowerPopupComposition(manager.context, view)
+                ?? createTowerRecruitComposition(manager.context, view)
                 ?? createMonthCardGiftPopupComposition(manager.context, view));
     }
     private registerRoutes(manager: ProcedureManager): void {

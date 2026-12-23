@@ -967,6 +967,7 @@ export class PopupBase extends Component {
     }
 
     onDestroy(): void {
+        const pendingClose = this._closeHandled ? null : this._params?.onClose ?? null;
         this._resourceScope.dispose();
         this._callbackOwners?.removeCallerListener(this);
         this._callbackOwners = null;
@@ -980,5 +981,12 @@ export class PopupBase extends Component {
         this._openContext?.cancel();
         this._openContext = null;
         this._lifecycleState = PopupLifecycleState.Closed;
+        if (pendingClose) {
+            try {
+                pendingClose(PopupCloseReason.Force);
+            } catch (error) {
+                console.error(`[PopupBase] ${this.className} onClose 回调抛错`, error);
+            }
+        }
     }
 }

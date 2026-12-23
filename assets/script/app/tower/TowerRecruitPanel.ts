@@ -1,6 +1,8 @@
 import { _decorator, Button, Component, game, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
-import { TowerEvent, TowerIntent, type RecruitArt, type TowerIntentEvent } from './TowerEvents';
+import {
+    TowerRecruitEvent, TowerRecruitIntent, type RecruitArt, type TowerRecruitIntentEvent,
+} from './TowerRecruitEvents';
 import type { TowerViewState } from './TowerModel';
 import {
     RecruitAction, recruitCardView, recruitDetailView, type RecruitViewState,
@@ -185,13 +187,13 @@ export class TowerRecruitPanel extends Component {
     }
 
     private select(index: number): void {
-        const event: TowerIntentEvent = { kind: TowerIntent.Select, index };
-        EventMgr.instance.emit(TowerEvent.Intent, event);
+        const event: TowerRecruitIntentEvent = { kind: TowerRecruitIntent.Select, index };
+        EventMgr.instance.emit(TowerRecruitEvent.Intent, event);
     }
 
     private emit(action: RecruitAction): void {
-        const event: TowerIntentEvent = { kind: TowerIntent.Recruit, action };
-        EventMgr.instance.emit(TowerEvent.Intent, event);
+        const event: TowerRecruitIntentEvent = { kind: TowerRecruitIntent.Action, action };
+        EventMgr.instance.emit(TowerRecruitEvent.Intent, event);
     }
 
     private onCard(button: Button): void {

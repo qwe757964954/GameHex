@@ -346,7 +346,7 @@ test('关卡界面组件：掉落交给虚拟列表（先 active 再 setTotalCou
     for (const key of ['titleLabel', 'objectiveLabel', 'occupyLabel', 'recommendLabel', 'fightLabel', 'fightCostLabel']) {
         panel[key] = labelStub();
     }
-    panel.guideAnchor = { key: '' };
+    panel.guideAnchor = { key: '', setFocus(key: string) { this.key = key; return this; } };
     panel.fightCostRoot = nodeStub();
     // 费用图标（`BtnPrimary/CostIcon`）：2026-10-28 起由 `applyContent` 按 `staminaIcon` 现贴，
     // 不许再靠 prefab 里焊死的硬币图 ⇒ 这里必须桩出 `spriteFrame` 与 `node.active`。

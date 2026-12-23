@@ -14,6 +14,7 @@ import { CacheMgr } from '../cache/CacheMgr';
 import { GameNet } from '../net/GameNet';
 import { toCount, toIdString, NetRequestStatus } from '../net/RequestGuard';
 import { type IEquipRow, equipPartOf, normalizeEquipRows } from '../role/RoleTable';
+import { ROLE_GEM_SOCKET_COUNT } from '../role/RoleTypes';
 import type { IOtherEquipEntry } from './PlayerInfoTable';
 import {
     buildHeadIdList,
@@ -31,6 +32,7 @@ export interface IPlayerInfoSnapshot {
     readonly img: number;
     readonly platformImg: string;
     readonly headFrame: number;
+    readonly skinId?: number;
     readonly level: number;
     readonly exp: number;
     readonly expMax: number;
@@ -204,6 +206,7 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
                 img: toCount(r.img),
                 platformImg: toText(r.platformImg),
                 headFrame: toCount(r.headFrame),
+                skinId: toCount(r.skinId),
                 level: Math.max(1, r.level ?? 1),
                 exp: 0,
                 expMax: 0,
@@ -335,6 +338,10 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
             const part = equipPartOf(raw, equipByResId);
             if (!part) continue;
             const level = tableNumber((raw as Record<string, unknown> | null)?.level, 0);
+            const gems = (raw as CmdEquipLook).tlCmdGemInfo;
+            const gemOrders = Array.isArray(gems) ? gems.filter(gem => gem &&
+                /^[1-9]\d*$/.test(toIdString(gem.gemId)) && Number.isInteger(gem.order) &&
+                gem.order > 0 && gem.order <= ROLE_GEM_SOCKET_COUNT).map(gem => gem.order) : undefined;
             out.push({
                 slot: part.type,
                 equipId: part.equipId,
@@ -342,6 +349,7 @@ class PlayerInfoRepositoryImpl implements IPlayerInfoRepository {
                 quality: part.quality,
                 level: Math.max(0, Math.floor(level)),
                 gemCount: part.gemCount,
+                ...(gemOrders ? { gemOrders } : {}),
             });
         }
         return out;

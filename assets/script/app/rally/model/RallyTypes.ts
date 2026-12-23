@@ -49,6 +49,8 @@ export interface IRallyMember {
     readonly name: string;
     readonly avatarId: string;
     readonly power: number;
+    readonly level: number;
+    readonly serverId: string;
 }
 
 export interface IRallyTeam {
@@ -103,6 +105,12 @@ export interface IRallyInviteTarget {
     readonly level: number;
     readonly power: string;
     readonly online: boolean;
+    readonly avatarId?: string;
+}
+
+export enum RallyInviteTab {
+    Friend = 'friend',
+    Recommend = 'recommend',
 }
 
 export interface IRallyAutoJoinServerState {

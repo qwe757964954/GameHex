@@ -894,6 +894,11 @@
                     "label": "章节格子通关"
                 },
                 {
+                    "key": "GuideStep",
+                    "value": "guideStep",
+                    "label": "新手引导步骤完成"
+                },
+                {
                     "key": "RoleCreateDays",
                     "value": "roleCreateDays",
                     "label": "创角天数"

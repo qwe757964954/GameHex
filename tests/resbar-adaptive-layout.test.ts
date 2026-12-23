@@ -164,7 +164,7 @@ test('CmdRole 无关字段推送命中 diff 守卫，不重复渲染槽位或重
     assert.equal(f.slots[0].value, '450');
 });
 
-test('共享 ResBar 预挂 Layout 与 Widget，全部 7 个宿主均启用自带 Widget 且无重复挂载组件', () => {
+test('共享 ResBar 预挂 Layout 与 Widget，全部 8 个宿主均启用自带 Widget 且无重复挂载组件', () => {
     const shared = JSON.parse(readFileSync('assets/resources/ui/common/ResBar.prefab', 'utf8'));
     const resBarUuid = JSON.parse(readFileSync('assets/resources/ui/common/ResBar.prefab.meta', 'utf8')).uuid;
     const widgetFileId = '3f0PLZaXZDkraRcjCVZH2U';
@@ -181,6 +181,7 @@ test('共享 ResBar 预挂 Layout 与 Widget，全部 7 个宿主均启用自带
         'assets/bundles/main-pages/ui/card/CardSkill.prefab',
         'assets/bundles/main-pages/ui/card/MineUpgrade.prefab',
         'assets/bundles/main-pages/ui/Tower/TowerPage.prefab',
+        'assets/bundles/main-pages/ui/Tower/TowerRecruitPage.prefab',
         'assets/bundles/main-pages/ui/Wall/WallPage.prefab',
     ];
     for (const hostPath of hosts) {

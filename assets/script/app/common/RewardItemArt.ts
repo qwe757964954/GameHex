@@ -12,6 +12,7 @@ import {
     type IGemTables,
 } from './GemReward';
 import {
+    normalizeRewardResId,
     parseEquipRows,
     ResBarCell,
     resBarCellOfRefId,
@@ -93,10 +94,11 @@ export function isRewardItemGemSync(resId: number, qualityOverride: number): boo
 }
 
 export async function resolveRewardItemArt(
-    resId: number,
+    rawResId: number,
     qualityOverride: number,
     iconOverride: string,
 ): Promise<IRewardItemArt> {
+    const resId = normalizeRewardResId(rawResId);
     await (tablesLoading ??= loadTables());
     const gem = gemRewardOf(resId, qualityOverride, gemTables);
     const cell = resBarCellOfRefId(resId, propRows, itemRows);

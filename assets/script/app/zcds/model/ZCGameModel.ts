@@ -128,11 +128,10 @@ import {
     type IZCTowerPassivePlan,
     type ZCUnitStatPatch,
 } from './ZCModifierRuntime';
-import { getPvpQualityBonuses, type ZCPvpRarityModifier, ZCPvpTileType } from './ZCPvpTileRules';
+import { getPvpQualityBonuses, type ZCPvpRarityModifier, type ZCPvpSeatDrawRules, ZCPvpTileType } from './ZCPvpTileRules';
 import {
     countBarracksRarities,
     resolvePvpQualityBonusRates,
-    type ZCPvpQualityBonusRates,
 } from './ZCPvpQualityBonus';
 import type { ZCSkillRuntimeDefinition } from './ZCSkillRuntime';
 import { ZCStatusSystem } from './ZCStatusEffect';
@@ -400,7 +399,7 @@ export class ZCGameModel {
     private readonly npcRarityModifier: ZCPvpRarityModifier | null;
 
     /** 玩家上阵兵营卡的品质加成率（`pvpQualityBonus`）；未触发档位时为 null。 */
-    private readonly playerQualityBonusRates: ZCPvpQualityBonusRates | null;
+    private readonly playerDrawRules: Partial<Record<ZCOwner, ZCPvpSeatDrawRules | null>> = {};
 
     private readonly npcOwners: readonly ZCOwner[];
 
@@ -449,12 +448,14 @@ export class ZCGameModel {
         this.npcRarityModifier = gradeProModifier && Object.keys(gradeProModifier).length > 0
             ? gradeProModifier
             : null;
-        // 只统计玩家本局出战牌库里的兵营卡（= 已保存上阵位；金矿/主城等系统卡被过滤）。
-        const playerDeck = this.config.ownerDecks?.player ?? this.config.playerDeck;
-        this.playerQualityBonusRates = resolvePvpQualityBonusRates(
-            countBarracksRarities(playerDeck),
-            getPvpQualityBonuses(),
-        );
+        // 托管只接管决策。品质加成按各自的服务端阵容独立计算，保留玩家保底。
+        const qualityBonuses = getPvpQualityBonuses();
+        const managed = this.config.map.rallyAutoJoin;
+        for (const owner of this.activeOwners) {
+            if (owner !== ZCOwner.Player && !(managed && managed.owners.includes(owner))) continue;
+            const qualityBonusRates = resolvePvpQualityBonusRates(countBarracksRarities(this.deckFor(owner)), qualityBonuses);
+            this.playerDrawRules[owner] = qualityBonusRates ? { qualityBonusRates } : null;
+        }
         this.npcOwners = this.config.npcOwners ?? [];
         this.outcomeContext = {
             rallyBossOwner: this.config.map.rallyBossOwner,
@@ -695,8 +696,8 @@ export class ZCGameModel {
             unitCount: this.services.unitCount,
             spawnUnit: this.services.spawnUnit,
 
-            drawRulesOf: (owner) => (owner === ZCOwner.Player
-                ? (this.playerQualityBonusRates ? { qualityBonusRates: this.playerQualityBonusRates } : null)
+            drawRulesOf: (owner) => (owner === ZCOwner.Player || this.config.map.rallyAutoJoin?.owners.includes(owner)
+                ? this.playerDrawRules[owner] ?? null
                 : { rarityModifier: this.npcRarityModifier, goldPity: false, rarityFallback: true }),
             ownerBuildingLevels: this.config.ownerBuildingLevels,
             ownerWallSkills: this.config.ownerWallSkills,

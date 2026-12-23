@@ -95,6 +95,19 @@ test('★播放器行为：演完把锁藏起来并复位，`dt` 累加（不读
     assert.equal(node.opacity.opacity, 255, '透明度要还原，别让下一次解锁从半透明开始');
 });
 
+test('同一条锁重复 play 不重置进度（底栏锁态重算 / 释放后重复 setEnabled 不打断抖动消失）', () => {
+    const node = makeFakeLock();
+    const player = new LockBreakPlayer();
+    player.play(node as unknown as Parameters<LockBreakPlayer['play']>[0]);
+    player.update(0.2);
+    player.play(node as unknown as Parameters<LockBreakPlayer['play']>[0]);
+    assert.equal(player.playing, true);
+    assert.ok(node.scaleX > 1, '已在播时再 play 不回退到第 0 帧');
+    player.update(0.22);
+    assert.equal(player.playing, false, '累计 0.42s 照常演完');
+    assert.equal(node.active, false);
+});
+
 test('中断：换格 / 提前解锁时 stop 立刻收锁，不留半截缩放', () => {
     const node = makeFakeLock();
     const player = new LockBreakPlayer();

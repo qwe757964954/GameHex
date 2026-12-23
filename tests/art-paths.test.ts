@@ -109,14 +109,14 @@ test('卡牌阵容 / 布阵的每张图都在它自己的根目录下', () => {
 
 test('主城七格文案配置与 prefab 绑定的新图标资源齐全', () => {
     const group = MAIN_TAB_ITEMS;
-    assert.equal(group.length, 7, '蓝湖「塔防主界面-1」是七格：商店 / 英雄 / 角色 / 冒险 / 挑战 / 联盟 / 世界');
+    assert.equal(group.length, 7, '蓝湖「塔防主界面-1」是七格：商店 / 英雄 / 角色 / 冒险 / 挑战 / 联盟 / 基地');
 
     assert.deepEqual(group.map(entry => entry.name), [
-        '商店', '卡牌', '角色', '冒险', '挑战', '联盟', '世界',
+        '商店', '卡牌', '角色', '冒险', '挑战', '联盟', '基地',
     ]);
     assert.equal(group[0].rdExpr, '[RDStoreFree]', '商店入口必须接入免费广告次数红点');
 
-    for (const icon of ['nav_shop', 'nav_hero', 'nav_role', 'nav_territory', 'nav_challenge', 'nav_alliance']) {
+    for (const icon of ['nav_shop', 'nav_hero', 'nav_role', 'nav_territory', 'nav_challenge', 'nav_alliance', 'nav_base']) {
         assertSpriteExists(MAIN_CITY_ART_ROOT, icon, `${icon} 由 TabButton prefab 实例绑定`);
     }
     for (const oldIcon of [

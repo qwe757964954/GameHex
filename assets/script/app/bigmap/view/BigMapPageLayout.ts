@@ -15,8 +15,17 @@ const { ccclass, property } = _decorator;
 
 const BASE_REFERENCE_HEIGHT = 1610;
 
-const PLACE_CONFIRM_DOCK_GAP = 108;
 const BASE_MAP_OFFSET_Y = 68;
+const RALLY_DRAWER_COLLAPSED_WIDTH = 146;
+const RALLY_DRAWER_EXPANDED_WIDTH = 328;
+const RALLY_DRAWER_HEIGHT = 124;
+const RALLY_DRAWER_PANEL_LEFT = 42;
+const RALLY_DRAWER_HANDLE_CENTER_X = 21;
+const RALLY_DRAWER_CLIP_INSET = 144;
+const RALLY_DRAWER_DOCK_GAP = 76;
+const RALLY_DRAWER_DURATION = 0.2;
+const RALLY_TOGGLE_OFF_X = -13;
+const RALLY_TOGGLE_ON_X = 13;
 
 interface IBigMapDockCard {
     readonly name: string;
@@ -74,11 +83,29 @@ export class BigMapPageLayout extends Component {
     @property(Node) private rallyEntryBar: Node = null!;
     @property(Button) private rallyListButton: Button = null!;
     @property(Button) private rallyAutoJoinButton: Button = null!;
+    @property(Node) private rallyHandleBg: Node = null!;
+    @property(Node) private rallyPanelBg: Node = null!;
+    @property(Button) private rallyHandleButton: Button = null!;
+    @property(Button) private rallyAnchorButton: Button = null!;
+    @property(Node) private rallyExpandedContent: Node = null!;
+    @property(Node) private rallyArrowLeft: Node = null!;
+    @property(Node) private rallyArrowRight: Node = null!;
+    @property(Node) private rallyToggleOn: Node = null!;
+    @property(Node) private rallyToggleOff: Node = null!;
+    @property(Node) private rallyToggleThumb: Node = null!;
+    @property(Node) private rallyStatusDot: Node = null!;
     @property(Label) private designCardLockReason: Label = null!;
 
     private dockCards: readonly IBigMapDockCard[] = [];
     private isUpgradeTab = false;
     private isDockOpen = false;
+    private rallyExpanded = false;
+    private rallyAutoJoinOpen = false;
+    private rallyDrawerWidth = RALLY_DRAWER_COLLAPSED_WIDTH;
+    private rallyDrawerFrom = RALLY_DRAWER_COLLAPSED_WIDTH;
+    private rallyDrawerTo = RALLY_DRAWER_COLLAPSED_WIDTH;
+    private rallyDrawerStartedAt = -1;
+    private clock = 0;
 
     private lastBuildMenuVisible = false;
     private latestState: IBigMapViewState | null = null;
@@ -123,6 +150,8 @@ export class BigMapPageLayout extends Component {
         this.warButton.node.on(Button.EventType.CLICK, this.onLockedNavClick, this);
         this.rallyListButton.node.on(Button.EventType.CLICK, this.onRallyListClick, this);
         this.rallyAutoJoinButton.node.on(Button.EventType.CLICK, this.onRallyAutoJoinClick, this);
+        this.rallyHandleButton.node.on(Button.EventType.CLICK, this.onRallyToggleClick, this);
+        this.rallyAnchorButton.node.on(Button.EventType.CLICK, this.onRallyToggleClick, this);
     }
 
     initialize(data: IBigMapViewState, navigationHeight: number): void {
@@ -131,6 +160,7 @@ export class BigMapPageLayout extends Component {
         this.lastBuildMenuVisible = data.ui.buildMenuVisible;
         this.plotCard.node.active = false;
         this.applyNavigationHeight(navigationHeight);
+        this.resetRallyDrawer();
 
         this.node.getComponent(Widget)?.updateAlignment();
         this.baseView.node.getComponent(Widget)?.updateAlignment();
@@ -144,8 +174,6 @@ export class BigMapPageLayout extends Component {
         cardWidget.bottom = dockHeight + 12;
         cardWidget.updateAlignment();
 
-        const dockTop = (dockHeight - pageHeight) / 2 + dockHeight / 2;
-        this.placeConfirmButton.node.setPosition(0, dockTop + PLACE_CONFIRM_DOCK_GAP, 0);
         this.placeConfirmButton.node.active = false;
     }
 
@@ -187,14 +215,15 @@ export class BigMapPageLayout extends Component {
         this.harvestButton.interactable = this.inputEnabled && !data.ui.baseActionPending && data.canHarvest;
         this.rallyListButton.interactable = this.inputEnabled;
         this.rallyAutoJoinButton.interactable = this.inputEnabled;
+        this.rallyHandleButton.interactable = this.inputEnabled;
+        this.rallyAnchorButton.interactable = this.inputEnabled;
         const dockActive = (this.mode === BigMapMode.Base) && (this.isDockOpen || data.ui.buildMenuVisible);
         if (dockActive) {
             this.refreshQueue(data);
             this.refreshDock(data);
         }
-        this.refreshPlaceConfirm(data);
-
         if (this.mode === BigMapMode.Base) this.baseView.render(data);
+        this.refreshPlaceConfirm(data);
     }
 
     private refreshPlaceConfirm(data: IBigMapViewState): void {
@@ -205,11 +234,20 @@ export class BigMapPageLayout extends Component {
         const active = (placing || moving) && !data.ui.enteringBattle;
         this.placeConfirmButton.node.active = active;
         this.placeConfirmButton.interactable = active && this.inputEnabled && ok;
-        if (active) this.drawPlaceConfirm(ok);
+        if (!active) return;
+        this.drawPlaceConfirm(ok);
+        this.syncPlaceConfirmPosition();
     }
 
     private drawPlaceConfirm(enabled: boolean): void {
-        this.placeConfirmSprite.color = enabled ? BIGMAP_SKIN_COLORS.placeOk : BIGMAP_SKIN_COLORS.placeBad;
+        this.placeConfirmSprite.color = enabled ? Color.WHITE : BIGMAP_SKIN_COLORS.placeConfirmDisabled;
+    }
+
+    /** 按钮跟手：镜头平移/缩放与 ghost 拖动都在 update 里逐帧刷新。 */
+    private syncPlaceConfirmPosition(): void {
+        const point = this.baseView.confirmPointInParent();
+        if (!point) return;
+        this.placeConfirmButton.node.setPosition(point.x, point.y, 0);
     }
 
     private sendIntent(intent: BigMapIntentEvent): void {
@@ -301,6 +339,81 @@ export class BigMapPageLayout extends Component {
     private onExploreClick(): void { this.sendIntent({ kind: BigMapIntent.SearchMonster }); }
     private onRallyListClick(): void { this.sendIntent({ kind: BigMapIntent.OpenRallyList }); }
     private onRallyAutoJoinClick(): void { this.sendIntent({ kind: BigMapIntent.OpenRallyAutoJoin }); }
+    private onRallyToggleClick(): void {
+        if (!this.inputEnabled) return;
+        this.setRallyExpanded(!this.rallyExpanded, false);
+    }
+
+    setRallyAutoJoinOpen(open: boolean): void {
+        this.rallyAutoJoinOpen = open;
+        this.syncRallyAutoJoinView();
+    }
+
+    private syncRallyAutoJoinView(): void {
+        const open = this.rallyAutoJoinOpen;
+        this.rallyToggleOn.active = open;
+        this.rallyToggleOff.active = !open;
+        this.rallyToggleThumb.setPosition(open ? RALLY_TOGGLE_ON_X : RALLY_TOGGLE_OFF_X, 0, 0);
+        this.rallyStatusDot.active = open;
+    }
+
+    private setRallyExpanded(expanded: boolean, instant: boolean): void {
+        if (this.rallyExpanded === expanded && !instant && this.rallyDrawerStartedAt < 0) return;
+        this.rallyExpanded = expanded;
+        this.rallyArrowLeft.active = !expanded;
+        this.rallyArrowRight.active = expanded;
+        const target = expanded ? RALLY_DRAWER_EXPANDED_WIDTH : RALLY_DRAWER_COLLAPSED_WIDTH;
+        if (instant) {
+            this.rallyDrawerStartedAt = -1;
+            this.rallyDrawerWidth = target;
+            this.rallyExpandedContent.active = expanded;
+            this.applyRallyDrawerFrame();
+            return;
+        }
+        this.rallyDrawerFrom = this.rallyDrawerWidth;
+        this.rallyDrawerTo = target;
+        this.rallyDrawerStartedAt = this.clock;
+        this.rallyExpandedContent.active = true;
+        this.applyRallyDrawerFrame();
+    }
+
+    private resetRallyDrawer(): void {
+        this.rallyExpanded = false;
+        this.rallyArrowLeft.active = true;
+        this.rallyArrowRight.active = false;
+        this.rallyDrawerStartedAt = -1;
+        this.rallyDrawerWidth = RALLY_DRAWER_COLLAPSED_WIDTH;
+        this.rallyDrawerFrom = RALLY_DRAWER_COLLAPSED_WIDTH;
+        this.rallyDrawerTo = RALLY_DRAWER_COLLAPSED_WIDTH;
+        this.rallyExpandedContent.active = false;
+        this.applyRallyDrawerFrame();
+        this.syncRallyAutoJoinView();
+    }
+
+    private stepRallyDrawer(): void {
+        if (this.rallyDrawerStartedAt < 0) return;
+        const progress = Math.min(1, Math.max(0, (this.clock - this.rallyDrawerStartedAt) / RALLY_DRAWER_DURATION));
+        const eased = 1 - Math.pow(1 - progress, 3);
+        this.rallyDrawerWidth = this.rallyDrawerFrom + (this.rallyDrawerTo - this.rallyDrawerFrom) * eased;
+        if (progress >= 1) {
+            this.rallyDrawerWidth = this.rallyDrawerTo;
+            this.rallyDrawerStartedAt = -1;
+            this.rallyExpandedContent.active = this.rallyExpanded;
+        }
+        this.applyRallyDrawerFrame();
+    }
+
+    private applyRallyDrawerFrame(): void {
+        const width = this.rallyDrawerWidth;
+        this.rallyEntryBar.getComponent(UITransform).setContentSize(width, RALLY_DRAWER_HEIGHT);
+        this.rallyHandleBg.setPosition(-width, 0, 0);
+        this.rallyPanelBg.getComponent(UITransform).setContentSize(width - RALLY_DRAWER_PANEL_LEFT, RALLY_DRAWER_HEIGHT);
+        this.rallyHandleButton.node.setPosition(-width + RALLY_DRAWER_HANDLE_CENTER_X, 0, 0);
+        this.rallyExpandedContent.setPosition(-width + RALLY_DRAWER_PANEL_LEFT, 0, 0);
+        this.rallyExpandedContent.getComponent(UITransform).setContentSize(
+            Math.max(0, width - RALLY_DRAWER_CLIP_INSET), RALLY_DRAWER_HEIGHT);
+    }
+
     private onModeClick(): void {
         this.sendIntent({ kind: BigMapIntent.Mode, mode: this.mode === BigMapMode.World ? BigMapMode.Base : BigMapMode.World });
     }
@@ -317,6 +430,9 @@ export class BigMapPageLayout extends Component {
         const buildWidget = this.buildEntryButton.node.getComponent(Widget);
         buildWidget.bottom = navigationHeight + 128;
         buildWidget.updateAlignment();
+        const rallyWidget = this.rallyEntryBar.getComponent(Widget);
+        rallyWidget.bottom = navigationHeight + RALLY_DRAWER_DOCK_GAP;
+        rallyWidget.updateAlignment();
     }
 
     renderPlotCard(content: IBigMapPlotCardContent | null): void {
@@ -341,6 +457,9 @@ export class BigMapPageLayout extends Component {
 
         this.harvestButton.node.active = !base;
         this.rallyEntryBar.active = !base;
+        if (base && (this.rallyExpanded || this.rallyDrawerStartedAt >= 0 || this.rallyExpandedContent.active)) {
+            this.resetRallyDrawer();
+        }
         this.refreshModeButton(mode);
     }
 
@@ -354,7 +473,10 @@ export class BigMapPageLayout extends Component {
     }
 
     update(dt: number): void {
+        this.clock += dt;
+        this.stepRallyDrawer();
         this.topHud.step(dt);
+        if (this.placeConfirmButton.node.active) this.syncPlaceConfirmPosition();
     }
 
     private refreshQueue(data: IBigMapViewState): void {

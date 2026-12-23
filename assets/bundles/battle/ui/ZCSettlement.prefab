@@ -5107,6 +5107,7 @@
     "pullDampingRate": 0.5,
     "pixelAlign": true,
     "interactive": true,
+    "captureTouch": true,
     "enableItemClickEffect": false,
     "disableBounce": false,
     "blockParentScroll": true,

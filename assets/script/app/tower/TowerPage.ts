@@ -6,7 +6,7 @@ import { COMMON_THEME_COLORS } from '../common/CommonTheme';
 import { ResBar } from '../common/ResBar';
 import { TowerActionBar } from './TowerActionBar';
 import { TowerCard } from './TowerCard';
-import { TowerEvent, TowerIntent, type RecruitArt, type TowerIntentEvent } from './TowerEvents';
+import { TowerEvent, TowerIntent, type TowerIntentEvent } from './TowerEvents';
 import { TowerFormationCard } from './TowerFormationCard';
 import { TowerGrowthPopup } from './TowerGrowthPopup';
 import {
@@ -14,8 +14,7 @@ import {
     type TowerCardState, type TowerGrowthView, type TowerViewState,
 } from './TowerModel';
 import { TowerSlot } from './TowerSlot';
-import { TowerRecruitPanel } from './TowerRecruitPanel';
-import { RECRUIT_BEER_ID, RecruitAction, type RecruitViewState } from './TowerRecruitModel';
+import { RECRUIT_BEER_ID } from './TowerRecruitModel';
 
 const { ccclass, property } = _decorator;
 const WHITE = COMMON_THEME_COLORS.white;
@@ -64,16 +63,12 @@ export class TowerPage extends PopupBase {
     @property([SpriteFrame]) tabFrames: SpriteFrame[] = [];
     @property([Sprite]) tabIconSprites: Sprite[] = [];
     @property([SpriteFrame]) tabIconFrames: SpriteFrame[] = [];
-    @property(Button) recruitButton: Button = null!;
     @property(Button) rewardButton: Button = null!;
-    @property(TowerRecruitPanel) recruitPanel: TowerRecruitPanel = null!;
     @property(TowerGrowthPopup) growthPopup: TowerGrowthPopup = null!;
 
     private formationTab = false;
     private state: TowerViewState | null = null;
     private pending = false;
-    private recruit: RecruitViewState | null = null;
-    private art: RecruitArt | null = null;
     private growthView: TowerGrowthView | null = null;
 
     protected onInit(): void {
@@ -81,7 +76,6 @@ export class TowerPage extends PopupBase {
         this.retry.node.on(Button.EventType.CLICK, this.onRetry, this);
         this.towerTab.node.on(Button.EventType.CLICK, this.onTowerTab, this);
         this.lineupTab.node.on(Button.EventType.CLICK, this.onLineupTab, this);
-        this.recruitButton.node.on(Button.EventType.CLICK, this.onRecruit, this);
         this.topResBar = this.topResBarNode.getComponent(ResBar);
         this.beerCell.node.on(Button.EventType.CLICK, this.onBeerCell, this);
         this.rewardButton.node.on(Button.EventType.CLICK, this.onInfo, this);
@@ -93,28 +87,20 @@ export class TowerPage extends PopupBase {
         this.render(null, true);
     }
 
-    render(state: TowerViewState | null, pending: boolean, recruit: RecruitViewState | null = null,
-        art: RecruitArt | null = null, growth: TowerGrowthView | null = null): void {
+    render(state: TowerViewState | null, pending: boolean, growth: TowerGrowthView | null = null): void {
         this.state = state;
         this.pending = pending;
-        this.recruit = recruit;
-        this.art = art;
         this.growthView = growth;
-        const showing = !!(recruit && state && art);
-        this.content.active = !showing;
-        this.recruitPanel.node.active = showing;
         this.topResBarNode.active = !!state;
         const selected = state?.selected;
-        this.growthPopup.render(showing ? null : growth, pending,
+        this.growthPopup.render(growth, pending,
             selected ? this.towerFrame(selected.frame) : null, selected ? this.pieceFrame(selected.pieceId) : null);
         if (growth) this.infoModal.active = false;
-        const navigable = !!state && !pending && !recruit?.dialog;
-        const activeTab = showing ? 2 : this.formationTab ? 1 : 0;
-        this.back.interactable = !recruit?.dialog;
+        const navigable = !!state && !pending;
+        const activeTab = this.formationTab ? 1 : 0;
         this.towerTab.interactable = navigable && activeTab !== 0;
         this.lineupTab.interactable = navigable && activeTab !== 1;
-        this.recruitButton.interactable = navigable && !showing;
-        this.rewardButton.interactable = navigable && !showing;
+        this.rewardButton.interactable = navigable;
         this.beerCell.interactable = navigable;
         for (let i = 0; i < this.tabSprites.length; i++) {
             const offset = i === activeTab ? 0 : 1;
@@ -127,11 +113,6 @@ export class TowerPage extends PopupBase {
                 { key: String(RECRUIT_BEER_ID), amount: state.items.get(String(RECRUIT_BEER_ID)) ?? 0, showPlus: true },
                 { key: String(TOWER_BLUEPRINT_ID), amount: state.items.get(String(TOWER_BLUEPRINT_ID)) ?? 0, showPlus: true },
             ]);
-        }
-        if (recruit && state && art) {
-            this.infoModal.active = false;
-            this.recruitPanel.render(state, recruit, pending, art, this.towerFrames, this.qualityFrames);
-            return;
         }
         this.status.node.active = !state && pending;
         this.retry.node.active = !state && !pending;
@@ -240,11 +221,7 @@ export class TowerPage extends PopupBase {
         const leavingFormation = this.formationTab && !formation;
         this.formationTab = formation;
         if (leavingFormation) this.emit({ kind: TowerIntent.DiscardFormation });
-        if (this.recruit) {
-            this.emit({ kind: TowerIntent.Recruit, action: RecruitAction.Back });
-            return;
-        }
-        this.render(this.state, this.pending, this.recruit, this.art, this.growthView);
+        this.render(this.state, this.pending, this.growthView);
     }
 
     private onInfo(): void {
@@ -262,17 +239,13 @@ export class TowerPage extends PopupBase {
     }
 
     private onBeerCell(): void {
-        if (this.recruit) {
-            this.emit({ kind: TowerIntent.Recruit, action: RecruitAction.Supply });
-            return;
-        }
         this.onRecruit();
     }
 
     private onRecruit(): void {
         if (this.formationTab) this.emit({ kind: TowerIntent.DiscardFormation });
         this.formationTab = false;
-        this.emit({ kind: TowerIntent.Recruit, action: RecruitAction.Open });
+        this.emit({ kind: TowerIntent.OpenRecruit, towerId: this.state?.selected.id ?? 0 });
     }
 
     private emit(intent: TowerIntentEvent): void {

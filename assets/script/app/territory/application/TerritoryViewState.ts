@@ -235,7 +235,7 @@ export interface ITerritoryRenderState extends Omit<ITerritoryViewState, 'progre
     readonly conditionBubbles: readonly ITerritoryConditionBubble[];
     readonly bubbleAlternation: ITerritoryBubbleAlternation;
     readonly bonusCards: readonly ITerritoryBonusCard[];
-    /** 起始格装饰模型（第一章 367 → 豌豆游侠 68001）；其他章节 / 老夹具为空。 */
+    /** 起始格装饰模型（第一章 367 → 篮球少年 68030）；其他章节 / 老夹具为空。 */
     readonly startModel?: ITerritoryStartModel | null;
     readonly openedProgress: ITerritoryOpenedProgress;
     readonly progress: ITerritoryProgressView | null;

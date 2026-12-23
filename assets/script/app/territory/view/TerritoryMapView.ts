@@ -267,6 +267,9 @@ export const TERRITORY_PAGE_BACKGROUND_NODE = 'PageBackground';
  */
 const CHEST_SPAWN_SHAKE_DELAY_SECONDS = 0.22;
 
+/** 起始格装饰模型（第 1 章 367 篮球少年 68030）整体略放大一档，别按原 prefabSize 显得偏小。 */
+const TERRITORY_START_MODEL_SCALE = 1.15;
+
 /**
  * 空集合常量：`stationRenderOf` 的 `mutedCells` 缺省值。
  *
@@ -328,7 +331,7 @@ export interface ITerritoryMapRenderInput {
      */
     readonly bonusCards?: readonly ITerritoryBonusCard[];
     /**
-     * 起始格上要站的装饰模型（第 1 章 367 站豌豆游侠 68001，见 `model/TerritoryMapConfig.territoryStartModelOf`）。
+     * 起始格上要站的装饰模型（第 1 章 367 站篮球少年 68030，见 `model/TerritoryMapConfig.territoryStartModelOf`）。
      *
      * 只在起始格叠一层 `spine` 播**持续呼吸待机**（`idleOnly: true`，不切攻击段）；没配 / 没取到 prefab 就不建。
      */
@@ -2488,7 +2491,7 @@ export class TerritoryMapView extends Component {
         // 预告格卡牌形象（332 / 249）：与救援主角同一套「呼吸 10s ↔ 攻击 1 次」交替节奏，
         // 没有这一句就永远停在骨架自转的待机循环里。
         if (this.bonusCardView?.hasVisuals) this.bonusCardView.step(dt);
-        // 起始格装饰模型（367 豌豆游侠）：`idleOnly` 只推进待机循环，不会切攻击段。
+        // 起始格装饰模型（367 篮球少年）：`idleOnly` 只推进待机循环，不会切攻击段。
         if (this.startModelView?.hasVisuals) this.startModelView.step(dt);
         // 角色点击表情：只在 0.9s 展示窗口里写缩放 / 透明度，播完自动收起。
         if (this.characterEmoteView?.hasActive) this.characterEmoteView.step(dt);
@@ -2852,7 +2855,7 @@ export class TerritoryMapView extends Component {
             this.bonusCardView.sync(input.layout, input.bonusCards,
                 input.art.heroPrefabs, input.art.heroPrefabSizes);
         } else this.bonusCardView?.clear();
-        // 起始格装饰模型（第 1 章 367 豌豆游侠）：同一套骨架播放器，`idleOnly` 只播待机循环（持续呼吸）。
+        // 起始格装饰模型（第 1 章 367 篮球少年 68030）：同一套骨架播放器，`idleOnly` 只播待机循环（持续呼吸）。
         if (input.startModel?.cardId && input.art.heroPrefabs) {
             this.startModelView ??= new TerritoryChestRescueHeroView(this.stationIconLayer, 0);
             this.startModelView.sync(input.layout, [{
@@ -2860,6 +2863,7 @@ export class TerritoryMapView extends Component {
                 cardId: input.startModel.cardId,
                 rescueCellId: 0,
                 idleOnly: true,
+                modelScale: TERRITORY_START_MODEL_SCALE,
             }], input.art.heroPrefabs, input.art.heroPrefabSizes);
         } else this.startModelView?.clear();
         // 267 女主笼子：排在上面三个角色视图之后 —— 它们每次 sync 都会把自己挪到末尾压住旧节点，
@@ -4540,7 +4544,7 @@ export class TerritoryMapView extends Component {
             const chapterEntryVisible = input.chapterEntryVisible !== false;
             view.render({
                 site: null,
-                // 起始格装饰模型（第 1 章 367 豌豆游侠）：模型取得到就替掉原来的基地帧，别两套叠着画。
+                // 起始格装饰模型（第 1 章 367 篮球少年）：模型取得到就替掉原来的基地帧，别两套叠着画。
                 icon: input.startModel?.cardId && input.art.heroPrefabs?.has(input.startModel.cardId)
                     ? null
                     : input.art.start,

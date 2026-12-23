@@ -77,11 +77,24 @@ export function equipFightAttrs(parts: readonly IEquipPowerPart[], tables: IEqui
     return attrs;
 }
 
-/** 装备提供的攻击力（等级攻击 + 阶攻击 + 装备附加的「攻击力」效果），不含默认值与技能修饰。 */
-export function equipAttackOf(parts: readonly IEquipPowerPart[], tables: IEquipPowerTables): number {
+export interface IEquipAttackSummary {
+    readonly attack: number;
+    readonly extras: Readonly<Record<string, number>>;
+}
+
+/** 装备攻击 = 全局攻击力（等级 + 阶 + 攻击力词条），另带出职业 / 阵营 / 主角攻击等词条供逐卡计算。 */
+export function equipAttackSummaryOf(parts: readonly IEquipPowerPart[], tables: IEquipPowerTables): IEquipAttackSummary {
     const attrs = equipFightAttrs(parts, tables);
     const atk = (attrs[ATK_ATTR] ?? 0) + (attrs[EQUIP_ATK_ATTR] ?? 0);
-    return Number.isFinite(atk) ? Math.round(atk) : 0;
+    return {
+        attack: Number.isFinite(atk) ? Math.round(atk) : 0,
+        extras: attrs,
+    };
+}
+
+/** 装备提供的攻击力（等级攻击 + 阶攻击 + 装备附加的「攻击力」效果），不含默认值与技能修饰。 */
+export function equipAttackOf(parts: readonly IEquipPowerPart[], tables: IEquipPowerTables): number {
+    return equipAttackSummaryOf(parts, tables).attack;
 }
 
 export function modifyAttackOf(modifyIds: readonly number[], tables: IPowerTables): number {

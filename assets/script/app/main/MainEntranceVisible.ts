@@ -2,12 +2,13 @@ import { ZCEntranceConditionType } from '../generated/refGen/ZCConfigEnums';
 
 export interface EntranceCondition {
     readonly type?: string;
-    /** `chapter` + `cellId`：`unlockCell` / `passCell` 的章节 id 与格子 id（纯数字）。 */
+    /** `chapter` + `cellId`：`unlockCell` / `passCell` 的章节 id 与格子 id（纯数字）；`stepId`：`guideStep` 的引导步骤号（如 `5-3`）。 */
     readonly param?: {
         readonly resId?: number;
         readonly value?: number;
         readonly chapter?: number;
         readonly cellId?: number;
+        readonly stepId?: string;
     };
     readonly tip?: string;
 }
@@ -36,6 +37,8 @@ export interface EntrancePlayerState {
     readonly isTerritoryLevelActivated: (levelId: number) => boolean;
     readonly isChapterCellUnlocked: (chapter: number, cellId: number) => boolean;
     readonly isChapterCellPassed: (chapter: number, cellId: number) => boolean;
+    /** 新手引导主链步骤是否已完成（`guideStep` 条件，如 `5-3` 完成卡牌升级引导）。 */
+    readonly isGuideStepCompleted: (stepId: string) => boolean;
 }
 
 export const EMPTY_ENTRANCE_PLAYER_STATE: EntrancePlayerState = Object.freeze({
@@ -56,6 +59,7 @@ export const EMPTY_ENTRANCE_PLAYER_STATE: EntrancePlayerState = Object.freeze({
     isTerritoryLevelActivated: () => false,
     isChapterCellUnlocked: () => false,
     isChapterCellPassed: () => false,
+    isGuideStepCompleted: () => false,
 });
 
 export enum EntranceConditionVerdict {
@@ -105,6 +109,11 @@ export function evaluateEntranceCondition(
             const cellId = toCountOrNull(condition.param?.cellId);
             if (chapter == null || cellId == null) return missingParam(type, 'chapter/cellId');
             return state.isChapterCellPassed(chapter, cellId) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
+        }
+        case ZCEntranceConditionType.GuideStep: {
+            const stepId = typeof condition.param?.stepId === 'string' ? condition.param.stepId.trim() : '';
+            if (!stepId) return missingParam(type, 'stepId');
+            return state.isGuideStepCompleted(stepId) ? EntranceConditionVerdict.Pass : EntranceConditionVerdict.Fail;
         }
         case ZCEntranceConditionType.RoleCreateDays: {
             if (resId == null || value == null) return missingParam(type, 'resId/value');

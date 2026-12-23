@@ -64,6 +64,7 @@ test('已落地的入口 url 解析成 popup 路由', () => {
     assert.deepEqual(resolveEntranceRoute('LayerActivity'), { kind: 'popup', key: 'activity' });
     assert.deepEqual(resolveEntranceRoute('LayerFriend'), { kind: 'popup', key: 'friend' });
     assert.deepEqual(resolveEntranceRoute('LayerMail'), { kind: 'popup', key: 'mail' });
+    assert.deepEqual(resolveEntranceRoute('LayerTowerRecruit'), { kind: 'popup', key: 'towerRecruit' });
     // 聊天：`belond = 0`，不进左右列，但同样登记在同一张白名单里（见下面那条规模守卫）。
     assert.deepEqual(resolveEntranceRoute('LayerChat'), { kind: 'popup', key: 'chat' });
 });
@@ -116,13 +117,13 @@ test('⚠️ 白名单里每个 url 都必须真的出现在 open.json 里（专
     assert.deepEqual(missing, [], `白名单里的这些 url 在 open.json 里不存在（拼错了？）：${missing.join(', ')}`);
 });
 
-test('白名单规模受控 —— belond=2/3 的入口 url 里只有 8 个已接线', () => {
-    // 12 条里有 4 条还没落地。这条断言的作用是「新增接线必须是有意识的动作」：
+test('白名单规模受控 —— belond=2/3 的入口 url 里只有 9 个已接线', () => {
+    // 13 条里有 4 条还没落地。这条断言的作用是「新增接线必须是有意识的动作」：
     // 一旦顺手多登记了几个，这里会红，提醒去补真正的界面而不是只加白名单。
     const routed = ENTRANCE_URLS.filter((url) => isEntranceUrlRouted(url));
-    assert.equal(ENTRANCE_URLS.length, 12, `入口 url 条数变了（${ENTRANCE_URLS.length}），先确认 open.json 是不是改过`);
+    assert.equal(ENTRANCE_URLS.length, 13, `入口 url 条数变了（${ENTRANCE_URLS.length}），先确认 open.json 是不是改过`);
     // 顺序 = open.json 的表序（ENTRANCE_URLS 由表序过滤而来，不是白名单声明序）。
-    assert.deepEqual(routed, ['LayerFirstRecharge', 'LayerActivity', 'LayerGift', 'LayerBattleToken', 'LayerSevenDay', 'LayerFriend', 'LayerMail', 'LayerGiftMonth']);
+    assert.deepEqual(routed, ['LayerFirstRecharge', 'LayerActivity', 'LayerGift', 'LayerBattleToken', 'LayerSevenDay', 'LayerFriend', 'LayerMail', 'LayerGiftMonth', 'LayerTowerRecruit']);
     // ⚠️ 2026-09-24：白名单**总条数** ≠ 左右列已接线条数，两个数要分别钉。
     //    `LayerChat`（refId=13）在表里是 `belond = 0`，**不属左右列**（老端就是当右下角固定
     //    悬浮按钮用的，见 `ArenaRoot.prefab/ChatEntry`）⇒ 左右列 7→8（多了战令 refId=104），
@@ -130,11 +131,11 @@ test('白名单规模受控 —— belond=2/3 的入口 url 里只有 8 个已�
     // ⚠️ 2026-09-26：限时活动（`LayerLimitTimeBuy`，refId=421）同为 `belond = 0` 固定按钮 ⇒
     //    左右列 8 不动、白名单总数 9→10。同日角色主界面 `TabRoleMain`（refId=2，belond=1）
     //    也登记 ⇒ 白名单总数 10→11，左右列 8 仍不动。
-    assert.equal(routed.length, 8, '左右列（belond 2/3）的已接线条数');
+    assert.equal(routed.length, 9, '左右列（belond 2/3）的已接线条数');
     // ⚠️ 2026-12-02：城墙（`TabWalls`，refId=404）接线（白名单 11→12）。它是 `belond=0` 的旧表项，
     //    由 `collectEntranceItems` 归到左列 ⇒ 左右列入口数不变（仍 12 条，见上一条断言），
     //    但白名单总数加 1。
-    assert.equal(routedEntranceUrls().length, 12, '白名单总条数（含不进左右列的固定按钮 url）');
+    assert.equal(routedEntranceUrls().length, 13, '白名单总条数（含不进左右列的固定按钮 url）');
 });
 
 test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，refId=101 能走到 popup', () => {
@@ -228,11 +229,20 @@ test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，r
     assert.deepEqual(resolveEntranceRoute(item!.url), { kind: 'popup', key: 'limitTimeBuy' });
 });
 
+test('端到端：open 表 → collectEntranceItems → resolveEntranceRoute，refId=713（招募）能走到 popup', () => {
+    const right = collectEntranceItems(OPEN_ROWS, EntranceBelond.Right);
+    const item = right.find((entry) => entry.refId === 713);
+    assert.ok(item, 'open.json 右侧应当有 refId=713');
+    assert.equal(item!.url, 'LayerTowerRecruit');
+    assert.equal(item!.iconKey, '图标_主界面_招募');
+    assert.deepEqual(resolveEntranceRoute(item!.url), { kind: 'popup', key: 'towerRecruit' });
+});
+
 test('端到端：未接线的入口（转盘 4 条）都还停在 none', () => {
     // ⚠️ 右列（belond=3）4 条**已全部接线**（活动 / 七日狂欢 / 好友 / 邮件）；
     //    左列 8 条已接线 4 条（首充 / 礼包 / 战令 / 豪华月卡）⇒ 未接线的只剩 4 条转盘战令。
     //    所以这里不能再按「每列都还剩几条」断言，改成全局收集 + 显式钉住右列构成。
-    const ROUTED_REF_IDS = new Set([101, 102, 103, 104, 202, 206, 301, 410, 404]);
+    const ROUTED_REF_IDS = new Set([101, 102, 103, 104, 202, 206, 301, 410, 404, 713]);
     const others = [EntranceBelond.Left, EntranceBelond.Right]
         .flatMap((belond) => collectEntranceItems(OPEN_ROWS, belond))
         .filter((entry) => !ROUTED_REF_IDS.has(entry.refId));
@@ -247,8 +257,8 @@ test('端到端：未接线的入口（转盘 4 条）都还停在 none', () => 
     }
 
     // 右列构成（`collectEntranceItems` 按 `order` 排序，非表序）：
-    // 七日狂欢(order=1) → 活动(2) → 好友(6) → 邮件(7)。
+    // 招募(order=0) → 七日狂欢(1) → 活动(2) → 好友(6) → 邮件(7)。
     // 变了说明 open.json 加了右列入口 —— 要么去补界面、要么显式更新这条期望。
     const right = collectEntranceItems(OPEN_ROWS, EntranceBelond.Right);
-    assert.deepEqual(right.map((entry) => entry.refId), [202, 102, 206, 301]);
+    assert.deepEqual(right.map((entry) => entry.refId), [713, 202, 102, 206, 301]);
 });

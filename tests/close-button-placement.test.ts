@@ -41,6 +41,10 @@ const KEEP_POSITION: Readonly<Record<string, string>> = {
     'SevenDay.prefab': '面板下方只剩 44px，底部是宝箱进度条',
     'FirstRecharge.prefab': '充值页没有统一面板，Bg 只是顶部展示板',
     'Activity.prefab': 'PanelBg 挂 Widget 随屏拉伸（top150/bottom110），按钮在根下不跟随',
+    'Mail.prefab': '效果图关闭钮在木牌右上角；面板底部被「一键删除 / 一键领取」两颗按钮占据',
+    'Friend.prefab': '效果图关闭钮在木牌右上角；面板底部被「一键赠送 / 一键领取」两颗按钮占据',
+    'FriendApply.prefab': '好友申请效果图关闭钮位于右上角',
+    'MailDetail.prefab': '效果图关闭钮在木牌右上角；面板底部被「领取 / 删除」主按钮占据',
 };
 
 interface INode {

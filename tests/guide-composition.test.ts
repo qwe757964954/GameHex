@@ -16,7 +16,7 @@ import { CHEST_EVENTS } from '../assets/script/app/main/ChestEvents';
 import { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS } from '../assets/script/app/main/ChestGuideConfig';
 import {
     LINEUP_GUIDE_CARD_FOCUS, LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_BOARD,
-    LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_UNLOCK,
+    LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_UNLOCK, LINEUP_GUIDE_UNLOCK_FOCUS,
 } from '../assets/script/app/guide/model/GuideLineupConfig';
 import { GuideIntroPreparation } from '../assets/script/app/guide/application/GuideIntroVideoCoordinator';
 import { disabledGuideIntroVideoConfig, shouldPlayGuideIntroVideo } from '../assets/script/core/guide/GuideIntroVideo';
@@ -36,8 +36,8 @@ class FakeMainTaskEntry {
 }
 
 const TOP_ENTRY_SIBLING_NAMES = [
-    'EntryBar', 'Friend', 'Mail', 'Rank', 'Invite', 'Arrow',
-    'FriendLabel', 'MailLabel', 'RankLabel', 'InviteLabel',
+    'EntryBar', 'Friend', 'Mail', 'Rank', 'Invite', 'Recruit', 'Arrow',
+    'FriendLabel', 'MailLabel', 'RankLabel', 'InviteLabel', 'RecruitLabel',
 ] as const;
 
 interface FixtureOptions {
@@ -56,6 +56,7 @@ interface FixtureOptions {
     scheduleFinishReward?: (present: () => void) => void;
     introConfig?: import('../assets/script/core/guide/GuideIntroVideo').GuideIntroVideoConfig;
     introStore?: Record<string, any>;
+    introPending?: { stage: 'config' | 'frames' | 'prefab'; request: Promise<unknown> };
     introLaunch?: (input: unknown) => Promise<'ended' | 'skipped' | 'error'>;
     remoteReady?: () => Promise<void>;
     startState?: object;
@@ -244,6 +245,16 @@ function fixture(
         destroy() { destroys++; },
         getComponent: () => opts.missingView ? null : view,
     };
+    // 组合层只调用组件的静态查找口；测试锚点用普通对象时按同一规则匹配。
+    class GuideFocusAnchorStub {
+        static findIn(root: { getComponentsInChildren: () => Array<{ key: string; shownAt: number; node: { activeInHierarchy: boolean } }> }, key: string) {
+            let anchor: { key: string; shownAt: number; node: { activeInHierarchy: boolean } } | null = null;
+            for (const item of root.getComponentsInChildren()) {
+                if (item.key === key && item.node.activeInHierarchy && (!anchor || item.shownAt > anchor.shownAt)) anchor = item;
+            }
+            return anchor;
+        }
+    }
     // 「这句旁支步播过没有」的存档答案（组合层启动时会绑定查询口，真链路读 `playedEventSteps`）。
     const playedEventDialogs = new Set<string>();
     const imports: Record<string, object> = {
@@ -253,8 +264,10 @@ function fixture(
         GuideController: { GuideController: FakeGuideController },
         // 门控按**表序**判「走到第几步」，桩里必须是真实 stepId 序列（第 26 条）。
         GuideLoader: {
-            loadGuideIntroConfig: async () => opts.introConfig ?? disabledGuideIntroVideoConfig(),
-            loadGuideIntroSkipFrames: async () => null,
+            loadGuideIntroConfig: async () => opts.introPending?.stage === 'config'
+                ? opts.introPending.request : opts.introConfig ?? disabledGuideIntroVideoConfig(),
+            loadGuideIntroSkipFrames: async () => opts.introPending?.stage === 'frames' ? opts.introPending.request : null,
+            loadGuideIntroVideoPrefab: async () => opts.introPending?.stage === 'prefab' ? opts.introPending.request : {},
             loadGuideSteps: async () => opts.steps ?? GUIDE_STEP_IDS.map(stepId => ({
                 stepId, focusNode: '',
                 ...(stepId === '8-2' ? { rewards: [{ resId: 10010, number: 30, pro: 10000 }] } : {}),
@@ -266,7 +279,7 @@ function fixture(
         },
         GuideStorageAdapter: { createGuidePersistence: () => ({ store: opts.introStore ?? {}, outbox: {} }) },
         GuideGateway: { GameNetGuideGateway: class {} },
-        GuideDialogView: { GuideDialogView: class {} }, GuideFocusAnchor: { GuideFocusAnchor: class {} },
+        GuideDialogView: { GuideDialogView: class {} }, GuideFocusAnchor: { GuideFocusAnchor: GuideFocusAnchorStub },
         MainTabHost: { MainTabHost: class {}, MainTab: { Hero: 'hero', Territory: 'territory' } }, FW: { FW: {} },
         CardLineupPage: { CardLineupPage },
         CardUpgradePage: { CardUpgradePage },
@@ -283,7 +296,7 @@ function fixture(
         ChestEvents: { CHEST_EVENTS },
         ChestGuideConfig: { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS },
         GuideLineupConfig: {
-            LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_CARD_FOCUS,
+            LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_CARD_FOCUS, LINEUP_GUIDE_UNLOCK_FOCUS,
             LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_UNLOCK, LINEUP_GUIDE_STEP_BACK,
             LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_BOARD,
         },
@@ -327,7 +340,14 @@ function fixture(
             // 「这一格有没有强制介绍」按 `triggerType=event` 判，夹具里用真函数别抄一份比较。
             isGuideEventStep },
         GuidePresentation: { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT },
-        GuideIntroVideoCoordinator: { GuideIntroPreparation },
+        GuideIntroVideoCoordinator: {
+            GuideIntroPreparation: class extends GuideIntroPreparation {
+                constructor() {
+                    super((handler) => setTimeoutStub(handler) as unknown as ReturnType<typeof setTimeout>,
+                        handle => clearTimeoutStub(Number(handle)));
+                }
+            },
+        },
         GuideIntroVideoConfig: { shouldPlayGuideIntroVideo, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS: 1200, GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS: 4500 },
         GuideIntroVideoLauncher: {
             GuideIntroVideoLauncher: class {
@@ -403,10 +423,12 @@ function fixture(
         topToggle.mail = topEntries.Mail;
         topToggle.rank = topEntries.Rank;
         topToggle.invite = topEntries.Invite;
+        topToggle.recruit = topEntries.Recruit;
         topToggle.friendLabel = topEntries.FriendLabel;
         topToggle.mailLabel = topEntries.MailLabel;
         topToggle.rankLabel = topEntries.RankLabel;
         topToggle.inviteLabel = topEntries.InviteLabel;
+        topToggle.recruitLabel = topEntries.RecruitLabel;
         topToggle.arrow = { node: topEntries.Arrow };
         topToggle.onEnable();
     }
@@ -1168,28 +1190,29 @@ test('战斗装配只显示战斗步骤，当前卡牌取最新的有效展示�
     assert.equal(f.counts().destroys, 1);
 });
 
-test('对话步收起页面挂件与底栏；唯一例外是焦点就落在底栏里（5-1 的英雄格）', async () => {
+test('4-6 前引导对话收起页面挂件与底栏；4-6 后常驻 HUD 解锁，引导不再收起底栏（6-1 回领地可见）', async () => {
     const f = fixture(false, false, 'territory');
     // 第 5 位是 `Canvas/GMButton`：常驻调试入口，按 GMManager 的契约「所有界面都可见」，
     // 不参与任何 HUD 门控 ⇒ 这一位恒为 `true`。
     const hud = () => [f.topHud.active, f.bottomHud.active, f.beginGame.active, f.navBar.active, f.gmButton.active];
     try {
         await tick();
-        const tile = { finished: false, focusNode: 'Map/Tile_1', completeCond: 'tileFlipped', dialogId: 'D03' };
+        const tile = { stepId: '2-1', finished: false, focusNode: 'Map/Tile_1', completeCond: 'tileFlipped', dialogId: 'D03' };
         f.render(tile);
-        // 引导期间只留引导 UI：底栏也一起收（用户第 1 条「从第一句台词开始就隐藏底部菜单栏」）。
+        // 4-6 之前只留引导 UI：底栏也一起收（用户第 1 条「从第一句台词开始就隐藏底部菜单栏」）。
         assert.deepEqual(hud(), [false, false, false, false, true],
             '地图焦点步骤同样收底栏（GM 入口不参与）');
-        // 第 5-1 步的焦点就是英雄页签：底栏留着，其余照收 —— 否则手指导向一个点不到的地方。
-        f.render({ finished: false, focusNode: 'Main/CardEntry', completeCond: 'pageOpened:card', dialogId: 'D10' });
-        assert.deepEqual(hud(), [false, false, false, true, true], '焦点在底栏里时底栏不能收');
-        // 纯引导步（没有台词、只出手指）：仍然是「只留引导 UI」，不把挂件放回去。
+        // 纯引导步（没有台词、只出手指）：4-6 前仍是「只留引导 UI」，不把挂件放回去。
         f.render({ ...tile, dialogId: '' });
         assert.deepEqual(hud(), [false, false, false, false, true], '无台词但仍有焦点 ⇒ 照样收');
         f.render({ ...tile, dialogId: '', focusNode: '' });
-        assert.deepEqual(hud(), [true, true, true, true, true], '既没台词也没焦点 ⇒ 不动 HUD');
-        f.render(tile);
-        assert.deepEqual(hud(), [false, false, false, false, true]);
+        assert.deepEqual(hud(), [true, false, false, false, true], '4-6 前门控仍压着底栏，只放回 TopHud');
+        // 4-6 后常驻 HUD 已解锁：5-1 焦点在英雄页签、6-1 回领地（D12 已在卡牌页收掉，只剩手指）
+        // 都不要再把底栏 / 挂件收起 —— 玩家要看到底部菜单栏（此时角色页签还挂锁）。
+        f.render({ stepId: '5-1', finished: false, focusNode: 'Main/CardEntry', completeCond: 'pageOpened:card', dialogId: 'D10' });
+        assert.deepEqual(hud(), [true, true, true, true, true], '4-6 后 HUD 解锁，焦点在底栏时全保留');
+        f.render({ stepId: '6-1', finished: false, focusNode: 'Map/Chest_Rescue', completeCond: 'patrolChestWon', dialogId: 'D12' });
+        assert.deepEqual(hud(), [true, true, true, true, true], '6-1 回领地必须展示底部菜单栏');
     } finally { f.composition.dispose(); }
     assert.deepEqual(hud(), [true, true, true, true, true], '引导装配销毁后 HUD 必须还回来');
 });
@@ -1477,15 +1500,18 @@ test('面板没压住光圈、或这一步不在藏宝图上：不动玩家开�
     }
 });
 
-test('卡牌引导同样收底栏，结束时只还回本次收起的那一条，宿主自己隐藏的不碰', async () => {
+test('4-6 前卡牌引导收底栏、结束还回；4-6 后不再收起；宿主自己隐藏的不碰', async () => {
     const f = fixture(false, false, 'card');
     try {
         await tick();
-        const state = { finished: false, focusNode: 'CardList/Card_68001', completeCond: 'cardSelected:68001', dialogId: 'D10' };
+        const state = { stepId: '2-1', finished: false, focusNode: 'CardList/Card_68001', completeCond: 'cardSelected:68001', dialogId: 'D10' };
         f.render(state);
-        assert.equal(f.navVisible(), false, '引导期间只留引导 UI');
+        assert.equal(f.navVisible(), false, '4-6 前引导期间只留引导 UI');
         f.render({ ...state, finished: true });
         assert.equal(f.navVisible(), true, '结束时还回本次收起的那一条');
+        // 4-6 后（解锁态）卡牌步也不收底栏：回领地要展示底部菜单栏
+        f.render({ ...state, stepId: '5-2', finished: false });
+        assert.equal(f.navVisible(), true, '4-6 后卡牌步不再收起底栏');
         // 宿主本来就藏着的底栏：引导这一帧看到它已经是 inactive ⇒ 不进「本次收起」的账，
         // 退出时也就不会被翻出来。
         f.navBar.active = false;
@@ -1834,9 +1860,10 @@ test('syncDialogHud 过渡步恢复 BottomNav 且源码不使用 [...this.hidden
     const f = fixture(false, false, 'territory');
     try {
         await tick();
-        f.render({ stepId: '5-1', finished: false, focusNode: 'Map/Level_1', completeCond: 'tileFlipped:1' });
+        // 4-6 前（门控压着）地图焦点收底栏；推到 5-1 后解锁，焦点落底栏时恢复
+        f.render({ stepId: '2-1', finished: false, focusNode: 'Map/Level_1', completeCond: 'tileFlipped:1' });
         assert.equal(f.navVisible(), false);
-        f.render({ stepId: '5-2', finished: false, focusNode: 'Main/CardEntry', completeCond: 'pageOpened:card' });
+        f.render({ stepId: '5-1', finished: false, focusNode: 'Main/CardEntry', completeCond: 'pageOpened:card' });
         assert.equal(f.navVisible(), true);
     } finally { f.composition.dispose(); }
 });
@@ -1924,7 +1951,7 @@ test('ArenaRoot.prefab：MainPage 已绑定引导 HUD 引用（不再按节点�
     assert.equal(data[taskEntry._prefab.__id__].asset.__uuid__, '80eba0ea-6600-4cd1-98f0-37eec4a55ddb',
         'mainTaskEntry 必须是 MainTaskEntry 嵌套 prefab 的根');
     assert.deepEqual(main.guideTopEntries.map((ref: { __id__: number }) => node(ref)._name),
-        ['EntryBar', 'Friend', 'Mail', 'Rank', 'Invite', 'Arrow', 'FriendLabel', 'MailLabel', 'RankLabel', 'InviteLabel']);
+        ['EntryBar', 'Friend', 'Mail', 'Rank', 'Invite', 'Recruit', 'Arrow', 'FriendLabel', 'MailLabel', 'RankLabel', 'InviteLabel', 'RecruitLabel']);
 });
 
 test('进战斗云层起演（BattleCover）立刻收掉引导层，不把光圈 / 手指留在云上；散场后按当前步重画', async () => {
@@ -2066,3 +2093,38 @@ test('首玩开场视频：组合层销毁时取消进行中的播放器', async
     resolveLaunch('error');
     await tick();
 });
+
+for (const stage of ['config', 'frames', 'prefab'] as const) {
+    for (const exit of [false, true]) {
+        test(`开场准备 ${stage} ${exit ? '退出' : '超时'} 后忽略迟到资源，不记已看`, async () => {
+            let release!: (value: unknown) => void;
+            let seen = 0;
+            const request = new Promise(resolve => { release = resolve; });
+            const f = fixture(false, false, 'battle', false, true, true, {
+                introConfig: INTRO_TEST_CONFIG,
+                introPending: { stage, request },
+                introStore: { load: () => null, markIntroVideoSeen: () => { seen++; } },
+                startState: INTRO_START_STATE,
+            });
+            try {
+                await flushGuideComposition();
+                assert.equal(f.pendingTimers(), 1);
+                assert.equal(f.counts().rendered, 0);
+                if (exit) f.composition.dispose();
+                else f.runTimers();
+                await flushGuideComposition(12);
+                assert.equal(await f.composition.whenStarted(), !exit);
+                assert.equal(f.pendingTimers(), 0);
+                const counts = f.counts();
+                assert.equal(counts.rendered, exit ? 0 : 1);
+                release(stage === 'config' ? INTRO_TEST_CONFIG : {});
+                await flushGuideComposition();
+                assert.deepEqual(f.counts(), counts);
+                assert.equal(f.introLaunchers.length, 0);
+                assert.equal(seen, 0);
+            } finally {
+                f.composition.dispose();
+            }
+        });
+    }
+}

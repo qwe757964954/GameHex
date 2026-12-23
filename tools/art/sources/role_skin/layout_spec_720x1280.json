@@ -1,0 +1,381 @@
+{
+  "design_resolution": {
+    "width": 720,
+    "height": 1280
+  },
+  "coordinate_system": "top-left origin (x, y) in pixels; Cocos Creator center-origin offset = (x + w/2 - 360, 640 - (y + h/2))",
+  "slices": [
+    {
+      "file": "bg/bg_armory_full_720x1280.png",
+      "size": [
+        720,
+        1280
+      ],
+      "pos": [
+        0,
+        0
+      ],
+      "usage": "整备室全屏背景（适配全面屏/刘海屏）"
+    },
+    {
+      "file": "bg/bg_armory_stage_720x740.png",
+      "size": [
+        720,
+        740
+      ],
+      "pos": [
+        0,
+        0
+      ],
+      "usage": "上半区展示台裁剪背景"
+    },
+    {
+      "file": "bg/stage_pedestal.png",
+      "size": [
+        540,
+        283
+      ],
+      "pos": [
+        90,
+        315
+      ],
+      "usage": "主角八边形装甲全息底座（透明底，独立图层）"
+    },
+    {
+      "file": "panels/bg_collect_pill.png",
+      "size": [
+        320,
+        44
+      ],
+      "pos": [
+        24,
+        26
+      ],
+      "9slice": [
+        22,
+        22,
+        12,
+        12
+      ],
+      "usage": "左上角收集加成胶囊底板"
+    },
+    {
+      "file": "icons/icon_info.png",
+      "size": [
+        28,
+        28
+      ],
+      "pos": [
+        36,
+        34
+      ],
+      "usage": "收集加成详情 i 图标"
+    },
+    {
+      "file": "panels/tag_rarity_default.png",
+      "size": [
+        76,
+        36
+      ],
+      "pos": [
+        210,
+        108
+      ],
+      "9slice": [
+        14,
+        14,
+        10,
+        10
+      ],
+      "usage": "皮肤品质标签底框（如：初始/史诗/传说）"
+    },
+    {
+      "file": "buttons/btn_arrow_left.png",
+      "size": [
+        44,
+        64
+      ],
+      "pos": [
+        20,
+        370
+      ],
+      "usage": "展示台左侧切换皮肤箭头"
+    },
+    {
+      "file": "buttons/btn_arrow_right.png",
+      "size": [
+        44,
+        64
+      ],
+      "pos": [
+        656,
+        370
+      ],
+      "usage": "展示台右侧切换皮肤箭头"
+    },
+    {
+      "file": "panels/widget_skill_frame.png",
+      "size": [
+        148,
+        136
+      ],
+      "pos": [
+        0,
+        466
+      ],
+      "usage": "左侧悬浮皮肤技能预览底座"
+    },
+    {
+      "file": "icons/icon_skill_fist.png",
+      "size": [
+        72,
+        72
+      ],
+      "pos": [
+        36,
+        478
+      ],
+      "usage": "默认皮肤技能图标（主角铁拳）"
+    },
+    {
+      "file": "icons/icon_play_badge.png",
+      "size": [
+        28,
+        28
+      ],
+      "pos": [
+        92,
+        524
+      ],
+      "usage": "技能预览播放角标"
+    },
+    {
+      "file": "buttons/btn_green_base.png",
+      "size": [
+        256,
+        74
+      ],
+      "pos": [
+        232,
+        636
+      ],
+      "9slice": [
+        24,
+        24,
+        20,
+        24
+      ],
+      "usage": "主操作按钮-绿色（使用中/穿戴）"
+    },
+    {
+      "file": "buttons/btn_yellow_base.png",
+      "size": [
+        256,
+        74
+      ],
+      "pos": [
+        232,
+        636
+      ],
+      "9slice": [
+        24,
+        24,
+        20,
+        24
+      ],
+      "usage": "主操作按钮-黄色（激活/解锁）"
+    },
+    {
+      "file": "icons/icon_check.png",
+      "size": [
+        44,
+        44
+      ],
+      "pos": [
+        284,
+        650
+      ],
+      "usage": "勾选对号图标（主按钮 44×44，卡片底部按 28×28 缩放）"
+    },
+    {
+      "file": "panels/bg_bottom_panel_720x424.png",
+      "size": [
+        720,
+        424
+      ],
+      "pos": [
+        0,
+        740
+      ],
+      "9slice": [
+        10,
+        10,
+        12,
+        10
+      ],
+      "usage": "下半区深色皮肤列表面板"
+    },
+    {
+      "file": "cards/card_bg_blue.png",
+      "size": [
+        204,
+        302
+      ],
+      "pos": [
+        32,
+        778
+      ],
+      "usage": "品质卡片底框-蓝色（初始/精良）"
+    },
+    {
+      "file": "cards/card_bg_purple.png",
+      "size": [
+        204,
+        302
+      ],
+      "pos": [
+        258,
+        778
+      ],
+      "usage": "品质卡片底框-紫色（史诗）"
+    },
+    {
+      "file": "cards/card_bg_gold.png",
+      "size": [
+        204,
+        302
+      ],
+      "pos": [
+        484,
+        778
+      ],
+      "usage": "品质卡片底框-金色（传说）"
+    },
+    {
+      "file": "cards/card_select_frame.png",
+      "size": [
+        220,
+        318
+      ],
+      "pos": [
+        24,
+        770
+      ],
+      "9slice": [
+        48,
+        48,
+        48,
+        48
+      ],
+      "usage": "黄色四角高亮选中框（比卡片外扩8px）"
+    },
+    {
+      "file": "icons/icon_lock.png",
+      "size": [
+        56,
+        64
+      ],
+      "pos": [
+        332,
+        896
+      ],
+      "usage": "未解锁白色卡通锁头图标"
+    },
+    {
+      "file": "icons/icon_star_empty.png",
+      "size": [
+        28,
+        28
+      ],
+      "pos": [
+        290,
+        826
+      ],
+      "usage": "未点亮灰色星级图标"
+    },
+    {
+      "file": "icons/icon_star_gold.png",
+      "size": [
+        28,
+        28
+      ],
+      "pos": [
+        290,
+        826
+      ],
+      "usage": "已点亮金色星级图标"
+    },
+    {
+      "file": "panels/bg_bottom_nav_720x116.png",
+      "size": [
+        720,
+        116
+      ],
+      "pos": [
+        0,
+        1164
+      ],
+      "9slice": [
+        10,
+        10,
+        10,
+        10
+      ],
+      "usage": "底部导航栏底板"
+    },
+    {
+      "file": "buttons/btn_nav_back_base.png",
+      "size": [
+        136,
+        82
+      ],
+      "pos": [
+        24,
+        1182
+      ],
+      "9slice": [
+        20,
+        20,
+        18,
+        22
+      ],
+      "usage": "底部返回按钮底框"
+    },
+    {
+      "file": "buttons/btn_nav_tab_normal.png",
+      "size": [
+        130,
+        84
+      ],
+      "pos": [
+        428,
+        1180
+      ],
+      "9slice": [
+        20,
+        20,
+        18,
+        22
+      ],
+      "usage": "底部页签-未选中底框"
+    },
+    {
+      "file": "buttons/btn_nav_tab_active.png",
+      "size": [
+        130,
+        84
+      ],
+      "pos": [
+        568,
+        1180
+      ],
+      "9slice": [
+        20,
+        20,
+        18,
+        22
+      ],
+      "usage": "底部页签-选中黄色底框"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import { FriendApplyRow } from './FriendApplyRow';
 import { FriendRowEvent } from './FriendEvents';
 import { buildFriendRowView, FriendTab, IFriendRowView } from './FriendTable';
 import {
+    formatText,
     FRIEND_ROW_TEXTS,
     FRIEND_TEXTS,
 } from './FriendTexts';
@@ -40,6 +41,12 @@ export class FriendApplyPage extends PopupBase {
 
     @property({ type: Label, tooltip: 'Popup/EmptyLabel：「暂无申请」（没有申请时才显示）' })
     emptyLabel: Label = null;
+
+    @property(Label)
+    pendingLabel: Label = null!;
+
+    @property(Label)
+    capacityLabel: Label = null!;
 
     private repo: IFriendRepository = friendRepository;
 
@@ -92,6 +99,8 @@ export class FriendApplyPage extends PopupBase {
         const data = snapshot.applyRows;
         const hasData = data.length > 0;
 
+        this.pendingLabel.string = formatText(FRIEND_TEXTS.templates.pendingApplications, data.length);
+        this.capacityLabel.string = formatText(FRIEND_TEXTS.templates.friendCapacity, snapshot.friendRows.length, snapshot.config.maxFriends);
         this.refuseOneKeyButton.active = hasData;
         this.agreeOneKeyButton.active = hasData;
         this.refuseOneKeyLabel.string = FRIEND_TEXTS.buttons.refuseOneKey;
@@ -108,6 +117,7 @@ export class FriendApplyPage extends PopupBase {
                 checked: false,
                 applied: snapshot.appliedIds.has(row.id),
                 leftSendTimes: snapshot.leftSendTimes,
+                leftGetTimes: snapshot.leftGetTimes,
                 chatAvailable: false,
             }));
         }

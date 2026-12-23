@@ -108,6 +108,32 @@ test('坏档：JSON 损坏时按未开始处理，不抛', () => {
     assert.equal(store.load(), null);
 });
 
+test('坏档：JSON 损坏时清掉坏档，后续读取不再命中损坏内容', () => {
+    const key = `${GUIDE_SAVE_KEY_PREFIX}.server:s1:role:broken-clear`;
+    const storage = createMemoryGuideStorage({ [key]: '{not json' });
+    const store = new GuideSaveStore(owner('broken-clear'), storage);
+    assert.equal(store.load(), null);
+    assert.equal(storage.getItem(key), '');
+});
+
+test('外部改写存储后，已存在的 store 读取 storage 最新值，不命中旧内存', () => {
+    const key = `${GUIDE_SAVE_KEY_PREFIX}.server:s1:role:external-update`;
+    const storage = createMemoryGuideStorage();
+    const store = new GuideSaveStore(owner('external-update'), storage);
+    store.save(dataOf({ currentStepId: '1-2', completedSteps: ['1-1'] }), 1000);
+
+    storage.setItem(key, JSON.stringify({
+        version: GUIDE_SAVE_VERSION,
+        currentStepId: '2-1',
+        completedSteps: ['1-1', '1-2'],
+        grantedSteps: [],
+        skipped: false,
+        startedAt: 1000,
+        updatedAt: 2000,
+    }));
+    assert.equal(store.load()?.currentStepId, '2-1');
+});
+
 test('版本不符：整份丢弃，按未开始处理', () => {
     const key = `${GUIDE_SAVE_KEY_PREFIX}.server:s1:role:old-version`;
     const storage = createMemoryGuideStorage({

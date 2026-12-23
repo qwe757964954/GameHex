@@ -22,6 +22,10 @@ export interface ICardQualityBonusTierView {
     readonly bonusPercent: number;
     readonly text: string;
     readonly reached: boolean;
+    /** 徽章进度文案里的当前值：`min(上阵数, requireCount)`（2/3 的 2）。 */
+    readonly progressCurrent: number;
+    /** 徽章进度条比例（0..1，按 requireCount 封顶）。 */
+    readonly progress: number;
 }
 
 export interface ICardQualityBonusGroupView {
@@ -80,12 +84,15 @@ export function buildLineupQualityBonusView(
                 const template = index === 0
                     ? CARD_LINEUP_TEXTS.qualityBonusTierGain
                     : CARD_LINEUP_TEXTS.qualityBonusTierCumulative;
+                const progressCurrent = Math.min(count, tier.requireCount);
                 return {
                     requireCount: tier.requireCount,
                     bonusRate: tier.bonusRate,
                     bonusPercent: percent,
                     text: fillTemplate(template, tier.requireCount, name, percent),
                     reached: count >= tier.requireCount,
+                    progressCurrent,
+                    progress: tier.requireCount > 0 ? progressCurrent / tier.requireCount : 0,
                 };
             }),
         });

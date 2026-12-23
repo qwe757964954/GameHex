@@ -1,11 +1,11 @@
-import {_decorator, Button, Label, Node} from 'cc';
+import {_decorator, Button, Label, Node, UITransform} from 'cc';
 import { loadArt } from '../card/CardLineupIcons';
 import { CommonTips } from '../common/CommonTips';
 import { PanelHeader } from '../common/PanelHeader';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { mailRowArt } from './MailArt';
+import { mailRowIconRef } from './MailArt';
 import { type IMailRowArt, MailRow } from './MailRow';
 import { IMailSnapshot, IMailRepository, mailRepository } from './MailRepository';
 import { MailDetailPage } from './MailDetailPage';
@@ -36,6 +36,18 @@ export class MailPage extends PopupBase {
     @property({ type: VirtualScrollView, tooltip: 'RowView：邮件列表（自带虚拟列表 + Mask）' })
     rowList: VirtualScrollView = null!;
 
+    @property({ type: UITransform, tooltip: 'RowView：邮件列表视口' })
+    scrollViewport: UITransform = null!;
+
+    @property({ type: UITransform, tooltip: 'RowView/content：邮件列表内容' })
+    scrollContent: UITransform = null!;
+
+    @property({ type: UITransform, tooltip: 'ListBg/ScrollTrack：滚动条轨道' })
+    scrollTrack: UITransform = null!;
+
+    @property({ type: UITransform, tooltip: 'ScrollTrack/ScrollThumb：滚动条滑块' })
+    scrollThumb: UITransform = null!;
+
     @property({ type: Button, tooltip: 'BatchRemoveBtn：一键删除' })
     batchRemoveButton: Button = null!;
 
@@ -63,9 +75,6 @@ export class MailPage extends PopupBase {
     @property({ type: Label, tooltip: 'MailBanner/UnreadChipLabel：未读数' })
     unreadChipLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'TagRow/TagCount：标签后的邮件总数' })
-    tagCountLabel: Label = null!;
-
     private repo: IMailRepository = mailRepository;
 
     private snapshot: IMailSnapshot | null = null;
@@ -80,6 +89,7 @@ export class MailPage extends PopupBase {
     }
 
     protected onInit(): void {
+        this.header.setTitle(MAIL_TEXTS.title);
         this.batchRemoveLabel.string = MAIL_TEXTS.buttons.deleteOneKey;
         this.getOneKeyLabel.string = MAIL_TEXTS.buttons.takeOneKey;
         this.emptyLabel.string = MAIL_TEXTS.empty;
@@ -88,13 +98,36 @@ export class MailPage extends PopupBase {
         this.getOneKeyButton.node.on(Button.EventType.CLICK, this.onGetOneKey, this);
 
         this.rowList.renderItemFn = (node, index) => this.renderRow(node, index);
+        this.scrollContent.node.on(Node.EventType.TRANSFORM_CHANGED, this.updateScrollThumb, this);
+        this.scrollContent.node.on(Node.EventType.SIZE_CHANGED, this.updateScrollThumb, this);
+        this.scrollViewport.node.on(Node.EventType.SIZE_CHANGED, this.updateScrollThumb, this);
+    }
+
+    private updateScrollThumb(): void {
+        const viewportHeight = this.scrollViewport.height;
+        const contentHeight = this.scrollContent.height;
+        const trackHeight = this.scrollTrack.height;
+        const range = Math.max(0, contentHeight - viewportHeight);
+        const progress = range > 0 ? Math.min(1, Math.max(0, this.scrollContent.node.position.y / range)) : 0;
+        const ratio = contentHeight > 0 ? Math.min(1, viewportHeight / contentHeight) : 1;
+        const inset = (this.scrollTrack.width - this.scrollThumb.width) / 2;
+        const thumbRange = trackHeight - inset * 2;
+        const height = Math.min(thumbRange, Math.max(this.scrollThumb.width * 2, thumbRange * ratio));
+
+        this.scrollThumb.height = height;
+        this.scrollThumb.node.setPosition(0, -inset - (thumbRange - height) * progress, 0);
     }
 
     protected async onViewReady(): Promise<void> {
         await this.reload();
     }
 
+    protected onCover(): void {
+        this.node.active = false;
+    }
+
     protected onReveal(): void {
+        this.node.active = true;
         void this.reload();
     }
 
@@ -129,29 +162,33 @@ export class MailPage extends PopupBase {
 
     private async loadRowArt(): Promise<void> {
         if (this.rowArt.unread && this.rowArt.read) return;
-        const unreadRef = mailRowArt(MAIL_STATE_UNREAD);
-        const readRef = mailRowArt(MAIL_STATE_READ);
+        const unreadRef = mailRowIconRef(MAIL_STATE_UNREAD);
+        const readRef = mailRowIconRef(MAIL_STATE_READ);
         const [unread, read] = await Promise.all([
             loadArt(unreadRef.name, unreadRef.root),
             loadArt(readRef.name, readRef.root),
         ]);
         this.rowArt = { unread, read };
-        if (!unread) console.warn('[Mail] 未读行底图取不到');
-        if (!read) console.warn('[Mail] 已读行底图取不到');
+        if (!unread) console.warn('[Mail] 未读信封图标取不到');
+        if (!read) console.warn('[Mail] 已读信封图标取不到');
     }
 
     private present(snapshot: IMailSnapshot): void {
         const texts = {
-            readText: MAIL_TEXTS.state.read,
+            remainingDays: MAIL_TEXTS.templates.remainingDays,
+            takenText: MAIL_TEXTS.templates.taken,
+            rowStatus: MAIL_TEXTS.templates.rowStatus,
             timeDays: MAIL_TEXTS.time.days,
             timeHours: MAIL_TEXTS.time.hours,
             timeMinutes: MAIL_TEXTS.time.minutes,
             timeJustNow: MAIL_TEXTS.time.justNow,
         };
-        this.rows = snapshot.rows.map((row) => buildMailRowView(row, texts, snapshot.now));
+        const validDays = snapshot.config.validDays;
+        this.rows = snapshot.rows.map((row) => buildMailRowView(row, texts, snapshot.now, validDays));
 
         this.rowList.refreshList(this.rows);
         this.rowList.scrollToTop(false);
+        this.updateScrollThumb();
 
         const loaded = snapshot.listStatus === NetRequestStatus.Ok;
         const empty = loaded && this.rows.length === 0;
@@ -163,7 +200,6 @@ export class MailPage extends PopupBase {
         const takeable = this.rows.filter((row) => row.takeable).length;
         const unread = snapshot.rows.filter((row) => !row.read).length;
         this.bannerSubLabel.string = formatText(MAIL_TEXTS.templates.bannerSub, total, takeable);
-        this.tagCountLabel.string = formatText(MAIL_TEXTS.templates.tagCount, total);
         this.unreadChip.active = unread > 0;
         this.unreadChipLabel.string = formatText(MAIL_TEXTS.templates.unread, unread);
     }

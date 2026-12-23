@@ -82,12 +82,17 @@ function normalizeMember(value: unknown): IRallyMember | null {
     if (source.role !== undefined && source.role !== null && !role) return null;
     const power = role ? count(role.power) : 0;
     if (power === null) return null;
+    const level = role ? count(role.level) : 0;
+    if (level === null) return null;
+    const serverId = role ? toIdString(role.selectServerId ?? role.serverId ?? '').trim() : '';
     return {
         roleId,
         unitType,
         name: role ? text(role.name) : '',
         avatarId: role ? toIdString(role.img ?? '') : '',
         power,
+        level,
+        serverId,
     };
 }
 

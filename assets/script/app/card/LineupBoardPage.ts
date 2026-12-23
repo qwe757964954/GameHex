@@ -36,7 +36,7 @@ const EMPTY_BOARD_CARD_FRAMES: ZCBoardCardFrames = { frame: null, hero: null, ba
  * 布阵弹窗，盖在卡牌阵容页上。
  *
  * 版式都在 LineupBoard.prefab：上阵区 4×2、中间职业统计、下面是 5 列卡池，
- * 底部品质加成 / 一键下阵 / 保存。页面只管输入和渲染，取数、草稿、保存归外部会话。
+ * 左上角品质加成，底部一键下阵 / 一键上阵 / 保存。页面只管输入和渲染，取数、草稿、保存归外部会话。
  * 阵型读 CmdFormationInfoReqMsg，卡池是后端英雄列表 ∩ pvpCard；点卡上阵，再点一下下阵。
  */
 @ccclass('LineupBoardPage')
@@ -50,19 +50,22 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
     @property({ type: Label, tooltip: 'Title/Ribbon/Label：标题「布阵」' })
     titleLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'Footer/QualityLabel：左下角「品质加成」' })
+    @property({ type: Label, tooltip: 'QualityLabel：左上角「品质加成」' })
     qualityLabel: Label = null!;
 
-    @property({ type: Button, tooltip: 'Footer/QualityLabel 上的 cc.Button：点击打开品质加成弹窗' })
+    @property({ type: Button, tooltip: 'QualityLabel 上的 cc.Button：点击打开品质加成弹窗' })
     qualityBonusButton: Button = null!;
 
-    @property({ type: Button, tooltip: 'Footer/QualityIcon 上的 cc.Button：点击打开品质加成弹窗' })
+    @property({ type: Button, tooltip: 'QualityIcon 上的 cc.Button：点击打开品质加成弹窗' })
     qualityBonusIconButton: Button = null!;
 
-    @property({ type: Label, tooltip: 'Footer/BtnReset/Label：「一键下阵」' })
+    @property({ type: Label, tooltip: 'Footer/BtnReset/ResetLabel：「一键下阵」' })
     resetLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'Footer/BtnSave/Label：「保存」（发包期间改成「保存中…」，结果就地反馈）' })
+    @property({ type: Label, tooltip: 'Footer/BtnDeployAll/DeployAllLabel：「一键上阵」' })
+    deployAllLabel: Label = null!;
+
+    @property({ type: Label, tooltip: 'Footer/BtnSave/SaveLabel：「保存」（发包期间改成「保存中…」，结果就地反馈）' })
     saveLabel: Label = null!;
 
     @property({ type: Node, tooltip: 'Arena：上阵区容器（其下 Slots 挂 cc.Layout，8 个站台由 Layout 自动排）' })
@@ -82,6 +85,9 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
 
     @property({ type: Button, tooltip: 'Footer/BtnReset 上的 cc.Button（**绑组件不绑节点**）' })
     resetButton: Button = null!;
+
+    @property({ type: Button, tooltip: 'Footer/BtnDeployAll 上的 cc.Button（**绑组件不绑节点**）' })
+    deployAllButton: Button = null!;
 
     @property({ type: Button, tooltip: 'Footer/BtnSave 上的 cc.Button（**绑组件不绑节点**）' })
     saveButton: Button = null!;
@@ -147,11 +153,13 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
         this.titleLabel.string = CARD_LINEUP_TEXTS.boardTitle;
         this.qualityLabel.string = CARD_LINEUP_TEXTS.qualityBonus;
         this.resetLabel.string = CARD_LINEUP_TEXTS.boardResetAll;
+        this.deployAllLabel.string = CARD_LINEUP_TEXTS.boardDeployAll;
         this.saveLabel.string = CARD_LINEUP_TEXTS.boardSave;
 
         //  CLICK 是挂在节点上的（Button 自身没有 on），别写成 button.on(...)。
         //  三个字段都直接声明成 `cc.Button`（Inspector 拖组件），所以不需要 getComponent。
         this.resetButton.node.on(Button.EventType.CLICK, this.onResetAll, this);
+        this.deployAllButton.node.on(Button.EventType.CLICK, this.onDeployAll, this);
         this.saveButton.node.on(Button.EventType.CLICK, this.onSave, this);
         this.closeButton.node.on(Button.EventType.CLICK, this.onCloseClick, this);
         this.qualityBonusButton.node.on(Button.EventType.CLICK, this.onQualityBonusClick, this);
@@ -364,7 +372,12 @@ export class LineupBoardPage extends PopupBase implements IBoardCardHost {
         EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: LineupBoardIntent.Reset });
     }
 
-    /** 左下角「品质加成」入口（图标或文字均可点）：控制器按当前布阵统计后打开弹窗。 */
+    /** 底部「一键上阵」：控制器按评分选卡（绿/蓝/紫/金保底 + 评分最高 8 张）替换当前方案草稿。 */
+    onDeployAll(): void {
+        EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: LineupBoardIntent.AutoDeploy });
+    }
+
+    /** 左上角「品质加成」入口（图标或文字均可点）：控制器按当前布阵统计后打开弹窗。 */
     private onQualityBonusClick(): void {
         EventMgr.instance.emit(CardPopupEvent.BoardIntent, { kind: LineupBoardIntent.QualityBonus });
     }

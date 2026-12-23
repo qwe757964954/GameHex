@@ -26,7 +26,7 @@ import { GAME_AUDIO } from '../../ResConst';
 import { RewardItemView, type IRewardItemData } from '../../common/RewardItemView';
 import { PanelHeader } from '../../common/PanelHeader';
 import { TerritoryUiEvent, TerritoryIntent } from '../application/TerritoryEvents';
-import { GuideFocusAnchor } from '../../guide/ui/GuideFocusAnchor';
+import { GuideFocusAnchor, type GuideFocusAnchorOptions } from '../../guide/ui/GuideFocusAnchor';
 import { requestGuideEventStep } from '../../guide/application/GuideEvents';
 import { TERRITORY_CHEST_RESCUE_FOCUS } from '../model/TerritoryChestRescueConfig';
 import {
@@ -357,18 +357,8 @@ export class TerritoryMonsterBoxPanel extends PopupBase {
         return this.rewardSection;
     }
 
-    private attachGuideAnchor(
-        node: Node | null,
-        key: string,
-        options: Readonly<{ alsoKey?: string; handKey?: string; hideHand?: boolean }> = {},
-    ): void {
-        if (!node?.isValid) return;
-        const anchor = node.getComponent(GuideFocusAnchor) ?? node.addComponent(GuideFocusAnchor);
-        anchor.key = key;
-        anchor.alsoKey = options.alsoKey ?? '';
-        anchor.handKey = options.handKey ?? '';
-        anchor.hideHand = options.hideHand ?? false;
-        anchor.shownAt = Date.now();
+    private attachGuideAnchor(node: Node | null, key: string, options: GuideFocusAnchorOptions = {}): void {
+        GuideFocusAnchor.attach(node, key, options);
     }
 
     protected onOpen(userData?: unknown): void {

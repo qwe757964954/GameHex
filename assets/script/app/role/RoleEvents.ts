@@ -22,6 +22,7 @@ export enum RoleIntent {
     EquipPart = 'equipPart',
     GemFilter = 'gemFilter',
     GemFilterPick = 'gemFilterPick',
+    PowerTip = 'powerTip',
 }
 
 export type RoleIntentEvent =
@@ -35,7 +36,8 @@ export type RoleIntentEvent =
     | { readonly kind: RoleIntent.Equip; readonly id: string; readonly manage?: boolean }
     | { readonly kind: RoleIntent.EquipPart; readonly partId: number }
     | { readonly kind: RoleIntent.GemFilter }
-    | { readonly kind: RoleIntent.GemFilterPick; readonly id: number; readonly name: string };
+    | { readonly kind: RoleIntent.GemFilterPick; readonly id: number; readonly name: string }
+    | { readonly kind: RoleIntent.PowerTip };
 export enum RoleOutput {
     Render = 'render',
     SelectBag = 'selectBag',

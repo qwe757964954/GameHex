@@ -96,6 +96,36 @@ test('分页里查不到等级只算阶攻击；空部位/坏数据不产生 NaN
     assert.ok(Number.isFinite(attack));
 });
 
+test('进化装备 resId 改变后按 baseId 匹配分页等级，仍计等级攻击', () => {
+    const { exports, unresolved } = loadPowerModule([], []);
+    assert.deepEqual(unresolved, []);
+    const parts = exports.buildEquipPowerParts(
+        [{ equipId: 1, equip: { resId: 5006, baseId: 5001, rank: 1, curQuality: 2, tlEffects: [101] } }],
+        [{ tlCmdEquip: [{ equipId: 5001, level: 2 }] }],
+        EQUIP_ROWS,
+    );
+    const tables = exports.buildEquipPowerTables(LEVEL_ROWS, RANK_ROWS, LIB_ROWS);
+    assert.equal(RolePowerTable.equipAttackOf(parts, tables), 25 + 6 + 3);
+});
+
+test('装备附加的职业 / 阵营 / 主角攻击随 summary 透传给逐卡战力', () => {
+    const { exports, unresolved } = loadPowerModule([], []);
+    assert.deepEqual(unresolved, []);
+    const parts = exports.buildEquipPowerParts(
+        [{ equipId: 1, equip: { resId: 5001, baseId: 5001, rank: 1, curQuality: 2, tlEffects: [201, 202] } }],
+        [{ tlCmdEquip: [{ equipId: 5001, level: 2 }] }],
+        EQUIP_ROWS,
+    );
+    const tables = exports.buildEquipPowerTables(LEVEL_ROWS, RANK_ROWS, [
+        { id: 201, attribute: '射手职业攻击' },
+        { id: 202, attribute: '主角攻击' },
+    ]);
+    const summary = RolePowerTable.equipAttackSummaryOf(parts, tables);
+    assert.equal(summary.attack, 25 + 6);
+    assert.equal(summary.extras['射手职业攻击'], 3);
+    assert.equal(summary.extras['主角攻击'], 4);
+});
+
 test('loadEquipAttack：读缓存与配置表算出当前穿戴装备攻击力', async () => {
     const tableCalls: string[] = [];
     const { exports, unresolved } = loadPowerModule(

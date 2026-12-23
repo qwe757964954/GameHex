@@ -61,10 +61,16 @@ export class RemoteBigMapRankProvider implements IBigMapRankProvider {
         );
         const info = outcome.status === ScopedRequestStatus.Ok ? (outcome.response?.rankInfo ?? null) : null;
         if (!info) return null;
-        const entry = (role: CmdRankRole): IBigMapCityRankEntry => ({
-            roleId: toIdString(role.roleId), name: role.roleName ?? '', avatarId: toIdString(role.roleImg),
-            rank: role.rank, warScore: toCount(role.value), isPlayer: toIdString(role.roleId) === this.roleId,
-        });
+        const entry = (role: CmdRankRole): IBigMapCityRankEntry => {
+            const roleId = toIdString(role.roleId);
+            const roleName = typeof role.roleName === 'string' ? role.roleName.trim() : '';
+            return {
+                roleId,
+                name: roleName || (roleId ? `指挥官:${roleId}` : ''),
+                avatarId: toIdString(role.roleImg),
+                rank: role.rank, warScore: toCount(role.value), isPlayer: roleId === this.roleId,
+            };
+        };
         const entries = (info.rankList ?? []).filter((role) => role.rank > 0).map(entry);
         const mine = info.myRank ? entry(info.myRank) : entries.find((row) => row.isPlayer);
         return {

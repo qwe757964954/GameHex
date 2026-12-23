@@ -7,6 +7,8 @@ import { CHAPTER_SELECT_TEXTS } from './ChapterSelectTexts';
 import {
     CHAPTER_SELECT_CHEST_TIERS,
     CHAPTER_SELECT_STATE,
+    chapterChestClaimable,
+    chapterChestGlowIndex,
     type IChapterSelectRow,
 } from '../territory/model/ChapterSelectRows';
 
@@ -56,6 +58,9 @@ export class ChapterSelectItem extends Component {
     @property({ type: [Node], group: '节点引用', tooltip: 'Card/Chest1..4/Glow：达成那一档的宝箱光效' })
     private chestGlows: Node[] = [];
 
+    @property({ type: [Button], group: '节点引用', tooltip: 'Card/Chest1..4：可领取宝箱点击按钮（顺序对应 1..4 档）' })
+    private chestButtons: Button[] = [];
+
     @property({ type: Sprite, group: '节点引用', tooltip: 'Card/Track/TrackFill：横进度条黄色填充（FILLED 横向）' })
     private trackFill: Sprite = null!;
 
@@ -87,9 +92,15 @@ export class ChapterSelectItem extends Component {
     private chapterScenes: SpriteFrame[] = [];
 
     private chapterId = 0;
+    private row: IChapterSelectRow | null = null;
+
+    onClaim: ((chapterId: number, index: number) => void) | null = null;
 
     protected onLoad(): void {
         this.selectButton.node.on(Button.EventType.CLICK, this.selectChapter, this);
+        for (let i = 0; i < this.chestButtons.length; i++) {
+            this.chestButtons[i].node.on(Button.EventType.CLICK, this.claimChest, this);
+        }
     }
 
     private selectChapter(): void {
@@ -99,9 +110,18 @@ export class ChapterSelectItem extends Component {
         this.panel.close();
     }
 
-    render(row: IChapterSelectRow, nextReached: boolean): void {
+    private claimChest(button?: Button): void {
+        const row = this.row;
+        if (!row || !button) return;
+        const slot = this.chestButtons.indexOf(button);
+        if (slot < 0 || !this.onClaim) return;
+        this.onClaim(row.chapterId, slot + 1);
+    }
+
+    render(row: IChapterSelectRow, nextReached: boolean, pending?: ReadonlySet<number>): void {
         const locked = row.state === CHAPTER_SELECT_STATE.Locked;
         this.chapterId = row.chapterId;
+        this.row = row;
         this.selectButton.interactable = row.reached;
         const status = locked ? CHAPTER_SELECT_TEXTS.notUnlocked
             : row.current ? CHAPTER_SELECT_TEXTS.currentChapter
@@ -119,18 +139,23 @@ export class ChapterSelectItem extends Component {
         this.axisFill.node.active = row.reached;
         this.axisFill.height = nextReached ? this.axis.height : this.axis.height / 2 + this.dot.node.position.y;
         this.lockIcon.active = locked;
-        this.applyChests(row);
+        this.applyChests(row, pending);
     }
 
-    private applyChests(row: IChapterSelectRow): void {
+    private applyChests(row: IChapterSelectRow, pending?: ReadonlySet<number>): void {
         const level = row.chestLevel;
+        const glowIndex = chapterChestGlowIndex(level, row.claimedIndexes);
         for (let i = 0; i < CHAPTER_SELECT_CHEST_TIERS.length; i++) {
+            const index = i + 1;
             const reached = i < level;
+            const claimable = chapterChestClaimable(level, row.claimedIndexes, index) && !pending?.has(index);
             this.tierLabels[i].string = String(CHAPTER_SELECT_CHEST_TIERS[i]);
             this.tierLabels[i].color = reached ? COMMON_THEME_COLORS.chapterHighlight : COMMON_THEME_COLORS.white;
             this.chestSprites[i].spriteFrame = reached ? this.chestOnFrame : this.chestOffFrame;
             this.trackDots[i].spriteFrame = reached ? this.trackDotOnFrame : this.trackDotOffFrame;
-            this.chestGlows[i].active = i === level - 1;
+            this.chestGlows[i].active = index === glowIndex;
+            const button = this.chestButtons[i];
+            if (button) button.interactable = claimable;
         }
         this.trackFill.fillRange = this.trackProgress(row);
     }

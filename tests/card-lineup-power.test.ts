@@ -94,6 +94,16 @@ describe('lineupPowerTotal', () => {
         assert.equal(lineupPowerTotal([ATTACKER], growthRows(), 30), 52 + 30);
     });
 
+    it('装备附加职业 / 阵营 / 主角攻击按卡牌标签逐张计入，建筑卡不吃词条', () => {
+        const archer = { ...ATTACKER, cardId: '68001', traits: { attack: 1, camp: 1 } };
+        const warrior = { ...ATTACKER, cardId: '68005', traits: { attack: 2, camp: 4 } };
+        const building = { ...ATTACKER, cardId: '71001', unitId: '', traits: { attack: 1, camp: 1 } };
+        const extras = { '主角攻击': 10, '射手职业攻击': 20, '花果攻击': 5, '战士职业攻击': 7 };
+        // 射手（主角10 + 射手20 + 花果5 = 35）+ 战士（主角10 + 战士7 = 17）+ 建筑 0
+        assert.equal(lineupAttackTotal([archer, warrior, building], growthRows(), extras), 52 + 35 + 52 + 17);
+        assert.equal(lineupPowerTotal([archer, warrior], growthRows(), 30, extras), 52 + 35 + 52 + 17 + 30);
+    });
+
     it('空阵容仍按 0 计（不单独显示装备攻击）', () => {
         assert.equal(lineupPowerTotal([], growthRows(), 30), 0);
     });

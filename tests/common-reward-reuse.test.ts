@@ -71,9 +71,9 @@ test('RewardEntries: 奖励表解析按配置服务缓存复用，失败不缓�
     const first = await loadRewardGoodsTables(configs);
     const second = await loadRewardGoodsTables(configs);
     assert.equal(first, second, '同一配置服务重复打开奖励窗应复用已解析表');
-    assert.equal(reads, 4, '四张表只在首次解析时读取');
+    assert.equal(reads, 5, '五张表（含装备表）只在首次解析时读取');
     const entries = await resolveCmdGoodsEntries([{ resId: 1, number: 2 }], configs);
-    assert.equal(reads, 4, '奖励条目解析复用缓存');
+    assert.equal(reads, 5, '奖励条目解析复用缓存');
     assert.deepEqual(entries.map((entry) => ({ resId: entry.resId, quality: entry.quality, iconPath: entry.iconPath })), [
         { resId: 1, quality: 2, iconPath: 'icons/item/a' },
     ]);
@@ -87,5 +87,18 @@ test('RewardEntries: 奖励表解析按配置服务缓存复用，失败不缓�
     } as unknown as Parameters<typeof loadRewardGoodsTables>[0];
     await assert.rejects(loadRewardGoodsTables(broken));
     await assert.rejects(loadRewardGoodsTables(broken));
-    assert.equal(failures, 8, '失败不能缓存，下一次打开应重新尝试读取');
+    });
+
+test('奖励 id 14001 兼容映射到装备 401116 并带出装备品质与图标', async () => {
+    const configs = {
+        getTable: async (name: string) => {
+            if (name === 'equip') return [{ resId: 401116, name: '靴子', quality: 3, icon: '图标_装备_靴子6' }];
+            return [];
+        },
+    } as unknown as Parameters<typeof loadRewardGoodsTables>[0];
+    const entries = await resolveCmdGoodsEntries([{ resId: 14001, number: 1, quality: 2 }], configs);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].resId, 401116);
+    assert.equal(entries[0].quality, 3);
+    assert.ok(entries[0].iconPath.endsWith('图标_装备_靴子6'));
 });

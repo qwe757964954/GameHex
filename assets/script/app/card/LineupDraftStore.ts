@@ -98,6 +98,17 @@ export class LineupDraftStore {
         return this.snapshot();
     }
 
+    /** 整组替换当前方案卡组（一键上阵）；顺序与内容都没变时不算改动。 */
+    replace(cards: readonly ZCDeckCard[]): boolean {
+        const next = this.normalize(cards);
+        const current = this.current();
+        const same = next.length === current.length && next.every((card, index) => card.id === current[index].id);
+        if (same) return false;
+        this.presets[this.selected] = next;
+        this.changed.add(this.selected);
+        return true;
+    }
+
     /** 把卡放进指定槽；同一张卡只允许出现一次。 */
     put(card: ZCDeckCard, slot = this.current().length): LineupDraftSnapshot {
         const next = this.current().filter((entry) => entry.id !== card.id);

@@ -4,6 +4,7 @@ import type { PopupBase } from '../../framework/ui/PopupBase';
 import { RedDot } from '../common/RedDot';
 import { FriendPage } from '../friend/FriendPage';
 import { MailPage } from '../mail/MailPage';
+import { TowerRecruitPage } from '../tower/TowerRecruitPage';
 import { rdExpr } from '../rd/RdTypes';
 import { RdExprBinding } from '../rd/RedDotBinding';
 
@@ -16,6 +17,9 @@ export class MainTopHudEntries extends Component {
 
     @property({ type: Button, tooltip: '邮件图标按钮' })
     mailButton: Button = null!;
+
+    @property({ type: Button, tooltip: '招募神灯图标按钮' })
+    recruitButton: Button = null!;
 
     @property({ type: RedDot, tooltip: '好友入口红点' })
     friendRedDot: RedDot = null!;
@@ -35,6 +39,7 @@ export class MainTopHudEntries extends Component {
     onLoad(): void {
         this.friendButton.node.on(Button.EventType.CLICK, this.openFriend, this);
         this.mailButton.node.on(Button.EventType.CLICK, this.openMail, this);
+        this.recruitButton.node.on(Button.EventType.CLICK, this.openRecruit, this);
         this.friendLabel.on(Button.EventType.CLICK, this.openFriend, this);
         this.mailLabel.on(Button.EventType.CLICK, this.openMail, this);
 
@@ -55,6 +60,10 @@ export class MainTopHudEntries extends Component {
 
     private openMail(): void {
         void this.openPopup(MailPage);
+    }
+
+    private openRecruit(): void {
+        void this.openPopup(TowerRecruitPage);
     }
 
     private async openPopup(page: new () => PopupBase): Promise<void> {

@@ -1,3 +1,4 @@
+import { findBattleSelfUnit } from '../../battle/BattleStartModel';
 import { ZCOwner, ownerForSection } from './ZCMapConfig';
 import { toCount } from '../../../core/value/Coerce';
 
@@ -57,6 +58,7 @@ export function buildRankSeats(
 }
 
 interface ISeatCandidate {
+    readonly unitType?: number;
     readonly campId: number;
     readonly roleId: string;
 }
@@ -70,7 +72,7 @@ function assignSeatUnits<T extends ISeatCandidate>(
     const sorted = units
         .filter((unit) => ownerForSection(unit.campId) !== null)
         .sort((a, b) => a.campId - b.campId);
-    const selfUnit = selfRoleId ? sorted.find((unit) => unit.roleId === selfRoleId) : undefined;
+    const selfUnit = findBattleSelfUnit(sorted, selfRoleId);
     const rest = selfUnit ? sorted.filter((unit) => unit !== selfUnit) : sorted;
     if (selfUnit) assigned.set(ZCOwner.Player, selfUnit);
     let cursor = 0;
@@ -85,7 +87,7 @@ function assignSeatUnits<T extends ISeatCandidate>(
 }
 
 export function buildSeatProfiles(
-    units: readonly { readonly campId: number; readonly roleId: string; readonly name: string; readonly avatarId: string }[],
+    units: readonly (ISeatCandidate & { readonly name: string; readonly avatarId: string })[],
     selfRoleId: string | null,
 ): Map<ZCOwner, IRankSeatProfile> {
     const profiles = new Map<ZCOwner, IRankSeatProfile>();
@@ -97,7 +99,7 @@ export function buildSeatProfiles(
 }
 
 export function buildSeatUnitIds(
-    units: readonly { readonly campId: number; readonly roleId: string; readonly unitId?: unknown }[],
+    units: readonly (ISeatCandidate & { readonly unitId?: unknown })[],
     selfRoleId: string | null,
 ): Map<ZCOwner, number> {
     const result = new Map<ZCOwner, number>();
@@ -108,11 +110,9 @@ export function buildSeatUnitIds(
 }
 
 export function buildSeatHeroLevels(
-    units: readonly {
-        readonly campId: number;
-        readonly roleId: string;
+    units: readonly (ISeatCandidate & {
         readonly heroes?: readonly { readonly heroId: number; readonly level: number }[];
-    }[],
+    })[],
     selfRoleId: string | null,
 ): Map<ZCOwner, Readonly<Record<string, number>>> {
     const result = new Map<ZCOwner, Readonly<Record<string, number>>>();

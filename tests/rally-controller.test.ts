@@ -16,6 +16,7 @@ import { RallyTeamModel } from '../assets/script/app/rally/model/RallyTeamModel'
 import { RallyRepository, RallyRequestStatus, type IRallyGatewayOutcome } from '../assets/script/app/rally/application/RallyRepository';
 import type { IRallyConfig, IRallyTeam } from '../assets/script/app/rally/model/RallyTypes';
 import type { IBattleStartRequest } from '../assets/script/app/battle/BattleStartService';
+import * as BattleStartModel from '../assets/script/app/battle/BattleStartModel';
 import type { ZCBattleStart } from '../assets/script/app/battle/BattleStartModel';
 import { loadTsModule } from './helpers/cc-sandbox';
 import { createControllerContext } from './helpers/controller-context';
@@ -44,7 +45,7 @@ const { exports: controllerModule, unresolved } = loadTsModule<{
     '/ControllerBase': { ControllerBase },
     '/EventMgr': { EventMgr },
     '/BigMapEvents': bigMapEvents,
-    '/BattleStartModel': { ZC_BATTLE_TYPE_SLG_MONSTER: 1003 },
+    '/BattleStartModel': BattleStartModel,
     '/BattleStartService': { requestBattleStart: (type: number, params: readonly string[], caller: object) => activeStart(type, params, caller) },
     '/GameNet': { GameNet: { instance: {
         addEvent: (name: string, caller: object, listener: (message: unknown) => void) => activeNet.addEvent(name, caller, listener),
@@ -587,8 +588,49 @@ test('邀请好友弹窗：加载好友列表、过滤自己/队员、上限 15�
         await flush();
         assert.deepEqual(h.calls.invite.at(-1), ['300', 1003, 9003, attr]);
         assert.equal(h.notices().at(-1), rallyEvents.RallyNotice.InviteSent);
-        assert.equal(h.lastRender()?.invitePicker.visible, false, '邀请成功后收起选择弹窗');
+        const afterInvite = h.lastRender()?.invitePicker;
+        assert.equal(afterInvite?.visible, true, '邀请成功后保留选择弹窗并标记已邀请');
+        assert.equal(afterInvite?.targets.find((row) => row.roleId === '300')?.invited, true);
+        assert.equal(afterInvite?.canInviteAll, false, '无在线未邀请好友时全部招募不可用');
+
+        h.intent({ kind: rallyEvents.RallyIntent.SetInviteTab, tab: rallyTypes.RallyInviteTab.Recommend });
+        assert.equal(h.lastRender()?.invitePicker.activeTab, rallyTypes.RallyInviteTab.Recommend);
+        h.intent({ kind: rallyEvents.RallyIntent.SetInviteTab, tab: rallyTypes.RallyInviteTab.Friend });
+        assert.equal(h.lastRender()?.invitePicker.activeTab, rallyTypes.RallyInviteTab.Friend);
+
+        h.intent({ kind: rallyEvents.RallyIntent.InviteAllOnline });
+        await flush();
+        assert.equal(h.notices().at(-1), rallyEvents.RallyNotice.InviteAllNone);
+        assert.equal(h.calls.invite.length, 2, '无可邀请的在线好友时不发请求');
     } finally { h.dispose(); }
+
+    const bulk = createHarness({
+        inviteTargets: async () => [
+            { roleId: '300', name: '阿青', level: 7, power: '777', online: true, avatarId: 'a300' },
+            { roleId: '301', name: '小白', level: 6, power: '666', online: true, avatarId: 'a301' },
+            { roleId: '302', name: '小黑', level: 5, power: '555', online: false },
+        ],
+    });
+    try {
+        bulk.handler('create', async () => ok(teamRsp({ capacity: 4, members: [member('100')] })));
+        await bulk.controller.create(9003);
+        bulk.setLineup(attr);
+        bulk.intent({ kind: rallyEvents.RallyIntent.OpenInvite });
+        await flush();
+        assert.equal(bulk.lastRender()?.invitePicker.canInviteAll, true);
+        bulk.intent({ kind: rallyEvents.RallyIntent.InviteAllOnline });
+        await flush();
+        assert.deepEqual(bulk.calls.invite.map((call) => call[0]), ['300', '301'], '全部招募只邀请在线且未邀请的好友');
+        assert.equal(bulk.notices().at(-1), rallyEvents.RallyNotice.InviteAllSent);
+        const bulkPicker = bulk.lastRender()?.invitePicker;
+        assert.equal(bulkPicker?.targets.find((row) => row.roleId === '300')?.invited, true);
+        assert.equal(bulkPicker?.targets.find((row) => row.roleId === '301')?.invited, true);
+        assert.equal(bulkPicker?.canInviteAll, false);
+        bulk.intent({ kind: rallyEvents.RallyIntent.InviteAllOnline });
+        await flush();
+        assert.equal(bulk.notices().at(-1), rallyEvents.RallyNotice.InviteAllNone);
+        assert.equal(bulk.calls.invite.length, 2);
+    } finally { bulk.dispose(); }
 
     const many = Array.from({ length: 20 }, (_, index) => ({
         roleId: String(500 + index), name: `好友${index}`, level: 1, power: '1', online: index % 2 === 0,
@@ -768,7 +810,7 @@ test('开战衔接：真人席位收到 Bro(3) 只发起一次 requestBattleStar
         h.pendingBattles[0].finish(battle);
         await flush();
         assert.equal(h.readyEvents.length, 1);
-        assert.deepEqual(JSON.parse(JSON.stringify(h.readyEvents[0])), { battle, battleType: 1003, rally: true });
+        assert.deepEqual(JSON.parse(JSON.stringify(h.readyEvents[0])), { battle, battleType: 1003, rally: true, rallyAutoJoin: { roleIds: [], developInterval: 0 } });
         h.net.emit('CmdRallyTeamBroMsg', { teamId: '700', reason: 3, team: fighting });
         await flush();
         assert.equal(h.battleCalls.length, 1, '同一队伍只触发一次开战衔接');
@@ -913,5 +955,17 @@ test('真人开战仅携带队伍明确标记的托管角色和配置翻地间�
         await flush();
         assert.deepEqual(JSON.parse(JSON.stringify(h.readyEvents[0])).rallyAutoJoin,
             { roleIds: ['200'], developInterval: 0 });
+    } finally { h.dispose(); }
+});
+
+test('开战名单仅含本人的玩家副本时，不把托管玩家拉进战斗页', async () => {
+    const h = createHarness();
+    try {
+        await h.controller.create(9003);
+        h.net.emit('CmdRallyTeamBroMsg', { teamId: '700', reason: 3 });
+        const copy = { roleId: '100', unitType: BattleStartModel.ZC_BATTLE_UNIT_TYPE.PlayerCopy } as BattleStartModel.ZCBattleUnit;
+        h.pendingBattles[0].finish({ battleId: 'copy', seed: '1', version: 'v1', units: [copy] });
+        await flush();
+        assert.equal(h.readyEvents.length, 0);
     } finally { h.dispose(); }
 });

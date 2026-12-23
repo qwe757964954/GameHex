@@ -15,7 +15,7 @@ export class StoreGoldCard extends Component {
     @property({ type: Label, tooltip: 'Name：档位名（prefab 里默认隐藏）' })
     nameLabel: Label = null!;
 
-    @property({ type: Sprite, tooltip: 'Icon：钻石堆主图标' })
+    @property({ type: Sprite, tooltip: 'Icon：金币堆主图标' })
     icon: Sprite = null!;
 
     @property({ type: Sprite, tooltip: 'Extra/Icon：再送小图标' })

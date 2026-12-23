@@ -49,7 +49,12 @@ class Widget { bottom = 0; alignmentUpdates = 0; updateAlignment() { this.alignm
 // `circle / moveTo / lineTo` 是放置确认按钮（纯 Graphics 画的圆底白勾）要用的：
 // 桩缺这几个方法时，一进摆放态渲染就崩，而平时不摆放态根本跑不到。
 class Graphics { clear() {} roundRect() {} circle() {} moveTo() {} lineTo() {} fill() {} stroke() {} }
-class BaseView { node!: Node; build() {} render() {} setArt() {} setMapOffset() {} }
+class BaseView {
+    node!: Node;
+    confirmPoint: { x: number; y: number } | null = { x: 12, y: -34 };
+    build() {} render() {} setArt() {} setMapOffset() {}
+    confirmPointInParent() { return this.confirmPoint; }
+}
 class Color { static WHITE = new Color(); }
 const modules = new Map<string, any>();
 let instantiate: (template: object) => object;
@@ -429,6 +434,12 @@ test('放置确认按钮只在摆放/移建态出现：落点非法压暗禁点�
         assert.equal(layout.placeConfirmButton.interactable, false, '落点不在 placeableHexIds 里就该禁点');
         layout.render({ ...placing({ aimPlotHexId: 11 }), placeableHexIds: [8, 11] });
         assert.equal(layout.placeConfirmButton.interactable, true, '落点合法才可点');
+        assert.deepEqual(layout.placeConfirmButton.node.position, { x: 12, y: -34 },
+            '确认按钮跟随落点，不再钉在屏幕底部');
+        (layout.baseView as any).confirmPoint = { x: 88, y: -120 };
+        layout.update(0.016);
+        assert.deepEqual(layout.placeConfirmButton.node.position, { x: 88, y: -120 },
+            '镜头/拖动时按钮逐帧跟随落点');
 
         // 移建态用 `moveableHexIds` 判：两套集合不能混用。
         const moving = { ...idle, ui: { ...idle.ui, pendingMoveInstanceId: 99, aimPlotHexId: 11 }, moveableHexIds: [11] };
@@ -452,6 +463,27 @@ test('放置确认按钮只在摆放/移建态出现：落点非法压暗禁点�
     }
 });
 
+test('放置确认按钮复用战斗绿勾切图，尺寸略大且旧白勾子节点已隐藏', () => {
+    const objects = JSON.parse(readFileSync('assets/bundles/bigmap/ui/BigMapPage.prefab', 'utf8'));
+    const node = (name: string) => objects.find((item: any) => item.__type__ === 'cc.Node' && item._name === name);
+    const component = (owner: any, typeName: string) => owner._components
+        .map((ref: any) => objects[ref.__id__]).find((item: any) => item.__type__ === typeName);
+    const place = node('PlaceConfirm');
+    assert.ok(place, '页面必须有 PlaceConfirm');
+    const sprite = component(place, 'cc.Sprite');
+    assert.equal(sprite._spriteFrame.__uuid__,
+        '93a1f0a9-4e2f-4362-8e46-4a0e31f2543e@f9941',
+        '复用战斗 btn_gou.png 绿勾（复制到 bigmap 分包，避免跨 bundle 白图）');
+    assert.equal(sprite._isTrimmedMode, false, '按原始画布缩放');
+    const transform = component(place, 'cc.UITransform');
+    assert.deepEqual([transform._contentSize.width, transform._contentSize.height], [96, 98],
+        '比战斗 80×82 略大');
+    const checkIcon = node('CheckIcon');
+    assert.equal(checkIcon._active, false, '旧绿圆白勾子节点不再显示');
+    const source = readFileSync('assets/script/app/bigmap/view/BigMapPageLayout.ts', 'utf8');
+    assert.doesNotMatch(source, /PLACE_CONFIRM_DOCK_GAP/, '确认按钮不再固定在屏幕底部');
+});
+
 test('同步渲染显式接收必填快照，不用 nullable data 静默跳过初始化错误', () => {
     const layout = readFileSync('assets/script/app/bigmap/view/BigMapPageLayout.ts', 'utf8');
     assert.doesNotMatch(layout, /this\.data|private data:/);
@@ -462,5 +494,106 @@ test('同步渲染显式接收必填快照，不用 nullable data 静默跳过�
     assert.doesNotMatch(page, /if \(!data\)|if \(!this\.data\)|this\.data\?\./);
     for (const name of ['refreshAll', 'refreshInfo', 'refreshInfoContent', 'buildInfoPopupContent']) {
         assert.ok(page.includes(name + '(data: IBigMapViewState)'));
+    }
+});
+
+test('大地图集结抽屉：锚点/把手开合、自动加入状态、切基地收起与导航避让', () => {
+    const { BigMapPage } = load('BigMapPage');
+    const { BigMapPageLayout } = load('BigMapPageLayout');
+    const { BigMapTopHud } = load('BigMapTopHud');
+    class MainResBarStub {
+        node: Node | null = null;
+        setPortraitFrame(): void {}
+    }
+    const fixture = bigMapPrefabFixture({ 'cc.Node': Node, 'cc.UITransform': Transform, 'cc.Label': Label,
+        'cc.Button': Button, 'cc.Sprite': Sprite, 'cc.Graphics': Graphics, 'cc.Widget': Widget, BigMapPageLayout, BigMapTopHud,
+        MainResBar: MainResBarStub, BigMapBaseView: BaseView });
+    instantiate = fixture.instantiate;
+    const page = new BigMapPage();
+    page.node = new Node('Host');
+    page.node.addComponent(Transform);
+    page.layout = fixture.root.getComponent(BigMapPageLayout);
+    page.worldView = { node: new Node('World'), build() {} };
+    page.data = bigMapViewStateFixture();
+    const layout = page.layout;
+    layout.onLoad();
+    layout.topHud.onLoad();
+    page.ready = true;
+    page.buildUi(page.data);
+    const intents: mvcEvents.BigMapIntent[] = [];
+    EventMgr.instance.on(mvcEvents.BigMapUiEvent.Intent, (event: mvcEvents.IBigMapIntentEvent) => intents.push(event.intent), page);
+    try {
+        const bar = layout.rallyEntryBar;
+        const rootSize = bar.getComponent(Transform);
+        const panelSize = layout.rallyPanelBg.getComponent(Transform);
+        const contentSize = layout.rallyExpandedContent.getComponent(Transform);
+        const drawerWidget = bar.getComponent(Widget);
+        assert.equal(rootSize.width, 146, '默认收起宽 146');
+        assert.equal(rootSize.height, 124);
+        assert.equal(panelSize.width, 104, '收起态面板宽 104');
+        assert.equal(layout.rallyExpandedContent.active, false);
+        assert.equal(layout.rallyHandleBg.position.x, -146);
+        assert.equal(layout.rallyHandleButton.node.position.x, -125);
+        assert.equal(layout.rallyExpandedContent.position.x, -104);
+        assert.equal(contentSize.width, 2, '收起态展开区裁切宽为 2');
+        assert.equal(layout.rallyArrowLeft.active, true);
+        assert.equal(layout.rallyArrowRight.active, false);
+        assert.equal(layout.rallyStatusDot.active, false);
+        assert.equal(drawerWidget.bottom, 164, '默认页脚 88 时抽屉底距 164');
+
+        layout.applyNavigationHeight(152);
+        assert.equal(drawerWidget.bottom, 228, '导航 152（720x1280）时抽屉底距 228');
+        layout.applyNavigationHeight(88);
+        assert.equal(drawerWidget.bottom, 164, '导航变矮时抽屉跟随避让');
+
+        layout.setRallyAutoJoinOpen(true);
+        assert.equal(layout.rallyToggleOn.active, true);
+        assert.equal(layout.rallyToggleOff.active, false);
+        assert.equal(layout.rallyToggleThumb.position.x, 13);
+        assert.equal(layout.rallyStatusDot.active, true, '自动加入开启时锚点显示绿点');
+        layout.setRallyAutoJoinOpen(false);
+        assert.equal(layout.rallyToggleOn.active, false);
+        assert.equal(layout.rallyToggleOff.active, true);
+        assert.equal(layout.rallyToggleThumb.position.x, -13);
+        assert.equal(layout.rallyStatusDot.active, false);
+
+        layout.rallyAnchorButton.node.events.get('click')();
+        assert.equal(layout.rallyExpandedContent.active, true, '展开动画期间展开区保持激活');
+        assert.equal(layout.rallyArrowRight.active, true);
+        assert.equal(layout.rallyArrowLeft.active, false);
+        layout.update(0.1);
+        assert.ok(Math.abs(rootSize.width - 305.25) < 0.01, `cubicOut 半程宽应为 305.25，实际 ${rootSize.width}`);
+        layout.update(0.1);
+        assert.equal(rootSize.width, 328, '展开完成宽 328');
+        assert.equal(panelSize.width, 286, '展开态面板宽 286');
+        assert.equal(contentSize.width, 184, '展开态展开区裁切宽 184');
+        assert.equal(layout.rallyHandleBg.position.x, -328);
+        assert.equal(layout.rallyHandleButton.node.position.x, -307);
+        assert.equal(layout.rallyExpandedContent.position.x, -286);
+        assert.equal(layout.rallyExpandedContent.active, true);
+
+        layout.rallyListButton.node.events.get('click')();
+        layout.rallyAutoJoinButton.node.events.get('click')();
+        assert.deepEqual(JSON.parse(JSON.stringify(intents)),
+            [{ kind: mvcEvents.BigMapIntent.OpenRallyList }, { kind: mvcEvents.BigMapIntent.OpenRallyAutoJoin }]);
+
+        layout.rallyHandleButton.node.events.get('click')();
+        layout.update(0.2);
+        assert.equal(rootSize.width, 146, '点把手收起回 146');
+        assert.equal(layout.rallyExpandedContent.active, false);
+        assert.equal(layout.rallyArrowLeft.active, true);
+
+        layout.rallyAnchorButton.node.events.get('click')();
+        layout.update(0.2);
+        assert.equal(rootSize.width, 328);
+        layout.render({ ...page.data, ui: { ...page.data.ui, mode: 'base' } });
+        assert.equal(bar.active, false, '基地模式隐藏集结入口');
+        assert.equal(rootSize.width, 146, '切回基地时直接收起');
+        assert.equal(layout.rallyExpandedContent.active, false);
+        layout.render({ ...page.data, ui: { ...page.data.ui, mode: 'world' } });
+        assert.equal(bar.active, true);
+        assert.equal(rootSize.width, 146, '回到大世界从收起态开始');
+    } finally {
+        EventMgr.instance.offTarget(page);
     }
 });

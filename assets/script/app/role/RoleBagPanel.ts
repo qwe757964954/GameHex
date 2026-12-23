@@ -18,7 +18,7 @@ const { ccclass, property } = _decorator;
 
 @ccclass('RoleBagPanel')
 export class RoleBagPanel extends Component {
-    @property({ type: Node, tooltip: 'Grid：背包网格节点（其上挂 VirtualScrollView，gridCount=6）' })
+    @property({ type: Node, tooltip: 'Grid：背包网格节点（其上挂 VirtualScrollView，gridCount=5）' })
     grid: Node = null!;
 
     @property({ type: Node, tooltip: 'EmptyTip：空背包提示（无条目时显示）' })

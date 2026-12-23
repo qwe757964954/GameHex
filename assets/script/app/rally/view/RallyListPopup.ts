@@ -15,11 +15,11 @@ import { RALLY_TEXT, formatRallyRemain, formatRallyTeamBonus } from './RallyText
 
 const { ccclass, property } = _decorator;
 
-const LIST_ROW_HEIGHT = 66;
-const LIST_ROW_PITCH = 76;
+const LIST_ROW_HEIGHT = 104;
+const LIST_ROW_PITCH = 112;
 const LIST_CONTENT_TOP_PAD = 8;
-const LIST_CONTENT_WIDTH = 560;
-const LIST_VIEW_HEIGHT = 460;
+const LIST_CONTENT_WIDTH = 536;
+const LIST_VIEW_HEIGHT = 440;
 
 export interface IRallyListPopupData {
     readonly eventScope: string;

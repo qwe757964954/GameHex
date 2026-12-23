@@ -26,7 +26,8 @@ export function isPrivateChannel(channel: number): boolean {
 }
 
 export function canSpeak(channel: number): boolean {
-    return channel === ChatChannel.World
+    return channel === ChatChannel.Theater
+        || channel === ChatChannel.World
         || channel === ChatChannel.Union
         || channel === ChatChannel.Private;
 }
@@ -56,7 +57,14 @@ export interface IChatSpeaker {
     readonly img: string;
     readonly serverId: number;
     readonly selectServerId: number;
+    readonly level: number;
+    readonly power: number;
+    readonly headFrame: number;
+    readonly lastOfflineTime: number;
+    readonly titleId: number;
 }
+
+export interface IChatRole extends IChatSpeaker {}
 
 export function toIdString(raw: unknown): string {
     if (raw === null || raw === undefined) return '';
@@ -96,6 +104,11 @@ function toRole(raw: unknown, idKey: 'roleId' | 'friendId'): IChatRole | null {
         img: toIdString(row.img),
         serverId: num(row.serverId),
         selectServerId: num(row.selectServerId),
+        level: num(row.level),
+        power: num(row.power),
+        headFrame: num(row.headFrame),
+        lastOfflineTime: num(row.lastOfflineTime),
+        titleId: num(row.titleId),
     };
 }
 
@@ -140,14 +153,6 @@ export function chatKey(channel: number, id: number = 0): string {
         return String(channel);
     }
     return `${channel}_${id}`;
-}
-
-export interface IChatRole {
-    readonly roleId: string;
-    readonly name: string;
-    readonly img: string;
-    readonly serverId: number;
-    readonly selectServerId: number;
 }
 
 export function normalizeChatRole(raw: unknown): IChatRole | null {
@@ -261,10 +266,13 @@ export function fallbackStageName(chapter: number): string {
 }
 
 export function hasUnread(messages: readonly IChatMessage[], lastReadTime: number): boolean {
-    if (messages.length === 0) return false;
-    const last = messages[messages.length - 1];
-    const first = messages[0];
-    return last.sendTime > lastReadTime || first.sendTime > lastReadTime;
+    return messages.some((message) => isAfterRead(message.sendTime, lastReadTime));
+}
+
+function isAfterRead(sendTime: number, lastReadTime: number): boolean {
+    const sendMs = sendTime < 1e12 ? sendTime * 1000 : sendTime;
+    const readMs = lastReadTime < 1e12 ? lastReadTime * 1000 : lastReadTime;
+    return sendMs > readMs;
 }
 
 export const EMOJI_COUNT = 44;
@@ -296,3 +304,140 @@ export function parseRichText(text: string, srcOf: (index: number) => string): s
 export function atTag(name: string): string {
     return `[color=#00ff00]@${name}[/color]`;
 }
+
+export const CHAT_BUBBLE_FONT_SIZE = 24;
+export const CHAT_BUBBLE_LINE_HEIGHT = 32;
+const CHAT_BUBBLE_MAX_WIDTH = 334;
+const CHAT_BUBBLE_MIN_WIDTH = 120;
+export const CHAT_BUBBLE_PAD_X = 22;
+export const CHAT_BUBBLE_PAD_Y = 14;
+const CHAT_BUBBLE_MIN_HEIGHT = 68;
+
+function pad2(value: number): string {
+    return value < 10 ? `0${value}` : String(value);
+}
+
+export function formatChatTime(sendTime: number, now = Date.now()): string {
+    if (!Number.isFinite(sendTime) || sendTime <= 0) return '';
+    const ms = sendTime < 1e12 ? sendTime * 1000 : sendTime;
+    const date = new Date(ms);
+    const today = new Date(now);
+    if (!Number.isFinite(date.getTime())) return '';
+    const hm = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+    if (date.getFullYear() === today.getFullYear()
+        && date.getMonth() === today.getMonth()
+        && date.getDate() === today.getDate()) return hm;
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    if (date.getFullYear() === yesterday.getFullYear()
+        && date.getMonth() === yesterday.getMonth()
+        && date.getDate() === yesterday.getDate()) return '昨天';
+    if (date.getFullYear() === today.getFullYear()) return `${date.getMonth() + 1}/${date.getDate()} ${hm}`;
+    return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+export function serverLabelOf(selectServerId: number): string {
+    return Number.isFinite(selectServerId) && selectServerId > 0 ? `${selectServerId}服` : '';
+}
+
+function plainChatText(text: string, emojiToken = '[表情]'): string {
+    if (!text) return '';
+    return text
+        .replace(/\[color=#[0-9a-fA-F]{6}\]/g, '')
+        .replace(/\[\/color\]/g, '')
+        .replace(/\[:(\d+)\]/g, emojiToken)
+        .replace(/<img[^>]*\/?>/gi, emojiToken)
+        .replace(/<[^>]*>/g, '')
+        .replace(/&nbsp;/g, ' ');
+}
+
+export function previewText(text: string, maxChars = 16): string {
+    const plain = plainChatText(text).replace(/\s+/g, ' ').trim();
+    const chars = Array.from(plain);
+    if (chars.length <= maxChars) return plain;
+    return `${chars.slice(0, Math.max(1, maxChars - 1)).join('')}…`;
+}
+
+function characterWidth(char: string, fontSize: number): number {
+    if (char === ' ') return fontSize * 0.35;
+    if (char === '😀') return CHAT_BUBBLE_LINE_HEIGHT;
+    const code = char.codePointAt(0) ?? 0;
+    return code < 0x2e80 ? fontSize * 0.62 : fontSize;
+}
+
+export function chatTextWidth(text: string, fontSize: number): number {
+    let width = 0;
+    let maxWidth = 0;
+    for (const char of plainChatText(text, '😀')) {
+        if (char === '\n') {
+            maxWidth = Math.max(maxWidth, width);
+            width = 0;
+        } else {
+            width += characterWidth(char, fontSize);
+        }
+    }
+    return Math.max(maxWidth, width);
+}
+
+export function chatTextLines(text: string, maxWidth: number, fontSize = CHAT_BUBBLE_FONT_SIZE): number {
+    const inner = Math.max(1, maxWidth);
+    let lines = 1;
+    let width = 0;
+    for (const char of plainChatText(text, '😀')) {
+        if (char === '\n') {
+            lines += 1;
+            width = 0;
+            continue;
+        }
+        const next = characterWidth(char, fontSize);
+        if (width > 0 && width + next > inner) {
+            lines += 1;
+            width = 0;
+        }
+        width += next;
+    }
+    return lines;
+}
+
+export function chatBubbleWidth(text: string, fontSize = CHAT_BUBBLE_FONT_SIZE): number {
+    const content = chatTextWidth(text, fontSize) + CHAT_BUBBLE_PAD_X * 2 + 8;
+    const clamped = Math.max(CHAT_BUBBLE_MIN_WIDTH, Math.ceil(content));
+    return Math.min(CHAT_BUBBLE_MAX_WIDTH, clamped);
+}
+
+export function chatBubbleHeight(lines: number): number {
+    return Math.max(CHAT_BUBBLE_MIN_HEIGHT, lines * CHAT_BUBBLE_LINE_HEIGHT + 32);
+}
+
+export interface IChatBubbleMetrics {
+    readonly width: number;
+    readonly lines: number;
+    readonly height: number;
+    readonly rowHeight: number;
+}
+
+export const CHAT_BUBBLE_TOP = 68;
+const CHAT_BUBBLE_BOTTOM = 2;
+const CHAT_BUBBLE_MIN_ROW = 166;
+
+export function chatBubbleMetrics(text: string): IChatBubbleMetrics {
+    const width = chatBubbleWidth(text);
+    const lines = chatTextLines(text, width - CHAT_BUBBLE_PAD_X * 2);
+    const height = chatBubbleHeight(lines);
+    const rowHeight = Math.max(CHAT_BUBBLE_MIN_ROW, CHAT_BUBBLE_TOP + height + CHAT_BUBBLE_BOTTOM);
+    return { width, lines, height, rowHeight };
+}
+
+export function chatBubbleRowHeight(text: string): number {
+    return chatBubbleMetrics(text).rowHeight;
+}
+
+export function unreadCountOf(messages: readonly IChatMessage[], lastReadTime: number, selfId = ''): number {
+    let count = 0;
+    for (const message of messages) {
+        if (selfId && message.speaker.roleId === selfId) continue;
+        if (isAfterRead(message.sendTime, lastReadTime)) count += 1;
+    }
+    return count;
+}
+
+

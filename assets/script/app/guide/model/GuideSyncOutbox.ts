@@ -15,13 +15,10 @@ interface GuideOutboxFile {
 }
 
 export class GuideSyncOutbox {
-    private static readonly memoryFallback = new Map<string, string>();
-    private static readonly revisions = new Map<string, number>();
-
     private readonly key: string;
     private readonly storage: IGuideStorage | null;
-    private items: IGuideOutboxItem[] | null = null;
-    private revision = -1;
+    private memoryRaw: string | null = null;
+    private memoryOnly = false;
 
     constructor(owner: IGuideSaveOwner | null, storage: IGuideStorage | null = null) {
         if (owner && (!owner.roleId.trim() || !owner.serverId.trim())) {
@@ -74,38 +71,34 @@ export class GuideSyncOutbox {
     }
 
     private load(): IGuideOutboxItem[] {
-        const revision = GuideSyncOutbox.revisions.get(this.key) ?? 0;
-        if (this.items && revision === this.revision) return this.items;
-        this.items = parseOutbox(this.readRaw());
-        this.revision = revision;
-        return this.items;
+        return parseOutbox(this.readRaw());
     }
 
     private persist(items: IGuideOutboxItem[]): void {
-        this.items = items;
         const raw = JSON.stringify({ version: OUTBOX_VERSION, items } satisfies GuideOutboxFile);
         this.writeRaw(raw);
-        this.revision = GuideSyncOutbox.revisions.get(this.key) ?? 0;
     }
 
     private readRaw(): string | null {
-        const cached = GuideSyncOutbox.memoryFallback.get(this.key);
-        if (cached !== undefined) return cached || null;
+        if (!this.storage) return this.memoryRaw;
+        if (this.memoryOnly) return this.memoryRaw;
         try {
-            const raw = this.storage?.getItem(this.key) ?? null;
+            const raw = this.storage.getItem(this.key);
             return raw && raw.length > 0 ? raw : null;
         } catch (error) {
+            this.memoryOnly = true;
             console.warn('[GuideSyncOutbox] 读取存储失败，本次会话改用内存', error);
-            return null;
+            return this.memoryRaw;
         }
     }
 
     private writeRaw(raw: string): void {
-        GuideSyncOutbox.memoryFallback.set(this.key, raw);
-        GuideSyncOutbox.revisions.set(this.key, (GuideSyncOutbox.revisions.get(this.key) ?? 0) + 1);
+        this.memoryRaw = raw || null;
+        if (!this.storage) return;
         try {
-            this.storage?.setItem(this.key, raw);
+            this.storage.setItem(this.key, raw);
         } catch (error) {
+            this.memoryOnly = true;
             console.warn('[GuideSyncOutbox] 写入存储失败，本次会话改用内存', error);
         }
     }
@@ -125,10 +118,12 @@ function parseOutbox(raw: string | null): IGuideOutboxItem[] {
     if (Number(file.version) !== OUTBOX_VERSION || !Array.isArray(file.items)) return [];
 
     const items: IGuideOutboxItem[] = [];
+    const seen = new Set<string>();
     for (const value of file.items) {
         if (!value || typeof value !== 'object') continue;
         const item = value as Record<string, unknown>;
-        if (typeof item.stepId !== 'string' || !item.stepId) continue;
+        if (typeof item.stepId !== 'string' || !item.stepId || seen.has(item.stepId)) continue;
+        seen.add(item.stepId);
         const at = Number(item.at);
         items.push({ stepId: item.stepId, at: Number.isFinite(at) && at > 0 ? Math.floor(at) : 0 });
     }

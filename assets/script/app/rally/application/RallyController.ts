@@ -2,7 +2,7 @@ import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { BIGMAP_BATTLE_READY, type IBigMapBattleReady } from '../../bigmap/application/BigMapEvents';
-import { ZC_BATTLE_TYPE_SLG_MONSTER, type ZCBattleStart } from '../../battle/BattleStartModel';
+import { findBattleSelfUnit, ZC_BATTLE_TYPE_SLG_MONSTER, ZC_BATTLE_UNIT_TYPE, type ZCBattleStart } from '../../battle/BattleStartModel';
 import { requestBattleStart, type IBattleStartRequest } from '../../battle/BattleStartService';
 import { GameNet } from '../../net/GameNet';
 import { NetFailureReason } from '../../net/RequestGuard';
@@ -18,6 +18,7 @@ import {
     RallyAutoJoinCloseReason,
     RallyAutoJoinReason,
     RallyBroReason,
+    RallyInviteTab,
     RallyTeamState,
     RallyUnitType,
     type IRallyConfig,
@@ -51,6 +52,9 @@ export interface IRallyControllerOptions {
     readonly stamina: () => number;
     readonly targetName?: (targetId: number) => string;
     readonly targetTiers?: (targetId: number) => readonly IRallyDamageBonusTier[];
+    readonly targetCoord?: (targetId: number) => string;
+    readonly targetModelPath?: (targetId: number) => string;
+    readonly lineupPower?: () => number | null;
     readonly lineupAttr?: () => CmdBattleRoleAttr | null;
     readonly inviteTargets?: () => Promise<readonly IRallyInviteTarget[]>;
     readonly invalidateAction?: () => void;
@@ -79,6 +83,8 @@ export class RallyController extends ControllerBase {
     private inviteVisible = false;
     private inviteLoading = false;
     private inviteTargets: readonly IRallyInviteTarget[] = [];
+    private inviteTab: RallyInviteTab = RallyInviteTab.Friend;
+    private readonly invitedIds = new Set<string>();
     private inviteRevision = 0;
     private incomingInvite: IRallyInvite | null = null;
 
@@ -97,6 +103,8 @@ export class RallyController extends ControllerBase {
             inviteVisible: this.inviteVisible,
             inviteLoading: this.inviteLoading,
             inviteTargets: this.inviteTargets,
+            inviteTab: this.inviteTab,
+            invitedIds: this.invitedIds,
             incomingInvite: this.incomingInvite,
             now: this.options.now(),
             stamina: Math.max(0, this.options.stamina()),
@@ -106,6 +114,9 @@ export class RallyController extends ControllerBase {
             pendingTeamId: this.pendingTeamId,
             targetName: this.options.targetName ?? (() => ''),
             targetTiers: this.options.targetTiers ?? (() => []),
+            targetCoord: this.options.targetCoord ?? (() => ''),
+            targetModelPath: this.options.targetModelPath,
+            lineupPower: this.options.lineupPower?.() ?? null,
         });
     }
 
@@ -190,11 +201,14 @@ export class RallyController extends ControllerBase {
             case RallyIntent.ToggleAutoJoinType: this.toggleAutoJoinType(intent.typeId); break;
             case RallyIntent.SetAutoJoinCount: this.setAutoJoinCount(intent.count); break;
             case RallyIntent.RefreshAutoJoinLineup: this.refreshAutoJoinLineup(); break;
+            case RallyIntent.EditAutoJoinLineup: this.editAutoJoinLineup(); break;
             case RallyIntent.StartAutoJoin: void this.startAutoJoin(); break;
             case RallyIntent.StopAutoJoin: void this.stopAutoJoin(); break;
             case RallyIntent.CloseAutoJoin: this.closeAutoJoin(); break;
             case RallyIntent.Recruit: void this.recruit(); break;
             case RallyIntent.Invite: void this.invite(intent.targetId); break;
+            case RallyIntent.InviteAllOnline: void this.inviteAllOnline(); break;
+            case RallyIntent.SetInviteTab: this.setInviteTab(intent.tab); break;
             case RallyIntent.OpenInvite: void this.openInvite(); break;
             case RallyIntent.CloseInvite: this.closeInvite(); break;
             case RallyIntent.DismissInvite: this.dismissInvite(intent.inviteId); break;
@@ -316,6 +330,8 @@ export class RallyController extends ControllerBase {
         this.inviteVisible = false;
         this.inviteLoading = false;
         this.inviteTargets = [];
+        this.inviteTab = RallyInviteTab.Friend;
+        this.invitedIds.clear();
         this.incomingInvite = null;
     }
 
@@ -442,7 +458,7 @@ export class RallyController extends ControllerBase {
             this.notice(RallyNotice.LineupLocked);
             return;
         }
-        model.toggleType(typeId);
+        if (model.toggleType(typeId)) model.setCount(model.draft.count, Math.max(0, this.options.stamina()));
     }
 
     private setAutoJoinCount(count: number): void {
@@ -464,10 +480,22 @@ export class RallyController extends ControllerBase {
         }
         const attr = this.options.lineupAttr ? this.options.lineupAttr() : null;
         if (!attr) {
+            model.setLineup(null);
             this.notice(RallyNotice.LineupMissing);
             return;
         }
         model.setLineup(attr);
+    }
+
+    private editAutoJoinLineup(): void {
+        if (this.options.autoJoinModel.isOpen) {
+            this.notice(RallyNotice.LineupLocked);
+            return;
+        }
+        if (!this.autoJoinVisible || this.autoJoinBusy) return;
+        EventMgr.instance.emit(RallyViewEvent.Command, {
+            command: { kind: RallyViewCommand.EditLineup }, scope: this.eventScope,
+        } satisfies IRallyViewCommandEvent);
     }
 
     private async startAutoJoin(): Promise<void> {
@@ -581,6 +609,8 @@ export class RallyController extends ControllerBase {
         this.inviteVisible = true;
         this.inviteLoading = true;
         this.inviteTargets = [];
+        this.inviteTab = RallyInviteTab.Friend;
+        this.invitedIds.clear();
         this.publish();
         let loaded: readonly IRallyInviteTarget[] = [];
         if (this.options.inviteTargets) {
@@ -605,6 +635,7 @@ export class RallyController extends ControllerBase {
                 level: Number.isFinite(target.level) ? target.level : 0,
                 power: typeof target.power === 'string' ? target.power : String(target.power ?? ''),
                 online: target.online === true,
+                avatarId: typeof target.avatarId === 'string' ? target.avatarId : '',
             });
             if (targets.length >= INVITE_TARGET_LIMIT) break;
         }
@@ -619,6 +650,15 @@ export class RallyController extends ControllerBase {
         this.inviteVisible = false;
         this.inviteLoading = false;
         this.inviteTargets = [];
+        this.invitedIds.clear();
+        this.publish();
+    }
+
+    private setInviteTab(tab: RallyInviteTab): void {
+        if (this.isDisposed || !this.inviteVisible) return;
+        if (tab !== RallyInviteTab.Friend && tab !== RallyInviteTab.Recommend) return;
+        if (this.inviteTab === tab) return;
+        this.inviteTab = tab;
         this.publish();
     }
 
@@ -629,6 +669,12 @@ export class RallyController extends ControllerBase {
     }
 
     private async invite(targetId: string): Promise<void> {
+        const sent = await this.sendInvite(targetId);
+        if (sent && !this.isDisposed) this.notice(RallyNotice.InviteSent);
+    }
+
+    private async inviteAllOnline(): Promise<void> {
+        if (this.isDisposed || !this.inviteVisible) return;
         const team = this.options.teamModel.team;
         if (!team) {
             this.notice(RallyNotice.TeamUnavailable);
@@ -639,29 +685,53 @@ export class RallyController extends ControllerBase {
             return;
         }
         if (this.teamBusy) return;
+        const pending = this.inviteTargets.filter((target) => target.online && !this.invitedIds.has(target.roleId));
+        if (pending.length === 0) {
+            this.notice(RallyNotice.InviteAllNone);
+            return;
+        }
+        let sentCount = 0;
+        for (const target of pending) {
+            if (this.isDisposed) return;
+            if (!this.options.teamModel.canInvite()) break;
+            if (await this.sendInvite(target.roleId)) sentCount += 1;
+        }
+        if (this.isDisposed) return;
+        if (sentCount > 0) this.notice(RallyNotice.InviteAllSent);
+        this.publish();
+    }
+
+    private async sendInvite(targetId: string): Promise<boolean> {
+        const team = this.options.teamModel.team;
+        if (!team) {
+            this.notice(RallyNotice.TeamUnavailable);
+            return false;
+        }
+        if (!this.options.teamModel.canInvite()) {
+            this.notice(RallyNotice.ActionUnavailable);
+            return false;
+        }
+        if (this.teamBusy) return false;
         const attr = this.options.lineupAttr ? this.options.lineupAttr() : null;
         if (!attr) {
             this.notice(RallyNotice.LineupMissing);
-            return;
+            return false;
         }
         this.teamBusy = true;
         this.publish();
         try {
             const result = await this.options.repository.invite(targetId, ZC_BATTLE_TYPE_SLG_MONSTER, team.targetId, attr);
-            if (this.isDisposed) return;
+            if (this.isDisposed) return false;
             if (!result.ok) {
                 this.noticeStatus(result.status);
-                return;
+                return false;
             }
-            if (result.data) {
-                this.inviteRevision += 1;
-                this.inviteVisible = false;
-                this.inviteLoading = false;
-                this.inviteTargets = [];
-                this.notice(RallyNotice.InviteSent);
-            } else {
+            if (!result.data) {
                 this.notice(RallyNotice.InviteFailed);
+                return false;
             }
+            this.invitedIds.add(targetId);
+            return true;
         } finally {
             this.teamBusy = false;
             if (!this.isDisposed) this.publish();
@@ -732,6 +802,8 @@ export class RallyController extends ControllerBase {
         this.inviteVisible = false;
         this.inviteLoading = false;
         this.inviteTargets = [];
+        this.inviteTab = RallyInviteTab.Friend;
+        this.invitedIds.clear();
         this.incomingInvite = invite;
         this.publish();
     }
@@ -804,11 +876,18 @@ export class RallyController extends ControllerBase {
             this.publish();
             return;
         }
+        const selfId = this.options.selfRoleId;
+        if (battle.units.some(unit => unit.roleId === selfId && unit.unitType === ZC_BATTLE_UNIT_TYPE.PlayerCopy)
+            && !findBattleSelfUnit(battle.units, selfId)) {
+            this.clearTeam();
+            this.publish();
+            return;
+        }
         this.publish();
         const roleIds = team.members.filter(member => member.unitType === RallyUnitType.AutoJoin)
             .map(member => member.roleId);
         EventMgr.instance.emit(BIGMAP_BATTLE_READY, {
-            ...(roleIds.length ? { rallyAutoJoin: { roleIds, developInterval: this.options.config.battle.autoJoinDevelopInterval } } : {}),
+            rallyAutoJoin: { roleIds, developInterval: this.options.config.battle.autoJoinDevelopInterval },
             battle, battleType: ZC_BATTLE_TYPE_SLG_MONSTER, rally: true,
         } satisfies IBigMapBattleReady);
     }

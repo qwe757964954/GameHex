@@ -487,6 +487,12 @@ export class VirtualScrollView extends Component {
   public interactive: boolean = true;
 
   @property({
+    displayName: '捕获子项触摸',
+    tooltip: '开启后在捕获阶段监听触摸，子项上的按钮不再拦截列表拖动（点击仍由子项处理）',
+  })
+  public captureTouch: boolean = false;
+
+  @property({
     displayName: '启用子项点击缩放效果',
     tooltip: '开启后，点击子项时会显示缩放反馈（0.95 倍），关闭则不显示任何按下效果',
   })
@@ -989,6 +995,10 @@ export class VirtualScrollView extends Component {
     this.node.off(Node.EventType.TOUCH_MOVE, this._onMove, this);
     this.node.off(Node.EventType.TOUCH_END, this._onUp, this);
     this.node.off(Node.EventType.TOUCH_CANCEL, this._onUp, this);
+    this.node.off(Node.EventType.TOUCH_START, this._onDown, this, true);
+    this.node.off(Node.EventType.TOUCH_MOVE, this._onMove, this, true);
+    this.node.off(Node.EventType.TOUCH_END, this._onUp, this, true);
+    this.node.off(Node.EventType.TOUCH_CANCEL, this._onUp, this, true);
     this.node.off(Node.EventType.MOUSE_WHEEL, this._onMouseWheel, this);
     if (this._nodePool) {
       this._nodePool.clear();
@@ -1021,10 +1031,11 @@ export class VirtualScrollView extends Component {
     // 绑了就会进引擎命中链，把压在它下面的可拖区域（棋盘）整片吞掉 ——
     // 而事件只沿祖先链冒泡，兄弟节点（mapViewport）连 capture 都收不到。
     if (!this.interactive || this.nativeScrollView) return;
-    this.node.on(Node.EventType.TOUCH_START, this._onDown, this);
-    this.node.on(Node.EventType.TOUCH_MOVE, this._onMove, this);
-    this.node.on(Node.EventType.TOUCH_END, this._onUp, this);
-    this.node.on(Node.EventType.TOUCH_CANCEL, this._onUp, this);
+    const capture = this.captureTouch;
+    this.node.on(Node.EventType.TOUCH_START, this._onDown, this, capture);
+    this.node.on(Node.EventType.TOUCH_MOVE, this._onMove, this, capture);
+    this.node.on(Node.EventType.TOUCH_END, this._onUp, this, capture);
+    this.node.on(Node.EventType.TOUCH_CANCEL, this._onUp, this, capture);
     if (this.enableMouseWheel) {
       // this.node.on(Node.EventType.MOUSE_WHEEL, this._onMouseWheel, this);
     }

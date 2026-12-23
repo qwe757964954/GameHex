@@ -120,6 +120,15 @@ test('equipLevelOf：按 resId 取等级，传 baseId（部位号）不得命中
     assert.equal(equipLevelOf([{ equipId: 401116, level: 0 }], 401116), 0);
 });
 
+test('进化装备 resId 改变后按 baseId 匹配分页等级', () => {
+    const plan = buildEquipSlotPlan(
+        [part(1, eq(5001, 401211, { baseId: 401111 }))],
+        [page([{ equipId: 401111, level: 9 }])],
+        [refRow(401211, 'evolved')],
+    );
+    assert.equal(plan[0].level, 9);
+});
+
 test('equipLevelOf：同 resId 多行取最小非零', () => {
     const rows = [{ equipId: 401116, level: 20 }, { equipId: 401116, level: 0 },
         { equipId: 401116, level: 12 }, { equipId: 401117, level: 3 }];

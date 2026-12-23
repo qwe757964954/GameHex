@@ -650,7 +650,11 @@
       "assets/script/app/guide/application/GuideEvents.ts": [
         "GUIDE_BATTLE_SETTLED_CONDS"
       ],
+      "assets/script/app/guide/model/GuideBoss10005Config.ts": [
+        "BOSS_10005_POST_STEP"
+      ],
       "assets/script/app/guide/model/GuideLineupConfig.ts": [
+        "LINEUP_GUIDE_CARD_FOCUS",
         "LINEUP_GUIDE_CARD_ID"
       ],
       "assets/script/app/guide/model/GuidePresentation.ts": [

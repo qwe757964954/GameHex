@@ -3,11 +3,11 @@
  *
  * | # | 钉什么 | 为什么 |
  * | :-- | :-- | :-- |
- * | ① 起始格装饰模型 | 只有 `chapter_01` 的 367 配 `decorations: [{cellId:367, artId:"68001"}]`，其他章没有 | 只在第一章把起始基地换成豌豆游侠模型，别章照旧画基地帧 |
+ * | ① 起始格装饰模型 | 只有 `chapter_01` 的 367 配 `decorations: [{cellId:367, artId:"68030"}]`，其他章没有 | 只在第一章把起始基地换成篮球少年（篮球天才 68030）模型，别章照旧画基地帧 |
  * | ② 宝箱迁移 | 247 = 开箱承载格（`patrolId 50022` + `buildingId 69021`）；267 = 仅女主 + 气泡 | 野怪宝箱挪到 247，267 不再有箱子和野怪锚点 |
  * | ③ 救援表 | 247 行挂开箱 / 对话 / 奖励；267 行是纯气泡行（只有 `bubbleText`） | 267 只喊「救救我！」，不参与开箱 |
  * | ④ 显示收敛 | 267 气泡在片区通过后收起；女主卡面在片区通过后收起；6-1 引导候选不指 267 | 打完整片后气泡 + 女主一起收，手指只指能点的 247 |
- * | ⑤ 接线 | 预载 68001 → ViewState 发 startModel → 页面透传 → 地图建 idleOnly 视图 | 缺一环 = 367 没有豌豆游侠模型或永远停帧 |
+ * | ⑤ 接线 | 预载 68030 → ViewState 发 startModel → 页面透传 → 地图建 idleOnly 视图 | 缺一环 = 367 没有篮球少年模型或永远停帧 |
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -49,14 +49,14 @@ function readRescueRules() {
 
 // ── ① 起始格装饰模型 ─────────────────────────────────────
 
-test('真图：只有 chapter_01 的起始格 367 配豌豆游侠 68001，其他章保持 null', () => {
+test('真图：只有 chapter_01 的起始格 367 配篮球少年 68030，其他章保持 null', () => {
     const ch1 = loadMap('chapter_01.json');
     assert.equal(ch1.startCellId, 367);
-    assert.deepEqual(ch1.decorations, [{ cellId: 367, artId: '68001' }]);
-    assert.deepEqual(territoryStartModelOf(ch1), { cellId: 367, cardId: 68001 });
+    assert.deepEqual(ch1.decorations, [{ cellId: 367, artId: '68030' }]);
+    assert.deepEqual(territoryStartModelOf(ch1), { cellId: 367, cardId: 68030 });
     for (const name of ['chapter_02.json', 'chapter_03.json', 'chapter_04.json', 'chapter_05.json', 'chapter_06.json', 'chapter_07.json']) {
         const map = loadMap(name);
-        assert.equal(territoryStartModelOf(map), null, `${name} 的起始格不该换成豌豆游侠模型`);
+        assert.equal(territoryStartModelOf(map), null, `${name} 的起始格不该换成篮球少年模型`);
     }
 });
 
@@ -163,7 +163,7 @@ test('6-1 引导候选只指可点的 247，不指纯气泡的 267', () => {
 
 // ── ⑤ 接线 ───────────────────────────────────────────────
 
-test('接线：预载 68001 → ViewState 发 startModel → 页面透传 → 地图建 idleOnly 视图', () => {
+test('接线：预载 68030 → ViewState 发 startModel → 页面透传 → 地图建 idleOnly 视图', () => {
     const loader = readFileSync(LOADER_SOURCE, 'utf8');
     assert.match(loader, /import \{[^}]*territoryStartModelOf[^}]*\} from '\.\.\/model\/TerritoryMapConfig';/);
     assert.match(loader, /const startModel = territoryStartModelOf\(sourceMap\);\s*\n\s*if \(startModel\) heroCardIds\.add\(startModel\.cardId\);/,
@@ -182,8 +182,13 @@ test('接线：预载 68001 → ViewState 发 startModel → 页面透传 → �
     assert.match(view, /private startModelView: TerritoryChestRescueHeroView \| null = null;/);
     assert.match(view, /this\.startModelView \?\?= new TerritoryChestRescueHeroView\(this\.stationIconLayer, 0\);/,
         '复用主角骨架视图，横向偏移 0（站起始格格心）');
-    assert.match(view, /this\.startModelView\.sync\(input\.layout, \[\{\s*\n\s*cellId: input\.startModel\.cellId,\s*\n\s*cardId: input\.startModel\.cardId,\s*\n\s*rescueCellId: 0,\s*\n\s*idleOnly: true,\s*\n\s*\}\]/,
-        '起始格模型必须是 idleOnly（持续呼吸，不切攻击段）');
+    assert.match(view, /this\.startModelView\.sync\(input\.layout, \[\{\s*\n\s*cellId: input\.startModel\.cellId,\s*\n\s*cardId: input\.startModel\.cardId,\s*\n\s*rescueCellId: 0,\s*\n\s*idleOnly: true,\s*\n\s*modelScale: TERRITORY_START_MODEL_SCALE,\s*\n\s*\}\]/,
+        '起始格模型必须是 idleOnly（持续呼吸，不切攻击段）且带轻微放大倍率');
+    assert.match(view, /const TERRITORY_START_MODEL_SCALE = 1\.15;/,
+        '篮球少年模型在 prefabSize 之上再放大 1.15 倍（轻微放大）');
+    const heroView = readFileSync(path.join(ROOT, 'assets/script/app/territory/view/TerritoryChestRescueHeroView.ts'), 'utf8');
+    assert.match(heroView, /\* prefabSize \* modelScale;/,
+        'modelScale 要乘进节点缩放（否则配置了也不变大）');
     assert.match(view, /else this\.startModelView\?\.clear\(\);/);
     assert.match(view,
         /icon: input\.startModel\?\.cardId && input\.art\.heroPrefabs\?\.has\(input\.startModel\.cardId\)\s*\n\s*\? null\s*\n\s*: input\.art\.start,/,

@@ -107,7 +107,13 @@ export class TabButton extends Component {
     setEnabled(enabled: boolean): void {
         const lockWasVisible = this.lockIcon.isValid && this.lockIcon.active;
         this.isEnabled = enabled;
-        this.lockIcon.active = !enabled;
+        if (enabled) {
+            // 锁破碎动画进行中：重复同步启用态不先藏锁（`LockBreakPlayer.play` 对同一节点也会续播不重置）。
+            if (!this.lockBreak.playing) this.lockIcon.active = false;
+        } else {
+            this.lockBreak.stop();
+            this.lockIcon.active = true;
+        }
         const tint = this.isEnabled ? TAB_ENABLED_TINT : TAB_DISABLED_TINT;
         this.icon.color = tint;
         this.bg.color = tint;

@@ -51,9 +51,12 @@ class Sprite {
     sizeMode = 0;
 }
 class Label {
+    static Overflow = { NONE: 0, CLAMP: 1, SHRINK: 2, RESIZE_HEIGHT: 3 };
     node!: MockNode;
     string = '';
     fontSize = 20;
+    overflow = 0;
+    enableWrapText = true;
 }
 class Graphics {
     node!: MockNode;

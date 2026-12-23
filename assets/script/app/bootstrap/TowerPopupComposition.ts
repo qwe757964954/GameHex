@@ -6,13 +6,9 @@ import { PopupManager } from '../../framework/ui/PopupManager';
 import { TowerController } from '../tower/TowerController';
 import { TowerEvent, TowerOutput, type TowerOutputEvent } from '../tower/TowerEvents';
 import { TowerPage } from '../tower/TowerPage';
-import { TowerRecruitPopup, type ITowerRecruitPopupData } from '../tower/TowerRecruitPopup';
+import { TowerRecruitPage } from '../tower/TowerRecruitPage';
 
 class TowerPopupComposition extends PopupSession<TowerPage, TowerController, TowerOutputEvent> {
-    private disposed = false;
-    private openingRecruitPopup = false;
-    private pendingPopupData: ITowerRecruitPopupData | null = null;
-
     constructor(context: IControllerContext, view: TowerPage) {
         super(context, view, TowerEvent.Output);
     }
@@ -24,64 +20,14 @@ class TowerPopupComposition extends PopupSession<TowerPage, TowerController, Tow
     protected handleOutput(output: TowerOutputEvent): void {
         switch (output.kind) {
             case TowerOutput.Render:
-                this.view.render(output.state, output.pending, output.recruit, output.art, output.growth);
-                this.syncRecruitPopup(output);
+                this.view.render(output.state, output.pending, output.growth);
+                break;
+            case TowerOutput.OpenRecruit:
+                void PopupManager.inst.openAsync(TowerRecruitPage, { userData: { towerId: output.towerId } });
                 break;
             case TowerOutput.Tip:
                 FW.showTip(output.text);
                 break;
-        }
-    }
-
-    protected onDispose(): void {
-        this.disposed = true;
-        this.pendingPopupData = null;
-        PopupManager.inst.get(TowerRecruitPopup)?.closeSilently();
-    }
-
-    private syncRecruitPopup(output: Extract<TowerOutputEvent, { kind: TowerOutput.Render }>): void {
-        const dialog = output.recruit?.dialog ?? null;
-        if (!dialog || !output.state || !output.art) {
-            this.pendingPopupData = null;
-            PopupManager.inst.get(TowerRecruitPopup)?.closeSilently();
-            return;
-        }
-        const data: ITowerRecruitPopupData = {
-            dialog,
-            selectedFrame: output.state.selected.frame,
-            art: output.art,
-            frames: this.view.towerFrames,
-        };
-        this.pendingPopupData = data;
-        const existing = PopupManager.inst.get(TowerRecruitPopup);
-        if (existing) {
-            existing.renderData(data);
-            return;
-        }
-        if (this.openingRecruitPopup) return;
-        this.openingRecruitPopup = true;
-        void this.openRecruitPopup(data);
-    }
-
-    private async openRecruitPopup(initial: ITowerRecruitPopupData): Promise<void> {
-        try {
-            const popup = await PopupManager.inst.openAsync(TowerRecruitPopup, {
-                userData: initial,
-                closeOnBlank: true,
-            });
-            if (this.disposed || !this.view.isValid) {
-                popup?.closeSilently();
-                return;
-            }
-            if (!this.pendingPopupData) {
-                popup?.closeSilently();
-                return;
-            }
-            if (popup && this.pendingPopupData !== initial) {
-                popup.renderData(this.pendingPopupData);
-            }
-        } finally {
-            this.openingRecruitPopup = false;
         }
     }
 }

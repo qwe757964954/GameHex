@@ -1,7 +1,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RoleSkinModel } from '../assets/script/app/role/RoleSkinModel';
+import { ROLE_SKIN_RARITY_LABELS, RoleSkinModel, RoleSkinRarity } from '../assets/script/app/role/RoleSkinModel';
 
 const skin = (id: number, sortId: number, attackSkillId: number): IRefleadSkin => ({
     id, sortId, attackSkillId, advisorName: String(id), model: String(id), icon: '',
@@ -21,8 +21,23 @@ test('主角皮肤预览保留服务器穿戴，去重收集和技能星级各�
         leadSkinStarList: [{ skinId: 11, star: 8 }, { skinId: 11, star: 2 }, { skinId: 22, star: 1 }],
         leadSkinSelect: { leadId: 90, skinId: 11 },
     });
-    assert.deepEqual(model.present().cards.map(card => [card.id, card.star]), [[0, 0], [11, 5], [22, 1], [33, 0]]);
-    assert.equal(model.present().preview?.id, 11);
+    const initial = model.present();
+    assert.deepEqual(initial.cards.map(card => [card.id, card.star]), [[0, 0], [11, 5], [22, 1], [33, 0]]);
+    assert.deepEqual(
+        initial.cards.map(card => [card.id, card.owned, card.rarity, card.progress]),
+        [
+            [0, true, RoleSkinRarity.Initial, ''],
+            [11, true, RoleSkinRarity.Epic, ''],
+            [22, true, RoleSkinRarity.Legend, ''],
+            [33, false, RoleSkinRarity.Legend, '0/50'],
+        ],
+    );
+    assert.deepEqual(ROLE_SKIN_RARITY_LABELS, {
+        [RoleSkinRarity.Initial]: '初始',
+        [RoleSkinRarity.Epic]: '史诗',
+        [RoleSkinRarity.Legend]: '传说',
+    });
+    assert.equal(initial.preview?.id, 11);
     assert.equal(model.equipRequest(), null);
     model.select(33);
     assert.equal(model.equipRequest(), null);

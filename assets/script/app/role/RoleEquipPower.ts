@@ -2,7 +2,8 @@ import { toCount } from '../../core/value/Coerce';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { CacheMgr } from '../cache/CacheMgr';
 import {
-    equipAttackOf,
+    equipAttackSummaryOf,
+    type IEquipAttackSummary,
     type IEquipLevelRow,
     type IEquipPowerPart,
     type IEquipPowerTables,
@@ -53,10 +54,11 @@ export function buildEquipPowerParts(
     const out: IEquipPowerPart[] = [];
     for (const equip of worn.values()) {
         const resId = toCount(equip.resId);
+        const levelKey = toCount(equip.baseId) || resId;
         const qualityLevel = toCount(equip.curQuality) || qualityByResId.get(resId) || 1;
         const effects = Array.isArray(equip.tlEffects) ? equip.tlEffects.map(value => toCount(value)) : [];
         out.push({
-            level: equipLevelOf(levelRows, resId),
+            level: equipLevelOf(levelRows, levelKey),
             rank: toCount(equip.rank),
             qualityLevel,
             effects,
@@ -106,11 +108,11 @@ export function buildEquipPowerTables(
     return { equipLevel, equipRank, equipLib };
 }
 
-/** 当前穿戴装备提供的攻击力（读缓存与配置表）。 */
-export async function loadEquipAttack(): Promise<number> {
+/** 当前穿戴装备提供的攻击力与词条（读缓存与配置表）。 */
+export async function loadEquipPower(): Promise<IEquipAttackSummary> {
     const cache = CacheMgr.instance;
     const parts = cache.getTlCmdEquipPart() ?? [];
-    if (parts.length === 0) return 0;
+    if (parts.length === 0) return { attack: 0, extras: {} };
     const [equipRows, levelRows, rankRows, libRows] = await Promise.all([
         RefUtil.instance.getRefAllAsync('equip'),
         RefUtil.instance.getRefAllAsync('equipLevel'),
@@ -118,6 +120,11 @@ export async function loadEquipAttack(): Promise<number> {
         RefUtil.instance.getRefAllAsync('equipLib'),
     ]);
     const powerParts = buildEquipPowerParts(parts, cache.getTlCmdEquipPage() ?? [], equipRows ?? []);
-    if (powerParts.length === 0) return 0;
-    return equipAttackOf(powerParts, buildEquipPowerTables(levelRows ?? [], rankRows ?? [], libRows ?? []));
+    if (powerParts.length === 0) return { attack: 0, extras: {} };
+    return equipAttackSummaryOf(powerParts, buildEquipPowerTables(levelRows ?? [], rankRows ?? [], libRows ?? []));
+}
+
+/** 当前穿戴装备提供的攻击力（读缓存与配置表）。 */
+export async function loadEquipAttack(): Promise<number> {
+    return (await loadEquipPower()).attack;
 }

@@ -10,6 +10,7 @@ export enum LeagueJoinIntent {
     QuickJoin = 'quickJoin',
     Create = 'create',
     OpenUnion = 'openUnion',
+    Join = 'join',
 }
 
 export type LeagueJoinIntentEvent =
@@ -17,7 +18,8 @@ export type LeagueJoinIntentEvent =
     | { readonly kind: LeagueJoinIntent.Search }
     | { readonly kind: LeagueJoinIntent.QuickJoin }
     | { readonly kind: LeagueJoinIntent.Create }
-    | { readonly kind: LeagueJoinIntent.OpenUnion; readonly union: ILeagueUnionView };
+    | { readonly kind: LeagueJoinIntent.OpenUnion; readonly union: ILeagueUnionView }
+    | { readonly kind: LeagueJoinIntent.Join; readonly union: ILeagueUnionView };
 
 export interface ILeagueJoinView {
     readonly render: (rows: readonly ILeagueUnionView[]) => void;

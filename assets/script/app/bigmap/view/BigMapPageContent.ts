@@ -1,9 +1,10 @@
 import type { IBigMapArt } from '../application/BigMapArtLoader';
 import { type IBigMapCityView, type IBigMapViewState, BigMapMode } from '../application/BigMapViewState';
 import { BIGMAP_CAMP_MOVE_TEXT } from '../model/BigMapCampMove';
-import { BigMapCityState } from '../model/BigMapTypes';
+import { BigMapCityState, BigMapResType } from '../model/BigMapTypes';
 import type { IBigMapCityPopupContent } from './BigMapCityPopup';
 import type { IBigMapInfoPopupContent } from './BigMapInfoPopup';
+import type { IBigMapMonsterDropView, IBigMapMonsterPopupContent } from './BigMapMonsterPopup';
 import type { IBigMapPlotCardContent } from './BigMapPlotCard';
 import {
     BIGMAP_PRESENTATION_TEXT,
@@ -11,6 +12,53 @@ import {
     formatBigMapMonsterDetail,
     formatBigMapPlotDetail,
 } from './BigMapPresentationText';
+
+const BIGMAP_MONSTER_POPUP_TEXT = Object.freeze({
+    title: '精英野怪',
+    levelPrefix: 'Lv.',
+    fogHint: '迷雾笼罩 · 需发起集结协作挑战',
+    stamina: '行动力',
+    power: '推荐战力',
+    rally: '发起集结',
+    waiting: '等待刷新',
+    unavailable: '暂不可挑战',
+});
+
+function buildMonsterDrops(drops: readonly { readonly resId: number; readonly number: number }[] | undefined): IBigMapMonsterDropView[] {
+    return (drops ?? []).map(drop => ({ resId: drop.resId, count: String(drop.number) }));
+}
+
+export function buildBigMapMonsterPopupContent(
+    data: IBigMapViewState,
+    mode: BigMapMode,
+    selectedMonsterId: number,
+    baseActionPending: boolean,
+    art: IBigMapArt | null,
+): IBigMapMonsterPopupContent | null {
+    if (mode === BigMapMode.Base) return null;
+    const monster = selectedMonsterId !== 0 ? data.monsters.get(selectedMonsterId) : null;
+    if (!monster || !monster.rallyOpen) return null;
+    const stamina = data.resources.find((row) => row.type === BigMapResType.Stamina)?.amount ?? 0;
+    const tile = data.world.tileById.get(monster.hexId);
+    return {
+        title: BIGMAP_MONSTER_POPUP_TEXT.title,
+        name: `${BIGMAP_MONSTER_POPUP_TEXT.levelPrefix}${monster.level} ${monster.name}`,
+        coordText: tile ? `X:${tile.column}  Y:${tile.row}` : '',
+        portrait: art?.monster ?? null,
+        modelPath: monster.battle?.modelPath ?? '',
+        fogHint: monster.canAttack ? BIGMAP_MONSTER_POPUP_TEXT.fogHint : monster.attackReason || BIGMAP_MONSTER_POPUP_TEXT.fogHint,
+        firstKillDrops: buildMonsterDrops(monster.battle?.firstKillDrops),
+        normalDrops: buildMonsterDrops(monster.battle?.normalDrops),
+        staminaText: `${BIGMAP_MONSTER_POPUP_TEXT.stamina} ${stamina}/${monster.staminaCost}`,
+        staminaShort: stamina < monster.staminaCost,
+        powerText: `${BIGMAP_MONSTER_POPUP_TEXT.power} ${monster.battle?.recommendAttack ?? 0}`,
+        action: {
+            text: monster.canAttack ? BIGMAP_MONSTER_POPUP_TEXT.rally
+                : monster.respawnInSeconds > 0 ? BIGMAP_MONSTER_POPUP_TEXT.waiting : BIGMAP_MONSTER_POPUP_TEXT.unavailable,
+            enabled: monster.canAttack && stamina >= monster.staminaCost && !baseActionPending,
+        },
+    };
+}
 
 export function buildBigMapCityPopupContent(city: IBigMapCityView): IBigMapCityPopupContent {
     const desc = city.campConfig?.desc ?? city.desc;
@@ -22,8 +70,12 @@ export function buildBigMapCityPopupContent(city: IBigMapCityView): IBigMapCityP
         openingText: city.state === BigMapCityState.Unavailable || city.state === BigMapCityState.Locked
             ? formatBigMapCityOpening(city.campConfig?.openDay ?? 0) : '',
         buffs: desc ? [{ title: BIGMAP_PRESENTATION_TEXT.buffTitle, desc }] : [],
-        ranks: city.rankEntries.filter((row) => !lordId || row.roleId !== lordId).map((row) => ({ rank: row.rank, name: row.name ?? '',
-            score: String(row.warScore), avatarId: row.avatarId ?? '' })),
+        ranks: city.rankEntries.map((row) => ({
+            rank: row.rank,
+            name: (row.name ?? '').trim() || (row.roleId ? `指挥官:${row.roleId}` : ''),
+            score: String(row.warScore),
+            avatarId: row.avatarId ?? '',
+        })),
         warScore: city.warScore,
         minOccupyScore: city.minWarScore,
         lordName: city.campInfo?.occupyRoleName ?? '',
@@ -88,11 +140,11 @@ export function buildBigMapInfoPopupContent(
     }
     if (mode === BigMapMode.Base) return null;
     const monster = selectedMonsterId !== 0 ? data.monsters.get(selectedMonsterId) : null;
-    if (!monster) return null;
+    if (!monster || monster.rallyOpen) return null;
     return {
         title: `${monster.name}（${monster.level} 级）`, body: formatBigMapMonsterDetail(monster),
         icon: art?.monster ?? null,
-        primary: { text: monster.canAttack ? (monster.rallyOpen ? '集结' : '攻打') : monster.respawnInSeconds > 0 ? '等待刷新' : '暂不可挑战',
+        primary: { text: monster.canAttack ? '攻打' : monster.respawnInSeconds > 0 ? '等待刷新' : '暂不可挑战',
             enabled: monster.canAttack }, secondary: { text: '定位', enabled: true },
     };
 }

@@ -335,18 +335,20 @@ export function readTerritorySkillDescriptions(pvpSkills: unknown): ReadonlyMap<
 }
 
 /**
- * 守护怪普攻说明：取**同名 pvpCard** 的普攻行（`unitSkillId`）对应的 `pvpSkill.desc`。
+ * 守护怪普攻说明：优先取**同名 pvpCard** 的普攻行（`unitSkillId`）对应的 `pvpSkill.desc`。
  *
  * 怪物卡自身的 `unitSkillId` 多是旧通用技能（如 30151 弓兵普攻被多张卡共用），
- * 一行只存得了一段描述，故按「卡牌 → 自己的普攻行」取；没有同名卡 / 没配文案 ⇒ 空串，
+ * 一行只存得了一段描述，故按「卡牌 → 自己的普攻行」取；没有同名卡（精英/领主怪行）
+ * 时退回怪物行自己的 `unitSkillId` → `pvpSkill.desc`；仍没有 ⇒ 空串，
  * 由 `buildTerritoryMonsterInfo` 退回「卡名 + 普攻」。
  */
 function monsterAttackDescriptionOf(
     sameNamePvpCard: TerritoryCardRow | undefined,
+    monsterCard: TerritoryCardRow,
     skillDescById: ReadonlyMap<number, string>,
 ): string {
-    if (!sameNamePvpCard) return '';
-    return skillDescById.get(sameNamePvpCard.unitSkillId) ?? '';
+    const skillId = sameNamePvpCard?.unitSkillId || monsterCard.unitSkillId;
+    return skillId ? skillDescById.get(skillId) ?? '' : '';
 }
 
 function readNpcTeam(row: Record<string, unknown>, path: string): TerritoryNpcTeamRow {
@@ -507,7 +509,7 @@ export function buildTerritoryCampaign(
                             unitAttackInterval: card.unitAttackInterval,
                             unitAttackRange: card.unitAttackRange,
                             unitMoveSpeed: card.unitMoveSpeed,
-                            attackDescription: monsterAttackDescriptionOf(pvpCardByName.get(card.name.trim()), skillDescById),
+                            attackDescription: monsterAttackDescriptionOf(pvpCardByName.get(card.name.trim()), card, skillDescById),
                         }),
                     }
                     : {}),
@@ -519,7 +521,11 @@ export function buildTerritoryCampaign(
         const pvpCard = pvpCardsById.get(cardId);
         const monster = monsters.get(cardId);
         const name = pvpCard?.name ?? monster?.name ?? `怪物 ${cardId}`;
-        const battleCard = pvpCard ?? pvpCardByName.get(name.trim());
+        // 精英/领主是 monsterCard 独占行（没有同名 pvpCard），战斗侧按卡表目录（monsterCards）直接取它
+        // 作为敌方卡；非战斗怪（主城/金矿缺 unit* 列）不参与兜底。
+        const battleMonster = monster && monster.unitMaxHp > 0 && monster.unitAttack > 0 && monster.unitMoveSpeed > 0
+            ? monster : undefined;
+        const battleCard = pvpCard ?? pvpCardByName.get(name.trim()) ?? battleMonster;
         return {
             cardId,
             ...(battleCard ? { pvpCardId: battleCard.id } : {}),

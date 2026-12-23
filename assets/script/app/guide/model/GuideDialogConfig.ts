@@ -13,20 +13,34 @@ export interface GuideDialogLine {
 
 export const GUIDE_OPTION_BUTTON_FRAME = 'image/common/ui/button/btn_primary_yellow';
 
+export type GuidePortraitAlign = 'foot' | 'center';
+
 export interface GuidePortraitAsset {
     readonly kind: 'sprite' | 'prefab';
     readonly asset: string;
-    /** 立绘与名字牌站哪一侧：`-1` 左（艾莉丝 / 豌豆游侠）/ `1` 右（冒险家）。 */
     readonly side: 1 | -1;
+    /** 适配到立绘盒后的额外显示倍率（默认 1）。2026-12-22：男女主半身像统一放大 1.8 倍。 */
+    readonly scale?: number;
+    /** 纵向对齐：`foot`（默认）脚点沉入对话框 1/4；`center` 图片中心对齐对话框上边沿（半身像腰部压框沿）。 */
+    readonly align?: GuidePortraitAlign;
 }
 
+/**
+ * 对话立绘映射（2026-12-22 替换为男女主 / 篮球少年设定图）：
+ * - 艾莉丝 / 埃莉斯 → 女主半身像 `guide_heroine`（左，1.8 倍、腰线对齐对话框上沿）
+ * - 冒险家 → 男主半身像 `guide_hero`（右，1.8 倍、腰线对齐对话框上沿）
+ * - 篮球少年（2026-12-22 新版 PVP-新手引导表的说话人）/ 豌豆游侠 / 卡牌系统 → 篮球少年 `guide_basketball`（左）
+ * 旧资源 `guide_elis` / `guide_adventurer` 与骨骼 `skel/豌豆射手/豌豆射手` 均保留未删，
+ * 回退步骤见 `docs/agent/新手引导立绘替换记录.md`。
+ */
 const GUIDE_PORTRAITS = {
-    艾莉丝: { kind: 'sprite', asset: 'image/guide/guide_elis', side: -1 },
-    埃莉斯: { kind: 'sprite', asset: 'image/guide/guide_elis', side: -1 },
-    冒险家: { kind: 'sprite', asset: 'image/guide/guide_adventurer', side: 1 },
-    卡牌系统: { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手', side: -1 },
-    豌豆游侠: { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手', side: -1 },
-} as const;
+    艾莉丝: { kind: 'sprite', asset: 'image/guide/guide_heroine', side: -1, scale: 1.8, align: 'center' },
+    埃莉斯: { kind: 'sprite', asset: 'image/guide/guide_heroine', side: -1, scale: 1.8, align: 'center' },
+    冒险家: { kind: 'sprite', asset: 'image/guide/guide_hero', side: 1, scale: 1.8, align: 'center' },
+    卡牌系统: { kind: 'sprite', asset: 'image/guide/guide_basketball', side: -1 },
+    豌豆游侠: { kind: 'sprite', asset: 'image/guide/guide_basketball', side: -1 },
+    篮球少年: { kind: 'sprite', asset: 'image/guide/guide_basketball', side: -1 },
+} as const satisfies Record<string, GuidePortraitAsset>;
 
 export type GuidePortraitSpeaker = keyof typeof GUIDE_PORTRAITS;
 
@@ -37,10 +51,11 @@ export const GUIDE_PORTRAIT_ENTRIES: readonly ({ readonly speaker: string } & Gu
     }));
 
 export function getGuidePortraitAsset(speaker: string): GuidePortraitAsset | null {
-    return speaker in GUIDE_PORTRAITS ? GUIDE_PORTRAITS[speaker as GuidePortraitSpeaker] : null;
+    return Object.prototype.hasOwnProperty.call(GUIDE_PORTRAITS, speaker)
+        ? GUIDE_PORTRAITS[speaker as GuidePortraitSpeaker]
+        : null;
 }
 
-/** 说话人的站位侧：未登记角色回退左侧（`-1`）。 */
 export function getGuidePortraitSide(speaker: string): 1 | -1 {
     return getGuidePortraitAsset(speaker)?.side ?? -1;
 }

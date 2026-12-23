@@ -158,6 +158,18 @@ test('Bundle 视频源：原生本地 Bundle 保持相对地址，并兼容 file
     assert.equal(await mod.exports.resolveGuideIntroVideoSource(config), returned);
     returned = 'file:///data/user/0/game/files/guide_intro.mp4';
     assert.equal(await mod.exports.resolveGuideIntroVideoSource(config), returned);
+    for (returned of ['/data/user/0/game/files/guide.mp4', 'remote/main-pages/native/42/demo.ab12.mp4',
+        'https://cdn.example.com/v2/intro.mp4?token=abc']) {
+        assert.equal(await mod.exports.resolveGuideIntroVideoSource(config), returned);
+    }
+    bundle.base = 'https://cdn.example.com/v2/remote/main-pages/';
+    returned = 'remote/main-pages/native/42/demo.ab12.mp4';
+    assert.equal(await mod.exports.resolveGuideIntroVideoSource(config), bundle.base + 'native/42/demo.ab12.mp4');
+    for (returned of ['remote/main-pages/native/../intro.mp4', 'assets/main-pages/native/%2e%2e/intro.mp4',
+        'remote/another/native/demo.mp4', '//other/intro.mp4', 'file://other/video.mp4', '/tmp/../video.mp4',
+        'file:///data/user/0/game/files/config.json', 'content://video/demo.mp4']) {
+        assert.equal(await mod.exports.resolveGuideIntroVideoSource(config), '', returned);
+    }
 });
 
 test('开场配置表：Bundle 资源字段完整、可播放', () => {
@@ -361,8 +373,10 @@ test('协调器：DOM 表面不自建 Cocos 跳过层；超时与异常回错误
             surface: 'cocos',
             player: { play: () => new Promise(() => {}), destroy: () => {} },
         }),
+        mountSkipLayer: () => ({ destroy() {} }),
     });
     const disposedPending = disposed.run(options);
+    assert.equal(disposed.isRunning, true);
     disposed.dispose();
     assert.equal(await disposedPending, 'error');
 });
@@ -604,6 +618,8 @@ test('DOM 适配器：全屏 video 在底层、跳过按钮使用同源 PNG 并�
     assert.equal(video.tagName, 'video');
     assert.equal(button.tagName, 'button');
     assert.equal(video.style.objectFit, 'cover');
+    assert.equal(video.style.pointerEvents, 'auto');
+    assert.equal(video.style.touchAction, 'none');
     assert.equal(video.style.width, '100%');
     assert.ok(Number(button.style.zIndex) > Number(video.style.zIndex));
     const videoEvent = makeFakeEvent();
@@ -738,6 +754,8 @@ test('微信播放器：使用 position 识别首帧，错误时立即释放视�
     const pending = handle.player.play();
     assert.equal(video.playCalls, 1);
     assert.equal(timers.size, 1);
+    video.callbacks.get('time')?.({ position: 0 });
+    assert.equal(timers.size, 1, '零进度不能提前解除首帧超时');
     video.callbacks.get('time')?.({ position: 0.25 });
     assert.equal(timers.size, 0, '收到 position 进度后应清掉首帧超时');
     video.callbacks.get('ended')?.();
@@ -879,10 +897,193 @@ test('抖音播放器：连续纹理上传失败后收口并清除停滞画面',
     frames.shift()?.();
     assert.equal(frames.length, 1, '首帧上传成功后继续逐帧上传');
     failUploads = true;
-    for (let i = 0; i < 3; i++) frames.shift()?.();
+    frames.shift()?.();
+    frames.shift()?.();
+    failUploads = false;
+    frames.shift()?.();
+    assert.ok(sprites[0].spriteFrame, '短暂失败后恢复上传应继续显示');
+    failUploads = true;
+    frames.shift()?.();
+    frames.shift()?.();
+    assert.equal(frames.length, 1, '恢复后连续失败次数必须清零');
+    frames.shift()?.();
     assert.equal(await pending, 'error');
     assert.equal(sprites[0].spriteFrame, null, '上传失败收口时必须清掉停滞画面');
     handle.player.destroy();
     assert.equal(videoDestroyed, 1);
     assert.equal(frames.length, 0);
+});
+
+test('开场视频 UI 整棵在 GuideIntroVideo.prefab 里：根 / Blocker / 跳过按钮及组件绑定齐全', () => {
+    const path = 'assets/bundles/main-pages/ui/Guide/GuideIntroVideo.prefab';
+    assert.ok(existsSync(path), 'GuideIntroVideo.prefab 缺失');
+    const meta = JSON.parse(readFileSync(`${path}.meta`, 'utf8')) as { uuid: string; importer: string };
+    assert.equal(meta.importer, 'prefab');
+    const d = JSON.parse(readFileSync(path, 'utf8')) as any[];
+    const node = (name: string) => d.find((o) => o.__type__ === 'cc.Node' && o._name === name);
+    const comps = (n: any) => n._components.map((c: any) => d[c.__id__]);
+    const root = node('GuideIntroVideo');
+    const blocker = node('Blocker');
+    const skip = node('GuideSkipButton');
+    assert.ok(root && blocker && skip, '缺少根 / Blocker / GuideSkipButton 节点');
+    assert.equal(blocker._parent.__id__, d.indexOf(root));
+    assert.equal(skip._parent.__id__, d.indexOf(root));
+    assert.equal(skip._active, false, '跳过按钮默认隐藏，按 skipEnabled 再亮');
+    for (const n of d.filter((o) => o.__type__ === 'cc.Node')) {
+        assert.ok(comps(n).some((c: any) => c.__type__ === 'cc.UITransform'), `${n._name} 缺少 UITransform`);
+        assert.equal(n._layer, 33554432, `${n._name} 的 layer 不是 UI_2D`);
+    }
+    for (const n of [root, blocker]) {
+        const widget = comps(n).find((c: any) => c.__type__ === 'cc.Widget');
+        assert.ok(widget, `${n._name} 缺少全屏 Widget`);
+        assert.equal(widget._alignFlags, 45, `${n._name} 要四边拉满`);
+    }
+    assert.ok(comps(blocker).some((c: any) => c.__type__ === 'cc.BlockInputEvents'), 'Blocker 缺 BlockInputEvents');
+    const skipComps = comps(skip);
+    const skipWidget = skipComps.find((c: any) => c.__type__ === 'cc.Widget');
+    assert.equal(skipWidget._alignFlags, 12, '跳过按钮对齐右上角');
+    const skipSprite = skipComps.find((c: any) => c.__type__ === 'cc.Sprite');
+    assert.equal(skipSprite._sizeMode, 0);
+    assert.equal(skipSprite._isTrimmedMode, false);
+    const skipButton = skipComps.find((c: any) => c.__type__ === 'cc.Button');
+    assert.equal(skipButton._transition, 0, 'Button 必须是 NONE transition');
+    assert.equal(skipButton._target, null);
+    const labelNode = node('SkipLabel');
+    assert.equal(labelNode._parent.__id__, d.indexOf(skip));
+    assert.deepEqual(skip._children, [{ __id__: d.indexOf(labelNode) }]);
+    assert.ok(!skipComps.some((c: any) => c.__type__ === 'cc.Label'), 'Sprite 和 Label 不能占用同一个 uiComp');
+    const skipLabel = comps(labelNode).find((c: any) => c.__type__ === 'cc.Label');
+    assert.equal(skipLabel.node.__id__, d.indexOf(labelNode));
+    assert.equal(skipSprite.node.__id__, d.indexOf(skip));
+    assert.equal(skipLabel._enabled, false, '无切图回退 Label 默认关闭');
+    assert.equal(skipLabel._string, '跳过');
+
+    const view = comps(root).find((c: any) => 'skipButtonNode' in c);
+    assert.ok(view, '根节点缺少 GuideIntroVideoView 组件');
+    assert.equal(comps(root).some((c: any) => c.__type__ === 'cc.UITransform'), true);
+    assert.equal(d[view.rootTransform.__id__], comps(root).find((c: any) => c.__type__ === 'cc.UITransform'));
+    assert.equal(d[view.blockerNode.__id__], blocker);
+    assert.equal(d[view.blockerTransform.__id__], comps(blocker).find((c: any) => c.__type__ === 'cc.UITransform'));
+    assert.equal(d[view.skipButtonNode.__id__], skip);
+    assert.equal(d[view.skipButtonTransform.__id__], skipComps.find((c: any) => c.__type__ === 'cc.UITransform'));
+    assert.equal(d[view.skipButtonWidget.__id__], skipWidget);
+    assert.equal(d[view.skipButtonSprite.__id__], skipSprite);
+    assert.equal(d[view.skipButtonLabel.__id__], skipLabel);
+});
+
+test('开场视频视图/加载/启动链路走 prefab，不再运行时 new Node / addComponent', () => {
+    const viewSource = readFileSync('assets/script/app/guide/ui/GuideIntroVideoView.ts', 'utf8');
+    assert.match(viewSource, /static mount\(prefab: Prefab, canvas: Node/);
+    assert.match(viewSource, /instantiate\(prefab\)/);
+    assert.doesNotMatch(viewSource, /new Node\(|addComponent\(/, 'UI 节点与组件都应在 prefab 里');
+    assert.doesNotMatch(viewSource, /getComponent\(UITransform\)|getComponent\(Widget\)|getComponent\(Sprite\)|getComponent\(Label\)/);
+    const loaderSource = readFileSync('assets/script/app/guide/application/GuideLoader.ts', 'utf8');
+    assert.match(loaderSource, /ui\/Guide\/GuideIntroVideo/);
+    assert.match(loaderSource, /loadGuideIntroVideoPrefab/);
+    const launcherSource = readFileSync('assets/script/app/bootstrap/guide/GuideIntroVideoLauncher.ts', 'utf8');
+    assert.match(launcherSource, /GuideIntroVideoView\.mount\(prefab, canvas/);
+    const compositionSource = readFileSync('assets/script/app/bootstrap/guide/GuideComposition.ts', 'utf8');
+    assert.match(compositionSource, /loadGuideIntroVideoPrefab\(this\.resources, this\.resources\.scope\)/);
+    assert.match(compositionSource, /new GuideIntroVideoLauncher\(\{ config, canvas, skipFrames, prefab \}/);
+});
+test('开场准备：并行素材和 Bundle 共用时限，播放预算扣除准备耗时', async () => {
+    let now = 1000;
+    const budgets: number[] = [];
+    const prep = new GuideIntroPreparation((_, ms) => {
+        budgets.push(ms);
+        return budgets.length as unknown as ReturnType<typeof setTimeout>;
+    }, () => {}, () => now);
+    assert.equal(await prep.wait(Promise.resolve(config), 2000), config);
+    now += 1000;
+    await Promise.all([prep.wait(Promise.resolve(1)), prep.wait(Promise.resolve(2))]);
+    now += 3000;
+    assert.equal(await prep.wait(Promise.resolve('url')), 'url');
+    assert.deepEqual(budgets, [2000, 3500, 3500, 500]);
+    assert.equal(prep.remaining(config.timeoutMs), config.timeoutMs - 4000);
+    now += 500;
+    assert.equal(await prep.wait(Promise.resolve('late')), undefined);
+    prep.cancel();
+    assert.equal(await prep.wait(Promise.reject(new Error('late rejection'))), undefined);
+});
+
+test('启动器：Bundle 不回调时超时或取消立即落定，迟到地址不创建播放器', async () => {
+    for (const exit of ['cancel', 'timeout']) {
+        let release!: (url: string) => void;
+        const request = new Promise<string>(resolve => { release = resolve; });
+        let entered = 0;
+        let clears = 0;
+        let fire!: () => void;
+        const prep = new GuideIntroPreparation(handler => {
+            fire = handler;
+            return 1 as unknown as ReturnType<typeof setTimeout>;
+        }, () => { clears++; });
+        const mod = loadTsModule<{
+            GuideIntroVideoLauncher: new (input: object, prep: GuideIntroPreparation) => {
+                launch(): Promise<string>; cancel(): void;
+            };
+        }>('assets/script/app/bootstrap/guide/GuideIntroVideoLauncher.ts', {
+            modules: {
+                cc: {},
+                '/GuideIntroVideo': guideIntroCore,
+                '/GuideIntroVideoCoordinator': { GuideIntroPreparation, GuideIntroVideoCoordinator },
+                '/GuideIntroVideoView': {},
+                '/GuideIntroVideoFactory': {
+                    resolveGuideIntroVideoSource: () => request,
+                    resolveGuideIntroPlatform: () => { entered++; return 'web'; },
+                },
+            },
+        });
+        assert.deepEqual(mod.unresolved, []);
+        const launcher = new mod.exports.GuideIntroVideoLauncher({ config, canvas: { isValid: true } }, prep);
+        const pending = launcher.launch();
+        if (exit === 'cancel') launcher.cancel();
+        else fire();
+        assert.equal(await pending, 'error');
+        release('assets/main-pages/native/42/demo.mp4');
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(entered, 0);
+        assert.equal(clears, 1);
+    }
+});
+
+test('Cocos 缺输入层时禁止起播并释放播放器，跳过开关不影响输入保护', async () => {
+    for (const skipEnabled of [true, false]) {
+        const calls: string[] = [];
+        const coordinator = new GuideIntroVideoCoordinator({
+            createPlayer: () => ({
+                surface: 'cocos',
+                player: {
+                    play: async () => { calls.push('play'); return 'ended'; },
+                    destroy: () => { calls.push('destroy'); },
+                },
+            }),
+            mountSkipLayer: () => null,
+        });
+        assert.equal(await coordinator.run(makePlayerOptions({ config: { ...config, skipEnabled } })), 'error');
+        assert.deepEqual(calls, ['destroy']);
+    }
+});
+
+test('切图加载：按下态拒绝时保留正常图，正常图缺失时允许文字回退', async () => {
+    const mod = loadTsModule<{
+        loadGuideIntroSkipFrames(resources: object): Promise<{ normal: object; pressed: object } | null>;
+    }>('assets/script/app/guide/application/GuideLoader.ts', {
+        modules: {
+            cc: { SpriteFrame: class {} },
+            '/RefUtil': {},
+            '/ArtPaths': { spriteFramePathOf: (path: string) => path },
+            '/GuideIntroVideoConfig': { GUIDE_INTRO_SKIP_NORMAL_FRAME: 'normal', GUIDE_INTRO_SKIP_PRESSED_FRAME: 'pressed' },
+            '/GuideDialogConfig': {},
+            '/GuideStepConfig': {},
+        },
+    });
+    assert.deepEqual(mod.unresolved, []);
+    const normal = {};
+    const frames = await mod.exports.loadGuideIntroSkipFrames({ assets: { load: async (name: string) => {
+        if (name === 'pressed') throw new Error('missing');
+        return normal;
+    } } });
+    assert.equal(frames?.normal, normal);
+    assert.equal(frames?.pressed, normal);
+    assert.equal(await mod.exports.loadGuideIntroSkipFrames({ assets: { load: async () => null } }), null);
 });

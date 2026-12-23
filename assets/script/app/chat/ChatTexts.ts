@@ -1,4 +1,4 @@
-export const CHAT_TITLE: readonly string[] = Object.freeze([
+const CHAT_TITLE: readonly string[] = Object.freeze([
     '招募',
     '战区',
     '世界',
@@ -10,10 +10,22 @@ export const CHAT_TEXTS = {
     title: '聊天',
     inputPrompt: '点击输入聊天内容',
     send: '发送',
+    self: '我',
     empty: '暂无聊天',
     recruitSilent: '该频道不可发言',
-    joinTeam: '点击加入',
+    joinTeam: '加入',
+    published: '已发布',
+    recruitTag: '组队副本',
     powerTemplate: '战力：{0}',
+    privateListPrompt: '点击好友进入私聊',
+    findFriend: '找好友',
+    privateBack: '返回',
+    playerPrivate: '私聊',
+    playerAddFriend: '加好友',
+    playerProfile: '查看资料',
+    friendApplyOk: '好友申请已发送',
+    friendApplySelf: '不能添加自己为好友',
+    friendApplyFailed: '好友申请失败，请稍后重试',
 
     sensitiveWord: '输入内容包含敏感词',
     cannotJoinSelf: '不能加入自己的队伍',
@@ -25,7 +37,6 @@ export const CHAT_TEXTS = {
     lineupMissing: '请先选择出战方案',
     joinOk: '已加入队伍',
     joinFailed: '加入队伍失败',
-    playerInfoUnavailable: '玩家资料界面尚未接入',
     emptyInput: '请输入内容',
     sendOk: '发送成功',
     offline: '当前未连接服务器',
@@ -42,3 +53,4 @@ export function formatText(template: string, ...args: (string | number)[]): stri
 export function channelTitle(channel: number): string {
     return CHAT_TITLE[channel] ?? '';
 }
+

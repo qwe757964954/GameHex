@@ -69,7 +69,7 @@ test('equipLevel 攻击：按强化等级取；缺行 / 0 级 = 0', () => {
 type Obj = Record<string, any>;
 
 const PREFAB = assetPath('ui/Role/RoleBagItem.prefab');
-const ARROW_META = assetPath('image/common/cu_img_jian_tou_02.png.meta');
+const ARROW_META = assetPath('image/role/role_bag_up_mark.png.meta');
 const load = (): Obj[] => JSON.parse(readFileSync(PREFAB, 'utf8')) as Obj[];
 const res = (arr: Obj[], value: any): Obj | null =>
     value && typeof value === 'object' && '__id__' in value ? arr[value.__id__] ?? null : (value ?? null);
@@ -98,7 +98,16 @@ test('★ RoleBagItem 的 UpMark 用绿色推荐箭头、默认隐藏且脚本�
         .find((component: Obj | null) => component?.__type__ === 'cc.Sprite');
     assert.ok(sprite, 'UpMark 缺 cc.Sprite');
     const arrowUuid = JSON.parse(readFileSync(ARROW_META, 'utf8')).subMetas.f9941.uuid as string;
-    assert.equal(sprite!._spriteFrame.__uuid__, arrowUuid, 'UpMark 应使用 cu_img_jian_tou_02 的 SpriteFrame');
+    assert.equal(sprite!._spriteFrame.__uuid__, arrowUuid, 'UpMark 应使用蓝湖切图 jiantou_01（role_bag_up_mark）的 SpriteFrame');
+    const transform = (upMark!._components ?? [])
+        .map((entry: any) => res(arr, entry))
+        .find((component: Obj | null) => component?.__type__ === 'cc.UITransform');
+    assert.ok(transform, 'UpMark 缺 cc.UITransform');
+    assert.deepEqual(
+        [transform!._contentSize.width, transform!._contentSize.height],
+        [34, 36],
+        'UpMark 尺寸应为设计稿 34×36（贴格子右上角）',
+    );
 
     const script = (root!._components ?? [])
         .map((entry: any) => res(arr, entry))

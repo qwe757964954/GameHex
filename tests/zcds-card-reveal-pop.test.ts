@@ -58,7 +58,17 @@ function createView() {
         if (name === 'cc') return cc;
         if (name === './ZCTheme') return theme;
         if (name === '../model/ZCGameTypes') return { ZCBuildingType };
-        if (name === '../../guide/ui/GuideFocusAnchor') return { GuideFocusAnchor: class {} };
+        if (name === '../../guide/ui/GuideFocusAnchor') return { GuideFocusAnchor: class {
+            key = '';
+            shownAt = 0;
+            setFocus(key: string, options: { priority?: number } = {}) {
+                if (!key) { this.key = ''; this.shownAt = 0; return this; }
+                this.key = key;
+                this.shownAt = options.priority ?? this.shownAt + 1;
+                return this;
+            }
+            clearFocus() { this.key = ''; this.shownAt = 0; return this; }
+        } };
         // 淡出起点必须取自真源：地块回场时机与它同值（见 `ZC_CARD_FADE_START_PROGRESS`）。
         if (name === '../model/ZCBattlePresentationQueue') return { ZC_CARD_FADE_START_PROGRESS };
         // 品级选图要 `rarityOfTier` + `ZCCardRarity`；走夹具同一份桩，不在这里另抄映射。
@@ -87,7 +97,17 @@ function createView() {
     const node = makeNode();
     const luckNode = makeNode();
 
-    view.guideAnchor = { key: '', shownAt: 0 };
+    const anchor = () => ({
+        key: '',
+        shownAt: 0,
+        setFocus(key: string, options: { priority?: number } = {}) {
+            if (!key) { this.key = ''; this.shownAt = 0; return this; }
+            this.key = key;
+            this.shownAt = options.priority ?? this.shownAt + 1;
+            return this;
+        },
+    });
+    view.guideAnchor = anchor();
     view.cardOpacity = new UIOpacity();
     view.luckOpacityComp = new UIOpacity();
     node.components.push(view.cardOpacity);

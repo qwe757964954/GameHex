@@ -19,6 +19,9 @@ export class MainTopHudToggle extends Component {
     @property({ type: Node, tooltip: 'Invite：邀请图标' })
     invite: Node = null;
 
+    @property({ type: Node, tooltip: 'Recruit：招募神灯图标' })
+    recruit: Node = null;
+
     @property({ type: Node, tooltip: 'FriendLabel：好友文字' })
     friendLabel: Node = null;
 
@@ -30,6 +33,9 @@ export class MainTopHudToggle extends Component {
 
     @property({ type: Node, tooltip: 'InviteLabel：邀请文字' })
     inviteLabel: Node = null;
+
+    @property({ type: Node, tooltip: 'RecruitLabel：招募文字' })
+    recruitLabel: Node = null;
 
     @property({ type: Button, tooltip: 'Arrow：展开 / 收起按钮（绑 cc.Button）' })
     arrow: Button = null;
@@ -69,9 +75,11 @@ export class MainTopHudToggle extends Component {
         this.mail.active = visible;
         this.rank.active = visible;
         this.invite.active = visible;
+        this.recruit.active = visible;
         this.friendLabel.active = visible;
         this.mailLabel.active = visible;
         this.rankLabel.active = visible;
         this.inviteLabel.active = visible;
+        this.recruitLabel.active = visible;
     }
 }

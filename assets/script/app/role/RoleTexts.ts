@@ -36,8 +36,23 @@ export function rolePartIdByName(name: string): number {
     return ROLE_PART_ID_BY_NAME[name] ?? 0;
 }
 
+export const ROLE_PART_CATEGORY_NAMES: Readonly<Record<number, string>> = {
+    1: '头部装备',
+    2: '胸部装备',
+    3: '武器',
+    4: '腿部装备',
+    5: '手部装备',
+    6: '脚部装备',
+};
+
+export function rolePartCategoryName(partId: number): string {
+    return ROLE_PART_CATEGORY_NAMES[Math.floor(partId)] ?? '装备';
+}
+
 export const ROLE_TEXTS = {
     powerUnknown: '--',
+
+    powerTip: '战力 = 上阵英雄攻击力总和 + 角色装备攻击力',
 
     pageFallback: (page: number) => `宝石页${page}`,
 
@@ -139,6 +154,10 @@ export const ROLE_TEXTS = {
     equipConfirmCost: (action: string, cost: string) => `${action}消耗：${cost}`,
     equipDetails: (rank: number, level: number, attack: number, hp: number) =>
         [`${rank}阶`, level > 0 ? `Lv.${level}` : '', `攻击力 +${attack}`, `生命 +${hp}%`].filter(Boolean).join('\n'),
+    equipRank: (rank: number) => `${rank}阶`,
+    equipAttrBonus: '属性加成',
+    equipAttrAttack: '攻击力',
+    equipAttrLife: '生命',
     gemComposed: '宝石合成成功',
     gemPlanCleared: '已清空宝石方案',
     gemPlanPartiallyCleared: '部分宝石已卸下，方案未清空',

@@ -32,12 +32,12 @@ export interface ILeagueEntrance {
 }
 
 export const LEAGUE_ENTRANCES: readonly ILeagueEntrance[] = [
-    { node: 'BtnHall', key: LeagueEntranceKey.LayerLeagueHall, label: '联盟大厅', color: LeagueButtonColor.Title, landed: true },
-    { node: 'BtnShop', key: LeagueEntranceKey.LayerLeagueStore, label: '联盟商店', color: LeagueButtonColor.Red, landed: true },
-    { node: 'BtnSale', key: LeagueEntranceKey.LayerLeagueDiscount, label: '每日砍价', color: LeagueButtonColor.Brown, landed: true },
-    { node: 'BtnTask', key: LeagueEntranceKey.LayerLeagueTask, label: '联盟任务', color: LeagueButtonColor.Brown, landed: true },
-    { node: 'BtnFight', key: LeagueEntranceKey.LayerLeagueNorthernExpedition, label: '联合战线', color: LeagueButtonColor.Brown, landed: true },
-    { node: 'BtnDonate', key: LeagueEntranceKey.LayerLeagueDonate, label: '联盟捐献', color: LeagueButtonColor.Blue, landed: true },
+    { node: 'BtnHall', key: LeagueEntranceKey.LayerLeagueHall, label: '大厅', color: LeagueButtonColor.Title, landed: true },
+    { node: 'BtnShop', key: LeagueEntranceKey.LayerLeagueStore, label: '商店', color: LeagueButtonColor.Red, landed: true },
+    { node: 'BtnSale', key: LeagueEntranceKey.LayerLeagueDiscount, label: '互助', color: LeagueButtonColor.Brown, landed: true },
+    { node: 'BtnTask', key: LeagueEntranceKey.LayerLeagueTask, label: '任务', color: LeagueButtonColor.Brown, landed: true },
+    { node: 'BtnFight', key: LeagueEntranceKey.LayerLeagueNorthernExpedition, label: '联盟对决', color: LeagueButtonColor.Brown, landed: true },
+    { node: 'BtnDonate', key: LeagueEntranceKey.LayerLeagueDonate, label: '捐献', color: LeagueButtonColor.Blue, landed: true },
 ] as const;
 
 export function leagueEntranceByNode(nodeName: string): ILeagueEntrance | null {
@@ -86,7 +86,7 @@ export const LEAGUE_INFO_NODES = {
 
 export const LEAGUE_INFO_PLACEHOLDER = {
     name: '北伐中原',
-    level: '传奇:4级',
+    level: 'Lv.4',
     memberCount: '成员:26/46',
 } as const;
 
@@ -618,6 +618,8 @@ export interface ILeagueUnionView {
     readonly levelText: string;
     readonly leaderText: string;
     readonly memberText: string;
+    readonly experienceText: string;
+    readonly full: boolean;
     readonly icon: number;
     readonly autoJoin: boolean;
     readonly count: number;
@@ -642,6 +644,8 @@ export function buildLeagueUnionViews(
         levelText: `${row.level}${texts.levelSuffix}`,
         leaderText: `${texts.leaderPrefix}${row.leaderName}`,
         memberText: `${texts.memberPrefix}${row.count}/${row.maxCount}`,
+        experienceText: `${LEAGUE_TEXTS.join.experiencePrefix}${StringUtil.formatNumberToZH(Number.isFinite(row.exp) ? Math.max(0, row.exp) : 0)}`,
+        full: row.maxCount > 0 && row.count >= row.maxCount,
         icon: row.icon,
         autoJoin: row.autoJoin,
         count: row.count,

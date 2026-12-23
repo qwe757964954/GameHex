@@ -938,7 +938,8 @@ test('PopupBase.nextPopupFrame 契约：关闭、取消、销毁或作用域释�
     assert.equal(await popup.waitFrame(), false, '未 open 时直接返回 false');
 
     // 正常 open
-    const opening = popup._internalOpen(1, {}, PopupDef.PopupLayer.Normal);
+    const closeReasons: number[] = [];
+    const opening = popup._internalOpen(1, { onClose: (reason: number) => closeReasons.push(reason) }, PopupDef.PopupLayer.Normal);
     await flushMicrotasks();
     const waitTask = popup.waitFrame();
     assert.equal(frameListeners.size, 1);
@@ -958,4 +959,14 @@ test('PopupBase.nextPopupFrame 契约：关闭、取消、销毁或作用域释�
     // 已销毁后再调
     popup.onDestroy();
     assert.equal(await popup.waitFrame(), false, '销毁后调用立即返回 false');
+    assert.deepEqual(closeReasons, [PopupDef.PopupCloseReason.Manual], '正常关闭只触发一次 onClose');
+
+    // 弹窗未走关闭流程被外部直接销毁（切页/切主题销毁节点）时仍要兜底通知 onClose，避免奖励队列永久卡住
+    const destroyedReasons: number[] = [];
+    const destroyedPopup = new TestPopup();
+    await destroyedPopup._internalOpen(2, { onClose: (reason: number) => destroyedReasons.push(reason) }, PopupDef.PopupLayer.Normal);
+    destroyedPopup.onDestroy();
+    assert.deepEqual(destroyedReasons, [PopupDef.PopupCloseReason.Force], '销毁兜底通知一次 onClose');
+    destroyedPopup.onDestroy();
+    assert.deepEqual(destroyedReasons, [PopupDef.PopupCloseReason.Force], '重复销毁不能重复通知');
 });

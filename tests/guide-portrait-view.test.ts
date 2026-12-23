@@ -48,9 +48,20 @@ function fixture() {
         hidePortrait(): void;
     } } = {};
     let instances = 0;
+    // 2026-12-22：所有真实说话人都改为静图；骨骼路径保留能力，用合成说话人「骨骼陪练」继续覆盖。
+    const SYNTHETIC = {
+        骨骼陪练: { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手', side: -1 },
+    } as const;
+    const portraitOf = (speaker: string) => (Object.prototype.hasOwnProperty.call(SYNTHETIC, speaker)
+        ? SYNTHETIC[speaker as keyof typeof SYNTHETIC]
+        : getGuidePortraitAsset(speaker));
+    const sideOf = (speaker: string) => (Object.prototype.hasOwnProperty.call(SYNTHETIC, speaker)
+        ? SYNTHETIC[speaker as keyof typeof SYNTHETIC].side
+        : getGuidePortraitSide(speaker));
     runInNewContext(ts.transpileModule(`exports.PortraitView = class { ${methods.map(node => node.getText(source)).join('\n')} };`, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-    }).outputText, { exports, console, getGuidePortraitAsset, getGuidePortraitSide, PORTRAIT_DIALOG_GAP: 48,
+    }).outputText, { exports, console, getGuidePortraitAsset: portraitOf, getGuidePortraitSide: sideOf,
+        PORTRAIT_DIALOG_GAP: 48,
         fitGuidePortrait, PORTRAIT_MAX_WIDTH_RATIO: 0.4, PORTRAIT_BOX_WIDTH_RATIO: 149 / 720, PORTRAIT_SINK_RATIO: 0.25, PORTRAIT_SIDE_INSET: 0, PORTRAIT_DEFAULT_SIDE: -1,
         GUIDE_PORTRAIT_SPINE_NODE_NAME: 'spine',
         UITransform: class {}, Sprite: { SizeMode: { CUSTOM: 0 } },
@@ -77,12 +88,13 @@ function fixture() {
     const labelNode = new PortraitNode();
     labelNode.setPosition(-220, 75);
     const frames = new Map<string, object>([
-        ['image/guide/guide_elis', { originalSize: { width: 500, height: 800 } }],
-        ['image/guide/guide_adventurer', { originalSize: { width: 719, height: 1589 } }],
+        ['image/guide/guide_heroine', { originalSize: { width: 413, height: 917 } }],
+        ['image/guide/guide_hero', { originalSize: { width: 434, height: 882 } }],
+        ['image/guide/guide_basketball', { originalSize: { width: 792, height: 1192 } }],
         ['skel/豌豆射手/豌豆射手', { name: '豌豆射手' }],
     ]);
     const host = Object.assign(new exports.PortraitView(), {
-        portraitNode: node, portraitSprite: sprite, frames, npcNode: null as PortraitNode | null,
+        portraitNode: node, portraitSprite: sprite, portraitTransform: node.transform, frames, npcNode: null as PortraitNode | null,
         currentMaskType: 'full', focusKey: '', portraitHeight: 700,
         portraitSide: -1 as 1 | -1, portraitHomeSide: -1 as 1 | -1,
         portraitShown: false, portraitSuppressed: false,
@@ -94,20 +106,33 @@ function fixture() {
     return { host, node, sprite, frames, plate: plateNode, label: labelNode, instances: () => instances };
 }
 
-test('静图与骨骼都贴着对话框固有侧边框站，冒险家在右、艾莉丝/豌豆游侠在左，脚点沉入对话框 1/4 高度', () => {
+test('男女主半身像放大 1.8 倍且图片中心（腰部）对齐对话框上边沿；篮球少年与骨骼仍脚点沉入 1/4', () => {
     const f = fixture();
     for (const height of [1280, 1560]) {
         f.host.hostTransform.height = height;
         for (const bottom of [168, 392]) {
             f.host.dialogWidget.bottom = bottom;
-            for (const [speaker, side] of [['埃莉斯', -1], ['豌豆游侠', -1], ['冒险家', 1]] as const) {
+            const dialogTop = -height / 2 + bottom + 184;
+            // 男女主：半身像统一 1.8 倍，腰线（图片纵向中心）压在对话框上边沿。
+            for (const [speaker, side, rawW, rawH] of [
+                ['埃莉斯', -1, 413, 917],
+                ['冒险家', 1, 434, 882],
+            ] as const) {
                 f.host.applyPortrait(speaker);
-                const dialogTop = -height / 2 + bottom + 184;
-                // 脚点 = 对话框顶 − 立绘高的 1/4（`PORTRAIT_SINK_RATIO`）。
-                // 2026-12-09：12-07 那次「整体上抬 50px」撤了，角色下移 50px 只露半身。
+                const base = fitGuidePortrait(rawW, rawH, 720 * (149 / 720), 700);
+                assert.equal(f.host.portraitDisplayWidth, Math.round(base.width * 1.8), `${speaker} 宽放大 1.8 倍`);
+                assert.equal(f.host.portraitDisplayHeight, Math.round(base.height * 1.8), `${speaker} 高放大 1.8 倍`);
+                assert.ok(Math.abs(f.node.positionY - (dialogTop - f.host.portraitDisplayHeight / 2)) < 1e-6,
+                    `${speaker} 图片中心对齐对话框上边沿`);
+                const x = side * (660 / 2 - f.host.portraitDisplayWidth / 2);
+                assert.ok(Math.abs(f.node.positionX - x) < 1e-6, `${speaker} 应贴${side === 1 ? '右' : '左'}侧边框`);
+                assert.equal(f.host.portraitHomeSide, side);
+            }
+            // 篮球少年 / 骨骼走原口径：脚点 = 对话框顶 − 立绘高的 1/4（`PORTRAIT_SINK_RATIO`）。
+            for (const [speaker, side] of [['豌豆游侠', -1], ['骨骼陪练', -1]] as const) {
+                f.host.applyPortrait(speaker);
                 const foot = dialogTop - f.host.portraitDisplayHeight * 0.25;
-                assert.ok(Math.abs(f.node.positionY - foot) < 1e-6, '脚点只沉进对话框 1/4 高度，不再上抬');
-                // 立绘贴着固有侧边框（艾莉丝/豌豆游侠左、冒险家右）。
+                assert.ok(Math.abs(f.node.positionY - foot) < 1e-6, `${speaker} 脚点只沉进对话框 1/4 高度，不再上抬`);
                 const x = side * (660 / 2 - f.host.portraitDisplayWidth / 2);
                 assert.ok(Math.abs(f.node.positionX - x) < 1e-6, `${speaker} 应贴${side === 1 ? '右' : '左'}侧边框`);
                 assert.equal(f.host.portraitHomeSide, side);
@@ -122,9 +147,9 @@ test('豌豆骨骼的父节点保持激活，静图与骨骼反复切换都可�
         f.host.applyPortrait('埃莉斯');
         assert.equal(f.node.activeInHierarchy, true);
         assert.equal(f.sprite.enabled, true);
-        assert.equal(f.sprite.spriteFrame, f.frames.get('image/guide/guide_elis'));
+        assert.equal(f.sprite.spriteFrame, f.frames.get('image/guide/guide_heroine'));
         if (f.host.npcNode) assert.equal(f.host.npcNode.activeInHierarchy, false);
-        f.host.applyPortrait('豌豆游侠');
+        f.host.applyPortrait('骨骼陪练');
         assert.equal(f.host.npcNode?.activeInHierarchy, true, '不能关闭骨骼所在的父节点');
         assert.equal(f.sprite.enabled, false, '只关闭静图组件');
         // 立绘盒宽 = 宿主宽 × 149/720（绿框口径）⇒ 654×916 的骨骼按宽度钳。
@@ -136,7 +161,7 @@ test('豌豆骨骼的父节点保持激活，静图与骨骼反复切换都可�
 test('豌豆按实际骨骼显示框缩放，脚点不落入对话框，不借用外层预制体的空白尺寸', () => {
     const f = fixture();
     f.host.portraitHeight = 460;
-    f.host.applyPortrait('豌豆游侠');
+    f.host.applyPortrait('骨骼陪练');
     const bone = f.host.npcNode;
     assert.ok(bone);
     // 盒宽 = 720 × 149/720 = 149 ⇒ 按宽度钳，脚点仍对齐在缩放后的显示框上。
@@ -153,36 +178,39 @@ test('hole 步也站着（挡不挡孔交给避让判据），缺资源仍不留
     // （用户截图：立绘位置空着，只剩气泡和手指）。显隐改由 `syncPortraitSuppression` 按几何判。
     f.host.currentMaskType = 'hole';
     f.host.applyPortrait('豌豆游侠');
-    assert.equal(f.host.npcNode?.activeInHierarchy, true, 'hole 步也要站起来，挡住孔才由 sync 收');
+    assert.equal(f.node.activeInHierarchy, true, 'hole 步也要站起来，挡住孔才由 sync 收');
+    assert.equal(f.sprite.spriteFrame, f.frames.get('image/guide/guide_basketball'), '豌豆游侠现在是篮球少年静图');
     // `full` 步同理不按「有没有焦点」藏立绘（用户第 16 条 ②）：早前那样做，
     // 几乎每一步都有焦点 ⇒ 整段引导里角色形象一次都没露过脸。
     f.host.currentMaskType = 'full';
     f.host.focusKey = 'Main/CardEntry';
     f.host.applyPortrait('豌豆游侠');
-    assert.equal(f.host.npcNode?.activeInHierarchy, true);
+    assert.equal(f.node.activeInHierarchy, true);
     f.host.focusKey = '';
     f.host.applyPortrait('豌豆游侠');
+    assert.equal(f.node.activeInHierarchy, true);
+    f.host.applyPortrait('骨骼陪练');
     assert.equal(f.host.npcNode?.activeInHierarchy, true);
     f.host.applyPortrait('埃莉斯');
     assert.equal(f.sprite.enabled, true);
     f.frames.clear();
     f.host.applyPortrait('豌豆游侠');
     assert.equal(f.node.activeInHierarchy, false);
-    assert.equal(f.host.npcNode?.activeInHierarchy, false);
 });
 
 test('骨骼与静图来回切时按当前宿主宽度重算实际节点尺寸', () => {
     const f = fixture();
     const bone = fitGuidePortrait(654, 916, 720 * (149 / 720), 700);
-    const still = fitGuidePortrait(500, 800, 720 * (149 / 720), 700);
-    f.host.applyPortrait('豌豆游侠');
+    const stillBase = fitGuidePortrait(413, 917, 720 * (149 / 720), 700);
+    const still = { width: stillBase.width * 1.8, height: stillBase.height * 1.8 };
+    f.host.applyPortrait('骨骼陪练');
     assert.ok(Math.abs(f.host.npcNode.scale * 916 - bone.height) < 1e-9);
     f.host.applyPortrait('埃莉斯');
     assert.equal(f.node.transform.width, Math.round(still.width));
-    assert.equal(f.node.transform.height, Math.round(still.height), '静图用 round 后的整数高');
+    assert.equal(f.node.transform.height, Math.round(still.height), '静图用 round 后的整数高（含 1.8 倍）');
     f.host.hostTransform.width = 600;
     const resizedBone = fitGuidePortrait(654, 916, 600 * (149 / 720), 600);
-    f.host.applyPortrait('豌豆游侠');
+    f.host.applyPortrait('骨骼陪练');
     assert.ok(Math.abs(f.host.npcNode.scale * 916 - resizedBone.height) < 1e-9,
         '骨骼节点只建一次，但切回来必须重新算尺寸');
 });

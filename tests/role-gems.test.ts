@@ -269,6 +269,29 @@ test('装备穿戴发送完整实例 ID，强化发送基础装备 ID', async ()
     }
 });
 
+test('未穿戴装备弹窗附带结构化装备展示数据', async () => {
+    const f = growthFixture({
+        equip: async () => ({
+            ...equipment, baseId: 2, worn: false, rank: 3, attack: 12, hpPercent: 0.06,
+            effects: ['暴击 +5'],
+        }),
+    });
+    try {
+        f.emit({ kind: 'equip', id: equipment.id });
+        await tick();
+        assert.equal(f.dialogs.length, 1);
+        assert.equal(f.dialogs[0].sureText, '穿戴');
+        assert.deepEqual(f.dialogs[0].equipAction, {
+            name: '头盔', partId: 2, iconKey: '', quality: 3, rank: 3, attack: 12, hpPercent: 0.06,
+            effects: ['暴击 +5'],
+        });
+        f.choices[0](null);
+        await tick();
+    } finally {
+        f.controller.dispose();
+    }
+});
+
 test('装备洗练预览后，保留原属性发送 change=false', async () => {
     const f = growthFixture();
     try {

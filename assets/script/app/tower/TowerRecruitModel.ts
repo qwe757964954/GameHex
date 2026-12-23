@@ -371,3 +371,25 @@ export function recruitDetailView(card: TowerCardState): IRecruitDetailView {
         hasAttrUp,
     };
 }
+
+export function defaultRecruitTowerId(cards: readonly TowerCardState[]): number {
+    const ready = cards.find(card => {
+        const view = recruitCardView(card);
+        return view.canActivate || view.canUpgrade;
+    });
+    return ready?.id ?? 0;
+}
+
+let recruitResultUnconfirmed = false;
+
+export function isRecruitResultUnconfirmed(): boolean {
+    return recruitResultUnconfirmed;
+}
+
+export function markRecruitResultUnconfirmed(): void {
+    recruitResultUnconfirmed = true;
+}
+
+export function resetRecruitResultUnconfirmed(): void {
+    recruitResultUnconfirmed = false;
+}

@@ -27,7 +27,7 @@ test('bootstrap lifecycle entry points delegate controller/model construction to
             'MainPageComposition.ts', 'MainTabsComposition.ts', 'MatchingComposition.ts',
             'MinePopupComposition.ts', 'MonthCardGiftPopupComposition.ts', 'PostLoginComposition.ts',
             'RankMatchPopupComposition.ts', 'RoleSkinPopupComposition.ts', 'StaminaHarvestPopupComposition.ts',
-            'TowerPopupComposition.ts', 'TreasurePopupComposition.ts', 'WallPopupComposition.ts',
+            'TowerPopupComposition.ts', 'TowerRecruitComposition.ts', 'TreasurePopupComposition.ts', 'WallPopupComposition.ts',
         ],
     );
     for (const file of files) {

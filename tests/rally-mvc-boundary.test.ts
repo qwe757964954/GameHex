@@ -123,7 +123,16 @@ test('BigMap 接入最小改动：主按钮分叉派发集结意图，Entry 持�
     assert.match(controller, /primaryMonster/);
     assert.doesNotMatch(controller, /RallyController|RallyRepository|GameNetRallyGateway|CmdRallyCreate/, 'BigMapController 不写集结逻辑');
     const content = code('assets/script/app/bigmap/view/BigMapPageContent.ts');
-    assert.match(content, /monster\.rallyOpen \? '集结' : '攻打'/);
+    assert.match(content, /if \(!monster \|\| monster\.rallyOpen\) return null;/);
+    assert.match(content, /buildBigMapMonsterPopupContent/);
+    assert.match(content, /monster\.canAttack \? '攻打' : monster\.respawnInSeconds > 0 \? '等待刷新' : '暂不可挑战'/);
+    const monsterPopup = code('assets/script/app/bigmap/view/BigMapMonsterPopup.ts');
+    assert.match(monsterPopup, /BigMapIntent\.Primary/);
+    assert.match(monsterPopup, /BigMapIntent\.Clear/);
+    const page = code('assets/script/app/bigmap/view/BigMapPage.ts');
+    assert.match(page, /showMonsterPopup\(/);
+    assert.match(page, /closeMonsterPopup\(/);
+    assert.match(page, /buildBigMapMonsterPopupContent\(/);
     const presenter = code('assets/script/app/bigmap/application/BigMapCampPresenter.ts');
     assert.match(presenter, /rallyEntryOpen\(/);
     const entry = readFileSync('assets/script/app/bigmap/application/BigMapEntry.ts', 'utf8');

@@ -118,7 +118,7 @@ export async function resolveGuideIntroVideoSource(config: GuideIntroVideoConfig
             bundle: bundle.name,
         });
         if (!sys.isNative || /^https?:\/\/[^/\s]+\//i.test(url)) return url;
-        if (/^file:\/\/\S+/i.test(url) || url.startsWith('/')) return url;
+        if (/^(?:file:\/\/)?\/(?:[A-Za-z0-9_@-]+(?:[.][A-Za-z0-9_@-]+)*\/)*[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)*[.]mp4$/.test(url)) return url;
         if (!/^(?:assets|remote)\/main-pages\/native\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)*[.]mp4$/.test(url)) return '';
         // 远程 Bundle 的 base 已含版本目录，保留引擎生成的 nativeVer 文件名。
         if (/^https?:\/\/[^/\s]+\//i.test(bundle.base)) {

@@ -1,9 +1,16 @@
-import { _decorator, Button, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
-import { RedDot } from '../common/RedDot';
-import { mailStampVisible, mailStateTextVisible } from './MailArt';
+import { _decorator, Button, Color, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { mailUnreadBadgeVisible } from './MailArt';
 import { IMailRowView, MAIL_STATE_UNREAD } from './MailTable';
 
 const { ccclass, property } = _decorator;
+
+const TITLE_COLOR_UNREAD = new Color(66, 38, 18, 255);
+
+const TITLE_COLOR_READ = new Color(120, 92, 68, 255);
+
+const BACKGROUND_COLOR_UNREAD = new Color(255, 255, 255, 255);
+
+const BACKGROUND_COLOR_READ = new Color(240, 232, 225, 255);
 
 export interface IMailRowArt {
     readonly unread: SpriteFrame | null;
@@ -12,34 +19,28 @@ export interface IMailRowArt {
 
 @ccclass('MailRow')
 export class MailRow extends Component {
-    @property({ type: Sprite, tooltip: '本节点：行底图（未读 / 已读两张，运行时切换）' })
+    @property({ type: Sprite, tooltip: '行底图' })
     background: Sprite = null!;
 
-    @property({ type: Sprite, tooltip: 'Deco：左侧信纸装饰（`ml_mail_deco`，静态）' })
-    deco: Sprite = null!;
-
-    @property({ type: Sprite, tooltip: 'MailIcon：信封图标（`ml_mail_icon`，静态）' })
+    @property({ type: Sprite, tooltip: 'MailIcon：信封图标' })
     mailIcon: Sprite = null!;
+
+    @property({ type: Node, tooltip: 'UnreadBadge：未读标记' })
+    unreadBadge: Node = null!;
 
     @property({ type: Label, tooltip: 'Title：邮件标题' })
     titleLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'Time：相对时间' })
+    @property({ type: Label, tooltip: 'Time：时间与状态' })
     timeLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'State：状态文本（只有「已读」显示）' })
-    stateLabel: Label = null!;
-
-    @property({ type: Node, tooltip: 'TakenStamp：「已领取」印章（只有已领取显示）' })
-    takenStamp: Node = null!;
-
-    @property({ type: RedDot, tooltip: 'UnreadDot：未读红点（工程通用 RedDot，按未读态显隐）' })
-    unreadDot: RedDot = null!;
-
-    @property({ type: Button, tooltip: 'ClaimBtn：行内「领取」（可领取时显示）' })
+    @property({ type: Button, tooltip: 'ClaimBtn：领取' })
     claimButton: Button = null!;
 
-    @property({ type: Button, tooltip: '本节点：整行可点（打开详情）' })
+    @property({ type: Button, tooltip: 'ViewBtn：查看' })
+    viewButton: Button = null!;
+
+    @property({ type: Button, tooltip: '整行点击' })
     button: Button = null!;
 
     onOpen: ((id: string) => void) | null = null;
@@ -50,26 +51,22 @@ export class MailRow extends Component {
 
     protected onLoad(): void {
         this.button.node.on(Button.EventType.CLICK, this.emitOpen, this);
+        this.viewButton.node.on(Button.EventType.CLICK, this.emitOpen, this);
         this.claimButton.node.on(Button.EventType.CLICK, this.emitClaim, this);
     }
 
     render(view: IMailRowView, art: IMailRowArt): void {
         this.mailId = view.id;
 
+        const unread = view.state === MAIL_STATE_UNREAD;
+        this.background.color = unread ? BACKGROUND_COLOR_UNREAD : BACKGROUND_COLOR_READ;
         this.titleLabel.string = view.title;
-        this.timeLabel.string = view.timeText;
-
-        this.stateLabel.string = view.stateText;
-        this.stateLabel.node.active = mailStateTextVisible(view.state) && !view.takeable;
-
-        this.takenStamp.active = mailStampVisible(view.state);
-
+        this.titleLabel.color = unread ? TITLE_COLOR_UNREAD : TITLE_COLOR_READ;
+        this.timeLabel.string = view.subText;
+        this.mailIcon.spriteFrame = unread ? art.unread : art.read;
+        this.unreadBadge.active = mailUnreadBadgeVisible(view.state);
         this.claimButton.node.active = view.takeable;
-
-        this.unreadDot.setRedDot(view.state === MAIL_STATE_UNREAD ? 1 : 0);
-
-        const frame = view.state === MAIL_STATE_UNREAD ? art.unread : art.read;
-        this.background.spriteFrame = frame;
+        this.viewButton.node.active = !view.takeable;
     }
 
     hide(): void {

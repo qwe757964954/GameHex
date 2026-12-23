@@ -26,6 +26,7 @@ import {
     hasLeagueDiscountRedDot,
     hasLeagueNorthChallengeRedDot,
     hasLeagueNorthRedDot,
+    isLeagueNorthOpen,
     hasLeagueNorthRewardRedDot,
     hasLeagueStoreRedDot,
     hasLeagueTaskRedDot,
@@ -283,6 +284,8 @@ export interface ILeagueEntryRedDots {
     readonly task: boolean;
 
     readonly north: boolean;
+
+    readonly northOpen: boolean;
 }
 
 export interface ILeagueRepository {
@@ -668,6 +671,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
                     northRows,
                     cmds,
                 ),
+            northOpen: joined && isLeagueNorthOpen(new Date().getHours(), northConfig),
         };
     }
 

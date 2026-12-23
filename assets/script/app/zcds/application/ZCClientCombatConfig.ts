@@ -3,8 +3,8 @@ import { detailBaseOfRow, parseGrowthRows } from '../../card/CardDetailPresenter
 import { resolveCardLevelAttrs } from '../../card/CardLevelAttr';
 import { lineupAttackTotal } from '../../card/CardLineupPower';
 import { buildCardLevelUpTable } from '../../card/CardUpgradeCost';
-import { type IZCBattleBuildingLevels, type IZCBattleWallIds, type ZCBattleHero, type ZCBattleHeroAttrs, type ZCBattleHeroModifier, type ZCBattleStart, type ZCBattleUnit, battleBuffRatio, ZC_BATTLE_BUILDING_IDS, ZC_BATTLE_CAPTAIN_HERO_ID, ZC_BATTLE_RATE_KEYS, ZC_BATTLE_UNIT_TYPE } from '../../battle/BattleStartModel';
-import { findCatalogCard, type ZCDeckCard } from '../model/ZCCombatCatalog';
+import { type IZCBattleBuildingLevels, type IZCBattleWallIds, type ZCBattleHero, type ZCBattleHeroAttrs, type ZCBattleHeroModifier, type ZCBattleStart, type ZCBattleUnit, battleBuffRatio, findBattleSelfUnit, ZC_BATTLE_BUILDING_IDS, ZC_BATTLE_CAPTAIN_HERO_ID, ZC_BATTLE_RATE_KEYS, ZC_BATTLE_UNIT_TYPE } from '../../battle/BattleStartModel';
+import { findCatalogCard, getPlayerDeck, type ZCDeckCard } from '../model/ZCCombatCatalog';
 import { ZC_WALL_MODIFIER_ATTRIBUTES } from '../model/ZCModifierEngine';
 import { ownersForPlayerCount, ZCOwner, ZCPlayerCount, type ZCSection, ZCCityMode } from '../model/ZCMapConfig';
 import { captureZCMatchConfig, type IZCBattleRates, type IZCOwnerCaptainConfig, type IZCWallSkills, type ZCMatchConfig, type ZCMatchMap } from '../model/ZCMatchConfig';
@@ -62,9 +62,7 @@ function battleUnitsByOwner(
 ): Readonly<Partial<Record<ZCOwner, ZCBattleUnit>>> {
     const owners = ownersForPlayerCount(playerCount);
     const units = Array.from(battle?.units ?? []).sort((left, right) => left.campId - right.campId);
-    const self = (selfRoleId
-        ? units.find((unit) => unit.roleId !== '' && unit.roleId === selfRoleId)
-        : undefined) ?? units[0];
+    const self = findBattleSelfUnit(units, selfRoleId) ?? units[0];
     const opponents = units.filter((unit) => unit !== self);
     const result: Partial<Record<ZCOwner, ZCBattleUnit>> = {};
     if (self) result.player = self;
@@ -526,18 +524,22 @@ export function buildZCClientCombatConfig(
     if (options?.rallyBattle) {
         const { owners, unitsByOwner } = rosterContext;
         const bosses = owners.filter(owner => unitsByOwner[owner]?.unitType === ZC_BATTLE_UNIT_TYPE.Monster);
-        if (!selfRoleId || unitsByOwner.player?.roleId !== selfRoleId || battle?.units.length !== owners.length
+        if (!selfRoleId || unitsByOwner.player?.roleId !== selfRoleId
+            || unitsByOwner.player.unitType === ZC_BATTLE_UNIT_TYPE.PlayerCopy || battle?.units.length !== owners.length
             || bosses.length !== 1 || bosses[0] === ZCOwner.Player) {
             throw new Error('集结开战名单必须包含本人、唯一怪物且与地图席位一致');
         }
         const auto = options.rallyAutoJoin;
-        const managed = auto ? owners.filter(owner => {
+        const managed = owners.filter(owner => {
             const unit = unitsByOwner[owner];
-            return owner !== ZCOwner.Player && owner !== bosses[0] && unit && auto.roleIds.includes(unit.roleId);
-        }) : [];
+            if (!unit || owner === ZCOwner.Player) return false;
+            // 开战名单按席位定性。仅旧服未传类型时才用队伍推送的角色 ID 补齐。
+            if (unit.unitType !== undefined) return unit.unitType === ZC_BATTLE_UNIT_TYPE.PlayerCopy;
+            return !!auto && auto.roleIds.includes(unit.roleId);
+        });
         battleMap = {
             ...map, rallyBossOwner: bosses[0],
-            rallyAutoJoin: auto && managed.length ? { owners: managed, developInterval: auto.developInterval } : undefined,
+            rallyAutoJoin: managed.length ? { owners: managed, developInterval: auto ? auto.developInterval : 0 } : undefined,
         };
     }
     const captainUnit = config.units.find(unit => unit.captain);
@@ -585,6 +587,7 @@ export function buildZCClientCombatConfig(
         );
         if (rates) unitRates[owner] = rates;
     }
+    const managedOwners = battleMap.rallyAutoJoin?.owners ?? [];
     const ownerDecks: Partial<Record<ZCOwner, readonly ZCDeckCard[]>> = {};
     const ownerWallIds: Partial<Record<ZCOwner, IZCBattleWallIds>> = {};
     const ownerWallSkills: Partial<Record<ZCOwner, IZCWallSkills>> = rosterContext.usesServerRoster
@@ -603,10 +606,14 @@ export function buildZCClientCombatConfig(
         const hqHp = validBattleBuildingHp(unit?.heroAttrs?.find(entry => entry.heroId === ZC_BATTLE_BUILDING_IDS.hq)?.attributes.buildingHp, hqId);
         if (hqHp !== undefined) ownerHqMaxHp[owner] = Math.round(hqHp + hqTierHp);
         const mineHp = validBattleBuildingHp(unit?.heroAttrs?.find(entry => entry.heroId === ZC_BATTLE_BUILDING_IDS.mine)?.attributes.buildingHp, mineId);
-        const sourceDeck = config.ownerDecks?.[owner] ?? (owner === ZCOwner.Player ? config.playerDeck : config.enemyDeck);
-        const monsterCards = owner === ZCOwner.Player || config.pveDefence ? [] : ZC_RUNTIME_CONFIG.snapshot.monsterCards ?? [];
+        const playerCopy = managedOwners.includes(owner);
+        const playerRoster = owner === ZCOwner.Player || playerCopy;
+        // 玩家副本从完整玩家卡表按本席位 heroInfos 组牌，避免使用本机或 NPC 已裁剪的牌库。
+        const sourceDeck = playerCopy ? getPlayerDeck()
+            : config.ownerDecks?.[owner] ?? (owner === ZCOwner.Player ? config.playerDeck : config.enemyDeck);
+        const monsterCards = playerRoster || config.pveDefence ? [] : ZC_RUNTIME_CONFIG.snapshot.monsterCards ?? [];
 
-        const keepConfiguredDeck = config.npcDeckFromTeam === true && owner !== ZCOwner.Player;
+        const keepConfiguredDeck = config.npcDeckFromTeam === true && !playerRoster;
         const deck = rosterContext.usesServerRoster && !keepConfiguredDeck
             ? buildBattleDeck(sourceDeck, roster[owner] ?? [], unit, monsterCards)
             : sourceDeck;
@@ -622,7 +629,8 @@ export function buildZCClientCombatConfig(
     const aiArtifactIds: Partial<Record<ZCOwner, number>> = {};
     for (const owner of rosterContext.owners) {
         const unit = rosterContext.unitsByOwner[owner];
-        if (owner === ZCOwner.Player || !unit || unit.unitType !== ZC_BATTLE_UNIT_TYPE.Robot
+        if (owner === ZCOwner.Player || !unit
+            || (unit.unitType !== ZC_BATTLE_UNIT_TYPE.Robot && !managedOwners.includes(owner))
             || !(unit.artifactLevel > 0) || !config.rules.carriedArtifacts?.[unit.artifactId]) continue;
         aiArtifactIds[owner] = unit.artifactId;
     }

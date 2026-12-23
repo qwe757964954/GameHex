@@ -1,10 +1,11 @@
 import { _decorator, Component, Label, Node, Sprite, type SpriteFrame } from 'cc';
-import { RedDot } from '../common/RedDot';
 import { ROLE_THEME_COLORS } from './RoleTheme';
 import type { IMilitiaTalentCell } from './MilitiaTypes';
 import { MilitiaTalentState } from './MilitiaTypes';
 
 const { ccclass, property } = _decorator;
+
+const CURRENT_SCALE = 1.19;
 
 @ccclass('MilitiaTalentItem')
 export class MilitiaTalentItem extends Component {
@@ -15,31 +16,10 @@ export class MilitiaTalentItem extends Component {
     private icon: Sprite = null!;
 
     @property(Node)
-    private branch: Node = null!;
-
-    @property(Sprite)
-    private branchFrame: Sprite = null!;
-
-    @property(Sprite)
-    private branchIcon: Sprite = null!;
+    private nodeIcon: Node = null!;
 
     @property(Node)
-    private mainHighlight: Node = null!;
-
-    @property(Node)
-    private branchHighlight: Node = null!;
-
-    @property(Node)
-    private mainRim: Node = null!;
-
-    @property(Node)
-    private branchRim: Node = null!;
-
-    @property(Node)
-    private lock: Node = null!;
-
-    @property(Label)
-    private levelLabel: Label = null!;
+    private upgradeArrow: Node = null!;
 
     @property(Node)
     private plate: Node = null!;
@@ -50,15 +30,6 @@ export class MilitiaTalentItem extends Component {
     @property(Label)
     private descLabel: Label = null!;
 
-    @property({ type: RedDot, tooltip: 'RedDot：红点（只给「下一级」显示，工程通用红点）' })
-    redDot: RedDot = null!;
-
-    @property({ type: Node, tooltip: 'BarFg：链条前景（未解锁态隐藏）' })
-    barForeground: Node = null!;
-
-    @property(Node)
-    private upperRail: Node = null!;
-
     render(
         cell: IMilitiaTalentCell,
         iconFrame: SpriteFrame | null,
@@ -66,19 +37,13 @@ export class MilitiaTalentItem extends Component {
         selected: boolean,
     ): void {
         const locked = cell.state === MilitiaTalentState.Locked;
-        const color = ROLE_THEME_COLORS.talentNode[cell.state];
-        this.frame.color = color;
+        const tint = locked ? ROLE_THEME_COLORS.talentNode.locked : ROLE_THEME_COLORS.talentNode.unlocked;
+        this.frame.color = tint;
         this.icon.spriteFrame = iconFrame;
-        this.icon.grayscale = locked;
-        const isMilestone = cell.state === MilitiaTalentState.Current || cell.isNext;
-        this.branch.active = false;
-        this.branchHighlight.active = false;
-        this.mainHighlight.active = selected;
-        this.mainRim.active = !locked;
-        this.branchRim.active = !locked;
-        this.lock.active = locked;
-        this.levelLabel.node.parent.active = isMilestone || selected;
-        this.levelLabel.string = `${cell.level}级`;
+        this.icon.color = tint;
+        const scale = cell.state === MilitiaTalentState.Current ? CURRENT_SCALE : 1;
+        this.nodeIcon.setScale(scale, scale, 1);
+        this.upgradeArrow.active = redDot > 0;
 
         const showCallout = cell.hasEffect && !selected;
         this.plate.active = showCallout;
@@ -86,9 +51,5 @@ export class MilitiaTalentItem extends Component {
         this.descLabel.node.active = showCallout;
         this.nameLabel.string = cell.effectName;
         this.descLabel.string = cell.effectDesc;
-
-        this.redDot.setRedDot(redDot > 0);
-        this.barForeground.active = cell.state !== MilitiaTalentState.Locked;
-        this.upperRail.active = cell.state === MilitiaTalentState.Unlocked;
     }
 }

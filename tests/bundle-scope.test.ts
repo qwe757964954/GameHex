@@ -20,7 +20,7 @@ function load(path: string, dependencies: Record<string, unknown>) {
 
 test('分包目录清单与路由表一致，命中前缀走对应 bundle', () => {
     assert.equal(BUNDLE_DIRECTORIES[BATTLE_BUNDLE].length, 10);
-    assert.equal(BUNDLE_DIRECTORIES[BIGMAP_BUNDLE].length, 16);
+    assert.equal(BUNDLE_DIRECTORIES[BIGMAP_BUNDLE].length, 17);
     assert.ok(BUNDLE_DIRECTORIES[MAIN_PAGES_BUNDLE].length >= 20);
     assert.equal(bundleForPath('units/archer/archer'), BATTLE_BUNDLE);
     assert.equal(bundleForPath('ui/ZCGameHUD'), BATTLE_BUNDLE);
@@ -40,8 +40,10 @@ test('分包目录清单与路由表一致，命中前缀走对应 bundle', () =
     assert.equal(bundleForPath('image/design/btn_01'), BIGMAP_BUNDLE);
     assert.equal(bundleForPath('image/baseMapBG'), BIGMAP_BUNDLE);
     assert.equal(bundleForPath('image/bigMapBG'), BIGMAP_BUNDLE);
-    assert.equal(bundleForPath('image/rally/panel_bg'), BIGMAP_BUNDLE);
+    assert.equal(bundleForPath('image/rally/bg_status_amber'), BIGMAP_BUNDLE);
+    assert.equal(bundleForPath('image/rally/bg_item_card'), BIGMAP_BUNDLE);
     assert.equal(bundleForPath('ui/BigMapWorldView'), BIGMAP_BUNDLE);
+    assert.equal(bundleForPath('ui/BigMapMonsterPopup'), BIGMAP_BUNDLE);
     assert.equal(bundleForPath('ui/RallyTeamPopup'), BIGMAP_BUNDLE);
     assert.equal(bundleForPath('ui/RallyListPopup'), BIGMAP_BUNDLE);
     assert.equal(bundleForPath('ui/AutoJoinPopup'), BIGMAP_BUNDLE);
@@ -61,6 +63,7 @@ test('分包目录清单与路由表一致，命中前缀走对应 bundle', () =
     assert.equal(bundleForPath('image/equipdecompose/bg'), MAIN_PAGES_BUNDLE);
     assert.equal(bundleForPath('image/card/card_frame'), MAIN_PAGES_BUNDLE);
     assert.equal(bundleForPath('image/card_lineup/yx_img_guang_01'), MAIN_PAGES_BUNDLE);
+    assert.equal(bundleForPath('image/card_quality_bonus/qb_panel'), MAIN_PAGES_BUNDLE);
     assert.equal(bundleForPath('image/card_board/bz_bg_01'), MAIN_PAGES_BUNDLE);
     assert.equal(bundleForPath('image/carddetail_bg/kpxx_bg_04'), MAIN_PAGES_BUNDLE);
     assert.equal(bundleForPath('image/carddetail/upgrade_popup/frame_04'), MAIN_PAGES_BUNDLE);

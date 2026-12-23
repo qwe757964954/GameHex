@@ -4,6 +4,7 @@ import { loadTsModule } from './helpers/cc-sandbox';
 import { NetRequestStatus, toCount, toIdString } from '../assets/script/app/net/RequestGuard';
 import * as PlayerInfoTable from '../assets/script/app/playerinfo/PlayerInfoTable';
 import * as RoleTable from '../assets/script/app/role/RoleTable';
+import * as RoleTypes from '../assets/script/app/role/RoleTypes';
 import * as TableNames from '../assets/script/core/config/TableNames';
 
 interface ICall {
@@ -108,6 +109,7 @@ function makeHarness(): IRepoHarness {
             '/GameNet': { GameNet: gameNetStub },
             '/RequestGuard': { NetRequestStatus, toCount, toIdString },
             '/RoleTable': RoleTable,
+            '/RoleTypes': RoleTypes,
             '/PlayerInfoTable': PlayerInfoTable,
             '/TableNames': TableNames,
             '/Timeouts': { READ_TIMEOUT_MS_SLOW: 3000, WRITE_TIMEOUT_MS: 5000 },
@@ -142,11 +144,12 @@ test('★ loadOther：uint64 roleId 以十进制字符串透传、挂 caller、s
         platformImg: '',
         headFrame: 0,
         level: 12,
+        skinId: 80001,
         power: 999,
         battleLevel: 5,
         unionInfo: { name: '联盟' },
         selectServerId: 0,
-        tlCmdEquip: [{ equipId: 501, level: 3, tlCmdGemInfo: [{}, {}] }],
+        tlCmdEquip: [{ equipId: 501, level: 3, tlCmdGemInfo: [{ gemId: '123', order: 1 }, { gemId: '124', order: 4 }, { gemId: '0', order: 2 }] }],
     });
     const result = await h.repo.loadOther('9007199254740993', 3002, caller);
 
@@ -162,8 +165,9 @@ test('★ loadOther：uint64 roleId 以十进制字符串透传、挂 caller、s
     assert.equal(result.snapshot.roleName, '甲');
     assert.equal(result.snapshot.serverId, 3002);
     assert.equal(result.snapshot.unionName, '联盟');
+    assert.equal(result.snapshot.skinId, 80001);
     assert.deepEqual({ ...result.snapshot.equip[0] }, {
-        slot: 1, equipId: 501, icon: 'equip_icon', quality: 3, level: 3, gemCount: 2,
+        slot: 1, equipId: 501, icon: 'equip_icon', quality: 3, level: 3, gemCount: 3, gemOrders: [1, 4],
     });
 
     h.tables.equip = [{ resId: 501, equipType: 2, icon: 'equip_icon_v2', quality: 5 }];

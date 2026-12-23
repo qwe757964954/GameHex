@@ -1,8 +1,21 @@
-
 import { ZCCombatEventType } from '../generated/refGen/ZCConfigEnums';
 
 const DEFAULT_SKIN_ID = 0;
 const DEFAULT_SKIN_MODEL = 'skel/主角铁拳/tqzj';
+// 未解锁卡片底部的解锁进度占位：协议暂未下发碎片数量，对齐效果图锁定态 0/50，协议补齐后替换。
+const LOCKED_SKIN_PROGRESS = '0/50';
+
+export enum RoleSkinRarity {
+    Initial = 0,
+    Epic = 1,
+    Legend = 2,
+}
+
+export const ROLE_SKIN_RARITY_LABELS: Readonly<Record<RoleSkinRarity, string>> = Object.freeze({
+    [RoleSkinRarity.Initial]: '初始',
+    [RoleSkinRarity.Epic]: '史诗',
+    [RoleSkinRarity.Legend]: '传说',
+});
 
 export interface RoleSkinTables {
     readonly skins: readonly IRefleadSkin[];
@@ -16,8 +29,11 @@ export interface RoleSkinCardState {
     readonly model: string;
     readonly star: number;
     readonly equipped: boolean;
+    readonly owned: boolean;
     readonly isDefault: boolean;
+    readonly rarity: RoleSkinRarity;
     readonly attack: string;
+    readonly progress: string;
 }
 
 export interface RoleSkinState {
@@ -69,16 +85,21 @@ export class RoleSkinModel {
 
     present(): RoleSkinState {
         const equippedId = this.usage?.skinId ?? DEFAULT_SKIN_ID;
-        const cards: RoleSkinCardState[] = this.rows.map(row => {
+        const cards: RoleSkinCardState[] = this.rows.map((row, index) => {
             const mode = this.tables.attacks.find(attack => attack.skillId === row.attackSkillId)?.mode;
+            const star = this.stars.get(row.id) ?? 0;
+            const owned = star > 0;
             return {
                 id: row.id,
                 name: row.advisorName,
                 model: row.model,
-                star: this.stars.get(row.id) ?? 0,
+                star,
                 equipped: equippedId === row.id,
+                owned,
                 isDefault: false,
+                rarity: index === 0 ? RoleSkinRarity.Epic : RoleSkinRarity.Legend,
                 attack: mode === ZCCombatEventType.Melee ? '近战普攻' : mode === ZCCombatEventType.Projectile ? '远程普攻' : '',
+                progress: owned ? '' : LOCKED_SKIN_PROGRESS,
             };
         });
         const owned = this.stars.size;
@@ -88,8 +109,11 @@ export class RoleSkinModel {
             model: DEFAULT_SKIN_MODEL,
             star: 0,
             equipped: equippedId === DEFAULT_SKIN_ID,
+            owned: true,
             isDefault: true,
+            rarity: RoleSkinRarity.Initial,
             attack: '主角铁拳',
+            progress: '',
         });
         const collect = this.tables.collect.reduce<IRefleadSkinCollect | null>((best, row) =>
             row.skinCount <= owned && (!best || row.skinCount > best.skinCount) ? row : best, null);

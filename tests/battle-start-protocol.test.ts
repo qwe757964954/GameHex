@@ -171,7 +171,7 @@ test('运行时 protobuf 含开始战斗的 4 个 message，且字段号/类型�
     assert.equal(unit.fields.showInfo.resolvedType, show);
     assert.equal(unit.fields.campId.type, 'uint32');
     assert.equal(unit.fields.heroInfos.resolvedType, root.lookupType(`${CMD}.CmdPvpHeroInfo`));
-    // unitType（服务端新增）：1 玩家 / 2 机器人 / 3 怪物。
+    // unitType（服务端新增）：1 玩家 / 2 机器人 / 3 怪物 / 4 玩家副本。
     //  是 optional ⇒ 老服务端不下发时读到 undefined，客户端分支前必须先兜底，
     //  别把 `undefined` 当成「玩家」直接放行。
     assert.equal(unit.fields.unitType.id, 7);
@@ -665,8 +665,8 @@ test('战斗单元归一化：campId 必需、heroId 去重且过滤非法', () 
     assert.equal(start.units[0].artifactId, 99);
 });
 
-test('unitType 归一化：只认 1/2/3，缺省与未知值一律 undefined（不能冒充玩家）', () => {
-    // 1 玩家 / 2 机器人 / 3 怪物
+test('unitType 归一化：只认 1/2/3/4，缺省与未知值一律 undefined（不能冒充玩家）', () => {
+    // 1 玩家 / 2 机器人 / 3 怪物 / 4 玩家副本
     assert.equal(normalizeBattleUnit(unit({ unitType: 1 }) as any)!.unitType, ZC_BATTLE_UNIT_TYPE.Player);
     assert.equal(normalizeBattleUnit(unit({ unitType: 2 }) as any)!.unitType, ZC_BATTLE_UNIT_TYPE.Robot);
     assert.equal(normalizeBattleUnit(unit({ unitType: 3 }) as any)!.unitType, ZC_BATTLE_UNIT_TYPE.Monster);
@@ -684,6 +684,7 @@ test('unitType 归一化：只认 1/2/3，缺省与未知值一律 undefined（�
     // 纯函数入口与 normalizeBattleUnit 同一口径（别处复用时不走两套）
     assert.equal(normalizeBattleUnitType(undefined), undefined);
     assert.equal(normalizeBattleUnitType(ZC_BATTLE_UNIT_TYPE.Monster), ZC_BATTLE_UNIT_TYPE.Monster);
+    assert.equal(normalizeBattleUnitType(4), ZC_BATTLE_UNIT_TYPE.PlayerCopy);
     assert.equal(normalizeBattleUnitType(0), undefined);
 
     // 整条链路（rsp → normalizeBattleStart）也要透传，不能在中间丢字段
@@ -984,4 +985,22 @@ test('battleType 取值已定：PVP 匹配局 = 1001，且集中一处', () => {
         readFileSync('assets/script/app/battle/BattleStartService.ts', 'utf8'),
         /battleType: number = ZC_BATTLE_TYPE_PVP/,
     );
+});
+
+test('玩家副本以 unitType=4 经过真实协议编解码，同角色 ID 保留独立战斗单元', () => {
+    const schema = root.lookupType(`${CMD}.CmdBattleUnitInfo`);
+    const staticUnit = protobufRoot.com.xkhy.tafang.cmd.CmdBattleUnitInfo;
+    const payload = unit({ campId: 1, unitId: 41, unitType: 4 });
+    const copy = staticUnit.decode(schema.encode(schema.create(payload)).finish());
+    const decoded = normalizeBattleUnit(copy as CmdBattleUnitInfo);
+    assert.equal(decoded?.unitType, ZC_BATTLE_UNIT_TYPE.PlayerCopy);
+    assert.equal(decoded?.unitType, 4);
+    const start = normalizeBattleStart(rsp({
+        unitInfos: [copy, unit({ campId: 2, unitId: 42, unitType: 1 })],
+    }) as CmdStartBattleRspMsg);
+    assert.ok(start && decoded);
+    const sides = splitBattleUnits(start.units, decoded.roleId);
+    assert.equal(sides.mine?.unitId, 42);
+    assert.equal(sides.enemy?.unitId, 41);
+    assert.equal(sides.enemy?.unitType, ZC_BATTLE_UNIT_TYPE.PlayerCopy);
 });

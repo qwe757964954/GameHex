@@ -368,9 +368,7 @@ export class CardUpgradePage extends PopupBase {
         //  按「1 级」写，于是仍然是「升级」；走同一个函数是为了让按钮文案只有一个来源。
         this.closeButton.node.on(Button.EventType.CLICK, this.onCloseClick, this);
         // 解锁分裂菇引导（`11-3`，§232）的挖孔目标：返回按钮锚点运行时挂上，key 与 guideStep.focusNode 同源。
-        const backAnchor = this.closeButton.node.getComponent(GuideFocusAnchor) ?? this.closeButton.node.addComponent(GuideFocusAnchor);
-        backAnchor.key = LINEUP_GUIDE_BACK_FOCUS;
-        backAnchor.shownAt = Date.now();
+        GuideFocusAnchor.attach(this.closeButton.node, LINEUP_GUIDE_BACK_FOCUS);
         this.previousButton.node.on(Button.EventType.CLICK, this.onPreviousClick, this);
         this.nextButton.node.on(Button.EventType.CLICK, this.onNextClick, this);
         this.upgradeButton.node.on(Button.EventType.CLICK, this.onUpgradeClick, this);

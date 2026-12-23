@@ -113,6 +113,7 @@ export class FundController extends ControllerBase {
 
     private select(stage: number): void {
         if (!this.snapshot || this.busy || (stage !== 0 && !this.chapters.some(tab => tab.stage === stage))) return;
+        if (this.stage === stage) return;
         this.stage = stage;
         this.refresh();
     }

@@ -17,15 +17,22 @@ export interface IStoreChestRow {
     readonly keyName: string;
 }
 
+export const STORE_CHEST_PITY_REST = 9;
+
+export function storeChestPityTitle(rest: number, gemName: string): string {
+    const count = Math.max(0, Math.floor(Number(rest) || 0));
+    return `剩余${count}次必得 ${gemName}`;
+}
+
 export const STORE_CHEST_ROWS: readonly IStoreChestRow[] = Object.freeze([
     {
         quality: StoreChestQuality.Low, art: 'store_botanical_chest_low', buttonArt: 'store_botanical_btn_gold', buttonColor: [0x3a, 0x1e, 0x0a],
-        title: '剩余9次必得 蓝色宝石', own: '0', cost1: '1', cost10: '10',
+        title: storeChestPityTitle(STORE_CHEST_PITY_REST, '蓝色宝石'), own: '0', cost1: '1', cost10: '10',
         keyResId: 10991, keyIcon: 'icons/item/图标_银钥匙', keyName: '银钥匙',
     },
     {
         quality: StoreChestQuality.High, art: 'store_botanical_chest_high', buttonArt: 'store_botanical_btn_gold', buttonColor: [0x3a, 0x1e, 0x0a],
-        title: '剩余9次必得 紫色宝石', own: '0', cost1: '1', cost10: '10',
+        title: storeChestPityTitle(STORE_CHEST_PITY_REST, '紫色宝石'), own: '0', cost1: '1', cost10: '10',
         keyResId: 10992, keyIcon: 'icons/item/图标_金钥匙', keyName: '金钥匙',
     },
 ]);
@@ -71,7 +78,7 @@ export interface IStoreGoldRow {
 
 export const STORE_COIN_ICON = 'icons/resource/图标_幻灵玉';
 
-export const STORE_GOLD_BONUS_ICON = 'image/store/store_gold_coin';
+const STORE_GOLD_BONUS_ICON = 'image/store/store_gold_coin';
 
 export const STORE_GOLD_ROWS: readonly IStoreGoldRow[] = Object.freeze([
     { id: 1, name: '少量钻石', coin: 60, rmb: 6, iconPath: 'image/store/store_gold_pile_01', extraIcon: STORE_GOLD_BONUS_ICON },

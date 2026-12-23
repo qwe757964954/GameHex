@@ -54,6 +54,7 @@ import { GAME_AUDIO } from '../../ResConst';
 import { EquipEvolvePage } from '../../role/EquipEvolvePage';
 import { MilitiaTalentPage } from '../../role/MilitiaTalentPage';
 import { RoleComposePopup } from '../../role/RoleComposePopup';
+import { RoleEquipWearPopup } from '../../role/RoleEquipWearPopup';
 import { RoleController, type IRoleGemDialog } from '../../role/RoleController';
 import type { IRoleUiPort } from '../../role/RoleUiPort';
 import { RoleEquipInfoPopup } from '../../role/RoleEquipInfoPopup';
@@ -93,6 +94,7 @@ export class MainPageComposition extends ControllerBase {
     private cardController: CardLineupController | null = null;
     private rolePage: RolePage | null = null;
     private adventurePage: AdventurePage | null = null;
+    private adventureLocks: Map<string, FeatureLockState> | null = null;
     private roleSkinRevision = 0;
     private roleHasTower = false;
     private roleController: RoleController<IRoleSnapshot> | null = null;
@@ -176,7 +178,10 @@ export class MainPageComposition extends ControllerBase {
 
     private mountAdventure(adventure: AdventurePage): void {
         this.adventurePage = adventure;
-        this.own(() => { if (this.adventurePage === adventure) this.adventurePage = null; });
+        this.own(() => {
+            if (this.adventurePage === adventure) this.adventurePage = null;
+            this.adventureLocks = null;
+        });
         this.listen(AdventureEvent.SelectEntry, this.onAdventureEntry);
         this.pendingStarts.push(() => this.refreshAdventureLocks());
     }
@@ -184,9 +189,42 @@ export class MainPageComposition extends ControllerBase {
     private refreshAdventureLocks(): void {
         const adventure = this.adventurePage;
         if (!adventure) return;
-        const locks = queryFeatureLocksSync(Object.fromEntries(ADVENTURE_CARD_FEATURE_URLS.map(url => [url, url])));
-        if (!locks) return;
+        const urls = Object.fromEntries(ADVENTURE_CARD_FEATURE_URLS.map(url => [url, url]));
+        const locks = queryFeatureLocksSync(urls);
+        if (locks) {
+            this.applyAdventureLocks(adventure, locks);
+            return;
+        }
+        void this.refreshAdventureLocksFromConfig(adventure, urls);
+    }
+
+    /** open 表缓存未就绪时直接读配置表补一次，避免挑战页停在 prefab 默认的全锁态。 */
+    private async refreshAdventureLocksFromConfig(
+        adventure: AdventurePage,
+        urls: Readonly<Record<string, string>>,
+    ): Promise<void> {
+        let rows: readonly FeatureOpenRow[] | null = null;
+        try {
+            rows = (await this.context.configs.getTable<FeatureOpenRow>(OPEN_TABLE)) ?? null;
+        } catch (error) {
+            console.warn('[MainPageComposition] 读 open 表失败，挑战页锁态保持现状', error);
+            return;
+        }
+        if (this.isDisposed || this.adventurePage !== adventure || !rows) return;
+        const byRefId = indexOpenRowsByRefId(rows);
+        const state = featurePlayerState();
+        const levelStage = featureLevelStageLookup();
+        const locks = new Map<string, FeatureLockState>();
+        for (const key of Object.keys(urls)) {
+            const row = findOpenRowByUrl(rows, urls[key]);
+            locks.set(key, resolveFeatureLock(row, byRefId, state, levelStage));
+        }
+        this.applyAdventureLocks(adventure, locks);
+    }
+
+    private applyAdventureLocks(adventure: AdventurePage, locks: Map<string, FeatureLockState>): void {
         if (this.previewRankMatch) locks.delete(FEATURE_URL.Ranked);
+        this.adventureLocks = locks;
         adventure.applyFeatureLocks(locks);
     }
 
@@ -199,9 +237,10 @@ export class MainPageComposition extends ControllerBase {
 
     private onAdventureEntry(feature: string): void {
         if (!ADVENTURE_CARD_FEATURE_URLS.includes(feature)) return;
+        const resolved = this.adventureLocks?.get(feature);
         const lock = this.previewRankMatch && feature === FEATURE_URL.Ranked
             ? { locked: false, tip: '' }
-            : queryFeatureLockSync(feature);
+            : resolved ?? queryFeatureLockSync(feature);
         if (lock.locked) {
             FW.showTip(lock.tip || FEATURE_LOCKED_TIP);
             return;
@@ -803,6 +842,22 @@ class RoleGemDialogRequest {
                     title: this.data.title,
                     sureText: this.data.sureText,
                     confirmAgainText: this.data.confirmAgainText,
+                    onConfirm: onSure,
+                    onCancel,
+                },
+                onClose,
+            }).then(onOpened, onFailed);
+            return;
+        }
+
+        if (this.data.equipAction) {
+            void RoleEquipWearPopup.open({
+                scope: this.scope,
+                userData: {
+                    view: this.data.equipAction,
+                    title: this.data.title,
+                    sureText: this.data.sureText,
+                    cancelText: this.data.cancelText,
                     onConfirm: onSure,
                     onCancel,
                 },

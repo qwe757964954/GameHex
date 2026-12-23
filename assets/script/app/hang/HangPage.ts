@@ -111,12 +111,13 @@ export class HangPage extends PopupBase {
         this.gearSwitch.bindTap(() => this._onTapGear());
 
         this.rewardList.renderItemFn = (node: Node, index: number) => this._renderRewardItem(node, index);
+
+        EventMgr.instance.on(TerritoryViewEvent.Command, this._onTerritoryCommand, this);
+        EventMgr.instance.on(TerritoryViewEvent.Render, this._onTerritoryRender, this);
+        this._unsubscribeRole = subscribeRoleChange(this, () => { this._refreshRoleState(); });
     }
 
     protected async onOpen(): Promise<void> {
-        this._unsubscribeRole?.();
-        this._unsubscribeRole = subscribeRoleChange(this, () => { this._refreshRoleState(); });
-
         this._territorySynced = false;
         this._startMs = null;
         this._idleMaxMs = HJ_MAX_IDLE_MS;
@@ -125,10 +126,6 @@ export class HangPage extends PopupBase {
         this._territoryRewardKey = '';
         this._gearIndex = HJ_DEFAULT_GEAR_INDEX;
         this._lastSweepMs = 0;
-
-        EventMgr.instance.offTarget(this);
-        EventMgr.instance.on(TerritoryViewEvent.Command, this._onTerritoryCommand, this);
-        EventMgr.instance.on(TerritoryViewEvent.Render, this._onTerritoryRender, this);
 
         EventMgr.instance.emit(TerritoryUiEvent.Ready);
         await this.reload();
@@ -140,12 +137,16 @@ export class HangPage extends PopupBase {
 
         this.rewardList.refreshList(0);
 
-        this._unsubscribeRole?.();
-        this._unsubscribeRole = null;
-        EventMgr.instance.offTarget(this);
         this._snapshot = null;
         this._territoryRewards = null;
         this._territoryRewardKey = '';
+    }
+
+    onDestroy(): void {
+        this._unsubscribeRole?.();
+        this._unsubscribeRole = null;
+        EventMgr.instance.offTarget(this);
+        super.onDestroy();
     }
 
     async reload(): Promise<void> {

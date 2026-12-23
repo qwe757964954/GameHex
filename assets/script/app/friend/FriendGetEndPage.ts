@@ -95,6 +95,7 @@ export class FriendGetEndPage extends PopupBase {
                 checked: false,
                 applied: false,
                 leftSendTimes: snapshot.leftSendTimes,
+                leftGetTimes: snapshot.leftGetTimes,
                 chatAvailable: false,
                 endNum: snapshot.config.endPerTime,
             }));

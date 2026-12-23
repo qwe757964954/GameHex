@@ -1,56 +1,72 @@
-import {
-    MAIN_CHEST_ART_ROOT,
-    MAIN_HUD_ART_ROOT,
-    ROLE_ART_ROOT,
-    UI_PANEL_ART_ROOT,
-} from '../ArtPaths';
+import { CHAT_ART_ROOT, FRIEND_ART_ROOT } from '../ArtPaths';
 import { COMMON_SPRITE_TYPE, COMMON_TINT } from '../common/CommonArt';
+import { MAIL_ART_ROOT } from '../mail/MailArt';
 
 export const FRIEND_ART = {
-    rowBg: 'fd_row_v2',
-    headFrame: 'hud_avatar_frame',
-    headFrameRoot: MAIN_HUD_ART_ROOT,
-    lvTag: 'hud_level_bg',
-    lvTagRoot: MAIN_HUD_ART_ROOT,
-    panelBg: 'bg',
-    panelBgRoot: UI_PANEL_ART_ROOT,
-    titleBg: 'title',
-    titleBgRoot: UI_PANEL_ART_ROOT,
-    btnGold: 'chest_btn_gold',
-    btnGoldRoot: MAIN_CHEST_ART_ROOT,
-    btnBlue: 'chest_btn_blue',
-    btnBlueRoot: MAIN_CHEST_ART_ROOT,
-    btnDark: 'fd_btn_dark',
-    tabOn: 'btn_04',
-    tabOnRoot: ROLE_ART_ROOT,
-    tabOff: '',
+    panelBg: 'fd_panel_bg',
+    panelBgRoot: FRIEND_ART_ROOT,
+    titleBg: 'bg_header_wood',
+    titleBgRoot: MAIL_ART_ROOT,
+    listBg: 'fd_list_bg',
+    listBgRoot: FRIEND_ART_ROOT,
+    rowBg: 'bg_item_card',
+    rowBgRoot: MAIL_ART_ROOT,
+    staminaBolt: 'icon_stamina_bolt',
+    staminaBoltRoot: MAIL_ART_ROOT,
+    btnBluePrimary: 'btn_blue_primary',
+    btnYellowPrimary: 'btn_yellow_primary',
+    btnGreenPrimary: 'btn_green_primary',
+    btnTanSecondary: 'btn_tan_secondary',
+    primaryRoot: MAIL_ART_ROOT,
+    summaryBar: 'bg_summary_bar',
+    summaryBarRoot: FRIEND_ART_ROOT,
+    quickChat: 'btn_quick_chat',
+    deleteFriend: 'btn_delete_friend',
+    blacklistIcon: 'icon_blacklist_box',
+    friendsIcon: 'icon_friends_group',
+    refreshIcon: 'icon_refresh',
+    searchIcon: 'icon_search',
     checkBg: 'fd_check_bg',
-    inputBg: 'fd_input_v2',
+    sep: 'fd_sep',
+    scrollTrack: 'scroll_track',
+    scrollThumb: 'scroll_thumb',
+    tabOn: 'tab_selected',
+    tabOff: 'tab_normal',
+    tabRoot: CHAT_ART_ROOT,
+    inputBg: 'bg_input_field',
+    inputBgRoot: CHAT_ART_ROOT,
+    frameBlue: 'avatar_frame_circle_blue',
+    frameRed: 'avatar_frame_circle_red',
+    frameGreen: 'avatar_frame_circle_green',
+    frameMuted: 'avatar_frame_muted',
+    frameRoot: FRIEND_ART_ROOT,
+    frameMutedRoot: FRIEND_ART_ROOT,
+    badgeLevel: 'badge_level',
+    badgeRedDot: 'badge_red_dot',
+    dotOnline: 'dot_online',
+    dotOffline: 'dot_offline',
+    badgeRoot: CHAT_ART_ROOT,
 } as const;
 
 export const FRIEND_ART_SLICED: ReadonlySet<string> = new Set<string>([
+    FRIEND_ART.panelBg,
+    FRIEND_ART.listBg,
     FRIEND_ART.rowBg,
-    FRIEND_ART.btnGold,
-    FRIEND_ART.btnDark,
+    FRIEND_ART.btnBluePrimary,
+    FRIEND_ART.btnYellowPrimary,
+    FRIEND_ART.btnGreenPrimary,
+    FRIEND_ART.btnTanSecondary,
+    FRIEND_ART.summaryBar,
     FRIEND_ART.checkBg,
+    FRIEND_ART.scrollTrack,
+    FRIEND_ART.scrollThumb,
+    FRIEND_ART.tabOn,
+    FRIEND_ART.tabOff,
     FRIEND_ART.inputBg,
 ]);
 
-export enum FriendButtonColor {
-    Dark = 'dark',
-    Gold = 'gold',
-}
-
-export function friendButtonArt(color: FriendButtonColor): string {
-    return color === FriendButtonColor.Gold ? FRIEND_ART.btnGold : FRIEND_ART.btnBlue;
-}
-
 export function friendSpriteType(artName: string): number {
     return FRIEND_ART_SLICED.has(artName) ? COMMON_SPRITE_TYPE.SLICED : COMMON_SPRITE_TYPE.SIMPLE;
-}
-
-export function friendTabArt(selected: boolean): string {
-    return selected ? FRIEND_ART.tabOn : FRIEND_ART.tabOff;
 }
 
 export function friendTint(gray: boolean): readonly [number, number, number] {

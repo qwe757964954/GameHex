@@ -133,6 +133,13 @@ function optionalInt(row: BigMapRow, field: string, defaultValue = 0): number {
     return int(row, field);
 }
 
+function optionalFinite(row: BigMapRow, field: string, defaultValue: number, min: number, max: number): number {
+    const value = row[field];
+    if (value === undefined || value === null || value === '') return defaultValue;
+    const parsed = finiteNumber(value, `[BigMap] 字段 ${field}（id=${row.id ?? '-'}）`);
+    return Math.max(min, Math.min(max, parsed));
+}
+
 function parsePreBuild(value: unknown): readonly { readonly id: number; readonly level: number }[] {
     let raw = value;
     if (typeof raw === 'string') {
@@ -332,6 +339,7 @@ function parseBuilding(row: BigMapRow): IBigMapBuildingConfig {
         icon: text(row, 'baseBuildIcon').trim(),
         initialCellId: initialCellId || null,
         occupyHex: Math.max(1, pickInt(row, 'baseBuildSize', 'occupyHex', 1)),
+        visualScale: optionalFinite(row, 'baseBuildVisualScale', 1, 0.5, 3),
         maxOwnNum: Math.max(1, pickInt(row, 'baseBuildMaxNum', 'maxOwnNum', 1)),
 
         unlockChapter: unlockType === 1 ? Math.max(0, unlockParam)

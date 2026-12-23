@@ -893,13 +893,15 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
 - 反之，基地侧的三格是硬约束：`plotCells` 覆盖格也带 `buildingId`、只留锚点报在建 / 挂进度条；
   找主城一律认 `hexId === anchorHexId`（覆盖格会让镜头飘到足迹边缘）。
 
-**隐藏格与两档地块色**
+**隐藏格与三档地块色**
 
 - 平时整片 `terrainByHex[*].node.active = false`；只有 `pendingBuildingId / pendingMoveInstanceId ≠ 0` 才点亮。
-- 两档色都在 `BigMapTheme`（`BigMapSkin` 转发）：
-  `plotArea`（白 255,255,255,α80）= 已开放的空地，「可放置区域范围」；
-  `plotFootprint`（150,233,150,α140）= ghost 足迹覆盖的格，「建筑占格子面积」。
+- 建造/移建态点亮**整片建造区（5×5 共 25 格，2026-12-22 用户口径）**，未解锁格也可见但暗色：
+  `plotArea`（白 255,255,255,α80）= 已开放空地；`plotFootprint`（150,233,150,α140）= ghost 足迹；
+  `plotLocked`（96,96,96,α48）= 整片范围内尚未解锁的空格。
+  描边同步分三档：`placeOk` / `placeBad` / `placeLocked`（灰）。
   旧 `BIGMAP_BASE_TILE_FILL_ALPHA`（`BigMapBasePresentation` / `BigMapArtCatalog` 那两处注释）已删除。
+- 🔴 显示范围 ≠ 合法性：`unlockedPlotHexIds` / `placeableHexIds` / `moveableHexIds` 与 `PlotLocked` 判定完全不动。
 - 🔴 `syncPlotArea` 拿不到 `plotRows / plotCols` 时按 `cell.row / cell.column` **反推**：
   退成 1×1 会让任何 3 格足迹判越界，ghost 一格都不染（表现为「主城没有体积」），夹具 / 旧存档就吃这条。
 
@@ -908,6 +910,7 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
 `bigMapUnlockedPlotHexIds`：以中心格 BFS，开放 `9 + 2 × (已建建筑数 − 1)` 格，上限 25（整片 5×5）。
 规划落点不在集合里 ⇒ `bigMapCanPlace / bigMapCanMove` 返回 `BigMapRejectCode.PlotLocked`
 （文案「这块地还没解锁」）。
+显示层不按这个集合裁剪：建造态铺满整片 25 格，未解锁格只作暗色提示，仍不可放。
 
 **放置 UE：松手只吸附，✓ 才落位**
 
@@ -915,10 +918,16 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
   成功后清 `pending*` 与 `aimPlotHexId`。
 - 落点单独用 `ui.aimPlotHexId`，**不能复用 `selectedPlotHexId`**：移建态「点原格 = 取消」靠
   `selectedPlotHexId` 仍是原格，一旦被落点覆盖就取消不掉。
-- 页面那颗唯一按钮 `PlaceConfirm`（prefab append-only 追加、96×96、贴 `dockTop + 108`、默认隐藏）：
+- 页面那颗唯一按钮 `PlaceConfirm`（prefab append-only 追加、96×98、默认隐藏）：
   `active = (摆放 || 移建) && !enteringBattle`，
   `interactable = active && inputEnabled && 落点在 placeableHexIds / moveableHexIds 里`；
-  绿圆底 + 白勾纯 `Graphics`（`PLACE_CONFIRM_RADIUS = 42`），零美术资产。
+  视觉复用战斗自选基地的 `btn_gou.png` 绿勾。🔴 图片复制到
+  `assets/bundles/bigmap/image/design/btn_gou.png`（新 UUID `93a1f0a9-4e2f-4362-8e46-4a0e31f2543e@f9941`），
+  不直接引用 battle bundle 的 UUID：battle 是按需加载，基地页先开就会白图。旧 `CheckIcon` 子节点已隐藏。
+  合法全亮、非法半透明白（`placeConfirmDisabled`）。
+- 🔴 按钮跟随落点（与战斗「基地正下方确认按钮」一致）：`BigMapBaseView.confirmPointInParent()`
+  按落点格心（含多格足迹中心）换算到父节点坐标并下沉 0.9 行；`BigMapPageLayout` 在 `render` 与 `update`
+  里逐帧写位置，镜头平移/缩放与 ghost 拖动时按钮跟手。不再钉在 `dockTop + 108`。
 
 **建造倒计时 = 建筑下方 2px 横条**
 
@@ -926,6 +935,19 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
 - 🔴 条顶必须按**图标实际底边**算：`fitPlotIcon` 只把节点中心贴 `y`（`Building` 锚点 0.5）⇒
   `iconBottom = iconCenterY − iconHeight / 2`。拿足迹中心减占高会差 `tileHeight × 0.04`，
   单格约 3.6px。多格模型、状态文字和横条都使用足迹质心的横向偏移。
+- 填充色 `ringDone / ringUrgent` = **游戏内统一绿色进度** `[148,240,76]`（战斗掉落宝箱读条同档绿），
+  底槽 `ringUnder` 不变（2026-12-22 用户口径）。
+
+**建筑视觉缩放 `baseBuildVisualScale`（2026-12-22）**
+
+- `baseBuildSize` 是**占格数**（足迹 / 放置合法性），不能拿来当显示大小；因此独立新增
+  `baseBuildVisualScale`（浮点，缺省 1，`parseBuilding` 里 clamp 到 `[0.5,3]`），只放大绘制。
+- 视图 `fitPlotIcon` 按该系数放大图标（上限取足迹盒 / 单格 × scale），`visualScaleOf(buildingId)` 从
+  `buildingConfigs` 取；`contentSignature` 含该值，配置变化会重绘。ghost 同步放大。
+- 配表三写：`DM-建筑配置.xlsx` P 列 + `doc/塔防数据配置/json/{client,sever}` + `assets/remoteRef`
+  （`{k,v,c:1}`，v 数组追加第 15 列）。脚本 `tools/config/patches/patch_base_visual_scale.py`（幂等，
+  xlsx 被 WPS 占用时跳过 xlsx 仍写 json）。**主城 1.5、其余 1**。
+- 🔴 若 xlsx 当时被占用未写盘，关 WPS 后重跑脚本即可续写（json 幂等不会重复追加）。
 
 **首次手动放置**
 
@@ -937,7 +959,8 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
 判据：
 
 - `tests/bigmap-base-plot-area.test.ts`：`9 + 2×已建`、上限 25、BFS 无飞地、`PlotLocked`、移建受开放区约束、足迹 BFS、主城 3 格锚点。
-- `tests/bigmap-base-view.test.ts`「平时整片格子隐藏」「可放置区与 ghost 足迹分成两档颜色」。
+- `tests/bigmap-base-view.test.ts`「平时整片格子隐藏」「可放置区与 ghost 足迹分成两档颜色」
+  「建造态铺满整片建造区：未解锁格暗色可见，确认按钮跟随落点」。
 - `tests/bigmap-base-render.test.ts`「建造倒计时画成建筑下方的横条」。
-- `tests/bigmap-page-bindings.test.ts`「放置确认按钮只在摆放/移建态出现」。
+- `tests/bigmap-page-bindings.test.ts`「放置确认按钮只在摆放/移建态出现」「放置确认按钮复用战斗绿勾切图」。
 - `tests/bigmap-controller.test.ts`「摆放态点格只吸附落点」「联机空基地进基地即进入「放主城」态」。

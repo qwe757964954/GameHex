@@ -69,8 +69,8 @@ function boardFixture(loadBoardCard: (card: Card) => Promise<unknown>, loadTally
     });
     const button = { node: { on() {} } };
     const page = Object.assign(new exports.LineupBoardPage(), {
-        titleLabel: {}, qualityLabel: {}, resetLabel: {}, saveLabel: {},
-        resetButton: button, saveButton: button, closeButton: button,
+        titleLabel: {}, qualityLabel: {}, resetLabel: {}, deployAllLabel: {}, saveLabel: {},
+        resetButton: button, deployAllButton: button, saveButton: button, closeButton: button,
         qualityBonusButton: button, qualityBonusIconButton: button,
         arenaArea: { getComponentsInChildren: () => [] },
         presetBar: { children: [] },
@@ -162,6 +162,13 @@ function arrowStub() {
  * 这样「未解锁压暗 + 挂锁」这种状态逻辑能直接验行为，不必起引擎。
  * 箭头浮动的曲线走 `framework/ui/IdleFloat` 的真模块 —— 位移量要跟生产同一份时间轴。
  */
+function anchorStub() {
+    return {
+        key: '',
+        setFocus(key: string) { this.key = key; return this; },
+    };
+}
+
 function loadCardViewClass(): new () => Record<string, any> {
     const moduleExports: Record<string, unknown> = {};
     class Component { isValid = true; }
@@ -440,7 +447,7 @@ test('卡库条目迟到图不能贴到复用了槽位的另一张卡上，且�
     const View = loadCardViewClass();
     const view = new View();
     Object.assign(view, {
-        guideAnchor: { key: '' },
+        guideAnchor: anchorStub(),
         face: { spriteFrame: 'stale', color: null },
         badge: { spriteFrame: 'stale', color: null },
         hero: { color: null, set spriteFrame(frame: unknown) { painted.push(frame); } },
@@ -490,7 +497,7 @@ test('未解锁卡（0 级）整卡压暗 + 右上角挂锁，复用回已解锁
     const View = loadCardViewClass();
     const view = new View();
     Object.assign(view, {
-        guideAnchor: { key: '' },
+        guideAnchor: anchorStub(),
         face: { spriteFrame: null, color: null },
         badge: { spriteFrame: null, color: null },
         hero: { spriteFrame: null, color: null },
@@ -568,7 +575,7 @@ test('可升级箭头持续浮动：只往上抬 15px、全程不停、收起与
     const view = new View();
     const arrow = arrowStub();
     Object.assign(view, {
-        guideAnchor: { key: '' },
+        guideAnchor: anchorStub(),
         face: { spriteFrame: null, color: null },
         badge: { spriteFrame: null, color: null },
         hero: { spriteFrame: null, color: null },

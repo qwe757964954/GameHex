@@ -416,3 +416,20 @@ export function buildTowerGrowthView(state: TowerViewState, tab: TowerGrowthTab)
 export function towerSpriteOf(tower: Pick<TowerConfig, 'id' | 'towerSprite'>): string {
     return tower.towerSprite || `tower-${tower.id}`;
 }
+
+export function validTowerList(towers: readonly Readonly<CmdTowerDefence>[]): boolean {
+    const ids = new Set<number>();
+    const occupied = new Set<number>();
+    for (const tower of towers) {
+        if (!tower || !Number.isSafeInteger(tower.id) || tower.id < 1 || ids.has(tower.id)
+            || !Number.isSafeInteger(tower.level) || tower.level < 0
+            || !Number.isSafeInteger(tower.curQuality) || tower.curQuality < 0
+            || (tower.level === 0 && (tower.curQuality !== 0 || tower.battle !== 0))
+            || (tower.level > 0 && tower.curQuality === 0)
+            || (tower.battle !== 0 && tower.battle !== 1 && tower.battle !== 2)
+            || occupied.has(tower.battle)) return false;
+        ids.add(tower.id);
+        if (tower.battle) occupied.add(tower.battle);
+    }
+    return true;
+}

@@ -4,6 +4,7 @@ import { asRow } from '../../core/table/RowParse';
 import { FW } from '../../framework/FW';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { countItem } from '../card/ItemBag';
+import { GEM_QUALITY_TABLE, gemQualityIconPath, parseGemQualityRows } from '../common/GemReward';
 import { readRefRows } from '../common/TableRead';
 import { RequestRoleGuanKaGiftBuy, RequestRoleWatchAdvert } from '../generated/requestMsg/RequestRoleMsg';
 import { rolePropertyAmount } from '../league/LeagueTable';
@@ -19,6 +20,7 @@ import {
     type IGemBoxRewardRow,
     type IShopCostRow,
 } from './StoreCostTable';
+import type { IStoreProbabilityGemMeta, IStoreProbabilityItemMeta } from './StoreProbability';
 
 export { RequestShopBuy };
 
@@ -71,7 +73,9 @@ export interface IStoreRepository {
 
     guanKaGiftBuyTimes(resId: number): number;
 
-    itemName(resId: number): Promise<string>;
+    itemMeta(resId: number): Promise<IStoreProbabilityItemMeta>;
+
+    gemQualityMeta(quality: number): Promise<IStoreProbabilityGemMeta>;
 
     unenoughTip(resId: number): Promise<string>;
 
@@ -199,14 +203,27 @@ class RuntimeStoreRepository implements IStoreRepository {
         return Math.max(0, Math.floor(toCount(gift?.buyCount, 0)));
     }
 
-    async itemName(resId: number): Promise<string> {
+    async itemMeta(resId: number): Promise<IStoreProbabilityItemMeta> {
         for (const raw of await readRows(TABLE_ITEM)) {
             const row = asRow(raw);
             if (!row || Number(row.resId) !== resId) continue;
             const name = String(row.name ?? '');
-            if (name.length > 0) return name;
+            return {
+                name: name.length > 0 ? name : `物品${resId}`,
+                iconPath: String(row.icon ?? ''),
+                quality: Number(row.quality) || 0,
+            };
         }
-        return `物品${resId}`;
+        return { name: `物品${resId}`, iconPath: '', quality: 0 };
+    }
+
+    async gemQualityMeta(quality: number): Promise<IStoreProbabilityGemMeta> {
+        const rows = parseGemQualityRows(await readRows(GEM_QUALITY_TABLE));
+        const row = rows.get(quality) ?? rows.get(1);
+        return {
+            name: row ? row.name : '',
+            iconPath: gemQualityIconPath(row ? row.icon : ''),
+        };
     }
 
     async unenoughTip(resId: number): Promise<string> {

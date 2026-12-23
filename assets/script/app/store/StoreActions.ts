@@ -1,16 +1,16 @@
 import { devLog } from '../../framework/log/DevLog';
 import { CommonTips } from '../common/CommonTips';
 import { Toast } from '../common/Toast';
-import { STORE_GIFT_ROW, STORE_GOLD_ROWS } from './StoreShopTable';
+import { STORE_CHEST_PITY_REST, STORE_GIFT_ROW, STORE_GOLD_ROWS } from './StoreShopTable';
 import { STORE_SHOP_TYPE, storeRepository, type StoreRequestResult } from './StoreRepository';
 import {
-    buildProbabilitySections,
     canBuyWithLimit,
-    formatProbabilityText,
     isCooldownOver,
     resolveCoinBranch,
     resolveDrawCost, StoreCoinBranch,
 } from './StoreCostTable';
+import { buildStoreProbabilityView, type IStoreProbabilityItemMeta } from './StoreProbability';
+import { StoreProbabilityPage } from './StoreProbabilityPage';
 import { playStoreAd, storeAdTypeOfBox, STORE_AD_TYPE_GOLD_SHOP } from './StoreAd';
 import {
     STORE_GIFT_FREE_UNAVAILABLE,
@@ -166,26 +166,19 @@ async function handleHelp(ctx: IStoreActionContext): Promise<StoreActionOutcome>
         return NetRequestStatus.Failed;
     }
 
-    const names = new Map<number, string>();
+    const items = new Map<number, IStoreProbabilityItemMeta>();
     for (const reward of [...row.rewards, ...row.rareRewards]) {
-        if (names.has(reward.resId)) continue;
-        names.set(reward.resId, await storeRepository.itemName(reward.resId));
+        if (items.has(reward.resId)) continue;
+        items.set(reward.resId, await storeRepository.itemMeta(reward.resId));
     }
-
-    const sections = buildProbabilitySections(
-        row.rewards,
-        row.rareRewards,
-        (resId) => names.get(resId) ?? `物品${resId}`,
+    const gemMeta = await storeRepository.gemQualityMeta(row.quality);
+    const view = buildStoreProbabilityView(
+        row,
+        (resId) => items.get(resId) ?? null,
+        () => gemMeta,
+        STORE_CHEST_PITY_REST,
     );
-    await CommonTips.open({
-        userData: {
-            content: formatProbabilityText(sections),
-            title: STORE_TEXTS.probabilityTitle,
-            contentFontSize: 22,
-            contentLineHeight: 28,
-            showCancel: false,
-        },
-    });
+    await StoreProbabilityPage.open({ userData: view });
     return NetRequestStatus.Ok;
 }
 

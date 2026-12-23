@@ -78,6 +78,7 @@ export class TerritoryCellRepository {
     constructor(private readonly caller: object | null = null) {}
 
     private state: ITerritoryCellState | null = null;
+    private readonly fetchInFlight = new Map<number, Promise<TerritoryCellFetchResult>>();
 
     onWriteError: ((requestName: string, reason: string) => void) | null = null;
 
@@ -119,6 +120,21 @@ export class TerritoryCellRepository {
         caller: object | null = this.caller,
     ): Promise<TerritoryCellFetchResult> {
         const chapter = normalizeTerritoryChapter(levelChapter);
+        const pending = this.fetchInFlight.get(chapter);
+        if (pending) return pending;
+        const task = this.requestChapterCells(chapter, maxCell, caller).then((result) => {
+            if (this.fetchInFlight.get(chapter) === task) this.fetchInFlight.delete(chapter);
+            return result;
+        });
+        this.fetchInFlight.set(chapter, task);
+        return task;
+    }
+
+    private async requestChapterCells(
+        chapter: number,
+        maxCell: number,
+        caller: object | null,
+    ): Promise<TerritoryCellFetchResult> {
         let resolved: ITerritoryCellState | null = null;
         const sent = await this.send(
             () => new RequestTerritoryCellInfo({ levelChapter: chapter }, caller, (rsp) => {
@@ -224,6 +240,7 @@ export class TerritoryCellRepository {
 
     clear(): void {
         this.state = null;
+        this.fetchInFlight.clear();
         this.lastIdleTime = 0;
     }
 

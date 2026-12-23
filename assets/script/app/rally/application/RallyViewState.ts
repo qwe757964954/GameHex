@@ -2,6 +2,7 @@ import type { RallyAutoJoinModel } from '../model/RallyAutoJoinModel';
 import { rallyManualJoinOpen, rallyDamageBonusFor, type IRallyDamageBonusTier } from '../model/RallyRules';
 import type { RallyTeamModel } from '../model/RallyTeamModel';
 import {
+    RallyInviteTab,
     RallyUnitType,
     type IRallyConfig,
     type IRallyInvite,
@@ -19,6 +20,8 @@ export interface IRallyViewInput {
     readonly inviteVisible?: boolean;
     readonly inviteLoading?: boolean;
     readonly inviteTargets?: readonly IRallyInviteTarget[];
+    readonly inviteTab?: RallyInviteTab;
+    readonly invitedIds?: ReadonlySet<string>;
     readonly incomingInvite?: IRallyInvite | null;
     readonly now: number;
     readonly stamina: number;
@@ -28,6 +31,9 @@ export interface IRallyViewInput {
     readonly pendingTeamId: string;
     readonly targetName: (targetId: number) => string;
     readonly targetTiers: (targetId: number) => readonly IRallyDamageBonusTier[];
+    readonly targetCoord?: (targetId: number) => string;
+    readonly targetModelPath?: (targetId: number) => string;
+    readonly lineupPower?: number | null;
 }
 
 export interface IRallyMemberView {
@@ -35,6 +41,8 @@ export interface IRallyMemberView {
     readonly name: string;
     readonly avatarId: string;
     readonly power: number;
+    readonly level: number;
+    readonly serverId: string;
     readonly unitType: RallyUnitType;
     readonly isLeader: boolean;
     readonly isSelf: boolean;
@@ -46,10 +54,13 @@ export interface IRallyTeamView {
     readonly targetId: number;
     readonly targetName: string;
     readonly targetLevel: number;
+    readonly targetCoord: string;
+    readonly targetModelPath?: string;
     readonly capacity: number;
     readonly curCount: number;
     readonly remainSeconds: number;
     readonly damageBonusPct: number;
+    readonly leaderRewardReady: boolean;
     readonly isLeader: boolean;
     readonly isAutoJoinSeat: boolean;
     readonly canStart: boolean;
@@ -115,9 +126,15 @@ export interface IRallyAutoJoinView {
     readonly selectedTypes: readonly number[];
     readonly count: number;
     readonly maxCount: number;
+    readonly configMaxCount: number;
+    readonly selectedCost: number;
+    readonly durationHours: number;
+    readonly forbidFirstKill: boolean;
+    readonly forbidUnlock: boolean;
     readonly prepaidPreview: number;
     readonly staminaCap: number;
     readonly hasLineup: boolean;
+    readonly lineupPower?: number | null;
     readonly canStart: boolean;
     readonly canStop: boolean;
     readonly lineupLocked: boolean;
@@ -131,14 +148,18 @@ export interface IRallyInviteTargetView {
     readonly level: number;
     readonly power: string;
     readonly online: boolean;
+    readonly avatarId: string;
+    readonly invited: boolean;
 }
 
 export interface IRallyInvitePickerView {
     readonly visible: boolean;
     readonly loading: boolean;
     readonly empty: boolean;
+    readonly activeTab: RallyInviteTab;
     readonly targets: readonly IRallyInviteTargetView[];
     readonly canInvite: boolean;
+    readonly canInviteAll: boolean;
 }
 
 export interface IRallyIncomingInviteView {
@@ -163,15 +184,20 @@ export function buildRallyViewState(input: IRallyViewInput): IRallyViewState {
     const current = team.team;
     let teamView: IRallyTeamView | null = null;
     if (current) {
+        const rewardMinMembers = config.battle.leaderRewardMinMembers > 0
+            ? config.battle.leaderRewardMinMembers : current.capacity;
         teamView = {
             teamId: current.teamId,
             targetId: current.targetId,
             targetName: input.targetName(current.targetId),
             targetLevel: current.targetLevel,
+            targetCoord: input.targetCoord ? input.targetCoord(current.targetId) : '',
+            targetModelPath: input.targetModelPath?.(current.targetId) ?? '',
             capacity: current.capacity,
             curCount: current.curCount,
             remainSeconds: team.remainSeconds(),
             damageBonusPct: current.damageBonusPct,
+            leaderRewardReady: current.members.length >= rewardMinMembers,
             isLeader: team.isLeader,
             isAutoJoinSeat: team.isAutoJoinSeat,
             canStart: team.canStart() && !input.teamBusy,
@@ -186,6 +212,8 @@ export function buildRallyViewState(input: IRallyViewInput): IRallyViewState {
                 name: member.name,
                 avatarId: member.avatarId,
                 power: member.power,
+                level: member.level,
+                serverId: member.serverId,
                 unitType: member.unitType,
                 isLeader: member.roleId === current.leaderId,
                 isSelf: member.roleId === team.selfRoleId,
@@ -228,6 +256,8 @@ export function buildRallyViewState(input: IRallyViewInput): IRallyViewState {
     };
     const maxCount = autoJoin.maxSelectable(input.stamina);
     const selected = autoJoin.draft;
+    const selectedTypes = autoJoin.isOpen
+        ? autoJoin.state?.joinTypes.map(type => type.typeId) ?? [] : selected.joinTypes;
     const autoJoinView: IRallyAutoJoinView = {
         visible: input.autoJoinVisible,
         enabled: config.battle.autoJoinEnabled,
@@ -240,14 +270,20 @@ export function buildRallyViewState(input: IRallyViewInput): IRallyViewState {
         closeReason: autoJoin.closeReason,
         types: autoJoin.typeOptions().map((type) => ({
             ...type,
-            selected: selected.joinTypes.includes(type.typeId),
+            selected: selectedTypes.includes(type.typeId),
         })),
-        selectedTypes: selected.joinTypes,
+        selectedTypes,
         count: selected.count,
         maxCount,
+        configMaxCount: config.battle.autoJoinMaxCount,
+        selectedCost: autoJoin.selectedCost(),
+        durationHours: config.battle.autoJoinDurationHours,
+        forbidFirstKill: config.battle.autoJoinForbidFirstKill,
+        forbidUnlock: config.battle.autoJoinForbidUnlock,
         prepaidPreview: autoJoin.prepaidPreview(),
         staminaCap: config.battle.autoJoinStaminaCap,
         hasLineup: selected.hasLineup,
+        lineupPower: selected.hasLineup ? input.lineupPower ?? null : null,
         canStart: autoJoin.canStart(input.stamina, true) && !input.autoJoinBusy,
         canStop: autoJoin.canStop() && !input.autoJoinBusy,
         lineupLocked: autoJoin.isOpen,
@@ -255,19 +291,25 @@ export function buildRallyViewState(input: IRallyViewInput): IRallyViewState {
         pending: input.autoJoinBusy,
     };
     const inviteTargets = input.inviteTargets ?? [];
+    const invitedIds = input.invitedIds;
     const incoming = input.incomingInvite ?? null;
     const invitePicker: IRallyInvitePickerView = {
         visible: input.inviteVisible === true,
         loading: input.inviteLoading === true,
         empty: input.inviteLoading !== true && inviteTargets.length === 0,
+        activeTab: input.inviteTab ?? RallyInviteTab.Friend,
         targets: inviteTargets.map((target) => ({
             roleId: target.roleId,
             name: target.name,
             level: target.level,
             power: target.power,
             online: target.online,
+            avatarId: target.avatarId ?? '',
+            invited: invitedIds?.has(target.roleId) === true,
         })),
         canInvite: !!teamView && teamView.canInvite,
+        canInviteAll: !!teamView && teamView.canInvite
+            && inviteTargets.some((target) => target.online && invitedIds?.has(target.roleId) !== true),
     };
     const incomingInvite: IRallyIncomingInviteView | null = incoming
         ? {

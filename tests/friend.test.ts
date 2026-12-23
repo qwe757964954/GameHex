@@ -29,12 +29,11 @@
  *           `.../model/vo/Friend/ModelFriend.ts`
  *   - 配置：新项目 `assets/remoteRef/gameConfig.json`（`friend*` 7 键）+ `open.json`（refId=206）
  *
- * ⚠️ 四处**刻意与老端不同**（理由见 `FriendTable.ts` / `FriendPage.ts` 文件头），本文件把它们
- *    当契约钉住，别当 bug 改回去：
+ * ⚠️ 与老端不同（理由见 `FriendTable.ts` / `FriendPage.ts` 文件头），本文件把它们当契约钉住，别当 bug 改回去：
  *      ① 两个子弹窗内容整体 +14/+9（老端只给「领取粮草」补了，申请列表那支在老端上是歪的）；
- *      ② `TabBar` 高 73 → 72、三个页签统一 y=1045；
- *      ③ 行内 `玩家名` / `战力` 宽 84/117 → 130（FGUI 那两个 Label 是定宽裁切）；
- *      ④ 「私聊」按钮**不显示**（`FRIEND_CHAT_AVAILABLE = false`，Demo3.8 无聊天模块）。
+ *      ② 主弹窗按 720×1280 效果图升级为「木牌标题 + 三页签 + 统计条 + 圆角卡片列表」，
+ *         复用 mail/chat 公共切图，好友专属增量切图 8 张（`friend_slice_spec_720x1280.md`）；
+ *      ③ 行内私聊入口开启（`FRIEND_CHAT_AVAILABLE = true`，走 `ChatPage` 私聊频道）。
  */
 
 import assert from 'node:assert/strict';
@@ -53,6 +52,7 @@ import {
     FRIEND_TAB_COUNT,
     FRIEND_TAB_KEYS,
     formatDuration,
+    friendAvatarFrameOf,
     friendFingerprint,
     friendRowButton,
     IFriendRow,
@@ -85,9 +85,7 @@ import { COMMON_SPRITE_TYPE, COMMON_TINT } from '../assets/script/app/common/Com
 import {
     FRIEND_ART,
     FRIEND_ART_SLICED,
-    friendButtonArt,
     friendSpriteType,
-    friendTabArt,
     friendTint,
 } from '../assets/script/app/friend/FriendArt';
 import {
@@ -126,6 +124,7 @@ function options(over: Partial<Parameters<typeof buildFriendRowView>[3]> = {}) {
         checked: false,
         applied: false,
         leftSendTimes: 3,
+        leftGetTimes: 3,
         chatAvailable: true,
         ...over,
     };
@@ -145,9 +144,20 @@ test('A1 `leftTimes` 钳到 0；非法值按 0 参与（负数 / NaN 不往界�
     assert.deepEqual(sendTimesOf(Number.NaN, 0), { left: 0, max: 0 });
 });
 
-test('A2 四个页签的主按钮语义：list 跟 todaySend / add 跟 applied / black 恒移除', () => {
+test('A2 四个页签的主按钮语义：list 可领取优先于赠送 / add 跟 applied / black 恒移除', () => {
     assert.deepEqual(friendRowButton(row({ todaySend: false })), { key: 'gift', gray: false });
     assert.deepEqual(friendRowButton(row({ todaySend: true })), { key: 'gifted', gray: true });
+    assert.deepEqual(friendRowButton(row({ todayReceive: true })), { key: 'claim', gray: false });
+    assert.deepEqual(
+        friendRowButton(row({ todaySend: true, todayReceive: true, todayTake: false })),
+        { key: 'claim', gray: false },
+        '有可领取的体力时主按钮让位给「领体力」',
+    );
+    assert.deepEqual(
+        friendRowButton(row({ todaySend: true, todayReceive: true, todayTake: true })),
+        { key: 'gifted', gray: true },
+        '领完之后回落到赠送口径',
+    );
     assert.deepEqual(applyRowButton2(false), { key: 'apply', gray: false });
     assert.deepEqual(applyRowButton2(true), { key: 'applied', gray: true });
     assert.deepEqual(blackRowButton(), { key: 'remove', gray: false });
@@ -381,19 +391,23 @@ test('A17 `readFriendCounters`：字段缺失给 `null`（交给调用方退回�
     assert.deepEqual(readFriendCounters(null), { sent: null, taken: null });
 });
 
-test('A18 ⚠️ `buildFriendRowView` 的 list 分支：置灰 / 可点 / 在线文案 / 删除模式两块显隐', () => {
+test('A18 ⚠️ `buildFriendRowView` 的 list 分支：置灰 / 可点 / 领体力优先 / 在线文案 / 删除模式显隐', () => {
     const me = row({ name: '甲', level: 9, power: '12345', avatarId: '77', online: true });
 
     const normal = buildFriendRowView(FriendTab.List, me, TEXTS, options());
-    assert.equal(normal.actionText, '赠送');
+    assert.equal(normal.actionText, '赠体力');
+    assert.equal(normal.actionColor, 'green');
     assert.equal(normal.actionGray, false);
     assert.equal(normal.actionEnabled, true);
-    assert.equal(normal.powerText, '战力：12345');
+    assert.equal(normal.powerText, '战力 12345');
     assert.equal(normal.level, '9');
     assert.equal(normal.durationText, '在线');
+    assert.equal(normal.showOnlineDot, true);
+    assert.equal(normal.online, true);
     assert.equal(normal.showChat, true, 'chatAvailable=true 且非删除模式 ⇒ 显示');
     assert.equal(normal.showAction, true);
     assert.equal(normal.showCheck, false);
+    assert.equal(normal.showDelete, false);
     assert.equal(normal.endNumText, '', '只有「领取体力」弹窗的行才有体力数');
 
     const gifted = buildFriendRowView(FriendTab.List, row({ todaySend: true }), TEXTS, options());
@@ -401,8 +415,28 @@ test('A18 ⚠️ `buildFriendRowView` 的 list 分支：置灰 / 可点 / 在线
     assert.equal(gifted.actionGray, true);
     assert.equal(gifted.actionEnabled, false);
 
-    // 战力空串 ⇒ '0'（不是「战力：」后面空着）
-    assert.equal(buildFriendRowView(FriendTab.List, row({ power: '' }), TEXTS, options()).powerText, '战力：0');
+    // 收到体力但还没领 ⇒ 黄底「领体力」，不再显示赠送
+    const claim = buildFriendRowView(
+        FriendTab.List,
+        row({ todaySend: true, todayReceive: true, todayTake: false }),
+        TEXTS,
+        options(),
+    );
+    assert.equal(claim.actionText, '领体力');
+    assert.equal(claim.actionColor, 'yellow');
+    assert.equal(claim.actionGray, false);
+    assert.equal(claim.actionEnabled, true, '还有领取次数时可点');
+    const claimMax = buildFriendRowView(
+        FriendTab.List,
+        row({ todayReceive: true, todayTake: false }),
+        TEXTS,
+        options({ leftGetTimes: 0 }),
+    );
+    assert.equal(claimMax.actionGray, false, '领取次数用完也不置灰（与 A3 同口径）');
+    assert.equal(claimMax.actionEnabled, false, '但点不动');
+
+    // 战力空串 ⇒ '0'（不是「战力 」后面空着）
+    assert.equal(buildFriendRowView(FriendTab.List, row({ power: '' }), TEXTS, options()).powerText, '战力 0');
     // 离线给时长文案
     assert.equal(
         buildFriendRowView(
@@ -411,63 +445,82 @@ test('A18 ⚠️ `buildFriendRowView` 的 list 分支：置灰 / 可点 / 在线
             TEXTS,
             options({ nowMs: 10_000_000 }),
         ).durationText,
-        '1小时',
+        '1小时前',
+    );
+    assert.equal(
+        buildFriendRowView(FriendTab.List, row({ online: false }), TEXTS, options()).online,
+        false,
     );
 
-    // ---- 删除模式：主按钮**整块隐藏** + 勾选框出现 + 私聊隐藏（FGUI `gearDisplay`） ----
+    // ---- 删除模式：主按钮 + 私聊隐藏，勾选框 + 删除按钮出现 ----
     const deleting = buildFriendRowView(FriendTab.List, me, TEXTS, options({ deleteMode: true, checked: true }));
-    assert.equal(deleting.showAction, false, 'FGUI `btn` 的 gearDisplay 展示删除界面=0');
-    assert.equal(deleting.actionText, '赠送', '文案字段仍然给（节点只是隐藏）');
+    assert.equal(deleting.showAction, false);
+    assert.equal(deleting.actionText, '赠体力', '文案字段仍然给（节点只是隐藏）');
     assert.equal(deleting.showCheck, true);
+    assert.equal(deleting.showDelete, true);
     assert.equal(deleting.checkSelected, true);
     assert.equal(deleting.showChat, false);
 
-    // ---- 没有聊天模块时「私聊」根本不显示（有意偏离④） ----
+    // ---- 没有聊天模块时「私聊」根本不显示 ----
     assert.equal(buildFriendRowView(FriendTab.List, me, TEXTS, options({ chatAvailable: false })).showChat, false);
     // 非好友列表页签永远不显示私聊（`页签=0` 这个条件）
     assert.equal(buildFriendRowView(FriendTab.Add, me, TEXTS, options()).showChat, false);
 });
 
-test('A19 `buildFriendRowView`：add / black / take 三个分支的按钮与显示差异', () => {
+test('A19 `buildFriendRowView`：add / black / take 三个分支的按钮、配色与头像框差异', () => {
     const me = row();
 
     const add = buildFriendRowView(FriendTab.Add, me, TEXTS, options({ applied: false }));
     assert.equal(add.actionText, '申请');
+    assert.equal(add.actionColor, 'green');
     assert.equal(add.actionGray, false);
     assert.equal(add.actionEnabled, true);
+    assert.equal(add.powerText, '战力：100');
     assert.equal(add.showAction, true, '申请列表项没有「展示删除界面」controller ⇒ 一直显示');
+    assert.equal(add.showOnlineDot, false, '在线点只在好友列表页签显示');
     assert.equal(add.durationText, '', '在线时长只有好友列表页签显示');
+    assert.notEqual(add.frameColor, 'muted', '非黑名单头像框不进置灰态');
     assert.equal(
         buildFriendRowView(FriendTab.Add, me, TEXTS, options({ applied: true })).actionText,
         '已申请',
     );
 
     const black = buildFriendRowView(FriendTab.Black, row({ todaySend: true }), TEXTS, options({ leftSendTimes: 0 }));
-    assert.equal(black.actionText, '移除');
+    assert.equal(black.actionText, '移出');
+    assert.equal(black.actionColor, 'tan');
     assert.equal(black.actionGray, false);
     assert.equal(black.actionEnabled, true, '黑名单行不看赠送次数');
     assert.equal(black.showAction, true);
+    assert.equal(black.frameColor, 'muted', '黑名单头像框固定低饱和灰框');
+    assert.equal(black.durationText, '已屏蔽');
+    assert.equal(black.powerText, '战力 100');
 
     const take = buildFriendRowView('take', me, TEXTS, options({ endNum: 6 }));
     assert.equal(take.actionText, '领取');
+    assert.equal(take.actionColor, 'green');
     assert.equal(take.actionGray, false);
     assert.equal(take.actionEnabled, true, '领取弹窗只列可领的人 ⇒ 恒可点');
+    assert.equal(take.powerText, '战力：100');
     assert.equal(take.endNumText, '体力数:6');
     assert.equal(buildFriendRowView('take', me, TEXTS, options()).endNumText, '体力数:0', '没传 endNum 按 0');
+
+    // 好友列表三色：可领 = yellow、已赠送置灰、其余 green
+    const listGift = buildFriendRowView(FriendTab.List, row({ todaySend: false }), TEXTS, options());
+    assert.equal(listGift.actionColor, 'green');
+    assert.notEqual(listGift.frameColor, 'muted');
 });
 
-test('A20 ⚠️ `rowGroupPosition`：删除模式整组右移 43、下移 6（FGUI `gearXY`）', () => {
-    // 与 `组件_好友项.xml` 的 `gearXY controller="展示删除界面" pages="0,1" values="30,20|73,26"` 对齐
+test('A20 ⚠️ `rowGroupPosition`：删除模式整组右移到 `DeleteGroupAnchor`（x=40）', () => {
+    // 与 `Friend.prefab` 里 `RowTemplate/DeleteGroupAnchor` 的本地坐标一致
     assert.deepEqual(FRIEND_ROW_GROUP_NORMAL, { x: 0, y: 0 });
-    assert.deepEqual(FRIEND_ROW_GROUP_DELETE, { x: 64, y: -6 });
+    assert.deepEqual(FRIEND_ROW_GROUP_DELETE, { x: 40, y: 0 });
     assert.deepEqual(rowGroupPosition(false), FRIEND_ROW_GROUP_NORMAL);
     assert.deepEqual(rowGroupPosition(true), FRIEND_ROW_GROUP_DELETE);
-    // 位移量本身：右移 43、Cocos 的 y 向上 ⇒ 下移 6 是 -6
-    assert.equal(FRIEND_ROW_GROUP_DELETE.x - FRIEND_ROW_GROUP_NORMAL.x, 64);
-    assert.equal(FRIEND_ROW_GROUP_DELETE.y - FRIEND_ROW_GROUP_NORMAL.y, -6);
+    assert.equal(FRIEND_ROW_GROUP_DELETE.x - FRIEND_ROW_GROUP_NORMAL.x, 40);
+    assert.equal(FRIEND_ROW_GROUP_DELETE.y - FRIEND_ROW_GROUP_NORMAL.y, 0);
 });
 
-test('A21 ⚠️ `resolveFriendLayout`：三页签 × 删除模式，17 个开关全表（FGUI 15 条 gearDisplay）', () => {
+test('A21 ⚠️ `resolveFriendLayout`：三页签 × 删除模式全表', () => {
     const texts = {
         friendCount: FRIEND_TEXTS.templates.friendCount,
         blackCount: FRIEND_TEXTS.templates.blackCount,
@@ -489,30 +542,30 @@ test('A21 ⚠️ `resolveFriendLayout`：三页签 × 删除模式，17 个开�
         showBlackCount: false,
         blackCountText: '',
         showSendTimes: true,
-        sendTimesText: '4 次',
+        sendTimesText: '4次',
         showRemoveCount: false,
         removeCountText: '已选择 2 人',
         showBatchRemove: true,
         batchRemoveText: '管理',
-        batchRemoveGold: true,
         showSendOneKey: true,
         showGetEnd: true,
         showRemoveOneKey: false,
         showRefresh: false,
         showApplyList: false,
+        showTagRow: false,
         showSearch: false,
     });
 
-    // ---- 页签 0 · 删除模式：一键赠送/领取 换成 一键删除；文案与颜色都切 ----
+    // ---- 页签 0 · 删除模式：一键赠送/领取 换成 一键删除；管理切「返回」 ----
     const deleting = resolveFriendLayout({ ...base, tab: FriendTab.List, deleteMode: true });
     assert.equal(deleting.showSendTimes, false, '赠送次数文案在删除模式隐藏');
     assert.equal(deleting.showRemoveCount, true);
     assert.equal(deleting.batchRemoveText, '返回');
-    assert.equal(deleting.batchRemoveGold, false, '删除模式切深色（FGUI `颜色=Blue`）');
     assert.equal(deleting.showSendOneKey, false);
     assert.equal(deleting.showGetEnd, false);
     assert.equal(deleting.showRemoveOneKey, true);
     assert.equal(deleting.showFriendCount, true, '好友数不受删除模式影响');
+    assert.equal(deleting.showTagRow, false);
 
     // ---- 页签 1 · 添加好友 ----
     const add = resolveFriendLayout({ ...base, tab: FriendTab.Add, deleteMode: false });
@@ -520,6 +573,7 @@ test('A21 ⚠️ `resolveFriendLayout`：三页签 × 删除模式，17 个开�
     assert.equal(add.showRefresh, true);
     assert.equal(add.showApplyList, true);
     assert.equal(add.showSearch, true);
+    assert.equal(add.showTagRow, true, '推荐好友标题行只在添加好友页签显示');
     assert.equal(add.showBatchRemove, false, '批量删除只在页签 0');
     assert.equal(add.showSendOneKey, false);
 
@@ -530,6 +584,7 @@ test('A21 ⚠️ `resolveFriendLayout`：三页签 × 删除模式，17 个开�
     assert.equal(black.showFriendCount, false);
     assert.equal(black.showBatchRemove, false);
     assert.equal(black.showRefresh, false);
+    assert.equal(black.showTagRow, false);
 
     // 每个页签都恰好有一组「按钮」可见（防漏配成「哪个页签都没按钮」）
     for (const tab of [FriendTab.List, FriendTab.Add, FriendTab.Black]) {
@@ -548,59 +603,118 @@ test('A22 页签常量与枚举一致（`FRIEND_TAB_COUNT` 是 prefab 里页签�
     assert.equal(FRIEND_TEXTS.tabLabels.length, FRIEND_TAB_COUNT, '文案条数必须等于页签数');
 });
 
+test('A23 `friendAvatarFrameOf`：同 id 稳定落在蓝/红/绿三色，黑名单固定 muted', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 24; i++) {
+        const color = friendAvatarFrameOf(row({ id: `friend-${i}` }), false);
+        assert.ok(['blue', 'red', 'green'].includes(color), `非黑名单头像框不能是 ${color}`);
+        assert.equal(color, friendAvatarFrameOf(row({ id: `friend-${i}` }), false), '同一 id 必须稳定同色');
+        seen.add(color);
+    }
+    assert.ok(seen.size >= 2, '多个 id 应能分到不同颜色（否则头像框轮转失效）');
+    assert.equal(friendAvatarFrameOf(row({ id: 'friend-0' }), true), 'muted');
+});
+
 // ============================================================
 // B. 资源口径
 // ============================================================
 
 const ART_DIR = assetPath('image/friend');
+const MAIL_DIR = assetPath('image/mail');
+const CHAT_DIR = assetPath('image/chat');
 
 interface IArtEntry {
     readonly root: string;
     readonly name: string;
 }
 
-/** v2 实际用到的静态图（跨 `image/friend` / `image/main` / `image/role` 三个目录）。 */
+/** 好友界面用到的全部静态图：10 张专属增量切图 + mail/chat/common 复用图。 */
 const ART_ENTRIES: readonly IArtEntry[] = [
-    { root: FRIEND_ART_ROOT, name: FRIEND_ART.rowBg },
-    { root: FRIEND_ART.headFrameRoot, name: FRIEND_ART.headFrame },
-    { root: FRIEND_ART.lvTagRoot, name: FRIEND_ART.lvTag },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.summaryBar },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.quickChat },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.deleteFriend },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.blacklistIcon },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.friendsIcon },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.refreshIcon },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.searchIcon },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.frameMuted },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.checkBg },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.sep },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.scrollTrack },
+    { root: FRIEND_ART_ROOT, name: FRIEND_ART.scrollThumb },
     { root: FRIEND_ART.panelBgRoot, name: FRIEND_ART.panelBg },
     { root: FRIEND_ART.titleBgRoot, name: FRIEND_ART.titleBg },
-    { root: FRIEND_ART.btnGoldRoot, name: FRIEND_ART.btnGold },
-    { root: FRIEND_ART.btnBlueRoot, name: FRIEND_ART.btnBlue },
-    { root: FRIEND_ART_ROOT, name: FRIEND_ART.btnDark },
-    { root: FRIEND_ART.tabOnRoot, name: FRIEND_ART.tabOn },
-    { root: FRIEND_ART_ROOT, name: 'fd_check_bg' },
-    { root: FRIEND_ART_ROOT, name: 'fd_input_v2' },
-    { root: FRIEND_ART_ROOT, name: 'fd_sep' },
+    { root: FRIEND_ART.listBgRoot, name: FRIEND_ART.listBg },
+    { root: FRIEND_ART.rowBgRoot, name: FRIEND_ART.rowBg },
+    { root: FRIEND_ART.staminaBoltRoot, name: FRIEND_ART.staminaBolt },
+    { root: FRIEND_ART.primaryRoot, name: FRIEND_ART.btnBluePrimary },
+    { root: FRIEND_ART.primaryRoot, name: FRIEND_ART.btnYellowPrimary },
+    { root: FRIEND_ART.primaryRoot, name: FRIEND_ART.btnGreenPrimary },
+    { root: FRIEND_ART.primaryRoot, name: FRIEND_ART.btnTanSecondary },
+    { root: FRIEND_ART.tabRoot, name: FRIEND_ART.tabOn },
+    { root: FRIEND_ART.tabRoot, name: FRIEND_ART.tabOff },
+    { root: FRIEND_ART.inputBgRoot, name: FRIEND_ART.inputBg },
+    { root: FRIEND_ART.frameRoot, name: FRIEND_ART.frameBlue },
+    { root: FRIEND_ART.frameRoot, name: FRIEND_ART.frameRed },
+    { root: FRIEND_ART.frameRoot, name: FRIEND_ART.frameGreen },
+    { root: FRIEND_ART.badgeRoot, name: FRIEND_ART.badgeLevel },
+    { root: FRIEND_ART.badgeRoot, name: FRIEND_ART.badgeRedDot },
+    { root: FRIEND_ART.badgeRoot, name: FRIEND_ART.dotOnline },
+    { root: FRIEND_ART.badgeRoot, name: FRIEND_ART.dotOffline },
+    { root: 'image/common/ui/close', name: 'btn_close_red' },
 ];
 
-test('B1 v2 静态图齐（少一张就是一个白框，且**不报错**）', () => {
+/** 本包 10 张增量切图的原始尺寸（`friend_slice_spec_720x1280.md` + 滚动条切片）。 */
+const NEW_SLICE_DIMS: Readonly<Record<string, readonly [number, number]>> = {
+    bg_summary_bar: [240, 88],
+    icon_friends_group: [48, 42],
+    btn_quick_chat: [52, 52],
+    icon_search: [34, 34],
+    icon_refresh: [28, 28],
+    icon_blacklist_box: [60, 60],
+    btn_delete_friend: [52, 52],
+    avatar_frame_muted: [84, 84],
+    scroll_track: [11, 44],
+    scroll_thumb: [7, 44],
+};
+
+test('B1 新切图与复用图齐（少一张就是一个白框，且**不报错**）', () => {
     assert.equal(FRIEND_ART_ROOT, 'image/friend', 'loadArt 的 root 不能带 `resources/` 前缀');
-    const missing = ART_ENTRIES.filter(({ root, name }) => !existsSync(`${assetPath(root)}/${name}.png`));
-    assert.deepEqual(missing, [], `缺图：${missing.map((it) => `${it.root}/${it.name}`).join(', ')}`);
-    const noMeta = ART_ENTRIES.filter(({ root, name }) => !existsSync(`${assetPath(root)}/${name}.png.meta`));
-    assert.deepEqual(noMeta, [], `缺 .png.meta（编辑器不会给 uuid ⇒ 图片打不开）：${noMeta.map((it) => `${it.root}/${it.name}`).join(', ')}`);
+    const missing: string[] = [];
+    const noMeta: string[] = [];
+    for (const { root, name } of ART_ENTRIES) {
+        const dir = assetPath(root);
+        if (!existsSync(`${dir}/${name}.png`)) missing.push(`${root}/${name}`);
+        if (!existsSync(`${dir}/${name}.png.meta`)) noMeta.push(`${root}/${name}`);
+    }
+    assert.deepEqual(missing, [], `缺图：${missing.join(', ')}`);
+    assert.deepEqual(noMeta, [], `缺 .png.meta（编辑器不会给 uuid ⇒ 图片打不开）：${noMeta.join(', ')}`);
 });
 
 test('B2 ⚠️ 九宫格：边框必须落在 `.png.meta`，且中心格 = `scale9grid` 的 w/h', () => {
-    // [rawW, rawH, top, bottom, left, right, packable]
-    const EXPECT_SLICED: Readonly<Record<string, readonly [number, number, number, number, number, number, boolean]>> = {
-        fd_row_v2: [560, 100, 16, 16, 16, 16, false],
-        chest_btn_gold: [130, 54, 0, 0, 29, 38, true],
-        fd_btn_dark: [83, 77, 11, 57, 15, 64, false],
-        fd_check_bg: [39, 39, 13, 12, 10, 12, false],
-        fd_input_v2: [120, 80, 18, 18, 18, 18, false],
+    // name: [目录, rawW, rawH, top, bottom, left, right, packable]
+    const EXPECT_SLICED: Readonly<Record<string, readonly [string, number, number, number, number, number, number, boolean]>> = {
+        fd_panel_bg: [ART_DIR, 624, 953, 120, 80, 64, 64, false],
+        fd_list_bg: [ART_DIR, 120, 120, 24, 24, 24, 24, false],
+        bg_item_card: [MAIL_DIR, 200, 236, 28, 28, 28, 28, false],
+        btn_blue_primary: [MAIL_DIR, 180, 68, 20, 20, 24, 24, false],
+        btn_yellow_primary: [MAIL_DIR, 124, 56, 18, 18, 22, 22, false],
+        btn_green_primary: [MAIL_DIR, 132, 52, 18, 18, 22, 22, false],
+        btn_tan_secondary: [MAIL_DIR, 120, 48, 14, 14, 18, 18, false],
+        bg_summary_bar: [ART_DIR, 240, 88, 20, 20, 24, 24, false],
+        fd_check_bg: [ART_DIR, 39, 39, 13, 12, 10, 12, false],
+        scroll_track: [ART_DIR, 11, 44, 10, 10, 5, 5, false],
+        scroll_thumb: [ART_DIR, 7, 44, 10, 10, 3, 3, false],
+        tab_selected: [CHAT_DIR, 132, 54, 16, 16, 22, 22, true],
+        tab_normal: [CHAT_DIR, 132, 50, 16, 16, 22, 22, true],
+        bg_input_field: [CHAT_DIR, 300, 54, 14, 14, 18, 18, true],
     };
     assert.deepEqual([...FRIEND_ART_SLICED].sort(), Object.keys(EXPECT_SLICED).sort(), 'SLICED 表与期望表必须同一批');
 
     const failures: string[] = [];
     for (const [name, want] of Object.entries(EXPECT_SLICED)) {
-        const [rawW, rawH, top, bottom, left, right, packable] = want;
-        const metaPath = name === 'chest_btn_gold'
-            ? `${assetPath(FRIEND_ART.btnGoldRoot)}/${name}.png.meta`
-            : `${ART_DIR}/${name}.png.meta`;
-        const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
+        const [dir, rawW, rawH, top, bottom, left, right, packable] = want;
+        const meta = JSON.parse(readFileSync(`${dir}/${name}.png.meta`, 'utf8')) as {
             subMetas: Record<string, { userData: Record<string, unknown> }>;
         };
         const ud = meta.subMetas.f9941?.userData;
@@ -608,10 +722,10 @@ test('B2 ⚠️ 九宫格：边框必须落在 `.png.meta`，且中心格 = `sca
         const got = ['rawWidth', 'rawHeight', 'borderTop', 'borderBottom', 'borderLeft', 'borderRight']
             .map((key) => Number(ud![key] ?? 0));
         const [gRawW, gRawH, gTop, gBottom, gLeft, gRight] = got;
-        if ((gRawW !== rawW || gRawH !== rawH)) {
+        if (gRawW !== rawW || gRawH !== rawH) {
             failures.push(`${name} 原生尺寸 ${gRawW}×${gRawH}，期望 ${rawW}×${rawH}`);
         }
-        if ((gTop !== top || gBottom !== bottom || gLeft !== left || gRight !== right)) {
+        if (gTop !== top || gBottom !== bottom || gLeft !== left || gRight !== right) {
             failures.push(`${name} 边框 T${gTop}/B${gBottom}/L${gLeft}/R${gRight}，期望 T${top}/B${bottom}/L${left}/R${right}`);
         }
         if (gRawW - gLeft - gRight <= 0 || gRawH - gTop - gBottom <= 0) {
@@ -624,34 +738,54 @@ test('B2 ⚠️ 九宫格：边框必须落在 `.png.meta`，且中心格 = `sca
     assert.deepEqual(failures, [], `九宫格配置不对：\n${failures.join('\n')}`);
 });
 
-test('B3 ⚠️ `hud_level_bg` 必须 `trimType="none"`（auto-trim 会裁掉 1px、多一次等比拉伸）', () => {
-    const meta = JSON.parse(readFileSync(`${assetPath(FRIEND_ART.lvTagRoot)}/hud_level_bg.png.meta`, 'utf8')) as {
-        subMetas: Record<string, { userData: Record<string, unknown> }>;
-    };
-    const ud = meta.subMetas.f9941!.userData;
-    assert.ok(['none', 'auto'].includes(String(ud.trimType)), `trimType 不能是裁剪型：${String(ud.trimType)}`);
-    assert.equal(ud.trimX, 0);
-    assert.equal(ud.trimY, 0);
-    assert.equal(ud.width, ud.rawWidth, 'width 要回到整图宽');
-    assert.equal(ud.height, ud.rawHeight);
+test('B3 8 张增量切图原生尺寸与 spec 一致，且不做 auto-trim（避免多一次等比缩放）', () => {
+    const failures: string[] = [];
+    for (const [name, [w, h]] of Object.entries(NEW_SLICE_DIMS)) {
+        const meta = JSON.parse(readFileSync(`${ART_DIR}/${name}.png.meta`, 'utf8')) as {
+            subMetas: Record<string, { userData: Record<string, unknown> }>;
+        };
+        const ud = meta.subMetas.f9941?.userData;
+        if (!ud) {
+            failures.push(`${name} 缺 subMetas.f9941.userData`);
+            continue;
+        }
+        if (ud.rawWidth !== w || ud.rawHeight !== h) {
+            failures.push(`${name} 原生尺寸 ${String(ud.rawWidth)}×${String(ud.rawHeight)}，期望 ${w}×${h}`);
+        }
+        if (ud.trimType !== 'none' || ud.width !== w || ud.height !== h) {
+            failures.push(`${name} 被裁切：trimType=${String(ud.trimType)} ${String(ud.width)}×${String(ud.height)}`);
+        }
+    }
+    assert.deepEqual(failures, [], failures.join('\n'));
 });
 
-test('B4 `friendSpriteType` / `friendButtonArt` / `friendTabArt` / `friendTint` 四个查表入口', () => {
+test('B4 `FRIEND_ART` 共享映射 / `friendSpriteType` / `friendTint` 查表入口', () => {
     assert.equal(COMMON_SPRITE_TYPE.SIMPLE, 0);
     assert.equal(COMMON_SPRITE_TYPE.SLICED, 1);
     for (const name of FRIEND_ART_SLICED) assert.equal(friendSpriteType(name), 1, `${name} 必须是 SLICED`);
-    for (const name of [FRIEND_ART.headFrame, FRIEND_ART.lvTag, FRIEND_ART.tabOn]) {
+    for (const name of [
+        FRIEND_ART.quickChat, FRIEND_ART.deleteFriend, FRIEND_ART.blacklistIcon, FRIEND_ART.friendsIcon,
+        FRIEND_ART.refreshIcon, FRIEND_ART.searchIcon, FRIEND_ART.frameMuted, FRIEND_ART.frameBlue,
+        FRIEND_ART.badgeLevel, FRIEND_ART.dotOnline, FRIEND_ART.dotOffline,
+    ]) {
         assert.equal(friendSpriteType(name), 0, `${name} 是原尺寸图，不该拉伸`);
+        assert.ok(!FRIEND_ART_SLICED.has(name), `${name} 不该出现在 SLICED 表里`);
     }
     assert.equal(friendSpriteType('不存在的图'), 0);
 
-    assert.equal(friendButtonArt('gold'), 'chest_btn_gold');
-    assert.equal(friendButtonArt('dark'), 'chest_btn_blue');
-    assert.notEqual(FRIEND_ART.btnGold, FRIEND_ART.btnBlue);
-
-    assert.equal(friendTabArt(true), FRIEND_ART.tabOn);
-    assert.equal(friendTabArt(false), FRIEND_ART.tabOff);
-    assert.notEqual(friendTabArt(true), friendTabArt(false));
+    assert.equal(FRIEND_ART.panelBgRoot, FRIEND_ART_ROOT, '弹窗底框为好友专属素材');
+    assert.equal(FRIEND_ART.listBgRoot, FRIEND_ART_ROOT, '列表凹槽为好友专属素材');
+    assert.equal(FRIEND_ART.titleBgRoot, 'image/mail', '标题木牌复用邮件的干净透明木牌');
+    assert.equal(FRIEND_ART.rowBgRoot, 'image/mail', '好友卡片复用邮件的描边卡片');
+    assert.equal(FRIEND_ART.tabRoot, 'image/chat', '页签、输入框和徽标复用 chat 包');
+    assert.equal(FRIEND_ART.frameRoot, FRIEND_ART_ROOT, '好友使用圆形头像框');
+    assert.equal(FRIEND_ART.primaryRoot, 'image/mail', '主按钮复用 mail 包');
+    assert.equal(FRIEND_ART.summaryBarRoot, FRIEND_ART_ROOT, '统计条属于好友专属切图');
+    assert.equal(FRIEND_ART.scrollTrack, 'scroll_track', '滚动条轨道属于好友专属切图');
+    assert.equal(FRIEND_ART.scrollThumb, 'scroll_thumb', '滚动条滑块属于好友专属切图');
+    assert.equal(FRIEND_ART.frameMutedRoot, FRIEND_ART_ROOT, '置灰头像框属于好友专属切图');
+    assert.notEqual(FRIEND_ART.tabOn, FRIEND_ART.tabOff);
+    assert.notEqual(FRIEND_ART.btnBluePrimary, FRIEND_ART.btnYellowPrimary);
 
     assert.deepEqual([...COMMON_TINT.NORMAL], [255, 255, 255]);
     assert.deepEqual([...COMMON_TINT.GRAY], [132, 132, 132]);
@@ -859,28 +993,7 @@ const PANEL_RECTS: Readonly<Record<string, readonly [number, number, number, num
  *
  * ⚠️ 视口自己的 `xy` 本身就是画布绝对坐标，**不能再加弹窗框的 47** —— 那是面板内部元素才要加的。
  */
-function friendRowExpectV2(prefix: string, rowTop: number) {
-    const at = (ix: number, iy: number, w: number, h: number) => ({ left: 80 + ix, top: rowTop + iy, w, h });
-    const p = (name: string) => `${prefix}/RowView/content/RowTemplate/${name}`;
-    return {
-        [`${prefix}/RowView/content/RowTemplate`]: { left: 80, top: rowTop, w: 560, h: 100 },
-        [p('Group')]: at(0, 0, 560, 100),
-        [p('Group/HeadFrame')]: at(14, 8, 84, 84),
-        [p('Group/Icon')]: at(24, 18, 64, 64),
-        [p('Group/LvTag')]: at(16, 66, 32, 32),
-        [p('Group/Lv')]: at(16, 66, 32, 32),
-        [p('Group/Name')]: at(108, 13, 220, 30),
-        [p('Group/Power')]: at(108, 45, 180, 26),
-        [p('ChatBtn')]: at(275, 23, 130, 54),
-        [p('ActionBtn')]: at(414, 23, 130, 54),
-        [p('Duration')]: at(258, 45, 110, 26),
-        [p('CheckBtn')]: at(22, 42, 50, 50),
-        [p('CheckBtn/Mark')]: at(22, 42, 50, 50),
-    };
-}
-
 function rowExpect(prefix: string, rowTop: number, kind: 'list' | 'apply' | 'take') {
-    if (prefix === 'Friend' && kind === 'list') return friendRowExpectV2(prefix, rowTop);
     const at = (ix: number, iy: number, w: number, h: number) => ({ left: 78 + ix, top: rowTop + iy, w, h });
     const p = (name: string) => `${prefix}/RowView/content/RowTemplate/${name}`;
     const out: Record<string, { left: number; top: number; w: number; h: number }> = {
@@ -928,45 +1041,98 @@ type Rect = { left: number; top: number; w: number; h: number };
 const EXPECT: Readonly<Record<string, Readonly<Record<string, Rect>>>> = {
     Friend: {
         Friend: { left: 0, top: 0, w: 720, h: 1280 },
-        'Friend/PanelBg': { left: 34, top: 155, w: 652, h: 970 },
-        'Friend/TitleBg': { left: 150, top: 117, w: 420, h: 122 },
-        'Friend/Title': { left: 229, top: 153, w: 262, h: 54 },
-        'Friend/StatBar': { left: 80, top: 246, w: 560, h: 106 },
-        'Friend/StatBar/FriendStatCell': { left: 80, top: 246, w: 280, h: 106 },
-        'Friend/StatBar/FriendStatCell/FriendCountLabel': { left: 168, top: 294, w: 190, h: 40 },
-        'Friend/StatBar/SendStatCell': { left: 360, top: 246, w: 280, h: 106 },
-        'Friend/StatBar/SendStatCell/SendTimesLabel': { left: 448, top: 294, w: 200, h: 40 },
-        'Friend/BlackStatBar': { left: 80, top: 246, w: 560, h: 106 },
-        'Friend/BlackStatBar/BlackCountLabel': { left: 168, top: 294, w: 140, h: 40 },
-        'Friend/TagRow': { left: 80, top: 358, w: 560, h: 70 },
-        'Friend/TagRow/TagBg': { left: 80, top: 358, w: 200, h: 70 },
-        'Friend/TagRow/TagCount': { left: 292, top: 378, w: 120, h: 30 },
-        'Friend/TagRow/BatchRemoveBtn': { left: 508, top: 366, w: 112, h: 54 },
-        'Friend/TagRow/RefreshBtn': { left: 490, top: 366, w: 130, h: 54 },
-        'Friend/TagRow/RemoveCountPill': { left: 296, top: 374, w: 150, h: 38 },
-        'Friend/TagRow/RemoveCountPill/RemoveCountLabel': { left: 301, top: 378, w: 140, h: 30 },
-        'Friend/SearchInput': { left: 80, top: 246, w: 360, h: 66 },
-        'Friend/SearchBtn': { left: 452, top: 252, w: 188, h: 54 },
-        'Friend/RowView': { left: 80, top: 436, w: 560, h: 432 },
-        'Friend/SendOneKeyBtn': { left: 80, top: 874, w: 231, h: 108 },
-        'Friend/GetEndBtn': { left: 319, top: 874, w: 321, h: 108 },
-        'Friend/ApplyListBtn': { left: 199.5, top: 874, w: 321, h: 108 },
-        'Friend/RemoveOneKeyBtn': { left: 199.5, top: 874, w: 321, h: 108 },
-        'Friend/TabBar': { left: 80, top: 996, w: 560, h: 60 },
-        'Friend/TabBar/Tab1': { left: 80, top: 996, w: 184, h: 60 },
-        'Friend/TabBar/Tab2': { left: 268, top: 996, w: 184, h: 60 },
-        'Friend/TabBar/Tab3': { left: 456, top: 996, w: 184, h: 60 },
-        ...rowExpect('Friend', 436, 'list'),
+        'Friend/PanelBg': { left: 48, top: 169, w: 624, h: 953 },
+        'Friend/ListBg': { left: 89, top: 465, w: 542, h: 497 },
+        'Friend/ListBg/ScrollBar': { left: 610.5, top: 483, w: 11, h: 464 },
+        'Friend/ListBg/ScrollBar/Track': { left: 610.5, top: 483, w: 11, h: 464 },
+        'Friend/ListBg/ScrollBar/Thumb': { left: 612.5, top: 485, w: 7, h: 414 },
+        'Friend/TitleBg': { left: 129.5, top: 119.5, w: 461, h: 119 },
+        'Friend/Title': { left: 210, top: 149, w: 300, h: 56 },
+        'Friend/CloseBtn': { left: 612, top: 158, w: 64, h: 64 },
+        'Friend/TabBar': { left: 91, top: 267, w: 538, h: 64 },
+        'Friend/TabBar/Tab1': { left: 91, top: 267, w: 172, h: 64 },
+        'Friend/TabBar/Tab2': { left: 273, top: 273, w: 172, h: 58 },
+        'Friend/TabBar/Tab2/Badge': { left: 422, top: 266, w: 28, h: 28 },
+        'Friend/TabBar/Tab3': { left: 455, top: 273, w: 173, h: 58 },
+        'Friend/StatBar': { left: 89, top: 357, w: 542, h: 94 },
+        'Friend/StatBar/FriendStatCell': { left: 89, top: 357, w: 542, h: 94 },
+        'Friend/StatBar/FriendStatCell/FriendIcon': { left: 114, top: 383, w: 48, h: 42 },
+        'Friend/StatBar/FriendStatCell/FriendCountKey': { left: 172, top: 376, w: 180, h: 26 },
+        'Friend/StatBar/FriendStatCell/FriendCountLabel': { left: 172, top: 397, w: 190, h: 42 },
+        'Friend/StatBar/Sep': { left: 273, top: 376, w: 2, h: 56 },
+        'Friend/StatBar/SendStatCell': { left: 89, top: 357, w: 542, h: 94 },
+        'Friend/StatBar/SendStatCell/SendIcon': { left: 315, top: 382, w: 34, h: 42 },
+        'Friend/StatBar/SendStatCell/SendTimesKey': { left: 360, top: 376, w: 200, h: 26 },
+        'Friend/StatBar/SendStatCell/SendTimesLabel': { left: 360, top: 397, w: 200, h: 42 },
+        'Friend/StatBar/RemoveCountPill': { left: 317, top: 385, w: 170, h: 38 },
+        'Friend/StatBar/RemoveCountPill/RemoveCountLabel': { left: 322, top: 389, w: 160, h: 30 },
+        'Friend/StatBar/BatchRemoveBtn': { left: 505, top: 377, w: 105, h: 55 },
+        'Friend/StatBar/BatchRemoveBtn/Label': { left: 510, top: 382, w: 95, h: 45 },
+        'Friend/BlackStatBar': { left: 89, top: 357, w: 542, h: 110 },
+        'Friend/BlackStatBar/BlackIcon': { left: 110, top: 379, w: 66, h: 66 },
+        'Friend/BlackStatBar/BlackKey': { left: 192, top: 376, w: 150, h: 36 },
+        'Friend/BlackStatBar/BlackCountLabel': { left: 192, top: 409, w: 150, h: 42 },
+        'Friend/BlackStatBar/BlackHint': { left: 350, top: 379, w: 264, h: 66 },
+        'Friend/RowView': { left: 107, top: 482, w: 506, h: 464 },
+        'Friend/RowView/content/RowTemplate': { left: 107, top: 482, w: 506, h: 122 },
+        'Friend/RowView/content/RowTemplate/Group': { left: 107, top: 482, w: 506, h: 122 },
+        'Friend/RowView/content/RowTemplate/Group/HeadFrame': { left: 123, top: 499, w: 88, h: 88 },
+        'Friend/RowView/content/RowTemplate/Group/Icon': { left: 130, top: 506, w: 74, h: 74 },
+        'Friend/RowView/content/RowTemplate/Group/OnlineDot': { left: 192, top: 503, w: 18, h: 18 },
+        'Friend/RowView/content/RowTemplate/Group/LvTag': { left: 180, top: 557, w: 30, h: 30 },
+        'Friend/RowView/content/RowTemplate/Group/Lv': { left: 180, top: 557, w: 30, h: 30 },
+        'Friend/RowView/content/RowTemplate/Group/Name': { left: 228, top: 510.5, w: 176, h: 34 },
+        'Friend/RowView/content/RowTemplate/Group/Power': { left: 228, top: 547.5, w: 176, h: 28 },
+        'Friend/RowView/content/RowTemplate/ChatBtn': { left: 409.5, top: 516, w: 51, h: 54 },
+        'Friend/RowView/content/RowTemplate/ActionBtn': { left: 470.5, top: 515.5, w: 110, h: 55 },
+        'Friend/RowView/content/RowTemplate/DeleteBtn': { left: 499.5, top: 517, w: 52, h: 52 },
+        'Friend/RowView/content/RowTemplate/CheckBtn': { left: 108, top: 518, w: 50, h: 50 },
+        'Friend/RowView/content/RowTemplate/CheckBtn/Mark': { left: 108, top: 518, w: 50, h: 50 },
+        'Friend/RowView/content/RowTemplate/DeleteGroupAnchor': { left: 400, top: 543, w: 0, h: 0 },
+        'Friend/SearchInput': { left: 100, top: 388, w: 355, h: 67 },
+        'Friend/SearchInput/SearchIcon': { left: 115, top: 406.5, w: 30, h: 30 },
+        'Friend/SearchInput/Input': { left: 156, top: 388, w: 299, h: 67 },
+        'Friend/SearchInput/Input/PlaceholderLabel': { left: 158, top: 388, w: 297, h: 67 },
+        'Friend/SearchInput/Input/TextLabel': { left: 158, top: 388, w: 297, h: 67 },
+        'Friend/SearchBtn': { left: 473, top: 387, w: 146, h: 67 },
+        'Friend/TagRow': { left: 89, top: 507, w: 542, h: 55 },
+        'Friend/TagRow/TagIcon': { left: 87, top: 519.5, w: 34, h: 30 },
+        'Friend/TagRow/TagTitle': { left: 130, top: 517.5, w: 130, h: 34 },
+        'Friend/TagRow/TagCount': { left: 230, top: 519.5, w: 120, h: 32 },
+        'Friend/TagRow/RefreshBtn': { left: 478, top: 507, w: 140, h: 55 },
+        'Friend/TagRow/RefreshBtn/Icon': { left: 496, top: 520.5, w: 28, h: 28 },
+        'Friend/TagRow/RefreshBtn/Label': { left: 516, top: 511.5, w: 92, h: 46 },
+        'Friend/SendOneKeyBtn': { left: 113, top: 986, w: 232, h: 83 },
+        'Friend/GetEndBtn': { left: 374, top: 986, w: 233, h: 83 },
+        'Friend/ApplyListBtn': { left: 239.5, top: 986, w: 241, h: 82 },
+        'Friend/RemoveOneKeyBtn': { left: 239.5, top: 986, w: 241, h: 82 },
+        'Friend/ApplyRedDot': { left: 459, top: 979.5, w: 30, h: 30 },
     },
     FriendApply: {
         FriendApply: { left: 0, top: 0, w: 720, h: 1280 },
-        ...Object.fromEntries(Object.entries(PANEL_RECTS).map(([k, v]) => [`FriendApply/${k}`, { left: v[0], top: v[1], w: v[2], h: v[3] }])),
-        // 有意偏离①：整个内容 +14/+9（老端只给「领取粮草」补了，申请列表那支在老端上是歪的）
-        'FriendApply/RowView': { left: 78, top: 263, w: 564, h: 638 },
-        'FriendApply/RefuseOneKeyBtn': { left: 162, top: 961, w: 150, h: 70 },
-        'FriendApply/AgreeOneKeyBtn': { left: 392, top: 961, w: 150, h: 70 },
-        'FriendApply/EmptyLabel': { left: 293 + 14 - 42, top: 531, w: 84, h: 29 },
-        ...rowExpect('FriendApply', 263, 'apply'),
+        'FriendApply/PanelBg': { left: 48, top: 210, w: 624, h: 910 },
+        'FriendApply/TitleBg': { left: 140, top: 152.5, w: 440, h: 113 },
+        'FriendApply/Title': { left: 210, top: 183, w: 300, h: 56 },
+        'FriendApply/CloseBtn': { left: 612, top: 198, w: 64, h: 64 },
+        'FriendApply/SummaryBar': { left: 89, top: 339, w: 542, h: 94 },
+        'FriendApply/SummaryBar/FriendIcon': { left: 115, top: 365, w: 48, h: 42 },
+        'FriendApply/SummaryBar/PendingLabel': { left: 167, top: 366, w: 244, h: 40 },
+        'FriendApply/SummaryBar/CapacityLabel': { left: 450, top: 366, w: 158, h: 40 },
+        'FriendApply/ListBg': { left: 89, top: 465, w: 542, h: 498 },
+        'FriendApply/ListBg/ScrollTrack': { left: 610.5, top: 482, w: 11, h: 464 },
+        'FriendApply/RowView': { left: 107, top: 482, w: 494, h: 464 },
+        'FriendApply/RowView/content/RowTemplate': { left: 107, top: 482, w: 494, h: 121 },
+        'FriendApply/RowView/content/RowTemplate/HeadFrame': { left: 124, top: 498.5, w: 88, h: 88 },
+        'FriendApply/RowView/content/RowTemplate/Icon': { left: 131, top: 505.5, w: 74, h: 74 },
+        'FriendApply/RowView/content/RowTemplate/LvTag': { left: 182, top: 557.5, w: 30, h: 30 },
+        'FriendApply/RowView/content/RowTemplate/Lv': { left: 182, top: 557.5, w: 30, h: 30 },
+        'FriendApply/RowView/content/RowTemplate/Name': { left: 229, top: 509.5, w: 120, h: 34 },
+        'FriendApply/RowView/content/RowTemplate/Power': { left: 229, top: 546.5, w: 120, h: 28 },
+        'FriendApply/RowView/content/RowTemplate/RejectBtn': { left: 351, top: 514.5, w: 108, h: 56 },
+        'FriendApply/RowView/content/RowTemplate/AgreeBtn': { left: 471, top: 514.5, w: 108, h: 56 },
+        'FriendApply/RefuseOneKeyBtn': { left: 113, top: 985.5, w: 232, h: 83 },
+        'FriendApply/AgreeOneKeyBtn': { left: 375, top: 985.5, w: 232, h: 83 },
+        'FriendApply/EmptyLabel': { left: 240, top: 692, w: 240, h: 44 },
     },
     FriendGetEnd: {
         FriendGetEnd: { left: 0, top: 0, w: 720, h: 1280 },
@@ -1003,21 +1169,22 @@ test('C4 ⚠️ 几何：三个 prefab 的每个节点反解回画布像素后�
     assert.deepEqual(failures, [], `节点位置偏离 FGUI 原值：\n${failures.join('\n')}`);
 });
 
-test('C4b 标题文字对齐巡逻宝箱：字号 40、行高 50、标题 262×54', () => {
+test('C4b 标题文字对齐木牌：字号 44 / 行高 54 / 暖白字 + 深棕描边，标题 300×56', () => {
     const { all } = PREFABS.find((item) => item.rootName === 'Friend')!;
     const title = all.find((entry) => entry && entry.__type__ === 'cc.Node' && entry._name === 'Title')!;
     const label = all[((title._components as { __id__: number }[])[1]).__id__];
-    assert.equal(label._fontSize, 40);
-    assert.equal(label._lineHeight, 50);
-    assert.deepEqual(label._color, { __type__: 'cc.Color', r: 255, g: 250, b: 235, a: 255 });
+    assert.equal(label._fontSize, 44);
+    assert.equal(label._lineHeight, 54);
+    assert.equal(label._isBold, true);
+    assert.deepEqual(label._color, { __type__: 'cc.Color', r: 255, g: 248, b: 232, a: 255 });
     assert.equal(label._enableOutline, true);
-    assert.equal(label._outlineWidth, 2);
-    assert.deepEqual(label._outlineColor, { __type__: 'cc.Color', r: 92, g: 45, b: 12, a: 255 });
-    // 关闭按钮 2026-12-14 起统一成红色圆 X、贴面板底边下方居中（规范 §187），
-    // 不再按「巡逻宝箱的右上角 298/447」判 —— 全局守卫见 `tests/close-button-placement.test.ts`。
+    assert.equal(label._outlineWidth, 3);
+    assert.deepEqual(label._outlineColor, { __type__: 'cc.Color', r: 76, g: 43, b: 21, a: 255 });
+    // 关闭按钮 2026-12-14 起统一成红色圆 X；好友弹窗按效果图贴在木牌右上角，
+    // 位置例外登记在 `tests/close-button-placement.test.ts` 的 KEEP_POSITION。
 });
 
-test('C5 ⚠️ `Group` 是**中心锚点**（套「左上角」公式会整体偏半个组宽 116px，且两边都自洽）', () => {
+test('C5 ⚠️ `Group` 是**中心锚点**（套「左上角」公式会整体偏半个组宽 262px）', () => {
     const nodes = GEOM_BY_PREFAB.get('Friend')!;
     const group = nodes.find((node) => node.path === 'Friend/RowView/content/RowTemplate/Group');
     assert.ok(group, '找不到 RowTemplate/Group');
@@ -1029,8 +1196,13 @@ test('C5 ⚠️ `Group` 是**中心锚点**（套「左上角」公式会整体�
     const lposY = -(group!.py - template.py);
     assert.equal(Math.round(lposX * 1000) / 1000, FRIEND_ROW_GROUP_NORMAL.x, 'Group._lpos.x 与 FRIEND_ROW_GROUP_NORMAL 必须一致');
     assert.ok(Math.abs(lposY) < 1e-9, 'Group._lpos.y 与 FRIEND_ROW_GROUP_NORMAL 必须一致（-0 也算 0）');
-    // 560/2 = 280 —— v2 行通栏，套错公式时仍能靠这条判据定位
-    assert.equal(group!.w / 2, 280);
+    // 506/2 = 253 —— 套错公式时仍能靠这条判据定位
+    assert.equal(group!.w / 2, 253);
+    // 删除模式位移锚点与夹具一致（行内 Group 会挪到该点）
+    const anchor = nodes.find((node) => node.path === 'Friend/RowView/content/RowTemplate/DeleteGroupAnchor');
+    assert.ok(anchor, '找不到 RowTemplate/DeleteGroupAnchor');
+    assert.equal(Math.round((anchor!.px - template.px) * 1000) / 1000, FRIEND_ROW_GROUP_DELETE.x);
+    assert.ok(Math.abs(-(anchor!.py - template.py) - FRIEND_ROW_GROUP_DELETE.y) < 1e-9);
 });
 
 test('C6 ⚠️ 根节点子序：RowView 必须排在内容区按钮**之前**（_children 序 = 渲染序）', () => {
@@ -1049,6 +1221,12 @@ test('C6 ⚠️ 根节点子序：RowView 必须排在内容区按钮**之前**�
         }
         assert.ok(order.indexOf('PanelBg') < rowViewIndex, '底板必须先于内容');
     }
+    // 好友主弹窗的完整层级序：底框 → 列表凹槽 → 标题/关闭 → 页签 → 统计条 → 列表 → 搜索/推荐 → 底部按钮 → 红点
+    const friendOrder = GEOM_BY_PREFAB.get('Friend')!.filter((node) => node.depth === 1).map((node) => node.name);
+    assert.deepEqual(friendOrder, [
+        'PanelBg', 'ListBg', 'TitleBg', 'Title', 'CloseBtn', 'TabBar', 'StatBar', 'BlackStatBar', 'RowView',
+        'SearchInput', 'SearchBtn', 'TagRow', 'SendOneKeyBtn', 'GetEndBtn', 'ApplyListBtn', 'RemoveOneKeyBtn', 'ApplyRedDot',
+    ]);
 });
 
 test('C7 虚拟列表三件套：视口 / content 的 anchor 都是 (0.5,1)，视口带 Mask + Graphics', () => {
@@ -1074,45 +1252,90 @@ test('C7 虚拟列表三件套：视口 / content 的 anchor 都是 (0.5,1)，�
         const template = byPath.get(`${rootName}/RowView/content/RowTemplate`);
         assert.ok(template, `${rootName} 缺 RowTemplate`);
         assert.equal(template!.script, scriptCid(SCRIPT_FILES[TEMPLATE_SCRIPT[rootName]!]!), `行模板脚本不对`);
-        // `_lpos.y = -66.5`（= −行高/2 − 视口顶）与 `content._lpos.y = 0` 是 VScrollView 的取位口径
-        // ⚠️ Cocos 的 y 向上 ⇒ `_lpos.y = -66.5` 在画布上落在**父节点下方** 66.5
-        const halfRow = rootName === 'Friend' ? 50 : 66.5;
+        // `_lpos.y = -63`（= −行高/2）与 `content._lpos.y = 0` 是 VScrollView 的取位口径
+        // ⚠️ Cocos 的 y 向上 ⇒ `_lpos.y = -63` 在画布上落在**父节点下方** 63
+        const halfRow = rootName === 'Friend' ? 61 : rootName === 'FriendApply' ? 60.5 : 66.5;
         assert.equal(template!.py, view!.py + halfRow, `RowTemplate 的 y 必须在视口顶下 ${halfRow}`);
         assert.equal(content!.py, view!.py, 'content 必须在视口顶');
     }
 });
 
 test('C8 三个页签：x 升序 = 好友列表 / 添加好友 / 黑名单，且 @property 回填齐', () => {
+    const { all } = PREFABS.find((item) => item.rootName === 'Friend')!;
     const nodes = GEOM_BY_PREFAB.get('Friend')!;
     const byPath = new Map(nodes.map((node) => [node.path, node]));
     const tabs = [1, 2, 3].map((i) => byPath.get(`Friend/TabBar/Tab${i}`));
     assert.ok(tabs.every(Boolean), '三个页签必须都在');
     const xs = tabs.map((tab) => tab!.left);
-    assert.deepEqual(xs, [80, 268, 456], '等距 188（184 宽 + 4 间距）');
+    assert.deepEqual(xs, [91, 273, 455], '三段页签左缘对齐效果图（存在 1px 舍入）');
     assert.equal(new Set(xs).size, 3, '三个页签不能重叠（重叠时只有最上面那个收得到触摸）');
     assert.ok(xs[0]! < xs[1]! && xs[1]! < xs[2]!, 'x 必须升序，否则「页签 i → FriendTab i」的映射就反了');
 
     const cidTab = scriptCid(SCRIPT_FILES.FriendTabButton!);
-    for (const tab of tabs) {
+    const tabWidths = [172, 172, 173];
+    const tabHeights = [64, 58, 58];
+    tabs.forEach((tab, index) => {
         assert.equal(tab!.script, cidTab, '页签上必须挂 FriendTabButton');
-        assert.equal(tab!.w, 184, 'v2 三段分栏每段 184×60');
-        assert.equal(tab!.h, 60);
+        assert.equal(tab!.w, tabWidths[index], '页签宽度对齐效果图');
+        assert.equal(tab!.h, tabHeights[index], '选中态向上凸出 6px，未选态 58 高');
+    });
+
+    const tabNodes = all.filter((entry) => entry && entry.__type__ === 'cc.Node' && /^Tab[123]$/.test(String(entry._name)));
+    assert.deepEqual(tabNodes.map((node) => node._name), ['Tab1', 'Tab2', 'Tab3']);
+    const tabScripts = tabNodes.map((node) => ((node._components as { __id__: number }[]).map((ref) => all[ref.__id__]))
+        .find((comp) => comp.__type__ === cidTab)!);
+    for (const script of tabScripts) {
+        assert.equal(all[(script.background as { __id__: number }).__id__].__type__, 'cc.Sprite', 'FriendTabButton.background 必须回填');
+        assert.equal(all[(script.label as { __id__: number }).__id__].__type__, 'cc.Label', 'FriendTabButton.label 必须回填');
+        assert.equal(all[(script.button as { __id__: number }).__id__].__type__, 'cc.Button', 'FriendTabButton.button 必须回填');
     }
+    // 「添加好友」页签挂未读角标，其余页签 badge 留空
+    assert.ok(tabScripts[1].badgeRoot, 'Tab2 必须绑定 badgeRoot（好友申请角标）');
+    assert.ok(tabScripts[1].badgeLabel, 'Tab2 必须绑定 badgeLabel');
+    assert.ok(!tabScripts[0].badgeRoot);
+    assert.ok(!tabScripts[2].badgeRoot);
+
+    const labelNames = (texts: [string, string, string]) => {
+        assert.deepEqual(
+            tabNodes.map((node) => ((node._children as { __id__: number }[])
+                .map((ref) => all[ref.__id__])
+                .find((child) => child._name === 'Label')!._components as { __id__: number }[])
+                .map((ref) => all[ref.__id__])
+                .find((comp) => comp.__type__ === 'cc.Label')!._string),
+            texts,
+        );
+    };
+    labelNames(['好友列表', '添加好友', '黑名单']);
 });
 
 test('C9 ⚠️ 九宫格：`cc.Sprite._type` 必须是 1(SLICED)，且不是所有 Sprite 都该是 1', () => {
-    // 旧弹窗（FriendApply / FriendGetEnd）仍用老图，这里把两批 + 巡逻宝箱公共框一起登记。
+    // 新好友页走 mail/chat 公共九宫格；旧子弹窗（FriendApply / FriendGetEnd）仍用老图，一并登记。
     const SLICED_META: Readonly<Record<string, string>> = {
-        fd_row_v2: `${ART_DIR}/fd_row_v2.png.meta`,
-        chest_btn_gold: `${assetPath(FRIEND_ART.btnGoldRoot)}/chest_btn_gold.png.meta`,
-        fd_btn_dark: `${ART_DIR}/fd_btn_dark.png.meta`,
+        fd_panel_bg: `${ART_DIR}/fd_panel_bg.png.meta`,
+        fd_list_bg: `${ART_DIR}/fd_list_bg.png.meta`,
+        bg_chat_frame: `${CHAT_DIR}/bg_chat_frame.png.meta`,
+        bg_chat_header_wood: `${CHAT_DIR}/bg_chat_header_wood.png.meta`,
+        bg_chat_content: `${CHAT_DIR}/bg_chat_content.png.meta`,
+        bg_chat_card_plain: `${CHAT_DIR}/bg_chat_card_plain.png.meta`,
+        bg_popup_frame: `${MAIL_DIR}/bg_popup_frame.png.meta`,
+        bg_list_content: `${MAIL_DIR}/bg_list_content.png.meta`,
+        bg_item_card: `${MAIL_DIR}/bg_item_card.png.meta`,
+        btn_blue_primary: `${MAIL_DIR}/btn_blue_primary.png.meta`,
+        btn_yellow_primary: `${MAIL_DIR}/btn_yellow_primary.png.meta`,
+        btn_green_primary: `${MAIL_DIR}/btn_green_primary.png.meta`,
+        btn_tan_secondary: `${MAIL_DIR}/btn_tan_secondary.png.meta`,
+        btn_reject_coral: `${ART_DIR}/btn_reject_coral.png.meta`,
+        bg_summary_bar: `${ART_DIR}/bg_summary_bar.png.meta`,
         fd_check_bg: `${ART_DIR}/fd_check_bg.png.meta`,
-        fd_input_v2: `${ART_DIR}/fd_input_v2.png.meta`,
-        fd_panel_bg: `${assetPath('image/common')}/ui/panel/cu_panel_window_01_9gong.png.meta`,
-        fd_row_bg: `${assetPath('image/common')}/ui/panel/cu_frame_zhikuang06.png.meta`,
-        fd_btn_gold: `${assetPath('image/common')}/ui/button/cu_ty_btn06.png.meta`,
-        bg: `${assetPath(FRIEND_ART.panelBgRoot)}/bg.png.meta`,
-        frame_tan: `${assetPath('image/common/ui/panel')}/frame_tan.png.meta`,
+        fd_btn_dark: `${ART_DIR}/fd_btn_dark.png.meta`,
+        scroll_track: `${ART_DIR}/scroll_track.png.meta`,
+        scroll_thumb: `${ART_DIR}/scroll_thumb.png.meta`,
+        tab_selected: `${CHAT_DIR}/tab_selected.png.meta`,
+        tab_normal: `${CHAT_DIR}/tab_normal.png.meta`,
+        bg_input_field: `${CHAT_DIR}/bg_input_field.png.meta`,
+        cu_panel_window_01_9gong: `${assetPath('image/common')}/ui/panel/cu_panel_window_01_9gong.png.meta`,
+        cu_frame_zhikuang06: `${assetPath('image/common')}/ui/panel/cu_frame_zhikuang06.png.meta`,
+        cu_ty_btn06: `${assetPath('image/common')}/ui/button/cu_ty_btn06.png.meta`,
     };
     const SLICED_UUIDS = new Set<string>();
     for (const [name, metaPath] of Object.entries(SLICED_META)) {
@@ -1142,55 +1365,98 @@ test('C9 ⚠️ 九宫格：`cc.Sprite._type` 必须是 1(SLICED)，且不是所
     assert.ok(slicedUsed >= 8, `九宫格 Sprite 只找到 ${slicedUsed} 个（行底/按钮/勾选/输入框/公共框）`);
 });
 
-test('C10 搜索框 `cc.EditBox`：两个子 Label 的 anchor (0,0.5) 与局部位置，底图是 fd_input_v2', () => {
+test('C10 搜索框：SearchInput 底图 + 放大镜，Input 子节点挂 cc.EditBox（文字避开放大镜）', () => {
+    // 355×67 对齐添加好友页效果图，子节点随容器同比放大
     const { all } = PREFABS.find((item) => item.rootName === 'Friend')!;
     const at = (ref: unknown) => all[(ref as { __id__?: number }).__id__!] as Record<string, unknown>;
+    const compsOf = (node: Record<string, unknown>) => ((node._components ?? []) as unknown[]).map(at);
+    const uitOf = (node: Record<string, unknown>) => compsOf(node).find((comp) => comp.__type__ === 'cc.UITransform')!;
 
-    const inputNode = all.find((entry) => entry && entry.__type__ === 'cc.Node' && entry._name === 'SearchInput');
-    assert.ok(inputNode, '找不到 SearchInput');
-    const comps = ((inputNode!._components ?? []) as unknown[]).map(at);
-    const editBox = comps.find((comp) => comp.__type__ === 'cc.EditBox');
-    assert.ok(editBox, 'SearchInput 上必须挂 cc.EditBox');
-    const uit = comps.find((comp) => comp.__type__ === 'cc.UITransform')!;
-    const w = (uit._contentSize as { width: number }).width;
-    const h = (uit._contentSize as { height: number }).height;
+    const fieldNode = all.find((entry) => entry && entry.__type__ === 'cc.Node' && entry._name === 'SearchInput');
+    assert.ok(fieldNode, '找不到 SearchInput');
+    const fieldComps = compsOf(fieldNode!);
+    const fieldUi = uitOf(fieldNode!);
+    assert.deepEqual(
+        [(fieldUi._contentSize as { width: number }).width, (fieldUi._contentSize as { height: number }).height],
+        [355, 67],
+    );
+    // 底图走聊天包输入框（九宫格 300×54，复用同一套输入框皮肤）；画在容器节点上
+    const bgMeta = JSON.parse(readFileSync(`${CHAT_DIR}/bg_input_field.png.meta`, 'utf8')) as { uuid: string };
+    const fieldSprite = fieldComps.find((comp) => comp.__type__ === 'cc.Sprite');
+    assert.ok(fieldSprite, 'SearchInput 容器必须挂 Sprite 画输入框底图');
+    assert.equal((fieldSprite!._spriteFrame as { __uuid__: string }).__uuid__.replace('@f9941', ''), bgMeta.uuid);
+    assert.equal(fieldSprite!._type, 1, '输入框底图是九宫格');
 
+    const fieldChildren = ((fieldNode!._children ?? []) as unknown[]).map(at);
+    assert.deepEqual(fieldChildren.map((child) => child._name), ['SearchIcon', 'Input']);
+    const iconUi = uitOf(fieldChildren[0]!);
+    assert.deepEqual(
+        [(iconUi._contentSize as { width: number }).width, (iconUi._contentSize as { height: number }).height],
+        [30, 30],
+        '搜索放大镜显示 30×30',
+    );
+    assert.deepEqual(fieldChildren[0]!._lpos, { __type__: 'cc.Vec3', x: -147.5, y: 0, z: 0 });
+
+    // cc.EditBox 运行时会把子 Label 重置到「EditBox 左上角 + LEFT_PADDING(2)」，
+    // 所以 EditBox 必须缩进到放大镜右侧（占满 328×56），文字才不会和图标叠在一起。
+    const inputNode = fieldChildren[1]!;
+    assert.deepEqual(inputNode._lpos, { __type__: 'cc.Vec3', x: 28, y: 0, z: 0 });
+    const inputUi = uitOf(inputNode);
+    const w = (inputUi._contentSize as { width: number }).width;
+    const h = (inputUi._contentSize as { height: number }).height;
+    assert.deepEqual([w, h], [299, 67], 'EditBox 占「输入框宽 − 图标区 56」');
+    const inputComps = compsOf(inputNode);
+    const editBox = inputComps.find((comp) => comp.__type__ === 'cc.EditBox');
+    assert.ok(editBox, 'Input 上必须挂 cc.EditBox');
+    assert.ok(!fieldComps.some((comp) => comp.__type__ === 'cc.EditBox'), 'SearchInput 容器本身不再挂 EditBox');
+    assert.equal(editBox!._backgroundImage, null, 'EditBox 自身不画底图（底图在父容器上）');
+
+    const children = ((inputNode._children ?? []) as unknown[]).map(at);
+    assert.deepEqual(children.map((child) => child._name), ['PlaceholderLabel', 'TextLabel']);
     for (const [key, lastName] of [['_textLabel', 'TextLabel'], ['_placeholderLabel', 'PlaceholderLabel']] as const) {
         const label = at(editBox![key]);
         const node = at(label.node);
         assert.equal(node._name, lastName, `EditBox.${key} 指到了 ${String(node._name)}`);
-        const childUit = ((node._components ?? []) as unknown[]).map(at).find((c) => c.__type__ === 'cc.UITransform')!;
-        const anchor = childUit._anchorPoint as { x: number; y: number };
+        const childUi = uitOf(node);
+        const anchor = childUi._anchorPoint as { x: number; y: number };
         assert.equal(anchor.x, 0);
-        assert.equal(anchor.y, 0.5, 'v2 输入框文字垂直居中');
+        assert.equal(anchor.y, 1, 'EditBox 的 Label 按左上角定位（引擎会重置节点位置）');
+        assert.deepEqual(
+            [(childUi._contentSize as { width: number }).width, (childUi._contentSize as { height: number }).height],
+            [w - 2, h],
+            'Label 尺寸 = EditBox 去掉左侧 2px 内边距',
+        );
         const lpos = node._lpos as { x: number; y: number };
-        assert.equal(lpos.x, -w / 2 + 26);
-        assert.equal(lpos.y, 0);
+        assert.equal(lpos.x, -w / 2 + 2, '与 EditBox._updateLabelPosition 的 offX + LEFT_PADDING 一致');
+        assert.equal(lpos.y, h / 2);
+        assert.equal(label._verticalAlign, 1, '单行文字用垂直居中填满 56 高，不能贴顶');
     }
-
-    // 底图必须是好友自己的那份主题 input（不是 login/input_box —— 那份的边框会影响登录界面）
-    const bgMeta = JSON.parse(readFileSync(`${ART_DIR}/fd_input_v2.png.meta`, 'utf8')) as { uuid: string };
-    const frame = editBox!._backgroundImage as { __uuid__: string };
-    assert.equal(frame.__uuid__.replace('@f9941', ''), bgMeta.uuid);
     // FGUI 原稿 `<text input="true" prompt="请输入玩家名称">` **没写 maxLength** ⇒ 新端按用途自定：
     // 登录名 40 / GM 面板 64 / 这里 24（同一工程里都是自定值，没有统一口径可抄）
     assert.equal(editBox!._maxLength, 24, '搜索框上限 24');
 
-    // 搜索按钮：节点 scale 必须是 1（历史上写过 0.6 ⇒ 188×54 实际只画 113×32）
+    // 搜索按钮：146×67、scale 1，白字 + 描边（黄底主按钮同款文字样式）
     const searchBtn = all.find((entry) => entry && entry.__type__ === 'cc.Node' && entry._name === 'SearchBtn')!;
     assert.deepEqual(searchBtn._lscale, { __type__: 'cc.Vec3', x: 1, y: 1, z: 1 });
+    const btnUi = uitOf(searchBtn);
+    assert.deepEqual(
+        [(btnUi._contentSize as { width: number }).width, (btnUi._contentSize as { height: number }).height],
+        [146, 67],
+    );
     const labelChild = all[((searchBtn._children as { __id__: number }[])[0]).__id__];
     const text = all[((labelChild._components as { __id__: number }[])[1]).__id__];
-    assert.deepEqual(text._color, { __type__: 'cc.Color', r: 74, g: 47, b: 28, a: 255 }, '搜索按钮要深棕字，不能白字金底');
+    assert.deepEqual(text._color, { __type__: 'cc.Color', r: 255, g: 250, b: 240, a: 255 }, '搜索按钮要白字描边');
+    assert.equal(text._enableOutline, true);
+    assert.equal(text._outlineWidth, 2);
 });
 
 test('C11 好友申请按钮挂工程通用 RedDot（数字红点 = 待处理申请数）', () => {
     const { all } = PREFABS.find((item) => item.rootName === 'Friend')!;
     const dot = all.find((entry) => entry && entry.__type__ === 'cc.Node' && entry._name === 'ApplyRedDot');
     assert.ok(dot, '好友弹窗根下必须有 ApplyRedDot（父节点常驻，onLoad 才会跑）');
-    assert.equal(dot!._lpos.x, 150);
-    assert.equal(dot!._lpos.y, -246);
-    assert.deepEqual(dot!._lscale, { __type__: 'cc.Vec3', x: 0.8, y: 0.8, z: 1 });
+    assert.equal(dot!._lpos.x, 114);
+    assert.equal(dot!._lpos.y, -354.5);
+    assert.deepEqual(dot!._lscale, { __type__: 'cc.Vec3', x: 1.2, y: 1.2, z: 1 });
     const redDot = ((dot!._components as { __id__: number }[]) || [])
         .map((ref) => all[ref.__id__])
         .find((comp) => comp.__type__ === '5fa5aSCCTRI/Y8zkguS79+z');
@@ -1368,12 +1634,15 @@ test('D10 ⚠️ 入口白名单**两处**都要登记（漏一处：入口不�
     assert.equal(Number(found!.belond), 3);
 });
 
-test('D11 有意偏离④：`FRIEND_CHAT_AVAILABLE = false`（Demo3.8 无聊天模块，私聊按钮不显示）', () => {
-    assert.ok(PAGE_CODE.includes('const FRIEND_CHAT_AVAILABLE = false'), '聊天开关必须是 false，且是常量');
+test('D11 私聊入口开启：`FRIEND_CHAT_AVAILABLE = true`，行内私聊按私聊频道打开 ChatPage', () => {
+    assert.ok(PAGE_CODE.includes('const FRIEND_CHAT_AVAILABLE = true'), '聊天开关必须是 true，且是常量');
     // 传下去而不是抄在行组件里
     assert.ok(PAGE_CODE.includes('chatAvailable: FRIEND_CHAT_AVAILABLE'));
+    assert.ok(PAGE_CODE.includes("from '../chat/ChatPage'"), '私聊入口必须走 ChatPage');
+    assert.ok(PAGE_CODE.includes('ChatChannel.Private'), '私聊必须指定私聊频道');
+    assert.ok(PAGE_CODE.includes('roleId: id'), '私聊目标 roleId 取自行上的好友 id');
     // 页面里不许出现老端的聊天入口
-    assert.ok(!PAGE_CODE.includes('ModelTeam'), 'Demo3.8 没有队伍 / 聊天系统');
+    assert.ok(!PAGE_CODE.includes('ModelTeam'), 'Demo3.8 没有队伍系统');
 });
 
 test('D12 判定与文案分层：`FriendTable` 不 import `FriendTexts`（保住「文案 → 判定」的单向边）', () => {
@@ -1390,15 +1659,17 @@ test('D12 判定与文案分层：`FriendTable` 不 import `FriendTexts`（保�
 
 test('E1 文案表键齐全（页面只从这里取字，别处不许造字符串）', () => {
     assert.deepEqual([...FRIEND_TEXTS.tabLabels], ['好友列表', '添加好友', '黑名单']);
-    assert.equal(FRIEND_ROW_TEXTS.gift, '赠送');
+    assert.equal(FRIEND_ROW_TEXTS.gift, '赠体力');
     assert.equal(FRIEND_ROW_TEXTS.gifted, '已赠送');
+    assert.equal(FRIEND_ROW_TEXTS.claim, '领体力');
     assert.equal(FRIEND_ROW_TEXTS.apply, '申请');
     assert.equal(FRIEND_ROW_TEXTS.applied, '已申请');
-    assert.equal(FRIEND_ROW_TEXTS.remove, '移除');
+    assert.equal(FRIEND_ROW_TEXTS.remove, '移出');
+    assert.equal(FRIEND_ROW_TEXTS.blocked, '已屏蔽');
     assert.equal(FRIEND_TEXTS.buttons.removeMode, '管理');
     assert.equal(FRIEND_TEXTS.buttons.removeModeBack, '返回');
     assert.equal(FRIEND_TEXTS.buttons.sendOneKey, '一键赠送');
-    assert.equal(FRIEND_TEXTS.buttons.getEnd, '领取体力');
+    assert.equal(FRIEND_TEXTS.buttons.getEnd, '一键领取');
     assert.equal(FRIEND_TEXTS.buttons.refresh, '换一批');
     assert.equal(FRIEND_TEXTS.buttons.applyList, '好友申请');
     assert.equal(FRIEND_TEXTS.buttons.removeOneKey, '一键删除');
@@ -1407,41 +1678,53 @@ test('E1 文案表键齐全（页面只从这里取字，别处不许造字符�
     assert.equal(FRIEND_TEXTS.buttons.agreeOneKey, '一键同意');
     assert.equal(FRIEND_TEXTS.buttons.getEndOneKey, '一键领取');
     assert.equal(FRIEND_TEXTS.applyEmpty, '暂无申请');
+    assert.equal(FRIEND_TEXTS.tags.add, '推荐好友');
     assert.equal(FRIEND_ROW_TEXTS.powerPrefix, '战力：');
+    assert.equal(FRIEND_ROW_TEXTS.powerInline, '战力 ');
     assert.equal(FRIEND_ROW_TEXTS.online, '在线');
     assert.equal(FRIEND_TEXTS.tips.sendMax, '今日赠送次数已用完');
     assert.equal(FRIEND_TEXTS.tips.getMax, '今日领取次数已用完');
     assert.equal(FRIEND_TEXTS.tips.cantSearchSelf, '不能搜索自己');
 });
 
-test('E2 模板占位：计数 / 次数 / 体力数三条都带 `{0}`（少一个就是「文案里没有数字」）', () => {
+test('E2 模板占位：计数 / 次数 / 体力数 / 人数都带 `{0}`（少一个就是「文案里没有数字」）', () => {
     assert.ok(FRIEND_TEXTS.templates.friendCount.includes('{0}') && FRIEND_TEXTS.templates.friendCount.includes('{1}'));
     assert.ok(FRIEND_TEXTS.templates.blackCount.includes('{0}'));
     assert.ok(FRIEND_TEXTS.templates.sendTimes.includes('{0}'));
     assert.ok(FRIEND_TEXTS.templates.getEndTimes.includes('{0}'));
     assert.ok(FRIEND_TEXTS.templates.removeSelect.includes('{0}'));
+    assert.ok(FRIEND_TEXTS.templates.tagCount.includes('{0}'));
     assert.ok(FRIEND_ROW_TEXTS.endNumTemplate.includes('{0}'));
 });
 
 test('E3 `formatText`：顺序替换、缺参原样保留（一眼看出漏传）', () => {
     assert.equal(formatText('好友数：{0}/{1}', 3, 50), '好友数：3/50');
     assert.equal(formatText('今日还可赠送{0}次', 4), '今日还可赠送4次');
+    assert.equal(formatText(FRIEND_TEXTS.templates.sendTimes, 4), '4次');
+    assert.equal(formatText(FRIEND_TEXTS.templates.tagCount, 2), '（2人）');
+    assert.equal(formatText(FRIEND_TEXTS.templates.pendingApplications, 2), '待处理申请 2人');
+    assert.equal(formatText(FRIEND_TEXTS.templates.friendCapacity, 2, 100), '好友位 2/100');
     assert.equal(formatText('{0}/{1}', 1), '1/{1}', '缺参保留原样');
     assert.equal(formatText('没有占位'), '没有占位');
 });
 
 test('E4 `FRIEND_ROW_TEXTS` 与 `IFriendRowTexts` 结构等价（谁改字段名编译当场报错）', () => {
     const keys: readonly (keyof IFriendRowTexts)[] = [
-        'gift', 'gifted', 'apply', 'applied', 'remove', 'take', 'powerPrefix', 'online', 'endNumTemplate',
+        'gift', 'gifted', 'apply', 'applied', 'remove', 'take', 'claim', 'blocked',
+        'powerPrefix', 'powerInline', 'online', 'offlineAgoTemplate', 'endNumTemplate',
     ];
     assert.deepEqual(Object.keys(FRIEND_ROW_TEXTS).sort(), [...keys].sort());
-    assert.equal(FRIEND_ROW_TEXTS.gift, '赠送');
+    assert.equal(FRIEND_ROW_TEXTS.gift, '赠体力');
     assert.equal(FRIEND_ROW_TEXTS.gifted, '已赠送');
     assert.equal(FRIEND_ROW_TEXTS.apply, '申请');
     assert.equal(FRIEND_ROW_TEXTS.applied, '已申请');
-    assert.equal(FRIEND_ROW_TEXTS.remove, '移除');
+    assert.equal(FRIEND_ROW_TEXTS.remove, '移出');
     assert.equal(FRIEND_ROW_TEXTS.take, '领取');
+    assert.equal(FRIEND_ROW_TEXTS.claim, '领体力');
+    assert.equal(FRIEND_ROW_TEXTS.blocked, '已屏蔽');
     assert.equal(FRIEND_ROW_TEXTS.powerPrefix, '战力：');
+    assert.equal(FRIEND_ROW_TEXTS.powerInline, '战力 ');
     assert.equal(FRIEND_ROW_TEXTS.online, '在线');
+    assert.equal(FRIEND_ROW_TEXTS.offlineAgoTemplate, '{0}前');
     assert.equal(FRIEND_ROW_TEXTS.endNumTemplate, '体力数:{0}');
 });

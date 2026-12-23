@@ -20,9 +20,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import {
-    buildProbabilitySections,
     canBuyWithLimit,
-    formatProbabilityText,
     isCooldownOver,
     nextBuyTimeSeconds,
     parseGemBoxRewardRows,
@@ -30,13 +28,20 @@ import {
     resolveDrawCost,
     type IGemBoxCostRow,
 } from '../assets/script/app/store/StoreCostTable';
+import { buildStoreProbabilityView, type IStoreProbabilityItemMeta } from '../assets/script/app/store/StoreProbability';
 import {
     STORE_GIFT_FREE_UNAVAILABLE,
     STORE_GIFT_PAGING_UNAVAILABLE,
     STORE_TEXTS,
+    formatProbabilityPercent,
     formatRate,
 } from '../assets/script/app/store/StoreTexts';
-import { STORE_GIFT_ROW } from '../assets/script/app/store/StoreShopTable';
+import {
+    STORE_CHEST_PITY_REST,
+    STORE_CHEST_ROWS,
+    STORE_GIFT_ROW,
+    storeChestPityTitle,
+} from '../assets/script/app/store/StoreShopTable';
 import { STORE_AD_TYPE_COMMON_BOX, STORE_AD_TYPE_SUPER_BOX, storeAdLimit, storeAdTypeOfBox } from '../assets/script/app/store/StoreAd';
 
 // ============================================================
@@ -169,64 +174,136 @@ test('D3 服务端毫秒 nextBuyTime 换算为秒后再参与冷却判断', () =
 // E. 概率说明（本端从 `gemBox` 表当场生成）
 // ============================================================
 
-test('E1 必得 + 稀有分段，稀有保留**原始权重**不换算百分比', () => {
-    const sections = buildProbabilitySections(
-        [{ resId: 10023, number: 1 }],
-        [{ resId: 11003, number: 1, pro: 40 }, { resId: 11004, number: 1, pro: 4 }],
-        (resId) => `物品${resId}`,
+const ITEM_META: Readonly<Record<number, IStoreProbabilityItemMeta>> = {
+    10022: { name: '普通宝石箱', iconPath: 'icons/gem/图标_随机宝石宝箱', quality: 4 },
+    10023: { name: '传世宝石箱', iconPath: 'icons/gem/图标_随机宝石宝箱', quality: 5 },
+    11003: { name: '传说随机兵营', iconPath: 'icons/item/天师宝箱', quality: 5 },
+    11004: { name: '绝世随机兵营', iconPath: 'icons/item/天师宝箱', quality: 6 },
+    11005: { name: '传说随机英雄', iconPath: 'icons/item/队长宝箱', quality: 5 },
+    11006: { name: '绝世随机英雄', iconPath: 'icons/item/队长宝箱', quality: 6 },
+};
+
+const GEM_META: Readonly<Record<number, { readonly name: string; readonly iconPath: string }>> = {
+    3: { name: '蓝色宝石', iconPath: 'icons/gem/图标_宝石_蓝色' },
+    4: { name: '紫色宝石', iconPath: 'icons/gem/图标_宝石_紫色' },
+};
+
+const itemOf = (resId: number): IStoreProbabilityItemMeta | null => ITEM_META[resId] ?? null;
+const gemOf = (quality: number): { readonly name: string; readonly iconPath: string } | null => GEM_META[quality] ?? null;
+
+test('E1 稀有奖励按 pro 组内归一转两位小数百分比并降序排列', () => {
+    const view = buildStoreProbabilityView(
+        {
+            rewards: [{ resId: 10023, number: 1 }],
+            rareRewards: [
+                { resId: 11003, number: 1, pro: 40 },
+                { resId: 11004, number: 1, pro: 4 },
+                { resId: 11005, number: 1, pro: 16 },
+                { resId: 11006, number: 1, pro: 2 },
+            ],
+            quality: 4,
+        },
+        itemOf,
+        gemOf,
     );
-    assert.equal(sections.length, 2);
-    assert.equal(sections[0].heading, '必得奖励');
-    assert.deepEqual(sections[0].lines, ['物品10023 x1']);
-    assert.ok(sections[1].lines[0].includes('权重 40'), `稀有行要带原始权重，实得「${sections[1].lines[0]}」`);
-    assert.ok(sections[1].lines[1].includes('权重 4'));
-});
-
-test('E2 有保底进度时排在最前', () => {
-    const sections = buildProbabilitySections(
-        [{ resId: 10023, number: 1 }],
-        [],
-        (resId) => `物品${resId}`,
-        { rest: 9, qualityName: '紫色宝石' },
-    );
-    assert.equal(sections[0].heading, '保底');
-    assert.ok(sections[0].lines[0].includes('9'));
-    assert.ok(sections[0].lines[0].includes('紫色宝石'));
-});
-
-test('E3 全空时给一条兜底段落（弹窗不会是空白）', () => {
-    const sections = buildProbabilitySections([], [], (resId) => `物品${resId}`);
-    assert.equal(sections.length, 1);
-    assert.equal(sections[0].lines.length, 1);
-});
-
-test('E4 段落拼成整段文本：每段带【标题】、段间空行', () => {
-    const text = formatProbabilityText([
-        { heading: 'A', lines: ['a1', 'a2'] },
-        { heading: 'B', lines: ['b1'] },
+    assert.ok(view.must && view.rare && view.guarantee);
+    assert.equal(view.must!.heading, '必得奖励');
+    assert.deepEqual(view.must!.rows.map((r) => [r.nameText, r.percentText, r.showPercent]), [
+        ['传世宝石箱 x1', '100%', true],
     ]);
-    assert.equal(text, '【A】\na1\na2\n\n【B】\nb1');
+    assert.equal(view.rare!.heading, '稀有奖励');
+    assert.deepEqual(view.rare!.rows.map((r) => [r.resId, r.nameText, r.tag, r.percentText]), [
+        [11003, '传说随机兵营 x1', '传说', '64.52%'],
+        [11005, '传说随机英雄 x1', '传说', '25.81%'],
+        [11004, '绝世随机兵营 x1', '绝世', '6.45%'],
+        [11006, '绝世随机英雄 x1', '绝世', '3.23%'],
+    ]);
 });
 
-test('E6 概率说明使用精简标题与紧凑字号，避免正文溢出遮挡按钮', () => {
-    const table = readFileSync('assets/script/app/store/StoreCostTable.ts', 'utf8');
-    const actions = readFileSync('assets/script/app/store/StoreActions.ts', 'utf8');
-    assert.ok(!table.includes('gemBox 表 pro 字段'), '概率说明不应把配置表内部字段暴露到标题中');
-    assert.match(table, /heading:\s*'稀有奖励'/);
-    assert.match(actions, /contentFontSize:\s*22/);
-    assert.match(actions, /contentLineHeight:\s*28/);
+test('E2 保底说明是最后一个独立分组：文案与卡片 title 同源且带宝石图标', () => {
+    const view = buildStoreProbabilityView(
+        { rewards: [{ resId: 10023, number: 1 }], rareRewards: [], quality: 4 },
+        itemOf,
+        gemOf,
+    );
+    assert.equal(view.rare, null);
+    assert.ok(view.guarantee);
+    assert.equal(view.guarantee!.heading, '保底说明');
+    const row = view.guarantee!.rows[0];
+    assert.equal(row.nameText, '剩余9次必得 紫色宝石');
+    assert.equal(row.nameText, STORE_CHEST_ROWS[1].title);
+    assert.equal(row.iconPath, 'icons/gem/图标_宝石_紫色');
+    assert.equal(row.showPercent, false);
+    assert.equal(row.tag, '');
 });
 
-test('E5 真实 gemBox 表：必得奖励读 number，稀有奖励读 num 且数量不为 0', () => {
-    const rows = JSON.parse(readFileSync('assets/remoteRef/gemBox.json', 'utf8')) as {
+test('E3 全空配置返回空视图；rest<=0 无保底分组；权重全 0 时百分比退 0%', () => {
+    const empty = buildStoreProbabilityView({ rewards: [], rareRewards: [], quality: 0 }, itemOf, gemOf);
+    assert.equal(empty.must, null);
+    assert.equal(empty.rare, null);
+    assert.equal(empty.guarantee, null);
+
+    const noGuarantee = buildStoreProbabilityView(
+        { rewards: [{ resId: 10022, number: 1 }], rareRewards: [], quality: 3 },
+        itemOf,
+        gemOf,
+        0,
+    );
+    assert.equal(noGuarantee.guarantee, null);
+
+    const zeroWeight = buildStoreProbabilityView(
+        { rewards: [], rareRewards: [{ resId: 11003, number: 1, pro: 0 }], quality: 0 },
+        itemOf,
+        gemOf,
+    );
+    assert.ok(zeroWeight.rare);
+    assert.equal(zeroWeight.rare!.rows[0].percentText, '0%');
+});
+
+test('E4 百分比两位小数去尾零：100% / 64.52% / 非法或非正退 0%', () => {
+    assert.equal(formatProbabilityPercent(1), '100%');
+    assert.equal(formatProbabilityPercent(40 / 62), '64.52%');
+    assert.equal(formatProbabilityPercent(16 / 62), '25.81%');
+    assert.equal(formatProbabilityPercent(4 / 62), '6.45%');
+    assert.equal(formatProbabilityPercent(2 / 62), '3.23%');
+    assert.equal(formatProbabilityPercent(0.25), '25%');
+    assert.equal(formatProbabilityPercent(0), '0%');
+    assert.equal(formatProbabilityPercent(Number.NaN), '0%');
+    assert.equal(formatProbabilityPercent(-1), '0%');
+});
+
+test('E5 真实 gemBox 表：两种宝箱的必得 / 稀有 / 保底与效果图一致', () => {
+    const boxRows = JSON.parse(readFileSync('assets/remoteRef/gemBox.json', 'utf8')) as {
         id: number;
         rewards: unknown;
         rareRewards: unknown;
+        quality: number;
     }[];
-    const high = rows.find((row) => row.id === 2);
+    const itemRows = JSON.parse(readFileSync('assets/remoteRef/item.json', 'utf8')) as Record<string, unknown>[];
+    const gemQualityRows = JSON.parse(readFileSync('assets/remoteRef/gemQuality.json', 'utf8')) as Record<string, unknown>[];
+    const itemMap = new Map<number, IStoreProbabilityItemMeta>();
+    for (const row of itemRows) {
+        itemMap.set(Number(row.resId), {
+            name: String(row.name ?? ''),
+            iconPath: String(row.icon ?? ''),
+            quality: Number(row.quality) || 0,
+        });
+    }
+    const gemMap = new Map<number, { readonly name: string; readonly iconPath: string }>();
+    for (const row of gemQualityRows) {
+        gemMap.set(Number(row.quality), {
+            name: String(row.desc ?? ''),
+            iconPath: `icons/gem/${String(row.icon ?? '')}`,
+        });
+    }
+    const itemOfReal = (resId: number): IStoreProbabilityItemMeta | null => itemMap.get(resId) ?? null;
+    const gemOfReal = (quality: number): { readonly name: string; readonly iconPath: string } | null =>
+        gemMap.get(quality) ?? null;
+
+    const high = boxRows.find((row) => row.id === 2);
     assert.ok(high);
-    const rewards = parseGemBoxRewardRows(high.rewards);
-    const rareRewards = parseGemBoxRewardRows(high.rareRewards);
+    const rewards = parseGemBoxRewardRows(high!.rewards);
+    const rareRewards = parseGemBoxRewardRows(high!.rareRewards);
     assert.deepEqual(rewards, [{ resId: 10023, number: 1 }]);
     assert.deepEqual(rareRewards, [
         { resId: 11003, number: 1, pro: 40 },
@@ -234,8 +311,54 @@ test('E5 真实 gemBox 表：必得奖励读 number，稀有奖励读 num 且数
         { resId: 11005, number: 1, pro: 16 },
         { resId: 11006, number: 1, pro: 2 },
     ]);
-    const sections = buildProbabilitySections(rewards, rareRewards, (resId) => `物品${resId}`);
-    assert.equal(sections[1].lines[0], '物品11003 x1    权重 40');
+    const highView = buildStoreProbabilityView(
+        { rewards, rareRewards, quality: Number(high!.quality) || 0 },
+        itemOfReal,
+        gemOfReal,
+    );
+    assert.deepEqual(highView.rare!.rows.map((r) => [r.nameText, r.tag, r.percentText]), [
+        ['传说随机兵营 x1', '传说', '64.52%'],
+        ['传说随机英雄 x1', '传说', '25.81%'],
+        ['绝世随机兵营 x1', '绝世', '6.45%'],
+        ['绝世随机英雄 x1', '绝世', '3.23%'],
+    ]);
+    assert.equal(highView.guarantee!.rows[0].nameText, '剩余9次必得 紫色宝石');
+
+    const low = boxRows.find((row) => row.id === 1);
+    assert.ok(low);
+    const lowView = buildStoreProbabilityView(
+        {
+            rewards: parseGemBoxRewardRows(low!.rewards),
+            rareRewards: parseGemBoxRewardRows(low!.rareRewards),
+            quality: Number(low!.quality) || 0,
+        },
+        itemOfReal,
+        gemOfReal,
+    );
+    assert.equal(lowView.rare, null);
+    assert.deepEqual(lowView.must!.rows.map((r) => [r.nameText, r.percentText]), [['普通宝石箱 x1', '100%']]);
+    assert.equal(lowView.guarantee!.rows[0].nameText, '剩余9次必得 蓝色宝石');
+});
+
+test('E6 概率说明切到专用弹窗：不再走 CommonTips 纯文本拼接', () => {
+    const actions = readFileSync('assets/script/app/store/StoreActions.ts', 'utf8');
+    const costTable = readFileSync('assets/script/app/store/StoreCostTable.ts', 'utf8');
+    const page = readFileSync('assets/script/app/store/StoreProbabilityPage.ts', 'utf8');
+    assert.ok(!costTable.includes('权重'));
+    assert.ok(!actions.includes('contentFontSize: 22'));
+    assert.ok(actions.includes('buildStoreProbabilityView('));
+    assert.ok(actions.includes('StoreProbabilityPage.open({ userData: view })'));
+    assert.ok(page.includes("static prefabPath = 'ui/Store/StoreProbability'"));
+    assert.ok(page.includes('this.contentLayout.updateLayout()'));
+    assert.ok(page.includes('instantiate(this.rowTemplate)'));
+});
+
+test('E7 保底常量与卡片 title 同源：剩余9次必得 蓝色/紫色宝石', () => {
+    assert.equal(STORE_CHEST_PITY_REST, 9);
+    assert.equal(STORE_CHEST_ROWS[0].title, storeChestPityTitle(STORE_CHEST_PITY_REST, '蓝色宝石'));
+    assert.equal(STORE_CHEST_ROWS[1].title, storeChestPityTitle(STORE_CHEST_PITY_REST, '紫色宝石'));
+    assert.equal(STORE_CHEST_ROWS[0].title, '剩余9次必得 蓝色宝石');
+    assert.equal(STORE_CHEST_ROWS[1].title, '剩余9次必得 紫色宝石');
 });
 
 // ============================================================

@@ -18,15 +18,26 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
+import * as requestGuard from '../assets/script/app/net/RequestGuard';
+import { sendGameRequest } from '../assets/script/app/net/RequestGuard';
+import * as chapterSelectRows from '../assets/script/app/territory/model/ChapterSelectRows';
+import * as chapterTitleReward from '../assets/script/app/territory/model/ChapterTitleReward';
 import {
     CHAPTER_SELECT_CHEST_TIERS,
     CHAPTER_SELECT_STATE,
     buildChapterSelectRows,
+    chapterChestClaimable,
+    chapterChestGlowIndex,
     chapterChestLevelOf,
     chapterClearedOf,
     chapterPassedCount,
     chapterPercentOf,
+    withChapterClaimedIndexes,
 } from '../assets/script/app/territory/model/ChapterSelectRows';
+import {
+    normalizeChapterTitleRewardIndexList,
+    readChapterTitleRewardGetRsp,
+} from '../assets/script/app/territory/model/ChapterTitleReward';
 import type { IChapterSelectMapInfo } from '../assets/script/app/territory/model/ChapterSelectRows';
 import { configureTerritoryMap, TERRITORY_SITE_TYPE } from '../assets/script/app/territory/model/TerritoryMapConfig';
 import { TerritorySaveStore, type ITerritorySaveOwner, type ITerritoryStorage } from '../assets/script/app/territory/model/TerritorySaveStore';
@@ -98,6 +109,15 @@ function componentOf(data: PrefabObject[], name: string, type: string): PrefabOb
         if (component.__type__ === type) return component;
     }
     throw new Error(`${name} 上没有 ${type}`);
+}
+
+function loadModule(relative: string, require: (name: string) => unknown): Record<string, unknown> {
+    const exports: Record<string, unknown> = {};
+    const source = readFileSync(path.join(ROOT, relative), 'utf8');
+    runInNewContext(ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText, { exports, require });
+    return exports;
 }
 
 // ============================================================
@@ -472,6 +492,155 @@ test('★buildChapterSelectRows：25 格以上的章节按格数点亮宝箱', (
 });
 
 // ============================================================
+// 逻辑：章节宝箱领取（后端 Info / Get）
+// ============================================================
+
+test('★chapterChestClaimable / chapterChestGlowIndex：只点亮已达成且未领取的档位', () => {
+    assert.equal(chapterChestClaimable(2, [], 1), true);
+    assert.equal(chapterChestClaimable(2, [], 2), true);
+    assert.equal(chapterChestClaimable(2, [], 3), false, '未达成的档位不可领');
+    assert.equal(chapterChestClaimable(2, [2], 2), false, '已领取的档位不可重复领');
+    assert.equal(chapterChestClaimable(2, [2], 1), true);
+    assert.equal(chapterChestClaimable(0, [], 1), false);
+    assert.equal(chapterChestClaimable(2, [], 0), false);
+    assert.equal(chapterChestClaimable(2, [], 5), false);
+
+    assert.equal(chapterChestGlowIndex(0, []), 0, '没有达成档位不发光');
+    assert.equal(chapterChestGlowIndex(2, []), 2, '最高达成档发光');
+    assert.equal(chapterChestGlowIndex(2, [2]), 1, '最高档领了 ⇒ 光效落到剩下可领的最高档');
+    assert.equal(chapterChestGlowIndex(2, [1, 2]), 0, '全部领完不再发光');
+    assert.equal(chapterChestGlowIndex(4, [2, 4]), 3, '跳过已领档位找最高可领档');
+});
+
+test('★withChapterClaimedIndexes：按章节写入已领下标，过滤非法值并排序去重', () => {
+    const rows = buildChapterSelectRows([1, 2], 1,
+        new Map([[1, MAP], [2, MAP]]), new Map(), new Map(), 2);
+    const next = withChapterClaimedIndexes(rows, 1, [4, 2, 2, 0, 9, -1]);
+    assert.deepEqual(next[0].claimedIndexes, [2, 4]);
+    assert.deepEqual(next[1].claimedIndexes, [], '其它章节不受影响');
+    assert.equal(rows[0].claimedIndexes.length, 0, '不修改原行对象');
+});
+
+test('★normalizeChapterTitleRewardIndexList / readChapterTitleRewardGetRsp：解析后端已领列表与领取回包', () => {
+    const max = CHAPTER_SELECT_CHEST_TIERS.length;
+    assert.deepEqual(normalizeChapterTitleRewardIndexList([4, 2, 0, 5, 2, '3'], max), [2, 3, 4]);
+    assert.deepEqual(normalizeChapterTitleRewardIndexList(null, max), [], '空列表按未领取处理');
+    assert.deepEqual(normalizeChapterTitleRewardIndexList('bad', max), []);
+
+    const goods = [{ resId: 18011, number: '3' }];
+    assert.deepEqual(readChapterTitleRewardGetRsp({ index: 2, tlCmdGoods: goods }, max), { index: 2, goods });
+    assert.deepEqual(readChapterTitleRewardGetRsp({ index: 1 }, max), { index: 1, goods: [] });
+    assert.equal(readChapterTitleRewardGetRsp({ index: 0, tlCmdGoods: goods }, max), null, 'index=0 视为领取失败');
+    assert.equal(readChapterTitleRewardGetRsp({ index: 5, tlCmdGoods: goods }, max), null);
+    assert.equal(readChapterTitleRewardGetRsp(null, max), null);
+});
+
+interface IChapterRewardGatewayUnderTest {
+    fetchClaimedIndexes(levelChapter: number, caller: object): Promise<readonly number[] | null>;
+    claim(levelChapter: number, index: number, caller: object): Promise<{
+        readonly index: number;
+        readonly goods: readonly unknown[];
+    } | null>;
+}
+
+function chapterRewardHarness(): {
+    gateway: IChapterRewardGatewayUnderTest;
+    calls: Array<{ name: string; body: Record<string, unknown>; caller: object; allowRetry?: boolean }>;
+    respond(rsp: unknown, ok?: boolean): void;
+} {
+    type FakeRequest = {
+        getReqMsgProtoName(): string; cmdReqMsg: Record<string, unknown>; caller: object;
+        fCallback(rsp: unknown): void; allowRetry?: boolean;
+    };
+    const requests = loadModule('assets/script/app/territory/application/RequestTerritoryChapterRewardMsg.ts', () => ({
+        RequestMsg: class {
+            constructor(
+                public cmdReqMsg: Record<string, unknown>,
+                public caller: object,
+                public fCallback: (rsp: unknown) => void,
+            ) {}
+        },
+    }));
+    const calls: Array<{ name: string; body: Record<string, unknown>; caller: object; allowRetry?: boolean }> = [];
+    let nextResponse: unknown = null;
+    let nextOk = true;
+    const net = {
+        isConnected: true,
+        async send(req: FakeRequest) {
+            calls.push({
+                name: req.getReqMsgProtoName(),
+                body: req.cmdReqMsg,
+                caller: req.caller,
+                allowRetry: req.allowRetry,
+            });
+            if (!nextOk) return false;
+            req.fCallback(nextResponse);
+            return true;
+        },
+    };
+    const exports = loadModule('assets/script/app/territory/application/ChapterTitleRewardGateway.ts', (name) => {
+        if (name.endsWith('/RequestGuard')) return requestGuard;
+        if (name.endsWith('/Timeouts')) return { READ_TIMEOUT_MS_LONG: 1000 };
+        if (name.endsWith('/GameNet')) {
+            return {
+                GameNet: {
+                    sendRequest(make: () => unknown, options: unknown) {
+                        return sendGameRequest(this.instance, make, options);
+                    },
+                    instance: net,
+                },
+            };
+        }
+        if (name.endsWith('/ChapterSelectRows')) return chapterSelectRows;
+        if (name.endsWith('/ChapterTitleReward')) return chapterTitleReward;
+        if (name === './RequestTerritoryChapterRewardMsg') return requests;
+        throw new Error(`Unexpected dependency: ${name}`);
+    });
+    const Gateway = exports.ChapterTitleRewardGateway as new () => IChapterRewardGatewayUnderTest;
+    return {
+        gateway: new Gateway(),
+        calls,
+        respond(rsp: unknown, ok: boolean = true) { nextResponse = rsp; nextOk = ok; },
+    };
+}
+
+test('★★★ChapterTitleRewardGateway：Info 发 CmdCityChapterTitleRewardInfoReqMsg，回包 indexList 解析为已领下标', async () => {
+    const h = chapterRewardHarness();
+    const caller = {};
+    h.respond({ indexList: [4, 2, 0, 5] });
+    assert.deepEqual(await h.gateway.fetchClaimedIndexes(3, caller), [2, 4]);
+    assert.equal(h.calls[0].name, 'CmdCityChapterTitleRewardInfoReqMsg');
+    assert.equal(h.calls[0].body.levelChapter, 3);
+    assert.deepEqual(Object.keys(h.calls[0].body), ['levelChapter']);
+    assert.equal(h.calls[0].caller, caller);
+
+    h.respond({ indexList: [1, 2] }, false);
+    assert.equal(await h.gateway.fetchClaimedIndexes(3, caller), null, '请求失败返回 null');
+    assert.equal((await h.gateway.fetchClaimedIndexes(0, caller)), null, '非法章节不发包');
+    assert.equal(h.calls.length, 2);
+});
+
+test('★★★ChapterTitleRewardGateway：Get 发 CmdCityChapterTitleRewardGetReqMsg（levelChapter + index），回包带奖励', async () => {
+    const h = chapterRewardHarness();
+    const caller = {};
+    const goods = [{ resId: 18011, number: '3' }];
+    h.respond({ index: 2, tlCmdGoods: goods });
+    assert.deepEqual(await h.gateway.claim(3, 2, caller), { index: 2, goods });
+    assert.equal(h.calls[0].name, 'CmdCityChapterTitleRewardGetReqMsg');
+    assert.equal(h.calls[0].body.levelChapter, 3);
+    assert.equal(h.calls[0].body.index, 2);
+    assert.deepEqual(Object.keys(h.calls[0].body), ['levelChapter', 'index']);
+    assert.equal(h.calls[0].caller, caller);
+    assert.equal(h.calls[0].allowRetry, false, '领取奖励非幂等，禁止超时重发');
+
+    h.respond({ index: 0, tlCmdGoods: goods });
+    assert.equal(await h.gateway.claim(3, 2, caller), null, '后端回 index=0 视为失败');
+    assert.equal(await h.gateway.claim(3, 5, caller), null, '超出档位不发包');
+    assert.equal(await h.gateway.claim(3, 0, caller), null);
+    assert.equal(h.calls.length, 2);
+});
+
+// ============================================================
 // prefab 结构（2026-12-14 按蓝湖「选择章节(1)」效果图重做）
 // ============================================================
 test('ChapterSelectPanel.prefab：35 节点、layer 全 UI_2D、fileId 22 位唯一', () => {
@@ -615,9 +784,16 @@ test('ChapterSelectPanel.prefab：@property 引用形态正确（Sprite/Label �
     assert.equal(data[(item.selectButton as { __id__: number }).__id__], componentOf(data, 'Scene', 'cc.Button'));
     assert.equal(targetType(item.axis), 'cc.UITransform');
     assert.equal(targetType(item.axisFill), 'cc.UITransform');
-    for (const list of ['chestSprites', 'chestGlows', 'trackDots', 'tierLabels']) {
+    for (const list of ['chestSprites', 'chestGlows', 'chestButtons', 'trackDots', 'tierLabels']) {
         const value = item[list] as Array<{ __id__: number }>;
         assert.equal(value.length, 4, `${list} 必须正好 4 个`);
+    }
+    const chestButtons = item.chestButtons as Array<{ __id__: number }>;
+    for (let i = 0; i < chestButtons.length; i++) {
+        const button = data[chestButtons[i].__id__];
+        assert.equal(button, componentOf(data, `Chest${i + 1}`, 'cc.Button'), `chestButtons[${i}] 要指向 Chest${i + 1}`);
+        assert.equal(button._transition, 0, '宝箱按钮不用过渡态');
+        assert.equal(button._target, null, '宝箱按钮 target 必须为 null');
     }
     const frameFields = ['dotOnFrame', 'dotOffFrame', 'chestOnFrame', 'chestOffFrame',
         'trackDotOnFrame', 'trackDotOffFrame'];
@@ -679,4 +855,15 @@ test('ChapterSelectPanel.prefab：Content 不许挂 cc.Layout（会每帧覆盖�
     assert.ok(!types.includes('cc.Layout'));
     const children = (content._children ?? []).map((ref) => data[ref.__id__]._name);
     assert.deepEqual(children, ['Item']);
+});
+
+test('ChapterSelectPanel 接线：打开拉 Info、点击宝箱调 Get、回包展示奖励', () => {
+    const panel = readFileSync(path.join(ROOT, 'assets/script/app/main/ChapterSelectPanel.ts'), 'utf8');
+    assert.ok(panel.includes('fetchClaimedIndexes'), '打开面板要查已领档位');
+    assert.ok(panel.includes('this.rewards.claim('), '点宝箱要走后端领取');
+    assert.ok(panel.includes('showRewardQueued(claim.goods)'), '领取回包要展示奖励');
+    assert.ok(panel.includes('item.onClaim = this.claimChest'), '行内宝箱点击要回到面板');
+    const item = readFileSync(path.join(ROOT, 'assets/script/app/main/ChapterSelectItem.ts'), 'utf8');
+    assert.ok(item.includes('Button.EventType.CLICK, this.claimChest'), '宝箱按钮必须在 onLoad 绑具名点击方法');
+    assert.ok(item.includes('button.interactable = claimable'), '可领状态决定宝箱按钮是否可点');
 });

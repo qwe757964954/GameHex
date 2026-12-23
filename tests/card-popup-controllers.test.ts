@@ -403,6 +403,42 @@ test('board owns independent preset drafts, toggles and reset; foreign intents a
         h.intent('toggle', { cardId: 'unknown' }); assert.equal(h.states[h.states.length - 1].cards.length, 2);
     } finally { h.finish(); }
 });
+
+test('一键上阵按评分与品质保底替换当前方案草稿，可保存', async () => {
+    const h = boardFixture();
+    const pool = [
+        { ...card('11'), rarity: ZCCardRarity.Green }, { ...card('12'), rarity: ZCCardRarity.Green },
+        { ...card('13'), rarity: ZCCardRarity.Green }, { ...card('21'), rarity: ZCCardRarity.Blue },
+        { ...card('31'), rarity: ZCCardRarity.Purple }, { ...card('32'), rarity: ZCCardRarity.Purple },
+        { ...card('41'), rarity: ZCCardRarity.Gold }, { ...card('42'), rarity: ZCCardRarity.Gold },
+        { ...card('43'), rarity: ZCCardRarity.Gold }, { ...card('22'), rarity: ZCCardRarity.Blue },
+    ] as ZCDeckCard[];
+    const scores = new Map<string, number>([
+        ['11', 100], ['12', 900], ['13', 800], ['21', 50], ['22', 10],
+        ['31', 300], ['32', 400], ['41', 500], ['42', 600], ['43', 700],
+    ]);
+    h.repository.loadBoard = async () => ({
+        art: cardArtConfig, deck: [], pool, heroLevels: new Map(), heroLevelCaps: new Map(),
+        formations: [{ formationId: 1, heroIds: [], selected: true }, { formationId: 2, heroIds: [], selected: false }],
+        autoDeployScores: scores,
+    });
+    try {
+        await h.controller.start();
+        h.intent('autoDeploy');
+        const state = h.states[h.states.length - 1];
+        assert.deepEqual(state.cards.map((entry: ZCDeckCard) => entry.id),
+            ['12', '13', '43', '42', '41', '32', '31', '21']);
+        assert.equal(state.deployedIds.size, 8);
+        assert.equal(state.dirty, true);
+        assert.deepEqual(new Set(state.cards.map((entry: ZCDeckCard) => entry.rarity)),
+            new Set([ZCCardRarity.Green, ZCCardRarity.Blue, ZCCardRarity.Purple, ZCCardRarity.Gold]));
+        h.intent('save');
+        assert.deepEqual(h.submissions[0].heroIds, [12, 13, 43, 42, 41, 32, 31, 21]);
+        h.pending.resolve({ kind: FormationSaveOutcome.Success, formation: { formationId: 1, heroIds: [12, 13, 43, 42, 41, 32, 31, 21], selected: true } });
+        await tick();
+        assert.equal(h.states[h.states.length - 1].dirty, false, '保存成功后草稿恢复干净');
+    } finally { h.finish(); }
+});
 /**
  * 8 张、4 个品级齐全的卡组（`isCompleteLineup` 的「完整阵容」口径）。
  * `take` 用来只取前 N 张，构造「差一张」的半成品。

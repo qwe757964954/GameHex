@@ -9,6 +9,11 @@ export const STORE_TEXTS = {
     coolingDown: '冷却中，请稍后再试',
     gachaTip: '是否花费{0}钻石进行抽奖？',
     probabilityTitle: '概率说明',
+    probabilityMustHeading: '必得奖励',
+    probabilityRareHeading: '稀有奖励',
+    probabilityGuaranteeHeading: '保底说明',
+    probabilityConfirm: '确定',
+    probabilityEmpty: '该宝箱未配置奖励',
     adNotReady: '广告暂不可用，请稍后再试',
     adUsedUp: '今日观看次数已用完',
 } as const;
@@ -22,4 +27,10 @@ export function formatRate(rate: number): string {
     const value = Number.isFinite(rate) ? rate : 0;
     const text = value.toFixed(4).replace(/\.?0+$/, '');
     return `${text === '' ? '0' : text}%`;
+}
+
+export function formatProbabilityPercent(share: number): string {
+    const value = Number.isFinite(share) && share > 0 ? share : 0;
+    const percent = Number((value * 100).toFixed(2));
+    return `${Number.isFinite(percent) ? percent : 0}%`;
 }

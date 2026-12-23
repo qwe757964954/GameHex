@@ -98,6 +98,7 @@ export const LEAGUE_TEXTS = {
         btnCreate: '创建联盟',
         btnQuick: '快速加入',
         noJoinable: '没有可加入的联盟',
+        experiencePrefix: '经验 ',
     },
     create: {
         title: '创建联盟',

@@ -1,23 +1,28 @@
-import { _decorator, Component, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Component, Label, Sprite, SpriteFrame } from 'cc';
 
 const { ccclass, property } = _decorator;
 
 @ccclass('MailRewardSlot')
 export class MailRewardSlot extends Component {
-    @property({ type: Sprite, tooltip: 'Frame：品质框底图（本节点上的 cc.Sprite）' })
+    @property({ type: Sprite, tooltip: 'Frame：道具格底图' })
     frame: Sprite = null!;
 
-    @property({ type: Sprite, tooltip: 'Icon：道具图标（解析不出时整块隐藏）' })
+    @property({ type: Sprite, tooltip: 'Icon：道具图标' })
     icon: Sprite = null!;
 
-    render(qualityFrame: SpriteFrame | null, iconFrame: SpriteFrame | null): void {
+    @property({ type: Label, tooltip: 'Amount：道具数量' })
+    amountLabel: Label = null!;
+
+    render(iconFrame: SpriteFrame | null, amount: number): void {
         this.node.active = true;
-        if (qualityFrame) this.frame.spriteFrame = qualityFrame;
         if (iconFrame) {
             this.icon.spriteFrame = iconFrame;
             this.icon.node.active = true;
         } else {
             this.icon.node.active = false;
         }
+        const count = Number.isFinite(amount) && amount > 0 ? Math.floor(amount) : 0;
+        this.amountLabel.string = count > 0 ? String(count) : '';
+        this.amountLabel.node.active = count > 0;
     }
 }

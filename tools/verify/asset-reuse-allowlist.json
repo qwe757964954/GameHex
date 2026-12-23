@@ -1,6 +1,6 @@
 {
  "version": 1,
- "reviewedAt": "2026-12-17",
+ "reviewedAt": "2026-12-22",
  "ignoredExtensions": [
   ".pac"
  ],
@@ -2662,6 +2662,198 @@
     "resources/skel/寡姐守卫/gjsw.skel"
    ],
    "reason": "P1 白名单：Spine 共享骨架/贴图（gjsw.* 等）按目录加载与配置钉住，留 P3.4 评估，不合并"
+  },
+  {
+   "hash": "3ff282e2a77c89cc9cdfa50ce1bb76a0",
+   "paths": [
+    "bundles/bigmap/image/rally/bg_popup_frame.png",
+    "bundles/main-pages/image/mail/bg_popup_frame.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "a7e11f73cc86b17d14e057a4edc71eb5",
+   "paths": [
+    "bundles/bigmap/image/rally/bg_list_content.png",
+    "bundles/main-pages/image/mail/bg_list_content.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "d82a8c15075a9823238f0d098aefaa6e",
+   "paths": [
+    "bundles/bigmap/image/rally/bg_item_card.png",
+    "bundles/main-pages/image/mail/bg_item_card.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "a7069cef2abe60248ebe350e6b594ac6",
+   "paths": [
+    "bundles/bigmap/image/rally/bg_header_wood.png",
+    "bundles/main-pages/image/mail/bg_header_wood.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "a167f13f72c46eab38a43671d7e4aae2",
+   "paths": [
+    "bundles/bigmap/image/rally/bg_summary_bar.png",
+    "bundles/main-pages/image/friend/bg_summary_bar.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "1baa50773c0450b4402320eadf9b0020",
+   "paths": [
+    "bundles/bigmap/image/rally/btn_blue_primary.png",
+    "bundles/main-pages/image/mail/btn_blue_primary.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "8161e82d356d804532d8ab6fef5a1e47",
+   "paths": [
+    "bundles/bigmap/image/rally/avatar_frame_blue.png",
+    "bundles/main-pages/image/chat/avatar_frame_blue.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "69372ef01b885293072851a816ac27ed",
+   "paths": [
+    "bundles/bigmap/image/rally/avatar_frame_green.png",
+    "bundles/main-pages/image/chat/avatar_frame_green.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "561e6c4940357f988460f2d67c5882df",
+   "paths": [
+    "bundles/bigmap/image/rally/avatar_frame_red.png",
+    "bundles/main-pages/image/chat/avatar_frame_red.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "e54899b84b390356585a7f2a3d9b707d",
+   "paths": [
+    "bundles/bigmap/image/rally/btn_yellow_primary.png",
+    "bundles/main-pages/image/mail/btn_yellow_primary.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "ef76a85b0931e3a2798f23d25ea97aa4",
+   "paths": [
+    "bundles/bigmap/image/rally/btn_green_primary.png",
+    "bundles/main-pages/image/mail/btn_green_primary.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "12ba3b31d477919041ea8acea9363cdd",
+   "paths": [
+    "bundles/bigmap/image/rally/tab_selected.png",
+    "bundles/main-pages/image/chat/tab_selected.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "b233e9399e1c03e45c2ce360d2036eab",
+   "paths": [
+    "bundles/bigmap/image/rally/btn_tan_secondary.png",
+    "bundles/main-pages/image/mail/btn_tan_secondary.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "316f681d72d6276a36381ce46cd7c044",
+   "paths": [
+    "bundles/bigmap/image/rally/divider_ornament.png",
+    "bundles/main-pages/image/mail/divider_ornament.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "0d6331298f9f42b5ced96c19d9580e72",
+   "paths": [
+    "bundles/bigmap/image/rally/tab_normal.png",
+    "bundles/main-pages/image/chat/tab_normal.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "c12152157d04806e46e67308c30b37af",
+   "paths": [
+    "bundles/bigmap/image/rally/icon_stamina_bolt.png",
+    "bundles/main-pages/image/mail/icon_stamina_bolt.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "a383c3d44c03b36cb6f764b835655a33",
+   "paths": [
+    "bundles/bigmap/image/rally/tag_recruit_purple.png",
+    "bundles/main-pages/image/chat/tag_recruit_purple.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "814ca2b830ee77979d20edf395621f9a",
+   "paths": [
+    "bundles/bigmap/image/rally/tag_recruit_orange.png",
+    "bundles/main-pages/image/chat/tag_recruit_orange.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "63e91d1c9f4d9e7b053f26c4e76327d0",
+   "paths": [
+    "bundles/bigmap/image/rally/tag_server_blue.png",
+    "bundles/main-pages/image/chat/tag_server_blue.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "f8c98bc35a8958658c1347889f2bdb78",
+   "paths": [
+    "bundles/bigmap/image/rally/btn_info.png",
+    "bundles/main-pages/image/chat/btn_info.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "ab9b527020aaa7b2031e7a08d21d1049",
+   "paths": [
+    "bundles/bigmap/image/rally/icon_lock.png",
+    "bundles/main-pages/image/chat/icon_lock.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "dafc481373b55728d831510e2aa60a57",
+   "paths": [
+    "bundles/bigmap/image/rally/icon_refresh.png",
+    "bundles/main-pages/image/friend/icon_refresh.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "affa21d8b4e24ad434cd90342a7876a7",
+   "paths": [
+    "bundles/bigmap/image/rally/badge_level.png",
+    "bundles/main-pages/image/chat/badge_level.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
+   "hash": "cd6e62d418a4725386271a789841008e",
+   "paths": [
+    "bundles/bigmap/image/rally/dot_online.png",
+    "bundles/main-pages/image/chat/dot_online.png"
+   ],
+   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
   }
  ],
  "reverseRefs": [

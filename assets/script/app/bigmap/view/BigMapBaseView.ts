@@ -16,6 +16,9 @@ import { BigMapIntent, BigMapUiEvent, type BigMapIntentEvent } from '../applicat
 
 const { ccclass, property } = _decorator;
 
+/** 确认按钮相对落点格心下沉的行数，与战斗自选基地「基地正下方」的读法一致。 */
+const PLACE_CONFIRM_ROW_OFFSET = 0.9;
+
 const LONG_PRESS_SECONDS = 0.4;
 
 const LONG_PRESS_MOVE_LIMIT = 12;
@@ -44,7 +47,7 @@ interface IBigMapPlotArt {
 interface IBigMapSelectionEntry {
     readonly x: number;
     readonly y: number;
-    readonly kind: 'selected' | 'placeOk' | 'placeBad';
+    readonly kind: 'selected' | 'placeOk' | 'placeBad' | 'placeLocked';
 }
 
 @ccclass('BigMapBaseView')
@@ -404,11 +407,14 @@ export class BigMapBaseView extends Component {
             const sprite = this.terrainByHex.get(cell.hexId);
             if (!sprite) continue;
             const inFootprint = footprint.has(cell.hexId);
-            const inArea = editing && cell.slot === 'empty' && this.unlocked.has(cell.hexId);
+            const inArea = editing && cell.slot === 'empty';
             const visible = inFootprint || inArea;
             sprite.node.active = visible;
             if (!visible) continue;
-            sprite.color = inFootprint ? BIGMAP_SKIN_COLORS.plotFootprint : BIGMAP_SKIN_COLORS.plotArea;
+            const unlocked = this.unlocked.has(cell.hexId);
+            sprite.color = inFootprint
+                ? BIGMAP_SKIN_COLORS.plotFootprint
+                : unlocked ? BIGMAP_SKIN_COLORS.plotArea : BIGMAP_SKIN_COLORS.plotLocked;
         }
     }
 
@@ -430,11 +436,13 @@ export class BigMapBaseView extends Component {
             const isSelected = cell.hexId === this.selectedHexId;
             if (isSelected && !(cell.footprintHexIds?.length > 1)) {
                 selections.push({ x: point.x, y: point.y, kind: 'selected' });
-            } else if (isEmpty && editing && this.unlocked.has(cell.hexId)) {
-                const placeOk = this.pendingBuildingId !== 0
+            } else if (isEmpty && editing) {
+                const unlocked = this.unlocked.has(cell.hexId);
+                const placeOk = unlocked && (this.pendingBuildingId !== 0
                     ? this.placeable.has(cell.hexId)
-                    : this.moveable.has(cell.hexId);
-                selections.push({ x: point.x, y: point.y, kind: placeOk ? 'placeOk' : 'placeBad' });
+                    : this.moveable.has(cell.hexId));
+                selections.push({ x: point.x, y: point.y,
+                    kind: unlocked ? (placeOk ? 'placeOk' : 'placeBad') : 'placeLocked' });
             }
             this.renderGlow(slot.glow, cell.hexId, isSelected, width, height);
 
@@ -455,9 +463,10 @@ export class BigMapBaseView extends Component {
             }
             const showName = isSelected || editing;
             const labelScale = Math.min(1, this.layout.scale);
+            const visualScale = this.visualScaleOf(cell.buildingId);
             const contentSignature = `${cell.buildingId}|${cell.name}|${cell.level}|${cell.slot}|${cell.stored}|${cell.remainSeconds}`
                 + `|${cell.resType ?? ''}|${cell.progress ?? ''}|${cell.anchorHexId}|${(cell.footprintHexIds ?? []).join(',')}`
-                + `|${showName ? 1 : 0}|${width}:${height}:${labelScale}:${data.mainBuildingId}`;
+                + `|${showName ? 1 : 0}|${width}:${height}:${labelScale}:${data.mainBuildingId}|${visualScale}`;
             if (this.cellContentSignatures.get(cell.hexId) === contentSignature) continue;
             this.cellContentSignatures.set(cell.hexId, contentSignature);
             const frame = this.art?.buildings.get(cell.buildingId)
@@ -465,7 +474,7 @@ export class BigMapBaseView extends Component {
             const box = this.footprintBox(cell.hexId, cell.footprintHexIds);
             const centerX = box?.centerX ?? 0;
             const iconCenterY = (box?.centerY ?? 0) - height * 0.04;
-            const iconHeight = this.fitPlotIcon(slot.icon, frame, box, centerX, iconCenterY);
+            const iconHeight = this.fitPlotIcon(slot.icon, frame, box, centerX, iconCenterY, visualScale);
 
             const iconBottom = iconCenterY - iconHeight / 2;
             const barWidth = (box?.width ?? width) * PROGRESS_BAR_WIDTH_RATIO;
@@ -559,16 +568,22 @@ export class BigMapBaseView extends Component {
         );
         const box = this.footprintBox(hexId, footprint);
         this.fitPlotIcon(this.plotGhost, frame, box, point.x + (box?.centerX ?? 0),
-            point.y + (box?.centerY ?? 0) - this.layout.tileHeight * 0.04);
+            point.y + (box?.centerY ?? 0) - this.layout.tileHeight * 0.04,
+            this.visualScaleOf(ghostBuildingId));
 
         const ok = isPlacing ? this.placeable.has(hexId) : this.moveable.has(hexId);
         this.plotGhost.color = ok ? Color.WHITE : BIGMAP_SKIN_COLORS.placeBad;
         this.plotGhostOpacity.opacity = ok ? 150 : 90;
     }
 
+    private visualScaleOf(buildingId: number): number {
+        return this.data?.buildingConfigs.get(buildingId)?.visualScale ?? 1;
+    }
+
     private fitPlotIcon(
         sprite: Sprite, frame: SpriteFrame | null,
-        box: { readonly height: number } | null, x: number, y: number,
+        box: { readonly height: number; readonly width?: number } | null, x: number, y: number,
+        visualScale = 1,
     ): number {
         sprite.spriteFrame = frame;
         sprite.node.active = !!frame;
@@ -578,8 +593,13 @@ export class BigMapBaseView extends Component {
         sprite.trim = false;
 
         const ratio = Math.max(1, frame.rect.width) / Math.max(1, frame.rect.height);
+        const scale = Number.isFinite(visualScale) && visualScale > 0 ? visualScale : 1;
 
-        const height = Math.min(box?.height ?? this.layout.tileHeight, this.layout.tileWidth / ratio);
+        // 视觉缩放只放大绘制：上限取足迹盒（多格建筑）或单格（普通建筑），再乘 scale。
+        // 足迹盒尺寸来自格子几何，放大后不会越过建筑实际占地区域。
+        const maxHeight = (box?.height ?? this.layout.tileHeight) * scale;
+        const maxWidth = (box?.width ?? this.layout.tileWidth) * scale;
+        const height = Math.min(maxHeight, maxWidth / ratio);
         const width = height * ratio;
         requireBigMapTransform(sprite.node).setContentSize(width, height);
         sprite.node.setScale(1, 1, 1);
@@ -633,7 +653,9 @@ export class BigMapBaseView extends Component {
                 this.strokeHexAt(graphics, entry.x, entry.y, width, height, BIGMAP_SKIN_COLORS.selectOuter, 6);
                 this.strokeHexAt(graphics, entry.x, entry.y, width, height, BIGMAP_SKIN_COLORS.selectInner, 2);
             } else {
-                const color = entry.kind === 'placeOk' ? BIGMAP_SKIN_COLORS.placeOk : BIGMAP_SKIN_COLORS.placeBad;
+                const color = entry.kind === 'placeOk' ? BIGMAP_SKIN_COLORS.placeOk
+                    : entry.kind === 'placeLocked' ? BIGMAP_SKIN_COLORS.placeLocked
+                    : BIGMAP_SKIN_COLORS.placeBad;
                 this.strokeHexAt(graphics, entry.x, entry.y, width, height, color, 2);
             }
         }
@@ -705,6 +727,25 @@ export class BigMapBaseView extends Component {
     setMapOffset(x: number, y: number): void {
         this.mapOffsetX = x;
         this.mapOffsetY = y;
+    }
+
+    /**
+     * 当前摆放目标格（含多格足迹中心）在父节点坐标系中的位置。
+     * 页面层据此把放置确认按钮钉在落点下方，跟随镜头与落点一起移动。
+     */
+    confirmPointInParent(): { x: number; y: number } | null {
+        const hexId = this.ghostHexId >= 0 ? this.ghostHexId
+            : this.aimHexId >= 0 ? this.aimHexId : this.selectedHexId;
+        if (hexId < 0) return null;
+        const point = this.layout.points.get(hexId);
+        if (!point) return null;
+        const box = this.footprintBox(hexId, Array.from(this.ghostFootprintSet()));
+        const zoom = this.camera.zoom;
+        return {
+            x: this.node.position.x + this.camera.x + this.mapOffsetX + (point.x + (box?.centerX ?? 0)) * zoom,
+            y: this.node.position.y + this.camera.y + this.mapOffsetY + (point.y + (box?.centerY ?? 0)) * zoom
+                - this.layout.tileHeight * zoom * PLACE_CONFIRM_ROW_OFFSET,
+        };
     }
 
     focusOn(hexId: number): void {

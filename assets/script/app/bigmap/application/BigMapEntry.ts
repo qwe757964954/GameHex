@@ -46,6 +46,7 @@ export class BigMapEntry {
     private root: Node | null = null;
     private controller: BigMapController | null = null;
     private rallyEntry: RallyEntry | null = null;
+    private rallyMonsterInstanceId = 0;
     private saveOwner: IBigMapSaveOwner | null = null;
     private configCache: IBigMapConfig | null = null;
 
@@ -203,6 +204,7 @@ export class BigMapEntry {
                 context: this.context, campRepository, slgRepository, scope, returnHexId: options?.returnHexId,
                 strictEvents: true,
             });
+            const page = root.getComponent(BigMapPage);
             const rallyEntry = owner ? new RallyEntry({
                 context: this.context,
                 config: rallyConfig,
@@ -212,13 +214,22 @@ export class BigMapEntry {
                 monsterCost: (targetId) => config.monsters.get(targetId)?.staminaCost ?? 0,
                 targetName: (targetId) => config.monsters.get(targetId)?.name ?? '',
                 targetTiers: (targetId) => config.monsters.get(targetId)?.battle?.rallyDamageBonusTiers ?? [],
+                targetModelPath: (targetId) => config.monsters.get(targetId)?.battle?.modelPath ?? '',
+                targetCoord: (targetId) => {
+                    const world = model.world;
+                    const sites = world.monsters.filter(site => site.monsterId === targetId);
+                    const site = sites.find(site => site.instanceId === this.rallyMonsterInstanceId)
+                        ?? (sites.length === 1 ? sites[0] : undefined);
+                    const tile = site ? world.tileById.get(site.anchorHexId) : undefined;
+                    return tile ? `X:${tile.column} Y:${tile.row}` : '';
+                },
                 lineupAttr: options?.lineupAttr ?? resolveRallyLineupAttr,
                 invalidateAction: () => slgRepository?.invalidate(BigMapSlgInvalidateKind.Game),
+                onAutoJoinChange: (open) => page?.setRallyAutoJoinOpen(open),
             }) : null;
 
             const opacity = root.getComponent(UIOpacity);
             opacity.opacity = 0;
-            const page = root.getComponent(BigMapPage);
             const navigationHeight = navigation?.isValid ? navigation.navBarHeight : 0;
             this.root = root;
             this.controller = controller;
@@ -293,6 +304,7 @@ export class BigMapEntry {
         const controller = this.controller;
         if (!controller || !this.root?.isValid || !event) return;
         if (event.scope !== controller.eventScope) return;
+        this.rallyMonsterInstanceId = event.instanceId;
         this.rallyEntry?.create(event.monsterId);
     }
 
@@ -374,6 +386,7 @@ export class BigMapEntry {
         this.stopBattleSwitch = null;
         this.rallyEntry?.dispose();
         this.rallyEntry = null;
+        this.rallyMonsterInstanceId = 0;
         this.controller?.dispose();
         scope?.dispose();
         if (this.root?.isValid) this.root.destroy();

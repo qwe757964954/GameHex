@@ -1836,6 +1836,25 @@ test('页面：切页只换图 / 换数据，**不重建节点**；到 MAX 就�
     assert.match(page, /protected onClose\(\): void \{\s*this\.unscheduleAllCallbacks\(\);/);
 });
 
+test('页面：事件订阅在 onInit 绑一次、onDestroy 解绑，不在 onOpen / onClose 反复处理', () => {
+    const page = src('HangPage.ts');
+    const initBody = /protected onInit\(\): void \{([\s\S]*?)\n    \}/.exec(page)?.[1] ?? '';
+    const openBody = /protected async onOpen\(\): Promise<void> \{([\s\S]*?)\n    \}/.exec(page)?.[1] ?? '';
+    const closeBody = /protected onClose\(\): void \{([\s\S]*?)\n    \}/.exec(page)?.[1] ?? '';
+    const destroyBody = /onDestroy\(\): void \{([\s\S]*?)\n    \}/.exec(page)?.[1] ?? '';
+    assert.ok(initBody && openBody && closeBody && destroyBody, '生命周期方法缺失');
+    assert.match(initBody, /EventMgr\.instance\.on\(TerritoryViewEvent\.Command, this\._onTerritoryCommand, this\);/);
+    assert.match(initBody, /EventMgr\.instance\.on\(TerritoryViewEvent\.Render, this\._onTerritoryRender, this\);/);
+    assert.match(initBody, /this\._unsubscribeRole = subscribeRoleChange\(this, \(\) => \{ this\._refreshRoleState\(\); \}\);/);
+    assert.equal(/offTarget|EventMgr\.instance\.on\(|subscribeRoleChange/.test(openBody), false,
+        'onOpen 每次打开都会跑，订阅必须放 onInit');
+    assert.equal(/offTarget|_unsubscribeRole/.test(closeBody), false,
+        'onClose 不摘全局订阅，实例销毁时统一释放');
+    assert.match(destroyBody, /this\._unsubscribeRole\?\.\(\);/);
+    assert.match(destroyBody, /EventMgr\.instance\.offTarget\(this\);/);
+    assert.match(destroyBody, /super\.onDestroy\(\);/);
+});
+
 test('🔴 `MAX` 角标：新稿无此元素 ⇒ prefab 默认隐藏，运行时由 `_refreshTime()` 无条件写', () => {
     // 2026-11 蓝湖稿没有 MAX 角标，节点保留但静态隐藏；`_refreshTime()` 仍无条件写 `active`，
     // 这样到 MAX 时还能按逻辑显示（要彻底删就同步删 `maxBadge` 属性）。
@@ -1920,7 +1939,7 @@ test('⚠️ AdCountText 吃的是 `CmdRole.sweepTimes`，扫荡成功后必须�
 
     const page = src('HangPage.ts');
     assert.match(page, /this\.adCountLabel\.string = adCountTextOf\(snapshot, snapshot\.adRest, snapshot\.adLimit\);/);
-    // 🔴 刷新源①：订阅 `CmdRole` 缓存推送（服务端一推就到），`onOpen` 订阅 / `onClose` 退订
+    // 🔴 刷新源①：订阅 `CmdRole` 缓存推送（服务端一推就到），`onInit` 订阅 / `onDestroy` 退订
     assert.match(repository, /CacheMgr\.instance\.setEventUpdate\('CmdRole', caller, callback\)/);
     assert.match(repository, /removeEventCaller\('CmdRole', caller\)/);
     assert.match(page, /this\._unsubscribeRole = subscribeRoleChange\(this, \(\) => \{ this\._refreshRoleState\(\); \}\);/);

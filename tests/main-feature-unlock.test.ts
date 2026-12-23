@@ -23,6 +23,8 @@ import {
 } from '../assets/script/app/main/FeatureUnlock';
 import {
     EMPTY_ENTRANCE_PLAYER_STATE,
+    EntranceConditionVerdict,
+    evaluateEntranceCondition,
     indexOpenRowsByRefId,
     isEntranceRowVisible,
     type EntrancePlayerState,
@@ -53,39 +55,8 @@ function readOpenRows(): FeatureOpenRow[] {
 const OPEN_ROWS: FeatureOpenRow[] = readOpenRows();
 const OPEN_BY_REF = indexOpenRowsByRefId(OPEN_ROWS);
 
-const CHAPTER_ONE_MAP_FILE = 'assets/resources/config/territory-maps/chapter_01.json';
-
-/**
- * 第 1 章第一个巡逻宝箱绑到的**格子**（角色系统的新门槛：`passCell(1, 247)`，2026-12-21 起宝箱在 247）。
- *
- * 不写死数字：这两段是连着的，中间任何一跳改了，「打赢第一个巡逻宝箱」就会静默变成
- * 「通过某个别的格子」——
- *   ① 地图上第一个巡逻宝箱组（`patrolChest` 中 `battleId` 最小的一组，当前是救援宝箱 1001；
- *      不按 `site.id` 尾号判，12-14 起 `patrolChest_155` 与 `patrolChest_200` 的 `battleId` 已对调）；
- *   ② 组内带 `patrolId` 的锚点格（没有锚点则取组内最小 cellId）才是节点代表格；
- * 与 `apply_open_cell_conditions.py` 的 `patrol_anchors`、`TerritoryNodeUI.territoryNodeStateCellByCell` 同口径。
- */
-function readFirstPatrolChestCell(): { chapter: number; cellId: number } {
-    const map = JSON.parse(readFileSync(CHAPTER_ONE_MAP_FILE, 'utf8')) as {
-        sites?: { id?: string; type?: string; cellId?: number; battleId?: number; patrolId?: number }[];
-    };
-    let battleId = Number.POSITIVE_INFINITY;
-    for (const site of map.sites ?? []) {
-        if (site.type !== 'patrolChest' || !(Number(site.battleId) > 0)) continue;
-        battleId = Math.min(battleId, Number(site.battleId));
-    }
-    if (!Number.isFinite(battleId)) throw new Error('第一章地图里没有巡逻宝箱');
-    const members = (map.sites ?? []).filter((site) => site.type === 'patrolChest'
-        && Number(site.battleId) === battleId && Number(site.cellId) > 0);
-    if (!members.length) throw new Error(`第一章地图里找不到宝箱组 ${battleId} 的格子`);
-    const anchored = members.filter((site) => site.patrolId).map((site) => Number(site.cellId));
-    return {
-        chapter: 1,
-        cellId: anchored.length ? Math.min(...anchored) : Math.min(...members.map((site) => Number(site.cellId))),
-    };
-}
-
-const FIRST_PATROL_CHEST_CELL = readFirstPatrolChestCell();
+/** 角色系统的新门槛：完成卡牌升级引导（新手引导主链 `5-3`，`flowName = 卡牌升级`）。 */
+const ROLE_UNLOCK_GUIDE_STEP_ID = '5-3';
 
 const LEVEL_INFO_TABLE_FILE = 'assets/remoteRef/levelInfo.json';
 
@@ -157,35 +128,78 @@ const VETERAN_CELLS = stateWith({
     isChapterCellUnlocked: () => true,
 });
 
-test('★真实表 · 打赢第一个巡逻宝箱：角色页签解锁（任意难度，不再看 1-2）', () => {
+test('★真实表 · 完成卡牌升级引导（5-3）：角色页签解锁（不再看巡逻宝箱）', () => {
     const row = findOpenRowByUrl(OPEN_ROWS, FEATURE_URL.RoleMain);
     assert.ok(row, 'open 表里应有角色主界面那一行');
     assert.deepEqual(row!.condition, [
         {
-            param: { chapter: FIRST_PATROL_CHEST_CELL.chapter, cellId: FIRST_PATROL_CHEST_CELL.cellId },
-            tip: '打赢巡逻宝箱解锁',
-            type: 'passCell',
+            param: { stepId: ROLE_UNLOCK_GUIDE_STEP_ID },
+            tip: '完成卡牌升级引导解锁',
+            type: 'guideStep',
         },
-    ], '角色系统的门槛是「通过第一个巡逻宝箱所在格子」；配回 battleLevel 2（1-2）就是把需求改回去了');
+    ], '角色系统的门槛是「完成卡牌升级引导」（新手引导主链 5-3）；配回 passCell/battleLevel 就是把需求改回去了');
+    const guideStep = (completed: readonly string[]) => cellState([], [], {
+        isGuideStepCompleted: (stepId) => completed.includes(stepId),
+    });
     assert.equal(
-        resolveFeatureLock(row, OPEN_BY_REF, cellState([`${FIRST_PATROL_CHEST_CELL.chapter}:${FIRST_PATROL_CHEST_CELL.cellId}`])).locked,
+        resolveFeatureLock(row, OPEN_BY_REF, guideStep([ROLE_UNLOCK_GUIDE_STEP_ID])).locked,
         false,
-        '通关了第一个巡逻宝箱的格子（1:247） ⇒ 角色应解锁',
+        '完成 5-3 卡牌升级引导 ⇒ 角色应解锁',
     );
     assert.equal(
-        resolveFeatureLock(row, OPEN_BY_REF, cellState(['1:328', '1:270'])).locked, true,
-        '只通了 1-1 / 1-3 的格子还不该开角色 —— 得真打赢那只宝箱',
+        resolveFeatureLock(row, OPEN_BY_REF, guideStep(['5-2'])).locked, true,
+        '只完成 5-2（选中卡牌）还没完成 5-3（升级）⇒ 仍锁着',
     );
     assert.equal(
-        resolveFeatureLock(row, OPEN_BY_REF, cellState([], [`${FIRST_PATROL_CHEST_CELL.chapter}:${FIRST_PATROL_CHEST_CELL.cellId}`])).locked,
-        true,
-        '只解锁格子（unlockCell）不算通关（passCell）',
+        resolveFeatureLock(row, OPEN_BY_REF, cellState(['1:247'])).locked, true,
+        '通关第一个巡逻宝箱不再解锁角色',
     );
     assert.equal(resolveFeatureLock(row, OPEN_BY_REF, cellState()).locked, true);
     assert.equal(
-        resolveFeatureLock(row, OPEN_BY_REF, cellState()).tip, '打赢巡逻宝箱解锁',
-        '锁着时说的应当是宝箱，不是关卡',
+        resolveFeatureLock(row, OPEN_BY_REF, cellState()).tip, '完成卡牌升级引导解锁',
+        '锁着时说的是「完成卡牌升级引导」，不再念宝箱',
     );
+});
+
+test('guideStep 条件：只看 `param.stepId` 是否已完成；缺 stepId 按不满足', () => {
+    const condition = { type: 'guideStep', param: { stepId: ROLE_UNLOCK_GUIDE_STEP_ID } };
+    assert.equal(
+        evaluateEntranceCondition(condition, stateWith({ isGuideStepCompleted: (stepId) => stepId === ROLE_UNLOCK_GUIDE_STEP_ID })),
+        EntranceConditionVerdict.Pass,
+    );
+    assert.equal(
+        evaluateEntranceCondition(condition, stateWith({ isGuideStepCompleted: () => false })),
+        EntranceConditionVerdict.Fail,
+    );
+    assert.equal(
+        evaluateEntranceCondition({ type: 'guideStep', param: {} }, EMPTY_ENTRANCE_PLAYER_STATE),
+        EntranceConditionVerdict.Fail,
+        '缺 stepId 不能当成通过',
+    );
+    assert.equal(
+        evaluateEntranceCondition({ type: 'guideStep', param: { stepId: '   ' } }, stateWith({ isGuideStepCompleted: () => true })),
+        EntranceConditionVerdict.Fail,
+        '空白 stepId 同样不满足',
+    );
+});
+
+test('★接线：引导推进一步 ⇒ 读引导存档重算锁态，立刻刷新底栏与解锁弹窗', () => {
+    const guide = readFileSync('assets/script/app/bootstrap/guide/GuideComposition.ts', 'utf8');
+    const renderAt = guide.indexOf('if (output.kind === GuideOutput.Render)');
+    assert.ok(renderAt >= 0, 'GuideComposition 应在 Render 输出分支里通知宿主');
+    const notifyAt = guide.indexOf('this.notifyProgress?.();', renderAt);
+    assert.ok(notifyAt > renderAt, '完成 5-3 的输出要先通知宿主重算领地上的门控');
+    assert.match(guide, /private readonly notifyProgress: GuideProgressNotifier \| null = null/);
+    assert.match(guide, /scheduleFinishReward: GuideFinishRewardScheduler \| null = null,\s*private readonly notifyProgress: GuideProgressNotifier \| null = null/);
+    const tabs = readFileSync('assets/script/app/bootstrap/main/MainTabsComposition.ts', 'utf8');
+    assert.match(tabs, /present => this\.scheduleGuideFinishReward\(present\),\s*this\.onGuideProgress,/,
+        '组合层要把引导进度回调接进 GuideComposition');
+    assert.match(tabs, /private readonly onGuideProgress = \(\): void => \{\s*if \(this\.isDisposed\) return;\s*void this\.refreshFeatureLocks\(\);/,
+        '引导推进一步后立刻重算底栏锁态（不节流）');
+    const access = readFileSync('assets/script/app/main/MainFeatureAccess.ts', 'utf8');
+    assert.match(access, /createGuidePersistence\(\)\.store\.load\(\)/, '锁态判定读的必须是当前账号引导存档');
+    assert.match(access, /isGuideStepCompleted: \(stepId: string\) => guideCompleted\.has\(stepId\)/,
+        '引导存档的 completedSteps 作为 guideStep 条件真源');
 });
 
 test('双口径映射：关序号 + 10000 = 领地关卡 id（1-2 ⇒ 10002 / 第 30 关 ⇒ 10030）', () => {
@@ -296,7 +310,7 @@ test('真实表：功能键都能在 open 表里找到对应的行（配错 url 
  * 本轮按**关卡进度**上锁、提示也念关卡的功能键（`open.condition = battleLevel`）。
  * 没列进来的两个（城墙 / 主公技）本来就有自己的闸，见下面那条用例。
  *
- * ⚠️ 角色主界面（`RoleMain`）2026-12-08 起改成「打赢第一个巡逻宝箱」，**不在这一组** ——
+ * ⚠️ 角色主界面（`RoleMain`）2026-12-22 起改成「完成卡牌升级引导」（`guideStep` 5-3），**不在这一组** ——
  * 它的提示不该出现「第X-X关」，见本文件开头那条用例。
  */
 const LEVEL_GATED_KEYS = [
@@ -312,10 +326,10 @@ test('★真实表 · 新手：底栏 / 角色页的功能键全部上锁，提�
         assert.ok(lock?.locked, `新手（一关没过）时「${key}(${FEATURE_URL[key]})」应当仍然上锁`);
         assert.match(lock!.tip, /^通关第\d+-\d+关解锁$/, `「${key}」的提示要念「第X-X关」（点了要说话）`);
     }
-    // 角色页签：门槛是宝箱不是关卡，所以提示里不许出现关卡。
+    // 角色页签：门槛是卡牌升级引导不是关卡，所以提示里不许出现关卡。
     const roleLock = locks.get('RoleMain');
-    assert.ok(roleLock?.locked, '新手还没打赢巡逻宝箱 ⇒ 角色仍然上锁');
-    assert.equal(roleLock!.tip, '打赢巡逻宝箱解锁', '这一格念宝箱，不念关卡');
+    assert.ok(roleLock?.locked, '新手还没完成卡牌升级引导 ⇒ 角色仍然上锁');
+    assert.equal(roleLock!.tip, '完成卡牌升级引导解锁', '这一格念卡牌升级引导，不念关卡');
 });
 
 /** 真实表里所有关卡锁的提示都换成了「第X-X关」—— 留着全局关号就是没统一。 */
@@ -344,8 +358,8 @@ test('★真实表 · 通关进度与锁态对得上（通过 1-1/1-3 格子 vs 
     for (const key of ['Shop', 'MilitiaTalent']) {
         assert.equal(locks.get(key)?.locked, false, `通过 1-3 格子后「${key}」应当已解锁`);
     }
-    // 角色页签不吃关卡进度：只通过 1-1/1-3 的格子也还锁着 —— 得通过巡逻宝箱那一格。
-    assert.ok(locks.get('RoleMain')?.locked, '通过 1-3 ≠ 打赢巡逻宝箱，角色页签仍要锁');
+    // 角色页签不吃关卡进度：只通过 1-1/1-3 的格子也还锁着 —— 得完成卡牌升级引导。
+    assert.ok(locks.get('RoleMain')?.locked, '通过 1-3 ≠ 完成卡牌升级引导，角色页签仍要锁');
     for (const key of ['Mine', 'Treasure', 'Artifact', 'League', 'World']) {
         assert.ok(locks.get(key)?.locked, `只通过 1-3 格子时「${key}」不该解锁`);
     }

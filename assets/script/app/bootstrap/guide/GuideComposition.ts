@@ -3,14 +3,14 @@ import { ControllerBase, type IControllerContext } from '../../../framework/cont
 import { devLog } from '../../../framework/log/DevLog';
 import { GuideController, type IGuideViewState } from '../../guide/application/GuideController';
 import type { GuideStep } from '../../guide/model/GuideStepConfig';
-import { LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_BOARD, LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_UNLOCK } from '../../guide/model/GuideLineupConfig';
+import { LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_BOARD, LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_UNLOCK, LINEUP_GUIDE_UNLOCK_FOCUS } from '../../guide/model/GuideLineupConfig';
 import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep } from '../../guide/model/GuideStepConfig';
 import { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT } from '../../guide/model/GuidePresentation';
 import { PopupManager } from '../../../framework/ui/PopupManager';
 import { PopupEvent } from '../../../framework/ui/PopupDef';
 import { ShowRewardPage } from '../../showReward/ShowRewardPage';
 import { showRewardQueued } from '../../showReward/ShowRewardLauncher';
-import { loadGuideDialog, loadGuideIntroConfig, loadGuideIntroSkipFrames, loadGuideOptionButton, loadGuidePortraits, loadGuideSteps } from '../../guide/application/GuideLoader';
+import { loadGuideDialog, loadGuideIntroConfig, loadGuideIntroSkipFrames, loadGuideIntroVideoPrefab, loadGuideOptionButton, loadGuidePortraits, loadGuideSteps } from '../../guide/application/GuideLoader';
 import { GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS, shouldPlayGuideIntroVideo, type GuideIntroSaveSnapshot, type GuideIntroVideoConfig } from '../../guide/model/GuideIntroVideoConfig';
 import { GuideIntroPreparation } from '../../guide/application/GuideIntroVideoCoordinator';
 import { GuideIntroVideoLauncher } from './GuideIntroVideoLauncher';
@@ -112,6 +112,14 @@ export interface IGuideHudRefs {
  * 不注入调度（纯引导单测 / 对局侧）时立即放行，保持原行为。
  */
 export type GuideFinishRewardScheduler = (present: () => void) => void;
+
+/**
+ * 引导进度每次输出（含完成一步、远端进度校正）后通知宿主。
+ *
+ * 主界面组合层用它重算 `open` 表功能锁：「角色」页签的解锁条件是「完成卡牌升级引导」（`5-3`），
+ * 引导存档刚落盘就要让底栏与解锁弹窗跟上，不能等下一次领地 `Render`。
+ */
+export type GuideProgressNotifier = () => void;
 
 /** 主界面 HUD 解锁步骤：该步完成后（4-6 -> 5-1）才允许显示常驻 HUD。 */
 const HUD_UNLOCK_AFTER_STEP = '4-6';
@@ -251,7 +259,8 @@ export class GuideComposition extends ControllerBase {
     constructor(private readonly context: IControllerContext, private root: Node,
         private readonly phase: 'main' | 'battle', private territoryView: MainTerritoryMap | null = null,
         private hudRefs: IGuideHudRefs | null = null,
-        private readonly scheduleFinishReward: GuideFinishRewardScheduler | null = null) {
+        private readonly scheduleFinishReward: GuideFinishRewardScheduler | null = null,
+        private readonly notifyProgress: GuideProgressNotifier | null = null) {
         super(context, 'guide-composition');
         this.mapPresented = !this.territoryView;
         this.own(() => this.clearRewardHoldTimer());
@@ -406,14 +415,19 @@ export class GuideComposition extends ControllerBase {
             if (!shouldPlayGuideIntroVideo({ config, saved, steps })) return;
             const canvas = this.canvas?.isValid ? this.canvas : this.resolveCanvasNode();
             if (!canvas) return;
-            const skipFrames = config.skipEnabled
-                ? await this.introPreparation.wait(
+            const skipFramesTask = config.skipEnabled
+                ? this.introPreparation.wait(
                     loadGuideIntroSkipFrames(this.resources, this.resources.scope),
                     GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS,
                 )
-                : null;
-            if (this.isDisposed || skipFrames === undefined) return;
-            const launcher = new GuideIntroVideoLauncher({ config, canvas, skipFrames }, this.introPreparation);
+                : Promise.resolve(null);
+            const prefabTask = this.introPreparation.wait(
+                loadGuideIntroVideoPrefab(this.resources, this.resources.scope),
+                GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS,
+            );
+            const [skipFrames, prefab] = await Promise.all([skipFramesTask, prefabTask]);
+            if (this.isDisposed || skipFrames === undefined || prefab === undefined) return;
+            const launcher = new GuideIntroVideoLauncher({ config, canvas, skipFrames, prefab }, this.introPreparation);
             this.introLauncher = launcher;
             let result: 'ended' | 'skipped' | 'error';
             try {
@@ -517,6 +531,8 @@ export class GuideComposition extends ControllerBase {
         // 比枚举成员而不是字符串字面量：`kind` 是 `GuideOutput.Render`，写成 `'render'`
         // 字面量 TS 收窄不掉另一支，`state` / `error` 都会报不存在。
         if (output.kind === GuideOutput.Render) {
+            // 引导进度已落盘（`completeStep` 先 persist 再 publish）：宿主可据此重算引导步骤门控。
+            this.notifyProgress?.();
             if (this.introHold) {
                 this.latestState = output.state;
                 return;
@@ -662,7 +678,7 @@ export class GuideComposition extends ControllerBase {
     }
 
     private onGuideComplete(event: IGuideCompletePayload): void {
-        if (event.cond === 'cardSelected' && this.latestState?.focusNode === 'CardDetail/BtnUpgrade') {
+        if (event.cond === 'cardSelected' && this.latestState?.focusNode === LINEUP_GUIDE_UNLOCK_FOCUS) {
             this.renderState(this.latestState);
         }
         // 弱引导（`none`）点击后光圈 / 手指 / 气泡即隐（§229）：开始战斗这一拍不会推进 `4-2`
@@ -1122,19 +1138,16 @@ export class GuideComposition extends ControllerBase {
 
     /** 按焦点标识找锚点；同一 key 挂了多个时取最近挂上的那个（`shownAt` 最大）。 */
     private findFocusAnchor(key: string): GuideFocusAnchor | null {
-        const canvas = this.canvas;
-        if (!canvas?.isValid) return null;
-        let anchor: GuideFocusAnchor | null = null;
-        for (const item of canvas.getComponentsInChildren(GuideFocusAnchor)) {
-            if (item.key === key && item.node.activeInHierarchy && (!anchor || item.shownAt > anchor.shownAt)) anchor = item;
-        }
-        return anchor;
+        return GuideFocusAnchor.findIn(this.canvas, key);
     }
 
     /** 引导进行期间隐藏常驻 HUD 及底部导航栏（焦点所在宿主节点除外）。 */
     private syncDialogHud(state: IGuideViewState, battleFocus: boolean): void {
         const guiding = !!state.dialogId || !!state.focusNode;
-        if (this.phase !== 'main' || state.finished || battleFocus || !guiding) {
+        // 4-6 打完常驻 HUD 已整批解锁（`applyHudGate`）：此后引导只叠光圈 / 手指 / 台词，
+        // 不再收起 HUD 与底栏 —— 5-3 升级卡牌完回领地的 6-1 要看到底部菜单栏（角色页签仍挂锁），
+        // 打完 1001 回主界面播解锁展示时图标也要飞向这条底栏。
+        if (this.phase !== 'main' || this.hudUnlocked || state.finished || battleFocus || !guiding) {
             this.restoreDialogHud();
             return;
         }

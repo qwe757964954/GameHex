@@ -1,0 +1,14 @@
+{
+  "ver": "1.1.50",
+  "importer": "prefab",
+  "imported": true,
+  "uuid": "b29f2afe-024c-47b0-ad8c-e38d831f3095",
+  "files": [
+    ".json"
+  ],
+  "subMetas": {},
+  "userData": {
+    "syncNodeName": "GuideIntroVideo",
+    "hasIcon": false
+  }
+}

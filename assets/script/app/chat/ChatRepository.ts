@@ -64,6 +64,7 @@ export interface IChatRepository {
     isInited(channel: number, id: number): boolean;
     isRecruitsFetched(): boolean;
     friendRows(): unknown[];
+    messagesOf(channel: number, id: number): readonly IChatMessage[];
 
     listen(caller: object, onMessage: (channel: number, id: number) => void): void;
     unlisten(caller: object): void;
@@ -160,6 +161,10 @@ export class RuntimeChatRepository implements IChatRepository {
             console.warn('[Chat] 读 CmdFriend 缓存失败', error);
             return [];
         }
+    }
+
+    messagesOf(channel: number, id: number): readonly IChatMessage[] {
+        return this.pageOf(chatKey(channel, id), channel).list;
     }
 
     private async buildRecruits(): Promise<IRecruitView[]> {
@@ -383,5 +388,4 @@ export class RuntimeChatRepository implements IChatRepository {
 
 export const chatRepository: IChatRepository = new RuntimeChatRepository();
 
-export const CHAT_READ_TIMEOUT_MS = READ_TIMEOUT_MS;
-export const CHAT_WRITE_TIMEOUT_MS = WRITE_TIMEOUT_MS;
+

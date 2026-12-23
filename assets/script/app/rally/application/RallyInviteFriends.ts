@@ -16,6 +16,7 @@ export async function loadRallyInviteTargets(selfRoleId: string): Promise<readon
                 level: row.level,
                 power: row.power,
                 online: row.online,
+                avatarId: typeof row.avatarId === 'string' ? row.avatarId : '',
             }));
     } catch {
         return [];

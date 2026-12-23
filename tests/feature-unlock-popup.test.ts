@@ -17,8 +17,10 @@ import {
     FEATURE_UNLOCK_DEFAULT_GLOW,
     FEATURE_UNLOCK_FLIGHT_END_SCALE,
     FEATURE_UNLOCK_FLIGHT_SPEED,
+    FEATURE_UNLOCK_REVEAL_AFTER_STEP,
     FEATURE_UNLOCK_GLOW_COLORS,
     featureUnlockAnnouncedStorageKey,
+    featureUnlockRevealAfterStepOf,
     featureUnlockFlightAt,
     featureUnlockFlightSeconds,
     featureUnlockGlowColorOf,
@@ -149,15 +151,15 @@ test('角色光色登记的是 nav_role 采样结果；未知功能回落纯白'
     assert.deepEqual(featureUnlockGlowColorOf('NoSuchFeature'), FEATURE_UNLOCK_DEFAULT_GLOW);
 });
 
-test('★飞行：220px/s 匀速直线飞向目标图标，终点精确落点、缩放匹配底栏图标、光晕淡出', () => {
+test('★飞行：230px/s 匀速直线飞向目标图标，终点精确落点、缩放匹配底栏图标、光晕淡出', () => {
     const from = { x: 0, y: 80 };
     const to = { x: 20, y: -560 };
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
     const seconds = featureUnlockFlightSeconds(from, to);
-    assert.equal(FEATURE_UNLOCK_FLIGHT_SPEED, 220, '飞行速度固定 220px/s');
-    assert.ok(Math.abs(seconds - distance / 220) < 1e-9, '时长只由距离决定（距离 ÷ 220）');
+    assert.equal(FEATURE_UNLOCK_FLIGHT_SPEED, 230, '飞行速度固定 230px/s（2026-12-22 用户口径）');
+    assert.ok(Math.abs(seconds - distance / 230) < 1e-9, '时长只由距离决定（距离 ÷ 230）');
 
     const start = featureUnlockFlightAt(0, from, to);
     assert.equal(start.x, from.x);
@@ -173,7 +175,7 @@ test('★飞行：220px/s 匀速直线飞向目标图标，终点精确落点、
     // 超时后不越界
     assert.deepEqual(featureUnlockFlightAt(seconds * 3, from, to), end);
 
-    // 半程：正好在线性中点（不做弧线/缓动），已飞距离 = 总距离一半 ⇒ 保持 220px/s 匀速。
+    // 半程：正好在线性中点（不做弧线/缓动），已飞距离 = 总距离一半 ⇒ 保持 230px/s 匀速。
     const mid = featureUnlockFlightAt(seconds / 2, from, to);
     assert.ok(Math.abs(mid.x - (from.x + dx / 2)) < 1e-6, '直线飞行，不做上抛弧');
     assert.ok(Math.abs(mid.y - (from.y + dy / 2)) < 1e-6, '直线飞行，不做上抛弧');
@@ -188,6 +190,23 @@ test('★飞行：220px/s 匀速直线飞向目标图标，终点精确落点、
     const zero = featureUnlockFlightSeconds({ x: 1, y: 2 }, { x: 1, y: 2 });
     assert.equal(zero, 0);
     assert.equal(featureUnlockFlightAt(0, { x: 1, y: 2 }, { x: 1, y: 2 }).x, 1);
+});
+
+test('★展示门槛：角色系统 5-3 解锁后要等 `6-1`（巡逻宝箱 1001 胜利回主界面）才播展示页', () => {
+    assert.equal(FEATURE_UNLOCK_REVEAL_AFTER_STEP.TabRoleMain, '6-1');
+    assert.equal(featureUnlockRevealAfterStepOf(FEATURE_URL.RoleMain), '6-1');
+    assert.equal(featureUnlockRevealAfterStepOf('TabChallenge'), '', '其它功能没有延迟门槛');
+    assert.equal(featureUnlockRevealAfterStepOf(''), '');
+    const tabs = readFileSync('assets/script/app/bootstrap/main/MainTabsComposition.ts', 'utf8');
+    assert.match(tabs, /if \(this\.isUnlockPopupDeferred\(this\.unlockPopupQueue\[0\]\)\) return;/,
+        '展示页排队前先判前置步骤：没打完 1001 回主界面就不弹（留在队列里、页签继续挂锁）');
+    assert.match(tabs, /private isUnlockPopupDeferred\(content: FeatureUnlockPopupContent\): boolean \{[\s\S]*?featureUnlockRevealAfterStepOf\(content\.url\)[\s\S]*?!isGuideStepCompletedSync\(guideStepId\)/,
+        '延迟门槛读引导存档的 `6-1` 完成态');
+    assert.match(tabs, /if \(queued \|\| this\.unlockPopupQueue\.length > 0\) this\.presentNextFeatureUnlockPopup\(\);/,
+        '之前被门槛挡下的队列要在每次重算（含 6-1 完成）时再尝试放行');
+    const access = readFileSync('assets/script/app/main/MainFeatureAccess.ts', 'utf8');
+    assert.match(access, /export function isGuideStepCompletedSync\(stepId: string\): boolean \{/);
+    assert.match(access, /return !!key && guideCompletedStepIds\(\)\.has\(key\);/);
 });
 
 test('★prefab：整屏 Touch、透明底、普通 Alpha 混合光晕、图标/横幅帧都接上了', () => {
@@ -293,7 +312,7 @@ test('★接线：查弹窗、去重已播、飞向底栏图标中心并传实�
     assert.match(tabs, /if \(tab !== undefined\) this\.host\.holdFeatureUnlock\(tab\);/);
     // 弹窗关闭（图标飞到目标图标那一拍）后 finally 里才松开：底栏变亮 + 锁抖动消失
     assert.match(tabs, /\.finally\(\(\) => \{[\s\S]*?const heldTab = this\.featureTabsByUrl\.get\(content\.url\);\s*if \(heldTab !== undefined\) this\.host\.releaseFeatureUnlock\(heldTab\);/);
-    // 页面侧：220px/s 匀速、终点缩放按目标实宽、飞行结束才 close
+    // 页面侧：230px/s 匀速、终点缩放按目标实宽、飞行结束才 close
     const page = readFileSync('assets/script/app/main/FeatureUnlockedPopupPage.ts', 'utf8');
     assert.match(page, /this\.flightSeconds = featureUnlockFlightSeconds\(this\.flightFrom, this\.flightTo\);/);
     assert.match(page, /featureUnlockFlightAt\(this\.flightElapsed, this\.flightFrom, this\.flightTo, this\.flightEndScale\)/);

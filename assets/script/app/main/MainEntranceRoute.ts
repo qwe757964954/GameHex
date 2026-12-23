@@ -11,6 +11,7 @@ export enum EntrancePopupKey {
     Role = 'role',
     LimitTimeBuy = 'limitTimeBuy',
     Wall = 'wall',
+    TowerRecruit = 'towerRecruit',
 }
 export enum EntranceRoute {
     Popup = 'popup',
@@ -36,6 +37,7 @@ const POPUP_URLS: Readonly<Record<string, EntrancePopupKey>> = {
     TabRoleMain: EntrancePopupKey.Role,
     LayerLimitTimeBuy: EntrancePopupKey.LimitTimeBuy,
     [WALL_ENTRANCE_URL]: EntrancePopupKey.Wall,
+    LayerTowerRecruit: EntrancePopupKey.TowerRecruit,
 };
 
 export function resolveEntranceRoute(url: string | null | undefined): EntranceRouteEvent {

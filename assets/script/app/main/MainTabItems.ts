@@ -10,7 +10,7 @@ export const MAIN_TAB_ITEMS: readonly IMainTabItem[] = Object.freeze([
     { name: '冒险' },
     { name: '挑战' },
     { name: '联盟' },
-    { name: '世界' },
+    { name: '基地' },
 ]);
 
 export function mainTabItem(type: number): IMainTabItem | undefined {

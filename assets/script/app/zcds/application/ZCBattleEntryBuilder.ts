@@ -1,10 +1,11 @@
 import { ownersForPlayerCount, ZCOwner } from '../model/ZCMapConfig';
 import type { ZCPveDefenceWave } from '../model/ZCMatchConfig';
+import { findCatalogCard, type ZCDeckCard } from '../model/ZCCombatCatalog';
 import { buildSeatHeroLevels, buildSeatProfiles, buildSeatUnitIds } from '../model/ZCRankBoard';
 import { buildZCClientCombatConfig } from './ZCClientCombatConfig';
 import { type IZCGameEntry, type ZCGameEntryParams, ZCGameEntryMode } from './ZCGameEntry';
 import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
-import { ZC_BATTLE_TYPE_RANK_MATCH, ZC_BATTLE_UNIT_TYPE } from '../../battle/BattleStartModel';
+import { findBattleSelfUnit, ZC_BATTLE_TYPE_RANK_MATCH, ZC_BATTLE_UNIT_TYPE } from '../../battle/BattleStartModel';
 import { MainTab } from '../../main/MainTabModel';
 import { ZCDC_LOG_DIAGNOSTICS } from '../ZCDCLogSwitch';
 
@@ -56,6 +57,26 @@ export function projectDefenceWave(
     return result;
 }
 
+/**
+ * 塔防波次卡：敌方可出卡默认来自 `enemyDeck`（pvpCard 体系）；精英/领主怪行只在
+ * monsterCard 卡表目录里（没有同名 pvpCard），按 id 从运行时卡表目录补入波次卡池。
+ */
+function collectDefenceCards(
+    enemyDeck: readonly ZCDeckCard[],
+    waveCardIds: ReadonlySet<string>,
+): readonly ZCDeckCard[] {
+    const cards: ZCDeckCard[] = enemyDeck.filter((card) => waveCardIds.has(card.id));
+    const known = new Set(cards.map((card) => card.id));
+    for (const cardId of waveCardIds) {
+        if (known.has(cardId)) continue;
+        const card = findCatalogCard(cardId);
+        if (!card) continue;
+        cards.push(card);
+        known.add(cardId);
+    }
+    return cards;
+}
+
 export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: ZCGameEntryParams): IZCGameEntry {
     const battle = (entry && entry.battle) || null;
     const pve = entry ? entry.pve : undefined;
@@ -73,8 +94,11 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
     const pveEnemyDeck = clipToLevelCards
         ? baseConfig.enemyDeck.filter((card) => poolCardIds.has(card.id))
         : baseConfig.enemyDeck;
+    const defenceWaveCardIds = new Set(
+        pve && pve.mode === ZCGameEntryMode.Defence ? pve.waves.map((wave) => String(wave.pvpCardId)) : [],
+    );
     const pveDefence = pve && pve.mode === ZCGameEntryMode.Defence && pve.waves.length > 0 ? {
-        cards: baseConfig.enemyDeck.filter(card => pve.waves.some(wave => String(wave.pvpCardId) === card.id)),
+        cards: collectDefenceCards(baseConfig.enemyDeck, defenceWaveCardIds),
         waves: pve.waves
             .filter((wave) => wave.monsterCount > 0 && wave.showAtSeconds >= 0)
             .sort((a, b) => a.showAtSeconds - b.showAtSeconds || a.waveId - b.waveId)
@@ -113,7 +137,7 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
     let heroLevels: IZCGameEntry['heroLevels'] = [];
     if (battle && battle.units && battle.units.length > 0) {
         const sorted = battle.units.slice().sort((a, b) => a.campId - b.campId);
-        const self = (selfRoleId ? sorted.find((u) => u.roleId === selfRoleId) : undefined) ?? sorted[0];
+        const self = findBattleSelfUnit(sorted, selfRoleId) ?? sorted[0];
         const boss = clientCombat.config.map.rallyBossOwner;
         const foe = boss
             ? sorted.find(u => u.unitType === ZC_BATTLE_UNIT_TYPE.Monster)

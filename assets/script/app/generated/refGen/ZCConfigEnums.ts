@@ -204,6 +204,7 @@ export const ZCEntranceConditionType = {
     TerritoryLevelActivated: "territoryLevelActivated",
     UnlockCell: "unlockCell",
     PassCell: "passCell",
+    GuideStep: "guideStep",
     RoleCreateDays: "roleCreateDays",
     MiningShow: "miningShow",
     HasFirstRecharge: "hasFirstRecharge",

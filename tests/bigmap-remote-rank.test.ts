@@ -76,6 +76,20 @@ test('真实排行请求使用53/type城池/50条，解析昵称、头像、Long
     assert.equal(board.playerWarScore, 200);
 });
 
+test('服务端榜首昵称为空时用角色ID补齐榜单名字，不显示空白', async () => {
+    const h = harness();
+    const task = h.provider.fetchCityRank(116);
+    await Promise.resolve();
+    h.pending[0].finish(true, { rankInfo: {
+        rankList: [{ rank: 1, roleId: '34960', roleName: '', roleImg: '', value: 0 }],
+        myRank: { rank: -1, roleId: '41206', roleName: '  ', value: 0 },
+    } });
+    const board = await task;
+    assert.equal(board.entries[0].name, '指挥官:34960');
+    assert.equal(board.entries[0].roleId, '34960');
+    assert.equal(board.playerRank, 0);
+});
+
 test('空榜和未上榜保留服务器事实，不编造第一名', async () => {
     const h = harness();
     const task = h.provider.fetchCityRank(101);

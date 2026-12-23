@@ -856,6 +856,30 @@ test('关卡 openGrideTime 与 BOSS 波标记随 PVE 参数进入对局配置', 
     assert.equal(missing.matchConfig.openGrideTime, undefined);
 });
 
+test('塔防 BOSS 波引用精英/领主克隆怪行（monsterCard）时从卡表目录补入波次卡池', () => {
+    prepare(4, true);
+    const source = captureZCMatchConfig();
+    assert.equal(source.enemyDeck.some((card) => card.id === '50047'), false,
+        '克隆怪行不在 pvpCard 敌方卡组里，必须靠卡表目录兜底');
+    const entry = buildZCBattleEntry({ baseMatchConfig: source } as Parameters<typeof buildZCBattleEntry>[0], {
+        pve: {
+            mode: 'defence', chapterId: 1, levelId: 10005, territoryCellId: 4, stage: 5,
+            territorySaveOwner: null, enemyName: '', enemyCardIds: [68001], enemyTeamCardIds: [[68001]],
+            playerCount: 2, hpRate: 1, attackRate: 1,
+            waves: [{ waveId: 1, showAtSeconds: 0, monsterId: 50047, pvpCardId: 50047, monsterCount: 1, hpRate: 1, attackRate: 1, isBoss: true }],
+        },
+    });
+    const defenceCard = entry.matchConfig.pveDefence?.cards.find((card) => card.id === '50047');
+    assert.ok(defenceCard, 'pveDefence.cards 必须补入克隆怪卡，否则出怪查不到卡直接跳过整波');
+    assert.equal(defenceCard.unitId, '50047');
+    const runtime = compileZCMatchRuntime(entry.matchConfig);
+    assert.equal(runtime.cards.has('50047'), true);
+    const definition = runtime.effectiveDefinitions.enemy.get('50047');
+    assert.equal(definition?.maxHp, 2000, '基础生命 ×2');
+    assert.equal(definition?.attack, 260, '攻击力 ×2');
+    assert.equal(definition?.moveSpeed, 25.6, '移动速度 ×0.8');
+});
+
 test('首领塔防关拿到服务端开战回包也要按 npcCard 收紧敌方卡组（不能整池上阵）', () => {
     prepare(4);
     const source = captureZCMatchConfig();
@@ -1240,7 +1264,7 @@ test('集结按实际席位识别怪物，保留真人、托管和 BOSS 各自�
     const start = battle([68001], [68002], [68003], [68004]);
     const units = start.units.map((unit, index) => ({
         ...unit, avatarId: String(index),
-        unitType: [ZC_BATTLE_UNIT_TYPE.Robot, ZC_BATTLE_UNIT_TYPE.Player,
+        unitType: [ZC_BATTLE_UNIT_TYPE.PlayerCopy, ZC_BATTLE_UNIT_TYPE.Player,
             ZC_BATTLE_UNIT_TYPE.Monster, ZC_BATTLE_UNIT_TYPE.Player][index],
     }));
     const params = { battle: { ...start, units }, selfRoleId: 'self', slgBattleType: ZC_BATTLE_TYPE_SLG_MONSTER };
@@ -1267,4 +1291,70 @@ test('集结按实际席位识别怪物，保留真人、托管和 BOSS 各自�
     assert.deepEqual(entry.matchConfig.ownerDecks, normal.matchConfig.ownerDecks);
     assert.throws(() => buildZCBattleEntry(prepared, { ...params, battle: start, rallyBattle: true }), /集结开战名单/);
     assert.throws(() => buildZCBattleEntry(prepared, { ...params, selfRoleId: 'other', rallyBattle: true }), /集结开战名单/);
+});
+
+test('集结同 ID 玩家副本排在本人之前，头像、等级、战报单元和队友席位仍对应本人及副本', () => {
+    const prepared = { baseMatchConfig: prepare(3) } as Parameters<typeof buildZCBattleEntry>[0];
+    const start = battle();
+    const units = start.units.slice(0, 3).map((unit, index) => ({
+        ...unit, roleId: index === 2 ? 'boss' : 'self', unitId: index + 11,
+        avatarId: String(index), heroes: [{ heroId: 68001, level: index + 1 }],
+        unitType: [ZC_BATTLE_UNIT_TYPE.PlayerCopy, ZC_BATTLE_UNIT_TYPE.Player, ZC_BATTLE_UNIT_TYPE.Monster][index],
+    }));
+    const entry = buildZCBattleEntry(prepared, {
+        battle: { ...start, units }, selfRoleId: 'self', slgBattleType: ZC_BATTLE_TYPE_SLG_MONSTER, rallyBattle: true,
+    });
+    assert.deepEqual(entry.playerAvatars, { player: '1', enemy: '2' });
+    assert.equal(new Map(entry.seatUnitIds).get('player'), 12);
+    assert.equal(new Map(entry.seatUnitIds).get('enemy'), 11);
+    assert.equal(new Map(entry.heroLevels).get('player')?.['68001'], 2);
+    assert.equal(new Map(entry.seatProfiles).get('enemy')?.name, '[托管]enemy-a');
+    assert.equal(entry.matchConfig.map.rallyBossOwner, 'enemy2');
+    assert.deepEqual(entry.matchConfig.map.rallyAutoJoin, { owners: ['enemy'], developInterval: 0 });
+});
+
+test('集结玩家副本复用机器人决策，以副本自己的服务端阵容、等级和神器参战', () => {
+    const source = prepare(4);
+    const start = battle([68001], [68002], [68003], [68004]);
+    const units = start.units.map((unit, index) => ({
+        ...unit, unitId: index + 10, artifactId: 69001, artifactLevel: 1,
+        unitType: [ZC_BATTLE_UNIT_TYPE.PlayerCopy, ZC_BATTLE_UNIT_TYPE.Player,
+            ZC_BATTLE_UNIT_TYPE.Monster, ZC_BATTLE_UNIT_TYPE.Player][index],
+        heroes: [{ heroId: unit.heroIds[0], level: index === 0 ? 3 : 1 }],
+    }));
+    const { config } = buildZCClientCombatConfig({
+        ...source, ownerDecks: { enemy: source.enemyDeck.filter(card => card.unitId === '68004') },
+        rules: { ...source.rules, initialGold: 10000 },
+    }, { ...start, units }, 'self', {
+        rallyBattle: true, rallyAutoJoin: { roleIds: ['enemy-c'], developInterval: 1 },
+    });
+    assert.deepEqual(config.map.rallyAutoJoin, { owners: ['enemy'], developInterval: 1 });
+    assert.deepEqual(config.ownerDecks?.enemy?.filter(card => card.unitId).map(card => card.unitId), ['68002']);
+    assert.deepEqual(config.playerDeck.filter(card => card.unitId).map(card => card.unitId), ['68001']);
+    assert.deepEqual(config.aiArtifactIds, { enemy: 69001 });
+    const game = new ZCGameModel(null, () => 0.5, config);
+    game.tick(0.3);
+    assert.equal(game.frameEvents.filter(event => event.owner === 'enemy' && event.op === 1).length, 1);
+    for (let i = 0; i < 7; i++) game.tick(1);
+    assert.ok(game.frameEvents.some(event => event.owner === 'enemy' && event.op === 2));
+    assert.equal(game.frameEvents.some(event => event.owner === 'player' && event.op === 2), false);
+    assert.ok(game.snapshot.playerGold >= 10000, '托管翻地不扣本人的金币');
+});
+
+test('集结显式类型优先，旧服缺类型才使用队伍标记，副本不能冒充主控玩家', () => {
+    const source = prepare(4);
+    const start = battle([68001], [68002]);
+    const units = start.units.map((unit, index) => ({
+        ...unit, unitId: index + 1, artifactId: 69001,
+        unitType: [undefined, ZC_BATTLE_UNIT_TYPE.Player, ZC_BATTLE_UNIT_TYPE.Monster, ZC_BATTLE_UNIT_TYPE.Robot][index],
+    }));
+    const options = { rallyBattle: true, rallyAutoJoin: { roleIds: ['enemy-a', 'enemy-c'], developInterval: 0 } };
+    const { config } = buildZCClientCombatConfig({
+        ...source, npcDeckFromTeam: true, enemyDeck: source.enemyDeck.filter(card => card.unitId === '68004'),
+    }, { ...start, units }, 'self', options);
+    assert.deepEqual(config.map.rallyAutoJoin?.owners, ['enemy']);
+    assert.deepEqual(config.enemyDeck.filter(card => card.unitId).map(card => card.unitId), ['68002']);
+    assert.deepEqual(config.aiArtifactIds, { enemy: 69001, enemy3: 69001 });
+    units[0].unitType = ZC_BATTLE_UNIT_TYPE.PlayerCopy;
+    assert.throws(() => buildZCClientCombatConfig(source, { ...start, units }, 'enemy-a', options), /集结开战名单/);
 });

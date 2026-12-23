@@ -226,10 +226,10 @@ function hasDelegatedWiring(request: string, file: string, scope: string): boole
             && coordinator.includes('this.ports.showReward(result.goods)')
             && /showReward:\s*\(goods\) => \{\s*FW\.ShowReward\(goods\)/.test(page);
     }
-    if (request === 'RequestShopBuy' && file === join(APP_ROOT, 'tower/TowerController.ts')) {
+    if (request === 'RequestShopBuy' && file === join(APP_ROOT, 'tower/TowerRecruitController.ts')) {
         // 防御塔招募用专用结果弹窗，必须把完整奖励列表传到格子，不能再叠一层通用弹窗。
-        const controller = read('tower/TowerController.ts');
-        const composition = read('bootstrap/TowerPopupComposition.ts');
+        const controller = read('tower/TowerRecruitController.ts');
+        const composition = read('bootstrap/TowerRecruitComposition.ts');
         const model = read('tower/TowerRecruitModel.ts');
         const popup = read('tower/TowerRecruitPopup.ts');
         return scope.includes('mergeRewards(outcome.response?.tlCmdGoods ?? [])')

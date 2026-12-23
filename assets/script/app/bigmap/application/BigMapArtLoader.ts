@@ -1,8 +1,9 @@
-import { SpriteFrame } from 'cc';
+import { Prefab, SpriteFrame } from 'cc';
 import type { AssetService } from '../../../core/asset/AssetService';
 import { bundleForPath } from '../../../core/asset/BundleCatalog';
 import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import { spriteFramePathOf } from '../../ArtPaths';
+import { resolveRewardItemArt } from '../../common/RewardItemArt';
 import {
     BIGMAP_RES_ORDER,
     type BigMapResType, type IBigMapBuildingConfig, type IBigMapCampConfig,
@@ -41,6 +42,19 @@ export interface IBigMapArt {
 
     readonly hud: ReadonlyMap<IBigMapHudUiKey, SpriteFrame | null>;
     readonly resources: ReadonlyMap<BigMapResType, SpriteFrame | null>;
+}
+
+export function loadBigMapMonsterModel(assets: AssetService, scope: ResourceScope, path: string): Promise<Prefab> {
+    return assets.load(path, Prefab, { scope });
+}
+
+export async function loadBigMapRewardArt(assets: AssetService, scope: ResourceScope, resId: number) {
+    const art = await resolveRewardItemArt(resId, 0, '');
+    if (scope.disposed) return { frame: null, icon: null };
+    const load = (path: string) => path
+        ? assets.load(spriteFramePathOf(path), SpriteFrame, { scope }) : Promise.resolve(null);
+    const [frame, icon] = await Promise.all([load(art.framePath), load(art.iconPath)]);
+    return { frame, icon };
 }
 
 export async function loadBigMapArt(

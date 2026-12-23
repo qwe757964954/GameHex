@@ -176,21 +176,6 @@ test('八个业务页统一按 CardUpgrade 底部页签规范并收敛资源到 
             }],
         },
         {
-            prefab: 'assets/bundles/main-pages/ui/Role/TabMilitiaTalent.prefab',
-            findBar: (d) => prefabNodeChild(d, d[1], 'MenuBar'),
-            bgSpriteOn: (d, bar) => prefabNodeChild(d, bar, 'Plate'),
-            backName: 'BtnBack',
-            tabs: [{
-                nodeName: 'LevelTab', rightOffset: 153, text: '天赋',
-                iconNodeName: 'LevelEmblem', iconAsset: 'tab_talent_on', iconSize: [52, 52],
-                tabAsset: 'tab_bg_on', labelName: 'LevelTabLabel',
-            }, {
-                nodeName: 'SkinTab', rightOffset: 10, text: '皮肤',
-                iconNodeName: 'SkinEmblem', iconAsset: 'tab_skin_off', iconSize: [52, 52],
-                tabAsset: 'tab_bg_off', labelName: 'SkinTabLabel',
-            }],
-        },
-        {
             prefab: 'assets/bundles/main-pages/ui/Wall/WallPage.prefab',
             findBar: (d) => prefabNodeChild(d, prefabNodeChild(d, d[1], 'Content'), 'Footer'),
             bgSpriteOn: (d, bar) => prefabNodeChild(d, bar, 'Background'),
@@ -244,23 +229,6 @@ test('八个业务页统一按 CardUpgrade 底部页签规范并收敛资源到 
                     nodeName: 'TabForge', rightOffset: 10, text: '强化',
                     bgOnOffNodes: true, iconSize: [48, 52], labelName: 'Label',
                     iconAssetOn: 'tab_strengthen_on', iconAssetOff: 'tab_strengthen_off',
-                },
-            ],
-        },
-        {
-            prefab: 'assets/bundles/main-pages/ui/RoleSkin/RoleSkinPage.prefab',
-            findBar: (d) => prefabNodeChild(d, d[1], 'Footer'),
-            backName: 'Back',
-            tabs: [
-                {
-                    nodeName: 'Talent', rightOffset: 153, text: '天赋',
-                    iconNodeName: 'TabIcon', iconAsset: 'tab_talent_off', iconSize: [52, 52],
-                    tabAsset: 'tab_bg_off', labelName: 'TabLabel',
-                },
-                {
-                    nodeName: 'Skin', rightOffset: 10, text: '皮肤',
-                    iconNodeName: 'TabIcon', iconAsset: 'tab_skin_on', iconSize: [52, 52],
-                    tabAsset: 'tab_bg_on', labelName: 'TabLabel',
                 },
             ],
         },

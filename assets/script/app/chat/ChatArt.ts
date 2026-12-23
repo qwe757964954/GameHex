@@ -1,46 +1,77 @@
-import {
-    CHAT_ART_ROOT,
-    COMMON_ART_ROOT,
-    FRIEND_ART_ROOT,
-    spriteFramePath,
-} from '../ArtPaths';
+import { CHAT_ART_ROOT, spriteFramePath } from '../ArtPaths';
 import { COMMON_SPRITE_TYPE, COMMON_TINT } from '../common/CommonArt';
 
 export const CHAT_ART = {
     emojiPrefix: 'ct_emoji_',
-    blackBox: 'ct_black_box',
-    inputBg: 'ct_input_bg',
-    recruitBg: 'ct_recruit_bg',
-    bubbleBg: 'ct_bubble_bg',
-    joinBtn: 'ui/button/cu_ty_btn21',
-    headBoxRoot: COMMON_ART_ROOT,
-    headBoxName: 'ui/panel/cu_frame_zhikuang06',
-    popupBgRoot: COMMON_ART_ROOT,
-    popupBgName: 'ui/panel/cu_panel_window_01_9gong',
     headFrameName: 'img_Touxiang_01',
-    titleBgRoot: COMMON_ART_ROOT,
-    titleBgName: 'ui/panel/cu_title_brown',
-    tabRoot: FRIEND_ART_ROOT,
-    tabOn: 'fd_tab_on',
-    tabOffRoot: COMMON_ART_ROOT,
-    tabOff: 'ui/button/cu_ty_btn23',
-    sendRoot: COMMON_ART_ROOT,
-    sendName: 'ui/button/cu_ty_btn06',
+    panelBg: 'bg_chat_frame',
+    panelShell: 'bg_chat_panel',
+    headerWood: 'bg_chat_header_wood',
+    contentBg: 'bg_chat_content',
+    cardBg: 'bg_chat_card',
+    cardPlain: 'bg_chat_card_plain',
+    emojiPanelBody: 'bg_emoji_panel_body',
+    emojiPanelTail: 'bg_emoji_panel_tail',
+    popoverMenu: 'bg_popover_menu',
+    bubbleOther: 'bubble_other',
+    bubbleSelf: 'bubble_self',
+    tabOn: 'tab_selected',
+    tabOff: 'tab_normal',
+    backBtn: 'btn_back',
+    yellowBtn: 'btn_yellow_primary',
+    greenBtn: 'btn_green_primary',
+    tanBtn: 'btn_tan_secondary',
+    inputBg: 'bg_input_field',
+    emojiBtnOff: 'btn_emoji_normal',
+    emojiBtnOn: 'btn_emoji_active',
+    atBtn: 'btn_at',
+    infoBtn: 'btn_info',
+    lockIcon: 'icon_lock',
+    avatarBlue: 'avatar_frame_blue',
+    avatarRed: 'avatar_frame_red',
+    avatarGreen: 'avatar_frame_green',
+    levelBadge: 'badge_level',
+    redDot: 'badge_red_dot',
+    dotOnline: 'dot_online',
+    dotOffline: 'dot_offline',
+    tagServer: 'tag_server_blue',
+    tagRecruit: 'tag_recruit_orange',
+    tagRecruitPurple: 'tag_recruit_purple',
 } as const;
 
-export const CHAT_ART_DIRS: Readonly<Record<string, string>> = Object.freeze({
-    [CHAT_ART.bubbleBg]: CHAT_ART_ROOT,
-    [CHAT_ART.blackBox]: CHAT_ART_ROOT,
-    [CHAT_ART.inputBg]: CHAT_ART_ROOT,
-    [CHAT_ART.recruitBg]: CHAT_ART_ROOT,
-    [CHAT_ART.joinBtn]: COMMON_ART_ROOT,
-    [CHAT_ART.headBoxName]: CHAT_ART.headBoxRoot,
-    [CHAT_ART.popupBgName]: CHAT_ART.popupBgRoot,
-    [CHAT_ART.sendName]: CHAT_ART.sendRoot,
-    [CHAT_ART.titleBgName]: CHAT_ART.titleBgRoot,
-});
+const CHAT_ART_NAMES: readonly string[] = Object.freeze(
+    Object.values(CHAT_ART).filter((name) => name !== CHAT_ART.emojiPrefix && name !== CHAT_ART.headFrameName),
+);
 
-export const CHAT_ART_SLICED: ReadonlySet<string> = new Set(Object.keys(CHAT_ART_DIRS));
+export const CHAT_ART_DIRS: Readonly<Record<string, string>> = Object.freeze(
+    CHAT_ART_NAMES.reduce<Record<string, string>>((acc, name) => {
+        acc[name] = CHAT_ART_ROOT;
+        return acc;
+    }, {}),
+);
+
+export const CHAT_ART_SLICED: ReadonlySet<string> = new Set(Object.freeze([
+    CHAT_ART.panelBg,
+    CHAT_ART.headerWood,
+    CHAT_ART.contentBg,
+    CHAT_ART.panelShell,
+    CHAT_ART.cardBg,
+    CHAT_ART.cardPlain,
+    CHAT_ART.emojiPanelBody,
+    CHAT_ART.popoverMenu,
+    CHAT_ART.bubbleOther,
+    CHAT_ART.bubbleSelf,
+    CHAT_ART.tabOn,
+    CHAT_ART.tabOff,
+    CHAT_ART.backBtn,
+    CHAT_ART.yellowBtn,
+    CHAT_ART.greenBtn,
+    CHAT_ART.tanBtn,
+    CHAT_ART.inputBg,
+    CHAT_ART.tagServer,
+    CHAT_ART.tagRecruit,
+    CHAT_ART.tagRecruitPurple,
+]));
 
 export function chatSpriteType(artName: string): number {
     return CHAT_ART_SLICED.has(artName) ? COMMON_SPRITE_TYPE.SLICED : COMMON_SPRITE_TYPE.SIMPLE;

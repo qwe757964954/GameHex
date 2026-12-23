@@ -27,6 +27,7 @@ export interface IFriendRow {
 export enum FriendRowButtonKey {
     Gift = 'gift',
     Gifted = 'gifted',
+    Claim = 'claim',
     Apply = 'apply',
     Applied = 'applied',
     Remove = 'remove',
@@ -49,6 +50,7 @@ export function sendTimesOf(maxTimes: number, usedTimes: number): { readonly lef
 }
 
 export function friendRowButton(row: IFriendRow): IFriendRowButton {
+    if (row.todayReceive && !row.todayTake) return { key: FriendRowButtonKey.Claim, gray: false };
     return row.todaySend ? { key: FriendRowButtonKey.Gifted, gray: true } : { key: FriendRowButtonKey.Gift, gray: false };
 }
 
@@ -340,9 +342,28 @@ export interface IFriendRowTexts {
     readonly applied: string;
     readonly remove: string;
     readonly take: string;
+    readonly claim: string;
+    readonly blocked: string;
     readonly powerPrefix: string;
+    readonly powerInline: string;
     readonly online: string;
+    readonly offlineAgoTemplate: string;
     readonly endNumTemplate: string;
+}
+
+export type FriendActionColor = 'green' | 'yellow' | 'tan';
+
+export type FriendAvatarFrame = 'blue' | 'red' | 'green' | 'muted';
+
+const FRIEND_AVATAR_FRAMES: readonly FriendAvatarFrame[] = Object.freeze(['blue', 'red', 'green']);
+
+export function friendAvatarFrameOf(row: IFriendRow, isBlack: boolean): FriendAvatarFrame {
+    if (isBlack) return 'muted';
+    let hash = 0;
+    for (let index = 0; index < row.id.length; index++) {
+        hash = (hash * 31 + row.id.charCodeAt(index)) >>> 0;
+    }
+    return FRIEND_AVATAR_FRAMES[hash % FRIEND_AVATAR_FRAMES.length] ?? 'blue';
 }
 
 export interface IFriendRowView {
@@ -354,11 +375,15 @@ export interface IFriendRowView {
     readonly durationText: string;
     readonly actionText: string;
     readonly actionGray: boolean;
-    readonly actionColor: 'gold' | 'blue' | 'mute';
+    readonly actionColor: FriendActionColor;
     readonly actionEnabled: boolean;
+    readonly frameColor: FriendAvatarFrame;
+    readonly showOnlineDot: boolean;
+    readonly online: boolean;
     readonly showChat: boolean;
     readonly showAction: boolean;
     readonly showCheck: boolean;
+    readonly showDelete: boolean;
     readonly checkSelected: boolean;
     readonly endNumText: string;
 }
@@ -369,6 +394,7 @@ export interface IFriendRowViewOptions {
     readonly checked: boolean;
     readonly applied: boolean;
     readonly leftSendTimes: number;
+    readonly leftGetTimes: number;
     readonly chatAvailable: boolean;
     readonly endNum?: number;
 }
@@ -382,12 +408,15 @@ export function buildFriendRowView(
     const isTake = kind === 'take';
     const isList = kind === FriendTab.List;
     const isAdd = kind === FriendTab.Add;
+    const isBlack = kind === FriendTab.Black;
+
+    const claimable = isList && row.todayReceive && !row.todayTake;
 
     let actionText: string = texts.remove;
     let actionGray = false;
     if (isList) {
-        actionText = row.todaySend ? texts.gifted : texts.gift;
-        actionGray = row.todaySend;
+        actionText = claimable ? texts.claim : row.todaySend ? texts.gifted : texts.gift;
+        actionGray = !claimable && row.todaySend;
     } else if (isAdd) {
         actionText = options.applied ? texts.applied : texts.apply;
         actionGray = options.applied;
@@ -396,28 +425,43 @@ export function buildFriendRowView(
     }
 
     let actionEnabled = true;
-    if (isList) actionEnabled = !row.todaySend && canSendMore(options.leftSendTimes);
+    if (isList) actionEnabled = claimable ? options.leftGetTimes > 0 : !row.todaySend && canSendMore(options.leftSendTimes);
     else if (isAdd) actionEnabled = !options.applied;
 
     const duration = onlineTextOf(row, options.nowMs);
-    const durationText = isList ? (duration.kind === FriendOnlineText.Online ? texts.online : duration.text) : '';
+    let durationText = isBlack ? texts.blocked : '';
+    if (isList) {
+        durationText = duration.kind === FriendOnlineText.Online
+            ? texts.online
+            : duration.text ? formatOne(texts.offlineAgoTemplate, duration.text) : '';
+    }
 
     const powerNumber = row.power === '' ? '0' : row.power;
+    const inlinePower = `${texts.powerInline}${powerNumber}`;
+    const colonPower = `${texts.powerPrefix}${powerNumber}`;
+
+    let actionColor: FriendActionColor = 'green';
+    if (claimable) actionColor = 'yellow';
+    else if (isBlack) actionColor = 'tan';
 
     return {
         id: row.id,
         name: row.name,
         level: String(row.level),
-        powerText: `${texts.powerPrefix}${powerNumber}`,
+        powerText: isList || isBlack ? inlinePower : colonPower,
         avatarId: row.avatarId,
         durationText,
         actionText,
         actionGray,
-        actionColor: !isList && !isAdd && !isTake ? 'blue' : actionGray ? 'mute' : 'gold',
+        actionColor,
         actionEnabled,
+        frameColor: friendAvatarFrameOf(row, isBlack),
+        showOnlineDot: isList,
+        online: row.online,
         showChat: isList && !options.deleteMode && options.chatAvailable,
         showAction: !(isList && options.deleteMode),
         showCheck: isList && options.deleteMode,
+        showDelete: isList && options.deleteMode,
         checkSelected: options.checked,
         endNumText: isTake ? formatOne(texts.endNumTemplate, options.endNum ?? 0) : '',
     };
@@ -442,12 +486,12 @@ export interface IFriendLayout {
     readonly removeCountText: string;
     readonly showBatchRemove: boolean;
     readonly batchRemoveText: string;
-    readonly batchRemoveGold: boolean;
     readonly showSendOneKey: boolean;
     readonly showGetEnd: boolean;
     readonly showRemoveOneKey: boolean;
     readonly showRefresh: boolean;
     readonly showApplyList: boolean;
+    readonly showTagRow: boolean;
     readonly showSearch: boolean;
 }
 
@@ -488,12 +532,12 @@ export function resolveFriendLayout(input: IFriendLayoutInput): IFriendLayout {
         removeCountText: isList ? formatOne(texts.removeSelect, input.removeCount) : '',
         showBatchRemove: isList,
         batchRemoveText: deleteMode ? texts.batchRemoveBack : texts.batchRemove,
-        batchRemoveGold: !deleteMode,
         showSendOneKey: isList && !deleteMode,
         showGetEnd: isList && !deleteMode,
         showRemoveOneKey: isList && deleteMode,
         showRefresh: isAdd,
         showApplyList: isAdd,
+        showTagRow: isAdd,
         showSearch: isAdd,
     };
 }

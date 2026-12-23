@@ -14,8 +14,9 @@ export interface GuideProgressData {
     readonly playedEventSteps?: readonly string[];
     readonly dialogProgress?: readonly GuideDialogProgress[];
     readonly pendingEventStepId?: string;
-    readonly introVideoSeen?: boolean;
 }
+
+const DIALOG_PROGRESS_LIMIT = 8;
 
 export interface GuideCompletion {
     readonly step: GuideStep;
@@ -103,7 +104,7 @@ export class GuideProgress {
     }
 
     private trimDialogProgress(): void {
-        while (this.dialogProgress.size > 8) {
+        while (this.dialogProgress.size > DIALOG_PROGRESS_LIMIT) {
             const oldest = this.dialogProgress.keys().next().value;
             if (oldest === undefined) break;
             this.dialogProgress.delete(oldest);

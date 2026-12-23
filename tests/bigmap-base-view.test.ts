@@ -72,7 +72,7 @@ interface IView {
     onDisable(): void;
 }
 function harness(options: {
-    buildingConfigs?: ReadonlyMap<number, { canMove: boolean }>;
+    buildingConfigs?: ReadonlyMap<number, { canMove: boolean; visualScale?: number }>;
     moveableHexIds?: readonly number[];
 } = {}) {
     class Plot {}
@@ -98,7 +98,7 @@ function harness(options: {
                 text: {}, muted: {}, gold: {}, dark: {}, cyan: {},
                 selectOuter: {}, selectInner: {}, placeOk: {}, placeBad: {},
                 glowFill: {}, ringUnder: {}, ringDone: {}, ringUrgent: {},
-                plotArea: {}, plotFootprint: {},
+                plotArea: {}, plotFootprint: {}, plotLocked: {}, placeLocked: {},
             },
             requireBigMapTransform: (n: MockNode) => n.getComponent(Transform),
             createBigMapSprite: (name: string, parent: MockNode) => createNode(name, parent, 80, 80).addComponent(Sprite),
@@ -223,6 +223,50 @@ test('可放置区与 ghost 足迹分成两档颜色：一块浅、一块浅绿�
     render({ ui: { pendingBuildingId: 0 } });
     assert.equal(spriteOf(footprint[0]).node.active, false);
     assert.equal(spriteOf(0).node.active, false);
+});
+
+test('建造态铺满整片建造区：未解锁格暗色可见，确认按钮跟随落点', () => {
+    const { view, render, cells } = harness();
+    const lockedIds = [0, 1, 2, 3, 4];
+    const unlockedPlotHexIds = cells.filter((cell) => !lockedIds.includes(cell.hexId)).map((cell) => cell.hexId);
+    const selectionLayerOf = () => (view as unknown as { selectionLayer: Graphics }).selectionLayer;
+    const spriteOf = (hexId: number) => (view as unknown as {
+        terrainByHex: Map<number, { node: { active: boolean }; color: unknown }>;
+    }).terrainByHex.get(hexId)!;
+    render({ ui: { pendingBuildingId: 2 }, unlockedPlotHexIds, plotRows: 20, plotCols: 20 });
+    for (const hexId of lockedIds) {
+        assert.equal(spriteOf(hexId).node.active, true, `未解锁格 ${hexId} 也要显示（用户口径：完整范围）`);
+        assert.notEqual(spriteOf(hexId).color, spriteOf(10).color, '未解锁格用暗色，和已开放格一眼可分');
+    }
+    assert.equal(selectionLayerOf().strokes, 399,
+        '整片建造区都描边：已解锁格按可放性描色，未解锁格描暗色');
+
+    // 确认按钮跟随：返回落点格心下方、含相机偏移的父节点坐标。
+    render({ ui: { pendingBuildingId: 2, aimPlotHexId: 211 }, unlockedPlotHexIds, plotRows: 20, plotCols: 20 });
+    const point = (view as unknown as { confirmPointInParent(): { x: number; y: number } | null }).confirmPointInParent();
+    const hex = view.layout.points.get(211)!;
+    assert.ok(point, '有落点时必须给出按钮位置');
+    assert.ok(Math.abs(point.x - (view.camera.x + hex.x * view.camera.zoom)) < 0.01);
+    assert.ok(point.y < view.camera.y + hex.y * view.camera.zoom, '按钮落在落点下方');
+});
+
+test('建筑视觉缩放 visualScale 只放大图标绘制，不改占格数', () => {
+    // 主城配 visualScale=1.5，图标应比 1.0 时更大；占格足迹（footprint）不受影响。
+    const normal = harness({ buildingConfigs: new Map([[1, { canMove: true, visualScale: 1 }]]) });
+    const scaled = harness({ buildingConfigs: new Map([[1, { canMove: true, visualScale: 1.5 }]]) });
+    const iconSize = (view: IView) => {
+        const icon = view.slots.get(210)!.icon.node;
+        return icon.getComponent(Transform)!;
+    };
+    normal.view.focusOn(210);
+    scaled.view.focusOn(210);
+    const base = iconSize(normal.view);
+    const big = iconSize(scaled.view);
+    assert.ok(big.width > base.width, 'visualScale=1.5 的图标应比 1.0 宽');
+    assert.ok(Math.abs(big.width / base.width - 1.5) < 0.01, '宽度应按 1.5 倍放大');
+    assert.ok(Math.abs(big.height / base.height - 1.5) < 0.01, '高度应按 1.5 倍放大');
+    // 占格数来自配置 occupyHex，与视觉缩放无关；足迹仍是原样。
+    assert.equal(normal.view.layout.points.size, scaled.view.layout.points.size);
 });
 
 test('缩放后点击资源图标仍能收取，拖动到图标松手不误收取', () => {

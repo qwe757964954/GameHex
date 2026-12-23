@@ -102,6 +102,11 @@ test('a stage victory stays owned locally, never sends passCell, and waits for a
     const first = createHarness({ store, gateway: createFakeGateway({ fetch }) });
     first.presenter.start();
     await flush();
+    // 探索等待从回到地图开始计时：先进入探索中，而不是直接占领。
+    assert.equal(first.presenter.state.progress?.isOwned(1), false);
+    assert.notEqual(first.presenter.state.progress?.explorationAt(1), null);
+    first.presenter.fastTick(Date.now() + 3000);
+    await flush();
     // 🔴 关卡通关不发 passCell —— 发了只会被「章节格子非资源类型」拒绝。
     assert.equal(first.gatewayCalls.pass, 0);
     assert.equal(first.presenter.state.progress?.isOwned(1), true);
@@ -132,7 +137,11 @@ test('offline victory is retained, retries the unlock, and never sends passCell'
     } }) });
     h.presenter.start();
     await flush();
-    // 本地立即记为已占领（乐观展示）。
+    assert.equal(h.presenter.state.progress?.isOwned(1), false);
+    assert.notEqual(h.presenter.state.progress?.explorationAt(1), null);
+    h.presenter.fastTick(Date.now() + 3000);
+    await flush();
+    // 本地记为已占领（乐观展示）。
     assert.equal(h.presenter.state.progress?.isOwned(1), true);
     // 服务端快照缺解锁 ⇒ 补 unlock（让服务端知道这格），但不发 passCell。
     assert.equal(h.gatewayCalls.unlock, 1);
@@ -157,6 +166,8 @@ test('offline victory retries the missing unlock and then waits for the server p
     } }) });
     h.presenter.start();
     await flush();
+    h.presenter.fastTick(Date.now() + 3000);
+    await flush();
     // 只补 unlock；passCell 一次都不发（服务端会主动下发通关状态）。
     assert.deepEqual(writes, ['unlock:1']);
 });
@@ -175,6 +186,8 @@ test('the pending pass is saved before any request and survives a dispose during
     };
     const h = createHarness({ store, gateway });
     h.presenter.start();
+    await flush();
+    h.presenter.fastTick(Date.now() + 3000);
     await flush();
     // 补解锁在途时关页 ⇒ 安全，不崩、不弹错误 tip。
     h.presenter.dispose();
@@ -237,11 +250,11 @@ test('a server-pushed CellInfo confirms the pending pass without sending passCel
     } }) });
     h.presenter.start();
     await flush();
-    // 战斗胜利：本地已占领、待确认、不发 passCell。
-    assert.equal(h.presenter.state.progress?.isOwned(1), true);
-    assert.deepEqual(h.presenter.state.progress?.pendingPassCells, [1]);
+    // 战斗胜利：先进入探索等待，未占领也不发 passCell。
+    assert.equal(h.presenter.state.progress?.isOwned(1), false);
+    assert.deepEqual(h.presenter.state.progress?.pendingPassCells, []);
     assert.equal(h.gatewayCalls.pass, 0);
-    // 服务端主动下发完整快照（含通关 1）⇒ 清待确认、刷新，仍不发 passCell。
+    // 服务端主动下发完整快照（含通关 1）⇒ 直接占领、清待确认，仍不发 passCell。
     h.presenter.applyCellInfoState({ levelChapter: 1, rewardState: 0, unlockCells: [1], passCells: [1] });
     assert.deepEqual(h.presenter.state.progress?.pendingPassCells, []);
     assert.equal(h.presenter.state.progress?.isOwned(1), true);
@@ -515,8 +528,12 @@ test('a stored victory resumes an exploration; it is claimed locally and waits f
     });
     h.presenter.start();
     await flush();
-    // loadChapter 末尾的 settleProgress(now) 用真实时间，到期的探索当场被领走 ⇒
-    // 加载完成后格子已占领；但不再发 passCell（等服务端主动下发），待确认记录保留。
+    // 探索等待从回到地图开始：不再用旧的 resolvedAt 直接判到期。
+    assert.equal(h.presenter.state.progress?.isOwned(1), false);
+    assert.notEqual(h.presenter.state.progress?.explorationAt(1), null);
+    h.presenter.fastTick(Date.now() + 3000);
+    await flush();
+    // 到期后由本地领走占领，不发 passCell（等服务端主动下发），待确认记录保留。
     assert.equal(h.presenter.state.progress?.isOwned(1), true);
     assert.equal(h.gatewayCalls.pass, 0);
     assert.deepEqual(h.presenter.state.progress?.pendingPassCells, [1]);
@@ -601,6 +618,8 @@ test('首次打通最终首领，战斗返回仍自动进入下一章一次', as
     try {
         h.presenter.start();
         await flush();
+        h.presenter.fastTick(Date.now() + 3000);
+        await flush();
         assert.deepEqual(h.loaderCalls, [1, 2]);
         assert.equal(h.presenter.state.chapterId, 2);
         assert.equal(h.storeCalls.clearBattle, 1);
@@ -635,6 +654,8 @@ test('首次打通最终首领但章节快照未含下一章：刷新章节信�
     });
     try {
         h.presenter.start();
+        await flush();
+        h.presenter.fastTick(Date.now() + 3000);
         await flush();
         assert.equal(refreshes, 1, '章节通关但快照里没有下一章时要主动刷新 ChapterInfo');
         assert.deepEqual(h.loaderCalls, [1, 2], '刷新到下一章后自动载入新解锁章节');

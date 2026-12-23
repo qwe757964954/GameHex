@@ -39,6 +39,11 @@ export interface IMailDetail {
     readonly rewards: readonly IMailReward[];
 }
 
+function mailSendTimeMs(raw: unknown): number {
+    const value = toCount(raw);
+    return value < 1e12 ? value * 1000 : value;
+}
+
 export function normalizeMailRow(raw: unknown): IMailRow | null {
     if (!raw || typeof raw !== 'object') return null;
     const cmd = raw as Record<string, unknown>;
@@ -48,7 +53,7 @@ export function normalizeMailRow(raw: unknown): IMailRow | null {
         id,
         read: cmd.read === true,
         take: cmd.take === true,
-        sendTime: toCount(cmd.sendTime) * 1000,
+        sendTime: mailSendTimeMs(cmd.sendTime),
         title: typeof cmd.title === 'string' ? cmd.title : '',
     };
 }
@@ -110,7 +115,9 @@ export function dayStart(ms: number): number {
 }
 
 export interface IMailRowViewTexts {
-    readonly readText: string;
+    readonly remainingDays: string;
+    readonly takenText: string;
+    readonly rowStatus: string;
     readonly timeDays: string;
     readonly timeHours: string;
     readonly timeMinutes: string;
@@ -119,6 +126,29 @@ export interface IMailRowViewTexts {
 
 function fillTimeText(template: string, value: number): string {
     return typeof template === 'string' ? template.replace(/\{0\}/g, String(value)) : '';
+}
+
+function fillStatusText(template: string, ...values: readonly string[]): string {
+    if (typeof template !== 'string') return '';
+    return template.replace(/\{(\d+)\}/g, (raw, index: string) => {
+        const value = values[Number(index)];
+        return value === undefined ? raw : value;
+    });
+}
+
+export interface IMailRemain {
+    readonly days: number;
+    readonly hours: number;
+    readonly ms: number;
+}
+
+export function mailRemainOf(sendTimeMs: number, nowMs: number, validDays: number): IMailRemain {
+    const valid = Number.isFinite(validDays) && validDays > 0 ? validDays : MAIL_VALID_DAYS_DEFAULT;
+    if (!Number.isFinite(sendTimeMs) || sendTimeMs <= 0) return { days: 0, hours: 0, ms: 0 };
+    const now = Number.isFinite(nowMs) && nowMs > 0 ? nowMs : 0;
+    const ms = Math.max(0, sendTimeMs + valid * MS_PER_DAY - now);
+    const totalHours = Math.floor(ms / 3600000);
+    return { days: Math.floor(totalHours / 24), hours: totalHours % 24, ms };
 }
 
 export function mailTimeText(sendTimeMs: number, nowMs: number, texts: IMailRowViewTexts): string {
@@ -157,13 +187,17 @@ export function autoDeleteArgs(config: IMailConfig): readonly [number, number] {
 
 export const MAIL_REWARD_SLOT_COUNT = 8;
 
-export const MAIL_REWARD_LIST_WIDTH = 515;
-export const MAIL_REWARD_LIST_HEIGHT = 100;
-export const MAIL_REWARD_SLOT_SIZE = 90;
-export const MAIL_REWARD_SLOT_GAP = 10;
+export const MAIL_REWARD_LIST_WIDTH = 512;
+export const MAIL_REWARD_LIST_HEIGHT = 110;
+export const MAIL_REWARD_SLOT_SIZE = 108;
+export const MAIL_REWARD_SLOT_GAP = 16;
 
-export const MAIL_CONTENT_HEIGHT_WITH_REWARD = 400;
-export const MAIL_CONTENT_HEIGHT_NO_REWARD = 580;
+export const MAIL_LETTER_WIDTH = 530;
+export const MAIL_LETTER_HEIGHT_WITH_REWARD = 256;
+export const MAIL_LETTER_HEIGHT_NO_REWARD = 396;
+
+export const MAIL_CONTENT_HEIGHT_WITH_REWARD = 192;
+export const MAIL_CONTENT_HEIGHT_NO_REWARD = 332;
 
 export function plainMailContent(content: string): string {
     return typeof content === 'string' ? content.split('<br/>').join('\n') : '';
@@ -211,7 +245,7 @@ export function normalizeMailDetail(raw: unknown): IMailDetail | null {
         content: typeof cmd.content === 'string' ? cmd.content : '',
         read: cmd.read === true,
         take: cmd.take === true,
-        sendTime: toCount(cmd.sendTime) * 1000,
+        sendTime: mailSendTimeMs(cmd.sendTime),
         rewards: mailRewardsOf(cmd.cmdGoodsList),
     };
 }
@@ -224,8 +258,8 @@ export interface IMailRowView {
     readonly id: string;
     readonly title: string;
     readonly timeText: string;
+    readonly subText: string;
     readonly state: number;
-    readonly stateText: string;
     readonly takeable: boolean;
 }
 
@@ -233,14 +267,18 @@ export function buildMailRowView(
     row: IMailRow,
     texts: IMailRowViewTexts,
     nowMs: number,
+    validDays: number = MAIL_VALID_DAYS_DEFAULT,
 ): IMailRowView {
     const state = mailStateOf(row);
+    const timeText = mailTimeText(row.sendTime, nowMs, texts);
+    const remain = mailRemainOf(row.sendTime, nowMs, validDays);
+    const statusText = state === MAIL_STATE_TAKEN ? texts.takenText : fillTimeText(texts.remainingDays, remain.days);
     return {
         id: row.id,
         title: typeof row.title === 'string' ? row.title : '',
-        timeText: mailTimeText(row.sendTime, nowMs, texts),
+        timeText,
+        subText: fillStatusText(texts.rowStatus, timeText, statusText),
         state,
-        stateText: state === MAIL_STATE_READ ? texts.readText : '',
         takeable: !row.take,
     };
 }

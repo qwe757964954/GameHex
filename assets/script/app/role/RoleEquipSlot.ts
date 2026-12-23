@@ -2,6 +2,7 @@ import { _decorator, Button, CCInteger, Component, Label, Node, Sprite, SpriteFr
 import { EventMgr } from '../../framework/event/EventMgr';
 import { RedDot } from '../common/RedDot';
 import { RoleEvent, RoleIntent } from './RoleEvents';
+import { ROLE_TEXTS } from './RoleTexts';
 import { ROLE_EQUIP_ICON_SCALE, roleEquipIconScale } from './RoleTypes';
 
 const { ccclass, property } = _decorator;
@@ -19,6 +20,12 @@ export class RoleEquipSlot extends Component {
 
     @property({ type: Label, tooltip: '装备等级（空位隐藏）' })
     private levelLabel: Label = null!;
+
+    @property({ type: Node, tooltip: 'RankTag：左上角阶数牌（空位或阶数<=0 隐藏）' })
+    private rankTag: Node = null!;
+
+    @property({ type: Label, tooltip: 'RankTag/RankLabel：阶数文字（{rank}阶）' })
+    private rankLabel: Label = null!;
 
     @property({ type: Button, tooltip: 'com_goods：格子本体按钮（点开该部位详情）' })
     goodsButton: Button = null!;
@@ -67,7 +74,7 @@ export class RoleEquipSlot extends Component {
         }
     }
 
-    render(frame: SpriteFrame | null, icon: SpriteFrame | null, level: number, hasEquip: boolean, iconKey = ''): void {
+    render(frame: SpriteFrame | null, icon: SpriteFrame | null, level: number, hasEquip: boolean, iconKey = '', rank = 0): void {
         const iconScale = roleEquipIconScale(iconKey);
         this.iconSprite.node.setScale(iconScale, iconScale, 1);
 
@@ -80,5 +87,9 @@ export class RoleEquipSlot extends Component {
         const text = hasEquip && level > 0 ? `Lv.${level}` : '';
         this.levelLabel.string = text;
         this.levelLabel.node.active = text !== '';
+
+        const rankText = hasEquip && rank > 0 ? ROLE_TEXTS.equipRank(rank) : '';
+        this.rankLabel.string = rankText;
+        this.rankTag.active = rankText !== '';
     }
 }

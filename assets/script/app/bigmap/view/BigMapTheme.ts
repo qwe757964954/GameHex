@@ -81,14 +81,18 @@ export const BIGMAP_SKIN_COLORS = Object.freeze({
     selectInner: Object.freeze(new Color(255, 202, 92, 255)),
     placeOk: Object.freeze(new Color(24, 92, 40, 235)),
     placeBad: Object.freeze(new Color(122, 26, 26, 235)),
+    placeLocked: Object.freeze(new Color(110, 110, 110, 150)),
+    placeConfirmDisabled: Object.freeze(new Color(255, 255, 255, 140)),
     glowFill: Object.freeze(new Color(255, 226, 150, 64)),
 
     plotArea: Object.freeze(new Color(255, 255, 255, 80)),
+    plotLocked: Object.freeze(new Color(96, 96, 96, 48)),
 
     plotFootprint: Object.freeze(new Color(150, 233, 150, 140)),
     ringUnder: Object.freeze(new Color(28, 24, 18, 150)),
-    ringDone: Object.freeze(new Color(255, 202, 92, 255)),
-    ringUrgent: Object.freeze(new Color(255, 140, 90, 255)),
+    // 游戏内统一绿色进度：与战斗掉落宝箱读条同一档绿 [148,240,76]。
+    ringDone: Object.freeze(new Color(148, 240, 76, 255)),
+    ringUrgent: Object.freeze(new Color(148, 240, 76, 255)),
 } as const);
 
 export const BIGMAP_HUD_COLORS = Object.freeze({

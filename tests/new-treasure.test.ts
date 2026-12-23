@@ -227,7 +227,22 @@ function createChestBar(views: ChestSlotView[]): ChestBar {
         if (name === '../../framework/event/EventMgr') return { EventMgr: { instance: { emit() {} } } };
         if (name === './ChestEvents') return { CHEST_EVENTS: {} };
         if (name === './MainHudMotion') return {};
-        if (name === '../guide/ui/GuideFocusAnchor') return { GuideFocusAnchor: class {} };
+        if (name === '../guide/ui/GuideFocusAnchor') {
+            class GuideFocusAnchorStub {
+                key = ''; alsoKey = ''; handKey = ''; hideHand = false;
+                setFocus(key: string) { this.key = key; return this; }
+                clearFocus() { this.key = ''; this.alsoKey = ''; this.handKey = ''; this.hideHand = false; return this; }
+                static attach(node: { getComponent: (type: unknown) => unknown; addComponent: (type: new () => unknown) => unknown }, key: string) {
+                    const anchor = (node.getComponent(GuideFocusAnchorStub) ?? node.addComponent(GuideFocusAnchorStub)) as GuideFocusAnchorStub;
+                    anchor.setFocus(key);
+                    return anchor;
+                }
+                static clearOn(node: { getComponent: (type: unknown) => unknown }) {
+                    (node.getComponent(GuideFocusAnchorStub) as GuideFocusAnchorStub | null)?.clearFocus();
+                }
+            }
+            return { GuideFocusAnchor: GuideFocusAnchorStub };
+        }
         if (name === './ChestGuideConfig') return { CHEST_GUIDE_FOCUS: { unlock: 'MainChest/Unlock' } };
         throw new Error(`Unexpected import: ${name}`);
     } });

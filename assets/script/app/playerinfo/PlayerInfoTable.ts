@@ -157,6 +157,7 @@ export interface IOtherEquipEntry {
     readonly quality: number;
     readonly level: number;
     readonly gemCount: number;
+    readonly gemOrders?: readonly number[];
 }
 
 export enum OtherListType {

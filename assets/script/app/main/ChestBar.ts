@@ -177,13 +177,8 @@ export class ChestBar extends Component {
         for (const slot of this.slots) {
             const node = slot.guideAnchorNode();
             if (!node?.isValid) continue;
-            const anchor = node.getComponent(GuideFocusAnchor) ?? node.addComponent(GuideFocusAnchor);
-            const key = slot === target ? CHEST_GUIDE_FOCUS.unlock : '';
-            if (anchor.key === key) continue;
-            anchor.key = key;
-            anchor.alsoKey = '';
-            anchor.handKey = '';
-            if (key) anchor.shownAt = Date.now();
+            if (slot === target) GuideFocusAnchor.attach(node, CHEST_GUIDE_FOCUS.unlock);
+            else GuideFocusAnchor.clearOn(node);
         }
     }
 

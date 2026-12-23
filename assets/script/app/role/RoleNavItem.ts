@@ -14,7 +14,7 @@ export class RoleNavItem extends Component {
     @property({ type: CCInteger, tooltip: '导航 id：1 皮肤 / 2 民兵 / 3 金矿 / 4 近卫 / 5 预览 / 6 宝物 / 7 主公技' })
     navId: RoleNavId = 1;
 
-    @property({ type: Node, tooltip: 'LockIcon：未解锁时显示的右上角锁（与底栏 TabButton 同一张 chest_lock）' })
+    @property({ type: Node, tooltip: 'LockIcon：未解锁时显示的锁（蓝湖角色界面 icon_lock_02，居中覆盖在导航图标上）' })
     lockIcon: Node | null = null;
 
     private locked = false;

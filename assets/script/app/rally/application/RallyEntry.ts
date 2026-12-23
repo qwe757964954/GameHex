@@ -4,6 +4,8 @@ import { EventMgr } from '../../../framework/event/EventMgr';
 import { FW } from '../../../framework/FW';
 import { PopupCloseReason } from '../../../framework/ui/PopupDef';
 import { PopupManager } from '../../../framework/ui/PopupManager';
+import { LineupBoardPage } from '../../card/LineupBoardPage';
+import { cardRepository } from '../../card/CardRepository';
 import { RallyAutoJoinModel } from '../model/RallyAutoJoinModel';
 import type { IRallyDamageBonusTier } from '../model/RallyRules';
 import { RallyTeamModel } from '../model/RallyTeamModel';
@@ -39,9 +41,12 @@ export interface IRallyEntryOptions {
     readonly monsterCost?: (targetId: number) => number;
     readonly targetName?: (targetId: number) => string;
     readonly targetTiers?: (targetId: number) => readonly IRallyDamageBonusTier[];
+    readonly targetCoord?: (targetId: number) => string;
+    readonly targetModelPath?: (targetId: number) => string;
     readonly lineupAttr?: () => CmdBattleRoleAttr | null;
     readonly inviteTargets?: () => Promise<readonly IRallyInviteTarget[]>;
     readonly invalidateAction?: () => void;
+    readonly onAutoJoinChange?: (open: boolean) => void;
 }
 
 export class RallyEntry {
@@ -51,11 +56,13 @@ export class RallyEntry {
     readonly autoJoinModel: RallyAutoJoinModel;
     readonly controller: RallyController;
     private disposed = false;
+    private autoJoinOpen: boolean | null = null;
     private teamShown = false;
     private listShown = false;
     private autoJoinShown = false;
     private invitePickerShown = false;
     private inviteAnswerShown = false;
+    private lineupEditing = false;
 
     constructor(private readonly options: IRallyEntryOptions) {
         this.scope = new ResourceScope('rally-session');
@@ -74,6 +81,9 @@ export class RallyEntry {
             stamina: options.stamina,
             targetName: options.targetName,
             targetTiers: options.targetTiers,
+            targetCoord: options.targetCoord,
+            targetModelPath: options.targetModelPath,
+            lineupPower: () => cardRepository.getCachedLineupPower(),
             lineupAttr: options.lineupAttr,
             inviteTargets: options.inviteTargets ?? (() => loadRallyInviteTargets(options.selfRoleId)),
             invalidateAction: options.invalidateAction,
@@ -128,13 +138,50 @@ export class RallyEntry {
     private onRender(event?: IRallyRenderEvent): void {
         if (this.disposed || !event || event.scope !== this.controller.eventScope) return;
         this.syncPopups(event.state);
+        this.syncAutoJoinState(event.state);
+    }
+
+    private syncAutoJoinState(state: IRallyViewState): void {
+        const open = state.autoJoin.open;
+        if (open === this.autoJoinOpen) return;
+        this.autoJoinOpen = open;
+        if (this.options.onAutoJoinChange) this.options.onAutoJoinChange(open);
     }
 
     private onCommand(event?: IRallyViewCommandEvent): void {
         if (this.disposed || !event || event.scope !== this.controller.eventScope) return;
+        if (event.command.kind === RallyViewCommand.EditLineup) {
+            void this.openLineupEditor();
+            return;
+        }
         if (event.command.kind !== RallyViewCommand.Notice) return;
         const text = rallyNoticeText(event.command.notice);
         if (text) FW.showTip(text);
+    }
+
+    private async openLineupEditor(): Promise<void> {
+        if (this.lineupEditing) return;
+        this.lineupEditing = true;
+        try {
+            const popup = await LineupBoardPage.open({
+                scope: this.scope,
+                closeOnBlank: false,
+                onClose: () => {
+                    this.lineupEditing = false;
+                    if (!this.disposed && !this.autoJoinModel.isOpen) void this.refreshLineupAfterEdit();
+                },
+            });
+            if (!popup) this.lineupEditing = false;
+        } catch (error) {
+            this.lineupEditing = false;
+            if (!this.disposed) console.warn('[RallyEntry] 出战方案打开失败', error);
+        }
+    }
+
+    private async refreshLineupAfterEdit(): Promise<void> {
+        await cardRepository.refreshLineupPower();
+        if (this.disposed || this.autoJoinModel.isOpen) return;
+        this.sendIntent({ kind: RallyIntent.RefreshAutoJoinLineup });
     }
 
     private syncPopups(state: IRallyViewState): void {

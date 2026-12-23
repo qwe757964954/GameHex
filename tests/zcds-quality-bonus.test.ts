@@ -310,11 +310,13 @@ test('ZCGameModel：玩家席位带 qualityBonusRates（只统计兵营卡），
     configureZCMap(JSON.parse(readFileSync('tests/fixtures/zcds-legacy-map.json', 'utf8')));
     const base = captureZCMatchConfig();
     const gradeProModifier: ZCPvpRarityModifier = { 1: 3, 2: 3 };
-    const makeModel = (deck: readonly ZCDeckCard[]) => {
+    const makeModel = (deck: readonly ZCDeckCard[], copy?: readonly ZCDeckCard[]) => {
         const config: ZCMatchConfig = {
             ...base,
             rules: { ...base.rules, enemyAiIntervalSeconds: 10000 },
-            ownerDecks: { [ZCOwner.Player]: deck },
+            map: copy ? { ...base.map, rallyBossOwner: ZCOwner.Enemy2,
+                rallyAutoJoin: { owners: [ZCOwner.Enemy], developInterval: 0 } } : base.map,
+            ownerDecks: { [ZCOwner.Player]: deck, [ZCOwner.Enemy]: copy },
             gradeProModifier,
         };
         const snapshot = ZCGameModel.createInitialState(() => 0.1, config);
@@ -339,6 +341,11 @@ test('ZCGameModel：玩家席位带 qualityBonusRates（只统计兵营卡），
     // 只有 2 紫 + 1 金：未达标位 ⇒ 玩家仍返回 null（原表 + 保底）
     const weak = makeModel([realCard('p1', 3), realCard('p2', 3), realCard('g1', 4)]);
     assert.equal(rulesOf(weak, ZCOwner.Player), null);
+
+    const managed = makeModel([], deck);
+    assert.equal(rulesOf(managed, ZCOwner.Player), null);
+    assert.deepEqual(rulesOf(managed, ZCOwner.Enemy), { qualityBonusRates: { 3: 0.5, 4: 1 } });
+    assert.equal(rulesOf(makeModel(deck, []), ZCOwner.Enemy), null, '托管使用自己的卡组，保留金色保底');
 });
 
 test('接线守卫：两种入口都走 buildLineupQualityBonusView → 同一弹窗，且弹窗/预制体绑定齐全', () => {
@@ -348,6 +355,7 @@ test('接线守卫：两种入口都走 buildLineupQualityBonusView → 同一�
     const lineupController = read('assets/script/app/card/CardLineupController.ts');
     const mainComposition = read('assets/script/app/bootstrap/main/MainPageComposition.ts');
     assert.match(lineupPage, /qualityBonusButton\.node\.on\(Button\.EventType\.CLICK, this\.onQualityBonusClick, this\)/);
+    assert.match(lineupPage, /qualityBonusIconButton\.node\.on\(Button\.EventType\.CLICK, this\.onQualityBonusClick, this\)/);
     assert.match(lineupPage, /CardLineupIntent\.OpenQualityBonus/);
     assert.match(lineupController, /buildLineupQualityBonusView\(data\.deck, getPvpQualityBonuses\(\)\)/);
     assert.match(lineupController, /kind: CardLineupOutput\.OpenQualityBonus, view/);
@@ -379,7 +387,10 @@ test('接线守卫：两种入口都走 buildLineupQualityBonusView → 同一�
             assert.equal(component._target, null);
         }
     };
-    checkPrefabButton('assets/bundles/main-pages/ui/card/CardLineup.prefab', [['qualityBonusButton', 'QualityLabel']]);
+    checkPrefabButton('assets/bundles/main-pages/ui/card/CardLineup.prefab', [
+        ['qualityBonusButton', 'QualityLabel'],
+        ['qualityBonusIconButton', 'Star'],
+    ]);
     checkPrefabButton('assets/bundles/main-pages/ui/card/LineupBoard.prefab', [
         ['qualityBonusButton', 'QualityLabel'],
         ['qualityBonusIconButton', 'QualityIcon'],
@@ -422,6 +433,31 @@ test('接线守卫：两种入口都走 buildLineupQualityBonusView → 同一�
         for (const ref of script[labelsKey]) assert.equal(popup[ref.__id__].__type__, 'cc.Label');
         for (const ref of script[statesKey]) assert.equal(popup[ref.__id__].__type__, 'cc.Label');
     }
+    // 2026-12-22 改版新增：关闭按钮、档位进度数字与进度条填充
+    const closeComp = popup[script.closeButton.__id__];
+    assert.equal(closeComp.__type__, 'cc.Button', 'closeButton 必须绑 cc.Button');
+    assert.equal(popup[closeComp.node.__id__]._name, 'CloseButton', 'closeButton 必须挂在 CloseButton');
+    assert.equal(closeComp._transition, 0, '关闭按钮用 NONE 过渡');
+    assert.equal(closeComp._target, null);
+    assert.match(pageSource, /this\.closeButton\.node\.on\(Button\.EventType\.CLICK, this\.closeByButton, this\)/);
+    assert.match(pageSource, /fill\.width = TIER_PROGRESS_WIDTH \* tier\.progress/);
+    assert.match(pageSource, /tier\.progressCurrent/);
+    for (const [countsKey, fillsKey] of [['purpleTierCounts', 'purpleTierFills'], ['goldTierCounts', 'goldTierFills']] as const) {
+        assert.equal(script[countsKey].length, 2, `${countsKey} 应绑两档`);
+        assert.equal(script[fillsKey].length, 2, `${fillsKey} 应绑两档`);
+        for (const ref of script[countsKey]) assert.equal(popup[ref.__id__].__type__, 'cc.Label');
+        for (const ref of script[fillsKey]) {
+            const fillComp = popup[ref.__id__];
+            assert.equal(fillComp.__type__, 'cc.UITransform', `${fillsKey} 必须绑 cc.UITransform`);
+            assert.equal(popup[fillComp.node.__id__]._name, 'ProgressFill');
+        }
+    }
+    // 新版切图确实被预制体引用（避免换图漏改 prefab）
+    for (const asset of ['qb_panel', 'qb_title_plank', 'qb_desc', 'qb_card', 'qb_lock']) {
+        const assetMeta = JSON.parse(read(`assets/bundles/main-pages/image/card_quality_bonus/${asset}.png.meta`)) as { uuid: string };
+        assert.ok(read('assets/bundles/main-pages/ui/card/LineupQualityBonus.prefab').includes(`${assetMeta.uuid}@f9941`),
+            `预制体未引用 ${asset}`);
+    }
     assert.deepEqual(rootComponents.find((c: any) => c.__type__ === cid)!.contentNodes.map((r: any) => popup[r.__id__]._name), ['Panel']);
 });
 
@@ -443,20 +479,24 @@ test('弹窗数据：实时按上阵兵营卡统计数量、档位是否生效�
     assert.equal(purple.title, '史诗' + CARD_LINEUP_TEXTS.qualityBonusTroop);
     assert.equal(purple.count, 3, '只统计兵营卡');
     assert.deepEqual(purple.tiers.map((tier) => tier.text), [
-        '上阵3位史诗兵种，史诗概率提升50%',
-        '上阵5位史诗兵种，史诗概率累计提升100%',
+        '上阵3位史诗兵种，\n史诗概率提升50%',
+        '上阵5位史诗兵种，\n史诗概率累计提升100%',
     ]);
     assert.deepEqual(purple.tiers.map((tier) => tier.reached), [true, false]);
     assert.deepEqual(purple.tiers.map((tier) => tier.bonusPercent), [50, 100]);
+    assert.deepEqual(purple.tiers.map((tier) => tier.progressCurrent), [3, 3], '进度数字按当前上阵数封顶目标值');
+    assert.deepEqual(purple.tiers.map((tier) => tier.progress), [1, 0.6], '进度条比例 = min(上阵数, 目标数) / 目标数');
 
     const gold = view.groups.find((group) => group.rarity === ZCCardRarity.Gold)!;
     assert.equal(gold.title, '传说兵种');
     assert.equal(gold.count, 2);
     assert.deepEqual(gold.tiers.map((tier) => tier.text), [
-        '上阵2位传说兵种，传说概率提升100%',
-        '上阵4位传说兵种，传说概率累计提升200%',
+        '上阵2位传说兵种，\n传说概率提升100%',
+        '上阵4位传说兵种，\n传说概率累计提升200%',
     ]);
     assert.deepEqual(gold.tiers.map((tier) => tier.reached), [true, false]);
+    assert.deepEqual(gold.tiers.map((tier) => tier.progressCurrent), [2, 2]);
+    assert.deepEqual(gold.tiers.map((tier) => tier.progress), [1, 0.5]);
     assert.equal(qualityBonusPercent(0.5), 50);
     assert.equal(qualityBonusPercent(2), 200);
 
@@ -470,9 +510,12 @@ test('弹窗数据：实时按上阵兵营卡统计数量、档位是否生效�
     }
     assert.ok(full.groups.find((group) => group.rarity === ZCCardRarity.Gold)!.tiers[1].reached);
 
-    // 未触发任何档位：仍然展示卡片，但全部「未生效」
+    // 未触发任何档位：仍然展示卡片，但全部「未生效」；进度按当前上阵数显示
     const none = buildLineupQualityBonusView([barracks('g1', 4)], REAL_RULES);
-    assert.equal(none.groups.find((group) => group.rarity === ZCCardRarity.Gold)!.count, 1);
+    const noneGold = none.groups.find((group) => group.rarity === ZCCardRarity.Gold)!;
+    assert.equal(noneGold.count, 1);
+    assert.deepEqual(noneGold.tiers.map((tier) => tier.progressCurrent), [1, 1]);
+    assert.deepEqual(noneGold.tiers.map((tier) => tier.progress), [0.5, 0.25]);
     assert.ok(none.groups.every((group) => group.tiers.every((tier) => !tier.reached)));
 });
 

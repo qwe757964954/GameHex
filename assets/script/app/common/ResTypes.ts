@@ -207,6 +207,15 @@ export function parseEquipRows(rows: readonly unknown[]): Map<number, IResGoodsI
     return out;
 }
 
+/** 旧版 / 配表遗留奖励 id → 当前装备表 resId。 */
+const REWARD_RES_ID_ALIASES: Readonly<Record<number, number>> = {
+    14001: 401116,
+};
+
+export function normalizeRewardResId(resId: number): number {
+    return REWARD_RES_ID_ALIASES[resId] ?? resId;
+}
+
 export function rewardGoodsOf(
     resId: number,
     items: ReadonlyMap<number, IResGoodsInfo>,

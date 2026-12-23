@@ -33,9 +33,11 @@ export interface ITerritoryRescueHeroVisualInput {
     readonly rescueCellId?: number;
     /**
      * 只播待机循环（持续呼吸），不切 10s 一次的普通攻击段。
-     * 2026-12-21：起始格（367）的豌豆游侠模型用；救援主角 / 预告格卡牌形象不传。
+     * 2026-12-22：起始格（367）的篮球少年模型用；救援主角 / 预告格卡牌形象不传。
      */
     readonly idleOnly?: boolean;
+    /** 在 `prefabSize` 之上再乘的显示倍率（默认 1；起始格装饰模型传 `TERRITORY_START_MODEL_SCALE`）。 */
+    readonly modelScale?: number;
 }
 
 interface ITerritoryRescueHeroVisual {
@@ -43,6 +45,7 @@ interface ITerritoryRescueHeroVisual {
     readonly skeleton: sp.Skeleton;
     readonly cardId: number;
     readonly prefabSize: number;
+    readonly modelScale: number;
     readonly scale: number;
     readonly height: number;
     readonly top: number;
@@ -100,7 +103,8 @@ export class TerritoryChestRescueHeroView {
             const destY = point.y + HEX_GRID_CONTENT_LIFT;
             let visual = this.visuals.get(key);
             if (visual && (visual.cardId !== hero.cardId || visual.prefabSize !== prefabSize
-                || visual.idleOnly !== (hero.idleOnly === true))) {
+                || visual.idleOnly !== (hero.idleOnly === true)
+                || visual.modelScale !== (hero.modelScale ?? 1))) {
                 this.destroyVisual(visual);
                 this.visuals.delete(key);
                 visual = undefined;
@@ -285,7 +289,9 @@ export class TerritoryChestRescueHeroView {
         }
         ensureUiLayerRecursive(node, this.parent.layer, UITransform);
         node.setParent(this.parent);
-        const scale = HEX_GRID_FACE_HEIGHT * RESCUE_HERO_FACE_FILL / runtime.height * prefabSize;
+        const modelScale = hero.modelScale && Number.isFinite(hero.modelScale) && hero.modelScale > 0
+            ? hero.modelScale : 1;
+        const scale = HEX_GRID_FACE_HEIGHT * RESCUE_HERO_FACE_FILL / runtime.height * prefabSize * modelScale;
         node.setScale(scale, scale, 1);
         node.setPosition(x, y, 0);
         const clip = resolveIdleSkeletonClip(skeleton);
@@ -295,14 +301,14 @@ export class TerritoryChestRescueHeroView {
             ? territoryCardAttackSecondsOf(skeletonClipSeconds(skeleton, attackClip))
             : 0;
         const moveClip = resolveMoveSkeletonClip(skeleton);
-        const height = HEX_GRID_FACE_HEIGHT * RESCUE_HERO_FACE_FILL * prefabSize;
+        const height = HEX_GRID_FACE_HEIGHT * RESCUE_HERO_FACE_FILL * prefabSize * modelScale;
         const anchor = typeof node.getChildByName === 'function'
             ? node.getChildByName(TERRITORY_MODEL_BUBBLE_ANCHOR) : null;
         const anchorY = anchor ? anchor.position.y : 0;
         const measured = Number.isFinite(anchorY) && anchorY > 0
             ? anchorY * scale : bossGuardVisibleTop(runtime, scale, height / 2);
         return {
-            node, skeleton, cardId: hero.cardId, prefabSize, scale, height,
+            node, skeleton, cardId: hero.cardId, prefabSize, modelScale, scale, height,
             top: HEX_GRID_CONTENT_LIFT + measured,
             idleClip: clip, attackClip, moveClip, idleOnly: hero.idleOnly === true, attackSeconds,
             anim: createTerritoryCardIdleAttackState(),

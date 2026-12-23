@@ -146,7 +146,28 @@ test('按钮底图用现有主按钮做九宫格（Sliced），并把选项层�
     const view = readFileSync('assets/script/app/guide/ui/GuideDialogView.ts', 'utf8');
     assert.match(view, /sprite\.type = Sprite\.Type\.SLICED;/, '九宫格拉伸，别把圆角一起拉长');
     assert.match(view, /sprite\.sizeMode = Sprite\.SizeMode\.CUSTOM;/, '尺寸由我们给，图不按原尺寸');
-    assert.match(view, /this\.node\.addChild\(layer\);/, '选项层最后加 ⇒ 压在 Blocker / 遮罩之上，按钮才点得到');
+    const prefab = JSON.parse(readFileSync('assets/bundles/main-pages/ui/Guide/GuideDialog.prefab', 'utf8')) as {
+        __type__?: string; _name?: string; _parent?: { __id__?: number }; _children?: { __id__?: number }[];
+        _active?: boolean; _components?: { __id__?: number }[]; _type?: number; _sizeMode?: number;
+        _spriteFrame?: { __uuid__?: string }; [key: string]: unknown;
+    }[];
+    const node = (name: string) => prefab.find(item => item.__type__ === 'cc.Node' && item._name === name);
+    const components = (owner: { _components?: { __id__?: number }[] }) =>
+        (owner._components ?? []).map(ref => prefab[ref.__id__ ?? -1]);
+    const root = node('GuideDialog');
+    const siblings = (root?._children ?? []).map(ref => prefab[ref.__id__ ?? -1]._name);
+    assert.equal(siblings[siblings.length - 1], 'OptionLayer', '选项层放最末 ⇒ 压在 Blocker / 遮罩之上，按钮才点得到');
+    const layer = node('OptionLayer');
+    assert.equal(layer?._active, false, '选项层默认隐藏');
+    const template = node('OptionTemplate');
+    assert.ok(template && layer && template._parent?.__id__ === prefab.indexOf(layer), '选项模板挂在选项层下');
+    assert.equal(template?._active, false, '选项模板默认隐藏，点开选项时再实例化');
+    const sprite = components(template ?? {}).find(item => item.__type__ === 'cc.Sprite');
+    assert.equal(sprite?._type, 1, '选项模板底图用 Sliced');
+    assert.equal(sprite?._sizeMode, 0, '选项模板底图尺寸由代码给（CUSTOM）');
+    assert.equal(sprite?._spriteFrame?.__uuid__, '02870320-caf5-4d54-986c-fc8248fb9d3d@f9941', '底图指向主按钮切图');
+    assert.ok(components(template ?? {}).some(item => item.__type__ === 'cc.Button'), '选项模板带 Button');
+    assert.ok(components(node('Label') ?? {}).some(item => item.__type__ === 'cc.Label'), '选项模板子节点 Label 带 Label 组件');
 });
 
 test('选项期间不自动推进、点空白不推进', () => {

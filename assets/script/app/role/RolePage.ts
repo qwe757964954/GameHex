@@ -33,6 +33,9 @@ export class RolePage extends Component {
     @property({ type: Label, tooltip: 'PowerValue：战斗力数值（Label）' })
     powerLabel: Label = null!;
 
+    @property({ type: Node, tooltip: 'PowerTip：战力说明按钮（其上挂 cc.Button）' })
+    powerTipBtn: Node = null!;
+
     @property({ type: sp.Skeleton, tooltip: 'HeroIcon/主角铁拳/spine：主角待机骨架' })
     heroSkeleton: sp.Skeleton = null!;
 
@@ -85,12 +88,17 @@ export class RolePage extends Component {
 
     protected onLoad(): void {
         this.defaultHeroSkin = this.heroSkeleton.skeletonData;
+        this.powerTipBtn.on(Button.EventType.CLICK, this.onPowerTip);
         this.gemEntry.on(Button.EventType.CLICK, this.onGemEntry);
         this.composeBtn.on(Button.EventType.CLICK, this.onCompose);
         this.filterBtn.on(Button.EventType.CLICK, this.onFilter);
         this.forgeBtn.on(Button.EventType.CLICK, this.onForge);
         this.gemHeaderHeight = this.gemEntry.getComponent(UITransform).height;
     }
+
+    private onPowerTip = (): void => {
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.PowerTip });
+    };
 
     private onGemEntry = (): void => {
         if (this.activeTab === 2) {
@@ -131,7 +139,7 @@ export class RolePage extends Component {
         const tab = this.activeTab;
         const isGem = tab === 1;
         const isEquip = tab === 2;
-        this.gemEntry.active = isGem || isEquip;
+        this.gemEntry.active = isEquip;
         this.composeBtn.active = isGem;
         this.filterBtn.active = isGem;
         if (isGem) {
@@ -238,7 +246,7 @@ export class RolePage extends Component {
         }));
         if (!this.alive || revision !== this.revision) return;
         slots.forEach(({ data, icon, frame, gems, iconKey }, index) => {
-            this.equipSlots[index].render(frame, icon, data.level, data.entry !== null, iconKey);
+            this.equipSlots[index].render(frame, icon, data.level, data.entry !== null, iconKey, data.entry?.rank ?? 0);
             this.equipSlots[index].renderGems(gems);
         });
     }

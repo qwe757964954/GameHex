@@ -448,8 +448,8 @@ test('点击据点打开城池弹窗（PopupBase），占领者进弹窗，并�
     assert.equal(popupContents[0].lordName, '甲玩家');
     assert.equal(popupContents[0].lordAvatarId, '1001');
     assert.equal(popupContents[0].lordScore, '1512916');
-    assert.deepEqual(Array.from(popupContents[0].ranks as { rank: number }[], (row) => row.rank), [2],
-        '城主单独展示，榜单保留其他玩家真实名次');
+    assert.deepEqual(Array.from(popupContents[0].ranks as { rank: number; name: string }[], (row) => [row.rank, row.name]), [[1, '甲玩家'], [2, '乙玩家']],
+        '榜单完整展示全部上榜玩家（含城主），不能因过滤城主变成空白');
     assert.equal(page.infoBody.string, '', '城池不再走文字面板');
     // 攻打能力由弹窗的进攻按钮承载（旧的 primaryButton 已不参与城池详情）。
     assert.equal(popupContents[0].fightEnabled, false);

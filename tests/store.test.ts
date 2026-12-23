@@ -205,8 +205,9 @@ test('B3 关卡礼包段：id=18 / 550% 返利 / 限购 1/1 / 3 个奖励槽', (
     );
 });
 
-test('B4 金币段（钻石铺）6 档：金币数递增 / N元 / 图标是蓝湖金币堆', () => {
+test('B4 金币段（金币铺）6 档：金币数递增 / N元 / 图标是蓝湖金币堆', () => {
     assert.equal(STORE_GOLD_ROWS.length, 6);
+    assert.deepEqual(STORE_GOLD_ROWS.map((r) => r.name), ['少量钻石', '一堆钻石', '很多钻石', '一袋钻石', '一箱钻石', '海量钻石']);
     assert.deepEqual(STORE_GOLD_ROWS.map((r) => r.coin), [60, 300, 680, 1280, 3280, 6480]);
     assert.deepEqual(STORE_GOLD_ROWS.map((r) => r.rmb), [6, 30, 68, 128, 328, 648]);
     STORE_GOLD_ROWS.forEach((row, i) => {
@@ -557,11 +558,19 @@ test('C1 外壳 `Store`：背景 + 深色面板 + 左置资源条 + 滚动区 + 
     assert.equal(shell.spriteUuidAt('Store/TabBar/GoldTab/Selected'), storeSpriteUuid(STORE_ART.tabOn));
     assert.equal(shell.spriteUuidAt('Store/TabBar/GoodsTab/Selected'), storeSpriteUuid(STORE_ART.tabOn));
     expectRect(shell, 'Store/TabBar/OffersTab', 35.33, 1043, 216, 63, '特惠礼包页签 ');
-    expectRect(shell, 'Store/TabBar/GoldTab', 252, 1043, 216, 63, '金币直充页签 ');
+    expectRect(shell, 'Store/TabBar/GoldTab', 252, 1043, 216, 63, '钻石直充页签 ');
     expectRect(shell, 'Store/TabBar/GoodsTab', 468.67, 1043, 216, 63, '材料商店页签 ');
     assert.equal(shell.nodeAtPath.get('Store/TabBar/OffersTab/Selected')!._active, true);
     assert.equal(shell.nodeAtPath.get('Store/TabBar/GoldTab/Selected')!._active, false);
     assert.equal(shell.nodeAtPath.get('Store/TabBar/GoodsTab/Selected')!._active, false);
+    const tabLabelOf = (path: string): string => {
+        const node = shell.nodeAtPath.get(path)!;
+        const comp = ((node._components ?? []) as unknown[]).map(shell.at).find((c) => c?.__type__ === 'cc.Label')!;
+        return String(comp._string);
+    };
+    assert.equal(tabLabelOf('Store/TabBar/OffersTab/Label'), '特惠礼包');
+    assert.equal(tabLabelOf('Store/TabBar/GoldTab/Label'), '钻石直充');
+    assert.equal(tabLabelOf('Store/TabBar/GoodsTab/Label'), '材料商店');
 
     const pageComp = shell.entries.find((e) => e?.__type__ === cidOf(`${SHELL_TS}.meta`))!;
     for (const prop of [
@@ -610,7 +619,7 @@ test('C1b 资源条 = 公共件 `ResBar` 的嵌套实例：商店只展示银币
     assert.equal(shell.nodes.filter((n) => /^Res\d+$/.test(String(n._name))).length, 0);
 });
 
-test('C2 外壳：5 个分段按特惠礼包/金币直充/材料商店三组挂载正确 prefab 且顺序与坐标首尾相接', () => {
+test('C2 外壳：5 个分段按特惠礼包/钻石直充/材料商店三组挂载正确 prefab 且顺序与坐标首尾相接', () => {
     const uuidOf = (prefab: string): string =>
         (JSON.parse(readFileSync(`${PREFAB_DIR}/${prefab}.prefab.meta`, 'utf8')) as { uuid: string }).uuid;
     const expectedGroups: readonly {

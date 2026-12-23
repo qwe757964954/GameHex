@@ -3,8 +3,11 @@ import { isCompleteLineup } from './CardLineupTypes';
 import type { LineupBoardPresentation } from './CardPresentations';
 import type { LineupBoardData } from './CardRepository';
 import { FormationSaveOutcome } from './FormationModel';
+import { pickAutoDeployCards } from './LineupAutoDeploy';
 import { LineupDraftStore } from './LineupDraftStore';
 import { buildPresetDecks, presetFormationId } from './LineupPresets';
+
+const EMPTY_AUTO_DEPLOY_SCORES: ReadonlyMap<string, number> = new Map();
 
 export interface FormationSubmission {
     readonly formationId: number;
@@ -67,6 +70,13 @@ export class LineupBoardModel {
         return !!this.draft && this.draft.currentDirty && this.currentLineupComplete;
     }
     reset(): void { if (!this.draft) return; this.draft.reset(); this.edited(); }
+
+    /** 一键上阵：按评分选卡（绿/蓝/紫/金保底 + 评分最高补齐），整组替换当前方案草稿。 */
+    autoDeploy(): void {
+        if (!this.draft || !this.data) return;
+        const cards = pickAutoDeployCards(this.data.pool, this.data.autoDeployScores ?? EMPTY_AUTO_DEPLOY_SCORES, this.draft.slotLimit);
+        if (this.draft.replace(cards)) this.edited();
+    }
     toggle(cardId: string): void {
         if (!this.draft || !this.data) return;
         const card = this.data.pool.find(entry => entry.id === cardId) ?? this.data.deck.find(entry => entry.id === cardId);

@@ -4,6 +4,7 @@ import { ccStub, loadTsModule } from './helpers/cc-sandbox';
 import { NetRequestStatus, toIdString } from '../assets/script/app/net/RequestGuard';
 import { PLAYER_INFO_TEXTS } from '../assets/script/app/playerinfo/PlayerInfoTexts';
 import * as PlayerInfoTable from '../assets/script/app/playerinfo/PlayerInfoTable';
+import * as RoleTypes from '../assets/script/app/role/RoleTypes';
 
 class FakeNode {
     active = true;
@@ -60,6 +61,7 @@ function makeHarness(): IHarness {
     class FakePopupBase {
         isPopupOpen = true;
         node = { isValid: true };
+        assets = { load: async (path: string) => `skin-${path}` };
 
         close(reason: string): void {
             this.isPopupOpen = false;
@@ -112,6 +114,7 @@ function makeHarness(): IHarness {
         Label: class {},
         Sprite: class {},
         Node: class {},
+        sp: { Skeleton: class {}, SkeletonData: class {} },
     });
 
     const { exports, unresolved } = loadTsModule<any>('assets/script/app/playerinfo/PlayerInfoOtherPage.ts', {
@@ -130,6 +133,13 @@ function makeHarness(): IHarness {
             '/PlayerInfoTexts': { PLAYER_INFO_TEXTS },
             '/RequestGuard': { NetRequestStatus, toIdString },
             '/PlayerInfoRepository': { playerInfoRepository: repo },
+            '/RoleArtLoader': {
+                RoleBagArtKind: { Equip: 'equip' },
+                loadRoleQualityFrame: async (quality: number) => `quality-${quality}`,
+                loadRoleBagIconSprite: async (_kind: string, key: string) => `icon-${key}`,
+            },
+            '/RoleTypes': RoleTypes,
+            '/RoleRepository': { roleRepository: { leadSkinModel: async (id: number) => id === 80001 ? 'assassin' : undefined } },
         },
     });
     assert.deepEqual(unresolved, []);
@@ -138,6 +148,7 @@ function makeHarness(): IHarness {
         const page = new exports.PlayerInfoOtherPage();
         page.header = { bindClose: (handler: () => void) => { closeHandler = handler; } };
         page.headIcon = { spriteFrame: null };
+        page.levelBadgeLabel = { string: '' };
         page.nameLabel = { string: '' };
         page.uidLabel = { string: '' };
         page.serverLabel = { string: '' };
@@ -146,9 +157,21 @@ function makeHarness(): IHarness {
         page.unionLabel = { string: '' };
         page.modelHost = null;
         page.equipSlots = [new FakeNode(), new FakeNode()];
+        page.equipFrames = page.equipSlots.map(() => ({ spriteFrame: null }));
+        page.equipIcons = page.equipSlots.map(() => ({ spriteFrame: null, node: { setScale() {} } }));
+        page.equipLevels = page.equipSlots.map(() => ({ string: '' }));
+        page.gemSprites = Array.from({ length: 2 * RoleTypes.ROLE_GEM_SOCKET_COUNT }, () => ({ spriteFrame: null }));
+        page.emptyEquipFrame = 'empty-equip';
+        page.emptyGemFrame = 'empty-gem';
+        page.filledGemFrame = 'filled-gem';
+        page.defaultHeroSkin = 'default-skin';
+        page.heroSkeleton = { skeletonData: 'default-skin', setAnimation() {} };
         page.listHost = null;
         page.blackLabel = { string: '' };
         page.friendLabel = { string: '' };
+        page.friendPlate = { spriteFrame: null };
+        page.friendAddFrame = 'add-friend';
+        page.friendPendingFrame = 'pending-friend';
         page.blackButton = new FakeNode();
         page.friendButton = new FakeNode();
         page.chatButton = new FakeNode();
@@ -228,6 +251,7 @@ test('★ onOpen：loadOther 挂 caller，img=0 不查头像图，资料与好�
     assert.equal(h.headFrameCalls.length, 0, 'img=0 不应调用 loadHeadFrame');
     assert.equal(page.headIcon.spriteFrame, null);
     assert.equal(page.nameLabel.string, '甲');
+    assert.equal(page.levelBadgeLabel.string, '12');
     assert.equal(page.uidLabel.string, '9007199254740993');
     assert.equal(page.serverLabel.string, '');
     assert.equal(page.attackLabel.string, '2656');
@@ -242,13 +266,27 @@ test('★ onOpen：loadOther 挂 caller，img=0 不查头像图，资料与好�
 
 test('★ onOpen：img>0 加载头像图；offline/failed 文案与自动关闭；空 roleId 不发请求', async () => {
     const h = makeHarness();
-    h.setOther({ status: NetRequestStatus.Ok, snapshot: otherSnapshot({ img: 70123, equip: [{ slot: 1, equipId: 501, icon: 'x', quality: 3, level: 2, gemCount: 1 }] }) });
+    h.setOther({ status: NetRequestStatus.Ok, snapshot: otherSnapshot({ img: 70123, skinId: 80001, equip: [{ slot: 1, equipId: 501, icon: 'x', quality: 3, level: 2, gemCount: 1, gemOrders: [3] }] }) });
     const page = h.createPage();
     await page.onOpen({ roleId: '9007199254740993', serverId: 3002 });
     assert.deepEqual(h.headFrameCalls, ['70123']);
     assert.equal(page.headIcon.spriteFrame, h.headFrame);
     assert.equal(page.equipOf(1)?.equipId, 501);
     assert.equal(page.equipOf(2), undefined);
+    assert.equal(page.equipFrames[0].spriteFrame, 'quality-3');
+    assert.equal(page.equipIcons[0].spriteFrame, 'icon-x');
+    assert.equal(page.equipLevels[0].string, 'Lv.2');
+    assert.deepEqual(page.gemSprites.slice(0, 5).map(gem => gem.spriteFrame), ['empty-gem', 'empty-gem', 'filled-gem', 'empty-gem', 'empty-gem']);
+    assert.equal(page.equipFrames[1].spriteFrame, 'empty-equip');
+    assert.equal(page.friendPlate.spriteFrame, 'add-friend');
+    assert.equal(page.heroSkeleton.skeletonData, 'skin-assassin');
+
+    h.setOther({ status: NetRequestStatus.Ok, snapshot: otherSnapshot() });
+    await page.onOpen({ roleId: '9007199254740993', serverId: 3002 });
+    assert.equal(page.heroSkeleton.skeletonData, 'default-skin');
+    assert.equal(page.equipFrames[0].spriteFrame, 'empty-equip');
+    assert.equal(page.equipIcons[0].spriteFrame, null);
+    assert.equal(page.equipLevels[0].string, '');
 
     const offline = h.createPage();
     h.setOther({ status: NetRequestStatus.Offline, snapshot: null });
@@ -320,6 +358,7 @@ test('★ 好友/拉黑操作：挂 caller、结果分支、已申请反馈与�
     const appliedPage = h.createPage();
     await appliedPage.onOpen({ roleId: '9007199254740993', serverId: 3002 });
     assert.equal(appliedPage.friendLabel.string, PLAYER_INFO_TEXTS.otherFriendButtonApplied);
+    assert.equal(appliedPage.friendPlate.spriteFrame, 'pending-friend');
     const callsBeforeApplied = h.friendCalls.length;
     appliedPage.friendButton.emit('click');
     await flush();

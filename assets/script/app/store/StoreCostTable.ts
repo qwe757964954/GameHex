@@ -101,52 +101,6 @@ export function parseGemBoxRewardRows(raw: unknown): readonly IGemBoxRewardRow[]
     return out;
 }
 
-export interface IStoreProbabilitySection {
-    readonly heading: string;
-    readonly lines: readonly string[];
-}
-
-export function buildProbabilitySections(
-    rewards: readonly IGemBoxRewardRow[],
-    rareRewards: readonly IGemBoxRewardRow[],
-    nameOf: (resId: number) => string,
-    guarantee?: { readonly rest: number; readonly qualityName: string },
-): IStoreProbabilitySection[] {
-    const sections: IStoreProbabilitySection[] = [];
-
-    if (guarantee && guarantee.rest > 0) {
-        sections.push({
-            heading: '保底',
-            lines: [`剩余 ${guarantee.rest} 次必得「${guarantee.qualityName}」`],
-        });
-    }
-
-    if (rewards.length > 0) {
-        sections.push({
-            heading: '必得奖励',
-            lines: rewards.map((r) => `${nameOf(r.resId)} x${r.number}`),
-        });
-    }
-
-    if (rareRewards.length > 0) {
-        sections.push({
-            heading: '稀有奖励',
-            lines: rareRewards.map((r) => `${nameOf(r.resId)} x${r.number}    权重 ${r.pro ?? 0}`),
-        });
-    }
-
-    if (sections.length === 0) {
-        sections.push({ heading: '概率说明', lines: ['该宝箱未配置奖励'] });
-    }
-    return sections;
-}
-
-export function formatProbabilityText(sections: readonly IStoreProbabilitySection[]): string {
-    return sections
-        .map((s) => [`【${s.heading}】`, ...s.lines].join('\n'))
-        .join('\n\n');
-}
-
 export interface IStoreCostRowX {
     readonly iconX: number;
     readonly textX: number;

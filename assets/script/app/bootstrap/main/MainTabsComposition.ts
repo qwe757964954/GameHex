@@ -35,6 +35,7 @@ import { MAIN_JUMP_EVENT, MAIN_JUMP_TEXTS, MainJumpKind, resolveMainJump, type M
 import { mainTabFeatureUrl, mainTabTarget, MainTabTarget } from '../../main/MainTabModel';
 import {
     FEATURE_OPEN_TABLE,
+    isGuideStepCompletedSync,
     queryFeatureLocksSync,
     queryFeatureUnlockPopupsSync,
     watchBattleLevel,
@@ -45,6 +46,7 @@ import {
     featureUnlockAnnouncedStorageKey,
     featureUnlockOwnerKeyOf,
     featureUnlockPopupStorage,
+    featureUnlockRevealAfterStepOf,
     parseAnnouncedFeatureUnlocks,
     serializeAnnouncedFeatureUnlocks,
     type FeatureUnlockPopupContent,
@@ -346,7 +348,19 @@ export class MainTabsComposition extends ControllerBase {
         const fresh = this.queryFreshFeatureUnlockPopups(byKey, urls);
         const queued = this.enqueueFeatureUnlockPopups(fresh);
         this.tabs.applyFeatureLocks(locks);
-        if (queued) this.presentNextFeatureUnlockPopup();
+        // 之前因展示门槛/弹窗占位被挡下的队列，也要在每次重算时再尝试放行
+        // （`5-3` 入队的角色展示等 `6-1` 完成；完成那一拍通知这里才满足门槛）。
+        if (queued || this.unlockPopupQueue.length > 0) this.presentNextFeatureUnlockPopup();
+    }
+
+    /**
+     * 解锁展示是否还在等前置引导步骤。角色系统在 `5-3` 完成时锁已解开，
+     * 但展示页要等巡逻宝箱 1001 战斗胜利回到主界面（`6-1` 完成）才播；
+     * 等待期间队列保留、目标页签保持按住挂锁，不提前点亮。
+     */
+    private isUnlockPopupDeferred(content: FeatureUnlockPopupContent): boolean {
+        const guideStepId = featureUnlockRevealAfterStepOf(content.url);
+        return !!guideStepId && !isGuideStepCompletedSync(guideStepId);
     }
 
     /** `open` 表 `isShowOpen=1` 且刚解锁、还没播过弹窗的功能（查询本身不改状态）。 */
@@ -440,6 +454,9 @@ export class MainTabsComposition extends ControllerBase {
             this.flushAfterUnlockPopups();
             return;
         }
+        // 展示门槛未到（角色系统等 `6-1` 战斗胜利回主界面）：留在队列里等下一次进度重算，
+        // 不记当前弹窗、不弹出，也不用 0.5s 轮询。
+        if (this.isUnlockPopupDeferred(this.unlockPopupQueue[0])) return;
         // 8-2 收尾对话还没结束：解锁弹窗要排在对话之后，等 8-2 完成调度再生效。
         if (this.guide?.isHoldingFeatureUnlockPopup()) {
             this.scheduleUnlockPopupRetry();
@@ -602,6 +619,7 @@ export class MainTabsComposition extends ControllerBase {
             this.guide = new GuideComposition(
                 this.context, page.node, 'main', territory, hudRefs,
                 present => this.scheduleGuideFinishReward(present),
+                this.onGuideProgress,
             );
             return;
         }
@@ -612,6 +630,15 @@ export class MainTabsComposition extends ControllerBase {
         resetGuideSessionSync?.();
         newTreasureRepository?.markStale?.();
     }
+
+    /**
+     * 引导推进一步（含 `5-3` 完成卡牌升级引导）后重算底栏锁态与解锁弹窗：
+     * 「角色」页签的解锁条件就是引导步骤完成（`open` 表 `guideStep`），引导存档在输出前已落盘。
+     */
+    private readonly onGuideProgress = (): void => {
+        if (this.isDisposed) return;
+        void this.refreshFeatureLocks();
+    };
 
     private onJump(intent: MainJumpIntent, source?: object): void {
         if (this.jumpInProgress || !(source instanceof PopupBase) || !source.isPopupOpen) return;

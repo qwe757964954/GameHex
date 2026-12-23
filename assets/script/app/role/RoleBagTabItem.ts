@@ -19,7 +19,7 @@ export class RoleBagTabItem extends Component {
     @property({ type: Node, tooltip: 'hl：选中高亮底板（本页签被选中时显示）' })
     hl: Node = null!;
 
-    @property({ type: Label, tooltip: 'title：页签文字（选中切白字 + 描边）' })
+    @property({ type: Label, tooltip: 'title：页签文字（选中/未选均白字 + 黑描边，选中由 hl 底板区分）' })
     title: Label = null!;
 
     @property({ type: RedDot, tooltip: 'com_rd：本页签的红点（RedDot 组件）' })
@@ -32,9 +32,9 @@ export class RoleBagTabItem extends Component {
     setSelected(selected: boolean): void {
         this.hl.active = selected;
         this.title.color = selected ? LABEL_SELECTED : LABEL_IDLE;
-        this.title.enableOutline = selected;
+        this.title.enableOutline = true;
         this.title.outlineColor = LABEL_OUTLINE;
-        this.title.outlineWidth = 2;
+        this.title.outlineWidth = 3;
     }
 
     setRedDot(value: number | boolean): void {

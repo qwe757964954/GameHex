@@ -2,6 +2,7 @@ import { LEVEL_INFO_TABLE, OPEN_TABLE } from '../../core/config/TableNames';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { createTerritorySaveStore, readTerritorySaveOwner } from '../territory/application/TerritorySaveStoreAdapter';
 import { readTerritoryChapterCellState } from '../territory/application/TerritoryChapterCellStateRepository';
+import { createGuidePersistence } from '../guide/application/GuideStorageAdapter';
 import { CacheMgr } from '../cache/CacheMgr';
 import { isLevelPassed } from './BattleLevelPassed';
 import { isChapterEntryVisible } from './ChapterEntryGate';
@@ -48,10 +49,28 @@ function territoryLevelArchive(): ITerritoryLevelArchive {
     }
 }
 
+/** 当前账号引导存档里已完成的主链步骤号（`guideStep` 条件用；读不到按未完成处理）。 */
+function guideCompletedStepIds(): ReadonlySet<string> {
+    try {
+        const saved = createGuidePersistence().store.load();
+        return new Set(saved?.completedSteps ?? []);
+    } catch (error) {
+        console.warn('[MainFeatureAccess] 读引导存档失败', error);
+        return new Set<string>();
+    }
+}
+
+/** 当前账号引导存档里是否已完成某一步（`guideStep` 与解锁展示延迟门槛共用；读不到按未完成处理）。 */
+export function isGuideStepCompletedSync(stepId: string): boolean {
+    const key = typeof stepId === 'string' ? stepId.trim() : '';
+    return !!key && guideCompletedStepIds().has(key);
+}
+
 export function featurePlayerState(): EntrancePlayerState {
     const role = readRoleRow();
     const archive = territoryLevelArchive();
     const cellState = readTerritoryChapterCellState();
+    const guideCompleted = guideCompletedStepIds();
     return {
         ...EMPTY_ENTRANCE_PLAYER_STATE,
         hasRole: role != null,
@@ -61,6 +80,7 @@ export function featurePlayerState(): EntrancePlayerState {
         isTerritoryLevelActivated: (levelId: number) => archive.activated.has(levelId),
         isChapterCellUnlocked: (chapter: number, cellId: number) => cellState != null && cellState.isCellUnlocked(chapter, cellId),
         isChapterCellPassed: (chapter: number, cellId: number) => cellState != null && cellState.isCellPassed(chapter, cellId),
+        isGuideStepCompleted: (stepId: string) => guideCompleted.has(stepId),
     };
 }
 

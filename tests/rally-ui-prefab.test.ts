@@ -71,19 +71,28 @@ function assertLabelProp(table: IPrefabTable, script: Obj, prop: string): void {
     assert.ok(String(comp._string ?? '').length > 0, `${prop} 初始文案不能为空`);
 }
 
-function assertButtonProp(table: IPrefabTable, script: Obj, prop: string): void {
+function assertButtonProp(table: IPrefabTable, script: Obj, prop: string, needCaption = true): void {
     const comp = compAt(table, script[prop], 'cc.Button');
     assert.ok(comp, `${prop} 应指向 cc.Button`);
     const node = table.objects[comp.node.__id__];
     const ui = compOf(table, node, 'cc.UITransform');
     assert.ok(ui && ui._contentSize.width > 0 && ui._contentSize.height > 0, `${prop} 按钮尺寸必须为正`);
-    if (node._name === 'CloseBtn') return;
+    if (!needCaption || node._name === 'CloseBtn') return;
     const hasCaption = (node._children ?? []).some((ref: { __id__: number }) => {
         const child = table.objects[ref.__id__];
         const label = compOf(table, child, 'cc.Label');
         return !!label && String(label._string ?? '').length > 0;
     });
     assert.ok(hasCaption, `${prop} 按钮缺少带文案的 Caption 子节点`);
+}
+
+function assertNodeProp(table: IPrefabTable, script: Obj, prop: string): void {
+    assert.ok(nodeAt(table, script[prop]), `${prop} 应指向 cc.Node`);
+}
+
+function assertSpriteProp(table: IPrefabTable, script: Obj, prop: string): void {
+    const comp = compAt(table, script[prop], 'cc.Sprite');
+    assert.ok(comp, `${prop} 应指向 cc.Sprite`);
 }
 
 function assertArrayProp(table: IPrefabTable, script: Obj, prop: string, expected: number, check: (ref: unknown) => void): void {
@@ -130,6 +139,11 @@ function assertSpritesResolvable(table: IPrefabTable, label: string, allowEmpty 
     }
 }
 
+function assertFrameProp(table: IPrefabTable, script: Obj, prop: string): void {
+    const frame = script[prop]?.__uuid__;
+    assert.ok(frame && SPRITE_FRAMES.has(frame), `${prop} 应指向可用的 SpriteFrame`);
+}
+
 function assertPopupShell(path: string, name: string): { table: IPrefabTable; script: Obj } {
     const table = loadPrefab(path);
     assert.equal(table.root._name, name);
@@ -148,87 +162,140 @@ function assertPopupShell(path: string, name: string): { table: IPrefabTable; sc
         .map((ref: { __id__: number }) => table.objects[ref.__id__])
         .find((node: Obj) => node._name === 'CloseBtn');
     assert.ok(close, `${name} 缺少统一关闭按钮 CloseBtn`);
+    const panel = table.root._children
+        .map((ref: { __id__: number }) => table.objects[ref.__id__])
+        .find((node: Obj) => node._name === 'Panel');
+    assert.ok(panel, `${name} 缺少主面板 Panel`);
+    const panelSprite = compOf(table, panel, 'cc.Sprite');
+    assert.ok(panelSprite, `${name} 的 Panel 缺少主面板底图 Sprite（bg_popup_frame）`);
+    assert.ok(panelSprite._spriteFrame?.__uuid__ && SPRITE_FRAMES.has(panelSprite._spriteFrame.__uuid__), `${name} 的 Panel 底图不可解析`);
+    assert.equal(panelSprite._type, 1, `${name} 的 Panel 底图应为九宫格`);
+    const panelUi = compOf(table, panel, 'cc.UITransform');
+    assert.ok(panelUi && panelUi._contentSize.width > 0 && panelUi._contentSize.height > 0, `${name} 的 Panel 尺寸必须为正`);
     assertSpritesResolvable(table, name);
     return { table, script: scriptCompOf(table) };
 }
 
+function assertScrollList(table: IPrefabTable, script: Obj, expectedRows: number, label: string): Obj[] {
+    const content = nodeAt(table, script.listContent);
+    assert.ok(content, `${label} listContent 应指向内容节点`);
+    const scroll = compAt(table, script.listScroll, 'cc.ScrollView');
+    assert.ok(scroll, `${label} listScroll 应指向 cc.ScrollView`);
+    assert.equal(scroll._content.__id__, table.objects.indexOf(content), `${label} ScrollView._content 应指向 listContent`);
+    assert.equal(scroll.horizontal, false);
+    assert.equal(scroll.vertical, true);
+    const rows = script.listRows.map((ref: { __id__: number }) => table.objects[ref.__id__]);
+    assert.equal(rows.length, expectedRows);
+    assert.ok(rows.every((row: Obj) => row._parent.__id__ === table.objects.indexOf(content)), `${label} ${expectedRows} 个行槽位都应挂在 listContent 下`);
+    assert.equal(new Set(rows.map((row: Obj) => row._lpos.y)).size, expectedRows, `${label} 行槽位应按固定间距上下排布，可滚动`);
+    return rows;
+}
+
 test('RallyTeamPopup prefab 具备完整 UI 结构、资源与脚本绑定', () => {
     const { table, script } = assertPopupShell('assets/bundles/bigmap/ui/RallyTeamPopup.prefab', 'RallyTeamPopup');
-    for (const prop of ['titleLabel', 'targetLabel', 'countdownLabel', 'bonusLabel', 'stateLabel']) {
+    for (const prop of [
+        'titleLabel', 'bonusLabel', 'bonusValueLabel', 'countdownLabel', 'targetNameLabel', 'targetLevelLabel',
+        'targetCoordLabel', 'targetStateReadyLabel', 'targetStateWaitingLabel',
+    ]) assertLabelProp(table, script, prop);
+    for (const prop of ['targetCoordTag', 'targetStateReadyTag', 'targetStateWaitingTag']) assertNodeProp(table, script, prop);
+    for (const prop of ['closeButton', 'startButton', 'autoJoinButton', 'inviteButton']) assertButtonProp(table, script, prop);
+    assertArrayProp(table, script, 'memberRows', 4, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'memberAvatarSprites', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Sprite')));
+    assertArrayProp(table, script, 'kickButtons', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Button')));
+    assertArrayProp(table, script, 'memberLevelBadges', 4, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'memberLevelLabels', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'memberOnlineDots', 4, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'memberNameLabels', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'memberServerTags', 4, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'memberServerLabels', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'memberLeaderTags', 4, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'memberAutoTags', 4, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'memberPowerLabels', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'memberReadyTags', 4, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'memberAssistTags', 4, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'disbandButtons', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Button')));
+    assertArrayProp(table, script, 'quitButtons', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Button')));
+    const title = compAt(table, script.titleLabel, 'cc.Label');
+    assert.equal(title?._enableOutline, true, '标题需带描边');
+    assert.equal(title?._string, '集结中');
+    const inviteComp = compAt(table, script.inviteButton, 'cc.Button');
+    assert.ok(inviteComp, 'inviteButton 应指向 cc.Button');
+    const inviteNode = table.objects[inviteComp.node.__id__];
+    const panelNode = table.root._children
+        .map((ref: { __id__: number }) => table.objects[ref.__id__])
+        .find((node: Obj) => node._name === 'Panel');
+    assert.ok(panelNode, '缺少 Panel');
+    const tray = panelNode._children
+        .map((ref: { __id__: number }) => table.objects[ref.__id__])
+        .find((node: Obj) => node._name === 'Tray');
+    assert.ok(tray, '缺少 Tray');
+    assert.equal(inviteNode._parent.__id__, table.objects.indexOf(tray), '邀请空位应挂在 Tray 下随人数定位');
+});
+
+test('AutoJoinPopup prefab 具备设置/运行双态所需控件绑定', () => {
+    const { table, script } = assertPopupShell('assets/bundles/bigmap/ui/AutoJoinPopup.prefab', 'AutoJoinPopup');
+    for (const prop of [
+        'titleLabel', 'statusLabel', 'countLabel', 'maxLimitLabel', 'prepaidLabel', 'lineupTitleLabel', 'lineupValueLabel',
+        'typesTitleLabel', 'footnoteLabel', 'runStatusLabel', 'remainLabel', 'summaryCountLabel', 'summaryPrepaidLabel',
+        'queueTitleLabel', 'noticeLabel',
+    ]) assertLabelProp(table, script, prop);
+    for (const prop of ['closeButton', 'lineupButton', 'runningLineupButton', 'startButton', 'stopButton']) assertButtonProp(table, script, prop);
+    for (const prop of ['countDecreaseButton', 'countIncreaseButton']) assertButtonProp(table, script, prop, false);
+    for (const prop of ['settingsRoot', 'runningRoot', 'sliderTrack', 'sliderHandle']) assertNodeProp(table, script, prop);
+    assert.equal(nodeAt(table, script.settingsRoot)?._active, true, '设置态默认展示');
+    assert.equal(nodeAt(table, script.runningRoot)?._active, false, '运行态默认收起');
+    assertSpriteProp(table, script, 'sliderFill');
+    assertArrayProp(table, script, 'typeRows', 4, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'typeButtons', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Button')));
+    assertArrayProp(table, script, 'typeCheckboxes', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Sprite')));
+    assertArrayProp(table, script, 'typeNameLabels', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'typeCostLabels', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'typeCostIcons', 4, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'queueRows', 2, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'queueNameLabels', 2, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'queueDescLabels', 2, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'queueCountLabels', 2, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertFrameProp(table, script, 'checkboxUncheckedFrame');
+    assertFrameProp(table, script, 'checkboxCheckedFrame');
+});
+
+test('RallyInvitePopup prefab 具备好友列表行、滚动区域与邀请按钮绑定', () => {
+    const { table, script } = assertPopupShell('assets/bundles/bigmap/ui/RallyInvitePopup.prefab', 'RallyInvitePopup');
+    for (const prop of ['titleLabel', 'emptyLabel', 'recruitHintLabel', 'inviteAllHintLabel', 'recommendTabLabel', 'friendTabLabel']) {
         assertLabelProp(table, script, prop);
     }
-    for (const prop of ['closeButton', 'startButton', 'disbandButton', 'quitButton', 'inviteButton', 'recruitButton']) {
-        assertButtonProp(table, script, prop);
-    }
-    assertArrayProp(table, script, 'memberLabels', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
-    assertArrayProp(table, script, 'memberRows', 4, (ref) => assert.ok(nodeAt(table, ref)));
-    assertArrayProp(table, script, 'kickButtons', 3, (ref) => assert.ok(compAt(table, ref, 'cc.Button')));
-    const title = compAt(table, script.titleLabel, 'cc.Label');
-    assert.equal(title._enableOutline, true, '标题需带描边');
+    assert.equal(nodeAt(table, compAt(table, script.emptyLabel, 'cc.Label')?.node)?._active, true, '空态文案节点不能默认隐藏');
+    for (const prop of ['closeButton', 'recruitButton', 'inviteAllButton']) assertButtonProp(table, script, prop);
+    for (const prop of ['recommendTabButton', 'friendTabButton']) assertButtonProp(table, script, prop, false);
+    assertSpriteProp(table, script, 'recommendTabSprite');
+    assertSpriteProp(table, script, 'friendTabSprite');
+    for (const prop of ['tabNormalFrame', 'tabSelectedFrame', 'inviteFrame', 'invitedFrame']) assertFrameProp(table, script, prop);
+    assertArrayProp(table, script, 'rowAvatars', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Sprite')));
+    assertArrayProp(table, script, 'rowLevelBadges', 15, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'rowLevelLabels', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'rowOnlineDots', 15, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'rowNameLabels', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'rowDetailLabels', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'rowInviteCaptions', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'listRows', 15, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'inviteButtons', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Button')));
+    assertScrollList(table, script, 15, 'RallyInvitePopup');
+    const firstCaption = compAt(table, script.rowInviteCaptions[0], 'cc.Label');
+    assert.equal(firstCaption?._string, '邀请', '邀请按钮默认文案应为「邀请」');
 });
 
 test('RallyListPopup prefab 具备完整列表行、筛选控件、滚动区域与按钮绑定', () => {
     const { table, script } = assertPopupShell('assets/bundles/bigmap/ui/RallyListPopup.prefab', 'RallyListPopup');
     for (const prop of ['titleLabel', 'summaryLabel', 'emptyLabel', 'minLabel', 'maxLabel']) assertLabelProp(table, script, prop);
-    for (const prop of [
-        'refreshButton', 'loadMoreButton', 'closeButton',
-        'minDecreaseButton', 'minIncreaseButton', 'maxDecreaseButton', 'maxIncreaseButton',
-    ]) assertButtonProp(table, script, prop);
+    assert.equal(nodeAt(table, compAt(table, script.emptyLabel, 'cc.Label')?.node)?._active, true, '空态文案节点不能默认隐藏');
+    for (const prop of ['refreshButton', 'loadMoreButton', 'closeButton']) assertButtonProp(table, script, prop);
+    for (const prop of ['minDecreaseButton', 'minIncreaseButton', 'maxDecreaseButton', 'maxIncreaseButton']) {
+        assertButtonProp(table, script, prop, false);
+    }
     assertArrayProp(table, script, 'rowLabels', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
     assertArrayProp(table, script, 'listRows', 15, (ref) => assert.ok(nodeAt(table, ref)));
     assertArrayProp(table, script, 'joinButtons', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Button')));
-    const content = nodeAt(table, script.listContent);
-    assert.ok(content, 'listContent 应指向内容节点');
-    const scroll = compAt(table, script.listScroll, 'cc.ScrollView');
-    assert.ok(scroll, 'listScroll 应指向 cc.ScrollView');
-    assert.equal(scroll._content.__id__, table.objects.indexOf(content), 'ScrollView._content 应指向 listContent');
-    assert.equal(scroll.horizontal, false);
-    assert.equal(scroll.vertical, true);
-    const rows = script.listRows.map((ref: { __id__: number }) => table.objects[ref.__id__]);
-    assert.ok(rows.every((row: Obj) => row._parent.__id__ === table.objects.indexOf(content)), '15 个行槽位都应挂在 listContent 下');
-    const ys = rows.map((row: Obj) => row._lpos.y);
-    assert.equal(new Set(ys).size, 15, '行槽位应按固定间距上下排布，可滚动');
-});
-
-test('AutoJoinPopup prefab 具备设置/状态双态所需控件绑定', () => {
-    const { table, script } = assertPopupShell('assets/bundles/bigmap/ui/AutoJoinPopup.prefab', 'AutoJoinPopup');
-    for (const prop of ['titleLabel', 'statusLabel', 'remainLabel', 'countLabel', 'prepaidLabel', 'refundLabel', 'lineupLabel']) {
-        const comp = compAt(table, script[prop], 'cc.Label');
-        assert.ok(comp, `${prop} 应指向 cc.Label`);
-        if (prop !== 'remainLabel' && prop !== 'refundLabel') assert.ok(String(comp._string).length > 0, `${prop} 初始文案不能为空`);
-    }
-    for (const prop of ['countDecreaseButton', 'countIncreaseButton', 'lineupButton', 'startButton', 'stopButton', 'closeButton']) {
-        assertButtonProp(table, script, prop);
-    }
-    assertArrayProp(table, script, 'typeLabels', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
-    assertArrayProp(table, script, 'typeRows', 4, (ref) => assert.ok(nodeAt(table, ref)));
-    assertArrayProp(table, script, 'typeButtons', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Button')));
-});
-
-test('RallyInvitePopup prefab 具备好友列表行、滚动区域与邀请按钮绑定', () => {
-    const { table, script } = assertPopupShell('assets/bundles/bigmap/ui/RallyInvitePopup.prefab', 'RallyInvitePopup');
-    for (const prop of ['titleLabel', 'hintLabel', 'emptyLabel']) assertLabelProp(table, script, prop);
-    assertButtonProp(table, script, 'closeButton');
-    assertArrayProp(table, script, 'rowLabels', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
-    assertArrayProp(table, script, 'listRows', 15, (ref) => assert.ok(nodeAt(table, ref)));
-    assertArrayProp(table, script, 'inviteButtons', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Button')));
-    const content = nodeAt(table, script.listContent);
-    assert.ok(content, 'listContent 应指向内容节点');
-    const scroll = compAt(table, script.listScroll, 'cc.ScrollView');
-    assert.ok(scroll, 'listScroll 应指向 cc.ScrollView');
-    assert.equal(scroll._content.__id__, table.objects.indexOf(content), 'ScrollView._content 应指向 listContent');
-    assert.equal(scroll.horizontal, false);
-    assert.equal(scroll.vertical, true);
-    const rows = script.listRows.map((ref: { __id__: number }) => table.objects[ref.__id__]);
-    assert.ok(rows.every((row: Obj) => row._parent.__id__ === table.objects.indexOf(content)), '15 个好友行槽位都应挂在 listContent 下');
-    assert.equal(new Set(rows.map((row: Obj) => row._lpos.y)).size, 15, '好友行槽位应按固定间距上下排布');
-    const captions = script.inviteButtons.map((ref: { __id__: number }) => {
-        const button = table.objects[ref.__id__];
-        const node = table.objects[button.node.__id__];
-        const caption = table.objects[node._children[0].__id__];
-        return compOf(table, caption, 'cc.Label')?._string;
-    });
-    assert.ok(captions.every((text: string | undefined) => text === '邀请'), '每行邀请按钮文案应为「邀请」');
+    assertScrollList(table, script, 15, 'RallyListPopup');
 });
 
 test('RallyInviteAnswerPopup prefab 具备邀请信息、接受/拒绝与关闭按钮绑定', () => {
@@ -237,28 +304,100 @@ test('RallyInviteAnswerPopup prefab 具备邀请信息、接受/拒绝与关闭�
     for (const prop of ['acceptButton', 'declineButton', 'closeButton']) assertButtonProp(table, script, prop);
     const accept = compAt(table, script.acceptButton, 'cc.Button');
     const decline = compAt(table, script.declineButton, 'cc.Button');
-    const acceptCaption = compOf(table, table.objects[table.objects[accept!.node.__id__]._children[0].__id__], 'cc.Label');
-    const declineCaption = compOf(table, table.objects[table.objects[decline!.node.__id__]._children[0].__id__], 'cc.Label');
+    assert.ok(accept && decline);
+    const acceptCaption = compOf(table, table.objects[table.objects[accept.node.__id__]._children[0].__id__], 'cc.Label');
+    const declineCaption = compOf(table, table.objects[table.objects[decline.node.__id__]._children[0].__id__], 'cc.Label');
     assert.equal(acceptCaption?._string, '接受');
     assert.equal(declineCaption?._string, '拒绝');
 });
 
-test('BigMapPage 预制体挂载「加入集结 / 自动加入」入口按钮并绑定到布局脚本', () => {
+test('BigMapMonsterPopup prefab 具备精英野怪详情结构、奖励槽位与集结按钮绑定', () => {
+    const { table, script } = assertPopupShell('assets/bundles/bigmap/ui/BigMapMonsterPopup.prefab', 'BigMapMonsterPopup');
+    for (const prop of [
+        'titleLabel', 'nameLabel', 'coordLabel', 'fogHintLabel', 'firstKillTitleLabel', 'normalTitleLabel',
+        'staminaLabel', 'powerLabel', 'rallyLabel',
+    ]) assertLabelProp(table, script, prop);
+    for (const prop of ['closeButton', 'rallyButton']) assertButtonProp(table, script, prop);
+    for (const prop of ['portraitCard', 'coordTag']) assertNodeProp(table, script, prop);
+    assertSpriteProp(table, script, 'portraitSprite');
+    assertArrayProp(table, script, 'firstKillSlots', 3, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'firstKillIcons', 3, (ref) => assert.ok(compAt(table, ref, 'cc.Sprite')));
+    assertArrayProp(table, script, 'firstKillCountLabels', 3, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'normalSlots', 3, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'normalIcons', 3, (ref) => assert.ok(compAt(table, ref, 'cc.Sprite')));
+    assertArrayProp(table, script, 'normalCountLabels', 3, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assert.equal(compAt(table, script.titleLabel, 'cc.Label')?._string, '精英野怪');
+    assert.equal(compAt(table, script.rallyLabel, 'cc.Label')?._string, '发起集结');
+});
+
+test('BigMapPage 预制体挂载集结抽屉：收起态 146、展开态 328，入口与状态绑定到布局脚本', () => {
     const table = loadPrefab('assets/bundles/bigmap/ui/BigMapPage.prefab');
     const script = scriptCompOf(table);
     const bar = nodeAt(table, script.rallyEntryBar);
     assert.ok(bar, 'rallyEntryBar 必须指向节点');
     assert.equal(bar._name, 'RallyEntryBar');
     assert.equal(bar._parent.__id__, table.rootId, '入口栏应挂在页面根节点下');
-    for (const [prop, text] of [['rallyListButton', '加入集结'], ['rallyAutoJoinButton', '自动加入']] as const) {
-        const button = compAt(table, script[prop], 'cc.Button');
-        assert.ok(button, `${prop} 应指向 cc.Button`);
-        const node = table.objects[button.node.__id__];
-        assert.equal(node._parent.__id__, table.objects.indexOf(bar), `${prop} 应挂在 RallyEntryBar 下`);
-        const sprite = compOf(table, node, 'cc.Sprite');
-        assert.ok(sprite?._spriteFrame?.__uuid__ && SPRITE_FRAMES.has(sprite._spriteFrame.__uuid__), `${prop} 缺少可用底图`);
-        const captions = (node._children ?? []).map((ref: { __id__: number }) => compOf(table, table.objects[ref.__id__], 'cc.Label'));
-        assert.ok(captions.some((label: Obj | null) => label?._string === text), `${prop} 文案应为 ${text}`);
+    const ui = compOf(table, bar, 'cc.UITransform');
+    const widget = compOf(table, bar, 'cc.Widget');
+    assert.ok(ui && widget, '入口栏缺少 UITransform 或 Widget');
+    assert.equal(ui._contentSize.width, 146);
+    assert.equal(ui._contentSize.height, 124);
+    assert.equal(ui._anchorPoint.x, 1);
+    assert.equal(widget._alignFlags, 36, '入口栏应右对齐 + 底部对齐');
+    assert.equal(widget._right, 0);
+    assert.equal(widget._bottom, 228);
+
+    const expanded = nodeAt(table, script.rallyExpandedContent);
+    assert.ok(expanded, 'rallyExpandedContent 应指向节点');
+    assert.equal(expanded._name, 'ExpandedContent');
+    assert.equal(expanded._active, false, '入口默认收起');
+    assert.ok(compOf(table, expanded, 'cc.Mask'), '展开区需要 Mask 裁切');
+
+    const join = compAt(table, script.rallyListButton, 'cc.Button');
+    assert.ok(join, 'rallyListButton 应指向 cc.Button');
+    const joinNode = table.objects[join.node.__id__];
+    assert.equal(joinNode._parent.__id__, table.objects.indexOf(expanded), '加入集结按钮应归属展开区');
+    const joinSprite = compOf(table, joinNode, 'cc.Sprite');
+    assert.ok(joinSprite?._spriteFrame?.__uuid__ && SPRITE_FRAMES.has(joinSprite._spriteFrame.__uuid__), '加入集结缺少可用底图');
+    assert.equal(joinSprite._type, 1, '加入集结底图应为九宫格');
+    assert.equal(joinSprite._sizeMode, 0);
+    const joinCaptions = (joinNode._children ?? []).map((ref: { __id__: number }) => compOf(table, table.objects[ref.__id__], 'cc.Label'));
+    assert.ok(joinCaptions.some((label: Obj | null) => label?._string === '加入集结'), '加入集结按钮文案缺失');
+
+    const toggle = compAt(table, script.rallyAutoJoinButton, 'cc.Button');
+    assert.ok(toggle, 'rallyAutoJoinButton 应指向 cc.Button');
+    const toggleNode = table.objects[toggle.node.__id__];
+    assert.equal(toggleNode._parent.__id__, table.objects.indexOf(expanded), '自动加入开关应归属展开区');
+    const expandedLabels = (expanded._children ?? []).map((ref: { __id__: number }) => compOf(table, table.objects[ref.__id__], 'cc.Label'));
+    assert.ok(expandedLabels.some((label: Obj | null) => label?._string === '自动加入'), '自动加入文案缺失');
+
+    const anchor = compAt(table, script.rallyAnchorButton, 'cc.Button');
+    assert.ok(anchor, 'rallyAnchorButton 应指向 cc.Button');
+    const anchorNode = table.objects[anchor.node.__id__];
+    assert.equal(anchorNode._parent.__id__, table.objects.indexOf(bar), '集结锚点应挂在 RallyEntryBar 下');
+    const anchorLabels = (anchorNode._children ?? []).map((ref: { __id__: number }) => compOf(table, table.objects[ref.__id__], 'cc.Label'));
+    assert.ok(anchorLabels.some((label: Obj | null) => label?._string === '集结'), '锚点文案应为 集结');
+    for (const prop of ['rallyHandleBg', 'rallyPanelBg', 'rallyArrowLeft', 'rallyArrowRight', 'rallyToggleOn', 'rallyToggleOff', 'rallyToggleThumb', 'rallyStatusDot']) {
+        assert.ok(nodeAt(table, script[prop]), `${prop} 应指向节点`);
+    }
+    for (const prop of ['rallyHandleButton', 'rallyAnchorButton']) {
+        assert.ok(compAt(table, script[prop], 'cc.Button'), `${prop} 应指向 cc.Button`);
+    }
+    const barIndex = table.objects.indexOf(bar);
+    for (const object of table.objects) {
+        if (object.__type__ !== 'cc.Sprite') continue;
+        const owner = table.objects[object.node.__id__];
+        let cursor: Obj | undefined = owner;
+        let inside = false;
+        while (cursor) {
+            if (table.objects.indexOf(cursor) === barIndex) { inside = true; break; }
+            cursor = cursor._parent ? table.objects[cursor._parent.__id__] : undefined;
+        }
+        if (!inside) continue;
+        const frame = object._spriteFrame?.__uuid__;
+        assert.ok(frame && SPRITE_FRAMES.has(frame), `集结抽屉引用了不存在的 SpriteFrame：${frame}`);
+        assert.equal(object._sizeMode, 0);
+        assert.equal(object._isTrimmedMode, false);
     }
 });
 
@@ -271,6 +410,15 @@ test('邀请/接受邀请/聊天招募加入 UI 链路源码接线齐全', () =>
     const invitePopup = readFileSync('assets/script/app/rally/view/RallyInvitePopup.ts', 'utf8');
     assert.match(invitePopup, /RallyIntent\.Invite/);
     assert.match(invitePopup, /RallyIntent\.CloseInvite/);
+    assert.match(invitePopup, /RallyIntent\.InviteAllOnline/);
+    assert.match(invitePopup, /RallyIntent\.SetInviteTab/);
+    assert.match(invitePopup, /RallyInviteTab\.Recommend/);
+
+    const autoJoinPopup = readFileSync('assets/script/app/rally/view/AutoJoinPopup.ts', 'utf8');
+    assert.match(autoJoinPopup, /RallyIntent\.SetAutoJoinCount/);
+    assert.match(autoJoinPopup, /RallyIntent\.CloseAutoJoin/);
+    assert.match(autoJoinPopup, /EventType\.TOUCH_MOVE/);
+
     const answerPopup = readFileSync('assets/script/app/rally/view/RallyInviteAnswerPopup.ts', 'utf8');
     assert.match(answerPopup, /RallyIntent\.ReplyInvite/);
     assert.match(answerPopup, /RallyIntent\.DismissInvite/);
@@ -289,10 +437,26 @@ test('邀请/接受邀请/聊天招募加入 UI 链路源码接线齐全', () =>
     assert.doesNotMatch(chatPage, /FW\.showTip\(CHAT_TEXTS\.joinUnavailable\)/);
 });
 
+test('精英野怪详情接线：集结怪走独立弹窗，BigMapPage 管理开合与关闭', () => {
+    const content = readFileSync('assets/script/app/bigmap/view/BigMapPageContent.ts', 'utf8');
+    assert.match(content, /export function buildBigMapMonsterPopupContent\(/);
+    const page = readFileSync('assets/script/app/bigmap/view/BigMapPage.ts', 'utf8');
+    assert.match(page, /BigMapMonsterPopup\.open\(/);
+    assert.match(page, /closeByClass\(BigMapMonsterPopup, PopupCloseReason\.Force\)/);
+    assert.match(page, /this\.closeMonsterPopup\(\)/);
+    const popup = readFileSync('assets/script/app/bigmap/view/BigMapMonsterPopup.ts', 'utf8');
+    assert.match(popup, /BigMapIntent\.Primary/);
+    assert.match(popup, /BigMapIntent\.Clear/);
+    const catalog = readFileSync('assets/script/core/asset/BundleCatalog.ts', 'utf8');
+    assert.match(catalog, /'ui\/BigMapMonsterPopup'/);
+});
+
 test('集结 UI 入口链路源码：Layout 派发意图 → Controller 发事件 → Entry 打开列表/自动加入', () => {
     const layout = readFileSync('assets/script/app/bigmap/view/BigMapPageLayout.ts', 'utf8');
     assert.match(layout, /rallyListButton\.node\.on\(Button\.EventType\.CLICK, this\.onRallyListClick, this\)/);
     assert.match(layout, /rallyAutoJoinButton\.node\.on\(Button\.EventType\.CLICK, this\.onRallyAutoJoinClick, this\)/);
+    assert.match(layout, /rallyHandleButton\.node\.on\(Button\.EventType\.CLICK, this\.onRallyToggleClick, this\)/);
+    assert.match(layout, /rallyAnchorButton\.node\.on\(Button\.EventType\.CLICK, this\.onRallyToggleClick, this\)/);
     assert.match(layout, /this\.rallyEntryBar\.active = !base/);
     assert.match(layout, /BigMapIntent\.OpenRallyList/);
     assert.match(layout, /BigMapIntent\.OpenRallyAutoJoin/);
@@ -304,4 +468,7 @@ test('集结 UI 入口链路源码：Layout 派发意图 → Controller 发事�
     assert.match(entry, /EventMgr\.instance\.on\(BIGMAP_OPEN_RALLY_AUTO_JOIN, this\.onOpenRallyAutoJoin, this\)/);
     assert.match(entry, /this\.rallyEntry\?\.openList\(\)/);
     assert.match(entry, /this\.rallyEntry\?\.openAutoJoin\(\)/);
+    assert.match(entry, /onAutoJoinChange: \(open\) => page\?\.setRallyAutoJoinOpen\(open\)/);
+    const rallyEntry = readFileSync('assets/script/app/rally/application/RallyEntry.ts', 'utf8');
+    assert.match(rallyEntry, /this\.options\.onAutoJoinChange\(open\)/);
 });

@@ -124,7 +124,7 @@ export class CardLineupCard extends Component {
         progress?: ZCCardFragmentProgress,
         loader?: ZCCardArtLoader,
     ): void {
-        this.guideAnchor.key = `CardList/Card_${card.id}`;
+        this.guideAnchor.setFocus(`CardList/Card_${card.id}`);
         const normalizedLevel = Math.max(0, Math.round(level ?? 0));
         const owned = Math.max(0, Math.round(progress?.owned ?? this.fallbackOwned));
         const need = Math.max(0, Math.round(progress?.need ?? this.fallbackNeed));

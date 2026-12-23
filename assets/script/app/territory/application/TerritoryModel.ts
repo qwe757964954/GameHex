@@ -1607,22 +1607,26 @@ export class TerritoryModel {
         this.hydrateMonsterBoxFailCounts(saveState.monsterBoxFailCounts);
         this.serverIdleTimeMs = null;
         this.loadingPushes = null;
-        const wasComplete = this.chapterCompletion().complete;
         const returningFromBattle = saveState.battle !== null && saveState.battle !== undefined;
         this.refreshWalletFromServer(false);
         if (pushes.cellInfo) this.mergeCellInfo(context, pushes.cellInfo);
         if (pushes.passCells.size) this.mergePassCells(context, Array.from(pushes.passCells));
         this.ensureRandomResources();
 
-        this.noteChapterJustCleared(wasComplete);
         this.emitStateChange();
         this.refreshServerIdleTime(chapterId);
 
+        const wasCompleteBeforeBattle = this.chapterCompletion().complete;
         await this.mergeServerState(chapterId, loadId, !returningFromBattle);
         if (loadId !== this.loadId) return;
 
-        this.applyStoredBattleResult();
+        // 重进已通关的旧章不能当成首次通关自动切下一章；但战斗胜利返回时，
+        // 即使服务端快照已经带上通关结果，只要出战前还没通关，仍应自动切下一章。
+        const wasComplete = returningFromBattle
+            ? wasCompleteBeforeBattle
+            : this.chapterCompletion().complete;
         const now = Date.now();
+        this.applyStoredBattleResult(now);
         this.settleProgress(now);
         this.persistProgress();
         this.noteChapterJustCleared(wasComplete);
@@ -1840,7 +1844,7 @@ export class TerritoryModel {
     }
 
 
-    private applyStoredBattleResult(): void {
+    private applyStoredBattleResult(now = Date.now()): void {
         const chapter = this.chapter;
         if (!chapter || !chapter.saveState.battle) return;
         const battle = chapter.saveState.battle;
@@ -1864,7 +1868,7 @@ export class TerritoryModel {
             const result = this.progress.startExplore(
                 battle.cellId,
                 Number.MAX_SAFE_INTEGER,
-                battle.resolvedAt ?? Date.now(),
+                now,
             );
             this.resultNotice = result.ok ? TERRITORY_TEXTS.victory : TERRITORY_TEXTS.victoryNoExplore;
             if (result.ok) this.victoryPending = true;

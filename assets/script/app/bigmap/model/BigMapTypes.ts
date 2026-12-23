@@ -79,6 +79,8 @@ export interface IBigMapBuildingConfig {
 
     readonly initialCellId: number | null;
     readonly occupyHex: number;
+    /** 图标视觉缩放（默认 1）；只放大绘制，不改占格数 / 足迹判定。 */
+    readonly visualScale: number;
     readonly maxOwnNum: number;
 
     readonly unlockChapter: number;

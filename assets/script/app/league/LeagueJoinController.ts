@@ -63,6 +63,9 @@ export class LeagueJoinController extends ControllerBase {
             case LeagueJoinIntent.OpenUnion:
                 this.emitOutput({ kind: LeagueJoinOutput.OpenUnion, union: event.union });
                 return;
+            case LeagueJoinIntent.Join:
+                void this.joinSingle(event.union.id);
+                return;
         }
     };
 
@@ -140,6 +143,27 @@ export class LeagueJoinController extends ControllerBase {
         } catch (error) {
             if (!this.isDisposed) {
                 console.warn('[LeagueJoinController] 快速加入失败', error);
+                this.emitOutput({ kind: LeagueJoinOutput.Tip, text: LEAGUE_TEXTS.tip.failed });
+            }
+        } finally {
+            this.busy = false;
+        }
+    }
+
+    private async joinSingle(unionId: string): Promise<void> {
+        if (!unionId || !this.beginWrite()) return;
+        try {
+            const result = await this.options.repository.join([unionId], this);
+            if (this.isDisposed) return;
+            this.report(result);
+            if (result !== NetRequestStatus.Ok) return;
+
+            await this.reload();
+            if (this.isDisposed) return;
+            this.emitOutput({ kind: LeagueJoinOutput.Joined });
+        } catch (error) {
+            if (!this.isDisposed) {
+                console.warn('[LeagueJoinController] 加入联盟失败', error);
                 this.emitOutput({ kind: LeagueJoinOutput.Tip, text: LEAGUE_TEXTS.tip.failed });
             }
         } finally {

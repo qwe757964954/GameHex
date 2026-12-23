@@ -53,6 +53,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { LEAGUE_ART_ROOT } from '../assets/script/app/ArtPaths';
 import { COMMON_SPRITE_TYPE } from '../assets/script/app/common/CommonArt';
 import {
     LEAGUE_HALL_ART,
@@ -424,12 +425,12 @@ test('D1 三张 prefab（连 `.meta`）+ 三个新脚本（连 `.ts.meta`）都�
     }
 });
 
-test('D2 节点数：容器 1（只有根）/ 加入页 27 / 创建页 28（重跑生成器忘了先清空会翻倍）', () => {
+test('D2 节点数：容器 1 / 加入页 33 / 创建页 27', () => {
     assert.equal(tab.rootName, 'LeagueTab');
     assert.equal(join.rootName, 'LeagueJoin');
     assert.equal(create.rootName, 'LeagueCreate');
     assert.equal(tab.nodes.length, 1, `容器页只有根，实得 ${tab.nodes.length}`);
-    assert.equal(join.nodes.length, 26, `加入页应为 26（25 + 根），实得 ${join.nodes.length}`);
+    assert.equal(join.nodes.length, 33, '新版加入页节点数');
     assert.equal(create.nodes.length, 27, `创建页应为 27（26 + 根），实得 ${create.nodes.length}`);
 });
 
@@ -440,8 +441,8 @@ test('D3 ⚠️ 所有节点 `_layer` 都是 UI_2D（落 DEFAULT 会让整棵子
     }
 });
 
-test('D4 顶层渲染序 = FGUI `displayList` 序（去掉不落的节点）', () => {
-    assert.deepEqual(names(join), ['Bg', 'Frame', 'Board', 'LeagueListView', 'Search', 'BtnCreate', 'BtnQuickJoin']);
+test('D4 顶层渲染序及虚拟列表行渲染层级', () => {
+    assert.deepEqual(names(join), ['Bg', 'Frame', 'Board', 'TitleBadge', 'RecruitTicker', 'LeagueListView', 'Search', 'BtnCreate', 'BtnQuickJoin']);
     assert.deepEqual(names(create), ['PopupBg', 'TitleBg', 'TitleDeco', 'Title', 'CloseBtn',
         'BtnCreate', 'NameBg', 'Input', 'BannerListView', 'QuickJoinBox', 'QuickJoinLabel']);
     // ⚠️ 行内序照抄 `组件_联盟_联盟item` 的 `<displayList>`：
@@ -451,7 +452,7 @@ test('D4 顶层渲染序 = FGUI `displayList` 序（去掉不落的节点）', (
     //     所以子节点序只剩「四段字 → banner」。
     assert.deepEqual(
         ((join.P('LeagueListView/content/LeagueRow')!.node._children ?? []) as unknown[]).map((c) => String(join.at(c)!._name)),
-        ['Name', 'Level', 'Leader', 'Member', 'Banner']);
+        ['Banner', 'Name', 'Level', 'Leader', 'Member', 'PowerRibbon', 'StatusFull', 'BtnJoin']);
     // 创建页的行内序照抄 `组件_联盟_旗帜`（无底框）
     assert.deepEqual(
         ((create.P('BannerListView/content/BannerRow')!.node._children ?? []) as unknown[]).map((c) => String(create.at(c)!._name)),
@@ -482,68 +483,52 @@ test('D6 容器页：只挂脚本 + 两个 Prefab 引用（`leaguePage` / `joinP
     assert.deepEqual([lpos(tab.root).x, lpos(tab.root).y], [0, 0]);
 });
 
-test('D7 ⚠️ 加入页几何：逐条对 `组件_联盟_加入联盟.xml`（含「锚点非中心时 y 用顶边公式」）', () => {
+test('D7 加入页尺寸与导航以上区域、顶部插画、搜索和列表匹配', () => {
     const table: Record<string, [number, number, number, number]> = {
-        Bg: [0, 0, 720, 1280],                    // bg (0,0) 720×1280
-        Frame: [0, 0, 720, 502],                 // n19 lm_kj_pic08 原图 720×502（XML 无 size）
-        Board: [0, 498, 720, 650],               // n20 frame_Dikuang03 (0,498) 720×650
-        LeagueListView: [59, 657, 614, 345],     // list_league (59,657)
-        'LeagueListView/content': [59, 657, 614, 345],
-        'LeagueListView/content/LeagueRow': [59, 657, 614, 113],
-        Search: [97, 535, 569, 111],             // comp_search (97,535)
-        'Search/SearchBg': [133, 504, 495, 141], // n0 lm_pic07 (36,-31) 相对 comp_search
-        'Search/InputBg': [226, 583, 276, 47],   // n3 frame_shurukuang (129,48)
-        'Search/Input': [223, 587, 276, 39],     // lab_input (126,52)
-        'Search/BtnSearch': [506, 578, 65, 55],  // btn_search (409,43)
-        BtnCreate: [115, 1024, 224, 79],         // btn_creat
-        BtnQuickJoin: [393, 1020, 224, 79],      // btn_join（⚠️ 比 btn_creat 高 4px）
+        Bg: [0, 0, 720, 1128],
+        Frame: [0, 0, 720, 352],
+        Board: [15, 344, 690, 784],
+        TitleBadge: [21, 31.5, 208, 85],
+        LeagueListView: [88, 423, 544, 579],
+        'LeagueListView/content': [88, 423, 544, 579],
+        Search: [88, 365, 544, 46],
+        BtnCreate: [157, 1038, 190, 68],
+        BtnQuickJoin: [373, 1038, 190, 68],
     };
     for (const [path, [left, top, w, h]] of Object.entries(table)) {
-        const r = join.P(path);
-        assert.ok(r, `缺节点：${path}`);
-        assert.ok(near(r!.left, left) && near(r!.top, top) && near(r!.vw, w) && near(r!.vh, h),
-            `${path} 视觉框应为 [${left},${top},${w},${h}]，实得 [${r!.left.toFixed(2)},${r!.top.toFixed(2)},${r!.vw.toFixed(2)},${r!.vh.toFixed(2)}]`);
+        const r = join.P(path)!;
+        assert.ok(near(r.left, left) && near(r.top, top) && near(r.vw, w) && near(r.vh, h), path);
     }
-    // ⚠️ 列表锚点必须是 (0.5,1)：引擎按「位置点」放行 ⇒ 用中心公式会整列偏移半高
-    const listAnchor = ((join.P('LeagueListView')!.node._components ?? []) as unknown[])
-        .map(join.at).find((c) => c?.__type__ === 'cc.UITransform')!._anchorPoint as { x: number; y: number };
-    assert.deepEqual([listAnchor.x, listAnchor.y], [0.5, 1], '纵向虚拟列表要 anchor (0.5,1) + 顶边公式');
+    assert.equal(join.comp('', 'cc.Widget')?._bottom, 152);
+    const listAnchor = join.comp('LeagueListView', 'cc.UITransform')!._anchorPoint as { x: number; y: number };
+    assert.deepEqual([listAnchor.x, listAnchor.y], [0.5, 1]);
+    assert.equal(join.comp('LeagueListView', 'cc.Widget')?._bottom, 126);
 });
 
-test('D8 ⚠️ 加入页行内几何：坐标 = 行原点(FGUI item 左上角) + item 局部 xy（item 宽度被拉到 614）', () => {
-    const R = 'LeagueListView/content/LeagueRow/';
-    const table: Record<string, [number, number, number, number]> = {
-        [`${R}Name`]: [182, 666, 104, 35],     // lab_name       (123,9)
-        [`${R}Level`]: [183, 695, 43, 35],     // lab_lv         (124,38)
-        [`${R}Leader`]: [182, 726, 296, 35],   // lab_topuser    (123,69)
-        [`${R}Member`]: [477, 695, 164, 35],   // lab_usercount  (418,38)
-    };
-    for (const [path, [left, top, w, h]] of Object.entries(table)) {
-        const r = join.P(path);
-        assert.ok(r, `缺节点：${path}`);
-        assert.ok(near(r!.left, left) && near(r!.top, top) && near(r!.vw, w) && near(r!.vh, h),
-            `${path} 应为 [${left},${top},${w},${h}]，实得 [${r!.left.toFixed(2)},${r!.top.toFixed(2)},${r!.vw.toFixed(2)},${r!.vh.toFixed(2)}]`);
+test('D8 卡片宽高、徽章、动态字段及操作节点均在行范围内', () => {
+    const rowPath = 'LeagueListView/content/LeagueRow';
+    const row = join.P(rowPath)!;
+    assert.equal(row.vw, 526);
+    assert.equal(row.vh, 107);
+    for (const name of ['Banner', 'Name', 'Level', 'Leader', 'Member', 'PowerRibbon', 'StatusFull', 'BtnJoin']) {
+        const r = join.P(`${rowPath}/${name}`)!;
+        assert.ok(r.left >= row.left && r.left + r.vw <= row.left + row.vw, name);
+        assert.ok(r.top >= row.top && r.top + r.vh <= row.top + row.vh, name);
     }
-    // 行是 `autoResizeItem=true` ⇒ 子项被拉到列表宽 614（FGUI item 自己 660 宽）
-    assert.ok(near(join.P('LeagueListView/content/LeagueRow')!.vw, 614), '行宽应被拉到 614');
+    assert.ok(join.P(`${rowPath}/StatusFull`)!.node._active === false);
+    assert.ok(join.P(`${rowPath}/BtnJoin`)!.node._active === true);
 });
 
-test('D9 ⚠️ 旗帜（pivot=(0,0)）视觉左上角 = fgui xy；三件套相对容器中心 (0,0)/(0,0)/(0.5,13.5)', () => {
-    const R = 'LeagueListView/content/LeagueRow/';
-    const banner = join.P(`${R}Banner`)!;
-    assert.deepEqual([banner.sx, banner.sy].map((v) => Number(v.toFixed(4))), [0.54, 0.54]);
-    assert.ok(near(banner.left, 81) && near(banner.top, 670), `Banner 视觉左上角应为 (81,670)，实得 (${banner.left},${banner.top})`);
-    assert.ok(near(banner.vw, 96.66) && near(banner.vh, 105.84), '视觉尺寸 = 179×196 × 0.54');
-    assert.ok(near(banner.vw / 0.54, 179) && near(banner.vh / 0.54, 196), '未缩放尺寸 = 179×196（槽位尺寸即权威）');
-    for (const [name, rect] of Object.entries({
-        Frame: [74.52, 660.82, 109.62, 124.2],     // n5 203×230 pivot(.5,.5) ⇒ 与容器同心
-        Base: [84.24, 673.24, 90.18, 99.36],       // n4 167×184 pivot(.5,.5) ⇒ 与容器同心
-        ColorIcon: [107.46, 695.38, 44.28, 40.5],  // icon 82×75，中心 = 容器中心 + (0.5,13.5)
-    }) as Record<string, [number, number, number, number]>) {
-        const r = join.P(`${R}Banner/${name}`)!;
-        assert.ok(near(r.left, rect[0]) && near(r.top, rect[1]) && near(r.vw, rect[2]) && near(r.vh, rect[3]),
-            `Banner/${name} 应为 [${rect.join(',')}]，实得 [${r.left.toFixed(2)},${r.top.toFixed(2)},${r.vw.toFixed(2)},${r.vh.toFixed(2)}]`);
-    }
+test('D9 联盟徽章和等级叠在卡片左侧，旧旗帜底图隐藏', () => {
+    const path = 'LeagueListView/content/LeagueRow/Banner';
+    const banner = join.P(path)!;
+    assert.deepEqual([banner.sx, banner.sy, banner.vw, banner.vh], [1, 1, 87, 95]);
+    assert.equal(join.P(`${path}/Frame`)!.node._active, false);
+    assert.equal(join.P(`${path}/Base`)!.node._active, false);
+    assert.equal(join.P(`${path}/ColorIcon`)!.node._active, true);
+    const level = join.P('LeagueListView/content/LeagueRow/Level')!;
+    assert.equal(level.cx, banner.cx);
+    assert.ok(level.cy > banner.cy);
 });
 
 test('D10 ⚠️ 创建页几何：逐条对 `组件_联盟_创建联盟.xml`（板心 639.5 ⇒ 根 y = +0.5）', () => {
@@ -613,21 +598,26 @@ test('D12 旗帜八色列表（pivot=(0,0)、无 scale）三件套 = 容器中�
     }
     // item 是 `组件_联盟_旗帜`（无底框）⇒ 行模板不该有 Sprite
     assert.equal(create.comp(B.slice(0, -1), 'cc.Sprite'), null, '创建页行模板不带底框');
-    // 加入页的行反之（item = 组件_联盟_联盟item，带 frame_Zhikuang01）
-    assert.equal(uuidOf(join.comp('LeagueListView/content/LeagueRow', 'cc.Sprite')), U.rowBg);
+
 });
 
 test('D13 Sprite 口径：贴图逐条对、`_sizeMode` 全 CUSTOM、`_type` 与九宫格集合一致', () => {
-    const slicedJoin = new Set([U.board, U.rowBg, U.pic07, U.input]);
+    const slicedJoin = new Set<string>();
     const slicedCreate = new Set([U.popup, U.input, U.jiao8, U.checkBg, U.btn21]);
+    const artUuid = (name: string): string => `${JSON.parse(readFileSync(assetPath(`${LEAGUE_ART_ROOT}/${name}.png.meta`), 'utf8')).uuid}@f9941`;
     const expectJoin: Record<string, string> = {
-        Bg: U.bg, Frame: U.frame, Board: U.board,
-        'LeagueListView/content/LeagueRow': U.rowBg,
-        'LeagueListView/content/LeagueRow/Banner/Frame': U.qizhi02,
-        'LeagueListView/content/LeagueRow/Banner/Base': U.lm07,
-        'LeagueListView/content/LeagueRow/Banner/ColorIcon': U.qizhi06,
-        'Search/SearchBg': U.pic07, 'Search/InputBg': U.input, 'Search/BtnSearch': U.search,
-        BtnCreate: U.btn24, BtnQuickJoin: U.btn20,
+        Frame: artUuid('league_entry_banner_bg'),
+        Board: artUuid('league_entry_list_frame'),
+        TitleBadge: artUuid('league_entry_title_badge'),
+        RecruitTicker: artUuid('league_hall_chat_bg'),
+        'LeagueListView/content/LeagueRow': artUuid('league_entry_card_base'),
+        'LeagueListView/content/LeagueRow/Banner/ColorIcon': artUuid('league_entry_emblem_01_cactus'),
+        'LeagueListView/content/LeagueRow/PowerRibbon': artUuid('league_entry_power_ribbon'),
+        'LeagueListView/content/LeagueRow/BtnJoin': artUuid('league_entry_btn_join'),
+        'Search/InputBg': artUuid('league_entry_search_input'),
+        'Search/BtnSearch': artUuid('league_entry_btn_search'),
+        BtnCreate: artUuid('league_entry_btn_create'),
+        BtnQuickJoin: artUuid('league_entry_btn_quick_join'),
     };
     const expectCreate: Record<string, string> = {
         PopupBg: U.popup, TitleBg: U.title01, TitleDeco: U.title02, CloseBtn: U.close,
@@ -646,8 +636,9 @@ test('D13 Sprite 口径：贴图逐条对、`_sizeMode` 全 CUSTOM、`_type` 与
         }
         for (const [path, r] of ctx.byPath) {
             const sp = ((r.node._components ?? []) as unknown[]).map(ctx.at).find((c) => c?.__type__ === 'cc.Sprite');
-            if (!sp || sp._spriteFrame == null) continue;
+            if (!sp || sp._spriteFrame == null || (ctx === join && !r.node._active)) continue;
             assert.equal(sp._sizeMode, 0, `${tag} ${path} 的 sizeMode 应为 CUSTOM(0)`);
+            if (ctx === join) assert.equal(sp._isTrimmedMode, false);
             assert.equal(sp._type === 1, sliced.has(uuidOf(sp)!), `${tag} ${path} 的九宫格口径与图不符（uuid=${uuidOf(sp)}）`);
         }
     }
@@ -660,7 +651,7 @@ test('D13 Sprite 口径：贴图逐条对、`_sizeMode` 全 CUSTOM、`_type` 与
 test('D14 Label 口径：数量 + 文案 / 字号 / 颜色 / 对齐 / 粗体 / 描边 逐项对 FGUI', () => {
     const countLabels = (ctx: ReturnType<typeof openPrefab>): number =>
         ctx.nodes.reduce((a, n) => a + ((n._components ?? []) as unknown[]).map(ctx.at).filter((c) => c?.__type__ === 'cc.Label').length, 0);
-    assert.equal(countLabels(join), 8, '加入页 8 个 Label');
+    assert.equal(countLabels(join), 11, '加入页新增战力、状态和招募条');
     assert.equal(countLabels(create), 7, '创建页 7 个 Label');
 
     /** `[文字, 字号, rgb, hAlign, vAlign, bold, 描边(rgb,w) | null]` */
@@ -686,15 +677,14 @@ test('D14 Label 口径：数量 + 文案 / 字号 / 颜色 / 对齐 / 粗体 / �
         }
     };
     check(join, '加入页', {
-        'LeagueListView/content/LeagueRow/Name': ['阿尔萨斯', 25, [27, 20, 16], 1, 0, false, null],
-        'LeagueListView/content/LeagueRow/Level': ['6级', 25, [27, 20, 16], 1, 0, false, null],
-        'LeagueListView/content/LeagueRow/Leader': ['盟主:xxxx', 25, [27, 20, 16], 0, 0, false, null],
-        'LeagueListView/content/LeagueRow/Member': ['成员:45/46', 25, [27, 20, 16], 0, 0, false, null],
-        'Search/Input/Placeholder': ['点击输入ID', 26, [59, 45, 13], 1, 1, false, null],
-        // ⚠️ 正文 label 的 vAlign 会被 `cc.EditBox` 回写成 0 ⇒ 必须与占位一致（FGUI `vAlign=middle`）
-        'Search/Input/Text': ['', 26, [59, 45, 13], 1, 1, false, null],
-        'BtnCreate/Label': ['创建联盟', 35, [252, 240, 214], 1, 1, true, ['#110b08', 2]],
-        'BtnQuickJoin/Label': ['快速加入', 35, [252, 240, 214], 1, 1, true, ['#110b08', 2]],
+        'LeagueListView/content/LeagueRow/Name': ['', 25, [77, 42, 21], 0, 1, true, null],
+        'LeagueListView/content/LeagueRow/Level': ['', 19, [255, 255, 255], 1, 1, true, null],
+        'LeagueListView/content/LeagueRow/Leader': ['', 20, [77, 42, 21], 0, 1, true, null],
+        'LeagueListView/content/LeagueRow/Member': ['', 22, [76, 120, 73], 2, 1, true, null],
+        'LeagueListView/content/LeagueRow/PowerRibbon/PowerLabel': ['', 20, [255, 221, 88], 1, 1, true, ['#773515', 2]],
+        'LeagueListView/content/LeagueRow/StatusFull': ['已满员', 23, [167, 49, 28], 1, 1, true, null],
+        'Search/Input/Placeholder': ['点击输入联盟ID', 23, [157, 171, 183], 0, 1, true, null],
+        'Search/Input/Text': ['', 23, [255, 255, 255], 0, 1, false, null],
     });
     check(create, '创建页', {
         Title: ['创建联盟', 30, [255, 246, 196], 1, 1, true, ['#160e08', 3]],
@@ -707,7 +697,7 @@ test('D14 Label 口径：数量 + 文案 / 字号 / 颜色 / 对齐 / 粗体 / �
     });
     // 按钮内文案一律 y = −1（`按钮_公共_通用` 的 `Top_Middle` 解算：中心恒为 h/2 + 1）
     for (const path of ['BtnCreate/Label', 'BtnQuickJoin/Label']) {
-        assert.ok(near(lpos(join.P(path)!.node).y, -1), `${path} 的 y 应为 −1`);
+        assert.equal(join.P(path)!.node._active, false, `${path} 已由切图提供`);
     }
 });
 
@@ -718,7 +708,8 @@ test('D15 ⚠️ 两张列表的装配：加入页纵向、创建页横向（FGU
     assert.equal(join.refPath(jv.content), 'LeagueJoin/LeagueListView/content');
     assert.equal(join.refPath(jv.itemNode), 'LeagueJoin/LeagueListView/content/LeagueRow');
     assert.equal(jv.direction, 0, '纵向');
-    assert.ok(near(jv.spacing as number, 0), 'FGUI 没写 lineGap ⇒ 0');
+    assert.ok(near(jv.spacing as number, 9), '新版卡片间距');
+    assert.equal(jv.captureTouch, true, '子按钮区域支持拖动列表');
     assert.ok(near(jv.gridCount as number, 1));
     assert.equal(jv.autoCenter, false, '引擎缺省 false ⇒ 不做视口居中（FGUI 的 align 只在内容 < 视口时生效）');
     assert.ok(join.comp('LeagueListView', 'cc.Mask'), 'FGUI overflow="scroll" ⇒ 必须有 Mask');
@@ -757,9 +748,9 @@ test('D16 ⚠️ 两个 EditBox：盒尺寸/键盘/长度不同，但**两个 la
         // `offX + LEFT_PADDING(2)` ⇒ 编辑器存盘会把 label 归一到 (−136, 19.5)、宽度 276−2 = 274。
         // 断言的仍是「框左上角 + 引擎的 2px 内边距」，不是随手取的一个数。
         const LEFT_PADDING = 2;
-        assert.deepEqual([lpos(r.node).x, lpos(r.node).y], [-138 + LEFT_PADDING, 19.5], `${p} lpos = 框左上角 + 2px`);
+        assert.deepEqual([lpos(r.node).x, lpos(r.node).y], [-217 + LEFT_PADDING, 21], `${p} lpos = 框左上角 + 2px`);
         const ut = ((r.node._components ?? []) as unknown[]).map(join.at).find((c) => c?.__type__ === 'cc.UITransform')!;
-        assert.equal(ut._contentSize.width, 276 - LEFT_PADDING, `${p} 宽度 = 框宽 − 2px（引擎同款）`);
+        assert.equal(ut._contentSize.width, 434 - LEFT_PADDING, `${p} 宽度 = 框宽 − 2px（引擎同款）`);
         // ⚠️ 本页是 NUMERIC（单行）⇒ 换行必须是关的；编辑器存盘按单行口径归一成 false。
         //   （创建页那条是 `_inputMode = ANY` 多行，才要 true —— 两页不要套同一判据）
         assert.equal(join.comp(p, 'cc.Label')!._enableWrapText, false, `${p} 单行 ⇒ 关换行`);
@@ -819,7 +810,10 @@ test('D17 @property 绑定：加入页 5 / 创建页 9 / 容器页 2（逐条对
         ['levelLabel', 'LeagueJoin/LeagueListView/content/LeagueRow/Level'],
         ['leaderLabel', 'LeagueJoin/LeagueListView/content/LeagueRow/Leader'],
         ['memberLabel', 'LeagueJoin/LeagueListView/content/LeagueRow/Member'],
-        ['bannerColor', 'LeagueJoin/LeagueListView/content/LeagueRow/Banner/ColorIcon'],
+        ['emblem', 'LeagueJoin/LeagueListView/content/LeagueRow/Banner/ColorIcon'],
+        ['powerLabel', 'LeagueJoin/LeagueListView/content/LeagueRow/PowerRibbon/PowerLabel'],
+        ['fullLabel', 'LeagueJoin/LeagueListView/content/LeagueRow/StatusFull'],
+        ['joinButton', 'LeagueJoin/LeagueListView/content/LeagueRow/BtnJoin'],
     ] as const) {
         assert.equal(join.refPath(rc[prop]), want, `行 ${prop} 应绑到 ${want}`);
     }
@@ -840,8 +834,8 @@ test('D18 ⚠️ prefab 里每个 `cc.Button` 都必须被某个 `@property` 覆
             .map(([p]) => p);
 
     const jButtons = buttonsOf(join);
-    assert.equal(jButtons.length, 3, `加入页应 3 个 cc.Button（Search/BtnSearch + BtnCreate + BtnQuickJoin），实得 ${jButtons.length}`);
-    const jCovered = covered(join, [join.comp('', cidOf(JOIN_PAGE_TS))!]);
+    assert.equal(jButtons.length, 4, '搜索、创建、快速加入及单行加入');
+    const jCovered = covered(join, [join.comp('', cidOf(JOIN_PAGE_TS))!, join.comp('LeagueListView/content/LeagueRow', cidOf(UNION_ROW_TS))!]);
     for (const b of jButtons) assert.ok(jCovered.has(b), `加入页按钮 ${b} 没被任何 @property 引用（死按钮）`);
 
     const cButtons = buttonsOf(create);
@@ -850,15 +844,15 @@ test('D18 ⚠️ prefab 里每个 `cc.Button` 都必须被某个 `@property` 覆
     for (const b of cButtons) assert.ok(cCovered.has(b), `创建页按钮 ${b} 没被任何 @property 引用（死按钮）`);
 });
 
-test('D19 ⚠️ 按下态：只有 `CloseBtn` / 两颗颗粒按钮 / 查询钮走 SCALE 0.9；消耗按钮与勾选框不走', () => {
-    for (const [ctx, tag, path] of [
-        [join, '加入页', 'BtnCreate'], [join, '加入页', 'BtnQuickJoin'], [join, '加入页', 'Search/BtnSearch'],
-        [create, '创建页', 'CloseBtn'],
-    ] as const) {
-        const b = ctx.comp(path, 'cc.Button')!;
-        assert.equal(b._transition, 3, `${tag} ${path} 应有 SCALE 按下态`);
-        assert.ok(near(b._zoomScale as number, 0.9), `${tag} ${path} 的 zoomScale 应为 0.9`);
+test('D19 加入页按钮使用 NONE，创建层复用既有过渡', () => {
+    for (const path of ['BtnCreate', 'BtnQuickJoin', 'Search/BtnSearch', 'LeagueListView/content/LeagueRow/BtnJoin']) {
+        const b = join.comp(path, 'cc.Button')!;
+        assert.equal(b._transition, 0, path);
+        assert.equal(b._target, null, path);
     }
+    const close = create.comp('CloseBtn', 'cc.Button')!;
+    assert.equal(close._transition, 3);
+    assert.ok(near(close._zoomScale as number, 0.9));
     // 消耗按钮 / 勾选框：FGUI 只写了 <Button/>（无 downEffect）⇒ transition = NONE
     for (const [path, why] of [['BtnCreate', '按钮_联盟_消耗按钮 只写了 <Button/>'],
         ['QuickJoinBox', '公用_按钮_勾选 没有 downEffect']] as const) {

@@ -292,6 +292,7 @@ export function buildEquipSlotPlan(
     for (let partId = 1; partId <= ROLE_EQUIP_PART_COUNT; partId += 1) {
         const equip = equipped.get(partId);
         const resId = equip ? numOf(equip.resId, 0) : 0;
+        const levelKey = equip ? (numOf(equip.baseId, 0) || resId) : 0;
         if (!equip || resId <= 0) {
             out.push({ partId, entry: null, level: 0 });
             continue;
@@ -318,7 +319,7 @@ export function buildEquipSlotPlan(
                 equipped: true,
                 upMark: false,
             },
-            level: levels.get(resId) ?? 0,
+            level: levels.get(levelKey) ?? 0,
         });
     }
     return out;

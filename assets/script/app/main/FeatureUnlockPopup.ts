@@ -28,7 +28,7 @@ export interface FeatureUnlockFlightFrame {
     readonly glowAlpha: number;
 }
 
-export const FEATURE_UNLOCK_FLIGHT_SPEED = 220;
+export const FEATURE_UNLOCK_FLIGHT_SPEED = 230;
 
 export const FEATURE_UNLOCK_FLIGHT_END_SCALE = 0.55;
 
@@ -39,6 +39,23 @@ export const FEATURE_UNLOCK_DEFAULT_GLOW: RgbColor = Object.freeze({ r: 255, g: 
 export const FEATURE_UNLOCK_GLOW_COLORS: Readonly<Record<string, RgbColor>> = Object.freeze({
     TabRoleMain: Object.freeze({ r: 85, g: 139, b: 28 }),
 });
+
+/**
+ * 解锁展示的延迟门槛：`url` 在 `open` 表解锁条件达成（`onGuideProgress` 重算）后，
+ * 还要等登记的新手引导步骤完成才播展示页。
+ *
+ * 角色系统（`TabRoleMain`）：5-3 完成卡牌升级只是锁解了，展示页要等
+ * 「战斗巡逻宝箱 1001 胜利后回到主界面」（引导主链 `6-1` 完成）才播；
+ * 期间目标页签继续按住挂锁，不提前点亮。
+ */
+export const FEATURE_UNLOCK_REVEAL_AFTER_STEP: Readonly<Record<string, string>> = Object.freeze({
+    TabRoleMain: '6-1',
+});
+
+export function featureUnlockRevealAfterStepOf(url: string): string {
+    const key = typeof url === 'string' ? url.trim() : '';
+    return key ? (FEATURE_UNLOCK_REVEAL_AFTER_STEP[key] ?? '') : '';
+}
 
 export function featureUnlockGlowColorOf(url: string): RgbColor {
     return FEATURE_UNLOCK_GLOW_COLORS[url] ?? FEATURE_UNLOCK_DEFAULT_GLOW;

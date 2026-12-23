@@ -66,6 +66,10 @@ export function gemQualityOfResId(resId: number): number {
     return Math.floor(attrId / 1000) + 1;
 }
 
+export function gemQualityIconPath(icon: string): string {
+    return icon ? `${GEM_ICON_ROOT}/${icon}` : '';
+}
+
 export function gemRewardOf(
     resId: number,
     quality: number | undefined,
@@ -84,6 +88,6 @@ export function gemRewardOf(
     const want = fromPayload > 0 ? fromPayload : gemQualityOfResId(value);
     const qualityRow = tables.qualities.get(want) ?? tables.qualities.get(1);
     const resolvedQuality = want > 0 ? want : qualityRow ? qualityRow.quality : 1;
-    const iconPath = qualityRow?.icon ? `${GEM_ICON_ROOT}/${qualityRow.icon}` : '';
+    const iconPath = gemQualityIconPath(qualityRow?.icon ?? '');
     return { quality: resolvedQuality, iconPath };
 }

@@ -431,3 +431,43 @@ test('奖励名缺失或为空串不阻断整章：回落「资源 <id>」', () 
         );
     }
 });
+
+test('真表：塔防 BOSS 波已切到精英/领主克隆怪（10005 末波 50047 吞噬大嘴花领主）', () => {
+    const campaign = buildTerritoryCampaign(
+        rows('levelInfo'), rows('monsterCard'), rows('npcTeam'), rows('pvpCard'), 1,
+        rows('defenceModWave'), [...rows('item'), ...rows('roleProperty')],
+    );
+    const stage = campaign.stages.find((entry) => entry.levelId === 10005);
+    assert.ok(stage);
+    const boss = stage.waves[stage.waves.length - 1];
+    assert.equal(boss.isBoss, true);
+    assert.equal(boss.monsterId, 50047);
+    assert.equal(boss.pvpCardId, 50047, '克隆怪行没有同名 pvpCard，直接以自身 id 作为战斗卡');
+    assert.equal(stage.enemies.find((enemy) => enemy.cardId === 50047)?.name, '吞噬大嘴花领主');
+
+    // 全部 BOSS 波：有克隆行的怪必须已全部切到 50040~50064，无克隆行的怪保持原 id。
+    const monsterNames = new Map(rows('monsterCard').map((row) => [row.id, String(row.name)]));
+    const cloned = rows('defenceModWave')
+        .filter((row) => row.monsterType === 3 && row.monsterId >= 50040 && row.monsterId <= 50064);
+    assert.equal(cloned.length, 82, '8 个 BOSS 目标的 82 条 BOSS 波应全部替换为克隆 id');
+    assert.ok(cloned.every((row) => /(精英|领主)$/.test(monsterNames.get(row.monsterId) ?? '')));
+});
+
+test('精英/领主怪行（无同名 pvpCard）：自身作为战斗卡，普攻说明退回自身 unitSkillId 的 desc', () => {
+    const campaign = buildTerritoryCampaign(
+        [levelRow({
+            levelId: 9002, levelModValue: 9002,
+            levelMonsterGroup: [{ monsterId: 50047, number: 2 }],
+        })],
+        rows('monsterCard'), [], rows('pvpCard'), 9,
+        [waveRow({ startId: 9002, waveId: 1, monsterId: 50047, monsterType: 3 })],
+        [], [], rows('pvpSkill'),
+    );
+    const stage = campaign.stages[0];
+    assert.equal(stage.waves[0].pvpCardId, 50047);
+    const enemy = stage.enemies.find((entry) => entry.cardId === 50047);
+    assert.equal(enemy?.name, '吞噬大嘴花领主');
+    assert.equal(enemy?.pvpCardId, 50047);
+    const info = campaign.monsterGroupByLevelId.get(9002)?.[0]?.info;
+    assert.equal(info?.attackDescription, '挥刀横斩，带出撕裂斩击特效。', '取怪物行自身 unitSkillId（31007）的 desc');
+});

@@ -26,6 +26,7 @@ export const PLAYER_INFO_TEXTS = {
     otherFriendButton: '添加好友',
     otherFriendButtonActive: '删除好友',
     otherFriendButtonApplied: '已申请',
+    otherNoUnion: '暂无',
     otherLoadFailed: '玩家信息获取失败',
     otherNotChatSelf: '不能私聊自己',
     otherNotPrivateChat: '请先添加对方为好友',

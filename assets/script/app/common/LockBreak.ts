@@ -43,6 +43,8 @@ export class LockBreakPlayer {
 
     play(lock: Node | null | undefined): void {
         if (!lock || !lock.isValid) return;
+        // 同一条锁已在播（底栏锁态重算重复 setEnabled(true)）：不重置进度，别让抖动忽停忽起。
+        if (this.running && this.lock === lock) return;
         this.stop();
         this.lock = lock;
         this.opacity = this.resolveOpacity(lock);

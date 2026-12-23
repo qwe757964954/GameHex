@@ -78,6 +78,8 @@ export class BigMapWorldMarker extends Component {
         }
 
         this.occupantRoot.active = occupant !== '';
+        this.occupantLabel.overflow = Label.Overflow.SHRINK;
+        this.occupantLabel.enableWrapText = false;
         this.occupantLabel.string = occupant;
         this.occupantRoot.setPosition(0, (this.markerLayout.iconY ?? 0) + this.markerLayout.height / 2 - 6, 0);
     }

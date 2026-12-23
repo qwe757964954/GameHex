@@ -274,7 +274,7 @@ test('★★View 行为：goldUpgrade 时异步换绿色底图；银币态还原
                 '/RewardItemView': { RewardItemView: class {} },
                 '/PanelHeader': { PanelHeader: class {} },
                 '/TerritoryEvents': { TerritoryUiEvent: {}, TerritoryIntent: {} },
-                '/GuideFocusAnchor': { GuideFocusAnchor: class {} },
+                '/GuideFocusAnchor': { GuideFocusAnchor: class { static attach() { return null; } } },
                 '/GuideEvents': { requestGuideEventStep() {} },
                 '/TerritoryChestRescueConfig': { TERRITORY_CHEST_RESCUE_FOCUS: { rewards: '', upgrade: '', guards: '' } },
                 '/TerritoryChestRescueBubble': { territoryRescueBubbleLiftOf: (top: number) => top + 2 + 45 / 2 },

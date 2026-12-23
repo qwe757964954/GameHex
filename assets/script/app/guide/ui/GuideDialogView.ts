@@ -1,7 +1,6 @@
 import {
     _decorator,
     Button,
-    Color,
     Component,
     Event,
     EventTouch,
@@ -23,8 +22,7 @@ import {
     Widget,
 } from 'cc';
 import { DEBUG } from 'cc/env';
-import { getSharedCircleFrame, getSharedRingFrame, getSharedWhiteFrame } from '../../common/CommonPrimitiveFrames';
-import { GUIDE_PINCH_COLORS } from './GuideTheme';
+import { getSharedCircleFrame } from '../../common/CommonPrimitiveFrames';
 import { GuideDebugEvent, GuideEvent, type IGuideDialogProgressPayload } from '../application/GuideEvents';
 import type { IGuideViewState } from '../application/GuideController';
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -36,6 +34,7 @@ import {
     type GuideDialogBeat,
     type GuideDialogChoice,
     type GuideDialogLine,
+    type GuidePortraitAlign,
 } from '../model/GuideDialogConfig';
 import { GuideMaskType, GuideRequireAction } from '../model/GuideStepConfig';
 import {
@@ -113,12 +112,7 @@ interface IExtraFocusRing {
 
 const HINT_HIDDEN_PREFIXES = ['BattleResult/'];
 
-const PINCH_HINT_RADIUS = 46;
-const PINCH_HINT_FINGER_RADIUS = 8;
-const PINCH_HINT_TEXT_OFFSET_Y = 84;
-const PINCH_HINT_CENTER_Y = 130;
 const PINCH_HINT_BOX_WIDTH = 360;
-const PINCH_HINT_BOX_HEIGHT = 260;
 const PINCH_HINT_BACKDROP_HEIGHT = 300;
 const PINCH_HINT_ZOOM_IN_TEXT = '放大地图';
 const PINCH_HINT_ZOOM_OUT_TEXT = '缩小地图';
@@ -128,28 +122,91 @@ export class GuideDialogView extends Component {
     @property({ type: Node, group: '立绘', tooltip: 'Portrait：角色立绘节点（锚点 0.5/0，居中站在对话框上方）' })
     portraitNode: Node = null!;
 
+    @property({ type: Sprite, group: '立绘', tooltip: 'Portrait 上的 Sprite' })
+    portraitSprite: Sprite = null!;
+
+    @property({ type: UITransform, group: '立绘', tooltip: 'Portrait 上的 UITransform' })
+    portraitTransform: UITransform = null!;
+
     @property({ group: '立绘', tooltip: '立绘盒高度（绿框口径 233）；宽度 = 宿主宽 × 149/720，图按比例 contain 进盒子' })
     portraitHeight = 233;
 
     @property({ type: Node, group: '对话条', tooltip: 'DialogBox：底部对话条容器' })
     dialogBox: Node = null!;
 
+    @property({ type: UITransform, group: '对话条', tooltip: 'DialogBox 上的 UITransform' })
+    dialogTransform: UITransform = null!;
+
+    @property({ type: Widget, group: '对话条', tooltip: 'DialogBox 上的 Widget' })
+    dialogWidget: Widget = null!;
+
     @property({ type: Node, group: '对话条', tooltip: 'DialogBox/NameLab：说话人名字' })
     nameLabelNode: Node = null!;
+
+    @property({ type: Label, group: '对话条', tooltip: 'DialogBox/NameLab 上的 Label' })
+    nameText: Label = null!;
 
     @property({ type: Node, group: '对话条', tooltip: 'DialogBox/ContentLab：台词正文' })
     contentLabelNode: Node = null!;
 
+    @property({ type: RichText, group: '对话条', tooltip: 'DialogBox/ContentLab 上的 RichText' })
+    contentText: RichText = null!;
+
+    @property({ type: UITransform, group: '对话条', tooltip: 'DialogBox/NamePlate 上的 UITransform（没有名字底板时留空）' })
+    namePlateTransform: UITransform | null = null;
+
     @property({ type: Node, group: '交互', tooltip: 'Blocker：全屏点击区（Button transition=NONE）' })
     blockerNode: Node = null!;
+
+    @property({ type: Node, group: '双指提示', tooltip: 'PinchBackdrop：双指提示底衬条（默认隐藏）' })
+    pinchBackdrop: Node = null!;
+
+    @property({ type: UITransform, group: '双指提示', tooltip: 'PinchBackdrop 上的 UITransform' })
+    pinchBackdropTransform: UITransform = null!;
+
+    @property({ type: Node, group: '双指提示', tooltip: 'PinchHint：双指缩放提示容器（默认隐藏）' })
+    pinchHint: Node = null!;
+
+    @property({ type: UIOpacity, group: '双指提示', tooltip: 'PinchHint 上的 UIOpacity' })
+    pinchOpacity: UIOpacity = null!;
+
+    @property({ type: Node, group: '双指提示', tooltip: 'PinchHint/PinchLeft：左手指圈' })
+    pinchLeft: Node = null!;
+
+    @property({ type: Sprite, group: '双指提示', tooltip: 'PinchHint/PinchLeft/Finger 上的 Sprite' })
+    pinchLeftFinger: Sprite = null!;
+
+    @property({ type: Node, group: '双指提示', tooltip: 'PinchHint/PinchRight：右手指圈' })
+    pinchRight: Node = null!;
+
+    @property({ type: Sprite, group: '双指提示', tooltip: 'PinchHint/PinchRight/Finger 上的 Sprite' })
+    pinchRightFinger: Sprite = null!;
+
+    @property({ type: Label, group: '双指提示', tooltip: 'PinchHint/Text：放大 / 缩小地图文字' })
+    pinchText: Label = null!;
+
+    @property({ type: Node, group: '选项', tooltip: 'OptionLayer：选项按钮层（排在根节点最上层）' })
+    optionLayer: Node = null!;
+
+    @property({ type: Node, group: '选项', tooltip: 'OptionLayer/OptionTemplate：选项按钮模板（默认隐藏，实例化复用）' })
+    optionTemplate: Node = null!;
+
+    @property({ type: Sprite, group: '选项', tooltip: 'OptionLayer/OptionTemplate 上的 Sprite' })
+    optionTemplateSprite: Sprite = null!;
 
     private frames: ReadonlyMap<string, SpriteFrame | Prefab> = new Map();
     private npcNode: Node | null = null;
     private groups: ReadonlyMap<string, readonly GuideDialogLine[]> = new Map();
     private beats: readonly GuideDialogBeat[] = [];
     private index = 0;
-    private optionLayer: Node | null = null;
-    private optionButtons: { node: Node; label: Label; choice: GuideDialogChoice }[] = [];
+    private optionButtons: {
+        node: Node;
+        label: Label;
+        transform: UITransform;
+        labelTransform: UITransform;
+        sprite: Sprite | null;
+        choice: GuideDialogChoice;
+    }[] = [];
     private optionFrame: SpriteFrame | null = null;
     private tapHintWanted = false;
     private canAdvance = false;
@@ -166,37 +223,39 @@ export class GuideDialogView extends Component {
     private debugSkipTaps = 0;
     private debugSkipAt = 0;
 
-    private portraitSprite: Sprite = null!;
-    private nameText: Label = null!;
-    private contentText: RichText = null!;
-    private dimSprite: Sprite = null!;
+    @property({ type: Sprite, group: '遮罩', tooltip: 'Dim 上的 Sprite' })
+    dimSprite: Sprite = null!;
+
+    @property({ type: UITransform, group: '布局', tooltip: '根节点 GuideDialog 上的 UITransform' })
+    hostTransform: UITransform = null!;
+
+    @property({ type: UITransform, group: '提示', tooltip: 'MapHint 上的 UITransform' })
+    hintTransform: UITransform = null!;
+
+    @property({ type: UITransform, group: '交互', tooltip: 'Blocker 上的 UITransform' })
+    blockerTransform: UITransform = null!;
+
     @property(Node) dimNode: Node = null!;
     @property(Node) tapHint: Node = null!;
     @property(Node) mapHint: Node = null!;
     @property(Node) focusRing: Node = null!;
     @property(Node) focusHand: Node = null!;
     @property(Node) debugSkipNode: Node = null!;
-    private pinchHint: Node | null = null;
-    private pinchLeft: Node | null = null;
-    private pinchRight: Node | null = null;
-    private pinchLabel: Label | null = null;
-    private pinchBackdrop: Node | null = null;
     private pinchBackdropWidth = 0;
-    private pinchOpacity: UIOpacity | null = null;
-    private hostTransform: UITransform = null!;
-    private hintTransform: UITransform = null!;
-    private blockerTransform: UITransform = null!;
-    private dialogTransform: UITransform = null!;
-    private dialogWidget: Widget = null!;
     private defaultDialogBottom = 0;
-    private maskTransforms: UITransform[] = [];
     @property(Label) focusHintText: Label = null!;
-    private focusGraphics: Graphics = null!;
-    private ringOpacity: UIOpacity = null!;
+
+    @property({ type: Graphics, group: '光圈', tooltip: 'FocusRing 上的 Graphics' })
+    focusGraphics: Graphics = null!;
+
+    @property({ type: UIOpacity, group: '光圈', tooltip: 'FocusRing 上的 UIOpacity' })
+    ringOpacity: UIOpacity = null!;
+
     private animationStartedAt = 0;
     @property([Node]) focusMasks: Node[] = [];
-    private focusMaskSprites: Sprite[] = [];
-    private maskButtons: (Button | null)[] = [];
+    @property([Sprite]) focusMaskSprites: Sprite[] = [];
+    @property([Button]) maskButtons: (Button | null)[] = [];
+    @property([UITransform]) maskTransforms: UITransform[] = [];
     private holeCatchers: { node: Node; transform: UITransform }[] = [];
     private maskUsed = 0;
     private focusHoleNodes: readonly Node[] = NO_FOCUS_HOLES;
@@ -241,10 +300,11 @@ export class GuideDialogView extends Component {
     private portraitDisplayHeight = 0;
     private portraitShown = false;
     private portraitSuppressed = false;
+    /** 立绘纵向对齐：脚点沉入对话框（默认）或图片中心对齐对话框上边沿（男女主半身像）。 */
+    private portraitAlign: GuidePortraitAlign = 'foot';
     private portraitSide: 1 | -1 = PORTRAIT_DEFAULT_SIDE;
     /** 当前说话人固有侧别（冒险家右 / 其它左），焦点避让以它为默认侧。 */
     private portraitHomeSide: 1 | -1 = PORTRAIT_DEFAULT_SIDE;
-    private namePlateTransform: UITransform | null = null;
     private namePlateHomeX = 220;
     private namePlateHomeY = 75;
     private nameLabelHomeX = 220;
@@ -274,18 +334,8 @@ export class GuideDialogView extends Component {
     }
 
     protected onLoad(): void {
-        this.portraitSprite = this.portraitNode.getComponent(Sprite);
-        this.nameText = this.nameLabelNode.getComponent(Label);
-        this.contentText = this.contentLabelNode.getComponent(RichText);
-        this.dimSprite = this.dimNode.getComponent(Sprite);
-        this.hostTransform = this.node.getComponent(UITransform);
-        this.hintTransform = this.mapHint.getComponent(UITransform);
-        this.blockerTransform = this.blockerNode.getComponent(UITransform);
-        this.dialogTransform = this.dialogBox.getComponent(UITransform);
-        this.dialogWidget = this.dialogBox.getComponent(Widget);
         this.defaultDialogBottom = this.dialogWidget.bottom;
-        const namePlate = this.dialogBox.getChildByName('NamePlate');
-        this.namePlateTransform = namePlate ? namePlate.getComponent(UITransform) : null;
+        const namePlate = this.namePlateTransform?.node;
         if (namePlate) {
             this.namePlateHomeX = Math.abs(namePlate.position.x);
             this.namePlateHomeY = namePlate.position.y;
@@ -293,17 +343,14 @@ export class GuideDialogView extends Component {
         this.nameLabelHomeX = Math.abs(this.nameLabelNode.position.x);
         this.nameLabelHomeY = this.nameLabelNode.position.y;
         this.node.on(Node.EventType.SIZE_CHANGED, this.onLayoutChanged, this);
-        this.focusGraphics = this.focusRing.getComponent(Graphics);
-        this.ringOpacity = this.focusRing.getComponent(UIOpacity) ?? this.focusRing.addComponent(UIOpacity);
-        this.focusMaskSprites = this.focusMasks.map(node => node.getComponent(Sprite));
-        this.maskButtons = this.focusMasks.map(node => node.getComponent(Button));
-        this.maskTransforms = this.focusMasks.map(node => node.getComponent(UITransform));
         this.schedule(this.resolveFocus, 0.25);
         this.blockerNode.on(Button.EventType.CLICK, this.onTap, this);
         for (const mask of this.focusMasks) mask.on(Button.EventType.CLICK, this.swallowTap, this);
         this.debugSkipNode.active = DEBUG;
         if (DEBUG) this.debugSkipNode.on(Button.EventType.CLICK, this.onDebugSkipTap, this);
-        this.createPinchHint();
+        const fingerFrame = getSharedCircleFrame();
+        this.pinchLeftFinger.spriteFrame = fingerFrame;
+        this.pinchRightFinger.spriteFrame = fingerFrame;
         input.on(Input.EventType.TOUCH_END, this.onAnywhereTap, this);
         this.warnIfNotUiLayer();
     }
@@ -353,110 +400,25 @@ export class GuideDialogView extends Component {
         if (this.stepId === stepId) this.dismissFocusHint();
     }
 
-    private setNodeSize(node: Node, width: number, height: number): void {
-        node.getComponent(UITransform).setContentSize(width, height);
-    }
-
-    private createPinchHint(): void {
-        if (this.pinchHint) return;
-        const host = new Node('PinchHint');
-        host.layer = Layers.Enum.UI_2D as unknown as number;
-        host.addComponent(UITransform).setContentSize(PINCH_HINT_BOX_WIDTH, PINCH_HINT_BOX_HEIGHT);
-        host.setPosition(0, PINCH_HINT_CENTER_Y, 0);
-        this.pinchOpacity = host.addComponent(UIOpacity);
-        this.pinchLeft = this.createPinchCircle(host, 'PinchLeft');
-        this.pinchRight = this.createPinchCircle(host, 'PinchRight');
-
-        const labelNode = new Node('Text');
-        labelNode.layer = host.layer;
-        host.addChild(labelNode);
-        labelNode.addComponent(UITransform).setContentSize(PINCH_HINT_BOX_WIDTH, 40);
-        labelNode.setPosition(0, PINCH_HINT_TEXT_OFFSET_Y, 0);
-        const label = labelNode.addComponent(Label);
-        label.fontSize = 30;
-        label.lineHeight = 36;
-        label.string = PINCH_HINT_ZOOM_IN_TEXT;
-        label.color = new Color(255, 255, 255, 255);
-        label.enableOutline = true;
-        label.outlineColor = new Color(24, 18, 10, 230);
-        label.outlineWidth = 3;
-        label.horizontalAlign = Label.HorizontalAlign.CENTER;
-        label.verticalAlign = Label.VerticalAlign.CENTER;
-        this.pinchLabel = label;
-
-        host.active = false;
-        const backdrop = this.buildPinchBackdrop();
-        const debugIndex = this.node.children.indexOf(this.debugSkipNode);
-        const at = debugIndex >= 0 ? debugIndex : this.node.children.length;
-        this.node.insertChild(backdrop, at);
-        this.node.insertChild(host, at + 1);
-        this.pinchHint = host;
-    }
-
-    private buildPinchBackdrop(): Node {
-        const node = new Node('PinchBackdrop');
-        node.layer = Layers.Enum.UI_2D as unknown as number;
-        const transform = node.addComponent(UITransform);
-        const width = this.hostTransform.width || PINCH_HINT_BOX_WIDTH;
-        transform.setContentSize(width, PINCH_HINT_BACKDROP_HEIGHT);
-        node.setPosition(0, PINCH_HINT_CENTER_Y, 0);
-        const sprite = node.addComponent(Sprite);
-        sprite.type = Sprite.Type.SIMPLE;
-        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-        sprite.trim = false;
-        sprite.spriteFrame = getSharedWhiteFrame();
-        sprite.color = GUIDE_PINCH_COLORS.backdrop;
-        this.pinchBackdropWidth = width;
-        node.active = false;
-        this.pinchBackdrop = node;
-        return node;
+    private setNodeSize(transform: UITransform, width: number, height: number): void {
+        transform.setContentSize(width, height);
     }
 
     private fitPinchBackdrop(): void {
         if (!this.pinchBackdrop) return;
         const width = this.hostTransform.width || PINCH_HINT_BOX_WIDTH;
         if (Math.abs(width - this.pinchBackdropWidth) < 0.5) return;
-        const transform = this.pinchBackdrop.getComponent(UITransform);
-        if (transform) transform.setContentSize(width, PINCH_HINT_BACKDROP_HEIGHT);
+        this.pinchBackdropTransform.setContentSize(width, PINCH_HINT_BACKDROP_HEIGHT);
         this.pinchBackdropWidth = width;
-    }
-
-    private createPinchCircle(parent: Node, name: string): Node {
-        const node = new Node(name);
-        node.layer = parent.layer;
-        parent.addChild(node);
-        node.addComponent(UITransform).setContentSize(PINCH_HINT_RADIUS * 2, PINCH_HINT_RADIUS * 2);
-        const ring = node.addComponent(Sprite);
-        ring.type = Sprite.Type.SIMPLE;
-        ring.sizeMode = Sprite.SizeMode.CUSTOM;
-        ring.trim = false;
-        ring.spriteFrame = getSharedRingFrame();
-        ring.color = GUIDE_PINCH_COLORS.ring;
-
-        const dot = new Node('Finger');
-        dot.layer = node.layer;
-        node.addChild(dot);
-        dot.addComponent(UITransform).setContentSize(PINCH_HINT_FINGER_RADIUS * 2, PINCH_HINT_FINGER_RADIUS * 2);
-        const finger = dot.addComponent(Sprite);
-        finger.type = Sprite.Type.SIMPLE;
-        finger.sizeMode = Sprite.SizeMode.CUSTOM;
-        finger.trim = false;
-        finger.spriteFrame = getSharedCircleFrame();
-        finger.color = GUIDE_PINCH_COLORS.finger;
-        return node;
     }
 
     private stepPinchHint(): void {
         this.fitPinchBackdrop();
         const motion = pinchHintMotion(this.animationStartedAt, Date.now());
-        if (this.pinchLeft) this.pinchLeft.setPosition(-motion.gap, 0, 0);
-        if (this.pinchRight) this.pinchRight.setPosition(motion.gap, 0, 0);
-        if (this.pinchOpacity) {
-            this.pinchOpacity.opacity = Math.round(255 * motion.alpha);
-        }
-        if (this.pinchLabel) {
-            this.pinchLabel.string = motion.zoomIn ? PINCH_HINT_ZOOM_IN_TEXT : PINCH_HINT_ZOOM_OUT_TEXT;
-        }
+        this.pinchLeft.setPosition(-motion.gap, 0, 0);
+        this.pinchRight.setPosition(motion.gap, 0, 0);
+        this.pinchOpacity.opacity = Math.round(255 * motion.alpha);
+        this.pinchText.string = motion.zoomIn ? PINCH_HINT_ZOOM_IN_TEXT : PINCH_HINT_ZOOM_OUT_TEXT;
     }
 
     private warnIfNotUiLayer(): void {
@@ -504,8 +466,8 @@ export class GuideDialogView extends Component {
         this.focusRingHidden = false;
         for (const ring of this.extraRings) ring.node.active = false;
         const pinchStep = state.requireAction === 'pinch';
-        if (this.pinchHint) this.pinchHint.active = pinchStep;
-        if (this.pinchBackdrop) this.pinchBackdrop.active = pinchStep;
+        this.pinchHint.active = pinchStep;
+        this.pinchBackdrop.active = pinchStep;
         this.animationStartedAt = Date.now();
         this.tapHint.setScale(1, 1, 1);
         this.mapHint.setScale(1, 1, 1);
@@ -884,7 +846,7 @@ export class GuideDialogView extends Component {
         const motion = guideHintMotion(this.animationStartedAt, Date.now());
         const hint = this.tapHint.active ? this.tapHint : this.mapHint.active ? this.mapHint : null;
         if (hint) hint.setScale(motion.hintScale, motion.hintScale, 1);
-        if (this.pinchHint && this.pinchHint.active) this.stepPinchHint();
+        if (this.pinchHint.active) this.stepPinchHint();
         if (this.focusHand.active) {
             this.focusHand.setPosition(this.focusHandLocal.x,
                 this.focusHandLocal.y + motion.handLift, 0);
@@ -948,13 +910,15 @@ export class GuideDialogView extends Component {
         this.groups = groups;
         this.frames = frames;
         this.optionFrame = optionFrame ?? null;
-        for (const item of this.optionButtons) {
-            const sprite = item.node.getComponent(Sprite);
-            if (!sprite || !this.optionFrame) continue;
-            sprite.spriteFrame = this.optionFrame;
-            sprite.type = Sprite.Type.SLICED;
-            sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-        }
+        this.applyOptionFrame(this.optionTemplateSprite);
+        for (const item of this.optionButtons) this.applyOptionFrame(item.sprite);
+    }
+
+    private applyOptionFrame(sprite: Sprite | null): void {
+        if (!sprite || !this.optionFrame) return;
+        sprite.spriteFrame = this.optionFrame;
+        sprite.type = Sprite.Type.SLICED;
+        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
     }
 
     render(state: IGuideViewState): void {
@@ -1057,9 +1021,9 @@ export class GuideDialogView extends Component {
         this.narrationPending = false;
         this.forcedGuide = false;
         this.hintDismissed = false;
-        if (this.pinchHint) this.pinchHint.active = false;
-        if (this.pinchBackdrop) this.pinchBackdrop.active = false;
-        if (this.optionLayer) this.optionLayer.active = false;
+        this.pinchHint.active = false;
+        this.pinchBackdrop.active = false;
+        this.optionLayer.active = false;
         if (this.portraitSprite) this.hidePortrait();
         this.portraitShown = false;
         this.portraitSuppressed = false;
@@ -1200,12 +1164,12 @@ export class GuideDialogView extends Component {
     }
 
     private get choicesVisible(): boolean {
-        return !!this.optionLayer && this.optionLayer.active;
+        return this.optionLayer.active;
     }
 
     private showChoices(options: readonly GuideDialogChoice[]): void {
         if (!options.length) return;
-        const layer = this.ensureOptionLayer();
+        const layer = this.optionLayer;
         this.syncOptionButtons(options);
         const anchor = this.choiceAnchorY();
         const dialogWidth = this.dialogTransform.width;
@@ -1213,8 +1177,8 @@ export class GuideDialogView extends Component {
         for (const choice of options) width = Math.max(width, guideOptionButtonWidth(choice.line.content));
         options.forEach((choice, at) => {
             const item = this.optionButtons[at];
-            this.setNodeSize(item.node, width, GUIDE_OPTION_BUTTON_HEIGHT);
-            this.setNodeSize(item.label.node, width - 72, GUIDE_OPTION_BUTTON_HEIGHT - 12);
+            this.setNodeSize(item.transform, width, GUIDE_OPTION_BUTTON_HEIGHT);
+            this.setNodeSize(item.labelTransform, width - 72, GUIDE_OPTION_BUTTON_HEIGHT - 12);
             item.node.setPosition(
                 guideOptionButtonX(width, dialogWidth),
                 guideOptionButtonY(at, options.length, anchor),
@@ -1230,8 +1194,8 @@ export class GuideDialogView extends Component {
     }
 
     private hideChoices(): void {
-        if (this.optionLayer) this.optionLayer.active = false;
-        if (this.tapHint) this.tapHint.active = this.tapHintWanted;
+        this.optionLayer.active = false;
+        this.tapHint.active = this.tapHintWanted;
     }
 
     private chooseOption(choice: GuideDialogChoice): void {
@@ -1246,60 +1210,31 @@ export class GuideDialogView extends Component {
         if (hit) this.chooseOption(hit.choice);
     }
 
-    private ensureOptionLayer(): Node {
-        if (this.optionLayer) {
-            if (this.node.children.indexOf(this.optionLayer) !== this.node.children.length - 1) {
-                this.optionLayer.setSiblingIndex(this.node.children.length - 1);
-            }
-            return this.optionLayer;
-        }
-        const layer = new Node('OptionLayer');
-        layer.layer = Layers.Enum.UI_2D as unknown as number;
-        layer.addComponent(UITransform);
-        layer.active = false;
-        this.node.addChild(layer);
-        this.optionLayer = layer;
-        return layer;
-    }
-
     private syncOptionButtons(options: readonly GuideDialogChoice[]): void {
-        const layer = this.optionLayer!;
         if (this.optionButtons.length === options.length) {
             this.optionButtons.forEach((item, at) => { item.choice = options[at]; });
             return;
         }
         for (const item of this.optionButtons) item.node.destroy();
-        this.optionButtons = options.map((choice, at) => this.createOptionButton(layer, choice, at));
+        this.optionButtons = options.map((choice, at) => this.createOptionButton(choice, at));
     }
 
-    private createOptionButton(layer: Node, choice: GuideDialogChoice, at: number): { node: Node; label: Label; choice: GuideDialogChoice } {
-        const node = new Node(`Option_${choice.key || at}`);
-        node.layer = layer.layer;
-        layer.addChild(node);
-        node.addComponent(UITransform).setContentSize(guideOptionButtonWidth(choice.line.content), GUIDE_OPTION_BUTTON_HEIGHT);
-        if (this.optionFrame) {
-            const sprite = node.addComponent(Sprite);
-            sprite.spriteFrame = this.optionFrame;
-            sprite.type = Sprite.Type.SLICED;
-            sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-        }
-        const labelNode = new Node('Label');
-        labelNode.layer = layer.layer;
-        node.addChild(labelNode);
-        labelNode.addComponent(UITransform);
-        const label = labelNode.addComponent(Label);
-        label.string = choice.line.content;
-        label.fontSize = 24;
-        label.lineHeight = 30;
-        label.color = new Color(56, 32, 8, 255);
-        label.horizontalAlign = Label.HorizontalAlign.CENTER;
-        label.verticalAlign = Label.VerticalAlign.CENTER;
-        label.overflow = Label.Overflow.SHRINK;
-        const button = node.addComponent(Button);
-        button.transition = Button.Transition.SCALE;
-        button.zoomScale = 0.96;
+    private createOptionButton(
+        choice: GuideDialogChoice,
+        at: number,
+    ): { node: Node; label: Label; transform: UITransform; labelTransform: UITransform; sprite: Sprite | null; choice: GuideDialogChoice } {
+        const node = instantiate(this.optionTemplate) as Node;
+        node.name = `Option_${choice.key || at}`;
+        node.active = true;
+        this.optionLayer.addChild(node);
+        const label = node.getComponentInChildren(Label);
+        if (!label) throw new Error('GuideDialogView 选项模板缺少 Label 子节点');
+        const transform = node.getComponent(UITransform);
+        const labelTransform = label.node.getComponent(UITransform);
+        if (!transform || !labelTransform) throw new Error('GuideDialogView 选项模板缺少 UITransform');
+        const sprite = node.getComponent(Sprite);
         node.on(Button.EventType.CLICK, this.onOptionTap, this);
-        return { node, label, choice };
+        return { node, label, transform, labelTransform, sprite, choice };
     }
 
     private armPinchSkip(stepId: string, wanted: boolean): void {
@@ -1366,7 +1301,10 @@ export class GuideDialogView extends Component {
     }
 
     private portraitFoot(): number {
-        return this.dialogTopY() - this.portraitDisplayHeight * PORTRAIT_SINK_RATIO;
+        const top = this.dialogTopY();
+        // 半身像（男女主）：图片中心（腰部）对齐对话框上边沿，下半身藏在框后。
+        if (this.portraitAlign === 'center') return top - this.portraitDisplayHeight / 2;
+        return top - this.portraitDisplayHeight * PORTRAIT_SINK_RATIO;
     }
 
     private portraitDropX(): number {
@@ -1396,11 +1334,13 @@ export class GuideDialogView extends Component {
             sprite.sizeMode = Sprite.SizeMode.CUSTOM;
             const raw = frame.originalSize;
             const size = fitGuidePortrait(raw.width, raw.height, this.portraitBoxWidth(), this.portraitHeight);
-            const width = Math.round(size.width);
-            const height = Math.round(size.height);
-            this.setNodeSize(sprite.node, width, height);
+            const zoom = portrait.scale ?? 1;
+            const width = Math.round(size.width * zoom);
+            const height = Math.round(size.height * zoom);
+            this.setNodeSize(this.portraitTransform, width, height);
             this.portraitDisplayWidth = width;
             this.portraitDisplayHeight = height;
+            this.portraitAlign = portrait.align ?? 'foot';
             this.portraitShown = true;
             this.portraitSuppressed = false;
             this.portraitSide = side;
@@ -1413,6 +1353,7 @@ export class GuideDialogView extends Component {
         sprite.node.active = true;
         const npc = this.ensureNpc(loaded as Prefab);
         npc.active = true;
+        this.portraitAlign = portrait.align ?? 'foot';
         this.portraitShown = true;
         this.portraitSuppressed = false;
         this.portraitSide = side;
@@ -1435,6 +1376,7 @@ export class GuideDialogView extends Component {
         this.portraitDisplayHeight = 0;
         this.portraitShown = false;
         this.portraitSuppressed = false;
+        this.portraitAlign = 'foot';
         this.portraitSide = PORTRAIT_DEFAULT_SIDE;
     }
 

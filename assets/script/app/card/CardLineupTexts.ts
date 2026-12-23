@@ -4,12 +4,12 @@ import { COMMON_TEXTS } from '../common/CommonTexts';
 export const CARD_LINEUP_TEXTS = {
     qualityBonus: '品质加成',
     /** 品质加成弹窗（布阵页 / 阵容页共用）。 */
-    qualityBonusDesc: '上阵兵种达到指定品质组合时，可提升该品质兵种在战斗中出现概率（降低该兵营最低品质或没有的概率）',
+    qualityBonusDesc: '上阵兵种达到指定品质组合时，可提升该品质兵种\n在战斗中出现概率（降低该兵营最低品质或没有\n的概率）',
     qualityBonusDeployed: '已上阵',
     qualityBonusDeployedUnit: '位',
     qualityBonusTroop: '兵种',
-    qualityBonusTierGain: '上阵{n}位{name}兵种，{name}概率提升{percent}%',
-    qualityBonusTierCumulative: '上阵{n}位{name}兵种，{name}概率累计提升{percent}%',
+    qualityBonusTierGain: '上阵{n}位{name}兵种，\n{name}概率提升{percent}%',
+    qualityBonusTierCumulative: '上阵{n}位{name}兵种，\n{name}概率累计提升{percent}%',
     qualityBonusTierOn: '已生效',
     qualityBonusTierOff: '未生效',
     teamEdit: '队伍编辑',
@@ -18,6 +18,7 @@ export const CARD_LINEUP_TEXTS = {
     levelSuffix: '级',
     boardTitle: '布阵',
     boardResetAll: '一键下阵',
+    boardDeployAll: '一键上阵',
     boardSave: '保存',
     boardSaving: '保存中…',
     boardSaved: '已保存',

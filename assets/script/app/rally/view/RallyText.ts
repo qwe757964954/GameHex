@@ -2,7 +2,7 @@ import { RallyNotice } from '../application/RallyEvents';
 import { RallyAutoJoinCloseReason } from '../model/RallyTypes';
 
 export const RALLY_TEXT = Object.freeze({
-    teamTitle: '集结队伍',
+    teamTitle: '集结中',
     listTitle: '集结列表',
     autoJoinTitle: '自动加入',
     start: '立即战斗',
@@ -49,8 +49,25 @@ export const RALLY_TEXT = Object.freeze({
     autoJoinCloseCountUsed: '自动加入次数已用完',
     autoJoinCloseManual: '已停止自动加入',
     teamRewardMail: '奖励已通过邮件发放',
-    inviteTitle: '邀请好友',
+    teamBonusTitle: '征途伤害增加',
+    teamStateFull: '满员',
+    teamRewardReady: '队长奖励已激活',
+    teamRewardNeedPrefix: '还差',
+    teamRewardNeedSuffix: '人',
+    teamEmptySeat: '空位以待 · 点击邀请',
+    teamReady: '已就绪',
+    teamAssist: '协助中',
+    teamPowerPrefix: '战力',
+    memberAutoJoinTag: '托管',
+    levelPrefix: 'Lv.',
+    inviteTitle: '邀请队友',
     inviteHint: '选择要邀请加入集结的好友',
+    inviteTabRecommend: '推荐',
+    inviteTabFriend: '好友',
+    inviteAlready: '已邀请',
+    inviteRecruitHint: '发送至世界频道',
+    inviteAll: '全部招募',
+    inviteAllHint: '邀请全部在线好友',
     inviteLoading: '正在加载好友…',
     inviteEmpty: '暂无可邀请的好友',
     inviteOnline: '在线',
@@ -62,6 +79,22 @@ export const RALLY_TEXT = Object.freeze({
     inviteAccept: '接受',
     inviteDecline: '拒绝',
     inviteSelf: '我',
+    autoJoinRunning: '运行中 · 剩余时间',
+    autoJoinStatusOff: '当前状态：未开启',
+    autoJoinSingleCap: '单次上限',
+    autoJoinCapSuffix: '（封顶）',
+    autoJoinLineupTitle: '出战方案',
+    autoJoinTypesTitle: '自动加入类型（可多选）',
+    autoJoinCost: '消耗',
+    autoJoinQueueTitle: '当前托管队列',
+    autoJoinForbidLead: '自动加入不触发',
+    autoJoinForbidFirstKill: '首杀奖励',
+    autoJoinForbidUnlock: '高级野怪解锁',
+    autoJoinNoticeBase: '修改出战方案需先停止再重新开启',
+    autoJoinFootnote: '按实际开战次数结算，未消耗体力自动退还',
+    autoJoinPrepaidPrefix: '已预扣',
+    autoJoinCountTimes: '次',
+    autoJoinCountSuffix: '次',
 });
 
 const RALLY_NOTICE_TEXT: Readonly<Record<RallyNotice, string>> = Object.freeze({
@@ -84,6 +117,8 @@ const RALLY_NOTICE_TEXT: Readonly<Record<RallyNotice, string>> = Object.freeze({
     [RallyNotice.AutoJoinCountUsed]: RALLY_TEXT.autoJoinCloseCountUsed,
     [RallyNotice.AutoJoinStopped]: RALLY_TEXT.autoJoinCloseManual,
     [RallyNotice.InviteSent]: '邀请已发送',
+    [RallyNotice.InviteAllSent]: '已向在线好友发送邀请',
+    [RallyNotice.InviteAllNone]: '暂无可邀请的在线好友',
     [RallyNotice.InviteFailed]: '邀请失败',
     [RallyNotice.RecruitSent]: '招募已发布',
     [RallyNotice.RecruitFailed]: '发布招募失败',
@@ -100,9 +135,10 @@ export function formatRallyRemain(seconds: number): string {
     const hours = Math.floor(total / 3600);
     const minutes = Math.floor((total % 3600) / 60);
     const rest = total % 60;
+    const hh = String(hours).padStart(2, '0');
     const mm = String(minutes).padStart(2, '0');
     const ss = String(rest).padStart(2, '0');
-    return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+    return `${hh}:${mm}:${ss}`;
 }
 
 export function autoJoinCloseReasonText(reason: number): string {

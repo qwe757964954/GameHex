@@ -30,7 +30,7 @@ export const BIGMAP_CAMP_ROLE_TEXT = {
     empty: '据点角色：暂无',
     pending: '据点角色：加载中',
     failed: '据点角色：获取失败，重新选择据点可重试',
-    next: '下一位',
+    next: '切换玩家',
     attack: '进攻',
     confirm: '确认进攻',
     back: '返回',

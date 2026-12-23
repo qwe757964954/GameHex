@@ -28,6 +28,14 @@ const HALL_TAB_ARTS = [
     { up: 'lM_icon_QFlianmeng_1', down: 'lM_icon_QFlianmeng' },
 ] as const;
 
+const EMBLEM_ARTS = [
+    'league_entry_emblem_01_cactus',
+    'league_entry_emblem_02_sprout',
+    'league_entry_emblem_03_nut',
+    'league_entry_emblem_04_sunflower',
+    'league_entry_emblem_05_mushroom',
+] as const;
+
 const SLICED_ART_NAMES: ReadonlySet<string> = new Set<string>([
     'frame_Zhikuang02',
     'frame_Dikuang03',
@@ -64,7 +72,32 @@ export const LEAGUE_MAIN_ART = {
     bannerDefaultColor: 0,
 } as const;
 
+export const LEAGUE_JOIN_ART = {
+    bannerBg: 'league_entry_banner_bg',
+    titleBadge: 'league_entry_title_badge',
+    listFrame: 'league_entry_list_frame',
+    searchInput: 'league_entry_search_input',
+    btnSearch: 'league_entry_btn_search',
+    cardBase: 'league_entry_card_base',
+    powerRibbon: 'league_entry_power_ribbon',
+    btnJoin: 'league_entry_btn_join',
+    btnCreate: 'league_entry_btn_create',
+    btnQuickJoin: 'league_entry_btn_quick_join',
+    emblemArts: EMBLEM_ARTS,
+    emblemCount: EMBLEM_ARTS.length,
+} as const;
+
 export const LEAGUE_HALL_ART = {
+    scene: 'league_hall_scene',
+    badge: 'league_hall_badge',
+    chatBg: 'league_hall_chat_bg',
+    labelHq: 'league_hall_label_hq',
+    labelDuel: 'league_hall_label_duel',
+    labelDuelIdle: 'league_hall_label_duel_idle',
+    labelShop: 'league_hall_label_shop',
+    labelDonate: 'league_hall_label_donate',
+    labelQuest: 'league_hall_label_quest',
+    labelHelp: 'league_hall_label_help',
     hallBg: 'lm_bg02',
     hallFrame: 'lm_kj_pic08',
     noticeBg: 'frame_Zhikuang02',
@@ -257,6 +290,11 @@ export function leagueBannerColorName(colorIndex: number): string {
     const index = Number.isFinite(colorIndex) ? Math.trunc(colorIndex) : 0;
     const clamped = Math.min(Math.max(index, 0), BANNER_COLORS.length - 1);
     return BANNER_COLORS[clamped].name;
+}
+
+export function leagueEmblemIndex(iconIndex: number): number {
+    const index = Number.isFinite(iconIndex) ? Math.trunc(iconIndex) : 0;
+    return Math.min(Math.max(index, 0), EMBLEM_ARTS.length - 1);
 }
 
 export function leagueTaskBoxArt(state: LeagueTaskBoxState): string {

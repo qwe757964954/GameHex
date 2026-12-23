@@ -92,6 +92,9 @@ export class CardLineupPage extends Component {
     @property({ type: Button, tooltip: 'TopBar/QualityLabel 上的 cc.Button：点击打开品质加成弹窗' })
     qualityBonusButton: Button = null!;
 
+    @property({ type: Button, tooltip: 'TopBar/Star 上的 cc.Button：点击品质星图标也打开品质加成弹窗' })
+    qualityBonusIconButton: Button = null!;
+
     @property({ type: Label, tooltip: 'TopBar/Ribbon/PowerLabel：队力数值' })
     powerLabel: Label = null;
 
@@ -186,9 +189,7 @@ export class CardLineupPage extends Component {
         node.on(Button.EventType.CLICK, this.onTeamEditClick, this);
         // 更换阵容引导（`11-4`，§232）的挖孔目标：锚点挂在按钮节点上，key 与 guideStep.focusNode 同源。
         // 分裂菇卡牌那段（`11-1`）由卡牌自己的 `CardList/Card_68014` 锚点单孔高亮，本步只亮按钮。
-        const anchor = node.getComponent(GuideFocusAnchor) ?? node.addComponent(GuideFocusAnchor);
-        anchor.key = LINEUP_GUIDE_FOCUS;
-        anchor.shownAt = Date.now();
+        GuideFocusAnchor.attach(node, LINEUP_GUIDE_FOCUS);
     }
 
     /**
@@ -203,6 +204,7 @@ export class CardLineupPage extends Component {
     /** 顶部「品质加成」入口：数据由控制器按当前阵容组装后下发。 */
     private bindQualityBonus(): void {
         this.qualityBonusButton.node.on(Button.EventType.CLICK, this.onQualityBonusClick, this);
+        this.qualityBonusIconButton.node.on(Button.EventType.CLICK, this.onQualityBonusClick, this);
     }
 
     private onQualityBonusClick(): void {

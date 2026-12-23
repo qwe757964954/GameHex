@@ -193,7 +193,7 @@ class RoleRepository {
         if (!cmd) return null;
         const page = cache.getTlCmdRole()[0]?.selectEquipPage;
         const selected = page == null ? null : cache.getCmdEquipPage(page);
-        const level = equipLevelOf(selected?.tlCmdEquip, cmd.resId);
+        const level = equipLevelOf(selected?.tlCmdEquip, toCount(cmd.baseId) || toCount(cmd.resId));
         const ref = RefUtil.instance;
         const [item, levelRow, nextLevel, rank, prevRank, nextRank, costConfig] = await Promise.all([
             ref.getRefAsync('equip', 'resId', cmd.resId),
@@ -322,7 +322,7 @@ class RoleRepository {
                 nextRankCost: null, washLibCount: 0, washCost: null, ownedGold, ownedDrawings: 0, ownedMaterial,
             };
         }
-        const level = equipLevelOf(page?.tlCmdEquip, cmd.resId);
+        const level = equipLevelOf(page?.tlCmdEquip, toCount(cmd.baseId) || toCount(cmd.resId));
         const [item, nextLevel, rank, prevRank, nextRank] = await Promise.all([
             ref.getRefAsync('equip', 'resId', cmd.resId),
             ref.getRefAsync('equipLevel', 'equipLevel', level + 1),
@@ -579,7 +579,7 @@ class RoleRepository {
         const pageRows = pageId == null ? [] : (cache.getCmdEquipPage(pageId)?.tlCmdEquip ?? []);
         const wornLevelByPart = new Map<number, number>();
         for (const [partId, worn] of wornByPart) {
-            const level = equipLevelOf(pageRows, toCount(worn.resId));
+            const level = equipLevelOf(pageRows, toCount(worn.baseId) || toCount(worn.resId));
             if (level > 0) wornLevelByPart.set(partId, level);
         }
         const qualityLevelOf = (cmd: CmdEquipItem): number =>

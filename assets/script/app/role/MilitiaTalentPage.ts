@@ -24,11 +24,17 @@ const { ccclass, property } = _decorator;
 const GOLD_ICON_PATH = 'icons/resource/图标_幻灵玉';
 const WATER = {
     duration: 450,
-    initialDepth: 0.76,
+    initialDepth: 0.75,
     patternInset: 6,
     patternSpeedX: 16,
     patternSpeedY: 10,
 } as const;
+
+const DETAIL_CENTER_DROP = 12;
+
+function iconFrameKeyOf(iconKey: string): string {
+    return iconKey.endsWith('_0') ? `${iconKey.slice(0, -2)}_1` : iconKey;
+}
 
 @ccclass('MilitiaTalentPage')
 export class MilitiaTalentPage extends PopupBase {
@@ -42,9 +48,6 @@ export class MilitiaTalentPage extends PopupBase {
 
     @property(Button)
     private attrButton: Button = null!;
-
-    @property(Button)
-    private skinButton: Button = null!;
 
     @property(UITransform)
     private water: UITransform = null!;
@@ -65,10 +68,10 @@ export class MilitiaTalentPage extends PopupBase {
     private detailPlate: UITransform = null!;
 
     @property({ tooltip: '只读详情面板高度' })
-    private detailReadOnlyHeight = 224;
+    private detailReadOnlyHeight = 275;
 
     @property({ tooltip: '可激活详情面板高度' })
-    private detailActionHeight = 356;
+    private detailActionHeight = 402;
 
     @property({ type: Button, tooltip: '激活按钮' })
     private activateButton: Button = null!;
@@ -132,7 +135,6 @@ export class MilitiaTalentPage extends PopupBase {
         this.list.node.on(Node.EventType.SIZE_CHANGED, this.onListResize, this);
         this.levelButton.node.on(Button.EventType.CLICK, this.onAttrClick, this);
         this.attrButton.node.on(Button.EventType.CLICK, this.onAttrClick, this);
-        this.skinButton.node.on(Button.EventType.CLICK, this.onSkinClick, this);
         this.activateButton.node.on(Button.EventType.CLICK, this.onActivateClick, this);
         this.goldCost.node.on(Button.EventType.CLICK, this.onGoldCostClick, this);
         this.itemCost.node.on(Button.EventType.CLICK, this.onItemCostClick, this);
@@ -241,7 +243,7 @@ export class MilitiaTalentPage extends PopupBase {
             if (water.node.position.y !== surface) water.node.setPosition(0, surface);
         }
         if (this.detail && this.selectedIndex >= 0) {
-            const top = scroll - this.rowDepth(this.selectedIndex) + 54;
+            const top = scroll - this.rowDepth(this.selectedIndex) + this.detailPlate.height / 2 - DETAIL_CENTER_DROP;
             const minTop = -height + this.detailPlate.height;
             const position = this.detailCard.position;
             const y = Math.min(0, Math.max(minTop, top));
@@ -271,7 +273,7 @@ export class MilitiaTalentPage extends PopupBase {
     private async preloadArt(cells: readonly IMilitiaTalentCell[]): Promise<void> {
         const keys = Array.from(new Set(cells.map((c) => c.iconKey).filter((k) => k !== '')));
         await Promise.all(keys.map(async (key) => {
-            this.iconFrames.set(key, await loadMilitiaTalentIcon(key));
+            this.iconFrames.set(key, await loadMilitiaTalentIcon(iconFrameKeyOf(key)));
         }));
         this.goldFrame = await loadItemIconArt(GOLD_ICON_PATH);
     }
@@ -376,7 +378,7 @@ export class MilitiaTalentPage extends PopupBase {
         this.renderInfoVisibility();
 
         const [icon, itemFrame] = await Promise.all([
-            cachedIcon ?? loadMilitiaTalentIcon(detail.iconKey),
+            cachedIcon ?? loadMilitiaTalentIcon(iconFrameKeyOf(detail.iconKey)),
             this.loadCostItemIcon(detail.itemId),
         ]);
         if (!this.isValid || context.cancelled || this.detail !== detail) return;

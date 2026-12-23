@@ -93,10 +93,12 @@ export class ZCCardRevealView extends Component {
     render(reveal: Readonly<ZCCardReveal>, now: number): void {
         const duration = Math.max(0.001, reveal.durationSeconds);
         const elapsedSeconds = now - reveal.startedAt;
-        this.guideAnchor.key = reveal.owner === 'player' && reveal.building !== ZCBuildingType.Mine
+        this.guideAnchor.setFocus(
+            reveal.owner === 'player' && reveal.building !== ZCBuildingType.Mine
             && elapsedSeconds >= 0 && elapsedSeconds < duration
-            ? 'Battle/DrawnCard' : '';
-        this.guideAnchor.shownAt = reveal.startedAt;
+                ? 'Battle/DrawnCard' : '',
+            { priority: reveal.startedAt },
+        );
 
         if (elapsedSeconds < 0) {
             this.node.active = false;

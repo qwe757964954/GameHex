@@ -1,3 +1,4 @@
+import type { RallyInviteTab } from '../model/RallyTypes';
 import type { IRallyViewState } from './RallyViewState';
 
 export const RallyUiEvent = Object.freeze({
@@ -34,11 +35,14 @@ export enum RallyIntent {
     ToggleAutoJoinType = 'toggleAutoJoinType',
     SetAutoJoinCount = 'setAutoJoinCount',
     RefreshAutoJoinLineup = 'refreshAutoJoinLineup',
+    EditAutoJoinLineup = 'editAutoJoinLineup',
     StartAutoJoin = 'startAutoJoin',
     StopAutoJoin = 'stopAutoJoin',
     CloseAutoJoin = 'closeAutoJoin',
     Recruit = 'recruit',
     Invite = 'invite',
+    InviteAllOnline = 'inviteAllOnline',
+    SetInviteTab = 'setInviteTab',
     OpenInvite = 'openInvite',
     CloseInvite = 'closeInvite',
     DismissInvite = 'dismissInvite',
@@ -47,7 +51,9 @@ export enum RallyIntent {
 }
 
 export type RallyIntentEvent =
-    | { readonly kind: RallyIntent.Start | RallyIntent.Disband | RallyIntent.Quit | RallyIntent.RefreshList | RallyIntent.LoadMoreList | RallyIntent.CloseList | RallyIntent.OpenAutoJoin | RallyIntent.RefreshAutoJoinLineup | RallyIntent.StartAutoJoin | RallyIntent.StopAutoJoin | RallyIntent.CloseAutoJoin | RallyIntent.Recruit | RallyIntent.OpenInvite | RallyIntent.CloseInvite }
+    | { readonly kind: RallyIntent.EditAutoJoinLineup }
+    | { readonly kind: RallyIntent.Start | RallyIntent.Disband | RallyIntent.Quit | RallyIntent.RefreshList | RallyIntent.LoadMoreList | RallyIntent.CloseList | RallyIntent.OpenAutoJoin | RallyIntent.RefreshAutoJoinLineup | RallyIntent.StartAutoJoin | RallyIntent.StopAutoJoin | RallyIntent.CloseAutoJoin | RallyIntent.Recruit | RallyIntent.InviteAllOnline | RallyIntent.OpenInvite | RallyIntent.CloseInvite }
+    | { readonly kind: RallyIntent.SetInviteTab; readonly tab: RallyInviteTab }
     | { readonly kind: RallyIntent.Kick; readonly memberId: string }
     | { readonly kind: RallyIntent.OpenList | RallyIntent.SetListFilter; readonly levelMin: number; readonly levelMax: number }
     | { readonly kind: RallyIntent.StepListFilter; readonly field: 'min' | 'max'; readonly delta: number }
@@ -84,6 +90,8 @@ export enum RallyNotice {
     AutoJoinCountUsed = 'autoJoinCountUsed',
     AutoJoinStopped = 'autoJoinStopped',
     InviteSent = 'inviteSent',
+    InviteAllSent = 'inviteAllSent',
+    InviteAllNone = 'inviteAllNone',
     InviteFailed = 'inviteFailed',
     RecruitSent = 'recruitSent',
     RecruitFailed = 'recruitFailed',
@@ -93,9 +101,11 @@ export enum RallyNotice {
 
 export enum RallyViewCommand {
     Notice = 'notice',
+    EditLineup = 'editLineup',
 }
 
 export type RallyViewCommandEvent =
+    | { readonly kind: RallyViewCommand.EditLineup }
     | { readonly kind: RallyViewCommand.Notice; readonly notice: RallyNotice };
 
 export interface IRallyViewCommandEvent {

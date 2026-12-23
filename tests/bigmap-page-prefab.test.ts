@@ -5,6 +5,21 @@ import test from 'node:test';
 const uiRoot = 'assets/bundles/bigmap/ui';
 const path = `${uiRoot}/BigMapPage.prefab`;
 
+test('大地图预制体的父节点不能重复挂载同一个子节点，否则 Cocos Node.walk 会卡死', () => {
+    for (const file of readdirSync(uiRoot).filter(name => name.endsWith('.prefab'))) {
+        const entries: { __type__: string; _name: string; _children: { __id__: number }[] }[] =
+            JSON.parse(readFileSync(`${uiRoot}/${file}`, 'utf8'));
+        for (const node of entries) {
+            if (node.__type__ !== 'cc.Node') continue;
+            const seen = new Set<number>();
+            for (const { __id__: id } of node._children) {
+                assert.ok(!seen.has(id), `${file} 的 ${node._name} 重复挂载 ${entries[id]._name} (#${id})`);
+                seen.add(id);
+            }
+        }
+    }
+});
+
 test('大地图预制体直接放在 ui 根目录', () => {
     assert.deepEqual(readdirSync(uiRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory()), []);
 });

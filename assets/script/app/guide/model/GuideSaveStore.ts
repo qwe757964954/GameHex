@@ -48,10 +48,10 @@ export function createMemoryGuideStorage(seed: Record<string, string> = {}): IGu
 }
 
 export class GuideSaveStore {
-    private static readonly memoryFallback = new Map<string, string>();
-
     private readonly key: string;
     private readonly storage: IGuideStorage | null;
+    private memoryRaw: string | null = null;
+    private memoryOnly = false;
 
     constructor(owner: IGuideSaveOwner | null, storage: IGuideStorage | null = null) {
         if (owner && (!owner.roleId.trim() || !owner.serverId.trim())) {
@@ -76,6 +76,7 @@ export class GuideSaveStore {
             parsed = JSON.parse(raw);
         } catch (error) {
             console.warn('[GuideSaveStore] 存档 JSON 损坏，按未开始处理', error);
+            this.writeRaw('');
             return null;
         }
         return normalizeSave(parsed);
@@ -121,22 +122,25 @@ export class GuideSaveStore {
     }
 
     private readRaw(): string | null {
-        const cached = GuideSaveStore.memoryFallback.get(this.key);
-        if (cached !== undefined) return cached || null;
+        if (!this.storage) return this.memoryRaw;
+        if (this.memoryOnly) return this.memoryRaw;
         try {
-            const raw = this.storage?.getItem(this.key) ?? null;
+            const raw = this.storage.getItem(this.key);
             return raw && raw.length > 0 ? raw : null;
         } catch (error) {
+            this.memoryOnly = true;
             console.warn('[GuideSaveStore] 读取存储失败，本次会话改用内存', error);
-            return null;
+            return this.memoryRaw;
         }
     }
 
     private writeRaw(raw: string): void {
-        GuideSaveStore.memoryFallback.set(this.key, raw);
+        this.memoryRaw = raw || null;
+        if (!this.storage) return;
         try {
-            this.storage?.setItem(this.key, raw);
+            this.storage.setItem(this.key, raw);
         } catch (error) {
+            this.memoryOnly = true;
             console.warn('[GuideSaveStore] 写入存储失败，本次会话改用内存', error);
         }
     }
@@ -271,7 +275,7 @@ function mergeSave(
         dialogProgress: Array.from(dialogMap.values()),
         startedAt: existing?.startedAt && existing.startedAt > 0 ? existing.startedAt : now,
         updatedAt: now,
-        introVideoSeen: (existing?.introVideoSeen ?? false) || data.introVideoSeen === true,
+        introVideoSeen: existing?.introVideoSeen ?? false,
     };
 }
 

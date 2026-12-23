@@ -145,3 +145,119 @@ test('四处红点都是 ui/common/RedDot.prefab 的嵌套实例，视图只经 
         assert.ok(!/(claimDot|redDot|dots\[index\])\.active\s*=/.test(source), `${file} 还在直接翻红点节点`);
     }
 });
+
+test('成长基金底栏与皮肤页同规格：返回在左且全页唯一、页签在底栏右侧、解锁按钮上移', () => {
+    const prefab = JSON.parse(readFileSync('assets/bundles/main-pages/ui/Fund/Fund.prefab', 'utf8'));
+    type Ref = { __id__: number };
+    type Obj = { [key: string]: any };
+    const frame = (metaPath: string) => `${JSON.parse(readFileSync(metaPath, 'utf8')).uuid}@f9941`;
+    const nodeId = (name: string) => prefab.findIndex((o: Obj) => o.__type__ === 'cc.Node' && o._name === name);
+    const compOf = (id: number, type: string): Obj => {
+        const comps = (prefab[id]._components as Ref[]).map(ref => prefab[ref.__id__] as Obj);
+        const comp = comps.find(c => c.__type__ === type);
+        assert.ok(comp, `${prefab[id]._name} 缺 ${type}`);
+        return comp;
+    };
+    const widgetOf = (id: number) => compOf(id, 'cc.Widget');
+    const page = prefab.find((o: Obj) => o.tabs && o.closeButton && o.list);
+    assert.ok(page, '缺少 FundPage 组件');
+    assert.equal(nodeId('Close'), -1, '旧左下角浮动 Close 必须移除');
+    assert.equal(nodeId('Actions'), -1, '旧 148 高操作栏必须移除');
+
+    const footer = nodeId('Footer');
+    assert.equal(prefab[footer]._parent.__id__, prefab[0].data.__id__);
+    assert.equal(compOf(footer, 'cc.UITransform')._contentSize.height, 115);
+    assert.equal(compOf(footer, 'cc.Sprite')._spriteFrame.__uuid__, frame('assets/bundles/main-pages/image/tabbar/tabbar_bg.png.meta'));
+    const footerWidget = widgetOf(footer);
+    assert.equal(footerWidget._alignFlags, 44);
+    assert.equal(footerWidget._bottom, 0);
+
+    const back = nodeId('Back');
+    assert.equal(prefab[back]._parent.__id__, footer, '返回按钮必须挂在底栏内');
+    assert.equal(compOf(back, 'cc.UITransform')._contentSize.width, 145);
+    assert.equal(compOf(back, 'cc.UITransform')._contentSize.height, 105);
+    assert.equal(compOf(back, 'cc.Sprite')._spriteFrame.__uuid__, frame('assets/resources/image/common/ui/button/btn_back.png.meta'));
+    const backWidget = widgetOf(back);
+    assert.equal(backWidget._alignFlags, 10);
+    assert.equal(backWidget._left, 14);
+    assert.equal(compOf(back, 'cc.Button')._transition, 0);
+    const backButtonId = (prefab[back]._components as Ref[]).map(r => r.__id__).find(id => prefab[id].__type__ === 'cc.Button');
+    assert.equal(page.closeButton.__id__, backButtonId);
+
+    const tabs = nodeId('Tabs');
+    assert.equal(prefab[tabs]._parent.__id__, footer, '页签列表必须挂在底栏内');
+    const tabsWidget = widgetOf(tabs);
+    assert.equal(tabsWidget._alignFlags, 34);
+    assert.equal(tabsWidget._right, 10);
+    assert.equal(compOf(tabs, 'cc.UITransform')._contentSize.width, 415);
+    const vscroll = page.tabs.__id__ as number;
+    assert.equal(prefab[vscroll].direction, 1);
+    assert.equal(prefab[vscroll].spacing, 8);
+
+    const tab = nodeId('Tab');
+    assert.equal(compOf(tab, 'cc.UITransform')._contentSize.width, 133);
+    assert.equal(compOf(tab, 'cc.UITransform')._contentSize.height, 101);
+    assert.equal(compOf(nodeId('Normal'), 'cc.Sprite')._spriteFrame.__uuid__, frame('assets/bundles/main-pages/image/tabbar/tab_bg_off.png.meta'));
+    assert.equal(compOf(nodeId('Selected'), 'cc.Sprite')._spriteFrame.__uuid__, frame('assets/bundles/main-pages/image/tabbar/tab_bg_on.png.meta'));
+    const icon = nodeId('TabIcon');
+    assert.equal(compOf(icon, 'cc.UITransform')._contentSize.width, 52);
+    assert.equal(compOf(icon, 'cc.UITransform')._contentSize.height, 52);
+    assert.equal(prefab[icon]._lpos.y, 17);
+    const label = compOf(nodeId('Label'), 'cc.Label');
+    assert.equal(label._fontSize, 24);
+    assert.equal(label._outlineWidth, 2);
+    assert.equal(label._enableOutline, true);
+    assert.deepEqual([label._color.r, label._color.g, label._color.b], [255, 254, 250]);
+    assert.equal(prefab[nodeId('Label')]._lpos.y, -25.5);
+    const fundTab = prefab.find((o: Obj) => o.highlight && o.icon && o.levelOn);
+    const iconSpriteId = (prefab[icon]._components as Ref[]).map(r => r.__id__).find(id => prefab[id].__type__ === 'cc.Sprite');
+    assert.equal(fundTab.icon.__id__, iconSpriteId);
+    assert.equal(fundTab.levelOn.__uuid__, frame('assets/bundles/main-pages/image/tabbar/tab_fund_level_on.png.meta'));
+    assert.equal(fundTab.levelOff.__uuid__, frame('assets/bundles/main-pages/image/tabbar/tab_fund_level_off.png.meta'));
+    assert.equal(fundTab.chapterOn.__uuid__, frame('assets/bundles/main-pages/image/tabbar/tab_chapter_on.png.meta'));
+    assert.equal(fundTab.chapterOff.__uuid__, frame('assets/bundles/main-pages/image/tabbar/tab_chapter_off.png.meta'));
+
+    const rootId = prefab[0].data.__id__;
+    const unlockWidget = widgetOf(nodeId('Unlock'));
+    const claimWidget = widgetOf(nodeId('Claim'));
+    assert.equal(prefab[nodeId('Unlock')]._parent.__id__, rootId);
+    assert.equal(prefab[nodeId('Claim')]._parent.__id__, rootId);
+    assert.deepEqual([unlockWidget._bottom, unlockWidget._horizontalCenter], [127, -170]);
+    assert.deepEqual([claimWidget._bottom, claimWidget._horizontalCenter], [127, 170]);
+    assert.equal(
+        compOf(nodeId('Unlock'), 'cc.Sprite')._spriteFrame.__uuid__,
+        frame('assets/resources/image/main/chest/chest_btn_gold.png.meta'),
+        '解锁按钮与一键领取同款胸箱按钮，仅用金色素材，不要换回 primary-gold',
+    );
+    assert.equal(compOf(nodeId('Claim'), 'cc.Sprite')._spriteFrame.__uuid__, frame('assets/resources/image/main/chest/chest_btn_green.png.meta'));
+    assert.deepEqual(
+        [compOf(nodeId('Unlock'), 'cc.UITransform')._contentSize, compOf(nodeId('Claim'), 'cc.UITransform')._contentSize],
+        [compOf(nodeId('Claim'), 'cc.UITransform')._contentSize, compOf(nodeId('Claim'), 'cc.UITransform')._contentSize],
+        '解锁与一键领取必须同尺寸对齐',
+    );
+
+    assert.equal(widgetOf(nodeId('Columns'))._top, 354, '列头需随顶部页签移除上移 86px');
+    assert.deepEqual([widgetOf(nodeId('Rewards'))._top, widgetOf(nodeId('Rewards'))._bottom], [420, 250]);
+    assert.equal(widgetOf(nodeId('ChapterArt'))._bottom, 241, '章节敬请期待图需让出底栏与预览底板');
+
+    const fade = nodeId('BottomFade');
+    assert.equal(prefab[fade]._parent.__id__, rootId);
+    assert.equal(compOf(fade, 'cc.Sprite')._spriteFrame.__uuid__, frame('assets/bundles/main-pages/image/tabbar/tabbar_bottom_fade.png.meta'));
+    assert.deepEqual(
+        [compOf(fade, 'cc.Sprite')._color.r, compOf(fade, 'cc.Sprite')._color.g, compOf(fade, 'cc.Sprite')._color.b],
+        [33, 35, 57],
+        '渐隐色必须与面板底色 #212339 一致，否则底部会有一条色差带',
+    );
+    assert.deepEqual([widgetOf(fade)._alignFlags, widgetOf(fade)._bottom, compOf(fade, 'cc.UITransform')._contentSize.height], [44, 250, 56]);
+
+    const tabRedDot = (prefab[tab]._children as Ref[]).map(r => prefab[r.__id__]).find((o: Obj) => {
+        const info = prefab[o._prefab?.__id__];
+        return o.__type__ === 'cc.Node' && info?.asset?.__uuid__ === '1ac30828-4947-4428-a114-b89c4e7d6494';
+    });
+    assert.ok(tabRedDot, '页签上的红点嵌套实例必须保留');
+    const posOverride = prefab[prefab[tabRedDot._prefab.__id__].instance.__id__].propertyOverrides
+        .map((r: Ref) => prefab[r.__id__]).find((o: Obj) => o.propertyPath[0] === '_lpos').value;
+    // RedDot 根 30×30、Spine 子节点高 38.4：半高 19.2 / 半宽 16.5，页签容器 133×101（半宽 66.5 / 半高 50.5）
+    assert.ok(posOverride.y + 19.2 <= 50.5, `红点 y=${posOverride.y} 超出页签上沿会被 Mask 裁切`);
+    assert.ok(posOverride.x + 16.5 <= 66.5, `红点 x=${posOverride.x} 超出页签右沿会被 Mask 裁切`);
+});

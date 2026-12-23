@@ -5,7 +5,7 @@ import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { loadArt } from '../card/CardLineupIcons';
 import { PanelHeader } from '../common/PanelHeader';
 import { toIdString, NetRequestStatus } from '../net/RequestGuard';
-import { MAIL_QUALITY_FRAME_ROOT, mailRewardIconRef, qualityFrameName } from './MailArt';
+import { mailRewardIconRef, mailStampVisible } from './MailArt';
 import { MailRewardSlot } from './MailRewardSlot';
 import { IMailRepository, mailRepository } from './MailRepository';
 import {
@@ -13,12 +13,23 @@ import {
     IMailDetail,
     MAIL_CONTENT_HEIGHT_NO_REWARD,
     MAIL_CONTENT_HEIGHT_WITH_REWARD,
+    MAIL_LETTER_HEIGHT_NO_REWARD,
+    MAIL_LETTER_HEIGHT_WITH_REWARD,
+    MAIL_LETTER_WIDTH,
     MAIL_REWARD_SLOT_COUNT,
+    MAIL_STATE_READ,
+    MAIL_STATE_TAKEN,
+    mailRemainOf,
     plainMailContent,
 } from './MailTable';
-import { MAIL_TEXTS } from './MailTexts';
+import { formatText, MAIL_TEXTS } from './MailTexts';
 
 const { ccclass, property } = _decorator;
+
+interface IMailRewardArt {
+    readonly icon: SpriteFrame | null;
+    readonly amount: number;
+}
 
 @ccclass('MailDetailPage')
 export class MailDetailPage extends PopupBase {
@@ -35,6 +46,18 @@ export class MailDetailPage extends PopupBase {
 
     @property({ type: Label, tooltip: 'ContentView 上的 cc.Label：正文' })
     contentLabel: Label = null!;
+
+    @property({ type: Node, tooltip: 'LetterPaper：信纸底框（无奖励时拉高）' })
+    letterPaper: Node = null!;
+
+    @property({ type: Label, tooltip: 'SenderLabel：发件人' })
+    senderLabel: Label = null!;
+
+    @property({ type: Label, tooltip: 'RemainLabel：剩余有效期' })
+    remainLabel: Label = null!;
+
+    @property({ type: Node, tooltip: 'AttachTitle：邮件附件分隔标题（有奖励才显示）' })
+    attachTitle: Node = null!;
 
     @property({ type: Node, tooltip: 'RewardBox：奖励底框（有奖励才显示）' })
     rewardBox: Node = null!;
@@ -54,7 +77,7 @@ export class MailDetailPage extends PopupBase {
     private repo: IMailRepository = mailRepository;
     private detail: IMailDetail | null = null;
     private busy = false;
-    private rewardFrames: readonly (readonly [SpriteFrame | null, SpriteFrame | null])[] = [];
+    private rewardFrames: readonly IMailRewardArt[] = [];
 
     setRepository(repository: IMailRepository): void {
         this.repo = repository;
@@ -101,7 +124,7 @@ export class MailDetailPage extends PopupBase {
         await this.loadRewardArt(detail, snapshot.items, snapshot.resources);
         if (!this.isValid) return;
 
-        this.present(detail);
+        this.present(detail, snapshot.config.validDays, snapshot.now);
     }
 
     private async loadRewardArt(
@@ -111,31 +134,32 @@ export class MailDetailPage extends PopupBase {
     ): Promise<void> {
         const out = await Promise.all(detail.rewards.map(async (reward) => {
             const ref = mailRewardIconRef(reward.resId, items, resources);
-            if (!ref) console.warn(`[Mail] 奖励图标解析不出：resId=${reward.resId}（该格只剩品质框）`);
-            const [quality, icon] = await Promise.all([
-                loadArt(qualityFrameName(reward.quality), MAIL_QUALITY_FRAME_ROOT),
-                ref ? loadArt(ref.name, ref.root) : Promise.resolve(null),
-            ]);
-            return [quality, icon] as const;
+            if (!ref) console.warn(`[Mail] 奖励图标解析不出：resId=${reward.resId}`);
+            const icon = ref ? await loadArt(ref.name, ref.root) : null;
+            return { icon, amount: reward.number } as IMailRewardArt;
         }));
         this.rewardFrames = out;
     }
 
-    private present(detail: IMailDetail): void {
+    private present(detail: IMailDetail, validDays: number, nowMs: number): void {
         this.titleLabel.string = detail.title;
         this.contentLabel.string = plainMailContent(detail.content);
+        this.senderLabel.string = MAIL_TEXTS.sender;
+        const remain = mailRemainOf(detail.sendTime, nowMs, validDays);
+        this.remainLabel.string = formatText(MAIL_TEXTS.templates.remainDetail, remain.days, remain.hours);
         this.takeLabel.string = detailButtonText(detail.take, MAIL_TEXTS.buttons.take, MAIL_TEXTS.buttons.delete);
-        this.takenStamp.active = detail.take;
+        this.takenStamp.active = mailStampVisible(detail.take ? MAIL_STATE_TAKEN : MAIL_STATE_READ);
 
         const count = detail.rewards.length;
         const hasReward = count > 0;
         this.applyContentHeight(hasReward);
 
+        this.attachTitle.active = hasReward;
         this.rewardBox.active = hasReward;
         if (!hasReward) return;
 
         if (count > MAIL_REWARD_SLOT_COUNT) {
-            console.warn(`[Mail] 奖励 ${count} 项，超过 FGUI 预摆的 ${MAIL_REWARD_SLOT_COUNT} 格（横向可拖，不截断）`);
+            console.warn(`[Mail] 奖励 ${count} 项，超过预摆的 ${MAIL_REWARD_SLOT_COUNT} 格（横向可拖，不截断）`);
         }
 
         this.rewardList.refreshList(count);
@@ -146,15 +170,18 @@ export class MailDetailPage extends PopupBase {
         if (!frames) return;
         const slot = node.getComponent(MailRewardSlot);
         if (!slot) return;
-        slot.render(frames[0], frames[1]);
+        slot.render(frames.icon, frames.amount);
     }
 
     private applyContentHeight(hasReward: boolean): void {
-        const ut = this.contentNode.getComponent(UITransform);
-        ut.setContentSize(
-            ut.contentSize.width,
-            hasReward ? MAIL_CONTENT_HEIGHT_WITH_REWARD : MAIL_CONTENT_HEIGHT_NO_REWARD,
-        );
+        const contentHeight = hasReward ? MAIL_CONTENT_HEIGHT_WITH_REWARD : MAIL_CONTENT_HEIGHT_NO_REWARD;
+        const letterHeight = hasReward ? MAIL_LETTER_HEIGHT_WITH_REWARD : MAIL_LETTER_HEIGHT_NO_REWARD;
+
+        const contentUt = this.contentNode.getComponent(UITransform);
+        contentUt.setContentSize(contentUt.contentSize.width, contentHeight);
+
+        const letterUt = this.letterPaper.getComponent(UITransform);
+        letterUt.setContentSize(MAIL_LETTER_WIDTH, letterHeight);
     }
 
     private onCloseClick(): void {

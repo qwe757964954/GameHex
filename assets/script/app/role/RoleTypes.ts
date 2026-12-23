@@ -131,6 +131,17 @@ export interface IRoleEquipGrowth {
     readonly washCostFact: IRoleEquipCostFact | null;
 }
 
+export interface IRoleEquipActionView {
+    readonly name: string;
+    readonly partId: number;
+    readonly iconKey: string;
+    readonly quality: number;
+    readonly rank: number;
+    readonly attack: number;
+    readonly hpPercent: number;
+    readonly effects: readonly string[];
+}
+
 export interface IRoleEquipPlan {
     readonly page: number;
     readonly name: string;

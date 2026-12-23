@@ -48,6 +48,8 @@ test('真表：50 句全部解析成功，id 是数字且不重复', () => {
     // ⇒ 48 句 / 23 组。
     // 2026-12-21 按男女主拯救版新版文案改写 D01 / D02 / D03 / D12 / D18 / D19 / D20
     // （D01 拆成 5 句交代女主被抓与两人分工）⇒ 50 句 / 23 组。
+    // 2026-12-22 按《男女主拯救版新手引导2》重写台词（D01 再补 106 一句，共 6 句）⇒ 51 句 / 23 组。
+    // 同日再按新版 PVP-新手引导表覆盖：说话人统一「篮球少年」，D01 收成 5 句 ⇒ 50 句 / 23 组。
     assert.equal(LINES.length, 50);
     assert.equal(LINES.every((line) => typeof line.id === 'number' && Number.isSafeInteger(line.id)), true);
     const ids = new Set(LINES.map((line) => line.id));
@@ -63,8 +65,8 @@ test('抽卡展示组只剩一句：战斗里那张卡只活 1.156s，第二句�
     const drawn = groups.get('D08') ?? [];
     assert.equal(drawn.length, 1, 'D08 多于一句 ⇒ 抽卡动画结束时台词会被整组拆掉（第 20 条现场）');
     assert.equal(drawn[0].id, 801);
-    // 2026-12-11 源表把系统播报的说话人统一写回「豌豆游侠」（「卡牌系统」是同一套骨骼的别名）。
-    assert.equal(drawn[0].speaker, '豌豆游侠');
+    // 2026-12-22 新版 PVP-新手引导表把说话人统一写「篮球少年」（旧口径「豌豆游侠」仍是同一套立绘的别名）。
+    assert.equal(drawn[0].speaker, '篮球少年');
     // 原 602「它自己上场了！」/ 603「没错，看它大显身手吧。」的意思并进这一句。
     // 2026-12-07 起口径从「战斗单位」改成「卡牌角色」（源表 16 行 E 列为准）。
     assert.match(drawn[0].content, /卡牌角色/);
@@ -95,12 +97,13 @@ test('真表：每组 1~7 句，且组内按 order 升序、首句 order 恒为 
     }
 });
 
-test('真表：说话人只有豌豆游侠 / 冒险家 / 艾莉丝，且玩家单句 ≤ 12 字（设计案口径③④）', () => {
+test('真表：说话人只有篮球少年 / 冒险家 / 艾莉丝，且玩家单句 ≤ 14 字（设计案口径③④）', () => {
     // 2026-12-07：玩家改称「冒险家」（原埃莉斯）。
     // 2026-12-14：女主角按 v02 统一写「艾莉丝」（旧表写「埃莉斯」，立绘同一张图，别名仍登记）。
     // 2026-12-11：源表把「卡牌系统」统一写回「豌豆游侠」（立绘同一套骨骼，别名仍登记在 GuideDialogConfig）。
+    // 2026-12-22：新版 PVP-新手引导表统一改称「篮球少年」。
     const speakers = new Set(LINES.map((line) => line.speaker));
-    assert.deepEqual([...speakers].sort(), ['艾莉丝', '豌豆游侠', '冒险家'].sort());
+    assert.deepEqual([...speakers].sort(), ['艾莉丝', '篮球少年', '冒险家'].sort());
 
     // 长度上限只管**选项按钮**（`optionKey` 非空）：那是排在一行里的按钮，字多了会挤爆。
     // 叙事台词（D01 开场那句 19 字）不算 —— 当前最长的一个选项是「上吧，小豌豆，决定就是你了」13 字。
@@ -115,86 +118,108 @@ test('真表：每句台词非空，且至少含一组中文标点或汉字', ()
     assert.deepEqual(bad.map((line) => line.id), []);
 });
 
-test('立绘映射：艾莉丝/埃莉斯是左侧静图、豌豆游侠是左侧骨骼、冒险家是右侧静图', () => {
-    assert.deepEqual(getGuidePortraitAsset('艾莉丝'), { kind: 'sprite', asset: 'image/guide/guide_elis', side: -1 });
+test('立绘映射：艾莉丝/埃莉斯=女主、豌豆游侠/卡牌系统=篮球少年、冒险家=男主，全部静图', () => {
+    // 2026-12-22：男女主 / 篮球少年设定图替换旧立绘与豌豆骨骼；
+    // 男女主换半身像后统一放大 1.8 倍、图片中心对齐对话框上边沿（`scale`/`align`）。
+    assert.deepEqual(getGuidePortraitAsset('艾莉丝'), {
+        kind: 'sprite',
+        asset: 'image/guide/guide_heroine',
+        side: -1,
+        scale: 1.8,
+        align: 'center',
+    });
     // 「埃莉斯」是艾莉丝旧名，别名仍登记。
-    assert.deepEqual(getGuidePortraitAsset('埃莉斯'), { kind: 'sprite', asset: 'image/guide/guide_elis', side: -1 });
-    // 2026-12-21：冒险家（玩家本人）增加 Q 版静图形象，站对话框右侧并与名字牌一起右对齐。
+    assert.deepEqual(getGuidePortraitAsset('埃莉斯'), {
+        kind: 'sprite',
+        asset: 'image/guide/guide_heroine',
+        side: -1,
+        scale: 1.8,
+        align: 'center',
+    });
     assert.deepEqual(getGuidePortraitAsset('冒险家'), {
         kind: 'sprite',
-        asset: 'image/guide/guide_adventurer',
+        asset: 'image/guide/guide_hero',
         side: 1,
+        scale: 1.8,
+        align: 'center',
     });
     assert.equal(getGuidePortraitSide('冒险家'), 1);
     assert.equal(getGuidePortraitSide('艾莉丝'), -1);
     assert.equal(getGuidePortraitSide('豌豆游侠'), -1);
     assert.equal(getGuidePortraitSide('不存在的角色'), -1);
-    // 豌豆游侠复用战场那份骨骼，不再需要另出立绘
-    assert.deepEqual(getGuidePortraitAsset('豌豆游侠'), { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手', side: -1 });
-    // 「卡牌系统」是豌豆游侠本尊改的口径，复用同一套骨骼 —— 别名丢了它就没有立绘。
-    assert.deepEqual(getGuidePortraitAsset('卡牌系统'), { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手', side: -1 });
+    assert.deepEqual(getGuidePortraitAsset('豌豆游侠'), {
+        kind: 'sprite',
+        asset: 'image/guide/guide_basketball',
+        side: -1,
+    });
+    // 「卡牌系统」是豌豆游侠本尊改的口径，复用同一套形象。
+    assert.deepEqual(getGuidePortraitAsset('卡牌系统'), {
+        kind: 'sprite',
+        asset: 'image/guide/guide_basketball',
+        side: -1,
+    });
     assert.equal(getGuidePortraitAsset('不存在的角色'), null);
+    assert.equal(getGuidePortraitAsset('toString'), null);
+    assert.equal(getGuidePortraitLoadPath('constructor'), null);
 });
 
 test('加载路径：静图带 /spriteFrame，骨骼用原路径', () => {
-    assert.equal(getGuidePortraitLoadPath('埃莉斯'), 'image/guide/guide_elis/spriteFrame');
-    assert.equal(getGuidePortraitLoadPath('冒险家'), 'image/guide/guide_adventurer/spriteFrame');
-    assert.equal(getGuidePortraitLoadPath('豌豆游侠'), 'skel/豌豆射手/豌豆射手');
+    assert.equal(getGuidePortraitLoadPath('埃莉斯'), 'image/guide/guide_heroine/spriteFrame');
+    assert.equal(getGuidePortraitLoadPath('冒险家'), 'image/guide/guide_hero/spriteFrame');
+    assert.equal(getGuidePortraitLoadPath('豌豆游侠'), 'image/guide/guide_basketball/spriteFrame');
     assert.equal(getGuidePortraitLoadPath('不存在的角色'), null);
 });
 
 test('立绘资源真实存在（防止改了路径但资源没跟着搬）', () => {
-    const elis = getGuidePortraitAsset('埃莉斯');
-    assert.ok(elis);
-    assert.equal(existsSync(`assets/bundles/main-pages/${elis.asset}.png`), true, '埃莉斯立绘缺失');
-
-    const adventurer = getGuidePortraitAsset('冒险家');
-    assert.ok(adventurer);
-    assert.equal(existsSync(`assets/bundles/main-pages/${adventurer.asset}.png`), true, '冒险家立绘缺失');
-    assert.equal(existsSync(`assets/bundles/main-pages/${adventurer.asset}.png.meta`), true, '冒险家立绘 meta 缺失');
-
-    const npc = getGuidePortraitAsset('豌豆游侠');
-    assert.ok(npc);
-    assert.equal(existsSync(`assets/resources/${npc.asset}.prefab`), true, '豌豆射手骨骼预制体缺失');
+    for (const [speaker, asset] of [
+        ['埃莉斯', 'image/guide/guide_heroine'],
+        ['冒险家', 'image/guide/guide_hero'],
+        ['豌豆游侠', 'image/guide/guide_basketball'],
+    ] as const) {
+        const portrait = getGuidePortraitAsset(speaker);
+        assert.ok(portrait);
+        assert.equal(portrait.asset, asset);
+        assert.equal(existsSync(`assets/bundles/main-pages/${asset}.png`), true, `${speaker} 立绘缺失`);
+        assert.equal(existsSync(`assets/bundles/main-pages/${asset}.png.meta`), true, `${speaker} 立绘 meta 缺失`);
+    }
 });
 
-test('立绘来源：D02 组 = 两选(冒险家/静图) → 两句反馈(豌豆游侠/骨骼)', () => {
-    // 2026-12-21：冒险家说话展示自己的 Q 版静图（右侧）。
+test('立绘来源：D02 组 = 两选(冒险家/男主) → 两句反馈(豌豆游侠/篮球少年)', () => {
     const groups = groupGuideDialogLines(LINES);
     const d02 = groups.get('D02');
     assert.ok(d02);
     assert.deepEqual(
-        d02.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
-        ['sprite', 'sprite', 'prefab', 'prefab'],
+        d02.map((line) => getGuidePortraitAsset(line.speaker)?.asset ?? null),
+        ['image/guide/guide_hero', 'image/guide/guide_hero',
+            'image/guide/guide_basketball', 'image/guide/guide_basketball'],
     );
-    // D01 是男女主拯救版开场（冒险家 1 句 + 艾莉丝 1 句 + 豌豆游侠 1 句 + 冒险家 1 句 + 豌豆游侠 1 句），
-    // 冒险家与艾莉丝用静图，豌豆游侠用骨骼。
+    // D01 是男女主拯救版开场 5 句（艾莉丝 → 冒险家 → 篮球少年 → 冒险家 → 篮球少年）。
     const d01 = groups.get('D01');
     assert.ok(d01);
+    assert.equal(d01.length, 5);
     assert.deepEqual(
-        d01.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
-        ['sprite', 'sprite', 'prefab', 'sprite', 'prefab'],
+        d01.map((line) => getGuidePortraitAsset(line.speaker)?.asset ?? null),
+        ['image/guide/guide_heroine', 'image/guide/guide_hero',
+            'image/guide/guide_basketball', 'image/guide/guide_hero',
+            'image/guide/guide_basketball'],
     );
 });
 
-test('立绘来源：D20 2 句静图(艾莉丝) → 骨骼(豌豆游侠)；末五组 D21~D25 各一句都是骨骼(豌豆游侠)', () => {
-    // 2026-12-14：`D20`（救出艾莉丝）：她说一句 → 系统播报入队 → 指路去「角色」页。
-    // 2026-12-18：指路去「角色」页那句（`2003`）删除，`D20` 只剩前两句。
-    // 2026-12-15：`D21`（更换阵容）两句都是豌豆游侠播报；12-16 拆段后 D21~D25 各一句（强制步不翻句）。
+test('立绘来源：D20 女主→篮球少年；末五组 D21~D25 各一句都是篮球少年', () => {
     const groups = groupGuideDialogLines(LINES);
     const d20 = groups.get('D20');
     assert.ok(d20);
     assert.deepEqual(
-        d20.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
-        ['sprite', 'prefab'],
+        d20.map((line) => getGuidePortraitAsset(line.speaker)?.asset ?? null),
+        ['image/guide/guide_heroine', 'image/guide/guide_basketball'],
     );
     for (const [group, id] of [['D21', 2101], ['D22', 2201], ['D23', 2301], ['D24', 2401], ['D25', 2501]] as const) {
         const lines = groups.get(group);
         assert.ok(lines, `${group} 缺失`);
         assert.deepEqual(lines.map((line) => line.id), [id]);
         assert.deepEqual(
-            lines.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
-            ['prefab'],
+            lines.map((line) => getGuidePortraitAsset(line.speaker)?.asset ?? null),
+            ['image/guide/guide_basketball'],
         );
     }
     assert.match(groups.get('D21')![0].content, /点击分裂菇卡牌/);
@@ -207,7 +232,7 @@ test('10005 首领战前 / 战后台词组（D26 五句含两选两应答、D27 
     const d26 = groups.get('D26');
     assert.ok(d26, 'D26 缺失');
     assert.deepEqual(d26.map((line) => line.id), [2601, 2602, 2603, 2604, 2605]);
-    assert.deepEqual(d26.map((line) => line.speaker), ['豌豆游侠', '冒险家', '冒险家', '豌豆游侠', '豌豆游侠']);
+    assert.deepEqual(d26.map((line) => line.speaker), ['篮球少年', '冒险家', '冒险家', '篮球少年', '篮球少年']);
     assert.deepEqual(d26.map((line) => line.optionKey), ['', 'a', 'b', '', '']);
     assert.deepEqual(d26.map((line) => line.replyId), [0, 2604, 2605, 0, 0]);
     assert.deepEqual(d26.map((line) => line.content), [
@@ -217,18 +242,22 @@ test('10005 首领战前 / 战后台词组（D26 五句含两选两应答、D27 
         '等等我，一起',
         '呵呵呵',
     ]);
-    // 冒险家是右侧静图，豌豆游侠是左侧骨骼。
+    // 冒险家=男主（右侧），豌豆游侠=篮球少年（左侧），全部静图。
+    assert.deepEqual(d26.map((line) => getGuidePortraitAsset(line.speaker)?.asset ?? null),
+        ['image/guide/guide_basketball', 'image/guide/guide_hero', 'image/guide/guide_hero',
+            'image/guide/guide_basketball', 'image/guide/guide_basketball']);
     assert.deepEqual(d26.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null),
-        ['prefab', 'sprite', 'sprite', 'prefab', 'prefab']);
+        ['sprite', 'sprite', 'sprite', 'sprite', 'sprite']);
     assert.deepEqual(d26.map((line) => getGuidePortraitSide(line.speaker)),
         [-1, 1, 1, -1, -1]);
 
     const d27 = groups.get('D27');
     assert.ok(d27, 'D27 缺失');
     assert.deepEqual(d27.map((line) => line.id), [2701]);
-    assert.equal(d27[0].speaker, '豌豆游侠');
+    assert.equal(d27[0].speaker, '篮球少年');
     assert.equal(d27[0].content, '没想到我们已经这么强了，轻轻松松就解决了他');
-    assert.deepEqual(d27.map((line) => getGuidePortraitAsset(line.speaker)?.kind ?? null), ['prefab']);
+    assert.deepEqual(d27.map((line) => getGuidePortraitAsset(line.speaker)?.asset ?? null),
+        ['image/guide/guide_basketball']);
 });
 
 test('全部说话人都有立绘映射：艾莉丝 / 豌豆游侠站左侧，冒险家站右侧', () => {

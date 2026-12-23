@@ -2,7 +2,9 @@ import { _decorator, Button, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import type { PopupCloseReason } from '../../framework/ui/PopupDef';
-import { TowerEvent, TowerIntent, type RecruitArt, type TowerIntentEvent } from './TowerEvents';
+import {
+    TowerRecruitEvent, TowerRecruitIntent, type RecruitArt, type TowerRecruitIntentEvent,
+} from './TowerRecruitEvents';
 import { RecruitAction, RecruitItemTone, type RecruitDialog } from './TowerRecruitModel';
 import { TOWER_MODAL_TONES, TOWER_RECRUIT_COLORS } from './TowerTheme';
 
@@ -172,8 +174,8 @@ export class TowerRecruitPopup extends PopupBase {
     }
 
     private emitAction(action: RecruitAction): void {
-        const event: TowerIntentEvent = { kind: TowerIntent.Recruit, action };
-        EventMgr.instance.emit(TowerEvent.Intent, event);
+        const event: TowerRecruitIntentEvent = { kind: TowerRecruitIntent.Action, action };
+        EventMgr.instance.emit(TowerRecruitEvent.Intent, event);
     }
 
     private onDismiss(): void {

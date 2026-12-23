@@ -48,6 +48,22 @@ export async function loadGuideIntroSkipFrames(
     }
 }
 
+export async function loadGuideIntroVideoPrefab(
+    resources: Pick<IControllerResources, 'assets'>,
+    scope?: ResourceScope,
+): Promise<Prefab | null> {
+    const path = 'ui/Guide/GuideIntroVideo';
+    const loadOptions = scope ? { scope } : undefined;
+    try {
+        const value = await resources.assets.load(path, Prefab, loadOptions);
+        if (value) return value;
+        console.warn(`[GuideLoader] 开场视频 prefab 为空：${path}`);
+    } catch (error) {
+        console.warn(`[GuideLoader] 开场视频 prefab 加载失败：${path}`, error);
+    }
+    return null;
+}
+
 export async function loadGuideSteps(): Promise<GuideStep[]> {
     try {
         const rows = await RefUtil.instance.getRefAllAsync(GUIDE_STEP_TABLE);

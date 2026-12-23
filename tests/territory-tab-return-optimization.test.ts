@@ -17,7 +17,7 @@ import { CHEST_EVENTS } from '../assets/script/app/main/ChestEvents';
 import { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS } from '../assets/script/app/main/ChestGuideConfig';
 import {
     LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_BOARD,
-    LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_UNLOCK,
+    LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_UNLOCK, LINEUP_GUIDE_UNLOCK_FOCUS,
 } from '../assets/script/app/guide/model/GuideLineupConfig';
 import { COMMON_TEXTS } from '../assets/script/app/common/CommonTexts';
 import * as chestTypes from '../assets/script/app/main/ChestTypes';
@@ -206,6 +206,7 @@ test('GuideComposition：本地已完成引导时跳过加载 GuideDialog 与立
         GuideLoader: {
             loadGuideIntroConfig: async () => disabledGuideIntroVideoConfig(),
             loadGuideIntroSkipFrames: async () => null,
+            loadGuideIntroVideoPrefab: async () => ({}),
             loadGuideSteps: async () => [{ stepId: '1-1', focusNode: '', triggerType: 'auto' }],
             loadGuideDialog: async () => ({ groups: new Map() }),
             loadGuidePortraits: async () => { portraitsLoaded += 1; return new Map(); },
@@ -220,7 +221,7 @@ test('GuideComposition：本地已完成引导时跳过加载 GuideDialog 与立
         },
         GuideGateway: { GameNetGuideGateway: class {} },
         GuideDialogView: { GuideDialogView: class {} },
-        GuideFocusAnchor: { GuideFocusAnchor: class {} },
+        GuideFocusAnchor: { GuideFocusAnchor: class { static findIn() { return null; } } },
         MainTabHost: { MainTabHost: class {}, MainTab: { Hero: 1, Territory: 3 } },
         CardLineupPage: { CardLineupPage },
         CardUpgradePage: { CardUpgradePage: class {} },
@@ -245,7 +246,7 @@ test('GuideComposition：本地已完成引导时跳过加载 GuideDialog 与立
         ChestEvents: { CHEST_EVENTS },
         ChestGuideConfig: { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS },
         GuideLineupConfig: {
-            LINEUP_GUIDE_FOCUS,
+            LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_UNLOCK_FOCUS,
             LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_UNLOCK, LINEUP_GUIDE_STEP_BACK,
             LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_BOARD,
         },

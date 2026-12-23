@@ -74,7 +74,7 @@ test('旁支步排在主链之后：主链前缀 = 已完成前缀，插在中�
     }
 });
 
-test('两组台词都在表里，说话人是豌豆游侠（npc 口径）', () => {
+test('两组台词都在表里，说话人是篮球少年（npc 口径）', () => {
     const ids = column(DIALOG_TABLE, 'id').map(Number);
     const groups = column(DIALOG_TABLE, 'group').map(String);
     const speakers = column(DIALOG_TABLE, 'speaker').map(String);
@@ -84,7 +84,7 @@ test('两组台词都在表里，说话人是豌豆游侠（npc 口径）', () =
         const at = ids.indexOf(id);
         assert.ok(at >= 0, `台词表缺 ${id}`);
         assert.equal(groups[at], group);
-        assert.equal(speakers[at], '豌豆游侠');
+        assert.equal(speakers[at], '篮球少年');
         assert.match(contents[at], new RegExp(keyword));
     }
 });
@@ -150,11 +150,11 @@ test('解锁锚点只挂第一颗「解锁」槽位，其余格清空（翻页 /
     assert.match(render, /this\.applyUnlockGuideAnchor\(guideSlot\);/);
 
     const anchor = bar.slice(bar.indexOf('private applyUnlockGuideAnchor'), bar.indexOf('setPageButtonsVisible'));
-    assert.match(anchor, /const key = slot === target \? CHEST_GUIDE_FOCUS\.unlock : '';/,
-        '非目标格必须清空 key，否则光圈会停在一颗已经变成「开启」的按钮上');
     assert.match(anchor, /const node = slot\.guideAnchorNode\(\);/, '锚点挂按钮本体，不挂整格');
-    assert.match(anchor, /node\.getComponent\(GuideFocusAnchor\) \?\? node\.addComponent\(GuideFocusAnchor\)/,
-        '复用已挂的锚点组件（每次 render 都 add 会堆一树 Component）');
+    assert.match(anchor, /if \(slot === target\) GuideFocusAnchor\.attach\(node, CHEST_GUIDE_FOCUS\.unlock\);/,
+        '目标格挂解锁焦点，key 来自配置常量');
+    assert.match(anchor, /else GuideFocusAnchor\.clearOn\(node\);/,
+        '非目标格必须清空 key，否则光圈会停在一颗已经变成「开启」的按钮上');
 });
 
 test('槽位暴露按钮节点给引导指：`guideAnchorNode()` 返回 Btn，不是整格', () => {

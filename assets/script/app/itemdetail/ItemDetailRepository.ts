@@ -1,6 +1,6 @@
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { readRefRowsSafe } from '../common/TableRead';
-import { resBarCellOfRefId, resBarIconSpritePath, equipIconArtPath } from '../common/ResTypes';
+import { normalizeRewardResId, resBarCellOfRefId, resBarIconSpritePath, equipIconArtPath } from '../common/ResTypes';
 import {
     accessRefsOf,
     itemNumberTextOf,
@@ -47,7 +47,8 @@ async function readQualityNameCsv(): Promise<string> {
 }
 
 class ItemDetailRepositoryImpl implements IItemDetailRepository {
-    async load(resId: number, owned: number): Promise<IItemDetailSnapshot> {
+    async load(rawResId: number, owned: number): Promise<IItemDetailSnapshot> {
+        const resId = normalizeRewardResId(rawResId);
         const [itemRows, viewTypeRows, itemTypeRows, qualityCsv] = await Promise.all([
             readRows(ITEM_TABLE),
             readRows('viewtype'),
@@ -94,7 +95,8 @@ class ItemDetailRepositoryImpl implements IItemDetailRepository {
         };
     }
 
-    async loadItemRow(resId: number): Promise<IItemRow | null> {
+    async loadItemRow(rawResId: number): Promise<IItemRow | null> {
+        const resId = normalizeRewardResId(rawResId);
         const rows = await readRows(ITEM_TABLE);
         return parseItemRows(rows).get(resId) ?? null;
     }

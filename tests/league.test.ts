@@ -75,14 +75,10 @@ test('A1 六个入口：节点名 / 老端 key / 文案 唯一且互不重复', 
     assert.deepEqual(nodes, ['BtnHall', 'BtnShop', 'BtnSale', 'BtnTask', 'BtnFight', 'BtnDonate']);
 });
 
-test('A2 入口文案 = FGUI 原稿逐字（含「联合战线」不是「北伐中原」）', () => {
-    const byNode = new Map(LEAGUE_ENTRANCES.map((e) => [e.node, e.label]));
-    assert.equal(byNode.get('BtnHall'), '联盟大厅');
-    assert.equal(byNode.get('BtnShop'), '联盟商店');
-    assert.equal(byNode.get('BtnSale'), '每日砍价');
-    assert.equal(byNode.get('BtnTask'), '联盟任务');
-    assert.equal(byNode.get('BtnFight'), '联合战线');
-    assert.equal(byNode.get('BtnDonate'), '联盟捐献');
+test('A2 入口文案与新版建筑铭牌一致', () => {
+    assert.deepEqual(LEAGUE_ENTRANCES.map((entry) => entry.label), [
+        '大厅', '商店', '互助', '任务', '联盟对决', '捐献',
+    ]);
 });
 
 test('A3 入口颜色：玩法标题 1 + 红 1 + 棕 3（复用）+ 蓝 1', () => {
@@ -134,10 +130,10 @@ test('A6 信息条节点名与 prefab 里实际节点一致（这是页面类按
     });
 });
 
-test('A7 信息条占位文案 = FGUI 原稿（真值等 CmdUnion 数据落地）', () => {
+test('A7 信息条使用新版等级文案（真值等 CmdUnion 数据落地）', () => {
     assert.deepEqual(LEAGUE_INFO_PLACEHOLDER, {
         name: '北伐中原',
-        level: '传奇:4级',
+        level: 'Lv.4',
         memberCount: '成员:26/46',
     });
 });
@@ -316,10 +312,10 @@ const instanceShells = new Set<Entry>(
         .map((info) => at(info.root)!),
 );
 
-/** 目标渲染序 = FGUI `displayList` 序（去掉两个「全面屏适配」helper）。 */
+/** 场景、建筑入口、信息牌、公共资源栏和聊天条的渲染序。 */
 const RENDER_ORDER = [
     'Bg', 'BtnHall', 'BtnShop', 'BtnSale', 'BtnTask', 'BtnFight', 'BtnDonate',
-    'InfoBg', 'Banner', 'BtnHelp', 'LabName', 'LabLv', 'LabUserCount',
+    'InfoBg', 'Banner', 'BtnHelp', 'LabName', 'LabLv', 'LabUserCount', undefined, 'ChatBar',
 ];
 
 /** 反解每个节点的「画布像素左上角」（画布 720×1280，根中心 = (360,640)，y 向下同 FGUI）。 */
@@ -365,91 +361,76 @@ test('C2 ⚠️ 所有节点 _layer 都是 UI_2D（落 DEFAULT 会让整棵子�
     assert.deepEqual([...layers], [UI_2D], `出现非 UI_2D 的 layer：${[...layers].join(', ')}（MCP create-node 默认给 1<<30 = DEFAULT）`);
 });
 
-test('C3 ⚠️ 子节点序 = FGUI displayList 序（InfoBg/Banner 必须在三个 Label 之前，否则底板盖住文字）', () => {
+test('C3 场景图在底层，信息牌与聊天在建筑入口之上', () => {
     const order = ((rootNode._children ?? []) as unknown[]).map((c) => at(c)!._name);
     assert.deepEqual(order, RENDER_ORDER);
-    // 具体守点：底板与旗帜都排在名字/等级/成员数三行文字之前
     assert.ok(order.indexOf('InfoBg') < order.indexOf('LabName'));
     assert.ok(order.indexOf('Banner') < order.indexOf('LabName'));
-    assert.equal(nodes.length, 29, '29 个节点（1 根 + 12 直接子 + 6 按钮文案 + 3 旗帜零件 + 6 入口红点实例）');
+    assert.equal(nodes.length, 38, '新增六块铭牌、资源栏和聊天条');
 });
 
-test('league › C4 ⚠️ 几何：每个节点反解回画布像素后必须等于 FGUI XML 原值（差分 0.5px）', () => {
-    // FGUI `组件_联盟_主界面.xml` 的 xy/size；按钮取**底图**的框（见文件头 ①）
-    const EXPECT: readonly [string, number, number, number, number][] = [
-        ['Bg', 0, -234, 720, 1742],
-        ['BtnHall', 257, 307, 206, 54],
-        ['BtnShop', 78, 479, 186, 44],
-        ['BtnSale', 497, 478, 186, 44],
-        ['BtnTask', 497, 662, 186, 44],
-        ['BtnFight', 261, 910, 186, 44],
-        ['BtnDonate', 77, 662, 186, 44],
-        ['InfoBg', 115, 989, 232, 132],
-        ['Banner', 0, 975, 179, 196],
-        ['BtnHelp', 323, 976, 50, 50],
-        ['LabName', 164, 1002, 150, 50],
-        ['LabLv', 164, 1053, 100, 32],
-        ['LabUserCount', 164, 1078, 100, 32],
+test('league › C4 场景铺满导航以上区域，建筑热区对应参考场景位置', () => {
+    const rootWidget = ((rootNode._components ?? []) as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Widget');
+    assert.equal(rootWidget?._alignFlags, 45);
+    assert.equal(rootWidget?._bottom, 152);
+    assert.deepEqual(rects.get('Bg'), { left: 0, top: 0, w: 720, h: 1128 });
+    // 原图尺寸 756 × 1212，各建筑区域分别按场景宽高映射。
+    const buildings: readonly [string, number, number, number, number][] = [
+        ['BtnHall', 16, 158, 422, 337],
+        ['BtnShop', 18, 494, 250, 218],
+        ['BtnSale', 8, 784, 284, 250],
+        ['BtnTask', 546, 552, 196, 296],
+        ['BtnFight', 446, 290, 310, 262],
+        ['BtnDonate', 262, 506, 252, 324],
     ];
-    for (const [name, left, top, w, h] of EXPECT) {
-        const got = rects.get(name);
-        assert.ok(got, `找不到节点 ${name}`);
-        // ⚠️ 用 `!` 而不是靠 `assert.ok` 收窄：本工程的 tsc 配置下 `node:assert/strict`
-        // 只能默认导入（TS1259），TS 认不出 `assert.ok` 的 assertion 签名 ⇒ 不会收窄。
-        const g = got!;
-        assert.ok(Math.abs(g.left - left) <= 0.5, `${name}.left 期望 ${left} 实得 ${g.left}`);
-        assert.ok(Math.abs(g.top - top) <= 0.5, `${name}.top 期望 ${top} 实得 ${g.top}`);
-        assert.ok(Math.abs(g.w - w) <= 0.5, `${name}.width 期望 ${w} 实得 ${g.w}`);
-        assert.ok(Math.abs(g.h - h) <= 0.5, `${name}.height 期望 ${h} 实得 ${g.h}`);
+    for (const [name, left, top, w, h] of buildings) {
+        const rect = rects.get(name)!;
+        assert.ok(Math.abs(rect.left - left * 720 / 756) < 0.5, name);
+        assert.ok(Math.abs(rect.top - top * 1128 / 1212) < 0.5, name);
+        assert.ok(Math.abs(rect.w - w * 720 / 756) < 0.5, name);
+        assert.ok(Math.abs(rect.h - h * 1128 / 1212) < 0.5, name);
+        const node = nodes.find((n) => n._name === name)!;
+        const widget = ((node._components ?? []) as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Widget');
+        assert.equal(widget?._isAbsLeft, false);
+        assert.equal(widget?._isAbsTop, false);
+    }
+    assert.ok(rects.get('LabName')!.top < 100);
+    assert.ok(rects.get('ChatBar')!.top + rects.get('ChatBar')!.h <= 1128);
+});
+
+test('C4b 每座建筑使用独立铭牌图片，原文案隐藏，热区覆盖铭牌', () => {
+    const expected = [
+        ['BtnHall', LEAGUE_HALL_ART.labelHq],
+        ['BtnShop', LEAGUE_HALL_ART.labelShop],
+        ['BtnSale', LEAGUE_HALL_ART.labelHelp],
+        ['BtnTask', LEAGUE_HALL_ART.labelQuest],
+        ['BtnFight', LEAGUE_HALL_ART.labelDuel],
+        ['BtnDonate', LEAGUE_HALL_ART.labelDonate],
+    ];
+    for (const [name, art] of expected) {
+        const button = nodes.find((n) => n._name === name)!;
+        const kids = ((button._children ?? []) as unknown[]).map(at);
+        const label = kids.find((n) => n?._name === 'Label');
+        assert.equal(label?._active, false);
+        const sign = kids.find((n) => n?._name === 'Sign')!;
+        assert.equal(sign._active, true);
+        const sprite = (sign._components as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Sprite');
+        const uuid = JSON.parse(readFileSync(assetPath(`${LEAGUE_ART_ROOT}/${art}.png.meta`), 'utf8')).uuid;
+        assert.equal((sprite?._spriteFrame as { __uuid__: string }).__uuid__, `${uuid}@f9941`);
+        const size = (sign._components as unknown[]).map(at).find((c) => c?.__type__ === 'cc.UITransform')!._contentSize as { width: number; height: number };
+        const pos = sign._lpos as { x: number; y: number };
+        const hitbox = rects.get(name)!;
+        assert.ok(Math.abs(pos.x) + size.width / 2 <= hitbox.w / 2 + 1);
+        assert.ok(Math.abs(pos.y) + size.height / 2 <= hitbox.h / 2 + 1);
     }
 });
 
-test('C4b ⚠️ 按钮文案相对底图的偏移必须等于 FGUI（这几 px 差是「偏半个元素」那类静默 bug）', () => {
-    // 由 FGUI 组件内局部框反解：文案中心 − 底图中心（画布 y 向下），Cocos 里取反号。
-    // BtnHall：icon(0,33,206×54) 中心 y=60；title(0,41,206×56) 中心 y=69 ⇒ dy = −9
-    // 其余：  icon(0,43,186×44) 中心 y=65；title(0,48,187×42) 中心 y=69 ⇒ dy = −4（dx = −0.5）
-    const EXPECT: readonly [string, number, number][] = [
-        ['BtnHall', 0, -9],
-        ['BtnShop', -0.5, -4],
-        ['BtnSale', -0.5, -4],
-        ['BtnTask', -0.5, -4],
-        ['BtnFight', -0.5, -4],
-        ['BtnDonate', -0.5, -4],
-    ];
-    for (const [btn, dx, dy] of EXPECT) {
-        const btnNode = nodes.find((n) => n._name === btn)!;
-        const labelRef = ((btnNode._children ?? []) as unknown[])[0];
-        const labelNode = at(labelRef);
-        assert.ok(labelNode, `${btn} 下应该有一个文案子节点`);
-        const comps = ((labelNode!._components ?? []) as unknown[]).map(at);
-        assert.ok(comps.some((c) => c?.__type__ === 'cc.Label'), `${btn}/${labelNode!._name} 上应有 cc.Label`);
-        const labelUit = comps.find((c) => c?.__type__ === 'cc.UITransform')!;
-        const size = labelUit._contentSize as { width: number; height: number };
-        const anchor = labelUit._anchorPoint as { x: number; y: number };
-        const pos = labelNode!._lpos as { x: number; y: number };
-        assert.ok(Math.abs(pos.x - dx) <= 0.5, `${btn} 文案 dx 期望 ${dx} 实得 ${pos.x}`);
-        assert.ok(Math.abs(pos.y - dy) <= 0.5, `${btn} 文案 dy 期望 ${dy} 实得 ${pos.y}`);
-        assert.ok(size.width > 0 && size.height > 0, `${btn} 文案尺寸不应为 0`);
-        assert.equal(anchor.x, 0.5);
-        assert.equal(anchor.y, 0.5);
-    }
-});
-
-test('C5 Banner 三件：Frame/Base 居中、ColorIcon 上移 13.5（FGUI 组件内局部坐标）', () => {
-    const banner = rects.get('Banner')!;
-    const frame = rects.get('Frame')!;
-    const base = rects.get('Base')!;
-    const icon = rects.get('ColorIcon')!;
-    // FGUI `组件_联盟_旗帜.xml`：Frame xy=(-12,-17) 203×230；Base xy=(6,6) 167×184；icon xy=(49,47) 82×75
-    assert.ok(Math.abs(frame.left - (banner.left - 12)) <= 0.5 && Math.abs(frame.top - (banner.top - 17)) <= 0.5);
-    assert.equal(frame.w, 203);
-    assert.equal(frame.h, 230);
-    assert.ok(Math.abs(base.left - (banner.left + 6)) <= 0.5 && Math.abs(base.top - (banner.top + 6)) <= 0.5);
-    assert.equal(base.w, 167);
-    assert.equal(base.h, 184);
-    assert.ok(Math.abs(icon.left - (banner.left + 49)) <= 0.5 && Math.abs(icon.top - (banner.top + 47)) <= 0.5);
-    assert.equal(icon.w, 82);
-    assert.equal(icon.h, 75);
+test('C5 顶部联盟铭牌使用独立切图，旧旗面不重复渲染', () => {
+    const badge = nodes.find((n) => n._name === 'InfoBg')!;
+    const sprite = (badge._components as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Sprite');
+    const uuid = JSON.parse(readFileSync(assetPath(`${LEAGUE_ART_ROOT}/${LEAGUE_HALL_ART.badge}.png.meta`), 'utf8')).uuid;
+    assert.equal((sprite?._spriteFrame as { __uuid__: string }).__uuid__, `${uuid}@f9941`);
+    assert.equal(nodes.find((n) => n._name === 'Banner')?._active, false);
 });
 
 test('C6 ⚠️ 每个脚本组件的 __type__ 必须能从 .ts.meta 反解（防 cid 抄错成 MissingScript）', () => {
@@ -468,7 +449,7 @@ test('C6 ⚠️ 每个脚本组件的 __type__ 必须能从 .ts.meta 反解（�
     }
 });
 
-test('C7 LeaguePage 的 7 个 @property 都绑上了，且指向正确的宿主节点', () => {
+test('C7 LeaguePage 的必填属性及聊天入口均连接，旧旗面引用可空', () => {
     const cid = scriptCid(LEAGUE_PAGE_TS);
     const comp = prefab.find((e) => e.__type__ === cid);
     assert.ok(comp, 'LeaguePage 组件没挂在 prefab 上');
@@ -476,13 +457,14 @@ test('C7 LeaguePage 的 7 个 @property 都绑上了，且指向正确的宿主�
 
     const EXPECT: readonly [string, string][] = [
         ['banner', 'Banner'],
-        ['bannerColor', 'ColorIcon'],
-        ['bannerFrame', 'Frame'],
         ['nameLabel', 'LabName'],
         ['levelLabel', 'LabLv'],
         ['memberLabel', 'LabUserCount'],
         ['helpButton', 'BtnHelp'],
+        ['chatButton', 'ChatBar'],
     ];
+    assert.equal(comp!.bannerColor, null);
+    assert.equal(comp!.bannerFrame, null);
     for (const [prop, hostName] of EXPECT) {
         const target = at(comp![prop]);
         assert.ok(target, `${prop} 没绑`);
@@ -501,60 +483,26 @@ test('C8 Sprite 口径：全部 sizeMode=CUSTOM(0) / _type=SIMPLE(0)', () => {
         if (!sprite) continue;
         seen += 1;
         assert.equal(sprite._sizeMode, 0, `${node._name} 的 sizeMode 必须是 CUSTOM(0)，否则 contentSize 被回写`);
+        assert.equal(sprite._isTrimmedMode, false);
         assert.equal(sprite._type, COMMON_SPRITE_TYPE.SIMPLE, `${node._name} 的 _type 应为 SIMPLE(0)（主页无九宫格）`);
         const sf = sprite._spriteFrame as { __uuid__?: string } | null;
         assert.ok(sf && sf.__uuid__, `${node._name} 没有 spriteFrame`);
         assert.ok(String(sf!.__uuid__).endsWith('@f9941'), `${node._name} 的 spriteFrame 必须带 @f9941 子资源后缀`);
     }
-    assert.equal(seen, 12, '12 张图：Bg + 6 入口 + InfoBg + Banner 3 件 + BtnHelp');
+    assert.equal(seen, 19, '包含场景、建筑铭牌和聊天背景');
 });
 
-test('C9 ⚠️ Label 口径：overflow=SHRINK(2) + wrap=false + valign=TOP（防 contentSize 被回写）', () => {
-    const INFO: readonly [string, string, number, number][] = [
-        // [节点, 文案, fontSize, horizontalAlign]
-        ['LabName', '北伐中原', 30, 0],
-        ['LabLv', '传奇:4级', 18, 0],
-        ['LabUserCount', '成员:26/46', 18, 0],
-    ];
-    const BTN_TEXT: Readonly<Record<string, [string, number]>> = {
-        BtnHall: ['联盟大厅', 30],
-        BtnShop: ['联盟商店', 27],
-        BtnSale: ['每日砍价', 27],
-        BtnTask: ['联盟任务', 27],
-        BtnFight: ['联合战线', 27],
-        BtnDonate: ['联盟捐献', 27],
-    };
-    let seen = 0;
-    for (const node of nodes) {
-        const comps = ((node._components ?? []) as unknown[]).map(at);
-        const label = comps.find((c) => c?.__type__ === 'cc.Label');
-        if (!label) continue;
-        seen += 1;
-        assert.equal(label._overflow, 2, `${node._name} overflow 必须 SHRINK(2)`);
-        assert.equal(label._enableWrapText, false, `${node._name} 禁止换行`);
-        assert.equal(label._verticalAlign, 0, `${node._name} 垂直对齐应是 TOP（FGUI 默认 valign=top）`);
-
-        const info = INFO.find((i) => i[0] === node._name);
-        if (info) {
-            assert.equal(label._string, info[1]);
-            assert.equal(label._fontSize, info[2]);
-            assert.equal(label._horizontalAlign, info[3]);
-            assert.equal(label._enableOutline, false, '信息条三行在 FGUI 里没有 strokeColor');
-            continue;
-        }
-        // 按钮文案：挂在某个按钮下
-        const parentName = at(node._parent)?._name as string;
-        const want = BTN_TEXT[parentName];
-        assert.ok(want, `意外的 Label 宿主：${parentName}`);
-        assert.equal(label._string, want![0], `${parentName} 文案`);
-        assert.equal(label._fontSize, want![1], `${parentName} 字号`);
-        assert.equal(label._horizontalAlign, 1, `${parentName} 文案应居中`);
-        // 文案压在图片底图上 ⇒ 必须有描边（漏了不报错、只是字发虚）
-        assert.equal(label._enableOutline, true, `${parentName} 文案缺描边`);
-        assert.equal(label._outlineWidth, 2, `${parentName} 描边宽度应 = FGUI strokeSize 2`);
-        assert.ok(label._outlineColor, `${parentName} 缺 outlineColor`);
+test('C9 动态信息和聊天文案居中对齐、可缩字且有描边', () => {
+    const visibleLabels = nodes.filter((node) => node._active
+        && (node._components as unknown[] | undefined)?.some((r) => at(r)?.__type__ === 'cc.Label'));
+    assert.equal(visibleLabels.length, 4);
+    for (const node of visibleLabels) {
+        const label = (node._components as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Label')!;
+        assert.equal(label._overflow, 2);
+        assert.equal(label._enableWrapText, false);
+        assert.equal(label._verticalAlign, 1);
+        assert.equal(label._enableOutline, true);
     }
-    assert.equal(seen, 9, '9 个 Label：6 个按钮文案 + 3 行信息');
 });
 
 test('C9b ⚠️ 描边走 Label **内建** `enableOutline`，不用已废弃的 `cc.LabelOutline` 组件', () => {
@@ -569,32 +517,21 @@ test('C9b ⚠️ 描边走 Label **内建** `enableOutline`，不用已废弃的
     }
 });
 
-test('C10 按钮按下态 = SCALE 0.9（FGUI Button downEffect="scale" downEffectValue="0.9"）', () => {
-    for (const name of ['BtnHall', 'BtnShop', 'BtnSale', 'BtnTask', 'BtnFight', 'BtnDonate', 'BtnHelp']) {
+test('C10 六个建筑、帮助和聊天均为 Button，使用 NONE 过渡', () => {
+    for (const name of ['BtnHall', 'BtnShop', 'BtnSale', 'BtnTask', 'BtnFight', 'BtnDonate', 'BtnHelp', 'ChatBar']) {
         const node = nodes.find((n) => n._name === name)!;
-        const btn = ((node._components ?? []) as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Button');
-        assert.ok(btn, `${name} 上没有 cc.Button`);
-        assert.equal(btn!._transition, 3, `${name} 的 transition 应为 SCALE(3)`);
-        assert.equal(btn!._zoomScale, 0.9, `${name} 的 _zoomScale 应为 0.9`);
+        const button = (node._components as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Button');
+        assert.ok(button, name);
+        assert.equal(button!._transition, 0);
+        assert.equal(button!._target, null);
     }
 });
 
 test('C11 ⚠️ 六个入口按钮下各一颗共用红点实例：名字 / 位置 / 盘上恒 `_active=false`', () => {
-    // 位置真值 = FGUI 四个按钮组件里的 `com_rd xy="170,43|42|33"`（30×30，xy 是左上角），
-    // 从「组件盒 186|206×130」换到本端「loader icon 盒」后的相对坐标。
-    const EXPECT: readonly [string, number, number, string][] = [
-        // [宿主按钮, rel.x, rel.y, FGUI 来源]
-        ['BtnHall', 82, 12, '按钮_联盟_玩法标题.xml com_rd(170,33)'],
-        ['BtnShop', 92, 7, '按钮_联盟_红.xml com_rd(170,43)'],
-        ['BtnSale', 92, 7, '按钮_联盟_棕.xml com_rd(170,43)'],
-        ['BtnTask', 92, 7, '按钮_联盟_棕.xml com_rd(170,43)'],
-        ['BtnFight', 92, 7, '按钮_联盟_棕.xml com_rd(170,43)'],
-        ['BtnDonate', 92, 8, '按钮_联盟_蓝.xml com_rd(170,42)'],
-    ];
-    const infos = prefab.filter((e) => e?.__type__ === 'cc.PrefabInfo' && (e.asset as { __uuid__?: string } | undefined)?.__uuid__);
+    const infos = prefab.filter((e) => e?.__type__ === 'cc.PrefabInfo'
+        && (e.asset as { __uuid__?: string } | undefined)?.__uuid__ === '1ac30828-4947-4428-a114-b89c4e7d6494');
     assert.equal(infos.length, 6, '六个入口各一颗红点实例');
-
-    for (const [host, x, y, src] of EXPECT) {
+    for (const host of LEAGUE_ENTRANCES.map((entry) => entry.node)) {
         const hostNode = nodes.find((n) => n._name === host)!;
         assert.ok(hostNode, `找不到入口按钮 ${host}`);
         const kids = ((hostNode._children ?? []) as unknown[]).map(at);
@@ -614,8 +551,11 @@ test('C11 ⚠️ 六个入口按钮下各一颗共用红点实例：名字 / 位
         assert.equal((at(shell!._prefab)!.asset as { __uuid__: string }).__uuid__,
             '1ac30828-4947-4428-a114-b89c4e7d6494', `${host}/RedDot 应指向共用 RedDot.prefab`);
         const pos = ovOf('_lpos') as { x: number; y: number };
-        assert.equal(pos.x, x, `${host}/RedDot 的 x（${src}）`);
-        assert.equal(pos.y, y, `${host}/RedDot 的 y（${src}）`);
+        const sign = kids.find((n) => n?._name === 'Sign')!;
+        const signPos = sign._lpos as { x: number; y: number };
+        const signSize = (sign._components as unknown[]).map(at).find((c) => c?.__type__ === 'cc.UITransform')!._contentSize as { width: number; height: number };
+        assert.ok(Math.abs(pos.x - (signPos.x + signSize.width / 2 - 7)) < 0.5);
+        assert.ok(Math.abs(pos.y - (signPos.y + signSize.height / 2 - 7)) < 0.5);
         // 源 prefab 的根是 `_active: true` ⇒ 不显式写 false 的话六个入口会默认全亮
         assert.equal(ovOf('_active'), false, `${host}/RedDot 盘上必须 _active=false`);
         assert.deepEqual([...(inst.mountedChildren as unknown[])], [], '不许把红点子树内联进来（onLoad 会崩）');

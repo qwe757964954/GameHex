@@ -4504,7 +4504,7 @@ message CmdBattleUnitInfo {
    required uint32 artifactId        = 4;//神器id
    required uint32 artifactLevel     = 5;//神器等级
    required uint32 unitId            = 6;//单元id
-   optional uint32 unitType          = 7;//单元类型,1玩家2机器人3怪物
+   optional uint32 unitType          = 7;//单元类型,1玩家2机器人3怪物4玩家副本
 
    //buff
    repeated CmdPvpBuffInfo buffInfo  = 8;//buff  

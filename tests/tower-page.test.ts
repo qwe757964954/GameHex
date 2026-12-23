@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-    RecruitAction, RecruitItemTone, mergeRewards, recruitCardView, recruitDetailView, recruitRateItems,
-    recruitRates, recruitResultDialog, recruitView, validRecruitConfig, type RecruitConfig, type RecruitDrop,
+    RecruitAction, RecruitItemTone, defaultRecruitTowerId, isRecruitResultUnconfirmed, markRecruitResultUnconfirmed,
+    mergeRewards, recruitCardView, recruitDetailView, recruitRateItems, recruitRates, recruitResultDialog, recruitView,
+    resetRecruitResultUnconfirmed, validRecruitConfig, type RecruitConfig, type RecruitDrop,
 } from '../assets/script/app/tower/TowerRecruitModel';
 import {
     applyFormationDraftSlot, buildTowerGrowthView, buildTowerView, canPerformTowerAction, formatSkillEffect, formatTowerBadgeText,
@@ -531,22 +532,22 @@ test('正式招募只展示实际回包，未确认时封锁再次购买，概�
     assert.match(rates, /机器守卫碎片\s+3%/);
 });
 
-test('塔页底部防御塔、编队和招募共用返回按钮，招募使用通用货币格且不保留演示入口', () => {
+test('塔页底部只保留返回、防御塔、编队页签，共享货币条且不保留演示入口', () => {
     const prefab = JSON.parse(readFileSync(new URL('../assets/bundles/main-pages/ui/Tower/TowerPage.prefab', import.meta.url), 'utf8'));
-    const component = prefab.find(row => row.recruitPanel);
-    const panel = prefab[component.recruitPanel.__id__];
-    assert.equal(panel.cards.length, 4);
+    const component = prefab.find(row => row.formationCardList);
+    assert.equal(component.recruitPanel, undefined);
+    assert.equal(component.recruitButton, undefined);
+    assert.equal(prefab.some(row => row.__type__ === '1181dZHzSpF05cSHZFTErNU'), false);
     const footer = prefab.find(row => row._name === 'Footer');
     const nodeOf = (componentRef: { __id__: number }) => prefab[prefab[componentRef.__id__].node.__id__];
-    assert.deepEqual(footer._children.map(ref => prefab[ref.__id__]._name), ['Back', 'TowerTab', 'LineupTab', 'RecruitTab']);
+    assert.deepEqual(footer._children.map(ref => prefab[ref.__id__]._name), ['Back', 'TowerTab', 'LineupTab']);
     assert.equal(prefab[footer._parent.__id__]._name, 'TowerPage');
-    assert.equal(nodeOf(component.recruitButton)._name, 'RecruitTab');
     assert.equal(nodeOf(component.towerTab)._name, 'TowerTab');
     assert.equal(component.tabFrames.length, 2);
-    assert.equal(component.tabIconFrames.length, 6);
+    assert.equal(component.tabIconFrames.length, 4);
     assert.equal(nodeOf(component.lineupTab)._name, 'LineupTab');
-    assert.equal(component.tabSprites.length, 3);
-    assert.equal(component.tabIconSprites.length, 3);
+    assert.equal(component.tabSprites.length, 2);
+    assert.equal(component.tabIconSprites.length, 2);
     assert.equal(component.cardViews.length, 4);
     assert.equal(component.slotViews.length, 2);
     const footerUi = prefab[footer._components.map((ref: { __id__: number }) => ref.__id__).find((id: number) => prefab[id].__type__ === 'cc.UITransform')!];
@@ -558,9 +559,8 @@ test('塔页底部防御塔、编队和招募共用返回按钮，招募使用�
         return prefab[node._components.map((ref: { __id__: number }) => ref.__id__).find((id: number) => prefab[id].__type__ === 'cc.Widget')!];
     };
     assert.deepEqual([widgetOf('Back')._left, widgetOf('Back')._bottom], [12, 18]);
-    assert.deepEqual([widgetOf('TowerTab')._right, widgetOf('TowerTab')._bottom], [295, 23]);
-    assert.deepEqual([widgetOf('LineupTab')._right, widgetOf('LineupTab')._bottom], [152, 23]);
-    assert.deepEqual([widgetOf('RecruitTab')._right, widgetOf('RecruitTab')._bottom], [9, 23]);
+    assert.deepEqual([widgetOf('TowerTab')._right, widgetOf('TowerTab')._bottom], [152, 23]);
+    assert.deepEqual([widgetOf('LineupTab')._right, widgetOf('LineupTab')._bottom], [9, 23]);
     assert.equal(prefab[component.infoModal.__id__]._active, false);
     assert.equal(nodeOf(component.infoButton)._name, 'Preview');
     assert.equal(nodeOf(component.infoShade)._name, 'Shade');
@@ -572,7 +572,7 @@ test('塔页底部防御塔、编队和招募共用返回按钮，招募使用�
         return `${meta.uuid}@f9941`;
     });
     assert.deepEqual(component.rewardFrames.map((ref: { __uuid__: string }) => ref.__uuid__), badgeUuids);
-    assert.ok(!prefab.some(row => ['Recruit', 'mode', 'Ticks', 'TowerBigIcon', 'LineupBigIcon', 'Kuang1', 'Kuang2', 'Kuang3', 'BeerSlot', 'DiamondSlot'].includes(row._name)));
+    assert.ok(!prefab.some(row => ['Recruit', 'RecruitTab', 'RecruitPanel', 'mode', 'Ticks', 'TowerBigIcon', 'LineupBigIcon', 'Kuang1', 'Kuang2', 'Kuang3', 'BeerSlot', 'DiamondSlot'].includes(row._name)));
     assert.ok(!prefab.some(row => /演示|定向/.test(row._string ?? '')));
     const shared = JSON.parse(readFileSync('assets/resources/ui/common/ResBar.prefab.meta', 'utf8'));
     const root = prefab[component.node.__id__];
@@ -594,9 +594,72 @@ test('塔页底部防御塔、编队和招募共用返回按钮，招募使用�
     for (const [id, node] of prefab.entries()) {
         for (const ref of node._components ?? []) assert.equal(prefab[ref.__id__].node.__id__, id);
     }
-    for (const ref of [component.back, component.towerTab, component.lineupTab, component.beerCell, component.recruitButton, component.rewardButton, component.formationSaveButton, ...panel.cards, panel.single, panel.ten,
-        panel.help, panel.rates, panel.detail, panel.prev, panel.next]) {
+    for (const ref of [component.back, component.towerTab, component.lineupTab, component.beerCell, component.rewardButton, component.formationSaveButton]) {
         const button = prefab[ref.__id__];
+        assert.equal(button.__type__, 'cc.Button');
+        assert.equal(button._transition, 0);
+        assert.equal(button._target, null);
+    }
+
+    // 招募拆成独立弹窗页：保留 RecruitPanel、顶部货币条与精简后的 Footer（Back + 防御塔入口）
+    const recruitPrefab = JSON.parse(readFileSync(new URL('../assets/bundles/main-pages/ui/Tower/TowerRecruitPage.prefab', import.meta.url), 'utf8'));
+    const recruitComponent = recruitPrefab.find(row => row.recruitPanel);
+    assert.ok(recruitComponent, 'TowerRecruitPage component should exist');
+    const recruitRoot = recruitPrefab[recruitComponent.node.__id__];
+    assert.equal(recruitRoot._name, 'TowerRecruitPage');
+    assert.equal(recruitComponent.popupLayer, 0);
+    assert.equal(recruitComponent.closeOnBlank, false);
+    assert.equal(recruitComponent.motionEnabled, true);
+    assert.equal(recruitComponent.contentNodes.length, 0);
+    assert.equal(recruitComponent.towerFrames.length, 4);
+    assert.equal(recruitComponent.qualityFrames.length, 4);
+    const panel = recruitPrefab[recruitComponent.recruitPanel.__id__];
+    assert.equal(panel.cards.length, 4);
+    assert.equal(recruitPrefab[panel.node.__id__]._name, 'RecruitPanel');
+    const recruitNodeOf = (componentRef: { __id__: number }) => recruitPrefab[recruitPrefab[componentRef.__id__].node.__id__];
+    assert.equal(recruitNodeOf(recruitComponent.back)._name, 'Back');
+    assert.equal(recruitNodeOf(recruitComponent.towerButton)._name, 'TowerTab');
+    assert.equal(recruitNodeOf(recruitComponent.status)._name, 'Status');
+    assert.equal(recruitNodeOf(recruitComponent.retry)._name, 'Retry');
+    const recruitFooter = recruitPrefab.find(row => row._name === 'Footer');
+    assert.deepEqual(recruitFooter._children.map(ref => recruitPrefab[ref.__id__]._name), ['Back', 'TowerTab']);
+    assert.equal(recruitPrefab[recruitFooter._parent.__id__]._name, 'TowerRecruitPage');
+    const recruitFooterUi = recruitPrefab[recruitFooter._components.map((ref: { __id__: number }) => ref.__id__).find((id: number) => recruitPrefab[id].__type__ === 'cc.UITransform')!];
+    const recruitFooterWidget = recruitPrefab[recruitFooter._components.map((ref: { __id__: number }) => ref.__id__).find((id: number) => recruitPrefab[id].__type__ === 'cc.Widget')!];
+    assert.deepEqual([recruitFooterUi._contentSize.width, recruitFooterUi._contentSize.height], [720, 145]);
+    assert.equal(recruitFooterWidget._alignFlags, 44);
+    const recruitWidgetOf = (name: string) => {
+        const node = recruitPrefab[recruitFooter._children.map((ref: { __id__: number }) => ref.__id__).find((id: number) => recruitPrefab[id]._name === name)!];
+        return recruitPrefab[node._components.map((ref: { __id__: number }) => ref.__id__).find((id: number) => recruitPrefab[id].__type__ === 'cc.Widget')!];
+    };
+    assert.deepEqual([recruitWidgetOf('Back')._left, recruitWidgetOf('Back')._bottom], [12, 18]);
+    assert.deepEqual([recruitWidgetOf('TowerTab')._right, recruitWidgetOf('TowerTab')._bottom], [9, 23]);
+    const recruitTowerTab = recruitPrefab[recruitFooter._children.map((ref: { __id__: number }) => ref.__id__).find((id: number) => recruitPrefab[id]._name === 'TowerTab')!];
+    assert.equal(recruitTowerTab._lpos.x, 284.5);
+    const recruitTowerSprite = recruitPrefab[recruitTowerTab._components.map((ref: { __id__: number }) => ref.__id__).find((id: number) => recruitPrefab[id].__type__ === 'cc.Sprite')!];
+    const recruitTabMeta = JSON.parse(readFileSync('assets/bundles/main-pages/image/tabbar/tab_bg_off.png.meta', 'utf8'));
+    assert.equal(recruitTowerSprite._spriteFrame.__uuid__, `${recruitTabMeta.uuid}@f9941`);
+    const recruitTabIcon = recruitPrefab[recruitTowerTab._children.map((ref: { __id__: number }) => ref.__id__).find((id: number) => recruitPrefab[id]._name === 'TabIcon')!];
+    const recruitIconSprite = recruitPrefab[recruitTabIcon._components.map((ref: { __id__: number }) => ref.__id__).find((id: number) => recruitPrefab[id].__type__ === 'cc.Sprite')!];
+    const recruitIconMeta = JSON.parse(readFileSync('assets/bundles/main-pages/image/tower/img_fangyuta_01.png.meta', 'utf8'));
+    assert.equal(recruitIconSprite._spriteFrame.__uuid__, `${recruitIconMeta.uuid}@f9941`);
+    const recruitTopResBarId = recruitComponent.topResBarNode.__id__;
+    assert.equal(recruitPrefab[recruitPrefab[recruitTopResBarId]._parent.__id__]._name, 'TowerRecruitPage');
+    const recruitNested = recruitPrefab[recruitRoot._prefab.__id__].nestedPrefabInstanceRoots;
+    assert.equal(recruitNested.length, 1);
+    assert.ok(recruitNested.some(ref => ref.__id__ === recruitTopResBarId));
+    const recruitTopResInfo = recruitPrefab[recruitPrefab[recruitTopResBarId]._prefab.__id__];
+    assert.equal(recruitTopResInfo.asset.__uuid__, shared.uuid);
+    const recruitTopResOverrides = recruitPrefab[recruitTopResInfo.instance.__id__].propertyOverrides.map(ref => recruitPrefab[ref.__id__]);
+    assert.equal(recruitTopResOverrides.find(row => row.propertyPath[0] === 'itemMode').value, true);
+    const recruitTopIcons = recruitTopResOverrides.filter(row => row.propertyPath[0] === 'iconOverride').map(row => row.value.__uuid__);
+    assert.deepEqual(recruitTopIcons, [`${goldMeta.uuid}@f9941`, `${beerMeta.uuid}@f9941`, `${blueprintMeta.uuid}@f9941`]);
+    for (const [id, node] of recruitPrefab.entries()) {
+        for (const ref of node._components ?? []) assert.equal(recruitPrefab[ref.__id__].node.__id__, id);
+    }
+    for (const ref of [recruitComponent.back, recruitComponent.towerButton, recruitComponent.retry, ...panel.cards, panel.single, panel.ten,
+        panel.help, panel.rates, panel.detail, panel.prev, panel.next]) {
+        const button = recruitPrefab[ref.__id__];
         assert.equal(button.__type__, 'cc.Button');
         assert.equal(button._transition, 0);
         assert.equal(button._target, null);
@@ -905,7 +968,7 @@ test('招募详情与塔卡视图模型覆盖未激活、可激活、可升星�
 });
 
 test('招募面板绑定新版详情卡、4张预览卡及未改动的单抽十连按钮', () => {
-    const prefab = JSON.parse(readFileSync(new URL('../assets/bundles/main-pages/ui/Tower/TowerPage.prefab', import.meta.url), 'utf8'));
+    const prefab = JSON.parse(readFileSync(new URL('../assets/bundles/main-pages/ui/Tower/TowerRecruitPage.prefab', import.meta.url), 'utf8'));
     const page = prefab.find(row => row.recruitPanel);
     const panel = prefab[page.recruitPanel.__id__];
     const nodeOf = (ref: { __id__: number }) => prefab[prefab[ref.__id__].node.__id__];
@@ -982,4 +1045,101 @@ test('招募独立弹窗继承 PopupBase 支持空白关闭、概率列表及结
         assert.equal(button._transition, 0);
         assert.equal(button._target, null);
     }
+});
+
+
+test('招募默认选中可激活或升星的塔，未确认状态跨弹窗保持直到显式重置', () => {
+    const state = view(69001);
+    const ready = state.cards.find(card => {
+        const cardView = recruitCardView(card);
+        return cardView.canActivate || cardView.canUpgrade;
+    });
+    assert.ok(ready, 'fixture should contain a ready tower');
+    assert.equal(defaultRecruitTowerId(state.cards), ready!.id);
+    assert.equal(defaultRecruitTowerId([]), 0);
+    resetRecruitResultUnconfirmed();
+    assert.equal(isRecruitResultUnconfirmed(), false);
+    markRecruitResultUnconfirmed();
+    assert.equal(isRecruitResultUnconfirmed(), true);
+    resetRecruitResultUnconfirmed();
+    assert.equal(isRecruitResultUnconfirmed(), false);
+});
+
+test('招募弹窗页在加载中与弹窗打开时禁用关闭入口，并按状态派发意图', () => {
+    let closed = 0;
+    class FakePopupBase {
+        contentNodes: unknown[] = [];
+        closeByButton(): void { closed += 1; }
+        protected onInit(): void {}
+    }
+    const intents: Record<string, unknown>[] = [];
+    const eventsResult = loadTsModule<Record<string, unknown>>('assets/script/app/tower/TowerRecruitEvents.ts', {});
+    assert.deepEqual(eventsResult.unresolved, []);
+    const pageResult = loadTsModule<{ TowerRecruitPage: new () => Record<string, any> }>(
+        'assets/script/app/tower/TowerRecruitPage.ts',
+        { modules: {
+            cc: ccStub({ SpriteFrame: class {}, Button: { EventType: { CLICK: 'click' } } }),
+            '/framework/event/EventMgr': { EventMgr: { instance: { emit: (_event: string, intent: Record<string, unknown>) => intents.push(intent) } } },
+            '/framework/ui/PopupBase': { PopupBase: FakePopupBase },
+            '/common/ResBar': { ResBar: class {} },
+            '/TowerRecruitEvents': eventsResult.exports,
+            '/TowerRecruitPanel': { TowerRecruitPanel: class {} },
+            '/TowerRecruitModel': { RECRUIT_BEER_ID: 10901 },
+        } },
+    );
+    assert.deepEqual(pageResult.unresolved, []);
+    const makeNode = () => {
+        const listeners: { event: string; cb: (...args: unknown[]) => void; target: unknown }[] = [];
+        return {
+            active: true,
+            on(event: string, cb: (...args: unknown[]) => void, target: unknown) { listeners.push({ event, cb, target }); },
+            click() { for (const listener of listeners.filter(entry => entry.event === 'click')) listener.cb.call(listener.target); },
+        };
+    };
+    const resBar = { entries: [] as unknown[], renderEntries(entries: unknown[]) { this.entries = entries; } };
+    const page = new pageResult.exports.TowerRecruitPage();
+    page.topResBarNode = { active: true, getComponent: () => resBar };
+    page.back = { node: makeNode(), interactable: true };
+    page.towerButton = { node: makeNode(), interactable: true };
+    page.retry = { node: makeNode(), interactable: true };
+    page.status = { node: makeNode(), string: '' };
+    page.recruitPanel = { node: makeNode(), renders: 0, last: null as unknown, render(...args: unknown[]) { this.renders += 1; this.last = args; } };
+    page.towerFrames = [];
+    page.qualityFrames = [];
+    page.onInit();
+    assert.equal(page.contentNodes.length, 1);
+    assert.equal(page.contentNodes[0], page.recruitPanel.node);
+    assert.equal(page.topResBarNode.active, false);
+    assert.equal(page.recruitPanel.node.active, false);
+    assert.equal(page.back.interactable, true);
+    assert.equal(page.towerButton.interactable, false);
+    assert.equal(page.status.node.active, true);
+    assert.equal(page.retry.node.active, false);
+
+    const state = view(69001);
+    const art = { forge: {}, blueprint: {}, gold: {} };
+    page.render(state, true, { dialog: null }, art);
+    assert.equal(page.topResBarNode.active, true);
+    assert.equal(page.recruitPanel.node.active, true);
+    assert.equal(page.back.interactable, false);
+    assert.equal(page.towerButton.interactable, false);
+    assert.equal(page.status.node.active, false);
+    assert.equal(page.retry.node.active, false);
+    assert.equal(resBar.entries.length, 3);
+    assert.equal(page.recruitPanel.renders, 1);
+
+    page.render(state, false, { dialog: { title: '招募说明' } }, art);
+    assert.equal(page.back.interactable, false);
+    assert.equal(page.towerButton.interactable, false);
+
+    page.render(state, false, { dialog: null }, art);
+    assert.equal(page.back.interactable, true);
+    assert.equal(page.towerButton.interactable, true);
+    page.back.node.click();
+    assert.equal(closed, 1);
+    const intent = eventsResult.exports.TowerRecruitIntent as Record<string, string>;
+    page.towerButton.node.click();
+    assert.equal(intents[intents.length - 1].kind, intent.Tower);
+    page.retry.node.click();
+    assert.equal(intents[intents.length - 1].kind, intent.Retry);
 });

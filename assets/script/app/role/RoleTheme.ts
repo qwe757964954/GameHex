@@ -5,13 +5,13 @@ export const ROLE_THEME_COLORS = Object.freeze({
     costEnough: Object.freeze(new Color(81, 209, 115)),
     costLack: Object.freeze(new Color(255, 80, 84)),
     talentNode: Object.freeze({
-        locked: Object.freeze(new Color(100, 108, 118)),
-        unlocked: Object.freeze(new Color(204, 224, 245)),
+        locked: Object.freeze(new Color(128, 128, 128)),
+        unlocked: Object.freeze(new Color(255, 255, 255)),
         current: Object.freeze(new Color(255, 255, 255)),
     }),
-    bagTabIdle: Object.freeze(new Color(74, 55, 38, 255)),
+    bagTabIdle: Object.freeze(new Color(255, 255, 255, 255)),
     bagTabSelected: Object.freeze(new Color(255, 255, 255, 255)),
-    bagTabOutline: Object.freeze(new Color(54, 34, 17, 255)),
+    bagTabOutline: Object.freeze(new Color(0, 0, 0, 255)),
     gemLockedTint: Object.freeze(new Color(255, 210, 120, 255)),
     gemSocketViewedBg: Object.freeze(new Color(255, 242, 220, 255)),
     equipCream: Object.freeze(new Color(255, 248, 232, 255)),
@@ -38,4 +38,14 @@ export const ROLE_STAT_TONE_COLORS = Object.freeze({
     defense: Object.freeze(new Color(77, 143, 176, 255)),
     gem: Object.freeze(new Color(140, 93, 158, 255)),
     muted: Object.freeze(new Color(122, 104, 88, 255)),
+} as const);
+
+export const ROLE_SKIN_THEME_COLORS = Object.freeze({
+    white: Object.freeze(new Color(255, 255, 255, 255)),
+    actionOutlineEquipped: Object.freeze(new Color(22, 74, 18, 255)),
+    actionOutlineIdle: Object.freeze(new Color(96, 54, 10, 255)),
+    actionDisabledTint: Object.freeze(new Color(150, 150, 150, 255)),
+    cardEquipped: Object.freeze(new Color(124, 232, 84, 255)),
+    cardOwned: Object.freeze(new Color(255, 236, 200, 255)),
+    cardProgress: Object.freeze(new Color(198, 198, 206, 255)),
 } as const);

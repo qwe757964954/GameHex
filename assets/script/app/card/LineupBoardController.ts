@@ -78,6 +78,10 @@ export class LineupBoardController extends ControllerBase {
                 this.options.model.reset();
                 this.publish();
                 break;
+            case LineupBoardIntent.AutoDeploy:
+                this.options.model.autoDeploy();
+                this.publish();
+                break;
             case LineupBoardIntent.QualityBonus:
                 this.openQualityBonus();
                 break;

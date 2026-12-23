@@ -67,6 +67,23 @@ test('坏数据：JSON 损坏或结构不对时按空队列处理，不抛', () 
     }
 });
 
+test('坏数据：重复 stepId 只保留第一条', () => {
+    const key = `${GUIDE_OUTBOX_KEY_PREFIX}.server:s1:role:duplicate`;
+    const storage = createMemoryGuideStorage({
+        [key]: JSON.stringify({
+            version: 1,
+            items: [
+                { stepId: '1-1', at: 1000 },
+                { stepId: '1-1', at: 2000 },
+                { stepId: '2-1', at: 3000 },
+            ],
+        }),
+    });
+    const outbox = new GuideSyncOutbox(owner('duplicate'), storage);
+    assert.equal(outbox.size, 2);
+    assert.equal(outbox.head()?.at, 1000);
+});
+
 test('裁剪：已完成步骤的待发项被移除，未完成的保留', () => {
     const storage = createMemoryGuideStorage();
     const outbox = new GuideSyncOutbox(owner('prune'), storage);

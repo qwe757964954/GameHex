@@ -240,9 +240,9 @@ test('indexOpenRowsByRefId：重复 refId 取先出现的那行，非法 refId �
 
 // ── 真实 open 表 ─────────────────────────────────────────────────────
 
-test('真实 open.json：belond 全量是左 9 / 右 4', () => {
+test('真实 open.json：belond 全量是左 9 / 右 5', () => {
     assert.equal(collectEntranceItems(OPEN_ROWS, EntranceBelond.Left).length, 9);
-    assert.equal(collectEntranceItems(OPEN_ROWS, EntranceBelond.Right).length, 4);
+    assert.equal(collectEntranceItems(OPEN_ROWS, EntranceBelond.Right).length, 5);
 });
 
 test('真实 open.json：未登录（拿不到 CmdRole）时左 1 / 右 2', () => {
@@ -258,11 +258,11 @@ test('真实 open.json：新手（1 级 / 没过关）时左 2 / 右 3', () => {
     assert.deepEqual(visibleRefIds(EntranceBelond.Right, NEWBIE), [202, 206, 301]);
 });
 
-test('真实 open.json：老玩家（100 级 / 全通关 / 第 30 天）时左 5 / 右 3', () => {
+test('真实 open.json：老玩家（100 级 / 全通关 / 第 30 天）时左 5 / 右 4', () => {
     // 左：首充 + 礼包 + 战令 + 城墙 + 月卡；4 个转盘入口仍隐藏（Demo3.8 没有活动数据）
     assert.deepEqual(visibleRefIds(EntranceBelond.Left, VETERAN), [101, 103, 104, 404, 410]);
-    // 右：活动（过关 1）+ 好友 + 邮件；七日过了 7 天窗口 ⇒ 隐藏
-    assert.deepEqual(visibleRefIds(EntranceBelond.Right, VETERAN), [102, 206, 301]);
+    // 右：招募（5 级解锁，order=0 置顶）+ 活动（过关 1）+ 好友 + 邮件；七日过了 7 天窗口 ⇒ 隐藏
+    assert.deepEqual(visibleRefIds(EntranceBelond.Right, VETERAN), [713, 102, 206, 301]);
 });
 
 test('真实 open.json：首充买完最后一档后，首充入口消失', () => {

@@ -77,6 +77,7 @@ test('RoleEquipSlot.render 按 iconKey 写缩放：靴子6 → 0.79，换回普�
                 '/EventMgr': { EventMgr: { instance: { emit() {} } } },
                 '/RedDot': { RedDot: class {} },
                 '/RoleEvents': { RoleEvent: { Intent: 'intent' }, RoleIntent: { EquipPart: 'equip', Socket: 'socket' } },
+                '/RoleTexts': { ROLE_TEXTS: { equipRank: (rank: number) => `${rank}阶` } },
                 '/RoleTypes': { ROLE_EQUIP_ICON_SCALE, roleEquipIconScale },
             },
         },
@@ -96,6 +97,8 @@ test('RoleEquipSlot.render 按 iconKey 写缩放：靴子6 → 0.79，换回普�
     slot.iconSprite = { spriteFrame: null, node: iconNode };
     slot.frameSprite = { spriteFrame: null, node: makeNode() };
     slot.levelLabel = { string: '', node: makeNode() };
+    slot.rankTag = makeNode();
+    slot.rankLabel = { string: '', node: makeNode() };
 
     slot.render(null, {}, 1, true, BOOT_KEY);
     assert.deepEqual([iconNode.scale.x, iconNode.scale.y, iconNode.scale.z], [0.79, 0.79, 1]);
@@ -106,4 +109,42 @@ test('RoleEquipSlot.render 按 iconKey 写缩放：靴子6 → 0.79，换回普�
 
     slot.render(null, null, 0, false, '');
     assert.deepEqual([iconNode.scale.x, iconNode.scale.y], [0.9, 0.9]);
+    assert.equal(slot.rankTag.active, false, '空位必须隐藏左上角阶数牌');
+});
+
+test('RoleEquipSlot.render 按 rank 写左上角阶数牌：有装备且 rank>0 显示“N阶”，空位 / rank=0 隐藏', () => {
+    const { exports, unresolved } = loadTsModule<{ RoleEquipSlot: new () => any }>(
+        'assets/script/app/role/RoleEquipSlot.ts',
+        {
+            modules: {
+                cc: ccStub({ CCInteger: class {} }),
+                '/EventMgr': { EventMgr: { instance: { emit() {} } } },
+                '/RedDot': { RedDot: class {} },
+                '/RoleEvents': { RoleEvent: { Intent: 'intent' }, RoleIntent: { EquipPart: 'equip', Socket: 'socket' } },
+                '/RoleTexts': { ROLE_TEXTS: { equipRank: (rank: number) => `${rank}阶` } },
+                '/RoleTypes': { ROLE_EQUIP_ICON_SCALE, roleEquipIconScale },
+            },
+        },
+    );
+    assert.deepEqual(unresolved, [], '桩表必须覆盖 RoleEquipSlot 的全部依赖');
+
+    const makeNode = () => ({ active: true, setScale() {} });
+    const slot = new exports.RoleEquipSlot();
+    slot.iconSprite = { spriteFrame: null, node: makeNode() };
+    slot.frameSprite = { spriteFrame: null, node: makeNode() };
+    slot.levelLabel = { string: '', node: makeNode() };
+    const rankTag = makeNode();
+    slot.rankTag = rankTag;
+    slot.rankLabel = { string: '', node: makeNode() };
+
+    slot.render(null, {}, 3, true, '', 2);
+    assert.equal(slot.rankLabel.string, '2阶');
+    assert.equal(rankTag.active, true);
+
+    slot.render(null, {}, 0, true, '', 0);
+    assert.equal(slot.rankLabel.string, '');
+    assert.equal(rankTag.active, false, 'rank=0 不显示阶数牌');
+
+    slot.render(null, null, 0, false, '', 5);
+    assert.equal(rankTag.active, false, '空位即使带 rank 也不显示阶数牌');
 });

@@ -67,13 +67,14 @@ export function chapterTreasureBattleParams(chapterId: number, cellId: number): 
 }
 
 /**
- * 战斗单元来源类型，对应 CmdBattleUnitInfo.unitType：1 玩家、2 机器人、3 怪物。
+ * 战斗单元来源类型，对应 CmdBattleUnitInfo.unitType：1 玩家、2 机器人、3 怪物、4 玩家副本。
  * 协议字段可选，老服务端不下发。缺省不能当成玩家，否则战绩和结算口径都会错。
  */
 export enum ZC_BATTLE_UNIT_TYPE {
     Player = 1,
     Robot = 2,
     Monster = 3,
+    PlayerCopy = 4,
 }
 
 export type ZCBattleUnitType = ZC_BATTLE_UNIT_TYPE;
@@ -200,12 +201,13 @@ export interface ZCBattleTeams {
     readonly enemy: ZCBattleUnit | null;
 }
 
-/** 只认 1/2/3，其余值一律归为 undefined。 */
+/** 只接受协议已登记的类型，缺省和未知值保留为 undefined。 */
 export function normalizeBattleUnitType(value: unknown): ZCBattleUnitType | undefined {
     const num = toCount(value);
     if (num === ZC_BATTLE_UNIT_TYPE.Player) return ZC_BATTLE_UNIT_TYPE.Player;
     if (num === ZC_BATTLE_UNIT_TYPE.Robot) return ZC_BATTLE_UNIT_TYPE.Robot;
     if (num === ZC_BATTLE_UNIT_TYPE.Monster) return ZC_BATTLE_UNIT_TYPE.Monster;
+    if (num === ZC_BATTLE_UNIT_TYPE.PlayerCopy) return ZC_BATTLE_UNIT_TYPE.PlayerCopy;
     return undefined;
 }
 
@@ -532,12 +534,21 @@ export function normalizeBattleHeroes(heroInfos: CmdPvpHeroInfo[] | null | undef
     return Array.from(levels, ([heroId, level]) => ({ heroId, level }));
 }
 
+/** 本人与玩家副本可能共享 roleId，优先匹配本人，兼容旧服省略类型。 */
+export function findBattleSelfUnit<T extends { readonly roleId: string; readonly unitType?: number }>(
+    units: readonly T[], selfRoleId: string | null | undefined,
+): T | undefined {
+    if (!selfRoleId) return undefined;
+    return units.find(unit => unit.roleId === selfRoleId && unit.unitType === ZC_BATTLE_UNIT_TYPE.Player)
+        ?? units.find(unit => unit.roleId === selfRoleId && unit.unitType !== ZC_BATTLE_UNIT_TYPE.PlayerCopy);
+}
+
 /**
  * 分我方/敌方。优先用本机 roleId 命中（最可靠）；
  * 命中不了退回 campId 升序前两条并告警。
  */
 export function splitBattleUnits(units: readonly ZCBattleUnit[], selfRoleId?: string): ZCBattleTeams {
-    const self = selfRoleId ? units.find((unit) => unit.roleId === selfRoleId) : undefined;
+    const self = findBattleSelfUnit(units, selfRoleId);
     if (self) {
         return { mine: self, enemy: units.find((unit) => unit.campId !== self.campId) ?? null };
     }

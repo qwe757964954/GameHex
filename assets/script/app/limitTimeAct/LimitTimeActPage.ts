@@ -266,7 +266,7 @@ export class LimitTimeActPage extends PopupBase {
         const resources = this.rewardResources();
         const loaded = new Map<number, IRewardSlotView>();
         await Promise.all(Array.from(unique.values()).map(async (reward) => {
-            const entry = rewardEntryOf(reward, tables.items, tables.resources, tables.gems);
+            const entry = rewardEntryOf(reward, tables.items, tables.resources, tables.gems, tables.equips);
             const frames = await loadRewardFramesOf(entry, resources);
             loaded.set(reward.resId, { frame: frames.qualityFrame, icon: frames.iconFrame });
         }));

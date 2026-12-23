@@ -1,3 +1,5 @@
+import { GuideRequireAction } from './GuideStepConfig';
+
 export function guideHintMotion(startedAt: number, now: number): { hintScale: number; handLift: number; ringAlpha: number } {
     const seconds = Math.max(0, now - startedAt) / 1000;
     const wave = (1 - Math.cos(seconds * Math.PI * 2 / 1.2)) / 2;
@@ -95,38 +97,29 @@ export function maskRectsAroundHoles(hostWidth: number, hostHeight: number,
     return rects;
 }
 
+const GUIDE_DIALOG_FOCUS_MARGIN = 24;
+const GUIDE_DIALOG_FOCUS_TOP_SPACE = 220;
+const GUIDE_DIALOG_EDGE_MARGIN = 16;
+
 export function guideDialogBottom(height: number, dialogHeight: number, defaultBottom: number,
     focusY: number, halfHeight: number): number {
     const bottom = defaultBottom - height / 2;
-    const focusBottom = focusY - halfHeight - 24;
-    const focusTop = focusY + halfHeight + 220;
+    const focusBottom = focusY - halfHeight - GUIDE_DIALOG_FOCUS_MARGIN;
+    const focusTop = focusY + halfHeight + GUIDE_DIALOG_FOCUS_TOP_SPACE;
     if (bottom > focusTop || bottom + dialogHeight < focusBottom) return defaultBottom;
-    const above = focusTop + 16 + height / 2;
-    if (above + dialogHeight <= height - 16) return above;
-    return Math.max(16, focusBottom - 16 - dialogHeight + height / 2);
+    const above = focusTop + GUIDE_DIALOG_EDGE_MARGIN + height / 2;
+    if (above + dialogHeight <= height - GUIDE_DIALOG_EDGE_MARGIN) return above;
+    return Math.max(GUIDE_DIALOG_EDGE_MARGIN,
+        focusBottom - GUIDE_DIALOG_EDGE_MARGIN - dialogHeight + height / 2);
 }
 
-/**
- * 巡逻宝箱（救援格，`Map/Chest_Rescue` / 战斗 1001）的引导手指上抬量（设计像素，+y 向上）。
- *
- * 宝箱头顶挂着「救救我！」/ 解锁条件讲话气泡；手指默认尖指格心，手掌会把气泡整个盖住
- * （用户 2026-12-18 截图：1-1 救援宝箱 1001 的气泡被手指挡住）。格心往上抬 50px 让出气泡；
- * 只作用于真指着宝箱的那一步，前置未通关回退指关卡格（`levelFallback`）时不抬。
- */
 export const RESCUE_CHEST_GUIDE_HAND_LIFT = 50;
 
-/**
- * 首个手指引导（`Map/Tile_1`，翻第 1 块地）的引导手指上抬量（设计像素，+y 向上）。
- *
- * 开场地块格心正压着紫宝箱（格子 348 / `fixedResource_3`），手指默认尖指格心会盖住宝箱
- * （用户 2026-12-21 截图）；格心往上抬 20px 让出宝箱。仅作用于首个翻地焦点，
- * 后续 `Map/Tile_2` / `Map/Tile_3` 及其它地图焦点照旧落格心。
- */
 export const FIRST_TILE_GUIDE_HAND_LIFT = 20;
 
-export function guideFocusHintText(focusNode: string, requireAction: string, rescueLevelFallback = false): string {
+export function guideFocusHintText(focusNode: string, requireAction: GuideRequireAction, rescueLevelFallback = false): string {
     if (focusNode === 'Battle/DrawnCard') return '当前抽到的卡牌';
-    if (requireAction === 'drag') return '拖拽卡牌到指定格子';
+    if (requireAction === GuideRequireAction.Drag) return '拖拽卡牌到指定格子';
     if (rescueLevelFallback && focusNode.startsWith('Map/Chest')) return '点击关卡';
     if (focusNode.startsWith('Map/Chest')) return '点击打开宝箱';
     if (focusNode.startsWith('Map/Level')) return '点击关卡';

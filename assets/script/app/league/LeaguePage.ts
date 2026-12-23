@@ -1,6 +1,8 @@
 import { _decorator, Component, Node, Label, Sprite, Button, SpriteFrame } from 'cc';
 import { FW } from '../../framework/FW';
 import { RedDot } from '../common/RedDot';
+import { ChatPage } from '../chat/ChatPage';
+import { ChatChannel } from '../chat/ChatTable';
 import { LeagueDiscountPage } from './LeagueDiscountPage';
 import { LeagueDonatePage } from './LeagueDonatePage';
 import { LeagueHallPage } from './LeagueHallPage';
@@ -39,26 +41,38 @@ export function leagueEntranceRedDotOn(source: LeagueEntranceRedDotSource, dots:
 export class LeaguePage extends Component {
     static prefabPath = 'ui/League/League';
 
-    @property({ type: Node, tooltip: 'Banner：联盟旗帜容器（底 / 外框 / 旗面）' })
+    @property({ type: Node, tooltip: 'TopBadge：联盟铭牌容器（徽章 / 联盟名 / 等级 / 成员数）' })
     banner: Node = null;
 
-    @property({ type: Sprite, tooltip: 'Banner/ColorIcon：旗面（随联盟颜色切图）' })
-    bannerColor: Sprite = null!;
+    @property({ type: Sprite, tooltip: '旗面（新版大厅已无旗帜组件，可为空）' })
+    bannerColor: Sprite | null = null;
 
-    @property({ type: Sprite, tooltip: 'Banner/Frame：选中态外框（未选中时隐藏）' })
-    bannerFrame: Sprite = null!;
+    @property({ type: Sprite, tooltip: '旗面外框（新版大厅已无旗帜组件，可为空）' })
+    bannerFrame: Sprite | null = null;
 
-    @property({ type: Label, tooltip: 'LabName：联盟名' })
+    @property({ type: Label, tooltip: 'TopBadge/Name：联盟名' })
     nameLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LabLv：联盟等级' })
+    @property({ type: Label, tooltip: 'TopBadge/Level：联盟等级' })
     levelLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LabUserCount：成员数' })
+    @property({ type: Label, tooltip: 'TopBadge/LabUserCount：成员数' })
     memberLabel: Label = null!;
 
-    @property({ type: Node, tooltip: 'BtnHelp：玩法说明（未落地 ⇒ 提示）' })
+    @property({ type: Node, tooltip: 'TopBadge/BtnHelp：玩法说明' })
     helpButton: Node = null!;
+
+    @property({ type: Node, tooltip: 'ChatBar：联盟聊天入口' })
+    chatButton: Node = null!;
+
+    @property(Sprite)
+    duelSign: Sprite = null!;
+
+    @property(SpriteFrame)
+    duelOpenFrame: SpriteFrame = null!;
+
+    @property(SpriteFrame)
+    duelIdleFrame: SpriteFrame = null!;
 
     private bannerColorIndex = 0;
 
@@ -98,7 +112,7 @@ export class LeaguePage extends Component {
     private applyInfoTexts(union: ILeagueUnionRow | null | undefined): void {
         this.nameLabel.string = union?.name || LEAGUE_INFO_PLACEHOLDER.name;
         this.levelLabel.string = union
-            ? `${union.level}${LEAGUE_TEXTS.hall.lvSuffix}`
+            ? `Lv.${union.level}`
             : LEAGUE_INFO_PLACEHOLDER.level;
         this.memberLabel.string = union
             ? `${LEAGUE_TEXTS.union.memberPrefix}${union.count}/${union.maxCount}`
@@ -129,6 +143,7 @@ export class LeaguePage extends Component {
 
         const help = this.helpButton.getComponent(Button);
         help.node.on(Button.EventType.CLICK, this.onHelpClick, this);
+        this.chatButton.on(Button.EventType.CLICK, this.onChatClick, this);
     }
 
     private onEntranceButtonClick(button?: Button): void {
@@ -169,6 +184,7 @@ export class LeaguePage extends Component {
     }
 
     applyEntranceRedDots(dots: ILeagueEntryRedDots): void {
+        this.duelSign.spriteFrame = dots.northOpen ? this.duelOpenFrame : this.duelIdleFrame;
         for (const entrance of LEAGUE_ENTRANCES) {
             const node = this.entranceRedDots.get(entrance.key);
             if (!node) continue;
@@ -187,8 +203,13 @@ export class LeaguePage extends Component {
         openLeagueHelp('league');
     }
 
+    private onChatClick(): void {
+        void ChatPage.open({ userData: { channel: ChatChannel.Union } });
+    }
+
     async applyBannerColor(colorIndex: number): Promise<void> {
         this.bannerColorIndex = colorIndex;
+        if (!this.bannerColor) return;
         const revision = ++this.bannerRevision;
 
         if (!this.bannerFrames) {

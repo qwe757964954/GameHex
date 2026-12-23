@@ -18,6 +18,7 @@ export interface IChapterSelectRow {
     readonly state: CHAPTER_SELECT_STATE;
     readonly current: boolean;
     readonly reached: boolean;
+    readonly claimedIndexes: readonly number[];
 }
 
 export interface IChapterSelectMapInfo {
@@ -134,7 +135,35 @@ export function buildChapterSelectRows(
                 : chapterClearedOf(map, ownedCells) ? CHAPTER_SELECT_STATE.Cleared : CHAPTER_SELECT_STATE.Progress,
             current: chapterId === currentChapterId,
             reached: unlocked,
+            claimedIndexes: [],
         });
     }
     return rows;
+}
+
+export function withChapterClaimedIndexes(
+    rows: readonly IChapterSelectRow[],
+    chapterId: number,
+    indexes: readonly number[],
+): IChapterSelectRow[] {
+    const claimed = new Set<number>();
+    for (let i = 0; i < indexes.length; i++) {
+        const index = Math.floor(Number(indexes[i]));
+        if (Number.isSafeInteger(index) && index >= 1 && index <= CHAPTER_SELECT_CHEST_TIERS.length) claimed.add(index);
+    }
+    const claimedIndexes = Array.from(claimed).sort((a, b) => a - b);
+    return rows.map((row) => row.chapterId === chapterId ? { ...row, claimedIndexes } : row);
+}
+
+export function chapterChestClaimable(level: number, claimedIndexes: readonly number[], index: number): boolean {
+    if (!Number.isSafeInteger(index) || index < 1 || index > CHAPTER_SELECT_CHEST_TIERS.length) return false;
+    return index <= level && !claimedIndexes.includes(index);
+}
+
+export function chapterChestGlowIndex(level: number, claimedIndexes: readonly number[]): number {
+    const top = Math.min(Math.max(0, Math.floor(level)), CHAPTER_SELECT_CHEST_TIERS.length);
+    for (let index = top; index >= 1; index--) {
+        if (!claimedIndexes.includes(index)) return index;
+    }
+    return 0;
 }

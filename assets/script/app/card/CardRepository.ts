@@ -7,7 +7,7 @@ import type { PostLoginIdentity } from '../loading/PostLoginContract';
 import { readRoleRow } from '../main/MainRoleRow';
 import { GameNet } from '../net/GameNet';
 import { NetRequestStatus, toCount } from '../net/RequestGuard';
-import { loadEquipAttack } from '../role/RoleEquipPower';
+import { loadEquipAttack, loadEquipPower } from '../role/RoleEquipPower';
 import { getPlayerDeck, setCardRarityMeta } from '../zcds/model/ZCCombatCatalog';
 import { type ICardArtConfig, CARD_ART_TABLES, parseCardArtConfig } from './CardArtConfig';
 import { type ICardDetailArt, cardArtProvider } from './CardArtProvider';
@@ -34,7 +34,8 @@ import {
     loadPvpHeroLevelCaps,
     loadPvpUnitGrowthRows,
 } from './CardLineupDecks';
-import { type ICardPowerInput, cardAttackOf, formatPowerText, lineupPowerTotal } from './CardLineupPower';
+import { type ICardPowerInput, type ZCEquipExtraAttrs, cardAttackOf, formatPowerText, lineupPowerTotal } from './CardLineupPower';
+import { autoDeployCardScore } from './LineupAutoDeploy';
 import { type ZCDeckBonuses, type ZCDeckCard, deployableLineupCards, lineupCritDamageBonus, ZCCardType } from './CardLineupTypes';
 import type { ZCMineLevelUpTable } from './CardMineUpgrade';
 import {
@@ -83,6 +84,8 @@ export interface LineupBoardData {
      * 后端阵型。null 表示没有可用数据（未连接或请求失败），空数组表示服务端确认没有阵型。
      */
     readonly formations: readonly ZCFormation[] | null;
+    /** 一键上阵评分：卡 id → 当前等级生命值×1 + 攻击力×2。 */
+    readonly autoDeployScores?: ReadonlyMap<string, number>;
 }
 
 /** 技能面板一次取数要的东西：卡表里的技能顺序 + 技能表 + 该英雄的技能等级。 */
@@ -172,7 +175,6 @@ export class RuntimeCardRepository implements ICardRepository {
         }
         const snapshot = this.getCachedLineupSnapshot();
         if (snapshot && typeof snapshot.power === 'number' && snapshot.power > 0) {
-            this.cachedPower = snapshot.power;
             return snapshot.power;
         }
         return null;
@@ -292,7 +294,7 @@ export class RuntimeCardRepository implements ICardRepository {
         if (selectedDeck && owner) {
             writeLineupSnapshot(owner, selectedDeck, heroLevels, Date.now(), undefined, power);
         }
-        if (power !== undefined && power > 0) this.cachedPower = power;
+        this.cachedPower = power !== undefined && power > 0 ? power : null;
         const heroListKnown = heroInfos !== null;
         const critDamageBonus = lineupCritDamageBonus(
             deck, heroLevels, heroListKnown, fallbackLevel, this.critGainTableOf(plans ?? []),
@@ -363,13 +365,16 @@ export class RuntimeCardRepository implements ICardRepository {
     async loadBoard(autoLoadDecks: boolean): Promise<LineupBoardData> {
         const heroes = this.heroes;
         const cached = heroes?.getCachedPvpHeroInfos() ?? null;
-        const [tableDeck, heroInfos, heroLevelCaps, mineRows, formations, art] = await Promise.all([
+        const [tableDeck, heroInfos, heroLevelCaps, mineRows, formations, art, rawCardRows, growthRaw, levelUpRaw] = await Promise.all([
             autoLoadDecks ? ensureLineupDecks() : Promise.resolve(getPlayerDeck()),
             cached === null ? (heroes?.fetchPvpHeroInfos() ?? Promise.resolve(null)) : Promise.resolve(cached),
             loadPvpHeroLevelCaps(),
             loadMineLevelUpRows(),
             fetchFormations(),
             this.loadArtConfig(),
+            loadPvpCardRawRows(),
+            loadPvpUnitGrowthRows(),
+            loadCardLevelUpRows(),
         ]);
         if (this.heroes !== heroes) throw new Error('卡牌会话已结束');
         //  金矿是编队外自动入场的系统卡，不占 8 个上阵位：种子卡组（离线时也当卡池用）
@@ -385,7 +390,38 @@ export class RuntimeCardRepository implements ICardRepository {
                     : `后端给了 ${heroInfos.length} 个英雄，但没一个能在 pvpCard 里对上号（先看 [CardLineupDecks] 那条列 id 的告警）`),
             );
         }
-        return { art, deck, pool, heroLevels: this.levels(heroInfos, this.mineTableOf(mineRows)), heroLevelCaps, formations };
+        const heroLevels = this.levels(heroInfos, this.mineTableOf(mineRows));
+        const board: LineupBoardData = { art, deck, pool, heroLevels, heroLevelCaps, formations };
+        return {
+            ...board,
+            autoDeployScores: this.buildAutoDeployScores(pool, heroLevels, rawCardRows, growthRaw, levelUpRaw),
+        };
+    }
+
+    /** 一键上阵评分：与详情页同口径（attrList 优先，否则 pvpUnitGrowth），当前等级算生命/攻击。 */
+    private buildAutoDeployScores(
+        cards: readonly ZCDeckCard[],
+        heroLevels: ReadonlyMap<string, number>,
+        rawCardRows: readonly IRefpvpCard[],
+        growthRaw: readonly IRefpvpUnitGrowth[],
+        levelUpRaw: readonly unknown[],
+    ): ReadonlyMap<string, number> {
+        const rowById = new Map<string, IRefpvpCard>();
+        for (const row of rawCardRows) rowById.set(String(row.id), row);
+        const growthRows = parseGrowthRows(growthRaw);
+        const levelUpTable = this.levelUpTableOf(levelUpRaw);
+        const scores = new Map<string, number>();
+        for (const card of cards) {
+            const level = heroLevels.get(card.id) ?? 0;
+            scores.set(card.id, autoDeployCardScore({
+                base: detailBaseOfRow(rowById.get(card.id) ?? null),
+                growthRows,
+                unitId: String(card.unitId ?? ''),
+                level,
+                levelAttrs: resolveCardLevelAttrs(levelUpTable, card.id, level),
+            }));
+        }
+        return scores;
     }
 
     /**
@@ -477,11 +513,11 @@ export class RuntimeCardRepository implements ICardRepository {
                 return power;
             }
             if (lineup.deck.length === 0) return 0;
-            const [cardRows, growthRaw, levelUpRaw, equipAttack] = await Promise.all([
+            const [cardRows, growthRaw, levelUpRaw, equipPower] = await Promise.all([
                 loadPvpCardRawRows(),
                 loadPvpUnitGrowthRows(),
                 loadCardLevelUpRows(),
-                this.equipAttack(),
+                this.readEquipPower(),
             ]);
             if (this.heroes !== heroes) return 0;
             const rowById = new Map<string, IRefpvpCard>();
@@ -495,9 +531,13 @@ export class RuntimeCardRepository implements ICardRepository {
                     unitId: String(card.unitId ?? ''),
                     level,
                     levelAttrs: resolveCardLevelAttrs(table, card.id, level),
+                    traits: {
+                        attack: Number(card.traits?.attack ?? 0),
+                        camp: Number(card.traits?.camp ?? 0),
+                    },
                 };
             });
-            const power = lineupPowerTotal(inputs, parseGrowthRows(growthRaw), equipAttack);
+            const power = lineupPowerTotal(inputs, parseGrowthRows(growthRaw), equipPower.attack, equipPower.extras);
             if (power > 0) {
                 this.cachedPower = power;
                 if (owner) saveLineupSnapshotPower(owner, power);
@@ -528,13 +568,17 @@ export class RuntimeCardRepository implements ICardRepository {
         }
     }
 
-    /** 装备攻击读取失败按 0 计，不把整条阵容战力拖成 0。 */
-    private async equipAttack(): Promise<number> {
+    /** 装备攻击与词条读取失败按 0 计，不把整条阵容战力拖成 0。 */
+    private async readEquipPower(): Promise<{ attack: number; extras?: ZCEquipExtraAttrs }> {
         try {
-            return await loadEquipAttack();
+            if (typeof loadEquipPower === 'function') {
+                const power = await loadEquipPower();
+                return { attack: power.attack, extras: power.extras };
+            }
+            return { attack: await loadEquipAttack() };
         } catch (error) {
             console.warn('[CardRepository] 装备攻击读取失败，阵容战力只计上阵卡', error);
-            return 0;
+            return { attack: 0 };
         }
     }
 

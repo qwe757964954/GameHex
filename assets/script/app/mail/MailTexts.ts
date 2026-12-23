@@ -6,23 +6,30 @@ export function formatText(template: string, ...args: readonly (string | number)
 
 export const MAIL_TEXTS = {
     title: '邮件',
-    detailTitle: '邮件',
+    detailTitle: '邮件详情',
+    bannerTitle: '收件箱',
+    sections: {
+        list: '邮件列表',
+        attach: '邮件附件',
+    },
+    sender: '发件人：系统管理员',
     buttons: {
         deleteOneKey: '一键删除',
         takeOneKey: '一键领取',
         take: '领取',
         delete: '删除',
+        view: '查看',
     },
     templates: {
-        bannerSub: '共 {0} 封 · {1} 封可领取',
-        tagCount: '共 {0} 封',
+        bannerSub: '共{0}封 · {1}封可领取',
         unread: '未读 {0}',
         autoDelete: '超过{0}天未领取或未领取总数超出{1}的将会自动删除',
+        rowStatus: '{0} · {1}',
+        remainingDays: '剩余{0}天',
+        taken: '已领取',
+        remainDetail: '剩余 {0}天{1}小时',
     },
     empty: '邮箱内没有任何信件',
-    state: {
-        read: '已读',
-    },
     time: {
         days: '{0}天前',
         hours: '{0}小时前',

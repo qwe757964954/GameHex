@@ -1,10 +1,8 @@
 import { EventMgr } from '../../framework/event/EventMgr';
 
-import { _decorator, Button, Component, EditBox, Label, Node } from 'cc';
+import { _decorator, Button, Component, EditBox, Label, Node, SpriteFrame } from 'cc';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { loadArt } from '../card/CardLineupIcons';
-import { LEAGUE_ART_ROOT } from '../ArtPaths';
-import { leagueBannerArt } from './LeagueArt';
+import { leagueEmblemIndex } from './LeagueArt';
 import { LeagueJoinEvent, type LeagueJoinIntentEvent, LeagueJoinIntent } from './LeagueJoinEvents';
 import { LeagueUnionRow } from './LeagueUnionRow';
 import {
@@ -34,6 +32,9 @@ export class LeagueJoinPage extends Component {
 
     @property({ type: Node, tooltip: 'BtnQuickJoin：快速加入（最多 5 条）' })
     quickJoinButton: Node = null;
+
+    @property({ type: [SpriteFrame], tooltip: '列表徽章，顺序与联盟图标索引一致' })
+    emblemFrames: SpriteFrame[] = [];
 
     private rows: readonly ILeagueUnionView[] = [];
 
@@ -69,15 +70,7 @@ export class LeagueJoinPage extends Component {
             return;
         }
         node.active = true;
-        row.render(view);
-        void this.loadBanner(row, view);
-    }
-
-    private async loadBanner(row: LeagueUnionRow, view: ILeagueUnionView): Promise<void> {
-        const token = row.bannerToken;
-        const frame = await loadArt(leagueBannerArt(view.icon), LEAGUE_ART_ROOT);
-        if (!row.isValid) return;
-        row.applyBanner(frame, token);
+        row.render(view, this.emblemFrames[leagueEmblemIndex(view.icon)] ?? null);
     }
 
     private bindButtons(): void {

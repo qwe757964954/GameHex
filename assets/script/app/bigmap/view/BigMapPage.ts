@@ -15,9 +15,15 @@ import { showRewardQueued } from '../../showReward/ShowRewardLauncher';
 import { Toast } from '../../common/Toast';
 import { BigMapCityPopup, type IBigMapCityPopupContent } from './BigMapCityPopup';
 import { BigMapInfoPopup, type IBigMapInfoPopupContent } from './BigMapInfoPopup';
+import { BigMapMonsterPopup, type IBigMapMonsterPopupContent } from './BigMapMonsterPopup';
 import type { IBigMapPlotCardContent } from './BigMapPlotCard';
 import { BigMapPageLayout } from './BigMapPageLayout';
-import { buildBigMapCityPopupContent, buildBigMapInfoPopupContent, buildBigMapPlotCardContent } from './BigMapPageContent';
+import {
+    buildBigMapCityPopupContent,
+    buildBigMapInfoPopupContent,
+    buildBigMapMonsterPopupContent,
+    buildBigMapPlotCardContent,
+} from './BigMapPageContent';
 import { BIGMAP_TOP_HUD_HEIGHT } from './BigMapTopHudTypes';
 
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -50,6 +56,9 @@ export class BigMapPage extends Component {
     private infoPopupOpening = false;
     private infoPopupRevision = 0;
     private infoPopupContent: IBigMapInfoPopupContent | null = null;
+    private monsterPopupOpening = false;
+    private monsterPopupRevision = 0;
+    private monsterPopupContent: IBigMapMonsterPopupContent | null = null;
 
     private focusedCityId = 0;
 
@@ -62,6 +71,7 @@ export class BigMapPage extends Component {
 
     private pendingMoveInstanceId = 0;
     private baseActionPending = false;
+    private rallyAutoJoinOpen = false;
     private playerPortraitLoader: ((scope: ResourceScope) => Promise<SpriteFrame | null>) | null = null;
     private playerPortrait: SpriteFrame | null = null;
     private readonly rolePortraits = new Map<string, SpriteFrame | null>();
@@ -94,6 +104,11 @@ export class BigMapPage extends Component {
 
     setDockVisibilityListener(listener: ((visible: boolean) => void) | null): void {
         this.layout?.setDockVisibilityListener(listener);
+    }
+
+    setRallyAutoJoinOpen(open: boolean): void {
+        this.rallyAutoJoinOpen = open;
+        this.layout?.setRallyAutoJoinOpen(open);
     }
 
     private async loadPageLayout(): Promise<void> {
@@ -171,6 +186,7 @@ export class BigMapPage extends Component {
         const { width, height } = this.size;
         const ui = this.layout;
         ui.initialize(data, this.navigationHeight);
+        ui.setRallyAutoJoinOpen(this.rallyAutoJoinOpen);
         ui.mountWorld(this.worldView.node);
         this.worldView.node.setPosition(0, 0, 0);
 
@@ -234,6 +250,7 @@ export class BigMapPage extends Component {
     private refreshInfo(data: IBigMapViewState): void {
         if (this.enteringBattle) {
             this.closeInfoPopup();
+            this.closeMonsterPopup();
             this.closeCityPopup();
 
             this.layout.renderPlotCard(null);
@@ -293,6 +310,7 @@ export class BigMapPage extends Component {
         const city = this.mode === BigMapMode.World && this.selectedCityId !== 0 ? data.cities.get(this.selectedCityId) : null;
         if (city && data.ui.campRolesVisible) {
             this.closeCityPopup();
+            this.closeMonsterPopup();
             const roles = city.campRoles;
             const index = roles.length > 0 && data.ui.campRoleIndex >= 0 ? data.ui.campRoleIndex % roles.length : -1;
             const role = roles[index];
@@ -318,6 +336,7 @@ export class BigMapPage extends Component {
         }
         if (city) {
             this.closeInfoPopup();
+            this.closeMonsterPopup();
             this.showCityPopup(city);
             if (this.focusedCityId !== city.cityId) {
                 this.focusedCityId = city.cityId;
@@ -327,9 +346,52 @@ export class BigMapPage extends Component {
         }
         this.focusedCityId = 0;
         this.closeCityPopup();
+        const monsterContent = this.buildMonsterPopupContent(data);
+        if (monsterContent) {
+            this.closeInfoPopup();
+            this.showMonsterPopup(monsterContent);
+            return;
+        }
+        this.closeMonsterPopup();
         const content = this.buildInfoPopupContent(data);
         if (content) this.showInfoPopup(content);
         else this.closeInfoPopup();
+    }
+
+    private buildMonsterPopupContent(data: IBigMapViewState): IBigMapMonsterPopupContent | null {
+        return buildBigMapMonsterPopupContent(data, this.mode, this.selectedMonsterId, this.baseActionPending, this.art);
+    }
+
+    private async showMonsterPopup(content: IBigMapMonsterPopupContent): Promise<void> {
+        this.monsterPopupContent = content;
+        const opened = PopupManager.inst.get(BigMapMonsterPopup);
+        if (opened) { opened.setEventScope?.(this.eventScope); opened.render(content); return; }
+        if (this.monsterPopupOpening) return;
+        const revision = ++this.monsterPopupRevision;
+        this.monsterPopupOpening = true;
+        try {
+            const popup = await BigMapMonsterPopup.open({ userData: { ...content, eventScope: this.eventScope } });
+            if (!this.isValid || revision !== this.monsterPopupRevision || !this.monsterPopupContent) {
+                this.forceClosePopup(popup);
+                return;
+            }
+            if (popup) {
+                popup.setEventScope?.(this.eventScope);
+                popup.render(this.monsterPopupContent);
+            }
+        } catch (error) {
+            console.warn('[BigMapPage] 精英野怪弹窗打开失败', error);
+        } finally {
+            if (revision === this.monsterPopupRevision) this.monsterPopupOpening = false;
+        }
+    }
+
+    private closeMonsterPopup(): void {
+        if (!this.monsterPopupContent && !this.monsterPopupOpening) return;
+        this.monsterPopupContent = null;
+        this.monsterPopupOpening = false;
+        this.monsterPopupRevision += 1;
+        PopupManager.inst.closeByClass(BigMapMonsterPopup, PopupCloseReason.Force);
     }
 
     private buildPlotCardContent(data: IBigMapViewState): IBigMapPlotCardContent | null {
@@ -409,6 +471,7 @@ export class BigMapPage extends Component {
     onDestroy(): void {
         this.ready = false;
         this.closeInfoPopup();
+        this.closeMonsterPopup();
         this.closeCityPopup();
         if (this.data) {
             if (this.eventScope) EventMgr.instance.emit(BigMapUiEvent.Disposed, { scope: this.eventScope });
